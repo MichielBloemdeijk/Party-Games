@@ -9,7 +9,9 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "vite build",
-    "restart": "node scripts/restart.mjs"
+    "restart": "node scripts/restart.mjs",
+    "record": "tsx scripts/record.ts",
+    "export": "tsx scripts/export.ts"
   },
   "dependencies": {
     "@colyseus/core": "0.18.30",

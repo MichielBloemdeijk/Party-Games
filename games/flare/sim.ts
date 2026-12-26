@@ -54,7 +54,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state;
     return this.worldOf({ owners: [...s.owners], ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0) });
   }
-  private worldOf(d: Layers): World {
+  worldOf(d: Layers): World {
     return {
       board: { land: this.land, lanes: this.lanes, owner: d.owners, ship: d.ships, done: d.done, build: d.builds, wreck: d.wrecks },
       content: this.content, lit: this.state.lit, start: [...this.state.owners],

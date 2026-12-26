@@ -14,7 +14,7 @@ npm run setup
 npm run dev
 ```
 
-Then open http://localhost:5173. The page updates when you change code. If you don't have write access, press Fork on GitHub first and clone your fork instead.
+Then open the address it shows, usually http://localhost:5173. The page updates when you change code. `npm run dev flare` runs only Flare. If you don't have write access, press Fork on GitHub first and clone your fork instead.
 
 On Windows, the `Start ....bat` files play the finished build. On Mac and Linux, use `npm start` and open the address it shows.
 
@@ -30,21 +30,24 @@ GitHub runs the same checks on every pull request. Small pull requests are easie
 
 ## Good to know
 
-- **Console edits stay on your PC.** What you change in the in-game console (T) is saved in `*.local.json`, which Git ignores. To share a setting with everybody, put it in the `library.ts` of that game.
-- **`shared/`, `server/` and `client/` are used by several games.** After a change there, try the other games too.
-- **Game rules have no graphics or networking.** They live in each game's `sim.ts`, so they can be tested. Add a test in `tests/` when you change them.
+- **Console edits stay on your PC.** What you change in the in-game console (T) is saved in `saves/`, which Git ignores. To share a setting with everybody, put it in the `library.ts` of that game.
+- **Stay in one place.** A change to one game belongs in its folder in `games/`, and then can't break the others. `core/` is used by all of them: keep those changes small and separate, and try every game afterwards.
+- **Working on several things at once?** Give each its own copy with `git worktree add ../party-flare -b my-change` and run `npm install` and `npm run setup` there. Every `npm run dev` takes its own port.
+- **The reference matches guard the rules.** If a test says that a game no longer plays its reference match the same way, and you meant to change that, run `npm run record` and commit the result. Do the same after a merge conflict in a `reference.json`.
+- **Game rules have no graphics or networking.** They live in each game's `sim.ts`, so they can be tested. Add a test in the `tests/` of the game when you change them.
 - **Only add art, sounds and fonts that may be shared**, and keep their license file next to them.
 
 ## Adding a game
 
-A game gets its own folder, like `paint/` (real-time, 3D) and `flare/` (turn-based). Lobby, hosting, bots, console, saving and networking come from the shared core.
+Make a folder in `games/`. Its name becomes the address of the page and the name of the room. The server, the first page and the build find it by themselves, so nothing else needs to change. Lobby, hosting, bots, console, saving and networking come from the core.
 
-1. In the new folder: `spec.ts` (settings), `library.ts` (built-in content), `schema.ts` (what is synced), `sim.ts` (rules), and `client/` for the screen.
-2. Add an HTML page for it in the main folder, like `paintball.html`.
-3. Register it in:
-   - `server/games.ts`: create its room
-   - `server/app.ts` and `server/index.ts`: open the room when the server starts
-   - `client/games.ts`: name, picture and description for the first page
-   - `vite.config.ts` and `tsconfig.json`: the page and the folder
-   - `.gitignore`: its `*.local.json` save file
-4. Add tests in `tests/`, and a section in the README.
+Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for examples. A game needs:
+
+1. `game.json` with its name and description, and a picture called `cover.jpg`.
+2. `spec.ts` (settings), `library.ts` (built-in content), `schema.ts` (what is synced) and `sim.ts` (rules).
+3. `game.ts`, which hands those to the server with `defineGame`.
+4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it.
+5. `port.ts` with the reference match. `npm run record <folder>` records it.
+6. `tests/`, and a section in the README.
+
+Making a version of a game in another engine? See [docs/porting.md](docs/porting.md).

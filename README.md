@@ -19,25 +19,48 @@ Someone who joins during a match can set up in the menu and then press Join matc
 npm run dev
 ```
 
-Play at http://localhost:5173 (the games are at `/crumble`, `/paintball` and `/flare`). The page updates when code changes. Don't run this and `Start Crumble.bat` at the same time, because both save to the same file.
-`npm test` runs all tests. Node 26 is installed inside the project. For a fresh install, run `npm install` and then `npm run setup`, which works with older Node versions too. `Start Crumble.bat` does this by itself.
+Play at http://localhost:5173 (the games are at `/crumble`, `/splat` and `/flare`). Pages update when code changes. When the rules of a game change, only that game restarts.
+
+| Command | What it does |
+|---|---|
+| `npm run dev flare` | Runs only Flare. Every copy takes the next free port and shows its address, so several people or agents can work side by side |
+| `npm run restart flare` | Builds Flare again and restarts it in a running `npm start`, while the other games play on |
+| `npm test`, `npm run typecheck` | All checks |
+| `npm run record` | Records the reference matches again, after a deliberate change to the rules |
+| `npm run export` | Settings, levels and network format as JSON, [for other engines](docs/porting.md) |
+
+Two copies of the same game in the same folder save console edits to the same file, so don't edit in both. Give one of them another place with the environment variable `SAVE_DIR`.
+Node 26 is installed inside the project. For a fresh install, run `npm install` and then `npm run setup`, which works with older Node versions too. `Start Crumble.bat` does this by itself.
 
 Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, share a change and add a game.
 
 ## Where things are
 
+`core/` is what all games share. Every folder in `games/` is one game. The core never uses a game and games never use each other, so you can change or even rewrite one without touching the rest. A test guards this.
+
 | Path | What it does |
 |---|---|
-| `shared/content/spec.ts` | Every setting that exists, with its default, limits and help text |
-| `shared/content/library.ts` | The built-in weapons, classes, skins, levels and modes |
-| `shared/sim.ts` | The game rules. No networking or graphics |
-| `shared/move.ts` | Player movement, run by both the server and the client's prediction |
-| `shared/bots.ts` | Bot behaviour |
-| `server/room.ts` | Networking, hosts, permissions and saving, for all games |
-| `client/games.ts` | The list of games, for the first page (`client/chooser.ts`) and the menu |
-| `client/menu.ts` | Lobby and in-match menu |
-| `client/character.ts` | Colours, body shapes, faces and hats |
-| `client/` | Everything else you see and hear, plus the console |
+| `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons |
+| `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
+| `core/server/room.ts` | Networking, hosts, permissions and saving |
+| `core/client/session.ts` | Joining a game and everything that then works the same |
+| `core/client/` | Menu, console, characters, sounds, and the first page (`chooser.ts`) |
+
+Every game has the same parts:
+
+| Path in `games/<id>/` | What it does |
+|---|---|
+| `game.json`, `cover.jpg` | Name, description and picture for the first page |
+| `game.ts` | Tells the server what to run |
+| `spec.ts` | Every setting that exists, with its default, limits and help text |
+| `library.ts` | The built-in weapons, classes, levels, modes and so on |
+| `schema.ts` | What is synced to the players |
+| `sim.ts` | The rules. No networking or graphics |
+| `move.ts` | Player movement, run by both the server and the client's prediction (not in Flare) |
+| `bots.ts` | Bot behaviour |
+| `port.ts` | What other engines need, and the reference match |
+| `index.html`, `client/` | The page |
+| `tests/` | Its tests |
 
 ## Adding things
 
@@ -45,7 +68,9 @@ Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, share a
 - **New setting:** add a field to `spec.ts` and read it where it matters. The console control, syncing, limits and saving come for free.
 - **New behaviour** (homing shots, teleport, capture zones): add a setting for it in `spec.ts`, then its code in `sim.ts` or `move.ts`.
 
-Console edits are saved in `content.local.json` as differences from the built-in library. Delete that file to go back to the originals.
+Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.
+
+The next sections are about Crumble, so their paths are in `games/crumble/` unless they start with `core/`.
 
 ## Obstacles
 
@@ -54,7 +79,7 @@ Crates, explosive barrels, rocks, pillars and hedges are listed in the console u
 - Place them with the painter under Levels, or write their letter in the level's Map text: `C` crate, `B` barrel, `R` rock, `P` pillar, `H` hedge.
 - Levels without a Map text can scatter them with `random obstacles`.
 - An obstacle falls with the tile below it. Broken ones return next round, or after `obstacle regrow` seconds of the mode.
-- The rules are in `shared/sim.ts`, the art in `client/obstacles.ts` (Modern) and `obstacleSprite` in `client/sprites.ts` (Retro).
+- The rules are in `sim.ts`, the art in `client/obstacles.ts` (Modern) and `obstacleSprite` in `client/sprites.ts` (Retro).
 
 ## Ghosts
 
@@ -75,38 +100,28 @@ The code is in `client/touch.ts`.
 Every player picks their own look with the switch at the top left of the menu, or with V during a match. It changes graphics, animations, sounds and menus on that device only, and is remembered.
 
 - `client/look.ts` lists the looks and says what each one has to provide. `client/view.ts` decides what is where, a look only decides how it is drawn, so game features never need to know about looks.
-- Modern: `client/modern.ts` (arena, weapons, effects) and `client/models.ts` (characters, helmets, hats, guns).
+- Modern: `client/modern.ts` (arena, weapons, effects) and `core/client/models.ts` (characters, helmets, hats, guns).
 - Retro: `client/retro.ts` (pixel grid, palette) and `client/sprites.ts` (all pixel art, drawn in code).
-- Sounds for both are made in `client/audio.ts`. The heavy Modern ones (guns, hits, explosions, dash) are recipes in `client/blast.ts`: change a number to change the sound.
+- Sounds for both are made in `core/client/audio.ts`. The heavy Modern ones (guns, hits, explosions, dash) are recipes in `core/client/blast.ts`: change a number to change the sound.
 - Guns are drawn and heard by what they do (pellets, explosion, range, fire rate), so new weapons from the console get fitting art by themselves. New skins combine a body, face, hat and colours, and appear in both looks.
 
 The body parts and animations of the Modern characters come from [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) by Kay Lousberg (CC0, free to use). The originals are in `art/kaykit`; `node scripts/pack-models.mjs` makes the small files the game loads. `python scripts/pixel-font.py` makes the retro font.
 
-**Without graphics acceleration** (a browser setting) everything is drawn by the processor. `client/device.ts` detects that, and both looks then switch to lighter drawing: fewer pixels, simpler light and tiles, soft spots instead of real shadows. On top of that, `View.pace` lowers the quality in steps on any device that cannot keep up. The menu then also explains how to turn acceleration on (`client/hint.ts`).
+**Without graphics acceleration** (a browser setting) everything is drawn by the processor. `core/client/device.ts` detects that, and both looks then switch to lighter drawing: fewer pixels, simpler light and tiles, soft spots instead of real shadows. On top of that, `View.pace` lowers the quality in steps on any device that cannot keep up. The menu then also explains how to turn acceleration on (`core/client/hint.ts`).
 
 ## Splat, the 3D paintball game
 
-A second game on the same foundation: first person, with towers, ramps, bridges, windows and cover. Start it with `Start Splat.bat`, or open `/paintball` on the same address (http://localhost:5173/paintball while developing). One server runs both games.
+A second game on the same foundation: first person, with towers, ramps, bridges, windows and cover. Start it with `Start Splat.bat`, or open `/splat` on the same address.
 
 WASD move, Space jump, C crouch (hold, or press to switch: see the menu), Shift dash, left mouse shoot, right mouse or Q grenade or zoom, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Touch controls appear by themselves.
 
-It shares the lobby, menu, console, characters, sounds, teams and rounds (`shared/match.ts`), settings system (`shared/content/make.ts`) and networking (`server/room.ts`) with Crumble. Its own part is in `paint/`:
+Its own parts, besides those every game has: `level.ts` and `solids.ts` turn a level map into blocks and say what they stop. `client/` has the camera, controls, field and screen.
 
-| Path | What it does |
-|---|---|
-| `paint/spec.ts`, `paint/library.ts` | Settings, and the built-in weapons, classes, levels and modes |
-| `paint/level.ts`, `paint/solids.ts` | Turning a level map into blocks, and what they stop |
-| `paint/move.ts` | Player movement, run by both the server and the client's prediction |
-| `paint/sim.ts`, `paint/bots.ts` | The game rules and the bots |
-| `paint/client/` | Camera, controls, field and screen |
+Levels are text maps in `games/splat/library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `W` a wall with a window, `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
 
-Levels are text maps in `paint/library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `W` a wall with a window, `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
+Bots have difficulty levels, picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `games/splat/library.ts`.
 
-Bots have difficulty levels, picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `paint/library.ts`.
-
-The paint sounds are recipes in `paint/client/sounds.ts`: change a number to change the sound.
-
-Console edits are saved in `paintball.local.json`.
+The paint sounds are recipes in `games/splat/client/sounds.ts`: change a number to change the sound.
 
 ## Flare, the space strategy game
 
@@ -118,17 +133,14 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 - After the final round (30, a setting of the mode) only the largest empire survives.
 - If somebody leaves, the computer plays for them after 10 seconds. When they come back in the same tab, they get their empire and plan back.
 
-**Everybody at once.** All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system, equally strong ones go back damaged, and protection counts as it is after everybody has moved. These rules are in `flare/resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+**Everybody at once.** All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system, equally strong ones go back damaged, and protection counts as it is after everybody has moved. These rules are in `games/flare/resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
 
 Click a fleet and then a marked system. 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, T console, Esc menu. Drag to move the view and scroll or pinch to zoom.
 
 | Path | What it does |
 |---|---|
-| `flare/spec.ts`, `flare/library.ts` | Settings, and the built-in fleets, factions, galaxies, bots and modes |
-| `flare/map.ts` | Makes the galaxies and their lanes. They are different in every match |
-| `flare/rules.ts` | Reach, protection, supplies and prices, shared by server, bots and screen |
-| `flare/resolve.ts` | What happens when all plans are carried out |
-| `flare/sim.ts`, `flare/bots.ts` | Planning, rounds, flares and winning, and the bots |
-| `flare/client/` | Models (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |
-
-Console edits are saved in `flare.local.json`.
+| `games/flare/map.ts` | Makes the galaxies and their lanes. They are different in every match |
+| `games/flare/rules.ts` | Reach, protection, supplies and prices, shared by server, bots and screen |
+| `games/flare/resolve.ts` | What happens when all plans are carried out |
+| `games/flare/sim.ts`, `games/flare/bots.ts` | Planning, rounds, flares and winning, and the bots |
+| `games/flare/client/` | Models (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |

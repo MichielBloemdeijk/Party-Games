@@ -5,7 +5,7 @@ export const TILE = { SOLID: 0, CRACKED: 1, FALLING: 2, GONE: 3 } as const;
 
 export const Player = schema({
   ...playerFields(),
-  // Predicted by the client (see shared/move.ts)
+  // Predicted by the client (see move.ts)
   x: t.float64().default(0),
   y: t.float64().default(0),
   vx: t.float64().default(0), // knockback velocity

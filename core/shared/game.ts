@@ -14,7 +14,7 @@ export interface GameDef<C, F> {
   /** Level settings that can change without restarting the round. */
   cosmetic: RegExp;
   /** `emit` shows something to everybody, `tell` sends something to one player. */
-  create(opts: { content: C; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void }): Game<C>;
+  create(opts: { content: C; rng?: () => number; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void }): Game<C>;
 }
 /** What people outside a game can see of it. */
 export interface GameInfo { people: number; phase: string; mode: string }

@@ -1,6 +1,7 @@
 node_modules
 dist
 saves
+export
 *.local.json
 *.log
 .env*
