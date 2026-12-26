@@ -1,9 +1,8 @@
 name: Test
 
+# Tests run on your own computer, see the README. This only runs when started by hand.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read

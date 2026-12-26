@@ -26,7 +26,7 @@ On Windows, the `Start ....bat` files play the finished build. On Mac and Linux,
 4. Check it: `npm run typecheck` and `npm test`. The tests also open every game in your Edge or Chrome, and put pictures in `test-results/`.
 5. Commit, then `git push -u origin my-change`, and open a pull request on GitHub. Say what changes for players. A screenshot helps for anything you can see.
 
-GitHub runs the same checks on every pull request. Small pull requests are easier to review than big ones.
+GitHub does not run these checks, so say in the pull request that they passed on your computer. Whoever merges it runs them again. Small pull requests are easier to review than big ones.
 
 ## Good to know
 
