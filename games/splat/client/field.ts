@@ -3,6 +3,8 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { UNIT, type Field } from "../level.ts";
 import type { Solid } from "../solids.ts";
 import type { LevelDef } from "../spec.ts";
+import { software } from "../../../core/client/device.ts";
+import { RAW, WHITE, simplePicture } from "./soft.ts";
 
 export function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, s: number) => void, repeat = true): THREE.CanvasTexture {
   const c = document.createElement("canvas");
@@ -11,6 +13,7 @@ export function canvasTexture(size: number, draw: (g: CanvasRenderingContext2D, 
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 8;
+  simplePicture(t);
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   return t;
 }
@@ -76,6 +79,50 @@ function shape(s: Solid): THREE.BufferGeometry {
   return g.rotateY(-s.a).translate(s.x, 0, s.y);
 }
 
+/** The grass of the whole field in one picture, with the shadows of everything that never moves. */
+function shaded(f: Field, grass: THREE.CanvasTexture, sun: THREE.Vector3): THREE.CanvasTexture {
+  const size = 2048, w = f.hx * 2, d = f.hy * 2;
+  const t = canvasTexture(size, (g, s) => {
+    const tile = 8;
+    for (let x = 0; x < w; x += tile) for (let y = 0; y < d; y += tile) g.drawImage(grass.image as HTMLCanvasElement, (x / w) * s, (y / d) * s, (tile / w) * s, (tile / d) * s);
+    const mask = document.createElement("canvas");
+    mask.width = mask.height = s;
+    const p = mask.getContext("2d")!;
+    p.fillStyle = "#000";
+    for (const b of f.solids) {
+      const round = b.kind === "can", corners: [number, number][] = [];
+      const n = round ? 20 : 4;
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2, u = round ? (Math.cos(a) * b.w) / 2 : ((i === 1 || i === 2 ? 1 : -1) * b.w) / 2, v = round ? (Math.sin(a) * b.w) / 2 : ((i > 1 ? 1 : -1) * b.d) / 2;
+        const x = b.x + u * Math.cos(b.a) - v * Math.sin(b.a), y = b.y + u * Math.sin(b.a) + v * Math.cos(b.a);
+        // Light comes from the sun, so a point lands on the ground on the other side.
+        for (const z of [b.z0, b.kind === "ramp" && u < 0 ? b.lo : b.z1]) corners.push([x - (sun.x / sun.y) * z, y - (sun.z / sun.y) * z]);
+      }
+      p.beginPath();
+      for (const [x, y] of around(corners)) p.lineTo(((x + f.hx) / w) * s, ((y + f.hy) / d) * s);
+      p.fill();
+    }
+    g.globalAlpha = 0.3;
+    g.filter = "blur(3px)";
+    g.drawImage(mask, 0, 0);
+  }, false);
+  t.generateMipmaps = true;
+  return t;
+}
+/** The outline around points. */
+function around(points: [number, number][]): [number, number][] {
+  const p = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (list: [number, number][]) => {
+    const out: [number, number][] = [];
+    for (const q of list) {
+      while (out.length > 1) { const [a, b] = out.slice(-2); if ((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0]) > 0) break; out.pop(); }
+      out.push(q);
+    }
+    return out.slice(0, -1);
+  };
+  return [...half(p), ...half(p.reverse())];
+}
+
 const T = { panel: panel(), stripes: stripes(), planks: planks(), net: net() };
 
 /** Everything that stands still: blocks, floor, nets and the woods around them. */
@@ -85,7 +132,8 @@ export class FieldMesh {
   private paintable: { m: THREE.MeshLambertMaterial; from: THREE.Color }[] = [];
   private painted = 0;
 
-  constructor(f: Field, l: LevelDef) {
+  /** `sun` points towards the sun. */
+  constructor(f: Field, l: LevelDef, sun: THREE.Vector3) {
     const keep = <X extends { dispose(): void }>(x: X): X => { this.own.push(x); return x; };
     const add = (g: THREE.BufferGeometry, m: THREE.Material, cast = true, receive = true) => {
       const mesh = new THREE.Mesh(keep(g), m);
@@ -95,6 +143,7 @@ export class FieldMesh {
     };
     const mat = (color: THREE.ColorRepresentation, map: THREE.Texture | null = null) => {
       const m = keep(new THREE.MeshLambertMaterial({ color, map }));
+      if (map && RAW) m.defines = { ...m.defines, ...RAW };
       this.paintable.push({ m, from: m.color.clone() });
       return m;
     };
@@ -105,10 +154,11 @@ export class FieldMesh {
       for (const p of parts) p.dispose();
     }
 
-    const floor = keep(turf()), ground = new THREE.Color(l.floorColor);
-    floor.repeat.set(f.hx / 4, f.hy / 4);
+    const grass = turf(), ground = new THREE.Color(l.floorColor), floor = keep(software ? shaded(f, grass, sun) : grass);
+    if (software) grass.dispose(); else floor.repeat.set(f.hx / 4, f.hy / 4);
     add(new THREE.PlaneGeometry(f.hx * 2, f.hy * 2).rotateX(-Math.PI / 2), mat(ground, floor), false);
-    add(new THREE.CircleGeometry(170, 48).rotateX(-Math.PI / 2).translate(0, -0.05, 0), mat(ground.clone().multiplyScalar(0.72)), false, false);
+    // Drawn after everything that stands on it, so that hidden parts cost nothing.
+    add(new THREE.CircleGeometry(170, 48).rotateX(-Math.PI / 2).translate(0, -0.05, 0), mat(ground.clone().multiplyScalar(0.72)), false, false).renderOrder = 1;
 
     // A line through the middle and around the edge.
     const line = keep(new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55, depthWrite: false }));
@@ -119,6 +169,7 @@ export class FieldMesh {
     // Nets between posts, with a padded edge below.
     const pad = mat(new THREE.Color(l.accentColor).lerp(new THREE.Color("#26324a"), 0.35), T.stripes), post = mat("#46506a");
     const mesh = keep(new THREE.MeshBasicMaterial({ map: T.net, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }));
+    if (WHITE) mesh.defines = { ...mesh.defines, ...WHITE };
     for (const [along, half, off] of [[true, f.hx, f.hy], [false, f.hy, f.hx]] as const) for (const s of [-1, 1]) {
       const turn = along ? 0 : Math.PI / 2, x = along ? 0 : s * off, y = along ? s * off : 0;
       const base = new THREE.BoxGeometry(half * 2 + 0.3, 0.7, 0.3);
@@ -141,6 +192,7 @@ export class FieldMesh {
     }
     const inside = ([x, y]: [number, number, number]) => Math.abs(x) < f.hx + 3 && Math.abs(y) < f.hy + 3, trees = spots.filter((s) => !inside(s));
     const leaf = keep(new THREE.MeshLambertMaterial({ flatShading: true })), wood = mat("#6b4a2f"), m = new THREE.Matrix4(), c = new THREE.Color();
+    if (software) { this.plantOnce(trees, ground, keep); return; }
     const crowns = keep(new THREE.InstancedMesh(keep(mergeGeometries([new THREE.ConeGeometry(2.2, 3.6, 7).translate(0, 3.4, 0), new THREE.ConeGeometry(1.7, 3, 7).translate(0, 5.3, 0), new THREE.ConeGeometry(1.1, 2.4, 7).translate(0, 7, 0)])!), leaf, trees.length));
     const trunks = keep(new THREE.InstancedMesh(keep(new THREE.CylinderGeometry(0.25, 0.35, 2, 6).translate(0, 1, 0)), wood, trees.length));
     trees.forEach(([x, y, s], i) => {
@@ -149,6 +201,30 @@ export class FieldMesh {
       crowns.setColorAt(i, c.copy(ground).multiplyScalar(0.5).offsetHSL(0, 0.05, ((i * 13) % 10) / 160));
     });
     this.obj.add(crowns, trunks);
+  }
+
+  /** All trees as one object. Without graphics acceleration that is faster than many copies. */
+  private plantOnce(trees: [number, number, number][], ground: THREE.Color, keep: <X extends { dispose(): void }>(x: X) => X): void {
+    const parts: THREE.BufferGeometry[] = [], m = new THREE.Matrix4(), c = new THREE.Color();
+    trees.forEach(([x, y, s], i) => {
+      m.makeRotationY(i).scale(new THREE.Vector3(s, s, s)).setPosition(x, 0, y);
+      const add = (from: THREE.BufferGeometry, color: THREE.Color, flat: boolean) => {
+        const g = flat ? from.toNonIndexed() : from;
+        g.deleteAttribute("uv");
+        if (flat) g.computeVertexNormals();
+        g.applyMatrix4(m);
+        const n = g.attributes.position.count, a = new Float32Array(n * 3);
+        for (let k = 0; k < n; k++) color.toArray(a, k * 3);
+        g.setAttribute("color", new THREE.BufferAttribute(a, 3));
+        parts.push(g);
+      };
+      c.copy(ground).multiplyScalar(0.5).offsetHSL(0, 0.05, ((i * 13) % 10) / 160);
+      for (const [r, h, up] of [[2.2, 3.6, 3.4], [1.7, 3, 5.3], [1.1, 2.4, 7]]) add(new THREE.ConeGeometry(r, h, 7).translate(0, up, 0), c, true);
+      add(new THREE.CylinderGeometry(0.25, 0.35, 2, 6, 1, true).translate(0, 1, 0).toNonIndexed(), new THREE.Color("#6b4a2f"), false);
+    });
+    const all = keep(mergeGeometries(parts)!), leaf = keep(new THREE.MeshLambertMaterial({ vertexColors: true }));
+    for (const p of parts) p.dispose();
+    this.obj.add(new THREE.Mesh(all, leaf));
   }
 
   /** Covers everything in one colour. `k` from 0 (clean) to 1. */
@@ -166,7 +242,7 @@ const MARKS = 260;
 interface Mark { bunker?: string }
 /** Paint on walls and floors. The oldest marks make room for new ones. */
 export class Splats {
-  private meshes: THREE.InstancedMesh[];
+  private meshes: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>[];
   private marks: (Mark | undefined)[][] = [[], [], []];
   private next = 0;
   private m = new THREE.Matrix4();
@@ -185,9 +261,16 @@ export class Splats {
       }
     }, false));
     this.meshes = this.textures.map((map) => {
-      const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), MARKS);
+      // One object with room for all marks: much faster than a copy per mark without graphics acceleration.
+      const geo = new THREE.BufferGeometry(), index: number[] = [], uv: number[] = [];
+      for (let i = 0; i < MARKS; i++) { index.push(...[0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)); uv.push(0, 0, 1, 0, 1, 1, 0, 1); }
+      geo.setIndex(index);
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+      for (const name of ["position", "color"]) geo.setAttribute(name, new THREE.BufferAttribute(new Float32Array(MARKS * 12), 3).setUsage(THREE.DynamicDrawUsage));
+      geo.setDrawRange(0, 0);
+      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+      if (WHITE) mesh.material.defines = { ...mesh.material.defines, ...WHITE };
       mesh.frustumCulled = false;
-      mesh.receiveShadow = true;
       scene.add(mesh);
       return mesh;
     });
@@ -208,9 +291,14 @@ export class Splats {
     }
     const k = this.next++, set = k % 3, i = Math.floor(k / 3) % MARKS, mesh = this.meshes[set];
     this.m.compose(at.clone().addScaledVector(normal, 0.012 + (k % 9) * 0.0012), turn, new THREE.Vector3(size, size, 1));
-    mesh.setMatrixAt(i, this.m);
-    mesh.setColorAt(i, this.c.set(color));
-    mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true;
+    const { position, color: tint } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    this.c.set(color);
+    [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]].forEach(([x, y], n) => {
+      corner.set(x, y, 0).applyMatrix4(this.m).toArray(position.array, (i * 4 + n) * 3);
+      this.c.toArray(tint.array, (i * 4 + n) * 3);
+    });
+    for (const a of [position, tint]) { a.addUpdateRange(i * 12, 12); a.needsUpdate = true; }
+    mesh.geometry.setDrawRange(0, Math.max(mesh.geometry.drawRange.count, (i + 1) * 6));
     this.marks[set][i] = { bunker };
   }
 
@@ -219,11 +307,15 @@ export class Splats {
     this.marks.forEach((list, set) => list.forEach((mark, i) => { if (mark?.bunker === bunker) this.hide(set, i); }));
   }
   private hide(set: number, i: number): void {
-    this.meshes[set].setMatrixAt(i, this.m.makeScale(0, 0, 0));
-    this.meshes[set].instanceMatrix.needsUpdate = true;
+    const { position } = this.meshes[set].geometry.attributes as Record<string, THREE.BufferAttribute>;
+    position.array.fill(0, i * 12, i * 12 + 12);
+    position.addUpdateRange(i * 12, 12);
+    position.needsUpdate = true;
     this.marks[set][i] = undefined;
   }
   clear(): void {
-    this.meshes.forEach((mesh, set) => { for (let i = 0; i < MARKS; i++) { this.hide(set, i); mesh.setColorAt(i, this.c.set("#fff")); } });
+    this.next = 0;
+    this.marks = [[], [], []];
+    for (const mesh of this.meshes) mesh.geometry.setDrawRange(0, 0);
   }
 }

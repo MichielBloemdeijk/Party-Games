@@ -166,6 +166,8 @@ Levels are text maps in `games/splat/library.ts` or the console. Each character 
 
 Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike or rain does. Ending a streak of 10 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `games/splat/streaks.ts`, the nuke's animation is in `games/splat/client/nuke.ts`.
 
+**Without graphics acceleration** Splat aims for 60 frames per second. `client/soft.ts` works out light and colour per corner instead of per pixel, and the shadows of the field are painted into the grass once. `client/pace.ts` keeps looking for the sharpest picture that still runs smoothly. Be careful with instanced meshes here: every copy costs time, even an invisible one.
+
 Bots have difficulty levels, picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `games/splat/library.ts`.
 
 The paint sounds are recipes in `games/splat/client/sounds.ts`: change a number to change the sound.

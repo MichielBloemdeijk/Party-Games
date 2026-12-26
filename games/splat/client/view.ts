@@ -10,6 +10,8 @@ import type { Ball, Bunker, Fx, Grenade, PaintState, Player } from "../schema.ts
 import { castRay, makeSolid, rayHit, topAt, pushOut } from "../solids.ts";
 import type { Content, LevelDef, WeaponDef } from "../spec.ts";
 import { FieldMesh, Splats } from "./field.ts";
+import { Shades, simpleSky } from "./soft.ts";
+import { Pace, STEPS } from "./pace.ts";
 import { gunSound, playTune, playWet } from "./sounds.ts";
 import { NukeView, nukeStage, type NukeStage } from "./nuke.ts";
 import { RewardView } from "./rewards.ts";
@@ -61,6 +63,9 @@ export class PaintView {
   /** Frame time at full quality. */
   private first = 0;
   private settled = false;
+  private soft = new Pace();
+  private scenery = "";
+  private shades = software ? new Shades(this.scene) : null;
   private mobile = false;
   private time = 0;
   /** What the crosshair points at, for looking over the shoulder. */
@@ -85,6 +90,9 @@ export class PaintView {
       vertexShader: "varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: "uniform vec3 low; uniform vec3 high; varying vec3 d; void main() { float h = normalize(d).y; gl_FragColor = vec4(mix(low, high, smoothstep(-0.02, 0.6, h)), 1.0);\n#include <colorspace_fragment>\n}",
     }));
+    simpleSky(this.sky.material);
+    // The sky comes last, so only the part that you see is drawn.
+    this.sky.renderOrder = 2;
     this.scene.add(this.sky, new THREE.HemisphereLight("#eef4ff", "#b3aa98", 2.1), this.sun, this.sun.target);
     const light = new THREE.DirectionalLight("#fff4e0", 2.4);
     light.position.set(-1, 3, 2);
@@ -98,7 +106,7 @@ export class PaintView {
   setMobile(on: boolean): void { this.mobile = on; this.resize(); }
   private resize(): void {
     let ratio = Math.min(this.mobile ? 1.5 : 2, devicePixelRatio) * [1, 0.8, 0.65, 0.5][this.quality];
-    if (software) ratio = Math.min(ratio, Math.sqrt([640 * 360, 560 * 315, 480 * 270, 400 * 225][this.quality] / (innerWidth * Math.max(1, innerHeight))));
+    if (software) ratio = Math.min(ratio, Math.sqrt(STEPS[this.soft.step] / (innerWidth * Math.max(1, innerHeight))));
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = this.handCam.aspect = innerWidth / Math.max(1, innerHeight);
@@ -109,6 +117,7 @@ export class PaintView {
   }
   /** Call every frame with the milliseconds since the last one. Lowers the quality when this device cannot keep up. */
   pace(ms: number): void {
+    if (software) { if (!document.hidden && this.soft.frame(ms)) this.resize(); return; }
     if (ms > 1000 || document.hidden) { this.gaps = []; return; }
     this.gaps.push(ms);
     if (this.gaps.length < 120) return;
@@ -138,7 +147,9 @@ export class PaintView {
     this.levelKey = key;
     if (this.mesh) { this.scene.remove(this.mesh.obj); this.mesh.dispose(); }
     this.field = fieldOf(l);
-    this.mesh = new FieldMesh(this.field, l);
+    const r = Math.hypot(this.field.hx, this.field.hy) + 2;
+    this.sun.position.set(-r * 0.7, r * 1.4, r * 0.55);
+    this.mesh = new FieldMesh(this.field, l, this.sun.position);
     this.scene.add(this.mesh.obj);
     this.splats.clear();
     const sky = new THREE.Color(l.skyColor), low = sky.clone().lerp(new THREE.Color("#ffffff"), 0.55);
@@ -146,10 +157,8 @@ export class PaintView {
     this.sky.material.uniforms.high.value.copy(sky).offsetHSL(0, 0.05, -0.12);
     this.skyColors = { low: low.clone(), high: this.sky.material.uniforms.high.value.clone(), k: 0 };
     this.scene.fog = new THREE.Fog(low, 60, 260);
-    const r = Math.hypot(this.field.hx, this.field.hy) + 2;
     Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 4 });
     this.sun.shadow.camera.updateProjectionMatrix();
-    this.sun.position.set(-r * 0.7, r * 1.4, r * 0.55);
   }
 
   /** Is nothing between the camera and a point? For name tags. */
@@ -166,6 +175,8 @@ export class PaintView {
     const V = content.view.main, level = content.levels[state.level] ?? Object.values(content.levels)[0], self = state.players.get(me);
     this.time += dt;
     this.setLevel(level);
+    const scene = `${state.phase}${overview}${this.stage}${this.levelKey.length}`;
+    if (scene !== this.scenery) { this.scenery = scene; this.soft.fresh(); }
     this.solids = [...this.field.solids, ...placedSolids(state)];
     this.stepNuke(state, content);
     this.fx.amount = V.particles * (this.quality > 1 ? 0.5 : 1);
@@ -173,6 +184,7 @@ export class PaintView {
     this.moveCamera(state, content, me, pos, look, dt, overview);
     const cut = this.stage === "cloud" || this.stage === "winner", first = !cut && !overview && !!self?.alive && !this.third;
     this.drawPlayers(state, content, first ? me : "", pos, dt);
+    this.shades?.update([...this.actors.values()].filter((a) => a.body.obj.visible).map((a) => a.body.obj.position), this.solids);
     this.drawShots(state, content, me, dt);
     this.drawGrenades(state);
     this.drawBunkers(state, dt);

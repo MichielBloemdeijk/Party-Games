@@ -10,6 +10,7 @@ import { Input, PREDICTED, type Command, type Fx, type PaintState, type Player }
 import type { Content, LevelDef } from "../spec.ts";
 import { Controls, Looker } from "./controls.ts";
 import { canvasTexture } from "./field.ts";
+import { drawSimply } from "./soft.ts";
 import { PaintHud } from "./hud.ts";
 import { initWet } from "./sounds.ts";
 import { best, Touch } from "./touch.ts";
@@ -19,6 +20,7 @@ import { el } from "../../../core/client/dom.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
+drawSimply();
 await loadModels();
 const session = await Session.join<PaintState, Content>("splat"), { room, state, me, profile } = session;
 const look = new Looker(), view = new PaintView(canvas), controls = new Controls(canvas, look), touch = new Touch(look, (on) => view.setMobile(on));
