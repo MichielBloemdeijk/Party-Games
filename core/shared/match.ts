@@ -279,10 +279,14 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     return [...sides.values()];
   }
 
+  /** For games where somebody can win at once: the id of who wins now, "" while nobody may win yet, or undefined for the normal rules. */
+  protected forced(): string | undefined { return undefined; }
+
   /** undefined = keep playing, null = a draw. */
   private findWinner(mode: MatchMode): Side<P> | null | undefined {
-    const all = this.sides();
-    if (mode.winBy === "none" || !all.length) return undefined;
+    const all = this.sides(), forced = this.forced();
+    if (mode.winBy === "none" || !all.length || forced === "") return undefined;
+    if (forced) return all.find((side) => side.ids.includes(forced)) ?? null;
     if (mode.winBy === "last" && !mode.respawn) {
       const standing = all.filter((side) => side.members.some((p) => this.active(p)));
       if (standing.length === 0) return null;
