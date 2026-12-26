@@ -1,0 +1,98 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { allGames } from "../core/server/games.ts";
+
+// Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
+const PORT = 6000 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
+const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"];
+let browser: Browser | null = null, server: ChildProcess;
+for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ channel, args }).catch(() => null);
+if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
+if (!browser) console.warn("Skipping the page tests: there is no Edge or Chrome on this PC");
+const there = test.skipIf(!browser);
+
+beforeAll(async () => {
+  if (!browser) return;
+  mkdirSync("test-results", { recursive: true });
+  server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "ignore" });
+  const ready = async () => { try { return Object.keys((await (await fetch(`${url}/games`)).json()).games).length === allGames.length; } catch { return false; } };
+  while (!await ready()) await new Promise((r) => setTimeout(r, 200));
+}, 60_000);
+afterAll(async () => {
+  await browser?.close();
+  if (server) { const gone = new Promise((r) => server.once("exit", r)); server.kill(); await gone; await new Promise((r) => setTimeout(r, 500)); }
+  rmSync(saves, { recursive: true, force: true });
+});
+
+/** A page in a game's menu, and everything that goes wrong in it. */
+async function visit(device: BrowserContext, path: string): Promise<{ page: Page; errors: string[] }> {
+  const page = await device.newPage(), errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+  await page.goto(url + path);
+  await page.locator("#menu .big").waitFor({ timeout: 60_000 });
+  return { page, errors };
+}
+const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
+
+there("the first page shows every game", async () => {
+  const page = await browser!.newPage();
+  await page.goto(url);
+  await page.locator(".cards a").nth(allGames.length - 1).waitFor({ timeout: 30_000 });
+  expect(await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual(allGames.map((id) => `/${id}`));
+  expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await page.close();
+}, 60_000);
+
+there.each(allGames)("%s opens, starts a match and draws it without errors", async (id) => {
+  const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${id}`);
+  await page.waitForTimeout(500);
+  // A game may show its explanation first.
+  if (await page.locator("#help").isVisible().catch(() => false)) await page.keyboard.press("h");
+  await page.screenshot({ path: `test-results/${id}-menu.png` });
+  await page.getByRole("button", { name: "Start match" }).click();
+  await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: `test-results/${id}-match.png` });
+  expect(errors).toEqual([]);
+  await device.close();
+}, 120_000);
+
+there("you stay the same player after closing the tab, in a second tab, and on another device", async () => {
+  const [game] = allGames, device = await browser!.newContext(), { page: first } = await visit(device, `/${game}`);
+  await first.getByLabel("Your name").fill("Nomad");
+  await expect.poll(() => myName(first)).toBe("Nomad");
+  const { page: second } = await visit(device, `/${game}`);
+  await first.locator(".notice", { hasText: "somewhere else" }).waitFor();
+  expect(await myName(second)).toBe("Nomad");
+  await first.close();
+
+  // Another device has its own player, until somebody types the code there.
+  const other = await browser!.newContext(), { page: phone } = await visit(other, `/${game}`);
+  expect(await second.locator("#menu .who:not(.bot)").count()).toBe(2);
+  const code = await second.getByLabel("Player code").inputValue();
+  await phone.locator("#menu .code summary").click();
+  await phone.getByLabel("Player code").fill("AAAAA-AAAAA");
+  await phone.getByRole("button", { name: "Use", exact: true }).click();
+  await phone.getByText("Nobody has played with this code yet").waitFor();
+  await phone.getByLabel("Player code").fill(code.toLowerCase());
+  await phone.getByRole("button", { name: "Use", exact: true }).click();
+  await second.locator(".notice", { hasText: "somewhere else" }).waitFor({ timeout: 30_000 });
+  await phone.locator("#menu .big").waitFor({ timeout: 60_000 });
+  await expect.poll(() => myName(phone)).toBe("Nomad");
+  expect(await phone.locator("#menu .who:not(.bot)").count()).toBe(1);
+  await device.close(); await other.close();
+}, 180_000);
+
+there("a lost connection comes back by itself", async () => {
+  const [game] = allGames, device = await browser!.newContext(), { page } = await visit(device, `/${game}`), name = await myName(page);
+  await fetch(`${url}/restart/${game}`, { method: "POST", headers: { "x-party-games": "1" } });
+  await page.locator(".notice", { hasText: "Reconnecting" }).waitFor({ timeout: 20_000 });
+  await page.waitForFunction(() => !document.querySelector(".notice") && !!document.querySelector("#menu .who.me"), undefined, { timeout: 60_000 });
+  expect(await myName(page)).toBe(name);
+  await device.close();
+}, 120_000);
