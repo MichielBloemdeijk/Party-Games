@@ -11,7 +11,7 @@ const broken = (rule: (i: { file: string; to: string }) => boolean) => imports.f
 
 test("core never depends on a game", () => {
   expect(imports.length).toBeGreaterThan(100);
-  expect(broken((i) => i.file.startsWith("core/") && !!gameOf(i.to) && i.file !== "core/server/games.ts")).toEqual([]);
+  expect(broken((i) => i.file.startsWith("core/") && !!gameOf(i.to))).toEqual([]);
 });
 test("games never depend on each other", () => {
   expect(broken((i) => !!gameOf(i.file) && !!gameOf(i.to) && gameOf(i.file) !== gameOf(i.to))).toEqual([]);

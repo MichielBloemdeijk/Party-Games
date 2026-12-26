@@ -3,6 +3,7 @@ import { createServer } from "node:net";
 import { matchMaker } from "@colyseus/core";
 import app from "./app.ts";
 import { publicUrl } from "./address.ts";
+import { gameIds } from "./games.ts";
 
 const serving = process.argv.includes("--serve");
 
@@ -14,7 +15,7 @@ const isFree = (port: number) => new Promise<boolean>((done) => {
 
 /** Shows a page of the games in the browser of this PC. */
 function openPage(port: number): void {
-  const page = process.argv.includes("--paintball") ? "/paintball" : process.argv.includes("--flare") ? "/flare" : "/crumble";
+  const at = process.argv.indexOf("--open"), page = at > 0 ? `/${process.argv[at + 1]}` : "/";
   if (process.platform === "win32" && !process.env.NO_OPEN) exec(`start "" "http://localhost${port === 80 ? "" : `:${port}`}${page}"`);
 }
 /** Are the games already running there, for example because the other start file is open? */
@@ -43,9 +44,9 @@ const port = await choosePort();
 process.env.JOIN_URL = publicUrl(serving ? port : 5173);
 await app.listen(port);
 // One permanent room per game, so everybody who opens its page ends up together.
-for (const game of ["game", "paintball", "flare"]) await matchMaker.createRoom(game, {});
+for (const game of gameIds) await matchMaker.createRoom(game, {});
 
 if (serving) {
-  console.log(`\n  Crumble, Splat and Flare are running. Keep this window open.\n\n  Friends on this network open  ${process.env.JOIN_URL}\n`);
+  console.log(`\n  The games are running: ${gameIds.join(", ")}. Keep this window open.\n\n  Friends on this network open  ${process.env.JOIN_URL}\n`);
   openPage(port);
 }

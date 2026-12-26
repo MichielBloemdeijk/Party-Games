@@ -42,10 +42,10 @@ if (!saved("name")) save("name", NAMES[Math.floor(Math.random() * NAMES.length)]
 
 async function connect(): Promise<Room> {
   // In development the page and the game server use different ports.
-  const client = new Client(import.meta.env.DEV ? `ws://${location.hostname}:2567` : location.origin.replace(/^http/, "ws"));
+  const client = new Client(import.meta.env.DEV ? `ws://${location.hostname}:${import.meta.env.VITE_GAME_PORT ?? 2567}` : location.origin.replace(/^http/, "ws"));
   const color = saved("color");
   for (;;) {
-    try { return await client.join("game", { uid: tabId(), name: saved("name"), cls: saved("class"), skin: saved("skin"), color: color ? Number(color) : undefined }); }
+    try { return await client.join("crumble", { uid: tabId(), name: saved("name"), cls: saved("class"), skin: saved("skin"), color: color ? Number(color) : undefined }); }
     catch (e) {
       console.warn("Could not join", e);
       banner.textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
@@ -108,7 +108,7 @@ const pick = (cls: string) => profile({ cls });
 const hud = new Hud(() => { menu.open = true; });
 const menu = new Menu(saved("name"), {
   profile, match: (m) => room.send("match", m), enter: () => room.send("enter"), leave: () => room.send("leave"), claim: () => room.send("claim"), console: () => admin.toggle(), style: (s) => void setStyle(s),
-}, { game: "game", points: "knockouts", styles: Object.keys(STYLES) as Style[], map: levelMap, mapNeeds: (c: Content) => c.obstacles, painter: paintHero });
+}, { game: "crumble", points: "knockouts", styles: Object.keys(STYLES) as Style[], map: levelMap, mapNeeds: (c: Content) => c.obstacles, painter: paintHero });
 const admin = new Admin({
   store, painter: (id, onRefresh) => painter({ content: () => content!, edit: (op) => room.send("content", op) }, id, onRefresh),
   state: () => state, content: () => content!, me: () => me, isHost,

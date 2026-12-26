@@ -1,51 +1,17 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { Room, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
-import type { Match, MatchMeta, MatchPlayer, Profile } from "../shared/match.ts";
+import type { GameDef, GameInfo } from "../shared/game.ts";
+import type { Profile } from "../shared/match.ts";
 import { isThisPc } from "./address.ts";
 
-/** What makes one game different from another. Joining, permissions, saving and hosting work the same for all of them. */
-export interface GameDef<C, F> {
-  /** Edits made in the console are saved here, as differences from the built-in library. */
-  saveFile: string;
-  /** The name of its room. */
-  id: string;
-  store: Store<C>;
-  input: unknown;
-  /** Limits for the numbers in an input. */
-  sanitize: Record<string, [number, number]>;
-  /** What a player does when their browser sends nothing. */
-  idle: object;
-  /** How many bots the lobby starts with. */
-  bots: number;
-  /** Level settings that can change without restarting the round. */
-  cosmetic: RegExp;
-  /** `emit` shows something to everybody, `tell` sends something to one player. */
-  create(opts: { content: C; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void }): Game<C>;
-}
-/** What people outside a game can see of it. */
-export interface GameInfo { people: number; phase: string; mode: string }
 /** One entry per running game. */
 export const live = new Map<string, () => GameInfo>();
 
 /** After losing the connection or reloading, the host has this many ms to come back and still be the host. */
 const HOST_GRACE = 8000;
-
-/** The part of a simulation that the room uses. */
-type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
-  content: C;
-  state: { joinUrl: string; botMode: string; openAdmin: boolean };
-  apply(id: string, cmd: any, dt: number): void;
-  tick(dt: number): void;
-  /** Only for games with bot difficulties. */
-  setBotLevel?(id: string): void;
-  /** Only for turn-based games, which get orders instead of inputs. */
-  order?(id: string, order: any): boolean;
-  /** Only for games where something of yours stays behind when you leave. */
-  seatOf?(id: string): number | undefined;
-  keepSeat?(id: string, seat: number): void;
-};
 
 function readSaved<C>(store: Store<C>, file: string): C {
   try {
@@ -63,13 +29,14 @@ interface JoinOptions extends Profile { uid?: string }
 /** What a player gets back after a reload or a dropped connection. */
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
 
-export function createRoom<C, F>(def: GameDef<C, F>) {
+/** `saveFile` is where edits made in the console go, as differences from the built-in library. */
+export function createRoom<C, F>(id: string, def: GameDef<C, F>, saveFile: string) {
   return class GameRoom extends Room {
     maxClients = MAX_PLAYERS;
     autoDispose = false;
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
-    sim = def.create({ content: readSaved(def.store, def.saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => c.sessionId === id)?.send(type, data) });
+    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => c.sessionId === id)?.send(type, data) });
     state = this.sim.state as any;
     hostId = "";
     /** The host who just left. */
@@ -88,7 +55,7 @@ export function createRoom<C, F>(def: GameDef<C, F>) {
 
     onCreate() {
       this.state.joinUrl = process.env.JOIN_URL ?? "";
-      live.set(def.id, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "" }));
+      live.set(id, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "" }));
       this.sim.setBots(def.bots);
       this.sim.toLobby();
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
@@ -218,8 +185,8 @@ export function createRoom<C, F>(def: GameDef<C, F>) {
       this.saveTimer = setTimeout(() => { this.saveTimer = undefined; this.writeSave(); }, 500);
     }
     writeSave() {
-      try { writeFileSync(def.saveFile, JSON.stringify(def.store.diffContent(this.sim.content), null, 2)); }
-      catch (e) { console.warn(`Could not save ${def.saveFile}`, e); }
+      try { mkdirSync(dirname(saveFile), { recursive: true }); writeFileSync(saveFile, JSON.stringify(def.store.diffContent(this.sim.content), null, 2)); }
+      catch (e) { console.warn(`Could not save ${saveFile}`, e); }
     }
   };
 }

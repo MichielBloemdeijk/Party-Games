@@ -37,7 +37,7 @@ if (!saved("name")) save("name", NAMES[Math.floor(Math.random() * NAMES.length)]
 async function connect(): Promise<Room> {
   const client = new Client(import.meta.env.DEV ? `ws://${location.hostname}:${import.meta.env.VITE_GAME_PORT ?? 2567}` : location.origin.replace(/^http/, "ws")), color = saved("color");
   for (;;) {
-    try { return await client.join("paintball", { uid: tabId(), name: saved("name"), cls: saved("paint-class"), skin: saved("skin"), color: color ? Number(color) : undefined }); }
+    try { return await client.join("splat", { uid: tabId(), name: saved("name"), cls: saved("paint-class"), skin: saved("skin"), color: color ? Number(color) : undefined }); }
     catch (e) {
       console.warn("Could not join", e);
       banner.textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
@@ -124,7 +124,7 @@ fpsName();
 const hud = new PaintHud(() => { menu.open = true; });
 const menu = new Menu(saved("name"), {
   profile, match: (m) => { room.send("match", m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { room.send("enter"); catchMouse(); }, leave: () => room.send("leave"), claim: () => room.send("claim"), console: () => admin.toggle(), style: () => {},
-}, { game: "paintball", points: "splats", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, camera, crouch, fps] });
+}, { game: "splat", points: "splats", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, camera, crouch, fps] });
 const admin = new Admin({ store, state: () => state, content: () => content!, me: () => me, isHost, edit: (op) => room.send("content", op), match: (m) => room.send("match", m) });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active) controls.lock(); }

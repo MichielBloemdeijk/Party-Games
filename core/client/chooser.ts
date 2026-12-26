@@ -1,9 +1,9 @@
-import { GAMES, count, overview, type GameId } from "./games.ts";
+import { GAMES, count, overview } from "./games.ts";
 import { el, toast } from "./dom.ts";
 
 /** The first page: pick a game, and see where the others are. */
-const status = {} as Record<GameId, HTMLElement>;
-const cards = (Object.keys(GAMES) as GameId[]).map((id) => {
+const status = {} as Record<string, HTMLElement>;
+const cards = Object.keys(GAMES).map((id) => {
   const g = GAMES[id];
   status[id] = el("span", { className: "status" });
   return el("a", { href: g.href }, el("img", { src: g.image, alt: "" }), el("b", {}, g.name), el("span", {}, g.about), status[id]);
@@ -14,7 +14,7 @@ document.getElementById("chooser")!.append(el("h1", {}, "Pick a game"), el("div"
 let address = "";
 async function refresh(): Promise<void> {
   const now = document.hidden ? undefined : await overview();
-  if (now !== undefined) for (const id of Object.keys(GAMES) as GameId[]) {
+  if (now !== undefined) for (const id of Object.keys(GAMES)) {
     const g = now?.games[id];
     status[id].classList.toggle("busy", !!g?.people);
     status[id].textContent = !now ? "Looking for the server…" : !g ? "Not running" : !g.people ? "Nobody here yet"

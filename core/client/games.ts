@@ -1,18 +1,15 @@
-import type { GameInfo } from "../server/room.ts";
+import type { Overview } from "../shared/game.ts";
 
-/** Every game on this server. The id is the name of its room. */
-export const GAMES = {
-  game: { name: "Crumble", href: "/crumble", image: "/games/crumble.jpg", about: "Top-down brawl on a floor that breaks. Knock the others off." },
-  paintball: { name: "Splat", href: "/paintball", image: "/games/splat.jpg", about: "3D paintball shooter. Splat the others before they splat you." },
-  flare: { name: "Flare", href: "/flare", image: "/games/flare.jpg", about: "Galactic strategy where everybody moves at once. Conquer star systems over hyperspace lanes." },
-} as const;
-export type GameId = keyof typeof GAMES;
-export interface Overview { joinUrl: string; games: Partial<Record<GameId, GameInfo>> }
+/** Every game in this project, by the name of its folder, which is also the name of its room and page. */
+const folder = (path: string) => path.split("/").at(-2)!;
+const infos = import.meta.glob<{ name: string; about: string }>("../../games/*/game.json", { eager: true, import: "default" });
+const covers = import.meta.glob<string>("../../games/*/cover.jpg", { eager: true, import: "default", query: "?url" });
+export const GAMES = Object.fromEntries(Object.entries(infos).map(([path, info]) => [folder(path), { ...info, href: `/${folder(path)}`, image: covers[path.replace("game.json", "cover.jpg")] ?? "" }]));
 
 /** What is going on in every game right now, or null when the server does not answer. */
 export async function overview(): Promise<Overview | null> {
   // In development the page and the game server use different ports.
-  const base = import.meta.env.DEV ? `http://${location.hostname}:2567` : "";
+  const base = import.meta.env.DEV ? `http://${location.hostname}:${import.meta.env.VITE_GAME_PORT ?? 2567}` : "";
   try { return await (await fetch(`${base}/games`, { signal: AbortSignal.timeout(3000) })).json(); }
   catch { return null; }
 }

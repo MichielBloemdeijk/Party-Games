@@ -1,40 +1,19 @@
-import { store as flareStore } from "../../games/flare/library.ts";
-import { Input as FlareInput } from "../../games/flare/schema.ts";
-import { FlareSim } from "../../games/flare/sim.ts";
-import { store as paintStore } from "../../games/splat/library.ts";
-import { IDLE, Input as PaintInput } from "../../games/splat/schema.ts";
-import { PaintSim } from "../../games/splat/sim.ts";
-import { store } from "../../games/crumble/library.ts";
-import { Input } from "../../games/crumble/schema.ts";
-import { Sim } from "../../games/crumble/sim.ts";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import type { GameDef } from "../shared/game.ts";
 import { createRoom } from "./room.ts";
 
-/** The top-down brawler. */
-export const CrumbleRoom = createRoom({
-  id: "game", store, bots: 3, saveFile: process.env.CONTENT_FILE ?? "content.local.json",
-  input: Input,
-  sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], dist: [0, 60] },
-  idle: { mx: 0, my: 0, aim: 0, dist: 1, a: false, b: false, barrier: false, dash: false, reload: false },
-  cosmetic: /^(name|floorColor|skyColor)$/,
-  create: (opts) => new Sim(opts),
-});
+const ROOT = join(import.meta.dirname, "../../games");
+/** Every folder in games/ with a game.ts is a game. */
+export const allGames = readdirSync(ROOT).filter((id) => existsSync(join(ROOT, id, "game.ts"))).sort();
 
-/** The 3D paintball shooter. */
-export const PaintballRoom = createRoom({
-  id: "paintball", store: paintStore, bots: 5, saveFile: process.env.PAINT_CONTENT_FILE ?? "paintball.local.json",
-  input: PaintInput,
-  sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], pitch: [-1.6, 1.6] },
-  idle: IDLE,
-  cosmetic: /^(name|\w+Color)$/,
-  create: (opts) => new PaintSim(opts),
-});
+/** The games that this server runs. GAMES=flare,splat picks some of them. */
+export const gameIds = process.env.GAMES ? process.env.GAMES.split(",").map((s) => s.trim()).filter(Boolean) : allGames;
+const unknown = gameIds.filter((id) => !allGames.includes(id));
+if (unknown.length) throw new Error(`There is no game called ${unknown.join(", ")}. Pick from ${allGames.join(", ")}.`);
 
-/** The turn-based space strategy game. */
-export const FlareRoom = createRoom({
-  id: "flare", store: flareStore, bots: 3, saveFile: process.env.FLARE_CONTENT_FILE ?? "flare.local.json",
-  input: FlareInput,
-  sanitize: { aim: [-7, 7] },
-  idle: {},
-  cosmetic: /^(name|\w+Color)$/,
-  create: (opts) => new FlareSim(opts),
-});
+const saves = process.env.SAVE_DIR ?? join(import.meta.dirname, "../../saves");
+export const rooms = Object.fromEntries(await Promise.all(gameIds.map(async (id) => {
+  const def = (await import(`../../games/${id}/game.ts`)).default as GameDef<any, any>;
+  return [id, createRoom(id, def, join(saves, `${id}.json`))] as const;
+})));

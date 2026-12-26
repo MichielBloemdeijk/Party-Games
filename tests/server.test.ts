@@ -4,16 +4,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
 
-process.env.CONTENT_FILE = join(tmpdir(), `crumble-test-${process.pid}.json`);
-process.env.PAINT_CONTENT_FILE = join(tmpdir(), `splat-test-${process.pid}.json`);
-process.env.FLARE_CONTENT_FILE = join(tmpdir(), `flare-test-${process.pid}.json`);
+process.env.SAVE_DIR = join(tmpdir(), `party-games-test-${process.pid}`);
 let server: ColyseusTestServer;
 beforeAll(async () => { server = await boot((await import("../core/server/app.ts")).default as any); });
-afterAll(async () => { await server.shutdown(); rmSync(process.env.CONTENT_FILE!, { force: true }); });
+afterAll(async () => { await server.shutdown(); rmSync(process.env.SAVE_DIR!, { recursive: true, force: true }); });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 test("two clients join, move, and see live edits", async () => {
-  const room = await server.createRoom("game", {});
+  const room = await server.createRoom("crumble", {});
   const a = await server.connectTo(room, { name: "Ann" });
   const b = await server.connectTo(room, { name: "<b>Bob" });
   for (const c of [a, b]) for (const m of ["fx", "toast"]) c.onMessage(m, () => {});
@@ -53,7 +51,7 @@ test("two clients join, move, and see live edits", async () => {
 });
 
 test("both games run side by side, each with its own lobby and host", async () => {
-  const crumble = await server.createRoom("game", {}), splat = await server.createRoom("paintball", {});
+  const crumble = await server.createRoom("crumble", {}), splat = await server.createRoom("splat", {});
   const join = async (room: typeof crumble, uid: string) => {
     const c = await server.connectTo(room, { name: uid, uid });
     for (const m of ["fx", "toast"]) c.onMessage(m, () => {});
@@ -92,7 +90,7 @@ test("both games run side by side, each with its own lobby and host", async () =
   expect(host(crumble)).toEqual(["owner"]);
 
   const { games } = await (await server.http.get("/games")).data as any;
-  expect([games.game.people, games.paintball.people, games.paintball.phase]).toEqual([2, 2, "lobby"]);
+  expect([games.crumble.people, games.splat.people, games.splat.phase]).toEqual([2, 2, "lobby"]);
 
   // An abandoned match goes back to the lobby.
   expect((crumble.state as any).phase).not.toBe("lobby");

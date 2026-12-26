@@ -1,7 +1,8 @@
 import { NUM_COLORS, TEAM_NAMES } from "../shared/config.ts";
 import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { COLORS, TEAM_COLORS, colorOf, skinOf } from "./character.ts";
-import { GAMES, count, overview, type GameId, type Overview } from "./games.ts";
+import { GAMES, count, overview } from "./games.ts";
+import type { Overview } from "../shared/game.ts";
 import { accelerationHint } from "./hint.ts";
 import { Preview, type Painter } from "./preview.ts";
 import type { SkinDef } from "../shared/common.ts";
@@ -29,7 +30,8 @@ export type MenuContent = Omit<MatchContent, "modes" | "classes" | "weapons" | "
 export type MenuState = MatchState<MatchPlayer> & { joinUrl: string; openAdmin: boolean; botLevel?: string };
 /** What differs between games. */
 export interface MenuOptions {
-  game: GameId;
+  /** The name of its folder. */
+  game: string;
   /** What taking somebody out is called. */
   points: string;
   /** What classes are called. */
@@ -129,7 +131,7 @@ export class Menu {
       ...Object.entries(content.classes).map(([id, c]) => el("button", { className: "line" + (id === self.cls ? " on" : ""), onclick: () => act.profile({ cls: id }) }, el("b", {}, c.name), el("span", {}, describeClass(c, content))))]);
 
     // ---- middle
-    this.part("games", this.games?.games, () => (Object.keys(GAMES) as GameId[]).map((id) => {
+    this.part("games", this.games?.games, () => Object.keys(GAMES).map((id) => {
       const here = id === this.opts.game, n = this.games?.games[id]?.people ?? 0;
       return el("a", { className: here ? "on" : "", ...(here ? {} : { href: GAMES[id].href }) }, el("b", {}, GAMES[id].name), el("span", {}, here ? "you're here" : n ? count(n) : "nobody yet"));
     }));
