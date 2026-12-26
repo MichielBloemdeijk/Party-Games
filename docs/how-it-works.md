@@ -1,0 +1,54 @@
+# How it works
+
+## The big picture
+
+1. One PC runs the server. Everybody else only opens a page in the browser.
+2. The server runs the rules of each game 60 times a second, and sends what changed to every player. It decides everything.
+3. The browser sends what you press and draws what it receives. In Crumble and Splat it also moves your own character at once, with the same code as the server, so that you never wait for the network.
+4. Every game runs in its own process behind one address. If one crashes or restarts, the others play on.
+
+## The core
+
+`core/` is what all games share. Every folder in `games/` is one game. The core never uses a game and games never use each other, so you can change or even rewrite one without touching the rest. A test guards this.
+
+| Path | What it does |
+|---|---|
+| `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons |
+| `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
+| `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
+| `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
+| `core/arena/` | Simulated matches and the balance report |
+| `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
+| `core/client/` | Menu, console, characters, sounds, and the first page (`chooser.ts`) |
+
+Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
+
+## The parts of a game
+
+| Path in `games/<id>/` | What it does |
+|---|---|
+| `game.json`, `cover.jpg` | Name, description and picture for the first page |
+| `game.ts` | Tells the server what to run |
+| `spec.ts` | Every setting that exists, with its default, limits and help text |
+| `library.ts` | The built-in weapons, classes, levels, modes and so on |
+| `schema.ts` | What is synced to the players |
+| `sim.ts` | The rules. No networking or graphics |
+| `move.ts` | Player movement, run by both the server and the client's prediction (not in Flare) |
+| `bots.ts` | Bot behaviour |
+| `port.ts` | What other engines need, and the reference match |
+| `arena.ts` | Simulated matches for [testing the balance](balance.md) (not in Splat yet) |
+| `index.html`, `client/` | The page |
+| `tests/` | Its tests |
+| `README.md` | How to play it, and what is special about it |
+
+## Players and results
+
+Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).
+
+When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Not counted are Practice, matches that the host stops, and people who left or sit out at the end. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
+
+## Settings and saves
+
+Everything in the console (T) comes from two files: `spec.ts` says which settings exist, and `library.ts` has the built-in content. Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.
+
+Two copies of the same game in the same folder save to the same file, so don't edit in both. Give one of them another place with the environment variable `SAVE_DIR`.

@@ -1,11 +1,12 @@
 # For AI agents
 
-Party games for a local network: a Node server, and browsers as clients. The [README](README.md) says what is where, and [CONTRIBUTING.md](CONTRIBUTING.md) how to add a game.
+Party games for a local network: a Node server, and browsers as clients. [How it works](docs/how-it-works.md) says what is where, `games/<id>/README.md` tells about one game, and [CONTRIBUTING.md](CONTRIBUTING.md) how to add one.
 
 **Where your change belongs**
 - A change to one game stays in `games/<id>/`. Games never import each other, and `core/` never imports a game. A test guards this.
 - Change `core/` only when every game needs it. Keep that in its own commit, and check all games.
 - The rules (`games/<id>/*.ts`, `core/shared/`) have no graphics, networking, clock or `Math.random`: use `this.rng` and the `dt` you get.
+- Keep art, menus and sounds in the style of the other games, and reuse what `core/client/` has. See [Look and sound](CONTRIBUTING.md#look-and-sound).
 - Numbers that decide how a game feels go in `spec.ts`, not in the code.
 
 **Working next to others**
@@ -18,4 +19,4 @@ Party games for a local network: a Node server, and browsers as clients. The [RE
 - Run `npm run typecheck` and `npm test`. That includes opening every game in a real browser, with pictures in `test-results/`. Look at them after a visual change.
 - `reference.json` fails when the rules play differently. Did you mean to? Then run `npm run record <id>` and commit it. If not, you broke something.
 - Did you change the balance of a game with an `arena.ts`? Check it with `npm run arena <id>`.
-- Update the README when players or developers will notice the change.
+- Update the docs when players or developers will notice the change: `games/<id>/README.md` for one game, `docs/` for the core, and the main README only for what everybody needs.

@@ -1,41 +1,56 @@
 # Contributing
 
-Everybody is welcome to fix things, add content, or add a whole new game. What is where is explained in the [README](README.md).
+Everybody is welcome to fix things, add content, or add a whole new game. [How it works](docs/how-it-works.md) explains what is where.
 
 ## Setting up
 
-You need [Git](https://git-scm.com) and [Node.js](https://nodejs.org) (a current version).
+Follow [Work on it](README.md#work-on-it) in the README: five commands, and the games run. If you don't have write access, press Fork on GitHub first and clone your fork instead.
 
-```
-git clone https://github.com/MichielBloemdeijk/Party-Games.git
-cd Party-Games
-npm install
-npm run setup
-npm run dev
-```
-
-Then open the address it shows, usually http://localhost:5173. The page updates when you change code. `npm run dev flare` runs only Flare. If you don't have write access, press Fork on GitHub first and clone your fork instead.
-
-On Windows, the `Start ....bat` files play the finished build. On Mac and Linux, use `npm start` and open the address it shows.
+`npm run setup` puts the right version of Node inside the project, so the one on your PC can be older (20 or newer).
 
 ## Making a change
 
-1. Start from the latest version: `git switch main`, then `git pull`.
+1. Start from the latest version: `git switch main`, then `git pull`. Run `npm install` too if `package.json` changed.
 2. Make a branch: `git switch -c my-change`.
 3. Make the change, and try it in the browser.
-4. Check it: `npm run typecheck` and `npm test`. The tests also open every game in your Edge or Chrome, and put pictures in `test-results/`.
+4. Check it: `npm run typecheck` and `npm test`. This plays the rules, joins with ten people over the network, and opens every game in your Edge or Chrome, with pictures in `test-results/`.
 5. Commit, then `git push -u origin my-change`, and open a pull request on GitHub. Say what changes for players. A screenshot helps for anything you can see.
 
-GitHub does not run these checks, so say in the pull request that they passed on your computer. Whoever merges it runs them again. Small pull requests are easier to review than big ones.
+GitHub does not run the checks, so say in the pull request that they passed on your computer. Whoever merges it runs them again.
+
+**Not sure what to do?** See [what is planned](README.md#planned), or tune something small with the console (T) first. For something big, open an issue before you start, so nobody does the same work twice.
+
+## Working together
+
+- **One person or agent per game, or per part of the core.** Games can't touch each other, so this gives the fewest conflicts.
+- **One branch and one folder per task.** `git worktree add ../party-flare -b my-change` makes a second folder. Run `npm install` and `npm run setup` there. Every `npm run dev` takes its own port.
+- **Small pull requests**, with changes to `core/` separate from changes to a game. Agree on changes to `core/` first, because everybody uses it, and try every game afterwards.
+- **Rules first, then the screen.** Rules can be tested and tuned with bots in seconds, long before there is anything to see.
+- **Let the feature shape the core.** Move something to `core/` when a second game needs it, not before.
+- **Test as several people:** open `/crumble?as=ann` and `/crumble?as=bob`. Every `?as=` name is its own player.
+
+## Look and sound
+
+Keep the art styles consistent, and similar between the games where possible, so that they feel like one collection. A game may have its own mood, like the space of Flare, but should clearly belong with the others.
+
+- **Start from what is shared:** the characters and guns in `core/client/models.ts`, the colours and menus in `core/client/style.css`, and the sounds in `core/client/audio.ts`.
+- **Match what is there:** simple low-poly shapes, clear colours, and chunky, readable animations. No realistic textures next to cartoon characters.
+- **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
+- **Compare before you share:** put a screenshot of your change next to the other games.
+
+## Adding something to a game
+
+- **Weapon, class, skin, level, obstacle or mode:** press Duplicate in the console (T), or add an entry to `library.ts`.
+- **New setting:** add a field to `spec.ts` and read it where it matters. The console control, syncing, limits and saving come for free.
+- **New behaviour** (homing shots, teleport, capture zones): add a setting for it in `spec.ts`, then its code in `sim.ts` or `move.ts`.
 
 ## Good to know
 
-- **Console edits stay on your PC.** What you change in the in-game console (T) is saved in `saves/`, which Git ignores. To share a setting with everybody, put it in the `library.ts` of that game.
-- **Stay in one place.** A change to one game belongs in its folder in `games/`, and then can't break the others. `core/` is used by all of them: keep those changes small and separate, and try every game afterwards.
-- **Working on several things at once?** Give each its own copy with `git worktree add ../party-flare -b my-change` and run `npm install` and `npm run setup` there. Every `npm run dev` takes its own port.
+- **Console edits stay on your PC**, in `saves/`, which Git ignores. To share a setting with everybody, put it in the `library.ts` of that game.
 - **The reference matches guard the rules.** If a test says that a game no longer plays its reference match the same way, and you meant to change that, run `npm run record` and commit the result. Do the same after a merge conflict in a `reference.json`.
-- **Game rules have no graphics or networking.** They live in each game's `sim.ts`, so they can be tested. Add a test in the `tests/` of the game when you change them.
+- **Game rules have no graphics or networking**, so they can be tested. Add a test in the `tests/` of the game when you change them.
 - **Only add art, sounds and fonts that may be shared**, and keep their license file next to them.
+- **`npm install` warns about vulnerabilities.** They are in parts of Colyseus that the games do not use directly. Don't run `npm audit fix --force`, because it replaces parts of Colyseus with an older version that does not match the rest.
 
 ## Adding a game
 
@@ -48,8 +63,8 @@ Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for exampl
 3. `game.ts`, which hands those to the server with `defineGame`.
 4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it.
 5. `port.ts` with the reference match. `npm run record <folder>` records it.
-6. `tests/`, and a section in the README.
-7. If you like, `arena.ts`, so that `npm run arena <folder>` can [test the balance](README.md#testing-the-balance).
+6. `tests/`, and a `README.md` with the controls and what is special about it. Add the game to the table in the main README.
+7. If you like, `arena.ts`, so that `npm run arena <folder>` can [test the balance](docs/balance.md).
 
 The shared tests then check your game by themselves: twelve people fit in every level, a match ends with a result, and the page opens and starts without errors.
 

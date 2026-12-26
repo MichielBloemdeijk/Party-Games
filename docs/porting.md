@@ -1,6 +1,6 @@
 # Making a version in another engine
 
-For a version with better graphics, for example in Unreal with models from Blender. The browser version keeps working, and both can play in the same match.
+For a version with better graphics, for example in Godot or Unreal with models from Blender. The browser version keeps working, and both can play in the same match.
 
 ## The idea: another screen, the same server
 
