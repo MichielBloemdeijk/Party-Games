@@ -1,14 +1,15 @@
 {
-  "name": "crumble",
+  "name": "party-games",
   "private": true,
   "type": "module",
   "scripts": {
     "setup": "node scripts/setup.mjs",
     "start": "vite build --logLevel warn && tsx core/server/index.ts --serve",
-    "dev": "concurrently -k -n server,client \"tsx watch core/server/index.ts\" \"vite --host\"",
+    "dev": "tsx core/server/index.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "build": "vite build"
+    "build": "vite build",
+    "restart": "node scripts/restart.mjs"
   },
   "dependencies": {
     "@colyseus/core": "0.18.30",
@@ -23,7 +24,6 @@
     "@types/express": "5.0.6",
     "@types/node": "26.6.12",
     "@types/three": "0.188.0",
-    "concurrently": "10.1.0",
     "node": "26.15.1",
     "tsx": "4.23.16",
     "typescript": "7.1.2",

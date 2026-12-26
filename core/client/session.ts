@@ -20,8 +20,7 @@ function tabId(): string {
 const NAMES = ["Biscuit", "Comet", "Pickle", "Waffle", "Turbo", "Noodle", "Pebble", "Mango", "Sprout", "Rocket", "Badger", "Pancake"];
 
 async function connect(game: string): Promise<Room> {
-  // In development the page and the game server use different ports.
-  const client = new Client(import.meta.env.DEV ? `ws://${location.hostname}:${import.meta.env.VITE_GAME_PORT ?? 2567}` : location.origin.replace(/^http/, "ws")), color = saved("color");
+  const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color");
   for (;;) {
     try { return await client.join(game, { uid: tabId(), name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined }); }
     catch (e) {

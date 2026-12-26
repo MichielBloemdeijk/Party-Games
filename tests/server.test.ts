@@ -89,7 +89,7 @@ test("both games run side by side, each with its own lobby and host", async () =
   await back.leave(); await join(crumble, "owner");
   expect(host(crumble)).toEqual(["owner"]);
 
-  const { games } = await (await server.http.get("/games")).data as any;
+  const games = (await server.http.get("/info")).data as any;
   expect([games.crumble.people, games.splat.people, games.splat.phase]).toEqual([2, 2, "lobby"]);
 
   // An abandoned match goes back to the lobby.

@@ -3,9 +3,11 @@ import { defineConfig } from "vite";
 
 /** Every folder in games/ with an index.html is a page with the same name. */
 const games = readdirSync("games").filter((id) => existsSync(`games/${id}/index.html`));
+/** `npm run restart flare` only builds Flare. */
+const only = process.env.GAMES;
 
 export default defineConfig({
-  build: { chunkSizeWarningLimit: 1500, rolldownOptions: { input: ["index.html", ...games.map((id) => `games/${id}/index.html`)] } },
+  build: { chunkSizeWarningLimit: 1500, rolldownOptions: { input: only ? [`games/${only}/index.html`] : ["index.html", ...games.map((id) => `games/${id}/index.html`)] } },
   plugins: [{
     name: "game-pages",
     configureServer(server) {

@@ -1,21 +1,26 @@
-import { resolve } from "node:path";
+import { join } from "node:path";
 import { defineRoom, defineServer } from "@colyseus/core";
-import express from "express";
-import type { Overview } from "../shared/game.ts";
-import { gameIds, rooms } from "./games.ts";
-import { live } from "./room.ts";
+import { Encoder } from "@colyseus/schema";
+import type { GameDef } from "../shared/game.ts";
+import { ROOT, pick } from "./games.ts";
+import { createRoom, live } from "./room.ts";
+
+// Everybody gets the whole content library when they join.
+Encoder.BUFFER_SIZE = 64 * 1024;
+
+/** The games in this process. In real use that is one, tests run them all together. */
+export const gameIds = pick(process.env.GAMES?.split(",") ?? []);
+const saves = process.env.SAVE_DIR ?? join(ROOT, "saves");
+const rooms = Object.fromEntries(await Promise.all(gameIds.map(async (id) => {
+  const def = (await import(`../../games/${id}/game.ts`)).default as GameDef<any, any>;
+  return [id, defineRoom(createRoom(id, def, join(saves, `${id}.json`)))] as const;
+})));
 
 export default defineServer({
-  rooms: Object.fromEntries(Object.entries(rooms).map(([id, room]) => [id, defineRoom(room)])),
+  rooms,
+  greet: false,
   express: (app) => {
     // Who is where, for the page where you pick a game.
-    app.get("/games", (_req, res) => {
-      res.set({ "Access-Control-Allow-Origin": "*", "Cache-Control": "no-store" });
-      res.json({ joinUrl: process.env.JOIN_URL ?? "", games: Object.fromEntries([...live].map(([id, info]) => [id, info()])) } satisfies Overview);
-    });
-    // `npm start` serves the built games from the same port, so there is only one address to share.
-    if (!process.argv.includes("--serve")) return;
-    for (const id of gameIds) app.get(`/${id}`, (_req, res) => res.sendFile(resolve(`dist/games/${id}/index.html`)));
-    app.use(express.static("dist"));
+    app.get("/info", (_req, res) => { res.json(Object.fromEntries([...live].map(([id, info]) => [id, info()]))); });
   },
 });

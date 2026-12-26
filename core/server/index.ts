@@ -1,11 +1,21 @@
+// The front door: one address for everything. Every game runs behind it in its own process.
+//   npm start                 all games, for playing
+//   npm run dev               all games, for development. Pages and games update when the code changes.
+//   npm run dev flare         only Flare
 import { exec } from "node:child_process";
-import { createServer } from "node:net";
-import { matchMaker } from "@colyseus/core";
-import app from "./app.ts";
-import { publicUrl } from "./address.ts";
-import { gameIds } from "./games.ts";
+import { statSync, watch } from "node:fs";
+import { createServer as createHttp } from "node:http";
+import { createServer, type Socket } from "node:net";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+import express from "express";
+import type { Overview } from "../shared/game.ts";
+import { isThisPc, publicUrl } from "./address.ts";
+import { ROOT, pick } from "./games.ts";
+import { WorkerHost } from "./worker-host.ts";
 
-const serving = process.argv.includes("--serve");
+const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { serve: { type: "boolean" }, open: { type: "string" } } });
+const serving = !!options.serve, games = pick(positionals);
 
 const isFree = (port: number) => new Promise<boolean>((done) => {
   const probe = createServer();
@@ -15,8 +25,8 @@ const isFree = (port: number) => new Promise<boolean>((done) => {
 
 /** Shows a page of the games in the browser of this PC. */
 function openPage(port: number): void {
-  const at = process.argv.indexOf("--open"), page = at > 0 ? `/${process.argv[at + 1]}` : "/";
-  if (process.platform === "win32" && !process.env.NO_OPEN) exec(`start "" "http://localhost${port === 80 ? "" : `:${port}`}${page}"`);
+  const page = options.open ? pick([options.open])[0] : "";
+  if (process.platform === "win32" && !process.env.NO_OPEN) exec(`start "" "http://localhost${port === 80 ? "" : `:${port}`}/${page}"`);
 }
 /** Are the games already running there, for example because the other start file is open? */
 async function runsOn(port: number): Promise<boolean> {
@@ -27,7 +37,8 @@ async function runsOn(port: number): Promise<boolean> {
 /** Port 80 keeps the address short: friends can leave the port out. */
 async function choosePort(): Promise<number> {
   if (process.env.GAME_PORT) return Number(process.env.GAME_PORT);
-  if (!serving) return 2567;
+  // In development, everybody who works on something can have their own copy running.
+  if (!serving) for (let port = 5173; ; port++) if (await isFree(port)) return port;
   for (const port of [80, 8080, 8090, 3000]) {
     if (await isFree(port)) return port;
     if (await runsOn(port)) {
@@ -40,13 +51,66 @@ async function choosePort(): Promise<number> {
 }
 
 const port = await choosePort();
-// In development, Vite serves the page on its own port.
-process.env.JOIN_URL = publicUrl(serving ? port : 5173);
-await app.listen(port);
-// One permanent room per game, so everybody who opens its page ends up together.
-for (const game of gameIds) await matchMaker.createRoom(game, {});
+process.env.JOIN_URL = publicUrl(port);
+const hosts = new Map(games.map((id) => [id, new WorkerHost(id)]));
+
+/** /play/flare/matchmake/… belongs to Flare, which knows it as /matchmake/… */
+function route(url = ""): { host: WorkerHost; path: string } | null {
+  const [, id, path] = /^\/play\/([^/?]+)(\/.*)$/.exec(url) ?? [], host = hosts.get(id);
+  return host ? { host, path } : null;
+}
+
+const app = express(), server = createHttp(app);
+app.use((req, res, next) => { const to = route(req.url); if (to) to.host.forward(req, res, to.path); else next(); });
+app.get("/games", async (_req, res) => {
+  const infos = await Promise.all([...hosts.values()].map((h) => h.info()));
+  res.set("Cache-Control", "no-store").json({ joinUrl: process.env.JOIN_URL!, games: Object.assign({}, ...infos) } satisfies Overview);
+});
+app.use("/play", (_req, res) => { res.sendStatus(404); });
+// For `npm run restart flare`. Other websites can't send this header.
+app.post("/restart/:id", async (req, res) => {
+  const host = hosts.get(req.params.id);
+  if (!isThisPc(req.socket.remoteAddress) || !req.get("x-party-games")) { res.sendStatus(403); return; }
+  if (!host) { res.sendStatus(404); return; }
+  await host.restart();
+  console.log(`  ${host.id} restarted`);
+  res.sendStatus(204);
+});
+server.on("upgrade", (req, socket, head) => {
+  (socket as Socket).setNoDelay(true);
+  const to = route(req.url);
+  if (to) to.host.upgrade(req, socket, head, to.path);
+  else if (serving) socket.destroy(); // in development it belongs to Vite
+});
 
 if (serving) {
-  console.log(`\n  The games are running: ${gameIds.join(", ")}. Keep this window open.\n\n  Friends on this network open  ${process.env.JOIN_URL}\n`);
-  openPage(port);
+  for (const id of games) app.get(`/${id}`, (_req, res) => res.sendFile(join(ROOT, "dist/games", id, "index.html")));
+  app.use(express.static(join(ROOT, "dist")));
+} else {
+  const vite = await (await import("vite")).createServer({ root: ROOT, appType: "mpa", server: { middlewareMode: true, hmr: { server } } });
+  app.use(vite.middlewares);
+  // The rules of one game changed: only that game restarts. The core changed: all of them do.
+  const timers = new Map<string, NodeJS.Timeout>();
+  const restart = (id: string) => {
+    clearTimeout(timers.get(id));
+    timers.set(id, setTimeout(async () => { await hosts.get(id)?.restart(); console.log(`  ${id} restarted`); }, 200));
+  };
+  // Windows also reports files that were only read, so look at when they changed.
+  const seen = new Map<string, number>(), since = Date.now();
+  const onChange = (dir: string, recursive: boolean, act: () => void) => watch(dir, { recursive }, (_e, file) => {
+    if (!file || !/\.ts$/.test(file) || /^(client|tests)[\\/]/.test(file)) return;
+    const path = join(dir, file), at = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0;
+    if (at <= (seen.get(path) ?? since)) return;
+    seen.set(path, at);
+    act();
+  });
+  for (const id of games) onChange(join(ROOT, "games", id), true, () => restart(id));
+  for (const dir of ["core/shared", "core/server"]) onChange(join(ROOT, dir), false, () => games.forEach(restart));
 }
+
+await Promise.all([...hosts.values()].map((h) => h.start()));
+await new Promise<void>((done, fail) => { server.once("error", fail); server.listen(port, done); });
+if (serving) {
+  console.log(`\n  The games are running: ${games.join(", ")}. Keep this window open.\n\n  Friends on this network open  ${process.env.JOIN_URL}\n`);
+  openPage(port);
+} else console.log(`\n  ${games.join(", ")}: ${games.length === 1 ? `http://localhost:${port}/${games[0]}` : `http://localhost:${port}`}\n`);
