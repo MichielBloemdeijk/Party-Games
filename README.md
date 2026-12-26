@@ -46,7 +46,7 @@ Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, share a
 - **Rules first, then the screen.** Rules can be tested and tuned with bots in seconds, long before there is anything to see.
 - **Let the feature shape the core.** Move something to `core/` when a second game needs it, not before.
 - **Test as several people:** open `/crumble?as=ann` and `/crumble?as=bob`. Every `?as=` name is its own player.
-- **`npm test` before every push.** It plays the rules, joins with ten people over the network, and opens every game in the Edge or Chrome on your PC.
+- **`npm run typecheck` and `npm test` before every push.** Tests run on your own computer, and GitHub does not check anything by itself. `npm test` plays the rules, joins with ten people over the network, and opens every game in the Edge or Chrome on your PC.
 
 AI agents find these rules in [AGENTS.md](AGENTS.md).
 
