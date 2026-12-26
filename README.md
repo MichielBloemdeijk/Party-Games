@@ -4,7 +4,7 @@ Games for friends on the same network. One PC runs them, and everybody else only
 
 | [Crumble](games/crumble/README.md) | [Splat](games/splat/README.md) | [Flare](games/flare/README.md) |
 |---|---|---|
-| ![Crumble](games/crumble/cover.jpg) | ![Splat](games/splat/cover.jpg) | ![Flare](games/flare/cover.jpg) |
+| <img src="games/crumble/cover.jpg" alt="Crumble" width="260"> | <img src="games/splat/cover.jpg" alt="Splat" width="260"> | <img src="games/flare/cover.jpg" alt="Flare" width="260"> |
 | Top-down brawl on a floor that falls apart | 3D paintball shooter with kill streaks | Conquer a galaxy, with everybody moving at once |
 
 Made with TypeScript, Three.js and Colyseus.
