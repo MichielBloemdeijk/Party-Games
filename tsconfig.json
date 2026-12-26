@@ -4,5 +4,5 @@
     "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["node", "vite/client"],
     "strict": true, "skipLibCheck": true, "noEmit": true, "allowImportingTsExtensions": true
   },
-  "include": ["shared", "paint", "flare", "server", "client", "tests"]
+  "include": ["core", "games", "tests", "scripts"]
 }

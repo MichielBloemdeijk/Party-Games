@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "setup": "node scripts/setup.mjs",
-    "start": "vite build --logLevel warn && tsx server/index.ts --serve",
-    "dev": "concurrently -k -n server,client \"tsx watch server/index.ts\" \"vite --host\"",
+    "start": "vite build --logLevel warn && tsx core/server/index.ts --serve",
+    "dev": "concurrently -k -n server,client \"tsx watch core/server/index.ts\" \"vite --host\"",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "build": "vite build"

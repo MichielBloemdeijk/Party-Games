@@ -1,0 +1,551 @@
+import type { ClassDef, Content, ObstacleDef, WeaponDef } from "./spec.ts";
+import { defaultContent } from "./library.ts";
+import { circleHitsWall, segmentHitsWall } from "./geometry.ts";
+import { TILES, tileAt } from "../../core/shared/hex.ts";
+import { buildLevel, buildObstacles } from "./level.ts";
+import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { solids, stepPlayer, type MoveWorld } from "./move.ts";
+import { Barrier, Bomb, Bullet, GameState, Obstacle, Player, TILE, type Command, type Fx } from "./schema.ts";
+import { botThink, newBrain, type Brain } from "./bots.ts";
+import { BOMB_R, BULLET_R } from "./config.ts";
+import { Slot } from "../../core/shared/schema.ts";
+
+export type { Profile } from "../../core/shared/match.ts";
+interface PlayerMeta extends MatchMeta { lastHitBy: string; lastHitAt: number; fell: boolean; booedAt: number; brain: Brain | null }
+interface BulletMeta { x: number; y: number; left: number; walls: Set<string> }
+type Blast = Pick<WeaponDef, "blastRadius" | "knock" | "damage" | "wallDamage" | "blastIgnoresWalls" | "tileHits" | "tileSplash" | "tileSplashRadius">;
+/** Seconds between the parts of a chain reaction. */
+const CHAIN = 0.12;
+interface BombMeta { vx: number; vy: number; t: number; flight: number; arc: number }
+
+const blastOf = (o: ObstacleDef): Blast => ({
+  blastRadius: o.blastRadius, knock: o.blastKnock, damage: o.blastDamage, wallDamage: 200, blastIgnoresWalls: false,
+  tileHits: o.blastTileHits, tileSplash: o.blastTileHits, tileSplashRadius: 2.3,
+});
+
+/** The authoritative game. It has no networking or rendering, so tests can run it directly. */
+export class Sim extends Match<Player, Content, PlayerMeta> {
+  readonly state = new GameState();
+  content: Content;
+  time = 0;
+  private bullets = new Map<string, BulletMeta>();
+  private bombs = new Map<string, BombMeta>();
+  private base: number[] = [];
+  private tileAge: number[] = TILES.map(() => 0);
+  private world: MoveWorld<Barrier | Obstacle>;
+  /** Where obstacles belong, and how long the broken ones have been gone. */
+  private places = new Map<number, { kind: string; gone: number }>();
+  private blasts: { t: number; x: number; y: number; blast: Blast; owner: string }[] = [];
+
+  /** Whose input is being applied. */
+  private moving = "";
+  private emit: (fx: Fx) => void;
+  readonly rng: () => number;
+
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
+    super();
+    this.content = opts.content ?? defaultContent();
+    this.emit = opts.emit ?? (() => {});
+    this.rng = opts.rng ?? Math.random;
+    const sim = this;
+    this.world = {
+      get rules() { return sim.rules; },
+      get frozen() { return sim.state.phase === "countdown" || sim.state.phase === "lobby"; },
+      solid: (x, y) => sim.solidAt(x, y),
+      walls: () => solids(sim.state),
+      onDashWall: (w) => { if (w instanceof Barrier) sim.breakWall(w); else sim.wear(w as Obstacle, "dash", 1, sim.moving); },
+    };
+    this.contentChanged();
+    this.startMatch();
+  }
+
+  // ---------------------------------------------------------------- lookups
+
+  get rules() { return this.content.world.main; }
+  solidAt(x: number, y: number): boolean {
+    const i = tileAt(x, y);
+    return i >= 0 && this.state.tiles[i] !== TILE.GONE;
+  }
+  /** Can it be hit, pushed and targeted? */
+  active(p: Player): boolean { return p.alive && p.fall === 0; }
+
+  /** The first obstacle that stops shots between two points. */
+  cover(x: number, y: number, tx: number, ty: number): Obstacle | null {
+    let best: Obstacle | null = null, near = Infinity;
+    for (const o of this.state.obstacles.values()) {
+      const d = Math.hypot(o.x - x, o.y - y);
+      if (d < near && this.content.obstacles[o.kind]?.blocksShots && segmentHitsWall(x, y, tx, ty, o)) { best = o; near = d; }
+    }
+    return best;
+  }
+
+  // ---------------------------------------------------------------- players
+
+  protected newPlayer(): Player {
+    const p = new Player();
+    p.a = new Slot();
+    p.b = new Slot();
+    return p;
+  }
+  protected newMeta(cls: string, bot: boolean): PlayerMeta {
+    return { lastHitBy: "", lastHitAt: -99, fell: false, booedAt: -99, respawnIn: 0, nextClass: cls, brain: bot ? newBrain() : null };
+  }
+  override leaveMatch(id: string): void {
+    super.leaveMatch(id);
+    const p = this.state.players.get(id);
+    if (p && !p.inGame) { p.fall = 0; p.ghost = false; }
+  }
+  override enter(id: string): void {
+    super.enter(id);
+    const p = this.state.players.get(id);
+    // Too late for this round, but not too late to haunt it.
+    if (p && !p.alive && !p.ghost) { p.x = p.y = 0; this.haunt(p); }
+  }
+
+  // ---------------------------------------------------------------- ghosts
+
+  /** Lets somebody who is out until the next round float around. */
+  private haunt(p: Player): void {
+    if (!this.rules.ghosts || this.mode.respawn || !p.inGame || this.state.phase !== "playing") return;
+    Object.assign(p, { ghost: true, fall: 0, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 1 });
+  }
+  /** Pushes everybody close by away from the ghost. No damage, and no credit if they fall. */
+  private boo(id: string, p: Player): void {
+    const R = this.rules, to: string[] = [];
+    p.dashCd = R.ghostCooldown * R.cooldownScale;
+    for (const [oid, o] of this.state.players) {
+      const m = this.meta.get(oid)!, dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+      if (!this.active(o) || d > R.ghostRange || !this.canHurt(id, o) || this.time - m.booedAt < R.ghostRest) continue;
+      const v = (R.ghostPush * R.knockScale * R.knockDecay) / this.classOf(o).weight, a = d > 0.05 ? Math.atan2(dy, dx) : p.aim;
+      o.vx += Math.cos(a) * v;
+      o.vy += Math.sin(a) * v;
+      m.booedAt = this.time;
+      to.push(oid);
+    }
+    this.emit({ k: "boo", x: p.x, y: p.y, r: R.ghostRange, id, to });
+  }
+
+  spawn(id: string): void {
+    const p = this.state.players.get(id)!, m = this.meta.get(id)!;
+    const near = [...this.state.players.values()].filter((q) => q !== p && this.active(q));
+    const others = near.filter((q) => !this.sameTeam(p, q));
+    const taken = new Set([...this.state.obstacles.values()].map((o) => tileAt(o.x, o.y)));
+    let best = TILES[0], bestScore = -Infinity;
+    TILES.forEach((t, i) => {
+      if (this.state.tiles[i] !== TILE.SOLID && this.state.tiles[i] !== TILE.CRACKED) return;
+      if (taken.has(i)) return;
+      let score = Math.min(9, ...others.map((o) => Math.hypot(o.x - t.x, o.y - t.y))) + this.rng() * 3;
+      score += t.neighbors.filter((n) => this.state.tiles[n] === TILE.SOLID).length * 2;
+      if (near.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 1.5)) score -= 30;
+      if (score > bestScore) { bestScore = score; best = t; }
+    });
+    Object.assign(p, { x: best.x, y: best.y, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, air: 0, fall: 0, alive: true, ghost: false, dmg: 0 });
+    p.aim = Math.atan2(-best.y, -best.x);
+    m.fell = false;
+    m.lastHitBy = "";
+    this.equip(p, m.nextClass);
+  }
+
+  // ---------------------------------------------------------------- one player's input step
+
+  apply(id: string, cmd: Command, dt: number): void {
+    const p = this.state.players.get(id);
+    if (!p) return;
+    const wasDashing = p.dashT > 0, C = this.classOf(p);
+    const canAct = this.active(p) && !this.world.frozen;
+    this.moving = id;
+    stepPlayer(p, cmd, C, this.world, dt);
+    if (p.ghost && (cmd.a || cmd.dash) && p.dashCd <= 0 && this.state.phase === "playing") this.boo(id, p);
+    if (!canAct) return;
+    if (!wasDashing && p.dashT > 0) this.emit({ k: "dash", id, a: Math.atan2(p.dashY, p.dashX) });
+
+    this.stepSlot(id, p, p.a, C.primary, cmd.a, cmd, dt);
+    this.stepSlot(id, p, p.b, C.secondary, cmd.b, cmd, dt);
+
+    p.barrierCd = Math.max(0, p.barrierCd - dt);
+    if (cmd.barrier && p.barrierCd <= 0 && this.active(p)) this.placeBarrier(id, p, C);
+  }
+
+  private stepSlot(id: string, p: Player, slot: Slot, weapon: string, pressed: boolean, cmd: Command, dt: number): void {
+    if (slot.weapon !== weapon) this.load(slot, weapon); // the class was edited live
+    const w = this.content.weapons[weapon];
+    if (!w) return;
+    const scale = this.rules.cooldownScale;
+    slot.cd = Math.max(0, slot.cd - dt);
+    if (w.magazine > 0) {
+      if (slot.ammo > w.magazine) slot.ammo = w.magazine;
+      if (slot.reload > 0) {
+        slot.reload = Math.max(0, slot.reload - dt);
+        if (slot.reload > 0) return;
+        slot.ammo = w.magazine;
+      } else if (slot.ammo <= 0 || (cmd.reload && slot.ammo < w.magazine)) {
+        slot.reload = Math.max(1e-3, w.reload * scale);
+        return;
+      }
+    }
+    if (!pressed || slot.cd > 0 || !this.active(p)) return;
+    slot.cd = scale / w.fireRate;
+    if (w.magazine > 0) slot.ammo--;
+    this.fire(id, p, weapon, w, cmd);
+  }
+
+  private fire(id: string, p: Player, weapon: string, w: WeaponDef, cmd: Command): void {
+    const n = Math.round(w.pellets);
+    for (let i = 0; i < n; i++) {
+      const even = n > 1 ? (i / (n - 1) - 0.5) * w.spread : 0;
+      const a = cmd.aim + even + (this.rng() - 0.5) * (n > 1 ? w.spread / n : w.spread);
+      const c = Math.cos(a), s = Math.sin(a), key = `p${this.nextId++}`;
+      if (w.kind === "lob") {
+        const dist = Math.max(0.5, Math.min(w.range, cmd.dist || 0.5));
+        const b = new Bomb();
+        Object.assign(b, { x: p.x, y: p.y, z: 0.8, fuse: w.fuse, weapon, owner: id });
+        this.state.bombs.set(key, b);
+        this.bombs.set(key, { vx: c * w.speed, vy: s * w.speed, t: 0, flight: dist / w.speed, arc: dist * 0.22 });
+      } else {
+        const b = new Bullet();
+        Object.assign(b, { x: p.x, y: p.y, vx: c * w.speed, vy: s * w.speed, weapon, owner: id });
+        this.state.bullets.set(key, b);
+        this.bullets.set(key, { x: p.x, y: p.y, left: w.range, walls: new Set() });
+      }
+    }
+    if (w.recoil > 0) {
+      const v = w.recoil * this.rules.knockDecay * this.rules.knockScale;
+      p.vx -= Math.cos(cmd.aim) * v;
+      p.vy -= Math.sin(cmd.aim) * v;
+    }
+    this.emit(w.kind === "lob" ? { k: "throw", id } : { k: "shot", x: p.x, y: p.y, a: cmd.aim, id, w: weapon });
+  }
+
+  private placeBarrier(id: string, p: Player, C: ClassDef): void {
+    if (C.barrierMax < 1) return;
+    const x = p.x + Math.cos(p.aim) * C.barrierDistance, y = p.y + Math.sin(p.aim) * C.barrierDistance;
+    const wall = { x, y, a: p.aim, len: C.barrierLength };
+    if (this.rules.barriersNeedFloor && !this.solidAt(x, y)) return;
+    for (const o of this.state.obstacles.values()) if (Math.hypot(o.x - x, o.y - y) < o.r) return;
+    for (const q of this.state.players.values()) {
+      if (this.active(q) && circleHitsWall(q.x, q.y, this.rules.playerRadius, wall)) return;
+    }
+    const mine = [...this.state.barriers].filter(([, b]) => b.owner === id);
+    if (mine.length >= Math.floor(C.barrierMax)) this.state.barriers.delete(mine[0][0]);
+    const b = new Barrier();
+    Object.assign(b, { ...wall, hp: C.barrierHealth, maxHp: C.barrierHealth, life: C.barrierLife, owner: id });
+    this.state.barriers.set(`w${this.nextId++}`, b);
+    p.barrierCd = C.barrierCooldown * this.rules.cooldownScale;
+    this.emit({ k: "wall", x, y, a: p.aim });
+  }
+
+  // ---------------------------------------------------------------- damage
+
+  /** The one way to hurt or push anybody. `knock` is the distance in units at 0% damage. */
+  hurt(id: string, dx: number, dy: number, knock: number, damage: number, by: string, src: "gun" | "dash" | "blast"): void {
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p || !m || !this.active(p) || this.world.frozen || !this.canHurt(by, p)) return;
+    const R = this.rules, d = Math.hypot(dx, dy) || 1;
+    const power = (knock * R.knockScale * (1 + (p.dmg / 100) * R.damageToKnock)) / this.classOf(p).weight;
+    p.vx += (dx / d) * power * R.knockDecay;
+    p.vy += (dy / d) * power * R.knockDecay;
+    p.dmg = Math.min(999, p.dmg + damage * R.damageScale);
+    if (by !== id) { m.lastHitBy = by; m.lastHitAt = this.time; }
+    this.emit({ k: "hit", x: p.x, y: p.y, a: Math.atan2(dy, dx), id, by, power, src });
+  }
+
+  explode(x: number, y: number, w: Blast, owner: string): void {
+    this.emit({ k: "boom", x, y, r: w.blastRadius });
+    // Barriers shield whatever is behind them, even from the blast that destroys them.
+    const walls = [...this.state.barriers.values()], obstacles = [...this.state.obstacles.values()];
+    const cover = [...walls, ...obstacles.filter((o) => this.content.obstacles[o.kind]?.blocksBlasts)];
+    const shielded = (tx: number, ty: number, self?: Obstacle) => !w.blastIgnoresWalls && cover.some((b) => b !== self && segmentHitsWall(x, y, tx, ty, b));
+    for (const [id, p] of this.state.players) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d > w.blastRadius + this.rules.playerRadius || shielded(p.x, p.y)) continue;
+      const k = 1 - 0.6 * Math.max(0, Math.min(1, (d - 0.8) / Math.max(0.1, w.blastRadius)));
+      const dead = d < 1e-6;
+      this.hurt(id, dead ? 1 : p.x - x, dead ? 0 : p.y - y, w.knock * k, w.damage * k, owner, "blast");
+    }
+    const center = tileAt(x, y);
+    const cx = center >= 0 ? TILES[center].x : x, cy = center >= 0 ? TILES[center].y : y;
+    TILES.forEach((t, i) => {
+      const hits = i === center ? w.tileHits : Math.hypot(t.x - cx, t.y - cy) <= w.tileSplashRadius ? w.tileSplash : 0;
+      if (hits >= 1 && (i === center || !shielded(t.x, t.y))) this.hitTile(i, Math.floor(hits));
+    });
+    for (const b of walls) if (circleHitsWall(x, y, w.blastRadius, b)) this.hitWall(b, w.wallDamage, x, y);
+    for (const o of obstacles) if (circleHitsWall(x, y, w.blastRadius, o) && !shielded(o.x, o.y, o)) this.wear(o, "blast", 1, owner);
+  }
+
+  private hitWall(b: Barrier, damage: number, x: number, y: number): void {
+    b.hp -= damage;
+    if (b.hp <= 0) this.breakWall(b);
+    else this.emit({ k: "chip", x, y, a: b.a });
+  }
+  private breakWall(b: Barrier): void {
+    for (const [id, w] of this.state.barriers) {
+      if (w !== b) continue;
+      this.state.barriers.delete(id);
+      this.emit({ k: "break", x: b.x, y: b.y, a: b.a });
+      return;
+    }
+  }
+
+  /** Damages an obstacle, if this kind of hit can break it. */
+  private wear(o: Obstacle, how: "blast" | "shot" | "dash", amount: number, by: string, x = o.x, y = o.y): void {
+    const def = this.content.obstacles[o.kind];
+    if (!def || o.hp <= 0) return;
+    const needed = { blast: def.bombsToBreak, shot: def.shotsToBreak, dash: def.dashesToBreak }[how];
+    if (needed <= 0) { if (how === "shot") this.emit({ k: "chip", x, y, a: 0 }); return; }
+    o.hp -= amount / needed;
+    if (o.hp > 1e-4) return this.emit({ k: "chip", x, y, a: 0 });
+    o.hp = 0;
+    for (const [id, v] of this.state.obstacles) if (v === o) this.state.obstacles.delete(id);
+    this.emit({ k: "smash", x: o.x, y: o.y, kind: o.kind });
+    if (def.blastRadius > 0) this.blasts.push({ t: CHAIN, x: o.x, y: o.y, blast: blastOf(def), owner: by });
+  }
+
+  hitTile(i: number, hits: number): void {
+    const s = this.state.tiles[i];
+    if (s >= TILE.FALLING) return;
+    this.setTile(i, Math.min(TILE.FALLING, s + hits));
+  }
+  private setTile(i: number, s: number): void {
+    this.state.tiles[i] = s;
+    this.tileAge[i] = 0;
+  }
+
+  // ---------------------------------------------------------------- the world step
+
+  tick(dt: number): void {
+    this.time += dt;
+    for (const [id, p] of this.state.players) {
+      const brain = this.meta.get(id)?.brain;
+      if (brain) this.apply(id, botThink(this, id, p, brain, dt), dt);
+    }
+    this.stepBullets(dt);
+    this.stepBombs(dt);
+    this.stepBarriers(dt);
+    this.stepObstacles(dt);
+    this.stepTiles(dt);
+    this.stepContacts();
+    this.stepFalls(dt);
+    this.stepPhase(dt);
+  }
+
+  private stepBullets(dt: number): void {
+    for (const [key, b] of [...this.state.bullets]) {
+      const m = this.bullets.get(key)!, w = this.content.weapons[b.weapon];
+      if (!w || !this.flyBullet(b, m, w, dt)) {
+        this.state.bullets.delete(key);
+        this.bullets.delete(key);
+      }
+    }
+  }
+
+  private flyBullet(b: Bullet, m: BulletMeta, w: WeaponDef, dt: number): boolean {
+    const speed = Math.hypot(b.vx, b.vy), dist = Math.min(speed * dt, m.left), r = BULLET_R * w.size;
+    const steps = Math.max(1, Math.ceil(dist / 0.25)), ux = b.vx / speed, uy = b.vy / speed;
+    for (let i = 0; i < steps; i++) {
+      const px = m.x, py = m.y;
+      m.x += (ux * dist) / steps;
+      m.y += (uy * dist) / steps;
+      for (const [wid, wall] of this.state.barriers) {
+        if (m.walls.has(wid) || !circleHitsWall(m.x, m.y, r, wall)) continue;
+        m.walls.add(wid);
+        if (w.blastRadius > 0 && !w.passWalls) { this.explode(px, py, w, b.owner); return false; }
+        this.hitWall(wall, w.wallDamage, m.x, m.y);
+        if (!w.passWalls) return false;
+      }
+      for (const o of this.state.obstacles.values()) {
+        if (!this.content.obstacles[o.kind]?.blocksShots || !circleHitsWall(m.x, m.y, r, o)) continue;
+        if (w.blastRadius > 0) this.explode(px, py, w, b.owner);
+        else this.wear(o, "shot", w.wallDamage, b.owner, px, py);
+        return false;
+      }
+      for (const [id, p] of this.state.players) {
+        if (id === b.owner || !this.active(p) || !this.canHurt(b.owner, p) || Math.hypot(p.x - m.x, p.y - m.y) > r + this.rules.playerRadius) continue;
+        if (w.blastRadius > 0) this.explode(px, py, w, b.owner);
+        else this.hurt(id, b.vx, b.vy, w.knock, w.damage, b.owner, "gun");
+        return false;
+      }
+    }
+    m.left -= dist;
+    if (m.left > 1e-6) return true;
+    if (w.blastRadius > 0) this.explode(m.x, m.y, w, b.owner);
+    return false;
+  }
+
+  private stepBombs(dt: number): void {
+    for (const [key, b] of [...this.state.bombs]) {
+      const m = this.bombs.get(key)!, w = this.content.weapons[b.weapon];
+      const remove = () => { this.state.bombs.delete(key); this.bombs.delete(key); };
+      if (!w) { remove(); continue; }
+      if (m.t < m.flight) {
+        const step = Math.min(dt, m.flight - m.t);
+        m.t += dt;
+        b.x += m.vx * step;
+        b.y += m.vy * step;
+        const u = Math.min(1, m.t / m.flight);
+        b.z = 0.8 * (1 - u) + 4 * m.arc * u * (1 - u);
+        if (!w.passWalls) {
+          for (const wall of this.state.barriers.values()) {
+            const hit = circleHitsWall(b.x, b.y, BOMB_R, wall);
+            if (!hit) continue;
+            b.x += hit.nx * hit.depth;
+            b.y += hit.ny * hit.depth;
+            m.t = m.flight;
+            b.z = 0;
+          }
+        }
+        // Obstacles have a height, so a high throw goes over them.
+        for (const o of this.state.obstacles.values()) {
+          const hit = b.z < (this.content.obstacles[o.kind]?.height ?? 0) && circleHitsWall(b.x, b.y, BOMB_R, o);
+          if (!hit) continue;
+          b.x += hit.nx * hit.depth;
+          b.y += hit.ny * hit.depth;
+          m.t = m.flight;
+          b.z = 0;
+        }
+      }
+      if (m.t >= m.flight && !this.solidAt(b.x, b.y)) {
+        this.emit({ k: "fizzle", x: b.x, y: b.y });
+        remove();
+        continue;
+      }
+      b.fuse -= dt;
+      if (b.fuse <= 0 && m.t >= m.flight) {
+        remove();
+        this.explode(b.x, b.y, w, b.owner);
+      }
+    }
+  }
+
+  private stepBarriers(dt: number): void {
+    for (const b of [...this.state.barriers.values()]) {
+      b.life -= dt;
+      if (b.life <= 0 || (this.rules.barriersNeedFloor && !this.solidAt(b.x, b.y))) this.breakWall(b);
+    }
+  }
+
+  private stepObstacles(dt: number): void {
+    for (const b of [...this.blasts]) {
+      b.t -= dt;
+      if (b.t > 0) continue;
+      this.blasts.splice(this.blasts.indexOf(b), 1);
+      this.explode(b.x, b.y, b.blast, b.owner);
+    }
+    const standing = new Set<number>();
+    for (const [id, o] of [...this.state.obstacles]) {
+      if (this.solidAt(o.x, o.y)) standing.add(tileAt(o.x, o.y));
+      else this.state.obstacles.delete(id); // falls with its tile
+    }
+    const wait = this.mode.obstacleRegrow;
+    for (const [i, place] of this.places) {
+      if (standing.has(i)) { place.gone = 0; continue; }
+      place.gone += dt;
+      if (wait <= 0 || place.gone < wait || this.state.tiles[i] >= TILE.FALLING) continue;
+      const t = TILES[i], r = (this.content.obstacles[place.kind]?.size ?? 1) + this.rules.playerRadius;
+      if ([...this.state.players.values()].some((p) => this.active(p) && Math.hypot(p.x - t.x, p.y - t.y) < r)) continue;
+      this.addObstacle(i, place.kind);
+    }
+  }
+  private addObstacle(i: number, kind: string): void {
+    const def = this.content.obstacles[kind];
+    if (!def) return;
+    const o = new Obstacle();
+    Object.assign(o, { x: TILES[i].x, y: TILES[i].y, r: def.size, kind, hp: 1 });
+    this.state.obstacles.set(`o${this.nextId++}`, o);
+  }
+  override contentChanged(): void {
+    super.contentChanged();
+    for (const [id, o] of [...this.state.obstacles]) {
+      const def = this.content.obstacles[o.kind];
+      if (def) o.r = def.size; else this.state.obstacles.delete(id);
+    }
+  }
+
+  private stepTiles(dt: number): void {
+    const mode = this.mode, tiles = this.state.tiles;
+    for (let i = 0; i < TILES.length; i++) {
+      const s = tiles[i];
+      if (s === this.base[i]) continue;
+      this.tileAge[i] += dt;
+      if (s === TILE.FALLING && this.tileAge[i] >= this.rules.tileWarning) this.setTile(i, TILE.GONE);
+      else if (s !== TILE.FALLING && mode.tileRegrow > 0 && this.tileAge[i] >= mode.tileRegrow) this.setTile(i, this.base[i]);
+    }
+    if (this.state.phase !== "playing" || mode.crumbleAfter <= 0 || this.state.timer < mode.crumbleAfter) return;
+    let outer = 0;
+    TILES.forEach((t, i) => { if (this.base[i] !== TILE.GONE) outer = Math.max(outer, t.ring); });
+    const edge = outer - Math.floor((this.state.timer - mode.crumbleAfter) / mode.crumbleEvery);
+    TILES.forEach((t, i) => { if (t.ring >= edge) this.hitTile(i, 2); });
+  }
+
+  /** Dash hits, and players bumping into each other. */
+  private stepContacts(): void {
+    const all = [...this.state.players].filter(([, p]) => this.active(p));
+    const r = this.rules.playerRadius;
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const [ida, a] = all[i], [idb, b] = all[j];
+        const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+        const dashing = a.dashT > 0 || b.dashT > 0;
+        if (d > r * 2 + (dashing ? 0.15 : 0)) continue;
+        if (dashing) {
+          // Dash straight through teammates.
+          if (this.sameTeam(a, b) && !this.mode.friendlyFire) continue;
+          const hits: [string, Player, string][] = [];
+          if (a.dashT > 0) hits.push([ida, a, idb]);
+          if (b.dashT > 0) hits.push([idb, b, ida]);
+          for (const [from, p, to] of hits) {
+            const C = this.classOf(p);
+            p.dashT = 0;
+            p.mx = p.my = 0;
+            this.hurt(to, p.dashX, p.dashY, C.dashKnock, C.dashDamage, from, "dash");
+          }
+          continue;
+        }
+        const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0, push = (r * 2 - d) / 2;
+        a.x -= nx * push; a.y -= ny * push;
+        b.x += nx * push; b.y += ny * push;
+      }
+    }
+  }
+
+  private stepFalls(dt: number): void {
+    for (const [id, p] of this.state.players) {
+      const m = this.meta.get(id)!;
+      if (p.ghost && !this.rules.ghosts) p.ghost = false;
+      if (p.alive && p.fall > 0 && !m.fell) {
+        m.fell = true;
+        const by = this.time - m.lastHitAt < 5 ? m.lastHitBy : "";
+        if (this.state.phase === "playing") {
+          p.falls++;
+          const killer = this.state.players.get(by);
+          if (killer && !this.sameTeam(killer, p)) killer.kos++;
+        }
+        this.emit({ k: "fall", id, by });
+      }
+      if (p.alive && p.fall > this.rules.fallTime) {
+        p.alive = false;
+        m.respawnIn = this.rules.respawnDelay;
+        this.haunt(p);
+      } else if (!p.alive && p.inGame && this.mode.respawn) {
+        m.respawnIn -= dt;
+        if (m.respawnIn <= 0) this.spawn(id);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------- the level
+
+  loadLevel(): void {
+    const s = this.state;
+    const level = this.content.levels[s.level] ?? Object.values(this.content.levels)[0];
+    this.base = buildLevel(level);
+    this.base.forEach((v, i) => { if (s.tiles[i] !== v) s.tiles[i] = v; this.tileAge[i] = 0; });
+    s.bullets.clear(); this.bullets.clear();
+    s.bombs.clear(); this.bombs.clear();
+    s.barriers.clear();
+    s.obstacles.clear();
+    this.blasts = [];
+    this.places.clear();
+    for (const [i, kind] of buildObstacles(level, this.content.obstacles)) { this.places.set(i, { kind, gone: 0 }); this.addObstacle(i, kind); }
+    for (const p of s.players.values()) p.ghost = false;
+  }
+}

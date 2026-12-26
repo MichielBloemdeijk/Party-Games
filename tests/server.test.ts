@@ -8,7 +8,7 @@ process.env.CONTENT_FILE = join(tmpdir(), `crumble-test-${process.pid}.json`);
 process.env.PAINT_CONTENT_FILE = join(tmpdir(), `splat-test-${process.pid}.json`);
 process.env.FLARE_CONTENT_FILE = join(tmpdir(), `flare-test-${process.pid}.json`);
 let server: ColyseusTestServer;
-beforeAll(async () => { server = await boot((await import("../server/app.ts")).default as any); });
+beforeAll(async () => { server = await boot((await import("../core/server/app.ts")).default as any); });
 afterAll(async () => { await server.shutdown(); rmSync(process.env.CONTENT_FILE!, { force: true }); });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 

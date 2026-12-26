@@ -1,0 +1,50 @@
+/* On top of core/client/style.css */
+.plate.ghost { opacity: .55; }
+body:not(.touch) #banner.haunt { top: 17%; }
+#banner.haunt small { color: var(--text); }
+#admin .brushes { margin: 0; }
+#admin .brushes button { display: flex; align-items: center; gap: 6px; padding: 3px 9px; }
+#admin .brushes i { width: 11px; height: 11px; border-radius: 3px; }
+
+/* Retro look: pixel font, hard edges, no soft shadows */
+@font-face { font-family: "Crumble Pixel"; src: url("/fonts/crumble-pixel.ttf"); font-display: block; }
+body.retro { --bg: #221f3dee; --line: #6a62a8; --text: #fff6e0; --dim: #b3abd9; --accent: #ffc83d; font-family: "Crumble Pixel", monospace; font-size: 16px; line-height: 1.25; -webkit-font-smoothing: none; }
+body.retro *, body.retro *::after { border-radius: 0 !important; font-weight: 400 !important; }
+body.retro canvas { image-rendering: pixelated; }
+body.retro button { background: #3a3566; border: 2px solid; border-color: #7d74c4 #1b182e #1b182e #7d74c4; }
+body.retro button:hover { background: #4a4482; }
+body.retro button.on { border-color: var(--accent); }
+body.retro .plate { font-size: 8px; text-shadow: 1px 0 #1b182e, -1px 0 #1b182e, 0 1px #1b182e, 0 -1px #1b182e, 1px 1px #1b182e; }
+body.retro .plate span { font-size: 16px; }
+body.retro .plate b { font-size: 24px; line-height: 1; }
+body.retro #banner { font-size: 56px; text-shadow: 4px 4px #1b182e; }
+body.retro #banner small, body.retro #info, body.retro .slot b { font-size: 16px; }
+body.retro #scores, body.retro #info, body.retro .slot, body.retro #toast, body.retro #menu .join { border: 2px solid var(--line); }
+body.retro #scores div, body.retro #info, body.retro #feed { text-shadow: 1px 1px #1b182e; }
+body.retro .slot { width: 120px; height: 62px; font-size: 16px; }
+body.retro .slot u { height: 6px; }
+body.retro #classes button { font-size: 16px; }
+body.retro #menu h1 { font-size: 64px; letter-spacing: 0; color: var(--accent); text-shadow: 4px 4px #b8335a, 8px 8px #1b182e; }
+body.retro #menu h2, body.retro #menu .note, body.retro #menu .line span, body.retro #menu .who span, body.retro #menu .levels button { font-size: 16px; line-height: 1.1; }
+body.retro #menu h2 { color: var(--accent); }
+body.retro #menu .name { font-size: 24px; border-width: 2px; }
+body.retro #menu .big { font-size: 32px; background: var(--accent); color: #1b182e; border: 4px solid; border-color: #ffe9a3 #a85b1e #a85b1e #ffe9a3; }
+body.retro #menu .big.on { background: #6fdc6f; border-color: #c4ffc4 #2a7a4a #2a7a4a #c4ffc4; }
+body.retro #menu .join strong { font-size: 24px; }
+body.retro #menu .swatch { border: 2px solid #1b182e; }
+body.retro #menu .swatch.on { border-color: #fff; }
+body.retro #admin { font-family: system-ui, sans-serif; font-size: 14px; }
+body.retro .stick i, body.retro .act { font: 16px "Crumble Pixel", monospace; }
+body.retro.touch #scores, body.retro.touch #feed { font-size: 16px; line-height: 1; }
+body.retro.touch #banner { font-size: 40px; }
+body.retro.touch #info button { font-size: 0; }
+body.retro.touch #info button::after { font-size: 16px; }
+@media (max-width: 1100px), (max-height: 520px) {
+  body.retro #menu h1 { font-size: 32px; text-shadow: 2px 2px #b8335a, 4px 4px #1b182e; }
+  body.retro #menu .big { font-size: 24px; }
+  body.retro #menu .join strong { font-size: 16px; }
+}
+@media (max-width: 860px) { body.retro #menu .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+body.retro #menu .hint { border-radius: 0; border-width: 2px; font-size: 16px; line-height: 1.15; }
+body.retro #menu .games a { border-radius: 0; border-width: 2px; }
+body.retro #menu .games span { font-size: 16px; line-height: 1; }
