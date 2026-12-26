@@ -20,6 +20,7 @@ export const FlareState = schema({
   owners: t.array("uint8"),
   ships: t.array("uint8"),
   builds: t.array("uint8"),
+  /** See WRECK in rules.ts. */
   wrecks: t.array("uint8"),
   /** The seat that is planning. Only used when people move one by one. */
   turn: t.uint8().default(0),
@@ -45,7 +46,8 @@ export type Fx =
   | { k: "salvage"; at: number }
   | { k: "clash"; at: number }
   | { k: "bounce"; from: number; to: number; by: number }
-  | { k: "fall"; id: string; by: string; at: number }
+  | { k: "fall"; id: string; by: string; at: number; out: boolean }
+  | { k: "broke"; id: string }
   | { k: "turn"; id: string }
   | { k: "undo" }
   | { k: "end" }

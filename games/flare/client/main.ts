@@ -67,6 +67,7 @@ room.onMessage("fx", (list: Fx[]) => {
     if (f.k === "take") tone(f.lost ? "boom" : "take", f.lost ? 0.7 : 0.35);
     if (f.k === "wreck") tone("boom", 0.4);
     if (f.k === "salvage") tone("salvage", 0.4);
+    if (f.k === "broke" && f.id === me) toast("Your energy ran out, and all your fleets were lost");
     if (f.k === "fall") tone("fall", 0.9);
     if (f.k === "flare") tone("flare", 0.8);
     if (f.k === "undo") tone("select", 0.4);
@@ -118,7 +119,7 @@ function click(i: number): void {
   if (i < 0) return clear();
   const w = world(), power = powerCache(w), o = seat(), v = seen();
   if (chosen) {
-    if (!sites(w, o, chosen, power).has(i)) { tone("no"); return toast(isShip(chosen) ? "New fleets go to your own systems, or over a lane into the next one" : "This needs a system of your own with a free planet"); }
+    if (!sites(w, o, chosen, power).has(i)) { tone("no"); return toast(isShip(chosen) ? "New fleets go to your own systems, or over a lane into the next one" : chosen === "mine" ? "Mining worlds go next to your Capital or another mining world, along a lane" : "This needs a system of your own with a free planet"); }
     send({ k: "build", what: chosen, at: i });
     dirty = true;
     return;
@@ -245,10 +246,14 @@ function frame(now: number): void {
     }
   }
   hud.tip(state, w, menu.visible ? -1 : over, mouse.x, mouse.y);
-  menu.update(state as never, content as unknown as MenuContent, me, "modern");
+  menu.update(state as never, menuContent(content!), me, "modern");
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);
+/** Without factions there is nothing to choose. */
+function menuContent(c: Content): MenuContent {
+  return (c.world.main.factions ? c : { ...c, classes: Object.fromEntries(Object.entries(c.classes).slice(0, 1)) }) as unknown as MenuContent;
+}
 
 // For automated tests and debugging in the browser console.
 Object.assign(window, { flare: { room, state, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan } });

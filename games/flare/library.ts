@@ -8,14 +8,14 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   view: { main: {} },
   // The order is the strength: the first is 1, the last is 4.
   ships: {
-    scout: { name: "Scout", cost: 9, upkeep: 2, range: 5 },
-    corvette: { name: "Corvette", cost: 19, upkeep: 5, range: 4 },
-    cruiser: { name: "Cruiser", cost: 31, upkeep: 11, range: 4 },
-    dreadnought: { name: "Dreadnought", cost: 46, upkeep: 21, range: 3 },
+    scout: { name: "Scout", cost: 10, upkeep: 2 },
+    corvette: { name: "Corvette", cost: 20, upkeep: 6 },
+    cruiser: { name: "Cruiser", cost: 30, upkeep: 18 },
+    dreadnought: { name: "Dreadnought", cost: 40, upkeep: 36 },
   },
   classes: {
     nomads: { name: "Nomads", about: "Fleets fly 1 lane further", rangeBonus: 1 },
-    miners: { name: "Guild", about: "Mining and trade worlds cost 30% less", industryDiscount: 0.3 },
+    miners: { name: "Guild", about: "Mining worlds cost 30% less", industryDiscount: 0.3 },
     wardens: { name: "Wardens", about: "Shields protect 1 stronger", shieldBonus: 1 },
     raiders: { name: "Raiders", about: "3 energy for every enemy system taken", raidEnergy: 3 },
     sunborn: { name: "Voidborn", about: "2 extra energy from systems lit by a flare", flareEnergy: 2 },
@@ -37,8 +37,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     conquest: { name: "Last Empire" },
     expansion: { name: "Expansion", winBy: "kos" },
     alliance: { name: "Alliances", teams: 2 },
-    blitz: { name: "Blitz", winBy: "kos", koTarget: 40, turnTime: 25, timeLimit: 900, flareEvery: 3 },
-    calm: { name: "Quiet Core", flareEvery: 0 },
+    blitz: { name: "Blitz", winBy: "kos", koTarget: 40, turnTime: 25, timeLimit: 900 },
+    flares: { name: "Black Hole Flares", flareEvery: 4 },
     classic: { name: "One by One", together: false, turnTime: 60 },
   },
 };

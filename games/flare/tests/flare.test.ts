@@ -1,15 +1,16 @@
 import { describe, expect, test } from "vitest";
 import { defaultContent } from "../library.ts";
 import { AROUND, LAND, SIZE, buildGalaxy, isOpen, wedgeOf } from "../map.ts";
-import { BUILD, budget, defence, powerCache, reach, type Order } from "../rules.ts";
+import { BUILD, WRECK, budget, costOf, defence, powerCache, reach, type Order } from "../rules.ts";
 import type { Fx } from "../schema.ts";
 import { FlareSim } from "../sim.ts";
+import { spread } from "../storms.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
 const DT = 1 / 60;
 const at = (q: number, r = 0) => { let i = SIZE >> 1; for (let n = 0; n < Math.abs(q); n++) i = AROUND[i][q > 0 ? 0 : 3]; for (let n = 0; n < Math.abs(r); n++) i = AROUND[i][r > 0 ? 1 : 4]; return i; };
 /** Ann on the left, Bob on the right and maybe Cat above, in open space with all lanes. Everybody plans at once. */
-function duel(mode = "calm", cat = false) {
+function duel(mode = "conquest", cat = false) {
   const fx: Fx[] = [], sim = new FlareSim({ rng: rngFrom(4), emit: (f) => fx.push(f) }), ids = ["ann", "bob", ...(cat ? ["cat"] : [])];
   sim.setBots(0);
   for (const id of ids) sim.addPlayer(id, id);
@@ -70,16 +71,16 @@ describe("planning", () => {
     expect(sim.order("ann", { k: "build", what: "mine", at: at(-2) })).toBe(false);
   });
   test("each planet has room for one improvement", () => {
-    const { sim, put, go } = duel(), build = (what: "mine" | "trade" | "shield") => sim.order("ann", { k: "build", what, at: at(-4) });
+    const { sim, put, go } = duel(), build = (what: "mine" | "shield" | "gate") => sim.order("ann", { k: "build", what, at: at(-4) });
     put(1, at(-4)); go();
-    expect([build("mine"), build("mine"), build("trade"), build("shield")]).toEqual([true, false, true, false]);
+    expect([build("mine"), build("mine"), build("shield"), build("gate")]).toEqual([true, false, true, false]);
   });
 });
 
 describe("everything happens at once", () => {
   /** Runs the same plans in both orders: the result must never depend on who was first. */
   const both = (setup: (d: ReturnType<typeof duel>) => void, orders: [string, Order][], check: (d: ReturnType<typeof duel>) => void) => {
-    for (const list of [orders, [...orders].reverse()]) { const d = duel("calm", true); setup(d); d.go(); expect(d.all(...list)).toBe(true); d.end(); check(d); }
+    for (const list of [orders, [...orders].reverse()]) { const d = duel("conquest", true); setup(d); d.go(); expect(d.all(...list)).toBe(true); d.end(); check(d); }
   };
   test("the strongest fleet gets a contested system, equal ones go back", () => {
     const setup = (a: number, b: number) => (d: ReturnType<typeof duel>) => { for (const q of [-4, -3, -2, -1]) d.put(1, at(q)); for (const q of [4, 3, 2, 1]) d.put(2, at(q)); d.put(1, at(-1), { ship: a }); d.put(2, at(1), { ship: b }); };
@@ -98,23 +99,21 @@ describe("everything happens at once", () => {
     both(setup, [["ann", move(at(-1), at(0))]], ({ s }) => expect(s.owners[at(0)]).toBe(1));
     both(setup, [["ann", move(at(-1), at(0))], ["bob", move(at(3), at(1))]], ({ s }) => expect([s.owners[at(0)], s.ships[at(-1)]]).toEqual([2, 2]));
   });
-  test("two Capitals can fall together, and that is a draw", () => {
-    for (const mode of ["calm", "expansion"]) {
-      const { sim, s, put, go, all, end } = duel(mode);
-      put(1, at(4, 0), { ship: 3 }); put(2, at(-4, 0), { ship: 3 }); go();
-      expect(all(["ann", move(at(4), at(5))], ["bob", move(at(-4), at(-5))])).toBe(true);
-      end(); sim.tick(DT);
-      expect([s.phase, s.winner]).toEqual(["results", "Draw"]);
-    }
+  test("two Capitals can fall together, and both move", () => {
+    const { s, put, go, all, end, ann, bob } = duel();
+    put(1, at(4), { ship: 3 }); put(2, at(-4), { ship: 3 }); go();
+    expect(all(["ann", move(at(4), at(5))], ["bob", move(at(-4), at(-5))])).toBe(true);
+    end();
+    expect([ann.alive, bob.alive, s.builds[at(4)], s.builds[at(5)], s.builds[at(-4)]]).toEqual([true, true, BUILD.CORE, 0, BUILD.CORE]);
   });
 });
 
-test("taking a Capital ends that empire, and planets keep their improvements", () => {
+test("an empire without two connected systems is over, and planets keep their improvements", () => {
   const { sim, s, fx, put, go, all, end, ann, bob } = duel();
   put(1, at(4), { ship: 3 }); put(2, at(5), { build: BUILD.CORE | BUILD.MINE }); put(2, at(6), { ship: 1 }); go();
   expect(all(["ann", move(at(4), at(5))])).toBe(true); end();
-  expect([bob.alive, s.owners[at(6)], s.wrecks[at(6)], s.builds[at(5)], ann.energy > 60]).toEqual([false, 0, 1, BUILD.MINE, true]);
-  expect(fx.some((f) => f.k === "fall" && f.id === "bob" && f.at === at(5))).toBe(true);
+  expect([bob.alive, s.owners[at(6)], s.wrecks[at(6)], s.builds[at(5)], ann.energy > 60]).toEqual([false, 0, 1, BUILD.MINE, false]);
+  expect(fx.some((f) => f.k === "fall" && f.out && f.id === "bob" && f.at === at(5))).toBe(true);
   sim.tick(DT);
   expect([s.phase, s.winner]).toEqual(["results", "ann wins the match!"]);
 });
@@ -128,17 +127,93 @@ test("fleets without supplies wither, and hypergates carry supplies", () => {
   expect(reach(sim.world, at(0), powerCache(sim.world)).has(at(-5))).toBe(true);
 });
 
-test("a trade world earns by lanes to your own systems", () => {
+test("a larger empire that loses its Capital keeps its land and shields, but no energy", () => {
+  const { sim, s, put, go, all, end, ann, bob } = duel();
+  put(1, at(4), { ship: 3 }); put(2, at(6)); put(2, at(7)); put(2, at(6, 1), { build: BUILD.SHIELD }); put(2, at(-1)); go();
+  expect(all(["ann", move(at(4), at(5))])).toBe(true); end();
+  const home = [...s.builds].findIndex((b, i) => s.owners[i] === 2 && b & BUILD.CORE);
+  // It goes to an empty system of the largest part.
+  expect([bob.alive, [at(6), at(7)].includes(home), s.owners[at(-1)], ann.energy < 80]).toEqual([true, true, 2, true]);
+  expect(bob.energy).toBe(budget(sim.world, 2, powerCache(sim.world)(2)).net);
+});
+
+test("upkeep rises steeply, and without energy all fleets are lost and become storms", () => {
+  expect(Object.values(defaultContent().ships).map((d) => d.upkeep)).toEqual([2, 6, 18, 36]);
+  const { sim, s, fx, put, go, end, ann } = duel();
+  put(1, at(-4), { ship: 4 }); put(1, at(-3), { ship: 1 }); put(2, at(4), { ship: 1 }); go();
+  sim.draftOf("ann")!.energy = 5; end();
+  expect([ann.energy, s.ships[at(-4)], s.ships[at(-3)], s.wrecks[at(-4)], s.ships[at(4)]]).toEqual([0, 0, 0, WRECK.WRECK, 1]);
+  expect(fx.some((f) => f.k === "broke" && f.id === "ann")).toBe(true);
+  end(); expect(s.wrecks[at(-4)]).toBe(WRECK.STORM);
+});
+
+test("storms spread like trees, and clearing one pays", () => {
+  const { sim, s, put, go, all, end } = duel(), flat = (w: [number, number][], ships: number[] = []) => { const z = () => Array<number>(SIZE).fill(0), wrecks = z(), sh = z(); for (const [i, k] of w) wrecks[i] = k; for (const i of ships) sh[i] = 1; return { land: Array<number>(SIZE).fill(LAND.SUN), ships: sh, builds: z(), wrecks }; };
+  const always = () => 0, none = new Set<number>();
+  // One storm alone stays put, two reach the systems that touch both.
+  expect([...spread(flat([[at(0), WRECK.STORM]]), none, 0.2, 0.3, always)]).toEqual([]);
+  expect([...spread(flat([[at(0), WRECK.STORM], [at(1), WRECK.STORM]]), none, 0.2, 0.3, always).keys()].sort()).toEqual([at(0, 1), at(1, -1)].sort());
+  expect(spread(flat([[at(0), WRECK.STORM], [at(1), WRECK.STORM]], [at(0, 1), at(1, -1)]), none, 0.2, 0.3, always).size).toBe(0);
+  expect(spread(flat([[at(0), WRECK.STORM], [at(1), WRECK.STORM]]), new Set([at(0), at(1)]), 0.2, 0.3, always).size).toBe(0);
+  const rim = flat([[at(0), WRECK.RIM]]); rim.land[at(2)] = LAND.VOID;
+  expect([...spread(rim, none, 0.2, 0.3, always)]).toEqual([[at(1), WRECK.RIM]]);
+
+  put(1, at(-4), { ship: 1 }); put(1, at(-3)); s.wrecks[at(-3)] = WRECK.STORM; go();
+  const before = budget(sim.world, 1, powerCache(sim.world)(1)).income;
+  expect(all(["ann", move(at(-4), at(-3))])).toBe(true);
+  const d = sim.draftOf("ann")!;
+  expect([d.energy, d.wrecks[at(-3)], d.done[at(-3)], budget(sim.worldOf(d), 1, powerCache(sim.worldOf(d))(1)).income]).toEqual([53, 0, 1, before + 1]);
+  s.wrecks[at(0)] = WRECK.WRECK; end(); expect(s.wrecks[at(0)]).toBe(WRECK.WRECK); end(); expect(s.wrecks[at(0)]).toBe(WRECK.STORM);
+});
+
+test("a captured hypergate opens the network, and every gate costs more", () => {
+  const { sim, put, go } = duel();
+  put(1, at(-4), { build: BUILD.GATE, ship: 2 }); put(2, at(3), { build: BUILD.GATE }); go();
+  const range = () => reach(sim.world, at(-4), powerCache(sim.world));
+  expect([range().has(at(3)), range().has(at(2)), costOf(sim.world, 1, "gate"), costOf(sim.world, 3, "gate")]).toEqual([true, false, 45, 35]);
+  put(2, at(3), { build: BUILD.GATE, ship: 2 }); expect(range().has(at(3))).toBe(false);
+  put(2, at(3), { build: BUILD.GATE }); sim.content.world.main.gatesShared = false; expect(range().has(at(3))).toBe(false);
+});
+
+test("mining worlds grow outwards from the Capital, along lanes", () => {
+  const { sim, put, go } = duel(), mine = (q: number) => sim.order("ann", { k: "build", what: "mine", at: at(q) });
+  for (const q of [-4, -3, -2]) put(1, at(q));
+  go();
+  expect([mine(-3), mine(-4), mine(-2), mine(-3)]).toEqual([false, true, false, true]);
+  sim.order("ann", { k: "undo" }); sim.lanes[at(-4)] &= ~1; sim.lanes[at(-3)] &= ~8;
+  expect(mine(-3)).toBe(false);
+});
+
+test("a fortress world stops strength 3, and can replace a shield world", () => {
+  const { sim, put, go } = duel(), build = (what: "shield" | "fort") => sim.order("ann", { k: "build", what, at: at(-4) }), fort = () => { const d = sim.draftOf("ann")!, w = sim.worldOf(d); return [d.builds[at(-4)], defence(w, at(-4), powerCache(w)(1)), budget(w, 1, powerCache(w)(1)).upkeep, d.energy]; };
+  put(1, at(-4)); go();
+  expect([build("shield"), ...fort()]).toEqual([true, BUILD.SHIELD, 2, 1, 35]);
+  expect([build("fort"), ...fort()]).toEqual([true, BUILD.FORT, 3, 6, 0]);
+  sim.draftOf("ann")!.energy = 99;
+  expect([build("fort"), build("shield")]).toEqual([false, false]);
+});
+
+test("factions only count when they are on", () => {
+  const { sim, s, put } = duel();
+  put(1, at(-4), { ship: 1 }); s.players.get("ann")!.cls = "nomads";
+  const far = () => { for (const q of [-3, -2, -1, 0]) put(1, at(q)); return reach(sim.world, at(-4), powerCache(sim.world)).has(at(1)); };
+  expect(far()).toBe(false);
+  sim.content.world.main.factions = true;
+  expect([far(), sim.content.modes.conquest.flareEvery]).toEqual([true, 0]);
+});
+
+test("a mining world earns a fixed amount, and the next one costs more", () => {
   const { sim, put } = duel();
   put(1, at(-4)); put(1, at(-3));
   const before = budget(sim.world, 1, powerCache(sim.world)(1)).income;
-  put(1, at(-4), { build: BUILD.TRADE });
-  expect(budget(sim.world, 1, powerCache(sim.world)(1)).income).toBe(before + 2);
-  expect(defence(sim.world, at(-4), powerCache(sim.world)(1))).toBe(2);
+  put(1, at(-4), { build: BUILD.MINE });
+  expect(budget(sim.world, 1, powerCache(sim.world)(1)).income).toBe(before + 4);
+  expect([costOf(sim.world, 1, "mine"), costOf(sim.world, 2, "mine")]).toEqual([14, 12]);
+  expect(defence(sim.world, at(-4), powerCache(sim.world)(1))).toBe(1);
 });
 
 test("a flare weakens fleets in its path unless a shield covers them, and lights up the systems", () => {
-  const { s, put, go, end } = duel("conquest");
+  const { s, put, go, end } = duel("flares");
   s.flareDir = 3;
   put(1, at(-4), { ship: 2 }); put(1, at(-3), { ship: 2 }); put(2, at(4), { ship: 2 }); go(); s.flareIn = 1; end();
   expect([wedgeOf(at(-4)), s.ships[at(-4)], s.ships[at(-3)], s.ships[at(4)], s.lit]).toEqual([3, 1, 1, 2, 4]);
@@ -171,7 +246,7 @@ test("time runs out, and one by one only one empire plans", () => {
 
 test("after the final round only the largest empire survives", () => {
   const { sim, s, put, go, end } = duel();
-  put(1, at(-4)); go(); s.round = 30; end(); sim.tick(DT);
+  put(1, at(-4)); go(); s.round = 60; end(); sim.tick(DT);
   expect([s.phase, s.winner]).toEqual(["results", "ann wins the match!"]);
 });
 

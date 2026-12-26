@@ -65,9 +65,9 @@ export function makeShip(strength: number, color: string): THREE.Group {
 
 /** An improvement on a planet, about 0.2 in size. `spin` turns all the time. */
 export interface Building { obj: THREE.Group; spin: THREE.Object3D[] }
-const lava = solid({ color: "#b5653a", roughness: 0.9, flatShading: true }), ocean = solid({ color: "#3f9fb5", roughness: 0.5 }), ice = solid({ color: "#cfe4f5", roughness: 0.4 });
+const lava = solid({ color: "#b5653a", roughness: 0.9, flatShading: true }), ice = solid({ color: "#cfe4f5", roughness: 0.4 });
 const FLAT: [number, number, number] = [Math.PI / 2, 0, 0];
-export type Kind = "core" | "mine" | "trade" | "shield" | "gate";
+export type Kind = "core" | "mine" | "shield" | "fort" | "gate";
 export function makeBuilding(kind: Kind, color: string): Building {
   const g = new THREE.Group(), spin: THREE.Object3D[] = [], { panel, light, bubble } = paint(color);
   if (kind === "core") {
@@ -85,17 +85,16 @@ export function makeBuilding(kind: Kind, color: string): Building {
     for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; world.add(part(box(0.05, 0.04, 0.05), panel, Math.cos(a) * 0.19, 0, Math.sin(a) * 0.19)); }
     g.add(world);
     spin.push(world);
-  } else if (kind === "trade") {
-    // An ocean world with freighters around it.
-    const traffic = new THREE.Group();
-    g.add(part(ball(0.135, 2), ocean), part(cone(0.03, 0.14, 5, 0.01), hull, 0, 0.18, 0), part(ball(0.025, 1), light, 0, 0.26, 0), traffic);
-    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; traffic.add(part(box(0.03, 0.025, 0.07), i % 2 ? light : panel, Math.cos(a) * 0.21, 0.02, Math.sin(a) * 0.21, [0, -a, 0])); }
-    spin.push(traffic);
-  } else if (kind === "shield") {
-    // An ice world that carries the generator.
+  } else if (kind === "shield" || kind === "fort") {
+    // An ice world that carries the generator. The strong one has a second ring, and a thicker bubble.
     const halo = part(ring(0.17, 0.014, 24), light, 0, 0.02, 0, FLAT);
     g.add(part(ball(0.11, 2), ice), part(cone(0.035, 0.12, 6, 0.02), hull, 0, 0.15, 0), part(ball(0.04, 1), light, 0, 0.23, 0), halo, part(ball(0.22, 2), bubble));
     spin.push(halo);
+    if (kind === "fort") {
+      const cage = part(ring(0.2, 0.024, 6), hull, 0, 0.02, 0);
+      g.add(cage, part(ring(0.2, 0.024, 6), light, 0, 0.02, 0, [0, Math.PI / 2, 0]), part(ball(0.26, 2), bubble));
+      spin.push(cage);
+    }
   } else {
     const swirl = part(shape("swirl", () => new THREE.CircleGeometry(0.17, 28)), gate(color));
     g.add(part(ring(0.19, 0.03, 8), hull), part(ring(0.19, 0.013, 28), light, 0, 0, 0.026), swirl);
@@ -122,6 +121,22 @@ export function makeWreck(): THREE.Group {
   g.add(part(box(0.5, 0.08, 0.2), dark, 0.1, 0.18, 0, [0.4, 0.6, 0.5]), part(cone(0.13, 0.4, 5), hull, -0.3, 0.2, 0.15, [1, 0.4, 1.1]), part(box(0.2, 0.06, 0.3), hull, -0.05, 0.3, -0.32, [0.7, 1, 0.2]), part(ball(0.06, 0), ember, 0.05, 0.22, 0.1));
   return g;
 }
+/** A storm that hides a system. All of them share one material. */
+export function makeStorm(): THREE.Mesh {
+  const m = new THREE.Mesh(shape("storm", () => new THREE.CircleGeometry(0.95, 32).rotateX(-Math.PI / 2)), stormy ??= new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, uniforms: { t: clock },
+    vertexShader: "varying vec2 p, w; void main() { p = position.xz; vec4 m = modelMatrix * vec4(position, 1.); w = m.xz; gl_Position = projectionMatrix * viewMatrix * m; }",
+    fragmentShader: `varying vec2 p, w; uniform float t; ${NOISE}
+      void main() { float r = length(p) / .95, a = atan(p.y, p.x) + r * 3.2 - t * .5, id = floor(w.x - p.x) * 1.7 + floor(w.y - p.y);
+        float n = fbm(vec3(cos(a) * r * 3., sin(a) * r * 3., id + t * .08)), cloud = smoothstep(.22, .62, n) * smoothstep(1., .45, r);
+        float bolt = smoothstep(.035, 0., abs(noise(vec3(p * 4., id + floor(t * 7.))) - .5)) * step(.8, hash(vec3(id, floor(t * 5.), 2.))) * smoothstep(.9, .3, r);
+        gl_FragColor = vec4(mix(vec3(.05, .1, .09), vec3(.3, .62, .5), n * n * 1.6) + vec3(.7, 1., .85) * bolt * 1.5, max(cloud * .9, bolt)); }`,
+  }));
+  m.position.y = 0.4;
+  return m;
+}
+let stormy: THREE.ShaderMaterial | undefined;
+
 const ember = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ff8a3d").multiplyScalar(1.6) });
 
 /** Smooth noise for all shaders below. */

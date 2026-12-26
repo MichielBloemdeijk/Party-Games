@@ -4,7 +4,10 @@ import type { Content } from "./spec.ts";
 /** The rules that the server, the bots and the screen all need. Nothing in here changes the board. */
 
 /** What is in a system. These are bits, because a system can have several. */
-export const BUILD = { CORE: 1, MINE: 2, TRADE: 4, SHIELD: 8, GATE: 16 } as const;
+export const BUILD = { CORE: 1, MINE: 2, FORT: 4, SHIELD: 8, GATE: 16 } as const;
+/** What lies in an empty system. A wreck becomes a storm after a round. The two kinds of storms spread differently, see storms.ts. */
+export const WRECK = { NONE: 0, WRECK: 1, STORM: 2, RIM: 3 } as const;
+export const isStorm = (v: number) => v >= WRECK.STORM;
 export const MAX_SHIP = 4;
 export type Cells = { [i: number]: number };
 export interface Board {
@@ -25,15 +28,17 @@ export interface World {
   /** The direction that was swept last round plus 1, or 0. */
   lit: number;
 }
-export type Improvement = "mine" | "trade" | "shield" | "gate";
+export type Improvement = "mine" | "shield" | "fort" | "gate";
 export type Buildable = "ship1" | "ship2" | "ship3" | "ship4" | Improvement;
-export const BUILDABLES: readonly Buildable[] = ["ship1", "ship2", "ship3", "ship4", "mine", "trade", "shield", "gate"];
-export const BIT: Record<Improvement, number> = { mine: BUILD.MINE, trade: BUILD.TRADE, shield: BUILD.SHIELD, gate: BUILD.GATE };
+export const BUILDABLES: readonly Buildable[] = ["ship1", "ship2", "ship3", "ship4", "mine", "shield", "fort", "gate"];
+export const BIT: Record<Improvement, number> = { mine: BUILD.MINE, shield: BUILD.SHIELD, fort: BUILD.FORT, gate: BUILD.GATE };
 export const isShip = (b: Buildable) => b.startsWith("ship");
 export type Order = { k: "move"; from: number; to: number } | { k: "build"; what: Buildable; at: number } | { k: "undo" } | { k: "end" } | { k: "open" } | { k: "sync" };
 
 export const shipDef = (c: Content, strength: number) => { const all = Object.values(c.ships); return all[Math.min(all.length, strength) - 1]; };
-export const faction = (w: World, owner: number) => w.content.classes[w.cls(owner)] ?? Object.values(w.content.classes)[0];
+const EQUAL = { rangeBonus: 0, industryDiscount: 0, shieldBonus: 0, raidEnergy: 0, flareEnergy: 0 };
+/** The advantages of an owner. Without factions nobody has any. */
+export const faction = (w: World, owner: number) => (w.content.world.main.factions ? w.content.classes[w.cls(owner)] ?? Object.values(w.content.classes)[0] : EQUAL);
 export const friends = (w: World, a: number, b: number) => a === b || (a > 0 && b > 0 && w.team(a) > 0 && w.team(a) === w.team(b));
 /** The systems at the other end of the hyperspace lanes. */
 export const linked = (b: Board, i: number): number[] => AROUND[i].filter((_, k) => (b.lanes[i] >> k) & 1);
@@ -46,9 +51,14 @@ export function freePlanets(b: Board, i: number): number {
 
 /** Every system connected to the Capital of its owner by lanes. Hypergates carry supplies to each other. */
 export function powered(w: World, owner: number): Set<number> {
-  const b = w.board, on = new Set<number>(), queue: number[] = [];
+  for (let i = 0; i < SIZE; i++) if (w.board.build[i] & BUILD.CORE && w.board.owner[i] === owner) return region(w.board, i);
+  return new Set();
+}
+/** Everything of the same owner that is connected to this system. */
+export function region(b: Board, from: number): Set<number> {
+  const owner = b.owner[from], on = new Set<number>(), queue: number[] = [];
   const add = (i: number) => { if (!on.has(i) && b.owner[i] === owner) { on.add(i); queue.push(i); } };
-  for (let i = 0; i < SIZE; i++) if (b.build[i] & BUILD.CORE) add(i);
+  add(from);
   let gates = false;
   for (const i of queue) {
     for (const j of linked(b, i)) add(j);
@@ -66,7 +76,7 @@ export function defence(w: World, i: number, power: Set<number>): number {
     if (b.owner[j] !== owner) continue;
     d = Math.max(d, b.ship[j]);
     if (b.build[j] & BUILD.CORE) d = Math.max(d, rules.coreDefence);
-    if (b.build[j] & BUILD.SHIELD && power.has(j)) d = Math.max(d, rules.shieldDefence + faction(w, owner).shieldBonus);
+    if (b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j)) d = Math.max(d, (b.build[j] & BUILD.FORT ? rules.fortDefence : rules.shieldDefence) + faction(w, owner).shieldBonus);
   }
   return d + (d && b.land[i] === LAND.NEBULA ? rules.nebulaDefence : 0);
 }
@@ -74,7 +84,7 @@ export function defence(w: World, i: number, power: Set<number>): number {
 export const beats = (strength: number, def: number) => strength > def || strength >= MAX_SHIP;
 export function shielded(w: World, i: number, power: Set<number>): boolean {
   const b = w.board;
-  return [i, ...linked(b, i)].some((j) => b.owner[j] === b.owner[i] && b.build[j] & BUILD.SHIELD && power.has(j));
+  return [i, ...linked(b, i)].some((j) => b.owner[j] === b.owner[i] && b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j));
 }
 
 /** Supplied systems per owner, computed once per position. */
@@ -93,7 +103,7 @@ export function reach(w: World, from: number, power: Power): Map<number, number>
     const n = steps.get(i)! + 1;
     if (n > range) continue;
     const next = linked(b, i);
-    if (b.build[i] & BUILD.GATE && w.start[i] === me) for (let j = 0; j < SIZE; j++) if (b.build[j] & BUILD.GATE && w.start[j] === me) next.push(j);
+    if (b.build[i] & BUILD.GATE && w.start[i] === me) for (let j = 0; j < SIZE; j++) if (b.build[j] & BUILD.GATE && (w.start[j] === me || w.content.world.main.gatesShared)) next.push(j);
     for (const j of next) {
       if (steps.has(j) || !isOpen(b.land[j])) continue;
       const o = b.owner[j];
@@ -111,18 +121,23 @@ export function reach(w: World, from: number, power: Power): Map<number, number>
 export function costOf(w: World, owner: number, what: Buildable): number {
   const r = w.content.world.main;
   if (what === "shield") return Math.round(r.shieldCost);
-  if (what === "gate") return Math.round(r.gateCost);
-  if (what !== "mine" && what !== "trade") return Math.round(shipDef(w.content, Number(what[4])).cost);
+  if (what === "fort") return Math.round(r.fortCost);
+  if (isShip(what)) return Math.round(shipDef(w.content, Number(what[4])).cost);
   let n = 0;
-  for (let i = 0; i < SIZE; i++) if (w.board.owner[i] === owner && w.board.build[i] & BIT[what]) n++;
-  return Math.max(1, Math.round((what === "mine" ? r.mineCost + r.mineRise * n : r.tradeCost + r.tradeRise * n) * (1 - faction(w, owner).industryDiscount)));
+  for (let i = 0; i < SIZE; i++) if (w.board.owner[i] === owner && w.board.build[i] & BIT[what as Improvement]) n++;
+  if (what === "gate") return Math.round(r.gateCost + r.gateRise * n);
+  return Math.max(1, Math.round((r.mineCost + r.mineRise * n) * (1 - faction(w, owner).industryDiscount)));
 }
 
+/** Mining worlds need a lane to your Capital or to another mining world, so they grow outwards from home. */
+const canMine = (b: Board, i: number) => [i, ...linked(b, i)].some((j) => b.owner[j] === b.owner[i] && b.build[j] & (BUILD.CORE | BUILD.MINE));
+/** A strong shield can take the planet of a normal one, and nobody needs both. */
+const fits = (b: Board, i: number, what: Improvement) => !(b.build[i] & BIT[what]) && (what === "fort" && b.build[i] & BUILD.SHIELD ? true : freePlanets(b, i) > 0 && !(what === "shield" && b.build[i] & BUILD.FORT));
 /** Where something can be built, ignoring its price, and for new fleets the system they are launched from. */
 export function sites(w: World, owner: number, what: Buildable, power: Power): Map<number, number> {
   const b = w.board, out = new Map<number, number>(), mine = power(owner), s = isShip(what) ? Number(what[4]) : 0;
   for (const i of mine) {
-    if (!s) { if (w.start[i] === owner && !b.wreck[i] && !(b.build[i] & BIT[what as Improvement]) && freePlanets(b, i) > 0) out.set(i, i); continue; }
+    if (!s) { if (w.start[i] === owner && !b.wreck[i] && fits(b, i, what as Improvement) && (what !== "mine" || canMine(b, i))) out.set(i, i); continue; }
     if (b.ship[i] + s <= MAX_SHIP) out.set(i, i);
     if (w.start[i] !== owner) continue;
     for (const j of linked(b, i)) if (!out.has(j) && !friends(w, owner, b.owner[j]) && beats(s, defence(w, j, power(b.owner[j])))) out.set(j, i);
@@ -131,14 +146,13 @@ export function sites(w: World, owner: number, what: Buildable, power: Power): M
 }
 
 export interface Budget { income: number; upkeep: number; net: number }
-export function systemYield(w: World, i: number, power: Set<number>): number {
+export function systemYield(w: World, i: number): number {
   const b = w.board, r = w.content.world.main, kind = b.land[i];
   if (b.wreck[i]) return 0;
   let v = kind === LAND.GIANT ? r.giantYield : kind === LAND.NEBULA ? 0 : r.systemYield;
   if (w.lit > 0 && wedgeOf(i) === w.lit - 1) v += 1 + faction(w, b.owner[i]).flareEnergy;
   if (b.build[i] & BUILD.CORE) v += r.coreYield;
   if (b.build[i] & BUILD.MINE) v += r.mineYield;
-  if (b.build[i] & BUILD.TRADE) v += r.tradeYield * linked(b, i).filter((j) => b.owner[j] === b.owner[i] && power.has(j)).length;
   return v;
 }
 export function budget(w: World, owner: number, power: Set<number>): Budget {
@@ -146,9 +160,10 @@ export function budget(w: World, owner: number, power: Set<number>): Budget {
   let income = 0, upkeep = 0;
   for (let i = 0; i < SIZE; i++) {
     if (b.owner[i] !== owner) continue;
-    if (power.has(i)) income += systemYield(w, i, power);
+    if (power.has(i)) income += systemYield(w, i);
     if (b.ship[i]) upkeep += shipDef(w.content, b.ship[i]).upkeep;
     if (b.build[i] & BUILD.SHIELD) upkeep += r.shieldUpkeep;
+    if (b.build[i] & BUILD.FORT) upkeep += r.fortUpkeep;
     if (b.build[i] & BUILD.GATE) upkeep += r.gateUpkeep;
   }
   return { income: Math.round(income), upkeep: Math.round(upkeep), net: Math.round(income - upkeep) };

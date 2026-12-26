@@ -6,10 +6,10 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { software } from "../../../core/client/device.ts";
 import { TILES, tileAt } from "../../../core/shared/hex.ts";
 import { LAND, SIZE, isOpen } from "../map.ts";
-import { BUILD, type Cells } from "../rules.ts";
+import { BUILD, isStorm, type Cells } from "../rules.ts";
 import type { FlareState, Fx } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { clock, makeHole, makeShip, makeSky, makeSpiral, makeWreck, softDot } from "./art.ts";
+import { clock, makeHole, makeShip, makeSky, makeSpiral, makeStorm, makeWreck, softDot } from "./art.ts";
 import { BoardMesh, type Paint } from "./board.ts";
 import { Systems } from "./systems.ts";
 
@@ -35,7 +35,7 @@ export class FlareView {
   private landKey = "";
   private skyKey = "";
   private ships = new Map<number, ShipModel>();
-  private wrecks = new Map<number, THREE.Group>();
+  private wrecks = new Map<number, THREE.Object3D>();
   private jumps: { from: number; to: number; at: number }[] = [];
   private sparks: Spark[] = [];
   private dots: THREE.Points;
@@ -229,10 +229,10 @@ export class FlareView {
     for (const [i, m] of this.ships) m.obj.userData.ready = mine > 0 && s.owners[i] === mine && !s.done[i];
 
     for (let i = 0; i < SIZE; i++) {
-      const w = this.wrecks.get(i);
-      if (!!w !== !!s.wrecks[i]) {
+      const w = this.wrecks.get(i), kind = !s.wrecks[i] ? "" : isStorm(s.wrecks[i]) ? "storm" : "wreck";
+      if ((w?.name ?? "") !== kind) {
         if (w) { this.scene.remove(w); this.wrecks.delete(i); }
-        else { const n = makeWreck(); n.position.set(TILES[i].x, 0, TILES[i].y); n.rotation.y = i; this.scene.add(n); this.wrecks.set(i, n); }
+        if (kind) { const n = kind === "storm" ? makeStorm() : makeWreck(); n.name = kind; n.position.x = TILES[i].x; n.position.z = TILES[i].y; n.rotation.y = i; this.scene.add(n); this.wrecks.set(i, n); }
       }
     }
     // Fleets hover above the star.
@@ -255,7 +255,7 @@ export class FlareView {
       if (m.t < 1 && m.t > 0 && Math.random() < 0.7) this.burst(m.x, m.obj.position.y, m.z, new THREE.Color("#9cc8ff"), 1, 0.4);
     }
     this.systems.animate(dt);
-    for (const w of this.wrecks.values()) w.rotation.y += dt * 0.12;
+    for (const w of this.wrecks.values()) if (w.name === "wreck") w.rotation.y += dt * 0.12;
     if (this.spiral) this.spiral.mesh.rotation.y += dt * 0.006;
     this.hole?.face.quaternion.copy(this.camera.quaternion);
 

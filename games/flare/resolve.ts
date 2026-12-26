@@ -1,5 +1,5 @@
 import { SIZE } from "./map.ts";
-import { BUILD, MAX_SHIP, beats, defence, faction, powerCache, type World } from "./rules.ts";
+import { BUILD, MAX_SHIP, beats, defence, faction, isStorm, powerCache, region, type World } from "./rules.ts";
 import type { Fx } from "./schema.ts";
 
 /** A fleet that wants to enter a system that is not yours. */
@@ -7,7 +7,7 @@ export interface Claim { by: number; to: number; from: number; strength: number 
 export interface Outcome {
   /** Energy won, by owner. */
   gains: Map<number, number>;
-  /** Empires that lost their Capital, and who took it. */
+  /** Empires that lost their Capital, and who took it. See relocate(). */
   fallen: Map<number, number>;
   fx: Fx[];
 }
@@ -41,16 +41,19 @@ export function resolve(w: World, claims: readonly Claim[]): Outcome {
     if (best.length === 1) open.push(best[0]);
   }
 
-  // Taking a system can weaken the ones around it, so look again until nothing changes.
+  // Taking a system can weaken the ones around it, so look again until nothing changes. Shields keep their power until the round is over.
+  const power = powerCache(w);
+  for (const c of claims) power(b.owner[c.to]);
   for (;;) {
-    const power = powerCache(w), won = open.filter((c) => beats(c.strength, defence(w, c.to, power(b.owner[c.to]))));
+    const won = open.filter((c) => beats(c.strength, defence(w, c.to, power(b.owner[c.to]))));
     if (!won.length) break;
     open = open.filter((c) => !won.includes(c));
     for (const c of won) {
       const old = b.owner[c.to];
       if (old) { gain(c.by, faction(w, c.by).raidEnergy); fx.push({ k: "take", at: c.to, by: c.by, lost: b.ship[c.to] }); }
       if (old && b.build[c.to] & BUILD.CORE) fallen.set(old, c.by);
-      if (b.wreck[c.to]) { b.wreck[c.to] = 0; gain(c.by, w.content.world.main.salvage); fx.push({ k: "salvage", at: c.to }); }
+      if (isStorm(b.wreck[c.to])) { gain(c.by, w.content.world.main.stormReward); fx.push({ k: "salvage", at: c.to }); }
+      b.wreck[c.to] = 0;
       b.owner[c.to] = c.by;
       b.ship[c.to] = c.strength;
       // Improvements stay on their planets and work for the new owner.
@@ -59,18 +62,35 @@ export function resolve(w: World, claims: readonly Claim[]): Outcome {
   }
   for (const c of open) { back.add(c); fx.push({ k: "clash", at: c.to }); }
 
-  for (let i = 0; i < SIZE; i++) {
-    if (!fallen.has(b.owner[i])) continue;
-    if (b.ship[i]) b.wreck[i] = 1;
-    b.owner[i] = b.ship[i] = b.build[i] = 0;
-  }
   // Strongest first, and then in a fixed order, so that this does not depend on the list either.
   for (const c of [...back].sort((x, y) => y.strength - x.strength || x.to - y.to)) {
-    if (fallen.has(c.by)) continue;
     // The smallest fleets get away unharmed.
     const left = Math.max(1, c.strength - (hurt.has(c) ? 1 : 0)), home = b.owner[c.from] === c.by && b.ship[c.from] + left <= MAX_SHIP;
     if (home) b.ship[c.from] += left;
     fx.push(home ? { k: "bounce", from: c.to, to: c.from, by: c.by } : { k: "wreck", at: c.from });
   }
   return { gains, fallen, fx };
+}
+
+/**
+ * Gives an empire that lost its Capital a new one, in a random empty system of the largest part that is still connected.
+ * Without two connected systems the empire is over, and everything it had left is abandoned. Returns the new place, or -1.
+ */
+export function relocate(w: World, owner: number, rng: () => number): number {
+  const b = w.board, seen = new Set<number>();
+  let best: number[] = [];
+  for (let i = 0; i < SIZE; i++) {
+    if (b.owner[i] !== owner || seen.has(i)) continue;
+    const part = [...region(b, i)];
+    for (const j of part) seen.add(j);
+    if (part.length > best.length) best = part;
+  }
+  if (best.length < 2) {
+    for (const i of seen) { b.wreck[i] = b.ship[i] ? 1 : b.wreck[i]; b.owner[i] = b.ship[i] = b.build[i] = 0; }
+    return -1;
+  }
+  const free = best.filter((i) => !b.ship[i] && !b.build[i] && !b.wreck[i]), from = (free.length ? free : best).sort((x, y) => x - y), at = from[Math.floor(rng() * from.length)];
+  b.wreck[at] = 0;
+  b.build[at] |= BUILD.CORE;
+  return at;
 }

@@ -41,7 +41,7 @@ export function botOrder(w: World, me: number, energy: number, skill: Entry<"bot
       else {
         // Go to the border, or join up when the enemy there is too strong.
         v = near(from, edge) - near(to, edge) - (edge.includes(from) ? 3 : 0) - guard - 0.5;
-        if (b.wreck[to]) v += 6;
+        if (b.wreck[to]) v += 9;
         if (b.ship[to]) {
           const wall = linked(b, to).some((j) => b.owner[j] > 0 && !friends(w, me, b.owner[j]) && !beats(b.ship[to], defence(w, j, power(b.owner[j]))));
           const both = b.ship[to] + s, extra = shipDef(w.content, both).upkeep - shipDef(w.content, s).upkeep - shipDef(w.content, b.ship[to]).upkeep;
@@ -58,9 +58,11 @@ export function botOrder(w: World, me: number, energy: number, skill: Entry<"bot
   // ---- then spend
   const reserve = money.net < 0 ? -money.net * skill.saving : 0, spare = energy - reserve;
   const core = home[0];
-  if (core !== undefined && threat >= 2 && spare >= costOf(w, me, "shield")) {
-    const spots = [...sites(w, me, "shield", power).keys()].filter((i) => near(i, home) === 1);
-    if (spots.length && ![core, ...linked(b, core)].some((i) => b.build[i] & BUILD.SHIELD)) return sure("shield", spots[Math.floor(rng() * spots.length)]);
+  // A strong enemy close to the Capital needs a strong shield.
+  const wall = threat >= 3 && money.net > w.content.world.main.fortUpkeep ? "fort" : "shield", walls = wall === "fort" ? BUILD.FORT : BUILD.SHIELD | BUILD.FORT;
+  if (core !== undefined && threat >= 2 && spare >= costOf(w, me, wall)) {
+    const spots = [...sites(w, me, wall, power).keys()].filter((i) => near(i, home) === 1);
+    if (spots.length && ![core, ...linked(b, core)].some((i) => b.build[i] & walls)) return sure(wall, spots[Math.floor(rng() * spots.length)]);
   }
   // The strongest ship that pays for itself and has something to take.
   const free: number[] = [];
@@ -79,16 +81,12 @@ export function botOrder(w: World, me: number, energy: number, skill: Entry<"bot
     if (at >= 0) return sure(what, at);
   }
   if (free.length < 25 || money.income < 45 || rng() < 0.5) {
-    // Whatever pays itself back fastest, preferably behind the border.
+    // Mining worlds, preferably behind the border.
     let pick: Order | null = null, most = 0;
-    for (const what of ["mine", "trade"] as const) {
-      const price = costOf(w, me, what);
-      if (spare < price) continue;
-      for (const i of sites(w, me, what, power).keys()) {
-        const earns = what === "mine" ? w.content.world.main.mineYield : linked(b, i).filter((j) => mine.has(j)).length * w.content.world.main.tradeYield;
-        const v = (earns / price) * (edge.includes(i) ? 0.7 : 1) + rng() * 0.02;
-        if (v > most && earns * 14 > price) { most = v; pick = sure(what, i); }
-      }
+    const price = costOf(w, me, "mine"), earns = w.content.world.main.mineYield;
+    if (spare >= price && earns * 14 > price) for (const i of sites(w, me, "mine", power).keys()) {
+      const v = (edge.includes(i) ? 0.7 : 1) + rng() * 0.1;
+      if (v > most) { most = v; pick = sure("mine", i); }
     }
     if (pick) return pick;
   }

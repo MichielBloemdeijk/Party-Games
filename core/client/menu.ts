@@ -127,7 +127,7 @@ export class Menu {
       }));
     this.part("skins", [self.skin, Object.entries(content.skins).map(([id, s]) => id + s.name)], () => [el("h2", {}, "Skin"), el("div", { className: "chips" },
       ...Object.entries(content.skins).map(([id, s]) => el("button", { className: id === self.skin ? "on" : "", onclick: () => act.profile({ skin: id }) }, s.name)))]);
-    this.part("classes", [self.cls, content.classes, Object.values(content.weapons ?? {}).map((w) => w.name)], () => [el("h2", {}, this.opts.classes ?? "Class"),
+    this.part("classes", [self.cls, content.classes, Object.values(content.weapons ?? {}).map((w) => w.name)], () => Object.keys(content.classes).length < 2 ? [] : [el("h2", {}, this.opts.classes ?? "Class"),
       ...Object.entries(content.classes).map(([id, c]) => el("button", { className: "line" + (id === self.cls ? " on" : ""), onclick: () => act.profile({ cls: id }) }, el("b", {}, c.name), el("span", {}, describeClass(c, content))))]);
 
     // ---- middle

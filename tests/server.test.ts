@@ -108,14 +108,14 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   const s = room.state as any, seat = () => [...s.seats].indexOf(bob.sessionId);
   expect([s.phase, s.seats.length, plans.ann.length > 0]).toEqual(["playing", 2, true]);
   const count = plans.ann.length, at = [...s.builds].findIndex((b: number, i: number) => b === 1 && s.owners[i] === seat() + 1);
-  bob.send("order", { k: "move", from: -1, to: "x" }); bob.send("order", null); bob.send("order", { k: "build", what: "mine", at });
+  bob.send("order", { k: "move", from: -1, to: "x" }); bob.send("order", null); bob.send("order", { k: "build", what: "ship1", at });
   await wait(120);
-  expect([plans.bob.at(-1).builds[at], s.builds[at], plans.ann.length]).toEqual([3, 1, count]);
+  expect([plans.bob.at(-1).ships[at], s.ships[at], plans.ann.length]).toEqual([1, 0, count]);
 
   const mine = seat();
   await bob.leave(); await wait(100);
   const back = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "back"); back.send("order", { k: "sync" }); await wait(150);
-  expect([s.seats[mine], plans.back.at(-1).builds[at]]).toEqual([back.sessionId, 3]);
+  expect([s.seats[mine], plans.back.at(-1).ships[at]]).toEqual([back.sessionId, 1]);
   ann.send("order", { k: "end" }); back.send("order", { k: "end" }); await wait(1900);
-  expect([s.round, s.builds[at]]).toEqual([2, 3]);
+  expect([s.round, s.ships[at]]).toEqual([2, 1]);
 }, 15_000);

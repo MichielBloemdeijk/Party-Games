@@ -2,8 +2,9 @@ import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { botOrder } from "./bots.ts";
 import { defaultContent } from "./library.ts";
 import { AROUND, SIZE, buildGalaxy, isOpen, wedgeOf } from "./map.ts";
-import { resolve, type Claim } from "./resolve.ts";
-import { BIT, BUILD, BUILDABLES, budget, costOf, friends, isShip, powerCache, reach, shielded, sites, type Improvement, type Order, type World } from "./rules.ts";
+import { relocate, resolve, type Claim } from "./resolve.ts";
+import { spread, stormAt } from "./storms.ts";
+import { BIT, BUILD, BUILDABLES, WRECK, budget, costOf, friends, isShip, isStorm, powerCache, reach, shielded, sites, type Improvement, type Order, type World } from "./rules.ts";
 import { FlareState, Player, type Fx, type Plan } from "./schema.ts";
 import type { Content } from "./spec.ts";
 import { rngFrom } from "../../core/shared/random.ts";
@@ -35,6 +36,10 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   /** Empires of people who left or sit out, by seat. */
   private kept = new Map<string, number>();
   private away = new Map<string, number>();
+  /** Wrecks from last round, which now become storms. */
+  private old = new Set<number>();
+  /** Storms that are too new to spread. */
+  private young = new Set<number>();
   private clock = 0;
   private age = 0;
 
@@ -182,6 +187,11 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       // One by one, whoever moves later gets a little more to start with.
       p.energy = Math.round(this.content.world.main.startEnergy) + (this.mode.together ? 0 : Math.min(10, n * 2));
     });
+    this.old.clear();
+    this.young.clear();
+    // Homes start without storms, and so do the systems around them.
+    const calm = new Set(starts.flatMap((h) => [h, ...AROUND[h]]).flatMap((i) => (i < 0 ? [] : [i, ...AROUND[i]])));
+    for (let i = 0; i < SIZE; i++) if (isOpen(land[i]) && !calm.has(i) && this.rng() < level.storms) s.wrecks[i] = stormAt(land, i);
     s.round = 1;
     s.turn = s.lit = 0;
     this.aimFlare();
@@ -215,9 +225,11 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       p.energy += budget(w, n + 1, mine).net;
       const broke = p.energy < 0;
       if (broke) p.energy = 0;
-      // Fleets without supplies fall apart: cut off from the Capital, or not paid for.
-      for (let i = 0; i < SIZE; i++) if (s.owners[i] === n + 1 && s.ships[i] && (broke || !mine.has(i))) this.weaken(i);
+      // Fleets that are cut off from the Capital wither. Without pay, all of them are lost.
+      for (let i = 0; i < SIZE; i++) if (s.owners[i] === n + 1 && s.ships[i] && (broke || !mine.has(i))) this.weaken(i, broke ? s.ships[i] : 1);
+      if (broke) this.emit({ k: "broke", id: s.seats[n] });
     }
+    for (let i = 0; i < SIZE; i++) if (s.wrecks[i] === WRECK.WRECK) this.old.add(i);
     s.serial++;
     this.drafts.clear();
     this.clock = this.mode.turnTime;
@@ -241,15 +253,26 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.tell(id, "plan", { serial: this.state.serial, owners, ships, done, builds, wrecks, energy, locked, canUndo: this.mode.undo && !locked && d.history.length > 0 } satisfies Plan);
   }
 
-  private weaken(i: number): void {
+  private weaken(i: number, by = 1): void {
     const s = this.state;
-    if (--s.ships[i] > 0) return;
+    if ((s.ships[i] -= by) > 0) return;
     if (!s.builds[i]) s.wrecks[i] = 1;
     this.emit({ k: "wreck", at: i });
   }
 
+  /** Storms spread, and then the wrecks of last round become storms. */
+  private storms(): void {
+    const s = this.state, r = this.content.world.main;
+    const flat = { land: this.land, ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks] };
+    for (const [i, kind] of spread(flat, this.young, r.stormGrow, r.stormRim, this.rng)) s.wrecks[i] = kind;
+    this.young.clear();
+    for (const i of this.old) if (s.wrecks[i] === WRECK.WRECK) { s.wrecks[i] = stormAt(this.land, i); this.young.add(i); }
+    this.old.clear();
+  }
+
   private endOfRound(): void {
     const s = this.state;
+    this.storms();
     s.round++;
     s.lit = 0;
     if (!s.flareIn || --s.flareIn > 0) return;
@@ -272,7 +295,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       for (let i = 0; i < SIZE; i++) {
         if (d.owners[i] !== me) continue;
         if (s.owners[i] !== me) { claims.push({ by: me, to: i, from: d.from.get(i)!, strength: d.ships[i] }); continue; }
-        if (s.wrecks[i] && !d.wrecks[i]) { p.energy += Math.round(this.content.world.main.salvage); this.emit({ k: "salvage", at: i }); }
+        if (isStorm(s.wrecks[i]) && !d.wrecks[i]) this.emit({ k: "salvage", at: i });
         now.ships[i] = d.ships[i]; now.builds[i] = d.builds[i]; now.wrecks[i] = d.wrecks[i];
       }
     }
@@ -283,9 +306,9 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     for (const [o, by] of fallen) {
       const victim = this.empire(o)!;
       victim.energy = 0;
-      victim.alive = false;
-      victim.falls++;
-      this.emit({ k: "fall", id: s.seats[o - 1], by: s.seats[by - 1], at: claims.find((c) => c.by === by && s.owners[c.to] === o && s.builds[c.to] & BUILD.CORE)?.to ?? 0 });
+      const out = relocate(w, o, this.rng) < 0;
+      if (out) { victim.alive = false; victim.falls++; }
+      this.emit({ k: "fall", out, id: s.seats[o - 1], by: s.seats[by - 1], at: claims.find((c) => c.by === by && s.owners[c.to] === o && s.builds[c.to] & BUILD.CORE)?.to ?? 0 });
     }
     for (const k of LAYERS) now[k].forEach((v, i) => { if (s[k][i] !== v) s[k][i] = v; });
 
@@ -339,6 +362,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       if (d.owners[to] !== me) { d.owners[to] = me; d.ships[to] = d.wrecks[to] = 0; d.builds[to] &= ~BUILD.CORE; d.from.set(to, from); tired = true; }
       // Joining a fleet that has not moved yet leaves that fleet its move.
       else if (d.ships[to]) tired = false;
+      // Clearing a storm in your own space pays at once, and takes the rest of the round.
+      if (isStorm(d.wrecks[to])) { d.energy += Math.round(this.content.world.main.stormReward); tired = true; }
       d.wrecks[to] = 0;
       d.ships[to] += strength;
       if (tired) d.done[to] = 1;
@@ -358,7 +383,10 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       remember();
       d.energy -= cost;
       if (isShip(o.what)) arrive(from, o.at, Number(o.what[4]), false);
-      else d.builds[o.at] |= BIT[o.what as Improvement];
+      else {
+        d.builds[o.at] |= BIT[o.what as Improvement];
+        if (o.what === "fort") d.builds[o.at] &= ~BUILD.SHIELD;
+      }
       this.tell(id, "fx", [{ k: "place", at: o.at, by: me }] satisfies Fx[]);
     } else return false;
     this.sync(id);

@@ -128,9 +128,13 @@ The paint sounds are recipes in `games/splat/client/sounds.ts`: change a number 
 Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus bots. Start it with `Start Flare.bat`, or open `/flare` on the same address. The rules are under How to play (H) in the game.
 
 - Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between systems.
-- Systems connected to your Capital earn energy. Each planet has room for one improvement, which then orbits the star: mining world, trade world, shield world or hypergate. Capturing a Capital ends that empire.
-- Every few rounds the black hole flares in a direction that is announced beforehand. Fleets there lose strength unless a shield covers them.
-- After the final round (30, a setting of the mode) only the largest empire survives.
+- Systems connected to your Capital earn energy. Each planet has room for one improvement, which then orbits the star: mining world, shield world, fortress world or hypergate.
+- The balance follows Antiyoy, and every difference needs a good reason. Fleets of strength 1 to 4 cost 10 to 40 and have an upkeep of 2, 6, 18 and 36, mining worlds only grow outwards from the Capital, and an empire that cannot pay loses all its fleets. Whoever loses their Capital loses all energy and gets a new Capital elsewhere, as long as they have two connected systems.
+- Storms work like the trees in Antiyoy: they make a system worthless, spread to empty systems, and pay a little when a fleet clears them. Wrecks become storms after a round. The odds are in the settings under World.
+- Factions are off. Turn them on in the console under World.
+- Hypergates are expensive, and lead to every other gate, also those of enemies. Capturing one opens the network.
+- In the mode Black Hole Flares, the black hole flares every few rounds in a direction that is announced beforehand. Fleets there lose strength unless a shield covers them.
+- After the final round (60, a setting of the mode) only the largest empire survives.
 - If somebody leaves, the computer plays for them after 10 seconds. When they come back in the same tab, they get their empire and plan back.
 
 **Everybody at once.** All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system, equally strong ones go back damaged, and protection counts as it is after everybody has moved. These rules are in `games/flare/resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
@@ -142,5 +146,6 @@ Click a fleet and then a marked system. 1-8 build, Z undo, Space next fleet, Ent
 | `games/flare/map.ts` | Makes the galaxies and their lanes. They are different in every match |
 | `games/flare/rules.ts` | Reach, protection, supplies and prices, shared by server, bots and screen |
 | `games/flare/resolve.ts` | What happens when all plans are carried out |
+| `games/flare/storms.ts` | How storms spread |
 | `games/flare/sim.ts`, `games/flare/bots.ts` | Planning, rounds, flares and winning, and the bots |
 | `games/flare/client/` | Models (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |
