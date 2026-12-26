@@ -3,7 +3,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { playerId } from "../core/server/player.ts";
+import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
 
 const PORT = 5900 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-"));
 let server: ChildProcess;
@@ -13,15 +14,18 @@ async function until(ok: () => Promise<boolean> | boolean): Promise<void> {
   for (let i = 0; i < 150; i++) { if (await ok()) return; await wait(200); }
   throw new Error("This took too long");
 }
-async function join_(game: string): Promise<{ room: Room; closed: () => boolean }> {
-  const room = await new Client(`ws://localhost:${PORT}/play/${game}`).join(game, { name: "Ann" });
+async function join_(game: string, uid = ""): Promise<{ room: Room; closed: () => boolean }> {
+  const room = await new Client(`ws://localhost:${PORT}/play/${game}`).join(game, { name: uid || "Ann", uid });
   let closed = false;
   for (const m of ["fx", "toast", "plan"]) room.onMessage(m, () => {});
   room.reconnection.enabled = false;
   room.onLeave(() => { closed = true; });
+  open.push(room);
   return { room, closed: () => closed };
 }
 
+const open: Room[] = [];
+afterEach(() => { for (const room of open.splice(0)) void room.leave().catch(() => {}); });
 beforeAll(async () => {
   server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", "crumble", "flare"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "inherit" });
   await until(async () => (await running()).length === 2);
@@ -54,6 +58,59 @@ test("changing the rules of a game restarts only that game", async () => {
   await until(async () => (await running()).length === 2);
   expect(crumble.closed()).toBe(false);
 }, 40000);
+
+test("ten people play a match, drop out, come back as themselves, and the result is kept", async () => {
+  const names = Array.from({ length: 10 }, (_, i) => `P${i}`), all = await Promise.all(names.map((n) => join_("crumble", n)));
+  const s = all[0].room.state as any, at = (n: string) => s.players?.get(playerId(n));
+  await until(() => names.every((n) => at(n)) && names.some((n) => at(n).host));
+  const boss = all[names.findIndex((n) => at(n).host)];
+  // Bots make room for people.
+  boss.room.send("match", { lobby: true, botCount: 8, mode: "laststanding", level: "disc" });
+  for (const [key, value] of [["winsNeeded", 1], ["countdown", 0]]) boss.room.send("content", { op: "set", group: "modes", id: "laststanding", key, value });
+  await until(() => s.phase === "lobby" && s.players.size === 12);
+  boss.room.send("match", { botCount: 0 });
+  await until(() => s.players.size === 10);
+  expect(new Set([...s.players.values()].map((p: any) => p.color)).size).toBe(10);
+  boss.room.send("match", { start: true });
+  await until(() => s.phase === "playing");
+
+  // P9 loses the connection, stays in the match, and carries on in the same place.
+  const place = [at("P9").x, at("P9").y];
+  await all[9].room.leave(false);
+  await wait(500);
+  expect([at("P9").alive, at("P9").inGame]).toEqual([true, true]);
+  all[9] = await join_("crumble", "P9");
+  await wait(200);
+  expect([s.players.size, at("P9").alive, at("P9").x, at("P9").y]).toEqual([10, true, ...place]);
+  // P8 opens the game somewhere else, so the first connection ends and the player goes on.
+  const first = all[8];
+  all[8] = await join_("crumble", "P8");
+  await until(first.closed);
+  expect([s.players.size, at("P8").alive]).toEqual([10, true]);
+
+  // Everybody but P9 walks off the edge.
+  const inputs = all.slice(0, 9).map((c) => (c.room as any).input());
+  for (let i = 0; i < 600 && s.phase === "playing"; i++) {
+    inputs.forEach((input, n) => { const p = at(`P${n}`), d = Math.hypot(p.x, p.y) || 1; input.data.mx = p.x / d; input.data.my = p.x || p.y ? p.y / d : 1; input.send(); });
+    await wait(16);
+  }
+  await until(() => s.phase === "results");
+  const [match] = await (await fetch(`${url}/results`)).json();
+  expect([match.game, match.mode, match.tuned, match.players.length]).toEqual(["crumble", "laststanding", true, 10]);
+  expect([match.players[0].id, match.players[0].place, match.players[1].place]).toEqual([playerId("P9"), 1, 2]);
+  expect(match.players.every((p: any) => /^p-/.test(p.id) && !p.bot)).toBe(true);
+
+  // The code brings your choices along to another device. A wrong one says nothing.
+  const find = (code: string) => fetch(`${url}/player`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+  expect((await (await find("p3")).json()).name).toBe("P3");
+  expect((await find(playerId("P3"))).status).toBe(404);
+
+  // Twelve is the limit, except for somebody who belongs here.
+  const more = [await join_("crumble", "P10"), await join_("crumble", "P11")];
+  await expect(join_("crumble", "P12")).rejects.toThrow(/full/i);
+  await join_("crumble", "P11");
+  await until(more[1].closed);
+}, 60000);
 
 test("serves the page of every running game and nothing of others", async () => {
   expect(await (await fetch(`${url}/flare`)).text()).toContain("<title>Flare</title>");

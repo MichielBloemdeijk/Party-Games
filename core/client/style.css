@@ -74,6 +74,10 @@ body.in-menu #game { cursor: default; }
 #menu canvas { display: block; width: 100%; aspect-ratio: 1.7; }
 #menu .name { width: 100%; font: inherit; font-size: 18px; font-weight: 700; text-align: center; background: #0f1320; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px; }
 #menu .colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin-top: 10px; }
+#menu .code { font-size: 13px; color: var(--dim); }
+#menu .code summary { cursor: pointer; text-align: center; }
+#menu .code div { display: flex; gap: 6px; }
+#menu .code input { flex: 1; min-width: 0; font: inherit; font-size: 16px; font-weight: 700; letter-spacing: 1px; text-align: center; background: #0f1320; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px; }
 #menu .colors .note { grid-column: 1 / -1; }
 #menu .swatch { height: 28px; padding: 0; border: 2px solid transparent; }
 #menu .swatch.on { border-color: #fff; box-shadow: 0 0 0 2px #0f1320 inset; }
@@ -158,6 +162,9 @@ body.touch #menu button, body.touch #admin nav button { min-height: 38px; }
 @media (max-height: 520px) {
   #menu { grid-template-columns: 232px minmax(0, 1fr) 248px; overflow: hidden; background: none; }
   #menu .mid { grid-column: auto; grid-row: auto; gap: 7px; padding: 10px; }
+  /* With many players the list is longer than the screen. Starting must stay possible. */
+  body.touch #menu .mid { pointer-events: auto; }
+  #menu .mid .go { position: sticky; bottom: 0; z-index: 1; }
   #menu .mid .gap { display: block; }
   #menu section { padding: 10px 12px; }
   #menu h1 { font-size: 24px; }
@@ -202,3 +209,5 @@ body.touch #feed { left: max(12px, env(safe-area-inset-left)); right: auto; top:
 #chooser .share strong { color: var(--text); font-size: 17px; -webkit-user-select: all; user-select: all; }
 @media (max-width: 560px) { #chooser .cards { grid-template-columns: 1fr; } #chooser img { aspect-ratio: 2.4; } }
 @media (max-height: 460px) { #chooser { gap: 10px; padding: 10px 16px; } #chooser h1 { font-size: 26px; } #chooser img { aspect-ratio: 3.2; } }
+
+.notice { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #0b0e18cc; font-size: 28px; text-align: center; }

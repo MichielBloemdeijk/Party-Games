@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, test } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
+import { playerId } from "../core/server/player.ts";
 
 process.env.SAVE_DIR = join(tmpdir(), `party-games-test-${process.pid}`);
 let server: ColyseusTestServer;
@@ -44,9 +45,9 @@ test("two clients join, move, and see live edits", async () => {
 
   // A reload keeps your score, and the host role moves on when the host leaves.
   const c = await server.connectTo(room, { name: "Cat", uid: "cat-1" }); for (const m of ["fx", "toast"]) c.onMessage(m, () => {});
-  await wait(100); (room.state as any).players.get(c.sessionId).kos = 4;
+  await wait(100); (room.state as any).players.get(playerId("cat-1")).kos = 4;
   await c.leave(); const c2 = await server.connectTo(room, { name: "Cat", uid: "cat-1" }); for (const m of ["fx", "toast"]) c2.onMessage(m, () => {});
-  await wait(100); expect(seen.players.get(c2.sessionId).kos).toBe(4);
+  await wait(100); expect(seen.players.get(playerId("cat-1")).kos).toBe(4);
   await a.leave(); await wait(150); expect(seen.players.get(b.sessionId).host).toBe(true);
 });
 
@@ -105,7 +106,7 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   const ann = listen(await server.connectTo(room, { name: "Ann", uid: "ann-1" }), "ann"), bob = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "bob");
   ann.send("match", { botCount: 0 }); ann.send("match", { start: true });
   await wait(250);
-  const s = room.state as any, seat = () => [...s.seats].indexOf(bob.sessionId);
+  const s = room.state as any, seat = () => [...s.seats].indexOf(playerId("bob-1"));
   expect([s.phase, s.seats.length, plans.ann.length > 0]).toEqual(["playing", 2, true]);
   const count = plans.ann.length, at = [...s.builds].findIndex((b: number, i: number) => b === 1 && s.owners[i] === seat() + 1);
   bob.send("order", { k: "move", from: -1, to: "x" }); bob.send("order", null); bob.send("order", { k: "build", what: "ship1", at });
@@ -115,7 +116,7 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   const mine = seat();
   await bob.leave(); await wait(100);
   const back = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "back"); back.send("order", { k: "sync" }); await wait(150);
-  expect([s.seats[mine], plans.back.at(-1).ships[at]]).toEqual([back.sessionId, 1]);
+  expect([s.seats[mine], plans.back.at(-1).ships[at]]).toEqual([playerId("bob-1"), 1]);
   ann.send("order", { k: "end" }); back.send("order", { k: "end" }); await wait(1900);
   expect([s.round, s.ships[at]]).toEqual([2, 1]);
 }, 15_000);

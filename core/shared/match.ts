@@ -1,4 +1,5 @@
-import { NUM_COLORS, TEAM_NAMES } from "./config.ts";
+import { MAX_PLAYERS, NUM_COLORS, TEAM_NAMES } from "./config.ts";
+import type { MatchResult } from "./result.ts";
 import type { Slot } from "./schema.ts";
 
 /** The settings a mode needs for the rounds below. Games can add their own. */
@@ -28,7 +29,7 @@ export interface MatchState<P> {
   teamWins: { [team: number]: number }; botCount: number; content: string;
 }
 /** A player, or a whole team in team modes. */
-interface Side<P> { name: string; team: number; members: P[]; kos: number }
+interface Side<P> { name: string; team: number; members: P[]; ids: string[]; kos: number }
 export interface Profile { name?: string; color?: number; skin?: string; cls?: string; team?: number; ready?: boolean }
 
 const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
@@ -47,6 +48,14 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   protected nextId = 1;
   protected contestants = 0;
   private matchOver = false;
+  /** How many bots there should be, if there is room. */
+  private bots = 0;
+  /** Called when somebody has won a match. */
+  onResult?: (r: MatchResult) => void;
+  /** Seconds that this match was played, without countdowns and results. */
+  private played = 0;
+  /** Until when everybody stayed in, by the same clock. */
+  private lasted = new Map<string, number>();
 
   protected abstract newPlayer(): P;
   protected abstract newMeta(cls: string, bot: boolean): M;
@@ -69,6 +78,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   // ---------------------------------------------------------------- players
 
   addPlayer(id: string, name: string, bot = false): P {
+    // Before picking a colour, because a bot that leaves frees one.
+    if (!bot && this.state.phase === "lobby") this.fillBots(1);
     const used = new Set([...this.state.players.values()].map((p) => p.color));
     let color = 0;
     while (used.has(color)) color++;
@@ -146,9 +157,12 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   }
 
   removePlayer(id: string): void {
+    const person = this.state.players.get(id)?.bot === false;
     this.state.players.delete(id);
     this.meta.delete(id);
-    if (this.state.phase === "lobby") this.balanceTeams();
+    if (this.state.phase !== "lobby") return;
+    if (person) this.fillBots();
+    this.balanceTeams();
   }
 
   setClass(id: string, cls: string): void {
@@ -172,8 +186,13 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   }
 
   setBots(count: number): void {
-    this.state.botCount = count;
-    const bots = [...this.state.players].filter(([, p]) => p.bot).map(([id]) => id);
+    this.state.botCount = this.bots = count;
+    this.fillBots();
+  }
+  /** Bots make room when there are many people, and come back when there is room again. */
+  private fillBots(joining = 0): void {
+    const bots = [...this.state.players].filter(([, p]) => p.bot).map(([id]) => id), people = [...this.state.players.keys()].length - bots.length;
+    const count = Math.min(this.bots, Math.max(0, MAX_PLAYERS - people - joining));
     while (bots.length > count) this.removePlayer(bots.pop()!);
     for (let n = bots.length; n < count; n++) {
       const names = new Set([...this.state.players.values()].map((p) => p.name));
@@ -184,6 +203,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   /** Resets scores and starts the first round. */
   startMatch(): void {
     this.matchId++;
+    this.played = 0;
+    this.lasted.clear();
     this.matchOver = false;
     this.balanceTeams();
     this.resetTeamWins();
@@ -206,6 +227,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     this.matchOver = false;
     s.phase = "lobby";
     s.timer = 0;
+    this.fillBots();
     this.balanceTeams();
     this.loadLevel();
     for (const p of s.players.values()) { p.alive = false; p.inGame = true; p.ready = false; }
@@ -233,6 +255,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
       if (s.timer <= 0) { s.phase = "playing"; s.timer = 0; }
     } else if (s.phase === "playing") {
       s.timer += dt;
+      this.played += dt;
+      for (const [id, p] of s.players) if (p.inGame && this.active(p)) this.lasted.set(id, this.played);
       const winner = this.findWinner(mode);
       if (winner !== undefined) this.endRound(winner);
     } else {
@@ -247,8 +271,9 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
       if (!p.inGame) continue;
       const key = this.teams ? p.team : id;
       let side = sides.get(key);
-      if (!side) sides.set(key, (side = { name: this.teams ? `${TEAM_NAMES[p.team]} team` : p.name, team: this.teams ? p.team : 0, members: [], kos: 0 }));
+      if (!side) sides.set(key, (side = { name: this.teams ? `${TEAM_NAMES[p.team]} team` : p.name, team: this.teams ? p.team : 0, members: [], ids: [], kos: 0 }));
       side.members.push(p);
+      side.ids.push(id);
       side.kos += p.kos;
     }
     return [...sides.values()];
@@ -279,6 +304,18 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     s.winner = !winner ? "Draw" : `${winner.name} wins the ${this.matchOver ? "match!" : "round"}`;
     s.phase = "results";
     s.timer = this.mode.resultsTime * (this.matchOver ? 2 : 1);
+    if (this.matchOver) this.onResult?.(this.result());
+  }
+
+  /** Who came where: by rounds won, then by score, then by who stayed in longest. */
+  private result(): MatchResult {
+    const s = this.state, stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
+    const sides = this.sides().map((side) => ({ side, rank: [side.team ? s.teamWins[side.team] : side.members[0].wins, side.kos, stayed(side)] }));
+    const better = (a: number[], b: number[]) => { const i = a.findIndex((v, n) => v !== b[n]); return i >= 0 && a[i] > b[i]; };
+    const players = sides.flatMap(({ side, rank }) => side.members.map((p, n) => ({
+      id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,
+    })));
+    return { mode: s.mode, level: s.level, seconds: this.played, teams: this.teams > 0, players: players.sort((a, b) => a.place - b.place || b.score - a.score) };
   }
 
   setMode(mode: string): void {

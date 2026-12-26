@@ -1,17 +1,24 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { Room, type AuthContext, type Client } from "@colyseus/core";
+import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
+import { REPLACED } from "../shared/config.ts";
+import type { Report } from "../shared/result.ts";
 import { isThisPc } from "./address.ts";
+import { isPlayerId, playerId } from "./player.ts";
 
 /** One entry per running game. */
 export const live = new Map<string, () => GameInfo>();
+/** Where results and players go. Without a front door, as in tests, nowhere. */
+export const outbox = { send: (_r: Report): void => {} };
 
 /** After losing the connection or reloading, the host has this many ms to come back and still be the host. */
 const HOST_GRACE = 8000;
+/** Somebody who loses the connection during a match stays in it for this many seconds, so they can come back as if nothing happened. */
+const AWAY = 15;
 
 function readSaved<C>(store: Store<C>, file: string): C {
   try {
@@ -24,26 +31,32 @@ function readSaved<C>(store: Store<C>, file: string): C {
 
 const cleanName = (n: unknown) => (typeof n === "string" ? n.replace(/[^\p{L}\p{N} _.-]/gu, "").trim().slice(0, 14) : "") || "Player";
 
+const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
+
 export interface MatchSettings { mode?: string; level?: string; botCount?: number; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean }
 interface JoinOptions extends Profile { uid?: string }
-/** What a player gets back after a reload or a dropped connection. */
+/** What a player gets back when they return to the same match later than that. */
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
 
 /** `saveFile` is where edits made in the console go, as differences from the built-in library. */
-export function createRoom<C, F>(id: string, def: GameDef<C, F>, saveFile: string) {
+export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string) {
   return class GameRoom extends Room {
-    maxClients = MAX_PLAYERS;
+    // MAX_PLAYERS is checked in onAuth. The spare places let somebody back in before the server has noticed that they were gone.
+    maxClients = MAX_PLAYERS * 2;
     autoDispose = false;
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
-    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => c.sessionId === id)?.send(type, data) });
+    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data) });
     state = this.sim.state as any;
     hostId = "";
     /** The host who just left. */
-    lastHost = { uid: "", at: 0 };
+    lastHost = { id: "", at: 0 };
     /** Seconds without anybody here. */
     empty = 0;
-    uids = new Map<string, string>();
+    /** Which player belongs to which connection. */
+    ids = new Map<string, string>();
+    /** People without a connection who are still in the match, with the seconds they have left. */
+    away = new Map<string, number>();
     remembered = new Map<string, Remembered>();
     silent = new Map<string, number>();
     saveTimer?: NodeJS.Timeout;
@@ -55,23 +68,28 @@ export function createRoom<C, F>(id: string, def: GameDef<C, F>, saveFile: strin
 
     onCreate() {
       this.state.joinUrl = process.env.JOIN_URL ?? "";
-      live.set(id, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "" }));
+      live.set(game, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "" }));
+      this.sim.onResult = (result) => outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result });
       this.sim.setBots(def.bots);
       this.sim.toLobby();
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
 
+      // Tells somebody which player they are.
+      this.onMessage("hello", (c) => c.send("you", this.idOf(c)));
       this.onMessage("profile", (c, p: Profile) => {
-        if (p && typeof p === "object") this.sim.setProfile(c.sessionId, { ...p, name: p.name === undefined ? undefined : cleanName(p.name) });
+        if (!p || typeof p !== "object") return;
+        this.sim.setProfile(this.idOf(c), { ...p, name: p.name === undefined ? undefined : cleanName(p.name) });
+        this.report(this.idOf(c), p.color);
       });
-      this.onMessage("enter", (c) => { if (!this.state.players.get(c.sessionId)?.inGame) this.sim.enter(c.sessionId); });
+      this.onMessage("enter", (c) => { if (!this.state.players.get(this.idOf(c))?.inGame) this.sim.enter(this.idOf(c)); });
       this.onMessage("claim", (c) => {
-        if (!this.owns(c) || c.sessionId === this.hostId) return;
-        const old = this.clients.find((o) => o.sessionId === this.hostId);
-        this.setHost(c.sessionId);
-        old?.send("toast", `${this.state.players.get(c.sessionId)?.name} is the host again`);
+        if (!this.owns(c) || this.idOf(c) === this.hostId) return;
+        const old = this.clients.find((o) => this.idOf(o) === this.hostId);
+        this.setHost(this.idOf(c));
+        old?.send("toast", `${this.state.players.get(this.idOf(c))?.name} is the host again`);
       });
-      this.onMessage("order", (c, o) => { this.sim.order?.(c.sessionId, o); });
-      this.onMessage("leave", (c) => this.sim.leaveMatch(c.sessionId));
+      this.onMessage("order", (c, o) => { this.sim.order?.(this.idOf(c), o); });
+      this.onMessage("leave", (c) => this.sim.leaveMatch(this.idOf(c)));
       this.onMessage("content", (c, op: ContentOp) => {
         if (!this.mayAdmin(c)) return;
         const error = def.store.applyOp(this.sim.content, op);
@@ -83,7 +101,7 @@ export function createRoom<C, F>(id: string, def: GameDef<C, F>, saveFile: strin
       });
       this.onMessage("match", (c, m: MatchSettings) => {
         if (!this.mayAdmin(c) || !m || typeof m !== "object") return;
-        if (typeof m.openAdmin === "boolean" && c.sessionId === this.hostId) this.state.openAdmin = m.openAdmin;
+        if (typeof m.openAdmin === "boolean" && this.idOf(c) === this.hostId) this.state.openAdmin = m.openAdmin;
         if (["still", "wander", "fight"].includes(m.botMode!)) this.state.botMode = m.botMode!;
         if (typeof m.botLevel === "string") this.sim.setBotLevel?.(m.botLevel);
         if (Number.isInteger(m.botCount)) this.sim.setBots(Math.max(0, Math.min(8, m.botCount!)));
@@ -94,40 +112,67 @@ export function createRoom<C, F>(id: string, def: GameDef<C, F>, saveFile: strin
       });
     }
 
-    onAuth(_c: Client, _o: unknown, context: AuthContext) {
+    /** The player behind a connection. Somebody who comes back gets the same id again. */
+    idOf(c: Client): string { return this.ids.get(c.sessionId) ?? c.sessionId; }
+
+    onAuth(c: Client, options: JoinOptions | undefined, context: AuthContext) {
+      const here = new Set([...this.ids.values(), ...this.away.keys()]);
+      if (here.size >= MAX_PLAYERS && !here.has(codeOf(options) ? playerId(codeOf(options)) : c.sessionId)) throw new ServerError(4003, "This game is full");
       return { local: isThisPc(Array.isArray(context.ip) ? context.ip[0] : context.ip) };
     }
 
     onJoin(client: Client, options: JoinOptions = {}) {
-      const id = client.sessionId, p = this.sim.addPlayer(id, cleanName(options.name));
-      this.sim.setProfile(id, { color: options.color, skin: options.skin, cls: options.cls });
-      if (typeof options.uid === "string" && options.uid) {
-        const uid = options.uid.slice(0, 40), old = this.remembered.get(uid);
-        this.uids.set(id, uid);
-        if (old?.match === this.sim.matchId) {
-          Object.assign(p, { wins: old.wins, kos: old.kos, falls: old.falls, team: old.team });
+      const code = codeOf(options), id = code ? playerId(code) : client.sessionId;
+      // The same person in a second tab, or back before the old connection was given up: the newest one counts.
+      const old = this.clients.find((c) => c !== client && this.ids.get(c.sessionId) === id);
+      if (old) { this.ids.delete(old.sessionId); this.silent.delete(old.sessionId); old.leave(REPLACED); }
+      this.ids.set(client.sessionId, id);
+      this.away.delete(id);
+
+      let p = this.state.players.get(id);
+      if (!p) {
+        p = this.sim.addPlayer(id, cleanName(options.name));
+        this.sim.setProfile(id, { color: options.color, skin: options.skin, cls: options.cls });
+        const before = this.remembered.get(id);
+        if (before?.match === this.sim.matchId) {
+          Object.assign(p, { wins: before.wins, kos: before.kos, falls: before.falls, team: before.team });
           this.sim.balanceTeams();
-          if (old.seat !== undefined) this.sim.keepSeat?.(id, old.seat);
-          if (old.inGame && !p.inGame) this.sim.enter(id);
+          if (before.seat !== undefined) this.sim.keepSeat?.(id, before.seat);
+          if (before.inGame && !p.inGame) this.sim.enter(id);
         }
       }
       p.owner = this.owns(client);
-      const uid = this.uids.get(id);
-      if (uid && uid === this.lastHost.uid && Date.now() - this.lastHost.at < HOST_GRACE) this.setHost(id);
+      if (id === this.lastHost.id && Date.now() - this.lastHost.at < HOST_GRACE) this.setHost(id);
       else this.pickHost();
+      this.report(id, options.color);
     }
 
     onLeave(client: Client) {
-      const id = client.sessionId, p = this.state.players.get(id), uid = this.uids.get(id);
-      if (p && uid) {
-        if (this.remembered.size > 200) this.remembered.clear();
-        this.remembered.set(uid, { match: this.sim.matchId, wins: p.wins, kos: p.kos, falls: p.falls, team: p.team, inGame: p.inGame, seat: this.sim.seatOf?.(id) });
-      }
-      if (id === this.hostId) this.lastHost = { uid: uid ?? "", at: Date.now() };
-      this.uids.delete(id);
-      this.silent.delete(id);
-      this.sim.removePlayer(id);
+      const id = this.ids.get(client.sessionId);
+      this.ids.delete(client.sessionId);
+      this.silent.delete(client.sessionId);
+      // Replaced by a newer connection of the same person.
+      if (!id) return;
+      if (id === this.hostId) this.lastHost = { id, at: Date.now() };
+      // Games with seats let the computer take over by themselves.
+      if (this.state.phase !== "lobby" && this.state.players.get(id)?.inGame && !this.sim.keepSeat) this.away.set(id, AWAY);
+      else this.drop(id);
       this.pickHost(id);
+    }
+    /** Takes somebody out of the game, and remembers how they were doing. */
+    drop(id: string) {
+      const p = this.state.players.get(id);
+      this.away.delete(id);
+      if (!p) return;
+      if (this.remembered.size > 200) this.remembered.clear();
+      this.remembered.set(id, { match: this.sim.matchId, wins: p.wins, kos: p.kos, falls: p.falls, team: p.team, inGame: p.inGame, seat: this.sim.seatOf?.(id) });
+      this.sim.removePlayer(id);
+    }
+
+    /** Lets the front door remember what somebody chose. A colour can be taken here, so keep the one they asked for. */
+    report(id: string, color?: number) {
+      const p = this.state.players.get(id);
+      if (p && isPlayerId(id)) outbox.send({ k: "player", id, game, name: p.name, skin: p.skin, cls: p.cls, color: Number.isInteger(color) ? color! : p.color });
     }
 
     /** Somebody on the PC that runs the server. They can always take the host role back. */
@@ -135,15 +180,15 @@ export function createRoom<C, F>(id: string, def: GameDef<C, F>, saveFile: strin
 
     /** The host keeps the role until they leave. Then it goes to somebody on the server's PC, or else to whoever has been here longest. */
     pickHost(leaving = "") {
-      const here = this.clients.filter((c) => c.sessionId !== leaving && this.state.players.has(c.sessionId));
-      if (here.some((c) => c.sessionId === this.hostId)) return;
+      const here = this.clients.filter((c) => this.ids.has(c.sessionId) && this.idOf(c) !== leaving && this.state.players.has(this.idOf(c)));
+      if (here.some((c) => this.idOf(c) === this.hostId)) return;
       const host = here.find((c) => this.owns(c)) ?? here[0];
-      this.applyHost(host?.sessionId ?? "");
+      this.applyHost(host ? this.idOf(host) : "");
       if (leaving) host?.send("toast", "You are the host now");
     }
     /** Gives the role to somebody on purpose, so the previous host does not get it back by reconnecting. */
     setHost(id: string) {
-      this.lastHost = { uid: "", at: 0 };
+      this.lastHost = { id: "", at: 0 };
       this.applyHost(id);
     }
     applyHost(id: string) {
@@ -156,19 +201,25 @@ export function createRoom<C, F>(id: string, def: GameDef<C, F>, saveFile: strin
     }
 
     mayAdmin(c: Client) {
-      const ok = c.sessionId === this.hostId || this.state.openAdmin;
+      const ok = this.idOf(c) === this.hostId || this.state.openAdmin;
       if (!ok) c.send("toast", "Only the host can change this");
       return ok;
     }
 
     step(dt: number) {
+      const rest = (id: string) => this.sim.apply(id, { ...def.idle, aim: this.state.players.get(id)?.aim ?? 0 }, dt);
       for (const { sessionId } of this.clients) {
-        const frames = this.inputs.get(sessionId).drain();
-        for (const f of frames) this.sim.apply(sessionId, f, dt);
+        const frames = this.inputs.get(sessionId).drain(), id = this.ids.get(sessionId);
+        if (!id) continue;
+        for (const f of frames) this.sim.apply(id, f, dt);
         // A player in a hidden tab sends nothing, but must still be pushable.
         const quiet = frames.length ? 0 : (this.silent.get(sessionId) ?? 0) + 1;
         this.silent.set(sessionId, quiet);
-        if (quiet > TICK_RATE / 4) this.sim.apply(sessionId, { ...def.idle, aim: this.state.players.get(sessionId)?.aim ?? 0 }, dt);
+        if (quiet > TICK_RATE / 4) rest(id);
+      }
+      for (const [id, left] of this.away) {
+        if (left <= dt || this.state.phase === "lobby") this.drop(id);
+        else { this.away.set(id, left - dt); rest(id); }
       }
       // Bots do not keep a match going on their own, so the next person starts in the lobby.
       this.empty = this.clients.length ? 0 : this.empty + dt;

@@ -3,6 +3,7 @@ import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "
 import { COLORS, TEAM_COLORS, colorOf, skinOf } from "./character.ts";
 import { GAMES, count, overview } from "./games.ts";
 import type { Overview } from "../shared/game.ts";
+import { becomePlayer, playerCode } from "./player.ts";
 import { accelerationHint } from "./hint.ts";
 import { Preview, type Painter } from "./preview.ts";
 import type { SkinDef } from "../shared/common.ts";
@@ -59,6 +60,17 @@ function describeClass(c: { primary?: string; secondary?: string; about?: string
   return [content.weapons?.[c.primary ?? ""]?.name, content.weapons?.[c.secondary ?? ""]?.name].filter(Boolean).join(" + ");
 }
 
+/** Your player code, to be the same person on another device. */
+function codeBox(): HTMLElement {
+  const input = el("input", { value: playerCode, maxLength: 14, ariaLabel: "Player code", spellcheck: false, autocomplete: "off" }), note = el("p", { className: "note" });
+  const use = async () => { note.textContent = await becomePlayer(input.value); };
+  input.onfocus = () => input.select();
+  input.onkeydown = (e) => { if (e.key === "Enter") void use(); };
+  return el("details", { className: "code" }, el("summary", {}, "Play on another device"),
+    el("p", { className: "note" }, "Type this code there to be the same player. Or type the code of your other device here. Keep it to yourself."),
+    el("div", {}, input, el("button", { onclick: () => void use() }, "Use")), note);
+}
+
 /** Lobby and in-match menu. Each part is only rebuilt when something it shows has changed. */
 export class Menu {
   /** Opened with Escape during a match. */
@@ -81,7 +93,7 @@ export class Menu {
     input.onkeydown = (e) => { if (e.key === "Enter") input.blur(); };
     const part = (id: string) => (this.parts[id] = { box: el("div", { className: `part ${id}` }), key: "" }).box;
     this.root.append(
-      el("section", { className: "you" }, part("style"), this.preview.modern, this.preview.retro, input, part("colors"), part("skins"), part("classes"), ...(opts.extra ?? [])),
+      el("section", { className: "you" }, part("style"), this.preview.modern, this.preview.retro, input, codeBox(), part("colors"), part("skins"), part("classes"), ...(opts.extra ?? [])),
       el("section", { className: "mid" }, part("games"), el("h1", {}, GAMES[opts.game].name), part("join"), ...accelerationHint(), part("last"), el("div", { className: "gap" }), part("players"), part("go")),
       el("section", { className: "match" }, part("rules")),
     );

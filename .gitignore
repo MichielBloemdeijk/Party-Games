@@ -5,3 +5,4 @@ export
 *.local*.json
 *.log
 .env*
+test-results

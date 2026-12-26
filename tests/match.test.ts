@@ -1,0 +1,56 @@
+import { expect, test } from "vitest";
+import { allGames } from "../core/server/games.ts";
+import { History } from "../core/server/history.ts";
+import { NUM_COLORS } from "../core/shared/config.ts";
+import { rngFrom } from "../core/shared/random.ts";
+import type { GameDef } from "../core/shared/game.ts";
+import type { MatchResult } from "../core/shared/result.ts";
+
+const load = async (id: string) => (await import(`../games/${id}/game.ts`)).default as GameDef<any, any>;
+const create = (def: GameDef<any, any>, seed = 1) => def.create({ content: def.store.defaultContent(), rng: rngFrom(seed), emit: () => {}, tell: () => {} });
+
+test.each(allGames)("%s has a fair place for twelve people in every level and mode", async (id) => {
+  const def = await load(id), content = def.store.defaultContent(), sim = create(def);
+  sim.setBots(8); sim.toLobby();
+  for (let i = 0; i < 12; i++) sim.addPlayer(`p${i}`, `P${i}`);
+  const people = [...sim.state.players];
+  expect([people.length, people.some(([, p]) => p.bot), new Set(people.map(([, p]) => p.color % NUM_COLORS)).size]).toEqual([12, false, 12]);
+  for (const level of Object.keys(content.levels)) for (const mode of Object.keys(content.modes)) {
+    sim.toLobby(); sim.setLevel(level); sim.setMode(mode); sim.startMatch();
+    sim.tick(1 / 60);
+    const all = [...sim.state.players.values()] as any[];
+    expect(all.every((p) => p.alive), `${level} ${mode}`).toBe(true);
+    // Nobody starts inside somebody else. Games without positions check their own starts.
+    if (all[0].x === undefined) continue;
+    for (const [i, p] of all.entries()) for (const q of all.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y), `${level} ${mode}`).toBeGreaterThan(0.8);
+  }
+  sim.toLobby();
+  for (const [p] of people) sim.removePlayer(p);
+  expect([...sim.state.players].length).toBe(8);
+}, 60_000);
+
+test.each(allGames)("%s reports who won", async (id) => {
+  const def = await load(id), { reference } = (await import(`../games/${id}/port.ts`)).default, sim = create(def, 3), results: MatchResult[] = [];
+  sim.onResult = (r) => results.push(r);
+  sim.setBots(4); sim.setMode(reference.mode); sim.toLobby(); sim.startMatch();
+  for (let i = 0; i < 60 * 60 * 20 && !results.length; i++) sim.tick(1 / 60);
+  const [r] = results;
+  expect([r.mode, r.teams, r.players.length, r.players.filter((p) => p.place === 1).length]).toEqual([reference.mode, false, 4, 1]);
+  expect(sim.state.winner).toContain(r.players[0].name);
+  expect(r.players[0].wins).toBeGreaterThanOrEqual(Math.max(...r.players.map((p) => p.wins)));
+  expect(r.seconds).toBeGreaterThan(5);
+}, 60_000);
+
+test("players and results are kept", () => {
+  const h = new History(":memory:"), id = `p-${"a".repeat(16)}`, entry = { bot: false, team: 0, score: 3, wins: 1, falls: 0 };
+  h.add({ k: "player", id, game: "crumble", name: "Ann", skin: "viking", cls: "sniper", color: 4 });
+  h.add({ k: "player", id, game: "splat", name: "Anna", skin: "viking", cls: "runner", color: 5 });
+  expect(h.find(id)).toEqual({ name: "Anna", skin: "viking", color: 5, classes: { crumble: "sniper", splat: "runner" } });
+  expect(h.find("p-0")).toBeNull();
+  h.add({ k: "match", game: "crumble", tuned: false, result: { mode: "korace", level: "disc", seconds: 61.2, teams: false, players: [{ id, name: "Anna", place: 1, ...entry }, { id: "bot1", name: "Pip", place: 2, ...entry, bot: true }] } });
+  const [m] = h.matches();
+  expect([m.game, m.seconds, m.players.map((p) => [p.id, p.name, p.place, p.bot])]).toEqual(["crumble", 61, [[id, "Anna", 1, false], ["", "Pip", 2, true]]]);
+  // Something unusable is refused in full, and does not stop anything.
+  h.add({ k: "match", game: "crumble", tuned: false, result: { mode: "korace", level: "disc", seconds: 1, teams: false, players: [{ id, name: null as never, place: 1, ...entry }] } });
+  expect(h.matches()).toHaveLength(1);
+});

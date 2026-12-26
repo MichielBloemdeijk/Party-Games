@@ -36,9 +36,9 @@ While playing, use the settings in the field `content` of the state, because the
 
 ## The network
 
-Everything uses one address. Game `<id>` is at `/play/<id>`, so a Colyseus client gets `ws://192.168.1.20/play/flare` and joins the room `flare`. `GET /games` tells which games run and how many people are in them.
+Everything uses one address. Game `<id>` is at `/play/<id>`, so a Colyseus client gets `ws://192.168.1.20/play/flare` and joins the room `flare`. `GET /games` tells which games run and how many people are in them, and `GET /results` lists the last finished matches.
 
-**Joining** takes these options, which are all optional: `name`, `cls` (class), `skin`, `color` (0 to 11) and `uid`. The uid is a random text of your own that you send again after a lost connection, to get your score and place back.
+**Joining** takes these options, which are all optional: `name`, `cls` (class), `skin`, `color` (0 to 11) and `uid`. The uid is the player code, such as `ABCDE-23456`: ten random letters or digits that the device keeps. With the same code you are the same player, also after a lost connection. Then send `hello`, and the answer `you` tells which player in the state you are. Close code 4100 means that the same person joined somewhere else, so do not reconnect by yourself.
 
 **From player to server**
 
@@ -46,6 +46,7 @@ Everything uses one address. Game `<id>` is at `/play/<id>`, so a Colyseus clien
 |---|---|---|
 | input | The fields in `network.json`, 60 times a second, through the input channel of Colyseus | Crumble, Splat |
 | `order` | `{k: "move", from, to}`, `{k: "build", what, at}`, `{k: "undo"}`, `{k: "end"}`, `{k: "open"}` (plan on after all), `{k: "sync"}` (send my plan again) | Flare |
+| `hello` | Nothing. Asks for `you` | Everybody |
 | `profile` | Any of `name`, `cls`, `skin`, `color`, `team`, `ready` | Everybody |
 | `enter`, `leave` | Nothing. Join the match that is going on, or go back to the menu | Everybody |
 | `match` | Any of `mode`, `level`, `botCount`, `botMode`, `botLevel`, `openAdmin`, and `start`, `restart` or `lobby` set to true | Host |
@@ -59,6 +60,7 @@ Everything uses one address. Game `<id>` is at `/play/<id>`, so a Colyseus clien
 | state | Everything in `network.json`, only the changes, up to 60 times a second |
 | `fx` | A list of things that just happened, for sounds and effects. See `Fx` in the `schema.ts` of the game |
 | `plan` | Flare: your own secret plan. See `Plan` in `games/flare/schema.ts` |
+| `you` | Your player id, the key in `players` |
 | `toast` | A text to show for a moment |
 
 Things that fly are only sent when they appear. Both sides compute their path from the start, see `flyBall` and the like in `sim.ts`.

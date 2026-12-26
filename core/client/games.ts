@@ -4,7 +4,7 @@ import type { Overview } from "../shared/game.ts";
 const folder = (path: string) => path.split("/").at(-2)!;
 const infos = import.meta.glob<{ name: string; about: string }>("../../games/*/game.json", { eager: true, import: "default" });
 const covers = import.meta.glob<string>("../../games/*/cover.jpg", { eager: true, import: "default", query: "?url" });
-export const GAMES = Object.fromEntries(Object.entries(infos).map(([path, info]) => [folder(path), { ...info, href: `/${folder(path)}`, image: covers[path.replace("game.json", "cover.jpg")] ?? "" }]));
+export const GAMES = Object.fromEntries(Object.entries(infos).map(([path, info]) => [folder(path), { ...info, href: `/${folder(path)}${location.search}`, image: covers[path.replace("game.json", "cover.jpg")] ?? "" }]));
 
 /** What is going on in every game right now, or null when the server does not answer. */
 export async function overview(): Promise<Overview | null> {

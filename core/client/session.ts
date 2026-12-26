@@ -1,34 +1,44 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
+import { REPLACED } from "../shared/config.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
 import { initAudio, play, unlockAudio, volume } from "./audio.ts";
 import { teams } from "./character.ts";
-import { $, toast } from "./dom.ts";
+import { overview } from "./games.ts";
+import { $, el, toast } from "./dom.ts";
+import { playerCode, save, saved } from "./player.ts";
 
-export const saved = (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } };
-export const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private browsing */ } };
-
-/** Survives a reload of this tab, so the server can give you your score, team and seat back. */
-function tabId(): string {
-  try {
-    const id = sessionStorage.getItem("uid") ?? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-    sessionStorage.setItem("uid", id);
-    return id;
-  } catch { return ""; }
-}
-const NAMES = ["Biscuit", "Comet", "Pickle", "Waffle", "Turbo", "Noodle", "Pebble", "Mango", "Sprout", "Rocket", "Badger", "Pancake"];
+export { save, saved };
 
 async function connect(game: string): Promise<Room> {
   const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color");
   for (;;) {
-    try { return await client.join(game, { uid: tabId(), name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined }); }
+    try { return await client.join(game, { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined }); }
     catch (e) {
       console.warn("Could not join", e);
       $("banner").textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
       await new Promise((r) => setTimeout(r, 1000));
     }
   }
+}
+
+/** Covers everything, also the menu. */
+function notice(...text: (string | Node)[]): void {
+  document.querySelector(".notice")?.remove();
+  document.body.append(el("div", { className: "notice", role: "alert" }, ...text));
+}
+/** Lost the connection. Waits until the game answers again, because reloading without a network shows an error page that stays. */
+async function comeBack(game: string): Promise<void> {
+  notice(el("b", {}, "Reconnecting…"));
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 1000));
+    if ((await overview())?.games[game]) return location.reload();
+  }
+}
+/** The same person opened this game in another tab or on another device. */
+function elsewhere(): void {
+  notice(el("b", {}, "You are playing somewhere else"), el("button", { onclick: () => location.reload() }, "Play here"));
 }
 
 type AnyState = MatchState<MatchPlayer> & { botMode: string; botLevel?: string; openAdmin: boolean };
@@ -54,20 +64,21 @@ export class Session<S extends object, C extends object> {
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
     // Name, skin and colour are the same in all games. Classes differ, so each game remembers its own.
-    if (!saved("name")) save("name", NAMES[Math.floor(Math.random() * NAMES.length)]);
     const room = await connect(game);
+    // Coming back by ourselves is simpler than resuming the old connection, and also works after a restart of the server.
+    room.reconnection.enabled = false;
+    room.onLeave((code) => { if (code === REPLACED) elsewhere(); else void comeBack(game); });
+    const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     $("banner").textContent = "";
-    return new Session<S, C>(game, room);
+    return new Session<S, C>(game, room, me);
   }
 
-  private constructor(game: string, room: Room) {
+  private constructor(game: string, room: Room, me: string) {
     this.game = game;
     this.room = room;
     this.state = room.state as unknown as S;
-    this.me = room.sessionId;
+    this.me = me;
     room.onMessage("toast", (t: string) => toast(t));
-    // The server restarts when its code changes, so reconnect by reloading.
-    room.onLeave(() => { $("banner").textContent = "Reconnecting…"; setTimeout(() => location.reload(), 1500); });
   }
 
   private get any() { return this.state as unknown as AnyState; }

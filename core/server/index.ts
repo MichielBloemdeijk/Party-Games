@@ -12,6 +12,8 @@ import express from "express";
 import type { Overview } from "../shared/game.ts";
 import { isThisPc, publicUrl } from "./address.ts";
 import { ROOT, pick } from "./games.ts";
+import { History } from "./history.ts";
+import { playerId } from "./player.ts";
 import { WorkerHost } from "./worker-host.ts";
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { serve: { type: "boolean" }, open: { type: "string" } } });
@@ -52,7 +54,9 @@ async function choosePort(): Promise<number> {
 
 const port = await choosePort();
 process.env.JOIN_URL = publicUrl(port);
-const hosts = new Map(games.map((id) => [id, new WorkerHost(id)]));
+// Matches from development must not end up between the real ones.
+const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
+const hosts = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.add(r))]));
 
 /** /play/flare/matchmake/… belongs to Flare, which knows it as /matchmake/… */
 function route(url = ""): { host: WorkerHost; path: string } | null {
@@ -67,6 +71,12 @@ app.get("/games", async (_req, res) => {
   res.set("Cache-Control", "no-store").json({ joinUrl: process.env.JOIN_URL!, games: Object.assign({}, ...infos) } satisfies Overview);
 });
 app.use("/play", (_req, res) => { res.sendStatus(404); });
+app.get("/results", (req, res) => { res.set("Cache-Control", "no-store").json(history.matches(Math.min(100, Math.max(1, Number(req.query.limit) || 20)))); });
+// Somebody types their code on another device. It is sent like this and not in the address, because addresses end up in histories.
+app.post("/player", express.json({ limit: "1kb" }), (req, res) => {
+  const p = typeof req.body?.code === "string" ? history.find(playerId(req.body.code)) : null;
+  if (p) res.json(p); else res.sendStatus(404);
+});
 // For `npm run restart flare`. Other websites can't send this header.
 app.post("/restart/:id", async (req, res) => {
   const host = hosts.get(req.params.id);

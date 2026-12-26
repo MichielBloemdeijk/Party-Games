@@ -1,7 +1,7 @@
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { defaultContent } from "./library.ts";
-import { fieldOf, type Field } from "./level.ts";
+import { fieldOf, type Field, type Spot } from "./level.ts";
 import { bunkerSolid, eyeHeight, floorAt, stepPlayer, tallness, type BunkerSolid, type MoveWorld } from "./move.ts";
 import { Ball, Bunker, Grenade, PaintState, Player, type Command, type Fx } from "./schema.ts";
 import { castRay, makeSolid, pushOut, rayHit } from "./solids.ts";
@@ -84,6 +84,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const foes = live.filter((q) => !this.sameTeam(p, q)), home = this.teams ? f.starts[p.team] ?? [] : [];
     // Everyone for themselves starts anywhere, teams start at home.
     const spots = home.length ? home : f.open.length ? f.open : [{ x: 0, y: 0 }];
+    const taken = (s: Spot) => live.some((q) => Math.hypot(q.x - s.x, q.y - s.y) < 1.2);
     let best = spots[0], bestScore = -Infinity;
     for (const s of spots) {
       let score = this.rng() * 6;
@@ -93,6 +94,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
       if (this.solids().some((o) => o.z0 < 1.6 && pushOut(o, s.x, s.y, 0.5))) score -= 100;
       if (score > bestScore) { bestScore = score; best = s; }
     }
+    // A big team does not fit at home, so the rest starts right next to it.
+    if (taken(best)) best = f.open.filter((s) => !taken(s)).sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0] ?? best;
     Object.assign(p, { x: best.x, y: best.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, air: 0, pitch: 0, dashT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield });
     p.aim = Math.abs(best.x) + Math.abs(best.y) < 1 ? 0 : Math.atan2(-best.y, -best.x);
     m.lastHit = -99;
