@@ -1,19 +1,19 @@
-import { Client, Predict, type Room } from "@colyseus/sdk";
+import { Predict } from "@colyseus/sdk";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import type { Content } from "../spec.ts";
 import { store } from "../library.ts";
 import { circleHitsWall } from "../geometry.ts";
 import { TILES, tileAt } from "../../../core/shared/hex.ts";
 import { solids, stepPlayer, type Mover, type MoveWorld } from "../move.ts";
-import type { Profile } from "../sim.ts";
 import { Input, PREDICTED, TILE, type Command, type Fx, type GameState, type Player } from "../schema.ts";
 import { Admin } from "../../../core/client/admin.ts";
-import { audioState, initAudio, play, played, setSounds, unlockAudio, volume } from "../../../core/client/audio.ts";
+import { audioState, play, played, setSounds } from "../../../core/client/audio.ts";
 import { Controls } from "./controls.ts";
 import { setCrosshair } from "./crosshair.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { STYLES, isStyle, type Style } from "./look.ts";
+import { Session, save, saved, startSound } from "../../../core/client/session.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Hud } from "./hud.ts";
@@ -26,34 +26,6 @@ import { toast } from "../../../core/client/dom.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const banner = document.getElementById("banner")!;
-const saved = (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } };
-const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private browsing */ } };
-
-/** Survives a reload of this tab, so the server can give you your score and team back. */
-function tabId(): string {
-  try {
-    const id = sessionStorage.getItem("uid") ?? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-    sessionStorage.setItem("uid", id);
-    return id;
-  } catch { return ""; }
-}
-const NAMES = ["Biscuit", "Comet", "Pickle", "Waffle", "Turbo", "Noodle", "Pebble", "Mango", "Sprout", "Rocket", "Badger", "Pancake"];
-if (!saved("name")) save("name", NAMES[Math.floor(Math.random() * NAMES.length)]);
-
-async function connect(): Promise<Room> {
-  // In development the page and the game server use different ports.
-  const client = new Client(import.meta.env.DEV ? `ws://${location.hostname}:${import.meta.env.VITE_GAME_PORT ?? 2567}` : location.origin.replace(/^http/, "ws"));
-  const color = saved("color");
-  for (;;) {
-    try { return await client.join("crumble", { uid: tabId(), name: saved("name"), cls: saved("class"), skin: saved("skin"), color: color ? Number(color) : undefined }); }
-    catch (e) {
-      console.warn("Could not join", e);
-      banner.textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-  }
-}
-
 // ---------------------------------------------------------------- look and sound, a personal choice
 
 let style: Style = isStyle(saved("style")) ? saved("style") as Style : "modern";
@@ -72,10 +44,7 @@ if (noGraphics) {
   throw new Error("WebGL 2 is not available");
 }
 
-const room = await connect();
-banner.textContent = "";
-const state = room.state as unknown as GameState;
-const me = room.sessionId;
+const session = await Session.join<GameState, Content>("crumble"), { room, state, me, profile } = session;
 const view = new View(canvas, style), controls = new Controls(canvas), touch = new Touch((on) => view.setMobile(on));
 view.setMobile(touch.active);
 async function setStyle(next: Style): Promise<void> {
@@ -89,31 +58,18 @@ async function setStyle(next: Style): Promise<void> {
   view.setStyle(next);
   play("ko");
 }
-let content: Content | null = null, contentText = "", matchKey = "", phase = "";
+let content: Content | null = null;
 
-room.onMessage("toast", (t: string) => toast(t));
 room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state); } });
-// The dev server restarts on code changes, so reconnect by reloading.
-room.onLeave(() => { banner.textContent = "Reconnecting…"; setTimeout(() => location.reload(), 1500); });
 
-const isHost = () => !!state.players.get(me)?.host;
-function profile(p: Profile): void {
-  if (p.name !== undefined) save("name", p.name);
-  if (p.cls !== undefined) save("class", p.cls);
-  if (p.skin !== undefined) save("skin", p.skin);
-  if (p.color !== undefined) save("color", String(p.color));
-  room.send("profile", p);
-}
 const pick = (cls: string) => profile({ cls });
 const hud = new Hud(() => { menu.open = true; });
 const menu = new Menu(saved("name"), {
-  profile, match: (m) => room.send("match", m), enter: () => room.send("enter"), leave: () => room.send("leave"), claim: () => room.send("claim"), console: () => admin.toggle(), style: (s) => void setStyle(s),
+  ...session.actions, console: () => admin.toggle(), style: (s) => void setStyle(s),
 }, { game: "crumble", points: "knockouts", styles: Object.keys(STYLES) as Style[], map: levelMap, mapNeeds: (c: Content) => c.obstacles, painter: paintHero });
 const admin = new Admin({
-  store, painter: (id, onRefresh) => painter({ content: () => content!, edit: (op) => room.send("content", op) }, id, onRefresh),
-  state: () => state, content: () => content!, me: () => me, isHost,
-  edit: (op) => room.send("content", op),
-  match: (m) => room.send("match", m),
+  store, painter: (id, onRefresh) => painter({ content: () => content!, edit: session.console.edit }, id, onRefresh),
+  ...session.console, content: () => content!,
 });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -125,11 +81,7 @@ controls.onKey = (code) => {
     if (cls) pick(cls);
   }
 };
-try { initAudio(); } catch (e) { console.warn("No sound on this device", e); }
-addEventListener("pointerdown", unlockAudio);
-addEventListener("keydown", unlockAudio);
-// On touch screens only the end of a tap counts as permission to play sound.
-addEventListener("pointerup", unlockAudio);
+startSound();
 // Phones have little room, so the main menu button also hides the browser's bars where that is possible.
 document.getElementById("menu")!.addEventListener("click", (e) => {
   if (touch.active && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
@@ -185,18 +137,8 @@ function frame(now: number): void {
   view.pace(now - last);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  const self = state.players?.get(me);
-  if (!self || !state.content || state.tiles.length < TILES.length) return;
-
-  if (state.content !== contentText) {
-    contentText = state.content;
-    content = JSON.parse(contentText) as Content;
-    volume.value = content.view.main.volume;
-    admin.refresh();
-  }
-  const mk = [state.mode, state.level, state.botCount, state.botMode, state.openAdmin, isHost()].join();
-  if (mk !== matchKey) { matchKey = mk; admin.refresh(); }
-  if (state.phase !== phase) { if (state.phase === "results" && phase) play("win"); phase = state.phase; }
+  if (!session.update(admin, { content: (c) => { content = c; } }) || state.tiles.length < TILES.length) return;
+  const self = state.players.get(me)!;
 
   mine ??= predict.reconciler(self, {
     input,
@@ -229,7 +171,6 @@ function frame(now: number): void {
     controls.used();
   }
 
-  teams.count = (content!.modes[state.mode]?.teams ?? 0) >= 2 ? content!.modes[state.mode].teams : 0;
   menu.update(state, content!, me, style);
   setCrosshair(colorOf(self), style);
   if (!touch.active) aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);

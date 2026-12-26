@@ -1,27 +1,8 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
-import { Slot } from "../../core/shared/schema.ts";
+import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
 export const Player = schema({
-  name: t.string().default(""),
-  cls: t.string().default(""),
-  color: t.uint8().default(0),
-  skin: t.string().default("rookie"),
-  team: t.uint8().default(0),
-  host: t.boolean().default(false),
-  owner: t.boolean().default(false),
-  ready: t.boolean().default(false),
-  inGame: t.boolean().default(true),
-  bot: t.boolean().default(false),
-  alive: t.boolean().default(true),
-  // Every player has these in all games. Not used here.
-  aim: t.float32().default(0),
-  a: t.ref(Slot),
-  b: t.ref(Slot),
-  dashCd: t.float32().default(0),
-  barrierCd: t.float32().default(0),
-  wins: t.uint8().default(0),
-  kos: t.uint16().default(0), // percent of all systems
-  falls: t.uint16().default(0),
+  ...playerFields(),
   energy: t.int32().default(0), // when the round began
   /** Done with planning this round. */
   locked: t.boolean().default(false),
@@ -29,6 +10,8 @@ export const Player = schema({
 export type Player = SchemaType<typeof Player>;
 
 export const FlareState = schema({
+  ...matchFields({ mode: "conquest", level: "ember", bots: 3 }),
+  botMode: t.string().default("fight"),
   players: t.map(Player),
   /** Player ids in the order of their turns. */
   seats: t.array("string"),
@@ -47,18 +30,7 @@ export const FlareState = schema({
   flareIn: t.uint8().default(0), // rounds left including this one, 0 = no flares
   flareDir: t.uint8().default(0),
   lit: t.uint8().default(0),
-  mode: t.string().default("conquest"),
-  level: t.string().default("ember"),
-  phase: t.string().default("lobby"),
-  timer: t.float32().default(0),
-  winner: t.string().default(""),
-  teamWins: t.array("uint8"),
-  joinUrl: t.string().default(""),
-  botMode: t.string().default("fight"),
   botLevel: t.string().default("medium"),
-  botCount: t.uint8().default(3),
-  openAdmin: t.boolean().default(false),
-  content: t.string().default("{}"),
 }, "FlareState");
 export type FlareState = SchemaType<typeof FlareState>;
 

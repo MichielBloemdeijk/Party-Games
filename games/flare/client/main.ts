@@ -1,12 +1,10 @@
-import { Client, type Room } from "@colyseus/sdk";
 import * as THREE from "three";
 import { Admin } from "../../../core/client/admin.ts";
-import { initAudio, play, unlockAudio, volume } from "../../../core/client/audio.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
+import { Session, save, saved, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
-import type { Profile } from "../../../core/shared/match.ts";
 import { store } from "../library.ts";
 import { LAND, SIZE, buildGalaxy, distance } from "../map.ts";
 import { BUILD, BUILDABLES, costOf, friends, isShip, powerCache, powered, reach, sites, type Buildable, type Cells, type Order, type World } from "../rules.ts";
@@ -16,41 +14,16 @@ import { MARK } from "./board.ts";
 import { FlareHud } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
 import { FlareView, type Seen } from "./view.ts";
+import { drawing } from "../../../core/client/drawing.ts";
 import { toast } from "../../../core/client/dom.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
-const saved = (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } };
-const save = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* private browsing */ } };
-/** Survives a reload of this tab, so the server can give you your empire back. */
-function tabId(): string {
-  try {
-    const id = sessionStorage.getItem("uid") ?? Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("");
-    sessionStorage.setItem("uid", id);
-    return id;
-  } catch { return ""; }
-}
-const NAMES = ["Biscuit", "Comet", "Pickle", "Waffle", "Turbo", "Noodle", "Pebble", "Mango", "Sprout", "Rocket", "Badger", "Pancake"];
-if (!saved("name")) save("name", NAMES[Math.floor(Math.random() * NAMES.length)]);
-
-async function connect(): Promise<Room> {
-  const client = new Client(import.meta.env.DEV ? `ws://${location.hostname}:${import.meta.env.VITE_GAME_PORT ?? 2567}` : location.origin.replace(/^http/, "ws")), color = saved("color");
-  for (;;) {
-    try { return await client.join("flare", { uid: tabId(), name: saved("name"), cls: saved("flare-class"), skin: saved("skin"), color: color ? Number(color) : undefined }); }
-    catch (e) {
-      console.warn("Could not join", e);
-      banner.textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-  }
-}
-
 banner.textContent = "Loading…";
 await loadModels();
-const room = await connect();
-banner.textContent = "";
-const state = room.state as unknown as FlareState, me = room.sessionId, view = new FlareView(canvas);
-let content: Content | null = null, contentText = "", matchKey = "", phase = "", turnKey = "";
+const session = await Session.join<FlareState, Content>("flare"), { room, state, me } = session;
+const view = new FlareView(canvas);
+let content: Content | null = null, turnKey = "";
 let selected = -1, hover = -1, chosen: Buildable | null = null, mouse = { x: 0, y: 0, over: false }, dirty = true, homeFor = "", plan: Plan | null = null, heard = 0;
 
 const seat = () => state.seats.indexOf(me) + 1;
@@ -77,7 +50,6 @@ const world = (): World => { const v = seen(); return {
   cls: (o) => state.players.get(state.seats[o - 1])?.cls ?? "", team: (o) => (teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : 0),
 }; };
 
-room.onMessage("toast", (t: string) => toast(t));
 room.onMessage("plan", (p: Plan) => { plan = p; dirty = true; });
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
@@ -102,38 +74,18 @@ room.onMessage("fx", (list: Fx[]) => {
   }
 });
 room.onStateChange(() => { dirty = true; });
-room.onLeave(() => { banner.textContent = "Reconnecting…"; setTimeout(() => location.reload(), 1500); });
 
 const send = (o: Order) => room.send("order", o);
 send({ k: "sync" });
-const isHost = () => !!state.players.get(me)?.host;
-function profile(p: Profile): void {
-  if (p.name !== undefined) save("name", p.name);
-  if (p.cls !== undefined) save("flare-class", p.cls);
-  if (p.skin !== undefined) save("skin", p.skin);
-  if (p.color !== undefined) save("color", String(p.color));
-  room.send("profile", p);
-}
 
 /** A small drawing of a galaxy. */
-const maps = new Map<string, SVGSVGElement>();
-function levelMap(l: LevelDef): SVGSVGElement {
-  const key = JSON.stringify(l);
-  let svg = maps.get(key);
-  if (!svg) {
-    if (maps.size > 60) maps.clear();
-    const { land } = buildGalaxy(l, 3, rngFrom(5)), path = ["", "", "", "", "", ""], r = (Math.max(...land.map((v, i) => (v ? TILES[i].ring : 0))) + 0.8) * 2;
-    const pts = [0, 1, 2, 3, 4, 5].map((i) => [Math.sin((i * Math.PI) / 3) * HEX_SIZE * 0.9, Math.cos((i * Math.PI) / 3) * HEX_SIZE * 0.9]);
-    land.forEach((v, i) => { path[v] += "M" + pts.map(([x, y]) => `${(TILES[i].x + x).toFixed(2)} ${(TILES[i].y + y).toFixed(2)}`).join("L") + "Z"; });
-    const fill = ["", "#c9a25c", "#a05cff", "#6aa8f0", l.holeColor, "#a8543c"];
-    svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", `${-r} ${-r} ${r * 2} ${r * 2}`);
-    svg.setAttribute("aria-hidden", "true");
-    svg.innerHTML = [LAND.SUN, LAND.NEBULA, LAND.GIANT, LAND.HOLE, LAND.DWARF].map((k) => `<path d="${path[k]}" fill="${fill[k]}"/>`).join("");
-    maps.set(key, svg);
-  }
-  return svg.cloneNode(true) as SVGSVGElement;
-}
+const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => {
+  const { land } = buildGalaxy(l, 3, rngFrom(5)), path = ["", "", "", "", "", ""], r = (Math.max(...land.map((v, i) => (v ? TILES[i].ring : 0))) + 0.8) * 2;
+  const pts = [0, 1, 2, 3, 4, 5].map((i) => [Math.sin((i * Math.PI) / 3) * HEX_SIZE * 0.9, Math.cos((i * Math.PI) / 3) * HEX_SIZE * 0.9]);
+  land.forEach((v, i) => { path[v] += "M" + pts.map(([x, y]) => `${(TILES[i].x + x).toFixed(2)} ${(TILES[i].y + y).toFixed(2)}`).join("L") + "Z"; });
+  const fill = ["", "#c9a25c", "#a05cff", "#6aa8f0", l.holeColor, "#a8543c"];
+  return { viewBox: `${-r} ${-r} ${r * 2} ${r * 2}`, svg: [LAND.SUN, LAND.NEBULA, LAND.GIANT, LAND.HOLE, LAND.DWARF].map((k) => `<path d="${path[k]}" fill="${fill[k]}"/>`).join("") };
+});
 
 // ---------------------------------------------------------------- orders
 
@@ -242,12 +194,11 @@ const hud = new FlareHud({ menu: () => { menu.open = true; }, choose, undo, end,
   for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] & BUILD.CORE) return view.focus(i);
 } });
 const menu = new Menu(saved("name"), {
-  profile, match: (m) => room.send("match", m), enter: () => room.send("enter"), leave: () => room.send("leave"), claim: () => room.send("claim"), console: () => admin.toggle(), style: () => {},
+  ...session.actions, console: () => admin.toggle(), style: () => {},
 }, { game: "flare", points: "percent of all systems", classes: "Faction", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement });
-const admin = new Admin({ store, behaviour: false, state: () => state, content: () => content!, me: () => me, isHost, edit: (op) => room.send("content", op), match: (m) => room.send("match", m) });
+const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
-try { initAudio(); initTones(); } catch (e) { console.warn("No sound on this device", e); }
-for (const type of ["pointerdown", "keydown", "pointerup"]) addEventListener(type, unlockAudio);
+startSound(initTones);
 if (!saved("flare-help")) { save("flare-help", "seen"); hud.toggleHelp(true); }
 
 // ---------------------------------------------------------------- every frame
@@ -258,19 +209,8 @@ function frame(now: number): void {
   view.pace(now - last);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  const self = state.players?.get(me);
-  if (!self || !state.content || state.content === "{}" || state.land.length < SIZE || !state.seats.length) return;
-  if (state.content !== contentText) {
-    contentText = state.content;
-    content = JSON.parse(contentText) as Content;
-    volume.value = content.view.main.volume;
-    admin.refresh();
-    dirty = true;
-  }
-  const mk = [state.mode, state.level, state.botCount, state.botLevel, state.openAdmin, isHost()].join();
-  if (mk !== matchKey) { matchKey = mk; admin.refresh(); }
-  teams.count = (content!.modes[state.mode]?.teams ?? 0) >= 2 ? Math.floor(content!.modes[state.mode].teams) : 0;
-  if (state.phase !== phase) { if (state.phase === "results" && phase) play("win"); phase = state.phase; clear(); }
+  if (!session.update(admin, { content: (c) => { content = c; dirty = true; }, phase: clear }) || state.land.length < SIZE || !state.seats.length) return;
+  const self = state.players.get(me)!;
   const tk = `${state.serial}`;
   if (tk !== turnKey) { turnKey = tk; clear(); }
   if (myTurn() && content!.modes[state.mode].turnTime && state.clock <= 5 && state.clock !== lastClock) tone("tick", 0.5);
