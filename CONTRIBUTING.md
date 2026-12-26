@@ -49,6 +49,7 @@ Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for exampl
 4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it.
 5. `port.ts` with the reference match. `npm run record <folder>` records it.
 6. `tests/`, and a section in the README.
+7. If you like, `arena.ts`, so that `npm run arena <folder>` can [test the balance](README.md#testing-the-balance).
 
 The shared tests then check your game by themselves: twelve people fit in every level, a match ends with a result, and the page opens and starts without errors.
 

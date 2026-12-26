@@ -12,7 +12,8 @@
     "restart": "node scripts/restart.mjs",
     "record": "tsx scripts/record.ts",
     "bots": "node games/flare/training/run.ts",
-    "export": "tsx scripts/export.ts"
+    "export": "tsx scripts/export.ts",
+    "arena": "tsx scripts/arena.ts"
   },
   "dependencies": {
     "@colyseus/core": "0.18.30",

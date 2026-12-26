@@ -17,4 +17,5 @@ Party games for a local network: a Node server, and browsers as clients. The [RE
 **Before you say it is done**
 - Run `npm run typecheck` and `npm test`. That includes opening every game in a real browser, with pictures in `test-results/`. Look at them after a visual change.
 - `reference.json` fails when the rules play differently. Did you mean to? Then run `npm run record <id>` and commit it. If not, you broke something.
+- Did you change the balance of a game with an `arena.ts`? Check it with `npm run arena <id>`.
 - Update the README when players or developers will notice the change.
