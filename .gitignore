@@ -1,0 +1,11 @@
+node_modules
+dist
+content.local.json
+content.local.*.json
+paintball.local.json
+paintball.local.*.json
+flare.local.json
+flare.local.*.json
+.claude/*.local.json
+*.log
+.env*

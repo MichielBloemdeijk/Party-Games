@@ -1,0 +1,103 @@
+import { el } from "../../client/hud.ts";
+import type { Player } from "../schema.ts";
+import type { Content } from "../spec.ts";
+import type { Looker } from "./controls.ts";
+
+const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", barrier: "Bunker", reload: "Reload" } as const;
+type Action = keyof typeof NAMES;
+
+/**
+ * Touch controls: left thumb moves, dragging anywhere on the right looks around. Dragging also works while holding Shoot.
+ * They appear when the screen is touched and disappear when a mouse or keyboard is used.
+ */
+export class Touch {
+  active = false;
+  private root = document.getElementById("touch")!;
+  private base = el("div", { className: "stick left" }, el("i"));
+  private buttons = {} as Record<Action, HTMLElement>;
+  private move: { id: number; ox: number; oy: number; x: number; y: number } | null = null;
+  private looks = new Map<number, { x: number; y: number }>();
+  private held = new Map<number, Action>();
+  private tapped = new Set<string>();
+  private crouched = false;
+  private onChange: (on: boolean) => void;
+
+  constructor(look: Looker, onChange: (on: boolean) => void) {
+    this.onChange = onChange;
+    this.root.append(this.base);
+    for (const k of Object.keys(NAMES) as Action[]) {
+      const b = (this.buttons[k] = el("div", { className: `act ${k}` }, el("span", {}, NAMES[k])));
+      this.root.append(b);
+      b.addEventListener("pointerdown", (e) => {
+        e.stopPropagation(); e.preventDefault();
+        this.set(e.pointerType !== "mouse");
+        this.tapped.add(k);
+        if (k === "duck") this.crouched = !this.crouched;
+        b.classList.add("down");
+        this.held.set(e.pointerId, k);
+        this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      });
+    }
+    this.root.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      if (e.clientX < innerWidth * 0.42 && !this.move) this.move = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+      else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    });
+    addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse") { if (e.movementX || e.movementY) this.set(false); return; }
+      if (this.move?.id === e.pointerId) { this.move.x = (e.clientX - this.move.ox) / REACH; this.move.y = (e.clientY - this.move.oy) / REACH; }
+      const l = this.looks.get(e.pointerId);
+      if (l) { look.turn(e.clientX - l.x, e.clientY - l.y, 0.006); l.x = e.clientX; l.y = e.clientY; }
+    });
+    const end = (e: PointerEvent) => {
+      if (this.move?.id === e.pointerId) this.move = null;
+      this.looks.delete(e.pointerId);
+      const k = this.held.get(e.pointerId);
+      if (k) { this.held.delete(e.pointerId); this.buttons[k].classList.remove("down"); }
+    };
+    addEventListener("pointerup", end);
+    addEventListener("pointercancel", end);
+    addEventListener("pointerdown", (e) => this.set(e.pointerType !== "mouse"), true);
+    addEventListener("keydown", (e) => { if (/^(Key[WASD]|Arrow)/.test(e.code) && !(e.target as HTMLElement).matches?.("input, textarea")) this.set(false); });
+    if (matchMedia("(pointer: coarse)").matches) this.set(true);
+  }
+
+  private set(on: boolean): void {
+    if (on === this.active) return;
+    this.active = on;
+    this.move = null; this.looks.clear(); this.held.clear(); this.tapped.clear(); this.crouched = false;
+    document.body.classList.toggle("touch", on);
+    this.onChange(on);
+  }
+
+  axis(): { f: number; r: number } {
+    if (!this.move) return { f: 0, r: 0 };
+    const d = Math.hypot(this.move.x, this.move.y);
+    return d < 0.18 ? { f: 0, r: 0 } : { f: -this.move.y / Math.max(1, d), r: this.move.x / Math.max(1, d) };
+  }
+  down(k: string): boolean { return k === "duck" ? this.crouched : this.tapped.has(k) || [...this.held.values()].includes(k as Action); }
+  stand(): void { this.crouched = false; }
+  used(): void { this.tapped.clear(); }
+
+  update(self: Player, content: Content, visible: boolean): void {
+    this.root.hidden = !this.active || !visible;
+    if (this.root.hidden) return;
+    const C = content.classes[self.cls], w = content.weapons[self.a.weapon], second = content.weapons[self.b.weapon], cd = content.world.main.cooldownScale, m = this.move;
+    const knob = this.base.firstElementChild as HTMLElement, d = m ? Math.max(1, Math.hypot(m.x, m.y)) : 1;
+    this.base.classList.toggle("live", !!m);
+    this.base.style.translate = m ? `${m.ox - this.base.offsetLeft - 62}px ${m.oy - this.base.offsetTop - 62}px` : "";
+    knob.style.translate = m ? `${(m.x / d) * REACH}px ${(m.y / d) * REACH}px` : "";
+    this.show("a", w?.magazine ? (self.a.reload > 0 ? "…" : String(self.a.ammo)) : "Shoot", 1);
+    this.show("b", second ? second.name.split(" ").pop()! : (w?.zoom ?? 1) > 1 ? "Zoom" : "", second ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
+    this.show("barrier", C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
+    this.show("dash", "Dash", 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd));
+    this.show("duck", this.crouched ? "Stand" : "Crouch", 1);
+  }
+  private show(k: Action, name: string, ready: number): void {
+    const b = this.buttons[k], r = Math.max(0, Math.min(1, ready));
+    b.hidden = !name;
+    if (b.textContent !== name) b.firstElementChild!.textContent = name;
+    b.style.setProperty("--ready", `${Math.round(r * 100)}%`);
+    b.classList.toggle("wait", r < 1);
+  }
+}

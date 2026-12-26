@@ -1,0 +1,165 @@
+import { TEAM_COLORS, colorOf, teams } from "../../client/character.ts";
+import { el } from "../../client/hud.ts";
+import { TEAM_NAMES } from "../../shared/config.ts";
+import type { Slot } from "../../shared/schema.ts";
+import { tallness } from "../move.ts";
+import type { Fx, PaintState, Player } from "../schema.ts";
+import type { Content } from "../spec.ts";
+import type { PaintView, Place } from "./view.ts";
+
+const $ = (id: string) => document.getElementById(id)!;
+const setText = (e: Element, t: string) => { if (e.textContent !== t) e.textContent = t; };
+const KEYS = ["LMB", "RMB / Q", "E", "Shift", "C"];
+
+export class PaintHud {
+  private plates = new Map<string, { root: HTMLElement; seen: boolean }>();
+  private slots = KEYS.map((key) => {
+    const name = el("b"), sub = el("span", {}, key), fill = el("u"), root = el("div", { className: "slot" }, name, sub, fill);
+    $("slots").append(root);
+    return { root, name, sub, fill };
+  });
+  private classKey = "";
+  private scoreKey = "";
+  private tick = 0;
+  private killer = "";
+  private outAt = 0;
+  private frames = 0;
+  private since = performance.now();
+  private cross = $("cross");
+  private health = $("health");
+  private goggles = $("goggles");
+  private hint = $("hint");
+
+  constructor(onMenu: () => void) {
+    const help = el("div");
+    help.innerHTML = "<kbd>WASD</kbd> move · <kbd>Space</kbd> jump · <kbd>C</kbd> crouch · <kbd>Shift</kbd> dash<br><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> grenade or zoom · <kbd>E</kbd> bunker · <kbd>R</kbd> reload<br><kbd>1-9</kbd> class · <kbd>V</kbd> camera · <kbd>F</kbd> framerate · <kbd>H</kbd> hide help";
+    $("info").append(el("button", { onclick: onMenu }, "Menu (Esc)"), help);
+  }
+  /** Call every frame. Shows the average of the last half second. */
+  countFrame(now: number, show: boolean): void {
+    $("fps").hidden = !show;
+    this.frames++;
+    if (now - this.since < 500) return;
+    setText($("fps"), `${Math.round((this.frames * 1000) / (now - this.since))} fps`);
+    this.frames = 0;
+    this.since = now;
+  }
+  toggleHelp(): void { $("info").hidden = !$("info").hidden; }
+
+  update(state: PaintState, content: Content, me: string, view: PaintView, pos: (id: string, p: Player) => Place, pick: (cls: string) => void, needsClick: boolean): void {
+    const self = state.players.get(me), mode = content.modes[state.mode], playing = state.phase === "playing";
+    const out = self && !self.alive && playing;
+    const banner = state.phase === "countdown" ? String(Math.max(1, Math.ceil(state.timer))) : state.phase === "results" ? state.winner : out ? (this.killer ? `Splatted by ${this.killer}` : "You're out") : "";
+    const left = mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : 0;
+    const sub = state.phase === "countdown" ? `${mode?.name} · ${content.levels[state.level]?.name}` : out && !mode?.respawn ? (view.watching ? `Watching ${view.watching}` : "Back next round")
+      : out && self.inGame && this.outAt ? `Back in ${Math.max(1, Math.ceil((mode.respawnDelay || content.world.main.respawnDelay) - (performance.now() - this.outAt) / 1000))}`
+      : playing && left ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}` : "";
+    if ($("banner").dataset.k !== banner + sub) {
+      $("banner").dataset.k = banner + sub;
+      $("banner").replaceChildren(banner, el("small", {}, sub));
+    }
+    // The message about the hit can arrive before you are marked as out, so only clear it when you really come back.
+    if (self?.alive) { if (this.outAt) this.killer = ""; this.outAt = 0; } else this.outAt ||= performance.now();
+    this.hint.hidden = !needsClick;
+
+    // Names: teammates always, others only when you can see them, so nobody is given away.
+    const check = this.tick++ % 6 === 0;
+    for (const [id, v] of this.plates) if (!state.players.has(id)) { v.root.remove(); this.plates.delete(id); }
+    for (const [id, p] of state.players) {
+      let v = this.plates.get(id);
+      if (!v) {
+        v = { root: el("div", { className: "plate" }, el("span"), el("i")), seen: false };
+        $("plates").append(v.root);
+        this.plates.set(id, v);
+      }
+      const at = pos(id, p), top = at.z + tallness(p), mate = teams.count > 0 && self?.team === p.team;
+      if (check) v.seen = mate || view.sees(at.x, at.y, top - 0.2);
+      const s = v.seen && p.alive && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame ? view.toScreen(at.x, at.y, top + 0.3) : null;
+      v.root.style.display = s ? "" : "none";
+      if (!s) continue;
+      v.root.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
+      setText(v.root.firstElementChild!, p.name);
+      const bar = v.root.lastElementChild as HTMLElement;
+      bar.hidden = !!mode?.oneHit; // health means nothing when every hit counts
+      bar.style.setProperty("--hp", `${Math.round((p.hp / p.maxHp) * 100)}%`);
+      bar.style.setProperty("--c", colorOf(p));
+    }
+
+    // Scores
+    const rows = [...state.players.values()].filter((p) => p.inGame).sort((a, b) => b.wins - a.wins || b.kos - a.kos || a.falls - b.falls), n = teams.count;
+    const key = rows.map((p) => [p.name, p.wins, p.kos, p.falls, p.alive, p.color, p.team].join()).join("|") + state.mode + [...state.teamWins].join();
+    if (key !== this.scoreKey) {
+      this.scoreKey = key;
+      const row = (color: string, name: string, score: string, cls = "") => { const dot = el("i"); dot.style.background = color; return el("div", { className: cls }, dot, el("span", {}, name), el("span", {}, score)); };
+      const wins = (k: number) => `${k} ${k === 1 ? "win" : "wins"}`;
+      $("scores").replaceChildren(
+        ...Array.from({ length: n }, (_, i) => row(TEAM_COLORS[i + 1], `${TEAM_NAMES[i + 1]} team`, mode.winBy === "last" ? wins(state.teamWins[i + 1]) : String(rows.filter((p) => p.team === i + 1).reduce((t, p) => t + p.kos, 0)), "team")),
+        ...rows.map((p) => row(colorOf(p), p.name, mode?.winBy === "last" && !n ? wins(p.wins) : `${p.kos} / ${p.falls}`, p.alive ? "" : "out")));
+    }
+
+    const ck = Object.entries(content.classes).map(([k, c]) => k + c.name).join() + self?.cls;
+    if (ck !== this.classKey) {
+      this.classKey = ck;
+      $("classes").replaceChildren(...Object.entries(content.classes).map(([id, c], i) => el("button", { className: id === self?.cls ? "on" : "", onclick: (e) => { pick(id); (e.currentTarget as HTMLElement).blur(); } }, `${i + 1}  ${c.name}`)));
+    }
+
+    this.cross.hidden = !self?.alive || state.phase === "lobby";
+    this.health.hidden = this.cross.hidden || (!!mode?.oneHit && !(self!.shield > 0 && playing));
+    if (!self) return;
+    const C = content.classes[self.cls], cd = content.world.main.cooldownScale, w = content.weapons[self.a.weapon];
+    this.cross.classList.toggle("scope", view.zoom > 1.5);
+    this.cross.style.setProperty("--gap", `${Math.round(5 + (w?.spread ?? 0) * 260)}px`);
+    const hp = self.hp / self.maxHp;
+    this.health.style.setProperty("--hp", `${Math.round(hp * 100)}%`);
+    this.health.classList.toggle("low", hp < 0.35);
+    setText(this.health.firstElementChild!, self.shield > 0 && playing ? "Protected" : String(Math.ceil(self.hp)));
+    const weapon = (i: number, s: Slot) => {
+      const g = content.weapons[s.weapon];
+      if (!g) return this.slot(i, i === 1 && (w?.zoom ?? 1) > 1 ? "Zoom" : "", 1, KEYS[i]);
+      const fill = s.reload > 0 ? 1 - s.reload / Math.max(0.01, g.reload * cd) : g.magazine > 0 ? s.ammo / g.magazine : 1 - s.cd / Math.max(0.01, cd / g.fireRate);
+      this.slot(i, g.name, fill, s.reload > 0 ? "Reloading" : g.magazine > 0 ? `${s.ammo} / ${g.magazine}` : KEYS[i], s.reload > 0 || (!g.magazine && s.cd > 0));
+    };
+    weapon(0, self.a);
+    weapon(1, self.b);
+    this.slot(2, C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), "E", self.barrierCd > 0);
+    this.slot(3, "Dash", 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), "Shift", self.dashCd > 0);
+    this.slot(4, "Crouch", self.duck, "C");
+    this.slots[4].root.classList.toggle("on", self.duck > 0.5);
+  }
+
+  private slot(i: number, name: string, fill: number, sub: string, wait = false): void {
+    const s = this.slots[i];
+    s.root.style.display = name ? "" : "none";
+    setText(s.name, name);
+    setText(s.sub, sub);
+    s.root.classList.toggle("wait", wait);
+    s.fill.style.transform = `scaleX(${Math.max(0, Math.min(1, fill)).toFixed(3)})`;
+  }
+
+  event(f: Fx, state: PaintState, me: string, yaw: number, splat: HTMLCanvasElement[]): void {
+    if (f.k === "hit" && f.by === me && f.id !== me) {
+      this.cross.classList.remove("hit", "head");
+      void this.cross.offsetWidth; // restarts the animation
+      this.cross.classList.add("hit");
+      if (f.head) this.cross.classList.add("head");
+    }
+    if (f.k === "hit" && f.id === me) {
+      // Paint on your goggles, and an arrow to where it came from.
+      const color = colorOf(state.players.get(f.by)), size = 90 + Math.min(200, f.damage * 2.5) + Math.random() * 60, blot = el("div", { className: "blot" });
+      blot.style.cssText = `width:${size}px;height:${size}px;left:${Math.random() < 0.5 ? Math.random() * 28 : 66 + Math.random() * 28}%;top:${5 + Math.random() * 80}%;background:${color};mask-image:url(${splat[Math.floor(Math.random() * splat.length)].toDataURL()});rotate:${Math.random() * 360}deg`;
+      const arrow = el("div", { className: "from" });
+      arrow.style.cssText = `rotate:${f.a + Math.PI - yaw}rad;color:${color}`;
+      this.goggles.append(blot, arrow);
+      while (this.goggles.children.length > 16) this.goggles.firstChild!.remove();
+      setTimeout(() => blot.remove(), 2600);
+      setTimeout(() => arrow.remove(), 900);
+    }
+    if (f.k !== "out") return;
+    const who = state.players.get(f.id), by = state.players.get(f.by), dot = (p?: Player) => { const b = el("b", {}, p?.name ?? "?"); b.style.color = colorOf(p); return b; };
+    if (f.id === me) this.killer = by && f.by !== me ? by.name : "";
+    const line = f.id === f.by || !by ? el("div", {}, dot(who), " splatted themselves") : el("div", {}, dot(by), " splatted ", dot(who));
+    $("feed").append(line);
+    while ($("feed").children.length > 5) $("feed").firstChild!.remove();
+    setTimeout(() => line.remove(), 4500);
+  }
+}

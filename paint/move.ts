@@ -1,0 +1,127 @@
+import { makeSolid, pushOut, topAt, type Solid } from "./solids.ts";
+import type { Command } from "./schema.ts";
+import type { ClassDef, Entry } from "./spec.ts";
+
+export const TALL = 1.6, SMALL = 1.05;
+export const tallness = (p: { duck: number }) => TALL + (SMALL - TALL) * p.duck;
+export const eyeHeight = (p: { duck: number }) => tallness(p) - 0.2;
+
+export interface Mover {
+  x: number; y: number; z: number; vx: number; vy: number; vz: number; mx: number; my: number; aim: number; pitch: number; duck: number; air: number;
+  dashT: number; dashX: number; dashY: number; dashCd: number; alive: boolean;
+}
+/** A placed bunker as a shape. `id` tells the server which one was hit. */
+export type BunkerSolid = Solid & { id?: string };
+export const bunkerSolid = (b: { x: number; y: number; z: number; a: number; len: number; tall: number }, id?: string): BunkerSolid =>
+  ({ ...makeSolid({ x: b.x, y: b.y, z0: b.z, z1: b.z + b.tall, w: 0.5, d: b.len, a: b.a }), id });
+
+export interface MoveWorld {
+  rules: Entry<"world">;
+  frozen: boolean;
+  hx: number; hy: number;
+  solids(): readonly BunkerSolid[];
+  /** Server only: a dash just smashed into this. */
+  onDashWall?(id: string): void;
+}
+
+/** The highest thing a player at height `z` can stand on. */
+export function floorAt(solids: readonly Solid[], x: number, y: number, z: number, r: number, step: number): number {
+  let floor = 0;
+  for (const s of solids) {
+    if (s.z1 <= floor && s.kind !== "ramp") continue;
+    const top = topAt(s, x, y);
+    if (top > floor && top <= z + step && pushOut(s, x, y, r)) floor = top;
+  }
+  return floor;
+}
+
+/**
+ * One fixed step of player movement. The server and the client's prediction both run exactly this,
+ * so it must depend only on its arguments.
+ */
+export function stepPlayer(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number): void {
+  if (!p.alive) return;
+  const R = world.rules, r = R.playerRadius;
+  p.aim = cmd.aim;
+  p.pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
+  p.dashCd = Math.max(0, p.dashCd - dt);
+  if (world.frozen) return;
+  const solids = world.solids();
+
+  // Crouching. You stay down while there is no room to stand up.
+  let duck = cmd.duck;
+  if (!duck && p.duck > 0) duck = solids.some((s) => s.z0 < p.z + TALL && s.z0 >= p.z + SMALL - 0.05 && pushOut(s, p.x, p.y, r * 0.95));
+  p.duck = duck ? Math.min(1, p.duck + dt / 0.12) : Math.max(0, p.duck - dt / 0.12);
+  const tall = tallness(p), grounded = p.air === 0;
+
+  let ix = cmd.mx, iy = cmd.my;
+  const len = Math.hypot(ix, iy);
+  if (len > 1) { ix /= len; iy /= len; }
+  if (cmd.dash && p.dashCd <= 0 && p.dashT <= 0) {
+    p.dashX = len > 0.1 ? ix / Math.min(len, 1) : Math.cos(cmd.aim);
+    p.dashY = len > 0.1 ? iy / Math.min(len, 1) : Math.sin(cmd.aim);
+    p.dashT = C.dashTime;
+    p.dashCd = C.dashCooldown * R.cooldownScale;
+  }
+
+  const speed = C.moveSpeed * R.speedScale * (grounded ? 1 - 0.5 * p.duck : 1), decay = Math.exp(-R.knockDecay * dt), glide = (1 - decay) / R.knockDecay;
+  if (p.dashT > 0) {
+    const part = Math.min(dt, p.dashT);
+    p.x += p.dashX * C.dashSpeed * part;
+    p.y += p.dashY * C.dashSpeed * part;
+    p.dashT = p.dashT - dt <= 1e-9 ? 0 : p.dashT - dt;
+    p.mx = p.dashX * speed;
+    p.my = p.dashY * speed;
+  } else {
+    const dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), max = C.moveAccel * (grounded ? 1 : R.airControl) * dt, k = d > max ? max / d : 1;
+    p.mx += dx * k;
+    p.my += dy * k;
+    p.x += p.mx * dt;
+    p.y += p.my * dt;
+  }
+  p.x += p.vx * glide;
+  p.y += p.vy * glide;
+  p.vx *= decay;
+  p.vy *= decay;
+
+  if (cmd.jump && p.air < 0.1 && p.vz <= 0) { p.vz = C.jumpSpeed; p.air = 0.1; }
+
+  // Walls: everything too high to step onto and too low to walk under.
+  for (let pass = 0; pass < 2; pass++) {
+    for (const s of solids) {
+      if (s.z1 <= p.z + R.stepHeight || s.z0 >= p.z + tall) continue;
+      const hit = pushOut(s, p.x, p.y, r);
+      if (!hit || topAt(s, p.x, p.y) <= p.z + R.stepHeight) continue;
+      p.x += hit.nx * hit.depth;
+      p.y += hit.ny * hit.depth;
+      const walk = p.mx * hit.nx + p.my * hit.ny, push = p.vx * hit.nx + p.vy * hit.ny;
+      if (walk < 0) { p.mx -= walk * hit.nx; p.my -= walk * hit.ny; }
+      if (push < 0) { p.vx -= push * hit.nx; p.vy -= push * hit.ny; }
+      if (p.dashT > 0 && p.dashX * hit.nx + p.dashY * hit.ny < -0.5) {
+        p.dashT = 0;
+        p.mx = p.my = 0;
+        if (C.dashBreaksWalls && s.id) world.onDashWall?.(s.id);
+      }
+    }
+  }
+  p.x = Math.max(r - world.hx, Math.min(world.hx - r, p.x));
+  p.y = Math.max(r - world.hy, Math.min(world.hy - r, p.y));
+
+  // Up and down. A dash floats, so that it can cross gaps.
+  const from = p.z;
+  p.vz = p.dashT > 0 && p.vz <= 0 ? 0 : Math.max(-30, p.vz - R.gravity * dt);
+  p.z += p.vz * dt;
+  if (p.vz > 0) {
+    for (const s of solids) {
+      if (s.z0 < from + tall - 0.01 || s.z0 >= p.z + tall || !pushOut(s, p.x, p.y, r * 0.9)) continue;
+      p.z = s.z0 - tall;
+      p.vz = 0;
+    }
+    p.air += dt;
+    return;
+  }
+  const floor = floorAt(solids, p.x, p.y, from, r * 0.6, R.stepHeight);
+  // Walking down a slope or a small step keeps your feet on the ground.
+  if (p.z <= floor || (grounded && p.z - floor < R.stepHeight)) { p.z = floor; p.vz = 0; p.air = 0; }
+  else p.air += dt;
+}

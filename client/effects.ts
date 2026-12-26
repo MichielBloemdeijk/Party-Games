@@ -1,0 +1,85 @@
+import * as THREE from "three";
+
+const MAX = 900;
+interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; gravity: number }
+
+/** Pooled cube particles, expanding flashes and screen shake. */
+export class Effects {
+  trauma = 0;
+  amount = 1;
+  private bits: Bit[] = [];
+  private mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial(), MAX);
+  private flashes: { mesh: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number; time: number; r: number }[] = [];
+  private sphere = new THREE.SphereGeometry(1, 24, 16);
+  private m = new THREE.Matrix4();
+  private c = new THREE.Color();
+  private next = 0;
+  private scene: THREE.Scene;
+
+  /** Particle sizes snap to this many units, for pixel art. 0 = smooth. */
+  private grid: number;
+
+  constructor(scene: THREE.Scene, grid = 0) {
+    this.scene = scene;
+    this.grid = grid;
+    this.mesh.frustumCulled = false;
+    for (let i = 0; i < MAX; i++) {
+      this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
+      this.mesh.setColorAt(i, this.c.set("#fff"));
+    }
+    scene.add(this.mesh);
+  }
+
+  /** `a` aims the spray; leave it out for all directions. */
+  burst(x: number, y: number, z: number, count: number, color: THREE.ColorRepresentation, o: { speed?: number; size?: number; life?: number; a?: number; cone?: number; up?: number; gravity?: number } = {}): void {
+    const n = Math.round(count * this.amount);
+    for (let i = 0; i < n; i++) {
+      const a = o.a === undefined ? Math.random() * 6.283 : o.a + (Math.random() - 0.5) * (o.cone ?? 1);
+      const s = (o.speed ?? 6) * (0.3 + Math.random() * 0.7), k = this.next++ % MAX, life = (o.life ?? 0.5) * (0.6 + Math.random() * 0.4);
+      this.bits[k] = { x, y, z, vx: Math.cos(a) * s, vy: (o.up ?? 4) * Math.random(), vz: Math.sin(a) * s, life, max: life, size: (o.size ?? 0.16) * (0.5 + Math.random() * 0.8), gravity: o.gravity ?? 14 };
+      this.mesh.setColorAt(k, this.c.set(color).offsetHSL(0, 0, (Math.random() - 0.5) * 0.15));
+    }
+    this.mesh.instanceColor!.needsUpdate = true;
+  }
+
+  flash(x: number, z: number, r: number, color: THREE.ColorRepresentation, time = 0.28, height = 0.3): void {
+    const mesh = new THREE.Mesh(this.sphere, new THREE.MeshBasicMaterial({ color, transparent: true, depthWrite: false }));
+    mesh.position.set(x, height, z);
+    this.scene.add(mesh);
+    this.flashes.push({ mesh, t: 0, time, r });
+  }
+
+  shake(amount: number): void { this.trauma = Math.min(1, this.trauma + amount); }
+
+  dispose(): void {
+    for (const f of this.flashes) { this.scene.remove(f.mesh); f.mesh.material.dispose(); }
+    this.scene.remove(this.mesh);
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
+    this.sphere.dispose();
+  }
+
+  update(dt: number): void {
+    this.trauma = Math.max(0, this.trauma - dt * 1.8);
+    for (let i = 0; i < this.bits.length; i++) {
+      const b = this.bits[i];
+      if (!b || b.life <= 0) continue;
+      b.life -= dt;
+      b.vy -= b.gravity * dt;
+      b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+      let s = Math.max(0, b.life / b.max) * b.size;
+      if (this.grid) s = b.life > 0 ? Math.max(1, Math.round((s * 1.2) / this.grid)) * this.grid : 0;
+      this.mesh.setMatrixAt(i, this.m.makeScale(s, s, s).setPosition(b.x, b.y, b.z));
+    }
+    this.mesh.instanceMatrix.needsUpdate = true;
+    this.flashes = this.flashes.filter((f) => {
+      f.t += dt;
+      const u = f.t / f.time;
+      if (u >= 1) { this.scene.remove(f.mesh); f.mesh.material.dispose(); return false; }
+      f.mesh.scale.setScalar(f.r * (0.4 + 0.6 * Math.sqrt(u)));
+      f.mesh.material.opacity = 0.75 * (1 - u) ** 1.5;
+      return true;
+    });
+  }
+}
