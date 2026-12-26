@@ -146,11 +146,25 @@ The body parts and animations of the Modern characters come from [KayKit Adventu
 
 A second game on the same foundation: first person, with towers, ramps, bridges, windows and cover. Start it with `Start Splat.bat`, or open `/splat` on the same address.
 
-WASD move, Space jump, C crouch (hold, or press to switch: see the menu), Shift dash, left mouse shoot, right mouse or Q grenade or zoom, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Touch controls appear by themselves.
+WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse or Q grenade or zoom, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Touch controls appear by themselves. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
 
 Its own parts, besides those every game has: `level.ts` and `solids.ts` turn a level map into blocks and say what they stop. `client/` has the camera, controls, field and screen.
 
 Levels are text maps in `games/splat/library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `W` a wall with a window, `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
+
+**Kill streaks.** Splats in one life earn rewards, in the modes where you respawn:
+
+| Streak | Reward | |
+| --- | --- | --- |
+| 3 | UAV | Shows where enemies are, through walls, for you or your team |
+| 5 | Paint Drop (Z) | A crate with a faster reload and an extra grenade (a bigger magazine for classes without one). Anybody can take it |
+| 7 | Sentry (X) | Shoots enemies for 25 seconds. Paint, grenades and dashes break it |
+| 10 | Airstrike (G) | Balloons along a line. The ground shows where, and roofs protect |
+| 12 | Paint Rain | Ten seconds of drops over the whole field |
+| 15 | Golden Marker | Shoots faster, but everybody sees your crown |
+| 20 | Nuke | Wins the match, or the round when a mode has more than one |
+
+Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike or rain does. Ending a streak of 10 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `games/splat/streaks.ts`, the nuke's animation is in `games/splat/client/nuke.ts`.
 
 Bots have difficulty levels, picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `games/splat/library.ts`.
 

@@ -1,9 +1,12 @@
 import type { Player } from "../schema.ts";
+import { HELD, REWARD_NAMES } from "../streaks.ts";
 import type { Content } from "../spec.ts";
 import type { Looker } from "./controls.ts";
 import { el } from "../../../core/client/dom.ts";
 
-const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", barrier: "Bunker", reload: "Reload" } as const;
+/** The biggest reward that somebody kept, as a number for `cmd.use`. */
+export const best = (held: number): number => (held ? 32 - Math.clz32(held) : 0);
+const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", barrier: "Bunker", reload: "Reload", use: "" } as const;
 type Action = keyof typeof NAMES;
 
 /**
@@ -91,6 +94,7 @@ export class Touch {
     this.show("b", second ? second.name.split(" ").pop()! : (w?.zoom ?? 1) > 1 ? "Zoom" : "", second ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
     this.show("barrier", C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
     this.show("dash", "Dash", 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd));
+    this.show("use", self.held ? REWARD_NAMES[HELD[best(self.held) - 1]] : "", 1);
     this.show("duck", this.crouched ? "Stand" : "Crouch", 1);
   }
   private show(k: Action, name: string, ready: number): void {

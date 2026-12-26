@@ -158,7 +158,7 @@ describe("fields", () => {
     modes.forEach((mode, i) => {
       const sim = new PaintSim({ rng: rngFrom(5 + i) }); let high = 0, steps = 0, up = 0;
       sim.setBots(8); sim.setLevel(levels[i % levels.length]); sim.setMode(mode);
-      while (sim.state.phase !== "results" && steps < 60 * 400) {
+      while (sim.state.phase !== "results" && steps < 60 * 900) {
         sim.tick(DT); steps++;
         for (const p of sim.state.players.values()) {
           if (!Number.isFinite(p.x + p.y + p.z + p.hp)) throw new Error("NaN");

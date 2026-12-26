@@ -1,4 +1,5 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
+import type { Reward } from "./streaks.ts";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
 // As in Crumble, x and y are the ground. z is height.
@@ -22,6 +23,13 @@ export const Player = schema({
   hp: t.float32().default(100),
   maxHp: t.float32().default(100),
   shield: t.float32().default(0),
+  // Kill streaks, see streaks.ts
+  streak: t.uint16().default(0),
+  held: t.uint8().default(0), // rewards to use, one bit each
+  uav: t.float32().default(0),
+  boost: t.boolean().default(false), // picked up a Paint Drop
+  extra: t.uint8().default(0), // grenades that need no waiting
+  gold: t.boolean().default(false),
 }, "PaintPlayer");
 export type Player = SchemaType<typeof Player>;
 export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "air", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
@@ -42,12 +50,32 @@ export const Bunker = schema({
 }, "Bunker");
 export type Bunker = SchemaType<typeof Bunker>;
 
+/** Lies still after `fall` seconds, for `life` seconds. */
+export const Crate = schema({
+  x: t.float32(), y: t.float32(), z: t.float32(), fall: t.float32(), life: t.float32(), owner: t.string(),
+}, "Crate");
+export type Crate = SchemaType<typeof Crate>;
+export const Turret = schema({
+  x: t.float64(), y: t.float64(), z: t.float64(), aim: t.float32(), pitch: t.float32(), hp: t.float32(), maxHp: t.float32(), life: t.float32(), owner: t.string(),
+}, "Turret");
+export type Turret = SchemaType<typeof Turret>;
+/** `t` counts down to the first balloon, and goes on below 0 while they fall. */
+export const Strike = schema({
+  x: t.float32(), y: t.float32(), a: t.float32(), len: t.float32(), wide: t.float32(), t: t.float32(), owner: t.string(),
+}, "Strike");
+export type Strike = SchemaType<typeof Strike>;
+
 export const PaintState = schema({
   ...matchFields({ mode: "practice", level: "towers", bots: 5 }),
   players: t.map(Player),
   bullets: t.map(Ball),
   bombs: t.map(Grenade),
   barriers: t.map(Bunker),
+  crates: t.map(Crate),
+  turrets: t.map(Turret),
+  strikes: t.map(Strike),
+  nukeBy: t.string().default(""), // who called it
+  nukeT: t.float32().default(0), // seconds since then
   botLevel: t.string().default("medium"), // an entry of the bots settings
 }, "PaintState");
 export type PaintState = SchemaType<typeof PaintState>;
@@ -64,9 +92,10 @@ export const Input = schema({
   jump: t.boolean().default(false),
   duck: t.boolean().default(false),
   reload: t.boolean().default(false),
+  use: t.uint8().default(0), // a kept reward: its place in HELD plus one
 }, "PaintInput");
-export interface Command { mx: number; my: number; aim: number; pitch: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; jump: boolean; duck: boolean; reload: boolean }
-export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: false, barrier: false, dash: false, jump: false, duck: false, reload: false };
+export interface Command { mx: number; my: number; aim: number; pitch: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; jump: boolean; duck: boolean; reload: boolean; use: number }
+export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: false, barrier: false, dash: false, jump: false, duck: false, reload: false, use: 0 };
 
 /** One-shot effects sent alongside the state. */
 export type Fx =
@@ -79,4 +108,11 @@ export type Fx =
   | { k: "wall"; x: number; y: number; z: number }
   | { k: "break"; x: number; y: number; z: number }
   | { k: "dash"; id: string }
-  | { k: "throw"; id: string };
+  | { k: "throw"; id: string }
+  | { k: "turret"; x: number; y: number; z: number }
+  | { k: "streak"; id: string; n: number; left: number }
+  | { k: "shutdown"; id: string; n: number; bonus: number }
+  | { k: "earned" | "called"; id: string; r: Reward }
+  | { k: "denied"; id: string }
+  | { k: "pickup"; id: string; x: number; y: number; z: number; by: string }
+  | { k: "nuke"; id: string };

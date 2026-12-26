@@ -1,7 +1,8 @@
 /** Keyboard and mouse look. Quick taps are remembered until a game step has used them. */
 const BINDS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
-  Space: "jump", ShiftLeft: "dash", KeyC: "duck", KeyE: "barrier", KeyQ: "b", KeyR: "reload",
+  Space: "jump", ShiftLeft: "dash", KeyE: "barrier", KeyQ: "b", KeyR: "reload",
+  KeyZ: "use1", KeyX: "use2", KeyG: "use3",
 };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
 const BUTTONS = ["a", "barrier", "b"];
@@ -26,6 +27,9 @@ export class Controls {
   private held = new Set<string>();
   private tapped = new Set<string>();
   private canvas: HTMLElement;
+  /** Which key crouches. */
+  crouchKey: "Ctrl" | "C" = "Ctrl";
+  private ctrl = false;
   /** Press once to crouch and again to stand, instead of holding the key. */
   toggleCrouch = false;
   private crouched = false;
@@ -35,15 +39,26 @@ export class Controls {
     const press = (a: string) => {
       if (this.toggleCrouch && a === "duck") { this.crouched = !this.crouched; return; }
       if (a === "jump" || a === "dash") this.crouched = false;
-      this.held.add(a); this.tapped.add(a);
+      // Holding a reward key must not use the next one too.
+      if (!a.startsWith("use")) this.held.add(a);
+      this.tapped.add(a);
     };
+    const action = (code: string) => (this.crouchKey === "Ctrl" ? /^Control/ : /^KeyC$/).test(code) ? "duck" : BINDS[code];
     addEventListener("keydown", (e) => {
-      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      const a = BINDS[e.code];
+      this.ctrl = e.ctrlKey;
+      // While you crouch with Ctrl the other keys keep working. In the menu, Ctrl does what it always does.
+      const crouching = e.ctrlKey && this.crouchKey === "Ctrl" && this.locked;
+      if (typing(e.target) || (e.ctrlKey && !crouching) || e.metaKey || e.altKey) return;
+      if (crouching) e.preventDefault();
+      const a = action(e.code);
       if (a) { e.preventDefault(); if (!e.repeat) press(a); } else if (!e.repeat) this.onKey(e.code);
     });
-    addEventListener("keyup", (e) => { const a = BINDS[e.code]; if (a) this.held.delete(a); });
-    addEventListener("blur", () => this.release());
+    addEventListener("keyup", (e) => { this.ctrl = e.ctrlKey; const a = action(e.code); if (a) this.held.delete(a); });
+    addEventListener("blur", () => { this.ctrl = false; this.release(); });
+    // Ctrl and W closes the tab, and a page cannot stop that. It can make the browser ask first.
+    addEventListener("beforeunload", (e) => { if (this.ctrl && this.locked) e.preventDefault(); });
+    // Ctrl and the mouse wheel would zoom the page.
+    addEventListener("wheel", (e) => { if (e.ctrlKey && this.locked) e.preventDefault(); }, { passive: false });
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch") return;
       (document.activeElement as HTMLElement | null)?.blur();

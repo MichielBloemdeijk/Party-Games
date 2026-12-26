@@ -1,5 +1,5 @@
 import { makeSolid, pushOut, topAt, type Solid } from "./solids.ts";
-import type { Command } from "./schema.ts";
+import type { Command, PaintState } from "./schema.ts";
 import type { ClassDef, Entry } from "./spec.ts";
 
 export const TALL = 1.6, SMALL = 1.05;
@@ -14,6 +14,12 @@ export interface Mover {
 export type BunkerSolid = Solid & { id?: string };
 export const bunkerSolid = (b: { x: number; y: number; z: number; a: number; len: number; tall: number }, id?: string): BunkerSolid =>
   ({ ...makeSolid({ x: b.x, y: b.y, z0: b.z, z1: b.z + b.tall, w: 0.5, d: b.len, a: b.a }), id });
+
+export const turretSolid = (t: { x: number; y: number; z: number }, id?: string): BunkerSolid =>
+  ({ ...makeSolid({ kind: "can", x: t.x, y: t.y, z0: t.z, z1: t.z + 1.1, w: 0.7, d: 0.7 }), id });
+/** Everything that players put on the field. */
+export const placedSolids = (s: Pick<PaintState, "barriers" | "turrets">): BunkerSolid[] =>
+  [...[...s.barriers].map(([id, b]) => bunkerSolid(b, id)), ...[...s.turrets].map(([id, t]) => turretSolid(t, id))];
 
 export interface MoveWorld {
   rules: Entry<"world">;

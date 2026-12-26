@@ -68,7 +68,88 @@ export const gunSound = (w?: WeaponDef): WetName => !w ? "marker" : w.blastRadiu
 const LEVEL: Record<WetName, number> = { marker: 0.6, sprayer: 0.42, longshot: 0.85, scatter: 0.8, balloon: 0.75, splat: 0.6, hit: 0.85, burst: 1 };
 const made: Partial<Record<WetName, AudioBuffer[]>> = {};
 
+/** Alarms and jingles for kill streaks. */
+export interface Tune {
+  length: number;
+  /** Tones: start, length, pitch from-to in Hz, and level. */
+  tones: [start: number, length: number, from: number, to: number, level: number][];
+  /** Rumble: level, how fast it dies out, and brightness from-to in Hz. */
+  rumble?: [level: number, decay: number, from: number, to: number];
+  /** Noise that swells until the end, for something coming closer: level, and brightness from-to in Hz. */
+  roar?: [level: number, from: number, to: number];
+  /** A hard, bright bang at the start: level, and how fast it dies out. */
+  crack?: [level: number, decay: number];
+  /** Debris: how many bits come down, during how many seconds, and level. */
+  debris?: [count: number, during: number, level: number];
+  /** How many overtones a tone has. More is harsher. */
+  buzz?: number;
+  /** Overdrive: 1 is clean, more is rougher. */
+  drive?: number;
+}
+/** An air-raid siren has two rotors that turn together, a minor third apart. It winds up slowly and never quite stops. */
+const rotors = (at: number, length: number, from: number, to: number): Tune["tones"] => [[at, length, from, to, 0.5], [at, length, from * 1.2, to * 1.2, 0.4]];
+export const TUNES = {
+  reward: { length: 0.55, tones: [[0, 0.16, 523, 523, 0.6], [0.09, 0.16, 659, 659, 0.6], [0.18, 0.34, 784, 784, 0.7]] },
+  warning: { length: 0.6, tones: [[0, 0.16, 440, 440, 0.7], [0.22, 0.32, 370, 370, 0.7]] },
+  siren: { length: 7, buzz: 9, drive: 1.6, tones: [...rotors(0, 2.2, 110, 415), ...rotors(2.2, 1.5, 415, 415), ...rotors(3.7, 1.3, 415, 290), ...rotors(5, 1.9, 290, 415)] },
+  // Something very heavy coming down.
+  incoming: { length: 3, tones: [[0, 2.95, 95, 48, 0.5]], roar: [1.2, 180, 1500], buzz: 4, drive: 1.8 },
+  alarm: { length: 0.42, buzz: 12, drive: 2.5, tones: [[0, 0.36, 233, 233, 0.6], [0, 0.36, 247, 247, 0.6]] },
+  tick: { length: 0.16, tones: [[0, 0.14, 880, 880, 0.7]] },
+  nuke: { length: 6.5, drive: 2.2, crack: [3.5, 0.06], tones: [[0, 0.7, 140, 34, 1.8], [0.05, 2.6, 46, 24, 0.35]], rumble: [2, 0.9, 6000, 130], debris: [90, 3.5, 0.3] },
+  // Added to the wet sound of grenades and airstrikes.
+  blast: { length: 0.9, drive: 3, crack: [2, 0.018], tones: [[0, 0.3, 150, 42, 1.3]], rumble: [1.6, 0.16, 5000, 160], debris: [14, 0.5, 0.35] },
+} satisfies Record<string, Tune>;
+export type TuneName = keyof typeof TUNES;
+export function renderTune(tune: Tune, rate: number): Float32Array<ArrayBuffer> {
+  const n = Math.floor(tune.length * rate), out = new Float32Array(n), dt = 1 / rate;
+  for (const [start, length, from, to, level] of tune.tones) {
+    let turn = 0;
+    const first = Math.floor(start * rate), count = Math.min(n - first, Math.floor(length * rate));
+    for (let i = 0; i < count; i++) {
+      const u = i / count;
+      turn += from * (to / from) ** u * dt * 2 * Math.PI;
+      // A few overtones make it sound like a horn instead of a test tone.
+      let v = Math.sin(turn) + Math.sin(turn * 2) * 0.35 + Math.sin(turn * 3) * 0.2;
+      for (let h = 4; h <= (tune.buzz ?? 0); h++) v += Math.sin(turn * h) / h;
+      out[first + i] += v * level * Math.min(1, i / (rate * 0.006), (count - i) / (rate * 0.03));
+    }
+  }
+  if (tune.rumble) {
+    const [level, decay, from, to] = tune.rumble;
+    let a = 0, b = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i * dt, k = 1 - Math.exp(-2 * Math.PI * (to + (from - to) * Math.exp(-t / (decay * 0.35))) * dt);
+      a += (Math.random() * 2 - 1 - a) * k; b += (a - b) * k;
+      out[i] += (b / Math.sqrt(k)) * level * Math.exp(-t / decay);
+    }
+  }
+  if (tune.roar) {
+    const [level, from, to] = tune.roar;
+    let a = 0, b = 0;
+    for (let i = 0; i < n; i++) {
+      const u = i / n, k = 1 - Math.exp(-2 * Math.PI * from * (to / from) ** u * dt);
+      a += (Math.random() * 2 - 1 - a) * k; b += (a - b) * k;
+      out[i] += (b / Math.sqrt(k)) * level * u * u;
+    }
+  }
+  if (tune.crack) for (let i = 0; i < n; i++) out[i] += (Math.random() * 2 - 1) * tune.crack[0] * Math.exp((-i * dt) / tune.crack[1]);
+  // Rough little thuds, fewer and softer as time goes on.
+  if (tune.debris) for (let d = 0; d < tune.debris[0]; d++) {
+    const u = Math.random() ** 1.6, from = Math.floor((0.06 + u * tune.debris[1]) * rate), len = 0.008 + Math.random() * 0.03, level = tune.debris[2] * (1 - u * 0.7) * (0.3 + Math.random() * 0.7), k = 0.08 + Math.random() * 0.4;
+    let a = 0;
+    for (let i = from; i < Math.min(n, from + len * 5 * rate); i++) { a += (Math.random() * 2 - 1 - a) * k; out[i] += (a / Math.sqrt(k)) * level * Math.exp((-(i - from) * dt) / len); }
+  }
+  let top = 0;
+  for (let i = 0; i < n; i++) { out[i] = Math.tanh(out[i] * (tune.drive ?? 1)); top = Math.max(top, Math.abs(out[i])); }
+  const fade = Math.min(n, Math.floor(rate * 0.3));
+  for (let i = 0; i < n; i++) out[i] *= (0.95 / top) * Math.min(1, (n - 1 - i) / fade);
+  return out;
+}
+const LOUD: Record<TuneName, number> = { reward: 0.4, warning: 0.45, siren: 0.55, incoming: 0.9, alarm: 0.5, tick: 0.35, nuke: 2.6, blast: 0.9 }, tunes: Partial<Record<TuneName, AudioBuffer[]>> = {};
+export function playTune(name: TuneName, near = 1, speed = 1): void { if (tunes[name]) playSound(tunes[name], LOUD[name] * near, speed); }
+
 /** Call once after the audio has started, so the first shot does not have to wait for its sound. */
-export function initWet(): void { for (const name of Object.keys(WET) as WetName[]) made[name] = makeSounds((rate) => renderWet(WET[name], rate), 5); }
+export function initWet(): void { for (const name of Object.keys(TUNES) as TuneName[]) tunes[name] = makeSounds((rate) => renderTune(TUNES[name], rate), 1); for (const name of Object.keys(WET) as WetName[]) made[name] = makeSounds((rate) => renderWet(WET[name], rate), 5); }
 /** `near` is 0..1. A lower `speed` sounds bigger. */
 export function playWet(name: WetName, near = 1, speed = 1): void { if (made[name]) playSound(made[name], LEVEL[name] * near, speed); }

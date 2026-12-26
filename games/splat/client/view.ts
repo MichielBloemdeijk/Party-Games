@@ -5,16 +5,18 @@ import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { ModernBody, buildGun } from "../../../core/client/models.ts";
 import { fieldOf, type Field } from "../level.ts";
-import { TALL, bunkerSolid, eyeHeight, tallness, type BunkerSolid } from "../move.ts";
+import { TALL, bunkerSolid, placedSolids, eyeHeight, tallness, type BunkerSolid } from "../move.ts";
 import type { Ball, Bunker, Fx, Grenade, PaintState, Player } from "../schema.ts";
 import { castRay, makeSolid, rayHit, topAt, pushOut } from "../solids.ts";
 import type { Content, LevelDef, WeaponDef } from "../spec.ts";
 import { FieldMesh, Splats } from "./field.ts";
-import { gunSound, playWet } from "./sounds.ts";
+import { gunSound, playTune, playWet } from "./sounds.ts";
+import { NukeView, nukeStage, type NukeStage } from "./nuke.ts";
+import { RewardView } from "./rewards.ts";
 import { gunKind } from "../../../core/client/look.ts";
 
 export interface Place { x: number; y: number; z: number; aim: number; pitch: number }
-interface Actor { body: ModernBody; tilt: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh }
+interface Actor { body: ModernBody; tilt: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group }
 interface Shot { mesh: THREE.Mesh; b: Ball; age: number; dies: number; drop: number; from: THREE.Vector3; stretch: number }
 
 const forward = (yaw: number, pitch: number) => new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
@@ -64,6 +66,11 @@ export class PaintView {
   /** What the crosshair points at, for looking over the shoulder. */
   aim = { yaw: 0, pitch: 0 };
   watching = "";
+  private rewards = new RewardView(this.scene);
+  private nuke = new NukeView(this.scene);
+  /** What part of the nuke show everybody is looking at. */
+  stage: NukeStage = "";
+  private skyColors = { low: new THREE.Color(), high: new THREE.Color(), k: 0 };
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
@@ -137,6 +144,7 @@ export class PaintView {
     const sky = new THREE.Color(l.skyColor), low = sky.clone().lerp(new THREE.Color("#ffffff"), 0.55);
     this.sky.material.uniforms.low.value.copy(low);
     this.sky.material.uniforms.high.value.copy(sky).offsetHSL(0, 0.05, -0.12);
+    this.skyColors = { low: low.clone(), high: this.sky.material.uniforms.high.value.clone(), k: 0 };
     this.scene.fog = new THREE.Fog(low, 60, 260);
     const r = Math.hypot(this.field.hx, this.field.hy) + 2;
     Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: r * 4 });
@@ -158,16 +166,19 @@ export class PaintView {
     const V = content.view.main, level = content.levels[state.level] ?? Object.values(content.levels)[0], self = state.players.get(me);
     this.time += dt;
     this.setLevel(level);
-    this.solids = [...this.field.solids, ...[...state.barriers].map(([id, b]) => bunkerSolid(b, id))];
+    this.solids = [...this.field.solids, ...placedSolids(state)];
+    this.stepNuke(state, content);
     this.fx.amount = V.particles * (this.quality > 1 ? 0.5 : 1);
 
     this.moveCamera(state, content, me, pos, look, dt, overview);
-    const first = !overview && !!self?.alive && !this.third;
+    const cut = this.stage === "cloud" || this.stage === "winner", first = !cut && !overview && !!self?.alive && !this.third;
     this.drawPlayers(state, content, first ? me : "", pos, dt);
     this.drawShots(state, content, me, dt);
     this.drawGrenades(state);
     this.drawBunkers(state, dt);
-    this.fx.update(dt);
+    this.rewards.update(state, this.solids, dt, this.time, (x, y, z, c) => this.fx.burst(x, z, y, 2, c, { speed: 0.5, up: 1.6, size: 0.24, life: 1.6, gravity: -0.6 }));
+    // For a moment after the blast, time almost stands still.
+    this.fx.update(this.stage === "blast" && state.nukeT - content.streaks.main.nukeDelay < 0.5 ? dt * 0.15 : dt);
 
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
@@ -178,11 +189,47 @@ export class PaintView {
     }
   }
 
+  private stepNuke(state: PaintState, content: Content): void {
+    const delay = content.streaks.main.nukeDelay, t = state.nukeT, color = colorOf(state.players.get(state.nukeBy)), reach = Math.max(this.field.hx, this.field.hy);
+    this.stage = state.phase === "lobby" ? "" : nukeStage(state.nukeBy, t, delay);
+    this.nuke.update(this.stage, t, delay, color, reach);
+    // In free play the paint goes away again when the show is over.
+    this.mesh!.cover(color, this.stage && t > delay ? Math.min(1, (t - delay) / 1.2) : 0);
+    const k = this.stage ? NukeView.sky(t, delay) : 0, S = this.skyColors;
+    if (k !== S.k) {
+      S.k = k;
+      const low = this.sky.material.uniforms.low.value.copy(S.low), high = this.sky.material.uniforms.high.value.copy(S.high);
+      NukeView.tint(low, high, k);
+      (this.scene.fog as THREE.Fog).color.copy(low);
+      this.sun.color.set("#fff4e0").lerp(new THREE.Color("#ff6a4a"), k * 0.6);
+    }
+    if (this.stage === "falling") this.fx.trauma = Math.max(this.fx.trauma, 0.5 * Math.max(0, 1 - (delay - t) / 3));
+  }
+  /** Everybody sees the same: first the cloud from far away, then the winner. */
+  private filmCamera(state: PaintState, content: Content, pos: (id: string, p: Player) => Place): number {
+    const cam = this.camera, after = state.nukeT - content.streaks.main.nukeDelay, reach = Math.max(this.field.hx, this.field.hy), hero = state.players.get(state.nukeBy), tall = Math.max(1, 1.5 / cam.aspect);
+    cam.up.copy(UP);
+    if (this.stage === "winner" && hero) {
+      const p = pos(state.nukeBy, hero), a = p.aim + Math.sin((after - 7) * 0.35) * 0.8;
+      const far = 3.6 * tall, hit = castRay(this.solids, p.x, p.y, p.z + 1.4, Math.cos(a) * far, Math.sin(a) * far, 0.5, 0.2)?.t ?? 1;
+      cam.position.set(p.x + Math.cos(a) * far * hit * 0.95, p.z + 1.9, p.y + Math.sin(a) * far * hit * 0.95);
+      cam.lookAt(p.x, p.z + 1.1, p.y);
+    } else {
+      const a = 0.7 + after * 0.05, r = reach * (2.8 + after * 0.08) * tall;
+      // High enough to look over the trees at the painted field.
+      cam.position.set(Math.cos(a) * r, reach * 1.25, Math.sin(a) * r);
+      cam.lookAt(0, reach * 0.75, 0);
+    }
+    this.eyeSet = false;
+    return 50;
+  }
+
   private moveCamera(state: PaintState, content: Content, me: string, pos: (id: string, p: Player) => Place, look: { yaw: number; pitch: number }, dt: number, overview: boolean): void {
     const V = content.view.main, cam = this.camera, self = state.players.get(me), shake = this.fx.trauma ** 2 * V.shake, t = this.time;
     this.watching = "";
     let fov = V.fov;
-    if (overview || !self) {
+    if (this.stage === "cloud" || this.stage === "winner") fov = this.filmCamera(state, content, pos);
+    else if (overview || !self) {
       // Slowly circle the whole field.
       // Fit the field between the menu panels.
       const free = innerWidth <= 860 ? 1 : Math.max(0.3, (innerWidth - 640) / innerWidth), r = Math.max(this.field.hx, this.field.hy) * Math.min(4, Math.max(1.5, 1.9 / (cam.aspect * free))), a = t * 0.06;
@@ -247,8 +294,11 @@ export class PaintView {
         const body = new ModernBody(colorOf(p), skin), shield = new THREE.Mesh(this.geo.bubble, this.bubble);
         shield.scale.set(0.75, 1.05, 0.75);
         shield.position.y = 0.85;
-        body.obj.add(shield);
-        a = { body, tilt: body.obj.getObjectByName("chest"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield };
+        const crown = this.rewards.crown();
+        crown.position.y = 1.32;
+        crown.scale.setScalar(0.85);
+        body.obj.add(shield, crown);
+        a = { body, tilt: body.obj.getObjectByName("chest"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
         this.scene.add(body.obj);
         this.actors.set(id, a);
       }
@@ -266,11 +316,14 @@ export class PaintView {
       a.body.obj.position.set(at.x, at.z, at.y);
       a.body.pose({
         dt, vx, vy, aim: a.aim, dashing: p.dashT > 0, dashDir: Math.atan2(p.dashY, p.dashX), fall: 0, air: p.air > 0.08, flash: a.flash, kick: a.kick, size: content.world.main.playerRadius / 0.45,
-        reloading: p.a.reload > 0, cheer: state.phase === "results", weapon: content.weapons[p.a.weapon],
+        reloading: p.a.reload > 0, cheer: state.phase === "results" || (this.stage === "winner" && id === state.nukeBy), weapon: p.gold && content.weapons[p.a.weapon] ? { ...content.weapons[p.a.weapon], color: "#ffcf33" } : content.weapons[p.a.weapon],
       });
       // The animations only aim straight ahead, so bend the upper body.
       if (state.phase !== "results") a.tilt?.rotateX(-at.pitch * 0.8);
       a.body.obj.scale.y = tallness(p) / TALL;
+      a.crown.visible = p.gold;
+      a.crown.rotation.y = this.time * 1.5;
+      if (p.gold && Math.random() < dt * 14) this.fx.burst(at.x, at.z + 0.9, at.y, 1, "#ffcf33", { speed: 0.9, up: 1.6, size: 0.12, life: 0.7, gravity: 0 });
       a.shield.visible = p.shield > 0 && state.phase === "playing";
       if (p.dashT > 0 && Math.random() < dt * 60) this.fx.burst(at.x, at.z + 0.6, at.y, 1, colorOf(p), { speed: 0.5, up: 0.5, size: 0.3, life: 0.35, gravity: 0 });
     }
@@ -365,12 +418,12 @@ export class PaintView {
   }
 
   private drawHands(self: Player, content: Content, look: { yaw: number; pitch: number }, dt: number): void {
-    const w = content.weapons[self.a.weapon], color = colorOf(self), key = `${gunKind(w)}${w?.color}${color}`;
+    const w = content.weapons[self.a.weapon], color = colorOf(self), key = `${gunKind(w)}${w?.color}${color}${self.gold}`;
     if (key !== this.gunKey) {
       this.gunKey = key;
       this.gun.clear();
       for (const m of this.gunMats) m.dispose();
-      const dark = solid({ color: "#2b3350", roughness: 0.4 }), glow = solid({ color: w?.color ?? "#fff", emissive: w?.color ?? "#fff", emissiveIntensity: 0.35 }), glove = solid({ color, roughness: 0.6 });
+      const dark = solid({ color: self.gold ? "#ffcf33" : "#2b3350", roughness: 0.4 }), glow = solid({ color: w?.color ?? "#fff", emissive: w?.color ?? "#fff", emissiveIntensity: 0.35 }), glove = solid({ color, roughness: 0.6 });
       this.gunMats = [dark, glow, glove];
       const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, s: [number, number, number] = [1, 1, 1]) => {
         const mesh = new THREE.Mesh(g, m);
@@ -444,8 +497,21 @@ export class PaintView {
         F.flash(f.x, f.y, f.r * 0.7, color, 0.25, f.z);
         F.burst(f.x, f.z, f.y, 60, color, { speed: f.r * 4, up: 8, size: 0.2, life: 0.7 });
         for (let i = 0; i < 16; i++) this.spray(f.x, f.y, f.z, f.r * 1.5, color, size * 1.7);
-        F.shake(0.6 * near);
-        playWet("burst", near, 1.15 - Math.min(0.4, f.r * 0.06));
+        // Raindrops come many at a time, so together they may only just be felt.
+        const small = f.r < 2;
+        F.shake(small ? 0.1 * near * near : 0.6 * near);
+        playWet("burst", small ? near * 0.45 : near, 1.15 - Math.min(0.4, f.r * 0.06));
+        if (!small) playTune("blast", near * near, 1.25 - Math.min(0.4, f.r * 0.07));
+        break;
+      }
+      case "turret": this.rewards.shot(f.x, f.y); playWet("sprayer", near * near * 0.7, 0.85); break;
+      case "pickup": F.burst(f.x, f.z + 0.5, f.y, 30, "#ffcf33", { speed: 4, up: 5, size: 0.14, life: 0.6 }); playTune("reward", mine ? 1 : near * 0.5); break;
+      case "nuke": {
+        const color = colorOf(state.players.get(f.id));
+        this.splats.clear();
+        for (let i = 0; i < 24; i++) F.burst((Math.random() * 2 - 1) * this.field.hx, 1 + Math.random() * 3, (Math.random() * 2 - 1) * this.field.hy, 26, color, { speed: 11, up: 13, size: 0.55, life: 2.4 });
+        for (let i = 0; i < 220; i++) this.spray((Math.random() * 2 - 1) * this.field.hx, (Math.random() * 2 - 1) * this.field.hy, 6, 9, color, size * 3);
+        F.shake(1);
         break;
       }
       case "bounce": play("chip", near * 0.7); break;

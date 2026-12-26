@@ -2,7 +2,8 @@ import { findPath, nodeAt, nodeSpot } from "./level.ts";
 import { eyeHeight, tallness } from "./move.ts";
 import { IDLE, type Command, type Player } from "./schema.ts";
 import type { PaintSim } from "./sim.ts";
-import { pushOut } from "./solids.ts";
+import { castRay, pushOut } from "./solids.ts";
+import { Rewards } from "./streaks.ts";
 
 export interface Brain {
   next: number; cmd: Command; side: number;
@@ -29,6 +30,7 @@ export function botThink(sim: PaintSim, id: string, p: Player, b: Brain, dt: num
   // Hold fire while still turning towards the target.
   if (Math.abs(d) > 0.15 || Math.abs(up) > 0.15) out.a = out.b = false;
   c.jump = c.dash = c.barrier = c.b = false;
+  c.use = 0;
   return out;
 }
 
@@ -39,11 +41,20 @@ function decide(sim: PaintSim, id: string, p: Player, b: Brain): void {
 
   // The nearest enemy it can see, or else the nearest one.
   const eye = p.z + eyeHeight(p);
-  let target: Player | null = null, dist = Infinity, seen = false;
+  let target: Pick<Player, "x" | "y" | "z" | "mx" | "my" | "vx" | "vy" | "duck"> | null = null, dist = Infinity, seen = false;
   if (behaviour === "fight") for (const [oid, o] of sim.state.players) {
     if (oid === id || !o.alive || sim.sameTeam(p, o)) continue;
     const d = Math.hypot(o.x - p.x, o.y - p.y), head = o.z + tallness(o) * 0.8, sees = sim.clear(p.x, p.y, eye, o.x, o.y, head) || sim.clear(p.x, p.y, eye, o.x, o.y, o.z + 0.5);
     if (sees === seen ? d < dist : sees) { target = o; dist = d; seen = sees; }
+  }
+
+  // A sentry is a target too, when there is nobody to shoot.
+  if (!seen && behaviour === "fight") for (const t of sim.state.turrets.values()) {
+    const owner = sim.state.players.get(t.owner), d = Math.hypot(t.x - p.x, t.y - p.y);
+    if (!owner || sim.sameTeam(p, owner) || d > 25 || castRay(sim.solids().filter((s) => s.x !== t.x || s.y !== t.y), p.x, p.y, eye, t.x - p.x, t.y - p.y, t.z + 0.6 - eye)) continue;
+    target = { x: t.x, y: t.y, z: t.z, mx: 0, my: 0, vx: 0, vy: 0, duck: 1 };
+    dist = d; seen = true;
+    break;
   }
 
   if (!seen) b.since = -1; else if (b.since < 0) b.since = sim.time;
@@ -60,6 +71,18 @@ function decide(sim: PaintSim, id: string, p: Player, b: Brain): void {
     b.next = Math.min(b.next, 0.12);
     return true;
   };
+
+  // Rewards: call a crate when it is quiet, use the rest in a fight.
+  if (p.held && rng() < 0.1 + B.abilityRate * 0.4) c.use = p.held & 1 && !seen ? 1 : p.held & 2 && seen ? 2 : p.held & 4 && seen && dist > 9 && Math.abs(turn(p.aim, b.aim)) < 0.2 ? 3 : 0;
+  // Run out of an airstrike, sideways. Asked several times before it lands, so the chance each time is small.
+  for (const s of sim.state.strikes.values()) {
+    if (!Rewards.inStrike(s, p.x, p.y, 1.5) || rng() > B.dodge * 0.12) continue;
+    const side = -(p.x - s.x) * Math.sin(s.a) + (p.y - s.y) * Math.cos(s.a) < 0 ? -1 : 1;
+    walk(-Math.sin(s.a) * side, Math.cos(s.a) * side);
+    c.dash = true;
+    b.next = Math.min(b.next, 0.2);
+    return;
+  }
 
   if (target && seen && gun) {
     // Aim where the target will be, and above it to make up for the drop.
@@ -87,8 +110,11 @@ function decide(sim: PaintSim, id: string, p: Player, b: Brain): void {
     return;
   }
 
+  // A crate nearby is worth a walk.
+  for (const k of sim.state.crates.values()) if (!p.boost && !c.mx && !c.my && Math.hypot(k.x - p.x, k.y - p.y) < 14 && !travel(nodeAt(f, k.x, k.y, k.z)) && Math.abs(k.z - p.z) < 1) walk(k.x - p.x, k.y - p.y);
+
   // Nobody in sight: go and look for them, or walk around.
-  if (target) { if (!travel(nodeAt(f, target.x, target.y, target.z))) b.goal = -1; }
+  if (target && !c.mx && !c.my) { if (!travel(nodeAt(f, target.x, target.y, target.z))) b.goal = -1; }
   if (!c.mx && !c.my) {
     if (b.goal < 0 || nodeAt(f, p.x, p.y, p.z) === b.goal || !travel(b.goal)) {
       const spots = f.links.flatMap((l, i) => (l.length ? [i] : []));

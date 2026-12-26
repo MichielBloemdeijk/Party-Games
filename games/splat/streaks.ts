@@ -1,0 +1,256 @@
+import { floorAt, tallness, turretSolid } from "./move.ts";
+import { Crate, Strike, Turret, type Player } from "./schema.ts";
+import type { PaintSim } from "./sim.ts";
+import { castRay, pushOut } from "./solids.ts";
+import type { Entry, WeaponDef } from "./spec.ts";
+
+/** Rewards that you keep until you use them. The place in this list is the bit in `player.held`, and one less than the number in `cmd.use`. */
+export const HELD = ["drop", "sentry", "strike"] as const;
+export type Reward = "uav" | (typeof HELD)[number] | "rain" | "gold" | "nuke";
+export const REWARD_NAMES: Record<Reward, string> = { uav: "UAV", drop: "Paint Drop", sentry: "Sentry", strike: "Airstrike", rain: "Paint Rain", gold: "Golden Marker", nuke: "Nuke" };
+type Settings = Entry<"streaks">;
+/** What you get at which streak, lowest first. */
+export const ladder = (S: Settings): { at: number; reward: Reward }[] =>
+  (Object.keys(REWARD_NAMES) as Reward[]).map((reward) => ({ at: S[`${reward}At`], reward })).filter((r) => r.at > 0).sort((a, b) => a.at - b.at);
+/** These shoot for you, so what they hit scores points but does not make your streak longer. */
+const HELPERS = new Set(["sentry", "strike", "rain"]);
+export const TURRET_EYE = 0.85;
+
+/** How much fits in the first weapon. A Paint Drop gives more to classes that have no grenade to add. */
+export const magazineOf = (p: { boost: boolean }, w: WeaponDef, second: WeaponDef | undefined, S: Settings): number =>
+  p.boost && w.magazine > 0 && second?.kind !== "lob" ? Math.min(255, Math.round(w.magazine * S.dropMagazine)) : w.magazine;
+
+/** Kill streaks: counting them, and everything you get for them. */
+export class Rewards {
+  private sim: PaintSim;
+  private rains: { owner: string; left: number; next: number }[] = [];
+  /** Balloons that still have to fall, and when a turret may shoot again. */
+  private balloons = new Map<string, number>();
+  private wait = new Map<string, number>();
+  private nextId = 1;
+  constructor(sim: PaintSim) { this.sim = sim; }
+
+  private get S(): Settings { return this.sim.content.streaks.main; }
+  get on(): boolean { return this.S.on && this.sim.mode.streaks; }
+
+  /** Somebody was just splatted by an enemy. */
+  scored(by: string, killer: Player, ended: number, weapon: string): void {
+    if (!this.on) return;
+    const S = this.S;
+    if (S.shutdownAt > 0 && ended >= S.shutdownAt) {
+      killer.kos += Math.round(S.shutdownBonus);
+      this.sim.emit({ k: "shutdown", id: by, n: ended, bonus: Math.round(S.shutdownBonus) });
+    }
+    if (HELPERS.has(weapon) || !killer.alive) return;
+    const n = ++killer.streak, nukes = S.nukeAt > 0 && (!killer.bot || S.botNukes);
+    for (const { at, reward } of ladder(S)) if (at === n && (reward !== "nuke" || nukes)) this.earn(by, killer, reward);
+    if (n % 5 === 0 || (nukes && n === S.nukeAt - 2)) this.sim.emit({ k: "streak", id: by, n, left: nukes && n < S.nukeAt ? S.nukeAt - n : 0 });
+  }
+
+  private earn(id: string, p: Player, reward: Reward): void {
+    const S = this.S, s = this.sim.state, held = HELD.indexOf(reward as (typeof HELD)[number]);
+    if (reward === "nuke") {
+      if (s.nukeBy) return;
+      s.nukeBy = id;
+      s.nukeT = 0;
+    } else if (held >= 0) p.held |= 1 << held;
+    else if (reward === "uav") p.uav = S.uavTime;
+    else if (reward === "gold") p.gold = true;
+    else this.rains.push({ owner: id, left: S.rainTime, next: 0 });
+    this.sim.emit({ k: held >= 0 ? "earned" : "called", id, r: reward });
+  }
+
+  /** Uses a reward that you kept. `n` is its place in HELD plus one. */
+  use(id: string, p: Player, n: number): void {
+    const bit = 1 << (n - 1), reward = HELD[n - 1];
+    if (!reward || !(p.held & bit) || this.sim.state.phase !== "playing") return;
+    if (!this[reward](id, p)) { this.sim.emit({ k: "denied", id }); return; }
+    p.held &= ~bit;
+    this.sim.emit({ k: "called", id, r: reward });
+  }
+
+  /** The crate lands next to you, on something you can walk to. */
+  private drop(id: string, p: Player): boolean {
+    const { field: f } = this.sim, solids = this.sim.solids();
+    let at = { x: p.x, y: p.y, z: floorAt(solids, p.x, p.y, p.z, 0.3, 0.4) };
+    for (const turn of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.14]) {
+      const x = p.x + Math.cos(p.aim + turn) * 2.5, y = p.y + Math.sin(p.aim + turn) * 2.5, z = floorAt(solids, x, y, 99, 0.5, 0);
+      if (Math.abs(x) > f.hx - 0.7 || Math.abs(y) > f.hy - 0.7 || Math.abs(z - p.z) > 1.3 || !this.sim.clear(p.x, p.y, p.z + 1.45, x, y, z + 1.45)) continue;
+      at = { x, y, z };
+      break;
+    }
+    const c = new Crate();
+    Object.assign(c, { ...at, fall: this.S.dropFall, life: this.S.dropLife, owner: id });
+    this.sim.state.crates.set(`c${this.nextId++}`, c);
+    return true;
+  }
+
+  private sentry(id: string, p: Player): boolean {
+    const at = this.sim.placeInFront(p, 1.4, (x, y, z) => turretSolid({ x, y, z }));
+    if (!at) return false;
+    const t = new Turret();
+    Object.assign(t, { ...at, aim: p.aim, hp: this.S.sentryHealth, maxHp: this.S.sentryHealth, life: this.S.sentryTime, owner: id });
+    this.sim.state.turrets.set(`t${this.nextId++}`, t);
+    this.sim.solidsChanged();
+    return true;
+  }
+
+  /** Falls in a line along where you look, over the point under your crosshair. */
+  private strike(id: string, p: Player): boolean {
+    const f = this.sim.field, at = this.sim.lookingAt(id, p, 70);
+    // Close by, the line starts in front of your feet instead of on your head.
+    const ahead = Math.max(0, this.S.strikeLength / 2 + 5 - Math.hypot(at.x - p.x, at.y - p.y));
+    const s = new Strike(), x = Math.max(-f.hx, Math.min(f.hx, at.x + Math.cos(p.aim) * ahead)), y = Math.max(-f.hy, Math.min(f.hy, at.y + Math.sin(p.aim) * ahead)), key = `s${this.nextId++}`;
+    Object.assign(s, { x, y, a: p.aim, len: this.S.strikeLength, wide: this.width, t: this.S.strikeDelay, owner: id });
+    this.sim.state.strikes.set(key, s);
+    this.balloons.set(key, 0);
+    return true;
+  }
+  /** One balloon is enough to take you out in realistic modes, so the airstrike is narrower there. */
+  private get width(): number { return this.sim.mode.oneHit ? this.S.strikeWidth * 0.4 : this.S.strikeWidth; }
+
+  /** The strip where balloons land. Also tells bots what to run from. */
+  static inStrike(s: Strike, x: number, y: number, extra: number): boolean {
+    const dx = x - s.x, dy = y - s.y, along = dx * Math.cos(s.a) + dy * Math.sin(s.a), across = -dx * Math.sin(s.a) + dy * Math.cos(s.a);
+    return Math.abs(along) < s.len / 2 + extra && Math.abs(across) < s.wide / 2 + extra;
+  }
+
+  /** Removes everything. With `held`, also what players still had. */
+  clear(held: boolean): void {
+    const s = this.sim.state;
+    this.rains = [];
+    this.balloons.clear(); this.wait.clear();
+    s.turrets.clear(); s.crates.clear(); s.strikes.clear();
+    this.sim.solidsChanged();
+    if (!held) return;
+    s.nukeBy = ""; s.nukeT = 0;
+    for (const p of s.players.values()) { p.held = p.streak = p.uav = 0; p.boost = p.gold = false; }
+  }
+  /** Being splatted costs you your streak, but not what you still have to use. */
+  static lose(p: Player): void { p.streak = p.extra = 0; p.boost = p.gold = false; }
+
+  tick(dt: number): void {
+    const s = this.sim.state;
+    for (const p of s.players.values()) if (p.uav > 0) p.uav = Math.max(0, p.uav - dt);
+    if (s.nukeBy) this.stepNuke(dt);
+    if (s.phase !== "playing") return;
+    const gone = (owner: string) => !s.players.get(owner)?.inGame;
+    for (const [key, c] of [...s.crates]) this.stepCrate(key, c, dt);
+    for (const [key, t] of [...s.turrets]) if (gone(t.owner) || (t.life -= dt) <= 0) this.breakTurret(key); else this.stepTurret(key, t, dt);
+    for (const [key, a] of [...s.strikes]) this.stepStrike(key, a, dt);
+    this.rains = this.rains.filter((r) => !gone(r.owner) && this.stepRain(r, dt));
+  }
+
+  private stepCrate(key: string, c: Crate, dt: number): void {
+    const s = this.sim.state;
+    if (c.fall > 0) { c.fall = Math.max(0, c.fall - dt); return; }
+    if ((c.life -= dt) <= 0) { s.crates.delete(key); return; }
+    for (const [id, p] of s.players) {
+      if (!p.alive || Math.hypot(p.x - c.x, p.y - c.y) > 1.1 || Math.abs(p.z - c.z) > 1.3) continue;
+      p.boost = true;
+      p.extra = this.sim.content.weapons[p.b.weapon]?.kind === "lob" ? 1 : 0;
+      this.sim.fill(p);
+      s.crates.delete(key);
+      this.sim.emit({ k: "pickup", id, x: c.x, y: c.y, z: c.z, by: c.owner });
+      return;
+    }
+  }
+
+  private stepTurret(key: string, t: Turret, dt: number): void {
+    const { sim, S } = this, w = sim.content.weapons.sentry, owner = sim.state.players.get(t.owner)!, z = t.z + TURRET_EYE;
+    const wait = Math.max(0, (this.wait.get(key) ?? 0.6) - dt);
+    this.wait.set(key, wait);
+    if (!w) return;
+    let best: Player | null = null, dist = Math.min(S.sentryRange, w.range);
+    for (const p of sim.state.players.values()) {
+      if (!p.alive || p.shield > 0 || sim.sameTeam(owner, p)) continue;
+      const d = Math.hypot(p.x - t.x, p.y - t.y);
+      if (d < dist && this.sees(key, t.x, t.y, z, p.x, p.y, p.z + tallness(p) * 0.6)) { best = p; dist = d; }
+    }
+    if (!best) return;
+    const fly = dist / w.speed, x = best.x + best.mx * fly * 0.7 - t.x, y = best.y + best.my * fly * 0.7 - t.y, up = best.z + tallness(best) * 0.6 + (w.drop * sim.rules.ballDrop * fly * fly) / 2 - z;
+    const want = Math.atan2(y, x), turn = Math.atan2(Math.sin(want - t.aim), Math.cos(want - t.aim)), step = S.sentryTurn * dt;
+    t.aim += Math.max(-step, Math.min(step, turn));
+    t.pitch = Math.atan2(up, Math.hypot(x, y));
+    if (Math.abs(turn) > 0.12 || wait > 0) return;
+    // One hit takes you out in realistic modes, so it shoots slowly and wildly there.
+    this.wait.set(key, 1 / (w.fireRate * (sim.mode.oneHit ? 0.2 : 1)));
+    sim.shoot(t.owner, "sentry", w, t.x + Math.cos(t.aim) * 0.6, t.y + Math.sin(t.aim) * 0.6, z, t.aim, t.pitch, w.spread * (sim.mode.oneHit ? 3 : 1));
+    sim.emit({ k: "turret", x: t.x, y: t.y, z });
+  }
+  /** Its own shape does not block its view. */
+  private sees(key: string, x: number, y: number, z: number, tx: number, ty: number, tz: number): boolean {
+    return !castRay(this.sim.solids().filter((o) => o.id !== key), x, y, z, tx - x, ty - y, tz - z);
+  }
+  hitTurret(key: string, damage: number, by: string): void {
+    const t = this.sim.state.turrets.get(key), from = this.sim.state.players.get(by), owner = t && this.sim.state.players.get(t.owner);
+    if (!t || (from && owner && this.sim.sameTeam(from, owner) && !this.sim.mode.friendlyFire)) return;
+    if ((t.hp -= damage) <= 0) this.breakTurret(key);
+  }
+  breakTurret(key: string): void {
+    const t = this.sim.state.turrets.get(key);
+    if (!t) return;
+    this.sim.state.turrets.delete(key);
+    this.wait.delete(key);
+    this.sim.solidsChanged();
+    this.sim.emit({ k: "break", x: t.x, y: t.y, z: t.z + 0.6 });
+  }
+
+  /** Lets paint fall from the sky. What is above you protects you. */
+  private fall(owner: string, weapon: string, x: number, y: number): void {
+    const f = this.sim.field, w = this.sim.content.weapons[weapon];
+    if (w && Math.abs(x) < f.hx && Math.abs(y) < f.hy) this.sim.shoot(owner, weapon, w, x, y, 24, 0, -Math.PI / 2);
+  }
+  private stepStrike(key: string, a: Strike, dt: number): void {
+    a.t -= dt;
+    if (a.t > 0) return;
+    const { S, sim } = this, total = Math.round(S.strikeBalloons), done = this.balloons.get(key) ?? total, due = Math.min(total, Math.ceil((-a.t / 1.2) * total));
+    for (let i = done; i < due; i++) {
+      const u = (total > 1 ? i / (total - 1) - 0.5 : 0) * a.len, v = (sim.rng() - 0.5) * a.wide;
+      this.fall(a.owner, "strike", a.x + Math.cos(a.a) * u - Math.sin(a.a) * v, a.y + Math.sin(a.a) * u + Math.cos(a.a) * v);
+    }
+    this.balloons.set(key, due);
+    // Stay until the last one has landed, so that the warning does too.
+    if (a.t < -2.2) { sim.state.strikes.delete(key); this.balloons.delete(key); }
+  }
+  private stepRain(r: { owner: string; left: number; next: number }, dt: number): boolean {
+    const { sim, S } = this, f = sim.field, owner = sim.state.players.get(r.owner)!;
+    r.left -= dt;
+    for (r.next -= dt; r.next <= 0; r.next += 1 / (S.rainRate * (sim.mode.oneHit ? 0.5 : 1))) {
+      const foes = [...sim.state.players.values()].filter((p) => p.alive && !sim.sameTeam(owner, p)), near = foes.length && sim.rng() < 0.4 ? foes[Math.floor(sim.rng() * foes.length)] : null;
+      this.fall(r.owner, "rain", near ? near.x + (sim.rng() - 0.5) * 9 : (sim.rng() * 2 - 1) * f.hx, near ? near.y + (sim.rng() - 0.5) * 9 : (sim.rng() * 2 - 1) * f.hy);
+    }
+    return r.left > 0;
+  }
+
+  // ---------------------------------------------------------------- the nuke
+
+  /** Until it lands nobody else can win any more. See Match.forced. */
+  forced(): string | undefined {
+    const s = this.sim.state;
+    return !s.nukeBy ? undefined : s.nukeT < this.S.nukeDelay ? "" : s.nukeBy;
+  }
+  private stepNuke(dt: number): void {
+    const s = this.sim.state, before = s.nukeT, delay = this.S.nukeDelay;
+    // Whoever called it has left before it landed.
+    if (before < delay && !s.players.get(s.nukeBy)?.inGame) { s.nukeBy = ""; s.nukeT = 0; return; }
+    s.nukeT += dt;
+    if (before < delay && s.nukeT >= delay) this.blast();
+    // Free play has no winner, so it just goes on.
+    if (this.sim.mode.winBy === "none" && s.nukeT > delay + NUKE_SHOW) { s.nukeBy = ""; s.nukeT = 0; }
+  }
+  private blast(): void {
+    const { sim } = this, s = sim.state, winner = s.players.get(s.nukeBy)!;
+    this.clear(false);
+    sim.clearShots();
+    if (!winner.alive) sim.spawn(s.nukeBy);
+    for (const p of s.players.values()) {
+      if (!p.alive || sim.sameTeam(winner, p)) continue;
+      const d = Math.hypot(p.x, p.y) || 1;
+      Object.assign(p, { vx: (p.x / d) * 24, vy: (p.y / d) * 24, vz: 15 + sim.rng() * 5, air: 0.1 });
+    }
+    sim.emit({ k: "nuke", id: s.nukeBy });
+  }
+}
+/** Seconds that everybody watches the cloud and the winner. */
+export const NUKE_SHOW = 9;

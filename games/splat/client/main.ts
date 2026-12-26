@@ -5,14 +5,14 @@ import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { UNIT, fieldOf } from "../level.ts";
 import { store } from "../library.ts";
-import { bunkerSolid, stepPlayer, type Mover, type MoveWorld } from "../move.ts";
+import { placedSolids, stepPlayer, type BunkerSolid, type Mover, type MoveWorld } from "../move.ts";
 import { Input, PREDICTED, type Command, type Fx, type PaintState, type Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { Controls, Looker } from "./controls.ts";
 import { canvasTexture } from "./field.ts";
 import { PaintHud } from "./hud.ts";
 import { initWet } from "./sounds.ts";
-import { Touch } from "./touch.ts";
+import { best, Touch } from "./touch.ts";
 import { PaintView, type Place } from "./view.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { el } from "../../../core/client/dom.ts";
@@ -25,6 +25,7 @@ const look = new Looker(), view = new PaintView(canvas), controls = new Controls
 look.sensitivity = Number(saved("sensitivity")) || 1;
 view.third = saved("camera") === "third";
 view.setMobile(touch.active);
+let hud!: PaintHud;
 let content: Content | null = null, wasAlive = false;
 
 const blots = [0, 1, 2].map(() => canvasTexture(128, (g, s) => {
@@ -62,18 +63,40 @@ cameraName();
 
 controls.toggleCrouch = saved("crouch") === "toggle";
 const crouch = el("button", { onclick: () => { controls.toggleCrouch = !controls.toggleCrouch; controls.stand(); save("crouch", controls.toggleCrouch ? "toggle" : "hold"); crouchName(); crouch.blur(); } });
-const crouchName = () => { crouch.textContent = controls.toggleCrouch ? "Crouch (C): press to switch" : "Crouch (C): hold"; };
+const crouchName = () => { crouch.textContent = controls.toggleCrouch ? "Crouch: press to switch" : "Crouch: hold"; };
 crouchName();
+controls.crouchKey = saved("crouchKey") === "C" ? "C" : "Ctrl";
+const crouchKey = el("button", { onclick: () => { controls.crouchKey = controls.crouchKey === "C" ? "Ctrl" : "C"; controls.stand(); save("crouchKey", controls.crouchKey); keyName(); crouchKey.blur(); } });
+const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey}`; hud?.setCrouchKey(controls.crouchKey); };
+// Only in full screen may a page keep Ctrl and W for itself, and only in some browsers and on a safe address such as localhost.
+const full = el("button", { onclick: async () => {
+  full.blur();
+  if (document.fullscreenElement) return void document.exitFullscreen();
+  try {
+    await document.documentElement.requestFullscreen();
+    await (navigator as { keyboard?: { lock?(keys: string[]): Promise<void> } }).keyboard?.lock?.(["KeyW", "KeyT", "KeyN"]);
+  } catch { /* not supported */ }
+} });
+const fullName = () => { full.textContent = document.fullscreenElement ? "Leave full screen" : "Full screen"; };
+document.addEventListener("fullscreenchange", fullName);
+fullName();
 let showFps = saved("fps") !== "off";
 const fps = el("button", { onclick: () => { swapFps(); fps.blur(); } });
 const fpsName = () => { fps.textContent = showFps ? "Framerate (F): shown" : "Framerate (F): hidden"; };
 function swapFps(): void { showFps = !showFps; save("fps", showFps ? "on" : "off"); fpsName(); }
 fpsName();
+let soft = (saved("flash") || (matchMedia("(prefers-reduced-motion: reduce)").matches ? "soft" : "full")) === "soft";
+const flash = el("button", { onclick: () => { soft = !soft; save("flash", soft ? "soft" : "full"); flashName(); flash.blur(); } });
+const flashName = () => { flash.textContent = soft ? "Bright flashes: soft" : "Bright flashes: full"; };
+flashName();
+// For the whole match, so only for whoever may change the match.
+const streaks = el("button", { onclick: () => { session.console.edit({ op: "set", group: "streaks", id: "main", key: "on", value: !content!.streaks.main.on }); streaks.blur(); } });
 
-const hud = new PaintHud(() => { menu.open = true; });
+hud = new PaintHud(() => { menu.open = true; });
+keyName();
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle(), style: () => {},
-}, { game: "splat", points: "splats", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, camera, crouch, fps] });
+}, { game: "splat", points: "splats", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, camera, crouch, crouchKey, full, fps, flash, streaks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active) controls.lock(); }
@@ -112,7 +135,7 @@ const world: MoveWorld = {
   get hy() { return field().hy; },
   solids: () => solids,
 };
-let solids: ReturnType<typeof bunkerSolid>[] = [], mine: any = null, last = performance.now();
+let solids: BunkerSolid[] = [], mine: any = null, last = performance.now();
 const pos = (id: string, p: Player): Place => {
   const at = { x: predict.value(p, "x"), y: predict.value(p, "y"), z: predict.value(p, "z") };
   return id === me && p.alive ? { ...at, aim: view.aim.yaw, pitch: view.aim.pitch } : { ...at, aim: p.aim, pitch: p.pitch };
@@ -131,7 +154,7 @@ function frame(now: number): void {
   if (!self.alive && wasAlive) { controls.stand(); touch.stand(); }
   wasAlive = self.alive;
 
-  solids = [...field().solids, ...[...state.barriers].map(([id, b]) => bunkerSolid(b, id))];
+  solids = [...field().solids, ...placedSolids(state)];
   mine ??= predict.reconciler(self, {
     input, fields: PREDICTED, smoothMs: 50, snap: 3,
     step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, content!.classes[self.cls] ?? Object.values(content!.classes)[0], world, ctx.dt),
@@ -148,13 +171,18 @@ function frame(now: number): void {
     d.aim = Math.fround(view.third ? view.aim.yaw : look.yaw);
     d.pitch = Math.fround(view.third ? view.aim.pitch : look.pitch);
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
+    d.use = busy ? 0 : touch.active ? (touch.down("use") ? best(self.held) : 0) : [1, 2, 3].find((n) => controls.down(`use${n}`)) ?? 0;
     input.send();
     controls.used();
     touch.used();
   }
 
+  streaks.hidden = !self.host && !state.openAdmin;
+  const streaksText = `Kill streaks for everyone: ${content!.streaks.main.on ? "on" : "off"}`;
+  if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
   menu.update(state as never, content as unknown as MenuContent, me, "modern");
   view.update(state, content!, me, pos, look, dt, state.phase === "lobby" || !self.inGame);
+  hud.nuke(state, content!, view.stage, soft, blots);
   hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen());
 }
 requestAnimationFrame(frame);

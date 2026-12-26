@@ -84,6 +84,37 @@ export const SPEC = {
     barrierHeight: num(1.25, 0.4, 4),
     barrierDistance: num(1.5, 0.8, 5),
   },
+  streaks: {
+    on: bool(true, "Kill streaks in the modes that use them"),
+    uavAt: num(3, 0, 100, "Splats in one life. 0 = never"),
+    uavTime: num(8, 1, 60),
+    uavEvery: num(2, 0.1, 10, "Seconds between looks at where enemies are"),
+    dropAt: num(5, 0, 100, "Splats in one life. 0 = never"),
+    dropReload: num(0.6, 0.1, 1, "Multiplies the reload time"),
+    dropMagazine: num(1.5, 1, 4, "Multiplies the magazine, for classes without a grenade"),
+    dropFall: num(3, 0, 10, "Seconds until the crate lands"),
+    dropLife: num(20, 1, 120),
+    sentryAt: num(7, 0, 100, "Splats in one life. 0 = never"),
+    sentryTime: num(25, 1, 120),
+    sentryHealth: num(120, 1, 1000),
+    sentryRange: num(18, 2, 60),
+    sentryTurn: num(4, 0.5, 30, "Radians per second"),
+    strikeAt: num(10, 0, 100, "Splats in one life. 0 = never"),
+    strikeDelay: num(1.8, 0, 10, "Seconds of warning"),
+    strikeLength: num(24, 2, 60),
+    strikeWidth: num(5, 0, 20),
+    strikeBalloons: num(22, 1, 40),
+    rainAt: num(12, 0, 100, "Splats in one life. 0 = never"),
+    rainTime: num(10, 1, 60),
+    rainRate: num(12, 1, 40, "Drops per second"),
+    goldAt: num(15, 0, 100, "Splats in one life. 0 = never"),
+    goldRate: num(1.5, 1, 4, "Multiplies the fire rate"),
+    nukeAt: num(20, 0, 100, "Splats in one life. 0 = never"),
+    nukeDelay: num(7, 3, 20, "Seconds until it lands"),
+    botNukes: bool(false, "Bots can win with a nuke too"),
+    shutdownAt: num(10, 0, 100, "Ending a streak this long gives extra points. 0 = never"),
+    shutdownBonus: num(2, 0, 20),
+  },
   skins: SKIN_FIELDS,
   levels: {
     name: text("New field"),
@@ -101,6 +132,7 @@ export const SPEC = {
     koTarget: num(15, 1, 100, "Splats needed when winning by kos"),
     timeLimit: num(0, 0, 900, "0 = no limit. Most splats wins"),
     oneHit: bool(false, "Real paintball: one hit and you are out"),
+    streaks: bool(false, "Rewards for splats in one life"),
     respawnDelay: num(0, 0, 30, "Seconds until you come back. 0 = the usual time from World"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
@@ -112,4 +144,4 @@ export type WeaponDef = Entry<"weapons">;
 export type ClassDef = Entry<"classes">;
 export type LevelDef = Entry<"levels">;
 export type ModeDef = Entry<"modes">;
-export const SINGLES: readonly Group[] = ["world", "view"];
+export const SINGLES: readonly Group[] = ["world", "view", "streaks"];

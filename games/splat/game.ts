@@ -7,7 +7,7 @@ import { PaintSim } from "./sim.ts";
 export default defineGame({
   store, bots: 5,
   input: Input,
-  sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], pitch: [-1.6, 1.6] },
+  sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], pitch: [-1.6, 1.6], use: [0, 3] },
   idle: IDLE,
   cosmetic: /^(name|\w+Color)$/,
   create: (opts) => new PaintSim(opts),

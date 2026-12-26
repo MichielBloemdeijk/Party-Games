@@ -44,3 +44,34 @@ body.touch #hint { display: none; }
 #menu .mid { overflow-x: hidden; }
 #menu .join strong { font-size: 16px; overflow-wrap: anywhere; }
 #banner small { color: #fff; text-shadow: 0 1px 4px #000c; }
+/* Kill streaks */
+#news { position: absolute; top: calc(11% + 92px); width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 18px; font-weight: 700; text-shadow: 0 1px 4px #000c; }
+#news div { padding: 3px 12px; border-radius: 7px; background: var(--bg); animation: news 3.2s forwards; }
+#news kbd { font: inherit; color: var(--accent); }
+@keyframes news { 0% { opacity: 0; scale: 1.25; } 6% { opacity: 1; scale: 1; } 85% { opacity: 1; } 100% { opacity: 0; } }
+#streak { position: absolute; left: 12px; top: 50%; translate: 0 -50%; padding: 7px 10px; border-radius: 8px; background: var(--bg); font-size: 12px; color: var(--dim); }
+#streak > b { display: block; color: var(--text); font-size: 14px; margin-bottom: 3px; }
+#streak i { display: inline-block; width: 22px; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; }
+#streak .got { color: #57c96b; } #streak .next { color: var(--text); font-weight: 700; } #streak .big { color: #ff7a5c; font-weight: 700; }
+#uav { position: absolute; top: 34px; left: 50%; translate: -50% 0; padding: 2px 10px; border-radius: 6px; background: #57c96b; color: #06210c; font-size: 12px; font-weight: 800; }
+.ping { position: absolute; left: 0; top: 0; }
+.ping::before { content: ""; position: absolute; width: 14px; height: 14px; margin: -7px; rotate: 45deg; border: 3px solid currentColor; background: #0006; box-shadow: 0 0 0 1px #fff8; }
+.slot.reward { border-color: #ffcf33; }
+.act.use { right: calc(var(--right) + 176px); bottom: calc(var(--bottom) + 146px); font-size: 11px; border-color: #ffcf33; }
+body.touch #streak { display: none; }
+body.touch #news { top: calc(11% + 60px); font-size: 14px; }
+/* The nuke */
+body.nuke #info { display: none; }
+body.nuke #news { top: calc(11% + 116px); }
+body.nuke #banner { color: #fff; font-size: 54px; animation: alarm .5s infinite alternate; }
+body.nuke #hud::before { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 160px #ff2020aa; }
+@keyframes alarm { to { text-shadow: 0 0 34px #ff2a2a, 0 3px 14px #000a; } }
+body.film #slots, body.film #health, body.film #cross, body.film #classes, body.film #info, body.film #streak, body.film #news, body.film #scores, body.film #plates, body.film #feed, body.film #goggles, body.film #hint, body.film #touch { display: none !important; }
+body.film #banner { font-size: 72px; }
+.flash { position: absolute; inset: 0; animation: flash 2.2s ease-out forwards; }
+@keyframes flash { 0%, 18% { opacity: var(--most); } 100% { opacity: 0; } }
+#drips { position: absolute; inset: 0; overflow: hidden; }
+.drip { position: absolute; top: -20px; height: 0; border-radius: 0 0 99px 99px; opacity: .92; animation: run 3.4s cubic-bezier(.3, .1, .4, 1) forwards; }
+@keyframes run { to { height: var(--long); } }
+.blot.slow { animation: blot 5.4s ease-in forwards; }
+@keyframes blot { 0% { opacity: 0; scale: .4; } 3% { opacity: .9; scale: 1; } 25% { opacity: .5; } 60%, 100% { opacity: 0; } }

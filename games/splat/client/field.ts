@@ -82,6 +82,8 @@ const T = { panel: panel(), stripes: stripes(), planks: planks(), net: net() };
 export class FieldMesh {
   readonly obj = new THREE.Group();
   private own: { dispose(): void }[] = [];
+  private paintable: { m: THREE.MeshLambertMaterial; from: THREE.Color }[] = [];
+  private painted = 0;
 
   constructor(f: Field, l: LevelDef) {
     const keep = <X extends { dispose(): void }>(x: X): X => { this.own.push(x); return x; };
@@ -91,7 +93,11 @@ export class FieldMesh {
       this.obj.add(mesh);
       return mesh;
     };
-    const mat = (color: THREE.ColorRepresentation, map: THREE.Texture | null = null) => keep(new THREE.MeshLambertMaterial({ color, map }));
+    const mat = (color: THREE.ColorRepresentation, map: THREE.Texture | null = null) => {
+      const m = keep(new THREE.MeshLambertMaterial({ color, map }));
+      this.paintable.push({ m, from: m.color.clone() });
+      return m;
+    };
     const looks = { block: mat(l.blockColor, T.panel), accent: mat(l.accentColor, T.stripes), crate: mat("#ffffff", T.planks) };
     for (const [look, m] of Object.entries(looks)) {
       const parts = f.solids.filter((s) => s.look === look).map((s) => { const g = shape(s); g.deleteAttribute("normal"); g.computeVertexNormals(); return g; });
@@ -143,6 +149,14 @@ export class FieldMesh {
       crowns.setColorAt(i, c.copy(ground).multiplyScalar(0.5).offsetHSL(0, 0.05, ((i * 13) % 10) / 160));
     });
     this.obj.add(crowns, trunks);
+  }
+
+  /** Covers everything in one colour. `k` from 0 (clean) to 1. */
+  cover(color: string, k: number): void {
+    if (k === this.painted) return;
+    this.painted = k;
+    const c = new THREE.Color(color);
+    this.paintable.forEach(({ m, from }, i) => m.color.copy(from).lerp(c.clone().offsetHSL(0, 0, ((i % 3) - 1) * 0.05), k * 0.8));
   }
 
   dispose(): void { for (const o of this.own) o.dispose(); }
