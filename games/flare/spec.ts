@@ -1,3 +1,4 @@
+import { MINDS, type MindId } from "./minds.ts";
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
 import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
@@ -17,12 +18,14 @@ export const SPEC = {
     mineCost: num(12, 1, 100, "Only next to your Capital or another mining world, along a lane"),
     mineRise: num(2, 0, 50, "Each mining world you own makes the next one this much more expensive"),
     mineYield: num(4, 0, 30),
-    shieldCost: num(15, 1, 100),
-    shieldDefence: num(2, 0, 4, "Protects its own system and the ones linked to it. Also stops flares"),
+    shieldCost: num(10, 1, 100),
+    shieldDefence: num(2, 0, 4, "Protects its own system and the ones around it. Also stops flares"),
+    shieldReach: num(2, 1, 3, "How many lanes away shields and fortresses protect your systems"),
     shieldUpkeep: num(1, 0, 20),
-    fortCost: num(35, 1, 200, "The strong shield. It can replace a normal one"),
+    fortCost: num(20, 1, 200, "The strong shield. It can replace a normal one"),
     fortDefence: num(3, 0, 4),
-    fortUpkeep: num(6, 0, 50),
+    fortUpkeep: num(2, 0, 50),
+    shieldsFall: bool(true, "Shields and fortresses are destroyed when their system is captured, like the towers in Antiyoy. Off = they work for the new owner"),
     gateCost: num(35, 1, 200, "Fleets can fly from your gates to other gates"),
     gateRise: num(10, 0, 100, "Each gate you own makes the next one this much more expensive"),
     gateUpkeep: num(6, 0, 50),
@@ -49,7 +52,8 @@ export const SPEC = {
     name: text("New difficulty"),
     blunder: num(0.1, 0, 1, "Chance to do something random instead of the best move"),
     laziness: num(0, 0, 1, "Chance to end the turn after each move"),
-    saving: num(1, 0, 5, "Turns of upkeep they keep in reserve"),
+    plans: num(1, 1, 40, "How many plans they compare each round, by guessing what their neighbours do. 1 = no looking ahead"),
+    mind: pick<MindId>("quick", Object.keys(MINDS) as MindId[], "What they care about, see minds.ts"),
   },
   levels: {
     name: text("New galaxy"),

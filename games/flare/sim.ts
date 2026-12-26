@@ -1,10 +1,13 @@
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { botOrder } from "./bots.ts";
+import { addOrder, merge, type Draft, type Layers } from "./drafts.ts";
+import { planAhead } from "./foresight.ts";
 import { defaultContent } from "./library.ts";
 import { AROUND, SIZE, buildGalaxy, isOpen, wedgeOf } from "./map.ts";
 import { relocate, resolve, type Claim } from "./resolve.ts";
 import { spread, stormAt } from "./storms.ts";
-import { BIT, BUILD, BUILDABLES, WRECK, budget, costOf, friends, isShip, isStorm, powerCache, reach, shielded, sites, type Improvement, type Order, type World } from "./rules.ts";
+import { BUILD, WRECK, budget, friends, isStorm, powerCache, shielded, type Order, type World } from "./rules.ts";
+import { MINDS } from "./minds.ts";
 import { FlareState, Player, type Fx, type Plan } from "./schema.ts";
 import type { Content } from "./spec.ts";
 import { rngFrom } from "../../core/shared/random.ts";
@@ -13,9 +16,8 @@ import { Slot } from "../../core/shared/schema.ts";
 const LAYERS = ["owners", "ships", "builds", "wrecks"] as const, PLANNED = [...LAYERS, "done"] as const;
 /** At least this many seconds between rounds, to see what happened. */
 const PAUSE = 1.6;
-type Layers = Record<(typeof PLANNED)[number], number[]>;
-/** What one empire is planning. Fleets that enter another system remember where they came from. */
-interface Draft extends Layers { energy: number; locked: boolean; from: Map<number, number>; log: { from: number; to: number }[]; history: (Layers & { energy: number; from: Map<number, number>; log: number })[]; wait: number; moves: number }
+/** What one empire is planning, with everything needed to undo and to show it. */
+interface Planning extends Draft { locked: boolean; log: { from: number; to: number }[]; history: (Layers & { energy: number; from: Map<number, number>; log: number })[]; wait: number; moves: number; /** What a bot that plans ahead has decided. */ decided?: Order[] }
 /** Seconds that the computer waits before it plays for somebody who left. A reload is quicker than that. */
 const AWAY_GRACE = 10;
 
@@ -29,10 +31,12 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   /** The galaxy as plain lists, because those are much faster to read than the synced ones. */
   land: number[] = Array(SIZE).fill(0);
   lanes: number[] = Array(SIZE).fill(0);
+  /** Who owned what when planning began. The same list until the next round, so bots can remember what they saw. */
+  private began: number[] = [];
   /** The galaxy has to be made again before the next tick. */
   private stale = true;
   /** By seat. */
-  private drafts = new Map<number, Draft>();
+  private drafts = new Map<number, Planning>();
   /** Empires of people who left or sit out, by seat. */
   private kept = new Map<string, number>();
   private away = new Map<string, number>();
@@ -57,12 +61,12 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   /** What everybody can see. Changes to this copy do not change the game. */
   get world(): World {
     const s = this.state;
-    return this.worldOf({ owners: [...s.owners], ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0) });
+    return this.worldOf({ owners: [...s.owners], ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0) }, [...s.owners]);
   }
-  worldOf(d: Layers): World {
+  worldOf(d: Layers, start = this.began): World {
     return {
       board: { land: this.land, lanes: this.lanes, owner: d.owners, ship: d.ships, done: d.done, build: d.builds, wreck: d.wrecks },
-      content: this.content, lit: this.state.lit, start: [...this.state.owners],
+      content: this.content, lit: this.state.lit, start,
       cls: (o) => this.empire(o)?.cls ?? "", team: (o) => (this.teams ? this.empire(o)?.team ?? 0 : 0),
     };
   }
@@ -70,7 +74,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   empire(owner: number): Player | undefined { return owner ? this.state.players.get(this.state.seats[owner - 1]) : undefined; }
   /** Is this seat planning now? */
   private plans(seat: number): boolean { return !!this.empire(seat + 1)?.alive && (this.mode.together || seat === this.state.turn); }
-  draftOf(id: string): Draft | undefined { return this.drafts.get(this.state.seats.indexOf(id)); }
+  draftOf(id: string): Planning | undefined { return this.drafts.get(this.state.seats.indexOf(id)); }
   active(p: Player): boolean { return p.alive; }
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
 
@@ -235,6 +239,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.clock = this.mode.turnTime;
     s.clock = Math.ceil(this.clock);
     this.age = 0;
+    this.began = [...s.owners];
     const base = this.world.board as unknown as { owner: number[]; ship: number[]; build: number[]; wreck: number[] };
     s.seats.forEach((id, n) => {
       const p = s.players.get(id);
@@ -292,12 +297,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       if (!p?.alive) continue;
       p.energy = d.energy;
       for (const m of d.log) this.emit({ k: "move", ...m, by: me });
-      for (let i = 0; i < SIZE; i++) {
-        if (d.owners[i] !== me) continue;
-        if (s.owners[i] !== me) { claims.push({ by: me, to: i, from: d.from.get(i)!, strength: d.ships[i] }); continue; }
-        if (isStorm(s.wrecks[i]) && !d.wrecks[i]) this.emit({ k: "salvage", at: i });
-        now.ships[i] = d.ships[i]; now.builds[i] = d.builds[i]; now.wrecks[i] = d.wrecks[i];
-      }
+      for (let i = 0; i < SIZE; i++) if (s.owners[i] === me && isStorm(s.wrecks[i]) && !d.wrecks[i]) this.emit({ k: "salvage", at: i });
+      claims.push(...merge(this.began, now, d, me));
     }
     const { gains, fallen, fx } = resolve(w, claims);
     for (const f of fx) this.emit(f);
@@ -355,40 +356,10 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       this.sync(id);
       return true;
     }
-    const w = this.worldOf(d), power = powerCache(w), ok = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < SIZE;
     const remember = () => d.history.push({ owners: [...d.owners], ships: [...d.ships], builds: [...d.builds], wrecks: [...d.wrecks], done: [...d.done], energy: d.energy, from: new Map(d.from), log: d.log.length });
-    /** A fleet from `from` arrives. */
-    const arrive = (from: number, to: number, strength: number, tired: boolean) => {
-      if (d.owners[to] !== me) { d.owners[to] = me; d.ships[to] = d.wrecks[to] = 0; d.builds[to] &= ~BUILD.CORE; d.from.set(to, from); tired = true; }
-      // Joining a fleet that has not moved yet leaves that fleet its move.
-      else if (d.ships[to]) tired = false;
-      // Clearing a storm in your own space pays at once, and takes the rest of the round.
-      if (isStorm(d.wrecks[to])) { d.energy += Math.round(this.content.world.main.stormReward); tired = true; }
-      d.wrecks[to] = 0;
-      d.ships[to] += strength;
-      if (tired) d.done[to] = 1;
-    };
-    if (o.k === "move") {
-      if (!ok(o.from) || !ok(o.to) || d.owners[o.from] !== me || !d.ships[o.from] || d.done[o.from] || !reach(w, o.from, power).has(o.to)) return false;
-      remember();
-      const strength = d.ships[o.from];
-      d.ships[o.from] = 0;
-      arrive(o.from, o.to, strength, true);
-      d.log.push({ from: o.from, to: o.to });
-      this.tell(id, "fx", [{ k: "move", from: o.from, to: o.to, by: me }] satisfies Fx[]);
-    } else if (o.k === "build") {
-      if (!BUILDABLES.includes(o.what) || !ok(o.at)) return false;
-      const cost = costOf(w, me, o.what), from = sites(w, me, o.what, power).get(o.at);
-      if (d.energy < cost || from === undefined) return false;
-      remember();
-      d.energy -= cost;
-      if (isShip(o.what)) arrive(from, o.at, Number(o.what[4]), false);
-      else {
-        d.builds[o.at] |= BIT[o.what as Improvement];
-        if (o.what === "fort") d.builds[o.at] &= ~BUILD.SHIELD;
-      }
-      this.tell(id, "fx", [{ k: "place", at: o.at, by: me }] satisfies Fx[]);
-    } else return false;
+    if (!addOrder(this.worldOf(d), d, me, o, remember)) return false;
+    if (o.k === "move") d.log.push({ from: o.from, to: o.to });
+    this.tell(id, "fx", [o.k === "move" ? { k: "move", from: o.from, to: o.to, by: me } : { k: "place", at: (o as { at: number }).at, by: me }] satisfies Fx[]);
     this.sync(id);
     return true;
   }
@@ -404,13 +375,21 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     if (this.stale || s.phase !== "playing" || !this.drafts.size) return;
     for (const [id, left] of this.away) if (left > 0) this.away.set(id, left - dt);
     const skill = this.content.bots[s.botLevel] ?? Object.values(this.content.bots)[0];
+    let busy = false;
     for (const [n, d] of this.drafts) {
       const id = s.seats[n], p = s.players.get(id);
       if (!p?.bot || d.locked || (this.away.get(id) ?? 0) > 0) continue;
       d.wait -= dt;
       if (d.wait > 0) continue;
       d.wait = 0.03;
-      const o = ++d.moves > 70 ? null : botOrder(this.worldOf(d), n + 1, d.energy, skill, this.rng, s.flareIn === 1 ? s.flareDir : -1);
+      if (skill.plans > 1 && !d.decided) {
+        // Planning ahead takes a while, so only one bot does it per tick.
+        if (busy) continue;
+        busy = true;
+        const start: Draft = { owners: this.began.slice(), ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0), energy: 0, from: new Map() };
+        d.decided = planAhead({ world: (x) => this.worldOf(x), start, energyOf: (o) => this.empire(o)?.energy ?? 0, danger: s.flareIn === 1 ? s.flareDir : -1, rng: this.rng }, d, n + 1, MINDS[skill.mind], Math.round(skill.plans));
+      }
+      const o = ++d.moves > 70 ? null : d.decided ? d.decided.shift() ?? null : botOrder(this.worldOf(d), n + 1, d.energy, skill, this.rng, s.flareIn === 1 ? s.flareDir : -1);
       if (!o || !this.order(id, o)) this.order(id, { k: "end" });
     }
     this.age += dt;

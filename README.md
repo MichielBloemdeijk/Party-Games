@@ -179,6 +179,7 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 - Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between systems.
 - Systems connected to your Capital earn energy. Each planet has room for one improvement, which then orbits the star: mining world, shield world, fortress world or hypergate.
 - The balance follows Antiyoy, and every difference needs a good reason. Fleets of strength 1 to 4 cost 10 to 40 and have an upkeep of 2, 6, 18 and 36, mining worlds only grow outwards from the Capital, and an empire that cannot pay loses all its fleets. Whoever loses their Capital loses all energy and gets a new Capital elsewhere, as long as they have two connected systems.
+- Shields and fortresses protect your systems up to 2 lanes away, cost 10 and 20, and are destroyed when captured. That is cheaper and wider than towers in Antiyoy, because a system has about 3 lanes and not 6 neighbours. With the original numbers, bots that built them won less.
 - Storms work like the trees in Antiyoy: they make a system worthless, spread to empty systems, and pay a little when a fleet clears them. Wrecks become storms after a round. The odds are in the settings under World.
 - Factions are off. Turn them on in the console under World.
 - Hypergates are expensive, and lead to every other gate, also those of enemies. Capturing one opens the network.
@@ -196,5 +197,21 @@ Click a fleet and then a marked system. 1-8 build, Z undo, Space next fleet, Ent
 | `games/flare/rules.ts` | Reach, protection, supplies and prices, shared by server, bots and screen |
 | `games/flare/resolve.ts` | What happens when all plans are carried out |
 | `games/flare/storms.ts` | How storms spread |
-| `games/flare/sim.ts`, `games/flare/bots.ts` | Planning, rounds, flares and winning, and the bots |
+| `games/flare/sim.ts`, `games/flare/drafts.ts` | Planning, rounds, flares and winning, and what an empire may do in its plan |
+| `games/flare/bots.ts`, `games/flare/minds.ts` | How bots choose their orders, and the numbers that decide what they care about |
+| `games/flare/foresight.ts` | How Expert bots compare plans by guessing what their neighbours do |
+| `games/flare/training/` | Bots playing each other without a screen, for [ratings and training](#training-the-bots) |
 | `games/flare/client/` | Models (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |
+
+### Training the bots
+
+Bots know only what every player can see, and get no extra energy. Easy, Medium and Hard make mistakes, each less often than the one before. Expert makes 12 plans every round, and picks the one that holds up best against what its neighbours are likely to do.
+
+| Command | What it does |
+|---|---|
+| `npm run bots` | Lets all levels play 1000 matches against each other and two older bots, and prints their ratings. Add a number for more matches |
+| `npm run bots tune quick 20` | Improves the numbers of a mind in `minds.ts` for 20 generations, and prints better ones. Nothing is saved |
+
+**Shields and fortresses.** The bots know how good Antiyoy players use towers: near the enemy before the attack comes, without overlap, on choke points and mining worlds (`grid` and the numbers below it in `minds.ts`). Expert bots that do this win about 6 out of 10 matches against the same bots without it. `training/versus.ts` compares two bots, also with other rules.
+
+200 points of difference means that the stronger one wins 3 out of 4 duels. Rate the bots again after changing the rules.

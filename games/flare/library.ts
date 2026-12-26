@@ -21,10 +21,12 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     sunborn: { name: "Voidborn", about: "2 extra energy from systems lit by a flare", flareEnergy: 2 },
   },
   skins: SKINS,
+  // Every step wins clearly more often than the one before: check with `npm run bots`.
   bots: {
-    easy: { name: "Easy", blunder: 0.35, laziness: 0.18, saving: 3 },
-    medium: { name: "Medium", blunder: 0.12, laziness: 0.04, saving: 2 },
-    hard: { name: "Hard", blunder: 0, laziness: 0, saving: 1 },
+    easy: { name: "Easy", blunder: 0.3, laziness: 0.1 },
+    medium: { name: "Medium", blunder: 0.1, laziness: 0.03 },
+    hard: { name: "Hard", blunder: 0.03, laziness: 0 },
+    expert: { name: "Expert", blunder: 0, laziness: 0, plans: 12, mind: "planner" },
   },
   levels: {
     ember: { name: "Ember Disc" },

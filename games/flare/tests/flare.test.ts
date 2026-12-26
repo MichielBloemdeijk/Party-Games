@@ -187,10 +187,24 @@ test("mining worlds grow outwards from the Capital, along lanes", () => {
 test("a fortress world stops strength 3, and can replace a shield world", () => {
   const { sim, put, go } = duel(), build = (what: "shield" | "fort") => sim.order("ann", { k: "build", what, at: at(-4) }), fort = () => { const d = sim.draftOf("ann")!, w = sim.worldOf(d); return [d.builds[at(-4)], defence(w, at(-4), powerCache(w)(1)), budget(w, 1, powerCache(w)(1)).upkeep, d.energy]; };
   put(1, at(-4)); go();
-  expect([build("shield"), ...fort()]).toEqual([true, BUILD.SHIELD, 2, 1, 35]);
-  expect([build("fort"), ...fort()]).toEqual([true, BUILD.FORT, 3, 6, 0]);
+  expect([build("shield"), ...fort()]).toEqual([true, BUILD.SHIELD, 2, 1, 40]);
+  expect([build("fort"), ...fort()]).toEqual([true, BUILD.FORT, 3, 2, 20]);
   sim.draftOf("ann")!.energy = 99;
   expect([build("fort"), build("shield")]).toEqual([false, false]);
+});
+
+test("shields reach as far, and survive a capture, as the settings say", () => {
+  for (const [reach, falls] of [[1, false], [2, true]] as const) {
+    const { sim, s, put, go, end } = duel(), rules = sim.content.world.main;
+    rules.shieldReach = reach; rules.shieldsFall = falls;
+    for (let q = -4; q <= -1; q++) put(1, at(q), { build: q === -4 ? BUILD.SHIELD : 0 });
+    go();
+    expect([-3, -2, -1].map((q) => defence(sim.world, at(q), powerCache(sim.world)(1)))).toEqual(reach === 1 ? [2, 0, 0] : [2, 2, 0]);
+    put(2, at(-4, 1), { ship: 3 }); go();
+    expect(sim.order("bob", move(at(-4, 1), at(-4)))).toBe(true);
+    end();
+    expect([s.owners[at(-4)], s.builds[at(-4)] & BUILD.SHIELD]).toEqual([2, falls ? 0 : BUILD.SHIELD]);
+  }
 });
 
 test("factions only count when they are on", () => {

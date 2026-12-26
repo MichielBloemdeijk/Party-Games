@@ -57,7 +57,7 @@ export function resolve(w: World, claims: readonly Claim[]): Outcome {
       b.owner[c.to] = c.by;
       b.ship[c.to] = c.strength;
       // Improvements stay on their planets and work for the new owner.
-      b.build[c.to] &= ~BUILD.CORE;
+      b.build[c.to] &= ~(BUILD.CORE | (old && w.content.world.main.shieldsFall ? BUILD.SHIELD | BUILD.FORT : 0));
     }
   }
   for (const c of open) { back.add(c); fx.push({ k: "clash", at: c.to }); }

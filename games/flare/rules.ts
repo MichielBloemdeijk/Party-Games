@@ -41,7 +41,8 @@ const EQUAL = { rangeBonus: 0, industryDiscount: 0, shieldBonus: 0, raidEnergy: 
 export const faction = (w: World, owner: number) => (w.content.world.main.factions ? w.content.classes[w.cls(owner)] ?? Object.values(w.content.classes)[0] : EQUAL);
 export const friends = (w: World, a: number, b: number) => a === b || (a > 0 && b > 0 && w.team(a) > 0 && w.team(a) === w.team(b));
 /** The systems at the other end of the hyperspace lanes. */
-export const linked = (b: Board, i: number): number[] => AROUND[i].filter((_, k) => (b.lanes[i] >> k) & 1);
+export const linked = (b: Board, i: number): readonly number[] => (LINKS[i * 64 + b.lanes[i]] ??= AROUND[i].filter((_, k) => (b.lanes[i] >> k) & 1));
+const LINKS: (readonly number[] | undefined)[] = [];
 /** Planets without an improvement. */
 export function freePlanets(b: Board, i: number): number {
   let used = 0;
@@ -67,6 +68,12 @@ export function region(b: Board, from: number): Set<number> {
   return on;
 }
 
+/** Your systems that a shield or fortress here protects, and the other way around: where one can stand to protect this system. */
+export function covered(w: World, i: number): readonly number[] {
+  const b = w.board, reach = w.content.world.main.shieldReach, out = [i];
+  for (let n = 0, from = 0; n < reach; n++) for (const end = out.length; from < end; from++) for (const j of linked(b, out[from])) if (b.owner[j] === b.owner[i] && !out.includes(j)) out.push(j);
+  return out;
+}
 /** How well a system is protected. A fleet needs more strength than this. */
 export function defence(w: World, i: number, power: Set<number>): number {
   const b = w.board, owner = b.owner[i], rules = w.content.world.main;
@@ -76,15 +83,23 @@ export function defence(w: World, i: number, power: Set<number>): number {
     if (b.owner[j] !== owner) continue;
     d = Math.max(d, b.ship[j]);
     if (b.build[j] & BUILD.CORE) d = Math.max(d, rules.coreDefence);
-    if (b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j)) d = Math.max(d, (b.build[j] & BUILD.FORT ? rules.fortDefence : rules.shieldDefence) + faction(w, owner).shieldBonus);
   }
+  for (const j of covered(w, i)) if (b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j)) d = Math.max(d, (b.build[j] & BUILD.FORT ? rules.fortDefence : rules.shieldDefence) + faction(w, owner).shieldBonus);
   return d + (d && b.land[i] === LAND.NEBULA ? rules.nebulaDefence : 0);
+}
+/** The protection of a system without counting fleets. */
+export function standing(w: World, i: number, power: ReadonlySet<number>): number {
+  const b = w.board, rules = w.content.world.main;
+  let d = 0;
+  for (const j of [i, ...linked(b, i)]) if (b.owner[j] === b.owner[i] && b.build[j] & BUILD.CORE) d = Math.max(d, rules.coreDefence);
+  for (const j of covered(w, i)) if (b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j)) d = Math.max(d, b.build[j] & BUILD.FORT ? rules.fortDefence : rules.shieldDefence);
+  return d;
 }
 /** The strongest fleet can break through anything. */
 export const beats = (strength: number, def: number) => strength > def || strength >= MAX_SHIP;
 export function shielded(w: World, i: number, power: Set<number>): boolean {
   const b = w.board;
-  return [i, ...linked(b, i)].some((j) => b.owner[j] === b.owner[i] && b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j));
+  return covered(w, i).some((j) => b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j));
 }
 
 /** Supplied systems per owner, computed once per position. */
@@ -102,7 +117,7 @@ export function reach(w: World, from: number, power: Power): Map<number, number>
   for (const i of queue) {
     const n = steps.get(i)! + 1;
     if (n > range) continue;
-    const next = linked(b, i);
+    const next = [...linked(b, i)];
     if (b.build[i] & BUILD.GATE && w.start[i] === me) for (let j = 0; j < SIZE; j++) if (b.build[j] & BUILD.GATE && (w.start[j] === me || w.content.world.main.gatesShared)) next.push(j);
     for (const j of next) {
       if (steps.has(j) || !isOpen(b.land[j])) continue;

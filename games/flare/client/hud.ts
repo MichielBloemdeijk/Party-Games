@@ -24,7 +24,7 @@ export class FlareHud {
         "Systems connected to your Capital earn energy each round. Fleets, shields and gates cost upkeep.",
         "Click a fleet, then a marked system. Fleets cross your own space and can enter one new system.",
         "Fly two fleets together to join them, to at most strength 4.",
-        "Each planet has room for one improvement. Mining worlds earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mining world. Shield and fortress worlds protect their own system and the ones linked to it.",
+        "Each planet has room for one improvement. Mining worlds earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mining world. Shield and fortress worlds protect their own system and the ones around it.",
         "Capture a Capital and that empire loses all its energy. Its Capital moves to a random system. An empire without two connected systems is out.",
         "Hypergates are expensive, but fleets fly from your gate to any other gate in one step. Whoever captures a gate can use the network too, so protect them."),
       el("h2", {}, "Everybody moves at once"),
@@ -79,9 +79,10 @@ export class FlareHud {
     this.part("bar", [active, you, money, costs, together, w.content.ships], () => {
       const wallet = el("div", { className: "wallet" + (left < 0 ? " low" : "") }, el("b", {}, `${you.energy}`), el("span", {}, `${signed(money.net)} next round`), el("small", {}, left < 0 ? "You will lose all your fleets!" : `${money.income} earned, ${money.upkeep} upkeep`));
       const r = w.content.world.main;
+      const area = r.shieldReach > 1 ? `your systems up to ${r.shieldReach} lanes away` : "linked systems";
       const items = BUILDABLES.map((b, i) => {
         const strength = isShip(b) ? Number(b[4]) : 0, def = strength ? shipDef(w.content, strength) : null;
-        const note = def ? `Strength ${strength}, range ${def.range}, upkeep ${def.upkeep}` : b === "mine" ? `Earns ${r.mineYield} per round. Needs a lane to your Capital or another mining world` : b === "shield" ? `Protects linked systems with ${r.shieldDefence} against fleets, upkeep ${r.shieldUpkeep}` : b === "fort" ? `Protects linked systems with ${r.fortDefence}, upkeep ${r.fortUpkeep}. Can replace a shield world` : `Fleets jump to any other gate, also those of enemies, and they to yours. Supplies jump between your own. Upkeep ${r.gateUpkeep}`;
+        const note = def ? `Strength ${strength}, range ${def.range}, upkeep ${def.upkeep}` : b === "mine" ? `Earns ${r.mineYield} per round. Needs a lane to your Capital or another mining world` : b === "shield" ? `Protects ${area} with ${r.shieldDefence} against fleets, upkeep ${r.shieldUpkeep}` : b === "fort" ? `Protects ${area} with ${r.fortDefence}, upkeep ${r.fortUpkeep}. Can replace a shield world` : `Fleets jump to any other gate, also those of enemies, and they to yours. Supplies jump between your own. Upkeep ${r.gateUpkeep}`;
         return el("button", { className: "item" + (b === you.chosen ? " on" : ""), disabled: !active || you.energy < costs[i], title: `${note} (${i + 1})`, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.choose(b); } },
           el("em", {}, strength ? "▲".repeat(strength) : ICONS[b as Improvement]), el("b", {}, def?.name ?? NAMES[b as Improvement]), el("span", {}, String(costs[i])));
       });
