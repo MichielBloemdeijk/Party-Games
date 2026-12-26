@@ -1,0 +1,20 @@
+# For AI agents
+
+Party games for a local network: a Node server, and browsers as clients. The [README](README.md) says what is where, and [CONTRIBUTING.md](CONTRIBUTING.md) how to add a game.
+
+**Where your change belongs**
+- A change to one game stays in `games/<id>/`. Games never import each other, and `core/` never imports a game. A test guards this.
+- Change `core/` only when every game needs it. Keep that in its own commit, and check all games.
+- The rules (`games/<id>/*.ts`, `core/shared/`) have no graphics, networking, clock or `Math.random`: use `this.rng` and the `dt` you get.
+- Numbers that decide how a game feels go in `spec.ts`, not in the code.
+
+**Working next to others**
+- Somebody else may be working in the same folder. Look at `git status` first, and never undo or commit changes that are not yours.
+- For anything bigger, use your own copy: `git worktree add ../party-<name> -b <name>`, then `npm install` and `npm run setup` there.
+- `npm run dev <id>` takes a free port and prints it. Only stop servers that you started.
+- Pages opened with `?as=ann` and `?as=bob` are different players, so you can test with several people on one computer.
+
+**Before you say it is done**
+- Run `npm run typecheck` and `npm test`. That includes opening every game in a real browser, with pictures in `test-results/`. Look at them after a visual change.
+- `reference.json` fails when the rules play differently. Did you mean to? Then run `npm run record <id>` and commit it. If not, you broke something.
+- Update the README when players or developers will notice the change.

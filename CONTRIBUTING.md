@@ -23,7 +23,7 @@ On Windows, the `Start ....bat` files play the finished build. On Mac and Linux,
 1. Start from the latest version: `git switch main`, then `git pull`.
 2. Make a branch: `git switch -c my-change`.
 3. Make the change, and try it in the browser.
-4. Check it: `npm run typecheck` and `npm test`.
+4. Check it: `npm run typecheck` and `npm test`. The tests also open every game in your Edge or Chrome, and put pictures in `test-results/`.
 5. Commit, then `git push -u origin my-change`, and open a pull request on GitHub. Say what changes for players. A screenshot helps for anything you can see.
 
 GitHub runs the same checks on every pull request. Small pull requests are easier to review than big ones.
@@ -49,5 +49,7 @@ Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for exampl
 4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it.
 5. `port.ts` with the reference match. `npm run record <folder>` records it.
 6. `tests/`, and a section in the README.
+
+The shared tests then check your game by themselves: twelve people fit in every level, a match ends with a result, and the page opens and starts without errors.
 
 Making a version of a game in another engine? See [docs/porting.md](docs/porting.md).

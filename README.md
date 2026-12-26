@@ -13,6 +13,10 @@ Each game has its own lobby, and all can be played at the same time. The buttons
 Each game also has its own host, who picks the level, mode and bots, starts matches and has the console (T). The first person there is the host. When the host leaves, somebody else in that game takes over. Whoever plays on the PC that runs the server can always press Take back host in the menu; it never happens by itself, except after a reload or lost connection of a few seconds.
 Someone who joins during a match can set up in the menu and then press Join match.
 
+Up to 12 people fit in each game, and bots make room for them. You stay the same player in all games, also after closing the browser. If your connection drops during a match, you stay in it for 15 seconds and carry on where you were. After that you still get your score back, as long as the match lasts. In Flare the computer plays for you until you return.
+
+To be the same player on another device, open **Play on another device** under your name and type the code there. Do this too when the address of the games changes, because browsers remember you per address.
+
 ## Developing
 
 ```powershell
@@ -25,7 +29,7 @@ Play at http://localhost:5173 (the games are at `/crumble`, `/splat` and `/flare
 |---|---|
 | `npm run dev flare` | Runs only Flare. Every copy takes the next free port and shows its address, so several people or agents can work side by side |
 | `npm run restart flare` | Builds Flare again and restarts it in a running `npm start`, while the other games play on |
-| `npm test`, `npm run typecheck` | All checks |
+| `npm test`, `npm run typecheck` | All checks. Pictures of every game end up in `test-results/` |
 | `npm run record` | Records the reference matches again, after a deliberate change to the rules |
 | `npm run export` | Settings, levels and network format as JSON, [for other engines](docs/porting.md) |
 
@@ -33,6 +37,28 @@ Two copies of the same game in the same folder save console edits to the same fi
 Node 26 is installed inside the project. For a fresh install, run `npm install` and then `npm run setup`, which works with older Node versions too. `Start Crumble.bat` does this by itself.
 
 Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, share a change and add a game.
+
+## The best way to work on this
+
+- **One person or agent per game, or per part of the core.** Games can't touch each other, so this gives the fewest conflicts.
+- **One branch and one folder per task**, with `git worktree`. Every copy runs on its own port.
+- **Small pull requests**, with changes to `core/` separate from changes to a game. Agree on changes to `core/` first, because everybody uses it.
+- **Rules first, then the screen.** Rules can be tested and tuned with bots in seconds, long before there is anything to see.
+- **Let the feature shape the core.** Move something to `core/` when a second game needs it, not before.
+- **Test as several people:** open `/crumble?as=ann` and `/crumble?as=bob`. Every `?as=` name is its own player.
+- **`npm test` before every push.** It plays the rules, joins with ten people over the network, and opens every game in the Edge or Chrome on your PC.
+
+AI agents find these rules in [AGENTS.md](AGENTS.md).
+
+## Planned
+
+In this order, because each step uses the one before. The groundwork is there: lasting players, and the result of every finished match.
+
+1. **Party mode.** A main game with single rounds of the other games in between. Needs a way to start a game from outside with a mode, time limit and players, to get the places back, and to move everybody to the next page. Starts small, with rounds of Crumble and Splat.
+2. **Leaderboards**, per game and mode, from the stored results. Matches with changed settings are marked, so they can be left out.
+3. **Achievements**, from results and from things that happen during a match.
+4. **More games.** The shared player still has two weapons, a dash and a barrier. Those become optional with the first game that is not about shooting.
+5. **Better graphics with Godot or Unreal, and Blender.** The server stays, and only the screen is made again, see [docs/porting.md](docs/porting.md). First a small test that joins a Flare lobby, which can be done at any time.
 
 ## Where things are
 
@@ -42,8 +68,9 @@ Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, share a
 |---|---|
 | `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons |
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
-| `core/server/room.ts` | Networking, hosts, permissions and saving |
-| `core/client/session.ts` | Joining a game and everything that then works the same |
+| `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
+| `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
+| `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
 | `core/client/` | Menu, console, characters, sounds, and the first page (`chooser.ts`) |
 
 Every game has the same parts:
@@ -69,6 +96,12 @@ Every game has the same parts:
 - **New behaviour** (homing shots, teleport, capture zones): add a setting for it in `spec.ts`, then its code in `sim.ts` or `move.ts`.
 
 Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.
+
+## Players and results
+
+Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).
+
+When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Not counted are Practice, matches that the host stops, and people who left or sit out at the end. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
 
 The next sections are about Crumble, so their paths are in `games/crumble/` unless they start with `core/`.
 
