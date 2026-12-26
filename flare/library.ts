@@ -14,11 +14,11 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     dreadnought: { name: "Dreadnought", cost: 46, upkeep: 21, range: 3 },
   },
   classes: {
-    nomads: { name: "Nomads", about: "Ships fly 1 sector further", rangeBonus: 1 },
-    miners: { name: "Deep Miners", about: "Extractors cost 30% less", extractorDiscount: 0.3 },
+    nomads: { name: "Nomads", about: "Fleets fly 1 lane further", rangeBonus: 1 },
+    miners: { name: "Guild", about: "Mining and trade worlds cost 30% less", industryDiscount: 0.3 },
     wardens: { name: "Wardens", about: "Shields protect 1 stronger", shieldBonus: 1 },
-    raiders: { name: "Raiders", about: "3 energy for every enemy sector taken", raidEnergy: 3 },
-    sunborn: { name: "Sunborn", about: "2 extra energy from sectors lit by a flare", flareEnergy: 2 },
+    raiders: { name: "Raiders", about: "3 energy for every enemy system taken", raidEnergy: 3 },
+    sunborn: { name: "Voidborn", about: "2 extra energy from systems lit by a flare", flareEnergy: 2 },
   },
   skins: CRUMBLE.skins,
   bots: {
@@ -27,18 +27,19 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     hard: { name: "Hard", blunder: 0, laziness: 0, saving: 1 },
   },
   levels: {
-    ember: { name: "Ember" },
-    maelstrom: { name: "Maelstrom", shape: "spiral", rings: 7, nebulas: 0.18, voids: 0.04, starColor: "#7fd4ff", skyColor: "#1f6fb8" },
-    beltway: { name: "Beltway", shape: "belts", rings: 7, asteroids: 0.12, voids: 0.05, starColor: "#ff6b4a", skyColor: "#a3324f" },
-    shoals: { name: "The Shoals", shape: "islands", rings: 7, asteroids: 0.08, nebulas: 0.16, starColor: "#c6a2ff", skyColor: "#14806f" },
-    skirmish: { name: "Close Quarters", rings: 5, voids: 0.05, asteroids: 0.14, star: 0, starColor: "#fff0c2", skyColor: "#8a4fd0" },
+    ember: { name: "Ember Disc" },
+    maelstrom: { name: "Maelstrom", shape: "spiral", rings: 7, giants: 0.18, voids: 0.04, lanes: 0.6, holeColor: "#7fd4ff", armColor: "#1f7fd0" },
+    beltway: { name: "Twin Rings", shape: "rings", rings: 7, voids: 0.05, holeColor: "#ff6b4a", armColor: "#c23a5c" },
+    shoals: { name: "The Shoals", shape: "clusters", rings: 7, nebulas: 0.14, giants: 0.16, lanes: 0.65, holeColor: "#c6a2ff", armColor: "#17a08a" },
+    skirmish: { name: "Narrow Lanes", rings: 5, voids: 0.05, nebulas: 0.14, lanes: 0.35, holeSize: 0, holeColor: "#fff0c2", armColor: "#a052d8" },
   },
   modes: {
     conquest: { name: "Last Empire" },
     expansion: { name: "Expansion", winBy: "kos" },
     alliance: { name: "Alliances", teams: 2 },
-    blitz: { name: "Blitz", winBy: "kos", koTarget: 40, turnTime: 20, timeLimit: 900, flareEvery: 3 },
-    calm: { name: "Quiet Star", flareEvery: 0 },
+    blitz: { name: "Blitz", winBy: "kos", koTarget: 40, turnTime: 25, timeLimit: 900, flareEvery: 3 },
+    calm: { name: "Quiet Core", flareEvery: 0 },
+    classic: { name: "One by One", together: false, turnTime: 60 },
   },
 };
 export const store = createStore<Content>(SPEC, LIBRARY, SINGLES);

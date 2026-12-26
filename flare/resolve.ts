@@ -1,0 +1,76 @@
+import { SIZE } from "./map.ts";
+import { BUILD, MAX_SHIP, beats, defence, faction, powerCache, type World } from "./rules.ts";
+import type { Fx } from "./schema.ts";
+
+/** A fleet that wants to enter a system that is not yours. */
+export interface Claim { by: number; to: number; from: number; strength: number }
+export interface Outcome {
+  /** Energy won, by owner. */
+  gains: Map<number, number>;
+  /** Empires that lost their Capital, and who took it. */
+  fallen: Map<number, number>;
+  fx: Fx[];
+}
+
+/**
+ * Carries out everybody's claims at once. `w.board` already holds what everybody did inside their own space.
+ * Nothing here depends on the order of the claims, so it never matters who was faster:
+ * - Several fleets want the same system: the strongest gets it. Equally strong ones block and damage each other.
+ * - Two fleets swap places head-on: only the stronger one gets through.
+ * - The protection counts as it is after everybody has moved. If it holds, the fleet goes back.
+ * - A fleet that has to go back is lost when its own system was taken meanwhile.
+ */
+export function resolve(w: World, claims: readonly Claim[]): Outcome {
+  const b = w.board, gains = new Map<number, number>(), fallen = new Map<number, number>(), fx: Fx[] = [], back = new Set<Claim>(), hurt = new Set<Claim>();
+  const gain = (o: number, n: number) => gains.set(o, (gains.get(o) ?? 0) + Math.round(n));
+
+  for (const a of claims) for (const c of claims) {
+    if (a.to !== c.from || a.from !== c.to || a.by === c.by || a.strength > c.strength) continue;
+    back.add(a);
+    if (a.strength === c.strength) hurt.add(a);
+    fx.push({ k: "clash", at: a.to });
+  }
+  const wanted = new Map<number, Claim[]>();
+  for (const c of claims) if (!back.has(c)) wanted.set(c.to, [...(wanted.get(c.to) ?? []), c]);
+  let open: Claim[] = [];
+  for (const [at, list] of wanted) {
+    const top = Math.max(...list.map((c) => c.strength)), best = list.filter((c) => c.strength === top);
+    for (const c of list) if (best.length > 1 || c !== best[0]) back.add(c);
+    if (best.length > 1) for (const c of best) hurt.add(c);
+    if (list.length > 1) fx.push({ k: "clash", at });
+    if (best.length === 1) open.push(best[0]);
+  }
+
+  // Taking a system can weaken the ones around it, so look again until nothing changes.
+  for (;;) {
+    const power = powerCache(w), won = open.filter((c) => beats(c.strength, defence(w, c.to, power(b.owner[c.to]))));
+    if (!won.length) break;
+    open = open.filter((c) => !won.includes(c));
+    for (const c of won) {
+      const old = b.owner[c.to];
+      if (old) { gain(c.by, faction(w, c.by).raidEnergy); fx.push({ k: "take", at: c.to, by: c.by, lost: b.ship[c.to] }); }
+      if (old && b.build[c.to] & BUILD.CORE) fallen.set(old, c.by);
+      if (b.wreck[c.to]) { b.wreck[c.to] = 0; gain(c.by, w.content.world.main.salvage); fx.push({ k: "salvage", at: c.to }); }
+      b.owner[c.to] = c.by;
+      b.ship[c.to] = c.strength;
+      // Improvements stay on their planets and work for the new owner.
+      b.build[c.to] &= ~BUILD.CORE;
+    }
+  }
+  for (const c of open) { back.add(c); fx.push({ k: "clash", at: c.to }); }
+
+  for (let i = 0; i < SIZE; i++) {
+    if (!fallen.has(b.owner[i])) continue;
+    if (b.ship[i]) b.wreck[i] = 1;
+    b.owner[i] = b.ship[i] = b.build[i] = 0;
+  }
+  // Strongest first, and then in a fixed order, so that this does not depend on the list either.
+  for (const c of [...back].sort((x, y) => y.strength - x.strength || x.to - y.to)) {
+    if (fallen.has(c.by)) continue;
+    // The smallest fleets get away unharmed.
+    const left = Math.max(1, c.strength - (hurt.has(c) ? 1 : 0)), home = b.owner[c.from] === c.by && b.ship[c.from] + left <= MAX_SHIP;
+    if (home) b.ship[c.from] += left;
+    fx.push(home ? { k: "bounce", from: c.to, to: c.from, by: c.by } : { k: "wreck", at: c.from });
+  }
+  return { gains, fallen, fx };
+}

@@ -1,14 +1,14 @@
-# Party games: Crumble and Splat
+# Party games: Crumble, Splat and Flare
 
-Crumble (working title) is a top-down knockback brawler on a floor that falls apart. Splat is a 3D paintball shooter, [described below](#splat-the-3d-paintball-game). TypeScript, Three.js and Colyseus.
+Crumble (working title) is a top-down knockback brawler on a floor that falls apart. Splat is a 3D paintball shooter, [described below](#splat-the-3d-paintball-game). Flare is a [galactic strategy game](#flare-the-space-strategy-game). TypeScript, Three.js and Colyseus.
 
 ## Playing with friends
 
-1. Double-click `Start Crumble.bat` or `Start Splat.bat` on the host PC. Either one runs both games, and must stay open. Starting the second one too only opens its page.
+1. Double-click `Start Crumble.bat`, `Start Splat.bat` or `Start Flare.bat` on the host PC. Any of them runs all games, and must stay open. Starting another one too only opens its page.
 2. If Windows Firewall asks, allow access on private networks.
 3. Friends on the same network open the address shown in the lobby, for example `http://192.168.1.20`. Type the `http://` too: `https://` does not work. There they pick a game and see how many people are in each.
 
-Each game has its own lobby, and both can be played at the same time. The buttons at the top of the menu switch between them.
+Each game has its own lobby, and all can be played at the same time. The buttons at the top of the menu switch between them.
 
 Each game also has its own host, who picks the level, mode and bots, starts matches and has the console (T). The first person there is the host. When the host leaves, somebody else in that game takes over. Whoever plays on the PC that runs the server can always press Take back host in the menu; it never happens by itself, except after a reload or lost connection of a few seconds.
 Someone who joins during a match can set up in the menu and then press Join match.
@@ -19,7 +19,7 @@ Someone who joins during a match can set up in the menu and then press Join matc
 npm run dev
 ```
 
-Play at http://localhost:5173 (the games are at `/crumble` and `/paintball`). The page updates when code changes. Don't run this and `Start Crumble.bat` at the same time, because both save to the same file.
+Play at http://localhost:5173 (the games are at `/crumble`, `/paintball` and `/flare`). The page updates when code changes. Don't run this and `Start Crumble.bat` at the same time, because both save to the same file.
 `npm test` runs all tests. Node 26 is installed inside the project. For a fresh install, run `npm install` and then `npm run setup`, which works with older Node versions too. `Start Crumble.bat` does this by itself.
 
 Want to help? [CONTRIBUTING.md](CONTRIBUTING.md) explains how to set up, share a change and add a game.
@@ -107,3 +107,28 @@ Bots have difficulty levels, picked in the menu. Tune them, or Duplicate one to 
 The paint sounds are recipes in `paint/client/sounds.ts`: change a number to change the sound.
 
 Console edits are saved in `paintball.local.json`.
+
+## Flare, the space strategy game
+
+Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus bots. Start it with `Start Flare.bat`, or open `/flare` on the same address. The rules are under How to play (H) in the game.
+
+- Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between systems.
+- Systems connected to your Capital earn energy. Each planet has room for one improvement, which then orbits the star: mining world, trade world, shield world or hypergate. Capturing a Capital ends that empire.
+- Every few rounds the black hole flares in a direction that is announced beforehand. Fleets there lose strength unless a shield covers them.
+- After the final round (30, a setting of the mode) only the largest empire survives.
+- If somebody leaves, the computer plays for them after 10 seconds. When they come back in the same tab, they get their empire and plan back.
+
+**Everybody at once.** All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system, equally strong ones go back damaged, and protection counts as it is after everybody has moved. These rules are in `flare/resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+
+Click a fleet and then a marked system. 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, T console, Esc menu. Drag to move the view and scroll or pinch to zoom.
+
+| Path | What it does |
+|---|---|
+| `flare/spec.ts`, `flare/library.ts` | Settings, and the built-in fleets, factions, galaxies, bots and modes |
+| `flare/map.ts` | Makes the galaxies and their lanes. They are different in every match |
+| `flare/rules.ts` | Reach, protection, supplies and prices, shared by server, bots and screen |
+| `flare/resolve.ts` | What happens when all plans are carried out |
+| `flare/sim.ts`, `flare/bots.ts` | Planning, rounds, flares and winning, and the bots |
+| `flare/client/` | Models (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |
+
+Console edits are saved in `flare.local.json`.

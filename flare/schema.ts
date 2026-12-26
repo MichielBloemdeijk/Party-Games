@@ -20,9 +20,11 @@ export const Player = schema({
   dashCd: t.float32().default(0),
   barrierCd: t.float32().default(0),
   wins: t.uint8().default(0),
-  kos: t.uint16().default(0), // percent of all sectors
+  kos: t.uint16().default(0), // percent of all systems
   falls: t.uint16().default(0),
-  energy: t.int32().default(0),
+  energy: t.int32().default(0), // when the round began
+  /** Done with planning this round. */
+  locked: t.boolean().default(false),
 }, "FlarePlayer");
 export type Player = SchemaType<typeof Player>;
 
@@ -31,15 +33,17 @@ export const FlareState = schema({
   /** Player ids in the order of their turns. */
   seats: t.array("string"),
   land: t.array("uint8"),
+  lanes: t.array("uint8"),
   owners: t.array("uint8"),
   ships: t.array("uint8"),
-  done: t.array("uint8"),
   builds: t.array("uint8"),
   wrecks: t.array("uint8"),
-  turn: t.uint8().default(0), // a seat
+  /** The seat that is planning. Only used when people move one by one. */
+  turn: t.uint8().default(0),
+  /** Goes up whenever planning starts. */
+  serial: t.uint32().default(0),
   round: t.uint16().default(1),
-  clock: t.float32().default(0), // seconds left for this turn, rounded
-  canUndo: t.boolean().default(false),
+  clock: t.float32().default(0), // seconds left to plan, rounded
   flareIn: t.uint8().default(0), // rounds left including this one, 0 = no flares
   flareDir: t.uint8().default(0),
   lit: t.uint8().default(0),
@@ -67,7 +71,16 @@ export type Fx =
   | { k: "place"; at: number; by: number }
   | { k: "wreck"; at: number }
   | { k: "salvage"; at: number }
+  | { k: "clash"; at: number }
+  | { k: "bounce"; from: number; to: number; by: number }
   | { k: "fall"; id: string; by: string; at: number }
   | { k: "turn"; id: string }
   | { k: "undo" }
+  | { k: "end" }
   | { k: "flare"; dir: number };
+
+/** What you are planning. Only you get to see it, until the round is over. */
+export interface Plan {
+  serial: number; locked: boolean; canUndo: boolean; energy: number;
+  owners: number[]; ships: number[]; done: number[]; builds: number[]; wrecks: number[];
+}

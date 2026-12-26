@@ -1,5 +1,5 @@
-import { AROUND, LAND, SIZE, distance, isOpen, wedgeOf } from "./map.ts";
-import { BUILD, MAX_SHIP, beats, budget, costOf, defence, friends, powerCache, reach, shipDef, sites, type Buildable, type Order, type World } from "./rules.ts";
+import { LAND, SIZE, distance, isOpen, wedgeOf } from "./map.ts";
+import { BUILD, MAX_SHIP, beats, budget, costOf, defence, friends, linked, powerCache, reach, shipDef, sites, type Buildable, type Order, type World } from "./rules.ts";
 import type { Entry } from "./spec.ts";
 
 const sure = (what: Buildable, at: number): Order => ({ k: "build", what, at });
@@ -12,10 +12,10 @@ export function botOrder(w: World, me: number, energy: number, skill: Entry<"bot
   let threat = 0;
   for (let i = 0; i < SIZE; i++) {
     const o = b.owner[i];
-    if (b.build[i] === BUILD.CORE) (o === me ? home : friends(w, me, o) ? [] : cores).push(i);
+    if (b.build[i] & BUILD.CORE) (o === me ? home : friends(w, me, o) ? [] : cores).push(i);
     if (o !== me) continue;
     if (b.ship[i] && !b.done[i]) ships.push(i);
-    if (AROUND[i].some((j) => j >= 0 && isOpen(b.land[j]) && !friends(w, me, b.owner[j]))) edge.push(i);
+    if (linked(b, i).some((j) => !friends(w, me, b.owner[j]))) edge.push(i);
   }
   const near = (i: number, list: number[]) => list.reduce((d, j) => Math.min(d, distance(i, j)), 99);
   for (let i = 0; i < SIZE; i++) if (b.ship[i] && !friends(w, me, b.owner[i]) && near(i, home) <= 5) threat = Math.max(threat, b.ship[i]);
@@ -23,10 +23,10 @@ export function botOrder(w: World, me: number, energy: number, skill: Entry<"bot
   /** What a sector is worth to take. */
   const prize = (i: number): number => {
     const o = b.owner[i];
-    let v = 4 + (b.land[i] === LAND.NEBULA ? 5 : b.land[i] === LAND.ASTEROIDS ? -2 : 0) + (b.wreck[i] ? 5 : 0);
-    if (o) v += 3 + b.ship[i] * 6 + (b.build[i] === BUILD.CORE ? 200 : b.build[i] ? 9 : 0);
+    let v = 4 + (b.land[i] === LAND.GIANT ? 6 : b.land[i] === LAND.NEBULA ? -2 : 0) + linked(b, i).length * 0.4 + (b.wreck[i] ? 5 : 0);
+    if (o) v += 3 + b.ship[i] * 6 + (b.build[i] & BUILD.CORE ? 200 : b.build[i] ? 9 : 0);
     // Keep the empire in one piece, and move towards the enemy.
-    v += AROUND[i].filter((j) => j >= 0 && b.owner[j] === me).length * 0.5 - near(i, cores) * 0.35;
+    v += linked(b, i).filter((j) => b.owner[j] === me).length * 0.5 - near(i, cores) * 0.35;
     return v;
   };
 
@@ -43,7 +43,7 @@ export function botOrder(w: World, me: number, energy: number, skill: Entry<"bot
         v = near(from, edge) - near(to, edge) - (edge.includes(from) ? 3 : 0) - guard - 0.5;
         if (b.wreck[to]) v += 6;
         if (b.ship[to]) {
-          const wall = AROUND[to].some((j) => j >= 0 && b.owner[j] > 0 && !friends(w, me, b.owner[j]) && !beats(b.ship[to], defence(w, j, power(b.owner[j]))));
+          const wall = linked(b, to).some((j) => b.owner[j] > 0 && !friends(w, me, b.owner[j]) && !beats(b.ship[to], defence(w, j, power(b.owner[j]))));
           const both = b.ship[to] + s, extra = shipDef(w.content, both).upkeep - shipDef(w.content, s).upkeep - shipDef(w.content, b.ship[to]).upkeep;
           v = wall && money.net - extra >= -energy / 4 ? 5 : -20;
         }
@@ -59,8 +59,8 @@ export function botOrder(w: World, me: number, energy: number, skill: Entry<"bot
   const reserve = money.net < 0 ? -money.net * skill.saving : 0, spare = energy - reserve;
   const core = home[0];
   if (core !== undefined && threat >= 2 && spare >= costOf(w, me, "shield")) {
-    const spots = [...sites(w, me, "shield", power)].filter((i) => near(i, home) === 1);
-    if (spots.length && ![core, ...AROUND[core]].some((i) => i >= 0 && b.build[i] === BUILD.SHIELD)) return sure("shield", spots[Math.floor(rng() * spots.length)]);
+    const spots = [...sites(w, me, "shield", power).keys()].filter((i) => near(i, home) === 1);
+    if (spots.length && ![core, ...linked(b, core)].some((i) => b.build[i] & BUILD.SHIELD)) return sure("shield", spots[Math.floor(rng() * spots.length)]);
   }
   // The strongest ship that pays for itself and has something to take.
   const free: number[] = [];
@@ -69,20 +69,28 @@ export function botOrder(w: World, me: number, energy: number, skill: Entry<"bot
     const what = `ship${s}` as Buildable, def = shipDef(w.content, s);
     if (spare < costOf(w, me, what) || money.net - def.upkeep < (s === 1 ? 0 : -energy / 8)) continue;
     let at = -1, most = 0;
-    for (const i of sites(w, me, what, power)) {
+    for (const i of sites(w, me, what, power).keys()) {
       if (friends(w, me, b.owner[i])) continue;
       // Do not send a big ship where a small one will do.
-      if (s > 1 && beats(s - 1, defence(w, i, power(b.owner[i]))) && b.build[i] !== BUILD.CORE) continue;
+      if (s > 1 && beats(s - 1, defence(w, i, power(b.owner[i]))) && !(b.build[i] & BUILD.CORE)) continue;
       const v = prize(i) + rng();
       if (v > most) { most = v; at = i; }
     }
     if (at >= 0) return sure(what, at);
   }
-  const price = costOf(w, me, "extractor");
-  if (spare >= price && (free.length < 25 || money.income < 45 || rng() < 0.5)) {
-    // Safely behind the border.
-    const spots = [...sites(w, me, "extractor", power)].filter((i) => !b.ship[i]);
-    if (spots.length) return sure("extractor", spots.reduce((x, y) => (near(y, cores) + rng() > near(x, cores) + rng() ? y : x)));
+  if (free.length < 25 || money.income < 45 || rng() < 0.5) {
+    // Whatever pays itself back fastest, preferably behind the border.
+    let pick: Order | null = null, most = 0;
+    for (const what of ["mine", "trade"] as const) {
+      const price = costOf(w, me, what);
+      if (spare < price) continue;
+      for (const i of sites(w, me, what, power).keys()) {
+        const earns = what === "mine" ? w.content.world.main.mineYield : linked(b, i).filter((j) => mine.has(j)).length * w.content.world.main.tradeYield;
+        const v = (earns / price) * (edge.includes(i) ? 0.7 : 1) + rng() * 0.02;
+        if (v > most && earns * 14 > price) { most = v; pick = sure(what, i); }
+      }
+    }
+    if (pick) return pick;
   }
   return null;
 }

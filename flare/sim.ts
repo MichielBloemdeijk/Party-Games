@@ -3,52 +3,69 @@ import { rngFrom } from "../shared/level.ts";
 import { Slot } from "../shared/schema.ts";
 import { botOrder } from "./bots.ts";
 import { defaultContent } from "./library.ts";
-import { AROUND, SIZE, buildSystem, isOpen, wedgeOf } from "./map.ts";
-import { BUILD, BUILDABLES, budget, costOf, faction, friends, powerCache, reach, shielded, sites, type Board, type Order, type World } from "./rules.ts";
-import { FlareState, Player, type Fx } from "./schema.ts";
+import { AROUND, SIZE, buildGalaxy, isOpen, wedgeOf } from "./map.ts";
+import { resolve, type Claim } from "./resolve.ts";
+import { BIT, BUILD, BUILDABLES, budget, costOf, friends, isShip, powerCache, reach, shielded, sites, type Improvement, type Order, type World } from "./rules.ts";
+import { FlareState, Player, type Fx, type Plan } from "./schema.ts";
 import type { Content } from "./spec.ts";
 
-const LAYERS = ["owners", "ships", "done", "builds", "wrecks"] as const;
+const LAYERS = ["owners", "ships", "builds", "wrecks"] as const, PLANNED = [...LAYERS, "done"] as const;
+/** At least this many seconds between rounds, to see what happened. */
+const PAUSE = 1.6;
+type Layers = Record<(typeof PLANNED)[number], number[]>;
+/** What one empire is planning. Fleets that enter another system remember where they came from. */
+interface Draft extends Layers { energy: number; locked: boolean; from: Map<number, number>; log: { from: number; to: number }[]; history: (Layers & { energy: number; from: Map<number, number>; log: number })[]; wait: number; moves: number }
 /** Seconds that the computer waits before it plays for somebody who left. A reload is quicker than that. */
 const AWAY_GRACE = 10;
 
-/** The authoritative star system. It has no networking or graphics, so tests can run it directly. */
+/** The authoritative galaxy. It has no networking or graphics, so tests can run it directly. */
 export class FlareSim extends Match<Player, Content, MatchMeta> {
   readonly state = new FlareState();
   content: Content;
   readonly rng: () => number;
   private emit: (f: Fx) => void;
-  /** The system has to be made again before the next tick. */
+  private tell: (id: string, type: string, data: unknown) => void;
+  /** The galaxy as plain lists, because those are much faster to read than the synced ones. */
+  land: number[] = Array(SIZE).fill(0);
+  lanes: number[] = Array(SIZE).fill(0);
+  /** The galaxy has to be made again before the next tick. */
   private stale = true;
-  private history: { cells: number[][]; energy: number }[] = [];
+  /** By seat. */
+  private drafts = new Map<number, Draft>();
   /** Empires of people who left or sit out, by seat. */
   private kept = new Map<string, number>();
   private away = new Map<string, number>();
-  private wait = 0;
   private clock = 0;
-  private moves = 0;
+  private age = 0;
 
-  constructor(opts: { content?: Content; emit?: (f: Fx) => void; rng?: () => number } = {}) {
+  constructor(opts: { content?: Content; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void; rng?: () => number } = {}) {
     super();
     this.content = opts.content ?? defaultContent();
     this.emit = opts.emit ?? (() => {});
+    this.tell = opts.tell ?? (() => {});
     this.rng = opts.rng ?? Math.random;
-    for (const k of ["land", ...LAYERS] as const) for (let i = 0; i < SIZE; i++) this.state[k].push(0);
+    for (const k of ["land", "lanes", ...LAYERS] as const) for (let i = 0; i < SIZE; i++) this.state[k].push(0);
     this.contentChanged();
     this.toLobby();
   }
 
+  /** What everybody can see. Changes to this copy do not change the game. */
   get world(): World {
     const s = this.state;
+    return this.worldOf({ owners: [...s.owners], ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0) });
+  }
+  private worldOf(d: Layers): World {
     return {
-      board: { land: s.land, owner: s.owners, ship: s.ships, done: s.done, build: s.builds, wreck: s.wrecks } as unknown as Board,
-      content: this.content, lit: s.lit,
+      board: { land: this.land, lanes: this.lanes, owner: d.owners, ship: d.ships, done: d.done, build: d.builds, wreck: d.wrecks },
+      content: this.content, lit: this.state.lit, start: [...this.state.owners],
       cls: (o) => this.empire(o)?.cls ?? "", team: (o) => (this.teams ? this.empire(o)?.team ?? 0 : 0),
     };
   }
   /** The player behind an owner number on the board. */
   empire(owner: number): Player | undefined { return owner ? this.state.players.get(this.state.seats[owner - 1]) : undefined; }
-  get current(): string { return this.state.seats[this.state.turn] ?? ""; }
+  /** Is this seat planning now? */
+  private plans(seat: number): boolean { return !!this.empire(seat + 1)?.alive && (this.mode.together || seat === this.state.turn); }
+  draftOf(id: string): Draft | undefined { return this.drafts.get(this.state.seats.indexOf(id)); }
   active(p: Player): boolean { return p.alive; }
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
 
@@ -111,8 +128,10 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     Object.assign(p, { inGame: true, alive: old.alive, cls: old.cls, color: old.color, team: old.team, energy: old.energy, kos: old.kos, wins: old.wins });
     for (const q of this.state.players.values()) if (q !== p && q !== old && q.color === p.color) q.color = color;
     this.state.seats[seat!] = id;
+    p.locked = old.locked;
     this.away.delete(stand);
     super.removePlayer(stand);
+    this.sync(id);
   }
 
   /** The computer continues the empire of somebody who goes away. */
@@ -120,7 +139,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const p = this.state.players.get(id), seat = this.state.seats.indexOf(id);
     if (!p || seat < 0 || !p.alive || this.stale || this.state.phase === "lobby") return undefined;
     const stand = `away${this.nextId++}`, q = this.newPlayer();
-    Object.assign(q, { name: p.name, cls: p.cls, color: p.color, skin: p.skin, team: p.team, energy: p.energy, kos: p.kos, wins: p.wins, bot: true, inGame: true, alive: true });
+    Object.assign(q, { name: p.name, cls: p.cls, color: p.color, skin: p.skin, team: p.team, energy: p.energy, kos: p.kos, wins: p.wins, bot: true, inGame: true, alive: true, locked: p.locked });
     this.meta.set(stand, this.newMeta(p.cls));
     this.state.players.set(stand, q);
     this.state.seats[seat] = stand;
@@ -142,14 +161,16 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
 
   // ---------------------------------------------------------------- the board
 
-  /** Makes a new system with a Core for everybody who plays. */
+  /** Makes a new galaxy with a Capital for everybody who plays. */
   private layout(): void {
     const s = this.state, ids = [...s.players].filter(([, p]) => p.inGame && p.alive).map(([id]) => id);
     this.stale = false;
     for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
     const level = this.content.levels[s.level] ?? Object.values(this.content.levels)[0];
-    const { land, starts } = buildSystem(level, ids.length, rngFrom(Math.floor(this.rng() * 1e9)));
-    land.forEach((v, i) => { s.land[i] = v; });
+    const { land, lanes, starts } = buildGalaxy(level, ids.length, rngFrom(Math.floor(this.rng() * 1e9)));
+    this.land = land;
+    this.lanes = lanes;
+    land.forEach((v, i) => { s.land[i] = v; s.lanes[i] = lanes[i]; });
     for (const k of LAYERS) for (let i = 0; i < SIZE; i++) s[k][i] = 0;
     s.seats.splice(0, s.seats.length);
     s.seats.push(...ids);
@@ -158,14 +179,14 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       for (const j of [home, ...AROUND[home]]) if (j >= 0 && isOpen(land[j])) s.owners[j] = n + 1;
       s.builds[home] = BUILD.CORE;
       s.ships[AROUND[home].find((j) => j >= 0 && isOpen(land[j]))!] = 1;
-      // Whoever moves later gets a little more to start with.
-      p.energy = Math.round(this.content.world.main.startEnergy) + Math.min(10, n * 2);
+      // One by one, whoever moves later gets a little more to start with.
+      p.energy = Math.round(this.content.world.main.startEnergy) + (this.mode.together ? 0 : Math.min(10, n * 2));
     });
     s.round = 1;
     s.turn = s.lit = 0;
     this.aimFlare();
     this.tally();
-    this.beginTurn(true);
+    this.beginPlanning();
   }
 
   private aimFlare(): void {
@@ -174,58 +195,57 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     if (every) s.flareDir = (s.flareDir + 1 + Math.floor(this.rng() * 5)) % 6;
   }
 
-  /** Counts sectors. A side that is alone has all of it. */
+  /** Counts systems. A side that is alone has all of it. */
   private tally(): void {
     const s = this.state, count = Array<number>(s.seats.length + 1).fill(0);
     let open = 0;
-    for (let i = 0; i < SIZE; i++) if (isOpen(s.land[i])) { open++; count[s.owners[i]]++; }
+    for (let i = 0; i < SIZE; i++) if (isOpen(this.land[i])) { open++; count[s.owners[i]]++; }
     const left = [...s.seats].map((_, n) => n + 1).filter((o) => this.empire(o)?.alive), w = this.world;
     const alone = this.contestants > 1 && left.length > 0 && left.every((o) => friends(w, o, left[0]));
-    s.seats.forEach((_, n) => { const p = this.empire(n + 1); if (p) p.kos = !p.alive ? 0 : alone ? 100 : Math.floor((count[n + 1] / Math.max(1, open)) * 100); });
+    // When the last ones fall together nobody is left, and that is a draw.
+    const none = this.contestants > 1 && !left.length;
+    s.seats.forEach((_, n) => { const p = this.empire(n + 1); if (p) p.kos = none ? 100 : !p.alive ? 0 : alone ? 100 : Math.floor((count[n + 1] / Math.max(1, open)) * 100); });
   }
 
-  private beginTurn(first = false): void {
-    const s = this.state, p = s.players.get(this.current), me = s.turn + 1;
-    this.history = [];
-    s.canUndo = false;
-    this.moves = 0;
-    this.wait = 0.6;
-    this.clock = this.mode.turnTime;
-    s.clock = Math.ceil(this.clock);
-    if (!p) return;
-    if (!first) {
-      const w = this.world, power = powerCache(w)(me);
-      p.energy += budget(w, me, power).net;
+  /** Pays income and upkeep, and gives everybody who may plan a fresh copy of the galaxy. */
+  private beginPlanning(): void {
+    const s = this.state, w = this.world, power = powerCache(w), seats = [...s.seats.keys()].filter((n) => this.plans(n));
+    if (s.round > 1) for (const n of seats) {
+      const p = this.empire(n + 1)!, mine = power(n + 1);
+      p.energy += budget(w, n + 1, mine).net;
       const broke = p.energy < 0;
       if (broke) p.energy = 0;
-      for (let i = 0; i < SIZE; i++) {
-        if (s.owners[i] !== me || !s.ships[i]) continue;
-        s.done[i] = 0;
-        // Ships without supplies fall apart: cut off from the Core, or not paid for.
-        if (broke || !power.has(i)) this.weaken(i);
-      }
+      // Fleets without supplies fall apart: cut off from the Capital, or not paid for.
+      for (let i = 0; i < SIZE; i++) if (s.owners[i] === n + 1 && s.ships[i] && (broke || !mine.has(i))) this.weaken(i);
     }
-    this.emit({ k: "turn", id: this.current });
+    s.serial++;
+    this.drafts.clear();
+    this.clock = this.mode.turnTime;
+    s.clock = Math.ceil(this.clock);
+    this.age = 0;
+    const base = this.world.board as unknown as { owner: number[]; ship: number[]; build: number[]; wreck: number[] };
+    s.seats.forEach((id, n) => {
+      const p = s.players.get(id);
+      if (p) p.locked = false;
+      if (!seats.includes(n)) return;
+      this.drafts.set(n, { owners: [...base.owner], ships: [...base.ship], builds: [...base.build], wrecks: [...base.wreck], done: Array(SIZE).fill(0), energy: p!.energy, locked: false, from: new Map(), log: [], history: [], wait: this.mode.together ? 0.4 : 0.9, moves: 0 });
+      this.sync(id);
+    });
+    for (const n of seats) this.tell(s.seats[n], "fx", [{ k: "turn", id: s.seats[n] }] satisfies Fx[]);
+  }
+  /** Sends somebody their own plan. */
+  private sync(id: string): void {
+    const d = this.draftOf(id), p = this.state.players.get(id);
+    if (!d || !p || p.bot) return;
+    const { owners, ships, done, builds, wrecks, energy, locked } = d;
+    this.tell(id, "plan", { serial: this.state.serial, owners, ships, done, builds, wrecks, energy, locked, canUndo: this.mode.undo && !locked && d.history.length > 0 } satisfies Plan);
   }
 
   private weaken(i: number): void {
     const s = this.state;
     if (--s.ships[i] > 0) return;
-    s.done[i] = 0;
-    // Nothing can be built on a wreck, so it does not land on buildings.
     if (!s.builds[i]) s.wrecks[i] = 1;
     this.emit({ k: "wreck", at: i });
-  }
-
-  endTurn(): void {
-    const s = this.state;
-    if (!s.seats.length) return;
-    for (let i = 0; i < SIZE; i++) if (s.done[i]) s.done[i] = 0;
-    for (let n = 0; n < s.seats.length; n++) {
-      s.turn = (s.turn + 1) % s.seats.length;
-      if (s.turn === 0) this.endOfRound();
-      if (s.players.get(this.current)?.alive) return this.beginTurn(s.round === 1);
-    }
   }
 
   private endOfRound(): void {
@@ -241,85 +261,108 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.aimFlare();
   }
 
-  /** Takes a sector for `me`. Losing your Core ends your empire. */
-  private take(at: number, me: number): void {
-    const s = this.state, old = s.owners[at], by = this.empire(me)!, victim = this.empire(old), core = s.builds[at] === BUILD.CORE;
-    if (old) {
-      by.energy += Math.round(faction(this.world, me).raidEnergy);
-      this.emit({ k: "take", at, by: me, lost: s.ships[at] });
+  /** Carries out all plans at the same moment, and starts the next round. */
+  finish(): void {
+    const s = this.state, now: Layers = { owners: [...s.owners], ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0) }, w = this.worldOf(now), claims: Claim[] = [];
+    for (const [n, d] of this.drafts) {
+      const me = n + 1, p = this.empire(me);
+      if (!p?.alive) continue;
+      p.energy = d.energy;
+      for (const m of d.log) this.emit({ k: "move", ...m, by: me });
+      for (let i = 0; i < SIZE; i++) {
+        if (d.owners[i] !== me) continue;
+        if (s.owners[i] !== me) { claims.push({ by: me, to: i, from: d.from.get(i)!, strength: d.ships[i] }); continue; }
+        if (s.wrecks[i] && !d.wrecks[i]) { p.energy += Math.round(this.content.world.main.salvage); this.emit({ k: "salvage", at: i }); }
+        now.ships[i] = d.ships[i]; now.builds[i] = d.builds[i]; now.wrecks[i] = d.wrecks[i];
+      }
     }
-    s.owners[at] = me;
-    s.ships[at] = s.builds[at] = 0;
-    if (core && victim) {
-      by.energy += Math.floor(victim.energy * this.content.world.main.coreLoot);
+    const { gains, fallen, fx } = resolve(w, claims);
+    for (const f of fx) this.emit(f);
+    const loot = [...fallen].map(([o, by]) => [by, Math.floor(this.empire(o)!.energy * this.content.world.main.coreLoot)] as const);
+    for (const [o, n] of [...gains, ...loot]) this.empire(o)!.energy += n;
+    for (const [o, by] of fallen) {
+      const victim = this.empire(o)!;
       victim.energy = 0;
       victim.alive = false;
       victim.falls++;
-      for (let i = 0; i < SIZE; i++) {
-        if (s.owners[i] !== old) continue;
-        s.owners[i] = 0;
-        if (s.ships[i]) s.wrecks[i] = 1;
-        s.ships[i] = s.done[i] = s.builds[i] = 0;
-      }
-      this.emit({ k: "fall", id: s.seats[old - 1], by: this.current, at });
+      this.emit({ k: "fall", id: s.seats[o - 1], by: s.seats[by - 1], at: claims.find((c) => c.by === by && s.owners[c.to] === o && s.builds[c.to] & BUILD.CORE)?.to ?? 0 });
     }
-  }
-  private arrive(at: number, strength: number, me: number): void {
-    const s = this.state;
-    const conquered = s.owners[at] !== me;
-    if (conquered) this.take(at, me);
-    if (s.wrecks[at]) {
-      s.wrecks[at] = 0;
-      this.empire(me)!.energy += Math.round(this.content.world.main.salvage);
-      this.emit({ k: "salvage", at });
+    for (const k of LAYERS) now[k].forEach((v, i) => { if (s[k][i] !== v) s[k][i] = v; });
+
+    if (this.mode.together) this.endOfRound();
+    else for (let n = 0; n < s.seats.length; n++) {
+      s.turn = (s.turn + 1) % s.seats.length;
+      if (s.turn === 0) this.endOfRound();
+      if (this.empire(s.turn + 1)?.alive) break;
     }
-    s.ships[at] += strength;
-    if (conquered) s.done[at] = 1;
+    this.tally();
+    const last = Math.round(this.mode.finalRound);
+    if (last && s.round > last && this.contestants > 1) this.collapse();
+    this.beginPlanning();
   }
 
-  /** Carries out an order. Returns false when it is not allowed. */
+  /** The end of the galaxy: only the largest side survives. When that is a tie, the one with the most energy. */
+  private collapse(): void {
+    const s = this.state, w = this.world, alive = [...s.seats].map((_, n) => n + 1).filter((o) => this.empire(o)?.alive);
+    const size = (o: number) => alive.filter((a) => friends(w, a, o)).reduce((n, a) => n + s.owners.filter((x) => x === a).length + this.empire(a)!.energy / 1e6, 0);
+    const top = Math.max(...alive.map(size));
+    const best = alive.filter((o) => size(o) === top), one = best.every((o) => friends(w, o, best[0]));
+    for (const o of alive) if (!one || !best.includes(o)) { this.empire(o)!.alive = false; this.empire(o)!.falls++; }
+    this.emit({ k: "end" });
+    this.tally();
+  }
+
+  /** Adds an order to somebody's plan. Returns false when it is not allowed. */
   order(id: string, o: Order): boolean {
-    const s = this.state, p = s.players.get(id);
-    if (!o || typeof o !== "object" || !p?.alive || this.stale || s.phase !== "playing" || id !== this.current) return false;
-    if (o.k === "end") { this.endTurn(); return true; }
-    if (o.k === "undo") {
-      const last = this.history.pop();
-      if (!last) return false;
-      LAYERS.forEach((k, n) => last.cells[n].forEach((v, i) => { if (s[k][i] !== v) s[k][i] = v; }));
-      p.energy = last.energy;
-      s.canUndo = this.history.length > 0;
-      this.emit({ k: "undo" });
-      this.tally();
+    const s = this.state, p = s.players.get(id), d = this.draftOf(id), me = s.seats.indexOf(id) + 1;
+    if (!o || typeof o !== "object" || !p?.alive || !d || this.stale || s.phase !== "playing") return false;
+    if (o.k === "sync") { this.sync(id); return true; }
+    if (o.k === "end" || o.k === "open") {
+      d.locked = p.locked = o.k === "end";
+      this.sync(id);
       return true;
     }
-    const w = this.world, me = s.turn + 1, power = powerCache(w), ok = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < SIZE;
+    if (d.locked) return false;
+    if (o.k === "undo") {
+      const last = this.mode.undo ? d.history.pop() : undefined;
+      if (!last) return false;
+      for (const k of PLANNED) d[k] = last[k];
+      d.energy = last.energy; d.from = last.from; d.log.length = last.log;
+      this.tell(id, "fx", [{ k: "undo" }] satisfies Fx[]);
+      this.sync(id);
+      return true;
+    }
+    const w = this.worldOf(d), power = powerCache(w), ok = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < SIZE;
+    const remember = () => d.history.push({ owners: [...d.owners], ships: [...d.ships], builds: [...d.builds], wrecks: [...d.wrecks], done: [...d.done], energy: d.energy, from: new Map(d.from), log: d.log.length });
+    /** A fleet from `from` arrives. */
+    const arrive = (from: number, to: number, strength: number, tired: boolean) => {
+      if (d.owners[to] !== me) { d.owners[to] = me; d.ships[to] = d.wrecks[to] = 0; d.builds[to] &= ~BUILD.CORE; d.from.set(to, from); tired = true; }
+      // Joining a fleet that has not moved yet leaves that fleet its move.
+      else if (d.ships[to]) tired = false;
+      d.wrecks[to] = 0;
+      d.ships[to] += strength;
+      if (tired) d.done[to] = 1;
+    };
     if (o.k === "move") {
-      if (!ok(o.from) || !ok(o.to) || s.owners[o.from] !== me || !s.ships[o.from] || s.done[o.from] || !reach(w, o.from, power).has(o.to)) return false;
-      this.remember(p);
-      const strength = s.ships[o.from], merged = s.ships[o.to] > 0 && s.owners[o.to] === me;
-      s.ships[o.from] = 0;
-      this.emit({ k: "move", from: o.from, to: o.to, by: me });
-      this.arrive(o.to, strength, me);
-      // Joining a ship that has not moved yet leaves that ship its move.
-      if (!merged) s.done[o.to] = 1;
+      if (!ok(o.from) || !ok(o.to) || d.owners[o.from] !== me || !d.ships[o.from] || d.done[o.from] || !reach(w, o.from, power).has(o.to)) return false;
+      remember();
+      const strength = d.ships[o.from];
+      d.ships[o.from] = 0;
+      arrive(o.from, o.to, strength, true);
+      d.log.push({ from: o.from, to: o.to });
+      this.tell(id, "fx", [{ k: "move", from: o.from, to: o.to, by: me }] satisfies Fx[]);
     } else if (o.k === "build") {
       if (!BUILDABLES.includes(o.what) || !ok(o.at)) return false;
-      const cost = costOf(w, me, o.what);
-      if (p.energy < cost || !sites(w, me, o.what, power).has(o.at)) return false;
-      this.remember(p);
-      p.energy -= cost;
-      this.emit({ k: "place", at: o.at, by: me });
-      if (o.what.startsWith("ship")) this.arrive(o.at, Number(o.what[4]), me);
-      else s.builds[o.at] = o.what === "extractor" ? BUILD.EXTRACTOR : o.what === "shield" ? BUILD.SHIELD : BUILD.GATE;
+      const cost = costOf(w, me, o.what), from = sites(w, me, o.what, power).get(o.at);
+      if (d.energy < cost || from === undefined) return false;
+      remember();
+      d.energy -= cost;
+      if (isShip(o.what)) arrive(from, o.at, Number(o.what[4]), false);
+      else d.builds[o.at] |= BIT[o.what as Improvement];
+      this.tell(id, "fx", [{ k: "place", at: o.at, by: me }] satisfies Fx[]);
     } else return false;
-    // The end of an empire cannot be taken back.
-    if ([...s.seats].some((x) => !s.players.get(x)?.alive && this.history.at(-1)!.cells[0].includes(s.seats.indexOf(x) + 1))) this.history = [];
-    s.canUndo = this.mode.undo && this.history.length > 0;
-    this.tally();
+    this.sync(id);
     return true;
-  }
-  private remember(p: Player): void {
-    if (this.mode.undo) this.history.push({ cells: LAYERS.map((k) => [...this.state[k]]), energy: p.energy });
   }
 
   // ---------------------------------------------------------------- time
@@ -330,26 +373,25 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state;
     if (this.stale) this.layout();
     this.stepPhase(dt);
-    if (this.stale || s.phase !== "playing") return;
+    if (this.stale || s.phase !== "playing" || !this.drafts.size) return;
     for (const [id, left] of this.away) if (left > 0) this.away.set(id, left - dt);
-    const p = s.players.get(this.current);
-    if (!p?.alive) return this.endTurn();
-    if (p.bot) {
-      if ((this.away.get(this.current) ?? 0) > 0) return;
-      this.wait -= dt;
-      if (this.wait > 0) return;
-      const skill = this.content.bots[s.botLevel] ?? Object.values(this.content.bots)[0];
-      // Nobody wants to watch bots think once all people are out.
-      const watched = [...s.players.values()].some((q) => !q.bot && q.alive);
-      this.wait = skill.delay * (watched ? 1 : 0.3);
-      const o = ++this.moves > 70 ? null : botOrder(this.world, s.turn + 1, p.energy, skill, this.rng, s.flareIn === 1 ? s.flareDir : -1);
-      if (!o || !this.order(this.current, o)) this.endTurn();
-      return;
+    const skill = this.content.bots[s.botLevel] ?? Object.values(this.content.bots)[0];
+    for (const [n, d] of this.drafts) {
+      const id = s.seats[n], p = s.players.get(id);
+      if (!p?.bot || d.locked || (this.away.get(id) ?? 0) > 0) continue;
+      d.wait -= dt;
+      if (d.wait > 0) continue;
+      d.wait = 0.03;
+      const o = ++d.moves > 70 ? null : botOrder(this.worldOf(d), n + 1, d.energy, skill, this.rng, s.flareIn === 1 ? s.flareDir : -1);
+      if (!o || !this.order(id, o)) this.order(id, { k: "end" });
     }
-    if (this.mode.turnTime <= 0) return;
-    this.clock -= dt;
-    const shown = Math.max(0, Math.ceil(this.clock));
-    if (shown !== s.clock) s.clock = shown;
-    if (this.clock <= 0) this.endTurn();
+    this.age += dt;
+    if (this.mode.turnTime > 0) {
+      this.clock -= dt;
+      const shown = Math.max(0, Math.ceil(this.clock));
+      if (shown !== s.clock) s.clock = shown;
+    }
+    const watched = [...s.players.values()].some((q) => !q.bot);
+    if ([...this.drafts.values()].every((d) => d.locked) ? this.age >= (watched ? PAUSE : 0) : this.mode.turnTime > 0 && this.clock <= 0) this.finish();
   }
 }

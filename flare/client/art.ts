@@ -4,7 +4,6 @@ import { solid } from "../../client/device.ts";
 /** All models are made in code. Shapes are shared, so never dispose of them. */
 const hull = solid({ color: "#c9d2e6", metalness: 0.55, roughness: 0.38, flatShading: true });
 const dark = solid({ color: "#39425c", metalness: 0.6, roughness: 0.5, flatShading: true });
-export const rock = solid({ color: "#8b8199", roughness: 0.95, flatShading: true });
 const paints = new Map<string, { panel: THREE.Material; light: THREE.Material; bubble: THREE.Material }>();
 /** The materials in the colour of one empire. */
 export function paint(color: string) {
@@ -64,32 +63,44 @@ export function makeShip(strength: number, color: string): THREE.Group {
   return g;
 }
 
-/** `spin` turns all the time. */
+/** An improvement on a planet, about 0.2 in size. `spin` turns all the time. */
 export interface Building { obj: THREE.Group; spin: THREE.Object3D[] }
-export function makeBuilding(kind: number, color: string): Building {
+const lava = solid({ color: "#b5653a", roughness: 0.9, flatShading: true }), ocean = solid({ color: "#3f9fb5", roughness: 0.5 }), ice = solid({ color: "#cfe4f5", roughness: 0.4 });
+const FLAT: [number, number, number] = [Math.PI / 2, 0, 0];
+export type Kind = "core" | "mine" | "trade" | "shield" | "gate";
+export function makeBuilding(kind: Kind, color: string): Building {
   const g = new THREE.Group(), spin: THREE.Object3D[] = [], { panel, light, bubble } = paint(color);
-  if (kind === 1) {
+  if (kind === "core") {
+    // A ringworld around the star of the Capital.
     const wheel = new THREE.Group();
-    wheel.add(part(ring(0.72, 0.075, 40), hull, 0, 0, 0, NOSE), part(ring(0.72, 0.03, 40), light, 0, 0.08, 0, NOSE));
-    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; wheel.add(part(box(0.5, 0.05, 0.07), dark, Math.cos(a) * 0.45, 0, Math.sin(a) * 0.45, [0, -a, 0]), part(box(0.17, 0.17, 0.22), panel, Math.cos(a) * 0.72, 0, Math.sin(a) * 0.72, [0, -a, 0])); }
-    wheel.position.y = 0.45;
-    g.add(part(cone(0.3, 0.5, 6, 0.2), dark, 0, 0.25, 0), part(ball(0.27), light, 0, 0.62, 0), part(cone(0.12, 0.5, 6, 0.03), hull, 0, 1.05, 0), wheel);
+    wheel.add(part(ring(0.4, 0.05, 48), hull, 0, 0, 0, FLAT), part(ring(0.4, 0.022, 48), light, 0, 0.05, 0, FLAT));
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; wheel.add(part(box(0.12, 0.13, 0.16), i % 2 ? panel : hull, Math.cos(a) * 0.4, 0, Math.sin(a) * 0.4, [0, -a, 0])); }
+    wheel.rotation.x = 0.12;
+    g.add(wheel);
     spin.push(wheel);
-  } else if (kind === 2) {
-    const crystal = part(gem(0.2), light, 0, 0.5, 0, [0, 0, 0], [1, 1.5, 1]);
-    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; g.add(part(box(0.09, 0.62, 0.09), hull, Math.cos(a) * 0.36, 0.28, Math.sin(a) * 0.36, [Math.sin(a) * -0.45, 0, Math.cos(a) * 0.45]), part(box(0.16, 0.1, 0.16), panel, Math.cos(a) * 0.48, 0.07, Math.sin(a) * 0.48)); }
-    g.add(part(ring(0.24, 0.045, 20), dark, 0, 0.52, 0, NOSE), crystal);
-    spin.push(crystal);
-  } else if (kind === 3) {
-    const halo = part(ring(0.3, 0.035, 24), light, 0, 0.62, 0, NOSE);
-    g.add(part(cone(0.3, 0.24, 6, 0.2), dark, 0, 0.12, 0), part(cone(0.1, 0.6, 6, 0.06), hull, 0, 0.45, 0), part(ball(0.13, 1), light, 0, 0.8, 0), part(cone(0.32, 0.1, 6, 0.28), panel, 0, 0.28, 0), halo, part(ball(0.92, 3), bubble, 0, 0.05, 0));
+  } else if (kind === "mine") {
+    // A glowing hot world with a drilling ring.
+    const world = new THREE.Group();
+    world.add(part(ball(0.125, 1), lava), part(gem(0.05), light, 0, 0.15, 0, [0, 0, 0], [1, 1.6, 1]), part(gem(0.04), light, 0.1, 0.1, 0.03), part(ring(0.19, 0.016, 28), hull, 0, 0, 0, FLAT));
+    for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI * 2; world.add(part(box(0.05, 0.04, 0.05), panel, Math.cos(a) * 0.19, 0, Math.sin(a) * 0.19)); }
+    g.add(world);
+    spin.push(world);
+  } else if (kind === "trade") {
+    // An ocean world with freighters around it.
+    const traffic = new THREE.Group();
+    g.add(part(ball(0.135, 2), ocean), part(cone(0.03, 0.14, 5, 0.01), hull, 0, 0.18, 0), part(ball(0.025, 1), light, 0, 0.26, 0), traffic);
+    for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; traffic.add(part(box(0.03, 0.025, 0.07), i % 2 ? light : panel, Math.cos(a) * 0.21, 0.02, Math.sin(a) * 0.21, [0, -a, 0])); }
+    spin.push(traffic);
+  } else if (kind === "shield") {
+    // An ice world that carries the generator.
+    const halo = part(ring(0.17, 0.014, 24), light, 0, 0.02, 0, FLAT);
+    g.add(part(ball(0.11, 2), ice), part(cone(0.035, 0.12, 6, 0.02), hull, 0, 0.15, 0), part(ball(0.04, 1), light, 0, 0.23, 0), halo, part(ball(0.22, 2), bubble));
     spin.push(halo);
   } else {
-    const swirl = part(shape("swirl", () => new THREE.CircleGeometry(0.5, 32)), gate(color), 0, 0.68, 0), frame = new THREE.Group();
-    frame.add(part(ring(0.55, 0.08, 8), hull, 0, 0.68, 0), part(ring(0.55, 0.035, 32), light, 0, 0.68, 0.07), swirl);
-    for (let i = 0; i < 4; i++) { const a = (i / 4 + 0.125) * Math.PI * 2; frame.add(part(box(0.2, 0.14, 0.2), panel, Math.cos(a) * 0.56, 0.68 + Math.sin(a) * 0.56, 0, [0, 0, a])); }
-    g.add(frame);
-    frame.rotation.y = 0.5;
+    const swirl = part(shape("swirl", () => new THREE.CircleGeometry(0.17, 28)), gate(color));
+    g.add(part(ring(0.19, 0.03, 8), hull), part(ring(0.19, 0.013, 28), light, 0, 0, 0.026), swirl);
+    for (let i = 0; i < 4; i++) { const a = (i / 4 + 0.125) * Math.PI * 2; g.add(part(box(0.075, 0.05, 0.08), panel, Math.cos(a) * 0.19, Math.sin(a) * 0.19, 0, [0, 0, a])); }
+    g.rotation.x = -0.5;
   }
   return { obj: g, spin };
 }
@@ -100,7 +111,7 @@ function gate(color: string): THREE.Material {
   let m = gates.get(color);
   if (!m) gates.set(color, (m = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: clock, c: { value: new THREE.Color(color) } },
-    vertexShader: "varying vec2 p; void main() { p = position.xy * 2.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    vertexShader: "varying vec2 p; void main() { p = position.xy / .17; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: "varying vec2 p; uniform float t; uniform vec3 c; void main() { float r = length(p), a = atan(p.y, p.x); float s = .5 + .5 * sin(a * 3. + 9. * r - t * 4.); gl_FragColor = vec4(mix(c, vec3(1.), s * .5) * (.5 + s), smoothstep(1., .75, r) * (.45 + .5 * s)); }",
   })));
   return m;
@@ -131,12 +142,39 @@ export function makeSky(renderer: THREE.WebGLRenderer, color: string, size: numb
       void main() {
         float a = (u.x - .5) * 6.2831853, b = (u.y - .5) * 3.1415927; vec3 d = vec3(cos(b) * cos(a), sin(b), cos(b) * sin(a));
         float w = fbm(d * 2.2 + 4.), n = fbm(d * 3. + w * 2.4), m = fbm(d * 7. + n * 2. + 20.);
-        vec3 col = vec3(.006, .008, .02) + c * pow(n, 3.2) * .95 + mix(c, vec3(1., .45, .35), .65) * pow(m * w, 2.6) * 1.2;
+        vec3 col = vec3(.004, .005, .013) + c * pow(n, 3.6) * .3;
         col *= .35 + .9 * smoothstep(.25, .7, w);
         for (int k = 0; k < 3; k++) { float s = 60. + float(k) * 55.; vec3 q = d * s, i = floor(q); float h = hash(i + float(k) * 13.); if (h > .982) { float r = length(fract(q) - .5); col += mix(vec3(.7, .8, 1.), vec3(1., .85, .7), hash(i + 3.)) * smoothstep(.22, 0., r) * (.3 + 1.6 * hash(i + 9.)); } }
         gl_FragColor = vec4(col, 1.);
       }`,
   });
+  bake(renderer, mat, target);
+  return target;
+}
+
+/** Draws a spiral galaxy once into a texture, to lie below the systems. */
+export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: string, size: number): THREE.WebGLRenderTarget {
+  const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType });
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { c: { value: new THREE.Color(arms) }, k: { value: new THREE.Color(core) } }, depthTest: false,
+    vertexShader: "varying vec2 p; void main() { p = position.xy; gl_Position = vec4(position.xy, 0., 1.); }",
+    fragmentShader: `varying vec2 p; uniform vec3 c, k; ${NOISE}
+      void main() {
+        float r = length(p), a = atan(p.y, p.x), turn = a - log(r + .06) * 2.6; vec2 q = vec2(cos(turn), sin(turn)) * r;
+        float dust = fbm(vec3(q * 5., 1.)), fine = fbm(vec3(q * 15., 7.)), arm = pow(.5 + .5 * cos(turn * 3. + dust * 2.2), 1.7), fade = smoothstep(1., .25, r);
+        vec3 col = mix(c, vec3(1., .75, .9), .22 * fine) * (arm * .75 + .1) * (dust * 1.1 + .15) * fade * .62;
+        col += vec3(.95, .3, .5) * pow(arm * fine, 3.) * fade * 1.1;
+        col += mix(k, vec3(1.), .3) * (exp(-r * 9.) * .75 + exp(-r * 3.6) * .14);
+        col *= 1. - .55 * smoothstep(.5, .72, fbm(vec3(q * 8., 30.))) * arm;
+        vec2 g = p * 190., i = floor(g); float h = hash(vec3(i, 3.));
+        if (h > .93 - arm * .12) col += mix(vec3(.7, .8, 1.), k, hash(vec3(i, 5.))) * smoothstep(.42, 0., length(fract(g) - .5)) * fade * (.1 + .6 * hash(vec3(i, 9.)));
+        gl_FragColor = vec4(col, 1.);
+      }`,
+  });
+  bake(renderer, mat, target);
+  return target;
+}
+function bake(renderer: THREE.WebGLRenderer, mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget): void {
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), scene = new THREE.Scene(), old = renderer.getRenderTarget();
   quad.frustumCulled = false;
   scene.add(quad);
@@ -144,22 +182,24 @@ export function makeSky(renderer: THREE.WebGLRenderer, color: string, size: numb
   renderer.render(scene, new THREE.Camera());
   renderer.setRenderTarget(old);
   mat.dispose(); quad.geometry.dispose();
-  return target;
 }
 
-export function makeStar(color: string, radius: number): THREE.Group {
-  const g = new THREE.Group(), c = new THREE.Color(color);
-  const core = new THREE.Mesh(new THREE.SphereGeometry(radius, 48, 32), new THREE.ShaderMaterial({
-    uniforms: { t: clock, c: { value: c } },
-    vertexShader: "varying vec3 p, n, v; void main() { p = position; n = normalMatrix * normal; vec4 m = modelViewMatrix * vec4(position, 1.); v = -m.xyz; gl_Position = projectionMatrix * m; }",
-    fragmentShader: `varying vec3 p, n, v; uniform float t; uniform vec3 c; ${NOISE}
-      void main() { vec3 q = normalize(p) * 3.; float a = fbm(q + vec3(0., t * .12, 0.)), b = fbm(q * 2. + a * 3. - t * .1);
-        float rim = 1. - max(0., dot(normalize(n), normalize(v))); vec3 col = mix(c * .55, mix(c, vec3(1.), .55) * 1.5, smoothstep(.3, .75, b)); gl_FragColor = vec4(col + c * pow(rim, 2.) * 1.3, 1.); }`,
+/** The black hole: a dark ball, a ring of bent light that always faces the camera, and a disc of hot gas. */
+export function makeHole(color: string, radius: number): { obj: THREE.Group; face: THREE.Object3D } {
+  const g = new THREE.Group(), c = new THREE.Color(color), R = radius * 2.5;
+  const disc = new THREE.Mesh(new THREE.RingGeometry(radius * 0.95, R, 96, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: clock, c: { value: c }, r0: { value: radius * 0.95 }, r1: { value: R } },
+    vertexShader: "varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: `varying vec2 p; uniform float t, r0, r1; uniform vec3 c; ${NOISE}
+      void main() { float r = length(p), f = (r - r0) / (r1 - r0), a = atan(p.y, p.x) + t * (.9 - f * .5) + f * 5.;
+        float n = fbm(vec3(cos(a) * 2.2, sin(a) * 2.2, f * 7.)), hot = pow(1. - f, 2.2); float glow = (.35 + n * 1.3) * hot * smoothstep(0., .06, f);
+        gl_FragColor = vec4(mix(c, vec3(1., .95, .88), hot * .75) * glow * 1.5 * (1. + .45 * p.x / r1), min(1., glow * 1.6) * smoothstep(1., .6, f)); }`,
   }));
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: softDot(), color: c, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false, transparent: true, opacity: 0.5 }));
-  glow.scale.setScalar(radius * 5.5);
-  g.add(core, glow);
-  return g;
+  disc.position.y = 0.12;
+  const face = new THREE.Group();
+  face.add(new THREE.Mesh(new THREE.TorusGeometry(radius * 1.06, radius * 0.045, 12, 72), new THREE.MeshBasicMaterial({ color: c.clone().lerp(new THREE.Color("#fff"), 0.6).multiplyScalar(1.2) })));
+  g.add(disc, face, new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 28), new THREE.MeshBasicMaterial({ color: "#000" })));
+  return { obj: g, face };
 }
 
 let dot: THREE.Texture | null = null;

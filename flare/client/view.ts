@@ -4,16 +4,18 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { software } from "../../client/device.ts";
-import { rngFrom } from "../../shared/level.ts";
 import { TILES, tileAt } from "../../shared/hex.ts";
 import { LAND, SIZE, isOpen } from "../map.ts";
-import { BUILD } from "../rules.ts";
+import { BUILD, type Cells } from "../rules.ts";
 import type { FlareState, Fx } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { clock, makeBuilding, makeShip, makeSky, makeStar, makeWreck, rock, softDot, type Building } from "./art.ts";
+import { clock, makeHole, makeShip, makeSky, makeSpiral, makeWreck, softDot } from "./art.ts";
 import { BoardMesh, type Paint } from "./board.ts";
+import { Systems } from "./systems.ts";
 
 interface ShipModel { obj: THREE.Group; key: string; at: number; x: number; z: number; fromX: number; fromZ: number; t: number; face: number; born: number }
+/** The galaxy as you see it: what everybody knows, or your own plan. */
+export interface Seen { owners: Cells; ships: Cells; done: Cells; builds: Cells; wrecks: Cells }
 interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; c: THREE.Color }
 const MAX_SPARKS = 700;
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -25,14 +27,14 @@ export class FlareView {
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private board = new BoardMesh();
-  private decor = new THREE.Group();
+  private systems = new Systems();
+  private spiral: { mesh: THREE.Mesh; target: THREE.WebGLRenderTarget } | null = null;
   private sky: THREE.WebGLRenderTarget | null = null;
-  private star: THREE.Group | null = null;
-  private starLight = new THREE.PointLight("#ffd9a0", 160, 60, 1.6);
+  private hole: { obj: THREE.Group; face: THREE.Object3D } | null = null;
+  private starLight = new THREE.PointLight("#ffd9a0", 90, 60, 1.6);
   private landKey = "";
   private skyKey = "";
   private ships = new Map<number, ShipModel>();
-  private buildings = new Map<number, Building & { key: string; born: number }>();
   private wrecks = new Map<number, THREE.Group>();
   private jumps: { from: number; to: number; at: number }[] = [];
   private sparks: Spark[] = [];
@@ -50,13 +52,13 @@ export class FlareView {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    const key = new THREE.DirectionalLight("#dfe8ff", 1.9);
+    const key = new THREE.DirectionalLight("#dfe8ff", 2.4);
     key.position.set(-8, 16, 10);
     this.starLight.position.set(0, 2.2, 0);
-    this.scene.add(new THREE.HemisphereLight("#a9bcff", "#2b2146", 1.3), key, this.starLight, this.board.obj, this.decor);
+    this.scene.add(new THREE.HemisphereLight("#a9bcff", "#2b2146", 1.3), key, this.starLight, this.board.obj, this.systems.obj);
     if (!software) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.55, 0.6, 0.62);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.28, 0.45, 0.85);
       this.composer.addPass(new RenderPass(this.scene, this.camera));
       this.composer.addPass(this.bloom);
       this.composer.addPass(new OutputPass());
@@ -90,6 +92,7 @@ export class FlareView {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     ((this.dots.material as THREE.ShaderMaterial).uniforms.k).value = (h * ratio) / Math.tan((this.camera.fov * Math.PI) / 360) / 2;
+    this.systems.scale.value = ((this.dots.material as THREE.ShaderMaterial).uniforms.k).value;
   }
   /** Lowers the quality in steps when the device cannot keep up. */
   pace(ms: number): void {
@@ -98,7 +101,7 @@ export class FlareView {
     if (this.slow > 27 && this.quality < 3) { this.quality++; this.slow = 16; this.resize(); }
   }
 
-  /** The sector under a point of the screen, or -1. */
+  /** The system under a point of the screen, or -1. */
   pick(x: number, y: number): number {
     const p = this.ground(x, y), i = p ? tileAt(p.x, p.z) : -1;
     return i >= 0 && isOpen(this.land[i]) ? i : -1;
@@ -110,7 +113,7 @@ export class FlareView {
     this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera);
     return this.ray.ray.intersectPlane(this.floor, new THREE.Vector3());
   }
-  /** Where a sector is on the screen. */
+  /** Where a system is on the screen. */
   project(i: number): { x: number; y: number } {
     const v = new THREE.Vector3(TILES[i].x, 0, TILES[i].y).project(this.camera);
     return { x: (v.x + 1) * innerWidth / 2, y: (1 - v.y) * innerHeight / 2 };
@@ -124,8 +127,8 @@ export class FlareView {
   }
   zoom(by: number): void { this.goal.d = Math.max(9, Math.min(this.size * 4.2, this.goal.d * by)); }
   focus(i: number, d = this.goal.d): void { this.goal = { x: TILES[i].x, z: TILES[i].y, d }; }
-  /** Shows the whole system. */
-  overview(): void { this.goal = { x: 0, z: this.size * 0.1, d: this.size * 2.75 * Math.max(1, 1.25 / this.camera.aspect) }; }
+  /** Shows the whole galaxy. */
+  overview(): void { this.goal = { x: 0, z: this.size * 0.16, d: this.size * 2.75 * Math.max(1, 1.25 / this.camera.aspect) }; }
 
   // ---------------------------------------------------------------- what is where
 
@@ -135,6 +138,9 @@ export class FlareView {
     if (f.k === "move") this.jumps.push({ from: f.from, to: f.to, at: now });
     if (f.k === "take") { hit(f.at, color(f.by), 10, 2.5); if (f.lost) { hit(f.at, new THREE.Color("#ffb060"), 24 + f.lost * 14, 3 + f.lost); shake(0.1 + f.lost * 0.06); } }
     if (f.k === "place") hit(f.at, color(f.by), 16, 2);
+    if (f.k === "clash") { hit(f.at, new THREE.Color("#fff2c0"), 45, 4); shake(0.25); }
+    if (f.k === "bounce") this.jumps.push({ from: f.from, to: f.to, at: now });
+    if (f.k === "end") { hit(TILES.findIndex((t) => !t.ring), new THREE.Color("#ffffff"), 300, 22); shake(1); }
     if (f.k === "wreck") hit(f.at, new THREE.Color("#ff8040"), 26, 3.5);
     if (f.k === "salvage") hit(f.at, new THREE.Color("#8dffb0"), 18, 2);
     if (f.k === "fall") { hit(f.at, new THREE.Color("#ffffff"), 150, 10); hit(f.at, new THREE.Color("#ff7a30"), 120, 6); shake(0.9); }
@@ -148,55 +154,45 @@ export class FlareView {
   }
 
   private setLand(s: FlareState, content: Content): void {
-    const level = content.levels[s.level] ?? Object.values(content.levels)[0], land = [...s.land], key = land.join("") + level.starColor;
+    const level = content.levels[s.level] ?? Object.values(content.levels)[0], land = [...s.land], key = land.join("") + level.holeColor, look = level.armColor + level.holeColor;
     this.land = land;
-    if (this.skyKey !== level.skyColor) {
-      this.skyKey = level.skyColor;
-      this.sky?.dispose();
-      this.sky = makeSky(this.renderer, level.skyColor, software ? 512 : 1024);
-      this.scene.background = this.sky.texture;
-      this.scene.backgroundIntensity = 0.8;
-    }
-    if (key === this.landKey) return;
+    if (this.skyKey === look && key === this.landKey) return;
     this.landKey = key;
-    this.decor.traverse((o) => { if (o instanceof THREE.InstancedMesh) o.dispose(); });
-    this.decor.clear();
-    const rng = rngFrom(land.length + land.reduce((a, v, i) => (a + v * i) % 99991, 0)), rocks: THREE.Matrix4[] = [], M = new THREE.Matrix4(), E = new THREE.Euler();
     this.size = 4;
-    let star = 0;
-    const clouds = [new THREE.SpriteMaterial({ map: softDot(), color: "#4fd6c8", opacity: 0.2 }), new THREE.SpriteMaterial({ map: softDot(), color: "#a05cff", opacity: 0.26 }), new THREE.SpriteMaterial({ map: softDot(), color: "#ff6fb0", opacity: 0.17 })];
-    for (const m of clouds) { m.transparent = true; m.depthWrite = false; m.blending = THREE.AdditiveBlending; }
+    let hole = 0;
     for (let i = 0; i < SIZE; i++) {
-      const t = TILES[i];
-      if (land[i] === LAND.STAR) star = Math.max(star, t.ring + 0.85);
-      if (isOpen(land[i])) this.size = Math.max(this.size, Math.hypot(t.x, t.y));
-      if (land[i] === LAND.ASTEROIDS) for (let n = 0; n < 6; n++) {
-        const a = (n + rng() * 0.7) * 1.05, r = 0.45 + rng() * 0.35, k = 0.12 + rng() * 0.17;
-        rocks.push(M.compose(new THREE.Vector3(t.x + Math.cos(a) * r, 0.12 + rng() * 0.3, t.y + Math.sin(a) * r), new THREE.Quaternion().setFromEuler(E.set(rng() * 6, rng() * 6, 0)), new THREE.Vector3(k, k * (0.6 + rng() * 0.5), k * (0.8 + rng() * 0.5))).clone());
-      }
-      if (land[i] === LAND.NEBULA) for (let n = 0; n < (software ? 2 : 5); n++) {
-        const s = new THREE.Sprite(clouds[n % 3]);
-        s.position.set(t.x + (rng() - 0.5) * 1.1, 0.2 + rng() * 0.45, t.y + (rng() - 0.5) * 1.1);
-        s.scale.setScalar(1.1 + rng() * 1.2);
-        this.decor.add(s);
-      }
+      if (land[i] === LAND.HOLE) hole = Math.max(hole, TILES[i].ring + 0.8);
+      if (isOpen(land[i])) this.size = Math.max(this.size, Math.hypot(TILES[i].x, TILES[i].y));
     }
-    const stones = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0), rock, Math.max(1, rocks.length));
-    stones.count = rocks.length;
-    rocks.forEach((m, i) => stones.setMatrixAt(i, m));
-    stones.frustumCulled = false;
-    this.decor.add(stones);
-    if (star) { this.star = makeStar(level.starColor, star * 1.45); this.decor.add(this.star); } else this.star = null;
-    this.starLight.color.set(level.starColor);
-    this.starLight.intensity = star ? 160 : 30;
-    (this.wave.material as THREE.ShaderMaterial).uniforms.c.value.set(level.starColor);
+    if (this.skyKey !== look) {
+      this.skyKey = look;
+      this.sky?.dispose();
+      this.sky = makeSky(this.renderer, level.armColor, software ? 512 : 1024);
+      this.scene.background = this.sky.texture;
+      if (this.spiral) { this.scene.remove(this.spiral.mesh); this.spiral.target.dispose(); (this.spiral.mesh.material as THREE.Material).dispose(); }
+      const target = makeSpiral(this.renderer, level.armColor, level.holeColor, software ? 512 : 2048);
+      const mesh = new THREE.Mesh(new THREE.CircleGeometry(1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: target.texture, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: "#8a8a8a" }));
+      mesh.position.y = -1.6;
+      mesh.renderOrder = -1;
+      this.scene.add(mesh);
+      this.spiral = { mesh, target };
+    }
+    this.spiral!.mesh.scale.setScalar(this.size * 1.75);
+    if (this.hole) this.scene.remove(this.hole.obj);
+    this.hole = makeHole(level.holeColor, Math.max(0.5, hole * 0.72));
+    this.scene.add(this.hole.obj);
+    this.systems.setGalaxy(land);
+    this.starLight.color.set(level.holeColor);
+    (this.wave.material as THREE.ShaderMaterial).uniforms.c.value.set(level.holeColor);
     this.overview();
   }
 
-  update(s: FlareState, content: Content, hex: (o: number) => string, paint: Paint, mine: number, turn: number): void {
+  /** `mine` is you while you are planning, and otherwise 0. */
+  update(state: FlareState, s: Seen, content: Content, hex: (o: number) => string, paint: Paint, mine: number): void {
     const now = performance.now();
-    this.setLand(s, content);
+    this.setLand(state, content);
     this.board.update(this.land, s.owners as unknown as ArrayLike<number>, paint);
+    this.systems.update(this.land, state.lanes as unknown as ArrayLike<number>, s.owners as unknown as ArrayLike<number>, s.builds as unknown as ArrayLike<number>, hex, paint.color, paint.dead);
     this.jumps = this.jumps.filter((j) => now - j.at < 1200);
 
     const old = new Map(this.ships);
@@ -230,22 +226,17 @@ export class FlareView {
       place(i, m);
     }
     for (const m of old.values()) this.scene.remove(m.obj);
-    for (const [i, m] of this.ships) m.obj.userData.ready = s.owners[i] === mine && turn === mine && !s.done[i];
+    for (const [i, m] of this.ships) m.obj.userData.ready = mine > 0 && s.owners[i] === mine && !s.done[i];
 
     for (let i = 0; i < SIZE; i++) {
-      const key = s.builds[i] ? s.builds[i] + hex(s.owners[i]) : "", b = this.buildings.get(i);
-      if ((b?.key ?? "") !== key) {
-        if (b) { this.scene.remove(b.obj); this.buildings.delete(i); }
-        if (key) { const n = { ...makeBuilding(s.builds[i], hex(s.owners[i])), key, born: now }; n.obj.position.set(TILES[i].x, 0, TILES[i].y); this.scene.add(n.obj); this.buildings.set(i, n); }
-      }
       const w = this.wrecks.get(i);
       if (!!w !== !!s.wrecks[i]) {
         if (w) { this.scene.remove(w); this.wrecks.delete(i); }
         else { const n = makeWreck(); n.position.set(TILES[i].x, 0, TILES[i].y); n.rotation.y = i; this.scene.add(n); this.wrecks.set(i, n); }
       }
     }
-    // A ship hovers over a building in the same sector.
-    for (const [i, m] of this.ships) m.obj.userData.high = s.builds[i] === BUILD.CORE ? 1.5 : s.builds[i] ? 1.15 : 0.34;
+    // Fleets hover above the star.
+    for (const [i, m] of this.ships) m.obj.userData.high = s.builds[i] & BUILD.CORE ? 0.75 : 0.6;
   }
 
   render(dt: number, content: Content): void {
@@ -260,15 +251,13 @@ export class FlareView {
       const d = Math.atan2(Math.sin(m.face - m.obj.rotation.y), Math.cos(m.face - m.obj.rotation.y));
       m.obj.rotation.y += d * Math.min(1, dt * 14);
       m.obj.rotation.z = -d * 0.5;
-      m.obj.scale.setScalar(1.08 * (0.3 + 0.7 * grow));
+      m.obj.scale.setScalar(1.05 * (0.3 + 0.7 * grow));
       if (m.t < 1 && m.t > 0 && Math.random() < 0.7) this.burst(m.x, m.obj.position.y, m.z, new THREE.Color("#9cc8ff"), 1, 0.4);
     }
-    for (const b of this.buildings.values()) {
-      for (const o of b.spin) o.rotation[o instanceof THREE.Group || o.rotation.x === 0 ? "y" : "z"] += dt * 0.7;
-      b.obj.scale.setScalar(Math.min(1, 0.2 + (now - b.born) / 300));
-    }
+    this.systems.animate(dt);
     for (const w of this.wrecks.values()) w.rotation.y += dt * 0.12;
-    if (this.star) this.star.rotation.y += dt * 0.05;
+    if (this.spiral) this.spiral.mesh.rotation.y += dt * 0.006;
+    this.hole?.face.quaternion.copy(this.camera.quaternion);
 
     const P = this.dots.geometry.attributes.position as THREE.BufferAttribute, C = this.dots.geometry.attributes.color as THREE.BufferAttribute, S = this.dots.geometry.attributes.size as THREE.BufferAttribute;
     this.sparks = this.sparks.filter((p) => (p.life -= dt) > 0);

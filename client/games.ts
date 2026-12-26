@@ -4,7 +4,7 @@ import type { GameInfo } from "../server/room.ts";
 export const GAMES = {
   game: { name: "Crumble", href: "/crumble", image: "/games/crumble.jpg", about: "Top-down brawl on a floor that breaks. Knock the others off." },
   paintball: { name: "Splat", href: "/paintball", image: "/games/splat.jpg", about: "3D paintball shooter. Splat the others before they splat you." },
-  flare: { name: "Flare", href: "/flare", image: "/games/flare.jpg", about: "Turn-based space strategy. Grow your empire around a star that bites back." },
+  flare: { name: "Flare", href: "/flare", image: "/games/flare.jpg", about: "Galactic strategy where everybody moves at once. Conquer star systems over hyperspace lanes." },
 } as const;
 export type GameId = keyof typeof GAMES;
 export interface Overview { joinUrl: string; games: Partial<Record<GameId, GameInfo>> }

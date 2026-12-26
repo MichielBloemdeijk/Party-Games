@@ -264,7 +264,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
       if (standing.length === 1 && this.contestants > 1) return standing[0];
     }
     const top = [...all].sort((a, b) => b.kos - a.kos);
-    if (mode.winBy === "kos" && top[0].kos >= mode.koTarget) return top[0];
+    if (mode.winBy === "kos" && top[0].kos >= mode.koTarget) return top[1]?.kos === top[0].kos ? null : top[0];
     if (mode.timeLimit > 0 && this.state.timer >= mode.timeLimit) return top[1]?.kos === top[0].kos ? null : top[0];
     return undefined;
   }

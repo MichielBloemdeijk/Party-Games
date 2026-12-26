@@ -237,7 +237,7 @@ body.retro #menu .games span { font-size: 16px; line-height: 1; }
 #chooser { position: fixed; inset: 0; overflow-y: auto; display: flex; flex-direction: column; align-items: center; gap: 20px; padding: 24px 16px; text-align: center; }
 #chooser::before, #chooser::after { content: ""; margin: auto; }
 #chooser h1 { margin: 0; font-size: 40px; line-height: 1; font-weight: 850; letter-spacing: -.02em; }
-#chooser .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 420px)); gap: 16px; justify-content: center; width: 100%; }
+#chooser .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 380px)); gap: 16px; justify-content: center; width: 100%; }
 #chooser a { display: flex; flex-direction: column; gap: 4px; padding-bottom: 14px; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; background: #161b29; color: var(--dim); text-decoration: none; }
 #chooser a:hover, #chooser a:focus-visible { border-color: var(--accent); outline: none; }
 #chooser img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #0f1320; }

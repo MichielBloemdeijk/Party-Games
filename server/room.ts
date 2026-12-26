@@ -21,7 +21,8 @@ export interface GameDef<C, F> {
   bots: number;
   /** Level settings that can change without restarting the round. */
   cosmetic: RegExp;
-  create(opts: { content: C; emit: (f: F) => void }): Game<C>;
+  /** `emit` shows something to everybody, `tell` sends something to one player. */
+  create(opts: { content: C; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void }): Game<C>;
 }
 /** What people outside a game can see of it. */
 export interface GameInfo { people: number; phase: string; mode: string }
@@ -68,7 +69,7 @@ export function createRoom<C, F>(def: GameDef<C, F>) {
     autoDispose = false;
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
-    sim = def.create({ content: readSaved(def.store, def.saveFile), emit: (f) => this.fx.push(f) });
+    sim = def.create({ content: readSaved(def.store, def.saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => c.sessionId === id)?.send(type, data) });
     state = this.sim.state as any;
     hostId = "";
     /** The host who just left. */

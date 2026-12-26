@@ -10,14 +10,14 @@ import { HEX_SIZE, TILES } from "../../shared/hex.ts";
 import { rngFrom } from "../../shared/level.ts";
 import type { Profile } from "../../shared/match.ts";
 import { store } from "../library.ts";
-import { LAND, SIZE, buildSystem, distance } from "../map.ts";
-import { BUILD, BUILDABLES, costOf, friends, powerCache, powered, reach, sites, type Board, type Buildable, type Order, type World } from "../rules.ts";
-import type { FlareState, Fx } from "../schema.ts";
+import { LAND, SIZE, buildGalaxy, distance } from "../map.ts";
+import { BUILD, BUILDABLES, costOf, friends, isShip, powerCache, powered, reach, sites, type Buildable, type Cells, type Order, type World } from "../rules.ts";
+import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { MARK } from "./board.ts";
 import { FlareHud } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
-import { FlareView } from "./view.ts";
+import { FlareView, type Seen } from "./view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 const saved = (k: string) => { try { return localStorage.getItem(k) ?? ""; } catch { return ""; } };
@@ -51,10 +51,15 @@ const room = await connect();
 banner.textContent = "";
 const state = room.state as unknown as FlareState, me = room.sessionId, view = new FlareView(canvas);
 let content: Content | null = null, contentText = "", matchKey = "", phase = "", turnKey = "";
-let selected = -1, hover = -1, chosen: Buildable | null = null, mouse = { x: 0, y: 0, over: false }, dirty = true, homeFor = "";
+let selected = -1, hover = -1, chosen: Buildable | null = null, mouse = { x: 0, y: 0, over: false }, dirty = true, homeFor = "", plan: Plan | null = null, heard = 0;
 
 const seat = () => state.seats.indexOf(me) + 1;
-const myTurn = () => seat() > 0 && state.phase === "playing" && state.turn === seat() - 1 && !!state.players.get(me)?.alive;
+/** Your own plan, once it belongs to the round that is going on. */
+const mine = () => (plan && plan.serial === state.serial && state.phase === "playing" && state.players.get(me)?.alive ? plan : null);
+const myTurn = () => { const p = mine(); return !!p && !p.locked; };
+const NONE: number[] = Array(SIZE).fill(0);
+/** What you see: your own plan, or else what everybody knows. */
+const seen = (): Seen => mine() ?? { owners: state.owners as unknown as Cells, ships: state.ships as unknown as Cells, builds: state.builds as unknown as Cells, wrecks: state.wrecks as unknown as Cells, done: NONE };
 /** Teammates share a colour, so each gets their own shade. */
 function hex(o: number): string {
   const p = state.players.get(state.seats[o - 1]);
@@ -66,19 +71,26 @@ function hex(o: number): string {
 }
 const colors = new Map<string, THREE.Color>();
 const color = (o: number) => { const h = hex(o); let c = colors.get(h); if (!c) colors.set(h, (c = new THREE.Color(h))); return c; };
-const world = (): World => ({
-  board: { land: state.land, owner: state.owners, ship: state.ships, done: state.done, build: state.builds, wreck: state.wrecks } as unknown as Board,
-  content: content!, lit: state.lit,
+const world = (): World => { const v = seen(); return {
+  board: { land: state.land as unknown as Cells, lanes: state.lanes as unknown as Cells, owner: v.owners, ship: v.ships, done: v.done, build: v.builds, wreck: v.wrecks },
+  content: content!, lit: state.lit, start: state.owners as unknown as Cells,
   cls: (o) => state.players.get(state.seats[o - 1])?.cls ?? "", team: (o) => (teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : 0),
-});
+}; };
 
 room.onMessage("toast", (t: string) => toast(t));
+room.onMessage("plan", (p: Plan) => { plan = p; dirty = true; });
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
+  // When a round is over everybody's moves arrive together. Your own were already shown while planning.
+  const now = performance.now(), reveal = list.some((f) => f.k === "move" && f.by !== seat());
+  if (reveal && now - heard > 500) { heard = now; tone("reveal", 0.5); }
+  if (list.length > 1 || reveal) list = list.filter((f) => f.k !== "move" || f.by !== seat());
   for (const f of list) {
     view.event(f, color, content);
     hud.event(f, state);
-    if (f.k === "move") tone("move", 0.4);
+    if (f.k === "move" && !reveal) tone("move", 0.4);
+    if (f.k === "clash") tone("clash", 0.6);
+    if (f.k === "end") tone("fall", 1);
     if (f.k === "place") tone("build", 0.4);
     if (f.k === "take") tone(f.lost ? "boom" : "take", f.lost ? 0.7 : 0.35);
     if (f.k === "wreck") tone("boom", 0.4);
@@ -93,6 +105,7 @@ room.onStateChange(() => { dirty = true; });
 room.onLeave(() => { banner.textContent = "Reconnecting…"; setTimeout(() => location.reload(), 1500); });
 
 const send = (o: Order) => room.send("order", o);
+send({ k: "sync" });
 const isHost = () => !!state.players.get(me)?.host;
 function profile(p: Profile): void {
   if (p.name !== undefined) save("name", p.name);
@@ -102,21 +115,21 @@ function profile(p: Profile): void {
   room.send("profile", p);
 }
 
-/** A small drawing of a star system. */
+/** A small drawing of a galaxy. */
 const maps = new Map<string, SVGSVGElement>();
 function levelMap(l: LevelDef): SVGSVGElement {
   const key = JSON.stringify(l);
   let svg = maps.get(key);
   if (!svg) {
     if (maps.size > 60) maps.clear();
-    const { land } = buildSystem(l, 3, rngFrom(5)), path = ["", "", "", "", ""], r = (Math.max(...land.map((v, i) => (v ? TILES[i].ring : 0))) + 0.8) * 2;
+    const { land } = buildGalaxy(l, 3, rngFrom(5)), path = ["", "", "", "", "", ""], r = (Math.max(...land.map((v, i) => (v ? TILES[i].ring : 0))) + 0.8) * 2;
     const pts = [0, 1, 2, 3, 4, 5].map((i) => [Math.sin((i * Math.PI) / 3) * HEX_SIZE * 0.9, Math.cos((i * Math.PI) / 3) * HEX_SIZE * 0.9]);
     land.forEach((v, i) => { path[v] += "M" + pts.map(([x, y]) => `${(TILES[i].x + x).toFixed(2)} ${(TILES[i].y + y).toFixed(2)}`).join("L") + "Z"; });
-    const fill = ["", "#3c4a75", "#8b8199", "#a05cff", l.starColor];
+    const fill = ["", "#c9a25c", "#a05cff", "#6aa8f0", l.holeColor, "#a8543c"];
     svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", `${-r} ${-r} ${r * 2} ${r * 2}`);
     svg.setAttribute("aria-hidden", "true");
-    svg.innerHTML = [LAND.SPACE, LAND.ASTEROIDS, LAND.NEBULA, LAND.STAR].map((k) => `<path d="${path[k]}" fill="${fill[k]}"/>`).join("");
+    svg.innerHTML = [LAND.SUN, LAND.NEBULA, LAND.GIANT, LAND.HOLE, LAND.DWARF].map((k) => `<path d="${path[k]}" fill="${fill[k]}"/>`).join("");
     maps.set(key, svg);
   }
   return svg.cloneNode(true) as SVGSVGElement;
@@ -127,12 +140,12 @@ function levelMap(l: LevelDef): SVGSVGElement {
 function clear(): void { selected = -1; chosen = null; dirty = true; }
 function choose(b: Buildable): void {
   if (!myTurn()) return;
-  if (state.players.get(me)!.energy < costOf(world(), seat(), b)) { tone("no"); return toast("Not enough energy"); }
+  if (plan!.energy < costOf(world(), seat(), b)) { tone("no"); return toast("Not enough energy"); }
   const again = chosen === b;
   clear();
   if (!again) { chosen = b; tone("select"); }
 }
-const fresh = () => { const o = seat(), out: number[] = []; for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.ships[i] && !state.done[i]) out.push(i); return out; };
+const fresh = () => { const o = seat(), v = seen(), out: number[] = []; for (let i = 0; i < SIZE; i++) if (v.owners[i] === o && v.ships[i] && !v.done[i]) out.push(i); return out; };
 function nextShip(): void {
   if (!myTurn()) return;
   const all = fresh();
@@ -144,30 +157,29 @@ function nextShip(): void {
   tone("select");
 }
 let lastPick = -1;
-function end(): void { if (myTurn()) { clear(); send({ k: "end" }); } }
-function undo(): void { if (myTurn() && state.canUndo) { clear(); send({ k: "undo" }); } }
+/** Done with planning, or on second thought not yet. */
+function end(): void { const p = mine(); if (p) { clear(); send({ k: p.locked ? "open" : "end" }); } }
+function undo(): void { if (myTurn() && plan!.canUndo) { clear(); send({ k: "undo" }); } }
 
 function click(i: number): void {
   if (!content || !myTurn()) return;
   if (i < 0) return clear();
-  const w = world(), power = powerCache(w), o = seat();
+  const w = world(), power = powerCache(w), o = seat(), v = seen();
   if (chosen) {
-    if (!sites(w, o, chosen, power).has(i)) { tone("no"); return toast(chosen.startsWith("ship") ? "New ships go in or next to your powered space" : "Build this in a free sector of your own that has power"); }
+    if (!sites(w, o, chosen, power).has(i)) { tone("no"); return toast(isShip(chosen) ? "New fleets go to your own systems, or over a lane into the next one" : "This needs a system of your own with a free planet"); }
     send({ k: "build", what: chosen, at: i });
-    // Keep building as long as there is money for another one.
-    if (state.players.get(me)!.energy - costOf(w, o, chosen) < costOf(w, o, chosen)) chosen = null;
     dirty = true;
     return;
   }
   if (selected >= 0 && i !== selected) {
     if (reach(w, selected, power).has(i)) { send({ k: "move", from: selected, to: i }); return clear(); }
-    if (!(state.owners[i] === o && state.ships[i])) {
-      if (state.owners[i] && !friends(w, o, state.owners[i])) { tone("no"); toast("Out of range, or too well protected"); }
+    if (!(v.owners[i] === o && v.ships[i])) {
+      if (v.owners[i] && !friends(w, o, v.owners[i])) { tone("no"); toast("Out of range, or too well protected"); }
       return clear();
     }
   }
-  if (state.owners[i] === o && state.ships[i] && selected !== i) {
-    if (state.done[i]) { tone("no"); return toast("This ship has already moved"); }
+  if (v.owners[i] === o && v.ships[i] && selected !== i) {
+    if (v.done[i]) { tone("no"); return toast("This fleet has already moved"); }
     clear();
     selected = lastPick = i;
     tone("select");
@@ -222,16 +234,16 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyC") view.overview();
   if (e.code === "Space") { e.preventDefault(); nextShip(); }
   if (e.code === "Enter" && !e.repeat) { e.preventDefault(); end(); }
-  if (/^Digit[1-7]$/.test(e.code)) choose(BUILDABLES[Number(e.code[5]) - 1]);
+  if (/^Digit[1-8]$/.test(e.code)) choose(BUILDABLES[Number(e.code[5]) - 1]);
 });
 
 const hud = new FlareHud({ menu: () => { menu.open = true; }, choose, undo, end, find: (id) => {
   const o = state.seats.indexOf(id) + 1;
-  for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] === BUILD.CORE) return view.focus(i);
+  for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] & BUILD.CORE) return view.focus(i);
 } });
 const menu = new Menu(saved("name"), {
   profile, match: (m) => room.send("match", m), enter: () => room.send("enter"), leave: () => room.send("leave"), claim: () => room.send("claim"), console: () => admin.toggle(), style: () => {},
-}, { game: "flare", points: "percent of all sectors", classes: "Faction", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement });
+}, { game: "flare", points: "percent of all systems", classes: "Faction", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement });
 const admin = new Admin({ store, tiles: false, behaviour: false, state: () => state, content: () => content!, me: () => me, isHost, edit: (op) => room.send("content", op), match: (m) => room.send("match", m) });
 
 try { initAudio(); initTones(); } catch (e) { console.warn("No sound on this device", e); }
@@ -259,32 +271,37 @@ function frame(now: number): void {
   if (mk !== matchKey) { matchKey = mk; admin.refresh(); }
   teams.count = (content!.modes[state.mode]?.teams ?? 0) >= 2 ? Math.floor(content!.modes[state.mode].teams) : 0;
   if (state.phase !== phase) { if (state.phase === "results" && phase) play("win"); phase = state.phase; clear(); }
-  const tk = `${state.round}.${state.turn}`;
+  const tk = `${state.serial}`;
   if (tk !== turnKey) { turnKey = tk; clear(); }
   if (myTurn() && content!.modes[state.mode].turnTime && state.clock <= 5 && state.clock !== lastClock) tone("tick", 0.5);
   lastClock = state.clock;
 
-  const w = world(), o = seat(), over = menu.visible ? -1 : mouse.over ? view.pick(mouse.x, mouse.y) : now - touched < 2500 ? hover : -1;
+  const w = world(), o = seat(), v = seen(), over = menu.visible ? -1 : mouse.over ? view.pick(mouse.x, mouse.y) : now - touched < 2500 ? hover : -1;
   if (over !== hover && mouse.over) hover = over;
   const hk = `${over}`;
   if (hk !== hoverKey) { hoverKey = hk; dirty = true; }
   if (dirty) {
     dirty = false;
-    const marks = new Map<number, number>(), power = powerCache(w), dead = new Set<number>();
+    const marks = new Map<number, number>(), power = powerCache(w), dead = new Set<number>(), planned = new Set<number>();
     if (myTurn()) {
-      if (selected >= 0 && (state.owners[selected] !== o || !state.ships[selected] || state.done[selected])) selected = -1;
-      const to = chosen ? sites(w, o, chosen, power) : selected >= 0 ? reach(w, selected, power).keys() : [];
-      for (const i of to) marks.set(i, state.owners[i] && !friends(w, o, state.owners[i]) ? MARK.ATTACK : chosen ? MARK.BUILD : MARK.MOVE);
+      // Keep building as long as there is money for another one.
+      if (chosen && plan!.energy < costOf(w, o, chosen)) chosen = null;
+      if (selected >= 0 && (v.owners[selected] !== o || !v.ships[selected] || v.done[selected])) selected = -1;
+      const to = chosen ? sites(w, o, chosen, power).keys() : selected >= 0 ? reach(w, selected, power).keys() : [];
+      for (const i of to) marks.set(i, v.owners[i] && !friends(w, o, v.owners[i]) ? MARK.ATTACK : chosen ? MARK.BUILD : MARK.MOVE);
     }
-    for (let i = 0; i < SIZE; i++) if (state.owners[i] && !power(state.owners[i]).has(i)) dead.add(i);
-    view.update(state, content!, hex, { color, dead, marks, hover: over, selected, warn: state.phase !== "lobby" && state.flareIn && state.flareIn <= 2 ? state.flareDir : -1, lit: state.lit - 1 }, o, state.phase === "playing" ? state.turn + 1 : 0);
-    hud.update(state, w, o, hex, chosen, myTurn() ? fresh().length : 0);
+    for (let i = 0; i < SIZE; i++) {
+      if (v.owners[i] && !power(v.owners[i]).has(i)) dead.add(i);
+      if (v.owners[i] !== state.owners[i]) planned.add(i);
+    }
+    view.update(state, v, content!, hex, { color, dead, planned, marks, hover: over, selected, warn: state.phase !== "lobby" && state.flareIn && state.flareIn <= 2 ? state.flareDir : -1, lit: state.lit - 1 }, myTurn() ? o : 0);
+    hud.update(state, w, { owner: o, planning: myTurn(), locked: !!mine()?.locked, energy: mine()?.energy ?? self.energy, canUndo: !!mine()?.canUndo, chosen, fresh: myTurn() ? fresh().length : 0 }, hex);
     // Start a match close to your own Core.
     const home = state.phase === "lobby" || !o ? "" : `${state.seats.join()}${[...state.land].join("")}`;
     if (home !== homeFor) {
       homeFor = home;
       if (!home) view.overview();
-      else for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] === BUILD.CORE) view.focus(i, 24);
+      else for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] & BUILD.CORE) view.focus(i, 17);
     }
   }
   hud.tip(state, w, menu.visible ? -1 : over, mouse.x, mouse.y);
@@ -294,4 +311,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { flare: { room, state, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh } });
+Object.assign(window, { flare: { room, state, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan } });
