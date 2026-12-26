@@ -1,7 +1,7 @@
 import * as THREE from "three";
 
 const MAX = 900;
-interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; gravity: number }
+interface Bit { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; gravity: number; r: number; g: number; b: number }
 
 /** Pooled cube particles, expanding flashes and screen shake. */
 export class Effects {
@@ -23,10 +23,8 @@ export class Effects {
     this.scene = scene;
     this.grid = grid;
     this.mesh.frustumCulled = false;
-    for (let i = 0; i < MAX; i++) {
-      this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0));
-      this.mesh.setColorAt(i, this.c.set("#fff"));
-    }
+    this.mesh.setColorAt(0, this.c.set("#fff"));
+    this.mesh.count = 0;
     scene.add(this.mesh);
   }
 
@@ -36,10 +34,9 @@ export class Effects {
     for (let i = 0; i < n; i++) {
       const a = o.a === undefined ? Math.random() * 6.283 : o.a + (Math.random() - 0.5) * (o.cone ?? 1);
       const s = (o.speed ?? 6) * (0.3 + Math.random() * 0.7), k = this.next++ % MAX, life = (o.life ?? 0.5) * (0.6 + Math.random() * 0.4);
-      this.bits[k] = { x, y, z, vx: Math.cos(a) * s, vy: (o.up ?? 4) * Math.random(), vz: Math.sin(a) * s, life, max: life, size: (o.size ?? 0.16) * (0.5 + Math.random() * 0.8), gravity: o.gravity ?? 14 };
-      this.mesh.setColorAt(k, this.c.set(color).offsetHSL(0, 0, (Math.random() - 0.5) * 0.15));
+      this.c.set(color).offsetHSL(0, 0, (Math.random() - 0.5) * 0.15);
+      this.bits[k] = { x, y, z, vx: Math.cos(a) * s, vy: (o.up ?? 4) * Math.random(), vz: Math.sin(a) * s, life, max: life, size: (o.size ?? 0.16) * (0.5 + Math.random() * 0.8), gravity: o.gravity ?? 14, r: this.c.r, g: this.c.g, b: this.c.b };
     }
-    this.mesh.instanceColor!.needsUpdate = true;
   }
 
   flash(x: number, z: number, r: number, color: THREE.ColorRepresentation, time = 0.28, height = 0.3): void {
@@ -62,17 +59,22 @@ export class Effects {
 
   update(dt: number): void {
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
-    for (let i = 0; i < this.bits.length; i++) {
-      const b = this.bits[i];
+    // Only the living ones are drawn, because on some devices invisible ones cost just as much.
+    let live = 0;
+    for (const b of this.bits) {
       if (!b || b.life <= 0) continue;
       b.life -= dt;
+      if (b.life <= 0) continue;
       b.vy -= b.gravity * dt;
       b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
       let s = Math.max(0, b.life / b.max) * b.size;
-      if (this.grid) s = b.life > 0 ? Math.max(1, Math.round((s * 1.2) / this.grid)) * this.grid : 0;
-      this.mesh.setMatrixAt(i, this.m.makeScale(s, s, s).setPosition(b.x, b.y, b.z));
+      if (this.grid) s = Math.max(1, Math.round((s * 1.2) / this.grid)) * this.grid;
+      this.mesh.setMatrixAt(live, this.m.makeScale(s, s, s).setPosition(b.x, b.y, b.z));
+      this.mesh.setColorAt(live++, this.c.setRGB(b.r, b.g, b.b));
     }
-    this.mesh.instanceMatrix.needsUpdate = true;
+    this.mesh.count = live;
+    this.mesh.visible = live > 0;
+    if (live) this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor!.needsUpdate = true;
     this.flashes = this.flashes.filter((f) => {
       f.t += dt;
       const u = f.t / f.time;
