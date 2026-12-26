@@ -30,7 +30,7 @@ beforeAll(async () => {
   server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", "crumble", "flare"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "inherit" });
   await until(async () => (await running()).length === 2);
 }, 40000);
-afterAll(async () => { const gone = new Promise((r) => server.once("exit", r)); server.kill(); await gone; await wait(500); rmSync(saves, { recursive: true, force: true }); });
+afterAll(async () => { const gone = new Promise((r) => server.once("exit", r)); server.kill(); await gone; await wait(500); for (const dir of [saves, `node_modules/.vite/${PORT}`]) rmSync(dir, { recursive: true, force: true }); });
 
 test("one game restarts while people play on in another", async () => {
   const crumble = await join_("crumble"), flare = await join_("flare");
@@ -97,7 +97,9 @@ test("ten people play a match, drop out, come back as themselves, and the result
   await until(() => s.phase === "results");
   const [match] = await (await fetch(`${url}/results`)).json();
   expect([match.game, match.mode, match.tuned, match.players.length]).toEqual(["crumble", "laststanding", true, 10]);
-  expect([match.players[0].id, match.players[0].place, match.players[1].place]).toEqual([playerId("P9"), 1, 2]);
+  // Usually P9, but somebody can be pushed off on the way.
+  const winner = [...s.players].find(([, p]: any) => p.wins === 1)![0];
+  expect([match.players[0].id, match.players[0].place, match.players[1].place]).toEqual([winner, 1, 2]);
   expect(match.players.every((p: any) => /^p-/.test(p.id) && !p.bot)).toBe(true);
 
   // The code brings your choices along to another device. A wrong one says nothing.

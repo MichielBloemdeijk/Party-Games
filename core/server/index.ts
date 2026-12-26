@@ -97,7 +97,8 @@ if (serving) {
   for (const id of games) app.get(`/${id}`, (_req, res) => res.sendFile(join(ROOT, "dist/games", id, "index.html")));
   app.use(express.static(join(ROOT, "dist")));
 } else {
-  const vite = await (await import("vite")).createServer({ root: ROOT, appType: "mpa", server: { middlewareMode: true, hmr: { server } } });
+  // Every copy has its own cache, because two that start together would break each other's.
+  const vite = await (await import("vite")).createServer({ root: ROOT, cacheDir: `node_modules/.vite/${port}`, appType: "mpa", server: { middlewareMode: true, hmr: { server } } });
   app.use(vite.middlewares);
   // The rules of one game changed: only that game restarts. The core changed: all of them do.
   const timers = new Map<string, NodeJS.Timeout>();
