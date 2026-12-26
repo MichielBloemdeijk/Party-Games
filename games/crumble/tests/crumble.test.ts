@@ -1,3 +1,5 @@
+import { tacticsOf } from "../tactics.ts";
+import arena from "../arena.ts";
 import { describe, expect, test } from "vitest";
 import { store } from "../library.ts";
 import { TILES, tileAt } from "../../../core/shared/hex.ts";
@@ -325,4 +327,28 @@ describe("obstacles", () => {
     const sim = new Sim({ rng: rngFrom(3) }); sim.setBots(8); sim.setLevel("warehouse");
     for (const p of sim.state.players.values()) for (const o of sim.state.obstacles.values()) expect(Math.hypot(p.x - o.x, p.y - o.y)).toBeGreaterThan(o.r + 0.5);
   });
+});
+
+describe("arena", () => {
+  test("bots get the class and skill that the match asks for, and better ones win more", () => {
+    const content = defaultContent();
+    let won = 0;
+    for (let seed = 1; seed <= 30; seed++) won += arena.play(content, { fighters: [{ class: "sniper", skill: "hard", style: "rush" }, { class: "sniper", skill: "easy", style: "rush" }], level: "disc", mode: "laststanding", seed }).place[0] === 1 ? 1 : 0;
+    expect(won).toBeGreaterThan(18);
+  }, 30000);
+});
+
+describe("bot tactics", () => {
+  const c = defaultContent(), of = (id: string) => tacticsOf(c, c.classes[id]);
+  test("follow from the weapons and the dash of a class", () => {
+    expect(of("brawler").range).toBeLessThan(3.5); expect(of("sniper").range).toBeGreaterThan(6);
+    expect(of("brawler").ram).toBeGreaterThan(of("allrounder").ram * 1.5);
+    expect(of("demolisher").blast).toBeGreaterThan(c.weapons.rocket.blastRadius); expect(of("gunner").blast).toBe(0);
+    expect(of("sniper").bunker).toBe(true); expect(of("gunner").shy).toBe(false);
+    for (const id of Object.keys(c.classes)) { const t = of(id); expect(t.reach).toBeGreaterThanOrEqual(t.range); expect(t.range).toBeGreaterThanOrEqual(2); }
+  });
+  test("every kind of class gains from skill", () => {
+    const wins = (cls: string) => Array.from({ length: 24 }, (_, n) => arena.play(c, { fighters: [{ class: cls, skill: "hard", style: "middle" }, { class: cls, skill: "easy", style: "middle" }], level: "garden", mode: "laststanding", seed: n + 1 }).place[0] === 1 ? 1 : 0).reduce<number>((a, b) => a + b, 0);
+    expect(wins("demolisher")).toBeGreaterThan(12); expect(wins("brawler")).toBeGreaterThan(14);
+  }, 60000);
 });

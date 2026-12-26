@@ -66,6 +66,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     const i = tileAt(x, y);
     return i >= 0 && this.state.tiles[i] !== TILE.GONE;
   }
+  /** How a bot plays. The arena gives every bot its own. */
+  skillOf(_p: Player): Content["bots"]["main"] { return this.content.bots.main; }
   /** Can it be hit, pushed and targeted? */
   active(p: Player): boolean { return p.alive && p.fall === 0; }
 

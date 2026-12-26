@@ -31,6 +31,7 @@ Play at http://localhost:5173 (the games are at `/crumble`, `/splat` and `/flare
 | `npm run restart flare` | Builds Flare again and restarts it in a running `npm start`, while the other games play on |
 | `npm test`, `npm run typecheck` | All checks. Pictures of every game end up in `test-results/` |
 | `npm run record` | Records the reference matches again, after a deliberate change to the rules |
+| `npm run arena crumble` | Plays thousands of matches between bots and shows [what is too strong or too weak](#testing-the-balance) |
 | `npm run export` | Settings, levels and network format as JSON, [for other engines](docs/porting.md) |
 
 Two copies of the same game in the same folder save console edits to the same file, so don't edit in both. Give one of them another place with the environment variable `SAVE_DIR`.
@@ -70,6 +71,7 @@ In this order, because each step uses the one before. The groundwork is there: l
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
 | `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
+| `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
 | `core/client/` | Menu, console, characters, sounds, and the first page (`chooser.ts`) |
 
@@ -86,8 +88,25 @@ Every game has the same parts:
 | `move.ts` | Player movement, run by both the server and the client's prediction (not in Flare) |
 | `bots.ts` | Bot behaviour |
 | `port.ts` | What other engines need, and the reference match |
+| `arena.ts` | Simulated matches for [testing the balance](#testing-the-balance) (not in Splat yet) |
 | `index.html`, `client/` | The page |
 | `tests/` | Its tests |
+
+## Testing the balance
+
+`npm run arena crumble` plays 4000 matches with the real rules, without a screen, on most processor cores. That is about 20 hours of play in a few minutes. Every bot gets a random class, skill and style, so a class can't look strong because good bots happened to play it. The report shows how often each class wins, also per skill, style and level, and gives a verdict. "Unsure" means that it takes more matches to tell.
+
+| Command | What it does |
+|---|---|
+| `npm run arena crumble` | Tests the settings that you saved in the console. Add `built-in` for the original ones |
+| `npm run arena crumble weapons.blaster.knock=1.2` | Plays the same matches with and without a change, and shows the difference. Nothing is saved |
+| `npm run arena crumble 10000 duels` | More matches, and every class against every other one |
+| `npm run arena crumble mode=korace level=garden players=6` | Only this mode, level and number of players |
+| `npm run arena` | Everything you can add |
+
+It measures how well bots use a class, and all bots of a game share the same tactics. Trust big differences, and let people decide about small ones. Do not run it during a match on the same PC, because it needs most of the processor.
+
+A game takes part with a file `arena.ts`, which says what can differ between bots and plays one match. The rest is in `core/arena/`. See `games/crumble/arena.ts` for an example.
 
 ## Adding things
 
@@ -113,6 +132,12 @@ Crates, explosive barrels, rocks, pillars and hedges are listed in the console u
 - Levels without a Map text can scatter them with `random obstacles`.
 - An obstacle falls with the tile below it. Broken ones return next round, or after `obstacle regrow` seconds of the mode.
 - The rules are in `sim.ts`, the art in `client/obstacles.ts` (Modern) and `obstacleSprite` in `client/sprites.ts` (Retro).
+
+## Bots
+
+Bots play every class in its own way. `tactics.ts` works that out from the weapons and the dash, so classes that you make in the console get fitting tactics too: a shotgun fights close by, a rocket stays out of its own explosion, a sniper backs off and shoots through its own barriers, and a class with a quick dash rams more. All of them aim ahead, watch their recoil near the edge, and try to get a hole behind their target.
+
+Under Bots in the console you set how good they are: `aim error`, `reaction`, `lead` (aiming ahead) and `tactics` (how often they think of all this). For easier bots, lower `tactics` and raise `aim error`.
 
 ## Ghosts
 

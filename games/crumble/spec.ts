@@ -39,7 +39,9 @@ export const SPEC = {
     reaction: num(0.22, 0.05, 1, "Seconds between decisions"),
     aggression: num(0.6, 0, 1, "How often they fire"),
     abilityRate: num(0.5, 0, 3, "How eagerly they use bombs, barriers and dashes"),
-    preferredRange: num(6, 1, 20),
+    lead: num(0.7, 0, 1, "How well they aim ahead of a moving target. 0 = at where it is now"),
+    tactics: num(0.7, 0, 1, "How often they think of what suits their class and the edge"),
+    keepDistance: num(1, 0.2, 3, "How far they stay from their target, compared to what suits their weapon"),
   },
   weapons: {
     name: text("New weapon"),
