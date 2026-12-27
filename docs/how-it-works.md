@@ -19,7 +19,7 @@
 | `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
 | `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
-| `core/client/` | Menu, console, characters, sounds, and the first page (`chooser.ts`) |
+| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), and the first page (`chooser.ts`) |
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
 

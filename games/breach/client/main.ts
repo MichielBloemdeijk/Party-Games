@@ -4,7 +4,7 @@ import { volume } from "../../../core/client/audio.ts";
 import { COLORS, TEAM_COLORS, colorOf } from "../../../core/client/character.ts";
 import { el, setText, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
-import { Help } from "./help.ts";
+import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, saved, startSound } from "../../../core/client/session.ts";
