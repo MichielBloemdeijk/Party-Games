@@ -32,12 +32,6 @@ Friends on the same network open the address shown in the lobby, for example `ht
 - **You stay the same player**, also after closing the browser. If your connection drops, you stay in the match for 15 seconds and carry on where you were. After that you still get your score back, as long as the match lasts. In Flare the computer plays for you until you return.
 - **On another device**, open Play on another device under your name and type the code there. Do this too when the address of the games changes, because browsers remember you per address.
 
-## Pick how it looks
-
-Each game and minigame starts with its own look. Open **Looks** on the first page to compare three styles and the original. Gold shows what's in use. Tap **Pick** to change it for everyone, or **Use default** to go back. Choose **As it was made** to keep the original colours and light. Browsers without graphics acceleration always use the original.
-
-While people are in a game only its host can pick, and whoever sits at the computer that runs the games always can. The row Look in the console (T) has all eleven styles. Add `?look=ink` or `?look=now` to the address to try Ink or the original just for yourself.
-
 ## Work on it
 
 You need [Git](https://git-scm.com) and Node.js.
@@ -60,7 +54,6 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 | `npm run arena crumble` | Plays thousands of matches between bots, to [test the balance](docs/balance.md) |
 | `npm run playthrough` | Plays 24 whole wars and 4 campaigns of Flare with the real rules of every game, without a screen, and says what went wrong. `npm run playthrough 1 log` tells what happens in one war, `npm run playthrough 8 campaign` plays only campaigns |
 | `npm run restart flare` | Builds Flare again and restarts it in a running `npm start`, while the other games play on |
-| `npm run looks` | Takes the pictures for the page `/looks` again. `npm run looks splat` or `npm run looks minigames/rocket` takes only those |
 | `npm run export` | Settings, levels and network format as JSON, [for other engines](docs/porting.md) |
 
 **Where things are:** every folder in `games/` is one game, and `core/` is what they share. Games never use each other, so you can change or even rewrite one without touching the rest.

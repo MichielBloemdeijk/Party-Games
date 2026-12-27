@@ -30,8 +30,8 @@ const hud = new Hud(() => { menu.open = true; });
 
 room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f); hud.event(f, state, me); } });
 
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, {
-  game: "minigames", points: "points", styles: ["modern"],
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, {
+  game: "minigames", points: "points",
   map: ((l: { size: number }) => drawing(String(l.size), () => ({ viewBox: "-10 -10 20 20", svg: `<circle r="${6.6 * l.size}" fill="#8fa8c8" stroke="#5b6b8f"/><circle r="1" cx="-2" cy="-1" fill="#ff6b6b"/><circle r="1" cx="2" cy="2" fill="#ffd166"/><circle r="1" cx="1.6" cy="-2.6" fill="#80ed99"/>` }))) as (l: never) => SVGSVGElement,
 });
 const admin = new Admin({ store, ...session.console, content: () => content! });
@@ -79,7 +79,7 @@ function frame(now: number): void {
     controls.used();
   }
 
-  menu.update(state as never, content! as never, me, "modern");
+  menu.update(state as never, content! as never, me);
   view.update(state, content!, me, pos, dt, state.phase === "lobby" || !self.inGame);
   hud.update(state, content!, me, view, controls.touching, dt);
   const lit = pos(me, self);

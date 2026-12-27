@@ -96,7 +96,7 @@ export function unitShape(u: Unit): THREE.BufferGeometry {
 export function makeBeam(color: string): THREE.Mesh {
   return new THREE.Mesh(shape("beam", () => new THREE.CylinderGeometry(R * 1.3, R * 1.5, 7, 32, 1, true).translate(0, 3.5, 0)), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: clock, c: { value: new THREE.Color(color) } },
     vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: "varying vec2 u; uniform float t; uniform vec3 c; void main() { gl_FragColor = vec4(c, pow(1. - u.y, 1.6) * (.45 + .15 * sin(t * 5. - u.y * 12.))); }" }));
+    fragmentShader: "varying vec2 u; uniform float t; uniform vec3 c; void main() { gl_FragColor = vec4(c, pow(max(0., 1. - u.y), 1.6) * (.45 + .15 * sin(t * 5. - u.y * 12.))); }" }));
 }
 
 /** Smooth noise for all shaders below. */
@@ -136,7 +136,7 @@ export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: st
     fragmentShader: `varying vec2 p; uniform vec3 c, k; ${NOISE}
       void main() {
         float r = length(p), a = atan(p.y, p.x), turn = a - log(r + .06) * 2.6; vec2 q = vec2(cos(turn), sin(turn)) * r;
-        float dust = fbm(vec3(q * 5., 1.)), fine = fbm(vec3(q * 15., 7.)), arm = pow(.5 + .5 * cos(turn * 3. + dust * 2.2), 1.7), fade = smoothstep(1., .25, r);
+        float dust = fbm(vec3(q * 5., 1.)), fine = fbm(vec3(q * 15., 7.)), arm = pow(max(0., .5 + .5 * cos(turn * 3. + dust * 2.2)), 1.7), fade = smoothstep(1., .25, r);
         vec3 col = mix(c, vec3(1., .75, .9), .22 * fine) * (arm * .75 + .1) * (dust * 1.1 + .15) * fade * .62;
         col += vec3(.95, .3, .5) * pow(arm * fine, 3.) * fade * 1.1;
         col += mix(k, vec3(1.), .3) * (exp(-r * 9.) * .75 + exp(-r * 3.6) * .14);
@@ -167,7 +167,7 @@ export function makeHole(color: string, radius: number): { obj: THREE.Group; fac
     vertexShader: "varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: `varying vec2 p; uniform float t, r0, r1; uniform vec3 c; ${NOISE}
       void main() { float r = length(p), f = (r - r0) / (r1 - r0), a = atan(p.y, p.x) + t * (.9 - f * .5) + f * 5.;
-        float n = fbm(vec3(cos(a) * 2.2, sin(a) * 2.2, f * 7.)), hot = pow(1. - f, 2.2); float glow = (.35 + n * 1.3) * hot * smoothstep(0., .06, f);
+        float n = fbm(vec3(cos(a) * 2.2, sin(a) * 2.2, f * 7.)), hot = pow(max(0., 1. - f), 2.2); float glow = (.35 + n * 1.3) * hot * smoothstep(0., .06, f);
         gl_FragColor = vec4(mix(c, vec3(1., .95, .88), hot * .75) * glow * 1.5 * (1. + .45 * p.x / r1), min(1., glow * 1.6) * smoothstep(1., .6, f)) ; }`,
   }));
   disc.position.y = 0.12;

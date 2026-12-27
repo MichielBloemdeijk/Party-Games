@@ -45,7 +45,7 @@ export const HELP: HelpPart[] = [
     "After the final round only the largest empire survives.",
   ]],
   ["Controls", [
-    `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, V another look, right mouse button or X cancel.</span>`,
+    `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel.</span>`,
   ]],
 ];
 

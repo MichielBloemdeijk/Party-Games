@@ -3,7 +3,6 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { TEAM_COLORS, colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
-import { Looks } from "../../../core/client/looks/index.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import { gripSpot } from "../body.ts";
 import type { Ground } from "../ground.ts";
@@ -54,7 +53,6 @@ const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - 
 /** Draws the building from above, with everybody and everything in it. */
 export class View {
   readonly renderer: THREE.WebGLRenderer;
-  readonly looks: Looks;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(34, 1, 1, 200);
   /** The dark behind the street. A look brings a sky of its own, and that does not belong under the ground. */
@@ -91,7 +89,6 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
-    this.looks = new Looks(this.renderer);
     this.renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = !software;
     this.scene.background = new THREE.Color("#141a2b");
@@ -369,8 +366,7 @@ export class View {
     this.sun.position.set(this.at.x - 9, 22, this.at.y + 5); this.sun.target.position.set(this.at.x, 0, this.at.y);
     const s = Math.max(11, this.at.zoom * Math.max(0.62, shape * 0.56)), cam = this.sun.shadow.camera;
     if (Math.abs(cam.right - s) > 0.6) { Object.assign(cam, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 60 }); cam.updateProjectionMatrix(); }
-    this.looks.use("heist");
-    if (!this.looks.render(this.scene, this.camera, { focus: new THREE.Vector3(this.at.x, 0, this.at.y), me: a && !wide ? { x: a.x, y: 0.6, z: a.y, aim: a.aim } : null, sky: `#${(this.scene.background as THREE.Color).getHexString()}` })) r.render(this.scene, this.camera);
+    r.render(this.scene, this.camera);
   }
 }
 const LOADS = ["#5f8f5a", "#c99a3b", "#4f7fc4", "#ffc93c", "#b0475a", "#c8ccd8"].map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.5 }));

@@ -4,7 +4,6 @@ import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
-import { Looks } from "../../../core/client/looks/index.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { Finale } from "./finale.ts";
@@ -26,7 +25,6 @@ export class View {
   readonly camera = new THREE.PerspectiveCamera(46, 1, 0.1, 400);
   readonly fx = new Effects(this.scene);
   readonly finale = new Finale();
-  readonly looks: Looks;
   stage: Stage | null = null;
   private stageKey = "";
   private root = new THREE.Group();
@@ -50,7 +48,6 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
-    this.looks = new Looks(this.renderer);
     this.renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = !software;
     if (!software) {
@@ -146,9 +143,7 @@ export class View {
     stage.update(dt);
     this.fx.update(dt);
     this.moveCamera(state, content, pos, real, overview);
-    const mode = content.modes[state.mode], a = this.actors.get(me);
-    this.looks.use(`minigames/${state.mode}`, `minigames/${mode?.game}`);
-    if (!this.looks.render(this.scene, this.camera, { focus: new THREE.Vector3(this.focus.x, 0, this.focus.z), me: a?.alive ? { x: a.x, y: a.z, z: a.y, aim: a.aim } : null, sky: mode?.skyColor })) this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
   }
 
   private drawThings(state: PartyState, dt: number): void {

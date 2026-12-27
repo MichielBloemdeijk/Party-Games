@@ -4,7 +4,6 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { software } from "../../../core/client/device.ts";
-import { Looks } from "../../../core/client/looks/index.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import { UNIT_IDS, type Army } from "../finale.ts";
@@ -28,8 +27,6 @@ export class WarView {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private composer: EffectComposer | null = null;
-  readonly looks: Looks;
-  private heaven: THREE.Object3D[] = [];
   private globes: Globe[] = [];
   private homes: { key: string; obj: THREE.Group; free: () => void; bodies: { body: ModernBody; x: number }[]; x: number; z: number }[] = [];
   private lanes = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false }));
@@ -56,7 +53,6 @@ export class WarView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
-    this.looks = new Looks(this.renderer);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     const key = new THREE.DirectionalLight("#fff0dc", 2.6), rim = new THREE.DirectionalLight("#8fb0ff", 1.1);
     key.position.set(-8, 16, 12); rim.position.set(10, 5, -12);
@@ -73,7 +69,6 @@ export class WarView {
     const sky = makeSky(this.renderer, "#5a3fa8", software ? 512 : 1024);
     this.scene.background = sky.texture;
     const disc = new THREE.Mesh(new THREE.PlaneGeometry(58, 58).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: makeSpiral(this.renderer, "#5b6cff", "#ffb36b", software ? 512 : 1024).texture, color: new THREE.Color().setScalar(0.2), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
-    this.heaven = [disc];
     disc.position.y = -4; disc.renderOrder = -1;
     this.scene.add(disc);
     const geo = new THREE.BufferGeometry();
@@ -278,7 +273,7 @@ export class WarView {
     for (let i = 0; i < n && this.sparks.length < SPARKS; i++) { const a = Math.random() * 7, v = 1.5 + Math.random() * 4; this.sparks.push({ p: p.clone().add(new THREE.Vector3(0, up, 0)), v: new THREE.Vector3(Math.cos(a) * v, 2 + Math.random() * 4, Math.sin(a) * v), life: 0, max: 0.7 + Math.random() * 0.7, size: 0.3 + Math.random() * 0.4, c }); }
   }
   render(dt: number, podium?: Podium): void {
-    if (podium) { podium.draw(dt, this.renderer, this.looks, this.scene.background); return; }
+    if (podium) { podium.draw(dt, this.renderer, this.scene.background); return; }
     const now = performance.now(), T = (clock.value += dt), k = 1 - Math.exp(-dt * 5);
     this.look.x = mix(this.look.x, this.goal.x, k); this.look.z = mix(this.look.z, this.goal.z, k); this.look.d = mix(this.look.d, this.goal.d, k);
     this.place(this.look.x, this.look.z, this.look.d);
@@ -308,8 +303,6 @@ export class WarView {
     this.sparks.forEach((s, i) => { s.v.y -= dt * 6; s.p.addScaledVector(s.v, dt); const f = 1 - s.life / s.max; position.setXYZ(i, s.p.x, s.p.y, s.p.z); color.setXYZ(i, s.c.r * f * 1.5, s.c.g * f * 1.5, s.c.b * f * 1.5); size.setX(i, s.size); });
     this.dots.geometry.setDrawRange(0, this.sparks.length);
     position.needsUpdate = color.needsUpdate = size.needsUpdate = true;
-    this.looks.use("war");
-    if (this.looks.render(this.scene, this.camera, { focus: new THREE.Vector3(this.look.x, 0, this.look.z), sky: "#2c2358", hide: this.heaven })) return;
     if (this.composer && this.quality < 3) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
   // Armies are immutable between snapshots from the server.

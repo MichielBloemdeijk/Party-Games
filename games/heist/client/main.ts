@@ -43,7 +43,7 @@ function plan(l: LevelDef): SVGSVGElement {
     return { viewBox: `-5 -4 ${l.width + 10} ${l.height + 8}`, svg: `<rect x="-5" y="-4" width="${l.width + 10}" height="${l.height + 8}" fill="${l.outColor}"/>${rooms.map((r, i) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${i % 3 === 1 ? l.rugColor : l.floorColor}" stroke="${l.wallColor}" stroke-width=".9"/>`).join("")}<rect x="-4" y="${l.height / 2 - 2}" width="2.2" height="4" rx=".7" fill="#ff5a5a"/><rect x="${l.width + 1.8}" y="${l.height / 2 - 2}" width="2.2" height="4" rx=".7" fill="#4a8dff"/>` };
   });
 }
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, { game: "heist", points: "thousand", styles: ["modern"], map: plan as never, extra: [help.button()] } satisfies MenuOptions);
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "heist", points: "thousand", map: plan as never, extra: [help.button()] } satisfies MenuOptions);
 const admin = new Admin({ store, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -119,7 +119,7 @@ function frame(now: number): void {
     controls.used();
   }
 
-  menu.update(state as never, c as never, me, "modern");
+  menu.update(state as never, c as never, me);
   help.set(rulesOf(c, state, controls.touching));
   const playing = state.phase === "playing", wide = !self.inGame || state.phase === "lobby" || state.phase === "countdown" || state.phase === "results" || state.stage === "plan" || state.stage === "tally", mode = c.modes[state.mode] ?? Object.values(c.modes)[0];
   view.update(state, c, g, made, me, pos, dt, wide, playing && state.stage === "quiet" ? mode.quiet - state.clock : 0);

@@ -5,10 +5,10 @@ import { GAMES, count, joinNow, overview } from "./games.ts";
 import type { Overview } from "../shared/game.ts";
 import { becomePlayer, playerCode } from "./player.ts";
 import { accelerationHint } from "./hint.ts";
-import { Preview, type Painter } from "./preview.ts";
+import { Preview } from "./preview.ts";
 import type { SkinDef } from "../shared/common.ts";
 import { el, toast } from "./dom.ts";
-import { STYLES, type GunLook, type Style } from "./look.ts";
+import type { GunLook } from "./look.ts";
 
 export interface MenuActions {
   profile(p: Profile): void;
@@ -18,7 +18,6 @@ export interface MenuActions {
   /** Takes the host role back. Only works on the PC that runs the server. */
   claim(): void;
   console(): void;
-  style(s: Style): void;
 }
 
 type Level = { name: string };
@@ -37,12 +36,10 @@ export interface MenuOptions {
   points: string;
   /** What classes are called. */
   classes?: string;
-  styles: Style[];
   map(l: never, content: never): SVGSVGElement;
   /** Anything else in the content that the level drawings depend on. */
   mapNeeds?(content: never): unknown;
-  /** Draws the menu character for looks other than Modern. */
-  painter?: Painter;
+
   /** Extra personal settings, below the classes. */
   extra?: Node[];
 }
@@ -91,13 +88,13 @@ export class Menu {
   constructor(name: string, act: MenuActions, opts: MenuOptions) {
     this.act = act;
     this.opts = opts;
-    this.preview = new Preview(opts.painter);
+    this.preview = new Preview();
     const input = el("input", { value: name, maxLength: 14, placeholder: "Your name", ariaLabel: "Your name", className: "name", spellcheck: false });
     input.oninput = () => { if (input.value.trim()) act.profile({ name: input.value }); };
     input.onkeydown = (e) => { if (e.key === "Enter") input.blur(); };
     const part = (id: string) => (this.parts[id] = { box: el("div", { className: `part ${id}` }), key: "" }).box;
     this.root.append(
-      el("section", { className: "you" }, part("style"), this.preview.modern, this.preview.retro, input, codeBox(), part("colors"), part("skins"), part("classes"), ...(opts.extra ?? [])),
+      el("section", { className: "you" }, this.preview.canvas, input, codeBox(), part("colors"), part("skins"), part("classes"), ...(opts.extra ?? [])),
       el("section", { className: "mid" },
         el("div", { className: "lobby" },
           el("div", { className: "title" }, el("h1", {}, GAMES[opts.game].name),
@@ -120,7 +117,7 @@ export class Menu {
     p.box.replaceChildren(...build());
   }
 
-  update(state: MenuState, content: MenuContent, me: string, style: Style): void {
+  update(state: MenuState, content: MenuContent, me: string): void {
     const self = state.players.get(me)!, lobby = state.phase === "lobby";
     if (this.joining) {
       this.joining = false;
@@ -140,8 +137,7 @@ export class Menu {
     const act = this.act, draw = this.opts.map as (l: Level, c: MenuContent) => SVGSVGElement, levelMap = (l: Level) => draw(l, content), points = this.opts.points, mode = content.modes[state.mode], level = content.levels[state.level];
     const teamCount = mode?.teams >= 2 ? Math.floor(mode.teams) : 0;
     const players = [...state.players.values()], people = players.filter((p) => !p.bot);
-    this.preview.show(style, colorOf(self), skinOf(content, self), content.weapons?.[self.a?.weapon ?? ""]);
-    this.part("style", style, () => this.opts.styles.length < 2 ? [] : this.opts.styles.map((s) => el("button", { className: s === style ? "on" : "", title: "Changes how the game looks and sounds, only for you (V)", onclick: () => act.style(s) }, STYLES[s])));
+    this.preview.show(colorOf(self), skinOf(content, self), content.weapons?.[self.a?.weapon ?? ""]);
 
     // ---- you
     const taken = people.filter((p) => p !== self).map((p) => p.color);

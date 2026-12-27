@@ -4,10 +4,9 @@ import { gridOf, wallBetween, type Grid } from "../grid.ts";
 import { TILE, type Barrier, type Bomb, type Bullet, type Fx, type GameState, type Obstacle, type Player } from "../schema.ts";
 import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
-import type { Body, BombLook, Look, Shot, Style, WallLook } from "./look.ts";
+import type { Body, BombLook, Look, Shot, WallLook } from "./look.ts";
 import { software } from "../../../core/client/device.ts";
 import { ModernLook } from "./modern.ts";
-import { RetroLook } from "./retro.ts";
 import { BOMB_R } from "../config.ts";
 
 interface Ghost { ok: boolean; ready: boolean }
@@ -16,12 +15,11 @@ export type DashGhost = Ghost & { from: { x: number; y: number }; to: { x: numbe
 
 interface Actor { look: Body; key: string; aim: number; flash: number; kick: number; x: number; y: number; alive: boolean }
 
-/** Decides what is where. The current Look decides how it is drawn. It only reads game state and never changes it. */
+/** Decides what is where. The Look decides how it is drawn. It only reads game state and never changes it. */
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  style: Style = "modern";
-  look!: Look;
+  readonly look: Look;
   private mobile = false;
   /** Enemies behind a wall, in modes where you only see what is in view. */
   readonly hidden = new Set<string>();
@@ -35,8 +33,6 @@ export class View {
   quality = 0;
   private gaps: number[] = [];
   private span = 0;
-  /** The quality each look ended up at, so switching back does not start over. */
-  private best: Record<Style, number> = { modern: 0, retro: 0 };
   private refresh = 1000;
   private actors = new Map<string, Actor>();
   private bullets = new Map<string, { look: Shot; b: Bullet; age: number }>();
@@ -57,37 +53,20 @@ export class View {
   private aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5);
   private hitPoint = new THREE.Vector3();
 
-  constructor(canvas: HTMLCanvasElement, style: Style) {
+  constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
     this.scene.add(this.selfRing, this.marker, this.wallGhost, this.dashPath);
     this.setGhosts(null, null);
     this.marker.visible = false;
-    this.setStyle(style);
+    this.look = new ModernLook(this.renderer, this.scene);
+    this.look.arena.onDrop = (x, y) => this.fx.burst(x, -0.4, y, 5, this.floor, { speed: 3, up: 1, size: 0.22 });
+    this.look.resize(this.mobile, this.quality);
     addEventListener("resize", () => this.look.resize(this.mobile, this.quality));
   }
 
   get camera() { return this.look.camera; }
   get fx() { return this.look.fx; }
 
-  /** Swaps the whole look. Everything on screen is rebuilt from the game state on the next frame. */
-  setStyle(style: Style): void {
-    if (this.look) {
-      for (const a of this.actors.values()) this.drop(a.look);
-      for (const v of this.bullets.values()) this.drop(v.look);
-      for (const v of this.bombs.values()) { this.drop(v.look); this.dropRing(v.ring); }
-      for (const v of [...this.walls.values(), ...this.obstacles.values()]) this.drop(v.look);
-      for (const m of [this.actors, this.bullets, this.bombs, this.walls, this.obstacles]) m.clear();
-      this.look.dispose();
-    }
-    this.style = style;
-    this.quality = this.best[style];
-    this.gaps = [];
-    this.span = 0;
-    this.levelKey = "";
-    this.look = style === "retro" ? new RetroLook(this.renderer, this.scene) : new ModernLook(this.renderer, this.scene);
-    this.look.arena.onDrop = (x, y) => this.fx.burst(x, -0.4, y, 5, this.floor, { speed: 3, up: 1, size: 0.22 });
-    this.look.resize(this.mobile, this.quality);
-  }
   private drop(v: { obj: THREE.Object3D; dispose(): void }): void { this.scene.remove(v.obj); v.dispose(); }
   private dropRing(r: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>): void { this.scene.remove(r); r.material.dispose(); }
 
@@ -104,7 +83,7 @@ export class View {
     this.refresh = Math.min(this.refresh, Math.max(4, s[s.length >> 2]));
     this.gaps = [];
     this.span = 0;
-    if (this.quality < 3 && (usual > 19 || (!software && usual > 9 && usual > this.refresh * 1.45))) { this.quality++; this.best[this.style] = this.quality; this.look.resize(this.mobile, this.quality); }
+    if (this.quality < 3 && (usual > 19 || (!software && usual > 9 && usual > this.refresh * 1.45))) { this.quality++; this.look.resize(this.mobile, this.quality); }
   }
 
   /** Lighter rendering for phones. */
@@ -331,8 +310,8 @@ export class View {
       if (!v) {
         v = { look: this.look.obstacle(def), key, x: o.x, y: o.y, age: 0, hp: o.hp, shake: 0, drop: 0 };
         v.look.obj.position.set(o.x, 0, o.y);
-        // Slightly turned, so that rows don't look like copies. The retro look draws its own angle.
-        if (this.style === "modern" && def.look !== "pillar") v.look.obj.rotation.y = def.look === "rock" ? o.x * 2.3 + o.y * 1.7 : Math.sin(o.x * 7.1 + o.y * 3.3) * 0.16;
+        // Slightly turned, so that rows don't look like copies.
+        if (def.look !== "pillar") v.look.obj.rotation.y = def.look === "rock" ? o.x * 2.3 + o.y * 1.7 : Math.sin(o.x * 7.1 + o.y * 3.3) * 0.16;
         this.scene.add(v.look.obj);
         this.obstacles.set(id, v);
       }

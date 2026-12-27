@@ -7,14 +7,13 @@ const games = readdirSync("games").filter((id) => existsSync(`games/${id}/index.
 const only = process.env.GAMES;
 
 export default defineConfig({
-  build: { chunkSizeWarningLimit: 1500, rolldownOptions: { input: only ? [`games/${only}/index.html`] : ["index.html", "looks.html", ...games.map((id) => `games/${id}/index.html`)] } },
+  build: { chunkSizeWarningLimit: 1500, rolldownOptions: { input: only ? [`games/${only}/index.html`] : ["index.html", ...games.map((id) => `games/${id}/index.html`)] } },
   plugins: [{
     name: "game-pages",
     configureServer(server) {
       server.middlewares.use((req, _res, next) => {
         const [, id, rest] = /^\/([^/?]+)\/?(\?.*)?$/.exec(req.url ?? "") ?? [];
         if (id && games.includes(id)) req.url = `/games/${id}/index.html${rest ?? ""}`;
-        else if (id === "looks") req.url = `/looks.html${rest ?? ""}`;
         next();
       });
     },

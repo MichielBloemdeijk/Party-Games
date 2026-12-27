@@ -13,7 +13,6 @@ import type { Overview } from "../shared/game.ts";
 import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
 import { ROOT, pick, tables } from "./games.ts";
 import { History } from "./history.ts";
-import { LookStore, mayPick } from "./looks.ts";
 import { playerId } from "./player.ts";
 import { WorkerHost, passOn } from "./worker-host.ts";
 
@@ -59,7 +58,6 @@ const port = await choosePort();
 process.env.JOIN_URL = publicUrl(port);
 // Matches from development must not end up between the real ones.
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
-const looks = new LookStore(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), "looks.json"), games);
 const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.add(r), (m) => pass(m))]));
 // A table runs in the process of its game.
 const pass = passOn({ get: (id) => hosts.get(tables[id] ?? id) });
@@ -87,13 +85,6 @@ app.post("/player", express.json({ limit: "1kb" }), (req, res) => {
   const p = typeof req.body?.code === "string" ? history.find(playerId(req.body.code)) : null;
   if (p) res.json(p); else res.sendStatus(404);
 });
-// Which look every game has. See core/shared/looks.ts.
-app.get("/look", (_req, res) => { res.set("Cache-Control", "no-store").json(looks.picked); });
-app.post("/look", express.json({ limit: "1kb" }), async (req, res) => {
-  const { code, key, look } = req.body ?? {}, id = String(key).split("/")[0], info = (await hosts.get(id)?.info())?.[id];
-  if (!mayPick(info, typeof code === "string" && code ? playerId(code) : "", isThisPc(req.socket.remoteAddress))) { res.sendStatus(403); return; }
-  if (looks.set(key, look)) res.json(looks.picked); else res.sendStatus(400);
-});
 // For `npm run restart flare`. Other websites can't send this header.
 app.post("/restart/:id", async (req, res) => {
   const host = hosts.get(req.params.id);
@@ -113,7 +104,6 @@ server.on("upgrade", (req, socket, head) => {
 
 if (serving) {
   for (const id of games) app.get(`/${id}`, (_req, res) => res.sendFile(join(ROOT, "dist/games", id, "index.html")));
-  app.get("/looks", (_req, res) => res.sendFile(join(ROOT, "dist/looks.html")));
   app.use(express.static(join(ROOT, "dist")));
 } else {
   // Every copy has its own cache, because two that start together would break each other's.

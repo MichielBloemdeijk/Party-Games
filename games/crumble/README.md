@@ -4,7 +4,7 @@ A top-down knockback brawler on a floor that falls apart. Every hit pushes you f
 
 ## Playing
 
-WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q uses your second weapon, E barrier, Space or Shift dash, R reload, 1-9 class, V look, H help, T console, Esc menu. [Phones and tablets](#phones-and-tablets) have touch controls.
+WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q uses your second weapon, E barrier, Space or Shift dash, R reload, 1-9 class, H help, T console, Esc menu. [Phones and tablets](#phones-and-tablets) have touch controls.
 
 ## Where things are
 
@@ -16,7 +16,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `grid.ts` | Hexagons and squares, walls and lines of sight |
 | `tactics.ts` | How bots play each class |
 | `roombots.ts`, `paths.ts` | How bots fight in rooms, and find their way |
-| `client/view.ts` | What is where on the screen, for both looks |
+| `client/view.ts` | What is where on the screen |
 | `client/touch.ts` | Controls for phones and tablets |
 
 ## Shooter modes
@@ -36,7 +36,7 @@ Crates, explosive barrels, rocks, pillars and hedges are listed in the console u
 - Place them with the painter under Levels, or write their letter in the level's Map text: `C` crate, `B` barrel, `R` rock, `P` pillar, `H` hedge.
 - Levels without a Map text can scatter them with `random obstacles`.
 - An obstacle falls with the tile below it. Broken ones return next round, or after `obstacle regrow` seconds of the mode.
-- The rules are in `sim.ts`, the art in `client/obstacles.ts` (Modern) and `obstacleSprite` in `client/sprites.ts` (Retro).
+- The rules are in `sim.ts`, the art in `client/obstacles.ts`.
 
 ## Bots
 
@@ -58,16 +58,12 @@ Touch controls appear by themselves when the screen is touched, and disappear wh
 
 The code is in `client/touch.ts`.
 
-## Looks: Modern and Retro
+## Graphics and sound
 
-Every player picks their own look with the switch at the top left of the menu, or with V during a match. It changes graphics, animations, sounds and menus on that device only, and is remembered.
+- `client/view.ts` decides what is where, and `client/modern.ts` how the arena, weapons and effects are drawn. `client/look.ts` says what they agreed on. Characters, helmets, hats and guns come from `core/client/models.ts`.
+- Sounds are made in `core/client/audio.ts`. The heavy ones (guns, hits, explosions, dash) are recipes in `core/client/blast.ts`: change a number to change the sound.
+- Guns are drawn and heard by what they do (pellets, explosion, range, fire rate), so new weapons from the console get fitting art by themselves. New skins combine a body, face, hat and colours.
 
-- `client/look.ts` lists the looks and says what each one has to provide. `client/view.ts` decides what is where, a look only decides how it is drawn, so game features never need to know about looks.
-- Modern: `client/modern.ts` (arena, weapons, effects) and `core/client/models.ts` (characters, helmets, hats, guns).
-- Retro: `client/retro.ts` (pixel grid, palette) and `client/sprites.ts` (all pixel art, drawn in code).
-- Sounds for both are made in `core/client/audio.ts`. The heavy Modern ones (guns, hits, explosions, dash) are recipes in `core/client/blast.ts`: change a number to change the sound.
-- Guns are drawn and heard by what they do (pellets, explosion, range, fire rate), so new weapons from the console get fitting art by themselves. New skins combine a body, face, hat and colours, and appear in both looks.
+The body parts and animations of the characters come from [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) by Kay Lousberg (CC0, free to use). The originals are in `art/kaykit`; `node scripts/pack-models.mjs` makes the small files the game loads.
 
-The body parts and animations of the Modern characters come from [KayKit Adventurers](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0) by Kay Lousberg (CC0, free to use). The originals are in `art/kaykit`; `node scripts/pack-models.mjs` makes the small files the game loads. `python scripts/pixel-font.py` makes the retro font.
-
-**Without graphics acceleration** (a browser setting) everything is drawn by the processor. `core/client/device.ts` detects that, and both looks then switch to lighter drawing: fewer pixels, simpler light and tiles, soft spots instead of real shadows. On top of that, `View.pace` lowers the quality in steps on any device that cannot keep up. The menu then also explains how to turn acceleration on (`core/client/hint.ts`).
+**Without graphics acceleration** (a browser setting) everything is drawn by the processor. `core/client/device.ts` detects that, and the game then switches to lighter drawing: fewer pixels, simpler light and tiles, soft spots instead of real shadows. On top of that, `View.pace` lowers the quality in steps on any device that cannot keep up. The menu then also explains how to turn acceleration on (`core/client/hint.ts`).

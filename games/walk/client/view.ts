@@ -13,7 +13,7 @@ import { Land } from "./land.ts";
 import { Bus, Car, Crow, move, thing } from "./props.ts";
 import { release } from "./release.ts";
 import { mat, paint } from "./shapes.ts";
-import { Sky, WalkLooks } from "./sky.ts";
+import { Sky } from "./sky.ts";
 import { tone, type ToneName } from "./sounds.ts";
 
 /** Pixels per frame when the processor does the drawing. */
@@ -38,7 +38,6 @@ export class View {
   readonly land = new Land(this.scene);
   readonly sky = new Sky(this.scene);
   readonly bus = new Bus();
-  readonly looks: WalkLooks;
   private actors = new Map<string, Actor>();
   private things = new Map<string, { t: Thing; o: THREE.Object3D; x: number; y: number; speed: number }>();
   private lamp = new THREE.PointLight("#ffd28a", 0, 30, 1.25);
@@ -55,7 +54,7 @@ export class View {
   /** Where everybody is on screen, for names and texts. */
   readonly spots = new Map<string, { x: number; y: number }>();
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private w = new THREE.Vector3();
-  private eye = new THREE.Vector3(); private focus = new THREE.Vector3(); private look = new THREE.Vector3(); private fresh = true; private road = "";
+  private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private fresh = true; private road = "";
   private far = 0; private round = 0;
   /** The rear mirror: a small second picture of what is behind you. */
   private mirror = new THREE.PerspectiveCamera(36, 3.3, 0.1, 700); private glass: THREE.WebGLRenderTarget; private pane = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private plate: THREE.Mesh; private wait = 0;
@@ -66,7 +65,6 @@ export class View {
     this.renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = !software;
     this.renderer.autoClear = false;
-    this.looks = new WalkLooks(this.renderer);
     if (!software) {
       const p = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
       this.scene.environment = p.fromScene(room, 0.04).texture;
@@ -145,13 +143,8 @@ export class View {
     this.fx.update(dt);
     this.moveCamera(state, content, self, at, dt, overview, now);
     this.sky.update(L, V.fog, late, storm, dark, this.camera.position, P.at(at.x + 8, 0, 0, this.v), dt);
-    this.looks.use("walk");
-    // Where you are and which way the road goes, for a look with a torch or a lens.
-    const mine = P.at(at.x, at.y, at.z + 1, this.focus), way = P.at(at.x + 3, at.y, 0, this.v);
-    if (!this.looks.render(this.scene, this.camera, { focus: mine, me: overview ? null : { x: mine.x, y: mine.y, z: mine.z, aim: Math.atan2(way.z - mine.z, way.x - mine.x) }, sky: this.sky.fog.color, hide: [this.sky.dome] })) {
-      this.renderer.clear();
-      this.renderer.render(this.scene, this.camera);
-    }
+    this.renderer.clear();
+    this.renderer.render(this.scene, this.camera);
     this.drawMirror(state, self, at, dt, overview);
     for (const [id, a] of this.actors) {
       const p = state.players.get(id)!, up = p.form === CROW ? 0.7 : p.form === CAR ? 2.1 : a.low > 0.5 ? 1 : 1.75 * W.size;

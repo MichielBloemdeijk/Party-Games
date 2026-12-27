@@ -4,7 +4,6 @@ import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
-import { Looks } from "../../../core/client/looks/index.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { roomAt } from "../deck.ts";
 import { EYE } from "../move.ts";
@@ -33,7 +32,6 @@ const PIANO = [262, 294, 330, 349, 392, 440, 494, 523];
 /** Draws the ships. It only reads the game and never changes it. Your own ship is always in the middle, and space turns around it. */
 export class ShipView {
   readonly renderer: THREE.WebGLRenderer;
-  readonly looks: Looks;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(70, 1, 0.05, 700);
   readonly fx: Effects;
@@ -88,7 +86,6 @@ export class ShipView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
-    this.looks = new Looks(this.renderer);
     this.renderer.shadowMap.enabled = !software;
     this.renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
     this.sun.castShadow = !software;
@@ -238,9 +235,7 @@ export class ShipView {
     this.lights(ship, mine, !!place);
     engines(ship.burn && !place && !this.orbit ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.fx.update(dt);
-    this.looks.use("ship");
-    const eye = this.camera.position;
-    if (!this.looks.render(this.scene, this.camera, { me: this.orbit ? null : { x: eye.x, y: eye.y, z: eye.z, aim: 0 }, sky: level.skyColor, hide: [this.dome] })) this.renderer.render(this.scene, this.camera);
+    this.renderer.render(this.scene, this.camera);
     this.cost += (performance.now() - start - this.cost) * 0.05;
   }
   /** Whose face is on the cake. Until somebody came last, it is the owner of the ship. */

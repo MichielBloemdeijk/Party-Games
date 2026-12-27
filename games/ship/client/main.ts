@@ -111,8 +111,8 @@ calm.onchange = () => save("calm", calm.checked ? "1" : "");
 // After a chapter of the war they open by themselves. This is for playing the ship on its own.
 const crates = el("button", { onclick: () => { order({ k: "award" }); menu.open = false; crates.blur(); } }, "Open bags and crates now");
 const menu = new Menu(saved("name"), {
-  ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle(), style: () => {},
-}, { game: "ship", points: "rooms", styles: ["modern"], map: skyMap as (l: never) => SVGSVGElement, extra: [help.button(), el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone"), crates] });
+  ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
+}, { game: "ship", points: "rooms", map: skyMap as (l: never) => SVGSVGElement, extra: [help.button(), el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone"), crates] });
 // Here from another game: the way back is the first thing in the menu.
 if (visiting) document.querySelector("#menu .mid h1")!.after(el("button", { className: "wide", id: "back", onclick: roundOver }, "Back to the map"));
 const admin = new Admin({ store, ...session.console, content: () => content! });
@@ -203,7 +203,7 @@ function frame(now: number): void {
   const self = state.players.get(me)!, ship = state.ships.get(self.ship) ?? state.ships.get(me), lobby = state.phase === "lobby" || !self.inGame, busy = menu.visible || lobby;
   // A returning visitor may still be on a planet or aboard another ship.
   if (visiting && (!boards || lobby)) { if (now > boards) { boards = now + 1000; order({ k: "board", ...(straight ? { home: straight } : {}) }); } }
-  else menu.update(state as never, content as unknown as MenuContent, me, "modern");
+  else menu.update(state as never, content as unknown as MenuContent, me);
   if (content) derby.settings(content);
   if (content && derby.frame(content, now, dt, busy)) {
     if (tools.free) tools.set("");

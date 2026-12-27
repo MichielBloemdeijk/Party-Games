@@ -7,37 +7,24 @@ import { MAX_TILES, circleHitsBlock, gridOf, wallBetween } from "../grid.ts";
 import { solids, stepPlayer, type Mover, type MoveWorld } from "../move.ts";
 import { Input, PREDICTED, TILE, type Command, type Fx, type GameState, type Player } from "../schema.ts";
 import { Admin } from "../../../core/client/admin.ts";
-import { audioState, play, played, setSounds } from "../../../core/client/audio.ts";
+import { audioState, played } from "../../../core/client/audio.ts";
 import { Controls } from "./controls.ts";
 import { setCrosshair } from "./crosshair.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { noGraphics } from "../../../core/client/device.ts";
-import { STYLES, isStyle, type Style } from "./look.ts";
-import { Session, lightAt, showLaws, mirror, save, saved, startSound } from "../../../core/client/session.ts";
+import { Session, lightAt, showLaws, mirror, saved, startSound } from "../../../core/client/session.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Hud } from "./hud.ts";
 import { levelMap } from "./map.ts";
 import { painter } from "./painter.ts";
-import { paintHero } from "./sprites.ts";
 import { Touch } from "./touch.ts";
 import { View } from "./view.ts";
-import { toast } from "../../../core/client/dom.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement;
 const banner = document.getElementById("banner")!;
-// ---------------------------------------------------------------- look and sound, a personal choice
-
-let style: Style = isStyle(saved("style")) ? saved("style") as Style : "modern";
-function dress(): void {
-  document.body.classList.toggle("retro", style === "retro");
-  setSounds(style);
-}
-dress();
-if (style === "modern") {
-  banner.textContent = "Loading…";
-  await loadModels().catch((e) => { console.warn("Could not load the 3D characters", e); style = "retro"; dress(); });
-}
+banner.textContent = "Loading…";
+await loadModels();
 
 if (noGraphics) {
   banner.replaceChildren("This browser can't draw 3D", Object.assign(document.createElement("small"), { textContent: "Turn on graphics acceleration in the browser's settings, restart it and try again" }));
@@ -45,19 +32,8 @@ if (noGraphics) {
 }
 
 const session = await Session.join<GameState, Content>("crumble"), { room, state, me, profile } = session;
-const view = new View(canvas, style), controls = new Controls(canvas), touch = new Touch((on) => view.setMobile(on));
+const view = new View(canvas), controls = new Controls(canvas), touch = new Touch((on) => view.setMobile(on));
 view.setMobile(touch.active);
-async function setStyle(next: Style): Promise<void> {
-  if (next === style) return;
-  if (next === "modern") {
-    try { await loadModels(); } catch { toast("Could not load the 3D characters"); return; }
-  }
-  style = next;
-  save("style", next);
-  dress();
-  view.setStyle(next);
-  play("ko");
-}
 let content: Content | null = null;
 
 room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(Math.min(60, 12 + f.power * 8)); if ((f.k === "dash" || f.k === "boo") && f.id === me) touch.done("dash"); if (f.k === "throw" && f.id === me) touch.done("b"); view.event(f, state, content, me); hud.event(f, state); } });
@@ -65,8 +41,8 @@ room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { if (
 const pick = (cls: string) => profile({ cls });
 const hud = new Hud(() => { menu.open = true; });
 const menu = new Menu(saved("name"), {
-  ...session.actions, console: () => admin.toggle(), style: (s) => void setStyle(s),
-}, { game: "crumble", points: "knockouts", styles: Object.keys(STYLES) as Style[], map: levelMap, mapNeeds: (c: Content) => c.obstacles, painter: paintHero });
+  ...session.actions, console: () => admin.toggle(),
+}, { game: "crumble", points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles });
 const admin = new Admin({
   store, painter: (id, onRefresh) => painter({ content: () => content!, edit: session.console.edit }, id, onRefresh),
   ...session.console, content: () => content!,
@@ -75,7 +51,6 @@ controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
   if (code === "Escape") menu.open = !menu.open;
   if (code === "KeyH") hud.toggleHelp();
-  if (code === "KeyV") { const all = Object.keys(STYLES) as Style[]; void setStyle(all[(all.indexOf(style) + 1) % all.length]); }
   if (code.startsWith("Digit") && content && !menu.visible) {
     const cls = Object.keys(content.classes)[Number(code.slice(5)) - 1];
     if (cls) pick(cls);
@@ -173,8 +148,8 @@ function frame(now: number): void {
     controls.used();
   }
 
-  menu.update(state, content!, me, style);
-  setCrosshair(colorOf(self), style);
+  menu.update(state, content!, me);
+  setCrosshair(colorOf(self));
   if (!touch.active) aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
   view.update(state, content!, me, pos, aimAt, dt, state.phase === "lobby" || !self.inGame);
   hud.update(state, content!, me, view, pos, pick);
@@ -185,4 +160,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { crumble: { audioState, played, setStyle, room, menu, touch, state, view, controls, predict, reconciler: () => mine, content: () => content } });
+Object.assign(window, { crumble: { audioState, played, room, menu, touch, state, view, controls, predict, reconciler: () => mine, content: () => content } });

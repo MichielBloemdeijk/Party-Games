@@ -175,8 +175,8 @@ function showChoices(may: boolean): void {
   }
 }
 const hud = new BreachHud(() => { menu.open = true; }, help.button(), choose);
-const menuOptions: MenuOptions = { game: "breach", points: "knockouts", classes: "Clan member", styles: ["modern"], map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note]), help.button()] };
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, menuOptions);
+const menuOptions: MenuOptions = { game: "breach", points: "knockouts", classes: "Clan member", map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note]), help.button()] };
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, menuOptions);
 // In place of the character of the other games.
 const portrait = el("canvas", { className: "portrait" });
 document.querySelector("#menu .you")!.prepend(portrait);
@@ -230,7 +230,7 @@ function frame(now: number): void {
 
   help.set(rulesOf(content!, state, touch.active));
   showChoices(p.host || state.openAdmin);
-  menu.update(state as never, content as unknown as MenuContent, me, "modern");
+  menu.update(state as never, content as unknown as MenuContent, me);
   document.getElementById("plates")!.hidden = menu.visible;
   if (!known) return;
   const at = pos(p), lobby = state.phase === "lobby" || !p.inGame;
