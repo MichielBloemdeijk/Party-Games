@@ -1,6 +1,7 @@
 import { Client, type Room } from "@colyseus/sdk";
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync, utimesSync } from "node:fs";
+import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { playerId } from "../core/server/player.ts";
@@ -87,6 +88,18 @@ test("refuses a request that is far too large", async () => {
 test("a broken request does not show where the files are", async () => {
   const res = await fetch(`${url}/player`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{broken" });
   expect([res.status, /node_modules|\.js/.test(await res.text())]).toEqual([400, false]);
+}, 40000);
+
+test("other websites can not join or restart a game", async () => {
+  const join = (origin: string) => fetch(`${url}/play/crumble/matchmake/join/crumble`, { method: "POST", headers: { "Content-Type": "application/json", Origin: origin }, body: "{}" });
+  expect([(await join("https://example.com")).status, (await join("null")).status, (await join(url)).status]).toEqual([403, 403, 200]);
+  expect((await fetch(`${url}/restart/flare`, { method: "POST", headers: { "x-party-games": "1", Origin: "https://example.com" } })).status).toBe(403);
+  /** What the server says when a page of this website opens a WebSocket. */
+  const socket = (origin: string) => new Promise((done) => {
+    const headers = { Connection: "Upgrade", Upgrade: "websocket", "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==", Origin: origin };
+    get(`${url}/play/crumble/`, { headers }).on("upgrade", (res, s) => { s.destroy(); done(res.statusCode); }).on("error", () => done("closed"));
+  });
+  expect([await socket("https://example.com"), await socket(url)]).toEqual(["closed", 101]);
 }, 40000);
 
 test("changing the rules of a game restarts only that game", async () => {

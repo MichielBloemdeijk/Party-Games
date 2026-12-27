@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import express from "express";
 import type { Overview } from "../shared/game.ts";
-import { isThisPc, publicUrl } from "./address.ts";
+import { isOwnPage, isThisPc, publicUrl } from "./address.ts";
 import { ROOT, pick } from "./games.ts";
 import { History } from "./history.ts";
 import { playerId } from "./player.ts";
@@ -67,6 +67,8 @@ function route(url = ""): { host: WorkerHost; path: string } | null {
 const app = express(), server = createHttp(app);
 // Otherwise error pages show where the files are.
 app.set("env", "production");
+// Another website that is open in somebody's browser must not join or restart anything.
+app.use((req, res, next) => { if (["GET", "HEAD"].includes(req.method) || isOwnPage(req)) next(); else res.sendStatus(403); });
 app.use((req, res, next) => { const to = route(req.url); if (to) to.host.forward(req, res, to.path); else next(); });
 app.get("/games", async (_req, res) => {
   const infos = await Promise.all([...hosts.values()].map((h) => h.info()));
@@ -91,7 +93,8 @@ app.post("/restart/:id", async (req, res) => {
 server.on("upgrade", (req, socket, head) => {
   (socket as Socket).setNoDelay(true);
   const to = route(req.url);
-  if (to) to.host.upgrade(req, socket, head, to.path);
+  if (to && !isOwnPage(req)) socket.destroy();
+  else if (to) to.host.upgrade(req, socket, head, to.path);
   else if (serving) socket.destroy(); // in development it belongs to Vite
 });
 

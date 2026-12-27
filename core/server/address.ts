@@ -1,3 +1,4 @@
+import type { IncomingMessage } from "node:http";
 import { networkInterfaces } from "node:os";
 
 const own = () => Object.entries(networkInterfaces()).flatMap(([name, list]) => (list ?? []).map((a) => ({ name, ...a })));
@@ -17,6 +18,13 @@ export function lanAddress(): string | null {
 export function isThisPc(ip: unknown): boolean {
   const plain = String(ip).replace(/^::ffff:/, "");
   return /^(::1$|127\.)/.test(plain) || own().some((a) => a.address === plain);
+}
+
+/** Does this come from our own pages? Browsers say which website a request is from. Other programs, such as scripts/restart.mjs, say nothing. */
+export function isOwnPage(req: IncomingMessage): boolean {
+  const { origin, host } = req.headers;
+  if (!origin) return true;
+  return URL.canParse(origin) && new URL(origin).host === host;
 }
 
 export const publicUrl = (port: number) => `http://${lanAddress() ?? "localhost"}${port === 80 ? "" : `:${port}`}`;
