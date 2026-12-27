@@ -52,6 +52,8 @@ Guests can edit their name and tap **Join match** to go straight into a live gam
 
 The page checks `/games` every two seconds. **Join match** adds `#join` to the address. The menu removes it on the first update and asks to enter once, only if the match is still counting down or playing. Help stays available during play. **All games** opens the normal game links for anyone who wants to set up first.
 
+In the lobby, open **Games** next to the title to see how many people are in each room and switch rooms. On a sideways phone, scroll the middle column for more names or team choices. The ready and start buttons stay below the list.
+
 ## Players and results
 
 Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).

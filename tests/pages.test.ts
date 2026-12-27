@@ -2,7 +2,8 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { Client, type Room } from "@colyseus/sdk";
+import { chromium, devices, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { allGames, tables } from "../core/server/games.ts";
 
@@ -88,6 +89,48 @@ there("one tap joins the live war, and the guest can still get help and sit out"
     expect(errors).toEqual([]);
   } finally { await guest.close(); await host.close(); }
 }, 90_000);
+
+there("a sideways guest can see everyone above the ready and host controls", async () => {
+  const phone = await browser!.newContext({ ...devices["Pixel 5"], viewport: { width: 780, height: 390 } });
+  const guests: Room[] = [];
+  const join = async (name: string) => {
+    const room = await new Client(`ws://localhost:${PORT}/play/war`).join("war-battle", { name });
+    guests.push(room);
+    room.onMessage("*", () => {});
+    return room;
+  };
+  try {
+    await join("Mila");
+    await join("Joost");
+    const { page, errors } = await visit(phone, "/war?table=battle&as=Puck");
+    await page.locator("#help button").last().tap();
+    const roster = async (size: number) => {
+      await expect.poll(() => page.locator("#menu .who").evaluateAll((rows) => {
+        const controls = document.querySelector("#menu .go")!.getBoundingClientRect();
+        return rows.filter((row) => {
+          const r = row.getBoundingClientRect();
+          const label = row.querySelector("span")!;
+          return r.top >= 0 && r.bottom <= controls.top && controls.bottom <= innerHeight && label.scrollWidth <= label.clientWidth &&
+            row.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 2));
+        }).length;
+      })).toBe(size);
+    };
+    await roster(8);
+    await page.getByRole("button", { name: "I'm ready" }).tap();
+    await page.locator("#menu .me .ready").waitFor();
+    // The five starting bots give up their seats as people join.
+    for (const name of ["Pip", "Moss", "Robin", "Nova", "Pablo", "Jasper", "Anne", "Fleur", "WindmillWizard"]) (await join(name)).send("profile", { ready: true });
+    await page.locator("#menu .who", { hasText: "WindmillWizard" }).locator(".ready").waitFor();
+    await roster(12);
+    await page.getByRole("button", { name: "Take back host" }).tap();
+    await page.getByRole("button", { name: "Start match" }).waitFor();
+    await roster(12);
+    expect(errors).toEqual([]);
+  } finally {
+    await phone.close();
+    await Promise.all(guests.map((room) => room.leave()));
+  }
+}, 60_000);
 
 there.each(all)("%s opens, starts a match and draws it without errors", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, pageOf(id));
