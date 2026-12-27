@@ -65,6 +65,7 @@ export class Hud {
   /** The name above everybody, and a cry for help from whoever dangles. */
   private names(state: ElasticState, me: string, view: View, pos: Pos): void {
     for (const [id, plate] of this.plates) if (!state.players.has(id)) { plate.remove(); this.plates.delete(id); }
+    const shown: { plate: HTMLElement; x: number; y: number; w: number; h: number }[] = [];
     for (const [id, p] of state.players) {
       let plate = this.plates.get(id);
       if (!plate) {
@@ -72,11 +73,20 @@ export class Hud {
         $("plates").append(plate);
       }
       plate.style.display = tied(p) ? "" : "none";
-      const at = pos(p), s = view.stage.toScreen(at.x, 1.95, at.y);
-      plate.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
-      setText(plate.firstElementChild!, state.phase !== "lobby" && hanging(p) ? `HELP ${Math.max(1, Math.ceil(p.hang))}` : "");
-      setText(plate.lastElementChild!, id === me && state.phase !== "lobby" ? "" : p.name);
+      const help = state.phase !== "lobby" && hanging(p) ? `HELP ${Math.max(1, Math.ceil(p.hang))}` : "", name = id === me && state.phase !== "lobby" ? "" : p.name;
+      setText(plate.firstElementChild!, help);
+      setText(plate.lastElementChild!, name);
+      if (!tied(p)) continue;
+      const at = pos(p), { x, y } = view.stage.toScreen(at.x, 1.95, at.y);
+      // Letters of the name are about 7 pixels wide, and those of HELP 13.
+      shown.push({ plate, x, y, w: Math.max(name.length * 7, help.length * 13), h: (help ? 27 : 0) + (name ? 16 : 0) });
     }
+    // In a crowd the texts move up for each other, starting with the lowest.
+    shown.sort((a, b) => b.y - a.y);
+    shown.forEach((a, i) => {
+      for (const b of shown.slice(0, i).sort((p, q) => q.y - p.y)) if (a.h && b.h && Math.abs(a.x - b.x) < (a.w + b.w) / 2 && a.y > b.y - b.h && b.y > a.y - a.h) a.y = b.y - b.h;
+      a.plate.style.transform = `translate(${a.x.toFixed(1)}px, ${a.y.toFixed(1)}px) translate(-50%, -100%)`;
+    });
   }
 
   /** One line for every group. */
@@ -89,7 +99,10 @@ export class Hud {
       if (!t || !team.length) return [];
       const dot = el("i");
       dot.style.background = color;
-      return [el("div", { className: "team" }, dot, el("span", {}, team.map(([id, p]) => (id === me ? "You" : p.name)).join(" + ")), el("span", {}, String(team.reduce((n, [, p]) => n + p.kos, 0))))];
+      // On a phone there is only room for the colour.
+      const names = el("span", {}, team.map(([id, p]) => (id === me ? "You" : p.name)).join(" + "));
+      names.dataset.team = team.some(([id]) => id === me) ? `${TEAM_NAMES[t]} (you)` : TEAM_NAMES[t];
+      return [el("div", { className: "team" }, dot, names, el("span", {}, String(team.reduce((n, [, p]) => n + p.kos, 0))))];
     }));
   }
 
