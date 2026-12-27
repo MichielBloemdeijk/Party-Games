@@ -75,8 +75,10 @@ room.onMessage("fx", (list: Fx[]) => {
 const skyMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => ({ viewBox: "0 0 60 34", svg: `<rect width="60" height="34" fill="${l.skyColor}"/><ellipse cx="34" cy="18" rx="30" ry="9" transform="rotate(-18 34 18)" fill="${l.dustColor}" opacity=".6"/><ellipse cx="38" cy="16" rx="14" ry="4" transform="rotate(-18 38 16)" fill="${l.glowColor}" opacity=".6"/><circle cx="14" cy="24" r="5" fill="#7fb069"/><circle cx="49" cy="9" r="3" fill="#e8c547"/>${[[8, 6], [22, 9], [30, 28], [52, 27], [43, 4], [4, 15]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".6" fill="#fff"/>`).join("")}` }));
 
 const help = new Help("ship");
-// There is little time on a visit, and the crates may be opening already.
-if (visiting) setTimeout(() => toast(touch.active ? "Left thumb walks, drag to look around" : "Click to look around, W A S D walks, Esc gives the mouse back"), 1500);
+// Wait for the bags and crates to close before teaching a visitor to walk.
+let visitHint = visiting ? performance.now() + 1500 : 0;
+const walkHint = () => touch.active ? "Left thumb walks, drag to look around" : "Click to look around, W A S D walks, Esc gives the mouse back";
+const message = document.getElementById("toast")!;
 const rules = (on: boolean): HelpPart[] => [
   ["Your ship", [
     "Everybody has a ship. You come in where most people are. Tap <b>Visit</b> or a name to go to another one.",
@@ -190,8 +192,8 @@ function frame(now: number): void {
   last = now;
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (p) => { if (p === "lobby") { controls.unlock(); if (tools.free) tools.set(""); } } })) return;
   const self = state.players.get(me)!, ship = state.ships.get(self.ship) ?? state.ships.get(me), lobby = state.phase === "lobby" || !self.inGame, busy = menu.visible || lobby;
-  // Whoever comes for a visit goes straight to their ship.
-  if (visiting && lobby) { if (now > boards) { boards = now + 1000; order({ k: "board", ...(straight ? { home: straight } : {}) }); } }
+  // A returning visitor may still be on a planet or aboard another ship.
+  if (visiting && (!boards || lobby)) { if (now > boards) { boards = now + 1000; order({ k: "board", ...(straight ? { home: straight } : {}) }); } }
   else menu.update(state as never, content as unknown as MenuContent, me, "modern");
   if (content) derby.settings(content);
   if (content && derby.frame(content, now, dt, busy)) {
@@ -244,6 +246,16 @@ function frame(now: number): void {
   panels.update();
   if (busy) document.getElementById("panel")!.hidden = true;
   show.update(now);
+  if (visiting && show.visible) {
+    // The rewards may arrive while the hint is already on screen.
+    if (message.classList.contains("show") && message.textContent === walkHint()) {
+      message.classList.remove("show");
+      visitHint = now;
+    }
+  } else if (visitHint && now >= visitHint && !busy) {
+    visitHint = 0;
+    toast(walkHint());
+  }
   if (show.picks && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);
   hud.update(now, aim, prey, sticker, !busy && !consoleOpen(), touch.active, controls.locked);
