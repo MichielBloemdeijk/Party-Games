@@ -42,6 +42,12 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | `tests/` | Its tests |
 | `README.md` | How to play it, and what is special about it |
 
+## The first page
+
+Guests can edit their name and tap **Join match** to go straight into a live game. A War with people playing comes first, then the busiest live game, then a room with people in it. When nobody is there, War comes first if it is running. **Open lobby** leaves starting the match to the host.
+
+The page checks `/games` every two seconds. **Join match** adds `#join` to the address. The menu removes it on the first update and asks to enter once, only if the match is still counting down or playing. Help stays available during play. **All games** opens the normal game links for anyone who wants to set up first.
+
 ## Players and results
 
 Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).

@@ -42,11 +42,41 @@ const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 there("the first page shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
+  await page.getByRole("button", { name: "All games" }).click();
   await page.locator("#chooser a").nth(allGames.length - 1).waitFor({ timeout: 30_000 });
   expect(await page.locator("#chooser a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual([...allGames].sort((a, b) => Number(b === "war") - Number(a === "war")).map((id) => `/${id}`));
   expect(await page.locator("#chooser img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await page.close();
 }, 60_000);
+
+there("one tap joins the live war, and the guest can still get help and sit out", async () => {
+  const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
+  try {
+    const { page, errors } = await visit(host, "/war?as=host");
+    await page.locator("#help button").last().click();
+    const phone = await guest.newPage();
+    phone.on("pageerror", (e) => errors.push(e.message));
+    await phone.goto(url + "/?as=guest");
+    await phone.getByRole("button", { name: "Open lobby" }).waitFor();
+    await phone.getByLabel("Your name").fill("Nova");
+    await page.getByRole("button", { name: "Start match" }).click();
+    await phone.getByRole("button", { name: "Join match" }).tap();
+    // A guest may inherit a bot's choice. Only a seated player gets the length vote.
+    await phone.getByRole("button", { name: "Length", exact: true }).waitFor();
+    expect(phone.url()).toBe(url + "/war?as=guest");
+    expect(await phone.locator("#help").isVisible()).toBe(false);
+    await phone.getByRole("button", { name: "?", exact: true }).tap();
+    await phone.locator("#help button").last().tap();
+    await phone.getByRole("button", { name: "Menu", exact: true }).tap();
+    expect(await myName(phone)).toBe("Nova");
+    await phone.getByRole("button", { name: "Sit out" }).tap();
+    await phone.getByRole("button", { name: "Join match" }).waitFor();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("button", { name: "End match for everyone" }).click();
+    await page.getByRole("button", { name: "Start match" }).waitFor();
+    expect(errors).toEqual([]);
+  } finally { await guest.close(); await host.close(); }
+}, 90_000);
 
 there.each(allGames)("%s opens, starts a match and draws it without errors", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${id}`);

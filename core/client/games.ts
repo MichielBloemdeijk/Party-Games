@@ -13,3 +13,6 @@ export async function overview(): Promise<Overview | null> {
   catch { return null; }
 }
 export const count = (n: number): string => `${n} ${n === 1 ? "player" : "players"}`;
+
+/** One tap from the first page. A fragment stays out of game links and server requests. */
+export const joinNow = window === parent && location.hash === "#join" && !new URLSearchParams(location.search).has("watch");
