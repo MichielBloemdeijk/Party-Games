@@ -9,7 +9,7 @@ WASD or arrow keys walk, Space or click yank, H how to play, T console, Esc menu
 - **The band** does nothing while it is loose. Walk apart and it gets tight. Then it pulls you both back, and knocks away everybody it touches. The tighter and faster, the further they fly.
 - **Yank** pulls your partner towards you at full speed. They bowl over everybody in their way. It takes 2 seconds to recharge.
 - **Over the edge** you dangle from the band. Your partner has 3 seconds to yank you back, or you both fall. Others can push your partner meanwhile.
-- **One point** for every pair you knock off completely. They come back together after 3 seconds. The floor breaks away from the outside, and most points after 75 seconds wins.
+- **One point** for every pair you knock off completely. They come back together after 3 seconds. The floor breaks away, but a last piece always stays. Most points after 75 seconds wins.
 - **Bots** get on both sides of somebody, push them outwards, and save each other. A bot that plays with a person is quicker to help, and yanks them around less.
 
 ## On a phone
@@ -23,6 +23,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `group.ts` says who is tied to whom and where the bands are. The rules, the bots and the screen all use it.
 - `move.ts` has the pull of the band and dangling. The browser runs it too, for your own player.
 - `bands.ts` has what only the server decides: yanks, sweeps, who still holds whom, and points.
+- `crumble.ts` decides which part of the floor breaks when. Every level has a heart, the place with the most floor around it, and what is the longest walk from there goes first. So any shape that you make in the console works. `floorLeft` in the settings of the mode says how many tiles never break.
 - `client/bands.ts` draws the bands. `client/stage.ts` has the light, the sky and the camera. The floor comes from the core.
 
 The band only changes how fast you go, never where you are, so nobody ever jumps. All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you play.
