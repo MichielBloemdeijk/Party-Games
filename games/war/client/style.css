@@ -22,9 +22,6 @@ body.in-menu #labels, body.in-menu #panel { display: none; }
 .mark.home b { font-size: 12.5px; }
 .sign { display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 3px; border-radius: 6px; background: #fff4d6; color: #1b1f2e; flex: none; }
 .sign svg { width: 100%; height: 100%; }
-.army { min-width: 24px; padding: 1px 6px; border-radius: 9px; text-align: center; color: #0b0e1a; text-shadow: none; font-variant-numeric: tabular-nums; }
-.mark .army { font-size: 14px; }
-
 #top { position: absolute; top: max(8px, env(safe-area-inset-top)); left: 50%; translate: -50% 0; min-width: 260px; max-width: min(520px, calc(100vw - 16px)); padding: 7px 20px 8px; text-align: center; background: var(--bg); border: 1px solid var(--line); border-radius: 14px; }
 #top b { display: block; font-size: 22px; line-height: 1.2; }
 #top b.count { font-size: 46px; line-height: .95; color: var(--accent); font-variant-numeric: tabular-nums; animation: beat 1s infinite; }
@@ -131,7 +128,7 @@ button:disabled { opacity: .42; cursor: default; }
   .mark .sign { width: 18px; height: 18px; } .mark { font-size: 12px; } .mark em { font-size: 11px; }
   /* The last battle needs all the height there is. */
   body.fight #top { left: 6px; translate: none; width: 222px; } body.fight #card { bottom: 6px; max-height: calc(100vh - 70px); }
-  .mark { gap: 1px 2px; } .mark .army { min-width: 18px; padding: 0 4px; font-size: 12px; }
+  .mark { gap: 1px 2px; }
   #panel { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; width: min(660px, calc(100vw - 20px)); }
   #panel > * { flex: 1 0 100%; margin: 0; } #panel p { margin: 0; } #panel > .line { flex: 1 0 30%; width: 30%; margin: 0; } #panel > .wide { flex: 1 0 40%; width: auto; margin: 0; }
 }
@@ -144,7 +141,7 @@ button:disabled { opacity: .42; cursor: default; }
   #tasks { left: 8px; right: 8px; top: 126px; width: auto; z-index: 1; }
   #card { left: 8px; right: 8px; bottom: calc(var(--dock, 60px) + 16px); width: auto; max-height: 40vh; padding: 10px 12px; }
   #dock { left: 8px; right: 8px; bottom: max(8px, env(safe-area-inset-bottom)); flex-wrap: wrap; } #dock button { flex: 1; padding: 4px 6px; } .tools { flex: 1 0 100%; } .wallet { flex: 1 0 100%; justify-content: space-between; min-height: 36px; }
-  .mark { font-size: 12px; gap: 1px 2px; } .sign { width: 19px; height: 19px; } .mark .army { min-width: 20px; padding: 0 5px; font-size: 12.5px; }
+  .mark { font-size: 12px; gap: 1px 2px; } .sign { width: 19px; height: 19px; }
 }
 body.touch #hud #sides { opacity: 1; }
 body.touch #toast { bottom: 45vh; }
@@ -180,4 +177,68 @@ body.watch .mark { font-size: 17px; max-width: 190px; } body.watch .sign { width
 @media (min-width: 370px) and (max-width: 720px) and (min-height: 521px) {
   #card .next:has(.planet):has(.wide) { grid-template-columns: 1.15fr 1fr 1fr; }
   #card .next:has(.planet) .wide { grid-column: auto; }
+}
+
+/* The same silhouettes on the map, in the fleet list and at the shipyard. */
+.mark .army { font-variant-numeric: tabular-nums; font-size: 14px; color: #0b0e1a; text-shadow: none; display: inline-flex; align-items: center; justify-content: center; gap: 2px; padding: 1px 5px 1px 3px; border-radius: 6px; box-shadow: 0 0 0 1.5px #0b0e1a, 0 2px 4px #0008; }
+.army svg { width: 17px; height: 17px; }
+.mark.fleets { gap: 3px; max-width: 100px; }
+.rivals { position: absolute; top: -4px; display: flex; gap: 1px; }
+.rivals i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px #0b0e1a; }
+.ships { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; text-align: center; }
+.ships svg { width: 26px; height: 26px; display: block; margin: 0 auto 2px; }
+.ships b { display: block; font-size: 13px; font-weight: 750; }
+.ships small { display: block; font-size: 11px; color: var(--dim); }
+.ships.legend svg { color: var(--accent); }
+#card .ships.pick .on { background: var(--accent); color: #201700; }
+.ships.pick .on small { color: inherit; }
+#card .send button { min-height: 44px; }
+.roster { margin: 6px 0 8px; overflow-y: auto; max-height: 104px; font-variant-numeric: tabular-nums; scrollbar-width: thin; }
+.roster > div { display: grid; align-items: center; grid-template-columns: 1.45fr repeat(3, 1fr); min-height: 24px; text-align: center; font-weight: 700; }
+.roster > div > :first-child { text-align: left; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.roster .types { position: sticky; top: 0; background: #12162b; font-size: 11px; color: var(--dim); border-bottom: 1px solid var(--line); padding-bottom: 3px; }
+.types svg { display: block; margin: 0 auto; width: 15px; height: 15px; color: var(--text); }
+.zero { color: var(--dim); font-weight: 400; }
+body.watch .legend svg { width: 38px; height: 38px; }
+body.watch .legend b { font-size: 18px; }
+body.watch .legend small { font-size: 14px; }
+body.watch .mark .army { font-size: 18px; }
+body.watch .army svg { width: 21px; height: 21px; }
+@media (max-width: 720px), (max-height: 520px) {
+  .mark .army { font-size: 12.5px; padding: 0 3px 0 2px; gap: 1px; }
+  .army svg { width: 14px; height: 14px; }
+  .mark.fleets { max-width: 78px; }
+  .types svg { display: inline-block; vertical-align: middle; margin-right: 2px; }
+  .ships svg { width: 22px; height: 22px; }
+  .ships small { font-size: 10.5px; }
+  #card:has(.roster) { padding: 7px 9px; }
+  #card:has(.roster) h3 { margin: 4px 0; }
+}
+@media (max-height: 520px) {
+  body.fight #sides { min-width: 0; max-width: 124px; }
+  body.fight #top { min-width: 0; }
+  .types svg { display: block; margin: 0 auto; }
+  .roster { margin: 3px 0 5px; max-height: 94px; }
+  .roster > div { grid-template-columns: 1.2fr 1fr 1fr 1.15fr; min-height: 20px; }
+  .ships b { font-size: 12px; }
+  .ships.legend { gap: 0; }
+  .ships.pick small { max-width: 50px; margin: auto; }
+}
+@media (max-width: 720px) and (min-height: 521px) {
+  body.fight #sides { top: 72px; }
+  body.fight #card:has(.roster) { display: flex; flex-direction: column; max-height: calc(var(--fleet-space, 330px) - var(--dock, 42px) - 16px); }
+  .roster { min-height: 46px; margin: 2px 0 5px; }
+  .roster > div { min-height: 22px; }
+  #card:has(.roster) h2 { font-size: 17px; }
+  #card:has(.roster) h2 small { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+}
+
+@media (max-width: 720px) and (min-height: 521px) and (max-height: 740px) {
+  #card:has(.roster) { font-size: 12px; }
+  #card:has(.roster) h2 { font-size: 15px; margin: 0; }
+  #card:has(.roster) h3 { margin: 2px 0; }
+  .roster .types { font-size: 10px; }
+  .ships.pick svg { display: inline-block; vertical-align: middle; width: 16px; height: 16px; margin: 0 3px 0 0; }
+  .ships.pick b { display: inline; font-size: 12px; }
+  .ships.pick button { min-height: 44px; }
 }

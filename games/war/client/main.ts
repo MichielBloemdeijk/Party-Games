@@ -12,11 +12,11 @@ import { VisitBar } from "../../../core/client/visit.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { SHIP } from "../../../core/shared/ship.ts";
 import { Campaign } from "../campaign.ts";
-import { sizeOf } from "../finale.ts";
 import { store } from "../library.ts";
 import { buildMap, homeAt } from "../map.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
 import { planetName, type Content, type LevelDef } from "../spec.ts";
+import { badge, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon } from "./hud.ts";
 import { readyCount } from "./recap.ts";
 import { taleOf, warStory } from "./story.ts";
@@ -149,7 +149,7 @@ function explain(eco: boolean, pairs: boolean): HelpPart[] {
   return [["The idea", ["A war over planets, fought with all the other games. It takes as long as you like, and it is saved after every step.", `<b>Two winners:</b> whoever has the most stars after the last chapter, and whoever wins the last battle.${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Every turn", ["Tap a planet next to yours. Nobody sees where the others go until the bell.", "The planet where most people go decides the game. <b>Everybody plays it, also if you went somewhere else.</b>", "Nobody lives there? The best of the people who went there gets the planet. If the owner stays to defend, you have to finish above them and in the top half.", "Finish last on the busiest planet, and you write a <b>law</b> for that planet."]],
     ...(eco ? [["Resources", ["Every planet gives ⚡, 💎 or 🧪 every turn. Buy with them while everybody picks a planet.", "💎 buys buildings on your own planets, and fleets. A fleet makes your place in the game count better, but it is gone if you fail.", "🧪 buys ideas, ⚡ opens gates to planets far away and feeds your fleets.", "You can give or trade anything with anybody."]] as HelpPart] : []),
-    ["The last battle", ["The map comes alive. Tap your planet and then the next one to send ships. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time, and there is a game after every act. The black hole eats the red planets."]]];
+    ["The last battle", ["The map comes alive. Tap your planet and then the next one to send ships. The symbol beside a fleet total shows its most common ship. When space is tight you see your fleet or the largest one. Coloured dots show other fleets. Tap a planet to see them all. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time, and there is a game after every act. The black hole eats the red planets."]]];
 }
 let menuKey = "";
 function updateMenu(): void {
@@ -169,6 +169,7 @@ const marks = new Map<number, Label>();
 function drawLabels(): void {
   if (!seen) { labels.replaceChildren(); marks.clear(); return; }
   const w = seen.war, big = rules().big, all = colors(), s = side(), near = canChoose() ? new Set(rules().reach(s)) : null, tight = small(), used = new Set<number>(), count = (list: Record<string, number>, i: number) => Object.values(list).filter((x) => x === i).length;
+  const compact = !!front && view.laneWidth < (watch ? 116 : 90);
   const put = (i: number, key: string, build: () => (Node | string)[], cls = "", up = 0) => {
     used.add(i);
     let l = marks.get(i);
@@ -182,16 +183,21 @@ function drawLabels(): void {
     const f = front?.nodes[i];
     if (f) {
       if (f.gone || stage === "over") return;
-      const armies = Object.entries(f.armies).map(([k, a]) => [+k, Math.round(sizeOf(a))] as const).filter(([, n]) => n > 0);
-      return put(i, JSON.stringify([armies, f.owner]), () => armies.map(([k, n]) => { const b = el("b", { className: "army" }, String(n)); b.style.background = all[k]; return b; }), f.doomed ? "doomed" : "", -1.45);
+      const armies = Object.entries(f.armies).map(([k, a]) => ({ ...fleet(a), color: all[+k], mine: +k === s })).filter((a) => a.total);
+      return put(i, JSON.stringify([armies, compact]), () => fleetMarks(armies, compact), "fleets", -1.45);
     }
     const open = near?.has(i) ?? false, busy = (stage === "bell" || stage === "play") && w.host === i, chosen = mine.planet === i && stage === "choose", go = stage === "choose" ? 0 : count(seen!.choices, i), full = !tight || open || busy || selected === i || chosen || watch;
     put(i, JSON.stringify([big || p.game, full, go, p.dark, chosen]), () => [...(p.dark ? [el("span", {}, "closed")] : [gameIcon(big || p.game)]), ...(full ? [el("b", {}, planetName(i))] : []), ...(chosen ? [el("em", {}, "you go here")] : []), ...(go && stage !== "result" ? [el("em", {}, full ? `${go} ${go === 1 ? "goes" : "go"} here` : `${go}×`)] : [])], `${near && !open ? "far" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}`, -1.55);
   });
   w.sides.forEach((x, i) => {
-    const node = front ? w.planets.length + i : -1, army = node >= 0 ? Math.round(sizeOf(front!.nodes[node]?.armies[i])) : 0, name = x.people.map((id) => (id === me ? "You" : seen!.people[id].name)).join(" & ");
+    const a = front?.nodes[w.planets.length + i]?.armies[i], army = a && fleet(a), name = x.people.map((id) => (id === me ? "You" : seen!.people[id].name)).join(" & ");
     if (stage === "over" && !watch) return;
-    put(-1 - i, JSON.stringify([name, army, all[i]]), () => { const b = el("b", {}, name); b.style.color = all[i]; const n = el("b", { className: "army" }, String(army)); n.style.background = all[i]; return army ? [n, b] : [b]; }, "home", -2.1);
+    const hide = compact && i !== s && (name.length > 6 || w.sides.length > 8);
+    put(-1 - i, JSON.stringify([name, army, all[i], hide]), () => {
+      const b = el("b", {}, name); b.style.color = all[i];
+      if (!army?.total) return hide ? [] : [b];
+      return [badge(army, all[i]), ...(hide ? [] : [b])];
+    }, "home", -2.1);
   });
   for (const [i, l] of marks) if (!used.has(i)) { l.box.remove(); marks.delete(i); }
 }
@@ -219,6 +225,11 @@ function aim(): void {
   fitKey = key;
   const top = document.getElementById("top")!.getBoundingClientRect(), sides = $("sides").getBoundingClientRect(), dock = $("dock").getBoundingClientRect(), flat = !upright(), wide = innerWidth >= 1000;
   view.inset = watch ? { left: 400, right: 250, top: 110, bottom: 30 } : flat ? { left: innerWidth > 1000 ? 330 : 236, right: wide ? sides.width + 24 : 130, ...(stage === "finale" && innerHeight <= 520 ? { top: 0, bottom: 6 } : { top: top.bottom - 6, bottom: innerHeight - dock.top }) } : { left: 0, right: 0, top: sides.bottom + 4, bottom: Math.max(innerHeight - dock.top + 8, stage === "choose" ? Math.min(250, innerHeight * 0.32) : Math.min(innerHeight * 0.55, innerHeight - ($("card").hidden ? dock : $("card").getBoundingClientRect()).top)) };
+  // Reserve room for the fleet controls before the first tap, so targets stay put.
+  if (!flat && !watch && stage === "finale") {
+    view.inset.bottom = Math.min(330, Math.max(274, innerHeight * 0.43));
+    $("card").style.setProperty("--fleet-space", `${view.inset.bottom}px`);
+  }
   view.show(close ? [...rules().reach(s), ...rules().owned(s), -1 - s] : undefined);
 }
 let last = performance.now();

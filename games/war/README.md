@@ -27,6 +27,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/art.ts` | The map in 3D |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
 | `client/hud.ts` | Texts, buttons and windows |
+| `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
 
 - The rules keep their state as plain JSON, so a war can be saved and go on days later.
@@ -70,3 +71,5 @@ Every chapter also brings a new rule, which the side in last place picks from tw
 The Emperor has the most stars when the last chapter ends. The other winner, who counts the same, wins the finale.
 
 The map comes alive. Planets build darts, tanks and bombers, which beat each other in a circle, and you send them along the lanes. Every planet gives crowns all the time, more in every act. Between two acts everybody plays a game for units and crowns, and the black hole eats the outside of the map until five planets are left. Your ship can't be taken or eaten, so nobody is ever out.
+
+The number in a player’s colour counts their whole fleet. The shape shows the most common ship. Darts beat bombers, bombers beat tanks and tanks beat darts. On a crowded map you see your fleet or the largest one there. Each coloured dot marks another fleet. Tap a planet to see the numbers for each player, or zoom in to separate the fleets. Tap your own ship or planet to change what it builds. The highlighted button shows what comes next.

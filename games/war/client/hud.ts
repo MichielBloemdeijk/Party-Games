@@ -3,10 +3,12 @@ import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { place } from "../../../core/client/story.ts";
 import { WHY } from "../../../core/shared/ship.ts";
 import { Campaign } from "../campaign.ts";
-import { UNITS, UNIT_IDS, sizeOf, type Unit } from "../finale.ts";
+import { UNIT_IDS, sizeOf } from "../finale.ts";
 import { KINDS, type Building, type Kind } from "../map.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
 import { BUILDINGS, GOALS, IDEAS, LAWS, LIMITS, MINUTES_PER_TURN, TWISTS, planetName, type Goal, type Idea, type Law, type Twist } from "../spec.ts";
+import { roster, unitKey } from "./fleets.ts";
+import { tone } from "./sounds.ts";
 import { finishedTurn, planetResult, readyCount } from "./recap.ts";
 
 export { gameIcon, gameName };
@@ -15,7 +17,6 @@ const BUILT = { mine: "Mine", fort: "Fort", yard: "Shipyard", monument: "Monumen
 const IDEA = { scouts: "Scouts", guards: "Guards", raiders: "Raiders", rebels: "Rebels", admirals: "Admirals", settlers: "Settlers" } as const satisfies Record<Idea, string>;
 const TWIST = { regions: "Whole regions", pacts: "Promises", goals: "Secret goals", boom: "Boom", coalition: "All against one", gold: "Gold planet" } as const satisfies Record<Twist, string>;
 const GOAL = { grow: "Grow", hold: "Hold", hunter: "Hunter", brave: "Brave" } as const satisfies Record<Goal, string>;
-const UNIT = { dart: "Darts", tank: "Tanks", bomber: "Bombers" } as const satisfies Record<Unit, string>;
 
 const dot = (color: string) => { const i = el("i", { className: "dot" }); i.style.background = color; return i; };
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
@@ -38,6 +39,8 @@ export class WarHud {
   private card: Law | "" = "";
   private title = "";
   private shownFor = "";
+  private fleets = el("div", { className: "roster" });
+  private fleetsKey = "";
 
   constructor(does: Does) {
     this.does = does;
@@ -119,6 +122,15 @@ export class WarHud {
 
     // ---- the card: the planet you tapped, or what just happened
     const i = n.selected, p = war.planets[i];
+    // A hit changes the numbers, but must not replace a button under a finger.
+    const node = front?.nodes[i];
+    if (node && !node.gone && !n.watch && front.pause <= 0) {
+      const key = JSON.stringify([node.armies, side, seen.people, n.colors]);
+      if (key !== this.fleetsKey) {
+        this.fleetsKey = key;
+        this.fleets.replaceChildren(...roster(node.armies, side, name, n.colors));
+      }
+    }
     this.part("card", [stage, i, side, n.mine, n.watch, n.share, front ? [front.act, front.pause > 0, front.winner, front.pause > 0 ? 0 : calm(front.nodes[i], side)] : [p, S, war.pacts, war.twists], seen.last, seen.go, seen.are, seen.need, seen.waited, seen.round, war.sides.map((s) => s.stars), seen.here, war.emperor, war.standing, seen.ship, seen.homes], () => {
       const laws = (at: { law: Law; title: string; by: string }[]) => at.map((l) => el("div", { className: "law" }, el("b", {}, l.title || LAWS[l.law][0]), ` ${LAWS[l.law][1]}`, ...(l.by ? [el("small", {}, `by ${of(l.by)}`)] : [])));
       const who = (id: string) => el("span", { className: "who" }, dot(n.colors[c.sideOf(id)]), el("span", {}, id === me ? "You" : seen.people[id]?.name ?? "?"));
@@ -168,12 +180,21 @@ export class WarHud {
       if (front) {
         if (front.pause > 0) return front.act === 1 ? [el("p", {}, el("b", {}, "The map comes alive. "), "Your planets build ships by themselves."), el("p", {}, "Tap a planet of yours, then one next to it, to send ships there."), el("p", {}, "Every planet gives crowns 👑 all the time, more in every act. The most crowns wins."), ...(side >= 0 && !n.watch ? [go] : [])]
           : [el("p", {}, seen.last?.gains ? `Crowns from the game: ${order.filter((k) => seen.last!.gains![k] > 0).map((k) => `${name(k)} +${seen.last!.gains![k]}`).join(", ") || "none"}.` : ""), el("p", {}, `Planets now give ${front.act} times as many crowns.`), ...(side >= 0 && !n.watch ? [go] : [])];
-        const v = front.nodes[i]; if (!v || v.gone || n.watch) return [];
-        const mine = v.armies[side], own = v.owner === side;
-        return [el("h2", {}, v.home ? (own ? "Your ship" : `The ship of ${name(v.owner)}`) : planetName(i), el("small", {}, v.owner < 0 ? "nobody" : own ? "yours" : name(v.owner))),
-          ...(v.doomed ? [el("p", { className: "bad" }, "This planet will be eaten. Get your ships out in time.")] : []), ...(v.building === "fort" ? [el("p", {}, "The fort makes defenders stronger.")] : v.building === "yard" ? [el("p", {}, "The shipyard builds faster.")] : []),
-          ...(mine && sizeOf(mine) >= 1 ? [el("p", {}, UNIT_IDS.filter((u) => mine[u] >= 0.5).map((u) => `${Math.round(mine[u])} ${UNIT[u].toLowerCase()}`).join(", ")), el("div", { className: "pick" }, ...[0.5, 1].map((x) => b(x === 1 ? "Send all" : "Send half", () => this.does.share(x), n.share === x ? "on" : "")))] : []),
-          ...(own ? [el("h3", {}, "Builds"), el("div", { className: "pick" }, ...UNIT_IDS.map((u) => b([UNIT[u], el("small", {}, `beat ${UNIT[UNITS[u].beats].toLowerCase()}`)], () => this.does.send({ k: "make", planet: i, unit: u }), v.make === u ? "on" : "")))] : [])];
+        const v = front.nodes[i];
+        if (n.watch || !v || v.gone) return [
+          el("div", { className: "ships legend" }, ...UNIT_IDS.map((u) => el("div", {}, ...unitKey(u)))),
+          el("p", { className: "note" }, "The icon shows the most common ship. Dots mark rivals.", n.watch ? "" : " Tap a planet to see all fleets."),
+        ];
+        const mine = v.armies[side], own = side >= 0 && v.owner === side;
+        return [el("h2", {}, v.home ? (own ? "Your ship" : `The ship of ${name(v.owner)}`) : planetName(i), ...(v.home ? [] : [el("small", {}, v.owner < 0 ? "nobody" : own ? "yours" : name(v.owner))])),
+          ...(v.doomed ? [el("div", { className: "bad" }, "The black hole eats this planet next.")] : []),
+          ...(v.building === "fort" ? [el("div", {}, "The fort boosts defenders.")] : v.building === "yard" ? [el("div", {}, "The shipyard builds faster.")] : []),
+          this.fleets,
+          ...(mine && sizeOf(mine) >= 1 ? [el("div", { className: "pick send" }, ...[0.5, 1].map((x) => b(x === 1 ? "Send all" : "Send half", () => this.does.share(x), n.share === x ? "on" : "")))] : []),
+          ...(own ? [el("h3", {}, "Build"), el("div", { className: "ships pick" }, ...UNIT_IDS.map((u) => b(unitKey(u), () => {
+            this.does.send({ k: "make", planet: i, unit: u });
+            tone(u, 0.35);
+          }, v.make === u ? "on" : "")))] : [])];
       }
       if (!p) return stage === "choose" && side >= 0 && war.chapter === 1 && war.turn === 1 && !n.watch ? [el("p", {}, "Everybody picks a planet at the same time, in secret. The busiest planet decides which game you all play."), el("p", {}, "Finish high in that game, and the planet you went to is yours.")]
         : stage === "choose" && !n.watch && (war.twists.length || n.mine.goal) ? [el("h2", {}, "The rules now"), ...war.twists.map((t) => el("div", { className: "law" }, el("b", {}, TWIST[t]), ` ${t === "gold" && war.gold >= 0 ? `${planetName(war.gold)} is worth ${war.rules.star.gold} extra stars this chapter.` : t === "boom" && war.boom ? `Planets with ${KIND[war.boom]} give twice as much.` : TWISTS[t]}`)), ...(n.mine.goal ? [el("p", {}, el("b", {}, "🤫 Your goal: "), GOALS[n.mine.goal])] : [])] : [];
@@ -236,4 +257,4 @@ export class WarHud {
   }
 }
 /** Without the small changes during a fight, because a button that is built again under your finger does not work. */
-const calm = (v: Front["nodes"][number] | undefined, side: number) => v && { ...v, armies: v.armies[side] ? UNIT_IDS.map((u) => Math.round(v.armies[side][u])) : 0 };
+const calm = (v: Front["nodes"][number] | undefined, side: number) => v && { ...v, armies: sizeOf(v.armies[side]) >= 1 };
