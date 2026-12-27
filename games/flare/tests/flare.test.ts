@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
 import { defaultContent } from "../library.ts";
 import { AROUND, LAND, SIZE, buildGalaxy, isOpen, wedgeOf } from "../map.ts";
@@ -41,6 +42,16 @@ test("every galaxy connects everybody by lanes, with the same home, for 1 to 20 
     for (const s of starts) { expect(lanes[s]).toBe(63); expect(AROUND[s].filter((j) => land[j] === LAND.GIANT).length).toBe(1); }
   }
 });
+
+test("the smallest galaxy with the largest black hole still has a home for everybody", () => {
+  // This used to go on forever, so it runs in a process that can be stopped.
+  const code = `
+    const { buildGalaxy } = await import("./games/flare/map.ts"), { defaultContent } = await import("./games/flare/library.ts"), { rngFrom } = await import("./core/shared/random.ts");
+    const level = { ...defaultContent().levels.ember, rings: 4, holeSize: 2 };
+    console.log(JSON.stringify([1, 2, 3].map((n) => new Set(buildGalaxy(level, n, rngFrom(n)).starts).size)));`;
+  const out = execFileSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", code], { timeout: 15_000, killSignal: "SIGKILL", encoding: "utf8" });
+  expect(JSON.parse(out)).toEqual([1, 2, 3]);
+}, 20_000);
 
 describe("planning", () => {
   test("stays secret until everybody is done, and can be undone", () => {
