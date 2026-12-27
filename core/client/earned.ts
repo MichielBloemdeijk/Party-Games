@@ -10,10 +10,12 @@ const ROWS = 4;
 export class EarnedCard {
   private root = el("div", { id: "earned", role: "status", hidden: true });
   private timers: number[] = [];
+  private list: Earned[] = [];
   constructor() { document.body.append(this.root); }
 
-  /** Yours come first. People who did the same thing share a row. */
-  show(list: Earned[], me: string): void {
+  /** Yours come first. People who did the same thing share a row. At the end of a match there can be two lists right after each other. */
+  show(more: Earned[], me: string): void {
+    const list = this.list = this.root.hidden ? more : [...this.list, ...more];
     const rows = new Map<string, Earned[]>();
     for (const e of [...list].sort((a, b) => +(b.player === me) - +(a.player === me))) rows.set(e.title, [...rows.get(e.title) ?? [], e]);
     const all = [...rows.values()], fits = all.length > ROWS ? ROWS - 1 : ROWS;

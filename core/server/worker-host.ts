@@ -3,6 +3,7 @@ import { request, type IncomingMessage, type ServerResponse } from "node:http";
 import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
+import type { Earnable } from "./history.ts";
 import type { GameInfo } from "../shared/game.ts";
 import type { News, Report } from "../shared/result.ts";
 import { ROOT } from "./games.ts";
@@ -85,11 +86,14 @@ export class WorkerHost {
     if (old) await this.end(old);
   }
 
-  async info(): Promise<Record<string, GameInfo>> {
+  private async ask<T>(what: string): Promise<Record<string, T>> {
     if (!this.ready) return {};
-    try { return await (await fetch(`http://127.0.0.1:${this.port}/info`, { signal: AbortSignal.timeout(1500) })).json() as Record<string, GameInfo>; }
+    try { return await (await fetch(`http://127.0.0.1:${this.port}/${what}`, { signal: AbortSignal.timeout(1500) })).json() as Record<string, T>; }
     catch { return {}; }
   }
+  info(): Promise<Record<string, GameInfo>> { return this.ask("info"); }
+  /** What people can earn in this game. */
+  achievements(): Promise<Record<string, Earnable[]>> { return this.ask("achievements"); }
 
   /** The game sees this process instead of the player, so tell it who is really there. What the player claims about that is dropped. */
   private headers(req: IncomingMessage) {

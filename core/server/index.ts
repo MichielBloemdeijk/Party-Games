@@ -83,6 +83,11 @@ app.post("/player", express.json({ limit: "1kb" }), (req, res) => {
   const p = typeof req.body?.code === "string" ? history.find(playerId(req.body.code)) : null;
   if (p) res.json(p); else res.sendStatus(404);
 });
+// The code tells who asks, because only you may see how far you are.
+app.post("/achievements", express.json({ limit: "1kb" }), async (req, res) => {
+  const games = await Promise.all([...hosts.values()].map((h) => h.achievements()));
+  res.json(history.listing(typeof req.body?.code === "string" ? playerId(req.body.code) : "", Object.assign({}, ...games)));
+});
 // For `npm run restart flare`. Other websites can't send this header.
 app.post("/restart/:id", async (req, res) => {
   const host = hosts.get(req.params.id);

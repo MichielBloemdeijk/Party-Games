@@ -1,4 +1,5 @@
 import { NUM_COLORS, TEAM_NAMES } from "../shared/config.ts";
+import { AchievementList } from "./list.ts";
 import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { COLORS, TEAM_COLORS, colorOf, skinOf } from "./character.ts";
 import { GAMES, count, overview } from "./games.ts";
@@ -86,22 +87,28 @@ export class Menu {
 
   private opts: MenuOptions;
   private games: Overview | null = null;
+  private list: AchievementList;
 
   constructor(name: string, act: MenuActions, opts: MenuOptions) {
     this.act = act;
     this.opts = opts;
     this.preview = new Preview(opts.painter);
+    this.list = new AchievementList(opts.game, GAMES[opts.game].name);
     const input = el("input", { value: name, maxLength: 14, placeholder: "Your name", ariaLabel: "Your name", className: "name", spellcheck: false });
     input.oninput = () => { if (input.value.trim()) act.profile({ name: input.value }); };
     input.onkeydown = (e) => { if (e.key === "Enter") input.blur(); };
     const part = (id: string) => (this.parts[id] = { box: el("div", { className: `part ${id}` }), key: "" }).box;
     this.root.append(
       el("section", { className: "you" }, part("style"), this.preview.modern, this.preview.retro, input, codeBox(), part("colors"), part("skins"), part("classes"), ...(opts.extra ?? [])),
-      el("section", { className: "mid" }, part("games"), el("h1", {}, GAMES[opts.game].name), part("join"), ...accelerationHint(), part("last"), el("div", { className: "gap" }), part("players"), part("go")),
+      el("section", { className: "mid" }, part("games"), el("h1", {}, GAMES[opts.game].name), part("join"), ...accelerationHint(), part("last"), this.list.button, el("div", { className: "gap" }), part("players"), part("go")),
       el("section", { className: "match" }, part("rules")),
     );
     const poll = async () => {
-      if (this.visible && !document.hidden) this.games = await overview();
+      if (this.visible && !document.hidden) {
+        this.games = await overview();
+        // The first time can fail, for example while the game is still starting.
+        if (this.list.button.hidden) await this.list.refresh();
+      }
       setTimeout(poll, 3000);
     };
     setTimeout(poll, 100);
@@ -122,7 +129,8 @@ export class Menu {
       this.visible = show;
       this.root.hidden = !show;
       document.body.classList.toggle("in-menu", show);
-      if (!show) (document.activeElement as HTMLElement | null)?.blur?.();
+      if (show) void this.list.refresh();
+      else (document.activeElement as HTMLElement | null)?.blur?.();
     }
     if (!show) return;
 

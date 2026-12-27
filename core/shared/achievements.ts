@@ -28,6 +28,10 @@ export type Achievements = Record<string, Achievement>;
 export const defineAchievements = <S, F extends { k: string }>(list: Record<string, Achievement<S, F>>): Record<string, Achievement<S, F>> => list;
 
 /** Somebody did something for an achievement. With `goal` times or more, all matches together, they have it. */
-export interface Progress { player: string; name: string; color: number; id: string; times: number; goal: number }
+export interface Progress { player: string; name: string; color: number; id: string; title: string; about: string; times: number; goal: number }
 /** What everybody sees after the round. */
-export interface Earned { player: string; name: string; color: number; title: string; about: string }
+export type Earned = Pick<Progress, "player" | "name" | "color" | "title" | "about">;
+/** One line of the list in the menu. `times` and `earned` are about you, `who` are the names of everybody who has it. */
+export interface Listed { title: string; about: string; goal: number; times: number; earned: boolean; who: string[] }
+/** Everything that can be earned, per game. Across all games is under "". */
+export type Listing = Record<string, Listed[]>;

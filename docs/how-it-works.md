@@ -18,6 +18,7 @@
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
 | `core/server/history.ts` | All players, finished matches and achievements, in `saves/history.db` |
 | `core/server/watcher.ts`, `core/client/earned.ts` | Notices achievements, and shows them after a round |
+| `core/server/across.ts`, `core/client/list.ts` | Achievements across all games, and the list in the menu |
 | `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
 | `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), and the first page (`chooser.ts`) |
@@ -56,6 +57,8 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **Everything comes after the round**, also for the person who earned it. In some games it would give a secret away before that. A round that is stopped gives nothing, and neither does Practice.
 - **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
 - **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
+- **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
+- **The list in the menu** shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
 ## Playing over the internet

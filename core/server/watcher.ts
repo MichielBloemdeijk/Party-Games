@@ -73,7 +73,7 @@ export class Watcher {
     if (!isPlayerId(player)) return;
     const key = `${player} ${id}`, before = this.round.get(key), p = sim.state.players.get(player);
     if (before) before.times++;
-    else this.round.set(key, { player, name: p?.name ?? "Player", color: p?.color ?? 0, id, times: 1, goal: a.goal ?? 1 });
+    else this.round.set(key, { player, name: p?.name ?? "Player", color: p?.color ?? 0, id, title: a.name, about: a.about, times: 1, goal: a.goal ?? 1 });
   }
   /** A mistake in an achievement must never stop a game, so that one is switched off. */
   private attempt(id: string, act: () => void): void {

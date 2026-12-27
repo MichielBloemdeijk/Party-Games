@@ -132,7 +132,7 @@ test("a broken achievement is switched off, and the others go on", () => {
 });
 
 test("the front door adds up over matches, and says it once", () => {
-  const h = new History(":memory:"), p = { player: ann, name: "Ann", color: 1, id: "gravity", goal: 5 };
+  const h = new History(":memory:"), p = { player: ann, name: "Ann", color: 1, id: "gravity", title: "Gravity", about: "Fall", goal: 5 };
   const add = (times: number, more = {}) => h.add({ k: "progress", game: "crumble", list: [{ ...p, times, ...more }] })?.list.map((e) => e.id);
   expect([add(3), add(1, { player: bob }), add(3), add(3)]).toEqual([undefined, undefined, ["gravity"], undefined]);
   // The same key in another game is something else. Unusable progress changes nothing.
@@ -141,6 +141,52 @@ test("the front door adds up over matches, and says it once", () => {
   expect(h.add({ k: "progress", game: "splat", list: [{ ...p, times: 1 }, { ...p, times: null as never }] })).toBeUndefined();
   warn.mockRestore();
   expect(h.add({ k: "progress", game: "splat", list: [{ ...p, times: 1 }] })?.game).toBe("splat");
+});
+
+/** Plays matches and tells what people earned across all games. A name is a person, a number that many bots. Everybody comes in the order that they finished. */
+function evening() {
+  const h = new History(":memory:");
+  const play = (game: string, finish: (string | number)[], team?: (name: string) => number) => {
+    const players = finish.flatMap((w, i) => (typeof w === "number" ? Array.from({ length: w }, (_, n) => ({ id: `bot${i}${n}`, name: "Pip", bot: true })) : [{ id: playerId(w), name: w, bot: false }])
+      .map((p) => ({ ...p, place: i + 1, team: team?.(p.name) ?? 0, score: 1, wins: 0, falls: 0 })));
+    return (h.add({ k: "match", game, tuned: false, result: { mode: "m", level: "l", seconds: 60, teams: !!team, players } })?.list ?? []).map((e) => `${e.name}: ${e.title}`);
+  };
+  return { h, play };
+}
+
+test("achievements across all games come from the results", () => {
+  vi.useFakeTimers({ now: new Date("2026-12-27T20:00:00") });
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { h, play } = evening();
+  // Every game once. One that is gone does not help.
+  expect(play("gone", ["ann", "bob"])).toEqual([]);
+  expect(allGames.map((g) => play(g, ["ann", "bob"])).flat()).toEqual(["ann: World tour", "bob: World tour"]);
+  expect(play(allGames[0], ["ann", "bob"])).toEqual([]);
+  // Below all of at least three bots.
+  expect([play("crumble", [2, "cat"]), play("crumble", [2, "cat", 1]), play("crumble", [3, "cat"])]).toEqual([[], [], ["cat: Humbled by toasters"]]);
+  // Ten people, and bots don't count as people.
+  const crowd = Array.from({ length: 9 }, (_, i) => `p${i}`);
+  expect(play("crumble", [...crowd, 2])).toEqual([]);
+  expect(play("crumble", ["eve", ...crowd])).toHaveLength(10);
+  // Eight different teammates, over several matches. The other team does not count.
+  const team = (n: string) => (n === "p8" ? 2 : 1);
+  expect(play("crumble", ["dan", "p0", "p1", "p2", "p3", "p8"], team)).toEqual([]);
+  expect(play("crumble", ["dan", "p3", "p4", "p5", "p6"], team)).toEqual([]);
+  expect(play("crumble", ["dan", "p7"], team)).toEqual(["dan: Social butterfly"]);
+  // How far somebody is, and who has it already.
+  const list = h.listing(playerId("p0"), { crumble: [{ id: "gravity", title: "Gravity", about: "Fall", goal: 100 }] });
+  expect(list.crumble).toEqual([{ title: "Gravity", about: "Fall", goal: 100, times: 0, earned: false, who: [] }]);
+  expect(list[""].find((a) => a.title === "Social butterfly")).toMatchObject({ times: 4, goal: 8, earned: false });
+});
+
+test("ten matches in one evening, and playing at night", () => {
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const { play } = evening(), at = (time: string) => { vi.setSystemTime(new Date(`2026-12-${time}:00`)); return play("crumble", ["ann"]); };
+  for (let i = 0; i < 9; i++) expect(at(`20T20:0${i}`)).toEqual([]);
+  // The next day it starts again.
+  for (let i = 0; i < 9; i++) expect(at(`21T20:0${i}`)).toEqual([]);
+  expect([at("21T23:30"), at("22T01:59"), at("22T02:10"), at("22T05:01")]).toEqual([["ann: One more, then bed"], [], ["ann: Night shift"], []]);
 });
 
 test("a history from before achievements keeps everything", () => {
@@ -155,6 +201,6 @@ test("a history from before achievements keeps everything", () => {
     INSERT INTO results VALUES (7, '${ann}', 'Ann', 0, 0, 1, 10, 1, 2);`);
   old.close();
   const h = new History(file);
-  expect([h.find(ann)?.name, h.matches().map((m) => [m.id, m.players.length]), h.add({ k: "progress", game: "crumble", list: [{ player: ann, name: "Ann", color: 1, id: "leap", times: 1, goal: 1 }] })?.list.length]).toEqual(["Ann", [[7, 1]], 1]);
+  expect([h.find(ann)?.name, h.matches().map((m) => [m.id, m.players.length]), h.add({ k: "progress", game: "crumble", list: [{ player: ann, name: "Ann", color: 1, id: "leap", title: "Leap", about: "Dash", times: 1, goal: 1 }] })?.list.length]).toEqual(["Ann", [[7, 1]], 1]);
   h.close();
 });
