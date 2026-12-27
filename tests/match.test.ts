@@ -1,7 +1,7 @@
 import { expect, test } from "vitest";
 import { allGames } from "../core/server/games.ts";
 import { History } from "../core/server/history.ts";
-import { NUM_COLORS } from "../core/shared/config.ts";
+import { NUM_COLORS, TEAM_NAMES } from "../core/shared/config.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { GameDef } from "../core/shared/game.ts";
 import type { MatchResult } from "../core/shared/result.ts";
@@ -35,8 +35,12 @@ test.each(allGames)("%s reports who won", async (id) => {
   sim.setBots(4); sim.setMode(reference.mode); sim.toLobby(); sim.startMatch();
   for (let i = 0; i < 60 * 60 * 20 && !results.length; i++) sim.tick(1 / 60);
   const [r] = results;
-  expect([r.mode, r.teams, r.players.length, r.players.filter((p) => p.place === 1).length]).toEqual([reference.mode, false, 4, 1]);
-  expect(sim.state.winner).toContain(r.players[0].name);
+  const won = r.players.filter((p) => p.place === 1);
+  expect([r.mode, r.teams, r.players.length]).toEqual([reference.mode, sim.teams > 0, 4]);
+  // Teammates win together.
+  if (r.teams) expect(won).toEqual(r.players.filter((p) => p.team === won[0].team));
+  else expect(won).toHaveLength(1);
+  expect(sim.state.winner).toContain(r.teams ? TEAM_NAMES[won[0].team] : r.players[0].name);
   expect(r.players[0].wins).toBeGreaterThanOrEqual(Math.max(...r.players.map((p) => p.wins)));
   expect(r.seconds).toBeGreaterThan(5);
 }, 60_000);
