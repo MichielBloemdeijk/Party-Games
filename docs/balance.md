@@ -12,6 +12,6 @@
 
 It measures how well bots use a class, and all bots of a game share the same tactics. Trust big differences, and let people decide about small ones. Do not run it during a match on the same PC, because it needs most of the processor.
 
-A game takes part with a file `arena.ts`, which says what can differ between bots and plays one match. The rest is in `core/arena/`. See [`games/crumble/arena.ts`](../games/crumble/arena.ts) for an example.
+A game takes part with a file `arena.ts`, which says what can differ between bots and plays one match. The rest is in `core/arena/`. See [`games/crumble/arena.ts`](../games/crumble/arena.ts) and [`games/splat/arena.ts`](../games/splat/arena.ts) for examples.
 
 Flare can also rate and train its bots, see [Training the bots](../games/flare/README.md#training-the-bots).

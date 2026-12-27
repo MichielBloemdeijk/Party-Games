@@ -42,21 +42,25 @@ export function pushOut(s: Solid, x: number, y: number, r: number): { nx: number
   return { nx: nu * c - nv * n, ny: nu * n + nv * c, depth };
 }
 
+// The part of a line that is inside a shape so far, and the side where it came in. Out here, because making
+// a function inside rayHit for every line took almost half of the server's time.
+let t0 = 0, t1 = 1, hx = 0, hy = 0, hz = 0;
+/** The shape is everything behind all of its flat sides. `speed` is how fast the line goes through this one. */
+function side(speed: number, nx: number, ny: number, nz: number, dist: number): boolean {
+  if (Math.abs(speed) < 1e-12) return dist <= 0;
+  const t = -dist / speed;
+  if (speed < 0) { if (t > t0) { t0 = t; hx = nx; hy = ny; hz = nz; } } else if (t < t1) t1 = t;
+  return t0 <= t1;
+}
+
 /** Where the line from (ox, oy, oz) along (dx, dy, dz) enters the shape, as a share of the line. `pad` makes the shape bigger. */
 export function rayHit(s: Solid, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, pad = 0): Hit | null {
-  let t0 = 0, t1 = 1, hx = 0, hy = 0, hz = 0;
-  const c = Math.cos(s.a), n = Math.sin(s.a), px = ox - s.x, py = oy - s.y;
-  // The shape is everything behind all of its flat sides.
-  const side = (nx: number, ny: number, nz: number, dist: number): boolean => {
-    const speed = nx * dx + ny * dy + nz * dz;
-    if (Math.abs(speed) < 1e-12) return dist <= 0;
-    const t = -dist / speed;
-    if (speed < 0) { if (t > t0) { t0 = t; hx = nx; hy = ny; hz = nz; } } else if (t < t1) t1 = t;
-    return t0 <= t1;
-  };
-  if (!side(0, 0, -1, s.z0 - pad - oz)) return null;
+  t0 = hx = hy = hz = 0;
+  t1 = 1;
+  const px = ox - s.x, py = oy - s.y;
+  if (!side(-dz, 0, 0, -1, s.z0 - pad - oz)) return null;
   if (s.kind === "can") {
-    if (!side(0, 0, 1, oz - s.z1 - pad)) return null;
+    if (!side(dz, 0, 0, 1, oz - s.z1 - pad)) return null;
     const R = s.w / 2 + pad, A = dx * dx + dy * dy, B = px * dx + py * dy, C = px * px + py * py - R * R;
     if (A < 1e-12) { if (C > 0) return null; }
     else {
@@ -68,12 +72,12 @@ export function rayHit(s: Solid, ox: number, oy: number, oz: number, dx: number,
       if (t0 > t1) return null;
     }
   } else {
-    const u = px * c + py * n, v = -px * n + py * c, U = s.w / 2 + pad, V = s.d / 2 + pad;
-    if (!side(c, n, 0, u - U) || !side(-c, -n, 0, -u - U) || !side(-n, c, 0, v - V) || !side(n, -c, 0, -v - V)) return null;
+    const c = Math.cos(s.a), n = Math.sin(s.a), along = c * dx + n * dy, across = -n * dx + c * dy, u = px * c + py * n, v = -px * n + py * c, U = s.w / 2 + pad, V = s.d / 2 + pad;
+    if (!side(along, c, n, 0, u - U) || !side(-along, -c, -n, 0, -u - U) || !side(across, -n, c, 0, v - V) || !side(-across, n, -c, 0, -v - V)) return null;
     if (s.kind === "ramp") {
       const k = (s.z1 - s.lo) / s.w, l = Math.hypot(k, 1);
-      if (!side((-k * c) / l, (-k * n) / l, 1 / l, (oz - s.lo - k * (u + s.w / 2)) / l - pad)) return null;
-    } else if (!side(0, 0, 1, oz - s.z1 - pad)) return null;
+      if (!side((-k * c * dx) / l + (-k * n * dy) / l + dz / l, (-k * c) / l, (-k * n) / l, 1 / l, (oz - s.lo - k * (u + s.w / 2)) / l - pad)) return null;
+    } else if (!side(dz, 0, 0, 1, oz - s.z1 - pad)) return null;
   }
   // Started inside.
   if (!hx && !hy && !hz) return { t: 0, nx: 0, ny: 0, nz: 1 };

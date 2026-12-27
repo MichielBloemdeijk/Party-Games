@@ -2,14 +2,17 @@ import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { defaultContent } from "./library.ts";
 import { fieldOf, type Field, type Spot } from "./level.ts";
-import { bodyOf, bunkerSolid, eyeOf, floorAt, placedSolids, stepPlayer, tallness, type BunkerSolid, type MoveWorld } from "./move.ts";
+import { BALL_R, GRENADE_R, bodyOf, bunkerSolid, eyeOf, floorAt, placedSolids, stepPlayer, tallness, type BunkerSolid, type MoveWorld } from "./move.ts";
 import { Ball, Bunker, Grenade, PaintState, Player, type Command, type Fx } from "./schema.ts";
+import type { Noise } from "./senses.ts";
 import { castRay, pushOut, rayHit } from "./solids.ts";
+import { styleOf, type Style } from "./tactics.ts";
+import { REACH, solidsNear, squareOf, wallBetween } from "./squares.ts";
 import { NUKE_SHOW, Rewards, magazineOf } from "./streaks.ts";
 import type { ClassDef, Content, WeaponDef } from "./spec.ts";
 import { Slot } from "../../core/shared/schema.ts";
 
-export const BALL_R = 0.09, GRENADE_R = 0.18;
+export { BALL_R, GRENADE_R };
 /** Hits above this share of a player's height count as the helmet. */
 const HEAD = 0.66;
 
@@ -34,7 +37,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
     super();
     this.content = opts.content ?? defaultContent();
-    this.emit = opts.emit ?? (() => {});
+    const out = opts.emit ?? (() => {});
+    this.emit = (f) => { this.listen(f); out(f); };
     this.rng = opts.rng ?? Math.random;
     const sim = this;
     this.world = {
@@ -43,6 +47,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
       get hx() { return sim.field.hx; },
       get hy() { return sim.field.hy; },
       solids: () => sim.solids(),
+      near: (x, y) => sim.near(x, y),
       onDashWall: (id) => { sim.breakBunker(id); sim.rewards.breakTurret(id); },
     };
     this.contentChanged();
@@ -52,6 +57,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   get rules() { return this.content.world.main; }
   /** How good a bot is. For now all bots are equally good. */
   skillOf(_p: Player) { return this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]; }
+  /** How a bot plays its class. */
+  styleOf(p: Player): Style { return styleOf(this.content, this.classOf(p)); }
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
   get frozen(): boolean { return this.state.phase === "countdown" || this.state.phase === "lobby"; }
   active(p: Player): boolean { return p.alive; }
@@ -59,10 +66,22 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   solids(): BunkerSolid[] {
     return (this.shapes ??= [...this.field.solids, ...placedSolids(this.state)]);
   }
-  solidsChanged(): void { this.shapes = null; }
+  solidsChanged(): void { this.shapes = null; this.close.clear(); }
+  private close = new Map<number, BunkerSolid[]>();
+  /** Only the solids within REACH of a point, in the same order. */
+  near(x: number, y: number): BunkerSolid[] {
+    const at = squareOf(this.field, x, y);
+    let list = this.close.get(at);
+    if (!list) this.close.set(at, (list = [...solidsNear(this.field, at), ...this.solids().slice(this.field.solids.length)]));
+    return list;
+  }
   /** Is there nothing between two points? */
   clear(ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean {
-    return !castRay(this.solids(), ax, ay, az, bx - ax, by - ay, bz - az);
+    if (wallBetween(this.field, ax, ay, az, bx, by, bz)) return false;
+    const all = this.solids(), dx = bx - ax, dy = by - ay, dz = bz - az;
+    // Whatever players put down comes after the field itself.
+    for (let i = this.field.solids.length; i < all.length; i++) if (rayHit(all[i], ax, ay, az, dx, dy, dz)) return false;
+    return true;
   }
 
   // ---------------------------------------------------------------- players
@@ -111,7 +130,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     p.aim = Math.abs(best.x) + Math.abs(best.y) < 1 ? 0 : Math.atan2(-best.y, -best.x);
     Rewards.lose(p);
     m.lastHit = -99;
-    if (m.brain) Object.assign(m.brain, newBrain(), { aim: p.aim });
+    if (m.brain) Object.assign(m.brain, newBrain(), { gaze: p.aim });
     this.equip(p, m.nextClass);
   }
 
@@ -151,7 +170,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
       }
     }
     if (!pressed) return;
-    const full = scale / (w.fireRate * (first && p.gold ? S.goldRate : 1));
+    const full = scale / (w.fireRate * (this.mode.oneHit ? w.oneHitRate : 1) * (first && p.gold ? S.goldRate : 1));
     if (slot.cd > 0) {
       // An extra grenade skips the waiting, but not within the same press.
       if (first || !p.extra || this.holding.has(id)) return;
@@ -224,7 +243,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const made = new Bunker();
     Object.assign(made, { ...b, hp: C.barrierHealth, maxHp: C.barrierHealth, life: C.barrierLife, owner: id });
     this.state.barriers.set(`w${this.nextId++}`, made);
-    this.shapes = null;
+    this.solidsChanged();
     p.barrierCd = C.barrierCooldown * this.rules.cooldownScale;
     this.emit({ k: "wall", x, y, z });
   }
@@ -276,14 +295,25 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const b = this.state.barriers.get(id);
     if (!b) return;
     this.state.barriers.delete(id);
-    this.shapes = null;
+    this.solidsChanged();
     this.emit({ k: "break", x: b.x, y: b.y, z: b.z + b.tall / 2 });
   }
 
   // ---------------------------------------------------------------- the world step
 
+  /** What bots can hear, or feel. It only stays for a moment. */
+  readonly noises: Noise[] = [];
+  private noise = 0;
+  private listen(f: Fx): void {
+    if (f.k === "hit") { if (f.by !== f.id) this.noises.push({ n: this.noise++, t: this.time, k: "hit", by: f.by, to: f.id, x: f.x, y: f.y, z: f.z, a: f.a }); return; }
+    if (f.k !== "shot" && f.k !== "throw" && f.k !== "dash") return;
+    const p = this.state.players.get(f.id);
+    if (p) this.noises.push({ n: this.noise++, t: this.time, k: f.k, by: f.id, to: "", x: p.x, y: p.y, z: p.z, a: 0 });
+  }
+
   tick(dt: number): void {
     this.time += dt;
+    while (this.noises.length && (this.noises[0].t < this.time - 0.15 || this.noises.length > 80)) this.noises.shift();
     for (const [id, p] of this.state.players) {
       const brain = this.meta.get(id)?.brain;
       if (brain) this.apply(id, botThink(this, id, p, brain, dt), dt);
@@ -326,7 +356,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const w = this.content.weapons[b.weapon], m = this.flight.get(key);
     if (!w || !m) return false;
     const g = w.drop * this.rules.ballDrop, dx = b.vx * dt, dy = b.vy * dt, dz = m.vz * dt - (g * dt * dt) / 2, r = BALL_R * w.size;
-    const wall = castRay(this.solids(), m.x, m.y, m.z, dx, dy, dz, r), who = this.playerOnLine(m, dx, dy, dz, r, b.owner, wall?.t ?? 1.0001);
+    const wall = castRay(Math.hypot(dx, dy) + r < REACH ? this.near(m.x, m.y) : this.solids(), m.x, m.y, m.z, dx, dy, dz, r), who = this.playerOnLine(m, dx, dy, dz, r, b.owner, wall?.t ?? 1.0001);
     const t = who?.t ?? wall?.t ?? 1, at = { x: m.x + dx * t, y: m.y + dy * t, z: m.z + dz * t };
     if (who || wall) {
       if (w.blastRadius > 0) {
@@ -356,7 +386,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const w = this.content.weapons[b.weapon], v = this.throws.get(key);
     if (!w || !v) return false;
     b.fuse -= dt;
-    const dx = v.vx * dt, dy = v.vy * dt, dz = v.vz * dt, wall = castRay(this.solids(), b.x, b.y, b.z, dx, dy, dz, GRENADE_R), who = this.playerOnLine(b, dx, dy, dz, GRENADE_R, b.owner, wall?.t ?? 1.0001);
+    const dx = v.vx * dt, dy = v.vy * dt, dz = v.vz * dt, wall = castRay(this.near(b.x, b.y), b.x, b.y, b.z, dx, dy, dz, GRENADE_R), who = this.playerOnLine(b, dx, dy, dz, GRENADE_R, b.owner, wall?.t ?? 1.0001);
     v.vz -= w.drop * dt;
     if (who || b.fuse <= 0) { this.explode(b.x, b.y, b.z, b.weapon, w, b.owner); return false; }
     if (wall) {
@@ -405,6 +435,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     this.field = fieldOf(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
     this.clearShots();
     s.barriers.clear();
+    this.solidsChanged();
     this.rewards.clear(true);
   }
 }

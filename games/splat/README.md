@@ -40,8 +40,31 @@ Only your own shots, grenades and dashes make a streak longer, not what a sentry
 
 Splat aims for 60 frames per second. `client/soft.ts` works out light and colour per corner instead of per pixel, and the shadows of the field are painted into the grass once. `client/pace.ts` keeps looking for the sharpest picture that still runs smoothly. Be careful with instanced meshes here: every copy costs time, even an invisible one.
 
+## Classes
+
+| Class | What makes it special |
+| --- | --- |
+| All-rounder | Good at every distance, with a grenade and two bunkers |
+| Gunner | Tough but slow, with a constant stream of paint. Strong against snipers |
+| Sniper | One hit on the helmet is enough for most classes. Hardly any health, and no grenade |
+| Runner | The fastest, with a dash that hurts. Two hits up close. The easiest class to start with |
+| Demolisher | Balloons that burst, also around a corner. Watch your own feet |
+
+The classes are balanced with [simulated matches](../../docs/balance.md): `npm run arena splat`. In modes where every hit counts, damage means nothing. There, "One Hit Rate" of a weapon changes how fast it shoots, which keeps slow guns useful.
+
 ## Bots and sounds
 
-Bots have difficulty levels, picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `library.ts`.
+Bots play by the rules for people. They only know what is on their screen, what they hear and where they are hit from. They need a moment to notice you, longer at the edge of their view, and nobody sees behind their back. They remember where you were for a few seconds and go and look there. Their hand shakes, they turn and follow at a limited speed, and sidestepping makes you harder to hit. So sneaking, hiding and coming from behind work.
+
+| File | What it does |
+| --- | --- |
+| `senses.ts` | What a bot sees, hears and remembers. The only one that may look at enemies |
+| `terrain.ts` | What can be seen from every place on the field, and routes that avoid danger |
+| `tactics.ts` | How every kind of weapon is played: distance, cover, flanking, aiming |
+| `bots.ts` | Chooses a plan and a place, walks, aims and shoots |
+
+Difficulty levels are picked in the menu. Tune them, or Duplicate one to make your own, under Bots in the console. The built-in ones are in `library.ts`. Tactics follow from the first weapon of a class, so classes that you make in the console get fitting ones too.
+
+`npx tsx games/splat/training.ts runner far=8` tells whether a class is played better with another number from `tactics.ts`. Without a number it tries them all, which takes long.
 
 The paint sounds are recipes in `client/sounds.ts`: change a number to change the sound.

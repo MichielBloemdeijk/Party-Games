@@ -77,7 +77,7 @@ describe("rewards", () => {
     g.run(DT, { a: { use: 2 } }); expect(g.s.turrets.size).toBe(1);
     g.put("a", -6, 4); g.run(4); expect(g.p("b").falls).toBeGreaterThan(0); expect(g.p("a").hp).toBe(100); expect(g.p("a").streak).toBe(0); expect(g.p("a").kos).toBeGreaterThan(0);
     const [id, t] = [...g.s.turrets][0]; g.sim.rewards.hitTurret(id, 999, "a"); expect(g.s.turrets.size).toBe(1);
-    g.sim.shoot("b", "longshot", g.sim.content.weapons.longshot, t.x + 6, t.y, t.z + 0.6, Math.PI, 0); g.run(0.2); expect(t.hp).toBe(45);
+    g.sim.shoot("b", "longshot", g.sim.content.weapons.longshot, t.x + 6, t.y, t.z + 0.6, Math.PI, 0); g.run(0.2); expect(t.hp).toBe(g.sim.content.streaks.main.sentryHealth - g.sim.content.weapons.longshot.damage);
     g.run(25); expect(g.s.turrets.size).toBe(0);
   });
   test("there must be room for a sentry, or you keep it", () => {

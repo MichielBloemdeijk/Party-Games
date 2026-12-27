@@ -2,6 +2,9 @@ import { castRay, makeSolid, pushOut, topAt, type Solid } from "./solids.ts";
 import type { Command, PaintState } from "./schema.ts";
 import type { ClassDef, Entry } from "./spec.ts";
 
+/** How big a paintball and a grenade are. */
+export const BALL_R = 0.09, GRENADE_R = 0.18;
+
 export const TALL = 1.6, SMALL = 1.05;
 export const tallness = (p: { duck: number }) => TALL + (SMALL - TALL) * p.duck;
 export const eyeHeight = (p: { duck: number }) => tallness(p) - 0.2;
@@ -37,6 +40,8 @@ export interface MoveWorld {
   frozen: boolean;
   hx: number; hy: number;
   solids(): readonly BunkerSolid[];
+  /** Only those that somebody at this place can touch, in the same order. Saves the server a lot of work. */
+  near?(x: number, y: number): readonly BunkerSolid[];
   /** Server only: a dash just smashed into this. */
   onDashWall?(id: string): void;
 }
@@ -67,7 +72,7 @@ function lean(p: Mover, cmd: Command, world: MoveWorld, dt: number): void {
   const far = world.rules.leanDistance, want = p.air === 0 && p.dashT <= 0 ? Math.max(-1, Math.min(1, cmd.lean)) * far : 0, step = (far * dt) / 0.16;
   let to = p.lean + Math.max(-step, Math.min(step, want - p.lean));
   if (to) {
-    const reach = Math.sign(to) * (Math.abs(to) + 0.2), hit = castRay(world.solids(), p.x, p.y, p.z + eyeHeight(p), -Math.sin(p.aim) * reach, Math.cos(p.aim) * reach, 0);
+    const reach = Math.sign(to) * (Math.abs(to) + 0.2), hit = castRay(world.near?.(p.x, p.y) ?? world.solids(), p.x, p.y, p.z + eyeHeight(p), -Math.sin(p.aim) * reach, Math.cos(p.aim) * reach, 0);
     if (hit) to = Math.sign(to) * Math.max(0, Math.abs(reach) * hit.t - 0.2);
   }
   p.lean = to;
@@ -79,7 +84,7 @@ function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number)
   p.pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
   p.dashCd = Math.max(0, p.dashCd - dt);
   if (world.frozen) return;
-  const solids = world.solids();
+  const solids = world.near?.(p.x, p.y) ?? world.solids();
 
   // Crouching. You stay down while there is no room to stand up.
   let duck = cmd.duck;
