@@ -44,6 +44,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     // MAX_PLAYERS is checked in onAuth. The spare places let somebody back in before the server has noticed that they were gone.
     maxClients = MAX_PLAYERS * 2;
     autoDispose = false;
+    // Playing takes 60 a second. After a bad moment on a phone, everything from the last 10 seconds or more can arrive at once.
+    maxMessagesPerSecond = 1500;
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
     sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data) });

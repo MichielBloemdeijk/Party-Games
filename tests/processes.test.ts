@@ -75,6 +75,15 @@ test("everybody ends up in the one room of a game", async () => {
   expect(again.room.roomId).toBe(room.roomId);
 }, 40000);
 
+test("refuses a request that is far too large", async () => {
+  const send = (body: BodyInit) => fetch(`${url}/play/crumble/matchmake/join/crumble`, { method: "POST", headers: { "Content-Type": "application/json" }, body, duplex: "half" } as RequestInit);
+  const large = JSON.stringify({ name: "x".repeat(100_000) });
+  expect((await send(large)).status).toBe(413);
+  // Without saying beforehand how large it is.
+  await expect(send(new Blob([large]).stream()).then((r) => r.ok ? r.text() : Promise.reject(new Error(String(r.status))))).rejects.toThrow();
+  expect((await send("{}")).status).toBe(200);
+}, 40000);
+
 test("changing the rules of a game restarts only that game", async () => {
   const crumble = await join_("crumble"), flare = await join_("flare"), file = "games/flare/rules.ts";
   await wait(300);

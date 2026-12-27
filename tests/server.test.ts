@@ -66,6 +66,19 @@ test("a message that the game does not know only ends the connection of who sent
   expect([codes.length, room.clients.length, (room.state as any).players.has(friend.sessionId)]).toEqual([4, 1, true]);
 });
 
+test("a phone that catches up after a bad moment stays, somebody who sends far too much does not", async () => {
+  const room = await server.createRoom("crumble", {});
+  const join = async () => { const c = await server.connectTo(room, { name: "Ann" }); c.reconnection.enabled = false; for (const m of ["fx", "toast", "you"]) c.onMessage(m, () => {}); return c; };
+  const phone = await join(), flood = await join(), gone: string[] = [];
+  phone.onLeave(() => { gone.push("phone"); }); flood.onLeave(() => { gone.push("flood"); });
+  // 15 seconds of playing.
+  const input = (phone as any).input();
+  for (let i = 0; i < 900; i++) { input.data.mx = i % 2; input.send(); }
+  for (let i = 0; i < 2500; i++) flood.send("hello");
+  await wait(500);
+  expect([gone, room.clients.length]).toEqual([["flood"], 1]);
+});
+
 test("both games run side by side, each with its own lobby and host", async () => {
   const crumble = await server.createRoom("crumble", {}), splat = await server.createRoom("splat", {});
   const join = async (room: typeof crumble, uid: string) => {
