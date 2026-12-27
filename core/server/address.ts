@@ -12,12 +12,13 @@ export const tunnel = process.env.TUNNEL === "0" ? "" : process.env.TUNNEL ?? ""
 /** The address friends on the same network should open. */
 export function lanAddress(): string | null {
   const score = (ip: string) => (ip.startsWith("192.168.") ? 3 : ip.startsWith("10.") ? 2 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 1 : 0);
+  // A bridge on a Mac usually belongs to virtual machines. It only counts when there is nothing else, such as when the Mac shares its own connection.
+  const bridge = (name: string) => Number(/^bridge\d/.test(name));
   const found = own()
     .filter((a) => a.family === "IPv4" && !a.internal && !/vethernet|virtual|vmware|wsl|docker|tailscale|zerotier|vpn/i.test(a.name))
-    .map((a) => a.address)
-    .filter((ip) => score(ip) > 0)
-    .sort((a, b) => score(b) - score(a));
-  return found[0] ?? null;
+    .filter((a) => score(a.address) > 0)
+    .sort((a, b) => bridge(a.name) - bridge(b.name) || score(b.address) - score(a.address));
+  return found[0]?.address ?? null;
 }
 
 /** Is this connection coming from the PC that runs the server? */
