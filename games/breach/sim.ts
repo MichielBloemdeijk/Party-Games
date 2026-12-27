@@ -66,6 +66,19 @@ export class BreachSim extends Match<Player, Content, Meta> {
   protected newMeta(cls: string, _bot: boolean): Meta {
     return { respawnIn: 0, nextClass: cls, swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0, act: 0, has: 0, brain: newBrain(this.rng) };
   }
+  /** Lets go of the gear of somebody who leaves, and gives it back when they return in the same round. */
+  private left = new Map<string, Partial<Player>>();
+  override removePlayer(id: string): void {
+    const p = this.state.players.get(id);
+    if (p && !p.bot && p.inGame) this.left.set(id, { pick: p.pick, sword: p.sword, bow: p.bow, armour: p.armour, bombs: p.bombs, wood: p.wood, stone: p.stone, iron: p.iron, gem: p.gem });
+    super.removePlayer(id);
+  }
+  override addPlayer(id: string, name: string, bot = false): Player {
+    const p = super.addPlayer(id, name, bot);
+    Object.assign(p, this.left.get(id));
+    this.left.delete(id);
+    return p;
+  }
   /** Still in the round? Whoever is down comes back as long as the core stands. */
   active(p: Player): boolean { return p.inGame && (p.alive || this.state.cores[p.team] > 0); }
 
@@ -90,6 +103,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.bare.clear();
     this.happenings = schedule(this.rules.events, this.mode.prepare, this.rng);
     this.peeking.fill(0);
+    this.left.clear();
     this.alarmed.fill(0);
     for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
     for (const p of s.players.values()) { p.pick = p.sword = 1; p.bow = p.armour = 0; p.bombs = this.rules.startBombs; p.back = 0; p.wood = p.stone = p.iron = p.gem = 0; }

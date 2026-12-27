@@ -255,3 +255,13 @@ test("a clan of twelve has a place for everybody", () => {
     for (const q of all.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(0.8);
   }
 });
+
+test("whoever comes back in the same round still has their gear, and in the next one starts again", () => {
+  const { sim, ann } = match();
+  Object.assign(ann, { pick: 3, bow: 2, bombs: 5, gem: 4 });
+  sim.removePlayer("ann");
+  expect(sim.addPlayer("ann", "ann")).toMatchObject({ pick: 3, bow: 2, bombs: 5, gem: 4 });
+  sim.removePlayer("ann");
+  sim.startMatch();
+  expect(sim.addPlayer("ann", "ann")).toMatchObject({ pick: 1, bow: 0, gem: 0 });
+});

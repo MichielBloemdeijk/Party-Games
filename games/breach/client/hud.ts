@@ -20,10 +20,17 @@ export class BreachHud {
   private small = $("small") as HTMLCanvasElement;
   private smallAt = 0;
   private pick: (k: Kind) => void;
+  /** Shows and hides what you can make. Only there on touch screens, which have no room for all of it. */
+  private sheet = el("button", { id: "sheet" });
+  private open(on: boolean): void { $("low").classList.toggle("open", on); }
 
   constructor(onMenu: () => void, how: Node, pick: (k: Kind) => void) {
     this.pick = pick;
     $("info").append(el("button", { onclick: onMenu }, "Menu (Esc)"), " ", how, this.help);
+    // An iPhone has no full screen for pages.
+    if (document.fullscreenEnabled) $("info").append(el("button", { className: "full", title: "Full screen", onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } }, "Full screen"));
+    this.sheet.onclick = () => this.open($("low").classList.toggle("open"));
+    $("goods").before(this.sheet);
   }
   private once(id: string, key: unknown, build: () => void): void {
     const k = JSON.stringify(key);
@@ -78,6 +85,8 @@ export class BreachHud {
       ($("life").firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, self.hp / R.health).toFixed(3)})`;
       $("life").classList.toggle("low", self.hp < R.health * 0.35);
       setText($("life").lastElementChild!, String(Math.ceil(self.hp)));
+      setText(this.sheet, say(atForge ? "Forge and build" : "Build"));
+      this.sheet.classList.toggle("on", atForge);
       this.once("goods", [pile, self.pick, self.sword, self.bow, self.armour, self.bombs, building, atForge, state.open, content.goods, costs], () => $("goods").replaceChildren(...KINDS.flatMap((k, n) => {
         const b = this.good(content, self, k, n, costs[n], pile, building, atForge, state.open);
         return n === 6 ? [el("div", { className: "gap" }), b] : [b];
@@ -111,7 +120,7 @@ export class BreachHud {
     const b = el("button", { className: (can ? "" : "no") + (building === k ? " on" : ""), title: !g ? "The best there is" : isBuild(k) || atForge ? "" : this.say("Go to your forge first") },
       el("kbd", {}, String(n + 1)), el("b", {}, (g ?? best)?.name ?? k, k === "bomb" && self.bombs ? ` ×${self.bombs}` : ""),
       ...(cost ? MATERIALS.flatMap((m, i) => (cost[i] ? [this.mat(content, m, cost[i], "", pile[i] < cost[i])] : [])) : ["✓ best"]));
-    b.onclick = () => { b.blur(); this.pick(k); };
+    b.onclick = () => { b.blur(); if (isBuild(k)) this.open(false); this.pick(k); };
     return b;
   }
   private drawSmall(state: BreachState, content: Content, known: Known, self: Player, sees: (x: number, y: number) => boolean): void {
