@@ -52,6 +52,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   private bots = 0;
   /** Called when somebody has won a match. */
   onResult?: (r: MatchResult) => void;
+  /** Called when a round starts, and when it is over. A round that is stopped has no end. The end of a match comes after its result. */
+  onRound?: (now: "start" | "end") => void;
   /** Seconds that this match was played, without countdowns and results. */
   private played = 0;
   /** Until when everybody stayed in, by the same clock. */
@@ -245,6 +247,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     s.winner = "";
     s.timer = this.mode.countdown;
     s.phase = this.mode.countdown > 0 ? "countdown" : "playing";
+    this.onRound?.("start");
   }
 
   protected stepPhase(dt: number): void {
@@ -309,6 +312,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     s.phase = "results";
     s.timer = this.mode.resultsTime * (this.matchOver ? 2 : 1);
     if (this.matchOver) this.onResult?.(this.result());
+    this.onRound?.("end");
   }
 
   /** Who came where: by rounds won, then by score, then by who stayed in longest. */

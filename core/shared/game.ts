@@ -13,8 +13,11 @@ export interface GameDef<C, F> {
   bots: number;
   /** Level settings that can change without restarting the round. */
   cosmetic: RegExp;
-  /** `emit` shows something to everybody, `tell` sends something to one player. */
-  create(opts: { content: C; rng?: () => number; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void }): Game<C>;
+  /**
+   * `emit` shows something to everybody, `tell` sends something to one player.
+   * `note` is only for the achievements: something that happened, which nobody may see or needs to see.
+   */
+  create(opts: { content: C; rng?: () => number; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void; note?: (f: { k: string }) => void }): Game<C>;
 }
 /** What people outside a game can see of it. */
 export interface GameInfo { people: number; phase: string; mode: string }
