@@ -22,6 +22,7 @@ import { MapMusic } from "./music.ts";
 import { canWaitAboard, readyCount } from "./recap.ts";
 import { battleStory, taleOf, warStory } from "./story.ts";
 import { initTones, tone } from "./sounds.ts";
+import { Victory } from "./victory.ts";
 import { WarView } from "./view.ts";
 
 const query = new URLSearchParams(location.search), watch = query.has("watch"), battle = table === "battle", canvas = $("game") as HTMLCanvasElement;
@@ -146,8 +147,9 @@ addEventListener("resize", () => { fitKey = ""; dirty = true; });
 
 // ---------------------------------------------------------------- menu
 
-const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { tone("select"); round.visiting = SHIP; round.at = at; showRound(); }, story: () => story.show(), again: () => session?.room.send("match", { restart: true }) });
+const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { tone("select"); round.visiting = SHIP; round.at = at; showRound(); }, winners: () => victory.show() });
 const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
+const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }));
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 const musicButton = el("button", { className: "line music", onclick: () => {
   musicOn = !musicOn;
@@ -239,9 +241,8 @@ function changed(before: Stage | ""): void {
   if (stage === "choose") { selected = -1; mine = { ...mine, planet: -1, fleet: false }; send({ k: "sync" }); if (before) tone("reveal", 0.35); }
   if (stage === "bell" || (stage === "play" && before !== "bell")) { selected = -1; hud.panel = ""; if (!front) view.fly(seen, seen.choices, seen.escorts, (id) => c.sideOf(id), stage === "play"); tone(stage === "bell" ? "bell" : "reveal", 0.6); }
   if (stage === "finale" || stage === "result") selected = -1;
-  if (stage === "over") view.celebrate([...new Set([seen.war.emperor, seen.war.standing])].flatMap((s) => seen!.war.sides[s].people).map((id) => ({ color: face(id), skin: content!.skins[seen!.people[id].skin] ?? Object.values(content!.skins)[0] }))); else view.celebrate([]);
-  // First the party around the winners.
-  if (stage === "over") setTimeout(() => { if (stage === "over") story.show(); }, before ? 7000 : 1500);
+  if (stage === "over") { hud.panel = ""; selected = -1; victory.start(); }
+  else if (before === "over") victory.clear();
   whole = false; fitKey = "";
 }
 /** What the camera shows: on a small screen only where you can go, until everybody has chosen. */
@@ -272,7 +273,7 @@ function frame(now: number): void {
   if (state.war !== warText) {
     warText = state.war;
     seen = warText ? JSON.parse(warText) as Seen : null;
-    if (!seen) { view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
+    if (!seen) { victory.clear(); view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
     dirty = true;
   }
   if (state.front !== frontText) { frontText = state.front; front = frontText ? JSON.parse(frontText) as Front : null; dirty = true; if (front && stage === "finale" && front.nodes[selected]?.gone) selected = -1; }
@@ -297,18 +298,20 @@ function frame(now: number): void {
   if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick >= 0 && !round.frame) { tone(lastTick === content!.world.main.bell ? "bell" : "tick", 0.5); if (mine.planet < 0 && side() >= 0) buzz(40); } if (stage === "finale" && lastTick === 20 && front?.nodes.some((v) => v.doomed && !v.gone)) tone("hole", 0.6); }
   document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
   if (session) { updateMenu(); menu!.update(state as never, content as never, me, "modern"); }
-  music.update(stage === "choose", state.clock, musicOn && !document.hidden && !round.frame && !menu?.visible);
+  music.update(stage === "choose", state.clock, musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over");
   if (round.frame) return;
   if (seen && dirty) {
     dirty = false;
     const s = side(), eager = canChoose();
     view.update(seen, front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, targets: stage === "finale" ? targets() : new Set() });
+    if (stage === "over" && front) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
     hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, battle, host: isHost() });
   }
   if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: state.clock, colors: colors(), selected, share, watch, battle, host: isHost() }), isHost());
   else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }
   if (!seen && watch) $("top").replaceChildren(el("b", {}, battle ? "Last Battle" : "War"), el("span", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet"));
   aim();
+  if (!victory.root.hidden && !story.open && !menu?.visible) { view.render(dt, victory.podium); return; }
   view.render(dt);
   drawLabels();
 }

@@ -15,3 +15,10 @@ test("the whole countdown fits between the first double ring and the last tick",
   expect(notes.every((n) => n.at + n.duration <= 8)).toBe(true);
   expect(notes.some((n) => n.at >= 7.5)).toBe(true);
 });
+
+test("the winners hear the opening leap resolve on a high C", () => {
+  const theme = (part: "map" | "victory") => score(part).filter((n) => n.voice === "keys").map((n) => n.pitch);
+  expect(theme("victory").slice(0, 3)).toEqual(theme("map").slice(0, 3));
+  expect(theme("victory").at(-1)).toBe(84);
+  expect(score("victory").every((n) => n.at + n.duration < 5)).toBe(true);
+});
