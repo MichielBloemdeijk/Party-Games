@@ -71,7 +71,7 @@ export default defineAchievements<Sim, Fx>({
   strike: { name: "Strike!", about: "Get 4 knockouts within 5 seconds", on: { fall: strike, down: strike } },
   personal: { name: "It's personal", about: "Get knocked out 5 times by somebody before you get them back", on: { fall: grudge, down: grudge } },
   therapy: {
-    name: "Group therapy", about: "Scare 2 people with one boo, or 3 in a mode with health", spoiledBy: ["world.ghostRange", "world.ghostCooldown"],
+    name: "Group therapy", about: "As a ghost, scare 2 people with one boo, or 3 in a mode with health", spoiledBy: ["world.ghostRange", "world.ghostCooldown"],
     // Between walls people stand much closer together.
     on: { boo: (f, sim) => f.to.length >= (sim.mode.health > 0 ? 3 : 2) && f.id },
   },
