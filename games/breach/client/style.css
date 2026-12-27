@@ -55,7 +55,7 @@ html, body { background: #0b0806; }
 #help ul { margin: 8px 0 14px; padding-left: 18px; display: grid; gap: 6px; }
 
 /* Phones and tablets */
-#sheet { display: none; }
+#strip { display: none; }
 #info .full { display: none; }
 body.touch #info { top: 8px; display: flex; gap: 5px; }
 .act.shoot { right: calc(var(--right) + 82px); bottom: calc(var(--bottom) + 128px); }
@@ -73,16 +73,32 @@ body.touch #clock { min-width: 122px; padding: 2px 8px; font-size: 19px; }
 body.touch #clock small { font-size: 9.5px; }
 body.touch #banner { top: 66px; }
 body.touch #small { top: 8px; bottom: auto; right: max(10px, env(safe-area-inset-right)); width: 104px; }
-body.touch #low { bottom: max(8px, env(safe-area-inset-bottom)); gap: 5px; }
+/* What you have and your health on one line, with what you can make below it. Both stay between the sticks. */
+body.touch #hud { --side: calc(max(22px, env(safe-area-inset-left)) + 130px); --other: calc(max(22px, env(safe-area-inset-right)) + 204px); --under: max(6px, env(safe-area-inset-bottom)); }
+body.touch #low { left: var(--side); right: var(--other); bottom: calc(var(--under) + 56px); translate: none; flex-direction: row; justify-content: center; }
 body.touch #pile { gap: 9px; padding: 3px 9px; font-size: 13px; }
 body.touch #pile small, body.touch #pile .mat span { display: none; }
-body.touch #life { width: 220px; height: 15px; font-size: 10.5px; line-height: 13px; }
-body.touch #sheet { display: block; order: -1; pointer-events: auto; padding: 8px 16px; font-weight: 700; background: var(--bg); }
-body.touch #sheet.on { border-color: var(--accent); color: var(--accent); }
-body.touch #goods { display: none; order: -2; grid-template-columns: repeat(3, 116px); gap: 5px; }
-body.touch #low.open #goods { display: grid; }
-body.touch #goods .gap, body.touch #goods kbd { display: none; }
-body.touch #goods button { width: auto; min-height: 44px; font-size: 11px; }
+body.touch #life { flex: 0 1 150px; width: auto; height: 15px; font-size: 10.5px; line-height: 13px; }
+body.touch #goods { display: none; }
+body.touch #strip { position: absolute; left: var(--side); right: var(--other); bottom: var(--under); display: flex; gap: 2px; padding: 2px; overflow-x: auto; scrollbar-width: none; pointer-events: auto; touch-action: pan-x; }
+#strip button { position: relative; flex: 1 0 44px; min-width: 0; height: 50px; padding: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); font-size: 9px; line-height: 1.15; touch-action: pan-x; user-select: none; -webkit-user-select: none; }
+#strip svg { width: 21px; height: 21px; flex: none; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+#strip b { white-space: nowrap; letter-spacing: -.03em; }
+#strip b::first-letter { text-transform: uppercase; }
+#strip :is(.poor, .far) > :is(b, svg:not(.need)) { opacity: .45; }
+#strip .can { border-color: color-mix(in srgb, var(--accent) 65%, transparent); }
+#strip .on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+#strip .need { position: absolute; right: 2px; top: 2px; width: 11px; height: 11px; color: var(--accent); }
+#strip .price { display: flex; gap: 2px; font-weight: 800; font-variant-numeric: tabular-nums; }
+#strip .price span { display: inline-flex; align-items: center; gap: 1px; }
+#strip .price i { width: 5px; height: 5px; rotate: 45deg; border-radius: 1px; }
+#strip .short { color: #ff8b7a; }
+#strip hr { flex: 0 0 2px; margin: 0; border: 0; border-radius: 1px; background: var(--accent); opacity: .5; }
+#strip .fold { flex: 0 0 28px; }
+#strip .fold svg { width: 14px; height: 14px; }
+body.touch #strip.folded { justify-content: center; pointer-events: none; }
+#strip.folded .fold { flex: none; flex-direction: row; gap: 6px; height: 40px; padding: 0 14px; font-size: 13px; pointer-events: auto; }
+#strip.folded .fold svg { width: 18px; height: 18px; }
 body.touch #help { max-height: calc(100vh - 16px); padding: 12px 18px; font-size: 14px; }
 body.touch #help .close { bottom: -12px; }
 /* Upright: the clans below the buttons, and everything else above the thumbs */
@@ -94,6 +110,9 @@ body.touch #help .close { bottom: -12px; }
   body.touch #banner { top: 190px; left: 12px; right: 12px; translate: none; white-space: normal; }
   body.touch #banner small { font-size: 14px; }
   body.touch #feed { top: 170px; }
-  body.touch #low { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 226px); }
-  body.touch #goods { grid-template-columns: repeat(3, 108px); }
+  body.touch #hud { --side: 3px; --other: 3px; --under: calc(max(26px, env(safe-area-inset-bottom)) + 222px); }
+  body.touch #low { left: 46px; }
+  body.touch #strip { overflow: visible; padding: 0; }
+  #strip button { flex: 1 1 0; font-size: 8px; }
+  #strip:not(.folded) .fold { position: absolute; left: 0; bottom: 54px; width: 38px; height: 32px; }
 }
