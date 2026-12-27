@@ -193,6 +193,37 @@ test("ten people play a match, drop out, come back as themselves, and the result
   await until(more[1].closed);
 }, 60000);
 
+test("an achievement goes from the match to the file and back to everybody, once", async () => {
+  const boss = await join_("crumble", "Dash1"), other = await join_("crumble", "Dash2"), s = boss.room.state as any, told: any[][] = [[], []];
+  [boss, other].forEach((c, i) => c.room.onMessage("earned", (list) => told[i].push(list)));
+  const id = playerId("Dash1"), me = () => s.players?.get(id);
+  await until(() => !!me() && !!s.players.get(playerId("Dash2")));
+  const host = [boss, other].find((c) => s.players.get(playerId(c === boss ? "Dash1" : "Dash2")).host)!.room;
+  host.send("content", { op: "reset", group: "modes", id: "laststanding" });
+  host.send("match", { lobby: true, botCount: 0, mode: "laststanding", level: "disc" });
+  const input = (boss.room as any).input();
+  /** Walks to the edge and dashes off it. */
+  const leap = async () => {
+    await until(() => s.phase === "playing" && me().alive);
+    for (let i = 0; i < 900 && s.phase === "playing"; i++) {
+      const d = Math.hypot(me().x, me().y) || 1;
+      Object.assign(input.data, { mx: me().x / d || 1, my: me().y / d, dash: true });
+      input.send();
+      await wait(16);
+    }
+    await until(() => s.phase === "results");
+    await wait(200);
+  };
+  await until(() => s.phase === "lobby" && s.players.size === 2);
+  host.send("match", { start: true });
+  await leap();
+  const card = [{ player: id, name: "Dash1", color: me().color, title: "Look before you leap", about: expect.any(String) }];
+  expect(told).toEqual([[card], [card]]);
+  // The next round, and the same thing again.
+  await leap();
+  expect(told).toEqual([[card], [card]]);
+}, 60000);
+
 test("serves the page of every running game and nothing of others", async () => {
   expect(await (await fetch(`${url}/flare`)).text()).toContain("<title>Flare</title>");
   expect((await fetch(`${url}/play/splat/info`)).status).toBe(404);
