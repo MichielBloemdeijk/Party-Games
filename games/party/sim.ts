@@ -1,0 +1,299 @@
+import type { Call } from "../../core/shared/game.ts";
+import { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
+import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
+import type { MatchResult } from "../../core/shared/result.ts";
+import type { RoundModes, RoundOrder, RoundReport } from "../../core/shared/round.ts";
+import { Slot } from "../../core/shared/schema.ts";
+import { RoundTrip } from "../../core/shared/trip.ts";
+import { defaultContent } from "./library.ts";
+import { PartyState, Player, type Fx, type Guest, type Order, type Seen, type Stage } from "./schema.ts";
+import { worth, type Content } from "./spec.ts";
+
+/** Round after round out of all games. The other games run by themselves, this only knows who came where. */
+export class PartySim extends Match<Player, Content, MatchMeta> {
+  readonly state = new PartyState();
+  content: Content;
+  readonly rng: () => number;
+  /** Everybody who took part, also while they are away. Empty in the lobby. */
+  guests: Record<string, Guest> = {};
+  stage: Stage | "" = "";
+  round = 0;
+  options: string[] = [];
+  votes: Record<string, number> = {};
+  writer = ""; cards: Law[] = [];
+  private written: Law | "" = "";
+  private title = "";
+  private chosen = -1;
+  private readonly trip: RoundTrip<Law>;
+  private left = 0;
+  private times = new Map<string, number>();
+  private last = "";
+  private invited: string[] = [];
+  private dice = false;
+  private go = new Set<string>();
+  /** When each bot votes, in seconds before the end. */
+  private plans = new Map<string, number>();
+  /** Decides between people with as many points. */
+  private luck = new Map<string, number>();
+  private serial = 0;
+  private stale = false;
+  private readonly emit: (f: Fx) => void;
+
+  constructor(opts: { content?: Content; emit?: (f: Fx) => void; rng?: () => number; ask?: (o: RoundOrder) => void; rounds?: Record<string, RoundModes> } = {}) {
+    super();
+    this.content = opts.content ?? defaultContent();
+    this.emit = opts.emit ?? (() => {});
+    this.rng = opts.rng ?? Math.random;
+    this.trip = new RoundTrip(() => this.rng(), opts.ask, opts.rounds);
+    this.contentChanged();
+    this.toLobby();
+  }
+  private get rules() { return this.content.world.main; }
+  private get on(): boolean { return this.stage !== ""; }
+  get rounds(): number { return Math.max(this.round, Math.round(this.mode.rounds)); }
+  private get worthTimes(): number { return this.round >= this.rounds && this.rounds > 1 ? this.rules.final : 1; }
+
+  // ---------------------------------------------------------------- players
+
+  protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
+  protected newMeta(cls: string): MatchMeta { return { respawnIn: 0, nextClass: cls }; }
+  active(p: Player): boolean { return p.alive; }
+  spawn(id: string): void { const p = this.state.players.get(id); if (p) p.alive = true; }
+  loadLevel(): void {}
+  /** Nothing moves by itself here. */
+  apply(): void {}
+
+  private isHere(id: string): boolean { return !!this.guests[id]?.bot || !!this.state.players.get(id)?.inGame; }
+  private get here(): string[] { return Object.keys(this.guests).filter((id) => this.isHere(id)); }
+  private get people(): string[] { return this.here.filter((id) => !this.guests[id].bot); }
+  /** The best first. */
+  get ranking(): string[] {
+    const g = this.guests;
+    return Object.keys(g).sort((a, b) => g[b].points - g[a].points || g[b].won - g[a].won || (g[a].place || 99) - (g[b].place || 99) || (this.luck.get(a) ?? 0) - (this.luck.get(b) ?? 0));
+  }
+
+  override addPlayer(id: string, name: string, bot = false): Player {
+    const p = super.addPlayer(id, name, bot), known = this.guests[id];
+    if (!known) return p;
+    // Back at the party, with the points from before.
+    this.dress(p, known);
+    p.inGame = p.alive = true;
+    this.stale = true;
+    return p;
+  }
+  private dress(p: Player, as: Guest): void {
+    const other = [...this.state.players.values()].find((q) => q !== p && q.color === as.color);
+    if (other) other.color = p.color;
+    Object.assign(p, { name: as.name, color: as.color, skin: as.skin });
+  }
+  override setProfile(id: string, c: Profile): void {
+    const mine = this.guests[id], taken = !!mine && Object.entries(this.guests).some(([k, g]) => k !== id && g.color === c?.color);
+    super.setProfile(id, taken ? { ...c, color: undefined } : c);
+    const p = this.state.players.get(id);
+    if (mine && p) { Object.assign(mine, { name: p.name, color: p.color, skin: p.skin }); this.stale = true; }
+  }
+  override removePlayer(id: string): void { super.removePlayer(id); this.stale = true; }
+  /** Into the party while it goes on. Somebody new takes over from the bot with the fewest points, if there is one. */
+  override enter(id: string): void {
+    super.enter(id);
+    const p = this.state.players.get(id);
+    if (!p || !this.on || p.bot) return;
+    p.alive = true; this.stale = true;
+    if (this.guests[id]) return;
+    const all = this.ranking, bot = all.findLast((b) => this.guests[b].bot), least = this.guests[all.at(-1) ?? ""]?.points ?? 0;
+    const free = !Object.entries(this.guests).some(([k, g]) => k !== bot && g.color === p.color);
+    this.guests[id] = { name: p.name, color: p.color, skin: p.skin, bot: false, points: least, won: 0, place: 0, gain: 0 };
+    this.luck.set(id, this.rng());
+    if (!bot) return;
+    const { points, won, place, gain, color } = this.guests[bot];
+    Object.assign(this.guests[id], { points, won, place, gain, color: free ? p.color : color });
+    if (bot in this.votes) { this.votes[id] = this.votes[bot]; delete this.votes[bot]; }
+    if (this.writer === bot) this.writer = id;
+    delete this.guests[bot];
+    super.removePlayer(bot);
+    this.dress(p, this.guests[id]);
+  }
+  /** Nothing to keep, because the party knows everybody. This only tells the room not to wait for somebody who left. */
+  seatOf(): undefined { return undefined; }
+  keepSeat(): void {}
+
+  // Another length or collection from the menu counts from the next round on, and does not end the party.
+  override setBots(count: number): void { if (this.on) this.state.botCount = count; else super.setBots(count); }
+  override setMode(mode: string): void { if (!this.on) super.setMode(mode); else if (Object.hasOwn(this.content.modes, mode)) { this.state.mode = mode; this.stale = true; } }
+  override setLevel(level: string): void { if (!this.on) super.setLevel(level); else if (Object.hasOwn(this.content.levels, level)) this.state.level = level; }
+
+  // ---------------------------------------------------------------- the beginning and the end
+
+  override toLobby(): void {
+    this.stage = ""; this.guests = {}; this.trip.clear();
+    this.state.party = ""; this.state.clock = -1;
+    const bots = this.state.botCount;
+    super.toLobby();
+    super.setBots(bots);
+  }
+  override startMatch(): void {
+    if (this.on && this.stage !== "over") return;
+    this.stage = "";
+    super.startMatch();
+    const s = this.state, ids = [...s.players].filter(([, p]) => p.inGame).map(([id]) => id);
+    // A party of one is no party.
+    for (let n = 1; ids.length < 2; n++) { const id = `bot-extra${n}`; this.addPlayer(id, ["Kiki", "Bram"][n % 2], true); ids.push(id); }
+    this.guests = Object.fromEntries(ids.map((id) => { const p = s.players.get(id)!; return [id, { name: p.name, color: p.color, skin: p.skin, bot: p.bot, points: 0, won: 0, place: 0, gain: 0 }]; }));
+    this.luck = new Map(ids.map((id) => [id, this.rng()]));
+    this.times.clear(); this.trip.clear();
+    this.round = 0; this.last = "";
+    this.nextRound();
+  }
+  /** Over once the last points are given: the best who is here gets the trophy, and result() has the real order. */
+  protected override forced(): string | undefined { return this.stage === "over" ? this.ranking.find((id) => this.state.players.get(id)?.inGame) : ""; }
+  protected override result(): MatchResult {
+    const r = super.result();
+    return { ...r, players: this.ranking.map((id, i) => ({ id, name: this.guests[id].name, bot: this.guests[id].bot, team: 0, place: i + 1, score: this.guests[id].points, wins: this.guests[id].won, falls: 0 })) };
+  }
+
+  // ---------------------------------------------------------------- one round
+
+  private begin(stage: Stage, seconds: number): void {
+    this.stage = stage; this.left = seconds;
+    this.go.clear();
+    this.emit({ k: "stage", stage });
+    this.stale = true;
+  }
+  private nextRound(): void {
+    this.round++;
+    this.votes = {}; this.chosen = -1; this.written = ""; this.title = ""; this.trip.clear();
+    this.options = this.deal();
+    const last = this.ranking.findLast((id) => this.isHere(id)) ?? "";
+    this.cards = this.mode.laws && this.round > 1 ? this.dealLaws() : [];
+    this.writer = this.cards.length ? last : "";
+    this.plans = new Map(this.here.filter((id) => this.guests[id].bot).map((id) => [id, this.rules.vote * (0.35 + 0.55 * this.rng())]));
+    this.begin("vote", this.rules.vote);
+  }
+  /** What to vote for: what was played least. Now and then one of them is a long game. */
+  private deal(): string[] {
+    const kind = this.content.levels[this.state.level]?.long ?? "some", short = this.trip.games, long = this.trip.bigs, n = Math.round(this.rules.choices);
+    const draw = (from: string[], count: number) => from.filter((g) => g !== this.last || from.length === 1).map((g) => ({ g, k: (this.times.get(g) ?? 0) + this.rng() })).sort((a, b) => a.k - b.k).slice(0, count).map(({ g }) => g);
+    if (kind === "only" && long.length) return draw(long, n);
+    const big = kind === "some" && this.round % Math.round(this.rules.every) === 0 ? draw(long, 1) : [];
+    const all = [...draw(short, n - big.length), ...big];
+    // When no other game is running, luck decides. See RoundTrip.
+    return all.length ? all : ["luck/luck"];
+  }
+  private dealLaws(): Law[] {
+    const works = this.options.map((g) => this.trip.modeOf(g)?.laws ?? []).filter((l) => l.length), deck = (Object.keys(LAWS) as Law[]).filter((l) => works.length && works.every((w) => w.includes(l))), cards: Law[] = [];
+    while (cards.length < 3 && deck.length) cards.push(deck.splice(Math.floor(this.rng() * deck.length), 1)[0]);
+    return cards;
+  }
+
+  /** Every vote is a ticket, so the most wanted game has the best chance and nothing is certain. */
+  private spin(): void {
+    const tickets = Object.values(this.votes);
+    this.chosen = tickets.length ? tickets[Math.floor(this.rng() * tickets.length)] : Math.floor(this.rng() * this.options.length);
+    const game = this.options[this.chosen], by = this.guests[this.writer], mode = this.trip.modeOf(game);
+    if (by) {
+      if (!this.written) this.write(this.cards[Math.floor(this.rng() * this.cards.length)]);
+      if (!mode?.laws.includes(this.written)) this.written = "";
+    }
+    this.last = game;
+    this.times.set(game, (this.times.get(game) ?? 0) + 1);
+    this.trip.plan(`p${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, this.written ? [this.written] : [], mode?.big ?? this.rules.round, this.written ? [{ law: this.written, title: this.title, by: this.writer, name: by.name }] : []);
+    this.begin("draw", this.rules.draw);
+  }
+  private write(law: Law): void {
+    this.written = law; this.title = TITLES[Math.floor(this.rng() * TITLES.length)];
+    this.emit({ k: "law", id: this.writer, law });
+    this.stale = true;
+  }
+  /** Not too early, because the round only waits a few seconds for people whose browser is slow. */
+  private ask(): void {
+    this.invited = this.people;
+    const model = this.written === "bob" ? this.guests[this.writer]?.skin : undefined;
+    const look = (id: string) => ({ id, name: this.guests[id].name, color: this.guests[id].color, skin: model ?? this.guests[id].skin });
+    this.trip.ask(this.invited.map(look), this.here.filter((id) => this.guests[id].bot).map(look));
+    this.stale = true;
+  }
+  onRound(r: RoundReport): void { if (this.on && this.trip.hear(r, (id) => !!this.guests[id], () => this.here)) this.stale = true; }
+
+  private score(): void {
+    this.dice = this.trip.dice;
+    for (const g of Object.values(this.guests)) { g.gain = 0; g.place = 0; }
+    for (const { id, place } of this.trip.places!) {
+      const g = this.guests[id];
+      if (!g) continue;
+      g.place = place; g.gain = Math.round(worth(this.rules.prizes, place) * this.worthTimes); g.points += g.gain;
+      if (place === 1) g.won++;
+      const p = this.state.players.get(id);
+      if (p) { p.kos = g.points; p.wins = g.won; }
+    }
+    this.trip.clear();
+    this.begin("points", this.rules.points);
+  }
+
+  // ---------------------------------------------------------------- time
+
+  tick(dt: number): void {
+    this.stepPhase(dt);
+    if (this.stage === "over" && this.state.phase === "results") {
+      const best = this.guests[this.ranking[0]];
+      if (best) this.state.winner = `${best.name} wins the party!`;
+    }
+    if (!this.on) return;
+    if (this.stage !== "over") { this.left -= dt; this.step(dt); }
+    const clock = this.stage === "vote" || this.stage === "points" ? Math.max(0, Math.ceil(this.left)) : -1;
+    if (this.state.clock !== clock) this.state.clock = clock;
+    if (this.stale) { this.stale = false; this.publish(); }
+  }
+  private step(dt: number): void {
+    switch (this.stage) {
+      case "vote":
+        for (const [id, at] of this.plans) if (this.left <= at && this.guests[id]) {
+          this.plans.delete(id);
+          this.order(id, { k: "vote", n: Math.floor(this.rng() * this.options.length) });
+          if (id === this.writer && !this.written) this.write(this.cards[Math.floor(this.rng() * this.cards.length)]);
+        }
+        // A moment to see the last vote land.
+        if (this.left > 1.2 && this.here.every((id) => id in this.votes) && (!this.writer || this.written || !this.isHere(this.writer))) this.left = 1.2;
+        if (this.left <= 0) this.spin();
+        break;
+      case "draw":
+        if (!this.trip.asked && this.left <= 2.5) this.ask();
+        if (this.left <= 0 && this.trip.ready) this.begin("play", 0);
+        else if (this.left < -15) this.trip.roll(this.here);
+        break;
+      case "play":
+        if (this.trip.late(dt)) this.trip.roll(this.here);
+        if (this.trip.places) this.score();
+        break;
+      case "points":
+        if (this.left <= 0 || (this.people.length > 0 && this.people.every((id) => this.go.has(id)))) { if (this.round >= this.rounds) this.begin("over", 0); else this.nextRound(); }
+        break;
+    }
+  }
+
+  // ---------------------------------------------------------------- what players do
+
+  order(id: string, o: Order): boolean {
+    if (!o || typeof o !== "object" || !this.on || !this.guests[id] || !this.isHere(id)) return false;
+    if (o.k === "vote" && this.stage === "vote" && Number.isInteger(o.n) && this.options[o.n]) {
+      if (this.votes[id] === o.n) return false;
+      this.votes[id] = o.n; this.emit({ k: "vote", id, n: o.n });
+    } else if (o.k === "law" && this.stage === "vote" && id === this.writer && this.cards.includes(o.law)) this.write(o.law);
+    else if (o.k === "go" && this.stage === "points") this.go.add(id);
+    else return false;
+    return (this.stale = true);
+  }
+
+  call(): Call | undefined {
+    if (!this.on || this.stage === "over" || this.stage === "play") return undefined;
+    const missing = Object.keys(this.guests).filter((id) => !this.isHere(id));
+    return missing.length ? { text: this.stage === "vote" ? "Vote for the next game" : "The party goes on without you", who: missing } : undefined;
+  }
+
+  private publish(): void {
+    this.state.party = JSON.stringify({
+      stage: this.stage as Stage, round: this.round, rounds: this.rounds, times: this.worthTimes, guests: this.guests, here: this.here, order: this.ranking,
+      options: this.options, votes: this.votes, won: this.chosen, writer: this.writer, cards: this.cards, law: this.written, title: this.title,
+      trip: this.trip.now && { ...this.trip.now }, invited: this.trip.now?.room ? this.invited : [], dice: this.dice, go: [...this.go],
+    } satisfies Seen);
+  }
+}
