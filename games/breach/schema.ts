@@ -1,0 +1,88 @@
+import { schema, t, type SchemaType } from "@colyseus/schema";
+import { matchFields, playerFields } from "../../core/shared/schema.ts";
+import { MATERIALS } from "./spec.ts";
+
+export const Player = schema({
+  ...playerFields(),
+  // Predicted by the client (see move.ts)
+  x: t.float64().default(0),
+  y: t.float64().default(0),
+  vx: t.float64().default(0), // knockback velocity
+  vy: t.float64().default(0),
+  mx: t.float64().default(0), // walking velocity
+  my: t.float64().default(0),
+  dashT: t.float64().default(0),
+  dashX: t.float64().default(0),
+  dashY: t.float64().default(0),
+  hp: t.float32().default(100),
+  back: t.float32().default(0), // seconds until they are back
+  swings: t.uint8().default(0), // goes up with every swing
+  // Levels, 0 = none
+  pick: t.uint8().default(1),
+  sword: t.uint8().default(1),
+  bow: t.uint8().default(0),
+  armour: t.uint8().default(0),
+  bombs: t.uint8().default(0),
+  // Their own materials, when those are not shared
+  wood: t.uint16().default(0),
+  stone: t.uint16().default(0),
+  iron: t.uint16().default(0),
+  gem: t.uint16().default(0),
+}, "BreachPlayer");
+export type Player = SchemaType<typeof Player>;
+
+/** The fields the shared movement step reads or writes. */
+export const PREDICTED = ["x", "y", "vx", "vy", "mx", "my", "aim", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
+
+/** Only the start is synced; both sides fly arrows in a straight line. */
+export const Arrow = schema({ x: t.float32(), y: t.float32(), vx: t.float32(), vy: t.float32(), team: t.uint8(), owner: t.string() }, "BreachArrow");
+export type Arrow = SchemaType<typeof Arrow>;
+/** Flies from x, y to tx, ty in `fly` seconds, and goes off `fuse` seconds after that. */
+export const Bomb = schema({ x: t.float32(), y: t.float32(), tx: t.float32(), ty: t.float32(), fly: t.float32(), fuse: t.float32(), team: t.uint8(), owner: t.string() }, "BreachBomb");
+export type Bomb = SchemaType<typeof Bomb>;
+
+/** The map is not in here: everybody only gets the part their clan can see, as the message "cells". */
+export const BreachState = schema({
+  ...matchFields({ mode: "clans", level: "mountain", bots: 5 }),
+  players: t.map(Player),
+  arrows: t.map(Arrow),
+  bombs: t.map(Bomb),
+  botLevel: t.string().default("medium"), // an entry of the bots settings
+  open: t.boolean().default(false), // the wall has fallen
+  safe: t.float32().default(1), // the part of the cave that still stands, from the middle
+  piles: t.array("uint16"), // shared materials by team, see pileAt
+  cores: t.array("float32"), // health by team
+}, "BreachState");
+export type BreachState = SchemaType<typeof BreachState>;
+export const pileAt = (team: number, material: number) => team * MATERIALS.length + material;
+
+export const Input = schema({
+  mx: t.float32().default(0), my: t.float32().default(0), aim: t.float32().default(0), dist: t.float32().default(1),
+  use: t.boolean().default(false), shoot: t.boolean().default(false), bomb: t.boolean().default(false), dash: t.boolean().default(false),
+  act: t.uint8().default(0), // place in KINDS + 1, or SYNC. Counts once, until it was 0 again
+}, "BreachInput");
+export interface Command { mx: number; my: number; aim: number; dist: number; use: boolean; shoot: boolean; bomb: boolean; dash: boolean; act: number }
+export const IDLE: Command = { mx: 0, my: 0, aim: 0, dist: 1, use: false, shoot: false, bomb: false, dash: false, act: 0 };
+/** Asks for the whole map. */
+export const SYNC = 255;
+
+/** The message "cells": the whole map of a clan, or only what changed. */
+export type CellsMessage = { w: number; h: number; all: number[] } | { at: number[]; to: number[] };
+
+/** Before the wall falls, these only go to the clans that can see the place. */
+export type Fx =
+  | { k: "chip"; i: number; left: number }
+  | { k: "gone"; i: number; was: number; id: string }
+  | { k: "built"; i: number }
+  | { k: "bought"; id: string; what: number; level: number }
+  | { k: "hit"; id: string; x: number; y: number; by: string }
+  | { k: "clink"; x: number; y: number }
+  | { k: "twang"; x: number; y: number }
+  | { k: "boom"; x: number; y: number; r: number }
+  | { k: "ko"; id: string; by: string; x: number; y: number }
+  | { k: "core"; team: number }
+  | { k: "alarm"; team: number }
+  | { k: "knock"; x: number; y: number }
+  | { k: "peek"; team: number }
+  | { k: "open" }
+  | { k: "cave" };

@@ -1,0 +1,205 @@
+import { BLOCKS, CELL, isBuilt, isSafe, passable, teamOf } from "./cave.ts";
+import { offer, pileOf } from "./forge.ts";
+import { IDLE, type Command, type Player } from "./schema.ts";
+import type { BreachSim } from "./sim.ts";
+import { GEAR, KINDS, MATERIALS, type Kind } from "./spec.ts";
+
+export interface Brain {
+  /** Seconds until the next plan, and until the next look around. */
+  plan: number; look: number;
+  path: number[];
+  rest: number;
+  /** Decides whether it attacks or guards, and what it likes to buy. */
+  nature: number;
+  foe: string; miss: number; act: number; dist: number; aim: number;
+}
+export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0 });
+
+/** What they save for, by nature. */
+const WISHES: Kind[][] = [
+  ["pick", "sword", "armour", "sword", "bow", "armour", "pick", "bomb"],
+  ["pick", "bow", "armour", "pick", "sword", "bow", "bomb", "armour"],
+  ["armour", "pick", "sword", "bomb", "armour", "sword", "bow"],
+];
+
+/** Plays for a bot through the same controls as people have, and only with what its clan knows of the map. */
+export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: number): Command {
+  const cmd: Command = { ...IDLE, aim: b.aim, dist: b.dist };
+  if (!p.alive || sim.state.phase !== "playing") { b.path = []; return cmd; }
+  const { w, h } = sim.cave, known = sim.known[p.team], open = sim.state.open;
+  b.plan -= dt; b.look -= dt; b.rest -= dt;
+  b.dist = 1;
+
+  if (b.look <= 0) {
+    b.look = sim.bot.reaction * (0.7 + sim.rng() * 0.6);
+    b.miss = (sim.rng() - 0.5) * 2 * sim.bot.miss;
+    b.foe = "";
+    let near = 8;
+    for (const [other, o] of sim.state.players) {
+      const d = Math.hypot(o.x - p.x, o.y - p.y);
+      if (o.alive && o.inGame && o.team !== p.team && d < near && known[Math.floor(o.y) * w + Math.floor(o.x)] !== CELL.UNKNOWN && sim.clear(p.x, p.y, o.x, o.y, p.team, known)) { near = d; b.foe = other; }
+    }
+  }
+  if (b.plan <= 0) { b.plan = 0.8 + sim.rng() * 0.5; plan(sim, p, b); }
+
+  // Follow the path, and dig through whatever is in the way.
+  while (b.path.length && Math.hypot(b.path[0] % w + 0.5 - p.x, Math.floor(b.path[0] / w) + 0.5 - p.y) < 0.22) b.path.shift();
+  const next = b.path[0];
+  if (next !== undefined && b.rest <= 0) {
+    const dx = next % w + 0.5 - p.x, dy = Math.floor(next / w) + 0.5 - p.y, d = Math.hypot(dx, dy);
+    cmd.aim = Math.atan2(dy, dx);
+    if (!passable(known[next], p.team)) { cmd.use = true; if (d > 1.02) { cmd.mx = dx / d; cmd.my = dy / d; } }
+    else { cmd.mx = dx / d; cmd.my = dy / d; }
+  }
+
+  const foe = sim.state.players.get(b.foe);
+  if (foe?.alive) {
+    const dx = foe.x - p.x, dy = foe.y - p.y, d = Math.hypot(dx, dy);
+    // Whoever is busy with a wall or the core only stops for somebody who is close.
+    const busy = cmd.use && d > (isBuilt(known[next!], "core") ? 1.6 : 2.6), far = d > (p.bow ? 3 : 4.5);
+    if (!busy) {
+      cmd.aim = Math.atan2(dy, dx) + b.miss * Math.min(1, d / 4);
+      cmd.use = d < sim.rules.swingReach + 0.2;
+      cmd.shoot = d > 1.4;
+      if (d < 1) { cmd.mx = cmd.my = 0; }
+      else if (!far || !b.path.length) { cmd.mx = dx / d; cmd.my = dy / d; }
+    }
+    if (!busy && d > 2 && d < 3.5 && b.miss > 0) cmd.dash = true;
+  }
+  // Bombs are for turrets and the core.
+  if (open && p.bombs) {
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+      const i = (Math.floor(p.y) + y) * w + Math.floor(p.x) + x, c = known[i] ?? 0, d = Math.hypot(x, y);
+      if (d < 2.6 || teamOf(c) === p.team || Math.floor(p.y) + y >= h || !(isBuilt(c, "turret") || isBuilt(c, "core"))) continue;
+      cmd.bomb = true; cmd.aim = Math.atan2(y, x); cmd.dist = d;
+    }
+  }
+  // Orders for the forge last one step, and need a pause in between.
+  if (b.act) { cmd.act = b.act; cmd.aim = b.aim; cmd.dist = b.dist; b.act = 0; }
+  if (!cmd.act) b.aim = cmd.aim;
+  return cmd;
+}
+
+const total = (p: Player) => GEAR.reduce((n, g) => n + p[g], 0);
+
+function plan(sim: BreachSim, p: Player, b: Brain): void {
+  const { w, h, lw, lh, mid, teams, spot, cores, forges } = sim.cave, known = sim.known[p.team], open = sim.state.open, own = cores[p.team], pile = pileOf(sim.content, sim.state, p);
+  const { cost, from } = reachable(sim, p, known);
+  const cell = (x: number, y: number) => Math.floor(y) * w + Math.floor(x);
+  /** The block this far from the outer edges, on the land of this clan. */
+  const mine = (x: number, y: number) => { const s = spot(p.team, x + 0.5, y + 0.5); return cell(s.x, s.y); };
+  const go = (i: number) => { const path: number[] = []; for (let at = i; at >= 0 && from[at] !== -1; at = from[at]) path.unshift(at); b.path = path; };
+  /** The closest block that `ok` likes, where being liked less counts as further away. */
+  const best = (ok: (i: number) => number): number => { let at = -1, low = Infinity; for (let i = 0; i < known.length; i++) { const like = ok(i); if (like > 0 && cost[i] / like < low) { low = cost[i] / like; at = i; } } return at; };
+  const next = (kind: Kind) => offer(sim.content, sim.state, p, kind);
+  const canPay = (kind: Kind) => { const g = next(kind); return !!g && g.cost.every((much, n) => pile[n] >= much); };
+
+  // People come first: bots don't empty the pile while somebody of flesh and blood still has less.
+  const people = [...sim.state.players.values()].filter((o) => !o.bot && o.inGame && o.team === p.team), hurry = open || sim.wallIn < 30;
+  const mayBuy = hurry || sim.rules.materials === "personal" || sim.rules.gear === "shared" || !people.length || total(p) <= Math.min(...people.map(total));
+  // Of every two bots or more, at least one stays home. It also does the building.
+  const crew = [...sim.state.players.values()].filter((o) => o.bot && o.inGame && o.team === p.team), rank = crew.indexOf(p);
+  const guard = rank < 0 ? b.nature >= sim.bot.raiders : crew.length > 1 && rank >= Math.min(crew.length - 1, Math.round(crew.length * sim.bot.raiders));
+  // Halfway through the fight the whole clan goes for their core.
+  const push = open && sim.state.timer > sim.mode.prepare + sim.mode.fight * 0.5;
+  const raider = !guard || push || sim.state.safe < 1 || !(sim.state.cores[p.team] > 0), builds = guard || crew.length === 1;
+  let walls = 0;
+  for (const c of known) if (teamOf(c) === p.team && (c & 15) < 3) walls++;
+
+  const wishes = WISHES[Math.floor(b.nature * 997) % WISHES.length], have: Partial<Record<Kind, number>> = {};
+  let wish: Kind | undefined;
+  for (const k of wishes) {
+    have[k] = (have[k] ?? 0) + 1;
+    const level = k === "bomb" ? p.bombs : k === "pick" || k === "sword" ? p[k] - 1 : k === "bow" || k === "armour" ? p[k] : 0;
+    if (level < have[k]!) { wish = k; break; }
+  }
+  const f = forges[p.team], atForge = Math.hypot(f.x - p.x, f.y - p.y) < sim.rules.forgeReach - 0.3, homeRow = mine(6, mid), middle = mine(w / 2 - 1, teams > 2 ? h / 2 - 1 : mid);
+  // In the last minute the pile is for the defence first.
+  const fortify = !open && sim.wallIn < 60 && walls < 8;
+  if (mayBuy && wish && canPay(wish) && (!open || atForge) && !fortify) {
+    if (atForge) { b.act = KINDS.indexOf(wish) + 1; b.path = []; b.plan = 0.4; return; }
+    return go(mine(6, mid - 2));
+  }
+
+  // Whoever has nothing left to wish for helps with that.
+  if ((builds || (!wish && !open)) && walls < 16 && (open ? !raider : sim.wallIn < 60 || !wish)) {
+    const kind: Kind | undefined = canPay("turret") ? "turret" : canPay("barricade") && sim.rng() < 0.5 ? "barricade" : canPay("spikes") ? "spikes" : undefined;
+    if (kind) {
+      // Counted from the back of the hall, so that all clans build in the same places. In a corner the enemy comes from two sides.
+      const out = kind === "turret" ? 6 + Math.floor(sim.rng() * 2) : 7 + Math.floor(sim.rng() * 2), along = Math.floor(sim.rng() * 6), { x, y } = teams > 2 && sim.rng() < 0.5 ? spot(p.team, 2.5 + along, mid + out - 4.5) : spot(p.team, out + 0.5, mid - 2.5 + along);
+      if (!sim.whyNot(p, kind, x, y)) {
+        b.act = KINDS.indexOf(kind) + 1;
+        b.aim = Math.atan2(y - p.y, x - p.x);
+        b.dist = Math.hypot(x - p.x, y - p.y);
+        b.plan = 0.3;
+        return;
+      }
+      if (Math.hypot(own.x - p.x, own.y - p.y) > 4) return go(homeRow);
+    }
+  }
+
+  if (open) {
+    if (!isSafe(p.x, p.y, w, h, sim.state.safe - 0.08)) return go(middle);
+    if (raider) {
+      // Alone or hurt you get nowhere, so heal at home, and wait for the others there.
+      const home = Math.hypot(own.x - p.x, own.y - p.y) < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
+      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < 25 || (home && (p.hp < 85 || together.some((o) => !o.alive || (o.hp < 60 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
+      const core = best((i) => (isBuilt(known[i], "core") && teamOf(known[i]) !== p.team ? 1 : 0));
+      if (core >= 0 && sim.state.safe === 1) return go(core);
+      let near = Infinity, at = -1;
+      for (const o of sim.state.players.values()) if (o.alive && o.inGame && o.team !== p.team) { const i = cell(o.x, o.y); if (cost[i] < near) { near = cost[i]; at = i; } }
+      return go(at >= 0 ? at : middle);
+    }
+    // Guards go after whoever comes close.
+    let near = 9, at = homeRow;
+    for (const o of sim.state.players.values()) { const d = Math.hypot(o.x - own.x, o.y - own.y); if (o.alive && o.inGame && o.team !== p.team && d < near) { near = d; at = cell(o.x, o.y); } }
+    return go(at);
+  }
+  if (sim.wallIn < 6) return go(raider ? (teams > 2 && b.nature * 100 % 1 < 0.5 ? mine(mid + 4, lh - 2) : mine(lw - 2, teams > 2 ? mid + 4 : Math.floor(p.y))) : homeRow);
+
+  // Dig for what the next wish needs.
+  if (b.path.length && !passable(known[b.path.at(-1)!], p.team)) return;
+  if (sim.rng() < sim.bot.idle * 0.4) b.rest = 0.5 + sim.rng() * 1.5;
+  const g = wish && next(wish), need = MATERIALS.map((_, n) => Math.max(0.35, Math.min(3, ((g?.cost[n] ?? 0) - pile[n]) / 4 + 0.6)));
+  const ore = best((i) => { const block = sim.content.blocks[BLOCKS[known[i]] ?? ""]; return block ? MATERIALS.reduce((sum, m, n) => sum + block[m] * need[n], 0) * (0.8 + sim.rng() * 0.4) : 0; });
+  if (ore >= 0 && cost[ore] < 9) return go(ore);
+  // Nothing in sight, so look for it further from home.
+  let far = -1, most = -Infinity;
+  for (let n = 0; n < 12; n++) {
+    const x = 1 + Math.floor(sim.rng() * (lw - 2)), y = 1 + Math.floor(sim.rng() * (lh - 2)), i = mine(x, y);
+    const worth = (teams > 2 ? Math.max(x, y) : x) * 0.3 - cost[i] * 0.5 + sim.rng() * 5;
+    if (known[i] === CELL.DIRT && worth > most) { most = worth; far = i; }
+  }
+  go(far >= 0 ? far : ore);
+}
+
+/** How long it takes to get to every block, digging included, and where you come from. Dijkstra. */
+function reachable(sim: BreachSim, p: Player, known: Uint8Array): { cost: Float64Array; from: Int32Array } {
+  const { w } = sim.cave, n = known.length, cost = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), dig = sim.rules.swingTime * sim.rules.speed / Math.max(0.1, sim.power("pick", p.pick));
+  const price = (c: number): number => {
+    if (passable(c, p.team)) return isBuilt(c, "spikes") && teamOf(c) !== p.team ? 5 : 1;
+    if (c === CELL.WALL || c === CELL.BEDROCK || c === CELL.UNKNOWN || isBuilt(c, "forge") || (isBuilt(c, "core") && teamOf(c) === p.team)) return Infinity;
+    return 1 + dig * (sim.content.blocks[BLOCKS[c] ?? ""]?.health ?? 10);
+  };
+  const start = Math.floor(p.y) * w + Math.floor(p.x), heap: [number, number][] = [[0, start]];
+  cost[start] = 0;
+  while (heap.length) {
+    const [d, i] = heap[0], last = heap.pop()!;
+    if (heap.length) {
+      let k = 0;
+      for (;;) { let c = 2 * k + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= last[0]) break; heap[k] = heap[c]; k = c; }
+      heap[k] = last;
+    }
+    if (d > cost[i]) continue;
+    for (const j of [i - 1, i + 1, i - w, i + w]) {
+      const to = d + price(known[j] ?? CELL.BEDROCK);
+      if (!(to < cost[j])) continue;
+      cost[j] = to;
+      from[j] = i;
+      let k = heap.push([to, j]) - 1;
+      while (k > 0) { const up = (k - 1) >> 1; if (heap[up][0] <= to) break; heap[k] = heap[up]; k = up; }
+      heap[k] = [to, j];
+    }
+  }
+  return { cost, from };
+}
