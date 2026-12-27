@@ -12,7 +12,7 @@ export function fuse(root: THREE.Object3D, castShadow: (m: THREE.Material) => bo
   root.traverse((o) => {
     if (!(o instanceof THREE.Mesh) || o instanceof THREE.SkinnedMesh || Array.isArray(o.material)) return;
     const g = new THREE.BufferGeometry(), from = o.geometry.index ? o.geometry : null;
-    for (const k of ["position", "normal", "uv"]) g.setAttribute(k, o.geometry.attributes[k].clone());
+    for (const k of ["position", "normal", "uv", "color"]) if (o.geometry.attributes[k]) g.setAttribute(k, o.geometry.attributes[k].clone());
     g.setIndex(from ? from.index!.clone() : Array.from({ length: g.attributes.position.count }, (_, i) => i));
     g.applyMatrix4(inverse.clone().multiply(o.matrixWorld));
     byMaterial.set(o.material, [...(byMaterial.get(o.material) ?? []), g]);
