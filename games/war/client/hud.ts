@@ -7,6 +7,7 @@ import { UNITS, UNIT_IDS, sizeOf, type Unit } from "../finale.ts";
 import { KINDS, type Building, type Kind } from "../map.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
 import { BUILDINGS, GOALS, IDEAS, LAWS, LIMITS, MINUTES_PER_TURN, TWISTS, planetName, type Goal, type Idea, type Law, type Twist } from "../spec.ts";
+import { finishedTurn, planetResult, readyCount } from "./recap.ts";
 
 export { gameIcon, gameName };
 export const KIND = { energy: "⚡", minerals: "💎", science: "🧪" } as const satisfies Record<Kind, string>;
@@ -18,6 +19,7 @@ const UNIT = { dart: "Darts", tank: "Tanks", bomber: "Bombers" } as const satisf
 
 const dot = (color: string) => { const i = el("i", { className: "dot" }); i.style.background = color; return i; };
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
+const signed = (n: number) => n < 0 ? String(n) : `+${n}`;
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 const hours = (min: number) => (min < 55 ? `${Math.round(min / 5) * 5} minutes` : `${Math.round(min / 30) / 2} hours`);
 
@@ -58,7 +60,11 @@ export class WarHud {
     /** One person does something, two do. */
     const many = (i: number) => i === side || war.sides[i].people.length > 1, verb = (i: number, one: string, more: string) => `${name(i)} ${many(i) ? more : one}`;
     const S = war.sides[side], eco = war.rules.economy, choosing = stage === "choose" && side >= 0, host = war.host;
-    const waiting = seen.here.filter((id) => !seen.people[id].bot && !seen.chosen.includes(id)), go = b(["Go on ", el("small", {}, `${seen.go.filter((id) => !seen.people[id].bot).length} of ${seen.are}`)], () => this.does.send({ k: "go" }), `wide main${seen.go.includes(me) ? " on" : ""}`);
+    const waiting = seen.here.filter((id) => !seen.people[id].bot && !seen.chosen.includes(id));
+    const ready = seen.go.includes(me);
+    const go = b([ready ? "Ready " : "Go on ", el("small", {}, `${readyCount(seen)} of ${seen.are}`)], () => this.does.send({ k: "go" }), `wide main${ready ? " on" : ""}`, ready);
+    const settled = stage === "chapter" || stage === "result";
+    const turn = settled ? finishedTurn(seen) : war;
 
     // ---- what is going on
     const soon = stage === "choose" && n.clock >= 0, act = front?.act ?? 0, doomed = front ? front.nodes.filter((v) => v.doomed && !v.gone).length : 0;
@@ -69,15 +75,22 @@ export class WarHud {
           : n.mine.planet < 0 ? ["Where do you go?", c.big ? `A big one this turn: ${gameName(c.big)}. Tap a planet with a white ring` : "Tap a planet with a white ring"] : [`You go to ${planetName(n.mine.planet)}`, waiting.length ? `Waiting for ${list(waiting.map(of))}` : "Everybody is ready"];
         case "bell": return front ? [`Act ${act} is over`, `Next: ${gameName(seen.round?.game ?? "")}`] : [`Everybody plays ${gameName(seen.round?.game ?? "")}`, c.big ? "The last turn of a chapter is a big one" : `because ${planetName(host)} is the busiest planet`];
         case "play": return [gameName(seen.round?.game ?? ""), n.watch || side < 0 ? "Everybody is playing now" : seen.round?.invited?.includes(me) ? "Loading the game…" : "You’re in the war. You play after this game."];
-        case "result": return [seen.last?.dice ? "Luck decided" : `${gameName(seen.last?.game ?? "")} is over`, "This is what changed"];
-        case "chapter": return [war.phase === "finale" ? "The war is almost over" : `Chapter ${war.chapter - 1} is over`, war.phase === "finale" ? "Now one last battle" : "Stars for everybody. A good moment for a break"];
+        case "result": {
+          const outcome = planetResult(seen, me, side, name), places = seen.last?.places ?? [], rank = places.find((p) => p.id === me);
+          const game = seen.last?.dice ? "Luck decided" : gameName(seen.last?.game ?? "");
+          return [outcome || game, rank ? `${place(rank.place)} of ${places.length}${outcome ? " · " + game : ""}` : "This is what changed"];
+        }
+        case "chapter": {
+          const stars = seen.last?.gains?.[side], next = war.phase === "finale" ? "Last battle" : `Chapter ${war.chapter}`;
+          return [`Chapter ${turn.chapter} complete`, `${stars === undefined ? "" : `${signed(stars)} ★ · `}${next} in ${time(n.clock)}`];
+        }
         case "twist": return war.chooser === side ? ["You pick a new rule", "because you are in last place"] : [`${verb(war.chooser, "picks", "pick")} a new rule`, "Whoever is last may choose"];
         case "wait": return ["The war waits", `${seen.are} ${seen.are === 1 ? "person is" : "people are"} here, and it takes ${seen.need}`];
         case "over": return ["The war is over", ""];
         case "finale": return front!.pause > 0 ? [`Act ${act} of ${front!.acts}`, "Get ready"] : [`Act ${act} of ${front!.acts}  ·  ${time(n.clock)}`, doomed ? `The black hole will eat the ${doomed} red planets` : "The last act. Crowns count the most now"];
       }
     })();
-    const small = front || stage === "over" ? "" : `Chapter ${Math.min(war.chapter, war.rules.chapters)} of ${war.rules.chapters}, turn ${war.turn} of ${war.rules.turns}${c.big ? `  ·  Big game: ${gameName(c.big)}` : ""}`;
+    const small = front || stage === "over" || stage === "chapter" ? "" : `Chapter ${turn.chapter} of ${war.rules.chapters}, turn ${turn.turn} of ${war.rules.turns}${!settled && c.big ? `  ·  Big game: ${gameName(c.big)}` : ""}`;
     this.part("top", [title, sub, small, soon], () => [el("b", { className: soon ? "count" : "" }, title), el("span", {}, sub), ...(small ? [el("small", {}, small)] : [])]);
     document.title = soon && !seen.chosen.includes(me) && side >= 0 ? `(${n.clock}) The bell!` : "War";
 
@@ -108,7 +121,7 @@ export class WarHud {
     const i = n.selected, p = war.planets[i];
     this.part("card", [stage, i, side, n.mine, n.watch, n.share, front ? [front.act, front.pause > 0, front.winner, front.pause > 0 ? 0 : calm(front.nodes[i], side)] : [p, S, war.pacts, war.twists], seen.last, seen.go, seen.are, seen.need, seen.waited, seen.round, war.sides.map((s) => s.stars), seen.here, war.emperor, war.standing, seen.ship, seen.homes], () => {
       const laws = (at: { law: Law; title: string; by: string }[]) => at.map((l) => el("div", { className: "law" }, el("b", {}, l.title || LAWS[l.law][0]), ` ${LAWS[l.law][1]}`, ...(l.by ? [el("small", {}, `by ${of(l.by)}`)] : [])));
-      const who = (id: string) => el("span", { className: "who" }, dot(n.colors[c.sideOf(id)]), id === me ? "You" : seen.people[id]?.name ?? "?");
+      const who = (id: string) => el("span", { className: "who" }, dot(n.colors[c.sideOf(id)]), el("span", {}, id === me ? "You" : seen.people[id]?.name ?? "?"));
       const rest = stage === "chapter" || stage === "wait", house = rest ? war.sides[i - war.planets.length] : undefined;
       if (house) {
         // Only people have a planet in the ship. Bots just stay on the map.
@@ -117,7 +130,20 @@ export class WarHud {
           el("p", {}, !owners.length ? "A bot lives here, and it never lets anybody in." : !seen.homes ? "The ship is not running, so you can't go there now." : "Laws, planets and prizes from every war end up here."),
           ...(seen.homes && side >= 0 && !n.watch ? owners.map((id) => b(id === me ? "Go to your planet" : `Visit ${of(id)}`, () => this.does.board(id), "wide main")) : []), b("Back", () => this.does.select(-1), "wide")];
       }
-      const tour = seen.homes && side >= 0 && !n.watch ? [el("p", { className: "note" }, "Tap a home on the map to visit it, also your own.")] : [];
+      // Only the standings scroll. Keep the next step in reach even with twelve names.
+      const recap = (details: Node[]) => {
+        if (side < 0 || n.watch) return details;
+        const actions: Node[] = [];
+        // A saved gift can outlive the ship server. Wait for a live reply about homes.
+        if (rest && seen.homes) {
+          actions.push(b(["Your ship", ...(stage === "chapter" && seen.ship ? [el("small", {}, "Bags and crates")] : [])], () => this.does.board(), "main ship"));
+          actions.push(b("My planet", () => this.does.board(me), "planet"));
+          if (stage === "chapter") go.classList.remove("main");
+        }
+        if (stage !== "wait") actions.push(go);
+        return actions.length ? [el("div", { className: "recap" }, ...details), el("div", { className: "next" }, ...actions)] : details;
+      };
+      const tour = seen.homes && side >= 0 && !n.watch ? [el("p", { className: "note" }, "Tap a friend’s home to visit them.")] : [];
       if (stage === "bell" || stage === "play") {
         const r = seen.round; if (!r) return [];
         const at = new Map<number, string[]>(); for (const [id, k] of Object.entries(seen.choices)) at.set(k, [...(at.get(k) ?? []), id]);
@@ -125,19 +151,19 @@ export class WarHud {
           : [...at].sort((x, y) => y[1].length - x[1].length).map(([k, ids]) => el("div", { className: "row" }, el("b", {}, planetName(k)), ...ids.map(who))))];
       }
       if (stage === "result") {
-        const l = seen.last!; return [el("div", { className: "places" }, ...l.places.slice(0, 16).sort((x, y) => x.place - y.place).map((x) => el("div", { className: x.id === me ? "me" : "" }, el("b", {}, place(x.place)), who(x.id)))),
+        const l = seen.last!; return recap([el("div", { className: "places" }, ...l.places.slice(0, 16).sort((x, y) => x.place - y.place).map((x) => el("div", { className: x.id === me ? "me" : "" }, el("b", {}, place(x.place)), who(x.id)))),
           ...l.falls.map((f) => el("p", { className: "news" }, dot(n.colors[f.to]), `${name(f.to)} ${f.from < 0 ? "found" : "took"} ${planetName(f.planet)}${f.from < 0 ? "" : ` from ${f.from === side ? "you" : name(f.from)}`}`)), ...l.held.map((k) => el("p", { className: "news" }, dot(n.colors[war.planets[k].owner] ?? "#8892aa"), `${planetName(k)} was defended`)),
-          ...(war.writer && war.writer !== me ? [el("p", { className: "note" }, `${of(war.writer)} finished last on ${planetName(war.writes)} and may write a law there.`)] : []), ...(side >= 0 && !n.watch ? [go] : [])];
+          ...(war.writer && war.writer !== me ? [el("p", { className: "note" }, `${of(war.writer)} finished last on ${planetName(war.writes)} and may write a law there.`)] : [])]);
       }
       if (stage === "chapter") {
         const gains = seen.last?.gains, gift = war.phase === "finale" ? null : seen.ship?.gifts[side];
-        return [...order.map((k, at) => el("div", { className: "row" }, el("b", {}, place(at + 1)), dot(n.colors[k]), el("span", {}, name(k)), el("em", {}, gains ? `+${gains[k]}` : ""), el("b", {}, `${war.sides[k].stars}★`))),
+        return recap([...order.map((k, at) => el("div", { className: "row" }, el("b", {}, place(at + 1)), dot(n.colors[k]), el("span", {}, name(k)), el("em", {}, gains ? signed(gains[k]) : ""), el("b", {}, `${war.sides[k].stars}★`))),
           el("p", { className: "note" }, war.phase === "finale" ? `${verb(war.emperor, "has", "have")} the most stars and will rule the galaxy. The other winner is whoever wins the battle that starts now. All planets, forts and fleets come along.` : "Later planets are worth more stars, so nothing is decided yet."),
           ...(gift ? [el("p", { className: "news" }, `🛸 ${gift.by === me ? "Your ship" : `The ship of ${of(gift.by)}`} brought ${gift.n} ${KIND[gift.kind]}, because ${WHY[gift.kind]}.`)] : []),
-          ...tour, ...(seen.ship && side >= 0 && !n.watch ? [b(["Go to your ship ", el("small", {}, "Bags and crates for everybody")], () => this.does.board(), "wide main ship")] : []), ...(side >= 0 && !n.watch ? [go] : [])];
+          ...tour]);
       }
       if (stage === "twist") return war.offer.map((t) => el("div", { className: "law" }, el("b", {}, TWIST[t]), ` ${TWISTS[t]}`));
-      if (stage === "wait") { const miss = Object.keys(seen.people).filter((id) => !seen.people[id].bot && !seen.here.includes(id)); return [el("p", {}, `Still needed: ${seen.need - seen.are} of ${list(miss.map(of))}.`), el("p", { className: "note" }, `Whoever is missing opens this page, or taps the yellow strip in another game. ${seen.waited < 20 && !war.small ? `After ${20 - seen.waited} more minutes half of the people is enough. ` : ""}Everything is saved, so you can also close this and go on tomorrow.`), ...tour]; }
+      if (stage === "wait") { const miss = Object.keys(seen.people).filter((id) => !seen.people[id].bot && !seen.here.includes(id)); return recap([el("p", {}, `Still needed: ${seen.need - seen.are} of ${list(miss.map(of))}.`), el("p", { className: "note" }, `Whoever is missing opens this page, or taps the yellow strip in another game. ${seen.waited < 20 && !war.small ? `After ${20 - seen.waited} more minutes half of the people is enough. ` : ""}Everything is saved, so you can also close this and go on tomorrow.`), ...tour]); }
       if (stage === "over") { const { emperor: e, standing: w } = war, won = (k: number, text: string) => el("div", { className: "won" }, dot(n.colors[k]), el("b", {}, name(k)), el("span", {}, text)); return [...(e === w ? [won(e, "won everything")] : [won(e, `${many(e) ? "rule" : "rules"} the galaxy, with the most stars`), won(w, "won the last battle")]), ...(seen.story && !n.watch ? [b("Prizes and graphs", () => this.does.story(), "wide main")] : [])]; }
       if (front) {
         if (front.pause > 0) return front.act === 1 ? [el("p", {}, el("b", {}, "The map comes alive. "), "Your planets build ships by themselves."), el("p", {}, "Tap a planet of yours, then one next to it, to send ships there."), el("p", {}, "Every planet gives crowns 👑 all the time, more in every act. The most crowns wins."), ...(side >= 0 && !n.watch ? [go] : [])]

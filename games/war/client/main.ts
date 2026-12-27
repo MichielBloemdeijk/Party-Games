@@ -1,7 +1,7 @@
 import { Admin } from "../../../core/client/admin.ts";
 import { volume } from "../../../core/client/audio.ts";
 import { COLORS } from "../../../core/client/character.ts";
-import { $, el } from "../../../core/client/dom.ts";
+import { $, el, setText } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
@@ -18,12 +18,14 @@ import { buildMap, homeAt } from "../map.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
 import { planetName, type Content, type LevelDef } from "../spec.ts";
 import { WarHud, gameIcon } from "./hud.ts";
+import { readyCount } from "./recap.ts";
 import { taleOf, warStory } from "./story.ts";
 import { initTones, tone } from "./sounds.ts";
 import { WarView } from "./view.ts";
 
 const query = new URLSearchParams(location.search), watch = query.has("watch"), canvas = $("game") as HTMLCanvasElement;
 $("banner").textContent = "Loading…";
+startSound(initTones);
 await loadModels();
 
 const session = watch ? null : await Session.join<WarRoomState, Content>("war"), room = session?.room ?? await joinToWatch("war"), me = session?.me ?? "", state = room.state as unknown as WarRoomState;
@@ -67,6 +69,10 @@ function showRound(): void {
   round.show(!watch && stage === "play" && seen!.here.includes(me) && seen!.round?.invited?.includes(me) ? seen!.round : null);
 }
 const visit = new VisitBar(round, "war");
+const aboardReady = el("button", { className: "main aboard-ready", hidden: true, onclick: () => {
+  if (stage === "chapter" && round.visiting) send({ k: "go" });
+} });
+$("visit").append(aboardReady);
 
 // ---------------------------------------------------------------- taps
 
@@ -234,7 +240,16 @@ function frame(now: number): void {
   const next = seen?.stage ?? "";
   if (next !== stage) { const before = stage; stage = next; changed(before); }
   showRound();
-  visit.update(state.clock, seen?.go.filter((id) => !seen!.people[id].bot).length ?? 0, seen?.are ?? 0, stage === "wait" ? seen?.need : 0);
+  visit.update(state.clock, 0, seen?.are ?? 0, stage === "wait" ? seen?.need : 0);
+  if (round.visiting && seen) {
+    aboardReady.hidden = stage !== "chapter";
+    if (!aboardReady.hidden) {
+      const ready = seen.go.includes(me);
+      aboardReady.disabled = ready;
+      setText(aboardReady, `${ready ? "Ready" : "Go on"} · ${readyCount(seen)}/${seen.are}`);
+    }
+  }
+  if (stage === "chapter" && state.clock > 0 && state.clock <= 10 && lastTick > 10) { tone("bell", 0.6); buzz(40); }
   if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick >= 0 && !round.frame) { tone(lastTick === content!.world.main.bell ? "bell" : "tick", 0.5); if (mine.planet < 0 && side() >= 0) buzz(40); } if (stage === "finale" && lastTick === 20 && front?.nodes.some((v) => v.doomed && !v.gone)) tone("hole", 0.6); }
   document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
   if (session) { updateMenu(); menu!.update(state as never, content as never, me, "modern"); }

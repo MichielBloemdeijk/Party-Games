@@ -2,9 +2,11 @@ import { expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
+import { finishedTurn, planetResult, readyCount } from "../client/recap.ts";
 import { autoOrder } from "../port.ts";
 import type { Fx, Seen } from "../schema.ts";
 import { WarSim } from "../sim.ts";
+import { planetName } from "../spec.ts";
 import { prizes } from "../story.ts";
 
 const ROUNDS: Record<string, RoundModes> = { one: { race: { name: "Race", laws: ["tiny", "huge", "coffee"], levels: ["a", "b"] } }, two: { duel: { name: "Duel", laws: ["tiny", "dark", "rink"] }, more: { name: "More", laws: ["tiny", "huge", "wrong"] } } };
@@ -31,6 +33,40 @@ function start(names: string[], o: { mode?: string; level?: string; bots?: numbe
   };
   return { sim, asked, fx, results, seen, run };
 }
+
+test("results belong to the turn just played, including both chapter endings", () => {
+  const w = start(["ann", "bob", "cat"]);
+  w.sim.startMatch();
+  const turns: number[][] = [];
+  let previous = "";
+  w.run(3600, () => {
+    if (w.sim.stage === "finale") return true;
+    if (w.sim.stage !== "result" || previous === w.sim.state.war) return false;
+    previous = w.sim.state.war;
+    const s = w.seen();
+    if (s.stage !== "result" || !s.last) return false;
+    const { chapter, turn } = finishedTurn(s);
+    if (turns.at(-1)?.[0] !== chapter || turns.at(-1)?.[1] !== turn) turns.push([chapter, turn]);
+    const side = w.sim.war!.sideOf("ann"), i = s.last.choices.ann;
+    const name = (k: number) => k === side ? "You" : s.war.sides[k].people[0];
+    const outcome = planetResult(s, "ann", side, name);
+    expect(outcome).toContain(planetName(i));
+    expect(outcome.startsWith(name(s.war.planets[i].owner))).toBe(true);
+    expect(planetResult(s, "late", -1, name)).toBe("");
+    return false;
+  });
+  expect(turns).toEqual(Array.from({ length: 12 }, (_, i) => [1 + Math.floor(i / 6), 1 + i % 6]));
+});
+
+test("only people still here count as ready", () => {
+  const w = start(["ann", "bob"], { bots: 1 });
+  w.sim.startMatch();
+  w.run(0.25);
+  const s = w.seen();
+  const bot = s.here.find((id) => s.people[id].bot)!;
+  expect(bot).toBeDefined();
+  expect(readyCount({ ...s, go: ["ann", "bob", bot], here: ["ann", bot] })).toBe(1);
+});
 
 test.each([["short", "alone", 4, 0], ["short", "alone", 2, 3], ["evening", "pairs", 5, 1], ["evening", "alone", 12, 0], ["short", "pairs", 1, 0]] as const)("a whole %s war, %s, with %i people and %i bots, reaches two winners", (mode, level, people, bots) => {
   const w = start(Array.from({ length: people }, (_, i) => `p${i}`), { mode, level, bots });

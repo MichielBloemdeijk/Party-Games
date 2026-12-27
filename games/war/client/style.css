@@ -82,6 +82,7 @@ button:disabled { opacity: .42; cursor: default; }
 .places .me { font-weight: 800; }
 .who { display: inline-flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; white-space: nowrap; }
 .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; padding: 2px 0; }
+.who span { overflow: hidden; text-overflow: ellipsis; }
 .row > span:not(.who) { flex: 1; }
 .row em { font-style: normal; color: #80ed99; }
 .won { display: grid; grid-template-columns: 14px 1fr; gap: 0 9px; align-items: center; padding: 5px 0; }
@@ -154,3 +155,29 @@ body.watch #top b { font-size: 34px; } body.watch #top span { font-size: 19px; }
 body.watch #sides { font-size: 18px; } body.watch #sides button { pointer-events: none; }
 body.watch #card { font-size: 17px; bottom: 16px; width: 380px; }
 body.watch .mark { font-size: 17px; max-width: 190px; } body.watch .sign { width: 28px; height: 28px; } body.watch .mark.home b { font-size: 17px; }
+
+/* The next move stays put while the results scroll. */
+#card:has(.next) { display: flex; flex-direction: column; overflow: hidden; }
+#card .recap { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+#card .recap .row > span { min-width: 0; overflow-wrap: anywhere; }
+#card .next { flex: none; display: grid; grid-template-columns: 1fr; gap: 6px; border-top: 1px solid var(--line); margin-top: 6px; padding-top: 8px; }
+#card .next:has(.planet) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#card .next button { min-height: 44px; margin: 0; padding: 5px 4px; font-size: 14px; font-weight: 700; border-radius: 8px; }
+#card .next small { display: block; font-size: 11px; font-weight: 500; }
+#card .next .wide { grid-column: 1 / -1; }
+#card .next .on, #visit button:disabled { background: #80ed99; color: #06210f; opacity: 1; }
+#visit:has(.aboard-ready:not([hidden])) button:first-of-type { background: #232b40; color: var(--text); border-color: var(--line); }
+@media (max-height: 520px) {
+  #tasks:not([hidden]) ~ #card:has(.next) { max-height: calc(100vh - 112px); }
+  #card .next { padding-top: 5px; gap: 4px; }
+}
+@media (max-width: 540px) {
+  #visit { gap: 6px; padding-inline: 5px; }
+  #visit button { font-size: 13px; padding: 4px 8px; }
+  #visit:has(.aboard-ready:not([hidden])) > span > span:first-child { display: none; }
+  #visit b { font-size: 16px; }
+}
+@media (min-width: 370px) and (max-width: 720px) and (min-height: 521px) {
+  #card .next:has(.planet):has(.wide) { grid-template-columns: 1.15fr 1fr 1fr; }
+  #card .next:has(.planet) .wide { grid-column: auto; }
+}
