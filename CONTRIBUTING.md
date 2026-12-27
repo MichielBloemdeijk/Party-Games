@@ -12,7 +12,7 @@ Follow [Work on it](README.md#work-on-it) in the README: five commands, and the 
 
 1. Start from the latest version: `git switch main`, then `git pull`. Run `npm install` too if `package.json` changed.
 2. Make a branch: `git switch -c my-change`.
-3. Make the change, and try it in the browser.
+3. Make the change, and try it in the browser, also as a phone: press F12 and then Ctrl+Shift+M in Chrome or Edge.
 4. Check it: `npm run typecheck` and `npm test`. This plays the rules, joins with ten people over the network, and opens every game in your Edge or Chrome, with pictures in `test-results/`.
 5. Commit, then `git push -u origin my-change`, and open a pull request on GitHub. Say what changes for players. A screenshot helps for anything you can see.
 
@@ -61,11 +61,11 @@ Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for exampl
 1. `game.json` with its name and description, and a picture called `cover.jpg`.
 2. `spec.ts` (settings), `library.ts` (built-in content), `schema.ts` (what is synced) and `sim.ts` (rules).
 3. `game.ts`, which hands those to the server with `defineGame`.
-4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it.
+4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it. Everything must also work by touch, on an Android phone held sideways or upright: see `client/touch.ts` in Crumble for thumb controls, or Flare for tapping.
 5. `port.ts` with the reference match. `npm run record <folder>` records it.
 6. `tests/`, and a `README.md` with the controls and what is special about it. Add the game to the table in the main README.
 7. If you like, `arena.ts`, so that `npm run arena <folder>` can [test the balance](docs/balance.md).
 
-The shared tests then check your game by themselves: twelve people fit in every level, a match ends with a result, and the page opens and starts without errors.
+The shared tests then check your game by themselves: twelve people fit in every level, a match ends with a result, and the page opens and starts without errors, also on a phone, where no buttons may cover each other or stick out of the screen.
 
 Making a version of a game in another engine? See [docs/porting.md](docs/porting.md).

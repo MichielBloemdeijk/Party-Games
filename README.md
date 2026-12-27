@@ -7,6 +7,8 @@ Games for friends on the same network. One PC runs them, and everybody else only
 | <img src="games/crumble/cover.jpg" alt="Crumble" width="260"> | <img src="games/splat/cover.jpg" alt="Splat" width="260"> | <img src="games/flare/cover.jpg" alt="Flare" width="260"> |
 | Top-down brawl on a floor that falls apart | 3D paintball shooter with kill streaks | Conquer a galaxy, with everybody moving at once |
 
+**Works on:** Windows and Android, in Chrome or Edge. A Windows PC runs the games. Every game can be played with touch controls. Other systems may work too, but nobody tests them for now.
+
 Made with TypeScript, Three.js and Colyseus.
 
 ## Play with friends
@@ -15,9 +17,7 @@ On the PC that runs the games:
 
 1. Install [Node.js](https://nodejs.org), version 20 or newer.
 2. Get the files: press Code and then Download ZIP on [GitHub](https://github.com/MichielBloemdeijk/Party-Games) and unpack it, or use `git clone`.
-3. Start the games, and keep the window open. The first time takes longer.
-   - **Windows:** double-click `Start Crumble.bat`, `Start Splat.bat` or `Start Flare.bat`. Any of them runs all games.
-   - **Mac and Linux:** run `npm install`, `npm run setup` and `npm start` in the folder. This has not been tested yet.
+3. Double-click `Start Crumble.bat`, `Start Splat.bat` or `Start Flare.bat`. Any of them runs all games. The first time takes longer. Keep the window open.
 4. If Windows Firewall asks, allow access on private networks.
 
 Friends on the same network open the address shown in the lobby, for example `http://192.168.1.20`. Type the `http://` too: `https://` does not work.
@@ -72,7 +72,7 @@ In this order, because each step uses the one before. The groundwork is there: l
 2. **Leaderboards**, per game and mode, from the stored results. Matches with changed settings are marked, so they can be left out.
 3. **Achievements**, from results and from things that happen during a match.
 4. **More games.** The shared player still has two weapons, a dash and a barrier. Those become optional with the first game that is not about shooting.
-5. **Better graphics with Godot or Unreal, and Blender.** The server stays, and only the screen is made again, see [docs/porting.md](docs/porting.md). First a small test that joins a Flare lobby, which can be done at any time.
+5. **Better graphics with Godot or Unreal, and Blender.** The server stays, and only the screen is made again, see [docs/porting.md](docs/porting.md). This is also when real apps for Windows and Android come in. Until then the browser is enough. First a small test that joins a Flare lobby, which can be done at any time.
 
 **All along: more polish** around the lobbies, menus, textures, animations and sounds. This needs none of the steps above, so it is a good place to start. Keep it [in the same style](CONTRIBUTING.md#look-and-sound).
 

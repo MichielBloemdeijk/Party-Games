@@ -6,6 +6,7 @@ Party games for a local network: a Node server, and browsers as clients. [How it
 - A change to one game stays in `games/<id>/`. Games never import each other, and `core/` never imports a game. A test guards this.
 - Change `core/` only when every game needs it. Keep that in its own commit, and check all games.
 - The rules (`games/<id>/*.ts`, `core/shared/`) have no graphics, networking, clock or `Math.random`: use `this.rng` and the `dt` you get.
+- Everything must work in Chrome and Edge on Windows, and by touch on Android phones, sideways and upright. Nothing may need a keyboard or a mouse that hovers.
 - Keep art, menus and sounds in the style of the other games, and reuse what `core/client/` has. See [Look and sound](CONTRIBUTING.md#look-and-sound).
 - Numbers that decide how a game feels go in `spec.ts`, not in the code.
 
