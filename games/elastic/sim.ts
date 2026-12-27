@@ -7,7 +7,7 @@ import { botThink, newBrain, type Brain } from "./bots.ts";
 import { holds, type Point } from "./group.ts";
 import { defaultContent } from "./library.ts";
 import { stepPlayer, type MoveWorld } from "./move.ts";
-import { ElasticState, Player, type Command, type Fx } from "./schema.ts";
+import { ElasticState, Player, type Command, type Fx, type Note } from "./schema.ts";
 import type { Content } from "./spec.ts";
 
 interface PlayerMeta extends MatchMeta { lastHitBy: string; lastHitAt: number; fell: boolean; brain: Brain | null }
@@ -33,13 +33,15 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   private crumble!: Crumble;
   private world: MoveWorld;
   private emit: (fx: Fx) => void;
+  private note: (n: Note) => void;
 
-  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number} = {}) {
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; note?: (n: Note) => void; rng?: () => number } = {}) {
     super();
     this.content = opts.content ?? defaultContent();
     this.emit = opts.emit ?? (() => {});
+    this.note = opts.note ?? (() => {});
     this.rng = opts.rng ?? Math.random;
-    this.bands = new Bands(this, this.emit);
+    this.bands = new Bands(this, this.emit, this.note);
     const sim = this;
     this.world = {
       get rules() { return sim.rules; },
@@ -112,6 +114,7 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
       p.kos = spare?.[1].kos ?? 0;
       if (spare) { p.team = spare[1].team; this.removePlayer(spare[0]); }
       p.inGame = true;
+      this.note({ k: "swap", id });
       this.fill();
     }
     super.enter(id);
@@ -132,6 +135,7 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   /** A bot takes the place of somebody who left, and their points. */
   private replace(id: string, p: Player): void {
     this.bands.forget(id);
+    this.note({ k: "swap", id });
     const before = new Set(this.state.players.keys());
     this.fill();
     if (this.state.phase === "lobby") return;

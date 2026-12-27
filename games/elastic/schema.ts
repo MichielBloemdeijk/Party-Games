@@ -47,3 +47,12 @@ export type Fx =
   | { k: "fall"; id: string }
   /** The whole group of `id` is gone, thanks to the group of `by`. "" = by themselves. */
   | { k: "out"; id: string; by: string };
+
+/** Only for the achievements. */
+export type Note =
+  /** `id` yanked these partners back from over the edge. */
+  | { k: "save"; id: string; who: string[] }
+  /** Somebody who is being yanked by `id` bowled over `to`. */
+  | { k: "bowl"; id: string; to: string }
+  /** `id` left the match halfway, or took the place of a bot. */
+  | { k: "swap"; id: string };
