@@ -42,9 +42,9 @@ const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 there("the first page shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
-  await page.locator(".cards a").nth(allGames.length - 1).waitFor({ timeout: 30_000 });
-  expect(await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual(allGames.map((id) => `/${id}`));
-  expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await page.locator("#chooser a").nth(allGames.length - 1).waitFor({ timeout: 30_000 });
+  expect(await page.locator("#chooser a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual([...allGames].sort((a, b) => Number(b === "war") - Number(a === "war")).map((id) => `/${id}`));
+  expect(await page.locator("#chooser img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await page.close();
 }, 60_000);
 

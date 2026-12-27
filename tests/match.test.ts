@@ -54,9 +54,9 @@ test.each(allGames)("%s reports who won", async (id) => {
   const [r] = results;
   const won = r.players.filter((p) => p.place === 1);
   expect([r.mode, r.teams, r.players.length]).toEqual([reference.mode, sim.teams > 0, 4]);
-  // Teammates win together.
+  // Teammates win together, and a war has two winners who count the same.
   if (r.teams) expect(won).toEqual(r.players.filter((p) => p.team === won[0].team));
-  else expect(won).toHaveLength(1);
+  else expect(id === "war" ? [1, 2] : [1]).toContain(won.length);
   expect(sim.state.winner).toContain(r.teams ? TEAM_NAMES[won[0].team] : r.players[0].name);
   expect(r.players[0].wins).toBeGreaterThanOrEqual(Math.max(...r.players.map((p) => p.wins)));
   expect(r.seconds).toBeGreaterThan(5);

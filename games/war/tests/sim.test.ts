@@ -1,0 +1,246 @@
+import { expect, test } from "vitest";
+import { rngFrom } from "../../../core/shared/random.ts";
+import type { MatchResult } from "../../../core/shared/result.ts";
+import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
+import { autoOrder } from "../port.ts";
+import type { Fx, Seen } from "../schema.ts";
+import { WarSim } from "../sim.ts";
+import { prizes } from "../story.ts";
+
+const ROUNDS: Record<string, RoundModes> = { one: { race: { name: "Race", laws: ["tiny", "huge", "coffee"], levels: ["a", "b"] } }, two: { duel: { name: "Duel", laws: ["tiny", "dark", "rink"] }, more: { name: "More", laws: ["tiny", "huge", "wrong"] } } };
+/** A war with people who play by themselves, and a place where the other games would be. */
+function start(names: string[], o: { mode?: string; level?: string; bots?: number; seed?: number; rounds?: "play" | "silent" | "none"; say?: (sim: WarSim, id: string, what: { k: string; ranking: string[] }) => void } = {}) {
+  const rng = rngFrom(o.seed ?? 3), asked: RoundOrder[] = [], fx: Fx[] = [], results: MatchResult[] = [];
+  const sim: WarSim = new WarSim({ rng, rounds: ROUNDS, say: o.say && ((to, id, what) => { expect(to).toBe("ship"); if ((what as { k: string }).k === "chapter") o.say!(sim, id, what as never); }), emit: (f) => fx.push(f), ask: o.rounds === "none" ? undefined : (r) => { asked.push(r); if (o.rounds === "silent") return; sim.onRound({ id: r.id, room: `room-${r.id}` }); } });
+  sim.onResult = (r) => results.push(r);
+  sim.setBots(o.bots ?? 0);
+  for (const n of names) sim.addPlayer(n, n);
+  sim.setMode(o.mode ?? "short"); sim.setLevel(o.level ?? "alone");
+  const seen = () => JSON.parse(sim.state.war) as Seen;
+  /** Runs for a while. Rounds take three seconds here. */
+  const run = (seconds: number, until?: () => boolean, auto = names) => {
+    let next = 0, done = "", at = 0;
+    for (let t = 0; t < seconds; t += 0.05) {
+      if (until?.()) return t;
+      if (t >= next) { next = t + 0.5; for (const id of auto) if (sim.state.players.get(id)?.inGame) { const x = autoOrder(sim, id, rng); if (x) sim.order(id, x); } }
+      const r = asked.at(-1);
+      if (r && r.id !== done) { at += 0.05; if (at > 9) { at = 0; done = r.id; if (o.rounds !== "silent") sim.onRound({ id: r.id, players: [...r.people, ...r.bots].map((p) => ({ p, v: rng() })).sort((a, b) => a.v - b.v).map(({ p }, i) => ({ id: p.id, name: p.name, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0 })) }); } }
+      sim.tick(0.05);
+    }
+    return seconds;
+  };
+  return { sim, asked, fx, results, seen, run };
+}
+
+test.each([["short", "alone", 4, 0], ["short", "alone", 2, 3], ["evening", "pairs", 5, 1], ["evening", "alone", 12, 0], ["short", "pairs", 1, 0]] as const)("a whole %s war, %s, with %i people and %i bots, reaches two winners", (mode, level, people, bots) => {
+  const w = start(Array.from({ length: people }, (_, i) => `p${i}`), { mode, level, bots });
+  w.sim.startMatch();
+  w.run(6 * 3600, () => w.results.length > 0);
+  const [r] = w.results, won = r.players.filter((p) => p.place === 1), everybody = r.players.length;
+  expect(everybody).toBeGreaterThanOrEqual(Math.max(3, people + bots));
+  expect(won.length).toBeGreaterThanOrEqual(level === "pairs" ? 2 : 1);
+  expect(won.length).toBeLessThanOrEqual(level === "pairs" ? 4 : 2);
+  expect(w.asked.length).toBe(mode === "short" ? 2 * 6 + 2 : 4 * 6 + 3);
+  // Only laws that do something in that game.
+  for (const o of w.asked) for (const l of o.laws) expect(ROUNDS[o.game][o.mode].laws).toContain(l);
+  expect(w.asked.some((o) => o.laws.length)).toBe(true);
+  for (const o of w.asked) expect(o.people.length + o.bots.length).toBe(everybody);
+  expect(w.sim.state.phase).toBe("results");
+  // The prizes and graphs stay until the host starts something new.
+  w.run(40);
+  expect([w.sim.state.phase, w.seen().stage]).toEqual(["results", "over"]);
+  const s = w.seen().story!, sides = w.sim.war!.state.sides, who = r.players.map((p) => p.id);
+  expect([...s.ids].sort()).toEqual([...who].sort());
+  expect(s.games.length).toBe(w.asked.length);
+  expect(s.planets.length).toBe(s.games.filter((g) => g.turn).length + 1);
+  for (const [i, x] of sides.entries()) expect(s.stars.at(-1)![i]).toBeCloseTo(x.stars, 0);
+  expect(s.crowns.length).toBeGreaterThan(10);
+  const given = prizes(s, who, () => 0, (g) => g);
+  for (const id of who) expect(given.filter((p) => p.id === id).length).toBeGreaterThanOrEqual(1);
+  expect(new Set(given.filter((p) => p.icon !== "🎖️").map((p) => p.title)).size).toBe(given.filter((p) => p.icon !== "🎖️").length);
+  // Also after a restart of the server, and that does not count as another war.
+  const b = start([], {}); b.sim.restore(JSON.parse(JSON.stringify({ now: (w.sim as any).snapshot() })));
+  b.run(5);
+  expect([b.sim.state.phase, b.seen().stage, b.results.length]).toEqual(["results", "over", 0]);
+  expect(b.seen().story).toEqual(s);
+  w.sim.toLobby();
+  expect([w.sim.state.phase, w.sim.war]).toEqual(["lobby", null]);
+}, 60_000);
+
+test("after every step it can go on somewhere else, with everybody and everything", () => {
+  const a = start(["ann", "bob", "cat"], { mode: "evening", bots: 1 });
+  a.sim.startMatch();
+  let steps = 0;
+  a.run(900, () => {
+    const saved = a.sim.unsaved(); if (!saved) return false;
+    const b = start([], {}); b.sim.restore(JSON.parse(JSON.stringify(saved)));
+    if (!a.sim.war) return false;
+    steps++;
+    expect(b.sim.war!.state).toEqual(a.sim.war.state);
+    expect(b.sim.stage).toBe(a.sim.stage === "play" ? "bell" : a.sim.stage);
+    // Ann comes back as herself, somebody else watches or takes the place of the bot.
+    const p = b.sim.addPlayer("ann", "whatever");
+    expect([p.name, p.inGame, p.color]).toEqual(["ann", true, a.sim.people.ann.color]);
+    return steps > 60;
+  });
+  expect(steps).toBeGreaterThan(60);
+});
+
+test("a round that nobody answers, or that cannot start, never stops the war", () => {
+  for (const rounds of ["silent", "none"] as const) {
+    const w = start(["ann", "bob", "cat"], { rounds });
+    w.sim.startMatch();
+    expect(w.run(900, () => w.sim.war!.state.turn > 2)).toBeLessThan(900);
+    expect(w.seen().last!.dice).toBe(true);
+  }
+});
+
+test("it waits for two thirds of the people, and goes on with them", () => {
+  const w = start(["ann", "bob", "cat", "dan", "eve", "fay"]);
+  w.sim.startMatch(); w.run(2, undefined, []);
+  for (const id of ["dan", "eve"]) w.sim.removePlayer(id);
+  w.run(25, undefined, []);
+  // Four of six is enough. The two others are away.
+  expect([w.sim.stage, w.seen().war.sides.filter((x) => x.away).length]).toEqual(["choose", 2]);
+  w.sim.order("ann", { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf("ann"))[0], fleet: false });
+  w.sim.removePlayer("cat");
+  w.run(25, undefined, []);
+  // Waiting does not tell where somebody goes.
+  expect([w.seen().chosen, w.seen().choices]).toEqual([["ann"], {}]);
+  expect([w.sim.stage, w.seen().need, w.seen().are]).toEqual(["wait", 4, 3]);
+  w.run(120, undefined, []);
+  expect(w.sim.stage).toBe("wait");
+  expect(w.sim.call()).toEqual({ text: "is waiting for you", who: ["cat", "dan", "eve"] });
+  w.sim.addPlayer("eve", "x"); w.run(1, undefined, []);
+  expect([w.sim.stage, w.seen().war.sides.filter((x) => x.away).length]).toEqual(["choose", 2]);
+  // After twenty minutes half is enough.
+  w.sim.removePlayer("eve"); w.run(25, undefined, []);
+  expect(w.sim.stage).toBe("wait");
+  expect(w.run(1500, () => w.sim.stage !== "wait", [])).toBeGreaterThan(1100);
+  expect(w.sim.stage).toBe("choose");
+});
+
+test("somebody new takes the place of a bot, and nobody takes the place of a person", () => {
+  const w = start(["ann", "bob"], { bots: 1 });
+  w.sim.startMatch(); w.run(1);
+  const bot = Object.keys(w.sim.people).find((id) => w.sim.people[id].bot)!, side = w.sim.war!.sideOf(bot);
+  w.sim.addPlayer("cat", "Cat"); expect(w.sim.state.players.get("cat")!.inGame).toBe(false);
+  w.sim.enter("cat");
+  expect([w.sim.war!.sideOf("cat"), w.sim.war!.sideOf(bot), w.sim.state.players.get(bot)]).toEqual([side, -1, undefined]);
+  w.sim.addPlayer("dan", "Dan"); w.sim.enter("dan");
+  expect(w.sim.war!.sideOf("dan")).toBe(-1);
+  expect(w.sim.order("dan", { k: "choose", planet: 0 })).toBe(false);
+});
+
+test("choices stay secret until the bell, and it rings ten seconds after the last one has chosen", () => {
+  const w = start(["ann", "bob", "cat"]);
+  w.sim.startMatch(); w.run(1, undefined, []);
+  const go = (id: string) => w.sim.order(id, { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf(id))[0] });
+  expect([go("ann"), go("bob")]).toEqual([true, true]);
+  w.run(1, undefined, []);
+  expect([w.seen().chosen, w.seen().choices, w.sim.state.clock]).toEqual([["ann", "bob"], {}, -1]);
+  go("cat"); w.run(1, undefined, []);
+  expect(w.sim.state.clock).toBe(10);
+  expect(w.run(20, () => w.sim.stage === "bell", [])).toBeLessThan(11);
+  w.run(0.3, undefined, []);
+  expect(Object.keys(w.seen().choices).sort()).toEqual(["ann", "bob", "cat"]);
+});
+
+test("a deal happens completely or not at all", () => {
+  const w = start(["ann", "bob", "cat"], { mode: "evening" });
+  w.sim.startMatch(); w.run(1, undefined, []);
+  const c = w.sim.war!, a = c.sideOf("ann"), b = c.sideOf("bob"), goods = (i: number) => c.state.sides[i].goods;
+  Object.assign(goods(a), { energy: 5, minerals: 5 }); Object.assign(goods(b), { energy: 1, minerals: 5 });
+  expect(w.sim.order("ann", { k: "offer", to: b, give: ["minerals", 2], want: ["energy", 3] })).toBe(true);
+  w.run(0.3, undefined, []);
+  const id = w.seen().offers[0].id;
+  expect(w.sim.order("cat", { k: "answer", id, yes: true })).toBe(false);
+  expect(w.sim.order("bob", { k: "answer", id, yes: true })).toBe(false);
+  expect([goods(a).minerals, goods(b).minerals]).toEqual([5, 5]);
+  w.sim.order("ann", { k: "offer", to: b, give: ["minerals", 2], want: ["energy", 1] }); w.run(0.3, undefined, []);
+  expect(w.sim.order("bob", { k: "answer", id: w.seen().offers[0].id, yes: true })).toBe(true);
+  expect([goods(a), goods(b)]).toMatchObject([{ energy: 6, minerals: 3 }, { energy: 0, minerals: 7 }]);
+});
+
+test("the menu can't end a war by accident, and the host gets it back after ending it", () => {
+  const w = start(["ann", "bob", "cat"]);
+  w.sim.startMatch(); w.run(60);
+  const { turn, chapter } = w.sim.war!.state;
+  w.sim.setMode("campaign"); w.sim.setLevel("pairs"); w.sim.startMatch();
+  expect([w.sim.state.mode, w.sim.war!.state.turn]).toEqual(["short", turn]);
+  w.sim.toLobby();
+  expect(w.sim.war).toBe(null);
+  w.sim.state.players.get("ann")!.host = true;
+  expect(w.sim.order("bob", { k: "revive" })).toBe(false);
+  expect(w.sim.order("ann", { k: "revive" })).toBe(true);
+  expect([w.sim.war!.state.chapter, w.sim.war!.state.turn, w.sim.state.phase]).toEqual([chapter, turn, "playing"]);
+});
+
+test("nonsense from a browser changes nothing", () => {
+  const w = start(["ann", "bob", "cat"], { mode: "evening" });
+  w.sim.startMatch(); w.run(1, undefined, []);
+  const before = JSON.stringify(w.sim.war!.state);
+  for (const o of [null, 5, {}, { k: "choose", planet: "x" }, { k: "choose", planet: 99 }, { k: "build", planet: 0, what: "__proto__" }, { k: "learn", idea: "constructor" }, { k: "trade", from: "energy", to: "gold", n: 1 }, { k: "trade", from: "energy", to: "science", n: 0.5 }, { k: "offer", to: 99, give: ["energy", 1] }, { k: "offer", to: 1, give: ["energy", -4] }, { k: "send", from: 0, to: 1, share: 1 }, { k: "law", law: "tiny", title: 4 }, { k: "length", chapters: 1.5 }, { k: "answer", id: 4, yes: true }, { k: "make", planet: 0, unit: "toString" }, { k: "goal", goal: "x" }])
+    expect(w.sim.order("ann", o as never), JSON.stringify(o)).toBe(false);
+  expect(JSON.stringify(w.sim.war!.state)).toBe(before);
+});
+
+test("a war that was saved before there were graphs, gets them from there on", () => {
+  const a = start(["ann", "bob"], { bots: 2 });
+  a.sim.startMatch();
+  a.run(900, () => a.asked.length === 3);
+  const saved = JSON.parse(JSON.stringify((a.sim as any).snapshot())); delete saved.story;
+  const b = start(["ann", "bob"], {}); b.sim.restore({ now: saved });
+  b.run(6 * 3600, () => b.results.length > 0);
+  const s = b.seen().story!;
+  expect(s.games.length).toBeGreaterThan(5);
+  expect([s.planets.length, s.stars.length]).toEqual([s.games.filter((g) => g.turn).length + 1, s.games.filter((g) => g.turn).length + 1]);
+  expect(prizes(s, ["ann", "bob"], () => 0, (g) => g).length).toBeGreaterThanOrEqual(2);
+}, 60_000);
+const ship = (points: object, paint: unknown = []) => ({ perks: { speed: 0, attack: 0, defence: 0, supply: 0, mood: 0, ...points }, paint });
+test("after a chapter the ship hears who did best, and brings a little of one thing, once", () => {
+  const said: [string, string[]][] = [];
+  const w = start(["ann", "bob", "cat"], { mode: "evening", bots: 1, say: (sim, id, { ranking }) => { said.push([id, ranking]); sim.onHeard("ship", id, { ships: { ann: ship({ speed: 5, attack: 4 }, ["#ff6b6b", "red", "#4cc9f0"]), bob: ship({ mood: 3 }), cat: ship({}) } }); } });
+  w.sim.startMatch();
+  let before: Record<string, number>[] = [];
+  w.run(4000, () => { if (w.sim.stage === "play") before = w.sim.war!.state.sides.map((s) => ({ ...s.goods })); return w.sim.stage === "chapter"; });
+  w.run(0.3);
+  const { ship: got, last, war } = w.seen(), order = said[0][1];
+  expect(said).toHaveLength(1);
+  // Without the bot, and in the order of the stars of this chapter.
+  expect([...order].sort()).toEqual(["ann", "bob", "cat"]);
+  const side = (id: string) => war.sides.findIndex((s) => s.people.includes(id)), gains = order.map((id) => last!.gains![side(id)]);
+  expect(gains).toEqual([...gains].sort((a, b) => b - a));
+  expect(["ann", "bob", "cat"].map((id) => got!.gifts[side(id)])).toEqual([{ by: "ann", kind: "energy", n: 2 }, { by: "bob", kind: "science", n: 1 }, null]);
+  expect(got!.paint.ann).toEqual(["#ff6b6b", "#4cc9f0"]);
+  expect(before.length).toBe(4);
+  // Saying it again changes nothing, and neither does a restart.
+  const goods = () => JSON.stringify(w.sim.war!.state.sides.map((s) => s.goods)), now = goods();
+  w.sim.onHeard("ship", said[0][0], { ships: { ann: ship({ mood: 5 }) } });
+  w.sim.restore(JSON.parse(JSON.stringify(w.sim.unsaved())));
+  w.run(6, () => w.sim.stage !== "chapter", []);
+  expect([goods(), said.length, w.seen().ship]).toEqual([now, 1, got]);
+  // The next chapter has another number.
+  w.run(4000, () => said.length > 1);
+  expect(said[1][0]).not.toBe(said[0][0]);
+});
+test("without the ship the war goes on, and the ship hears it later, oldest first", () => {
+  const said: string[] = [];
+  let runs = false;
+  const w = start(["ann", "bob", "cat"], { mode: "evening", say: (sim, id) => { if (said.at(-1) !== id) said.push(id); sim.onHeard("ship", id, runs ? { ships: { ann: ship({ mood: 5 }) } } : [null, 3, { ships: 7 }][said.length % 3]); } });
+  w.sim.startMatch();
+  w.run(8000, () => w.sim.war!.state.chapter === 3 && w.sim.stage === "choose");
+  expect([said.length, w.seen().ship]).toEqual([1, undefined]);
+  w.sim.restore(JSON.parse(JSON.stringify(w.sim.unsaved())));
+  runs = true;
+  w.run(8, undefined, []);
+  expect(said).toHaveLength(2);
+  // Only the last one still brings something.
+  expect(w.seen().ship!.gifts.filter(Boolean)).toEqual([{ by: "ann", kind: "science", n: 2 }]);
+});
+test("in a war without resources a ship brings nothing, but it is still there to visit", () => {
+  const w = start(["ann", "bob", "cat"], { mode: "short", say: (sim, id) => sim.onHeard("ship", id, { ships: { ann: ship({ mood: 5 }) } }) });
+  w.sim.startMatch();
+  w.run(4000, () => w.sim.stage === "chapter"); w.run(0.3);
+  expect(w.seen().ship!.gifts).toEqual([null, null, null]);
+});

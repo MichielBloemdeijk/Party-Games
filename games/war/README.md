@@ -1,0 +1,71 @@
+# War
+
+All games together. Everybody fights over the planets of one galaxy, and every turn one of the other games decides who gets what. It ends with one big battle, and there are two winners.
+
+## Playing
+
+Everything works by touch and with a mouse. Tap a planet to go there or to read about it, drag to move the map, and pinch or scroll to zoom. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu.
+
+- **Start:** pick a length under Mode, and Everybody alone or In pairs under Level. In pairs, pick each other in the menu. Bots fill up the war.
+- **It is saved after every step.** Close it whenever you like, also in the middle of a turn. Whoever opens the page later has their own planets back, on any device with the same code. Whoever plays another game sees a yellow strip while the war waits for them.
+- **Somebody new** takes over a bot, and can join at any time as long as there is one.
+- **Stopped by accident?** The menu has "Go on with it" for the war before this one, until the next one starts.
+- **Afterwards** everybody gets a prize, and there are graphs and tables of the stars, planets, last battle and every game. They stay until the host starts a new war.
+- **A big screen for everybody:** open `/war?watch`. It shows the map without buttons, and does not count as a player.
+
+## Where things are
+
+Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
+
+| Path | What it does |
+|---|---|
+| `campaign.ts`, `map.ts` | The rules of the war, and the galaxy |
+| `finale.ts` | The last battle |
+| `story.ts`, `client/story.ts` | What everybody did, and the prizes and graphs at the end |
+| `sim.ts` | The stages of a turn, who may do what and when, saving, waiting, and asking for rounds of other games |
+| `bots.ts`, `simulate.ts` | Simulated players, and whole wars between them |
+| `client/view.ts`, `client/art.ts` | The map in 3D |
+| `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
+| `client/hud.ts` | Texts, buttons and windows |
+| `client/main.ts` | Taps, the camera, and the other game on top of the map |
+
+- The rules keep their state as plain JSON, so a war can be saved and go on days later.
+- A side is one person or two. The rules work the same for both.
+- All times are in the console under World, and the numbers of the rules are in `spec.ts`.
+
+**Another game for the war:** give it `rounds` in its `game.json`: the modes, and the laws that do something there. The war finds it by itself. See [One game asks for a round of another](../../docs/how-it-works.md#one-game-asks-for-a-round-of-another).
+
+**The ship** is a game of its own that the war knows only by name (`core/shared/ship.ts`). After a chapter the war [says](../../docs/how-it-works.md#one-game-says-something-to-another) `{ k: "chapter", ranking }` to it: everybody in the war, with the best of the chapter first. The answer tells per person what their ship is like. The war waits for nothing: without an answer it goes on, tries again every few seconds, and tells the missed chapters later. The page shows the ship on top of the map, the way it shows a round, and closes it when the war goes on.
+
+**Home planets.** Everybody also has a planet in the ship. `core/shared/news.ts` keeps a list of what should stand on it, which is every law somebody wrote, planet they took, war and last battle they won, and their prizes. It is saved with the war and tells the ship until the ship has heard it, also after the end. When the ship knows everybody (`Seen.homes`), a tap on a home on the map offers a visit, between two chapters and while the war waits.
+
+## A turn
+
+1. Everybody taps a planet next to their own, or one of their own to defend it. You may take a fleet along.
+2. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
+3. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender.
+4. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
+
+## How long a war takes
+
+A chapter is six turns, about twenty minutes, or eight in *every game once*. After it there are stars, and two and a half minutes to walk through your ship, visit the others and open the bags and crates together. A tap on a home on the map brings you to the planet of that person. It is a good moment for a break. When everybody taps Go on, it goes on earlier. The last turn of a chapter is a long game such as Breach, a race with your ship or a walk home, and all other games come along once before one comes back. There are four lengths to start with: quick (2 chapters, no resources), every game once (3), an evening (4) and a campaign (12), and any other number works too.
+
+- **Changing it during the war:** more than half of the sides have to want the same number. Once the last chapter has begun it stays the last, and the chapter that is being played can't suddenly be the last. Only when everybody agrees it can.
+- **Going on after a break** takes two thirds of the people, or half after 20 minutes, but never half twice in a row. Whoever is away can't lose planets, and earns no stars.
+
+## Resources
+
+- **Energy** feeds fleets and opens gates, **minerals** pay for fleets and buildings, and **science** gives ideas that you keep. Every planet gives one of the three.
+- **Buildings:** mine, fort, yard and monument, one per planet, three levels.
+- **Fleets** get you past the person just ahead of you. If you still lose, the fleet is gone. What you save fights in the finale. Every next fleet costs more energy.
+- **Wonders** cost a lot of all three, in five parts that each give stars. Whoever takes the planet takes the wonder.
+- **Deals:** give anything to anybody. The market is always open, at a bad price.
+- **Your ship** brings one or two of something every chapter. A fast or fierce ship brings energy, a sturdy one or one full of stuff minerals, and a beautiful one science. In a pair the better ship counts.
+
+Every chapter also brings a new rule, which the side in last place picks from two. At most three count at once.
+
+## The finale
+
+The Emperor has the most stars when the last chapter ends. The other winner, who counts the same, wins the finale.
+
+The map comes alive. Planets build darts, tanks and bombers, which beat each other in a circle, and you send them along the lanes. Every planet gives crowns all the time, more in every act. Between two acts everybody plays a game for units and crowns, and the black hole eats the outside of the map until five planets are left. Your ship can't be taken or eaten, so nobody is ever out.

@@ -6,10 +6,10 @@ const status = {} as Record<string, HTMLElement>;
 const cards = Object.keys(GAMES).map((id) => {
   const g = GAMES[id];
   status[id] = el("span", { className: "status" });
-  return el("a", { href: g.href }, el("img", { src: g.image, alt: "" }), el("b", {}, g.name), el("span", {}, g.about), status[id]);
+  return el("a", { href: g.href, className: g.main ? "main" : "" }, el("img", { src: g.image, alt: "" }), el("b", {}, g.name), el("span", {}, g.about), status[id]);
 });
 const share = el("p", { className: "share" });
-document.getElementById("chooser")!.append(el("h1", {}, "Pick a game"), el("div", { className: "cards" }, ...cards), share);
+document.getElementById("chooser")!.append(el("h1", {}, "Party Games"), ...cards.filter((c) => c.className), share, el("h2", {}, "Or play one game"), el("div", { className: "cards" }, ...cards.filter((c) => !c.className)), el("p", { className: "share" }, el("button", { onclick: () => { location.href = "/looks"; } }, "Pick how every game looks")));
 
 let address = "";
 async function refresh(): Promise<void> {

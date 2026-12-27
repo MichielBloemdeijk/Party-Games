@@ -1,0 +1,54 @@
+import { makeSounds, playSound } from "../../../core/client/audio.ts";
+
+/** One sound: gliding tones with an optional layer of noise. Change a number to change the sound. */
+export interface Tone {
+  length: number;
+  /** Start in seconds, pitch from-to in Hz, how fast it dies out, and level. */
+  notes: [at: number, from: number, to: number, decay: number, level: number][];
+  /** Level, how fast it dies out, and brightness from-to in Hz. */
+  noise?: [level: number, decay: number, from: number, to: number];
+}
+export const TONES = {
+  select: { length: 0.12, notes: [[0, 660, 700, 0.04, 0.35]] },
+  choose: { length: 0.4, notes: [[0, 392, 392, 0.08, 0.3], [0.07, 587, 590, 0.12, 0.35]] },
+  ready: { length: 0.2, notes: [[0, 784, 780, 0.05, 0.16]] },
+  bell: { length: 2.4, notes: [[0, 523, 520, 0.7, 0.5], [0, 1318, 1312, 0.5, 0.25], [0, 2093, 2080, 0.3, 0.12], [0.5, 523, 520, 0.8, 0.5], [0.5, 1318, 1312, 0.5, 0.25]] },
+  tick: { length: 0.08, notes: [[0, 990, 980, 0.02, 0.25]] },
+  reveal: { length: 1, notes: [[0, 196, 392, 0.3, 0.35], [0.1, 294, 588, 0.3, 0.3]], noise: [0.5, 0.3, 400, 3000] },
+  take: { length: 0.9, notes: [[0, 392, 392, 0.1, 0.35], [0.1, 523, 523, 0.12, 0.35], [0.2, 784, 784, 0.2, 0.35]] },
+  law: { length: 0.8, notes: [[0, 90, 60, 0.12, 1], [0.22, 90, 60, 0.12, 1]], noise: [0.9, 0.03, 2500, 400] },
+  build: { length: 0.5, notes: [[0, 294, 294, 0.1, 0.35], [0.08, 440, 440, 0.12, 0.35], [0.16, 587, 590, 0.14, 0.3]], noise: [0.2, 0.03, 3000, 900] },
+  deal: { length: 0.5, notes: [[0, 880, 890, 0.06, 0.25], [0.07, 1175, 1180, 0.1, 0.25]] },
+  send: { length: 0.5, notes: [[0, 170, 330, 0.16, 0.4]], noise: [0.5, 0.14, 500, 2600] },
+  hole: { length: 2, notes: [[0, 220, 50, 0.6, 0.9], [0.15, 165, 38, 0.7, 0.8]], noise: [1.4, 0.5, 1800, 90] },
+  no: { length: 0.2, notes: [[0, 180, 140, 0.07, 0.4]] },
+} satisfies Record<string, Tone>;
+export type ToneName = keyof typeof TONES;
+
+export function renderTone(s: Tone, rate: number): Float32Array<ArrayBuffer> {
+  const out = new Float32Array(Math.floor(s.length * rate));
+  for (const [at, from, to, decay, level] of s.notes) {
+    let phase = 0;
+    for (let i = Math.floor(at * rate); i < out.length; i++) {
+      const t = i / rate - at;
+      phase += (2 * Math.PI * (to + (from - to) * Math.exp(-t / decay))) / rate;
+      out[i] += (Math.sin(phase) + 0.25 * Math.sin(phase * 2.01) + 0.1 * Math.sin(phase * 3)) * level * Math.min(1, t / 0.006) * Math.exp(-t / decay);
+    }
+  }
+  if (s.noise) {
+    const [level, decay, from, to] = s.noise;
+    let a = 0, b = 0;
+    for (let i = 0; i < out.length; i++) {
+      const t = i / rate, k = 1 - Math.exp((-2 * Math.PI * (from + (to - from) * Math.min(1, t / (decay * 2)))) / rate);
+      a += (Math.random() * 2 - 1 - a) * k; b += (a - b) * k;
+      out[i] += (b / Math.sqrt(k)) * level * Math.min(1, t / 0.01) * Math.exp(-t / decay);
+    }
+  }
+  // Ends silently, without a click.
+  const fade = Math.min(out.length, Math.floor(rate * 0.02));
+  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i]) * Math.min(1, (out.length - 1 - i) / fade);
+  return out;
+}
+const ready = {} as Record<ToneName, AudioBuffer[]>;
+export function initTones(): void { for (const k of Object.keys(TONES) as ToneName[]) ready[k] = makeSounds((rate) => renderTone(TONES[k], rate), 2); }
+export const tone = (name: ToneName, gain = 0.5): void => { if (ready[name]) playSound(ready[name], gain); };

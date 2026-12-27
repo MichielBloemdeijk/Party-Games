@@ -1,0 +1,257 @@
+import { Admin } from "../../../core/client/admin.ts";
+import { volume } from "../../../core/client/audio.ts";
+import { COLORS } from "../../../core/client/character.ts";
+import { $, el } from "../../../core/client/dom.ts";
+import { drawing } from "../../../core/client/drawing.ts";
+import { Help, type HelpPart } from "../../../core/client/help.ts";
+import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
+import { Menu } from "../../../core/client/menu.ts";
+import { loadModels } from "../../../core/client/models.ts";
+import { Session, saved, startSound } from "../../../core/client/session.ts";
+import { VisitBar } from "../../../core/client/visit.ts";
+import { rngFrom } from "../../../core/shared/random.ts";
+import { SHIP } from "../../../core/shared/ship.ts";
+import { Campaign } from "../campaign.ts";
+import { sizeOf } from "../finale.ts";
+import { store } from "../library.ts";
+import { buildMap, homeAt } from "../map.ts";
+import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
+import { planetName, type Content, type LevelDef } from "../spec.ts";
+import { WarHud, gameIcon } from "./hud.ts";
+import { taleOf, warStory } from "./story.ts";
+import { initTones, tone } from "./sounds.ts";
+import { WarView } from "./view.ts";
+
+const query = new URLSearchParams(location.search), watch = query.has("watch"), canvas = $("game") as HTMLCanvasElement;
+$("banner").textContent = "Loading…";
+await loadModels();
+
+const session = watch ? null : await Session.join<WarRoomState, Content>("war"), room = session?.room ?? await joinToWatch("war"), me = session?.me ?? "", state = room.state as unknown as WarRoomState;
+const view = new WarView(canvas), labels = $("labels");
+let content: Content | null = null, seen: Seen | null = null, front: Front | null = null, mine: Mine = { planet: -1, fleet: false, goal: "" };
+let warText = "", frontText = "", stage: Stage | "" = "", selected = -1, share = 0.5, dirty = true, whole = false, fitKey = "", lastTick = -1;
+const send = (o: Order) => room.send("order", o);
+
+const side = () => (seen ? seen.war.sides.findIndex((s) => s.people.includes(me)) : -1);
+const rules = () => new Campaign(() => 0, { ...seen!.war, choices: {}, escorts: [] });
+const face = (id: string) => COLORS[(seen!.people[id]?.color ?? 0) % COLORS.length];
+const colors = () => seen!.war.sides.map((s) => face(s.people[0]));
+const small = () => Math.min(innerWidth, innerHeight) < 560;
+const buzz = (ms: number) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
+const upright = () => innerWidth <= 720 && innerHeight > innerWidth;
+
+room.onMessage("mine", (m: Mine) => { mine = m; dirty = true; });
+room.onMessage("fx", (all: Fx[]) => {
+  if (!seen) return;
+  for (const f of all) {
+    if (f.k === "ready") tone("ready", 0.4);
+    if (f.k === "law") { tone("law", 0.7); view.ripple(f.planet, "#ff4d5e"); }
+    if (f.k === "built") { tone("build", f.side === side() ? 0.5 : 0.25); view.ripple(f.planet, colors()[f.side]); }
+    if (f.k === "fall") { view.ripple(f.planet, colors()[f.to]); tone("take", 0.6); }
+    if (f.k === "deal") tone("deal", 0.5);
+    if (f.k === "send" && f.side === side()) tone("send", 0.4);
+  }
+});
+room.onStateChange(() => { dirty = true; });
+send({ k: "sync" });
+
+// ---------------------------------------------------------------- one round of another game, on top of the map
+
+const round = new RoundFrame(() => { fitKey = ""; dirty = true; });
+/** There is time to walk around in the ship. */
+const breather = (): boolean => stage === "chapter" || stage === "wait";
+function showRound(): void {
+  // The map takes over again when the war goes on.
+  if (!breather() || side() < 0) round.visiting = "";
+  if (!breather() && stage !== "finale" && seen && selected >= seen.war.planets.length) { selected = -1; dirty = true; }
+  round.show(!watch && stage === "play" && seen!.here.includes(me) && side() >= 0 ? seen!.round : null);
+}
+const visit = new VisitBar(round, "war");
+
+// ---------------------------------------------------------------- taps
+
+const targets = (): Set<number> => new Set(front && selected >= 0 && front.nodes[selected]?.armies[side()] ? front.nodes[selected].next.filter((i) => !front!.nodes[i].gone && (!front!.nodes[i].home || front!.nodes[i].owner === side())) : []);
+const canChoose = () => stage === "choose" && side() >= 0;
+function select(i: number): void { selected = i; dirty = true; }
+function tap(i: number): void {
+  if (!seen || watch) return;
+  hud.panel = "";
+  if (front && stage === "finale") {
+    if (i >= 0 && i !== selected && targets().has(i)) { send({ k: "send", from: selected, to: i, share }); return; }
+    tone("select"); return select(i === selected ? -1 : i);
+  }
+  if (i >= 0 && canChoose() && i !== mine.planet && rules().reach(side()).includes(i)) { send({ k: "choose", planet: i, fleet: false }); tone("choose"); buzz(20); return select(i); }
+  if (i >= 0) tone("select");
+  select(i);
+}
+const fingers = new Map<number, { x: number; y: number }>();
+let moved = 0, multi = false, from = -1;
+canvas.addEventListener("pointerdown", (e) => {
+  (document.activeElement as HTMLElement | null)?.blur?.();
+  if (!fingers.size) { moved = 0; multi = false; from = front && stage === "finale" ? view.pick(e.clientX, e.clientY, true) : -1; if (from >= 0 && !front!.nodes[from]?.armies[side()]) from = -1; }
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (fingers.size > 1) { multi = true; from = -1; }
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
+});
+canvas.addEventListener("pointermove", (e) => {
+  const old = fingers.get(e.pointerId);
+  if (!old) return;
+  moved += Math.hypot(e.clientX - old.x, e.clientY - old.y);
+  const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+  if (other) {
+    const before = Math.hypot(old.x - other.x, old.y - other.y), after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
+    if (before > 10 && after > 10) view.zoom(before / after);
+    view.drag((old.x + other.x) / 2, (old.y + other.y) / 2, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
+  } else if (moved > 8 && from < 0) view.drag(old.x, old.y, e.clientX, e.clientY);
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+});
+const up = (e: PointerEvent, ok: boolean) => {
+  if (!fingers.delete(e.pointerId) || !ok || multi) return;
+  // Homes can be tapped too when there is time for a visit.
+  const to = view.pick(e.clientX, e.clientY, breather() || (!!front && stage === "finale"));
+  // In the finale you can also drag ships from one planet to the next.
+  if (moved > 8) { if (from >= 0 && to >= 0 && to !== from) { selected = from; if (targets().has(to)) send({ k: "send", from, to, share }); dirty = true; } return; }
+  tap(to);
+};
+canvas.addEventListener("pointerup", (e) => up(e, true));
+canvas.addEventListener("pointercancel", (e) => up(e, false));
+canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0012)); }, { passive: false });
+const touching = (on: boolean) => { document.body.classList.toggle("touch", on); };
+touching(matchMedia("(pointer: coarse)").matches);
+addEventListener("pointerdown", (e) => touching(e.pointerType !== "mouse"), true);
+addEventListener("click", (e) => { if (document.body.classList.contains("touch") && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, true);
+// The windows and buttons keep a few things to themselves.
+addEventListener("click", () => { dirty = true; });
+addEventListener("resize", () => { fitKey = ""; dirty = true; });
+
+// ---------------------------------------------------------------- menu
+
+const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { round.visiting = SHIP; round.at = at; showRound(); }, story: () => story.show() });
+const story = warStory(() => session?.room.send("match", { lobby: true }));
+const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
+const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => {
+  const n = 6, map = buildMap(n, rngFrom(3)), hue = ["#4cc9f0", "#ff6b6b", "#ffd166", "#80ed99", "#c77dff", "#ff9f1c"];
+  return { viewBox: "-4 -4 8 8", svg: map.flatMap((p, i) => p.next.filter((j) => j > i).map((j) => `<path d="M${p.x} ${p.y}L${map[j].x} ${map[j].y}" stroke="#55608a" stroke-width=".08"/>`)).join("") + `<circle r=".4" fill="#ff9a4d"/><circle r=".28" fill="#000"/>` + map.map((p) => `<circle cx="${p.x}" cy="${p.y}" r=".36" fill="#8a97bd"/>`).join("")
+    + Array.from({ length: n }, (_, i) => { const h = homeAt(i, n); return (l.pairs ? [-0.27, 0.27] : [0]).map((d) => `<circle cx="${h.x + d}" cy="${h.y}" r=".3" fill="${hue[i]}"/>`).join(""); }).join("") };
+});
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle(), style: () => {} }, { game: "war", points: "stars", styles: ["modern"], extra: [partners, revive, screen_], map: levelMap as (l: never) => SVGSVGElement });
+const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
+const help = watch ? null : new Help("war");
+if (help) $("menu").querySelector(".mid h1")?.after(help.button());
+function explain(eco: boolean, pairs: boolean): HelpPart[] {
+  return [["The idea", ["A war over planets, fought with all the other games. It takes as long as you like, and it is saved after every step.", `<b>Two winners:</b> whoever has the most stars after the last chapter, and whoever wins the last battle.${pairs ? " You win and lose together with your partner." : ""}`]],
+    ["Every turn", ["Tap a planet next to yours. Nobody sees where the others go until the bell.", "The planet where most people go decides the game. <b>Everybody plays it, also if you went somewhere else.</b>", "Nobody lives there? The best of the people who went there gets the planet. If the owner stays to defend, you have to finish above them and in the top half.", "Finish last on the busiest planet, and you write a <b>law</b> for that planet."]],
+    ...(eco ? [["Resources", ["Every planet gives ⚡, 💎 or 🧪 every turn. Buy with them while everybody picks a planet.", "💎 buys buildings on your own planets, and fleets. A fleet makes your place in the game count better, but it is gone if you fail.", "🧪 buys ideas, ⚡ opens gates to planets far away and feeds your fleets.", "You can give or trade anything with anybody."]] as HelpPart] : []),
+    ["The last battle", ["The map comes alive. Tap your planet and then the next one to send ships. Darts beat bombers, bombers beat tanks, tanks beat darts.", "Planets give crowns all the time, and there is a game after every act. The black hole eats the red planets."]]];
+}
+let menuKey = "";
+function updateMenu(): void {
+  const c = content!, pairs = !!c.levels[state.level]?.pairs, eco = !!c.modes[state.mode]?.economy, lobby = state.phase === "lobby", self = state.players.get(me)!, others = [...state.players].filter(([id, p]) => id !== me && !p.bot).map(([id, p]) => [id, p.name, p.partner] as const);
+  const key = JSON.stringify([pairs, eco, lobby, others, self.partner, self.host, state.old]);
+  if (key === menuKey) return;
+  menuKey = key;
+  help?.set(explain(eco, pairs));
+  partners.replaceChildren(...(pairs && lobby ? [el("h2", {}, "Your partner"), el("div", { className: "chips" }, ...others.map(([id, name, wish]) => el("button", { className: self.partner === id ? "on" : "", onclick: () => send({ k: "partner", id: self.partner === id ? "" : id }) }, name, ...(wish === me ? [" ❤️"] : [])))), el("p", { className: "note" }, others.length ? "Pick each other. Whoever is left over gets somebody at random, or a bot." : "Nobody else is here yet.")] : []));
+  revive.replaceChildren(...(lobby && state.old && self.host ? [el("h2", {}, "The war before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${state.old}.`))] : []));
+}
+
+// ---------------------------------------------------------------- names and numbers on the map
+
+interface Label { box: HTMLElement; key: string; half: number }
+const marks = new Map<number, Label>();
+function drawLabels(): void {
+  if (!seen) { labels.replaceChildren(); marks.clear(); return; }
+  const w = seen.war, big = rules().big, all = colors(), s = side(), near = canChoose() ? new Set(rules().reach(s)) : null, tight = small(), used = new Set<number>(), count = (list: Record<string, number>, i: number) => Object.values(list).filter((x) => x === i).length;
+  const put = (i: number, key: string, build: () => (Node | string)[], cls = "", up = 0) => {
+    used.add(i);
+    let l = marks.get(i);
+    if (!l) { l = { box: el("div"), key: "", half: 0 }; labels.append(l.box); marks.set(i, l); }
+    if (l.key !== key + cls) { l.key = key + cls; l.box.className = `mark ${cls}`; l.box.replaceChildren(...build()); l.box.hidden = false; l.half = l.box.offsetWidth / 2 + 4; }
+    const at = view.screen(i, up);
+    l.box.style.transform = `translate(${Math.round(at.x > -30 && at.x < innerWidth + 30 ? Math.max(l.half, Math.min(innerWidth - l.half, at.x)) : at.x)}px, ${Math.round(at.y)}px) translate(-50%, 0)`;
+    l.box.hidden = at.z > 1;
+  };
+  w.planets.forEach((p, i) => {
+    const f = front?.nodes[i];
+    if (f) {
+      if (f.gone || stage === "over") return;
+      const armies = Object.entries(f.armies).map(([k, a]) => [+k, Math.round(sizeOf(a))] as const).filter(([, n]) => n > 0);
+      return put(i, JSON.stringify([armies, f.owner]), () => armies.map(([k, n]) => { const b = el("b", { className: "army" }, String(n)); b.style.background = all[k]; return b; }), f.doomed ? "doomed" : "", -1.45);
+    }
+    const open = near?.has(i) ?? false, busy = (stage === "bell" || stage === "play") && w.host === i, chosen = mine.planet === i && stage === "choose", go = stage === "choose" ? 0 : count(seen!.choices, i), full = !tight || open || busy || selected === i || chosen || watch;
+    put(i, JSON.stringify([big || p.game, full, go, p.dark, chosen]), () => [...(p.dark ? [el("span", {}, "closed")] : [gameIcon(big || p.game)]), ...(full ? [el("b", {}, planetName(i))] : []), ...(chosen ? [el("em", {}, "you go here")] : []), ...(go && stage !== "result" ? [el("em", {}, full ? `${go} ${go === 1 ? "goes" : "go"} here` : `${go}×`)] : [])], `${near && !open ? "far" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}`, -1.55);
+  });
+  w.sides.forEach((x, i) => {
+    const node = front ? w.planets.length + i : -1, army = node >= 0 ? Math.round(sizeOf(front!.nodes[node]?.armies[i])) : 0, name = x.people.map((id) => (id === me ? "You" : seen!.people[id].name)).join(" & ");
+    if (stage === "over" && !watch) return;
+    put(-1 - i, JSON.stringify([name, army, all[i]]), () => { const b = el("b", {}, name); b.style.color = all[i]; const n = el("b", { className: "army" }, String(army)); n.style.background = all[i]; return army ? [n, b] : [b]; }, "home", -2.1);
+  });
+  for (const [i, l] of marks) if (!used.has(i)) { l.box.remove(); marks.delete(i); }
+}
+
+// ---------------------------------------------------------------- every frame
+
+function changed(before: Stage | ""): void {
+  if (!seen) return;
+  const c = rules();
+  if (stage !== "play" && stage !== "bell") view.land();
+  if (stage === "choose") { selected = -1; mine = { ...mine, planet: -1, fleet: false }; send({ k: "sync" }); if (before) tone("reveal", 0.35); }
+  if (stage === "bell" || (stage === "play" && before !== "bell")) { selected = -1; hud.panel = ""; if (!front) view.fly(seen, seen.choices, seen.escorts, (id) => c.sideOf(id), stage === "play"); tone(stage === "bell" ? "bell" : "reveal", 0.6); }
+  if (stage === "finale" || stage === "result") selected = -1;
+  if (stage === "over") view.celebrate([...new Set([seen.war.emperor, seen.war.standing])].flatMap((s) => seen!.war.sides[s].people).map((id) => ({ color: face(id), skin: content!.skins[seen!.people[id].skin] ?? Object.values(content!.skins)[0] }))); else view.celebrate([]);
+  // First the party around the winners.
+  if (stage === "over") setTimeout(() => { if (stage === "over") story.show(); }, before ? 7000 : 1500);
+  whole = false; fitKey = "";
+}
+/** What the camera shows: on a small screen only where you can go, until everybody has chosen. */
+function aim(): void {
+  if (!seen || stage === "over") return;
+  const s = side(), close = small() && canChoose() && !whole, key = JSON.stringify([close, innerWidth, innerHeight, stage, front?.act, close ? [...rules().reach(s)] : 0, seen.war.planets.length]);
+  if (key === fitKey) return;
+  fitKey = key;
+  const top = document.getElementById("top")!.getBoundingClientRect(), sides = $("sides").getBoundingClientRect(), dock = $("dock").getBoundingClientRect(), flat = !upright(), wide = innerWidth >= 1000;
+  view.inset = watch ? { left: 400, right: 250, top: 110, bottom: 30 } : flat ? { left: innerWidth > 1000 ? 330 : 236, right: wide ? sides.width + 24 : 130, ...(stage === "finale" && innerHeight <= 520 ? { top: 0, bottom: 6 } : { top: top.bottom - 6, bottom: innerHeight - dock.top }) } : { left: 0, right: 0, top: sides.bottom + 4, bottom: Math.max(innerHeight - dock.top + 8, stage === "choose" ? Math.min(250, innerHeight * 0.32) : Math.min(innerHeight * 0.55, innerHeight - ($("card").hidden ? dock : $("card").getBoundingClientRect()).top)) };
+  view.show(close ? [...rules().reach(s), ...rules().owned(s), -1 - s] : undefined);
+}
+let last = performance.now();
+function frame(now: number): void {
+  requestAnimationFrame(frame);
+  // The other game has the screen, so it also gets the graphics card.
+  if (!round.frame) view.pace(now - last);
+  const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
+  last = now;
+  if (session) { if (!session.update(admin!, { content: (c) => { content = c; dirty = true; }, phase: () => { dirty = true; } })) return; }
+  else { if (!state.content || state.content === "{}") return; if (!content) { content = JSON.parse(state.content) as Content; volume.value = content.view.main.volume; } }
+  if (state.war !== warText) {
+    warText = state.war;
+    seen = warText ? JSON.parse(warText) as Seen : null;
+    if (!seen) { view.clear(); front = null; frontText = ""; stage = ""; hud.panel = ""; }
+    dirty = true;
+  }
+  if (state.front !== frontText) { frontText = state.front; front = frontText ? JSON.parse(frontText) as Front : null; dirty = true; if (front && stage === "finale" && front.nodes[selected]?.gone) selected = -1; }
+  const next = seen?.stage ?? "";
+  if (next !== stage) { const before = stage; stage = next; changed(before); }
+  showRound();
+  visit.update(state.clock, seen?.go.filter((id) => !seen!.people[id].bot).length ?? 0, seen?.are ?? 0, stage === "wait" ? seen?.need : 0);
+  if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick >= 0 && !round.frame) { tone(lastTick === content!.world.main.bell ? "bell" : "tick", 0.5); if (mine.planet < 0 && side() >= 0) buzz(40); } if (stage === "finale" && lastTick === 20 && front?.nodes.some((v) => v.doomed && !v.gone)) tone("hole", 0.6); }
+  document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
+  if (session) { updateMenu(); menu!.update(state as never, content as never, me, "modern"); }
+  if (round.frame) return;
+  if (seen && dirty) {
+    dirty = false;
+    const s = side(), eager = canChoose();
+    view.update(seen, front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, targets: stage === "finale" ? targets() : new Set() });
+    hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch });
+  }
+  if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: state.clock, colors: colors(), selected, share, watch }), !!state.players.get(me)?.host);
+  else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }
+  if (!seen && watch) $("top").replaceChildren(el("b", {}, "War"), el("span", {}, state.winner ? `Last war: ${state.winner}` : "Nobody has started yet"));
+  aim();
+  view.render(dt);
+  drawLabels();
+}
+requestAnimationFrame(frame);
+
+// For automated tests and debugging in the browser console.
+Object.assign(window, { war: { room, state, view, menu, hud, send, tap, seen: () => seen, front: () => front, mine: () => mine, side, stage: () => stage, reach: () => rules().reach(side()), round: () => round.frame } });

@@ -2,10 +2,10 @@
 
 Games for friends on the same network. One PC runs them, and everybody else only needs a browser, also on a phone. Nothing to install for them, no accounts, and bots fill the empty places.
 
-| [Crumble](games/crumble/README.md) | [Splat](games/splat/README.md) | [Flare](games/flare/README.md) | [Breach](games/breach/README.md) | [Ship](games/ship/README.md) | [Minigames](games/minigames/README.md) | [Should've Taken the Bus](games/walk/README.md) | [Two Seats](games/heist/README.md) |
-|---|---|---|---|---|---|---|---|
-| <img src="games/crumble/cover.jpg" alt="Crumble" width="200"> | <img src="games/splat/cover.jpg" alt="Splat" width="200"> | <img src="games/flare/cover.jpg" alt="Flare" width="200"> | <img src="games/breach/cover.jpg" alt="Breach" width="200"> | <img src="games/ship/cover.jpg" alt="Ship" width="200"> | <img src="games/minigames/cover.jpg" alt="Minigames" width="200"> | <img src="games/walk/cover.jpg" alt="Should've Taken the Bus" width="200"> | <img src="games/heist/cover.jpg" alt="Two Seats" width="200"> |
-| Top-down brawl on a floor that falls apart | 3D paintball shooter with kill streaks | Conquer a galaxy, with everybody moving at once | Dig, forge and build, until the wall between the clans falls | Build your own ship, put stickers on it and fly it with friends | Short games of about a minute, everybody for themselves | Walk home together, with the night bus right behind you | Rob a building with your crew, and find out who gets a seat in the car |
+| [Crumble](games/crumble/README.md) | [Splat](games/splat/README.md) | [Flare](games/flare/README.md) | [Breach](games/breach/README.md) | [Ship](games/ship/README.md) | [Minigames](games/minigames/README.md) | [Should've Taken the Bus](games/walk/README.md) | [Two Seats](games/heist/README.md) | [War](games/war/README.md) |
+|---|---|---|---|---|---|---|---|---|
+| <img src="games/crumble/cover.jpg" alt="Crumble" width="200"> | <img src="games/splat/cover.jpg" alt="Splat" width="200"> | <img src="games/flare/cover.jpg" alt="Flare" width="200"> | <img src="games/breach/cover.jpg" alt="Breach" width="200"> | <img src="games/ship/cover.jpg" alt="Ship" width="200"> | <img src="games/minigames/cover.jpg" alt="Minigames" width="200"> | <img src="games/walk/cover.jpg" alt="Should've Taken the Bus" width="200"> | <img src="games/heist/cover.jpg" alt="Two Seats" width="200"> | <img src="games/war/cover.jpg" alt="War" width="200"> |
+| Top-down brawl on a floor that falls apart | 3D paintball shooter with kill streaks | Conquer a galaxy, with everybody moving at once | Dig, forge and build, until the wall between the clans falls | Build your own ship, put stickers on it and fly it with friends | Short games of about a minute, everybody for themselves | Walk home together, with the night bus right behind you | Rob a building with your crew, and find out who gets a seat in the car | All games together: fight over planets, write laws, and end with one big battle |
 
 **Works on:** Windows and Android, in Chrome or Edge. A Windows PC runs the games. Every game can be played with touch controls. Other systems may work too, but nobody tests them for now.
 
@@ -24,6 +24,7 @@ Friends on the same network open the address shown in the lobby, for example `ht
 
 **Good to know**
 
+- **War or Campaign?** Both have all other games in them, take one evening or a few days, and are saved after every step. In War you pick one planet per turn, so everybody can join at once. The Campaign is a mode of Flare: you move all your fleets over a large map, which takes more thinking.
 - **Every game has its own lobby**, and all can be played at the same time. The buttons at the top of the menu switch between them.
 - **The first person in a game is the host**, who picks the level, mode and bots, starts matches and has the console (T). When the host leaves, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.
@@ -54,6 +55,7 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 | `npm run typecheck`, `npm test` | All checks, on your own computer. GitHub does not check anything by itself. Pictures of every game end up in `test-results/` |
 | `npm run record` | Records the reference matches again, after a deliberate change to the rules |
 | `npm run arena crumble` | Plays thousands of matches between bots, to [test the balance](docs/balance.md) |
+| `npm run playthrough` | Plays 24 whole wars and 4 campaigns of Flare with the real rules of every game, without a screen, and says what went wrong. `npm run playthrough 1 log` tells what happens in one war, `npm run playthrough 8 campaign` plays only campaigns |
 | `npm run restart flare` | Builds Flare again and restarts it in a running `npm start`, while the other games play on |
 | `npm run looks` | Takes the pictures for the page `/looks` again. `npm run looks splat` or `npm run looks minigames/rocket` takes only those |
 | `npm run export` | Settings, levels and network format as JSON, [for other engines](docs/porting.md) |
@@ -64,7 +66,7 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Make a change, share it, work together, or add a game |
 | [docs/how-it-works.md](docs/how-it-works.md) | See how the parts fit together and which file does what |
-| [Crumble](games/crumble/README.md), [Splat](games/splat/README.md), [Flare](games/flare/README.md), [Breach](games/breach/README.md), [Ship](games/ship/README.md), [Minigames](games/minigames/README.md), [Should've Taken the Bus](games/walk/README.md), [Two Seats](games/heist/README.md) | Learn the controls and code of one game |
+| [Crumble](games/crumble/README.md), [Splat](games/splat/README.md), [Flare](games/flare/README.md), [Breach](games/breach/README.md), [Ship](games/ship/README.md), [Minigames](games/minigames/README.md), [Should've Taken the Bus](games/walk/README.md), [Two Seats](games/heist/README.md), [War](games/war/README.md) | Learn the controls and code of one game |
 | [docs/balance.md](docs/balance.md) | Find out what is too strong or too weak |
 | [docs/porting.md](docs/porting.md) | Make a version in Godot, Unreal or another engine |
 | [AGENTS.md](AGENTS.md) | Let an AI agent work on it. Most of them read this by themselves |

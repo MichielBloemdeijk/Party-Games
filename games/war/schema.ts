@@ -1,0 +1,76 @@
+import { schema, t, type SchemaType } from "@colyseus/schema";
+import { matchFields, playerFields } from "../../core/shared/schema.ts";
+import type { WarState } from "./campaign.ts";
+import type { FinaleState, Unit } from "./finale.ts";
+import type { Building, Kind } from "./map.ts";
+import type { Harbour } from "../../core/shared/ship.ts";
+import type { Goal, Idea, Law, Twist } from "./spec.ts";
+import type { Story } from "./story.ts";
+
+export const Player = schema({
+  ...playerFields(),
+  /** In the lobby, for a war in pairs: with whom somebody would like to play. */
+  partner: t.string().default(""),
+}, "WarPlayer");
+export type Player = SchemaType<typeof Player>;
+
+export const WarRoomState = schema({
+  ...matchFields({ mode: "short", level: "alone", bots: 3 }),
+  players: t.map(Player),
+  /** The whole war as everybody may see it, as JSON. See Seen. */
+  war: t.string().default(""),
+  /** The finale as JSON, a few times per second. */
+  front: t.string().default(""),
+  /** A war that somebody ended before it was over, and that the host can bring back: how far it was. */
+  old: t.string().default(""),
+  /** Seconds left, or -1 while nobody may know. */
+  clock: t.int16().default(-1),
+}, "WarRoomState");
+export type WarRoomState = SchemaType<typeof WarRoomState>;
+
+/** Orders are sent as messages. This only exists because every room has an input. */
+export const Input = schema({ aim: t.float32().default(0) }, "WarInput");
+
+/**
+ * What everybody is looking at.
+ * choose: tap a planet. bell: everybody sees who goes where. play: a game. result: what it changed. chapter: stars, and a good moment for a break.
+ * twist: the last side picks a rule. finale: the map comes alive. wait: too few people are here.
+ */
+export type Stage = "choose" | "bell" | "play" | "result" | "chapter" | "twist" | "finale" | "over" | "wait";
+export interface Person { name: string; color: number; skin: string; bot: boolean }
+/** A proposal from one side to another, until the bell. `pact`: not to attack each other. */
+export interface Offer { id: number; from: number; to: number; give: [Kind, number] | null; want: [Kind, number] | null; pact: boolean }
+export interface Round { id: string; room: string; game: string; laws: Law[]; seconds: number; finale: boolean }
+/** What the last game changed. */
+export interface Last { game: string; dice: boolean; places: { id: string; place: number }[]; host: number; choices: Record<string, number>; escorts: string[]; falls: { planet: number; from: number; to: number }[]; held: number[]; gains: number[] | null }
+export interface Seen {
+  stage: Stage; war: Omit<WarState, "choices" | "escorts">;
+  people: Record<string, Person>; here: string[]; chosen: string[]; go: string[];
+  /** Only once the bell has rung. */
+  choices: Record<string, number>; escorts: string[];
+  offers: Offer[]; round: Round | null; last: Last | null;
+  /** How many people the war needs, how many there are, and how long it has been waiting, in minutes. */
+  need: number; are: number; waited: number;
+  /** Only when the game with the ships is running: what they brought after the last chapter. */
+  ship?: Harbour;
+  /** The ship knows everybody here, so their planets can be visited. */
+  homes?: true;
+  /** Only when it is over. */
+  story?: Story;
+}
+/** What only you get to see. */
+export interface Mine { planet: number; fleet: boolean; goal: Goal | "" }
+/** The finale in short, to send it often: per planet the owner, building, what it makes, if it is gone or doomed, and per side the units. */
+export type Front = Pick<FinaleState, "act" | "acts" | "left" | "phase" | "winner" | "crowns" | "moves" | "nodes"> & { pause: number };
+
+export type Order =
+  | { k: "sync" } | { k: "choose"; planet: number; fleet?: boolean } | { k: "gate"; planet: number }
+  | { k: "fleet" } | { k: "build"; planet: number; what: Exclude<Building, ""> } | { k: "raise"; planet: number } | { k: "learn"; idea: Idea } | { k: "trade"; from: Kind; to: Kind; n: number }
+  | { k: "offer"; to: number; give?: [Kind, number] | null; want?: [Kind, number] | null; pact?: boolean } | { k: "answer"; id: number; yes: boolean }
+  | { k: "goal"; goal: Goal } | { k: "length"; chapters: number } | { k: "twist"; twist: Twist } | { k: "law"; law: Law; title: string } | { k: "go" }
+  | { k: "send"; from: number; to: number; share: number } | { k: "make"; planet: number; unit: Unit }
+  | { k: "partner"; id: string } | { k: "revive" };
+
+export type Fx =
+  | { k: "stage"; stage: Stage } | { k: "ready"; id: string } | { k: "law"; planet: number } | { k: "built"; planet: number; side: number }
+  | { k: "fall"; planet: number; from: number; to: number } | { k: "send"; side: number; from: number; to: number } | { k: "deal"; from: number; to: number } | { k: "length"; chapters: number };
