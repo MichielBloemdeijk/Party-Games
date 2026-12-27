@@ -2,5 +2,5 @@
   "name": "War",
   "main": true,
   "about": "Fight for planets in every game, write your own laws and face the black hole.",
-  "looks": ["line", "print", "haze"]
+  "looks": ["print", "line", "haze"]
 }
