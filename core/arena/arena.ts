@@ -18,6 +18,8 @@ export interface ArenaDef<C> {
   mode: string;
   /** How many bots play in a normal match. */
   players: number;
+  /** The levels that fit a mode. Without this, all of them. */
+  levels?(content: C, mode: string): string[];
   /** Plays one match with the real rules, as fast as possible. The same job must always end the same way. Must not change `content`. */
   play(content: C, job: Job): Outcome;
 }

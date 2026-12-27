@@ -37,7 +37,7 @@ if (!existsSync(join(ROOT, "games", game, "arena.ts"))) stop(`${game} has no are
 const arena = await loadArena(game), { store } = (await import(`../games/${game}/game.ts`)).default as GameDef<any, any>;
 const file = join(process.env.SAVE_DIR ?? join(ROOT, "saves"), `${game}.json`), saved = !opt["built-in"] && existsSync(file);
 const content = store.loadContent(saved ? JSON.parse(readFileSync(file, "utf8")) : {});
-const mode = opt.mode ?? arena.mode, levels = opt.level ? [opt.level] : Object.keys(content.levels);
+const mode = opt.mode ?? arena.mode, levels = opt.level ? [opt.level] : arena.levels?.(content, mode) ?? Object.keys(content.levels);
 if (!content.modes[mode]) stop(`There is no mode ${mode}. Pick from ${Object.keys(content.modes).join(", ")}`);
 if (!content.levels[levels[0]]) stop(`There is no level ${opt.level}. Pick from ${Object.keys(content.levels).join(", ")}`);
 
