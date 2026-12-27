@@ -3,6 +3,12 @@ import { networkInterfaces } from "node:os";
 
 const own = () => Object.entries(networkInterfaces()).flatMap(([name, list]) => (list ?? []).map((a) => ({ name, ...a })));
 
+/**
+ * For when friends come in from the internet through a tunnel: TUNNEL is the address they open, or 1 when you don't know it yet.
+ * A tunnel makes everybody look like the PC that runs the server, so then nobody counts as that.
+ */
+export const tunnel = process.env.TUNNEL === "0" ? "" : process.env.TUNNEL ?? "";
+
 /** The address friends on the same network should open. */
 export function lanAddress(): string | null {
   const score = (ip: string) => (ip.startsWith("192.168.") ? 3 : ip.startsWith("10.") ? 2 : /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ? 1 : 0);
@@ -16,6 +22,7 @@ export function lanAddress(): string | null {
 
 /** Is this connection coming from the PC that runs the server? */
 export function isThisPc(ip: unknown): boolean {
+  if (tunnel) return false;
   const plain = String(ip).replace(/^::ffff:/, "");
   return /^(::1$|127\.)/.test(plain) || own().some((a) => a.address === plain);
 }
@@ -24,7 +31,9 @@ export function isThisPc(ip: unknown): boolean {
 export function isOwnPage(req: IncomingMessage): boolean {
   const { origin, host } = req.headers;
   if (!origin) return true;
-  return URL.canParse(origin) && new URL(origin).host === host;
+  // Some tunnels change the host on the way.
+  return URL.canParse(origin) && (new URL(origin).host === host || new URL(origin).origin === publicUrl(0));
 }
 
-export const publicUrl = (port: number) => `http://${lanAddress() ?? "localhost"}${port === 80 ? "" : `:${port}`}`;
+/** What to send to friends. Empty behind a tunnel with an unknown address. */
+export const publicUrl = (port: number) => tunnel ? (URL.canParse(tunnel) ? new URL(tunnel).origin : "") : `http://${lanAddress() ?? "localhost"}${port === 80 ? "" : `:${port}`}`;

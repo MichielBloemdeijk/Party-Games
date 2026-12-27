@@ -102,6 +102,33 @@ test("other websites can not join or restart a game", async () => {
   expect([await socket("https://example.com"), await socket(url)]).toEqual(["closed", 101]);
 }, 40000);
 
+test("behind a tunnel nobody counts as the PC that runs the server", async () => {
+  const port = PORT - 100, there = `http://localhost:${port}`, address = "https://games.example";
+  const own = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", "crumble", "--serve"], { env: { ...process.env, GAME_PORT: String(port), NO_OPEN: "1", SAVE_DIR: join(saves, "tunnel"), TUNNEL: address }, stdio: "ignore" });
+  onTestFinished(async () => { const gone = new Promise((r) => own.once("exit", r)); own.kill(); await gone; });
+  await until(async () => { try { return !!(await (await fetch(`${there}/games`)).json()).games.crumble; } catch { return false; } });
+  expect((await (await fetch(`${there}/games`)).json()).joinUrl).toBe(address);
+  expect((await fetch(`${there}/restart/crumble`, { method: "POST", headers: { "x-party-games": "1" } })).status).toBe(403);
+  const ask = (Origin: string) => fetch(`${there}/play/crumble/matchmake/join/crumble`, { method: "POST", headers: { "Content-Type": "application/json", Origin }, body: "{}" });
+  expect([(await ask(address)).status, (await ask("https://example.com")).status]).toEqual([200, 403]);
+
+  const enter = async (uid: string) => {
+    const room = await new Client(`ws://localhost:${port}/play/crumble`).join("crumble", { name: uid, uid });
+    room.reconnection.enabled = false;
+    for (const m of ["fx", "toast"]) room.onMessage(m, () => {});
+    open.push(room);
+    await until(() => !!(room.state as any).players?.get(playerId(uid)));
+    return room;
+  };
+  const ann = await enter("ann"), bob = await enter("bob"), roles = () => ["ann", "bob"].map((n) => { const p = (bob.state as any).players.get(playerId(n)); return p && [p.host, p.owner]; });
+  expect(roles()).toEqual([[true, false], [false, false]]);
+  bob.send("claim"); await wait(300);
+  expect(roles()).toEqual([[true, false], [false, false]]);
+  // The host role goes to whoever has been here longest.
+  await ann.leave();
+  await until(() => !!roles()[1]?.[0]);
+}, 40000);
+
 test("changing the rules of a game restarts only that game", async () => {
   const crumble = await join_("crumble"), flare = await join_("flare"), file = "games/flare/rules.ts";
   await wait(300);

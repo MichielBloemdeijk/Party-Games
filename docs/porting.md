@@ -51,7 +51,7 @@ Everything uses one address. Game `<id>` is at `/play/<id>`, so a Colyseus clien
 | `enter`, `leave` | Nothing. Join the match that is going on, or go back to the menu | Everybody |
 | `match` | Any of `mode`, `level`, `botCount`, `botMode`, `botLevel`, `openAdmin`, and `start`, `restart` or `lobby` set to true | Host |
 | `content` | One change of a setting: `{op: "set", group, id, key, value}`, or `clone`, `delete`, `reset`. See `ContentOp` in `core/shared/store.ts` | Host |
-| `claim` | Nothing. Take the host role back | Whoever is on the PC of the server |
+| `claim` | Nothing. Take the host role back | Whoever is on the PC of the server. Nobody behind a [tunnel](how-it-works.md#playing-over-the-internet) |
 
 **From server to player**
 
