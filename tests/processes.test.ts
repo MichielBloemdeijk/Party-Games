@@ -207,7 +207,8 @@ test("an achievement goes from the match to the file and back to everybody, once
     await until(() => s.phase === "playing" && me().alive);
     for (let i = 0; i < 900 && s.phase === "playing"; i++) {
       const d = Math.hypot(me().x, me().y) || 1;
-      Object.assign(input.data, { mx: me().x / d || 1, my: me().y / d, dash: true });
+      // Only dash near the edge. Otherwise the fall can come when the dash is long over.
+      Object.assign(input.data, { mx: me().x / d || 1, my: me().y / d, dash: d > 10 });
       input.send();
       await wait(16);
     }
