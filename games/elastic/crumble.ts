@@ -14,6 +14,19 @@ function steps(from: number, there: (i: number) => boolean, most = Infinity): In
   return far;
 }
 
+/** How many tiles there are from one to the other in a straight line. */
+function apart(a: number, b: number): number {
+  const q = TILES[a].q - TILES[b].q, r = TILES[a].r - TILES[b].r;
+  return Math.max(Math.abs(q), Math.abs(r), Math.abs(q + r));
+}
+/** In which ring around this tile every other tile is. When you can only walk there through a wider ring it counts as that one, so whole rings always hang together. -1 = you can't walk there. */
+function ringsAround(heart: number, there: (i: number) => boolean): Int16Array {
+  const ring = new Int16Array(TILES.length).fill(-1), next: number[][] = [[heart]];
+  ring[heart] = 0;
+  for (let k = 0; k < next.length; k++) for (const i of next[k] ?? []) for (const n of TILES[i].neighbors) if (ring[n] < 0 && there(n)) { ring[n] = Math.max(k, apart(n, heart)); (next[ring[n]] ??= []).push(n); }
+  return ring;
+}
+
 /** This many whole rings around a hole always stay. Two is hard, because you can fall off both sides, and that is on purpose. */
 const KEEP = 2;
 
@@ -27,15 +40,17 @@ function middleHole(there: (i: number) => boolean): number[] {
 
 /**
  * The order in which a floor breaks, for any shape of level. Every level has a heart: the place with the most floor around it.
- * What is the longest walk from there goes first, so what is left always hangs together. On a disc that is ring by ring to
- * the middle. A level with a hole in the middle keeps it: whole rings break from the outside, so what is left is as wide on every side.
+ * Whole rings around it break, from the outside, and what is left always hangs together. Every level stays itself until the end:
+ * a disc stays round, a level with a hole in the middle stays a ring, and one with gaps keeps some of them.
  */
 export class Crumble {
   /** Tiles that stay longest first. */
   readonly order: number[];
   private rank = new Int16Array(TILES.length).fill(-1);
-  /** Only with a hole in the middle: how many tiles there are in the first ring around it, in the first two, and so on. */
+  /** How many tiles there are in the first ring around the heart or the hole, in the first two, and so on. */
   private rings: number[] = [];
+  /** This many rings stay at least, so that you can still see which level it is. */
+  private keep = KEEP;
   /** How far the hole in the middle reaches from the middle of the map. 0 without one. */
   readonly hole: number = 0;
 
@@ -55,24 +70,25 @@ export class Crumble {
     const room = floor.map((i) => steps(i, there, 2).reduce((n, d) => n + +(d >= 0), 0)), most = Math.max(...room);
     // The closest to the middle of the map. Several places can be just as good, and then it is a surprise.
     const out = (i: number) => Math.hypot(TILES[i].x, TILES[i].y), wide = floor.filter((_, k) => room[k] === most), nearest = Math.min(...wide.map(out)), hearts = wide.filter((i) => out(i) < nearest + 0.01);
-    const heart = hearts.length > 1 ? hearts[Math.floor(rng() * hearts.length)] : hearts[0], far = steps(heart, there);
-    const walk = (i: number) => (far[i] < 0 ? Infinity : far[i]), line = (i: number) => Math.hypot(TILES[i].x - TILES[heart].x, TILES[i].y - TILES[heart].y);
-    this.order = floor.sort((a, b) => (walk(a) === walk(b) ? line(a) - line(b) || a - b : walk(a) - walk(b)));
-    this.order.forEach((i, k) => { this.rank[i] = k; });
+    const heart = hearts.length > 1 ? hearts[Math.floor(rng() * hearts.length)] : hearts[0], ring = ringsAround(heart, there);
+    const away = (i: number) => (ring[i] < 0 ? Infinity : ring[i]), line = (i: number) => Math.hypot(TILES[i].x - TILES[heart].x, TILES[i].y - TILES[heart].y);
+    this.order = floor.sort((a, b) => (away(a) === away(b) ? line(a) - line(b) || a - b : away(a) - away(b)));
+    this.order.forEach((i, k) => { this.rank[i] = k; if (ring[i] >= 0) this.rings[ring[i]] = k + 1; });
+    for (let k = 0; k < this.rings.length; k++) this.rings[k] ??= this.rings[k - 1];
+    // A level with gaps stops one ring after the first gap, so that petals stay petals and ruins stay ruins.
+    const gap = this.rings.findIndex((n, k) => n < inDisc(k + 1));
+    this.keep = gap < 0 ? 1 : Math.min(gap + 2, this.rings.length);
   }
 
-  /** How many tiles are left this many seconds into the round. Every step takes about as much as one ring of a disc of the same size, and more stays for more players. */
+  /** How many tiles are left this many seconds into the round. Always whole rings, and every step takes about one ring of a disc of the same size. More stays for more players. */
   left(time: number, mode: ModeDef, players: number): number {
-    const all = this.order.length;
+    const all = this.order.length, least = mode.floorLeft;
     if (mode.crumbleAfter <= 0 || time < mode.crumbleAfter) return all;
-    const taken = 1 + Math.floor((time - mode.crumbleAfter) / mode.crumbleEvery), rings = 0.5 + Math.sqrt(0.25 + (all - 1) / 3);
-    const disc = (least: number) => Math.min(all, Math.max(least, Math.round(inDisc(Math.max(1, rings - taken)))));
-    const enough = Math.round(mode.floorLeft * Math.max(1, players / 8));
-    if (!this.rings.length) return disc(enough);
-    // The same steps, but to a ring instead of a disc, and always the nearest number of whole rings.
-    const stay = this.rings.filter((n, k) => n >= enough && k >= KEEP - 1), least = mode.floorLeft;
+    const enough = least * Math.max(1, players / 8), stay = this.rings.filter((n, k) => n >= Math.round(enough) && k >= this.keep - 1);
     if (!stay.length || all <= least) return all;
-    const goal = stay[0] + ((all - stay[0]) * (disc(least) - least)) / (all - least);
+    const taken = 1 + Math.floor((time - mode.crumbleAfter) / mode.crumbleEvery), rings = 0.5 + Math.sqrt(0.25 + (all - 1) / 3);
+    const disc = Math.min(all, Math.max(least, Math.round(inDisc(Math.max(1, rings - taken)))));
+    const goal = stay[0] + ((all - stay[0]) * (disc - least)) / (all - least);
     return stay.reduce((a, b) => (Math.abs(b - goal) <= Math.abs(a - goal) ? b : a));
   }
   /** Is this tile still there by then, as far as the breaking floor goes? */

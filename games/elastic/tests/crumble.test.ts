@@ -50,6 +50,19 @@ describe("the breaking floor", () => {
       }
     }
   });
+  test("every level stays itself until the end, and ends the same on all sides", () => {
+    const end = (id: string, players: number) => { const c = new Crumble(buildFloor(levels[id]), rngFrom(1)); return c.order.slice(0, c.left(75, mode, players)); };
+    expect(["disc", "donut", "petals", "ruins"].map((id) => [8, 9, 10, 12].map((players) => end(id, players).length))).toEqual([[19, 37, 37, 37], [42, 42, 42, 42], [49, 49, 49, 49], [55, 55, 55, 55]]);
+    // A turn of 60 degrees changes nothing.
+    const place = (q: number, r: number) => `${q},${r}`;
+    for (const id of ["disc", "donut", "petals"]) for (const players of [8, 12]) {
+      const kept = end(id, players), there = new Set(kept.map((i) => place(tiles[i].q, tiles[i].r)));
+      expect(kept.every((i) => there.has(place(-tiles[i].r, tiles[i].q + tiles[i].r)))).toBe(true);
+    }
+    // Four rings around the middle without the lines between the petals, and as many around the heart of the ruins without its holes.
+    expect(end("petals", 8).every((i) => tiles[i].ring <= 4)).toBe(true);
+    expect(end("ruins", 8).length).toBeLessThan(61);
+  });
   test("only a real hole in the middle counts", () => {
     const hole = (level: Partial<LevelDef>) => new Crumble(buildFloor({ ...levels.disc, ...level }), rngFrom(1)).hole > 0;
     expect(Object.entries(levels).filter(([, l]) => hole(l)).map(([id]) => id)).toEqual(["donut"]);
