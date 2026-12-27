@@ -25,15 +25,22 @@ export class Pictures {
     sun.position.set(3, 6, 5);
     this.scene.add(new THREE.HemisphereLight("#f0f4ff", "#b7a9c8", 2.4), sun);
   }
-  private get(key: string, make: () => THREE.Object3D): HTMLCanvasElement {
+  private prepare(key: string, make: () => THREE.Object3D): HTMLCanvasElement {
     let c = this.made.get(key);
     if (!c) { c = el("canvas", { width: SIZE, height: SIZE }); this.made.set(key, c); this.queue.push({ c, make }); }
+    return c;
+  }
+  private get(key: string, make: () => THREE.Object3D): HTMLCanvasElement {
+    return this.copy(this.prepare(key, make));
+  }
+  private copy(src: HTMLCanvasElement): HTMLCanvasElement {
     // A canvas can only be in one place, so everybody gets a copy that is filled in when it is ready.
-    const copy = el("canvas", { width: SIZE, height: SIZE, className: "pic" }), src = c, fill = () => { if (this.queue.some((q) => q.c === src)) { if (copy.isConnected || performance.now() < until) requestAnimationFrame(fill); } else copy.getContext("2d")!.drawImage(src, 0, 0); }, until = performance.now() + 4000;
+    const copy = el("canvas", { width: SIZE, height: SIZE, className: "pic" }), fill = () => { if (this.queue.some((q) => q.c === src)) { if (copy.isConnected || performance.now() < until) requestAnimationFrame(fill); } else copy.getContext("2d")!.drawImage(src, 0, 0); }, until = performance.now() + 4000;
     fill();
     return copy;
   }
-  part(id: PartId, gold = false): HTMLCanvasElement { return this.get(`part ${id} ${gold}`, () => (PIECES[id] && id !== "plank" ? pieceView({ what: id, out: false, color: 0, look: gold ? 3 : 0, on: false }, gold ? GOLD : "#ff8a5b", gold ? [id] : []).obj : part(id, gold ? GOLD : "#ff8a5b"))); }
+  part(id: PartId, gold = false): HTMLCanvasElement { return this.copy(this.preparePart(id, gold)); }
+  preparePart(id: PartId, gold: boolean): HTMLCanvasElement { return this.prepare(`part ${id} ${gold}`, () => (PIECES[id] && id !== "plank" ? pieceView({ what: id, out: false, color: 0, look: gold ? 3 : 0, on: false }, gold ? GOLD : "#ff8a5b", gold ? [id] : []).obj : part(id, gold ? GOLD : "#ff8a5b"))); }
   piece(what: string): HTMLCanvasElement { return this.get(`piece ${what}`, () => pieceView({ what, out: false, color: 0, look: 0, on: false }, "#ff8a5b").obj); }
   /** A row of bags or crates, or nothing while there are no models. */
   loot(what: "lootbag" | "lootbox", ...colors: string[]): HTMLElement[] { return SHAPES.ready ? [el("div", { className: "loot" }, ...colors.map((c) => this.get(`${what}${c}`, () => toy(what, c)!)))] : []; }

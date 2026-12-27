@@ -5,8 +5,9 @@ import { whyNot, whyStay } from "../build.ts";
 import { nameOf } from "../crates.ts";
 import { GAP, GRID } from "../deck.ts";
 import { NOTE_LENGTH, HOME, homeAt } from "../home.ts";
-import { C, PARTS, PART_IDS, partOf, type PartId } from "../parts.ts";
+import { C, PARTS, PART_IDS, isPart, partOf, type PartId } from "../parts.ts";
 import type { Player, Prize } from "../schema.ts";
+import { aboard, finds } from "./finds.ts";
 import { colorOfHome } from "./home.ts";
 import { colorOfRoom } from "./hull.ts";
 import { modern } from "./models.ts";
@@ -25,6 +26,9 @@ export class Panels {
   private root = document.getElementById("panel")!;
   private key = "";
   private part: PartId | "" = "";
+  private find: PartId | "" = "";
+  private pending: PartId | "" = "";
+  private found = -1;
   /** The square where the next part goes, chosen with a plus on a wall. */
   private spot: { x: number; y: number } | null = null;
   private room = "";
@@ -38,19 +42,30 @@ export class Panels {
   }
   /** Opens the plan to fill one square. */
   fill(x: number, y: number): void { this.tools.set("plan"); this.spot = { x, y }; this.part = ""; this.room = ""; }
-  leave(): void { this.letter = { text: "", art: 0 }; this.spot = null; this.part = ""; this.room = ""; this.card = ""; this.key = ""; }
+  leave(): void { this.find = ""; this.letter = { text: "", art: 0 }; this.spot = null; this.part = ""; this.room = ""; this.card = ""; this.key = ""; }
 
   update(visible: boolean): void {
     const { state, me } = this.desk, mode = this.tools.mode, open = this.tools.paper, ship = state.ships.get(me);
+    // A wall plus always opens the full shelf. A new crate gets the next ordinary visit to Plan.
+    if (ship && !state.show.step && this.found !== state.found.size) {
+      this.found = state.found.size;
+      this.pending = finds(state, me).find((id) => !state.shared.includes(id) && !aboard(ship, id)) ?? "";
+    }
+    if (mode === "plan" && this.pending && !this.spot && !this.key) {
+      this.find = this.pending;
+      this.pending = "";
+    }
+    this.root.classList.toggle("prize", !!this.pending);
     this.landing(visible && !this.tools.free);
     this.root.hidden = !open;
     if (!open || !ship) { this.key = ""; return; }
-    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", [...ship.rooms.values()].map((r) => this.riders(r.x, r.y).map((p) => p.color).join("")).join(), this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
+    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", this.find, this.find && partOf(this.find).kind === "seat" && aboard(ship, this.find), ship.pieces.size, [...ship.rooms.values()].map((r) => this.riders(r.x, r.y).map((p) => p.color).join("")).join(), this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
     if (key === this.key) return;
     const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", onclick: () => this.tools.set("") }, "✕");
     const offset = this.key ? this.root.querySelector(".strip")?.scrollLeft : 0;
     this.key = key;
     this.root.classList.toggle("post", mode === "mail");
+    this.root.classList.toggle("finds", !!this.find);
     this.root.replaceChildren(close, ...(mode === "ships" ? this.ships() : mode === "mail" ? this.mail() : this.plan()));
     this.root.scrollTop = old;
     const strip = this.root.querySelector(".strip");
@@ -174,21 +189,52 @@ export class Panels {
     if (!mine) kids.push(...inbox);
     return kids;
   }
+  private chooseFind(id: PartId | ""): void {
+    this.find = id;
+    this.room = this.part = "";
+    this.spot = null;
+    this.root.scrollTop = 0;
+    tune(id ? [523, 784] : [523, 392], 0.06);
+  }
+
   private plan(): Node[] {
     const { state, me } = this.desk, ship = state.ships.get(me)!, R = this.desk.content().world.main, rooms = [...ship.rooms], grid = el("div", { className: "grid" }), chosen = ship.rooms.get(this.room);
+    const mine = finds(state, me), prize = this.find, installed = prize && aboard(ship, prize);
+    const swap = prize && partOf(prize).kind === "seat", part = prize || this.part;
+    let blocked = "There are no free squares. Fold up a room first.";
     for (let y = GRID; y >= -GRID; y--) for (let x = GRID; x >= -GRID; x--) {
-      const hit = rooms.find(([, r]) => r.x === x && r.y === y), near = rooms.some(([, r]) => Math.abs(r.x - x) + Math.abs(r.y - y) === 1), may = !hit && (chosen ? !whyStay(ship, chosen, x, y) : near && (!this.part || !whyNot(ship, this.part, x, y, R))), here = this.spot?.x === x && this.spot.y === y;
-      const b = el("button", { className: `${hit ? "room" : may ? "free" : "none"}${here || (hit && hit[0] === this.room) ? " on" : ""}`, disabled: !hit && !may, ariaLabel: hit ? partName(hit[1].part) : chosen ? "Move it here" : "Free place", onclick: () => {
-        if (hit) { this.room = this.room === hit[0] ? "" : hit[0]; this.spot = null; }
+      const hit = rooms.find(([, r]) => r.x === x && r.y === y), near = rooms.some(([, r]) => Math.abs(r.x - x) + Math.abs(r.y - y) === 1);
+      const why = !hit && near && part && !installed ? whyNot(ship, part, x, y, R) : "";
+      if (!hit && near) blocked = why;
+      const may = !hit && !installed && !swap && (chosen ? !whyStay(ship, chosen, x, y) : near && !why);
+      const here = hit ? (prize ? hit[1].part === prize && !hit[1].owner : hit[0] === this.room) : this.spot?.x === x && this.spot.y === y;
+      const b = el("button", { className: `${hit ? "room" : may ? "free" : "none"}${here ? " on" : ""}`, disabled: hit ? !!prize : !may, ariaLabel: hit ? partName(hit[1].part) : chosen ? "Move it here" : "Free place", onclick: () => {
+        if (prize) this.desk.order({ k: "add", part: prize, x, y });
+        else if (hit) { this.room = this.room === hit[0] ? "" : hit[0]; this.spot = null; }
         else if (chosen) this.move(chosen, x, y);
         else if (this.part) { this.desk.order({ k: "add", part: this.part, x, y }); this.part = ""; } else { this.spot = here ? null : { x, y }; this.room = ""; }
-      } }, ...(hit ? [this.pics.part(hit[1].part as PartId)] : may ? ["+"] : []));
+      } }, ...(hit ? [this.pics.part(hit[1].part as PartId, state.found.get(hit[1].part) === me)] : may ? ["+"] : []));
       if (hit) {
         b.style.background = colorOfRoom(hit[1]);
         const who = this.riders(x, y);
         if (who.length) b.append(el("span", { className: "who" }, ...who.slice(0, 6).map((p) => { const i = el("i"); i.style.background = colorOf(p); return i; })));
       }
       grid.append(b);
+    }
+    const tabs = el("div", { className: "row plan-tabs" },
+      el("button", { className: prize ? "on" : "", ariaPressed: String(!!prize), onclick: () => { if (!prize) this.chooseFind(mine[0]); } }, "Your finds"),
+      el("button", { className: prize ? "" : "on", ariaPressed: String(!prize), onclick: () => { if (prize) this.chooseFind(""); } }, "All parts"));
+    if (prize) {
+      const strip = el("div", { className: "strip" }, ...mine.map((id) => el("button", {
+        className: id === prize ? "on" : "", ariaPressed: String(id === prize), ariaLabel: partName(id), title: partName(id), onclick: () => this.chooseFind(id),
+      }, this.pics.part(id, true), ...(aboard(ship, id) ? [el("span", {}, "✓")] : []))));
+      const action = installed ? el("div", { className: "row" }, el("strong", {}, "✓ On your ship"), el("button", { onclick: () => this.tools.set("") }, "Done"))
+        : swap ? el("button", { className: "go", onclick: () => this.desk.order({ k: "add", part: prize, x: 0, y: 0 }) }, "Swap your seat")
+        : el("strong", {}, blocked ? `${blocked} See All parts.` : "Tap a + to add it to your ship");
+      return [tabs, el("div", { className: "fit" }, grid, el("div", { className: "pick-find" },
+        el("div", { className: "feature" }, el("div", { className: "shine" }, this.pics.part(prize, true)),
+          el("div", {}, el("h2", {}, partName(prize)), el("p", {}, partOf(prize).about))),
+        ...(mine.length > 1 ? [strip] : []), action))];
     }
     const shelf = el("div", { className: "shelf" }, ...PART_IDS.map((id) => {
       const may = this.desk.may(id), finder = state.found.get(id), b = el("button", { className: this.part === id ? "on" : "", disabled: !may, title: may ? partOf(id).about : "Comes out of a crate", onclick: () => {
@@ -202,7 +248,7 @@ export class Panels {
     const line = this.part ? `Now tap a free square for the ${PARTS[this.part].name.toLowerCase()}.` : this.spot ? "Now tap a part." : chosen ? `Tap a free square, and the giant glove puts the ${partName(chosen.part).toLowerCase()} there. With everybody in it.` : "Tap a part, then a free square. That is all.";
     const act = (text: string, onclick: () => void) => el("button", { onclick }, text);
     return [
-      el("h2", {}, "Floor plan"), el("p", {}, line),
+      mine.length ? tabs : el("h2", {}, "Floor plan"), el("p", {}, line),
       el("div", { className: "two" },
         el("div", {}, grid, el("p", { className: "front" }, "The front is at the top"),
           el("div", { className: "row" }, ...(chosen ? [act(`${chosen.owner ? "Give back" : "Fold up"}: ${partName(chosen.part)}`, () => { this.desk.order({ k: "remove", x: chosen.x, y: chosen.y }); this.room = ""; })] : []), act("Undo", () => this.desk.order({ k: "back" })), act("SHAKE", () => this.desk.order({ k: "shake" }))),
@@ -249,7 +295,22 @@ export class ShowView {
         el("div", { className: "others" }, ...others.map((id) => el("p", {}, el("b", {}, name(id)), " got ", prizes.filter((p) => p.id === id).map((p) => (p.kind === "stickers" ? `${p.what.split(",").length} stickers` : p.kind === "gold" ? `gold for the ${nameOf(p).toLowerCase()}` : nameOf(p) || "nothing new")).join(" and "), "."))));
     } else if (s.step === "crate") {
       const mine = s.who === me, open = prizes.length > 0;
-      kids.push(...(open ? [] : this.pics.loot("lootbox", "#ff8a5b")), el("h2", {}, open ? `${name(s.who)} found the ${nameOf(prizes[0]).toLowerCase()}!` : s.n ? `Crate ${s.n} is for ${mine ? "you" : name(s.who)}` : `This crate waited for ${mine ? "you" : name(s.who)}`), el("p", {}, open ? "From the next session everybody can use it. Only the finder has it in gold." : mine ? "Pick one of these three." : `${name(s.who)} picks one of three.`),
+      const prize = prizes[0];
+      if (prize?.kind === "part") {
+        const part = prize.what as PartId, shared = this.desk.content().world.main.shareNow;
+        const hint = mine ? (shared ? "Open Plan after the crates. Only yours is gold." : "Open Plan after the crates. Friends can build it next session.")
+          : shared ? "You can build one too. Only the finder gets gold." : "You can build one next session. Only the finder gets gold.";
+        kids.push(el("div", { className: "reveal" },
+          el("div", { className: "shine" }, this.pics.part(part, true)),
+          el("div", {}, el("strong", {}, mine ? "Yours in gold" : `${name(s.who)} found it in gold`),
+            el("h2", {}, partName(part)), el("p", {}, partOf(part).about),
+            el("small", {}, hint))));
+        // The reveal gives us time to draw the plan, still only one picture per frame.
+        const ship = state.ships.get(me);
+        if (mine && ship) for (const room of ship.rooms.values()) {
+          if (isPart(room.part)) this.pics.preparePart(room.part, state.found.get(room.part) === me);
+        }
+      } else kids.push(...(open ? [] : this.pics.loot("lootbox", "#ff8a5b")), el("h2", {}, open ? `A crate for ${mine ? "you" : name(s.who)}` : s.n ? `Crate ${s.n} is for ${mine ? "you" : name(s.who)}` : `This crate waited for ${mine ? "you" : name(s.who)}`), el("p", {}, open ? "All the rare parts have been found." : mine ? "Pick one of these three." : `${name(s.who)} picks one of three.`),
         el("div", { className: "cards" }, ...(open ? prizes.map((p) => this.card(p, 0)) : [...s.options].map((id, n) => { const b = el("button", { className: "card pick", disabled: !mine, onclick: () => this.desk.order({ k: "pick", n }) }, el("div", { className: "in" }, this.pics.part(id as PartId, true)), el("b", {}, partName(id)), el("small", {}, partOf(id).about)); b.style.animationDelay = `${n * 0.2}s`; return b; }))));
       if (open) tune([392, 523, 659, 784]);
     } else kids.push(...this.pics.loot("lootbox", "#ff8a5b"), el("h2", {}, "A crate for everybody who had none"), el("div", { className: "cards" }, ...prizes.map((p, i) => { const c = this.card(p, i * 0.5, prizes.length > 4); c.prepend(el("em", {}, name(p.id))); return c; })));

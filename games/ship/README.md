@@ -46,6 +46,8 @@ A ship always keeps its seat, an engine, four rooms, and every room that others 
 
 **Bags and crates.** After every chapter of the war they open by themselves, once everybody is there or twelve seconds after the first one came. Without a war the host opens them with a button in the menu. Everybody gets two bags, and there are four crates with rare parts. Whoever found a part has it in gold, and the others can use it from the next session. Whoever is not there finds their bags and crates later.
 
+After the crates, **Plan** lights up if you have a new part to try. Open it and tap a **+** to add the room or engine. A new seat has a **Swap your seat** button instead. **Your finds** keeps all your crate parts, with a tick on the ones aboard. For the full floor plan, including Undo, choose **All parts**.
+
 **Rare parts** only come out of crates. The phone box calls a friend, who steps out of it when they pick up (P). The photo booth and the photocopier make stickers. The cannon fires whoever stands in front of it into another ship, or else you, and the washing machine gives you the colour of somebody else for two minutes. The garden gnome only moves when nobody looks. In the bouncy castle the floor and the walls throw you back, and the rope throws everybody at once. The fridge always has a cake with the face of whoever came last in the newest chapter. The cuckoo clock shouts the name of somebody who is not there yet. The inflatable crocodile goes flat while you sit on it, and can be pumped up until it bangs. There are also a fish tank, a bottle of shaken soda, a piano and a chicken coop.
 
 ## Two games with your ship
