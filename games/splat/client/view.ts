@@ -3,6 +3,7 @@ import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
+import { Looks } from "../../../core/client/looks/index.ts";
 import { ModernBody, buildGun } from "../../../core/client/models.ts";
 import { fieldOf, type Field } from "../level.ts";
 import { TALL, bodyOf, bunkerSolid, eyeOf, placedSolids, tallness, type BunkerSolid } from "../move.ts";
@@ -30,6 +31,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Draws the 3D game. It only reads game state and never changes it. In Three.js y is up, so game (x, y, z) becomes (x, z, y). */
 export class PaintView {
   readonly renderer: THREE.WebGLRenderer;
+  readonly looks: Looks;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(80, 1, 0.05, 400);
   readonly fx: Effects;
@@ -91,6 +93,7 @@ export class PaintView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
+    this.looks = new Looks(this.renderer);
     this.renderer.autoClear = false;
     this.renderer.shadowMap.enabled = !software;
     this.renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
@@ -204,10 +207,13 @@ export class PaintView {
     // For a moment after the blast, time almost stands still.
     this.fx.update(this.stage === "blast" && state.nukeT - content.streaks.main.nukeDelay < 0.5 ? dt * 0.15 : dt);
 
+    const hands = first && !this.scoped, mine = self?.alive && !overview && !cut ? pos(me, self) : null;
+    this.looks.use("splat");
+    if (hands) this.drawHands(self, content, look, dt);
+    if (this.looks.render(this.scene, this.camera, { me: mine && { x: mine.x, y: mine.z + 1, z: mine.y, aim: mine.aim }, sky: level.skyColor, hide: [this.sky] }, hands ? [this.hands, this.handCam] : null)) return;
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    if (first && !this.scoped) {
-      this.drawHands(self, content, look, dt);
+    if (hands) {
       this.renderer.clearDepth();
       this.renderer.render(this.hands, this.handCam);
     }

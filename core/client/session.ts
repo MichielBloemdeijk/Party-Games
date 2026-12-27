@@ -10,6 +10,7 @@ import { teams } from "./character.ts";
 import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
+import { followLooks } from "./looks/picked.ts";
 import { playerCode, save, saved } from "./player.ts";
 
 export { save, saved };
@@ -102,7 +103,7 @@ export class Session<S extends object, C extends object> {
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
     // Name, skin and colour are the same in all games. Classes differ, so each game remembers its own.
-    const room = await connect(game);
+    const [room] = await Promise.all([connect(game), followLooks()]);
     // Coming back by ourselves is simpler than resuming the old connection, and also works after a restart of the server.
     room.reconnection.enabled = false;
     let over = false;
@@ -148,6 +149,8 @@ export class Session<S extends object, C extends object> {
     isHost: this.isHost,
     edit: (op: ContentOp) => this.room.send("content", op),
     match: this.actions.match,
+    /** The name to pick a look for. Every minigame has its own. */
+    look: () => (this.modes[this.any.mode] as { game?: string } | undefined)?.game ? `${this.game}/${this.any.mode}` : this.game,
   };
 
   /** Call every frame, before drawing. Returns false as long as the game has not arrived yet. */
