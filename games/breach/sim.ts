@@ -4,6 +4,7 @@ import { botThink, newBrain, type Brain } from "./bots.ts";
 import { BLOCKS, CELL, buildCave, built, isBuilt, isSafe, passable, teamOf, type Cave } from "./cave.ts";
 import { defaultContent } from "./library.ts";
 import { RADIUS, stepPlayer, type MoveWorld } from "./move.ts";
+import { crack, lode, schedule, type Happening } from "./events.ts";
 import { addTo, offer, pileOf } from "./forge.ts";
 import { Arrow, Bomb, BreachState, Player, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "./schema.ts";
 import { GEAR, KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind } from "./spec.ts";
@@ -12,6 +13,8 @@ interface Meta extends MatchMeta {
   swing: number; bow: number; throw: number; sting: number;
   /** Seconds since the last damage. */
   calm: number;
+  /** Who pushed them last, and for how long that still counts when they end up in a hazard. */
+  pusher: string; pushed: number;
   act: number;
   /** Which clan's map this player has, 0 = none yet. */
   has: number;
@@ -30,6 +33,10 @@ export class BreachSim extends Match<Player, Content, Meta> {
   /** What each clan knows of the map. Bots may only use this. */
   known: Uint8Array[] = [];
   private dirty = new Set<number>();
+  /** What is still going to happen before the wall falls. */
+  happenings: Happening[] = [];
+  /** Veins that appeared. Their clan sees them from anywhere. */
+  readonly bare = new Set<number>();
   /** Seconds left of a look over the wall, by clan. */
   peeking = [0, 0, 0, 0, 0];
   private builders = new Map<number, string>();
@@ -57,7 +64,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   protected newMeta(cls: string, _bot: boolean): Meta {
-    return { respawnIn: 0, nextClass: cls, swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, act: 0, has: 0, brain: newBrain(this.rng) };
+    return { respawnIn: 0, nextClass: cls, swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0, act: 0, has: 0, brain: newBrain(this.rng) };
   }
   /** Still in the round? Whoever is down comes back as long as the core stands. */
   active(p: Player): boolean { return p.inGame && (p.alive || this.state.cores[p.team] > 0); }
@@ -80,6 +87,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
     s.arrows.clear(); s.bombs.clear();
     s.open = false;
     s.safe = 1;
+    this.bare.clear();
+    this.happenings = schedule(this.rules.events, this.mode.prepare, this.rng);
     this.peeking.fill(0);
     this.alarmed.fill(0);
     for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
@@ -99,8 +108,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private seen(team: number, i: number): number {
     const { land, w } = this.cave, c = this.cells[i];
     if (land[i] && land[i] !== team && !this.state.open && this.peeking[team] <= 0) return CELL.UNKNOWN;
-    if (c < CELL.STONE || c > CELL.GEM) return c;
-    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const n = this.cells[i + dy * w + dx]; if (n === CELL.FLOOR || n >= 16) return c; }
+    if (c < CELL.STONE || c > CELL.GEM || this.bare.has(i)) return c;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const n = this.cells[i + dy * w + dx]; if (n === CELL.FLOOR || n === CELL.HAZARD || n >= 16) return c; }
     return CELL.DIRT;
   }
   private set(i: number, c: number): void {
@@ -137,7 +146,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
   /** Hits a block. `by` gets what is in it. Returns whether there was something to hit. */
   private hitCell(i: number, damage: number, by: string): boolean {
     const c = this.cells[i], x = i % this.cave.w + 0.5, y = Math.floor(i / this.cave.w) + 0.5, p = this.state.players.get(by), owner = teamOf(c);
-    if (c === CELL.FLOOR || (owner && owner === p?.team)) return false;
+    if (c === CELL.FLOOR || c === CELL.HAZARD || (owner && owner === p?.team)) return false;
     if (c === CELL.WALL || c === CELL.BEDROCK || isBuilt(c, "forge")) { this.show({ k: "clink", x, y }, x, y); return true; }
     if (isBuilt(c, "core")) { this.hitCore(owner, damage, x, y); return true; }
     this.health[i] -= damage;
@@ -151,7 +160,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.show({ k: "gone", i, was: c, id: by }, x, y);
     const loot = this.content.blocks[BLOCKS[c]];
     if (loot && p) for (const m of MATERIALS) addTo(this.content, this.state, p, m, loot[m]);
-    this.set(i, CELL.FLOOR);
+    this.set(i, isBuilt(c, "bridge") ? CELL.HAZARD : CELL.FLOOR);
     this.builders.delete(i); this.turrets.delete(i);
     return true;
   }
@@ -173,12 +182,12 @@ export class BreachSim extends Match<Player, Content, Meta> {
     const p = this.state.players.get(id), m = this.meta.get(id);
     if (!p || !m) return;
     // Next to the core, each in another spot.
-    const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 0][Math.floor(n / 3) % 4]), left = at.x > this.cave.w / 2;
+    const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 2.2, 3.2][Math.floor(n / 3) % 5]), left = at.x > this.cave.w / 2;
     Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, alive: true });
-    Object.assign(m, { swing: 0, bow: 0, throw: 0, sting: 0, calm: 99 });
+    Object.assign(m, { swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0 });
   }
   private worldFor(p: Player): MoveWorld {
-    return { rules: this.rules, frozen: this.state.phase === "lobby" || this.state.phase === "countdown", solid: (x, y) => !passable(this.at(x, y), p.team) };
+    return { rules: this.rules, frozen: this.state.phase === "lobby" || this.state.phase === "countdown", solid: (x, y) => !passable(this.at(x, y), p.team), hazard: (x, y) => this.at(x, y) === CELL.HAZARD };
   }
 
   apply(id: string, cmd: Command, dt: number): void {
@@ -216,7 +225,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
     // First straight ahead, and then next to that, as wide as the dwarf. So you never dig a tunnel that you don't fit in.
     for (const side of [0, RADIUS * 0.9, -RADIUS * 0.9]) for (let d = 0.1; d <= R.swingReach; d += 0.1) {
       const x = Math.floor(p.x + ax * d - ay * side), y = Math.floor(p.y + ay * d + ax * side), c = this.at(x, y);
-      if (c === CELL.FLOOR || teamOf(c) === p.team) continue;
+      // Only a bomb breaks a bridge, or you would lose the one you fight on.
+      if (c === CELL.FLOOR || c === CELL.HAZARD || isBuilt(c, "bridge") || teamOf(c) === p.team) continue;
       if (this.hitCell(y * this.cave.w + x, this.power("pick", p.pick), id)) return;
     }
   }
@@ -259,6 +269,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     if (!p?.alive || !m || this.state.phase !== "playing") return;
     p.hp -= damage * (1 - Math.min(0.95, this.power("armour", p.armour)));
     p.vx += kx; p.vy += ky;
+    if (kx || ky) { m.pusher = by; m.pushed = 3; }
     m.calm = 0;
     this.show({ k: "hit", id, x: p.x, y: p.y, by }, p.x, p.y);
     if (p.hp > 0) return;
@@ -294,7 +305,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     }
     const x = Math.floor(tx), y = Math.floor(ty);
     if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > R.buildReach) return "Too far away";
-    if (this.at(x, y) !== CELL.FLOOR) return "There is no room there";
+    if (this.at(x, y) !== CELL.FLOOR && !(kind === "barricade" && this.at(x, y) === CELL.HAZARD)) return "There is no room there";
     for (const o of this.state.players.values()) if (o.alive && !this.sameTeam(o, p) && Math.abs(o.x - x - 0.5) < 0.5 + RADIUS && Math.abs(o.y - y - 0.5) < 0.5 + RADIUS) return "Somebody is standing there";
     return "";
   }
@@ -307,7 +318,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
     else if (kind === "bomb") p.bombs++;
     else if (kind === "peek") { this.peeking[p.team] = good.power; this.lookAgain(); this.toTeam(p.team, { k: "peek", team: p.team }); }
     else if (isBuild(kind)) {
-      this.set(i, built(p.team, kind as Build));
+      // A barricade over a hazard is a bridge, for everybody.
+      this.set(i, built(p.team, this.cells[i] === CELL.HAZARD ? "bridge" : kind as Build));
       this.builders.set(i, id);
       if (kind === "turret") this.turrets.set(i, 0);
       this.show({ k: "built", i }, tx, ty);
@@ -334,6 +346,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
       this.alarmed[t] -= dt;
       if (this.peeking[t] > 0 && (this.peeking[t] -= dt) <= 0) this.lookAgain();
     }
+    while (!s.open && this.happenings.length && s.timer >= this.happenings[0].at) this.happen(this.happenings.shift()!.what);
     if (!s.open && s.timer >= mode.prepare) {
       s.open = true;
       for (const i of this.cave.wall) this.set(i, this.cave.chests.includes(i) ? CELL.CHEST : CELL.FLOOR);
@@ -362,12 +375,20 @@ export class BreachSim extends Match<Player, Content, Meta> {
       if (!p.alive) { if (s.cores[p.team] > 0 && (p.back -= dt) <= 0) this.spawn(id); continue; }
       m.calm += dt;
       m.sting -= dt;
+      m.pushed -= dt;
       if (m.calm > R.healAfter && p.hp < R.health) p.hp = Math.min(R.health, p.hp + R.healing * dt);
       const i = Math.floor(p.y) * this.cave.w + Math.floor(p.x);
       if (m.sting <= 0 && isBuilt(this.cells[i], "spikes") && teamOf(this.cells[i]) !== p.team) {
         m.sting = R.spikeTime;
         this.hurt(id, goodOf(this.content, "spikes")?.power ?? 0, this.builders.get(i) ?? "");
         this.hitCell(i, 1, id);
+      }
+      // A dash takes you over it. Whoever pushed you in gets the knockout.
+      if (this.cells[i] === CELL.HAZARD && p.dashT <= 0) {
+        p.hp -= R.hazardDamage * dt;
+        m.calm = 0;
+        if (m.sting <= 0) { m.sting = 0.3; this.show({ k: "burn", id, x: p.x, y: p.y }, p.x, p.y); }
+        if (p.hp <= 0) this.hurt(id, 1, m.pushed > 0 ? m.pusher : "");
       }
       if (late > 0 && p.alive && !isSafe(p.x, p.y, this.cave.w, this.cave.h, s.safe)) {
         p.hp -= R.caveDamage * dt;
@@ -381,6 +402,16 @@ export class BreachSim extends Match<Player, Content, Meta> {
       const left = (this.fuses.get(id) ?? 0) - dt;
       this.fuses.set(id, left);
       if (left <= 0) { s.bombs.delete(id); this.fuses.delete(id); this.explode(b); }
+    }
+  }
+  /** Something happens in the same place on the land of every clan. Each clan only hears about its own. */
+  private happen(what: Happening["what"]): void {
+    const { cave, cells } = this, lands = cave.h > cave.lh ? 4 : 2, spots = what === "quake" ? crack(cave, this.rng) : lode(cave, cells, this.rng);
+    if (!spots.length) return;
+    for (let t = 1; t <= lands; t++) {
+      const at = spots.map(([x, y]) => cave.index(t, x, y)).filter((i) => cells[i] >= CELL.DIRT && cells[i] <= (what === "quake" ? CELL.WOOD : CELL.GEM));
+      for (const i of at) { if (what === "vein") this.bare.add(i); this.set(i, what === "quake" ? CELL.FLOOR : CELL.GEM); }
+      if (cave.teams >= t) this.toTeam(t, what === "quake" ? { k: "quake", at } : { k: "vein", i: at[0] });
     }
   }
   /** Shoots at whoever is closest. Returns how long to wait. */

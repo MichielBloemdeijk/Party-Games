@@ -12,6 +12,8 @@ export interface MoveWorld {
   frozen: boolean;
   /** Can this player not walk through this block? */
   solid(x: number, y: number): boolean;
+  /** Is this a hazard, that you can only wade through? */
+  hazard(x: number, y: number): boolean;
 }
 
 /** One fixed step. The server and the client's prediction both run exactly this, so it must depend only on its arguments. */
@@ -37,7 +39,7 @@ export function stepPlayer(p: Mover, cmd: Command, world: MoveWorld, dt: number)
     p.dashT = p.dashT - dt < 1e-9 ? 0 : p.dashT - dt;
     p.mx = p.dashX * R.speed; p.my = p.dashY * R.speed;
   } else {
-    const dx = ix * R.speed - p.mx, dy = iy * R.speed - p.my, d = Math.hypot(dx, dy), k = d > R.accel * dt ? R.accel * dt / d : 1;
+    const speed = R.speed * (world.hazard(p.x, p.y) ? R.hazardSpeed : 1), dx = ix * speed - p.mx, dy = iy * speed - p.my, d = Math.hypot(dx, dy), k = d > R.accel * dt ? R.accel * dt / d : 1;
     p.mx += dx * k; p.my += dy * k;
     p.x += (p.mx + p.vx) * dt; p.y += (p.my + p.vy) * dt;
   }

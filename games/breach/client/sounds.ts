@@ -21,6 +21,9 @@ export const TONES = {
   // A horn, with the wall coming down under it
   open: { length: 2.6, notes: [[0, 147, 147, 0.9, 0.5], [0, 220, 220, 0.9, 0.35], [0.5, 294, 294, 0.9, 0.4], [0, 60, 30, 0.8, 0.8]], noise: [0.9, 0.6] },
   cave: { length: 2.2, notes: [[0, 70, 32, 0.8, 1]], noise: [0.7, 0.7] },
+  quake: { length: 2.4, notes: [[0, 52, 34, 0.9, 1], [0.35, 66, 30, 0.7, 0.8], [0.9, 48, 30, 0.6, 0.7]], noise: [0.8, 0.9] },
+  vein: { length: 1.8, notes: [[0, 784, 784, 0.3, 0.35], [0.14, 988, 988, 0.3, 0.35], [0.28, 1319, 1319, 0.35, 0.35], [0.42, 1976, 1976, 0.5, 0.3]] },
+  burn: { length: 0.35, notes: [[0, 170, 90, 0.05, 0.3]], noise: [0.55, 0.1] },
   core: { length: 2, notes: [[0, 990, 110, 0.5, 0.6], [0.1, 1480, 160, 0.4, 0.3]], noise: [0.9, 0.35] },
 } satisfies Record<string, Tone>;
 export type ToneName = keyof typeof TONES;

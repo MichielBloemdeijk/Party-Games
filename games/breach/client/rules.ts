@@ -5,13 +5,15 @@ import type { Content } from "../spec.ts";
 const time = (s: number) => (s < 100 ? `${Math.round(s)} seconds` : `${Math.round(s / 30) / 2} minutes`);
 /** How to play, with the numbers of the settings. */
 export function rulesOf(c: Content, state: BreachState): HelpPart[] {
-  const m = c.modes[state.mode] ?? Object.values(c.modes)[0], R = c.world.main, teams = Math.floor(m.teams), shared = R.materials === "shared";
+  const m = c.modes[state.mode] ?? Object.values(c.modes)[0], R = c.world.main, teams = Math.floor(m.teams), shared = R.materials === "shared", level = c.levels[state.level] ?? Object.values(c.levels)[0];
   return [
     ["Before the wall falls", [
       `${["Two", "Three", "Four"][teams - 2]} clans, one mountain, and ${teams > 2 ? "walls" : "a wall"} in between. You have <b>${time(m.prepare)}</b> to get ready, and can't see what the others do.`,
       `<b>Dig</b> by holding the left mouse button. ${shared ? "Everything you find goes to the pile of your whole clan, so talk about who uses it." : "Everything you find is yours to spend."}`,
       "<b>The best stuff is far from home</b>: iron towards the wall, gems next to it and in the corners. You only see it once you dig close to it.",
       `<b>Forge</b> with 1 to 6, close to your forge. ${R.gear === "shared" ? "A better pickaxe, sword, bow or armour is for your whole clan." : "What you forge is only for you."} <b>Build</b> with 7 to 9, and click where it goes. Your own buildings let your clan through.`,
+      ...(R.events === "off" ? [] : [`<b>Surprises.</b> ${[R.events !== "vein" && "An earthquake opens new tunnels.", R.events !== "quake" && "A gem vein appears, and flashes on your map."].filter(Boolean).join(" ")} Every clan gets the same.`]),
+      ...(level.streams >= 1 || level.pools >= 1 ? ["<b>Lava burns.</b> Walk or dig around it, <b>dash</b> over it, or put a <b>barricade</b> on it. That makes a bridge for everybody, until a bomb hits it."] : []),
       `<b>Listen.</b> Knocking on the wall means that somebody digs right behind it. A <b>peek</b> shows their whole side for a moment.`,
     ]],
     ["After that", [

@@ -41,7 +41,12 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   classes: { dwarf: { name: "Dwarf", about: "Digs, forges, builds and fights." } },
   skins: SKINS,
-  levels: { mountain: { name: "The Old Mountain" } },
+  levels: {
+    mountain: { name: "The Old Mountain" },
+    lava: { name: "Lava Mountain", streams: 1, pools: 4, irons: 14, gems: 9, floorColor: "#3a3034", rockColor: "#6a5a60" },
+    cavern: { name: "The Great Cavern", cavern: 0.6, irons: 14, gems: 9, caves: 0, floorColor: "#3a4148", rockColor: "#6b7a84" },
+    honeycomb: { name: "The Honeycomb", honeycomb: 5, gems: 9, caves: 0, floorColor: "#4d3f2a", rockColor: "#93784c" },
+  },
   modes: {
     clans: { name: "Clan War", about: "3 minutes to dig, forge and build. Then the wall falls. Destroy the other cores, and then the clans. First to 2 wins." },
     quick: { name: "Quick Raid", about: "One round, with 90 seconds to prepare.", prepare: 90, fight: 60, collapse: 60, winsNeeded: 1 },
