@@ -1,0 +1,282 @@
+import { HEX_FLOOR, TILE, buildFloor } from "../../core/shared/floor.ts";
+import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { Slot } from "../../core/shared/schema.ts";
+import { Bands } from "./bands.ts";
+import { botThink, newBrain, type Brain } from "./bots.ts";
+import { GROUP, holds, type Point } from "./group.ts";
+import { defaultContent } from "./library.ts";
+import { stepPlayer, type MoveWorld } from "./move.ts";
+import { ElasticState, Player, type Command, type Fx } from "./schema.ts";
+import type { Content } from "./spec.ts";
+
+interface PlayerMeta extends MatchMeta { lastHitBy: string; lastHitAt: number; fell: boolean; brain: Brain | null }
+
+const { tiles: TILES, at: tileAt } = HEX_FLOOR;
+/** Fewer groups than this is no game. */
+const LEAST = 2;
+
+/** The authoritative game. It has no networking or rendering, so tests can run it directly. */
+export class ElasticSim extends Match<Player, Content, PlayerMeta> {
+  readonly state = new ElasticState();
+  content: Content;
+  time = 0;
+  readonly rng: () => number;
+  readonly bands: Bands;
+  /** How many people one band ties together. */
+  readonly groupSize: number;
+  /** How many groups the host wants. Bots fill the empty places. */
+  private wanted = LEAST;
+  private tileAge = Array<number>(TILES.length).fill(0);
+  /** Tiles that differ from how the level started. */
+  private changed = new Set<number>();
+  /** The outermost ring of the level. */
+  private outer = 0;
+  private world: MoveWorld;
+  private emit: (fx: Fx) => void;
+
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number; groupSize?: number } = {}) {
+    super();
+    this.content = opts.content ?? defaultContent();
+    this.emit = opts.emit ?? (() => {});
+    this.rng = opts.rng ?? Math.random;
+    this.groupSize = opts.groupSize ?? GROUP;
+    this.bands = new Bands(this, this.emit);
+    const sim = this;
+    this.world = {
+      get rules() { return sim.rules; },
+      get mode() { return sim.mode; },
+      get frozen() { return sim.state.phase !== "playing"; },
+      solid: (x, y) => sim.solidAt(x, y),
+    };
+    this.contentChanged();
+    this.startMatch();
+  }
+
+  // ---------------------------------------------------------------- lookups
+
+  get rules() { return this.content.world.main; }
+  solidAt(x: number, y: number): boolean { const i = tileAt(x, y); return i >= 0 && this.state.tiles[i] !== TILE.GONE; }
+  /** Is there floor here that will also stay for a while? */
+  safeAt(x: number, y: number): boolean { const i = tileAt(x, y); return i >= 0 && this.state.tiles[i] < TILE.FALLING; }
+  /** Can it be hit, pushed and targeted? */
+  active(p: Player): boolean { return holds(p); }
+
+  // ---------------------------------------------------------------- groups: always full, with bots in the empty places
+
+  private get people(): number { return [...this.state.players.values()].filter((p) => !p.bot && p.inGame).length; }
+  /** How many groups there are now. More people than the host expected still get a place. */
+  override get teams(): number {
+    const most = Math.max(LEAST, Math.floor(this.mode.teams));
+    return Math.min(most, Math.max(this.wanted, Math.ceil(this.people / this.groupSize)));
+  }
+  override balanceTeams(): void {
+    const n = this.teams, size = Array<number>(n + 1).fill(0), live = this.state.phase !== "lobby", lost: Player[] = [];
+    const all = [...this.state.players.values()].filter((p) => p.inGame), most = Math.max(this.groupSize, Math.ceil(all.length / n));
+    // People choose first, and bots take what is left.
+    for (const p of [...all].sort((a, b) => +a.bot - +b.bot)) {
+      if (p.team >= 1 && p.team <= n && (!p.bot || live) && size[p.team] < most) size[p.team]++;
+      else lost.push(p);
+    }
+    for (const p of lost) { let best = 1; for (let t = 2; t <= n; t++) if (size[t] < size[best]) best = t; p.team = best; size[best]++; }
+  }
+  /** Brings or removes bots until every group is full. */
+  private fill(): void {
+    super.setBots(Math.max(0, this.teams * this.groupSize - this.people));
+    this.balanceTeams();
+  }
+  /** The host changes the number of bots by one, but groups come and go as a whole. */
+  override setBots(count: number): void {
+    const total = (count + this.people) / this.groupSize;
+    this.wanted = Math.max(LEAST, Math.min(Math.floor(this.mode.teams), count < this.state.botCount ? Math.floor(total) : Math.ceil(total)));
+    this.fill();
+  }
+  override addPlayer(id: string, name: string, bot = false): Player {
+    const p = super.addPlayer(id, name, bot);
+    if (!bot && this.state.phase === "lobby") this.fill();
+    return p;
+  }
+  /** Somebody joins the running match, in the place of a bot. */
+  override enter(id: string): void {
+    const p = this.state.players.get(id);
+    if (p && !p.bot && !p.inGame) {
+      // Preferably in the group they were in, and otherwise with somebody who plays with a bot.
+      const bots = [...this.state.players].filter(([, q]) => q.bot), spare = bots.find(([, q]) => q.team === p.team) ?? bots.find(([other]) => this.bands.mates(other).some(([, q]) => !q.bot)) ?? bots.at(-1);
+      // Points belong to the group, so they stay with the place.
+      p.kos = spare?.[1].kos ?? 0;
+      if (spare) { p.team = spare[1].team; this.removePlayer(spare[0]); }
+      p.inGame = true;
+      this.fill();
+    }
+    super.enter(id);
+  }
+  override leaveMatch(id: string): void {
+    const p = this.state.players.get(id), was = p?.inGame;
+    super.leaveMatch(id);
+    if (!p || p.inGame) return;
+    p.fall = p.hang = 0;
+    if (was && !p.bot) this.replace(id, p);
+  }
+  override removePlayer(id: string): void {
+    const p = this.state.players.get(id);
+    super.removePlayer(id);
+    this.bands.forget(id);
+    if (p && !p.bot && p.inGame) this.replace(id, p);
+  }
+  /** A bot takes the place of somebody who left, and their points. */
+  private replace(id: string, p: Player): void {
+    this.bands.forget(id);
+    const before = new Set(this.state.players.keys());
+    this.fill();
+    if (this.state.phase === "lobby") return;
+    const team = [...this.state.players].filter(([, q]) => q.inGame && q.team === p.team), heir = team.find(([other]) => !before.has(other)) ?? team[0];
+    if (heir) heir[1].kos += p.kos;
+  }
+  override toLobby(): void {
+    // Whoever sat out is back, and then there may be too many bots.
+    for (const p of this.state.players.values()) p.inGame = true;
+    this.fill();
+    super.toLobby();
+  }
+
+  // ---------------------------------------------------------------- players
+
+  protected newPlayer(): Player {
+    const p = new Player();
+    // The core gives everybody two weapons. They stay empty here.
+    p.a = new Slot();
+    p.b = new Slot();
+    return p;
+  }
+  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { lastHitBy: "", lastHitAt: -99, fell: false, respawnIn: 0, nextClass: cls, brain: bot ? newBrain() : null }; }
+
+  spawn(id: string): void {
+    const p = this.state.players.get(id)!, m = this.meta.get(id)!, { tiles } = this.state;
+    const near = [...this.state.players.values()].filter((q) => q !== p && this.active(q)), others = near.filter((q) => !this.sameTeam(p, q));
+    const far = (o: Point, t: Point) => Math.hypot(o.x - t.x, o.y - t.y);
+    let best = TILES[0], bestScore = -Infinity;
+    TILES.forEach((t, i) => {
+      if (tiles[i] >= TILE.FALLING) return;
+      let score = Math.min(9, ...others.map((o) => far(o, t))) + this.rng() * 3 + t.neighbors.filter((n) => tiles[n] < TILE.FALLING).length * 2;
+      if (near.some((o) => far(o, t) < 1.5)) score -= 30;
+      if (score > bestScore) { bestScore = score; best = t; }
+    });
+    // Next to your partner, if they are already there.
+    this.bands.forget(id);
+    const mate = this.bands.mates(id).map(([, q]) => q).find((q) => this.active(q));
+    const beside = mate ? (TILES[tileAt(mate.x, mate.y)]?.neighbors ?? []).filter((i) => tiles[i] < TILE.FALLING && !near.some((o) => far(o, TILES[i]) < 1.2)) : [];
+    if (beside.length) best = TILES[beside.reduce((a, b) => (TILES[b].ring < TILES[a].ring ? b : a))];
+    Object.assign(p, { x: best.x, y: best.y, vx: 0, vy: 0, mx: 0, my: 0, yankT: 0, air: 0, hang: 0, fall: 0, alive: true, shield: this.rules.spawnShield });
+    p.aim = Math.atan2(-best.y, -best.x);
+    m.fell = false;
+    m.lastHitBy = "";
+    this.equip(p, m.nextClass);
+  }
+
+  apply(id: string, cmd: Command, dt: number): void {
+    const p = this.state.players.get(id);
+    if (!p) return;
+    stepPlayer(p, cmd, this.world, this.bands.mates(id).map(([, q]) => q), dt);
+    if (cmd.yank && !this.world.frozen) this.bands.yank(id, p);
+  }
+
+  /** The one way to push anybody. `knock` is the distance in units. */
+  push(id: string, dx: number, dy: number, knock: number, by: string): void {
+    const p = this.state.players.get(id), m = this.meta.get(id), from = this.state.players.get(by);
+    if (!p || !m || !this.active(p) || this.world.frozen || p.shield > 0 || (from && this.sameTeam(from, p))) return;
+    const d = Math.hypot(dx, dy) || 1;
+    p.vx += (dx / d) * knock * this.rules.knockDecay;
+    p.vy += (dy / d) * knock * this.rules.knockDecay;
+    m.lastHitBy = by; m.lastHitAt = this.time;
+    this.emit({ k: "hit", id, x: p.x, y: p.y, a: Math.atan2(dy, dx), by, power: knock });
+  }
+
+  // ---------------------------------------------------------------- the world step
+
+  tick(dt: number): void {
+    this.time += dt;
+    for (const [id, p] of this.state.players) {
+      const brain = this.meta.get(id)?.brain;
+      if (brain) this.apply(id, botThink(this, id, p, brain, dt), dt);
+    }
+    this.stepTiles(dt);
+    this.stepContacts();
+    if (this.state.phase !== "results") this.bands.step();
+    this.stepFalls(dt);
+    this.stepPhase(dt);
+    if (this.state.phase === "results") this.settle();
+  }
+
+  /** The only way to change a tile. */
+  setTile(i: number, s: number): void { this.state.tiles[i] = s; this.changed.add(i); this.tileAge[i] = 0; }
+
+  private stepTiles(dt: number): void {
+    const { mode } = this, { tiles, timer } = this.state;
+    for (const i of this.changed) {
+      this.tileAge[i] += dt;
+      if (tiles[i] === TILE.FALLING && this.tileAge[i] >= this.rules.tileWarning) this.setTile(i, TILE.GONE);
+    }
+    if (this.state.phase !== "playing" || mode.crumbleAfter <= 0 || timer < mode.crumbleAfter) return;
+    const edge = this.outer - Math.floor((timer - mode.crumbleAfter) / mode.crumbleEvery);
+    TILES.forEach((t, i) => { if (t.ring >= edge && tiles[i] < TILE.FALLING) this.setTile(i, TILE.FALLING); });
+  }
+
+  /** People bumping into each other, or being bowled over. */
+  private stepContacts(): void {
+    const all = [...this.state.players].filter(([, p]) => this.active(p)), r = this.rules.playerRadius;
+    for (let i = 0; i < all.length; i++) {
+      for (let j = i + 1; j < all.length; j++) {
+        const [ida, a] = all[i], [idb, b] = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), yanked = a.yankT > 0 || b.yankT > 0;
+        if (d > r * 2 + (yanked ? 0.15 : 0)) continue;
+        if (yanked) {
+          if (this.sameTeam(a, b)) continue;
+          if (a.yankT > 0) this.bands.bowl(ida, a, idb, b);
+          if (b.yankT > 0) this.bands.bowl(idb, b, ida, a);
+          continue;
+        }
+        const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0, push = (r * 2 - d) / 2;
+        a.x -= nx * push; a.y -= ny * push;
+        b.x += nx * push; b.y += ny * push;
+      }
+    }
+  }
+
+  private stepFalls(dt: number): void {
+    for (const [id, p] of this.state.players) {
+      const m = this.meta.get(id)!;
+      p.shield = Math.max(0, p.shield - dt);
+      if (p.alive && p.fall > 0 && !m.fell) { m.fell = true; this.bands.fell(id, p); continue; }
+      if (p.alive && p.fall > this.rules.fallTime) { p.alive = false; m.respawnIn = this.rules.respawnDelay; }
+      else if (!p.alive && p.inGame && this.mode.respawn) {
+        m.respawnIn -= dt;
+        // A group comes back together.
+        const mates = this.bands.mates(id);
+        if (m.respawnIn > 0 || mates.some(([, q]) => q.alive && q.fall > 0)) continue;
+        this.spawn(id);
+        for (const [other, q] of mates) if (!q.alive) this.spawn(other);
+      }
+    }
+  }
+
+  /** The match is decided: everybody stands still, and whoever has no floor is put back on it. Whoever fell before that still falls. */
+  private settle(): void {
+    const { tiles } = this.state;
+    for (const i of this.changed) if (tiles[i] === TILE.FALLING) this.setTile(i, TILE.CRACKED);
+    for (const p of this.state.players.values()) {
+      if (!p.alive || p.fall > 0) continue;
+      p.yankT = p.vx = p.vy = p.mx = p.my = p.air = p.hang = 0;
+      if (this.solidAt(p.x, p.y)) continue;
+      const floor = TILES.filter((_, i) => tiles[i] < TILE.FALLING), far = (t: Point) => Math.hypot(t.x - p.x, t.y - p.y);
+      const free = floor.filter((t) => ![...this.state.players.values()].some((q) => q !== p && this.active(q) && Math.hypot(q.x - t.x, q.y - t.y) < 1));
+      const to = (free.length ? free : floor).sort((a, b) => far(a) - far(b))[0];
+      if (to) { p.x = to.x; p.y = to.y; }
+    }
+  }
+
+  loadLevel(): void {
+    const s = this.state;
+    const base = buildFloor(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
+    this.outer = Math.max(...TILES.map((t, i) => (base[i] === TILE.GONE ? 0 : t.ring)));
+    this.changed.clear();
+    base.forEach((v, i) => { if (s.tiles[i] !== v) s.tiles[i] = v; this.tileAge[i] = 0; });
+  }
+}
