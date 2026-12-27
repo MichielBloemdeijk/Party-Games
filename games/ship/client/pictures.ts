@@ -1,10 +1,13 @@
 import * as THREE from "three";
 import { el } from "../../../core/client/dom.ts";
+import { statueOf } from "../../../core/client/prizes.ts";
+import { ART } from "../art.ts";
 import { PARTS, type PartId } from "../parts.ts";
 import { PIECES } from "../pieces.ts";
 import { picture } from "./art.ts";
 import { free, group } from "./kit.ts";
-import { RARE, SHAPES, part, toy } from "./models.ts";
+import { RARE, SHAPES, modern, part, prize, toy } from "./models.ts";
+import type { Keepsake } from "./postcards.ts";
 import { GOLD, pieceView, thingView } from "./pieces.ts";
 
 const SIZE = 128;
@@ -36,6 +39,14 @@ export class Pictures {
   loot(what: "lootbag" | "lootbox", ...colors: string[]): HTMLElement[] { return SHAPES.ready ? [el("div", { className: "loot" }, ...colors.map((c) => this.get(`${what}${c}`, () => toy(what, c)!)))] : []; }
   thing(kind: string): HTMLCanvasElement { return this.get(`thing ${kind}`, () => thingView(kind)); }
   art(n: number): HTMLCanvasElement { const c = el("canvas", { width: 96, height: 96, className: "pic" }); c.getContext("2d")!.drawImage(picture(n), 0, 0, 96, 96); return c; }
+  /** The same statue as on the ground, or a stamp from the sticker book. */
+  stamp(card: Keepsake, color: string): HTMLCanvasElement {
+    if (card.kind === "colony") return this.art(ART.indexOf("Ringed planet"));
+    if (card.kind === "sign") return this.art(ART.indexOf("Very important"));
+    if (modern(card.kind) !== "true") return this.art(ART.indexOf("Crown"));
+    const model = card.kind === "prize" ? statueOf(card.icon) : card.kind;
+    return this.get(`stamp ${model} ${color}`, () => prize(model, color)!);
+  }
   /** Draws the next one, when somebody waits for it. */
   work(): void {
     // A picture stays, so it is better to wait for the real models.

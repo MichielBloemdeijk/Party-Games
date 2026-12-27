@@ -169,3 +169,60 @@ body.lifting :is(#panel, #tray, #tip, #grab, #acts, #way, #goes, #bar, #hint, #s
 #look.right i { scale: 1 1; }
 #lift[hidden], #look[hidden] { display: none; }
 @keyframes nudge { to { translate: 6px 0; } }
+
+/* A postcard from the planet under your feet. */
+.ships .preview { color: var(--accent); font-weight: 700; overflow-wrap: anywhere; }
+#hud #postcards {
+  position: absolute; top: 12px; left: 50%; translate: -50% 0;
+  display: flex; gap: 9px; align-items: center; text-align: left;
+  width: max-content; max-width: min(390px, 94vw); padding: 4px 10px 4px 5px;
+  color: #242238; background: #fff4d6; border: 2px solid #fff9eb; box-shadow: 0 3px 0 #161b294d;
+}
+#postcards span { display: grid; min-width: 0; gap: 1px; }
+#postcards b { font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#postcards strong { white-space: nowrap; color: #32558e; padding-left: 9px; border-left: 1px dashed #af9574; }
+#hud #postcards kbd { color: inherit; background: #32558e18; }
+#hud #postcards:hover, #hud #postcards.unread { border-color: var(--accent); }
+#postcards .pic { flex: none; width: 42px; height: 42px; background: #233559; border-radius: 5px; }
+#postcards small, .souvenir small { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #984020; }
+body.touch #hud #postcards { top: 102px; }
+body.touch #postcards kbd, body.lifting #postcards { display: none; }
+#panel.post { width: min(570px, calc(100vw - 20px)); }
+body #hud:has(> #panel.post:not([hidden])) ~ #toast { top: 6px; bottom: auto; width: max-content; }
+#hud:has(> #panel.post:not([hidden])) ~ #toast:not(.show) { visibility: hidden; }
+#panel.post h2 { font-size: 19px; min-height: 44px; margin-right: 48px; display: flex; align-items: center; overflow-wrap: anywhere; }
+#hud #panel.post button { min-width: 44px; min-height: 44px; }
+#hud #panel.post .close { position: static; }
+#panel.post .read-notes { display: none; }
+#panel.post > p { font-size: 13px; margin: 6px 0; }
+#panel.post .strip button { width: 52px; }
+#panel.post .strip .pic { width: 42px; height: 42px; }
+#panel.post .notes { max-height: 180px; overflow-y: auto; }
+.souvenir {
+  display: grid; grid-template-columns: 90px 1fr; gap: 9px 16px; align-items: center;
+  margin: 10px 0 14px; padding: 12px; border-radius: 9px; color: #242238; overflow-wrap: anywhere;
+  background: linear-gradient(#fff4d6,#fff4d6) padding-box,
+    repeating-linear-gradient(45deg,#c55035 0 10px,#fff4d6 10px 20px,#4065a0 20px 30px,#fff4d6 30px 40px) border-box;
+  border: 4px solid transparent;
+}
+.stamp { padding: 4px; background: white; box-shadow: 0 1px 5px #47260f44; transform: rotate(-5deg); }
+.stamp .pic { display: block; width: 100%; height: auto; background: #233559; }
+.souvenir strong { display: block; font-size: 23px; line-height: 1.1; }
+#panel .souvenir p { margin: 4px 0 0; color: #594638; font-size: 15px; }
+.turn-page { grid-column: 1/-1; display: flex; align-items: center; gap: 8px; }
+.turn-page b { min-width: 54px; text-align: center; font-size: 14px; }
+#hud .turn-page button { font-size: 24px; padding: 0; background: #284374; color: white; }
+#hud .turn-page .quote { margin-left: auto; font-size: 14px; padding: 0 14px; }
+@media (max-width: 480px) {
+  .souvenir { grid-template-columns: 68px 1fr; gap: 10px; padding: 10px; }
+  .souvenir strong { font-size: 20px; }
+}
+@media (max-height: 520px) {
+  body.touch #hud #postcards { top: 53px; }
+  body.touch #hud:has(> #postcards:not([hidden])) > #say { top: 112px; }
+  .souvenir { grid-template-columns: 68px 1fr auto; margin: 4px 0 8px; padding: 7px; gap: 10px; }
+  .turn-page { grid-column: 3; display: grid; grid-template-columns: auto auto auto; gap: 4px; }
+  #hud .turn-page .quote { grid-column: 1/-1; margin: 0; }
+  #panel.post .notes { max-height: 106px; }
+  #panel.post .read-notes { display: block; margin-left: auto; margin-right: 6px; white-space: nowrap; color: var(--accent); }
+}

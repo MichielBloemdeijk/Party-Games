@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
+import { keepsakes } from "../client/postcards.ts";
 import { GARDEN } from "../garden.ts";
 import { GROUND, HOME, HOMES, MOST, RADIUS, homeAt, placeOf, plant, seedOf, spotOf, upright } from "../home.ts";
 import { TALL, cross, dot, unit, type Vec } from "../move.ts";
@@ -243,9 +244,38 @@ describe("together", () => {
     h.beside("ann", "ann", "mailbox"); h.act("ann", { k: "use", id: h.find("ann", "mailbox"), n: 0 }); h.act("ann", { k: "tear", n: 0 });
     expect([h.home("ann").unread, h.home("ann").notes.length]).toEqual([false, 2]);
   });
+  it("only the owner can mark postcards read, and only while visiting home", () => {
+    const h = party("ann", "bob");
+    const note = { k: "note", text: "“Burglar” I want my planet back!", art: 1 } as const;
+    expect(h.act("bob", note)).toBe(true);
+    expect(h.act("bob", { k: "readMail" })).toBe(false);
+    h.act("ann", { k: "in" });
+    expect(h.act("ann", { k: "readMail" })).toBe(false);
+    h.restart(); h.come("ann");
+    h.act("ann", { k: "planet", id: "ann" });
+    expect(h.home("ann").unread).toBe(true);
+    expect(h.act("ann", { k: "readMail" })).toBe(true);
+    h.restart(); h.come("ann");
+    const home = h.home("ann");
+    expect(home.unread).toBe(false);
+    expect([home.notes[0].by, home.notes[0].text, home.notes[0].art]).toEqual(["bob", note.text, 1]);
+  });
 });
 
 describe("what wars leave", () => {
+  it("shows the real inscriptions after a restart, with one card for a planet taken twice", () => {
+    const h = space();
+    const flag = { n: "a", k: "planet", who: ["ann"], title: "Bonk", text: "Taken from Ben" };
+    h.news([flag, { n: "b", k: "battle", who: ["ann"], title: "Last battle", text: "Won against 7 others" },
+      { n: "c", k: "prize", who: ["ann"], title: "Burglar", text: "Took 8 planets", icon: "🥷" },
+      law("d"), { ...flag, n: "e", text: "Taken from Pip" }], { ann: "Ann" });
+    h.restart(); h.come("bob");
+    const cards = keepsakes(h.home("ann"));
+    expect(cards.map((c) => c.title)).toEqual(["Last battle", "Burglar", "No jumping", "Bonk"]);
+    expect(cards[1].icon).toBe("🥷");
+    expect(cards[3]).toMatchObject({ label: "Planet taken ×2", detail: "Taken from Pip" });
+    expect(keepsakes(h.home("bob"))).toEqual([]);
+  });
   it("puts it down once, also when it is told again after a restart, and for people who never came", () => {
     const h = space();
     const all = [law("w1:1"), { n: "w1:2", k: "planet", who: ["ann", "bob"], title: "Pluto", text: "Taken from Cat" }, { n: "w1:3", k: "war", who: ["ann"], title: "Emperor", text: "" }, { n: "w1:4", k: "battle", who: ["bob"], title: "Last battle", text: "" }, { n: "w1:5", k: "prize", who: ["bob"], title: "Snake", text: "Broke 2 promises.", icon: "🐍" }];

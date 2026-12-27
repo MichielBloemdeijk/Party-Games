@@ -13,6 +13,7 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 | See your ship from outside, or your planet from above | V |
 | Stand up, land, step out or in, go home | Q, L, B, O |
 | Go to your planet | N |
+| Open postcards on a home planet | M |
 | Take a stolen room back | K |
 | Turn, tilt, roll what you hold | R, T, G |
 | Larger, smaller, higher, lower, mirror | +, -, ], [, M |
@@ -34,6 +35,8 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 **The newest places.** Lost property shows the rooms that were knocked off ships, and sends a stolen one home after three stamps on a form. The museum has a statue for everybody who wrote a law, and you can put a hat on it. The moving van never stops, and you can ride along on it. The toll gate wants to be paid, and has nothing but space next to it. The car wash covers your whole ship in foam, and leaves an advert. At the campfire you roast marshmallows, and the stories are about whoever sits there.
 
 **Your planet.** Everybody also has a small round planet in their own colour, with a hut, a pond, trees and a campfire from the first second. "My planet" brings you there from anywhere, "Visit" takes you to the others, also when they are not here today, and a ship can land on it. You build on it with the same pieces and stickers as on a ship, on the ground or from above, plus trees, ponds, fences and more. It fills up with what happens in wars: a sign for every law you wrote, a statue of every planet you took, cups, and the funny prizes. Those can be moved, but they stay.
+
+**Postcards.** Tap the card when you land to see cups, prizes, laws and planets taken. Take the same planet twice and its card shows ×2. Tap Quote to start a note with the card’s title. Add a sticker if you like and tap Post it. Everyone can read the mailbox, even when the owner is away. Only the owner can throw notes away.
 
 **With friends on a planet** you sit around the fire and sing, splash each other out of the pond, bounce on a mushroom, raise your own flag on their pole, and leave a note or a sticker in the mailbox. Tickle the nose three times and the planet sneezes everybody into the air. "Leave me and my ship alone" keeps you on the ground.
 

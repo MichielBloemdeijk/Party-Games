@@ -136,7 +136,7 @@ export class ShipHud {
     if (!this.plates.size) return;
     // By the clock and not by frames, and at once when a phone is turned: a slow phone would keep names on top of the buttons.
     const now = performance.now(), shape = innerWidth * 10_000 + innerHeight;
-    if (now > this.measured + 150 || shape !== this.shape) this.measured = now, this.shape = shape, this.walls = [...document.querySelectorAll("#info button, #info b, #bar button, #acts button, #goes button, #way, #tip, #grab, #fly, .act, .stick")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom }));
+    if (now > this.measured + 150 || shape !== this.shape) this.measured = now, this.shape = shape, this.walls = [...document.querySelectorAll("#info button, #info b, #postcards, #bar button, #acts button, #goes button, #way, #tip, #grab, #fly, .act, .stick")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom }));
     const taken = [...this.walls];
     for (const p of [...this.plates.values()].sort((a, b) => a.far - b.far)) {
       const x = Math.max(p.w / 2 + 4, Math.min(innerWidth - p.w / 2 - 4, p.x)), box = (up: number): Box => ({ l: x - p.w / 2 - 2, r: x + p.w / 2 + 2, t: p.y - up - p.h - 2, b: p.y - up + 2 });

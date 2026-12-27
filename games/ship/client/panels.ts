@@ -1,6 +1,6 @@
 import { colorOf } from "../../../core/client/character.ts";
 import { el } from "../../../core/client/dom.ts";
-import { ART } from "../art.ts";
+import { ART, artName } from "../art.ts";
 import { whyNot, whyStay } from "../build.ts";
 import { nameOf } from "../crates.ts";
 import { GAP, GRID } from "../deck.ts";
@@ -9,6 +9,8 @@ import { C, PARTS, PART_IDS, partOf, type PartId } from "../parts.ts";
 import type { Player, Prize } from "../schema.ts";
 import { colorOfHome } from "./home.ts";
 import { colorOfRoom } from "./hull.ts";
+import { modern } from "./models.ts";
+import { keepsakes } from "./postcards.ts";
 import { partName, type Pictures } from "./pictures.ts";
 import { tune } from "./sounds.ts";
 import { type Desk, type Tools } from "./tools.ts";
@@ -27,27 +29,40 @@ export class Panels {
   private spot: { x: number; y: number } | null = null;
   private room = "";
   private desk: Desk; private tools: Tools; private pics: Pictures;
-  constructor(desk: Desk, tools: Tools, pics: Pictures) { this.desk = desk; this.tools = tools; this.pics = pics; }
+  private post = el("button", { id: "postcards", hidden: true, onclick: () => this.openMail() });
+  private onPost = "";
+  private card = "";
+  constructor(desk: Desk, tools: Tools, pics: Pictures) {
+    this.desk = desk; this.tools = tools; this.pics = pics;
+    this.root.before(this.post);
+  }
   /** Opens the plan to fill one square. */
   fill(x: number, y: number): void { this.tools.set("plan"); this.spot = { x, y }; this.part = ""; this.room = ""; }
-  leave(): void { this.letter = { text: "", art: 0 }; this.spot = null; this.part = ""; this.room = ""; }
+  leave(): void { this.letter = { text: "", art: 0 }; this.spot = null; this.part = ""; this.room = ""; this.card = ""; this.key = ""; }
 
-  update(): void {
+  update(visible: boolean): void {
     const { state, me } = this.desk, mode = this.tools.mode, open = this.tools.paper, ship = state.ships.get(me);
+    this.landing(visible && !this.tools.free);
     this.root.hidden = !open;
     if (!open || !ship) { this.key = ""; return; }
-    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", [...ship.rooms.values()].map((r) => this.riders(r.x, r.y).map((p) => p.color).join("")).join(), this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
+    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", [...ship.rooms.values()].map((r) => this.riders(r.x, r.y).map((p) => p.color).join("")).join(), this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
     if (key === this.key) return;
+    const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", onclick: () => this.tools.set("") }, "✕");
+    const offset = this.key ? this.root.querySelector(".strip")?.scrollLeft : 0;
     this.key = key;
-    const old = this.root.scrollTop, close = el("button", { className: "close", ariaLabel: "Close", onclick: () => this.tools.set("") }, "✕");
+    this.root.classList.toggle("post", mode === "mail");
     this.root.replaceChildren(close, ...(mode === "ships" ? this.ships() : mode === "mail" ? this.mail() : this.plan()));
     this.root.scrollTop = old;
+    const strip = this.root.querySelector(".strip");
+    if (strip && offset) strip.scrollLeft = offset;
   }
   private ships(): Node[] {
     const { state, me } = this.desk, self = state.players.get(me)!;
     const planets = [...state.homes].sort(([a, x], [b, y]) => Number(b === me) - Number(a === me) || Number(state.players.has(b)) - Number(state.players.has(a)) || x.name.localeCompare(y.name)).map(([id, h]) => {
       const there = [...state.players.values()].filter((q) => q.alive && q.on === HOME + h.slot).map((q) => q.name), mail = id === me && h.unread ? "You have mail. " : "";
       const b = el("button", { className: self.on === HOME + h.slot ? "on" : "", onclick: () => { this.desk.order({ k: "planet", id }); this.tools.set(""); } }, el("i", { className: "round" }), el("b", {}, id === me ? "Your own planet" : h.name || "Somebody"), el("small", {}, mail + (there.length ? `There now: ${there.join(", ")}` : state.players.has(id) ? "Nobody is there" : "Not here today, but you can visit")));
+      const cards = keepsakes(h);
+      if (cards.length) b.append(el("small", { className: "preview" }, cards[0].title + (cards.length > 1 ? ` +${cards.length - 1}` : "")));
       (b.firstElementChild as HTMLElement).style.background = colorOfHome(h);
       return b;
     });
@@ -72,8 +87,45 @@ export class Panels {
 
   /** What you write, kept while somebody else posts something. */
   private letter = { text: "", art: 0 };
-  private get box() { const { state, me } = this.desk, id = homeAt(state, state.players.get(me)!.on)?.id; return id ? { id, h: state.homes.get(id)! } : null; }
-  private mailKey(): string { const b = this.box; if (!b) { this.tools.set(""); return "none"; } return ["mail", b.id, this.letter.art, this.desk.album().album.length, ...[...b.h.notes].map((n) => `${n.by}${n.text}${n.art}`)].join(); }
+  private get box() {
+    const { state, me } = this.desk, place = homeAt(state, state.players.get(me)!.on);
+    return place ? { id: place.id, h: state.homes.get(place.id)!, mailbox: place.can.some((u) => u.does === "mail") } : null;
+  }
+  private author(id: string): string {
+    const { state, me } = this.desk;
+    return id === me ? "You" : state.players.get(id)?.name || state.names.get(id) || "Somebody";
+  }
+  private landing(show: boolean): void {
+    const b = show ? this.box : null;
+    this.post.hidden = !b || (!b.mailbox && !b.h.words.size && !b.h.notes.length);
+    if (!b || this.post.hidden) return;
+    const { id, h } = b, mine = id === this.desk.me;
+    const last = h.notes[h.notes.length - 1];
+    const key = [id, h.rev, h.color, h.unread, h.notes.length, last?.by, last?.art, h.words.size && modern("prize")].join();
+    if (key === this.onPost) return;
+    this.onPost = key;
+    const cards = keepsakes(h), top = cards[0];
+    const mail = mine && h.unread ? [...h.notes].reverse().find((n) => n.by !== id) : undefined;
+    const art = mail?.art ? this.pics.art(mail.art) : top && !mail ? this.pics.stamp(top, colorOfHome(h)) : this.pics.piece("mailbox");
+    const label = mail ? "New mail" : top ? top.label : mine ? "Your mailbox" : "Guest book";
+    const title = mail ? `From ${this.author(mail.by)}` : top?.title ?? (!b.mailbox || (mine && h.notes.length) ? "Read notes" : "Leave a note");
+    this.post.classList.toggle("unread", !!mail);
+    this.post.replaceChildren(art, el("span", {}, el("small", {}, label), el("b", {}, title)),
+      el("strong", {}, el("kbd", {}, "M"), mail ? "Read" : cards.length ? "Postcards" : "Open", " ›"));
+  }
+  openMail(): void {
+    const b = this.box;
+    if (!b || this.post.hidden) return;
+    this.tools.set("mail");
+    if (this.tools.mode !== "mail") return;
+    if (b.id === this.desk.me && b.h.unread) this.desk.order({ k: "readMail" });
+    tune([523, 784], 0.06);
+  }
+  private mailKey(): string {
+    const b = this.box;
+    if (!b) { this.tools.set(""); return "none"; }
+    return JSON.stringify(["mail", b.id, b.h.rev, b.h.name, b.h.words.size && modern("prize"), this.card, this.letter.art, this.desk.album().album.length, ...[...b.h.notes].map((n) => [n.by, n.text, n.art])]);
+  }
   private mail(): Node[] {
     const b = this.box, { state, me } = this.desk;
     if (!b) return [];
@@ -82,11 +134,45 @@ export class Panels {
     const send = () => { this.letter.text = input.value; if (!this.letter.text.trim() && !this.letter.art) { this.desk.tell("Write something, or pick a sticker."); return; } this.desk.order({ k: "note", ...this.letter }); this.letter = { text: "", art: 0 }; this.key = ""; this.tools.set(""); };
     input.oninput = () => { this.letter.text = input.value; };
     input.onkeydown = (e) => { if (e.key === "Enter") send(); else if (e.key === "Escape") this.tools.set(""); };
-    if (typing) queueMicrotask(() => input.focus());
-    const list = notes.map((n, i) => el("div", { className: "note" }, ...(n.art ? [this.pics.art(n.art)] : []), el("div", {}, ...(n.text ? [el("p", {}, n.text)] : []), el("small", {}, n.by === me ? "You" : state.players.get(n.by)?.name || state.names.get(n.by) || "Somebody")), ...(mine ? [el("button", { ariaLabel: "Throw this note away", onclick: () => this.desk.order({ k: "tear", n: i }) }, "✕")] : []))).reverse();
-    const strip = el("div", { className: "strip" }, ...this.desk.album().album.map((n) => { const s = el("button", { className: n === this.letter.art ? "on" : "", ariaLabel: `Sticker ${n + 1}`, onclick: () => { this.letter.text = input.value; this.letter.art = this.letter.art === n ? 0 : n; } }, this.pics.art(n)); return s; }));
-    return [el("h2", {}, mine ? "Your mailbox" : `The mailbox of ${b.h.name || "somebody"}`), el("div", { className: "notes" }, ...(list.length ? list : [el("p", {}, mine ? "Empty. Visit others and leave them something, then they might too." : "Nobody wrote anything yet. Be the first.")])),
-      el("div", { className: "write" }, input, el("button", { className: "go", onclick: send }, "Post it")), el("p", {}, "With a sticker, if you like:"), strip];
+    if (typing) {
+      const { selectionStart, selectionEnd } = old;
+      queueMicrotask(() => { input.focus(); input.setSelectionRange(selectionStart, selectionEnd); });
+    }
+    const list = notes.map((n, i) => el("div", { className: "note" }, ...(n.art ? [this.pics.art(n.art)] : []), el("div", {}, ...(n.text ? [el("p", {}, n.text)] : []), el("small", {}, this.author(n.by))), ...(mine ? [el("button", { ariaLabel: "Throw this note away", onclick: () => this.desk.order({ k: "tear", n: i }) }, "✕")] : []))).reverse();
+    const inbox = list.length ? [el("div", { className: "notes" }, ...list)] : [];
+    const cards = keepsakes(b.h), at = Math.max(0, cards.findIndex((c) => c.id === this.card)), card = cards[at];
+    const heading = el("h2", {}, mine ? "Your postcards" : `Postcards from ${b.h.name || "this planet"}`);
+    if (inbox.length) heading.append(el("button", { className: "read-notes", onclick: () => {
+      inbox[0].scrollTop = 0;
+      inbox[0].scrollIntoView({ block: "nearest" });
+    } }, list.length === 1 ? "1 note ↓" : `${list.length} notes ↓`));
+    const kids: Node[] = [heading];
+    if (card) {
+      const arrow = (back: boolean) => el("button", { ariaLabel: back ? "Previous postcard" : "Next postcard", onclick: () => {
+        this.card = cards[(at + (back ? -1 : 1) + cards.length) % cards.length].id;
+        tune(back ? [587, 440] : [440, 587], 0.045);
+      } }, back ? "‹" : "›");
+      const quote = el("button", { className: "quote", onclick: () => {
+        this.letter.text = input.value = `“${card.title}” `;
+        quote.disabled = true;
+        input.focus();
+      } }, "Quote");
+      quote.disabled = !!input.value;
+      input.oninput = () => { this.letter.text = input.value; quote.disabled = !!input.value; };
+      kids.push(el("div", { className: "souvenir" }, el("div", { className: "stamp" }, this.pics.stamp(card, colorOfHome(b.h))),
+        el("div", {}, el("small", {}, card.label), el("strong", {}, card.title), el("p", {}, card.detail)),
+        el("div", { className: "turn-page" }, ...(cards.length > 1 ? [arrow(true), el("b", {}, `${at + 1} / ${cards.length}`), arrow(false)] : []), ...(b.mailbox ? [quote] : []))));
+    }
+    if (mine) kids.push(...inbox);
+    if (b.mailbox) {
+      const strip = el("div", { className: "strip" }, ...this.desk.album().album.map((n) => el("button", {
+        className: n === this.letter.art ? "on" : "", ariaLabel: artName(n), onclick: () => { this.letter.art = this.letter.art === n ? 0 : n; },
+      }, this.pics.art(n))));
+      kids.push(el("div", { className: "write" }, input, el("button", { className: "go", onclick: send }, "Post it")),
+        el("p", {}, state.players.get(b.id)?.bot ? "Bots only keep notes for this visit." : "Leave a note or a sticker for everyone to see."), strip);
+    }
+    if (!mine) kids.push(...inbox);
+    return kids;
   }
   private plan(): Node[] {
     const { state, me } = this.desk, ship = state.ships.get(me)!, R = this.desk.content().world.main, rooms = [...ship.rooms], grid = el("div", { className: "grid" }), chosen = ship.rooms.get(this.room);
