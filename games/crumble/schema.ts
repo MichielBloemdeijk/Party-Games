@@ -1,7 +1,8 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
+import { TILE as FLOOR } from "../../core/shared/floor.ts";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
-export const TILE = { SOLID: 0, CRACKED: 1, FALLING: 2, GONE: 3, WALL: 4 } as const;
+export const TILE = { ...FLOOR, WALL: 4 } as const;
 
 export const Player = schema({
   ...playerFields(),
