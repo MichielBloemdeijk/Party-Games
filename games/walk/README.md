@@ -1,0 +1,75 @@
+# Should've Taken the Bus
+
+You and your friends missed the last bus with room for everybody. So you walk home, along a road at dusk, and the night bus drives right behind you. It never gets tired. For 2 to 12 people and bots.
+
+Is the bus at your heels? Then you get a warning and a push. With your last warning you have to get on. The last one who still walks wins, but alone in front your legs are gone in no time. Are there more people left at the end of the road? Then it is a race to the snack bar, and one touch of the bus is enough.
+
+## Playing
+
+One stick and three buttons. The screen says what the buttons do right now.
+
+| | Walk | Big button | Second button | Third button |
+|---|---|---|---|---|
+| Phone | Left thumb, anywhere on the left | Step | Push | Arm in arm |
+| Computer | WASD or the arrows | Space, or click | Shift, or right click | E, or middle click |
+
+T console, H help, Esc menu.
+
+- **Walking:** up is faster, down is slower. Let go and you stroll along by yourself, a bit slower than the bus. Press Step when the ring reaches your feet: five good steps in a row make walking a third cheaper.
+- **Balance:** tired legs sway. When you lean over, step to that side, where the arrow points.
+- **Together:** with three people around you walking costs half as much. All alone in front it costs the most.
+- **Arm in arm:** the strong one pulls the tired one along, you share what you drink, and you hardly sway. When one falls, so may the other. When the other is almost finished, you can carry them.
+- **Pushing:** a push may or may not make somebody fall. A trip, arm in arm, always works, and what was in their pockets is on the road then.
+- **Hearts:** help somebody up, carry them, hold the lamp or push the piano, and you get a heart. With a heart the driver looks away once. You can have two.
+- **Snakes:** making somebody fall costs you a heart, and for a while nobody takes your arm. Everybody sees the snake next to your name.
+- **Bottles and sandwiches** go into your pockets, and are used by themselves when your legs need it. The mirror at the top shows the bus.
+
+**On the bus** you are not out of the game. You come back as a crow, with a bottle for a friend or a peel for somebody else, as a car that drives by, or as a fan next to the road with a high five and a garden hose. In the long mode whoever did the most of that gets off again at the next bus stop.
+
+### Modes
+
+| Mode | Time | What is different |
+|---|---|---|
+| **The Whole Way Home** (`evening`) | about 14 minutes | Bus stops to rest, and people get off again |
+| **Around the Block** (`short`) | about 5 minutes | Three warnings, and on the bus is on the bus |
+| **One More Street** (`dash`) | under 4 minutes | Two warnings. This is the round for a [War](../war/README.md) |
+
+### What the road brings
+
+Every part of the road has its own moment. The settings of a level say which ones it can have.
+
+| Moment | What happens |
+|---|---|
+| Hill | Up costs legs, down goes a bit too fast by itself |
+| Rope bridge | The more people on it, the more it swings |
+| Tunnel | One lamp for everybody, and holes in the road |
+| Farm dog | It loves sandwiches. Otherwise it takes the last one, and somebody has to chase it away |
+| Storm | Walk arm in arm, or behind somebody |
+| Left or right | The biggest group decides what comes next |
+| Shortcut | Faster, but only for the first few |
+| Piano | It has to come along, with at least two people. When the bus hits it, the driver is furious |
+| Cows | They have all the time in the world |
+| Mud | There is a dry path, for about one person |
+
+## Where things are
+
+Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
+
+| Path | What it does |
+|---|---|
+| `road.ts` | Makes the road, and knows where everything on it is |
+| `move.ts` | Walking, balance and the beat, the same on the server and in the browser |
+| `acts.ts` | What every button does right now. The rules, the screen and the bots all ask this |
+| `moments.ts` | The moments, and what people on the bus can do |
+| `sim.ts` | Warnings, arms, falling, the bus, the end and the order |
+| `client/path.ts` | Bends the road through the landscape. The rules only know a straight road, with `x` along it and `y` to the right of its middle |
+| `client/land.ts`, `client/dressing.ts`, `client/sky.ts` | The landscape, made in pieces of 30 metres while you walk, and the evening |
+| `client/view.ts`, `client/hero.ts`, `client/props.ts` | Camera, mirror, people and things |
+
+**How the bus keeps it exciting.** It never drives further behind the last one than `gap` metres, so there is always somebody in danger. It also knows how many people should be left by now, and hurries a bit when there are too many. That is why a match takes about as long with 3 people as with 12.
+
+**Being kind or not.** `arena.ts` plays whole matches with people from selfish to saint, and with simple tricks such as sprinting all the way. `tests/balance.test.ts` checks that the tricks never win, and that neither only taking nor only helping always does. `npm run arena walk` compares more.
+
+**Laws in a war.** All of them work, except Musical Statues: here you stroll on by yourself and the bus keeps coming, so nobody can stand still. `law` in `sim.ts` tells the rest what it has to know.
+
+**Another moment:** add its name to `MOMENTS`, `TITLE` and `ZONE` in `road.ts`, what it does in `moments.ts`, what bots do with it in `bots.ts`, and how it looks in `client/dressing.ts`.

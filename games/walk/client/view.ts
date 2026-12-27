@@ -1,0 +1,387 @@
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+
+import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { software } from "../../../core/client/device.ts";
+import { Effects } from "../../../core/client/effects.ts";
+import { offBeat } from "../move.ts";
+import { choices, finish, spot, within } from "../road.ts";
+import { CAR, CROW, FAN, type Fx, type Player, type Thing, type WalkState } from "../schema.ts";
+import type { Content } from "../spec.ts";
+import { Hero, type HeroPose } from "./hero.ts";
+import { Land } from "./land.ts";
+import { Bus, Car, Crow, move, thing } from "./props.ts";
+import { release } from "./release.ts";
+import { mat, paint } from "./shapes.ts";
+import { Sky, WalkLooks } from "./sky.ts";
+import { tone, type ToneName } from "./sounds.ts";
+
+/** Pixels per frame when the processor does the drawing. */
+const SOFT = [960 * 540, 800 * 450, 640 * 360, 480 * 270];
+export interface Place { x: number; y: number; z: number; aim: number }
+interface Actor {
+  id: string; key: string; hero: Hero; crow: Crow | null; car: Car | null; form: number;
+  x: number; y: number; z: number; aim: number; speed: number; flash: number;
+  /** Since when they lie on the ground, and which way they went. */
+  fell: number; way: number; low: number;
+  /** On the way into the bus. */
+  gone: number; from: THREE.Vector3; cheer: number;
+}
+const near01 = (v: number) => Math.max(0, Math.min(1, v));
+
+/** Draws the walk: people, bus, landscape and camera. */
+export class View {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(52, 1, 0.1, 700);
+  readonly fx = new Effects(this.scene);
+  readonly land = new Land(this.scene);
+  readonly sky = new Sky(this.scene);
+  readonly bus = new Bus();
+  readonly looks: WalkLooks;
+  private actors = new Map<string, Actor>();
+  private things = new Map<string, { t: Thing; o: THREE.Object3D; x: number; y: number; speed: number }>();
+  private lamp = new THREE.PointLight("#ffd28a", 0, 30, 1.25);
+  private blobs: THREE.InstancedMesh;
+  private ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.7, 40).rotateX(-Math.PI / 2), paint("#ffffff", 0.75));
+  private beat = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), paint("#ffd166", 0.9));
+  private arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -0.45), new THREE.Vector2(0.55, 0), new THREE.Vector2(0, 0.45), new THREE.Vector2(0.14, 0)])).rotateX(-Math.PI / 2), paint("#ff8a5c", 0.95));
+  private links: THREE.InstancedMesh;
+  private rain: THREE.LineSegments; private drops: Float32Array;
+  private mobile = false;
+  quality = 0;
+  private gaps: number[] = [];
+  private state!: WalkState; private content!: Content; private me = "";
+  /** Where everybody is on screen, for names and texts. */
+  readonly spots = new Map<string, { x: number; y: number }>();
+  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private w = new THREE.Vector3();
+  private eye = new THREE.Vector3(); private focus = new THREE.Vector3(); private look = new THREE.Vector3(); private fresh = true; private road = "";
+  private far = 0; private round = 0;
+  /** The rear mirror: a small second picture of what is behind you. */
+  private mirror = new THREE.PerspectiveCamera(36, 3.3, 0.1, 700); private glass: THREE.WebGLRenderTarget; private pane = new THREE.Scene(); private flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private plate: THREE.Mesh; private wait = 0;
+  mirrorOn = false;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
+    this.renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
+    this.renderer.shadowMap.enabled = !software;
+    this.renderer.autoClear = false;
+    this.looks = new WalkLooks(this.renderer);
+    if (!software) {
+      const p = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
+      this.scene.environment = p.fromScene(room, 0.04).texture;
+      p.dispose(); room.dispose();
+    }
+    this.blobs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 18).rotateX(-Math.PI / 2), paint("#140a1e", 0.34), 32);
+    this.links = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8).rotateZ(Math.PI / 2), mat("#ffd166", { glow: 0.35 }), 6);
+    this.blobs.frustumCulled = this.links.frustumCulled = false;
+    this.drops = new Float32Array(420 * 6);
+    const rain = new THREE.BufferGeometry(); rain.setAttribute("position", new THREE.BufferAttribute(this.drops, 3));
+    this.rain = new THREE.LineSegments(rain, new THREE.LineBasicMaterial({ color: "#c6d2ee", transparent: true, opacity: 0.42 })); this.rain.frustumCulled = false; this.rain.visible = false;
+    this.glass = new THREE.WebGLRenderTarget(330, 100, { samples: software ? 0 : 2 });
+    this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, transparent: true, uniforms: { map: { value: this.glass.texture }, red: { value: 0 } }, vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "varying vec2 at; uniform sampler2D map; uniform float red; void main() { vec2 p = abs(at - 0.5) * vec2(3.3, 1.0); vec2 q = max(p - vec2(1.65 - 0.3, 0.5 - 0.3), 0.0); float d = length(q) - 0.3; if (d > 0.0) discard; vec3 c = texture2D(map, vec2(1.0 - at.x, at.y)).rgb; gl_FragColor = vec4(mix(mix(vec3(0.09, 0.08, 0.13), vec3(1.0, 0.25, 0.2), red), c, smoothstep(-0.035, -0.05, d)), 1.0);\n#include <colorspace_fragment>\n}" }));
+    this.pane.add(this.plate);
+    this.scene.add(this.bus.obj, this.ring, this.beat, this.arrow, this.blobs, this.links, this.lamp, this.rain);
+    addEventListener("resize", () => this.resize());
+    this.resize();
+  }
+
+  setMobile(on: boolean): void { this.mobile = on; this.resize(); }
+  get light(): boolean { return this.mobile || software || this.quality > 1; }
+  private resize(): void {
+    const w = innerWidth, h = Math.max(1, innerHeight), q = this.quality;
+    const ratio = software ? Math.min(1, Math.sqrt(SOFT[q] / (w * h))) : Math.min(devicePixelRatio, this.mobile ? [1.75, 1.35, 1, 0.75][q] : [2, 1.5, 1, 0.75][q]);
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.camera.aspect = w / h;
+    this.camera.fov = w < h ? 66 : 52;
+    this.camera.updateProjectionMatrix();
+    const shadows = !software && !this.mobile && q < 2;
+    if (this.sky.sun.castShadow !== shadows) this.sky.sun.castShadow = shadows;
+    this.sky.sun.shadow.mapSize.setScalar(q ? 1024 : 2048);
+    this.blobs.visible = !shadows;
+    // Its place on the screen, in the middle at the top
+    const wide = Math.min(260, w * 0.44), high = wide / 3.3;
+    this.plate.scale.set((wide / w) * 2, (high / h) * 2, 1); this.plate.position.set(0, 1 - ((this.top + high / 2) / h) * 2, 0);
+    document.documentElement.style.setProperty("--mirror", `${Math.round(this.top + high)}px`);
+  }
+  private get top(): number { return innerWidth < 560 ? 72 : 10; }
+  /** Lowers the quality when frames keep coming late. */
+  pace(ms: number): void {
+    if (ms > 1000 || document.hidden) { this.gaps = []; return; }
+    this.gaps.push(ms);
+    if (this.gaps.length < 90) return;
+    const s = this.gaps.sort((a, b) => a - b), usual = s[s.length >> 1];
+    this.gaps = [];
+    if (usual > 21 && this.quality < 3) { this.quality++; this.resize(); }
+  }
+
+  toScreen(p: THREE.Vector3): { x: number; y: number; behind: boolean } {
+    const v = this.w.copy(p).project(this.camera);
+    return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight, behind: v.z > 1 };
+  }
+  /** From the road to the screen. */
+  onScreen(x: number, y: number, h: number) { return this.toScreen(this.land.path.at(x, y, h, this.v)); }
+
+  update(state: WalkState, content: Content, me: string, pos: (id: string, p: Player) => Place, own: { stride: number; tilt: number; groove: number } | null, steps: boolean, dt: number, overview: boolean): void {
+    this.state = state; this.content = content; this.me = me;
+    const W = content.world.main, V = content.view.main, L = content.levels[state.level] ?? Object.values(content.levels)[0], mode = content.modes[state.mode] ?? Object.values(content.modes)[0], now = performance.now() / 1000;
+    const self = state.players.get(me), at = self?.inGame && (self.alive || self.form) ? pos(me, self) : { x: state.bus + 14, y: 0, z: 0, aim: 0 };
+    this.fx.amount = V.particles;
+    const road = `${state.seed} ${state.level}`;
+    if (road !== this.road) { this.road = road; this.fresh = true; for (const v of this.things.values()) { release(v.o); v.o.removeFromParent(); } this.things.clear(); }
+    this.far = at.x;
+    this.land.update(state.seed, state.route, L, W, mode.stretch, at.x, this.light, (part) => choices(L, state.seed, part), dt);
+    const P = this.land.path, here = spot(state.route, W, at.x), dark = P.dark(at.x + 2, 7), late = near01(at.x / finish(state.route, W, mode)), storm = within({ ...here, u: here.u + 8 }, "storm", W) ? 1 : 0;
+    this.scene.environmentIntensity = 0.22 * (1 - dark * 0.9) * (1 - late * 0.35);
+    this.round += dt;
+
+    this.drawThings(state, dt, now, dark);
+    this.drawPlayers(state, content, pos, dt, now);
+    this.drawBus(state, dt, now);
+    this.drawSelf(state, content, self, at, own, steps, now);
+    this.drawRain(storm, state.wind, at, dt);
+    this.fx.update(dt);
+    this.moveCamera(state, content, self, at, dt, overview, now);
+    this.sky.update(L, V.fog, late, storm, dark, this.camera.position, P.at(at.x + 8, 0, 0, this.v), dt);
+    this.looks.use("walk");
+    // Where you are and which way the road goes, for a look with a torch or a lens.
+    const mine = P.at(at.x, at.y, at.z + 1, this.focus), way = P.at(at.x + 3, at.y, 0, this.v);
+    if (!this.looks.render(this.scene, this.camera, { focus: mine, me: overview ? null : { x: mine.x, y: mine.y, z: mine.z, aim: Math.atan2(way.z - mine.z, way.x - mine.x) }, sky: this.sky.fog.color, hide: [this.sky.dome] })) {
+      this.renderer.clear();
+      this.renderer.render(this.scene, this.camera);
+    }
+    this.drawMirror(state, self, at, dt, overview);
+    for (const [id, a] of this.actors) {
+      const p = state.players.get(id)!, up = p.form === CROW ? 0.7 : p.form === CAR ? 2.1 : a.low > 0.5 ? 1 : 1.75 * W.size;
+      if (!p.inGame || (!p.alive && !p.form)) { this.spots.delete(id); continue; }
+      const s = this.toScreen(this.v.copy(a.hero.obj.position).setY(a.hero.obj.position.y + up));
+      if (s.behind || this.v.distanceTo(this.camera.position) > 85) this.spots.delete(id); else this.spots.set(id, s);
+    }
+  }
+
+  private drawMirror(state: WalkState, self: Player | undefined, at: Place, dt: number, overview: boolean): void {
+    const on = !overview && !!self?.alive && at.x - state.bus > 2 && state.phase === "playing" && this.quality < 3 && !document.body.classList.contains("dark");
+    this.mirrorOn = on;
+    if (!on) return;
+    if ((this.wait -= dt) <= 0) {
+      this.wait = this.light ? 0.12 : 0.05;
+      const P = this.land.path, shadow = this.renderer.shadowMap.autoUpdate;
+      P.at(at.x + 0.6, at.y * 0.8, 2.5, this.mirror.position); this.mirror.lookAt(P.at(at.x - 9, at.y * 0.3, 1.1, this.w));
+      this.renderer.shadowMap.autoUpdate = false;
+      this.renderer.setRenderTarget(this.glass); this.renderer.clear(); this.renderer.render(this.scene, this.mirror); this.renderer.setRenderTarget(null);
+      this.renderer.shadowMap.autoUpdate = shadow;
+    }
+    const gap = at.x - state.bus;
+    (this.plate.material as THREE.ShaderMaterial).uniforms.red.value = gap < 6 ? 0.5 + 0.5 * Math.sin(performance.now() / 70) : 0;
+    this.renderer.render(this.pane, this.flat);
+  }
+
+  private drawBus(state: WalkState, dt: number, now: number): void {
+    const o = this.bus.obj, P = this.land.path;
+    P.at(state.bus, 0, 0, o.position); o.rotation.set(0, -P.turn(state.bus - 3), Math.atan2(P.h(state.bus) - P.h(state.bus - 7), 7));
+    this.bus.passengers([...state.players.values()].filter((p) => p.inGame && !p.alive).map((p) => colorOf(p)));
+    this.bus.update(state.phase === "playing" ? state.busV : 0, state.angry > 0, near01(1 - (this.far - state.bus) / 14), dt, now);
+  }
+
+  private drawThings(state: WalkState, dt: number, now: number, dark: number): void {
+    const P = this.land.path;
+    let lit = false;
+    for (const [id, v] of this.things) if (state.things.get(id) !== v.t) { release(v.o); v.o.removeFromParent(); this.things.delete(id); }
+    for (const [id, t] of state.things as Iterable<[string, Thing]>) {
+      let v = this.things.get(id);
+      if (!v) { v = { t, o: thing(t), x: t.x, y: t.y, speed: 0 }; this.things.set(id, v); this.scene.add(v.o); }
+      const k = Math.hypot(t.x - v.x, t.y - v.y) > 4 ? 1 : 1 - Math.exp(-20 * dt), x = v.x, y = v.y;
+      v.x += (t.x - v.x) * k; v.y += (t.y - v.y) * k;
+      v.speed += (Math.min(9, Math.hypot(v.x - x, v.y - y) / Math.max(dt, 1e-3)) - v.speed) * Math.min(1, dt * 8);
+      v.o.visible = Math.abs(t.x - this.far) < 130;
+      if (!v.o.visible) continue;
+      const float = t.kind === "water" || t.kind === "food" ? 0.12 + Math.sin(now * 2.4 + t.x) * 0.07 : 0, off = Math.abs(v.y) > 6 ? P.land(v.x, v.y) : 0;
+      P.at(v.x, v.y, t.z + float + off, v.o.position);
+      v.o.rotation.set(0, -P.turn(v.x) - t.a + (float ? now * 0.9 : 0), 0);
+      if (t.kind === "piano" && t.n) v.o.rotation.z = Math.sin(now * 15) * 0.015;
+      if (t.kind === "dog" && t.owner) v.o.rotation.y += Math.sin(now * 22) * 0.25;
+      move(t, v.o, v.speed, now);
+      if (t.kind === "lamp") { lit = true; this.lamp.position.copy(v.o.position); this.lamp.position.y += 0.9; }
+    }
+    this.lamp.intensity = lit ? 14 + dark * 50 + Math.sin(now * 11) * 2 : 0;
+  }
+
+  private drawPlayers(state: WalkState, content: Content, pos: (id: string, p: Player) => Place, dt: number, now: number): void {
+    const size = content.world.main.size, P = this.land.path;
+    let blobs = 0, links = 0;
+    for (const [id, a] of this.actors) if (!state.players.has(id)) { this.dropActor(a); this.actors.delete(id); }
+    for (const [id, p] of state.players) {
+      const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
+      let a = this.actors.get(id);
+      if (a?.key !== key) {
+        if (a) this.dropActor(a);
+        a = { hero: new Hero(colorOf(p), skin), crow: null, car: null, form: p.form, id, key, x: p.x, y: p.y, z: p.z, aim: p.aim, speed: 0, flash: 0, fell: 0, way: 1, low: 0, gone: 0, from: new THREE.Vector3(), cheer: 0 };
+        this.scene.add(a.hero.obj);
+        this.actors.set(id, a);
+      }
+      const at = pos(id, p), hero = a.hero, o = hero.obj;
+      if (Math.hypot(at.x - a.x, at.y - a.y) > 6) { a.x = at.x; a.y = at.y; }
+      const speed = Math.hypot(at.x - a.x, at.y - a.y) / Math.max(dt, 1e-3);
+      a.speed += (Math.min(12, speed) - a.speed) * Math.min(1, dt * 12);
+      a.x = at.x; a.y = at.y; a.z = at.z;
+      const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
+      a.aim += turn * Math.min(1, dt * 12);
+      a.flash = Math.max(0, a.flash - dt * 4);
+      a.form = p.form;
+      const flying = p.inGame && !p.alive && p.form === CROW, driving = p.inGame && !p.alive && p.form === CAR, fan = p.inGame && !p.alive && p.form === FAN;
+      if (flying) a.crow ??= this.add(new Crow(colorOf(p))); if (driving) a.car ??= this.add(new Car(colorOf(p)));
+      if (a.crow) a.crow.obj.visible = flying && a.gone <= 0; if (a.car) a.car.obj.visible = driving;
+      o.visible = (p.inGame && p.alive) || a.gone > 0 || driving || fan;
+      const heading = P.turn(at.x) + a.aim, pose: HeroPose = { dt, speed: a.speed, aim: heading, size, flash: Math.max(a.flash, p.alive && p.safe > 0.9 && Math.sin(now * 20) > 0.4 ? 0.35 : 0), body: "stand" };
+      P.at(at.x, at.y, at.z, this.v);
+      if (a.gone > 0) {
+        // Through the door of the bus, head first.
+        a.gone += dt;
+        const u = near01(a.gone / 0.75), door = P.at(state.bus - 1, 1.2, 1.5, this.w);
+        o.position.lerpVectors(a.from, door, u); o.position.y += Math.sin(u * Math.PI) * 2.4; o.scale.setScalar(1 - u * 0.75);
+        pose.body = "fall"; pose.limp = 1; pose.lean = a.gone * 9; pose.speed = 0;
+        hero.pose(pose);
+        if (u >= 1) { a.gone = 0; o.scale.setScalar(1); }
+        continue;
+      }
+      o.position.copy(this.v);
+      if (flying) { const c = a.crow!.obj; if (at.x < state.bus + 0.6 && at.x > state.bus - 9.6) this.v.y += 1.1; c.position.copy(this.v); c.rotation.set(0, -heading, 0); c.rotation.x = Math.max(-0.5, Math.min(0.5, p.s * 0.09)); a.crow!.update(now + a.way, near01(p.v / 9)); if (blobs < 32) this.blobs.setMatrixAt(blobs++, this.m.makeScale(0.6, 1, 0.6).setPosition(this.v.x, P.h(at.x) + 0.04, this.v.z)); continue; }
+      if (driving) { const c = a.car!.obj; c.position.copy(this.v); c.rotation.set(0, -heading, 0); a.car!.update(now); o.position.y += 0.35; pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; o.visible = false; hero.pose(pose); continue; }
+      if (fan) { o.position.y += Math.max(0, P.land(at.x, at.y)); pose.body = "cheer"; pose.speed = 0; hero.pose(pose); if (blobs < 32) this.blobs.setMatrixAt(blobs++, this.m.makeScale(1, 1, 1).setPosition(o.position.x, o.position.y + 0.04, o.position.z)); continue; }
+      if (!p.alive) continue;
+      // ---- walking, wobbling and falling
+      const won = state.phase === "results" && p.place === 1;
+      if (p.down > 0 && !won) { a.fell += dt; } else if (a.fell > 0) { a.fell = 0; hero.act("land"); }
+      const flat = p.down > 0 && !won ? near01(a.fell * 3.4) : 0;
+      a.low += (flat - a.low) * Math.min(1, dt * (flat ? 14 : 7));
+      pose.roll = p.tilt * 0.5 * (1 - a.low) + a.low * a.way * 0.5;
+      if (won) { pose.body = "cheer"; pose.speed = 0; pose.roll = 0; pose.aim = P.turn(at.x) + Math.PI; }
+      else if (p.down > 0) { pose.body = "fall"; pose.speed = 0; pose.limp = at.z > 0.15 ? 1 : near01(p.down * 0.7) * 0.55; pose.lean = at.z > 0.3 ? 0.9 + a.fell * 5.5 : 1.45; pose.lying = a.low; }
+      else if (Math.abs(p.tilt) > 0.55) pose.arms = "up";
+      else if (p.load > 0 || p.arm) pose.arms = p.arm ? undefined : "hold";
+      if (p.legs < 25 && p.down <= 0) pose.lean = 0.2 + Math.sin(now * 5) * 0.05;
+      if (p.by) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.35; }
+      hero.pose(pose);
+      if (blobs < 32 && !p.by) { const s = size * (1 + a.low * 0.4); this.blobs.setMatrixAt(blobs++, this.m.makeScale(s, 1, s).setPosition(this.v.x, P.h(at.x) + 0.045, this.v.z)); }
+      // Two people arm in arm
+      const other = p.arm ? state.players.get(p.arm) : undefined;
+      if (other && id < p.arm && links < 6) {
+        const b = pos(p.arm, other), u = P.at(b.x, b.y, b.z + 0.82 * size, this.w), from = this.v; from.y += 0.82 * size;
+        const d = u.clone().sub(from), len = d.length();
+        this.links.setMatrixAt(links++, this.m.compose(from.clone().addScaledVector(d, 0.5), this.q.setFromUnitVectors(X, d.normalize()), new THREE.Vector3(Math.max(0.1, len - 0.5), 1, 1)));
+      }
+    }
+    this.blobs.count = blobs; this.blobs.instanceMatrix.needsUpdate = true;
+    this.links.count = links; this.links.instanceMatrix.needsUpdate = true;
+  }
+  private add<T extends { obj: THREE.Object3D }>(o: T): T { this.scene.add(o.obj); return o; }
+  private dropActor(a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); a.crow?.obj.removeFromParent(); a.car?.obj.removeFromParent(); }
+
+  /** The ring under your feet, the beat, and which way to step when you lean over. */
+  private drawSelf(state: WalkState, content: Content, self: Player | undefined, at: Place, own: { stride: number; tilt: number; groove: number } | null, steps: boolean, now: number): void {
+    const W = content.world.main, P = this.land.path, on = !!self?.inGame && self.alive && state.phase !== "lobby" && state.phase !== "results", turn = -P.turn(at.x), tiltUp = Math.atan2(P.h(at.x + 0.5) - P.h(at.x - 0.5), 1);
+    this.ring.visible = on; this.beat.visible = on && steps && self!.down <= 0 && state.phase === "playing" && !self!.by; this.arrow.visible = false;
+    if (self?.inGame && !self.alive && self.form === CROW) { this.ring.visible = true; P.at(at.x + 1, at.y, 0.06, this.ring.position); this.ring.scale.setScalar(0.8); return; }
+    if (!on || !own) return;
+    const set = (o: THREE.Object3D, x: number, y: number, up: number) => { P.at(x, y, up, o.position); o.rotation.set(0, turn, tiltUp, "YZX"); };
+    set(this.ring, at.x, at.y, 0.055); this.ring.scale.setScalar(W.size * (1 + own.groove * 0.03));
+    (this.ring.material as THREE.MeshBasicMaterial).color.set(own.groove ? GROOVE[own.groove - 1] : "#ffffff");
+    if (this.beat.visible) {
+      // Shrinks to the ring under your feet. That is the moment.
+      const off = offBeat(own.stride, W), k = off < 0 ? -off * 2 : 1 - off * 2;
+      set(this.beat, at.x, at.y, 0.065); this.beat.scale.setScalar(W.size * (0.68 + k * 1.15));
+      const m = this.beat.material as THREE.MeshBasicMaterial; m.opacity = Math.abs(off) < 0.17 ? 1 : 0.4 * (1 - k * 0.6); m.color.set(Math.abs(off) < 0.17 ? "#fff2b8" : "#ffd166");
+    }
+    if (Math.abs(own.tilt) > 0.33 && self!.down <= 0) {
+      const s = Math.sign(own.tilt), a = this.arrow; a.visible = true;
+      set(a, at.x + 0.1, at.y + s * (0.95 + Math.sin(now * 14) * 0.1), 0.1); a.rotateY(s > 0 ? -Math.PI / 2 : Math.PI / 2); a.scale.setScalar(1 + (Math.abs(own.tilt) - 0.33) * 0.9);
+      (a.material as THREE.MeshBasicMaterial).color.set(Math.abs(own.tilt) > 0.68 ? "#ff4a3a" : "#ffb04a");
+    }
+  }
+
+  private drawRain(storm: number, wind: number, at: Place, dt: number): void {
+    this.rain.visible = storm > 0;
+    if (!storm) return;
+    const c = this.eye, n = this.light ? 200 : 420, d = this.drops, right = this.v.set(-Math.sin(this.land.path.turn(at.x)), 0, Math.cos(this.land.path.turn(at.x)));
+    for (let i = 0; i < n; i++) {
+      const k = i * 6;
+      if (d[k + 1] < c.y - 8 || !d[k + 1]) { d[k] = c.x + (Math.random() - 0.5) * 34; d[k + 1] = c.y + Math.random() * 12 - 2; d[k + 2] = c.z + (Math.random() - 0.5) * 34; }
+      d[k] += right.x * wind * 14 * dt; d[k + 2] += right.z * wind * 14 * dt; d[k + 1] -= 21 * dt;
+      d[k + 3] = d[k] - right.x * wind * 0.5; d[k + 4] = d[k + 1] + 0.62; d[k + 5] = d[k + 2] - right.z * wind * 0.5;
+    }
+    this.rain.geometry.setDrawRange(0, n * 2); this.rain.geometry.attributes.position.needsUpdate = true;
+  }
+
+  private moveCamera(state: WalkState, content: Content, self: Player | undefined, at: Place, dt: number, overview: boolean, now: number): void {
+    const V = content.view.main, P = this.land.path, aspect = this.camera.aspect, tall = aspect < 1, C = this.camera, eye = this.v, look = this.w;
+    let quick = V.follow;
+    if (overview || state.phase === "countdown") {
+      // From the front: everybody in the evening sun, and the bus behind them.
+      const u = state.phase === "countdown" ? near01(1 - (state.timer - 0.4) / 2.2) : 0, side = innerWidth > 860 && overview ? 0 : 0, t = Math.sin(now * 0.14) * 1.6;
+      P.at(state.bus + 34 + (tall ? 5 : 0), -3.6 + t + side, 2.7 + (tall ? 0.8 : 0), eye); P.at(state.bus + 15, 0.4, 1.35 - (tall ? 0.5 : 0), look);
+      if (u > 0) { const k = u * u * (3 - 2 * u), a = P.at(at.x - V.back, at.y * 0.7, V.height, new THREE.Vector3()), b = P.at(at.x + 7, at.y * 0.4, 0.9, new THREE.Vector3()), up = Math.sin(k * Math.PI) * 5; eye.lerp(a, k); eye.y += up; eye.addScaledVector(new THREE.Vector3(-Math.sin(P.turn(at.x)), 0, Math.cos(P.turn(at.x))), Math.sin(k * Math.PI) * 9); look.lerp(b, k); }
+      quick = 30;
+    } else if (state.phase === "results") {
+      const best = [...state.players].find(([, p]) => p.place === 1), w = best ? this.actors.get(best[0]) : null, x = w?.x ?? at.x, a = P.turn(x) + Math.PI + Math.sin(now * 0.3) * 0.75;
+      P.at(x, w?.y ?? 0, 0, look); eye.copy(look); eye.x += Math.cos(a) * 6.5; eye.z += Math.sin(a) * 6.5; eye.y += 2.4; look.y += tall ? 2.9 : innerWidth > 900 ? 1.3 : 2.5; quick = 3;
+    } else if (self && !self.alive && self.form) {
+      if (self.form === FAN) { const s = Math.sign(at.y) || 1; P.at(at.x + 5.5, at.y + s * 2.2, 3.8, eye); eye.y = Math.max(eye.y, P.h(at.x) + P.land(at.x + 5, at.y + s * 2) + 2); P.at(at.x - 8, 0, 0.7, look); }
+      else { const back = self.form === CROW ? 7.5 : 7, high = (self.form === CROW ? 6.6 : 3.8) + near01((state.bus - at.x + back + 1.5) / 3) * 4.5; P.at(at.x - back, at.y * 0.85, high, eye); P.at(at.x + 6, at.y * 0.7, 0.3, look); }
+    } else {
+      const dark = P.dark(at.x - 3, 5), close = near01(1 - (at.x - state.bus - 3.5) / 7) * (1 - dark), back = V.back + (tall ? 1.2 : 0) + close * 2.6 - dark * 2.2, high = V.height + (tall ? 0.7 : 0) + close * 1.8 - dark * 1.2;
+      P.at(at.x - back, at.y * 0.72, high, eye); P.at(at.x + 7.5 - close * 2.5, at.y * 0.5, tall ? 0.2 : 0.9, look);
+      eye.y = Math.max(eye.y, P.h(at.x - back) + 2.4);
+    }
+    const k = this.fresh ? 1 : 1 - Math.exp(-quick * dt);
+    if (this.fresh || this.eye.distanceTo(eye) > 60) { this.eye.copy(eye); this.look.copy(look); this.fresh = false; }
+    this.eye.lerp(eye, k); this.look.lerp(look, k);
+    const shake = this.fx.trauma ** 2 * 0.5 * V.shake;
+    C.position.copy(this.eye); C.position.x += Math.sin(now * 61) * shake; C.position.y += Math.cos(now * 53) * shake;
+    C.lookAt(this.look);
+    C.updateMatrixWorld();
+  }
+
+  private near(x: number): number { return near01(1 - Math.abs(x - this.far) / 26); }
+  /** Particles, shake and sound of an effect. */
+  event(f: Fx): void {
+    if (!this.state || !this.land.path) return;
+    const F = this.fx, P = this.land.path;
+    if (f.k === "news") { tone(f.good ? "news" : "bad", 0.6); return; }
+    if (f.k === "say") return;
+    const a = this.actors.get(f.id), mine = f.id === this.me || ("to" in f && f.to === this.me), loud = mine ? 1 : this.near(f.x) * 0.65, p = P.at(f.x, f.y, 0.5, new THREE.Vector3()), t = (n: ToneName, g = 1) => tone(n, loud * g);
+    const c = colorOf(this.state.players.get(f.id)), puff = (n: number, color: string, o: object = {}, up = 0) => F.burst(p.x, p.y + up, p.z, n, color, { speed: 3, up: 3, size: 0.2, life: 0.6, ...o });
+    if (mine && (f.k === "card" || f.k === "out")) { F.shake(0.9); navigator.vibrate?.(150); }
+    if (f.k === "card") { puff(16, "#ffd23c", { speed: 5, up: 6 }, 1); t("horn", 0.9); t("thud"); t("card"); if (a) a.flash = 1; return; }
+    if (f.k === "spared") { puff(14, "#ff8fb0", { gravity: -1, speed: 2 }, 1); t("horn", 0.5); t("heart"); return; }
+    if (f.k === "heart") { puff(9, "#ff8fb0", { gravity: -2, speed: 1.6, up: 2 }, 1.2); t("heart", 0.8); return; }
+    if (f.k === "betray") { puff(10, "#8fe06a", { gravity: -1, speed: 2 }, 1.4); t("snake"); return; }
+    if (f.k === "out") { if (a) { a.gone = 0.001; a.from.copy(a.hero.obj.position); } tone("door", 0.9); tone("out", mine ? 1 : 0.7); puff(18, c, { speed: 5, up: 6 }); return; }
+    if (f.k === "back") { a?.hero.act("back"); tone("door", 0.8); tone("news", 0.6); puff(18, c, { speed: 4, up: 5 }); return; }
+    if (f.k !== "do") return;
+    switch (f.what) {
+      case "fall": puff(9, "#c9b59a"); t("thud"); if (a) { a.fell = 0; a.way = f.n || 1; } if (mine) F.shake(0.45); break;
+      case "push": a?.hero.act("throw"); t("push"); if (f.to) { const b = this.actors.get(f.to); if (b) { b.flash = 0.7; b.hero.act("hit"); } puff(5, "#ffffff"); } break;
+      case "trip": case "throw": a?.hero.act("throw"); t("trip"); puff(7, "#ffffff"); break;
+      case "up": t("up"); puff(6, "#9dffb0", { gravity: 0 }, 0.8); break;
+      case "arm": t("arm"); break; case "loose": t("loose", 0.6); break; case "lift": t("lift"); break;
+      case "take": t("take"); puff(7, f.n ? "#f2b33c" : "#8fd8ff", { gravity: 4 }); break;
+      case "drink": case "share": t("drink"); puff(8, "#8fd8ff", { gravity: 6 }, 1); break;
+      case "splash": F.burst(p.x, p.y - 1, p.z, 34, "#a9c4f0", { speed: 5, up: 11, size: 0.3, life: 0.9 }); t("splash"); if (mine) F.shake(0.4); break;
+      case "slip": t("slip"); puff(6, "#ffd93c"); break;
+      case "hole": t("hole"); puff(5, "#8b8594"); if (mine) F.shake(0.35); break;
+      case "bump": t("push", 0.4); break;
+      case "bark": t("bark", 0.8); break; case "bite": t("bite"); puff(5, "#a8692e"); break; case "shoo": t(f.n ? "loose" : "yelp", 0.7); break;
+      case "caw": case "drop": t("caw"); puff(4, "#2b2833", { gravity: 2 }, 2.4); break; case "peel": t("caw", 0.8); break;
+      case "horn": tone("horn", f.n === 2 ? 1 : loud * 0.8); break;
+      case "crash": puff(20, f.id ? "#ffffff" : "#5a3346", { speed: 7, up: 7, size: 0.3 }); t(f.id ? "thud" : "piano"); if (!f.id) tone("piano", 0.9); if (mine) F.shake(0.8); break;
+      case "five": t("five"); puff(9, "#ffe08a", { gravity: 0 }, 1.2); break;
+      case "hose": { const way = this.state.players.get(f.id)!.y > 0 ? -1 : 1; for (let i = 0; i < 6; i++) { const q = P.at(f.x + (i % 3 - 1) * 0.6, f.y + way * (1 + i * 1.1), 1.2 - i * 0.1, new THREE.Vector3()); F.burst(q.x, q.y, q.z, 7, "#b9dcff", { speed: 2, up: 2.5, size: 0.2 }); } t("splash", 0.8); break; }
+      case "form": t("caw", 0.5); break; case "lamp": t("take"); break; case "gate": tone("gate", 0.7); break;
+      case "together": puff(4, "#ffe08a", { gravity: -1, speed: 1.4, size: 0.12 }, 0.2); if (mine) t("together", 0.5); break;
+      case "moo": t("moo", 0.8); break;
+    }
+  }
+}
+const X = new THREE.Vector3(1, 0, 0), GROOVE = ["#fff2b8", "#ffe28a", "#ffd166", "#ffb347", "#9dffb0"];
