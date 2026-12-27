@@ -10,7 +10,7 @@ import { teams } from "./character.ts";
 import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
-import { followLooks } from "./looks/picked.ts";
+import { followLooks, pickedFor } from "./looks/picked.ts";
 import { playerCode, save, saved } from "./player.ts";
 
 export { save, saved };
@@ -150,7 +150,10 @@ export class Session<S extends object, C extends object> {
     edit: (op: ContentOp) => this.room.send("content", op),
     match: this.actions.match,
     /** The name to pick a look for. Every minigame has its own. */
-    look: () => (this.modes[this.any.mode] as { game?: string } | undefined)?.game ? `${this.game}/${this.any.mode}` : this.game,
+    look: () => {
+      const base = (this.modes[this.any.mode] as { game?: string } | undefined)?.game;
+      return base ? [`${this.game}/${this.any.mode}`, `${this.game}/${base}`] : [this.game];
+    },
   };
 
   /** Call every frame, before drawing. Returns false as long as the game has not arrived yet. */
@@ -166,7 +169,7 @@ export class Session<S extends object, C extends object> {
       on.content(c);
       admin.refresh();
     }
-    const match = [s.mode, s.level, s.botCount, s.botMode, s.botLevel, s.openAdmin, this.isHost()].join();
+    const match = [s.mode, s.level, s.botCount, s.botMode, s.botLevel, s.openAdmin, this.isHost(), pickedFor(...this.console.look())].join();
     if (match !== this.match) { this.match = match; admin.refresh(); }
     const n = Math.floor(this.modes[s.mode]?.teams ?? 0);
     teams.count = n >= 2 ? n : 0;

@@ -164,3 +164,30 @@ there("a lost connection comes back by itself", async () => {
   expect(await myName(page)).toBe(name);
   await device.close();
 }, 120_000);
+
+there("the Looks page shows defaults before anyone picks and remembers the original across devices", async () => {
+  const phone = await browser!.newPage({ viewport: { width: 780, height: 390 }, hasTouch: true, isMobile: true });
+  const guest = await browser!.newPage();
+  try {
+    await phone.goto(url);
+    await phone.getByRole("button", { name: "Looks" }).tap();
+    await phone.locator("#war .look.on").waitFor();
+    const row = phone.locator("#war .row4");
+    expect(await row.locator(".on img").getAttribute("src")).toBe("/looks/war-print.webp");
+    expect(await row.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+    await guest.goto(url + "/war");
+    await guest.locator("#menu .big").waitFor();
+    if (await guest.locator("#help").isVisible()) await guest.locator("#help button").last().click();
+    await guest.locator("#menu button.console").click();
+    const consoleLook = guest.locator('#admin select[aria-label="Look"]');
+    expect(await consoleLook.inputValue()).toBe("print");
+    const original = row.locator(".look").filter({ hasText: "As it was made" });
+    await original.getByRole("button", { name: "Pick", exact: true }).tap();
+    await original.getByRole("button", { name: "Picked" }).waitFor();
+    await expect.poll(() => consoleLook.inputValue(), { timeout: 10_000 }).toBe("");
+    await guest.goto(url + "/looks");
+    await guest.locator("#war .look.on").waitFor();
+    expect(await guest.locator("#war .look.on img").getAttribute("src")).toBe("/looks/war-now.webp");
+    expect(await guest.locator("#breach .look.on img").getAttribute("src")).toBe("/looks/breach-torch.webp");
+  } finally { await phone.close(); await guest.close(); }
+}, 60_000);

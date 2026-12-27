@@ -56,11 +56,13 @@ When somebody wins a match, the game reports who took part, their place, score, 
 
 ## Looks
 
-A look is a layer on top of a game: the rules and the game's own code do not know about it. Without one, nothing is touched and the game is drawn as it was made.
+A look changes how a game is drawn. The first entry in `looks` in each `game.json` is the default. Minigames put the list on each round. Changing the order keeps existing picks and has no effect on the rules.
+
+The browser checks a private `?look=` preview first, then the host's pick, then the default. Copied modes inherit the original mode's pick or default until someone picks for the copy. The server saves only explicit choices in `looks.json`. The value `"now"` keeps **As it was made**. Older versions removed that entry, so a missing key uses the new default.
 
 | File | What it does |
 | --- | --- |
-| `core/shared/looks.ts` | The names of all looks |
+| `core/shared/looks.ts` | The names of all looks, defaults and how to apply saved choices |
 | `core/client/looks/defs.ts` | How each one is drawn: a surface (what things are made of) and a finish (what happens to the whole picture) |
 | `core/client/looks/surface.ts`, `tiles.ts` | Changes how three.js draws every material: wool, clay, dirt, pen strokes, steps in the light |
 | `core/client/looks/screen.ts` | The whole picture: lines, mist, dots, grain, big pixels, glow, a shallow focus, and a sky of its own |

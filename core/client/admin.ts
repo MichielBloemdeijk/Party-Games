@@ -18,8 +18,8 @@ export interface AdminHost {
   edit(op: ContentOp): void;
   match(m: object): void;
   store: Store<any>;
-  /** The name of this game to pick a look for. */
-  look?(): string;
+  /** This game or mode, followed by the mode it was copied from. */
+  look?(): string[];
   /** Draws levels with the mouse. Without it people edit the map as text. `onRefresh` gets a function to call when the content changed. */
   painter?(id: string, onRefresh: (f: () => void) => void): HTMLElement;
   /** False when bots have no separate behaviour for practice. */
@@ -130,12 +130,13 @@ export class Admin {
 
   /** The graphics of this game, for everybody. */
   private lookRow(): Node[] {
-    const key = this.host.look?.();
-    if (!key) return [];
-    const s = this.options(LOOK_NAMES, pickedFor(key), async (look) => { const sorry = await pick(key, look as LookId | ""); if (sorry) toast(sorry); s.value = pickedFor(key); });
+    const keys = this.host.look?.();
+    if (!keys) return [];
+    const key = keys[0], current = () => pickedFor(...keys);
+    const s = this.options(LOOK_NAMES, current(), async (look) => { const sorry = await pick(key, look as LookId | ""); if (sorry) toast(sorry); s.value = current(); });
     s.prepend(el("option", { value: "" }, "As it was made"));
-    s.value = pickedFor(key);
-    this.refreshers.push(() => { s.value = pickedFor(key); });
+    s.value = current();
+    this.refreshers.push(() => { s.value = current(); });
     return [this.simpleRow("Look", s), el("p", { className: "help" }, "How it is drawn, for everybody. It changes nothing about the rules. ", el("a", { href: `/looks#${key}`, target: "_blank" }, "See all looks next to each other"))];
   }
   private matchTab(): Node[] {

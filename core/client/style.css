@@ -278,11 +278,25 @@ body.touch #feed { left: max(12px, env(safe-area-inset-left)); right: auto; top:
 #looks .shot { padding: 0; border: 0; border-radius: 0; background: #0f1320; }
 #looks .shot img, #looks .shot i { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
 #looks .shot i { padding: 16px; color: var(--dim); font-style: normal; }
-#looks .look b { margin: 8px 12px 0; font-size: 18px; }
+#looks .look b { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 8px 12px 0; font-size: 18px; }
 #looks .look span { margin: 0 12px 10px; color: var(--dim); }
 #looks .look > button:last-child { min-height: 44px; margin: auto 10px 10px; font-weight: 700; }
-#looks .look.sure > button:last-child { background: var(--accent); color: #201200; border-color: transparent; }
+#looks .look.on > button:last-child { background: var(--accent); color: #201200; border-color: transparent; }
+#looks .look small { font-size: 11px; font-weight: 650; color: var(--accent); }
+#looks h2 small:not(:empty) { display: inline-block; margin-left: 12px; color: var(--accent); font-size: 14px; }
 @media (max-width: 900px) { #looks .row4 { grid-template-columns: repeat(2, 1fr); gap: 8px; } #looks .look b { margin: 6px 8px 0; font-size: 16px; } #looks .look span { margin: 0 8px 8px; font-size: 13px; } #looks .look > button:last-child { margin: auto 6px 6px; } #looks h1 { font-size: 28px; } }
+@media (min-width: 720px) and (max-height: 500px) {
+  #looks { padding: 0 10px 24px; }
+  #looks header { margin: 0 -10px; padding: 4px 12px; }
+  #looks h1 { font-size: 20px; margin: 8px auto 0; }
+  #looks .intro { font-size: 14px; margin: 4px auto; }
+  #looks section { padding-top: 6px; margin-bottom: 12px; }
+  #looks h2 { font-size: 18px; margin-bottom: 4px; }
+  #looks .row4 { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  #looks .look b { margin: 4px 6px 6px; font-size: 15px; }
+  #looks .look span { display: none; }
+  #looks .look > button:last-child { margin: auto 6px 6px; }
+}
 .big-look { position: fixed; inset: 0; z-index: 20; display: flex; flex-direction: column; gap: 8px; padding: 10px; background: #0b0e18; }
 .big-look img { flex: 1; min-height: 0; width: 100%; object-fit: contain; touch-action: pan-y; cursor: pointer; }
 .big-look .bar { display: flex; justify-content: center; align-items: center; gap: 10px; }

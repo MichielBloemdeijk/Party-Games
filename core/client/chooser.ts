@@ -1,3 +1,4 @@
+import { chime } from "./chime.ts";
 import type { GameInfo, Overview } from "../shared/game.ts";
 import { GAMES, count, overview } from "./games.ts";
 import { $, el, setText, toast } from "./dom.ts";
@@ -30,19 +31,6 @@ const gallery = el("dialog", { ariaLabel: "All games" },
   el("header", {}, el("h2", {}, "All games"), el("button", { onclick: () => gallery.close() }, "Back")),
   el("div", { className: "cards" }, ...cards));
 
-// A short rising fifth on opening the list, reversed on the way back.
-let audio: AudioContext | undefined;
-function chime(open: boolean): void {
-  try {
-    const c = audio ??= new AudioContext();
-    (open ? [392, 587] : [587, 392]).forEach((hz, i) => {
-      const o = c.createOscillator(), gain = c.createGain(), t = c.currentTime + i * 0.06;
-      o.frequency.value = hz;
-      gain.gain.setValueAtTime(0, t).linearRampToValueAtTime(0.08, t + 0.005).exponentialRampToValueAtTime(0.0001, t + 0.2);
-      o.connect(gain).connect(c.destination); o.start(t); o.stop(t + 0.2);
-    });
-  } catch { /* No audio device. */ }
-}
 gallery.onclose = () => chime(false);
 
 const art = el("img", { alt: "", className: "cover", src: GAMES[ids[0]].image });
