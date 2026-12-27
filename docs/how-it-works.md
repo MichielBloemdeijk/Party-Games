@@ -36,7 +36,7 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | `move.ts` | Player movement, run by both the server and the client's prediction (not in Flare) |
 | `bots.ts` | Bot behaviour |
 | `port.ts` | What other engines need, and the reference match |
-| `arena.ts` | Simulated matches for [testing the balance](balance.md) (not in Splat yet) |
+| `arena.ts` | Simulated matches for [testing the balance](balance.md) |
 | `index.html`, `client/` | The page |
 | `tests/` | Its tests |
 | `README.md` | How to play it, and what is special about it |

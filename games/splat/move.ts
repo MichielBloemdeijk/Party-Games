@@ -1,13 +1,27 @@
-import { makeSolid, pushOut, topAt, type Solid } from "./solids.ts";
+import { castRay, makeSolid, pushOut, topAt, type Solid } from "./solids.ts";
 import type { Command, PaintState } from "./schema.ts";
 import type { ClassDef, Entry } from "./spec.ts";
+
+/** How big a paintball and a grenade are. */
+export const BALL_R = 0.09, GRENADE_R = 0.18;
 
 export const TALL = 1.6, SMALL = 1.05;
 export const tallness = (p: { duck: number }) => TALL + (SMALL - TALL) * p.duck;
 export const eyeHeight = (p: { duck: number }) => tallness(p) - 0.2;
 
+type Leaning = { x: number; y: number; z: number; aim: number; duck: number; lean: number };
+/** Where your eyes are, and where your paint leaves from. */
+export const eyeOf = (p: Leaning): { x: number; y: number; z: number } =>
+  ({ x: p.x - Math.sin(p.aim) * p.lean, y: p.y + Math.cos(p.aim) * p.lean, z: p.z + eyeHeight(p) - Math.abs(p.lean) * 0.15 });
+/** The parts of a player that can be hit. When you lean, your head sticks out further than your feet. */
+export function bodyOf(p: Leaning, radius: number): Solid[] {
+  const tall = tallness(p), part = (from: number, to: number, share: number) =>
+    makeSolid({ kind: "can", x: p.x - Math.sin(p.aim) * p.lean * share, y: p.y + Math.cos(p.aim) * p.lean * share, z0: p.z + tall * from, z1: p.z + tall * to, w: radius * 2 });
+  return Math.abs(p.lean) < 0.05 ? [part(0, 1, 0)] : [part(0, 0.35, 0.1), part(0.35, 0.65, 0.5), part(0.65, 1, 1)];
+}
+
 export interface Mover {
-  x: number; y: number; z: number; vx: number; vy: number; vz: number; mx: number; my: number; aim: number; pitch: number; duck: number; air: number;
+  x: number; y: number; z: number; vx: number; vy: number; vz: number; mx: number; my: number; aim: number; pitch: number; duck: number; zoom: number; lean: number; air: number;
   dashT: number; dashX: number; dashY: number; dashCd: number; alive: boolean;
 }
 /** A placed bunker as a shape. `id` tells the server which one was hit. */
@@ -26,6 +40,8 @@ export interface MoveWorld {
   frozen: boolean;
   hx: number; hy: number;
   solids(): readonly BunkerSolid[];
+  /** Only those that somebody at this place can touch, in the same order. Saves the server a lot of work. */
+  near?(x: number, y: number): readonly BunkerSolid[];
   /** Server only: a dash just smashed into this. */
   onDashWall?(id: string): void;
 }
@@ -47,18 +63,36 @@ export function floorAt(solids: readonly Solid[], x: number, y: number, z: numbe
  */
 export function stepPlayer(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number): void {
   if (!p.alive) return;
+  walk(p, cmd, C, world, dt);
+  if (!world.frozen) lean(p, cmd, world, dt);
+}
+
+/** Leaning needs both feet on the ground, and stops at a wall. */
+function lean(p: Mover, cmd: Command, world: MoveWorld, dt: number): void {
+  const far = world.rules.leanDistance, want = p.air === 0 && p.dashT <= 0 ? Math.max(-1, Math.min(1, cmd.lean)) * far : 0, step = (far * dt) / 0.16;
+  let to = p.lean + Math.max(-step, Math.min(step, want - p.lean));
+  if (to) {
+    const reach = Math.sign(to) * (Math.abs(to) + 0.2), hit = castRay(world.near?.(p.x, p.y) ?? world.solids(), p.x, p.y, p.z + eyeHeight(p), -Math.sin(p.aim) * reach, Math.cos(p.aim) * reach, 0);
+    if (hit) to = Math.sign(to) * Math.max(0, Math.abs(reach) * hit.t - 0.2);
+  }
+  p.lean = to;
+}
+
+function walk(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld, dt: number): void {
   const R = world.rules, r = R.playerRadius;
   p.aim = cmd.aim;
   p.pitch = Math.max(-1.55, Math.min(1.55, cmd.pitch));
   p.dashCd = Math.max(0, p.dashCd - dt);
   if (world.frozen) return;
-  const solids = world.solids();
+  const solids = world.near?.(p.x, p.y) ?? world.solids();
 
   // Crouching. You stay down while there is no room to stand up.
   let duck = cmd.duck;
   if (!duck && p.duck > 0) duck = solids.some((s) => s.z0 < p.z + TALL && s.z0 >= p.z + SMALL - 0.05 && pushOut(s, p.x, p.y, r * 0.95));
   p.duck = duck ? Math.min(1, p.duck + dt / 0.12) : Math.max(0, p.duck - dt / 0.12);
   const tall = tallness(p), grounded = p.air === 0;
+
+  p.zoom = cmd.zoom ? Math.min(1, p.zoom + dt / 0.15) : Math.max(0, p.zoom - dt / 0.15);
 
   let ix = cmd.mx, iy = cmd.my;
   const len = Math.hypot(ix, iy);
@@ -70,7 +104,7 @@ export function stepPlayer(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld
     p.dashCd = C.dashCooldown * R.cooldownScale;
   }
 
-  const speed = C.moveSpeed * R.speedScale * (grounded ? 1 - 0.5 * p.duck : 1), decay = Math.exp(-R.knockDecay * dt), glide = (1 - decay) / R.knockDecay;
+  const speed = C.moveSpeed * R.speedScale * (grounded ? 1 - 0.5 * p.duck : 1) * (1 - (1 - R.zoomSpeed) * p.zoom), decay = Math.exp(-R.knockDecay * dt), glide = (1 - decay) / R.knockDecay;
   if (p.dashT > 0) {
     const part = Math.min(dt, p.dashT);
     p.x += p.dashX * C.dashSpeed * part;

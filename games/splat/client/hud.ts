@@ -1,6 +1,6 @@
 import { TEAM_COLORS, colorOf, teams } from "../../../core/client/character.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
-import { tallness } from "../move.ts";
+import { eyeOf, tallness } from "../move.ts";
 import type { Fx, PaintState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { HELD, REWARD_NAMES, ladder, magazineOf } from "../streaks.ts";
@@ -12,7 +12,7 @@ import type { Slot } from "../../../core/shared/schema.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
 const setText = (e: Element, t: string) => { if (e.textContent !== t) e.textContent = t; };
-const KEYS = ["LMB", "RMB / Q", "E", "Shift", "Ctrl", "Z", "X", "G"];
+const KEYS = ["LMB", "Q", "E", "Shift", "Ctrl", "Z", "X", "G"];
 
 export class PaintHud {
   private plates = new Map<string, { root: HTMLElement; seen: boolean }>();
@@ -38,7 +38,7 @@ export class PaintHud {
 
   constructor(onMenu: () => void) {
     const help = el("div");
-    help.innerHTML = "<kbd>WASD</kbd> move · <kbd>Space</kbd> jump · <kbd id=crouchkey></kbd> crouch · <kbd>Shift</kbd> dash<br><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> grenade or zoom · <kbd>E</kbd> bunker · <kbd>R</kbd> reload<br><kbd>Z</kbd> <kbd>X</kbd> <kbd>G</kbd> streak rewards · <kbd>1-9</kbd> class · <kbd>V</kbd> camera · <kbd>F</kbd> framerate · <kbd>H</kbd> hide help";
+    help.innerHTML = "<kbd>WASD</kbd> move · <kbd>Space</kbd> jump · <kbd id=crouchkey></kbd> crouch · <kbd>Shift</kbd> dash<br><kbd>LMB</kbd> shoot · <kbd>RMB</kbd> aim, then <kbd>Q</kbd> <kbd>E</kbd> lean · <kbd>R</kbd> reload<br><kbd>Q</kbd> grenade · <kbd>E</kbd> bunker<br><kbd>Z</kbd> <kbd>X</kbd> <kbd>G</kbd> streak rewards · <kbd>1-9</kbd> class · <kbd>V</kbd> camera · <kbd>F</kbd> framerate · <kbd>H</kbd> hide help";
     help.querySelector("#crouchkey")!.replaceWith(this.crouchKey);
     $("info").append(el("button", { onclick: onMenu }, "Menu (Esc)"), help);
   }
@@ -164,9 +164,9 @@ export class PaintHud {
         $("plates").append(v.root);
         this.plates.set(id, v);
       }
-      const at = pos(id, p), top = at.z + tallness(p), mate = teams.count > 0 && self?.team === p.team;
-      if (check) v.seen = mate || view.sees(at.x, at.y, top - 0.2);
-      const s = v.seen && p.alive && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame ? view.toScreen(at.x, at.y, top + 0.3) : null;
+      const at = pos(id, p), top = at.z + tallness(p), head = eyeOf({ ...at, duck: p.duck }), mate = teams.count > 0 && self?.team === p.team;
+      if (check) v.seen = mate || view.sees(head.x, head.y, top - 0.2);
+      const s = v.seen && p.alive && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame ? view.toScreen(head.x, head.y, top + 0.3) : null;
       v.root.style.display = s ? "" : "none";
       if (!s) continue;
       v.root.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
@@ -199,8 +199,9 @@ export class PaintHud {
     this.health.hidden = this.cross.hidden || (!!mode?.oneHit && !(self!.shield > 0 && playing));
     if (!self) return;
     const C = content.classes[self.cls], cd = content.world.main.cooldownScale, w = content.weapons[self.a.weapon];
-    this.cross.classList.toggle("scope", view.zoom > 1.5);
-    this.cross.style.setProperty("--gap", `${Math.round(5 + (w?.spread ?? 0) * 260)}px`);
+    this.cross.classList.toggle("scope", view.scoped);
+    this.cross.classList.toggle("sights", view.aiming > 0.6 && !view.scoped && !view.third);
+    this.cross.style.setProperty("--gap", `${Math.round(5 + (w?.spread ?? 0) * (1 - (1 - content.world.main.zoomSpread) * self.zoom) * 260 * view.zoom)}px`);
     const hp = self.hp / self.maxHp;
     this.health.style.setProperty("--hp", `${Math.round(hp * 100)}%`);
     this.health.classList.toggle("low", hp < 0.35);
@@ -208,7 +209,7 @@ export class PaintHud {
     const size = (i: number, g: Content["weapons"][string]) => (i ? g.magazine : magazineOf(self, g, content.weapons[self.b.weapon], content.streaks.main));
     const weapon = (i: number, s: Slot) => {
       const g = content.weapons[s.weapon];
-      if (!g) return this.slot(i, i === 1 && (w?.zoom ?? 1) > 1 ? "Zoom" : "", 1, KEYS[i]);
+      if (!g) return this.slot(i, "", 1, KEYS[i]);
       const fill = s.reload > 0 ? 1 - s.reload / Math.max(0.01, g.reload * cd * (self.boost ? content.streaks.main.dropReload : 1)) : g.magazine > 0 ? s.ammo / size(i, g) : 1 - s.cd / Math.max(0.01, cd / g.fireRate);
       this.slot(i, g.name, fill, s.reload > 0 ? "Reloading" : g.magazine > 0 ? `${s.ammo} / ${size(i, g)}` : i === 1 && self.extra ? "+1 extra" : KEYS[i], s.reload > 0 || (!g.magazine && s.cd > 0 && !(i === 1 && self.extra)));
     };

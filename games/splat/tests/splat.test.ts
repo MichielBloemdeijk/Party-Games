@@ -61,7 +61,7 @@ describe("moving in 3D", () => {
   });
   test("crouching fits under a low roof and you stay down below it", () => {
     const g = setup(FLAT, "a"), roof = makeSolid({ x: 0, y: 0, z0: 1.2, z1: 1.5, w: 2, d: 10 });
-    g.sim.field = { ...g.sim.field, solids: [roof] }; (g.sim as any).shapes = null;
+    g.sim.field = { ...g.sim.field, solids: [roof] }; g.sim.solidsChanged();
     g.put("a", -3, 0); g.run(1, { a: { mx: 1 } }); expect(g.p("a").x).toBeLessThan(-1);
     g.run(0.7, { a: { mx: 1, duck: true } }); expect(Math.abs(g.p("a").x)).toBeLessThan(1);
     g.run(0.3); expect(g.p("a").duck).toBe(1);
@@ -77,7 +77,7 @@ describe("paint", () => {
   test("hits a player, helmets hurt more, and enough paint takes you out", () => {
     const g = setup(FLAT, "a", "b"); g.put("a", -4, 0); g.put("b", 4, 0);
     g.run(0.3, { a: { a: true, pitch: -0.06 } }); g.run(0.3);
-    const hits = g.fx.filter((f) => f.k === "hit"); expect(hits[0]).toMatchObject({ id: "b", by: "a", head: false, damage: 25 });
+    const hits = g.fx.filter((f) => f.k === "hit"); expect(hits[0]).toMatchObject({ id: "b", by: "a", head: false, damage: g.sim.content.weapons.marker.damage });
     g.fx.length = 0; g.run(0.05, { a: { a: true, pitch: 0.02 } }); g.run(0.3);
     expect(g.fx.find((f) => f.k === "hit")).toMatchObject({ head: true });
     g.put("a", -4, 0); g.put("b", 4, 0); g.run(1.2, { a: { a: true, pitch: -0.03 } });
@@ -103,7 +103,7 @@ describe("paint", () => {
   test("a grenade bounces, bursts, and walls protect from it", () => {
     for (const covered of [false, true]) {
       const g = setup(FLAT, "a", "b"); g.put("a", -9, 0); g.put("b", 3, 0);
-      if (covered) { g.sim.field = { ...g.sim.field, solids: [makeSolid({ x: 1.9, z1: 3, w: 0.4, d: 8 })] }; (g.sim as any).shapes = null; }
+      if (covered) { g.sim.field = { ...g.sim.field, solids: [makeSolid({ x: 1.9, z1: 3, w: 0.4, d: 8 })] }; g.sim.solidsChanged(); }
       g.run(DT, { a: { b: true } }); g.run(1.6);
       expect(g.fx.some((f) => f.k === "boom")).toBe(true); expect(g.fx.some((f) => f.k === "bounce")).toBe(true);
       expect(g.p("b").hp < 100).toBe(!covered);

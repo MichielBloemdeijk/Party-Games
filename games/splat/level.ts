@@ -5,6 +5,8 @@ export const CELL = 2;
 /** Height of one block level. You can jump onto one, not onto two. */
 export const UNIT = 1.25;
 const BRIDGE = 2 * UNIT, DECK = 0.3;
+/** Trunks are this high. The branches start above everybody's head and stop nothing. */
+export const TREE = 5;
 
 export interface Spot { x: number; y: number }
 export interface Field {
@@ -38,7 +40,7 @@ export function buildField(level: Pick<LevelDef, "map" | "mirror">): Field {
   const grid = readGrid(level), rows = grid.length, cols = grid[0].length, hx = (cols * CELL) / 2, hy = (rows * CELL) / 2;
   const at = (c: number, r: number) => grid[r]?.[c] ?? "", solids: Solid[] = [];
   const cx = (c: number) => (c + 0.5) * CELL - hx, cy = (r: number) => (r + 0.5) * CELL - hy;
-  const flat = (ch: string) => (/[1-9]/.test(ch) ? Math.min(5, Number(ch)) * UNIT : ch === "=" ? BRIDGE : 0);
+  const flat = (ch: string) => (/[1-9]/.test(ch) ? Math.min(5, Number(ch)) * UNIT : "=H#".includes(ch) && ch ? BRIDGE : 0);
 
   // Slopes run from the height before them to the height after them.
   const slope = new Map<number, { lo: number; hi: number; dir: number }>();
@@ -59,18 +61,19 @@ export function buildField(level: Pick<LevelDef, "map" | "mirror">): Field {
   const done = new Set<number>();
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const ch = at(c, r), x = cx(c), y = cy(r);
-    if (/[1-9=]/.test(ch) && !done.has(r * cols + c)) {
+    if (/[1-9=H#]/.test(ch) && !done.has(r * cols + c)) {
       let w = 1, h = 1;
       const same = (a: number, b: number) => at(a, b) === ch && !done.has(b * cols + a);
       while (same(c + w, r)) w++;
       while (Array.from({ length: w }, (_, i) => same(c + i, r + h)).every(Boolean)) h++;
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) done.add((r + j) * cols + c + i);
       const z1 = flat(ch);
-      solids.push(makeSolid({ x: cx(c + (w - 1) / 2), y: cy(r + (h - 1) / 2), z0: ch === "=" ? z1 - DECK : 0, z1, w: w * CELL, d: h * CELL, look: ch === "=" ? "accent" : "block" }));
+      solids.push(makeSolid({ x: cx(c + (w - 1) / 2), y: cy(r + (h - 1) / 2), z0: ch === "=" ? z1 - DECK : 0, z1, w: w * CELL, d: h * CELL, look: ch === "=" ? "accent" : ch === "H" ? "hedge" : "block" }));
     } else if (ch === "o" || ch === "O") solids.push(makeSolid({ kind: "can", x, y, z1: ch === "o" ? UNIT : 2 * UNIT, w: 1.5, d: 1.5, look: "accent" }));
+    else if (ch === "T") solids.push(makeSolid({ kind: "can", x, y, z1: TREE, w: 0.9, d: 0.9, look: "trunk" }));
     else if (ch === "x") solids.push(makeSolid({ x, y, z1: 1.1, w: 1.4, d: 1.4, look: "crate" }));
     else if (ch === "W") {
-      const beside = /[W1-9=]/.test(at(c - 1, r)) || /[W1-9=]/.test(at(c + 1, r)) || !/[W1-9=]/.test(at(c, r - 1) + at(c, r + 1)), a = beside ? Math.PI / 2 : 0;
+      const beside = /[W1-9=H#]/.test(at(c - 1, r)) || /[W1-9=H#]/.test(at(c + 1, r)) || !/[W1-9=H#]/.test(at(c, r - 1) + at(c, r + 1)), a = beside ? Math.PI / 2 : 0;
       const slab = (z0: number, z1: number, d: number, off = 0) => solids.push(makeSolid({ x: x + (beside ? off : 0), y: y + (beside ? 0 : off), z0, z1, w: 0.4, d, a }));
       slab(0, 1, CELL); slab(2, 2 * UNIT, CELL);
       for (const s of [-1, 1]) slab(1, 2, 0.3, s * (CELL / 2 - 0.15));
@@ -85,7 +88,7 @@ export function buildField(level: Pick<LevelDef, "map" | "mirror">): Field {
   }
 
   // Which places connect, for bots.
-  const N = rows * cols, blocked = (ch: string) => ch === "" || "oOxW".includes(ch);
+  const N = rows * cols, blocked = (ch: string) => ch === "" || "oOxWTH#".includes(ch);
   /** Height of a place at its edge in direction `d`. */
   const edge = (node: number, d: number) => {
     if (node >= N) return BRIDGE;

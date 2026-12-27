@@ -12,6 +12,7 @@
 #cross.head b { filter: drop-shadow(0 0 3px #ff3d3d) sepia(1) saturate(9) hue-rotate(-40deg); }
 @keyframes hit { from { opacity: 1; scale: 1.35; } to { opacity: 0; scale: .9; } }
 #cross.scope::after { content: ""; position: absolute; left: -50vw; top: -50vh; width: 100vw; height: 100vh; background: radial-gradient(circle at center, #0000 34vh, #05070ce6 34.4vh); }
+#cross.sights i, #cross.sights::before { opacity: 0; }
 #cross.scope i { opacity: .8; }
 #health { position: absolute; bottom: 88px; left: 50%; translate: -50% 0; width: 240px; height: 22px; border-radius: 7px; overflow: hidden; background: var(--bg); border: 1px solid var(--line); text-align: center; font-weight: 800; }
 #health::before { content: ""; position: absolute; inset: 0; width: var(--hp); background: #57c96b; transition: width .15s; }
@@ -37,6 +38,9 @@
 .act.dash { right: calc(var(--right) + 122px); bottom: calc(var(--bottom) + 80px); }
 .act.b { right: calc(var(--right) + 76px); bottom: calc(var(--bottom) + 146px); }
 .act.barrier { right: var(--right); bottom: calc(var(--bottom) + 130px); font-size: 12px; }
+.act.zoom { right: calc(var(--right) + 190px); bottom: calc(var(--bottom) + 84px); width: 54px; height: 54px; font-size: 11px; }
+.act.leanL { left: calc(var(--edge) + 20px); bottom: calc(var(--bottom) + 190px); width: 58px; height: 58px; font-size: 11px; }
+.act.leanR { left: calc(var(--edge) + 90px); bottom: calc(var(--bottom) + 190px); width: 58px; height: 58px; font-size: 11px; }
 .act.duck { left: calc(var(--edge) + 150px); bottom: var(--bottom); width: 58px; height: 58px; font-size: 12px; }
 .act.reload { right: calc(var(--right) + 190px); bottom: calc(var(--bottom) + 24px); width: 54px; height: 54px; font-size: 11px; }
 body.touch #health { bottom: 14px; width: 150px; }
@@ -63,6 +67,9 @@ body.touch #hint { display: none; }
   .act.duck { left: var(--edge); bottom: calc(var(--bottom) + 146px); }
   .act.reload { left: calc(var(--edge) + 66px); right: auto; bottom: calc(var(--bottom) + 148px); }
   .act.use { right: calc(var(--right) + 76px); bottom: calc(var(--bottom) + 222px); }
+  .act.zoom { right: calc(var(--right) + 7px); bottom: calc(var(--bottom) + 206px); }
+  .act.leanL { left: var(--edge); bottom: calc(var(--bottom) + 212px); }
+  .act.leanR { left: calc(var(--edge) + 66px); bottom: calc(var(--bottom) + 212px); }
 }
 body.touch #streak { display: none; }
 body.touch #news { top: calc(11% + 60px); font-size: 14px; }

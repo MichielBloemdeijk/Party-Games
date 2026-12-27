@@ -5,7 +5,9 @@ const BINDS: Record<string, string> = {
   KeyZ: "use1", KeyX: "use2", KeyG: "use3",
 };
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && (t.matches("textarea, select") || t.matches("input:not([type=range]):not([type=checkbox]):not([type=color])"));
-const BUTTONS = ["a", "barrier", "b"];
+const BUTTONS = ["a", "barrier", "zoom"];
+/** While you aim, these keys lean instead. */
+const LEANS: Record<string, string> = { KeyQ: "leanL", KeyE: "leanR" };
 
 /** Which way you look. Shared by mouse and touch. */
 export class Looker {
@@ -13,8 +15,12 @@ export class Looker {
   pitch = 0;
   sensitivity = 1;
   zoom = 1;
+  /** Looking is slower while you aim, on top of what the zoom does. */
+  aimSpeed = 0.75;
+  /** 0 .. 1 */
+  aiming = 0;
   turn(dx: number, dy: number, speed = 0.0022): void {
-    const k = (speed * this.sensitivity) / this.zoom;
+    const k = ((speed * this.sensitivity) / this.zoom) * (1 + (this.aimSpeed - 1) * this.aiming);
     this.yaw = Math.atan2(Math.sin(this.yaw + dx * k), Math.cos(this.yaw + dx * k));
     this.pitch = Math.max(-1.5, Math.min(1.5, this.pitch - dy * k));
   }
@@ -43,7 +49,7 @@ export class Controls {
       if (!a.startsWith("use")) this.held.add(a);
       this.tapped.add(a);
     };
-    const action = (code: string) => (this.crouchKey === "Ctrl" ? /^Control/ : /^KeyC$/).test(code) ? "duck" : BINDS[code];
+    const action = (code: string) => (this.crouchKey === "Ctrl" ? /^Control/ : /^KeyC$/).test(code) ? "duck" : this.held.has("zoom") && LEANS[code] || BINDS[code];
     addEventListener("keydown", (e) => {
       this.ctrl = e.ctrlKey;
       // While you crouch with Ctrl the other keys keep working. In the menu, Ctrl does what it always does.
@@ -53,7 +59,7 @@ export class Controls {
       const a = action(e.code);
       if (a) { e.preventDefault(); if (!e.repeat) press(a); } else if (!e.repeat) this.onKey(e.code);
     });
-    addEventListener("keyup", (e) => { this.ctrl = e.ctrlKey; const a = action(e.code); if (a) this.held.delete(a); });
+    addEventListener("keyup", (e) => { this.ctrl = e.ctrlKey; const a = action(e.code); if (a) this.held.delete(a); this.held.delete(LEANS[e.code]); this.held.delete(BINDS[e.code]); });
     addEventListener("blur", () => { this.ctrl = false; this.release(); });
     // Ctrl and W closes the tab, and a page cannot stop that. It can make the browser ask first.
     addEventListener("beforeunload", (e) => { if (this.ctrl && this.locked) e.preventDefault(); });
@@ -91,6 +97,8 @@ export class Controls {
     return { f: f / d, r: r / d };
   }
   stand(): void { this.crouched = false; }
+  /** -1 left, 1 right. Only while aiming. */
+  lean(): number { return this.held.has("zoom") ? Number(this.held.has("leanR")) - Number(this.held.has("leanL")) : 0; }
   down(a: string): boolean { return (a === "duck" && this.crouched) || this.held.has(a) || this.tapped.has(a); }
   /** Call after each step. */
   used(): void { this.tapped.clear(); }

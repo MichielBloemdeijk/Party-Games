@@ -6,7 +6,7 @@ import { el } from "../../../core/client/dom.ts";
 
 /** The biggest reward that somebody kept, as a number for `cmd.use`. */
 export const best = (held: number): number => (held ? 32 - Math.clz32(held) : 0);
-const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", barrier: "Bunker", reload: "Reload", use: "" } as const;
+const REACH = 56, NAMES = { a: "Shoot", jump: "Jump", duck: "Crouch", dash: "Dash", b: "", zoom: "Aim", leanL: "◀ Lean", leanR: "Lean ▶", barrier: "Bunker", reload: "Reload", use: "" } as const;
 type Action = keyof typeof NAMES;
 
 /**
@@ -23,6 +23,7 @@ export class Touch {
   private held = new Map<number, Action>();
   private tapped = new Set<string>();
   private crouched = false;
+  private zoomed = false;
   private onChange: (on: boolean) => void;
 
   constructor(look: Looker, onChange: (on: boolean) => void) {
@@ -36,6 +37,7 @@ export class Touch {
         this.set(e.pointerType !== "mouse");
         this.tapped.add(k);
         if (k === "duck") this.crouched = !this.crouched;
+        if (k === "zoom") this.zoomed = !this.zoomed;
         b.classList.add("down");
         this.held.set(e.pointerId, k);
         this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -68,7 +70,7 @@ export class Touch {
   private set(on: boolean): void {
     if (on === this.active) return;
     this.active = on;
-    this.move = null; this.looks.clear(); this.held.clear(); this.tapped.clear(); this.crouched = false;
+    this.move = null; this.looks.clear(); this.held.clear(); this.tapped.clear(); this.crouched = this.zoomed = false;
     document.body.classList.toggle("touch", on);
     this.onChange(on);
   }
@@ -78,8 +80,9 @@ export class Touch {
     const d = Math.hypot(this.move.x, this.move.y);
     return d < 0.18 ? { f: 0, r: 0 } : { f: -this.move.y / Math.max(1, d), r: this.move.x / Math.max(1, d) };
   }
-  down(k: string): boolean { return k === "duck" ? this.crouched : this.tapped.has(k) || [...this.held.values()].includes(k as Action); }
-  stand(): void { this.crouched = false; }
+  down(k: string): boolean { return k === "duck" ? this.crouched : k === "zoom" ? this.zoomed : this.tapped.has(k) || [...this.held.values()].includes(k as Action); }
+  stand(): void { this.crouched = this.zoomed = false; }
+  lean(): number { return this.zoomed ? Number(this.down("leanR")) - Number(this.down("leanL")) : 0; }
   used(): void { this.tapped.clear(); }
 
   update(self: Player, content: Content, visible: boolean): void {
@@ -91,10 +94,12 @@ export class Touch {
     this.base.style.translate = m ? `${m.ox - this.base.offsetLeft - 62}px ${m.oy - this.base.offsetTop - 62}px` : "";
     knob.style.translate = m ? `${(m.x / d) * REACH}px ${(m.y / d) * REACH}px` : "";
     this.show("a", w?.magazine ? (self.a.reload > 0 ? "…" : String(self.a.ammo)) : "Shoot", 1);
-    this.show("b", second ? second.name.split(" ").pop()! : (w?.zoom ?? 1) > 1 ? "Zoom" : "", second ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
+    this.show("b", second ? second.name.split(" ").pop()! : "", second ? 1 - self.b.cd / Math.max(0.01, cd / second.fireRate) : 1);
     this.show("barrier", C?.barrierMax ? "Bunker" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
     this.show("dash", "Dash", 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd));
     this.show("use", self.held ? REWARD_NAMES[HELD[best(self.held) - 1]] : "", 1);
+    this.show("zoom", (w?.zoom ?? 1) > 1 ? (this.zoomed ? "Lower" : "Aim") : "", 1);
+    for (const [k, name] of [["leanL", "◀ Lean"], ["leanR", "Lean ▶"]] as const) this.show(k, this.zoomed && content.world.main.leanDistance ? name : "", 1);
     this.show("duck", this.crouched ? "Stand" : "Crouch", 1);
   }
   private show(k: Action, name: string, ready: number): void {

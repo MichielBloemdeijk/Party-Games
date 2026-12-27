@@ -50,7 +50,7 @@ const pick = (cls: string) => profile({ cls });
 const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => {
   const f = fieldOf(l);
   return { viewBox: `${-f.hx} ${-f.hy} ${f.hx * 2} ${f.hy * 2}`, svg: `<rect x="${-f.hx}" y="${-f.hy}" width="${f.hx * 2}" height="${f.hy * 2}" fill="${l.floorColor}"/>` + f.solids.map((s) => {
-    const fill = s.look === "block" ? l.blockColor : s.look === "accent" ? l.accentColor : "#c98f55", dark = Math.max(0, 0.45 - (s.z1 / UNIT) * 0.13);
+    const fill = s.look === "block" ? l.blockColor : s.look === "accent" ? l.accentColor : s.look === "hedge" ? "#3f7d3a" : s.look === "trunk" ? "#2f6b32" : "#c98f55", dark = Math.max(0, 0.45 - (s.z1 / UNIT) * 0.13);
     const box = `x="${-s.w / 2}" y="${-s.d / 2}" width="${s.w}" height="${s.d}" rx="${s.kind === "can" ? s.w / 2 : 0}" transform="translate(${s.x} ${s.y}) rotate(${(s.a * 180) / Math.PI})"`;
     return `<rect ${box} fill="${fill}"/><rect ${box} opacity="${dark}"/>`;
   }).join("") };
@@ -58,6 +58,9 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
 
 const speed = el("input", { type: "range", min: "0.2", max: "3", step: "0.05", value: String(look.sensitivity), ariaLabel: "Look speed" });
 speed.oninput = () => { look.sensitivity = Number(speed.value); save("sensitivity", speed.value); };
+look.aimSpeed = Number(saved("aimSpeed")) || 0.75;
+const aimSpeed = el("input", { type: "range", min: "0.2", max: "1.5", step: "0.05", value: String(look.aimSpeed), ariaLabel: "Look speed while aiming" });
+aimSpeed.oninput = () => { look.aimSpeed = Number(aimSpeed.value); save("aimSpeed", aimSpeed.value); };
 const camera = el("button", { onclick: () => { swapCamera(); camera.blur(); } });
 const cameraName = () => { camera.textContent = view.third ? "Camera: over the shoulder" : "Camera: through your eyes"; };
 function swapCamera(): void { view.third = !view.third; save("camera", view.third ? "third" : "first"); cameraName(); }
@@ -98,7 +101,7 @@ hud = new PaintHud(() => { menu.open = true; });
 keyName();
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle(), style: () => {},
-}, { game: "splat", points: "splats", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, camera, crouch, crouchKey, full, fps, flash, streaks] });
+}, { game: "splat", points: "splats", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash, streaks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active) controls.lock(); }
@@ -127,7 +130,7 @@ startSound(initWet);
 // ---------------------------------------------------------------- prediction
 
 const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as any;
-predict.attachAll("players", { mode: "lerp", fields: ["x", "y", "z"], snap: 3 });
+predict.attachAll("players", { mode: "lerp", fields: ["x", "y", "z", "lean"], snap: 3 });
 const input = (room as any).input({ type: Input });
 const field = () => fieldOf(content!.levels[state.level] ?? Object.values(content!.levels)[0]);
 const world: MoveWorld = {
@@ -139,7 +142,7 @@ const world: MoveWorld = {
 };
 let solids: BunkerSolid[] = [], mine: any = null, last = performance.now();
 const pos = (id: string, p: Player): Place => {
-  const at = { x: predict.value(p, "x"), y: predict.value(p, "y"), z: predict.value(p, "z") };
+  const at = { x: predict.value(p, "x"), y: predict.value(p, "y"), z: predict.value(p, "z"), lean: predict.value(p, "lean") };
   return id === me && p.alive ? { ...at, aim: view.aim.yaw, pitch: view.aim.pitch } : { ...at, aim: p.aim, pitch: p.pitch };
 };
 
@@ -163,8 +166,10 @@ function frame(now: number): void {
   });
 
   const steps = predict.tick(now), busy = menu.visible, source = touch.active ? touch : controls, gun = content!.weapons[self.a.weapon];
-  const zooming = !busy && self.alive && !self.b.weapon && (gun?.zoom ?? 1) > 1 && source.down("b");
-  view.zoom = look.zoom = zooming ? gun.zoom : 1;
+  const zooming = !busy && self.alive && (gun?.zoom ?? 1) > 1 && source.down("zoom");
+  view.aimDown(zooming, gun?.zoom ?? 1, dt);
+  look.zoom = view.zoom;
+  look.aiming = view.aiming;
   touch.update(self, content!, !busy);
   for (let i = 0; i < steps; i++) {
     const { f, r } = busy ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw), d = input.data;
@@ -172,6 +177,8 @@ function frame(now: number): void {
     d.my = Math.fround(s * f + c * r);
     d.aim = Math.fround(view.third ? view.aim.yaw : look.yaw);
     d.pitch = Math.fround(view.third ? view.aim.pitch : look.pitch);
+    d.zoom = zooming;
+    d.lean = zooming ? source.lean() : 0;
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
     d.use = busy ? 0 : touch.active ? (touch.down("use") ? best(self.held) : 0) : [1, 2, 3].find((n) => controls.down(`use${n}`)) ?? 0;
     input.send();
