@@ -36,10 +36,10 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `story.ts`, `client/story.ts` | What everybody did, and the prizes and graphs at the end |
 | `sim.ts` | The stages of a turn, who may do what and when, saving, waiting, and asking for rounds of other games |
 | `bots.ts`, `simulate.ts` | Simulated players, and whole wars between them |
-| `client/view.ts`, `client/art.ts` | The map in 3D |
+| `client/view.ts`, `client/art.ts` | The map in 3D, in the space and with the planets of `core/client/` |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
 | `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
-| `client/hud.ts` | Texts, buttons and windows |
+| `client/hud.ts`, `client/icons.ts` | Texts, buttons and windows, and the pictures in them |
 | `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
 
@@ -55,11 +55,18 @@ Paths start in this folder. The parts that every game has are in [How it works](
 
 ## A turn
 
-1. Everybody taps a planet next to their own, or one of their own to defend it. You may take a fleet along.
-2. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
-3. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender.
+Everything happens at the same time and in secret, until the bell. The big button at the bottom right says what you can still do. Do it, skip it, or tap **End turn**. When everybody has ended their turn, the bell rings. Tap the button again to change your mind.
+
+1. Tap a planet next to one of your own, or one of your own to defend it. That is where you go yourself.
+2. Send your fleets, build, learn an idea or trade. See [Resources](#resources).
+3. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
+4. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender.
    The result shows your place, who owns your chosen planet now and the turn you just played. Scroll the standings to see the other changes.
-4. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
+5. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
+
+**The map** has rings of planets around a black hole, as many in every ring as there are sides. The further in, the better connected.
+
+**On the screen:** what you have and get every turn is in the bar on top. At the right are all empires, your planets and your fleets, on a big enough screen. Tap the chapter to vote on the length of the war.
 
 ## How long a war takes
 
@@ -72,7 +79,12 @@ A chapter is six turns, about twenty minutes, or eight in *every game once*. Aft
 
 - **Energy** feeds fleets and opens gates, **minerals** pay for fleets and buildings, and **science** gives ideas that you keep. Every planet gives one of the three.
 - **Buildings:** mine, fort, yard and monument, one per planet, three levels.
-- **Fleets** get you past the person just ahead of you. If you still lose, the fleet is gone. What you save fights in the finale. Every next fleet costs more energy.
+- **Fleets** stand somewhere on the map: at home, or above a planet. Tap one in the list and then a planet, or tap a planet and then +.
+  - Together with you, a fleet gets you past the person just ahead of you. If you still lose, it is gone.
+  - Alone, it takes a planet where nobody lives and nobody goes. Above somebody's planet it fights the fleets there, and that planet gives nothing this turn.
+  - On your own planet it stands guard, so that only the top half can take it.
+  - Everybody starts with two. From the third on, they cost energy every turn. What you save fights in the finale.
+- **Finds:** some planets have something special. Dark fuel makes gates cheaper, star steel feeds a fleet, moon spice makes the market better, thinking coral makes ideas cheaper, and old relics give a star every chapter.
 - **Wonders** cost a lot of all three, in five parts that each give stars. Whoever takes the planet takes the wonder.
 - **Deals:** give anything to anybody. The market is always open, at a bad price.
 - **Your ship** brings one or two of something every chapter. A fast or fierce ship brings energy, a sturdy one or one full of stuff minerals, and a beautiful one science. In a pair the better ship counts.

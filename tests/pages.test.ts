@@ -73,7 +73,7 @@ there("one tap in the main menu joins the live war, and the guest can still get 
     await phone.getByRole("button", { name: "Length", exact: true }).waitFor();
     expect(phone.url()).toBe(url + "/war?as=guest");
     expect(await phone.locator("#help").isVisible()).toBe(false);
-    await phone.getByRole("button", { name: "?", exact: true }).tap();
+    await phone.getByRole("button", { name: "How to play", exact: true }).tap();
     await phone.locator("#help button").last().tap();
     await phone.getByRole("button", { name: "Menu", exact: true }).tap();
     await phone.getByRole("button", { name: "Players" }).tap();

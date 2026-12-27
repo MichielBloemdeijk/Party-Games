@@ -76,7 +76,7 @@ function playWar(job: Job): Outcome {
   const live = (id: string) => {
     const war = sim.war!, s = war.state, side = war.sideOf(id), own = war.owned(side), planet = own.length && chance(0.7) ? pick(own) : Math.floor(rng() * s.planets.length), f = sim.front;
     if (s.writer === id && chance(0.5)) order(id, { k: "law", law: pick(s.cards.length ? s.cards : Object.keys(LAWS)), title: chance(0.5) ? "Because I said so" : "" });
-    if (["result", "chapter"].includes(sim.stage) || (f && sim.stage === "finale")) order(id, { k: "go" });
+    if (["result", "chapter"].includes(sim.stage) || (f && sim.stage === "finale") || (sim.stage === "choose" && !sim.go.has(id) && chance(0.3))) order(id, { k: "go" });
     if (sim.stage === "twist") order(id, { k: "twist", twist: pick(s.offer) });
     if (sim.stage === "finale" && f) for (let n = 0; n < 3; n++) {
       const held = f.state.nodes.map((_, i) => i).filter((i) => f.state.nodes[i].owner === side), from = held.length && chance(0.9) ? pick(held) : Math.floor(rng() * f.state.nodes.length);

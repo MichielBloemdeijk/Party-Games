@@ -62,7 +62,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private fought = 0;
   private last: Last | null = null;
   private offers: Offer[] = [];
-  private go = new Set<string>();
+  readonly go = new Set<string>();
   /** When the bots of a side decide, and when they answer. */
   private thinking = new Map<number, number>();
   private slow = 0;
@@ -333,8 +333,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const war = this.war!, s = war.state;
     switch (this.stage) {
       case "choose": {
-        const all = this.around.every((id) => id in s.choices) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
-        // Nobody waits for the clock when everybody has chosen.
+        const all = this.around.every((id) => id in s.choices && (!s.rules.economy || this.go.has(id))) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
+        // Nobody waits for the clock when everybody has ended their turn. Without anything to spend, choosing is all there is.
         if (all && this.left > this.rules.bell) { this.left = this.rules.bell; this.emit({ k: "stage", stage: "choose" }); }
         if (this.left <= 0) this.ring();
         break;
@@ -584,7 +584,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (side < 0 || !p.inGame || this.stage === "wait") return false;
     const done = (ok: boolean): boolean => { if (ok) this.changed(); return ok; };
     switch (o.k) {
-      case "go": this.go.add(id); return done(true);
+      // While people choose, this ends your turn, and once more takes that back.
+      case "go": if (this.stage === "choose" && (!(id in s.choices) || this.go.has(id))) this.go.delete(id); else this.go.add(id); return done(true);
       case "length": { const before = s.rules.chapters, ok = done(war.voteLength(side, o.chapters)); if (s.rules.chapters !== before) this.emit({ k: "length", chapters: s.rules.chapters }); return ok; }
       case "law": { const at = s.writes, ok = done(typeof o.title === "string" && this.write(id, o.law, o.title || this.title())); if (ok) this.emit({ k: "law", planet: at }); return ok; }
       case "twist": return this.stage === "twist" && done(war.pickTwist(side, o.twist));

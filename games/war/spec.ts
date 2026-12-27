@@ -7,7 +7,7 @@ export { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 export const SPEC = {
   world: {
     choose: num(60, 5, 600, "Seconds to choose a planet. Nobody sees this clock, only the bell at the end"),
-    think: num(30, 0, 600, "Seconds more when there are resources to spend"),
+    think: num(60, 0, 600, "Seconds more when there are resources to spend"),
     bell: num(10, 3, 30, "Seconds of bell. It also rings as soon as everybody has chosen"),
     reveal: num(7, 2, 30, "Seconds to see who goes where, before the game"),
     round: num(180, 10, 900, "Seconds of a game between two turns"),
