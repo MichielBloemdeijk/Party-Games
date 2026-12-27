@@ -243,9 +243,16 @@ export class View {
       h = overview ? Math.max((R * 0.94) / half, R / (half * aspect * middle)) : Math.min(all, Math.max(V.height, (V.height * 1.02) / Math.min(1, aspect * 1.6)));
       if (!overview && self) {
         const stay = (v: number, view: number) => { const most = Math.max(0, R - view); return Math.max(-most, Math.min(most, v)); };
-        x = stay(at.x, half * aspect * h); y = stay(at.y, half * h);
-        // The near side takes more room on screen than the far side.
-        y += R * 0.1 * Math.max(0, 1 - Math.abs(all - h) / 6);
+        if (self.ghost && state.phase === "playing") {
+          // Ghosts can float past the edge. Leave room for their ring and the thumb controls.
+          const follow = (v: number, span: number) => v - Math.max(-span, Math.min(span, v));
+          x = follow(at.x, half * aspect * h * 0.6);
+          y = follow(at.y, half * h * 0.48);
+        } else {
+          x = stay(at.x, half * aspect * h); y = stay(at.y, half * h);
+          // The near side takes more room on screen than the far side.
+          y += R * 0.1 * Math.max(0, 1 - Math.abs(all - h) / 6);
+        }
       }
     }
     // The last moment of a round is seen from close by.
@@ -295,7 +302,20 @@ export class View {
       case "hit": if (a) { a.flash = Math.min(1, f.power * 0.5); if (f.power > 1) a.hero.act("hit"); } F.burst(f.x, 0.7, f.y, 3 + f.power * 2, "#ffffff", { a: f.a, cone: 2.4, speed: 4 }); play("hit", (mine ? 1 : near * 0.6) * 0.7, f.power * 0.6); if (mine) F.shake(0.1 * f.power); break;
       case "boom": F.flash(f.x, f.y, f.r, "#ffd08a", 0.32, 0.8); F.burst(f.x, 0.8, f.y, 26, "#ffb03b", { speed: 9, up: 7, size: 0.3, life: 0.7 }); F.burst(f.x, 0.6, f.y, 12, "#5a5566", { speed: 4, up: 5, size: 0.5, life: 0.9, gravity: 2 }); F.shake(0.4 * near); play("boom", near, f.r / 2.6); break;
       case "dash": F.burst(f.x, 0.2, f.y, 7, "#ffffff", { a: (a?.aim ?? 0) + Math.PI, cone: 1, speed: 6, up: 1.5, life: 0.3 }); play("dash", mine ? 0.9 : near * 0.5); break;
-      case "boo": F.flash(f.x, f.y, this.content.world.main.ghostRange, colorOf(this.state.players.get(f.id)), 0.3); play("boo", mine ? 1 : near * 0.5); break;
+      case "boo": {
+        const color = colorOf(this.state.players.get(f.id)), pushed = f.targets.includes(this.me);
+        F.flash(f.x, f.y, this.content.world.main.ghostRange, color, 0.3);
+        play("boo", mine || pushed ? 1 : near * 0.5);
+        for (const id of f.targets) {
+          const target = this.actors.get(id);
+          if (!target) continue;
+          target.flash = 0.65;
+          F.burst(target.x, 0.7, target.y, 8, color, { a: Math.atan2(target.y - f.y, target.x - f.x), cone: 1.4, speed: 5, up: 3 });
+        }
+        if (mine && f.targets.length) sound("plop", 0.8, 1.5);
+        if (pushed) { F.shake(0.13); navigator.vibrate?.(35); }
+        break;
+      }
       case "back": F.burst(f.x, 0.4, f.y, 12, "#ffffff", { speed: 4, up: 4, life: 0.5 }); play("wall", mine ? 1 : near * 0.5); break;
     }
   }

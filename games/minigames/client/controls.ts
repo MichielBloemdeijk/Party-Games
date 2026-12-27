@@ -40,13 +40,13 @@ export class Controls {
     });
     addEventListener("keyup", (e) => { const k = KEYS[e.code]; if (k) this.held.delete(k); });
     addEventListener("blur", () => { this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null; });
-    canvas.addEventListener("pointerdown", (e) => {
-      if (e.pointerType !== "mouse") return;
+    const mouse = (e: PointerEvent) => {
       (document.activeElement as HTMLElement | null)?.blur();
       this.setTouch(false);
       press(e.button === 2 ? "b" : "a");
       e.preventDefault();
-    });
+    };
+    canvas.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") mouse(e); });
     addEventListener("contextmenu", (e) => { if (e.target === canvas || this.root.contains(e.target as Node)) e.preventDefault(); });
 
     for (const k of ["a", "b"] as const) this.acts[k].addEventListener("pointerdown", (e) => {
@@ -56,6 +56,7 @@ export class Controls {
       press(k);
     });
     this.root.addEventListener("pointerdown", (e) => {
+      if (e.pointerType === "mouse") return mouse(e);
       e.preventDefault();
       if (!this.stick && e.clientX < innerWidth * 0.6) this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
     });

@@ -53,8 +53,8 @@ export abstract class Stage {
   how(p: Player): [string, string] { return this.buttons(p); }
   /** How ready a button is, 0..1. */
   ready(p: Player, _button: 0 | 1): number { return this.k.content().world.main.dashCooldown > 0 ? 1 - p.dashCd / this.k.content().world.main.dashCooldown : 1; }
-  /** What the button does when you are out, and the line below "You are a ghost". */
-  haunt(): [string, string] { return ["Boo!", "Push the others around"]; }
+  /** Button, hint and, for the ordinary push, how far it reaches. */
+  haunt(): [string, string, number?] { return ["Boo!", "Catch someone in your ring", this.k.content().world.main.ghostRange]; }
   /** The line below the time. */
   status(_p: Player | undefined): string { return ""; }
   /** What the list of players says behind a name. */
