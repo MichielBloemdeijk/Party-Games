@@ -1,4 +1,4 @@
-import { el } from "../../../core/client/dom.ts";
+import { el, setText } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { place } from "../../../core/client/story.ts";
 import { WHY } from "../../../core/shared/ship.ts";
@@ -7,6 +7,7 @@ import { UNIT_IDS, sizeOf } from "../finale.ts";
 import { KINDS, type Building, type Kind } from "../map.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
 import { BUILDINGS, GOALS, IDEAS, LAWS, LIMITS, MINUTES_PER_TURN, TWISTS, planetName, type Goal, type Idea, type Law, type Twist } from "../spec.ts";
+import type { Risk, Warning } from "./black-hole.ts";
 import { roster, unitKey } from "./fleets.ts";
 import { tone } from "./sounds.ts";
 import { canWaitAboard, finishedTurn, planetResult, readyCount } from "./recap.ts";
@@ -26,7 +27,7 @@ const hours = (min: number) => (min < 55 ? `${Math.round(min / 5) * 5} minutes` 
 
 export type PanelId = "" | "ideas" | "trade" | "length" | "law" | "twist" | "goal";
 export interface Now { seen: Seen; front: Front | null; mine: Mine; me: string; side: number; clock: number; colors: string[]; selected: number; host: boolean; share: number; watch: boolean; /** Only the last battle, without a war. */ battle: boolean }
-export interface Does { send(o: Order): void; select(i: number): void; share(n: number): void; whole(): void; menu(): void; help(): void; focus(side: number): void; /** To your ship, on top of the map. */ board(at?: string): void; winners(): void }
+export interface Does { send(o: Order): void; select(i: number): void; findFleet(risk: Risk): void; share(n: number): void; whole(): void; menu(): void; help(): void; focus(side: number): void; /** To your ship, on top of the map. */ board(at?: string): void; winners(): void }
 
 /** Everything on top of the map. Each part is only built again when something it shows has changed. */
 export class WarHud {
@@ -55,7 +56,11 @@ export class WarHud {
   }
   open(p: PanelId): void { this.panel = this.panel === p ? "" : p; if (p === "length") this.wish = 0; }
 
-  update(n: Now): void {
+  private readonly countdown = el("b");
+  private readonly atRisk = el("span");
+  private readonly find = el("button", { className: "find" }, "Find");
+
+  update(n: Now, danger: Warning | null): void {
     document.body.style.setProperty("--dock", `${this.parts.dock.box.offsetHeight}px`);
     const { seen, front, me, side } = n, { war, stage } = seen, c = new Campaign(() => 0, { ...war, choices: seen.choices, escorts: seen.escorts });
     const name = (i: number) => (i === side ? "You" : list(war.sides[i].people.map((id) => seen.people[id].name))), of = (id: string) => (id === me ? "you" : seen.people[id]?.name ?? "somebody");
@@ -98,7 +103,21 @@ export class WarHud {
       }
     })();
     const small = front || stage === "over" || stage === "chapter" ? "" : `Chapter ${turn.chapter} of ${war.rules.chapters}, turn ${turn.turn} of ${war.rules.turns}${!settled && c.big ? `  ·  Big game: ${gameName(c.big)}` : ""}`;
-    this.part("top", [title, sub, small, soon, picked], () => [
+    const selectedRisk = danger?.fleets.find((f) => f.at === n.selected);
+    const risk = selectedRisk ?? danger?.fleets[0];
+    const route = !selectedRisk ? "" : !selectedRisk.exits.length ? "No direct exit from here." :
+      n.share === 1 ? "Tap EXIT to send all." : selectedRisk.canSplit ? "Tap EXIT to send half." : "Pick Send all, then EXIT.";
+    const top = this.parts.top.box;
+    top.classList.toggle("collapse", !!danger);
+    top.classList.toggle("urgent", !!risk);
+    if (danger) {
+      // Keep Find under the finger when the clock or a fleet count changes.
+      this.part("top", ["collapse"], () => [el("div", {}, this.countdown, this.atRisk), this.find]);
+      setText(this.countdown, `Black hole · ${time(n.clock)}`);
+      setText(this.atRisk, risk ? `${risk.ships} ${risk.ships === 1 ? "ship" : "ships"} on ${planetName(risk.at)}` : `${danger.planets} red ${danger.planets === 1 ? "planet" : "planets"} will vanish`);
+      this.find.hidden = !risk;
+      this.find.onclick = risk ? () => this.does.findFleet(risk) : null;
+    } else this.part("top", [title, sub, small, soon, picked], () => [
       el("b", { className: soon ? "count" : "" }, title), el("span", {}, sub), ...(small ? [el("small", {}, small)] : []),
       ...(picked ? [b("Your ship", () => this.does.board(), "main ship")] : []),
     ]);
@@ -138,7 +157,7 @@ export class WarHud {
         this.fleets.replaceChildren(...roster(node.armies, side, name, n.colors));
       }
     }
-    this.part("card", [stage, i, side, n.mine, n.watch, n.share, front ? [front.act, front.pause > 0, front.winner, front.pause > 0 ? 0 : calm(front.nodes[i], side)] : [p, S, war.pacts, war.twists], seen.last, seen.go, seen.are, seen.need, seen.waited, seen.round, war.sides.map((s) => s.stars), seen.here, war.emperor, war.standing, seen.ship, seen.homes, n.host], () => {
+    this.part("card", [stage, i, route, side, n.mine, n.watch, n.share, front ? [front.act, front.pause > 0, front.winner, front.pause > 0 ? 0 : calm(front.nodes[i], side)] : [p, S, war.pacts, war.twists], seen.last, seen.go, seen.are, seen.need, seen.waited, seen.round, war.sides.map((s) => s.stars), seen.here, war.emperor, war.standing, seen.ship, seen.homes, n.host], () => {
       const laws = (at: { law: Law; title: string; by: string }[]) => at.map((l) => el("div", { className: "law" }, el("b", {}, l.title || LAWS[l.law][0]), ` ${LAWS[l.law][1]}`, ...(l.by ? [el("small", {}, `by ${of(l.by)}`)] : [])));
       const who = (id: string) => el("span", { className: "who" }, dot(n.colors[c.sideOf(id)]), el("span", {}, id === me ? "You" : seen.people[id]?.name ?? "?"));
       const rest = stage === "chapter" || stage === "wait", house = rest ? war.sides[i - war.planets.length] : undefined;
@@ -195,7 +214,8 @@ export class WarHud {
         ];
         const mine = v.armies[side], own = side >= 0 && v.owner === side;
         return [el("h2", {}, v.home ? (own ? "Your ship" : `The ship of ${name(v.owner)}`) : planetName(i), ...(v.home ? [] : [el("small", {}, v.owner < 0 ? "nobody" : own ? "yours" : name(v.owner))])),
-          ...(v.doomed ? [el("div", { className: "bad" }, "The black hole eats this planet next.")] : []),
+          ...(route ? [el("div", { className: "route" }, route)] :
+            v.doomed ? [el("div", { className: "bad" }, "The black hole eats this planet next.")] : []),
           ...(v.building === "fort" ? [el("div", {}, "The fort boosts defenders.")] : v.building === "yard" ? [el("div", {}, "The shipyard builds faster.")] : []),
           this.fleets,
           ...(mine && sizeOf(mine) >= 1 ? [el("div", { className: "pick send" }, ...[0.5, 1].map((x) => b(x === 1 ? "Send all" : "Send half", () => this.does.share(x), n.share === x ? "on" : "")))] : []),

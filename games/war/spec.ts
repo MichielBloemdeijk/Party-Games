@@ -35,6 +35,9 @@ export const SPEC = {
     acts: num(4, 1, 8, "Acts of the finale"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
+/** Seconds left for the two reminders and the final ticks, if a fleet still needs to leave. */
+export const HOLE_ALERT = { repeat: 10, urgent: 5, ticks: 3 };
+
 /** What you can set for a battle without a war around it. */
 const BATTLE = {
   acts: num(3, 1, 8, "Acts of the battle. The black hole eats a part of the map after every act but the last"),

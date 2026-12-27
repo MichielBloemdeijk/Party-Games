@@ -4,6 +4,9 @@ import { homeAt } from "./map.ts";
 
 export { FINALE, UNITS, UNIT_IDS, armyOf, command, sizeOf, type Army, type FinaleState, type Move, type Node, type Unit } from "../../core/shared/finale.ts";
 
+/** Half an army rounds down separately for each type of ship. */
+export const canSplit = (army: shared.Army): boolean => shared.UNIT_IDS.some((u) => army[u] >= 2);
+
 /** The last battle, on the map of the war. */
 export class Finale extends shared.Finale {
   static from(rng: () => number, war: Campaign, seconds = shared.FINALE.seconds): Finale {

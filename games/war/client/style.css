@@ -318,3 +318,23 @@ body.watch .army svg { width: 21px; height: 21px; }
   .totals svg { display: none; }
   #victory button, #victory footer .main { padding-inline: 8px; }
 }
+
+/* The black hole countdown takes the act clock's place. Nothing covers the lanes. */
+#top.collapse { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 6px 12px; background: #211a33f5; color: #ffcd83; border: 2px solid #d99058; font-variant-numeric: tabular-nums; }
+#top.collapse span { color: #fff4e8; }
+#top.urgent { gap: 10px; padding: 5px 6px 5px 14px; background: #471e34fa; border-color: #ff8167; color: #ffae91; box-shadow: 0 0 20px #ff604449; }
+#top .find { min-width: 62px; min-height: 46px; border: 0; border-radius: 9px; background: #ff9976; color: #260e23; font-size: 16px; font-weight: 850; }
+#top .find:active { background: white; }
+.mark.risk, .mark.escape { z-index: 1; translate: 0 -50%; border: 2px solid #220e28; color: #230e21; text-shadow: none; font-weight: 950; }
+.mark.risk { width: 26px; height: 26px; background: #ff8969; border-radius: 50%; font-size: 19px; line-height: 1; box-shadow: 0 0 0 2px #ffd9bf, 0 0 12px 5px #ff4735aa; }
+.mark.escape { padding: 3px 6px; border-radius: 7px; color: #092c25; background: #7fffd1; box-shadow: 0 0 0 2px #dcfff3, 0 0 10px #43ffbb; }
+#card .route { font-weight: 800; color: #7fffd1; }
+@media (max-height: 520px) {
+  #top.collapse { padding: 4px; }
+  #top.urgent { gap: 6px; justify-content: space-between; padding: 3px 4px 3px 9px; }
+  #top .find { min-width: 54px; min-height: 44px; font-size: 14px; }
+}
+@media (max-width: 720px), (max-height: 520px) {
+  .mark.risk { width: 21px; height: 21px; font-size: 16px; }
+  .mark.escape { font-size: 11px; padding: 2px 4px; }
+}
