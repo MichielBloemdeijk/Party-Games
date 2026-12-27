@@ -1,0 +1,267 @@
+import type { LawHooks } from "../../core/shared/lawbook.ts";
+import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { Slot } from "../../core/shared/schema.ts";
+import { human, newBrain, newHands, type Brain, type Hands } from "./bots.ts";
+import { defaultContent } from "./library.ts";
+import { sizeOf, type Ground } from "./move.ts";
+import { MINIS } from "./rules/index.ts";
+import type { Mini } from "./rules/mini.ts";
+import { IDLE, PartyState, Player, Thing, mirrored, type Command, type Fx } from "./schema.ts";
+import type { Content } from "./spec.ts";
+
+interface PlayerMeta extends MatchMeta {
+  brain: Brain | null;
+  hands: Hands;
+  /** When they lost their last life. Infinity while they are in. */
+  outAt: number;
+  /** When their score last changed. Whoever had it first wins from somebody with the same score. */
+  scoreAt: number;
+  /** Decides when everything else is the same. */
+  luck: number;
+  a: boolean; b: boolean;
+}
+
+/** Everything that all minigames share. What makes one special is in rules/. */
+export class PartySim extends Match<Player, Content, PlayerMeta> {
+  readonly state = new PartyState();
+  content: Content;
+  readonly emit: (fx: Fx) => void;
+  readonly rng: () => number;
+  mini!: Mini;
+  time = 0;
+  private winner: string | null = null;
+  private starting = 0;
+
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
+    super();
+    this.content = opts.content ?? defaultContent();
+    this.emit = opts.emit ?? (() => {});
+    this.rng = opts.rng ?? Math.random;
+    this.contentChanged();
+    this.startMatch();
+  }
+
+  get W() { return this.content.world.main; }
+  get id() { return this.mode.game; }
+  get skill(): number { return (this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]).skill; }
+  setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
+  /** Half the width of a player. */
+  get radius(): number { return sizeOf(this.W); }
+  active(p: Player): boolean { return p.alive; }
+  /** What laws need to know. What is different per minigame is in its rules. */
+  readonly law: LawHooks = {
+    push: () => this.mini.push,
+    rank: (id) => this.mini.rank(id, this.state.players.get(id)!),
+    left: () => this.limit - this.state.timer,
+    calm: () => this.mini.fair(),
+    free: (id) => this.mini.movable(this.state.players.get(id)!),
+    moved: (id, dx, dy) => this.mini.moved(id, dx, dy),
+  };
+  outAt(id: string): number { return this.meta.get(id)?.outAt ?? -1; }
+  scoreAt(id: string): number { return this.meta.get(id)?.scoreAt ?? 0; }
+
+  /** Everybody who takes part, also those who are out. */
+  all(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame); }
+  /** Everybody who can still win. */
+  left(): [string, Player][] { return this.all().filter(([, p]) => p.lives > 0); }
+  /** Everybody who is in the arena right now. */
+  up(): [string, Player][] { return this.all().filter(([, p]) => p.alive); }
+  /** How big something for six players should be for this many. */
+  fit(size: number): number { return size * (this.content.levels[this.state.level]?.size ?? 1) * (0.58 + 0.42 * Math.sqrt(Math.max(2, this.all().length) / 6)); }
+  lastOnes(): boolean { return this.left().length <= (this.contestants > 1 ? 1 : 0); }
+
+  protected newPlayer(): Player {
+    const p = new Player();
+    p.a = new Slot();
+    p.b = new Slot();
+    return p;
+  }
+  protected newMeta(cls: string, bot: boolean): PlayerMeta {
+    return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain() : null, hands: newHands(), outAt: -1, scoreAt: 0, luck: 0, a: false, b: false };
+  }
+
+  // ---------------------------------------------------------------- a round
+
+  loadLevel(): void {
+    const s = this.state;
+    s.things.clear();
+    s.beat = s.clock = 0;
+    this.winner = null;
+    this.starting = 0;
+    this.mini = new MINIS[this.id].rules(this);
+    this.mini.begin();
+    this.now = this.ground();
+  }
+  spawn(id: string): void {
+    const p = this.state.players.get(id)!, m = this.meta.get(id)!, all = this.all(), n = this.starting++;
+    const at = this.mini.spot(n % Math.max(1, all.length), all.length);
+    this.put(p, at.x, at.y, at.aim ?? Math.atan2(-at.y, -at.x));
+    Object.assign(p, { ghost: false, tag: 0, meter: 0, score: 0, place: 0, lives: 1, hold: "", shield: 0, pace: 1, dashCd: 0 });
+    Object.assign(m, { outAt: Infinity, scoreAt: 0, luck: this.rng(), respawnIn: 0 });
+    if (m.brain) { Object.assign(m.brain, newBrain()); m.hands = newHands(); }
+    this.equip(p, m.nextClass);
+    // The last one is here, so the game can hand out its things.
+    if (this.starting === all.length) this.mini.ready();
+  }
+  private put(p: Player, x: number, y: number, aim: number): void {
+    Object.assign(p, { x, y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, stun: 0, aim, alive: true });
+  }
+  /** Joining halfway means watching, as a ghost. */
+  override enter(id: string): void {
+    super.enter(id);
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p || !m || p.alive || this.state.phase !== "playing") return;
+    Object.assign(p, { x: 0, y: 0, z: 0, vx: 0, vy: 0, mx: 0, my: 0, lives: 0, score: 0, tag: 0, hold: "", ghost: true });
+    m.outAt = -1;
+  }
+
+  // ---------------------------------------------------------------- what the minigames use
+
+  add(kind: string, values: Partial<Thing> = {}): Thing {
+    const t = new Thing();
+    Object.assign(t, { kind, ...values });
+    this.state.things.set(`t${this.nextId++}`, t);
+    return t;
+  }
+  remove(t: Thing): void { for (const [id, o] of this.state.things) if (o === t) { this.state.things.delete(id); return; } }
+  say(x: number, y: number, text: string, good = true, id = ""): void { this.emit({ k: "say", x, y, text, good, id }); }
+  do(what: string, id: string, x: number, y: number, a = 0, n = 0): void { this.emit({ k: "do", what, id, x, y, a, n }); }
+
+  /** Points, with a text that shows them. */
+  give(id: string, points: number, text = `${points > 0 ? "+" : ""}${Math.round(points)}`): void {
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p || !m || !points) return;
+    p.score = Math.max(0, p.score + points);
+    m.scoreAt = this.state.timer;
+    if (text) this.say(p.x, p.y, text, points > 0, id);
+  }
+  /** Pushes somebody. A power of 5 is about one unit. */
+  shove(p: Player, dx: number, dy: number, power: number): void {
+    const d = Math.hypot(dx, dy) || 1, k = (power * this.W.push) / d;
+    p.vx += dx * k; p.vy += dy * k;
+  }
+  /** Somebody loses a life. Returns whether that happened. */
+  out(id: string, by = "", how: "up" | "down" | "poof" | "away" = "poof", a = 0): boolean {
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p || !m || !p.alive || this.state.phase !== "playing") return false;
+    p.alive = false;
+    p.falls++;
+    p.lives = Math.max(0, p.lives - 1);
+    p.hold = "";
+    p.tag = 0; p.pace = 1; p.stun = 0;
+    this.emit({ k: "out", id, by: by === id ? "" : by, x: p.x, y: p.y, how, a, left: p.lives });
+    if (p.lives > 0) m.respawnIn = this.W.respawn;
+    else { m.outAt = this.state.timer; p.ghost = true; p.barrierCd = 1; p.z = 0; p.mx = p.my = p.vx = p.vy = 0; }
+    return true;
+  }
+  /** Few players get more lives, so that a round with three is not over at once. */
+  giveLives(few: number, some: number, many = 1): void {
+    const n = this.all().length;
+    for (const [, p] of this.all()) p.lives = n <= 3 ? few : n <= 6 ? some : many;
+  }
+
+  /** What movement needs to know, from the same synced state that the browser has. */
+  ground(): Ground { return { ...MINIS[this.id].moves.ground(this.state, this.content), world: this.W, frozen: this.frozen }; }
+  get frozen(): boolean { return this.state.phase === "countdown" || this.state.phase === "lobby"; }
+
+  // ---------------------------------------------------------------- steps
+
+  apply(id: string, cmd: Command, dt: number): void {
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p || !m) return;
+    const cooling = p.dashCd > 0, c = this.W.mirror && !m.brain ? mirrored(cmd) : cmd, pressed = { a: cmd.a && !m.a, b: cmd.b && !m.b };
+    m.a = cmd.a; m.b = cmd.b;
+    if (!p.inGame) return;
+    MINIS[this.id].moves.step(p, c, this.now, dt);
+    if (this.frozen) return;
+    if (p.alive && !cooling && p.dashCd > 0) this.emit({ k: "dash", id, x: p.x, y: p.y });
+    if (this.state.phase !== "playing") return;
+    if (p.alive) this.mini.act(id, p, c, pressed, dt);
+    else if (p.ghost) {
+      p.barrierCd = Math.max(0, p.barrierCd - dt);
+      if (cmd.a && p.barrierCd <= 0 && this.W.ghostPush > 0) { p.barrierCd = this.W.ghostCooldown; this.mini.haunt(id, p); }
+    }
+  }
+  /** A ghost pushes everybody around it. */
+  boo(id: string, p: Player): void {
+    this.emit({ k: "boo", id, x: p.x, y: p.y });
+    for (const [, q] of this.up()) {
+      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+      if (d < this.W.ghostRange && q.shield <= 0) this.shove(q, dx || 0.01, dy, this.W.ghostPush);
+    }
+  }
+
+  /** The ground of this step. Making it once is enough for everybody. */
+  private now!: Ground;
+  tick(dt: number): void {
+    const s = this.state;
+    this.time += dt;
+    this.now = this.ground();
+    for (const [id, p] of s.players) {
+      const m = this.meta.get(id)!;
+      if (m.brain) this.apply(id, this.think(id, p, m, dt), dt);
+      p.shield = Math.max(0, p.shield - dt);
+    }
+    if (s.phase === "playing") {
+      this.bumps();
+      this.mini.step(dt);
+      for (const [id, p] of s.players) {
+        const m = this.meta.get(id)!;
+        if (!p.inGame || p.alive || p.lives <= 0 || (m.respawnIn -= dt) > 0) continue;
+        const at = this.mini.comeback();
+        this.put(p, at.x, at.y, Math.atan2(-at.y, -at.x));
+        p.shield = this.W.shield;
+        this.emit({ k: "back", id, x: p.x, y: p.y });
+      }
+      const left = this.limit - s.timer;
+      if (this.winner === null && left < 6 && left > 0 && Math.ceil(left) !== Math.ceil(left - dt)) this.do("hurry", "", 0, 0, 0, Math.ceil(left - dt) || 1);
+      if (this.winner === null && (this.mini.over() || s.timer + dt >= this.limit)) this.finish();
+    }
+    this.stepPhase(dt);
+    this.now = this.ground();
+  }
+
+  private think(id: string, p: Player, m: PlayerMeta, dt: number): Command {
+    const s = this.state, b = m.brain!;
+    if (s.phase !== "playing" || !p.inGame) return IDLE;
+    const B = this.content.bots[s.botLevel] ?? Object.values(this.content.bots)[0];
+    return human(m.hands, b, B, dt, this.rng, () => { if (p.alive) this.mini.bot(id, p, b, B.skill); else if (p.ghost) this.mini.haunting(id, p, b); });
+  }
+
+  /** Players cannot stand inside each other, and bounce a little. */
+  private bumps(): void {
+    const all = this.up(), r = this.radius * 2;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const [ida, a] = all[i], [idb, b] = all[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
+      if (d > r + 0.06 || this.mini.apart(a, b)) continue;
+      const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0, push = Math.max(0, Math.min(0.12, (r - d) / 2));
+      a.x -= nx * push; a.y -= ny * push;
+      b.x += nx * push; b.y += ny * push;
+      const close = (a.mx + a.vx - b.mx - b.vx) * nx + (a.my + a.vy - b.my - b.vy) * ny;
+      if (close > 3.5) {
+        // Whoever comes in fastest pushes hardest.
+        const k = this.W.bump * Math.min(3, close / 6) * this.W.push;
+        a.vx -= nx * k; a.vy -= ny * k; b.vx += nx * k; b.vy += ny * k;
+        this.emit({ k: "hit", id: idb, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, a: Math.atan2(ny, nx), power: Math.min(3, close / 6) });
+      }
+      this.mini.touch(ida, a, idb, b);
+    }
+  }
+
+  // ---------------------------------------------------------------- the end
+
+  /** A mode with a time limit ends there, also with a complete order. */
+  private get limit(): number { const t = this.mode.timeLimit; return t > 0 ? Math.min(t, this.mini.limit) : this.mini.limit; }
+
+  /** Puts everybody in order. Nobody shares a place, because a war needs to know who comes after whom. */
+  private finish(): void {
+    const all = this.all().map(([id, p]) => ({ id, p, rank: [...this.mini.rank(id, p), -this.scoreAt(id), this.meta.get(id)!.luck] }));
+    all.sort((x, y) => { const i = x.rank.findIndex((v, n) => v !== y.rank[n]); return i < 0 ? 0 : y.rank[i] - x.rank[i]; });
+    // The core ranks by `kos`, so the points of the result go up by at least one per place.
+    let kos = -1;
+    for (const { p } of [...all].reverse()) p.kos = kos = Math.max(kos + 1, Math.min(60000, Math.round(p.score)));
+    all.forEach(({ p }, i) => { p.place = i + 1; });
+    this.winner = all[0]?.id ?? "";
+  }
+  protected override forced(): string | undefined { return this.winner ?? ""; }
+}

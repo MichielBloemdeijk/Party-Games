@@ -1,0 +1,36 @@
+/* On top of core/client/style.css */
+#game { cursor: default; }
+#intro { position: absolute; left: 50%; top: calc(11% + 62px); translate: -50% 0; width: min(560px, calc(100vw - 28px)); padding: 14px 18px 16px; border-radius: 12px; background: var(--bg); text-align: center; }
+#intro[hidden], #order[hidden], #scores[hidden] { display: none; }
+#intro h1 { margin: 0 0 4px; font-size: 32px; font-weight: 850; letter-spacing: -.02em; color: var(--accent); }
+#intro p { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+.how { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-weight: 700; }
+.how kbd, #keys kbd { font: inherit; font-weight: 700; margin-right: 7px; padding: 2px 8px; border-radius: 6px; background: #2b3552; color: var(--accent); }
+#keys { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; display: flex; gap: 14px; padding: 8px 14px; border-radius: 9px; background: var(--bg); font-weight: 700; }
+#keys:empty { display: none; }
+#banner small { color: #fff; font-size: 18px; text-shadow: 0 1px 5px #000; }
+/* On a dark strip, because some floors are nearly white. */
+#banner small:not(:empty) { width: fit-content; margin: 0 auto; padding: 3px 12px; border-radius: 8px; background: #0d1020b8; }
+#order { position: absolute; left: 50%; top: calc(11% + 62px); translate: -50% 0; display: grid; grid-template-rows: repeat(6, auto); grid-auto-flow: column; gap: 5px 26px; padding: 12px 18px; border-radius: 12px; background: var(--bg); font-size: 17px; font-weight: 700; }
+#order div { display: grid; grid-template-columns: 38px 12px auto; gap: 8px; align-items: center; white-space: nowrap; }
+#order i { width: 12px; height: 12px; border-radius: 3px; }
+#order b { color: var(--dim); text-align: right; }
+#order div:first-child b, #order .me span { color: var(--accent); }
+#scores .me span { color: var(--accent); }
+.say { position: absolute; left: 0; top: 0; font-size: 22px; font-weight: 850; white-space: nowrap; color: #fff; text-shadow: 0 2px 5px #000b, 0 0 2px #000; }
+.say.good { color: #9dffb0; } .say.bad { color: #ff9a8a; } .say.mine { font-size: 28px; }
+.act.one { width: 92px; height: 92px; right: calc(var(--right) + 8px); bottom: calc(var(--bottom) + 18px); font-size: 17px; }
+.act.two { width: 76px; height: 76px; right: calc(var(--right) + 100px); bottom: calc(var(--bottom) + 84px); font-size: 14px; }
+body.touch #keys { display: none; }
+body.touch .plate { font-size: 11px; }
+@media (max-width: 560px) {
+  #intro h1 { font-size: 26px; } #intro p { font-size: 16px; }
+  #order { font-size: 15px; gap: 5px 14px; padding: 10px 12px; }
+  #banner { top: 96px; left: 12px; width: calc(100vw - 24px); } #banner small { font-size: 16px; }
+  #intro, #order { top: 160px; }
+  #scores { max-width: 62vw; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 9px; } body.touch #scores div:nth-child(n) { display: flex; gap: 4px; } #scores div span:nth-child(2) { display: none; }
+}
+@media (max-height: 520px) {
+  #banner { top: 5%; } #intro, #order { top: calc(5% + 44px); padding: 8px 14px 10px; } #intro h1 { font-size: 22px; } #intro p { font-size: 15px; margin-bottom: 8px; }
+  #order { grid-template-rows: repeat(4, auto); font-size: 15px; }
+}
