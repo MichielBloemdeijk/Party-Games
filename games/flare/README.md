@@ -6,6 +6,8 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 
 The rules are under How to play (H) in the game. Click a fleet and then a marked system. 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, T console, Esc menu. Drag to move the view and scroll or pinch to zoom.
 
+**Phones and tablets.** Tap a fleet and then a marked system. Drag with one finger to move the view, pinch to zoom, and tap an empty place to cancel. Next fleet and Whole galaxy have their own buttons, and tapping something to build tells what it does.
+
 ## The rules, and why
 
 - Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between systems.

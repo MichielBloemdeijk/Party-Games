@@ -176,6 +176,13 @@ canvas.addEventListener("pointercancel", (e) => up(e, false));
 canvas.addEventListener("pointerleave", () => { mouse.over = false; });
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0012)); }, { passive: false });
+// The screen shows bigger buttons and other explanations as long as somebody uses a finger.
+const touching = (on: boolean) => { document.body.classList.toggle("touch", on); };
+touching(matchMedia("(pointer: coarse)").matches);
+addEventListener("pointerdown", (e) => touching(e.pointerType !== "mouse"), true);
+addEventListener("click", (e) => {
+  if (document.body.classList.contains("touch") && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+}, true);
 addEventListener("keydown", (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || e.ctrlKey && e.code !== "KeyZ" || e.metaKey) return;
   if (e.code === "KeyT") admin.toggle();
@@ -190,7 +197,11 @@ addEventListener("keydown", (e) => {
   if (/^Digit[1-8]$/.test(e.code)) choose(BUILDABLES[Number(e.code[5]) - 1]);
 });
 
-const hud = new FlareHud({ menu: () => { menu.open = true; }, choose, undo, end, find: (id) => {
+const hud = new FlareHud({ menu: () => { menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose: (b, note) => {
+  choose(b);
+  // There is no mouse to point with, so say what it does.
+  if (chosen && document.body.classList.contains("touch")) toast(note);
+}, find: (id) => {
   const o = state.seats.indexOf(id) + 1;
   for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] & BUILD.CORE) return view.focus(i);
 } });

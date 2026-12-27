@@ -58,6 +58,12 @@ body.touch #hint { display: none; }
 .ping::before { content: ""; position: absolute; width: 14px; height: 14px; margin: -7px; rotate: 45deg; border: 3px solid currentColor; background: #0006; box-shadow: 0 0 0 1px #fff8; }
 .slot.reward { border-color: #ffcf33; }
 .act.use { right: calc(var(--right) + 176px); bottom: calc(var(--bottom) + 146px); font-size: 11px; border-color: #ffcf33; }
+/* Held upright there is no room between the thumbs, so these go above them. */
+@media (max-width: 560px) {
+  .act.duck { left: var(--edge); bottom: calc(var(--bottom) + 146px); }
+  .act.reload { left: calc(var(--edge) + 66px); right: auto; bottom: calc(var(--bottom) + 148px); }
+  .act.use { right: calc(var(--right) + 76px); bottom: calc(var(--bottom) + 222px); }
+}
 body.touch #streak { display: none; }
 body.touch #news { top: calc(11% + 60px); font-size: 14px; }
 /* The nuke */

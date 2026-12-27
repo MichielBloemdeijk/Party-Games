@@ -62,6 +62,40 @@ there.each(allGames)("%s opens, starts a match and draws it without errors", asy
   await device.close();
 }, 120_000);
 
+there.each(allGames)("%s works on an Android phone", async (id) => {
+  const device = await browser!.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), { page, errors } = await visit(device, `/${id}`);
+  if (await page.locator("#help").isVisible().catch(() => false)) await page.locator("#help button").last().tap();
+  // The bots of the test before this one may still be playing.
+  const stop = page.getByRole("button", { name: "End match for everyone" });
+  if (await stop.isVisible()) await stop.tap();
+  await page.getByRole("button", { name: "Start match" }).waitFor();
+  /** What sticks out of the screen, and which round buttons are on top of each other. */
+  const wrong = () => page.evaluate(() => {
+    const shown = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() })).filter(({ r }) => r.width);
+    const round = shown(".act, .stick"), out = [...round, ...shown("#menu .big, #menu .levels button, #info button, #bar .acts button")].filter(({ r }) => r.left < 0 || r.right > innerWidth).map((b) => `${b.name} sticks out`);
+    for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < 0 || b.r.bottom > innerHeight) out.push(`${b.name} is below the screen`);
+    round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
+    return out;
+  });
+  const upright = { width: 360, height: 740 }, sideways = { width: 740, height: 360 };
+  for (const size of [sideways, upright]) {
+    await page.setViewportSize(size); await page.waitForTimeout(400);
+    expect(await wrong()).toEqual([]);
+    await page.screenshot({ path: `test-results/${id}-phone-menu-${size === upright ? "upright" : "sideways"}.png` });
+  }
+  await page.locator("#menu .big").tap();
+  await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  for (const size of [upright, sideways]) {
+    await page.setViewportSize(size); await page.waitForTimeout(800);
+    expect(await wrong()).toEqual([]);
+    await page.screenshot({ path: `test-results/${id}-phone-${size === upright ? "upright" : "sideways"}.png` });
+  }
+  expect(await page.evaluate(() => document.body.classList.contains("touch"))).toBe(true);
+  expect(errors).toEqual([]);
+  await device.close();
+}, 120_000);
+
 there("you stay the same player after closing the tab, in a second tab, and on another device", async () => {
   const [game] = allGames, device = await browser!.newContext(), { page: first } = await visit(device, `/${game}`);
   await first.getByLabel("Your name").fill("Nomad");

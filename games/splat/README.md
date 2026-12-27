@@ -4,7 +4,9 @@ A 3D paintball shooter in first person, with towers, ramps, bridges, windows and
 
 ## Playing
 
-WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse or Q grenade or zoom, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Touch controls appear by themselves. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
+WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse or Q grenade or zoom, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
+
+**Phones and tablets.** Touch controls appear by themselves. The left thumb moves, and dragging anywhere on the right looks around, also while you hold the shoot button. Every action has its own button, and a reward from a streak gets one when you have it. The code is in `client/touch.ts`.
 
 ## Where things are
 

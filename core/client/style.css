@@ -122,8 +122,11 @@ body.in-menu #game { cursor: default; }
 #menu .stepper button { width: 34px; }
 #menu .console { margin-top: 16px; width: 100%; }
 #scores .team { font-weight: 800; }
-@media (max-width: 860px) {
-  #menu { grid-template-columns: 1fr 1fr; overflow-y: auto; background: #141824cc; }
+/* Phones held upright and small windows: everything below each other, and the page scrolls as a whole */
+@media (max-width: 860px) and (min-height: 521px) {
+  #menu { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; overflow-y: auto; pointer-events: auto; background: #141824cc; }
+  #menu section { overflow: visible; }
+  #menu .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #menu .mid { grid-column: 1 / -1; grid-row: 1; }
   #menu .mid .gap { display: none; }
 }

@@ -8,7 +8,7 @@ const DIRS = ["right", "lower right", "lower left", "left", "upper left", "upper
 const NAMES: Record<Improvement, string> = { mine: "Mining world", shield: "Shield world", fort: "Fortress world", gate: "Hypergate" }, ICONS: Record<Improvement, string> = { mine: "◆", shield: "◎", fort: "⬢", gate: "❂" };
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 
-export interface HudActions { menu(): void; choose(what: Buildable): void; undo(): void; end(): void; find(id: string): void }
+export interface HudActions { menu(): void; choose(what: Buildable, note: string): void; undo(): void; end(): void; find(id: string): void; next(): void; overview(): void }
 /** What you are doing. `energy` is what your plan leaves. */
 export interface You { owner: number; planning: boolean; locked: boolean; energy: number; canUndo: boolean; chosen: Buildable | null; fresh: number }
 
@@ -17,12 +17,13 @@ export class FlareHud {
   private act: HudActions;
   constructor(act: HudActions) {
     this.act = act;
-    $("info").append(el("button", { onclick: act.menu }, "Menu (Esc)"), el("button", { onclick: () => this.toggleHelp() }, "How to play (H)"));
+    const key = (k: string) => el("span", { className: "key" }, ` (${k})`);
+    $("info").append(el("button", { onclick: act.menu }, "Menu", key("Esc")), el("button", { onclick: () => this.toggleHelp() }, "How to play", key("H")), el("button", { className: "finger", onclick: act.overview }, "Whole galaxy"));
     const list = (...items: string[]) => el("ul", {}, ...items.map((t) => el("li", {}, t)));
     $("help").append(el("h2", {}, "How to play"),
       list("Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between them.",
         "Systems connected to your Capital earn energy each round. Fleets, shields and gates cost upkeep.",
-        "Click a fleet, then a marked system. Fleets cross your own space and can enter one new system.",
+        "Click or tap a fleet, then a marked system. Fleets cross your own space and can enter one new system.",
         "Fly two fleets together to join them, to at most strength 4.",
         "Each planet has room for one improvement. Mining worlds earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mining world. Shield and fortress worlds protect their own system and the ones around it.",
         "Capture a Capital and that empire loses all its energy. Its Capital moves to a random system. An empire without two connected systems is out.",
@@ -38,8 +39,9 @@ export class FlareHud {
         "Storms make a system worthless, and spread to empty systems. Fly a fleet in to clear one, for a little energy. Wrecks turn into storms after a round.",
         "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress world covers them. Afterwards those systems earn extra for a round.",
         "After the final round only the largest empire survives."),
-      el("p", {}, "Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel."),
-      el("button", { onclick: () => this.toggleHelp() }, "Got it"));
+      el("p", { className: "finger" }, "Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel."),
+      el("p", { className: "key" }, "Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel."),
+      el("button", { className: "close", onclick: () => this.toggleHelp() }, "Got it"));
   }
   toggleHelp(on = $("help").hidden): void { $("help").hidden = !on; }
 
@@ -83,11 +85,11 @@ export class FlareHud {
       const items = BUILDABLES.map((b, i) => {
         const strength = isShip(b) ? Number(b[4]) : 0, def = strength ? shipDef(w.content, strength) : null;
         const note = def ? `Strength ${strength}, range ${def.range}, upkeep ${def.upkeep}` : b === "mine" ? `Earns ${r.mineYield} per round. Needs a lane to your Capital or another mining world` : b === "shield" ? `Protects ${area} with ${r.shieldDefence} against fleets, upkeep ${r.shieldUpkeep}` : b === "fort" ? `Protects ${area} with ${r.fortDefence}, upkeep ${r.fortUpkeep}. Can replace a shield world` : `Fleets jump to any other gate, also those of enemies, and they to yours. Supplies jump between your own. Upkeep ${r.gateUpkeep}`;
-        return el("button", { className: "item" + (b === you.chosen ? " on" : ""), disabled: !active || you.energy < costs[i], title: `${note} (${i + 1})`, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.choose(b); } },
+        return el("button", { className: "item" + (b === you.chosen ? " on" : ""), disabled: !active || you.energy < costs[i], title: `${note} (${i + 1})`, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.choose(b, note); } },
           el("em", {}, strength ? "▲".repeat(strength) : ICONS[b as Improvement]), el("b", {}, def?.name ?? NAMES[b as Improvement]), el("span", {}, String(costs[i])));
       });
       const button = (label: string, className: string, disabled: boolean, go: () => void) => el("button", { className, disabled, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); go(); } }, label);
-      return [wallet, el("div", { className: "items" }, ...items), el("div", { className: "acts" }, button("Undo", "", !active || !you.canUndo, this.act.undo),
+      return [wallet, el("div", { className: "items" }, ...items), el("div", { className: "acts" }, button("Next fleet", "finger", !active || !you.fresh, this.act.next), button("Undo", "", !active || !you.canUndo, this.act.undo),
         you.locked ? button("Change plan", "", !playing, this.act.end) : button(active && you.fresh ? `Done (${you.fresh} left)` : "Done", "end" + (active && !you.fresh ? " on" : ""), !active, this.act.end))];
     });
   }
@@ -103,7 +105,9 @@ export class FlareHud {
       o && !power.has(i) ? "Cut off from its Capital" : `${systemYield(w, i)} energy per round`, o ? `Protection ${defence(w, i, power)}${s.flareIn && shielded(w, i, power) ? ", safe from flares" : ""}` : ""].filter(Boolean);
     this.part("tip", [i, lines], () => [el("b", {}, systemName(i)), ...lines.map((l) => el("div", {}, l))]);
     box.style.left = `${Math.min(innerWidth - 230, x + 18)}px`;
-    box.style.top = `${Math.min(innerHeight - 170, y + 18)}px`;
+    // Not over the buttons, and not under a finger.
+    const space = $("bar").hidden ? innerHeight : $("bar").getBoundingClientRect().top, h = box.offsetHeight;
+    box.style.top = `${y + 18 + h < space && !document.body.classList.contains("touch") ? y + 18 : Math.max(8, Math.min(space, y - 18) - h)}px`;
   }
 
   event(f: Fx, s: FlareState): void {
