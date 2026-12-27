@@ -4,6 +4,8 @@ import type { SkinId } from "../spec.ts";
 /** Notes as [start, pitch from, pitch to, how fast it dies out, level], and an optional burst of noise. */
 interface Tone { length: number; notes: [number, number, number, number, number][]; noise?: [level: number, decay: number] }
 const DWARVES = {
+  cheer: { length: 0.48, notes: [[0, 390, 523, 0.07, 0.31], [0.1, 520, 784, 0.1, 0.26]] },
+  boo: { length: 0.56, notes: [[0, 640, 185, 0.13, 0.35], [0.05, 490, 130, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },
   dig: { length: 0.14, notes: [[0, 210, 90, 0.03, 0.5]], noise: [0.5, 0.018] },
   gone: { length: 0.3, notes: [[0, 150, 60, 0.06, 0.6]], noise: [0.7, 0.06] },
@@ -30,6 +32,8 @@ const DWARVES = {
 export type ToneName = keyof typeof DWARVES;
 /** Snow that crunches, ice that cracks, and penguins that honk. */
 const PENGUINS: Record<ToneName, Tone> = {
+  cheer: { length: 0.48, notes: [[0, 476, 638, 0.07, 0.31], [0.1, 634, 956, 0.1, 0.26]] },
+  boo: { length: 0.56, notes: [[0, 781, 226, 0.13, 0.35], [0.05, 598, 159, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },
   dig: { length: 0.16, notes: [[0, 320, 210, 0.02, 0.2]], noise: [0.8, 0.032] },
   gone: { length: 0.34, notes: [[0, 240, 110, 0.05, 0.4], [0.05, 1500, 1100, 0.03, 0.14]], noise: [0.95, 0.08] },
@@ -57,6 +61,8 @@ const PENGUINS: Record<ToneName, Tone> = {
 };
 /** Drills, lasers and sirens. */
 const ASTRONAUTS: Record<ToneName, Tone> = {
+  cheer: { length: 0.48, notes: [[0, 332, 445, 0.07, 0.31], [0.1, 442, 666, 0.1, 0.26]] },
+  boo: { length: 0.56, notes: [[0, 544, 157, 0.13, 0.35], [0.05, 416, 110, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },
   dig: { length: 0.17, notes: [[0, 130, 150, 0.05, 0.45], [0, 395, 440, 0.045, 0.25], [0, 790, 900, 0.03, 0.12]], noise: [0.3, 0.03] },
   gone: { length: 0.34, notes: [[0, 190, 45, 0.07, 0.7]], noise: [0.6, 0.07] },

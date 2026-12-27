@@ -18,6 +18,9 @@ export type Material = (typeof MATERIALS)[number];
 export const SKIN_IDS = ["dwarves", "penguins", "astronauts"] as const;
 export type SkinId = (typeof SKIN_IDS)[number];
 
+/** Seconds between ghost visits. Bots send just one per knockout. */
+export const SPIRIT_PAUSE = 3, BOT_SPIRIT_DELAY = 1.5;
+
 const cost = () => ({ wood: num(0, 0, 200), stone: num(0, 0, 200), iron: num(0, 0, 200), gem: num(0, 0, 200) });
 
 // Distances are in units (one block). Times are in seconds.

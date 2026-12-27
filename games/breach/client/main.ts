@@ -12,12 +12,13 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, freeWay, passable, teamOf } from "../cave.ts";
 import { store } from "../library.ts";
 import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
-import { IDLE, Input, PREDICTED, SYNC, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
+import { IDLE, Input, PREDICTED, SPIRIT, SYNC, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
 import { BreachHud } from "./hud.ts";
 import { rulesOf } from "./rules.ts";
 import { SKINS, SKIN_CHOICES, dress, say as sayIn, skinOf } from "./skins.ts";
 import { initTones, setTones, tone } from "./sounds.ts";
+import { Spirits } from "./spirits.ts";
 import { Touch } from "./touch.ts";
 import { BreachView, type Known } from "./view.ts";
 
@@ -55,6 +56,7 @@ function show(f: Fx): void {
   const place = "i" in f && known ? { x: f.i % known.w + 0.5, y: Math.floor(f.i / known.w) + 0.5 } : "x" in f ? f : { x: 0, y: 0 }, near = nearMe(place.x, place.y);
   const colorAt = (c: number) => content!.blocks[BLOCKS[c] ?? ""]?.blockColor ?? "#8a5c33";
   switch (f.k) {
+    case "spirit": spirits.event(f, state, me); break;
     case "chip": view.chip(f.i, f.left); view.fx.burst(place.x, 0.8, place.y, 4, colorAt(cellAt(place.x, place.y)), { speed: 2, up: 3, size: 0.11 }); tone("dig", 0.5 * near); break;
     case "gone": {
       view.fx.burst(place.x, 0.5, place.y, 14, colorAt(f.was), { speed: 3, up: 4, size: 0.2 });
@@ -101,6 +103,7 @@ const held = new Set<string>(), tapped = new Set<string>(), touch = new Touch(),
 let mouse = { x: innerWidth / 2, y: innerHeight / 2 }, building: Build | null = null, aimAt = { x: 0, y: 0 };
 /** Orders for the forge that still have to be sent. Each takes one step, with an empty one after it. */
 const acts: { act: number; at?: { x: number; y: number } }[] = [];
+const spirits = new Spirits((color) => acts.push({ act: SPIRIT + color }));
 const press = (k: string) => { held.add(k); tapped.add(k); };
 
 /** Asks to put what you are building on the block at this point. */
@@ -109,7 +112,7 @@ touch.onTap = (x, y) => place(view.pointAt(x, y));
 touch.onPlace = () => place(aimAt);
 touch.onStop = () => { building = null; };
 function choose(k: Kind): void {
-  if (!live() || state.phase !== "playing") return;
+  if (!live() || !self().alive || state.phase !== "playing") return;
   if (isBuild(k)) { building = building === k ? null : k; return; }
   building = null;
   acts.push({ act: KINDS.indexOf(k) + 1 });
@@ -242,7 +245,9 @@ function frame(now: number): void {
   view.setGhost(building && on ? { ...c, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
-  view.update(state, me, pos, dt, at, lobby || now < peek || (!p.alive && !(state.cores[p.team] > 0)), sees);
+  const following = spirits.update(state, p);
+  view.update(state, me, pos, dt, following ? pos(following) : at, lobby || now < peek || (!following && !p.alive && !(state.cores[p.team] > 0)), sees);
+  spirits.place(state, view, pos);
   if (!lobby || menu.visible) hud.update(state, content!, me, known, view, pos, building, atForge(), sees, now);
   lightAt(view.toScreen(at.x, at.y, 0.5));
   // Not through the wall, and not where your clan has never been.
