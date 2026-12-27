@@ -12,6 +12,8 @@ const freePort = () => new Promise<number>((done) => {
   probe.listen(0, "127.0.0.1", () => { const { port } = probe.address() as { port: number }; probe.close(() => done(port)); });
 });
 
+/** Joining takes less than 1 kB. */
+const MAX_BODY = 16 * 1024;
 /** A game that hangs does not hear that it has to stop, so after this many ms it is ended by force. */
 const PATIENCE = 3000;
 
@@ -92,11 +94,15 @@ export class WorkerHost {
   forward(req: IncomingMessage, res: ServerResponse, path: string): void {
     const fail = () => { if (res.headersSent) res.destroy(); else res.writeHead(503).end("This game is starting"); };
     if (!this.ready) return fail();
+    if (Number(req.headers["content-length"] ?? 0) > MAX_BODY) { res.writeHead(413, { Connection: "close" }).end("Too large"); return; }
     const out = request({ host: "127.0.0.1", port: this.port, method: req.method, path, headers: this.headers(req) }, (r) => {
       res.writeHead(r.statusCode!, r.headers);
       r.on("error", fail).pipe(res);
     });
     out.on("error", fail);
+    // Not everybody says beforehand how much is coming.
+    let size = 0;
+    req.on("data", (part: Buffer) => { if ((size += part.length) > MAX_BODY) { out.destroy(); req.destroy(); } });
     req.pipe(out);
   }
   /** Passes a WebSocket on. */
