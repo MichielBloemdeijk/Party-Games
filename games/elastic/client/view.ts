@@ -57,7 +57,7 @@ export class View {
       const middle = innerWidth <= 860 ? 1 : Math.max(0.3, (innerWidth - 640) / innerWidth);
       height = r * Math.min(5, Math.max(2.7, 2.35 / (aspect * middle)));
     } else if (self && tied(self)) {
-      const p = pos(self), mates = matesOf<Player>(state.players as never, me).map(([, q]) => q).filter(tied);
+      const p = pos(self), mates = matesOf<Player>(state.players as never, me, content.modes[state.mode]?.groupSize ?? 2).map(([, q]) => q).filter(tied);
       if (mates.length) { const c = knotOf(mates.map(pos)); x = p.x + (c.x - p.x) * V.partner; y = p.y + (c.y - p.y) * V.partner; }
       else { x = p.x + heading.x * 5 * V.lookAhead; y = p.y + heading.y * 5 * V.lookAhead; }
     } else if (self && !self.alive) height *= 1.25;

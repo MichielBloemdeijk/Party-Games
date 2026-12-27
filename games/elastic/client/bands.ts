@@ -45,7 +45,7 @@ export class BandsView {
     if (mode) for (const [id, p] of state.players) {
       if (!tied(p)) continue;
       if (hanging(p)) { rings.add(id); this.time(id, pos(p), Math.min(1, p.hang / mode.hangTime), now); }
-      const mates = matesOf<Player>(state.players as never, id).filter(([, q]) => tied(q));
+      const mates = matesOf<Player>(state.players as never, id, mode.groupSize).filter(([, q]) => tied(q));
       // Every group once.
       if (mates.some(([other]) => other < id)) continue;
       const all = [p, ...mates.map(([, q]) => q)], low = (q: Player) => (hanging(q) ? HOLD - DANGLE : HOLD), knot = all.reduce((n, q) => n + low(q), 0) / all.length;

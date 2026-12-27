@@ -34,15 +34,15 @@ export class Crumble {
     this.order.forEach((i, k) => { this.rank[i] = k; });
   }
 
-  /** How many tiles are left this many seconds into the round. Every step takes as much as one ring of a disc of the same size. */
-  left(time: number, mode: ModeDef): number {
+  /** How many tiles are left this many seconds into the round. Every step takes as much as one ring of a disc of the same size, and more stays for more players. */
+  left(time: number, mode: ModeDef, players: number): number {
     const all = this.order.length;
     if (mode.crumbleAfter <= 0 || time < mode.crumbleAfter) return all;
     const taken = 1 + Math.floor((time - mode.crumbleAfter) / mode.crumbleEvery), rings = 0.5 + Math.sqrt(0.25 + (all - 1) / 3);
-    return Math.min(all, Math.max(mode.floorLeft, Math.round(inDisc(Math.max(1, rings - taken)))));
+    return Math.min(all, Math.max(Math.round(mode.floorLeft * Math.max(1, players / 8)), Math.round(inDisc(Math.max(1, rings - taken)))));
   }
   /** Is this tile still there by then, as far as the breaking floor goes? */
-  stays(i: number, time: number, mode: ModeDef): boolean { return this.rank[i] >= 0 && this.rank[i] < this.left(time, mode); }
+  stays(i: number, time: number, mode: ModeDef, players: number): boolean { return this.rank[i] >= 0 && this.rank[i] < this.left(time, mode, players); }
   /** Lower is closer to the heart. */
   rankOf(i: number): number { return this.rank[i]; }
 }

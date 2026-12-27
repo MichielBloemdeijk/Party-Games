@@ -9,13 +9,13 @@ import type { Pos, View } from "./view.ts";
 
 /** The text of the window that explains the game, with the numbers of this match. */
 export function rulesText(content: Content, state: ElasticState, touch: boolean): HelpPart[] {
-  const m = content.modes[state.mode] ?? Object.values(content.modes)[0], s = (n: number) => `${n} ${n === 1 ? "second" : "seconds"}`;
+  const m = content.modes[state.mode] ?? Object.values(content.modes)[0], three = m.groupSize > 2, group = three ? "trio" : "pair", s = (n: number) => `${n} ${n === 1 ? "second" : "seconds"}`;
   const rules: HelpPart = ["How to play", [
-    "You and your partner are tied together by a rubber band. Without a partner you get a bot.",
+    three ? "You and your two partners are on one rubber band, with a knot in the middle that follows you. Bots fill the empty places." : "You and your partner are tied together by a rubber band. Without a partner you get a bot.",
     "Walk apart until the band is <b>tight</b>. It then knocks away everybody it touches. A loose band does nothing.",
-    "<b>Yank</b> to pull your partner towards you at full speed. They bowl over everybody in their way.",
-    `Somebody over the edge dangles from the band. Yank them back within ${s(m.hangTime)}, or you both fall.`,
-    `One point for every pair you knock off completely.${m.timeLimit ? ` Most points after ${s(m.timeLimit)} wins.` : ""}${m.crumbleAfter ? " Meanwhile the floor breaks away, until one piece is left." : ""}`,
+    `<b>Yank</b> to pull your ${three ? "partners" : "partner"} towards you at full speed. They bowl over everybody in their way.`,
+    `Somebody over the edge dangles from the band. ${three ? `Anybody who still stands can yank them back, even two at once. After ${s(m.hangTime)} you all fall.` : `Yank them back within ${s(m.hangTime)}, or you both fall.`}`,
+    `One point for every ${group} you knock off completely.${m.timeLimit ? ` Most points after ${s(m.timeLimit)} wins.` : ""}${m.crumbleAfter ? " Meanwhile the floor breaks away, until one piece is left." : ""}`,
   ]];
   // On a phone the controls come first, because the rest may not fit.
   return touch
@@ -52,7 +52,7 @@ export class Hud {
     if (state.phase === "countdown") { text = String(Math.max(1, Math.ceil(state.timer))); small = content.levels[state.level]?.name ?? ""; }
     else if (state.phase === "results") text = state.winner;
     else if (state.phase === "playing") {
-      const low = matesOf<Player>(state.players as never, me).map(([, q]) => q).filter(hanging), left = mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : 0;
+      const low = matesOf<Player>(state.players as never, me, mode?.groupSize ?? 2).map(([, q]) => q).filter(hanging), left = mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : 0;
       if (self && low.length && tied(self) && !hanging(self)) text = `YANK! ${Math.min(...low.map(seconds))}`;
       else if (self && hanging(self)) text = `Hold on! ${seconds(self)}`;
       if (left) small = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")}`;
@@ -79,7 +79,7 @@ export class Hud {
     }
   }
 
-  /** One line for every pair. */
+  /** One line for every group. */
   private scores(state: ElasticState, me: string): void {
     const all = [...state.players].filter(([, p]) => p.inGame), key = all.map(([id, p]) => [id, p.name, p.kos, p.team].join()).join("|");
     if (key === this.scoreKey) return;

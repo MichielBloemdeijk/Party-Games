@@ -18,6 +18,11 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   modes: {
     pairs: { name: "Pairs", about: "One point for every pair you knock off. The floor breaks away meanwhile, and most points after 75 seconds wins." },
+    // Two partners can save you instead of one, so everything hits harder and a yank takes longer to recharge. Then a trio falls about as often as a pair.
+    trios: {
+      name: "Trios", about: "Three on one band, with a knot in the middle. One point for every trio you knock off, and most points after 75 seconds wins.",
+      groupSize: 3, teams: 4, botGroups: 3, bandLength: 5, sweepKnock: 7, yankKnock: 7, yankCooldown: 3.5,
+    },
   },
 };
 

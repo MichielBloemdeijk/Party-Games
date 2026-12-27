@@ -22,20 +22,20 @@ function reach(from: number, there: Set<number>): Set<number> {
 
 describe("the breaking floor", () => {
   test.each(all)("leaves enough in one piece until the end: %s", (_, level) => {
-    for (let seed = 1; seed <= 6; seed++) {
+    for (const players of [8, 12]) for (let seed = 1; seed <= 6; seed++) {
       const floor = buildFloor(level), start = floor.filter((s) => s !== TILE.GONE).length, crumble = new Crumble(floor, rngFrom(seed)), piece = reach(crumble.order[0], new Set(crumble.order)).size;
       let before = start;
       for (let time = 0; time <= 300; time += 0.5) {
-        const left = crumble.left(time, mode), kept = new Set(crumble.order.slice(0, left));
+        const left = crumble.left(time, mode, players), kept = new Set(crumble.order.slice(0, left));
         expect(left).toBeLessThanOrEqual(before); before = left;
-        expect(left).toBeGreaterThanOrEqual(Math.min(start, 19));
+        expect(left).toBeGreaterThanOrEqual(Math.min(start, players > 8 ? 28 : 19));
         expect(reach(crumble.order[0], kept).size).toBe(Math.min(left, piece));
       }
     }
   });
   test("goes ring by ring on a disc", () => {
     const crumble = new Crumble(buildFloor(levels.disc), rngFrom(1));
-    expect([0, 6, 17, 28, 39, 50, 61, 72].map((time) => crumble.left(time, mode))).toEqual([217, 169, 127, 91, 61, 37, 19, 19]);
+    expect([0, 6, 17, 28, 39, 50, 61, 72].map((time) => crumble.left(time, mode, 8))).toEqual([217, 169, 127, 91, 61, 37, 19, 19]);
     expect(crumble.order.slice(0, 37).every((i) => tiles[i].ring <= 3)).toBe(true);
   });
   test("a ring shrinks to another place every round", () => {
@@ -44,23 +44,24 @@ describe("the breaking floor", () => {
   });
 });
 
-test.each(Object.entries(levels))("nobody comes back over a hole, or on a tile that is about to go: %s", (id) => {
-  for (let seed = 1; seed <= 3; seed++) {
-    const sim = new ElasticSim({ rng: rngFrom(seed) }), was = new Map<string, boolean>(), fresh = new Map<number, number>(); let wrong = 0, back = 0, late = 0;
-    sim.setBots(8); sim.toLobby(); sim.setLevel(id); sim.startMatch();
+test.each(Object.keys(levels).flatMap((id) => [[id, "pairs"], [id, "trios"]]))("nobody comes back over a hole, or on a tile that is about to go, with twelve players: %s %s", (id, name) => {
+  for (let seed = 1; seed <= 2; seed++) {
+    const sim = new ElasticSim({ rng: rngFrom(seed) }), was = new Map<string, boolean>(), fresh = new Map<number, number>(), over = new Set<string>(); let wrong = 0, back = 0, late = 0;
+    sim.content.modes[name].botGroups = 6; sim.setMode(name); sim.setBots(12); sim.toLobby(); sim.setLevel(id); expect(sim.state.players.size).toBe(12); sim.startMatch();
     while (sim.state.phase !== "results") {
       sim.tick(DT);
       const { timer } = sim.state;
       if (sim.state.phase !== "playing") continue;
       for (const [pid, p] of sim.state.players) {
         if (p.alive && was.get(pid) === false) { back++; if (sim.safeAt(p.x, p.y)) fresh.set(HEX_FLOOR.at(p.x, p.y), timer); else wrong++; }
-        if (was.get(pid) !== false && p.alive && p.fall > 0 && p.fall < DT * 1.5 && timer > 65) late++;
+        if (p.fall > 0 && !over.has(pid) && timer > 65) late++;
+        if (p.fall > 0) over.add(pid); else over.delete(pid);
         was.set(pid, p.alive);
       }
       for (const [i, since] of fresh) if (timer - since > 2) fresh.delete(i); else if (sim.state.tiles[i] >= TILE.FALLING) wrong++;
     }
     expect(back).toBeGreaterThan(0); expect(wrong).toBe(0);
-    // Without enough floor, all eight would fall again and again.
-    expect(late).toBeLessThanOrEqual(12);
+    // Without enough floor, everybody would fall again and again.
+    expect(late).toBeLessThanOrEqual(16);
   }
 });
