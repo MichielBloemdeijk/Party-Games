@@ -45,8 +45,8 @@ body.retro.touch #info button::after { font-size: 16px; }
   body.retro #menu .join strong { font-size: 16px; }
 }
 @media (max-width: 860px) { body.retro #menu .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-body.retro #earned { border-width: 2px; line-height: 1; }
-body.retro #earned *, body.retro .pane :not(h2) { font-size: 16px; }
+body.retro #earned, body.retro #popup { border-width: 2px; line-height: 1; }
+body.retro #earned *, body.retro #popup *, body.retro .pane :not(h2) { font-size: 16px; }
 body.retro .pane { line-height: 1.1; }
 body.retro #menu .hint { border-radius: 0; border-width: 2px; font-size: 16px; line-height: 1.15; }
 body.retro #menu .games a { border-radius: 0; border-width: 2px; }

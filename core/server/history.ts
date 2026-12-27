@@ -1,7 +1,7 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { Listing, Progress } from "../shared/achievements.ts";
+import type { Listing, Progress, Standing } from "../shared/achievements.ts";
 import type { News, PlayerResult, Report, SavedPlayer } from "../shared/result.ts";
 import { ACROSS, measure } from "./across.ts";
 import { isPlayerId } from "./player.ts";
@@ -32,7 +32,7 @@ export class History {
   /** Keeps what a game reports, and answers when that is news for the players. A problem here must never stop a game. */
   add(r: Report): News | undefined {
     try {
-      if (r.k === "player") this.player(r);
+      if (r.k === "player") { this.player(r); return { k: "standing", game: r.game, player: r.id, list: this.standing(r.id, r.game) }; }
       else {
         const list = r.k === "match" ? this.across(r, this.match(r)) : this.progress(r);
         if (list.length) return { k: "earned", game: r.game, list };
@@ -80,15 +80,18 @@ export class History {
     }));
   }
 
+  private standing(player: string, game: string): Standing {
+    const all = this.db.prepare("SELECT achievement, times, earned FROM achievements WHERE player = ? AND game = ?").all(player, game);
+    return Object.fromEntries(all.map((a) => [String(a.achievement), { times: Number(a.times), earned: !!a.earned }]));
+  }
   /** Everything that can be earned, how far this player is, and who has it. */
   listing(player: string, games: Record<string, Earnable[]>): Listing {
-    const mine = this.db.prepare("SELECT times, earned FROM achievements WHERE player = ? AND game = ? AND achievement = ?");
     const who = this.db.prepare("SELECT name FROM achievements JOIN players ON players.id = player WHERE game = ? AND achievement = ? AND earned IS NOT NULL ORDER BY earned");
     const all = { ...games, "": Object.entries(ACROSS).map(([id, a]) => ({ id, title: a.name, about: a.about, goal: a.goal })) };
-    return Object.fromEntries(Object.entries(all).map(([game, list]) => [game, list.map(({ id, ...a }) => {
-      const m = mine.get(player, game, id);
-      return { ...a, times: Number(m?.times ?? 0), earned: !!m?.earned, who: who.all(game, id).map((p) => String(p.name)) };
-    })]));
+    return Object.fromEntries(Object.entries(all).map(([game, list]) => {
+      const mine = this.standing(player, game);
+      return [game, list.map(({ id, ...a }) => ({ ...a, ...(mine[id] ?? { times: 0, earned: false }), who: who.all(game, id).map((p) => String(p.name)) }))];
+    }));
   }
   find(id: string): SavedPlayer | null {
     const p = this.db.prepare("SELECT name, skin, color, classes FROM players WHERE id = ?").get(id);

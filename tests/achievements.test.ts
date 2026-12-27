@@ -9,9 +9,12 @@ import { playerId } from "../core/server/player.ts";
 import { Watcher } from "../core/server/watcher.ts";
 import type { Achievements, Progress } from "../core/shared/achievements.ts";
 import type { GameDef } from "../core/shared/game.ts";
+import type { News } from "../core/shared/result.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import crumble from "../games/crumble/game.ts";
 
+/** The titles or ids in an answer of the front door. */
+const earned = (n?: News) => (n?.k === "earned" ? n.list : []);
 const ann = playerId("ann"), bob = playerId("bob"), cat = playerId("cat");
 const games = await Promise.all(allGames.filter((id) => existsSync(`games/${id}/achievements.ts`)).map(async (id) => ({
   id, def: (await import(`../games/${id}/game.ts`)).default as GameDef<any, any>, list: (await import(`../games/${id}/achievements.ts`)).default as Achievements,
@@ -123,6 +126,31 @@ test("a changed setting only spoils the achievements that name it, for the whole
   expect(given[3]).toEqual(["Ann any 1", "Ann ghost 1", "Ann mode 1"]);
 });
 
+test("something new shows at once, and only that", () => {
+  const { sim, watcher, given, win, next, see } = match({
+    ...wave,
+    five: { name: "Five", about: "Wave five times", goal: 5, on: { wave: (f: any) => f.id } },
+    late: { name: "Late", about: "Has a secret", late: true, on: { wave: (f: any) => f.id } },
+  });
+  const popups: string[] = [], waves = (n: number, id = ann) => { for (let i = 0; i < n; i++) see({ k: "wave", id }); };
+  watcher.onEarned = (p) => { popups.push(`${p.name} ${p.id} ${p.times}`); };
+  watcher.know(ann, { five: { times: 2, earned: false } });
+  // Nobody knows yet how far Bob is, so everything of Bob waits.
+  waves(2); waves(1, bob);
+  expect(popups).toEqual(["Ann wave 1"]);
+  waves(2);
+  expect(popups).toEqual(["Ann wave 1", "Ann five 3"]);
+  win(ann);
+  // What was handed over already does not count again.
+  expect(given).toEqual([["Ann five 1", "Ann late 4", "Ann wave 3", "Bob five 1", "Bob late 1", "Bob wave 1"]]);
+  next(); waves(1);
+  expect(popups).toHaveLength(2);
+  // Reaching the goal in the results is not news in the next round either.
+  watcher.know(bob, { wave: { times: 3, earned: true } });
+  waves(1, bob); sim.toLobby(); sim.startMatch(); waves(1, bob);
+  expect(popups).toHaveLength(2);
+});
+
 test("a broken achievement is switched off, and the others go on", () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   onTestFinished(() => { warn.mockRestore(); });
@@ -133,8 +161,8 @@ test("a broken achievement is switched off, and the others go on", () => {
 
 test("the front door adds up over matches, and says it once", () => {
   const h = new History(":memory:"), p = { player: ann, name: "Ann", color: 1, id: "gravity", title: "Gravity", about: "Fall", goal: 5 };
-  const add = (times: number, more = {}) => h.add({ k: "progress", game: "crumble", list: [{ ...p, times, ...more }] })?.list.map((e) => e.id);
-  expect([add(3), add(1, { player: bob }), add(3), add(3)]).toEqual([undefined, undefined, ["gravity"], undefined]);
+  const add = (times: number, more = {}) => earned(h.add({ k: "progress", game: "crumble", list: [{ ...p, times, ...more }] })).map((e) => e.id);
+  expect([add(3), add(1, { player: bob }), add(3), add(3)]).toEqual([[], [], ["gravity"], []]);
   // The same key in another game is something else. Unusable progress changes nothing.
   expect(h.add({ k: "progress", game: "splat", list: [{ ...p, times: 4 }] })).toBeUndefined();
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -149,7 +177,7 @@ function evening() {
   const play = (game: string, finish: (string | number)[], team?: (name: string) => number) => {
     const players = finish.flatMap((w, i) => (typeof w === "number" ? Array.from({ length: w }, (_, n) => ({ id: `bot${i}${n}`, name: "Pip", bot: true })) : [{ id: playerId(w), name: w, bot: false }])
       .map((p) => ({ ...p, place: i + 1, team: team?.(p.name) ?? 0, score: 1, wins: 0, falls: 0 })));
-    return (h.add({ k: "match", game, tuned: false, result: { mode: "m", level: "l", seconds: 60, teams: !!team, players } })?.list ?? []).map((e) => `${e.name}: ${e.title}`);
+    return earned(h.add({ k: "match", game, tuned: false, result: { mode: "m", level: "l", seconds: 60, teams: !!team, players } })).map((e) => `${e.name}: ${e.title}`);
   };
   return { h, play };
 }
@@ -201,6 +229,6 @@ test("a history from before achievements keeps everything", () => {
     INSERT INTO results VALUES (7, '${ann}', 'Ann', 0, 0, 1, 10, 1, 2);`);
   old.close();
   const h = new History(file);
-  expect([h.find(ann)?.name, h.matches().map((m) => [m.id, m.players.length]), h.add({ k: "progress", game: "crumble", list: [{ player: ann, name: "Ann", color: 1, id: "leap", title: "Leap", about: "Dash", times: 1, goal: 1 }] })?.list.length]).toEqual(["Ann", [[7, 1]], 1]);
+  expect([h.find(ann)?.name, h.matches().map((m) => [m.id, m.players.length]), earned(h.add({ k: "progress", game: "crumble", list: [{ player: ann, name: "Ann", color: 1, id: "leap", title: "Leap", about: "Dash", times: 1, goal: 1 }] })).length]).toEqual(["Ann", [[7, 1]], 1]);
   h.close();
 });

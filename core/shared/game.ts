@@ -11,6 +11,8 @@ export interface GameDef<C, F> {
   idle: object;
   /** How many bots the lobby starts with. */
   bots: number;
+  /** For games with a secret: nothing about achievements is shown, sent or stored before the round is over, because people look at each other's screens. */
+  quiet?: boolean;
   /** Level settings that can change without restarting the round. */
   cosmetic: RegExp;
   /**

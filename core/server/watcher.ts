@@ -1,12 +1,12 @@
-import type { Achievement, Achievements, Memo, Progress } from "../shared/achievements.ts";
+import type { Achievement, Achievements, Memo, Progress, Standing } from "../shared/achievements.ts";
 import type { Game } from "../shared/game.ts";
 import type { MatchResult } from "../shared/result.ts";
 import type { Store } from "../shared/store.ts";
 import { isPlayerId } from "./player.ts";
 
 /**
- * Notices achievements in one game. What people do in a round is only handed over when that round is over:
- * nothing may show earlier, because in some games it would give a secret away. A round that is stopped gives nothing.
+ * Notices achievements in one game. What people do in a round is handed over when that round is over, and a round
+ * that is stopped gives nothing. Only somebody who earns something new gets it at once, unless that would give a secret away.
  */
 export class Watcher {
   private list: Map<string, Achievement>;
@@ -15,6 +15,10 @@ export class Watcher {
   private match = -1;
   /** Who was there when the match started. */
   private there = new Set<string>();
+  /** How far everybody is, from the front door. Without it, everything waits for the end of the round. */
+  private standings = new Map<string, Standing>();
+  /** Somebody earned something new in the middle of a round. Not set in games with a secret. */
+  onEarned?: (p: Progress) => void;
   /** Achievements that can't be earned in this match, because of a setting. */
   private spoiled = new Set<string>();
   /** The built-in settings. */
@@ -42,6 +46,8 @@ export class Watcher {
     };
     for (const [id, a] of this.list) if (a.spoiledBy?.some(changed)) this.spoiled.add(id);
   }
+  /** The front door tells how far somebody is. */
+  know(player: string, standing: Standing): void { this.standings.set(player, standing); }
   /** Something happened. */
   see(f: { k: string }, sim: Game<any>): void {
     if (sim.state.phase !== "playing") return;
@@ -60,7 +66,16 @@ export class Watcher {
   end(): Progress[] {
     const all = [...this.round.values()].filter((p) => !this.spoiled.has(p.id));
     this.round.clear();
+    for (const p of all) this.stand(p);
     return all;
+  }
+  /** Adds this to what we know. */
+  private stand({ player, id, times, goal }: Progress): void {
+    const all = this.standings.get(player);
+    if (!all) return;
+    const s = all[id] ??= { times: 0, earned: false };
+    s.times += times;
+    s.earned ||= s.times >= goal;
   }
 
   private memo(id: string): Memo {
@@ -72,8 +87,14 @@ export class Watcher {
   private add(id: string, a: Achievement, player: string, sim: Game<any>): void {
     if (!isPlayerId(player)) return;
     const key = `${player} ${id}`, before = this.round.get(key), p = sim.state.players.get(player);
-    if (before) before.times++;
-    else this.round.set(key, { player, name: p?.name ?? "Player", color: p?.color ?? 0, id, title: a.name, about: a.about, times: 1, goal: a.goal ?? 1 });
+    const now: Progress = before ?? { player, name: p?.name ?? "Player", color: p?.color ?? 0, id, title: a.name, about: a.about, times: 0, goal: a.goal ?? 1 };
+    now.times++;
+    this.round.set(key, now);
+    const known = this.standings.get(player), s = known?.[id];
+    if (!this.onEarned || a.late || !known || s?.earned || this.spoiled.has(id) || sim.state.phase !== "playing" || (s?.times ?? 0) + now.times < now.goal) return;
+    this.round.delete(key);
+    this.stand(now);
+    this.onEarned(now);
   }
   /** A mistake in an achievement must never stop a game, so that one is switched off. */
   private attempt(id: string, act: () => void): void {

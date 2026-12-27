@@ -8,7 +8,7 @@ import { initAudio, play, unlockAudio, volume } from "./audio.ts";
 import { teams } from "./character.ts";
 import { overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
-import { EarnedCard } from "./earned.ts";
+import { EarnedCard, EarnedPopup } from "./earned.ts";
 import { playerCode, save, saved } from "./player.ts";
 
 export { save, saved };
@@ -63,6 +63,7 @@ export class Session<S extends object, C extends object> {
   private match = "";
   private phase = "";
   private earned = new EarnedCard();
+  private popup = new EarnedPopup();
 
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
@@ -82,6 +83,7 @@ export class Session<S extends object, C extends object> {
     this.state = room.state as unknown as S;
     this.me = me;
     room.onMessage("toast", (t: string) => toast(t));
+    room.onMessage("popup", (title: string) => this.popup.show(title));
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
   }
 
@@ -134,6 +136,7 @@ export class Session<S extends object, C extends object> {
       if (s.phase === "results" && before) play("win");
       // During a countdown there is still time to read it.
       if (s.phase === "playing" || s.phase === "lobby") this.earned.hide();
+      if (s.phase === "results") this.popup.clear();
       on.phase?.(s.phase, before);
     }
     this.earned.place();

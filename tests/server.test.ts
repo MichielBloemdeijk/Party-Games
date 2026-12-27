@@ -1,9 +1,13 @@
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
+import { History } from "../core/server/history.ts";
 import { playerId } from "../core/server/player.ts";
+import { hear, outbox } from "../core/server/room.ts";
+import type { Report } from "../core/shared/result.ts";
+import crumble from "../games/crumble/game.ts";
 
 process.env.SAVE_DIR = join(tmpdir(), `party-games-test-${process.pid}`);
 let server: ColyseusTestServer;
@@ -77,6 +81,50 @@ test("a phone that catches up after a bad moment stays, somebody who sends far t
   for (let i = 0; i < 2500; i++) flood.send("hello");
   await wait(500);
   expect([gone, room.clients.length]).toEqual([["flood"], 1]);
+});
+
+/** Two people in a round of Crumble, with a front door behind it. `leap` makes somebody dash off the edge by themselves. */
+async function round() {
+  const room = await server.createRoom("crumble", {}) as any, history = new History(":memory:"), said: Report["k"][] = [], send = outbox.send;
+  onTestFinished(() => { outbox.send = send; });
+  outbox.send = (r) => { said.push(r.k); const n = history.add(r); if (n) queueMicrotask(() => hear(n)); };
+  const got: Record<string, unknown[]> = { ann: [], bob: [] };
+  for (const uid of ["ann", "bob"]) {
+    const c = await server.connectTo(room, { name: uid, uid });
+    for (const m of ["fx", "toast"]) c.onMessage(m, () => {});
+    c.onMessage("popup", (title) => got[uid].push(title));
+    c.onMessage("earned", (list) => got[uid].push(list.map((e: any) => `${e.name}: ${e.title}`)));
+  }
+  await wait(100);
+  room.sim.setBots(0); room.sim.setMode("laststanding"); room.sim.content.modes.laststanding.countdown = 0; room.sim.startMatch();
+  await wait(100);
+  const emit = (f: object) => room.sim.emit(f), id = playerId("ann");
+  return { room, got, said, leap: async () => { emit({ k: "dash", id, a: 0 }); emit({ k: "fall", id, by: "" }); await wait(100); }, end: async () => { room.state.players.get(id).alive = false; await wait(150); }, count: () => history.listing(id, { crumble: [{ id: "leap", title: "", about: "", goal: 1 }] }).crumble[0].times };
+}
+
+test("only you see at once what you earned, everybody sees it after the round", async () => {
+  const { got, leap, end, count } = await round(), title = "Look before you leap";
+  await leap(); await leap();
+  expect([got, count()]).toEqual([{ ann: [title], bob: [] }, 1]);
+  await end();
+  expect([got, count()]).toEqual([{ ann: [title, [`ann: ${title}`]], bob: [[`ann: ${title}`]] }, 2]);
+});
+
+test("what you saw stays yours when the host stops the round", async () => {
+  const { room, got, leap, count } = await round();
+  await leap(); await leap();
+  room.sim.toLobby(); await wait(100);
+  expect([got.bob, count()]).toEqual([[], 1]);
+});
+
+test("a game with a secret shows, sends and stores nothing before the round is over", async () => {
+  crumble.quiet = true;
+  onTestFinished(() => { delete crumble.quiet; });
+  const { got, said, leap, end, count } = await round(), before = said.length;
+  await leap();
+  expect([got, count(), said.length]).toEqual([{ ann: [], bob: [] }, 0, before]);
+  await end();
+  expect([got.ann, got.bob, count()]).toEqual([[["ann: Look before you leap"]], [["ann: Look before you leap"]], 1]);
 });
 
 test("both games run side by side, each with its own lobby and host", async () => {

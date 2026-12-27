@@ -194,8 +194,8 @@ test("ten people play a match, drop out, come back as themselves, and the result
 }, 60000);
 
 test("an achievement goes from the match to the file and back to everybody, once", async () => {
-  const boss = await join_("crumble", "Dash1"), other = await join_("crumble", "Dash2"), s = boss.room.state as any, told: any[][] = [[], []];
-  [boss, other].forEach((c, i) => c.room.onMessage("earned", (list) => told[i].push(list)));
+  const boss = await join_("crumble", "Dash1"), other = await join_("crumble", "Dash2"), s = boss.room.state as any, told: any[][] = [[], []], popups: string[][] = [[], []];
+  [boss, other].forEach((c, i) => { c.room.onMessage("earned", (list) => told[i].push(list)); c.room.onMessage("popup", (title) => popups[i].push(title)); });
   const id = playerId("Dash1"), me = () => s.players?.get(id);
   await until(() => !!me() && !!s.players.get(playerId("Dash2")));
   const host = [boss, other].find((c) => s.players.get(playerId(c === boss ? "Dash1" : "Dash2")).host)!.room;
@@ -221,7 +221,7 @@ test("an achievement goes from the match to the file and back to everybody, once
   expect(told).toEqual([[card], [card]]);
   // The next round, and the same thing again.
   await leap();
-  expect(told).toEqual([[card], [card]]);
+  expect([told, popups]).toEqual([[[card], [card]], [["Look before you leap"], []]]);
 
   // The list shows everybody who has it, but only your own code shows how far you are.
   const list = async (code?: string) => (await (await fetch(`${url}/achievements`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json()).crumble as { title: string; times: number; earned: boolean; who: string[] }[];

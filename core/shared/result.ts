@@ -1,4 +1,4 @@
-import type { Progress } from "./achievements.ts";
+import type { Progress, Standing } from "./achievements.ts";
 
 /** How a finished match ended for one player. */
 export interface PlayerResult {
@@ -22,7 +22,10 @@ export type Report =
   /** `tuned`: somebody changed the settings in the console, so it may not be fair to compare. */
   | { k: "match"; game: string; tuned: boolean; result: MatchResult }
   | { k: "progress"; game: string; list: Progress[] };
-/** What the front door answers to progress: the part of it that made somebody earn an achievement they did not have yet. */
-export interface News { k: "earned"; game: string; list: Progress[] }
+/**
+ * What the front door answers. To progress and results: what somebody has now and did not have before.
+ * To who somebody is: how far they are in this game.
+ */
+export type News = { k: "earned"; game: string; list: Progress[] } | { k: "standing"; game: string; player: string; list: Standing };
 /** What somebody chose, to bring along to another device. */
 export interface SavedPlayer { name: string; skin: string; color: number; classes: Record<string, string> }

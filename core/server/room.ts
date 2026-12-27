@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { CloseCode, Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
-import type { Achievements, Earned } from "../shared/achievements.ts";
+import type { Achievements, Earned, Progress } from "../shared/achievements.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
@@ -54,6 +54,10 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
     watcher = new Watcher(achievements, def.store);
+    /** What people earned in this round and saw already. */
+    shown: Earned[] = [];
+    /** The front door did not confirm these yet. */
+    popped = new Set<string>();
     sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => { this.fx.push(f); this.watch(f as { k: string }); }, note: (f) => this.watch(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data) });
     state = this.sim.state as any;
     hostId = "";
@@ -82,11 +86,25 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         this.watcher.result(result, this.sim);
       };
       this.sim.onRound = (now) => {
-        if (now === "start") return this.watcher.start(this.sim);
+        if (now === "start") { this.shown = []; return this.watcher.start(this.sim); }
         const list = this.watcher.end();
+        if (this.shown.length) this.broadcast("earned", this.shown);
+        this.shown = [];
         if (list.length) outbox.send({ k: "progress", game, list });
       };
-      listeners.set(game, (n) => this.broadcast("earned", n.list.map(({ player, name, color, title, about }): Earned => ({ player, name, color: this.state.players.get(player)?.color ?? color, title, about }))));
+      // At once, but only on the screen of who earned it. The others see it when the round is over.
+      if (!def.quiet) this.watcher.onEarned = (p) => {
+        outbox.send({ k: "progress", game, list: [p] });
+        this.shown.push(this.card(p));
+        this.popped.add(`${p.player} ${p.id}`);
+        this.clients.find((c) => this.idOf(c) === p.player)?.send("popup", p.title);
+      };
+      listeners.set(game, (n) => {
+        if (n.k === "standing") return this.watcher.know(n.player, n.list);
+        // What somebody saw as a popup comes back too, and is on the card already.
+        const list = n.list.filter((p) => !this.popped.delete(`${p.player} ${p.id}`));
+        if (list.length) this.broadcast("earned", list.map((p) => this.card(p)));
+      });
       this.sim.setBots(def.bots);
       this.sim.toLobby();
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
@@ -132,6 +150,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       });
     }
 
+    card({ player, name, color, title, about }: Progress): Earned { return { player, name, color: this.state.players.get(player)?.color ?? color, title, about }; }
     /** Looks for achievements. The first match starts before the simulation is ready, and nobody is there yet. */
     watch(f: { k: string }) { if (this.sim) this.watcher.see(f, this.sim); }
 
