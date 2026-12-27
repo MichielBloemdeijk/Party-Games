@@ -1,3 +1,4 @@
+import type { LawHooks } from "../../core/shared/lawbook.ts";
 import type { ClassDef, Content, ObstacleDef, WeaponDef } from "./spec.ts";
 import { defaultContent } from "./library.ts";
 import { circleHitsWall, segmentHitsWall } from "./geometry.ts";
@@ -81,6 +82,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   walled(x: number, y: number, tx: number, ty: number): boolean { return wallBetween(this.grid, this.base, x, y, tx, ty); }
   /** How a bot plays. The arena gives every bot its own. */
   skillOf(_p: Player): Content["bots"]["main"] { return this.content.bots.main; }
+  /** Modes with health hardly push at all, but a law always does. */
+  readonly law: LawHooks = { push: () => this.rules.knockDecay * this.rules.knockScale * Math.max(1, this.mode.knockScale) };
   /** Can it be hit, pushed and targeted? */
   active(p: Player): boolean { return p.alive && p.fall === 0; }
 

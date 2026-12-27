@@ -1,6 +1,6 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
-import { Session, save, saved, startSound } from "../../../core/client/session.ts";
+import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { UNIT, fieldOf } from "../level.ts";
@@ -172,9 +172,9 @@ function frame(now: number): void {
   look.aiming = view.aiming;
   touch.update(self, content!, !busy);
   for (let i = 0; i < steps; i++) {
-    const { f, r } = busy ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw), d = input.data;
+    const { f, r } = busy ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw) * mirror, d = input.data;
     d.mx = Math.fround(c * f - s * r);
-    d.my = Math.fround(s * f + c * r);
+    d.my = Math.fround(Math.sin(look.yaw) * f + c * mirror * r);
     d.aim = Math.fround(view.third ? view.aim.yaw : look.yaw);
     d.pitch = Math.fround(view.third ? view.aim.pitch : look.pitch);
     d.zoom = zooming;
@@ -193,6 +193,7 @@ function frame(now: number): void {
   view.update(state, content!, me, pos, look, dt, state.phase === "lobby" || !self.inGame);
   hud.nuke(state, content!, view.stage, soft, blots);
   hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen());
+  showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });
 }
 requestAnimationFrame(frame);
 

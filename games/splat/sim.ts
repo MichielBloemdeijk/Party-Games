@@ -1,3 +1,4 @@
+import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { defaultContent } from "./library.ts";
@@ -61,6 +62,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   styleOf(p: Player): Style { return styleOf(this.content, this.classOf(p)); }
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
   get frozen(): boolean { return this.state.phase === "countdown" || this.state.phase === "lobby"; }
+  readonly law: LawHooks = { push: () => this.rules.knockDecay * Math.min(2, this.rules.knockScale) };
   active(p: Player): boolean { return p.alive; }
   /** The level and all placed bunkers. */
   solids(): BunkerSolid[] {

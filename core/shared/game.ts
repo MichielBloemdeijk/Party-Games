@@ -1,4 +1,6 @@
+import type { LawHooks } from "./lawbook.ts";
 import type { Match, MatchMeta, MatchPlayer } from "./match.ts";
+import type { RoundModes, RoundOrder, RoundReport } from "./round.ts";
 import type { Store } from "./store.ts";
 
 /** What makes one game different from another. Joining, permissions, saving and hosting work the same for all of them. */
@@ -13,11 +15,22 @@ export interface GameDef<C, F> {
   bots: number;
   /** Level settings that can change without restarting the round. */
   cosmetic: RegExp;
+  /** What another game can change about a round here, on the settings of only that round. game.json says which mode has which, also the ones that the page itself takes care of. */
+  laws?: Record<string, (content: C) => void>;
   /** `emit` shows something to everybody, `tell` sends something to one player. */
-  create(opts: { content: C; rng?: () => number; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void }): Game<C>;
+  create(opts: { content: C; rng?: () => number; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void;
+
+    /** Starts one round of another game. The answers come in with onRound(). */
+    ask?: (order: RoundOrder) => void;
+    /** Says something to another game. It always gets an answer in onHeard() with the same id, unless one of the two stops just then. */
+    say?: (to: string, id: string, what: unknown) => void;
+    /** What you can ask from which game. */
+    rounds?: Record<string, RoundModes> }): Game<C>;
 }
 /** What people outside a game can see of it. */
-export interface GameInfo { people: number; phase: string; mode: string }
+export interface GameInfo { people: number; phase: string; mode: string; /** The player id of the host. */ host?: string; /** Everybody may change things. */ openAdmin?: boolean; call?: Call }
+/** A game that needs some people back who are now somewhere else. They see it in every other game. */
+export interface Call { text: string; who: string[] }
 
 /** The part of a simulation that the room uses. */
 export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
@@ -25,6 +38,8 @@ export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
   state: { joinUrl: string; botMode: string; openAdmin: boolean };
   apply(id: string, cmd: any, dt: number): void;
   tick(dt: number): void;
+  /** What the laws of core/shared/lawbook.ts have to know about this game. Without it, only the ones that touch nobody work. */
+  law?: LawHooks;
   /** Only for games with bot difficulties. */
   setBotLevel?(id: string): void;
   /** Only for turn-based games, which get orders instead of inputs. */
@@ -32,6 +47,20 @@ export type Game<C> = Match<MatchPlayer & { aim: number }, any, MatchMeta> & {
   /** Only for games where something of yours stays behind when you leave. */
   seatOf?(id: string): number | undefined;
   keepSeat?(id: string, seat: number): void;
+  /** Only for games that go on for days. Asked after every step: everything needed to go on after a restart, or undefined when nothing has changed since. It is kept in SAVE_DIR/<game>/match.json. */
+  unsaved?(): object | undefined;
+  /** What unsaved() gave before the restart. Anything that cannot be used is ignored. */
+  restore?(saved: unknown): void;
+  /** Whether this match goes on while nobody is here. Only for games with restore() that also have short matches. Without this it always does. */
+  stays?(): boolean;
+  /** Only for games that people leave for a while. Whom it needs now, if anybody. */
+  call?(): Call | undefined;
+  /** Only for games that ask for rounds of other games. */
+  onRound?(r: RoundReport): void;
+  /** Another game says something. What you return goes back as the answer. Don't trust it to look the way you expect. */
+  onSay?(from: string, id: string, what: unknown): unknown;
+  /** The answer to something you said: null when that game is not running, or does not listen. */
+  onHeard?(from: string, id: string, answer: unknown): void;
 };
 
 /** Checks the types of a game. */

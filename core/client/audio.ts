@@ -199,6 +199,17 @@ export function play(sound: Sound, near = 1, power = 1, weapon?: GunLook): void 
   (kit === "retro" ? retro : modern)(sound, near, Math.min(3, power), weapon);
 }
 
+/** For sounds that are made somewhere else: where they go, from the left (-1) to the right (1). Null as long as nothing can be heard. */
+export function speaker(pan = 0): { c: AudioContext; to: AudioNode } | null {
+  if (!ctx || ctx.state !== "running" || speaker.volume <= 0) return null;
+  const p = ctx.createStereoPanner(), g = ctx.createGain();
+  p.pan.value = Math.max(-1, Math.min(1, pan)); g.gain.value = speaker.volume * 1.4;
+  p.connect(g).connect(ctx.destination);
+  return { c: ctx, to: p };
+}
+/** The volume of those, which goes on when `volume` is turned off. */
+speaker.volume = 0.5;
+
 /** Sounds that another game computes itself: a few versions, so that repeats do not sound like copies. */
 export const makeSounds = (render: (rate: number) => Float32Array<ArrayBuffer>, versions: number): AudioBuffer[] => ctx ? Array.from({ length: versions }, () => {
   const d = render(ctx!.sampleRate), b = ctx!.createBuffer(1, d.length, ctx!.sampleRate);

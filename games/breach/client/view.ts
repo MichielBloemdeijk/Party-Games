@@ -22,7 +22,7 @@ export class BreachView {
   readonly renderer: THREE.WebGLRenderer;
   readonly fx: Effects;
   private scene = new THREE.Scene();
-  private camera = new THREE.PerspectiveCamera(34, 1, 1, 160);
+  readonly camera = new THREE.PerspectiveCamera(34, 1, 1, 160);
   private sun = new THREE.DirectionalLight();
   private lamp = new THREE.PointLight("#ffffff", 0, 8, 1.4);
   private sky = new THREE.HemisphereLight();

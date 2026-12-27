@@ -7,7 +7,7 @@ import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
-import { Session, saved, startSound } from "../../../core/client/session.ts";
+import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, freeWay, passable, teamOf } from "../cave.ts";
 import { store } from "../library.ts";
@@ -214,7 +214,7 @@ function frame(now: number): void {
   for (let i = 0; i < steps; i++) {
     const s = mine.state as Mover, { x, y } = touch.active ? touch.axis() : { x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) }, n = Math.max(1, Math.hypot(x, y)), d: Command = input.data;
     Object.assign(d, IDLE);
-    if (on) Object.assign(d, { mx: Math.fround(x / n), my: Math.fround(y / n), use: !building && down("use"), shoot: down("shoot"), bomb: down("bomb"), dash: down("dash") });
+    if (on) Object.assign(d, { mx: Math.fround(x / n * mirror), my: Math.fround(y / n), use: !building && down("use"), shoot: down("shoot"), bomb: down("bomb"), dash: down("dash") });
     // The map may have been sent before this page was listening.
     if (!known && now - asked > 500 && !lastAct) { asked = now; acts.unshift({ act: SYNC }); }
     const order = lastAct ? undefined : acts.shift(), to = order?.at ?? aimAt;
@@ -244,6 +244,9 @@ function frame(now: number): void {
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   view.update(state, me, pos, dt, at, lobby || now < peek || (!p.alive && !(state.cores[p.team] > 0)), sees);
   if (!lobby || menu.visible) hud.update(state, content!, me, known, view, pos, building, atForge(), sees, now);
+  lightAt(view.toScreen(at.x, at.y, 0.5));
+  // Not through the wall, and not where your clan has never been.
+  showLaws(view.camera, (id) => { const q = state.players.get(id), o = q?.alive ? pos(q) : null; return o && (q!.team === p.team || sees(o.x, o.y)) ? o : null; }, 1.1);
   // The last seconds before the wall falls
   const left = Math.ceil((content!.modes[state.mode]?.prepare ?? 0) - state.timer);
   if (state.phase === "playing" && !state.open && left !== ticked) { ticked = left; if (left <= 10 && left > 0) tone("tick", 0.6); }

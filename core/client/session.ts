@@ -1,21 +1,48 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { REPLACED } from "../shared/config.ts";
+import { ROUND_OVER } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
-import { initAudio, play, unlockAudio, volume } from "./audio.ts";
+import type { Camera } from "three";
+import { initAudio, play, speaker, unlockAudio, volume } from "./audio.ts";
 import { teams } from "./character.ts";
-import { overview } from "./games.ts";
+import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
+import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
 
 export { save, saved };
 
+/** This page shows one round inside the page of another game. See core/shared/round.ts. */
+const round = new URLSearchParams(location.search).get("round");
+/** This page is open inside the page of another game, as a place to visit. Your own room, but the other game has the menu. */
+export const visiting = !round && parent !== window && new URLSearchParams(location.search).has("visit");
+if (round || visiting) document.body.classList.add("round");
+/** The laws of this round that only change what you see and how you steer. The others are in the settings. */
+const laws = (round && new URLSearchParams(location.search).get("laws") || "").split(",");
+if (laws.includes("dark")) document.body.classList.add("dark");
+/** While the lights are out, only this place on the screen has light. */
+export function lightAt(at: { x: number; y: number }): void {
+  if (!laws.includes("dark")) return;
+  document.body.style.setProperty("--light", `${Math.round(at.x)}px ${Math.round(at.y)}px`);
+}
+/** Multiply sideways steering with this: -1 while left and right are swapped. */
+export const mirror = laws.includes("wrong") ? -1 : 1;
+let screen: LawScreen | null = null;
+/** Shows the laws of this round on top of the picture. Call it every frame after drawing, with the camera, where everybody is, and how high their heads are. */
+export const showLaws = (camera: Camera, where: Where, tall?: number): void => { screen?.look(camera, where, tall); };
+/** The page around this one takes over again. */
+export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
+
 async function connect(game: string): Promise<Room> {
   const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color");
   for (;;) {
-    try { return await client.join(game, { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined }); }
+    const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined };
+    try { return await (round ? client.joinById(round, me) : client.join(game, me)); }
     catch (e) {
+      // It is over already.
+      if (round && /not found|locked/i.test(String(e))) { roundOver(); return new Promise(() => {}); }
       console.warn("Could not join", e);
       $("banner").textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
       await new Promise((r) => setTimeout(r, 1000));
@@ -35,6 +62,17 @@ async function comeBack(game: string): Promise<void> {
     await new Promise((r) => setTimeout(r, 1000));
     if ((await overview())?.games[game]) return location.reload();
   }
+}
+/** Another game needs you back: shows it on top of this one. */
+function listen(game: string, me: string): void {
+  const strip = el("a", { className: "call" });
+  setInterval(async () => {
+    const games = document.hidden ? null : (await overview())?.games, id = Object.keys(games ?? {}).find((g) => g !== game && games![g].call?.who.includes(me));
+    if (!id) return strip.remove();
+    strip.href = GAMES[id].href;
+    strip.replaceChildren(el("b", {}, GAMES[id].name), ` ${games![id].call!.text}`);
+    if (!strip.isConnected) document.body.append(strip);
+  }, 3000);
 }
 /** The same person opened this game in another tab or on another device. */
 function elsewhere(): void {
@@ -67,9 +105,12 @@ export class Session<S extends object, C extends object> {
     const room = await connect(game);
     // Coming back by ourselves is simpler than resuming the old connection, and also works after a restart of the server.
     room.reconnection.enabled = false;
-    room.onLeave((code) => { if (code === REPLACED) elsewhere(); else void comeBack(game); });
+    let over = false;
+    if (round) room.onMessage("over", () => { over = true; roundOver(); });
+    room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(game); });
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     $("banner").textContent = "";
+    if (!round && !visiting) listen(game, me);
     return new Session<S, C>(game, room, me);
   }
 
@@ -78,6 +119,7 @@ export class Session<S extends object, C extends object> {
     this.room = room;
     this.state = room.state as unknown as S;
     this.me = me;
+    if (laws.some((l) => l)) screen = new LawScreen(room, me, laws);
     room.onMessage("toast", (t: string) => toast(t));
   }
 
@@ -115,7 +157,8 @@ export class Session<S extends object, C extends object> {
     if (s.content !== this.text) {
       this.text = s.content;
       const c = JSON.parse(s.content) as C & AnyContent;
-      volume.value = c.view.main.volume;
+      volume.value = quiet(laws) ? 0 : c.view.main.volume;
+      speaker.volume = c.view.main.volume;
       this.modes = c.modes;
       on.content(c);
       admin.refresh();

@@ -1,19 +1,29 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { CloseCode, Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
-import type { GameDef, GameInfo } from "../shared/game.ts";
+import type { Game, GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
 import { REPLACED } from "../shared/config.ts";
 import type { Report } from "../shared/result.ts";
+import type { RoundOrder, RoundReport } from "../shared/round.ts";
 import { isThisPc } from "./address.ts";
+import { rounds } from "./games.ts";
 import { isPlayerId, playerId } from "./player.ts";
 
 /** One entry per running game. */
 export const live = new Map<string, () => GameInfo>();
 /** Where results and players go. Without a front door, as in tests, nowhere. */
 export const outbox = { send: (_r: Report): void => {} };
+/** Where a game asks for a round of another game. Filled in by app.ts. */
+export const ask = { send: (_from: string, _order: RoundOrder): void => {} };
+/** The games that ask for rounds, and how they hear about them. */
+export const askers = new Map<string, (r: RoundReport) => void>();
+
+/** Where a game says something to another game, also filled in by app.ts, and the games that can hear it. */
+export const mouth = { say: (_from: string, _to: string, _id: string, _what: unknown): void => {} };
+export const ears = new Map<string, Pick<Game<unknown>, "onSay" | "onHeard">>();
 
 /** After losing the connection or reloading, the host has this many ms to come back and still be the host. */
 const HOST_GRACE = 8000;
@@ -34,7 +44,7 @@ const cleanName = (n: unknown) => (typeof n === "string" ? n.replace(/[^\p{L}\p{
 const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
 
 export interface MatchSettings { mode?: string; level?: string; botCount?: number; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean }
-interface JoinOptions extends Profile { uid?: string }
+interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big screen. */ watch?: boolean }
 /** What a player gets back when they return to the same match later than that. */
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
 
@@ -48,7 +58,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     maxMessagesPerSecond = 1500;
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
-    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data) });
+    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data), ask: (order) => ask.send(game, order), say: (to, id, what) => mouth.say(game, to, id, what), rounds });
     state = this.sim.state as any;
     hostId = "";
     /** The host who just left. */
@@ -70,10 +80,12 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
     onCreate() {
       this.state.joinUrl = process.env.JOIN_URL ?? "";
-      live.set(game, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "" }));
+      this.announce();
       this.sim.onResult = (result) => outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result });
       this.sim.setBots(def.bots);
       this.sim.toLobby();
+      if (this.sim.restore) this.goOn();
+      if (this.sim.onRound) askers.set(game, (r) => this.sim.onRound!(r));
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
 
       // Without this, Colyseus closes the connection with the name of the message as the reason. A long name does not fit, and that ended the whole game.
@@ -116,6 +128,11 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       });
     }
 
+    announce() {
+      ears.set(game, this.sim);
+      live.set(game, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "", host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() }));
+    }
+
     /** The player behind a connection. Somebody who comes back gets the same id again. */
     idOf(c: Client): string { return this.ids.get(c.sessionId) ?? c.sessionId; }
 
@@ -126,6 +143,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     }
 
     onJoin(client: Client, options: JoinOptions = {}) {
+      if (options.watch === true) return;
       const code = codeOf(options), id = code ? playerId(code) : client.sessionId;
       // The same person in a second tab, or back before the old connection was given up: the newest one counts.
       const old = this.clients.find((c) => c !== client && this.ids.get(c.sessionId) === id);
@@ -227,12 +245,26 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       }
       // Bots do not keep a match going on their own, so the next person starts in the lobby.
       this.empty = this.clients.length ? 0 : this.empty + dt;
-      if (this.empty > 20 && this.state.phase !== "lobby") this.sim.toLobby();
+      if (this.empty > 20 && !(this.sim.restore && (this.sim.stays?.() ?? true)) && this.state.phase !== "lobby") this.sim.toLobby();
       this.sim.tick(dt);
+      const unsaved = this.sim.unsaved?.();
+      if (unsaved) this.writeMatch(unsaved);
       if (this.fx.length) {
         this.broadcast("fx", this.fx);
         this.fx = [];
       }
+    }
+
+    /** The match itself, for games that go on for days. */
+    matchFile = join(dirname(saveFile), game, "match.json");
+    goOn() {
+      try { if (existsSync(this.matchFile)) this.sim.restore!(JSON.parse(readFileSync(this.matchFile, "utf8"))); }
+      catch (e) { console.warn(`Could not go on with ${this.matchFile}`, e); }
+    }
+    writeMatch(match: object) {
+      // Written next to it first, so that a crash halfway cannot break the old one.
+      try { mkdirSync(dirname(this.matchFile), { recursive: true }); writeFileSync(`${this.matchFile}.new`, JSON.stringify(match)); renameSync(`${this.matchFile}.new`, this.matchFile); }
+      catch (e) { console.warn(`Could not save ${this.matchFile}`, e); }
     }
 
     save() {

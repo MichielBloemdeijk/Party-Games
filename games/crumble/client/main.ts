@@ -13,7 +13,7 @@ import { setCrosshair } from "./crosshair.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { STYLES, isStyle, type Style } from "./look.ts";
-import { Session, save, saved, startSound } from "../../../core/client/session.ts";
+import { Session, lightAt, showLaws, mirror, save, saved, startSound } from "../../../core/client/session.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Hud } from "./hud.ts";
@@ -164,7 +164,7 @@ function frame(now: number): void {
   for (let i = 0; i < steps; i++) {
     const busy = menu.visible, s = mine.state as Mover, axis = busy ? { x: 0, y: 0 } : touch.active ? touch.axis() : controls.axis(), dx = aimAt.x - s.x, dy = aimAt.y - s.y;
     const d = input.data;
-    d.mx = Math.fround(axis.x);
+    d.mx = Math.fround(axis.x * mirror);
     d.my = Math.fround(axis.y);
     d.aim = Math.fround(Math.atan2(dy, dx));
     d.dist = Math.min(60, Math.hypot(dx, dy));
@@ -178,6 +178,9 @@ function frame(now: number): void {
   if (!touch.active) aimAt = view.pointAt(controls.ndc.x, controls.ndc.y);
   view.update(state, content!, me, pos, aimAt, dt, state.phase === "lobby" || !self.inGame);
   hud.update(state, content!, me, view, pos, pick);
+  const lit = pos(self);
+  lightAt(view.toScreen(lit.x, 0.5, lit.y));
+  showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive && p.fall === 0 ? { ...pos(p), hidden: view.hidden.has(id) } : null; });
 }
 requestAnimationFrame(frame);
 

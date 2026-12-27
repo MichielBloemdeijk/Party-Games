@@ -5,6 +5,7 @@ import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import type { GameInfo } from "../shared/game.ts";
 import type { Report } from "../shared/result.ts";
+import { isMessage, type GameMessage } from "../shared/talk.ts";
 import { ROOT } from "./games.ts";
 
 const freePort = () => new Promise<number>((done) => {
@@ -17,6 +18,14 @@ const MAX_BODY = 16 * 1024;
 /** A game that hangs does not hear that it has to stop, so after this many ms it is ended by force. */
 const PATIENCE = 3000;
 
+/** Brings a message to the game it is for. When that one is not running, the game that sent it hears so right away. */
+export const passOn = (hosts: { get(id: string): { tell(m: GameMessage): boolean } | undefined }) => (m: GameMessage): void => {
+  const tell = (id: string, what: GameMessage) => hosts.get(id)?.tell(what) ?? false;
+  if (m.k === "answer" || m.k === "heard") tell(m.to, m);
+  else if (m.k === "ask") { if (!tell(m.order.game, m)) tell(m.from, { k: "answer", to: m.from, report: { id: m.order.id, failed: true } }); }
+  else if (!tell(m.to, m)) tell(m.from, { k: "heard", from: m.to, to: m.from, id: m.id, answer: null });
+};
+
 /** One game in its own process: it can crash or restart while the other games go on. */
 export class WorkerHost {
   readonly id: string;
@@ -28,7 +37,15 @@ export class WorkerHost {
   private stopped = false;
   private starting: Promise<void> | null = null;
   private onReport: (r: Report) => void;
-  constructor(id: string, onReport: (r: Report) => void) { this.id = id; this.onReport = onReport; }
+  private onMessage: (m: GameMessage) => void;
+  constructor(id: string, onReport: (r: Report) => void, onMessage: (m: GameMessage) => void) { this.id = id; this.onReport = onReport; this.onMessage = onMessage; }
+
+  /** Passes on what another game asks or answers. Returns false when this game is not running now. */
+  tell(m: GameMessage): boolean {
+    if (!this.ready || !this.child?.connected) return false;
+    this.child.send(m);
+    return true;
+  }
 
   /** Resolves once the game can be joined, or once it is clear that it does not start. */
   start(): Promise<void> {
@@ -44,6 +61,7 @@ export class WorkerHost {
       child.on("message", (m) => {
         if (m === "ready") { this.ready = true; done(); }
         else if (["player", "match"].includes((m as Partial<Report> | null)?.k ?? "")) this.onReport(m as Report);
+        else if (isMessage(m)) this.onMessage(m);
       });
       child.once("exit", (code) => {
         done();

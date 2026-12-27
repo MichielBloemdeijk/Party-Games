@@ -1,9 +1,13 @@
-import { existsSync, readdirSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import type { RoundModes } from "../shared/round.ts";
 
 export const ROOT = join(import.meta.dirname, "../..");
 /** Every folder in games/ with a game.ts is a game. */
 export const allGames = readdirSync(join(ROOT, "games")).filter((id) => existsSync(join(ROOT, "games", id, "game.ts"))).sort();
+
+/** What every game lets another game ask for. It is in game.json, so nobody has to load a game to know it. */
+export const rounds: Record<string, RoundModes> = Object.fromEntries(allGames.map((id) => [id, (JSON.parse(readFileSync(join(ROOT, "games", id, "game.json"), "utf8")) as { rounds?: RoundModes }).rounds ?? {}]));
 
 /** Checks names of games. No names means all games. */
 export function pick(ids: string[]): string[] {
