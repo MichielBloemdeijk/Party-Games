@@ -30,9 +30,11 @@ T console, Esc menu.
 | **Walkies** (`walkies`) | Everybody walks a dog. Throw a sausage to the other side of a hole, and the dogs of the others pull their people in | Sausage |
 | **Shade** (`shade`) | The sun is much too hot. Hide in the shadow of a parasol, and when those are gone in the shadow of somebody else. The sun keeps turning, and pushing makes you hot | Push |
 | **Swap Shot** (`swapshot`) | Your gun swaps you with whoever you hit. The floor breaks below your feet, and whoever falls has a moment to shoot somebody, who falls instead | Swap |
-| **Group Photo** (`photo`) | Seven photos, and the highest head in the picture gets most. There is one small box, and there are many friends to stand on. Whoever is in the air during the flash is blurry | Jump, Push |
+| **Group Photo** (`photo`) | Get in the frame. Pose on the floor or climb on a friend. If you are in the air at the flash you get nothing | Jump, Push then Pose |
 | **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
 | **Too Slow** (`tooslow`) | Run at somebody and give a high five, which is good for both of you. Or let go just before, and they fall over while your nose grows | Hand (keep it pressed) |
+
+**Group Photo.** When two seconds remain, Push becomes Pose. Press it on the floor inside the frame to stay put for three points. Nobody can move you until the flash, but friends can still climb on you. Standing on a friend is worth five points. Being the only one at the top adds three more. The seventh photo counts double. Your album shows what you earned in each picture.
 
 **One Too Many.** After the bell nobody can get on. You have two seconds to jump for one point. If your jump brings the rider count down to the limit, you get three points instead. Stay on to win the prize on the board, or lose up to three points if the lift falls. The last ride has one place worth nine points.
 

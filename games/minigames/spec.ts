@@ -292,6 +292,8 @@ export const SPEC = {
     every: num(6.8, 1, 60, "Seconds between two photos"),
     look: num(1.7, 0.2, 10, "Seconds to look at one"),
     low: num(1, 0, 50, "Points with your feet on the floor"),
+    poseTime: num(2, 0, 5, "Last seconds to pose instead of pushing"),
+    pose: num(3, 0, 50, "Points for staying in a pose on the floor"),
     head: num(4, 0, 50, "Points for every person below you"),
     top: num(3, 0, 50, "Points extra for the highest head of all"),
     push: num(9, 0, 60),

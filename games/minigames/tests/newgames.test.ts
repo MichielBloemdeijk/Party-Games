@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { FALLING } from "../rules/swapshot.ts";
-import { TALL } from "../rules/photo.ts";
+import { photoCrown, TALL } from "../rules/photo.ts";
 import { CALL, DOWN, UP, WAITING } from "../rules/lift.ts";
 import { HAND } from "../rules/tooslow.ts";
 import { IDLE, type Command, type Player } from "../schema.ts";
@@ -54,6 +54,72 @@ describe("Swap Shot", () => {
 });
 
 describe("Group Photo", () => {
+  function studio() {
+    const g = round("photo", 2);
+    const [frame, box] = [...g.s.things.values()];
+    frame.x = 0; box.x = -3; g.s.clock = 1.8;
+    put(g.people[0], 0, 0); put(g.people[1], 2, 0);
+    g.run(0.1);
+    return { ...g, frame, box };
+  }
+  it("trades the chance to climb for a safe pose that somebody else can climb on", () => {
+    const { sim, s, people: [a, b], run } = studio();
+    const P = sim.content.photo.main;
+    run(0.05, [{ b: true }]);
+    put(b, 0, 0); b.z = 2;
+    run(s.clock + 0.1, [{ mx: 1, a: true }]);
+    expect(a.x).toBeCloseTo(0);
+    expect(a.score).toBe(P.pose);
+    expect(b.score).toBe(P.low + P.head + P.top);
+    run(P.look + 0.1);
+    run(0.3, [{ mx: 1 }]);
+    expect(a.x).toBeGreaterThan(0.2);
+  });
+  it("takes a fresh press to pose and doubles it only on the last photo", () => {
+    const { sim, s, people: [a], frame, run } = studio();
+    s.clock = 2.2;
+    run(0.4, [{ b: true }]);
+    run(0.3, [{ mx: 1, b: true }]);
+    expect(a.x).toBeGreaterThan(0.5);
+    run(0.1);
+    frame.n = 1;
+    run(s.clock + 0.05, [{ b: true }]);
+    expect(a.score).toBe(2 * sim.content.photo.main.pose);
+  });
+  it("cannot pose outside the frame or while jumping", () => {
+    const { s, people: [a, b], frame, run } = studio();
+    b.x = frame.r + 0.5;
+    s.clock = 0.3;
+    run(0.1, [{ a: true }]);
+    run(0.3, [{ b: true }, { b: true }]);
+    expect([a.score, b.score]).toEqual([0, 0]);
+  });
+  it("shows no crown and pays no bonus for a tie at the top", () => {
+    const { sim, s, people: [a, b], frame, box, run } = studio();
+    box.x = 0;
+    a.x = -0.5; b.x = 0.5;
+    a.z = b.z = box.z;
+    run(0.1);
+    expect(photoCrown(s.players, frame)).toBe("");
+    run(s.clock + 0.1);
+    expect(frame.owner).toBe("");
+    const P = sim.content.photo.main;
+    const points = Math.round(P.low + box.z / TALL * P.head);
+    expect([a.score, b.score]).toEqual([points, points]);
+  });
+  it("a late ghost can push a neighbour without spoiling a pose", () => {
+    const { sim, s, people: [a, b], run } = studio();
+    run(0.1, [{ b: true }]);
+    sim.addPlayer("late", "Late"); sim.enter("late");
+    const ghost = s.players.get("late")!;
+    ghost.x = 1;
+    sim.apply("late", { ...IDLE, a: true, my: 1 }, DT);
+    expect(ghost.y).toBe(0);
+    expect(b.vx).toBeGreaterThan(0);
+    expect(a.vx).toBe(0);
+    run(s.clock + 0.1);
+    expect([a.score, ghost.score]).toEqual([sim.content.photo.main.pose, 0]);
+  });
   it("you can stand on somebody, ride along, and the highest head gets most", () => {
     const { s, people: [a, b], run } = round("photo", 2), frame = [...s.things.values()].find((t) => t.kind === "frame")!;
     [...s.things.values()].find((t) => t.kind === "box")!.x = 50;

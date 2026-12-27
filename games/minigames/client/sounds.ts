@@ -15,6 +15,11 @@ const MAKE = {
   leap: [0.36, (t) => slide(330, 1000, 0.32, t) * fade(t, 7) * 0.52],
   /** Two hands that meet. */
   slap: [0.22, (t, n) => n() * fade(t, 55) + tone(310, t) * fade(t, 40) * 0.6 + (t > 0.012 ? n() * fade(t - 0.012, 26) * 0.35 : 0)],
+  /** Two notes as the camera focuses. */
+  focus: [0.43, (t) => {
+    const b = t < 0.11 ? t : t - 0.13;
+    return b < 0 ? 0 : tone(t < 0.11 ? 880 : 1320, b) * Math.min(1, b * 180) * fade(b, 18) * 0.55;
+  }],
   /** The shutter of an old camera, with a flash that charges again. */
   shutter: [0.9, (t, n) => n() * fade(t, 90) + (t > 0.09 ? n() * fade(t - 0.09, 70) * 0.7 : 0) + slide(1800, 6500, 0.8, t) * 0.05 * Math.min(1, t * 5) * (t < 0.8 ? 1 : 0)],
   /** Something that carries too much. */
