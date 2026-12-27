@@ -2,6 +2,8 @@
 :root { --bg: #12162bee; --line: #323c66; --accent: #ffc857; }
 html, body { background: #05060f; }
 #game { cursor: default; }
+#menu .music { margin-top: 12px; }
+#menu .music.on { border-color: var(--accent); }
 [hidden] { display: none !important; }
 #round { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 8; background: #141824; }
 body.playing #hud, body.playing #labels, body.playing #panel { display: none; }

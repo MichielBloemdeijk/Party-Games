@@ -1,5 +1,5 @@
 import { Admin } from "../../../core/client/admin.ts";
-import { volume } from "../../../core/client/audio.ts";
+import { speaker, volume } from "../../../core/client/audio.ts";
 import { COLORS } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
@@ -7,7 +7,7 @@ import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
-import { Session, saved, startSound } from "../../../core/client/session.ts";
+import { Session, save, saved, startSound } from "../../../core/client/session.ts";
 import { VisitBar } from "../../../core/client/visit.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { SHIP } from "../../../core/shared/ship.ts";
@@ -18,6 +18,7 @@ import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schem
 import { planetName, type Content, type LevelDef } from "../spec.ts";
 import { badge, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
+import { MapMusic } from "./music.ts";
 import { canWaitAboard, readyCount } from "./recap.ts";
 import { taleOf, warStory } from "./story.ts";
 import { initTones, tone } from "./sounds.ts";
@@ -26,6 +27,10 @@ import { WarView } from "./view.ts";
 const query = new URLSearchParams(location.search), watch = query.has("watch"), canvas = $("game") as HTMLCanvasElement;
 $("banner").textContent = "Loading…";
 startSound(initTones);
+const music = new MapMusic();
+let musicOn = saved("war-music") !== "off";
+document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
+window.addEventListener("pagehide", () => music.quiet());
 await loadModels();
 
 const session = watch ? null : await Session.join<WarRoomState, Content>("war"), room = session?.room ?? await joinToWatch("war"), me = session?.me ?? "", state = room.state as unknown as WarRoomState;
@@ -45,8 +50,12 @@ const upright = () => innerWidth <= 720 && innerHeight > innerWidth;
 room.onMessage("mine", (m: Mine) => { mine = m; dirty = true; });
 room.onMessage("fx", (all: Fx[]) => {
   if (!seen) return;
+  // Several bots can choose in the same step. Give the group one reply.
+  if (!round.frame && !document.hidden && all.some((f) => f.k === "ready" && f.id !== me)) {
+    if (musicOn) music.ready();
+    else tone("ready", 0.4);
+  }
   for (const f of all) {
-    if (f.k === "ready") tone("ready", 0.4);
     if (f.k === "law") { tone("law", 0.7); view.ripple(f.planet, "#ff4d5e"); }
     if (f.k === "built") { tone("build", f.side === side() ? 0.5 : 0.25); view.ripple(f.planet, colors()[f.side]); }
     if (f.k === "fall") { view.ripple(f.planet, colors()[f.to]); tone("take", 0.6); }
@@ -139,12 +148,23 @@ addEventListener("resize", () => { fitKey = ""; dirty = true; });
 const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { tone("select"); round.visiting = SHIP; round.at = at; showRound(); }, story: () => story.show() });
 const story = warStory(() => session?.room.send("match", { lobby: true }));
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
+const musicButton = el("button", { className: "line music", onclick: () => {
+  musicOn = !musicOn;
+  save("war-music", musicOn ? "on" : "off");
+  showMusic();
+} });
+function showMusic(): void {
+  musicButton.classList.toggle("on", musicOn);
+  musicButton.setAttribute("aria-pressed", String(musicOn));
+  musicButton.replaceChildren(el("b", {}, musicOn ? "Music on" : "Music off"), el("span", {}, "Only on this device. The bell still rings."));
+}
+showMusic();
 const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => {
   const n = 6, map = buildMap(n, rngFrom(3)), hue = ["#4cc9f0", "#ff6b6b", "#ffd166", "#80ed99", "#c77dff", "#ff9f1c"];
   return { viewBox: "-4 -4 8 8", svg: map.flatMap((p, i) => p.next.filter((j) => j > i).map((j) => `<path d="M${p.x} ${p.y}L${map[j].x} ${map[j].y}" stroke="#55608a" stroke-width=".08"/>`)).join("") + `<circle r=".4" fill="#ff9a4d"/><circle r=".28" fill="#000"/>` + map.map((p) => `<circle cx="${p.x}" cy="${p.y}" r=".36" fill="#8a97bd"/>`).join("")
     + Array.from({ length: n }, (_, i) => { const h = homeAt(i, n); return (l.pairs ? [-0.27, 0.27] : [0]).map((d) => `<circle cx="${h.x + d}" cy="${h.y}" r=".3" fill="${hue[i]}"/>`).join(""); }).join("") };
 });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle(), style: () => {} }, { game: "war", points: "stars", styles: ["modern"], extra: [partners, revive, screen_], map: levelMap as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle(), style: () => {} }, { game: "war", points: "stars", styles: ["modern"], extra: [partners, revive, musicButton, screen_], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 const help = watch ? null : new Help("war");
 if (help) $("menu").querySelector(".mid h1")?.after(help.button());
@@ -244,7 +264,7 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
   if (session) { if (!session.update(admin!, { content: (c) => { content = c; dirty = true; }, phase: () => { dirty = true; } })) return; }
-  else { if (!state.content || state.content === "{}") return; if (!content) { content = JSON.parse(state.content) as Content; volume.value = content.view.main.volume; } }
+  else { if (!state.content || state.content === "{}") return; if (!content) { content = JSON.parse(state.content) as Content; speaker.volume = volume.value = content.view.main.volume; } }
   if (state.war !== warText) {
     warText = state.war;
     seen = warText ? JSON.parse(warText) as Seen : null;
@@ -273,6 +293,7 @@ function frame(now: number): void {
   if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick >= 0 && !round.frame) { tone(lastTick === content!.world.main.bell ? "bell" : "tick", 0.5); if (mine.planet < 0 && side() >= 0) buzz(40); } if (stage === "finale" && lastTick === 20 && front?.nodes.some((v) => v.doomed && !v.gone)) tone("hole", 0.6); }
   document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
   if (session) { updateMenu(); menu!.update(state as never, content as never, me, "modern"); }
+  music.update(stage === "choose", state.clock, musicOn && !document.hidden && !round.frame && !menu?.visible);
   if (round.frame) return;
   if (seen && dirty) {
     dirty = false;
