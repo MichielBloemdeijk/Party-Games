@@ -20,6 +20,8 @@ export default defineServer({
   rooms,
   greet: false,
   express: (app) => {
+    // Otherwise error pages show where the files are.
+    app.set("env", "production");
     // Who is where, for the page where you pick a game.
     app.get("/info", (_req, res) => { res.json(Object.fromEntries([...live].map(([id, info]) => [id, info()]))); });
   },
