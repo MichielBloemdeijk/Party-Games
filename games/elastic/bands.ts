@@ -1,5 +1,5 @@
 import { hanging, holds, knotOf, matesOf, strandsOf, tension, tied, type Point } from "./group.ts";
-import type { Fx, Player } from "./schema.ts";
+import type { Fx, Note, Player } from "./schema.ts";
 import type { ElasticSim } from "./sim.ts";
 
 /** Seconds before the same player can be swept or bowled over again. */
@@ -7,7 +7,7 @@ const AGAIN = 0.6;
 /** How close a yank brings your partner. */
 const GAP = 1;
 /** Seconds after somebody let go in which the last hit still counts. */
-const CREDIT = 4;
+export const CREDIT = 4;
 
 /** What bands do that only the server decides: yanking, sweeping, holding whoever dangles, and points. */
 export class Bands {
@@ -18,8 +18,9 @@ export class Bands {
   private doomed = new Set<string>();
   private sim: ElasticSim;
   private emit: (fx: Fx) => void;
+  private note: (n: Note) => void;
 
-  constructor(sim: ElasticSim, emit: (fx: Fx) => void) { this.sim = sim; this.emit = emit; }
+  constructor(sim: ElasticSim, emit: (fx: Fx) => void, note: (n: Note) => void) { this.sim = sim; this.emit = emit; this.note = note; }
 
   mates(id: string): [string, Player][] { return matesOf<Player>(this.sim.state.players as never, id, this.sim.groupSize); }
   /** Somebody comes back into the game, or has left it. */
@@ -32,11 +33,12 @@ export class Bands {
 
   /** Pulls your group towards you at full speed, also back over the edge. */
   yank(id: string, p: Player): void {
-    const { sim } = this, { mode } = sim, to: string[] = [];
+    const { sim } = this, { mode } = sim, to: string[] = [], saved: string[] = [];
     if (p.dashCd > 0 || !sim.active(p) || this.doomed.has(id)) return;
     for (const [other, q] of this.mates(id)) {
       const dx = p.x - q.x, dy = p.y - q.y, d = Math.hypot(dx, dy);
       if (!tied(q) || (d < GAP + 0.3 && !hanging(q))) continue;
+      if (hanging(q)) saved.push(other);
       this.drag(q, dx, dy, Math.max(0.05, (d - GAP) / mode.yankSpeed));
       this.pulledBy.set(other, id);
       to.push(other);
@@ -47,19 +49,24 @@ export class Bands {
     // You brace yourself, so that saving somebody does not pull you over the edge as well.
     p.vx *= 0.3; p.vy *= 0.3;
     this.emit({ k: "yank", id, to });
+    if (saved.length) this.note({ k: "save", id, who: saved });
   }
 
-  private knock(id: string, dx: number, dy: number, knock: number, by: string): void {
+  /** Says whether it did anything. */
+  private knock(id: string, dx: number, dy: number, knock: number, by: string): boolean {
     const { sim } = this;
-    if (sim.time - (this.hitAt.get(id) ?? -99) < AGAIN || sim.state.players.get(id)!.shield > 0) return;
+    if (sim.time - (this.hitAt.get(id) ?? -99) < AGAIN || sim.state.players.get(id)!.shield > 0) return false;
     this.hitAt.set(id, sim.time);
     sim.push(id, dx, dy, knock, by);
+    return true;
   }
 
   /** Whoever is being yanked bowls over everybody in the way, and keeps going. */
   bowl(from: string, p: Player, to: string, q: Player): void {
-    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
-    this.knock(to, p.yankX * 0.8 + dx / d, p.yankY * 0.8 + dy / d, this.sim.mode.yankKnock, this.pulledBy.get(from) ?? from);
+    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, by = this.pulledBy.get(from) ?? from;
+    const hit = this.knock(to, p.yankX * 0.8 + dx / d, p.yankY * 0.8 + dy / d, this.sim.mode.yankKnock, by);
+    // Whoever is dragged along into the depth was not yanked by anybody.
+    if (hit && !this.doomed.has(from)) this.note({ k: "bowl", id: by, to });
   }
 
   step(): void {
