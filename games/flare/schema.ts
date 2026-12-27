@@ -53,6 +53,9 @@ export type Fx =
   | { k: "end" }
   | { k: "flare"; dir: number };
 
+/** Only for the achievements. `gate`: a fleet took a system of somebody else that it could not reach without a hypergate. */
+export type Note = { k: "gate"; at: number; by: number };
+
 /** What you are planning. Only you get to see it, until the round is over. */
 export interface Plan {
   serial: number; locked: boolean; canUndo: boolean; energy: number;
