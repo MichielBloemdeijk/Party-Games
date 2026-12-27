@@ -1,11 +1,11 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { volume } from "../../../core/client/audio.ts";
-import { TEAM_COLORS, colorOf } from "../../../core/client/character.ts";
-import { el, toast } from "../../../core/client/dom.ts";
+import { COLORS, TEAM_COLORS, colorOf } from "../../../core/client/character.ts";
+import { el, setText, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "./help.ts";
-import { Menu, type MenuContent } from "../../../core/client/menu.ts";
+import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, saved, startSound } from "../../../core/client/session.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
@@ -14,10 +14,10 @@ import { store } from "../library.ts";
 import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
 import { IDLE, Input, PREDICTED, SYNC, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
-import { LAVA } from "./hazard.ts";
 import { BreachHud } from "./hud.ts";
 import { rulesOf } from "./rules.ts";
-import { initTones, tone } from "./sounds.ts";
+import { SKINS, SKIN_CHOICES, dress, say as sayIn, skinOf } from "./skins.ts";
+import { initTones, setTones, tone } from "./sounds.ts";
 import { BreachView, type Known } from "./view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -25,7 +25,8 @@ banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<BreachState, Content>("breach"), { room, state, me } = session;
 const view = new BreachView(canvas);
-let content: Content | null = null, known: Known | null = null, last = performance.now();
+/** The settings as the skin of this match shows them, and as they are. The numbers are the same. */
+let content: Content | null = null, raw: Content | null = null, known: Known | null = null, last = performance.now();
 const self = () => state.players.get(me)!;
 const live = () => !menu.visible && state.phase !== "lobby" && !!self()?.inGame;
 const levelOf = () => content!.levels[state.level] ?? Object.values(content!.levels)[0];
@@ -33,8 +34,12 @@ const cellAt = (x: number, y: number) => (!known || x < 0 || y < 0 || x >= known
 const sees = (x: number, y: number) => cellAt(x, y) !== CELL.UNKNOWN;
 const nearMe = (x: number, y: number) => { const p = self(); return p ? Math.max(0, 1 - Math.hypot(p.x - x, p.y - y) / 18) : 0; };
 
+const say = (text: string) => (content ? sayIn(skinOf(content), text) : text), colors = () => SKINS[skinOf(content!)].colors;
+
 // ---------------------------------------------------------------- what the server tells
 
+// The server only knows the words of the dwarves. The core has just shown this one.
+room.onMessage("toast", (t: string) => { const now = say(t); if (now !== t) toast(now); });
 room.onMessage("cells", (m: CellsMessage) => {
   if ("all" in m) { known = { w: m.w, h: m.h, cells: Uint8Array.from(m.all) }; if (content) view.setMap(known, levelOf(), content); }
   else if (known) { m.at.forEach((i, n) => { known!.cells[i] = m.to[n]; }); view.changed(m.at); }
@@ -48,36 +53,36 @@ function show(f: Fx): void {
     case "gone": {
       view.fx.burst(place.x, 0.5, place.y, 14, colorAt(f.was), { speed: 3, up: 4, size: 0.2 });
       tone("gone", 0.5 * near);
-      const loot = content!.blocks[BLOCKS[f.was] ?? ""], got = loot ? MATERIALS.filter((m) => loot[m]).map((m) => `+${loot[m]} ${m === "gem" && loot[m] > 1 ? "gems" : m}`).join(" ") : "";
+      const loot = content!.blocks[BLOCKS[f.was] ?? ""], got = loot ? MATERIALS.filter((m) => loot[m]).map((m) => `+${loot[m]} ${say(m === "gem" && loot[m] > 1 ? "gems" : m)}`).join(" ") : "";
       if (got && f.id === me) { hud.float(view, place.x, place.y, got, loot.blockColor); tone("loot", 0.35); }
       break;
     }
-    case "built": view.fx.burst(place.x, 0.2, place.y, 8, "#b99a72", { speed: 2.5, up: 2 }); tone("built", 0.7 * near); break;
+    case "built": view.fx.burst(place.x, 0.2, place.y, 8, colors().dust, { speed: 2.5, up: 2 }); tone("built", 0.7 * near); break;
     case "bought": tone("bought", f.id === me ? 0.7 : 0.25); break;
     case "hit": view.hit(f.id); view.fx.burst(f.x, 0.6, f.y, 6, "#ff5a4a", { speed: 3, up: 3, size: 0.12 }); tone("hit", 0.7 * near); if (f.id === me) view.fx.shake(0.28); break;
-    case "clink": view.fx.burst(f.x, 0.6, f.y, 3, "#ffe9a8", { speed: 3, up: 3, size: 0.07, life: 0.25 }); tone("clink", 0.4 * near); break;
+    case "clink": view.fx.burst(f.x, 0.6, f.y, 3, colors().spark, { speed: 3, up: 3, size: 0.07, life: 0.25 }); tone("clink", 0.4 * near); break;
     case "twang": tone("twang", 0.45 * near); break;
-    case "boom": view.fx.flash(f.x, f.y, f.r, "#ffb347", 0.3); view.fx.burst(f.x, 0.4, f.y, 40, "#ff9a3c", { speed: 9, up: 7, size: 0.24 }); view.fx.shake(0.55 * near); tone("boom", near); break;
-    case "burn": view.fx.burst(f.x, 0.3, f.y, 9, LAVA.hot, { speed: 2, up: 5, size: 0.14 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) view.fx.shake(0.2); break;
+    case "boom": view.fx.flash(f.x, f.y, f.r, colors().boom[0], 0.3); view.fx.burst(f.x, 0.4, f.y, 40, colors().boom[1], { speed: 9, up: 7, size: 0.24 }); view.fx.shake(0.55 * near); tone("boom", near); break;
+    case "burn": view.fx.burst(f.x, 0.3, f.y, 9, SKINS[skinOf(content!)].hazard.hot, { speed: 2, up: 5, size: 0.14 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) view.fx.shake(0.2); break;
     case "quake":
       view.fx.shake(1); tone("quake", 1); hud.announce("Earthquake!", "New tunnels have opened");
-      if (known) for (const i of f.at) view.fx.burst(i % known.w + 0.5, 0.6, Math.floor(i / known.w) + 0.5, 8, "#9a8a78", { speed: 2.5, up: 5, size: 0.3, life: 0.9 });
+      if (known) for (const i of f.at) view.fx.burst(i % known.w + 0.5, 0.6, Math.floor(i / known.w) + 0.5, 8, colors().dust, { speed: 2.5, up: 5, size: 0.3, life: 0.9 });
       break;
     case "vein": hud.vein = { i: f.i, until: performance.now() + 12000 }; tone("vein", 0.8); hud.announce("Gems!", "A new vein has appeared. Look at your map"); break;
     case "ko": view.fx.burst(f.x, 0.5, f.y, 26, colorOf(state.players.get(f.id)), { speed: 5, up: 6, size: 0.2 }); tone("ko", 0.8 * near); break;
     case "alarm": tone("alarm", f.team === self()?.team ? 0.8 : 0.3); break;
     case "core": view.fx.shake(0.8); tone("core", 1); break;
-    case "knock": view.fx.burst(f.x, 1.5, f.y, 5, "#c9cfda", { speed: 1.5, up: 2, size: 0.12 }); tone("knock", Math.max(0.12, near) * 0.9); break;
+    case "knock": view.fx.burst(f.x, 1.5, f.y, 5, colors().knock, { speed: 1.5, up: 2, size: 0.12 }); tone("knock", Math.max(0.12, near) * 0.9); break;
     case "peek": peek = performance.now() + (Object.values(content!.goods).find((g) => g.kind === "peek")?.power ?? 5) * 1000; tone("peek", 0.7); break;
     case "open": {
       view.fx.shake(1);
       tone("open", 1);
-      const dust = (x: number, y: number) => view.fx.burst(x, 0.8, y, 14, "#69707f", { speed: 5, up: 7, size: 0.36, life: 0.9 });
+      const dust = (x: number, y: number) => view.fx.burst(x, 0.8, y, 14, colors().rubble, { speed: 5, up: 7, size: 0.36, life: 0.9 });
       if (known) for (let y = 0; y < known.h; y++) dust(known.w / 2, y + 0.5);
       if (known && teamsNow() > 2) for (let x = 0; x < known.w; x++) dust(x + 0.5, known.h / 2);
       break;
     }
-    case "cave": view.fx.shake(0.8); tone("cave", 1); toast("The cave is coming down. To the middle!"); break;
+    case "cave": view.fx.shake(0.8); tone("cave", 1); toast(say("The cave is coming down. To the middle!")); break;
   }
   hud.event(f, state, content!);
 }
@@ -129,32 +134,38 @@ startSound(initTones);
 
 /** What a mountain may look like. Every round digs a new one. */
 const teamsNow = () => Math.floor((content!.modes[state.mode] ?? Object.values(content!.modes)[0]).teams);
-const levelMap = (l: LevelDef, c: Content): SVGSVGElement => drawing(JSON.stringify([l, c.blocks, teamsNow()]), () => {
-  const cave = buildCave(l, rngFrom(3), teamsNow()), color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.WALL ? "#c9cfda" : k === CELL.FLOOR ? "#a08468" : k === CELL.HAZARD ? LAVA.map : k === CELL.IRON || k === CELL.GEM || k === CELL.STONE || k === CELL.WOOD ? c.blocks[BLOCKS[k]].blockColor : "");
-  return { viewBox: `0 0 ${cave.w} ${cave.h}`, svg: `<rect width="${cave.w}" height="${cave.h}" fill="${l.floorColor}"/>` + [...cave.cells].map((k, i) => (color(k) ? `<rect x="${i % cave.w}" y="${Math.floor(i / cave.w)}" width="1.05" height="1.05" fill="${color(k)}"/>` : "")).join("") };
+const levelMap = (l: LevelDef, c: Content): SVGSVGElement => drawing(JSON.stringify([l, c.blocks, teamsNow(), skinOf(c)]), () => {
+  const { colors: { map }, hazard } = SKINS[skinOf(c)];
+  const cave = buildCave(l, rngFrom(3), teamsNow()), color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.WALL ? map.wall : k === CELL.FLOOR ? map.floor : k === CELL.HAZARD ? hazard.map : k === CELL.IRON || k === CELL.GEM || k === CELL.STONE || k === CELL.WOOD ? c.blocks[BLOCKS[k]].blockColor : "");
+  return { viewBox: `0 0 ${cave.w} ${cave.h}`, svg: `<rect width="${cave.w}" height="${cave.h}" fill="${map.rock ?? l.floorColor}"/>` + [...cave.cells].map((k, i) => (color(k) ? `<rect x="${i % cave.w}" y="${Math.floor(i / cave.w)}" width="1.05" height="1.05" fill="${color(k)}"/>` : "")).join("") };
 });
 const help = new Help("breach");
 /** Settings that change how a clan works together. Like all settings of the match, only the host can change them. */
 interface Choice { title: string; note: () => string; now: () => unknown; options: [string, unknown][]; set: (v: unknown) => void }
 const main = (key: string) => (value: unknown) => room.send("content", { op: "set", group: "world", id: "main", key, value });
 const CHOICES: Choice[] = [
+  { title: "Skin", note: () => "How everything looks, sounds and is called. The rules stay the same.", now: () => skinOf(content!), options: SKIN_CHOICES, set: main("skin") },
   { title: "Clans", note: () => (teamsNow() > 2 ? "Everybody gets a corner of the mountain." : "Each clan gets half of the mountain."), now: teamsNow, options: [["2", 2], ["3", 3], ["4", 4]], set: (value) => room.send("content", { op: "set", group: "modes", id: state.mode, key: "teams", value }) },
   { title: "Materials", note: () => (content!.world.main.materials === "shared" ? "One pile for the whole clan." : "What you dig up is yours."), now: () => content!.world.main.materials, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("materials") },
   { title: "Gear", note: () => (content!.world.main.gear === "shared" ? "Forge something, and your whole clan gets it. It costs more in a bigger clan." : "What you forge is only for you."), now: () => content!.world.main.gear, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("gear") },
   { title: "Surprises", note: () => ({ both: "Before the wall falls, the ground may shake and gems may appear. The same for every clan.", quake: "Earthquakes open new tunnels before the wall falls.", vein: "Gem veins appear before the wall falls.", off: "Nothing happens before the wall falls." })[content!.world.main.events], now: () => content!.world.main.events, options: [["Both", "both"], ["Earthquakes", "quake"], ["Gem veins", "vein"], ["Off", "off"]], set: main("events") },
 ];
-const choices = CHOICES.map((c) => ({ c, note: el("p", { className: "note" }), buttons: c.options.map(([label, v]) => el("button", { onclick: () => c.set(v) }, label)) }));
+const choices = CHOICES.map((c) => ({ c, title: el("h2", {}, c.title), note: el("p", { className: "note" }), buttons: c.options.map(([label, v]) => el("button", { onclick: () => c.set(v) }, label)) }));
 function showChoices(may: boolean): void {
-  for (const { c, note, buttons } of choices) {
-    const now = c.now(), text = c.note();
+  for (const { c, title, note, buttons } of choices) {
+    const now = c.now(), text = say(c.note());
+    setText(title, say(c.title));
     if (note.textContent !== text) note.textContent = text;
     buttons.forEach((b, i) => { b.disabled = !may; b.classList.toggle("on", c.options[i][1] === now); });
   }
 }
 const hud = new BreachHud(() => { menu.open = true; }, help.button(), choose);
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} },
-  { game: "breach", points: "knockouts", classes: "Clan member", styles: ["modern"], map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow()], extra: [...choices.flatMap(({ c, note, buttons }) => [el("h2", {}, c.title), el("div", { className: "chips" }, ...buttons), note]), help.button()] });
-const admin = new Admin({ store, ...session.console, content: () => content! });
+const menuOptions: MenuOptions = { game: "breach", points: "knockouts", classes: "Clan member", styles: ["modern"], map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note]), help.button()] };
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, menuOptions);
+// In place of the character of the other games.
+const portrait = el("canvas", { className: "portrait" });
+document.querySelector("#menu .you")!.prepend(portrait);
+const admin = new Admin({ store, ...session.console, content: () => raw! });
 
 // ---------------------------------------------------------------- prediction
 
@@ -183,7 +194,7 @@ function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  if (!session.update(admin, { content: (c) => { content = c; view.zoom ||= c.view.main.zoom; view.shake = c.view.main.shake; if (known) view.setMap(known, levelOf(), c); }, phase: () => { building = null; } })) return;
+  if (!session.update(admin, { content: (c) => { raw = c; content = dress(c); document.body.dataset.skin = skinOf(c); setTones(skinOf(c)); menuOptions.classes = say("Clan member"); view.zoom ||= c.view.main.zoom; view.shake = c.view.main.shake; if (known) view.setMap(known, levelOf(), content); }, phase: () => { building = null; } })) return;
   const p = self();
   mine ??= predict.reconciler(p, { input, fields: PREDICTED, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt), smoothMs: 50, snap: 3 });
 
@@ -211,6 +222,7 @@ function frame(now: number): void {
   aimAt = view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
+  if (menu.visible) view.portrait(portrait, colorOf(p), COLORS[p.color % COLORS.length], now);
   view.setGhost(building && on ? { ...c, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null);
   view.update(state, me, pos, dt, at, lobby || now < peek || (!p.alive && !(state.cores[p.team] > 0)), sees);
   if (!lobby || menu.visible) hud.update(state, content!, me, known, view, pos, building, atForge(), sees, now);

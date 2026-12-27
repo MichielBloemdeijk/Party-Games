@@ -2,11 +2,10 @@ import * as THREE from "three";
 import { solid } from "../../../core/client/device.ts";
 import type { Effects } from "../../../core/client/effects.ts";
 import { CELL, isBuilt } from "../cave.ts";
+import type { Skin } from "./skins.ts";
 import type { Known } from "./view.ts";
 
-/** What a hazard looks like: what flows, its brightest veins, what drifts on it, its edge, and its colour on a small map. */
-export interface HazardLook { flow: string; hot: string; crust: string; edge: string; map: string; /** How often something jumps out of it. */ sparks: number }
-export const LAVA: HazardLook = { flow: "#ff5a0a", hot: "#ffd34a", crust: "#5a1408", edge: "#1c0f0c", map: "#f0400a", sparks: 1 };
+type HazardLook = Skin["hazard"];
 
 const vertex = "varying vec2 at; void main() { at = position.xz; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }";
 const fragment = `
@@ -38,12 +37,11 @@ export class Hazard {
   readonly obj: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private spots: number[] = [];
   private w = 0;
-  private look = LAVA;
-  constructor(look = LAVA) {
+  private look: HazardLook | null = null;
+  constructor() {
     const color = () => ({ value: new THREE.Color() });
     this.obj = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms: { cells: { value: null }, size: { value: new THREE.Vector2() }, time: { value: 0 }, flow: color(), hot: color(), crust: color(), edge: color() } }));
     this.obj.frustumCulled = this.obj.visible = false;
-    this.restyle(look);
   }
   restyle(look: HazardLook): void { this.look = look; for (const k of ["flow", "hot", "crust", "edge"] as const) this.obj.material.uniforms[k].value.set(look[k]); }
   /** The map changed. It also flows under the bridges. */
@@ -65,19 +63,21 @@ export class Hazard {
   }
   update(dt: number, fx: Effects, near: { x: number; y: number }): void {
     this.obj.material.uniforms.time.value += dt;
+    const look = this.look;
+    if (!look) return;
     // A few sparks, only where somebody looks.
     for (let n = 0; n < 4 && this.spots.length; n++) {
       const i = this.spots[Math.floor(Math.random() * this.spots.length)], x = i % this.w + Math.random(), y = Math.floor(i / this.w) + Math.random();
-      if (Math.random() < dt * 4 * this.look.sparks && Math.hypot(x - near.x, y - near.y) < 14) fx.burst(x, 0.1, y, 2, this.look.hot, { speed: 0.7, up: 3.5, size: 0.08, life: 0.6 });
+      if (Math.random() < dt * 4 * look.sparks && Math.hypot(x - near.x, y - near.y) < 14) fx.burst(x, 0.1, y, 2, look.hot, { speed: 0.7, up: 3.5, size: 0.08, life: 0.6 });
     }
   }
 }
 
 /** Planks over a hazard, from one side to the other, with the colour of the clan on the ropes. */
-export function bridge(to: THREE.Object3D, color: string, cells: Uint8Array, i: number, w: number): void {
+export function bridge(to: THREE.Object3D, color: string, planks: [string, string], cells: Uint8Array, i: number, w: number): void {
   const wet = (at: number) => Number(cells[at] === CELL.HAZARD), across = wet(i - 1) + wet(i + 1) > wet(i - w) + wet(i + w), g = new THREE.Group(), box = new THREE.BoxGeometry(1, 1, 1);
   const beam = (tint: string, at: [number, number, number], size: [number, number, number]) => { const m = new THREE.Mesh(box, solid({ color: tint, roughness: 0.85 })); m.position.set(...at); m.scale.set(...size); m.castShadow = m.receiveShadow = true; g.add(m); };
-  for (let n = 0; n < 4; n++) beam(n % 2 ? "#8a5c33" : "#a8763f", [-0.375 + n * 0.25, 0.07, 0], [0.21, 0.06, 0.96]);
+  for (let n = 0; n < 4; n++) beam(planks[n % 2], [-0.375 + n * 0.25, 0.07, 0], [0.21, 0.06, 0.96]);
   for (const s of [-1, 1]) beam(color, [0, 0.13, s * 0.44], [1, 0.07, 0.07]);
   if (across) g.rotation.y = Math.PI / 2;
   to.add(g);

@@ -1,5 +1,7 @@
 /* On top of core/client/style.css */
 :root { --bg: #17110df2; --line: #4d3b2c; --accent: #ffb347; }
+body[data-skin=penguins] { --bg: #0f2a3bf2; --line: #3c6a85; --accent: #ffb84a; --dim: #a9c4d4; }
+body[data-skin=astronauts] { --bg: #110f20f2; --line: #46406e; --accent: #7feaff; --dim: #a8a3c8; }
 html, body { background: #0b0806; }
 [hidden] { display: none !important; }
 #game { cursor: crosshair; }
@@ -39,6 +41,9 @@ html, body { background: #0b0806; }
 .plate i { display: block; width: 44px; height: 5px; margin: 1px auto 0; border-radius: 3px; background: #000a; overflow: hidden; }
 .plate i u { display: block; height: 100%; transform-origin: left; }
 .float { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 14px; white-space: nowrap; text-shadow: 0 1px 3px #000; }
+/* The character of the skin takes the place of the personal one, which this game doesn't use. */
+#menu .you > canvas:not(.portrait), #menu .skins { display: none; }
+#menu .portrait { border-radius: 8px; margin-bottom: 10px; }
 #menu .you > button { width: 100%; margin-top: 14px; }
 @media (max-width: 1420px) { #small { bottom: 84px; } #hud #feed { bottom: 200px; } }
 @media (max-width: 1200px) { #goods button { width: 74px; font-size: 11px; } #info div { display: none; } }

@@ -1,12 +1,13 @@
 import type { HelpPart } from "./help.ts";
 import type { BreachState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { say, skinOf } from "./skins.ts";
 
 const time = (s: number) => (s < 100 ? `${Math.round(s)} seconds` : `${Math.round(s / 30) / 2} minutes`);
-/** How to play, with the numbers of the settings. */
+/** How to play, with the numbers of the settings and the words of the skin. */
 export function rulesOf(c: Content, state: BreachState): HelpPart[] {
   const m = c.modes[state.mode] ?? Object.values(c.modes)[0], R = c.world.main, teams = Math.floor(m.teams), shared = R.materials === "shared", level = c.levels[state.level] ?? Object.values(c.levels)[0];
-  return [
+  const parts: HelpPart[] = [
     ["Before the wall falls", [
       `${["Two", "Three", "Four"][teams - 2]} clans, one mountain, and ${teams > 2 ? "walls" : "a wall"} in between. You have <b>${time(m.prepare)}</b> to get ready, and can't see what the others do.`,
       `<b>Dig</b> by holding the left mouse button. ${shared ? "Everything you find goes to the pile of your whole clan, so talk about who uses it." : "Everything you find is yours to spend."}`,
@@ -25,4 +26,5 @@ export function rulesOf(c: Content, state: BreachState): HelpPart[] {
     ]],
     ["Keys", ["<b>WASD</b> walk, <b>Space</b> dash, <b>left mouse button</b> dig and fight, <b>right mouse button</b> bow, <b>Q</b> bomb, <b>1 to 9</b> forge and build, <b>scroll</b> to zoom."]],
   ];
+  return parts.map(([title, items]) => [say(skinOf(c), title), items.map((t) => say(skinOf(c), t))]);
 }

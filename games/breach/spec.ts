@@ -14,11 +14,16 @@ export const isBuild = (k: Kind): k is Build => (BUILDS as readonly string[]).in
 export const MATERIALS = ["wood", "stone", "iron", "gem"] as const;
 export type Material = (typeof MATERIALS)[number];
 
+/** What a match looks and sounds like, and what everything is called. See client/skins.ts. */
+export const SKIN_IDS = ["dwarves", "penguins", "astronauts"] as const;
+export type SkinId = (typeof SKIN_IDS)[number];
+
 const cost = () => ({ wood: num(0, 0, 200), stone: num(0, 0, 200), iron: num(0, 0, 200), gem: num(0, 0, 200) });
 
 // Distances are in units (one block). Times are in seconds.
 export const SPEC = {
   world: {
+    skin: pick("dwarves", SKIN_IDS, "Who you are and where. Only changes looks, sounds and words"),
     materials: pick("shared", ["shared", "personal"], "Who can use what you dig up: your whole clan, or only you"),
     gear: pick("personal", ["personal", "shared"], "Whether a better pickaxe, sword, bow or armour is for you, or for your whole clan"),
     sharedPrice: num(0.5, 0, 2, "How much more shared gear costs for every other member of the clan"),
