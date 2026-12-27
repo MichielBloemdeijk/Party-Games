@@ -34,6 +34,8 @@ T console, Esc menu.
 | **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
 | **Too Slow** (`tooslow`) | Run at somebody for a high five. Or let go just before you meet so they fall over and your nose grows | Hold |
 
+**Rocket Night with Musical Statues.** On blue **Freeze**, release the stick or movement keys. You can still launch. When the rocket lights, steer into somebody, even while the music is off. On landing, freeze again if the blue sign returns. Green **Go** means you can run again.
+
 **Too Slow.** Follow the white arrow over your head. A gold ring marks a raised hand you can meet. Face each other and keep holding to score together. Running earns more than standing still. Release just before contact to fool them. If nobody falls for it and someone is close, you lose points. The gloves show who pulled back and how many points each of you gained or lost. Find another partner while the same pair waits five seconds to score again.
 
 **Cheers.** Get closest to a barrel to fill up. Running or getting shoved spills some. Cheers splits the contents of your glass and the nearest open glass equally. A gold rim marks that glass and the sign shows what you would get. If you start the clink, you have to wait three seconds to refill or clink again. With three seconds left, Push becomes Cover. Tap it to guarantee 85% of your glass’s value. You can still move, but you can’t spill, fill or share until the toast. Leave it open to risk the full amount. The sixth toast pays double.

@@ -35,6 +35,21 @@ body.touch .plate { font-size: 11px; }
   #order { grid-template-rows: repeat(4, auto); font-size: 15px; }
 }
 
+/* Keep the roof clear. Lighting the rocket switches the stick from running to steering. */
+body:has(#banner.rocket) #statues, #banner.steering { top: max(16px, 5%); }
+body:has(#statues:not([hidden])) #banner.rocket:not(.steering) small,
+body:has(#banner.steering) #statues { display: none; }
+body.stopped:has(#banner.rocket) .stick i { background: #87e4ff; }
+body.stopped:has(#banner.rocket) .stick i::before { content: ""; width: 6px; height: 22px; border: solid #131931; border-width: 0 6px; }
+body.stopped:has(#banner.rocket) #keys span:nth-child(2) { color: #87ffc1; }
+body.stopped:has(#banner.rocket) .act.two { box-shadow: 0 0 0 4px #87ffc1; }
+#banner.steering small:not(:empty) { background: #87ffc1; color: #131931; text-shadow: none; font-weight: 850; font-size: clamp(19px, 3.6vmin, 27px); border: 2px solid #131931; border-radius: 14px; padding: 6px 16px; box-shadow: 0 4px #131931; }
+body:has(#banner.steering) .stick { border-color: #87ffc1; opacity: 1; }
+body:has(#banner.steering) .stick i { background: #87ffc1; }
+@media (max-width: 560px) and (min-height: 521px) {
+  body:has(#banner.rocket) #statues, #banner.steering { top: 96px; }
+}
+
 /* Only the person steering the ghost needs a permanent marker. */
 body.in-menu #ghost { display: none; }
 #ghost { position: absolute; left: 0; top: 0; pointer-events: none; }
