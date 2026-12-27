@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { playerId } from "../core/server/player.ts";
-import { afterAll, afterEach, beforeAll, expect, test } from "vitest";
+import { WorkerHost } from "../core/server/worker-host.ts";
+import { afterAll, afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
 
 const PORT = 5900 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-"));
 let server: ChildProcess;
@@ -49,6 +50,22 @@ test("one game restarts while people play on in another", async () => {
   const again = await join_("flare");
   expect(again.closed()).toBe(false);
 }, 40000);
+
+// Windows always ends a process by force.
+test.skipIf(process.platform === "win32")("a game that hangs is ended when it has to restart or stop", async () => {
+  const host = new WorkerHost("crumble", () => {}), pid = () => (host as any).child.pid as number;
+  const gone = (id: number) => { try { process.kill(id, 0); return false; } catch { return true; } };
+  onTestFinished(() => host.kill());
+  await host.start();
+  const first = pid();
+  process.kill(first, "SIGSTOP");
+  await host.restart();
+  expect([gone(first), Object.keys(await host.info())]).toEqual([true, ["crumble"]]);
+  const second = pid();
+  process.kill(second, "SIGSTOP");
+  await host.stop();
+  expect(gone(second)).toBe(true);
+}, 30_000);
 
 test("changing the rules of a game restarts only that game", async () => {
   const crumble = await join_("crumble"), flare = await join_("flare"), file = "games/flare/rules.ts";

@@ -12,12 +12,18 @@ const freePort = () => new Promise<number>((done) => {
   probe.listen(0, "127.0.0.1", () => { const { port } = probe.address() as { port: number }; probe.close(() => done(port)); });
 });
 
+/** A game that hangs does not hear that it has to stop, so after this many ms it is ended by force. */
+const PATIENCE = 3000;
+
 /** One game in its own process: it can crash or restart while the other games go on. */
 export class WorkerHost {
   readonly id: string;
   private child: ChildProcess | null = null;
+  /** The newest process, also while it is being stopped. */
+  private running: ChildProcess | null = null;
   private port = 0;
   private ready = false;
+  private stopped = false;
   private starting: Promise<void> | null = null;
   private onReport: (r: Report) => void;
   constructor(id: string, onReport: (r: Report) => void) { this.id = id; this.onReport = onReport; }
@@ -28,7 +34,7 @@ export class WorkerHost {
   }
   private async run(): Promise<void> {
     this.port = await freePort();
-    const child = this.child = fork(join(import.meta.dirname, "worker.ts"), [], {
+    const child = this.child = this.running = fork(join(import.meta.dirname, "worker.ts"), [], {
       cwd: ROOT, execArgv: ["--import", "tsx"], env: { ...process.env, GAMES: this.id, WORKER_PORT: String(this.port) },
     });
     await new Promise<void>((done) => {
@@ -43,7 +49,7 @@ export class WorkerHost {
         this.ready = false;
         this.child = null;
         console.log(`  ${this.id} stopped unexpectedly (${code}). Starting it again…`);
-        setTimeout(() => { if (!this.child) void this.start(); }, 2000);
+        setTimeout(() => { if (!this.child && !this.stopped) void this.start(); }, 2000);
       });
     });
   }
@@ -52,8 +58,24 @@ export class WorkerHost {
     const old = this.child;
     this.child = null;
     this.ready = false;
-    if (old && old.exitCode === null) await new Promise((done) => { old.once("exit", done); old.kill(); });
+    if (old) await this.end(old);
     await this.start();
+  }
+  private async end(child: ChildProcess): Promise<void> {
+    if (child.exitCode !== null || child.signalCode !== null) return;
+    const force = setTimeout(() => child.kill("SIGKILL"), PATIENCE);
+    await new Promise((done) => { child.once("exit", done); child.kill(); });
+    clearTimeout(force);
+  }
+  /** Ends the game at once, for when this process itself is about to end. */
+  kill(): void { this.running?.kill("SIGKILL"); }
+  /** Stops the game for good. */
+  async stop(): Promise<void> {
+    const old = this.child;
+    this.stopped = true;
+    this.child = null;
+    this.ready = false;
+    if (old) await this.end(old);
   }
 
   async info(): Promise<Record<string, GameInfo>> {

@@ -119,6 +119,14 @@ if (serving) {
   for (const dir of ["core/shared", "core/server"]) onChange(join(ROOT, dir), false, () => games.forEach(restart));
 }
 
+// Ctrl+C, or closing the window. The second time does not wait for games that are still busy.
+let stopping = false;
+for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, async () => {
+  if (!stopping) { stopping = true; await Promise.all([...hosts.values()].map((h) => h.stop())); }
+  process.exit();
+});
+process.on("exit", () => { for (const h of hosts.values()) h.kill(); });
+
 await Promise.all([...hosts.values()].map((h) => h.start()));
 await new Promise<void>((done, fail) => { server.once("error", fail); server.listen(port, done); });
 if (serving) {
