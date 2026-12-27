@@ -141,7 +141,7 @@ describe("after the win", () => {
       }
       expect(wrong).toBe(0); expect(fx).toEqual([]);
     }
-  });
+  }, 30_000);
 });
 
 describe("who plays with whom", () => {

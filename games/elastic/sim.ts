@@ -57,6 +57,8 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   solidAt(x: number, y: number): boolean { const i = tileAt(x, y); return i >= 0 && this.state.tiles[i] !== TILE.GONE; }
   /** Is there floor here that will also stay for a while? */
   safeAt(x: number, y: number): boolean { const i = tileAt(x, y); return i >= 0 && this.state.tiles[i] < TILE.FALLING; }
+  /** How far a hole in the middle of the level reaches, with floor all around it. 0 without one. */
+  get hole(): number { return this.crumble.hole; }
   /** Can it be hit, pushed and targeted? */
   active(p: Player): boolean { return holds(p); }
 

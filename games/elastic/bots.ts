@@ -1,5 +1,5 @@
 import { HEX_FLOOR, TILE } from "../../core/shared/floor.ts";
-import { hanging, knotOf, tied } from "./group.ts";
+import { hanging, knotOf, tied, type Point } from "./group.ts";
 import type { Command, Player } from "./schema.ts";
 import type { ElasticSim } from "./sim.ts";
 
@@ -16,6 +16,19 @@ export function botThink(sim: ElasticSim, id: string, p: Player, b: Brain, dt: n
   return { mx: b.mx, my: b.my, aim: b.aim, yank: b.yank };
 }
 
+/** Does the straight way from a to b go over the hole in the middle? */
+function across(hole: number, a: Point, b: Point): boolean {
+  const dx = b.x - a.x, dy = b.y - a.y, k = Math.max(0, Math.min(1, -(a.x * dx + a.y * dy) / (dx * dx + dy * dy || 1)));
+  return hole > 0 && Math.hypot(a.x + dx * k, a.y + dy * k) < hole;
+}
+/** How far it is to walk, around the hole. */
+function walkTo(hole: number, a: Point, b: Point): number {
+  const straight = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!across(hole, a, b)) return straight;
+  const turn = Math.abs(Math.atan2(a.x * b.y - a.y * b.x, a.x * b.x + a.y * b.y));
+  return Math.max(straight, (turn * (Math.hypot(a.x, a.y) + Math.hypot(b.x, b.y))) / 2);
+}
+
 function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): void {
   b.next -= dt;
   const safe = (x: number, y: number) => sim.safeAt(x, y), vx = p.mx + p.vx, vy = p.my + p.vy, drifting = !safe(p.x + vx * 0.15, p.y + vy * 0.15);
@@ -25,7 +38,7 @@ function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): v
   let q = mate?.[1];
   if (b.next > 0 && !drifting && !saving) return;
 
-  const B = sim.content.bots.main, { mode } = sim;
+  const B = sim.content.bots.main, { mode, hole } = sim;
   b.next = B.reaction * (0.6 + sim.rng() * 0.5);
   b.yank = false;
   b.mx = b.my = 0;
@@ -73,7 +86,7 @@ function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): v
   let t: Player | null = null, best = Infinity;
   for (const [other, o] of sim.state.players) {
     if (!sim.active(o) || o.shield > 0 || sim.sameTeam(p, o)) continue;
-    const near = three ? 1.7 * Math.hypot(o.x - knot.x, o.y - knot.y) : Math.hypot(o.x - p.x, o.y - p.y) + (q ? 0.7 * Math.hypot(o.x - q.x, o.y - q.y) : 0);
+    const near = three ? 1.7 * walkTo(hole, knot, o) : walkTo(hole, p, o) + (q ? 0.7 * walkTo(hole, q, o) : 0);
     const v = near - 0.4 * Math.hypot(o.x, o.y) - (sim.bands.mates(other).some(([, m]) => hanging(m)) ? 7 * B.tactics : 0);
     if (v < best) { best = v; t = o; }
   }
@@ -117,6 +130,15 @@ function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): v
   for (const [, m] of mates) if (!m.bot) {
     const dx = x - m.x, dy = y - m.y, d = Math.hypot(dx, dy), most = mode.bandLength + 1;
     if (d > most) { x = m.x + (dx / d) * most; y = m.y + (dy / d) * most; }
+  }
+  if (hole) {
+    // Not a place over the hole, and not straight across it, but around it by the shortest side.
+    const far = Math.hypot(x, y) || 1, edge = hole + 0.9;
+    if (far < edge) { x *= edge / far; y *= edge / far; }
+    if (across(hole, p, { x, y })) {
+      const at = Math.atan2(p.y, p.x) + Math.sign(p.x * y - p.y * x || 1) * 0.5, wide = Math.max(edge + 0.4, Math.hypot(p.x, p.y));
+      x = Math.cos(at) * wide; y = Math.sin(at) * wide;
+    }
   }
   const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy) || 1, go = Math.min(1, d / 0.8);
   // Don't lean on the band while walking somewhere together.
