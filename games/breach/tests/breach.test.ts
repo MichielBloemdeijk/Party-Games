@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { BLOCKS, CELL, buildCave, built, passable, teamOf } from "../cave.ts";
+import { BLOCKS, CELL, buildCave, built, freeWay, passable, teamOf } from "../cave.ts";
 import { rulesOf } from "../client/rules.ts";
 import { defaultContent } from "../library.ts";
 import { IDLE, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
@@ -264,4 +264,11 @@ test("whoever comes back in the same round still has their gear, and in the next
   sim.removePlayer("ann");
   sim.startMatch();
   expect(sim.addPlayer("ann", "ann")).toMatchObject({ pick: 1, bow: 0, gem: 0 });
+});
+
+test("a shot gets as far as the first thing that stops it", () => {
+  const wall = (x: number) => x >= 5;
+  expect(freeWay(1, 1, 0, 9, wall)).toBeCloseTo(4, 0);
+  expect(freeWay(1, 1, 0, 3, wall)).toBe(3);
+  expect(freeWay(1, 1, Math.PI, 9, wall)).toBe(9);
 });

@@ -15,6 +15,11 @@ export function passable(c: number, team: number): boolean {
   const t = teamOf(c), what = c & 15;
   return t > 0 && (what === BUILT.spikes || what === BUILT.bridge || (t === team && what !== BUILT.forge && what !== BUILT.core));
 }
+/** How far a shot gets before something stops it, and never further than `far`. */
+export function freeWay(x: number, y: number, angle: number, far: number, stops: (x: number, y: number) => boolean): number {
+  for (let d = 0; d < far; d += 0.1) if (stops(x + Math.cos(angle) * d, y + Math.sin(angle) * d)) return d;
+  return far;
+}
 
 export interface Spot { x: number; y: number }
 export interface Cave {

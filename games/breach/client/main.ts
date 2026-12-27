@@ -9,7 +9,7 @@ import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/m
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, saved, startSound } from "../../../core/client/session.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { BLOCKS, CELL, buildCave, passable, teamOf } from "../cave.ts";
+import { BLOCKS, CELL, buildCave, freeWay, passable, teamOf } from "../cave.ts";
 import { store } from "../library.ts";
 import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
 import { IDLE, Input, PREDICTED, SYNC, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
@@ -33,6 +33,11 @@ const live = () => !menu.visible && state.phase !== "lobby" && !!self()?.inGame;
 const levelOf = () => content!.levels[state.level] ?? Object.values(content!.levels)[0];
 const cellAt = (x: number, y: number) => (!known || x < 0 || y < 0 || x >= known.w || y >= known.h ? CELL.BEDROCK : known.cells[Math.floor(y) * known.w + Math.floor(x)]);
 const sees = (x: number, y: number) => cellAt(x, y) !== CELL.UNKNOWN;
+/** What stops an arrow of yours, and what stops a bomb. */
+const STOPS = {
+  shoot: (x: number, y: number) => !passable(cellAt(x, y), self().team),
+  bomb: (x: number, y: number) => ([CELL.WALL, CELL.BEDROCK] as number[]).includes(cellAt(x, y)),
+};
 const nearMe = (x: number, y: number) => { const p = self(); return p ? Math.max(0, 1 - Math.hypot(p.x - x, p.y - y) / 18) : 0; };
 
 const say = (text: string) => (content ? sayIn(skinOf(content), text) : text), colors = () => SKINS[skinOf(content!)].colors;
@@ -227,12 +232,16 @@ function frame(now: number): void {
   if (!known) return;
   const at = pos(p), lobby = state.phase === "lobby" || !p.inGame;
   const R = content!.world.main, enemies = [...state.players.values()].filter((e) => e.inGame && e.alive && e.team !== p.team).map(pos).filter((e) => sees(e.x, e.y)).map((e) => ({ x: e.x - at.x, y: e.y - at.y }));
-  const to = touch.update({ enemies, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on);
+  const reaches = (what: "shoot" | "bomb", far: number) => enemies.filter((e) => { const d = Math.hypot(e.x, e.y); return d <= far && freeWay(at.x, at.y, Math.atan2(e.y, e.x), d, STOPS[what]) >= d; });
+  const targets = { shoot: reaches("shoot", R.arrowRange), bomb: reaches("bomb", R.bombThrow) };
+  const to = touch.update({ enemies, targets, flying: R.arrowRange, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on);
   aimAt = touch.active ? { x: at.x + to.x, y: at.y + to.y } : view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
   if (menu.visible) view.portrait(portrait, colorOf(p), COLORS[p.color % COLORS.length], now);
   view.setGhost(building && on ? { ...c, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null);
+  const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
+  view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   view.update(state, me, pos, dt, at, lobby || now < peek || (!p.alive && !(state.cores[p.team] > 0)), sees);
   if (!lobby || menu.visible) hud.update(state, content!, me, known, view, pos, building, atForge(), sees, now);
   // The last seconds before the wall falls
