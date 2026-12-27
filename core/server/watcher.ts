@@ -5,8 +5,8 @@ import type { Store } from "../shared/store.ts";
 import { isPlayerId } from "./player.ts";
 
 /**
- * Notices achievements in one game. What people do in a round is handed over when that round is over, and a round
- * that is stopped gives nothing. Only somebody who earns something new gets it at once, unless that would give a secret away.
+ * Notices achievements in one game. What people do in a round is handed over when that round is over. Of a round that is
+ * stopped, only what has to be done many times still counts. Somebody who earns something new gets it at once, unless that would give a secret away.
  */
 export class Watcher {
   private list: Map<string, Achievement>;
@@ -25,8 +25,9 @@ export class Watcher {
   private normal: Record<string, Record<string, Record<string, unknown>>>;
   constructor(list: Achievements, store: Store<any>) { this.list = new Map(Object.entries(list)); this.normal = store.defaultContent(); }
 
-  start(sim: Game<any>): void {
-    this.round.clear();
+  /** A round starts. Returns what still counts of the one before, if that was stopped. */
+  start(sim: Game<any>): Progress[] {
+    const left = this.stop();
     if (this.match !== sim.matchId) {
       this.match = sim.matchId;
       this.memos.clear();
@@ -34,6 +35,7 @@ export class Watcher {
       this.there = new Set([...sim.state.players].filter(([, p]) => p.inGame).map(([id]) => id));
     }
     this.check(sim);
+    return left;
   }
   /** Call after changing settings. Putting one back does not help until the next match. */
   check(sim: Game<any>): void {
@@ -64,10 +66,25 @@ export class Watcher {
   }
   /** The round is over: what everybody did in it. */
   end(): Progress[] {
-    const all = [...this.round.values()].filter((p) => !this.spoiled.has(p.id));
+    return this.take(() => true);
+  }
+  /** The round was stopped: only what has to be done many times still counts. */
+  stop(): Progress[] {
+    const all = this.take((p) => p.goal > 1);
     this.round.clear();
-    for (const p of all) this.stand(p);
     return all;
+  }
+  /** The round goes on: what has to be done many times, as far as nobody learns anything new from it. */
+  soFar(): Progress[] {
+    return this.take((p) => p.goal > 1 && !this.list.get(p.id)?.late && this.standings.has(p.player));
+  }
+  /** Hands these over, so they never count twice. */
+  private take(which: (p: Progress) => boolean): Progress[] {
+    const all = [...this.round].filter(([, p]) => which(p));
+    for (const [key] of all) this.round.delete(key);
+    const good = all.map(([, p]) => p).filter((p) => !this.spoiled.has(p.id));
+    for (const p of good) this.stand(p);
+    return good;
   }
   /** Adds this to what we know. */
   private stand({ player, id, times, goal }: Progress): void {

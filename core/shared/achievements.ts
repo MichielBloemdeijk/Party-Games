@@ -13,7 +13,7 @@ export interface Achievement<S = any, F extends { k: string } = any> {
   name: string;
   /** What you have to do. */
   about: string;
-  /** How often, over all matches together. Normally once is enough. */
+  /** How often, over all matches together. Normally once is enough. This also counts in Practice and in a round that is stopped. */
   goal?: number;
   /** Settings that would make it far too easy. If one of these is not the built-in value at any moment in a match, this achievement can't be earned in that match. */
   spoiledBy?: readonly Setting<S>[];

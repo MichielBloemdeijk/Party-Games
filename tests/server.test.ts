@@ -99,7 +99,7 @@ async function round() {
   room.sim.setBots(0); room.sim.setMode("laststanding"); room.sim.content.modes.laststanding.countdown = 0; room.sim.startMatch();
   await wait(100);
   const emit = (f: object) => room.sim.emit(f), id = playerId("ann");
-  return { room, got, said, leap: async () => { emit({ k: "dash", id, a: 0 }); emit({ k: "fall", id, by: "" }); await wait(100); }, end: async () => { room.state.players.get(id).alive = false; await wait(150); }, count: () => history.listing(id, { crumble: [{ id: "leap", title: "", about: "", goal: 1 }] }).crumble[0].times };
+  return { room, got, said, leap: async () => { emit({ k: "dash", id, a: 0 }); emit({ k: "fall", id, by: "" }); await wait(100); }, end: async () => { room.state.players.get(id).alive = false; await wait(150); }, count: (what = "leap") => history.listing(id, { crumble: [{ id: what, title: "", about: "", goal: 1 }] }).crumble[0].times };
 }
 
 test("only you see at once what you earned, everybody sees it after the round", async () => {
@@ -117,6 +117,25 @@ test("what you saw stays yours when the host stops the round", async () => {
   expect([got.bob, count()]).toEqual([[], 1]);
 });
 
+test("every fall counts, also when the round is stopped or everybody leaves", async () => {
+  const { room, leap, end, count } = await round();
+  await leap(); room.sim.startMatch(); await wait(100);
+  expect(count("gravity")).toBe(1);
+  await leap(); room.sim.toLobby(); await wait(100);
+  expect(count("gravity")).toBe(2);
+  room.sim.startMatch(); await leap(); await end();
+  expect(count("gravity")).toBe(3);
+  // Practice never ends, so falls are saved on the way, also when nobody is left.
+  room.sim.setMode("practice"); await leap();
+  for (const c of [...room.clients]) c.leave();
+  await wait(5500);
+  expect([room.clients.length, room.state.phase, count("gravity")]).toEqual([0, "playing", 4]);
+  // And when the game itself stops.
+  await leap(); expect(count("gravity")).toBe(4);
+  await room.disconnect(); await wait(100);
+  expect(count("gravity")).toBe(5);
+}, 20_000);
+
 test("a game with a secret shows, sends and stores nothing before the round is over", async () => {
   crumble.quiet = true;
   onTestFinished(() => { delete crumble.quiet; });
@@ -126,6 +145,18 @@ test("a game with a secret shows, sends and stores nothing before the round is o
   await end();
   expect([got.ann, got.bob, count()]).toEqual([[["ann: Look before you leap"]], [["ann: Look before you leap"]], 1]);
 });
+
+test("in a game with a secret, falls wait until the round is over or stopped, also when somebody leaves", async () => {
+  crumble.quiet = true;
+  onTestFinished(() => { delete crumble.quiet; });
+  const { room, said, leap, count } = await round();
+  // Here somebody who leaves does not end the round.
+  room.sim.setMode("practice"); await leap();
+  room.drop(playerId("ann")); await wait(5500);
+  expect([said.includes("progress"), count("gravity")]).toEqual([false, 0]);
+  room.sim.toLobby(); await wait(100);
+  expect(count("gravity")).toBe(1);
+}, 20_000);
 
 test("both games run side by side, each with its own lobby and host", async () => {
   const crumble = await server.createRoom("crumble", {}), splat = await server.createRoom("splat", {});

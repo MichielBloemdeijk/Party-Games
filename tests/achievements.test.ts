@@ -54,7 +54,8 @@ function match(list: Achievements) {
   sim = crumble.create({ content: store.defaultContent(), rng: rngFrom(1), emit: () => {}, tell: () => {} });
   const given: string[][] = [];
   sim.onResult = (r: any) => watcher.result(r, sim);
-  sim.onRound = (now: string) => { if (now === "start") watcher.start(sim); else given.push(watcher.end().map((p) => `${p.name} ${p.id} ${p.times}`).sort()); };
+  const give = (list: Progress[]) => { given.push(list.map((p) => `${p.name} ${p.id} ${p.times}`).sort()); };
+  sim.onRound = (now: string) => { if (now === "end") return give(watcher.end()); const left = watcher.start(sim); if (left.length) give(left); };
   sim.setBots(0);
   sim.addPlayer(ann, "Ann"); sim.addPlayer(bob, "Bob"); sim.addPlayer("bot1", "Pip", true);
   for (const m of Object.values(sim.content.modes) as any[]) m.countdown = 0;
@@ -70,7 +71,7 @@ const wave: Achievements = {
   win: { name: "Win", about: "Win a match", result: (me) => me.place === 1 },
 };
 
-test("achievements come when the round is over, only for people, and never for a round that was stopped", () => {
+test("achievements come when the round is over, only for people, and once is not enough in a round that was stopped", () => {
   const { sim, given, win, next, see } = match(wave);
   see({ k: "wave", id: ann }); see({ k: "wave", id: ann }); see({ k: "wave", id: "bot1" }); see({ k: "wave", id: "x7Gh2" }); see({ k: "other", id: bob });
   expect(given).toEqual([]);
@@ -83,6 +84,28 @@ test("achievements come when the round is over, only for people, and never for a
   sim.toLobby(); sim.startMatch();
   win(ann); next(); win(ann);
   expect(given).toEqual([["Ann wave 2"], [], ["Ann win 1"]]);
+});
+
+const five: Achievements = { five: { name: "Five", about: "Wave five times", goal: 5, spoiledBy: ["world.ghostPush"], on: { wave: (f: any) => f.id } } };
+
+test("what has to be done many times also counts in a round that is stopped, and never twice", () => {
+  const { sim, watcher, given, win, see } = match({ ...wave, ...five }), waves = (n: number) => { for (let i = 0; i < n; i++) see({ k: "wave", id: ann }); };
+  // A new match in the middle of a round, and then by way of the lobby.
+  waves(2); sim.startMatch();
+  waves(1); sim.toLobby(); waves(1); sim.startMatch();
+  expect(given).toEqual([["Ann five 2"], ["Ann five 1"]]);
+  // Saved on the way as soon as it is known how far she is, and the end only gives the rest.
+  waves(1);
+  expect(watcher.soFar()).toEqual([]);
+  watcher.know(ann, {});
+  expect([watcher.soFar(), watcher.soFar()]).toMatchObject([[{ id: "five", times: 1 }], []]);
+  waves(3); win(ann);
+  expect(given[2]).toEqual(["Ann five 3", "Ann wave 4"]);
+  // Not with a setting that spoils it, also when the next match has the normal one.
+  sim.startMatch();
+  sim.content.world.main.ghostPush = 9; watcher.check(sim); waves(2);
+  sim.content.world.main.ghostPush = 1; sim.startMatch();
+  expect(given).toHaveLength(3);
 });
 
 test("whoever joins late does not get the match, whoever leaves keeps what they did", () => {
