@@ -68,7 +68,8 @@ export type Fx =
   | { k: "out"; id: string; by: string; x: number; y: number; how: "up" | "down" | "poof" | "away"; a: number; left: number }
   | { k: "hit"; id: string; x: number; y: number; a: number; power: number }
   | { k: "boom"; x: number; y: number; r: number }
-  | { k: "dash" | "boo" | "back"; id: string; x: number; y: number }
+  | { k: "boo"; id: string; x: number; y: number; targets: string[] }
+  | { k: "dash" | "back"; id: string; x: number; y: number }
   /** A short text that floats up from a spot. */
   | { k: "say"; x: number; y: number; text: string; good: boolean; id: string }
   /** Anything special of one minigame. */

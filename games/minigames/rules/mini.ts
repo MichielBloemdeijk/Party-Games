@@ -10,6 +10,11 @@ export type Seen = Pick<PartyState, "r" | "beat" | "clock" | "phase" | "timer" |
 export interface Moves { step: Step; ground(s: Seen, c: Content): Omit<Ground, "world" | "frozen"> }
 export const WALK: Moves = { step: walk, ground: (s) => ({ r: s.r, edge: "wall" }) };
 
+/** The same reach for the ghost's aiming circle and the actual push. */
+export function inReach(from: Pick<Player, "x" | "y">, q: Player, range: number): boolean {
+  return q.inGame && q.alive && q.shield <= 0 && Math.hypot(q.x - from.x, q.y - from.y) < range;
+}
+
 /** The rules of one minigame. A new one is made for every round. */
 export abstract class Mini {
   readonly sim: PartySim;
