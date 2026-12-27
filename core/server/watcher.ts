@@ -1,0 +1,83 @@
+import type { Achievement, Achievements, Memo, Progress } from "../shared/achievements.ts";
+import type { Game } from "../shared/game.ts";
+import type { MatchResult } from "../shared/result.ts";
+import type { Store } from "../shared/store.ts";
+import { isPlayerId } from "./player.ts";
+
+/**
+ * Notices achievements in one game. What people do in a round is only handed over when that round is over:
+ * nothing may show earlier, because in some games it would give a secret away. A round that is stopped gives nothing.
+ */
+export class Watcher {
+  private list: Map<string, Achievement>;
+  private memos = new Map<string, Memo>();
+  private round = new Map<string, Progress>();
+  private match = -1;
+  /** Who was there when the match started. */
+  private there = new Set<string>();
+  /** Achievements that can't be earned in this match, because of a setting. */
+  private spoiled = new Set<string>();
+  /** The built-in settings. */
+  private normal: Record<string, Record<string, Record<string, unknown>>>;
+  constructor(list: Achievements, store: Store<any>) { this.list = new Map(Object.entries(list)); this.normal = store.defaultContent(); }
+
+  start(sim: Game<any>): void {
+    this.round.clear();
+    if (this.match !== sim.matchId) {
+      this.match = sim.matchId;
+      this.memos.clear();
+      this.spoiled.clear();
+      this.there = new Set([...sim.state.players].filter(([, p]) => p.inGame).map(([id]) => id));
+    }
+    this.check(sim);
+  }
+  /** Call after changing settings. Putting one back does not help until the next match. */
+  check(sim: Game<any>): void {
+    // Only the mode and level that are being played matter.
+    const playing: Record<string, string> = { modes: sim.state.mode, levels: sim.state.level };
+    const changed = (setting: string) => {
+      const [group, key] = setting.split(".");
+      // Whatever people made themselves has nothing to compare it with, so it counts as normal.
+      return Object.entries(this.normal[group]).some(([id, e]) => id === (playing[group] ?? id) && sim.content[group][id][key] !== e[key]);
+    };
+    for (const [id, a] of this.list) if (a.spoiledBy?.some(changed)) this.spoiled.add(id);
+  }
+  /** Something happened. */
+  see(f: { k: string }, sim: Game<any>): void {
+    if (sim.state.phase !== "playing") return;
+    for (const [id, a] of this.list) {
+      const on = a.on?.[f.k];
+      if (on) this.attempt(id, () => { for (const player of [on(f, sim, this.memo(id)) || []].flat()) this.add(id, a, player, sim); });
+    }
+  }
+  /** Somebody won the match. */
+  result(r: MatchResult, sim: Game<any>): void {
+    for (const [id, a] of this.list) if (a.result) this.attempt(id, () => {
+      for (const p of r.players) if (this.there.has(p.id) && a.result!(p, r, sim, this.memo(id))) this.add(id, a, p.id, sim);
+    });
+  }
+  /** The round is over: what everybody did in it. */
+  end(): Progress[] {
+    const all = [...this.round.values()].filter((p) => !this.spoiled.has(p.id));
+    this.round.clear();
+    return all;
+  }
+
+  private memo(id: string): Memo {
+    let m = this.memos.get(id);
+    if (!m) this.memos.set(id, m = new Map());
+    return m;
+  }
+  /** Bots and people without a code earn nothing. */
+  private add(id: string, a: Achievement, player: string, sim: Game<any>): void {
+    if (!isPlayerId(player)) return;
+    const key = `${player} ${id}`, before = this.round.get(key), p = sim.state.players.get(player);
+    if (before) before.times++;
+    else this.round.set(key, { player, name: p?.name ?? "Player", color: p?.color ?? 0, id, times: 1, goal: a.goal ?? 1 });
+  }
+  /** A mistake in an achievement must never stop a game, so that one is switched off. */
+  private attempt(id: string, act: () => void): void {
+    try { act(); }
+    catch (e) { this.list.delete(id); console.warn(`  Achievement "${id}" does not work and is off until the game restarts`, e); }
+  }
+}

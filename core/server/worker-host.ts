@@ -4,7 +4,7 @@ import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import type { Duplex } from "node:stream";
 import type { GameInfo } from "../shared/game.ts";
-import type { Report } from "../shared/result.ts";
+import type { News, Report } from "../shared/result.ts";
 import { ROOT } from "./games.ts";
 
 const freePort = () => new Promise<number>((done) => {
@@ -27,8 +27,9 @@ export class WorkerHost {
   private ready = false;
   private stopped = false;
   private starting: Promise<void> | null = null;
-  private onReport: (r: Report) => void;
-  constructor(id: string, onReport: (r: Report) => void) { this.id = id; this.onReport = onReport; }
+  private onReport: (r: Report) => News | undefined | void;
+  /** The game hears what `onReport` answers. */
+  constructor(id: string, onReport: (r: Report) => News | undefined | void) { this.id = id; this.onReport = onReport; }
 
   /** Resolves once the game can be joined, or once it is clear that it does not start. */
   start(): Promise<void> {
@@ -43,7 +44,11 @@ export class WorkerHost {
       // tsx sends messages of its own too.
       child.on("message", (m) => {
         if (m === "ready") { this.ready = true; done(); }
-        else if (["player", "match"].includes((m as Partial<Report> | null)?.k ?? "")) this.onReport(m as Report);
+        else if (["player", "match", "progress"].includes((m as Partial<Report> | null)?.k ?? "")) {
+          const news = this.onReport(m as Report);
+          // The game may have stopped in the meantime.
+          if (news && child.connected) child.send(news, () => {});
+        }
       });
       child.once("exit", (code) => {
         done();

@@ -1,4 +1,5 @@
 import { Client, type Room } from "@colyseus/sdk";
+import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { REPLACED } from "../shared/config.ts";
 import type { ContentOp } from "../shared/store.ts";
@@ -7,6 +8,7 @@ import { initAudio, play, unlockAudio, volume } from "./audio.ts";
 import { teams } from "./character.ts";
 import { overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
+import { EarnedCard } from "./earned.ts";
 import { playerCode, save, saved } from "./player.ts";
 
 export { save, saved };
@@ -60,6 +62,7 @@ export class Session<S extends object, C extends object> {
   private text = "";
   private match = "";
   private phase = "";
+  private earned = new EarnedCard();
 
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
@@ -79,6 +82,7 @@ export class Session<S extends object, C extends object> {
     this.state = room.state as unknown as S;
     this.me = me;
     room.onMessage("toast", (t: string) => toast(t));
+    room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
   }
 
   private get any() { return this.state as unknown as AnyState; }
@@ -128,8 +132,11 @@ export class Session<S extends object, C extends object> {
       const before = this.phase;
       this.phase = s.phase;
       if (s.phase === "results" && before) play("win");
+      // During a countdown there is still time to read it.
+      if (s.phase === "playing" || s.phase === "lobby") this.earned.hide();
       on.phase?.(s.phase, before);
     }
+    this.earned.place();
     return true;
   }
   private modes: Record<string, MatchMode> = {};

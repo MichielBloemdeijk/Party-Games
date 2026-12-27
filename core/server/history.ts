@@ -1,12 +1,13 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { PlayerResult, Report, SavedPlayer } from "../shared/result.ts";
+import type { Progress } from "../shared/achievements.ts";
+import type { News, PlayerResult, Report, SavedPlayer } from "../shared/result.ts";
 import { isPlayerId } from "./player.ts";
 
 export interface PlayedMatch { id: number; game: string; mode: string; level: string; ended: string; seconds: number; teams: boolean; tuned: boolean; players: PlayerResult[] }
 
-/** Everybody who ever played and every finished match, in one file. Only the front door uses it, games send reports. */
+/** Everybody who ever played, every finished match and all achievements, in one file. Only the front door uses it, games send reports. */
 export class History {
   private db: DatabaseSync;
   constructor(file: string) {
@@ -19,13 +20,24 @@ export class History {
       -- player is empty for bots. name is what they were called then.
       CREATE TABLE IF NOT EXISTS results (match INTEGER NOT NULL REFERENCES matches, player TEXT, name TEXT NOT NULL, bot INTEGER NOT NULL, team INTEGER NOT NULL, place INTEGER NOT NULL, score REAL NOT NULL, wins INTEGER NOT NULL, falls INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS results_match ON results (match);
-      CREATE INDEX IF NOT EXISTS results_player ON results (player);`);
+      CREATE INDEX IF NOT EXISTS results_player ON results (player);
+      -- times is counted over all matches. earned is when somebody got the achievement, or empty.
+      CREATE TABLE IF NOT EXISTS achievements (player TEXT NOT NULL, game TEXT NOT NULL, achievement TEXT NOT NULL, times INTEGER NOT NULL, earned TEXT, PRIMARY KEY (player, game, achievement)) STRICT;`);
   }
 
-  /** Keeps what a game reports. A problem here must never stop a game. */
-  add(r: Report): void {
-    try { if (r.k === "player") this.player(r); else this.match(r); }
-    catch (e) { console.warn("  Could not save a result", e); }
+  /** Keeps what a game reports, and answers when that is news for the players. A problem here must never stop a game. */
+  add(r: Report): News | undefined {
+    try {
+      if (r.k === "player") this.player(r);
+      else if (r.k === "match") this.match(r);
+      else { const list = this.progress(r); if (list.length) return { k: "earned", game: r.game, list }; }
+    } catch (e) { console.warn("  Could not save a result", e); }
+  }
+  /** All of it or nothing. */
+  private together<T>(act: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try { const out = act(); this.db.exec("COMMIT"); return out; }
+    catch (e) { this.db.exec("ROLLBACK"); throw e; }
   }
   private player(r: Extract<Report, { k: "player" }>): void {
     this.db.prepare(`INSERT INTO players VALUES (:id, :name, :skin, :color, json_object(:game, :cls), :seen)
@@ -33,14 +45,21 @@ export class History {
       .run({ id: r.id, name: r.name, skin: r.skin, color: r.color, game: r.game, cls: r.cls, seen: new Date().toISOString() });
   }
   private match({ game, tuned, result: m }: Extract<Report, { k: "match" }>): void {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
+    this.together(() => {
       const { lastInsertRowid: id } = this.db.prepare("INSERT INTO matches (game, mode, level, ended, seconds, teams, tuned) VALUES (?, ?, ?, ?, ?, ?, ?)")
         .run(game, m.mode, m.level, new Date().toISOString(), Math.round(m.seconds), Number(m.teams), Number(tuned));
       const add = this.db.prepare("INSERT INTO results VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
       for (const p of m.players) add.run(id, isPlayerId(p.id) ? p.id : null, p.name, Number(p.bot), p.team, p.place, p.score, p.wins, p.falls);
-      this.db.exec("COMMIT");
-    } catch (e) { this.db.exec("ROLLBACK"); throw e; }
+    });
+  }
+  /** Returns what somebody has now and did not have before. */
+  private progress({ game, list }: Extract<Report, { k: "progress" }>): Progress[] {
+    const count = this.db.prepare("INSERT INTO achievements (player, game, achievement, times) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET times = times + excluded.times");
+    const earn = this.db.prepare("UPDATE achievements SET earned = ? WHERE player = ? AND game = ? AND achievement = ? AND earned IS NULL AND times >= ?");
+    return this.together(() => list.filter((p) => {
+      count.run(p.player, game, p.id, p.times);
+      return Number(earn.run(new Date().toISOString(), p.player, game, p.id, p.goal).changes) > 0;
+    }));
   }
 
   find(id: string): SavedPlayer | null {

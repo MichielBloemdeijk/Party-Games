@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineRoom, defineServer } from "@colyseus/core";
 import { Encoder } from "@colyseus/schema";
+import type { Achievements } from "../shared/achievements.ts";
 import type { GameDef } from "../shared/game.ts";
 import { ROOT, pick } from "./games.ts";
 import { createRoom, live } from "./room.ts";
@@ -11,9 +13,15 @@ Encoder.BUFFER_SIZE = 64 * 1024;
 /** The games in this process. In real use that is one, tests run them all together. */
 export const gameIds = pick(process.env.GAMES?.split(",") ?? []);
 const saves = process.env.SAVE_DIR ?? join(ROOT, "saves");
+/** Games without the file have no achievements. A mistake in it must not stop the game. */
+async function achievementsOf(id: string): Promise<Achievements> {
+  if (!existsSync(join(ROOT, "games", id, "achievements.ts"))) return {};
+  try { return (await import(`../../games/${id}/achievements.ts`)).default as Achievements; }
+  catch (e) { console.warn(`  The achievements of ${id} do not work`, e); return {}; }
+}
 const rooms = Object.fromEntries(await Promise.all(gameIds.map(async (id) => {
   const def = (await import(`../../games/${id}/game.ts`)).default as GameDef<any, any>;
-  return [id, defineRoom(createRoom(id, def, join(saves, `${id}.json`)))] as const;
+  return [id, defineRoom(createRoom(id, def, join(saves, `${id}.json`), await achievementsOf(id)))] as const;
 })));
 
 export default defineServer({

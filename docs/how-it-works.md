@@ -16,7 +16,8 @@
 | `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons |
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
-| `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
+| `core/server/history.ts` | All players, finished matches and achievements, in `saves/history.db` |
+| `core/server/watcher.ts`, `core/client/earned.ts` | Notices achievements, and shows them after a round |
 | `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
 | `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), and the first page (`chooser.ts`) |
@@ -36,6 +37,7 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | `move.ts` | Player movement, run by both the server and the client's prediction (not in Flare) |
 | `bots.ts` | Bot behaviour |
 | `port.ts` | What other engines need, and the reference match |
+| `achievements.ts` | What people can earn, if the game has any |
 | `arena.ts` | Simulated matches for [testing the balance](balance.md) |
 | `index.html`, `client/` | The page |
 | `tests/` | Its tests |
@@ -46,6 +48,15 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).
 
 When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Not counted are Practice, matches that the host stops, and people who left or sit out at the end. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
+
+## Achievements
+
+`games/<id>/achievements.ts` says what people can earn in that game: from something that happens (`on`), from the result of a match (`result`), or by doing it many times in all matches together (`goal`). The rules know nothing about it. The room looks at everything they `emit`, and at what they `note`: things that happened but that nobody may see, or that the screen does not need.
+
+- **Everything comes after the round**, also for the person who earned it. In some games it would give a secret away before that. A round that is stopped gives nothing, and neither does Practice.
+- **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
+- **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
+- **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
 ## Playing over the internet
 

@@ -2,18 +2,23 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { CloseCode, Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
+import type { Achievements, Earned } from "../shared/achievements.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
 import { REPLACED } from "../shared/config.ts";
-import type { Report } from "../shared/result.ts";
+import type { News, Report } from "../shared/result.ts";
 import { isThisPc } from "./address.ts";
 import { isPlayerId, playerId } from "./player.ts";
+import { Watcher } from "./watcher.ts";
 
 /** One entry per running game. */
 export const live = new Map<string, () => GameInfo>();
 /** Where results and players go. Without a front door, as in tests, nowhere. */
 export const outbox = { send: (_r: Report): void => {} };
+const listeners = new Map<string, (n: News) => void>();
+/** The answer of the front door: somebody earned something. */
+export const hear = (n: News): void => listeners.get(n.game)?.(n);
 
 /** After losing the connection or reloading, the host has this many ms to come back and still be the host. */
 const HOST_GRACE = 8000;
@@ -39,7 +44,7 @@ interface JoinOptions extends Profile { uid?: string }
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
 
 /** `saveFile` is where edits made in the console go, as differences from the built-in library. */
-export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string) {
+export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string, achievements: Achievements = {}) {
   return class GameRoom extends Room {
     // MAX_PLAYERS is checked in onAuth. The spare places let somebody back in before the server has noticed that they were gone.
     maxClients = MAX_PLAYERS * 2;
@@ -48,7 +53,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     maxMessagesPerSecond = 1500;
     patchRate = 1000 / TICK_RATE;
     fx: F[] = [];
-    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => this.fx.push(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data) });
+    watcher = new Watcher(achievements, def.store);
+    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => { this.fx.push(f); this.watch(f as { k: string }); }, note: (f) => this.watch(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data) });
     state = this.sim.state as any;
     hostId = "";
     /** The host who just left. */
@@ -71,7 +77,16 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     onCreate() {
       this.state.joinUrl = process.env.JOIN_URL ?? "";
       live.set(game, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "" }));
-      this.sim.onResult = (result) => outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result });
+      this.sim.onResult = (result) => {
+        outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result });
+        this.watcher.result(result, this.sim);
+      };
+      this.sim.onRound = (now) => {
+        if (now === "start") return this.watcher.start(this.sim);
+        const list = this.watcher.end();
+        if (list.length) outbox.send({ k: "progress", game, list });
+      };
+      listeners.set(game, (n) => this.broadcast("earned", n.list.map((p): Earned => ({ player: p.player, name: p.name, color: p.color, title: achievements[p.id].name, about: achievements[p.id].about }))));
       this.sim.setBots(def.bots);
       this.sim.toLobby();
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
@@ -99,6 +114,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         const error = def.store.applyOp(this.sim.content, op);
         if (error) return c.send("toast", error);
         this.sim.contentChanged();
+        this.watcher.check(this.sim);
         const cosmetic = op.op === "set" && def.cosmetic.test(op.key);
         if (op.group === "levels" && op.id === this.state.level && !cosmetic) this.sim.setLevel(op.id);
         this.save();
@@ -115,6 +131,9 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         else if (m.restart === true || (m.start === true && this.state.phase === "lobby")) this.sim.startMatch();
       });
     }
+
+    /** Looks for achievements. The first match starts before the simulation is ready, and nobody is there yet. */
+    watch(f: { k: string }) { if (this.sim) this.watcher.see(f, this.sim); }
 
     /** The player behind a connection. Somebody who comes back gets the same id again. */
     idOf(c: Client): string { return this.ids.get(c.sessionId) ?? c.sessionId; }

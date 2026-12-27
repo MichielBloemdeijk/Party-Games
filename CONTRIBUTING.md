@@ -42,6 +42,7 @@ Keep the art styles consistent, and similar between the games where possible, so
 
 - **Weapon, class, skin, level, obstacle or mode:** press Duplicate in the console (T), or add an entry to `library.ts`.
 - **New setting:** add a field to `spec.ts` and read it where it matters. The console control, syncing, limits and saving come for free.
+- **Achievement:** add a few lines to `achievements.ts` of the game, see [how it works](docs/how-it-works.md#achievements). Rather something funny than "win 10 matches", and nothing that makes people spoil the game for others.
 - **New behaviour** (homing shots, teleport, capture zones): add a setting for it in `spec.ts`, then its code in `sim.ts` or `move.ts`.
 
 ## Good to know
