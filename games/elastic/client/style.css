@@ -13,3 +13,6 @@ body.touch #scores span:nth-child(2) { font-size: 0; }
 body.touch #scores span:nth-child(2)::after { content: attr(data-team); font-size: 12px; }
 body.touch #banner { top: 54px; }
 @media (orientation: portrait) { body.touch #banner { top: 154px; } }
+
+/* The clock is often over a light floor. */
+#banner small { color: #fff; text-shadow: 0 1px 4px #000c; }
