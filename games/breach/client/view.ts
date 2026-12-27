@@ -7,10 +7,12 @@ import type { BreachState, Player } from "../schema.ts";
 import type { Content, LevelDef, SkinId } from "../spec.ts";
 import { Hazard, bridge } from "./hazard.ts";
 import { LOOKS } from "./looks/index.ts";
-import { Character, box, some, trash, type Block, type Building, type Look, type Put } from "./looks/shapes.ts";
+import { Character, box, small, some, trash, type Block, type Building, type Look, type Put } from "./looks/shapes.ts";
 import { SKINS, skinOf } from "./skins.ts";
 
 const HIGH = 0.8;
+/** How much is drawn without a graphics card, from good to fast. */
+const SOFT_PIXELS = [960 * 540, 800 * 450, 640 * 360];
 const BUILDINGS = Object.keys(BUILT) as Building[];
 export interface Known { w: number; h: number; cells: Uint8Array }
 
@@ -45,13 +47,31 @@ export class BreachView {
   private now = 0;
   private rocks: { level: LevelDef; content: Content } | null = null;
   zoom = 0;
+  private quality = 0;
+  private pace = { frames: 0, time: -4, before: 0 };
+  /** Draws less when this device can't keep up, and goes back if that didn't help. */
+  private keepUp(dt: number): void {
+    const p = this.pace;
+    if (p.before < 0) return;
+    // The first seconds are always slow.
+    p.time += dt;
+    if (p.time < 0) return;
+    p.frames++;
+    if (p.time < 2) return;
+    const each = p.time / p.frames;
+    if (p.before && each > p.before * 0.92) { this.quality--; p.before = -1; }
+    else if (each > 1 / 45 && this.quality < 2) { this.quality++; p.before = each; }
+    p.frames = p.time = 0;
+  }
+  private ratio(): number {
+    if (software) return Math.min(1, Math.sqrt(SOFT_PIXELS[this.quality] / Math.max(1, innerWidth * innerHeight)));
+    return Math.min([small ? 1.5 : 2, small ? 1.25 : 1.5, 1][this.quality], devicePixelRatio);
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
-    this.renderer.setPixelRatio(software ? 0.75 : Math.min(2, devicePixelRatio));
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = !software;
-    this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     this.sun.shadow.bias = -0.0008;
     this.scene.add(this.sky, this.sun, this.sun.target, this.lamp);
@@ -251,12 +271,15 @@ export class BreachView {
       if (x < x0 || x > x1 || y < y0 || y > y1) this.fx.burst(x, 3, y, 5, SKINS[this.skin!].colors.falling, { speed: 1, up: 0, size: 0.4, life: 0.9 });
     }
 
-    const wideZoom = Math.max(h + 3, (w + 3) / Math.max(0.5, innerWidth / innerHeight)), zoom = wide ? wideZoom : this.zoom, k = 1 - Math.exp(-dt * (wide ? 4 : 9));
+    const wideZoom = Math.max(h + 3, (w + 3) / Math.max(0.5, innerWidth / innerHeight)), zoom = wide ? wideZoom : this.zoom * (small ? 0.8 : 1) * Math.max(1, Math.min(1.7, innerHeight / innerWidth)), k = 1 - Math.exp(-dt * (wide ? 4 : 9));
     this.at.x += ((wide ? w / 2 : focus.x) - this.at.x) * k;
     this.at.y += ((wide ? h / 2 : focus.y) - this.at.y) * k;
     this.at.zoom += (zoom - this.at.zoom) * (1 - Math.exp(-dt * 5));
     this.fx.update(dt);
+    this.keepUp(dt);
     const width = innerWidth, height = innerHeight, r = this.renderer;
+    if (r.getPixelRatio() !== this.ratio()) r.setPixelRatio(this.ratio());
+    this.sun.castShadow = !software && !small && this.quality < 1;
     if (r.domElement.width !== Math.floor(width * r.getPixelRatio()) || r.domElement.height !== Math.floor(height * r.getPixelRatio())) r.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();

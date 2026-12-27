@@ -18,6 +18,7 @@ import { BreachHud } from "./hud.ts";
 import { rulesOf } from "./rules.ts";
 import { SKINS, SKIN_CHOICES, dress, say as sayIn, skinOf } from "./skins.ts";
 import { initTones, setTones, tone } from "./sounds.ts";
+import { Touch } from "./touch.ts";
 import { BreachView, type Known } from "./view.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -91,12 +92,17 @@ room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) show(f
 // ---------------------------------------------------------------- controls
 
 const KEYS: Record<string, string> = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "dash", KeyQ: "bomb" };
-const held = new Set<string>(), tapped = new Set<string>(), down = (k: string) => held.has(k) || tapped.has(k);
+const held = new Set<string>(), tapped = new Set<string>(), touch = new Touch(), down = (k: string) => (touch.active ? touch.down(k) : held.has(k) || tapped.has(k));
 let mouse = { x: innerWidth / 2, y: innerHeight / 2 }, building: Build | null = null, aimAt = { x: 0, y: 0 };
 /** Orders for the forge that still have to be sent. Each takes one step, with an empty one after it. */
 const acts: { act: number; at?: { x: number; y: number } }[] = [];
 const press = (k: string) => { held.add(k); tapped.add(k); };
 
+/** Asks to put what you are building on the block at this point. */
+function place(at: { x: number; y: number }): void { if (building && live()) acts.push({ act: KINDS.indexOf(building) + 1, at: { x: Math.floor(at.x) + 0.5, y: Math.floor(at.y) + 0.5 } }); }
+touch.onTap = (x, y) => place(view.pointAt(x, y));
+touch.onPlace = () => place(aimAt);
+touch.onStop = () => { building = null; };
 function choose(k: Kind): void {
   if (!live() || state.phase !== "playing") return;
   if (isBuild(k)) { building = building === k ? null : k; return; }
@@ -121,7 +127,7 @@ canvas.addEventListener("pointerdown", (e) => {
   (document.activeElement as HTMLElement | null)?.blur();
   mouse = { x: e.clientX, y: e.clientY };
   if (building) {
-    if (e.button === 0 && live()) { const at = view.pointAt(mouse.x, mouse.y); acts.push({ act: KINDS.indexOf(building) + 1, at: { x: Math.floor(at.x) + 0.5, y: Math.floor(at.y) + 0.5 } }); }
+    if (e.button === 0) place(view.pointAt(mouse.x, mouse.y));
     else building = null;
     return;
   }
@@ -129,6 +135,7 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 addEventListener("pointerup", (e) => { if (e.button === 2) held.delete("shoot"); else { held.delete("use"); held.delete("shoot"); } });
 startSound(initTones);
+addEventListener("click", (e) => { if (touch.active && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, true);
 
 // ---------------------------------------------------------------- menu
 
@@ -200,7 +207,7 @@ function frame(now: number): void {
 
   const steps = predict.tick(now), on = live() && p.alive;
   for (let i = 0; i < steps; i++) {
-    const s = mine.state as Mover, x = Number(down("right")) - Number(down("left")), y = Number(down("down")) - Number(down("up")), n = Math.hypot(x, y) || 1, d: Command = input.data;
+    const s = mine.state as Mover, { x, y } = touch.active ? touch.axis() : { x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) }, n = Math.max(1, Math.hypot(x, y)), d: Command = input.data;
     Object.assign(d, IDLE);
     if (on) Object.assign(d, { mx: Math.fround(x / n), my: Math.fround(y / n), use: !building && down("use"), shoot: down("shoot"), bomb: down("bomb"), dash: down("dash") });
     // The map may have been sent before this page was listening.
@@ -213,13 +220,15 @@ function frame(now: number): void {
     tapped.clear();
   }
 
-  help.set(rulesOf(content!, state));
+  help.set(rulesOf(content!, state, touch.active));
   showChoices(p.host || state.openAdmin);
   menu.update(state as never, content as unknown as MenuContent, me, "modern");
   document.getElementById("plates")!.hidden = menu.visible;
   if (!known) return;
   const at = pos(p), lobby = state.phase === "lobby" || !p.inGame;
-  aimAt = view.pointAt(mouse.x, mouse.y);
+  const R = content!.world.main, enemies = [...state.players.values()].filter((e) => e.inGame && e.alive && e.team !== p.team).map(pos).filter((e) => sees(e.x, e.y)).map((e) => ({ x: e.x - at.x, y: e.y - at.y }));
+  const to = touch.update({ enemies, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on);
+  aimAt = touch.active ? { x: at.x + to.x, y: at.y + to.y } : view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
   if (menu.visible) view.portrait(portrait, colorOf(p), COLORS[p.color % COLORS.length], now);
@@ -233,4 +242,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { breach: { room, state, view, menu, choose, held, acts, volume, me, known: () => known, content: () => content, aim: () => aimAt, mouse: (x: number, y: number) => { mouse = { x, y }; } } });
+Object.assign(window, { breach: { room, state, view, menu, touch, choose, held, acts, volume, me, known: () => known, content: () => content, aim: () => aimAt, mouse: (x: number, y: number) => { mouse = { x, y }; } } });

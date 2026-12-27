@@ -1,10 +1,10 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { software, solid } from "../../../../core/client/device.ts";
-import { ball, bead, box, can, cone, dome, glow, hoop, join, mesh, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
+import { solid } from "../../../../core/client/device.ts";
+import { ball, bead, box, can, cone, dome, glow, hoop, join, mesh, simple, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
 
 // Rounding costs nine times the triangles.
-const soft = software ? box : new RoundedBoxGeometry(1, 1, 1, 1, 0.13);
+const soft = simple ? box : new RoundedBoxGeometry(1, 1, 1, 1, 0.13);
 /** Nibbled by the sea: thinner at one end, with the stump of a branch. */
 const stick = join([new THREE.CylinderGeometry(0.7, 1, 1, 7), "#ffffff", [0, 0, 0], [0.13, 1, 0.13]], [can, "#ffffff", [0.13, 0.12, 0], [0.045, 0.26, 0.045], [0, 0, -0.9]], [can, "#ffe9c8", [0, 0.5, 0], [0.085, 0.015, 0.085]], [can, "#ffe9c8", [0, -0.5, 0], [0.12, 0.015, 0.12]]);
 /** Looks along +x. White is for the colour of the scales. */
@@ -96,7 +96,7 @@ export const penguins: Look = {
     } else if (kind === "stone") {
       const s = 0.5, up = high / 0.95;
       for (let n = 0; n < 4; n++) put("ice", shade(color).offsetHSL(0, 0, (r(n) - 0.5) * 0.12), x - 0.25 + (n % 2) * 0.5, 0.23 * up, y - 0.25 + (n >> 1) * 0.5, s, s * up * 0.95, s, 0, (r(n) - 0.5) * 0.5, 0);
-      for (let n = 0; n < (software ? 1 : 3); n++) put("ice", shade(color).offsetHSL(0, 0, 0.05 + r(n + 5) * 0.1), x + Math.cos(n * 2.1 + r(9) * 6) * 0.23, 0.66 * up, y + Math.sin(n * 2.1 + r(9) * 6) * 0.23, 0.42, 0.42 * up, 0.42, (r(n + 6) - 0.5) * 0.7, r(n + 7) * 3, (r(n + 8) - 0.5) * 0.7);
+      for (let n = 0; n < (simple ? 1 : 3); n++) put("ice", shade(color).offsetHSL(0, 0, 0.05 + r(n + 5) * 0.1), x + Math.cos(n * 2.1 + r(9) * 6) * 0.23, 0.66 * up, y + Math.sin(n * 2.1 + r(9) * 6) * 0.23, 0.42, 0.42 * up, 0.42, (r(n + 6) - 0.5) * 0.7, r(n + 7) * 3, (r(n + 8) - 0.5) * 0.7);
     } else if (kind === "iron") {
       snow(0.82);
       for (let n = 0; n < 2; n++) put("fish", shade(color), x + (r(n) - 0.5) * 0.12, high * 0.82 + 0.07, y - 0.2 + n * 0.42, 1, 1, 1.15, n ? -1.1 : -1.3, (r(n + 2) - 0.5) * 0.7 + (n ? Math.PI : 0), 0);
@@ -173,7 +173,7 @@ export const penguins: Look = {
     const g = new THREE.Group();
     mesh(g, box, "#14506e", [w / 2, -1.2, h / 2], [w + 80, 0.2, h + 80], { roughness: 0.4 }).castShadow = false;
     mesh(g, box, "#9cc9e2", [w / 2, -0.6, h / 2], [w - 0.02, 1.1, h - 0.02]);
-    for (let n = 0; n < (software ? 8 : 40); n++) {
+    for (let n = 0; n < (simple ? 8 : 40); n++) {
       const side = n % 4, along = some(n) * 1.3 - 0.15, off = 2 + some(n + 50) * 12, s = 0.5 + some(n + 9) * 1.3;
       mesh(g, soft, "#e6f3fb", [side < 2 ? along * w : side === 2 ? -off : w + off, -1.05, side > 1 ? along * h : side ? h + off : -off], [s * 1.5, 0.3, s], {}, [0, some(n + 3) * 6, 0]);
     }

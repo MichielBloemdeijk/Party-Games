@@ -25,9 +25,10 @@ export class Help {
     }, true);
   }
   toggle(on = this.box.hidden): void { this.box.hidden = !on; }
+  private text(): string { return matchMedia("(pointer: coarse)").matches ? this.label : `${this.label} (H)`; }
   /** A button that opens it, for the menu or the screen. */
   button(): HTMLButtonElement {
-    const b = el("button", { onclick: () => { this.toggle(); b.blur(); } }, `${this.label} (H)`);
+    const b = el("button", { onclick: () => { this.toggle(); b.blur(); } }, this.text());
     this.buttons.push(b);
     return b;
   }
@@ -36,7 +37,7 @@ export class Help {
     if (key === this.key) return;
     this.key = key;
     this.label = label;
-    for (const b of this.buttons) b.textContent = `${label} (H)`;
-    this.box.replaceChildren(...parts.flatMap(([title, items]) => [el("h2", {}, title), el("ul", {}, ...items.map((t) => el("li", { innerHTML: t })))]), el("button", { onclick: () => this.toggle(false) }, close));
+    for (const b of this.buttons) b.textContent = this.text();
+    this.box.replaceChildren(...parts.flatMap(([title, items]) => [el("h2", {}, title), el("ul", {}, ...items.map((t) => el("li", { innerHTML: t })))]), el("button", { className: "close", onclick: () => this.toggle(false) }, close));
   }
 }

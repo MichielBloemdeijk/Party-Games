@@ -15,6 +15,10 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 - **Surprises** before the wall falls: an earthquake opens tunnels, and a gem vein appears and flashes on the map. The same for every clan, at another moment every round. The host can turn them off.
 - **Bots** play with the same controls, only know what their clan knows, and don't spend what people in their clan still need.
 
+## On a phone
+
+Sideways shows more, but upright works too. The left stick walks, and the right one aims, and digs and fights when you push it further. Tap the button of the bow or the bomb for the closest enemy, or drag it to aim. The button at the bottom shows what you can make, and a tap on the map puts a building there. See `client/touch.ts`. Phones get simpler shapes and no shadows, and any device that can't keep up draws less by itself (`keepUp` in `client/view.ts`).
+
 ## Skins
 
 The host picks a skin in the menu: dwarves in the mountain, penguins in the ice, or astronauts on an asteroid. It changes looks, sounds and words, and never the rules. `client/skins.ts` has the names and colours, `client/looks/` the shapes and `client/sounds.ts` the sounds. All texts are written for the dwarves, and `say` puts them in the words of the other skins. Names and colours that you change in the console win from those of the skin.

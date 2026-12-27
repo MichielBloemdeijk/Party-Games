@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { software, solid } from "../../../../core/client/device.ts";
-import { ball, box, can, cone, dome, glow, hoop, join, mesh, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
+import { solid } from "../../../../core/client/device.ts";
+import { ball, box, can, cone, dome, glow, hoop, join, mesh, simple, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
 
 /** A rough lump. Corners that belong together move together, so that it has no holes. */
 const moon = (() => {
@@ -113,7 +113,7 @@ export const astronauts: Look = {
       for (let n = 0; n < 5; n++) { const a = n * 1.57 + r(8), d = n === 4 ? 0 : 0.28, s = 0.27 + r(n) * 0.07; put("ice", shade(color).offsetHSL(0, 0, (r(n + 3) - 0.6) * 0.1), x + Math.cos(a) * d, high * (n === 4 ? 0.72 : 0.42), y + Math.sin(a) * d, s, s * high, s, r(n) * 3, r(n + 1) * 3, 0); }
     } else if (kind === "iron") {
       stone(0.95);
-      for (let n = 0; n < (software ? 4 : 6); n++) { const s = 0.1 + r(n) * 0.08, front = n > 3; put("uranium", shade(color), x - 0.25 + (n % 2) * 0.5 + (r(n + 2) - 0.5) * 0.2, high * (front ? 0.5 + r(n) * 0.2 : 0.97), front ? y + 0.5 : y - 0.25 + ((n >> 1) % 2) * 0.45, s, s, s, r(n) * 3, r(n + 1) * 6, 0); }
+      for (let n = 0; n < (simple ? 4 : 6); n++) { const s = 0.1 + r(n) * 0.08, front = n > 3; put("uranium", shade(color), x - 0.25 + (n % 2) * 0.5 + (r(n + 2) - 0.5) * 0.2, high * (front ? 0.5 + r(n) * 0.2 : 0.97), front ? y + 0.5 : y - 0.25 + ((n >> 1) % 2) * 0.45, s, s, s, r(n) * 3, r(n + 1) * 6, 0); }
     } else if (kind === "gem") {
       stone(0.6);
       for (let n = 0; n < 5; n++) { const a = n * 1.57 + r(4), d = n === 4 ? 0 : 0.22, s = n === 4 ? 1.05 : 0.6 + r(n) * 0.3; put("crystals", shade(color).offsetHSL(0, 0, (r(n) - 0.5) * 0.12), x + Math.cos(a) * d, high * 0.5, y + Math.sin(a) * d, s * 1.1, s, s * 1.1, Math.sin(a) * d * 2.2, 0, -Math.cos(a) * d * 2.2); }

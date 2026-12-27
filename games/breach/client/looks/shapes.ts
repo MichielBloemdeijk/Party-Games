@@ -1,8 +1,13 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { solid } from "../../../../core/client/device.ts";
+import { software, solid } from "../../../../core/client/device.ts";
 import type { BUILT } from "../../cave.ts";
 import type { Gear } from "../../spec.ts";
+
+/** A phone or tablet. */
+export const small = typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
+/** Simpler shapes, for devices that are not that fast. */
+export const simple = software || small;
 
 // Shared by everything, so never disposed. Beads are for things that there are hundreds of.
 export const box = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.SphereGeometry(1, 16, 12), can = new THREE.CylinderGeometry(1, 1, 1, 12), cone = new THREE.ConeGeometry(1, 1, 8), bead = new THREE.SphereGeometry(1, 9, 6), gemShape = new THREE.OctahedronGeometry(1);
