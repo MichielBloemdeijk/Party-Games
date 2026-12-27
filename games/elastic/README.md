@@ -25,7 +25,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `group.ts` says who is tied to whom and where the bands are. The rules, the bots and the screen all use it.
 - `move.ts` has the pull of the band and dangling. The browser runs it too, for your own player.
 - `bands.ts` has what only the server decides: yanks, sweeps, who still holds whom, and points.
-- `crumble.ts` decides which part of the floor breaks when. Every level has a heart, the place with the most floor around it, and what is the longest walk from there goes first. So any shape that you make in the console works. `floorLeft` in the settings of the mode says how many tiles never break with up to 8 players, and with more players it is more.
+- `crumble.ts` decides which part of the floor breaks when. Every level has a heart, the place with the most floor around it, and what is the longest walk from there goes first. A level with a hole in the middle, like Donut, keeps it: the ring gets thinner from the outside but stays whole. So any shape that you make in the console works. `floorLeft` in the settings of the mode says how many tiles never break with up to 8 players, and with more players it is more.
 - `client/bands.ts` draws the bands. `client/stage.ts` has the light, the sky and the camera. The floor comes from the core.
 
 The band only changes how fast you go, never where you are, so nobody ever jumps. All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you play.

@@ -2,6 +2,7 @@ import { describe, expect, test } from "vitest";
 import { HEX_FLOOR, TILE, buildFloor } from "../../../core/shared/floor.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { Crumble } from "../crumble.ts";
+import { hanging } from "../group.ts";
 import { defaultContent } from "../library.ts";
 import type { LevelDef } from "../spec.ts";
 import { ElasticSim } from "../sim.ts";
@@ -38,10 +39,39 @@ describe("the breaking floor", () => {
     expect([0, 6, 17, 28, 39, 50, 61, 72].map((time) => crumble.left(time, mode, 8))).toEqual([217, 169, 127, 91, 61, 37, 19, 19]);
     expect(crumble.order.slice(0, 37).every((i) => tiles[i].ring <= 3)).toBe(true);
   });
-  test("a ring shrinks to another place every round", () => {
-    const hearts = new Set(Array.from({ length: 30 }, (_, seed) => new Crumble(buildFloor(levels.donut), rngFrom(seed + 1)).order[0]));
-    expect(hearts.size).toBeGreaterThan(5);
+  test("a donut stays a donut: the ring gets thinner from the outside, and never opens", () => {
+    for (const [players, last] of [[8, 56], [10, 66], [12, 76]]) for (let seed = 1; seed <= 6; seed++) {
+      const crumble = new Crumble(buildFloor(levels.donut), rngFrom(seed)), left = [0, 6, 17, 28, 39, 50, 61, 75].map((time) => crumble.left(time, mode, players));
+      expect([left[0], left.at(-1)]).toEqual([198, last]);
+      // Thinner with every step, until the last one. With more than 8 players that comes a step sooner.
+      expect(left.every((n, i) => !i || i > (players > 8 ? 5 : 6) || n < left[i - 1])).toBe(true);
+      for (const n of left) {
+        const kept = new Set(crumble.order.slice(0, n)), rings = [...kept].map((i) => tiles[i].ring), whole = tiles.map((_, i) => i).filter((i) => tiles[i].ring === 3 || tiles[i].ring === 4);
+        expect(Math.min(...rings)).toBe(3); expect(whole.every((i) => kept.has(i))).toBe(true);
+        // Only the outermost ring that is left can be a part.
+        for (let r = 3; r < Math.max(...rings); r++) expect(rings.filter((q) => q === r)).toHaveLength(6 * r);
+      }
+    }
   });
+  test("the wider piece of a ring is somewhere else every round", () => {
+    expect(new Set(Array.from({ length: 30 }, (_, seed) => new Crumble(buildFloor(levels.donut), rngFrom(seed + 1)).order[55])).size).toBeGreaterThan(5);
+  });
+  test("only a real hole in the middle counts", () => {
+    const hole = (level: Partial<LevelDef>) => new Crumble(buildFloor({ ...levels.disc, ...level }), rngFrom(1)).hole > 0;
+    expect(Object.entries(levels).filter(([, l]) => hole(l)).map(([id]) => id)).toEqual(["donut"]);
+    expect([hole(ODD["a thin ring"]), hole(ODD["a star with a hole"]), hole(ODD["loose petals"]), hole({ centerHole: 1 }), hole({ centerHole: 2 })]).toEqual([true, false, false, false, true]);
+  });
+  test("bots walk around the hole, and rarely go over the edge without being hit", () => {
+    for (let seed = 1; seed <= 3; seed++) {
+      const sim = new ElasticSim({ rng: rngFrom(seed) }), hung = new Set<string>(); let alone = 0;
+      sim.setBots(8); sim.toLobby(); sim.setLevel("donut"); sim.startMatch();
+      while (sim.state.phase !== "results") {
+        sim.tick(DT);
+        for (const [id, p] of sim.state.players) if (hanging(p)) { if (!hung.has(id) && sim.time - sim.meta.get(id)!.lastHitAt > 1.5) alone++; hung.add(id); } else hung.delete(id);
+      }
+      expect(alone).toBeLessThanOrEqual(6);
+    }
+  }, 30_000);
 });
 
 test.each(Object.keys(levels).flatMap((id) => [[id, "pairs"], [id, "trios"]]))("nobody comes back over a hole, or on a tile that is about to go, with twelve players: %s %s", (id, name) => {
@@ -64,4 +94,4 @@ test.each(Object.keys(levels).flatMap((id) => [[id, "pairs"], [id, "trios"]]))("
     // Without enough floor, everybody would fall again and again.
     expect(late).toBeLessThanOrEqual(16);
   }
-});
+}, 30_000);
