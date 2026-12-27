@@ -86,7 +86,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         const list = this.watcher.end();
         if (list.length) outbox.send({ k: "progress", game, list });
       };
-      listeners.set(game, (n) => this.broadcast("earned", n.list.map((p): Earned => ({ player: p.player, name: p.name, color: p.color, title: achievements[p.id].name, about: achievements[p.id].about }))));
+      listeners.set(game, (n) => this.broadcast("earned", n.list.map(({ player, name, color, title, about }): Earned => ({ player, name, color: this.state.players.get(player)?.color ?? color, title, about }))));
       this.sim.setBots(def.bots);
       this.sim.toLobby();
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);

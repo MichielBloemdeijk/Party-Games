@@ -19,9 +19,10 @@ async function achievementsOf(id: string): Promise<Achievements> {
   try { return (await import(`../../games/${id}/achievements.ts`)).default as Achievements; }
   catch (e) { console.warn(`  The achievements of ${id} do not work`, e); return {}; }
 }
+const achievements = Object.fromEntries(await Promise.all(gameIds.map(async (id) => [id, await achievementsOf(id)] as const)));
 const rooms = Object.fromEntries(await Promise.all(gameIds.map(async (id) => {
   const def = (await import(`../../games/${id}/game.ts`)).default as GameDef<any, any>;
-  return [id, defineRoom(createRoom(id, def, join(saves, `${id}.json`), await achievementsOf(id)))] as const;
+  return [id, defineRoom(createRoom(id, def, join(saves, `${id}.json`), achievements[id]))] as const;
 })));
 
 export default defineServer({
@@ -31,6 +32,8 @@ export default defineServer({
     // Otherwise error pages show where the files are.
     app.set("env", "production");
     // Who is where, for the page where you pick a game.
+    // What can be earned here. The front door asks, because only a game itself knows that after a restart.
+    app.get("/achievements", (_req, res) => { res.json(Object.fromEntries(gameIds.map((id) => [id, Object.entries(achievements[id]).map(([key, { name, about, goal }]) => ({ id: key, title: name, about, goal: goal ?? 1 }))]))); });
     app.get("/info", (_req, res) => { res.json(Object.fromEntries([...live].map(([id, info]) => [id, info()]))); });
   },
 });

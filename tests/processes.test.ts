@@ -222,6 +222,13 @@ test("an achievement goes from the match to the file and back to everybody, once
   // The next round, and the same thing again.
   await leap();
   expect(told).toEqual([[card], [card]]);
+
+  // The list shows everybody who has it, but only your own code shows how far you are.
+  const list = async (code?: string) => (await (await fetch(`${url}/achievements`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json()).crumble as { title: string; times: number; earned: boolean; who: string[] }[];
+  const find = async (title: string, code?: string) => { const { times, earned, who } = (await list(code)).find((a) => a.title === title)!; return [times, earned, who]; };
+  expect(await find("Look before you leap", "Dash1")).toEqual([2, true, ["Dash1"]]);
+  expect(await find("Look before you leap", "Dash2")).toEqual([0, false, ["Dash1"]]);
+  expect([await find("Gravity checks out", "Dash1"), await find("Gravity checks out")]).toEqual([[2, false, []], [0, false, []]]);
 }, 60000);
 
 test("serves the page of every running game and nothing of others", async () => {
