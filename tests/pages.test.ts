@@ -197,7 +197,6 @@ there("you stay the same player after closing the tab, in a second tab, and on a
   await second.goto(url); await phone.goto(url);
   await second.getByRole("button", { name: "Settings" }).click();
   const code = await second.getByLabel("Player code").inputValue();
-  await phone.getByRole("button", { name: "Done" }).click();
   await phone.getByRole("button", { name: "Settings" }).click();
   await phone.getByLabel("Player code").fill("AAAAA-AAAAA");
   await phone.getByRole("button", { name: "Use", exact: true }).click();
