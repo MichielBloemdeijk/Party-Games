@@ -27,6 +27,9 @@ export function createStore<C>(SPEC: Record<string, Record<string, Field>>, libr
   const fieldsOf = (group: string) => SPEC[group];
   const isGroup = (g: unknown): g is string => typeof g === "string" && Object.hasOwn(SPEC, g);
 
+  /** May a new entry be called this? Names such as "constructor" exist in every object, so a deleted entry would seem to be there still. */
+  const isName = (id: unknown): id is string => typeof id === "string" && /^[a-z0-9-]{1,24}$/.test(id) && !(id in {});
+
   function builtIn(group: string, id: string): Record<string, Value> | null {
     const lib = LIBRARY[group];
     if (!Object.hasOwn(lib, id)) return null;
@@ -76,7 +79,7 @@ export function createStore<C>(SPEC: Record<string, Record<string, Field>>, libr
       }
       case "clone": {
         if (SINGLES.includes(group)) return "This group can't have more entries";
-        if (typeof op.newId !== "string" || !/^[a-z0-9-]{1,24}$/.test(op.newId)) return "Use a short name with letters or numbers";
+        if (!isName(op.newId)) return "Use a short name with letters or numbers";
         if (Object.hasOwn(entries, op.newId)) return "That name is already taken";
         if (Object.keys(entries).length >= 60) return "Too many entries";
         entries[op.newId] = { ...entry, name: String(op.name ?? op.newId).slice(0, 32) };
@@ -128,7 +131,7 @@ export function createStore<C>(SPEC: Record<string, Record<string, Field>>, libr
     // Create custom entries first so that references between them resolve.
     for (const [g, entries] of groups) {
       for (const id of Object.keys(entries)) {
-        if (!Object.hasOwn(loose(c)[g], id) && !SINGLES.includes(g) && /^[a-z0-9-]{1,24}$/.test(id)) loose(c)[g][id] = blank(g);
+        if (!Object.hasOwn(loose(c)[g], id) && !SINGLES.includes(g) && isName(id)) loose(c)[g][id] = blank(g);
       }
     }
     for (const [g, entries] of groups) {

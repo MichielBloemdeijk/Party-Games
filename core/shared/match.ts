@@ -337,8 +337,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
 
   /** Call after editing `content`, so that players receive it. */
   contentChanged(): void {
-    if (!this.content.levels[this.state.level]) this.state.level = Object.keys(this.content.levels)[0];
-    if (!this.content.modes[this.state.mode]) this.state.mode = Object.keys(this.content.modes)[0];
+    if (!Object.hasOwn(this.content.levels, this.state.level)) this.state.level = Object.keys(this.content.levels)[0];
+    if (!Object.hasOwn(this.content.modes, this.state.mode)) this.state.mode = Object.keys(this.content.modes)[0];
     this.state.content = JSON.stringify(this.content);
   }
 }

@@ -29,6 +29,23 @@ test.each(allGames)("%s has a fair place for twelve people in every level and mo
   expect([...sim.state.players].length).toBe(8);
 }, 60_000);
 
+test.each(allGames)("%s goes on after somebody deletes the level or mode that is being played, whatever it is called", async (id) => {
+  const def = await load(id), content = def.store.defaultContent() as Record<string, Record<string, object>>, name = "constructor";
+  const sim = def.create({ content, rng: rngFrom(1), emit: () => {}, tell: () => {} });
+  for (const group of ["levels", "modes"]) {
+    const first = Object.keys(content[group])[0];
+    expect(def.store.applyOp(content, { op: "clone", group, id: first, newId: name, name })).toBeTypeOf("string");
+    // Saved by an older version, or typed into the file by hand.
+    expect(Object.hasOwn((def.store.loadContent({ [group]: { [name]: { name } } }) as typeof content)[group], name)).toBe(false);
+    content[group][name] = { ...content[group][first] };
+  }
+  sim.setBots(3); sim.contentChanged(); sim.setLevel(name); sim.setMode(name); sim.startMatch();
+  delete content.levels[name]; delete content.modes[name];
+  sim.contentChanged();
+  expect([sim.state.level, sim.state.mode]).toEqual([Object.keys(content.levels)[0], Object.keys(content.modes)[0]]);
+  sim.toLobby(); sim.startMatch(); sim.tick(1 / 60);
+});
+
 test.each(allGames)("%s reports who won", async (id) => {
   const def = await load(id), { reference } = (await import(`../games/${id}/port.ts`)).default, sim = create(def, 3), results: MatchResult[] = [];
   sim.onResult = (r) => results.push(r);
