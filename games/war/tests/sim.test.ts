@@ -132,6 +132,20 @@ test("somebody new takes the place of a bot, and nobody takes the place of a per
   expect(w.sim.order("dan", { k: "choose", planet: 0 })).toBe(false);
 });
 
+test("taking a bot seat during a game gives a place in the next room, not the current one", () => {
+  const w = start(["ann", "bob"], { bots: 1 });
+  w.sim.startMatch();
+  w.run(100, () => w.sim.stage === "play");
+  w.sim.addPlayer("cat", "Cat"); w.sim.enter("cat");
+  w.sim.removePlayer("bob"); w.sim.addPlayer("bob", "Bob");
+  w.run(0.3);
+  expect(w.seen().here).toContain("cat");
+  expect(w.seen().round?.invited).toEqual(["ann", "bob"]);
+  w.run(180, () => w.asked.length === 2 && w.sim.stage === "play", ["ann", "bob", "cat"]);
+  w.run(0.3);
+  expect(w.seen().round?.invited).toContain("cat");
+});
+
 test("choices stay secret until the bell, and it rings ten seconds after the last one has chosen", () => {
   const w = start(["ann", "bob", "cat"]);
   w.sim.startMatch(); w.run(1, undefined, []);

@@ -1,6 +1,6 @@
 {
   "name": "War",
   "main": true,
-  "about": "All games together: pick a planet, play for it, write laws, and end with one big battle. Start here.",
+  "about": "Fight for planets in every game, write your own laws and face the black hole.",
   "looks": ["line", "print", "haze"]
 }

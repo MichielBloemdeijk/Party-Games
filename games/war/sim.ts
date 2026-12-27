@@ -34,6 +34,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private emit: (f: Fx) => void;
   private tell: (id: string, type: string, data: unknown) => void;
   private trip: RoundTrip<Law>;
+  /** A room admits exactly the people on its order, even when a bot changes hands later. */
+  private invited: string[] = [];
 
   war: Campaign | null = null;
   front: Finale | null = null;
@@ -384,7 +386,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const s = this.war!.state, { laws } = this.trip.now!, bob = laws.includes("bob") ? s.planets[s.host].laws.findLast((l) => l.law === "bob")!.by : "";
     const away = new Set(s.sides.filter((x) => x.away).flatMap((x) => x.people));
     const look = (id: string) => ({ id, name: this.people[id].name, color: this.people[id].color, skin: this.people[bob]?.skin ?? this.people[id].skin });
-    this.trip.ask(this.around.map(look), Object.keys(this.people).filter((b) => this.people[b].bot && !away.has(b)).map(look));
+    this.invited = this.around;
+    this.trip.ask(this.invited.map(look), Object.keys(this.people).filter((b) => this.people[b].bot && !away.has(b)).map(look));
   }
   onRound(r: RoundReport): void {
     if (!this.trip.hear(r, (id) => !!this.people[id], () => this.players)) return;
@@ -598,7 +601,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const { choices, escorts, ...war } = this.war!.state, open = (this.stage === "wait" ? this.paused : this.stage) !== "choose";
     this.state.war = JSON.stringify({
       stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "" })) }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: [...this.go],
-      choices: open ? choices : {}, escorts: open ? escorts : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
+      choices: open ? choices : {}, escorts: open ? escorts : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front, invited: this.trip.now.room ? this.invited : undefined }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
     } satisfies Seen);
   }
 }
