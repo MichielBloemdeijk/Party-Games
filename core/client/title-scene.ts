@@ -1,10 +1,7 @@
 import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import type { SkinDef } from "../shared/common.ts";
-import { software, solid } from "./device.ts";
+import { Cinema, sunlight } from "./cinema.ts";
+import { solid } from "./device.ts";
 import { ModernBody, loadModels } from "./models.ts";
 import { Planet, planetTime } from "./planet.ts";
 import { still } from "./portraits.ts";
@@ -13,10 +10,9 @@ import { Space } from "./space.ts";
 const SUN = new THREE.Vector3(-0.35, 0.42, 0.62).normalize();
 /** Behind the main menu: you on a landing pad next to your rocket, high above a planet. */
 export class TitleScene {
-  private renderer: THREE.WebGLRenderer;
+  private film: Cinema;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(34, 1, 0.1, 900);
-  private composer: EffectComposer | null = null;
   private space: Space;
   private planets: Planet[] = [];
   private pad = new THREE.Group();
@@ -33,11 +29,8 @@ export class TitleScene {
   close = false;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.15;
-    this.renderer.shadowMap.enabled = !software;
-    this.space = new Space(this.renderer, { colors: { a: "#3b4fd8", b: "#d8468f", sun: "#ffb36b" }, seed: 4, near: 30, far: 260, clouds: 8, rocks: 70, sun: new THREE.Vector3(0.75, 0.12, -0.8) });
+    this.film = new Cinema(canvas, this.scene, this.camera);
+    this.space = new Space(this.film.renderer, { colors: { a: "#3b4fd8", b: "#d8468f", sun: "#ffb36b" }, seed: 4, near: 30, far: 260, clouds: 8, rocks: 70, sun: new THREE.Vector3(0.75, 0.12, -0.8) });
     this.scene.background = this.space.background;
     this.scene.backgroundIntensity = 1.1;
     this.scene.add(this.space.obj);
@@ -47,27 +40,10 @@ export class TitleScene {
     this.planets.push(world, gas, moon);
     this.scene.add(world.obj, gas.obj, moon.obj);
 
-    const key = new THREE.DirectionalLight("#fff0dc", 3.1), back = new THREE.DirectionalLight("#ff8fb0", 2.2);
-    key.position.copy(SUN).multiplyScalar(14); back.position.set(8, 4, -9);
-    key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.normalBias = 0.03; key.shadow.radius = 5;
-    Object.assign(key.shadow.camera, { left: -6, right: 6, top: 7, bottom: -4, near: 1, far: 32 });
-    this.scene.add(key, back, new THREE.HemisphereLight("#9db7ff", "#38285a", 1.25));
+    sunlight(this.scene, SUN, 6.5);
     this.buildPad(); this.buildRocket();
     this.scene.add(this.pad);
 
-    if (!software) {
-      this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.22, 0.55, 1));
-      this.composer.addPass(new OutputPass());
-    }
-    const size = () => {
-      const ratio = Math.min(2, devicePixelRatio) * (software ? 0.6 : 1);
-      this.renderer.setPixelRatio(ratio); this.renderer.setSize(innerWidth, innerHeight, false);
-      this.composer?.setPixelRatio(ratio); this.composer?.setSize(innerWidth, innerHeight);
-      this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix();
-    };
-    size(); addEventListener("resize", size);
     // Drag to turn your character.
     let from: number | null = null;
     canvas.addEventListener("pointerdown", (e) => { from = e.clientX; canvas.setPointerCapture(e.pointerId); });
@@ -148,7 +124,7 @@ export class TitleScene {
     this.last = now; planetTime.value += dt;
     this.near += ((this.close ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 4.5));
     if (!this.close) this.spin *= Math.exp(-dt * 2);
-    this.space.update(dt, this.camera, this.renderer.domElement.height);
+    this.space.update(dt, this.camera, this.film.height);
     const k = this.near, sway = Math.sin(now * 0.12), mix = THREE.MathUtils.lerp, wide = Math.min(1, innerWidth / innerHeight / 1.6);
     // On a wide screen the menu is on the left, so everything stands on the right. On a phone the menu is below.
     if (tall) this.camera.position.set(mix(1.2, 0.2, k) + sway * 0.4, mix(2.9, 1.7, k), mix(14.5, 7.4, k));
@@ -162,6 +138,6 @@ export class TitleScene {
     }
     this.lamps.forEach((l, i) => { l.emissiveIntensity = 1.1 + 1.5 * Math.max(0, Math.sin(now * 2 - i * 0.8)) ** 4; });
     this.pad.position.y = Math.sin(now * 0.4) * 0.05;
-    if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    this.film.render(dt);
   }
 }
