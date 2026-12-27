@@ -44,6 +44,8 @@ export interface LawNews {
   /** Groups of people on one chain. Everybody in it is tied to all the others. */
   chains: string[][];
   ill: string;
+  /** Round time when the music returns, and who must stand still right now. */
+  freeze?: { until: number; who: string[] };
 }
 /** Something that happens once. */
 export type LawEvent =
@@ -74,7 +76,7 @@ export class LawBook {
   private match = -1;
   private swapAt = 0; private warned = false;
   private ledAt = 0;
-  private stillAt = 0; private still = 0; private caught = new Map<string, number>(); private sloppy = new Set<string>(); private sticks = new Map<string, { x: number; y: number }>();
+  private stillAt = 0; private catchAfter = new Map<string, number>(); private sloppy = new Set<string>(); private sticks = new Map<string, { x: number; y: number }>();
   private sneezeAt = 0; private ah = false;
   private passAt = 0;
   private ropes = new Map<string, number>(); private alone = new Map<string, number>(); private spots = new Map<string, { x: number; y: number }>();
@@ -107,7 +109,8 @@ export class LawBook {
   /** Everybody who takes part. */
   private all(): Someone[] { return ([...this.sim.state.players] as unknown as Someone[]).filter(([, p]) => p.inGame); }
   /** Everybody who stands in the arena and can be moved. */
-  private up(): Someone[] { return this.all().filter(([id, p]) => p.alive && this.sim.active(p as never) && (this.sim.law?.free?.(id) ?? true)); }
+  private movable(id: string, p: Body): boolean { return p.inGame && p.alive && this.sim.active(p as never) && (this.sim.law?.free?.(id) ?? true); }
+  private up(): Someone[] { return this.all().filter(([id, p]) => this.movable(id, p)); }
   private same(a: Body, b: Body): boolean { return this.sim.teams < 2 || a.team === b.team; }
   private get left(): number { const t = this.sim.mode.timeLimit; return this.sim.law?.left?.() ?? (t > 0 ? t - this.sim.state.timer : Infinity); }
   private get calm(): boolean { return this.sim.law?.calm?.() ?? true; }
@@ -125,10 +128,11 @@ export class LawBook {
     const S = RULES;
     this.match = this.sim.matchId;
     this.swapAt = S.swap.every; this.warned = false; this.ledAt = 0;
-    this.stillAt = S.statues.first + this.rng() * S.statues.more; this.still = 0; this.caught.clear(); this.sticks.clear();
+    this.stillAt = S.statues.first + this.rng() * S.statues.more; this.catchAfter.clear(); this.sticks.clear();
     this.sneezeAt = S.cold.first + S.cold.every; this.ah = false; this.passAt = S.pass.first;
     this.ropes.clear(); this.alone.clear(); this.spots.clear();
     this.judged.clear(); this.votes.clear(); this.judgedAt = -99;
+    delete this.news.freeze;
     Object.assign(this.news, { leader: "", chains: [], ill: "" });
   }
 
@@ -139,18 +143,20 @@ export class LawBook {
     if (this.has("cuffs") && (phase === "countdown" || phase === "playing")) this.chain(dt, phase === "playing");
     if (phase === "playing") {
       if (this.has("loud")) this.lead(timer);
-      if (this.has("statues")) this.music(timer, dt);
+      if (this.has("statues")) this.music(timer);
       if (this.has("cold")) this.sneeze(timer);
       if (this.has("swap")) this.swap(timer);
       if (this.has("pass")) this.pass(timer);
-    } else if (this.still > 0) { this.still = 0; this.event({ k: "go" }); }
+    } else if (this.news.freeze) this.resume();
     const text = JSON.stringify(this.news);
     if (text !== this.sent) { this.sent = text; this.send({ news: this.news }); }
   }
   /** What somebody does. Bots listen to the music, most of the time. */
   private steer(id: string, cmd: any): any {
-    if (this.still <= 0) return cmd;
-    if (!this.body(id)?.bot || this.sloppy.has(id)) { this.sticks.set(id, { x: cmd.mx ?? 0, y: cmd.my ?? 0 }); return cmd; }
+    if (!this.news.freeze) return cmd;
+    const p = this.body(id);
+    if (!p || !this.movable(id, p)) return cmd;
+    if (!p.bot || this.sloppy.has(id)) { this.sticks.set(id, { x: cmd.mx ?? 0, y: cmd.my ?? 0 }); return cmd; }
     return { ...cmd, mx: 0, my: 0, ...("dash" in cmd ? { dash: false } : {}) };
   }
 
@@ -217,7 +223,7 @@ export class LawBook {
     if (now < this.swapAt - S.warn) return;
     if (!this.warned) {
       // It waits for a fair moment. Close to the end there is none.
-      if (!this.calm || this.still > 0) { this.swapAt = now + S.warn; return; }
+      if (!this.calm || this.news.freeze) { this.swapAt = now + S.warn; return; }
       if (this.left < S.warn + S.late || this.up().length < 2) return;
       this.warned = true; this.swapAt = now + S.warn;
       return this.event({ k: "soon", in: S.warn });
@@ -249,23 +255,31 @@ export class LawBook {
 
   // ---------------------------------------------------------------- Musical Statues
 
-  private music(now: number, dt: number): void {
-    const S = RULES.statues;
-    if (this.still <= 0) {
-      if (now < this.stillAt) return;
-      if (!this.calm || this.warned || this.left < S.stop + 2) return;
-      this.still = S.stop; this.caught.clear(); this.sticks.clear(); this.sloppy.clear();
+  private resume(): void {
+    delete this.news.freeze;
+    this.event({ k: "go" });
+  }
+  private music(now: number): void {
+    const S = RULES.statues, freeze = this.news.freeze;
+    if (!freeze) {
+      if (now < this.stillAt || !this.calm || this.warned || this.left < S.stop + 2) return;
+      this.catchAfter.clear(); this.sticks.clear(); this.sloppy.clear();
       for (const [id, p] of this.all()) if (p.bot && this.rng() < S.sloppy) this.sloppy.add(id);
-      return this.event({ k: "stop", for: S.stop });
+      this.event({ k: "stop", for: S.stop });
+    } else if (now >= freeze.until) {
+      this.stillAt = now + S.play + this.rng() * S.more;
+      return this.resume();
     }
-    this.still -= dt;
-    if (this.still <= 0) { this.still = 0; this.stillAt = now + S.play + this.rng() * S.more; return this.event({ k: "go" }); }
-    if (S.stop - this.still < S.grace) { this.sticks.clear(); return; }
-    for (const [id, p] of this.up()) {
+    const up = this.up();
+    // Keep the deadline fixed so the room only sends news on a change of players.
+    this.news.freeze = { until: freeze?.until ?? now + S.stop, who: up.map(([id]) => id) };
+    for (const [id, p] of up) {
+      // Give somebody who just landed the same time to let go as at the start.
+      if (!freeze?.who.includes(id)) this.catchAfter.set(id, now + S.grace);
       const s = this.sticks.get(id);
       // Backwards, so that nobody gets anywhere with it.
-      if (!s || Math.hypot(s.x, s.y) < S.stick || now - (this.caught.get(id) ?? -99) < S.again || !this.throw(p, -s.x, -s.y, S.far)) continue;
-      this.caught.set(id, now);
+      if (!s || Math.hypot(s.x, s.y) < S.stick || now < this.catchAfter.get(id)! || !this.throw(p, -s.x, -s.y, S.far)) continue;
+      this.catchAfter.set(id, now + S.again);
       this.event({ k: "caught", id });
     }
     this.sticks.clear();
@@ -296,7 +310,7 @@ export class LawBook {
   /** The whole round stands still, so passing on a device costs nobody anything. */
   private pass(now: number): void {
     const P = RULES.pass;
-    if (now < this.passAt || this.warned || this.still > 0) return;
+    if (now < this.passAt || this.warned || this.news.freeze) return;
     this.passAt = now + P.every;
     if (this.left < P.late || this.all().filter(([, p]) => !p.bot).length < 2) return;
     this.held = P.hold;

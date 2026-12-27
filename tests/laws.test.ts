@@ -6,6 +6,7 @@ import { LIVE, RULES, type LawBook, type LawEvent, type LawNews } from "../core/
 import { LAWS, type Law } from "../core/shared/laws.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult } from "../core/shared/result.ts";
+import { LIT, TAPED } from "../games/minigames/rules/rocket.ts";
 
 // Every law in every game of the war: it does what it says, and there is always a complete order in the end.
 const defs = Object.fromEntries(await Promise.all(allGames.filter((id) => Object.keys(rounds[id]).length).map(async (id) => [id, (await import(`../games/${id}/game.ts`)).default as GameDef<any, any>])));
@@ -167,6 +168,39 @@ test("Musical Statues: whoever moves is launched backwards until they stop, and 
   for (let i = 0; i < 300 && !events.some((e) => e.k === "go"); i++) run(DT / 2);
   expect(caught().filter((id) => id === "p0").length).toBeGreaterThan(1);
   expect(caught()).not.toContain("p1");
+});
+
+test("Musical Statues: launch, steer, land and get time to let go, even when joining the signal halfway", () => {
+  const { book, sim, live, run, drive, p, events, news } = begin({ mode: "rocket", laws: ["statues"], n: 3, people: 2 });
+  live();
+  // Keep the rockets in our hands until we choose to land.
+  sim.mini.step = () => {};
+  sim.think = () => ({ mx: 0, my: 1 });
+  for (let i = 0; i < 900 && !book.news.freeze; i++) run(DT);
+  const until = book.news.freeze!.until;
+  expect(until - sim.state.timer).toBeCloseTo(RULES.statues.stop);
+  expect(book.news.freeze!.who).toContain("p0");
+  run(0.8);
+  Object.assign(p(0), { tag: TAPED, aim: 0 });
+  Object.assign(p(2), { tag: LIT, aim: 0 });
+  drive.p0 = { b: true, my: 1 };
+  run(0.2);
+  expect(p(0).aim).toBeGreaterThan(0.5);
+  expect(p(2).aim).toBeGreaterThan(0.5);
+  expect(book.news.freeze).toEqual({ until, who: ["p1"] });
+  const count = news.length;
+  run(0.2);
+  expect(news).toHaveLength(count);
+  p(0).tag = 0;
+  run(RULES.statues.grace - DT);
+  expect(book.news.freeze!.who).toContain("p0");
+  const caught = () => events.some((e) => e.k === "caught" && e.id === "p0");
+  expect(caught()).toBe(false);
+  run(0.1);
+  expect(caught()).toBe(true);
+  run(2);
+  expect(book.news.freeze).toBeUndefined();
+  expect(news.at(-1)!.freeze).toBeUndefined();
 });
 
 test("A Cold Going Around: the closest one catches it, and everybody near is blown away", () => {

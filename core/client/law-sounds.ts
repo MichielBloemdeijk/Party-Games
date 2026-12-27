@@ -30,6 +30,8 @@ export const tick = (last = false): void => { note(0, "square", last ? 990 : 660
 export const whoosh = (): void => { noise(0, 300, 3200, 0.35, 0.5); note(0, "sine", 240, 960, 0.28, 0.25); note(0, "sine", 960, 320, 0.3, 0.2, 0.16); };
 /** A record that is stopped with a hand. */
 export const scratch = (): void => { noise(0, 2400, 260, 0.28, 0.7); note(0, "sawtooth", 520, 60, 0.4, 0.22); };
+/** Two quick notes in the key of the music as it starts again. */
+export const resume = (): void => { note(0, "triangle", 784, 784, 0.1, 0.32); note(0, "triangle", 1046, 1046, 0.24, 0.32, 0.08); };
 export const boing = (pan = 0): void => { note(pan, "triangle", 160, 620, 0.16, 0.4); note(pan, "triangle", 620, 210, 0.3, 0.3, 0.14); };
 export const ahh = (pan = 0, gain = 1): void => { for (const [at, f] of [[0, 330], [0.45, 410]] as const) { note(pan, "sawtooth", f, f * 1.25, 0.3, 0.1 * gain, at); noise(pan, 900, 1500, 0.3, 0.12 * gain, at, "bandpass", 0.12); } };
 export const sneeze = (pan = 0, gain = 1): void => { noise(pan, 5200, 900, 0.34, 0.9 * gain); note(pan, "sawtooth", 620, 130, 0.22, 0.25 * gain, 0.02); };
