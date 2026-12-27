@@ -34,9 +34,9 @@ export class Planet {
     const w = WORLDS[world], [a, b, c, d] = w.colors.map((k) => new THREE.Color(k));
     ball ??= new THREE.SphereGeometry(1, 64, 40);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { t: planetTime, sun: { value: sun.clone().normalize() }, seed: { value: seed * 3.7 }, sea: { value: w.sea }, bands: { value: w.bands }, cloudy: { value: w.clouds }, a: { value: a }, b: { value: b }, c: { value: c }, d: { value: d }, air: { value: new THREE.Color(w.air) }, hot: { value: new THREE.Color(w.glow) }, dim: { value: 0 } },
+      uniforms: { t: planetTime, sun: { value: sun.clone().normalize() }, seed: { value: seed * 3.7 }, sea: { value: w.sea }, bands: { value: w.bands }, cloudy: { value: w.clouds }, a: { value: a }, b: { value: b }, c: { value: c }, d: { value: d }, air: { value: new THREE.Color(w.air) }, hot: { value: new THREE.Color(w.glow) }, dim: { value: 0 }, shine: { value: 1 } },
       vertexShader: "varying vec3 p, n, v; void main() { p = position; n = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
-      fragmentShader: `varying vec3 p, n, v; uniform float t, seed, sea, bands, cloudy, dim; uniform vec3 sun, a, b, c, d, air, hot; ${NOISE}
+      fragmentShader: `varying vec3 p, n, v; uniform float t, seed, sea, bands, cloudy, dim, shine; uniform vec3 sun, a, b, c, d, air, hot; ${NOISE}
         vec3 turn(vec3 q, float k) { float s = sin(k), e = cos(k); return vec3(q.x * e - q.z * s, q.y, q.x * s + q.z * e); }
         float land(vec3 q) { float h = fbm(q * 2.1 + seed), m = fbm(q * 5.3 + h * 1.6 + seed); return h * .72 + m * .32; }
         void main() {
@@ -57,10 +57,10 @@ export class Planet {
             glow = wet * step(.01, hot.r + hot.g) * (.7 + .5 * noise(q * 14. + t * .2));
           }
           float day = dot(N, sun), lit = smoothstep(-.12, .75, day), edge = 1. - max(0., dot(normalize(n), v));
-          vec3 light = vec3(1.18, 1.1, .98) * lit + vec3(.05, .065, .12);
+          vec3 light = mix(vec3(.92, .88, .82), vec3(1.18, 1.1, .98), shine) * lit + vec3(.05, .065, .12);
           col *= light;
-          if (wet > 0. && hot.r + hot.g < .01) col += vec3(1., .93, .8) * pow(max(0., dot(reflect(-sun, normalize(n)), v)), 34.) * .7 * wet;
-          if (cloudy > 0.) { vec3 k = turn(p, t * .032 + seed); float m = fbm(k * 2.6 + vec3(0., t * .006, seed) + fbm(k * 4. + seed) * 1.1), f = smoothstep(.62 - cloudy * .16, .78, m) * .88; col = mix(col, vec3(1.) * (smoothstep(-.12, .75, dot(normalize(n), sun)) * 1.1 + .06), f); }
+          if (wet > 0. && hot.r + hot.g < .01) col += vec3(1., .93, .8) * pow(max(0., dot(reflect(-sun, normalize(n)), v)), 34.) * .7 * wet * shine;
+          if (cloudy > 0.) { vec3 k = turn(p, t * .032 + seed); float m = fbm(k * 2.6 + vec3(0., t * .006, seed) + fbm(k * 4. + seed) * 1.1), f = smoothstep(.62 - cloudy * .16, .78, m) * .88; col = mix(col, vec3(1.) * (smoothstep(-.12, .75, dot(normalize(n), sun)) * mix(.72, 1.1, shine) + .06), f); }
           col += hot * glow * 1.4;
           col = mix(col, air * (smoothstep(-.3, .7, dot(normalize(n), sun)) * 1.15 + .04), pow(edge, 3.2) * .8);
           col = mix(col, vec3(dot(col, vec3(.33))) * .35, dim);
