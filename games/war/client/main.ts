@@ -17,8 +17,8 @@ import { buildMap, homeAt } from "../map.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
 import { planetName, type Content, type LevelDef } from "../spec.ts";
 import { badge, fleet, fleetMarks } from "./fleets.ts";
-import { WarHud, gameIcon } from "./hud.ts";
-import { readyCount } from "./recap.ts";
+import { WarHud, gameIcon, gameName } from "./hud.ts";
+import { canWaitAboard, readyCount } from "./recap.ts";
 import { taleOf, warStory } from "./story.ts";
 import { initTones, tone } from "./sounds.ts";
 import { WarView } from "./view.ts";
@@ -64,11 +64,14 @@ const round = new RoundFrame(() => { fitKey = ""; dirty = true; });
 const breather = (): boolean => stage === "chapter" || stage === "wait";
 function showRound(): void {
   // The map takes over again when the war goes on.
-  if (!breather() || side() < 0) round.visiting = "";
+  if (round.visiting && (side() < 0 || !seen || (!breather() && !canWaitAboard(seen, me, state.clock)))) round.visiting = "";
   if (!breather() && stage !== "finale" && seen && selected >= seen.war.planets.length) { selected = -1; dirty = true; }
   round.show(!watch && stage === "play" && seen!.here.includes(me) && seen!.round?.invited?.includes(me) ? seen!.round : null);
 }
 const visit = new VisitBar(round, "war");
+const waitingFor = el("b"), returnWhen = el("span");
+const shortVisit = el("div", { className: "short-visit", hidden: true }, waitingFor, returnWhen);
+$("visit").prepend(shortVisit);
 const aboardReady = el("button", { className: "main aboard-ready", hidden: true, onclick: () => {
   if (stage === "chapter" && round.visiting) send({ k: "go" });
 } });
@@ -133,7 +136,7 @@ addEventListener("resize", () => { fitKey = ""; dirty = true; });
 
 // ---------------------------------------------------------------- menu
 
-const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { round.visiting = SHIP; round.at = at; showRound(); }, story: () => story.show() });
+const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { tone("select"); round.visiting = SHIP; round.at = at; showRound(); }, story: () => story.show() });
 const story = warStory(() => session?.room.send("match", { lobby: true }));
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => {
@@ -206,6 +209,7 @@ function drawLabels(): void {
 
 function changed(before: Stage | ""): void {
   if (!seen) return;
+  if (before === "play" && round.visiting) { round.visiting = ""; tone("reveal", 0.45); buzz(40); }
   const c = rules();
   if (stage !== "play" && stage !== "bell") view.land();
   if (stage === "choose") { selected = -1; mine = { ...mine, planet: -1, fleet: false }; send({ k: "sync" }); if (before) tone("reveal", 0.35); }
@@ -253,6 +257,11 @@ function frame(now: number): void {
   showRound();
   visit.update(state.clock, 0, seen?.are ?? 0, stage === "wait" ? seen?.need : 0);
   if (round.visiting && seen) {
+    shortVisit.hidden = breather();
+    if (!shortVisit.hidden) {
+      setText(waitingFor, stage === "choose" ? `You go to ${planetName(mine.planet)}` : gameName(seen.round?.game ?? ""));
+      setText(returnWhen, stage === "choose" ? "Back at the ten-second bell" : "Back when the game ends");
+    }
     aboardReady.hidden = stage !== "chapter";
     if (!aboardReady.hidden) {
       const ready = seen.go.includes(me);

@@ -27,6 +27,9 @@ body.in-menu #labels, body.in-menu #panel { display: none; }
 #top b.count { font-size: 46px; line-height: .95; color: var(--accent); font-variant-numeric: tabular-nums; animation: beat 1s infinite; }
 #top span { font-weight: 600; }
 #top small { display: block; color: var(--dim); }
+#top:has(.ship) { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 5px 8px 5px 14px; }
+#top:has(.ship) :is(b, span, small) { grid-column: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#top .ship { grid-column: 2; grid-row: 1 / 4; min-height: 44px; padding: 5px 10px; white-space: nowrap; border-radius: 9px; font-size: 14px; font-weight: 750; }
 @keyframes beat { 0% { transform: scale(1.18); } 40% { transform: scale(1); } }
 
 .dot { display: inline-block; width: 11px; height: 11px; border-radius: 4px; flex: none; }
@@ -115,10 +118,19 @@ button:disabled { opacity: .42; cursor: default; }
 #toast { z-index: 7; }
 
 @media (min-width: 721px) and (max-width: 1160px) { #top { left: calc(50% + 30px); max-width: 40vw; min-width: 0; } #sides { min-width: 0; } #sides span { max-width: 84px; } #tasks { width: 240px; } #card { width: 260px; } }
+@media (min-width: 721px) and (max-width: 900px) and (min-height: 521px) {
+  #top:has(.ship) { left: 50%; max-width: calc(100vw - 460px); column-gap: 6px; padding-inline: 6px; }
+  #top:has(.ship) b { font-size: 17px; }
+  #top:has(.ship) ~ #sides { max-width: 208px; }
+  #top:has(.ship) ~ #tasks { width: 208px; }
+}
 /* Phones held sideways */
 @media (max-height: 520px) {
   #top { padding: 3px 14px 4px; left: 50%; border-radius: 10px; }
   #top b { font-size: 16px; } #top b.count { font-size: 28px; } #top span { font-size: 12.5px; } #top small { font-size: 11px; }
+  #top:has(.ship) { left: min(50% + 40px, 100vw - 276px); min-width: 244px; max-width: calc(100vw - 388px); column-gap: 7px; padding: 3px 6px 4px 8px; }
+  #top .ship { font-size: 13px; }
+  #top:has(.ship) ~ #sides { min-width: 0; max-width: 140px; }
   #sides { top: 6px; right: 6px; padding: 3px; font-size: 12px; max-height: calc(100vh - 66px); overflow: hidden; }
   #sides button { grid-template-columns: 9px 1fr auto 36px; gap: 5px; padding: 1px 5px; } #sides u { display: none; } #sides span { max-width: 58px; } .dot { width: 9px; height: 9px; }
   #tasks { left: 6px; top: 6px; width: 218px; font-size: 12.5px; z-index: 1; } .task { padding: 6px 9px; }
@@ -131,6 +143,10 @@ button:disabled { opacity: .42; cursor: default; }
   .mark { gap: 1px 2px; }
   #panel { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; width: min(660px, calc(100vw - 20px)); }
   #panel > * { flex: 1 0 100%; margin: 0; } #panel p { margin: 0; } #panel > .line { flex: 1 0 30%; width: 30%; margin: 0; } #panel > .wide { flex: 1 0 40%; width: auto; margin: 0; }
+}
+@media (max-width: 639px) and (max-height: 520px) {
+  #top:has(.ship) ~ #tasks { width: calc(100vw - 414px); }
+  #top:has(.ship) ~ #card { max-height: calc(100vh - 128px); }
 }
 /* Phones held upright */
 @media (max-width: 720px) and (min-height: 521px) {
@@ -164,6 +180,10 @@ body.watch .mark { font-size: 17px; max-width: 190px; } body.watch .sign { width
 #card .next .wide { grid-column: 1 / -1; }
 #card .next .on, #visit button:disabled { background: #80ed99; color: #06210f; opacity: 1; }
 #visit:has(.aboard-ready:not([hidden])) button:first-of-type { background: #232b40; color: var(--text); border-color: var(--line); }
+#visit .short-visit:not([hidden]) ~ span { display: none; }
+#visit .short-visit { min-width: 0; text-align: center; }
+#visit .short-visit > * { display: block; overflow: hidden; text-overflow: ellipsis; }
+#visit .short-visit:not([hidden]) ~ button { min-height: 44px; }
 @media (max-height: 520px) {
   #tasks:not([hidden]) ~ #card:has(.next) { max-height: calc(100vh - 112px); }
   #card .next { padding-top: 5px; gap: 4px; }

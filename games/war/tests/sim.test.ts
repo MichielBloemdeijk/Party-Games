@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
-import { finishedTurn, planetResult, readyCount } from "../client/recap.ts";
+import { canWaitAboard, finishedTurn, planetResult, readyCount } from "../client/recap.ts";
 import { autoOrder } from "../port.ts";
 import type { Fx, Seen } from "../schema.ts";
 import { WarSim } from "../sim.ts";
@@ -177,9 +177,12 @@ test("taking a bot seat during a game gives a place in the next room, not the cu
   w.run(0.3);
   expect(w.seen().here).toContain("cat");
   expect(w.seen().round?.invited).toEqual(["ann", "bob"]);
+  const canVisit = (id: string) => canWaitAboard(w.seen(), id, w.sim.state.clock);
+  expect([canVisit("cat"), canVisit("bob"), canVisit("")]).toEqual([true, false, false]);
   w.run(180, () => w.asked.length === 2 && w.sim.stage === "play", ["ann", "bob", "cat"]);
   w.run(0.3);
   expect(w.seen().round?.invited).toContain("cat");
+  expect(canVisit("cat")).toBe(false);
 });
 
 test("choices stay secret until the bell, and it rings ten seconds after the last one has chosen", () => {
@@ -189,8 +192,11 @@ test("choices stay secret until the bell, and it rings ten seconds after the las
   expect([go("ann"), go("bob")]).toEqual([true, true]);
   w.run(1, undefined, []);
   expect([w.seen().chosen, w.seen().choices, w.sim.state.clock]).toEqual([["ann", "bob"], {}, -1]);
+  const canVisit = (id: string) => canWaitAboard(w.seen(), id, w.sim.state.clock);
+  expect([canVisit("ann"), canVisit("cat")]).toEqual([true, false]);
   go("cat"); w.run(1, undefined, []);
   expect(w.sim.state.clock).toBe(10);
+  expect(canVisit("ann")).toBe(false);
   expect(w.run(20, () => w.sim.stage === "bell", [])).toBeLessThan(11);
   w.run(0.3, undefined, []);
   expect(Object.keys(w.seen().choices).sort()).toEqual(["ann", "bob", "cat"]);

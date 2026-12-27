@@ -6,6 +6,8 @@ All games together. Everybody fights over the planets of one galaxy, and every t
 
 Everything works by touch and with a mouse. Tap a planet to go there or to read about it, drag to move the map, and pinch or scroll to zoom. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu.
 
+Picked a planet while friends are still choosing? Tap **Your ship**. Your choice stays put and the bell brings you back with ten seconds left. If you join after a game has started, you can visit your ship or your planet until the results come in. Tap **Back to the map** to return early.
+
 - **Start:** pick a length under Mode, and Everybody alone or In pairs under Level. In pairs, pick each other in the menu. Bots fill up the war.
 - **It is saved after every step.** Close it whenever you like, also in the middle of a turn. Whoever opens the page later has their own planets back, on any device with the same code. Whoever plays another game sees a yellow strip while the war waits for them.
 - **Somebody new** takes over a bot, and can join at any time as long as there is one. If a game has already called its players, you can look around the map and vote on the length until that game ends. If you were called and lost your connection, you go straight back into the game.

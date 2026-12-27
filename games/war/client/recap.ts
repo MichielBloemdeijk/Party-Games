@@ -1,6 +1,13 @@
 import type { Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
 
+/** A pick can stay private aboard. A returning player with a seat must rejoin the game. */
+export function canWaitAboard(s: Seen, me: string, clock: number): boolean {
+  if (!s.here.includes(me) || s.people[me].bot) return false;
+  if (s.stage === "choose") return clock < 0 && s.chosen.includes(me);
+  return s.stage === "play" && !!s.round?.invited && !s.round.invited.includes(me);
+}
+
 /** Settlement moves the campaign clock forward before the result is shown. */
 export function finishedTurn({ war, last }: Pick<Seen, "war" | "last">) {
   if (!last?.gains) return { chapter: war.chapter, turn: war.turn - 1 };
