@@ -47,6 +47,20 @@ Every device has a secret player code. The server makes a public id from it, and
 
 When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Not counted are Practice, matches that the host stops, and people who left or sit out at the end. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
 
+## Playing over the internet
+
+A tunnel gives friends outside your network an address, but it also makes all of them look like the PC that runs the server. Tell the server about it with the environment variable `TUNNEL`: the address that friends open, or `1` when you don't know it yet.
+
+```
+TUNNEL=https://games.example.com npm start
+```
+
+On Windows, first `set TUNNEL=https://games.example.com` and then `npm start`. This changes a few things:
+
+- **Nobody is the owner, not even you.** Whoever comes into a game first is its host, so open every game yourself before you share the address. When the host leaves for longer than 8 seconds, the role goes to whoever has been there longest, and "Take back host" is not there.
+- **`npm run restart` is off**, and so is a tunnel to `npm run dev`, which would let everybody read the files of the project.
+- **Everybody with the address can join.** There is no password.
+
 ## Settings and saves
 
 Everything in the console (T) comes from two files: `spec.ts` says which settings exist, and `library.ts` has the built-in content. Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.

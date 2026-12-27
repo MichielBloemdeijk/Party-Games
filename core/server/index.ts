@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import express from "express";
 import type { Overview } from "../shared/game.ts";
-import { isOwnPage, isThisPc, publicUrl } from "./address.ts";
+import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
 import { ROOT, pick } from "./games.ts";
 import { History } from "./history.ts";
 import { playerId } from "./player.ts";
@@ -18,6 +18,8 @@ import { WorkerHost } from "./worker-host.ts";
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { serve: { type: "boolean" }, open: { type: "string" } } });
 const serving = !!options.serve, games = pick(positionals);
+
+if (tunnel && !serving) throw new Error("Use npm start behind a tunnel: npm run dev lets everybody read the files of this project");
 
 const isFree = (port: number) => new Promise<boolean>((done) => {
   const probe = createServer();
@@ -135,6 +137,6 @@ process.on("exit", () => { for (const h of hosts.values()) h.kill(); });
 await Promise.all([...hosts.values()].map((h) => h.start()));
 await new Promise<void>((done, fail) => { server.once("error", fail); server.listen(port, done); });
 if (serving) {
-  console.log(`\n  The games are running: ${games.join(", ")}. Keep this window open.\n\n  Friends on this network open  ${process.env.JOIN_URL}\n`);
+  console.log(`\n  The games are running: ${games.join(", ")}. Keep this window open.\n\n  ${tunnel ? `Friends open  ${process.env.JOIN_URL || "the address of your tunnel"}\n\n  Open each game yourself first: whoever comes in first is the host` : `Friends on this network open  ${process.env.JOIN_URL}`}\n`);
   openPage(port);
 } else console.log(`\n  ${games.join(", ")}: ${games.length === 1 ? `http://localhost:${port}/${games[0]}` : `http://localhost:${port}`}\n`);
