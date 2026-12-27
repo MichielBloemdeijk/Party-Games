@@ -55,7 +55,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     shade: { ...mini, name: "Shade", game: "shade", about: "The sun is much too hot. Stand in the shadow of a parasol, or of somebody else.", floorColor: "#f2c878", edgeColor: "#c98d4a", skyColor: "#ffb86b" },
     swapshot: { ...mini, name: "Swap Shot", game: "swapshot", about: "Your gun swaps you with whoever you hit. Falling? Shoot somebody, and they fall instead.", floorColor: "#9ab8e6", edgeColor: "#56709f", skyColor: "#1b2350" },
     photo: { ...mini, name: "Group Photo", game: "photo", about: "The highest head in the picture wins. Climb on your friends, and stand still for the flash.", floorColor: "#c98f5a", edgeColor: "#7d4f34", skyColor: "#7a3f9e" },
-    lift: { ...mini, name: "One Too Many", game: "lift", about: "The lift carries this many people, and not one more. Get on, or push somebody else on.", floorColor: "#d8c39a", edgeColor: "#8a6f4d", skyColor: "#4b5d7a" },
+    lift: { ...mini, name: "One Too Many", game: "lift", about: "Get on before the bell. Too many riders and the lift drops. Jump off to save it, or stay for the big prize.", floorColor: "#d8c39a", edgeColor: "#8a6f4d", skyColor: "#4b5d7a" },
     tooslow: { ...mini, name: "Too Slow", game: "tooslow", about: "Give everybody a high five. Or pull your hand back at the last moment.", floorColor: "#f0a6a0", edgeColor: "#a85a68", skyColor: "#ffd59a" },
   },
   skins: SKINS,

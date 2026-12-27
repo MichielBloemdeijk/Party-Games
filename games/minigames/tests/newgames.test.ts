@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { FALLING } from "../rules/swapshot.ts";
 import { TALL } from "../rules/photo.ts";
-import { DOWN, UP } from "../rules/lift.ts";
+import { CALL, DOWN, UP, WAITING } from "../rules/lift.ts";
 import { HAND } from "../rules/tooslow.ts";
 import { IDLE, type Command, type Player } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -86,6 +86,68 @@ describe("One Too Many", () => {
     g.s.clock = 0.05; g.run(0.2);
     return g;
   };
+  const lastCall = (riders = 2, held = false) => {
+    const g = round("lift", 4), t = [...g.s.things.values()][0];
+    t.n = 1;
+    g.people.forEach((p, i) => { p.score = 5; put(p, i < riders ? i * 1.4 - 0.7 : (i === 2 ? 1 : -1) * (t.r + 0.9), 0); });
+    g.s.clock = g.sim.content.lift.main.call + 0.2;
+    g.run(0.3, [{ b: held }]);
+    return { ...g, t };
+  };
+  it("locks boarding at the bell but lets one rider save another by jumping", () => {
+    const { sim, s, people: [a, b, c], t, run } = lastCall();
+    expect(s.beat).toBe(CALL);
+    run(0.18, [{ b: true }, { mx: 1 }, { mx: -1 }]);
+    expect(a.z).toBeGreaterThan(0);
+    run(0.65, [{ mx: 1 }, { mx: 1 }, { mx: -1 }]);
+    expect(a.z).toBe(0);
+    expect(Math.hypot(a.x, a.y)).toBeGreaterThan(t.r);
+    run(s.clock + 0.1, [{ b: true, mx: 1 }, { mx: 1 }, { mx: -1 }]);
+    expect(s.beat).toBe(UP);
+    expect(t.owner).toBe("f0");
+    expect([a.score, b.score, c.score]).toEqual([5 + sim.content.lift.main.exit + sim.content.lift.main.rescue, 5 + t.v, 5]);
+    run(s.clock + 0.1);
+    expect(s.beat).toBe(WAITING);
+    expect(a.tag).toBe(0);
+    expect(t.owner).toBe("");
+  });
+  it("only pays one rescue when two people jump together", () => {
+    const { sim, people: [a, b], t, run } = lastCall(3);
+    run(0.1, [{ b: true }, { b: true }]);
+    const { exit, rescue } = sim.content.lift.main;
+    expect(a.score + b.score).toBe(10 + 2 * exit + rescue);
+    expect(t.owner).toBe("f1");
+  });
+  it("keeps the next ride sized for the riders when ghosts join", () => {
+    const { sim, s, run } = round("lift", 2), t = [...s.things.values()][0];
+    for (let i = 0; i < 6; i++) {
+      const id = `late${i}`;
+      sim.addPlayer(id, id);
+      sim.enter(id);
+      expect(s.players.get(id)?.ghost).toBe(true);
+    }
+    s.clock = 0.1;
+    run(sim.content.lift.main.ride + 0.3);
+    expect(t.a).toBe(2);
+    expect(t.n).toBe(1);
+  });
+  it("never pays twice, even if the lift still crashes", () => {
+    const { sim, s, people: [a, b], run } = lastCall(3);
+    run(0.1, [{ b: true }]);
+    run(0.2);
+    run(s.clock + 0.1, [{ b: true }]);
+    expect(s.beat).toBe(DOWN);
+    expect(a.score).toBe(5 + sim.content.lift.main.exit);
+    expect(b.score).toBe(5 - sim.content.lift.main.fine);
+    expect(a.falls).toBe(0);
+  });
+  it("does not jump for a button held since before the bell", () => {
+    const { s, people: [a], run } = lastCall(2, true);
+    run(s.clock + 0.1, [{ b: true }]);
+    expect(s.beat).toBe(DOWN);
+    run(0.1, [{ b: true }]);
+    expect(a.tag).toBe(1);
+  });
   it("goes up with just enough people, and gives them points", () => {
     const { s, people } = ride(2);
     expect(s.beat).toBe(UP);

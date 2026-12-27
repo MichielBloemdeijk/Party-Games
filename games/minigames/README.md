@@ -31,8 +31,10 @@ T console, Esc menu.
 | **Shade** (`shade`) | The sun is much too hot. Hide in the shadow of a parasol, and when those are gone in the shadow of somebody else. The sun keeps turning, and pushing makes you hot | Push |
 | **Swap Shot** (`swapshot`) | Your gun swaps you with whoever you hit. The floor breaks below your feet, and whoever falls has a moment to shoot somebody, who falls instead | Swap |
 | **Group Photo** (`photo`) | Seven photos, and the highest head in the picture gets most. There is one small box, and there are many friends to stand on. Whoever is in the air during the flash is blurry | Jump, Push |
-| **One Too Many** (`lift`) | The lift says how many people it carries. With that many or fewer it goes up, with points for everybody on it. With one more it falls. Push people off, or on | Push |
+| **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
 | **Too Slow** (`tooslow`) | Run at somebody and give a high five, which is good for both of you. Or let go just before, and they fall over while your nose grows | Hand (keep it pressed) |
+
+**One Too Many.** After the bell nobody can get on. You have two seconds to jump for one point. If your jump brings the rider count down to the limit, you get three points instead. Stay on to win the prize on the board, or lose up to three points if the lift falls. The last ride has one place worth nine points.
 
 **Out of lives?** You can still play. Steer the little ghost in your colour with the stick or movement keys. Only you see it. In Rocket Night, float up to somebody. When your ring turns gold, press **Boo!** to push them away. You see who you pushed, and they see who did it. Watch the countdown for your next push. Joining a running match also lets you play as a ghost.
 

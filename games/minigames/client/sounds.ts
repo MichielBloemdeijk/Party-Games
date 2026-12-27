@@ -10,6 +10,9 @@ const MAKE = {
   tick: [0.12, (t) => (tone(1250, t) + tone(2500, t) * 0.4) * fade(t, 45) * 0.6],
   /** A lift that arrives. */
   ding: [1.1, (t) => (tone(1046, t) * fade(t, 5) + (t > 0.16 ? tone(1396, t - 0.16) * fade(t - 0.16, 4) : 0) + tone(2093, t) * fade(t, 9) * 0.3) * 0.4],
+  /** The doors clunk shut, then the warning bell rings. */
+  doors: [0.57, (t, n) => (n() * 0.4 + tone(110, t) * 0.6) * fade(t, 38) + (t > 0.08 ? (tone(740, t) + tone(1480, t) * 0.35) * fade(t - 0.08, 7) * 0.45 : 0)],
+  leap: [0.36, (t) => slide(330, 1000, 0.32, t) * fade(t, 7) * 0.52],
   /** Two hands that meet. */
   slap: [0.22, (t, n) => n() * fade(t, 55) + tone(310, t) * fade(t, 40) * 0.6 + (t > 0.012 ? n() * fade(t - 0.012, 26) * 0.35 : 0)],
   /** The shutter of an old camera, with a flash that charges again. */
