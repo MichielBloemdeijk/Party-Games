@@ -1,0 +1,7 @@
+/* You don't aim, so there is no crosshair. */
+#game { cursor: default; }
+.plate b { font-size: 20px; color: #ff5a4a; }
+
+/* One stick and one big button */
+.act.yank { width: 118px; height: 118px; font-size: 24px; right: calc(var(--right) + 8px); bottom: calc(var(--bottom) + 12px); }
+body.touch #info .how::after { content: "How to play"; }
