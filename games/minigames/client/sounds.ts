@@ -8,6 +8,8 @@ const slide = (from: number, to: number, time: number, t: number) => { const k =
 const MAKE = {
   /** The last seconds before something happens. */
   tick: [0.12, (t) => (tone(1250, t) + tone(2500, t) * 0.4) * fade(t, 45) * 0.6],
+  /** A wooden lid lands on the rim of a glass. */
+  lid: [0.31, (t, n) => (n() * 0.4 + tone(230, t) * 0.7) * fade(t, 62) + (tone(1460, t) + tone(2195, t) * 0.3) * fade(t, 17) * 0.26],
   /** A lift that arrives. */
   ding: [1.1, (t) => (tone(1046, t) * fade(t, 5) + (t > 0.16 ? tone(1396, t - 0.16) * fade(t - 0.16, 4) : 0) + tone(2093, t) * fade(t, 9) * 0.3) * 0.4],
   /** The doors clunk shut, then the warning bell rings. */

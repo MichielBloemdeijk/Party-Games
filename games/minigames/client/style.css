@@ -128,3 +128,38 @@ body.touch #hud:has(#photo-board:not([hidden])) #scores div.me { display: grid; 
   body.touch #hud:has(#photo-board:not([hidden])) #scores div.me { display: flex; }
   #hud:has(#photo-board:not([hidden])) #banner.haunting { top: 140px; }
 }
+
+/* Each player gets one running tab, away from the crowd at the barrel. */
+#cheers-board:not([hidden]) {
+  --rim: #e6a959;
+  position: absolute; top: max(10px, env(safe-area-inset-top)); left: 50%; translate: -50% 0;
+  display: grid; grid-template-columns: 58px minmax(0, 1fr) 88px; align-items: center;
+  width: min(384px, calc(100vw - 16px)); text-align: center; padding: 6px 0;
+  border: 2px solid var(--rim); border-radius: 12px; color: #fff5da;
+  background: #291a24f7; box-shadow: 0 3px 0 #552d22, 0 6px 12px #23152555; font-variant-numeric: tabular-nums;
+}
+#cheers-board .glass { position: relative; justify-self: center; width: 25px; height: 32px; border: 2px solid #fff4d9; border-radius: 3px 3px 6px 6px; background: #fff3; }
+#cheers-board .glass::after { content: ""; position: absolute; top: 4px; left: 100%; width: 7px; height: 13px; border: 3px solid #fff4d9; border-radius: 0 7px 7px 0; }
+#cheers-board .glass i { position: absolute; inset: auto 0 0; background: #ffae32; border-radius: 1px 1px 4px 4px; box-shadow: inset 0 4px #fff2ca; }
+#cheers-board > div:last-child { border-left: 1px solid #92644f; }
+#cheers-board :is(strong,b,small) { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#cheers-board strong { font-size: 19px; font-weight: 850; }
+#cheers-board b { color: var(--rim); font-size: 22px; line-height: 1.1; }
+#cheers-board small { font-size: 13px; font-weight: 600; color: #ffe2b5; }
+#cheers-board.last-call { --rim: #ffce63; }
+#cheers-board:is(.covered,.paid) { --rim: #79ffd0; }
+#cheers-board:is(.last-call,.paid) strong { color: var(--rim); }
+#cheers-board.covered .glass::before { content: ""; position: absolute; inset: -5px -5px auto; height: 5px; background: var(--rim); border-radius: 3px; z-index: 1; }
+body:has(#cheers-board.last-call:not([hidden])) .act.two:not(.wait) { background: #79ffd0; }
+#hud:has(#cheers-board:not([hidden])) #banner { display: none; }
+body.touch #hud:has(#cheers-board:not([hidden])) #scores div.me { display: grid; }
+@media (max-height: 520px), (max-width: 780px) {
+  #cheers-board:not([hidden]) { top: max(6px, env(safe-area-inset-top)); width: min(326px, calc(100vw - 16px)); grid-template-columns: 44px minmax(0, 1fr) 74px; padding: 4px 0; }
+  #cheers-board strong { font-size: 16px; }
+  #cheers-board small { font-size: 12px; }
+  #cheers-board b { font-size: 18px; }
+}
+@media (max-width: 560px) {
+  #cheers-board:not([hidden]) { top: 82px; }
+  body.touch #hud:has(#cheers-board:not([hidden])) #scores div.me { display: flex; }
+}
