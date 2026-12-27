@@ -38,11 +38,6 @@ html, body { background: #04060f; }
 .acts .end { font-weight: 800; }
 .acts .end.on { background: var(--accent); color: #201200; border-color: transparent; }
 #tip { position: fixed; z-index: 2; max-width: 220px; padding: 7px 11px; font-size: 13px; pointer-events: none; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
-#help { position: fixed; z-index: 5; left: 50%; top: 50%; translate: -50% -50%; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; padding: 18px 24px; background: #0d1222f7; border: 1px solid var(--line); border-radius: 14px; }
-#help h2 { margin: 0; }
-#help .close { position: sticky; bottom: -18px; width: 100%; min-height: 40px; font-weight: 800; background: var(--accent); color: #201200; border-color: transparent; }
-#help ul { padding-left: 18px; display: grid; gap: 7px; }
-#help p { color: var(--dim); }
 #toast { bottom: 130px; z-index: 4; }
 #menu h1 { background: linear-gradient(#fff3d6, #ff9a3d); background-clip: text; color: transparent; text-shadow: none; filter: drop-shadow(0 0 18px #ff8a3d88); }
 @media (max-width: 1000px) {
@@ -66,7 +61,7 @@ html, body { background: #04060f; }
 @media (max-height: 520px) { .item em, .wallet small { display: none; } #turn b { font-size: 16px; } #turn { padding: 4px 14px; } #hud #scores { font-size: 12px; } #scores button { padding: 1px 6px; } }
 
 /* Fingers */
-body:not(.touch) .finger, body.touch .key { display: none; }
+body:not(.touch) .finger { display: none; }
 body.touch #hud #info button { font-size: 14px; padding: 9px 12px; }
 body.touch #hud #info button::after { content: none; }
 body.touch #scores button { min-height: 30px; }

@@ -189,7 +189,6 @@ addEventListener("keydown", (e) => {
   if (e.code === "KeyT") admin.toggle();
   if (e.code === "Escape") { if (!menu.open && (chosen || selected >= 0)) clear(); else menu.open = !menu.open; }
   if (e.code === "KeyV") setStyle(style === "clear" ? "galaxy" : "clear");
-  if (e.code === "KeyH") hud.toggleHelp();
   if (menu.visible) return;
   if (e.code === "KeyX") clear();
   if (e.code === "KeyZ") undo();
@@ -224,7 +223,6 @@ const menu = new Menu(saved("name"), {
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);
-if (!saved("flare-help")) { save("flare-help", "seen"); hud.toggleHelp(true); }
 
 // ---------------------------------------------------------------- every frame
 

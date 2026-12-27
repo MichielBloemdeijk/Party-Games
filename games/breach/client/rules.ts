@@ -1,4 +1,4 @@
-import type { HelpPart } from "./help.ts";
+import type { HelpPart } from "../../../core/client/help.ts";
 import type { BreachState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { say, skinOf } from "./skins.ts";

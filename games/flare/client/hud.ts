@@ -2,6 +2,7 @@ import { LAND, LAND_NAMES, PLANETS, systemName } from "../map.ts";
 import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, powered, shielded, shipDef, systemYield, type Buildable, type Improvement, type World } from "../rules.ts";
 import type { FlareState, Fx } from "../schema.ts";
 import { el } from "../../../core/client/dom.ts";
+import { Help, type HelpPart } from "../../../core/client/help.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
 const DIRS = ["right", "lower right", "lower left", "left", "upper left", "upper right"];
@@ -12,38 +13,43 @@ export interface HudActions { menu(): void; choose(what: Buildable, note: string
 /** What you are doing. `energy` is what your plan leaves. */
 export interface You { owner: number; planning: boolean; locked: boolean; energy: number; canUndo: boolean; chosen: Buildable | null; fresh: number }
 
+const HELP: HelpPart[] = [
+  ["How to play", [
+    "Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between them.",
+    "Systems connected to your Capital earn energy each round. Fleets, shields and gates cost upkeep.",
+    "Click or tap a fleet, then a marked system. Fleets cross your own space and can enter one new system.",
+    "Fly two fleets together to join them, to at most strength 4.",
+    "Each planet has room for one improvement. Mining worlds earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mining world. Shield and fortress worlds protect their own system and the ones around it.",
+    "Capture a Capital and that empire loses all its energy. Its Capital moves to a random system. An empire without two connected systems is out.",
+    "Hypergates are expensive, but fleets fly from your gate to any other gate in one step. Whoever captures a gate can use the network too, so protect them.",
+  ]],
+  ["Everybody moves at once", [
+    "You plan in secret. When everybody is done, all plans happen at the same moment, so being fast does not help.",
+    "Several fleets enter the same system: the strongest gets it. Equal ones go back and both lose 1 strength.",
+    "A fleet protects its own system and the ones linked to it. You need more strength than that, counted after everybody has moved. A Dreadnought breaks through anything.",
+    "A fleet that has to go back is lost if its own system was taken meanwhile.",
+  ]],
+  ["Watch out", [
+    "If your energy runs out, you lose all your fleets. Strong ones cost much more upkeep than weak ones.",
+    "Fleets without a connection to your Capital lose 1 strength each round.",
+    "Storms make a system worthless, and spread to empty systems. Fly a fleet in to clear one, for a little energy. Wrecks turn into storms after a round.",
+    "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress world covers them. Afterwards those systems earn extra for a round.",
+    "After the final round only the largest empire survives.",
+  ]],
+  ["Controls", [
+    `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, V another look, right mouse button or X cancel.</span>`,
+  ]],
+];
+
 export class FlareHud {
   private keys: Record<string, string> = {};
   private act: HudActions;
+  private help = new Help("flare");
   constructor(act: HudActions) {
     this.act = act;
-    const key = (k: string) => el("span", { className: "key" }, ` (${k})`);
-    $("info").append(el("button", { onclick: act.menu }, "Menu", key("Esc")), el("button", { onclick: () => this.toggleHelp() }, "How to play", key("H")), el("button", { className: "finger", onclick: act.overview }, "Whole galaxy"));
-    const list = (...items: string[]) => el("ul", {}, ...items.map((t) => el("li", {}, t)));
-    $("help").append(el("h2", {}, "How to play"),
-      list("Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between them.",
-        "Systems connected to your Capital earn energy each round. Fleets, shields and gates cost upkeep.",
-        "Click or tap a fleet, then a marked system. Fleets cross your own space and can enter one new system.",
-        "Fly two fleets together to join them, to at most strength 4.",
-        "Each planet has room for one improvement. Mining worlds earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mining world. Shield and fortress worlds protect their own system and the ones around it.",
-        "Capture a Capital and that empire loses all its energy. Its Capital moves to a random system. An empire without two connected systems is out.",
-        "Hypergates are expensive, but fleets fly from your gate to any other gate in one step. Whoever captures a gate can use the network too, so protect them."),
-      el("h2", {}, "Everybody moves at once"),
-      list("You plan in secret. When everybody is done, all plans happen at the same moment, so being fast does not help.",
-        "Several fleets enter the same system: the strongest gets it. Equal ones go back and both lose 1 strength.",
-        "A fleet protects its own system and the ones linked to it. You need more strength than that, counted after everybody has moved. A Dreadnought breaks through anything.",
-        "A fleet that has to go back is lost if its own system was taken meanwhile."),
-      el("h2", {}, "Watch out"),
-      list("If your energy runs out, you lose all your fleets. Strong ones cost much more upkeep than weak ones.",
-        "Fleets without a connection to your Capital lose 1 strength each round.",
-        "Storms make a system worthless, and spread to empty systems. Fly a fleet in to clear one, for a little energy. Wrecks turn into storms after a round.",
-        "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress world covers them. Afterwards those systems earn extra for a round.",
-        "After the final round only the largest empire survives."),
-      el("p", { className: "finger" }, "Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel."),
-      el("p", { className: "key" }, "Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, V another look, right mouse button or X cancel."),
-      el("button", { className: "close", onclick: () => this.toggleHelp() }, "Got it"));
+    $("info").append(el("button", { onclick: act.menu }, "Menu", el("span", { className: "key" }, " (Esc)")), this.help.button(), el("button", { className: "finger", onclick: act.overview }, "Whole galaxy"));
+    this.help.set(HELP);
   }
-  toggleHelp(on = $("help").hidden): void { $("help").hidden = !on; }
 
   private part(id: string, key: unknown, build: () => (Node | string)[]): void {
     const k = JSON.stringify(key);

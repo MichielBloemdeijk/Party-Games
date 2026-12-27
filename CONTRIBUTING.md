@@ -61,7 +61,7 @@ Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for exampl
 1. `game.json` with its name and description, and a picture called `cover.jpg`.
 2. `spec.ts` (settings), `library.ts` (built-in content), `schema.ts` (what is synced) and `sim.ts` (rules).
 3. `game.ts`, which hands those to the server with `defineGame`.
-4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it. Everything must also work by touch, on an Android phone held sideways or upright: see `client/touch.ts` in Crumble for thumb controls, or Flare for tapping.
+4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it, and `Help` in `core/client/help.ts` explains the game to whoever opens it for the first time. Everything must also work by touch, on an Android phone held sideways or upright: see `client/touch.ts` in Crumble for thumb controls, or Flare for tapping.
 5. `port.ts` with the reference match. `npm run record <folder>` records it.
 6. `tests/`, and a `README.md` with the controls and what is special about it. Add the game to the table in the main README.
 7. If you like, `arena.ts`, so that `npm run arena <folder>` can [test the balance](docs/balance.md).

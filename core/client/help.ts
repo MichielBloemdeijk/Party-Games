@@ -1,7 +1,7 @@
-import { el } from "../../../core/client/dom.ts";
-import { save, saved } from "../../../core/client/session.ts";
+import { el } from "./dom.ts";
+import { save, saved } from "./session.ts";
 
-/** One part of the rules: a heading with a list below it. Items may contain <b>. */
+/** One part of the rules: a heading with a list below it. Items are HTML. */
 export type HelpPart = [title: string, items: readonly string[]];
 
 /**
@@ -10,8 +10,6 @@ export type HelpPart = [title: string, items: readonly string[]];
  */
 export class Help {
   private box = el("div", { id: "help", hidden: true });
-  private buttons: HTMLButtonElement[] = [];
-  private label = "How to play";
   private key = "";
 
   constructor(game: string) {
@@ -25,19 +23,14 @@ export class Help {
     }, true);
   }
   toggle(on = this.box.hidden): void { this.box.hidden = !on; }
-  private text(): string { return matchMedia("(pointer: coarse)").matches ? this.label : `${this.label} (H)`; }
   /** A button that opens it, for the menu or the screen. */
   button(): HTMLButtonElement {
-    const b = el("button", { onclick: () => { this.toggle(); b.blur(); } }, this.text());
-    this.buttons.push(b);
-    return b;
+    return el("button", { onclick: (e: Event) => { this.toggle(); (e.currentTarget as HTMLElement).blur(); } }, "How to play", el("span", { className: "key" }, " (H)"));
   }
-  set(parts: readonly HelpPart[], label = "How to play", close = "Got it"): void {
-    const key = JSON.stringify([parts, label, close]);
+  set(parts: readonly HelpPart[]): void {
+    const key = JSON.stringify(parts);
     if (key === this.key) return;
     this.key = key;
-    this.label = label;
-    for (const b of this.buttons) b.textContent = this.text();
-    this.box.replaceChildren(...parts.flatMap(([title, items]) => [el("h2", {}, title), el("ul", {}, ...items.map((t) => el("li", { innerHTML: t })))]), el("button", { className: "close", onclick: () => this.toggle(false) }, close));
+    this.box.replaceChildren(...parts.flatMap(([title, items]) => [el("h2", {}, title), el("ul", {}, ...items.map((t) => el("li", { innerHTML: t })))]), el("button", { className: "close", onclick: () => this.toggle(false) }, "Got it"));
   }
 }
