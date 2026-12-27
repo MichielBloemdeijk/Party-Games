@@ -100,7 +100,9 @@ export class Hud {
       e.style.display = at ? "" : "none";
       if (!at) continue;
       e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
-      setText(e.firstElementChild!, live ? stage.plate(p) : "");
+      const label = live ? stage.plate(p) : "";
+      setText(e.firstElementChild!, label);
+      if (label) e.style.setProperty("--spot-x", `${at.x.toFixed(1)}px`);
       setText(e.lastElementChild!, id === me && state.phase !== "lobby" ? "" : p.name);
     }
     this.texts = this.texts.filter((x) => {

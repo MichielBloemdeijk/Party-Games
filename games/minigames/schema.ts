@@ -72,5 +72,7 @@ export type Fx =
   | { k: "dash" | "back"; id: string; x: number; y: number }
   /** A short text that floats up from a spot. */
   | { k: "say"; x: number; y: number; text: string; good: boolean; id: string }
+  /** A high five or a fake. The first player pulled back in a fake. */
+  | ({ k: "greet"; id: string; other: string; points: number; otherPoints: number; x: number; y: number } & ({ kind: "five" } | { kind: "trick"; a: number }))
   /** Anything special of one minigame. */
   | { k: "do"; what: string; id: string; x: number; y: number; a: number; n: number };
