@@ -16,9 +16,11 @@ const SNAP = 0.2;
 export interface Around {
   /** Everybody you can hit and see, relative to you. */
   enemies: Vec[];
+  /** Who of them an arrow or a bomb gets to from here. */
+  targets: Record<"shoot" | "bomb", Vec[]>;
   /** Something is being placed: the buttons then place it and stop. */
   building: boolean; reach: number;
-  bow: boolean; bombs: number; throwing: number; dashing: number;
+  bow: boolean; bombs: number; flying: number; throwing: number; dashing: number;
   words: Record<Button, string>;
 }
 
@@ -33,6 +35,8 @@ const times = (v: Vec, n: number): Vec => ({ x: v.x * n, y: v.y * n });
  */
 export class Touch {
   active = false;
+  /** Where the button that is being dragged goes, relative to you. Null when nothing is dragged, or it would be cancelled. */
+  aiming: { what: "shoot" | "bomb"; to: Vec } | null = null;
   /** A tap on the map, for placing a building there. */
   onTap: (x: number, y: number) => void = () => {};
   onPlace: () => void = () => {};
@@ -43,7 +47,7 @@ export class Touch {
   private drags: Partial<Record<Button, Thumb>> = {};
   private shots = new Map<Button | "use", { to: Vec; until: number }>();
   private facing: Vec = { x: 1, y: 0 };
-  private around: Around = { enemies: [], building: false, reach: 3, bow: false, bombs: 0, throwing: 7, dashing: 0, words: { dash: "", shoot: "", bomb: "" } };
+  private around: Around = { enemies: [], targets: { shoot: [], bomb: [] }, building: false, reach: 3, bow: false, bombs: 0, flying: 9, throwing: 7, dashing: 0, words: { dash: "", shoot: "", bomb: "" } };
   private sticks = { walk: this.stick("left"), aim: this.stick("right") };
   private buttons = { dash: this.act("dash"), shoot: this.act("shoot"), bomb: this.act("bomb") };
 
@@ -105,26 +109,26 @@ export class Touch {
       this[which] = null;
       if (cancelled || s.moved || performance.now() - s.at > 250) continue;
       if (this.around.building) this.onTap(e.clientX, e.clientY);
-      else if (which === "aim") this.shots.set("use", { to: this.closest(3) ?? this.ahead(), until: performance.now() + HOLD });
+      else if (which === "aim") this.shots.set("use", { to: this.closest(this.around.enemies, 3) ?? this.ahead(), until: performance.now() + HOLD });
     }
   }
 
   private lean(s: Thumb | null): Vec | null { const d = s ? size(s) : 0; return s && d >= DEAD ? { x: s.x / Math.max(1, d), y: s.y / Math.max(1, d) } : null; }
   private ahead(): Vec { return times(this.facing, 5); }
-  private closest(within: number): Vec | null {
+  private closest(who: Vec[], within = Infinity): Vec | null {
     let best: Vec | null = null;
-    for (const e of this.around.enemies) if (size(e) < (best ? size(best) : within) && size(e) > 0.01) best = e;
+    for (const e of who) if (size(e) < (best ? size(best) : within) && size(e) > 0.01) best = e;
     return best;
   }
   /** Where a button goes. Null when it was dragged and brought back, which cancels it. */
   private target(k: Button, s: Thumb): Vec | null {
     const v = this.lean(s);
     if (k === "dash") return s.moved ? v && unit(v) : unit(this.lean(this.walk) ?? this.facing);
-    if (!s.moved) return this.closest(k === "bomb" ? this.around.throwing : 14) ?? this.ahead();
+    if (!s.moved) return this.closest(this.around.targets[k]) ?? this.ahead();
     if (!v) return null;
     if (k === "bomb") return times(v, this.around.throwing);
     const way = Math.atan2(v.y, v.x), off = (e: Vec) => { const d = Math.atan2(e.y, e.x) - way; return Math.abs(Math.atan2(Math.sin(d), Math.cos(d))); };
-    return this.around.enemies.filter((e) => size(e) < 14 && off(e) < SNAP).sort((a, b) => off(a) - off(b))[0] ?? times(unit(v), 9);
+    return this.around.targets.shoot.filter((e) => off(e) < SNAP).sort((a, b) => off(a) - off(b))[0] ?? times(unit(v), this.around.flying);
   }
   /** Only one of these can aim at a time. */
   private first(): "shoot" | "bomb" | "use" | undefined { return (["shoot", "bomb", "use"] as const).find((k) => this.shots.has(k)); }
@@ -158,8 +162,10 @@ export class Touch {
     this.button("bomb", building ? "Stop" : bombs ? `${words.bomb} ×${bombs}` : "");
 
     const shot = this.first(), dragged = (["shoot", "bomb"] as const).find((k) => this.drags[k]?.moved);
+    const to = dragged ? this.target(dragged, this.drags[dragged]!) : null;
+    this.aiming = dragged && to ? { what: dragged, to } : null;
     if (shot) return this.shots.get(shot)!.to;
-    if (dragged) return this.target(dragged, this.drags[dragged]!) ?? this.ahead();
+    if (dragged) return to ?? this.ahead();
     // The block right in front of you, or further for who pushes further.
     if (building) return aim ? times(aim, around.reach) : times(this.facing, 1.2);
     return this.ahead();

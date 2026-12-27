@@ -39,6 +39,8 @@ export class BreachView {
   private flying = new Map<string, Flying>();
   private ghost: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private ring: THREE.Mesh;
+  private way: THREE.Mesh;
+  private spot: THREE.Mesh;
   private doom: THREE.Mesh[] = [];
   private left = new Map<number, number>();
   private stale = true;
@@ -82,6 +84,13 @@ export class BreachView {
     this.scene.add(this.ghost);
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.8, depthWrite: false }));
     this.scene.add(this.ring);
+    // Over everything, because a bomb goes over rock.
+    const aim = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55, depthWrite: false, depthTest: false });
+    this.way = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2).translate(0.5, 0, 0), aim);
+    this.spot = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), aim);
+    this.way.visible = this.spot.visible = false;
+    this.way.renderOrder = this.spot.renderOrder = 9;
+    this.scene.add(this.way, this.spot);
     for (let i = 0; i < 4; i++) {
       const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: "#ff2d12", transparent: true, opacity: 0.3, depthWrite: false }));
       m.visible = false;
@@ -218,6 +227,17 @@ export class BreachView {
     this.ghost.position.set(Math.floor(at.x) + 0.5, 0.4, Math.floor(at.y) + 0.5);
     this.ghost.scale.set(0.96, 0.8, 0.96);
     this.ghost.material.color.set(at.ok ? "#7dff8a" : "#ff5a4a");
+  }
+  /** A line that shows where a shot goes, with a circle for how wide a bomb blows up. */
+  setAim(from: { x: number; y: number }, shot: { angle: number; far: number; wide: number } | null): void {
+    this.way.visible = !!shot;
+    this.spot.visible = !!shot?.wide;
+    if (!shot) return;
+    this.way.position.set(from.x, 0.3, from.y);
+    this.way.rotation.y = -shot.angle;
+    this.way.scale.x = Math.max(0.01, shot.far);
+    this.spot.position.set(from.x + Math.cos(shot.angle) * shot.far, 0.3, from.y + Math.sin(shot.angle) * shot.far);
+    this.spot.scale.setScalar(shot.wide || 1);
   }
   hit(id: string): void { this.bodies.get(id)?.body.hit(); }
 
