@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
+import { CloseCode, Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { GameDef, GameInfo } from "../shared/game.ts";
@@ -74,6 +74,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.sim.toLobby();
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
 
+      // Without this, Colyseus closes the connection with the name of the message as the reason. A long name does not fit, and that ended the whole game.
+      this.onMessage("*", (c) => c.leave(CloseCode.WITH_ERROR, "Unknown message"));
       // Tells somebody which player they are.
       this.onMessage("hello", (c) => c.send("you", this.idOf(c)));
       this.onMessage("profile", (c, p: Profile) => {

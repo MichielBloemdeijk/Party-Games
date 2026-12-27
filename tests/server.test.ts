@@ -51,6 +51,21 @@ test("two clients join, move, and see live edits", async () => {
   await a.leave(); await wait(150); expect(seen.players.get(b.sessionId).host).toBe(true);
 });
 
+test("a message that the game does not know only ends the connection of who sent it", async () => {
+  const room = await server.createRoom("crumble", {}), codes: number[] = [];
+  const friend = await server.connectTo(room, { name: "Ann" });
+  for (const m of ["fx", "toast"]) friend.onMessage(m, () => {});
+  for (const type of ["nonsense", "x".repeat(200), "constructor", 7]) {
+    const odd = await server.connectTo(room, { name: "Odd" });
+    odd.reconnection.enabled = false;
+    for (const m of ["fx", "toast"]) odd.onMessage(m, () => {});
+    odd.onLeave((code) => { codes.push(code); });
+    odd.send(type);
+    await wait(150);
+  }
+  expect([codes.length, room.clients.length, (room.state as any).players.has(friend.sessionId)]).toEqual([4, 1, true]);
+});
+
 test("both games run side by side, each with its own lobby and host", async () => {
   const crumble = await server.createRoom("crumble", {}), splat = await server.createRoom("splat", {});
   const join = async (room: typeof crumble, uid: string) => {
