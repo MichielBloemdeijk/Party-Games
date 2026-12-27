@@ -67,6 +67,14 @@ test.skipIf(process.platform === "win32")("a game that hangs is ended when it ha
   expect(gone(second)).toBe(true);
 }, 30_000);
 
+test("everybody ends up in the one room of a game", async () => {
+  const { room } = await join_("crumble"), client = new Client(`ws://localhost:${PORT}/play/crumble`), options = { name: "Eve" };
+  await expect(client.create("crumble", options)).rejects.toThrow(/invalid method/);
+  await expect(client.joinOrCreate("crumble", options)).rejects.toThrow(/invalid method/);
+  const again = await join_("crumble");
+  expect(again.room.roomId).toBe(room.roomId);
+}, 40000);
+
 test("changing the rules of a game restarts only that game", async () => {
   const crumble = await join_("crumble"), flare = await join_("flare"), file = "games/flare/rules.ts";
   await wait(300);

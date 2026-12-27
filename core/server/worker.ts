@@ -8,6 +8,7 @@ process.on("disconnect", () => process.exit());
 outbox.send = (r) => { process.send?.(r); };
 // Only this PC can reach the game directly. Everybody else comes through the front door.
 await app.listen(Number(process.env.WORKER_PORT), "127.0.0.1");
-// One permanent room per game, so everybody who opens its page ends up together.
+// One permanent room per game, so everybody who opens its page ends up together. Nobody can make another one.
+matchMaker.controller.exposedMethods = ["join"];
 for (const id of gameIds) await matchMaker.createRoom(id, {});
 process.send?.("ready");
