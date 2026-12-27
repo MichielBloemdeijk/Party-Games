@@ -1,0 +1,19 @@
+# Breach
+
+Dwarf clans and the wall between them. All clans dig, forge and build on their own part of a mountain, without seeing the others. Then the wall falls, and they fight until one clan is left. For 4 to 12 people in 2, 3 or 4 clans, best in one room, because you have to talk.
+
+## Playing
+
+WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, Q bomb, 1-6 forge, 7-9 build, scroll to zoom, H how to play, T console, Esc menu.
+
+- **Everything you dig up** goes to one pile for the whole clan, and what you forge is only for you. The host can change both in the menu: shared or personal. The pile pays for gear as well as for barricades, spikes and turrets. The best stuff is near the wall and in the corners.
+- **Your own core** brings you back for as long as it stands. After that, dead is dead.
+- **A bit of spying**: you hear them dig right behind the wall, and a peek shows their side for a moment.
+- **The last stand**: after a while everybody comes back one last time, all cores go out, and the cave comes down from the outside to the middle. So every round ends with a fight.
+- **Bots** play with the same controls, only know what their clan knows, and don't spend what people in their clan still need.
+
+## Where things are
+
+Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `cave.ts` digs a new mountain every round, the same for every clan. `forge.ts` says who pays and what it costs. `client/` has the view, screen, sounds and rules text.
+
+The server keeps the real map and sends every clan only the part it can see (`seen` in `sim.ts`), so nothing about the other side's rock and buildings is in the browser. The positions of players are synced to everybody, and only hidden on the screen.

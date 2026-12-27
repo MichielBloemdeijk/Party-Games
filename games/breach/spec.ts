@@ -1,0 +1,108 @@
+import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+
+/** Everything the forge sells, in the order of the keys 1 to 9. Things to wear come first, things to build last. */
+export const KINDS = ["pick", "sword", "bow", "armour", "bomb", "peek", "barricade", "spikes", "turret"] as const;
+export type Kind = (typeof KINDS)[number];
+/** Gear that has levels. */
+export const GEAR = ["pick", "sword", "bow", "armour"] as const;
+export type Gear = (typeof GEAR)[number];
+export const isGear = (k: Kind): k is Gear => (GEAR as readonly string[]).includes(k);
+export const BUILDS = ["barricade", "spikes", "turret"] as const;
+export type Build = (typeof BUILDS)[number];
+export const isBuild = (k: Kind): k is Build => (BUILDS as readonly string[]).includes(k);
+export const MATERIALS = ["wood", "stone", "iron", "gem"] as const;
+export type Material = (typeof MATERIALS)[number];
+
+const cost = () => ({ wood: num(0, 0, 200), stone: num(0, 0, 200), iron: num(0, 0, 200), gem: num(0, 0, 200) });
+
+// Distances are in units (one block). Times are in seconds.
+export const SPEC = {
+  world: {
+    materials: pick("shared", ["shared", "personal"], "Who can use what you dig up: your whole clan, or only you"),
+    gear: pick("personal", ["personal", "shared"], "Whether a better pickaxe, sword, bow or armour is for you, or for your whole clan"),
+    sharedPrice: num(0.5, 0, 2, "How much more shared gear costs for every other member of the clan"),
+    speed: num(4.4, 1, 12, "Walking speed"),
+    accel: num(45, 5, 200),
+    dashSpeed: num(12, 1, 40), dashTime: num(0.18, 0.02, 1), dashCooldown: num(1.8, 0, 20),
+    health: num(100, 1, 1000),
+    healAfter: num(5, 0, 60, "Seconds without damage before you heal"),
+    healing: num(8, 0, 200, "Health per second"),
+    respawn: num(8, 0, 60, "Seconds until you are back, as long as your core stands"),
+    coreHealth: num(50, 1, 2000),
+    swingTime: num(0.32, 0.05, 3, "Time between swings of the pickaxe or sword"),
+    swingReach: num(1.25, 0.5, 5),
+    swingKnock: num(5, 0, 40),
+    bowTime: num(0.9, 0.05, 10), arrowSpeed: num(14, 1, 50), arrowRange: num(9, 1, 50),
+    bombThrow: num(6, 1, 30, "How far you can throw"), bombFuse: num(1.1, 0, 10, "After landing"),
+    bombRadius: num(2.1, 0.5, 10), bombDig: num(9, 0, 200, "Damage to rock and buildings"), bombKnock: num(11, 0, 60),
+    startBombs: num(0, 0, 9),
+    forgeReach: num(3, 1, 50, "How close to the forge you have to be"),
+    buildReach: num(3.5, 1, 50),
+    turretTime: num(0.9, 0.1, 10), turretRange: num(5.5, 1, 30),
+    spikeTime: num(0.5, 0.05, 5, "Time between stings"),
+    hear: num(6, 0, 40, "How close to the wall the others hear you dig"),
+    caveDamage: num(12, 0, 200, "Per second, for whoever is outside when the cave comes down"),
+  },
+  view: { shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(13, 6, 40, "How many blocks you see from top to bottom") },
+  blocks: {
+    name: text("Block"),
+    health: num(2, 0.1, 200, "Swings with the first pickaxe"),
+    wood: num(0, 0, 50), stone: num(0, 0, 50), iron: num(0, 0, 50), gem: num(0, 0, 50),
+    blockColor: color("#6b5a4a"),
+  },
+  goods: {
+    name: text("New thing"),
+    kind: pick("pick", KINDS),
+    level: num(1, 1, 3, "Only for gear"),
+    power: num(1, 0, 500, "Damage, health of a barricade, part of the damage that armour stops, or seconds of a peek"),
+    ...cost(),
+  },
+  bots: {
+    name: text("New difficulty"),
+    reaction: num(0.35, 0.02, 3, "Seconds between decisions in a fight"),
+    miss: num(0.25, 0, 2, "How badly they aim"),
+    idle: num(0.15, 0, 1, "How often they take a break from digging"),
+    raiders: num(0.6, 0, 1, "Part of the bots that attacks. The rest guards the core"),
+  },
+  classes: { name: text("Dwarf"), about: text("") },
+  skins: SKIN_FIELDS,
+  levels: {
+    name: text("New mountain"),
+    half: num(24, 12, 40, "Width of the land of one clan, with two clans"),
+    height: num(26, 14, 40),
+    cornerWidth: num(21, 12, 30, "Width of the land of one clan, with three or four clans"),
+    cornerHeight: num(17, 12, 30),
+    stones: num(15, 0, 60, "Stone veins on the land of each of two clans. Smaller land gets less of everything"),
+    timbers: num(13, 0, 60, "Old mine timber"),
+    irons: num(12, 0, 60),
+    gems: num(7, 0, 60),
+    caves: num(3, 0, 20, "Open caves to stumble upon"),
+    chests: num(3, 0, 8, "Treasure that appears where the wall was"),
+    floorColor: color("#453c3a"),
+    rockColor: color("#77696a"),
+  },
+  modes: {
+    ...(({ respawn: _r, winBy: _w, koTarget: _k, timeLimit: _t, ...rest }) => rest)(MODE_FIELDS),
+    about: text("", "Shown in the menu"),
+    teams: num(2, 2, 4, "Clans"),
+    winBy: pick("last", ["last"]),
+    koTarget: num(100, 1, 100), timeLimit: num(0, 0, 0),
+    prepare: num(180, 5, 1800, "Seconds before the wall falls"),
+    fight: num(75, 5, 1800, "Seconds of fighting before the cave starts to come down"),
+    collapse: num(90, 5, 1800, "Seconds until nothing is left of it"),
+    winsNeeded: num(2, 1, 20, "Round wins to take the match"),
+    resultsTime: num(7, 0.5, 30),
+  },
+} as const satisfies Record<string, Record<string, Field>>;
+
+export type Group = keyof typeof SPEC;
+export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;
+export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>> } & { skins: Record<string, SkinDef> };
+export type LevelDef = Entry<"levels">;
+export type Good = Entry<"goods">;
+export type Rules = Entry<"world">;
+export const SINGLES: readonly Group[] = ["world", "view"];
+
+/** What the forge has of this kind at this level. */
+export const goodOf = (c: Content, kind: Kind, level = 1): Good | undefined => Object.values(c.goods).find((g) => g.kind === kind && (!isGear(kind) || g.level === level));

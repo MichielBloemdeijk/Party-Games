@@ -1,0 +1,424 @@
+import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { Slot } from "../../core/shared/schema.ts";
+import { botThink, newBrain, type Brain } from "./bots.ts";
+import { BLOCKS, CELL, buildCave, built, isBuilt, isSafe, passable, teamOf, type Cave } from "./cave.ts";
+import { defaultContent } from "./library.ts";
+import { RADIUS, stepPlayer, type MoveWorld } from "./move.ts";
+import { addTo, offer, pileOf } from "./forge.ts";
+import { Arrow, Bomb, BreachState, Player, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "./schema.ts";
+import { GEAR, KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind } from "./spec.ts";
+
+interface Meta extends MatchMeta {
+  swing: number; bow: number; throw: number; sting: number;
+  /** Seconds since the last damage. */
+  calm: number;
+  act: number;
+  /** Which clan's map this player has, 0 = none yet. */
+  has: number;
+  brain: Brain;
+}
+interface Options { content?: Content; rng?: () => number; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void }
+
+export class BreachSim extends Match<Player, Content, Meta> {
+  readonly state = new BreachState();
+  content: Content;
+  readonly rng: () => number;
+  cave!: Cave;
+  /** The real map. Nobody gets to see all of it before the wall falls. */
+  cells = new Uint8Array(0);
+  private health = new Float32Array(0);
+  /** What each clan knows of the map. Bots may only use this. */
+  known: Uint8Array[] = [];
+  private dirty = new Set<number>();
+  /** Seconds left of a look over the wall, by clan. */
+  peeking = [0, 0, 0, 0, 0];
+  private builders = new Map<number, string>();
+  private turrets = new Map<number, number>();
+  /** Where the arrows really are, and how long until the bombs go off. Not synced, because everybody can work it out. */
+  private flights = new Map<string, { x: number; y: number; damage: number; left: number }>();
+  private fuses = new Map<string, number>();
+  private alarmed = [0, 0, 0, 0, 0];
+  private turn = false;
+  private emit: (f: Fx) => void;
+  private tell: (id: string, type: string, data: unknown) => void;
+
+  constructor(opts: Options = {}) {
+    super();
+    this.content = opts.content ?? defaultContent();
+    this.rng = opts.rng ?? Math.random;
+    this.emit = opts.emit ?? (() => {});
+    this.tell = opts.tell ?? (() => {});
+    this.contentChanged();
+    this.startMatch();
+  }
+
+  get rules() { return this.content.world.main; }
+  get bot() { return this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]; }
+  setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
+  protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
+  protected newMeta(cls: string, _bot: boolean): Meta {
+    return { respawnIn: 0, nextClass: cls, swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, act: 0, has: 0, brain: newBrain(this.rng) };
+  }
+  /** Still in the round? Whoever is down comes back as long as the core stands. */
+  active(p: Player): boolean { return p.inGame && (p.alive || this.state.cores[p.team] > 0); }
+
+  /** The numbers of the clans that live in this mountain. */
+  private clans(): number[] { return Array.from({ length: this.cave.teams }, (_, i) => i + 1); }
+
+  // ---------------------------------------------------------------- the map
+
+  /** Seconds until the wall falls. */
+  get wallIn(): number { return this.state.phase === "playing" ? this.mode.prepare - this.state.timer : this.mode.prepare; }
+  at(x: number, y: number): number { const { w, h } = this.cave; return x < 0 || y < 0 || x >= w || y >= h ? CELL.BEDROCK : this.cells[Math.floor(y) * w + Math.floor(x)]; }
+
+  loadLevel(): void {
+    const s = this.state, level = this.content.levels[s.level] ?? Object.values(this.content.levels)[0];
+    this.cave = buildCave(level, this.rng, this.teams);
+    this.cells = this.cave.cells.slice();
+    this.health = Float32Array.from(this.cells, (c) => this.fullHealth(c));
+    this.builders.clear(); this.turrets.clear(); this.flights.clear(); this.fuses.clear();
+    s.arrows.clear(); s.bombs.clear();
+    s.open = false;
+    s.safe = 1;
+    this.peeking.fill(0);
+    this.alarmed.fill(0);
+    for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
+    for (const p of s.players.values()) { p.pick = p.sword = 1; p.bow = p.armour = 0; p.bombs = this.rules.startBombs; p.back = 0; p.wood = p.stone = p.iron = p.gem = 0; }
+    for (const m of this.meta.values()) { m.has = 0; m.brain = newBrain(this.rng); }
+    this.known = [];
+    for (const t of this.clans()) this.known[t] = Uint8Array.from(this.cells, (_, i) => this.seen(t, i));
+    this.dirty.clear();
+  }
+  private fullHealth(c: number): number {
+    const kind = BLOCKS[c];
+    if (kind) return this.content.blocks[kind]?.health ?? 1;
+    if (isBuilt(c, "forge") || isBuilt(c, "core") || !teamOf(c)) return Infinity;
+    return isBuilt(c, "barricade") ? goodOf(this.content, "barricade")?.power ?? 10 : 8;
+  }
+  /** What a clan sees in a place. Nothing beyond the wall, and ore only close to where somebody dug. */
+  private seen(team: number, i: number): number {
+    const { land, w } = this.cave, c = this.cells[i];
+    if (land[i] && land[i] !== team && !this.state.open && this.peeking[team] <= 0) return CELL.UNKNOWN;
+    if (c < CELL.STONE || c > CELL.GEM) return c;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const n = this.cells[i + dy * w + dx]; if (n === CELL.FLOOR || n >= 16) return c; }
+    return CELL.DIRT;
+  }
+  private set(i: number, c: number): void {
+    this.cells[i] = c;
+    this.health[i] = this.fullHealth(c);
+    const { w } = this.cave;
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const n = i + dy * w + dx; if (n >= 0 && n < this.cells.length) this.dirty.add(n); }
+  }
+  private lookAgain(): void { for (let i = 0; i < this.cells.length; i++) this.dirty.add(i); }
+
+  /** Tells everybody what changed in the part of the map they know. */
+  private sendCells(): void {
+    const { w, h } = this.cave;
+    for (const t of this.clans()) {
+      const at: number[] = [], to: number[] = [];
+      for (const i of this.dirty) { const c = this.seen(t, i); if (c !== this.known[t][i]) { this.known[t][i] = c; at.push(i); to.push(c); } }
+      for (const [id, p] of this.state.players) {
+        if (p.bot || p.team !== t) continue;
+        const m = this.meta.get(id)!;
+        if (m.has !== t) { m.has = t; this.tell(id, "cells", { w, h, all: [...this.known[t]] } satisfies CellsMessage); }
+        else if (at.length) this.tell(id, "cells", { at, to } satisfies CellsMessage);
+      }
+    }
+    this.dirty.clear();
+  }
+  /** Shows something that happens in one place, but not to a clan that can't see it. */
+  private show(f: Fx, x: number, y: number): void {
+    if (this.state.open) return this.emit(f);
+    const i = Math.floor(y) * this.cave.w + Math.floor(x), land = this.cave.land[i];
+    for (const [id, p] of this.state.players) if (!p.bot && (!land || land === p.team || this.peeking[p.team] > 0)) this.tell(id, "fx", [f]);
+  }
+  private toTeam(team: number, f: Fx): void { for (const [id, p] of this.state.players) if (!p.bot && p.team === team) this.tell(id, "fx", [f]); }
+
+  /** Hits a block. `by` gets what is in it. Returns whether there was something to hit. */
+  private hitCell(i: number, damage: number, by: string): boolean {
+    const c = this.cells[i], x = i % this.cave.w + 0.5, y = Math.floor(i / this.cave.w) + 0.5, p = this.state.players.get(by), owner = teamOf(c);
+    if (c === CELL.FLOOR || (owner && owner === p?.team)) return false;
+    if (c === CELL.WALL || c === CELL.BEDROCK || isBuilt(c, "forge")) { this.show({ k: "clink", x, y }, x, y); return true; }
+    if (isBuilt(c, "core")) { this.hitCore(owner, damage, x, y); return true; }
+    this.health[i] -= damage;
+    if (p && !this.state.open) {
+      // Whoever lives right behind the wall hears it.
+      const { w, h, land, teams } = this.cave, row = Math.floor(y), column = Math.floor(x);
+      if (Math.abs(x - w / 2) < this.rules.hear) this.toTeam(land[row * w + w - 1 - column], { k: "knock", x: w / 2, y });
+      if (teams > 2 && Math.abs(y - h / 2) < this.rules.hear) this.toTeam(land[(h - 1 - row) * w + column], { k: "knock", x, y: h / 2 });
+    }
+    if (this.health[i] > 0) { this.show({ k: "chip", i, left: this.health[i] / this.fullHealth(c) }, x, y); return true; }
+    this.show({ k: "gone", i, was: c, id: by }, x, y);
+    const loot = this.content.blocks[BLOCKS[c]];
+    if (loot && p) for (const m of MATERIALS) addTo(this.content, this.state, p, m, loot[m]);
+    this.set(i, CELL.FLOOR);
+    this.builders.delete(i); this.turrets.delete(i);
+    return true;
+  }
+  private hitCore(team: number, damage: number, x: number, y: number): void {
+    const s = this.state;
+    if (!(s.cores[team] > 0)) return;
+    s.cores[team] = Math.max(0, s.cores[team] - damage);
+    this.show({ k: "clink", x, y }, x, y);
+    if (this.alarmed[team] <= 0) { this.alarmed[team] = 6; this.emit({ k: "alarm", team }); }
+    if (s.cores[team] > 0) return;
+    this.dropCore(team);
+    this.emit({ k: "core", team });
+  }
+  private dropCore(team: number): void { this.cells.forEach((c, i) => { if (c === built(team, "core")) this.set(i, CELL.FLOOR); }); }
+
+  // ---------------------------------------------------------------- players
+
+  spawn(id: string): void {
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p || !m) return;
+    // Next to the core, each in another spot.
+    const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 0][Math.floor(n / 3) % 4]), left = at.x > this.cave.w / 2;
+    Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, alive: true });
+    Object.assign(m, { swing: 0, bow: 0, throw: 0, sting: 0, calm: 99 });
+  }
+  private worldFor(p: Player): MoveWorld {
+    return { rules: this.rules, frozen: this.state.phase === "lobby" || this.state.phase === "countdown", solid: (x, y) => !passable(this.at(x, y), p.team) };
+  }
+
+  apply(id: string, cmd: Command, dt: number): void {
+    const p = this.state.players.get(id), m = this.meta.get(id), R = this.rules;
+    if (!p || !m) return;
+    if (cmd.act !== m.act) {
+      m.act = cmd.act;
+      if (cmd.act === SYNC) m.has = 0;
+      else if (KINDS[cmd.act - 1] && p.alive && p.inGame && this.state.phase === "playing") this.buy(id, p, KINDS[cmd.act - 1], p.x + Math.cos(cmd.aim) * cmd.dist, p.y + Math.sin(cmd.aim) * cmd.dist);
+    }
+    stepPlayer(p, cmd, this.worldFor(p), dt);
+    m.swing -= dt; m.bow -= dt; m.throw -= dt;
+    if (!p.alive || !p.inGame || this.state.phase !== "playing") return;
+    if (cmd.use && m.swing <= 0) { m.swing = R.swingTime; this.swing(id, p); }
+    if (cmd.shoot && m.bow <= 0 && p.bow) {
+      m.bow = R.bowTime;
+      this.shoot(p.x, p.y, p.aim, p.team, id, this.power("bow", p.bow));
+    }
+    if (cmd.bomb && m.throw <= 0 && p.bombs) { m.throw = 0.5; p.bombs--; this.throwBomb(id, p, cmd.aim, Math.min(cmd.dist, R.bombThrow)); }
+  }
+  power(kind: Kind, level: number): number { return level ? goodOf(this.content, kind, level)?.power ?? 0 : 0; }
+
+  /** One swing hits everybody in front of you, or else the block in front of you. */
+  private swing(id: string, p: Player): void {
+    const R = this.rules, ax = Math.cos(p.aim), ay = Math.sin(p.aim);
+    p.swings = (p.swings + 1) % 256;
+    let hit = false;
+    for (const [other, o] of this.state.players) {
+      const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+      if (o === p || !o.alive || !o.inGame || this.sameTeam(p, o) || d > R.swingReach + RADIUS || dx * ax + dy * ay < d * 0.45 || !this.clear(p.x, p.y, o.x, o.y, p.team)) continue;
+      this.hurt(other, this.power("sword", p.sword), id, ax * R.swingKnock, ay * R.swingKnock);
+      hit = true;
+    }
+    if (hit) return;
+    // First straight ahead, and then next to that, as wide as the dwarf. So you never dig a tunnel that you don't fit in.
+    for (const side of [0, RADIUS * 0.9, -RADIUS * 0.9]) for (let d = 0.1; d <= R.swingReach; d += 0.1) {
+      const x = Math.floor(p.x + ax * d - ay * side), y = Math.floor(p.y + ay * d + ax * side), c = this.at(x, y);
+      if (c === CELL.FLOOR || teamOf(c) === p.team) continue;
+      if (this.hitCell(y * this.cave.w + x, this.power("pick", p.pick), id)) return;
+    }
+  }
+  private shoot(x: number, y: number, a: number, team: number, owner: string, damage: number): void {
+    const v = this.rules.arrowSpeed, id = `a${this.nextId++}`;
+    this.state.arrows.set(id, new Arrow().assign({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, team, owner }));
+    this.flights.set(id, { x, y, damage, left: this.rules.arrowRange / v });
+    this.show({ k: "twang", x, y }, x, y);
+  }
+  private throwBomb(id: string, p: Player, aim: number, dist: number): void {
+    // Over everything except the great wall and the edge.
+    let d = 0;
+    while (d < dist && ![CELL.WALL, CELL.BEDROCK].includes(this.at(p.x + Math.cos(aim) * (d + 0.2), p.y + Math.sin(aim) * (d + 0.2)) as 7)) d += 0.1;
+    const fly = 0.25 + d * 0.07, bomb = `b${this.nextId++}`;
+    this.fuses.set(bomb, fly + this.rules.bombFuse);
+    this.state.bombs.set(bomb, new Bomb().assign({ x: p.x, y: p.y, tx: p.x + Math.cos(aim) * d, ty: p.y + Math.sin(aim) * d, fly, fuse: fly + this.rules.bombFuse, team: p.team, owner: id }));
+  }
+  private explode(b: Bomb): void {
+    const R = this.rules, r = R.bombRadius, { w } = this.cave;
+    this.show({ k: "boom", x: b.tx, y: b.ty, r }, b.tx, b.ty);
+    const cores = new Set<number>();
+    for (let y = Math.floor(b.ty - r); y <= b.ty + r; y++) for (let x = Math.floor(b.tx - r); x <= b.tx + r; x++) {
+      if (Math.hypot(x + 0.5 - b.tx, y + 0.5 - b.ty) > r) continue;
+      const c = this.at(x, y);
+      if (isBuilt(c, "core") && teamOf(c) !== b.team) cores.add(teamOf(c));
+      else if (c !== CELL.WALL && c !== CELL.BEDROCK && !isBuilt(c, "forge")) this.hitCell(y * w + x, R.bombDig, b.owner);
+    }
+    for (const core of cores) this.hitCore(core, R.bombDig, b.tx, b.ty);
+    const damage = goodOf(this.content, "bomb")?.power ?? 0;
+    for (const [id, p] of this.state.players) {
+      const dx = p.x - b.tx, dy = p.y - b.ty, d = Math.hypot(dx, dy);
+      if (!p.alive || !p.inGame || d > r || !this.canHurt(b.owner, p)) continue;
+      const f = 1 - 0.5 * d / r;
+      this.hurt(id, damage * f, b.owner, dx / (d || 1) * R.bombKnock * f, dy / (d || 1) * R.bombKnock * f);
+    }
+  }
+
+  hurt(id: string, damage: number, by: string, kx = 0, ky = 0): void {
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p?.alive || !m || this.state.phase !== "playing") return;
+    p.hp -= damage * (1 - Math.min(0.95, this.power("armour", p.armour)));
+    p.vx += kx; p.vy += ky;
+    m.calm = 0;
+    this.show({ k: "hit", id, x: p.x, y: p.y, by }, p.x, p.y);
+    if (p.hp > 0) return;
+    p.hp = 0;
+    p.alive = false;
+    p.falls++;
+    p.back = this.rules.respawn;
+    const from = this.state.players.get(by);
+    if (from && !this.sameTeam(from, p)) from.kos++;
+    this.show({ k: "ko", id, by, x: p.x, y: p.y }, p.x, p.y);
+  }
+
+  /** Can an arrow of this clan fly from here to there? */
+  clear(ax: number, ay: number, bx: number, by: number, team: number, cells: Uint8Array = this.cells): boolean {
+    const d = Math.hypot(bx - ax, by - ay), n = Math.ceil(d / 0.2);
+    for (let i = 1; i < n; i++) if (!passable(cells[Math.floor(ay + (by - ay) * i / n) * this.cave.w + Math.floor(ax + (bx - ax) * i / n)], team)) return false;
+    return true;
+  }
+
+  // ---------------------------------------------------------------- the forge
+
+  /** Why this can't be bought now, or "". */
+  whyNot(p: Player, kind: Kind, tx = 0, ty = 0): string {
+    const R = this.rules, good = offer(this.content, this.state, p, kind), pile = pileOf(this.content, this.state, p);
+    if (!good) return "This is the best there is";
+    if (kind === "bomb" && p.bombs >= 9) return "You can't carry more bombs";
+    if (kind === "peek" && this.state.open) return "The wall is gone";
+    if (kind === "peek" && this.peeking[p.team] > 0) return "You are already looking";
+    for (let m = 0; m < MATERIALS.length; m++) if (pile[m] < good.cost[m]) return `Not enough ${MATERIALS[m] === "gem" ? "gems" : MATERIALS[m]}`;
+    if (!isBuild(kind)) {
+      const f = this.cave.forges[p.team];
+      return Math.hypot(f.x - p.x, f.y - p.y) > R.forgeReach ? "Go to your forge first" : "";
+    }
+    const x = Math.floor(tx), y = Math.floor(ty);
+    if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > R.buildReach) return "Too far away";
+    if (this.at(x, y) !== CELL.FLOOR) return "There is no room there";
+    for (const o of this.state.players.values()) if (o.alive && !this.sameTeam(o, p) && Math.abs(o.x - x - 0.5) < 0.5 + RADIUS && Math.abs(o.y - y - 0.5) < 0.5 + RADIUS) return "Somebody is standing there";
+    return "";
+  }
+  buy(id: string, p: Player, kind: Kind, tx = 0, ty = 0): boolean {
+    const no = this.whyNot(p, kind, tx, ty);
+    if (no) { if (!p.bot) this.tell(id, "toast", no); return false; }
+    const good = offer(this.content, this.state, p, kind)!, i = Math.floor(ty) * this.cave.w + Math.floor(tx);
+    MATERIALS.forEach((m, n) => addTo(this.content, this.state, p, m, -good.cost[n]));
+    if (isGear(kind)) p[kind]++;
+    else if (kind === "bomb") p.bombs++;
+    else if (kind === "peek") { this.peeking[p.team] = good.power; this.lookAgain(); this.toTeam(p.team, { k: "peek", team: p.team }); }
+    else if (isBuild(kind)) {
+      this.set(i, built(p.team, kind as Build));
+      this.builders.set(i, id);
+      if (kind === "turret") this.turrets.set(i, 0);
+      this.show({ k: "built", i }, tx, ty);
+      return true;
+    }
+    this.toTeam(p.team, { k: "bought", id, what: KINDS.indexOf(kind), level: isGear(kind) ? p[kind] : 1 });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- time
+
+  tick(dt: number): void {
+    const s = this.state;
+    // Taking turns, because whoever moves first wins every close fight.
+    this.turn = !this.turn;
+    if (s.botMode !== "still") for (const [id, p] of this.turn ? [...s.players] : [...s.players].reverse()) if (p.bot && p.inGame) this.apply(id, botThink(this, id, p, this.meta.get(id)!.brain, dt), dt);
+    if (s.phase === "playing") this.stepWorld(dt);
+    this.stepPhase(dt);
+    this.sendCells();
+  }
+  private stepWorld(dt: number): void {
+    const s = this.state, R = this.rules, mode = this.mode;
+    for (const t of this.clans()) {
+      this.alarmed[t] -= dt;
+      if (this.peeking[t] > 0 && (this.peeking[t] -= dt) <= 0) this.lookAgain();
+    }
+    if (!s.open && s.timer >= mode.prepare) {
+      s.open = true;
+      for (const i of this.cave.wall) this.set(i, this.cave.chests.includes(i) ? CELL.CHEST : CELL.FLOOR);
+      this.lookAgain();
+      this.emit({ k: "open" });
+    }
+    const late = s.timer - mode.prepare - mode.fight;
+    if (late > 0) {
+      if (s.safe === 1) {
+        // The last stand: whoever waits comes back once more, and then the cores go out. So the round always ends with a fight.
+        for (const [id, p] of s.players) if (p.inGame && !p.alive && s.cores[p.team] > 0) this.spawn(id);
+        for (const t of this.clans()) { s.cores[t] = 0; this.dropCore(t); }
+        this.emit({ k: "cave" });
+      }
+      s.safe = Math.max(0, 0.999 - late / mode.collapse);
+    }
+
+    if (R.gear === "shared") for (const g of GEAR) {
+      const levels = [0, 0, 0, 0, 0];
+      for (const p of s.players.values()) if (p.inGame) levels[p.team] = Math.max(levels[p.team], p[g]);
+      for (const p of s.players.values()) if (p.inGame) p[g] = levels[p.team];
+    }
+    for (const [id, p] of s.players) {
+      const m = this.meta.get(id)!;
+      if (!p.inGame) continue;
+      if (!p.alive) { if (s.cores[p.team] > 0 && (p.back -= dt) <= 0) this.spawn(id); continue; }
+      m.calm += dt;
+      m.sting -= dt;
+      if (m.calm > R.healAfter && p.hp < R.health) p.hp = Math.min(R.health, p.hp + R.healing * dt);
+      const i = Math.floor(p.y) * this.cave.w + Math.floor(p.x);
+      if (m.sting <= 0 && isBuilt(this.cells[i], "spikes") && teamOf(this.cells[i]) !== p.team) {
+        m.sting = R.spikeTime;
+        this.hurt(id, goodOf(this.content, "spikes")?.power ?? 0, this.builders.get(i) ?? "");
+        this.hitCell(i, 1, id);
+      }
+      if (late > 0 && p.alive && !isSafe(p.x, p.y, this.cave.w, this.cave.h, s.safe)) {
+        p.hp -= R.caveDamage * dt;
+        m.calm = 0;
+        if (p.hp <= 0) this.hurt(id, 1, "");
+      }
+    }
+    for (const [i, cd] of this.turrets) this.turrets.set(i, cd > 0 ? cd - dt : this.aimTurret(i));
+    this.stepArrows(dt);
+    for (const [id, b] of [...s.bombs]) {
+      const left = (this.fuses.get(id) ?? 0) - dt;
+      this.fuses.set(id, left);
+      if (left <= 0) { s.bombs.delete(id); this.fuses.delete(id); this.explode(b); }
+    }
+  }
+  /** Shoots at whoever is closest. Returns how long to wait. */
+  private aimTurret(i: number): number {
+    const x = i % this.cave.w + 0.5, y = Math.floor(i / this.cave.w) + 0.5, team = teamOf(this.cells[i]);
+    let best: Player | null = null, near = this.rules.turretRange;
+    for (const p of this.state.players.values()) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (p.alive && p.inGame && p.team !== team && d < near && this.clear(x, y, p.x, p.y, team)) { near = d; best = p; }
+    }
+    if (!best) return 0.15;
+    this.shoot(x, y, Math.atan2(best.y - y, best.x - x), team, this.builders.get(i) ?? "", goodOf(this.content, "turret")?.power ?? 0);
+    return this.rules.turretTime;
+  }
+  private stepArrows(dt: number): void {
+    const s = this.state;
+    for (const [id, a] of [...s.arrows]) {
+      const f = this.flights.get(id);
+      let gone = !f || (f.left -= dt) <= 0;
+      // Two short steps, so that arrows don't skip anybody.
+      for (let n = 0; f && n < 2 && !gone; n++) {
+        f.x += a.vx * dt / 2; f.y += a.vy * dt / 2;
+        if (!passable(this.at(f.x, f.y), a.team)) { this.show({ k: "clink", x: f.x, y: f.y }, f.x, f.y); gone = true; break; }
+        for (const [pid, p] of s.players) {
+          if (!p.alive || !p.inGame || p.team === a.team || Math.hypot(p.x - f.x, p.y - f.y) > RADIUS + 0.1) continue;
+          this.hurt(pid, f.damage, a.owner, a.vx * 0.2, a.vy * 0.2);
+          gone = true;
+          break;
+        }
+      }
+      if (gone) { s.arrows.delete(id); this.flights.delete(id); }
+    }
+  }
+
+  override contentChanged(): void {
+    super.contentChanged();
+    if (!Object.hasOwn(this.content.bots, this.state.botLevel)) this.state.botLevel = Object.keys(this.content.bots)[0];
+    // Another number of clans needs another mountain.
+    if (this.cave && this.cave.teams !== this.teams) { if (this.state.phase === "lobby") this.toLobby(); else this.startMatch(); }
+  }
+}

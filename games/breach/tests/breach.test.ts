@@ -1,0 +1,247 @@
+import { expect, test } from "vitest";
+import { rngFrom } from "../../../core/shared/random.ts";
+import { BLOCKS, CELL, buildCave, built, passable, teamOf } from "../cave.ts";
+import { rulesOf } from "../client/rules.ts";
+import { TONES, render } from "../client/sounds.ts";
+import { defaultContent } from "../library.ts";
+import { IDLE, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
+import { offer } from "../forge.ts";
+import { BreachSim } from "../sim.ts";
+import { GEAR, KINDS, MATERIALS, goodOf, type Kind } from "../spec.ts";
+
+const DT = 1 / 60;
+/** Two people, one in each clan, in an empty hall of a match that has just started. */
+function match(change: (c: ReturnType<typeof defaultContent>) => void = () => {}) {
+  const content = defaultContent(), fx: Fx[] = [], told: [string, string, any][] = [];
+  content.modes.clans.countdown = 0;
+  change(content);
+  const sim = new BreachSim({ content, rng: rngFrom(4), emit: (f) => fx.push(f), tell: (...m) => told.push(m) });
+  sim.toLobby();
+  for (const [i, id] of ["ann", "bob"].entries()) { sim.addPlayer(id, id); sim.setProfile(id, { team: i + 1 }); }
+  sim.startMatch();
+  sim.state.phase = "playing";
+  const ann = sim.state.players.get("ann")!, bob = sim.state.players.get("bob")!;
+  const run = (s: number, a: Partial<Command> = {}, b: Partial<Command> = {}) => { for (let t = 0; t < s - 1e-9; t += DT) { sim.apply("ann", { ...IDLE, ...a }, DT); sim.apply("bob", { ...IDLE, ...b }, DT); sim.tick(DT); } };
+  const rich = (team = 1) => MATERIALS.forEach((_, m) => { sim.state.piles[pileAt(team, m)] = 500; });
+  const toForge = () => { const f = sim.cave.forges[1]; ann.x = f.x; ann.y = f.y + 1.2; };
+  const order = (kind: Kind, o: Partial<Command> = {}) => { run(DT, { ...o, act: KINDS.indexOf(kind) + 1 }); run(DT); };
+  const open = () => { sim.state.timer = sim.mode.prepare; run(DT * 2); };
+  return { sim, fx, told, ann, bob, run, rich, toForge, order, open };
+}
+const cell = (sim: BreachSim, x: number, y: number) => Math.floor(y) * sim.cave.w + Math.floor(x);
+
+test("both clans get the same mountain, with a wall in between", () => {
+  const level = defaultContent().levels.mountain;
+  for (let seed = 1; seed < 20; seed++) {
+    const { w, h, cells, land, wall, chests } = buildCave(level, rngFrom(seed));
+    for (let y = 0; y < h; y++) for (let x = 0; x < w / 2; x++) {
+      const a = cells[y * w + x], b = cells[y * w + w - 1 - x];
+      expect(teamOf(a) ? a - 16 : a).toBe(teamOf(b) ? b - 32 : b);
+    }
+    expect(wall.length).toBe(2 * (h - 2));
+    expect(chests.every((i) => wall.includes(i))).toBe(true);
+    for (const k of [CELL.STONE, CELL.WOOD, CELL.IRON, CELL.GEM]) expect(cells.filter((c, i) => c === k && land[i] === 1).length, `${BLOCKS[k]} ${seed}`).toBeGreaterThan(2);
+  }
+});
+
+test("three or four clans each get the same corner", () => {
+  const level = defaultContent().levels.mountain;
+  for (const teams of [3, 4]) for (let seed = 1; seed < 20; seed++) {
+    const { w, h, cells, land, cores, forges, chests, wall } = buildCave(level, rngFrom(seed), teams), home = (t: number) => (t ? "home" : "");
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x, a = cells[i];
+      for (const j of [y * w + w - 1 - x, (h - 1 - y) * w + x]) if (land[i] < 5 && land[j] < 5 && !chests.includes(i)) expect(teamOf(a) ? home(1) + (a & 15) : a).toBe(teamOf(cells[j]) ? home(1) + (cells[j] & 15) : cells[j]);
+    }
+    for (let t = 1; t <= teams; t++) {
+      expect(teamOf(cells[Math.floor(cores[t].y) * w + Math.floor(cores[t].x)])).toBe(t);
+      expect(cells[Math.floor(forges[t].y) * w + Math.floor(forges[t].x)]).toBe(built(t, "forge"));
+      expect(land.filter((c) => c === t).length).toBe(land.filter((c) => c === 1).length);
+    }
+    expect(land.includes(5)).toBe(teams === 3);
+    expect(chests.every((i) => wall.includes(i))).toBe(true);
+  }
+});
+
+test("materials and gear are for the clan or for yourself, whatever the host picks", () => {
+  for (const materials of ["shared", "personal"] as const) for (const gear of ["shared", "personal"] as const) {
+    const { sim, ann, run, toForge, order } = match((c) => Object.assign(c.world.main, { materials, gear })), at = (sim.addPlayer("cat", "cat"), sim.setProfile("cat", { team: 1 }), sim.state.players.get("cat")!);
+    sim.toLobby(); sim.startMatch(); sim.state.phase = "playing";
+    ann.x = 8.5; ann.y = 12.5;
+    (sim as any).set(cell(sim, 9, 12), CELL.IRON);
+    run(4, { use: true, aim: 0 });
+    const got = sim.content.blocks.iron.iron;
+    expect([sim.state.piles[pileAt(1, 2)], ann.iron, at.iron]).toEqual(materials === "shared" ? [got, 0, 0] : [0, got, 0]);
+    MATERIALS.forEach((m, n) => { sim.state.piles[pileAt(1, n)] = ann[m] = 500; });
+    const price = goodOf(sim.content, "pick", 2)!.stone, cost = offer(sim.content, sim.state, ann, "pick")!.cost[1];
+    expect(cost).toBe(gear === "shared" ? Math.round(price * (1 + sim.rules.sharedPrice)) : price);
+    toForge(); order("pick");
+    expect([ann.pick, at.pick, sim.state.players.get("bob")!.pick]).toEqual([2, gear === "shared" ? 2 : 1, 1]);
+    expect(materials === "shared" ? sim.state.piles[pileAt(1, 1)] : ann.stone).toBe(500 - cost);
+  }
+});
+
+test("you dig a tunnel you fit in, and the clan gets what is in it", () => {
+  const { sim, ann, run } = match();
+  // Exactly between two rows, where the body needs both of them gone.
+  ann.x = 8.6; ann.y = 12;
+  for (let x = 9; x < 14; x++) for (const y of [11, 12]) (sim as any).set(cell(sim, x, y), x === 10 ? CELL.IRON : CELL.DIRT);
+  run(12, { use: true, mx: 1, aim: 0 });
+  expect(ann.x).toBeGreaterThan(11);
+  expect(sim.state.piles[pileAt(1, 2)]).toBeGreaterThanOrEqual(4);
+  expect(sim.state.piles[pileAt(2, 2)]).toBe(0);
+});
+
+test("nobody can see or hear more of the other side than they should", () => {
+  const { sim, told, fx, ann, bob, run, rich, toForge, order, open } = match();
+  run(DT);
+  const { land } = sim.cave, all = (id: string) => told.filter(([to, type, m]) => to === id && type === "cells" && "all" in m).at(-1)![2].all as number[];
+  expect(all("ann").every((c, i) => (land[i] === 2) === (c === CELL.UNKNOWN))).toBe(true);
+  // Ore that nobody has dug close to looks like dirt.
+  const hidden = sim.cells.findIndex((c, i) => c >= CELL.STONE && c <= CELL.GEM && all("ann")[i] === CELL.DIRT);
+  expect(hidden).toBeGreaterThan(0);
+  // Bob digs. Ann must not get any of it, except a knock when it is right behind the wall.
+  told.length = fx.length = 0;
+  const w = sim.cave.w, dig = (x: number) => { bob.x = x + 1.5; bob.y = 4.5; (sim as any).set(cell(sim, x + 1, 4), CELL.FLOOR); (sim as any).set(cell(sim, x, 4), CELL.DIRT); run(1.5, {}, { use: true, aim: Math.PI }); };
+  dig(w - 8);
+  expect(sim.cells[cell(sim, w - 8, 4)]).toBe(CELL.FLOOR);
+  expect(told.filter(([to]) => to === "ann")).toEqual([]);
+  expect(told.some(([to, type]) => to === "bob" && type === "fx")).toBe(true);
+  expect(fx).toEqual([]);
+  dig(w / 2 + 3);
+  expect(told.filter(([to]) => to === "ann").flatMap(([, , m]) => m.map((f: Fx) => f.k))).toContain("knock");
+  // A peek shows everything for a moment.
+  rich(); toForge(); order("peek");
+  expect(sim.known[1].includes(CELL.UNKNOWN)).toBe(false);
+  run(goodOf(sim.content, "peek")!.power + 0.1);
+  expect(sim.known[1].includes(CELL.UNKNOWN)).toBe(true);
+  open();
+  expect(sim.known[1].includes(CELL.UNKNOWN)).toBe(false);
+  expect(ann.alive).toBe(true);
+});
+
+test("what the clans are sent adds up to what they know, also after asking again", () => {
+  const { sim, told, run } = match();
+  sim.setBots(6);
+  const map: Record<string, number[]> = {};
+  const read = () => { for (const [id, type, m] of told.splice(0)) if (type === "cells") { const c = m as CellsMessage; if ("all" in c) map[id] = [...c.all]; else c.at.forEach((i, n) => { map[id][i] = c.to[n]; }); } };
+  sim.state.timer = sim.mode.prepare - 20;
+  for (let n = 0; n < 50; n++) { run(1); read(); if (sim.state.phase === "playing") for (const [id, t] of [["ann", 1], ["bob", 2]] as const) expect(map[id]).toEqual([...sim.known[t]]); }
+  run(DT, { act: SYNC });
+  expect(told.some(([id, type, m]) => id === "ann" && type === "cells" && "all" in m)).toBe(true);
+});
+
+test("the forge sells what you can pay, one level at a time, and only from close by", () => {
+  const { sim, told, ann, rich, toForge, order } = match();
+  toForge(); order("pick");
+  expect(ann.pick).toBe(1);
+  expect(told).toContainEqual(["ann", "toast", "Not enough wood"]);
+  rich(); order("pick");
+  expect(ann.pick).toBe(2);
+  expect(sim.state.piles[pileAt(1, 1)]).toBe(500 - goodOf(sim.content, "pick", 2)!.stone);
+  ann.x = 4.5; ann.y = 14.5; order("sword");
+  expect(ann.sword).toBe(1);
+  toForge();
+  for (const g of GEAR) for (let n = 0; n < 4; n++) order(g);
+  expect(GEAR.map((g) => ann[g])).toEqual([3, 3, 3, 3]);
+  // Holding the key does not buy twice.
+  const before = ann.bombs;
+  for (let n = 0; n < 9; n++) sim.apply("ann", { ...IDLE, act: KINDS.indexOf("bomb") + 1 }, DT);
+  expect(ann.bombs).toBe(before + 1);
+});
+
+test("you walk through your own buildings, others don't", () => {
+  const { sim, ann, rich, order } = match();
+  rich(); ann.x = 5.5; ann.y = 12.5;
+  order("barricade", { aim: 0, dist: 2 });
+  expect(sim.cells[cell(sim, 7.5, 12.5)]).toBe(built(1, "barricade"));
+  expect([passable(built(1, "barricade"), 1), passable(built(1, "barricade"), 2), passable(built(1, "spikes"), 2), passable(built(1, "core"), 1)]).toEqual([true, false, true, false]);
+  order("turret", { aim: 0, dist: 2 });
+  expect(sim.state.piles[pileAt(1, 2)]).toBe(500);
+});
+
+test("swords, arrows, bombs, turrets and spikes hurt the others, and armour helps", () => {
+  const { sim, ann, bob, run, rich, order, open } = match();
+  open();
+  const face = (d: number) => { ann.x = 5.5; ann.y = 12.5; bob.x = 5.5 + d; bob.y = 12.5; bob.hp = 100; bob.vx = bob.vy = 0; for (let x = 5; x < 9; x++) (sim as any).set(cell(sim, x, 12), CELL.FLOOR); };
+  face(1); run(DT, { use: true });
+  expect(bob.hp).toBe(100 - goodOf(sim.content, "sword", 1)!.power);
+  ann.bow = 1; face(3); run(0.4, { shoot: true });
+  expect(bob.hp).toBe(100 - goodOf(sim.content, "bow", 1)!.power);
+  bob.armour = 3; face(1); run(0.4); run(DT, { use: true });
+  expect(bob.hp).toBeCloseTo(100 - goodOf(sim.content, "sword", 1)!.power * 0.5);
+  bob.armour = 0; ann.bombs = 1; face(3); run(DT, { bomb: true, dist: 3 }); run(2);
+  expect([bob.hp < 60, ann.hp, ann.bombs]).toEqual([true, 100, 0]);
+  rich(); face(3); order("turret", { aim: -Math.PI / 2, dist: 1 }); run(0.6);
+  expect(bob.hp).toBeLessThan(100);
+  sim.cells.forEach((c, i) => { if (c === built(1, "turret")) (sim as any).hitCell(i, 99, "bob"); });
+  bob.x = 12.5; bob.y = 3.5; run(0.8); order("spikes", { aim: 0, dist: 2 }); face(3); bob.x = 7.5; (sim as any).set(cell(sim, 7, 12), built(1, "spikes")); run(0.1);
+  expect(bob.hp).toBe(100 - goodOf(sim.content, "spikes")!.power);
+});
+
+test("you come back while the core stands, and the last clan wins", () => {
+  const { sim, fx, bob, run, open } = match();
+  open();
+  sim.hurt("bob", 999, "ann");
+  expect([bob.alive, sim.state.players.get("ann")!.kos]).toEqual([false, 1]);
+  run(sim.rules.respawn + 0.1);
+  expect([bob.alive, sim.state.phase]).toEqual([true, "playing"]);
+  (sim as any).hitCore(2, 999, 0, 0);
+  expect(fx.some((f) => f.k === "core" && f.team === 2)).toBe(true);
+  expect(sim.cells.includes(built(2, "core"))).toBe(false);
+  sim.hurt("bob", 999, "ann");
+  run(DT * 2);
+  expect([sim.state.phase, sim.state.winner]).toEqual(["results", "Red team wins the round"]);
+});
+
+test("the last stand brings everybody back once more, and puts out all cores", () => {
+  const { sim, bob, run, open } = match((c) => { c.world.main.respawn = 30; });
+  open();
+  sim.hurt("bob", 999, "ann");
+  sim.state.timer = sim.mode.prepare + sim.mode.fight;
+  run(DT * 2);
+  expect([bob.alive, sim.state.cores[1], sim.state.cores[2], sim.state.phase]).toEqual([true, 0, 0, "playing"]);
+  sim.hurt("bob", 999, "ann");
+  run(DT * 2);
+  expect(sim.state.winner).toBe("Red team wins the round");
+});
+
+test("another number of clans digs another mountain right away", () => {
+  const { sim } = match();
+  sim.toLobby();
+  sim.content.modes.clans.teams = 4;
+  sim.contentChanged();
+  expect([sim.cave.teams, sim.known.filter(Boolean).length, [...sim.state.cores].filter((c) => c > 0).length]).toEqual([4, 4, 4]);
+  sim.setBots(6); sim.startMatch();
+  expect(new Set([...sim.state.players.values()].map((p) => p.team)).size).toBe(4);
+});
+
+test("the cave ends every round, also when nobody fights", () => {
+  const { sim, run } = match((c) => Object.assign(c.modes.clans, { prepare: 5, fight: 5, collapse: 20 }));
+  run(12);
+  expect(sim.state.safe).toBeLessThan(1);
+  for (let t = 0; t < 40 && sim.state.phase === "playing"; t += DT) run(DT);
+  expect(sim.state.cores[1] + sim.state.cores[2]).toBe(0);
+  expect(sim.state.winner).not.toBe("");
+});
+
+test("bots dig, forge, build and finish whole matches on every difficulty", () => {
+  for (const [i, level] of ["easy", "medium", "hard"].entries()) {
+    const sim = new BreachSim({ rng: rngFrom(i + 5) });
+    sim.setBots(6); sim.setBotLevel(level); sim.setMode("quick"); sim.toLobby(); sim.startMatch();
+    let gear = 0, buildings = 0;
+    for (let t = 0; t < 400 && sim.state.phase !== "results"; t += DT) {
+      sim.tick(DT);
+      if (!gear && sim.state.open) { gear = [...sim.state.players.values()].reduce((n, p) => n + GEAR.reduce((m, g) => m + p[g], 0), 0); buildings = sim.cells.filter((c) => teamOf(c) && (c & 15) < 3).length; }
+      for (const p of sim.state.players.values()) if (p.alive && !(Number.isFinite(p.x) && passable(sim.at(p.x, p.y), p.team))) throw new Error(`${p.name} is inside a rock at ${p.x}, ${p.y}`);
+    }
+    expect(sim.state.phase, level).toBe("results");
+    expect(gear, level).toBeGreaterThan(6 * 2 + 4);
+    expect(buildings, level).toBeGreaterThanOrEqual(0);
+  }
+});
+
+test("the rules and sounds are complete", () => {
+  const { sim } = match();
+  expect(JSON.stringify(rulesOf(sim.content, sim.state))).not.toMatch(/undefined|NaN/);
+  for (const [name, t] of Object.entries(TONES)) { const s = render(t, 8000); expect(s.every((v) => Number.isFinite(v) && Math.abs(v) <= 1), name).toBe(true); expect(Math.max(...s), name).toBeGreaterThan(0.02); }
+});

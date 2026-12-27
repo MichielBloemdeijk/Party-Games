@@ -1,0 +1,52 @@
+import { SKINS } from "../../core/shared/common.ts";
+import { createStore } from "../../core/shared/store.ts";
+import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
+
+/** The built-in content. Each entry lists only what differs from the defaults in spec.ts. */
+export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
+  world: { main: {} },
+  view: { main: {} },
+  // The names are those of CELL in cave.ts.
+  blocks: {
+    dirt: { name: "Dirt", health: 3, blockColor: "#77696a" },
+    stone: { name: "Stone", health: 4, stone: 3, blockColor: "#aeb6c6" },
+    wood: { name: "Timber", health: 3, wood: 4, blockColor: "#c99a55" },
+    iron: { name: "Iron", health: 6, iron: 3, blockColor: "#ff8648" },
+    gem: { name: "Gems", health: 9, gem: 2, blockColor: "#4fe0d0" },
+    chest: { name: "Treasure", health: 4, wood: 8, stone: 8, iron: 8, gem: 4, blockColor: "#ffd166" },
+  },
+  goods: {
+    pick1: { name: "Pickaxe", kind: "pick", level: 1, power: 1 },
+    pick2: { name: "Iron pickaxe", kind: "pick", level: 2, power: 1.5, wood: 6, stone: 10 },
+    pick3: { name: "Gem pickaxe", kind: "pick", level: 3, power: 2.2, wood: 8, iron: 8, gem: 2 },
+    sword1: { name: "Old sword", kind: "sword", level: 1, power: 15 },
+    sword2: { name: "Iron sword", kind: "sword", level: 2, power: 23, wood: 4, iron: 8 },
+    sword3: { name: "Gem sword", kind: "sword", level: 3, power: 33, iron: 10, gem: 4 },
+    bow1: { name: "Short bow", kind: "bow", level: 1, power: 13, wood: 10 },
+    bow2: { name: "Long bow", kind: "bow", level: 2, power: 20, wood: 14, iron: 6 },
+    bow3: { name: "Gem bow", kind: "bow", level: 3, power: 28, wood: 16, gem: 4 },
+    armour1: { name: "Stone armour", kind: "armour", level: 1, power: 0.2, stone: 16 },
+    armour2: { name: "Iron armour", kind: "armour", level: 2, power: 0.35, stone: 8, iron: 12 },
+    armour3: { name: "Gem armour", kind: "armour", level: 3, power: 0.5, iron: 12, gem: 5 },
+    bomb: { name: "Bomb", kind: "bomb", power: 60, stone: 4, iron: 2 },
+    peek: { name: "Peek over the wall", kind: "peek", power: 6, gem: 2 },
+    barricade: { name: "Barricade", kind: "barricade", power: 12, wood: 2, stone: 2 },
+    spikes: { name: "Spikes", kind: "spikes", power: 12, stone: 3, iron: 1 },
+    turret: { name: "Turret", kind: "turret", power: 9, wood: 6, stone: 6, iron: 6 },
+  },
+  bots: {
+    easy: { name: "Easy", reaction: 0.6, miss: 0.5, idle: 0.35 },
+    medium: { name: "Medium" },
+    hard: { name: "Hard", reaction: 0.15, miss: 0.1, idle: 0 },
+  },
+  classes: { dwarf: { name: "Dwarf", about: "Digs, forges, builds and fights." } },
+  skins: SKINS,
+  levels: { mountain: { name: "The Old Mountain" } },
+  modes: {
+    clans: { name: "Clan War", about: "3 minutes to dig, forge and build. Then the wall falls. Destroy the other cores, and then the clans. First to 2 wins." },
+    quick: { name: "Quick Raid", about: "One round, with 90 seconds to prepare.", prepare: 90, fight: 60, collapse: 60, winsNeeded: 1 },
+  },
+};
+
+export const store = createStore<Content>(SPEC, LIBRARY, SINGLES);
+export const { defaultContent } = store;

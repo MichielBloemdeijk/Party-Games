@@ -1,0 +1,26 @@
+import type { HelpPart } from "./help.ts";
+import type { BreachState } from "../schema.ts";
+import type { Content } from "../spec.ts";
+
+const time = (s: number) => (s < 100 ? `${Math.round(s)} seconds` : `${Math.round(s / 30) / 2} minutes`);
+/** How to play, with the numbers of the settings. */
+export function rulesOf(c: Content, state: BreachState): HelpPart[] {
+  const m = c.modes[state.mode] ?? Object.values(c.modes)[0], R = c.world.main, teams = Math.floor(m.teams), shared = R.materials === "shared";
+  return [
+    ["Before the wall falls", [
+      `${["Two", "Three", "Four"][teams - 2]} clans, one mountain, and ${teams > 2 ? "walls" : "a wall"} in between. You have <b>${time(m.prepare)}</b> to get ready, and can't see what the others do.`,
+      `<b>Dig</b> by holding the left mouse button. ${shared ? "Everything you find goes to the pile of your whole clan, so talk about who uses it." : "Everything you find is yours to spend."}`,
+      "<b>The best stuff is far from home</b>: iron towards the wall, gems next to it and in the corners. You only see it once you dig close to it.",
+      `<b>Forge</b> with 1 to 6, close to your forge. ${R.gear === "shared" ? "A better pickaxe, sword, bow or armour is for your whole clan." : "What you forge is only for you."} <b>Build</b> with 7 to 9, and click where it goes. Your own buildings let your clan through.`,
+      `<b>Listen.</b> Knocking on the wall means that somebody digs right behind it. A <b>peek</b> shows their whole side for a moment.`,
+    ]],
+    ["After that", [
+      `<b>Destroy ${teams > 2 ? "the other cores" : "their core"}.</b> As long as a core stands, that clan comes back after ${time(R.respawn)}. Without it, dead is dead.`,
+      "<b>The last clan standing</b> takes the round. There is treasure where the wall was.",
+      "The left mouse button also swings your sword, the right one shoots your bow, and Q throws a bomb. Bombs go over rock, and blow up walls and turrets.",
+      `<b>The last stand</b> starts after ${time(m.fight)} of fighting. Whoever waits to come back does so one last time, and then all cores go out. The cave comes down from the outside to the middle, so stay out of the red.`,
+      `Out of trouble for ${R.healAfter} seconds? Then you heal.`,
+    ]],
+    ["Keys", ["<b>WASD</b> walk, <b>Space</b> dash, <b>left mouse button</b> dig and fight, <b>right mouse button</b> bow, <b>Q</b> bomb, <b>1 to 9</b> forge and build, <b>scroll</b> to zoom."]],
+  ];
+}
