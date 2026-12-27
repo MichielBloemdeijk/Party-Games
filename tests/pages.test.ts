@@ -42,17 +42,20 @@ async function visit(device: BrowserContext, path: string): Promise<{ page: Page
 }
 const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 
-there("the first page shows every game", async () => {
+there("the main menu shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
-  await page.getByRole("button", { name: "All games" }).click();
-  await page.locator("#chooser a").nth(all.length - 1).waitFor({ timeout: 30_000 });
-  expect(await page.locator("#chooser a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual([...allGames].sort((a, b) => Number(b === "war") - Number(a === "war")).flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).map(pageOf));
-  expect(await page.locator("#chooser img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  // Somebody new first chooses a character.
+  await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 });
+  await page.screenshot({ path: "test-results/main-menu.png" });
+  await page.getByRole("button", { name: "Free play" }).click();
+  await page.locator(".cards a").nth(all.length - 1).waitFor({ timeout: 30_000 });
+  expect(await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual([...allGames].sort((a, b) => Number(b === "war") - Number(a === "war")).flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).map(pageOf));
+  expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await page.close();
 }, 60_000);
 
-there("one tap joins the live war, and the guest can still get help and sit out", async () => {
+there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   try {
     const { page, errors } = await visit(host, "/war?as=host");
@@ -60,10 +63,10 @@ there("one tap joins the live war, and the guest can still get help and sit out"
     const phone = await guest.newPage();
     phone.on("pageerror", (e) => errors.push(e.message));
     await phone.goto(url + "/?as=guest");
-    await phone.getByRole("button", { name: "Open lobby" }).waitFor();
     await phone.getByLabel("Your name").fill("Nova");
+    await phone.getByRole("button", { name: "Done" }).tap();
     await page.getByRole("button", { name: "Start match" }).click();
-    await phone.getByRole("button", { name: "Join match" }).tap();
+    await phone.getByRole("button", { name: /^Join War/ }).tap();
     // A guest may inherit a bot's choice. Only a seated player gets the length vote.
     await phone.getByRole("button", { name: "Length", exact: true }).waitFor();
     expect(phone.url()).toBe(url + "/war?as=guest");
@@ -71,11 +74,14 @@ there("one tap joins the live war, and the guest can still get help and sit out"
     await phone.getByRole("button", { name: "?", exact: true }).tap();
     await phone.locator("#help button").last().tap();
     await phone.getByRole("button", { name: "Menu", exact: true }).tap();
+    await phone.getByRole("button", { name: "Players" }).tap();
     expect(await myName(phone)).toBe("Nova");
+    await phone.locator("#menu .back").tap();
     await phone.getByRole("button", { name: "Sit out" }).tap();
     await phone.getByRole("button", { name: "Join match" }).waitFor();
     await page.getByRole("button", { name: "Menu", exact: true }).click();
     await page.getByRole("button", { name: "End match for everyone" }).click();
+    await page.getByRole("button", { name: "Sure? Press again" }).click();
     await page.getByRole("button", { name: "Start match" }).waitFor();
     expect(errors).toEqual([]);
   } finally { await guest.close(); await host.close(); }
@@ -146,7 +152,7 @@ there.each(all)("%s works on an Android phone", async (id) => {
   if (await page.locator("#help").isVisible().catch(() => false)) await page.locator("#help button").last().tap();
   // The bots of the test before this one may still be playing.
   const stop = page.getByRole("button", { name: "End match for everyone" });
-  if (await stop.isVisible()) await stop.tap();
+  if (await stop.isVisible()) { await stop.tap(); await page.getByRole("button", { name: "Sure? Press again" }).tap(); }
   await page.getByRole("button", { name: "Start match" }).waitFor();
   /** What sticks out of the screen, and which round buttons are on top of each other. */
   const wrong = () => page.evaluate(() => {
@@ -177,6 +183,7 @@ there.each(all)("%s works on an Android phone", async (id) => {
 
 there("you stay the same player after closing the tab, in a second tab, and on another device", async () => {
   const [game] = allGames, device = await browser!.newContext(), { page: first } = await visit(device, `/${game}`);
+  await first.getByRole("button", { name: "Change character" }).click();
   await first.getByLabel("Your name").fill("Nomad");
   await expect.poll(() => myName(first)).toBe("Nomad");
   const { page: second } = await visit(device, `/${game}`);
@@ -187,8 +194,11 @@ there("you stay the same player after closing the tab, in a second tab, and on a
   // Another device has its own player, until somebody types the code there.
   const other = await browser!.newContext(), { page: phone } = await visit(other, `/${game}`);
   expect(await second.locator("#menu .who:not(.bot)").count()).toBe(2);
+  await second.goto(url); await phone.goto(url);
+  await second.getByRole("button", { name: "Settings" }).click();
   const code = await second.getByLabel("Player code").inputValue();
-  await phone.locator("#menu .code summary").click();
+  await phone.getByRole("button", { name: "Done" }).click();
+  await phone.getByRole("button", { name: "Settings" }).click();
   await phone.getByLabel("Player code").fill("AAAAA-AAAAA");
   await phone.getByRole("button", { name: "Use", exact: true }).click();
   await phone.getByText("Nobody has played with this code yet").waitFor();

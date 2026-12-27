@@ -54,7 +54,7 @@ Keep the art styles consistent, and similar between the games where possible, so
 
 ## Adding a game
 
-Make a folder in `games/`. Its name becomes the address of the page and the name of the room. The server, the first page and the build find it by themselves, so nothing else needs to change. Lobby, hosting, bots, console, saving and networking come from the core.
+Make a folder in `games/`. Its name becomes the address of the page and the name of the room. The server, the main menu and the build find it by themselves, so nothing else needs to change. Lobby, hosting, bots, console, saving and networking come from the core.
 
 Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for examples. A game needs:
 

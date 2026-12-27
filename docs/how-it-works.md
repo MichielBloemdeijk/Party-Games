@@ -20,7 +20,7 @@
 | `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
 | `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
-| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), and the first page (`chooser.ts`) |
+| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the main menu (`title.ts`), and the lobby and pause menu (`menu.ts`) |
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
 
@@ -28,7 +28,7 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 
 | Path in `games/<id>/` | What it does |
 |---|---|
-| `game.json`, `cover.jpg` | Name, description and picture for the first page. `main` puts it on top |
+| `game.json`, `cover.jpg` | Name, description and picture for the main menu. `main` puts it on top |
 | `game.ts` | Tells the server what to run |
 | `spec.ts` | Every setting that exists, with its default, limits and help text |
 | `library.ts` | The built-in weapons, classes, levels, modes and so on |
@@ -46,13 +46,13 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 
 A game can have more rooms that are always open, with their own rules and settings. War has one for only its last battle. Put each under `tables` in `game.ts`, as another `GameDef`, and its name and description under the same key in `tables` in `game.json`, with a picture called `<key>.jpg`. The room is called `<game>-<key>`, runs in the process of its game and saves under that name. The page is the same with `?table=<key>` in the address: `table` and `roomOf` in `core/client/session.ts` say which room it is for.
 
-## The first page
+## The main menu
 
-Guests can edit their name and tap **Join match** to go straight into a live game. A War with people playing comes first, then the busiest live game, then a room with people in it. When nobody is there, War comes first if it is running. **Open lobby** leaves starting the match to the host.
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. **Free play** has every game by itself. Going to a game is a normal link, with a curtain (`curtain.ts`) over the loading.
 
-The page checks `/games` every two seconds. **Join match** adds `#join` to the address. The menu removes it on the first update and asks to enter once, only if the match is still counting down or playing. Help stays available during play. **All games** opens the normal game links for anyone who wants to set up first.
+The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
 
-In the lobby, open **Games** next to the title to see how many people are in each room and switch rooms. On a sideways phone, scroll the middle column for more names or team choices. The ready and start buttons stay below the list.
+`menu.ts` is the lobby before a match and the pause menu during one. You can only change your character in the main menu and the lobby. **Start over** and **End match for everyone** ask once whether you are sure.
 
 ## Players and results
 

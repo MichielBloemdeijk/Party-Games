@@ -42,9 +42,7 @@ html, body { background: #0b0806; }
 .plate i u { display: block; height: 100%; transform-origin: left; }
 .float { position: absolute; left: 0; top: 0; font-weight: 800; font-size: 14px; white-space: nowrap; text-shadow: 0 1px 3px #000; }
 /* The character of the skin takes the place of the personal one, which this game doesn't use. */
-#menu .you > canvas:not(.portrait), #menu .skins { display: none; }
 #menu .portrait { border-radius: 8px; margin-bottom: 10px; }
-#menu .you > button { width: 100%; margin-top: 14px; }
 @media (max-width: 1420px) { #small { bottom: 84px; } #hud #feed { bottom: 200px; } }
 @media (max-width: 1200px) { #goods button { width: 74px; font-size: 11px; } #info div { display: none; } }
 
