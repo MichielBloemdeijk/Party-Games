@@ -56,7 +56,7 @@ export const SPEC = {
     winsNeeded: num(1, 1, 20, "Round wins to take the match"),
     crumbleAfter: num(6, 0, 600, "The edge starts to crumble. 0 = never"),
     crumbleEvery: num(11, 0.3, 60, "Seconds per ring"),
-    floorLeft: num(19, 4, 200, "This many tiles never break, for up to 8 players. With more players it is more, and around a hole in the middle too"),
+    floorLeft: num(19, 4, 200, "This many tiles never break, for up to 8 players. With more players it is more. Around a hole in the middle at least two whole rings stay"),
     moveSpeed: num(6.5, 2, 15, "Walking speed"),
     bandLength: num(4, 1, 12, "How far apart you can be before the band gets tight"),
     bandStretch: num(3, 0.5, 12, "How far it stretches beyond that before it pulls really hard"),

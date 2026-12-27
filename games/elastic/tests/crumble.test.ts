@@ -39,22 +39,16 @@ describe("the breaking floor", () => {
     expect([0, 6, 17, 28, 39, 50, 61, 72].map((time) => crumble.left(time, mode, 8))).toEqual([217, 169, 127, 91, 61, 37, 19, 19]);
     expect(crumble.order.slice(0, 37).every((i) => tiles[i].ring <= 3)).toBe(true);
   });
-  test("a donut stays a donut: the ring gets thinner from the outside, and never opens", () => {
-    for (const [players, last] of [[8, 56], [10, 66], [12, 76]]) for (let seed = 1; seed <= 6; seed++) {
-      const crumble = new Crumble(buildFloor(levels.donut), rngFrom(seed)), left = [0, 6, 17, 28, 39, 50, 61, 75].map((time) => crumble.left(time, mode, players));
-      expect([left[0], left.at(-1)]).toEqual([198, last]);
-      // Thinner with every step, until the last one. With more than 8 players that comes a step sooner.
-      expect(left.every((n, i) => !i || i > (players > 8 ? 5 : 6) || n < left[i - 1])).toBe(true);
-      for (const n of left) {
-        const kept = new Set(crumble.order.slice(0, n)), rings = [...kept].map((i) => tiles[i].ring), whole = tiles.map((_, i) => i).filter((i) => tiles[i].ring === 3 || tiles[i].ring === 4);
-        expect(Math.min(...rings)).toBe(3); expect(whole.every((i) => kept.has(i))).toBe(true);
-        // Only the outermost ring that is left can be a part.
-        for (let r = 3; r < Math.max(...rings); r++) expect(rings.filter((q) => q === r)).toHaveLength(6 * r);
+  test("a donut stays a donut: whole rings break from the outside, and two stay for everybody", () => {
+    for (const players of [4, 6, 8, 9, 10, 12]) for (let seed = 1; seed <= 3; seed++) {
+      const crumble = new Crumble(buildFloor(levels.donut), rngFrom(seed)), left = (time: number) => crumble.left(time, mode, players);
+      expect([0, 6, 17, 28, 39, 50, 61, 75].map(left)).toEqual([198, 150, 108, 108, 72, 42, 42, 42]);
+      // As wide on every side at any moment: only whole rings, from the hole outwards.
+      for (let time = 0; time <= 75; time += 0.5) {
+        const kept = crumble.order.slice(0, left(time)).map((i) => tiles[i].ring), outer = Math.max(...kept);
+        for (let ring = 0; ring <= outer; ring++) expect(kept.filter((r) => r === ring)).toHaveLength(ring < 3 ? 0 : 6 * ring);
       }
     }
-  });
-  test("the wider piece of a ring is somewhere else every round", () => {
-    expect(new Set(Array.from({ length: 30 }, (_, seed) => new Crumble(buildFloor(levels.donut), rngFrom(seed + 1)).order[55])).size).toBeGreaterThan(5);
   });
   test("only a real hole in the middle counts", () => {
     const hole = (level: Partial<LevelDef>) => new Crumble(buildFloor({ ...levels.disc, ...level }), rngFrom(1)).hole > 0;
