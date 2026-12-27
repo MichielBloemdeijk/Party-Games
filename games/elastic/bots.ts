@@ -1,5 +1,5 @@
 import { HEX_FLOOR, TILE } from "../../core/shared/floor.ts";
-import { hanging, tied } from "./group.ts";
+import { hanging, knotOf, tied } from "./group.ts";
 import type { Command, Player } from "./schema.ts";
 import type { ElasticSim } from "./sim.ts";
 
@@ -7,7 +7,10 @@ import type { ElasticSim } from "./sim.ts";
 export interface Brain extends Command { next: number; saveAt: number }
 export const newBrain = (): Brain => ({ next: 0, saveAt: 0, mx: 0, my: 0, aim: 0, yank: false });
 
-/** How bots play: get on both sides of somebody with their partner, push them outwards, and save whoever dangles. */
+/**
+ * How bots play: get on both sides of somebody with their partner, push them outwards, and save whoever dangles.
+ * In a group of three, whoever is furthest inside stays behind, so that the band makes a V around the target.
+ */
 export function botThink(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): Command {
   decide(sim, id, p, b, dt);
   return { mx: b.mx, my: b.my, aim: b.aim, yank: b.yank };
@@ -16,8 +19,10 @@ export function botThink(sim: ElasticSim, id: string, p: Player, b: Brain, dt: n
 function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): void {
   b.next -= dt;
   const safe = (x: number, y: number) => sim.safeAt(x, y), vx = p.mx + p.vx, vy = p.my + p.vy, drifting = !safe(p.x + vx * 0.15, p.y + vy * 0.15);
-  // In a larger group: whoever needs help, and otherwise the first who is there.
-  const mates = sim.bands.mates(id), mate = mates.find(([, q]) => hanging(q)) ?? mates.find(([, q]) => tied(q)), q = mate?.[1], saving = !!q && hanging(q);
+  // Whoever needs help, and otherwise the first who is there.
+  const mates = sim.bands.mates(id).filter(([, q]) => tied(q)), low = mates.find(([, q]) => hanging(q)), saving = !!low;
+  let [mate = undefined] = low ? [low] : mates;
+  let q = mate?.[1];
   if (b.next > 0 && !drifting && !saving) return;
 
   const B = sim.content.bots.main, { mode } = sim;
@@ -53,7 +58,8 @@ function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): v
     if (!saving) return;
   }
 
-  if (saving) {
+  const person = mates.some(([, m]) => !m.bot);
+  if (saving && q) {
     // It takes a moment to notice. A bot that plays with a person is always quick.
     b.saveAt ||= sim.time + B.reaction * (q.bot ? 2 + sim.rng() * 5 : 1.5);
     b.yank = sim.time > b.saveAt && sim.solidAt(p.x, p.y);
@@ -62,40 +68,58 @@ function decide(sim: ElasticSim, id: string, p: Player, b: Brain, dt: number): v
     return;
   }
 
-  // Somebody who is close to both, near the edge, and best of all busy holding their own partner.
+  // Somebody who is close to the whole group, near the edge, and best of all busy holding their own partner.
+  const three = mates.length > 1, all = [p, ...mates.map(([, m]) => m)], knot = knotOf(all);
   let t: Player | null = null, best = Infinity;
   for (const [other, o] of sim.state.players) {
     if (!sim.active(o) || o.shield > 0 || sim.sameTeam(p, o)) continue;
-    const v = Math.hypot(o.x - p.x, o.y - p.y) + (q ? 0.7 * Math.hypot(o.x - q.x, o.y - q.y) : 0) - 0.4 * Math.hypot(o.x, o.y) - (sim.bands.mates(other).some(([, m]) => hanging(m)) ? 7 * B.tactics : 0);
+    const near = three ? 1.7 * Math.hypot(o.x - knot.x, o.y - knot.y) : Math.hypot(o.x - p.x, o.y - p.y) + (q ? 0.7 * Math.hypot(o.x - q.x, o.y - q.y) : 0);
+    const v = near - 0.4 * Math.hypot(o.x, o.y) - (sim.bands.mates(other).some(([, m]) => hanging(m)) ? 7 * B.tactics : 0);
     if (v < best) { best = v; t = o; }
   }
-  if (!q) return walk(-p.x * 0.1, -p.y * 0.1);
-  const gx = q.x - p.x, gy = q.y - p.y, gap = Math.hypot(gx, gy) || 1;
-  if (!t) return walk((gap > 3 ? gx / gap : 0) - p.x * 0.1, (gap > 3 ? gy / gap : 0) - p.y * 0.1);
+  if (!q || !mate) return walk(-p.x * 0.1, -p.y * 0.1);
 
-  // Yank when somebody stands between the two. People don't like to be pulled around all the time, so bots do that less to them.
-  if (p.dashCd <= 0 && gap > 2.2 && safe(p.x, p.y)) {
+  // Yank when somebody stands between you and a partner. People don't like to be pulled around all the time, so bots do that less to them.
+  const between = (m: Player) => {
+    const gx = m.x - p.x, gy = m.y - p.y, gap = Math.hypot(gx, gy) || 1;
+    if (gap <= 2.2) return;
     for (const o of sim.state.players.values()) {
       if (!sim.active(o) || o.shield > 0 || sim.sameTeam(p, o)) continue;
       const k = ((o.x - p.x) * gx + (o.y - p.y) * gy) / (gap * gap);
       if (k < 0.1 || k > 0.9 || Math.hypot(o.x - p.x - gx * k, o.y - p.y - gy * k) > 0.9) continue;
-      if (sim.rng() < B.yanks * (q.bot ? 0.3 : 0.12)) b.yank = true;
+      if (sim.rng() < B.yanks * (person ? 0.12 : 0.3)) b.yank = true;
     }
-  }
+  };
+  // Where the band pulls you, and how far it is stretched. For two that is simply the other one.
+  const gx = (knot.x - p.x) * 2, gy = (knot.y - p.y) * 2, gap = Math.hypot(gx, gy) || 1;
+  if (!t) return walk((gap > 3 ? gx / gap : 0) - p.x * 0.1, (gap > 3 ? gy / gap : 0) - p.y * 0.1);
+  if (p.dashCd <= 0 && safe(p.x, p.y)) for (const [, m] of mates) between(m);
 
   // The line between the two starts on the inside of the target, and then goes outwards.
-  const r = Math.hypot(t.x, t.y), mid = Math.hypot(p.x + q.x, p.y + q.y) || 1, ux = r > 1.5 ? t.x / r : -(p.x + q.x) / mid, uy = r > 1.5 ? t.y / r : -(p.y + q.y) / mid;
-  const along = (o: Player) => (o.x - t.x) * ux + (o.y - t.y) * uy, side = (o: Player) => (o.y - t.y) * ux - (o.x - t.x) * uy;
-  const mine = side(p), theirs = side(q), s = q.bot ? (mine === theirs ? id > mate[0] : mine > theirs) ? 1 : -1 : theirs > 0 ? -1 : 1;
-  const wide = mode.bandLength * 0.5 + 0.9, ready = gap > mode.bandLength && mine * theirs < 0 && (along(p) + along(q)) / 2 < 0.4, deep = ready ? 2 : -1.3;
-  let x = t.x - uy * s * wide + ux * deep, y = t.y + ux * s * wide + uy * deep;
+  const { x: tx, y: ty } = t, r = Math.hypot(tx, ty), mid = Math.hypot(knot.x, knot.y) || 1, ux = r > 1.5 ? tx / r : -knot.x / mid, uy = r > 1.5 ? ty / r : -knot.y / mid;
+  const along = (o: Player) => (o.x - tx) * ux + (o.y - ty) * uy, side = (o: Player) => (o.y - ty) * ux - (o.x - tx) * uy;
+  const anchor = three ? all.reduce((a, o) => (along(o) < along(a) || (along(o) === along(a) && o.color < a.color) ? o : a)) : null;
+  let x: number, y: number, ready = false;
+  if (p === anchor) {
+    // Not into a hole in the middle of the level.
+    let back = mode.bandLength * 0.8;
+    while (back > 1 && !safe(tx - ux * (back + 0.8), ty - uy * (back + 0.8))) back -= 0.5;
+    x = tx - ux * back; y = ty - uy * back;
+  }
+  else {
+    if (three) { mate = mates.find(([, m]) => m !== anchor)!; q = mate[1]; }
+    const mine = side(p), theirs = side(q), s = q.bot ? (mine === theirs ? id > mate[0] : mine > theirs) ? 1 : -1 : theirs > 0 ? -1 : 1, wide = mode.bandLength * 0.5 + 0.9;
+    ready = gap > mode.bandLength && mine * theirs < 0 && (along(p) + along(q)) / 2 < 0.4;
+    const deep = ready ? 2 : -1.3;
+    x = tx - uy * s * wide + ux * deep; y = ty + ux * s * wide + uy * deep;
+  }
   // A person decides where to go. The bot stays within reach of the band and takes the other side.
-  if (!q.bot) {
-    const dx = x - q.x, dy = y - q.y, d = Math.hypot(dx, dy), most = mode.bandLength + 1;
-    if (d > most) { x = q.x + (dx / d) * most; y = q.y + (dy / d) * most; }
+  for (const [, m] of mates) if (!m.bot) {
+    const dx = x - m.x, dy = y - m.y, d = Math.hypot(dx, dy), most = mode.bandLength + 1;
+    if (d > most) { x = m.x + (dx / d) * most; y = m.y + (dy / d) * most; }
   }
   const dx = x - p.x, dy = y - p.y, d = Math.hypot(dx, dy) || 1, go = Math.min(1, d / 0.8);
   // Don't lean on the band while walking somewhere together.
-  const lean = !ready && gap > mode.bandLength ? (q.bot ? 0.5 : 0.8) : 0;
+  const lean = !ready && gap > mode.bandLength ? (person ? 0.8 : 0.5) : 0;
   walk((dx / d) * go + (gx / gap) * lean, (dy / d) * go + (gy / gap) * lean);
 }

@@ -4,7 +4,7 @@ import { Slot } from "../../core/shared/schema.ts";
 import { Bands } from "./bands.ts";
 import { Crumble } from "./crumble.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
-import { GROUP, holds, type Point } from "./group.ts";
+import { holds, type Point } from "./group.ts";
 import { defaultContent } from "./library.ts";
 import { stepPlayer, type MoveWorld } from "./move.ts";
 import { ElasticState, Player, type Command, type Fx } from "./schema.ts";
@@ -23,10 +23,10 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   time = 0;
   readonly rng: () => number;
   readonly bands: Bands;
-  /** How many people one band ties together. */
-  readonly groupSize: number;
-  /** How many groups the host wants. Bots fill the empty places. */
-  private wanted = LEAST;
+  /** How many players the host wants, together with the bots. Bots fill the empty places. */
+  private wanted = 0;
+  /** How many groups are playing. During a match there are never fewer. */
+  private playing = 0;
   private tileAge = Array<number>(TILES.length).fill(0);
   /** Tiles that differ from how the level started. */
   private changed = new Set<number>();
@@ -34,12 +34,11 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   private world: MoveWorld;
   private emit: (fx: Fx) => void;
 
-  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number; groupSize?: number } = {}) {
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number} = {}) {
     super();
     this.content = opts.content ?? defaultContent();
     this.emit = opts.emit ?? (() => {});
     this.rng = opts.rng ?? Math.random;
-    this.groupSize = opts.groupSize ?? GROUP;
     this.bands = new Bands(this, this.emit);
     const sim = this;
     this.world = {
@@ -63,11 +62,14 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
 
   // ---------------------------------------------------------------- groups: always full, with bots in the empty places
 
-  private get people(): number { return [...this.state.players.values()].filter((p) => !p.bot && p.inGame).length; }
+  /** How many people one band ties together. */
+  get groupSize(): number { return Math.floor(this.mode.groupSize); }
+  private get inGame(): Player[] { return [...this.state.players.values()].filter((p) => p.inGame); }
+  private get people(): number { return this.inGame.filter((p) => !p.bot).length; }
   /** How many groups there are now. More people than the host expected still get a place. */
   override get teams(): number {
-    const most = Math.max(LEAST, Math.floor(this.mode.teams));
-    return Math.min(most, Math.max(this.wanted, Math.ceil(this.people / this.groupSize)));
+    const { mode, groupSize } = this, bots = Math.min(Math.floor(mode.botGroups), Math.ceil(this.wanted / groupSize));
+    return Math.min(Math.max(LEAST, super.teams), Math.max(LEAST, bots, this.playing, Math.ceil(this.people / groupSize)));
   }
   override balanceTeams(): void {
     const n = this.teams, size = Array<number>(n + 1).fill(0), live = this.state.phase !== "lobby", lost: Player[] = [];
@@ -81,13 +83,16 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   }
   /** Brings or removes bots until every group is full. */
   private fill(): void {
-    super.setBots(Math.max(0, this.teams * this.groupSize - this.people));
+    const n = this.teams;
+    if (this.state.phase !== "lobby") this.playing = n;
+    super.setBots(Math.max(0, n * this.groupSize - this.people));
     this.balanceTeams();
   }
   /** The host changes the number of bots by one, but groups come and go as a whole. */
   override setBots(count: number): void {
-    const total = (count + this.people) / this.groupSize;
-    this.wanted = Math.max(LEAST, Math.min(Math.floor(this.mode.teams), count < this.state.botCount ? Math.floor(total) : Math.ceil(total)));
+    const groups = (count + this.people) / this.groupSize;
+    this.wanted = Math.max(LEAST, Math.min(Math.floor(this.mode.botGroups), count < this.state.botCount ? Math.floor(groups) : Math.ceil(groups))) * this.groupSize;
+    this.playing = 0;
     this.fill();
   }
   override addPlayer(id: string, name: string, bot = false): Player {
@@ -131,11 +136,28 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
     const team = [...this.state.players].filter(([, q]) => q.inGame && q.team === p.team), heir = team.find(([other]) => !before.has(other)) ?? team[0];
     if (heir) heir[1].kos += p.kos;
   }
+  override startMatch(): void {
+    this.playing = 0;
+    // Everybody in the lobby plays along.
+    if (this.state.phase === "lobby") for (const p of this.state.players.values()) p.inGame = true;
+    if (this.inGame.length) this.fill();
+    super.startMatch();
+    this.playing = this.teams;
+  }
   override toLobby(): void {
+    this.playing = 0;
+    // Before the bots are counted, so that nothing of the last match stays.
+    this.state.phase = "lobby";
     // Whoever sat out is back, and then there may be too many bots.
     for (const p of this.state.players.values()) p.inGame = true;
     this.fill();
     super.toLobby();
+  }
+
+  /** The size of the groups can be edited too. */
+  override contentChanged(): void {
+    super.contentChanged();
+    if (this.inGame.length) this.fill();
   }
 
   // ---------------------------------------------------------------- players
@@ -154,7 +176,7 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
     const near = [...this.state.players.values()].filter((q) => q !== p && this.active(q)), others = near.filter((q) => !this.sameTeam(p, q));
     const far = (o: Point, t: Point) => Math.hypot(o.x - t.x, o.y - t.y);
     // Not on a tile that is about to go.
-    const soon = (this.state.phase === "playing" ? this.state.timer : 0) + 3, stays = (i: number) => this.crumble.stays(i, soon, this.mode);
+    const crowd = this.inGame.length, soon = (this.state.phase === "playing" ? this.state.timer : 0) + 3, stays = (i: number) => this.crumble.stays(i, soon, this.mode, crowd);
     let best = TILES[0], bestScore = -Infinity;
     TILES.forEach((t, i) => {
       if (tiles[i] >= TILE.FALLING) return;
@@ -220,7 +242,7 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
     }
     if (this.state.phase !== "playing" || mode.crumbleAfter <= 0 || timer < mode.crumbleAfter) return;
     const { order } = this.crumble;
-    for (let k = this.crumble.left(timer, mode); k < order.length; k++) if (tiles[order[k]] < TILE.FALLING) this.setTile(order[k], TILE.FALLING);
+    for (let k = this.crumble.left(timer, mode, this.inGame.length); k < order.length; k++) if (tiles[order[k]] < TILE.FALLING) this.setTile(order[k], TILE.FALLING);
   }
 
   /** People bumping into each other, or being bowled over. */

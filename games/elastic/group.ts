@@ -2,16 +2,13 @@ import type { ModeDef } from "./spec.ts";
 
 // Who is tied to whom, and where the bands between them are. The rules, the bots and the screen all use this.
 
-/** How many people one band ties together. The rules and the drawing can handle 2 and 3. */
-export const GROUP = 2;
-
 export interface Point { x: number; y: number }
 interface Member { team: number; inGame: boolean }
 interface Members<P> { get(id: string): P | undefined; [Symbol.iterator](): Iterator<[string, P]> }
 interface Body { alive: boolean; fall: number; hang: number }
 
-/** The others in somebody's group. Teammates group up in the order they joined, so whoever is left over stays loose. */
-export function matesOf<P extends Member>(players: Members<P>, id: string, size = GROUP): [string, P][] {
+/** The others in somebody's group of `size` people. Teammates group up in the order they joined, so whoever is left over stays loose. */
+export function matesOf<P extends Member>(players: Members<P>, id: string, size: number): [string, P][] {
   const p = players.get(id);
   if (!p?.inGame || !p.team) return [];
   const team = [...players].filter(([, q]) => q.inGame && q.team === p.team), at = team.findIndex(([q]) => q === id), from = at - (at % size);

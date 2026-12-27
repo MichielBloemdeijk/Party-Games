@@ -10,9 +10,9 @@ const DT = 1 / 60;
 
 /** Two groups of people, on a floor that does not crumble: a and b (and e) against c and d (and f). */
 function setup(groupSize = 2) {
-  const fx: Fx[] = [], sim = new ElasticSim({ emit: (f) => fx.push(f), rng: rngFrom(1), groupSize }), ids = groupSize === 2 ? ["a", "b", "c", "d"] : ["a", "b", "e", "c", "d", "f"], mode = sim.content.modes.pairs;
+  const fx: Fx[] = [], sim = new ElasticSim({ emit: (f) => fx.push(f), rng: rngFrom(1) }), ids = groupSize === 2 ? ["a", "b", "c", "d"] : ["a", "b", "e", "c", "d", "f"], name = groupSize === 2 ? "pairs" : "trios", mode = sim.content.modes[name];
   Object.assign(mode, { countdown: 0, crumbleAfter: 0 }); sim.content.world.main.spawnShield = 0;
-  sim.toLobby();
+  sim.setBots(0); sim.setMode(name); sim.toLobby();
   for (const id of ids) sim.addPlayer(id, id);
   ids.forEach((id, i) => sim.setProfile(id, { team: i < groupSize ? 1 : 2 }));
   sim.setBots(0); sim.startMatch();
@@ -168,6 +168,30 @@ describe("who plays with whom", () => {
     sim.leaveMatch("a"); expect(sizes(sim)).toEqual([2, 2, 2, 2]);
     sim.enter("a"); expect(sizes(sim)).toEqual([2, 2, 2, 2]);
   });
+  test("the number of groups follows the number of people, and bots only fill the first few", () => {
+    const count = (mode: string, people: number) => {
+      const sim = new ElasticSim({ rng: rngFrom(2) }); sim.setBots(8); sim.setMode(mode); sim.toLobby();
+      for (let i = 0; i < people; i++) sim.addPlayer(`p${i}`, `P${i}`);
+      const now = () => { const all = [...sim.state.players.values()], size = Array(7).fill(0); for (const p of all) size[p.team]++; return `${sim.teams}x${Math.max(...size)} ${all.filter((p) => p.bot).length}${size.slice(1, sim.teams + 1).every((n) => n === sim.groupSize) ? "" : " uneven"}`; }, lobby = now();
+      sim.startMatch(); expect(now()).toBe(lobby);
+      return lobby;
+    };
+    expect([1, 4, 8, 9, 10, 11, 12].map((n) => count("pairs", n))).toEqual(["4x2 7", "4x2 4", "4x2 0", "5x2 1", "5x2 0", "6x2 1", "6x2 0"]);
+    expect([1, 6, 9, 10, 12].map((n) => count("trios", n))).toEqual(["3x3 8", "3x3 3", "3x3 0", "4x3 2", "4x3 0"]);
+  });
+  test("a group that loses somebody halfway keeps going with a bot, also the last one", () => {
+    const sim = new ElasticSim({ rng: rngFrom(2) }); sim.setBots(0); sim.toLobby();
+    for (const id of "abcdefghi") sim.addPlayer(id, id);
+    sim.startMatch(); expect(sim.teams).toBe(5);
+    const with_a = mate(sim, "a")[0]; sim.removePlayer(with_a);
+    expect(sim.teams).toBe(5); expect(mate(sim, "a")[1].bot).toBe(true); expect(sim.state.players.size).toBe(10);
+    sim.toLobby(); expect(sim.teams).toBe(4); expect(sim.state.players.size).toBe(8);
+  });
+  test("changing the mode changes the groups, also halfway", () => {
+    const sim = new ElasticSim({ rng: rngFrom(2) }); sim.setBots(8); sim.toLobby(); sim.addPlayer("a", "a"); sim.startMatch();
+    sim.setMode("trios"); expect(sizes(sim)).toEqual([3, 3, 3, 0]); expect(sim.bands.mates("a")).toHaveLength(2);
+    sim.setMode("pairs"); expect(sizes(sim)).toEqual([2, 2, 2, 2]);
+  });
   test("bots play a whole match", () => {
     const results: MatchResult[] = [], sim = new ElasticSim({ rng: rngFrom(3) });
     sim.onResult = (r) => results.push(r); sim.setBots(8); sim.toLobby(); sim.startMatch();
@@ -177,12 +201,11 @@ describe("who plays with whom", () => {
   });
 });
 
-// The game only makes pairs for now. This is for the next step.
 describe("three on one band", () => {
   test("people group up in the order they joined", () => {
     const players = new Map("abcdefg".split("").map((id) => [id, { team: 1, inGame: true }]));
     expect(matesOf(players, "b", 3).map(([id]) => id)).toEqual(["a", "c"]); expect(matesOf(players, "d", 3).map(([id]) => id)).toEqual(["e", "f"]);
-    expect(matesOf(players, "g", 3)).toEqual([]); expect(matesOf(players, "b").map(([id]) => id)).toEqual(["a"]);
+    expect(matesOf(players, "g", 3)).toEqual([]); expect(matesOf(players, "b", 2).map(([id]) => id)).toEqual(["a"]);
   });
   test("two have one band, three have half a band each to the knot", () => {
     const { mode } = setup(), at = (p: { x: number; y: number }) => p, two = strandsOf([{ x: 0, y: 0 }, { x: 4, y: 0 }], at), three = strandsOf([{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 0, y: 6 }], at);
@@ -205,9 +228,15 @@ describe("three on one band", () => {
     g.run(3.6); expect(["a", "b", "e"].map((id) => g.p(id).falls)).toEqual([1, 1, 1]); expect(points(g, "c", "d", "f")).toBe(1);
     g.run(3); expect(["a", "b", "e"].map((id) => g.sim.active(g.p(id)))).toEqual([true, true, true]); expect(g.gap("a", "e")).toBeLessThan(4);
   });
+  test("the last one who stands can save two at once", () => {
+    const g = setup(3); g.put("a", 14, 0); g.put("b", 18, 0); g.put("e", 17.6, 2); g.run(0.2);
+    expect(["b", "e"].map((id) => hanging(g.p(id)))).toEqual([true, true]);
+    g.run(DT, { a: { yank: true } }); g.run(1);
+    for (const id of ["a", "b", "e"]) expect(g.sim.active(g.p(id)) && g.sim.solidAt(g.p(id).x, g.p(id).y)).toBe(true);
+  });
   test("bots play a whole match, and save each other", () => {
-    const fx: Fx[] = [], sim = new ElasticSim({ rng: rngFrom(4), groupSize: 3, emit: (f) => fx.push(f) }); sim.content.modes.pairs.teams = 2; let saves = 0, hung = new Set<string>();
-    sim.setBots(6); sim.toLobby(); expect(sim.state.players.size).toBe(6); sim.startMatch();
+    const fx: Fx[] = [], sim = new ElasticSim({ rng: rngFrom(4), emit: (f) => fx.push(f) }); let saves = 0, hung = new Set<string>();
+    sim.setBots(6); sim.setMode("trios"); sim.toLobby(); expect(sim.state.players.size).toBe(6); sim.startMatch();
     for (let i = 0; i < 60 * 100 && sim.state.phase !== "results"; i++) {
       sim.tick(DT);
       for (const [id, p] of sim.state.players) if (p.yankT > 0 && hung.has(id)) saves++;

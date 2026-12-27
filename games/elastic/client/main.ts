@@ -41,7 +41,7 @@ room.onMessage("fx", (list: Fx[]) => {
 });
 
 const hud = new Hud(() => { menu.open = true; }, help.button());
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, { game: "elastic", points: "points", styles: ["modern"], map: levelMap, extra: [el("p", {}, help.button())] });
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, { game: "elastic", points: "points", styles: ["modern"], map: levelMap, teams: () => Math.max(...[...state.players.values()].map((p) => p.team)), extra: [el("p", {}, help.button())] });
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -65,7 +65,7 @@ const world: MoveWorld = {
   solid: (x, y) => { const i = HEX_FLOOR.at(x, y); return i >= 0 && state.tiles[i] !== TILE.GONE; },
 };
 /** One step of your own movement, just like the server does it. */
-const step = (s: Mover, cmd: Command, dt: number) => stepPlayer(s, cmd, world, matesOf<Player>(state.players as never, me).map(([, q]) => q), dt);
+const step = (s: Mover, cmd: Command, dt: number) => stepPlayer(s, cmd, world, matesOf<Player>(state.players as never, me, world.mode.groupSize).map(([, q]) => q), dt);
 let mine: any = null, last = performance.now(), phase = "";
 /** You look where you walk. */
 let heading: Point = { x: 0, y: 1 };

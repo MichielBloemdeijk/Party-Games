@@ -1,6 +1,6 @@
 # Elastic
 
-You and your partner are tied together by a rubber band. Pull it tight and sweep the others off the floor, and yank your partner back up when they go over the edge. For 2 to 8 people in pairs, and bots fill the empty places.
+You and your partner are tied together by a rubber band. Pull it tight and sweep the others off the floor, and yank your partner back up when they go over the edge. For 2 to 12 people in pairs or trios, and bots fill the empty places.
 
 ## Playing
 
@@ -10,6 +10,8 @@ WASD or arrow keys walk, Space or click yank, H how to play, T console, Esc menu
 - **Yank** pulls your partner towards you at full speed. They bowl over everybody in their way. It takes 2 seconds to recharge.
 - **Over the edge** you dangle from the band. Your partner has 3 seconds to yank you back, or you both fall. Others can push your partner meanwhile.
 - **One point** for every pair you knock off completely. They come back together after 3 seconds. The floor breaks away, but a last piece always stays. Most points after 75 seconds wins.
+- **Trios** is the other mode. Three people each have a band to one knot in the middle, and a yank pulls both your partners. Anybody who still stands can save the others, also two at once, so everything hits harder and a yank takes 3.5 seconds to recharge.
+- **How many groups** follows from how many people there are: up to six pairs or four trios. With few people, bots fill up to four pairs or three trios.
 - **Bots** get on both sides of somebody, push them outwards, and save each other. A bot that plays with a person is quicker to help, and yanks them around less.
 
 ## On a phone
@@ -23,9 +25,9 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `group.ts` says who is tied to whom and where the bands are. The rules, the bots and the screen all use it.
 - `move.ts` has the pull of the band and dangling. The browser runs it too, for your own player.
 - `bands.ts` has what only the server decides: yanks, sweeps, who still holds whom, and points.
-- `crumble.ts` decides which part of the floor breaks when. Every level has a heart, the place with the most floor around it, and what is the longest walk from there goes first. So any shape that you make in the console works. `floorLeft` in the settings of the mode says how many tiles never break.
+- `crumble.ts` decides which part of the floor breaks when. Every level has a heart, the place with the most floor around it, and what is the longest walk from there goes first. So any shape that you make in the console works. `floorLeft` in the settings of the mode says how many tiles never break with up to 8 players, and with more players it is more.
 - `client/bands.ts` draws the bands. `client/stage.ts` has the light, the sky and the camera. The floor comes from the core.
 
 The band only changes how fast you go, never where you are, so nobody ever jumps. All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you play.
 
-Groups of three have no mode yet, but the rules, the bots and the drawing already handle them. Two people have one band between them. Three each have half a band to a knot in the middle. See `GROUP` in `group.ts` and the last tests in `tests/elastic.test.ts`.
+Two people have one band between them. Three each have half a band to the knot, and are pulled towards it. `groupSize` in the settings of a mode says which of the two it is, and `teams` and `botGroups` how many groups there can be.
