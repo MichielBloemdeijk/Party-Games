@@ -154,7 +154,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const sides = war.state.sides, side = sides.map((_, i) => i).filter((i) => sides[i].people.some((b) => this.people[b].bot)).sort((a, b) => sides[a].stars - sides[b].stars)[0];
     if (side === undefined) return;
     const bot = sides[side].people.find((b) => this.people[b].bot)!, s = war.state, swap = (list: string[]) => list.map((x) => (x === bot ? id : x));
-    sides[side].people = swap(sides[side].people); s.escorts = swap(s.escorts); s.bots = s.bots.filter((b) => b !== bot);
+    sides[side].people = swap(sides[side].people); s.bots = s.bots.filter((b) => b !== bot);
     if (bot in s.choices) { s.choices[id] = s.choices[bot]; delete s.choices[bot]; }
     if (s.writer === bot) s.writer = id;
     this.story.ids = swap(this.story.ids);
@@ -210,7 +210,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   /** A battle without a war starts fair: everybody has the planet next to their ship, and the best ones are in the middle. */
   private muster(): void {
     const s = this.war!.state, { fleets, buildings } = this.fight, odd = this.rng() < 0.5 ? 0 : 1, kinds = ["yard", "fort"] as const, edge = kinds[this.rng() < 0.5 ? 0 : 1];
-    s.sides.forEach((x, i) => { x.fleets = fleets; s.planets[x.seat].owner = i; });
+    s.sides.forEach((x, i) => { x.fleets = Array(fleets).fill(-1); x.orders = [...x.fleets]; s.planets[x.seat].owner = i; });
     s.planets.forEach((p, i) => {
       const middle = p.owner < 0;
       if (buildings > (middle ? 0 : 1)) Object.assign(p, { building: middle ? kinds[(i + odd) % 2] : edge, level: buildings });
@@ -429,9 +429,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.story.games.push({ game, chapter: s.chapter, turn: this.front ? 0 : s.turn, big: !this.front && !!war.big, places: this.story.ids.map((id) => places.find((p) => p.id === id)?.place ?? 0) });
     if (this.front) return this.settleFinale(game, places);
     for (const [id, i] of Object.entries(s.choices)) { const owner = s.planets[i].owner, side = war.sideOf(id); if (owner >= 0 && owner !== side && war.allied(side, owner)) count(this.story, id, "broken"); }
-    const choices = { ...s.choices }, escorts = [...s.escorts], stars = s.sides.map((x) => x.stars), chapter = s.chapter, host = s.host;
+    const choices = { ...s.choices }, flights = war.flights(), stars = s.sides.map((x) => x.stars), chapter = s.chapter, host = s.host;
     const falls = war.settle(Object.fromEntries(places.map((p) => [p.id, p.place]))), done = s.chapter !== chapter || s.phase === "finale";
-    this.last = { game, dice, places, host, choices, escorts, falls, held: s.planets.flatMap((p, i) => (p.shield ? [i] : [])), gains: done ? s.sides.map((x, i) => r1(x.stars - stars[i])) : null };
+    this.last = { game, dice, places, host, choices, flights, falls, held: s.planets.flatMap((p, i) => (p.shield ? [i] : [])), gains: done ? s.sides.map((x, i) => r1(x.stars - stars[i])) : null };
     if (done) this.chapterDone(id);
     for (const f of falls) this.emit({ k: "fall", ...f });
     for (const f of falls) if (f.from >= 0) { const by = s.sides[f.to].people.filter((id) => choices[id] === f.planet); for (const id of by) count(this.story, id, "taken"); this.courier.tell("planet", by, planetName(f.planet), `Taken from ${this.nameOf(f.from)}`); for (const id of s.sides[f.from].people) count(this.story, id, "lost"); }
@@ -520,7 +520,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     for (let i = 0; i < f.state.sides; i++) if (!order.includes(i)) order.push(i);
     const before = [...f.state.crowns];
     f.played(order);
-    this.last = { game, dice: this.trip.dice, places, host: -1, choices: {}, escorts: [], falls: [], held: [], gains: f.state.crowns.map((c, i) => r1(c - before[i])) };
+    this.last = { game, dice: this.trip.dice, places, host: -1, choices: {}, flights: [], falls: [], held: [], gains: f.state.crowns.map((c, i) => r1(c - before[i])) };
     this.pause = 8;
     this.begin("finale");
     this.show();
@@ -568,7 +568,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   }
   private mine(id: string): void {
     const war = this.war, side = war?.sideOf(id) ?? -1;
-    if (war && side >= 0) this.tell(id, "mine", { planet: war.state.choices[id] ?? -1, fleet: war.state.escorts.includes(id), goal: war.state.sides[side].goal } satisfies Mine);
+    if (war && side >= 0) this.tell(id, "mine", { planet: war.state.choices[id] ?? -1, orders: war.state.sides[side].orders, goal: war.state.sides[side].goal } satisfies Mine);
   }
 
   order(id: string, o: Order): boolean {
@@ -593,7 +593,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     }
     if (this.stage !== "choose") return false;
     switch (o.k) {
-      case "choose": { const fresh = !(id in s.choices), ok = done(war.choose(id, o.planet, o.fleet === true)); if (ok && fresh) { count(this.story, id, "picks"); count(this.story, id, "slow", this.seconds - this.opened); this.emit({ k: "ready", id }); } this.mine(id); return ok; }
+      case "choose": { const fresh = !(id in s.choices), ok = done(war.choose(id, o.planet)); if (ok && fresh) { count(this.story, id, "picks"); count(this.story, id, "slow", this.seconds - this.opened); this.emit({ k: "ready", id }); } this.mine(id); return ok; }
+      case "fly": case "escort": { const ok = done(o.k === "fly" ? war.fly(side, o.fleet, o.to) : war.escort(side, o.planet)); for (const p of s.sides[side].people) this.mine(p); return ok; }
       case "gate": return done(war.openGate(side, o.planet));
       case "fleet": return done(war.buyFleet(side));
       case "build": { const ok = done(war.build(side, o.planet, o.what)); if (ok) this.emit({ k: "built", planet: o.planet, side }); return ok; }
@@ -629,10 +630,10 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   }
 
   private publish(): void {
-    const { choices, escorts, ...war } = this.war!.state, open = (this.stage === "wait" ? this.paused : this.stage) !== "choose";
+    const { choices, ...war } = this.war!.state, open = (this.stage === "wait" ? this.paused : this.stage) !== "choose";
     this.state.war = JSON.stringify({
-      stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "" })) }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: [...this.go],
-      choices: open ? choices : {}, escorts: open ? escorts : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front, invited: this.trip.now.room ? this.invited : undefined }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
+      stage: this.stage, war: { ...war, sides: war.sides.map((s) => ({ ...s, stars: r1(s.stars), goal: "", orders: [] })) }, people: this.people, here: Object.keys(this.people).filter((id) => this.isHere(id)), chosen: Object.keys(choices), go: [...this.go],
+      choices: open ? choices : {}, flights: open && this.stage !== "finale" ? this.war!.flights() : [], offers: this.offers, round: this.trip.now && { ...this.trip.now, finale: !!this.front, invited: this.trip.now.room ? this.invited : undefined }, last: this.last, need: this.war!.needed(this.waited), are: this.around.length, waited: Math.floor(this.waited), ...(this.ships.now ? { ship: this.ships.now } : {}), ...(this.courier.known ? { homes: true as const } : {}), ...(this.stage === "over" ? { story: this.story } : {}),
     } satisfies Seen);
   }
 }

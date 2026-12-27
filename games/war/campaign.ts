@@ -1,11 +1,15 @@
 import { addLaw, dealLaws, nextGame } from "../../core/shared/laws.ts";
 import { agreedLength, earliestEnd, quorum } from "../../core/shared/long.ts";
-import { KINDS, buildMap, homeAt, type Building, type Kind, type Planet } from "./map.ts";
+import { KINDS, buildMap, homeAt, type Building, type Find, type Kind, type Planet } from "./map.ts";
 import { BUILDINGS, GOALS, IDEAS, LIMITS, TWISTS, defaultRules, type Goal, type Goods, type Idea, type Law, type Twist, type WarRules } from "./spec.ts";
 
 /** One person, or a few who win and lose together. */
 export interface Side {
-  home: number[]; seat: number; people: string[]; stars: number; goods: Goods; fleets: number; goal: Goal | ""; ideas: Idea[]; away: boolean;
+  home: number[]; seat: number; people: string[]; stars: number; goods: Goods; goal: Goal | ""; ideas: Idea[]; away: boolean;
+  /** Where each fleet is: a planet, or -1 for home. */
+  fleets: number[];
+  /** Where each fleet goes this turn. Nobody else sees this before the bell. */
+  orders: number[];
   /** Nobody can attack them. This starts the turn after they left, so leaving is no way to dodge an attack. */
   safe: boolean;
   /** The number of chapters they voted for, or 0. */
@@ -21,8 +25,7 @@ export interface WarState {
   planets: Planet[]; sides: Side[]; twists: Twist[]; offer: Twist[]; chooser: number; gold: number; boom: Kind | "";
   /** Pairs of sides that promised not to attack each other, as "1-4". */
   pacts: string[]; choices: Record<string, number>;
-  /** Who takes a fleet along this turn. */
-  escorts: string[]; host: number;
+  host: number;
   /** The games that can be played, and the laws that do something in each of them. A game that is not in here has them all. */
   games: string[]; works: Record<string, Law[]>;
   /** Long games. The last turn of every chapter is one of these. */
@@ -39,6 +42,8 @@ export interface WarState {
   small: boolean;
 }
 export interface Fall { planet: number; from: number; to: number }
+/** A fleet that went somewhere. */
+export interface Flight { side: number; from: number; to: number }
 
 const pair = (a: number, b: number) => a < b ? `${a}-${b}` : `${b}-${a}`;
 
@@ -46,7 +51,11 @@ const pair = (a: number, b: number) => a < b ? `${a}-${b}` : `${b}-${a}`;
 export class Campaign {
   readonly state: WarState;
   private readonly rng: () => number;
-  constructor(rng: () => number, state: WarState) { this.rng = rng; this.state = state; }
+  constructor(rng: () => number, state: WarState) {
+    this.rng = rng; this.state = state;
+    // Wars from before fleets had a place on the map only know how many there are.
+    for (const x of state.sides) { if (!Array.isArray(x.fleets)) x.fleets = Array(Number(x.fleets) || 0).fill(-1); if (x.orders?.length !== x.fleets.length) x.orders = [...x.fleets]; }
+  }
 
   static start(rng: () => number, sides: string[][], rules: Partial<WarRules> = {}, games: string[] = [""], works: Record<string, Law[]> = {}, bots: string[] = [], bigs: string[] = []): Campaign {
     const n = sides.length, planets = buildMap(n, rng);
@@ -54,8 +63,8 @@ export class Campaign {
     for (let i = n - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [seats[i], seats[j]] = [seats[j], seats[i]]; }
     const c = new Campaign(rng, {
       rules: { ...defaultRules(), ...rules }, phase: "choose", chapter: 1, turn: 1, planets,
-      sides: sides.map((people, i) => ({ home: homeAt(seats[i], n).next, seat: seats[i], people: [...people], stars: 0, goods: { energy: 3, minerals: 3, science: 0 }, fleets: rules.economy === false ? 0 : 1, goal: "", ideas: [], away: false, safe: false, wish: 0, gate: -1, there: 0, gifted: false, began: 0, lost: 0, hunted: false, brave: false })),
-      twists: [], offer: [], chooser: -1, gold: -1, boom: "", pacts: [], choices: {}, escorts: [], host: -1, games, works, bigs, played: {}, bots: [...bots], writer: "", writes: -1, cards: [], emperor: -1, standing: -1, small: false,
+      sides: sides.map((people, i) => ({ home: homeAt(seats[i], n).next, seat: seats[i], people: [...people], stars: 0, goods: { energy: 3, minerals: 3, science: 0 }, fleets: rules.economy === false ? [] : [-1, -1], orders: rules.economy === false ? [] : [-1, -1], goal: "", ideas: [], away: false, safe: false, wish: 0, gate: -1, there: 0, gifted: false, began: 0, lost: 0, hunted: false, brave: false })),
+      twists: [], offer: [], chooser: -1, gold: -1, boom: "", pacts: [], choices: {}, host: -1, games, works, bigs, played: {}, bots: [...bots], writer: "", writes: -1, cards: [], emperor: -1, standing: -1, small: false,
     });
     planets.forEach((_, i) => c.newGame(i));
     return c;
@@ -84,13 +93,15 @@ export class Campaign {
     let n = mine.length * star.planet;
     if (this.has("regions")) for (const r of new Set(planets.map((p) => p.region))) if (planets.every((p) => p.region !== r || p.owner === side)) n += star.region;
     if (this.has("gold") && mine.includes(gold)) n += star.gold;
-    for (const i of mine) n += (planets[i].building === "monument" ? planets[i].level * star.monument : 0) + planets[i].wonder * star.wonder;
+    for (const i of mine) n += (planets[i].building === "monument" ? planets[i].level * star.monument : 0) + planets[i].wonder * star.wonder + (planets[i].find === "relic" ? this.state.rules.finds.relic : 0);
     if (this.has("goals") && this.reached(side)) n += star.goal;
     return this.knows(side, "rebels") && mine.length < 2 ? Math.max(n, star.rebels) : n;
   }
+  /** If a side holds a planet with this on it. */
+  finds(side: number, what: Find): boolean { return this.state.planets.some((p) => p.owner === side && p.find === what); }
   knows(side: number, idea: Idea): boolean { return !!this.state.sides[side]?.ideas.includes(idea); }
   /** An idea is for the rest of the war. Big empires pay more, so small ones keep up. */
-  ideaCost(side: number): number { const { cost } = this.state.rules; return cost.idea + this.state.sides[side].ideas.length * cost.ideaMore + Math.max(0, this.owned(side).length - 2) * cost.ideaPlanet; }
+  ideaCost(side: number): number { const { cost, finds } = this.state.rules; return cost.idea + this.state.sides[side].ideas.length * cost.ideaMore + Math.max(0, this.owned(side).length - 3) * cost.ideaPlanet - (this.finds(side, "coral") ? finds.coral : 0); }
   learn(side: number, idea: Idea): boolean {
     const x = this.state.sides[side];
     if (!Object.hasOwn(IDEAS, idea) || x.ideas.includes(idea) || x.ideas.length >= this.state.rules.maxIdeas || !this.pay(side, "science", this.ideaCost(side))) return false;
@@ -189,13 +200,15 @@ export class Campaign {
 
   // Resources
 
-  /** What a side gets every turn. */
-  yields(side: number): Goods {
+  /** What a side gets every turn. A planet with a foreign fleet above it gives nothing. */
+  yields(side: number, blocked: Set<number> = new Set()): Goods {
     const { planets, rules: { gives }, boom } = this.state, home = gives.home + (this.knows(side, "settlers") ? 1 : 0), g: Goods = { energy: home, minerals: home, science: home };
-    for (const i of this.owned(side)) { const p = planets[i]; g[p.kind] += (gives.planet + (p.building === "mine" ? gives.mine * p.level : 0)) * (p.kind === boom ? 2 : 1); }
+    for (const i of this.owned(side)) if (!blocked.has(i)) { const p = planets[i]; g[p.kind] += (gives.planet + (p.building === "mine" ? gives.mine * p.level : 0)) * (p.kind === boom ? 2 : 1); }
     return g;
   }
-  upkeep(side: number): number { const n = Math.max(0, this.state.sides[side].fleets - (this.knows(side, "admirals") ? 2 : 1)); return n * (n + 1) / 2 * this.state.rules.cost.upkeep; }
+  upkeep(side: number): number { return Math.max(0, this.state.sides[side].fleets.length - 2 - Number(this.knows(side, "admirals")) - Number(this.finds(side, "steel"))) * this.state.rules.cost.upkeep; }
+  gateCost(side: number): number { const { cost, finds } = this.state.rules; return Math.max(1, cost.gate - (this.finds(side, "fuel") ? finds.fuel : 0)); }
+  marketCost(side: number): number { const { cost, finds } = this.state.rules; return Math.max(1, cost.market - (this.finds(side, "spice") ? finds.spice : 0)); }
   fleetCost(side: number): number { return Math.max(2, this.state.rules.cost.fleet - this.owned(side).filter((i) => this.state.planets[i].building === "yard").length); }
   /** Everything you pay for happens while people choose. */
   private pay(side: number, kind: Kind, n: number): boolean {
@@ -205,15 +218,16 @@ export class Campaign {
     return true;
   }
   buyFleet(side: number): boolean {
-    if (!this.pay(side, "minerals", this.fleetCost(side))) return false;
-    this.state.sides[side].fleets++;
+    const x = this.state.sides[side];
+    if (!x || x.fleets.length >= this.state.rules.maxFleets || !this.pay(side, "minerals", this.fleetCost(side))) return false;
+    x.fleets.push(-1); x.orders.push(-1);
     return true;
   }
   buildCost(planet: number, what: Building): number { const p = this.state.planets[planet], { cost } = this.state.rules; return (what === "monument" ? cost.monument : cost.building) * (p.building === what ? p.level + 1 : 1); }
   /** The market always takes everything, at a bad price. A deal with somebody is nearly always better. */
   trade(side: number, from: Kind, to: Kind, n = 1): boolean {
     const g = this.state.sides[side]?.goods;
-    if (from === to || !KINDS.includes(from) || !KINDS.includes(to) || !Number.isInteger(n) || n < 1 || !g || g[to] + n > this.state.rules.gives.store || !this.pay(side, from, n * this.state.rules.cost.market)) return false;
+    if (from === to || !KINDS.includes(from) || !KINDS.includes(to) || !Number.isInteger(n) || n < 1 || !g || g[to] + n > this.state.rules.gives.store || !this.pay(side, from, n * this.marketCost(side))) return false;
     g[to] += n;
     return true;
   }
@@ -236,7 +250,7 @@ export class Campaign {
   /** Opens a way to any planet, for this turn. */
   openGate(side: number, planet: number): boolean {
     const p = this.state.planets[planet];
-    if (!p || p.owner === side || this.reach(side).includes(planet) || this.closed(planet) || !this.pay(side, "energy", this.state.rules.cost.gate)) return false;
+    if (!p || p.owner === side || this.reach(side).includes(planet) || this.closed(planet) || !this.pay(side, "energy", this.gateCost(side))) return false;
     this.state.sides[side].gate = planet;
     return true;
   }
@@ -255,12 +269,12 @@ export class Campaign {
     x.goods[kind] = Math.min(this.state.rules.gives.store, x.goods[kind] + Math.max(0, Math.min(this.state.rules.shipGift, Math.floor(n))));
     return true;
   }
-  private harvest(side: number): void {
-    const x = this.state.sides[side], g = this.yields(side), store = this.state.rules.gives.store;
+  private harvest(side: number, blocked: Set<number>): void {
+    const x = this.state.sides[side], g = this.yields(side, blocked), store = this.state.rules.gives.store;
     for (const k of KINDS) x.goods[k] = Math.min(store, x.goods[k] + g[k]);
     x.goods.energy -= this.upkeep(side);
     // A fleet without energy drifts away.
-    if (x.goods.energy < 0) { x.goods.energy = 0; x.fleets--; }
+    if (x.goods.energy < 0) { x.goods.energy = 0; x.fleets.pop(); }
   }
 
   private closed(planet: number): boolean { const p = this.state.planets[planet]; return p.dark || (p.owner >= 0 && this.state.sides[p.owner].safe); }
@@ -276,16 +290,29 @@ export class Campaign {
     // Never without a choice, even when everything around is closed.
     return open.length ? open : planets.map((_, i) => i).filter((i) => !this.closed(i));
   }
-  /** Where somebody goes, and if they take a fleet along. With a fleet you get past the person just ahead of you, but if you lose, it is gone. */
-  choose(id: string, planet: number, fleet = false): boolean {
+  /** Where somebody goes. */
+  choose(id: string, planet: number): boolean {
     const side = this.sideOf(id);
     if (this.state.phase !== "choose" || side < 0 || this.state.sides[side].away || !this.reach(side).includes(planet)) return false;
-    const s = this.state, others = s.escorts.filter((e) => e !== id);
-    if (fleet && others.filter((e) => this.sideOf(e) === side).length >= s.sides[side].fleets) return false;
-    s.choices[id] = planet;
-    s.escorts = fleet ? [...others, id] : others;
+    this.state.choices[id] = planet;
     return true;
   }
+  /** Sends a fleet home, or anywhere people can go. It stays there when that works out, and guards the planet. */
+  fly(side: number, fleet: number, to: number): boolean {
+    const x = this.state.sides[side];
+    if (this.state.phase !== "choose" || !x || x.away || !(fleet in x.fleets) || (to !== -1 && to !== x.fleets[fleet] && !this.reach(side).includes(to))) return false;
+    x.orders[fleet] = to;
+    return true;
+  }
+  /** Sends one more fleet to a planet: one that is home, or else one that has nothing to do. */
+  escort(side: number, planet: number): boolean {
+    const x = this.state.sides[side], idle = x?.fleets.map((_, i) => i).filter((i) => x.orders[i] === x.fleets[i] && x.fleets[i] !== planet).sort((a, b) => x.fleets[a] - x.fleets[b]);
+    return !!idle?.length && this.fly(side, idle[0], planet);
+  }
+  /** Every fleet that goes somewhere this turn. */
+  flights(): Flight[] { return this.state.sides.flatMap((x, side) => x.fleets.flatMap((from, i) => (x.orders[i] !== from ? [{ side, from, to: x.orders[i] }] : []))); }
+  /** How many places better the fleets of a side make its people at a planet. */
+  private help(side: number, planet: number): number { const n = this.state.sides[side].orders.filter((to) => to === planet).length, { first, more } = this.state.rules.escort; return n ? first + (n - 1) * more : 0; }
   /** The bell. The planet with the most different sides decides the game, and a tie is for the spinner. */
   bell(): number {
     const s = this.state, at = new Map<number, Set<number>>();
@@ -301,27 +328,49 @@ export class Campaign {
 
   /** What the game decided. `places` has the place of everybody who played, 1 is best, and people may share one. */
   settle(places: Record<string, number>): Fall[] {
-    const s = this.state, falls: Fall[] = [];
+    const s = this.state, falls: Fall[] = [], blocked = new Set<number>();
     if (s.phase !== "play") return falls;
     const played = new Set(Object.keys(s.choices).map((id) => this.sideOf(id))), count = Object.keys(places).length, half = Math.ceil(count / 2), lead = this.leader(), size = s.sides.map((_, i) => this.owned(i).length);
     // Somebody who did not play, for example because their phone died, comes after everybody.
-    const placeOf = (id: string) => (places[id] ?? count + 1) - (s.escorts.includes(id) ? 1.5 : 0);
-    // One and a half, so that a fleet also gets you past a defender who was just ahead.
-    const lose = (ids: string[]) => { for (const id of ids) if (s.escorts.includes(id)) s.sides[this.sideOf(id)].fleets--; };
+    const placeOf = (id: string) => (places[id] ?? count + 1) - this.help(this.sideOf(id), s.choices[id]);
+    /** Fleets above a planet, and what is left of them. */
+    const above = (side: number, planet: number) => s.sides[side].orders.flatMap((to, k) => (to === planet && !lost.has(`${side}-${k}`) ? [`${side}-${k}`] : [])), lost = new Set<string>(), stay = new Set<string>();
+    const sink = (all: string[], n = all.length) => { for (const k of all.slice(0, n)) lost.add(k); };
     for (const p of s.planets) { p.dark = false; p.shield = false; }
-    for (const i of new Set(Object.values(s.choices))) {
+    for (const i of new Set([...Object.values(s.choices), ...s.sides.flatMap((x) => x.orders.filter((to) => to >= 0))])) {
       const p = s.planets[i], here = Object.keys(s.choices).filter((id) => s.choices[id] === i), from = p.owner;
-      const guards = here.filter((id) => this.sideOf(id) === from), raid = here.filter((id) => this.sideOf(id) !== from);
-      if (!raid.length) continue;
-      for (const o of new Set(raid.map((id) => this.sideOf(id)))) if (from >= 0 && this.allied(o, from)) this.betray(o, from);
+      const guards = here.filter((id) => this.sideOf(id) === from), raid = here.filter((id) => this.sideOf(id) !== from), wall = from >= 0 ? above(from, i) : [];
+      const foes = s.sides.map((_, o) => o).filter((o) => o !== from && (raid.some((id) => this.sideOf(id) === o) || above(o, i).length));
+      for (const k of wall) stay.add(k);
+      if (!foes.length) continue;
+      if (from >= 0) for (const o of foes) if (this.allied(o, from)) this.betray(o, from);
+      if (!raid.length) {
+        if (from >= 0) {
+          // Fleets alone never take a planet from somebody. They fight what is there, one for one, and then nothing leaves the planet.
+          if (p.building === "fort") sink(above(foes[0], i), 1);
+          for (const o of foes) { const a = above(o, i), b = above(from, i), n = Math.min(a.length, b.length); sink(a, n); sink(b, n); if (a.length > n) blocked.add(i); }
+          continue;
+        }
+        // A free planet is for the biggest group of fleets. The others take along as many as they had.
+        const [first, second] = foes.map((o) => [o, above(o, i).length]).sort((a, b) => b[1] - a[1] || size[a[0]] - size[b[0]]), rest = second?.[1] ?? 0;
+        for (const o of foes) sink(above(o, i), o === first[0] ? rest : undefined);
+        if (first[1] <= rest) continue;
+        for (const k of above(first[0], i)) stay.add(k);
+        p.owner = first[0];
+        falls.push({ planet: i, from, to: first[0] });
+        continue;
+      }
       // Equal places go to the smaller side.
       const best = raid.sort((a, b) => placeOf(a) - placeOf(b) || size[this.sideOf(a)] - size[this.sideOf(b)] || this.sideOf(a) - this.sideOf(b))[0], to = this.sideOf(best);
       const weak = (this.has("coalition") && from === lead) || this.knows(to, "raiders");
       // Guards of a side that knows how to defend count as one place better.
-      const guard = Math.min(...guards.map(placeOf)) - (this.knows(from, "guards") ? 1 : 0);
-      const taken = guards.length ? placeOf(best) < guard && (weak || placeOf(best) <= half) : p.building !== "fort" || weak || placeOf(best) <= half;
-      if (!taken) { p.shield = true; lose(raid); continue; }
-      lose([...guards, ...raid.filter((id) => this.sideOf(id) !== to)]);
+      const guard = Math.min(...guards.map(placeOf)) - (this.knows(from, "guards") ? 1 : 0), held = p.building === "fort" || wall.length > 0;
+      const taken = guards.length ? placeOf(best) < guard && (weak || placeOf(best) <= half) : !held || weak || placeOf(best) <= half;
+      const raiders = foes.filter((o) => raid.some((id) => this.sideOf(id) === o));
+      if (!taken) { p.shield = true; for (const o of raiders) sink(above(o, i)); continue; }
+      sink(wall);
+      for (const o of raiders) if (o !== to) sink(above(o, i));
+      for (const k of above(to, i)) stay.add(k);
       p.owner = to;
       // The fight damages what stands there, and a fort falls.
       if (p.building && (p.building === "fort" || --p.level < 1)) { p.building = ""; p.level = 0; }
@@ -330,14 +379,18 @@ export class Campaign {
       if (guards.length) s.sides[to].brave = true;
       falls.push({ planet: i, from, to });
     }
+    // Whoever has nothing to do at a planet flies back to where they came from, if that is still theirs.
+    s.sides.forEach((x, o) => {
+      x.fleets = x.fleets.flatMap((post, k) => { if (lost.has(`${o}-${k}`)) return []; const at = stay.has(`${o}-${k}`) ? x.orders[k] : x.orders[k] < 0 ? -1 : post; return [at >= 0 && s.planets[at].owner !== o ? -1 : at]; });
+    });
     s.planets[s.host].dark = true;
     // Also elsewhere, so that everything is played once before something comes back.
     if (!this.big) { const done = s.planets[s.host].game; s.planets.forEach((p, i) => { if (p.game === done) this.newGame(i); }); }
     s.writes = s.host;
     s.writer = Object.keys(s.choices).filter((id) => s.choices[id] === s.host).sort((a, b) => (places[b] ?? count + 1) - (places[a] ?? count + 1))[0] ?? "";
     s.cards = dealLaws(s.works, s.planets[s.host].laws, s.planets[s.host].game, this.rng);
-    s.sides.forEach((x, i) => { if (played.has(i)) { x.there++; if (s.rules.economy) this.harvest(i); } x.gate = -1; x.safe = x.away; });
-    s.choices = {}; s.escorts = [];
+    s.sides.forEach((x, i) => { if (played.has(i)) { x.there++; if (s.rules.economy) this.harvest(i, blocked); } x.orders = [...x.fleets]; x.gate = -1; x.safe = x.away; });
+    s.choices = {};
     if (s.turn < s.rules.turns) { s.turn++; s.phase = "choose"; } else this.endChapter();
     return falls;
   }
@@ -358,7 +411,7 @@ export class Campaign {
     const s = this.state, gain = s.sides.map((x, i) => this.income(i) * this.worth() * x.there / s.rules.turns);
     s.sides.forEach((x, i) => { x.stars += gain[i]; });
     if (this.last) { s.phase = "finale";
-      const rank = (i: number) => s.sides[i].stars * 1e4 + this.owned(i).length * 100 + s.sides[i].fleets;
+      const rank = (i: number) => s.sides[i].stars * 1e4 + this.owned(i).length * 100 + s.sides[i].fleets.length;
       s.emperor = s.sides.map((_, i) => i).sort((a, b) => rank(b) - rank(a) || a - b)[0];
       return; }
     s.chapter++; s.turn = 1;

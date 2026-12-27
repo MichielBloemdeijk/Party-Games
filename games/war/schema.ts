@@ -1,6 +1,6 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
-import type { WarState } from "./campaign.ts";
+import type { Flight, WarState } from "./campaign.ts";
 import type { FinaleState, Unit } from "./finale.ts";
 import type { Building, Kind } from "./map.ts";
 import type { Harbour } from "../../core/shared/ship.ts";
@@ -42,12 +42,12 @@ export interface Person { name: string; color: number; skin: string; bot: boolea
 export interface Offer { id: number; from: number; to: number; give: [Kind, number] | null; want: [Kind, number] | null; pact: boolean }
 export interface Round { id: string; room: string; game: string; laws: Law[]; seconds: number; finale: boolean; invited?: string[] }
 /** What the last game changed. */
-export interface Last { game: string; dice: boolean; places: { id: string; place: number }[]; host: number; choices: Record<string, number>; escorts: string[]; falls: { planet: number; from: number; to: number }[]; held: number[]; gains: number[] | null }
+export interface Last { game: string; dice: boolean; places: { id: string; place: number }[]; host: number; choices: Record<string, number>; flights: Flight[]; falls: { planet: number; from: number; to: number }[]; held: number[]; gains: number[] | null }
 export interface Seen {
-  stage: Stage; war: Omit<WarState, "choices" | "escorts">;
+  stage: Stage; war: Omit<WarState, "choices">;
   people: Record<string, Person>; here: string[]; chosen: string[]; go: string[];
   /** Only once the bell has rung. */
-  choices: Record<string, number>; escorts: string[];
+  choices: Record<string, number>; flights: Flight[];
   offers: Offer[]; round: Round | null; last: Last | null;
   /** How many people the war needs, how many there are, and how long it has been waiting, in minutes. */
   need: number; are: number; waited: number;
@@ -59,12 +59,12 @@ export interface Seen {
   story?: Story;
 }
 /** What only you get to see. */
-export interface Mine { planet: number; fleet: boolean; goal: Goal | "" }
+export interface Mine { planet: number; /** Where each fleet of your side goes. */ orders: number[]; goal: Goal | "" }
 /** The finale in short, to send it often: per planet the owner, building, what it makes, if it is gone or doomed, and per side the units. */
 export type Front = Pick<FinaleState, "act" | "acts" | "left" | "phase" | "winner" | "crowns" | "moves" | "nodes"> & { pause: number };
 
 export type Order =
-  | { k: "sync" } | { k: "choose"; planet: number; fleet?: boolean } | { k: "gate"; planet: number }
+  | { k: "sync" } | { k: "choose"; planet: number } | { k: "fly"; fleet: number; to: number } | { k: "escort"; planet: number } | { k: "gate"; planet: number }
   | { k: "fleet" } | { k: "build"; planet: number; what: Exclude<Building, ""> } | { k: "raise"; planet: number } | { k: "learn"; idea: Idea } | { k: "trade"; from: Kind; to: Kind; n: number }
   | { k: "offer"; to: number; give?: [Kind, number] | null; want?: [Kind, number] | null; pact?: boolean } | { k: "answer"; id: number; yes: boolean }
   | { k: "goal"; goal: Goal } | { k: "length"; chapters: number } | { k: "twist"; twist: Twist } | { k: "law"; law: Law; title: string } | { k: "go" }

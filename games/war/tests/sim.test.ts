@@ -138,7 +138,7 @@ test("it waits for two thirds of the people, and goes on with them", () => {
   w.run(25, undefined, []);
   // Four of six is enough. The two others are away.
   expect([w.sim.stage, w.seen().war.sides.filter((x) => x.away).length]).toEqual(["choose", 2]);
-  w.sim.order("ann", { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf("ann"))[0], fleet: false });
+  w.sim.order("ann", { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf("ann"))[0] });
   w.sim.removePlayer("cat");
   w.run(25, undefined, []);
   // Waiting does not tell where somebody goes.
