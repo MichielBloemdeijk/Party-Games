@@ -15,8 +15,12 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 - **Surprises** before the wall falls: an earthquake opens tunnels, and a gem vein appears and flashes on the map. The same for every clan, at another moment every round. The host can turn them off.
 - **Bots** play with the same controls, only know what their clan knows, and don't spend what people in their clan still need.
 
+## Skins
+
+The host picks a skin in the menu: dwarves in the mountain, penguins in the ice, or astronauts on an asteroid. It changes looks, sounds and words, and never the rules. `client/skins.ts` has the names and colours, `client/looks/` the shapes and `client/sounds.ts` the sounds. All texts are written for the dwarves, and `say` puts them in the words of the other skins. Names and colours that you change in the console win from those of the skin.
+
 ## Where things are
 
-Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `cave.ts` digs a new mountain every round, the same for every clan. What makes a mountain special are settings of its level (`honeycomb`, `cavern`, `streams`, `pools`), so you can mix them in the console. In the code lava is a `HAZARD`, and its look is in `client/hazard.ts`. `events.ts` has the surprises. `forge.ts` says who pays and what it costs. `client/` has the view, screen, sounds and rules text.
+Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `cave.ts` digs a new mountain every round, the same for every clan. What makes a mountain special are settings of its level (`honeycomb`, `cavern`, `streams`, `pools`), so you can mix them in the console. In the code lava is a `HAZARD`, and `client/hazard.ts` draws it. `events.ts` has the surprises. `forge.ts` says who pays and what it costs. `client/` has the view, screen, sounds and rules text.
 
 The server keeps the real map and sends every clan only the part it can see (`seen` in `sim.ts`), so nothing about the other side's rock and buildings is in the browser. The positions of players are synced to everybody, and only hidden on the screen.

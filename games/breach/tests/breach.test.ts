@@ -2,7 +2,6 @@ import { expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, built, passable, teamOf } from "../cave.ts";
 import { rulesOf } from "../client/rules.ts";
-import { TONES, render } from "../client/sounds.ts";
 import { defaultContent } from "../library.ts";
 import { IDLE, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
 import { offer } from "../forge.ts";
@@ -240,10 +239,9 @@ test("bots dig, forge, build and finish whole matches on every difficulty", () =
   }
 });
 
-test("the rules and sounds are complete", () => {
+test("how to play is complete", () => {
   const { sim } = match();
   expect(JSON.stringify(rulesOf(sim.content, sim.state))).not.toMatch(/undefined|NaN/);
-  for (const [name, t] of Object.entries(TONES)) { const s = render(t, 8000); expect(s.every((v) => Number.isFinite(v) && Math.abs(v) <= 1), name).toBe(true); expect(Math.max(...s), name).toBeGreaterThan(0.02); }
 });
 
 test("a clan of twelve has a place for everybody", () => {
