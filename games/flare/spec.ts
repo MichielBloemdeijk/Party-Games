@@ -59,7 +59,7 @@ export const SPEC = {
     name: text("New galaxy"),
     shape: pick("disc", ["disc", "spiral", "rings", "clusters"]),
     rings: num(6, 4, 12, "Size for up to 3 empires. It grows when there are more"),
-    holeSize: num(1, 0, 2, "Size of the black hole in the middle"),
+    holeSize: num(1, 0, 2, "Size of the black hole in the middle. It shrinks when a small galaxy has no room for it"),
     nebulas: num(0.1, 0, 0.5, "Share of nebulas: no energy, easy to defend"),
     giants: num(0.13, 0, 0.5, "Share of blue giants: 3 planets"),
     dwarfs: num(0.25, 0, 0.8, "Share of red dwarfs: 1 planet"),

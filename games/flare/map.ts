@@ -26,11 +26,19 @@ export interface Layout {
   starts: number[];
 }
 
-/** Makes a galaxy with a fair starting place for everybody. Terrain repeats every 120 degrees. */
+/**
+ * Makes a galaxy with a fair starting place for everybody. Terrain repeats every 120 degrees.
+ * Some settings leave no room for that. Then the black hole shrinks, and after that the galaxy grows.
+ */
 export function buildGalaxy(level: LevelDef, empires: number, rng: () => number): Layout {
-  for (let attempt = 0; ; attempt++) {
-    const out = attemptGalaxy(level, empires, rng, attempt < 12 ? 1 : 0);
-    if (out) return out;
+  for (;;) {
+    for (let attempt = 0; attempt < 24; attempt++) {
+      const out = attemptGalaxy(level, empires, rng, attempt < 12 ? 1 : 0);
+      if (out) return out;
+    }
+    if (level.holeSize >= 0.5) level = { ...level, holeSize: level.holeSize - 1 };
+    else if (level.rings < MAX_RINGS) level = { ...level, rings: level.rings + 1 };
+    else throw new Error(`There is no room for ${empires} empires`);
   }
 }
 /** The same place, a third of the way around the galaxy. */
