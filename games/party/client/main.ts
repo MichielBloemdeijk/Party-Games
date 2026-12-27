@@ -42,6 +42,10 @@ function collection(l: { long: string }): SVGSVGElement {
   box.innerHTML = l.long === "none" ? small(12, 0) + small(32, 4) : l.long === "only" ? wide(12, 1) + wide(32, 2) : small(12, 0) + wide(32, 2);
   return box;
 }
+// Bigger buttons for fingers.
+const touching = (on: boolean) => { document.body.classList.toggle("touch", on); };
+touching(matchMedia("(pointer: coarse)").matches);
+addEventListener("pointerdown", (e) => touching(e.pointerType !== "mouse"), true);
 addEventListener("keydown", (e) => {
   if (e.repeat || round.frame || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
   if (e.code === "Escape" && menu) menu.open = !menu.open;

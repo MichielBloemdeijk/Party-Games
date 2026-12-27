@@ -48,7 +48,7 @@ A game can have more rooms that are always open, with their own rules and settin
 
 ## The main menu
 
-`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. **Free play** has every game by itself. Going to a game is a normal link, with a curtain (`curtain.ts`) over the loading.
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **Free play** has every other game by itself. Going to a game is a normal link, with a curtain (`curtain.ts`) over the loading.
 
 The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
 
