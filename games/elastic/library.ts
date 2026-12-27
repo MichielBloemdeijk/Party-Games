@@ -17,7 +17,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     ruins: { name: "Ruins", rings: 9, randomHoles: 0.12, randomCracks: 0.3, seed: 7, floorColor: "#c8b38f" },
   },
   modes: {
-    pairs: { name: "Pairs", about: "One point for every pair you knock off. The floor breaks away from the outside, and most points after 75 seconds wins." },
+    pairs: { name: "Pairs", about: "One point for every pair you knock off. The floor breaks away meanwhile, and most points after 75 seconds wins." },
   },
 };
 

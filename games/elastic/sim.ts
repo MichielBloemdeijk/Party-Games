@@ -2,6 +2,7 @@ import { HEX_FLOOR, TILE, buildFloor } from "../../core/shared/floor.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { Bands } from "./bands.ts";
+import { Crumble } from "./crumble.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { GROUP, holds, type Point } from "./group.ts";
 import { defaultContent } from "./library.ts";
@@ -29,8 +30,7 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   private tileAge = Array<number>(TILES.length).fill(0);
   /** Tiles that differ from how the level started. */
   private changed = new Set<number>();
-  /** The outermost ring of the level. */
-  private outer = 0;
+  private crumble!: Crumble;
   private world: MoveWorld;
   private emit: (fx: Fx) => void;
 
@@ -153,18 +153,21 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
     const p = this.state.players.get(id)!, m = this.meta.get(id)!, { tiles } = this.state;
     const near = [...this.state.players.values()].filter((q) => q !== p && this.active(q)), others = near.filter((q) => !this.sameTeam(p, q));
     const far = (o: Point, t: Point) => Math.hypot(o.x - t.x, o.y - t.y);
+    // Not on a tile that is about to go.
+    const soon = (this.state.phase === "playing" ? this.state.timer : 0) + 3, stays = (i: number) => this.crumble.stays(i, soon, this.mode);
     let best = TILES[0], bestScore = -Infinity;
     TILES.forEach((t, i) => {
       if (tiles[i] >= TILE.FALLING) return;
       let score = Math.min(9, ...others.map((o) => far(o, t))) + this.rng() * 3 + t.neighbors.filter((n) => tiles[n] < TILE.FALLING).length * 2;
       if (near.some((o) => far(o, t) < 1.5)) score -= 30;
+      if (!stays(i)) score -= 60;
       if (score > bestScore) { bestScore = score; best = t; }
     });
     // Next to your partner, if they are already there.
     this.bands.forget(id);
     const mate = this.bands.mates(id).map(([, q]) => q).find((q) => this.active(q));
-    const beside = mate ? (TILES[tileAt(mate.x, mate.y)]?.neighbors ?? []).filter((i) => tiles[i] < TILE.FALLING && !near.some((o) => far(o, TILES[i]) < 1.2)) : [];
-    if (beside.length) best = TILES[beside.reduce((a, b) => (TILES[b].ring < TILES[a].ring ? b : a))];
+    const beside = mate ? (TILES[tileAt(mate.x, mate.y)]?.neighbors ?? []).filter((i) => tiles[i] < TILE.FALLING && stays(i) && !near.some((o) => far(o, TILES[i]) < 1.2)) : [];
+    if (beside.length) best = TILES[beside.reduce((a, b) => (this.crumble.rankOf(b) < this.crumble.rankOf(a) ? b : a))];
     Object.assign(p, { x: best.x, y: best.y, vx: 0, vy: 0, mx: 0, my: 0, yankT: 0, air: 0, hang: 0, fall: 0, alive: true, shield: this.rules.spawnShield });
     p.aim = Math.atan2(-best.y, -best.x);
     m.fell = false;
@@ -216,8 +219,8 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
       if (tiles[i] === TILE.FALLING && this.tileAge[i] >= this.rules.tileWarning) this.setTile(i, TILE.GONE);
     }
     if (this.state.phase !== "playing" || mode.crumbleAfter <= 0 || timer < mode.crumbleAfter) return;
-    const edge = this.outer - Math.floor((timer - mode.crumbleAfter) / mode.crumbleEvery);
-    TILES.forEach((t, i) => { if (t.ring >= edge && tiles[i] < TILE.FALLING) this.setTile(i, TILE.FALLING); });
+    const { order } = this.crumble;
+    for (let k = this.crumble.left(timer, mode); k < order.length; k++) if (tiles[order[k]] < TILE.FALLING) this.setTile(order[k], TILE.FALLING);
   }
 
   /** People bumping into each other, or being bowled over. */
@@ -275,7 +278,7 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   loadLevel(): void {
     const s = this.state;
     const base = buildFloor(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
-    this.outer = Math.max(...TILES.map((t, i) => (base[i] === TILE.GONE ? 0 : t.ring)));
+    this.crumble = new Crumble(base, this.rng);
     this.changed.clear();
     base.forEach((v, i) => { if (s.tiles[i] !== v) s.tiles[i] = v; this.tileAge[i] = 0; });
   }

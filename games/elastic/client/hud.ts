@@ -15,7 +15,7 @@ export function rulesText(content: Content, state: ElasticState, touch: boolean)
     "Walk apart until the band is <b>tight</b>. It then knocks away everybody it touches. A loose band does nothing.",
     "<b>Yank</b> to pull your partner towards you at full speed. They bowl over everybody in their way.",
     `Somebody over the edge dangles from the band. Yank them back within ${s(m.hangTime)}, or you both fall.`,
-    `One point for every pair you knock off completely.${m.timeLimit ? ` Most points after ${s(m.timeLimit)} wins.` : ""}${m.crumbleAfter ? " Meanwhile the floor breaks away from the outside." : ""}`,
+    `One point for every pair you knock off completely.${m.timeLimit ? ` Most points after ${s(m.timeLimit)} wins.` : ""}${m.crumbleAfter ? " Meanwhile the floor breaks away, until one piece is left." : ""}`,
   ]];
   // On a phone the controls come first, because the rest may not fit.
   return touch
