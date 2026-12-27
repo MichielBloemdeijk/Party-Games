@@ -14,7 +14,8 @@ import { Wardrobe } from "./wardrobe.ts";
 const blank = Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def]));
 const skins = Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, { ...blank, ...s } as SkinDef]));
 const me = { name: saved("name"), color: saved("color") ? Number(saved("color")) % COLORS.length : Math.floor(Math.random() * COLORS.length), skin: skins[saved("skin")] ? saved("skin") : "rookie" };
-const newHere = !saved("skin") && !saved("color") && !saved("name");
+/** Everybody gets a name by themselves, so that says nothing. */
+const newHere = !saved("skin") && !saved("color") && !saved("last");
 
 // ---------------------------------------------------------------- the scene
 let scene: TitleScene | null = null;

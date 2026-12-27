@@ -197,12 +197,15 @@ there("you stay the same player after closing the tab, in a second tab, and on a
   await second.goto(url); await phone.goto(url);
   await second.getByRole("button", { name: "Settings" }).click();
   const code = await second.getByLabel("Player code").inputValue();
+  await second.goto(`${url}/${game}`); await second.locator("#menu .big").waitFor({ timeout: 60_000 });
   await phone.getByRole("button", { name: "Settings" }).click();
   await phone.getByLabel("Player code").fill("AAAAA-AAAAA");
   await phone.getByRole("button", { name: "Use", exact: true }).click();
   await phone.getByText("Nobody has played with this code yet").waitFor();
   await phone.getByLabel("Player code").fill(code.toLowerCase());
   await phone.getByRole("button", { name: "Use", exact: true }).click();
+  await phone.waitForFunction(() => Object.values(localStorage).includes("Nomad"));
+  await phone.goto(`${url}/${game}`);
   await second.locator(".notice", { hasText: "somewhere else" }).waitFor({ timeout: 30_000 });
   await phone.locator("#menu .big").waitFor({ timeout: 60_000 });
   await expect.poll(() => myName(phone)).toBe("Nomad");
