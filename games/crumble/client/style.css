@@ -48,3 +48,9 @@ body.retro.touch #info button::after { font-size: 16px; }
 body.retro #menu .hint { border-radius: 0; border-width: 2px; font-size: 16px; line-height: 1.15; }
 body.retro #menu .games a { border-radius: 0; border-width: 2px; }
 body.retro #menu .games span { font-size: 16px; line-height: 1; }
+
+/* Modes with health */
+.plate .life { display: block; width: 46px; height: 6px; margin: 0 auto 2px; padding: 1px; border-radius: 4px; background: #0b0f1ccc; overflow: hidden; }
+.plate .life[hidden] { display: none; }
+.plate .life u { display: block; height: 100%; border-radius: 3px; transform-origin: left; transition: transform .1s; }
+#hurt { position: fixed; inset: 0; pointer-events: none; opacity: 0; box-shadow: inset 0 0 130px 30px #e01b2f; }

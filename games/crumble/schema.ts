@@ -1,7 +1,7 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
-export const TILE = { SOLID: 0, CRACKED: 1, FALLING: 2, GONE: 3 } as const;
+export const TILE = { SOLID: 0, CRACKED: 1, FALLING: 2, GONE: 3, WALL: 4 } as const;
 
 export const Player = schema({
   ...playerFields(),
@@ -19,6 +19,9 @@ export const Player = schema({
   fall: t.float64().default(0), // > 0 once falling
   ghost: t.boolean().default(false), // knocked out, but floating around until the next round
   dmg: t.float32().default(0),
+  hp: t.float32().default(0),
+  maxHp: t.float32().default(0), // 0 = this mode has no health
+  shield: t.float32().default(0), // seconds of protection left after coming back
 }, "Player");
 export type Player = SchemaType<typeof Player>;
 
@@ -85,4 +88,5 @@ export type Fx =
   | { k: "dash"; id: string; a: number }
   | { k: "throw"; id: string }
   | { k: "boo"; x: number; y: number; r: number; id: string; to: string[] }
+  | { k: "down"; id: string; by: string; a: number }
   | { k: "fall"; id: string; by: string };

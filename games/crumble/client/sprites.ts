@@ -301,6 +301,16 @@ export function tileTop(S: number): HTMLCanvasElement {
     return g;
   });
 }
+export function squareTop(S: number): HTMLCanvasElement {
+  return cached(`square${S}`, () => {
+    const g = new Px(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453, speck = n - Math.floor(n), v = x === S - 1 || y === S - 1 ? 138 : x === 0 || y === 0 ? 232 : speck > 0.97 ? 180 : speck < 0.02 ? 232 : 206;
+      g.set(x, y, [v, v, v]);
+    }
+    return g;
+  });
+}
 export function tileSide(): HTMLCanvasElement {
   return cached("side", () => {
     const g = new Px(16, 16);

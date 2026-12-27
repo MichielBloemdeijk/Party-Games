@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import type { LevelDef, ObstacleDef, WeaponDef } from "../spec.ts";
 import { HEX_SIZE } from "../../../core/shared/hex.ts";
-import { Arena, TILE_HEIGHT } from "./arena.ts";
+import { SQUARE_SIZE } from "../grid.ts";
+import { Arena, TILE_HEIGHT, WALL_HEIGHT } from "./arena.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { software } from "../../../core/client/device.ts";
 import { gunKind, type Act, type Body, type BombLook, type Look, type Pose, type Shot, type WallLook } from "./look.ts";
-import { BOMB, BOOM_FRAMES, DIRS, HERO, HERO_FEET, bombSprite, boltSprite, boomSprite, brick, crackSprite, ghostSprite, hero, obstacleSprite, stars, tileSide, tileTop } from "./sprites.ts";
+import { BOMB, BOOM_FRAMES, DIRS, HERO, HERO_FEET, bombSprite, boltSprite, boomSprite, brick, crackSprite, ghostSprite, hero, obstacleSprite, stars, squareTop, tileSide, tileTop } from "./sprites.ts";
 import { BOMB_R, BULLET_R } from "../config.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 
@@ -171,9 +172,14 @@ export class RetroLook implements Look {
     this.fx = new Effects(scene, 2 / PPU);
     const top = Math.round(HEX_SIZE * 2 * PPU), side = tex(tileSide());
     side.wrapS = side.wrapT = THREE.RepeatWrapping;
+    const sides = new THREE.MeshBasicMaterial({ map: side }), under = new THREE.MeshBasicMaterial({ color: "#222" });
+    /** A square block that uses the same three materials as the hexagons: sides, top and underside. */
+    const box = (w: number, h: number) => { const g = new THREE.BoxGeometry(w, h, w); g.groups.forEach((v, i) => { v.materialIndex = i === 2 ? 1 : i === 3 ? 2 : 0; }); return g; };
     this.arena = new Arena(scene, {
-      tile: new THREE.CylinderGeometry(HEX_SIZE * 0.975, HEX_SIZE * 0.975, TILE_HEIGHT, 6),
-      material: [new THREE.MeshBasicMaterial({ map: side }), new THREE.MeshBasicMaterial({ map: tex(tileTop(top)) }), new THREE.MeshBasicMaterial({ color: "#222" })],
+      tile: { hex: new THREE.CylinderGeometry(HEX_SIZE * 0.975, HEX_SIZE * 0.975, TILE_HEIGHT, 6), square: box(SQUARE_SIZE, TILE_HEIGHT) },
+      material: { hex: [sides, new THREE.MeshBasicMaterial({ map: tex(tileTop(top)) }), under], square: [sides, new THREE.MeshBasicMaterial({ map: tex(squareTop(Math.round(SQUARE_SIZE * PPU))) }), under] },
+      wall: box(SQUARE_SIZE, TILE_HEIGHT + WALL_HEIGHT).translate(0, WALL_HEIGHT / 2, 0),
+      wallMaterial: [new THREE.MeshBasicMaterial({ map: this.brick, color: "#8d86a8" }), new THREE.MeshBasicMaterial({ color: "#ffffff" }), under],
       crack: tex(crackSprite(29)), contrast: 0.035, grid: 1 / PPU,
     });
   }
@@ -205,7 +211,7 @@ export class RetroLook implements Look {
   }
 
   level(l: LevelDef): void {
-    this.arena.setColor(l.floorColor);
+    this.arena.setColor(l.floorColor, l.wallColor);
     this.skyMap = tex(stars(l.skyColor, l.floorColor));
     this.skyMap.wrapS = this.skyMap.wrapT = THREE.RepeatWrapping;
     this.sky.material.map = this.skyMap;

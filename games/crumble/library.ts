@@ -2,6 +2,9 @@ import { SKINS } from "../../core/shared/common.ts";
 import { createStore } from "../../core/shared/store.ts";
 import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 
+/** What the modes with health have in common. */
+const SHOOTER = { playedOn: "square", health: 100, respawnWait: 1.4, spawnShield: 1.5, knockScale: 0.12, breaksFloor: false, sight: true, crumbleAfter: 0 } as const;
+
 /**
  * The built-in content. Each entry lists only what differs from the defaults in spec.ts.
  * Adding a weapon, class, level or mode is one new entry here (or "Duplicate" in the admin console).
@@ -12,25 +15,26 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   bots: { main: {} },
 
   weapons: {
-    blaster: { name: "Blaster", knock: 2 },
+    blaster: { name: "Blaster", knock: 2, healthDamage: 20 },
     bomb: {
-      name: "Bomb", kind: "lob", color: "#ff5d5d", damage: 20, knock: 4, fireRate: 0.25, magazine: 0, spread: 0,
+      name: "Bomb", kind: "lob", color: "#ff5d5d", damage: 20, healthDamage: 80, knock: 4, fireRate: 0.25, magazine: 0, spread: 0,
       speed: 14, range: 10, blastRadius: 2.6, wallDamage: 200, tileHits: 2, tileSplash: 1,
     },
-    minigun: { name: "Minigun", color: "#ffb703", damage: 1.5, knock: 0.45, fireRate: 14, magazine: 60, reload: 2.2, spread: 0.13, recoil: 0.08, range: 17 },
-    sniper: { name: "Sniper", color: "#7dffea", damage: 18, knock: 3.8, recoil: 1.6, fireRate: 0.8, magazine: 4, reload: 2, spread: 0, speed: 60, range: 40, passWalls: true, wallDamage: 5 },
-    shotgun: { name: "Shotgun", color: "#ff9f5a", damage: 3, knock: 0.7, recoil: 0.8, fireRate: 1.2, magazine: 4, reload: 1.6, pellets: 7, spread: 0.45, range: 8, speed: 30 },
-    rocket: { name: "Rocket", color: "#ff7ad9", damage: 14, knock: 5, recoil: 0.8, fireRate: 1.2, magazine: 5, reload: 2.4, spread: 0, speed: 20, size: 1.8, blastRadius: 1.9, wallDamage: 8, tileHits: 2, tileSplash: 1 },
+    minigun: { name: "Minigun", color: "#ffb703", damage: 1.5, healthDamage: 7, knock: 0.45, fireRate: 14, magazine: 60, reload: 2.2, spread: 0.13, recoil: 0.08, range: 17 },
+    sniper: { name: "Sniper", color: "#7dffea", damage: 18, healthDamage: 51, knock: 3.8, recoil: 1.6, fireRate: 0.8, magazine: 4, reload: 2, spread: 0, speed: 60, range: 40, passWalls: true, wallDamage: 5 },
+    shotgun: { name: "Shotgun", color: "#ff9f5a", damage: 3, healthDamage: 9, knock: 0.7, recoil: 0.8, fireRate: 1.2, magazine: 4, reload: 1.6, pellets: 7, spread: 0.45, range: 8, speed: 30 },
+    rocket: { name: "Rocket", color: "#ff7ad9", damage: 14, healthDamage: 75, knock: 5, recoil: 0.8, fireRate: 1.2, magazine: 5, reload: 2.4, spread: 0, speed: 20, size: 1.8, blastRadius: 1.9, wallDamage: 8, tileHits: 2, tileSplash: 1 },
   },
 
   // Balanced with `npm run arena crumble`. Every class has its own strength: the gunner is hard to push, the sniper hits
   // hardest, the brawler rams, the demolisher breaks the floor, and the all-rounder has no weakness.
+  // The health values only count in modes with health: check those with `npm run arena crumble mode=shootout`.
   classes: {
     allrounder: { name: "All-rounder" },
-    gunner: { name: "Gunner", primary: "minigun", moveSpeed: 5.2, weight: 1.7 },
-    sniper: { name: "Sniper", primary: "sniper", secondary: "", weight: 0.85, dashCooldown: 2.5 },
-    brawler: { name: "Brawler", primary: "shotgun", secondary: "", moveSpeed: 6.6, dashKnock: 5, dashDamage: 15, dashCooldown: 1.4, dashTime: 0.24 },
-    demolisher: { name: "Demolisher", primary: "rocket", moveSpeed: 5.5, weight: 1.2, barrierMax: 1 },
+    gunner: { name: "Gunner", primary: "minigun", moveSpeed: 5.2, weight: 1.7, health: 1.25 },
+    sniper: { name: "Sniper", primary: "sniper", secondary: "", weight: 0.85, health: 0.7, dashCooldown: 2.5 },
+    brawler: { name: "Brawler", primary: "shotgun", secondary: "", moveSpeed: 6.6, health: 1.1, dashKnock: 5, dashDamage: 15, dashHealthDamage: 30, dashCooldown: 1.4, dashTime: 0.24 },
+    demolisher: { name: "Demolisher", primary: "rocket", moveSpeed: 5.5, weight: 1.2, health: 1.2, barrierMax: 1 },
   },
 
   obstacles: {
@@ -174,6 +178,113 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
         " . . . . . # # # # # # # # # # . . . . .",
       ].join("\n"),
     },
+    // Square levels, for modes with health. # wall, . floor, _ nothing, letters as above
+    office: {
+      name: "Office", grid: "square", floorColor: "#b9c2d6", wallColor: "#59688c", skyColor: "#151a28",
+      map: [
+        "#############################",
+        "#.......#...........#.......#",
+        "#.......#...........#.......#",
+        "#..C....#....P......#....C..#",
+        "#...................#.......#",
+        "#.......#...........#.......#",
+        "#.......#####..######.......#",
+        "###..####............####..##",
+        "#...........................#",
+        "#......#.....C..C....#......#",
+        "#......#.............#......#",
+        "#..P.........P.P.........P..#",
+        "#......#.............#......#",
+        "#......#....C..C.....#......#",
+        "#...........................#",
+        "##..####............####..###",
+        "#.......######..#####.......#",
+        "#.......#...........#.......#",
+        "#.......#...................#",
+        "#..C....#......P....#....C..#",
+        "#.......#...........#.......#",
+        "#.......#...........#.......#",
+        "#############################",
+      ].join("\n"),
+    },
+    arena: {
+      name: "Four Corners", grid: "square", floorColor: "#c4b79d", wallColor: "#7d6650", skyColor: "#1c1714",
+      map: [
+        "#########################",
+        "#......#.........#......#",
+        "#......#.........#......#",
+        "#..C.......R.R.......C..#",
+        "#.......................#",
+        "#......#.........#......#",
+        "####..##.........##..####",
+        "#........C.....C........#",
+        "#.......................#",
+        "#...R.....##.##.....R...#",
+        "#.........#...#.........#",
+        "#.......................#",
+        "#.........#...#.........#",
+        "#...R.....##.##.....R...#",
+        "#.......................#",
+        "#........C.....C........#",
+        "####..##.........##..####",
+        "#......#.........#......#",
+        "#.......................#",
+        "#..C.......R.R.......C..#",
+        "#......#.........#......#",
+        "#......#.........#......#",
+        "#########################",
+      ].join("\n"),
+    },
+    bunker: {
+      name: "Bunker", grid: "square", floorColor: "#a7b8a0", wallColor: "#56644f", skyColor: "#131a16",
+      map: [
+        "#################################",
+        "#......#...............#........#",
+        "#......#...............#........#",
+        "#...........###.###.........B...#",
+        "#...........#.....#.............#",
+        "#......#....#..B..#....#........#",
+        "##..####...............####..####",
+        "#...........#.....#.............#",
+        "#.....C.....###.###.....C.......#",
+        "#...............................#",
+        "####..###....C.C....###..########",
+        "#.......#...........#...........#",
+        "#.......#...........#....H......#",
+        "#..B....................HHH.....#",
+        "#........................H......#",
+        "#.......#...........#...........#",
+        "#################################",
+      ].join("\n"),
+    },
+    courtyard: {
+      name: "Courtyard", grid: "square", floorColor: "#a8cf8e", wallColor: "#8a7f73", skyColor: "#132026",
+      map: [
+        "_____#####################_____",
+        "_____#...................#_____",
+        "_____#...................#_____",
+        "######....C...####..C....######",
+        "#........................#....#",
+        "#....#...................#....#",
+        "#....#....HH.......HH.........#",
+        "#.........H.........H.........#",
+        "#............R...R............#",
+        "##..##....................##..#",
+        "#..............P..............#",
+        "#..##....................##..##",
+        "#............R...R............#",
+        "#.........H.........H.........#",
+        "#.........HH.......HH....#....#",
+        "#....#...................#....#",
+        "#....#........................#",
+        "######....C..####...C....######",
+        "_____#...................#_____",
+        "_____#...................#_____",
+        "_____#####################_____",
+      ].join("\n"),
+    },
+    // Without a map, a square level is a building with random rooms. Another seed is another building.
+    maze: { name: "Random Building", grid: "square", rings: 11, seed: 4, roomSize: 5, randomObstacles: 0.03, floorColor: "#b7aacb", wallColor: "#5f5480", skyColor: "#171328" },
   },
 
   modes: {
@@ -182,6 +293,12 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     korace: { name: "KO Race", respawn: true, winBy: "kos", timeLimit: 180, tileRegrow: 10, obstacleRegrow: 20, crumbleAfter: 0, winsNeeded: 1 },
     teamstanding: { name: "Team Last Standing", teams: 2 },
     teamkorace: { name: "Team KO Race", teams: 2, respawn: true, winBy: "kos", koTarget: 20, timeLimit: 240, tileRegrow: 10, obstacleRegrow: 20, crumbleAfter: 0, winsNeeded: 1 },
+    // Top-down shooter: health, rooms and hardly any knockback.
+    shootout: { name: "Shootout", ...SHOOTER, respawn: true, winBy: "kos", koTarget: 15, timeLimit: 300, obstacleRegrow: 25, winsNeeded: 1 },
+    teamshootout: { name: "Team Shootout", ...SHOOTER, teams: 2, respawn: true, winBy: "kos", koTarget: 30, timeLimit: 360, obstacleRegrow: 25, winsNeeded: 1 },
+    elimination: { name: "Elimination", ...SHOOTER, teams: 2, spawnShield: 0, regenRate: 0, timeLimit: 150 },
+    lastgun: { name: "Last Gun Standing", ...SHOOTER, spawnShield: 0, timeLimit: 150 },
+    range: { name: "Shooting Practice", ...SHOOTER, respawn: true, winBy: "none", obstacleRegrow: 10, countdown: 0 },
   },
 };
 

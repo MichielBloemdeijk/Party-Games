@@ -3,7 +3,7 @@ import { TICK_RATE } from "../../../core/shared/config.ts";
 import type { Content } from "../spec.ts";
 import { store } from "../library.ts";
 import { circleHitsWall } from "../geometry.ts";
-import { TILES, tileAt } from "../../../core/shared/hex.ts";
+import { MAX_TILES, circleHitsBlock, gridOf, wallBetween } from "../grid.ts";
 import { solids, stepPlayer, type Mover, type MoveWorld } from "../move.ts";
 import { Input, PREDICTED, TILE, type Command, type Fx, type GameState, type Player } from "../schema.ts";
 import { Admin } from "../../../core/client/admin.ts";
@@ -95,7 +95,9 @@ const input = (room as any).input({ type: Input });
 const world: MoveWorld = {
   get rules() { return content!.world.main; },
   get frozen() { return state.phase === "countdown" || state.phase === "lobby"; },
-  solid: (x, y) => { const i = tileAt(x, y); return i >= 0 && state.tiles[i] !== TILE.GONE; },
+  get grid() { return gridOf(content!.levels[state.level]); },
+  get tiles() { return state.tiles as unknown as ArrayLike<number>; },
+  solid: (x, y) => { const i = world.grid.at(x, y); return i >= 0 && state.tiles[i] !== TILE.GONE; },
   walls: () => solids(state),
 };
 let mine: any = null;
@@ -115,7 +117,7 @@ function showHeld(self: Player, at: { x: number; y: number }): void {
   let wall = null, run = null;
   if (barrier) {
     const w = { x: at.x + barrier.x * C.barrierDistance, y: at.y + barrier.y * C.barrierDistance, a: Math.atan2(barrier.y, barrier.x), len: C.barrierLength };
-    const blocked = (R.barriersNeedFloor && !world.solid(w.x, w.y)) || [...state.obstacles.values()].some((o) => Math.hypot(o.x - w.x, o.y - w.y) < o.r) || [...state.players.values()].some((p) => p.alive && p.fall === 0 && circleHitsWall(predict.value(p, "x"), predict.value(p, "y"), R.playerRadius, w));
+    const blocked = circleHitsBlock(world.grid, world.tiles, w.x, w.y, 0.05) || wallBetween(world.grid, world.tiles, at.x, at.y, w.x, w.y) || (R.barriersNeedFloor && !world.solid(w.x, w.y)) || [...state.obstacles.values()].some((o) => Math.hypot(o.x - w.x, o.y - w.y) < o.r) || [...state.players.values()].some((p) => p.alive && p.fall === 0 && circleHitsWall(predict.value(p, "x"), predict.value(p, "y"), R.playerRadius, w));
     wall = { ...w, ok: !blocked, ready: self.barrierCd <= 0 };
   }
   if (dash) {
@@ -124,7 +126,7 @@ function showHeld(self: Player, at: { x: number; y: number }): void {
     for (const k of PREDICTED) s[k] = mine.state[k];
     const m = Object.assign(s as unknown as Mover, { x: at.x, y: at.y, dashT: 0, dashCd: 0 });
     const cmd: Command = { mx: dash.x, my: dash.y, aim: 0, dist: 1, a: false, b: false, barrier: false, dash: true, reload: false };
-    const still = { rules: R, frozen: false, solid: world.solid, walls: world.walls };
+    const still = { rules: R, frozen: false, solid: world.solid, walls: world.walls, grid: world.grid, tiles: world.tiles };
     for (let i = 0; i < TICK_RATE; i++) { stepPlayer(m, cmd, C, still, 1 / TICK_RATE); if (m.dashT <= 0) break; }
     run = { from: at, to: { x: m.x, y: m.y }, ok: world.solid(m.x, m.y), ready: self.dashCd <= 0 };
   }
@@ -137,7 +139,7 @@ function frame(now: number): void {
   view.pace(now - last);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  if (!session.update(admin, { content: (c) => { content = c; } }) || state.tiles.length < TILES.length) return;
+  if (!session.update(admin, { content: (c) => { content = c; } }) || state.tiles.length < MAX_TILES) return;
   const self = state.players.get(me)!;
 
   mine ??= predict.reconciler(self, {
@@ -150,7 +152,7 @@ function frame(now: number): void {
 
   const steps = predict.tick(now);
   if (touch.active) {
-    const at = pos(self), enemies = [...state.players].filter(([id, p]) => id !== me && p.alive && p.fall === 0 && !(teams.count && p.team === self.team)).map(([, p]) => p);
+    const at = pos(self), enemies = [...state.players].filter(([id, p]) => id !== me && p.alive && p.fall === 0 && !view.hidden.has(id) && !(teams.count && p.team === self.team)).map(([, p]) => p);
     const v = touch.update(state, content!, self, at, enemies, !menu.visible);
     aimAt = { x: at.x + v.x, y: at.y + v.y };
     showHeld(self, at);

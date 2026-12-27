@@ -279,6 +279,7 @@ describe("obstacles", () => {
     for (const l of Object.values(c.levels)) {
       const found = buildObstacles(l, c.obstacles), tiles = buildLevel(l);
       for (const [i, k] of found) { kinds.add(k); expect(tiles[i]).toBe(TILE.SOLID); }
+      if (l.randomObstacles) continue;
       if (/[A-Z]/.test(l.map)) expect(found.size).toBeGreaterThan(5); else expect(found.size).toBe(0);
     }
     expect([...kinds].sort()).toEqual(Object.keys(c.obstacles).sort());
@@ -320,7 +321,7 @@ describe("obstacles", () => {
     expect(g.fx.filter((f) => f.k === "boom")).toHaveLength(3);
   });
   test("they fall with their tile, and return in modes that say so", () => {
-    const g = at("crate"); g.sim.state.tiles[tileAt(2, 0)] = TILE.GONE; g.run(DT); expect(g.count()).toBe(0);
+    const g = at("crate"); g.sim.setTile(tileAt(2, 0), TILE.GONE); g.run(DT); expect(g.count()).toBe(0);
     g.run(5); expect(g.count()).toBe(0); g.run(6 + g.sim.mode.tileRegrow); expect(g.count()).toBe(1);
   });
   test("nobody starts inside one", () => {

@@ -1,6 +1,6 @@
 # Crumble
 
-A top-down knockback brawler on a floor that falls apart. Every hit pushes you further than the one before, and the edge is never far away.
+A top-down knockback brawler on a floor that falls apart. Every hit pushes you further than the one before, and the edge is never far away. There are also [shooter modes](#shooter-modes) with health, rooms and solid walls.
 
 ## Playing
 
@@ -13,9 +13,21 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | Path | What it does |
 |---|---|
 | `level.ts`, `geometry.ts` | The floor of tiles, and what fits where |
+| `grid.ts` | Hexagons and squares, walls and lines of sight |
 | `tactics.ts` | How bots play each class |
+| `roombots.ts`, `paths.ts` | How bots fight in rooms, and find their way |
 | `client/view.ts` | What is where on the screen, for both looks |
 | `client/touch.ts` | Controls for phones and tablets |
+
+## Shooter modes
+
+Shootout, Team Shootout, Elimination, Last Gun Standing and Shooting Practice are about shooting instead of falling. Everybody has health, which comes back after a while without being hit (not in Elimination). Nothing breaks the floor, hits hardly push, and you only see enemies that you or your teammates have in view.
+
+They are played on square levels, with walls that stop everything. Picking a mode also switches to a level that fits, and the other way around.
+
+- **Make a level:** Duplicate a square one in the console and draw with the painter, or write its Map text: `#` wall, `.` floor, `x` cracked, `_` nothing, and the letters of obstacles. A square level without a Map text is a building with random rooms: change `seed`, `rings` and `room size` for another one.
+- **Tune a mode:** `health`, `regen delay`, `regen rate`, `self damage`, `knock scale`, `breaks floor`, `sight` and more are settings of the mode. A mode with health also works on hexagons, if you set `played on` to hex or any.
+- **Tune weapons and classes:** `health damage` of a weapon, and `health` and `dash health damage` of a class, only count in modes with health. Test them with `npm run arena crumble mode=shootout`.
 
 ## Obstacles
 
@@ -30,7 +42,7 @@ Crates, explosive barrels, rocks, pillars and hedges are listed in the console u
 
 Bots play every class in its own way. `tactics.ts` works that out from the weapons and the dash, so classes that you make in the console get fitting tactics too: a shotgun fights close by, a rocket stays out of its own explosion, a sniper backs off and shoots through its own barriers, and a class with a quick dash rams more. All of them aim ahead, watch their recoil near the edge, and try to get a hole behind their target.
 
-Under Bots in the console you set how good they are: `aim error`, `reaction`, `lead` (aiming ahead) and `tactics` (how often they think of all this). For easier bots, lower `tactics` and raise `aim error`.
+Under Bots in the console you set how good they are: `aim error`, `reaction`, `lead` (aiming ahead) and `tactics` (how often they think of all this). For easier bots, lower `tactics` and raise `aim error`. `notice` is how long they need to react to somebody who comes into view in a room.
 
 ## Ghosts
 

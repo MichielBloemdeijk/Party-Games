@@ -1,5 +1,6 @@
 import type { ClassDef, Entry } from "./spec.ts";
 import { circleHitsWall, type Solid } from "./geometry.ts";
+import { circleHitsBlock, type Grid } from "./grid.ts";
 import type { Command } from "./schema.ts";
 
 /** The part of a player that movement touches. */
@@ -13,6 +14,8 @@ export interface MoveWorld<W extends Solid = Solid> {
   rules: Entry<"world">;
   frozen: boolean;
   solid(x: number, y: number): boolean;
+  readonly grid: Grid;
+  readonly tiles: ArrayLike<number>;
   walls(): Iterable<W>;
   /** Server only: a dash just smashed into this wall or obstacle. */
   onDashWall?(w: W): void;
@@ -29,7 +32,7 @@ export function* solids<B, O>(s: { barriers: { values(): Iterable<B> }; obstacle
  * so it must depend only on its arguments.
  */
 export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld<W>, dt: number): void {
-  if (!p.alive) { if (p.ghost) stepGhost(p, cmd, world.rules, dt); return; }
+  if (!p.alive) { if (p.ghost) stepGhost(p, cmd, world.rules, world.grid.reach, dt); return; }
   const R = world.rules;
   const speed = C.moveSpeed * R.speedScale;
 
@@ -59,7 +62,7 @@ export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef,
     p.vx *= 0.25; p.vy *= 0.25;
   }
 
-  const dashing = p.dashT > 0;
+  const dashing = p.dashT > 0, x0 = p.x, y0 = p.y;
   if (dashing) {
     // The last step may be partial, so distance is always dashSpeed * dashTime.
     const step = Math.min(dt, p.dashT);
@@ -89,18 +92,34 @@ export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef,
   p.vx *= decay;
   p.vy *= decay;
 
-  for (const w of world.walls()) {
-    const hit = circleHitsWall(p.x, p.y, R.playerRadius, w);
-    if (!hit) continue;
+  /** Pushes the player out. Returns true when that ends a dash. */
+  const bump = (hit: { nx: number; ny: number; depth: number }): boolean => {
     p.x += hit.nx * hit.depth;
     p.y += hit.ny * hit.depth;
     const vn = p.vx * hit.nx + p.vy * hit.ny;
     if (vn < 0) { p.vx -= vn * hit.nx; p.vy -= vn * hit.ny; }
-    if (p.dashT > 0 && p.dashX * hit.nx + p.dashY * hit.ny < -0.3) {
-      p.dashT = 0;
-      p.mx = p.my = 0;
-      if (w.r !== undefined || C.dashBreaksWalls) world.onDashWall?.(w);
-    }
+    if (p.dashT <= 0 || p.dashX * hit.nx + p.dashY * hit.ny >= -0.3) return false;
+    p.dashT = 0;
+    p.mx = p.my = 0;
+    return true;
+  };
+  for (const w of world.walls()) {
+    const hit = circleHitsWall(p.x, p.y, R.playerRadius, w);
+    if (hit && bump(hit) && (w.r !== undefined || C.dashBreaksWalls)) world.onDashWall?.(w);
+  }
+  // The walls of the level come last, because nothing may push you into those.
+  // Fast movement is checked along the way, so that a hard push never ends behind a wall.
+  const far = Math.hypot(p.x - x0, p.y - y0), parts = Math.ceil(far / (R.playerRadius * 0.8));
+  for (let i = 1; i < parts; i++) {
+    const x = x0 + ((p.x - x0) * i) / parts, y = y0 + ((p.y - y0) * i) / parts;
+    if (!circleHitsBlock(world.grid, world.tiles, x, y, R.playerRadius * 0.9)) continue;
+    p.x = x; p.y = y;
+    break;
+  }
+  for (let i = 0; i < 4; i++) {
+    const hit = circleHitsBlock(world.grid, world.tiles, p.x, p.y, R.playerRadius);
+    if (!hit) break;
+    bump(hit);
   }
 
   if (p.dashT > 0 || world.solid(p.x, p.y)) p.air = 0;
@@ -110,11 +129,8 @@ export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef,
   }
 }
 
-/** Ghosts can wander off this far from the middle of the arena. */
-const GHOST_LIMIT = 24;
-
 /** Ghosts float over holes and through walls. Their boo uses the dash cooldown. */
-function stepGhost(p: Mover, cmd: Command, R: Entry<"world">, dt: number): void {
+function stepGhost(p: Mover, cmd: Command, R: Entry<"world">, reach: number, dt: number): void {
   p.aim = cmd.aim;
   p.dashCd = Math.max(0, p.dashCd - dt);
   const len = Math.max(1, Math.hypot(cmd.mx, cmd.my)), k = 1 - Math.exp(-6 * dt), speed = R.ghostSpeed * R.speedScale;
@@ -122,6 +138,6 @@ function stepGhost(p: Mover, cmd: Command, R: Entry<"world">, dt: number): void 
   p.my += ((cmd.my / len) * speed - p.my) * k;
   p.x += p.mx * dt;
   p.y += p.my * dt;
-  const far = Math.hypot(p.x, p.y) / GHOST_LIMIT;
+  const far = Math.hypot(p.x, p.y) / reach;
   if (far > 1) { p.x /= far; p.y /= far; }
 }

@@ -1,22 +1,29 @@
 import { drawing } from "../../../core/client/drawing.ts";
-import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
+import { HEX_SIZE } from "../../../core/shared/hex.ts";
+import { SQUARE_SIZE, gridOf } from "../grid.ts";
 import { buildLevel, buildObstacles } from "../level.ts";
 import { TILE } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
+
+/** The corners of one tile. */
+export function outline(grid: LevelDef["grid"], scale: number): [number, number][] {
+  if (grid === "square") { const h = (SQUARE_SIZE / 2) * scale; return [[-h, -h], [h, -h], [h, h], [-h, h]]; }
+  return [0, 1, 2, 3, 4, 5].map((i) => [Math.sin((i * Math.PI) / 3) * HEX_SIZE * scale, Math.cos((i * Math.PI) / 3) * HEX_SIZE * scale]);
+}
 
 /** A small drawing of a level. */
 export function levelMap(level: LevelDef, content: Content): SVGSVGElement {
   const obstacles = content.obstacles;
   return drawing(JSON.stringify([level, Object.values(obstacles).map((o) => [o.symbol, o.color, o.size])]), () => {
-    const tiles = buildLevel(level), pts = [0, 1, 2, 3, 4, 5].map((i) => [Math.sin((i * Math.PI) / 3) * HEX_SIZE * 0.94, Math.cos((i * Math.PI) / 3) * HEX_SIZE * 0.94]);
-    let solid = "", cracked = "", r = 4;
-    TILES.forEach((t, i) => {
+    const tiles = buildLevel(level), places = gridOf(level).tiles, pts = outline(level.grid, level.grid === "square" ? 1.01 : 0.94);
+    let solid = "", cracked = "", walls = "", r = 4;
+    places.forEach((t, i) => {
       if (tiles[i] === TILE.GONE) return;
       r = Math.max(r, Math.abs(t.x) + 1.4, Math.abs(t.y) + 1.4);
       const d = "M" + pts.map(([x, y]) => `${(t.x + x).toFixed(2)} ${(t.y + y).toFixed(2)}`).join("L") + "Z";
-      if (tiles[i] === TILE.CRACKED) cracked += d; else solid += d;
+      if (tiles[i] === TILE.WALL) walls += d; else if (tiles[i] === TILE.CRACKED) cracked += d; else solid += d;
     });
-    return { viewBox: `${-r} ${-r} ${r * 2} ${r * 2}`, svg: `<path d="${solid}" fill="${level.floorColor}"/><path d="${cracked}" fill="${level.floorColor}" opacity=".5"/>`
-      + [...buildObstacles(level, obstacles)].map(([i, id]) => `<circle cx="${TILES[i].x}" cy="${TILES[i].y.toFixed(2)}" r="${obstacles[id].size}" fill="${obstacles[id].color}" stroke="#141824" stroke-width=".35"/>`).join("") };
+    return { viewBox: `${-r} ${-r} ${r * 2} ${r * 2}`, svg: `<path d="${solid}" fill="${level.floorColor}"/><path d="${cracked}" fill="${level.floorColor}" opacity=".5"/><path d="${walls}" fill="${level.wallColor}"/>`
+      + [...buildObstacles(level, obstacles)].map(([i, id]) => `<circle cx="${places[i].x}" cy="${places[i].y.toFixed(2)}" r="${obstacles[id].size}" fill="${obstacles[id].color}" stroke="#141824" stroke-width=".35"/>`).join("") };
   });
 }

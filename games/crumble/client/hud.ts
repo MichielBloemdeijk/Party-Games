@@ -45,19 +45,26 @@ export class Hud {
     for (const [id, p] of state.players) {
       let plate = this.plates.get(id);
       if (!plate) {
-        plate = el("div", { className: "plate" }, el("b"), el("span"));
+        plate = el("div", { className: "plate" }, el("b"), el("i", { className: "life" }, el("u")), el("span"));
         $("plates").append(plate);
         this.plates.set(id, plate);
       }
-      plate.style.display = (p.alive && p.fall === 0) || p.ghost ? "" : "none";
+      plate.style.display = ((p.alive && p.fall === 0) || p.ghost) && !view.hidden.has(id) ? "" : "none";
       plate.classList.toggle("ghost", p.ghost);
       const at = pos(p), s = view.toScreen(at.x, view.look.plate, at.y);
       plate.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
       const heat = Math.min(1, p.dmg / 150);
       (plate.firstChild as HTMLElement).style.color = `hsl(${50 - 50 * heat} 100% ${92 - 30 * heat}%)`;
-      setText(plate.firstElementChild!, state.phase === "lobby" || p.ghost ? "" : `${Math.round(p.dmg)}%`);
+      setText(plate.firstElementChild!, state.phase === "lobby" || p.ghost || p.maxHp > 0 ? "" : `${Math.round(p.dmg)}%`);
+      const life = plate.children[1] as HTMLElement, share = p.maxHp > 0 ? Math.max(0, p.hp / p.maxHp) : 0;
+      life.hidden = state.phase === "lobby" || p.ghost || p.maxHp <= 0;
+      (life.firstChild as HTMLElement).style.cssText = `transform: scaleX(${share.toFixed(3)}); background: hsl(${Math.round(share * 120)} 75% 52%)`;
       setText(plate.lastElementChild!, id === me && state.phase !== "lobby" ? "" : p.name);
     }
+
+    // The edge of the screen glows when you are badly hurt.
+    const hurt = self && self.alive && self.maxHp > 0 && state.phase !== "lobby" ? Math.max(0, 1 - self.hp / self.maxHp / 0.6) : 0;
+    $("hurt").style.opacity = hurt.toFixed(2);
 
     // Scores
     const teamCount = mode?.teams >= 2 ? Math.floor(mode.teams) : 0;
@@ -74,7 +81,7 @@ export class Hud {
       $("scores").replaceChildren(...totals, ...rows.map((p) => {
         const dot = el("i");
         dot.style.background = colorOf(p);
-        const score = mode?.winBy === "last" && !teamCount ? `${p.wins} ${p.wins === 1 ? "win" : "wins"}` : `${p.kos} KO / ${p.falls} falls`;
+        const score = mode?.winBy === "last" && !teamCount ? `${p.wins} ${p.wins === 1 ? "win" : "wins"}` : `${p.kos} KO / ${p.falls} ${mode?.health ? "out" : "falls"}`;
         return el("div", { className: p.alive ? "" : "out" }, dot, el("span", {}, p.name), el("span", {}, score));
       }));
     }
@@ -117,9 +124,9 @@ export class Hud {
   }
 
   event(f: Fx, state: GameState): void {
-    if (f.k !== "fall") return;
+    if (f.k !== "fall" && f.k !== "down") return;
     const who = state.players.get(f.id)?.name ?? "?", by = state.players.get(f.by)?.name;
-    const line = el("div", {}, by ? `${by} knocked out ${who}` : `${who} fell`);
+    const line = el("div", {}, by && f.by !== f.id ? `${by} knocked out ${who}` : `${who} ${f.k === "fall" ? "fell" : "went out"}`);
     $("feed").append(line);
     while ($("feed").children.length > 5) $("feed").firstChild!.remove();
     setTimeout(() => line.remove(), 4000);

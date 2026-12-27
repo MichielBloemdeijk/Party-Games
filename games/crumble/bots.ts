@@ -1,10 +1,10 @@
-import { TILES, tileAt } from "../../core/shared/hex.ts";
+import { newHunt, thinkInRooms, type Hunt } from "./roombots.ts";
 import { TILE, type Command, type Player } from "./schema.ts";
 import type { Sim } from "./sim.ts";
 import { tacticsOf } from "./tactics.ts";
 
-export interface Brain { next: number; mx: number; my: number; aim: number; dist: number; side: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; reload: boolean }
-export const newBrain = (): Brain => ({ next: 0, mx: 0, my: 0, aim: 0, dist: 5, side: 1, a: false, b: false, barrier: false, dash: false, reload: false });
+export interface Brain { next: number; mx: number; my: number; aim: number; dist: number; side: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; reload: boolean; hunt: Hunt }
+export const newBrain = (): Brain => ({ next: 0, mx: 0, my: 0, aim: 0, dist: 5, side: 1, a: false, b: false, barrier: false, dash: false, reload: false, hunt: newHunt() });
 
 export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number): Command {
   const cmd = (): Command => ({ mx: b.mx, my: b.my, aim: b.aim, dist: b.dist, a: b.a, b: b.b, barrier: b.barrier, dash: b.dash, reload: b.reload });
@@ -34,15 +34,21 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
   if (p.ghost && behaviour !== "still") return haunt();
   if (behaviour === "still" || !sim.active(p)) return cmd();
 
+  if (sim.grid.kind === "square" && behaviour === "fight" && sim.active(p) && sim.solidAt(p.x, p.y)) {
+    // Corners come up quickly, so look where to walk more often.
+    b.next = Math.min(b.next, 0.15);
+    return thinkInRooms(sim, id, p, b), cmd();
+  }
+
   const safe = (x: number, y: number) => {
-    const i = tileAt(x, y);
+    const i = sim.grid.at(x, y);
     return i >= 0 && sim.state.tiles[i] < TILE.FALLING;
   };
 
   // About to go over the edge: head for the nearest floor, dashing if possible.
   if (drifting || !safe(p.x, p.y)) {
     let best = Infinity, a = 0;
-    TILES.forEach((t, i) => {
+    sim.grid.tiles.forEach((t, i) => {
       if (sim.state.tiles[i] >= TILE.FALLING) return;
       const d = Math.hypot(t.x - p.x, t.y - p.y);
       if (d > 0.9 && d < best) { best = d; a = Math.atan2(t.y - p.y, t.x - p.x); }

@@ -1,6 +1,7 @@
-import { HEX_SIZE, TILES } from "../../core/shared/hex.ts";
+import { HEX_SIZE } from "../../core/shared/hex.ts";
 import { borrow, type PortDef } from "../../core/shared/reference.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
+import { SQUARE_SIZE, gridOf } from "./grid.ts";
 import { buildLevel, buildObstacles } from "./level.ts";
 import type { Sim } from "./sim.ts";
 import type { Content } from "./spec.ts";
@@ -9,7 +10,7 @@ import type { Content } from "./spec.ts";
 export default {
   levels: (content) => Object.fromEntries(Object.entries(content.levels).map(([id, level]) => {
     const kinds = buildObstacles(level, content.obstacles), states = buildLevel(level);
-    return [id, { hexSize: HEX_SIZE, tiles: TILES.map((t, i) => ({ x: t.x, y: t.y, state: states[i], obstacle: kinds.get(i) })) }];
+    return [id, { grid: level.grid, ...(level.grid === "square" ? { squareSize: SQUARE_SIZE } : { hexSize: HEX_SIZE }), tiles: gridOf(level).tiles.map((t, i) => ({ x: t.x, y: t.y, state: states[i], obstacle: kinds.get(i) })) }];
   })),
   reference: { mode: "laststanding", level: "donut", seconds: 25, seed: 7, players: { ann: { name: "Ann", color: 0 }, bob: { name: "Bob", color: 1 }, cat: { name: "Cat", color: 2 } } },
   autopilot(sim: Sim, rng) {

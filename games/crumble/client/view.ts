@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { Content } from "../spec.ts";
-import { TILES, tileAt } from "../../../core/shared/hex.ts";
+import { gridOf, wallBetween, type Grid } from "../grid.ts";
 import { TILE, type Barrier, type Bomb, type Bullet, type Fx, type GameState, type Obstacle, type Player } from "../schema.ts";
 import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
@@ -23,6 +23,14 @@ export class View {
   style: Style = "modern";
   look!: Look;
   private mobile = false;
+  /** Enemies behind a wall, in modes where you only see what is in view. */
+  readonly hidden = new Set<string>();
+  private seen: Uint8Array | null = null;
+  private lookAgain = 0;
+  /** How far the level reaches from the middle. */
+  private size = { x: 0, y: 0 };
+  private sizeKey = "";
+  private grid: Grid = gridOf(undefined);
   /** 0 is best, 3 is fastest. Drops by itself when this device cannot keep up. */
   quality = 0;
   private gaps: number[] = [];
@@ -140,10 +148,18 @@ export class View {
   }
 
   update(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number; aim: number }, aimAt: { x: number; y: number }, dt: number, overview = false): void {
-    const V = content.view.main, level = content.levels[state.level], key = `${level?.floorColor}|${level?.skyColor}`;
+    const V = content.view.main, level = content.levels[state.level], key = `${level?.floorColor}|${level?.skyColor}|${level?.wallColor}`;
     if (level && key !== this.levelKey) { this.levelKey = key; this.floor = level.floorColor; this.look.level(level); }
+    const sizeKey = [state.level, level?.map, level?.seed, level?.rings].join();
+    if (sizeKey !== this.sizeKey) {
+      this.sizeKey = sizeKey;
+      this.size = { x: 0, y: 0 };
+      gridOf(level).tiles.forEach((t, i) => { if (state.tiles[i] !== TILE.GONE) this.size = { x: Math.max(this.size.x, Math.abs(t.x)), y: Math.max(this.size.y, Math.abs(t.y)) }; });
+    }
     this.fx.amount = V.particles;
-    this.look.arena.update(state.tiles as unknown as ArrayLike<number>, dt);
+    this.grid = gridOf(level);
+    this.lookAround(state, content, me, pos, dt);
+    this.look.arena.update(this.grid, state.tiles as unknown as ArrayLike<number>, dt);
     this.drawPlayers(state, content, me, pos, dt);
     this.drawBullets(state, content, dt);
     this.drawBombs(state, content);
@@ -160,14 +176,20 @@ export class View {
     if (overview) {
       // Fit the whole level between the menu panels.
       let r = 4;
-      TILES.forEach((t, i) => { if (state.tiles[i] !== TILE.GONE) r = Math.max(r, Math.hypot(t.x, t.y) + 1); });
+      this.grid.tiles.forEach((t, i) => { if (state.tiles[i] !== TILE.GONE) r = Math.max(r, Math.hypot(t.x, t.y) + 1); });
       const middle = innerWidth <= 860 ? 1 : Math.max(0.3, (innerWidth - 640) / innerWidth);
       height = r * Math.min(5, Math.max(2.7, 2.35 / (aspect * middle)));
     } else if (self?.ghost || (self?.alive && self.fall === 0)) {
       const p = pos(self), dx = aimAt.x - p.x, dy = aimAt.y - p.y, d = Math.hypot(dx, dy) || 1, r = Math.min(d, 16) * V.lookAhead;
       fx = p.x + (dx / d) * r; fy = p.y + (dy / d) * r;
-    } else if (self && !self.alive) height *= 1.25;
+    } else if (self && !self.alive && self.maxHp > 0) { fx = this.focus.x; fy = this.focus.z; height *= 1.15; }
+    else if (self && !self.alive) height *= 1.25;
     else { fx = this.focus.x; fy = this.focus.z; }
+    if (!overview && this.grid.kind === "square") {
+      // Close to the outer walls, show the level rather than what is around it.
+      const halfY = height * 0.45, halfX = halfY * aspect, stay = (v: number, size: number, half: number) => { const most = Math.max(0, size + 2.5 - half); return Math.max(-most, Math.min(most, v)); };
+      fx = stay(fx, this.size.x, halfX); fy = stay(fy, this.size.y, halfY);
+    }
     const k = 1 - Math.exp(-V.follow * (overview ? 0.35 : self?.alive ? 1 : self?.ghost ? 0.5 : 0.25) * dt);
     this.focus.x += (fx - this.focus.x) * k;
     this.focus.z += (fy - this.focus.z) * k;
@@ -175,6 +197,30 @@ export class View {
     const shake = this.fx.trauma ** 2 * 0.8 * V.shake, t = performance.now() / 1000;
     this.look.aim(this.focus.x + Math.sin(t * 61) * shake, this.focus.z + Math.cos(t * 53) * shake, this.focus.y, V.tilt * (this.focus.y / V.height));
     this.look.render(dt);
+  }
+
+  /** Works out what you and your teammates can see. Whoever is watching sees everything. */
+  private lookAround(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number }, dt: number): void {
+    this.hidden.clear();
+    const mode = content.modes[state.mode], self = state.players.get(me), tiles = state.tiles as unknown as ArrayLike<number>, team = mode?.teams >= 2;
+    const eyes = [...state.players.values()].filter((p) => p.alive && p.fall === 0 && (p === self || (team && p.team === self?.team))).map(pos);
+    if (!mode?.sight || !self?.inGame || !eyes.length || state.phase === "lobby" || state.phase === "results") { this.seen = null; this.lookAgain = 0; return this.look.arena.setSeen(null); }
+    for (const [id, p] of state.players) {
+      if (p === self || (team && p.team === self.team)) continue;
+      // Half a shoulder around the corner is enough.
+      const at = pos(p), r = content.world.main.playerRadius * 0.7;
+      if (!eyes.some((e) => { const d = Math.hypot(at.x - e.x, at.y - e.y) || 1, sx = (-(at.y - e.y) / d) * r, sy = ((at.x - e.x) / d) * r; return [0, 1, -1].some((k) => !wallBetween(this.grid, tiles, e.x, e.y, at.x + sx * k, at.y + sy * k)); })) this.hidden.add(id);
+    }
+    this.lookAgain -= dt;
+    if (this.lookAgain > 0) return;
+    this.lookAgain = 0.08;
+    this.seen ??= new Uint8Array(this.grid.tiles.length);
+    if (this.seen.length !== this.grid.tiles.length) this.seen = new Uint8Array(this.grid.tiles.length);
+    this.grid.tiles.forEach((t, i) => {
+      // Walls stay light, so that the building is easy to read.
+      this.seen![i] = +(tiles[i] === TILE.WALL || eyes.some((e) => !wallBetween(this.grid, tiles, e.x, e.y, t.x, t.y)));
+    });
+    this.look.arena.setSeen(this.seen);
   }
 
   private drawPlayers(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number; aim: number }, dt: number): void {
@@ -189,7 +235,7 @@ export class View {
         this.scene.add(a.look.obj);
         this.actors.set(id, a);
       }
-      a.look.obj.visible = p.alive || p.ghost;
+      a.look.obj.visible = (p.alive || p.ghost) && !this.hidden.has(id);
       const spawned = p.alive && !a.alive;
       a.alive = p.alive;
       if (!p.alive && !p.ghost) continue;
@@ -200,7 +246,7 @@ export class View {
       let turn = at.aim - a.aim;
       turn = Math.atan2(Math.sin(turn), Math.cos(turn));
       a.aim += id === me ? turn : turn * Math.min(1, dt * 18);
-      a.flash = Math.max(0, a.flash - dt * 6);
+      a.flash = Math.max(p.shield > 0 ? 0.35 + 0.25 * Math.sin(performance.now() / 70) : 0, a.flash - dt * 6);
       a.kick += (0 - a.kick) * Math.min(1, dt * 16);
 
       const size = content.world.main.playerRadius / 0.5, dashing = p.dashT > 0;
@@ -209,7 +255,7 @@ export class View {
         dt, vx, vy, aim: a.aim, dashing, dashDir: Math.atan2(p.dashY, p.dashX), fall: p.fall, flash: a.flash, kick: a.kick, size,
         reloading: (p.a?.reload ?? 0) > 0, cheer: state.phase === "results", weapon: content.weapons[p.a?.weapon ?? ""],
       });
-      if (dashing && Math.random() < dt * 70) this.fx.burst(at.x, 0.5, at.y, 1, colorOf(p), { speed: 0.5, up: 0.5, size: 0.4, life: 0.35, gravity: 0 });
+      if (dashing && a.look.obj.visible && Math.random() < dt * 70) this.fx.burst(at.x, 0.5, at.y, 1, colorOf(p), { speed: 0.5, up: 0.5, size: 0.4, life: 0.35, gravity: 0 });
       if (id === me && p.fall === 0) {
         this.selfRing.visible = true;
         this.selfRing.position.set(at.x, 0.03, at.y);
@@ -272,7 +318,7 @@ export class View {
     for (const [id, v] of this.obstacles) {
       if (state.obstacles.get(id)) continue;
       // Without floor it falls, otherwise it was broken or the level changed.
-      if (state.tiles[tileAt(v.x, v.y)] === TILE.GONE && v.drop < 0.9) { v.drop += dt; v.look.obj.position.y = -14 * v.drop * v.drop; continue; }
+      if (state.tiles[this.grid.at(v.x, v.y)] === TILE.GONE && v.drop < 0.9) { v.drop += dt; v.look.obj.position.y = -14 * v.drop * v.drop; continue; }
       this.drop(v.look);
       this.obstacles.delete(id);
     }
@@ -344,6 +390,18 @@ export class View {
         break;
       }
       case "throw": actor?.look.act("throw"); play("throw", mine ? 1 : near * 0.6); break;
+      case "down": {
+        const color = colorOf(state.players.get(f.id)), seen = near > 0 && !this.hidden.has(f.id);
+        if (seen) {
+          F.burst(at.x, 0.7, at.y, 22, color, { a: f.a, cone: 2.4, speed: 8, up: 4, size: 0.3, life: 0.7 });
+          F.burst(at.x, 0.6, at.y, 12, "#ffffff", { speed: 4, up: 3, size: 0.16, life: 0.45 });
+          F.flash(at.x, at.y, 1.3, color, 0.35);
+        }
+        if (mine) F.shake(0.6); else if (f.by === me) F.shake(0.25);
+        play("smash", mine || f.by === me ? 0.8 : near * 0.6);
+        if (f.by === me && !mine) play("ko");
+        break;
+      }
       case "fall": if (mine) F.shake(0.4); play("fall", mine ? 1 : near); if (f.by === me && !mine) play("ko"); break;
     }
   }
