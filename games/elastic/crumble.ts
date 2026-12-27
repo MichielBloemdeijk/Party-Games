@@ -14,8 +14,8 @@ function steps(from: number, there: (i: number) => boolean, most = Infinity): In
   return far;
 }
 
-/** How much of the second ring around a hole stays with up to 8 players. More than 1 is a piece of the third too. Fewer than this and people fall more than on other levels, because a ring has two edges. */
-const SECOND = 1.6;
+/** This many whole rings around a hole always stay. Two is hard, because you can fall off both sides, and that is on purpose. */
+const KEEP = 2;
 
 /** The hole in the middle of a level, when it is a real one with floor all around it. Nothing otherwise. */
 function middleHole(there: (i: number) => boolean): number[] {
@@ -28,15 +28,14 @@ function middleHole(there: (i: number) => boolean): number[] {
 /**
  * The order in which a floor breaks, for any shape of level. Every level has a heart: the place with the most floor around it.
  * What is the longest walk from there goes first, so what is left always hangs together. On a disc that is ring by ring to
- * the middle. A level with a hole in the middle keeps it: the ring gets thinner from the outside, but stays whole.
+ * the middle. A level with a hole in the middle keeps it: whole rings break from the outside, so what is left is as wide on every side.
  */
 export class Crumble {
   /** Tiles that stay longest first. */
   readonly order: number[];
   private rank = new Int16Array(TILES.length).fill(-1);
-  /** How many tiles there are right around the hole in the middle, and in the ring around those. 0 without such a hole. */
-  readonly rim: number = 0;
-  private second = 0;
+  /** Only with a hole in the middle: how many tiles there are in the first ring around it, in the first two, and so on. */
+  private rings: number[] = [];
   /** How far the hole in the middle reaches from the middle of the map. 0 without one. */
   readonly hole: number = 0;
 
@@ -44,15 +43,12 @@ export class Crumble {
     const there = (i: number) => states[i] !== TILE.GONE, floor = TILES.map((_, i) => i).filter(there), hole = middleHole(there);
     if (hole.length) {
       const inside = new Set(hole), far = new Int16Array(TILES.length).fill(-1), queue = floor.filter((i) => TILES[i].neighbors.some((n) => inside.has(n)));
-      this.rim = queue.length;
       this.hole = Math.max(...hole.map((i) => Math.hypot(TILES[i].x, TILES[i].y))) + HEX_SIZE * 0.87;
       for (const i of queue) far[i] = 0;
       for (const i of queue) for (const n of TILES[i].neighbors) if (far[n] < 0 && there(n)) { far[n] = far[i] + 1; queue.push(n); }
-      this.second = queue.filter((i) => far[i] === 1).length;
-      const turn = rng(), away = (i: number) => (far[i] < 0 ? Infinity : far[i]);
-      // What is left of the outer ring is one piece, somewhere else every round.
-      const spot = (i: number) => Math.abs(((Math.atan2(TILES[i].y, TILES[i].x) / (2 * Math.PI) + 1 + turn) % 1) - 0.5);
-      this.order = floor.sort((a, b) => (away(a) === away(b) ? spot(a) - spot(b) || a - b : away(a) - away(b)));
+      const away = (i: number) => (far[i] < 0 ? Infinity : far[i]);
+      this.order = floor.sort((a, b) => (away(a) === away(b) ? a - b : away(a) - away(b)));
+      this.order.forEach((i, k) => { if (far[i] >= 0) this.rings[far[i]] = k + 1; });
       this.order.forEach((i, k) => { this.rank[i] = k; });
       return;
     }
@@ -70,11 +66,14 @@ export class Crumble {
     const all = this.order.length;
     if (mode.crumbleAfter <= 0 || time < mode.crumbleAfter) return all;
     const taken = 1 + Math.floor((time - mode.crumbleAfter) / mode.crumbleEvery), rings = 0.5 + Math.sqrt(0.25 + (all - 1) / 3);
-    const crowd = Math.max(1, players / 8), least = Math.round(mode.floorLeft * crowd), left = Math.min(all, Math.max(least, Math.round(inDisc(Math.max(1, rings - taken)))));
-    if (!this.rim || all <= least) return left;
-    // The same steps, but to a ring instead of a disc.
-    const ring = Math.min(all, Math.max(least, Math.round(this.rim + SECOND * this.second * crowd)));
-    return Math.round(ring + ((all - ring) * (left - least)) / (all - least));
+    const disc = (least: number) => Math.min(all, Math.max(least, Math.round(inDisc(Math.max(1, rings - taken)))));
+    const enough = Math.round(mode.floorLeft * Math.max(1, players / 8));
+    if (!this.rings.length) return disc(enough);
+    // The same steps, but to a ring instead of a disc, and always the nearest number of whole rings.
+    const stay = this.rings.filter((n, k) => n >= enough && k >= KEEP - 1), least = mode.floorLeft;
+    if (!stay.length || all <= least) return all;
+    const goal = stay[0] + ((all - stay[0]) * (disc(least) - least)) / (all - least);
+    return stay.reduce((a, b) => (Math.abs(b - goal) <= Math.abs(a - goal) ? b : a));
   }
   /** Is this tile still there by then, as far as the breaking floor goes? */
   stays(i: number, time: number, mode: ModeDef, players: number): boolean { return this.rank[i] >= 0 && this.rank[i] < this.left(time, mode, players); }
