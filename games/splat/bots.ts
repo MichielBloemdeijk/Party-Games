@@ -1,5 +1,5 @@
 import { findPath, nodeAt, nodeSpot } from "./level.ts";
-import { eyeHeight, tallness } from "./move.ts";
+import { eyeOf, tallness } from "./move.ts";
 import { IDLE, type Command, type Player } from "./schema.ts";
 import type { PaintSim } from "./sim.ts";
 import { castRay, pushOut } from "./solids.ts";
@@ -13,8 +13,10 @@ export interface Brain {
   goal: number; x: number; y: number; stuck: number;
   /** Since when it sees an enemy. -1 = it sees nobody. */
   since: number;
+  /** Does it look around corners for now? 1 yes, -1 no, 0 not decided. */
+  peeks: number;
 }
-export const newBrain = (): Brain => ({ next: 0, cmd: { ...IDLE }, side: 1, aim: 0, pitch: 0, goal: -1, x: 0, y: 0, stuck: 0, since: -1 });
+export const newBrain = (): Brain => ({ next: 0, cmd: { ...IDLE }, side: 1, aim: 0, pitch: 0, goal: -1, x: 0, y: 0, stuck: 0, since: -1, peeks: 0 });
 
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
@@ -40,13 +42,27 @@ function decide(sim: PaintSim, id: string, p: Player, b: Brain): void {
   if (behaviour === "still" || !p.alive || sim.frozen) return;
 
   // The nearest enemy it can see, or else the nearest one.
-  const eye = p.z + eyeHeight(p);
-  let target: Pick<Player, "x" | "y" | "z" | "mx" | "my" | "vx" | "vy" | "duck"> | null = null, dist = Infinity, seen = false;
+  const at = eyeOf(p);
+  let eye = at.z;
+  let target: Pick<Player, "x" | "y" | "z" | "mx" | "my" | "vx" | "vy" | "duck"> & { lean?: number } | null = null, dist = Infinity, seen = false;
   if (behaviour === "fight") for (const [oid, o] of sim.state.players) {
     if (oid === id || !o.alive || sim.sameTeam(p, o)) continue;
-    const d = Math.hypot(o.x - p.x, o.y - p.y), head = o.z + tallness(o) * 0.8, sees = sim.clear(p.x, p.y, eye, o.x, o.y, head) || sim.clear(p.x, p.y, eye, o.x, o.y, o.z + 0.5);
+    const d = Math.hypot(o.x - p.x, o.y - p.y), head = o.z + tallness(o) * 0.8, sees = sim.clear(at.x, at.y, eye, o.x, o.y, head) || sim.clear(at.x, at.y, eye, o.x, o.y, o.z + 0.5) || (!!o.lean && sim.clear(at.x, at.y, eye, eyeOf(o).x, eyeOf(o).y, head));
     if (sees === seen ? d < dist : sees) { target = o; dist = d; seen = sees; }
   }
+
+  // Behind cover, look around the corner instead of walking into the open.
+  if (target && seen && p.lean) c.lean = Math.sign(p.lean);
+  else if (target && !seen && dist < 45 && sim.rules.leanDistance && (b.peeks ||= rng() < B.peek ? 1 : -1) > 0) for (const side of [b.side, -b.side]) {
+    const e = eyeOf({ x: p.x, y: p.y, z: p.z, duck: p.duck, aim: Math.atan2(target.y - p.y, target.x - p.x), lean: side * sim.rules.leanDistance });
+    if (!sim.clear(p.x, p.y, e.z, e.x, e.y, e.z) || !sim.clear(e.x, e.y, e.z, target.x, target.y, target.z + tallness(target) * 0.8)) continue;
+    Object.assign(at, e);
+    eye = e.z;
+    c.lean = side;
+    seen = true;
+    break;
+  }
+  if (!c.lean && !seen && rng() < 0.05) b.peeks = 0;
 
   // A sentry is a target too, when there is nobody to shoot.
   if (!seen && behaviour === "fight") for (const t of sim.state.turrets.values()) {
@@ -87,17 +103,19 @@ function decide(sim: PaintSim, id: string, p: Player, b: Brain): void {
   if (target && seen && gun) {
     // Aim where the target will be, and above it to make up for the drop.
     const t = dist / gun.speed, tx = target.x + (target.mx + target.vx) * t * B.lead, ty = target.y + (target.my + target.vy) * t * B.lead, ready = sim.time - b.since >= B.noticeTime;
-    const low = sim.clear(p.x, p.y, eye, target.x, target.y, target.z + 0.7), tz = target.z + tallness(target) * (low ? 0.5 : 0.85) + (gun.drop * sim.rules.ballDrop * t * t) / 2;
-    b.aim = Math.atan2(ty - p.y, tx - p.x) + (rng() - 0.5) * 2 * B.aimError;
-    b.pitch = Math.atan2(tz - eye, Math.hypot(tx - p.x, ty - p.y)) + (rng() - 0.5) * 2 * B.aimError;
+    const low = sim.clear(at.x, at.y, eye, target.x, target.y, target.z + 0.7), tz = target.z + tallness(target) * (low ? 0.5 : 0.85) + (gun.drop * sim.rules.ballDrop * t * t) / 2;
+    b.aim = Math.atan2(ty - at.y, tx - at.x) + (rng() - 0.5) * 2 * B.aimError;
+    b.pitch = Math.atan2(tz - eye, Math.hypot(tx - at.x, ty - at.y)) + (rng() - 0.5) * 2 * B.aimError;
     c.a = ready && dist < gun.range * 0.95 && rng() < 0.35 + B.aggression * 0.65;
-    const want = Math.min(B.preferredRange, gun.range * 0.6), pull = Math.max(-1, Math.min(1, (dist - want) / 4)), ux = (target.x - p.x) / (dist || 1), uy = (target.y - p.y) / (dist || 1);
+    const want = Math.min(B.preferredRange * (gun.zoom >= 2 ? 2 : 1), gun.range * 0.6), pull = Math.max(-1, Math.min(1, (dist - want) / 4)), ux = (target.x - p.x) / (dist || 1), uy = (target.y - p.y) / (dist || 1);
     if (rng() < 0.15) b.side *= -1;
     const side = b.side * 0.9 * B.dodge;
     walk(ux * pull - uy * side, uy * pull + ux * side);
     // Turn around at walls and at the edge of the field.
     const ax = p.x + c.mx * 1.2, ay = p.y + c.my * 1.2;
     if (Math.abs(ax) > f.hx - 0.5 || Math.abs(ay) > f.hy - 0.5 || sim.solids().some((s) => s.z1 > p.z + 0.5 && s.z0 < p.z + 1.4 && s.kind !== "ramp" && pushOut(s, ax, ay, 0.4))) b.side *= -1;
+    if (c.lean) { c.mx *= 0.15; c.my *= 0.15; }
+    c.zoom = !!c.lean || dist > 16;
     c.duck = rng() < 0.12 || (p.a.reload > 0 && rng() < 0.4);
     if (ready && second && dist > 4 && dist < 16 && rng() < B.abilityRate * 0.2) {
       c.b = true;

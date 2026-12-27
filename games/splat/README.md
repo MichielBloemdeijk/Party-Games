@@ -4,7 +4,9 @@ A 3D paintball shooter in first person, with towers, ramps, bridges, windows and
 
 ## Playing
 
-WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse or Q grenade or zoom, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
+WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
+
+**Aiming and leaning.** While you aim you look along the sights, or through the scope of the Longshot. You walk slower, turn slower and shoot straighter. Hold Q or E while aiming to lean left or right, around a corner or a tree. Your head and gun really move there, so others can hit them. How slowly you turn while aiming is a slider in the menu, the rest is under World and Weapons in the console.
 
 **Phones and tablets.** Touch controls appear by themselves. The left thumb moves, and dragging anywhere on the right looks around, also while you hold the shoot button. Every action has its own button, and a reward from a streak gets one when you have it. The code is in `client/touch.ts`.
 
@@ -14,7 +16,9 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 
 ## Levels
 
-Levels are text maps in `library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `W` a wall with a window, `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
+Levels are text maps in `library.ts` or the console. Each character is a square of 2 by 2: `.` floor, `1` to `5` a block of that many levels, `>` `<` `^` `v` a slope, `=` a bridge you can walk under, `#` a wall two levels high, `W` a wall with a window, `H` a hedge, `T` a tree (only the trunk stops paint), `o` and `O` barrels, `x` a crate, `A` to `D` team starts. Jumping gets you up one level, so higher places need steps or a slope.
+
+Old Town and Pine Hill are bigger, for slower games: one side is full of cover, the other is open with long lines of sight.
 
 ## Kill streaks
 

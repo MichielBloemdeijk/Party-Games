@@ -5,9 +5,9 @@ import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { ModernBody, buildGun } from "../../../core/client/models.ts";
 import { fieldOf, type Field } from "../level.ts";
-import { TALL, bunkerSolid, placedSolids, eyeHeight, tallness, type BunkerSolid } from "../move.ts";
+import { TALL, bodyOf, bunkerSolid, eyeOf, placedSolids, tallness, type BunkerSolid } from "../move.ts";
 import type { Ball, Bunker, Fx, Grenade, PaintState, Player } from "../schema.ts";
-import { castRay, makeSolid, rayHit, topAt, pushOut } from "../solids.ts";
+import { castRay, rayHit, topAt, pushOut } from "../solids.ts";
 import type { Content, LevelDef, WeaponDef } from "../spec.ts";
 import { FieldMesh, Splats } from "./field.ts";
 import { Shades, simpleSky } from "./soft.ts";
@@ -17,8 +17,11 @@ import { NukeView, nukeStage, type NukeStage } from "./nuke.ts";
 import { RewardView } from "./rewards.ts";
 import { gunKind } from "../../../core/client/look.ts";
 
-export interface Place { x: number; y: number; z: number; aim: number; pitch: number }
-interface Actor { body: ModernBody; tilt: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group }
+export interface Place { x: number; y: number; z: number; aim: number; pitch: number; lean: number }
+const smooth = (t: number): number => t * t * (3 - 2 * t);
+/** How high the sights are above the grip. */
+const sightOf = (w: WeaponDef | undefined): number => ({ blaster: 0.34, minigun: 0.41, sniper: 0.44, shotgun: 0.32, launcher: 0.47 })[gunKind(w)];
+interface Actor { body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group }
 interface Shot { mesh: THREE.Mesh; b: Ball; age: number; dies: number; drop: number; from: THREE.Vector3; stretch: number }
 
 const forward = (yaw: number, pitch: number) => new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
@@ -31,8 +34,17 @@ export class PaintView {
   readonly camera = new THREE.PerspectiveCamera(80, 1, 0.05, 400);
   readonly fx: Effects;
   third = false;
-  /** Current zoom, 1 = none. */
+  /** Current zoom, 1 = none. Follows `aiming`. */
   zoom = 1;
+  /** From 0 (gun at the hip) to 1 (looking along the sights). */
+  aiming = 0;
+  /** Looking through a scope, so without a gun in the picture. */
+  get scoped(): boolean { return this.zoom >= 2 && !this.third; }
+  /** Raises or lowers the gun. Call every frame. */
+  aimDown(on: boolean, zoom: number, dt: number): void {
+    this.aiming = Math.max(0, Math.min(1, this.aiming + (on ? dt : -dt) / 0.18));
+    this.zoom = 1 + (zoom - 1) * smooth(this.aiming);
+  }
   field!: Field;
   private solids: BunkerSolid[] = [];
   private mesh: FieldMesh | null = null;
@@ -194,7 +206,7 @@ export class PaintView {
 
     this.renderer.clear();
     this.renderer.render(this.scene, this.camera);
-    if (first && this.zoom < 1.5) {
+    if (first && !this.scoped) {
       this.drawHands(self, content, look, dt);
       this.renderer.clearDepth();
       this.renderer.render(this.hands, this.handCam);
@@ -257,7 +269,7 @@ export class PaintView {
         third = true;
         if (mate && !content.modes[state.mode]?.respawn) { [id, who] = mate; this.watching = who.name; }
       }
-      const p = pos(id, who), want = new THREE.Vector3(p.x, p.z + eyeHeight(who), p.y);
+      const p = pos(id, who), head = eyeOf({ ...p, aim: look.yaw, lean: who === self ? p.lean : 0, duck: who.duck }), want = new THREE.Vector3(head.x, head.z, head.y);
       // Steps and slopes move the feet at once, so let the eyes follow softly.
       if (!this.eyeSet || this.eye.distanceTo(want) > 3) this.eye.copy(want);
       this.eyeSet = true;
@@ -266,15 +278,17 @@ export class PaintView {
       cam.position.copy(this.eye);
       let back = 0;
       if (third) {
-        const right = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)), e = this.eye, off = right.multiplyScalar(this.watching || !self.alive ? 0 : 0.55).addScaledVector(dir, -V.thirdDistance).addScaledVector(UP, 0.25);
+        const far3 = V.thirdDistance * (1 - 0.35 * smooth(this.aiming)), right = new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)), e = this.eye, off = right.multiplyScalar(this.watching || !self.alive ? 0 : 0.55).addScaledVector(dir, -far3).addScaledVector(UP, 0.25);
         let free = castRay(this.solids, e.x, e.z, e.y, off.x, off.z, off.y, 0.15)?.t ?? 1;
         // Stay inside the nets.
         for (const [from, by, half] of [[e.x, off.x, this.field.hx - 0.25], [e.z, off.z, this.field.hy - 0.25]]) if (Math.abs(from + by) > half) free = Math.min(free, Math.max(0, (Math.sign(by) * half - from) / by));
         const k = Math.max(0.05, free * 0.97);
         cam.position.addScaledVector(off, k);
-        back = V.thirdDistance * k;
+        back = far3 * k;
       }
+      // Your head tilts along when you lean.
       cam.up.copy(UP);
+      if (!third) cam.up.add(new THREE.Vector3(-Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(p.lean * 0.14));
       cam.lookAt(cam.position.clone().add(dir));
       this.aim = { yaw: look.yaw, pitch: look.pitch };
       if (this.third && self.alive) {
@@ -283,15 +297,14 @@ export class PaintView {
         let t = castRay(this.solids, c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1;
         for (const [oid, o] of state.players) {
           if (oid === me || !o.alive) continue;
-          const q = pos(oid, o), hit = rayHit(makeSolid({ kind: "can", x: q.x, y: q.y, z0: q.z, z1: q.z + tallness(o), w: 0.9 }), c.x, c.z, c.y, d.x * far, d.z * far, d.y * far);
-          if (hit) t = Math.min(t, hit.t);
+          for (const part of bodyOf({ ...pos(oid, o), duck: o.duck }, 0.45)) t = Math.min(t, rayHit(part, c.x, c.z, c.y, d.x * far, d.z * far, d.y * far)?.t ?? 1);
         }
         const to = c.addScaledVector(d, Math.max(2 / far, t) * far).sub(want);
         this.aim = { yaw: Math.atan2(to.z, to.x), pitch: Math.atan2(to.y, Math.hypot(to.x, to.z)) };
       }
       fov = (Math.atan(Math.tan((V.fov * Math.PI) / 360) / this.zoom) * 360) / Math.PI;
     }
-    if (Math.abs(cam.fov - fov) > 0.05) cam.fov += (fov - cam.fov) * (1 - Math.exp(-22 * dt));
+    if (Math.abs(cam.fov - fov) > 0.05) cam.fov += (fov - cam.fov) * (1 - Math.exp(-40 * dt));
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
   }
@@ -310,7 +323,7 @@ export class PaintView {
         crown.position.y = 1.32;
         crown.scale.setScalar(0.85);
         body.obj.add(shield, crown);
-        a = { body, tilt: body.obj.getObjectByName("chest"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
+        a = { body, tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
         this.scene.add(body.obj);
         this.actors.set(id, a);
       }
@@ -332,7 +345,23 @@ export class PaintView {
       });
       // The animations only aim straight ahead, so bend the upper body.
       if (state.phase !== "results") a.tilt?.rotateX(-at.pitch * 0.8);
-      a.body.obj.scale.y = tallness(p) / TALL;
+      // Leaning: a little from the feet, the most from the waist, so that the head ends up where it can be hit.
+      const ahead = new THREE.Vector3(Math.cos(a.aim), 0, Math.sin(a.aim)), up = tallness(p) / TALL;
+      a.body.obj.scale.y = 1;
+      a.body.obj.quaternion.setFromAxisAngle(ahead, at.lean * 0.5);
+      if (at.lean) {
+        a.body.obj.position.x -= ahead.z * at.lean * 0.14;
+        a.body.obj.position.z += ahead.x * at.lean * 0.14;
+        for (const [bone, much] of [[a.tilt, 1.12], [a.head, -0.53]] as const) bone?.rotateOnAxis(ahead.clone().applyQuaternion(bone.getWorldQuaternion(new THREE.Quaternion()).invert()), at.lean * much);
+      }
+      // The animation holds the gun loosely. While aiming it comes up to the helmet and points exactly where the paint goes.
+      if (a.hand && a.arm && p.zoom > 0 && !p.a.reload && state.phase !== "results") {
+        a.arm.rotateOnAxis(new THREE.Vector3(-ahead.z, 0, ahead.x).applyQuaternion(a.arm.getWorldQuaternion(new THREE.Quaternion()).invert()), p.zoom * 0.5);
+        const now = a.hand.getWorldQuaternion(new THREE.Quaternion()), to = ahead.clone().multiplyScalar(Math.cos(at.pitch)).setY(Math.sin(at.pitch));
+        const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1).applyQuaternion(now), to), parent = a.hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
+        a.hand.quaternion.slerp(parent.multiply(turn).multiply(now), p.zoom);
+      }
+      a.body.obj.scale.y = up;
       a.crown.visible = p.gold;
       a.crown.rotation.y = this.time * 1.5;
       if (p.gold && Math.random() < dt * 14) this.fx.burst(at.x, at.z + 0.9, at.y, 1, "#ffcf33", { speed: 0.9, up: 1.6, size: 0.12, life: 0.7, gravity: 0 });
@@ -344,7 +373,7 @@ export class PaintView {
   /** Where paint seems to leave the gun. */
   private muzzle(id: string, me: string, b: { x: number; y: number; z: number }, dir: THREE.Vector3): THREE.Vector3 {
     const right = new THREE.Vector3(-dir.z, 0, dir.x).normalize(), own = id === me && !this.third;
-    return new THREE.Vector3(b.x, b.z, b.y).addScaledVector(dir, own ? 0.7 : 0.8).addScaledVector(right, own ? 0.2 : 0.18).addScaledVector(UP, own ? -0.16 : -0.45);
+    return new THREE.Vector3(b.x, b.z, b.y).addScaledVector(dir, own ? 0.7 : 0.8).addScaledVector(right, own ? 0.2 * (1 - smooth(this.aiming)) : 0.18).addScaledVector(UP, own ? -0.16 + 0.08 * smooth(this.aiming) : -0.45);
   }
 
   private drawShots(state: PaintState, content: Content, me: string, dt: number): void {
@@ -444,8 +473,14 @@ export class PaintView {
         return mesh;
       };
       buildGun(gunKind(w), add, dark, glow);
-      // A round hopper full of paint, a glove and a sleeve.
-      add(this.geo.ball, glove, 0, 0.31, 0.06, [0.1, 0.095, 0.15]);
+      // Sights: put the front post between the two at the back, and its tip is where the paint goes.
+      const high = sightOf(w);
+      for (const side of [-1, 1]) add(this.geo.box, dark, side * 0.055, high - 0.045, -0.02, [0.03, 0.09, 0.04]);
+      add(this.geo.box, dark, 0, high - 0.09, -0.02, [0.14, 0.03, 0.05]);
+      add(this.geo.box, dark, 0, (high + 0.13) / 2, 0.62, [0.022, high - 0.15, 0.03]);
+      add(this.geo.box, glow, 0, high - 0.0125, 0.62, [0.022, 0.025, 0.032]);
+      // A round hopper full of paint, beside the gun to keep the sights free, a glove and a sleeve.
+      add(this.geo.ball, glove, -0.17, 0.18, 0.1, [0.085, 0.085, 0.14]);
       add(this.geo.ball, glove, 0, -0.08, 0, [0.1, 0.12, 0.11]);
       add(this.geo.box, glove, 0.05, -0.19, -0.3, [0.13, 0.13, 0.5]).rotation.set(-0.35, -0.15, 0);
       this.gun.scale.setScalar(0.3);
@@ -458,8 +493,9 @@ export class PaintView {
     S.x += (Math.max(-0.05, Math.min(0.05, -dy * 0.7)) - S.x) * k;
     S.y += (Math.max(-0.05, Math.min(0.05, -dp * 0.7)) - S.y) * k;
     const swing = Math.min(1, speed / 6), reload = self.a.reload > 0 ? Math.min(1, self.a.reload * 4, ((w?.reload ?? 1) - self.a.reload) * 5 + 0.2) : 0;
-    this.gun.position.set(0.2 + S.x + Math.sin(this.bob) * 0.012 * swing, -0.19 + S.y - Math.abs(Math.cos(this.bob)) * 0.014 * swing - reload * 0.12, -0.42 + this.gunKick * 0.09);
-    this.gun.rotation.set(-this.gunKick * 0.12 + reload * 0.7, Math.PI + 0.06, reload * 0.4);
+    const z = smooth(this.aiming), near = 1 - z * 0.92, mix = (hip: number, up: number) => hip + (up - hip) * z;
+    this.gun.position.set(mix(0.2, 0) + S.x * near + Math.sin(this.bob) * 0.012 * swing * near, mix(-0.19, -0.3 * sightOf(w)) + S.y * near - Math.abs(Math.cos(this.bob)) * 0.014 * swing * near - reload * 0.12, mix(-0.42, -0.34) + this.gunKick * mix(0.09, 0.05));
+    this.gun.rotation.set(-this.gunKick * mix(0.12, 0.05) + reload * 0.7, Math.PI + 0.06 * (1 - z), reload * 0.4 - Math.sin(z * Math.PI) * 0.18);
   }
 
   private inSolid = (p: THREE.Vector3): boolean => p.y <= 0.001 || this.solids.some((s) => p.y >= s.z0 - 0.001 && p.y <= topAt(s, p.x, p.z) + 0.001 && !!pushOut(s, p.x, p.z, 0.02));

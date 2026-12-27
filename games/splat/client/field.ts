@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { UNIT, type Field } from "../level.ts";
+import { TREE, UNIT, type Field } from "../level.ts";
 import type { Solid } from "../solids.ts";
 import type { LevelDef } from "../spec.ts";
 import { software } from "../../../core/client/device.ts";
@@ -50,6 +50,20 @@ const turf = () => canvasTexture(512, (g, s) => {
   for (let i = 0; i < 5000; i++) { g.fillStyle = `rgba(${Math.random() < 0.6 ? "0,20,0" : "255,255,200"},${Math.random() * 0.13})`; g.fillRect(Math.random() * s, Math.random() * s, 2, 3 + Math.random() * 6); }
 });
 const net = () => canvasTexture(64, (g, s) => { g.clearRect(0, 0, s, s); g.strokeStyle = "rgba(255,255,255,.75)"; g.lineWidth = 3; g.beginPath(); g.moveTo(0, 0); g.lineTo(s, s); g.moveTo(s, 0); g.lineTo(0, s); g.stroke(); });
+
+const leaves = () => canvasTexture(256, (g, s) => {
+  g.fillStyle = "#d8d8d8"; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 1500; i++) {
+    const x = Math.random() * s, y = Math.random() * s, v = Math.random();
+    g.fillStyle = v < 0.5 ? `rgba(0,30,0,${0.1 + v * 0.3})` : `rgba(255,255,220,${(v - 0.4) * 0.5})`;
+    // Also on the other side, so that no seam shows.
+    for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) { g.beginPath(); g.ellipse(x + dx, y + dy, 9, 5, v * 40, 0, 7); g.fill(); }
+  }
+});
+const bark = () => canvasTexture(128, (g, s) => {
+  g.fillStyle = "#e6e6e6"; g.fillRect(0, 0, s, s);
+  for (let i = 0; i < 60; i++) { g.fillStyle = `rgba(${Math.random() < 0.7 ? "30,15,0" : "255,240,220"},${0.1 + Math.random() * 0.2})`; g.fillRect(Math.random() * s, Math.random() * s, 2 + Math.random() * 4, 20 + Math.random() * 50); }
+});
 
 /** A block or wedge with texture coordinates in units, so that patterns keep their size. */
 function shape(s: Solid): THREE.BufferGeometry {
@@ -101,6 +115,10 @@ function shaded(f: Field, grass: THREE.CanvasTexture, sun: THREE.Vector3): THREE
       p.beginPath();
       for (const [x, y] of around(corners)) p.lineTo(((x + f.hx) / w) * s, ((y + f.hy) / d) * s);
       p.fill();
+      if (b.look !== "trunk") continue;
+      p.beginPath();
+      p.ellipse(((b.x - (sun.x / sun.y) * (TREE + 0.6) + f.hx) / w) * s, ((b.y - (sun.z / sun.y) * (TREE + 0.6) + f.hy) / d) * s, (1.8 / w) * s, (1.8 / d) * s, 0, 0, 7);
+      p.fill();
     }
     g.globalAlpha = 0.3;
     g.filter = "blur(3px)";
@@ -123,7 +141,7 @@ function around(points: [number, number][]): [number, number][] {
   return [...half(p), ...half(p.reverse())];
 }
 
-const T = { panel: panel(), stripes: stripes(), planks: planks(), net: net() };
+const T = { panel: panel(), stripes: stripes(), planks: planks(), net: net(), leaves: leaves(), bark: bark() };
 
 /** Everything that stands still: blocks, floor, nets and the woods around them. */
 export class FieldMesh {
@@ -147,7 +165,7 @@ export class FieldMesh {
       this.paintable.push({ m, from: m.color.clone() });
       return m;
     };
-    const looks = { block: mat(l.blockColor, T.panel), accent: mat(l.accentColor, T.stripes), crate: mat("#ffffff", T.planks) };
+    const looks = { block: mat(l.blockColor, T.panel), accent: mat(l.accentColor, T.stripes), crate: mat("#ffffff", T.planks), hedge: mat(new THREE.Color(l.floorColor).lerp(new THREE.Color("#2f6b32"), 0.75), T.leaves), trunk: mat("#8a6444", T.bark) };
     for (const [look, m] of Object.entries(looks)) {
       const parts = f.solids.filter((s) => s.look === look).map((s) => { const g = shape(s); g.deleteAttribute("normal"); g.computeVertexNormals(); return g; });
       if (parts.length) add(mergeGeometries(parts)!, m);
@@ -184,7 +202,25 @@ export class FieldMesh {
       for (const p of posts) p.dispose();
     }
 
-    // Trees
+    // Branches of the trees on the field. They start above everybody's head and stop nothing.
+    const tall = f.solids.filter((s) => s.look === "trunk");
+    if (tall.length) {
+      const cones: THREE.BufferGeometry[] = [];
+      tall.forEach((s, i) => {
+        const k = 0.9 + ((i * 7) % 5) * 0.05, tint = new THREE.Color("#4f8a45").offsetHSL(((i * 3) % 5) / 90 - 0.02, 0, ((i * 13) % 7) / 90 - 0.03);
+        for (const [r, h, up] of [[2.1, 2.6, 5.2], [1.6, 2.3, 6.7], [1.05, 2, 8.1]]) {
+          const g = new THREE.ConeGeometry(r * k, h, 8).rotateY(i * 1.7).translate(s.x, up, s.y).toNonIndexed(), n = g.attributes.position.count, a = new Float32Array(n * 3);
+          g.computeVertexNormals();
+          for (let v = 0; v < n; v++) tint.toArray(a, v * 3);
+          g.setAttribute("color", new THREE.BufferAttribute(a, 3));
+          cones.push(g);
+        }
+      });
+      add(mergeGeometries(cones)!, keep(new THREE.MeshLambertMaterial({ vertexColors: true })));
+      for (const g of cones) g.dispose();
+    }
+
+    // Trees around the field
     const spots: [number, number, number][] = [];
     for (let i = 0; i < 150; i++) {
       const a = i * 2.39996, r = 1.25 + ((i * 7.3) % 10) / 7;

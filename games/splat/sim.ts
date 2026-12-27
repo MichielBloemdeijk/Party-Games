@@ -2,9 +2,9 @@ import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { defaultContent } from "./library.ts";
 import { fieldOf, type Field, type Spot } from "./level.ts";
-import { bunkerSolid, eyeHeight, floorAt, placedSolids, stepPlayer, tallness, type BunkerSolid, type MoveWorld } from "./move.ts";
+import { bodyOf, bunkerSolid, eyeOf, floorAt, placedSolids, stepPlayer, tallness, type BunkerSolid, type MoveWorld } from "./move.ts";
 import { Ball, Bunker, Grenade, PaintState, Player, type Command, type Fx } from "./schema.ts";
-import { castRay, makeSolid, pushOut, rayHit } from "./solids.ts";
+import { castRay, pushOut, rayHit } from "./solids.ts";
 import { NUKE_SHOW, Rewards, magazineOf } from "./streaks.ts";
 import type { ClassDef, Content, WeaponDef } from "./spec.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -107,7 +107,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     }
     // A big team does not fit at home, so the rest starts right next to it.
     if (taken(best)) best = f.open.filter((s) => !taken(s)).sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0] ?? best;
-    Object.assign(p, { x: best.x, y: best.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, air: 0, pitch: 0, dashT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield });
+    Object.assign(p, { x: best.x, y: best.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, air: 0, pitch: 0, dashT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield });
     p.aim = Math.abs(best.x) + Math.abs(best.y) < 1 ? 0 : Math.atan2(-best.y, -best.x);
     Rewards.lose(p);
     m.lastHit = -99;
@@ -164,18 +164,18 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   }
 
   private fire(id: string, p: Player, weapon: string, w: WeaponDef): void {
-    const ez = p.z + eyeHeight(p);
+    const eye = eyeOf(p), spread = w.spread * (1 - (1 - this.rules.zoomSpread) * p.zoom);
     for (let i = 0; i < Math.round(w.pellets); i++) {
-      const turn = this.rng() * Math.PI * 2, off = Math.sqrt(this.rng()) * w.spread;
+      const turn = this.rng() * Math.PI * 2, off = Math.sqrt(this.rng()) * spread;
       const yaw = p.aim + (Math.cos(turn) * off) / Math.max(0.2, Math.cos(p.pitch)), pitch = p.pitch + Math.sin(turn) * off;
       if (w.kind === "lob") {
         const flat = Math.cos(pitch) * w.speed, v = { vx: Math.cos(yaw) * flat, vy: Math.sin(yaw) * flat, vz: Math.sin(pitch) * w.speed + w.speed * 0.2 };
         const b = new Grenade();
-        Object.assign(b, { x: p.x, y: p.y, z: ez, fuse: w.fuse, weapon, owner: id });
+        Object.assign(b, { ...eye, fuse: w.fuse, weapon, owner: id });
         const key = `p${this.nextId++}`;
         this.state.bombs.set(key, b);
         this.throws.set(key, v);
-      } else this.shoot(id, weapon, w, p.x, p.y, ez, yaw, pitch, 0);
+      } else this.shoot(id, weapon, w, eye.x, eye.y, eye.z, yaw, pitch, 0);
     }
     this.emit(w.kind === "lob" ? { k: "throw", id } : { k: "shot", id, w: weapon });
   }
@@ -196,11 +196,11 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
 
   /** The point under somebody's crosshair, on a wall, the ground or an enemy. */
   lookingAt(id: string, p: Player, far: number): { x: number; y: number } {
-    const z = p.z + eyeHeight(p), flat = Math.cos(p.pitch) * far, d = [Math.cos(p.aim) * flat, Math.sin(p.aim) * flat, Math.sin(p.pitch) * far] as const;
-    const wall = castRay(this.solids(), p.x, p.y, z, ...d)?.t, who = this.playerOnLine({ x: p.x, y: p.y, z }, ...d, 0.3, id, wall ?? 1);
+    const eye = eyeOf(p), flat = Math.cos(p.pitch) * far, d = [Math.cos(p.aim) * flat, Math.sin(p.aim) * flat, Math.sin(p.pitch) * far] as const;
+    const wall = castRay(this.solids(), eye.x, eye.y, eye.z, ...d)?.t, who = this.playerOnLine(eye, ...d, 0.3, id, wall ?? 1);
     // Looking at the sky means somewhere in front of you.
     const t = who?.t ?? wall ?? 25 / far;
-    return { x: p.x + d[0] * t, y: p.y + d[1] * t };
+    return { x: eye.x + d[0] * t, y: eye.y + d[1] * t };
   }
 
   /** Where something that you put down in front of you can stand, or null when there is no room. */
@@ -259,8 +259,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     for (const [id, p] of this.state.players) {
       // You can dance in your own rain.
       if (!p.alive || (weapon === "rain" && id === owner)) continue;
-      const tall = tallness(p), mid = p.z + tall * 0.55, d = Math.hypot(p.x - x, p.y - y, Math.max(p.z - z, z - p.z - tall, 0));
-      if (d > w.blastRadius + this.rules.playerRadius || !(this.clear(x, y, z, p.x, p.y, mid) || this.clear(x, y, z, p.x, p.y, p.z + tall))) continue;
+      const tall = tallness(p), head = eyeOf(p), mid = p.z + tall * 0.55, d = Math.hypot(p.x - x, p.y - y, Math.max(p.z - z, z - p.z - tall, 0));
+      if (d > w.blastRadius + this.rules.playerRadius || !(this.clear(x, y, z, p.x, p.y, mid) || this.clear(x, y, z, head.x, head.y, p.z + tall))) continue;
       const k = 1 - 0.7 * Math.max(0, Math.min(1, (d - 0.6) / Math.max(0.1, w.blastRadius)));
       this.hurt(id, p.x - x || 1e-6, p.y - y, w.knock * k, w.damage * k, owner, weapon);
     }
@@ -314,8 +314,10 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     let found: { id: string; t: number } | null = null;
     for (const [id, p] of this.state.players) {
       if (id === owner || !p.alive || !this.canHurt(owner, p)) continue;
-      const hit = rayHit(makeSolid({ kind: "can", x: p.x, y: p.y, z0: p.z, z1: p.z + tallness(p), w: this.rules.playerRadius * 2 }), o.x, o.y, o.z, dx, dy, dz, pad);
-      if (hit && hit.t < (found?.t ?? before)) found = { id, t: hit.t };
+      for (const part of bodyOf(p, this.rules.playerRadius)) {
+        const hit = rayHit(part, o.x, o.y, o.z, dx, dy, dz, pad);
+        if (hit && hit.t < (found?.t ?? before)) found = { id, t: hit.t };
+      }
     }
     return found;
   }

@@ -7,7 +7,7 @@ export interface Solid {
   /** Size along and across direction `a`. Cans are `w` wide. */
   w: number; d: number; a: number;
   lo: number;
-  look: "block" | "accent" | "crate";
+  look: "block" | "accent" | "crate" | "hedge" | "trunk";
 }
 export interface Hit { t: number; nx: number; ny: number; nz: number }
 

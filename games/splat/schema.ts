@@ -16,6 +16,8 @@ export const Player = schema({
   my: t.float64().default(0),
   pitch: t.float64().default(0),
   duck: t.float64().default(0), // 0 standing .. 1 crouched
+  zoom: t.float64().default(0), // 0 .. 1 looking down the gun
+  lean: t.float64().default(0), // how far the head is to the right, in units
   air: t.float64().default(0), // time since standing on something
   dashT: t.float64().default(0),
   dashX: t.float64().default(0),
@@ -32,7 +34,7 @@ export const Player = schema({
   gold: t.boolean().default(false),
 }, "PaintPlayer");
 export type Player = SchemaType<typeof Player>;
-export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "air", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
+export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
 
 /** Only the start is synced; both sides compute the same curve from it. */
 export const Ball = schema({
@@ -91,11 +93,13 @@ export const Input = schema({
   dash: t.boolean().default(false),
   jump: t.boolean().default(false),
   duck: t.boolean().default(false),
+  zoom: t.boolean().default(false),
+  lean: t.float32().default(0), // -1 left .. 1 right
   reload: t.boolean().default(false),
   use: t.uint8().default(0), // a kept reward: its place in HELD plus one
 }, "PaintInput");
-export interface Command { mx: number; my: number; aim: number; pitch: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; jump: boolean; duck: boolean; reload: boolean; use: number }
-export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: false, barrier: false, dash: false, jump: false, duck: false, reload: false, use: 0 };
+export interface Command { mx: number; my: number; aim: number; pitch: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; jump: boolean; duck: boolean; zoom: boolean; lean: number; reload: boolean; use: number }
+export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: false, barrier: false, dash: false, jump: false, duck: false, zoom: false, lean: 0, reload: false, use: 0 };
 
 /** One-shot effects sent alongside the state. */
 export type Fx =
