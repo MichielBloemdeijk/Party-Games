@@ -6,6 +6,7 @@ import { offer, pileOf } from "../forge.ts";
 import { type BreachState, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind, type Material } from "../spec.ts";
 import { SKINS, say as say_, skinOf } from "./skins.ts";
+import { Strip } from "./strip.ts";
 import type { BreachView, Known } from "./view.ts";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -20,17 +21,15 @@ export class BreachHud {
   private small = $("small") as HTMLCanvasElement;
   private smallAt = 0;
   private pick: (k: Kind) => void;
-  /** Shows and hides what you can make. Only there on touch screens, which have no room for all of it. */
-  private sheet = el("button", { id: "sheet" });
-  private open(on: boolean): void { $("low").classList.toggle("open", on); }
+  /** Takes the place of the big buttons on touch screens, which have no room for them. */
+  private strip: Strip;
 
   constructor(onMenu: () => void, how: Node, pick: (k: Kind) => void) {
     this.pick = pick;
+    this.strip = new Strip(pick);
     $("info").append(el("button", { onclick: onMenu }, "Menu (Esc)"), " ", how, this.help);
     // An iPhone has no full screen for pages.
     if (document.fullscreenEnabled) $("info").append(el("button", { className: "full", title: "Full screen", onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } }, "Full screen"));
-    this.sheet.onclick = () => this.open($("low").classList.toggle("open"));
-    $("goods").before(this.sheet);
   }
   private once(id: string, key: unknown, build: () => void): void {
     const k = JSON.stringify(key);
@@ -85,13 +84,12 @@ export class BreachHud {
       ($("life").firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, self.hp / R.health).toFixed(3)})`;
       $("life").classList.toggle("low", self.hp < R.health * 0.35);
       setText($("life").lastElementChild!, String(Math.ceil(self.hp)));
-      setText(this.sheet, say(atForge ? "Forge and build" : "Build"));
-      this.sheet.classList.toggle("on", atForge);
+      this.strip.update(playing ? { pile, atForge, colors: MATERIALS.map((m) => content.blocks[m].blockColor), words: say(atForge ? "Forge and build" : "Build"), items: KINDS.map((kind, n) => ({ kind, cost: costs[n], on: building === kind, ...this.offered(content, self, kind, costs[n], pile, atForge, state.open) })) } : null);
       this.once("goods", [pile, self.pick, self.sword, self.bow, self.armour, self.bombs, building, atForge, state.open, content.goods, costs], () => $("goods").replaceChildren(...KINDS.flatMap((k, n) => {
         const b = this.good(content, self, k, n, costs[n], pile, building, atForge, state.open);
         return n === 6 ? [el("div", { className: "gap" }), b] : [b];
       })));
-    }
+    } else this.strip.update(null);
 
     const seen = new Set<string>();
     for (const [id, p] of state.players) {
@@ -114,13 +112,17 @@ export class BreachHud {
     i.style.background = content.blocks[m].blockColor;
     return el("span", { className: "mat" + (short ? " no" : ""), title: this.say(NAMES[m]) }, i, String(n), ...(word ? [el("span", {}, word)] : []));
   }
+  /** The next one to make, or the one you have when there is no better one. */
+  private offered(content: Content, self: Player, k: Kind, cost: number[] | undefined, pile: number[], atForge: boolean, open: boolean): { name: string; paid: boolean; can: boolean } {
+    const g = goodOf(content, k, isGear(k) ? self[k] + 1 : 1) ?? (isGear(k) ? goodOf(content, k, self[k]) : undefined), paid = !!cost && cost.every((much, i) => pile[i] >= much);
+    return { name: g?.name ?? k, paid, can: paid && (isBuild(k) || atForge) && !(k === "peek" && open) };
+  }
   private good(content: Content, self: Player, k: Kind, n: number, cost: number[] | undefined, pile: number[], building: Build | null, atForge: boolean, open: boolean): HTMLElement {
-    const g = goodOf(content, k, isGear(k) ? self[k] + 1 : 1), best = !g && isGear(k) ? goodOf(content, k, self[k]) : undefined;
-    const paid = !!cost && cost.every((much, i) => pile[i] >= much), can = paid && (isBuild(k) || atForge) && !(k === "peek" && open);
-    const b = el("button", { className: (can ? "" : "no") + (building === k ? " on" : ""), title: !g ? "The best there is" : isBuild(k) || atForge ? "" : this.say("Go to your forge first") },
-      el("kbd", {}, String(n + 1)), el("b", {}, (g ?? best)?.name ?? k, k === "bomb" && self.bombs ? ` ×${self.bombs}` : ""),
+    const { name, can } = this.offered(content, self, k, cost, pile, atForge, open);
+    const b = el("button", { className: (can ? "" : "no") + (building === k ? " on" : ""), title: !cost ? "The best there is" : isBuild(k) || atForge ? "" : this.say("Go to your forge first") },
+      el("kbd", {}, String(n + 1)), el("b", {}, name, k === "bomb" && self.bombs ? ` ×${self.bombs}` : ""),
       ...(cost ? MATERIALS.flatMap((m, i) => (cost[i] ? [this.mat(content, m, cost[i], "", pile[i] < cost[i])] : [])) : ["✓ best"]));
-    b.onclick = () => { b.blur(); if (isBuild(k)) this.open(false); this.pick(k); };
+    b.onclick = () => { b.blur(); this.pick(k); };
     return b;
   }
   private drawSmall(state: BreachState, content: Content, known: Known, self: Player, sees: (x: number, y: number) => boolean): void {

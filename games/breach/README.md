@@ -17,7 +17,7 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 
 ## On a phone
 
-Sideways shows more, but upright works too. The left stick walks, and the right one aims, and digs and fights when you push it further. Tap the button of the bow or the bomb for the closest enemy it can reach, or drag it to aim, with a line that shows where it goes. The button at the bottom shows what you can make, and a tap on the map puts a building there. See `client/touch.ts`. Phones get simpler shapes and no shadows, and any device that can't keep up draws less by itself (`keepUp` in `client/view.ts`).
+Sideways shows more, but upright works too. The left stick walks, and the right one aims, and digs and fights when you push it further. Tap the button of the bow or the bomb for the closest enemy it can reach, or drag it to aim, with a line that shows where it goes. The row at the bottom shows what you can make and can stay open while you play, and a tap on the map puts a building there. See `client/touch.ts` and `client/strip.ts`. Phones get simpler shapes and no shadows, and any device that can't keep up draws less by itself (`keepUp` in `client/view.ts`).
 
 ## Skins
 
