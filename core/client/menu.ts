@@ -48,6 +48,9 @@ export interface MenuOptions {
 }
 
 function describeMode(m: MatchMode, points: string): string {
+  // Games with rules of their own explain them in their settings.
+  const about = (m as { about?: string }).about;
+  if (about) return about;
   const who = m.teams >= 2 ? "team" : "player";
   const goal = m.winBy === "none" ? "Free play without a winner."
     : m.winBy === "kos" ? `First ${who} to ${m.koTarget} ${points} wins.`
