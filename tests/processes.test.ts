@@ -84,6 +84,11 @@ test("refuses a request that is far too large", async () => {
   expect((await send("{}")).status).toBe(200);
 }, 40000);
 
+test("a broken request does not show where the files are", async () => {
+  const res = await fetch(`${url}/player`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{broken" });
+  expect([res.status, /node_modules|\.js/.test(await res.text())]).toEqual([400, false]);
+}, 40000);
+
 test("changing the rules of a game restarts only that game", async () => {
   const crumble = await join_("crumble"), flare = await join_("flare"), file = "games/flare/rules.ts";
   await wait(300);

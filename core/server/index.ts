@@ -65,6 +65,8 @@ function route(url = ""): { host: WorkerHost; path: string } | null {
 }
 
 const app = express(), server = createHttp(app);
+// Otherwise error pages show where the files are.
+app.set("env", "production");
 app.use((req, res, next) => { const to = route(req.url); if (to) to.host.forward(req, res, to.path); else next(); });
 app.get("/games", async (_req, res) => {
   const infos = await Promise.all([...hosts.values()].map((h) => h.info()));
