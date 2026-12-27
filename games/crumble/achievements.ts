@@ -19,7 +19,7 @@ export default defineAchievements<Sim, Fx>({
   },
   together: { name: "If I go, you go", about: "Knock each other out within a second", on: { fall: both, down: both } },
   ghost: {
-    name: "Ghost story", about: "Scare somebody, who then falls off without any help", spoiledBy: ["world.ghostPush", "world.ghostRange", "world.ghostCooldown", "world.ghostRest"],
+    name: "Ghost story", about: "As a ghost, scare somebody who then falls off without any help", spoiledBy: ["world.ghostPush", "world.ghostRange", "world.ghostCooldown", "world.ghostRest"],
     on: {
       boo: (f, sim, memo) => { for (const id of f.to) memo.set(id, { by: f.id, at: sim.time }); },
       fall: (f, sim, memo) => { const boo = memo.get(f.id); return !f.by && boo && sim.time - boo.at < 2 && boo.by; },
