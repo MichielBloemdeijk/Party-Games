@@ -5,6 +5,7 @@ import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 /** The built-in content. Each entry lists only what differs from the defaults in spec.ts. */
 export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   world: { main: {} },
+  campaign: { main: {} },
   view: { main: {} },
   // The order is the strength: the first is 1, the last is 4.
   ships: {
@@ -41,6 +42,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     alliance: { name: "Alliances", teams: 2 },
     blitz: { name: "Blitz", winBy: "kos", koTarget: 40, turnTime: 25, timeLimit: 900 },
     flares: { name: "Black Hole Flares", flareEvery: 4 },
+    evening: { name: "Campaign: One Evening", about: "Flare with all the other games in it: whoever plays well fights stronger. You move every fleet yourself, so it takes more thinking than War. Four chapters, about two and a half hours.", chapters: 4, finalRound: 0, turnTime: 90, winBy: "last", resultsTime: 15 },
+    campaign: { name: "Campaign", about: "The same with twelve chapters, for a few days. It is saved after every step, so stop whenever you like.", chapters: 12, acts: 6, finalRound: 0, turnTime: 90, winBy: "last", resultsTime: 15 },
     classic: { name: "One by One", together: false, turnTime: 60 },
   },
 };

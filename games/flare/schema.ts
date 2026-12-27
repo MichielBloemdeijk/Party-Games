@@ -32,6 +32,11 @@ export const FlareState = schema({
   flareDir: t.uint8().default(0),
   lit: t.uint8().default(0),
   botLevel: t.string().default("medium"),
+  /** Only in a campaign, as JSON. See campaign-sim.ts. */
+  campaign: t.string().optional(),
+  front: t.string().optional(),
+  /** Where the campaign before this one stopped, if you can still go on with it. */
+  old: t.string().optional(),
 }, "FlareState");
 export type FlareState = SchemaType<typeof FlareState>;
 
@@ -51,10 +56,13 @@ export type Fx =
   | { k: "turn"; id: string }
   | { k: "undo" }
   | { k: "end" }
-  | { k: "flare"; dir: number };
+  | { k: "flare"; dir: number }
+  // Only in a campaign. Seats here, not owners.
+  | { k: "stage"; stage: string } | { k: "law"; sector: number } | { k: "length"; chapters: number } | { k: "wonder"; at: number; by: number; n: number }
+  | { k: "deal"; from: number; to: number; pact?: boolean } | { k: "betray"; from: number; to: number };
 
 /** What you are planning. Only you get to see it, until the round is over. */
 export interface Plan {
-  serial: number; locked: boolean; canUndo: boolean; energy: number;
+  serial: number; locked: boolean; canUndo: boolean; energy: number; /** Only in a campaign. */ minerals?: number;
   owners: number[]; ships: number[]; done: number[]; builds: number[]; wrecks: number[];
 }

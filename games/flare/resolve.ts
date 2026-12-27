@@ -1,5 +1,5 @@
 import { SIZE } from "./map.ts";
-import { BUILD, MAX_SHIP, beats, defence, faction, isStorm, powerCache, region, type World } from "./rules.ts";
+import { BUILD, MAX_SHIP, beats, closed, defence, faction, isStorm, powerCache, region, type World } from "./rules.ts";
 import type { Fx } from "./schema.ts";
 
 /** A fleet that wants to enter a system that is not yours. */
@@ -12,6 +12,9 @@ export interface Outcome {
   fx: Fx[];
 }
 
+/** What a game decided, by owner: who fights one stronger, and in which order everybody came (0 = best), which breaks ties. */
+export interface Edge { strong(owner: number): boolean; rank(owner: number): number }
+
 /**
  * Carries out everybody's claims at once. `w.board` already holds what everybody did inside their own space.
  * Nothing here depends on the order of the claims, so it never matters who was faster:
@@ -20,21 +23,24 @@ export interface Outcome {
  * - The protection counts as it is after everybody has moved. If it holds, the fleet goes back.
  * - A fleet that has to go back is lost when its own system was taken meanwhile.
  */
-export function resolve(w: World, claims: readonly Claim[]): Outcome {
+export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcome {
   const b = w.board, gains = new Map<number, number>(), fallen = new Map<number, number>(), fx: Fx[] = [], back = new Set<Claim>(), hurt = new Set<Claim>();
   const gain = (o: number, n: number) => gains.set(o, (gains.get(o) ?? 0) + Math.round(n));
 
+  /** How strong a fleet fights. What is left of it afterwards goes by its real strength. */
+  const force = (c: Claim) => (edge ? c.strength + (edge.strong(c.by) ? 1 : 0) - edge.rank(c.by) / 1000 : c.strength), plus = (o: number) => (edge && o && edge.strong(o) ? 1 : 0);
+
   for (const a of claims) for (const c of claims) {
-    if (a.to !== c.from || a.from !== c.to || a.by === c.by || a.strength > c.strength) continue;
+    if (a.to !== c.from || a.from !== c.to || a.by === c.by || force(a) > force(c)) continue;
     back.add(a);
-    if (a.strength === c.strength) hurt.add(a);
+    if (force(a) === force(c)) hurt.add(a);
     fx.push({ k: "clash", at: a.to });
   }
   const wanted = new Map<number, Claim[]>();
   for (const c of claims) if (!back.has(c)) wanted.set(c.to, [...(wanted.get(c.to) ?? []), c]);
   let open: Claim[] = [];
   for (const [at, list] of wanted) {
-    const top = Math.max(...list.map((c) => c.strength)), best = list.filter((c) => c.strength === top);
+    const top = Math.max(...list.map(force)), best = list.filter((c) => force(c) === top);
     for (const c of list) if (best.length > 1 || c !== best[0]) back.add(c);
     if (best.length > 1) for (const c of best) hurt.add(c);
     if (list.length > 1) fx.push({ k: "clash", at });
@@ -45,7 +51,12 @@ export function resolve(w: World, claims: readonly Claim[]): Outcome {
   const power = powerCache(w);
   for (const c of claims) power(b.owner[c.to]);
   for (;;) {
-    const won = open.filter((c) => beats(c.strength, defence(w, c.to, power(b.owner[c.to]))));
+    const won = open.filter((c) => {
+      const o = b.owner[c.to], d = defence(w, c.to, power(o));
+      if (closed(w, c.to)) return false;
+      // Against somebody who fights stronger, even the strongest fleet needs to be stronger too.
+      return plus(o) > plus(c.by) ? c.strength > d + 1 : beats(c.strength + plus(c.by) - plus(o), d);
+    });
     if (!won.length) break;
     open = open.filter((c) => !won.includes(c));
     for (const c of won) {

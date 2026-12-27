@@ -4,9 +4,9 @@ import { BIT, BUILD, BUILDABLES, costOf, isShip, isStorm, powerCache, reach, sit
 
 /** What an empire is planning: its own version of the galaxy. Fleets that enter another system remember where they came from. */
 export interface Layers { owners: number[]; ships: number[]; builds: number[]; wrecks: number[]; done: number[] }
-export interface Draft extends Layers { energy: number; from: Map<number, number> }
+export interface Draft extends Layers { energy: number; from: Map<number, number>; /** Only in a campaign, where improvements cost these. */ minerals?: number }
 
-export const copyDraft = (d: Draft): Draft => ({ owners: d.owners.slice(), ships: d.ships.slice(), builds: d.builds.slice(), wrecks: d.wrecks.slice(), done: d.done.slice(), energy: d.energy, from: new Map(d.from) });
+export const copyDraft = (d: Draft): Draft => ({ owners: d.owners.slice(), ships: d.ships.slice(), builds: d.builds.slice(), wrecks: d.wrecks.slice(), done: d.done.slice(), energy: d.energy, from: new Map(d.from), ...(d.minerals === undefined ? {} : { minerals: d.minerals }) });
 const valid = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < SIZE;
 
 /** Adds a move or a building to a plan. `w` has to show the galaxy of this draft. Returns false, and changes nothing, when it is not allowed. */
@@ -31,10 +31,10 @@ export function addOrder(w: World, d: Draft, me: number, o: Order, before?: () =
     return true;
   }
   if (o.k !== "build" || !BUILDABLES.includes(o.what) || !valid(o.at)) return false;
-  const cost = costOf(w, me, o.what), from = d.energy < cost ? undefined : sites(w, me, o.what, powerCache(w)).get(o.at);
+  const cost = costOf(w, me, o.what), rock = d.minerals !== undefined && !isShip(o.what), from = (rock ? d.minerals! : d.energy) < cost ? undefined : sites(w, me, o.what, powerCache(w)).get(o.at);
   if (from === undefined) return false;
   before?.();
-  d.energy -= cost;
+  if (rock) d.minerals! -= cost; else d.energy -= cost;
   if (isShip(o.what)) arrive(from, o.at, Number(o.what[4]), false);
   else {
     d.builds[o.at] |= BIT[o.what as Improvement];
