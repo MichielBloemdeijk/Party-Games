@@ -235,6 +235,9 @@ body.touch .key { display: none; }
 #earned b { color: var(--accent); }
 #earned small { display: block; color: var(--dim); font-size: 12px; }
 #earned p { margin: 0; color: var(--dim); font-size: 12px; }
+#popup { position: fixed; z-index: 3; width: max-content; max-width: 240px; padding: 5px 11px; pointer-events: none; background: var(--bg); border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); line-height: 1.2; text-align: center; animation: earned .25s ease-out; }
+#popup[hidden] { display: none; }
+#popup b::before { content: "★ "; }
 @keyframes earned { from { opacity: 0; transform: translateY(-14px); } }
 /* Between the thumb buttons. Only yours comes with an explanation. */
 body.touch #earned { gap: 3px; max-width: 290px; }

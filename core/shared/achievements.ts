@@ -17,6 +17,8 @@ export interface Achievement<S = any, F extends { k: string } = any> {
   goal?: number;
   /** Settings that would make it far too easy. If one of these is not the built-in value at any moment in a match, this achievement can't be earned in that match. */
   spoiledBy?: readonly Setting<S>[];
+  /** The popup during the round would tell somebody what they can't know yet, so this one waits until the round is over. */
+  late?: boolean;
   /** Things that happen while a round is played: return who did it. */
   on?: { [K in F["k"]]?: (f: Extract<F, { k: K }>, sim: S, memo: Memo) => Who };
   /** Somebody won the match: did `me` earn it? Only asked about people who were there from the start. */
@@ -29,7 +31,9 @@ export const defineAchievements = <S, F extends { k: string }>(list: Record<stri
 
 /** Somebody did something for an achievement. With `goal` times or more, all matches together, they have it. */
 export interface Progress { player: string; name: string; color: number; id: string; title: string; about: string; times: number; goal: number }
-/** What everybody sees after the round. */
+/** How far somebody is with each achievement, in all matches so far. */
+export type Standing = Record<string, { times: number; earned: boolean }>;
+/** What everybody sees after the round, and you already during it. */
 export type Earned = Pick<Progress, "player" | "name" | "color" | "title" | "about">;
 /** One line of the list in the menu. `times` and `earned` are about you, `who` are the names of everybody who has it. */
 export interface Listed { title: string; about: string; goal: number; times: number; earned: boolean; who: string[] }
