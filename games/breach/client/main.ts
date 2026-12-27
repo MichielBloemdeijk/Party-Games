@@ -14,6 +14,7 @@ import { store } from "../library.ts";
 import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
 import { IDLE, Input, PREDICTED, SYNC, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
+import { LAVA } from "./hazard.ts";
 import { BreachHud } from "./hud.ts";
 import { rulesOf } from "./rules.ts";
 import { initTones, tone } from "./sounds.ts";
@@ -57,6 +58,12 @@ function show(f: Fx): void {
     case "clink": view.fx.burst(f.x, 0.6, f.y, 3, "#ffe9a8", { speed: 3, up: 3, size: 0.07, life: 0.25 }); tone("clink", 0.4 * near); break;
     case "twang": tone("twang", 0.45 * near); break;
     case "boom": view.fx.flash(f.x, f.y, f.r, "#ffb347", 0.3); view.fx.burst(f.x, 0.4, f.y, 40, "#ff9a3c", { speed: 9, up: 7, size: 0.24 }); view.fx.shake(0.55 * near); tone("boom", near); break;
+    case "burn": view.fx.burst(f.x, 0.3, f.y, 9, LAVA.hot, { speed: 2, up: 5, size: 0.14 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) view.fx.shake(0.2); break;
+    case "quake":
+      view.fx.shake(1); tone("quake", 1); hud.announce("Earthquake!", "New tunnels have opened");
+      if (known) for (const i of f.at) view.fx.burst(i % known.w + 0.5, 0.6, Math.floor(i / known.w) + 0.5, 8, "#9a8a78", { speed: 2.5, up: 5, size: 0.3, life: 0.9 });
+      break;
+    case "vein": hud.vein = { i: f.i, until: performance.now() + 12000 }; tone("vein", 0.8); hud.announce("Gems!", "A new vein has appeared. Look at your map"); break;
     case "ko": view.fx.burst(f.x, 0.5, f.y, 26, colorOf(state.players.get(f.id)), { speed: 5, up: 6, size: 0.2 }); tone("ko", 0.8 * near); break;
     case "alarm": tone("alarm", f.team === self()?.team ? 0.8 : 0.3); break;
     case "core": view.fx.shake(0.8); tone("core", 1); break;
@@ -123,7 +130,7 @@ startSound(initTones);
 /** What a mountain may look like. Every round digs a new one. */
 const teamsNow = () => Math.floor((content!.modes[state.mode] ?? Object.values(content!.modes)[0]).teams);
 const levelMap = (l: LevelDef, c: Content): SVGSVGElement => drawing(JSON.stringify([l, c.blocks, teamsNow()]), () => {
-  const cave = buildCave(l, rngFrom(3), teamsNow()), color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.WALL ? "#c9cfda" : k === CELL.FLOOR ? "#a08468" : k === CELL.IRON || k === CELL.GEM || k === CELL.STONE || k === CELL.WOOD ? c.blocks[BLOCKS[k]].blockColor : "");
+  const cave = buildCave(l, rngFrom(3), teamsNow()), color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.WALL ? "#c9cfda" : k === CELL.FLOOR ? "#a08468" : k === CELL.HAZARD ? LAVA.map : k === CELL.IRON || k === CELL.GEM || k === CELL.STONE || k === CELL.WOOD ? c.blocks[BLOCKS[k]].blockColor : "");
   return { viewBox: `0 0 ${cave.w} ${cave.h}`, svg: `<rect width="${cave.w}" height="${cave.h}" fill="${l.floorColor}"/>` + [...cave.cells].map((k, i) => (color(k) ? `<rect x="${i % cave.w}" y="${Math.floor(i / cave.w)}" width="1.05" height="1.05" fill="${color(k)}"/>` : "")).join("") };
 });
 const help = new Help("breach");
@@ -134,6 +141,7 @@ const CHOICES: Choice[] = [
   { title: "Clans", note: () => (teamsNow() > 2 ? "Everybody gets a corner of the mountain." : "Each clan gets half of the mountain."), now: teamsNow, options: [["2", 2], ["3", 3], ["4", 4]], set: (value) => room.send("content", { op: "set", group: "modes", id: state.mode, key: "teams", value }) },
   { title: "Materials", note: () => (content!.world.main.materials === "shared" ? "One pile for the whole clan." : "What you dig up is yours."), now: () => content!.world.main.materials, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("materials") },
   { title: "Gear", note: () => (content!.world.main.gear === "shared" ? "Forge something, and your whole clan gets it. It costs more in a bigger clan." : "What you forge is only for you."), now: () => content!.world.main.gear, options: [["Shared", "shared"], ["Personal", "personal"]], set: main("gear") },
+  { title: "Surprises", note: () => ({ both: "Before the wall falls, the ground may shake and gems may appear. The same for every clan.", quake: "Earthquakes open new tunnels before the wall falls.", vein: "Gem veins appear before the wall falls.", off: "Nothing happens before the wall falls." })[content!.world.main.events], now: () => content!.world.main.events, options: [["Both", "both"], ["Earthquakes", "quake"], ["Gem veins", "vein"], ["Off", "off"]], set: main("events") },
 ];
 const choices = CHOICES.map((c) => ({ c, note: el("p", { className: "note" }), buttons: c.options.map(([label, v]) => el("button", { onclick: () => c.set(v) }, label)) }));
 function showChoices(may: boolean): void {
@@ -157,6 +165,7 @@ const world: MoveWorld = {
   get rules() { return content!.world.main; },
   get frozen() { return state.phase === "countdown" || state.phase === "lobby"; },
   solid: (x, y) => !passable(cellAt(x, y), self().team),
+  hazard: (x, y) => cellAt(x, y) === CELL.HAZARD,
 };
 let mine: any = null, asked = 0, lastAct = 0, ticked = 0;
 function pos(p: Player): { x: number; y: number; aim: number } {
@@ -202,7 +211,7 @@ function frame(now: number): void {
   aimAt = view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
-  view.setGhost(building && on ? { ...c, ok: cellAt(c.x, c.y) === CELL.FLOOR && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null);
+  view.setGhost(building && on ? { ...c, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null);
   view.update(state, me, pos, dt, at, lobby || now < peek || (!p.alive && !(state.cores[p.team] > 0)), sees);
   if (!lobby || menu.visible) hud.update(state, content!, me, known, view, pos, building, atForge(), sees, now);
   // The last seconds before the wall falls

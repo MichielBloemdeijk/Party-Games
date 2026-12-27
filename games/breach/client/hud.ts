@@ -5,6 +5,7 @@ import { CELL, teamOf } from "../cave.ts";
 import { offer, pileOf } from "../forge.ts";
 import { type BreachState, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind, type Material } from "../spec.ts";
+import { LAVA } from "./hazard.ts";
 import type { BreachView, Known } from "./view.ts";
 
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -53,7 +54,7 @@ export class BreachHud {
       : state.phase === "results" ? [state.winner, ""]
       : alone ? (state.cores[self.team] > 0 ? [`Back in ${Math.max(1, Math.ceil(self.back))}`, "Your core is still standing"] : ["You are out", "No more coming back. Cheer for your clan"])
       : playing && wall > 0 && wall <= 10 ? [String(Math.ceil(wall)), "The wall is about to fall"]
-      : playing && cave <= 0 && cave > -4 ? ["Last stand!", "Everybody is back, and all cores are out"] : ["", ""];
+      : playing && cave <= 0 && cave > -4 ? ["Last stand!", "Everybody is back, and all cores are out"] : now < this.newsUntil ? this.news : ["", ""];
     this.once("banner", [big, small], () => $("banner").replaceChildren(big, el("small", {}, small)));
 
     const rows = [...state.players.values()].filter((p) => p.inGame).sort((a, b) => a.team - b.team || b.kos - a.kos);
@@ -110,8 +111,9 @@ export class BreachHud {
   private drawSmall(state: BreachState, content: Content, known: Known, self: Player, sees: (x: number, y: number) => boolean): void {
     const { w, h, cells } = known, P = 4, c = this.small, g = c.getContext("2d")!;
     if (c.width !== w * P) { c.width = w * P; c.height = h * P; }
-    const level = content.levels[state.level] ?? Object.values(content.levels)[0], colors: Record<number, string> = { [CELL.FLOOR]: "#a08468", [CELL.DIRT]: level.floorColor, [CELL.STONE]: "#6d717c", [CELL.WOOD]: content.blocks.wood.blockColor, [CELL.IRON]: "#ffa66e", [CELL.GEM]: content.blocks.gem.blockColor, [CELL.CHEST]: content.blocks.chest.blockColor, [CELL.WALL]: "#c9cfda", [CELL.BEDROCK]: "#1d1816", [CELL.UNKNOWN]: "#0d0a09" };
+    const level = content.levels[state.level] ?? Object.values(content.levels)[0], colors: Record<number, string> = { [CELL.FLOOR]: "#a08468", [CELL.DIRT]: level.floorColor, [CELL.STONE]: "#6d717c", [CELL.WOOD]: content.blocks.wood.blockColor, [CELL.IRON]: "#ffa66e", [CELL.GEM]: content.blocks.gem.blockColor, [CELL.CHEST]: content.blocks.chest.blockColor, [CELL.WALL]: "#c9cfda", [CELL.BEDROCK]: "#1d1816", [CELL.UNKNOWN]: "#0d0a09", [CELL.HAZARD]: LAVA.map };
     cells.forEach((k, i) => { g.fillStyle = teamOf(k) ? TEAM_COLORS[teamOf(k)] : colors[k]; g.fillRect(i % w * P, Math.floor(i / w) * P, P, P); });
+    this.mark(g, w, P);
     if (state.safe < 1) { g.strokeStyle = "#ff4b30"; g.lineWidth = 2; g.strokeRect(w * P / 2 * (1 - state.safe), h * P / 2 * (1 - state.safe), w * P * state.safe, h * P * state.safe); }
     for (const p of state.players.values()) {
       if (!p.alive || !p.inGame || (p.team !== self.team && !sees(p.x, p.y))) continue;
@@ -120,6 +122,17 @@ export class BreachHud {
     }
   }
 
+  private news = ["", ""];
+  private newsUntil = 0;
+  announce(big: string, small: string): void { this.news = [big, small]; this.newsUntil = performance.now() + 4000; }
+  /** Where a vein just appeared, for the small map. */
+  vein: { i: number; until: number } | null = null;
+  private mark(g: CanvasRenderingContext2D, w: number, P: number): void {
+    const v = this.vein, now = performance.now();
+    if (!v || now > v.until) return;
+    g.strokeStyle = "#fff"; g.lineWidth = 3;
+    g.beginPath(); g.arc((v.i % w + 0.5) * P, (Math.floor(v.i / w) + 0.5) * P, 8 + now / 60 % 14, 0, 7); g.stroke();
+  }
   float(view: BreachView, x: number, y: number, text: string, color: string): void {
     const at = view.toScreen(x, y, 1), e = el("div", { className: "float" }, text), from = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`;
     e.style.color = color;

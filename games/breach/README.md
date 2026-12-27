@@ -10,10 +10,13 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 - **Your own core** brings you back for as long as it stands. After that, dead is dead.
 - **A bit of spying**: you hear them dig right behind the wall, and a peek shows their side for a moment.
 - **The last stand**: after a while everybody comes back one last time, all cores go out, and the cave comes down from the outside to the middle. So every round ends with a fight.
+- **Four mountains**: The Old Mountain, Lava Mountain, The Great Cavern (a large open middle, so more bows) and The Honeycomb (many small caves with thin walls). Each works for 2, 3 and 4 clans.
+- **Lava** burns and slows you down. Dig around it, dash over it, or put a barricade on it: that is a bridge for everybody, until a bomb hits it. Whoever knocks you in gets the knockout.
+- **Surprises** before the wall falls: an earthquake opens tunnels, and a gem vein appears and flashes on the map. The same for every clan, at another moment every round. The host can turn them off.
 - **Bots** play with the same controls, only know what their clan knows, and don't spend what people in their clan still need.
 
 ## Where things are
 
-Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `cave.ts` digs a new mountain every round, the same for every clan. `forge.ts` says who pays and what it costs. `client/` has the view, screen, sounds and rules text.
+Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those: `cave.ts` digs a new mountain every round, the same for every clan. What makes a mountain special are settings of its level (`honeycomb`, `cavern`, `streams`, `pools`), so you can mix them in the console. In the code lava is a `HAZARD`, and its look is in `client/hazard.ts`. `events.ts` has the surprises. `forge.ts` says who pays and what it costs. `client/` has the view, screen, sounds and rules text.
 
 The server keeps the real map and sends every clan only the part it can see (`seen` in `sim.ts`), so nothing about the other side's rock and buildings is in the browser. The positions of players are synced to everybody, and only hidden on the screen.

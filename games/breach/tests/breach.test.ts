@@ -245,3 +245,15 @@ test("the rules and sounds are complete", () => {
   expect(JSON.stringify(rulesOf(sim.content, sim.state))).not.toMatch(/undefined|NaN/);
   for (const [name, t] of Object.entries(TONES)) { const s = render(t, 8000); expect(s.every((v) => Number.isFinite(v) && Math.abs(v) <= 1), name).toBe(true); expect(Math.max(...s), name).toBeGreaterThan(0.02); }
 });
+
+test("a clan of twelve has a place for everybody", () => {
+  const sim = new BreachSim({ rng: rngFrom(2) });
+  sim.setBots(0); sim.toLobby();
+  for (let i = 0; i < 12; i++) { sim.addPlayer(`p${i}`, `P${i}`); sim.setProfile(`p${i}`, { team: 1 }); }
+  sim.startMatch();
+  const all = [...sim.state.players.values()];
+  for (const [i, p] of all.entries()) {
+    expect(sim.at(p.x, p.y)).toBe(CELL.FLOOR);
+    for (const q of all.slice(i + 1)) expect(Math.hypot(p.x - q.x, p.y - q.y)).toBeGreaterThan(0.8);
+  }
+});

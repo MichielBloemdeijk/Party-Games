@@ -79,6 +79,9 @@ export type Fx =
   | { k: "clink"; x: number; y: number }
   | { k: "twang"; x: number; y: number }
   | { k: "boom"; x: number; y: number; r: number }
+  | { k: "burn"; id: string; x: number; y: number }
+  | { k: "quake"; at: number[] }
+  | { k: "vein"; i: number }
   | { k: "ko"; id: string; by: string; x: number; y: number }
   | { k: "core"; team: number }
   | { k: "alarm"; team: number }

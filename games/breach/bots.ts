@@ -44,12 +44,21 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
 
   // Follow the path, and dig through whatever is in the way.
   while (b.path.length && Math.hypot(b.path[0] % w + 0.5 - p.x, Math.floor(b.path[0] / w) + 0.5 - p.y) < 0.22) b.path.shift();
-  const next = b.path[0];
+  const next = b.path[0], hot = (x: number, y: number) => known[Math.floor(y) * w + Math.floor(x)] === CELL.HAZARD, inside = hot(p.x, p.y);
+  /** Is there a hazard this close in that direction? */
+  const risky = (dx: number, dy: number, far: number) => { for (let d = 0.3; d <= far; d += 0.3) if (hot(p.x + dx * d, p.y + dy * d)) return true; return false; };
   if (next !== undefined && b.rest <= 0) {
     const dx = next % w + 0.5 - p.x, dy = Math.floor(next / w) + 0.5 - p.y, d = Math.hypot(dx, dy);
     cmd.aim = Math.atan2(dy, dx);
     if (!passable(known[next], p.team)) { cmd.use = true; if (d > 1.02) { cmd.mx = dx / d; cmd.my = dy / d; } }
     else { cmd.mx = dx / d; cmd.my = dy / d; }
+    // Over a hazard they build a bridge, or else they wait until they can dash.
+    if (known[next] === CELL.HAZARD && !inside) {
+      const x = next % w + 0.5, y = Math.floor(next / w) + 0.5;
+      if (!b.act && !sim.whyNot(p, "barricade", x, y)) { b.act = KINDS.indexOf("barricade") + 1; b.aim = cmd.aim; b.dist = d; }
+      else if (p.dashCd <= 0) cmd.dash = true;
+      if (!cmd.dash) cmd.mx = cmd.my = 0;
+    }
   }
 
   const foe = sim.state.players.get(b.foe);
@@ -62,9 +71,10 @@ export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: nu
       cmd.use = d < sim.rules.swingReach + 0.2;
       cmd.shoot = d > 1.4;
       if (d < 1) { cmd.mx = cmd.my = 0; }
+      else if (!inside && risky(dx / d, dy / d, Math.min(d, 1.2))) { /* Keep to the path. */ }
       else if (!far || !b.path.length) { cmd.mx = dx / d; cmd.my = dy / d; }
     }
-    if (!busy && d > 2 && d < 3.5 && b.miss > 0) cmd.dash = true;
+    if (!busy && d > 2 && d < 3.5 && b.miss > 0 && !risky(cmd.mx, cmd.my, 2.4)) cmd.dash = true;
   }
   // Bombs are for turrets and the core.
   if (open && p.bombs) {
@@ -160,6 +170,9 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   // Dig for what the next wish needs.
   if (b.path.length && !passable(known[b.path.at(-1)!], p.team)) return;
   if (sim.rng() < sim.bot.idle * 0.4) b.rest = 0.5 + sim.rng() * 1.5;
+  // A new vein is worth a longer way.
+  const lure = sim.bare.size ? best((i) => (known[i] === CELL.GEM && sim.bare.has(i) ? 1 : 0)) : -1;
+  if (lure >= 0 && cost[lure] < 60) return go(lure);
   const g = wish && next(wish), need = MATERIALS.map((_, n) => Math.max(0.35, Math.min(3, ((g?.cost[n] ?? 0) - pile[n]) / 4 + 0.6)));
   const ore = best((i) => { const block = sim.content.blocks[BLOCKS[known[i]] ?? ""]; return block ? MATERIALS.reduce((sum, m, n) => sum + block[m] * need[n], 0) * (0.8 + sim.rng() * 0.4) : 0; });
   if (ore >= 0 && cost[ore] < 9) return go(ore);
@@ -177,6 +190,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
 function reachable(sim: BreachSim, p: Player, known: Uint8Array): { cost: Float64Array; from: Int32Array } {
   const { w } = sim.cave, n = known.length, cost = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), dig = sim.rules.swingTime * sim.rules.speed / Math.max(0.1, sim.power("pick", p.pick));
   const price = (c: number): number => {
+    if (c === CELL.HAZARD) return 10;
     if (passable(c, p.team)) return isBuilt(c, "spikes") && teamOf(c) !== p.team ? 5 : 1;
     if (c === CELL.WALL || c === CELL.BEDROCK || c === CELL.UNKNOWN || isBuilt(c, "forge") || (isBuilt(c, "core") && teamOf(c) === p.team)) return Infinity;
     return 1 + dig * (sim.content.blocks[BLOCKS[c] ?? ""]?.health ?? 10);

@@ -5,6 +5,7 @@ import { Effects } from "../../../core/client/effects.ts";
 import { BLOCKS, CELL, isBuilt, teamOf } from "../cave.ts";
 import type { BreachState, Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
+import { Hazard, bridge } from "./hazard.ts";
 
 const box = new THREE.BoxGeometry(1, 1, 1), ball = new THREE.SphereGeometry(1, 16, 12), can = new THREE.CylinderGeometry(1, 1, 1, 12), cone = new THREE.ConeGeometry(1, 1, 8), gemShape = new THREE.OctahedronGeometry(1);
 /** Lies along z, so that the sawn end faces the camera. */
@@ -128,6 +129,7 @@ export class BreachView {
   private bits: THREE.InstancedMesh | null = null;
   private logs: THREE.InstancedMesh | null = null;
   private floor: THREE.Mesh | null = null;
+  private hazard = new Hazard();
   private things = new Map<number, { c: number; obj: THREE.Group }>();
   private dwarfs = new Map<string, { look: string; body: Dwarf }>();
   private flying = new Map<string, Flying>();
@@ -153,6 +155,7 @@ export class BreachView {
     this.sun.shadow.bias = -0.0008;
     this.scene.add(new THREE.HemisphereLight("#eef0ff", "#5a4a46", 1.35), this.sun, this.sun.target, this.lamp);
     this.fx = new Effects(this.scene);
+    this.scene.add(this.hazard.obj);
     this.ghost = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }));
     this.ghost.visible = false;
     this.scene.add(this.ghost);
@@ -207,7 +210,8 @@ export class BreachView {
     this.stale = false;
     const { w, h, cells } = this.known!, { level, content } = this.rocks!, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), c = new THREE.Color();
     this.layFloor(level, w, h);
-    const open = (i: number) => cells[i] === CELL.FLOOR || (cells[i] >= 16 && cells[i] < CELL.UNKNOWN);
+    this.hazard.set(this.known!);
+    const open = (i: number) => cells[i] === CELL.FLOOR || cells[i] === CELL.HAZARD || (cells[i] >= 16 && cells[i] < CELL.UNKNOWN);
     let bit = 0, logs = 0;
     for (let i = 0; i < cells.length; i++) {
       const k = cells[i], x = i % w, y = Math.floor(i / w);
@@ -252,7 +256,8 @@ export class BreachView {
     if (isBuilt(k, "barricade")) {
       for (let n = 0; n < 4; n++) mesh(g, box, n % 2 ? "#8a5c33" : "#9c6a3c", [-0.36 + n * 0.24, 0.34 + some(i + n) * 0.06, 0], [0.2, 0.7, 0.8]);
       mesh(g, box, color, [0, 0.74, 0], [1, 0.07, 0.16]);
-    } else if (isBuilt(k, "spikes")) {
+    } else if (isBuilt(k, "bridge")) bridge(g, color, cells, i, w);
+    else if (isBuilt(k, "spikes")) {
       mesh(g, box, color, [0, 0.02, 0], [0.9, 0.03, 0.9]);
       for (let n = 0; n < 9; n++) mesh(g, cone, "#c3ccd8", [-0.3 + (n % 3) * 0.3, 0.16, -0.3 + Math.floor(n / 3) * 0.3], [0.07, 0.3, 0.07], { metalness: 0.5, roughness: 0.35 });
     } else if (isBuilt(k, "turret")) {
@@ -331,6 +336,7 @@ export class BreachView {
     for (const [id, f] of this.flying) if (!state.arrows.has(id) && !state.bombs.has(id)) { trash(f.obj); this.flying.delete(id); }
     for (const t of this.things.values()) { const c = t.obj.getObjectByName("crystal"); if (c) { c.rotation.y = this.now * 0.7; c.position.y = 0.95 + Math.sin(this.now * 2) * 0.06; } }
 
+    this.hazard.update(dt, this.fx, focus);
     // The part of the cave that is coming down
     const a = state.safe, bad = a < 1, x0 = w / 2 * (1 - a), x1 = w - x0, y0 = h / 2 * (1 - a), y1 = h - y0;
     ([[x0 / 2, h / 2, x0, h], [(x1 + w) / 2, h / 2, w - x1, h], [w / 2, y0 / 2, x1 - x0, y0], [w / 2, (y1 + h) / 2, x1 - x0, h - y1]] as const).forEach(([x, y, sx, sy], i) => {
