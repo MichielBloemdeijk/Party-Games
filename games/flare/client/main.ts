@@ -7,15 +7,16 @@ import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
 import { LAND, SIZE, buildGalaxy, distance } from "../map.ts";
-import { BUILD, BUILDABLES, costOf, friends, isShip, powerCache, powered, reach, sites, type Buildable, type Cells, type Order, type World } from "../rules.ts";
+import { BUILD, BUILDABLES, costOf, covered, friends, isShip, powerCache, powered, reach, sites, type Buildable, type Cells, type Order, type World } from "../rules.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
+import { STYLES, isStyle, type Style } from "./art.ts";
 import { MARK } from "./board.ts";
 import { FlareHud } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
 import { FlareView, type Seen } from "./view.ts";
 import { drawing } from "../../../core/client/drawing.ts";
-import { toast } from "../../../core/client/dom.ts";
+import { el, toast } from "../../../core/client/dom.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -187,6 +188,7 @@ addEventListener("keydown", (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || e.ctrlKey && e.code !== "KeyZ" || e.metaKey) return;
   if (e.code === "KeyT") admin.toggle();
   if (e.code === "Escape") { if (!menu.open && (chosen || selected >= 0)) clear(); else menu.open = !menu.open; }
+  if (e.code === "KeyV") setStyle(style === "clear" ? "galaxy" : "clear");
   if (e.code === "KeyH") hud.toggleHelp();
   if (menu.visible) return;
   if (e.code === "KeyX") clear();
@@ -205,9 +207,20 @@ const hud = new FlareHud({ menu: () => { menu.open = true; }, undo, end, next: n
   const o = state.seats.indexOf(id) + 1;
   for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] & BUILD.CORE) return view.focus(i);
 } });
+const looks = (Object.keys(STYLES) as Style[]).map((s) => el("button", { title: "Changes how the game looks, only for you (V)", onclick: () => setStyle(s) }, STYLES[s]));
+let style: Style = "galaxy";
+function setStyle(next: Style, keep = true): void {
+  style = next;
+  if (keep) save("flare-style", next);
+  view.setStyle(next);
+  looks.forEach((b, n) => b.classList.toggle("on", Object.keys(STYLES)[n] === next));
+  dirty = true;
+}
+const wish = saved("flare-style");
+setStyle(isStyle(wish) ? wish : "galaxy", false);
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(), style: () => {},
-}, { game: "flare", points: "percent of all systems", classes: "Faction", styles: ["modern"], map: levelMap as (l: never) => SVGSVGElement });
+}, { game: "flare", points: "percent of all systems", classes: "Faction", styles: ["modern"], extra: [el("h2", {}, "Look"), el("div", { className: "style" }, ...looks)], map: levelMap as (l: never) => SVGSVGElement });
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);
@@ -242,6 +255,9 @@ function frame(now: number): void {
       const to = chosen ? sites(w, o, chosen, power).keys() : selected >= 0 ? reach(w, selected, power).keys() : [];
       for (const i of to) marks.set(i, v.owners[i] && !friends(w, o, v.owners[i]) ? MARK.ATTACK : chosen ? MARK.BUILD : MARK.MOVE);
     }
+    // Which systems a shield or fortress protects, or would protect here. A finger cannot point, but sees it after placing one.
+    const wall = chosen === "shield" || chosen === "fort";
+    if (over >= 0 && (wall && marks.has(over) || (wall || !chosen && selected < 0) && v.builds[over] & (BUILD.SHIELD | BUILD.FORT))) for (const i of covered(w, over)) marks.set(i, MARK.COVER);
     for (let i = 0; i < SIZE; i++) {
       if (v.owners[i] && !power(v.owners[i]).has(i)) dead.add(i);
       if (v.owners[i] !== state.owners[i]) planned.add(i);
@@ -267,4 +283,4 @@ function menuContent(c: Content): MenuContent {
 }
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { flare: { room, state, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan } });
+Object.assign(window, { flare: { room, state, view, menu, setStyle, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan } });

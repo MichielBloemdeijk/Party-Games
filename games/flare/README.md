@@ -4,7 +4,12 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 
 ## Playing
 
-The rules are under How to play (H) in the game. Click a fleet and then a marked system. 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, T console, Esc menu. Drag to move the view and scroll or pinch to zoom.
+The rules are under How to play (H) in the game. Click a fleet and then a marked system. 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, V another look, T console, Esc menu. Drag to move the view and scroll or pinch to zoom.
+
+There are two looks. Everybody picks their own in the menu, and they show the same things:
+
+- **Galaxy**: glowing stars, traffic on the lanes, and planets that circle around.
+- **Clear**: a quiet background, solid colours for the empires, larger fleets and improvements that stay in place. White marks below a fleet count its strength. They turn grey when it has moved, and the ring of a fleet that can still move glows.
 
 **Phones and tablets.** Tap a fleet and then a marked system. Drag with one finger to move the view, pinch to zoom, and tap an empty place to cancel. Next fleet and Whole galaxy have their own buttons, and tapping something to build tells what it does.
 
@@ -39,7 +44,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `bots.ts`, `minds.ts` | How bots choose their orders, and the numbers that decide what they care about |
 | `foresight.ts` | How Expert bots compare plans by guessing what their neighbours do |
 | `training/` | Bots playing each other without a screen, for [ratings and training](#training-the-bots) |
-| `client/` | Models (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |
+| `client/` | Models and the two looks (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |
 
 ## Training the bots
 

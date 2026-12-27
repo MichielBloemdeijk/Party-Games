@@ -58,6 +58,10 @@ there.each(allGames)("%s opens, starts a match and draws it without errors", asy
   await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
   await page.waitForTimeout(2000);
   await page.screenshot({ path: `test-results/${id}-match.png` });
+  // Another look or camera, in the games that have one.
+  await page.keyboard.press("v");
+  await page.waitForTimeout(1000);
+  await page.screenshot({ path: `test-results/${id}-other.png` });
   expect(errors).toEqual([]);
   await device.close();
 }, 120_000);

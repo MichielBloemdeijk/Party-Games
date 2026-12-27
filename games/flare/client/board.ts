@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { AROUND, SIZE, isOpen, wedgeOf } from "../map.ts";
-import { clock } from "./art.ts";
+import { SEEN, calm, clock } from "./art.ts";
 
-export const MARK = { NONE: 0, MOVE: 1, ATTACK: 2, BUILD: 3 } as const;
+export const MARK = { NONE: 0, MOVE: 1, ATTACK: 2, BUILD: 3, COVER: 4 } as const;
 export interface Paint { color: (owner: number) => THREE.Color; dead: Set<number>; marks: Map<number, number>; planned: Set<number>; hover: number; selected: number; warn: number; lit: number }
 
 /** All sectors in one draw call. Borders, warnings and highlights are drawn by the shader. */
@@ -21,10 +21,10 @@ export class BoardMesh {
     for (const [k, a] of [["iPos", this.pos], ["iCol", this.col], ["iInfo", this.info]] as const) { a.setUsage(THREE.DynamicDrawUsage); geo.setAttribute(k, a); }
     this.geo = geo;
     this.obj = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t: clock },
+      transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { t: clock, calm },
       vertexShader: `attribute vec2 iPos; attribute vec3 iCol; attribute vec4 iInfo; varying vec2 p, at; varying vec3 col; varying vec4 info;
         void main() { p = position.xz; at = iPos; col = iCol; info = iInfo; gl_Position = projectionMatrix * viewMatrix * vec4(position.x + iPos.x, position.y, position.z + iPos.y, 1.); }`,
-      fragmentShader: `varying vec2 p, at; varying vec3 col; varying vec4 info; uniform float t;
+      fragmentShader: `varying vec2 p, at; varying vec3 col; varying vec4 info; uniform float t, calm; ${SEEN}
         void main() {
           int edges = int(info.x + .5), mark = int(info.z + .5), flags = int(info.w + .5);
           bool owned = (flags & 32) > 0, dead = (flags & 1) > 0;
@@ -37,13 +37,33 @@ export class BoardMesh {
           float r = length(p), alpha = owned ? .5 : .16;
           vec3 c = owned ? col * .13 * (.55 + r * .6) : vec3(.01, .014, .03);
           c += (owned ? col * .1 : vec3(.05, .065, .1)) * rim;
+          if (calm > .5) {
+            // Solid colours: whose it is, is what you look for first.
+            vec3 k = seen(col), m = mark == 2 ? vec3(1., .33, .28) : mark == 3 ? vec3(.4, 1., .6) : mark == 4 ? vec3(.8, .95, 1.) : vec3(.45, .8, 1.);
+            c = owned ? k * (.29 + .05 * r) + .015 : vec3(.065, .08, .125);
+            c = mix(c, owned ? k * .5 : vec3(.15, .18, .26), rim * .8);
+            if (dead) { float s = step(.5, fract((p.x + p.y) * 2.5 + t * .15)); c *= .45 + .4 * s; line *= .6 + .3 * sin(t * 6.); }
+            if ((flags & 64) > 0) c += k * .16 * smoothstep(.3, .7, sin((p.x - p.y) * 7. - t * 3.) * .5 + .5);
+            if ((flags & 2) > 0) c += vec3(.5, .2, .05) * (.25 + .5 * smoothstep(.35, .65, sin(length(at + p) * 2.6 - t * 3.) * .5 + .5));
+            if ((flags & 4) > 0) c += vec3(.3, .22, .08);
+            c = mix(c, k * .95 + .05, line);
+            if (mark > 0) {
+              // Flying through your own space is not worth much attention. Everything else you can do here is.
+              float weak = mark == 1 && owned ? .3 : 1., pulse = .8 + .2 * sin(t * 4.), d = 1. - max(max(abs(p.x), abs(p.x * .5 + p.y * .8660254)), abs(p.x * .5 - p.y * .8660254));
+              c = mix(c, m, weak * pulse * (.32 + .68 * smoothstep(.055, .03, abs(d - .2))));
+            }
+            if ((flags & 8) > 0) c += .07 + .2 * rim;
+            if ((flags & 16) > 0) c = mix(c, vec3(1., .95, .75), rim * .95 + .08);
+            gl_FragColor = show(c, owned || mark > 0 ? .94 : .8);
+            return;
+          }
           if (dead) { float s = step(.5, fract((p.x + p.y) * 2.5 + t * .15)); c = mix(vec3(dot(c, vec3(.33))), c, .4) * (.5 + .5 * s); line *= .55 + .35 * sin(t * 6.); halo *= .3; }
           c += col * (line * .85 + halo * .16);
           if ((flags & 64) > 0) { float s = smoothstep(.3, .7, sin((p.x - p.y) * 7. - t * 3.) * .5 + .5); c += col * .22 * s; }
           vec2 w = at + p;
           if ((flags & 2) > 0) { float s = smoothstep(.35, .65, sin(length(w) * 2.6 - t * 3.) * .5 + .5); c += vec3(1., .34, .06) * (.05 + .13 * s); }
           if ((flags & 4) > 0) c += vec3(1., .7, .25) * (.09 + .05 * sin(length(w) * 1.5 - t * 2.));
-          if (mark > 0) { vec3 m = mark == 1 ? vec3(.35, .75, 1.) : mark == 2 ? vec3(1., .3, .25) : vec3(.4, 1., .6); float pulse = .75 + .25 * sin(t * 4.);
+          if (mark > 0) { vec3 m = mark == 1 ? vec3(.35, .75, 1.) : mark == 2 ? vec3(1., .3, .25) : mark == 4 ? vec3(.75, .95, 1.) : vec3(.4, 1., .6); float pulse = .75 + .25 * sin(t * 4.);
             c += m * (.1 * pulse + smoothstep(.09, .0, abs(r - .56)) * .6 * pulse); }
           if ((flags & 8) > 0) c += vec3(.16, .18, .24) + vec3(.4) * rim;
           if ((flags & 16) > 0) c += vec3(1., .9, .6) * (rim * .9 + .12);

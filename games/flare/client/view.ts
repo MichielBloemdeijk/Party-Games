@@ -9,15 +9,15 @@ import { LAND, SIZE, isOpen } from "../map.ts";
 import { BUILD, isStorm, type Cells } from "../rules.ts";
 import type { FlareState, Fx } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { clock, makeHole, makeShip, makeSky, makeSpiral, makeStorm, makeWreck, softDot } from "./art.ts";
+import { calm, clock, makeBase, makeHole, makeShip, makeSky, makeSpiral, makeStorm, makeWreck, setBase, softDot, type Style } from "./art.ts";
 import { BoardMesh, type Paint } from "./board.ts";
 import { Systems } from "./systems.ts";
 
-interface ShipModel { obj: THREE.Group; key: string; at: number; x: number; z: number; fromX: number; fromZ: number; t: number; face: number; born: number }
+interface ShipModel { obj: THREE.Group; size: number; base: THREE.Mesh | null; color: THREE.Color; key: string; at: number; x: number; z: number; fromX: number; fromZ: number; t: number; face: number; born: number }
 /** The galaxy as you see it: what everybody knows, or your own plan. */
 export interface Seen { owners: Cells; ships: Cells; done: Cells; builds: Cells; wrecks: Cells }
 interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; c: THREE.Color }
-const MAX_SPARKS = 700;
+const MAX_SPARKS = 700, RING = new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2);
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 export class FlareView {
@@ -36,6 +36,7 @@ export class FlareView {
   private skyKey = "";
   private ships = new Map<number, ShipModel>();
   private wrecks = new Map<number, THREE.Object3D>();
+  private rings: { mesh: THREE.Mesh; at: number; size: number }[] = [];
   private jumps: { from: number; to: number; at: number }[] = [];
   private sparks: Spark[] = [];
   private dots: THREE.Points;
@@ -81,6 +82,31 @@ export class FlareView {
     this.scene.add(this.dots, this.wave);
     this.resize();
     addEventListener("resize", () => this.resize());
+  }
+
+  /** Changes the look. Call update() afterwards. */
+  setStyle(style: Style): void {
+    calm.value = style === "clear" ? 1 : 0;
+    for (const m of this.ships.values()) this.drop(m);
+    this.ships.clear();
+    this.systems.restyle();
+    this.dim();
+  }
+  /** The scenery steps back in the clear style. */
+  private dim(): void {
+    const quiet = calm.value > 0;
+    this.scene.backgroundIntensity = quiet ? 0.22 : 1;
+    if (this.spiral) (this.spiral.mesh.material as THREE.MeshBasicMaterial).color.setScalar(quiet ? 0.055 : 0.254);
+    this.starLight.intensity = quiet ? 25 : 90;
+  }
+  private drop(m: ShipModel): void { this.scene.remove(m.obj); if (m.base) { this.scene.remove(m.base); (m.base.material as THREE.Material).dispose(); } }
+  /** A ring that spreads over a system, to show that something happened there. */
+  private ripple(i: number, c: THREE.Color, size = 1): void {
+    if (i < 0) return;
+    const mesh = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    mesh.position.set(TILES[i].x, 0.25, TILES[i].y);
+    this.scene.add(mesh);
+    this.rings.push({ mesh, at: performance.now(), size });
   }
 
   private resize(): void {
@@ -136,14 +162,14 @@ export class FlareView {
     const now = performance.now(), hit = (at: number, c: THREE.Color, n: number, power: number) => this.burst(TILES[at].x, 0.5, TILES[at].y, c, n, power);
     const shake = (v: number) => { this.shake = Math.max(this.shake, v * content.view.main.shake); };
     if (f.k === "move") this.jumps.push({ from: f.from, to: f.to, at: now });
-    if (f.k === "take") { hit(f.at, color(f.by), 10, 2.5); if (f.lost) { hit(f.at, new THREE.Color("#ffb060"), 24 + f.lost * 14, 3 + f.lost); shake(0.1 + f.lost * 0.06); } }
-    if (f.k === "place") hit(f.at, color(f.by), 16, 2);
-    if (f.k === "clash") { hit(f.at, new THREE.Color("#fff2c0"), 45, 4); shake(0.25); }
+    if (f.k === "take") { this.ripple(f.at, color(f.by)); hit(f.at, color(f.by), 10, 2.5); if (f.lost) { hit(f.at, new THREE.Color("#ffb060"), 24 + f.lost * 14, 3 + f.lost); shake(0.1 + f.lost * 0.06); } }
+    if (f.k === "place") { this.ripple(f.at, color(f.by), 0.8); hit(f.at, color(f.by), 16, 2); }
+    if (f.k === "clash") { this.ripple(f.at, new THREE.Color("#fff2c0"), 1.5); hit(f.at, new THREE.Color("#fff2c0"), 45, 4); shake(0.25); }
     if (f.k === "bounce") this.jumps.push({ from: f.from, to: f.to, at: now });
     if (f.k === "end") { hit(TILES.findIndex((t) => !t.ring), new THREE.Color("#ffffff"), 300, 22); shake(1); }
     if (f.k === "wreck") hit(f.at, new THREE.Color("#ff8040"), 26, 3.5);
     if (f.k === "salvage") hit(f.at, new THREE.Color("#8dffb0"), 18, 2);
-    if (f.k === "fall") { hit(f.at, new THREE.Color("#ffffff"), 150, 10); hit(f.at, new THREE.Color("#ff7a30"), 120, 6); shake(0.9); }
+    if (f.k === "fall") { this.ripple(f.at, new THREE.Color("#ff9a50"), 3.5); hit(f.at, new THREE.Color("#ffffff"), 150, 10); hit(f.at, new THREE.Color("#ff7a30"), 120, 6); shake(0.9); }
     if (f.k === "flare") { this.waveAt = now; this.wave.rotation.y = (-f.dir * Math.PI) / 3; shake(0.6); }
   }
   private burst(x: number, y: number, z: number, c: THREE.Color, n: number, power: number): void {
@@ -184,6 +210,7 @@ export class FlareView {
     this.systems.setGalaxy(land);
     this.starLight.color.set(level.holeColor);
     (this.wave.material as THREE.ShaderMaterial).uniforms.c.value.set(level.holeColor);
+    this.dim();
     this.overview();
   }
 
@@ -203,7 +230,7 @@ export class FlareView {
       const key = s.ships[i] + hex(s.owners[i]), j = this.jumps.findLast((x) => x.to === i), t = TILES[i], from = j ? old.get(j.from) : undefined;
       let m = old.get(i);
       if (from && !(s.ships[j!.from] && from.key === s.ships[j!.from] + hex(s.owners[j!.from]))) {
-        if (m) this.scene.remove(m.obj);
+        if (m) this.drop(m);
         old.delete(j!.from);
         m = from;
         Object.assign(m, { fromX: m.x, fromZ: m.z, t: 0, face: Math.atan2(t.x - m.x, t.y - m.z), at: i });
@@ -212,7 +239,7 @@ export class FlareView {
       old.delete(i);
       if (!m) {
         const face = Math.atan2(-t.x, -t.y);
-        m = { obj: makeShip(s.ships[i], hex(s.owners[i])), key, at: i, x: t.x, z: t.y, fromX: t.x, fromZ: t.y, t: 1, face, born: now };
+        m = { base: null, size: 1, color: paint.color(s.owners[i]), obj: makeShip(s.ships[i], hex(s.owners[i])), key, at: i, x: t.x, z: t.y, fromX: t.x, fromZ: t.y, t: 1, face, born: now };
         m.obj.rotation.y = face;
         this.scene.add(m.obj);
       } else if (m.key !== key) {
@@ -221,12 +248,21 @@ export class FlareView {
         m.obj = makeShip(s.ships[i], hex(s.owners[i]));
         m.obj.rotation.y = turnTo;
         m.key = key;
+        m.color = paint.color(s.owners[i]);
         this.scene.add(m.obj);
       }
       place(i, m);
     }
-    for (const m of old.values()) this.scene.remove(m.obj);
-    for (const [i, m] of this.ships) m.obj.userData.ready = mine > 0 && s.owners[i] === mine && !s.done[i];
+    for (const m of old.values()) this.drop(m);
+    for (const [i, m] of this.ships) {
+      const yours = mine > 0 && s.owners[i] === mine;
+      // Large in the clear style, but the long ones should not cover their neighbours.
+      m.size = calm.value ? 1.36 - 0.07 * s.ships[i] : 1.12;
+      m.obj.userData.ready = yours && !s.done[i];
+      if (!calm.value) continue;
+      if (!m.base) this.scene.add((m.base = makeBase()));
+      setBase(m.base, hex(s.owners[i]), s.ships[i], yours ? (s.done[i] ? 1 : 2) : 0);
+    }
 
     for (let i = 0; i < SIZE; i++) {
       const w = this.wrecks.get(i), kind = !s.wrecks[i] ? "" : isStorm(s.wrecks[i]) ? "storm" : "wreck";
@@ -251,10 +287,20 @@ export class FlareView {
       const d = Math.atan2(Math.sin(m.face - m.obj.rotation.y), Math.cos(m.face - m.obj.rotation.y));
       m.obj.rotation.y += d * Math.min(1, dt * 14);
       m.obj.rotation.z = -d * 0.5;
-      m.obj.scale.setScalar(1.05 * (0.3 + 0.7 * grow));
-      if (m.t < 1 && m.t > 0 && Math.random() < 0.7) this.burst(m.x, m.obj.position.y, m.z, new THREE.Color("#9cc8ff"), 1, 0.4);
+      m.obj.scale.setScalar(m.size * (0.3 + 0.7 * grow));
+      m.base?.position.set(m.x, 0.06, m.z);
+      const going = m.t < 1, burn = going ? 1.5 : ready ? 0.75 : 0.35;
+      (m.obj.userData.flames as THREE.Object3D[]).forEach((f, n) => f.scale.set(1, 1, burn * (0.85 + 0.15 * Math.sin(T * 40 + m.at + n * 2))));
+      if (going && m.t > 0 && Math.random() < 0.8) { const a = m.obj.rotation.y; this.burst(m.x - Math.sin(a) * 0.6, m.obj.position.y, m.z - Math.cos(a) * 0.6, m.color, 1, 0.25); }
     }
     this.systems.animate(dt);
+    this.rings = this.rings.filter(({ mesh, at, size }) => {
+      const f = (now - at) / 650, mat = mesh.material as THREE.MeshBasicMaterial;
+      if (f >= 1) { this.scene.remove(mesh); mat.dispose(); return false; }
+      mesh.scale.setScalar(size * (0.25 + 0.75 * (1 - (1 - f) ** 3)));
+      mat.opacity = 1 - f;
+      return true;
+    });
     for (const w of this.wrecks.values()) if (w.name === "wreck") w.rotation.y += dt * 0.12;
     if (this.spiral) this.spiral.mesh.rotation.y += dt * 0.006;
     this.hole?.face.quaternion.copy(this.camera.quaternion);
@@ -280,7 +326,7 @@ export class FlareView {
     const j = this.shake * this.shake * 0.5, { x, z, d } = this.look;
     this.camera.position.set(x + (Math.random() - 0.5) * j, d * 0.82 + (Math.random() - 0.5) * j, z + d * 0.6);
     this.camera.lookAt(x, 0, z);
-    if (this.bloom) this.bloom.strength = content.view.main.bloom;
+    if (this.bloom) this.bloom.strength = content.view.main.bloom * (calm.value ? 0.45 : 1);
     if (this.composer && this.quality < 3) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
 }

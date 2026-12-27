@@ -40,7 +40,7 @@ export class FlareHud {
         "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress world covers them. Afterwards those systems earn extra for a round.",
         "After the final round only the largest empire survives."),
       el("p", { className: "finger" }, "Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel."),
-      el("p", { className: "key" }, "Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel."),
+      el("p", { className: "key" }, "Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, V another look, right mouse button or X cancel."),
       el("button", { className: "close", onclick: () => this.toggleHelp() }, "Got it"));
   }
   toggleHelp(on = $("help").hidden): void { $("help").hidden = !on; }
