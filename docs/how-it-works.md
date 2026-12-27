@@ -54,8 +54,9 @@ When somebody wins a match, the game reports who took part, their place, score, 
 
 `games/<id>/achievements.ts` says what people can earn in that game: from something that happens (`on`), from the result of a match (`result`), or by doing it many times in all matches together (`goal`). The rules know nothing about it. The room looks at everything they `emit`, and at what they `note`: things that happened but that nobody may see, or that the screen does not need.
 
-- **Everybody sees it after the round.** Whoever earned something new gets a small popup at once, only on their own screen, and it is stored at that moment. Everything else is stored when the round is over: a round that is stopped gives nothing, and neither does Practice.
-- **Secrets:** an achievement that would tell somebody what they can't know yet has `late: true`. A game where nothing may show during a round has `quiet: true` in `game.ts`.
+- **Everybody sees it after the round.** Whoever earned something new gets a small popup at once, only on their own screen, and it is stored at that moment. Everything else is stored when the round is over.
+- **Stopped rounds and Practice:** what you have to do many times (`goal`) is also saved every 5 seconds and when a round is stopped, so it always counts. Of the rest, only what you got a popup for stays yours.
+- **Secrets:** an achievement that would tell somebody what they can't know yet has `late: true`. A game where nothing may show during a round has `quiet: true` in `game.ts`. There, everything waits until the round is over or stopped, also for somebody who leaves.
 - **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
 - **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
 - **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.

@@ -24,6 +24,8 @@ export const hear = (n: News): void => listeners.get(n.game)?.(n);
 const HOST_GRACE = 8000;
 /** Somebody who loses the connection during a match stays in it for this many seconds, so they can come back as if nothing happened. */
 const AWAY = 15;
+/** What people have to do many times is saved every so many seconds, because a round of Practice never ends. */
+const SAVE_EVERY = 5;
 
 function readSaved<C>(store: Store<C>, file: string): C {
   try {
@@ -58,6 +60,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     shown: Earned[] = [];
     /** The front door did not confirm these yet. */
     popped = new Set<string>();
+    /** Seconds since what people do many times was saved. */
+    unsaved = 0;
     sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => { this.fx.push(f); this.watch(f as { k: string }); }, note: (f) => this.watch(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data) });
     state = this.sim.state as any;
     hostId = "";
@@ -86,11 +90,11 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         this.watcher.result(result, this.sim);
       };
       this.sim.onRound = (now) => {
-        if (now === "start") { this.shown = []; return this.watcher.start(this.sim); }
+        if (now === "start") { this.shown = []; return this.progress(this.watcher.start(this.sim)); }
         const list = this.watcher.end();
         if (this.shown.length) this.broadcast("earned", this.shown);
         this.shown = [];
-        if (list.length) outbox.send({ k: "progress", game, list });
+        this.progress(list);
       };
       // At once, but only on the screen of who earned it. The others see it when the round is over.
       if (!def.quiet) this.watcher.onEarned = (p) => {
@@ -150,6 +154,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       });
     }
 
+    progress(list: Progress[]) { if (list.length) outbox.send({ k: "progress", game, list }); }
     card({ player, name, color, title, about }: Progress): Earned { return { player, name, color: this.state.players.get(player)?.color ?? color, title, about }; }
     /** Looks for achievements. The first match starts before the simulation is ready, and nobody is there yet. */
     watch(f: { k: string }) { if (this.sim) this.watcher.see(f, this.sim); }
@@ -239,6 +244,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     }
 
     onDispose() {
+      this.progress(this.watcher.stop());
       if (this.saveTimer) { clearTimeout(this.saveTimer); this.writeSave(); }
     }
 
@@ -267,6 +273,9 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.empty = this.clients.length ? 0 : this.empty + dt;
       if (this.empty > 20 && this.state.phase !== "lobby") this.sim.toLobby();
       this.sim.tick(dt);
+      this.unsaved += dt;
+      if (this.state.phase === "lobby") this.progress(this.watcher.stop());
+      else if (this.unsaved >= SAVE_EVERY && !def.quiet) { this.unsaved = 0; this.progress(this.watcher.soFar()); }
       if (this.fx.length) {
         this.broadcast("fx", this.fx);
         this.fx = [];
