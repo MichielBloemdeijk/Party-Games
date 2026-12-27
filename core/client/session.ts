@@ -20,6 +20,10 @@ const round = new URLSearchParams(location.search).get("round");
 /** This page is open inside the page of another game, as a place to visit. Your own room, but the other game has the menu. */
 export const visiting = !round && parent !== window && new URLSearchParams(location.search).has("visit");
 if (round || visiting) document.body.classList.add("round");
+/** Another room of the same game, like the battle of the war. A round or a visit never has one. */
+export const table = round || visiting ? "" : new URLSearchParams(location.search).get("table") ?? "";
+/** The name of the room that this page is for. */
+export const roomOf = (game: string): string => (table ? `${game}-${table}` : game);
 /** The laws of this round that only change what you see and how you steer. The others are in the settings. */
 const laws = (round && new URLSearchParams(location.search).get("laws") || "").split(",");
 if (laws.includes("dark")) document.body.classList.add("dark");
@@ -40,7 +44,7 @@ async function connect(game: string): Promise<Room> {
   const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color");
   for (;;) {
     const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined };
-    try { return await (round ? client.joinById(round, me) : client.join(game, me)); }
+    try { return await (round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
     catch (e) {
       // It is over already.
       if (round && /not found|locked/i.test(String(e))) { roundOver(); return new Promise(() => {}); }
@@ -108,10 +112,10 @@ export class Session<S extends object, C extends object> {
     room.reconnection.enabled = false;
     let over = false;
     if (round) room.onMessage("over", () => { over = true; roundOver(); });
-    room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(game); });
+    room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game)); });
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     $("banner").textContent = "";
-    if (!round && !visiting) listen(game, me);
+    if (!round && !visiting) listen(roomOf(game), me);
     return new Session<S, C>(game, room, me);
   }
 

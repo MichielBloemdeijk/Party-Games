@@ -25,6 +25,7 @@ Friends on the same network open the address shown in the lobby, for example `ht
 **Good to know**
 
 - **War or Campaign?** Both have all other games in them, take one evening or a few days, and are saved after every step. In War you pick one planet per turn, so everybody can join at once. The Campaign is a mode of Flare: you move all your fleets over a large map, which takes more thinking.
+- **No time for a war?** Last Battle on the first page is only the end of one, in about five minutes. A war that you saved waits until you go back.
 - **Every game has its own lobby**, and all can be played at the same time. The buttons at the top of the menu switch between them.
 - **The first person in a game is the host**, who picks the level, mode and bots, starts matches and has the console (T). When the host leaves, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.

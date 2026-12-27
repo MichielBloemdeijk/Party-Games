@@ -12,7 +12,7 @@ import { Finale, UNIT_IDS, command, sizeOf, type FinaleState } from "./finale.ts
 import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
 import { Player, WarRoomState, type Front, type Fx, type Last, type Mine, type Offer, type Order, type Person, type Seen, type Stage } from "./schema.ts";
-import { LAWS, TITLES, planetName, type Content, type Law } from "./spec.ts";
+import { LAWS, TITLES, planetName, type Battle, type Content, type Law } from "./spec.ts";
 import { STEP, count, newStory, prizes, type Story } from "./story.ts";
 
 /** Everything needed to go on after a restart. Plain JSON. */
@@ -30,6 +30,8 @@ const PATIENCE = 15;
 export class WarSim extends Match<Player, Content, MatchMeta> {
   readonly state = new WarRoomState();
   content: Content;
+  /** Only the last battle, without a war before it. Nothing of it is saved. */
+  readonly battle: boolean;
   readonly rng: () => number;
   private emit: (f: Fx) => void;
   private tell: (id: string, type: string, data: unknown) => void;
@@ -75,14 +77,15 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   /** The war before this one, in case somebody ended it by accident. */
   private old: Saved | null = null;
 
-  constructor(opts: { content?: Content; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void; rng?: () => number; ask?: (o: RoundOrder) => void; say?: (to: string, id: string, what: unknown) => void; rounds?: Record<string, RoundModes> } = {}) {
+  constructor(opts: { content?: Content; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void; rng?: () => number; ask?: (o: RoundOrder) => void; say?: (to: string, id: string, what: unknown) => void; rounds?: Record<string, RoundModes>; battle?: boolean } = {}) {
     super();
+    this.battle = opts.battle ?? false;
     this.content = opts.content ?? defaultContent();
     this.emit = opts.emit ?? (() => {});
     this.tell = opts.tell ?? (() => {});
     this.rng = opts.rng ?? Math.random;
-    this.ships = new ShipTalk(opts.say, () => ({ who: (id) => this.people[id], laws: (this.war?.state.planets ?? []).flatMap((p) => p.laws) }));
-    this.courier = new Courier(() => this.homes, opts.say);
+    this.ships = new ShipTalk(this.battle ? undefined : opts.say, () => ({ who: (id) => this.people[id], laws: (this.war?.state.planets ?? []).flatMap((p) => p.laws) }));
+    this.courier = new Courier(() => this.homes, this.battle ? undefined : opts.say);
     this.trip = new RoundTrip(() => this.rng(), opts.ask, opts.rounds);
     this.contentChanged();
     this.toLobby();
@@ -168,7 +171,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   // ---------------------------------------------------------------- the beginning and the end
 
   override toLobby(): void {
-    if (this.war && this.stage !== "over") this.old = this.snapshot();
+    if (this.war && this.stage !== "over" && !this.battle) this.old = this.snapshot();
     this.war = null; this.front = null; this.trip.clear(); this.last = null; this.offers = []; this.people = {}; this.ships.reset();
     this.state.war = this.state.front = ""; this.state.clock = -1;
     this.state.old = this.old ? `chapter ${this.old.war.chapter} of ${this.old.war.rules.chapters}` : "";
@@ -178,7 +181,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     super.setBots(bots);
   }
   override startMatch(): void {
-    if (this.war) return;
+    // After a battle the next one starts right away.
+    if (this.war && !(this.battle && this.stage === "over")) return;
     super.startMatch();
     const s = this.state, m = this.mode, ids = [...s.players].filter(([, p]) => p.inGame).map(([id]) => id), pairs = !!this.content.levels[s.level]?.pairs;
     // With fewer than three sides there is no galaxy.
@@ -186,12 +190,25 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const sides = pairs ? this.pairUp(ids) : ids.map((id) => [id]);
     this.people = Object.fromEntries(ids.map((id) => { const p = s.players.get(id)!; return [id, { name: p.name, color: p.color, skin: p.skin, bot: p.bot }]; }));
     const games = this.trip.games, works = Object.fromEntries(games.map((g) => [g, this.trip.modeOf(g)!.laws.filter((l): l is Law => l in LAWS)]));
-    this.war = Campaign.start(this.rng, sides, { chapters: m.chapters, turns: m.turns, economy: m.economy, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), this.trip.bigs);
+    this.trip.clear();
+    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), this.trip.bigs);
     this.old = null; this.front = null; this.last = null; this.waited = this.short = this.seconds = this.fought = 0; this.gone.clear();
     this.story = newStory(ids);
     this.courier.open(JSON.stringify([ids, this.war.state]));
+    if (this.battle) this.muster();
     this.note();
-    this.begin("choose");
+    if (this.battle) this.startFinale(); else this.begin("choose");
+  }
+  private get fight(): Battle { return this.mode as unknown as Battle; }
+  /** A battle without a war starts fair: everybody has the planet next to their ship, and the best ones are in the middle. */
+  private muster(): void {
+    const s = this.war!.state, { fleets, buildings } = this.fight, odd = this.rng() < 0.5 ? 0 : 1, kinds = ["yard", "fort"] as const, edge = kinds[this.rng() < 0.5 ? 0 : 1];
+    s.sides.forEach((x, i) => { x.fleets = fleets; s.planets[x.seat].owner = i; });
+    s.planets.forEach((p, i) => {
+      const middle = p.owner < 0;
+      if (buildings > (middle ? 0 : 1)) Object.assign(p, { building: middle ? kinds[(i + odd) % 2] : edge, level: buildings });
+    });
+    s.phase = "finale";
   }
   /** First whoever chose somebody, then the rest in the order they came. */
   private pairUp(ids: string[]): string[][] {
@@ -209,14 +226,14 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   /** The end stays on the screen, so that everybody can look at the graphs. */
   private end(): void {
     const { emperor, standing } = this.war!.state;
-    Object.assign(this.state, { phase: "results", timer: this.mode.resultsTime, winner: emperor === standing ? `${this.nameOf(emperor)} won everything` : `${this.nameOf(emperor)} rules the galaxy, ${this.nameOf(standing)} won the last battle` });
+    Object.assign(this.state, { phase: "results", timer: this.mode.resultsTime, winner: this.battle ? `${this.nameOf(standing)} won the battle` : emperor === standing ? `${this.nameOf(emperor)} won everything` : `${this.nameOf(emperor)} rules the galaxy, ${this.nameOf(standing)} won the last battle` });
   }
   /** Both winners share the first place. The others follow by their stars. */
   protected override result(): MatchResult {
-    const { sides, emperor, standing } = this.war!.state, first = new Set([emperor, standing]), rest = sides.map((_, i) => i).filter((i) => !first.has(i));
+    const { sides, emperor, standing } = this.war!.state, first = new Set([emperor, standing]), rest = sides.map((_, i) => i).filter((i) => !first.has(i)), points = (i: number) => this.battle ? this.front!.state.crowns[i] : sides[i].stars;
     const players: PlayerResult[] = sides.flatMap((x, i) => x.people.map((id) => {
       const p = this.people[id];
-      return { id, name: p.name, bot: p.bot, team: 0, place: first.has(i) ? 1 : 1 + first.size + rest.filter((j) => sides[j].stars > x.stars).length, score: Math.round(x.stars), wins: Number(i === emperor) + Number(i === standing), falls: 0 };
+      return { id, name: p.name, bot: p.bot, team: 0, place: first.has(i) ? 1 : 1 + first.size + rest.filter((j) => points(j) > points(i)).length, score: Math.round(points(i)), wins: this.battle ? Number(i === standing) : Number(i === emperor) + Number(i === standing), falls: 0 };
     }));
     return { mode: this.state.mode, level: this.state.level, seconds: this.seconds, teams: false, players: players.sort((a, b) => a.place - b.place || b.score - a.score) };
   }
@@ -230,8 +247,10 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     // Plain copies, because the war goes on while the file is written.
     return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
   }
+  /** A battle ends when everybody has gone. A war waits for days. */
+  stays(): boolean { return !this.battle; }
   unsaved(): object | undefined {
-    if (!this.unkept) return undefined;
+    if (!this.unkept || this.battle) return undefined;
     this.unkept = false; this.kept = 0;
     return { now: this.war ? this.snapshot() : null, old: this.old, post: this.courier.post };
   }
@@ -341,6 +360,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       const away = this.idle(i) && !x.people.some((id) => this.people[id].bot || (this.gone.get(id) ?? 0) < this.rules.absent);
       if (away && !x.away) { war.setAway(i, true); this.changed(); }
     });
+    if (this.battle) return;
     // Between two games there is always a moment to wait. During one, whoever is left plays it to the end.
     const few = this.around.length < war.needed(0) && !(war.state.small && this.around.length >= war.needed(20));
     this.short = few ? this.short + dt : 0;
@@ -442,7 +462,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   // ---------------------------------------------------------------- the finale
 
   private startFinale(): void {
-    this.front = Finale.from(this.rng, this.war!, this.rules.act);
+    this.front = Finale.from(this.rng, this.war!, this.battle ? this.fight.act : this.rules.act);
     this.offers = [];
     this.fought = 0; this.story.crowns = []; this.story.acts = [];
     this.story.hoard = this.war!.state.sides.map((x) => KINDS.reduce((a, k) => a + x.goods[k], 0));
@@ -463,13 +483,17 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     }
     this.shown -= dt;
     if (this.shown <= 0) this.show();
-    if (f.state.phase === "game") { this.show(); this.begin("bell"); }
+    if (f.state.phase === "game") {
+      if (!this.battle || this.fight.minigames) { this.show(); this.begin("bell"); }
+      else { f.played([]); this.last = null; this.pause = 5; this.begin("finale"); this.show(); }
+    }
     if (f.state.phase === "over") {
       this.war!.finish(f.state.winner);
+      if (this.battle) this.war!.state.emperor = f.state.winner;
       this.story.crowns.push(f.state.crowns.map(r1));
       this.show();
       this.begin("over");
-      this.remember();
+      if (!this.battle) this.remember();
       this.publish();
       this.stepPhase(0);
       this.end();
@@ -590,7 +614,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
 
   /** Shown in every other game to whoever is needed here. */
   call(): Call | undefined {
-    if (!this.war || this.state.phase !== "playing") return undefined;
+    if (!this.war || this.battle || this.state.phase !== "playing") return undefined;
     const missing = this.crowd.filter((id) => !this.isHere(id));
     if (!missing.length) return undefined;
     const text = this.stage === "wait" ? "is waiting for you" : this.stage === "finale" ? "The finale has started" : this.stage === "choose" && this.left <= this.rules.bell ? `${Math.max(0, Math.ceil(this.left))} seconds to the bell!` : this.stage === "choose" ? "Where do you go? Tap to choose" : "";

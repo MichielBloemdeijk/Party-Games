@@ -7,12 +7,12 @@ import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
-import { Session, save, saved, startSound } from "../../../core/client/session.ts";
+import { Session, roomOf, save, saved, startSound, table } from "../../../core/client/session.ts";
 import { VisitBar } from "../../../core/client/visit.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { SHIP } from "../../../core/shared/ship.ts";
 import { Campaign } from "../campaign.ts";
-import { store } from "../library.ts";
+import { battleStore, store } from "../library.ts";
 import { buildMap, homeAt } from "../map.ts";
 import type { Front, Fx, Mine, Order, Seen, Stage, WarRoomState } from "../schema.ts";
 import { planetName, type Content, type LevelDef } from "../spec.ts";
@@ -20,11 +20,11 @@ import { badge, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { MapMusic } from "./music.ts";
 import { canWaitAboard, readyCount } from "./recap.ts";
-import { taleOf, warStory } from "./story.ts";
+import { battleStory, taleOf, warStory } from "./story.ts";
 import { initTones, tone } from "./sounds.ts";
 import { WarView } from "./view.ts";
 
-const query = new URLSearchParams(location.search), watch = query.has("watch"), canvas = $("game") as HTMLCanvasElement;
+const query = new URLSearchParams(location.search), watch = query.has("watch"), battle = table === "battle", canvas = $("game") as HTMLCanvasElement;
 $("banner").textContent = "Loading…";
 startSound(initTones);
 const music = new MapMusic();
@@ -43,6 +43,7 @@ const side = () => (seen ? seen.war.sides.findIndex((s) => s.people.includes(me)
 const rules = () => new Campaign(() => 0, { ...seen!.war, choices: {}, escorts: [] });
 const face = (id: string) => COLORS[(seen!.people[id]?.color ?? 0) % COLORS.length];
 const colors = () => seen!.war.sides.map((s) => face(s.people[0]));
+const isHost = () => !!state.players.get(me)?.host;
 const small = () => Math.min(innerWidth, innerHeight) < 560;
 const buzz = (ms: number) => { if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(ms); };
 const upright = () => innerWidth <= 720 && innerHeight > innerWidth;
@@ -145,9 +146,9 @@ addEventListener("resize", () => { fitKey = ""; dirty = true; });
 
 // ---------------------------------------------------------------- menu
 
-const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { tone("select"); round.visiting = SHIP; round.at = at; showRound(); }, story: () => story.show() });
-const story = warStory(() => session?.room.send("match", { lobby: true }));
-const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
+const hud = new WarHud({ send, select, share: (n) => { share = n; dirty = true; }, whole: () => { whole = !whole; fitKey = ""; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show([-1 - s, ...rules().owned(s)]); }, board: (at = "") => { tone("select"); round.visiting = SHIP; round.at = at; showRound(); }, story: () => story.show(), again: () => session?.room.send("match", { restart: true }) });
+const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
+const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 const musicButton = el("button", { className: "line music", onclick: () => {
   musicOn = !musicOn;
   save("war-music", musicOn ? "on" : "off");
@@ -164,11 +165,14 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
   return { viewBox: "-4 -4 8 8", svg: map.flatMap((p, i) => p.next.filter((j) => j > i).map((j) => `<path d="M${p.x} ${p.y}L${map[j].x} ${map[j].y}" stroke="#55608a" stroke-width=".08"/>`)).join("") + `<circle r=".4" fill="#ff9a4d"/><circle r=".28" fill="#000"/>` + map.map((p) => `<circle cx="${p.x}" cy="${p.y}" r=".36" fill="#8a97bd"/>`).join("")
     + Array.from({ length: n }, (_, i) => { const h = homeAt(i, n); return (l.pairs ? [-0.27, 0.27] : [0]).map((d) => `<circle cx="${h.x + d}" cy="${h.y}" r=".3" fill="${hue[i]}"/>`).join(""); }).join("") };
 });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle(), style: () => {} }, { game: "war", points: "stars", styles: ["modern"], extra: [partners, revive, musicButton, screen_], map: levelMap as (l: never) => SVGSVGElement });
-const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
-const help = watch ? null : new Help("war");
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle(), style: () => {} }, { game: roomOf("war"), points: battle ? "crowns" : "stars", styles: ["modern"], extra: [partners, revive, ...(battle ? [] : [musicButton]), screen_], map: levelMap as (l: never) => SVGSVGElement });
+const admin = session && new Admin({ store: battle ? battleStore : store, behaviour: false, ...session.console, content: () => content! });
+const help = watch ? null : new Help(roomOf("war"));
 if (help) $("menu").querySelector(".mid h1")?.after(help.button());
 function explain(eco: boolean, pairs: boolean): HelpPart[] {
+  if (battle) return [["The idea", ["This is how every war ends, without the war before it. You start with a ship and one planet, and planets build more ships by themselves.", `Every planet you hold gives crowns 👑 all the time, more in every act. <b>The most crowns wins.</b>${pairs ? " You win and lose together with your partner." : ""}`]],
+    ["Fighting", ["Tap a planet of yours and then the one next to it to send ships, or drag from one to the other.", "Darts beat bombers, bombers beat tanks, and tanks beat darts. Tap your own planet or ship to change what it builds.", "A fort helps whoever defends the planet. A shipyard builds faster."]],
+    ["The black hole", ["After every act it eats the planets with a red ring, with everything on them. Leave in time.", "Your own ship can't be taken or eaten, so you are never out."]]];
   return [["The idea", ["A war over planets, fought with all the other games. It takes as long as you like, and it is saved after every step.", `<b>Two winners:</b> whoever has the most stars after the last chapter, and whoever wins the last battle.${pairs ? " You win and lose together with your partner." : ""}`]],
     ["Every turn", ["Tap a planet next to yours. Nobody sees where the others go until the bell.", "The planet where most people go decides the game. <b>Everybody plays it, also if you went somewhere else.</b>", "Nobody lives there? The best of the people who went there gets the planet. If the owner stays to defend, you have to finish above them and in the top half.", "Finish last on the busiest planet, and you write a <b>law</b> for that planet."]],
     ...(eco ? [["Resources", ["Every planet gives ⚡, 💎 or 🧪 every turn. Buy with them while everybody picks a planet.", "💎 buys buildings on your own planets, and fleets. A fleet makes your place in the game count better, but it is gone if you fail.", "🧪 buys ideas, ⚡ opens gates to planets far away and feeds your fleets.", "You can give or trade anything with anybody."]] as HelpPart] : []),
@@ -299,11 +303,11 @@ function frame(now: number): void {
     dirty = false;
     const s = side(), eager = canChoose();
     view.update(seen, front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, targets: stage === "finale" ? targets() : new Set() });
-    hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch });
+    hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, battle, host: isHost() });
   }
-  if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: state.clock, colors: colors(), selected, share, watch }), !!state.players.get(me)?.host);
+  if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: state.clock, colors: colors(), selected, share, watch, battle, host: isHost() }), isHost());
   else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }
-  if (!seen && watch) $("top").replaceChildren(el("b", {}, "War"), el("span", {}, state.winner ? `Last war: ${state.winner}` : "Nobody has started yet"));
+  if (!seen && watch) $("top").replaceChildren(el("b", {}, battle ? "Last Battle" : "War"), el("span", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet"));
   aim();
   view.render(dt);
   drawLabels();

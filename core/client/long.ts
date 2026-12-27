@@ -3,6 +3,7 @@ import { ROUND_OVER } from "../shared/round.ts";
 import type { Trip } from "../shared/trip.ts";
 import { $, el } from "./dom.ts";
 import { GAMES, overview } from "./games.ts";
+import { roomOf } from "./session.ts";
 
 // For the pages of long games, which play rounds of other games and can be shown on a big screen.
 
@@ -12,10 +13,10 @@ export async function joinToWatch(game: string): Promise<Room> {
   const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`);
   for (;;) {
     try {
-      const room = await client.join(game, { uid: "", watch: true });
+      const room = await client.join(roomOf(game), { uid: "", watch: true });
       room.reconnection.enabled = false;
       room.onMessage("*", () => {});
-      room.onLeave(() => { const back = setInterval(async () => { if ((await overview())?.games[game]) { clearInterval(back); location.reload(); } }, 1000); });
+      room.onLeave(() => { const back = setInterval(async () => { if ((await overview())?.games[roomOf(game)]) { clearInterval(back); location.reload(); } }, 1000); });
       $("banner").textContent = "";
       return room;
     } catch { await new Promise((r) => setTimeout(r, 1000)); }

@@ -2,7 +2,7 @@ import { STEP, sumsOf, type Prize, type Story } from "../shared/story.ts";
 import { el } from "./dom.ts";
 import { gameIcon, gameName } from "./long.ts";
 
-type Tab = "prizes" | "stars" | "lands" | "battle" | "games" | "numbers";
+export type Tab = "prizes" | "stars" | "lands" | "battle" | "games" | "numbers";
 const TABS: Tab[] = ["prizes", "stars", "lands", "battle", "games", "numbers"];
 export const place = (n: number): string => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 /** On the big screen every page stays this long, in ms. */
@@ -17,6 +17,8 @@ export interface Words {
   stars: string;
   /** What everybody has on the map: on the button, and above the table. */
   lands: string; map: string;
+  /** Only these pages, in this order, when the others would be empty. */
+  tabs?: Tab[];
 }
 /** Everything the graphs show, whatever the game. A side can have more than one person. */
 export interface Tale {
@@ -55,7 +57,8 @@ function shade(td: HTMLElement, part: number): void { td.style.background = `rgb
 /** How everybody did in a long game: prizes, graphs and tables. It is there once the game is over. The page needs `<div id="story" hidden></div>` and long.css. */
 export class StoryView {
   open = false;
-  private tab: Tab = "prizes";
+  private readonly tabs: Tab[];
+  private tab: Tab;
   private box = document.getElementById("story")!;
   private key = "";
   /** The side somebody tapped, or -1 for the winners and yourself. */
@@ -65,8 +68,8 @@ export class StoryView {
   private readonly words: Words;
 
   /** `again` ends this game for everybody. Only the host has a button for it. */
-  constructor(words: Words, again: () => void) { this.words = words; this.again = again; addEventListener("resize", () => { this.key = ""; }); }
-  show(tab: Tab = "prizes"): void { this.open = true; this.tab = tab; this.key = ""; this.since = performance.now(); }
+  constructor(words: Words, again: () => void) { this.words = words; this.tabs = words.tabs ?? TABS; this.tab = this.tabs[0]; this.again = again; addEventListener("resize", () => { this.key = ""; }); }
+  show(tab: Tab = this.tabs[0]): void { this.open = true; this.tab = tab; this.key = ""; this.since = performance.now(); }
 
   /** Call it as often as you like. Null means that there is nothing to tell. */
   update(n: Tale | null, host = false): void {
@@ -85,7 +88,7 @@ export class StoryView {
     let sure = false;
     again.onclick = () => { if (sure) this.again(); sure = true; again.textContent = "Sure? For everybody"; setTimeout(() => { sure = false; again.textContent = name; }, 3500); };
     this.box.replaceChildren(
-      el("nav", {}, ...TABS.map((t) => el("button", { className: t === this.tab ? "on" : "", onclick: () => { this.tab = t; this.picked = -1; this.update(n, host); } }, names[t])), ...(n.watch ? [] : host ? [again, shut] : [shut])), page);
+      el("nav", {}, ...this.tabs.filter((t) => t !== "games" || n.story.games.length).map((t) => el("button", { className: t === this.tab ? "on" : "", onclick: () => { this.tab = t; this.picked = -1; this.update(n, host); } }, names[t])), ...(n.watch ? [] : host ? [again, shut] : [shut])), page);
     if (this.tab === "prizes") this.prizes(page, n);
     if (this.tab === "stars") this.stars(page, n);
     if (this.tab === "lands") this.lands(page, n);
@@ -99,7 +102,7 @@ export class StoryView {
   private turnPage(): void {
     const t = performance.now() - this.since, part = Math.max(0, Math.min(1, (t - TURN * 0.2) / (TURN * 0.6)));
     for (const e of this.box.querySelectorAll(".page, .wide-table")) { e.scrollTop = (e.scrollHeight - e.clientHeight) * part; e.scrollLeft = (e.scrollWidth - e.clientWidth) * part; }
-    if (t > TURN) { this.tab = TABS[(TABS.indexOf(this.tab) + 1) % TABS.length]; this.since = performance.now(); }
+    if (t > TURN) { this.tab = this.tabs[(this.tabs.indexOf(this.tab) + 1) % this.tabs.length]; this.since = performance.now(); }
   }
 
   private sideOf(n: Tale, id: string): number { return n.sides.findIndex((x) => x.people.includes(id)); }
@@ -192,10 +195,11 @@ export class StoryView {
 
   private numbers(page: HTMLElement, n: Tale): void {
     const s = n.story, crowns = s.crowns.at(-1) ?? [];
-    const cols: [string, (id: string) => number][] = [["Stars", (id) => n.sides[this.sideOf(n, id)].stars], ["Crowns", (id) => Math.round(crowns[this.sideOf(n, id)] ?? 0)], ["Games won", (id) => sumsOf(s, id).won], ["Average place", (id) => sumsOf(s, id).place], ["Last places", (id) => sumsOf(s, id).last], ...n.counted];
+    const games: [string, (id: string) => number][] = s.games.length ? [["Games won", (id) => sumsOf(s, id).won], ["Average place", (id) => sumsOf(s, id).place], ["Last places", (id) => sumsOf(s, id).last]] : [];
+    const cols: [string, (id: string) => number][] = [...(this.tabs.includes("stars") ? [["Stars", (id) => n.sides[this.sideOf(n, id)].stars] as [string, (id: string) => number]] : []), ["Crowns", (id) => Math.round(crowns[this.sideOf(n, id)] ?? 0)], ...games, ...n.counted];
     const who = this.everybody(n), best = cols.map(([label, f]) => (label === "Average place" ? Math.min(...who.map(f).filter((v) => v > 0)) : Math.max(...who.map(f))));
     page.append(el("h2", {}, "All the numbers"), el("div", { className: "wide-table" }, el("table", {},
       el("thead", {}, el("tr", {}, el("th"), ...cols.map(([label]) => el("th", {}, label)))),
-      el("tbody", {}, ...who.map((id) => el("tr", {}, el("th", {}, this.who(n, id)), ...cols.map(([label, f], i) => { const v = f(id); return el("td", { className: v === best[i] && v > 0 ? "top" : "" }, label === "Average place" ? v.toFixed(1) : number(v)); })))))), el("p", { className: "note" }, "The highest in every column is yellow. For the average place that is the lowest."));
+      el("tbody", {}, ...who.map((id) => el("tr", {}, el("th", {}, this.who(n, id)), ...cols.map(([label, f], i) => { const v = f(id); return el("td", { className: v === best[i] && v > 0 ? "top" : "" }, label === "Average place" ? v.toFixed(1) : number(v)); })))))), el("p", { className: "note" }, `The highest in every column is yellow.${games.length ? " For the average place that is the lowest." : ""}`));
   }
 }

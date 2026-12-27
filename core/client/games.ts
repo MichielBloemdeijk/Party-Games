@@ -3,9 +3,21 @@ import type { RoundModes } from "../shared/round.ts";
 
 /** Every game in this project, by the name of its folder, which is also the name of its room and page. */
 const folder = (path: string) => path.split("/").at(-2)!;
-const infos = import.meta.glob<{ name: string; about: string; /** The game that all others are part of. It comes first. */ main?: boolean; /** Three looks that fit it best. See core/shared/looks.ts. */ looks?: string[]; rounds?: RoundModes }>("../../games/*/game.json", { eager: true, import: "default" });
-const covers = import.meta.glob<string>("../../games/*/cover.jpg", { eager: true, import: "default", query: "?url" });
-export const GAMES = Object.fromEntries(Object.entries(infos).sort(([, a], [, b]) => Number(!!b.main) - Number(!!a.main)).map(([path, info]) => [folder(path), { ...info, href: `/${folder(path)}${location.search}`, image: covers[path.replace("game.json", "cover.jpg")] ?? "" }]));
+const infos = import.meta.glob<{ name: string; about: string; /** The game that all others are part of. It comes first. */ main?: boolean; /** Three looks that fit it best. See core/shared/looks.ts. */ looks?: string[]; rounds?: RoundModes; /** More rooms of the same game. See GameDef in core/shared/game.ts. */ tables?: Record<string, { name: string; about: string }> }>("../../games/*/game.json", { eager: true, import: "default" });
+const covers = import.meta.glob<string>("../../games/*/*.jpg", { eager: true, import: "default", query: "?url" });
+type GameCard = Omit<(typeof infos)[string], "tables"> & { href: string; image: string; /** It is another room of the game before it. */ table?: boolean };
+function address(id: string, table = ""): string {
+  const q = new URLSearchParams(location.search);
+  q.delete("table");
+  if (table) q.set("table", table);
+  return `/${id}${q.size ? `?${q}` : ""}`;
+}
+/** All games, and right after a game its tables, by the name of their room. */
+export const GAMES: Record<string, GameCard> = Object.fromEntries(Object.entries(infos).sort(([, a], [, b]) => Number(!!b.main) - Number(!!a.main)).flatMap(([path, { tables = {}, ...info }]) => {
+  const id = folder(path), image = (name: string) => covers[path.replace("game.json", `${name}.jpg`)] ?? "";
+  // The picture of a table has its name. Its look is the one of the game.
+  return [[id, { ...info, href: address(id), image: image("cover") }], ...Object.entries(tables).map(([t, about]) => [`${id}-${t}`, { ...info, main: false, rounds: undefined, looks: undefined, table: true, ...about, href: address(id, t), image: image(t) }])] as [string, GameCard][];
+}));
 
 /** What is going on in every game right now, or null when the server does not answer. */
 export async function overview(): Promise<Overview | null> {

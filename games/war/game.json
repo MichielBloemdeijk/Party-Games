@@ -2,5 +2,8 @@
   "name": "War",
   "main": true,
   "about": "Fight for planets in every game, write your own laws and face the black hole.",
-  "looks": ["print", "line", "haze"]
+  "looks": ["print", "line", "haze"],
+  "tables": {
+    "battle": { "name": "Last Battle", "about": "Only the end of a war: send your ships, take planets, and keep away from the black hole." }
+  }
 }

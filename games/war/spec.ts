@@ -35,6 +35,16 @@ export const SPEC = {
     acts: num(4, 1, 8, "Acts of the finale"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
+/** What you can set for a battle without a war around it. */
+const BATTLE = {
+  acts: num(3, 1, 8, "Acts of the battle. The black hole eats a part of the map after every act but the last"),
+  act: num(90, 20, 600, "Seconds of an act"),
+  minigames: bool(false, "Everybody plays a game between two acts, for crowns and ships"),
+  fleets: num(2, 0, 12, "Fleets that everybody starts with, of four ships each"),
+  buildings: num(1, 0, 3, "Level of the forts and shipyards. With 1 they are only in the middle, where nobody lives yet"),
+};
+export const BATTLE_SPEC = { ...SPEC, modes: { ...(({ chapters: _c, turns: _t, economy: _e, acts: _a, ...rest }) => rest)(SPEC.modes), ...BATTLE } };
+export type Battle = EntryOf<typeof BATTLE>;
 export type Group = keyof typeof SPEC;
 export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;
 export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>> } & { skins: Record<string, SkinDef> };

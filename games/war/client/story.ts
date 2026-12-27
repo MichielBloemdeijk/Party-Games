@@ -1,15 +1,26 @@
 import { gameName } from "../../../core/client/long.ts";
 import { StoryView, type Tale } from "../../../core/client/story.ts";
-import { prizes } from "../story.ts";
+import { battlePrizes, prizes } from "../story.ts";
+import { sizeOf } from "../finale.ts";
 import type { Now } from "./hud.ts";
 
+/** After a battle without a war there is less to tell. */
+export const battleStory = (again: () => void): StoryView => new StoryView({ again: "Another battle", back: "Back to the map", stars: "", lands: "", map: "", tabs: ["battle", "prizes", "games", "numbers"] }, again);
 /** How everybody did in a war. It is there once the war is over. */
 export const warStory = (again: () => void): StoryView => new StoryView({ again: "New war", back: "Back to the map", stars: "Stars during the war", lands: "Planets", map: "Planets of everybody" }, again);
 
 export function taleOf(n: Now): Tale | null {
   const s = n.seen.story, { sides, emperor, standing } = n.seen.war;
   if (!s || n.seen.stage !== "over") return null;
-  const of = (id: string) => s.counts[s.ids.indexOf(id)];
+  const of = (id: string) => s.counts[s.ids.indexOf(id)], f = n.front;
+  if (n.battle && f) {
+    const sideOf = (id: string) => sides.findIndex((x) => x.people.includes(id));
+    return {
+      story: s, people: n.seen.people, sides: sides.map((x, i) => ({ people: x.people, stars: f.crowns[i], color: n.colors[i] })), lands: [], turns: [], winners: [f.winner], me: n.me, side: n.side, watch: n.watch,
+      prizes: (who) => battlePrizes(s, who, f, sideOf, gameName),
+      counted: [["Planets at the end", (id) => f.nodes.filter((v) => !v.gone && !v.home && v.owner === sideOf(id)).length], ["Ships at the end", (id) => Math.round(f.nodes.reduce((a, v) => a + sizeOf(v.armies[sideOf(id)]), 0))], ["Times sent", (id) => of(id)?.sent ?? 0]],
+    };
+  }
   return {
     story: s, people: n.seen.people, sides: sides.map((x, i) => ({ people: x.people, stars: x.stars, color: n.colors[i] })), lands: s.planets, winners: [emperor, standing], me: n.me, side: n.side, watch: n.watch,
     turns: s.games.filter((g) => g.turn).map((g) => ({ chapter: g.chapter, turn: g.turn, text: gameName(g.game) })),

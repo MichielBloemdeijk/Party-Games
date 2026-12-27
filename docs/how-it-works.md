@@ -42,6 +42,10 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | `tests/` | Its tests |
 | `README.md` | How to play it, and what is special about it |
 
+## Two rooms for one game
+
+A game can have more rooms that are always open, with their own rules and settings. War has one for only its last battle. Put each under `tables` in `game.ts`, as another `GameDef`, and its name and description under the same key in `tables` in `game.json`, with a picture called `<key>.jpg`. The room is called `<game>-<key>`, runs in the process of its game and saves under that name. The page is the same with `?table=<key>` in the address: `table` and `roomOf` in `core/client/session.ts` say which room it is for.
+
 ## The first page
 
 Guests can edit their name and tap **Join match** to go straight into a live game. A War with people playing comes first, then the busiest live game, then a room with people in it. When nobody is there, War comes first if it is running. **Open lobby** leaves starting the match to the host.

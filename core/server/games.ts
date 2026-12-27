@@ -9,6 +9,9 @@ export const allGames = readdirSync(join(ROOT, "games")).filter((id) => existsSy
 /** What every game lets another game ask for. It is in game.json, so nobody has to load a game to know it. */
 export const rounds: Record<string, RoundModes> = Object.fromEntries(allGames.map((id) => [id, (JSON.parse(readFileSync(join(ROOT, "games", id, "game.json"), "utf8")) as { rounds?: RoundModes }).rounds ?? {}]));
 
+/** The rooms that a game has besides its normal one, as "war-battle", with the game they belong to. */
+export const tables: Record<string, string> = Object.fromEntries(allGames.flatMap((id) => Object.keys((JSON.parse(readFileSync(join(ROOT, "games", id, "game.json"), "utf8")) as { tables?: object }).tables ?? {}).map((t) => [`${id}-${t}`, id])));
+
 /** Checks names of games. No names means all games. */
 export function pick(ids: string[]): string[] {
   const unknown = ids.filter((id) => !allGames.includes(id));

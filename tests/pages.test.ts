@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium, type Browser, type BrowserContext, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { allGames } from "../core/server/games.ts";
+import { allGames, tables } from "../core/server/games.ts";
 
 // Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
 const PORT = 6000 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
@@ -14,12 +14,14 @@ for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ 
 if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
 if (!browser) console.warn("Skipping the page tests: there is no Edge or Chrome on this PC");
 const there = test.skipIf(!browser);
+/** Every room, and where its page is. */
+const all = [...allGames, ...Object.keys(tables)], pageOf = (id: string) => (tables[id] ? `/${tables[id]}?table=${id.slice(tables[id].length + 1)}` : `/${id}`);
 
 beforeAll(async () => {
   if (!browser) return;
   mkdirSync("test-results", { recursive: true });
   server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "ignore" });
-  const ready = async () => { try { return Object.keys((await (await fetch(`${url}/games`)).json()).games).length === allGames.length; } catch { return false; } };
+  const ready = async () => { try { return Object.keys((await (await fetch(`${url}/games`)).json()).games).length === all.length; } catch { return false; } };
   while (!await ready()) await new Promise((r) => setTimeout(r, 200));
 }, 60_000);
 afterAll(async () => {
@@ -43,9 +45,18 @@ there("the first page shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
   await page.getByRole("button", { name: "All games" }).click();
-  await page.locator("#chooser a").nth(allGames.length - 1).waitFor({ timeout: 30_000 });
-  expect(await page.locator("#chooser a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual([...allGames].sort((a, b) => Number(b === "war") - Number(a === "war")).map((id) => `/${id}`));
+  await page.locator("#chooser a").nth(all.length - 1).waitFor({ timeout: 30_000 });
+  expect(await page.locator("#chooser a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual([...allGames].sort((a, b) => Number(b === "war") - Number(a === "war")).flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).map(pageOf));
   expect(await page.locator("#chooser img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
+  await page.close();
+}, 60_000);
+
+there("the page with looks has a picture of everything", async () => {
+  const page = await browser!.newPage(), missing: string[] = [];
+  page.on("response", (r) => { if (r.status() >= 400) missing.push(r.url()); });
+  await page.goto(`${url}/looks`, { waitUntil: "networkidle" });
+  expect(await page.locator("img").count()).toBeGreaterThan(allGames.length);
+  expect(missing).toEqual([]);
   await page.close();
 }, 60_000);
 
@@ -78,8 +89,8 @@ there("one tap joins the live war, and the guest can still get help and sit out"
   } finally { await guest.close(); await host.close(); }
 }, 90_000);
 
-there.each(allGames)("%s opens, starts a match and draws it without errors", async (id) => {
-  const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${id}`);
+there.each(all)("%s opens, starts a match and draws it without errors", async (id) => {
+  const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, pageOf(id));
   await page.waitForTimeout(500);
   // A game may show its explanation first.
   if (await page.locator("#help").isVisible().catch(() => false)) await page.keyboard.press("h");
@@ -96,8 +107,8 @@ there.each(allGames)("%s opens, starts a match and draws it without errors", asy
   await device.close();
 }, 120_000);
 
-there.each(allGames)("%s works on an Android phone", async (id) => {
-  const device = await browser!.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), { page, errors } = await visit(device, `/${id}`);
+there.each(all)("%s works on an Android phone", async (id) => {
+  const device = await browser!.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), { page, errors } = await visit(device, pageOf(id));
   if (await page.locator("#help").isVisible().catch(() => false)) await page.locator("#help button").last().tap();
   // The bots of the test before this one may still be playing.
   const stop = page.getByRole("button", { name: "End match for everyone" });
