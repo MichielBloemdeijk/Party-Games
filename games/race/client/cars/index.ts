@@ -24,7 +24,7 @@ export class Cars {
   private make(p: Player, content: Content, key: string): Car {
     const color = colorOf(p), root = new THREE.Group(), tilt = new THREE.Group(), body = new THREE.Mesh(carShape(color, p.cls), this.paint), flap = new THREE.Mesh(flapShape(color), this.paint), driver = new ModernBody(color, skinOf(content, p));
     body.castShadow = true; flap.position.set(-1.68, 1.1, 0);
-    driver.obj.position.set(-0.05, -0.12, 0); tilt.add(body, flap, driver.obj); root.add(tilt); this.obj.add(root);
+    driver.obj.position.set(-0.1, 0.12, 0); tilt.add(body, flap, driver.obj); root.add(tilt); this.obj.add(root);
     return { root, tilt, body, flap, driver, key, roll: 0, turn: 0, lean: 0, squat: 0, speed: 0, spun: 0 };
   }
   private drop(c: Car): void { c.root.removeFromParent(); c.body.geometry.dispose(); c.flap.geometry.dispose(); c.driver.dispose(); }
@@ -45,7 +45,7 @@ export class Cars {
       const flick = (p.ghost > 0 || p.back > 0) && Math.floor(performance.now() / 70) % 2 === 0; c.root.visible = !flick;
       c.flap.rotation.z += ((p.wing ? 0.1 : -0.75) - c.flap.rotation.z) * k;
       c.driver.obj.scale.setScalar(1);
-      c.driver.pose({ dt, vx: 0, vy: 0, aim: 0, bare: true, dashing: false, dashDir: 0, fall: 0, flash: p.spin > 0 ? 0.4 : 0, kick: 0, size: 0.62, reloading: false, cheer: state.phase === "results" || p.time > 0 });
+      c.driver.pose({ dt, vx: 0, vy: 0, aim: 0, bare: true, dashing: false, dashDir: 0, fall: 0, flash: p.spin > 0 ? 0.4 : 0, kick: 0, size: 0.86, reloading: false, cheer: state.phase === "results" || p.time > 0 });
       c.driver.obj.rotation.x = -c.lean * 3 - c.turn * 0.25;
       c.roll -= (f / 0.42) * dt;
       c.root.updateMatrixWorld(true);

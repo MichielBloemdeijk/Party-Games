@@ -59,11 +59,11 @@ export class Hud {
     for (const [id, p] of s.players) if (p.inGame) this.people.push({ id, name: p.name, color: colorOf(p), skin: skinOf(content, p), points: p.kos, place: s.phase === "results" ? p.place : undefined });
     for (const q of list) { const at = view.toScreen(q.x, q.y, q.z + 1.9); if (!at.behind && (q.mine || Math.hypot(q.x - (view.camera.position.x), q.y - view.camera.position.z) < 75)) this.heads.set(q.id, at); }
     if (!waiting && racing) this.heads.delete(me);
-    // The numbers of the kit would run at the same time as the lights, so it only counts down as far as the card.
+    // The numbers of the kit would run at the same time as the lights, so it stops at the number that takes the card away.
     const first = waiting && s.race === 0 && content.modes[s.mode]?.countdown > 0;
     this.card.name = content.levels[s.level]?.name ?? "Whoosh"; this.card.about = `${s.races > 1 ? `${s.races} races. ` : ""}Most points wins.`;
     this.kit.update({
-      phase: first ? "countdown" : s.phase, timer: first ? 3.3 : Math.max(s.timer, s.phase === "countdown" ? 3.3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null,
+      phase: first ? "countdown" : s.phase, timer: first ? 3 : Math.max(s.timer, s.phase === "countdown" ? 3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null,
       actions: [{ label: "Boost", key: "Shift", how: "Boost on the straights", sign: "launch", ready: own.power / 100, down: o.down("boost") }, { label: "Drift", key: "Space", how: "Drift for sparks", sign: "turn", down: o.down("drift") }, { label: "Item", key: "E", how: "Use what you found", sign: "star", ready: self.item && !self.roll ? 1 : 0, down: o.down("item") }],
       winner: s.winner.split(" wins")[0], verb: s.races > 1 ? "the Grand Prix" : "the race",
     }, dt);

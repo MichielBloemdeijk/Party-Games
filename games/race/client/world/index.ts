@@ -12,11 +12,11 @@ import { roadOf, type RoadLook } from "./road.ts";
 // Everything that stands still, and the light. One World per race. This is a first rough version: the road is right, the rest is only there to see how fast you go.
 
 export interface Place { mood: Mood; light?: StudioOptions; road: RoadLook; land: string; /** Height of the land or the water. */ low: number; lamp: string; block: string[]; tall: [number, number]; neon: string }
-const GROUND = { tarmac: "#454a63", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" };
+const GROUND = { tarmac: "#565d80", grass: "#4f8a4a", sand: "#c98d55", snow: "#dfe8f5" };
 export const PLACES: Record<TrackId, Place> = {
-  harbour: { mood: "night", light: { below: "none" }, road: { road: "#3a3f56", rubber: "#262a3b", kerb: ["#ff4d6d", "#f4f6ff"], ground: GROUND, wall: ["#2f6fe0", "#27336b"], tall: 1.15, side: "#23263a" }, land: "#1b2036", low: -0.7, lamp: "#ffb765", block: ["#2a3052", "#33305c", "#22385a", "#3b2f55"], tall: [9, 34], neon: "#35e6ff" },
-  canyon: { mood: "dusk", light: { below: "none" }, road: { road: "#5a4d55", rubber: "#3c333c", kerb: ["#e8503a", "#fff2dc"], ground: { ...GROUND, sand: "#c8794a" }, wall: ["#d8683c", "#9c4530"], tall: 0.9, side: "#8a4a34" }, land: "#b0623d", low: -2, lamp: "#ffd08a", block: ["#b4573a", "#c4693f", "#9c4736", "#a9503a"], tall: [6, 26], neon: "#ffb24a" },
-  funfair: { mood: "night", light: { below: "none" }, road: { road: "#4a3f6b", rubber: "#33294f", kerb: ["#ffcf3d", "#ff4fa0"], ground: { ...GROUND, tarmac: "#6b4f8f" }, wall: ["#ff5fa8", "#7b4be0"], tall: 1, side: "#5b3a78" }, land: "#14284f", low: -5, lamp: "#ff9ad8", block: ["#e0447c", "#5a4be0", "#2fa7c9", "#f0a030"], tall: [5, 20], neon: "#ffe14a" },
+  harbour: { mood: "night", light: { below: "none", look: { power: 3.2, fill: 2, hazeFrom: 70, hazeTo: 440 } }, road: { road: "#636b8c", rubber: "#454c69", kerb: ["#ff4d6d", "#f4f6ff"], ground: GROUND, wall: ["#4b8dff", "#f4f6ff"], tall: 1.15, side: "#23263a" }, land: "#2a3260", low: -0.7, lamp: "#ffb765", block: ["#4a56a0", "#6450a8", "#3a6aa0", "#7a55a0"], tall: [9, 34], neon: "#35e6ff" },
+  canyon: { mood: "dusk", light: { below: "none", look: { hazeFrom: 90, hazeTo: 620 } }, road: { road: "#5a4d55", rubber: "#3c333c", kerb: ["#e8503a", "#fff2dc"], ground: { ...GROUND, sand: "#c8794a" }, wall: ["#d8683c", "#9c4530"], tall: 0.9, side: "#8a4a34" }, land: "#b0623d", low: -2, lamp: "#ffd08a", block: ["#b4573a", "#c4693f", "#9c4736", "#a9503a"], tall: [6, 26], neon: "#ffb24a" },
+  funfair: { mood: "night", light: { below: "none", look: { power: 3.2, fill: 2.1, hazeFrom: 70, hazeTo: 440 } }, road: { road: "#71649c", rubber: "#53487a", kerb: ["#ffcf3d", "#ff4fa0"], ground: { ...GROUND, tarmac: "#6b4f8f" }, wall: ["#ff5fa8", "#7b4be0"], tall: 1, side: "#5b3a78" }, land: "#14284f", low: -5, lamp: "#ff9ad8", block: ["#e0447c", "#5a4be0", "#2fa7c9", "#f0a030"], tall: [5, 20], neon: "#ffe14a" },
 };
 
 export class World {

@@ -32,7 +32,7 @@ export function roadOf(t: Track, look: RoadLook, R: Drive): THREE.Group {
     for (let i = 0; i < count; i++) {
       const j = (i + 1) % p.n;
       if (p.hole[i] || p.hole[j]) continue;
-      const strip = (a: number, b: number, a2: number, b2: number, color: string, color2 = color) => { const q = [put(p, i, a, color, sink), put(p, i, b, color2, sink), put(p, j, a2, color, sink), put(p, j, b2, color2, sink)]; index.push(q[0], q[2], q[1], q[1], q[2], q[3]); };
+      const strip = (a: number, b: number, a2: number, b2: number, color: string, color2 = color) => { const q = [put(p, i, a, color, sink), put(p, i, b, color2, sink), put(p, j, a2, color, sink), put(p, j, b2, color2, sink)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); };
       const h = p.half[i], h2 = p.half[j], dark = number ? 0 : line.lat[i], dark2 = number ? 0 : line.lat[j], own = p.ground === "road" ? look.road : look.ground[p.ground as "sand"] ?? look.road, soft = 2.6, edge = (v: number, half: number) => Math.max(-half, Math.min(half, v));
       if (number) strip(-h, h, -h2, h2, own);
       else {
@@ -41,6 +41,8 @@ export function roadOf(t: Track, look: RoadLook, R: Drive): THREE.Group {
         strip(edge(dark, h), edge(dark + soft, h), edge(dark2, h2), edge(dark2 + soft, h2), look.rubber, own);
         strip(edge(dark + soft, h), h, edge(dark2 + soft, h2), h2, own);
       }
+      // Dashes in the middle: they show how fast you go.
+      if (i % 9 < 3 && !number) { const q = [put(p, i, -0.13, "#dfe5ff", -0.025), put(p, i, 0.13, "#dfe5ff", -0.025), put(p, j, -0.13, "#dfe5ff", -0.025), put(p, j, 0.13, "#dfe5ff", -0.025)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); }
       const red = look.kerb[(i >> 1) & 1], bent = Math.abs(p.bend[i]) > 0.004;
       for (const side of [-1, 1] as const) {
         const wide = side > 0 ? p.right : p.left, g = GROUNDS[side > 0 ? p.rightGround[i] : p.leftGround[i]], open = (side > 0 ? p.rightOpen : p.leftOpen)[i], ground = look.ground[g as "sand"] ?? own, k = Math.min(KERB, wide[i]), k2 = Math.min(KERB, wide[j]);
@@ -49,10 +51,9 @@ export function roadOf(t: Track, look: RoadLook, R: Drive): THREE.Group {
         if (wide[i] > k + 0.05 || wide[j] > k2 + 0.05) pair(h + k, h + wide[i], h2 + k2, h2 + wide[j], ground);
         // The side of the road, for where it is high up, and the wall on top of it.
         const e = side * (h + wide[i]), e2 = side * (h2 + wide[j]), x = p.x[i] - Math.sin(p.a[i]) * e, y = p.y[i] + Math.cos(p.a[i]) * e, gap = open || crossed(t, number, x, y, p.z[i]);
-        const n = wallAt.length / 3, z = heightAt(p, i * p.step, e), z2 = heightAt(p, j * p.step, e2), x2 = p.x[j] - Math.sin(p.a[j]) * e2, y2 = p.y[j] + Math.cos(p.a[j]) * e2;
+        const z = heightAt(p, i * p.step, e), z2 = heightAt(p, j * p.step, e2), x2 = p.x[j] - Math.sin(p.a[j]) * e2, y2 = p.y[j] + Math.cos(p.a[j]) * e2;
         const face = (from: number, to: number, from2: number, to2: number, color: string) => { const m = wallAt.length / 3; wallAt.push(x, from, y, x, to, y, x2, from2, y2, x2, to2, y2); c.set(color); for (let k3 = 0; k3 < 4; k3++) wallRgb.push(c.r, c.g, c.b); wallIndex.push(m, m + 1, m + 2, m + 2, m + 1, m + 3); };
-        void n;
-        face(z - 1.4, z, z2 - 1.4, z2, look.side);
+                face(z - 1.4, z, z2 - 1.4, z2, look.side);
         if (!gap) { const tall = look.tall; face(z, z + tall * 0.75, z2, z2 + tall * 0.75, look.wall[(i >> 2) & 1]); face(z + tall * 0.75, z + tall, z2 + tall * 0.75, z2 + tall, "#f4f6ff"); }
       }
     }
