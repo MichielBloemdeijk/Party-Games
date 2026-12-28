@@ -25,6 +25,7 @@ export interface Meta extends MatchMeta {
   hitBy: string; hitAt: number;
   brain: Brain;
 }
+const WEATHERS = ["dusk", "night", "storm", "rush"];
 export interface Opts { content?: Content; rng?: () => number; emit?: (f: Fx) => void }
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
@@ -46,6 +47,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
   now = 0;
   private over = false;
   private gust = 0;
+  private days: Weather[] = [];
   private readonly drive: DriveWorld;
 
   constructor(opts: Opts = {}) {
@@ -90,11 +92,13 @@ export class TruckSim extends Match<Player, Content, Meta> {
     for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, tow: "", trailer: "" });
     for (const m of this.meta.values()) { m.task = null; m.brain = newBrain(); }
     s.spills.clear(); s.gold = ""; s.goldIn = 0; s.wind = 0; s.shop.clear();
-    s.shift = 1; s.stage = "shift"; s.clock = this.mode.shift; s.weather = this.weatherOf(1);
+    s.shift = 1; s.stage = "shift"; s.clock = this.mode.shift; this.days = this.mode.order.split(/\s+/).flatMap((w) => { const all = w.split("|").filter((x) => WEATHERS.includes(x)); return all.length ? [all[Math.floor(this.rng() * all.length)] as Weather] : []; });
+    s.weather = this.weatherOf(1); s.next = this.weatherOf(2);
     this.jobs.reset();
     this.traffic.reset();
   }
-  weatherOf(shift: number): Weather { const all = this.mode.order.split(/\s+/).filter((w) => ["dusk", "night", "storm", "rush"].includes(w)); return (all[(shift - 1) % Math.max(1, all.length)] ?? "dusk") as Weather; }
+/** What this shift is like. Where the order leaves a choice, luck decides once per match. */
+  weatherOf(shift: number): Weather { return this.days[(shift - 1) % Math.max(1, this.days.length)] ?? "dusk"; }
 
   /** Everybody begins right in front of a load, a few together in the same yard. */
   spawn(id: string): void {
@@ -214,7 +218,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
       for (const [id, p] of s.players) { p.picked = 0; p.v = p.u = p.yaw = 0; this.meta.get(id)!.task = null; p.tug = 0; p.thief = ""; }
     } else {
       for (const p of s.players.values()) { if (p.picked) p.gear = s.shop[p.picked - 1] ?? p.gear; p.earned = 0; p.tank = 1; p.safe = 2; }
-      s.shift++; s.stage = "shift"; s.clock = mode.shift; s.weather = this.weatherOf(s.shift);
+      s.shift++; s.stage = "shift"; s.clock = mode.shift; s.weather = this.weatherOf(s.shift); s.next = this.weatherOf(s.shift + 1);
       this.jobs.newShift(); this.traffic.fill();
     }
     this.fx("stage", s.stage, { x: 0, y: 0 }, s.shift);

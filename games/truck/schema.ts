@@ -67,7 +67,7 @@ export const TruckState = schema({
   spills: t.map(Spill),
   stage: t.string().default("shift"),
   shift: t.uint8().default(1),
-  weather: t.string().default("dusk"),
+  weather: t.string().default("dusk"), next: t.string().default("night"),
   clock: t.float32().default(0), // seconds left in this stage
   wind: t.float32().default(0),
   gold: t.string().default(""), // the trailer that everybody wants

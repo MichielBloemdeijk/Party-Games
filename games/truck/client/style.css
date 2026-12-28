@@ -40,9 +40,9 @@
 .act.honk { width: 66px; height: 66px; right: calc(var(--right) + 102px); bottom: calc(var(--bottom) + 84px); background: #fff; } .act.honk > .gh-sign { font-size: 26px; }
 .stick.wheel { left: var(--edge); width: 150px; height: 74px; border-radius: 99px; } .stick.wheel.on { left: 0; top: 0; bottom: auto; margin: -37px 0 0 -75px; opacity: .85; } .stick.wheel.back { background: #ff5a4f66; }
 .stick.wheel::before, .stick.wheel::after { content: ""; position: absolute; top: 50%; translate: 0 -50%; border: 9px solid transparent; } .stick.wheel::before { left: 6px; border-right-color: #fff; border-left: 0; } .stick.wheel::after { right: 6px; border-left-color: #fff; border-right: 0; }
-body.touch .tk-map { left: auto; bottom: auto; right: max(calc(14 * var(--u)), env(safe-area-inset-right)); top: max(calc(12 * var(--u)), env(safe-area-inset-top)); width: calc(170 * var(--u)); }
-body.touch .tk-cargo { min-width: 210px; left: 50%; transform: translateX(-50%); } body.touch .tk-gauge { top: 22%; scale: .85; transform-origin: 0 0; }
+body.touch .tk-map { left: auto; bottom: auto; right: max(calc(14 * var(--u)), env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 48px); width: 118px; }
+body.touch .tk-cargo { min-width: 200px; left: calc(max(10px, env(safe-area-inset-left)) + 52px); top: max(8px, env(safe-area-inset-top)); bottom: auto; } body.touch .tk-gauge { top: 22%; scale: .85; transform-origin: 0 0; }
 @media (orientation: portrait) {
-  body.touch .tk-map { top: calc(max(12px, env(safe-area-inset-top)) + 104px); right: 10px; width: 128px; } body.touch .tk-cargo { bottom: calc(max(26px, env(safe-area-inset-bottom)) + 206px); } body.touch .tk-gauge { top: 24%; left: 12px; }
+  body.touch .tk-map { top: calc(max(12px, env(safe-area-inset-top)) + 104px); right: 10px; width: 128px; } body.touch .tk-cargo { left: 14px; top: calc(max(12px, env(safe-area-inset-top)) + 104px); } body.touch .tk-gauge { top: 24%; left: 12px; }
   .tk-shop .things { grid-template-columns: 1fr; } .tk-shop button { min-height: 0; }
 }

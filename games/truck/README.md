@@ -1,0 +1,81 @@
+# Mind the Giraffe
+
+Big trucks, silly loads and a small country at dusk. Hitch something, bring it home in one piece, and back it into a bay. Or take what somebody else is hauling. For 2 to 12 people and bots, best with 6 to 12.
+
+## Playing
+
+| | Drive | Hitch, steal | Boost | Hoot |
+|---|---|---|---|---|
+| Phone | Left thumb is the wheel, and the truck drives as long as it is down. **Back** brakes and goes backwards | Big button | Boost | Hoot |
+| Computer | WASD or the arrows | Space | Shift | E or click |
+
+T console, H how to play, Esc menu.
+
+1. **Pick a load.** The signs say what it is, where it goes and what it pays. The big button hitches the closest one.
+2. **Follow the arrows.** What is left of the load decides what you get, and everybody can see how yours is doing.
+3. **Park.** In the yard the arrows go around until your tail is in front of a bay. Then they turn green and point backwards: hold S or **Back**. The way you steer is the way the tail goes on your screen, and it straightens by itself when you let go. The gauge says how well it goes. Above 90 pays 1.6 times as much. Whoever does not want to park presses **Dump** and gets half.
+
+| Load | |
+|---|---|
+| Sleeping giraffe | Bumps, wild bends, hard braking and hooting wake it. Then it shakes your trailer for a while |
+| Tower of jelly | Leans in bends, and loses a floor when it leans too far |
+| Piano without a brake | It goes, and it does not stop |
+| Tank of soup | Sloshes forwards and backwards and pushes you along. What spills is slippery for everybody |
+| Enormous wheel | Fast and heavy, and its trailer swings wide |
+| Box of fireworks | Every bump is a push, and a bang |
+| The golden giraffe | Announced from the second shift on. Worth more than anything, and everybody knows where it is |
+
+**Each other.** Drive next to the back of somebody's cab and press **Steal**. Stay there for a moment and the load is yours. They get a warning: boosting away or ramming you is how they keep it. Nobody can steal what was hitched less than five seconds ago, or in the yard where it has to go. With a load of your own you can still unhitch somebody. Driving right behind somebody pulls you along and fills your boost, and so does passing a small car with a hair between you.
+
+**Trouble.** Stuck, upside down or in the river: a moment later you are back on the road with your load.
+
+| Mode | |
+|---|---|
+| **Three shifts** (`evening`) | Dusk, then a night or a storm, then the rush hour where everything pays more. About six and a half minutes. Between shifts you choose one of three things for your truck |
+| **One shift** (`shift`) | A rush hour of about two minutes, with the golden load. This is the one that other games can pick |
+
+Whoever has the most money wins. Ties go to the most perfect parkings.
+
+## Changing things
+
+Everything can be changed in the console (T): the truck, the loads, what parking pays, the bots, the shifts and the country. The numbers are in [`spec.ts`](spec.ts), and what is different per load is in [`library.ts`](library.ts).
+
+### A country
+
+A level is text. x goes east and y goes south, in metres, before the scale of the first line.
+
+```
+size 800 560 1.18                 width, depth, scale
+hill 290 70 190 30                x, y, radius, height
+water 26 : 500 135, 503 210       width : the middle of a river
+main 17 : harbour 130 462, . 205 482, cross 395 508, . 478 508 6 bridge
+road 11 : harbour, . 72 425, town 118 272
+dirt 8  : quarry, . 503 208 ford, plaza
+place harbour The_Harbour harbour right
+town 150 285 75 14                x, y, radius, how many houses
+wood 190 90 120 90                x, y, radius, how many trees
+# This is a comment
+```
+
+- A road is a name and a place per point. `.` is a point without a name, that only bends the road. A name that was there before needs no place: that is a crossing.
+- After the place come the height, when it matters, and `bridge` or `ford`.
+- `place look Name_With_Underscores node side` makes a yard next to a named point, on the left or the right of the road. Looks are `harbour`, `town`, `hut`, `market`, `quarry`, `zoo` and `mill`.
+- The land bends towards the roads by itself. Trees and houses keep away from them.
+
+## Where things are
+
+| File | What |
+|---|---|
+| `drive.ts` | How a truck and its trailer move, walls, and how good a parking is. The server and the browser run exactly the same |
+| `approach.ts` | The way around a yard to a bay, for the arrows |
+| `country.ts` | Makes the country from its text: roads, heights, yards, houses, and the way to a yard |
+| `sim.ts` | The match: shifts, starting places, getting back on the road |
+| `jobs.ts` | Loads that wait, hitching, stealing, parking, pay and the golden load |
+| `cargo.ts` | What a load does on the way |
+| `contacts.ts`, `traffic.ts` | Trucks that touch each other, and the small cars |
+| `bots.ts`, `arena.ts` | Bots, and matches between bots with one idea only: `npm run arena truck evening` |
+| `client/view.ts`, `world.ts`, `trucks.ts`, `loads.ts`, `shapes.ts` | The picture |
+| `client/camera.ts` | Behind the truck, and above it when you go backwards |
+| `client/glide.ts` | Keeps other trucks smooth between two messages of the server |
+| `client/hud.ts`, `map.ts`, `rules.ts`, `controls.ts`, `sounds.ts` | The screen, the maps, how to play, keys and thumbs, and sound |
+| `tests/driver.ts` | Somebody with a keyboard and slow hands who only follows the arrows. A test lets them park in every yard |

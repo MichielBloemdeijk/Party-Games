@@ -51,7 +51,9 @@ export function botThink(sim: TruckSim, id: string, p: Player, b: Brain, dt: num
       const far = Math.hypot(q.x - p.x, q.y - p.y);
       if (p.can === "steal" && p.what === b.want && p.tug <= 0) press("hook", 0.5);
       const side = Math.sign((p.y - q.y) * Math.cos(q.dir) - (p.x - q.x) * Math.sin(q.dir)) || 1;
-      if (far < 45) { const to = { x: q.x + Math.cos(q.dir) * (q.v * 0.35 + 3) - Math.sin(q.dir) * side * 3.6, y: q.y + Math.sin(q.dir) * (q.v * 0.35 + 3) + Math.cos(q.dir) * side * 3.6 }; head(sim, p, cmd, to, far < 9 ? Math.max(6, q.v + 1.5) : 40, 1); cmd.boost = far > 14 && p.tank > 0.3; }
+      if (far < 45) { // Next to the back of the cab, at the same speed.
+        const ahead = (q.x - p.x) * Math.cos(q.dir) + (q.y - p.y) * Math.sin(q.dir), lead = q.v * 0.45 + 7, to = { x: q.x + Math.cos(q.dir) * lead - Math.sin(q.dir) * side * 3.7, y: q.y + Math.sin(q.dir) * lead + Math.cos(q.dir) * side * 3.7 };
+        head(sim, p, cmd, to, far < 16 ? Math.max(5, q.v + ahead * 1.3) : 45, 1); cmd.boost = far > 14 && p.tank > 0.3; }
       else road(sim, p, b, sim.nearestYard(q.x, q.y).n, cmd, B.skill, B.speed, 1);
     }
   }

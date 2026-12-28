@@ -47,7 +47,7 @@ export class Hud {
     const mine = f.id === me, by = "by" in f ? f.by : "", kit = this.kit, kind = (id: string) => content.loads[state.trailers.get(state.players.get(id)?.trailer ?? "")?.kind ?? ""]?.name ?? "load";
     if (f.k === "paid") {
       const w = content.world.main, word = f.grade < 0 ? "Dumped" : f.grade >= 99 ? "Flawless!" : f.grade >= w.perfectAt ? "Perfect!" : f.grade >= w.goodAt ? "Nice!" : "Crooked...";
-      if (mine) kit.call(`${word} +${money(f.n)}`, { small: f.grade < 0 ? "Park it for more" : f.grade >= w.perfectAt ? `Pays ${w.perfect} times as much` : f.grade >= w.goodAt ? `${f.grade} out of 100` : "Straighter pays more", color: f.grade >= w.perfectAt ? "#ffd34d" : f.grade >= w.goodAt ? "#7dff8f" : "#fff", seconds: 1.7 });
+      if (mine) kit.call(`${word} +${money(f.n)}`, { small: f.grade < 0 ? "Park it for more" : f.grade >= w.perfectAt ? `Pays ${w.perfect} times as much` : f.grade >= w.goodAt ? `${f.grade} out of 100` : "Straighter pays more", color: f.grade >= w.perfectAt ? "#ffd34d" : f.grade >= w.goodAt ? "#7dff8f" : "#fff", seconds: 1.7 }), this.say(`+${money(f.n)}`, f.x, f.y, 3, "#ffd34d", true);
       else { this.say(`+${money(f.n)}`, f.x, f.y, 5, "#ffd34d"); if (content.loads[f.load]?.trick === "gold") kit.tell(f.id, `brought ${content.loads[f.load].name.replace(/^The /, "the ")}`); }
     } else if (f.k === "steal") {
       if (by === me) kit.call("Stolen!", { small: `Your ${kind(me).toLowerCase()} now`, color: "#7dff8f", seconds: 1.3 }); else if (mine) kit.call("Robbed!", { small: "You are faster now. Get it back!", color: "#ff5a4f", seconds: 1.6 });
@@ -173,7 +173,7 @@ export class Hud {
     const key = `${state.shift}|${[...state.shop].join()}|${self.picked}|${[...state.players.values()].map((p) => p.kos).join()}`;
     if (key !== this.shopKey) {
       this.shopKey = key;
-      const next = content.modes[state.mode]?.order.split(/\s+/)[state.shift] ?? "", w = WEATHER[next];
+      const w = WEATHER[state.next];
       const rows = [...state.players].filter(([, p]) => p.inGame).sort((a, b) => better(a[1], b[1])).slice(0, 5).map(([, p], i) => { const r = el("div", { className: p === self ? "me" : "" }, el("u", {}, String(i + 1)), head({ color: colorOf(p), skin: skinOf(content, p) }), el("b", {}, p.name), el("em", {}, money(p.kos)), el("small", {}, p.earned ? `+${money(p.earned)}` : "")); return r; });
       const things = [...state.shop].map((id, i) => { const g = content.gear[id]; return el("button", { className: self.picked === i + 1 ? "on" : "", onclick: (e: Event) => { this.pick = i + 1; (e.currentTarget as HTMLElement).blur(); } }, el("kbd", {}, String(i + 1)), el("b", {}, g?.name ?? id), el("span", {}, g?.says ?? "")); });
       this.shop.replaceChildren(el("h2", {}, el("span"), ...(w ? [el("small", {}, `Next: ${w[0]}. ${w[1]}`)] : [])), el("div", { className: "rows" }, ...rows), ...(things.length ? [el("h3", {}, "Something for your truck, on the house"), el("div", { className: "things" }, ...things)] : []));

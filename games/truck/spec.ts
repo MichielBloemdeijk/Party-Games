@@ -35,7 +35,7 @@ export const SPEC = {
     // Each other
     bump: num(1, 0, 4, "Multiplies how hard trucks push each other"),
     stealRange: num(6.5, 2, 20, "How close to the hitch of somebody else you have to be"),
-    stealTime: num(0.9, 0.1, 6),
+    stealTime: num(1.3, 0.1, 6),
     guard: num(5, 0, 30, "Seconds in which nobody can steal what you just hitched"),
     honkRange: num(26, 0, 100, "How far away a hoot wakes a giraffe"),
     // Money
@@ -108,7 +108,7 @@ export const SPEC = {
     shifts: num(3, 1, 6),
     shift: fair(longEnough, num(120, 20, 600, "Seconds")),
     rest: fair(anyway, num(9, 2, 60, "Seconds between two shifts")),
-    order: text("dusk night rush", "What every shift is like: dusk, night, storm or rush"),
+    order: text("dusk night|storm rush", "What every shift is like: dusk, night, storm or rush. night|storm is one of the two"),
     rushPay: num(1.5, 1, 5, "Multiplies all pay in the rush hour"),
     goldAt: fair(anyway, num(28, 0, 600, "From the second shift on: seconds until the golden load. 0 = never")),
     shop: fair(anyway, bool(true, "Choose something for your truck between shifts")),

@@ -72,9 +72,9 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   classes: { truck: { name: "Truck" } },
   skins: SKINS,
   bots: {
-    medium: { name: "Normal", skill: 0.6, speed: 0.95, mean: 0.4, think: 0.5 },
+    medium: { name: "Normal", skill: 0.6, speed: 0.95, mean: 0.55, think: 0.5 },
     easy: { name: "Easy", skill: 0.2, speed: 0.8, mean: 0.2, think: 0.9 },
-    hard: { name: "Hard", skill: 1, speed: 1.03, mean: 0.55, think: 0.3 },
+    hard: { name: "Hard", skill: 1, speed: 1.03, mean: 0.7, think: 0.3 },
   },
   levels: {
     pudding: { name: "Pudding Hills", map: PUDDING.trim() },

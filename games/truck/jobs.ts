@@ -114,12 +114,13 @@ export class Jobs {
       if (d < least) { least = d; p.can = "hitch"; p.what = k; }
     }
     if (!p.can) {
-      let close = R.stealRange * reach * (m.task?.what === "steal" ? 1.5 : 1);
+      // Once you are at it, you have to stay next to the hitch.
+      const busy = m.task?.what === "steal"; let close = R.stealRange * reach;
       for (const [k, q] of sim.people()) {
         if (q === p || !q.trailer || q.safe > 0 || q.ox || q.oy) continue;
         const t = s.trailers.get(q.trailer);
         if (!t || sim.country.ground(q.x, q.y).depot === t.to) continue;
-        const d = Math.min(Math.hypot(q.x - p.x, q.y - p.y), Math.hypot(q.x - p.x - Math.cos(p.dir) * 3, q.y - p.y - Math.sin(p.dir) * 3));
+        const d = Math.min(Math.hypot(q.x - p.x, q.y - p.y), busy ? 99 : Math.hypot(q.x - p.x - Math.cos(p.dir) * 3, q.y - p.y - Math.sin(p.dir) * 3));
         if (d < close) { close = d; p.can = own ? "unhook" : "steal"; p.what = k; }
       }
     }

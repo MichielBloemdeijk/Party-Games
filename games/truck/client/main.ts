@@ -11,6 +11,7 @@ import { store } from "../library.ts";
 import { Input, PREDICTED, type Command, type Fx, type Player, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { Controls } from "./controls.ts";
+import { Glide } from "./glide.ts";
 import { Hud } from "./hud.ts";
 import { countryMap } from "./map.ts";
 import { rulesOf } from "./rules.ts";
@@ -53,7 +54,7 @@ room.onMessage("fx", (list: Fx[]) => {
 
 // ---------------------------------------------------------------- prediction
 
-const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as any;
+const predict = Predict.get(room as any, { mode: "lerp", delay: 60 } as any) as any;
 const DRAWN = ["x", "y", "dir", "tail", "ox", "oy", "sway", "v", "steer"] as const;
 predict.attachAll("players", { mode: "lerp", fields: [...DRAWN], snap: 9 });
 const input = (room as any).input({ type: Input });
@@ -62,7 +63,10 @@ const world: DriveWorld = {
   get rules() { return content!.world.main; }, get country() { return country(); }, get frozen() { return state.phase !== "playing" || state.stage !== "shift"; },
   get loads() { return content!.loads; }, get gear() { return content!.gear; }, get grip() { return gripOf(state.weather); }, get wind() { return state.wind; },
 };
-const pos = (_: string, p: Player): Spot => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), dir: predict.value(p, "dir"), tail: predict.value(p, "tail"), ox: predict.value(p, "ox"), oy: predict.value(p, "oy"), sway: predict.value(p, "sway"), v: predict.value(p, "v"), steer: predict.value(p, "steer"), burn: p.burn });
+const glide = new Glide();
+const exact = (p: Player): Spot => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), dir: predict.value(p, "dir"), tail: predict.value(p, "tail"), ox: predict.value(p, "ox"), oy: predict.value(p, "oy"), sway: predict.value(p, "sway"), v: predict.value(p, "v"), steer: predict.value(p, "steer"), burn: p.burn });
+/** Where to draw somebody. */
+const pos = (id: string, p: Player): Spot => (id !== me && glide.get(id)) || exact(p);
 
 /** Where to go: the yard of your load, or the nearest yard with loads when you have none. */
 function goal(self: Player | undefined): { depot: number; color: string } | null {
@@ -82,6 +86,7 @@ function frame(now: number): void {
   const self = state.players.get(me)!, c = content!;
   mine ??= predict.reconciler(self, { input, fields: PREDICTED, smoothMs: 70, snap: 6, step: (ctx: { dt: number }, s: Rig, cmd: Command) => stepRig(s, cmd, world, ctx.dt) });
   const steps = predict.tick(now), busy = menu.visible;
+  for (const [id, p] of state.players) if (id !== me && p.inGame) glide.step(id, exact(p), dt);
   for (let i = 0; i < steps; i++) {
     const d = input.data;
     d.steer = busy ? 0 : Math.fround(controls.steer * mirror); d.gas = busy ? 0 : controls.gas;

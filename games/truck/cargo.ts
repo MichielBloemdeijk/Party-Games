@@ -61,7 +61,7 @@ export class Cargo {
       if (!t || t.awake > 0 || sim.loadDef(t.kind).trick !== "sleeps") continue;
       const d = Math.hypot(p.x - from.x, p.y - from.y);
       if (d > far) continue;
-      t.mood += 0.62 * (1 - 0.4 * d / Math.max(1, far));
+      t.mood += 0.72 * (1 - 0.4 * d / Math.max(1, far));
       if (t.mood >= 1) { if (by !== id) { const m = sim.meta.get(id)!; m.hitBy = by; m.hitAt = sim.now; } this.wake(id, p, t); }
     }
   }

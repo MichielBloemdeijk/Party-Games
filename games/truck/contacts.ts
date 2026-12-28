@@ -25,6 +25,8 @@ export class Contacts {
     m.bumped = sim.now + 0.45;
     if (by) { m.hitBy = by; m.hitAt = sim.now; }
     p.dents++;
+    // A good push shakes off a thief.
+    if (hard > 5 && m.task?.what === "steal" && by === m.task.whom) { sim.state.players.get(by)!.thief = ""; m.task = null; p.tug = 0; }
     sim.cargo.jolt(id, p, hard);
     sim.fx(by ? "bump" : "crash", id, at, hard, by);
   }
