@@ -239,7 +239,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.people = Object.fromEntries(ids.map((id) => { const p = s.players.get(id)!; return [id, { name: p.name, color: p.color, skin: p.skin, bot: p.bot }]; }));
     const games = this.trip.games, works = Object.fromEntries(games.map((g) => [g, this.trip.modeOf(g)!.laws.filter((l): l is Law => l in LAWS)]));
     this.trip.clear();
-    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), this.trip.bigs);
+    this.war = Campaign.start(this.rng, sides, this.battle ? { chapters: 1, turns: 1, economy: false, acts: m.acts } : { chapters: m.chapters, turns: m.turns, economy: m.economy, hold: m.hold, acts: m.acts }, games.length ? games : [""], works, ids.filter((id) => this.people[id].bot), this.trip.bigs);
     this.old = null; this.front = null; this.last = null; this.waited = this.short = this.seconds = this.fought = 0; this.gone.clear(); this.go.clear();
     this.story = newStory(ids);
     this.courier.open(JSON.stringify([ids, this.war.state]));

@@ -130,6 +130,7 @@ export class CampaignHud {
             if (s.chapter === R.scienceFrom) got.push(el("p", {}, el("b", {}, "New: science. "), `Purple nebulas and your Capital give ${KIND.science}. Buy ideas with it.`));
             if (s.chapter === R.dealsFrom) got.push(el("p", {}, el("b", {}, "New: deals. "), "Trade with anybody, or at the market."));
             if (s.chapter === R.wondersFrom) got.push(el("p", {}, el("b", {}, "New: wonders. "), "They give stars in every chapter, to whoever has that system."));
+            if (R.aid && c.helped(seat)) got.push(el("p", {}, el("b", {}, "Help for you. "), `As long as you are in the lower half you get ${R.aid} ${KIND.minerals}${c.open("science") && R.aid > 1 ? ` and ${Math.floor(R.aid / 2)} ${KIND.science}` : ""} more every round.`));
             const t = s.twists.at(-1); if (t) got.push(el("div", { className: "law" }, el("b", {}, TWISTS[t][0]), ` ${twistText(t)}`));
             got.push(el("p", { className: "note" }, `Everything is now worth ${stars(c.worth())} times as many stars as in the first chapter.`));
           }

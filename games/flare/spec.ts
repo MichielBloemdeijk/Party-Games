@@ -71,6 +71,7 @@ export const SPEC = {
     coreGives: num(1, 0, 10, "What a Capital gives per round of everything"),
     mineMinerals: num(3, 0, 20, "Extra minerals from a mining world at a red dwarf"),
     mineScience: num(2, 0, 20, "Extra science from a mining world at a nebula"),
+    aid: num(10, 0, 50, "Extra minerals per round for the half of the empires with the fewest stars, and half as much science. From the second chapter"),
     store: num(80, 10, 500, "How much minerals and science an empire can keep"),
     market: num(3, 1, 10, "What you pay at the market for one of something else"),
     ideaCost: num(12, 1, 200), ideaMore: num(8, 0, 100, "Every idea makes the next one this much more expensive"),
