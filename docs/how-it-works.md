@@ -54,7 +54,7 @@ A game can have more rooms that are always open, with their own rules and settin
 
 ## The main menu
 
-`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. **Free play** has every game by itself. Going to a game is a normal link, with a curtain (`curtain.ts`) over the loading.
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. **Free play** has every game by itself. **Leaderboards** and **Achievements** open over this page, for all games together. The same buttons are in the lobby and the pause menu of every game, for that game. Going to a game is a normal link, with a curtain (`curtain.ts`) over the loading.
 
 The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
 
@@ -76,12 +76,12 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
 - **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
 - **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
-- **The list in the menu** shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
+- **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
 ## Leaderboards
 
-"Leaderboards" in the menu shows three things, for one game (and mode) or all of them, and for all time, this month or tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
+**Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows three things, for one game (and mode) or all of them, and for all time, this month or tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
 
 **Which matches count:** at least two people played against each other until somebody won, and the settings were close enough to normal. Bots are no opponents.
 
@@ -97,7 +97,7 @@ When somebody wins a match, the game reports who took part, their place, score, 
 
 **Awards** are the funny titles, such as Carried, Moral victory and Rage quit. They are in `core/server/boards.ts` and work for every game.
 
-**Changed settings** are fine as long as matches stay comparable (`core/shared/fair.ts`). Numbers may be between half and double the normal value, and anything else has to be normal. Maps, bots, looks and the camera are always free. A setting in `spec.ts` can have a rule of its own, such as `fair(anyway, bool(...))`. The menu says it above "Start match" when a match won't count. Records ("best match") need normal settings.
+**Changed settings** are fine as long as matches stay comparable (`core/shared/fair.ts`). Numbers may be between half and double the normal value, and anything else has to be normal. Maps, bots, looks and the camera are always free. A setting in `spec.ts` can have a rule of its own, such as `fair(anyway, bool(...))`. The menu says it above the players when a match won't count. Records ("best match") need normal settings.
 
 A mode that people made themselves is compared with the built-in mode that looks most like it.
 

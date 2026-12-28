@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
@@ -54,6 +54,43 @@ there("the main menu shows every game", async () => {
   expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await page.close();
 }, 60_000);
+
+there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780, true], ["on a phone sideways", 780, 390, true]] as const)("the leaderboards and achievements open from the main menu %s", async (_name, width, height, touch) => {
+  const device = await browser!.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch }), page = await device.newPage(), errors: string[] = [];
+  const press = (name: string | RegExp) => { const b = page.getByRole("button", { name }); return touch ? b.tap() : b.click(); };
+  const inside = (what: string) => page.locator(what).evaluateAll((all) => all.filter((e) => e.checkVisibility()).filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.top < 0 || r.right > innerWidth || r.bottom > innerHeight || e.scrollWidth > e.clientWidth; }).map((e) => e.textContent));
+  try {
+    page.on("pageerror", (e) => errors.push(e.message));
+    // With a match to join there is one more large button.
+    await page.route("**/games", async (r) => { const now = await (await r.fetch()).json(); Object.assign(now.games.war, { phase: "playing", people: 2 }); await r.fulfill({ json: now }); });
+    await page.goto(url);
+    await page.getByRole("button", { name: "Done" }).waitFor({ timeout: 30_000 });
+    await press("Done");
+    await page.getByRole("button", { name: /^Achievements \(0 of \d+\)$/ }).waitFor();
+    await page.getByRole("button", { name: /^Join War/ }).waitFor();
+    // Nothing fell off the screen to make room for the two buttons.
+    await page.locator(".home").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
+    expect(await inside("#title .home nav button")).toEqual([]);
+    await page.screenshot({ path: `test-results/main-menu-${width}.png` });
+    await press("Leaderboards");
+    for (const tab of ["Stats", "Awards", "Skill"]) await press(tab);
+    await page.locator("#boards .board p").first().waitFor();
+    // All games together, until you pick one.
+    expect(await page.locator("#boards select").first().evaluate((s) => [(s as HTMLSelectElement).value, (s as HTMLSelectElement).selectedOptions[0].text])).toEqual(["", "All games"]);
+    expect(await inside("#boards, #boards .close")).toEqual([]);
+    await page.screenshot({ path: `test-results/main-menu-leaderboards-${width}.png` });
+    await (touch ? page.locator("#boards .close").tap() : page.locator("#boards .close").click());
+    expect(await page.locator("#boards").isVisible()).toBe(false);
+    await press(/^Achievements/);
+    // Every game that has some gets its own part.
+    expect(await page.locator("#list h2").count()).toBe(allGames.filter((id) => existsSync(`games/${id}/achievements.ts`)).length + 1);
+    expect(await inside("#list, #list .close")).toEqual([]);
+    await page.screenshot({ path: `test-results/main-menu-achievements-${width}.png` });
+    await page.keyboard.press("Escape");
+    expect(await page.locator("#list").isVisible()).toBe(false);
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
+}, 90_000);
 
 there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
@@ -176,6 +213,7 @@ there.each(all)("%s works on an Android phone", async (id) => {
   await page.screenshot({ path: `test-results/${id}-phone-leaderboards.png` });
   await page.locator("#boards .close").tap();
   expect(await page.locator("#menu .unfair").textContent()).toBe("");
+  if (await page.getByRole("button", { name: /^Achievements/ }).isVisible()) await page.getByRole("button", { name: /^Achievements/ }).tap(), await page.locator("#list .close").tap();
   await page.locator("#menu .big").tap();
   await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
   await page.waitForTimeout(1500);

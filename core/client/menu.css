@@ -17,7 +17,7 @@ body.in-lobby.sharp #game { filter: blur(7px) brightness(.8); }
 #menu button:disabled { cursor: default; }
 #menu .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 #menu .boards { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-#menu .boards button { flex: 1 0 auto; padding: 9px 8px; font-size: 13.5px; font-weight: 650; }
+#menu .boards button { flex: 1 1 auto; padding: 9px 4px; font-size: 13.5px; font-weight: 650; }
 #menu .unfair { flex: none; max-width: 460px; margin: 0 auto 8px; padding: 7px 12px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--accent); font-size: 13px; text-align: center; }
 #menu .line { display: block; width: 100%; text-align: left; margin-bottom: 6px; padding: 8px 12px; border: 1px solid #3a4879; border-radius: 4px; background: #161f42b8; }
 #menu .line.on { border-color: var(--accent); background: linear-gradient(90deg, #ffc94d2e, #161f42b8 70%); box-shadow: inset 3px 0 0 var(--accent); }

@@ -1,5 +1,6 @@
 import type { Listed, Listing } from "../shared/achievements.ts";
 import { el } from "./dom.ts";
+import { GAMES } from "./games.ts";
 import { Pane } from "./pane.ts";
 import { playerCode } from "./player.ts";
 
@@ -14,18 +15,19 @@ function row(a: Listed): HTMLElement {
     ...(counts ? [bar, el("small", {}, `${a.times} of ${a.goal}`)] : []), ...(a.who.length ? [el("small", {}, `Earned by ${names(a.who)}`)] : []));
 }
 
-/** What you can earn in this game, and who has it. The button for it is in the menu. */
+/** What you can earn in this game, or without one in every game, and who has it. The button for it is in the menu and the main menu. */
 export class AchievementList extends Pane {
   readonly button = el("button", { hidden: true, onclick: () => { this.toggle(); this.button.blur(); void this.refresh(); } });
   private game: string;
   private title: string;
-  constructor(game: string, title: string) { super("list"); this.game = game; this.title = title; }
+  constructor(game = "", title = "") { super("list"); this.game = game; this.title = title; }
 
   async refresh(): Promise<void> {
     let all: Listing;
     try { all = await (await fetch("/achievements", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: playerCode }), signal: AbortSignal.timeout(3000) })).json(); }
     catch { return; }
-    const parts = ([[this.title, all[this.game] ?? []], ["In all games", all[""] ?? []]] as const).filter(([, list]) => list.length), got = (list: readonly Listed[]) => `${list.filter((a) => a.earned).length} of ${list.length}`;
+    const own: [string, Listed[]][] = this.game ? [[this.title, all[this.game] ?? []]] : Object.entries(GAMES).map(([id, g]) => [g.name, all[id] ?? []]);
+    const parts = [...own, ["In all games", all[""] ?? []] as [string, Listed[]]].filter(([, list]) => list.length), got = (list: readonly Listed[]) => `${list.filter((a) => a.earned).length} of ${list.length}`;
     this.button.hidden = !parts.length;
     this.button.textContent = `Achievements (${got(parts.flatMap(([, list]) => list))})`;
     const at = this.box.scrollTop;
