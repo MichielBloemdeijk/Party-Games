@@ -70,7 +70,7 @@ export class Pilot {
     this.p.x += this.v.x * dt; this.p.z += this.v.z * dt;
     for (const o of w.places) {
       // Never through a planet.
-      this.a.set(this.p.x - o.x, this.p.y - o.y, this.p.z - o.z); const d = this.a.length(), r = o.i < 0 ? o.r * 1.12 : o.r * 1.2;
+      this.a.set(this.p.x - o.x, this.p.y - o.y, this.p.z - o.z); const d = this.a.length(), r = o.i < 0 ? o.r * 1.12 : o.r * 1.3;
       if (d < r && d > 0.01) { this.p.addScaledVector(this.a, (r - d) / d * Math.min(1, dt * 14)); this.up = Math.max(this.up, 2); }
     }
     const flat = Math.hypot(this.v.x, this.v.z);
