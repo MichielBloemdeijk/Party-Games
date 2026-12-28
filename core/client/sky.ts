@@ -39,7 +39,7 @@ export class Sky {
             if (below == 1 || below == 2) {
               float e = below == 1 ? .009 : .006; vec2 q = at * e + time * vec2(.0012, .0008); float a = nz(q).r * .7 + nz(q * 2.6 + 3.).g * .3, b = nz(q + way.xz * .03).r * .7 + nz(q * 2.6 + 3. + way.xz * .05).g * .3;
               float bump = clamp((a - b) * 4., -.6, .6), body = smoothstep(.25, .75, a);
-              vec3 lit = mix(mix(low, mid, .3), vec3(.42) + sun * .62, below == 1 ? .42 + bump * .55 + body * .25 : .13 + bump * .05 + body * .1); g = mix(lit, horizon, 1. - smoothstep(-.02, -.3, y)); if (below == 1) g = mix(g, mix(low, top, .35), (1. - body) * .55 * far);
+              vec3 lit = mix(mix(low, mid, .3), below == 2 ? horizon * 1.15 : vec3(.42) + sun * .62, below == 1 ? .42 + bump * .55 + body * .25 : .13 + bump * .05 + body * .1); g = mix(lit, horizon, 1. - smoothstep(-.02, -.3, y)); if (below == 1) g = mix(g, mix(low, top, .35), (1. - body) * .55 * far);
             }
             #ifndef SOFT
             if (below == 3) { vec2 q = n.xz / (1. - y) * 9.; float w = nz(q * .03 + .1).r, v = nz(q * .05 + 5. + w * .2).g; g = mix(low, mid, smoothstep(.35, .8, w)) * (.7 + .5 * v) + horizon * pow(max(0., v * w), 2.) * .9; g += (stars(q * 3.2, .82) + stars(q * 6.4 + 9., .86) * .7) * vec3(.85, .9, 1.) * 1.4 * more.y; }
