@@ -108,7 +108,7 @@ app.post("/practised", express.json({ limit: "1kb" }), async (req, res) => {
   const { code, again, when } = req.body ?? {}, me = typeof code === "string" ? playerId(code) : "", yours = isThisPc(req.socket.remoteAddress);
   const lessons = Object.assign({}, ...await Promise.all([...hosts.values()].map((h) => h.lessons()))) as Record<string, { id: string; name: string }[]>;
   if (yours && isWhen(when)) { writeWhen(whenFile, when); for (const h of hosts.values()) h.hear({ k: "when", when }); }
-  if (me) for (const id of Object.keys(lessons)) if (again === id || again === "*") hosts.get(tables[id] ?? id)?.hear(history.again(me, id));
+  if (me) for (const id of Object.keys(lessons)) if (again === id || again === "*") hosts.get(id)?.hear(history.again(me, id));
   const games = Object.fromEntries(Object.entries(lessons).map(([id, list]) => { const done = me ? history.practised(me, id) : []; return [id, list.map((l) => ({ ...l, done: done.includes(l.id) }))]; }));
   res.json({ when: readWhen(whenFile), yours, games } satisfies Practised);
 });

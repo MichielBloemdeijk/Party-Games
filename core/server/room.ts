@@ -12,7 +12,7 @@ import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
 import { describe } from "../shared/trouble.ts";
 import { isThisPc } from "./address.ts";
-import { rounds } from "./games.ts";
+import { rounds, tables } from "./games.ts";
 import { isWhen, knows, learn, readWhen, remember, writeWhen } from "./knowing.ts";
 import { isPlayerId, playerId } from "./player.ts";
 import { Tally } from "./tally.ts";
@@ -85,6 +85,8 @@ interface Remembered { match: number; wins: number; kos: number; falls: number; 
 
 /** `saveFile` is where edits made in the console go, as differences from the built-in library. */
 export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string, achievements: Achievements = {}, stats?: GameStats) {
+  /** What you practise at a table of a game counts for the game itself too. */
+  const lesson = tables[game] ?? game;
   return class GameRoom extends Room {
     // MAX_PLAYERS is checked in onAuth. The spare places let somebody back in before the server has noticed that they were gone.
     maxClients = MAX_PLAYERS * 2;
@@ -238,14 +240,14 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       const kind = () => this.kindOf(this.state.mode);
       this.sim.rehearsal = {
         when, kind, seconds: () => def.practice!.seconds(this.sim.content as C),
-        knows: (id) => knows(game, id, kind()), learned: (id) => this.learned(id, kind()),
+        knows: (id) => knows(lesson, id, kind()), learned: (id) => this.learned(id, kind()),
         here: (id) => { for (const [session, player] of this.ids) if (player === id) return !this.resuming.has(session); return false; },
       };
     }
-    student = (n: Extract<News, { k: "knows" }>) => { if (n.game === game) { remember(n); this.sim.knew(n.player); } };
+    student = (n: Extract<News, { k: "knows" }>) => { if (n.game === lesson) { remember(n); this.sim.knew(n.player); } };
     timing = (when: string) => { this.state.rehearse = when; };
     learned(id: string, kind: string) {
-      if (learn(game, id, kind) && isPlayerId(id)) outbox.send({ k: "learned", game, player: id, name: this.state.players.get(id)?.name ?? "", kind });
+      if (learn(lesson, id, kind) && isPlayerId(id)) outbox.send({ k: "learned", game: lesson, player: id, name: this.state.players.get(id)?.name ?? "", kind });
     }
 
     announce() {

@@ -6,7 +6,7 @@ import { Encoder } from "@colyseus/schema";
 import type { Achievements } from "../shared/achievements.ts";
 import type { GameDef } from "../shared/game.ts";
 import type { GameStats, StatInfo } from "../shared/stats.ts";
-import { ROOT, pick } from "./games.ts";
+import { ROOT, pick, tables } from "./games.ts";
 import { PING, ask, createRoom, live, modesOf, mouth } from "./room.ts";
 import { createRoundRoom, wire } from "./rounds.ts";
 
@@ -63,10 +63,14 @@ export default defineServer({
     });
     // What can be practised here: every kind of game once, with the name of the first mode that plays like it.
     app.get("/lessons", (_req, res) => {
-      res.json(Object.fromEntries(Object.entries(lessons).map(([id, kindOf]) => {
+      res.json(Object.fromEntries(gameIds.map((game) => {
         const kinds = new Map<string, string>();
-        for (const [mode, name] of Object.entries(modesOf.get(id)?.() ?? {})) { const k = kindOf(mode); if (k && !kinds.has(k)) kinds.set(k, name); }
-        return [id, [...kinds].map(([k, name]) => ({ id: k, name }))];
+        // What you learn at a table of a game counts for the game itself too.
+        for (const [id, kindOf] of Object.entries(lessons)) {
+          if ((tables[id] ?? id) !== game) continue;
+          for (const [mode, name] of Object.entries(modesOf.get(id)?.() ?? {})) { const k = kindOf(mode); if (k && !kinds.has(k)) kinds.set(k, name); }
+        }
+        return [game, [...kinds].map(([k, name]) => ({ id: k, name }))];
       })));
     });
     app.get("/info", (_req, res) => { res.json(gameInfo()); });

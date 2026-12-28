@@ -6,6 +6,7 @@ import type { News, PlayerResult, Report, SavedPlayer } from "../shared/result.t
 import type { BoardQuery, Boards, StatInfo } from "../shared/stats.ts";
 import { ACROSS, measure } from "./across.ts";
 import { Leaderboards } from "./boards.ts";
+import { tables } from "./games.ts";
 import { isPlayerId } from "./player.ts";
 
 export interface PlayedMatch { id: number; game: string; mode: string; level: string; ended: string; seconds: number; teams: boolean; tuned: boolean; players: PlayerResult[] }
@@ -54,7 +55,7 @@ export class History {
   report(r: Report): News[] {
     try {
       const before = r.k === "match" ? this.leaderboards.places(r.game) : null, news = [this.add(r) ?? []].flat();
-      if (r.k === "player") news.push({ k: "knows", game: r.game, player: r.id, kinds: this.knows(r.id, r.name, r.game) });
+      if (r.k === "player") { const game = tables[r.game] ?? r.game; news.push({ k: "knows", game, player: r.id, kinds: this.knows(r.id, r.name, game) }); }
       if (r.k !== "match" || !before) return news;
       const now = this.leaderboards.places(r.game), list = r.result.players.map((p) => ({ player: p.id, place: now.get(p.id) ?? 0, before: before.get(p.id) ?? 0 }));
       const up = list.filter((p) => p.place && (!p.before || p.place < p.before));

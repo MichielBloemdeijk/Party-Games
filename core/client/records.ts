@@ -18,6 +18,7 @@ export class Records {
     this.list = new AchievementList(game, GAMES[game]?.name);
     for (const [button, title] of [[boards.button, "Leaderboards"], [this.list.button, "Achievements"], [lessons.button, "Practice"]] as const) {
       button.className = "candy small";
+      button.dataset.kind = title.toLowerCase();
       button.title = title;
       button.addEventListener("click", () => menuSounds.press());
     }

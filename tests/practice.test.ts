@@ -183,6 +183,9 @@ test("the front door remembers it per person and per game, also under the same n
   // Somebody wants to do it again, also under that name on the other device, and nothing changes for another game.
   h.report({ k: "learned", game: "splat", player: id("a"), name: "Ann", kind: "splat" });
   expect([h.practised(id("a"), "minigames"), h.practised(id("b"), "splat")]).toEqual([["rocket"], ["splat"]]);
+  // The last battle has a table of its own, and it is the same battle as in the war.
+  h.report({ k: "learned", game: "war", player: id("a"), name: "Ann", kind: "battle" });
+  expect(h.report(player("a", "Ann", "war-battle")).find((n) => n.k === "knows")).toMatchObject({ game: "war", kinds: ["battle"] });
   expect(h.again(id("a"), "minigames")).toEqual({ k: "knows", game: "minigames", player: id("a"), kinds: [], all: true });
   expect([h.practised(id("a"), "minigames"), h.practised(id("b"), "minigames"), h.practised(id("a"), "splat")]).toEqual([[], [], ["splat"]]);
   h.close();
