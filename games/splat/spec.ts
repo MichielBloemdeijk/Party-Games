@@ -27,7 +27,7 @@ export const SPEC = {
     slideSteer: num(1.6, 0, 20, "How well you can steer while sliding"),
     leanDistance: num(0.55, 0, 1.2, "How far your head moves sideways when you lean. 0 = no leaning"),
     respawnDelay: num(2.5, 0, 15),
-    spawnShield: num(3.5, 0, 10, "Seconds you cannot be hit after spawning. Ends when you shoot"),
+    spawnShield: num(4, 0, 10, "Seconds you cannot be hit after spawning. Ends when you shoot"),
   },
   view: {
     fov: num(80, 50, 110, "Field of view"),

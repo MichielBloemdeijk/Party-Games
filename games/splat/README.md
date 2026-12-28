@@ -57,7 +57,7 @@ Only your own shots, grenades and dashes make a streak longer, not what a sentry
 
 ## Coming back to life
 
-You start far from everybody who can hurt you, never close to them, and best where nobody looks. You face the way with the longest view, and nothing can hurt you for 3.5 seconds, or until you shoot. A test plays matches on every level and counts how many lives end within five seconds.
+You start far from everybody who can hurt you, never close to them, and best where nobody looks. You face the way with the longest view, and nothing can hurt you for 4 seconds, or until you shoot. A test plays matches on every level and counts how many lives end within five seconds.
 
 ## Speed
 
