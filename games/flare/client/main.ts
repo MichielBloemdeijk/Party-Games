@@ -455,6 +455,7 @@ function frame(now: number): void {
   if (you) hud.frame(state, content, you, me, counts, hex, capitals(), holding, !camp.on && !watch && state.phase !== "lobby", dt);
   hud.place(labels, (i, h) => view.project(i, h));
   coach.update(lesson(w, v, o, act), (i) => { const f = view.shipAt(i); return f ? view.spot(f.x, 0.6, f.z) : view.project(i, 0.2); }, keepOff, (i) => { const back = { ...view.goal }; view.shot({ x: X(i), z: Z(i), d: Math.max(9, back.d * 0.8) }); returning = { to: back, at: performance.now() + 3000 }; view.touched = false; });
+  document.body.classList.toggle("fl-plan", state.phase === "playing" && !camp.on);
   if (coach.speaks) document.getElementById("toast")!.classList.remove("show");
   hud.tip(state, w, menu?.visible || camp.hud.panel || selected >= 0 || chosen || aiming || camp.raising || state.phase !== "playing" || coach.speaks ? -1 : over, cold(), over >= 0 && camp.on ? camp.tip(w, over) : []);
   camp.render(dt);
