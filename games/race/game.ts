@@ -10,5 +10,7 @@ export default defineGame({
   sanitize: { steer: [-1, 1] },
   idle: IDLE,
   cosmetic: /^(name|about|team)$/,
+  // Driving is the same in every mode. In free driving there is nothing to practise for.
+  practice: { kind: (m: { winBy: string }) => (m.winBy === "none" ? "" : "race"), seconds: (c) => c.world.main.practice },
   create: (opts) => new RaceSim(opts),
 });
