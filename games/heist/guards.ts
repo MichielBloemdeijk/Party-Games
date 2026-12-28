@@ -7,7 +7,11 @@ interface Mind { route: Spot[]; at: number; to: Spot | null; wait: number; lost:
 const turn = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
 /** Half of the angle that a camera sees. */
 export const CAMERA_WIDE = 0.34;
-/** Which way a camera looks. The pages use the same clock. */
+/** Is this beam on? The pages use the same clock. */
+export const laserOn = (l: { phase: number }, now: number, R: { laserOn: number; laserOff: number }): boolean => (now + l.phase) % Math.max(0.1, R.laserOn + R.laserOff) < R.laserOn;
+/** How far a spot is from a beam. */
+export const beamGap = (l: { x: number; y: number; x2: number; y2: number }, x: number, y: number): number => Math.hypot(x - Math.max(l.x, Math.min(l.x2, x)), y - Math.max(l.y, Math.min(l.y2, y)));
+/** Which way a camera looks. */
 export const cameraAim = (c: { a: number; phase: number }, now: number): number => c.a + Math.sin(now * 0.7 + c.phase) * 0.62;
 
 /**
@@ -18,11 +22,12 @@ export class Guards {
   private sim: HeistSim;
   private minds: Mind[] = [];
   private eyes: number[] = [];
+  private zapped = new Map<string, number>();
   constructor(sim: HeistSim) { this.sim = sim; }
 
   reset(place: Place): void {
     this.sim.state.guards.clear();
-    this.minds = []; this.eyes = place.cameras.map(() => 0);
+    this.minds = []; this.zapped.clear(); this.eyes = place.cameras.map(() => 0);
     for (const route of place.rounds) this.add(route[0], route);
   }
   private add(at: Spot, route: Spot[]): Mind {
@@ -143,6 +148,16 @@ export class Guards {
   private cameras(dt: number, people: [string, Player][]): void {
     const sim = this.sim, s = sim.state, R = sim.rules;
     if (s.dark > 0 || sim.stage !== "quiet") return;
+    sim.ground.place.lasers.forEach((l, i) => {
+      if (!laserOn(l, sim.now, R)) return;
+      for (const [id, p] of people) {
+        if (p.cuffs > 0 || p.safe > 0 || beamGap(l, p.x, p.y) > 0.24 || (this.zapped.get(id) ?? -9) > sim.now - 1.6) continue;
+        this.zapped.set(id, sim.now);
+        sim.fx("laser", String(i), p.x, p.y);
+        s.heat = Math.min(1, s.heat + 9 / sim.loudest);
+        this.hear(p.x, p.y, R.laserNoise * R.noise);
+      }
+    });
     sim.ground.place.cameras.forEach((c, i) => {
       const a = cameraAim(c, sim.now), hit = people.find(([, p]) => { const d = Math.hypot(p.x - c.x, p.y - c.y); return d < R.cameraSight && p.cuffs <= 0 && p.safe <= 0 && (d < 0.6 || Math.abs(turn(a, Math.atan2(p.y - c.y, p.x - c.x))) < CAMERA_WIDE) && sim.ground.sees(c.x, c.y, p.x, p.y); });
       this.eyes[i] = Math.max(0, this.eyes[i] + (hit ? dt : -dt * 0.7));

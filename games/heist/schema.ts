@@ -23,6 +23,9 @@ export const Player = schema({
   seat: t.uint8().default(0), // in which car
   bumper: t.uint8().default(0), // behind which car
   back: t.float32().default(0), lean: t.float32().default(0), // how far behind it, and to which side of the road
+  belt: t.float32().default(0), // how tight you sit: 1 is just sat down, 0 is loose
+  pulls: t.uint8().default(0), // at which car you pull somebody out
+  row: t.uint8().default(0), // 0 has the arm of whoever is inside, 1 holds on to him, and so on
   left: t.boolean().default(false), // the cars left without you, so now you are a guard
   whistleCd: t.float32().default(0),
   // This robbery, in thousands. The total is in `kos`.
@@ -39,6 +42,7 @@ export const Loot = schema({
   state: t.uint8().default(LIE),
   value: t.float32().default(0),
   awake: t.boolean().default(false), // the goose is angry, or the guard on the sofa is gone
+  prize: t.boolean().default(false), // the one that everybody wants
 }, "HeistLoot");
 export type Loot = SchemaType<typeof Loot>;
 
@@ -57,6 +61,8 @@ export const Car = schema({
   s: t.float32().default(0), side: t.float32().default(0), // where on the road
   gone: t.boolean().default(false), // driving
   beep: t.float32().default(0), // seconds in which nobody can steal from it
+  who: t.string().default(""), tug: t.float32().default(0), // who is being pulled out, and how far, 0 to 1
+  gap: t.float32().default(0), // how far away the police is, in the chase
 }, "HeistCar");
 export type Car = SchemaType<typeof Car>;
 
@@ -64,8 +70,8 @@ export type Car = SchemaType<typeof Car>;
 export const Bit = schema({ kind: t.string(), x: t.float32().default(0), y: t.float32().default(0), a: t.float32().default(0), r: t.float32().default(0.7) }, "HeistBit");
 export type Bit = SchemaType<typeof Bit>;
 
-/** plan: look around. quiet: nobody knows. alarm: get a seat. chase: the cars leave. tally: who got what. */
-export type Stage = "plan" | "quiet" | "alarm" | "chase" | "tally";
+/** plan: look around. quiet: nobody knows. alarm: get a seat. door: the doors are shut, and somebody has no seat. chase: the cars leave. tally: who got what. */
+export type Stage = "plan" | "quiet" | "alarm" | "door" | "chase" | "tally";
 export const HeistState = schema({
   ...matchFields({ mode: "evening", level: "museum", bots: 5 }),
   players: t.map(Player),
@@ -79,7 +85,10 @@ export const HeistState = schema({
   building: t.string().default("museum"), // id in content.levels. Later robberies are somewhere else
   place: t.string().default(""), // see packPlace
   locks: t.array("uint8"), // per door: 0 is open, 100 is untouched
+  broken: t.array("uint16"), // squares with a desk that is in pieces now
+  slow: t.float32().default(1), // how fast time goes
   bins: t.array("uint8"), // per bin next to the road: 1 is knocked over
+  got: t.uint8().default(0), // which car has the prize
   heat: t.float32().default(0), // how much noise the building heard, 0 to 1
   dark: t.float32().default(0), // seconds without power
   phone: t.float32().default(0), // seconds until it works again
@@ -99,6 +108,6 @@ export const IDLE: Command = { mx: 0, my: 0, a: false, b: false, c: false };
 export type Fx =
   | { k: "grab" | "drop" | "throw" | "catch" | "load" | "steal" | "bump" | "heave" | "honk" | "bite" | "wake" | "splash"
     | "open" | "ram" | "whistle" | "shove" | "spot" | "caught" | "free" | "wriggle" | "camera" | "phone" | "dark" | "alarm"
-    | "sit" | "pull" | "kick" | "go" | "bin" | "cling" | "fall" | "cone" | "hit" | "tally" | "tick"; id: string; x: number; y: number; n: number; a: number }
+    | "sit" | "pull" | "kick" | "go" | "bin" | "cling" | "fall" | "cone" | "hit" | "tally" | "tick" | "smash" | "laser" | "full" | "shut" | "tug" | "prize" | "belt" | "spill" | "junk" | "ram2" | "block"; id: string; x: number; y: number; n: number; a: number }
   /** A short text that floats up from a spot. */
   | { k: "say"; x: number; y: number; text: string; good: boolean; id: string };

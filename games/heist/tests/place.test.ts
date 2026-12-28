@@ -56,13 +56,14 @@ test("every big thing fits through every building to every car, with walls that 
     for (let i = 0; i < 6; i++) sim.addPlayer(`p${i}`, `P${i}`);
     sim.startMatch();
     sim.state.locks.forEach((_, i) => { sim.state.locks[i] = 0; }); sim.refresh();
-    const crew = [...sim.state.players].filter(([, p]) => p.team === 1), g = sim.ground, way = g.way(g.dock(0));
+    const crew = [...sim.state.players].filter(([, p]) => p.team === 1), g = sim.ground;
     for (const [loot, l] of [...sim.state.loot]) {
       if (!sim.isBig(l)) continue;
       const kind = l.kind, start = sim.now, count = sim.stock[0].length, body = sim.things.get(loot)!.body;
       crew.forEach(([id, p], i) => { sim.letGo(id, true); Object.assign(p, g.near(l.x + Math.cos(i * 2) * 1.2, l.y + Math.sin(i * 2) * 1.2)); sim.grab(id, p, loot); });
       while (sim.stock[0].length === count && sim.now - start < 60) {
-        const d = g.haul(way, body);
+        // Something heavy may break what is in the middle of a room, and then there is another way.
+        const d = g.haul(g.way(g.dock(0)), body);
         for (const [id] of crew) sim.apply(id, { mx: d.x, my: d.y, a: false, b: false, c: false }, 1 / 60);
         sim.tick(1 / 60);
       }
