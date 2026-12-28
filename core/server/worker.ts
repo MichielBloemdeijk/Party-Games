@@ -1,7 +1,8 @@
 // Runs one game. The front door (index.ts) starts one of these for every game and passes players on to it.
 import { matchMaker } from "@colyseus/core";
+import type { InfoReply } from "./worker-host.ts";
 import type { News } from "../shared/result.ts";
-import app, { open } from "./app.ts";
+import app, { gameInfo, open } from "./app.ts";
 import { hear, outbox } from "./room.ts";
 import { receive, wire } from "./rounds.ts";
 import { isMessage } from "../shared/talk.ts";
@@ -13,7 +14,17 @@ outbox.send = (r) => { process.send?.(r); };
 wire.send = (m) => { process.send?.(m); };
 // tsx sends messages of its own too.
 process.on("message", (m) => {
-  if (isMessage(m)) void receive(m);
+  const poll = m as { k?: string; id?: number } | null;
+  if (poll?.k === "info" && typeof poll.id === "number") {
+    const { id } = poll;
+    const reply = (games: InfoReply["games"]) => process.send?.({ k: "info", id, games } satisfies InfoReply, () => {});
+    // A broken call from one game should only leave it out of this overview.
+    try { reply(gameInfo()); }
+    catch (e) {
+      console.warn("Could not read the room list", e);
+      reply({});
+    }
+  } else if (isMessage(m)) void receive(m);
   else if (["earned", "standing", "ranked"].includes((m as Partial<News> | null)?.k ?? "")) hear(m as News);
 });
 // Only this PC can reach the game directly. Everybody else comes through the front door.

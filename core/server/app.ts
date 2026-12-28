@@ -36,13 +36,15 @@ const rooms = Object.fromEntries((await Promise.all(gameIds.map(async (id) => {
 ask.send = (from, order) => wire.send({ k: "ask", from, order });
 mouth.say = (from, to, id, what) => wire.send({ k: "say", from, to, id, what });
 
+/** Who is where, for the page where you pick a game. */
+export const gameInfo = () => Object.fromEntries([...live].map(([id, info]) => [id, info()]));
+
 export default defineServer({
   rooms,
   greet: false,
   express: (app) => {
     // Otherwise error pages show where the files are.
     app.set("env", "production");
-    // Who is where, for the page where you pick a game.
     // What can be earned here. The front door asks, because only a game itself knows that after a restart.
     app.get("/achievements", (_req, res) => { res.json(Object.fromEntries(gameIds.map((id) => [id, Object.entries(achievements[id]).map(([key, { name, about, goal }]) => ({ id: key, title: name, about, goal: goal ?? 1 }))]))); });
     app.get("/stats", (_req, res) => {
@@ -51,6 +53,6 @@ export default defineServer({
         list: Object.entries(stats[id]?.list ?? {}).map(([key, { name, about, unit, highest }]) => ({ id: key, name, about, unit, highest })),
       } satisfies StatInfo])));
     });
-    app.get("/info", (_req, res) => { res.json(Object.fromEntries([...live].map(([id, info]) => [id, info()]))); });
+    app.get("/info", (_req, res) => { res.json(gameInfo()); });
   },
 });
