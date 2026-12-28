@@ -157,6 +157,7 @@ export const SPEC = {
     breaksFloor: bool(true, "Bombs and rockets damage the floor"),
     sight: bool(false, "You only see enemies that you or your teammates have in view"),
     tileRegrow: num(0, 0, 120, "Seconds until a tile returns. 0 = never"),
+    finaleRegrow: num(0, 0, 120, "The same in the last seconds of a match, when there is little floor left. 0 = no difference"),
     obstacleRegrow: num(0, 0, 120, "Seconds until a broken obstacle returns. 0 = next round"),
     crumbleAfter: num(60, 0, 600, "The edge starts to crumble. 0 = never"),
     crumbleEvery: num(5, 0.3, 60, "Seconds per ring"),

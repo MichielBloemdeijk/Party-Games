@@ -596,13 +596,13 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   }
 
   private stepTiles(dt: number): void {
-    const mode = this.mode, tiles = this.state.tiles, now = this.state.phase === "playing" ? this.state.timer : -1;
+    const mode = this.mode, tiles = this.state.tiles, now = this.state.phase === "playing" ? this.state.timer : -1, back = mode.finaleRegrow > 0 && isFinale(mode, now) ? mode.finaleRegrow : mode.tileRegrow;
     for (const i of [...this.changed]) {
       const s = tiles[i];
       if (s === this.base[i]) { this.changed.delete(i); continue; }
       this.tileAge[i] += dt;
       if (s === TILE.FALLING && this.tileAge[i] >= this.rules.tileWarning) this.setTile(i, TILE.GONE);
-      else if (s !== TILE.FALLING && mode.tileRegrow > 0 && this.tileAge[i] >= mode.tileRegrow && this.doom[i] > now && (mode.crumbleAfter <= 0 || this.state.phase !== "results")) this.setTile(i, this.base[i]);
+      else if (s !== TILE.FALLING && back > 0 && this.tileAge[i] >= back && this.doom[i] > now && (mode.crumbleAfter <= 0 || this.state.phase !== "results")) this.setTile(i, this.base[i]);
     }
     if (mode.crumbleAfter <= 0 || now < this.state.edge) return;
     for (let i = 0; i < this.doom.length; i++) if (this.doom[i] <= now && this.tile(i) < TILE.FALLING) this.hitTile(i, 2);

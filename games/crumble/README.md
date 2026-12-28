@@ -40,7 +40,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 
 ## Tuning the brawl
 
-The settings of a mode decide how tense it gets: `crown` (extra points for pushing the leader off), `finale` (seconds at the end that count double), `finale wait` (how much longer you are gone in those seconds), `star every`, and when the edge falls. `crumble after` is when it starts, `crumble by` is how long before the end it is done, and `crumble keep` is how many tiles stay with up to eight people. Without a time limit, `crumble every` is the time for one ring. How long and how strong a giant is, and how much further everybody flies at the end, is under World. 0 turns each of them off.
+The settings of a mode decide how tense it gets: `crown` (extra points for pushing the leader off), `finale` (seconds at the end that count double), `finale wait` (how much longer you are gone in those seconds), `finale regrow` (how fast broken floor returns then), `star every`, and when the edge falls. `crumble after` is when it starts, `crumble by` is how long before the end it is done, and `crumble keep` is how many tiles stay with up to eight people. Without a time limit, `crumble every` is the time for one ring. How long and how strong a giant is, and how much further everybody flies at the end, is under World. 0 turns each of them off.
 
 `tests/stakes.test.ts` plays matches with eight bots and prints how long a life lasts, how often somebody flies off and how hurt they were. Change the weapons, and look there first.
 
