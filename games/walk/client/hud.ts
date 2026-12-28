@@ -128,6 +128,8 @@ export class Hud {
     }
     // The card with the buttons lies here for a moment after the start.
     if (!bad && !rehearsing && state.ride === 0 && state.time < 1.8) text = "";
+    // While you practise the card above the picture says it, and upright there is no room for both.
+    if (!bad && rehearsing && view.upright) text = "";
     // Nobody reads the same line for long.
     if (text && !bad) { const n = (this.told.get(text) ?? 0) + dt; this.told.set(text, n); if (n > 7) text = ""; }
     document.body.classList.toggle("shouting", !$("shout").hidden);
