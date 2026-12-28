@@ -305,7 +305,7 @@ export class Replay {
 
   /** Who pays for it, in a few words. */
   private toll(f: Film): string {
-    const me = this.s.me(), { seen } = this, lost = new Map<number, number>(), many = (n: number) => `${n} ${n === 1 ? "system" : "systems"}`;
+    const me = this.s.me(), { seen } = this, lost = new Map<number, number>(), many = (n: number) => `${n} ${n === 1 ? "star" : "stars"}`;
     for (const b of f.bursts) for (const i of b.burnt) if (seen.owners[i]) lost.set(seen.owners[i], (lost.get(seen.owners[i]) ?? 0) + 1);
     if (lost.get(me)) return `You lose ${many(lost.get(me)!)}`;
     if (f.bursts.some((b) => b.safe.some((i) => seen.owners[i] === me))) return "Your shield holds";

@@ -43,17 +43,17 @@ export const HELP_SUNS: HelpPart[] = [
     `<span class="finger">Tap</span><span class="key">Click</span> one of your fleets, and then a star that lights up. Every star you own gives energy.`,
     "Spend energy on new fleets, mines and shields. Then press Done.",
     "Everybody plans in secret. When all are done, it all happens at once, and you see it as a film.",
-    "Who has the most systems after the last round wins.",
+    "Who has the most stars after the last round wins.",
   ]],
   ["Fights", [
     "The strongest fleet wins. A tie sends both back, and both lose 1.",
     "Two of your fleets in the same place become one stronger fleet, up to 4.",
-    "Your fleets also protect the systems next to them. A shield does that too.",
+    "Your fleets also protect the stars next to them. A shield does that too.",
     "If you take somebody's Capital, you also take half of their energy. They get a new Capital somewhere else.",
   ]],
   ["Suns that burst", [
     "The number above a swollen sun says how many rounds are left. Then it bursts, and burns everything inside the glowing line.",
-    "Only a shield or a Capital survives that. The burnt systems are free again, and give 3 energy to whoever takes them.",
+    "Only a shield or a Capital survives that. The burnt stars are free again, and give 3 energy to whoever takes them.",
     "Suns like big empires best. In the last third of the game they burst twice as wide.",
     "Every few rounds you can play one card. Small empires get better ones.",
   ]],
@@ -196,7 +196,7 @@ export class FlareHud {
           el("div", { className: "energy", title: `${money.income} energy earned, ${money.upkeep} upkeep` }, drawn("bolt"), el("b", {}, String(you.energy)), el("small", {}, signed(money.net))),
           ...(f ? [el("div", { className: "stars", title: "Systems now, and after this round if nobody stops you" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later", title: loss ? "These burn at the end of this round" : "These burn later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : []))] : []),
           ...(left < 0 ? [el("small", { className: "bad" }, "You will lose all fleets!")] : []));
-      const r = w.content.world.main, area = r.shieldReach > 1 ? `your systems up to ${r.shieldReach} lanes away` : "the systems next to it";
+      const r = w.content.world.main, area = mode.suns ? "all stars around it" : r.shieldReach > 1 ? `your systems up to ${r.shieldReach} lanes away` : "the systems next to it";
       const items = all.map((b, i) => {
         const strength = isShip(b) ? Number(b[4]) : 0, def = strength ? shipDef(w.content, strength) : null;
         const note = mode.suns && strength ? "A new fleet. On top of an old one it makes that one stronger" : def ? `Strength ${strength}, range ${def.range}, upkeep ${def.upkeep}` : b === "mine" ? camp ? "Gives more of what its star gives. Needs a lane to your Capital or another mine" : `${r.mineYield} energy every round. Goes next to your Capital or another mine` : b === "shield" ? `Protects ${area} with ${r.shieldDefence}${mode.suns ? ", also when a sun bursts" : `, upkeep ${r.shieldUpkeep}`}` : b === "fort" ? `Protects ${area} with ${r.fortDefence}, upkeep ${r.fortUpkeep}. Can replace a shield` : `Fleets jump to any other gate, also those of enemies, and they to yours. Supplies jump between your own. Upkeep ${r.gateUpkeep}`;

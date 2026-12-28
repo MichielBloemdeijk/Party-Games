@@ -6,10 +6,10 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 
 A match is **Burning Suns**: twelve rounds, about ten minutes. Everybody plans in secret, and then it all happens at once, as a short film.
 
-1. **Send your fleets.** Click a fleet and then a marked star. You take every star you land on. An arrow shows the order, and a mark at the end tells what will happen: a tick when it is yours, a question mark when somebody else can get there too. A skull on your own star means that an enemy can take it.
+1. **Send your fleets.** Click a fleet and then a marked star. You take every star you land on. A thick arrow shows the order: white for a free star, red inside for an attack, and dashed when two of your fleets join. Your fleet stays where it is until everybody moves, and a pale copy stands where it will be. The mark there tells what will happen, with the strength you get: a tick when it is yours, a question mark when somebody else can get there too. A skull on your own star means that an enemy can take it.
 2. **Buy something.** A fleet, a mine for more energy, or a shield that protects everything around it.
-3. **Watch the suns.** A swelling sun has a flame with a number, and a burning line around everything that it takes along. At 0 it bursts, and all that is left there is coals. Get out, or put a shield there.
-4. **Pick a card**, every second round. They are better when you are behind.
+3. **Watch the suns.** A swelling sun has a flame with a number, and a burning line around everything that it takes along. Every round there is more fire inside that line. Your stars that will burn have a small flame, and the ones that a shield saves have a blue shield. Then it bursts, and all that is left there is coals. Get out, or put a shield there.
+4. **Pick a card**, every second round. They are better when you are behind. A sun that somebody cools down never swells again: it stays white, with frost on it.
 
 After round 12 the largest empire wins. The first match shows you what to do, step by step.
 
@@ -24,13 +24,20 @@ Everything works by mouse and by touch. Drag to move the map, scroll or pinch to
 
 | Empires | After 1/3 | After 1/2 | After 2/3 | After 5/6 |
 |---|---|---|---|---|
-| 2 | 66% | 69% | 69% | 81% |
-| 4 | 28% | 38% | 41% | 63% |
-| 8 | 13% | 38% | 38% | 50% |
+| 2 | 56% | 61% | 68% | 72% |
+| 4 | 36% | 46% | 51% | 64% |
+| 8 | 14% | 15% | 31% | 51% |
 
-These are 16 to 32 matches each, so take them roughly. With two people the leader after two thirds still wins more often than we like.
+These are 120 matches each. With two people the leader after two thirds still wins more often than we like.
 
 Flare in a War is also Burning Suns, in ten rounds.
+
+## The film
+
+- After every round the screen plays what happened: all orders, all flights, at most two battles, the cards that change a sun, and the bursts. That is 5 to 15 seconds, and everybody can skip it. The lengths are under Film in the console.
+- A battle has a stage of its own, above the star they fight for. `choreo.ts` says where every ship is at every moment, from the real sizes of the ships. A test checks that two sides never touch and that both stay in the picture, also on an upright phone.
+- Small ships shoot tracers, middle ones bolts and big ones beams. When nobody wins, both turn back.
+- What burns is on the map for the rest of the match.
 
 ## The other modes, and why
 
@@ -96,7 +103,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `campaign-story.ts` | What is counted for the graphs, and the prizes that only the campaign has |
 | `campaign-bots.ts`, `campaign-finale.ts` | What bots do with laws, ideas, deals and wonders, and how the galaxy becomes the map of the finale |
 | `training/` | Bots playing each other without a screen, for [ratings and training](#training-the-bots). `campaign.ts` plays whole campaigns |
-| `client/` | Suns and planets (`stars.ts`), ships (`fleets.ts`), borders and marks (`fields.ts`), shots and explosions (`effects.ts`), the camera (`view.ts`), the film of a round (`replay.ts`), the first turn (`coach.ts`), buttons and cards (`hud.ts`) and sounds. The `campaign` files are what a campaign adds |
+| `client/` | Suns and planets (`stars.ts`), ships (`fleets.ts`), borders and marks (`fields.ts`), shots and explosions (`effects.ts`), the camera (`view.ts`), the film of a round (`replay.ts`), how a battle is played (`choreo.ts`), the fire of a burst (`wall.ts`), the first turn (`coach.ts`), buttons and cards (`hud.ts`) and sounds. The `campaign` files are what a campaign adds |
 
 ## Training the bots
 

@@ -381,7 +381,7 @@ function frame(now: number): void {
       if (!free && v.owners[i] && !power(v.owners[i]).has(i)) dead.add(i);
       if (!free && !camp.finale && v.owners[i] !== state.owners[i]) planned.add(i);
     }
-    if (camp.finale) dead.clear();
+    if (camp.finale || state.phase === "results") dead.clear();
     // What your plan will do.
     const start: World = { ...w, board: { ...w.board, owner: state.owners as unknown as Cells, ship: state.ships as unknown as Cells, build: state.builds as unknown as Cells, wreck: state.wrecks as unknown as Cells, done: NONE }, strong: undefined, hard: undefined };
     const p = mine();

@@ -164,10 +164,10 @@ export const CARDS = {
   chest: { name: "Treasure", text: "+{chest} energy" },
   volunteers: { name: "Volunteers", text: "A free fleet of {volunteers}", at: "own" },
   overcharge: { name: "Overcharge", text: "Your fleets fight 1 stronger" },
-  bulwark: { name: "Shields up", text: "All your systems are 1 stronger" },
+  bulwark: { name: "Shields up", text: "All your stars are 1 stronger" },
   stoke: { name: "Light a sun", text: "Any sun bursts in {fuse} rounds", at: "sun" },
   cool: { name: "Cool a sun", text: "This sun never bursts", at: "hot" },
-  settlers: { name: "Settlers", text: "{settlers} free systems join you" },
+  settlers: { name: "Settlers", text: "{settlers} free stars join you" },
   wormhole: { name: "Wormhole", text: "A fleet of {wormhole} anywhere", at: "free" },
   pirates: { name: "Pirates", text: "Steal {pirates} from the biggest" },
 } as const satisfies Record<string, { name: string; text: string; at?: "own" | "sun" | "hot" | "free" }>;
