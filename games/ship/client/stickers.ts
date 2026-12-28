@@ -227,9 +227,9 @@ export class Flap {
 const HANG = 0.05, DOWN = 0.08;
 export const SLAP = 0.72;
 let behind: THREE.Material | null = null;
-function underside(): THREE.Material {
+export function underside(): THREE.Material {
   if (behind) return behind;
-  const m = paper!.clone();
+  const m = (paper ?? new THREE.MeshStandardMaterial({ color: "#f3efe6", roughness: 0.9, side: THREE.BackSide })).clone();
   m.map = (stickerInk() as THREE.MeshStandardMaterial).map; m.alphaTest = 0.5; m.userData.keep = true;
   // Only the shape of the picture counts: the back is plain paper.
   m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <map_fragment>", "diffuseColor.a *= texture2D(map, vMapUv).a;"); };

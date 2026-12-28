@@ -28,6 +28,7 @@ import { Panels, ShowView } from "./panels.ts";
 import { Pictures } from "./pictures.ts";
 import { initNotes, note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
+import { Teach } from "./teach.ts";
 import { ShipView, type At } from "./view.ts";
 import { onWar, pretend, hear, seen, tell, war } from "./war.ts";
 
@@ -36,7 +37,7 @@ banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
-const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else room.send("order", o); };
+const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
 const desk: Desk = { state, me, order, content: () => content!, album: () => album, tell: toast, may: (part) => mayUse(state, me, part, content!.world.main) };
 
 const look = new Looker(), view = new ShipView(canvas), pics = new Pictures(view.renderer), tools = new Tools(view, look, desk, pics), panels = new Panels(desk, tools, pics), show = new ShowView(desk, pics);
@@ -60,6 +61,7 @@ room.onMessage("fx", (list: Fx[]) => {
     if (derby.on) continue;
     view.event(f, state, me);
     if (f.k === "put" && f.ship === me) tools.placed(f.id);
+    if (f.k === "stick" && f.id === me) teach.learn("stick");
     // Everybody aboard hears what a thing says.
     const p = state.players.get(me)!;
     if ("say" in f && f.say && (f.k === "use" ? f.ship === p.ship && !p.on : f.on === p.on)) hud.say(f.say);
@@ -81,7 +83,9 @@ room.onMessage("fx", (list: Fx[]) => {
 /** The sky of a level, small. */
 const skyMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => ({ viewBox: "0 0 60 34", svg: `<rect width="60" height="34" fill="${l.skyColor}"/><ellipse cx="34" cy="18" rx="30" ry="9" transform="rotate(-18 34 18)" fill="${l.dustColor}" opacity=".6"/><ellipse cx="38" cy="16" rx="14" ry="4" transform="rotate(-18 38 16)" fill="${l.glowColor}" opacity=".6"/><circle cx="14" cy="24" r="5" fill="#7fb069"/><circle cx="49" cy="9" r="3" fill="#e8c547"/>${[[8, 6], [22, 9], [30, 28], [52, 27], [43, 4], [4, 15]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r=".6" fill="#fff"/>`).join("")}` }));
 
-const help = new Help("ship");
+// Nobody reads a page of rules first: the ship itself teaches, see teach.ts.
+const knows = !!saved("ship-help") && !saved("ship-learned"); save("ship-help", "seen");
+const help = new Help("ship"), teach = new Teach(desk, view, knows || visiting);
 // Wait for the bags and crates to close before teaching a visitor to walk.
 let visitHint = visiting ? performance.now() + 1500 : 0;
 const walkHint = () => touch.active ? "Left thumb walks, drag to look around" : "Click to look around, W A S D walks, Esc gives the mouse back";
@@ -264,6 +268,7 @@ function frame(now: number): void {
   crates.hidden = (!self.host && !state.openAdmin) || lobby || visiting;
   help.set(rules(touch.active));
   if (beat % 3 === 0) { aim = tools.free || busy || captain.open || captain.sits || view.flies || self.grip || self.held ? null : captain.label(findAim(state, ship, self, at(me, self))); if (self.seat && aim?.order.k === "use" && aim.order.id === self.seat && aim.order.n === 0) aim = null; }
+  if (beat % 3 === 0 && !tools.free && !busy && !captain.open && !self.seat && !self.on) aim = teach.aim(at(me, self), ship) ?? aim;
   if (beat % 3 === 0) {
     prey = tools.free || busy || self.seat || self.holds || self.grip || self.held || self.tumble ? null : pick(state, me, { ...at(me, self), on: self.on, fx: self.fx, fy: self.fy, fz: self.fz }, deck, content!.glove.main.reach);
     const who = prey?.who ? state.players.get(prey.id) : null;
@@ -291,6 +296,7 @@ function frame(now: number): void {
   if (show.picks && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);
   captain.update(now, dt, !busy && !consoleOpen() && !show.visible && !tools.free);
+  teach.update(dt, !busy && !consoleOpen() && !show.visible && !tools.free && !captain.open && !captain.leaves, touch.active, self, ship, at(me, self));
   hud.update(now, aim, prey, sticker, !busy && !consoleOpen() && !captain.open && !captain.leaves, touch.active, controls.locked);
   pics.work();
 }
@@ -298,4 +304,4 @@ requestAnimationFrame(frame);
 tell("hello");
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { ship: { war, hear, pretend, captain, room, state, me, view, derby, controls, look, menu, touch, tools, panels, predict, order, reconciler: () => mine, content: () => content, album: () => album } });
+Object.assign(window, { ship: { teach, war, hear, pretend, captain, room, state, me, view, derby, controls, look, menu, touch, tools, panels, predict, order, reconciler: () => mine, content: () => content, album: () => album } });
