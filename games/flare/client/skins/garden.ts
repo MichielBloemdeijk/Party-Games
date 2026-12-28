@@ -9,8 +9,8 @@ const TAU = Math.PI * 2;
 /** Everything here is round and soft, so the shapes bring their own light and shade. */
 const soft = (color: string, what = 0) => ink(color, what, true);
 
-// In the colour of the empire: bright, a little darker, and light.
-const team = soft("#dcdcdc", 1), deep = soft("#8f8f96", 1), lamp = soft("#fff3c4", 2);
+// In the colour of the empire: bright, a little darker, and light. Paint that is too bright turns white from far away, so the small ones are `rich`.
+const rich = soft("#a4a4a4", 1), team = soft("#dcdcdc", 1), deep = soft("#8f8f96", 1), lamp = soft("#fff3c4", 2);
 const night = soft("#2b1c2e"), brown = soft("#74432f"), fluff = soft("#fff0cf"), white = soft("#ffffff"), wing = soft("#b4c9e2"), gold = soft("#ffd23f"), cheek = soft("#ff8fa3");
 const leaf = soft("#4f9a3c"), moss = soft("#2f6d38"), pad = soft("#2c7a52"), cream = soft("#f6e6c8");
 
@@ -50,9 +50,9 @@ function stick(points: V[], r0: number, r1: number, m: Ink, nu = 5, n = 5): THRE
   }, nu, n), m);
 }
 /** A wing to one side: how long and wide, how far back it points, and how high its tip is. With a tip in the colour of the empire. */
-function flap(g: THREE.Group, side: number, [x, y, z]: V, long: number, wide: number, back: number, up: number, tip = 0.68, vein = lamp): void {
+function flap(g: THREE.Group, side: number, [x, y, z]: V, long: number, wide: number, back: number, up: number, tip = 0.68, vein = lamp, paint = team): void {
   const at = (u: number, v: number): V => { const w = wide * Math.sin(Math.PI * (0.06 + 0.94 * u) ** 1.7) ** 0.55 * (v * 2 - 1); return [side * (u * long * Math.cos(back) - w * Math.sin(back) * -1), up * u * u + 0.03 * (1 - (v * 2 - 1) ** 2), -u * long * Math.sin(back) + w * Math.cos(back)]; };
-  g.add(part(skin((u, v) => at(u * tip, v), 5, 2), wing, x * side, y, z), part(skin((u, v) => at(mix(tip, 1, u), v), 4, 2), team, x * side, y, z));
+  g.add(part(skin((u, v) => at(u * tip, v), 5, 2), wing, x * side, y, z), part(skin((u, v) => at(mix(tip, 1, u), v), 4, 2), paint, x * side, y, z));
   // The vein along the front, which gives light.
   g.add(part(skin((u, v) => { const p = at(u * 0.93, 0.62 + v * 0.07); return [p[0], p[1] + 0.018, p[2]]; }, 6, 1), vein, x * side, y, z));
 }
@@ -71,13 +71,13 @@ function ship(strength: number): THREE.Group {
   const g = new THREE.Group();
   if (strength === 1) {
     // A small round bee.
-    egg(g, [0, 0.06, -0.12], [0.235, 0.21, 0.32], [[0.14, night], [0.36, team], [0.47, night], [0.7, team], [0.8, night], [1, team]], 12, 0.85);
-    egg(g, [0, 0.08, 0.14], [0.2, 0.19, 0.13], [[1, fluff]], 10);
-    egg(g, [0, 0.07, 0.31], [0.19, 0.175, 0.165], [[1, team]], 12);
+    egg(g, [0, 0.06, -0.12], [0.235, 0.21, 0.32], [[0.14, night], [0.36, rich], [0.47, night], [0.7, rich], [0.8, night], [1, rich]], 12, 0.85);
+    egg(g, [0, 0.08, 0.14], [0.2, 0.19, 0.12], [[1, soft("#e9c98a")]], 10);
+    egg(g, [0, 0.07, 0.31], [0.19, 0.175, 0.165], [[1, rich]], 12);
     g.add(part(new THREE.ConeGeometry(0.03, 0.09, 5), night, 0, 0.06, -0.43, [-Math.PI / 2, 0, 0]));
     eyes(g, [0.09, 0.15, 0.39], 0.082); smile(g, 0.02, 0.485, 0.06, 0.011);
     pair((s) => {
-      flap(g, s, [0.08, 0.24, 0.1], 0.43, 0.14, 0.28, 0.12, 0.32, deep); flap(g, s, [0.08, 0.22, 0.0], 0.34, 0.1, 0.85, 0.07, 0.3, deep);
+      flap(g, s, [0.08, 0.24, 0.1], 0.43, 0.14, 0.28, 0.12, 0.16, night, rich); flap(g, s, [0.08, 0.22, 0.0], 0.34, 0.1, 0.85, 0.07, 0.16, night, rich);
       g.add(stick([[s * 0.06, 0.22, 0.36], [s * 0.1, 0.31, 0.42], [s * 0.15, 0.32, 0.5]], 0.012, 0.01, night, 3, 4)); orb(g, [s * 0.15, 0.32, 0.5], 0.03, lamp, 6); orb(g, [s * 0.15, 0.05, 0.42], 0.035, cheek, 6);
     });
   } else if (strength === 2) {
@@ -88,7 +88,7 @@ function ship(strength: number): THREE.Group {
     egg(g, [0, 0.1, 0.66], [0.17, 0.15, 0.15], [[1, fluff]], 10);
     // Its eyes are bigger than its head.
     eyes(g, [0.135, 0.17, 0.74], 0.128, team, -1, 0); smile(g, 0.03, 0.83, 0.07, 0.013);
-    pair((s) => { flap(g, s, [0.09, 0.25, 0.46], 0.7, 0.115, -0.2, 0.16, 0.6); flap(g, s, [0.09, 0.23, 0.26], 0.66, 0.13, 0.3, 0.06, 0.6); });
+    pair((s) => { flap(g, s, [0.09, 0.25, 0.46], 0.62, 0.115, -0.2, 0.16, 0.6); flap(g, s, [0.09, 0.23, 0.26], 0.6, 0.13, 0.3, 0.06, 0.6); });
   } else if (strength === 3) {
     // A broad stag beetle with a shell like a shield.
     egg(g, [0, 0, -0.36], [0.5, 0.18, 0.56], [[1, night]], 12);
@@ -113,11 +113,11 @@ function ship(strength: number): THREE.Group {
     pair((s) => {
       // The shells stand open.
       const shell = (u: number, v: number): V => { const t = mix(0.02, 0.98, u) * Math.PI, w = v * 1.55, r = Math.sin(t) ** 0.7; return [Math.sin(w) * r * 0.5, Math.cos(w) * r * 0.3, -0.72 - Math.cos(t) * -0.72]; };
-      const at: V = [s * 0.3, 0.3, 0.12], turn: V = [0.24, s * -0.5, s * 0.34], put = (f: typeof shell, nu: number, nv: number, m: Ink) => g.add(part(skin((u, v) => { const [x, y, z] = f(u, v); return [x * s, y, z]; }, nu, nv), m, ...at, turn));
+      const at: V = [s * 0.3, 0.3, 0.12], turn: V = [0.24, s * -0.36, s * 0.34], put = (f: typeof shell, nu: number, nv: number, m: Ink) => g.add(part(skin((u, v) => { const [x, y, z] = f(u, v); return [x * s, y, z]; }, nu, nv), m, ...at, turn));
       put(shell, 8, 4, team);
       put((u, v) => { const p = shell(u, 0.97 + v * 0.09); return [p[0] * 1.02, p[1], p[2]]; }, 8, 1, gold);
       put((u, v) => { const p = shell(mix(0.12, 0.9, u), 0.44 + v * 0.1); return [p[0] * 1.02, p[1] * 1.03 + 0.006, p[2]]; }, 7, 1, lamp);
-      flap(g, s, [0.3, 0.26, 0.0], 1.02, 0.29, 0.42, 0.2, 0.7); flap(g, s, [0.26, 0.2, -0.24], 0.95, 0.24, 0.86, 0.02, 0.7);
+      flap(g, s, [0.3, 0.26, 0.0], 0.88, 0.27, 0.56, 0.2, 0.7); flap(g, s, [0.26, 0.2, -0.24], 0.95, 0.24, 0.86, 0.02, 0.7);
       for (const [z, out, back] of [[0.66, 0.82, 0.24], [0.26, 0.92, -0.08], [-0.2, 0.86, -0.34]]) g.add(stick([[s * 0.34, 0, z], [s * (out - 0.14), 0.12, z + back * 0.4], [s * out, -0.06, z + back], [s * (out - 0.03), -0.18, z + back * 1.5]], 0.07, 0.028, night, 4, 4));
       // Half of a moustache.
       g.add(stick([[s * 0.02, 0.0, 1.29], [s * 0.16, -0.05, 1.3], [s * 0.33, 0, 1.2], [s * 0.42, 0.12, 1.13]], 0.075, 0.015, white, 5, 5));
@@ -141,81 +141,84 @@ function ship(strength: number): THREE.Group {
 interface Petal { r0: number; r1: number; wide: number; y0: number; y1: number; cup?: number; curl?: number; pointed?: boolean; nu?: number }
 function petals(g: THREE.Group, n: number, p: Petal, inks: [number, Ink][], from = 0, at: V = [0, 0, 0]): void {
   const { r0, r1, wide, y0, y1, cup = 0.3, curl = 0, pointed, nu = 4 } = p;
-  const f = (u: number, v: number): V => { const s = v * 2 - 1, w = wide * (pointed ? Math.sin(Math.PI * (0.16 + 0.84 * u) ** 0.95) ** 0.8 : Math.sin(Math.PI * (0.05 + 0.93 * u) ** 1.9) ** 0.55 * 0.94 + 0.06 * (1 - u)); return [s * w, mix(y0, y1, u ** 1.3) + Math.sin(u * Math.PI) * curl + cup * w * s * s, mix(r0, r1, u) - (pointed ? 0 : 0.0)]; };
+  // A round tip needs its points close to the end.
+  const f = (u0: number, v: number): V => { const u = pointed ? u0 : mix(u0, Math.sin((u0 * Math.PI) / 2), 0.8), s = v * 2 - 1, w = wide * (pointed ? Math.sin(Math.PI * (0.16 + 0.84 * u) ** 0.95) ** 0.8 : Math.sin(Math.PI * (0.05 + 0.93 * u) ** 1.9) ** 0.55 * 0.94 + 0.06 * (1 - u)); return [s * w, mix(y0, y1, u ** 1.3) + Math.sin(u * Math.PI) * curl + cup * w * s * s, mix(r0, r1, u)]; };
   let u0 = 0;
   for (const [to, m] of inks) { const a = u0; u0 = to; const shape = skin((u, v) => f(mix(a, to, u), v), Math.max(1, Math.round((to - a) * nu)), 2); around(n, (angle) => g.add(part(shape, m, ...at, [0, angle, 0])), from); }
 }
 
 function toadstool(g: THREE.Group, [x, z]: [number, number], r: number, h: number, cap: Ink, lean: V, house = false): void {
   const m = new THREE.Group(); m.position.set(x, 0, z); m.rotation.set(...lean);
-  m.add(part(new THREE.CylinderGeometry(r * 0.36, r * 0.52, h, 10), cream, 0, h / 2, 0), part(new THREE.CylinderGeometry(r * 0.96, r * 0.4, r * 0.16, 14), fluff, 0, h, 0));
-  const dome = (u: number, v: number): V => { const t = Math.abs(u) * 1.57, a = v * TAU; return [Math.sin(t) ** 0.85 * r * Math.cos(a), h + r * 0.06 + Math.cos(t) * r * 0.72, Math.sin(t) ** 0.85 * r * Math.sin(a)]; };
-  m.add(part(skin(dome, 6, 16), cap));
-  const spot = (t: number, a: number, s: number, m1 = cream) => m.add(part(skin((u, v) => { const p = dome(t + Math.cos(u * TAU) * s * v, a + (Math.sin(u * TAU) * s * v * 0.26) / Math.max(0.25, t)); return [p[0] * 1.02, h + (p[1] - h) * 1.025, p[2] * 1.02]; }, 8, 1), m1));
+  m.add(part(new THREE.CylinderGeometry(r * 0.36, r * 0.52, h, 14), cream, 0, h / 2, 0), part(new THREE.CylinderGeometry(r * 0.96, r * 0.4, r * 0.16, house ? 30 : 14), fluff, 0, h, 0));
+  const dome = (u: number, v: number): V => { const t = Math.abs(u) * 1.57, a = v * TAU; return [Math.sin(t) ** 0.85 * r * Math.cos(a), h + r * 0.06 + Math.cos(t) * r * 0.6, Math.sin(t) ** 0.85 * r * Math.sin(a)]; };
+  m.add(part(skin(dome, house ? 9 : 5, house ? 30 : 16), cap));
+  const spot = (t: number, a: number, s: number, m1 = cream) => m.add(part(skin((u, v) => { const p = dome(t + Math.cos(u * TAU) * s * v, a + (Math.sin(u * TAU) * s * v * 0.26) / Math.max(0.25, t)); return [p[0] * 1.02, h + (p[1] - h) * 1.025, p[2] * 1.02]; }, house ? 12 : 7, 1), m1));
   spot(0.12, 0.2, 0.13); around(5, (a) => spot(0.52, a / TAU, 0.12), 0.4); // Somebody lives in the big one: some of its dots are windows, with light when it belongs to an empire.
   around(house ? 8 : 6, (a, i) => spot(0.82, a / TAU, 0.085, house && i % 2 ? lamp : cream), 0.9);
   g.add(m);
 }
 
 function place(kind: Place): THREE.Group {
-  const g = new THREE.Group();
+  const g = new THREE.Group(), glow = soft("#5d6148", 2);
   if (kind === "sun") {
-    // A sunflower: a ring of petals for the empire, one of gold, and a dark heart full of seeds.
+    // A sunflower. All of its petals are for the empire, because every bright colour belongs to somebody: only their roots are dark red.
     petals(g, 5, { r0: 0.3, r1: 0.99, wide: 0.2, y0: -0.06, y1: -0.1, cup: 0.3, pointed: true }, [[1, moss]], 0.3);
-    petals(g, 15, { r0: 0.34, r1: 1, wide: 0.17, y0: 0.08, y1: 0.1, cup: 0.5, curl: 0.09, pointed: true }, [[0.25, deep], [1, soft("#d2dcb8", 1)]]);
-    petals(g, 15, { r0: 0.3, r1: 0.76, wide: 0.125, y0: 0.16, y1: 0.24, cup: 0.5, curl: 0.07, pointed: true }, [[0.4, soft("#e8a312")], [1, gold]], TAU / 30);
-    g.add(part(new THREE.SphereGeometry(0.43, 20, 6, 0, TAU, 0, Math.PI / 2), brown, 0, 0.14, 0, [0, 0, 0], [1, 0.45, 1]));
-    const seed = new THREE.OctahedronGeometry(0.03), dark = ink("#2f1a18"), light = ink("#a8743a");
-    for (let i = 1; i < 72; i++) { const r = 0.405 * Math.sqrt(i / 72), a = i * 2.39996, y = 0.14 + 0.45 * Math.sqrt(Math.max(0, 0.43 ** 2 - r * r)); g.add(part(seed, r > 0.3 ? light : dark, Math.cos(a) * r, y + 0.006, Math.sin(a) * r, [0, -a, 0], [1.1, 0.8, 0.8])); }
+    petals(g, 14, { r0: 0.34, r1: 1, wide: 0.185, y0: 0.05, y1: 0.03, cup: 0.35, curl: 0.06, pointed: true, nu: 6 }, [[1, soft("#8f9186", 1)]]);
+    petals(g, 14, { r0: 0.3, r1: 0.84, wide: 0.15, y0: 0.14, y1: 0.2, cup: 0.5, curl: 0.07, pointed: true, nu: 7 }, [[0.42, soft("#5e2413")], [1, soft("#aeac98", 1)]], TAU / 28);
+    g.add(part(new THREE.SphereGeometry(0.43, 28, 6, 0, TAU, 0, Math.PI / 2), soft("#3b2115"), 0, 0.13, 0, [0, 0, 0], [1, 0.42, 1]), part(new THREE.TorusGeometry(0.45, 0.026, 4, 28).rotateX(Math.PI / 2), glow, 0, 0.235, 0));
+    const seed = new THREE.ConeGeometry(0.03, 0.035, 5, 1, true), dark = ink("#2f1a18"), light = ink("#e0a63c");
+    for (let i = 1; i < 72; i++) { const r = 0.385 * Math.sqrt(i / 72), a = i * 2.39996, y = 0.13 + 0.42 * Math.sqrt(Math.max(0, 0.43 ** 2 - r * r)); g.add(part(seed, r > 0.27 ? light : dark, Math.cos(a) * r, y + 0.008, Math.sin(a) * r, [0, -a, 0])); }
   } else if (kind === "nebula") {
-    // A peony: a bowl of pink and purple, frilled up to the middle.
-    petals(g, 4, { r0: 0.3, r1: 0.98, wide: 0.19, y0: -0.04, y1: -0.08, pointed: true }, [[1, leaf]], 0.5);
-    petals(g, 8, { r0: 0.2, r1: 0.97, wide: 0.34, y0: 0.02, y1: 0.16, cup: 0.35, curl: 0.05 }, [[1, soft("#dccbe8", 1)]]);
-    const pinks = ["#ffb3dc", "#ff7cc4", "#e44fae", "#b63aa8", "#8a2f9e"].map((c) => soft(c));
-    petals(g, 8, { r0: 0.15, r1: 0.76, wide: 0.29, y0: 0.08, y1: 0.4, cup: 0.5, curl: 0.05 }, [[0.6, pinks[2]], [1, pinks[0]]], 0.39);
-    petals(g, 7, { r0: 0.12, r1: 0.55, wide: 0.24, y0: 0.12, y1: 0.54, cup: 0.6, curl: -0.05 }, [[0.6, pinks[3]], [1, pinks[1]]], 0.1);
-    petals(g, 6, { r0: 0.08, r1: 0.36, wide: 0.18, y0: 0.18, y1: 0.6, cup: 0.7, curl: -0.08 }, [[0.6, pinks[4]], [1, pinks[2]]], 0.6);
-    petals(g, 5, { r0: 0.03, r1: 0.18, wide: 0.12, y0: 0.24, y1: 0.6, cup: 0.8, curl: -0.08 }, [[1, pinks[3]]], 0.2);
-    orb(g, [0, 0.2, 0], 0.2, pinks[4], 8); around(5, (a) => orb(g, [Math.cos(a) * 0.05, 0.56, Math.sin(a) * 0.05], 0.035, gold, 5));
+    // A peony: a ball of pink and purple in a wide dish of petals.
+    petals(g, 5, { r0: 0.3, r1: 0.98, wide: 0.19, y0: -0.04, y1: -0.08, pointed: true }, [[1, leaf]], 0.5);
+    petals(g, 7, { r0: 0.2, r1: 0.98, wide: 0.42, y0: 0.0, y1: 0.12, cup: 0.22, curl: 0.05, nu: 9 }, [[1, soft("#9a8ea2", 1)]]);
+    g.add(part(new THREE.TorusGeometry(0.6, 0.03, 4, 28).rotateX(Math.PI / 2), glow, 0, 0.15, 0));
+    const pinks = ["#ffa6d6", "#ff5fb4", "#d8359c", "#a02c9c", "#6d2488"].map((c) => soft(c));
+    petals(g, 7, { r0: 0.15, r1: 0.62, wide: 0.29, y0: 0.08, y1: 0.33, cup: 0.45, curl: 0.05, nu: 8 }, [[0.66, pinks[2]], [1, pinks[0]]], 0.39);
+    petals(g, 6, { r0: 0.12, r1: 0.44, wide: 0.23, y0: 0.12, y1: 0.43, cup: 0.55, curl: -0.05, nu: 8 }, [[0.66, pinks[3]], [1, pinks[1]]], 0.1);
+    petals(g, 5, { r0: 0.08, r1: 0.27, wide: 0.17, y0: 0.18, y1: 0.48, cup: 0.7, curl: -0.08 }, [[0.6, pinks[4]], [1, pinks[2]]], 0.6);
+    orb(g, [0, 0.2, 0], 0.17, pinks[4], 9); around(6, (a) => orb(g, [Math.cos(a) * 0.07, 0.38, Math.sin(a) * 0.07], 0.04, gold, 5));
   } else if (kind === "giant") {
     // A water lily on its own leaves.
     const slab = (x: number, z: number, r: number, open: number, m: Ink, y: number) => g.add(part(skin((u, v) => { const a = open + 0.22 + v * (TAU - 0.44); return [x + Math.cos(a) * u * r, y + 0.035 * u ** 4, z + Math.sin(a) * u * r]; }, 2, 18), m));
     for (const [a, r] of [[0.4, 0.42], [2.5, 0.45], [4.6, 0.4]]) { const x = Math.cos(a) * (0.99 - r), z = Math.sin(a) * (0.99 - r); slab(x, z, r, a, deep, -0.09); slab(x, z, r * 0.88, a, pad, -0.066); }
-    petals(g, 12, { r0: 0.2, r1: 0.97, wide: 0.19, y0: 0, y1: 0.17, cup: 0.8, curl: -0.02, pointed: true, nu: 6 }, [[0.3, deep], [1, soft("#b9cfe6", 1)]]);
-    const blue = ["#2a55d8", "#4f86ff", "#86b6ff", "#c4e0ff", "#f0f8ff"].map((c) => soft(c));
-    petals(g, 12, { r0: 0.16, r1: 0.79, wide: 0.165, y0: 0.05, y1: 0.36, cup: 0.8, pointed: true, nu: 6 }, [[0.5, blue[0]], [1, blue[1]]], TAU / 24);
-    petals(g, 10, { r0: 0.13, r1: 0.6, wide: 0.14, y0: 0.1, y1: 0.5, cup: 0.8, pointed: true, nu: 6 }, [[0.5, blue[1]], [1, blue[2]]], 0.1);
-    petals(g, 8, { r0: 0.1, r1: 0.4, wide: 0.115, y0: 0.14, y1: 0.58, cup: 0.8, pointed: true, nu: 6 }, [[0.5, blue[2]], [1, blue[4]]], 0.4);
-    orb(g, [0, 0.12, 0], 0.24, blue[0], 10); orb(g, [0, 0.27, 0], 0.13, gold, 10);
-    around(11, (a) => g.add(stick([[Math.cos(a) * 0.08, 0.2, Math.sin(a) * 0.08], [Math.cos(a) * 0.14, 0.34, Math.sin(a) * 0.14], [Math.cos(a) * 0.12, 0.44, Math.sin(a) * 0.12]], 0.022, 0.03, gold, 2, 4)));
+    petals(g, 12, { r0: 0.2, r1: 0.99, wide: 0.215, y0: 0, y1: 0.13, cup: 0.7, curl: -0.02, pointed: true, nu: 6 }, [[1, soft("#8a93a6", 1)]]);
+    g.add(part(new THREE.TorusGeometry(0.56, 0.024, 4, 28).rotateX(Math.PI / 2), glow, 0, 0.13, 0));
+    const blue = ["#2440b8", "#3f6df0", "#7fa8ff", "#c4e0ff", "#f0f8ff"].map((c) => soft(c));
+    petals(g, 12, { r0: 0.16, r1: 0.7, wide: 0.155, y0: 0.05, y1: 0.29, cup: 0.7, pointed: true, nu: 6 }, [[0.5, blue[0]], [1, blue[1]]], TAU / 24);
+    petals(g, 10, { r0: 0.13, r1: 0.54, wide: 0.13, y0: 0.1, y1: 0.41, cup: 0.7, pointed: true, nu: 5 }, [[0.5, blue[1]], [1, blue[2]]], 0.1);
+    petals(g, 8, { r0: 0.1, r1: 0.37, wide: 0.11, y0: 0.14, y1: 0.48, cup: 0.7, pointed: true }, [[0.5, blue[2]], [1, blue[4]]], 0.4);
+    orb(g, [0, 0.1, 0], 0.22, blue[0], 9); orb(g, [0, 0.23, 0], 0.13, gold, 10);
+    around(10, (a) => g.add(stick([[Math.cos(a) * 0.08, 0.17, Math.sin(a) * 0.08], [Math.cos(a) * 0.14, 0.29, Math.sin(a) * 0.14], [Math.cos(a) * 0.12, 0.37, Math.sin(a) * 0.12]], 0.022, 0.03, gold, 2, 4)));
   } else {
     // Mushrooms with windows, on a rosette of leaves.
-    petals(g, 9, { r0: 0.12, r1: 0.99, wide: 0.3, y0: 0.02, y1: 0.07, cup: 0.3, curl: 0.08, pointed: true }, [[1, soft("#bdd6a4", 1)]]);
-    petals(g, 9, { r0: 0.12, r1: 0.7, wide: 0.18, y0: 0.06, y1: 0.13, cup: 0.3, curl: 0.05, pointed: true }, [[1, moss]], TAU / 18);
-    toadstool(g, [0, -0.06], 0.52, 0.42, soft("#a53a2c"), [0, 0, 0.04], true); toadstool(g, [0.46, 0.34], 0.25, 0.25, soft("#8a3a30"), [0.12, 0, -0.16]); toadstool(g, [-0.44, 0.38], 0.2, 0.18, soft("#b0503a"), [0.15, 0, 0.18]);
+    petals(g, 9, { r0: 0.12, r1: 0.99, wide: 0.31, y0: 0.02, y1: 0.05, cup: 0.25, curl: 0.07, pointed: true, nu: 6 }, [[1, soft("#98a690", 1)]]);
+    petals(g, 7, { r0: 0.12, r1: 0.66, wide: 0.17, y0: 0.05, y1: 0.11, cup: 0.3, curl: 0.05, pointed: true }, [[1, moss]], TAU / 18);
+    g.add(part(new THREE.TorusGeometry(0.62, 0.022, 4, 28).rotateX(Math.PI / 2), glow, 0, 0.12, 0));
+    toadstool(g, [0, -0.08], 0.5, 0.27, soft("#a53a2c"), [0, 0, 0.03], true); toadstool(g, [0.47, 0.36], 0.24, 0.17, soft("#8a3a30"), [0.12, 0, -0.16]); toadstool(g, [-0.45, 0.4], 0.2, 0.13, soft("#b0503a"), [0.15, 0, 0.18]);
   }
   return g;
 }
 
 /** A pumpkin that glows through its seams, with a face that says what is going to happen, and a fuse. */
 function hot(): THREE.Group {
-  const g = new THREE.Group(), RIBS = 9, peel = [soft("#d95c0c"), soft("#c44a08")], fire = soft("#ff7a2e", 3);
+  const g = new THREE.Group(), RIBS = 10, peel = [soft("#d95c0c"), soft("#c44a08")], fire = soft("#ff7a2e", 3);
   const at = (a: number, e: number, k = 1): V => { const rib = Math.abs(Math.sin((a * RIBS) / 2)) ** 0.55, r = (0.8 + 0.13 * rib) * Math.cos(e) ** 0.62 * k; return [Math.sin(a) * r, 0.4 + Math.sin(e) * (0.43 + 0.05 * rib) * k - 0.07 * Math.max(0, Math.sin(e)) ** 8, Math.cos(a) * r]; };
   petals(g, 8, { r0: 0.4, r1: 1, wide: 0.24, y0: -0.03, y1: 0.03, curl: 0.08, pointed: true }, [[1, soft("#6d9a58", 1)]], 0.2);
   for (let i = 0; i < RIBS; i++) {
     const a0 = (i / RIBS) * TAU, w = TAU / RIBS;
-    g.add(part(skin((u, v) => at(a0 + w * mix(0.075, 0.925, v), mix(-1.2, 1.55, u)), 8, 4), peel[Number(i % 3 > 0)]));
-// The two seams next to a face stay dark lower down, so that the face is clear.
-    const seam = (e0: number, e1: number, m: Ink) => g.add(part(skin((u, v) => at(a0 + w * mix(-0.09, 0.09, v), mix(e0, e1, u), 1.004), Math.ceil((e1 - e0) * 3), 2), m)), face = i % 3 < 2;
-    seam(face ? 0.86 : -1.2, 1.55, fire); if (face) seam(-1.2, 0.86, soft("#7a2606"));
+    g.add(part(skin((u, v) => at(a0 + w * mix(0.075, 0.925, v), mix(-1.2, 1.55, u)), 8, 4), peel[i % 2]));
+// Lower down the seams stay dark, so that the faces are clear.
+    const seam = (e0: number, e1: number, m: Ink) => g.add(part(skin((u, v) => at(a0 + w * mix(-0.09, 0.09, v), mix(e0, e1, u), 1.004), Math.ceil((e1 - e0) * 3), 2), m));
+    seam(0.8, 1.55, fire); seam(-1.2, 0.8, soft("#7a2606"));
   }
-  // Three faces, so that you always see one.
-  around(3, (a) => {
+  // Five faces: however it stands, one of them looks nearly straight at you.
+  around(5, (a) => {
     const over = (x0: number, x1: number, low: (x: number) => number, high: (x: number) => number, n: number) => g.add(part(skin((u, v) => { const x = mix(x0, x1, u); return at(a + x, mix(low(x), high(x), v), 1.03); }, n, 3), fire));
-    const tooth = (x: number, from: number, to: number) => Math.min(1, Math.max(0, Math.min(x - from, to - x) * 40)), lip = (x: number) => -0.12 + x * x * 0.62;
-    pair((s) => over(s * 0.12, s * 0.5, (x) => 0.36 + Math.abs(x) * 0.1, (x) => 0.4 + 0.42 * Math.max(0, Math.sin(((Math.abs(x) - 0.12) / 0.38) * Math.PI)) * (1.25 - Math.abs(x)), 8));
-    over(-0.7, 0.7, (x) => lip(x) + 0.1 * tooth(Math.abs(x), -1, 0.09), (x) => lip(x) + 0.36 * (1 - (x / 0.7) ** 2) - 0.12 * tooth(Math.abs(x), 0.2, 0.34), 30);
-  }, TAU / 18);
+    const tooth = (x: number, from: number, to: number) => Math.min(1, Math.max(0, Math.min(x - from, to - x) * 40)), lip = (x: number) => -0.12 + x * x * 1.0;
+    pair((s) => over(s * 0.07, s * 0.37, (x) => 0.36 + Math.abs(x) * 0.1, (x) => 0.4 + 0.36 * Math.max(0, Math.sin(((Math.abs(x) - 0.07) / 0.3) * Math.PI)) * (1.2 - Math.abs(x)), 6));
+    over(-0.49, 0.49, (x) => lip(x) + 0.1 * tooth(Math.abs(x), -1, 0.07), (x) => lip(x) + 0.36 * (1 - (x / 0.49) ** 2) - 0.12 * tooth(Math.abs(x), 0.15, 0.26), 22);
+  }, TAU / 20);
   g.add(stick([[0, 0.76, 0], [0.02, 0.9, 0], [0.08, 0.95, 0.02]], 0.12, 0.07, moss, 3, 7), stick([[0.07, 0.93, 0.02], [0.18, 0.98, 0.05], [0.27, 0.9, 0.0], [0.33, 0.93, -0.06]], 0.022, 0.018, cream, 6, 4));
   orb(g, [0.34, 0.93, -0.07], 0.06, fire, 6);
   return g;

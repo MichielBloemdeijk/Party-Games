@@ -25,8 +25,8 @@ export const GARDEN: Style = {
     star: { tones: [1, 0, 0, 0.42, 0, 0, 0, 0, 0, 0.12], gain: 0.04, attack: 0.002 },
     pad: { tones: [1, 0.6, 0.35, 0.28, 0.12, 0.08], gain: 0.034, attack: 0.006 },
     bass: { tones: [1, 0.6, 0.3, 0.12, 0.05], gain: 0.1, attack: 0.008 },
-    pulse: { tones: [1, 0.7, 0.55, 0.3, 0.25, 0.1], gain: 0.15, attack: 0.004 },
-    drum: { tones: [1, 0.3, 0.1], gain: 0.1, attack: 0.003, drop: 2.2 },
+    pulse: { tones: [1, 0.7, 0.55, 0.3, 0.25, 0.1], gain: 0.21, attack: 0.004 },
+    drum: { tones: [1, 0.3, 0.1], gain: 0.105, attack: 0.003, drop: 2.2 },
   },
   echo: { time: 0.17, again: 0.22, loud: 0.2 },
 };
