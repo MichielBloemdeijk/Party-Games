@@ -165,9 +165,16 @@ export class Tools implements Hands, Pop {
     if (!h || !def.deco || !this.snap || this.home || this.mode !== "inside") return h;
     const up = h.n.y, only = (kind: string, id: number) => kind === "room" || id !== skip, from = h.point.clone().addScaledVector(h.n, 0.12);
     if (def.wall) {
-      if (Math.abs(up) < 0.6) return h;
+      // Under the beam along the ceiling, and above the floor.
+      const base = this.view.work.obj.position.y, top = def.text || what === "fairy" || what === "bunting" ? 2.26 : 2.05;
+      if (Math.abs(up) < 0.6) {
+        const y = Math.min(top, Math.max(0.35, h.point.y - base)) + base;
+        if (Math.abs(y - h.point.y) < 0.01) return h;
+        const w = this.view.work.along(h.point.clone().setY(y).addScaledVector(h.n.clone().setY(0).normalize(), 0.5), h.n.clone().setY(0).normalize().negate(), 3, only);
+        return w && Math.abs(w.n.y) < 0.6 ? w : h;
+      }
       const to = this.view.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
-      from.y = Math.min(1.95, Math.max(0.7, from.y - this.view.work.obj.position.y)) + this.view.work.obj.position.y;
+      from.y = Math.min(top, Math.max(0.7, from.y - base)) + base;
       const w = this.view.work.along(from, to, 6, only);
       return w && Math.abs(w.n.y) < 0.6 ? w : h;
     }
