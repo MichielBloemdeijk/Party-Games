@@ -291,8 +291,10 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   const listen = (c: any, who: string) => { for (const m of ["fx", "toast"]) c.onMessage(m, () => {}); c.onMessage("plan", (p: any) => plans[who].push(p)); return c; };
   const ann = listen(await server.connectTo(room, { name: "Ann", uid: "ann-1" }), "ann"), bob = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "bob");
   ann.send("match", { mode: "conquest", botCount: 0 }); ann.send("match", { start: true });
-  await wait(250);
   const s = room.state as any, seat = () => [...s.seats].indexOf(playerId("bob-1"));
+  // Both are new: ready ends the practice, and then the card.
+  for (let i = 0; i < 40 && s.phase !== "playing"; i++) { for (const c of [ann, bob]) c.send("profile", { ready: true }); await wait(100); }
+  await wait(250);
   expect([s.phase, s.seats.length, plans.ann.length > 0]).toEqual(["playing", 2, true]);
   const count = plans.ann.length, at = [...s.builds].findIndex((b: number, i: number) => b === 1 && s.owners[i] === seat() + 1);
   bob.send("order", { k: "move", from: -1, to: "x" }); bob.send("order", null); bob.send("order", { k: "build", what: "ship1", at });
