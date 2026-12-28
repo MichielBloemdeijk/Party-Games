@@ -1,6 +1,6 @@
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
-import { play, type Job, type Result } from "./match.ts";
+import type { Job, Result } from "./match.ts";
 
 /** Plays many matches at once, one per processor core. The results are in the order of the jobs. */
 export class Pool {
@@ -21,4 +21,8 @@ export class Pool {
   }
   close(): void { for (const w of this.workers) void w.terminate(); }
 }
-if (!isMainThread) parentPort!.on("message", ([n, job]: [number, Job]) => parentPort!.postMessage([n, play(job)]));
+if (!isMainThread) {
+  // Without keeping the state in sync, because nobody watches. That has to be loaded before the game.
+  const match = import("../../../core/arena/plain.ts").then(() => import("./match.ts"));
+  parentPort!.on("message", async ([n, job]: [number, Job]) => parentPort!.postMessage([n, (await match).play(job)]));
+}
