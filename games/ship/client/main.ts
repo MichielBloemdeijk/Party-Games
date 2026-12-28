@@ -1,5 +1,6 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
+import { overview } from "../../../core/client/games.ts";
 import { el, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
@@ -35,6 +36,21 @@ import { calls, pretend, hear, seen, tell, war } from "./war.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
+const prizeVisit = visiting && new URLSearchParams(location.search).get("at") === "prizes";
+// Every lobby member becomes a driver on start. Check before joining, even to browse.
+if (prizeVisit) {
+  const modes = Object.values(store.defaultContent().modes);
+  for (;;) {
+    const ship = (await overview())?.games.ship;
+    if (ship && (ship.phase !== "lobby" || modes.some(m => m.name === ship.mode && !m.derby))) break;
+    banner.replaceChildren(ship ? "Race lobby" : "Ship unavailable",
+      el("small", {}, ship ? "You can browse your prizes once the race starts." : "Check the connection to your ship."));
+    await new Promise<void>(resolve => {
+      banner.append(el("button", { className: "main", onclick: () => resolve() }, "Try again"));
+    });
+    banner.textContent = "Loading…";
+  }
+}
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
@@ -53,8 +69,8 @@ room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
 session.onResume(() => order({ k: "mine" }));
 /** Where to go at once, for who comes from the map of a war: the planet of somebody, or with "ship:" in front of it their ship. */
-const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = place === "prizes" ? me : host || place;
-let openRewards = place === "prizes";
+const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = prizeVisit ? me : host || place;
+let openRewards = prizeVisit, previewOnly = false;
 // Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.
 let wakes = !straight;
 room.onMessage("fx", (list: Fx[]) => {
@@ -129,7 +145,7 @@ calm.onchange = () => save("calm", calm.checked ? "1" : "");
 const crates = el("button", { onclick: () => { order({ k: "award" }); menu.open = false; crates.blur(); } }, "Open bags and crates now");
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "ship", store, points: "rooms", map: skyMap as (l: never) => SVGSVGElement, help: () => help.toggle(true), ...(visiting ? { back: { label: place === "prizes" ? "Back to results" : "Back to the map", act: roundOver } } : {}), extra: [el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone"), crates] });
+}, { game: "ship", store, points: "rooms", map: skyMap as (l: never) => SVGSVGElement, help: () => help.toggle(true), ...(visiting ? { back: { label: prizeVisit ? "Back to results" : "Back to the map", act: roundOver } } : {}), extra: [el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone"), crates] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active && !derby.on && !tools.free) controls.lock(); }
@@ -161,6 +177,7 @@ controls.onUse = (b) => { if (b === 0 && aim) use(); else if (b === 2 || prey ||
 touch.onTap = (x, y) => { if (!teach.tap(x, y)) view.touchAt(x, y); };
 touch.onAct = (a) => { if (a === "use") use(); else glove(); };
 const key = (code: string): void => {
+  if (previewOnly) { if (code === "Escape") roundOver(); return; }
   if (show.visible) { show.keyDown(code); return; }
   if (captain.open) { if (code === "Escape" || code === "KeyE") captain.close(); return; }
   if (code === "Escape") { if (!menu.visible && tools.back()) return; menu.open = !menu.open; return; }
@@ -239,10 +256,20 @@ function frame(now: number): void {
   last = now;
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (p) => { if (p === "lobby") { controls.unlock(); if (tools.free) tools.set(""); } } })) return;
   const self = state.players.get(me)!, ship = state.ships.get(self.ship) ?? state.ships.get(me), lobby = state.phase === "lobby" || !self.inGame, busy = menu.visible || lobby;
+  // Looking at the collection must not start a match or join a race in progress.
+  if (prizeVisit && (previewOnly || derby.on || content?.modes[state.mode]?.derby)) {
+    if (state.phase === "lobby") { roundOver(); return; }
+    previewOnly = true;
+    if (controls.locked) { meant = true; controls.unlock(); }
+    show.update(now, false);
+    panels.preview();
+    pics.work();
+    return;
+  }
   // A returning visitor may still be on a planet or aboard another ship.
   if (visiting && (!boards || lobby)) {
     // A ship that nobody opened yet is not here. Then you land on the planet next to it.
-    if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
+    if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(prizeVisit ? { prizes: true } : {}), ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
   }
   else menu.update(state as never, content as unknown as MenuContent, me);
   if (content) derby.settings(content);

@@ -35,3 +35,20 @@ it("keeps shared finds and home trophies, excluding free art, photos, other play
   ]);
   expect(prizesOf(state, "bob", album)).toEqual([{ kind: "part", part: "bottle" }]);
 });
+
+it("never starts or switches a derby for a prize visit", () => {
+  for (const mode of ["race", "scrap"]) {
+    const sim = new ShipSim({ rng: rngFrom(7) });
+    sim.toLobby();
+    sim.setMode(mode);
+    sim.addPlayer("ann", "Ann");
+    sim.addPlayer("bob", "Bob");
+    sim.order("ann", { k: "board", prizes: true, home: "ann" });
+    expect(sim.state.phase).toBe("lobby");
+    expect(sim.state.mode).toBe(mode);
+    sim.startMatch();
+    sim.addPlayer("guest", "Guest");
+    sim.order("guest", { k: "board", prizes: true, home: "guest" });
+    expect(sim.state.players.get("guest")!.inGame).toBe(false);
+  }
+});

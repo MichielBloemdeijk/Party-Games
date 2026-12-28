@@ -128,6 +128,20 @@ export class Panels {
 
   openPrizes(): void { this.tools.set("prizes"); tune([523, 659, 784], 0.06); }
 
+  /** A race can use the ship room while the player is still looking at War results. */
+  preview(): void {
+    const { state, me } = this.desk;
+    if (!state.ships.has(me)) return;
+    const key = "preview/" + this.galleryKey();
+    if (this.key === key) return;
+    this.key = key;
+    this.root.className = "prize-room";
+    this.root.hidden = false;
+    const home = state.homes.get(me);
+    this.root.replaceChildren(...prizeGallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", false),
+      el("small", {}, "Visit your ship after the race to use your prizes."));
+  }
+
   private refreshPrizes(): void {
     const { state, me } = this.desk, home = state.homes.get(me), album = this.desk.album();
     const key = [state.found.size, state.shared.length, home?.rev, home?.color, home?.words.size && modern("prize"),
@@ -153,6 +167,7 @@ export class Panels {
       if (reward.kind === "stickers") {
         this.tools.set("stick");
         if (this.tools.mode === "stick") this.tools.stickWith(reward.art);
+        else this.tools.set(""); // Reveal the instruction to stand or return to the ship.
       } else if (reward.kind === "thing") {
         this.desk.order({ k: "home" }); this.tools.set("");
       } else if (reward.kind === "war") {

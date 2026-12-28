@@ -40,7 +40,7 @@ function describe(prize: Reward, desk: Desk, onPlanet: boolean) {
 }
 
 export function prizeGallery(prizes: Reward[], desk: Desk, pics: Pictures, color: string, onPlanet: boolean,
-  use: (reward: Reward) => void, award?: () => void): Node[] {
+  use?: (reward: Reward) => void, award?: () => void): Node[] {
   const heading = el("h2", {}, "My prizes", el("span", {}, String(prizes.length)));
   const nodes: Node[] = [heading];
   if (prizes.length) {
@@ -56,7 +56,7 @@ export function prizeGallery(prizes: Reward[], desk: Desk, pics: Pictures, color
         tile.ariaPressed = "true";
         viewer.replaceChildren(el("div", { className: "prize-art" }, portrait(prize, pics, color)),
           el("div", { className: "prize-copy" }, el("small", {}, label), el("h3", {}, name), el("p", {}, info),
-            el("button", { className: "use-prize", onclick: () => use(prize) }, action)));
+            ...(use ? [el("button", { className: "use-prize", onclick: () => use(prize) }, action)] : [])));
       };
       tile.onclick = select;
       shelf.append(tile);

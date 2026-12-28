@@ -94,3 +94,5 @@ body:has(#panel.prize-room:not([hidden])) :is(#info, #way, #turn, #bar, #tip, #a
   .prize-collection { grid-template-columns: 1.4fr 1fr; }
   .prize-shelf { max-height: 46vh; }
 }
+
+#banner button { pointer-events: auto; margin-top: 16px; }

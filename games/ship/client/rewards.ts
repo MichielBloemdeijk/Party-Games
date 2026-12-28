@@ -119,7 +119,7 @@ export class ShowView {
     }
     if (!s.step && this.privateUntil && now >= this.privateUntil) this.waiting = [];
     if (!s.step && !this.waiting.length) { if (this.visible) this.hide(); return; }
-    const key = s.step ? [state.session, s.step, s.n, s.who, s.prizes.length, s.options.join()].join("/") : "personal/" + this.waiting.length;
+    const key = s.step ? [state.session, s.step, s.n, s.who, s.prizes.length, s.prizes[0]?.what, s.options.join()].join("/") : "personal/" + this.waiting.length;
     if (key !== this.key) {
       this.key = key;
       if (!s.step) this.privateUntil = now + SHOW * 1000;
