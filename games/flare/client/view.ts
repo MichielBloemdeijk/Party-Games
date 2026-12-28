@@ -198,6 +198,10 @@ export class FlareView {
     this.ships.clear(); this.fields.skip();
     this.overview();
   }
+  /** Where a fleet waits, seen from its star, and how big it is there. In a skin a place is a model with a colour on it, so there the fleet hangs lower, below its place on the screen, and the big ones are smaller. */
+  berth(strength: number, core = false): { x: number; y: number; z: number; size: number } {
+    return this.skin ? { x: 0, y: 0.3, z: 0.95, size: [1, 1, 0.9, 0.78, 0.64][clamp(strength, 0, 4)] } : { x: 0.1, y: 0.62, z: core ? 0.72 : 0.6, size: 1.16 };
+  }
   update(p: Picture): void {
     this.setLand(p);
     this.picture = p;
@@ -212,9 +216,9 @@ export class FlareView {
     for (let i = 0; i < SIZE; i++) {
       const n = p.parked[i];
       if (n <= 0) continue;
-      const o = s.owners[i], x = X(i), z = Z(i), core = s.builds[i] & BUILD.CORE, to = p.goals.get(i);
+      const o = s.owners[i], x = X(i), z = Z(i), to = p.goals.get(i), at = this.berth(n, !!(s.builds[i] & BUILD.CORE));
       // A fleet waits next to its star, on the side of the camera. It looks where it is going.
-      const goX = x + 0.1, goZ = z + (core ? 0.72 : 0.6), goY = 0.62, goFace = to === undefined ? Math.atan2(-x + 6, -z - 9) : Math.atan2(X(to) - goX, Z(to) - goZ), here = this.landed.get(i);
+      const goX = x + at.x, goZ = z + at.z, goY = at.y, goFace = to === undefined ? Math.atan2(-x + 6, -z - 9) : Math.atan2(X(to) - goX, Z(to) - goZ), here = this.landed.get(i);
       let m: Ship | undefined = here ? { ...here, goX, goY, goZ, goFace, born: clock.value - 1, hop: 0 } : old.get(i);
       if (!m) m = { x: goX, y: goY, z: goZ, face: goFace, bank: 0, pitch: 0, strength: n, owner: o, size: 0, burn: 0.4, stretch: 0, lampX: x, lampZ: z, marks: 1, seed: i, goX, goY, goZ, goFace, born: clock.value, hop: 0 };
       if (m.strength !== n) m.born = clock.value - 0.12;
@@ -222,7 +226,7 @@ export class FlareView {
       this.ships.set(i, m);
     }
     this.promised.length = 0;
-    for (const [i, g] of p.ghosts) this.promised.push({ x: X(i) + 0.1, y: 0.62, z: Z(i) + 0.6, face: Math.atan2(X(i) - X(g.from), Z(i) - Z(g.from)), bank: 0, pitch: 0, strength: g.n, owner: p.me || s.owners[i], size: 1.16, burn: 0, stretch: 0, lampX: 0, lampZ: 0, marks: 0, seed: i, ghost: 1 });
+    for (const [i, g] of p.ghosts) { const at = this.berth(g.n); this.promised.push({ x: X(i) + at.x, y: at.y, z: Z(i) + at.z, face: Math.atan2(X(i) - X(g.from), Z(i) - Z(g.from)), bank: 0, pitch: 0, strength: g.n, owner: p.me || s.owners[i], size: at.size, burn: 0, stretch: 0, lampX: 0, lampZ: 0, marks: 0, seed: i, ghost: 1 }); }
 
     this.landed.clear();
 
@@ -266,7 +270,7 @@ export class FlareView {
       const dx = m.goX - m.x, dz = m.goZ - m.z, d = Math.hypot(dx, dz), going = d > 0.25, want = going ? Math.atan2(dx, dz) : m.goFace, turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face));
       m.x += dx * k; m.z += dz * k; m.y += (m.goY + Math.sin(T * 1.2 + m.seed) * 0.04 - m.y) * k;
       m.face += turn * (1 - Math.exp(-dt * 8)); m.bank += (clamp(-turn * 0.8, -0.9, 0.9) - m.bank) * k;
-      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = 1.16 * (1 - staged) * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
+      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = this.berth(m.strength).size * (1 - staged) * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
       list.push(m);
     }
     if (!staged) for (const f of this.promised) { f.ghost = 0.8 + 0.2 * Math.sin(T * 3); list.push(f); }
