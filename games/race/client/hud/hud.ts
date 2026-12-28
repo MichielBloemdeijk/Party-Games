@@ -29,7 +29,7 @@ const CLOSE = 0.12;
 const OWN = 4.2, SHORT = 2.4;
 /** Seconds that the slot stays large after you got something. After that it is on the button. */
 const FRESH = 2.6;
-const STAR = "star";
+const STAR = "star", TIP = "Drift to fill your battery. Boost to spend it.";
 
 export function rulesText(content: Content, state: RaceState, touch: boolean): HelpPart[] {
   const m = content.modes[state.mode], items = m?.items && content.items.main.on;
@@ -41,7 +41,7 @@ export function rulesText(content: Content, state: RaceState, touch: boolean): H
     "Drive over the pink arrows next to the road for <b>Surge</b>: you lose a moment, but your boost is stronger and cheaper for a while.",
     "Press Boost the moment the lights go out. Too early costs you.",
   ]];
-  const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often."]]] : [];
+  const boxes: HelpPart[] = items ? [["Items, in the yellow boxes", [...ITEM_LIST.map((i) => `<b>${ITEMS[i].name}</b>: ${ITEMS[i].help}`), "Whoever is behind gets the strong ones more often.", ...(m.double ? ["In this mode every item counts <b>twice</b>."] : [])]]] : [];
   return touch ? [["Controls", ["Left thumb: steer. Pull it down to brake.", "Buttons on the right: drift, boost and item."]], rules, ...boxes]
     : [rules, ["Controls", ["<kbd>A</kbd> <kbd>D</kbd> or arrows: steer. <kbd>S</kbd> brake.", "<kbd>Space</kbd> drift. <kbd>Shift</kbd> boost. <kbd>E</kbd> or click: item.", "<kbd>H</kbd> this window, <kbd>Esc</kbd> menu."]], ...boxes];
 }
@@ -61,7 +61,7 @@ export class Hud {
     el("div", { className: "race-dash" }, el("div", { className: "over" }, this.front, this.tag, this.back), el("div", { className: "race-speed" }, this.speed, el("span", {}, "km/h")), this.battery), this.behind.root, this.lamps, this.title, this.lesson, this.note, this.table.root, this.photo.root);
   private slot = ""; private fresh = 0; private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private flash = 0; private words = ""; private spin = 0; private was = 0; private ended = 0; private long = 0; private last: { id: string; n: number; t: number } | null = null; private touch = false;
   private buttons: Record<"drift" | "boost" | "item", HTMLElement>;
-  private card: Card = { name: "Whoosh", icon: '<path d="M1 14l6-2 4-5h6l3 5 3 2v4H1z"/><circle cx="6.500" cy="18.500" r="3.200"/><circle cx="17.500" cy="18.500" r="3.200"/>', goal: "Get there first!", tip: "Drift to fill your battery. Boost to spend it.", about: "", demo: "race", colors: ["#7a3df0", "#2a1a66", "#4dffc3"] };
+  private card: Card = { name: "Whoosh", icon: '<path d="M1 14l6-2 4-5h6l3 5 3 2v4H1z"/><circle cx="6.500" cy="18.500" r="3.200"/><circle cx="17.500" cy="18.500" r="3.200"/>', goal: "Get there first!", tip: TIP, about: "", demo: "race", colors: ["#7a3df0", "#2a1a66", "#4dffc3"] };
 
   constructor(onMenu: () => void, buttons: Record<"drift" | "boost" | "item", HTMLElement>) {
     this.buttons = buttons;
@@ -86,7 +86,7 @@ export class Hud {
     const held = self.item && !self.roll ? (self.item as Item) : "";
     // The numbers of the kit would run at the same time as the lights, so it stops at the number that takes the card away.
     const first = waiting && s.race === 0 && content.modes[s.mode]?.countdown > 0;
-    this.card.name = (!o.practice && content.levels[s.level]?.name) || "Whoosh"; this.card.about = `${s.races > 1 ? `${s.races} races. ` : ""}Most points wins.`; this.card.goal = s.races > 1 ? `${s.races} races, most points wins!` : "Get there first!";
+    this.card.name = (!o.practice && content.levels[s.level]?.name) || "Whoosh"; this.card.about = content.modes[s.mode]?.about ?? ""; this.card.tip = content.modes[s.mode]?.double ? "Every item counts twice!" : TIP; this.card.goal = s.races > 1 ? `${s.races} races, most points wins!` : "Get there first!";
     this.kit.update({
       phase: first ? "countdown" : s.phase, timer: first ? 3 : Math.max(s.timer, s.phase === "countdown" ? 3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null, hold,
       actions: [{ label: "Boost", key: "Shift", how: "Boost", sign: "launch", ready: own.power / 100, down: o.down("boost") }, { label: "Drift", key: "Space", how: "Drift", sign: "turn", down: o.down("drift") }, { label: held ? ITEMS[held].short : "Item", key: "E", how: "Use item", sign: (held ? ICONS[held] : STAR) as never, ready: held ? 1 : 0, down: o.down("item") }],

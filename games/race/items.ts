@@ -27,12 +27,16 @@ export class Items {
   constructor(sim: RaceSim) { this.sim = sim; }
   private get rules() { return this.sim.content.items.main; }
   get on(): boolean { return this.rules.on && this.sim.mode.items; }
+  /** Every item twice, and boxes that come back sooner. */
+  private get twice(): boolean { return this.sim.mode.double; }
 
   reset(): void {
     const s = this.sim.state;
     this.away = this.sim.track.boxes.map(() => 0); this.lives.clear(); this.toys.clear(); s.things.clear(); this.quiet = SAFETY_FROM;
     s.taken = this.on ? "0".repeat(this.away.length) : "1".repeat(this.away.length); s.safety = 0; s.safetyFor = "";
   }
+  /** From 0 for the first one to 1 for the last one. With everything twice, the front gets good things too. */
+  private part(p: Player): number { const n = (p.place - 1) / Math.max(1, this.sim.ranks.list.length - 1); return this.twice ? 0.35 + 0.65 * n : n; }
   /** What somebody at this place gets, 0 = first and 1 = last. */
   draw(part: number): Item {
     const k = part ** 0.8, weigh = ITEM_LIST.map((i) => (i === "safety" && this.quiet > 0 ? 0 : ITEMS[i].first + (ITEMS[i].last - ITEMS[i].first) * k));
@@ -50,8 +54,8 @@ export class Items {
       for (const [id, p] of s.players) {
         if (!p.inGame || p.time || p.back > 0) continue;
         for (const [i, b] of t.boxes.entries()) if (this.away[i] <= 0 && Math.abs(b.x - p.x) < 2 && Math.abs(b.y - p.y) < 2 && Math.abs(b.z - p.z) < 2.2) {
-          this.away[i] = R.back / (1 + 0.12 * Math.max(0, sim.ranks.list.length - 4)); changed = true; sim.emit({ k: "box", id, i });
-          if (!p.item && !p.roll) { p.item = this.draw((p.place - 1) / Math.max(1, sim.ranks.list.length - 1)); p.roll = R.roll; }
+          this.away[i] = (R.back * (this.twice ? 0.5 : 1)) / (1 + 0.12 * Math.max(0, sim.ranks.list.length - 4)); changed = true; sim.emit({ k: "box", id, i });
+          if (!p.item && !p.roll) { p.item = this.draw(this.part(p)); p.roll = R.roll; }
         }
       }
       if (changed) s.taken = this.away.map((v) => (v > 0 ? 1 : 0)).join("");
@@ -88,23 +92,27 @@ export class Items {
 
   use(id: string, p: Player): void {
     if (!p.item || p.roll > 0 || p.back > 0 || p.spin > 0) return;
-    const { sim } = this, s = sim.state, R = this.rules, t = sim.track, item = p.item as Item, last = (p.place - 1) / Math.max(1, sim.ranks.list.length - 1);
+    const { sim } = this, s = sim.state, R = this.rules, t = sim.track, item = p.item as Item, last = (p.place - 1) / Math.max(1, sim.ranks.list.length - 1), times = this.twice ? 2 : 1;
     p.item = "";
     sim.emit({ k: "use", id, item });
-    if (item === "juice") { p.power = Math.min(100, p.power + R.juice * (1 + 0.6 * last)); p.kick = Math.max(p.kick, R.juiceKick * (1 + 0.8 * last)); }
-    else if (item === "bag") p.bag = R.bagTime;
-    else if (item === "cone") {
-      const k = `c${this.next++}`, q = t.paths[p.path], s0 = p.s - 4.5, w = spot(q, s0), o = new Thing();
-      Object.assign(o, { kind: "cone", x: w.x - Math.sin(w.a) * p.lat, y: w.y + Math.cos(w.a) * p.lat, z: heightAt(q, s0, p.lat), a: p.aim, owner: id });
+    if (item === "juice") { p.power = Math.min(100, p.power + times * R.juice * (1 + 0.6 * last)); p.kick = Math.max(p.kick, times * R.juiceKick * (1 + 0.8 * last)); }
+    else if (item === "bag") p.bag = R.bagTime * times;
+    else if (item === "cone") for (let n = 0; n < times; n++) {
+      // Two of them stand next to each other, with room for one car.
+      const k = `c${this.next++}`, q = t.paths[p.path], s0 = p.s - 4.5 - n * 3, half = along(q, q.half, s0) - 1, lat = Math.max(-half, Math.min(half, p.lat + (times > 1 ? (n ? 2.6 : -2.6) : 0))), w = spot(q, s0), o = new Thing();
+      Object.assign(o, { kind: "cone", x: w.x - Math.sin(w.a) * lat, y: w.y + Math.cos(w.a) * lat, z: heightAt(q, s0, lat), a: p.aim, owner: id });
       s.things.set(k, o); this.lives.set(k, R.coneLife);
     } else if (item === "toy") {
-      const k = `t${this.next++}`, o = new Thing(), at = sim.ranks.list.indexOf(id), target = sim.ranks.list.slice(0, Math.max(0, at)).reverse().find((q) => !s.players.get(q)!.time) ?? "";
-      Object.assign(o, { kind: "toy", x: p.x + Math.cos(p.aim) * 3, y: p.y + Math.sin(p.aim) * 3, z: p.z, a: p.aim, owner: id, target });
-      s.things.set(k, o); this.toys.set(k, { s: lapAt(t, p) + 3, far: sim.ranks.run(id).far + 3, lat: p.lat, life: R.toyLife, age: 0, path: p.path });
+      const at = sim.ranks.list.indexOf(id), front = sim.ranks.list.slice(0, Math.max(0, at)).reverse().filter((q) => !s.players.get(q)!.time);
+      for (let n = 0; n < times; n++) {
+        const k = `t${this.next++}`, o = new Thing(), away = times > 1 ? (n ? 1.4 : -1.4) : 0;
+        Object.assign(o, { kind: "toy", x: p.x + Math.cos(p.aim) * 3 - Math.sin(p.aim) * away, y: p.y + Math.sin(p.aim) * 3 + Math.cos(p.aim) * away, z: p.z, a: p.aim, owner: id, target: front[n] ?? front[0] ?? "" });
+        s.things.set(k, o); this.toys.set(k, { s: lapAt(t, p) + 3, far: sim.ranks.run(id).far + 3, lat: p.lat + away, life: R.toyLife, age: 0, path: p.path });
+      }
     } else {
       const to = sim.ranks.list.find((q) => q !== id && !s.players.get(q)!.time);
       if (!to) return;
-      s.safety = R.safetyTime; s.safetyFor = to; this.quiet = SAFETY_AGAIN + R.safetyTime; sim.emit({ k: "safety", id: to, by: id });
+      s.safety = R.safetyTime * (times > 1 ? 1.4 : 1); s.safetyFor = to; this.quiet = SAFETY_AGAIN + R.safetyTime; sim.emit({ k: "safety", id: to, by: id });
     }
   }
 

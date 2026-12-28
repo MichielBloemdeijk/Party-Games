@@ -232,6 +232,12 @@ describe("the boxes", () => {
     expect(r.s.safetyFor).toBe("ann"); expect(r.p("ann").slow).toBeLessThan(0.75); expect(r.p("bob").slow).toBeLessThan(0.85); expect(r.p("cat").slow).toBe(1);
     r.run(5); expect(r.p("ann").slow).toBe(1);
   });
+  test("double trouble: two cones side by side, and two toy cars for two people", () => {
+    const r = race(["ann", "bob", "cat"], { mode: "double" }); r.run(3.2); r.at("ann", 300, 0, 48); r.at("bob", 270, 3, 48); r.at("cat", 200, 0, 48); r.run(0.1);
+    give(r, "ann", "cone"); r.run(0.1); give(r, "cat", "toy"); r.run(0.1);
+    const all = [...r.s.things.values()], [a, b] = all.filter((o) => o.kind === "cone"); expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(4);
+    expect(all.filter((o) => o.kind === "toy").map((o) => o.target).sort()).toEqual(["ann", "bob"]);
+  });
   test("without items the boxes are gone", () => {
     const r = race(["ann"], { mode: "pure" }); expect(r.s.taken).not.toContain("0");
   });

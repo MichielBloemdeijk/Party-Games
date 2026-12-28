@@ -18,7 +18,7 @@ export default defineAchievements<RaceSim, Fx>({
   parked: { name: "No parking here", about: "Stop a Toy Car that is after you with a cone", on: { stopped: (f) => f.id } },
   soft: { name: "Marshmallow", about: "Let your Airbag take the hit 3 times in one match", on: { saved: (f, _sim, memo) => { memo.set(f.id, (memo.get(f.id) ?? 0) + 1); return memo.get(f.id) === 3 && f.id; } } },
   last: {
-    name: "Saved the best for last", about: "Be last when the last lap begins, and still reach the podium, with 5 or more cars", spoiledBy: ["world.catchUp"],
+    name: "Saved the best for last", about: "Begin the last lap last of 5 or more, and reach the podium", spoiledBy: ["world.catchUp"],
     on: { last: (_f, sim, memo) => { memo.set("last", cars(sim) > 4 ? sim.ranks.list.at(-1) : ""); }, finish: (f, _sim, memo) => f.n <= 3 && memo.get("last") === f.id && f.id },
   },
   bottle: {
@@ -26,7 +26,7 @@ export default defineAchievements<RaceSim, Fx>({
     on: { last: (f, _sim, memo) => { memo.set("first", f.id); }, finish: (f, _sim, memo) => f.n > 3 && memo.get("first") === f.id && f.id },
   },
   clean: {
-    name: "Careful, it's a rental", about: "Win a race without touching a wall or getting hit, against 3 or more",
+    name: "Careful, it's a rental", about: "Beat 3 others without touching a wall or getting hit",
     on: { go: (_f, _sim, memo) => { memo.clear(); }, wall: (f, _sim, memo) => { memo.set(f.id, 1); }, hit: (f, _sim, memo) => { memo.set(f.id, 1); }, finish: (f, sim, memo) => f.n === 1 && real(sim) && !memo.has(f.id) && f.id },
   },
   personal: {

@@ -155,9 +155,11 @@ export const SPEC = {
     countdown: fair(anyway, num(9, 0, 10)),
     resultsTime: fair(anyway, num(7, 0.5, 15)),
     respawn: bool(true, "Come back after falling"),
+    about: text(""),
     races: num(3, 1, MAX_RACES, "Races in a match, each on the next track"),
     lapsScale: num(1, 0.2, 4, "Multiplies the laps of every track"),
     items: bool(true, "Item boxes on the road"),
+    double: bool(false, "Every item counts twice, and boxes come back sooner"),
     reverse: bool(true, "After the first race, whoever has the most points starts at the back"),
   },
 } as const satisfies Record<string, Record<string, Field>>;
