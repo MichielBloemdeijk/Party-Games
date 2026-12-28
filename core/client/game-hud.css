@@ -232,7 +232,12 @@ body:has(.gh-own.side:not([hidden])) .gh-feed { top: auto; bottom: 34vh; }
   .gh-screen { left: 6%; bottom: calc(42% + 12 * var(--u)); width: calc(258 * var(--u)); height: calc(166 * var(--u)); } .gh-badge { left: calc(100% - 14 * var(--u)); width: calc(178 * var(--u)); height: calc(178 * var(--u)); } .gh-badge .gh-sign { font-size: calc(92 * var(--u)); }
   .gh-card h1 { --big: 62; } .gh-words.staked { top: calc(56 * var(--u)); } .gh-words.staked h1 { --big: 50; } .gh-words.staked .gh-ribbon { margin-left: calc(-4 * var(--u)); } .gh-card .goal { font-size: calc(29 * var(--u)); } .gh-ribbon.mine b { font-size: calc(33 * var(--u)); }
   .gh-how { position: fixed; left: 50%; bottom: calc(18 * var(--u)); translate: -50% 0; justify-content: center; width: 96vw; gap: calc(7 * var(--u)); } .gh-how > div { flex: 0 1 31vw; flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); text-align: center; font-size: calc(16.5 * var(--u)); padding: calc(8 * var(--u)) calc(7 * var(--u)); min-height: calc(92 * var(--u)); } .gh-stick, .gh-thumb { width: calc(46 * var(--u)); height: calc(46 * var(--u)); }
-  .gh-crew { left: 4vw; right: 4vw; width: auto; bottom: calc(122 * var(--u)); display: flex; justify-content: space-between; align-items: center; gap: calc(10 * var(--u)); } .crew { justify-content: flex-start; font-size: calc(24 * var(--u)); gap: calc(4 * var(--u)); flex: 1; } .gh-ready { height: calc(52 * var(--u)); font-size: calc(22 * var(--u)); flex: none; padding: 0 calc(18 * var(--u)) 0 calc(14 * var(--u)); }
+  .gh-crew { left: 4vw; right: 4vw; width: auto; bottom: calc(122 * var(--u)); display: flex; justify-content: space-between; align-items: center; gap: calc(10 * var(--u)); }
+  /* Share the remaining width between the portraits, even when the ready button is at its widest. */
+  .gh-crew .crew { container-type: inline-size; justify-content: flex-start; font-size: calc(24 * var(--u)); gap: calc(4 * var(--u)); flex: 1; min-width: 0; }
+  .crew .gh-head { font-size: min(1em, (100cqw / var(--n, 1) - 4 * var(--u)) / 1.5); }
+  .crew > b { font-size: min(calc(24 * var(--u)), 13cqw); }
+  .gh-ready { height: calc(52 * var(--u)); font-size: min(calc(22 * var(--u)), 4.1vw); flex: none; padding: 0 calc(18 * var(--u)) 0 calc(14 * var(--u)); }
   .gh-wait { top: auto; bottom: 26%; right: auto; left: 5%; }
   /* The law stands next to the film, and two laws take its place. */
   .lawful .gh-screen { width: calc(188 * var(--u)); } .lawful :is(.gh-badge, .about) { display: none; } .two .gh-screen { display: none; }

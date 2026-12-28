@@ -324,7 +324,7 @@ there.each(all)("%s works on an Android phone", async (id) => {
   /** What sticks out of the screen, and which round buttons are on top of each other. */
   const wrong = () => page.evaluate(() => {
     const shown = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() })).filter(({ r }) => r.width);
-    const round = shown(".act, .stick"), out = [...round, ...shown("#menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < 0 || r.right > innerWidth).map((b) => `${b.name} sticks out`);
+    const round = shown(".act, .stick"), out = [...round, ...shown(".gh-card:not(.fold) .gh-ready, #menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < 0 || r.right > innerWidth).map((b) => `${b.name} sticks out`);
     for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < 0 || b.r.bottom > innerHeight) out.push(`${b.name} is below the screen`);
     round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
     return out;
