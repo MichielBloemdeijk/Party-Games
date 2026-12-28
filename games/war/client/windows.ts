@@ -1,10 +1,10 @@
 import { el } from "../../../core/client/dom.ts";
 import { place } from "../../../core/client/story.ts";
 import type { Source } from "../campaign.ts";
-import { BRANCHES, EVENTS, HONOURS, IDEA_IDS, LEADERS, MOTIONS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, fleetName, type Branch, type Choice, type Idea, type Title, type Wonder } from "../deck.ts";
+import { BRANCHES, EVENTS, HONOURS, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, fleetName, type Branch, type Choice, type Idea, type Leader, type Plan, type Title, type Wonder } from "../deck.ts";
 import { KINDS, type Kind } from "../map.ts";
 import { GOALS, LAWS, LIMITS, MINUTES_PER_TURN, TWISTS, planetName, type Goal, type Law, type Twist } from "../spec.ts";
-import { art, dot, face, honour, node, outcome, terms, tile, tip, traits } from "./cards.ts";
+import { art, chips, dot, face, goods, honour, node, outcome, terms, tile, tip, traits } from "./cards.ts";
 import { amount, icon, type Icon } from "./icons.ts";
 import type { Context, PanelId } from "./hud.ts";
 import { tone } from "./sounds.ts";
@@ -13,7 +13,7 @@ export const TWIST = { regions: "Whole sectors", pacts: "Promises", goals: "Secr
 export const GOAL = { grow: "Grow", hold: "Hold", hunter: "Hunter", brave: "Brave" } as const satisfies Record<Goal, string>;
 const GOAL_ICON = { grow: "planet", hold: "shield", hunter: "crown", brave: "swords" } as const satisfies Record<Goal, Icon>;
 const TWIST_ICON = { regions: "map", pacts: "deal", goals: "target", boom: "energy", coalition: "crown", gold: "star" } as const satisfies Record<Twist, Icon>;
-const SOURCES: Record<Source, [Icon, string]> = {
+export const SOURCES: Record<Source, [Icon, string]> = {
   palace: ["palace", "Palace"],
   planets: ["planet", "Planets"], wonders: ["wonder", "Wonders"], titles: ["champion", "Titles"], monuments: ["star", "Monuments and relics"], masterpieces: ["idea", "Top technologies"], friends: ["heart", "Friends and natives"],
   kept: ["shield", "Planets you kept"], peace: ["deal", "Good neighbour, attacked nobody"], sectors: ["map", "Whole sectors"], rule: ["law", "The rule of this chapter"], rebels: ["fleet", "Rebel songs"],
@@ -21,8 +21,8 @@ const SOURCES: Record<Source, [Icon, string]> = {
 const hours = (min: number) => (min < 55 ? `${Math.round(min / 5) * 5} minutes` : `${Math.round(min / 30) / 2} hours`);
 type Kid = Node | string;
 /** What the windows remember while you are busy in them. */
-export interface Memory { deal: { to: number; give: [Kind, number]; want: [Kind, number] }; wish: number; card: Law | ""; title: string; who: number; site: number }
-export const memory = (): Memory => ({ deal: { to: -1, give: ["energy", 2], want: ["minerals", 2] }, wish: 0, card: "", title: "", who: -1, site: -1 });
+export interface Memory { deal: { to: number; give: [Kind, number]; want: [Kind, number] }; wish: number; card: Law | ""; title: string; who: number; site: number; /** The leader you look at, before you decide. */ leader: Leader | "" }
+export const memory = (): Memory => ({ deal: { to: -1, give: ["energy", 2], want: ["minerals", 2] }, wish: 0, card: "", title: "", who: -1, site: -1, leader: "" });
 
 const b = (label: Kid | Kid[], onclick: () => void, className = "", disabled = false) => el("button", { className, onclick, disabled }, ...(Array.isArray(label) ? label : [label]));
 const title = (x: Context, text: string, sub: Kid[] = [], shut = true): HTMLElement => el("header", { className: "window-head" }, el("div", {}, el("h2", {}, text), ...(sub.length ? [el("p", {}, ...sub)] : [])), ...(shut ? [tip(b(icon("close"), () => x.close(), "x"), "Close")] : []));
@@ -38,10 +38,27 @@ function question(picture: string, name: string, text: Kid[], choices: Node[]): 
   return [el("div", { className: "scene" }, art(picture), el("h2", {}, name)), body("ask", el("p", {}, ...text), el("div", { className: "choices" }, ...choices))];
 }
 
+/** What you promise with a plan, and what comes of it. */
+function bet(q: Plan, x: Context, foe: number): { task: string; good: Node[]; bad: Node[] } {
+  const P = x.war.rules.plans, all = (n: number) => ({ energy: n, minerals: n, science: n }), n = foe >= 0 && foe === x.c.leader() ? P.feudLeader : P.feud, one = el("span", { className: "amt chip plus" }, "+1", icon("star")), text = (t: string, className: string) => el("span", { className: `amt chip ${className}` }, t);
+  return q === "boast" ? { task: "End in the top third", good: goods(all(P.boast)), bad: goods(all(P.shame), "-") }
+    : q === "feud" ? { task: foe >= 0 ? `End above ${x.name(foe)}` : "End above somebody you pick", good: [text(`Take ${n}`, "plus")], bad: [text(`Give ${n}`, "minus")] }
+      : q === "study" ? { task: "Do better than you usually do", good: chips({ science: P.notes }, "+"), bad: chips({ science: P.scribble }, "+") }
+        : q === "allin" ? { task: "Win your fight, or end in the top third", good: [one], bad: chips({ energy: P.allin }, "-") }
+          : { task: "Stay home. You win and defend nothing", good: [...goods(all(P.rest + P.tan)), el("small", {}, "in the top half")], bad: goods(all(P.rest)) };
+}
+
 type Window = (x: Context, m: Memory) => Node[];
 export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
-  leader(x) {
-    return [title(x, "Who leads your empire?", ["For the whole war. Everybody has one strong and one weak side."], false), body("leaders", ...x.S.leaders.map((l) => el("button", { className: "leader", onclick: () => { x.send({ k: "leader", leader: l }); tone("learn"); x.close(); } }, art(l), el("div", {}, el("b", {}, LEADERS[l].name), ...traits(l)))))];
+  leader(x, m) {
+    const who = x.S.leaders.includes(m.leader as Leader) ? m.leader as Leader : "", same = who ? x.war.sides.findIndex((s, i) => i !== x.side && s.leader === who) : -1;
+    return [title(x, "Who leads your empire?", ["For the whole war. Everybody has one strong and one weak side."], false), body(`leaders${who ? " picking" : ""}`, ...x.S.leaders.map((l) => el("button", { className: `leader${l === who ? " on" : ""}`, onclick: () => { m.leader = l; tone("card", 0.6); } }, art(l), el("div", {}, el("b", {}, LEADERS[l].name), ...traits(l)))) ),
+      el("div", { className: "decide" }, b(who ? `Lead with ${LEADERS[who].name}` : "Tap a leader to look closer", () => { if (!who) return; x.send({ k: "leader", leader: who }); tone("learn"); x.close(); }, "main", !who), ...(same >= 0 ? [el("small", {}, `${x.name(same)} picked this one too. That is fine.`)] : []))];
+  },
+  plan(x) {
+    const { war, S, side } = x, now = x.plan.plan, at = x.plan.planet, foes = x.order.filter((k) => k !== side && !war.sides[k].away), first = x.plan.foe >= 0 ? x.plan.foe : foes.find((k) => war.planets[at]?.owner === k) ?? foes[0] ?? -1, pick = (q: Plan, foe = -1) => { x.send({ k: "plan", plan: q, foe }); tone("card", 0.6); };
+    return [title(x, "What is this game about for you?", [`You go to ${planetName(at)}. A plan is secret until the bell.`]), body("plan-cards", ...(Object.keys(PLANS) as Plan[]).map((q) => { const poor = q === "allin" && now !== q && S.goods.energy < war.rules.plans.allin; return el("button", { className: `plan-card${now === q ? " on" : ""}${poor ? " poor" : ""}`, onclick: () => { if (poor) return tone("no", 0.4); pick(q, q === "feud" ? first : -1); } }, art(q), (() => { const t = bet(q, x, q === "feud" ? now === "feud" ? x.plan.foe : first : -1); return el("div", {}, el("b", {}, PLANS[q].name), el("span", {}, t.task), el("p", {}, icon("check"), ...t.good), el("p", {}, icon("close"), ...t.bad)); })()); })),
+      el("div", { className: "decide" }, ...(now === "feud" ? [el("div", { className: "foes" }, el("b", {}, "Against"), ...foes.map((k) => b([face(war.sides[k].leader, x.colors[k], war.sides[k].leader ? "" : "bare"), el("span", {}, x.name(k))], () => { if (k !== x.plan.foe) pick("feud", k); }, k === x.plan.foe ? "on" : "")))] : []), ...(now ? [b("No plan", () => { x.send({ k: "plan", plan: "", foe: -1 }); tone("card", 0.4); })] : []), b(now ? `Do it: ${PLANS[now].name}` : "Go without a plan", () => { if (!now) x.skip("plan"); x.close(); }, "main"))];
   },
   event(x) {
     const { S } = x, now = S.event || S.outcome?.event;

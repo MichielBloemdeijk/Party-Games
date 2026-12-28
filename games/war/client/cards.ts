@@ -40,10 +40,10 @@ export function terms(c: Choice): Node[] {
 /** What came of a choice. */
 export const outcome = (c: Choice, won: boolean): Node[] => (won ? [...(c.get ? goods(c.get) : []), ...(c.also ? [also(c.also)] : [])] : c.oops ? goods(c.oops, "-") : []);
 
-/** A row of places. The green ones win. */
-export function medals(count: number, worst: number): HTMLElement {
+/** A row of places. The green ones win, and `you` is where you came. */
+export function medals(count: number, worst: number, you = 0): HTMLElement {
   const n = Math.max(0, Math.min(count, Math.floor(worst + 1e-6)));
-  return el("div", { className: `medals${count > 9 ? " many" : ""}` }, ...Array.from({ length: count }, (_, i) => el("i", { className: i < n ? "win" : "" }, String(i + 1))));
+  return el("div", { className: `medals${count > 9 ? " many" : ""}` }, ...Array.from({ length: count }, (_, i) => el("i", { className: `${i < n ? "win" : ""}${i + 1 === you ? " you" : ""}` }, String(i + 1))));
 }
 /** A small round picture of a technology. */
 export function node(idea: Idea, state: "known" | "open" | "shut" | "card"): HTMLElement {

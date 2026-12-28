@@ -4,7 +4,10 @@ import { el } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { face } from "../../../core/client/portraits.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
+import { PLANS } from "../deck.ts";
 import { LAWS, planetName } from "../spec.ts";
+import { goalOf, task } from "./aim.ts";
+import { art, medals } from "./cards.ts";
 import type { Seen } from "../schema.ts";
 import { helmTone } from "./helm-sounds.ts";
 import type { WarView } from "./view.ts";
@@ -17,18 +20,18 @@ interface World { view: WarView; me: string; color(id: string): string; skin(id:
 interface Way { id: string; from: number; to: number; at: number; line: SVGPathElement; glow: SVGPathElement; head: SVGCircleElement; done: boolean }
 const NS = "http://www.w3.org/2000/svg", clamp = (v: number) => Math.min(1, Math.max(0, v)), ease = (t: number) => t * t * (3 - 2 * t);
 /** When what happens, in seconds. `flies` is how long one route takes. */
-const TIMES = { first: 0.5, routes: 1.5, flies: 0.55, light: 0.35, dive: 0.7, faces: 0.55, laws: 1.1, law: 0.38 } as const;
+const TIMES = { first: 0.5, routes: 1.5, flies: 0.55, light: 0.35, dive: 0.7, faces: 0.55, plans: 0.75, plan: 0.3, mine: 0.6, laws: 0.7, law: 0.38 } as const;
 const quiet = matchMedia("(prefers-reduced-motion: reduce)");
 
 export class Reveal {
   private box = el("div", { id: "reveal", hidden: true }); private night = el("div", { className: "night" }); private svg = document.createElementNS(NS, "svg"); private says = el("div", { className: "says" });
-  private ways: Way[] = []; private t = 0; private on = false; private seen: Seen | null = null; private step = 0; private host = -1; private lit = 0; private slow = 1; private a = new THREE.Vector3(); private b = new THREE.Vector3();
+  private ways: Way[] = []; private t = 0; private on = false; private seen: Seen | null = null; private beats: { at: number; run(): void }[] = []; private top = el("div", { className: "ours" }); private secrets = el("div", { className: "secrets" }); private host = -1; private lit = 0; private slow = 1; private a = new THREE.Vector3(); private b = new THREE.Vector3();
   private readonly w: World;
-  constructor(w: World) { this.w = w; this.box.append(this.night, this.svg, this.says); document.body.append(this.box); }
+  constructor(w: World) { this.w = w; this.box.append(this.night, this.svg, this.top, this.secrets, this.says); document.body.append(this.box); }
   /** `left` is how many seconds there are. In the last battle there are no routes: it only says what comes. */
   start(seen: Seen, left: number, battle: boolean): void {
     this.stop(); const r = seen.round; if (!r) return;
-    this.on = true; this.seen = seen; this.t = 0; this.step = 0; this.host = battle ? -1 : seen.war.host; this.box.hidden = false; document.body.classList.add("reveal");
+    this.on = true; this.seen = seen; this.t = 0; this.host = battle ? -1 : seen.war.host; this.box.hidden = false; document.body.classList.add("reveal");
     // The busiest planet comes last, so that everybody counts along.
     const go = battle ? [] : Object.entries(seen.choices).map(([id, to]) => ({ id, to, side: seen.war.sides.findIndex((s) => s.people.includes(id)) })).filter((x) => x.side >= 0).sort((x, y) => +(x.to === this.host) - +(y.to === this.host) || x.to - y.to);
     const gap = Math.min(0.32, TIMES.routes / Math.max(1, go.length));
@@ -38,10 +41,24 @@ export class Reveal {
       return { id: x.id, from: -1 - x.side, to: x.to, at: TIMES.first + i * gap, line, glow, head, done: false };
     });
     this.lit = battle || !go.length ? 0.4 : TIMES.first + go.length * gap + TIMES.flies;
-    const laws = r.laws.length, long = this.lit + TIMES.dive + TIMES.laws + laws * TIMES.law + 1.3;
+    // One thing after another: the planet, the game, who fights, the secret plans, what you need, and the laws.
+    const plans = battle ? [] : this.plans(seen), goal = battle ? null : goalOf(seen, this.w.me); let at = this.lit; this.beats = [{ at, run: () => { this.word(1); if (this.host >= 0) this.w.view.dive(this.host); } }];
+    at += battle ? 0.1 : TIMES.dive * 0.75; this.beats.push({ at, run: () => this.word(2) }); at += TIMES.dive * 0.25 + TIMES.faces; this.beats.push({ at, run: () => this.word(3) });
+    if (plans.length) { at += TIMES.plans; this.beats.push({ at, run: () => { this.secrets.append(...plans); this.w.tone("take"); } }); at += 0.45; plans.forEach((p, i) => this.beats.push({ at: at + i * TIMES.plan, run: () => { p.classList.add("open"); this.w.tone("law"); } })); at += plans.length * TIMES.plan; }
+    if (goal) { at += TIMES.mine; this.beats.push({ at, run: () => { const p = seen.war.planets[goal.planet], name = (id: string) => (id === this.w.me ? "you" : seen.people[id]?.name ?? "somebody"); this.w.tone("reveal"); this.top.append(el("div", { className: "need" }, ...(seen.war.rules.economy ? [art(p.guest && p.owner < 0 && !p.hidden ? p.guest : p.great || p.building || p.kind)] : []), el("div", {}, el("small", {}, goal.how === "defend" ? "You defend" : goal.how === "take" ? "You want" : "You are on"), el("b", {}, planetName(goal.planet)), el("span", {}, task(goal, name))), ...(goal.how === "take" ? [medals(goal.count, goal.need)] : []))); } }); }
+    at += TIMES.laws; for (let i = 0; i < r.laws.length; i++) this.beats.push({ at: at + i * TIMES.law, run: () => this.word(4 + i) });
+    const long = at + r.laws.length * TIMES.law + 1.5;
     this.slow = Math.max(1, long / Math.max(2.5, left));
   }
-  stop(): void { if (!this.on) return; this.on = false; this.ways = []; this.svg.replaceChildren(); this.says.replaceChildren(); this.box.hidden = true; this.box.classList.remove("out"); document.body.classList.remove("reveal"); this.w.view.rush = 0; }
+  /** The plans that people made in secret, face down. Everybody's, and yours first. */
+  private plans(seen: Seen): HTMLElement[] {
+    const { war } = seen, me = war.sides.findIndex((s) => s.people.includes(this.w.me)), all = war.sides.map((s, k) => ({ s, k })).filter(({ s }) => s.plan).sort((a, b) => Number(b.k === me) - Number(a.k === me) || Number(b.s.foe === me && b.s.plan === "feud") - Number(a.s.foe === me && a.s.plan === "feud"));
+    return all.slice(0, 7).map(({ s, k }) => {
+      const id = s.people[0], foe = s.plan === "feud" && s.foe >= 0 ? war.sides[s.foe] : null, you = foe && s.foe === me, e = el("div", { className: `secret${k === me ? " me" : ""}${you ? " danger" : ""}` }, el("div", {}, el("i", { className: "back" }), el("i", { className: "front" }, art(s.plan as keyof typeof PLANS), el("b", {}, PLANS[s.plan as keyof typeof PLANS].name), ...(foe ? [el("small", {}, you ? "against you!" : `against ${seen.people[foe.people[0]]?.name ?? ""}`)] : []))), face(this.w.color(id), this.w.skin(id)), el("em", {}, k === me ? "You" : seen.people[id]?.name ?? ""));
+      e.style.setProperty("--own", this.w.color(id)); return e;
+    });
+  }
+  stop(): void { if (!this.on) return; this.on = false; this.beats = []; this.top.replaceChildren(); this.secrets.replaceChildren(); this.ways = []; this.svg.replaceChildren(); this.says.replaceChildren(); this.box.hidden = true; this.box.classList.remove("out"); document.body.classList.remove("reveal"); this.w.view.rush = 0; }
   /** The game loads: it goes away softly. */
   end(): void { if (!this.on || this.box.classList.contains("out")) return; this.box.classList.add("out"); setTimeout(() => { if (this.box.classList.contains("out")) this.stop(); }, 450); }
   private word(n: number): void {
@@ -77,8 +94,6 @@ export class Reveal {
       w.head.setAttribute("cx", (u * u * ax + 2 * u * e * cx + e * e * ex).toFixed(1)); w.head.setAttribute("cy", (u * u * ay + 2 * u * e * cy + e * e * ey).toFixed(1)); w.head.setAttribute("r", (5 + 9 * Math.sin(clamp((t - w.at - TIMES.flies) / 0.3) * Math.PI)).toFixed(1));
     }
     view.rush = quiet.matches ? 0 : Math.sin(dive * Math.PI) * 1.6;
-    // One thing after another.
-    const at = [this.lit, this.lit + (this.host < 0 ? 0.1 : TIMES.dive * 0.75), this.lit + TIMES.dive + TIMES.faces, ...Array.from({ length: Math.max(this.seen!.round!.laws.length, 0) }, (_, i) => this.lit + TIMES.dive + TIMES.laws + i * TIMES.law)];
-    while (this.step < at.length && t >= at[this.step]) { this.step++; this.word(this.step); if (this.step === 1 && this.host >= 0) { view.dive(this.host); } }
+    while (this.beats.length && t >= this.beats[0].at) this.beats.shift()!.run();
   }
 }

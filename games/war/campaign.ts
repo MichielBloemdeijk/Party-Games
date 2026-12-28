@@ -745,7 +745,6 @@ export class Campaign {
     if (economy) {
       s.sides.forEach((x, i) => {
         if (!played.has(i) || raw[i] > count) return;
-        
         if (raw[i] === 1 && this.owns(i, "disco")) this.add(i, { energy: 3, minerals: 3, science: 3 });
         if (x.dare) { const ok = raw[i] <= half; if (ok) x.stars += this.prize(1); s.news.push({ k: "dare", side: i, ok }); }
         this.payPlan(i, raw, count, fought.has(i), calm.has(i));
