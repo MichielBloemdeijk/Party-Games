@@ -117,5 +117,8 @@ it("knows who gets what a round is about", () => {
   expect(takerOf(all, row("ann", "bob"))).toEqual({ id: "ann", kept: false });
   expect(takerOf(some, row("dan", "cat", "ann", "bob"))).toEqual({ id: "cat", kept: false });
   expect(takerOf(some, row("ann", "cat"))).toEqual({ id: "ann", kept: true });
+  expect(takerOf({ ...some, top: 1 }, row("dan", "cat", "ann"))).toEqual({ id: "ann", kept: true });
+  expect(takerOf({ ...some, ahead: { bob: 2.5 } }, row("dan", "cat", "bob", "ann"))).toEqual({ id: "bob", kept: false });
+  expect(takerOf({ ...some, ahead: { bob: 1 } }, row("dan", "cat", "bob", "ann"))).toBeNull();
   expect(takerOf(all, [])).toBeNull();
 });

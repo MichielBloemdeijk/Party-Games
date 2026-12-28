@@ -10,10 +10,12 @@ export interface RoundPlayer { id: string; name: string; color: number; skin: st
 export interface Stake {
   /** Two to four big words, like "Battle for Grumble". */
   title: string;
-  /** What follows the name of whoever wins it, like "takes Grumble". */
+  /** What follows the name of whoever wins it, like "takes Grumble". Empty when only the game that asked can tell who that is. */
   prize: string;
   /** A short line below the title. */
   about?: string;
+  /** By id: what it is about for one person, instead of `about`. */
+  own?: Record<string, string>;
   /** The colour of what it is about. */
   color?: string;
   /** The ids of those who can win it. Left out: everybody. */
@@ -22,11 +24,14 @@ export interface Stake {
   holder?: string; keeps?: string;
   /** Only the first so many can take it. */
   top?: number;
+  /** By id: how many places better somebody counts, for example because of a fleet. */
+  ahead?: Record<string, number>;
 }
-/** Who gets what a round was about, once the order is known: the first of those who can win it. Null when nobody does. */
+/** Who gets what a round was about, once the order is known: the first of those who can win it. Null when nobody does, or when two of them came equally far. */
 export function takerOf(s: Stake, order: { id: string; place: number }[]): { id: string; kept: boolean } | null {
-  const held = order.find((o) => o.id === s.holder), best = order.filter((o) => o.place > 0 && o.id !== s.holder && (!s.wants || s.wants.includes(o.id)) && o.place <= (s.top ?? Infinity)).sort((a, b) => a.place - b.place)[0];
-  if (best && (!held || best.place < held.place)) return { id: best.id, kept: false };
+  const at = (o: { id: string; place: number }) => o.place - (s.ahead?.[o.id] ?? 0), held = order.find((o) => o.id === s.holder);
+  const [best, next] = order.filter((o) => o.place > 0 && o.id !== s.holder && (!s.wants || s.wants.includes(o.id)) && at(o) <= (s.top ?? Infinity)).sort((a, b) => at(a) - at(b));
+  if (best && (!held || at(best) < at(held))) return next && at(next) === at(best) && s.wants ? null : { id: best.id, kept: false };
   return s.holder ? { id: s.holder, kept: true } : null;
 }
 /** One round of another game. It runs in a room of its own, so whoever plays that game already does not notice. */

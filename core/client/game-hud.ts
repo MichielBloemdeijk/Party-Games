@@ -266,7 +266,7 @@ export class GameHud {
       el("div", { className: "gh-panel front" }, el("i", { className: "dots" }), sign(card.icon, "ghosted")),
       el("div", { className: "gh-badge" }, el("i", { className: "burst" }), sign(card.icon)),
       el("div", { className: "gh-words" },
-        ...(s ? [this.stakeRibbon(s, f.people)] : []),
+        ...(s ? [this.stakeRibbon(s, f.people, f.me)] : []),
         el("h1", {}, ...words.map((w) => el("span", {}, w))),
         el("p", { className: "goal" }, card.goal), el("p", { className: "about" }, card.about),
         el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...f.actions.map((a, i) => (a.how ?? a.label) ? el("div", {}, keys(a, i), ...(f.touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, a.how ?? a.label)) : ""))),
@@ -275,11 +275,11 @@ export class GameHud {
     root.hidden = false; root.classList.toggle("fold", this.folded);
     if (first) { again(root, "in"); sounds.card(); }
   }
-  private stakeRibbon(s: Stake, people: Someone[]): HTMLElement {
-    const who = people.filter((p) => p.id !== s.holder && s.wants?.includes(p.id)), has = people.find((p) => p.id === s.holder);
-    const e = el("div", { className: "gh-ribbon" }, sign("flag"), el("div", {}, el("b", {}, s.title), ...(s.about ? [el("small", {}, s.about)] : [])),
+  private stakeRibbon(s: Stake, people: Someone[], me: string): HTMLElement {
+    const about = s.own?.[me] ?? s.about, who = people.filter((p) => p.id !== s.holder && s.wants?.includes(p.id)), has = people.find((p) => p.id === s.holder);
+    const e = el("div", { className: "gh-ribbon" }, sign("flag"), el("div", {}, el("b", {}, s.title), ...(about ? [el("small", {}, about)] : [])),
       ...(who.length || has ? [el("div", { className: "sides" }, ...who.slice(0, 5).map((p) => this.head(p)), ...(has ? [el("em", {}, "vs"), this.head(has)] : []))] : []));
-    e.style.setProperty("--c", s.color ?? "#ffc94d");
+    e.style.setProperty("--c", s.color ?? has?.color ?? "#ffc94d");
     return e;
   }
   private dropCard(slow: boolean): void {
@@ -503,7 +503,7 @@ export class GameHud {
     }
   }
   private win(f: Frame, done: Someone[]): void {
-    const first = done.filter((p) => p.place === 1), s = this.stake, taker = s && takerOf(s, done.map((p) => ({ id: p.id, place: p.place! }))), who = taker ? f.people.find((p) => p.id === taker.id) : undefined;
+    const first = done.filter((p) => p.place === 1), s = this.stake, taker = s?.prize && takerOf(s, done.map((p) => ({ id: p.id, place: p.place! }))), who = taker ? f.people.find((p) => p.id === taker.id) : undefined;
     // What it was about counts more than who came first, and they are not always the same.
     const heroes = first.slice(0, 4), color = heroes[0].color, own = first.some((p) => p.id === f.me), name = f.winner || (own && first.length === 1 ? "You" : first.map((p) => p.name).join(" & "));
     this.count.replaceChildren();
