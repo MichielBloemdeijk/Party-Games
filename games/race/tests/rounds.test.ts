@@ -9,7 +9,7 @@ import { ahead } from "../track.ts";
 const DT = 1 / 60;
 /** A round that Party or War asks for, with computer players only. */
 function round(o: Partial<RoundOrder> = {}) {
-  const sim = def.create({ rng: rngFrom(4) }) as RaceSim, bot = (n: number) => ({ id: `b${n}`, name: `B${n}`, color: n, skin: "viking" });
+  const sim = def.create({ content: def.store.defaultContent(), rng: rngFrom(4), emit: () => {}, tell: () => {} }) as RaceSim, bot = (n: number) => ({ id: `b${n}`, name: `B${n}`, color: n, skin: "viking" });
   let result: { id: string; place: number }[] | null = null;
   setUpRound("race", def as never, sim as never, { id: "r", game: "race", mode: "quick", seconds: 140, people: [], bots: [1, 2, 3, 4, 5].map(bot), laws: [], ...o } as RoundOrder);
   sim.onResult = (r) => { result = r.players as never; };
