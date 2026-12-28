@@ -40,15 +40,23 @@ async function visit(device: BrowserContext, path: string): Promise<{ page: Page
   await page.locator("#menu .big").waitFor({ timeout: 60_000 });
   return { page, errors };
 }
+/** Past the title. Somebody new comes in the dressing room, and everybody else in the main menu. */
+async function start(page: Page): Promise<void> {
+  const begin = page.getByRole("button", { name: /to start$/ });
+  await begin.waitFor({ timeout: 30_000 });
+  await begin.dispatchEvent("click");
+  await begin.waitFor({ state: "hidden", timeout: 30_000 });
+}
 const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 
 there("the main menu shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
+  await start(page);
   // Somebody new first chooses a character.
   await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 });
   await page.screenshot({ path: "test-results/main-menu.png" });
-  await page.getByRole("button", { name: "Free play" }).click();
+  await page.getByRole("button", { name: "One game" }).click();
   // The war and the party have a button of their own.
   const single = allGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
   await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
@@ -65,6 +73,7 @@ there("one tap in the main menu joins the live war, and the guest can still get 
     const phone = await guest.newPage();
     phone.on("pageerror", (e) => errors.push(e.message));
     await phone.goto(url + "/?as=guest");
+    await start(phone);
     await phone.getByLabel("Your name").fill("Nova");
     await phone.getByRole("button", { name: "Done" }).tap();
     await page.getByRole("button", { name: "Start match" }).click();
@@ -197,6 +206,7 @@ there("you stay the same player after closing the tab, in a second tab, and on a
   const other = await browser!.newContext(), { page: phone } = await visit(other, `/${game}`);
   expect(await second.locator("#menu .who:not(.bot)").count()).toBe(2);
   await second.goto(url); await phone.goto(url);
+  await start(second); await start(phone);
   await second.getByRole("button", { name: "Settings" }).click();
   const code = await second.getByLabel("Player code").inputValue();
   await second.goto(`${url}/${game}`); await second.locator("#menu .big").waitFor({ timeout: 60_000 });

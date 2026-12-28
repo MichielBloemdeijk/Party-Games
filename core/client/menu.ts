@@ -122,7 +122,7 @@ export class Menu {
     const out = opts.back ?? { label: "Main menu", act: home };
     const back = () => { menuSounds.back(); if (this.page) this.turn(""); else out.act(); };
     this.root.append(
-      el("header", {}, el("button", { className: "back candy round", ariaLabel: "Back", title: out.label, onclick: back }, icon(LEFT)), (this.title = el("h1", {}, GAMES[opts.game].name)), part("last"), part("join"), part("desk")),
+      el("header", {}, el("button", { className: "back candy round", ariaLabel: "Back", title: out.label, onclick: back }, icon(LEFT)), (this.title = el("h1", { className: GAMES[opts.game].name.length > 8 ? "long" : "" }, GAMES[opts.game].name)), part("last"), part("join"), part("desk")),
       el("section", { className: "mid" }, part("players")),
       part("now"),
       el("section", { className: "you plate2" }, part("classes"), ...(opts.extra ?? []), ...accelerationHint()),
@@ -184,9 +184,10 @@ export class Menu {
     // The names float over the heads, and make room for each other.
     const placed: { x: number; y: number; w: number }[] = [], all = [...this.tags].map(([id, e]) => ({ e, at: l.above(id) })).sort((a, b) => (a.at?.far ?? 9) - (b.at?.far ?? 9));
     for (const { e, at } of all) {
-      if (!at) { e.style.visibility = "hidden"; continue; }
+      if (!at || at.y < 124) { e.style.visibility = "hidden"; continue; }
       const w = e.offsetWidth, x = Math.max(w / 2 + 6, Math.min(innerWidth - w / 2 - 6, at.x)); let y = at.y - 6;
       for (const p of placed) if (Math.abs(p.x - x) < (p.w + w) / 2 + 2 && Math.abs(p.y - y) < 31) y = p.y - 32;
+      y = Math.max(y, 124);
       placed.push({ x, y, w }); e.style.visibility = ""; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
     }
   };
@@ -296,7 +297,10 @@ export class Menu {
     // ---- what you play: a card for everybody, and a wall of cards for whoever chooses
     this.part("now", [pause, canEdit, state.mode, state.level, state.botCount, mode, level, this.opts.mapNeeds?.(content as never)], () => {
       if (pause) return [];
-      const inner = [el("div", { className: "art" }, level ? levelMap(level) : ""), el("b", {}, mode?.name ?? ""), el("span", {}, `${level?.name ?? ""}${state.botCount ? `, ${state.botCount} ${state.botCount === 1 ? "bot" : "bots"}` : ""}`)];
+      const sign = (GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined)?.[state.mode]?.icon, small = el("i");
+      // The front of the box, with a small sign on it: that of the round when there is one, and otherwise the map.
+      if (sign && Object.keys(content.modes).length > 6) small.innerHTML = `<svg viewBox="0 0 24 24">${sign}</svg>`; else if (level) small.append(levelMap(level));
+      const inner = [el("div", { className: "art" }, el("img", { src: GAMES[this.opts.game].image, alt: "" }), small), el("b", {}, mode?.name ?? ""), el("span", {}, `${level?.name ?? ""}${state.botCount ? `, ${state.botCount}\u00a0${state.botCount === 1 ? "bot" : "bots"}` : ""}`)];
       return [canEdit ? el("button", { className: "ticket", onclick: press(() => this.turn("match")) }, ...inner, el("em", {}, "Change")) : el("div", { className: "ticket" }, ...inner)];
     });
     this.part("rules", [canEdit, self.host, lobby, state.mode, state.level, state.botCount, state.botLevel, content.bots, content.modes, content.levels, this.opts.mapNeeds?.(content as never)], () => {

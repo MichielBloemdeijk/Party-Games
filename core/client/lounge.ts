@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { SkinDef } from "../shared/common.ts";
 import { Actor, EMOTES, type Emote } from "./actor.ts";
+import { software } from "./device.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { loadModels } from "./models.ts";
 import { PartyPlanet, type Place } from "./party-planet.ts";
@@ -53,7 +54,10 @@ export class Lounge {
     this.shown = on; this.canvas.classList.toggle("bye", !on); this.canvas.style.pointerEvents = on ? "" : "none"; this.keys.clear();
     if (on) this.free = rest(document.getElementById("game") as HTMLCanvasElement | null); else { this.free?.(); this.free = null; this.until = performance.now() + 700; for (const b of this.all.values()) b.a.do("jump"); }
   }
-  private aim(): void { const s = SHOTS[this.dressing ? "mirror" : "lobby"]; this.world.shot = innerHeight > innerWidth ? s.tall : s.wide; }
+  private aim(): void { const s = SHOTS[this.dressing ? "mirror" : "lobby"]; this.world.shot = innerHeight > innerWidth ? s.tall : s.wide;
+    // On an upright phone the names of a full lobby stand above the heads.
+    if (innerHeight > innerWidth && !this.dressing && this.all.size > 5) this.world.shot = { ...s.tall, to: [s.tall.to[0], s.tall.to[1] + (this.all.size > 8 ? 1.1 : 0.6), s.tall.to[2]] };
+  }
 
   // ---------------------------------------------------------------- who is there
   private order = ""; 
@@ -67,14 +71,14 @@ export class Lounge {
       if (!b) {
         const a = new Actor(p.color, p.skin); b = { ...p, a, key: "", told: false, mood: 1 + Math.random() * 5, gone: 0, bumped: 0 }; this.all.set(p.id, b); this.world.scene.add(a.obj); fresh = true;
         const [x, z] = this.slot(p, people); a.obj.position.set(x, FLOOR, z); a.face = -x * 0.05; a.fall((first ? 5 : 9) + i * (first ? 1.1 : 0));
-        a.onLand = (hard) => { menuSounds.land(hard); this.world.effects.dust(a.obj.position.x, a.obj.position.z, 8, { y: FLOOR, color: "#ffe9ff" }); this.world.effects.ring(a.obj.position.x, a.obj.position.z, 1.2, a.color, 0.4, FLOOR + 0.05); this.push(b!, 1.5); setTimeout(() => { if (!a.doing) a.do("wave"); }, 350 + Math.random() * 300); };
+        a.onLand = (hard) => { menuSounds.land(hard); this.world.effects.dust(a.obj.position.x, a.obj.position.z, software ? 3 : 8, { y: FLOOR, color: software ? "#a58fd0" : "#ffe9ff" }); this.world.effects.ring(a.obj.position.x, a.obj.position.z, 1.2, a.color, 0.4, FLOOR + 0.05); this.push(b!, 1.5); setTimeout(() => { if (!a.doing) a.do("wave"); }, 350 + Math.random() * 300); };
       } else if (b.team !== p.team && teams) { b.told = false; }
       if (b.a.wear(p.color, p.skin) && b.key) b.a.poke(6); b.key = "worn";
       if (p.ready && !b.ready) { b.a.do("jump"); this.world.effects.confetti(b.a.obj.position.x, 1.7, b.a.obj.position.z, 16, { colors: [p.color, "#8dffb0", "#ffffff"], speed: 3, up: 4 }); menuSounds.ready(); b.mood = 1; }
       const was = b.team; Object.assign(b, p);
       if (!b.told && (order !== this.order || was !== p.team) && !b.a.falling) { const [x, z] = this.slot(p, people); if (Math.hypot(x - b.a.obj.position.x, z - b.a.obj.position.z) > 0.3) b.a.goal = { x, z }; }
     });
-    this.order = order;
+    if (order !== this.order) { this.order = order; this.aim(); }
     for (const [id, b] of this.all) if (!seen.has(id)) { const at = b.a.obj.position; this.world.effects.smoke(at.x, 0.9, at.z, 8, "#ffffff", { speed: 1.5, size: 0.7 }); this.world.effects.star(at.x, 1.1, at.z, 1.3); menuSounds.unready(); b.a.dispose(); this.all.delete(id); }
     // Somebody new does not know where the others went.
     if (fresh) { const m = this.me; if (m?.told) this.say({ x: m.a.obj.position.x, z: m.a.obj.position.z, now: true }); }
@@ -129,7 +133,7 @@ export class Lounge {
 
   // ---------------------------------------------------------------- every frame
   draw(): void {
-    const now = performance.now() / 1000, dt = Math.min(0.05, this.last ? now - this.last : 0.016), w = this.world; this.last = now;
+    const now = performance.now() / 1000, past = this.last ? now - this.last : 0.016, dt = Math.min(0.05, past), w = this.world; this.last = now;
     const beat = tune.beat() ?? w.beat, me = this.me, all = [...this.all.values()];
     if (me && this.keys.size && !me.a.falling) {
       const x = (this.keys.has("KeyD") ? 1 : 0) - (this.keys.has("KeyA") ? 1 : 0), z = (this.keys.has("KeyS") ? 1 : 0) - (this.keys.has("KeyW") ? 1 : 0), d = Math.hypot(x, z); if (d) this.walk(me, me.a.obj.position.x + x / d, me.a.obj.position.z + z / d);
@@ -140,7 +144,8 @@ export class Lounge {
         b.mood -= dt;
         if (b.mood < 0) { b.mood = 3 + Math.random() * 7; b.a.do((b.ready ? ["dance", "cheer", "dance", "spin"] : b.bot ? ["dance", "wave", "look", "jump"] : ["wave", "look", "dance"])[Math.floor(Math.random() * (b.ready || b.bot ? 4 : 3))] as Emote); } else b.a.do("groove");
       }
-      b.a.update(dt, beat);
+      // A slow computer shows fewer pictures of a fall, and not a slower fall.
+      for (let left = Math.min(0.4, past); left > 1e-4; left -= 0.05) b.a.update(Math.min(0.05, left), beat);
       const p = b.a.obj.position, d = Math.hypot(p.x, p.z); if (d > EDGE + 0.15) { p.x *= (EDGE + 0.15) / d; p.z *= (EDGE + 0.15) / d; }
       // While the planet rolls, the floor takes them along.
       p.y = FLOOR; const a = w.turn - PartyPlanet.angle("lobby"); if (Math.abs(a) > 1e-3) { b.a.obj.rotation.z = a; } else b.a.obj.rotation.z = 0;
@@ -150,7 +155,7 @@ export class Lounge {
     for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) {
       const a = all[i], b = all[k], p = a.a.obj.position, q = b.a.obj.position, dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 0.82 || a.a.falling || b.a.falling) continue;
       const nx = d ? dx / d : 1, nz = d ? dz / d : 0, over = (0.82 - d) / 2, go = !!a.a.goal !== !!b.a.goal, hit = a.a.goal ? b : a, sign = hit === b ? 1 : -1; p.x -= nx * over; p.z -= nz * over; q.x += nx * over; q.z += nz * over;
-      if (go && !hit.bumped) { hit.bumped = 0.6; hit.a.shove(nx * sign * 4.2, nz * sign * 4.2); menuSounds.bump(); w.effects.star(p.x + dx / 2, 1.0, p.z + dz / 2, 0.8); }
+      if (go && !hit.bumped) { hit.bumped = 0.6; hit.a.shove(nx * sign * 4.2, nz * sign * 4.2); menuSounds.bump(); w.effects.star(p.x + dx / 2, 1.0, p.z + dz / 2, 0.42); }
     }
     parts.tiles?.(all.filter((b) => !b.a.falling).map((b) => ({ x: b.a.obj.position.x, z: b.a.obj.position.z, color: b.color })));
     this.mirrored(dt, beat);
