@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { compare } from "../../../core/shared/fair.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
-import { defaultContent } from "../library.ts";
+import { defaultContent, store } from "../library.ts";
 import type { Seen } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 import { worth } from "../spec.ts";
@@ -157,3 +158,11 @@ it("leaves out games that are not fair enough yet, until somebody wants them bac
   expect(offered("")).toEqual(["minigames/cheers", "minigames/rocket", "ship/race", "ship/scrap"]);
 });
 it("knows what a place is worth", () => { expect([1, 2, 3, 9].map((p) => worth("10,8,1", p))).toEqual([10, 8, 1, 1]); expect(worth("", 1)).toBe(0); });
+
+it("waiting shorter or longer does not keep a party off the leaderboards, more points for the last round does", () => {
+  const c = store.defaultContent(), odd = () => compare(store, store.defaultContent(), c, Object.keys(c.modes)[0]).odd.map((o) => o.key);
+  Object.assign(c.world.main, { vote: 3, draw: 30, points: 120 });
+  expect(odd()).toEqual([]);
+  c.world.main.final = 5;
+  expect(odd()).toEqual(["final"]);
+});
