@@ -39,7 +39,7 @@ export class Flight {
   board(at = ""): void {
     const s = this.w.seen(); if (!s) return;
     this.w.tone("select"); this.stay.hidden = true; this.auto = false;
-    this.away(true); this.mark = null; this.leaving = 0.24; this.to = at; this.dive = -1; this.come = null; this.way = at ? "cloud" : "door";
+    this.away(true); this.mark = null; this.gate.air = "#7f97c9"; this.leaving = 0.24; this.to = at; this.dive = -1; this.come = null; this.way = at ? "cloud" : "door";
     const k = at && at !== this.w.me ? s.war.sides.findIndex((x) => x.people.includes(at)) : this.w.side();
     if (this.helm.on) this.helm.stop();
     this.turn = 0; this.look(k, 0); this.w.view.hand(this.pose, 0.95);
@@ -47,11 +47,11 @@ export class Flight {
   /** Into a game: down through the clouds of the planet that everybody plays for, and there it is. */
   private play(now: () => void): void {
     const host = this.w.seen()?.war.host ?? -1; this.way = "cloud"; this.mark = host;
-    if (host >= 0) this.w.view.plunge(host);
+    this.gate.air = this.w.view.airOf(host); if (host >= 0) this.w.view.plunge(host);
     this.gate.go("cloud", false, now);
   }
   /** And up through the same clouds when it is over. */
-  private over(now: () => void): void { this.way = "cloud"; this.mark = this.w.seen()?.war.host ?? -1; this.away(true); this.gate.go("cloud", true, now, () => this.away(false)); }
+  private over(now: () => void): void { this.way = "cloud"; this.mark = this.w.seen()?.war.host ?? -1; this.gate.air = this.w.view.airOf(this.mark); this.away(true); this.gate.go("cloud", true, now, () => this.away(false)); }
   /** The planet that the clouds belong to, or null for a home. */
   private mark: number | null = null;
   /** The menus go before you go, and come back after you do. */

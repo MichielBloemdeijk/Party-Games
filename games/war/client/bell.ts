@@ -28,7 +28,7 @@ export class Bell {
   /** `left` is how many seconds there are. In the last battle there are no routes: it only says what comes. */
   start(seen: Seen, left: number, battle: boolean): void {
     this.stop(); const r = seen.round; if (!r) return;
-    this.on = true; this.seen = seen; this.t = 0; this.step = 0; this.host = battle ? -1 : seen.war.host; this.box.hidden = false; document.body.classList.add("belling");
+    this.on = true; this.w.view.hush = true; this.seen = seen; this.t = 0; this.step = 0; this.host = battle ? -1 : seen.war.host; this.box.hidden = false; document.body.classList.add("belling");
     // The busiest planet comes last, so that everybody counts along.
     const go = battle ? [] : Object.entries(seen.choices).map(([id, to]) => ({ id, to, side: seen.war.sides.findIndex((s) => s.people.includes(id)) })).filter((x) => x.side >= 0).sort((x, y) => +(x.to === this.host) - +(y.to === this.host) || x.to - y.to);
     const gap = Math.min(0.32, TIMES.routes / Math.max(1, go.length));
@@ -41,7 +41,7 @@ export class Bell {
     const laws = r.laws.length, long = this.lit + TIMES.dive + TIMES.laws + laws * TIMES.law + 1.3;
     this.slow = Math.max(1, long / Math.max(2.5, left));
   }
-  stop(): void { if (!this.on) return; this.on = false; this.ways = []; this.svg.replaceChildren(); this.says.replaceChildren(); this.box.hidden = true; this.box.classList.remove("out"); document.body.classList.remove("belling"); this.w.view.rush = 0; }
+  stop(): void { if (!this.on) return; this.on = this.w.view.hush = false; this.ways = []; this.svg.replaceChildren(); this.says.replaceChildren(); this.box.hidden = true; this.box.classList.remove("out"); document.body.classList.remove("belling"); this.w.view.rush = 0; }
   /** The game loads: it goes away softly. */
   end(): void { if (!this.on || this.box.classList.contains("out")) return; this.box.classList.add("out"); setTimeout(() => { if (this.box.classList.contains("out")) this.stop(); }, 450); }
   private word(n: number): void {

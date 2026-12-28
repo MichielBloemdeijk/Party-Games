@@ -342,7 +342,7 @@ export class WarView {
     if (!front) war.planets.forEach((p, i) => { if (!p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.copy(this.spot(i)); });
     this.drawRings(seen, front, marks);
     const host = war.host, busy = seen.stage === "play" && !front && host >= 0;
-    this.beam.visible = busy;
+    this.beam.visible = busy && !this.hush;
     if (busy) this.beam.position.copy(this.spot(host));
     const inner = Math.min(...this.globes.filter((g) => g.gone < 0).map((g) => Math.hypot(g.x, g.z)), 40);
     this.hole.want = Math.min(front ? 1.05 + front.act * 0.18 : 1, Math.max(0.55, (inner - R * 1.6) / 12.6));
@@ -425,6 +425,10 @@ export class WarView {
   }
   /** Straight at a planet, as if you land on it. */
   plunge(i: number): void { const o = this.globes[i]; if (!o) return; this.near_ = null; this.target = null; this.goal = { x: o.x, z: o.z, d: 4.6, yaw: this.goal.yaw }; }
+  /** The colour of the sky down there. */
+  airOf(i: number): string { return `#${this.globes[i]?.world.air.getHexString() ?? "7f97c9"}`; }
+  /** Everything about a planet waits: something else tells it now. */
+  hush = false;
   /** How much the picture streaks. */
   set rush(v: number) { if (this.film) this.film.look.rush = v; }
   land(): void { this.people = []; this.flying = null; this.again?.(); }

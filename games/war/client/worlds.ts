@@ -168,6 +168,8 @@ export class World {
   readonly ground: Ground;
   readonly o: THREE.Vector3;
   readonly paint: THREE.Color[];
+  /** The colour of its sky. */
+  readonly air: THREE.Color;
   rough: Maps | null = null;
   fine: Maps | null = null;
   /** How much of the fine paint shows. */
@@ -181,11 +183,12 @@ export class World {
 
   constructor(kind: Kind, seed: number, radius = R) {
     const g = this.ground = GROUND[kind], owner = { value: new THREE.Color("#000") };
+    this.air = new THREE.Color(g.air);
     this.o = new THREE.Vector3(seed * 3.71 + 1.3, seed * 1.93 + 7.7, seed * 2.57 + 3.1);
     const list = kind === "gas" && GAS[seed % 3].length ? GAS[seed % 3] : g.colors;
     // No two planets have quite the same colours.
     this.paint = list.map((c) => { const k = new THREE.Color(c); if (g.hot === "#000000") k.offsetHSL(((seed * 0.618) % 1 - 0.5) * 0.07, 0, 0); return k; });
-    const air = { value: new THREE.Color(g.air) };
+    const air = { value: this.air };
     round ??= new THREE.IcosahedronGeometry(1, software ? 5 : 12); plain ??= new THREE.SphereGeometry(1, 48, 32);
     const shared = { t: sky.t, sun: sky.sun, clouds: sky.clouds, seed: { value: seed }, cloudy: { value: g.clouds }, near: { value: 0 }, dim: { value: 0 }, air, owner };
     this.mat = new THREE.ShaderMaterial({

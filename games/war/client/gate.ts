@@ -7,13 +7,15 @@ import { el } from "../../../core/client/dom.ts";
 export type Way = "door" | "cloud";
 interface Puff { a: number; at: number; big: number; turn: number }
 const FILL = 0.4, OPEN = 0.58, /** How long it is all light, as a part of the opening. Short, and never bright: people play in the dark. */ HOLD = 0.06, ease = (t: number) => t * t * (3 - 2 * t), clamp = (v: number) => Math.min(1, Math.max(0, v));
+/** Two colours in one, and how bright, as numbers for rgb(). */
+const mixed = (a: string, b: string, k: number, light: number): string => [1, 3, 5].map((i) => Math.round((parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k) * light)).join(" ");
 /** The lit wall around a hatch: copper, brighter in the middle. */
 const LIGHT = (x: CanvasRenderingContext2D, cx: number, cy: number, long: number): CanvasGradient => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, long * 1.3); g.addColorStop(0, "#b9743f"); g.addColorStop(0.45, "#7d4a36"); g.addColorStop(1, "#33202f"); return g; };
 export class Gate {
   private box = el("canvas", { id: "gate", hidden: true }); private x = this.box.getContext("2d")!;
   private state: "" | "fill" | "open" = ""; private t = 0; private way: Way = "door"; private out = false; private cut: (() => void) | null = null; private after: (() => void) | null = null;
   private puffs: Puff[] = Array.from({ length: 70 }, (_, i) => { const r = (k: number) => { const v = Math.sin(i * 12.99 + k * 78.2) * 43758.5; return v - Math.floor(v); }; return { a: r(1) * 6.283, at: r(2), big: 0.35 + r(3) * 0.75, turn: r(4) * 6 }; });
-  private puff: HTMLCanvasElement | null = null;
+  private puff: { air: string; light: HTMLCanvasElement; dark: HTMLCanvasElement } | null = null;
   constructor() { document.body.append(this.box); }
   /** Where on the screen the light is, as parts of its size. */
   x0 = 0.5; y0 = 0.5;
@@ -67,14 +69,20 @@ export class Gate {
     }
     x.globalAlpha = 1;
   }
-  /** `thick` is how much you still see, `on` is how far you flew. */
+  /** The colour of the sky that you fly through. */
+  air = "#7f97c9";
+  /** `thick` is how much of the clouds there is, `on` is how far you flew. They come at you all the time, also when they fill the screen. */
   private clouds(thick: number, on: number, W: number, H: number, long: number): void {
     const { x } = this;
-    this.puff ??= (() => { const c = el("canvas", { width: 256, height: 256 }), p = c.getContext("2d")!; for (let i = 0; i < 40; i++) { const a = i * 2.4, d = 62 * Math.sqrt(i / 40), r = 44 + (i * 37) % 30, g = p.createRadialGradient(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 0, 128 + Math.cos(a) * d, 128 + Math.sin(a) * d, r); g.addColorStop(0, i % 3 ? "#c3d1ef30" : "#8fa6d634"); g.addColorStop(1, "#8fa6d600"); p.fillStyle = g; p.fillRect(0, 0, 256, 256); } return c; })();
-    for (const q of this.puffs) {
-      const z = (q.at + on * 1.9) % 1, d = long * 1.5 * z * z + long * 0.04, s = long * (0.14 + 1.5 * z * z) * q.big;
-      x.globalAlpha = clamp(thick * 2.4 - (1 - z) * 0.5) * clamp(z * 5) * clamp((1 - z) * 4); x.save(); x.translate(W / 2 + Math.cos(q.a) * d, H / 2 + Math.sin(q.a) * d); x.rotate(q.turn); x.drawImage(this.puff, -s, -s, s * 2, s * 2); x.restore();
+    if (this.puff?.air !== this.air) {
+      const c = [mixed(this.air, "#ffffff", 0.42, 0.8), mixed(this.air, "#1a2148", 0.42, 0.9)].map((tint, n) => { const c = el("canvas", { width: 256, height: 256 }), p = c.getContext("2d")!; for (let i = 0; i < 40; i++) { const a = i * 2.4 + n, d = 62 * Math.sqrt(i / 40), r = 44 + (i * 37) % 30, bx = 128 + Math.cos(a) * d, by = 128 + Math.sin(a) * d, g = p.createRadialGradient(bx, by - r * 0.2, 0, bx, by, r); g.addColorStop(0, `rgb(${tint} / .2)`); g.addColorStop(1, `rgb(${tint} / 0)`); p.fillStyle = g; p.fillRect(0, 0, 256, 256); } return c; });
+      this.puff = { air: this.air, light: c[0], dark: c[1] };
     }
-    x.globalAlpha = ease(clamp((thick - 0.42) / 0.45)); const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#8da3cf"); g.addColorStop(1, "#54689c"); x.fillStyle = g; x.fillRect(0, 0, W, H); x.globalAlpha = 1;
+    x.globalAlpha = ease(clamp((thick - 0.42) / 0.45)); const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, `rgb(${mixed(this.air, "#ffffff", 0.1, 0.62)})`); g.addColorStop(1, `rgb(${mixed(this.air, "#1a2148", 0.45, 0.8)})`); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    this.puffs.forEach((q, i) => {
+      const z = (q.at + on * 2.6) % 1, d = long * 1.5 * z * z + long * 0.04, s = long * (0.14 + 1.5 * z * z) * q.big;
+      x.globalAlpha = clamp(thick * 2.4 - (1 - z) * 0.5) * clamp(z * 5) * clamp((1 - z) * 4); x.save(); x.translate(W / 2 + Math.cos(q.a) * d, H / 2 + Math.sin(q.a) * d); x.rotate(q.turn); x.drawImage(i % 3 ? this.puff!.light : this.puff!.dark, -s, -s, s * 2, s * 2); x.restore();
+    });
+    x.globalAlpha = 1;
   }
 }
