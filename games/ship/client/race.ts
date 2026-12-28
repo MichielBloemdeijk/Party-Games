@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { LID, PIPE, RING, courseOf, lidOpen, type Course } from "../course.ts";
+import { GRID, LID, PIPE, RING, STEP, courseOf, lidOpen, pointAt, type Course } from "../course.ts";
 import type { ShipState } from "../schema.ts";
 import type { World } from "./derby.ts";
 import { software } from "../../../core/client/device.ts";
@@ -62,6 +62,9 @@ export class RaceWorld implements World {
   private d = new THREE.Object3D();
   private size = new Map<string, number>();
   private way: Road;
+  private rocks: ReturnType<typeof orbs>[];
+  private view = new THREE.Frustum();
+  private clip = new THREE.Matrix4();
   private hoops: { x: number; y: number; z: number; a: number; tilt: number }[] = [];
   private lit: number[] = [];
   private seat: THREE.InstancedMesh;
@@ -70,16 +73,17 @@ export class RaceWorld implements World {
 
   constructor(state: ShipState) {
     const c = (this.course = courseOf(state.course)), rng = random(state.course + 3), start = c.line[0];
-    this.way = road(c.line, 6, WIDE, GROUND); this.obj.add(this.way.obj);
+    const grid = Array.from({ length: GRID / STEP }, (_, n) => pointAt(c, n * STEP - GRID));
+    this.way = road([...grid, ...c.line], STEP, WIDE, GROUND); this.obj.add(this.way.obj);
 
     // Planets lie half under the course, so nothing hides behind them.
     const planets = c.rocks.slice(0, c.planets), belts: Parameters<typeof many>[2] = [], skin = planetMat();
     planets.forEach((p) => { if (rng() < 0.4) belts.push({ x: p.x, y: p.y, z: -p.r * 0.57 - 2, tilt: Math.PI / 2 + 0.16, size: p.r * 1.5, color: PLANETS[Math.floor(rng() * PLANETS.length)] }); });
-    this.obj.add(
+    this.rocks = [
       orbs(ball(1, software ? 32 : 60), skin, planets.map((p, i) => ({ x: p.x, y: p.y, z: -p.r * 0.57, size: p.r * 1.155, color: PLANETS[(i * 3 + state.course) % PLANETS.length], make: i * 4 + ((i + state.course) % 3), a: rng() * 6, tilt: rng() * 2 - 1 }))),
-      many(new THREE.TorusGeometry(1, 0.07, 10, 72).scale(1, 1, 0.3), fab("#ffffff", "felt"), belts),
       orbs(lump(state.course), skin, c.rocks.slice(c.planets).map((p, i) => ({ x: p.x, y: p.y, z: -0.5, a: rng() * 6, tilt: rng() * 6, size: p.r * 1.02, color: ["#a598b4", "#b8a294", "#8f97bd"][Math.floor(rng() * 3)], make: i * 4 }))),
-    );
+    ];
+    this.obj.add(...this.rocks.map((q) => q.mesh), many(new THREE.TorusGeometry(1, 0.07, 10, 72).scale(1, 1, 0.3), fab("#ffffff", "felt"), belts));
     // Rings to fly through: the seats of very large toilets.
     // They lean towards the camera, or some of them would only be a line.
     const rings = c.rings.map((r) => { const n = new THREE.Vector3(Math.sin(r.a) * 0.75, 0.857, Math.cos(r.a) * 0.75 - 0.515).normalize(); return { x: r.x, y: r.y, z: 1, a: Math.atan2(n.x, n.z), tilt: -Math.asin(n.y) }; });
@@ -136,6 +140,11 @@ export class RaceWorld implements World {
       for (let k = 0; k < 3; k++) { g.beginPath(); for (let i = 0; i < 70; i++) { const a = i * 0.11 + k * 2.09, r = 12 + i * 1.75; g.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } g.stroke(); }
     }) }), [T.x, -0.095 * S, T.y], [-Math.PI / 2, 0, 0]);
     this.obj.add(line, big, this.water, mesh(ring(T.r + 9, 0.5, 60), glow("#ffd166", 1.3), [T.x, GROUND + 1.5, T.y], [Math.PI / 2, 0, 0]));
+  }
+
+  cull(camera: THREE.Camera): void {
+    this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    for (const q of this.rocks) q.show(this.view);
   }
 
   /** Somebody flew through the ring that is closest to here. */

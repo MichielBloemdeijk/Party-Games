@@ -85,7 +85,11 @@ function scrap(d: Derby, id: string, p: Pilot, f: Fly, m: Mind): [number, number
   let q = d.state.pilots.get(m.to);
   if (!q || q.pest || m.to === id || rng() < 0.02) {
     // Somebody close, and rather one that is nearly gone. A bit of luck keeps them from all choosing the same one.
-    const best = all.map(([k, o]) => ({ k, v: Math.hypot(o.x - p.x, o.y - p.y) + rng() * 45 - o.lost.length * 3 })).sort((a, b) => a.v - b.v)[0];
+    const best = all.map(([k, o]) => {
+      // Three lost rooms may be a scratch on one ship and almost the end of another.
+      const damage = (o.lost.length + o.worn / 100) / Math.max(1, d.flies.get(k)!.first);
+      return { k, v: Math.hypot(o.x - p.x, o.y - p.y) + rng() * 45 - damage * 18 };
+    }).sort((a, b) => a.v - b.v)[0];
     m.to = best?.k ?? ""; q = d.state.pilots.get(m.to);
   }
   if (p.pest) {
