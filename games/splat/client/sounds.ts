@@ -150,7 +150,7 @@ export function renderTune(tune: Tune, rate: number): Float32Array<ArrayBuffer> 
   for (let i = 0; i < n; i++) out[i] *= (0.95 / top) * Math.min(1, (n - 1 - i) / fade);
   return out;
 }
-const LOUD: Record<TuneName, number> = { reward: 0.4, warning: 0.45, siren: 0.55, incoming: 0.9, alarm: 0.5, hiss: 0.4, win: 0.5, tick: 0.35, nuke: 2.6, blast: 0.9 }, tunes: Partial<Record<TuneName, AudioBuffer[]>> = {};
+const LOUD: Record<TuneName, number> = { reward: 0.4, warning: 0.45, siren: 0.55, incoming: 0.9, alarm: 0.5, hiss: 0.4, win: 0.5, tick: 0.35, nuke: 0.7, blast: 0.65 }, tunes: Partial<Record<TuneName, AudioBuffer[]>> = {};
 export function playTune(name: TuneName, near = 1, speed = 1): void { if (tunes[name]) playSound(tunes[name], LOUD[name] * near, speed); }
 
 /** Call once after the audio has started, so the first shot does not have to wait for its sound. */
