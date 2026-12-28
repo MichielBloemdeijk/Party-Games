@@ -6,13 +6,14 @@ import { Mini, type Moves } from "./mini.ts";
 // Everybody lies next to each other: x is the place in the bed. state.beat = DARK, CREAK or LIGHT, state.clock = seconds left of that.
 // Player: tag = REST, LEFT or RIGHT (where you pull from) or YELP (sitting up straight, for as long as `stun` lasts),
 // meter = how warm you are, vz = how much strength you have left, both 0..1. dashCd = seconds until your feet are cold enough again.
-// Thing "cover": the piece of blanket of `owner`. v = how much of them it covers, 0..1.
+// Player: score = how warm in percent, and once it is over for somebody the seconds that they lasted.
+// Thing "cover": the piece of blanket of `owner`. v = how much of them it covers, 0..1. n = how many good taps in a row, up to 3, or SLIP while it slides off somebody who does nothing.
 // For the left one of two who pull at each other, a = who is winning: -1 is them, 1 is the other one.
 // Thing "guest": grandmother. x = where she stands along the bed, n = 1 while she walks there with a torch. Then only who is in its light is seen.
-// Thing "cat": lies on `target`, and keeps whoever that is warm. n = 1 while it jumps.
+// Thing "cat": lies on `target`, the coldest one, and keeps whoever that is warm. n = 1 while it jumps.
 export const REST = 0, LEFT = 1, RIGHT = 2, YELP = 3;
 export const DARK = 0, CREAK = 1, LIGHT = 2;
-export const WIDE = 1.3;
+export const WIDE = 1.3, SLIP = 9;
 
 const tune = { tire: 2.6, rest: 1.8 };
 const step: Step = (p, cmd, G, dt) => {
@@ -43,12 +44,12 @@ export class Blanket extends Mini {
   private caught = new Set<string>();
   private since = 0;
   /** The last tap of everybody: when, how well timed, and to which side. */
-  private taps = new Map<string, { at: number; good: number; tag: number }>();
+  private taps = new Map<string, { at: number; good: number; tag: number; row: number }>();
   /** Two who pull at each other, by the left one. */
   private tugs = new Map<string, number>();
   private guest!: Thing; private visit = 0; private way = 1;
   /** Seconds that everybody lies still already, and until they can feel cold feet again. */
-  private calm = new Map<string, number>(); private numb = new Map<string, number>();
+  private calm = new Map<string, number>(); private slack = new Map<string, number>(); private numb = new Map<string, number>();
   private cat: Thing | null = null; private catFor = 0;
 
   begin(): void { this.s.r = Math.max(3, (this.sim.all().length * WIDE) / 2 + 0.8); this.s.beat = DARK; this.s.clock = this.B.dark; }
@@ -72,8 +73,10 @@ export class Blanket extends Mini {
   override act(id: string, p: Player, _cmd: Command, pressed: { a: boolean; b: boolean }): void {
     if (pressed.a && p.tag !== YELP && p.vz > 0.06) {
       // A tap in a steady rhythm pulls best. Hammering at the button does very little.
-      const t = this.taps.get(id), since = this.s.timer - (t?.at ?? -9), good = Math.min(1, since / this.B.rhythm) ** 2;
-      this.taps.set(id, { at: this.s.timer, good, tag: Math.cos(p.aim) < 0 ? LEFT : RIGHT }); p.vz = Math.max(0, p.vz - 0.07); this.fresh.add(id);
+      const R = this.B.rhythm, t = this.taps.get(id), since = this.s.timer - (t?.at ?? -9), good = Math.min(1, since / R) ** 2, tag = Math.cos(p.aim) < 0 ? LEFT : RIGHT;
+      // Again and again at the right moment, to the same side: every pull is bigger than the last one.
+      const row = t && t.tag === tag && since > R * 0.72 && since < R * 1.55 ? Math.min(3, t.row + 1) : 0;
+      this.taps.set(id, { at: this.s.timer, good, tag, row }); if (row) this.sim.do("heave", id, p.x, 0, tag === LEFT ? Math.PI : 0, row); p.vz = Math.max(0, p.vz - 0.07); this.fresh.add(id);
     }
     if (!pressed.b || p.dashCd > 0 || p.stun > 0) return;
     const S = this.sim, B = this.B, dir = Math.cos(p.aim) < 0 ? -1 : 1, i = this.order.indexOf(id), at = this.order[i + dir] ? dir : -dir, other = this.order[i + at], q = this.s.players.get(other ?? "");
@@ -128,7 +131,7 @@ export class Blanket extends Mini {
   /** Only for bots: how long everybody dares to go on after the creak. */
   private nerve = new Map<string, number>();
 
-  /** The cat lies down on whoever lies still. */
+  /** The cat knows who needs it: it lies down on the coldest one. */
   private pet(dt: number): void {
     const S = this.sim, B = this.B, s = this.s;
     if (!this.cat) { if (s.timer > B.catFrom && this.order.length > 1) { this.cat = S.add("cat", { x: -s.r - 3, y: 1, z: 0, n: 1 }); S.do("cat", "", -s.r, 0); } return; }
@@ -136,14 +139,13 @@ export class Blanket extends Mini {
     this.catFor += dt;
     if (host?.alive && !c.n) {
       c.x = host.x; c.v = Math.min(1, c.v + dt * 0.5);
-      if (host.tag === REST) host.meter = Math.min(1, host.meter + B.catWarm * dt);
-      // Whoever moves too much loses it.
-      const still = this.calm.get(c.target) ?? 0;
-      if ((still < 0.02 && this.catFor > 0.8 && this.rng() < dt * 5) || host.tag === YELP || this.catFor > B.catStay) { c.target = ""; S.do("meow", "", c.x, 0); } else return;
+      host.meter = Math.min(1, host.meter + B.catWarm * dt);
+      // Until somebody makes them jump, or they are warm enough.
+      if (host.tag === YELP || host.meter > B.catEnough || this.catFor > B.catStay) { c.target = ""; S.do("meow", "", c.x, 0); } else return;
     }
     if (!s.players.get(c.target)?.alive) {
-      // The calmest one, and rather somebody who needs it.
-      const best = this.order.filter((id) => id !== c.owner).map((id) => ({ id, v: Math.min(4, this.calm.get(id) ?? 0) + (1 - s.players.get(id)!.meter) * 5 })).sort((a, b) => b.v - a.v)[0];
+      // Not somebody who does nothing at all: nobody gets a cat for sleeping.
+      const best = this.order.filter((id) => id !== c.owner).map((id) => ({ id, v: s.players.get(id)!.meter + ((this.slack.get(id) ?? 0) > B.slack ? 2 : 0) })).sort((a, b) => a.v - b.v)[0];
       c.target = c.owner = best?.id ?? this.order[0] ?? ""; c.n = 1; this.catFor = 0;
     }
     const to = s.players.get(c.target); if (!to) return;
@@ -159,7 +161,7 @@ export class Blanket extends Mini {
       let v = this.tugs.get(id) ?? 0;
       if (q && p.tag === RIGHT && q.tag === LEFT) {
         // -1 is won by the left one.
-        v += (q.vz - p.vz) * 0.35 * dt; if (this.fresh.has(id)) v -= B.tug * this.taps.get(id)!.good; if (this.fresh.has(other)) v += B.tug * this.taps.get(other)!.good;
+        v += (q.vz - p.vz) * 0.35 * dt; if (this.fresh.has(id)) v -= B.tug * this.taps.get(id)!.good * (1 + B.row * this.taps.get(id)!.row); if (this.fresh.has(other)) v += B.tug * this.taps.get(other)!.good * (1 + B.row * this.taps.get(other)!.row);
         if (Math.abs(v) >= 1) {
           const [win, lose] = v < 0 ? [id, other] : [other, id], a = this.covers.get(win)!, b = this.covers.get(lose)!, take = Math.min(b.v, 1 - a.v, B.tugWin), l = this.s.players.get(lose)!;
           a.v += take; b.v -= take; l.stun = Math.max(l.stun, B.tugLoss); l.tag = YELP; S.do("won", win, l.x, 0, v < 0 ? 0 : Math.PI); v = 0; S.say(this.s.players.get(win)!.x, 0, "Mine!", true, win);
@@ -178,6 +180,12 @@ export class Blanket extends Mini {
     this.late.clear();
     for (const id of ids) { const p = s.players.get(id)!, t = this.taps.get(id), ago = t ? now - t.at : 9; if (p.tag === REST && p.stun <= 0 && t && ago < this.B.rhythm * 1.3) { p.tag = t.tag; if (ago > this.B.rhythm * 0.5) this.late.add(id); } }
     for (const id of ids) { this.calm.set(id, s.players.get(id)!.tag === REST ? (this.calm.get(id) ?? 0) + dt : 0); this.numb.set(id, Math.max(0, (this.numb.get(id) ?? 0) - dt)); }
+    // A blanket that nobody holds slides off, to both sides. Only in the dark: in the light nobody can do anything about it.
+    for (let i = 0; i < n; i++) {
+      const id = ids[i], p = s.players.get(id)!, held = p.tag === LEFT || p.tag === RIGHT, k = held ? 0 : (this.slack.get(id) ?? 0) + (s.beat === DARK && p.stun <= 0 ? dt : 0), c = of(i), t = this.taps.get(id); this.slack.set(id, k);
+      const slips = k > B.slack && n > 1; c.n = slips ? SLIP : held && t && now - t.at < B.rhythm * 1.6 ? t.row : 0; if (!slips) continue;
+      const near = [i - 1, i + 1].filter((j) => j >= 0 && j < n && of(j).v < 1), take = Math.min(c.v, B.slip * dt); c.v -= take; for (const j of near) of(j).v += take / near.length;
+    }
     // Somebody comes to see whether everybody sleeps.
     this.visits(dt); this.pet(dt);
     if (s.beat === LIGHT && this.since > B.grace) for (const id of ids) { const p = s.players.get(id)!; if (p.tag !== REST && !this.late.has(id) && this.seen(p.x)) this.catch(id, p); }
@@ -191,7 +199,7 @@ export class Blanket extends Mini {
       while (j >= 0 && j < n && of(j).v <= 0.01) j += dir;
       if (j < 0 || j >= n) continue;
       const q = s.players.get(ids[j])!; if (Math.abs(j - i) === 1 && q.tag === (dir > 0 ? LEFT : RIGHT)) continue;
-      const heave = this.fresh.has(id) ? B.heave * this.taps.get(id)!.good : 0;
+      const heave = this.fresh.has(id) ? B.heave * this.taps.get(id)!.good * (1 + B.row * this.taps.get(id)!.row) : 0;
       const take = Math.min(of(j).v, 1 - of(i).v, (B.pull * (0.5 + 0.5 * p.vz) * dt + heave) * greed * (q.tag === YELP ? 1.6 : 1));
       of(i).v += take; of(j).v -= take;
     }
@@ -207,9 +215,10 @@ export class Blanket extends Mini {
       p.meter = Math.min(1, p.meter + (v > B.need ? (v - B.need) * B.warm : (v - B.need) * B.cold * hurry) * dt);
       p.score = Math.max(0, p.meter * 100);
       if (p.meter > 0) continue;
-      // On the board, who went out last stands above who went out first.
-      p.meter = 0; p.score = 0.01 * (total - n + 1); S.out(id, "", "poof");
+      p.meter = 0; p.score = now; S.out(id, "", "poof");
     }
+    // At the end everybody counts in seconds.
+    if (S.lastOnes() || now + dt >= this.limit) for (const [, p] of S.up()) p.score = now;
   }
   override get push(): number { return 0; }
   override rank(id: string, p: Player): number[] { return [this.sim.outAt(id), p.meter, 0]; }

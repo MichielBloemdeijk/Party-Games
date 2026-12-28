@@ -113,7 +113,7 @@ export class Fireworks {
           vec4 a = viewMatrix * vec4(at(t), 1.), b = viewMatrix * vec4(at(max(0., t - (tint.w > 2.5 ? .16 + .4 * u : tint.w > 1.5 ? .3 : .13))), 1.); vec2 d = a.xy - b.xy; float l = length(d); d = l > .001 ? d / l : vec2(0., 1.);
           float w = (tint.w > 2.5 ? .14 : .085) * (1. - u * .4) * (-a.z / 26. * .5 + .6); vec4 m = mix(b, a, p.y * .5 + .5); m.xy += d * p.y * w + vec2(-d.y, d.x) * p.x * w;
           float seed = fract(go.x * 7.13 + go.y * 3.7 + go.z * 5.1), blink = tint.w > .5 && tint.w < 1.5 ? mix(1., step(.5, fract(time * 9. + seed * 7.)), smoothstep(.35, .5, u)) : 1.;
-          c = mix(vec3(3.2), tint.rgb, smoothstep(0., .12, u)) * (1. - smoothstep(.55, 1., u)) * blink; gl_Position = projectionMatrix * m; }`,
+          c = mix(vec3(dot(tint.rgb, vec3(.33))), tint.rgb, smoothstep(0., .08, u)) * mix(.12, 1., smoothstep(0., .13, u)) * (1. - smoothstep(.55, 1., u)) * blink; gl_Position = projectionMatrix * m; }`,
       fragmentShader: `varying vec2 p; varying vec3 c; void main() { float a = smoothstep(1., .1, abs(p.x)) * smoothstep(-1.05, .7, p.y) * smoothstep(1., .75, p.y); gl_FragColor = vec4(c * a, 1.);${END}}` }));
     this.obj.frustumCulled = false; this.obj.renderOrder = 6; this.obj.userData.free = free(this.obj);
   }

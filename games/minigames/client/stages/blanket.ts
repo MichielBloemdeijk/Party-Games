@@ -5,13 +5,14 @@ import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { CREAK, LEFT, LIGHT, REST, RIGHT, WIDE, YELP } from "../../rules/blanket.ts";
+import { CREAK, DARK, LEFT, LIGHT, REST, RIGHT, SLIP, WIDE, YELP } from "../../rules/blanket.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, mat, put, still } from "../shapes.ts";
 import { model } from "../models.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { BACK, FOOT, HEAD, HIGH, TALL, UP, WALL, bedroom, cat, nightView } from "./bedroom.ts";
+import { Curtain } from "./curtain.ts";
 import { Framing, openPart, type Part } from "./frame.ts";
 import { Granny } from "./granny.ts";
 import { limbs } from "./hands.ts";
@@ -27,12 +28,15 @@ const ease = (k: number) => k * k * (3 - 2 * k), clamp = (v: number, a = 0, b = 
 /** How high a sleeper is at `d` metres from their feet to their head. */
 const bodyAt = (d: number): number => 0.24 + 0.16 * Math.exp(-(((d - 0.06) / 0.2) ** 2)) + clamp(d / 1.7) * (0.3 + RISE);
 
+/** Hides a part of the page while it is in the way. */
+const veil = (what: string, on: boolean): void => { const e = document.querySelector<HTMLElement>(what); if (e) e.style.visibility = on ? "hidden" : ""; };
+
 /** A child's bedroom at night, with one bed, and a blanket that is too small. */
 export class BlanketStage extends Stage {
   override readonly fixed = true;
   // The key light is the moon. It really falls through the window.
   override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#a9c4ff", power: 8.5, from: [0.3, 0.62, -1], sky: "#5a68cc", ground: "#7a3f5e", fill: 0.72, edge: "#a9c4ff", edgePower: 1.1, haze: undefined, stars: 0, moon: 0 }, grade: { tilt: 0.35, vignette: 0.4, bloom: 0.6 } }];
-  private frame = new Framing();
+  private frame = new Framing(); private curtain = new Curtain("cloth", [0, 0, 0]); private seen: Shot | null = null; private late: { t: number; f: () => void }[] = []; private queue = 0;
   private door!: THREE.Group; private fingers!: THREE.Group; private granny!: Granny; private spot!: THREE.SpotLight; private flood!: THREE.PointLight; private lamp!: THREE.PointLight;
   private open = 0; private lie = 0; private wind = 0; private blown = 0; private phase = ""; private torch = 0; private inside = 0; private look = { x: 0, t: 0 }; private walkX = 0;
   private panes: THREE.Group[] = []; private curtains: { m: THREE.Mesh; side: number }[] = []; private winX = 0; private snow!: Snowfall; private beams!: ReturnType<typeof moonbeams>;
@@ -42,6 +46,7 @@ export class BlanketStage extends Stage {
   private train = new THREE.Group(); private gone = 0;
 
   build(): void {
+    this.curtain = new Curtain("cloth", [0, 0, 0]); this.root.add(this.curtain.wipe.obj);
     const root = this.root, w = this.k.state().r, room = new THREE.Group(), light = this.k.mobile;
     const floor = new THREE.Mesh(G.plane, surface("wood", { color: "#8f6350", size: 0.42 })); floor.scale.set(w * 2 + 34, 1, 22); floor.position.z = 4; floor.receiveShadow = true; root.add(floor);
     const at = bedroom(room, w); this.winX = at.window;
@@ -91,30 +96,31 @@ export class BlanketStage extends Stage {
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     const u = o.userData as { cat: ReturnType<typeof cat>; from: number; turn: number; was?: number }, { body, head, tail, legs } = u.cat.userData, T = this.time;
     if (t.n && !u.was) u.from = o.position.x; u.was = t.n;
-    const host = this.k.state().players.get(t.target), to = host?.x ?? t.x, whole = Math.abs(to - u.from) || 1, k = t.n ? clamp(1 - Math.abs(to - o.position.x) / whole) : 1, hop = t.n ? Math.abs(Math.sin(k * Math.max(1, Math.round(whole / 1.6)) * Math.PI)) : 0;
-    const lie = t.n ? 0 : clamp(t.v * 3), face = t.n ? (to < o.position.x ? Math.PI : 0) : -Math.PI / 2 + 0.5; u.turn += Math.atan2(Math.sin(face - u.turn), Math.cos(face - u.turn)) * Math.min(1, dt * 9);
-    if (this.phase === "results") {
+    const host = this.k.state().players.get(t.target), to = host?.x ?? t.x, whole = Math.abs(to - u.from) || 1, k = t.n ? clamp(1 - Math.abs(to - o.position.x) / whole) : 1; let hop = t.n ? Math.abs(Math.sin(k * Math.max(1, Math.round(whole / 1.6)) * Math.PI)) : 0;
+    const end = this.k.state().phase === "results"; if (end) hop = 0; // It never jumps in front of the winner.
+    const lie = end ? 1 : t.n ? 0 : clamp(t.v * 3), face = t.n ? (to < o.position.x ? Math.PI : 0) : -Math.PI / 2 + 0.5; u.turn += Math.atan2(Math.sin(face - u.turn), Math.cos(face - u.turn)) * Math.min(1, dt * 9);
+    if (this.curtain.set) {
       // Next to the winner, and just as happy.
       let x = to; for (const [id, p] of this.k.state().players) if (p.place === 1) x = this.k.actor(id)?.x ?? x; const up = Math.abs(Math.sin(T * 4.87 + 1.2)); o.position.set(x + 1.25, 0, 0); u.cat.position.set(0, HIGH + 0.34 + up * 0.6, 0.2); u.cat.rotation.set(0, -1.1 + Math.sin(T * 2.4) * 0.5, 0); body.rotation.z = Math.cos(T * 4.87 + 1.2) * 0.3; legs.visible = true; tail.forEach((p, i) => { p.rotation.y = Math.sin(T * 9 - i * 0.7) * 0.25; }); return;
     }
-    // It lies on the belly of whoever is underneath, and goes up and down with their breath.
-    u.cat.position.set(0, HIGH + 0.66 + RISE * 0.9 + hop * 0.75 + (1 - lie) * 0.14 + Math.sin(T * 1.7) * 0.02 * lie, 0.12); u.cat.rotation.set(0, u.turn, 0);
+    // It lies on the knees of whoever is underneath, on top of the blanket and never in front of their face. It goes up and down with their breath.
+    u.cat.position.set(0, HIGH + 0.62 + hop * 0.75 + (1 - lie) * 0.14 + Math.sin(T * 1.7) * 0.02 * lie, end ? 1.15 : 0.72); u.cat.rotation.set(0, u.turn, 0);
     body.rotation.z = t.n ? Math.cos(k * Math.PI * 2) * 0.35 * Math.min(1, hop * 2) : 0; body.scale.set(1 + hop * 0.15, 1 - 0.12 * lie + Math.sin(T * 1.7) * 0.02, 1); legs.visible = lie < 0.5; head.rotation.set(0, Math.sin(T * 0.6) * 0.15, -0.25 * lie); head.position.y = 0.38 - 0.1 * lie;
     tail.forEach((p, i) => { p.rotation.y = lie * 0.62 + Math.sin(T * (t.n ? 9 : 1.6) - i * 0.7) * 0.22; p.rotation.z = t.n ? -0.25 : 0.02; });
     o.position.y = 0;
-    if (lie > 0.9 && (this.purr -= dt) < 0) { this.purr = 1.25; night("purr", t.target === this.k.me ? 0.7 : 0.25); this.k.fx.burst(o.position.x, HIGH + 1.7, 0.2, 1, "#ff8fa8", { speed: 0.3, up: 1, size: 0.16, life: 1.2, gravity: -0.4 }); }
+    if (lie > 0.9 && (this.purr -= dt) < 0) { this.purr = 1.25; night("purr", t.target === this.k.me ? 0.7 : 0.25); this.k.fx.burst(o.position.x, HIGH + 1.3, 0.7, 1, "#ff8fa8", { speed: 0.3, up: 1, size: 0.16, life: 1.2, gravity: -0.4 }); }
   }
 
   override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
-    const own = a.own, mine = a.id === this.k.me, s = this.k.state(), on = s.phase === "playing", over = s.phase === "results", cold = clamp((0.62 - p.meter) * 1.7), toward = p.tag === LEFT ? -1 : p.tag === RIGHT ? 1 : 0, up = p.tag === YELP || over ? 1 : 0;
+    const own = a.own, mine = a.id === this.k.me, s = this.k.state(), on = s.phase === "playing", over = this.curtain.set, cold = clamp((0.62 - p.meter) * 1.7), toward = p.tag === LEFT ? -1 : p.tag === RIGHT ? 1 : 0, up = p.tag === YELP || over ? 1 : 0;
     const go = (k: string, v: number, f: number) => (own[k] = (own[k] ?? v) + (v - (own[k] ?? v)) * Math.min(1, dt * f));
     // Every tap is a jerk, and who is losing a tug slides along with the cloth.
     if ((own.vz ?? 0) - p.vz > 0.035 && toward) { own.jerk = 1; night("rub", mine ? 0.7 : 0.25, 0.9 + Math.random() * 0.3); } own.vz = p.vz; own.jerk = Math.max(0, (own.jerk ?? 0) - dt * 4.5); const roll = go("roll", toward, 13), sit = go("sit", up, up ? 16 : 7), tug = toward ? Math.sin(this.time * 15 + a.x) * 0.03 + ease(own.jerk) * 0.12 : 0, lost = go("lost", own.tug ?? 0, 10);
     a.own.head = [1.25 + sit * 0.5, -1.0]; own.smoky = true;
-    pose.aim = Math.PI / 2 + (over ? 0 : -roll * 0.42 * (1 - sit)); pose.speed = 0; pose.spin = 0; pose.body = "stand";
+    pose.aim = Math.PI / 2 + (over ? 0 : -roll * 0.3 * (1 - sit)); pose.speed = 0; pose.spin = 0; pose.body = "stand";
     pose.lean = -1.12 + sit * 1.02 + (toward ? 0.12 - tug * 0.9 : 0); if (p.tag === YELP && p.stun > 0.1) pose.arms = "up";
     const shiver = on ? Math.sin(this.time * 58 + a.x * 9) * 0.03 * cold * cold : 0;
-    a.hero.obj.position.set(a.x + roll * 0.16 - roll * tug + lost * 0.3 + shiver, HIGH - 0.1 - sit * 0.42, FEET - sit * 1.35 + 0.02); a.hero.obj.rotation.set(0, 0, 0); a.hero.obj.scale.setScalar(0.94);
+    a.hero.obj.position.set(a.x + roll * 0.07 - roll * tug * 0.7 + lost * 0.14 + shiver, HIGH - 0.1 - sit * 0.42, FEET - sit * 1.35 + 0.02); a.hero.obj.rotation.set(0, 0, 0); a.hero.obj.scale.setScalar(0.94);
     if (over) this.jump(a, p.place === 1, pose, dt);
     if (on && cold > 0.15 && Math.random() < dt * (1 + 3 * cold)) this.k.fx.smoke(a.x + (Math.random() - 0.5) * 0.1, HIGH + 1.15 + sit * 0.6, -0.15, 1, "#dcecff", { speed: 0.25, up: 0.7, size: 0.26, life: 1.3, alpha: 0.4 });
   }
@@ -125,11 +131,12 @@ export class BlanketStage extends Stage {
     pose.body = first ? "cheer" : "sit"; pose.lean = first ? Math.sin(own.air * Math.PI) * 0.12 : -0.5; pose.aim = Math.PI / 2 + (first ? Math.sin(own.air * 0.9) * 0.35 : 0); a.hero.obj.position.set(a.x, HIGH + 0.16 + y, 0.35); own.head = [2.2, 0];
   }
   override away(a: Actor): void { a.hero.obj.rotation.set(0, 0, 0); }
-  override textAt(x: number): [number, number, number] { return [x, HIGH + 1.7, -0.6]; }
+  /** On the pillow while the door is open, because above it is the face of who opened it. */
+  override textAt(x: number): [number, number, number] { return this.k.state().beat === LIGHT ? [x, HIGH + 0.75, 0.1] : [x, HIGH + 1.7, -0.6]; }
 
   /** The hands: on the hem, over at the neighbour, or around yourself when there is nothing left to hold. */
   private hands(a: Actor, p: Player, dt: number): void {
-    const L = limbs(a), own = a.own; L.start(); if (this.k.state().phase === "results" || (own.sit ?? 0) > 0.35) { L.free(0, dt); L.free(1, dt); return; }
+    const L = limbs(a), own = a.own; L.start(); if (this.curtain.set || (own.sit ?? 0) > 0.35) { L.free(0, dt); L.free(1, dt); return; }
     const side = p.tag === LEFT ? -1 : p.tag === RIGHT ? 1 : 0, x = a.hero.obj.position.x, jerk = ease(own.jerk ?? 0);
     this.quilt.hem(x, H); const bare = H.z > 0.72, cold = clamp((0.62 - p.meter) * 1.7), T = this.time;
     // Facing us, their left hand is on our right.
@@ -142,7 +149,7 @@ export class BlanketStage extends Stage {
   }
 
   private cover(dt: number): void {
-    const s = this.k.state(), list = this.sleepers, T = this.time; list.length = 0; const over = s.phase === "results";
+    const s = this.k.state(), list = this.sleepers, T = this.time; list.length = 0; const over = this.curtain.set;
     for (const t of s.things.values()) {
       const a = t.kind === "cover" ? this.k.actor(t.owner) : undefined, p = s.players.get(t.owner); if (!a || !p) continue;
       list.push({ x: a.hero.obj.position.x - (a.own.lost ?? 0) * 0.3, v: over ? 0.35 : t.v, pull: p.tag === LEFT ? -1 : p.tag === RIGHT ? 1 : 0, sit: over ? 0 : a.own.sit ?? 0 });
@@ -158,8 +165,11 @@ export class BlanketStage extends Stage {
 
   override update(dt: number): void {
     super.update(dt);
-    const s = this.k.state(), T = this.time, playing = s.phase === "playing", light = playing && s.beat === LIGHT, creak = playing && s.beat === CREAK, over = s.phase === "results", o = this.o, F = this.k.fx, B = this.k.content().blanket.main;
+    const s = this.k.state(), T = this.time, playing = s.phase === "playing", light = playing && s.beat === LIGHT, creak = playing && s.beat === CREAK, start = this.curtain.step(s.phase), over = this.curtain.set, o = this.o, F = this.k.fx, B = this.k.content().blanket.main;
     if (s.phase !== this.phase) { this.phase = s.phase; if (s.phase !== "results") { this.gone = 0; this.quilt.reset(); this.frame.cut(); for (const m of [...this.root.children]) if (m.userData.frozen) { m.userData.free?.(); m.removeFromParent(); } } }
+    if (start) play("win", 0.6); for (const l of this.late) if ((l.t -= dt) <= 0) l.f(); if (this.late.length) this.late = this.late.filter((l) => l.t > 0); this.queue = Math.max(0, this.queue - dt);
+    // While she looks, no words hang in front of her face. On a phone that lies down there is no room for a list: the stars above the bed say it.
+    const flat = document.body.classList.contains("touch") && innerWidth > innerHeight; veil(".gh-calls", light); veil(".gh-board", flat && playing);
     this.lie = Math.max(0, this.lie - dt);
     // The door goes open to the hall, and a strip of light runs over the bed.
     let gx = 0, walks = 0; for (const t of s.things.values()) if (t.kind === "guest") { gx = t.x; walks = t.n; }
@@ -188,7 +198,7 @@ export class BlanketStage extends Stage {
     let n = 0, ice = 0; const me = this.k.me;
     for (const [id, p] of s.players) {
       const a = this.k.actor(id); if (!a || !p.alive || !p.inGame) continue;
-      const warm = s.phase === "playing" ? p.meter : 1, cold = clamp((0.62 - warm) * 1.7), beat = warm < 0.3 ? 0.5 + 0.5 * Math.sin(T * 12) : 0;
+      const warm = s.phase === "playing" || !over ? p.meter : 1, cold = clamp((0.62 - warm) * 1.7), beat = warm < 0.3 ? 0.5 + 0.5 * Math.sin(T * 12) : 0;
       if (n < 34) { o.position.set(a.x, 2.34, HEAD - 0.08); o.rotation.set(-0.35, 0, Math.sin(T * 1.4 + a.x) * 0.12); o.scale.setScalar((0.6 + warm * 0.55) * (1 + beat * 0.18) * (id === me ? 1.15 : 1)); o.updateMatrix(); this.stars.setMatrixAt(n, o.matrix); this.c.set("#5aa8ff").lerp(this.c2.set("#ffd45e"), ease(clamp(warm * 1.5 - 0.25))).multiplyScalar(0.7 + warm * 1.3 + beat * 0.9); this.stars.setColorAt(n++, this.c); }
       // Icicles on the headboard and frost around their head.
       if (cold > 0.05) for (let i = 0; i < 9; i++) { const seed = Math.sin(i * 12.9 + 3) * 0.5 + 0.5, grow = clamp(cold * 1.7 - i * 0.08); if (grow <= 0) continue; const t = (i / 8) * Math.PI; if (i % 3 === 2) { o.position.set(a.x + (i / 8 - 0.5) * 1.1, 1.95, HEAD + 0.05); o.rotation.set(Math.PI, 0, 0); o.scale.set(0.7, grow * (0.3 + seed * 0.4), 0.7); } else { o.position.set(a.x + Math.cos(t) * 0.52, HIGH + 0.3 + Math.sin(t) * 0.28, -0.8 - Math.sin(t) * 0.4); o.rotation.set(-0.5 * Math.sin(t), 0, -Math.cos(t) * 1.15); o.scale.set(0.9, grow * (0.3 + seed * 0.4), 0.9); } o.updateMatrix(); this.ice.setMatrixAt(ice++, o.matrix); }
@@ -202,11 +212,15 @@ export class BlanketStage extends Stage {
 
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
     const s = this.k.state(), w = s.r, tall = innerHeight > innerWidth, TOP = UP + TALL + 0.25;
-    if (s.phase === "results") { let x = 0; for (const [id, p] of s.players) if (p.place === 1) x = this.k.actor(id)?.x ?? 0; return this.frame.go([x * 0.5, 2.7, tall ? 10.6 : 7.8], [x * 0.72, tall ? 2.6 : 3, -1.5], 2.2); }
+    if (s.phase === "results") { let who: [number, number, number] | null = null; for (const [id, p] of s.players) if (p.place === 1) { const a = this.k.actor(id); if (a) who = [a.x, HIGH + 0.7, -0.4]; } const x = who?.[0] ?? 0; return this.curtain.shot(this.frame, this.seen, who, [[x * 0.7, 2.8, tall ? 10.6 : 7.8], [x * 0.9, tall ? 2.6 : 2.7, -1.5]]); }
+    return (this.seen = this.bed(at, self, overview));
+  }
+  private bed(at: Place, self: Player | undefined, overview: boolean): Shot {
+    const s = this.k.state(), w = s.r, tall = innerHeight > innerWidth, TOP = UP + TALL + 0.25, thumbs = !tall && document.body.classList.contains("touch");
     // Whoever is left, and always the door.
     let half = 0; for (const p of s.players.values()) if (p.alive && p.inGame) half = Math.max(half, Math.abs(p.x)); half = overview ? w : clamp(half + 1.05, tall ? 2.4 : 3.3, w + 0.3);
     const wide = tall ? Math.min(half, 5.2) : half, mid = clamp((self?.alive || self?.ghost ? at.x : 0) * 0.62, wide - half, half - wide), door: [number, number, number][] = [[-1.45, TOP, WALL], [1.45, TOP, WALL]];
-    const part: Part = overview ? openPart(0.7, true) : tall ? [-0.97, 0.97, -0.36, 0.52] : [-0.95, Math.min(0.95, openPart(0.7)[1] + 0.12), -0.92, 0.8];
+    const part: Part = overview ? openPart(0.7, true) : tall ? [-0.97, 0.97, -0.36, 0.52] : thumbs ? [-0.6, 0.58, -0.95, 0.82] : [-0.95, Math.min(0.95, openPart(0.7)[1] + 0.12), -0.92, 0.8];
     return this.frame.around([[mid - wide, HIGH, FOOT + 0.3], [mid + wide, HIGH, FOOT + 0.3], [mid - wide, 1.9, -1], [mid + wide, 1.9, -1], ...door, [mid, 0.35, FOOT + 0.45]], tall ? 0.6 : 0.5, part, s.beat === CREAK && s.phase === "playing" ? 2 : 3);
   }
   override event(f: Fx): boolean {
@@ -216,7 +230,7 @@ export class BlanketStage extends Stage {
       F.burst(f.x, 1.5, -0.3, 30, "#cfe8ff", { speed: 5, up: 6, size: 0.22, life: 1 }); F.dust(f.x, -0.3, 8, { color: "#eaf4ff", y: HIGH + 0.4, speed: 3, size: 0.6 });
       // They are a snowman now, at the edge of the bed.
       const g = new THREE.Group(), side = this.gone++ % 2 ? 1 : -1, k = Math.floor((this.gone - 1) / 2), w = this.k.state().r; snowman(g, side * (w - 0.75 - k * 1.05), 0, 0.72, -side * 0.35); g.position.set(0, HIGH - 0.04, -0.75); g.traverse((o) => { if (o instanceof THREE.Mesh && o.material === mat("#e8413c")) o.material = mat(this.k.color(f.id)); }); g.userData.frozen = true; this.root.add(bake(g));
-      if (mine) F.shake(0.4); return false;
+      F.star(f.x, HIGH + 1, -1, 0.6, "#dff1ff", 0.1); if (mine) F.shake(0.4); return true;
     }
     if (f.k !== "do") return false;
     const a = "id" in f ? this.k.actor(f.id) : undefined, near = mine ? 1 : 0.45;
@@ -225,10 +239,18 @@ export class BlanketStage extends Stage {
       case "lie": night("hinge", 0.8, 0.9 + Math.random() * 0.25); this.lie = 0.9; break;
       case "light": night("gasp", 1); F.shake(0.12); this.look.t = 0; break;
       case "dark": night("shut", 0.7); break;
-      case "caught": play("boo", mine ? 1 : 0.45, 1); this.granny.angry(); this.look = { x: f.x, t: 0.9 }; F.burst(f.x, HIGH + 1.4, -0.3, 12, "#ffe08a", { speed: 3, up: 4, size: 0.16 }); if (a) a.flash = 0.8; if (mine) { F.shake(0.5); navigator.vibrate?.(150); } break;
+      case "caught": play("boo", mine ? 1 : 0.45, 1); this.granny.angry(); this.look = { x: f.x, t: 0.9 };
+        // One after the other, and you still see who it is.
+        this.late.push({ t: this.queue, f: () => { F.burst(f.x, HIGH + 1.4, -0.3, 8, "#ffe08a", { speed: 3, up: 4, size: 0.16 }); if (a) { a.flash = 0.38; a.hero.act("hit"); } } }); this.queue += 0.07; if (mine) { F.shake(0.5); navigator.vibrate?.(150); } break;
       case "feet": {
         const to = this.k.actor([...this.k.state().players].find(([, p]) => Math.abs(p.x - f.x) < 0.3)?.[0] ?? ""), from = a?.x ?? f.x; this.quilt.kick(from, f.n ? f.x : from + Math.cos(f.a) * 0.7); night("rub", near);
         if (f.n) { night("yelp", mine || to?.id === this.k.me ? 1 : 0.5, 0.85 + Math.random() * 0.4); if (to) { to.hero.act("hit"); to.flash = 0.6; if (to.id === this.k.me) { F.shake(0.3); navigator.vibrate?.(60); } } F.burst(f.x, HIGH + 0.9, 0.7, 14, "#9fdcff", { speed: 3, up: 3.5, size: 0.17, life: 0.7 }); F.ring(f.x, 0.4, 0.9, "#bfeaff", 0.35, HIGH + 0.75); } break;
+      }
+      case "heave": {
+        // Three good ones in a row: bigger, brighter and higher every time.
+        const c = this.k.color(f.id), dir = Math.cos(f.a), x = a?.x ?? f.x; this.quilt.wave(x + dir * 0.7, 0.4, 0.5 + f.n * 0.2);
+        F.ring(x + dir * 0.55, 0.35, 0.55 + f.n * 0.3, c, 0.3, HIGH + 0.78); if (mine || f.n === 3) F.burst(x + dir * 0.5, HIGH + 0.95, 0.4, 3 + f.n * 3, c, { speed: 2 + f.n, up: 3 + f.n * 0.6, size: 0.12 + f.n * 0.03, life: 0.5, kind: "stars" });
+        night("coin", mine ? 0.75 : 0.12, 0.7 + f.n * 0.28); if (f.n === 3) { night("toss", near); if (mine) { F.shake(0.1); navigator.vibrate?.(20); } } break;
       }
       case "won": { const lost = this.k.actor([...this.k.state().players].find(([, p]) => Math.abs(p.x - f.x) < 0.3)?.[0] ?? ""); night("rub", near, 0.8); night("toss", near); this.quilt.wave(f.x, 0.4, 0.5); if (lost) { lost.hero.act("hit"); lost.flash = 0.5; } F.dust(f.x, 0.3, 5, { color: "#fff1da", y: HIGH + 0.9, speed: 2.4, size: 0.3 }); if (mine || lost?.id === this.k.me) F.shake(0.18); break; }
       case "cat": night("meow", 0.6); break; case "meow": night("meow", 0.7, 1.15); break; case "purr": night("purr", f.id === this.k.me ? 0.8 : 0.3); break;
@@ -240,12 +262,19 @@ export class BlanketStage extends Stage {
   override buttons(): [string, string] { return ["Pull", "Cold feet"]; }
   override how(): [string, string] { return ["Tap, tap: pull the blanket", "Make a neighbour jump"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / this.k.content().blanket.main.feetPause : p.vz; }
-  override score(p: Player): string { return p.alive ? `${Math.max(1, Math.round(p.meter * 37))}°` : "out"; }
-  override plate(p: Player): string { return p.alive && p.tag === REST && p.meter < 0.25 ? "brr" : ""; }
+  /** How warm somebody is, and after that how long they stayed warm. With a decimal for everybody when two of them were that close. */
+  override score(p: Player): string {
+    const s = this.k.state(), warm = `${Math.max(1, Math.round(p.meter * 37))}°`; if (p.alive && s.phase !== "results") return warm; let near = false; for (const p of s.players.values()) for (const q of s.players.values()) if (q !== p && q.inGame && p.inGame && Math.abs(q.score - p.score) < 1) near = true;
+    return p.alive && p.place === 1 ? "last one warm" : `${near ? p.score.toFixed(1) : Math.round(p.score)}s`;
+  }
+  /** Your own temperature, on a phone that has no room for the list. */
+  override plate(p: Player): string { const s = this.k.state(); return !p.alive || s.phase !== "playing" ? "" : p === s.players.get(this.k.me) && document.body.classList.contains("touch") && innerWidth > innerHeight ? this.score(p) : p.tag === REST && p.meter < 0.25 ? "brr" : ""; }
+  override dispose(): void { veil(".gh-calls", false); veil(".gh-board", false); }
   override status(p?: Player): string {
     const s = this.k.state();
     if (s.phase !== "playing" || !p?.alive) return "";
     let near = false, walks = false; for (const t of s.things.values()) if (t.kind === "guest") { walks = !!t.n; near = Math.abs(t.x - p.x) < 2.4; }
-    return s.beat === CREAK ? "Creak... one more pull?" : s.beat === LIGHT ? (walks && !near ? "She comes your way" : "Don't move!") : p.meter < 0.35 ? "You are freezing!" : s.timer > this.k.content().blanket.main.storm ? "The window blew open!" : s.timer < 7 ? "Tap in a rhythm to pull" : "";
+    let slips = false; for (const t of s.things.values()) if (t.kind === "cover" && t.n === SLIP && this.k.state().players.get(t.owner) === p) slips = true;
+    return s.beat === DARK && slips ? "Your blanket slides away! Pull!" : s.beat === CREAK ? "Creak... one more pull?" : s.beat === LIGHT ? (walks && !near ? "She comes your way" : "Don't move!") : p.meter < 0.35 ? "You are freezing!" : s.timer > this.k.content().blanket.main.storm ? "The window blew open!" : s.timer < 7 ? "Tap in a rhythm to pull" : "";
   }
 }

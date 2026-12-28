@@ -23,7 +23,7 @@ export class Dark {
       fragmentShader: `varying vec3 far; varying vec2 u; uniform vec4 lamps[${Dark.MOST}]; uniform vec3 tints[${Dark.MOST}]; uniform int n; uniform float back, fear; uniform vec3 base;
         void main() { vec3 d = normalize(far - cameraPosition); float t = min(d.y < -.001 ? (cameraPosition.y - .45) / -d.y : 1e3, d.z < -.001 ? (cameraPosition.z - back) / -d.z : 1e3); vec3 at = cameraPosition + d * t; vec3 c = base;
           for (int i = 0; i < n; i++) { vec3 o = (at - lamps[i].xyz) / lamps[i].w; float k = max(0., 1. - dot(o, o)); c += tints[i] * k * k * (1.6 - .6 * k); }
-          c = min(c, vec3(1.35)); float e = smoothstep(.45, 1.5, length(u)); c *= mix(vec3(1.), vec3(.55, .1, .16), e * fear); gl_FragColor = vec4(c, 1.); }` }));
+          c = min(c, vec3(1.35)); float e = smoothstep(.45, 1.5, length(u)); c = mix(c, vec3(.16, .5, 1.3), e * fear * .85); gl_FragColor = vec4(c, 1.); }` }));
     this.obj.frustumCulled = false; this.obj.renderOrder = 4; this.obj.userData.free = () => { this.obj.geometry.dispose(); this.obj.material.dispose(); };
   }
   clear(): void { this.n = 0; }
