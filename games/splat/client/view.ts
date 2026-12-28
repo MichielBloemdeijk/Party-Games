@@ -7,10 +7,12 @@ import { Effects } from "../../../core/client/effects.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
+import { classFor, comesBack } from "../goals.ts";
 import { fieldOf, type Field } from "../level.ts";
 import { TALL, bodyOf, eyeOf, placedSolids, tallness, type BunkerSolid } from "../move.ts";
 import type { Ball, Fx, Grenade, PaintState, Player } from "../schema.ts";
 import { castRay, rayHit, topAt, pushOut } from "../solids.ts";
+import { wallBetween } from "../squares.ts";
 import type { Content, LevelDef, WeaponDef } from "../spec.ts";
 import { FieldMesh, Splats } from "./field.ts";
 import { mixGoo } from "./goo.ts";
@@ -19,6 +21,7 @@ import { Drops } from "./drops.ts";
 import { Hands } from "./hands.ts";
 import { PARTS, buildMarker } from "./marker.ts";
 import { Paintwork } from "./paintwork.ts";
+import { ObjectiveView } from "./objectives.ts";
 import { BLOCKS_AT, Podium, SLOW } from "./podium.ts";
 import { placeOf } from "./places.ts";
 import { Shades } from "./soft.ts";
@@ -29,7 +32,7 @@ import { RewardView } from "./rewards.ts";
 
 export interface Place { x: number; y: number; z: number; aim: number; pitch: number; lean: number }
 const smooth = (t: number): number => t * t * (3 - 2 * t);
-interface Actor { lines: THREE.Mesh[]; far: Far | null; away: boolean; /** Drawn this many more times with everything it has, so that nothing is new later. */ young: number; body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group; marker: THREE.Mesh; markerKey: string; blots: THREE.Mesh[] }
+interface Actor { lines: THREE.Mesh[]; far: Far | null; away: boolean; /** Drawn this many more times with everything it has, so that nothing is new later. */ young: number; /** When they were last in sight, in a big battle. */ sight: number; body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group; marker: THREE.Mesh; markerKey: string; blots: THREE.Mesh[] }
 interface Shot { color: THREE.Color; size: number; b: Ball; age: number; dies: number; drop: number; from: THREE.Vector3; stretch: number }
 
 const forward = (yaw: number, pitch: number) => new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
@@ -95,6 +98,7 @@ export class PaintView {
   aim = { yaw: 0, pitch: 0 };
   watching = "";
   private rewards = new RewardView(this.scene);
+  private goals = new ObjectiveView(this.scene);
   private nuke = new NukeView(this.scene);
   /** What part of the nuke show everybody is looking at. */
   stage: NukeStage = "";
@@ -187,7 +191,7 @@ export class PaintView {
     mixGoo(); this.drops.burst(0, -40, 0, 2, "#ffffff", { gravity: 0 }); this.drops.splash(0, -40, 0, 0.5, "#ffffff"); this.rareFor = 4; if (this.rare) { this.rare.visible = true; return; }
     const g = (this.rare = new THREE.Group()), one = <T extends object>(...all: T[]) => new Map(all.map((v, i) => [String(i), v])), at = { x: 0, y: 0, z: 0, owner: "", a: 0 };
     const state = { players: new Map(), barriers: one({ ...at, tall: 1.3, len: 2, hp: 1, maxHp: 1, life: 9 }), turrets: one({ ...at, hp: 1, life: 9, aim: 0, pitch: 0 }), crates: one({ ...at, fall: 1, life: 9 }, { ...at, owner: "?", fall: 1, life: 9 }), strikes: one({ ...at, len: 8, t: 1 }) } as unknown as PaintState;
-    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {});
+    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {}); new ObjectiveView(g).update(ObjectiveView.samples(), 0, "", () => null);
     g.add(new THREE.Mesh(this.blot, solid({ color: "#ffffff", roughness: 0.14 })));
     g.traverse((o) => { o.frustumCulled = false; }); g.position.y = -40; this.scene.add(g);
   }
@@ -234,6 +238,7 @@ export class PaintView {
     this.drawGrenades(state);
     this.bunkers.update(state, dt, (id) => this.splats?.drop(id));
     this.rewards.update(state, this.solids, dt, this.time, (x, y, z, c) => this.fx.burst(x, z, y, 2, c, { speed: 0.5, up: 1.6, size: 0.24, life: 1.6, gravity: -0.6 }));
+    this.goals.update(state, this.time, first ? me : "", (id) => { const p = state.players.get(id); return p ? pos(id, p) : null; });
     // For a moment after the blast, time almost stands still.
     this.fx.update(this.stage === "blast" && state.nukeT - content.streaks.main.nukeDelay < 0.5 ? dt * 0.15 : dt);
 
@@ -362,7 +367,7 @@ export class PaintView {
         // Out: watch a teammate, or anybody else who is still in.
         const live = [...state.players].filter(([, p]) => p.alive), mate = live.find(([, p]) => self.team && p.team === self.team && content.modes[state.mode]?.teams >= 2) ?? live[0];
         third = true;
-        if (mate && !content.modes[state.mode]?.respawn) { [id, who] = mate; this.watching = who.name; }
+        if (mate && !comesBack(content.modes[state.mode], self)) { [id, who] = mate; this.watching = who.name; }
       }
       const p = pos(id, who), head = eyeOf({ ...p, aim: look.yaw, lean: who === self ? p.lean : 0, duck: who.duck }), want = new THREE.Vector3(head.x, head.z, head.y);
       // Steps and slopes move the feet at once, so let the eyes follow softly.
@@ -408,7 +413,8 @@ export class PaintView {
   }
 
   private drawPlayers(state: PaintState, content: Content, hide: string, pos: (id: string, p: Player) => Place, dt: number, show: string): void {
-    let row = 0;
+    let row = 0; const many = state.players.size > 16;
+    if (many) this.seen.setFromProjectionMatrix(this.m.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.scene.remove(a.body.obj); this.free(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
@@ -425,7 +431,7 @@ export class PaintView {
         const marker = new THREE.Mesh(new THREE.BufferGeometry(), PARTS); marker.castShadow = !software;
         body.obj.getObjectByName("handslotr")?.add(marker);
         const far = farHead(body.obj); standOut(body.obj, colorOf(p)); const lines = outlines(body.obj, colorOf(p), far);
-        a = { lines, far, away: false, young: software ? 0 : 3, body, marker, markerKey: "", blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
+        a = { lines, far, away: false, young: software ? 0 : 3, sight: -9, body, marker, markerKey: "", blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
         this.scene.add(body.obj);
         this.actors.set(id, a);
       }
@@ -438,14 +444,14 @@ export class PaintView {
       const stands = this.blocks ? this.order.indexOf(id) : -1; let cheers = state.phase === "results";
       if (stands >= 0) { const s = this.stand(), q = Podium.spot(stands, this.order.length, s.x, s.y, s.yaw); at = { ...at, x: q.x, y: q.y, z: q.z, aim: q.aim, pitch: 0, lean: 0 }; cheers = q.cheer; }
       if (p.alive && !a.alive) { a.body.act("spawn"); a.x = at.x; a.y = at.y; this.clean(a); }
-      const w = content.weapons[p.a.weapon] ?? content.weapons[content.classes[p.cls]?.primary ?? ""], mk = `${w?.name}${w?.color}${colorOf(p)}${p.gold}`;
+      const w = content.weapons[p.a.weapon] ?? content.weapons[classFor(content, p).primary], mk = `${w?.name}${w?.look}${w?.color}${colorOf(p)}${p.gold}`;
       if (mk !== a.markerKey) { a.markerKey = mk; a.marker.geometry.dispose(); a.marker.geometry = buildMarker(w, colorOf(p), p.gold).geometry; }
       a.alive = p.alive;
       const vx = (at.x - a.x) / Math.max(dt, 1e-3), vy = (at.y - a.y) / Math.max(dt, 1e-3);
       a.x = at.x; a.y = at.y;
       a.flash = Math.max(0, a.flash - dt * 6);
       a.kick *= Math.exp(-16 * dt);
-      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive || !!show)) && id !== hide && row < 7;
+      a.body.obj.visible = (stands >= 0 || !this.blocks && (p.alive || !!show)) && id !== hide && row < 7 && (!many || stands >= 0 || this.inView(at) && (this.inSight(at) ? (a.sight = this.time, true) : this.time - a.sight < 0.3));
       if (!a.body.obj.visible) continue;
       const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.aim += turn * Math.min(1, dt * 20);
@@ -488,6 +494,15 @@ export class PaintView {
     }
   }
 
+  /** With fifty people, whoever is not in the picture costs nothing. Close by they stay, because of their shadow. */
+  private inView(at: Place): boolean { this.ball.center.set(at.x, at.z + 0.9, at.y); return Math.hypot(at.x - this.camera.position.x, at.y - this.camera.position.z) < 9 || this.seen.intersectsSphere(this.ball); }
+  /** And whoever is behind a wall neither. Looks a bit past them on both sides, so that nobody appears too late around a corner. */
+  private inSight(at: Place): boolean {
+    const c = this.camera.position, dx = at.x - c.x, dy = at.y - c.z, d = Math.hypot(dx, dy); if (d < 9) return true;
+    for (const [side, up] of [[0, 2], [0.9, 1.7], [-0.9, 1.7], [0.9, 0.6], [-0.9, 0.6]]) if (!wallBetween(this.field, c.x, c.z, c.y, at.x - (dy / d) * side, at.y + (dx / d) * side, at.z + up)) return true;
+    return false;
+  }
+  private seen = new THREE.Frustum(); private m = new THREE.Matrix4(); private ball = new THREE.Sphere(new THREE.Vector3(), 1.6);
   private free(a: Actor): void { a.body.dispose(); if (a.far) { a.far.one.geometry.dispose(); (a.far.one.material as THREE.Material).dispose(); } (a.lines[0]?.material as THREE.Material | undefined)?.dispose(); }
   private blot = blotShape();
   /** Paint that stays on somebody until they are out. */
@@ -589,7 +604,7 @@ export class PaintView {
     switch (f.k) {
       case "shot": {
         const w = content.weapons[f.w] as WeaponDef | undefined;
-        if (actor) { actor.kick = 1; actor.body.act("shot"); }
+        if (actor) { actor.kick = 1; actor.body.act(w && w.look !== "gun" && w.look !== "bow" ? "throw" : "shot"); }
         if (mine) { const heavy = w ? Math.min(1, (w.damage * w.pellets) / 90) : 0; this.hands.shoot(heavy); F.shake(heavy > 0.6 ? 0.2 : 0.035); }
         playWet(gunSound(w), mine ? 0.9 : near * near * 0.7);
         break;

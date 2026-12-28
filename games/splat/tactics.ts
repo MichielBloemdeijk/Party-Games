@@ -31,7 +31,7 @@ export interface Style {
   /** Steps out of cover to shoot, and back in while the gun is not ready. */
   peek: number;
 }
-export type StyleName = "allround" | "stream" | "scope" | "rush" | "lob";
+export type StyleName = "allround" | "stream" | "scope" | "rush" | "lob" | "melee";
 
 /** Tuned with simulated matches, see training.ts. */
 export const STYLES: Record<StyleName, Style> = {
@@ -45,9 +45,11 @@ export const STYLES: Record<StyleName, Style> = {
   rush: { near: 1.5, far: 6, care: 0.15, flank: 0.85, high: 0, hold: 0.2, retreat: 0.25, sights: 99, head: 0.4, suppress: 0, nest: 0, move: 0, splash: 0, dash: 1, peek: 0 },
   // Hits what is behind or next to cover, preferably from above.
   lob: { near: 6, far: 12, care: 0.2, flank: 0.1, high: 1, hold: 1, retreat: 0.4, sights: 99, head: 0, suppress: 0.6, nest: 0, move: 0, splash: 1, dash: 0.6, peek: 0.15 },
+  // Only an arm's length: straight at them, from the side when there is time.
+  melee: { near: 0, far: 2, care: 0.1, flank: 0.5, high: 0, hold: 0, retreat: 0, sights: 99, head: 0.2, suppress: 0, nest: 0, move: 0, splash: 0, dash: 1.4, peek: 0 },
 };
 
 /** Worked out from the first weapon, so that classes from the console get fitting tactics too. */
 export const styleName = (w: WeaponDef | undefined): StyleName =>
-  !w ? "allround" : w.blastRadius > 0 ? "lob" : w.zoom >= 2 ? "scope" : w.range < 22 || (w.pellets > 2 && w.spread > 0.08) ? "rush" : w.fireRate >= 9 ? "stream" : "allround";
+  !w ? "allround" : w.range < 5 ? "melee" : w.blastRadius > 0 ? "lob" : w.zoom >= 2 ? "scope" : w.range < 22 || (w.pellets > 2 && w.spread > 0.08) ? "rush" : w.fireRate >= 9 ? "stream" : "allround";
 export const styleOf = (content: Content, C: ClassDef): Style => STYLES[styleName(content.weapons[C.primary])];

@@ -1,4 +1,5 @@
 import type { Player } from "../schema.ts";
+import { classFor } from "../goals.ts";
 import { HELD, REWARD_NAMES, magazineOf } from "../streaks.ts";
 import type { Content } from "../spec.ts";
 import type { Looker } from "./controls.ts";
@@ -94,7 +95,7 @@ export class Touch {
   update(self: Player, content: Content, visible: boolean): void {
     this.root.hidden = !this.active || !visible;
     if (this.root.hidden) return;
-    const C = content.classes[self.cls], w = content.weapons[self.a.weapon], second = content.weapons[self.b.weapon], cd = content.world.main.cooldownScale, m = this.move;
+    const C = classFor(content, self), w = content.weapons[self.a.weapon], second = content.weapons[self.b.weapon], cd = content.world.main.cooldownScale, m = this.move;
     const knob = this.base.firstElementChild as HTMLElement, d = m ? Math.max(1, Math.hypot(m.x, m.y)) : 1;
     this.base.classList.toggle("live", !!m);
     // The thumb can start anywhere on the left. Keep the indicator clear of the buttons.

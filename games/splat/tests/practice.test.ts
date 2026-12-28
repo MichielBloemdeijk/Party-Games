@@ -47,6 +47,12 @@ describe("practice of Splat", () => {
     // The match itself noticed nothing.
     expect(JSON.stringify(match.state.toJSON())).toBe(before);
   });
+  it.each(["gungame", "sticks", "lastball", "infected", "flags", "battle"])("%s: you hold what the match starts with, and it is only about splats", (mode) => {
+    const { sim } = lessonOf(live(content.modes[mode].level || "dock", mode).state, content, "ann", () => {});
+    expect(me(sim).kit).toBe({ gungame: "pistol", sticks: "sticks" }[mode] ?? ""); expect(sim.state.players.size).toBe(4); expect(sim.mode.goal).toBe("splats");
+    let t = 0; const lesson = lessonOf(live("towers", mode).state, content, "ann", () => {}); for (; t < 20 && !lesson.got; t += DT) lesson.step(shoot(lesson.sim), DT);
+    expect(lesson.got).toBe(true);
+  });
   it("is not there for free play, and is the same for all other modes", async () => {
     const { default: def } = await import("../game.ts"), kinds = Object.entries(content.modes).map(([id, m]) => [id, def.practice!.kind(m as never, id)]);
     expect(kinds.filter(([, k]) => !k)).toEqual([["practice", ""]]);

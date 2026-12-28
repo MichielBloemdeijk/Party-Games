@@ -22,6 +22,9 @@ export const WET = {
   longshot: { length: 0.42, puff: [1.3, 0.035, 6000, 800], pop: [1.2, 0.05, 230, 70], squelch: [0.9, 0.018, 0.07, 300, 1400], drops: [3, 0.16, 0.14] },
   scatter: { length: 0.36, puff: [1.2, 0.03, 4500, 900], pop: [1.1, 0.04, 240, 80], squelch: [1.6, 0.012, 0.08, 320, 1800], drops: [7, 0.2, 0.18] },
   balloon: { length: 0.4, puff: [0.6, 0.05, 2200, 500], pop: [1.2, 0.06, 190, 75], squelch: [1, 0.03, 0.09, 220, 900], drops: [4, 0.2, 0.2] },
+  // A brush through the air, a bow that lets go, and a can that leaves your hand.
+  swish: { length: 0.3, puff: [1.4, 0.07, 1400, 3800], pop: [0.1, 0.02, 200, 100], squelch: [0.7, 0.05, 0.06, 260, 1100], drops: [3, 0.16, 0.14] },
+  twang: { length: 0.36, puff: [0.5, 0.05, 3600, 1200], pop: [1, 0.075, 210, 165], squelch: [0.4, 0.03, 0.04, 400, 1500], drops: [2, 0.12, 0.1] },
   // Paint landing: mostly wet.
   splat: { length: 0.26, puff: [0.5, 0.007, 4000, 1500], pop: [0.45, 0.02, 220, 100], squelch: [1.6, 0.002, 0.05, 350, 2200], drops: [4, 0.14, 0.2] },
   hit: { length: 0.34, puff: [0.9, 0.01, 5000, 1500], pop: [1, 0.035, 230, 85], squelch: [1.8, 0.004, 0.065, 300, 2000], drops: [6, 0.2, 0.22] },
@@ -63,9 +66,9 @@ export function renderWet(w: Wet, rate: number): Float32Array<ArrayBuffer> {
 }
 
 /** Chosen by what a gun does, so new weapons from the console get a fitting sound by themselves. */
-export const gunSound = (w?: WeaponDef): WetName => !w ? "marker" : w.blastRadius > 0 ? "balloon" : w.pellets > 1 ? "scatter" : w.fireRate >= 9 ? "sprayer" : w.damage >= 50 ? "longshot" : "marker";
+export const gunSound = (w?: WeaponDef): WetName => !w ? "marker" : w.look === "bow" ? "twang" : w.look !== "gun" ? "swish" : w.blastRadius > 0 ? "balloon" : w.pellets > 1 ? "scatter" : w.fireRate >= 9 ? "sprayer" : w.damage >= 50 ? "longshot" : "marker";
 
-const LEVEL: Record<WetName, number> = { marker: 0.48, sprayer: 0.36, longshot: 0.65, scatter: 0.62, balloon: 0.6, splat: 0.45, hit: 0.65, burst: 0.55 };
+const LEVEL: Record<WetName, number> = { marker: 0.48, sprayer: 0.36, longshot: 0.65, scatter: 0.62, balloon: 0.6, swish: 0.45, twang: 0.55, splat: 0.45, hit: 0.65, burst: 0.55 };
 const made: Partial<Record<WetName, AudioBuffer[]>> = {};
 
 /** Alarms and jingles for kill streaks. */

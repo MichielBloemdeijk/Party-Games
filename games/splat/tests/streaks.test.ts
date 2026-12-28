@@ -41,8 +41,8 @@ describe("streaks", () => {
   });
   test("only exist in modes that use them, and can be switched off", () => {
     const M = defaultContent().modes;
-    expect(Object.keys(M).filter((m) => M[m].streaks)).toEqual(["splatrace", "practice", "teamsplat", "realistic", "teamrealistic"]);
-    for (const m of Object.values(M)) if (m.streaks && m.winBy === "kos") expect(m.koTarget).toBeGreaterThan(defaultContent().streaks.main.nukeAt);
+    expect(Object.keys(M).filter((m) => M[m].streaks)).toEqual(["splatrace", "practice", "teamsplat", "realistic", "teamrealistic", "checkpoints", "hotspot", "flags", "tags", "battle"]);
+    for (const m of Object.values(M)) if (m.streaks && m.winBy === "kos" && m.goal === "splats") expect(m.koTarget).toBeGreaterThan(defaultContent().streaks.main.nukeAt);
     const g = setup("splatrace", "a", "b"); g.sim.content.streaks.main.on = false; g.splat("a", "b", 16);
     expect(g.p("a").streak).toBe(0); expect(g.s.nukeBy).toBe("");
     expect(ladder(defaultContent().streaks.main).map((r) => r.reward)).toEqual(["uav", "drop", "sentry", "strike", "rain", "gold", "nuke"]);

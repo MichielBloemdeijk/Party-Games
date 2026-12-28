@@ -1,3 +1,4 @@
+import { refills, type Wish } from "./goals.ts";
 import { BALL_R, eyeOf, floorAt } from "./move.ts";
 import { IDLE, type Command, type Player } from "./schema.ts";
 import { newSenses, sense, turnTo, type Contact, type Senses } from "./senses.ts";
@@ -6,10 +7,10 @@ import { castRay, pushOut } from "./solids.ts";
 import type { Entry, WeaponDef } from "./spec.ts";
 import { Rewards } from "./streaks.ts";
 import { styleOf, type Style } from "./tactics.ts";
-import { explore, newRoutes, placeOf, routeTo, terrainOf, viewOf, type Routes, type Terrain } from "./terrain.ts";
+import { crowds, explore, newRoutes, placeOf, routeTo, terrainOf, viewOf, type Routes, type Terrain } from "./terrain.ts";
 
-/** What a bot is doing: fighting somebody it sees, hiding, going after somebody it remembers, or looking around. */
-type Plan = "fight" | "hide" | "hunt" | "roam";
+/** What a bot is doing: fighting somebody it sees, hiding, going after somebody it remembers, looking around or doing what the mode is about, or running home with a flag. */
+type Plan = "fight" | "hide" | "hunt" | "roam" | "run";
 
 export interface Brain {
   cmd: Command;
@@ -47,14 +48,14 @@ export const newBrain = (): Brain => ({
 
 type Skill = Entry<"bots">;
 /** Everything the steps below need. */
-interface Self { sim: PaintSim; id: string; p: Player; b: Brain; B: Skill; S: Style; t: Terrain; me: number; now: number; gun: WeaponDef | undefined; foe: Contact | undefined }
+interface Self { sim: PaintSim; id: string; p: Player; b: Brain; B: Skill; S: Style; t: Terrain; me: number; now: number; gun: WeaponDef | undefined; foe: Contact | undefined; /** What the mode is about, for this bot. */ wishes: Wish[] }
 
 export function botThink(sim: PaintSim, id: string, p: Player, b: Brain, dt: number): Command {
   const c = b.cmd, behaviour = sim.mode.winBy === "none" ? sim.state.botMode : "fight";
   Object.assign(c, IDLE, { aim: p.aim, pitch: p.pitch, mx: c.mx, my: c.my, duck: c.duck, zoom: c.zoom, lean: c.lean });
   if (behaviour === "still" || !p.alive || sim.frozen) return Object.assign(c, { mx: 0, my: 0, duck: false, zoom: false, lean: 0 });
 
-  const C = sim.classOf(p), t = terrainOf(sim.field), B = sim.skillOf(p), s: Self = { sim, id, p, b, B, S: sim.styleOf(p), t, me: placeOf(t, p), now: sim.time, gun: sim.content.weapons[C.primary], foe: undefined };
+  const C = sim.classOf(p), t = terrainOf(sim.field), B = sim.skillOf(p), s: Self = { sim, id, p, b, B, S: sim.styleOf(p), t, me: placeOf(t, p), now: sim.time, gun: sim.content.weapons[C.primary], foe: undefined, wishes: [] };
   if (!b.routes || b.routes.price.length !== t.n) { b.routes = newRoutes(t.n); b.goal = -1; b.way = []; }
   if (behaviour === "fight") sense(sim, id, p, b.senses, B, t, s.me, dt);
   if (p.a.ammo !== b.ammo) { if (p.a.ammo < b.ammo) b.shots++; b.ammo = p.a.ammo; }
@@ -62,8 +63,9 @@ export function botThink(sim: PaintSim, id: string, p: Player, b: Brain, dt: num
   s.foe = b.senses.contacts.get(b.foe);
   const known = [...b.senses.contacts.values()];
   // Something new does not wait for the next plan. The delay is already in noticing it.
-  if (b.think <= s.now || (b.plan !== "fight" && b.plan !== "hide" && known.some((k) => k.seen))) {
+  if (b.think <= s.now || (b.plan !== "fight" && b.plan !== "hide" && b.plan !== "run" && known.some((k) => k.seen))) {
     b.think = s.now + 0.25 + sim.rng() * 0.15;
+    s.wishes = sim.goals.wishes(id, p, moodOf(id, s.now));
     choose(s, known);
     s.foe = b.senses.contacts.get(b.foe);
   }
@@ -77,6 +79,11 @@ export function botThink(sim: PaintSim, id: string, p: Player, b: Brain, dt: num
 }
 
 // ---------------------------------------------------------------- what to do
+
+/** From 0 to 1, and different after a while. Not everybody should want the same. */
+const moodOf = (id: string, now: number): number => { let h = 7; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) % 9973; return (h / 9973 + Math.floor(now / 25 + h / 9973) * 0.618) % 1; };
+/** Only deadly within reach, so there is no point in keeping a distance. */
+const arm = (S: Style): boolean => S.far < 3;
 
 const fresh = (s: Self, c: Contact | undefined, seconds: number): c is Contact => !!c && !c.gone && s.now - c.at < seconds;
 
@@ -98,7 +105,11 @@ function choose(s: Self, known: Contact[]): void {
   const { b, p, S, B, sim, now, t } = s, rng = sim.rng;
   pickFoe(s);
   const foe = s.foe, hp = p.hp / p.maxHp, alarm = b.senses.alarm && now - b.senses.alarm.t < 1.5 ? b.senses.alarm : null;
-  const danger = fresh(s, foe, 4) || !!alarm, busy = p.a.reload > 0.35 || (s.gun && s.gun.magazine > 0 && p.a.ammo === 0), between = S.peek > 0 && p.a.cd > 0.45;
+  const danger = fresh(s, foe, 4) || !!alarm, busy = p.a.reload > 0.35 || (s.gun && s.gun.magazine > 0 && p.a.ammo === 0 && refills(sim.content, p)), between = S.peek > 0 && p.a.cd > 0.45;
+  if (sim.goals.hurry(s.id)) {
+    if (b.plan !== "run" || !b.way.length || now > b.stay) { b.plan = "run"; find(s, "run", known); }
+    return;
+  }
   // A careful player does not stay in the open while hurt or without paint, unless the other is nearly out.
   const winning = !!foe?.seen && foe.hp < Math.min(40, p.hp) && !busy;
   if (b.plan !== "hide" && danger && now > b.hidden + 1.5 && rng() < 0.3 + B.careful * 0.7) {
@@ -119,7 +130,8 @@ function choose(s: Self, known: Contact[]): void {
     find(s, "fight", known);
     return;
   }
-  if (fresh(s, foe, B.memory)) {
+  const urge = s.wishes.reduce((n, w) => Math.max(n, w.worth), 0);
+  if (fresh(s, foe, urge > 1.5 ? Math.min(B.memory, 2) : B.memory)) {
     // Wait at the corner first: whoever walks into it loses.
     const wait = S.hold * (sim.mode.respawn ? 1 : 1.6);
     if (now - foe.at < wait) { if (b.plan !== "hunt") { b.plan = "hunt"; b.goal = s.me; b.way = []; } return; }
@@ -129,10 +141,12 @@ function choose(s: Self, known: Contact[]): void {
   }
   // Nobody known. Pick a place and go there, and stay a moment to look around.
   if (b.plan !== "roam") { b.plan = "roam"; b.goal = -1; }
-  if (b.goal >= 0 && b.way.length) return;
-  if (b.goal >= 0 && now < b.stay) return;
+  // Flags and checkpoints change all the time, so look again now and then.
+  if (urge && b.goal >= 0 && now < b.stay) return;
+  if (!urge && b.goal >= 0 && b.way.length) return;
+  if (!urge && b.goal >= 0 && now < b.stay) return;
   find(s, "roam", known);
-  b.stay = now + 60;
+  b.stay = now + (urge ? 1.5 + rng() * 1.5 : 60);
   if (b.goal >= 0 && t.far[b.goal] > 0) b.shots = 0;
 }
 
@@ -142,32 +156,42 @@ function find(s: Self, plan: Plan, known: Contact[]): boolean {
   const enemies = known.filter((c) => fresh(s, c, 5)).map((c) => ({ c, at: placeOf(t, c), d: 0 })), views = enemies.map((e) => viewOf(t, e.at));
   const mates = sim.teams ? [...sim.state.players.values()].filter((q) => q !== p && q.alive && sim.sameTeam(p, q)) : [];
   const strikes = [...sim.state.strikes.values()], prize = plan === "roam" && !p.gold ? [...sim.state.crates.values()].find((k) => !k.owner) : undefined;
+  const by = crowds(t, mates, 3, false), close = crowds(t, mates, 3.5, true), limit = plan === "roam" || plan === "run" ? 1e9 : plan === "hide" ? 9 : plan === "fight" ? (arm(S) ? 60 : 10 + S.flank * 8) : 60;
   // Open ground costs more, and so does the view of somebody who was just there.
   explore(t, r, me, (n) => {
     let price = 1 + care * t.open[n] * 0.04;
     for (let i = 0; i < views.length; i++) if (views[i][n]) price += care * ((plan === "hunt" ? 1.2 : 0.5) + S.flank * 1.5);
-    for (const q of mates) if (Math.abs(q.x - t.x[n]) + Math.abs(q.y - t.y[n]) < 3) price += 0.7;
+    for (let i = by[n]; i > 0; i--) price += 0.7;
     for (const k of strikes) if (Rewards.inStrike(k, t.x[n], t.y[n], 1.5)) price += 6;
     return price;
-  });
+  }, limit);
 
   const foe = s.foe, main = foe ? placeOf(t, foe) : -1, view = foe ? viewOf(t, main) : null, low = foe && plan === "hide" ? viewOf(t, main, true) : null;
   // Hit by somebody unknown: hide from that direction.
   const alarm = plan === "hide" && !fresh(s, foe, 4) ? b.senses.alarm : null;
-  const limit = plan === "roam" ? 1e9 : plan === "hide" ? 9 : plan === "fight" ? 10 + S.flank * 8 : 60, reach = Math.min(S.far * 1.6, (s.gun?.range ?? 40) * 0.9);
+  const reach = Math.min(S.far * 1.6, (s.gun?.range ?? 40) * 0.9);
   let best = -1, most = -Infinity;
-  for (let n = 0; n < t.n; n++) {
+  // Straight to whoever it is.
+  if (arm(S) && (plan === "fight" || plan === "hunt") && r.price[main] < 60) best = main;
+  else for (let n = 0; n < t.n; n++) {
     const price = r.price[n];
     if (!(price < limit)) continue;
     let v = n === b.goal ? 0.15 : 0;
     v += rng() * (plan === "roam" ? 0.35 : 0.1);
-    for (const q of mates) if (Math.hypot(q.x - t.x[n], q.y - t.y[n]) < 3.5) v -= 0.4;
+    for (let i = close[n]; i > 0; i--) v -= 0.4;
     for (const k of strikes) if (Rewards.inStrike(k, t.x[n], t.y[n], 1.5)) v -= 3;
-    if (plan === "roam") {
+    // Of what the mode is about only the best counts, and in a fight it is a reason to stay near.
+    if (s.wishes.length && plan !== "hide") {
+      let worth = 0;
+      for (const w of s.wishes) if (w.worth > worth && Math.abs(w.x - t.x[n]) < w.r + 0.6 && Math.abs(w.y - t.y[n]) < w.r + 0.6 && Math.hypot(w.x - t.x[n], w.y - t.y[n]) < Math.max(w.r, 1.1) && Math.abs(w.z - t.z[n]) < 1.2) worth = w.worth;
+      v += worth * (plan === "roam" ? 1 : plan === "run" ? 3 : 0.35);
+    }
+    if (plan === "run") v -= price * 0.02;
+    else if (plan === "roam") {
       // Where it has not looked for a while, and where something was going on.
       v += Math.min(1, (now - b.senses.viewed[n]) / 25) * 0.8 + b.senses.heat[n] * 0.8 - price * 0.018 - care * t.open[n] * 0.01;
       v += S.nest * (t.far[n] * 0.02 + t.z[n] * 0.12) + S.high * t.z[n] * 0.05;
-      if (n === me) v -= 1;
+      if (n === me && !s.wishes.length) v -= 1;
       // Everybody sees a golden marker coming, so it is worth going there.
       if (prize && Math.hypot(prize.x - t.x[n], prize.y - t.y[n]) < 1.2 && Math.abs(prize.z - t.z[n]) < 0.6) v += 1.5;
     } else if (alarm) {
@@ -200,7 +224,7 @@ function find(s: Self, plan: Plan, known: Contact[]): boolean {
   if (best !== b.goal) b.shots = 0;
   b.goal = best;
   b.way = routeTo(r, best);
-  b.stay = now + 4;
+  b.stay = now + (plan === "run" ? 1 : 4);
   return true;
 }
 
@@ -272,6 +296,16 @@ function steer(s: Self, known: Contact[]): void {
   if (!foe) { b.leaning = 0; c.lean = 0; return; }
   const dx = foe.x - p.x, dy = foe.y - p.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
 
+  // With only an arm's length it runs straight at them.
+  if (arm(S) && foe.seen && Math.abs(foe.z - p.z) < 0.6 && (d < 2.5 || straight(s, foe.x - ux * 0.9, foe.y - uy * 0.9))) { c.mx = c.my = 0; if (d > 1.1) go(ux, uy, 1.6); }
+
+  // Somebody with a brush is harmless from a few steps away, so walk backwards while shooting.
+  const them = sim.state.players.get(b.foe);
+  if (!arm(S) && foe.seen && d < 9 && them && arm(sim.styleOf(them)) && b.plan !== "run") {
+    const back = Math.atan2(-uy, -ux);
+    for (const off of [0, 0.6, -0.6, 1.2, -1.2]) if (free(s, Math.cos(back + off), Math.sin(back + off))) { c.mx = c.my = 0; go(Math.cos(back + off), Math.sin(back + off), 1.5); break; }
+  }
+
   // Sidestepping, with irregular changes so that others cannot aim ahead.
   if (foe.seen && b.plan !== "hide") {
     if (now > b.swap) { if (rng() < 0.8) b.side *= -1; b.swap = now + 0.22 + rng() * (0.4 + 0.5 * (1 - B.dodge) + d * 0.012); }
@@ -324,6 +358,15 @@ function act(s: Self): void {
     b.nextThrow = now + 0.5;
     const still = Math.hypot(foe.vx, foe.vy) < 2.5, want = !foe.seen || foe.onlyHead ? 0.7 : still ? 0.5 : 0.22;
     if (rng() < want * Math.min(1, B.abilityRate)) b.throwing = lobAt(s, second, foe);
+  }
+
+  // Something that flies straight, like a can of paint.
+  if (!b.throwing && second?.kind === "bullet" && p.b.cd <= 0 && now > b.nextThrow && foe?.seen && d > 2 && d < second.speed * 0.6 && !foe.shield) {
+    b.nextThrow = now + 0.6;
+    if (rng() < 0.4 * Math.min(1, B.abilityRate)) {
+      const eye = eyeOf(p), fly = d / second.speed, lead = fly * B.lead, x = foe.x + foe.vx * lead - eye.x, y = foe.y + foe.vy * lead - eye.y, off = () => (rng() - 0.5) * B.aimError * 3;
+      b.throwing = { a: Math.atan2(y, x) + off(), up: Math.atan2(foe.z + foe.tall * 0.6 + (second.drop * sim.rules.ballDrop * fly * fly) / 2 - eye.z, Math.hypot(x, y)) + off(), t: now + 0.6 };
+    }
   }
 
   // A bunker, when there is nothing else to hide behind.
@@ -401,7 +444,7 @@ function aim(s: Self, dt: number): void {
     const d = Math.hypot(foe.x - eye.x, foe.y - eye.y), fly = d / gun.speed, ahead = foe.seen ? (B.tracking + fly) * B.lead : 0.1;
     // Aim ahead of somebody who runs, and at the middle of somebody who steps back and forth.
     const run = foe.seen ? 1 - (1 - foe.steady) * B.lead * Math.min(1, ahead / 0.3) : 1, x = foe.midX * (1 - run) + (foe.x + foe.vx * ahead) * run, y = foe.midY * (1 - run) + (foe.y + foe.vy * ahead) * run;
-    const ground = S.splash > 0 && foe.z < p.z - 0.5 && d > gun.blastRadius + 1, part = ground ? 0.12 : foe.onlyHead ? 0.86 : 0.45 + 0.38 * (sim.mode.oneHit ? 0.2 : S.head); // When every hit counts, the helmet is just a smaller target.
+    const ground = S.splash > 0 && foe.z < p.z - 0.5 && d > gun.blastRadius + 1, part = ground ? 0.12 : foe.onlyHead ? 0.86 : 0.45 + 0.38 * (sim.mode.oneHit || gun.damage >= 100 ? 0.2 : S.head); // When every hit counts, the helmet is just a smaller target.
     at(x, y, foe.z + foe.tall * part + (gun.drop * sim.rules.ballDrop * fly * fly) / 2);
     wantV = foe.seen ? run * ((foe.vy * Math.cos(want) - foe.vx * Math.sin(want)) - (p.my * Math.cos(want) - p.mx * Math.sin(want))) / Math.max(1, d) : 0;
     speed = B.turnSpeed;

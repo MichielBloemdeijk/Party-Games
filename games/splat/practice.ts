@@ -1,6 +1,7 @@
 import { Lesson, LOOK } from "../../core/shared/practice.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { newBrain } from "./bots.ts";
+import { ladderOf } from "./goals.ts";
 import type { Spot } from "./level.ts";
 import { IDLE, type Fx, type PaintState, type Player } from "./schema.ts";
 import { PaintSim } from "./sim.ts";
@@ -93,8 +94,9 @@ export class PracticeSim extends PaintSim {
 /** Practice of the match that `live` is about to be. It never touches that. */
 export function lessonOf(live: PaintState, content: Content, me: string, show: (f: Fx) => void): Lesson<PracticeSim, Fx> {
   const { name, skin, color, cls } = live.players.get(me)! as Player, copy = structuredClone(content), { mode, level } = live;
-  // Everybody against you, without an end and without rewards. One hit stays one hit.
-  Object.assign(copy.modes[mode], { winBy: "none", teams: 0, countdown: 0, timeLimit: 0, respawn: true, respawnDelay: BACK, streaks: false });
+  // Everybody against you, without an end and without rewards. One hit stays one hit, and you hold what the match starts with. One Ball Left would leave you without paint.
+  const M = copy.modes[mode], kit = M.goal === "ladder" ? ladderOf(copy)[0] ?? "" : M.goal === "sticks" ? M.kit : "";
+  Object.assign(M, { goal: "splats", kit, fill: 0, winBy: "none", teams: 0, countdown: 0, timeLimit: 0, respawn: true, respawnDelay: BACK, streaks: false });
   copy.streaks.main.prizeEvery = 0;
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit, used) {
