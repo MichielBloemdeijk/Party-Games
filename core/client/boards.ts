@@ -37,7 +37,11 @@ export class BoardsPane extends Pane {
   /** Goes up with every question, because an old answer can arrive late. */
   private asked = 0;
   /** `game` is what it shows first. Without one that is all games. */
-  constructor(game = "") { super("boards"); this.game = game; }
+  constructor(game = "") {
+    super("boards"); this.game = game;
+    // You can close it before the server answered.
+    this.fill("Leaderboards", [], []);
+  }
 
   async refresh(): Promise<void> {
     const asked = ++this.asked;
