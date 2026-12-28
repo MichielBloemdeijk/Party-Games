@@ -39,6 +39,16 @@ export const hear = (n: News): void => listeners.get(n.game)?.(n);
 const HOST_GRACE = 8000;
 /** Somebody who loses the connection during a match stays in it for this many seconds, so they can come back as if nothing happened. */
 const AWAY = 15;
+/** Every so many ms the server asks a browser if it is still there. After this many questions without an answer it closes the connection. */
+export const PING = { every: 3000, missed: 4 };
+/** Why a connection ended, for the window of the server. */
+function reason(c: Client, code?: number): string {
+  if (code === CloseCode.MAY_TRY_RECONNECT) return "lost the connection: their browser went offline";
+  if (code === CloseCode.ABNORMAL_CLOSURE) return `lost the connection: ${((c.ref as { pingCount?: number }).pingCount ?? 0) >= PING.missed ? `no answer for ${(PING.every * PING.missed) / 1000} seconds` : "it broke"}`;
+  if (code === CloseCode.WITH_ERROR) return "was sent away: an error, or too many messages";
+  if (code === CloseCode.CONSENTED || code === CloseCode.NORMAL_CLOSURE || code === CloseCode.GOING_AWAY || code === CloseCode.NO_STATUS_RECEIVED) return "left or reloaded the page";
+  return `left with code ${code}`;
+}
 /** What people have to do many times is saved every so many seconds, because a round of Practice never ends. */
 const SAVE_EVERY = 5;
 /** Ending a match after less than this many seconds of playing is not worth mentioning. */
@@ -96,8 +106,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     away = new Map<string, number>();
     remembered = new Map<string, Remembered>();
     silent = new Map<string, number>();
-    /** Session ids waiting for their socket to come back, still in the game with idle controls. */
-    resuming = new Set<string>();
+    /** Session ids waiting for their socket to come back, still in the game with idle controls, and since when. */
+    resuming = new Map<string, number>();
     saveTimer?: NodeJS.Timeout;
 
     inputs = this.defineInput(def.input as any, {
@@ -230,6 +240,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         this.ids.delete(session);
         this.silent.delete(session);
         this.resuming.delete(session);
+        this.log(id, "opened the game again, so the older connection ends");
         this.clients.find((c) => c.sessionId === session)?.leave(REPLACED);
       }
       this.ids.set(client.sessionId, id);
@@ -258,29 +269,36 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       // A broken socket or the browser's offline event. Closing a tab normally sends no status.
       if (code !== CloseCode.ABNORMAL_CLOSURE && code !== CloseCode.MAY_TRY_RECONNECT) return;
       if (!this.ids.has(client.sessionId)) return;
-      this.resuming.add(client.sessionId);
+      this.resuming.set(client.sessionId, Date.now());
+      this.log(this.idOf(client), reason(client, code));
       // Colyseus calls onLeave if the reservation expires. A normal departure never holds a seat.
       void this.allowReconnection(client, RESUME_SECONDS).catch(() => {});
     }
 
     onReconnect(client: Client) {
       // A newer tab may have claimed this player while the socket was down.
-      if (!this.resuming.delete(client.sessionId)) client.leave(REPLACED);
+      const since = this.resuming.get(client.sessionId);
+      if (since === undefined) return client.leave(REPLACED);
+      this.resuming.delete(client.sessionId);
+      this.log(this.idOf(client), `is back after ${((Date.now() - since) / 1000).toFixed(1)} seconds`);
     }
 
-    onLeave(client: Client) {
-      this.resuming.delete(client.sessionId);
+    onLeave(client: Client, code?: number) {
+      const waited = this.resuming.delete(client.sessionId);
       const id = this.ids.get(client.sessionId);
       this.ids.delete(client.sessionId);
       this.silent.delete(client.sessionId);
       // Replaced by a newer connection of the same person.
       if (!id) return;
+      this.log(id, waited ? "did not come back in time" : reason(client, code));
       if (id === this.hostId) this.lastHost = { id, at: Date.now() };
       // Games with seats let the computer take over by themselves.
       if (this.state.phase !== "lobby" && this.state.players.get(id)?.inGame && !this.sim.keepSeat) this.away.set(id, AWAY);
       else this.drop(id);
       this.pickHost(id);
     }
+    /** For whoever runs the server, to see why people lose their connection. */
+    log(id: string, what: string) { console.log(`  ${new Date().toTimeString().slice(0, 8)} ${game}: ${this.state.players.get(id)?.name ?? "Somebody"} ${what}`); }
     /** Takes somebody out of the game, and remembers how they were doing. */
     drop(id: string) {
       const p = this.state.players.get(id);
@@ -303,7 +321,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     /** The host keeps the role until they leave. Then it goes to somebody on the server's PC, or else to whoever has been here longest. */
     pickHost(leaving = "") {
       const here = this.clients.filter((c) => this.ids.has(c.sessionId) && this.idOf(c) !== leaving && this.state.players.has(this.idOf(c)));
-      for (const session of this.resuming) if (this.ids.get(session) === this.hostId) return;
+      for (const session of this.resuming.keys()) if (this.ids.get(session) === this.hostId) return;
       if (here.some((c) => this.idOf(c) === this.hostId)) return;
       const host = here.find((c) => this.owns(c)) ?? here[0];
       this.applyHost(host ? this.idOf(host) : "");
@@ -341,7 +359,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         this.silent.set(sessionId, quiet);
         if (quiet > TICK_RATE / 4) rest(id);
       }
-      for (const session of this.resuming) rest(this.ids.get(session)!);
+      for (const session of this.resuming.keys()) rest(this.ids.get(session)!);
       for (const [id, left] of this.away) {
         if (left <= dt || this.state.phase === "lobby") this.drop(id);
         else { this.away.set(id, left - dt); rest(id); }
