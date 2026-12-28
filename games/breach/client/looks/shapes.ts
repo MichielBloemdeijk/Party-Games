@@ -183,6 +183,8 @@ export class Character {
   strike(): void { this.swinging = 0; this.side = -this.side; }
   /** Something hits them, from this side. They stagger away from it. */
   hit(color: THREE.ColorRepresentation = "#ffd9a0", dx = 0, dy = 0): void { this.flash = 0.2; this.squash = 0.8; this.struck.hurtColor.value.set(color); if (dx || dy) { this.shoved = 1; this.shoveX = dx; this.shoveY = dy; } }
+  /** Nothing in their hands, for a picture. */
+  empty(): void { const R = this.rig; for (const o of [R.pick, R.sword, R.bow]) o.scale.setScalar(TINY); R.arm.rotation.z = -1.3; if (R.other) R.other.rotation.z = -1.3; }
   /** Is there already, without popping up. */
   grown(): void { this.age = 5; }
   /** Pops up out of nothing, for somebody who comes back. */

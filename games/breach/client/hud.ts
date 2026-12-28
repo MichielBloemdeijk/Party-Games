@@ -44,6 +44,7 @@ export class BreachHud {
   private card: Card | null = null; private cardKey = "";
   private icons = { key: "", of: {} as Record<Material, string> };
   private say = (t: string): string => t;
+  private mug: BreachView["mug"] | null = null;
   private t = 0;
   /** When what happened, in seconds of this page. */
   private at = { alarm: -99, core: -99, full: -99, bought: -99, cave: -99, open: -99, vein: -99 };
@@ -54,6 +55,9 @@ export class BreachHud {
 
   constructor(onMenu: () => void, pick: (k: Kind) => void) {
     this.kit = new GameHud({ menu: onMenu });
+    // Everybody looks in the lists like they do in the cave.
+    const kit = this.kit as unknown as Record<"head" | "row", (p: Someone) => HTMLElement | { root: HTMLElement }>;
+    for (const k of ["head", "row"] as const) { const old = kit[k]; kit[k] = (p) => { const made = old.call(this.kit, p), root = made instanceof HTMLElement ? made : made.root, img = el("img", { className: "face", alt: "" }); root.querySelector("img.face")?.replaceWith(img); void this.mug?.(p.color, p.skin.hat, p.skin.accent).then((url) => { img.src = url; }); return made; }; }
     const chips = $("chips");
     this.bag.root.append(el("i", { innerHTML: BAG_ICON }), el("div", {}, this.bag.fill), this.bag.text);
     chips.append(this.bag.root);
@@ -83,7 +87,7 @@ export class BreachHud {
 
   update(n: Now, dt: number): void {
     const { state, content, me, known, view, pos, sees, building, atForge, touch } = n;
-    this.t += dt; this.look(content);
+    this.t += dt; this.look(content); this.mug ??= (a, b, c) => view.mug(a, b, c);
     const self = state.players.get(me)!, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], R = content.world.main, live = state.phase === "playing", say = this.say, teams = Math.floor(mode.teams);
     const wall = mode.prepare - state.timer, cave = wall + mode.fight, playing = live && self.inGame, alive = playing && self.alive;
 

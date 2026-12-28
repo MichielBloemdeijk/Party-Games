@@ -1,7 +1,8 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { volume } from "../../../core/client/audio.ts";
-import { COLORS, TEAM_COLORS, colorOf } from "../../../core/client/character.ts";
+import { COLORS, TEAM_COLORS, colorOf, skinOf as clothesOf } from "../../../core/client/character.ts";
+import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { el, setText, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "../../../core/client/help.ts";
@@ -177,6 +178,7 @@ const atForge = () => {
   return f >= 0 && Math.hypot(f % known.w + 0.5 - p.x, Math.floor(f / known.w) + 0.5 - p.y) <= content!.world.main.forgeReach;
 };
 
+let over = 0;
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
@@ -215,12 +217,15 @@ function frame(now: number): void {
   aimAt = touch.active ? { x: at.x + to.x, y: at.y + to.y } : view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
-  if (menu.visible) view.portrait(portrait, colorOf(p), COLORS[p.color % COLORS.length], now);
+  if (menu.visible) { const c = clothesOf(content as never, p); view.portrait(portrait, colorOf(p), COLORS[p.color % COLORS.length], now, c.hat, c.accent); }
   view.setGhost(building && on ? { ...c, what: building, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null, TEAM_COLORS[p.team]);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   const following = spirits.update(state, p);
   view.update(state, me, pos, dt, following ? pos(following) : at, lobby || now < peek || (!following && !p.alive && !(state.cores[p.team] > 0)), sees, (q) => bagOf(q) / content!.world.main.bag);
+  // A moment after the last blow you are in the hall of the clan that won.
+  if (state.phase !== "results") over = 0; else if (!over) over = now;
+  view.celebrate(over && now - over > 1000 && !menu.visible ? TEAM_NAMES.findIndex((n) => !!n && state.winner.startsWith(n)) : 0, state);
   spirits.place(state, view, pos);
   hud.update({ state, content: content!, me, known, view, pos, sees, building, atForge: atForge(), touch: touch.active, down }, dt);
   lightAt(view.toScreen(at.x, at.y, 0.5));

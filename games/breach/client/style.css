@@ -123,3 +123,7 @@ body.wheeling #touch { opacity: 0; pointer-events: none; }
 /* ---- while the wall falls there is only the wall */
 #chips, #small, #crests, #plates, #touch, #hud .gh-list, #hud .gh-acts, #hud .gh-line { transition: opacity .25s; }
 body.show :is(#chips, #small, #plates, #touch, #hud .gh-list, #hud .gh-acts, #hud .gh-line) { opacity: 0 !important; }
+
+/* ---- the end: you see the clan itself in its hall, so the kit only writes on it */
+#gh .gh-hero .figures, #gh .gh-rays { display: none; }
+#gh .gh-end::before { background: linear-gradient(#0b103000 55%, #0b1030b0); }

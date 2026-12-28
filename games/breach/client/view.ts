@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { colorOf, COLORS, TEAM_COLORS } from "../../../core/client/character.ts";
+import { colorOf, COLORS, skinOf as clothesOf, TEAM_COLORS } from "../../../core/client/character.ts";
 import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
@@ -12,6 +12,7 @@ import { plain, stuff } from "./bake.ts";
 import { Decor } from "./decor.ts";
 import { GreatWall } from "./greatwall.ts";
 import { CaveIn } from "./cavein.ts";
+import { wear } from "./hats.ts";
 import { Hazard, bridge } from "./hazard.ts";
 import { LampMap, lampLit, lamplight } from "./lamplight.ts";
 import { LOOKS } from "./looks/index.ts";
@@ -28,6 +29,7 @@ interface Flying { obj: THREE.Group; age: number; x: number; y: number }
 interface Thing { c: number; obj: THREE.Group; x: number; y: number; move: ((now: number) => void) | void; light: Shine | null; tint: THREE.Color; born: number }
 /** A light that is gone in a moment. */
 interface Flash { x: number; y: number; r: number; color: THREE.Color; power: number; age: number; life: number }
+const SRGB = Uint8Array.from({ length: 256 }, (_, i) => { const v = Math.min(1, i / 255 * 1.05); return Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055)); });
 const WHITE = new THREE.Color("#ffffff"), WARM = new THREE.Color("#ff9a4a");
 
 export class BreachView {
@@ -343,6 +345,7 @@ export class BreachView {
   update(state: BreachState, me: string, pos: (p: Player) => Pos, dt: number, focus: { x: number; y: number }, wide: boolean, sees: (x: number, y: number) => boolean, bag: (p: Player) => number): void {
     if (!this.known || !this.rocks) return;
     const real = dt; dt = this.feel.step(dt); this.now += dt;
+    this.queue.shift()?.();
     if (this.stale) this.rebuild();
     this.rock.settle(dt);
     this.rock.work(focus.x, focus.y, this.now < 0.5 ? 99 : small || software ? 1 : 3);
@@ -354,14 +357,14 @@ export class BreachView {
 
     const won = state.phase === "results";
     for (const [id, p] of state.players) {
-      const at = pos(p), shown = p.alive && p.inGame && sees(at.x, at.y) && near(at.x, at.y, 3), look = `${colorOf(p)} ${COLORS[p.color % COLORS.length]}`;
+      const party = this.feast?.at.get(id), at = party ?? pos(p), shown = this.feast ? !!party : p.alive && p.inGame && sees(at.x, at.y) && near(at.x, at.y, 3), hat = clothesOf(this.rocks.content as never, p), look = `${colorOf(p)} ${COLORS[p.color % COLORS.length]} ${hat.hat} ${hat.accent}`;
       let d = this.bodies.get(id);
       if (!shown || d?.look !== look) { if (d && (d.look !== look || !p.alive || !p.inGame || !sees(at.x, at.y))) { d.body.dispose(); this.bodies.delete(id); d = undefined; } else if (d) d.body.obj.visible = false; if (!shown) continue; }
-      if (!d) { const [coat, own] = look.split(" "); d = { look, body: new Character(() => this.look.character(coat, own)), lamp: new THREE.Color("#ffe0ae").lerp(this.tmp.set(coat), 0.12), x: at.x, y: at.y, swings: -1 }; this.scene.add(d.body.obj); this.bodies.set(id, d); if (this.since > 0 && this.since < 4) d.body.grown(); }
+      if (!d) { const [coat, own, hat_, accent] = look.split(" "); d = { look, body: new Character(() => wear(this.look.character(coat, own), hat_, accent)), lamp: new THREE.Color("#ffe0ae").lerp(this.tmp.set(coat), 0.12), x: at.x, y: at.y, swings: -1 }; this.scene.add(d.body.obj); this.bodies.set(id, d); if (this.since > 0 && this.since < 4) d.body.grown(); }
       d.body.obj.visible = true;
       let foe = false;
       for (const o of state.players.values()) if (o.alive && o.inGame && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 3.4 && sees(o.x, o.y)) foe = true;
-      d.body.update(p, at.x, at.y, at.aim, { fighting: foe, bag: bag(p), dashing: p.dashT > 0, happy: won && p.alive }, dt);
+      d.body.update(p, at.x, at.y, at.aim, { fighting: foe, bag: bag(p), dashing: p.dashT > 0, happy: !!party || (won && p.alive) }, dt);
       const mine = id === me; if (mine) {
         // Something in front of you: another dwarf, or what is left of the wall.
         let hid = this.since > -1 && this.since < 7 && Math.abs(at.x - this.spotted.x) < 3; for (const [i, o] of this.bodies) if (i !== id && o.body.obj.visible && Math.abs(o.body.obj.position.x - at.x) < 1.1 && o.body.obj.position.z > at.y && o.body.obj.position.z < at.y + 1.6) hid = true;
@@ -422,7 +425,7 @@ export class BreachView {
     if ((this.drip -= dt) < 0 && !software) { this.drip = 0.25 + Math.random() * 0.5; const x = this.at.x + (Math.random() - 0.5) * reach * 1.6, y = this.at.y + (Math.random() - 0.5) * reach * 1.2; if (this.cell(x, y) === CELL.FLOOR) { if (this.skin !== "astronauts") { this.fx.sparks(x, 2.6, y, 1, "#bfe6ff", { speed: 0, up: -1, size: 0.05, life: 0.42 }); this.fx.ring(x, y, 0.28, "#bfe6ff", 0.5, 0.03, 0.35); } else this.fx.smoke(x, 0.4, y, 1, "#a9a0d8", { speed: 0.15, up: 0.1, size: 0.3, life: 2, alpha: 0.1 }); } }
 
     this.hazard.update(dt, this.fx, focus);
-    const a = state.safe, bad = a < 1;
+    const a = this.feast ? 1 : state.safe, bad = a < 1;
     this.cavein.update(a, dt, this.isFloor, this.topOf, this.stones.dirt.color, this.isNear);
     if (bad) {
       // Dust rolls ahead of it, wherever you see the edge.
@@ -432,6 +435,13 @@ export class BreachView {
     this.rubble.update(dt); this.slashes.update(dt);
 
     // Whoever is close to the wall sees it crack. And when it falls everybody goes there: the closest place with a tunnel that ends at it.
+    const party = this.feast; if (party) {
+      // On the left of the list, or above it.
+      const t = now - party.since, side = Math.min(1, Math.max(0, (t - 1.7) / 0.5)), tall = innerHeight > innerWidth; wide = false; this.at.zoom = tall ? 10 : 7.6;
+      focus = { x: party.core.x + (tall ? 0 : side * 2.6), y: party.core.y + (tall ? 1.6 + side * 1.4 : 1.25) };
+      L.add(party.core.x, party.core.y + 2.6, 8, this.tmp.set("#ffc98a"), this.look.floor.kind === "ice" ? 0.6 : 1.6); L.add(party.core.x, party.core.y, 7, this.tmp.set(TEAM_COLORS[party.team]), (this.look.floor.kind === "ice" ? 0.7 : 1.5) + Math.sin(now * 5) * 0.3);
+      if (Math.random() < dt * (t < 1.5 ? 14 : 3)) this.fx.confetti(party.core.x + (Math.random() - 0.5) * 6, 3.4, party.core.y + (Math.random() - 0.3) * 4, 6, { colors: [TEAM_COLORS[party.team], "#ffffff", "#ffd34d"] });
+    }
     const show = this.show; if (!show) this.seen = false;
     if (this.wall.standing && !this.seen) { const mouth = (s: { x: number; y: number; across: boolean }) => [-1.5, 1.5].some((d) => { const x = s.x + (s.across ? 0 : d), y = s.y + (s.across ? d : 0); return this.cell(x, y) === CELL.FLOOR; }); this.far = this.wall.near(focus.x, focus.y, this.spotted, mouth); this.seen = show > 0;
       // You look along your own side of it, so that you see how high it is, and then what is behind it.
@@ -441,7 +451,7 @@ export class BreachView {
     this.away.x = focus.x + (this.spotted.x - focus.x) * pull; this.away.y = focus.y + (this.spotted.y - focus.y) * pull;
     if (show > 0) wide = false;
     const wideZoom = Math.max(h + 3, (w + 3) / Math.max(0.5, innerWidth / innerHeight)), zoom = (wide ? wideZoom : this.zoom * (small ? 0.86 : 1) * Math.max(1, Math.min(1.55, innerHeight / innerWidth))) * (1 + this.watch * 0.1 * (1 - show) + show * 0.02), k = show > 0 ? 1 - Math.exp(-real * 30) : 1 - Math.exp(-dt * (wide ? 4 : 9));
-    this.at.x += ((wide ? w / 2 : this.away.x) - this.at.x) * k; this.at.y += ((wide ? h / 2 : this.away.y) - this.at.y) * k; this.at.zoom += (zoom - this.at.zoom) * (1 - Math.exp(-dt * 5));
+    this.at.x += ((wide ? w / 2 : this.away.x) - this.at.x) * k; this.at.y += ((wide ? h / 2 : this.away.y) - this.at.y) * k; if (!party) this.at.zoom += (zoom - this.at.zoom) * (1 - Math.exp(-dt * 5));
     this.fx.update(dt);
     const size = `${innerWidth} ${innerHeight}`; if (size !== this.sized) { this.sized = size; this.studio.resize(innerWidth, innerHeight, small); }
     this.studio.pace(real * 1000);
@@ -464,28 +474,60 @@ export class BreachView {
 
   // ---------------------------------------------------------------- the menu
 
+  private mugs = new Map<string, Promise<string>>(); private queue: (() => void)[] = []; private shots: { target: THREE.WebGLRenderTarget; lens: THREE.PerspectiveCamera } | null = null;
+  /** A picture of the head of this dwarf, as an address for an image. The same one is only drawn once. */
+  mug(coat: string, hat: string, accent: string): Promise<string> {
+    const key = `${this.skin} ${coat} ${hat} ${accent}`, old = this.mugs.get(key); if (old) return old;
+    const made = new Promise<string>((done) => this.queue.push(() => done(this.shoot(coat, hat, accent)))); this.mugs.set(key, made); return made;
+  }
+  private lit(): void {
+    if (this.stage.children.some((o) => o instanceof THREE.HemisphereLight)) return;
+    const sun = new THREE.DirectionalLight("#fff3dd", 3), back = new THREE.DirectionalLight("#8fb4ff", 1.6); sun.position.set(3, 5, 4); back.position.set(-3, 3, -4);
+    this.stage.add(new THREE.HemisphereLight("#dfe8ff", "#5a4f58", 1.3), sun, back); this.lens.position.set(0, 1.9, 4.6); this.lens.lookAt(0, 0.86, 0);
+  }
+  /** Draws in the stage of the menu, without the light of the mountain. */
+  private apart(draw: () => void): void { const power = lamplight.lampPower.value, cave = lamplight.cave.value.clone(); lamplight.lampPower.value = 0; lamplight.cave.value.set(0, 0, 1e4, 1e4); draw(); lamplight.lampPower.value = power; lamplight.cave.value.copy(cave); }
+  private shoot(coat: string, hat: string, accent: string): string {
+    const S = 192, r = this.renderer, body = new Character(() => wear(this.look.character(coat, accent), hat, accent)), was = this.stage.background, clear = r.getClearAlpha(), px = new Uint8Array(S * S * 4);
+    if (!this.shots) { const target = new THREE.WebGLRenderTarget(S, S, { samples: software ? 0 : 4 }), lens = new THREE.PerspectiveCamera(24, 1, 0.1, 20); lens.position.set(0.7, 1.7, 3.9); lens.lookAt(0.02, 1.22, 0); this.shots = { target, lens }; }
+    this.lit(); if (this.model) this.model.body.obj.visible = false; this.stage.background = null; this.stage.add(body.obj);
+    body.grown(); for (let n = 0; n < 12; n++) body.update({ pick: 1, sword: 1, bow: 0, armour: 0, swings: 0 }, 0, 0, 1.15, { fighting: false, bag: 0, dashing: false }, 0.1); body.empty();
+    this.apart(() => { r.setClearAlpha(0); r.setRenderTarget(this.shots!.target); r.clear(); r.render(this.stage, this.shots!.lens); r.readRenderTargetPixels(this.shots!.target, 0, 0, S, S, px); r.setRenderTarget(null); r.setClearAlpha(clear); });
+    body.dispose(); this.stage.background = was; if (this.model) this.model.body.obj.visible = true;
+    const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = c.height = S; const out = g.createImageData(S, S);
+    // From light to what a screen shows, and the right way up.
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const a = ((S - 1 - y) * S + x) * 4, b = (y * S + x) * 4; for (let k = 0; k < 3; k++) out.data[b + k] = SRGB[px[a + k]]; out.data[b + 3] = px[a + 3]; }
+    g.putImageData(out, 0, 0); return c.toDataURL("image/png");
+  }
+
+  private feast: { team: number; at: Map<string, Pos>; core: { x: number; y: number }; obj: THREE.Group; since: number } | null = null;
+  /** The clan that won stands in its own hall around its core, whole again. 0 is nobody. */
+  celebrate(team: number, state: BreachState): void {
+    if ((this.feast?.team ?? 0) === team) return;
+    if (this.feast) { trash(this.feast.obj); this.feast = null; this.cavein.obj.visible = true; }
+    const core = this.cores.get(team), k = this.known; if (!team || !core || !k) return;
+    const at = new Map<string, Pos>(), places = [[-0.85, 1.75], [0.85, 1.75], [-2.05, 0.95], [2.05, 0.95], [0, 2.75], [-1.75, 2.7], [1.75, 2.7], [-2.2, -0.4], [2.2, -0.4]].filter(([x, y]) => this.isFloor(Math.floor(core.y + y) * k.w + Math.floor(core.x + x)));
+    let n = 0; for (const [id, p] of state.players) if (p.team === team && p.inGame && n < 9) { const [x, y] = places[n] ?? [(n % 3 - 1) * 1.2, 1.8 + n * 0.3]; n++; at.set(id, { x: core.x + x, y: core.y + y, aim: Math.PI / 2 - x * 0.12 }); }
+    const obj = new THREE.Group(); this.look.furnish("core", obj, TEAM_COLORS[team], 0); melt(obj, plain()); obj.position.set(core.x - 0.5, 0, core.y - 0.5); this.scene.add(obj);
+    this.feast = { team, at, core, obj, since: this.now }; this.cavein.obj.visible = false; this.rubble.clear();
+    this.at.x = core.x; this.at.y = core.y + 1; this.at.zoom = 9; this.punch(0.5);
+  }
   private stage = new THREE.Scene();
   private lens = new THREE.PerspectiveCamera(30, 1.7, 0.1, 20);
   private skipped = 0;
   private model: { look: string; body: Character } | null = null;
   /** Draws somebody of this clan for the menu, with one level of gear after another. Call before `update`, which draws over it. */
-  portrait(to: HTMLCanvasElement, coat: string, own: string, now: number): void {
-    const look = `${coat} ${own}`, r = this.renderer, size = r.getSize(this.v2), W = 272, H = 160, n = r.getPixelRatio(), t = now / 1000;
+  portrait(to: HTMLCanvasElement, coat: string, own: string, now: number, hat = "none", accent = "#ffffff"): void {
+    const look = `${coat} ${own} ${hat} ${accent}`, r = this.renderer, size = r.getSize(this.v2), W = 272, H = 160, n = r.getPixelRatio(), t = now / 1000;
     // Without graphics acceleration, every fourth frame is enough.
     if (!this.skin || size.x < W || size.y < H || (software && this.skipped++ % 4)) return;
-    if (!this.stage.children.length) {
-      const sun = new THREE.DirectionalLight("#fff3dd", 3), back = new THREE.DirectionalLight("#8fb4ff", 1.6);
-      sun.position.set(3, 5, 4); back.position.set(-3, 3, -4);
-      this.stage.add(new THREE.HemisphereLight("#dfe8ff", "#5a4f58", 1.3), sun, back);
-      this.lens.position.set(0, 1.9, 4.6); this.lens.lookAt(0, 0.86, 0);
-    }
-    if (this.model?.look !== look) { this.model?.body.dispose(); this.model = { look, body: new Character(() => this.look.character(coat, own)) }; this.stage.add(this.model.body.obj); }
+    this.lit();
+    if (this.model?.look !== look) { this.model?.body.dispose(); this.model = { look, body: new Character(() => wear(this.look.character(coat, own), hat, accent)) }; this.stage.add(this.model.body.obj); }
     const level = 1 + Math.floor(t / 3) % 3, fights = Math.floor(t / 9) % 2 > 0;
     this.model.body.update({ pick: level, sword: level, bow: level, armour: level, swings: Math.floor(t / 1.5) % 256 }, 0, 0, 1.1 + Math.sin(t / 1.5) * 0.7, { fighting: fights, bag: 0.7, dashing: false }, software ? 1 / 12 : 1 / 60);
-    const power = lamplight.lampPower.value; lamplight.lampPower.value = 0;
     r.setRenderTarget(null); r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true);
-    r.render(this.stage, this.lens);
-    r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y); lamplight.lampPower.value = power;
+    this.apart(() => r.render(this.stage, this.lens));
+    r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y);
     if (to.width !== W * n) { to.width = W * n; to.height = H * n; }
     to.getContext("2d")!.drawImage(r.domElement, 0, r.domElement.height - H * n, W * n, H * n, 0, 0, W * n, H * n);
   }
