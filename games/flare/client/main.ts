@@ -147,6 +147,7 @@ room.onMessage("mine", (m: Mine) => { camp.mine = m; dirty = true; });
 const send = (o: Order | CampaignOrder) => room.send("order", o);
 const camp = new CampaignScreen({ state, view, me, watch, send, content: () => content!, plan: () => mine(), redraw: () => { dirty = true; }, clear: () => clear(), again: () => room.send("match", { lobby: true }) });
 send({ k: "sync" });
+session?.onResume(() => send({ k: "sync" }));
 
 /** A small drawing of a galaxy. */
 const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => {

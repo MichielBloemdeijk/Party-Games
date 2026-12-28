@@ -51,6 +51,8 @@ room.onMessage("cells", (m: CellsMessage) => {
   if ("all" in m) { known = { w: m.w, h: m.h, cells: Uint8Array.from(m.all) }; if (content) view.setMap(known, levelOf(), content); }
   else if (known) { m.at.forEach((i, n) => { known!.cells[i] = m.to[n]; }); view.changed(m.at); }
 });
+// Ask for the full team map again after missing tile changes.
+session.onResume(() => { known = null; });
 let peek = 0;
 /** The last knockout. When the match ends right after it, everybody gets to see it again from close by. */
 let blow: { x: number; y: number; at: number } | null = null;
