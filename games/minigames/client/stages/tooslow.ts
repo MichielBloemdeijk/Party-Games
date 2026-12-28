@@ -308,7 +308,7 @@ export class TooSlowStage extends Stage {
         const own = mine || poor === me, best = Math.max(...[...S.players.values()].map((p) => p.score)), leader = (S.players.get(poor)?.score ?? 0) >= best - 3;
         noise("smack", own ? 1.3 : 0.5 + near * 0.4); noise("ooh", 0.8); setTimeout(() => noise("roar", 0.7), 350); this.fans.cheer(1);
         setTimeout(() => { this.kick = own ? 1 : leader ? 0.6 : 0.25; F.ring(f.x, f.y, 2.6, "#fff4d8", 0.3, 0.25); F.shake(own ? 0.4 : 0.12); F.smoke(f.x, 0.9, f.y, 4, "#fff4e4", { a: f.a, cone: 0.8, speed: 6, up: 1.4, size: 0.34, life: 0.45, alpha: 0.7 }); }, TOUCH * 1000);
-        this.word(own ? `SLAP! ${signed(mine ? f.n : -this.k.content().tooslow.main.ouch)}` : "SLAP!", mine ? "#ffcf4d" : "#ff6a5a", f.x - Math.cos(f.a) * 0.6, f.y, own ? 1 : 0.85, WORD); if (mine) navigator.vibrate?.(90);
+        this.word(own ? `SLAP! ${signed(mine ? f.n : -this.k.content().tooslow.main.ouch)}` : "SLAP!", mine ? "#ffcf4d" : "#ff6a5a", f.x - Math.cos(f.a) * 0.6, f.y + 0.3, own ? 0.8 : 0.65, WORD); if (mine) navigator.vibrate?.(90);
         this.show.until = this.time + 2.6; this.tell("SLAPPED!", "#d83f4e", [f.id, "laugh", 0], poor ? [poor, "sad", 0.3] : undefined);
       }
       return true;
