@@ -15,10 +15,10 @@ T console, Esc menu.
 
 | Minigame | In one line | Buttons |
 |---|---|---|
-| **Rocket Night** (`rocket`) | There is a lit rocket on somebody's back. Touch somebody to pass it on | Dash, Launch your rocket |
+| **Rocket Night** (`rocket`) | There is a lit rocket on somebody's back. Touch somebody to pass it on, or launch yourself at them. With two people left it is a duel: both get one | Dash, Launch your rocket |
 | **The Last Bitterbal** (`bitterbal`) | The longer it lies there, the more it is worth. With two hands on one plate, both burn. The last one, in the middle, is worth twice as much | Grab, Shove |
 | **Magnets** (`magnets`) | The same pushes, different pulls. Flip next to somebody to sling them away, and wait a moment between two flips. All of that on a floor that gets smaller. The big magnet in the middle flips by itself, after a warning | Flip |
-| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. After a while they also shoot by themselves | Boo!, Dodge |
+| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. A shot scares the sheep next to it, and the one it hits, so one shout can set off half the field. After a while they also shoot by themselves | Boo!, Dodge |
 | **Airlock** (`airlock`) | The door opens again and again, and there are fewer bars every time. Hold on to one, or to somebody who does. Resting between two waves gives your grip back | Hold (keep it pressed), Kick |
 | **Fire Extinguisher Grand Prix** (`chairs`) | Race on office chairs by spraying backwards. Half of the people go the other way around, and foam blows away whoever is behind you | Spray, and let go to refill |
 | **Let Go of Me** (`chute`) | Six jumps out of a plane. The lower you open your parachute the more it is worth, too low is nothing, and you cannot open it while somebody holds you | Open, and hold somebody |
@@ -33,6 +33,8 @@ T console, Esc menu.
 | **Group Photo** (`photo`) | Get in the frame. Pose on the floor or climb on a friend. If you are in the air at the flash you get nothing | Jump, Push then Pose |
 | **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
 | **Too Slow** (`tooslow`) | Run at somebody for a high five. Or let go just before you meet so they fall over and your nose grows | Hold |
+
+**Hearts.** In Rocket Night and Armed Sheep you take a heart from somebody you hit who has more of them than you.
 
 **Rocket Night with Musical Statues.** On blue **Freeze**, release the stick or movement keys. You can still launch. When the rocket lights, steer into somebody, even while the music is off. On landing, freeze again if the blue sign returns. Green **Go** means you can run again.
 
