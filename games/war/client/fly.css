@@ -93,6 +93,8 @@ body:not(.touch) .helm-boost { width: 74px; height: 74px; font-size: 12px; } bod
   .helm-say { top: 258px; } .helm-hint { top: 258px; bottom: auto; width: 270px; } #helm:has(.helm-card:not([hidden])) .helm-hint { display: none !important; }
 }
 
+.at-door { position: absolute; z-index: 5; left: 50%; top: 84px; translate: -50% 0; margin: 0; padding: 9px 20px; border-radius: 24px; background: #0b0f26e6; border: 2px solid var(--own); font: 750 19px/1.15 var(--title); pointer-events: none; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); } .at-door[hidden] { display: none; }
+
 /* What the card is about */
 .helm-link { position: absolute; inset: 0; width: 100%; height: 100%; } .helm-link path { stroke: var(--own); stroke-width: 2; opacity: .75; }
 .helm-stamp { position: absolute; left: 50%; top: 30%; margin: 0; translate: -50% -50%; rotate: -5deg; padding: 10px 28px 12px; border: 5px solid #ffc94d; border-radius: 14px; background: #1a1230d9; color: #ffd977; font: 800 clamp(26px, 4.4vw, 54px)/1 var(--title); text-transform: uppercase; letter-spacing: .02em; text-align: center; box-shadow: 0 10px 40px #000a; animation: helm-stamp 1.5s both; } .helm-stamp[hidden] { display: none; }

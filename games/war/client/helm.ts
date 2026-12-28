@@ -19,7 +19,7 @@ import type { WarView } from "./view.ts";
 
 /** What the page knows and does for whoever flies. */
 export interface Page { view: WarView; send(o: Order): void; seen(): Seen | null; front(): Front | null; mine(): Mine; me: string; side(): number; rules(): Campaign; choosing(): boolean; color(id: string): string; skin(id: string): SkinDef; colors(): string[]; visit(at: string): void; left(): void; calm(): boolean }
-interface Other { waved: number; rider: Rider; list: { t: number; p: Pose }[]; does: number; seen: number }
+interface Other { /** They are at your home now. */ door?: boolean; waved: number; rider: Rider; list: { t: number; p: Pose }[]; does: number; seen: number }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const LATE = 160;
 
@@ -70,7 +70,7 @@ export class Helm {
     $("labels").after(this.shouts.root);
     this.card.addEventListener("pointerenter", () => { this.held = 1e12; }); this.card.addEventListener("pointerleave", () => { this.held = performance.now() + 400; }); this.card.addEventListener("pointerdown", () => { this.held = Math.max(this.held, performance.now() + FLIGHT.calm * 1000); });
     this.root.append(this.link as unknown as HTMLElement, this.edge, this.stamp, this.toast, this.count, this.card, this.hint, el("div", { className: "helm-right" }, this.turnButton, el("div", { className: "helm-fun" }, small("Honk", "honk", () => this.honk(), "E"), small("Wave", "wave", () => this.wave(), "Q")), this.boostButton), this.base);
-    $("hud").before(this.pad); $("hud").append(this.root);
+    $("hud").before(this.pad); $("hud").append(this.root, this.bell);
     this.listen();
   }
 
@@ -155,7 +155,7 @@ export class Helm {
   start(): void {
     if (this.on) return;
     const { view, me } = this.page, side = this.page.side(), home = view.spot(-1 - Math.max(0, side)), out = Math.atan2(-home.x, -home.z);
-    this.on = true; this.said = 0; this.at = null; this.cardKey = ""; this.carry = -1; this.dust = 0; this.still = 0;
+    this.dock = -1; this.on = true; this.said = 0; this.at = null; this.cardKey = ""; this.carry = -1; this.dust = 0; this.still = 0;
     this.pilot.place(home.x + Math.sin(out) * 5, home.y + 2.4, home.z + Math.cos(out) * 5, out + 0.6); this.pilot.speed = 13; this.pilot.v.set(Math.sin(out), 0, Math.cos(out)).multiplyScalar(13);
     const s = this.page.seen(); if (s) this.lay(s.war.chapter * 31 + s.war.turn);
     this.crew.rider(me, this.page.color(me), this.page.skin(me)).path = [];
@@ -166,12 +166,24 @@ export class Helm {
     if (seen < 3) { this.hint.replaceChildren(...(touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, "or use W A S D. Shift boosts, E honks, Q waves")])); this.hint.hidden = false;  }
   }
   /** Back to the map. */
-  stop(): void {
+  stop(keep = false): void {
     if (!this.on) return;
     this.on = false; this.page.send({ k: "helm", at: null });
-    this.page.view.hand(null, 1); this.crew.drop(this.page.me); this.engine.set(false, 0, false); this.keys.clear(); this.stick = null; this.button = false;
+    this.page.view.hand(null, 1); if (!keep) this.crew.drop(this.page.me); this.engine.set(false, 0, false); this.keys.clear(); this.stick = null; this.button = false;
     document.body.classList.remove("helm"); this.pad.hidden = this.root.hidden = this.base.hidden = true; this.card.hidden = true; this.lines.visible = this.halo.visible = false;
     this.page.left();
+  }
+  /** The home where your rocket holds on to the rim, while you go inside. */
+  get parked(): boolean { return this.dock >= 0; }
+  private dock = -1;
+  park(side: number): void { if (side < 0 && this.dock >= 0 && !this.on) this.crew.drop(this.page.me); this.dock = side; }
+  private moor(dt: number): void {
+    const r = this.crew.all.get(this.page.me); if (!r) return;
+    // On the side that the camera sees when it comes to the door.
+    const o = this.page.view.spot(-1 - this.dock, this.a), x = Math.sin(1.75), z = Math.cos(1.75), rim = 3.0, k = 1 - Math.exp(-dt * 4.2);
+    this.b.set(o.x + x * rim, o.y + 0.35, o.z + z * rim); r.speed = r.p.distanceTo(this.b) * 3; r.boost = false; r.turn = 0;
+    // In a curve from above, and it ends with its nose to the ship.
+    this.b.y += Math.min(2, r.p.distanceTo(this.b) * 0.25); r.p.lerp(this.b, k); this.qa.setFromEuler(this.e.set(0, Math.atan2(-x, -z), 0, "YXZ")); r.q.slerp(this.qa, k * 0.8);
   }
   say(text: string, ms = 3600): void { this.toast.textContent = text; this.toast.hidden = false; this.said = performance.now() + ms; this.toast.style.animation = "none"; void this.toast.offsetWidth; this.toast.style.animation = ""; }
 
@@ -187,6 +199,9 @@ export class Helm {
       o.list.push({ t: now, p }); if (o.list.length > 8) o.list.shift(); o.seen = now;
       const fresh = p.does & ~o.does; o.does = p.does;
       const far = this.on ? o.rider.p.distanceTo(this.pilot.p) : 60, loud = this.page.calm() ? 0 : clamp(1.1 - far / 60, 0, 1);
+      // Somebody who comes right up to your home stands at your door.
+      const mine = this.page.view.spot(-1 - Math.max(0, this.page.side()), this.a), by = Math.hypot(p.x - mine.x, p.z - mine.z);
+      if (by < 11 && !o.door) { o.door = true; this.call(id); } else if (by > 22) o.door = false;
       if (fresh & DOES.honk) this.loud(id, o.rider.p, 0.45 * loud);
       if (fresh & DOES.wave) { o.rider.wave = 2.2; o.waved = now; this.shout(id, "wave"); if (this.on) this.five(); }
       if (fresh & DOES.roll) helmTone("roll", 0.35 * loud);
@@ -194,6 +209,9 @@ export class Helm {
     const here = new Set([...flyers(all)].map(([i]) => ids[i]));
     for (const id of [...this.others.keys()]) if (!here.has(id)) { this.others.delete(id); this.crew.drop(id); }
   }
+  /** For whoever is on the map or at the helm. Aboard, the ship tells it. */
+  private call(id: string): void { const text = `${this.page.seen()?.people[id]?.name ?? "Somebody"} is at your door`; helmTone("open", 0.45); this.shout(id, "wave"); if (this.on) { this.say(text); return; } this.bell.textContent = text; this.bell.style.setProperty("--own", this.page.color(id)); this.bell.hidden = false; clearTimeout(this.rung); this.rung = window.setTimeout(() => { this.bell.hidden = true; }, 4200); }
+  private bell = el("p", { className: "at-door", hidden: true }); private rung = 0;
   private qa = new THREE.Quaternion(); private e = new THREE.Euler();
   private moveOthers(dt: number): void {
     const now = performance.now() - LATE;
@@ -254,6 +272,7 @@ export class Helm {
       if (this.said && performance.now() > this.said) { this.toast.hidden = true; this.said = 0; }
       this.show();
     } else this.finds.update(dt, T, null);
+    if (!this.on && this.dock >= 0) this.moor(dt);
     this.crew.update(dt, T); this.shouts.update(dt, (id) => this.whereIs(id));
   }
   private streak = 0; private quiet = 9;

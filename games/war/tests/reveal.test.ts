@@ -49,7 +49,7 @@ it("never says that somebody takes a planet when the map says something else", (
   expect(said).toBeGreaterThan(20);
 });
 
-test("the camera goes to at most three planets, with yours and the last one among them", () => {
+it("the camera goes to at most three planets, with yours and the last one among them", () => {
   const step = (planet: number, more: Partial<Step> = {}): Step => ({ planet, to: 0, from: 1, kept: false, mine: false, by: [{ id: "bob", place: 1 }], ...more });
   const tour = tourOf([step(0), step(1, { kept: true }), step(2), step(3, { mine: true, kept: true }), step(4)]);
   expect(tour[0].all?.map((s) => s.planet)).toHaveLength(2);

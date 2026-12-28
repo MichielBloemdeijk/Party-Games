@@ -35,13 +35,15 @@ export class Flight {
     w.round.gate = { come: (now, game) => { if (game) this.play(now); else this.come = now; }, go: (now, game) => { if (game) this.over(now); else this.back(now); } };
     for (const id of ["game", "hud"]) $(id).addEventListener("pointerdown", () => { this.due = 0; });
   }
-  /** To your ship, or to the planet of somebody. */
+  /** To your ship, to the planet of somebody, or with "ship:" in front of it to the ship of somebody. */
   board(at = ""): void {
     const s = this.w.seen(); if (!s) return;
     this.w.tone("select"); this.stay.hidden = true; this.auto = false;
-    this.away(true); this.mark = null; this.gate.air = "#7f97c9"; this.leaving = 0.24; this.to = at; this.dive = -1; this.come = null; this.way = at ? "cloud" : "door";
-    const k = at && at !== this.w.me ? s.war.sides.findIndex((x) => x.people.includes(at)) : this.w.side();
-    if (this.helm.on) this.helm.stop();
+    this.away(true); this.mark = null; this.gate.air = "#7f97c9"; this.leaving = 0.24; this.to = at; this.dive = -1; this.come = null; const ship = at.startsWith("ship:"), who = ship ? at.slice(5) : at; this.way = at && !ship ? "cloud" : "door";
+    const k = who && who !== this.w.me ? s.war.sides.findIndex((x) => x.people.includes(who)) : this.w.side();
+    // Your rocket flies to the rim and holds on there, until the door is open.
+    const from = this.helm.on; if (from) this.helm.stop(true);
+    if (from && this.way === "door") { this.leaving = 1.05; this.helm.park(k); }
     this.turn = 0; this.look(k, 0); this.w.view.hand(this.pose, 0.95);
   }
   /** Into a game: down through the clouds of the planet that everybody plays for, and there it is. */
@@ -115,7 +117,7 @@ export class Flight {
     if (s.homes && may) round.prepare(SHIP);
     if (this.leaving >= 0 && (this.leaving -= dt) < 0) { if (may && !this.helm.on) { round.at = this.to; round.visiting = SHIP; } else this.away(false); }
     if (this.gate.busy) { const h = this.a; if (this.mark !== null) { if (this.mark >= 0) this.w.view.spot(this.mark, h); else h.set(0, 0, 0); } else if (this.way === "door") { this.w.view.spot(-1 - this.seat, h); h.y += 0.1; } else if (!this.w.view.isleOf(this.seat, h)) this.w.view.spot(-1 - this.seat, h); this.w.view.project(h); if (h.z < 1) { this.gate.x0 = Math.min(1, Math.max(0, h.x / innerWidth)); this.gate.y0 = Math.min(1, Math.max(0, h.y / innerHeight)); } }
-    this.gate.update(dt);
+    this.gate.update(dt); if (this.helm.parked && this.leaving < 0 && (round.covers || !round.visiting) && !this.gate.busy) this.helm.park(-1);
     if (round.visiting) {
       this.aboard = true; this.due = 0;
       // The page is ready and the camera is there: in we go.
@@ -126,7 +128,7 @@ export class Flight {
     if (!round.visiting) { document.body.classList.remove("inside"); if (this.leaving < 0 && !this.gate.busy) this.away(false); }
     if (!this.stay.hidden && performance.now() > this.offered) this.stay.hidden = true;
     const going = (!!round.visiting || this.leaving >= 0) && !round.covers && !round.guest?.classList.contains("in");
-    if (this.going.hidden === going) { this.going.hidden = !going; this.going.textContent = this.to && this.to !== me ? `To ${s.people[this.to]?.name ?? "a friend"}` : this.to ? "To your planet" : "Going aboard"; }
+    if (this.going.hidden === going) { this.going.hidden = !going; const ship = this.to.startsWith("ship:"), id = ship ? this.to.slice(5) : this.to, name = s.people[id]?.name ?? "a friend"; this.going.textContent = ship ? `To the ship of ${name}` : id && id !== me ? `To the planet of ${name}` : id ? "To your planet" : "Going aboard"; }
     this.tell(); this.buttons(s, may, clock);
   }
   private buttons(s: Seen, may: boolean, clock: number): void {
