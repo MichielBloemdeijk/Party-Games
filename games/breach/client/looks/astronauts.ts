@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { ball, block as cut, box, can, cone, dome, glow, hoop, join, many, mesh, moves, slab, some, type Lit, type Look, type Rig } from "./shapes.ts";
+import { ball, block as cut, box, can, cone, dome, glow, hoop, keg, join, many, mesh, moves, slab, some, type Lit, type Look, type Rig } from "./shapes.ts";
 
 const chunk = new THREE.IcosahedronGeometry(1, 0), prism = new THREE.CylinderGeometry(0.8, 1, 1, 6), tip = new THREE.ConeGeometry(0.8, 1, 6);
 const crystal = join([prism, "#ffffff", [0, 0.3, 0], [0.12, 0.6, 0.12]], [tip, "#ffffff", [0, 0.7, 0], [0.12, 0.2, 0.12]]);
@@ -78,6 +78,7 @@ export const astronauts: Look = {
   cut: { sharp: 0.7, ledge: 0.05, layers: 0.55, rough: 0.9, worn: "#c9c2ff" },
   ore: { iron: [0.5, 0.9], gem: [0.4, 1], wood: [0, 0], chest: [0, 0], stone: [0.45, 0.25] },
   shapes: {
+    keg: () => many(keg),
     pipes: () => many((g) => { mesh(g, pipe, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.4, metalness: 0.5 }); }),
     gears: () => many((g) => { mesh(g, gear, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.35, metalness: 0.6 }); }),
     ice: () => many((g) => { mesh(g, chunk, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }); mesh(g, chunk, "#ffffff", [0.7, -0.3, 0.5], [0.5, 0.5, 0.5], { roughness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }); }),
@@ -100,8 +101,9 @@ export const astronauts: Look = {
       put("crystals", shade(color), x, high * 0.86, y, 1, 0.95, 1, 0, r(1) * 6);
       for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.34); put("crystals", shade(color), a, high * 0.36, b, 0.75, 0.7, 0.75, n === 1 ? 1.1 : n === 3 ? -1.1 : 0, 0, n === 0 ? -1.1 : n === 2 ? 1.1 : 0); }
     } else if (kind === "chest") put("crates", shade("#ffffff", 1), x, high * 0.42, y, 1, 1, 1, 0, (r(1) - 0.5) * 0.4, 0);
+    else if (kind === "keg") put("keg", shade("#ffffff", 1), x, 0.02, y, 1.02, 1.02, 1.02, 0, some(i) * 6);
   },
-  shine: { gem: { color: "", r: 3, power: 1.1, flicker: 0.1 }, iron: { color: "", r: 2, power: 0.55, flicker: 0.12 }, chest: { color: "#ffb060", r: 1.6, power: 0.4 }, stone: { color: "", r: 1.2, power: 0.2 } },
+  shine: { keg: { color: "#ff5a30", r: 2.1, power: 0.55, flicker: 0.12 }, gem: { color: "", r: 3, power: 1.1, flicker: 0.1 }, iron: { color: "", r: 2, power: 0.55, flicker: 0.12 }, chest: { color: "#ffb060", r: 1.6, power: 0.4 }, stone: { color: "", r: 1.2, power: 0.2 } },
   character,
   furnish(what, g, color, i) {
     const steel = "#c9d1dd", dark = "#3b3f4c";

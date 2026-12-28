@@ -54,25 +54,34 @@ export class Rock {
     patch(m, {
       key: "rock", uniforms: { noise: noiseUniform, time: clock, rockWorn: this.look.worn, rockLayers: this.look.layers, rockRough: this.look.rough },
       attributes: "attribute vec3 tint; attribute vec4 more;",
-      head: "varying vec3 vTint; varying vec4 vMore; uniform sampler2D noise; uniform vec3 rockWorn; uniform float rockLayers, rockRough, time; float rockH, rockOre; vec3 rockGlow;",
+      head: `varying vec3 vTint; varying vec4 vMore; uniform sampler2D noise; uniform vec3 rockWorn; uniform float rockLayers, rockRough, time; float rockH, rockOre; vec2 rockLean; vec3 rockGlow;
+        vec2 hash2(vec2 p) { vec3 a = fract(p.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
+        /** Broken stone: how far it is to the gap, which way this piece leans, and a number of its own. */
+        vec4 pieces(vec2 p) { vec2 g = floor(p), f = p - g, to = vec2(0.), id = vec2(0.); float a = 9., b = 9.;
+          for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), h = hash2(g + o), d = o + .15 + h * .7 - f; float l = dot(d, d); if (l < a) { b = a; a = l; to = d; id = h; } else if (l < b) b = l; }
+          return vec4(sqrt(b) - sqrt(a), id.x - .5 - to.x * .55, id.y - .5 - to.y * .55, fract(id.x * 7.3 + id.y * 3.1)); }`,
       vertex: "vTint = tint; vMore = more;",
-      color: `vec3 up_ = abs(vUp); vec2 q = up_.y > .6 ? vAt.xz : up_.x > up_.z ? vAt.zy + 7. : vAt.xy + 3.; vec4 n = texture2D(noise, q * .11), m = texture2D(noise, q * .37 + n.rg * .08), k = texture2D(noise, q * 1.3);
-        vec3 c = diffuseColor.rgb; float side = 1. - smoothstep(.5, .85, up_.y);
-        // Layers that the mountain is made of, thick and thin, a little bent.
-        float line = vAt.y * 5.2 + n.g * 1.6 + vAt.x * .06 + vAt.z * .05, layer = floor(line), f = fract(line); float shade_ = fract(sin(layer * 91.7) * 437.5);
-        c *= mix(1., .74 + .5 * shade_, side * rockLayers); c *= 1. - side * rockLayers * .45 * smoothstep(.16, .02, min(f, 1. - f));
-        c *= .74 + .5 * n.r; c *= .84 + .32 * m.b;
-        // Cracks: thin dark lines, more of them where somebody is hitting.
-        float crack = smoothstep(.05 + vMore.z * .09, .0, abs(m.r - .5)) * smoothstep(.42 - vMore.z * .42, .6, n.g + .08), small_ = smoothstep(.035 + vMore.z * .12, .0, abs(k.g - .5)) * (.25 + vMore.z * .7);
-        c *= 1. - .62 * rockRough * max(crack, small_ * .5);
-        // Edges are lighter, because they break and dust lies on them.
-        float worn = smoothstep(.25, .9, vMore.y) * smoothstep(.3, .62, m.g + .12); c = mix(c, c * 1.35 + rockWorn * .1, worn * (1. - .9 * vMore.x));
-        // What is in it runs through it in veins and spots.
-        float vein = smoothstep(.13, .02, abs(texture2D(noise, q * .23 + .4).r - .5)), spots = smoothstep(.56, .68, k.r + (m.g - .5) * .5); rockOre = clamp(max(vein, spots * .85) * step(.02, vMore.x) * (.35 + vMore.x), 0., 1.);
-        c = mix(c, vTint * (.75 + .5 * k.b), rockOre * .9); rockGlow = vTint * rockOre * vMore.w * (.8 + .2 * sin(time * 1.7 + vAt.x + vAt.z * 1.3));
-        rockH = (m.r * .05 + k.b * .022 - crack * .04 + rockOre * .03) * rockRough; diffuseColor.rgb = c;`,
-      rough: "roughnessFactor = mix(roughnessFactor, .34, rockOre);",
-      normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(rockH), dFdy(rockH)); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
+      color: `vec3 up_ = abs(vUp); bool top_ = up_.y > .6; vec2 q = top_ ? vAt.xz : up_.x > up_.z ? vAt.zy + 7. : vAt.xy + 3.; vec4 n = texture2D(noise, q * .11), m = texture2D(noise, q * .37 + n.rg * .08);
+        vec3 c = diffuseColor.rgb; float side = 1. - smoothstep(.5, .85, up_.y); vec2 bend = (m.rg - .5) * .5;
+        // From above it is broken stone: big pieces with small ones between them. From the side it is laid down in layers, with a joint here and there.
+        float line = vAt.y * 4.4 + n.g * 1.5 + vAt.x * .06 + vAt.z * .05, layer = floor(line), f = fract(line), shade_ = fract(sin(layer * 91.7) * 437.5), along = q.x * (.9 + shade_) + shade_ * 9., joint = fract(along), gap_ = min(min(f, 1. - f) * 1.1, min(joint, 1. - joint) * 1.6);
+        vec4 big = pieces(q * vec2(1.05, 1.2) + bend), few = pieces(q * 2.5 + bend * 1.4 + 5.);
+        float gap = smoothstep(.0, .13, big.x), fine = smoothstep(.0, .12, few.x), wall_ = smoothstep(.0, .12, gap_), one = fract(shade_ * 5. + floor(along) * .37);
+        float rough_ = rockRough * mix(.55, 1., rockLayers), some_ = smoothstep(.38, .6, n.b);
+        c *= mix(.8 + .42 * big.w + (few.w - .5) * .22 * some_, .72 + .5 * mix(one, shade_, .5), side);
+        c *= mix(1., mix(mix(.34, 1., gap) * mix(1., mix(.62, 1., fine), some_), mix(.42, 1., wall_), side), rough_);
+        c *= .8 + .4 * n.r; c = mix(c, c * vec3(1.12, .98, .86), smoothstep(.45, .7, n.a) * .6);
+        // Where somebody is hitting it, it splits.
+        float split = smoothstep(.02 + vMore.z * .1, .0, abs(m.r - .5)) * step(.04, vMore.z) * min(1., .35 + vMore.z); c *= 1. - .85 * split;
+        // Edges are lighter, because they break and catch the light.
+        float worn = smoothstep(.2, .85, vMore.y) * smoothstep(.22, .5, m.g + .1); c = mix(c, c * 1.55 + rockWorn * .05, worn * (1. - .8 * vMore.x));
+        // What is in it sticks out as lumps between the stone.
+        vec4 lump = side > .5 ? pieces(q * 2.1 + bend + 9.) : few; float in_ = step(lump.w, vMore.x * 1.15) * smoothstep(.05, .5, vMore.x); rockOre = in_ * smoothstep(.02, .12, lump.x);
+        c = mix(c * (1. - .35 * in_), vTint * (.7 + .55 * lump.w + .25 * m.b), rockOre); rockGlow = vTint * rockOre * vMore.w * (.75 + .25 * sin(time * 1.7 + lump.w * 20.));
+        rockLean = (top_ ? big.yz * .5 * gap + few.yz * .3 * some_ : vec2(0.)) * rough_ + lump.yz * .8 * rockOre;
+        rockH = (m.r * .035 + (gap * .05 + fine * .02 * some_) * (1. - side) + wall_ * .05 * side - split * .05 + rockOre * .05) * rough_; diffuseColor.rgb = c;`,
+      rough: "roughnessFactor = mix(roughnessFactor - .06 * rockRough, .3, rockOre);",
+      normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); normal = normalize(normal + (viewMatrix * vec4(rockLean.x, 0., rockLean.y, 0.)).xyz); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(rockH), dFdy(rockH)); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
       light: "totalEmissiveRadiance += rockGlow;",
     });
   }
@@ -173,10 +182,10 @@ export class Rock {
     g.setIndex(index); g.computeBoundingSphere();
   }
   private paint(ix: number, iz: number, x: number, z: number, ny: number, y: number): void {
-    const X = Math.max(0, Math.min(this.w - 1, Math.floor(ix))), Z = Math.max(0, Math.min(this.h - 1, Math.floor(iz))), i = Z * this.w + X, s = this.stones[i];
+    const X = Math.max(0, Math.min(this.w - 1, Math.floor(ix + (noise(x * 1.9, z * 1.9) - 0.5) * 0.7))), Z = Math.max(0, Math.min(this.h - 1, Math.floor(iz + (noise(x * 1.9 + 31, z * 1.9) - 0.5) * 0.7))), i = Z * this.w + X, s = this.stones[i];
     // Smooth between the blocks, so that the dark comes slowly.
     const u = x - 0.5, v = z - 0.5, a = Math.floor(u), b = Math.floor(v), deep = mix(mix(this.cell(this.deep, a, b, 1), this.cell(this.deep, a + 1, b, 1), u - a), mix(this.cell(this.deep, a, b + 1, 1), this.cell(this.deep, a + 1, b + 1, 1), u - a), v - b);
-    const dark = mix(1, 0.3, Math.min(1, deep * 1.5)) * (0.86 + 0.28 * some(i * 1.7)), top = ny > 0.35 && ny < 0.92 && y > 0.3 ? 1 - Math.abs(ny - 0.68) * 2.6 : 0, hurt = this.left[i] > 0 ? (1 - (this.left[i] - 0.66) / 0.34) : 0;
+    const dark = mix(1, 0.42, Math.min(1, deep * 1.4)) * (0.86 + 0.28 * some(i * 1.7)), top = ny > 0.35 && ny < 0.92 && y > 0.3 ? 1 - Math.abs(ny - 0.68) * 2.6 : 0, hurt = this.left[i] > 0 ? (1 - (this.left[i] - 0.66) / 0.34) : 0;
     this.color.push(s.color.r * dark, s.color.g * dark, s.color.b * dark); this.tint.push(s.tint.r, s.tint.g, s.tint.b); this.more.push(s.ore, Math.max(0, top), Math.max(0, hurt), s.glow);
   }
   dispose(): void { for (const c of this.chunks) c.mesh.geometry.dispose(); this.obj.removeFromParent(); }

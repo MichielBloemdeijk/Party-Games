@@ -4,6 +4,12 @@ import type { SkinId } from "../spec.ts";
 /** Notes as [start, pitch from, pitch to, how fast it dies out, level], and an optional burst of noise. */
 interface Tone { length: number; notes: [number, number, number, number, number][]; noise?: [level: number, decay: number] }
 const DWARVES = {
+  strike: { length: 0.2, notes: [[0, 1500, 1420, 0.028, 0.22], [0, 2300, 2240, 0.018, 0.14], [0, 190, 80, 0.03, 0.45]], noise: [0.4, 0.014] },
+  fuse: { length: 0.9, notes: [[0, 1900, 3200, 0.5, 0.05]], noise: [0.32, 0.6] },
+  bank: { length: 0.55, notes: [[0, 1050, 1050, 0.05, 0.25], [0.07, 1320, 1320, 0.05, 0.25], [0.14, 1570, 1570, 0.06, 0.25], [0.21, 2100, 2100, 0.12, 0.25]], noise: [0.12, 0.02] },
+  full: { length: 0.4, notes: [[0, 330, 300, 0.07, 0.4], [0.13, 262, 240, 0.1, 0.4]] },
+  rumble: { length: 1.1, notes: [[0, 58, 40, 0.4, 0.9]], noise: [0.55, 0.35] },
+  horn: { length: 2.4, notes: [[0, 174, 196, 0.8, 0.55], [0, 262, 294, 0.8, 0.35], [0, 349, 392, 0.7, 0.22], [0.75, 262, 262, 0.9, 0.5], [0.75, 392, 392, 0.9, 0.3], [0.75, 524, 524, 0.8, 0.2]] },
   cheer: { length: 0.48, notes: [[0, 390, 523, 0.07, 0.31], [0.1, 520, 784, 0.1, 0.26]] },
   boo: { length: 0.56, notes: [[0, 640, 185, 0.13, 0.35], [0.05, 490, 130, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },
@@ -32,6 +38,12 @@ const DWARVES = {
 export type ToneName = keyof typeof DWARVES;
 /** Snow that crunches, ice that cracks, and penguins that honk. */
 const PENGUINS: Record<ToneName, Tone> = {
+  strike: { length: 0.22, notes: [[0, 2100, 1980, 0.03, 0.22], [0, 3150, 3000, 0.02, 0.12]], noise: [0.7, 0.02] },
+  fuse: { length: 0.9, notes: [[0, 2100, 3600, 0.5, 0.05]], noise: [0.32, 0.6] },
+  bank: { length: 0.55, notes: [[0, 1175, 1175, 0.05, 0.25], [0.07, 1480, 1480, 0.05, 0.25], [0.14, 1760, 1760, 0.06, 0.25], [0.21, 2350, 2350, 0.12, 0.25]] },
+  full: { length: 0.42, notes: [[0, 520, 620, 0.06, 0.4], [0.14, 470, 330, 0.1, 0.4]] },
+  rumble: { length: 1.1, notes: [[0, 72, 46, 0.4, 0.8], [0.1, 1500, 300, 0.04, 0.25]], noise: [0.5, 0.35] },
+  horn: { length: 2.2, notes: [[0, 440, 494, 0.3, 0.4], [0, 660, 740, 0.3, 0.2], [0.4, 440, 494, 0.3, 0.4], [0.4, 660, 740, 0.3, 0.2], [0.8, 587, 587, 0.9, 0.45], [0.8, 880, 880, 0.9, 0.22]] },
   cheer: { length: 0.48, notes: [[0, 476, 638, 0.07, 0.31], [0.1, 634, 956, 0.1, 0.26]] },
   boo: { length: 0.56, notes: [[0, 781, 226, 0.13, 0.35], [0.05, 598, 159, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },
@@ -61,6 +73,12 @@ const PENGUINS: Record<ToneName, Tone> = {
 };
 /** Drills, lasers and sirens. */
 const ASTRONAUTS: Record<ToneName, Tone> = {
+  strike: { length: 0.2, notes: [[0, 180, 240, 0.05, 0.4], [0, 1700, 1300, 0.03, 0.2]], noise: [0.35, 0.02] },
+  fuse: { length: 0.9, notes: [[0, 300, 2400, 0.6, 0.3], [0, 450, 3600, 0.6, 0.12]], noise: [0.12, 0.5] },
+  bank: { length: 0.55, notes: [[0, 880, 880, 0.04, 0.25], [0.06, 1175, 1175, 0.04, 0.25], [0.12, 1760, 1760, 0.04, 0.25], [0.18, 2350, 2350, 0.14, 0.25]] },
+  full: { length: 0.4, notes: [[0, 440, 440, 0.05, 0.35], [0.12, 349, 349, 0.1, 0.35]] },
+  rumble: { length: 1.1, notes: [[0, 50, 68, 0.4, 0.9]], noise: [0.4, 0.35] },
+  horn: { length: 2.4, notes: [[0, 392, 784, 0.45, 0.4], [0.45, 392, 784, 0.45, 0.4], [0.9, 523, 1046, 0.7, 0.45], [0.9, 784, 1568, 0.6, 0.2]] },
   cheer: { length: 0.48, notes: [[0, 332, 445, 0.07, 0.31], [0.1, 442, 666, 0.1, 0.26]] },
   boo: { length: 0.56, notes: [[0, 544, 157, 0.13, 0.35], [0.05, 416, 110, 0.15, 0.18]] },
   swing: { length: 0.12, notes: [], noise: [0.12, 0.03] },

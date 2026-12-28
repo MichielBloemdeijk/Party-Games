@@ -1,0 +1,95 @@
+import { TEAM_COLORS, colorOf } from "../../../core/client/character.ts";
+import { BLOCKS, CELL, teamOf } from "../cave.ts";
+import type { BreachState, Fx } from "../schema.ts";
+import type { Content } from "../spec.ts";
+import { SKINS, skinOf } from "./skins.ts";
+import { tone } from "./sounds.ts";
+import type { BreachView, Known } from "./view.ts";
+
+export interface Scene { view: BreachView; state: BreachState; content: Content; known: Known; me: string }
+/** What a strike on this does: how many sparks, their colour, and how hard it feels. */
+const HARD: Record<string, { sparks: number; color: string; hard: number }> = {
+  dirt: { sparks: 2, color: "#ffd9a0", hard: 0.5 }, stone: { sparks: 7, color: "#fff0c8", hard: 0.8 }, wood: { sparks: 0, color: "#ffffff", hard: 0.6 },
+  iron: { sparks: 10, color: "#ffb35a", hard: 0.9 }, gem: { sparks: 8, color: "#b8fff0", hard: 0.9 }, chest: { sparks: 4, color: "#ffe08a", hard: 0.8 },
+};
+
+/** Everything you see, hear and feel when something happens. What it says on the screen is in hud.ts. */
+export function impact(f: Fx, { view, state, content, known, me }: Scene): void {
+  const { fx, rubble } = view, C = SKINS[skinOf(content)].colors, self = state.players.get(me);
+  const x = "i" in f ? f.i % known.w + 0.5 : "x" in f ? f.x : 0, y = "i" in f ? Math.floor(f.i / known.w) + 0.5 : "y" in f ? f.y : 0;
+  const near = self ? Math.max(0, 1 - Math.hypot(self.x - x, self.y - y) / 18) : 0, close = near > 0.25;
+  const colorAt = (c: number) => (teamOf(c) ? TEAM_COLORS[teamOf(c)] : c === CELL.DIRT ? content.levels[state.level]?.rockColor ?? "#8a5c33" : content.blocks[BLOCKS[c] ?? ""]?.blockColor ?? "#8a5c33");
+  /** Who struck here: whoever stands closest. Chips fly back at them. */
+  const striker = () => { let id = "", best = 2.1, a = Math.random() * 6.28; for (const [k, p] of state.players) { const d = Math.hypot(p.x - x, p.y - y); if (p.alive && p.inGame && d < best) { best = d; id = k; a = Math.atan2(p.y - y, p.x - x); } } return { id, a }; };
+
+  switch (f.k) {
+    case "chip": case "gone": {
+      const broke = f.k === "gone", c = broke ? f.was : known.cells[f.i], kind = BLOCKS[c] ?? "dirt", H = HARD[kind] ?? HARD.stone, by = striker(), mine = by.id === me, color = colorAt(c);
+      if (!broke) view.chip(f.i, f.left);
+      if (!close) break;
+      // Where the pick lands: on the side of the one who swings.
+      const px = x + Math.cos(by.a) * 0.42, py = y + Math.sin(by.a) * 0.42, up = 0.62;
+      if (H.sparks) fx.sparks(px, up, py, broke ? H.sparks + 4 : H.sparks, H.color, { a: by.a, cone: 2.4, speed: 5, up: 4, size: 0.045, life: 0.4 });
+      fx.star(px, up + 0.1, py, broke ? 0.95 : 0.6, H.color, 0.11);
+      view.light(px, py, broke ? 3.4 : 2.5, H.color, broke ? 2.6 : 1.7, 0.13);
+      rubble.throw(px, up, py, broke ? 9 : 2, c === CELL.WOOD ? "#a8703c" : c >= 16 ? color : content.levels[state.level]?.rockColor ?? color, { a: by.a, cone: broke ? 4.5 : 2, speed: broke ? 3.2 : 2.4, up: broke ? 5 : 3.6, size: broke ? 0.21 : 0.11, life: broke ? 3.6 : 1.8, spread: broke ? 0.42 : 0.12 });
+      fx.dust(x, y, broke ? 5 : 1, { color: C.dust, y: 0.35, alpha: broke ? 0.42 : 0.26, size: broke ? 0.62 : 0.35, life: broke ? 0.9 : 0.5 });
+      if (kind !== "dirt" && c < 16) { fx.burst(px, up, py, broke ? 9 : 3, color, { a: by.a, cone: 3, speed: 3.4, up: 5, size: broke ? 0.15 : 0.09, life: 0.7, glow: kind === "gem" ? 1.9 : 1.1 }); if (broke && kind === "gem") { fx.ring(x, y, 1.5, color, 0.4, 0.4, 1.4); view.light(x, y, 5, color, 3.2, 0.5); tone("loot", 0.5 * near); } }
+      if (mine) { view.kick(-Math.cos(by.a), -Math.sin(by.a), (broke ? 0.11 : 0.055) * H.hard); view.feel.hit(broke ? 0.045 * H.hard : 0.022 * H.hard); if (broke) fx.shake(0.12 * H.hard); }
+      tone(broke ? "gone" : H.sparks > 5 ? "strike" : "dig", (mine ? 0.62 : 0.34) * near);
+      break;
+    }
+    case "fuse": view.fuse(f.i, content.world.main.kegFuse); tone("fuse", Math.max(0.15, near)); break;
+    case "sack": fx.star(x, 0.5, y, 1.2, "#c8fff4", 0.2); fx.ring(x, y, 0.9, "#5cf2d6", 0.3); tone("loot", (f.id === me ? 0.7 : 0.25) * near); break;
+    case "bank": { const p = state.players.get(f.id); if (f.id === me) tone("bank", 0.6); if (p) { const col = TEAM_COLORS[p.team]; fx.ring(p.x, p.y, 1.6, col, 0.45, 0.06, 1.4); view.light(p.x, p.y, 4, "#ffd58a", 1.6, 0.4); } break; }
+    case "full": if (f.id === me) tone("full", 0.5); break;
+    case "built": fx.dust(x, y, 9, { color: C.dust, alpha: 0.55, size: 0.6, speed: 2.4 }); fx.ring(x, y, 1, "#ffffff", 0.3); rubble.throw(x, 0.4, y, 4, "#a8703c", { speed: 2.4, up: 3, size: 0.1, life: 1.4 }); tone("built", 0.75 * near); break;
+    case "bought": {
+      const p = state.players.get(f.id);
+      if (p && close) { const col = ["#cdd5e6", "#cdd5e6", "#ffb066", "#5cf2d6"][f.level] ?? "#ffc94d"; fx.sparks(p.x, 0.9, p.y, 26, "#ffb04a", { speed: 4, up: 6.5, life: 0.8 }); fx.star(p.x, 1, p.y, 2, col, 0.22); fx.ring(p.x, p.y, 1.7, col, 0.5); view.light(p.x, p.y, 7, "#ffa040", 3.4, 0.55); if (f.id === me) { view.punch(0.35); view.feel.hit(0.05); } }
+      tone("bought", f.id === me ? 0.75 : 0.25); break;
+    }
+    case "hit": {
+      const by = state.players.get(f.by), a = by ? Math.atan2(y - by.y, x - by.x) : 0, mine = f.id === me || f.by === me;
+      view.hit(f.id); if (!close) break;
+      fx.star(x - Math.cos(a) * 0.2, 0.8, y - Math.sin(a) * 0.2, 1.5, "#fff1c0", 0.13); fx.burst(x, 0.7, y, 10, "#ff5a4a", { a, cone: 1.6, speed: 6, up: 4, size: 0.13, glow: 1.3 }); fx.sparks(x, 0.8, y, 7, "#ffe9b0", { a, cone: 1.4, speed: 7, up: 3, life: 0.3 });
+      view.light(x, y, 4, "#ffcf8a", 3, 0.16);
+      if (mine) { view.kick(Math.cos(a), Math.sin(a), f.id === me ? 0.3 : 0.16); view.feel.hit(0.06); }
+      if (f.id === me) fx.shake(0.26);
+      tone("hit", 0.75 * near); break;
+    }
+    case "clink": { if (!close) break; const by = striker(); fx.sparks(x + Math.cos(by.a) * 0.3, 0.7, y + Math.sin(by.a) * 0.3, 9, C.spark, { a: by.a, cone: 2, speed: 6, up: 4, life: 0.35 }); view.light(x, y, 2.6, "#fff0c8", 2, 0.12); if (by.id === me) view.kick(Math.cos(by.a), Math.sin(by.a), 0.08); tone("clink", 0.45 * near); break; }
+    case "twang": tone("twang", 0.5 * near); break;
+    case "boom": {
+      fx.boom(x, 0.5, y, f.r, C.boom[0]); view.light(x, y, f.r * 4.2, C.boom[0], 7, 0.6); view.light(x, y, f.r * 2, "#fff3c4", 6, 0.16);
+      rubble.throw(x, 0.4, y, f.keg ? 26 : 14, content.levels[state.level]?.rockColor ?? C.rubble, { speed: f.r * 3.2, up: 8, size: 0.27, life: 4.5, spread: 0.7 });
+      fx.dust(x, y, 12, { color: C.dust, alpha: 0.5, size: 1.2, speed: f.r * 1.8, life: 1.5 });
+      if (near > 0.5) { const a = self ? Math.atan2(self.y - y, self.x - x) : 0; view.kick(Math.cos(a), Math.sin(a), 0.5 * near); view.feel.hit(0.07); view.punch(0.4 * near); }
+      tone("boom", (f.keg ? 1.15 : 0.95) * Math.max(0.12, near)); break;
+    }
+    case "burn": fx.burst(x, 0.3, y, 14, SKINS[skinOf(content)].hazard.hot, { speed: 2, up: 6, size: 0.14, glow: 2 }); fx.smoke(x, 0.6, y, 3, "#5b5164", { up: 2, size: 0.5 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) fx.shake(0.2); break;
+    case "quake":
+      fx.shake(1); tone("quake", 1); view.punch(0.3);
+      for (const i of f.at) { const a = i % known.w + 0.5, b = Math.floor(i / known.w) + 0.5; if (self && Math.hypot(a - self.x, b - self.y) < 13) { rubble.throw(a, 0.5, b, 5, content.levels[state.level]?.rockColor ?? C.rubble, { speed: 1.8, up: 5, size: 0.22, life: 4 }); fx.dust(a, b, 3, { color: C.dust, size: 0.9, life: 1.3, alpha: 0.5 }); } }
+      break;
+    case "vein": tone("vein", 0.8); view.light(x, y, 8, content.blocks.gem.blockColor, 4, 2); break;
+    case "ko": {
+      const p = state.players.get(f.id), col = colorOf(p), by = state.players.get(f.by), a = by ? Math.atan2(y - by.y, x - by.x) : 0;
+      fx.burst(x, 0.6, y, 34, col, { a, cone: 3.2, speed: 8, up: 9, size: 0.2, life: 0.9, glow: 1.2 }); fx.star(x, 0.8, y, 3, "#fff1c0", 0.2); fx.ring(x, y, 2.4, col, 0.5, 0.06, 1.6); fx.smoke(x, 0.6, y, 8, "#e8e2f4", { speed: 3, up: 2, size: 0.7, life: 0.8 });
+      view.light(x, y, 6.5, "#fff0c8", 4, 0.35);
+      if (f.id === me || f.by === me) { view.feel.hit(0.14); view.punch(0.6); view.kick(Math.cos(a), Math.sin(a), 0.5); fx.shake(0.4); }
+      tone("ko", 0.85 * Math.max(near, f.by === me ? 0.8 : 0)); break;
+    }
+    case "alarm": tone("alarm", f.team === self?.team ? 0.8 : 0.25); break;
+    case "core": {
+      fx.shake(0.9); view.punch(0.5); tone("core", 1);
+      const i = known.cells.indexOf(f.team * 16 + 1), at = i >= 0 ? { x: i % known.w + 1, y: Math.floor(i / known.w) + 1 } : view.coreAt(f.team);
+      if (at) { const col = TEAM_COLORS[f.team]; fx.boom(at.x, 0.9, at.y, 3.2, col); fx.burst(at.x, 1, at.y, 50, col, { speed: 9, up: 11, size: 0.26, life: 1.3, glow: 1.8 }); view.light(at.x, at.y, 14, col, 7, 1); for (let n = 0; n < 3; n++) fx.ring(at.x, at.y, 3 + n * 1.6, col, 0.5 + n * 0.2, 0.06, 1.8); }
+      break;
+    }
+    case "knock": fx.dust(x, y, 3, { color: C.knock, y: 1.4, alpha: 0.4 }); rubble.throw(x, 1.4, y, 2, C.rubble, { speed: 1, up: 1.5, size: 0.1 }); tone("knock", Math.max(0.12, near) * 0.9); break;
+    case "peek": tone("peek", 0.7); break;
+    case "open": fx.shake(1); view.fall(); view.feel.hit(0.12); tone("open", 1); setTimeout(() => tone("horn", 0.8), 650); break;
+    case "cave": fx.shake(0.9); tone("cave", 1); setTimeout(() => tone("horn", 0.6), 500); break;
+  }
+}

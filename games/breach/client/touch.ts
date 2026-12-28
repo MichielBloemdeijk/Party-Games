@@ -29,7 +29,7 @@ const unit = (v: Vec): Vec => { const d = size(v) || 1; return { x: v.x / d, y: 
 const times = (v: Vec, n: number): Vec => ({ x: v.x * n, y: v.y * n });
 
 /**
- * Two sticks and three buttons, for phones and tablets. They come when the screen is touched, and go when a mouse is used.
+ * Two sticks and four buttons, for phones and tablets. They come when the screen is touched, and go when a mouse is used.
  * The left thumb walks. The right one aims, and digs and fights when it goes further. A button that is tapped picks
  * the closest enemy, and one that is dragged goes where you drag it.
  */
@@ -41,6 +41,7 @@ export class Touch {
   onTap: (x: number, y: number) => void = () => {};
   onPlace: () => void = () => {};
   onStop: () => void = () => {};
+  onMake: () => void = () => {};
   private root = document.getElementById("touch")!;
   private walk: Thumb | null = null;
   private aim: Thumb | null = null;
@@ -51,7 +52,12 @@ export class Touch {
   private sticks = { walk: this.stick("left"), aim: this.stick("right") };
   private buttons = { dash: this.act("dash"), shoot: this.act("shoot"), bomb: this.act("bomb") };
 
+  private make = this.act("make" as Button);
+  /** What the button of the forge says. */
+  makes(word: string): void { setText(this.make.firstElementChild!, word); this.make.hidden = !word || this.around.building; }
+
   constructor() {
+    this.make.addEventListener("pointerdown", (e) => { e.stopPropagation(); e.preventDefault(); this.release(); this.onMake(); });
     for (const k of BUTTONS) {
       const b = this.buttons[k];
       b.addEventListener("pointerdown", (e) => {

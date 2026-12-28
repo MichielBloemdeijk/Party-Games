@@ -14,7 +14,7 @@ import { GreatWall } from "./greatwall.ts";
 import { Hazard, bridge } from "./hazard.ts";
 import { LampMap, lampLit, lamplight } from "./lamplight.ts";
 import { LOOKS } from "./looks/index.ts";
-import { Character, block as cutStone, box, many, melt, mesh, small, some, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
+import { Character, block as cutStone, many, melt, mesh, sack, small, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
 import { Rock, type Stone } from "./rock.ts";
 import { Rubble } from "./rubble.ts";
 import { SKINS, skinOf } from "./skins.ts";
@@ -107,7 +107,7 @@ export class BreachView {
     this.stones = {};
     for (const kind of [...BLOCKS.slice(1), "keg", "unknown", "edge"]) {
       const own = content.blocks[kind]?.blockColor, [ore, glow] = look.ore[kind] ?? [0, 0], c = kind === "unknown" ? new THREE.Color(colors.unknown) : kind === "edge" ? new THREE.Color(colors.bedrock) : kind === "stone" && !ore ? new THREE.Color(own) : rock.clone();
-      this.stones[kind] = { color: c, tint: own ? new THREE.Color(own) : no, ore, glow, high: kind === "edge" ? 1.32 : kind === "unknown" ? 1.1 : kind === "stone" ? HIGH + 0.06 : kind === "wood" ? 0.7 : kind === "chest" ? 0.62 : HIGH };
+      this.stones[kind] = { color: c, tint: own ? new THREE.Color(own) : no, ore, glow, high: kind === "edge" ? 1.32 : kind === "unknown" ? 1.1 : kind === "stone" ? HIGH + 0.06 : kind === "wood" ? 0.7 : kind === "keg" ? 0.16 : kind === "chest" ? 0.62 : HIGH };
     }
   }
   /** Throws away everything that was made for another skin. */
@@ -141,12 +141,18 @@ export class BreachView {
   light(x: number, y: number, r: number, color: THREE.ColorRepresentation, power: number, life = 0.25): void { if (this.flashes.length < 24) this.flashes.push({ x, y, r, color: new THREE.Color(color), power, age: 0, life }); }
   /** The camera is pushed this way. */
   kick(x: number, y: number, much: number): void { const d = Math.hypot(x, y) || 1; this.feel.kick(x / d, y / d, much * this.shake); }
+  /** The fuse of this keg burns for so many seconds. */
+  fuse(i: number, seconds: number): void { this.burning.set(i, this.now + seconds + 0.2); }
+  private burning = new Map<number, number>();
   punch(much: number): void { this.feel.punch(much * this.shake); }
   hit(id: string): void { this.bodies.get(id)?.body.hit(); }
   /** The wall between the clans comes down. */
   fall(): void {
     const at = this.at; this.wall.fall(this.rubble, at); this.watch = 1; this.punch(0.4);
   }
+  private cores = new Map<number, { x: number; y: number }>();
+  /** Where the core of this clan stands, or stood. */
+  coreAt(team: number): { x: number; y: number } | null { return this.cores.get(team) ?? null; }
   get wallStands(): boolean { return this.wall.standing; }
 
   // ---------------------------------------------------------------- the mountain
@@ -196,7 +202,7 @@ export class BreachView {
     for (let i = 0; i < w * h; i++) this.solidMap[i] = open(i) ? 0 : cells[i] === CELL.WALL ? 235 : 255;
     this.lamps.setRock(this.solidMap, w, h, small ? 4 : 5);
     this.rock.size(w, h);
-    const kindOf = (k: number) => BLOCKS[k] ?? (k === CELL.UNKNOWN ? "unknown" : k === CELL.WALL ? "edge" : k === 10 ? "keg" : "edge");
+    const kindOf = (k: number) => BLOCKS[k] ?? (k === CELL.UNKNOWN ? "unknown" : k === CELL.WALL ? "edge" : k === CELL.KEG ? "keg" : "edge");
     this.rock.set(cells, (i) => this.left.get(i) ?? 1, (i) => this.stones[kindOf(cells[i])] ?? this.stones.dirt, fresh ? null : this.dirty);
     this.dirty = [];
     if (fresh) { this.wall.set(this.look, cells, w, h); this.strain = 0; }
@@ -220,6 +226,8 @@ export class BreachView {
     for (const [name, r] of this.layers) { r.count = used.get(name) ?? 0; r.visible = r.count > 0; r.instanceMatrix.needsUpdate = true; if (r.instanceColor) r.instanceColor.needsUpdate = true; }
     for (const [i, t] of this.things) if (cells[i] !== t.c) { trash(t.obj); this.things.delete(i); }
     for (let i = 0; i < cells.length; i++) if (teamOf(cells[i]) && !this.things.has(i)) this.things.set(i, this.furnish(cells[i], i, fresh));
+    if (fresh) this.cores.clear();
+    for (const t of this.things.values()) if ((t.c & 15) === BUILT.core && t.light) this.cores.set(teamOf(t.c), { x: t.x + 0.5, y: t.y + 0.5 });
     this.decor.set(cells, w, h, level.rockColor, this.now, fresh);
   }
   /** The mesh of this shape, with room for one more than `n`. It grows when it is full. */
@@ -295,7 +303,7 @@ export class BreachView {
     this.ring.position.set(focus.x, 0.04, focus.y); if (self) this.ring.material.color.set(TEAM_COLORS[self.team] ?? "#ffffff");
     L.begin();
 
-    const won = state.phase === "roundEnd" || state.phase === "matchEnd";
+    const won = state.phase === "results";
     for (const [id, p] of state.players) {
       const at = pos(p), shown = p.alive && p.inGame && sees(at.x, at.y) && near(at.x, at.y, 3), look = `${colorOf(p)} ${COLORS[p.color % COLORS.length]}`;
       let d = this.bodies.get(id);
@@ -304,7 +312,7 @@ export class BreachView {
       d.body.obj.visible = true;
       let foe = false;
       for (const o of state.players.values()) if (o.alive && o.inGame && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 3.4 && sees(o.x, o.y)) foe = true;
-      d.body.update(p, at.x, at.y, at.aim, { fighting: foe, bag: bag(p), dashing: p.dashT > 0, happy: won && state.winner !== "" && p.alive && state.phase !== "playing" }, dt);
+      d.body.update(p, at.x, at.y, at.aim, { fighting: foe, bag: bag(p), dashing: p.dashT > 0, happy: won && p.alive }, dt);
       // Everybody carries their own light, and that is what you see coming.
       const mine = id === me;
       L.add(at.x + Math.cos(at.aim) * 0.25, at.y + Math.sin(at.aim) * 0.25, mine ? 8.5 : 6.5, d.lamp, mine ? 2.1 : 1.5, 0.82, at.aim);
@@ -326,7 +334,17 @@ export class BreachView {
       f.obj.visible = sees(x, y);
       if (f.obj.visible) { L.add(x, y, 3.2, this.tmp.set("#ff9a3a"), 0.9 + beat * 1.1); if (Math.random() < dt * 45) this.fx.sparks(x, up + 0.35, y, 1, "#ffd27a", { speed: 1.2, up: 1.6, size: 0.05, life: 0.3 }); }
     }
-    for (const [id, f] of this.flying) if (!state.arrows.has(id) && !state.bombs.has(id)) { trash(f.obj); this.flying.delete(id); }
+    for (const [id, b] of state.sacks) {
+      const f = this.fly(id, (g) => sack(g, this.rocks!.content.blocks.gem.blockColor, this.rocks!.content.blocks.iron.blockColor), dt), up = Math.min(1, f.age / 0.35);
+      f.obj.position.set(b.x, Math.sin(up * Math.PI) * 0.7 + Math.abs(Math.sin(now * 2.4 + b.x)) * 0.1 * up, b.y); f.obj.rotation.y = now * 0.7 + b.x; f.obj.scale.setScalar(0.4 + 0.75 * up); f.obj.visible = sees(b.x, b.y) && near(b.x, b.y, 2);
+      if (f.obj.visible) { L.add(b.x, b.y, 2.4, this.tmp.set("#5cf2d6"), 0.8 + 0.25 * Math.sin(now * 4)); if (Math.random() < dt * 5) this.fx.star(b.x + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, b.y + (Math.random() - 0.5) * 0.4, 0.3, "#c8fff4", 0.35); }
+    }
+    for (const [i, u] of this.burning) {
+      if (now > u) { this.burning.delete(i); continue; }
+      const x = i % w + 0.5, y = Math.floor(i / w) + 0.5, beat = 0.5 + 0.5 * Math.sin((u - now) * -34); L.add(x, y, 4.4, this.tmp.set("#ff7a20"), 1.2 + beat * 2.2);
+      if (Math.random() < dt * 70) this.fx.sparks(x + 0.05, 0.95, y, 2, "#ffd27a", { speed: 2, up: 3, size: 0.06, life: 0.35 });
+    }
+    for (const [id, f] of this.flying) if (!state.arrows.has(id) && !state.bombs.has(id) && !state.sacks.has(id)) { trash(f.obj); this.flying.delete(id); }
 
     for (const t of this.things.values()) {
       t.obj.visible = near(t.x, t.y, 3); if (!t.obj.visible) continue;
@@ -361,7 +379,7 @@ export class BreachView {
     this.fx.update(dt);
     const size = `${innerWidth} ${innerHeight}`; if (size !== this.sized) { this.sized = size; this.studio.resize(innerWidth, innerHeight, small); }
     this.studio.pace(real * 1000);
-    const back = this.at.zoom / 2 / Math.tan(this.camera.fov / 2 * Math.PI / 180), sh = this.fx.trauma ** 2 * 0.42 * this.shake, jx = (Math.sin(now * 71) + Math.sin(now * 113) * 0.5) * sh, jy = (Math.cos(now * 57) + Math.sin(now * 97) * 0.5) * sh, flat = wide ? 0.95 : 0.845;
+    const back = this.at.zoom / 2 / Math.tan(this.camera.fov / 2 * Math.PI / 180), sh = this.fx.trauma ** 2 * 0.42 * this.shake, jx = (Math.sin(now * 71) + Math.sin(now * 113) * 0.5) * sh, jy = (Math.cos(now * 57) + Math.sin(now * 97) * 0.5) * sh, flat = wide ? 0.95 : 0.77;
     this.camera.position.set(this.at.x + jx, back * flat, this.at.y + back * Math.sqrt(1 - flat * flat) + jy + 0.2);
     this.camera.lookAt(this.at.x + jx, 0.2, this.at.y + jy + 0.2);
     this.feel.aim(this.camera, back); this.camera.updateMatrixWorld();
@@ -410,4 +428,3 @@ export class BreachView {
     return f;
   }
 }
-void box; void some;

@@ -60,7 +60,7 @@ export class LampMap {
         void main() {
           vec2 to = a.xy - p; float l = length(to), k = l / a.z; if (k > 1.) discard;
           float rock = 0.; for (int i = 0; i < 12; i++) rock += smoothstep(.42, .62, texture(rockMap, mix(p, a.xy, (float(i) + .5) / 12.) / mapSize).r);
-          float f = 1. - k * k; f = f * f / (1. + 5. * k * k) * exp(-rock / 12. * l * 2.6);
+          float f = 1. - k * k; f = f * f / (1. + 5. * k * k) * exp(-rock / 12. * l * 1.9);
           // A lamp on a helmet shines forward, and a little around.
           if (c.a > 0.) f *= mix(1. - c.a, 1., smoothstep(.15, .92, dot(-to / max(l, .001), d)) + smoothstep(.9, .1, l) * .6);
           vec3 v = c.rgb * f; float s = max(v.r, max(v.g, v.b)); one = vec4(v, 1.); two = vec4(to / max(l, .35) * s, s, 1.);

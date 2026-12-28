@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { TAU, ball, bead, block, box, can, cone, dome, drop, gemShape, glow, hoop, log, many, mesh, moves, slab, some, type Look, type Three } from "./shapes.ts";
+import { TAU, ball, bead, block, box, can, cone, dome, drop, gemShape, glow, hoop, keg, log, many, mesh, moves, slab, some, type Look, type Three } from "./shapes.ts";
 
 const WOOD = "#8f5f36", DARK = "#54371f", IRON = "#8b95a5", STEEL = "#c3ccd8", GOLD = "#ffc03d", SKIN = "#f0b083", LEATHER = "#5a3823", LAMP = "#ffe2a0", CUT = "#d9ab74";
 const metal = { metalness: 0.75, roughness: 0.36 }, shiny = { metalness: 0.9, roughness: 0.24 }, rough = { roughness: 0.95 };
@@ -10,6 +10,7 @@ export const dwarves: Look = {
   cut: { sharp: 1, ledge: 0.075, layers: 1, rough: 1, worn: "#ffdcae" },
   ore: { iron: [0.55, 0.06], gem: [0.4, 1.1], wood: [0, 0], chest: [0, 0], stone: [0, 0] },
   shapes: {
+    keg: () => many(keg),
     log: () => many((g) => { mesh(g, log, "#ffffff", [0, 0, 0], [0.5, 0.5, 1], rough); for (const s of [-1, 1]) { mesh(g, log, CUT, [0, 0, s * 0.5], [0.43, 0.43, 0.02], rough); mesh(g, log, "#a87643", [0, 0, s * 0.505], [0.26, 0.26, 0.02], rough); mesh(g, log, CUT, [0, 0, s * 0.51], [0.17, 0.17, 0.02], rough); } mesh(g, log, "#e6d5c4", [0.2, 0.36, 0.12], [0.11, 0.11, 0.24], rough, [1.2, 0, 0]); }),
     nugget: () => many((g) => { mesh(g, block, "#ffffff", [0, 0, 0], [1, 0.8, 0.9], { metalness: 0.55, roughness: 0.35 }, [0.3, 0.5, 0.2]); mesh(g, block, "#ffffff", [0.42, -0.1, 0.24], [0.6, 0.5, 0.6], { metalness: 0.55, roughness: 0.35 }, [0.9, 0.2, 0.6]); mesh(g, block, "#ffd9b8", [-0.34, 0.12, -0.2], [0.5, 0.5, 0.5], { metalness: 0.55, roughness: 0.3 }, [0.2, 0.9, 0.3]); }),
     crystal: () => many((g) => {
@@ -40,9 +41,10 @@ export const dwarves: Look = {
       put("crystal", c, x + (A - 0.5) * 0.24, high * 0.9, y + (B - 0.5) * 0.24, 0.62, 0.62 + A * 0.25, 0.62, 0, B * TAU);
       for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.36), w = (A - 0.5) * 0.36; put("crystal", c, a + (n % 2 ? w : 0), high * (0.34 + B * 0.2), b + (n % 2 ? 0 : w), 0.42, 0.46, 0.42, n === 1 ? 1.15 : n === 3 ? -1.15 : 0, B * 3, n === 0 ? -1.15 : n === 2 ? 1.15 : 0); }
     } else if (kind === "chest") put("chest", WHITE, x, high * 0.72, y, 1, 1, 1, 0, (A - 0.5) * 0.5);
+    else if (kind === "keg") put("keg", WHITE, x, 0.02, y, 1.02, 1.02, 1.02, 0, some(i) * 6);
     void rock;
   },
-  shine: { gem: { color: "", r: 3.1, power: 1.15, flicker: 0.12 }, chest: { color: "#ffc04a", r: 1.8, power: 0.7, flicker: 0.1 } },
+  shine: { keg: { color: "#ff5a30", r: 2.1, power: 0.55, flicker: 0.12 }, gem: { color: "", r: 3.1, power: 1.15, flicker: 0.12 }, chest: { color: "#ffc04a", r: 1.8, power: 0.7, flicker: 0.1 } },
 
   character(coat, own) {
     const body = new THREE.Group(), arm = new THREE.Group(), other = new THREE.Group(), head = new THREE.Group(), bag = new THREE.Group(), pick = new THREE.Group(), sword = new THREE.Group(), bow = new THREE.Group(), feet = [new THREE.Group(), new THREE.Group()];

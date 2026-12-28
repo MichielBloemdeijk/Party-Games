@@ -139,7 +139,7 @@ export class Character {
   private key = ""; private swings = -1; private swinging = 9; private walked = 0; private flash = 0; private age = 0; private pace = 0; private squash = 0; private lag = 0; private turned = NaN; private full = 0; private side = 1; private lean = 0;
   x = NaN; y = 0;
 
-  constructor(make: () => Rig, private size = 1.3) { this.make = make; this.material = stuff(1.1, 0.4); }
+  constructor(make: () => Rig, private size = 1.5) { this.make = make; this.material = stuff(1.1, 0.4); }
   /** Another look means that everything is melted together again. */
   private build(p: Worn): void {
     this.skin?.geometry.dispose(); this.skin?.removeFromParent(); this.skin?.skeleton.dispose();
@@ -201,3 +201,22 @@ export class Character {
   dispose(): void { this.skin?.geometry.dispose(); this.skin?.skeleton.dispose(); this.material.dispose(); this.obj.removeFromParent(); }
 }
 const NOTHING = new THREE.BufferGeometry();
+
+// ---------------------------------------------------------------- what every skin has
+
+/** A keg of powder: red, so that everybody knows what it does. It stands with its foot at 0. */
+export function keg(g: THREE.Group): void {
+  const wood = { roughness: 0.6 }, iron = { metalness: 0.75, roughness: 0.4 };
+  mesh(g, can, "#c23a26", [0, 0.36, 0], [0.3, 0.7, 0.3], wood); mesh(g, can, "#d94a30", [0, 0.36, 0], [0.335, 0.34, 0.335], wood);
+  for (const y of [0.12, 0.6]) mesh(g, can, "#4a5063", [0, y, 0], [0.335, 0.07, 0.335], iron);
+  mesh(g, can, "#8a2a1c", [0, 0.715, 0], [0.26, 0.02, 0.26], wood); mesh(g, can, "#4a5063", [0, 0.74, 0], [0.07, 0.05, 0.07], iron);
+  mesh(g, can, "#f3e2c0", [0.02, 0.82, 0], [0.022, 0.16, 0.022], {}, [0, 0, -0.35]); mesh(g, bead, "#ffd24a", [0.05, 0.9, 0], [0.045, 0.045, 0.045], glow("#ff8a1f", 3));
+  // A flame on its belly, on two sides.
+  for (const s of [-1, 1]) { mesh(g, box, "#ffd23f", [0, 0.36, s * 0.327], [0.24, 0.24, 0.03], { ...glow("#ff9a1f", 0.7), roughness: 0.6 }, [0, 0, Math.PI / 4]); mesh(g, box, "#2a1512", [0, 0.36, s * 0.337], [0.13, 0.13, 0.03], wood, [0, 0, Math.PI / 4]); }
+}
+/** What fell out of somebody's bag. */
+export function sack(g: THREE.Group, gem: string, ore: string): void {
+  const cloth = { roughness: 0.95 };
+  mesh(g, bead, "#b98a54", [0, 0.17, 0], [0.27, 0.2, 0.25], cloth); mesh(g, can, "#b98a54", [0.03, 0.34, 0], [0.13, 0.12, 0.13], cloth); mesh(g, can, "#6b4526", [0.03, 0.31, 0], [0.145, 0.04, 0.145], cloth); mesh(g, cone, "#c99a63", [0.04, 0.4, 0], [0.19, 0.14, 0.19], cloth, [Math.PI, 0, 0]);
+  mesh(g, gemShape, gem, [0.3, 0.09, 0.12], [0.1, 0.13, 0.1], glow(gem, 1), [0.5, 0.3, 0.9]); mesh(g, block, ore, [-0.24, 0.07, 0.2], [0.15, 0.13, 0.14], { metalness: 0.5, roughness: 0.4 }, [0.3, 0.7, 0.2]); mesh(g, gemShape, gem, [0.05, 0.46, 0], [0.09, 0.12, 0.09], glow(gem, 1), [0.2, 0, 0.4]);
+}

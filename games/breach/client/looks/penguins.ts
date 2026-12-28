@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { ball, bead, block as cut, box, can, cone, dome, gemShape, glow, hoop, join, many, mesh, moves, simple, slab, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
+import { ball, bead, block as cut, box, can, cone, dome, gemShape, glow, hoop, keg, join, many, mesh, moves, simple, slab, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
 
 // Rounding costs nine times the triangles.
 const soft = simple ? box : new RoundedBoxGeometry(1, 1, 1, 1, 0.13);
@@ -84,6 +84,7 @@ export const penguins: Look = {
   cut: { sharp: 0.15, ledge: 0.035, layers: 0.35, rough: 0.45, worn: "#ffffff" },
   ore: { iron: [0, 0], gem: [0.25, 0.7], wood: [0, 0], chest: [0, 0], stone: [0.75, 0.1] },
   shapes: {
+    keg: () => many(keg),
     ice: () => many((g) => { for (const [x, z, h, w, a, b] of [[0, 0, 0.95, 0.34, 0.05, 0.05], [0.26, 0.1, 0.62, 0.25, 0.2, -0.4], [-0.25, 0.08, 0.7, 0.27, 0.1, 0.35], [0.02, -0.26, 0.6, 0.24, -0.4, 0]]) mesh(g, cut, "#ffffff", [x, h * 0.35, z], [w, h, w], { roughness: 0.06, metalness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }, [a, x * 5 + z * 3, b]); }),
     sticks: () => many((g) => { mesh(g, stick, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.95 }); }),
     fish: () => many((g) => { mesh(g, fish, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.3 }); }),
@@ -104,8 +105,9 @@ export const penguins: Look = {
       for (const n of [0, 2]) if (open[n]) { const [a, b] = side(n, 0.47); put("fish", shade(color), a, high * 0.5, b, 1, 1, 1.2, 0, Math.PI / 2 + 0.2, 0.2); }
     } else if (kind === "gem") put("shells", white, x, high - 0.12, y + 0.06, 1.25, 1.25, 1.25, 0, (r(1) - 0.5) * 0.7, 0);
     else if (kind === "chest") put("chests", white, x, high * 0.62, y, 1, 1, 1, 0, (r(1) - 0.5) * 0.3, 0);
+    else if (kind === "keg") put("keg", white, x, 0.02, y, 1.02, 1.02, 1.02, 0, some(i) * 6);
   },
-  shine: { gem: { color: "#ff9ad8", r: 2.6, power: 1, flicker: 0.1 }, chest: { color: "#ffc04a", r: 1.6, power: 0.6 }, stone: { color: "#5fcdf7", r: 1.4, power: 0.28 } },
+  shine: { keg: { color: "#ff5a30", r: 2.1, power: 0.55, flicker: 0.12 }, gem: { color: "#ff9ad8", r: 2.6, power: 1, flicker: 0.1 }, chest: { color: "#ffc04a", r: 1.6, power: 0.6 }, stone: { color: "#5fcdf7", r: 1.4, power: 0.28 } },
   character,
   furnish(what, g, color, i) {
     const wood = "#a97c50", stickAt = (at: Three, size: Three, turn: Three) => mesh(g, stick, wood, at, size, { vertexColors: true }, turn);
