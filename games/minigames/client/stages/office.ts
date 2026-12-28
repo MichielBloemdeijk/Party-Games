@@ -1,6 +1,6 @@
 import type { Lamps } from "../../../../core/client/light.ts";
 import type { Course } from "../../rules/course.ts";
-import { nearest } from "../../rules/course.ts";
+import { inCut, nearest } from "../../rules/course.ts";
 import { Craft } from "./craft.ts";
 
 // Everything that stands in the office. x and z are metres, `turn` 0 looks at the camera (+z).
@@ -12,7 +12,7 @@ export class Office {
   readonly paper: { x: number; z: number; y: number }[] = [];
   constructor(c: Course, lamps: Lamps, k: number) { this.c = c; this.lamps = lamps; this.k = k; }
   /** Is there room for something of this size next to the track? */
-  free(x: number, z: number, r: number): boolean { const n = nearest(this.c, x, z); return Math.abs(n.off) > n.w + 0.45 + r; }
+  free(x: number, z: number, r: number): boolean { const n = nearest(this.c, x, z); if (Math.abs(n.off) <= n.w + 0.45 + r) return false; const q = inCut(this.c, x, z); return !q || Math.abs(q.off) > this.c.cut.w + 0.3 + r; }
   private at(x: number, z: number, turn: number, r: number): [number, number] | null { x *= this.k; z *= this.k; if (!this.free(x, z, r)) return null; this.solid.from(x, 0, z, turn); this.glow.from(x, 0, z, turn); this.glass.from(x, 0, z, turn); this.n++; return [x, z]; }
   private lamp(x: number, y: number, z: number, color: string, size: number, pool: number, power = 1): void { try { this.lamps.add({ x, y, z, color, size, pool, power }); } catch { /* Enough lamps. */ } }
 

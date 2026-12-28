@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { solid } from "../../../../core/client/device.ts";
 import type { Lamps } from "../../../../core/client/light.ts";
-import { DOORS, spotOn, type Course } from "../../rules/course.ts";
+import { cutAt, DOORS, nearest, spotOn, type Course } from "../../rules/course.ts";
 import { drawn, sign, sprite } from "../shapes.ts";
 import { Craft, Herd, noise } from "./craft.ts";
 
@@ -27,7 +27,7 @@ export function foamShape(rnd: () => number): THREE.BufferGeometry {
 export class SwingDoors {
   readonly obj = new THREE.Group();
   private leaf: Herd; private pane: Herd; private bulbs: Herd;
-  private all: { x: number; z: number; turn: number; q: number; a: number; v: number; bell: number; lamp: number }[] = [];
+  private all: { x: number; z: number; turn: number; q: number; a: number; v: number; open: number; bell: number; lamp: number; /** Per leaf, to the back and to the front: how far it turns until it lies along the wall. The track bends, so that is not a quarter turn. */ most: [number, number][] }[] = [];
   constructor(c: Course, private lamps: Lamps) {
     const door = new Craft().box("#e8efff", 0.5, 0.09, 0, 0.98, 0.1, 0.09, undefined, 0.02).box("#c3ccde", 0.5, 0.3, 0, 0.96, 0.34, 0.1, undefined, 0.01).box("#ff8f5e", 0.5, 0.72, 0, 0.98, 0.52, 0.08, undefined, 0.02).box("#e8efff", 0.5, 2.44, 0, 0.98, 0.14, 0.09, undefined, 0.02).box("#e8efff", 0.05, 1.25, 0, 0.09, 2.4, 0.09, undefined, 0.02).box("#e8efff", 0.95, 1.25, 0, 0.09, 2.4, 0.09, undefined, 0.02).box("#e8efff", 0.5, 1.02, 0, 0.98, 0.09, 0.09, undefined, 0.02);
     for (const s of [-1, 1]) door.box("#20243a", 0.86, 1.18, s * 0.1, 0.035, 0.5, 0.04, undefined, 0.01).box("#20243a", 0.86, 1.38, s * 0.07, 0.03, 0.04, 0.08, undefined, 0.01).box("#20243a", 0.86, 0.98, s * 0.07, 0.03, 0.04, 0.08, undefined, 0.01);
@@ -47,7 +47,12 @@ export class SwingDoors {
     for (const d of DOORS) {
       const p = spotOn(c, d.u), turn = -Math.atan2(p.dy, p.dx) + Math.PI / 2;
       for (const s of [0, Math.PI]) signs.set(k++, p.x + Math.sin(turn + s) * 0.09, 3.38, p.y + Math.cos(turn + s) * 0.09, turn + s);
-      this.all.push({ x: p.x, z: p.y, turn, q: p.w + 0.12, a: 0, v: 0, bell: 0, lamp: lamps.add({ x: p.x, y: 3.1, z: p.y, color: "#ff3a2a", size: 0.01, pool: 0.01, power: 0 }) });
+      const q = p.w + 0.12, X = Math.cos(turn), Z = Math.sin(turn), most = [-1, 1].map((s) => [-1, 1].map((g) => {
+        const hx = p.x + X * q * s, hz = p.y - Z * q * s; let wide = 1.3;
+        for (const w of [-1, 1]) for (const o of [-1, 1]) for (const l of [0.5, 0.75, 1]) { const e = spotOn(c, d.u + (w * q * l) / c.long), k = o * (e.w + 0.12), ex = e.x - e.dy * k - hx, ez = e.y + e.dx * k - hz, deep = (ex * Z + ez * X) * g, across = -(ex * X - ez * Z) * s; if (deep > 0.3 && Math.hypot(ex, ez) < q * 1.4) wide = Math.max(wide, Math.atan2(deep, across)); }
+        return Math.min(2.3, wide + 0.04);
+      }) as [number, number]);
+      this.all.push({ most, x: p.x, z: p.y, turn, q, a: 0, v: 0, open: 0, bell: 0, lamp: lamps.add({ x: p.x, y: 3.1, z: p.y, color: "#ff3a2a", size: 0.01, pool: 0.01, power: 0 }) });
     }
     signs.show(k); this.obj.add(signs.mesh);
   }
@@ -55,11 +60,14 @@ export class SwingDoors {
   update(dt: number, time: number, people: Iterable<{ x: number; y: number; vx: number; vy: number; alive: boolean }>, warn: number): void {
     const near = this.near; near.length = 0; for (const p of people) if (p.alive) near.push(p);
     this.all.forEach((d, i) => {
-      const nx = Math.sin(d.turn), nz = Math.cos(d.turn); let push = 0, best = 3.4;
-      for (const p of near) { const l = Math.hypot(p.x - d.x, p.y - d.z), v = p.vx * nx + p.vy * nz; if (l < best && Math.abs(v) > 0.6) { best = l; push = Math.sign(v); } }
-      const k = push ? 130 : 26; d.v += ((push * 1.62 - d.a) * k - d.v * (push ? 17 : 2.6)) * dt; d.a = Math.max(-1.75, Math.min(1.75, d.a + d.v * dt)); if (Math.abs(d.a) > 1.74) d.v *= -0.3;
+      // They fly open well before the first one is there, away from them, and stay flat against the wall until the last one is out of reach. So a door never goes through anybody.
+      const nx = Math.sin(d.turn), nz = Math.cos(d.turn); let best = 9, side = 0;
+      for (const p of near) { const x = p.x - d.x, z = p.y - d.z, deep = x * nx + z * nz, across = Math.abs(x * nz - z * nx), v = p.vx * nx + p.vy * nz, come = v * deep < -0.2, far = Math.abs(deep) - (come ? Math.min(1.6, Math.abs(v) * 0.13) : 0); if (across < d.q + 1 && far < best) { best = far; side = -Math.sign(deep) || 1; } }
+      if (best < d.q + 0.75) { if (!d.open) { d.open = Math.abs(d.a) > 0.9 ? Math.sign(d.a) : side; if (Math.abs(d.a) < 0.3) noise("whoosh", 0.12, 1.5); } } else d.open = 0;
+      if (d.open) { d.v += ((d.open * 1.6 - d.a) * 420 - d.v * 34) * dt; d.a += d.v * dt; if (Math.abs(d.a) > 1.68) { d.a = Math.sign(d.a) * 1.68; d.v *= -0.25; } }
+      else { d.v += (-d.a * 17 - d.v * 2.1) * dt; d.v = Math.max(-3.6, Math.min(3.6, d.v)); d.a += d.v * dt; }
       for (const s of [0, 1]) {
-        const x = (s ? d.q : -d.q) * Math.cos(d.turn), z = (s ? -d.q : d.q) * Math.sin(d.turn), t = d.turn + (s ? Math.PI + d.a : -d.a); this.leaf.set(i * 2 + s, d.x + x, 0, d.z + z, t, d.q * 0.985, 1, 1); this.pane.set(i * 2 + s, d.x + x, 0, d.z + z, t, d.q * 0.985, 1, 1);
+        const x = (s ? d.q : -d.q) * Math.cos(d.turn), z = (s ? -d.q : d.q) * Math.sin(d.turn), t = this.turned(d, s); this.leaf.set(i * 2 + s, d.x + x, 0, d.z + z, t, d.q * 0.985, 1, 1); this.pane.set(i * 2 + s, d.x + x, 0, d.z + z, t, d.q * 0.985, 1, 1);
         const on = warn === i && Math.sin(time * 18 + s * Math.PI) > 0; this.bulbs.set(i * 2 + s, d.x + x * 0.86, 3.36, d.z + z * 0.86); this.bulbs.tint(i * 2 + s, on ? "#ff9a86" : "#7a2420");
       }
       const f = warn === i ? 0.55 + 0.45 * Math.sin(time * 18) : 0; if (f > 0 || d.bell > 0) this.lamps.set(d.lamp, { x: d.x, y: 3.3, z: d.z, color: "#ff3424", size: 0.01 + 1.8 * f, pool: 0.01 + 4.5 * f, power: 1.4 * f });
@@ -67,7 +75,57 @@ export class SwingDoors {
     });
     this.leaf.show(this.all.length * 2); this.pane.show(this.all.length * 2); this.bulbs.show(this.all.length * 2);
   }
+  private turned(d: { turn: number; a: number; most: [number, number][] }, s: number): number { const a = (d.a / 1.6) * d.most[s][d.a > 0 ? 1 : 0]; return d.turn + (s ? Math.PI + a : -a); }
+  /** Where the leaves of door `i` are now, as lines on the floor. Only to check that they miss everybody. */
+  lines(i: number): [number, number, number, number][] { const d = this.all[i]; return [0, 1].map((s) => { const x = d.x + (s ? d.q : -d.q) * Math.cos(d.turn), z = d.z + (s ? -d.q : d.q) * Math.sin(d.turn), t = this.turned(d, s); return [x, z, x + Math.cos(t) * d.q * 0.985, z - Math.sin(t) * d.q * 0.985]; }); }
   private near: { x: number; y: number; vx: number; vy: number; alive: boolean }[] = [];
+}
+
+/** The short cut through the meeting room: a tunnel of glass, with doors that slide open for a few seconds, and arrows on the floor that say when. */
+export class Passage {
+  readonly obj = new THREE.Group();
+  private leaf: Herd; private pane: Herd; private ways: Herd; private bulbs: Herd; private ends: { x: number; z: number; turn: number; m: number; way: number; lamp: number }[] = []; private a = 0; private was = false;
+  constructor(private c: Course, private lamps: Lamps, floor: THREE.Material) {
+    const q = c.cut, hall = new Craft(0.8), glass = new Craft(), N = 40, H = 1.5;
+    // The floor, a bit lower than the track, so that they melt together where they meet.
+    const at: number[] = [], up: number[] = [], uv: number[] = [], index: number[] = [];
+    for (let i = 0; i <= N; i++) { for (let k = 0; k <= 2; k++) { const p = cutAt(c, (i / N) * q.long, (k - 1) * (q.w + 0.06)); at.push(p.x, 0.019, p.y); up.push(0, 1, 0); uv.push((i / N) * q.long * 0.45, k * 0.65); } if (i < N) for (let k = 0; k < 2; k++) { const a = i * 3 + k; index.push(a, a + 1, a + 3, a + 1, a + 4, a + 3); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index);
+    const run = new THREE.Mesh(g, floor); run.receiveShadow = true; run.userData.free = () => g.dispose(); this.obj.add(run);
+    for (const s of [-1, 1]) for (let i = 0; i < N; i++) {
+      const a = cutAt(c, (i / N) * q.long, s * (q.w + 0.1)), b = cutAt(c, ((i + 1) / N) * q.long, s * (q.w + 0.1)), x = (a.x + b.x) / 2, z = (a.y + b.y) / 2, n = nearest(c, x, z); if (Math.abs(n.off) < n.w + 0.02) continue;
+      const l = Math.hypot(b.x - a.x, b.y - a.y), m = ((i + 0.5) / N) * q.long, deep = m > q.a - 0.2 && m < q.b + 0.2; for (const f of [hall, glass]) f.from(x, 0, z, -Math.atan2(b.y - a.y, b.x - a.x));
+      hall.box("#7a5ac0", 0, 0.24, 0, l + 0.02, 0.44, 0.09, undefined, 0.015).box("#e9eef8", 0, 0.49, 0, l + 0.02, 0.07, 0.14, undefined, 0.015); if (!deep) continue;
+      hall.box("#e9eef8", 0, H, 0, l + 0.02, 0.06, 0.1, undefined, 0.01); if (i % 4 === 0) hall.box("#e9eef8", 0, H / 2, 0, 0.09, H, 0.12, undefined, 0.01); glass.box("#bfe4ff", 0, H / 2 + 0.2, 0, l, H - 0.5, 0.03, undefined, 0.004);
+    }
+    const door = new Craft().box("#e8efff", 0.5, 0.07, 0, 1, 0.1, 0.07, undefined, 0.015).box("#ffd23e", 0.5, 0.62, 0, 1, 0.24, 0.07, undefined, 0.015).box("#e8efff", 0.5, 2.18, 0, 1, 0.1, 0.07, undefined, 0.015).box("#e8efff", 0.04, 1.12, 0, 0.08, 2.2, 0.07, undefined, 0.015).box("#e8efff", 0.96, 1.12, 0, 0.08, 2.2, 0.07, undefined, 0.015);
+    this.leaf = new Herd(door.done(0.2), 4, solid({ vertexColors: true, roughness: 0.5 })); this.pane = new Herd(new THREE.PlaneGeometry(0.9, 1.4).translate(0.5, 1.42, 0), 4, new THREE.MeshStandardMaterial({ color: "#c8a8ff", transparent: true, opacity: 0.34, roughness: 0.08, side: THREE.DoubleSide, depthWrite: false })); this.pane.mesh.castShadow = false;
+    this.ways = new Herd(chevron(), 10, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.92, depthWrite: false })); this.ways.mesh.castShadow = this.ways.mesh.receiveShadow = false; this.ways.mesh.renderOrder = 2;
+    this.bulbs = new Herd(new THREE.SphereGeometry(0.17, 14, 10), 4, new THREE.MeshBasicMaterial()); this.bulbs.mesh.castShadow = false;
+    for (const [m, way] of [[q.a, 1], [q.b, -1]] as const) {
+      const p = cutAt(c, m), turn = -Math.atan2(p.dy, p.dx) + Math.PI / 2, w = q.w + 0.12; hall.from(p.x, 0, p.y, turn);
+      for (const s of [-1, 1]) hall.box("#7a5ac0", s * w, 1.25, 0, 0.24, 2.5, 0.4, undefined, 0.03).box("#ffd23e", s * w, 0.4, 0, 0.28, 0.8, 0.44, undefined, 0.02);
+      hall.box("#7a5ac0", 0, 2.55, 0, w * 2 + 0.3, 0.3, 0.44, undefined, 0.03); hall.from(p.x, 0, p.y, 0).pole("#7a5ac0", 0, 2.75, 0, 0.09, 0.3).box("#ffd23e", 0, 3.2, 0, 2.5, 0.78, 0.12, [-0.2, 0, 0], 0.05);
+      this.ends.push({ x: p.x, z: p.y, turn, m, way, lamp: lamps.add({ x: p.x, y: 2.9, z: p.y, color: "#ff3a2a", size: 0.01, pool: 0.01, power: 0 }) });
+    }
+    const word = drawn(256, (d, n) => { d.save(); d.scale(1, 4); const h = n / 4; d.fillStyle = "#3a2470"; d.fillRect(0, 0, n, h); d.fillStyle = "#ffe27a"; d.textAlign = "center"; d.textBaseline = "middle"; d.font = "900 40px 'Lilita One', 'Arial Black', sans-serif"; d.fillText("SHORT CUT", n / 2, h / 2 + 2, n - 24); d.restore(); }), sg = new THREE.PlaneGeometry(2.16, 0.5), signs = new Herd(sg, 4, new THREE.MeshBasicMaterial({ map: word, color: new THREE.Color().setScalar(1.3) })); signs.mesh.castShadow = signs.mesh.receiveShadow = false; this.obj.userData.free = () => word.dispose();
+    let k = 0; for (const e of this.ends) signs.set(k++, e.x, 3.2 + 0.02, e.z + 0.075, 0, 1.05, 1.25, 1, -0.2); signs.show(k);
+    const pane = glass.mesh(0, new THREE.MeshStandardMaterial({ color: "#b8dcff", transparent: true, opacity: 0.2, roughness: 0.1, depthWrite: false })); pane.castShadow = pane.receiveShadow = false;
+    this.obj.add(hall.mesh(0.3), pane, this.leaf.mesh, this.pane.mesh, this.ways.mesh, this.bulbs.mesh, signs.mesh);
+  }
+  /** `open` = are the doors open, `soon` = 0..1: how close the next change is. `near` = how loud. */
+  update(dt: number, t: number, open: boolean, soon: number, near: number, inside: (x: number, z: number) => boolean): void {
+    const q = this.c.cut; if (open !== this.was) { this.was = open; noise("whoosh", near * 0.5, open ? 1.4 : 0.9); noise("bell", near * (open ? 0.4 : 0.2), open ? 1.6 : 0.8); }
+    this.ends.forEach((e, i) => {
+      // Whoever is still in there can always get out.
+      const want = open || inside(e.x, e.z) ? 1 : 0; if (i === 0) this.a += (Math.max(want, open || inside(this.ends[1].x, this.ends[1].z) ? 1 : 0) - this.a) * (1 - Math.exp(-14 * dt));
+      const s0 = Math.sin(e.turn), c0 = Math.cos(e.turn), slide = this.a * (q.w - 0.12);
+      for (const s of [0, 1]) { const d = (s ? 1 : -1) * (q.w + slide), k = i * 2 + s, x = e.x + c0 * d, z = e.z - s0 * d; this.leaf.set(k, x, 0, z, e.turn + (s ? Math.PI : 0), q.w, 1, 1); this.pane.set(k, x, 0, z, e.turn + (s ? Math.PI : 0), q.w, 1, 1); this.bulbs.set(k, e.x + c0 * (s ? 1.5 : -1.5), 2.85, e.z - s0 * (s ? 1.5 : -1.5)); this.bulbs.tint(k, open ? (soon > 0 && Math.sin(t * 16) > 0 ? "#fff0a0" : "#6affa0") : soon > 0 && Math.sin(t * 16) > 0 ? "#ffe27a" : "#ff4a3a"); }
+      this.lamps.set(e.lamp, { x: e.x, y: 3, z: e.z, color: open ? "#4aff8a" : "#ff4434", size: 1.7, pool: 3.6, power: 0.55 });
+      for (let k = 0; k < 4; k++) { const m = e.m - e.way * (1 + (3 - k) * 1.35), p = cutAt(this.c, m), z = open ? 0.8 + 0.4 * Math.max(0, Math.sin(t * 9 - k * 1.1)) : 0.7; this.ways.set(i * 4 + k, p.x, 0.062, p.y, -Math.atan2(p.dy * e.way, p.dx * e.way), z, 1, z * 1.25); this.ways.tint(i * 4 + k, open ? "#5affa0" : "#c8503e"); }
+    });
+    this.leaf.show(4); this.pane.show(4); this.bulbs.show(4); this.ways.show(8);
+  }
 }
 
 /** The two lines that wheels draw through foam. They dry up. */

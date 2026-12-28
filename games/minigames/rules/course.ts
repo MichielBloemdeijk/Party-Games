@@ -7,7 +7,14 @@ const SIZE = 24;
 /** Where the doors are, 0..1 along the line, and how much room is left there. Both streams have to go through. */
 export const DOORS = [{ u: 0.2375, w: 2.05 }, { u: 0.5, w: 2.15 }, { u: 0.782, w: 2.05 }];
 
-export interface Course { /** Of every point: x, y, the way it goes (dx, dy), and half the width. */ at: { x: number; y: number; dx: number; dy: number; w: number }[]; long: number }
+/** Where there is room to overtake: here the track is wider. */
+const ROOMY = [{ u: 0, far: 9 }, { u: 0.67, far: 6 }];
+/** The short cut through the meeting room: from which point of the line to which, how far it bends along with the track at both ends, and how far in the doors are. */
+const CUT = { from: 71, to: 131, bend: 6, parts: 28, door: 6 };
+
+/** The short cut, as a line of its own. `a` and `b` = how many metres along it the doors stand, `w` = half its width. */
+export interface Cut { at: { x: number; y: number; dx: number; dy: number }[]; long: number; w: number; a: number; b: number; /** The two points of the track that it joins, 0..1. */ from: number; to: number; box: [number, number, number, number] }
+export interface Course { /** Of every point: x, y, the way it goes (dx, dy), and half the width. */ at: { x: number; y: number; dx: number; dy: number; w: number }[]; long: number; cut: Cut }
 type P = [number, number];
 const even = (q: P[]): P[] => {
   const n = q.length, far = [0]; for (let i = 0; i < n; i++) far.push(far[i] + Math.hypot(q[(i + 1) % n][0] - q[i][0], q[(i + 1) % n][1] - q[i][1]));
@@ -29,16 +36,39 @@ export function course(r: number): Course {
   const k = r / SIZE, q = line().map(([x, y]) => [x * k, y * k]);
   let long = 0; for (let i = 0; i < POINTS; i++) { const b = q[(i + 1) % POINTS]; long += Math.hypot(b[0] - q[i][0], b[1] - q[i][1]); }
   // The width never gets so small that two chairs don't fit, also in a small office.
-  const wide = Math.max(2.6, 3.05 * k);
+  const thin = Math.max(2.5, 2.62 * k), roomy = Math.max(2.6, 3.05 * k);
   c = { long, at: q.map(([x, y], i) => {
-    const a = q[(i + POINTS - 1) % POINTS], b = q[(i + 1) % POINTS], l = Math.hypot(b[0] - a[0], b[1] - a[1]); let w = wide;
-    for (const d of DOORS) { const off = Math.abs(((i / POINTS - d.u + 1.5) % 1) - 0.5) * long, s = Math.min(1, Math.max(0, (off - 0.7) / 3.2)); w = Math.min(w, Math.max(2, d.w * Math.min(1.1, k + 0.1)) + (wide - d.w) * s * s * (3 - 2 * s)); }
+    const a = q[(i + POINTS - 1) % POINTS], b = q[(i + 1) % POINTS], l = Math.hypot(b[0] - a[0], b[1] - a[1]); let w = thin;
+    for (const d of ROOMY) { const f = Math.min(1, Math.max(0, (Math.abs(((i / POINTS - d.u + 1.5) % 1) - 0.5) * long - d.far) / 5)); w = Math.max(w, roomy + (thin - roomy) * f * f * (3 - 2 * f)); }
+    const wide = w; for (const d of DOORS) { const off = Math.abs(((i / POINTS - d.u + 1.5) % 1) - 0.5) * long, s = Math.min(1, Math.max(0, (off - 0.7) / 3.2)); w = Math.min(w, Math.max(2, d.w * Math.min(1.1, k + 0.1)) + (wide - d.w) * s * s * (3 - 2 * s)); }
     return { x, y, dx: (b[0] - a[0]) / l, dy: (b[1] - a[1]) / l, w };
-  }) };
+  }), cut: null! };
+  c.cut = short(c, k);
   if (made.size > 20) made.clear();
   made.set(r, c);
   return c;
 }
+function short(c: Course, k: number): Cut {
+  const p = c.at[CUT.from], q = c.at[CUT.to], b = CUT.bend * k, X = [p.x, p.x + p.dx * b, q.x - q.dx * b, q.x], Y = [p.y, p.y + p.dy * b, q.y - q.dy * b, q.y], at: Cut["at"] = [];
+  for (let i = 0; i <= CUT.parts; i++) { const t = i / CUT.parts, u = 1 - t, v = (P: number[]) => u * u * u * P[0] + 3 * u * u * t * P[1] + 3 * u * t * t * P[2] + t * t * t * P[3], d = (P: number[]) => u * u * (P[1] - P[0]) + 2 * u * t * (P[2] - P[1]) + t * t * (P[3] - P[2]), l = Math.hypot(d(X), d(Y)); at.push({ x: v(X), y: v(Y), dx: d(X) / l, dy: d(Y) / l }); }
+  let long = 0; for (let i = 0; i < CUT.parts; i++) long += Math.hypot(at[i + 1].x - at[i].x, at[i + 1].y - at[i].y);
+  const xs = at.map((o) => o.x), ys = at.map((o) => o.y);
+  return { at, long, w: 1.45, a: CUT.door * k, b: long - CUT.door * k, from: CUT.from / POINTS, to: CUT.to / POINTS, box: [Math.min(...xs) - 3, Math.min(...ys) - 3, Math.max(...xs) + 3, Math.max(...ys) + 3] };
+}
+export interface Side { /** Metres along the short cut. */ m: number; /** How far to the right of its middle. */ off: number; dx: number; dy: number }
+/** Where (x, y) is in the short cut, or null when it is nowhere near. */
+export function inCut(c: Course, x: number, y: number, to: Side = { m: 0, off: 0, dx: 1, dy: 0 }): Side | null {
+  const q = c.cut, B = q.box; if (x < B[0] || y < B[1] || x > B[2] || y > B[3]) return null;
+  const step = q.long / (q.at.length - 1); let far = 1e9;
+  for (let i = 0; i < q.at.length - 1; i++) {
+    const a = q.at[i], b = q.at[i + 1], ex = b.x - a.x, ey = b.y - a.y, l = ex * ex + ey * ey, f = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / l)), dx = x - a.x - ex * f, dy = y - a.y - ey * f, d = dx * dx + dy * dy; if (d >= far) continue;
+    far = d; const s = Math.sqrt(l); to.m = (i + f) * step; to.dx = ex / s; to.dy = ey / s; to.off = dx * -to.dy + dy * to.dx;
+  }
+  return to;
+}
+/** The spot `m` metres along the short cut. */
+export function cutAt(c: Course, m: number, off = 0): { x: number; y: number; dx: number; dy: number } { const q = c.cut, t = Math.max(0, Math.min(0.9999, m / q.long)) * (q.at.length - 1), i = Math.floor(t), f = t - i, a = q.at[i], b = q.at[i + 1], dx = a.dx + (b.dx - a.dx) * f, dy = a.dy + (b.dy - a.dy) * f, l = Math.hypot(dx, dy); return { x: a.x + (b.x - a.x) * f - (dy / l) * off, y: a.y + (b.y - a.y) * f + (dx / l) * off, dx: dx / l, dy: dy / l }; }
+
 /** The spot at `u` (0..1 is one round) along the line, and `off` metres to the right of it. */
 export function spotOn(c: Course, u: number, off = 0): { x: number; y: number; dx: number; dy: number; w: number } {
   const t = (((u % 1) + 1) % 1) * POINTS, i = Math.floor(t) % POINTS, f = t - Math.floor(t), a = c.at[i], b = c.at[(i + 1) % POINTS], dx = a.dx + (b.dx - a.dx) * f, dy = a.dy + (b.dy - a.dy) * f, l = Math.hypot(dx, dy);
