@@ -10,6 +10,8 @@ export default defineGame({
   sanitize: { steer: [-1, 1], gas: [-1, 1], pick: [0, 3] },
   idle: IDLE,
   cosmetic: /^(name|says|\w+Color)$/,
+  // Every mode is about the same: bring it and park it.
+  practice: { kind: (m: { winBy: string }) => (m.winBy === "none" ? "" : "truck"), seconds: (c) => c.world.main.practice },
   laws: {
     rink: (c) => { c.world.main.grip *= 0.6; c.world.main.slide *= 2.5; },
     coffee: (c) => { const w = c.world.main; w.speed *= 1.25; w.power *= 1.4; w.boostWait *= 0.5; },

@@ -7,6 +7,7 @@ import { practising } from "../../../core/client/practice.ts";
 import type { Country } from "../country.ts";
 import { better, bonusOf, type Fx, type Player, type Trailer, type TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import type { stepOf } from "../practice.ts";
 import { titlesOf } from "../titles.ts";
 import type { Act, Controls } from "./controls.ts";
 import { MiniMap } from "./map.ts";
@@ -30,8 +31,8 @@ export class Hud {
   readonly map = new MiniMap();
   readonly stop = new PitStop();
   readonly signs = new Signs();
-  /** What the page says during practice, where the kit has no line. */
-  teach = "";
+  /** What you have to do now during practice, where the kit has no line. Empty in a match. */
+  step: ReturnType<typeof stepOf> | "" = "";
   private pic = el("i", { className: "pic" });
   private cargo = el("div", { className: "tk-cargo", hidden: true }, this.pic, el("b", { className: "what" }), el("em"), el("div", { className: "bar" }, el("i")), el("div", { className: "to" }, el("i"), el("span"), el("small")));
   private gauge = el("div", { className: "tk-gauge", hidden: true }, el("div", { className: "dial" }, el("i"), el("b")), el("span"), el("em"));
@@ -54,7 +55,7 @@ export class Hud {
   get pick(): number { return this.stop.pick; }
   set pick(n: number) { this.stop.pick = n; }
   /** Nothing of the last match or of practice stays on the screen. */
-  clear(): void { for (const w of this.words) w.e.remove(); this.words = []; this.stage = ""; this.news.until = 0; this.teach = ""; this.towed = ""; this.tail = { id: "", t: 0, quiet: 0 }; }
+  clear(): void { for (const w of this.words) w.e.remove(); this.words = []; this.stage = ""; this.news.until = 0; this.step = ""; this.towed = ""; this.tail = { id: "", t: 0, quiet: 0 }; }
   private say(text: string, x: number, y: number, up: number, color: string, big = false): void {
     const e = el("div", { className: `tk-word${big ? " big" : ""}` }, text); e.style.setProperty("--c", color);
     document.getElementById("plates")!.append(e); this.words.push({ e, x, y, up, t: 0 });
@@ -109,7 +110,7 @@ export class Hud {
     const actions: Action[] = [
       { label: state.phase === "countdown" ? "Hitch" : WORDS[can] ?? "", key: "Space", how: "Hitch, steal", down: controls.down("hook"), sign: HOOK as never },
       { label: "Boost", key: "Shift", how: "Boost", ready: self?.burn ? 1 : self?.tank ?? 1, down: controls.down("boost"), sign: FIRE as never },
-      { label: "Hoot", key: "E", how: "Hoot", ready: 1 - (self?.honkCd ?? 0) / 0.7, down: controls.down("honk"), sign: HORN as never },
+      { label: "Hoot", key: "E", how: lesson ? "" : "Hoot", ready: 1 - (self?.honkCd ?? 0) / 0.7, down: controls.down("honk"), sign: HORN as never },
     ];
     this.heads.clear();
     for (const [id, p] of state.players) if (p.inGame) { const s = pos(id, p), at = view.screen(s.x, s.y, 5.4); if (at && at.far < 150) this.heads.set(id, at); }
@@ -128,15 +129,19 @@ export class Hud {
     this.plate(state, content, C, self, t, me, pos, drive && !(this.since < 4 && !touch && state.shift === 1 && !lesson), mode);
     this.parking(self, t, drive, W, bonusOf(state.weather, mode));
     this.warn(state, content, self, t, me, drive, can, dt);
-    this.chip.hidden = !lesson || !this.teach; if (!this.chip.hidden && this.chip.textContent !== this.teach) { this.chip.textContent = this.teach; this.chip.classList.remove("new"); void this.chip.offsetWidth; this.chip.classList.add("new"); }
+    this.learned = this.step === "done" ? this.learned + dt : 0;
+    const teach = this.step && lesson && this.learned < 5 ? this.teach(this.step, C, t, touch) : "";
+    this.chip.hidden = !teach; if (teach && this.chip.textContent !== teach) { this.chip.textContent = teach; this.chip.classList.remove("new"); void this.chip.offsetWidth; this.chip.classList.add("new"); }
     // The keys stand in that corner at the very start.
     this.map.root.hidden = !drive || (this.since < 4 && !touch && state.shift === 1 && !lesson);
     if (drive) this.map.update(C, level, state, me, pos, goal, t ? yardColor(t.to) : "", dt);
-    this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (state.shift === 1 || this.since > 1.5), touch, dt);
+    this.signs.update(state, content, C, self, view, pos, me, drive && this.quiet <= 0 && (!lesson || this.learned > 5) && (state.shift === 1 || this.since > 1.5), touch, dt);
     document.body.classList.toggle("tk-picking", this.signs.row);
     this.stop.update(state, content, self, live && state.stage === "rest", sky[state.next]);
     this.words = this.words.filter((w) => { w.t += dt; const at = view.screen(w.x, w.y, w.up + w.t * 2); if (w.t > 1.3) { w.e.remove(); return false; } w.e.hidden = !at; if (at) { w.e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%) scale(${Math.min(1, 0.4 + w.t * 6)})`; w.e.style.opacity = String(Math.min(1, (1.3 - w.t) * 3)); } return true; });
   }
+  /** Seconds since you got it in practice. */
+  private learned = 0;
   /** Seconds of driving in this shift. */
   private since = 0;
 
@@ -190,6 +195,10 @@ export class Hud {
     this.alert.classList.toggle("bad", bad); this.alert.style.setProperty("--n", `${Math.round(n * 100)}%`);
   }
 
+  private teach(step: ReturnType<typeof stepOf>, C: Country, t: Trailer | undefined, touch: boolean): string {
+    const yard = C.depots[t?.to ?? -1]?.name.replace(/^The /, "the ") ?? "the yard";
+    return { hitch: touch ? "Tap HITCH to take the giraffe" : "Press SPACE to take the giraffe", near: "Stand in front of the giraffe", drive: `Drive to ${yard}: follow the arrows`, round: "Follow the arrows around", back: touch ? "Hold BACK. Steer where the tail goes" : "Hold S. Steer where the tail goes", straight: "The straighter, the more money", done: "Now they all drive. Steal one!" }[step];
+  }
   private line(state: TruckState, self: Player | undefined, C: Country, back: boolean, touch: boolean): string {
     if (!self?.inGame) return "";
     if (state.goldIn > 0) return `Gold in ${Math.ceil(state.goldIn)}...`;
