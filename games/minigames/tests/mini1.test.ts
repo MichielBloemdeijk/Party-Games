@@ -61,6 +61,20 @@ describe("Magnets", () => {
     expect(events.some((e) => e.k === "do" && e.what === "bite" && e.id === "f0")).toBe(true); expect(events.some((e) => e.k === "do" && e.what === "bite" && e.id === "f1")).toBe(false);
     put(a, pad.x, pad.y, { shield: 0 }); run(DT); expect(events.some((e) => e.k === "do" && e.what === "pad" && e.id === "f0")).toBe(true); expect(pad.v).toBeGreaterThan(1);
   });
+  it("nobody is out for good while two are left, before the last floor is there", () => {
+    const { s, people: [a, b], run, events } = round("magnets", 2); b.lives = 1; put(a, 0, 3, { shield: 9 }); put(b, 30, 0); run(DT);
+    expect(b.alive).toBe(false); expect(b.lives).toBe(1); expect(s.phase).toBe("playing");
+    for (let t = 0; t < 60 && !events.some((e) => e.k === "do" && e.what === "last"); t += DT) { put(a, 0, 3, { shield: 9 }); if (b.alive) put(b, 0, -3, { shield: 9 }); run(DT); }
+    expect(a.lives).toBe(2); expect(b.lives).toBe(2);
+  });
+  it("the big one is not fooled by somebody who keeps flipping next to it, and shakes harder every time", () => {
+    const { people: [a, b], run, kind, events, content } = round("magnets", 2), M = content.magnets.main, core = kind("core")[0], hard: number[] = []; core.v = 99; put(b, 0, -5);
+    for (let t = 0; t < M.bite * 20 && hard.length < 4; t += DT) {
+      const n = events.length, away = Math.floor(t / 0.3) % 2; put(a, core.r + (away ? 1.6 : 0.6), 0, { shield: 0, stun: 0 }); put(b, 0, -5, { shield: 9 }); core.v = 99; run(DT);
+      if (events.slice(n).some((e) => e.k === "do" && e.what === "bite" && e.id === "f0")) hard.push(speed(a));
+    }
+    expect(hard.length).toBe(4); expect(hard[3]).toBeGreaterThan(hard[0] * 1.3);
+  });
   it("everybody is pulled to the middle before the last ring falls, and then the light blows away who is the same", () => {
     const { s, people: [a, b], run, kind, content, events } = round("magnets", 2), M = content.magnets.main; s.beat = M.rings - 1; s.r = ringAt(kind("field")[0].r, s.beat, M); s.clock = M.gather; const lives = a.lives;
     put(a, 3, s.r * 0 + 2, {}); put(b, -s.r + 0.6, 0, {}); run(M.gather + 0.05); expect(events.some((e) => e.k === "do" && e.what === "last")).toBe(true); expect(Math.hypot(b.x, b.y)).toBeLessThan(M.smallest); expect(a.lives).toBe(Math.min(lives, M.lastLives));

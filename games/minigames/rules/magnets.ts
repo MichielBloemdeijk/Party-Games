@@ -8,7 +8,7 @@ import { Mini, type Moves } from "./mini.ts";
 // Player: tag = PLUS or MINUS, meter = seconds until you can flip again.
 // Thing "field": the floor as it was at the start. r = its size.
 // Thing "core": the big magnet in the middle. n = PLUS or MINUS, v = seconds until it flips, a = how long it warns before that.
-// Whoever stays close to the big one gets bitten: they lose their jolt and are shaken off.
+// Whoever stays close to the big one gets bitten: they lose their jolt and are shaken off, harder every time.
 // Thing "bumper": throws back whoever touches it, and twice as far when somebody else slung them into it. n = which one.
 // Thing "pad": fills your jolt at once, and more than full. n = which one, v = seconds until it works again. Pads stay close to the edge, wherever that is.
 // The finale: just before the last ring falls, everybody is pulled to the middle ("gather"). Then the big one turns around like a lighthouse ("last").
@@ -42,7 +42,7 @@ export class Magnets extends Mini {
   private bounced = new Map<string, number>();
   private pads: Thing[] = []; private beams: Thing[] = [];
   /** Seconds that somebody is close to the big one, who has more than a full jolt, and who has a plate of armour in the finale. */
-  private close = new Map<string, number>(); private over100 = new Set<string>(); private armour = new Set<string>(); private swept = new Map<string, number>();
+  private bites = new Map<string, { n: number; at: number }>(); private close = new Map<string, number>(); private over100 = new Set<string>(); private armour = new Set<string>(); private swept = new Map<string, number>();
   /** Where everybody goes when they are pulled to the middle, and for how many seconds more. */
   private seats = new Map<string, { x: number; y: number }>(); private gather = 0; private third = 0;
 
@@ -123,10 +123,12 @@ export class Magnets extends Mini {
     up.map(([id, p]) => ({ id, a: Math.atan2(p.y, p.x) })).sort((x, y) => x.a - y.a).forEach(({ id }, k) => { const a = -Math.PI + ((k + 0.5) / up.length) * Math.PI * 2; this.seats.set(id, { x: Math.cos(a) * R, y: Math.sin(a) * R }); });
     S.do("gather", "", 0, 0, 0, this.gather);
   }
-  /** Two hearts at most. Whoever saved more gets a plate that takes the first blow. Then the big one starts to turn. */
+  /** Two hearts at most, and exactly two with a few people. Whoever saved more gets a plate that takes the first blow. Then the big one starts to turn. */
   private last(): void {
     const S = this.sim, M = this.M; this.finale = 0;
-    for (const [id, p] of S.left()) { if (p.lives > M.lastLives) { this.armour.add(id); S.do("armour", id, p.x, p.y); } p.lives = Math.min(M.lastLives, p.lives); }
+    // With two or three people everybody starts it with the same hearts, or it is over in a moment.
+    const left = S.left(), few = left.length <= 3, least = few ? Math.min(...left.map(([, p]) => p.lives)) : M.lastLives;
+    for (const [id, p] of left) { if (p.lives > least) { this.armour.add(id); S.do("armour", id, p.x, p.y); } p.lives = few ? M.lastLives : Math.min(M.lastLives, p.lives); }
     S.do("last", "", 0, 0);
     this.beams.push(S.add("beam", { a: -Math.PI / 2, n: PLUS, v: 0.01 }));
   }
@@ -148,11 +150,11 @@ export class Magnets extends Mini {
         this.swept.set(id, now);
         if (p.tag !== b.n) { S.do("dodge", id, p.x, p.y, 0, b.n); this.flips.set(id, -99); continue; }
         const held = this.armour.delete(id); if (held) S.do("clang", id, p.x, p.y);
-        S.shove(p, p.x || 0.01, p.y, M.beamPower * (held ? 0.3 : 1)); p.stun = Math.max(p.stun, held ? 0.15 : 0.5); S.emit({ k: "hit", id, x: p.x, y: p.y, a: Math.atan2(p.y, p.x), power: held ? 1.4 : 2.6 });
+        S.shove(p, p.x || 0.01, p.y, M.beamPower * (1 + M.beamNear * Math.max(0, 1 - (Math.hypot(p.x, p.y) - this.core.r) / Math.max(1, this.s.r - this.core.r))) * (held ? 0.3 : 1)); p.stun = Math.max(p.stun, held ? 0.15 : 0.5); S.emit({ k: "hit", id, x: p.x, y: p.y, a: Math.atan2(p.y, p.x), power: held ? 1.4 : 2.6 });
       }
     }
   }
-  private change = 0;
+  private change = 0; private rush = 1;
 
   /** The round is decided, but it runs on for a moment. Nothing may happen to the winner anymore. */
   private won = false;
@@ -169,7 +171,7 @@ export class Magnets extends Mini {
     const S = this.sim, M = this.M, all = S.up(), c = this.core, s = this.s, now = s.timer;
     if (this.won) { for (const [, p] of all) { const d = Math.hypot(p.x, p.y), most = s.r - 0.5; if (d > most) { p.x *= most / d; p.y *= most / d; } } return; }
     // Only a few left: the machine does not wait for its clock.
-    const hurry = s.clock > M.ringWarn && S.left().length <= Math.min(3, S.all().length - 1) ? M.hurry : 1;
+    const hurry = s.clock > M.ringWarn && S.left().length <= Math.min(3, S.all().length - 1) ? M.hurry * this.rush : 1;
     if (this.gather > 0) {
       this.gather -= dt;
       for (const [id, p] of all) { const at = this.seats.get(id) ?? { x: 0, y: this.core.r + 1 }, k = 1 - Math.exp(-7 * dt); p.x += (at.x - p.x) * k; p.y += (at.y - p.y) * k; p.vx = p.vy = p.mx = p.my = 0; p.stun = 0.12; p.aim = Math.atan2(-p.y, -p.x); p.shield = Math.max(p.shield, 0.4); }
@@ -198,9 +200,9 @@ export class Magnets extends Mini {
       const d = Math.hypot(p.x, p.y) || 0.01, f = (this.force(Math.max(1, d - c.r), p.tag, c.n, M.strength * M.core * (this.finale >= 0 ? 0.25 : 1)) * dt) / d, id = all[i][0];
       p.vx += p.x * f; p.vy += p.y * f;
       // It does not like to be touched.
-      const near = this.finale < 0 && d < c.r + S.radius + M.biteReach && c.v > 0.4, held = Math.max(0, (this.close.get(id) ?? 0) + (near ? dt : -dt)); this.close.set(id, held);
+      const near = this.finale < 0 && d < c.r + S.radius + M.biteReach && c.v > 0.4, held = Math.max(0, (this.close.get(id) ?? 0) + (near ? dt : -dt * M.calm)); this.close.set(id, held);
       if (near) { this.flips.set(id, Math.min(now, Math.max(this.flips.get(id) ?? -9, now - M.charge) + dt * 3)); this.over100.delete(id); }
-      if (held > M.bite) { this.close.set(id, 0); this.flips.set(id, now); S.shove(p, p.x || 0.01, p.y, M.shake); p.stun = Math.max(p.stun, 0.35); S.do("bite", id, p.x, p.y, Math.atan2(p.y, p.x)); }
+      if (held > M.bite) { this.close.set(id, 0); this.flips.set(id, now); const n = Math.max(0, (this.bites.get(id)?.n ?? 0) - (now - (this.bites.get(id)?.at ?? 0)) / M.forgive); this.bites.set(id, { n: n + 1, at: now }); S.shove(p, p.x || 0.01, p.y, M.shake * (0.45 + 0.55 * Math.min(1, s.r / M.arena)) * (1 + Math.max(0, n - M.patience) * M.shakeMore)); p.stun = Math.max(p.stun, 0.35); S.do("bite", id, p.x, p.y, Math.atan2(p.y, p.x)); }
       for (const b of this.pads) if (b.v <= 0 && Math.hypot(p.x - b.x, p.y - b.y) < b.r + 0.25) { b.v = M.padPause; this.flips.set(id, -99); this.over100.add(id); S.do("pad", id, b.x, b.y, 0, b.n); }
       for (const b of this.bumpers) {
         const bx = p.x - b.x, by = p.y - b.y;
@@ -217,6 +219,8 @@ export class Magnets extends Mini {
       if (p.shield > 0) { p.x *= (s.r - 0.3) / d; p.y *= (s.r - 0.3) / d; continue; }
       // Two at once would leave nobody to win.
       if (S.lastOnes()) break;
+      // Nobody is out for good while there are two left: that is for the last floor. The machine hurries there now.
+      if (this.finale < 0 && p.lives === 1 && S.left().length === 2) { p.lives = 2; this.rush = 2; }
       const by = this.flung.get(id), who = by && now - by.at < 2.5 ? by.by : "";
       const w = s.players.get(who);
       if (w) w.score++;
@@ -228,6 +232,8 @@ export class Magnets extends Mini {
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
     const S = this.sim, M = this.M, clever = this.rng() < skill, others = S.up().filter(([o, q]) => o !== id && q.shield <= 0), d = Math.hypot(p.x, p.y) || 0.01, edge = d / this.s.r;
+    // As close to the middle as you can be without a bite.
+    const home = this.core.r + S.radius + M.biteReach + 0.45;
     if (this.finale >= 0) {
       // Whoever looks at the light turns in time. The others run in front of it, and sooner or later it gets them.
       const a = Math.atan2(p.y, p.x), next = this.beams.map((t) => ({ t, in: (((a - t.a) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) / Math.max(0.1, t.v) })).sort((x, y) => x.in - y.in)[0];
@@ -237,7 +243,7 @@ export class Magnets extends Mini {
     // Before the big one flips, everybody wants to be what it is now.
     if (this.core.v < this.core.a * 0.75) {
       if (clever && p.tag !== this.core.n && p.meter <= 0) b.a = true;
-      if (d > this.core.r + 2) go(b, p, 0, 0);
+      if (d > home) go(b, p, (p.x / d) * home, (p.y / d) * home);
       return;
     }
     // What would each side do to me, and to the others?
@@ -261,7 +267,9 @@ export class Magnets extends Mini {
     const prey = others.map(([, q]) => ({ q, v: Math.hypot(q.x, q.y) / this.s.r - Math.hypot(q.x - p.x, q.y - p.y) * 0.12 })).sort((x, y) => y.v - x.v)[0]?.q;
     const pad = this.charge(id) < 0.6 && clever ? this.pads.filter((t) => t.v <= 0 && Math.hypot(t.x, t.y) < safe - 0.6).map((t) => ({ t, d: Math.hypot(t.x - p.x, t.y - p.y) })).sort((x, y) => x.d - y.d)[0] : undefined;
     if (pad && pad.d < 4.5) go(b, p, pad.t.x, pad.t.y, pad.d < 1.6 ? 0.5 : 0.9);
-    else if (ahead > safe * (0.72 + 0.1 * (1 - skill)) || !prey) go(b, p, 0, 0);
+    // It growls before it bites.
+    else if (clever && (this.close.get(id) ?? 0) > M.bite * 0.5 && d < safe * 0.6) go(b, p, p.x * 2, p.y * 2, 0.8);
+    else if (ahead > safe * (0.72 + 0.1 * (1 - skill)) || !prey) go(b, p, (p.x / d) * home, (p.y / d) * home);
     else { const pd = Math.hypot(prey.x, prey.y) || 1, want = Math.max(this.core.r + 1.9, Math.min(safe * 0.68, pd - 1.2)); go(b, p, (prey.x / pd) * want, (prey.y / pd) * want, 0.85); }
     // Around what stands in the way.
     for (const o of [this.core, ...this.bumpers]) { const ox = p.x - o.x, oy = p.y - o.y, od = Math.hypot(ox, oy) || 1; if (od < o.r + 1.1) { b.mx += (-oy / od) * 0.7 + (ox / od) * 0.3; b.my += (ox / od) * 0.7 + (oy / od) * 0.3; } }
