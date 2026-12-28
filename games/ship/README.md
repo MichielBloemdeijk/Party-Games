@@ -100,7 +100,7 @@ Another game can [say](../../docs/how-it-works.md#one-game-says-something-to-ano
 
 It can also say `{ k: "news", names, list }`, for the planets. `names` has the name per player id, and gives everybody in it a planet, so that they can be visited before they ever came aboard. Everything in `list` is `{ n, k, who, title, text, icon? }`: `k` is `law`, `planet`, `war`, `battle` or `prize`, `who` are the players who get it, and `n` is a text that is never used twice. Every planet remembers each `n`, so saying it again changes nothing. At most 60 at a time. The answer is `{ ok: true }`.
 
-A page that shows the ship on top of itself can start on somebody's planet with `?visit=1&at=<player>`.
+A page that shows the ship on top of itself can start on somebody's planet with `?visit=1&at=<player>`. Each visit follows the requested destination. With `?visit=1` alone you return to your own ship, even if you last left from a planet.
 
 ## Limits
 

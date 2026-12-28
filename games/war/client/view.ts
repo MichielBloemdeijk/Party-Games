@@ -7,10 +7,11 @@ import { software } from "../../../core/client/device.ts";
 import { Looks } from "../../../core/client/looks/index.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
-import { UNIT_IDS, sizeOf, type Army } from "../finale.ts";
+import { UNIT_IDS, type Army } from "../finale.ts";
 import { homeAt } from "../map.ts";
 import type { Front, Seen } from "../schema.ts";
 import { KIND_COLORS, R, clock, groundOf, makeBeam, makeHole, makeHome, makePlanet, makeShield, makeSky, makeSpiral, softDot, unitShape } from "./art.ts";
+import { formation } from "./fleets.ts";
 import { MODELS, unitModel } from "./models.ts";
 
 /** World units per unit of the map. */
@@ -153,10 +154,12 @@ export class WarView {
     out.set(g?.x ?? 0, up, g?.z ?? 0).project(this.camera);
     return out.set((out.x + 1) / 2 * innerWidth, (1 - out.y) / 2 * innerHeight, out.z);
   }
+  /** Approximate distance in pixels between neighbouring planets at the centre. */
+  get laneWidth(): number { return S * innerHeight / (2 * Math.tan(this.camera.fov * Math.PI / 360) * this.look.d); }
   /** The planet under a finger, or the closest one next to it. In the finale homes count too, after the planets. */
   pick(x: number, y: number, homes = false): number {
     let best = -1, close = 1e9;
-    const px = innerHeight / (2 * Math.tan((this.camera.fov * Math.PI) / 360) * this.look.d) * R, size = Math.max(30, px * 1.7), n = this.globes.length;
+    const px = this.laneWidth * R / S, size = Math.max(30, px * 1.7), n = this.globes.length;
     for (let i = 0; i < n + (homes ? this.homes.length : 0); i++) {
       if (i < n && this.globes[i].gone >= 0) continue;
       const s = this.screen(i < n ? i : -1 - (i - n), 0.2), d = Math.hypot(s.x - x, s.y - y);
@@ -213,7 +216,7 @@ export class WarView {
     });
     this.homes.forEach((h, k) => {
       const i = war.planets.length + k;
-      if (front || marks.selected !== i) return;
+      if (marks.selected !== i) return;
       const m = (this.rings[i] ??= this.hoop());
       m.visible = true; m.position.set(h.x, -0.75, h.z); m.userData.strong = true;
       (m.material as THREE.MeshBasicMaterial).color.set("#ffd166").multiplyScalar(1.4);
@@ -318,6 +321,8 @@ export class WarView {
     if (this.looks.render(this.scene, this.camera, { focus: new THREE.Vector3(this.look.x, 0, this.look.z), sky: "#2c2358", hide: this.heaven })) return;
     if (this.composer && this.quality < 3) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
   }
+  // Armies are immutable between snapshots from the server.
+  private formations = new WeakMap<Army, number[]>();
   private o = new THREE.Object3D();
   private put(u: number, x: number, y: number, z: number, face: number, size: number, c: THREE.Color): void {
     const m = this.units[u];
@@ -338,19 +343,26 @@ export class WarView {
     }
     const f = this.front;
     if (f) {
-      const group = (army: Army, x: number, z: number, side: number, spread: (n: number, of: number) => [number, number, number]) => {
-        const total = sizeOf(army), show = Math.min(14, Math.ceil(total)); let n = 0;
-        UNIT_IDS.forEach((_, u) => { const k = Math.round(show * army[UNIT_IDS[u]] / Math.max(1, total)); for (let i = 0; i < k; i++, n++) { const [dx, dz, face] = spread(n, show); this.put(u, x + dx, 0.45 + Math.sin(T * 3 + n * 2) * 0.06, z + dz, face, 0.95, this.colors[side]); } });
+      const group = (army: Army, x: number, z: number, side: number, limit: number, size: number, spread: (n: number, of: number) => [number, number, number]) => {
+        let ships = this.formations.get(army);
+        if (!ships) { ships = formation(army, limit); this.formations.set(army, ships); }
+        ships.forEach((u, n) => {
+          const [dx, dz, face] = spread(n, ships.length);
+          this.put(u, x + dx, 0.45 + Math.sin(T * 3 + n * 2) * 0.06, z + dz, face, size, this.colors[side]);
+        });
       };
       f.nodes.forEach((v) => {
         if (v.gone) return;
         const sides = Object.keys(v.armies).map(Number), part = Math.PI * 2 / Math.max(1, sides.length);
-        sides.forEach((s, k) => group(v.armies[s], v.x * S, v.y * S, s, (n, of) => { const a = T * (sides.length > 1 ? 0.9 : 0.3) + k * part + (n / of) * part, r = R * (sides.length > 1 ? 1.75 : 1.95); return [Math.cos(a) * r, Math.sin(a) * r, sides.length > 1 ? -a - Math.PI / 2 : -a]; }));
+        sides.forEach((s, k) => group(v.armies[s], v.x * S, v.y * S, s, Math.max(1, Math.floor(8 / sides.length)), 1.18, (n, of) => { const a = T * (sides.length > 1 ? 0.9 : 0.3) + k * part + (n / of) * part, r = R * (sides.length > 1 ? 1.75 : 1.95); return [Math.cos(a) * r, Math.sin(a) * r, sides.length > 1 ? -a - Math.PI / 2 : -a]; }));
         if (sides.length > 1 && Math.random() < dt * 9) this.burst(new THREE.Vector3(v.x * S + (Math.random() - 0.5) * 3, 0.4, v.y * S + (Math.random() - 0.5) * 3), new THREE.Color("#ffb04d"), 3);
       });
       for (const m of f.moves) {
         const a = f.nodes[m.from], b = f.nodes[m.to], x = mix(a.x, b.x, m.at) * S, z = mix(a.y, b.y, m.at) * S, face = Math.atan2(b.x - a.x, b.y - a.y), sx = Math.cos(face), sz = -Math.sin(face);
-        group(m.army, x, z, m.side, (n) => { const row = Math.floor(n / 3), c = (n % 3) - 1; return [sx * c * 0.66 - Math.sin(face) * row * 0.68, sz * c * 0.66 - Math.cos(face) * row * 0.68, face]; });
+        group(m.army, x, z, m.side, 3, 1.75, (n) => {
+          const wing = n === 0 ? 0 : n === 1 ? -1.2 : 1.2, back = n === 0 ? 0 : 1.35;
+          return [sx * wing - Math.sin(face) * back, sz * wing - Math.cos(face) * back, face];
+        });
       }
     }
     this.trims.forEach((m, i) => { m.count = this.units[i].count; });

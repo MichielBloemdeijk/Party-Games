@@ -37,6 +37,18 @@ const law = (n: string, who = "ann", title = "No jumping") => ({ n, k: "law", wh
 const at = (u: Vec, l = RADIUS) => { const q = upright(u, [1, 0, 0.2]).map((v) => Math.round(v * UNIT)); return { x: u[0] * l * 1000, y: u[1] * l * 1000, z: u[2] * l * 1000, qx: q[0], qy: q[1], qz: q[2], qw: q[3], size: 100, flip: false, color: 0, look: 0, out: false }; };
 
 describe("a new planet", () => {
+  it("follows each visit from the map, even if the ship is already yours", () => {
+    const h = space();
+    h.come("ann");
+    h.news([], { ann: "Ann" });
+    for (let i = 0; i < 2; i++) {
+      expect(h.act("ann", { k: "board", home: "ann" })).toBe(true);
+      expect(h.p("ann").on).toBe(HOME + h.home("ann").slot);
+      expect(h.act("ann", { k: "board" })).toBe(true);
+      expect([h.p("ann").on, h.p("ann").ship]).toEqual([0, "ann"]);
+    }
+  });
+
   it("is nice from the start, and never the same for two people", () => {
     const layouts = new Set<string>();
     for (let i = 0; i < 60; i++) {

@@ -465,7 +465,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
         if (!p.inGame) this.enter(id);
         if (o.home && this.derby.on) this.say(id, "Everybody races now. The planets are open again after this.");
         else if (typeof o.home === "string" && o.home) { this.homes.wake(id); if (this.homes.visit(id, o.home)) return true; }
-        if (p.ship !== id) this.board(id, id);
+        if (p.ship !== id || p.on) this.board(id, id);
         return true;
       case "add": return isPart(o.part) && Number.isInteger(o.x) && Number.isInteger(o.y) && this.addPart(id, own, o.part, o.x as number, o.y as number);
       case "remove": return this.removePart(id, own, o.x, o.y);

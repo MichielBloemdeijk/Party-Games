@@ -141,6 +141,7 @@ export class ShowView {
     c.style.animationDelay = `${0.5 + i * 0.35}s`;
     return c;
   }
+  get visible(): boolean { return !this.root.hidden; }
   /** Is it your turn to pick? */
   get picks(): boolean { const s = this.desk.state.show; return s.step === "crate" && s.who === this.desk.me && !s.prizes.length && s.options.length > 1; }
   update(now: number): void {

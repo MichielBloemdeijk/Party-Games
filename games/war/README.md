@@ -27,6 +27,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/art.ts` | The map in 3D |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
 | `client/hud.ts` | Texts, buttons and windows |
+| `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
 
 - The rules keep their state as plain JSON, so a war can be saved and go on days later.
@@ -44,11 +45,12 @@ Paths start in this folder. The parts that every game has are in [How it works](
 1. Everybody taps a planet next to their own, or one of their own to defend it. You may take a fleet along.
 2. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
 3. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender.
+   The result shows your place, who owns your chosen planet now and the turn you just played. Scroll the standings to see the other changes.
 4. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
 
 ## How long a war takes
 
-A chapter is six turns, about twenty minutes, or eight in *every game once*. After it there are stars, and two and a half minutes to walk through your ship, visit the others and open the bags and crates together. A tap on a home on the map brings you to the planet of that person. It is a good moment for a break. When everybody taps Go on, it goes on earlier. The last turn of a chapter is a long game such as Breach, a race with your ship or a walk home, and all other games come along once before one comes back. There are four lengths to start with: quick (2 chapters, no resources), every game once (3), an evening (4) and a campaign (12), and any other number works too.
+A chapter is six turns, about twenty minutes, or eight in *every game once*. After it there are stars, and two and a half minutes to walk through your ship, visit the others and open the bags and crates together. Tap **Your ship** or **My planet**, or tap a friend’s home on the map to visit them. These visits also work while the war waits for missing players. During the chapter break, tap **Go on** from the map or during a visit. When everybody here is ready, the break ends early. A bell rings with ten seconds left. The last turn of a chapter is a long game such as Breach, a race with your ship or a walk home, and all other games come along once before one comes back. There are four lengths to start with: quick (2 chapters, no resources), every game once (3), an evening (4) and a campaign (12), and any other number works too.
 
 - **Changing it during the war:** more than half of the sides have to want the same number. Once the last chapter has begun it stays the last, and the chapter that is being played can't suddenly be the last. Only when everybody agrees it can.
 - **Going on after a break** takes two thirds of the people, or half after 20 minutes, but never half twice in a row. Whoever is away can't lose planets, and earns no stars.
@@ -69,3 +71,5 @@ Every chapter also brings a new rule, which the side in last place picks from tw
 The Emperor has the most stars when the last chapter ends. The other winner, who counts the same, wins the finale.
 
 The map comes alive. Planets build darts, tanks and bombers, which beat each other in a circle, and you send them along the lanes. Every planet gives crowns all the time, more in every act. Between two acts everybody plays a game for units and crowns, and the black hole eats the outside of the map until five planets are left. Your ship can't be taken or eaten, so nobody is ever out.
+
+The number in a player’s colour counts their whole fleet. The shape shows the most common ship. Darts beat bombers, bombers beat tanks and tanks beat darts. On a crowded map you see your fleet or the largest one there. Each coloured dot marks another fleet. Tap a planet to see the numbers for each player, or zoom in to separate the fleets. Tap your own ship or planet to change what it builds. The highlighted button shows what comes next.
