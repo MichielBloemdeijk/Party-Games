@@ -16,7 +16,7 @@ import { Arena } from "./arena.ts";
 import { ModernGhost } from "./ghost.ts";
 import { Beams, Chunks, Fire, Impacts, Rings, Shots } from "./juice.ts";
 import { Props, type BombProp, type Prop } from "./props.ts";
-import { STAR_FALL, edgeAt, leaderOf } from "../stakes.ts";
+import { STAR_FALL, doomTimes, leaderOf } from "../stakes.ts";
 import { buildOf } from "./select.ts";
 import { THEMES, themeOf, type Theme } from "./themes.ts";
 import { World } from "./world.ts";
@@ -27,6 +27,8 @@ export type DashGhost = Ghost & { from: { x: number; y: number }; to: { x: numbe
 
 interface Actor { look: Body; key: string; color: string; aim: number; flash: number; kick: number; x: number; y: number; vx: number; vy: number; alive: boolean; ribbon: Ribbon; puff: number; step: number; tile: number; giant: number; grow: number; pop: number }
 
+/** Seconds that the edge glows before it goes. */
+const WARN = 2.6;
 /** Characters are drawn a little bigger than they are, so that you see who is who. */
 const BIG = 1.32;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (v: number) => { v = clamp(v); return v * v * (3 - 2 * v); };
@@ -60,7 +62,7 @@ export class View {
   private walls = new Map<string, { look: Prop; age: number; hp: number; shake: number }>();
   private obstacles = new Map<string, { look: Prop; key: string; x: number; y: number; age: number; hp: number; shake: number; drop: number }>();
   private focus = new THREE.Vector3(); private far = { height: 16, back: 12, yaw: 0 }; private fresh = true;
-  private levelKey = ""; private tileCache: ArrayLike<number> = [];
+  private levelKey = ""; private levelSeen: unknown = null; private dressed = 0; private base: ArrayLike<number> = []; private tileCache: ArrayLike<number> = [];
   private props = new Props(); private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams; private fire: Fire; private hits: Impacts;
   private later: { t: number; go: () => void }[] = [];
   private time = 0; private thaw = 0;
@@ -126,9 +128,10 @@ export class View {
 
   private dress(state: GameState, content: Content): void {
     const level = content.levels[state.level]; if (!level) return;
+    if (level === this.levelSeen) return; this.levelSeen = level;
     const key = JSON.stringify(level); if (key === this.levelKey) return;
-    this.levelKey = key; this.grid = gridOf(level);
-    const base = buildLevel(level), s = (this.size = { x: 0, y: 0, r: 4, ring: 0, inner: 99 }), T = this.grid.tiles;
+    this.levelKey = key; this.dressed++; this.grid = gridOf(level);
+    const base = (this.base = buildLevel(level)), s = (this.size = { x: 0, y: 0, r: 4, ring: 0, inner: 99 }), T = this.grid.tiles;
     T.forEach((t, i) => { if (base[i] === TILE.GONE) return; s.x = Math.max(s.x, Math.abs(t.x)); s.y = Math.max(s.y, Math.abs(t.y)); s.r = Math.max(s.r, Math.hypot(t.x, t.y) + 1); s.ring = Math.max(s.ring, t.ring); s.inner = Math.min(s.inner, t.ring); });
     this.theme = themeOf(level); const t = this.theme;
     this.studio.set(t.mood, { look: t.look, grade: t.grade, below: t.below, depth: t.depth });
@@ -151,14 +154,14 @@ export class View {
     this.studio.look(this.focus.x, 0, this.focus.z, overview ? 22 : clamp(this.far.height * 1.05, 14, 24)); this.studio.render(real);
   }
 
-  /** The ring that goes down next glows before it does. */
+  /** Every tile that is about to go glows before it does. */
+  private times: Float32Array | null = null; private timesKey = "";
   private edge(state: GameState, content: Content, me: string): void {
     const m = content.modes[state.mode]; this.doom = 0; this.warned = false;
-    if (state.phase !== "playing" || !m || m.crumbleAfter <= 0) return this.arena.setDoom(99, 0);
-    const { inner, ring: outer } = this.size, now = edgeAt(m, inner, outer, state.timer), warn = Math.min(3.5, m.crumbleEvery * 0.8), soon = edgeAt(m, inner, outer, state.timer + warn); if (soon === now || soon > outer) return this.arena.setDoom(99, 0);
-    const past = state.timer - m.crumbleAfter, next = past < 0 ? -past : m.crumbleEvery - (past % m.crumbleEvery), ring = soon;
-    const a = this.actors.get(me), i = a ? this.grid.at(a.x, a.y) : -1; this.warned = i >= 0 && this.grid.tiles[i].ring >= ring && !!state.players.get(me)?.alive && state.players.get(me)!.fall === 0;
-    this.doom = clamp(1 - next / warn); this.arena.setDoom(ring, this.doom);
+    if (state.phase !== "playing" || !m || m.crumbleAfter <= 0) return this.arena.setDoom(null, 0, 1);
+    const key = `${this.dressed}${state.mode} ${state.keep} ${state.edge}${m.crumbleBy}${m.crumbleEvery}${m.timeLimit}`; if (key !== this.timesKey) { this.timesKey = key; this.times = doomTimes(m, this.grid.tiles, this.base, state.keep, state.edge); }
+    const T = this.times!, now = state.timer, self = state.players.get(me), a = this.actors.get(me), i = a ? this.grid.at(a.x, a.y) : -1;
+    this.doom = clamp(1 - (T[i] - now) / WARN); this.warned = this.doom > 0.15 && !!self?.alive && self.fall === 0; this.arena.setDoom(T, now, WARN);
   }
 
   private near2 = { x: 0, y: 0 };
@@ -223,7 +226,7 @@ export class View {
       const own = skinOf(content, p), skin = own.hat === "crown" && content.modes[state.mode]?.crown ? { ...own, hat: "helmet" as const } : own, color = colorOf(p), kind = gunKind(content.weapons[content.classes[p.cls]?.primary ?? ""]), key = color + (p.ghost ? "ghost" : kind + JSON.stringify(skin));
       if (a?.key !== key) {
         if (a) { this.drop(a.look); a.ribbon.dispose(); }
-        a = { ...(a ?? { aim: p.aim, x: p.x, y: p.y, vx: 0, vy: 0, alive: false, puff: 0, step: 0, tile: -1, giant: 0, grow: 0, pop: 0 }), look: p.ghost ? new ModernGhost(color, id === me) : fighter(color, skin, kind), key, color, flash: 0, kick: 0, ribbon: new Ribbon(color, 0.62, software ? 8 : 20, 1.5) };
+        a = { ...(a ?? { aim: p.aim, x: p.x, y: p.y, vx: 0, vy: 0, alive: false, puff: 0, step: 0, tile: -1, giant: 0, grow: 0, pop: 0 }), look: p.ghost ? new ModernGhost(color, id === me) : fighter(color, skin, kind, content.weapons[content.classes[p.cls]?.primary ?? ""]?.color), key, color, flash: 0, kick: 0, ribbon: new Ribbon(color, 0.62, software ? 8 : 20, 1.5) };
         a.ribbon.strength = 0; this.scene.add(a.look.obj, a.ribbon.obj); this.actors.set(id, a);
       }
       const shown = (p.alive || p.ghost) && !this.hidden.has(id); a.look.obj.visible = shown;

@@ -158,7 +158,7 @@ export class Arena {
   private y = fill(GONE_AT); private v = fill(0); private tx = fill(0); private tz = fill(0); private wx = fill(0); private wz = fill(0); private age = fill(0); private wait = fill(0); private lit = fill(1); private crack = fill(0); private heat = fill(0);
   private state = new Int8Array(MAX_TILES).fill(-1);
   private busy = new Set<number>(); private waves: Wave[] = []; private seen: ArrayLike<number> | null = null;
-  private doomRing = 99; private doom = 0; private capsDirty = false; private night = false;
+  private doom: ArrayLike<number> | null = null; private now = 0; private warn = 1; private capsDirty = false; private night = false;
   private colour = { value: new THREE.Color("#8fa8c8") }; private made: { dispose(): void }[] = [];
   private m = new THREE.Matrix4(); private m2 = new THREE.Matrix4(); private e = new THREE.Euler(); private c = new THREE.Color();
 
@@ -202,8 +202,8 @@ export class Arena {
 
   /** Darkens what is out of view. null = everything can be seen. */
   setSeen(seen: ArrayLike<number> | null): void { this.seen = seen; }
-  /** The ring that goes next, and how close that is, 0..1. */
-  setDoom(ring: number, amount: number): void { this.doomRing = ring; this.doom = amount; }
+  /** When every tile goes, what time it is, and how long before that it starts to glow. */
+  setDoom(times: ArrayLike<number> | null, now: number, warn: number): void { this.doom = times; this.now = now; this.warn = warn; }
   /** A foot, a body or a blast that lands on the floor. */
   press(x: number, y: number, power: number): void { const i = this.grid.at(x, y); if (i >= 0 && this.state[i] !== TILE.GONE) { this.v[i] -= power; this.busy.add(i); } }
   wave(x: number, y: number, r: number, power: number): void { if (!software) this.waves.push({ x, y, r, at: 0, power }); }
@@ -228,7 +228,7 @@ export class Arena {
         else if (s === TILE.CRACKED || s === TILE.FALLING) v[i] -= 1.6;
         busy.add(i);
       }
-      const crack = s === TILE.CRACKED ? 0.72 : s === TILE.FALLING ? 1.25 : s === TILE.GONE ? this.crack[i] : 0, heat = s === TILE.FALLING ? 1 : s === TILE.GONE ? this.heat[i] * (1 - k * 0.3) : this.doom > 0 && places[i].ring >= this.doomRing && s !== TILE.WALL ? this.doom * 0.85 : 0, lit = this.seen && !this.seen[i] ? 0.4 : 1;
+      const crack = s === TILE.CRACKED ? 0.72 : s === TILE.FALLING ? 1.25 : s === TILE.GONE ? this.crack[i] : 0, heat = s === TILE.FALLING ? 1 : s === TILE.GONE ? this.heat[i] * (1 - k * 0.3) : this.doom && s !== TILE.WALL ? Math.max(0, Math.min(1, 1 - (this.doom[i] - this.now) / this.warn)) * 0.85 : 0, lit = this.seen && !this.seen[i] ? 0.4 : 1;
       if (Math.abs(crack - this.crack[i]) + Math.abs(heat - this.heat[i]) + Math.abs(lit - this.lit[i]) > 0.004) {
         this.crack[i] += (crack - this.crack[i]) * Math.min(1, quick * 2); this.heat[i] += (heat - this.heat[i]) * quick; this.lit[i] += (lit - this.lit[i]) * k; moodDirty = true;
         mood.setXYZ(i, this.crack[i], this.heat[i], this.lit[i]);
