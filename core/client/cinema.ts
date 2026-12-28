@@ -1,41 +1,22 @@
 import * as THREE from "three";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { software } from "./device.ts";
+import { Film, GRADES } from "./film.ts";
 
-/** The picture of a whole screen: soft shadows, film colours, and lamps that glow. It keeps the size of the window. */
+/** The picture of a whole screen, for a page that has no renderer yet: soft shadows, film colours, and lamps that glow. It keeps the size of the window. A game with its own renderer uses `Film` or `Studio`. */
 export class Cinema {
   readonly renderer: THREE.WebGLRenderer;
-  private composer: EffectComposer | null = null;
-  private bloom: UnrealBloomPass | null = null;
-  private readonly scene: THREE.Scene;
-  private readonly camera: THREE.PerspectiveCamera;
-
+  readonly film: Film;
   constructor(canvas: HTMLCanvasElement, scene: THREE.Scene, camera: THREE.PerspectiveCamera, bloom = 0.22) {
-    this.scene = scene; this.camera = camera;
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
-    r.toneMapping = THREE.ACESFilmicToneMapping;
-    r.toneMappingExposure = 1.15;
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     r.shadowMap.enabled = !software;
-    if (!software) {
-      this.composer = new EffectComposer(r, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-      this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), bloom, 0.55, 1);
-      for (const pass of [new RenderPass(scene, camera), this.bloom, new OutputPass()]) this.composer.addPass(pass);
-    }
-    const size = () => {
-      const ratio = Math.min(2, devicePixelRatio) * (software ? 0.6 : 1);
-      r.setPixelRatio(ratio); r.setSize(innerWidth, innerHeight, false);
-      this.composer?.setPixelRatio(ratio); this.composer?.setSize(innerWidth, innerHeight);
-      camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-    };
+    this.film = new Film(r, scene, camera, { ...GRADES.plain(), exposure: 1.15, bloom: bloom * 1.5, glowFrom: 1.15, ao: 0.7 }, "film");
+    const size = () => this.film.resize(innerWidth, innerHeight, matchMedia("(pointer: coarse)").matches);
     size(); addEventListener("resize", size);
   }
-  set glow(strength: number) { if (this.bloom) this.bloom.strength = strength; }
+  set glow(strength: number) { this.film.grade.bloom = strength * 1.5; }
   /** How many pixels the picture is high. */
-  get height(): number { return this.renderer.domElement.height; }
-  render(dt: number): void { if (this.composer) this.composer.render(dt); else this.renderer.render(this.scene, this.camera); }
+  get height(): number { return this.film.height; }
+  render(dt: number): void { if (dt > 0) this.film.pace(dt * 1000); this.film.render(dt); }
 }
 
 /** Sunlight from the front with soft shadows over `reach` metres, coloured light from behind, and a little from everywhere. */
