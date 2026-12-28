@@ -16,7 +16,7 @@ const GROUND: Record<Kind, Ground> = {
   ice: { form: 0, sea: 0.42, colors: ["#0c3f80", "#2f95cf", "#62a9dc", "#7fb4dc", "#4b89c6", "#46689f", "#c4dcf0"], air: "#8ccfff", haze: 0.8, clouds: 0.3, cloud: "#d5e6f7", caps: 1.2, hot: "#000000" },
   lava: { form: 0, sea: 0.46, colors: ["#fff2a0", "#ff6d1c", "#5a1c14", "#372631", "#4b3038", "#6d5054", "#a08a86"], air: "#ff7a3c", haze: 0.8, clouds: 0.16, cloud: "#6b4a4a", caps: 0, hot: "#ff5a18" },
   gas: { form: 3, sea: -1, colors: ["#6b3b2c", "#a9643f", "#d9965a", "#f0c184", "#c97f5a", "#fbe3b4", "#fff6de"], air: "#ffcf9a", haze: 1.1, clouds: 0, cloud: "#ffffff", caps: 0, hot: "#000000" },
-  toxic: { form: 0, sea: 0.48, colors: ["#1a6a3c", "#5bf08c", "#c5ffb0", "#7b3fb5", "#4b2a86", "#a86fd8", "#ffd1ff"], air: "#c48cff", haze: 1.1, clouds: 0.5, cloud: "#d9ffc9", caps: 0, hot: "#0f5c2c" },
+  toxic: { form: 0, sea: 0.48, colors: ["#0e4a2c", "#37bd68", "#b4f5a0", "#7b3fb5", "#4b2a86", "#a86fd8", "#ffd1ff"], air: "#c48cff", haze: 1.1, clouds: 0.5, cloud: "#d9ffc9", caps: 0, hot: "#0f5c2c" },
   rock: { form: 2, sea: -1, colors: ["#3c3f4e", "#4f5364", "#666b7e", "#83899c", "#75706f", "#a7adbd", "#dfe4ee"], air: "#93a4cc", haze: 0.28, clouds: 0, cloud: "#ffffff", caps: 0, hot: "#000000" },
 };
 /** Other colours for some gas planets, because there are many. */

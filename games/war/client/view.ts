@@ -22,7 +22,7 @@ import { R, Studio, World, sky } from "./worlds.ts";
 export const S = 16;
 /** Screens are wide, so the map is too. On a phone that is held upright the camera turns, and the long side goes up. */
 export const WIDE = 1.36;
-const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 6.6, FAR = 330, TILT = [0.24, 1.02, 1.22] as const;
+const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 7.6, FAR = 330, TILT = [0.24, 1.02, 1.22] as const;
 /** The sun is on the left and in front, so that every planet has a day and a night. */
 const SUN = new THREE.Vector3(-0.8, 0.42, 0.36).normalize();
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -423,7 +423,7 @@ export class WarView {
     this.wave(p, c, R * 1.2); this.burst(p, c, 30, R);
   }
   /** A honk: a ring that everybody sees, and stones that move out of the way. */
-  honk(p: THREE.Vector3, c: THREE.Color): void { this.wave(p, c, 0.5); this.wave(p, new THREE.Color("#fff0c4"), 0.1); this.belts.blow(p); }
+  honk(p: THREE.Vector3, c: THREE.Color): void { this.wave(p, c, 0.5); this.wave(p, new THREE.Color("#ffd98a").multiplyScalar(0.6), 0.1); this.belts.blow(p); }
   private wave(p: THREE.Vector3, c: THREE.Color, r: number): void {
     const m = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     m.position.copy(p); this.scene.add(m); this.ripples.push({ mesh: m, at: performance.now(), r });
@@ -504,7 +504,7 @@ export class WarView {
     });
     this.armada.update(dt, T, this.colors, far, grow, busy, (a, b) => a !== b && !this.allies.some((p) => p === `${a}-${b}` || p === `${b}-${a}`));
     this.drawUnits(dt, T);
-    for (const r of this.ripples) { const t = (now - r.at) / 1300, e = 1 - (1 - t) ** 3; r.mesh.scale.setScalar((r.r + e * 9) * grow); (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t) ** 2; if (t > 1) { this.scene.remove(r.mesh); r.mesh.geometry.dispose(); (r.mesh.material as THREE.Material).dispose(); } }
+    for (const r of this.ripples) { const t = (now - r.at) / 1300, e = 1 - (1 - t) ** 3; r.mesh.scale.setScalar((r.r + e * 9) * grow); (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t) ** 2 * step(2, 14, Math.abs(r.mesh.position.distanceTo(this.camera.position) - r.mesh.scale.x)); if (t > 1) { this.scene.remove(r.mesh); r.mesh.geometry.dispose(); (r.mesh.material as THREE.Material).dispose(); } }
     this.ripples = this.ripples.filter((r) => now - r.at < 1300);
     for (const w of this.wrecks) { const age = T - w.at; w.spin.forEach((s, i) => { s.v.multiplyScalar(1 - Math.min(0.5, dt * 0.9)); s.p.addScaledVector(s.v, dt); w.mesh.setMatrixAt(i, this.o.matrix.compose(s.p, this.q0.setFromAxisAngle(s.axis, age * (0.3 + s.s * 2)), this.p0.setScalar(s.s * (1 + far) * step(90, 70, age)).multiply(this.flat))); }); w.mesh.instanceMatrix.needsUpdate = true; }
     if (this.wrecks[0] && T - this.wrecks[0].at > 90) this.dropWreck(this.wrecks.shift()!);
