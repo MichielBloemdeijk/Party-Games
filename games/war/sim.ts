@@ -425,7 +425,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       const planet = nameOf(i), Planet = planet[0].toUpperCase() + planet.slice(1), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), mates = at(i).filter((q) => q !== id && war.sideOf(q) === mine), guards = others.filter((q) => war.sideOf(q) === home);
       // From two who come just as far the smaller side gets it, and a guard always.
       const small = (q: string) => war.owned(mine).length - war.owned(war.sideOf(q)).length || mine - war.sideOf(q), even = home === mine ? [] : others.filter((q) => war.sideOf(q) !== home && small(q) < 0);
-      const size = (q: string) => war.owned(war.sideOf(q)).length, ties = Object.fromEntries(others.map((q) => [q, home === mine || war.sideOf(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: just as many planets, so the first side in the list gets it"]));
+      const size = (q: string) => war.owned(war.sideOf(q)).length, ties = Object.fromEntries(others.map((q) => [q, home === mine || war.sideOf(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: first in the list gets it"]));
       const rest = { ...(even.length ? { even } : {}), ...(others.length ? { ties } : {}), planet: paintOf(s, i), foes: guards.length ? [...guards, ...others.filter((q) => !guards.includes(q))] : others, ahead: ahead(i), ...(mates.length ? { mates } : {}) }, foe = rest.foes[0], names = rest.foes.length > 2 ? `${rest.foes.length} others` : rest.foes.map(named).join(" and ");
       if (home === mine) goals[id] = foe
         // Somebody who knows how to raid does not have to be in the top half.
