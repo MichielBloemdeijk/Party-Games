@@ -115,8 +115,8 @@ function setUp(sim: PartySim, me: string): void {
     case "cheers": {
       const tap = things("tap").find((t) => t.n)!;
       const { x, y } = spout(tap);
-      Object.assign(p, { x, y, aim: tap.a });
-      Object.assign(bot, { x: x + Math.cos(tap.a) * 1.4, y: y + Math.sin(tap.a) * 1.4, meter: 0.8 });
+      Object.assign(p, { x: x + Math.cos(tap.a) * 1.4, y: y + Math.sin(tap.a) * 1.4, aim: tap.a + Math.PI });
+      Object.assign(bot, { x, y, meter: 0.5 });
       s.clock = Math.min(s.clock, 4);
       break;
     }
