@@ -136,11 +136,11 @@ export class Tools implements Hands, Pop {
   stickWith(art: number): void { this.art = art; this.spin = 0; this.pop.open(""); }
   undo(): void { this.desk.order({ k: this.mode === "stick" ? "undo" : "back" }); }
   /** What gets the paint: what you hold or tapped, and else the room where you are. */
-  paints(): { color: number; look: number; theme: number | null; name: string } | null {
+  paints(): { color: number; look: number; theme: number | null; name: string; part?: string } | null {
     const ship = this.ship, c = this.chosen, p = this.fresh?.piece ?? (c?.kind === "piece" ? this.edit?.p ?? ship?.pieces.get(String(c.id)) : undefined);
     if (p) return { color: p.color, look: p.look, theme: null, name: PIECES[p.what].name };
     const r = ship?.rooms.get(String(c?.kind === "room" ? c.id : this.here()));
-    return r && !this.home ? { color: r.color, look: r.look, theme: r.theme, name: isBridge(r) ? "The bridge" : partName(r.part) } : null;
+    return r && !this.home ? { color: r.color, look: r.look, theme: r.theme, part: r.part, name: isBridge(r) ? "The bridge" : partName(r.part) } : null;
   }
   /** The number of the room where you stand. */
   private here(): string { const d = this.view.near.deck, r = d && roomAt(d, this.self.x - d.ox, this.self.y)?.[1], ship = this.ship; return (r && ship && [...ship.rooms].find(([, q]) => q.x === r.x && q.y === r.y)?.[0]) || ""; }

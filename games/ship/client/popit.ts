@@ -24,14 +24,14 @@ interface Bead { name: string; pic: () => Node; act: () => void; on?: boolean; r
 /** What the menu needs from the tools. */
 export interface Pop {
   readonly own: boolean; readonly planet: boolean; readonly mode: string; readonly art: number;
-  paints(): { color: number; look: number; theme: number | null; name: string } | null;
+  paints(): { color: number; look: number; theme: number | null; name: string; part?: string } | null;
   go(mode: "stick" | "inside" | "outside" | "plan" | "ships" | "pop" | ""): void;
   take(what: string): void; stickWith(art: number): void;
   paint(color: number | null, look: number | null): void; dress(theme: number): void; undo(): void;
   hover(x: number, y: number): void; tap(x: number, y: number): void;
 }
-/** Which pictures stand for a theme. */
-const THEME_ART = ["Paper crane", "Hamburger", "Whale", "Shield", "Party face", "Frog"], SET_ART = [["Space", "Toy rocket"], ["Food", "Doughnut"], ["Animals", "Fox"], ["Faces", "Big smile"], ["Signs", "Danger"], ["Medals", "Gold medal"], ["Craft", "Sewing button"], ["Letters", "Letter A"]];
+/** Which picture stands for a set of stickers. */
+const SET_ART = [["Space", "Toy rocket"], ["Food", "Doughnut"], ["Animals", "Fox"], ["Faces", "Big smile"], ["Signs", "Danger"], ["Medals", "Gold medal"], ["Craft", "Sewing button"], ["Letters", "Letter A"]];
 
 export class Popit {
   page: Page = "";
@@ -39,7 +39,7 @@ export class Popit {
   private ball = el("div", { className: "ball" });
   private label = el("div", { className: "what" });
   private hub: HTMLElement | null = null;
-  private set = 0; private leafAt = 0; private group = 0;
+  private mix = false; private set = 0; private leafAt = 0; private group = 0;
   private key = ""; private size = 0; private hubKey = "";
   private desk: Desk; private t: Pop; private pics: Pictures;
   constructor(desk: Desk, t: Pop, pics: Pictures) {
@@ -94,8 +94,10 @@ export class Popit {
       const now = groups[Math.min(this.group, groups.length - 1)];
       return { title: now.name, beads: groups.map((g, i) => ({ name: g.name, pic: () => this.pics.piece(g.pic), on: g === now, act: () => { this.group = i; this.leafAt = 0; this.key = ""; leaf(); this.update(); } })), items: now.ids.map((id) => ({ key: `p${id}`, name: PIECES[id].name, pic: () => this.pics.piece(id), pulls: true, act: () => t.take(id) })) };
     }
-    const p = t.paints();
-    return { title: p ? p.name : "Tap something to paint", beads: p && p.theme !== null ? THEMES.map((name, i) => ({ name, ring: true, pic: () => this.named(THEME_ART[i]), on: p.theme === i, act: () => { t.dress(i); tick(500 + i * 90); this.key = ""; } })) : [], items: [
+    const p = t.paints(), looks = !!p && p.theme !== null, two: Bead[] = looks ? [{ name: "Looks", pic: () => this.pics.look(p.theme || 1, p.part ?? "shed"), on: !this.mix, act: () => { this.mix = false; this.leafAt = 0; this.key = ""; leaf(); this.update(); } }, { name: "Colours and materials", pic: () => el("div", { className: "blobs" }, el("i"), el("i"), el("i")), on: this.mix, act: () => { this.mix = true; this.key = ""; leaf(); this.update(); } }] : [];
+    // First what changes the whole room in one tap: six large pictures. The colours are one step further.
+    if (looks && !this.mix) return { title: p.name, beads: two, items: THEMES.map((name, i) => ({ key: `t${i}`, name, className: "look", on: p.theme === i, pic: () => this.pics.look(i, p.part ?? "shed"), act: () => { t.dress(i); [0, 1, 2].forEach((k) => setTimeout(() => tick(420 + i * 60 + k * 160), k * 70)); this.key = ""; } })) };
+    return { title: p ? p.name : "Tap something to paint", beads: two, items: [
       ...PAINT.map((c, i) => ({ key: `c${i}`, name: i ? "" : "As it comes", on: p?.color === i, className: "drop", pic: () => { const b = el("i", { className: i ? "" : "none" }); b.style.setProperty("--c", c || "#dfe6f5"); return b; }, act: () => { t.paint(i, null); tick(420 + i * 45); this.key = ""; } })),
       ...MATERIALS.map((name, i) => ({ key: `m${i}`, name, on: p?.look === i, className: "stuff", pic: () => this.pics.stuff(i), act: () => { t.paint(null, i); tick(300 + i * 40); this.key = ""; } })),
     ] };
@@ -104,19 +106,19 @@ export class Popit {
   update(): void {
     if (!this.page) return;
     const { state, me } = this.desk, p = state.players.get(me), D = Math.min(640, innerWidth - 10, innerHeight - 10), pt = this.t.paints();
-    const key = [this.page, this.set, this.group, this.leafAt, this.desk.album().album.length, this.t.own, this.t.planet, this.t.art, pt?.color, pt?.look, pt?.theme, pt?.name, D, state.found.size].join();
+    const key = [this.page, this.set, this.group, this.leafAt, this.desk.album().album.length, this.t.own, this.t.planet, this.t.art, pt?.color, pt?.look, this.mix, pt?.theme, pt?.name, D, state.found.size].join();
     if (key === this.key || !p) return;
     this.key = key; this.size = D;
-    const { title, items, beads } = this.items(), home = this.page === "home", big = D > 480, paint = this.page === "paint";
+    const { title, items, beads } = this.items(), home = this.page === "home", looks = items[0]?.className === "look", big = D > 480, paint = this.page === "paint" && !looks;
     // Two rings around you. What does not fit goes on the next page.
-    const s = home ? (big ? 104 : 74) : D * (big ? 0.113 : 0.122), hub = D * (home ? 0.27 : 0.2), r1 = home ? D * 0.315 : D * 0.205, r2 = D * 0.335, n1 = home ? items.length : paint ? 0 : Math.floor((Math.PI * 2 * r1) / (s * 1.07)), n2 = home ? 0 : Math.floor((Math.PI * 2 * r2) / (s * 1.05)), each = home || paint ? items.length : n1 + n2;
+    const s = looks ? D * 0.235 : home ? (big ? 104 : 74) : D * (big ? 0.113 : 0.122), hub = D * (home ? 0.27 : 0.2), r1 = looks ? D * 0.31 : home ? D * 0.315 : D * 0.205, r2 = D * 0.335, n1 = home || looks ? items.length : paint ? 0 : Math.floor((Math.PI * 2 * r1) / (s * 1.07)), n2 = home || looks ? 0 : Math.floor((Math.PI * 2 * r2) / (s * 1.05)), each = home || paint || looks ? items.length : n1 + n2;
     this.pages = Math.max(1, Math.ceil(items.length / each)); this.leafAt = Math.min(this.leafAt, this.pages - 1);
     const show = items.slice(this.leafAt * each, (this.leafAt + 1) * each), kids: Node[] = [], shape = `${this.page}${this.set}${this.group}${this.leafAt}`, same = this.shape === shape; this.shape = shape;
     // A few things get one wide ring and are large, more things get two.
-    const one = !home && !paint && show.length <= n1 + 4, ni = home || one ? show.length : paint ? PAINT.length : Math.round((show.length * n1) / each), grow = one ? Math.min(1.75, (Math.PI * 2 * D * 0.285) / Math.max(1, show.length) / (s * 1.12)) : Math.min(1.12, Math.sqrt(each / show.length));
+    const one = !home && !paint && !looks && show.length <= n1 + 4, ni = home || one || looks ? show.length : paint ? PAINT.length : Math.round((show.length * n1) / each), grow = one ? Math.min(1.75, (Math.PI * 2 * D * 0.285) / Math.max(1, show.length) / (s * 1.12)) : Math.min(1.12, Math.sqrt(each / show.length));
     show.forEach((q, i) => {
-      const inner = i < ni, n = inner ? ni : show.length - ni, k = inner ? i : i - ni, r = one ? D * 0.285 : inner ? r1 : r2, size = home ? s : paint && inner ? s * 0.74 : paint ? s : s * grow;
-      const a = (k / n) * Math.PI * 2 - Math.PI / 2 + (inner || paint ? 0 : Math.PI / n), b = el("button", { className: `it ${q.className ?? ""}${q.on ? " on" : ""}${q.off ? " off" : ""}`, ariaLabel: q.name || "Colour", title: "" }, q.pic(), ...(home ? [el("b", {}, q.name)] : []));
+      const inner = i < ni, n = inner ? ni : show.length - ni, k = inner ? i : i - ni, r = one ? D * 0.285 : inner ? r1 : r2, size = home || looks ? s : paint && inner ? s * 0.74 : paint ? s : s * grow;
+      const a = (k / n) * Math.PI * 2 - Math.PI / 2 + (inner || paint ? 0 : Math.PI / n), b = el("button", { className: `it ${q.className ?? ""}${q.on ? " on" : ""}${q.off ? " off" : ""}`, ariaLabel: q.name || "Colour", title: "" }, q.pic(), ...(home || looks ? [el("b", {}, q.name)] : []));
       Object.assign(b.style, { left: `${D / 2 + Math.cos(a) * r}px`, top: `${D / 2 + Math.sin(a) * r}px`, width: `${size}px`, height: `${size}px`, animationDelay: same ? "" : `${(inner ? 40 : 90) + k * 11}ms`, animationName: same ? "none" : "" });
       this.wire(b, q, i); kids.push(b);
     });
@@ -136,7 +138,7 @@ export class Popit {
   private shape = "";
   private tell(text: string): void { this.label.textContent = text; this.label.hidden = !text; }
   private wire(b: HTMLButtonElement, q: Item, i: number): void {
-    b.onpointerenter = (e) => { if (e.pointerType === "mouse") { tick(560 + (i % 12) * 34); if (q.name && this.page !== "home") this.tell(q.name); } };
+    b.onpointerenter = (e) => { if (e.pointerType === "mouse") { tick(560 + (i % 12) * 34); if (q.name && this.page !== "home" && q.className !== "look") this.tell(q.name); } };
     b.onclick = () => { b.blur(); tick(780); q.act(); this.update(); };
     if (!q.pulls || q.off) return;
     b.addEventListener("pointerdown", (e) => {

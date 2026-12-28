@@ -181,6 +181,8 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     this.derby.leave(id);
     this.glove.forget(id);
     if (p?.holds) this.drop(p, p.ship);
+    // Whoever is still on this ship can read whose it was.
+    if (p?.name && [...this.state.players].some(([k, q]) => k !== id && q.ship === id)) this.state.names.set(id, p.name);
     super.removePlayer(id);
     this.sweep();
   }

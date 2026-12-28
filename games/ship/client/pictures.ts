@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { el } from "../../../core/client/dom.ts";
 import { statueOf } from "../../../core/client/prizes.ts";
 import { ART } from "../art.ts";
-import { PARTS, type PartId } from "../parts.ts";
+import { PARTS, partOf, type PartId } from "../parts.ts";
 import { PIECES } from "../pieces.ts";
 import { picture } from "./art.ts";
 import { plainly } from "./craft.ts";
@@ -10,11 +10,14 @@ import { free, group } from "./kit.ts";
 import { RARE, SHAPES, modern, part, prize, toy } from "./models.ts";
 import type { Ship } from "../schema.ts";
 import { FarShip } from "./ship.ts";
+import { shell } from "./hull.ts";
 import type { Keepsake } from "./postcards.ts";
 import { GOLD, pieceView, thingView } from "./pieces.ts";
 
 const SIZE = matchMedia("(pointer: coarse)").matches ? 144 : 224;
 const UP = new THREE.Vector3(0, 1, 0), WALL_UP = new THREE.Vector3(0, 0, 1), FRONT = new THREE.Vector3(-0.62, 0.5, 1).normalize(), WALL_FRONT = new THREE.Vector3(-0.3, 1, -0.22).normalize();
+type View = boolean | "room";
+const ROOM_FRONT = new THREE.Vector3(-0.8, 0.16, 1).normalize();
 /** The colour that shows a material best. */
 const BALLS = [1, 7, 2, 12, 7, 5, 11, 6, 11, 8, 13, 12, 10];
 /** Fits the picture in its square, so that thin and small things are as clear as big ones. */
@@ -28,7 +31,7 @@ function fit(img: ImageData, c: HTMLCanvasElement): void {
 /** Small pictures of parts, pieces and things, made with the same models as in the game. Never more than one per frame. */
 export class Pictures {
   private made = new Map<string, HTMLCanvasElement>();
-  private queue: { c: HTMLCanvasElement; make: () => THREE.Object3D; wall: boolean }[] = [];
+  private queue: { c: HTMLCanvasElement; make: () => THREE.Object3D; wall: View }[] = [];
   private target = new THREE.WebGLRenderTarget(SIZE, SIZE, { samples: 4 });
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(24, 1, 0.1, 60);
@@ -39,12 +42,12 @@ export class Pictures {
     sun.position.set(3, 6, 5);
     this.scene.add(new THREE.HemisphereLight("#f0f4ff", "#b7a9c8", 2.4), sun);
   }
-  private prepare(key: string, make: () => THREE.Object3D, wall = false): HTMLCanvasElement {
+  private prepare(key: string, make: () => THREE.Object3D, wall: View = false): HTMLCanvasElement {
     let c = this.made.get(key);
     if (!c) { c = el("canvas", { width: SIZE, height: SIZE }); this.made.set(key, c); this.queue.push({ c, make, wall }); }
     return c;
   }
-  private get(key: string, make: () => THREE.Object3D, wall = false): HTMLCanvasElement {
+  private get(key: string, make: () => THREE.Object3D, wall: View = false): HTMLCanvasElement {
     return this.copy(this.prepare(key, make, wall));
   }
   private copy(src: HTMLCanvasElement): HTMLCanvasElement {
@@ -61,6 +64,8 @@ export class Pictures {
     return this.get(key, () => { const f = new FarShip(); f.check = 0; f.update(s, color, 0, 0, true); return f.obj; });
   }
   piece(what: string): HTMLCanvasElement { return this.get(`piece ${what}`, () => pieceView({ what, out: false, color: 0, look: 0, on: true }, "#ff8a5b").obj, !!PIECES[what]?.wall); }
+  /** A corner of a room in one of the looks. */
+  look(theme: number, part: string): HTMLCanvasElement { return this.get(`look ${theme} ${theme ? "" : part}`, () => shell({ part: theme || part === "bridge" ? "shed" : partOf(part).dome ? "chair" : part, x: 0, y: 0, color: 0, look: 0, theme }, (x, y) => x < 0 || y > 0, "#ff8a5b", true).obj, "room"); }
   /** A ball of a material. */
   stuff(look: number): HTMLCanvasElement { return this.get(`stuff ${look}`, () => pieceView({ what: "ball", out: false, color: BALLS[look] ?? 3, look, on: false }, "#ff8a5b").obj); }
   /** A row of bags or crates, or nothing while there are no models. */
@@ -87,8 +92,8 @@ export class Pictures {
     g.updateMatrixWorld(true);
     box.setFromObject(o);
     const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length() / 2;
-    this.camera.position.copy(mid).addScaledVector(q.wall ? WALL_FRONT : FRONT, size / Math.sin((12 * Math.PI) / 180));
-    this.camera.up.copy(q.wall ? WALL_UP : UP);
+    this.camera.position.copy(mid).addScaledVector(q.wall === "room" ? ROOM_FRONT : q.wall ? WALL_FRONT : FRONT, size * (q.wall === "room" ? 0.86 : 1) / Math.sin((12 * Math.PI) / 180));
+    this.camera.up.copy(q.wall === true ? WALL_UP : UP);
     this.camera.lookAt(mid);
     r.setClearColor(0, 0);
     r.setRenderTarget(this.target);

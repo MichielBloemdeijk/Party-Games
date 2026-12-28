@@ -275,7 +275,7 @@ export class NearShip {
     for (const [id, e] of this.rooms) if (!ship.rooms.has(id)) { free(e.box); this.rooms.delete(id); }
     for (const [id, e] of this.pieces) if (!ship.pieces.has(id)) { e.view.dispose(); this.pieces.delete(id); }
 
-    const key = `${color}|${ship.lift}|${[...at].join(" ")}`, up = ship.lift ? ship.rooms.get(String(ship.lift)) : undefined;
+    const key = `${color}|${ship.lift}|${[...at].join(" ")}|${list.map((r) => r.theme).join("")}`, up = ship.lift ? ship.rooms.get(String(ship.lift)) : undefined;
     if (key !== this.frameKey && !this.ground) {
       this.frameKey = key;
       this.deck = deckOf(ship); this.standing = this.deck.posts.map(([x, y]) => postAt(list, x, y));

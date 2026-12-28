@@ -500,20 +500,34 @@ export function postAt(rooms: readonly { x: number; y: number }[], px: number, p
   return [px + (one ? Math.sign(one.x * C - px) * 0.13 : 0), py + (one ? Math.sign(one.y * C - py) * 0.13 : 0)];
 }
 /** Posts in the corners and beams between rooms, for a whole ship. */
-export function frame(rooms: readonly { x: number; y: number }[], posts: readonly [number, number][], color: string): THREE.Mesh[] {
-  const g = new THREE.Group(), has = (x: number, y: number) => rooms.some((r) => r.x === x && r.y === y), oak = of(OAK, "wood");
+export function frame(rooms: readonly { x: number; y: number; theme?: number }[], posts: readonly [number, number][], color: string): THREE.Mesh[] {
+  const g = new THREE.Group(), has = (x: number, y: number) => rooms.some((r) => r.x === x && r.y === y);
   for (const [px, py] of posts) {
-    const [x, y] = postAt(rooms, px, py);
-    g.add(mesh(cyl(POST * 0.9, POST * 0.9, H - 0.1, 30), of(CREAM, "painted"), [x, H / 2, y]), mesh(cyl(POST + 0.03, POST + 0.045, 0.24, 30), oak, [x, 0.115, y]), mesh(cyl(POST + 0.045, POST + 0.01, 0.2, 30), oak, [x, H - 0.096, y]));
-    for (const [h, c, k] of [[0.95, color, 0.03], [1.02, color, 0.03], [1.95, "#d9a441", 0.018]] as const) g.add(mesh(ring(POST * 0.92, k, 30), of(c, c === color ? "cloth" : "metal"), [x, h, y], [Math.PI / 2, 0, 0]));
+    const [x, y] = postAt(rooms, px, py), near = rooms.filter((r) => Math.abs(r.x * C - px) < C * 0.6 && Math.abs(r.y * C - py) < C * 0.6).map((r) => r.theme ?? 0).filter(Boolean), look = near.sort((a, b) => near.filter((q) => q === b).length - near.filter((q) => q === a).length)[0] ?? 0, m = timber(look, color), lathe = (l: [number, number][], q: THREE.Material) => g.add(mesh(new THREE.LatheGeometry(l.map(([r, h]) => new THREE.Vector2(r, h)), Math.round(26 * Math.max(0.55, fine.k))), q, [x, 0, y]));
+    g.add(mesh(cyl(POST * m.thin, POST * m.thin, H - 0.1, 26), m.post, [x, H / 2, y]));
+    lathe([[POST + 0.045, 0], [POST + 0.045, 0.16], [POST + 0.02, 0.2], [POST * 0.9, 0.235]], m.foot); lathe([[POST * 0.9, H - 0.26], [POST + 0.02, H - 0.2], [POST + 0.05, H - 0.1], [POST + 0.05, H]], m.foot);
+    for (const [h, k, q] of m.rings) g.add(mesh(ring(POST * m.thin + 0.006, k, 26), q, [x, h, y], [Math.PI / 2, 0, 0]));
+    // Something that belongs to the look: a torch, a vine, a light tube.
+    if (look === 5) for (let i = 0; i < 16; i++) { const a = i * 0.82, h = 0.3 + i * 0.14, r = POST * m.thin + 0.02; g.add(mesh(ball(0.075, 6), of(i % 3 ? "#4f9a4a" : "#79bd57", "felt"), [x + Math.cos(a) * r, h, y + Math.sin(a) * r], [0.4, -a, 0.5], [0.35, 1, 0.7]), mesh(ball(0.028, 6), of("#3f7a3c", "felt"), [x + Math.cos(a + 0.4) * r, h + 0.07, y + Math.sin(a + 0.4) * r])); }
+    if (look === 4) for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; g.add(mesh(cyl(0.014, 0.014, H - 0.7, 6), glow(i % 2 ? "#ff5fa2" : "#6f8bff", 1.35), [x + Math.cos(a) * (POST + 0.005), H / 2, y + Math.sin(a) * (POST + 0.005)])); }
   }
-  for (const p of rooms) for (const [dx, dy] of [[1, 0], [0, 1]]) if (has(p.x + dx, p.y + dy)) {
-    const a = group(mesh(box(C, 0.2, 0.2, 0.035), oak, [0, H - 0.1, 0]), mesh(box(C, 0.012, 0.16, 0.004), of("#d9a441", "metal"), [0, 0.003, 0]), mesh(box(C - 0.3, 0.06, 0.23, 0.024), of(color, "painted"), [0, H - 0.215, 0]));
-    for (const s of [-1, 1]) { const k = new THREE.Shape(); k.moveTo(0, 0).lineTo(0.42, 0).quadraticCurveTo(0.06, -0.06, 0, -0.42).closePath(); a.add(mesh(pad(k, 0.1, 0.015, 1, 8), oak, [s * -(C / 2 - 0.11), H - 0.2, s * 0.05 * -1], [0, s > 0 ? 0 : Math.PI, 0])); for (const q of screw(s * 1.2, H - 0.1, 0.1, 1.1)) a.add(q); for (const q of screw(s * 1.2, H - 0.1, 0, 1.1)) { const b = group(q); b.rotation.y = Math.PI; b.position.z = -0.1; a.add(b); } }
+  for (const p of rooms) for (const [dx, dy] of [[1, 0], [0, 1]]) { const q = rooms.find((r) => r.x === p.x + dx && r.y === p.y + dy); if (q) {
+    const look = p.theme || q.theme || 0, m = timber(look, color), a = group(mesh(box(C, 0.2, 0.2, 0.035), m.beam, [0, H - 0.1, 0]), mesh(box(C, 0.012, 0.16, 0.004), of(look === 3 ? "#6d6459" : "#d9a441", look === 3 ? "stone" : "metal"), [0, 0.003, 0]), mesh(box(C - 0.3, 0.06, 0.23, 0.024), m.line, [0, H - 0.215, 0]));
+    for (const s of [-1, 1]) { const k = new THREE.Shape(); k.moveTo(0, 0).lineTo(0.42, 0).quadraticCurveTo(0.06, -0.06, 0, -0.42).closePath(); a.add(mesh(pad(k, 0.1, 0.015, 1, 8), m.beam, [s * -(C / 2 - 0.11), H - 0.2, s * 0.05 * -1], [0, s > 0 ? 0 : Math.PI, 0])); for (const q of screw(s * 1.2, H - 0.1, 0.1, 1.1)) a.add(q); for (const q of screw(s * 1.2, H - 0.1, 0, 1.1)) { const b = group(q); b.rotation.y = Math.PI; b.position.z = -0.1; a.add(b); } }
     a.position.set((p.x + dx / 2) * C, 0, (p.y + dy / 2) * C); a.rotation.y = dx ? Math.PI / 2 : 0;
     g.add(a);
-  }
+  } }
   return fuse(g);
+}
+/** What the posts and beams of a look are made of. */
+function timber(look: number, color: string): { post: THREE.Material; foot: THREE.Material; beam: THREE.Material; line: THREE.Material; thin: number; rings: [number, number, THREE.Material][] } {
+  const m = (c: string, f: Fab) => of(c, f), belt = (hs: number[], k: number, q: THREE.Material) => hs.map((h) => [h, k, q] as [number, number, THREE.Material]);
+  if (look === 1) return { post: m("#fff4e4", "painted"), foot: m("#dfe6ee", "metal"), beam: m("#8fd9cf", "painted"), line: m("#e8574f", "painted"), thin: 0.86, rings: [...belt([0.9, 1.06], 0.022, m("#dfe6ee", "metal")), ...belt([0.98], 0.05, m("#e8574f", "painted"))] };
+  if (look === 2) return { post: m("#4d7a7a", "hull"), foot: m("#c8743a", "metal"), beam: m("#3f6a6c", "hull"), line: m("#c98b3a", "metal"), thin: 0.92, rings: belt([0.55, 0.95, 1.35, 1.75, 2.15], 0.03, m("#c98b3a", "metal")) };
+  if (look === 3) return { post: m("#9a9184", "stone"), foot: m("#7d7468", "stone"), beam: m("#5c3d24", "wood"), line: m("#6e4a2c", "wood"), thin: 0.95, rings: belt([0.62, 1.04, 1.46, 1.88], 0.016, m("#6d6459", "stone")) };
+  if (look === 4) return { post: m("#3a2470", "cloth"), foot: m("#c8c4ea", "metal"), beam: m("#4b2a86", "painted"), line: glow("#ff5fa2", 1.2), thin: 0.86, rings: belt([0.4, 2.2], 0.024, m("#c8c4ea", "metal")) };
+  if (look === 5) return { post: m("#c9a653", "wood"), foot: m("#8a6a34", "wood"), beam: m("#a5814a", "wood"), line: m("#5e9a55", "felt"), thin: 0.84, rings: belt([0.5, 0.92, 1.34, 1.76, 2.18], 0.022, m("#a5803c", "wood")) };
+  return { post: m(CREAM, "painted"), foot: m(OAK, "wood"), beam: m(OAK, "wood"), line: m(color, "painted"), thin: 0.9, rings: [...belt([0.95, 1.02], 0.03, m(color, "cloth")), ...belt([1.95], 0.018, m("#d9a441", "metal"))] };
 }
 /** What makes a rocket of a few rooms: fins, tail pipes and feet. The fire comes out at `jets`. */
 const KR = 1.12, KY = -1.72;
