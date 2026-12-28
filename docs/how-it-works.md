@@ -16,7 +16,9 @@
 | `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons, and the floor that breaks (`floor.ts`) |
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
-| `core/server/history.ts` | All players, finished matches and achievements, in `saves/history.db` |
+| `core/server/history.ts` | All players, finished matches, stats and achievements, in `saves/history.db` |
+| `core/server/tally.ts`, `core/shared/fair.ts` | Counts what people do in a match, and whether its settings were normal enough |
+| `core/server/ranking.ts`, `boards.ts`, `core/client/boards.ts` | How strong everybody is, all leaderboards and awards, and their window |
 | `core/server/watcher.ts`, `core/client/earned.ts` | Notices achievements, and shows them after a round |
 | `core/server/across.ts`, `core/client/list.ts` | Achievements across all games, and the list in the menu |
 | `core/arena/` | Simulated matches and the balance report |
@@ -39,6 +41,7 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | `bots.ts` | Bot behaviour |
 | `port.ts` | What other engines need, and the reference match |
 | `achievements.ts` | What people can earn, if the game has any |
+| `stats.ts` | What the leaderboards count, if the game has any |
 | `arena.ts` | Simulated matches for [testing the balance](balance.md) |
 | `index.html`, `client/` | The page |
 | `tests/` | Its tests |
@@ -48,7 +51,7 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 
 Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).
 
-When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Not counted are Practice, matches that the host stops, and people who left or sit out at the end. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
+When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Practice and matches that the host stops have no result. People who left before the end are kept apart from it, for the leaderboards. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
 
 ## Achievements
 
@@ -62,6 +65,28 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
 - **The list in the menu** shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
+
+## Leaderboards
+
+"Leaderboards" in the menu shows three things, for one game (and mode) or all of them, and for all time, this month or tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
+
+**Which matches count:** at least two people played against each other until somebody won, and the settings were close enough to normal. Bots are no opponents.
+
+**Skill** looks at all results at once, and finds the strength of everybody that explains them best (a Bradley-Terry model). The score is the chance to beat an average friend, from 0 to 100.
+
+- **It matters who you play against.** Beating somebody much weaker a hundred times, or your own second tab, hardly changes your score. Playing more doesn't either, it only makes the score more certain. An uncertain score is a little lower.
+- **You need 5 matches** for a place, or 3 tonight.
+- **Newer matches count more:** half after six evenings of that game. Only evenings on which somebody plays it count, so nothing fades in a holiday.
+- **Leaving is losing.** Whoever was there for a quarter of the match and is gone at the end comes last. The first time of an evening is free, because phones run empty. Whoever is out for good may leave. Whoever came in during the second half is not counted.
+- **All games together** is the average of your scores per game. A game that you never play counts a bit below average, so you can't get far with one game. It needs 10 matches in 3 games.
+
+**Stats** come from `games/<id>/stats.ts`, which works like `achievements.ts`: from what a game emits or notes (`on`), or from a result (`result`). `ko` says who took out whom, and from that the core makes knockouts, times out, the ratio, streaks and who is whose nemesis. The key is what is saved, so never change it. They never fade and don't change the skill score.
+
+**Awards** are the funny titles, such as Carried, Moral victory and Rage quit. They are in `core/server/boards.ts` and work for every game.
+
+**Changed settings** are fine as long as matches stay comparable (`core/shared/fair.ts`). Numbers may be between half and double the normal value, and anything else has to be normal. Maps, bots, looks and the camera are always free. A setting in `spec.ts` can have a rule of its own, such as `fair(anyway, bool(...))`. The menu says it above "Start match" when a match won't count. Records ("best match") need normal settings.
+
+A mode that people made themselves is compared with the built-in mode that looks most like it.
 
 ## Playing over the internet
 

@@ -41,7 +41,7 @@ room.onMessage("fx", (list: Fx[]) => {
 });
 
 const hud = new Hud(() => { menu.open = true; }, help.button());
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, { game: "elastic", points: "points", styles: ["modern"], map: levelMap, teams: () => Math.max(...[...state.players.values()].map((p) => p.team)), extra: [el("p", {}, help.button())] });
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, { game: "elastic", store, points: "points", styles: ["modern"], map: levelMap, teams: () => Math.max(...[...state.players.values()].map((p) => p.team)), extra: [el("p", {}, help.button())] });
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();

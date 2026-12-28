@@ -219,7 +219,7 @@ const wish = saved("flare-style");
 setStyle(isStyle(wish) ? wish : "galaxy", false);
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(), style: () => {},
-}, { game: "flare", points: "percent of all systems", classes: "Faction", styles: ["modern"], extra: [el("h2", {}, "Look"), el("div", { className: "style" }, ...looks)], map: levelMap as (l: never) => SVGSVGElement });
+}, { game: "flare", store, points: "percent of all systems", classes: "Faction", styles: ["modern"], extra: [el("h2", {}, "Look"), el("div", { className: "style" }, ...looks)], map: levelMap as (l: never) => SVGSVGElement });
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);

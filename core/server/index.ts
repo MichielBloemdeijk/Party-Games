@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import express from "express";
 import type { Overview } from "../shared/game.ts";
+import { PERIODS } from "../shared/stats.ts";
 import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
 import { ROOT, pick } from "./games.ts";
 import { History } from "./history.ts";
@@ -58,7 +59,7 @@ const port = await choosePort();
 process.env.JOIN_URL = publicUrl(port);
 // Matches from development must not end up between the real ones.
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
-const hosts = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.add(r))]));
+const hosts = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.report(r))]));
 
 /** /play/flare/matchmake/… belongs to Flare, which knows it as /matchmake/… */
 function route(url = ""): { host: WorkerHost; path: string } | null {
@@ -87,6 +88,12 @@ app.post("/player", express.json({ limit: "1kb" }), (req, res) => {
 app.post("/achievements", express.json({ limit: "1kb" }), async (req, res) => {
   const games = await Promise.all([...hosts.values()].map((h) => h.achievements()));
   res.json(history.listing(typeof req.body?.code === "string" ? playerId(req.body.code) : "", Object.assign({}, ...games)));
+});
+// Everybody may see all of this. The code only tells which one is you.
+app.post("/boards", express.json({ limit: "1kb" }), async (req, res) => {
+  const { code, game, mode, period } = req.body ?? {}, text = (v: unknown) => (typeof v === "string" ? v.slice(0, 40) : "");
+  const stats = await Promise.all([...hosts.values()].map((h) => h.stats()));
+  res.json(history.boards({ game: text(game), mode: text(mode), period: PERIODS.find((p) => p === period) ?? "all" }, typeof code === "string" ? playerId(code) : "", Object.assign({}, ...stats)));
 });
 // For `npm run restart flare`. Other websites can't send this header.
 app.post("/restart/:id", async (req, res) => {
