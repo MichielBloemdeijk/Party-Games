@@ -4,11 +4,14 @@ import { GameHud, type Action, type Card, type Someone } from "../../../core/cli
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { face } from "../../../core/client/portraits.ts";
+import { practising } from "../../../core/client/practice.ts";
 import type { Ground } from "../ground.ts";
 import { doorAt } from "../ground.ts";
 import { DOOR } from "../place.ts";
+import type { Next } from "../practice.ts";
 import { better, FLY, type Fx, type HeistState, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { Guide } from "./guide.ts";
 import { three } from "./pictures.ts";
 import type { Three } from "./controls.ts";
 import type { View } from "./view.ts";
@@ -71,7 +74,7 @@ export class Hud {
   private helps = new Map<string, { e: HTMLElement; t: number }>();
   private people: Someone[] = [];
   private heads = new Map<string, { x: number; y: number }>();
-  private card: Card | null = null;
+  private card: Card | null = null; private guide = new Guide();
   private since = 0; private stage = ""; private bars = -1; private leftKey = ""; private tallyKey = "";
   private me = "";
   private counts: { e: HTMLElement; to: number }[] = [];
@@ -79,6 +82,18 @@ export class Hud {
   constructor(onMenu: () => void) {
     this.kit = new GameHud({ menu: onMenu });
     document.getElementById("hud")!.prepend(this.cars, this.noise, this.arrow, this.way, this.tally, this.left);
+  }
+
+  /** Another game starts on this screen: practice, or the match after it. */
+  reset(): void { for (const x of this.texts) x.e.remove(); this.texts = []; for (const h of this.helps.values()) h.e.remove(); this.helps.clear(); this.stage = this.held = ""; this.rows.forEach((r) => { r.was = -1; r.shown = 0; }); this.lead(null, null, false); }
+  /** In practice: a balloon at the next thing to do, and what to do it with lights up. */
+  private lead(todo: Next | null, view: View | null, touch: boolean): void {
+    const now = !todo ? "" : todo.what === "carry" || !todo.near ? "walk" : "act";
+    if (document.body.dataset.step !== now) document.body.dataset.step = now;
+    if (!todo || !view) { this.guide.show(null, 0, "", "", "", ""); return; }
+    const [icon, word, color, up, lift] = ({ grab: ["hand", "Grab it", "#ffd34d", 1.7, 10], carry: ["car", "To your car!", "#7dff8f", 1.5, 20], seat: ["seat", "Alarm! Get in!", "#ff7a6a", 1.5, 26], pull: ["hand", "Pull one out!", "#ff6a5a", 1.5, 26] } as const)[todo.what];
+    const walk = touch ? "Push the left stick" : "Walk: W A S D", how = todo.what === "carry" ? walk : todo.what === "seat" && !todo.near ? `${todo.seats + 1} people, ${todo.seats} seat${todo.seats > 1 ? "s" : ""}` : !todo.near ? (touch ? "Walk: left stick" : "Walk: W A S D") : todo.what === "pull" ? (touch ? "Tap fast" : "Press Space, fast") : touch ? "Tap the button" : "Press Space";
+    this.guide.show(view.toScreen(todo.x, todo.y, up), lift, DRAWN[icon], word, how, color);
   }
 
   /** Somebody ran through the big thing in the middle of a room. */
@@ -96,7 +111,7 @@ export class Hud {
       this.helps.get(f.id)?.e.remove();
       const e = el("div", { className: "hs-help" }, "Help!"); document.getElementById("plates")!.append(e); this.helps.set(f.id, { e, t: 0 });
     }
-    if (f.k === "alarm") kit.call("Alarm!", { small: "Get to a car!", color: "#ff5a4f", seconds: 1.5 });
+    if (f.k === "alarm" && !practising()) kit.call("Alarm!", { small: "Get to a car!", color: "#ff5a4f", seconds: 1.5 });
     // The words wait until the door swings.
     if (f.k === "open" && f.n === DOOR.VAULT) setTimeout(() => kit.call("Vault open!", { color: "#ffd34d", seconds: 1.3 }), 1500);
     if (f.k === "caught" && who) { if (f.id === me) kit.call("Caught!", { small: "Wriggle out!", color: "#ff5a4f", seconds: 1.2 }); else kit.tell(f.id, "is caught"); }
@@ -107,7 +122,7 @@ export class Hud {
       else kit.call("Robbed!", { small: "Catch the thief!", color: "#ff5a4f", seconds: 1 });
     }
     if (f.k === "pull" && who) { if (f.id === me) kit.call("Pulled out!", { color: "#ff5a4f", seconds: 1 }); else kit.tell(f.id, "lost a seat"); }
-    if (f.k === "sit" && f.id === me) kit.call("You're in!", { small: "For now...", color: "#7dff8f", seconds: 1 });
+    if (f.k === "sit" && f.id === me && !practising()) kit.call("You're in!", { small: "For now...", color: "#7dff8f", seconds: 1 });
     if (f.k === "belt" && f.id === me) kit.call("Tight belt!", { small: "Harder to pull you out", color: "#7dff8f", seconds: 1.2 });
     if (f.k === "full" && !self?.seat) kit.call("All full!", { small: "Pull somebody out!", color: "#ffd34d", seconds: 1.6 });
     if (f.k === "prize") {
@@ -146,21 +161,24 @@ export class Hud {
     return "";
   }
 
-  update(state: HeistState, content: Content, ground: Ground, me: string, view: View, touch: boolean, dt: number, wide: boolean, down: (k: "a" | "b" | "c") => boolean, ready: Three<number>): void {
+  update(state: HeistState, content: Content, ground: Ground, me: string, view: View, touch: boolean, dt: number, wide: boolean, down: (k: "a" | "b" | "c") => boolean, ready: Three<number>, todo: Next | null = null): void {
     const self = state.players.get(me), live = state.phase === "playing", mode = content.modes[state.mode] ?? Object.values(content.modes)[0], late = live && (state.stage === "alarm" || state.stage === "door"), level = content.levels[state.building];
     this.content = content; this.me = me;
     if (state.phase + state.stage !== this.stage) {
       this.stage = state.phase + state.stage; this.since = 0;
-      if (live && state.stage === "chase" && self?.inGame) { if (self.seat) this.kit.call("Go go go!", { color: "#7dff8f", seconds: 1 }); else if (self.bumper) this.kit.call("Hanging on!", { small: "Lean left and right", color: "#ffd34d", seconds: 1.4 }); else this.kit.call("Left behind!", { small: "Throw cones at them!", color: "#ff5a4f", seconds: 1.6 }); }
+      if (live && state.stage === "chase" && self?.inGame && !practising()) { if (self.seat) this.kit.call("Go go go!", { color: "#7dff8f", seconds: 1 }); else if (self.bumper) this.kit.call("Hanging on!", { small: "Lean left and right", color: "#ffd34d", seconds: 1.4 }); else this.kit.call("Left behind!", { small: "Throw cones at them!", color: "#ff5a4f", seconds: 1.6 }); }
     }
     this.since += dt; if (self?.hold !== this.held) { this.held = self?.hold ?? ""; this.heldFor = 0; } this.heldFor += dt;
-    const labels = this.labels = self?.inGame ? labelsOf(self, state, content) : ["", "", ""], before = state.phase === "countdown";
+    const labels = this.labels = self?.inGame ? labelsOf(self, state, content) : ["", "", ""], before = state.phase === "countdown", lesson = practising();
+    // In the small window that button is in the way, and practice does not need it.
+    if (touch && lesson) labels[2] = "";
     if (touch && live && !labels[0] && (state.stage === "quiet" || state.stage === "alarm")) {
       labels[0] = state.stage === "alarm" ? "Get in" : "Grab";
       ready[0] = 0;
     }
     this.card ??= { name: "Two Seats", icon: GAMES.heist.rounds?.job?.icon ?? DRAWN.car, goal: "Rob it. Then get a seat!", about: "", colors: ["#3d4fd6", "#1d2470", "#ffc02e"] };
     this.card.about = `${level?.name ?? ""}. Fill the car of your crew. When the alarm rings, get in. There is one seat too few.`;
+    this.card.tip = lesson ? "Careful: one seat too few." : undefined;
 
     let n = 0;
     for (const [id, p] of state.players) {
@@ -172,8 +190,8 @@ export class Hud {
     // The richest thief wins, and as rich is as good.
     if (state.phase === "results") for (const p of this.people) { const a = state.players.get(p.id)!; p.place = 1; for (const b of state.players.values()) if (b.inGame && better(b, a) < 0) p.place++; }
     const how: Three<string> = ["Grab, get in", "Dash, throw", "Whistle"], keys = ["Space", "Shift", "Q"], acts = ["a", "b", "c"] as const;
-    const actions: Action[] = labels.map((label, i) => ({ label, key: keys[i], how: before && i < (touch ? 2 : 3) ? how[i] : undefined, ready: ready[i], down: down(acts[i]), sign: "star" as Sign }));
-    for (const a of actions) { const s = SIGN[before ? (a.key === "Space" ? "Grab" : a.key === "Shift" ? "Dash" : "Whistle") : a.label] ?? "star"; a.sign = (s in DRAWN ? DRAWN[s as Drawn] : s) as Sign; }
+    const actions: Action[] = labels.map((label, i) => ({ label, key: keys[i], how: (before || lesson) && i < (touch ? 2 : 3) ? how[i] : undefined, ready: ready[i], down: down(acts[i]), sign: "star" as Sign }));
+    for (const a of actions) { const s = SIGN[before || !a.label ? (a.key === "Space" ? "Grab" : a.key === "Shift" ? "Dash" : "Whistle") : a.label] ?? "star"; a.sign = (s in DRAWN ? DRAWN[s as Drawn] : s) as Sign; }
     // Names only of those you see.
     this.heads.clear(); for (const [id, at] of view.spots) if (at.x > 8 && at.x < innerWidth - 8 && at.y > 8 && at.y < innerHeight - 4) this.heads.set(id, at);
     const escaped = live && state.stage === "chase" && !!state.cars[(self?.seat || self?.bumper || 0) - 1]?.escaped;
@@ -196,6 +214,7 @@ export class Hud {
     this.behind(state, content, me, live);
     this.loot(state, content, me, live && state.stage === "tally", mode.heists > 1, dt);
     this.busy(state, view, live);
+    if (lesson) this.lead(todo, view, touch);
     this.things(state, content, ground, self, view, live, wide, touch);
     this.seats(state, content, view, late && !wide && state.stage === "alarm", self);
 
@@ -314,6 +333,8 @@ export class Hud {
       (e.firstElementChild as HTMLElement).style.rotate = `${Math.atan2(s.y - y, s.x - x)}rad`; return true;
     };
     const place = ground.place, arrow = this.arrow;
+    // In practice the balloon says it.
+    if (practising()) live = false;
     let point: { x: number; y: number; r: number; up?: number } | null = null, away = false, there = false;
     // What everybody wants, for everybody to see.
     let best_ = ""; for (const [id, l] of state.loot) if (l.prize) best_ = id;

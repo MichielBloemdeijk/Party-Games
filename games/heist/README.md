@@ -13,6 +13,8 @@ One stick and three buttons. The big button does whatever the screen says: grab,
 
 T console, H how to play, Esc menu.
 
+**Practice.** Before the first match a piano stands on the road, a few steps from your own car. Grab it, somebody of your crew takes the other side, and you bring it to the car together. Then the alarm rings: get in, because there is one seat too few. The car leaves, somebody stays behind, and it begins again. From then on the others race you for the last seat, and you can pull somebody out. A balloon says what comes next and with which button. It takes a minute at most, nothing of it counts, and it is the same for both modes.
+
 **Quiet, one minute.** Until the alarm, everybody carries whatever they can to the car in the colour of their crew. Loot goes in by itself once it is close. Too much noise brings the alarm early, and the bar with the bell below the clock shows how close that is. The star marks the prize: the one big thing that every crew wants. It stands about as far from every car.
 
 **Alarm, about half a minute.** The guards run, the cars wait, and there is one seat too few. Any car will do. Once every seat is taken, only 13 seconds are left.
@@ -76,6 +78,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `guards.ts` | Guards, cameras and lasers: seeing, hearing, chasing |
 | `getaway.ts` | Seats, pulling and kicking, the drive with bins and police, bumpers and traffic cones |
 | `sim.ts` | The rest of the rules: carrying, tasks, the stages and the money |
+| `practice.ts` | Practice before the first match |
 | `bots.ts` | Bots. They look for what pays most for the time it takes, help each other carry, and all have another moment at which they run to the car |
 | `client/view.ts` | Puts everything on screen and moves the camera. The scene at the car door is the stage `door` |
 | `client/building.ts`, `client/rooms.ts`, `client/furniture.ts` | How the building looks. Every kind of room has its own floor, walls, furniture and lamps |
