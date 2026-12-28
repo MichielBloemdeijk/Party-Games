@@ -35,7 +35,7 @@ export const SPEC = {
     // Each other
     bump: num(1, 0, 4, "Multiplies how hard trucks push each other"),
     stealRange: num(7.5, 2, 20, "How close to the hitch of somebody else you have to be"),
-    stealTime: num(1.3, 0.1, 6),
+    stealTime: num(1.1, 0.1, 6),
     guard: num(5, 0, 30, "Seconds in which nobody can steal what you just hitched"),
     calm: num(16, 0, 60, "Seconds at the start of a shift in which nobody can steal at all"),
     honkRange: num(26, 0, 100, "How far away a hoot wakes a giraffe"),
@@ -49,7 +49,7 @@ export const SPEC = {
     perfectAt: num(90, 50, 100, "How good a parking has to be for that"),
     goodAt: num(62, 10, 100),
     shave: num(10, 0, 200, "For passing a car with a hair between you"),
-    goldPay: num(700, 0, 5000, "What the golden load is worth, on top of the way"),
+    goldPay: num(480, 0, 5000, "What the golden load is worth, on top of the way"),
     // Getting back
     stuck: num(1.3, 0.3, 10, "Seconds of pushing against something until you are put back on the road"),
     cars: num(12, 0, 30, "Small cars on the road"),
@@ -60,7 +60,7 @@ export const SPEC = {
     wantGrow: num(0.0022, 0, 0.05, "How much more they want per second, for every driver"),
     stealPay: num(0.25, 0, 2, "How much more a load is worth every time that somebody steals it"),
     stealMost: num(4, 0, 20, "That often"),
-    nightSteal: num(0.6, 0.1, 2, "Multiplies how long stealing takes in the night"),
+    nightSteal: num(0.65, 0.1, 2, "Multiplies how long stealing takes in the night"),
     // On the way
     quiet: num(5, 1, 60, "Seconds without anything happening to you until something is on the road ahead"),
     geese: num(5, 0, 12, "Rows of geese at the same time"),
