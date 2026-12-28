@@ -370,7 +370,7 @@ export class Menu {
       ...(state.botLevel && Object.keys(content.bots ?? {}).length > 1 ? [el("div", {}, el("h3", {}, "How good they are"), el("div", { className: "seg" }, ...Object.keys(content.bots!).map((id) => el("button", { className: "candy small" + (id === state.botLevel ? " on" : ""), onclick: press(() => act.match({ botLevel: id })) }, botName(content, id)))))] : []),
       ...(self.host ? [el("button", { className: "switch" + (state.openAdmin ? " on" : ""), ariaPressed: String(state.openAdmin), onclick: press(() => act.match({ openAdmin: !state.openAdmin })) }, "Friends may change things too", el("i"))] : []),
       el("button", { className: "candy", title: "Every number of the game (T)", onclick: press(() => { this.turn(""); act.console(); }) }, "More settings"),
-      ...(!lobby && !pause && self.host ? [this.twice("End match for everyone", () => act.match({ lobby: true }), true)] : []))]));
+      ...(!lobby && !pause && self.host ? [this.twice("End match for everyone", () => { this.turn(""); act.match({ lobby: true }); }, true)] : []))]));
     if (canEdit && this.page === "match") {
       const signs = GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined;
       this.picker.update(content, { game: this.opts.game, mode: state.mode, level: state.level, travel: lobby && self.host && !this.opts.back }, () => ({
