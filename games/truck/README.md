@@ -11,7 +11,9 @@ Big trucks, silly loads and a small country at dusk. Hitch something, bring it h
 
 T console, H how to play, Esc menu.
 
-1. **Pick a load.** The signs say what it is, where it goes and what it pays. The big button hitches the closest one.
+**Practice.** Before the first match a giraffe stands right behind you on a quiet road, with a yard close by. Take it, drive there and park it. After that the others drive too. It takes half a minute and nothing of it counts. It is in `practice.ts`.
+
+1. **Pick a load.** The cards say what waits close to you, where it goes and what it pays. The big button hitches the one with the green edge.
 2. **Follow the arrows.** What is left of the load decides what you get, and everybody can see how yours is doing.
 3. **Park.** In the yard the arrows go around until your tail is in front of a bay. Then they turn green and point backwards: hold S or **Back**. The way you steer is the way the tail goes on your screen, and it straightens by itself when you let go. The gauge says how well it goes. Above 90 pays 1.6 times as much. Whoever does not want to park presses **Dump** and gets half.
 
@@ -27,14 +29,16 @@ T console, H how to play, Esc menu.
 
 **Each other.** Drive next to the back of somebody's cab and press **Steal**. Stay there for a moment and the load is yours. They get a warning: boosting away or ramming you is how they keep it. Nobody can steal what was hitched less than five seconds ago, in the first moments of a shift, or in the yard where it has to go. With a load of your own you can still unhitch somebody. Driving right behind somebody pulls you along and fills your boost, and so does passing a small car with a hair between you.
 
+**On the way.** A yard where nobody comes gets hungry, and then loads for it pay up to twice as much: a red word on the card and dollars on the map. A load that was stolen is worth more every time. Hitchhikers pay when you reach a yard, but only when you slow down for them. Geese walk over the road: hoot, or one of them gets into your cab and hoots by itself. And whoever is the fastest past a speed camera gets money for it.
+
 **Trouble.** Stuck, upside down or in the river: a moment later you are back on the road with your load.
 
 | Mode | |
 |---|---|
-| **Three shifts** (`evening`) | Dusk, then a night or a storm, then the rush hour where everything pays more. About six and a half minutes. Between shifts you choose one of three things for your truck |
+| **Three shifts** (`evening`) | Dusk, then a night or a storm, then the rush hour where everything pays more. About six and a half minutes. Between shifts you can buy one of three things for your truck |
 | **One shift** (`shift`) | A rush hour of about two minutes, with the golden load. This is the one that other games can pick |
 
-Whoever has the most money wins. Ties go to the most perfect parkings.
+Whoever has the most money wins. Ties go to the most perfect parkings. Everybody gets a silly title at the end, for what they did most.
 
 ## Changing things
 
@@ -80,5 +84,9 @@ thing windmill 326 404 60         something to steer by: what, x, y, and where i
 | `client/view.ts`, `world.ts`, `trucks.ts`, `loads.ts`, `shapes.ts` | The picture |
 | `client/camera.ts` | Behind the truck, and above it when you go backwards |
 | `client/glide.ts` | Keeps other trucks smooth between two messages of the server |
-| `client/hud.ts`, `map.ts`, `rules.ts`, `controls.ts`, `sounds.ts` | The screen, the maps, how to play, keys and thumbs, and sound |
+| `client/hud.ts` | The screen: what you carry, the gauge for parking, warnings and all words above the road |
+| `client/signs.ts`, `pitstop.ts`, `pictures.ts` | The cards of loads, the screen between two shifts, and the flat pictures on both |
+| `client/map.ts`, `rules.ts`, `controls.ts`, `sounds.ts` | The maps, how to play, keys and thumbs, and sound |
+| `practice.ts`, `client/between.ts` | Practice before a match, and smooth movement without a server |
+| `titles.ts`, `achievements.ts`, `stats.ts` | The silly titles, what you can earn, and what the leaderboards count |
 | `tests/driver.ts` | Somebody with a keyboard and slow hands who only follows the arrows. A test lets them park in every yard |

@@ -7,7 +7,14 @@ export function rulesOf(c: Content, touch: boolean): HelpPart[] {
     ? ["Left thumb: steer. As long as it is down you drive.", "<b>Back</b>: brake, and then go backwards. Pulling your thumb down does the same.", "<b>Hitch</b>, <b>Boost</b> and <b>Hoot</b> are on the right."]
     : ["<kbd>W</kbd> gas, <kbd>S</kbd> brake and go backwards, <kbd>A</kbd> <kbd>D</kbd> steer. The arrow keys work too.", "<kbd>Space</kbd> hitch a load, steal one, or leave yours. <kbd>Shift</kbd> boost, <kbd>E</kbd> hoot."];
   return [
-    ["How to play", ["Hitch a load, follow the arrows, and bring it home in one piece. Most money wins.", `Back it into a bay for more: a perfect parking pays ${R.perfect} times as much. No patience? Press the hitch button in the yard and get half.`, "Drive next to somebody and press the hitch button to steal what they pull.", ...keys]],
+    ["How to play", ["Hitch a load, follow the arrows, and bring it home in one piece. Most money wins.", `Back it into a bay for more: a perfect parking pays ${R.perfect} times as much. No patience? Press the hitch button in the yard and get half.`, "Drive next to somebody and press the hitch button to steal what they pull. Every time a load is stolen it is worth more.", ...keys]],
     ["What you carry", Object.values(c.loads).filter((l) => l.often > 0).map((l) => `<b>${l.name}</b>: ${l.says}.`)],
+    ["On the way", [
+      "<b>HUNGRY</b>: nobody brought anything there for a while, so it pays much more.",
+      "Hitchhikers pay when you reach a yard. Slow down to pick them up, and do not bump them around.",
+      "Hoot at geese, or one of them gets into your cab.",
+      "The fastest past a speed camera gets money, and more when it is still theirs at the end of the shift.",
+      "Between two shifts you can buy one thing for your truck.",
+    ]],
   ];
 }
