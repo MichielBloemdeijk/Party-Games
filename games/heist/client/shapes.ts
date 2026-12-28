@@ -22,9 +22,13 @@ export const G = {
 };
 /** The same shapes with fewer corners, for knobs, candles and other small things. */
 const FEW = new Map<THREE.BufferGeometry, THREE.BufferGeometry>([[G.ball, new THREE.SphereGeometry(1, 10, 7)], [G.tube, new THREE.CylinderGeometry(1, 1, 1, 9)], [G.ring, new THREE.TorusGeometry(1, 0.14, 5, 18).rotateX(Math.PI / 2)], [G.thin, new THREE.TorusGeometry(1, 0.05, 4, 22).rotateX(Math.PI / 2)], [G.cone, new THREE.ConeGeometry(1, 1, 9)], [G.half, new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2)]]);
+/** And for things that you hardly see at all. */
+const DOTS = new Map<THREE.BufferGeometry, THREE.BufferGeometry>([[G.ball, new THREE.SphereGeometry(1, 6, 4)], [G.tube, new THREE.CylinderGeometry(1, 1, 1, 6)], [G.cone, new THREE.ConeGeometry(1, 1, 6)], [G.half, new THREE.SphereGeometry(1, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2)]]);
+/** Phones show everything small, so everything there is made of fewer points. */
+export const phone = matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) < 600;
 const soft_ = new Map<string, THREE.BufferGeometry>();
 /** A box with round edges, for upholstery, cars and other friendly things. In its real size, so do not scale it. */
-export function soft(w: number, h: number, d: number, r = 0.08, n = Math.max(w, h, d) < 0.35 ? 1 : 2): THREE.BufferGeometry {
+export function soft(w: number, h: number, d: number, r = 0.08, n = phone || Math.max(w, h, d) < 0.6 ? 1 : 2): THREE.BufferGeometry {
   const key = [w, h, d, r, n].map((v) => v.toFixed(3)).join();
   let g = soft_.get(key);
   if (!g) soft_.set(key, (g = new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2.01, h / 2.01, d / 2.01))));
@@ -33,6 +37,9 @@ export function soft(w: number, h: number, d: number, r = 0.08, n = Math.max(w, 
 const lathes = new Map<string, THREE.BufferGeometry>();
 /** A turned shape, such as a vase or a table leg: pairs of radius and height, from the bottom to the top. */
 export function turned(points: [number, number][], sides = 20): THREE.BufferGeometry {
+  // Small ones need fewer sides.
+  let wide = 0; for (const [r] of points) wide = Math.max(wide, r);
+  sides = Math.max(6, Math.round(Math.min(sides, 7 + wide * 40) * (phone ? 0.62 : 1)));
   const key = points.join("|") + sides;
   let g = lathes.get(key);
   if (!g) lathes.set(key, (g = new THREE.LatheGeometry(points.map(([r, y]) => new THREE.Vector2(r, y)), sides)));
@@ -77,9 +84,11 @@ type Size = number | [number, number, number];
 /** Puts a shape somewhere: x to the right, y up, z to the viewer. */
 export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, s: Size = 1, turn: [number, number, number] = [0, 0, 0]): THREE.Mesh {
   // Boxes get slanted edges in their real size, because those catch the light.
-  if (geo === G.box && typeof s !== "number" && !software) { geo = bevel(s[0], s[1], s[2], Math.min(0.03, Math.min(...s) * 0.22)); s = 1; }
-  const wide = typeof s === "number" ? s : geo === G.tube || geo === G.cone ? Math.max(s[0], s[2]) : Math.max(...s);
-  if (wide < (geo === G.tube || geo === G.cone ? 0.07 : geo === G.ball || geo === G.half ? 0.085 : 0.2)) geo = FEW.get(geo) ?? geo;
+  if (geo === G.box && typeof s !== "number" && !software && Math.max(...s) > (phone ? 0.3 : 0.12)) { geo = bevel(s[0], s[1], s[2], Math.min(0.03, Math.min(...s) * 0.22)); s = 1; }
+  // Flat and thin things count for the size that you see.
+  const [mid, most] = typeof s === "number" ? [s, s] : ((v) => [v[1], v[2]])([...s].sort((p, q) => p - q)), wide = geo === G.tube || geo === G.cone ? (typeof s === "number" ? s : Math.max(s[0], s[2])) : Math.min(most, mid * 1.4);
+  const k = (geo === G.tube || geo === G.cone ? 1 : geo === G.ball || geo === G.half ? 2 : 5) * (phone ? 2.4 : 1);
+  if (wide < 0.022 * k && DOTS.has(geo)) geo = DOTS.get(geo)!; else if (wide < 0.085 * k) geo = FEW.get(geo) ?? geo;
   const mesh = new THREE.Mesh(geo, m);
   mesh.position.set(x, y, z);
   mesh.rotation.set(...turn);

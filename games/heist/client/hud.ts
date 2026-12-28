@@ -93,7 +93,8 @@ export class Hud {
       const e = el("div", { className: "hs-help" }, "Help!"); document.getElementById("plates")!.append(e); this.helps.set(f.id, { e, t: 0 });
     }
     if (f.k === "alarm") kit.call("Alarm!", { small: "Get to a car!", color: "#ff5a4f", seconds: 1.5 });
-    if (f.k === "open" && f.n === DOOR.VAULT) kit.call("Vault open!", { color: "#ffd34d", seconds: 1.3 });
+    // The words wait until the door swings.
+    if (f.k === "open" && f.n === DOOR.VAULT) setTimeout(() => kit.call("Vault open!", { color: "#ffd34d", seconds: 1.3 }), 1500);
     if (f.k === "caught" && who) { if (f.id === me) kit.call("Caught!", { small: "Wriggle out!", color: "#ff5a4f", seconds: 1.2 }); else kit.tell(f.id, "is caught"); }
     if (f.k === "phone" && who) kit.tell(f.id, f.n ? `sends guards to ${CREWS[f.n]}` : "calls the guards");
     if (f.k === "dark" && who) kit.tell(f.id, "turned the lights off");
@@ -272,7 +273,9 @@ export class Hud {
       const s = view.toScreen(x, y, up), key = [how, mark, need, have, color].join();
       e.root.hidden = false; setText(e.text, text);
       if (key !== e.key) { e.key = key; e.root.className = `hs-tag ${how}`; e.mark.replaceChildren(...(mark ? [draw(mark)] : [])); e.more.replaceChildren(...Array.from({ length: need > 1 ? need : 0 }, (_, i) => draw("man", i < have ? "here" : ""))); e.root.style.setProperty("--c", color || "#ffd34d"); }
-      e.root.style.transform = `translate(${(s.x + dx).toFixed(1)}px, ${s.y.toFixed(1)}px) translate(${dx ? 0 : -50}%, ${dy}%)`;
+      // Never below the clock and what you have to do.
+      const under = touch ? (innerWidth < innerHeight ? 230 : 150) : 205, y_ = live && !wide && Math.abs(s.x + dx - innerWidth / 2) < 210 && s.y > 0 && s.y < under ? under : s.y;
+      e.root.style.transform = `translate(${(s.x + dx).toFixed(1)}px, ${y_.toFixed(1)}px) translate(${dx ? 0 : -50}%, ${dy}%)`;
     };
     /** An arrow at the edge of the screen, for what you do not see. */
     const edge = (e: HTMLElement, at: { x: number; y: number }, color: string, hurry: boolean): boolean => {

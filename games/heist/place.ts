@@ -75,7 +75,9 @@ export function buildPlace(level: LevelDef, rng: Rng, crews: number, sizes: (kin
 export function unfair(p: Place, sizes: (kind: string) => Sizes | undefined): number {
   if (p.cars.length < 2) return 0;
   const far = p.cars.map((c) => { const f = flood(p, nodeOf(p, dock(c))); return p.items.reduce((a, i) => a + f[nodeOf(p, i)] / Math.max(1, sizes(i.kind)?.people ?? 1), 0); });
-  return Math.max(...far) / Math.min(...far) - 1;
+  // Nobody should have the big prize next to the car.
+  const star = p.items.find((i) => i.prize), way = star ? p.cars.map((c) => flood(p, nodeOf(p, dock(c)))[nodeOf(p, star)]) : [1];
+  return Math.max(...far) / Math.min(...far) - 1 + Math.max(0, 0.75 - Math.min(...way) / Math.max(...way)) * 1.5;
 }
 
 function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) => Sizes | undefined): Place {
@@ -146,8 +148,9 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   for (const d of doors) { set(d.x, d.y, CELL.FLOOR); if (d.flat) set(d.x + 1, d.y, CELL.FLOOR); else set(d.x, d.y + 1, CELL.FLOOR); }
 
   const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], lasers: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, stage: null, islands: [], bins: [] };
-  // The prize stands in the middle of the largest room, with nothing else around it.
-  const hall = level.guarded && vault >= 0 ? rooms[vault] : rooms.filter((r) => !r.vault).sort((a, b) => Math.min(b.w, b.h, 9) * 9 + b.w * b.h - Math.min(a.w, a.h, 9) * 9 - a.w * a.h)[0], prized = !!sizes(level.prize);
+  // The prize stands in the middle of a large room, about as far from every car, with nothing else around it.
+  const worth = (r: Room) => { const far = cars.map((c) => Math.hypot(c.x - r.x - r.w / 2, c.y - r.y - r.h / 2)); return Math.min(r.w, r.h, 9) * 9 + r.w * r.h - (Math.min(r.w, r.h) < 6 ? 40 : 0) - (Math.max(...far) - Math.min(...far)) * 4; };
+  const hall = level.guarded && vault >= 0 ? rooms[vault] : rooms.filter((r) => !r.vault).sort((a, b) => worth(b) - worth(a))[0], prized = !!sizes(level.prize);
   if (prized) place.stage = { x: Math.round(hall.x + hall.w / 2), y: Math.round(hall.y + hall.h / 2) };
   const byDoor = (x: number, y: number, far: number) => doors.some((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x, d.y + (d.flat ? 0.5 : 1) - y) < far);
   // Something to hide behind, most of it along the walls, as in a real room. It never makes a way narrower than two squares.
@@ -261,11 +264,11 @@ export function carGap(c: Parking, x: number, y: number): number {
   return Math.hypot(Math.max(0, Math.abs(x - c.x) - (flat ? CAR.long : CAR.wide)), Math.max(0, Math.abs(y - c.y) - (flat ? CAR.wide : CAR.long)));
 }
 
-/** How many steps it is from every node to this one, 9999 when there is no way. `shut` says which squares are in the way besides walls. */
-export function flood(p: Place, to: number, shut?: (x: number, y: number) => boolean): Uint16Array {
+/** How many steps it is from every node to this one, 9999 when there is no way. `shut` says which squares are in the way besides walls, or with `only` instead of them. */
+export function flood(p: Place, to: number, shut?: (x: number, y: number) => boolean, only = false): Uint16Array {
   const { w, h } = p, far = new Uint16Array(w * h).fill(9999), can = new Int8Array(w * h), queue = [to];
   const ok = (i: number) => {
-    if (!can[i]) { const x = i % w, y = Math.floor(i / w); can[i] = free(p, x, y) && !(shut && (shut(x - 0.5, y - 0.5) || shut(x + 0.5, y - 0.5) || shut(x - 0.5, y + 0.5) || shut(x + 0.5, y + 0.5))) ? 1 : -1; }
+    if (!can[i]) { const x = i % w, y = Math.floor(i / w); can[i] = (only ? x > 0 && y > 0 : free(p, x, y)) && !(shut && (shut(x - 0.5, y - 0.5) || shut(x + 0.5, y - 0.5) || shut(x - 0.5, y + 0.5) || shut(x + 0.5, y + 0.5))) ? 1 : -1; }
     return can[i] > 0;
   };
   far[to] = 0;

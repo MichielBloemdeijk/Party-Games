@@ -15,6 +15,13 @@ import { Movers, walls, type Clear } from "./walls.ts";
 const H = Math.PI / 2, BRASS = () => mat("#e0ae4e", { metal: 0.75, rough: 0.28 });
 /** How high the chandeliers hang. */
 const LAMP = 3.3;
+/** Makes four shapes of a group, one for each corner of the building, so that what is out of sight costs nothing. */
+function quarters(g: THREE.Group, p: Place, hung: boolean): void {
+  const parts = [0, 1, 2, 3].map(() => new THREE.Group());
+  for (const o of [...g.children]) parts[(o.position.x > p.w / 2 ? 1 : 0) + (o.position.z > p.h / 2 ? 2 : 0)].add(o);
+  for (const q of parts) if (q.children.length) { still(q, { hung }); g.add(q); }
+  g.userData.lose = (tag: string) => { for (const q of parts) (q.userData.lose as ((t: string) => void) | undefined)?.(tag); };
+}
 /** The chain of a chandelier, that fades away where the ceiling would be. */
 let links: THREE.Mesh | null = null;
 function chain(): THREE.Object3D {
@@ -142,7 +149,7 @@ export class Building {
       void n;
       return { obj: g, left: leaf(-1), right: leaf(1), wheel: null, bolts: null, kind: d.kind, open: 0, want: 0, speed: 0, turn: 0 };
     });
-    still(tall, { hung: true }); still(hung, { hung: true }); still(this.low);
+    for (const [g, sunk] of [[tall, true], [hung, true], [this.low, false]] as const) quarters(g, p, sunk);
     this.rooms_.add(tall, this.low); this.obj.add(this.rooms_, hung);
     this.sign(p, words);
 

@@ -133,7 +133,7 @@ export class Hero {
   shine(color: string | null): void {
     if (!color) { if (this.ghost) this.ghost.visible = false; return; }
     if (!this.ghost) {
-      const m = new THREE.MeshBasicMaterial({ color, depthFunc: THREE.GreaterDepth, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, opacity: 0.8, toneMapped: false, fog: false });
+      const m = new THREE.MeshBasicMaterial({ color, depthFunc: THREE.GreaterDepth, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, opacity: 0.5, toneMapped: false, fog: false });
       this.ghost = new THREE.SkinnedMesh(this.suit.mesh.geometry, m); this.ghost.bind(this.suit.mesh.skeleton, this.suit.mesh.bindMatrix); this.ghost.frustumCulled = false; this.ghost.renderOrder = 5; this.suit.mesh.parent!.add(this.ghost);
     }
     this.ghost.visible = true; (this.ghost.material as THREE.MeshBasicMaterial).color.set(color);

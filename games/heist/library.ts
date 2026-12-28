@@ -27,7 +27,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     // One of these is in every building, and everybody wants it
     rex: { name: "The Big Dinosaur", shape: "rex", people: 2, value: 120, long: 2.3, wide: 1.2, pace: 0.62, fragile: 0.06, loud: 8, lootColor: "#f3e3bd" },
     grand: { name: "The Golden Piano", shape: "grand", trick: "piano", people: 2, value: 115, long: 1.9, wide: 1.4, pace: 0.6, fragile: 0.06, loud: 9, lootColor: "#ffc53a" },
-    cake: { name: "The Wedding Cake", shape: "cake", people: 2, value: 110, long: 1.5, wide: 1.5, pace: 0.66, fragile: 0.12, loud: 4, lootColor: "#fff1ee" },
+    cake: { name: "The Wedding Cake", shape: "cake", people: 2, value: 110, long: 1.4, wide: 1.4, pace: 0.66, fragile: 0.12, loud: 4, lootColor: "#fff1ee" },
     gold: { name: "The Mountain of Gold", shape: "gold", people: 2, value: 130, long: 1.8, wide: 1.2, pace: 0.56, fragile: 0, loud: 8, lootColor: "#ffc62e" },
   },
   bots: {

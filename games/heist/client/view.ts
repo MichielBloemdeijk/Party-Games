@@ -549,10 +549,13 @@ export class View {
       }
       const h = to.zoom / 2, w = h * shape; if (this.stage < 0) { to.x = w * 2 > P.w + 2 ? P.w / 2 : Math.max(w - 1.5, Math.min(P.w + 1.5 - w, to.x)); to.y = Math.max(h - (state.stage === "quiet" ? 1.5 : 4.5), Math.min(P.h + 1.5 - h, to.y)); }
     } else if (wide && a && (state.phase === "countdown" || state.stage === "plan") && self?.inGame) {
-      // First your car and the front of the building, then all of it, and at last down to where you stand.
-      const t = this.intro, left = state.phase === "countdown" ? state.timer : state.clock, c = this.carAt(team), k = ease(Math.max(0, Math.min(1, (t - 0.9) / 1.5)));
-      to = { x: c.x + (to.x - c.x) * k, y: c.y + 0.4 + (to.y - c.y - 0.4) * k, zoom: 8.5 * upright + (to.zoom - 8.5 * upright) * k, tilt: 27 + 30 * k, yaw: 0.45 * (1 - k) }; speed = t < 0.1 ? 1e3 : 14;
-      if (left < 0.9) { to = { x: a.x, y: a.y, zoom: this.zoom * upright, tilt: 51, yaw: 0 }; speed = 4; }
+      // First your crew and its car, and at last down to where you stand. With more time all of the building in between.
+      const t = this.intro, first = state.phase === "countdown", left = first ? state.timer : state.clock, c = this.carAt(team), prize = [...state.loot.values()].find((l) => l.prize);
+      // It stops at the big prize, so that everybody knows what to run for. The card with the title is on the left or at the top, so look past it.
+      const by = (zoom: number) => (first ? (shape > 1 ? [-zoom * shape * 0.27, 0] : [0, -zoom * 0.22]) : [0, 0]), z1 = (first ? 11 : 8.5) * upright, z2 = (first ? 11 : 12) * upright - Math.min(1, t / 3) * 1.2;
+      if (t < (first ? 1.1 : 1)) { const [u, v] = by(z1); to = { x: c.x + u, y: c.y + 0.4 + v, zoom: z1, tilt: 30, yaw: first ? 0.2 : 0.45 }; speed = t < 0.1 ? 1e3 : 14; }
+      else if (first || t > 2.4) { if (prize) { const [u, v] = by(z2); to = { x: prize.x + u, y: prize.y - 0.3 + v, zoom: z2, tilt: 42, yaw: -0.12 }; } speed = 5; } else speed = 5;
+      if (left < 0.75) { to = { x: a.x, y: a.y, zoom: this.zoom * upright, tilt: 51, yaw: 0 }; speed = 4; }
     }
     // The end: from the front, low, with the winner closest.
     if (this.fin) {
@@ -576,8 +579,11 @@ export class View {
     studio.pace(real * 1000);
     studio.look(s.x, 0.4, s.y, Math.min(30, Math.max(9, s.zoom * Math.max(0.62, shape * 0.56))));
     if (!software && !small && studio.film.step < 2) this.mirror.render(this.renderer, this.scene, cam, this.haze); else this.mirror.on.value = 0;
+    // On a phone the shadows are drawn every other time. That is a third less work, and nobody sees it.
+    if (small && !software) { const m = this.renderer.shadowMap; m.autoUpdate = false; m.needsUpdate = (this.turn = 1 - this.turn) === 0; }
     studio.render(real);
   }
+  private turn = 0;
   /** Looks this much lower, so that everything is higher in the picture. */
   private low = 0;
   private w = 0; private h = 0;

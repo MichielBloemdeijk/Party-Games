@@ -60,7 +60,7 @@ export class Ground {
     if (!f) {
       if (this.flows.size > 160) this.flows.clear();
       const shut = keys ? (x: number, y: number) => this.at(x, y) > 0 && !this.door(x, y) : (x: number, y: number) => this.at(x, y) > 0;
-      this.flows.set(key, (f = flood(this.place, node, shut)));
+      this.flows.set(key, (f = flood(this.place, node, shut, true)));
     }
     return f;
   }
