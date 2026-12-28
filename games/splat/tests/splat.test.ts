@@ -123,8 +123,8 @@ describe("starting and coming back", () => {
       share[level] = Math.round((100 * short) / all);
     }
     console.log("% of lives under 5 seconds", share);
-    for (const [level, s] of Object.entries(share)) expect(s, level).toBeLessThan(15);
-    expect(Object.values(share).reduce((a, b) => a + b, 0) / levels.length).toBeLessThan(12);
+    for (const [level, s] of Object.entries(share)) expect(s, level).toBeLessThan(12);
+    expect(Object.values(share).reduce((a, b) => a + b, 0) / levels.length).toBeLessThan(9);
   }, 120000);
   test("one balloon or grenade never takes out somebody who was not hit yet", () => {
     const { weapons: W, world, classes } = defaultContent();

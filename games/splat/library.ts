@@ -16,14 +16,14 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
 
   weapons: {
-    marker: { name: "Marker", damage: 20, fireRate: 5.5, oneHitRate: 0.7, speed: 50 },
-    grenade: { name: "Grenade", kind: "lob", color: "#ff5d5d", damage: 65, knock: 1.5, fireRate: 0.2, magazine: 0, spread: 0, speed: 16, drop: 20, blastRadius: 3.6, wallDamage: 200 },
-    sprayer: { name: "Sprayer", color: "#ffb703", damage: 10.5, knock: 0.06, fireRate: 12, oneHitRate: 0.7, magazine: 60, reload: 2.3, spread: 0.034, speed: 40, range: 45, zoom: 1.3 },
-    longshot: { name: "Longshot", color: "#7dffea", damage: 58, knock: 0.6, fireRate: 0.95, oneHitRate: 2.2, magazine: 5, reload: 2.6, spread: 0, speed: 125, range: 120, drop: 3, zoom: 3 },
-    scatter: { name: "Scatter", color: "#ff9f5a", damage: 6.5, knock: 0.2, fireRate: 1.2, magazine: 6, reload: 1.8, pellets: 9, spread: 0.065, speed: 40, range: 18, zoom: 1.2 },
-    launcher: { name: "Balloon launcher", color: "#ff7ad9", damage: 50, knock: 1.4, fireRate: 1.3, magazine: 4, reload: 2, spread: 0, speed: 34, drop: 10, size: 2.2, blastRadius: 3.3, wallDamage: 20 },
+    marker: { name: "Marker", damage: 14, fireRate: 5.5, oneHitRate: 0.7, speed: 50 },
+    grenade: { name: "Grenade", kind: "lob", color: "#ff5d5d", damage: 50, knock: 1.5, fireRate: 0.2, magazine: 0, spread: 0, speed: 16, drop: 20, blastRadius: 3.6, wallDamage: 200 },
+    sprayer: { name: "Sprayer", color: "#ffb703", damage: 9, knock: 0.06, fireRate: 12, oneHitRate: 0.7, magazine: 60, reload: 2.3, spread: 0.034, speed: 40, range: 45, zoom: 1.3 },
+    longshot: { name: "Longshot", color: "#7dffea", damage: 51, knock: 0.6, fireRate: 1.1, oneHitRate: 2.2, magazine: 5, reload: 2.6, spread: 0, speed: 125, range: 120, drop: 3, zoom: 3 },
+    scatter: { name: "Scatter", color: "#ff9f5a", damage: 4.5, knock: 0.2, fireRate: 1.2, magazine: 6, reload: 1.8, pellets: 9, spread: 0.065, speed: 40, range: 18, zoom: 1.2 },
+    launcher: { name: "Balloon launcher", color: "#ff7ad9", damage: 48, knock: 1.4, fireRate: 1.35, magazine: 4, reload: 1.8, spread: 0, speed: 36, drop: 10, size: 2.2, blastRadius: 3.3, wallDamage: 20 },
     // For kill streaks. They stop working without these names.
-    sentry: { name: "Sentry gun", color: "#9ad1ff", damage: 13, knock: 0.05, fireRate: 5, magazine: 0, spread: 0.035, speed: 44, range: 40 },
+    sentry: { name: "Sentry gun", color: "#9ad1ff", damage: 9.5, knock: 0.05, fireRate: 5, magazine: 0, spread: 0.035, speed: 44, range: 40 },
     strike: { name: "Airstrike balloon", color: "#ff5d5d", damage: 170, knock: 1.5, magazine: 0, spread: 0, speed: 22, range: 40, drop: 14, size: 3.5, blastRadius: 3, wallDamage: 100 },
     rain: { name: "Paint rain", color: "#7dffea", damage: 45, knock: 0.3, magazine: 0, spread: 0, speed: 22, range: 40, drop: 10, size: 2, blastRadius: 1.5, wallDamage: 10 },
   },
@@ -31,8 +31,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   classes: {
     allrounder: { name: "All-rounder" },
     gunner: { name: "Gunner", primary: "sprayer", moveSpeed: 5.6, health: 1.3 },
-    sniper: { name: "Sniper", primary: "longshot", secondary: "", health: 0.7, dashCooldown: 2.5 },
-    runner: { name: "Runner", primary: "scatter", secondary: "", moveSpeed: 7.3, jumpSpeed: 9.6, dashCooldown: 1.3, dashDamage: 50 },
+    sniper: { name: "Sniper", primary: "longshot", secondary: "", health: 0.85, dashCooldown: 2.5 },
+    runner: { name: "Runner", primary: "scatter", secondary: "", moveSpeed: 7.3, jumpSpeed: 9.6, dashCooldown: 1.3, dashDamage: 34 },
     demolisher: { name: "Demolisher", primary: "launcher", moveSpeed: 6.2, barrierMax: 1 },
   },
 
