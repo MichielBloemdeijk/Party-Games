@@ -276,7 +276,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     const all = this.standing, tied = this.tied, now = this.state.timer;
     if (tied.length < 2 || !tied.every(({ id, p }) => p.lives > 0 && this.outAt(id) === Infinity)) return false;
     const lives = tied.every((o) => o.rank[0] === Infinity);
-    if (lives ? this.sudden > 0 : tied[0].p.score <= 0 || this.extra >= 3 || (this.golden && now + 0.001 >= this.sudden)) return false;
+    if (lives ? this.sudden > 0 : tied[0].p.score <= 0 || this.extra >= 3 || (this.golden && now + 0.1 >= this.sudden)) return false;
     if (!lives) {
       const clock = !this.mini.over();
       if (!this.mini.again()) return false;
