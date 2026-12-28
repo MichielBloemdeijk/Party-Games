@@ -8,7 +8,7 @@ import { Slot } from "../../core/shared/schema.ts";
 import { ShipTalk, type Harbour, type Told } from "../../core/shared/ship.ts";
 import { Courier, type Post } from "../../core/shared/news.ts";
 import { RoundTrip } from "../../core/shared/trip.ts";
-import { STYLES, decide } from "./bots.ts";
+import { botStyle, decide } from "./bots.ts";
 import { Campaign, type WarState } from "./campaign.ts";
 import { Finale, armyOf, canSplit, command, sizeOf, type Army, type FinaleState } from "./finale.ts";
 import { Helm } from "./helm.ts";
@@ -629,7 +629,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       this.thinking.delete(i);
       // A paused or restored turn may already include their purchases and orders.
       if (!s.sides[i]?.people.some((id) => this.isBot(id) && !(id in s.choices))) continue;
-      decide(war, i, STYLES.mixed, this.rng, this.isBot);
+      decide(war, i, botStyle(war, i), this.rng, this.isBot);
       for (const id of s.sides[i].people) if (this.isBot(id)) this.emit({ k: "ready", id });
       this.changed();
     }
