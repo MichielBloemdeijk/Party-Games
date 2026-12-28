@@ -200,7 +200,7 @@ export class Blanket extends Mini {
     const want = n * (B.cover + (B.coverEnd - B.cover) * Math.min(1, now / B.time)), has = ids.reduce((a, _, i) => a + of(i).v, 0);
     for (let i = 0; i < n; i++) of(i).v = Math.max(0, Math.min(1, of(i).v + ((want - has) / n) * Math.min(1, dt * 2)));
     // Getting colder goes faster when there are more people left than there should be by now, and when the window blows open.
-    const total = Math.max(2, S.all().length), planned = 1 + (total - 1) * (1 - Math.min(1, now / B.time) ** B.late), hurry = Math.max(0.3, Math.min(5, 1 + (n - planned) * (total > 4 ? 0.8 : 1.6))) * (now > B.storm ? B.stormCold : 1);
+    const total = Math.max(2, S.all().length), planned = 1 + (total - 1) * (1 - Math.min(1, now / B.time) ** B.late), hurry = Math.max(0.3, Math.min(5, 1 + (n - planned) * (total > 4 ? 0.8 : 1.6))) * (now > B.storm ? B.stormCold : 1) * Math.min(1, B.mild + (1 - B.mild) * now / Math.max(0.1, B.learn));
     if (now > B.storm && now - dt <= B.storm) S.do("storm", "", 0, 0);
     for (const id of ids) {
       const p = s.players.get(id)!, v = this.covers.get(id)!.v;

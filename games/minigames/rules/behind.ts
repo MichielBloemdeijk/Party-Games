@@ -98,7 +98,7 @@ export class Behind extends Mini {
     const S = this.sim, B = this.B, s = this.s, n = S.all().length, all = [...this.kind("gold")], up = S.up().map(([id, p]) => ({ id, x: p.x, y: p.y })), reach = S.radius + 0.12;
     if (!this.late && s.timer > B.time - B.late) { this.late = true; S.do("late", "", 0, 0); }
     if ((this.nextGold -= dt) <= 0) { this.nextGold = (B.goldEvery * 6) / Math.max(3, n) * (this.late ? 0.5 : 1); if (all.length < n * B.most + 3) this.coin(); }
-    if ((this.nextGem -= dt) <= 0) { this.nextGem = B.gemEvery; const at = this.free(3.5); S.add("gold", { ...at, v: B.gem, r: 0.55 }); S.do("gem", "", at.x, at.y); }
+    if ((this.nextGem -= dt) <= 0) { this.nextGem = B.gemEvery; const at = this.gift(); S.add("gold", { ...at, v: B.gem, r: 0.55 }); S.do("gem", "", at.x, at.y); }
     for (const [, g] of all) {
       const old = this.loose.get(g); if (old !== undefined) { this.loose.set(g, old - dt); if (old < dt) { this.loose.delete(g); this.flying.delete(g); S.do("fade", "", g.x, g.y); S.remove(g); continue; } }
       const f = this.flying.get(g);
@@ -161,6 +161,16 @@ export class Behind extends Mini {
   }
   /** Ghosts stay in the hall too, otherwise nobody can warn you. True when it is at a wall. */
   private wall(g: Thing): boolean { const { hx, hy } = this.size, x = Math.max(-hx, Math.min(hx, g.x)), y = Math.max(-hy, Math.min(hy, g.y)), at = Math.abs(x - g.x) + Math.abs(y - g.y) > 0 || Math.abs(x) === hx || Math.abs(y) === hy; g.x = x; g.y = y; return at; }
+  /** How much more than the others somebody has, from -1 to 1. Ghosts love gold: they leave the poor alone for longer. */
+  private rich(id: string): number {
+    const all = this.sim.all(); let sum = 0, mine = 0; for (const [who, p] of all) { const v = p.score + (this.bag.get(who) ?? 0); sum += v; if (who === id) mine = v; }
+    const mean = sum / Math.max(1, all.length); return Math.max(-1, Math.min(1, (mine - mean) / Math.max(10, mean)));
+  }
+  /** Where the next big jewel falls: in the free spot that is best for whoever has least. */
+  private gift(): { x: number; y: number } {
+    let poor: Player | null = null, least = 9; for (const [id, p] of this.sim.up()) { const v = this.rich(id); if (v < least) { least = v; poor = p; } }
+    let best = this.free(3.5), near = 99; for (let i = 0; i < 5; i++) { const q = this.free(3.5), d = poor ? Math.hypot(q.x - poor.x, q.y - poor.y) : 0; if (d < near) { near = d; best = q; } } return best;
+  }
   /** Ghosts rest less and less. */
   private get calm(): number { return Math.max(0.35, 1 - (0.7 * this.s.timer) / this.B.time); }
 
@@ -181,7 +191,7 @@ export class Behind extends Mini {
         continue;
       }
       // Somebody who counts their gold has their back to the room.
-      m.rest -= dt * (g.owner === busy ? B.greed : 1); if (p.alive) p.tag = this.bag.get(g.owner) ?? 0; g.a = Math.atan2(dy, dx); g.v = m.rest > 0 ? 0 : 1;
+      m.rest -= dt * (g.owner === busy ? B.greed : 1) * (1 + B.mercy * Math.min(0, this.rich(g.owner))); if (p.alive) p.tag = this.bag.get(g.owner) ?? 0; g.a = Math.atan2(dy, dx); g.v = m.rest > 0 ? 0 : 1;
       if (m.rest > 0) {
         // Waiting at a distance, behind the back, and drifting along.
         const sway = Math.sin(this.s.timer * 0.7 + g.x) * 0.5, X = p.x - Math.cos(p.aim + sway) * B.keep, Y = p.y - Math.sin(p.aim + sway) * B.keep, ex = X - g.x, ey = Y - g.y, e = Math.hypot(ex, ey) || 0.01, v = Math.min(B.speed, e * 1.2);

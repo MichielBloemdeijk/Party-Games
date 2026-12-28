@@ -211,9 +211,17 @@ export class BehindStage extends Stage {
     // Close enough to see who is afraid. The sides of the hall run out of the picture, and it goes along with you.
     const part = openPart(innerHeight < 500 ? 0.36 : 0.44); part[2] = -0.93; return this.frame.shot({ ...room, x0: -hx * 0.92, x1: hx * 0.92, z1: hy + 0.2 }, 0.6, part, self ? { x: at.x * 2.4, y: at.y * 4 } : { x: 0, y: 0 }, 34, 3);
   }
+  private word = 0; private hush = new Set<number>();
+  /** Words that nobody has to read hang far above the ceiling. */
+  override textAt(x: number, y: number): [number, number, number] { return [x, this.hush.has(x * 1e4 + y) ? 400 : 2.3, y]; }
   override event(f: Fx): boolean {
     if (f.k === "out") { const a = this.k.actor(f.id); this.k.fx.burst(f.x, 1, f.y, 18, "#dfe8ff", { speed: 5, up: 6, size: 0.24, life: 0.9 }); if (a) a.own.scared = 1; return true; }
-    if (f.k !== "do") return f.k === "say" && f.id !== this.k.me && /\d/.test(f.text) && !(f.text.length > 5 && this.k.near(f.x, f.y) > 0.92);
+    if (f.k === "say") {
+      // Your own words always, and of the others one at a time, close by and without their numbers.
+      const mine = f.id === this.k.me || !f.id || f.text.startsWith("Equal"), shown = mine || (!/\d/.test(f.text) && f.text !== "?" && this.k.near(f.x, f.y) > 0.8 && this.time - this.word > 1.2); if (!mine && shown) this.word = this.time;
+      if (this.hush.size > 40) this.hush.clear(); if (shown) this.hush.delete(f.x * 1e4 + f.y); else this.hush.add(f.x * 1e4 + f.y); return !shown;
+    }
+    if (f.k !== "do") return false;
     const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.5, a = this.k.actor(f.id);
     switch (f.what) {
       case "coin": this.streak = this.time - this.last < 1.6 ? Math.min(7, this.streak + 1) : 0; if (mine) this.last = this.time; night("coin", mine ? 0.8 : near * 0.35, mine ? 1 + this.streak * 0.06 : 1); F.sparks(f.x, 0.7, f.y, mine ? 9 : 5, "#ffe07a", { speed: 4, up: 4 }); F.ring(f.x, f.y, 0.75, "#ffd25e", 0.28, 0.5); break;
