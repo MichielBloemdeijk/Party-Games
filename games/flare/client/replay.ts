@@ -361,11 +361,13 @@ export class Replay {
       this.s.dirty();
     }
     const b = u - squeeze; let over = true, mine = false;
-    view.wall.clear();
+    view.wall.clear(); const fires: (() => void)[] = [];
     this.waves.forEach((w, n) => {
       const r = this.front(w, b), left = clamp(1 - (b - w.end) * 1.25), x0 = X(w.at), z0 = Z(w.at);
       if (n < 2) view.fields.shock(n as 0 | 1, x0, z0, r, left * 1.3);
-      view.wall.add(x0, z0, r, 1.5 + 0.5 * w.reach, left, n * 0.31 + 0.1);
+      const holds = f.bursts[n].safe.map((i) => ({ x: X(i), z: Z(i), r: 1.12 })), high = 1.25 + 0.32 * w.reach; view.wall.add(x0, z0, r, high, left, n * 0.31 + 0.1, holds, true); fires.push(() => view.wall.add(x0, z0, r, high, left, n * 0.31 + 0.1, holds, false));
+      // Where it runs into a dome, sparks fly off.
+      if (left > 0.3) for (const d of holds) if (Math.abs(Math.hypot(d.x - x0, d.z - z0) - r) < 1.1) for (let q = 0; q < 3; q++) { const g = Math.atan2(z0 - d.z, x0 - d.x) + (Math.random() - 0.5) * 2.4, up = Math.random() * 1.3, k = Math.cos(up); e.spark(d.x + Math.cos(g) * k, Math.sin(up), d.z + Math.sin(g) * k, q ? FIRE : ICE, Math.cos(g) * 3 + Math.random() - 0.5, 1 + Math.random() * 2, Math.sin(g) * 3 + Math.random() - 0.5, 0.4 + Math.random() * 0.3, 0.09, 1.5); }
       if (left > 0.25) for (let q = 0; q < 3; q++) { const g = Math.random() * 7; e.spark(x0 + Math.cos(g) * r, Math.random() * 1.4, z0 + Math.sin(g) * r, FIRE, Math.cos(g) * 2.4, 1 + Math.random() * 1.6, Math.sin(g) * 2.4, 0.7 + Math.random() * 0.5, 0.12, 1.2); }
       const x = f.bursts[n];
       if (w.next < w.plan.length || b < w.end) over = false;
@@ -385,6 +387,7 @@ export class Replay {
         seen.owners[i] = seen.ships[i] = seen.builds[i] = 0; seen.wrecks[i] = WRECK.EMBER; this.s.burnt(w.at, [i]); tone("boom", 0.3); view.jolt(0.4); this.s.dirty();
       }
     });
+    for (const go2 of fires) go2();
     view.wall.done(); this.drift(dt);
     if (mine) { this.s.toll(this.lost, ""); tone("count", 0.35 + this.lost * 0.03, 1 + this.lost * 0.09); }
     // The words come when the fire has passed.
