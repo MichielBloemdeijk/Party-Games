@@ -89,7 +89,7 @@ export class Hud {
     this.card.name = (!o.practice && content.levels[s.level]?.name) || "Whoosh"; this.card.about = `${s.races > 1 ? `${s.races} races. ` : ""}Most points wins.`; this.card.goal = s.races > 1 ? `${s.races} races, most points wins!` : "Get there first!";
     this.kit.update({
       phase: first ? "countdown" : s.phase, timer: first ? 3 : Math.max(s.timer, s.phase === "countdown" ? 3 : 0), me, touch: o.touch, card: this.card, people: this.people, heads: this.heads, own: true, clock: null, hold,
-      actions: [{ label: "Boost", key: "Shift", how: "Boost on the straights", sign: "launch", ready: own.power / 100, down: o.down("boost") }, { label: "Drift", key: "Space", how: "Drift for sparks", sign: "turn", down: o.down("drift") }, { label: held ? ITEMS[held].short : "Item", key: "E", how: "Use what you found", sign: (held ? ICONS[held] : STAR) as never, ready: held ? 1 : 0, down: o.down("item") }],
+      actions: [{ label: "Boost", key: "Shift", how: "Boost", sign: "launch", ready: own.power / 100, down: o.down("boost") }, { label: "Drift", key: "Space", how: "Drift", sign: "turn", down: o.down("drift") }, { label: held ? ITEMS[held].short : "Item", key: "E", how: "Use item", sign: (held ? ICONS[held] : STAR) as never, ready: held ? 1 : 0, down: o.down("item") }],
       winner: s.winner.split(" wins")[0], verb: s.races > 1 ? "the Grand Prix" : "the race",
     }, dt);
     if (o.touch) { this.kit.dress(this.buttons.item, "Item", (held ? ICONS[held] : STAR) as never); const word = this.buttons.item.querySelector("span"); if (word) setText(word, held ? ITEMS[held].short : "Item"); this.buttons.item.dataset.item = held; }
@@ -181,6 +181,7 @@ export class Hud {
       this.last = { id: f.id, n: f.n, t: f.t };
     }
     if (f.k === "hit") { if (mine) this.say(f.by === me ? "Your own cone!" : `${name(f.by) || "Something"} got you`, 1.3, "bad"); else if (f.by === me) this.kit.tell(me, "got", f.id); }
+    if (f.k === "stopped" && mine) this.say("The cone stopped it", 1.2, "best");
     if (f.k === "saved") { if (mine) this.say("Your Airbag took it", 1.2, "best"); else if (f.by === me) this.say(`${name(f.id)} had an Airbag`, 1.2); }
     if (f.k === "safety") { if (mine) this.kit.call("Safety Car!", { small: `Sent by ${name(f.by)}`, color: "#ffb020", seconds: 1.5 }); else this.kit.tell(f.by, "sent the Safety Car to", f.id); }
   }
