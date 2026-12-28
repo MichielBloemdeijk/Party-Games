@@ -2,9 +2,9 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { TAPED } from "../rules/rocket.ts";
-import { behind, CALM as STILL, EAST, HEAD, JUMP, mad, shadowLength, shadowOf, WARN, WEST } from "../rules/shade.ts";
-import { CALM, SCARED } from "../rules/sheep.ts";
-import { IDLE, type Fx, type Player, type Thing } from "../schema.ts";
+import { behind, CALM as STILL, EAST, FLIES, HEAD, IN, JUMP, mad, shadowLength, shadowOf, STANDS, WARN, WEST } from "../rules/shade.ts";
+import { CALM, EATS, EMPTY, SCARED } from "../rules/sheep.ts";
+import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
 const DT = 1 / 60;
@@ -18,7 +18,7 @@ function round(mode: string, n: number, change?: (c: ReturnType<typeof defaultCo
   for (let i = 0; i < n; i++) sim.addPlayer(`f${i}`, `F${i}`);
   sim.startMatch();
   const people = [...sim.state.players.values()] as Player[];
-  const run = (seconds: number, each?: () => void) => { for (let t = 0; t < seconds - 1e-6; t += DT) { each?.(); people.forEach((_, i) => sim.apply(`f${i}`, IDLE, DT)); sim.tick(DT); } };
+  const run = (seconds: number, each?: () => void, cmds: Partial<Command>[] = []) => { for (let t = 0; t < seconds - 1e-6; t += DT) { each?.(); people.forEach((_, i) => sim.apply(`f${i}`, { ...IDLE, ...cmds[i] }, DT)); sim.tick(DT); } };
   run(0.1);
   const things = (kind: string): Thing[] => [...sim.state.things.values()].filter((t) => t.kind === kind);
   const did = (what: string) => events.filter((e) => e.k === "do" && e.what === what).length;
@@ -42,6 +42,31 @@ describe("Shade", () => {
     run(0.5, () => { const at = shadowOf(t, s.clock, shadowLength(s, content.shade.main)); put(a, at.x, at.y); put(b, t.x - Math.cos(s.clock) * 0.6, t.y - Math.sin(s.clock) * 0.6); });
     expect(a.meter).toBeLessThan(0.5); expect(b.meter).toBeGreaterThan(0.5);
   });
+  it("there is never shade in the middle, wherever the sun is, also after the wind", () => {
+    const { s, people, run, things, content } = round("shade", 8), S = content.shade.main;
+    run(30, () => { for (const p of people) { p.meter = 0; put(p, 0, -5); } for (const t of things("parasol")) if (t.n !== FLIES) for (const c of [EAST + 0.3, WEST - 0.3]) { const at = shadowOf(t, c, shadowLength(s, S)); expect(Math.hypot(at.x, at.y)).toBeGreaterThan(t.r * 0.8); } });
+  });
+  it("a push out of the shade burns, cools whoever pushed, and earns their heart", () => {
+    const { s, people: [a, b], run, things, did, content } = round("shade", 2, (c) => { c.shade.main.jumpFirst = 99; c.shade.main.gustFirst = 99; }), t = things("parasol")[0], at = shadowOf(t, s.clock, shadowLength(s, content.shade.main));
+    put(b, at.x, at.y); put(a, at.x + Math.sign(at.x), at.y, at.x > 0 ? Math.PI : 0); a.meter = 0.5; b.meter = 0.9; a.lives = 1; b.lives = 3;
+    run(DT, undefined, [{ a: true }]); run(3, () => { b.shield = 0; if (a.shield <= 0) a.meter = 0.3; });
+    expect(did("push")).toBe(1); expect(did("scorch")).toBe(1); expect([a.lives, b.lives]).toEqual([2, 2]);
+  });
+  it("the wind moves a parasol, and in the end there are none", () => {
+    const { people, run, things } = round("shade", 6), t = things("parasol")[0], was = { x: t.x, y: t.y };
+    t.n = 1; t.v = 0.1;
+    const alive = () => { for (const p of people) { p.meter = 0; p.lives = 3; } };
+    run(1, alive); expect(t.n).toBe(FLIES); expect(Math.hypot(t.x - was.x, t.y - was.y)).toBeGreaterThan(1);
+    run(3, alive); expect(t.n).toBe(STANDS);
+    run(48, alive); expect(things("parasol")).toHaveLength(0);
+  });
+  it("the wave cools whom it reaches, and throws them up the beach", () => {
+    const { people: [a, b], run, things } = round("shade", 2, (c) => { c.shade.main.waveAt = 0; c.shade.main.waveWarn = 0.2; });
+    put(a, 0, -4); put(b, 0, 5); a.meter = b.meter = 0.6;
+    let top = -9; run(1.4, () => { top = Math.max(top, a.y); });
+    expect(things("wave")).toHaveLength(1);
+    expect(a.meter).toBeLessThan(0.5); expect(b.meter).toBeGreaterThan(0.6); expect(top).toBeGreaterThan(-3.5);
+  });
   it("the sun warns, and then jumps to the other side, but always stays over the sea", () => {
     const { s, people, run, did } = round("shade", 4), seen = new Set<number>(), side = s.clock > Math.PI / 2;
     let there = false;
@@ -52,8 +77,8 @@ describe("Shade", () => {
   it("goes mad at the end, and when two of many are left", () => {
     const { s, people, content } = round("shade", 4), S = content.shade.main;
     expect(mad(s, S)).toBe(false);
-    people[0].alive = people[1].alive = false; expect(mad(s, S)).toBe(true);
-    people[0].alive = people[1].alive = true; s.timer = S.time - S.noon + 1; expect(mad(s, S)).toBe(true);
+    people[0].lives = people[1].lives = 0; expect(mad(s, S)).toBe(true);
+    people[0].lives = people[1].lives = 2; s.timer = S.time - S.noon + 1; expect(mad(s, S)).toBe(true);
   });
   it("an ice cream cools one person, once", () => {
     const { sim, people: [a, b], run, things, did } = round("shade", 2);
@@ -77,12 +102,26 @@ describe("Rocket Night", () => {
     // Touching does not swap anything now: only a launch helps.
     expect(new Set(things("rocket").map((t) => t.owner)).size).toBe(2);
   });
+  it("a bang is the work of whoever just passed it on, and in time it always earns a heart", () => {
+    const { people: [a, b, c], run, things } = round("rocket", 3); run(3);
+    for (const p of [a, b, c]) { p.tag = 0; p.lives = 2; } const t = things("rocket")[0]; for (const o of things("rocket").slice(1)) o.owner = "nobody";
+    Object.assign(t, { owner: "f0", v: 1, r: 0 }); a.tag = TAPED; a.lives = 2; b.lives = 1;
+    put(c, 6, 0); run(0.2, () => { put(a, 0, -4); put(b, 0.9, -4); });
+    expect(t.owner).toBe("f1"); run(1.2);
+    expect([a.lives, b.lives]).toEqual([3, 0]);
+  });
+  it("a searchlight finds whoever stands still", () => {
+    const { people, run, things } = round("rocket", 4), start = people[0].tag; run(1);
+    const n = things("lamp").length; expect(start).toBe(0);
+    run(1.4, () => { people.forEach((p, i) => { if (i) { p.mx = 1; } }); });
+    expect(n).toBeGreaterThan(0); expect(things("lamp")).toHaveLength(0); expect(things("rocket").length).toBeGreaterThan(0);
+  });
 });
 
 describe("Armed Sheep", () => {
   /** One sheep that looks at the first player, and one that stands wherever the test wants. */
   function field(x: number, y: number) {
-    const all = round("sheep", 3, (c) => { c.sheep.main.walk = 0; c.sheep.main.panicFrom = 200; }), flock = all.things("sheep");
+    const all = round("sheep", 3, (c) => { c.sheep.main.walk = 0; c.sheep.main.calm = 0; c.sheep.main.quiet = 99; c.sheep.main.panicFrom = 200; }), flock = all.things("sheep");
     flock.forEach((t, i) => Object.assign(t, { x: i ? -6 + i * 1.6 : 0, y: i ? -6 : 0, a: i ? -Math.PI / 2 : 0, n: CALM, target: "" }));
     Object.assign(flock[1], { x, y });
     for (const t of all.things("bale")) Object.assign(t, { x: -6, y: 6 });
@@ -104,5 +143,21 @@ describe("Armed Sheep", () => {
     Object.assign(flock[0], { n: SCARED, v: DT, target: "f0", owner: "f2" });
     run(DT * 2);
     expect([a.lives, c.lives]).toEqual([2, 2]);
+  });
+  it("eats in the first seconds, and then does not trust whoever is quiet", () => {
+    const { people: [a, b], run, things, did } = round("sheep", 2);
+    for (const t of things("bale")) Object.assign(t, { x: -7, y: 7 });
+    run(2, () => { put(a, 3, 0); put(b, -3, 0); }, [{ a: true }]);
+    expect(things("sheep").every((t) => t.n === EATS)).toBe(true); expect(did("scared")).toBe(0);
+    run(16, () => { put(a, 3, 0); a.lives = b.lives = 3; });
+    expect(did("shot")).toBeGreaterThan(0); expect(things("sheep").some((t) => t.n === CALM || t.n === EMPTY)).toBe(true);
+  });
+  it("a ghost that gets somebody hit comes back, once", () => {
+    const { people: [a, b, c], run, flock, did } = field(-2, -5);
+    put(a, 4, 0); put(b, -5, 2); put(c, -5, 0);
+    Object.assign(c, { alive: false, lives: 0, ghost: true });
+    Object.assign(flock[0], { n: SCARED, v: DT, target: "f0", owner: "f2" });
+    run(0.2);
+    expect(did("revenge")).toBe(1); expect([c.lives, c.ghost]).toEqual([1, false]);
   });
 });

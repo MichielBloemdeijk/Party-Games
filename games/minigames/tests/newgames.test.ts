@@ -366,7 +366,7 @@ describe("Too Slow", () => {
 });
 
 it("ghosts have something to do in the games where people wait", () => {
-  for (const [mode, kind] of [["walkies", "sausage"], ["shade", "cloud"]] as const) {
+  for (const [mode, kind] of [["walkies", "sausage"], ["shade", "lens"]] as const) {
     const { s, people, run } = round(mode, 4);
     Object.assign(people[0], { alive: false, lives: 0, ghost: true, barrierCd: 0 });
     run(DT * 2, [{ a: true }]);
