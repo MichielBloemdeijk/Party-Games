@@ -40,7 +40,7 @@ await loadModels();
 
 const session = watch ? null : await Session.join<WarRoomState, Content>("war"), room = session?.room ?? await joinToWatch("war"), me = session?.me ?? "", state = room.state as unknown as WarRoomState;
 const view = new WarView(canvas), labels = $("labels");
-let content: Content | null = null, seen: Seen | null = null, front: Front | null = null, mine: Mine = { planet: -1, orders: [], goal: "" };
+let content: Content | null = null, seen: Seen | null = null, front: Front | null = null, mine: Mine = { planet: -1, orders: [], goal: "", plan: "", foe: -1, charm: -1 };
 /** The fleet you are sending somewhere, or -1. */
 let flying = -1;
 let warText = "", frontText = "", stage: Stage | "" = "", selected = -1, share = 0.5, dirty = true, whole = false, fitKey = "", lastTick = -1;
@@ -67,6 +67,7 @@ room.onMessage("fx", (all: Fx[]) => {
     if (f.k === "law") { tone("law", 0.7); view.ripple(f.planet, "#ff4d5e"); }
     if (f.k === "built") { tone("build", f.side === side() ? 0.5 : 0.25); view.ripple(f.planet, colors()[f.side]); }
     if (f.k === "fall") { view.ripple(f.planet, colors()[f.to]); tone("take", 0.6); }
+    if (f.k === "wonder") { tone("wonder", 0.6); view.ripple(f.planet, "#ffd84d"); }
     if (f.k === "deal") tone("deal", 0.5);
     if (f.k === "send" && f.side === side()) tone("send", 0.4);
   }
