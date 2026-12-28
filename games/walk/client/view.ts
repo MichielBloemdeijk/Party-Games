@@ -47,7 +47,7 @@ export class View {
   readonly land = new Land(this.scene); private air = new Air(this.scene); private street = new Street(this.scene); private crowd = new Crowd(this.scene); private cap = new THREE.Group(); private crown = new THREE.Group();
   readonly bus = new Bus();
   readonly spots = new Map<string, { x: number; y: number }>();
-  private actors = new Map<string, Actor>(); private mobile = false; private v = new THREE.Vector3(); private w = new THREE.Vector3(); private hand = new THREE.Vector3(); private q = new THREE.Quaternion(); private axis = new THREE.Vector3();
+  private actors = new Map<string, Actor>(); mobile = false; private v = new THREE.Vector3(); private w = new THREE.Vector3(); private hand = new THREE.Vector3(); private q = new THREE.Quaternion(); private axis = new THREE.Vector3();
   /** How far the bus is and how fast it goes. */
   drive = 40; speed = 0; /** Seconds of this ride, without the jumps of the network. */ clock = 0;
   private seed = -1; private last = new THREE.Vector3(); private fresh = true; private far = 18; private over = 0; private won = -1; private lag = 0; private steers = [0, 0]; private ahead = 0; private ending = 0;

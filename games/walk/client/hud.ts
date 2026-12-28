@@ -103,7 +103,7 @@ export class Hud {
     let now = 0; for (const [id, p] of state.players) if (id !== me && p.inGame && p.alive && !p.held) now += p.seat ? B.driver : B.each; now = Math.min(B.most, now);
     [state.lit, state.lit2].forEach((d, n) => {
       const e = this.worth[n], on = riding && state.what === LIT && d >= 0; if (e.hidden !== !on) e.hidden = !on; if (!on) { this.was[n] = 0; return; }
-      const [x, y] = buttonAt(d, state.long, state.wide, state.wheels.length), s = view.onScreen(x, y, 2.35); e.style.transform = `translate(${Math.max(34, Math.min(innerWidth - 34, s.x)).toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`; setText(e.lastElementChild!, `+${now}`);
+      const [x, y] = buttonAt(d, state.long, state.wide, state.wheels.length), s = view.onScreen(x, y, 2.35); e.style.translate = `calc(${Math.max(34, Math.min(innerWidth - 34, s.x)).toFixed(1)}px - 50%) calc(${Math.max(e.offsetHeight + 4, s.y).toFixed(1)}px - 100%)`; setText(e.lastElementChild!, `+${now}`);
       if (now !== this.was[n]) { e.classList.remove("new"); void e.offsetWidth; if (now > this.was[n]) e.classList.add("new"); this.was[n] = now; }
     });
     // Your hand, above your own head and only while it matters
@@ -111,7 +111,7 @@ export class Hud {
     if (own && show) { const s = view.spots.get(me); if (s) this.grip.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y + 10).toFixed(1)}px) translate(-50%, 0)`; (this.grip.firstElementChild as HTMLElement).style.width = `${Math.round(own.grip * 100)}%`; this.grip.classList.toggle("low", own.grip < 0.35); if (own.held && own.grip < 0.4 && (this.sweat -= dt) < 0) { this.sweat = 0.16; tone("sweat", 0.6); } }
     if ((this.shoutFor -= dt) < 0 || !live) $("shout").hidden = true;
     if ((this.yelling -= dt) < 0 || !live) this.yell.hidden = true;
-    else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = view.upright ? $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4 : 0; this.yell.style.transform = `translate(${Math.max(half + 6, Math.min(innerWidth - half - 6, s.x)).toFixed(1)}px, ${Math.max(under, s.y).toFixed(1)}px) translate(-50%, -100%)`; }
+    else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = view.upright ? $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4 : 0; this.yell.style.translate = `calc(${Math.max(half + 6, Math.min(innerWidth * (view.mobile ? 1 : 0.86) - half - 6, s.x)).toFixed(1)}px - 50%) calc(${Math.max(under, s.y).toFixed(1)}px - 100%)`; }
     this.between(state, rides, live, rehearsing, me);
 
     // Only what you have not done yet
@@ -126,6 +126,8 @@ export class Hud {
       else if (this.learned.drive < 1) text = "Run to the wheel, and stay close";
       else if (state.what === LIT && this.learned.press < 1) text = "STOP lights up. Be first!";
     }
+    // The card with the buttons lies here for a moment after the start.
+    if (!bad && !rehearsing && state.ride === 0 && state.time < 1.8) text = "";
     // Nobody reads the same line for long.
     if (text && !bad) { const n = (this.told.get(text) ?? 0) + dt; this.told.set(text, n); if (n > 7) text = ""; }
     document.body.classList.toggle("shouting", !$("shout").hidden);
