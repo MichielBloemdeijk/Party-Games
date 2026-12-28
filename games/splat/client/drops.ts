@@ -23,22 +23,22 @@ export class Drops {
     for (let i = Math.max(1, Math.round(n * this.amount)); i > 0 && this.n < MOST; i--) {
       const k = this.n++, w = a + (Math.random() - 0.5) * cone, s = speed * (0.25 + Math.random() * 0.9), D = this.d, j = k * 10;
       D[j] = x; D[j + 1] = y; D[j + 2] = z; D[j + 3] = Math.cos(w) * s; D[j + 4] = up * (0.1 + Math.random() * 0.95); D[j + 5] = Math.sin(w) * s;
-      D[j + 6] = Math.min(0.17, size * (0.25 + Math.random() * Math.random() * 0.9)); D[j + 7] = 0; D[j + 8] = life * (0.7 + Math.random() * 0.8); D[j + 9] = gravity;
+      D[j + 6] = Math.min(0.12, size * (0.18 + Math.random() ** 3 * 0.8)); D[j + 7] = 0; D[j + 8] = life * (0.7 + Math.random() * 0.8); D[j + 9] = gravity * 1.25;
       this.c.toArray(this.colors, k * 3);
     }
   }
-  update(dt: number): void {
+  update(dt: number, eye: THREE.Vector3): void {
     const { d: D, colors: C, o, mesh } = this; let spots = 6;
     for (let k = 0; k < this.n; k++) {
       const j = k * 10; D[j + 7] += dt; D[j + 4] -= D[j + 9] * dt;
       for (let q = 0; q < 3; q++) D[j + q] += D[j + 3 + q] * dt;
       const down = D[j + 1] < 0.02 && D[j + 4] < 0;
-      if (down && D[j + 6] > 0.045 && spots-- > 0) this.work.splat(this.at.set(D[j], 0, D[j + 2]), UP, D[j + 6] * 3.4, `#${this.c.setRGB(C[k * 3], C[k * 3 + 1], C[k * 3 + 2]).getHexString()}`, 0);
+      if (down && D[j + 6] > 0.03 && spots-- > 0) this.work.splat(this.at.set(D[j], 0, D[j + 2]), UP, 0.08 + D[j + 6] * 3.4, `#${this.c.setRGB(C[k * 3], C[k * 3 + 1], C[k * 3 + 2]).getHexString()}`, 0);
       if (down || D[j + 7] > D[j + 8]) {
         this.n--;
         D.copyWithin(j, this.n * 10, this.n * 10 + 10); C.copyWithin(k * 3, this.n * 3, this.n * 3 + 3); k--; continue;
       }
-      const fast = Math.hypot(D[j + 3], D[j + 4], D[j + 5]), s = D[j + 6] * Math.min(1, (1 - D[j + 7] / D[j + 8]) * 4), long = 1 + Math.min(1.6, fast * 0.11);
+      const fast = Math.hypot(D[j + 3], D[j + 4], D[j + 5]), near = Math.hypot(D[j] - eye.x, D[j + 1] - eye.y, D[j + 2] - eye.z), s = D[j + 6] * Math.min(1, (1 - D[j + 7] / D[j + 8]) * 4) * Math.min(1, near * 0.45), long = 1 + Math.min(2.6, fast * 0.2);
       o.position.set(D[j], D[j + 1], D[j + 2]); o.lookAt(this.v.set(D[j] + D[j + 3], D[j + 1] + D[j + 4], D[j + 2] + D[j + 5])); o.scale.set(s / Math.sqrt(long), s / Math.sqrt(long), s * long); o.updateMatrix(); mesh.setMatrixAt(k, o.matrix);
       mesh.instanceColor!.setXYZ(k, C[k * 3], C[k * 3 + 1], C[k * 3 + 2]);
     }

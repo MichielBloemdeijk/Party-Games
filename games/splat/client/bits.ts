@@ -1,10 +1,18 @@
 import * as THREE from "three";
-import { puck } from "../../../core/client/surface.ts";
+import { software } from "../../../core/client/device.ts";
+import { bevel as fineBevel, puck as finePuck } from "../../../core/client/surface.ts";
 import type { Paintwork } from "./paintwork.ts";
 
 /** Belongs to nothing that can be painted, or to the floor. */
 export const NONE = -2, FLOOR = -1;
 const M = new THREE.Matrix4(), N = new THREE.Matrix3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), V = new THREE.Vector3(), C = new THREE.Color();
+
+/** Without a graphics card every corner counts, so there a box is a box and small things are left out. */
+const plain = new Map<string, THREE.BufferGeometry>();
+const once = (key: string, make: () => THREE.BufferGeometry) => { let g = plain.get(key); if (!g) plain.set(key, (g = make())); return g; };
+export const bevel: typeof fineBevel = software ? (w, h, d) => once(`box${w},${h},${d}`, () => new THREE.BoxGeometry(w, h, d)) : fineBevel;
+export const puck: typeof finePuck = software ? (r, h, _edge, sides = 48, r2 = r) => once(`can${r},${h},${sides},${r2}`, () => new THREE.CylinderGeometry(r, r2, h, Math.max(5, Math.min(14, sides >> 1)))) : finePuck;
+const tiny = (g: THREE.BufferGeometry): boolean => { if (!g.boundingBox) g.computeBoundingBox(); const s = g.boundingBox!.getSize(P); return s.x + s.y + s.z - Math.max(s.x, s.y, s.z) - Math.min(s.x, s.y, s.z) < 0.09; };
 
 /** Collects many small shapes with one material into one object. Every shape has a colour, and says which solid of the field it belongs to, so that paint sticks to it. */
 export class Bits {
@@ -17,6 +25,7 @@ export class Bits {
     return this.put(g, M.compose(P.set(x, y, z), Q.setFromEuler(E.set(tiltX, turn, tiltZ, "YXZ")), S.set(sx, sy, sz)), color, solid);
   }
   put(g: THREE.BufferGeometry, m: THREE.Matrix4, color: THREE.ColorRepresentation, solid = NONE): this {
+    if (software && tiny(g)) return this;
     const p = g.getAttribute("position"), n = g.getAttribute("normal"), e = g.getAttribute("edge"), t = g.getAttribute("uv"), own = g.getAttribute("color"), ix = g.index, count = ix ? ix.count : p.count, first = this.at.length;
     N.getNormalMatrix(m); C.set(color);
     for (let i = 0; i < count; i++) {
@@ -55,6 +64,7 @@ export class Bits {
 /** A wall of sheet metal with folds, `w` wide and `h` high, that looks along +z. The folds go inward from z = 0. */
 const folds = new Map<string, THREE.BufferGeometry>();
 export function corrugated(w: number, h: number, step = 0.24, deep = 0.05): THREE.BufferGeometry {
+  if (software) return once(`flat${w},${h}`, () => new THREE.PlaneGeometry(w, h).translate(0, 0, -deep / 2));
   const n = Math.max(2, Math.round(w / step)), key = [w.toFixed(2), h.toFixed(2), n].join();
   let g = folds.get(key);
   if (g) return g;

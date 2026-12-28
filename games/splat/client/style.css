@@ -93,6 +93,7 @@ body.sharp #menu.lobby .who, body.sharp #menu.lobby .many .who { width: auto; gr
 #menu .you section > button, #menu .you > button { width: 100%; margin-top: 8px; }
 #menu .levels svg { border-radius: 4px; }
 
+@media (max-height: 520px) { #menu .classes .line { min-height: 0; padding-right: 88px; } #menu .classes .line::after { width: 84px; } body.sharp #menu.lobby .who { padding: 1px 8px 2px; } body.sharp #menu.lobby .who b { font-size: 13px; } }
 /* ---- thumbs */
 .act.a { width: 92px; height: 92px; right: calc(var(--right) + 14px); bottom: calc(var(--bottom) + 22px); } .act.a > .gh-sign { font-size: 44px; } .act.a:has(> .gh-sign) > span { font-size: 20px; }
 .act.jump { right: calc(var(--right) + 114px); bottom: calc(var(--bottom) + 0px); }
@@ -115,16 +116,18 @@ body.sharp #menu.lobby .who, body.sharp #menu.lobby .many .who { width: auto; gr
   .act.leanL { left: var(--edge); bottom: calc(var(--bottom) + 214px); }
   .act.leanR { left: calc(var(--edge) + 66px); bottom: calc(var(--bottom) + 214px); }
 }
+body:has(#fell:not([hidden])) #touch > * { visibility: hidden; }
+body:has(#fell:not([hidden])) .gh-line { display: none; }
 body.touch #hint, body.touch #jar { display: none; }
 body.touch #me { left: calc(var(--safe-l) + 58px); top: var(--safe-t); bottom: auto; } body.touch #me .bar { width: 108px; } body.touch #me .lead { grid-row: 2; margin: 7px 0 0 -2px; }
 body.touch #gh .gh-feed { top: calc(var(--safe-t) + 108px); } body.touch #fps { top: auto; bottom: 4px; left: 50%; }
-@media (max-width: 560px) { body.touch #gh .gh-clock, body.touch #gh #sides { top: calc(var(--safe-t) + 92 * var(--u)); } body.touch #gh .gh-line, body.touch #uav { top: calc(var(--safe-t) + 150 * var(--u)); } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 190 * var(--u)); } #fell .cards { flex-wrap: wrap; justify-content: center; } #fell .who { top: 24%; } }
+@media (max-width: 560px) { body.touch #me { left: var(--safe-l); top: calc(var(--safe-t) + 88 * var(--u)); } body.touch #gh .gh-clock { left: auto; right: var(--safe-r); translate: 0 0; top: calc(var(--safe-t) + 92 * var(--u)); } body.touch #gh #sides { left: auto; right: var(--safe-r); translate: 0 0; gap: 8px; top: calc(var(--safe-t) + 152 * var(--u)); } body.touch #gh .gh-line, body.touch #uav { top: calc(var(--safe-t) + 210 * var(--u)); } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 252 * var(--u)); } #fell .cards { flex-wrap: wrap; justify-content: center; } #fell .who { top: 24%; } }
 
 /* ---- the nuke */
 #alarm { position: absolute; top: 16%; left: 0; right: 0; display: grid; justify-items: center; font-family: var(--title); color: #fff; } #alarm b { font-size: calc(96 * var(--u)); line-height: 1; font-weight: 900; text-transform: uppercase; transform: skewX(-9deg); -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; text-shadow: 0 .08em 0 var(--ink); color: #ff5a4f; } #alarm span { margin-top: 6px; padding: 4px 18px; font: 900 calc(22 * var(--u))/1.1 var(--title); color: var(--ink); background: #fff; border: calc(3 * var(--u)) solid var(--ink); border-radius: 7px; transform: skewX(-9deg); } #alarm.beat b { animation: gh-beat .38s var(--slam); }
-body.nuke #hud::before { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 160px #ff2020aa; animation: pulse .5s infinite alternate; }
+body.nuke .gh-calls { top: 32%; } body.nuke #hud::before { content: ""; position: absolute; inset: 0; box-shadow: inset 0 0 160px #ff2020aa; animation: pulse .5s infinite alternate; }
 body.film :is(#me, #jar, #cross, #plates, #goggles, #hint, #touch, #fell, #uav, #fps) { display: none !important; } body.film #gh > :not(.gh-end, .gh-confetti) { display: none; }
-.flash { position: absolute; inset: 0; animation: flash 2.2s ease-out forwards; }
+.whiteout { position: absolute; inset: 0; animation: flash 2.2s ease-out forwards; }
 @keyframes flash { 0%, 18% { opacity: var(--most); } 100% { opacity: 0; } }
 #drips { position: absolute; inset: 0; overflow: hidden; }
 .drip { position: absolute; top: -20px; height: 0; border-radius: 0 0 99px 99px; opacity: .92; animation: run 3.4s cubic-bezier(.3, .1, .4, 1) forwards; }

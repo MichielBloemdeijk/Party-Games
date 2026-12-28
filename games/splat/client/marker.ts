@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { software, solid, type Solid } from "../../../core/client/device.ts";
 import { gunKind, type GunKind } from "../../../core/client/look.ts";
 import { patch, rim } from "../../../core/client/shade.ts";
-import { bevel, puck } from "../../../core/client/surface.ts";
+import { bevel, puck } from "./bits.ts";
 import type { WeaponDef } from "../spec.ts";
 
 /** How shiny a part is: rough and metal. */

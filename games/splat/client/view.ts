@@ -209,9 +209,9 @@ export class PaintView {
 
     this.mesh!.update(dt, this.time, (x, y, z, n, color, size) => this.fx.smoke(x, y, z, n, color, { size, alpha: 0.45, life: 3, up: 1.4 }));
 
-    this.drops.amount = this.fx.amount; this.drops.update(dt);
+    this.drops.amount = this.fx.amount; this.drops.update(dt, this.camera.position);
     const hands = first && !this.scoped, c = this.camera.position;
-    this.hands.obj.visible = hands;
+    this.hands.obj.visible = hands && state.phase !== "results";
     if (hands && self) this.hands.update(self, content, colorOf(self), look, this.aiming, dt);
     this.work.update(dt);
     // Shadows where you look, sharp close by.
@@ -453,10 +453,10 @@ export class PaintView {
       const fall = b.vz - s.drop * t, l = Math.hypot(b.vx, fall, b.vy) || 1, wob = (1 + Math.sin(t * 70) * 0.12) * Math.min(1, 0.4 + t * 9);
       o.position.set(b.x + b.vx * t, b.z + b.vz * t - (s.drop * t * t) / 2, b.y + b.vy * t).addScaledVector(s.from, fade);
       this.v.set(o.position.x + b.vx, o.position.y + fall, o.position.z + b.vy); o.lookAt(this.v);
-      o.scale.set(s.size * wob, s.size / wob, s.size * s.stretch); o.updateMatrix(); this.balls.setMatrixAt(n, o.matrix); this.balls.setColorAt(n, s.color);
+      const close = Math.min(1, 0.04 + o.position.distanceTo(this.camera.position) * 0.4); o.scale.set(s.size * wob * close, (s.size / wob) * close, s.size * s.stretch * close); o.updateMatrix(); this.balls.setMatrixAt(n, o.matrix); this.balls.setColorAt(n, s.color);
       // A thin tail of paint: this is what your eye follows.
-      const tail = Math.min(1.5, l * 0.022, l * Math.max(0, t - 0.03) * 0.5);
-      o.position.x -= (b.vx / l) * tail; o.position.y -= (fall / l) * tail; o.position.z -= (b.vy / l) * tail; o.scale.set(s.size * 0.5, s.size * 0.5, tail + 0.01); o.updateMatrix(); this.tails.setMatrixAt(n, o.matrix); this.tails.setColorAt(n, s.color);
+      const tail = close * Math.min(1.5, l * 0.022, l * Math.max(0, t - 0.03) * 0.5);
+      o.position.x -= (b.vx / l) * tail; o.position.y -= (fall / l) * tail; o.position.z -= (b.vy / l) * tail; o.scale.set(s.size * 0.5 * close, s.size * 0.5 * close, tail * close + 0.01); o.updateMatrix(); this.tails.setMatrixAt(n, o.matrix); this.tails.setColorAt(n, s.color);
       n++;
     }
     for (const m of [this.balls, this.tails]) { m.count = n; if (n) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; } }

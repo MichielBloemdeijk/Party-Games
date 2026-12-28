@@ -115,7 +115,7 @@ export class PaintHud {
     else if (stage !== "falling") box.replaceChildren();
     if (stage === "blast" && before === "falling") {
       playTune("nuke");
-      const flash = el("div", { className: "flash" });
+      const flash = el("div", { className: "whiteout" });
       flash.style.background = soft ? color : "#fff";
       flash.style.setProperty("--most", soft ? "0.35" : "1");
       $("hud").append(flash);

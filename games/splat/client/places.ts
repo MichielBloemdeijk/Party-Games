@@ -5,11 +5,10 @@ import { LOOKS, Lamps, type Look } from "../../../core/client/light.ts";
 import { flowers, grass, rocks, scatter, trees, water, type TreeColors } from "../../../core/client/nature.ts";
 import { skyline } from "../../../core/client/sky.ts";
 import type { StudioOptions } from "../../../core/client/studio.ts";
-import { bevel, puck } from "../../../core/client/surface.ts";
 import { Town, Traffic, streets, washing, type Cloth } from "../../../core/client/town.ts";
 import { TREE } from "../level.ts";
 import type { LevelDef } from "../spec.ts";
-import { wedge } from "./bits.ts";
+import { wedge, bevel, puck } from "./bits.ts";
 import type { Builder, Stuff } from "./builder.ts";
 
 /** What moves in the background. */
@@ -125,7 +124,7 @@ const harbour: PlaceKind = {
     for (const [x, z, t] of [[-hx - 1.8, -hy - 1.6, 0.8], [-hx - 1.8, hy + 1.6, -0.8], [hx + 1.8, -hy - 1.6, 2.3], [hx + 1.8, hy + 1.6, -2.3], [0, -hy - 1.8, HALF], [0, hy + 1.8, -HALF]]) lamp(b, lights, x, z, t, 6.6, "#ffcf8f", "#46506e", 0.8);
     cones(b, [[hx + 1.6, 4], [hx + 2.4, 5.1], [hx + 1.5, 6.2], [-hx + 6, hy + 2], [-hx + 7.3, hy + 2.6], [3, hy + 2.4]]);
     for (const [x, z] of [[-hx + 3, hy + 2.4], [-hx + 4.4, hy + 3.2], [7, hy + 2.2], [8.1, hy + 3], [12, hy + 2.5]]) { b.can("paint", x, 0.45, z, 0.32, 0.9, b.pick(["#3f7fa8", "#d97a35", "#5b9a62"]), 16); b.can("paint", x, 0.62, z, 0.335, 0.05, "#dfe0e8", 16); }
-    b.root.add(water(-160, -120, 170, 160, -2.3, look("dusk", harbour.options.look!), () => 6, { shallow: "#5f7fa8", deep: "#3b4a82", foam: "#ffd9c2", waves: 0.8, parts: phone ? 40 : 80 }));
+    b.root.add(water(-160, -120, 170, 160, -2.3, look("dusk", harbour.options.look!), () => 6, { shallow: "#5f7fa8", deep: "#3b4a82", foam: "#ffd9c2", waves: 0.8, parts: phone || software ? 40 : 80 }));
     b.root.add(skyline("city", look("dusk", harbour.options.look!), { near: 120, far: 185, high: 24, foot: -3, layers: 3, color: "#6b5a92" }));
     return { update: ((fly) => (_dt: number, t: number) => fly(t))(gulls(b.root, 9, 4, 13, hy + 9, 17)) };
   },
@@ -135,7 +134,7 @@ const harbour: PlaceKind = {
 
 const skatepark: PlaceKind = {
   mood: "day", old: 34,
-  options: { look: { key: "#fff0cf", power: 3.3, from: [-0.55, 0.8, -0.3], sky: "#b9d6ff", ground: "#b0a49c", fill: 0.95, haze: "#cfe8f4", hazeFrom: 45, hazeTo: 200, clouds: 0.85 }, grade: { tilt: 0 } },
+  options: { look: { key: "#fff0cf", power: 2.75, from: [-0.62, 0.66, -0.42], sky: "#a9ccff", ground: "#b0a49c", fill: 0.85, haze: "#cfe8f4", hazeFrom: 45, hazeTo: 200, clouds: 0.85 }, grade: { tilt: 0 } },
   build(b, phone) {
     const { f, l } = b, { hx, hy } = f, main = l.blockColor, pop = l.accentColor;
     b.floor("concrete", -hx, -hy, hx, hy, l.floorColor, -1); b.ring("concrete", [2.2, 2.2, 2.2, 2.2], b.tone(l.floorColor, -0.05), -0.004);
@@ -380,10 +379,16 @@ const forest: PlaceKind = {
     hedges(b, { dark: "#3a6a3a", light: "#94bd58", bark: "#75563f" }, phone); treesOn(b, "pine", pine, 1.5, phone, 1.2);
     // A fence of poles, and the forest close behind it.
     b.edge(2.4, (x, z, turn, long, side) => { const o = 0.25, px = x + (side === 0 ? o : side === 2 ? -o : 0), pz = z + (side === 1 ? o : side === 3 ? -o : 0), c = Math.cos(turn), s = Math.sin(turn); b.of("wood").pole([px - (c * long) / 2, 0, pz - (s * long) / 2], [px - (c * long) / 2, 1.25, pz - (s * long) / 2], 0.11, "#8f6640"); for (const [y, q] of [[0.45, 0.04], [0.95, -0.05]]) b.of("wood").pole([px - c * long * 0.54, y + q, pz - s * long * 0.54], [px + c * long * 0.54, y - q, pz + s * long * 0.54], 0.075, "#b98652"); });
-    const lake = (x: number, z: number) => Math.hypot((x - hx * 0.2) / 22, (z - hy - 20) / 12), out = (x: number, z: number, m: number) => Math.abs(x) > hx + m || Math.abs(z) > hy + m, spots = scatter(phone ? 170 : 330, -hx - 36, -hy - 36, hx + 36, hy + 36, (x, z, r) => (out(x, z, 3) && lake(x, z) > 1.12 && !(Math.abs(x + 9) < 8 && z < -hy && z > -hy - 11) ? 1 + r() * 0.8 : 0), 7).filter((s, i, all) => all.findIndex((o) => Math.hypot(o.x - s.x, o.z - s.z) < 3.2) === i);
-    b.root.add(trees("pine", spots.filter((_, i) => i % 5).map((s) => ({ x: s.x, z: s.z, size: (s.s ?? 1) * 1.35, turn: s.x * 2 })), pine, phone ? 0.35 : 0.7), trees("round", spots.filter((_, i) => i % 5 === 0).map((s) => ({ x: s.x, z: s.z, size: (s.s ?? 1) * 1.1, turn: s.x * 2 })), { dark: "#4a7f3c", light: "#c4cf5a" }, phone ? 0.35 : 0.7));
+    const lake = (x: number, z: number) => Math.hypot((x - hx * 0.2) / 22, (z - hy - 20) / 12), out = (x: number, z: number, m: number) => Math.abs(x) > hx + m || Math.abs(z) > hy + m, spots = scatter(software ? 90 : phone ? 170 : 330, -hx - 36, -hy - 36, hx + 36, hy + 36, (x, z, r) => (out(x, z, 3) && lake(x, z) > 1.12 && !(Math.abs(x + 9) < 8 && z < -hy && z > -hy - 11) ? 1 + r() * 0.8 : 0), 7).filter((s, i, all) => all.findIndex((o) => Math.hypot(o.x - s.x, o.z - s.z) < 3.2) === i);
+    // Close to the fence you see every branch. What is behind that is simpler, and its shadow falls where nobody comes.
+    for (const near of software ? [true] : [true, false]) {
+      const mine = spots.filter((s) => out(s.x, s.z, 11) !== near), fine = phone ? 0.3 : near ? 0.6 : 0.22, put = (s: { x: number; z: number; s?: number }, k: number) => ({ x: s.x, z: s.z, size: (s.s ?? 1) * k, turn: s.x * 2 });
+      const wood = [trees("pine", mine.filter((_, i) => i % 5).map((s) => put(s, 1.35)), pine, fine), trees("round", mine.filter((_, i) => i % 5 === 0).map((s) => put(s, 1.1)), { dark: "#4a7f3c", light: "#c4cf5a" }, fine)];
+      if (!near) for (const w of wood) w.traverse((x) => { x.castShadow = false; });
+      b.root.add(...wood);
+    }
     b.root.add(trees("bush", scatter(40, -hx - 5, -hy - 5, hx + 5, hy + 5, (x, z, r) => (out(x, z, 1.4) ? 0.7 + r() * 0.6 : 0), 12).map((s) => ({ x: s.x, z: s.z, size: s.s, turn: s.x })), { dark: "#3a6a3a", light: "#94bd58" }, phone ? 0.4 : 0.8), rocks(scatter(24, -hx - 9, -hy - 9, hx + 9, hy + 9, (x, z, r) => (out(x, z, 1.6) ? 0.4 + r() * 0.8 : 0), 14).map((s) => ({ x: s.x, z: s.z, size: s.s, turn: s.z })), "#a8a8a4", 2, "#6f9a4a"));
-    b.root.add(water(hx * 0.2 - 23, hy + 7.6, hx * 0.2 + 23, hy + 32, 0.01, look("day", forest.options.look!), (x, z) => (1 - lake(x, z)) * 4, { shallow: "#7fd0c0", deep: "#2f7f96", foam: "#ffffff", waves: 0.4, parts: phone ? 30 : 50 }));
+    b.root.add(water(hx * 0.2 - 23, hy + 7.6, hx * 0.2 + 23, hy + 32, 0.01, look("day", forest.options.look!), (x, z) => (1 - lake(x, z)) * 4, { shallow: "#7fd0c0", deep: "#2f7f96", foam: "#ffffff", waves: 0.4, parts: phone || software ? 30 : 50 }));
     // Tents around a fire, outside the fence.
     const tent = (x: number, z: number, t: number, c: string) => { const m = new THREE.Matrix4().makeRotationY(t).setPosition(x, 0, z), put = (st: Stuff, g: THREE.BufferGeometry, u: number, y: number, v: number, col: string, tx = 0, tz = 0) => b.of(st).put(g, new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(tx, 0, tz)).setPosition(u, y, v).premultiply(m), col); for (const s of [-1, 1]) { put("fabric", bevel(2.8, 0.05, 3.4, 0.01), s * 0.86, 1.05, 0, c, 0, -s * 0.9); put("fabric", bevel(0.36, 0.06, 3.42, 0.01), s * 1.5, 0.24, 0, "#fff0d4", 0, -s * 0.9); } put("wood", puck(0.05, 2.3, 0.01, 6), 0, 1.15, 1.6, "#8f6640"); put("paint", wedge(1.5, 3.1, 0, 1.9), -0.75, 0.02, 0, "#5a4a44"); put("paint", new THREE.BoxGeometry(0.01, 0.01, 0.01), 0, 0, 0, c); };
     tent(-13, -hy - 5.6, 0.5, "#e8743c"); tent(-6, -hy - 6.4, -0.4, "#3f9aa8"); const lights = new Lamps(4); b.root.add(lights.obj); const fx = -9.4, fz = -hy - 3.4; for (let i = 0; i < 6; i++) { const a = i * 1.047; b.of("wood").pole([fx + Math.cos(a) * 0.5, 0.05, fz + Math.sin(a) * 0.5], [fx, 0.6, fz], 0.07, "#6a4630"); b.of("concrete").add(new THREE.IcosahedronGeometry(0.17), fx + Math.cos(a + 0.5) * 0.75, 0.08, fz + Math.sin(a + 0.5) * 0.75, "#a8a4a0"); } lights.add({ x: fx, y: 0.5, z: fz, color: "#ff9a3c", size: 1.6, pool: 3.4, power: 1, flicker: 0.4 });

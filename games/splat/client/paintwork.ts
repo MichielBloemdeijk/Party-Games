@@ -47,7 +47,7 @@ export function paintable<M extends Lit | THREE.Material>(m: M): M {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec2 paint; varying vec2 vPaint; varying vec3 vPaintAt;\nvoid main() {")
       .replace("#include <fog_vertex>", "#include <fog_vertex>\nvPaint = paint; vPaintAt = (modelMatrix * vec4(transformed, 1.)).xyz;");
-    s.fragmentShader = s.fragmentShader.replace("void main() {", `uniform sampler2D paintMap, paintNoise; uniform vec4 flood; varying vec2 vPaint; varying vec3 vPaintAt; float pOn = 0., pH = 0.; vec3 pC;
+    s.fragmentShader = s.fragmentShader.replace("void main() {", `uniform sampler2D paintMap, paintNoise; uniform vec4 flood; varying vec2 vPaint; varying vec3 vPaintAt; float pOn = 0., pH = 0.; vec2 pG = vec2(0.); vec3 pC;
       // Between the points of the picture it curves, so that an edge stays round when you stand right in front of it.
       vec4 paintAt(vec2 uv) {
         vec2 size = vec2(textureSize(paintMap, 0)), t = uv * size - .5, i = floor(t), f = t - i;
@@ -60,14 +60,16 @@ export function paintable<M extends Lit | THREE.Material>(m: M): M {
         float a = k.a + (n.b - .5) * .3 * smoothstep(.05, .4, k.a) * (1. - smoothstep(.7, .95, k.a)); pC = k.rgb * k.rgb / max(k.a * k.a, .001);
         // The wave of a nuke: everything within its reach.
         float reach = flood.w - length(w.xz) + (big.r - .5) * 9. + (n.r - .5) * 1.5 - w.y * .5, all = smoothstep(0., .5, reach) * step(.001, flood.w); a = max(a, all); pC = mix(pC, flood.rgb * (.9 + .2 * big.g), all);
-        float px = clamp(fwidth(a) * .75, .015, .3); pOn = smoothstep(.46 - px, .46 + px, a);
+        // How wide a pixel is, from the place in the picture: that changes evenly, so the edge has no dots.
+        vec2 across = vec2(textureSize(paintMap, 0)), ux = dFdx(vPaint) * across, uy = dFdy(vPaint) * across; float px = clamp(max(length(ux), length(uy)) * .22, .02, .3); pOn = smoothstep(.46 - px, .46 + px, a);
         // Thick at the edge, where it stopped flowing, with soft bumps in the middle.
-        pH = smoothstep(.4, .74, a) * .03 + (big.g * .05 + n.g * .006) * pOn;
+        pH = big.g * .05;
+        if (k.a > .02) { vec2 e = 1.3 / across; vec2 g_ = vec2(texture2D(paintMap, vPaint + vec2(e.x, 0.)).a - texture2D(paintMap, vPaint - vec2(e.x, 0.)).a, texture2D(paintMap, vPaint + vec2(0., e.y)).a - texture2D(paintMap, vPaint - vec2(0., e.y)).a) / 2.6; pG = vec2(dot(g_, ux), dot(g_, uy)) * smoothstep(.98, .6, k.a) * .055; }
         diffuseColor.rgb = mix(diffuseColor.rgb, pC * (.86 + .2 * smoothstep(.45, .75, a)), pOn); diffuseColor.a = max(diffuseColor.a, pOn);
       }\n#include <alphatest_fragment>`)
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - pOn; roughnessFactor = mix(roughnessFactor, .11, pOn);")
       .replace("#include <emissivemap_fragment>", `{
-        vec3 flat_ = normalize(mix(normal, nonPerturbedNormal, pOn * .85)), sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), A = cross(sy, flat_), B = cross(flat_, sx); float det = dot(sx, A); vec2 dh = vec2(dFdx(pH), dFdy(pH)) * 1.5;
+        vec3 flat_ = normalize(mix(normal, nonPerturbedNormal, pOn * .85)), sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), A = cross(sy, flat_), B = cross(flat_, sx); float det = dot(sx, A); vec2 dh = (vec2(dFdx(pH), dFdy(pH)) * 1.5 + pG) * pOn;
         normal = normalize(max(abs(det), 1e-9) * flat_ - sign(det) * (dh.x * A + dh.y * B)); float rim_ = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); totalEmissiveRadiance += pOn * (pC * .13 + rim_ * (pC * .3 + .1));
       }\n#include <emissivemap_fragment>`);
   };

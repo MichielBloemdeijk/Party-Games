@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { dice } from "../../../core/client/nature.ts";
-import { bevel, puck, surface, type Surface, type SurfaceOptions } from "../../../core/client/surface.ts";
+import { surface, type Surface, type SurfaceOptions } from "../../../core/client/surface.ts";
 import type { Field } from "../level.ts";
 import type { Solid } from "../solids.ts";
 import type { LevelDef } from "../spec.ts";
-import { Bits, FLOOR, NONE, corrugated, wedge } from "./bits.ts";
+import { Bits, FLOOR, NONE, corrugated, wedge, bevel, puck } from "./bits.ts";
 import { paintable, type Paintwork } from "./paintwork.ts";
 import { cellOf, shapeOf, signs, type Sign } from "./signs.ts";
 
@@ -14,7 +14,7 @@ const L = new THREE.Matrix4(), M = new THREE.Matrix4(), Q = new THREE.Quaternion
 /** What things on a field can be made of. The colour comes from the shape itself. */
 const MADE: Record<string, [Surface, Omit<SurfaceOptions, "color" | "vertexColors">]> = {
   paint: ["paint", { wear: 0.9, rough: 0.5 }], shiny: ["paint", { wear: 0.4, rough: 0.28 }], steel: ["metal", { size: 1.25, wear: 0.9, second: "#dcdce4", seam: "#7d7f8c" }], wood: ["wood", { second: "#c3ae9c", seam: "#54423a", size: 0.31, wear: 0.9 }],
-  brick: ["bricks", { second: "#cdb8b0", seam: "#b9b0aa", size: 0.5, wear: 0.9 }], plaster: ["plaster", { second: "#cfc4b8", wear: 0.7 }], concrete: ["plaster", { second: "#d4d3d6", wear: 0.5, rough: 0.8 }], stone: ["bricks", { second: "#c9c6cf", seam: "#8d8a92", size: 0.72, wear: 1, relief: 1.6 }],
+  brick: ["bricks", { second: "#cdb8b0", seam: "#b9b0aa", size: 0.5, wear: 0.9 }], plaster: ["plaster", { second: "#cfc4b8", wear: 0.7, relief: 0.55 }], concrete: ["plaster", { second: "#d4d3d6", wear: 0.5, rough: 0.8, relief: 0.4 }], stone: ["bricks", { second: "#c9c6cf", seam: "#8d8a92", size: 0.72, wear: 1, relief: 1.6 }],
   tiles: ["tiles", { second: "#e6e0da", seam: "#9a948e", size: 2, wear: 0.9 }], tar: ["tar", { second: "#e4e4ee", seam: "#8d8d9c", size: 2.4, wear: 1 }], fabric: ["fabric", { size: 0.05 }], grass: ["grass", { second: "#d2dc9e" }], dirt: ["dirt", { second: "#d9c9b8" }], cobble: ["tiles", { second: "#e2dcd6", seam: "#8f8579", size: 0.42, wear: 1, relief: 0.8 }],
 };
 export type Stuff = keyof typeof MADE;

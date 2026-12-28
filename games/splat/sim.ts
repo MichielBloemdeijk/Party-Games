@@ -142,7 +142,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   private outlook(s: Spot): number {
     const home = Math.abs(s.x) + Math.abs(s.y) < 1 ? 0 : Math.atan2(-s.y, -s.x), solids = this.solids();
     let best = home, most = -Infinity;
-    for (let i = -4; i <= 4; i++) { const a = home + i * 0.3, view = Math.min(14, 14 * (castRay(solids, s.x, s.y, 1.4, Math.cos(a) * 14, Math.sin(a) * 14, 0)?.t ?? 1)) - Math.abs(i) * 1.1; if (view > most) { most = view; best = a; } }
+    for (let i = -7; i <= 7; i++) { const a = home + i * 0.4, view = Math.min(14, 14 * (castRay(solids, s.x, s.y, 1.4, Math.cos(a) * 14, Math.sin(a) * 14, 0)?.t ?? 1)) - Math.abs(i) * 0.9; if (view > most) { most = view; best = a; } }
     return best;
   }
 

@@ -45,7 +45,9 @@ export class Hands {
     for (const o of [this.body, this.spin, this.right, this.left, this.pod, this.balls, this.lid, ...this.puff.children] as THREE.Mesh[]) { o.frustumCulled = false; o.receiveShadow = !software; }
   }
   /** Makes the picture of the hands as wide as it should be on this screen. */
-  view(aspect: number, near: number, far: number): void { const f = Math.tan(((aspect < 1 ? 64 : 52) * Math.PI) / 360) * 0.02, c = closeBy.value; c.makePerspective(-f * aspect, f * aspect, f, -f, 0.02, Math.max(near, Math.min(20, far))); }
+  /** Upright there is less room at the side, so the marker comes to the middle. */
+  private slim = 1;
+  view(aspect: number, near: number, far: number): void { this.slim = Math.max(0.42, Math.min(1, aspect / 1.4)); const f = Math.tan(((aspect < 1 ? 64 : 52) * Math.PI) / 360) * 0.02, c = closeBy.value; c.makePerspective(-f * aspect, f * aspect, f, -f, 0.02, Math.max(near, Math.min(20, far))); }
 
   private dress(self: Player, content: Content, color: string): void {
     const w = content.weapons[self.a.weapon], key = `${kindOf(w)}${w?.color}${color}${self.gold}`;
@@ -56,7 +58,7 @@ export class Hands {
     const m = (this.marker = buildMarker(w, color, self.gold)), suit = `#${new THREE.Color(color).lerp(new THREE.Color("#1f2540"), 0.12).getHexString()}`;
     this.body.geometry = m.geometry; this.spin.visible = !!m.spin; if (m.spin) this.spin.geometry = m.spin; this.spin.position.set(0, 0.13, 0);
     this.right.geometry = buildHand(1, color, suit, [0.2, -0.36, -0.72]); this.right.position.set(0, -0.08, -0.02); this.right.rotation.x = 0.22;
-    this.left.geometry = buildHand(-1, color, suit, [-0.34, -0.42, -0.62]);
+    this.left.geometry = buildHand(-1, color, suit, [0.5, -0.62, -0.75]);
     this.pod.geometry = buildPod(color);
     this.paint.color.set(color); this.puffPaint.color.set(color).lerp(new THREE.Color("#fff"), 0.25);
     this.lid.position.copy(m.hopper); this.lid.scale.set(m.round, m.round * 0.85, m.round * 1.32);
@@ -88,13 +90,13 @@ export class Hands {
     if (t < 1 && this.was >= 1) { this.poured = 0; play("chip", 0.5); } if (t < 1 && t > 0.44 && !this.poured) { this.poured = 1; play("wall", 0.35); } if (t >= 1 && this.was < 1 && this.was > 0.8) { this.dip.push(-0.5); this.kick.push(0.8); play("chip", 0.7); } this.was = t;
 
     const G = this.gun, mix = (hip: number, sight: number) => hip + (sight - hip) * z, tall = this.kind === "launcher" || this.kind === "minigun" ? 0.02 : 0;
-    G.scale.setScalar(SCALE);
-    G.position.set(mix(0.158, 0) + x * near + sx * 0.012 * near * S.bob + lean * 0.04 - busy * 0.03, mix(-0.135 - tall, -m.sight * SCALE) + y * near - sy * 0.014 * near * S.bob + breath * near + dip * 0.05 - up * 0.3 + busy * 0.035, mix(-0.36, -0.3) + kick * mix(0.052, 0.03) + up * 0.05);
+    const big = SCALE * (0.6 + 0.4 * this.slim); G.scale.setScalar(big);
+    G.position.set(mix(0.158 * this.slim, 0) + x * near + sx * 0.012 * near * S.bob + lean * 0.04 - busy * 0.03, mix(-0.135 - tall, -m.sight * big) + y * near - sy * 0.014 * near * S.bob + breath * near + dip * 0.05 - up * 0.3 + busy * 0.035, mix(-0.36, -0.3) + kick * mix(0.052, 0.03) + up * 0.05);
     G.rotation.set(-kick * mix(0.13, 0.035) - y * 0.6 * near + dip * 0.12 + up * 0.9 - busy * 0.12, Math.PI + mix(0.075, 0) + x * 0.9 * near + busy * 0.28, roll * 0.05 + lean - busy * 0.42 + sx * 0.02 * near - Math.sin(z * Math.PI) * 0.12, "YXZ");
 
     const L = this.left, F = m.front, H = m.hopper; L.position.set(F.x, F.y, F.z); L.rotation.set(0.12, 0, 0);
-    if (away) { L.position.lerp(this.o.position.set(H.x - 0.08 - (1 - over) * 0.25, over > 0 ? H.y + 0.32 * over - (1 - over) * 0.75 : -0.7, H.z + 0.05 - (1 - over) * 0.2), away); L.rotation.set(0.12 - over * 0.5, over * 0.5, -pour * 1.5 - over * 0.35); }
-    this.pod.visible = away > 0 && over > 0.02; this.pod.position.copy(L.position).add(this.o.position.set(0, 0.12, 0).applyEuler(L.rotation)); this.pod.rotation.copy(L.rotation);
+    if (away) { L.position.lerp(this.o.position.set(H.x + 0.12 + (1 - over) * 0.25, over > 0 ? H.y + 0.24 * over - (1 - over) * 0.75 : -0.7, H.z + 0.05 - (1 - over) * 0.2), away); L.rotation.set(0.12 - over * 0.3, -over * 0.3, pour * 0.45 + over * 0.1); }
+    this.pod.visible = away > 0 && over > 0.02; this.pod.position.copy(L.position).add(this.o.position.set(0, 0.12, 0).applyEuler(L.rotation)); this.pod.rotation.copy(L.rotation); this.pod.rotation.z += pour * 1.35;
     const size = w?.magazine || 1, full = w?.magazine ? (t < 1 ? step(0.46, 0.72, t) : Math.min(1, self.a.ammo / size)) : 1; this.balls.count = Math.max(full > 0 ? 1 : 0, Math.round(full * BALLS)); this.lid.rotation.set(0, 0, step(0.14, 0.24, t) * (1 - step(0.8, 0.88, t)) * (t < 1 ? 1.9 : 0));
     this.fast = self.a.cd > 0 && this.fast ? Math.max(0, this.fast - dt * 0.8) : Math.max(0, this.fast - dt * 1.4); this.turn += dt * this.fast * 26; this.spin.rotation.z = this.turn;
 
