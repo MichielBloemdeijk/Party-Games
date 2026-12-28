@@ -131,6 +131,48 @@ there("a sideways guest can see everyone above the ready and host controls", asy
   }
 }, 60_000);
 
+there.each([[390, 780], [780, 390]])("a finger opens every window of the war on a phone of %i by %i", async (width, height) => {
+  const phone = await browser!.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+  try {
+    const { page, errors } = await visit(phone, `/war?as=thumb${width}`);
+    const help = page.locator("#help .close"), leader = page.locator(".leader").nth(1);
+    if (await help.isVisible()) await help.tap();
+    // The quick war has no leaders and nothing to build.
+    await page.getByRole("button", { name: /^One evening/ }).tap();
+    await page.getByRole("button", { name: "Start match" }).tap();
+    // Somebody new reads the short help first, however late it comes.
+    await expect.poll(async () => { if (await help.isVisible()) await help.tap(); return leader.isVisible(); }, { timeout: 40_000 }).toBe(true);
+    // The first tap only looks at a leader, the second button decides.
+    await leader.tap();
+    await page.getByRole("button", { name: /^Lead with/ }).tap();
+    // A tap ends the flight to your home.
+    await page.locator("#opening").waitFor({ timeout: 30_000 });
+    await expect.poll(async () => { const flying = await page.locator("#opening").isVisible(); if (flying) await page.touchscreen.tap(width / 2, height / 3); return flying; }, { timeout: 30_000 }).toBe(false);
+    await expect.poll(() => page.locator("#dock .dock-key").count(), { timeout: 20_000 }).toBe(5);
+    // Whatever that tap opened. The buttons hide behind a window, and are back when it closes.
+    if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap();
+    for (const name of ["fleets", "ideas", "wonders", "trade", "empire"]) {
+      await page.locator(`.dock-key.${name}`).waitFor();
+      const box = await page.locator(`.dock-key.${name}`).boundingBox();
+      expect(box && box.width >= 38 && box.height >= 38 && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, name).toBe(true);
+      await page.locator(`.dock-key.${name}`).tap();
+      await page.locator(`#panel.window-${name}`).waitFor();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `test-results/war-${width}-${name}.png` });
+      await page.locator("#panel .x").tap();
+      await page.locator("#panel").waitFor({ state: "hidden" });
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    // The next test starts its own war, also when this one broke halfway.
+    await phone.close();
+    const again = await browser!.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true }), { page } = await visit(again, `/war?as=thumb${width}`), help = page.locator("#help .close"), end = page.getByRole("button", { name: "End match for everyone" });
+    if (await help.isVisible()) await help.tap();
+    if (await end.isVisible()) { await end.tap(); await page.getByRole("button", { name: "Sure? Press again" }).tap(); await page.getByRole("button", { name: "Start match" }).waitFor(); }
+    await again.close();
+  }
+}, 180_000);
+
 there.each(all)("%s opens, starts a match and draws it without errors", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, pageOf(id));
   await page.waitForTimeout(500);
