@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
+import { sizeOf } from "../../move.ts";
 import { FLYING, LIT, TAPED } from "../../rules/rocket.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
@@ -10,6 +11,7 @@ import { model } from "../models.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor } from "../stage.ts";
 import { Scorch } from "../../../../core/client/marks.ts";
+import { decal } from "./bits.ts";
 import { Roof, chimney } from "./roof.ts";
 
 const PARTY = ["#ff5a6a", "#ffd23e", "#5fe0ff", "#b98cff", "#7dff9a"];
@@ -24,13 +26,23 @@ export class RocketStage extends Stage {
   // The floor is cool and purple, so the light on the edge of people is warm.
   override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#e6dcff", power: 2.7, sky: "#9c98d2", ground: "#8a5450", fill: 1.2, edge: "#ffb27a", edgePower: 1.6, haze: "#5a3f7c", hazeFrom: 22, hazeTo: 95 } }];
   private roof!: Roof;
+  // A burning fuse around each carrier. The bright ember runs down to twelve o'clock.
+  private fuses = decal(12, `
+    float r = length(p), a = atan(p.x, -p.y) / 6.283185 + .5;
+    float trail = line(r - .82, .075), rail = line(r - .82, .12);
+    float hot = 1. - smoothstep(.025, .16, length(p - k.yz * .82));
+    vec3 wick = mix(vec3(1., .08, .015), vec3(1., .56, .055), k.x);
+    vec3 lit = mix(vec3(.35,.008,.015), wick * (1.5 + k.w), step(a, k.x));
+    o = vec4(mix(vec3(.08,.007,.035), lit, trail) + hot * vec3(4.,3.,1.), max(.95 * rail, hot));`);
+  private fuseCount = 0;
+  private matrix = new THREE.Matrix4();
   private bulbs = 0;
   private puff = 0;
-  private beep = 0; private show = 0;
+  private beep = 0; private show = 0; private dodged = -1;
 
   build(): void {
     this.roof = new Roof(this.root, this.k.state().r, this.k.mobile, this.k.mode().floorColor, this.k.content().rocket.main);
-    this.burnt = new Scorch(this.root);
+    this.burnt = new Scorch(this.root); this.root.add(this.fuses.mesh);
     this.bulbs = this.roof.lights.add(OFF);
     for (let i = 1; i < 12; i++) this.roof.lights.add(OFF);
   }
@@ -68,7 +80,14 @@ export class RocketStage extends Stage {
     if (!p.tag) { own.rocket.userData.ride = 0; return; }
     const t = [...this.k.state().things.values()].find((o) => o.kind === "rocket" && o.owner === a.id), left = t ? t.v / Math.max(0.1, t.a) : 0, sec = t?.v ?? 0, F = this.k.fx, u = own.rocket.userData, r = u.r as THREE.Group;
     const hurry = p.tag === TAPED ? Math.max(0, 1 - sec / LAST) : 1, beat = 0.5 + 0.5 * Math.sin((u.beat = (u.beat ?? 0) + dt * 6.283 * Math.min(3, 1.2 + (1 - left) * 0.8 + hurry)));
-    this.k.marks.ring(a.x, a.y, 1.02 + (1 - left) * 0.1 + beat * (0.05 + hurry * 0.13), "#ff3b30", { y: a.z, width: 0.1 + (1 - left) * 0.05 + hurry * 0.09, alpha: 0.95 });
+    if (p.tag === TAPED && this.fuseCount < 12) {
+      const i = this.fuseCount++, angle = (left - 0.5) * Math.PI * 2, size = pose.size * (1.28 + beat * hurry * 0.13);
+      this.fuses.mesh.setMatrixAt(i, this.matrix.makeScale(size, 1, size).setPosition(a.x, a.z + 0.04, a.y));
+      this.fuses.look.setXYZW(i, left, Math.sin(angle), -Math.cos(angle), beat * hurry);
+    } else {
+      this.k.marks.ring(a.x, a.y, pose.size * 1.05, "#ff3b30", { width: 0.17, urgent: 0.7 });
+      this.direction(a, p);
+    }
     // From the back to between the legs, like a broom.
     u.ride += ((p.tag === TAPED ? 0 : 1) - u.ride) * Math.min(1, dt * 13); const k = u.ride, m = (x: number, y: number) => x + (y - x) * k;
     r.position.set(m(-0.7, 0.16), m(0.94, 0.52), 0); r.rotation.z = m(0.3, -1.45); r.scale.setScalar(m(1, 1.22) * (1 + hurry * beat * 0.07)); u.tape.visible = k < 0.5;
@@ -94,12 +113,25 @@ export class RocketStage extends Stage {
     const n = this.shown++; if (n < 12) this.roof.lights.set(this.bulbs + n, { x: a.x - c * 0.7, y: y + (p.tag === FLYING ? 0.6 : 0.5), z: a.y - s * 0.7, color: hurry > 0.3 ? "#ff7a3a" : "#ffa040", size: 0.75 + hurry * 0.4, pool: 2 + hurry * 1.2, power: 0.35 + hurry * 0.3, flicker: 0.4 });
     if (a.id === this.k.me && p.tag === TAPED && this.k.state().phase === "playing" && (this.beep -= dt) < 0) { this.beep = sec < LAST ? 0.09 + (sec / LAST) * 0.2 : 0.3 + left * 0.6; play("chip", 0.5 + hurry * 0.45); }
   }
+  /** Straight ahead if nobody steers. Stop the arrow at the first chimney or the roof edge. */
+  private direction(a: Actor, p: Player): void {
+    const s = this.k.state(), { rocket, world } = this.k.content(), R = rocket.main, radius = sizeOf(world.main);
+    const c = Math.cos(a.aim), z = Math.sin(a.aim), along = a.x * c + a.y * z, side = a.x * z - a.y * c;
+    let far = Math.min(6, R.flySpeed * (p.tag === LIT ? R.flyTime : p.meter), Math.sqrt(Math.max(0, (s.r - radius) ** 2 - side ** 2)) - along);
+    for (const t of s.things.values()) if (t.kind === "chimney") {
+      const dx = t.x - a.x, dy = t.y - a.y, d = dx * c + dy * z, gap = (t.r + radius) ** 2 - (dx * z - dy * c) ** 2;
+      if (d > 0 && gap > 0) far = Math.min(far, d - Math.sqrt(gap));
+    }
+    if (far > 1) this.k.marks.line(a.x + c * 0.6, a.y + z * 0.6, a.x + c * far, a.y + z * far, a.id === this.k.me ? "#ffed74" : "#ff4036", { width: 0.28, urgent: p.tag === LIT ? 1 - p.meter / Math.max(0.01, R.windup) : 0.25 });
+  }
   override threats(): { x: number; y: number; color: string }[] { return [...this.k.state().players].flatMap(([id, p]) => { const a = p.alive && p.tag && id !== this.k.me ? this.k.actor(id) : null; return a ? [{ x: a.x, y: a.y, color: "#ff3b30" }] : []; }); }
   override away(a: Actor): void { if (a.own.rocket) a.own.rocket.visible = false; a.hero.lift(0); }
 
   private shown = 0;
   override update(dt: number): void {
     super.update(dt);
+    this.fuses.mesh.count = this.fuseCount; this.fuseCount = 0;
+    this.fuses.mesh.instanceMatrix.needsUpdate = this.fuses.look.needsUpdate = true;
     for (let i = this.shown; i < 12; i++) this.roof.lights.set(this.bulbs + i, OFF);
     this.shown = 0;
     this.roof.onBreak ??= (r) => this.burnt.within(r + 0.2);
@@ -126,7 +158,7 @@ export class RocketStage extends Stage {
     const near = f.id === this.k.me ? 1 : this.k.near(f.x, f.y) * 0.6;
     if (f.what === "tape") { play("throw", near); this.k.fx.burst(f.x, 1, f.y, 10, "#e6dfd2", { speed: 4, size: 0.18 }); this.k.fx.star(f.x, 1.2, f.y, 0.8, "#ffe27a", 0.15); if (f.id === this.k.me) { this.k.fx.shake(0.2); navigator.vibrate?.(60); } }
     if (f.what === "slam") { sound("whoom", near, 1.5); play("smash", near * 0.5, 1.6); this.k.fx.star(f.x, 1.1, f.y, 1.2, "#ff8a4a", 0.15); this.k.fx.ring(f.x, f.y, 1.9, "#ffb04a", 0.35); this.k.fx.dust(f.x, f.y, 8, { color: "#b9a8c4", a: f.a, cone: 1, speed: 8, size: 0.6, life: 0.5 }); this.k.fx.sparks(f.x, 1.1, f.y, 14, "#ffd08a", { a: f.a, cone: 1.2, speed: 10, up: 4, life: 0.35 }); if (near > 0.5) this.k.fx.shake(0.3); }
-    if (f.what === "slip") { sound("whistle", near * 0.7, 1.9); this.k.fx.ring(f.x, f.y, 1.7, "#7fe0ff", 0.35); this.k.fx.star(f.x, 1.1, f.y, 0.9, "#c8f4ff", 0.14); }
+    if (f.what === "slip") { if (f.id === this.k.me) this.dodged = this.time; sound("whistle", near * 0.7, 1.9); this.k.fx.ring(f.x, f.y, 1.7, "#7fe0ff", 0.35); this.k.fx.star(f.x, 1.1, f.y, 0.9, "#c8f4ff", 0.14); }
     if (f.what === "crack") { sound("whoom", 0.7, 0.6); this.k.fx.shake(0.25); }
     if (f.what === "fall") { play("smash", 0.8); this.k.fx.shake(0.55); navigator.vibrate?.(60); }
     if (f.what === "light") play("wall", near);
@@ -148,7 +180,18 @@ export class RocketStage extends Stage {
     if (up.length === 2 && up.every((q) => q.tag)) return p.tag === TAPED ? "Duel! Launch and hit first!" : "Steer into them!";
     const s = this.k.state(), c = this.k.content().rocket.main;
     if (p.tag === TAPED && c.time - s.timer < c.finale) return "Everybody has one! Launch and hit!";
-    if (!p.tag) for (const t of s.things.values()) if (t.kind === "lamp") return t.target === this.k.me ? "The light wants you! Run!" : "Stay out of the light";
-    return p.tag === TAPED ? "Dash into somebody, or launch yourself at them!" : p.tag ? "Steer into somebody!" : "";
+    if (!p.tag) {
+      let searching = false;
+      for (const t of s.things.values()) if (t.kind === "lamp") {
+        if (t.target === this.k.me) return "The light wants you! Run!";
+        searching = true;
+      }
+      if (searching) return "Stay out of the light";
+    }
+    if (p.tag === TAPED) for (const t of s.things.values()) if (t.kind === "rocket" && t.owner === this.k.me) return `${Math.ceil(t.v)}s • Pass or launch!`;
+    if (p.tag >= LIT) return "Steer into somebody!";
+    if (this.time - this.dodged < 0.75) return "Dodged!";
+    for (const q of up) if (q.tag === LIT) return "Dash past the rocket!";
+    return "";
   }
 }
