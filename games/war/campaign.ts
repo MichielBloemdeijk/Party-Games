@@ -615,7 +615,7 @@ export class Campaign {
   }
 
   /** What the game decided. `places` has the place of everybody who played, 1 is best, and people may share one. */
-  settle(places: Record<string, number>): Fall[] {
+  settle(places: Record<string, number>, roundPrize = 0): Fall[] {
     const s = this.state, falls: Fall[] = [], blocked = new Set<number>();
     if (s.phase !== "play") return falls;
     const played = new Set(Object.keys(s.choices).map((id) => this.sideOf(id))), count = Object.keys(places).length, half = Math.ceil(count / 2), third = Math.ceil(count / 3), lead = this.leader(), size = s.sides.map((_, i) => this.owned(i).length);
@@ -628,6 +628,8 @@ export class Campaign {
     // Somebody who did not play, for example because their phone died, comes after everybody.
     // What everybody needs is fixed at the bell. What happens on one planet does not change it on the next.
     const rule = new Map(Object.entries(s.choices).map(([id, i]) => { const o = this.sideOf(id); return [id, { bonus: this.bonus(o, i), limit: this.limit(o, i, count, this.walled(i)) }] as const; }));
+    // A win can change the leader. Fix the coalition target and every attack limit first, then pay each winning side once.
+    if (roundPrize && count) raw.forEach((place, i) => { if (place === 1) s.sides[i].stars += roundPrize; });
     const placeOf = (id: string) => (places[id] ?? count + 1) - rule.get(id)!.bonus;
     /** Fleets above a planet, and what is left of them. */
     const above = (side: number, planet: number) => s.sides[side].orders.flatMap((to, k) => (to === planet && !lost.has(`${side}-${k}`) ? [`${side}-${k}`] : [])), lost = new Set<string>(), stay = new Set<string>();

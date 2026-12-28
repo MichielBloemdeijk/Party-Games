@@ -478,11 +478,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.story.games.push({ game, chapter: s.chapter, turn: this.front ? 0 : s.turn, big: !this.front && !!war.big, places: this.story.ids.map((id) => places.find((p) => p.id === id)?.place ?? 0) });
     if (this.front) return this.settleFinale(game, places);
     for (const [id, i] of Object.entries(s.choices)) { const owner = s.planets[i].owner, side = war.sideOf(id); if (owner >= 0 && owner !== side && war.allied(side, owner)) count(this.story, id, "broken"); }
-    // Whoever wins gets something that everybody sees, whatever they came for.
-    const choices = { ...s.choices }, flights = war.flights(), had = s.sides.map((x) => x.stars), best = dice ? [] : places.filter((p) => p.place === 1).map((p) => war.sideOf(p.id));
-    for (const side of new Set(best)) if (side >= 0) s.sides[side].stars += this.rules.prize;
+    const choices = { ...s.choices }, flights = war.flights(), had = s.sides.map((x) => x.stars);
     const chapter = s.chapter, host = s.host;
-    const falls = war.settle(Object.fromEntries(places.map((p) => [p.id, p.place]))), done = s.chapter !== chapter || s.phase === "finale";
+    const falls = war.settle(Object.fromEntries(places.map((p) => [p.id, p.place])), dice ? 0 : this.rules.prize), done = s.chapter !== chapter || s.phase === "finale";
     this.last = { game, dice, places, host, choices, flights, falls, held: s.planets.flatMap((p, i) => (p.shield ? [i] : [])), ...(level.length && { level }), gains: done ? s.sides.map((x, i) => r1(x.stars - had[i])) : null };
     if (done) this.chapterDone(id);
     for (const f of falls) this.emit({ k: "fall", ...f });
