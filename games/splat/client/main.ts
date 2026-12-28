@@ -103,7 +103,7 @@ const key = (k: string, what: string) => `<b>${k}</b> ${what}`;
 let explained = "";
 const explain = () => { const now = `${touch.active}${controls.crouchKey}`; if (now !== explained) { explained = now; help.set(rules()); } };
 const rules = (): HelpPart[] => [
-  ["Splat them all", [howTo(touch.active, controls.crouchKey)]],
+  ["Splat them all", [howTo(touch.active, controls.crouchKey), ...(touch.active ? ["Jump over what is in your way, and Aim at whoever is far away."] : [key("Space", "jump, ") + key("Right click", "aim, ") + key("Shift", "dash, ") + key("Q", "grenade, ") + key("E", "bunker")])]],
   touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke."]]
     : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right mouse", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke."]],
 ];
@@ -211,7 +211,7 @@ function frame(now: number): void {
   menu.update(state as never, content as unknown as MenuContent, me);
   view.update(state, content!, me, pos, look, dt, state.phase === "lobby" || !self.inGame);
   hud.nuke(state, content!, view.stage, soft);
-  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && state.phase === "playing", touch.active, (k) => source.down(k), dt);
+  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && state.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
   lendMouse();
   explain();
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });

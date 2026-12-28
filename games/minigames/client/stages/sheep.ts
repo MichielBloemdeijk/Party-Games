@@ -324,7 +324,7 @@ export class SheepStage extends Stage {
   private get still(): number { const s = this.k.state(), C = this.k.content().sheep.main; if (s.timer < this.loud) this.loud = 0; return s.timer - Math.max(this.loud, C.calm) - C.quiet; }
   override haunt(): [string, string] { return ["Boo!", "Scare a sheep. If it hits somebody, you are back"]; }
   override buttons(): [string, string] { return ["Boo!", "Dodge"]; }
-  override how(): [string, string] { return ["Scare the sheep near you", "Dodge"]; }
+  override how(): [string, string] { return ["Scare the sheep near you", "Dodge a shot"]; }
   override ready(p: Player, b: 0 | 1): number {
     const C = this.k.content().sheep.main;
     return b ? super.ready(p, 0) : this.k.state().timer < C.calm ? 0 : 1 - p.meter / C.shoutPause;

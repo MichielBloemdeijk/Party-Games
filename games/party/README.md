@@ -17,6 +17,7 @@ Tap the menu button between rounds to open the menu. On a keyboard, 1 to 3 vote 
 
 - **Late?** You take over from the bot with the fewest points. Without bots you start with as many points as the last one has.
 - **Gone for a moment?** Your points stay until the prizes start. Come back before then to keep your place in the final standings.
+- **How long:** a Quick party has 4 rounds (about 15 minutes), a Full party 8 (about 30), and an All-night party 20 (about 80). The choice in the lobby says so too.
 - **Which games:** all, only the short ones, or only the long ones. With all, there is a long one to vote for in every third round.
 
 ## Where things are

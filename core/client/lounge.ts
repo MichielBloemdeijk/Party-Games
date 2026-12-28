@@ -81,8 +81,9 @@ export class Lounge {
     // A few people are seen from close by, and a crowd from higher up.
     if (!tall && n <= 5) this.world.shot = { from: [0, 3.9, 11.6], to: [0.25, 1.15, -0.4], fov: 34 };
     // Leave room above the back row for the roster and below the front row for the controls.
-    if (n > 6) {
-      if (tall) this.world.shot = { from: [0, 7.5, 20], to: [0, 1.4, -0.4], fov: 39 };
+    if (n > (tall ? 4 : 6)) {
+      // Three or four teams have two rows of buttons above them.
+      if (tall) this.world.shot = { from: [0, 7.5, 20], to: [0, this.teams > 2 ? 2 : 1.4, -0.4], fov: 39 };
       else if (innerHeight <= 520) this.world.shot = { from: [0, 4.7, 14.3], to: [0, 1.8, -0.9], fov: 34 };
       else if (!this.teams) this.world.shot = { from: [0, 5.4, 13.4], to: [0, 1.05, -0.9], fov: 34 };
     }

@@ -26,6 +26,8 @@ export const TONES = {
   // The map's G to C, then a short fall. Keep it high enough for a phone speaker.
   alarm: { length: 0.76, notes: [[0, 784, 784, 0.085, 0.48], [0, 392, 392, 0.1, 0.28], [0.14, 1046, 1046, 0.09, 0.42], [0.14, 523, 523, 0.12, 0.28], [0.32, 932, 587, 0.105, 0.43]] },
   hole: { length: 2, notes: [[0, 220, 50, 0.6, 0.9], [0.15, 165, 38, 0.7, 0.8]], noise: [1.4, 0.5, 1800, 90] },
+  // One planet goes down: a low knock that a phone can play too, and stones.
+  gulp: { length: 0.9, notes: [[0, 210, 52, 0.16, 0.9], [0.05, 120, 44, 0.22, 0.6]], noise: [0.7, 0.16, 1400, 120] },
   // Paper, for windows and cards.
   card: { length: 0.16, notes: [[0.02, 520, 610, 0.03, 0.14]], noise: [0.9, 0.035, 5200, 1500] },
   learn: { length: 1.1, notes: [[0, 523, 523, 0.12, 0.26], [0.07, 659, 659, 0.12, 0.26], [0.14, 784, 784, 0.14, 0.26], [0.21, 1046, 1050, 0.3, 0.3], [0.24, 2093, 2093, 0.25, 0.1]], noise: [0.12, 0.3, 5000, 8000] },

@@ -2,7 +2,7 @@ import { explain } from "./tooltips.ts";
 import { $, el } from "../../../core/client/dom.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
-import { UNITS, UNIT_IDS, sizeOf, type Unit } from "../../../core/shared/finale.ts";
+import { FINALE, UNITS, UNIT_IDS, sizeOf, type Unit } from "../../../core/shared/finale.ts";
 import { place } from "../../../core/client/story.ts";
 import { LAWS, type Law } from "../../../core/shared/laws.ts";
 import { WHY } from "../../../core/shared/ship.ts";
@@ -20,6 +20,11 @@ const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.
 const time = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, "0")}`;
 const hours = (min: number) => (min < 55 ? `${Math.max(5, Math.round(min / 5) * 5)} minutes` : `${Math.round(min / 30) / 2} hours`);
 export const stars = (n: number) => String(Math.round(n * 10) / 10);
+
+/** Somebody holds every place, and that ends the act before the clock does. */
+export const gripOf = (f: Front | null) => (f?.grip && f.phase === "map" && f.pause <= 0 && f.grip.left + 0.15 < f.left ? f.grip : null);
+/** Without any place your ships hit harder. */
+const brave = (f: Front | null, seat: number) => !!f && seat >= 0 && f.phase === "map" && !f.nodes.some((v) => !v.home && !v.gone && v.owner === seat);
 
 export type PanelId = "" | "stars" | "ideas" | "deals" | "length" | "law" | "twist" | "goal";
 export interface Now {
@@ -69,7 +74,11 @@ export class CampaignHud {
         case "twist": return s.chooser === seat ? ["You pick a new rule", "because you are in last place"] : [`${name(s.chooser)} picks a new rule`, "Whoever is last may choose"];
         case "wait": return ["The campaign waits", `${seen.are} ${seen.are === 1 ? "person is" : "people are"} here, and it takes ${seen.need}`];
         case "over": return ["The campaign is over", s.emperor === s.standing ? `${verb(s.emperor, "wins", "win")} everything` : "Two winners"];
-        case "finale": return front && front.pause <= 0 ? [`Act ${act} of ${front.acts}  ·  ${time(n.clock)}`, doomed ? `The black hole will eat ${doomed} red ${doomed === 1 ? "place" : "places"}` : "The last act. Crowns count the most now", n.clock <= 10] : [`Act ${act} of ${front?.acts ?? s.acts}`, "Get ready"];
+        case "finale": {
+          const grip = gripOf(front), last = front?.act === front?.acts, you = grip?.side === seat && !n.watch;
+          if (grip) return [`${verb(grip.side, "holds", "hold")} everything  ·  ${Math.max(1, Math.ceil(grip.left))}`, you ? (last ? "Hold on, then you win the battle" : "Hold on, then the act ends") : `${n.watch || seat < 0 ? "Can anybody take" : "Take"} one place back, or ${last ? `${name(grip.side)} wins` : "the act ends"}`, true];
+          return front && front.pause <= 0 ? [`Act ${act} of ${front.acts}  ·  ${time(n.clock)}`, doomed ? `The black hole will eat ${doomed} red ${doomed === 1 ? "place" : "places"}` : "The last act. Crowns count the most now", n.clock <= 10] : [`Act ${act} of ${front?.acts ?? s.acts}`, "Get ready"];
+        }
       }
     })();
     return { title, sub, small, hurry };
@@ -107,7 +116,7 @@ export class CampaignHud {
     // ---- the card: what is happening now
     const order = s.empires.map((_, i) => i).sort((x, y) => s.empires[y].stars - s.empires[x].stars || x - y), sector = s.sectors[s.host], news = `${s.chapter}`;
     const v = front?.nodes[n.selected], gift = s.phase === "finale" ? null : seen.ship?.gifts[seat];
-    this.part("card", [stage, seat, watch, this.read, n.share, n.selected, n.house, seen.homes, front ? [front.act, front.pause > 0, front.winner, v && calm(v, seat)] : 0, seen.last, seen.go, seen.are, seen.here, seen.need, seen.waited, seen.trip, seen.got, seen.ship, !!seen.story, s.chapter, s.turn === 1, s.twists, s.host, s.writer, s.offer, s.emperor, s.standing, s.chapters], () => {
+    this.part("card", [stage, seat, watch, this.read, n.share, n.selected, n.house, seen.homes, front ? [front.act, front.pause > 0, front.winner, v && calm(v, seat), me && brave(front, seat)] : 0, seen.last, seen.go, seen.are, seen.here, seen.need, seen.waited, seen.trip, seen.got, seen.ship, !!seen.story, s.chapter, s.turn === 1, s.twists, s.host, s.writer, s.offer, s.emperor, s.standing, s.chapters], () => {
       const owner = me ? seen.people[n.house] : undefined, tour = me && seen.homes ? [el("p", { className: "note" }, "Tap a name, or a Capital on the map, to visit the planet of that person.")] : [];
       if (owner) return [el("h2", {}, n.house === seat ? "Your Capital" : `The Capital of ${owner.name}`), el("p", {}, owner.bot ? "A bot lives here, and it never lets anybody in." : `${n.house === seat ? "You have" : `${owner.name} has`} a planet in the ship. Laws, sectors and prizes from every campaign stand there.`),
         ...(owner.bot ? [] : [b(n.house === seat ? "Go to your planet" : `Visit ${owner.name}`, () => this.does.board(owner.id), "wide main")]), b("Back", () => this.does.house(-1), "wide")];
@@ -142,13 +151,14 @@ export class CampaignHud {
           ...(!me ? [] : seen.ship ? [el("div", { className: "foot" }, b(["Go to your ship ", el("small", {}, "Bags and crates for everybody")], () => this.does.board(), "wide main ship"), go)] : [go])];
         case "twist": return chooser ? [] : [el("p", { className: "note" }, "It counts for everybody. One of these:"), ...s.offer.map((t) => el("div", { className: "law" }, el("b", {}, TWISTS[t][0]), ` ${TWISTS[t][1]}`))];
         case "wait": { const miss = seen.people.flatMap((p, i) => (p.bot || seen.here.includes(i) ? [] : [p.name])); return [el("p", {}, `Still needed: ${Math.max(0, seen.need - seen.are)} of ${list(miss)}.`), el("p", { className: "note" }, `Whoever is missing opens this page, or taps the yellow strip in another game. ${seen.waited < 20 && !s.small ? `After ${20 - seen.waited} more minutes half of the people is enough. ` : ""}Everything is saved, so you can also close this and go on tomorrow.`), ...tour]; }
-        case "over": { const won = (i: number, text: string) => el("div", { className: "won" }, dot(n.colors[i]), el("b", {}, name(i)), el("span", {}, text)); return [...(s.emperor === s.standing ? [won(s.emperor, "won everything")] : [won(s.emperor, "ruled the galaxy, with the most stars"), won(s.standing, "won the last battle")]), ...(seen.story && !watch ? [b("Prizes and graphs", () => this.does.story(), "wide main")] : [])]; }
+        case "over": { const won = (i: number, text: string) => el("div", { className: "won" }, dot(n.colors[i]), el("b", {}, name(i)), el("span", {}, text)); return [...(s.emperor === s.standing ? [won(s.emperor, "won everything")] : [won(s.emperor, "ruled the galaxy, with the most stars"), won(s.standing, front?.swept ? "won the last battle, holding every place" : "won the last battle")]), ...(seen.story && !watch ? [b("Prizes and graphs", () => this.does.story(), "wide main")] : [])]; }
         case "finale": {
           if (!front) return [];
-          if (front.pause > 0) return [...(front.act === 1 ? [el("p", {}, el("b", {}, "The galaxy comes alive. "), "Your places build ships by themselves. Everybody starts with two of them, and a large fleet brings more ships."), el("p", {}, "Tap one of yours and then a neighbour, or drag, to send ships there."), el("p", {}, "Every place gives crowns 👑 all the time, more in every act. The most crowns wins.")] : [el("p", {}, `Places now give ${front.act} times as many crowns.`)]), ...(me ? [go] : [])];
-          if (!v || v.gone || !me) return [];
+          if (front.pause > 0) return [...(front.act === 1 ? [el("p", {}, el("b", {}, "The galaxy comes alive. "), "Your places build ships by themselves. Everybody starts with two of them, and a large fleet brings more ships."), el("p", {}, "Tap one of yours and then a neighbour, or drag, to send ships there."), el("p", {}, `Every place gives crowns 👑 all the time, more in every act. The most crowns wins, or hold every place for ${FINALE.grip} seconds.`)] : [el("p", {}, `Places now give ${front.act} times as many crowns.`)]), ...(me ? [go] : [])];
+          const hot = me && brave(front, seat) ? [el("p", { className: "note" }, `No places left, so your ships hit ${FINALE.brave} times as hard. Every place you take steals crowns.`)] : [];
+          if (!v || v.gone || !me) return hot;
           const own = v.owner === seat, army = v.armies[seat];
-          return [el("h2", {}, v.home ? (own ? "Your Capital" : `The Capital of ${name(v.owner)}`) : v.owner < 0 ? "Nobody's" : own ? "Yours" : `Of ${name(v.owner)}`), ...(v.doomed ? [el("p", { className: "bad" }, "The black hole will eat this. Get your ships out in time.")] : []), ...(v.building === "fort" ? [el("p", {}, "A fortress makes defenders stronger here.")] : v.building === "yard" ? [el("p", {}, "Mining worlds build ships faster here.")] : []),
+          return [...hot, el("h2", {}, v.home ? (own ? "Your Capital" : `The Capital of ${name(v.owner)}`) : v.owner < 0 ? "Nobody's" : own ? "Yours" : `Of ${name(v.owner)}`), ...(v.doomed ? [el("p", { className: "bad" }, "The black hole will eat this. Get your ships out in time.")] : []), ...(v.building === "fort" ? [el("p", {}, "A fortress makes defenders stronger here.")] : v.building === "yard" ? [el("p", {}, "Mining worlds build ships faster here.")] : []),
             ...(army && sizeOf(army) >= 1 ? [el("p", {}, UNIT_IDS.filter((u) => army[u] >= 0.5).map((u) => `${Math.round(army[u])} ${UNIT[u].toLowerCase()}`).join(", ")), el("div", { className: "pick" }, ...[0.5, 1].map((x) => b(x === 1 ? "Send all" : "Send half", () => this.does.share(x), n.share === x ? "on" : "")))] : []),
             ...(own ? [el("h3", {}, "Builds"), el("div", { className: "pick" }, ...UNIT_IDS.map((u) => b([UNIT[u], el("small", {}, `beat ${UNIT[UNITS[u].beats].toLowerCase()}`)], () => this.does.send({ k: "make", at: n.selected, unit: u }), v.make === u ? "on" : "")))] : [])];
         }
@@ -217,6 +227,7 @@ export const CAMPAIGN_HELP: HelpPart[] = [
   ["The last battle", [
     "Everybody starts with two places next to their Capital, so whoever is behind can still win this. A large fleet, a fort and a mining world still help.",
     "Places give crowns all the time, more in every act. After every act the black hole eats the red places, and everybody plays a game for crowns and ships.",
+    `Whoever holds every place for ${FINALE.grip} seconds ends the act, and wins in the last one. Without any place your ships hit ${FINALE.brave} times as hard, and every place you take steals a tenth of the crowns of its owner.`,
   ]],
   ["Resources", [
     "⚡ from yellow and blue stars pays for fleets and their upkeep. 💎 from red dwarfs pays for everything you build. 🧪 from nebulas pays for ideas, from the second chapter.",

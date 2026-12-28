@@ -1,5 +1,6 @@
 import { COLORS as PLAYER_COLORS, colorOf, skinOf as clothesOf, TEAM_COLORS } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import { series } from "../../../core/client/game-bits.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
@@ -36,7 +37,7 @@ export class BreachHud {
   readonly wheel: Wheel;
   private people: Someone[] = [];
   private heads = new Map<string, Spot>(); private spots = new Map<string, Spot>();
-  private crests = [1, 2, 3, 4].map((team) => { const fill = el("u"), icon = el("i", { innerHTML: CORE_ICON }), root = el("div", { className: "crest", hidden: true }, icon, el("div", {}, fill)); root.style.setProperty("--c", TEAM_COLORS[team]); $("crests").append(root); return { root, fill, key: "", hp: -1 }; });
+  private crests = [1, 2, 3, 4].map((team) => { const fill = el("u"), icon = el("i", { innerHTML: CORE_ICON }), won = el("span", { className: "won" }), root = el("div", { className: "crest", hidden: true }, icon, el("div", {}, fill), won); root.style.setProperty("--c", TEAM_COLORS[team]); $("crests").append(root); return { root, fill, won, key: "", hp: -1 }; });
   private chips = new Map<Material, { root: HTMLElement; much: HTMLElement; icon: HTMLElement; had: number; key: string }>();
   private bag = { root: el("div", { className: "bag" }), fill: el("u"), text: el("b"), key: "" };
   private pointers = new Pointers();
@@ -106,7 +107,7 @@ export class BreachHud {
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: clothesOf(content as never, p) });
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = clothesOf(content as never, p); s.points = p.kos; s.place = state.phase === "results" ? (state.winner.startsWith(TEAM_NAMES[p.team]) ? 1 : 2) : undefined; s.out = live && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0) && state.open; s.hearts = live && state.open && (state.safe < 1 || !(state.cores[p.team] > 0)) ? p.lives + Number(p.alive) : undefined;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = clothesOf(content as never, p); s.points = p.kos; s.text = state.phase === "results" ? `${p.kos} ${p.kos === 1 ? "KO" : "KOs"}` : undefined; s.place = state.phase === "results" ? (state.winner === "Draw" || state.winner.startsWith(TEAM_NAMES[p.team]) ? 1 : 2) : undefined; s.out = live && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0) && state.open; s.hearts = live && state.open && (state.safe < 1 || !(state.cores[p.team] > 0)) ? p.lives + Number(p.alive) : undefined;
       const at = pos(p);
       if (!p.alive || state.phase === "lobby" || !sees(at.x, at.y)) { this.bar(id, false, 0, "", false); continue; }
       const up = view.toScreen(at.x, at.y, 1.8), spot = this.spots.get(id) ?? { x: 0, y: 0 }; this.spots.set(id, spot); spot.x = up.x; spot.y = up.y;
@@ -136,10 +137,13 @@ export class BreachHud {
     if (low && this.t - this.smallAt > 0.15) { this.smallAt = this.t; this.drawSmall(n, self); }
 
     $("hud").classList.toggle("down", live && self.inGame && !self.alive);
-    // ---- the clans
+    // ---- the clans, and how many rounds each of them has
+    const goal = document.body.classList.contains("round") ? 1 : Math.floor(mode.winsNeeded);
     this.crests.forEach((c, k) => {
       const team = k + 1, shown = live && team <= teams && state.safe >= 1, hp = !shown ? -1 : team !== self.team && !state.open ? 1 : Math.max(0, state.cores[team] / R.coreHealth);
       if (c.root.hidden === shown) c.root.hidden = !shown;
+      const key = goal > 1 && goal < 6 && shown ? `${state.teamWins[team] ?? 0} ${goal}` : "";
+      if (key !== c.key) { c.key = key; c.won.replaceChildren(...(key ? Array.from({ length: goal }, (_, i) => el("i", { className: i < (state.teamWins[team] ?? 0) ? "on" : "" })) : [])); }
       if (!shown || hp === c.hp) { c.hp = hp; return; }
       if (c.hp > hp && c.hp >= 0) again(c.root, hp > 0 ? "hit" : "gone");
       c.hp = hp; c.root.classList.toggle("dead", hp <= 0); c.root.classList.toggle("own", team === self.team); c.fill.style.transform = `scaleX(${hp.toFixed(3)})`;
@@ -194,9 +198,9 @@ export class BreachHud {
       { label: !before && self.bombs ? `${say("Bomb")} ×${self.bombs}` : "", key: "Q", sign: "bomb", down: n.down("bomb") },
     ];
     this.kit.update({
-      phase: n.final ? "playing" : state.phase, timer: state.timer, me, touch, card: this.cardOf(content), people: state.phase === "results" ? [...this.people].sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0)) : this.people, actions, heads: this.heads,
+      phase: n.final ? "playing" : state.phase, timer: state.timer, me, touch, card: this.cardOf(content, state, goal, teams), people: state.phase === "results" ? [...this.people].sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0)) : this.people, actions, heads: this.heads,
       clock: !live ? null : wall > 0 ? wall : cave > 0 ? cave : null, line: say(line),
-      winner: state.winner.replace(/ wins the .*/, "").replace(/team$/, "clan").replace("Draw", ""),
+      winner: state.winner.replace(/ wins the .*/, "").replace(/team$/, "clan"), ...series(state, mode, TEAM_NAMES),
     }, dt);
     this.kit.root.classList.toggle("gear-offer", pic && !!line);
     this.kit.root.classList.toggle("ready", this.pay && atForge && !this.wheel.open && alive);
@@ -211,9 +215,13 @@ export class BreachHud {
     for (const [id, p] of state.players) this.folk.push({ id, color: colorOf(p), own: PLAYER_COLORS[p.color % PLAYER_COLORS.length], skin: clothesOf(content as never, p), happy: p.ready && !p.host && !p.bot });
     this.faces.set(this.folk, skinOf(content)); if (state.phase === "lobby") this.faces.lobby(this.folk);
   }
-  private cardOf(content: Content): Card {
-    const skin = skinOf(content);
-    if (skin !== this.cardKey) { this.cardKey = skin; const say = this.say; this.card = { name: "Breach", icon: GAMES.breach?.rounds?.quick?.icon ?? HAMMER, goal: say("Dig, forge, then fight!"), about: say("Soon the wall falls. Break their core to stop them coming back."), colors: COLORS[skin] }; }
+  private cardOf(content: Content, state: BreachState, goal: number, teams: number): Card {
+    const skin = skinOf(content), won = Array.from({ length: teams }, (_, i) => state.teamWins[i + 1] ?? 0), key = [skin, goal, ...won].join();
+    if (key !== this.cardKey) {
+      this.cardKey = key; const say = this.say, round = won.reduce((a, b) => a + b, 1); this.card = { name: "Breach", icon: GAMES.breach?.rounds?.quick?.icon ?? HAMMER, goal: say("Dig, forge, then fight!"), about: say("Soon the wall falls. Break their core to stop them coming back."), colors: COLORS[skin] };
+      if (goal > 1 && round > 1) { this.card.goal = `Round ${round}`; this.card.tip = `${won.map((n, i) => `${TEAM_NAMES[i + 1]} ${n}`).join(", ")}. First to ${goal} wins`; }
+      else if (goal > 1) this.card.tip = `First to ${goal} rounds wins the match`;
+    }
     return this.card!;
   }
 

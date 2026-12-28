@@ -35,7 +35,7 @@ export class Board {
   }
   /** A drawing with one short line, below the clock. It says what a run is about faster than words do. */
   show(svg: string, text: string, seconds: number): void {
-    this.card_?.remove(); const e = (this.card_ = el("div")), p = el("div"); p.innerHTML = svg; p.style.cssText = "display:grid;place-items:center";
+    this.card_?.remove(); const e = (this.card_ = el("div", { className: "gh-told" })), p = el("div"); p.innerHTML = svg; p.style.cssText = "display:grid;place-items:center";
     e.style.cssText = "position:absolute;left:50%;translate:-50% 0;display:grid;justify-items:center;gap:calc(4 * var(--u));padding:calc(9 * var(--u)) calc(16 * var(--u)) calc(8 * var(--u));background:#1b2560;border:calc(3.5 * var(--u)) solid var(--ink);border-radius:calc(12 * var(--u));box-shadow:inset 0 calc(-5 * var(--u)) 0 #131a49,0 calc(4 * var(--u)) 0 #0b103066;font:900 calc(19 * var(--u))/1.1 var(--title);color:#fff;white-space:nowrap;transition:opacity .2s;animation:gh-stamp .38s var(--slam)";
     e.style.top = `calc(var(--safe-t) + ${innerWidth < innerHeight ? 132 : 58} * var(--u))`; e.append(p); if (text) e.append(el("span", {}, text)); this.calls.parentElement!.append(e); this.cardLeft = seconds;
   }

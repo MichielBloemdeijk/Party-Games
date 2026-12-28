@@ -1,6 +1,6 @@
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { el, setText } from "../../../core/client/dom.ts";
-import { head } from "../../../core/client/game-bits.ts";
+import { head, series } from "../../../core/client/game-bits.ts";
 import { GameHud, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
@@ -83,13 +83,14 @@ export class Hud {
         const size = content.world.main.playerRadius / 0.5, low = hanging(p) ? 0.85 : 0;
         // A high camera sees the crown of the helmet, especially near the bottom of the screen.
         const top = view.stage.toScreen(at.x, 2.15 * size - low, at.y - 0.47 * size);
-        heads.set(id, top);
+        // While the title is there the camera does not always look at you, and then your arrow would point at nothing.
+        const free = this.kit.free, titled = state.phase === "countdown" && id === me && (free ? top.x < free.x * innerWidth || top.x > (free.x + free.w) * innerWidth || top.y < free.y * innerHeight || top.y > (free.y + free.h) * innerHeight : !!this.kit.root.querySelector(".gh-card.fold:not(.gone)") && state.timer > 1.3);
+        if (!titled) heads.set(id, top);
       }
     }
     people.length = count;
     if (state.phase === "results") people.sort((a, b) => state.players.get(a.id)!.team - state.players.get(b.id)!.team);
     this.card.name = content.levels[state.level]?.name ?? mode.name;
-    this.kit.root.classList.toggle("draw", state.winner === "Draw");
     this.kit.root.classList.toggle("rescue", help && ready >= 1);
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people, heads, line,
@@ -100,7 +101,7 @@ export class Hud {
       },
       clock: mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null,
       actions: [{ label: "Yank", key: "Space", how: "Yank to rescue", sign: "pull", ready, down }],
-      winner: state.winner.split(" wins")[0],
+      winner: state.winner.split(" wins")[0], ...series(state, mode, TEAM_NAMES),
     }, dt);
     view.free = this.kit.free;
     if (state.phase === "playing") this.board(state, me, scores);

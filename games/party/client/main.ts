@@ -39,7 +39,7 @@ help?.set([
   ["Every round", ["Vote for one of three games. Every vote is a ticket for the wheel, so more votes make a better chance, but nothing is certain.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", pickerLabels: { round: "Length", place: "Games" }, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", pickerLabels: { round: "Length", place: "Games" }, facts: ({ rounds }: { rounds: number }) => [`${rounds} ${rounds === 1 ? "round" : "rounds"}`, `~${minutes(rounds)} min`], modeMap: course, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
 
 if (menu) $("hud").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: () => { menu.open = true; } }, sign("menu")));
 
@@ -49,6 +49,18 @@ function collection(l: { long: string }): SVGSVGElement {
   box.setAttribute("viewBox", "0 0 100 60");
   const small = (y: number, k: number) => [0, 1, 2, 3].map((i) => tile(11 + i * 20, y, 17, C[(i + k) % 8])).join(""), wide = (y: number, k: number) => [0, 1].map((i) => tile(11 + i * 40, y, 37, C[(i * 3 + k) % 8])).join("");
   box.innerHTML = l.long === "none" ? small(12, 0) + small(32, 4) : l.long === "only" ? wide(12, 1) + wide(32, 2) : small(12, 0) + wide(32, 2);
+  return box;
+}
+/** With the vote, the wheel and the points a round takes about four minutes. In steps of five, because nobody can say it better. */
+const minutes = (rounds: number): number => Math.max(5, Math.round((rounds * 4) / 5) * 5);
+/** A party as a picture: one tile for every round, and the last one is gold because it counts double. */
+function course({ rounds }: { rounds: number }): SVGSVGElement {
+  const box = document.createElementNS("http://www.w3.org/2000/svg", "svg"), rows = Math.max(1, Math.round(Math.sqrt(rounds / 2.6))), cols = Math.ceil(rounds / rows), step = Math.min(24, 96 / cols), size = step * 0.86, high = rows * step + 4;
+  box.setAttribute("viewBox", `0 0 100 ${high}`);
+  box.innerHTML = Array.from({ length: rounds }, (_, i) => {
+    const row = Math.floor(i / cols), many = Math.min(cols, rounds - row * cols), last = i === rounds - 1, x = 50 + (i % cols - many / 2) * step + (step - size) / 2, y = high / 2 + (row - rows / 2) * step + (step - size) / 2;
+    return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${size * 0.2}" fill="${last ? "#ffd23f" : COLORS[(i * 3) % 8]}" stroke="#1b1240" stroke-width="${size * 0.09}"/>${last ? `<path transform="translate(${x + size / 2} ${y + size / 2}) scale(${size / 30})" d="M0-11l3.300 6.900 7.500 1-5.500 5.200 1.400 7.500L0 6l-6.700 3.600 1.400-7.500-5.500-5.200 7.500-1z" fill="#fff" stroke="#1b1240" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>` : ""}`;
+  }).join("");
   return box;
 }
 // Bigger buttons for fingers.
@@ -89,11 +101,12 @@ const title = (words: string, ...rest: (Node | string)[]) => el("h1", {}, words,
 /** With its own picture a sign on top of it is not needed. */
 function picture(game: string): HTMLElement { const src = roundImage(game), own = src !== GAMES[game.split("/")[0]]?.image; return el("div", { className: `picture${own ? " own" : ""}` }, el("img", { src, alt: "" }), gameIcon(game)); }
 function option(game: string, i: number): HTMLElement {
-  const detail = details(game);
-  return el("button", { className: "option", disabled: !mine(), onclick: () => vote(i) },
+  const detail = details(game), card = el("button", { className: "option", disabled: !mine(), onclick: () => vote(i) },
     picture(game), el("b", {}, gameName(game)), el("span", { className: "about" }, gameAbout(game)),
     ...(detail ? [el("span", { className: "detail" }, detail)] : []),
     el("div", { className: "voters" }), el("strong", { className: "tickets" }));
+  card.style.setProperty("--letters", String(gameName(game).length));
+  return card;
 }
 
 /** Keep each tap target in place while other votes arrive. */
@@ -110,7 +123,8 @@ function ballot(cards: HTMLElement, fresh: boolean): void {
     setText(count, String(voters.length));
     if (faces.dataset.ids === voters.join(",")) continue;
     faces.dataset.ids = voters.join(",");
-    faces.replaceChildren(...voters.slice(0, 5).map(mug), ...(voters.length > 5 ? [el("b", {}, `+${voters.length - 5}`)] : []));
+    // Everybody who voted is there. The heads get smaller when there are many.
+    faces.style.setProperty("--n", String(voters.length)); faces.replaceChildren(...voters.map(mug));
   }
 }
 let spin: ((progress: number) => void) | null = null;
@@ -345,7 +359,7 @@ function frame(at: number): void {
   const box = $("floor").getBoundingClientRect();
   if (menu?.visible && lobby) return stage.draw(dt, [], { left: 0, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 });
   // Next to a law to choose there may be no room for anybody. Then they wait below the screen.
-  const full = !lobby && box.height < (seen?.round === 1 && part !== "points" ? 82 : 110);
+  const least = box.width < box.height * 3 && actors.length > 6 ? 190 : seen?.round === 1 && part !== "points" ? 82 : 110, full = !lobby && box.height < least;
   stage.draw(dt, actors, full ? { left: 0, top: innerHeight * 1.3, width: innerWidth, height: innerHeight * 0.5 } : box.height ? box : { left: 0, top: innerHeight * 0.4, width: innerWidth, height: innerHeight * 0.5 });
   $("labels").hidden = full;
   tag(actors);

@@ -170,7 +170,7 @@ function showChoices(may: boolean): void {
   }
 }
 const hud = new BreachHud(() => { menu.open = true; }, choose);
-const menuOptions: MenuOptions = { game: "breach", store, points: "knockouts", classes: "Clan member", map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note])], help: () => help.toggle(true) };
+const menuOptions: MenuOptions = { game: "breach", store, points: "knockouts", minutes: (m: Content["modes"][string]) => (m.prepare + m.fight + m.collapse / 2) * (3 * m.winsNeeded - 1) / 120, classes: "Clan member", map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note])], help: () => help.toggle(true) };
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, menuOptions);
 // In place of the character of the other games.
 const portrait = el("canvas", { className: "portrait" });

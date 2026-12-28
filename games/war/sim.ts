@@ -614,7 +614,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       if (this.story.acts.length < act) this.story.acts.push(this.fought);
       if (this.fought >= this.story.crowns.length * STEP) this.story.crowns.push(f.state.crowns.map(r1));
       f.tick(dt); this.fought += dt;
-      for (let i = 0; i < f.state.sides; i++) if (this.idle(i)) { const n = f.state.moves.length; command(f, i, this.rng, dt, 0.35); if (f.state.moves.length > n) { const m = f.state.moves.at(-1)!; this.emit({ k: "send", side: i, from: m.from, to: m.to }); } }
+      for (let i = 0; i < f.state.sides; i++) if (this.idle(i)) { const n = f.state.moves.length; command(f, i, this.rng, dt, 0.35); if (f.state.moves.length > n) { const m = f.state.moves.at(-1)!; this.emit({ k: "send", side: i, from: m.from, to: m.to }); for (const id of this.war!.state.sides[i].people) if (this.isBot(id)) count(this.story, id, "sent"); } }
     }
     this.shown -= dt;
     if (this.shown <= 0) this.show();
@@ -639,7 +639,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const s = this.front!.state;
     this.state.front = JSON.stringify({
       act: s.act, acts: s.acts, left: r1(s.left), phase: s.phase, winner: s.winner, crowns: s.crowns.map(r1), pause: r1(Math.max(0, this.pause)),
-      tiebreak: this.front!.tiebreak(),
+      tiebreak: this.front!.tiebreak(), swept: s.swept, grip: s.grip && { side: s.grip.side, left: r1(s.grip.left) },
       moves: s.moves.map((m) => ({ ...m, at: Math.round(m.at * 1000) / 1000, army: small(m.army) })),
       nodes: s.nodes.map((n) => ({ ...n, ready: 0, armies: Object.fromEntries(Object.entries(n.armies).filter(([, a]) => sizeOf(a) > 0).map(([i, a]) => [i, mapArmy(a)])) })),
     } as Front);

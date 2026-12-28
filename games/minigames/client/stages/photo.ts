@@ -38,6 +38,7 @@ const POSED = 3, FROZEN = 0.45;
 export class PhotoStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["indoor", { look: { key: "#fff1dc", power: 3, from: [-0.42, 0.72, 0.72], sky: "#cfc4ff", ground: "#d08a5a", fill: 1.35, haze: "#3a2a52", hazeFrom: 50, hazeTo: 95, edgePower: 1.2 } }];
+  override readonly together = false;
   private board!: Board; private lamps!: Lamps; private trash: { dispose(): void }[] = [];
   private corners = new THREE.Group(); private dim: THREE.Mesh[] = []; private glow!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private spot!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private man = new THREE.Group(); private arm = new THREE.Group(); private bulb!: THREE.Mesh; private boxes: THREE.MeshBasicMaterial[] = [];
@@ -386,7 +387,7 @@ export class PhotoStage extends Stage {
     return true;
   }
   override buttons(p: Player): [string, string] { return this.k.state().clock < 0 || p.ghost ? ["", ""] : ["Jump", "Push"]; }
-  override how(): [string, string] { return ["Jump. Also onto heads", "Push somebody"]; }
+  override how(): [string, string] { return ["Jump, also onto heads", "Push somebody"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / this.k.content().photo.main.pause : 1; }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override plate(p: Player): string {

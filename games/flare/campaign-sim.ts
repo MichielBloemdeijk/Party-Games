@@ -46,7 +46,7 @@ export interface Seen {
 /** What only you get to see. */
 export interface Mine { goal: Goal | ""; reached: boolean }
 /** The finale in short, to send it often. */
-export interface Front { act: number; acts: number; left: number; phase: string; winner: number; crowns: number[]; moves: FinaleState["moves"]; nodes: FinaleState["nodes"]; tiles: number[]; pause: number }
+export interface Front { act: number; acts: number; left: number; phase: string; winner: number; crowns: number[]; moves: FinaleState["moves"]; nodes: FinaleState["nodes"]; tiles: number[]; pause: number; swept?: true; grip?: FinaleState["grip"] }
 export type CampaignOrder =
   | { k: "learn"; idea: Idea } | { k: "raise"; at: number } | { k: "trade"; from: Kind; to: Kind; n: number } | { k: "goal"; goal: Goal }
   | { k: "offer"; to: number; give?: [Kind, number] | null; want?: [Kind, number] | null; pact?: boolean } | { k: "answer"; id: number; yes: boolean } | { k: "break"; with: number }
@@ -509,7 +509,7 @@ export class CampaignSim extends FlareSim {
     this.shown = 0.2; this.unkept = true;
     const s = this.front!.state, small = (a: Record<string, number>) => Object.fromEntries(UNIT_IDS.map((u) => [u, r1(a[u])])) as Record<Unit, number>;
     this.state.front = JSON.stringify({
-      act: s.act, acts: s.acts, left: r1(s.left), phase: s.phase, winner: s.winner, crowns: s.crowns.map(r1), pause: r1(Math.max(0, this.pause)), tiles: this.tiles,
+      act: s.act, acts: s.acts, left: r1(s.left), phase: s.phase, winner: s.winner, crowns: s.crowns.map(r1), pause: r1(Math.max(0, this.pause)), tiles: this.tiles, swept: s.swept, grip: s.grip && { side: s.grip.side, left: r1(s.grip.left) },
       moves: s.moves.map((m) => ({ ...m, at: Math.round(m.at * 1000) / 1000, army: small(m.army) })),
       nodes: s.nodes.map((n) => ({ ...n, x: r1(n.x), y: r1(n.y), ready: 0, armies: Object.fromEntries(Object.entries(n.armies).filter(([, a]) => sizeOf(a) > 0).map(([i, a]) => [i, small(a)])) })),
     } satisfies Front);

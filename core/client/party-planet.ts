@@ -11,11 +11,13 @@ import { Studio } from "./studio.ts";
 import { surface } from "./surface.ts";
 
 /** The places on the planet, in the order in which you meet them when it turns. */
-export const PLACES = ["sign", "party", "war", "arcade", "mirror", "lobby"] as const;
+export const PLACES = ["sign", "party", "war", "arcade", "ship", "lobby", "mirror"] as const;
 export type Place = (typeof PLACES)[number];
 /** Radius of the planet, how far a flat place reaches, and where the hill below it has become the planet again. */
 export const ROUND = 16, FLAT = 5.4, SLOPE = 7.6;
-const STEP = (Math.PI * 2) / PLACES.length;
+/** Which side of the planet a place is on. The ship and the lobby are never on the same planet, so they share one. */
+const SIDE: Record<Place, number> = { sign: 0, party: 1, war: 2, arcade: 3, ship: 4, lobby: 4, mirror: 5 }, SIDES = 6;
+const STEP = (Math.PI * 2) / SIDES;
 /** Beats per minute of everything that moves to music. */
 export const BPM = 112;
 
@@ -99,7 +101,7 @@ export class PartyPlanet {
   private goal = 0;
   private space: Space;
   private balls: Planet[] = [];
-  private sides: Grove[][] = PLACES.map(() => []);
+  private sides: Grove[][] = Array.from({ length: SIDES }, () => []);
   private viewArea = new THREE.Frustum(); private shadeArea = new THREE.Frustum(); private clip = new THREE.Matrix4();
   private size = "";
   private skip = 0;
@@ -124,19 +126,19 @@ export class PartyPlanet {
     for (let i = 0; i < LAMPS; i++) this.lights.add({ x: 0, y: -50, z: 0, color: "#000", size: 0, pool: 0 });
     this.scene.add(this.lights.obj);
     this.land(places); this.nature(places);
-    for (const p of places) { const i = PLACES.indexOf(p), root = new THREE.Group(), at = -i * STEP; root.position.set(Math.sin(-at) * ROUND, Math.cos(at) * ROUND, 0); root.rotation.z = at; this.globe.add(root); this.sites[p] = { root, tick: () => {}, lamps: [] }; }
-    this.goal = this.turn = PLACES.indexOf(start) * STEP;
+    for (const p of places) { const i = SIDE[p], root = new THREE.Group(), at = -i * STEP; root.position.set(Math.sin(-at) * ROUND, Math.cos(at) * ROUND, 0); root.rotation.z = at; this.globe.add(root); this.sites[p] = { root, tick: () => {}, lamps: [] }; }
+    this.goal = this.turn = SIDE[start] * STEP;
     this.globe.rotation.z = this.turn;
   }
   /** How far the planet has rolled when a place is on top. */
-  static angle(p: Place): number { return PLACES.indexOf(p) * STEP; }
+  static angle(p: Place): number { return SIDE[p] * STEP; }
   /** The middle of a place, where its things go. */
   site(p: Place): Site { return this.sites[p]!; }
 
   // ---------------------------------------------------------------- the planet itself
   private land(places: readonly Place[]): void {
     const fine = software ? 64 : 200, g = new THREE.SphereGeometry(1, fine, Math.round(fine * 0.6)), v = g.attributes.position, n = new THREE.Vector3(), rgb = new Float32Array(v.count * 3), c = new THREE.Color();
-    const low = new THREE.Color("#177f78"), high = new THREE.Color("#5cba58"), path = new THREE.Color("#f3cf8e"), ups = places.filter((p) => p !== "sign").map((p) => { const a = PLACES.indexOf(p) * STEP; return new THREE.Vector3(Math.sin(a), Math.cos(a), 0); });
+    const low = new THREE.Color("#177f78"), high = new THREE.Color("#5cba58"), path = new THREE.Color("#f3cf8e"), ups = places.filter((p) => p !== "sign").map((p) => { const a = SIDE[p] * STEP; return new THREE.Vector3(Math.sin(a), Math.cos(a), 0); });
     for (let i = 0; i < v.count; i++) {
       n.fromBufferAttribute(v, i).normalize();
       const hills = hilly(n);
@@ -163,15 +165,15 @@ export class PartyPlanet {
   /** Everything that grows between the places. It never stands in front of the camera. */
   private nature(places: readonly Place[]): void {
     const rnd = dice(7), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), q = new THREE.Quaternion(), spin = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3();
-    const spots = places.map((p) => PLACES.indexOf(p) * STEP);
+    const spots = places.map((p) => SIDE[p] * STEP);
     const sow = (shape: THREE.BufferGeometry, count: number, size: [number, number], ok: (z: number, near: number) => boolean, shadow: boolean, tints?: string[], y = 0) => {
-      const look = calm(surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.3, rough: 0.7 })), parts: Plant[][] = Array.from({ length: PLACES.length }, () => []); let k = 0;
+      const look = calm(surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.3, rough: 0.7 })), parts: Plant[][] = Array.from({ length: SIDES }, () => []); let k = 0;
       for (let i = 0; i < count * 30 && k < count; i++) {
         const a = rnd() * Math.PI * 2, z = (rnd() * 2 - 1) * 14.5; n.set(Math.sin(a), Math.cos(a), 0).multiplyScalar(Math.sqrt(ROUND * ROUND - z * z)).setZ(z);
         let near = 99; for (const at of spots) near = Math.min(near, Math.hypot(Math.atan2(Math.sin(a - at), Math.cos(a - at)) * Math.hypot(n.x, n.y), z));
         const way = Math.abs(z - LANE); if (near < FLAT + 0.9 || way < 1.8 || !ok(z, near)) continue;
         const r = ROUND - 0.12 + y; n.setLength(r); q.setFromUnitVectors(up, s.copy(n).normalize()); spin.setFromAxisAngle(up, rnd() * 6.3);
-        const w = size[0] + (size[1] - size[0]) * rnd(); m.compose(n, q.clone().multiply(spin), s.set(w, w * (0.85 + 0.3 * rnd()), w)); parts[(Math.round(a / STEP) + PLACES.length) % PLACES.length].push({ m: m.clone(), c: new THREE.Color(tints?.[Math.floor(rnd() * tints.length)] ?? "#ffffff") }); k++;
+        const w = size[0] + (size[1] - size[0]) * rnd(); m.compose(n, q.clone().multiply(spin), s.set(w, w * (0.85 + 0.3 * rnd()), w)); parts[(Math.round(a / STEP) + SIDES) % SIDES].push({ m: m.clone(), c: new THREE.Color(tints?.[Math.floor(rnd() * tints.length)] ?? "#ffffff") }); k++;
       }
       // One mesh for every side of the planet, so that what is below the horizon costs nothing.
       parts.forEach((part, i) => {
@@ -215,21 +217,21 @@ export class PartyPlanet {
   footing(x: number, z: number): number {
     const n = TMP.set(x, ROUND, z).normalize().applyAxisAngle(AXIS, -this.turn); let r = ROUND + hilly(n) * 0.45, up = 0;
     for (const p of PLACES) {
-      if (!this.sites[p] || p === "sign") continue; const a = PLACES.indexOf(p) * STEP, off = Math.acos(Math.min(1, n.x * Math.sin(a) + n.y * Math.cos(a))), d = off * ROUND; if (d > SLOPE) continue;
+      if (!this.sites[p] || p === "sign") continue; const a = SIDE[p] * STEP, off = Math.acos(Math.min(1, n.x * Math.sin(a) + n.y * Math.cos(a))), d = off * ROUND; if (d > SLOPE) continue;
       r = THREE.MathUtils.lerp(ROUND / Math.cos(off), r, THREE.MathUtils.smoothstep(d, FLAT, SLOPE)); up = 0.28 * (1 - THREE.MathUtils.smoothstep(d, 4.2, 4.6));
     }
     return Math.sqrt(Math.max(0, r * r - x * x - z * z)) - ROUND + up;
   }
   /** Goes to another place, over the shorter side. Returns which way: 1 is to the right. */
   go(place: Place, jump = false): number {
-    const want = PLACES.indexOf(place) * STEP, d = Math.atan2(Math.sin(want - this.goal), Math.cos(want - this.goal));
+    const want = SIDE[place] * STEP, d = Math.atan2(Math.sin(want - this.goal), Math.cos(want - this.goal));
     this.place = place; this.goal += d;
     if (jump) { this.turn = this.goal; this.speed = 0; }
     return Math.sign(d);
   }
   /** How far it still has to roll, and how far a place is from the top. In radians. */
   get left(): number { return Math.abs(this.goal - this.turn); }
-  off(p: Place): number { const a = this.turn - PLACES.indexOf(p) * STEP; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }
+  off(p: Place): number { const a = this.turn - SIDE[p] * STEP; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }
   get moving(): boolean { return Math.abs(this.goal - this.turn) > 0.06; }
   /** Cuts to the shot at once. */
   cut(): void { this.view.from.set(...this.shot.from); this.view.to.set(...this.shot.to); this.view.fov = this.shot.fov; }
@@ -246,7 +248,7 @@ export class PartyPlanet {
   /** The lamps of the place you are at. They go on when you arrive. */
   private glow(): void {
     let site: Site | undefined, k = 0;
-    for (const p of PLACES) { const s = this.sites[p]; if (!s) continue; const a = this.turn - PLACES.indexOf(p) * STEP, near = 1 - Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 9; if (near > k) { k = near; site = s; } }
+    for (const p of PLACES) { const s = this.sites[p]; if (!s) continue; const a = this.turn - SIDE[p] * STEP, near = 1 - Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) * 9; if (near > k) { k = near; site = s; } }
     const key = `${k.toFixed(2)} ${site?.root.id} ${site?.lamps.length}`; if (key === this.lit) return; this.lit = key;
     for (let i = 0; i < LAMPS; i++) { const l = site?.lamps[i]; this.lights.set(i, l ? { ...l, power: (l.power ?? 1) * Math.min(1, k * 1.4) } : { x: 0, y: -50, z: 0, color: "#000", size: 0, pool: 0 }); }
   }
@@ -261,7 +263,7 @@ export class PartyPlanet {
     this.space.obj.rotation.z = this.turn * 0.12; this.scene.backgroundRotation.set(0, 0, this.turn * 0.12);
     for (const p of PLACES) {
       const s = this.sites[p]; if (!s) continue;
-      const away = Math.abs(Math.atan2(Math.sin(this.turn - PLACES.indexOf(p) * STEP), Math.cos(this.turn - PLACES.indexOf(p) * STEP)));
+      const away = Math.abs(Math.atan2(Math.sin(this.turn - SIDE[p] * STEP), Math.cos(this.turn - SIDE[p] * STEP)));
       s.root.visible = away < 1.35; if (s.root.visible) s.tick(dt, this.time, this.beat);
     }
     this.glow();
