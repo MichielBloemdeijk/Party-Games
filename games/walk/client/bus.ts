@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { software } from "../../../core/client/device.ts";
 import { bevel, puck } from "../../../core/client/surface.ts";
 import { AIR } from "./air.ts";
-import { G, drawn, mat, put, still } from "./shapes.ts";
+import { G, drawn, mat, put, still, uploadPeople } from "./shapes.ts";
 
 const B = G.box, S = G.ball, T = G.tube;
 const POOL = drawn(256, (g, s) => { for (const y of [0.4, 0.6]) { const r = g.createRadialGradient(s * 0.2, s * y, 0, s * 0.35, s * y, s * 0.6); r.addColorStop(0, "#ffffffcc"); r.addColorStop(0.45, "#ffffff44"); r.addColorStop(1, "#ffffff00"); g.save(); g.translate(0, s * y * 0.55); g.scale(1, 0.45); g.fillStyle = r; g.fillRect(0, 0, s, s * 2); g.restore(); } g.globalCompositeOperation = "destination-in"; const e = g.createLinearGradient(0, 0, s, 0); e.addColorStop(0, "#fff0"); e.addColorStop(0.1, "#fff"); e.addColorStop(0.5, "#fffa"); e.addColorStop(1, "#fff0"); g.fillStyle = e; g.fillRect(0, 0, s, s); const v = g.createLinearGradient(0, 0, 0, s); v.addColorStop(0, "#fff0"); v.addColorStop(0.25, "#fff"); v.addColorStop(0.75, "#fff"); v.addColorStop(1, "#fff0"); g.fillStyle = v; g.fillRect(0, 0, s, s); });
@@ -95,6 +95,7 @@ export class Bus {
     const own = painted([[S, "#ffffff", place(0, 0, 0, 0.33, 0.33, 0.3)], [G.plush, "#c8c8c8", place(0, -0.52, -0.06, 0.5, 0.5, 0.34)], [S, "#8f8f8f", place(-0.36, -0.12, 0.2, 0.085, 0.1, 0.05)], [S, "#8f8f8f", place(0.36, -0.12, 0.2, 0.085, 0.1, 0.05)]]);
     const face = painted([[S, "#0b0e1a", place(0, -0.02, 0.13, 0.27, 0.2, 0.17)], [S, "#ffffff", place(-0.1, 0, 0.29, 0.042, 0.075, 0.02)], [S, "#ffffff", place(0.1, 0, 0.29, 0.042, 0.075, 0.02)], [S, "#ff9aa8", place(0, -0.13, 0.275, 0.05, 0.035, 0.03)]]);
     this.folk = new THREE.InstancedMesh(own, new THREE.MeshLambertMaterial({ vertexColors: true, emissive: "#ffffff", emissiveIntensity: 0.02 }), 12); this.faces = new THREE.InstancedMesh(face, new THREE.MeshBasicMaterial({ vertexColors: true }), 12);
+    this.faces.instanceMatrix = this.folk.instanceMatrix;
     this.folk.count = this.faces.count = 0; this.folk.frustumCulled = this.faces.frustumCulled = false; this.body.add(this.folk, this.faces);
     this.obj.traverse((o) => { if (!o.userData.keep) o.castShadow = false; });
   }
@@ -116,7 +117,7 @@ export class Bus {
   /** The people inside, each at a window of their own. */
   passengers(colors: string[]): void {
     const key = colors.join(); if (key === this.who) return; this.who = key; this.colors = colors.slice(0, 12); this.folk.count = this.faces.count = this.colors.length;
-    const c = new THREE.Color(); this.colors.forEach((k, i) => this.folk.setColorAt(i, c.set(k))); if (this.folk.instanceColor) this.folk.instanceColor.needsUpdate = true;
+    const c = new THREE.Color(); this.colors.forEach((k, i) => this.folk.setColorAt(i, c.set(k))); uploadPeople(this.folk.instanceColor, this.folk.count);
   }
   update(m: Mood, dt: number, now: number): void {
     const { speed, angry, close, night } = m, o = this.o, live = angry || m.hunt, h = Math.min(dt, 0.03);
@@ -142,9 +143,9 @@ export class Bus {
     this.colors.forEach((_, i) => {
       // Nose against the glass. Now and then somebody knocks, and when it brakes they all lean.
       const z = i % 2 ? -1 : 1, x = FIRST + 0.02 - Math.floor(i / 2) * SEAT, beat = Math.max(0, Math.sin(now * 1.3 + i * 2.4)), knock = beat > 0.7 ? Math.abs(Math.sin(now * 16)) * 0.035 : 0;
-      o.position.set(x + this.dive * 3, 2.42 + Math.sin(now * 2.2 + i * 1.7) * 0.03 + bump, z * (0.92 + knock)); o.rotation.set(0, (z > 0 ? 0 : Math.PI) + Math.sin(now * 0.7 + i) * 0.22 * (beat > 0.7 ? 0 : 1), Math.sin(now * 1.1 + i * 3) * 0.1); o.updateMatrix(); this.folk.setMatrixAt(i, o.matrix); this.faces.setMatrixAt(i, o.matrix);
+      o.position.set(x + this.dive * 3, 2.42 + Math.sin(now * 2.2 + i * 1.7) * 0.03 + bump, z * (0.92 + knock)); o.rotation.set(0, (z > 0 ? 0 : Math.PI) + Math.sin(now * 0.7 + i) * 0.22 * (beat > 0.7 ? 0 : 1), Math.sin(now * 1.1 + i * 3) * 0.1); o.updateMatrix(); this.folk.setMatrixAt(i, o.matrix);
     });
-    this.folk.instanceMatrix.needsUpdate = this.faces.instanceMatrix.needsUpdate = true; GLASS.uniforms.slide.value += speed * dt * 0.05;
+    uploadPeople(this.folk.instanceMatrix, this.folk.count); GLASS.uniforms.slide.value += speed * dt * 0.05;
     // Full beam flickers twice before it stays on.
     const flash = m.hunt && m.horn < 0.55 ? (Math.sin(m.horn * 34) > 0 ? 1.5 : 0.35) : angry && Math.sin(now * 14) < 0 ? 0.35 : 1, high = 1 + this.full * 0.9; this.light.intensity = (30 + night * 66 + close * 4) * flash * high; this.light.color.set(angry ? "#ffb08a" : "#ffe0a4");
     for (const e of this.eyes) (e.material as THREE.MeshBasicMaterial).color.setRGB(1, 0.92, 0.72).multiplyScalar((1.5 + night * 1.6) * (0.35 + 0.65 * flash) * (1 + this.full * 0.5)); BEAM.uniforms.power.value = (0.05 + AIR.night.value * 0.13 + m.rain * 0.08 + this.full * 0.08) * flash;

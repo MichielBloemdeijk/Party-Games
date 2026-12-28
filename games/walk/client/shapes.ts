@@ -41,6 +41,14 @@ export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Mate
   to.add(mesh);
   return mesh;
 }
+/** People are packed from the first slot. Send only the filled part, replacing any range waiting for a draw. */
+export function uploadPeople(attribute: THREE.InstancedBufferAttribute | null, count: number): void {
+  if (!attribute || !count) return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 /** All plain colours of still things in one material: the colour is in the points. */
 const PAINTED = patch(solid({ color: "#ffffff", vertexColors: true, roughness: 0.72 }), { key: "painted", uniforms: { noise: noiseUniform }, head: `${WORLD} uniform sampler2D noise;`, vertex: WORLD_AT,
   // Never quite flat: a bit of dirt, and darker where it stands on the ground.
