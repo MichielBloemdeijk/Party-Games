@@ -100,6 +100,7 @@ export class DerbyView {
   constructor(needs: Needs) {
     this.n = needs;
     this.scene.environment = needs.view.scene.environment;
+    this.guards.renderOrder = 1;
     this.under.frustumCulled = this.guards.frustumCulled = false; this.scene.add(this.under, this.guards);
     this.scene.environmentIntensity = 0.5;
     const sun = new THREE.DirectionalLight("#ffeccc", software ? 2.1 : 2.7);
@@ -247,7 +248,7 @@ export class DerbyView {
     for (const [id, f] of this.flyers) if (!state.pilots.has(id)) { this.drop(f); this.flyers.delete(id); this.dots.get(id)?.remove(); this.dots.delete(id); }
     for (const [id, p] of state.pilots) {
       const whole = this.shipOf(id), who = state.players.get(id);
-      if (!whole || !who) continue;
+      if (!whole || !who || !whole.rooms.size) continue;
       let f = this.flyers.get(id);
       const look = `${who.skin}${this.color(id)}`;
       if (f && f.look !== look) { this.drop(f); this.flyers.delete(id); f = undefined; }
@@ -312,7 +313,7 @@ export class DerbyView {
       const boost = (p.on & ON.boost) !== 0;
       if (boost && !p.pest && state.derby === "scrap" && state.phase === "playing" && content.scrap.main.guard > 0) {
         const o = this.spot;
-        o.position.set(f.x, 0, f.y); o.rotation.y = f.a; o.scale.setScalar(f.reach + 1);
+        o.position.set(f.x, -2, f.y); o.rotation.y = f.a; o.scale.setScalar(f.reach + 1.5);
         o.updateMatrix(); this.guards.setMatrixAt(this.guards.count++, o.matrix);
       }
       f.flame.visible = p.burn && (!p.done || p.pest) && !over && !f.lift;
@@ -486,6 +487,10 @@ export class DerbyView {
     const radius = Math.max(26, Math.abs(this.toScreen(f.x + f.reach, 0, f.y).x - a.x));
     this.home.hidden = false;
     this.home.classList.toggle("nose", !c);
+    // Keep the launch tag on the other side when the arrow points up.
+    if (!f.plate.hidden && b.y < a.y && Math.abs(b.x - a.x) < a.y - b.y) {
+      f.plate.style.transform = `translate(${a.x}px, ${a.y + radius + 16}px) translate(-50%, -50%)`;
+    }
     this.home.style.transform = `translate(${a.x}px, ${a.y}px) rotate(${Math.atan2(b.y - a.y, b.x - a.x)}rad) translateX(${radius + 4}px)`;
   }
 
