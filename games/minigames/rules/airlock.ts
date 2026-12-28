@@ -5,12 +5,13 @@ import { Mini, type Moves } from "./mini.ts";
 
 // The door is on the side of -y. state.beat = CLOSED, WARNING or OPEN, state.clock = seconds left of that.
 // Player: tag = what you hold on to (nothing, a BAR, SOMEBODY), hold = which one, meter = how much grip is left, 0..1, dashCd = seconds until the next kick.
-// Thing "bar": owner = who holds it.
+// Thing "bar": owner = who holds it. n = FOLDING when it sinks into the floor, RISING when the last one comes up. Nobody can hold those.
 // With one bar left it is the finale: that door stays open until one person hangs there.
-// Thing "junk": flies from the back to the door and hits who hangs there. v = seconds before it comes, n = what it is, DUCK is the big one.
+// Thing "junk": flies from the back to the door. It bounces off people and bars, and the big one takes people along on its belly.
+// v = seconds before it comes, n = what it is, DUCK is the big one, owner = SHUT when the door closed: then it is harmless, and gone after v seconds.
 export const BAR = 1, SOMEBODY = 2;
 export const CLOSED = 0, WARNING = 1, OPEN = 2;
-export const DUCK = 9;
+export const DUCK = 9, FOLDING = 1, RISING = 2, SHUT = "shut";
 /** The room is wider than it is deep. */
 export const DEEP = 0.86;
 /** How far from the bar you hang in the wind, and how far behind whoever you hold, as many times as you are wide. One body fits in between. */
@@ -49,7 +50,8 @@ export const airlockMoves: Moves = {
 /** The door opens, again and again, and there are fewer bars every time. Swing out of the way of what flies past. */
 export class Airlock extends Mini {
   private get A() { return this.sim.content.airlock.main; }
-  get limit() { return this.A.time; }
+  /** The screen asks this without a round, and then it gets the start of the finale: that is what the clock counts down to. */
+  get limit() { return "up" in this.sim ? this.A.time : this.A.finaleAt; }
   private bars = new Map<string, Thing>();
   private wave = 0;
   /** The last bar: nobody has a second chance here. */
@@ -65,6 +67,10 @@ export class Airlock extends Mini {
   private since = 0;
   private swing = new Map<string, number>();
   private last = new Map<string, { by: string; at: number }>();
+  /** How fast each thing flies to a side, who it touched when, and who the duck takes along: since when, and how far off its middle. */
+  private side = new Map<Thing, number>(); private touched = new Map<string, number>(); private riding = new Map<string, { t: Thing; at: number; off: number }>();
+  /** Seconds until the last bar is up, and the bars that sink away meanwhile. */
+  private rising = 0; private folding: Thing[] = [];
 
   begin(): void {
     const S = this.sim, n = S.all().length;
@@ -167,9 +173,17 @@ export class Airlock extends Mini {
     list.sort((a, b) => Math.hypot(a[1].x, a[1].y) - Math.hypot(b[1].x, b[1].y));
     for (const [, p] of S.up()) { this.free(p); p.meter = 1; }
     for (const [id, p] of S.left()) { this.saved.set(id, p.lives - 1); p.lives = 1; }
-    for (const [k, t] of list.slice(1)) { this.bars.delete(k); S.do("snap", "", t.x, t.y); S.remove(t); }
-    const t = list[0]?.[1]; if (t) { t.x = 0; t.y = this.s.r * DEEP * 0.3; }
-    S.do("last", "", 0, t?.y ?? 0);
+    // All of them fold into the floor. Then one comes up in the light, and until then nobody can hold anything.
+    for (const [, t] of list) { t.n = FOLDING; t.owner = ""; this.folding.push(t); }
+    this.bars.clear(); this.rising = this.A.lastRise;
+    for (const [, t] of [...this.kind("junk")]) S.remove(t);
+    this.folding.push(S.add("bar", { x: 0, y: this.s.r * DEEP * 0.3, r: 0.2, n: RISING }));
+    S.do("last", "", 0, this.s.r * DEEP * 0.3);
+  }
+  private rise(dt: number): void {
+    if (this.rising <= 0 || (this.rising -= dt) > 0) return;
+    for (const t of this.folding) if (t.n === FOLDING) this.sim.remove(t); else { t.n = 0; for (const [k, v] of this.s.things) if (v === t) this.bars.set(k, t); this.sim.do("clang", "", t.x, t.y); }
+    this.folding = [];
   }
 
   /** Something comes loose at the back. Mostly right behind somebody. */
@@ -184,18 +198,44 @@ export class Airlock extends Mini {
     const S = this.sim, A = this.A, out = -this.s.r * DEEP;
     for (const t of [...this.kind("junk")].map(([, t]) => t)) {
       if ((t.v -= dt) > 0) continue;
+      if (t.owner === SHUT) { S.remove(t); this.side.delete(t); continue; }
+      const big = t.n === DUCK, most = big ? A.duckSpeed : A.junkSpeed, X = this.s.r - t.r;
       // Faster and faster, like everything that falls.
-      t.a = Math.min(A.junkSpeed, (t.a || 3) + A.junkSpeed * 1.4 * dt); t.y -= t.a * dt;
-      if (t.y < out - 9) { S.remove(t); continue; }
-      for (const [id, p] of S.up()) {
-        if (p.shield > 0 || p.stun > 0 || Math.hypot(p.x - t.x, p.y - t.y) > t.r + S.radius * 0.8) continue;
-        this.free(p); p.stun = A.junkStun; p.meter = Math.max(0.15, p.meter - A.junkCost);
-        S.shove(p, (p.x - t.x) * 0.8 || 0.01, -0.8, A.junkPush);
-        S.do("bonk", id, p.x, p.y, Math.atan2(-0.8, p.x - t.x), t.n);
-        S.emit({ k: "hit", id, x: p.x, y: p.y, a: -Math.PI / 2, power: 2 });
+      t.a = Math.min(most, (t.a || 3) + most * 1.4 * dt); t.y -= t.a * dt;
+      let side = this.side.get(t) ?? 0; t.x += side * dt;
+      if (t.y > out && Math.abs(t.x) > X) { t.x = Math.sign(t.x) * X; side *= -0.7; }
+      if (t.y < out - 9) { S.remove(t); this.side.delete(t); continue; }
+      // A bar does not move, so whatever hits it goes around.
+      for (const b of this.bars.values()) {
+        const dx = t.x - b.x, dy = t.y - b.y, d = Math.hypot(dx, dy);
+        if (d > t.r * (big ? 0.75 : 1) + b.r || dy < 0) continue;
+        const way = Math.sign(dx || side || 1); side = way * (big ? 2.4 : A.junkSide); t.x += way * (t.r + b.r - Math.min(t.r, Math.abs(dx))) * 0.25; t.a *= big ? 0.6 : 0.35;
+        const k = `${b.x}|${t.r}`; if (this.s.timer - (this.touched.get(k) ?? -9) > 0.25) S.do("clank", "", b.x, b.y, Math.atan2(dy, dx), t.n); this.touched.set(k, this.s.timer);
       }
+      for (const [id, p] of S.up()) {
+        if (p.shield > 0 || this.riding.has(id) || Math.hypot(p.x - t.x, p.y - t.y) > t.r + S.radius * 0.8 || this.s.timer - (this.touched.get(id) ?? -9) < 0.5) continue;
+        this.touched.set(id, this.s.timer); const way = Math.sign(p.x - t.x || side || 1), loose = !p.tag;
+        S.do("bonk", id, p.x, p.y, Math.atan2(-0.8, way), t.n);
+        S.emit({ k: "hit", id, x: p.x, y: p.y, a: -Math.PI / 2, power: big ? 2.4 : 1.4 });
+        if (big) { this.pass(id, p); p.meter = Math.max(0.2, p.meter - A.junkCost); p.stun = 0.2; this.riding.set(id, { t, at: 0, off: Math.max(-0.7, Math.min(0.7, p.x - t.x)) }); continue; }
+        // The rest bounces off, and costs grip. You only let go when there is not enough left.
+        side = -way * A.junkSide; t.a *= 0.45; this.swing.set(id, way * 1.6);
+        p.meter = Math.max(0, p.meter - A.junkCost);
+        if (loose) { p.stun = A.junkStun; S.shove(p, way, -0.5, A.junkPush); }
+      }
+      this.side.set(t, side);
+    }
+    // On the belly of the duck: steer to a side to slip off.
+    for (const [id, r] of this.riding) {
+      const p = this.s.players.get(id); r.at += dt;
+      if (!p?.alive || !this.side.has(r.t) || r.t.owner || r.at > A.ride) { this.riding.delete(id); if (p?.alive) p.stun = 0; continue; }
+      if (r.at > 0.1) r.off += (this.swing.get(id) ?? 0) * 9 * dt;
+      p.x = r.t.x + r.off; p.y = r.t.y - r.t.r * 0.75; p.vx = p.vy = p.mx = p.my = 0; p.stun = 0.1; p.aim = -Math.PI / 2;
+      if (Math.abs(r.off) > r.t.r + 0.1) { this.riding.delete(id); p.stun = 0; this.touched.set(id, this.s.timer); S.shove(p, Math.sign(r.off), 0.9, 7); S.do("offduck", id, p.x, p.y); }
     }
   }
+  /** The door is shut: nothing that still flies can hurt anybody. The screen lets it fall, or shoot out just in time. */
+  private calm(): void { for (const [, t] of this.kind("junk")) { t.owner = SHUT; t.v = 2.6; } this.riding.clear(); }
 
   step(dt: number): void {
     const S = this.sim, A = this.A, s = this.s;
@@ -204,7 +244,7 @@ export class Airlock extends Mini {
       if (s.beat === CLOSED) { s.beat = WARNING; s.clock = A.warning; S.do("warn", "", 0, 0); }
       else if (s.beat === WARNING) { s.beat = OPEN; s.clock = this.finale ? LAST : this.wave ? A.open + Math.min(3, this.wave * 0.4) : A.open * 0.75; this.wave++; this.next = this.finale ? 2 : this.wave > 1 ? 0.3 : 9; this.since = 0; this.bigOne = this.wave % 2 === 1; S.do("open", "", 0, 0, 0, this.wave); }
       else {
-        s.beat = CLOSED; s.clock = Math.max(2, A.calm - this.wave * 0.25); S.do("close", "", 0, 0);
+        s.beat = CLOSED; s.clock = Math.max(2, A.calm - this.wave * 0.25); S.do("close", "", 0, 0); this.calm();
         if (this.ripe()) this.lastBar();
         else {
           // Fewer bars than people, and fewer and fewer.
@@ -218,7 +258,7 @@ export class Airlock extends Mini {
     const windy = s.beat === OPEN, all = S.up();
     this.since += dt;
     if (windy && s.clock > 0.9 && (this.next -= dt) <= 0) { this.next = Math.max(0.35, A.junkEvery - this.wave * 0.15) * (0.7 + this.rng() * 0.6); this.throw(); }
-    this.junk(dt);
+    this.junk(dt); this.rise(dt);
     for (const [id, p] of all) {
       if (!p.alive) continue;
       if (p.tag === BAR && !this.bars.has(p.hold)) p.tag = 0;
@@ -261,7 +301,7 @@ export class Airlock extends Mini {
   override over(): boolean {
     if (!super.over()) return false;
     // The round runs on for a moment: with the door shut, nothing can happen to the winner.
-    this.s.beat = CLOSED; this.s.clock = 9;
+    this.s.beat = CLOSED; this.s.clock = 9; this.calm();
     // Whoever is left is pulled back in, because then the door shuts.
     for (const [, p] of this.sim.left()) if (!p.alive) Object.assign(p, { alive: true, x: 0, y: 0, z: 0, vx: 0, vy: 0, mx: 0, my: 0, stun: 0 });
     for (const [, p] of this.sim.up()) { p.y = Math.max(p.y, 3 - this.s.r * DEEP); p.vx = p.vy = p.mx = p.my = p.tag = 0; }
@@ -274,7 +314,8 @@ export class Airlock extends Mini {
     const last = this.bars.size === 1 && s.beat === OPEN;
     const kickable = near[0] && near[0].d < A.kickRange && p.dashCd <= 0;
     // What comes at me, and which side is free?
-    const danger = [...this.kind("junk")].map(([, t]) => t).find((t) => t.y > p.y && t.v < 0.6 && Math.abs(t.x - p.x) < t.r + 0.7);
+    const danger = [...this.kind("junk")].map(([, t]) => t).find((t) => t.owner !== SHUT && t.y > p.y && t.v < 0.6 && Math.abs(t.x - p.x) < t.r + 0.7);
+    if (this.riding.has(id)) { b.mx = (this.riding.get(id)!.off || 1) > 0 ? 1 : -1; if (this.rng() > 0.35 + skill * 0.65) b.mx = 0; b.a = true; return; }
     if (p.tag) {
       // Rest while the door is shut, and shake off whoever hangs on to you.
       b.a = s.beat === OPEN || soon;

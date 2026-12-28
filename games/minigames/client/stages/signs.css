@@ -26,5 +26,5 @@
 .gh-far[hidden] { display: none !important; }
 /* Names only at the start: after that they hide faces. */
 .m1-names .gh-tag:not(.big):not(.mine) span { display: none; }
-.m1-last span { position: absolute; left: 50%; top: calc(100% + 9 * var(--u)); translate: -50% 0; padding: .14em .7em .2em; border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(7 * var(--u)); background: #ffd25a; color: var(--ink); font-size: calc(21 * var(--u)); text-transform: none; animation: m1-how 5.5s forwards; }
+.m1-last span { position: absolute; left: 50%; top: calc(100% + 9 * var(--u)); translate: -50% 0; padding: .14em .7em .2em; border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(7 * var(--u)); background: #ffd25a; color: var(--ink); font: 900 calc(21 * var(--u))/1.2 var(--title); text-transform: none; animation: m1-how 5.5s forwards; }
 @keyframes m1-how { 0%, 12% { opacity: 0; transform: translateY(-40%); } 18%, 92% { opacity: 1; transform: none; } 100% { opacity: 0; } }

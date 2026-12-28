@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
-import { BAR, CLOSED, OPEN, SOMEBODY } from "../rules/airlock.ts";
+import { BAR, CLOSED, DUCK, OPEN, RISING, SHUT, SOMEBODY } from "../rules/airlock.ts";
 import { MINUS, PLUS, ringAt } from "../rules/magnets.ts";
 import { TRADE } from "../rules/swapshot.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
@@ -20,7 +20,7 @@ function round(mode: string, n: number) {
   const run = (seconds: number, cmds: Partial<Command>[] = []) => { for (let t = 0; t < seconds; t += DT) { people.forEach((_, i) => sim.apply(`f${i}`, { ...IDLE, ...cmds[i] }, DT)); sim.tick(DT); } };
   run(0.1);
   for (const p of people) p.shield = 0;
-  return { content, s: sim.state, people, run, events, kind: (k: string) => [...sim.state.things.values()].filter((t) => t.kind === k) as Thing[] };
+  return { sim, content, s: sim.state, people, run, events, kind: (k: string) => [...sim.state.things.values()].filter((t) => t.kind === k) as Thing[] };
 }
 const put = (p: Player, x: number, y: number, more: Partial<Player> = {}) => Object.assign(p, { x, y, vx: 0, vy: 0, mx: 0, my: 0, ...more });
 const speed = (p: Player) => Math.hypot(p.vx, p.vy);
@@ -85,6 +85,24 @@ describe("Airlock", () => {
     expect([a.tag, b.tag]).toEqual([BAR, SOMEBODY]);
     go(s); run(0.5, [{ a: true }, { a: true }]); b.dashCd = 0; run(DT, [{ a: true }, { a: true, b: true }]);
     expect([a.tag, b.tag]).toEqual([SOMEBODY, BAR]);
+  });
+});
+
+describe("Airlock, what flies by", () => {
+  /** Somebody hangs in the wind, and something comes straight at them. */
+  const hit = (n: number) => {
+    const g = round("airlock", 2), { s, people: [a], run, kind } = g, bar = kind("bar")[0]; s.beat = CLOSED; s.clock = 9; put(a, bar.x, bar.y + 0.7); put(g.people[1], 0, 3, { shield: 99 }); run(0.2, [{ a: true }]); s.beat = OPEN; s.clock = 5; run(0.4, [{ a: true }]);
+    const t = g.sim.add("junk", { x: a.x + 0.2, y: a.y + 1.2, r: n === DUCK ? 1.25 : 0.5, n, v: 0 }), grip = a.meter; for (const b of kind("bar")) if (b !== bar) b.x = 99; t.y = Math.min(a.y + t.r + 0.5, bar.y - 0.05); const x = t.x; run(0.2, [{ a: true }]); return { ...g, a, t, grip, x };
+  };
+  it("bounces off to a side, and costs grip", () => { const { a, t, grip, x } = hit(1); expect(a.tag).toBe(BAR); expect(a.meter).toBeLessThan(grip - 0.15); expect(Math.abs(t.x - x)).toBeGreaterThan(0.2); });
+  it("the big one takes you along, until you steer off", () => {
+    const { a, t, run, events } = hit(DUCK); expect(a.tag).toBe(0); expect(Math.hypot(a.x - t.x, a.y - t.y)).toBeLessThan(t.r + 0.8); run(0.6, [{ mx: 1 }]); expect(events.some((e) => e.k === "do" && e.what === "offduck")).toBe(true);
+  });
+  it("is harmless once the door is shut", () => { const { s, a, t, run } = hit(1); s.clock = DT / 2; run(DT); expect(t.owner).toBe(SHUT); put(a, t.x, t.y, { meter: 1 }); run(0.3); expect(a.meter).toBe(1); });
+  it("the last bar comes up out of the floor, and nobody can hold it before that", () => {
+    const { s, people: [a], run, kind, content } = round("airlock", 2), M = content.airlock.main; s.timer = M.finaleAt + 1; s.beat = OPEN; s.clock = DT / 2; run(DT);
+    const bar = kind("bar").find((t) => t.n === RISING)!; put(a, bar.x, bar.y + 0.6); run(0.5, [{ a: true }]); expect(a.tag).toBe(0);
+    put(a, bar.x, bar.y + 0.6); run(M.lastRise, [{ a: true }]); put(a, bar.x, bar.y + 0.6); run(0.1, [{ a: true }]); expect(kind("bar").length).toBe(1); expect(a.tag).toBe(BAR);
   });
 });
 
