@@ -187,6 +187,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.state.old = this.old ? `chapter ${this.old.war.chapter} of ${this.old.war.rules.chapters}` : "";
     this.unkept = true;
     const bots = this.state.botCount;
+    this.helm.clear();
     super.toLobby();
     super.setBots(bots);
   }

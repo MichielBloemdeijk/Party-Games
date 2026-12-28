@@ -5,11 +5,12 @@ import type { Seen } from "../schema.ts";
 const seen = (stage: string, more: object = {}): Seen => ({ stage, homes: true, here: ["ann"], chosen: [], people: { ann: { name: "Ann", color: 0, skin: "", bot: false }, bot: { name: "Bot", color: 1, skin: "", bot: true } }, war: { sides: [{ people: ["ann"] }, { people: ["bot"] }] }, ...more }) as unknown as Seen;
 
 test("people start aboard when a war begins and after each game", () => {
-  expect(startsAboard("", seen("choose"), "ann", -1, false)).toBe(true);
+  expect(startsAboard("lobby", seen("choose"), "ann", -1, false)).toBe(true);
   expect(startsAboard("result", seen("choose"), "ann", -1, false)).toBe(true);
   expect(startsAboard("result", seen("chapter"), "ann", 90, false)).toBe(true);
   expect(startsAboard("choose", seen("choose"), "ann", -1, false)).toBe(false);
 });
+test("somebody who comes in the middle of a turn sees the map first", () => expect(startsAboard("", seen("choose"), "ann", -1, false)).toBe(false));
 test("whoever wants to stay on the map stays there", () => expect(startsAboard("result", seen("choose"), "ann", -1, true)).toBe(false));
 test("the bell brings everybody back", () => {
   expect(mayBoard(seen("choose"), "ann", -1)).toBe(true);

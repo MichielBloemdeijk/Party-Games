@@ -62,12 +62,12 @@ export class Flight {
   /** Before the page decides what is on top. */
   update(dt: number): void {
     const { round, me } = this.w, s = this.w.seen(), clock = this.w.clock(), stage = s?.stage ?? "";
-    if (!s) { this.stage = ""; round.visiting = ""; this.helm.stop(); this.bar.hidden = this.going.hidden = this.stay.hidden = true; return; }
+    if (!s) { this.stage = "lobby"; round.visiting = ""; this.helm.stop(); this.bar.hidden = this.going.hidden = this.stay.hidden = true; return; }
     const may = mayBoard(s, me, clock);
     if (stage !== this.stage) {
       const before = this.stage; this.stage = stage; this.stay.hidden = true;
       // First a moment to see the map: what changed, and who took what.
-      this.before = before; this.due = this.helm.on ? 0 : performance.now() + (before ? 1800 : 900);
+      this.before = before; this.due = this.helm.on ? 0 : performance.now() + (before === "lobby" ? 900 : 1800);
       if (stage === "chapter") this.resume = false;
     }
     // Not while a window asks something, and not when they already do something on the map.
