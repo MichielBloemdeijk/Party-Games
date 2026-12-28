@@ -1,3 +1,4 @@
+import { planThrow } from "./grenades.ts";
 import { BALL_R, eyeOf, floorAt } from "./move.ts";
 import { IDLE, type Command, type Player } from "./schema.ts";
 import { newSenses, sense, turnTo, type Contact, type Senses } from "./senses.ts";
@@ -319,11 +320,15 @@ function act(s: Self): void {
     else if (p.held & 4 && foe?.seen && d > 9 && Math.abs(turnTo(p.aim, Math.atan2(foe.y - p.y, foe.x - p.x))) < 0.15 && chance(2)) c.use = 3;
   }
 
-  // Grenades: at somebody behind cover or standing still, and to start a fight at the right distance.
-  if (!b.throwing && second?.kind === "lob" && p.b.cd <= 0 && now > b.nextThrow && foe && fresh(s, foe, 3) && d > second.blastRadius + 2.5 && d < 19 && !foe.shield) {
-    b.nextThrow = now + 0.5;
-    const still = Math.hypot(foe.vx, foe.vy) < 2.5, want = !foe.seen || foe.onlyHead ? 0.7 : still ? 0.5 : 0.22;
-    if (rng() < want * Math.min(1, B.abilityRate)) b.throwing = lobAt(s, second, foe);
+  // Grenades: at somebody behind cover, standing still or close to others. In plain sight, shooting is mostly better, except while the gun is not ready.
+  if (!b.throwing && second?.kind === "lob" && p.b.cd <= 0 && now > b.nextThrow) {
+    b.nextThrow = now + 0.45 + rng() * 0.2;
+    // An empty corner is no reason to forget who just went around it.
+    const known = [...b.senses.contacts.values()], to = foe?.seen ? foe : known.filter((k) => now - k.at < 3.5).sort((x, y) => y.at - x.at)[0], far = to ? Math.hypot(to.x - p.x, to.y - p.y) : 0;
+    if (to && far > 3 && far < 24 && !to.shield && rng() < B.grenades) {
+      const plan = planThrow(sim, p, second, to, known), least = second.damage * (to.seen && p.a.reload < 0.4 ? S.throwSeen : S.throwHidden), off = () => (rng() - 0.5) * B.aimError * 4;
+      if (plan && (plan.worth > least || (to.hp <= plan.worth && !sim.mode.oneHit))) b.throwing = { a: plan.a + off(), up: plan.up + off(), t: now + 0.9 };
+    }
   }
 
   // A bunker, when there is nothing else to hide behind.
@@ -341,24 +346,6 @@ function act(s: Self): void {
     const from = sim.state.players.get(k.owner), far = Math.hypot(k.x - p.x, k.y - p.y);
     if (from && !sim.sameTeam(p, from) && far < 3 && p.dashCd <= 0) { c.mx = (k.x - p.x) / far; c.my = (k.y - p.y) / far; c.dash = true; }
   }
-}
-
-/** The angle at which something thrown lands on somebody, or null when it cannot get there. */
-function lobAt(s: Self, w: WeaponDef, foe: Contact): Brain["throwing"] {
-  const { sim, p, now, B } = s, eye = eyeOf(p), t = Math.min(1, B.lead), x = foe.x + foe.vx * 0.6 * t, y = foe.y + foe.vy * 0.6 * t, d = Math.hypot(x - eye.x, y - eye.y), a = Math.atan2(y - eye.y, x - eye.x);
-  for (let up = -0.1; up < 1.1; up += 0.06) {
-    const flat = Math.cos(up) * w.speed, vz = Math.sin(up) * w.speed + w.speed * 0.2, time = d / flat, z = eye.z + vz * time - (w.drop * time * time) / 2;
-    if (time > w.fuse + 0.15 || Math.abs(z - (foe.z + 0.5)) > 0.75) continue;
-    // Follow the curve to see whether something is in the way.
-    let ok = true, px = eye.x, py = eye.y, pz = eye.z;
-    for (let k = 1; k <= 6 && ok; k++) {
-      const u = (time * k) / 6.3, nx = eye.x + Math.cos(a) * flat * u, ny = eye.y + Math.sin(a) * flat * u, nz = eye.z + vz * u - (w.drop * u * u) / 2;
-      ok = !castRay(sim.solids(), px, py, pz, nx - px, ny - py, nz - pz, 0.2);
-      px = nx; py = ny; pz = nz;
-    }
-    if (ok) return { a: a + (sim.rng() - 0.5) * B.aimError * 4, up: up + (sim.rng() - 0.5) * B.aimError * 4, t: now + 0.9 };
-  }
-  return null;
 }
 
 // ---------------------------------------------------------------- looking and shooting
@@ -394,8 +381,7 @@ function aim(s: Self, dt: number): void {
   const since = foe ? now - foe.at : 99;
   if (b.throwing) {
     want = b.throwing.a; up = b.throwing.up; speed = B.turnSpeed;
-    if (now > b.throwing.t || !foe) b.throwing = null;
-    else if (Math.abs(turnTo(p.aim, want)) < 0.05 && Math.abs(p.pitch - up) < 0.05) { c.b = true; b.throwing = null; }
+    if (now > b.throwing.t) b.throwing = null;
   } else if (foe && gun && !foe.gone && (foe.seen || since < Math.max(0.35, S.suppress))) {
     // Where the paint and the target will meet, as far as anybody can tell. Paint also has to come from above the drop.
     const d = Math.hypot(foe.x - eye.x, foe.y - eye.y), fly = d / gun.speed, ahead = foe.seen ? (B.tracking + fly) * B.lead : 0.1;
@@ -446,6 +432,9 @@ function aim(s: Self, dt: number): void {
     c.aim = turnTo(0, c.aim + b.turn * step);
     c.pitch = Math.max(-1.5, Math.min(1.5, c.pitch + b.lift * step));
   }
+
+  // Let go of a grenade when the view has arrived, not while it still swings past.
+  if (b.throwing && Math.abs(turnTo(c.aim, want)) < 0.04 && Math.abs(c.pitch - up) < 0.04) { c.b = true; b.throwing = null; }
 
   // Shoot when the crosshair is on them. A bot sees its crosshair, but not where its hand goes next.
   if (shoot && Math.abs(turnTo(p.aim, want)) < size && Math.abs(up - p.pitch) < size * 1.5 && !blocked(s, want, up)) c.a = true;
