@@ -196,7 +196,7 @@ export class SheepStage extends Stage {
     u.mark.visible = scared || (t.n === CALM && me); u.mark.position.x = u.x; u.mark.position.z = u.y;
     if (u.mark.visible) { u.mark.material = scared ? sign("!!", "#ff5a4b") : sign("!", "#ffd23e"); u.mark.scale.setScalar(scared ? 1.5 + Math.sin(this.time * 40) * 0.15 : 0.9); u.mark.position.y = 2.1 + body.position.y; }
     const p = t.target ? this.k.actor(t.target) : undefined;
-    if (!p || t.n === EMPTY) return;
+    if (!p || t.n === EMPTY || this.k.state().phase === "results") return;
     // Where it looks, and on whom. Everybody sees it when a shot comes, and your own is always clear.
     const x = o.position.x + u.x, z = o.position.z + u.y, far = Math.max(1, Math.hypot(p.x - x, p.y - z) - 0.62), c = Math.cos(u.a), s = Math.sin(u.a);
     if (scared) { M.line(x + c * 0.8, z + s * 0.8, x + c * far, z + s * far, "#ff2f26", { width: 0.3, urgent: 0.35 + fear * 0.65 }); M.ring(p.x, p.y, 0.92 - fear * 0.16, "#ff2f26", { width: 0.16, urgent: 1 }); }

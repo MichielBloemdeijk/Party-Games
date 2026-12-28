@@ -22,7 +22,7 @@ export class Party {
 
   constructor(scene: THREE.Object3D) {
     this.blocks = new THREE.InstancedMesh(puck(0.72, 1, 0.05, 28), surface("paint", { color: "#ffffff" }), SPOTS.length); this.blocks.castShadow = this.blocks.receiveShadow = true; this.blocks.visible = false; this.blocks.frustumCulled = false;
-    this.beam = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 u; uniform float k; void main() { float x = abs(u.x - .5) * 2.; gl_FragColor = vec4(vec3(1., .72, .38) * pow(1. - x, 1.6) * pow(1. - u.y, 1.3) * smoothstep(0., .06, u.y) * k, 1.); }" });
+    this.beam = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, uniforms: { k: { value: 0 } }, vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 u; uniform float k; void main() { float x = abs(u.x - .5) * 2.; gl_FragColor = vec4(vec3(1., .72, .38) * pow(max(1. - x, 0.), 1.6) * pow(max(1. - u.y, 0.), 1.3) * smoothstep(0., .06, u.y) * k, 1.); }" });
     // A flat fan of light: narrow at the lamp, wide where it ends.
     const fan = new THREE.BufferGeometry(); fan.setAttribute("position", new THREE.Float32BufferAttribute([-0.12, 0, 0, 0.12, 0, 0, -1.7, 9, 0, 1.7, 9, 0], 3)); fan.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2)); fan.setIndex([0, 1, 2, 1, 3, 2]);
     if (!software) for (let i = 0; i < 4; i++) { const m = new THREE.Mesh(fan, this.beam); m.visible = false; m.frustumCulled = false; m.renderOrder = 4; this.beams.push(m); scene.add(m); }
@@ -70,7 +70,7 @@ export class Party {
     const k = Math.max(0, Math.min(1, (this.t - WAIT * 0.6) / 0.3)), b = this.blocks; b.visible = k > 0; let n = 0;
     for (const [id, f] of this.from) { const [x, z, up] = SPOTS[f.n], h = Math.max(0.01, up * k * (1 + 0.25 * Math.sin(k * Math.PI))); this.o.position.set(at.x + x, h / 2, at.y + z); this.o.scale.set(1, h, 1); this.o.updateMatrix(); b.setMatrixAt(n, this.o.matrix); b.setColorAt(n++, this.c.set(f.n === 0 ? "#ffc53d" : f.n === 1 ? "#dfe5f2" : f.n === 2 ? "#dd9560" : colors(id)).multiplyScalar(f.n > 2 ? 0.75 : 1)); }
     b.count = n; b.instanceMatrix.needsUpdate = true; if (b.instanceColor) b.instanceColor.needsUpdate = true;
-    const lit = Math.max(0, Math.min(1, (this.t - WAIT) / 0.4)); this.beam.uniforms.k.value = lit * 0.2;
+    const lit = Math.max(0, Math.min(1, (this.t - WAIT) / 0.4)); this.beam.uniforms.k.value = lit * 0.45;
     this.beams.forEach((m, i) => { const s = i % 2 ? 1 : -1; m.visible = lit > 0; m.position.set(at.x + s * (3.4 + (i >> 1) * 0.9), 0.1, at.y - 1.4 - (i >> 1) * 2); m.rotation.z = s * (0.42 + Math.sin(this.t * 1.7 + i * 2) * 0.3); });
     if ((this.bang -= dt) < 0) {
       const big = this.t < WAIT + HOP + 0.4; this.bang = big ? 0.5 : 0.85;
