@@ -124,6 +124,14 @@ export function move(t: Thing, o: THREE.Object3D, speed: number, now: number): v
 }
 
 /** A crow in the colour of its player, the small car, or what a fan holds. */
+/** The garden hose of a fan: a coil in the grass, and the end of it over a stick. +x is the road. */
+export function hose(): THREE.Group {
+  const g = new THREE.Group(), c = mat("#3fa35a", { rough: 0.5 }), wood = mat("#6d5040");
+  for (let i = 0; i < 4; i++) put(g, G.ring, c, -0.1 + i * 0.03, 0.05 + i * 0.075, (i % 2) * 0.04, 0.36 - (i % 3) * 0.03);
+  put(g, T, wood, 0.5, 0.55, 0, [0.04, 1.1, 0.04]); const up = new THREE.CatmullRomCurve3([[0.26, 0.3, 0], [0.62, 0.3, 0.14], [0.4, 0.8, 0.1], [0.42, 1.1, 0], [0.66, 1.2, 0]].map((p) => new THREE.Vector3(...p as [number, number, number])));
+  put(g, new THREE.TubeGeometry(up, 16, 0.045, 7), c, 0, 0, 0, 1); put(g, G.cone, mat("#ffcf4a", { rough: 0.4 }), 0.76, 1.24, 0, [0.075, 0.26, 0.075]).rotation.z = Math.PI / 2 - 0.25;
+  return still(g);
+}
 export class Crow {
   readonly obj = new THREE.Group(); private wings: THREE.Group[] = [];
   constructor(color: string) {

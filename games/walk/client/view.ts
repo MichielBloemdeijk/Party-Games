@@ -19,14 +19,14 @@ import { Hero, type HeroPose } from "./hero.ts";
 import { Land } from "./land.ts";
 import type { Path } from "./path.ts";
 import { Beams, Street } from "./night.ts";
-import { Car, Crow, move, thing } from "./props.ts";
+import { Car, Crow, hose, move, thing } from "./props.ts";
 import { release } from "./release.ts";
 import { drawn, paint } from "./shapes.ts";
 import { tone, type ToneName } from "./sounds.ts";
 
 export interface Place { x: number; y: number; z: number; aim: number }
 interface Actor {
-  id: string; key: string; hero: Hero; crow: Crow | null; car: Car | null; form: number;
+  id: string; key: string; hero: Hero; crow: Crow | null; car: Car | null; hose?: THREE.Group; form: number;
   x: number; y: number; z: number; aim: number; speed: number; flash: number;
   /** Since when they lie on the ground, and which way they went. */
   fell: number; way: number; low: number;
@@ -77,6 +77,7 @@ export class View {
   private shot = { id: "", left: 0, big: 0 };
   /** The camera swings low to the side when the driver honks for you, so that you see him come. */
   private swing = 0; private swung = -99; private hunted = false; private won = -1; private puffs = 0; private crowd = 0;
+  private jets: { x: number; y: number; way: number; left: number }[] = [];
   private streaks: THREE.LineSegments; private lines = new Float32Array(26 * 6);
   private state!: WalkState; private content!: Content; private me = "";
   /** Where everybody is on screen, for names and texts. */
@@ -175,7 +176,7 @@ export class View {
     this.beams.done();
     this.drawBus(state, dt, now, wet, first, end); this.street.done();
     this.drawSelf(state, content, self, at, own, steps, now); this.steps.update(P, state, me, self, own, at, W, dt);
-    this.drawRain(wet, state.wind, at, dt); this.drawWind(self, at, state, dt);
+    this.drawRain(wet, state.wind, at, dt); this.drawWind(self, at, state, dt); this.drawJets(P, dt);
     this.fx.update(dt);
     this.moveCamera(state, content, self, at, real, overview, now);
     this.feel.aim(this.camera, 9);
@@ -279,7 +280,7 @@ export class View {
       let at = pos(id, p), role: Role | null = null; const hero = a.hero, o = hero.obj;
       if (best && p.inGame) {
         if (p.place === 1) role = this.finale.winner(this.won, best.x, best.y, door, this.home); else { const i = extra++; if (this.won > CUT) role = this.finale.friend(i, many, this.won, best.x + SLOW * 0.75, best.y, door, this.home); else if (!p.alive) { o.visible = false; if (a.crow) a.crow.obj.visible = false; if (a.car) a.car.obj.visible = false; continue; } }
-        if (role) { if (a.crow) a.crow.obj.visible = false; if (a.car) a.car.obj.visible = false; a.gone = 0; at = { x: role.x, y: role.y, z: 0, aim: role.aim }; if (Math.abs(role.x - a.x) > 3) { a.x = role.x; a.y = role.y; a.aim = role.aim; a.low = a.fell = 0; } }
+        if (role) { if (a.crow) a.crow.obj.visible = false; if (a.car) a.car.obj.visible = false; if (a.hose) a.hose.visible = false; a.gone = 0; at = { x: role.x, y: role.y, z: 0, aim: role.aim }; if (Math.abs(role.x - a.x) > 3) { a.x = role.x; a.y = role.y; a.aim = role.aim; a.low = a.fell = 0; } }
       }
       if (Math.hypot(at.x - a.x, at.y - a.y) > 6) { a.x = at.x; a.y = at.y; }
       const speed = Math.hypot(at.x - a.x, at.y - a.y) / Math.max(dt, 1e-3);
@@ -309,7 +310,8 @@ export class View {
       if (p.inGame && p.alive && Math.abs(at.y) > 3) feet.add(this.v.x, this.v.y, this.v.z, 0.7);
       if (flying) { const c = a.crow!.obj; if (at.x < state.bus + 0.6 && at.x > state.bus - 9.6) this.v.y += 1.1; c.position.copy(this.v); c.rotation.set(0, -heading, 0); c.rotation.x = Math.max(-0.5, Math.min(0.5, p.s * 0.09)); a.crow!.update(now + a.way, near01(p.v / 9)); if (blobs < 32) this.blobs.setMatrixAt(blobs++, this.m.makeScale(0.6, 1, 0.6).setPosition(this.v.x, P.h(at.x) + 0.04, this.v.z)); continue; }
       if (driving) { const c = a.car!.obj; c.position.copy(this.v); c.rotation.set(0, -heading, 0); a.car!.update(now); o.position.y += 0.35; pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; o.visible = false; hero.pose(pose); continue; }
-      if (fan) { o.position.y += Math.max(0, P.land(at.x, at.y)); pose.body = "cheer"; pose.speed = 0; hero.pose(pose); if (blobs < 32) this.blobs.setMatrixAt(blobs++, this.m.makeScale(1, 1, 1).setPosition(o.position.x, o.position.y + 0.04, o.position.z)); continue; }
+      if (fan && !a.hose) { a.hose = hose(); this.scene.add(a.hose); } if (a.hose) a.hose.visible = fan;
+      if (fan) { const s = at.y > 0 ? -1 : 1; P.at(at.x + 0.75, at.y, Math.max(0, P.land(at.x + 0.75, at.y)), a.hose!.position); a.hose!.rotation.y = -P.turn(at.x) - s * Math.PI / 2; o.position.y += Math.max(0, P.land(at.x, at.y)); pose.body = "cheer"; pose.speed = 0; hero.pose(pose); if (blobs < 32) this.blobs.setMatrixAt(blobs++, this.m.makeScale(1, 1, 1).setPosition(o.position.x, o.position.y + 0.04, o.position.z)); continue; }
       if (role) {
         o.visible = true; a.low = a.fell = 0; pose.speed = role.speed; pose.tired = 0;
         if (role.cheer) pose.body = "cheer";
@@ -376,7 +378,15 @@ export class View {
     if (beat(4, this.home ? TURN + 0.35 : 2)) for (let i = 0; i < 6; i++) { P.at((this.home ? end + 2.2 : first!.x), (i - 2.5) * 1.3, 2.6, this.v); this.fx.burst(this.v.x, this.v.y, this.v.z, 9, ["#ffd34d", "#ff5a8c", "#8ae0ff"][i % 3], { speed: 4, up: 6, size: 0.15, life: 1.6 }); }
   }
   private add<T extends { obj: THREE.Object3D }>(o: T): T { this.scene.add(o.obj); return o; }
-  private dropActor(a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); a.crow?.obj.removeFromParent(); a.car?.obj.removeFromParent(); }
+  /** Water from the garden hoses, in a bow over the road, from side to side. */
+  private drawJets(P: Path, dt: number): void {
+    for (let i = this.jets.length - 1; i >= 0; i--) {
+      const j = this.jets[i]; j.left -= dt; if (j.left <= 0) { this.jets.splice(i, 1); continue; }
+      const swing = Math.sin(j.left * 8) * 0.34, z0 = Math.max(0, P.land(j.x, j.y)) + 1.25;
+      for (let k = 0; k < 7; k++) { const u = Math.min(1, (k + Math.random()) / 7), d = u * 7.4; if (u * 0.3 > 1.1 - j.left) continue; P.at(j.x + 0.75 + d * swing, j.y + j.way * (0.8 + d), Math.max(0.05, z0 + u * 3.1 - u * u * 4.3), this.v); this.fx.burst(this.v.x, this.v.y, this.v.z, u > 0.9 ? 3 : 1, k % 3 ? "#bfe4ff" : "#ffffff", { speed: 0.25 + u * 0.9, up: u > 0.9 ? 2 : 0.2, size: 0.13 + u * 0.12, life: 0.28 }); }
+    }
+  }
+  private dropActor(a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); a.crow?.obj.removeFromParent(); a.car?.obj.removeFromParent(); a.hose?.removeFromParent(); }
 
   /** The ring under your feet, the beat, and which way to step when you lean over. */
   private drawSelf(state: WalkState, content: Content, self: Player | undefined, at: Place, own: { stride: number; tilt: number; groove: number } | null, steps: boolean, now: number): void {
@@ -519,7 +529,7 @@ export class View {
       case "horn": if (!f.id) this.honk = 0; tone("horn", f.n === 2 ? 1 : loud * 0.8); break;
       case "crash": puff(20, f.id ? "#ffffff" : "#5a3346", { speed: 7, up: 7, size: 0.3 }); t(f.id ? "thud" : "piano"); if (!f.id) tone("piano", 0.9); if (mine) F.shake(0.8); break;
       case "five": t("five"); puff(9, "#ffe08a", { gravity: 0 }, 1.2); break;
-      case "hose": { const way = this.state.players.get(f.id)!.y > 0 ? -1 : 1; for (let i = 0; i < 6; i++) { const q = P.at(f.x + (i % 3 - 1) * 0.6, f.y + way * (1 + i * 1.1), 1.2 - i * 0.1, new THREE.Vector3()); F.burst(q.x, q.y, q.z, 7, "#b9dcff", { speed: 2, up: 2.5, size: 0.2 }); } t("splash", 0.8); break; }
+      case "hose": { this.jets.push({ x: f.x, y: f.y, way: f.y > 0 ? -1 : 1, left: 1.1 }); t("splash", 0.8); break; }
       case "form": t("caw", 0.5); break; case "lamp": t("take"); break; case "gate": tone("gate", 0.7); break;
       case "together": puff(4, "#ffe08a", { gravity: -1, speed: 1.4, size: 0.12 }, 0.2); if (mine) t("together", 0.5); break;
       case "moo": t("moo", 0.8); break;
