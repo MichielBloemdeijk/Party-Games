@@ -45,6 +45,8 @@ export class Select {
     addEventListener("keydown", (e) => { if (this.open && /^(Escape|Enter|Space|KeyC)$/.test(e.code)) { e.stopImmediatePropagation(); e.preventDefault(); this.open = false; } }, true);
     this.camera.position.set(0, 1.3, 4.7); this.camera.lookAt(0, 0.98, 0);
   }
+  /** Seconds left to choose, when a match is waiting for it, and how many there were. */
+  left = 0; wait = 1;
   get open(): boolean { return !this.root.hidden; }
   set open(on: boolean) { if (on === this.open) return; this.root.hidden = !on; document.body.classList.toggle("selecting", on); if (on) { sounds.up(); this.last = performance.now(); } else { this.clear(); (document.activeElement as HTMLElement | null)?.blur(); } }
 
@@ -56,6 +58,7 @@ export class Select {
     const self = state.players.get(me), all = Object.entries(content.classes); if (!self) return;
     setText(this.button.children[1], content.classes[self.cls]?.name ?? ""); this.button.hidden = all.length < 2;
     if (!this.open) return;
+    this.root.style.setProperty("--left", `${Math.round(100 * Math.max(0, Math.min(1, this.left > 0 ? this.left / this.wait : 1)))}%`);
     if (!this.renderer) { this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !software, alpha: true }); this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.setPixelRatio(Math.min(2, devicePixelRatio) * (software ? 0.6 : 1)); this.renderer.setScissorTest(true); }
     const color = colorOf(self), skin = skinOf(content, self), key = color + JSON.stringify([skin, content.classes, content.weapons]);
     if (key !== this.key) {

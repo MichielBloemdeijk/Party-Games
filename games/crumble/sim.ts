@@ -73,6 +73,21 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     this.startMatch();
   }
 
+  // ---------------------------------------------------------------- the first match of an evening
+
+  private waited = 0; private introduced = false;
+  /** People who were in the lobby together get time to choose a fighter, and see how it works. Once. */
+  startMatch(): void {
+    super.startMatch(); const m = this.mode;
+    if (this.introduced || this.single || this.waited < 1 || this.state.phase !== "countdown" || ![...this.state.players.values()].some((p) => !p.bot)) return;
+    this.introduced = true; this.state.timer += m.pickTime + m.introTime; for (const p of this.state.players.values()) p.ready = p.bot;
+  }
+  protected stepPhase(dt: number): void {
+    const s = this.state, rest = this.mode.countdown + this.mode.introTime; if (s.phase === "lobby") this.waited += dt;
+    if (s.phase === "countdown" && s.timer > rest && [...s.players.values()].every((p) => p.ready || p.bot || !p.inGame)) s.timer = rest;
+    super.stepPhase(dt);
+  }
+
   // ---------------------------------------------------------------- lookups
 
   get rules() { return this.content.world.main; }

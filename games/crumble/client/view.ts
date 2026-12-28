@@ -147,10 +147,45 @@ export class View {
     for (const [id, v] of this.obstacles) { this.drop(v.look); this.obstacles.delete(id); }
   }
 
+  /** Where everybody stands in the lobby: in rows at the edge that is closest to you, with you in the middle. */
+  readonly stage = new Map<string, { x: number; y: number; aim: number; back: boolean }>(); private stageKey = ""; private row = { z: 0, w: 4, rows: 1 };
+  private line(state: GameState, content: Content, me: string): void {
+    const ids = [me, ...[...state.players.keys()].filter((id) => id !== me)], tall = innerWidth / innerHeight < 0.8, key = `${ids.join()}${this.dressed}${tall}${state.obstacles.size}${[...state.players.values()].map((p) => p.team).join("")}`; if (key === this.stageKey) return; this.stageKey = key; this.stage.clear();
+    if (content.modes[state.mode]?.teams >= 2) ids.sort((a, b) => state.players.get(a)!.team - state.players.get(b)!.team);
+    const per = tall ? 3 : 4, gap = 1.75, rows = Math.ceil(ids.length / per), front = Math.min(per, ids.length), G = this.grid, list = [...state.obstacles.values()];
+    const free = (x: number, y: number) => { const i = G.at(x, y); return this.grid.kind === "square" ? y <= this.size.y - rows + 1 : i >= 0 && this.base[i] !== TILE.GONE && list.every((o) => Math.hypot(o.x - x, o.y - y) > o.r + 0.5); };
+    let best = -1, z = 0; for (let y = this.size.y + 1; y > -this.size.y; y -= 0.25) { let n = 0; for (let r = 0; r < rows; r++) for (let i = 0; i < front; i++) if (free((i - (front - 1) / 2) * gap, y - r * 2)) n++; if (n > best) { best = n; z = y; } if (n === rows * front) break; }
+    ids.forEach((id, i) => {
+      const r = Math.floor(i / per), many = Math.min(per, ids.length - r * per), k = i % per, slots = Array.from({ length: many }, (_, j) => j - (many - 1) / 2), side = (content.modes[state.mode]?.teams >= 2 ? slots : slots.sort((a, b) => Math.abs(a) - Math.abs(b)))[k]; let x = side * gap + (r % 2 && many === per ? gap * 0.5 : 0), y = z - r * 2;
+      if (!free(x, y)) { let near = 1e9, tx = x, ty = y; for (let j = 0; j < G.tiles.length; j++) { const t = G.tiles[j], d = Math.hypot(t.x - x, t.y - y); if (d < near && free(t.x, t.y) && [...this.stage.values()].every((s) => Math.hypot(s.x - t.x, s.y - t.y) > 1.3)) { near = d; tx = t.x; ty = t.y; } } x = tx; y = ty; }
+      this.stage.set(id, { x, y, back: r > 0, aim: Math.PI / 2 - x * 0.06 });
+    });
+    this.row = { z, w: (front - 1) * gap + (rows > 1 ? gap * 0.5 : 0) + 1.7, rows }; this.platform(this.grid.kind === "square");
+  }
+  /** Between walls nobody would see them, so there they stand on a platform at the front. */
+  stageHigh = 0; private podium: THREE.Group | null = null;
+  private platform(on: boolean): void {
+    this.stageHigh = on ? 1.75 : 0; if (this.podium) { this.scene.remove(this.podium); this.podium.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } }); this.podium = null; } if (!on) return;
+    const R = this.row, w = R.w + 1.4, d = R.rows * 2 + 0.6, G = new THREE.Group(), base = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, d), new THREE.MeshStandardMaterial({ color: "#2b2f66", roughness: 0.5, metalness: 0.3 })), top = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.1, d - 0.2), new THREE.MeshStandardMaterial({ color: "#4a53a8", roughness: 0.35, metalness: 0.4 })), line = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.07, d + 0.06), new THREE.MeshStandardMaterial({ color: "#101428", emissive: this.theme.id === "city" ? "#3df0ff" : "#ffd84a", emissiveIntensity: 1.6 }));
+    base.position.y = 0.8; line.position.y = 1.56; top.position.y = 1.7; for (const m of [base, top, line]) m.receiveShadow = true; base.castShadow = true; G.add(base, top, line); G.position.set(0, 0, R.z - R.rows + 0.9); this.scene.add(G); this.podium = G;
+  }
+  /** How large somebody is on the screen, next to what is normal in the lobby. */
+  sizeAt(x: number, y: number): number { const a = this.toScreen(x, 0, y).y, b = this.toScreen(x, 1, y).y; return Math.abs(a - b) / 95; }
+  /** A picture of the whole level, for the lobby. Made between two frames. */
+  snap(): string {
+    const C = this.camera, r = this.size.r, was = C.position.clone(), turn = C.quaternion.clone(), view = C.view ? { ...C.view } : null, aspect = C.aspect, hidden = [...this.actors.values()].filter((a) => a.look.obj.visible), fov = C.fov;
+    for (const a of hidden) a.look.obj.visible = false; C.clearViewOffset(); C.aspect = innerWidth / Math.max(1, innerHeight); C.fov = 2 * Math.atan(0.364 * Math.max(1, 1.5 / C.aspect)) * 57.3; C.updateProjectionMatrix(); C.position.set(r * 0.5, r * 1.25, r * 1.85); C.lookAt(0, -r * 0.12, 0); C.updateMatrixWorld();
+    this.studio.look(0, 0, 0, 24); this.studio.render(0.001); const c = document.createElement("canvas"), W = innerWidth, H = innerHeight, w = Math.min(W, H * 1.6), h = w / 1.6; c.width = 480; c.height = 300; const D = this.renderer.domElement, q = D.width / W;
+    c.getContext("2d")!.drawImage(D, ((W - w) / 2) * q, ((H - h) / 2) * q, w * q, h * q, 0, 0, 480, 300);
+    for (const a of hidden) a.look.obj.visible = true; C.position.copy(was); C.quaternion.copy(turn); C.aspect = aspect; C.fov = fov; if (view?.enabled) C.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height); C.updateProjectionMatrix(); C.updateMatrixWorld(); return c.toDataURL("image/jpeg", 0.88);
+  }
+
   update(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number; aim: number }, aimAt: { x: number; y: number }, real: number, overview = false): void {
     this.ending(state, real);
     const V = content.view.main, dt = this.feel.step(real) * (this.finishing ? 0.16 : 1), still = dt < real * 0.5; this.time += dt; this.thaw = still ? 0.12 : Math.max(0, this.thaw - real);
     this.dress(state, content); this.tileCache = state.tiles as unknown as ArrayLike<number>; this.fx.amount = V.particles;
+    if (state.phase === "lobby") { this.line(state, content, me); pos = (p) => p === state.players.get(me) ? this.stage.get(me)! : this.stage.get([...state.players].find(([, q]) => q === p)?.[0] ?? "") ?? { x: p.x, y: p.y, aim: p.aim }; }
+    else if (this.podium) { this.platform(false); this.stageKey = ""; }
     this.lookAround(state, content, me, pos, dt); this.edge(state, content, me);
     this.arena.update(this.grid, this.tileCache, dt);
     this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt);
@@ -196,7 +231,12 @@ export class View {
     const V = content.view.main, self = state.players.get(me), a = this.actors.get(me), aspect = innerWidth / Math.max(1, innerHeight), F = this.focus, G = this.far, tall = aspect < 0.8;
     // On phones, move back so that the view is still wide enough.
     const back0 = tall ? Math.min(1.95, 1.06 / aspect) : this.mobile ? 1.24 : Math.max(1, 1.12 / aspect); let x = F.x, z = F.z, y = 0, height = V.height * back0, back = V.tilt * back0, yaw = 0, speed = V.follow, wide = 1; this.lean.t += dt;
-    if (overview) { const r = this.size.r; height = r * 0.95 * Math.max(1, 1 / aspect); back = r * 1.75 * Math.max(1, 1 / aspect); x = 0; z = 0; y = -1; yaw = this.time * 0.07; speed = 3; }
+    const party = state.phase === "lobby";
+    if (party) {
+      // Everybody from the front, large, with the island behind them. The cards of the menu lie on both sides.
+      const R = this.row, room = tall ? 0.94 : this.mobile && innerHeight < 520 ? 0.4 : clamp(1 - 640 / innerWidth, 0.4, 0.66), d = Math.max(tall ? 9 : 7.6, (R.w * (tall ? 1.16 : 1)) / room / (0.728 * aspect)) + (R.rows - 1) * 0.8, lift = 0.2 + R.rows * 0.055 + (this.stageHigh ? 0.12 : 0);
+      x = Math.sin(this.time * 0.25) * 0.25; z = R.z - (R.rows - 1) * 0.9; y = 1.05 + (R.rows - 1) * 0.2 + this.stageHigh; height = d * Math.sin(lift); back = d * Math.cos(lift); yaw = Math.sin(this.time * 0.21) * 0.07; speed = 5;
+    } else if (overview) { const r = this.size.r; height = r * 0.95 * Math.max(1, 1 / aspect); back = r * 1.75 * Math.max(1, 1 / aspect); x = 0; z = 0; y = -1; yaw = this.time * 0.07; speed = 3; }
     else if (this.finishing) { x = this.lastFall.x * 0.94; z = this.lastFall.y * 0.94; height *= 0.6; back *= 0.66; speed = 9; }
     else if (state.phase === "results") {
       // The winner, from close by.
@@ -226,15 +266,16 @@ export class View {
     }
     // Before the start you fly in over the edge, and see where you are.
     if (state.phase === "countdown") { const s = smooth((state.timer - 0.35) / 2.5); height += (this.size.r * 0.62 - height) * s; back += (this.size.r * 1.75 - back) * s; x *= 1 - s; z *= 1 - s; yaw = -0.75 * s; y = -1.5 * s; speed = 14; }
-    if (this.fresh) { this.fresh = false; F.set(x, y, z); Object.assign(G, { height, back, yaw }); }
+    if (this.fresh || party !== this.wasParty) { this.fresh = false; this.wasParty = party; F.set(x, y, z); Object.assign(G, { height, back, yaw }); }
     const k = 1 - Math.exp(-speed * dt), slow = 1 - Math.exp(-Math.min(speed, 6) * dt); F.x += (x - F.x) * k; F.z += (z - F.z) * k; F.y += (y - F.y) * k; G.height += (height - G.height) * slow; G.back += (back - G.back) * slow; G.yaw += Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)) * slow;
     const shake = this.fx.trauma ** 2 * 0.7 * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake, C = this.camera;
     // Upright, thumbs cover the lower half: the picture moves up.
-    const up = tall && !overview && state.phase === "playing" ? 0.09 : 0; if (up !== this.shifted || this.shiftFor !== innerHeight) { this.shifted = up; this.shiftFor = innerHeight; if (up) C.setViewOffset(innerWidth, innerHeight, 0, innerHeight * up, innerWidth, innerHeight); else C.clearViewOffset(); }
+    const up = party ? (tall ? 0.235 : 0.02) : tall && !overview && state.phase === "playing" ? 0.09 : 0, left = party && !tall ? 0.03 : 0, shift = `${up} ${left} ${innerWidth} ${innerHeight}`;
+    if (shift !== this.shifted) { this.shifted = shift; if (up || left) C.setViewOffset(innerWidth, innerHeight, innerWidth * left, innerHeight * up, innerWidth, innerHeight); else C.clearViewOffset(); }
     C.position.set(F.x + Math.sin(G.yaw) * G.back + sx, F.y + G.height, F.z + Math.cos(G.yaw) * G.back + sy); C.lookAt(F.x + sx, F.y, F.z + sy); C.rotateZ(Math.sin(t * 47) * shake * 0.035);
     this.feel.aim(C, Math.hypot(G.height, G.back)); C.updateMatrixWorld();
   }
-  private shifted = 0; private shiftFor = 0;
+  private shifted = ""; private wasParty = false;
 
   /** Works out what you and your teammates can see. Whoever is watching sees everything. */
   private lookAround(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number }, dt: number): void {
@@ -287,12 +328,12 @@ export class View {
       a.x = nx; a.y = ny; a.vx += (vx - a.vx) * 0.6; a.vy += (vy - a.vy) * 0.6;
       let turn = at.aim - a.aim; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); a.aim += id === me ? turn : turn * Math.min(1, dt * 18);
       a.flash = Math.max(0, a.flash - dt * 7); a.kick += (0 - a.kick) * Math.min(1, dt * 16);
-      const huge = p.giant > 0 && p.alive, dashing = p.dashT > 0, floor = p.ghost ? 0 : this.arena.heightAt(nx, ny), wide = unit * (1 + a.grow * 0.8);
+      const huge = p.giant > 0 && p.alive, dashing = p.dashT > 0, floor = state.phase === "lobby" && this.stageHigh ? this.stageHigh : p.ghost ? 0 : this.arena.heightAt(nx, ny), wide = unit * (1 + a.grow * 0.8);
       a.pop += ((huge ? 1 : 0) - a.grow) * 260 * dt - a.pop * Math.min(1, 13 * dt); a.grow = Math.max(-0.2, a.grow + a.pop * dt);
       if (huge) this.giant(a, p, R, floor, dt, shown); else if (a.mood) { a.mood.fists = 0; a.slam = 0; }
       if (a.mood) { a.mood.panic = 0; a.mood.raise += ((p.slam > 0 ? 1 : 0) - a.mood.raise) * Math.min(1, dt * (p.slam > 0 ? 14 : 34)); a.crown = id === this.leader ? Math.min(1, a.crown + dt * 4) : 0; a.mood.crown = a.crown; }
       O.position.set(nx, floor, ny);
-      a.look.pose({ dt, vx, vy, aim: a.aim, dashing, dashDir: Math.atan2(p.dashY, p.dashX), fall: 0, flash: a.flash, kick: a.kick, size: size * buildOf(C) * (1 + a.grow * 0.8), reloading: (p.a?.reload ?? 0) > 0, cheer: state.phase === "results" && !this.finishing && state.winner !== "Draw" && p.alive, weapon: content.weapons[p.a?.weapon ?? ""] });
+      a.look.pose({ dt, vx, vy, aim: a.aim, dashing, dashDir: Math.atan2(p.dashY, p.dashX), fall: 0, flash: a.flash, kick: a.kick, size: size * buildOf(C) * (1 + a.grow * 0.8), reloading: (p.a?.reload ?? 0) > 0, cheer: state.phase === "lobby" && p.ready && !p.bot && !p.host || state.phase === "results" && !this.finishing && state.winner !== "Draw" && p.alive, weapon: content.weapons[p.a?.weapon ?? ""] });
       if (a.line) a.line.on = shown && state.phase !== "lobby" && state.phase !== "results";
       if (!shown || p.ghost) { a.ribbon.strength = 0; a.ribbon.cut(); continue; }
       // Nobody can hurt you in here. It flickers before it is gone.

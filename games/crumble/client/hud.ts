@@ -5,12 +5,14 @@ import { GameHud, type Action, type Card, type Someone } from "../../../core/cli
 import { signFor, type Sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
 import { GAMES } from "../../../core/client/games.ts";
+import { stakeOf } from "../../../core/client/session.ts";
 import type { Slot } from "../../../core/shared/schema.ts";
 import type { Fx, GameState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { isFinale } from "../stakes.ts";
 import { Arrows, Score } from "./faces.ts";
 import { Finale } from "./finale.ts";
+import { Intro } from "./intro.ts";
 import { Knockouts } from "./ko.ts";
 import type { ThemeId } from "./themes.ts";
 import type { View } from "./view.ts";
@@ -32,7 +34,9 @@ export class Hud {
 
   private kos = new Knockouts(); private score = new Score(); private arrows = new Arrows(); private music = new Finale(); private shown = 0; private saves = 0;
 
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root); this.kit.root.append(this.kos.root); }
+  private intro: Intro;
+
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root); this.kit.root.append(this.kos.root); this.intro = new Intro(this.kit.root); }
 
   private cardOf(state: GameState, content: Content, view: View): Card {
     const m = content.modes[state.mode], l = content.levels[state.level], key = [state.mode, state.level, m?.name, l?.name, view.theme.id].join();
@@ -70,8 +74,12 @@ export class Hud {
     if (live && isFinale(mode, state.timer) && !this.last) { this.last = true; this.kit.call("Double points!", { small: "Every knockout counts twice", color: "#ffc23a", seconds: 2.2 }); sounds.up(); }
     if (view.leader !== this.leader) { this.leader = view.leader; if (live && view.leader && view.leader !== me && mode.crown && state.timer - this.told > 5) { this.told = state.timer; this.kit.tell(view.leader, "has the crown"); } }
     if (!live) { this.told = -9; this.said = ""; this.last = false; if (!view.finishing) this.kos.clear(); }
+    // A round of the big game has a card that says what it is about. Otherwise the first time shows pictures, and after that only the name.
+    const before = state.phase === "countdown" ? state.timer - mode.countdown : 0, round = !!stakeOf(), card = this.cardOf(state, content, view);
+    document.body.classList.toggle("own-card", !round);
+    this.intro.update(state.phase !== "countdown" || round || before > mode.introTime ? "" : before > 0.02 ? "how" : state.timer > 3.05 ? "name" : "", card.name, card.goal, card.colors);
     this.kit.update({
-      phase: view.finishing && state.phase === "results" ? "playing" : state.phase, timer: state.timer, me, touch, card: this.cardOf(state, content, view), people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
+      phase: view.finishing && state.phase === "results" ? "playing" : before > 0.02 ? "lobby" : state.phase, timer: state.timer, me, touch, card, people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
       line: !live ? "" : self?.ghost ? (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
       winner: state.phase === "results" && teams ? state.winner.split(" wins")[0] : undefined,
       badge: (id) => { const p = state.players.get(id); return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },

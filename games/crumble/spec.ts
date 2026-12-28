@@ -142,6 +142,8 @@ export const SPEC = {
   },
   modes: {
     ...MODE_FIELDS,
+    pickTime: num(8, 0, 30, "The first match after the lobby waits this long, so that everybody can choose a fighter. It goes on as soon as all are ready"),
+    introTime: num(0, 0, 20, "And then this many seconds for the pictures that show how it works"),
     about: text("", "One or two sentences for the menu, instead of the usual ones"),
     playedOn: pick("hex", ["any", "hex", "square"], "Which levels fit. Choosing this mode switches to a level that does"),
     health: num(0, 0, 1000, "0 = no health: damage makes you fly further, and only falling knocks you out"),

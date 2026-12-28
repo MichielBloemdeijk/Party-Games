@@ -3,7 +3,8 @@ import { createStore } from "../../core/shared/store.ts";
 import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 
 /** What the modes with health have in common. */
-const SHOOTER = { playedOn: "square", health: 100, respawnWait: 1.4, spawnShield: 1.5, knockScale: 0.12, breaksFloor: false, sight: true, crumbleAfter: 0 } as const;
+const START = { countdown: 4.4, introTime: 5 } as const;
+const SHOOTER = { countdown: 4.4, playedOn: "square", health: 100, respawnWait: 1.4, spawnShield: 1.5, knockScale: 0.12, breaksFloor: false, sight: true, crumbleAfter: 0 } as const;
 
 /**
  * The built-in content. Each entry lists only what differs from the defaults in spec.ts.
@@ -294,17 +295,17 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
 
   modes: {
-    practice: { name: "Practice", respawn: true, winBy: "none", tileRegrow: 6, obstacleRegrow: 10, crumbleAfter: 0, countdown: 0 },
-    laststanding: { name: "Last One Standing", crumbleAfter: 12, crumbleEvery: 4, spawnShield: 1.5, starEvery: 18 },
-    korace: { name: "KO Race", about: "Push the others off. Most knockouts after two minutes wins. The last half minute counts double.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 120, spawnShield: 2, tileRegrow: 7, obstacleRegrow: 20, crumbleAfter: 60, crumbleBy: 10, crumbleKeep: 14, finaleWait: 1.4, crown: 1, finale: 30, starEvery: 22, winsNeeded: 1 },
-    teamstanding: { name: "Team Last Standing", teams: 2, crumbleAfter: 12, crumbleEvery: 4, spawnShield: 1.5, starEvery: 18 },
-    teamkorace: { name: "Team KO Race", about: "Push the other team off. Most knockouts after two and a half minutes wins. The last half minute counts double.", teams: 2, respawn: true, winBy: "kos", koTarget: 100, timeLimit: 150, spawnShield: 2, tileRegrow: 7, obstacleRegrow: 20, crumbleAfter: 80, crumbleBy: 10, crumbleKeep: 14, finaleWait: 1.4, finale: 30, starEvery: 22, winsNeeded: 1 },
+    practice: { name: "Practice", respawn: true, winBy: "none", tileRegrow: 6, obstacleRegrow: 10, crumbleAfter: 0, countdown: 0, pickTime: 0 },
+    laststanding: { name: "Last One Standing", ...START, crumbleAfter: 12, crumbleEvery: 4, spawnShield: 1.5, starEvery: 18 },
+    korace: { name: "KO Race", ...START, resultsTime: 4, about: "Push the others off. Most knockouts after two minutes wins. The last half minute counts double.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 120, spawnShield: 2, tileRegrow: 7, obstacleRegrow: 20, crumbleAfter: 60, crumbleBy: 10, crumbleKeep: 14, finaleWait: 1.4, crown: 1, finale: 30, starEvery: 22, winsNeeded: 1 },
+    teamstanding: { name: "Team Last Standing", ...START, teams: 2, crumbleAfter: 12, crumbleEvery: 4, spawnShield: 1.5, starEvery: 18 },
+    teamkorace: { name: "Team KO Race", ...START, resultsTime: 4, about: "Push the other team off. Most knockouts after two and a half minutes wins. The last half minute counts double.", teams: 2, respawn: true, winBy: "kos", koTarget: 100, timeLimit: 150, spawnShield: 2, tileRegrow: 7, obstacleRegrow: 20, crumbleAfter: 80, crumbleBy: 10, crumbleKeep: 14, finaleWait: 1.4, finale: 30, starEvery: 22, winsNeeded: 1 },
     // Top-down shooter: health, rooms and hardly any knockback.
     shootout: { name: "Shootout", ...SHOOTER, respawn: true, winBy: "kos", koTarget: 15, timeLimit: 300, obstacleRegrow: 25, winsNeeded: 1 },
     teamshootout: { name: "Team Shootout", ...SHOOTER, teams: 2, respawn: true, winBy: "kos", koTarget: 30, timeLimit: 360, obstacleRegrow: 25, winsNeeded: 1 },
     elimination: { name: "Elimination", ...SHOOTER, teams: 2, spawnShield: 0, regenRate: 0, timeLimit: 150 },
     lastgun: { name: "Last Gun Standing", ...SHOOTER, spawnShield: 0, timeLimit: 150 },
-    range: { name: "Shooting Practice", ...SHOOTER, respawn: true, winBy: "none", obstacleRegrow: 10, countdown: 0 },
+    range: { name: "Shooting Practice", ...SHOOTER, respawn: true, winBy: "none", obstacleRegrow: 10, countdown: 0, pickTime: 0 },
   },
 };
 
