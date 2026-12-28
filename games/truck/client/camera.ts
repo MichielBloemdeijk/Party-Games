@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { boxAt, dockAt, tame } from "../drive.ts";
+import { boxAt, dockAt, outOf, tame } from "../drive.ts";
 import type { Country } from "../country.ts";
 import type { Spot } from "./trucks.ts";
 
@@ -37,7 +37,7 @@ export class ChaseCamera {
     let ph = C.height(s.x, s.y) + top;
     // Hills and roofs behind you do not get in between.
     ph = Math.max(ph, C.height(px, py) + 3);
-    for (const b of C.boxesAt(px, py)) if (Math.hypot(b.x - px, b.y - py) < b.r + 2) ph = Math.max(ph, b.h + b.tall + 6);
+    for (const b of C.boxesAt(px, py)) if (outOf(b, px, py, 2.5)) ph = Math.max(ph, b.h + b.tall + 6);
     const follow = this.fresh ? 1 : ease(dt, 13);
     this.at.x += (px - this.at.x) * follow; this.at.z += (py - this.at.z) * follow; this.at.y += (ph - this.at.y) * (this.fresh ? 1 : ease(dt, 6));
     this.to.x += (gx - this.to.x) * follow; this.to.z += (gy - this.to.z) * follow; this.to.y += (gh - this.to.y) * (this.fresh ? 1 : ease(dt, 7));

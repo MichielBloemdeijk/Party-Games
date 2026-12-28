@@ -25,8 +25,8 @@ export class Cargo {
       let l = this.last.get(p.trailer);
       if (!l) this.last.set(p.trailer, (l = { fell: 0, x: p.x, y: p.y, kick: 0, v: p.v }));
       if (over > 0 && K.spill) {
-        this.lose(t, K.spill * (0.5 + over * 2) * dt);
-        if (sim.now > l.fell) { l.fell = sim.now + 0.7; sim.fx("tumble", id, boxAt(p, -5), over); }
+        this.lose(t, K.spill * (0.5 + over) * dt);
+        if (sim.now > l.fell) { l.fell = sim.now + 1.5; sim.fx("tumble", id, boxAt(p, -5), over); }
       }
       if (bad && K.rough) this.lose(t, K.rough * dt);
       if (K.trick === "sleeps") {

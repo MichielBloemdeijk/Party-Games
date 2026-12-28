@@ -53,11 +53,11 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   world: { main: {} },
   view: { main: {} },
   loads: {
-    giraffe: { name: "Sleeping giraffe", says: "Shhh. No bumps, no hooting", looks: "giraffe", worth: 1.25, often: 1.3, moves: "side", swing: 2.6, calm: 0.3, reach: 0.8, spill: 0, fragile: 0, trick: "sleeps", loadColor: "#e8b04a" },
-    jelly: { name: "Tower of jelly", says: "It wobbles. Then it falls", looks: "jelly", worth: 1.2, pace: 0.86, pull: 0.75, moves: "side", swing: 3.6, calm: 0.12, reach: 1, spill: 0.3, fragile: 0.12, rough: 0.05, loadColor: "#ff5d8f" },
+    giraffe: { name: "Sleeping giraffe", says: "Shhh. No bumps, no hooting", looks: "giraffe", worth: 1.15, often: 1.3, moves: "side", swing: 2.6, calm: 0.3, reach: 0.75, spill: 0, fragile: 0, trick: "sleeps", loadColor: "#e8b04a" },
+    jelly: { name: "Tower of jelly", says: "It wobbles. Then it falls", looks: "jelly", worth: 1.2, pace: 0.86, pull: 0.75, moves: "side", swing: 3.4, calm: 0.17, reach: 0.8, spill: 0.26, fragile: 0.12, rough: 0.03, loadColor: "#ff5d8f" },
     piano: { name: "Piano without a brake", says: "It goes. It does not stop", looks: "piano", worth: 1.1, pace: 0.9, pull: 0.7, brakes: 0.3, heavy: 2.1, moves: "no", fragile: 0.16, trick: "chords", loadColor: "#26222e" },
-    soup: { name: "Tank of soup", says: "Slosh. It pushes back", looks: "soup", worth: 1.1, pace: 0.82, heavy: 1.7, moves: "long", swing: 2.7, calm: 0.13, reach: 1, push: 4.5, spill: 0.16, fragile: 0.08, trick: "slick", loadColor: "#f08a3c" },
-    wheel: { name: "Enormous wheel", says: "It wants to roll", looks: "wheel", worth: 1, pace: 1.02, pull: 0.55, brakes: 0.55, heavy: 2.6, follow: 0.5, moves: "side", swing: 2.2, calm: 0.25, reach: 0.9, push: 2.5, spill: 0.12, fragile: 0.06, loadColor: "#8a5a3a" },
+    soup: { name: "Tank of soup", says: "Slosh. It pushes back", looks: "soup", worth: 1.2, pace: 0.84, heavy: 1.7, moves: "long", swing: 2.7, calm: 0.17, reach: 0.85, push: 4.5, spill: 0.12, fragile: 0.07, trick: "slick", loadColor: "#f08a3c" },
+    wheel: { name: "Enormous wheel", says: "It wants to roll", looks: "wheel", worth: 1.2, pace: 1.02, pull: 0.6, brakes: 0.55, heavy: 2.6, follow: 0.5, moves: "side", swing: 2.2, calm: 0.28, reach: 0.7, push: 2, spill: 0.08, fragile: 0.06, loadColor: "#8a5a3a" },
     rockets: { name: "Box of fireworks", says: "Every bump is a party", looks: "rockets", worth: 1, often: 0.8, pace: 0.86, pull: 0.72, moves: "no", fragile: 0.1, trick: "bangs", loadColor: "#d8423c" },
     gold: { name: "The golden giraffe", says: "Everybody wants it", looks: "gold", worth: 1, often: 0, pace: 0.8, pull: 0.66, heavy: 1.5, moves: "no", fragile: 0.03, trick: "gold", loadColor: "#ffc93c" },
   },
@@ -73,7 +73,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   skins: SKINS,
   bots: {
     medium: { name: "Normal", skill: 0.6, speed: 0.95, mean: 0.4, think: 0.5 },
-    easy: { name: "Easy", skill: 0.25, speed: 0.82, mean: 0.2, think: 0.9 },
+    easy: { name: "Easy", skill: 0.2, speed: 0.8, mean: 0.2, think: 0.9 },
     hard: { name: "Hard", skill: 1, speed: 1.03, mean: 0.55, think: 0.3 },
   },
   levels: {

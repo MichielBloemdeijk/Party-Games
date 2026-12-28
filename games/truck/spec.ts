@@ -5,8 +5,8 @@ import { anyway, bool, color, fair, longEnough, num, pick, text, type EntryOf, t
 export const SPEC = {
   world: {
     // The truck
-    speed: num(27, 10, 60, "Top speed without a trailer"),
-    power: num(11, 2, 40, "How fast it gets going without a trailer"),
+    speed: num(30, 10, 60, "Top speed without a trailer"),
+    power: num(12.5, 2, 40, "How fast it gets going without a trailer"),
     brake: num(17, 4, 50),
     back: num(8, 2, 20, "Top speed backwards"),
     coast: num(2.2, 0, 20, "How fast it slows down when you do nothing"),
@@ -20,8 +20,11 @@ export const SPEC = {
     follow: num(6.5, 1, 30, "How tightly a trailer follows. Lower swings out more"),
     fold: num(1.25, 0.6, 1.5, "How far a trailer can fold, in radians"),
     backTurn: num(0.115, 0.03, 0.2, "How tightly the tail of a trailer turns when you go backwards"),
-    help: fair(anyway, num(0.55, 0, 1, "How much a parking bay helps to get in straight. 0 = not at all")),
-    hook: num(11, 3, 25, "From how far away you can hitch a trailer"),
+    backBay: num(4.5, 1, 20, "Top speed backwards on the last metres of a parking bay"),
+    help: fair(anyway, num(0.9, 0, 1, "How much a parking bay helps: your hands move the tail to the side, and it straightens when you let go. 0 = not at all")),
+    across: num(0.42, 0.1, 1.2, "How far across you can go in a bay, in radians"),
+    pull: num(0.08, 0, 0.5, "How much a bay pulls you to its middle"),
+    hook: num(12, 3, 25, "From how far away you can hitch a trailer"),
     // A burst of power
     boost: num(1.36, 1, 3, "Multiplies the top speed"),
     boostPower: num(13, 0, 60),
@@ -36,8 +39,8 @@ export const SPEC = {
     guard: num(5, 0, 30, "Seconds in which nobody can steal what you just hitched"),
     honkRange: num(26, 0, 100, "How far away a hoot wakes a giraffe"),
     // Money
-    payBase: num(90, 0, 1000),
-    payMetre: num(0.42, 0, 5, "For every metre of road"),
+    payBase: num(130, 0, 1000),
+    payMetre: num(0.36, 0, 5, "For every metre of road"),
     perfect: num(1.6, 1, 4, "Multiplies the pay of a perfect parking"),
     good: num(1.25, 1, 4),
     sloppy: num(1, 0.5, 2),
@@ -45,7 +48,7 @@ export const SPEC = {
     perfectAt: num(90, 50, 100, "How good a parking has to be for that"),
     goodAt: num(62, 10, 100),
     shave: num(10, 0, 200, "For passing a car with a hair between you"),
-    goldPay: num(900, 0, 5000, "What the golden load is worth, on top of the way"),
+    goldPay: num(550, 0, 5000, "What the golden load is worth, on top of the way"),
     // Getting back
     stuck: num(1.3, 0.3, 10, "Seconds of pushing against something until you are put back on the road"),
     cars: num(12, 0, 30, "Small cars on the road"),

@@ -50,7 +50,7 @@ export class Jobs {
     for (const [k, l] of kinds) { luck -= l.often; if (luck <= 0) { kind = k; break; } }
     const near = sim.country.depots.filter((o) => o.n !== d.n && !here.some((t) => t.to === o.n)).sort((a, b) => sim.country.between(d.n, a.n) - sim.country.between(d.n, b.n));
     // The nearest ones most of the time, because a long way needs a good reason.
-    const to = near[Math.min(near.length - 1, Math.floor(sim.rng() ** 1.5 * near.length))]?.n ?? (d.n + 1) % sim.country.depots.length;
+    const to = near[Math.min(near.length - 1, Math.floor(sim.rng() ** 2.2 * near.length))]?.n ?? (d.n + 1) % sim.country.depots.length;
     this.add(kind, d, n, to);
   }
   private add(kind: string, d: Depot, n: number, to: number): string {

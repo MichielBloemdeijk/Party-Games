@@ -37,7 +37,7 @@ export class View {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-    this.studio = new Studio(this.renderer, this.scene, this.camera, "dusk", { look: LIGHT.dusk.look }); this.light = "dusk";
+    this.studio = new Studio(this.renderer, this.scene, this.camera, "dusk", { look: LIGHT.dusk.look, grade: { tilt: 0 } }); this.light = "dusk";
     this.fx = new Effects(this.scene);
     const s = new THREE.Shape([[-1.1, -1.3], [0.1, 0], [-1.1, 1.3], [0, 1.3], [1.3, 0], [0, -1.3]].map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2);
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count * 3).fill(1), 3));
@@ -56,7 +56,7 @@ export class View {
       this.firstBeam = -1;
     }
     const C = this.country!;
-    if (state.weather !== this.light && LIGHT[state.weather]) { this.light = state.weather; const l = LIGHT[this.light]; this.studio.set(l.mood, { look: l.look }); }
+    if (state.weather !== this.light && LIGHT[state.weather]) { this.light = state.weather; const l = LIGHT[this.light]; this.studio.set(l.mood, { look: l.look, grade: { tilt: 0 } }); }
     if (this.w !== innerWidth || this.h !== innerHeight) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.touch); }
     const p = state.players.get(me), s = p?.inGame ? pos(me, p) : null;
     if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, stun: p.stun > 0, near: VIEW.near, fov: VIEW.fov, side: 0 }, dt);

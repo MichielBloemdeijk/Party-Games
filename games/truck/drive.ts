@@ -56,13 +56,16 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
   if (p.burn) p.tank = Math.max(0, p.tank - dt / (R.boostTime * (T?.boost ?? 1))); else p.tank = Math.min(1, p.tank + dt / R.boostWait);
   const top = R.speed * (T?.speed ?? 1) * (K?.pace ?? 1) * (g.hard ? 1 : R.offRoad) * (g.ford ? 0.6 : 1) * (1 + (R.draft - 1) * p.draft) * (p.burn ? R.boost : 1), pull = R.power * (T?.power ?? 1) * (K?.pull ?? 1);
   const hill = clamp((w.country.height(p.x + cos * 4, p.y + sin * 4) - w.country.height(p.x - cos * 4, p.y - sin * 4)) / 8, -0.5, 0.5), drag = clamp(hill * R.slope * (K?.heavy ?? 0.7), -pull * 0.72, pull * 0.72);
+  // Slowly on the last metres, so there is time to look.
+  const bay = K && p.v < 0.5 && gas <= 0 ? near(p, w.country) : null, back = bay ? R.back + (R.backBay - R.back) * bay.k * clamp((17 - bay.at.deep) / 6, 0, 1) : R.back;
   if (gas > 0 || p.burn) {
     const f = clamp(p.v / top, 0, 1);
     if (p.v < 0) p.v = Math.min(0, p.v + R.brake * dt);
     else if (p.v < top) p.v += ((pull * Math.max(gas, p.burn ? 1 : 0) + (p.burn ? R.boostPower : 0)) * (1 - f * f)) * dt;
   } else if (gas < 0) {
     if (p.v > 0.3) p.v = Math.max(0, p.v + gas * R.brake * (K?.brakes ?? 1) * Math.min(1, wet + 0.25) * dt);
-    else if (p.v > -R.back) p.v = Math.max(-R.back, p.v + gas * pull * 0.9 * dt);
+    else if (p.v > -back) p.v = Math.max(-back, p.v + gas * Math.max(7, pull * 0.9) * dt);
+    else p.v += Math.min(9 * dt, -back - p.v);
   } else p.v -= clamp(p.v, -R.coast * dt, R.coast * dt);
   if (p.v > top) p.v -= (p.v - top) * (g.hard ? 0.7 : 2.2) * dt;
   if (Math.abs(p.v) > 0.4 || gas) p.v -= drag * dt;
@@ -76,8 +79,13 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
   if (K && p.v < 0) {
     // Backwards, your hands steer the tail of the trailer. The cab does what is needed for that, so nobody has to think the other way around.
     let bend = p.steer * R.backTurn;
-    bend += magnet(p, w.country, R) * R.help;
-    const turn = p.v * clamp(bend, -R.backTurn * 1.3, R.backTurn * 1.3), to = Math.asin(clamp((D * turn) / Math.min(-0.5, p.v), -0.86, 0.86));
+    if (bay) {
+      // In front of a bay your hands say where the tail has to go, and it straightens by itself as soon as you let go. Without help they only bend it.
+      // Less and less, because the last metre is about centimetres.
+      const across = clamp(bay.at.side * R.pull, -0.3, 0.3) * (1 - Math.abs(p.steer)) - p.steer * R.across * clamp(bay.at.deep / 11, 0.35, 1), need = clamp((bay.at.turn - across) * 0.42, -R.backTurn * 1.6, R.backTurn * 1.6);
+      bend += (need - bend) * bay.k * R.help;
+    }
+    const turn = p.v * clamp(bend, -R.backTurn * 1.6, R.backTurn * 1.6), to = Math.asin(clamp((D * turn) / Math.min(-0.5, p.v), -0.86, 0.86));
     yaw = clamp(turn + (to - fold) * 3.6, -0.35 - speed / 3.4, 0.35 + speed / 3.4);
   } else yaw = p.v * p.steer * Math.min(1 / R.turn, grip / Math.max(1, speed * speed));
   p.yaw += (yaw - p.yaw) * Math.min(1, R.answer * Math.min(1, wet + 0.2) * dt);
@@ -116,13 +124,12 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
 /** Is this a bad road, or no road at all? */
 export const rough = (g: Ground, country: Country): boolean => !g.hard || (g.depot < 0 && g.road >= 0 && country.roads[g.road].kind === "dirt");
 
-/** How much a parking bay bends your way when you come in backwards: towards its middle, and straight. */
-function magnet(p: Rig, country: Country, R: Rules): number {
+/** The parking bay that you are backing into, and how much it has to say about that, 0 to 1. */
+function near(p: Rig, country: Country): { at: Parking; k: number } | null {
   const at = dockAt(p, country);
-  if (!at || at.deep > 15 || Math.abs(at.side) > 3.4 || Math.abs(at.turn) > 0.8) return 0;
-  // Going backwards, bending to the right moves the tail to the right and turns the trailer to the left.
-  const near = 1 - Math.max(0, at.deep) / 15;
-  return clamp(at.turn * 2.4 - at.side * 0.3, -1, 1) * R.backTurn * (0.6 + near * 1.2);
+  if (!at) return null;
+  const k = clamp((26 - at.deep) / 8, 0, 1) * clamp((9 - Math.abs(at.side)) / 3, 0, 1) * clamp((1.35 - Math.abs(at.turn)) / 0.35, 0, 1);
+  return k > 0 ? { at, k } : null;
 }
 
 export interface Parking { depot: number; n: number; /** Metres between the tail and the back of the bay. */ deep: number; /** Metres next to the middle, to the right for whoever looks out of the bay. */ side: number; /** How crooked, in radians. */ turn: number }
