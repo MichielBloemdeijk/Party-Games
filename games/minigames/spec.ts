@@ -5,6 +5,13 @@ import { bool, color, num, pick, text, type EntryOf, type Field } from "../../co
 export const GAMES = ["rocket", "bitterbal", "magnets", "sheep", "airlock", "chairs", "chute", "blanket", "cheers", "tiles", "behind", "midnight", "walkies", "shade", "swapshot", "photo", "lift", "tooslow"] as const;
 export type MiniId = (typeof GAMES)[number];
 
+/** For minigames in which a ghost can win a heart back. See `rules/revenge.ts`. */
+const REVENGE = {
+  backUntil: num(14, 0, 60, "No ghost comes back in the last seconds, because then the round has to end"),
+  haunted: num(5, 0, 20, "Seconds after a push of a ghost in which it still counts"),
+  hauntSooner: num(0.5, 0.1, 2, "Times the wait of a ghost between two pushes. Less = it gets more tries"),
+};
+
 // Distances are in units (a player is about 1 wide and 1.6 tall). Times are in seconds.
 export const SPEC = {
   /** Counts in every minigame, so the laws of a war can change these. */
@@ -45,6 +52,7 @@ export const SPEC = {
   },
 
   rocket: {
+    ...REVENGE,
     time: num(62, 20, 300, "It is over after this at the latest. The fuses adapt to it"),
     arena: num(7.6, 3, 20, "Size of the roof with six players. More players get more room"),
     perRocket: num(2.3, 2, 12, "One rocket for every so many players"),
@@ -99,11 +107,13 @@ export const SPEC = {
     coreFlip: num(5.5, 1, 60, "Seconds between its flips"),
   },
   sheep: {
+    ...REVENGE,
     time: num(65, 20, 300),
     arena: num(8.4, 3, 20, "Size of the meadow with six players"),
     perPlayer: num(0.5, 0, 4, "Sheep for every player, besides the first four"),
     walk: num(0.8, 0, 6),
     sight: num(1.25, 0.2, 3.2, "How far a sheep sees to each side, in radians"),
+    face: num(1.1, 0, 3.2, "If you shout at a sheep from in front, within this many radians, it shoots you"),
     turn: num(1.5, 0, 10, "How fast a sheep turns along with you"),
     range: num(13, 2, 40, "How far they see and shoot"),
     spread: num(0.035, 0, 0.5, "How wide the shot is, further away"),
@@ -268,6 +278,7 @@ export const SPEC = {
     pause: num(3.2, 0.1, 20),
   },
   shade: {
+    ...REVENGE,
     arena: num(7.6, 4, 30, "Radius for six players"),
     time: num(55, 20, 300, "It is over after this at the latest"),
     parasols: num(0.45, 0, 4, "How many parasols there are for every player"),

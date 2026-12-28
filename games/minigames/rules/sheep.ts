@@ -51,8 +51,17 @@ export class Sheep extends Revenge {
     this.sim.do("shout", id, p.x, p.y);
     if (this.s.timer < this.C.calm) return;
     // One that is eating only looks up.
-    for (const t of this.flock) if (t.n === EATS && Math.hypot(t.x - p.x, t.y - p.y) < this.C.shout) this.wake(t); else if (t.n === CALM && Math.hypot(t.x - p.x, t.y - p.y) < this.C.shout) this.scare(t, id);
+    let seen = false;
+    for (const t of this.flock) {
+      if (Math.hypot(t.x - p.x, t.y - p.y) >= this.C.shout) continue;
+      if (t.n === EATS) this.wake(t); else if (t.n !== CALM) continue;
+      // From behind it shoots at what it was staring at. But if it sees who shouts, it is them.
+      else { if (this.sees(t, p)) { t.target = id; seen = true; } this.scare(t, id); }
+    }
+    if (seen) this.sim.say(p.x, p.y, "It saw you!", false, id);
   }
+  /** Is `p` right in front of it? */
+  private sees(t: Thing, p: Player): boolean { return Math.abs(turn(t.a, Math.atan2(p.y - t.y, p.x - t.x))) < this.C.face; }
   /** A ghost scares the closest sheep, from whatever side. */
   override haunt(id: string, p: Player): void {
     const near = this.flock.filter((t) => t.n === CALM && Math.hypot(t.x - p.x, t.y - p.y) < this.C.shout * 1.2).sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0];
@@ -121,7 +130,7 @@ export class Sheep extends Revenge {
     if (t.n !== SCARED || !t.target) t.target = best;
     else { const p = this.s.players.get(t.target); if (p?.alive) to = Math.atan2(p.y - t.y, p.x - t.x); else { t.target = best; } }
     if (!t.target) { t.a += Math.sin(this.s.timer * 0.7 + t.x) * 0.8 * dt; return; }
-    const most = (t.n === SCARED ? C.turn * 0.35 : C.turn) * dt;
+    const most = (t.n !== SCARED ? C.turn : t.owner && t.owner === t.target ? C.turn * 1.6 : C.turn * 0.35) * dt;
     t.a += Math.max(-most, Math.min(most, turn(t.a, to)));
   }
   private stroll(t: Thing, m: { x: number; y: number; stroll: number; vx: number; vy: number }, all: [string, Player][], dt: number): void {
@@ -165,7 +174,7 @@ export class Sheep extends Revenge {
       return void stayIn(b, p, this.s.r, 1.5);
     }
     const loaded = flock.filter((t) => t.n === CALM), close = loaded.filter((t) => Math.hypot(t.x - p.x, t.y - p.y) < C.shout * 0.95);
-    if (p.meter <= 0 && close.length && close.some((t) => t.target && t.target !== id) && (!clever || !close.some((t) => t.target === id)) && this.rng() < 0.3 + skill * 0.5) b.a = true;
+    if (p.meter <= 0 && close.length && close.some((t) => t.target && t.target !== id) && (!clever || !close.some((t) => t.target === id || this.sees(t, p))) && this.rng() < 0.3 + skill * 0.5) b.a = true;
     // Too quiet for too long: shout, even when it is for nothing.
     if (p.meter <= 0 && this.s.timer - (this.loud.get(id) ?? C.calm) > C.quiet - 0.5 - skill && clever && !close.some((t) => t.target === id)) b.a = true;
     // Sneak up on a sheep from behind, best on one that stares at somebody else.
@@ -174,7 +183,10 @@ export class Sheep extends Revenge {
     if (to) {
       b.goal = to.target;
       const bx = to.x - Math.cos(to.a) * 1.5, by = to.y - Math.sin(to.a) * 1.5, off = turn(to.a, Math.atan2(p.y - to.y, p.x - to.x));
-      if (Math.abs(off) > 1.7) go(b, p, bx, by, Math.hypot(bx - p.x, by - p.y) < 0.4 ? 0 : 1);
+      if (Math.abs(off) > 1.7) {
+        // Behind it, but never on one spot: whoever stands still is easy to hit.
+        if (Math.hypot(bx - p.x, by - p.y) < 0.6) { if (this.rng() < 0.12) b.mood = -Math.sign(b.mood) || 1; const w = to.a + (Math.sign(b.mood) || 1) * 1.57; b.mx = Math.cos(w); b.my = Math.sin(w); } else go(b, p, bx, by);
+      }
       // In front of it: around it, not through it.
       else { const side = Math.sign(off) || 1, a = to.a + off + side * 0.9, d = Math.max(2, Math.hypot(p.x - to.x, p.y - to.y)); go(b, p, to.x + Math.cos(a) * d, to.y + Math.sin(a) * d); }
     } else { b.mood += (this.rng() - 0.5) * 1.5; b.mx = Math.cos(b.mood) * 0.7; b.my = Math.sin(b.mood) * 0.7; }

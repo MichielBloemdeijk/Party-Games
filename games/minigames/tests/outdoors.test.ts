@@ -136,6 +136,14 @@ describe("Armed Sheep", () => {
     expect(a.lives).toBe(lives);
     expect([flock[1].n, flock[1].owner]).toEqual([SCARED, "f2"]);
   });
+  it("shoots whoever shouts in its face, and somebody else when the shout comes from behind", () => {
+    for (const [x, who] of [[1.6, "f1"], [-1.6, "f0"]] as const) {
+      const { people: [a, b, c], run, flock } = field(-4, -5);
+      put(a, 5, 1.2); put(b, x, 0); put(c, -6, 0); Object.assign(flock[0], { target: "f0" });
+      run(DT, undefined, [{}, { a: true }]);
+      expect([flock[0].n, flock[0].target, flock[0].owner]).toEqual([SCARED, who, "f1"]);
+    }
+  });
   it("whoever is behind takes the heart of whom they hit", () => {
     const { people: [a, b, c], run, flock } = field(-2, -5);
     put(a, 4, 0); put(b, -5, 2); put(c, -5, 0);

@@ -15,10 +15,10 @@ T console, Esc menu.
 
 | Minigame | In one line | Buttons |
 |---|---|---|
-| **Rocket Night** (`rocket`) | There is a lit rocket on somebody's back. Touch somebody to pass it on, or launch yourself at them. With two people left it is a duel: both get one | Dash, Launch your rocket |
+| **Rocket Night** (`rocket`) | Run from the searchlights: whoever they catch gets a lit rocket on their back. Touch somebody to pass it on, or launch yourself at them. Near the end everybody gets one | Dash, Launch your rocket |
 | **The Last Bitterbal** (`bitterbal`) | The longer it lies there, the more it is worth. With two hands on one plate, both burn. The last one, in the middle, is worth twice as much | Grab, Shove |
 | **Magnets** (`magnets`) | The same pushes, different pulls. Flip next to somebody to sling them away, and wait a moment between two flips. All of that on a floor that gets smaller. The big magnet in the middle flips by itself, after a warning | Flip |
-| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. A shot scares the sheep next to it, and the one it hits, so one shout can set off half the field. After a while they also shoot by themselves | Boo!, Dodge |
+| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. A shot scares the sheep next to it, and the one it hits, so one shout can set off half the field. Stay quiet for too long and they turn on you | Boo!, Dodge |
 | **Airlock** (`airlock`) | The door opens again and again, and there are fewer bars every time. Hold on to one, or to somebody who does. Resting between two waves gives your grip back | Hold (keep it pressed), Kick |
 | **Fire Extinguisher Grand Prix** (`chairs`) | Race on office chairs by spraying backwards. Half of the people go the other way around, and foam blows away whoever is behind you | Spray, and let go to refill |
 | **Let Go of Me** (`chute`) | Six jumps out of a plane. The lower you open your parachute the more it is worth, too low is nothing, and you cannot open it while somebody holds you | Open, and hold somebody |
@@ -28,15 +28,19 @@ T console, Esc menu.
 | **Behind You** (`behind`) | A ghost follows you, and everybody can see it except you. Your heart beats when any ghost is close. Look back when it is right behind you, but not too early | Look back |
 | **Midnight** (`midnight`) | Everybody has a rocket in the snow and they all go off at the same time. Turn them towards the others, watch how they bounce, and get out of the lines | Turn |
 | **Walkies** (`walkies`) | Everybody walks a dog. Throw a sausage to the other side of a hole, and the dogs of the others pull their people in | Sausage |
-| **Shade** (`shade`) | The sun is much too hot. Hide in the shadow of a parasol, and when those have blown away in the shadow of somebody else. Now and then the sun jumps to the other side, and all shadows swing along. Pushing makes you hot, and until you have your breath back the shade does not cool you. Ice cream does | Push |
+| **Shade** (`shade`) | The sun is much too hot. Hide in the shadow of a parasol, or of somebody else. Now and then the sun jumps to the other side, and all shadows swing along. Push the others out of the shade, but pushing makes you hot too | Push |
 | **Swap Shot** (`swapshot`) | Your gun swaps you with whoever you hit. The floor breaks below your feet, and whoever falls has a moment to shoot somebody, who falls instead | Swap |
 | **Group Photo** (`photo`) | Get in the frame. Pose on the floor or climb on a friend. If you are in the air at the flash you get nothing | Jump, Push then Pose |
 | **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
 | **Too Slow** (`tooslow`) | Run at somebody for a high five. Or let go just before you meet so they fall over and your nose grows | Hold |
 
-**Shade.** What you see is what counts: you are cool when your feet are in a shadow. When the sun gets ready to jump, dashed rings show where the shadows of the parasols will be, so run there first. Parasols shake for three seconds before they blow away. An ice cream lands where its shadow is, out in the sun, and melts if nobody takes it. Twice in a round a big cloud drifts over with room for everybody. In the last ten seconds, or with two people left, the sun jumps all the time.
+**Shade.** What you see is what counts: you are cool when your feet are in a shadow, but not in your own. When the sun gets ready to jump, dashed rings show where the shadows of the parasols will be, so run there first. Parasols shake for three seconds before they blow away, and new ones never land in the middle. Ice cream cools you, but it lands out in the sun and melts. A dashed line in the sand shows how far the next big wave comes: it cools whoever stands in it, and washes them down the beach. In the last seconds the sun jumps all the time and hardly any shade is left.
 
 **Hearts.** In Rocket Night and Armed Sheep you take a heart from somebody you hit who has more of them than you.
+
+**Rocket Night.** The searchlights pick who gets the next rockets. They are slower than you, so keep running and stay out of the light: standing still brings them to you. A rocket that you passed on at the last moment still counts as yours when it goes off.
+
+**Armed Sheep.** At the start the sheep are eating and do nothing, so get behind one. Shout from in front, and it shoots you. They wake up one by one, and new ones jump over the fence later. Shout now and then: whoever keeps quiet gets a warning, and then a sheep picks them. In the last seconds the whole flock shoots.
 
 **Rocket Night with Musical Statues.** On blue **Freeze**, release the stick or movement keys. You can still launch. When the rocket lights, steer into somebody, even while the music is off. On landing, freeze again if the blue sign returns. Green **Go** means you can run again.
 
@@ -48,9 +52,9 @@ T console, Esc menu.
 
 **One Too Many.** After the bell nobody can get on. You have two seconds to jump for one point. If your jump brings the rider count down to the limit, you get three points instead. Stay on to win the prize on the board, or lose up to three points if the lift falls. The last ride has one place worth nine points.
 
-**Out of lives?** You can still play. Steer the little ghost in your colour with the stick or movement keys. Only you see it. In Rocket Night, float up to somebody. When your ring turns gold, press **Boo!** to push them away. You see who you pushed, and they see who did it. Watch the countdown for your next push. Joining a running match also lets you play as a ghost.
+**Out of lives?** You can still play. Steer the little ghost in your colour with the stick or movement keys. Only you see it. In Rocket Night, float up to somebody. When your ring turns gold, press **Boo!** to push them away. You see who you pushed, and they see who did it. Watch the countdown for your next push. Joining a running match also lets you play as a ghost. In Rocket Night, Armed Sheep and Shade a good push brings you back: when it costs somebody a heart, you play on with one heart. That works once, and not in the last seconds.
 
-Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, make the floor creak in One Blanket, scare a sheep, bring a small cloud in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
+Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, make the floor creak in One Blanket, scare a sheep, hold a burning glass over somebody in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
 
 **How long, and how many lives.** With few players everybody has more lives, so that a round takes about as long as with twelve. `limit` of a minigame is when it ends at the latest.
 
