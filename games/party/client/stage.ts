@@ -16,6 +16,11 @@ interface Pillar { group: THREE.Group; shaft: THREE.Mesh; cap: THREE.Group; body
 const GAP = 1.62, LOW = 0.35, HIGH = 3.3, BACK = 1.7, STEP = 3.34, ROWS = 0.75, FALL = 0.5;
 const shaftGeo = new THREE.CylinderGeometry(0.56, 0.62, 1, 40).translate(0, -0.5, 0), capGeo = new THREE.CylinderGeometry(0.68, 0.64, 0.14, 48), ringGeo = new THREE.TorusGeometry(0.655, 0.035, 12, 56).rotateX(Math.PI / 2);
 const steel = solid({ color: "#3a4468", roughness: 0.45, metalness: 0.45 }), dark = solid({ color: "#232a45", roughness: 0.6, metalness: 0.35 }), plate = solid({ color: "#59658a", roughness: 0.5, metalness: 0.4 }), gold = solid({ color: "#ffc34d", roughness: 0.28, metalness: 0.55, side: THREE.DoubleSide });
+const lamp = new THREE.MeshStandardMaterial({ color: "#1b2036" }), lights = [new THREE.Color("#5fd4ff"), new THREE.Color("#ffb14d")];
+// Each instance carries the light it gives off. The casing stays the same colour.
+lamp.onBeforeCompile = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "totalEmissiveRadiance = vColor.rgb;");
+};
 /** A crown: a band whose upper edge goes up and down. */
 const crownGeo = (() => {
   const g = new THREE.CylinderGeometry(0.28, 0.22, 0.2, 40, 1, true), v = g.getAttribute("position");
@@ -33,7 +38,8 @@ export class Stage {
   readonly film: Cinema;
   private space: Space;
   private floor = new THREE.Group();
-  private lamps: THREE.MeshStandardMaterial[] = [];
+  private lamps?: THREE.InstancedMesh;
+  private glow = new THREE.Color();
   private pillars = new Map<string, Pillar>();
   private time = 0;
   /** Where the camera is, and where the picture is on the screen. It glides to a new place. */
@@ -58,19 +64,21 @@ export class Stage {
   private build(w: number, d: number): void {
     this.size = { w, d };
     this.floor.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); });
-    this.floor.clear(); this.lamps = [];
+    this.lamps?.dispose(); this.floor.clear();
     const rx = w / 2 + 1.5, rz = d / 2 + 1.9, slab = (grow: number, y: number, h: number, mat: THREE.Material) => {
       const m = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, h, 96), mat);
       m.scale.set(rx + grow, 1, rz + grow); m.position.y = y - h / 2; m.receiveShadow = true; this.floor.add(m); return m;
     };
     slab(0, 0, 0.3, plate); slab(-0.22, 0.02, 0.1, dark); slab(-0.6, -0.3, 0.5, dark); slab(-1.1, -0.8, 0.6, steel);
     for (const grow of [-0.42, -0.5]) { const r = new THREE.Mesh(new THREE.TorusGeometry(1, 0.012, 8, 120).rotateX(Math.PI / 2), gold); r.scale.set(rx + grow, 1, rz + grow); r.position.y = 0.025; this.floor.add(r); }
-    const n = Math.round((rx + rz) * 3.4);
+    const n = Math.round((rx + rz) * 3.4), m = new THREE.Object3D();
+    this.lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 0.1, 0.09), lamp, n);
     for (let i = 0; i < n; i++) {
-      const a = (i / n) * Math.PI * 2, lamp = new THREE.MeshStandardMaterial({ color: "#1b2036", emissive: i % 2 ? "#ffb14d" : "#5fd4ff", emissiveIntensity: 2 }), m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.1, 0.09), lamp);
+      const a = (i / n) * Math.PI * 2;
       m.position.set(Math.cos(a) * rx, -0.13, Math.sin(a) * rz); m.lookAt(m.position.x + Math.cos(a) / rx, -0.13, m.position.z + Math.sin(a) / rz);
-      this.lamps.push(lamp); this.floor.add(m);
+      m.updateMatrix(); this.lamps.setMatrixAt(i, m.matrix);
     }
+    this.floor.add(this.lamps);
   }
 
   private make(a: Actor, key: string): Pillar {
@@ -153,7 +161,13 @@ export class Stage {
     this.camera.updateMatrixWorld();
     // ---- everything else
     this.space.update(dt, this.camera, this.film.height);
-    this.lamps.forEach((l, i) => { l.emissiveIntensity = 0.9 + 1.7 * Math.max(0, Math.sin(this.time * 2 - i * 0.8)) ** 4; });
+    if (this.lamps) {
+      for (let i = 0; i < this.lamps.count; i++) {
+        const intensity = 0.9 + 1.7 * Math.max(0, Math.sin(this.time * 2 - i * 0.8)) ** 4;
+        this.lamps.setColorAt(i, this.glow.copy(lights[i % 2]).multiplyScalar(intensity));
+      }
+      this.lamps.instanceColor!.needsUpdate = true;
+    }
     this.film.render(dt);
   }
 
