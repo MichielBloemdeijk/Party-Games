@@ -12,6 +12,8 @@
 
 It measures how well bots use a class, and all bots of a game share the same tactics. Trust big differences, and let people decide about small ones. Do not run it during a match on the same PC, because it needs most of the processor.
 
+**Long runs** say every 15 seconds how far they are and how long it still takes, and show the results so far every two minutes. Every match is kept in the temporary folder of the PC for a week. So you can stop a run whenever you need the computer, and the same command goes on from there. After a change to the game or the settings it starts again. Runs give way to other programs, and `threads=4` leaves more cores free. A script of your own gets all this from `longRun` in `core/arena/progress.ts`.
+
 **Before and after.** With a change in the command, both runs play the same matches with the same luck, and the report compares them match by match. In Crumble and Splat, seeing a change takes two to four times fewer matches that way than with two separate reports. "None seen" means that the change is smaller than its margin: play more matches, or accept that it hardly matters.
 
 **Your own scripts.** Simulated matches run without the bookkeeping that sends changes to players. They end exactly the same, but much sooner. `npm run arena` does this by itself. For a script of your own that plays matches, load it first, and its workers get it too:
