@@ -12,7 +12,7 @@ import { CAMERA_WIDE, cameraAim, laserOn } from "../guards.ts";
 import { DOOR, LANE, OUTSIDE, lap, onRoad } from "../place.ts";
 import { CHASE, DIZZY, FLY, HELD, LOOK, type Fx, type Guard, type HeistState, type Loot, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { Beam, Cone, Glints, Rays, puddle } from "./beams.ts";
+import { Beam, Cone, Glints, Puffs, Rays, puddle } from "./beams.ts";
 import { Building } from "./building.ts";
 import { BACK, Ride, SEATS, policeCar, roofLights } from "./cars.ts";
 import { place as light } from "./glow.ts";
@@ -62,7 +62,7 @@ export class View {
   private cops: Cop[] = [];
   private bits = new Map<string, { obj: THREE.Object3D; x: number; y: number }>();
   private bins: { obj: THREE.Group; fall: number; a: number }[] = [];
-  private rays = new Rays(); private glints = new Glints();
+  private rays = new Rays(); private glints = new Glints(); private puffs = new Puffs();
   private torches = new Lamps(24);
   private rings = new THREE.InstancedMesh(G.flat, paint("#ffffff", 0.95), 24);
   private me = new THREE.Mesh(G.flat, paint("#ffffff", 1));
@@ -86,7 +86,7 @@ export class View {
     this.rings.frustumCulled = this.blobs.frustumCulled = false; this.rings.renderOrder = 2; this.blobs.renderOrder = 1;
     this.me.renderOrder = this.want.renderOrder = 3; this.torches.obj.traverse((o) => o.layers.enable(1));
     for (let i = 0; i < 24; i++) this.torches.add({ x: 0, y: -90, z: 0, color: "#ffffff", size: 0.01, pool: 0 });
-    this.scene.add(this.me, this.want, this.point_, this.blobs, this.rings, this.rays.obj, this.glints.obj, this.torches.obj);
+    this.scene.add(this.me, this.want, this.point_, this.blobs, this.rings, this.rays.obj, this.glints.obj, this.puffs.obj, this.torches.obj);
   }
 
   toScreen(x: number, y: number, up: number): { x: number; y: number } {
@@ -132,6 +132,7 @@ export class View {
     this.alarm = near(this.alarm, loud ? 1 : 0, 3);
     light.alarm.value = this.alarm; light.mains.value = near(light.mains.value, dark ? 0 : 1, 9) * (dark || Math.random() > this.alarm * 0.02 ? 1 : 0.7); light.turn.value = this.now * 3.6;
     if (mine) { const m = light.me.value; if (!inside && this.stage < 0) m.z = near(m.z, wide ? 0 : 1, 6); else m.z = near(m.z, 1, 9); if (this.stage < 0) { m.x = mine.x; m.y = mine.y; m.w = 4.4; } else { const c = this.carAt(this.stage); m.x = c.x; m.y = c.y; m.w = 9; } }
+    { const c = this.carAt(Math.max(0, this.stage)), q = light.spot.value; q.z = near(q.z, this.stage >= 0 ? 1 : 0, 5); if (this.stage >= 0) { q.x = c.x; q.y = c.y; } q.w = 4.6; }
     light.high.value = near(light.high.value, wide ? 0.62 : 1, 3);
     B.step(dt, this.now, (n) => state.locks[n] ?? 0, wide, mine ?? null);
     ground.place.cameras.forEach((c, i) => {
@@ -147,8 +148,8 @@ export class View {
     this.drawGuards(state, content, ground, dt, dark, wide);
     this.drawBits(state, dt);
     this.drawPolice(state, ground, dt, loud, content);
-    this.rays.step(dt); this.glints.step(dt); puddle.uniforms.now.value = this.now;
-    if (Math.random() < dt * 8 && B.street.drains.length) { const d = B.street.drains[Math.floor(Math.random() * B.street.drains.length)]; this.fx.smoke(d.x, 0.1, d.y, 1, "#8a93b8", { speed: 0.4, up: 1.3, size: 0.6, life: 2.2, alpha: 0.12 }); }
+    this.rays.step(dt); this.glints.step(dt); this.puffs.step(dt); puddle.uniforms.now.value = this.now;
+    if (Math.random() < dt * 14 && B.street.drains.length) { const d = B.street.drains[Math.floor(Math.random() * B.street.drains.length)]; this.puffs.add(d.x, 0.1, d.y, { up: 1.5, vx: 0.3, size: 1.1, life: 2.6, alpha: 0.3, wide: 0.5 }); }
     this.move(state, ground, mine, self, dt, real, wide);
   }
 
@@ -178,9 +179,9 @@ export class View {
       }
       r.falling = r.falling.filter((f) => { f.v -= 22 * dt; f.h += f.v * dt; if (f.h < 0) { f.h = 0; if (f.v < -2.5) { r.car.bump(f.v * 0.35); f.v *= -0.35; } else { f.o.position.y = f.to; return false; } } f.o.position.y = f.to + f.h; return true; });
       const cos = Math.cos(at.a), sin = Math.sin(at.a);
-      if (c.gone) { if (Math.random() < dt * 26) this.fx.smoke(at.x - cos * 2.1, 0.3, at.y - sin * 2.1, 1, "#a9b0c8", { speed: 1, up: 1.2, size: 0.55, life: 0.7, alpha: 0.4 }); if (Math.random() < dt * 20) this.fx.burst(at.x - cos * 1.2, 0.1, at.y - sin * 1.2, 1, "#9fc6e8", { speed: 3, up: 2.4, size: 0.12, life: 0.4 }); }
-      else if (loud && Math.random() < dt * 7) this.fx.smoke(at.x - cos * 2.15 - sin * -0.5, 0.28, at.y - sin * 2.15 + cos * 0.5, 1, "#b9c0d6", { speed: 0.8, up: 0.7, size: 0.4, life: 0.9, alpha: 0.35 });
-      if (c.beep > 0 && Math.sin(this.now * 14) > 0.6) for (const z of [-0.6, 0.6]) this.fx.glow(at.x + cos * 2 - sin * z, 0.8, at.y + sin * 2 + cos * z, 1.1, "#ffcf4a", 0.12, 1.2);
+      if (c.gone) { if (Math.random() < dt * 40) this.puffs.add(at.x - cos * 2.1, 0.3, at.y - sin * 2.1, { up: 1.3, vx: -cos * 1.4, vz: -sin * 1.4, wide: 1, size: 1.1, life: 0.9, alpha: 0.6 }); if (Math.random() < dt * 20) this.fx.burst(at.x - cos * 1.2, 0.1, at.y - sin * 1.2, 1, "#9fc6e8", { speed: 3, up: 2.4, size: 0.12, life: 0.4 }); }
+      else if (Math.random() < dt * (loud ? 16 : 5)) this.puffs.add(at.x - cos * 2.15 - sin * 0.55, 0.28, at.y - sin * 2.15 + cos * 0.55, { up: 0.6, vx: -cos * 1.3, vz: -sin * 1.3, wide: 0.3, size: loud ? 0.65 : 0.5, life: 1.1, alpha: 0.5 });
+      if (c.beep > 0 && Math.sin(this.now * 14) > 0.6) for (const z of [-0.6, 0.6]) this.fx.glow(at.x + cos * 2 - sin * z, 0.8, at.y + sin * 2 + cos * z, 0.6, "#ffcf4a", 0.1, 0.6);
     });
   }
 
@@ -274,7 +275,7 @@ export class View {
       if (ringed && rings < 24) { this.rings.setMatrixAt(rings, this.m.makeScale(0.5, 1, 0.5).setPosition(at.x, 0.03, at.y)); this.rings.setColorAt(rings++, this.c.set(p.left ? "#ff7a2a" : TEAM_COLORS[p.team] ?? "#ffffff")); }
       if (id === me && ringed) { this.me.visible = true; this.me.position.set(at.x, 0.036, at.y); this.me.scale.setScalar(0.66 + Math.sin(this.now * 5) * 0.03); }
       if (blobs < 80) this.blobs.setMatrixAt(blobs++, this.m.makeScale(0.46, 1, 0.46).setPosition(at.x, p.seat ? -1 : 0.024, at.y));
-      if (!scene || id !== me) this.spots.set(id, this.toScreen(at.x, at.y, y + 1.72));
+      if (!scene || (id !== me && Math.hypot(at.x - light.spot.value.x, at.y - light.spot.value.y) < 6)) this.spots.set(id, this.toScreen(at.x, at.y, y + 1.72));
     }
     for (const t of this.things.values()) if (blobs < 80 && t.h > 0.05) { const d = content.loot[t.kind], r = d ? Math.max(d.long, d.wide) * 0.52 : 0.4; this.blobs.setMatrixAt(blobs++, this.m.makeScale(r, 1, r).setPosition(t.x, 0.022, t.y)); }
     this.blobs.count = blobs; this.blobs.instanceMatrix.needsUpdate = true;
@@ -336,9 +337,9 @@ export class View {
       const k = Math.hypot(at.x - c.x, at.y - c.y) > 26 ? 1 : 1 - Math.exp(-dt * 5);
       c.x += (at.x - c.x) * k; c.y += (at.y - c.y) * k; c.a += turn(c.a, at.a) * k;
       c.obj.visible = true; c.obj.position.set(c.x, Math.abs(Math.sin(this.now * 14 + i)) * 0.03, c.y); c.obj.rotation.y = -c.a;
-      const t = (this.now * 3.4 + i * 0.37) % 1, blue = t < 0.5, flash = (t * 4) % 1 < 0.72 ? 1 : 0.15;
+      const t = (this.now * 2.1 + i * 0.06) % 1, blue = t < 0.5, flash = (t * 4) % 1 < 0.72 ? 1 : 0.15;
       c.red.visible = !blue && flash > 0.5; c.blue.visible = blue && flash > 0.5;
-      const v = light.cops.value[i], s = Math.max(0.12, 1 - left / Math.max(10, mode.getaway)); v.set(Math.max(-3, Math.min(P.w + 3, c.x)), Math.max(-3, Math.min(P.h + 3, c.y)), flash * (0.35 + s * 1.15), blue ? 1 : 0);
+      const v = light.cops.value[i], s = 0.62 * Math.max(0.2, 1 - left / Math.max(10, mode.getaway)); v.set(Math.max(-3, Math.min(P.w + 3, c.x)), Math.max(-3, Math.min(P.h + 3, c.y)), flash * (0.35 + s * 1.15), blue ? 1 : 0);
       this.fx.glow(c.x, 1.5, c.y, 2.6 * flash, blue ? "#2f6bff" : "#ff2a3c", 0.03, 1.4);
     });
     void lap;
@@ -354,7 +355,7 @@ export class View {
       case "bump": { const t = this.things.get(f.id); if (t) t.wob = 1; e.dust(f.x, f.y, 4); e.burst(f.x, 0.6, f.y, 6 + f.n * 10, "#e8dcc4", { speed: 4, size: 0.14 }); e.shake((0.1 + f.n * 0.14) * close); break; }
       case "load": {
         const kinds = Object.keys(this.kinds), team = Number(f.id) - 1; this.rides[team]?.kinds.push(kinds[f.a] ?? "bag"); this.rides[team]?.car.bump(3);
-        e.sparks(f.x, 1, f.y, 10 + Math.min(20, f.n), "#ffd84a", { speed: 4, up: 6 }); e.ring(f.x, f.y, 1.8, "#ffd84a", 0.45); e.glow(f.x, 1, f.y, 3, "#ffc83d", 0.4); if (team + 1 === state.players.get(me)?.team) F.punch(Math.min(0.5, 0.12 + f.n / 120)); break;
+        e.sparks(f.x, 1, f.y, 8 + Math.min(16, f.n / 2), "#ffd84a", { speed: 4, up: 6 }); e.ring(f.x, f.y, 1.8, "#ffd84a", 0.45); e.glow(f.x, 1, f.y, 1.1, "#ffc83d", 0.3, 0.5); this.glints.add(f.x, 1.2, f.y, 2.6); if (team + 1 === state.players.get(me)?.team) F.punch(Math.min(0.5, 0.12 + f.n / 120)); break;
       }
       case "grab": e.dust(f.x, f.y, 3); if (mine || close > 0.7) e.star(f.x, 0.8, f.y, 0.9, "#fff3c0", 0.18); break;
       case "drop": e.dust(f.x, f.y, 5); break;
@@ -372,7 +373,7 @@ export class View {
       }
       case "laser": this.beams[Number(f.id)]?.hit(); e.sparks(f.x, 0.9, f.y, 22, "#ff5a4a", { speed: 4 }); e.ring(f.x, f.y, 6, "#ff3b30", 0.6); if (mine) { F.hit(0.08); e.shake(0.35); } break;
       case "open": {
-        if (f.n === DOOR.VAULT) { this.rays.go(f.x, f.y); e.smoke(f.x, 0.4, f.y, 16, "#cfd8ea", { speed: 3, up: 1, size: 0.9, life: 1.2, alpha: 0.4 }); e.sparks(f.x, 1.4, f.y, 40, "#ffd45a", { speed: 6, up: 5 }); e.ring(f.x, f.y, 5, "#ffd45a", 0.8); e.shake(0.75 * Math.max(0.25, close)); if (close > 0.2) { F.hit(0.15); F.punch(0.7); } }
+        if (f.n === DOOR.VAULT) { this.rays.go(f.x, f.y); this.puffs.add(f.x, 0.4, f.y, { n: 26, wide: 5, up: 1.2, size: 1.7, life: 1.8, alpha: 0.6, color: "#eef2ff" }); e.sparks(f.x, 1.4, f.y, 40, "#ffd45a", { speed: 6, up: 5 }); e.ring(f.x, f.y, 5, "#ffd45a", 0.8); e.shake(0.75 * Math.max(0.25, close)); if (close > 0.2) { F.hit(0.15); F.punch(0.7); } }
         else { e.sparks(f.x, 0.9, f.y, 14, "#ffe08a", { speed: 3, up: 4 }); e.dust(f.x, f.y, 4); } break;
       }
       case "splash": e.burst(f.x, 0.7, f.y, 18, "#7fd4f2", { speed: 4, up: 6, size: 0.16 }); break;
@@ -390,7 +391,7 @@ export class View {
       }
       case "alarm": e.shake(0.8); F.hit(0.12); break;
       case "shut": e.shake(0.3); for (const r of this.rides) r.car.bump(4); break;
-      case "go": e.smoke(f.x, 0.3, f.y, 18, "#aab2cc", { speed: 4, up: 1.4, size: 1, life: 1, alpha: 0.5 }); break;
+      case "go": this.puffs.add(f.x, 0.3, f.y, { n: 24, wide: 5, up: 1.6, size: 1.7, life: 1.4, alpha: 0.7 }); break;
     }
   }
   /** Names of the loot, in the order of the settings. */
@@ -400,7 +401,7 @@ export class View {
 
   private move(state: HeistState, ground: Ground, a: Actor | undefined, self: Player | undefined, dt: number, real: number, wide: boolean): void {
     const P = ground.place, shape = innerWidth / Math.max(1, innerHeight), upright = Math.max(1, Math.min(1.5, 1 / shape)), live = state.phase === "playing", s = this.shot, half = Math.tan(this.camera.fov / 2 * rad);
-    const start = live ? state.stage : state.phase; if (start !== this.before) { if (start === "countdown" || start === "plan") this.intro = 0; this.before = start; } this.intro += real;
+    const start = live ? state.stage : state.phase; if (start !== this.before) { if (start === "countdown" || start === "plan" || start === "door") this.intro = 0; if (this.before === "door") this.cut = true; this.before = start; } this.intro += real;
     // How much is in the picture: the whole building, or you.
     const all = Math.max((P.h - 6) * 0.86 / (1 - this.below), (P.w - 4) / shape), team = Math.max(0, (self?.team || 1) - 1), own = this.carAt(self?.seat ? self.seat - 1 : team);
     let to: Shot = { x: P.w / 2, y: P.h / 2 + 0.6 + all * this.below * 0.56, zoom: all, tilt: 57, yaw: 0 }, speed = 3.4;
@@ -410,7 +411,7 @@ export class View {
       to = { x: a.x, y: a.y - 0.4, zoom: this.zoom * (small ? 0.86 : 1) * upright * (state.stage === "chase" ? 1.2 : 1), tilt: 51, yaw: 0 }; speed = 8;
       if (near) to = { x: a.x * 0.5 + own.x * 0.5, y: a.y * 0.5 + own.y * 0.5, zoom: to.zoom * (last ? 0.62 : 0.8), tilt: last ? 38 : 45, yaw: last ? 0.16 : 0 };
       // Who has a seat and who has not: the scene that everybody talks about.
-      if (state.stage === "door") { this.stage = self?.seat ? self.seat - 1 : team; const c = this.carAt(this.stage), t = Math.min(1, this.intro / 3); void t; to = { x: c.x, y: c.y + 0.5, zoom: 6.6 * upright, tilt: 27, yaw: 0.42 }; speed = 5; this.studio.film.depth = 3; }
+      if (state.stage === "door") { this.stage = self?.seat ? self.seat - 1 : team; const c = this.carAt(this.stage), side = P.cars[this.stage]?.side ?? 0, t = Math.min(1, this.intro / 3); if (this.intro <= real) this.cut = true; to = { x: c.x, y: c.y, zoom: (7.4 - t * 1.1) * upright, tilt: 25, yaw: [0.5, 0.5, -0.5, Math.PI + 0.5][side] + (t - 0.5) * 0.12 }; speed = 9; this.studio.film.depth = 3; }
       const h = to.zoom / 2, w = h * shape; if (this.stage < 0) { to.x = w * 2 > P.w + 2 ? P.w / 2 : Math.max(w - 1.5, Math.min(P.w + 1.5 - w, to.x)); to.y = Math.max(h - 1, Math.min(P.h + 1.5 - h, to.y)); }
     } else if (wide && a && (state.phase === "countdown" || state.stage === "plan") && self?.inGame) {
       // First your car and the front of the building, then all of it, and at last down to where you stand.

@@ -85,3 +85,6 @@
   .hs-tally { gap: 10px; } .crew { width: 212px; padding: 6px 10px 9px; gap: 5px; } .crew::before { background: linear-gradient(var(--c) 44px, #1c2760 44px); } .crew .head { height: 36px; } .crew .head .gh-sign { font-size: 34px; } .crew .head b { font-size: 26px; } .one { font-size: 15px; }
   .hs-car .seats i { font-size: 11px; } .hs-left h2 { font-size: 78px; } .hs-left .who i { width: 74px; height: 74px; } .hs-left .who b { font-size: 17px; margin-top: -9px; }
 }
+
+/* The clock says it already, and you need to see what you carry. */
+.gh-count b.late { display: none; }

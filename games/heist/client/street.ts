@@ -29,7 +29,7 @@ export class Street {
     const green: { x: number; y: number; z: number; r: number; s: number }[] = [], box: typeof green = [];
     for (let s = 1, i = 0; s < round - 3; s += 5.6, i++) {
       const at = onRoad(p, s, -2.6);
-      if (!far(at.x, at.y, 3.2)) continue;
+      if (!far(at.x, at.y, i % 2 ? 5.4 : 3.4)) continue;
       if (i % 2 === 0) this.lantern(stuff, at.x, at.y, at.a + Math.PI / 2);
       else { put(stuff, soft(0.9, 0.34, 0.9, 0.08), mat("#59606f", { rough: 0.9 }), at.x, 0.17, at.y); put(stuff, G.tube, mat("#2b2422"), at.x, 0.335, at.y, [0.36, 0.02, 0.36]); (some(i) < 0.55 ? green : box).push({ x: at.x, y: 0.3, z: at.y, r: some(i) * 6, s: some(i + 9) }); }
     }
@@ -38,6 +38,10 @@ export class Street {
       const at = onRoad(p, s, 3.1);
       if (some(i + 3) < 0.62) this.lantern(stuff, at.x, at.y, at.a - Math.PI / 2, 1); else if (some(i) < 0.5) { bench(stuff, at.x, at.y, -at.a); } else hydrant(stuff, at.x, at.y);
       if (some(i + 40) < 0.4) this.drains.push(onRoad(p, s + 3, some(i) < 0.5 ? 1.1 : -1.1));
+    }
+    for (let s = 7.2, i = 0; s < round; s += 4.2, i++) if (i % 2 === 1 || some(i + 5) < 0.5) {
+      const at = onRoad(p, s, 3.5 + some(i) * 1.1), g = new THREE.Group(); if (at.y > H + 1.6) continue;
+      g.position.set(at.x, 0, at.y); g.rotation.y = -at.a; [mailbox, papers, flowers, bags, bike][Math.floor(some(i * 3 + 2) * 5)](g, i); stuff.add(g);
     }
     this.obj.add(still(stuff));
     // Houses all around, except where the camera is.
@@ -94,7 +98,7 @@ export class Street {
         // The park.
         float park = smoothstep(size.y + 2.1, size.y + 2.3, p.y) * step(5., d); vec3 lawn = vec3(.075, .15, .085) * (.6 + .5 * n.r + .35 * k.g) * (.8 + .4 * f.b); c = mix(c, lawn, park); 
         // Rain lies in the low places. It mirrors, and the rest is only damp.
-        float low = n.r * .62 + k.r * .2 + n.b * .22; wet_ = smoothstep(.5, .6, low + (1. - road) * -.07) * (1. - park); wet_ = max(wet_, smoothstep(1.72, 1.94, d) * road * smoothstep(.42, .6, k.g + .1)); high_ = (gap * .02 * (1. - road) + f.b * .012 * detail) * (1. - wet_); c *= 1. - .45 * wet_; diffuseColor.rgb = c;`,
+        float low = n.r * .62 + k.r * .2 + n.b * .22; wet_ = smoothstep(.5, .6, low + (1. - road) * -.13) * (1. - park); wet_ = max(wet_, smoothstep(1.72, 1.94, d) * road * smoothstep(.42, .6, k.g + .1)); high_ = (gap * .02 * (1. - road) + f.b * .012 * detail) * (1. - wet_); c *= 1. - .45 * wet_; diffuseColor.rgb = c;`,
       rough: "roughnessFactor = mix(mix(.62, .5, texture2D(noise, vAt.xz * .4).g), .07, wet_);",
       normal: "vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(high_), dFdy(high_)) * 1.4; normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));",
     });
@@ -124,6 +128,14 @@ function hydrant(to: THREE.Object3D, x: number, y: number): void {
   put(to, turned([[0.17, 0], [0.17, 0.06], [0.12, 0.08], [0.12, 0.44], [0.15, 0.46], [0.15, 0.5], [0.1, 0.6], [0.03, 0.66], [0, 0.67]], 14), red, x, 0, y);
   put(to, G.tube, red, x, 0.34, y, [0.06, 0.42, 0.06], [0, 0, Math.PI / 2]);
 }
+
+function mailbox(g: THREE.Object3D): void { const c = mat("#c8402f", { rough: 0.3 }); put(g, soft(0.56, 0.86, 0.5, 0.06), c, 0, 0.62, 0); put(g, G.tube, c, 0, 1.05, 0, [0.28, 0.5, 0.25], [Math.PI / 2, 0, 0]); put(g, G.box, mat("#fff3dc", { rough: 0.5 }), 0, 0.82, 0.26, [0.36, 0.2, 0.01]); put(g, G.box, mat("#1a1722"), 0, 1.04, 0.25, [0.34, 0.05, 0.02]); for (const x of [-1, 1]) for (const z of [-1, 1]) put(g, G.box, mat("#1d2433"), x * 0.22, 0.1, z * 0.18, [0.07, 0.2, 0.07]); }
+function papers(g: THREE.Object3D, n: number): void { for (let i = 0; i < 3; i++) { const c = ["#e0a92e", "#2f78b8", "#4a9a5e"][(i + n) % 3], x = (i - 1) * 0.56; put(g, soft(0.5, 0.5, 0.42, 0.04), mat(c, { rough: 0.35 }), x, 0.78, 0); put(g, G.box, mat("#bfe2f5", { glow: 0.35, rough: 0.1 }), x, 0.84, 0.215, [0.38, 0.28, 0.01]); put(g, G.box, mat("#fffdf4"), x, 0.82, 0.222, [0.28, 0.2, 0.004]); put(g, G.box, mat("#22202a"), x, 0.87, 0.226, [0.24, 0.05, 0.004]); put(g, G.box, mat("#1d2433", { metal: 0.5 }), x, 0.27, 0, [0.09, 0.54, 0.09]); } put(g, G.box, mat("#1d2433"), 0, 0.03, 0, [1.7, 0.06, 0.4]); }
+function flowers(g: THREE.Object3D, n: number): void { put(g, soft(1.5, 0.42, 0.62, 0.06), mat("#8d8794", { rough: 0.85 }), 0, 0.21, 0); put(g, G.box, mat("#2b2422"), 0, 0.425, 0, [1.36, 0.02, 0.48]); for (let i = 0; i < 12; i++) { const x = -0.6 + (i % 6) * 0.24, z = i < 6 ? -0.11 : 0.12; put(g, G.low, mat(["#2f7a4c", "#3f8f57", "#2a6b48"][i % 3], { rough: 0.9 }), x, 0.52 + some(n + i) * 0.08, z, [0.16, 0.15, 0.15]); put(g, G.low, mat(["#ff6f8d", "#ffd05a", "#f4f0ff"][(n + i) % 3], { rough: 0.8 }), x + 0.04, 0.69 + some(n + i) * 0.08, z + 0.03, 0.065); } }
+function bags(g: THREE.Object3D, n: number): void { for (let i = 0; i < 4; i++) { const x = (some(n + i) - 0.5) * 0.9, z = (some(n + i * 3) - 0.5) * 0.5; put(g, turned([[0, 0], [0.24, 0.02], [0.28, 0.14], [0.22, 0.32], [0.06, 0.42], [0.09, 0.5], [0, 0.46]], 14), mat(i % 2 ? "#2a2f42" : "#3a4058", { rough: 0.35 }), x, 0, z, 0.9 + some(i) * 0.3); } put(g, G.box, mat("#b98a4e", { rough: 0.9 }), 0.55, 0.18, 0.05, [0.46, 0.36, 0.4], [0, 0.4, 0]); put(g, G.box, mat("#b98a4e", { rough: 0.9 }), 0.62, 0.4, 0.24, [0.4, 0.02, 0.2], [0.6, 0.4, 0]); }
+function bike(g: THREE.Object3D, n: number): void { const c = mat(["#3fa7a0", "#d85a43", "#e0a92e"][n % 3], { rough: 0.3 }), k = mat("#1a1822", { rough: 0.8 }), H = Math.PI / 2, bar = (x1: number, y1: number, x2: number, y2: number, m: THREE.Material, r = 0.025) => put(g, G.tube, m, (x1 + x2) / 2, (y1 + y2) / 2, 0, [r, Math.hypot(x2 - x1, y2 - y1), r], [0, 0, Math.atan2(y2 - y1, x2 - x1) - H]);
+  for (const x of [-0.5, 0.5]) { put(g, G.thin, k, x, 0.33, 0, [0.32, 0.5, 0.32], [H, 0, 0]); for (let i = 0; i < 4; i++) put(g, G.tube, mat("#c9d0dc", { metal: 0.8 }), x, 0.33, 0, [0.006, 0.62, 0.006], [0, 0, i * 0.785]); }
+  bar(-0.5, 0.33, -0.2, 0.75, c); bar(-0.5, 0.33, -0.05, 0.33, c); bar(-0.05, 0.33, -0.22, 0.82, c); bar(-0.05, 0.33, 0.36, 0.75, c); bar(-0.2, 0.72, 0.36, 0.76, c); bar(0.5, 0.33, 0.34, 0.92, c); put(g, soft(0.24, 0.07, 0.16, 0.03), k, -0.23, 0.86, 0); put(g, G.tube, k, 0.33, 0.95, 0, [0.02, 0.46, 0.02], [H, 0, 0]); put(g, G.cup, mat("#b07a45", { rough: 0.95 }), 0.56, 0.82, 0, [0.17, 0.2, 0.17]); g.rotation.z = 0.05; }
 
 /** Behind the windows of the shops there are shelves with things, lamps and somebody who works late. */
 function shops(m: THREE.Material): void {

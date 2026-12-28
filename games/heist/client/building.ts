@@ -38,7 +38,7 @@ export class Building {
     this.street = new Street(p, level, mirror, colors);
     const f = floors(p, themes, mirror), w = walls(p, themes, level, id, windows);
     this.obj.add(this.street.obj, f.mesh, w.mesh); this.free.push(f.free, w.free);
-    lights.push(...this.street.lights);
+    lights.push(...this.street.lights); for (const c of p.cars) lights.push({ x: c.x, y: c.y, color: "#ffd9a8", reach: 6, power: 1.15, own: true });
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= p.w || y >= p.h ? 0 : p.cells[y * p.w + x]), roomAt = (x: number, y: number) => p.rooms.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
 
     // ------------------------------------------------ what stands in the rooms

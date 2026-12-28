@@ -26,11 +26,12 @@ const DRAWN = {
   vault: '<path fill-rule="evenodd" d="M12 1a11 11 0 1 1 0 22 11 11 0 0 1 0-22zm0 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"/><path d="M11 3h2v18h-2zM3 11h18v2H3zM8.500 12a3.500 3.500 0 1 0 7 0 3.500 3.500 0 1 0-7 0z"/>',
   lock: '<path fill-rule="evenodd" d="M4 10h2V7.500a6 6 0 0 1 12 0V10h2v13H4zm5 0h6V7.500a3 3 0 0 0-6 0z"/>',
   whistle: '<path fill-rule="evenodd" d="M2 7h20v4.500h-6.500A7 7 0 1 1 2.500 12zM9 12.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z"/><path d="M17 1l-1.500 4M21.500 1.500 19 5M12.500 1v4" stroke="currentColor" stroke-width="2" opacity=".6"/>',
+  toss: '<circle cx="18" cy="17.500" r="5"/><path d="M2 21C2 11 7 5 14 5" fill="none" stroke="currentColor" stroke-width="3.600" stroke-linecap="round"/><path d="M12 .500 20.500 6 13 11.500z"/>',
   hand: '<path d="M5 11V5a1.700 1.700 0 0 1 3.400 0v4V2.500a1.700 1.700 0 0 1 3.400 0V9 3.500a1.700 1.700 0 0 1 3.400 0V10 6a1.700 1.700 0 0 1 3.400 0v9.500a7.500 7.500 0 0 1-14 3.700L2 13.500c-1-1.900 1.600-3.300 3-2.500z"/>',
 };
 type Drawn = keyof typeof DRAWN;
 const draw = (d: Drawn, how = "") => sign(DRAWN[d], how);
-const SIGN: Record<string, Sign | Drawn> = { "Pull out": "pull", Kick: "kick", Dash: "dash", Throw: "launch", Heave: "launch", "Get in": "seat", "Get out": "pull", "Pick lock": "lock", Call: "phone", "Lights out": "fuse", Grab: "hand", "Let go": "hand", Steal: "hand", Whistle: "whistle", Honk: "whistle", "Hold on": "hand" };
+const SIGN: Record<string, Sign | Drawn> = { "Pull out": "pull", Kick: "kick", Dash: "dash", Throw: "toss", Heave: "toss", "Get in": "seat", "Get out": "pull", "Pick lock": "lock", Call: "phone", "Lights out": "fuse", Grab: "hand", "Let go": "hand", Steal: "hand", Whistle: "whistle", Honk: "whistle", "Hold on": "hand" };
 
 /** What the buttons do for this person right now. An empty text hides the button. */
 export function labelsOf(p: Player, state: HeistState, content: Content): Three<string> {
@@ -57,6 +58,7 @@ export class Hud {
   private texts: { e: HTMLElement; x: number; y: number; t: number; n: number }[] = [];
   private helps = new Map<string, { e: HTMLElement; t: number }>();
   private people: Someone[] = [];
+  private heads = new Map<string, { x: number; y: number }>();
   private card: Card | null = null;
   private since = 0; private stage = ""; private bars = -1; private leftKey = ""; private tallyKey = "";
   private counts: { e: HTMLElement; to: number }[] = [];
@@ -124,8 +126,10 @@ export class Hud {
     const how: Three<string> = ["Grab, get in", "Dash, throw", "Whistle"], keys = ["Space", "Shift", "Q"], acts = ["a", "b", "c"] as const;
     const actions: Action[] = labels.map((label, i) => ({ label, key: keys[i], how: before && i < (touch ? 2 : 3) ? how[i] : undefined, ready: ready[i], down: down(acts[i]), sign: "star" as Sign }));
     for (const a of actions) { const s = SIGN[before ? (a.key === "Space" ? "Grab" : a.key === "Shift" ? "Dash" : "Whistle") : a.label] ?? "star"; a.sign = (s in DRAWN ? DRAWN[s as Drawn] : s) as Sign; }
+    // Names only of those you see.
+    this.heads.clear(); for (const [id, at] of view.spots) if (at.x > 8 && at.x < innerWidth - 8 && at.y > 8 && at.y < innerHeight - 4) this.heads.set(id, at);
     this.kit.update({
-      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: view.spots,
+      phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: this.heads,
       clock: live && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "chase") ? state.clock : null, line: live ? this.line(state, self, content) : "",
       badge: (id) => { const p = state.players.get(id); return p && p.cuffs > 0 ? String(Math.ceil(p.cuffs)) : ""; },
     }, dt);

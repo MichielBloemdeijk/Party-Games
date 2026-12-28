@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { place } from "./glow.ts";
 import { software } from "../../../core/client/device.ts";
 import { clock } from "../../../core/client/shade.ts";
 import type { Ground } from "../ground.ts";
@@ -106,3 +107,38 @@ export const puddle = new THREE.ShaderMaterial({
       vec3 c = vec3(.03, .12, .2) + vec3(.35, .62, .8) * rim * (.45 + .55 * side) + vec3(.55, .75, .9) * glint * .55;
       gl_FragColor = vec4(c, in_ * (.42 + .4 * rim + .45 * glint)); }`,
 });
+
+export interface Puff { n?: number; vx?: number; vz?: number; up?: number; wide?: number; size?: number; life?: number; alpha?: number; color?: string }
+/** Smoke and steam, in clouds with a light and a dark side. It takes the light of the place where it is, so it turns red and blue near the police. */
+export class Puffs {
+  readonly obj: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
+  private all = software ? 60 : 220; private n = 0; private time = 0; private m = new THREE.Matrix4(); private c = new THREE.Color();
+  private a: Float32Array; private v: Float32Array; private t: Float32Array;
+  constructor() {
+    const g = new THREE.PlaneGeometry(1, 1), attribute = (name: string) => { const a = new Float32Array(this.all * 4); g.setAttribute(name, new THREE.InstancedBufferAttribute(a, 4)); return a; };
+    this.a = attribute("born"); this.v = attribute("vel"); this.t = attribute("tint"); for (let i = 0; i < this.all; i++) this.a[i * 4] = -99;
+    this.obj = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, uniforms: { now: { value: 0 }, lamps: place.lamps, scale: place.scale, night: place.night, cops: place.cops, mains: place.mains },
+      vertexShader: `attribute vec4 born, vel, tint; uniform float now, mains; uniform sampler2D lamps; uniform vec2 scale; uniform vec3 night; uniform vec4 cops[3]; varying vec2 q; varying vec4 c; varying float k, seed;
+        void main() { q = position.xy * 2.; seed = vel.w; float t = (now - born.x) / born.y; k = t; if (t < 0. || t > 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }
+          vec3 at = (instanceMatrix * vec4(0., 0., 0., 1.)).xyz + vel.xyz * born.y * (1. - exp(-t * 2.4)) / 2.4; at.y = max(at.y, .12);
+          float s = born.z * (.45 + 1.1 * sqrt(t)), r = seed * 6.28 + t * (seed - .5) * 2.; vec4 p = viewMatrix * vec4(at, 1.); p.xy += mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * s; p.z += .3; gl_Position = projectionMatrix * p; q = mat2(cos(r), sin(r), -sin(r), cos(r)) * q;
+          vec3 l = night * .8 + texture2D(lamps, (at.xz + 7.) * scale).rgb * mix(.1, .75, mains); for (int i = 0; i < 3; i++) { vec2 d = at.xz - cops[i].xy; l += (cops[i].w > .5 ? vec3(.1, .25, 1.4) : vec3(1.4, .08, .12)) * cops[i].z / (1. + dot(d, d) * .06); }
+          c = vec4(tint.rgb * l, tint.a * smoothstep(0., .12, t) * pow(1. - t, 1.3)); }`,
+      fragmentShader: `varying vec2 q; varying vec4 c; varying float k, seed;
+        float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1., 0.)), f.x), mix(h(i + vec2(0., 1.)), h(i + 1.), f.x), f.y); }
+        void main() { vec2 p = q * 1.7 + seed * 31.; float f = n(p) * .55 + n(p * 2.3 + k) * .3 + n(p * 5.) * .15, d = 1. - length(q) - (f - .3) * .75 - k * .25, a = smoothstep(0., .42, d); if (a < .01) discard;
+          float up = .68 + .5 * smoothstep(-.7, .8, q.y - q.x * .5) + (f - .5) * .5; gl_FragColor = vec4(c.rgb * up, a * c.a); }`,
+    }), this.all);
+    this.obj.frustumCulled = false; this.obj.renderOrder = 5;
+  }
+  add(x: number, y: number, z: number, o: Puff = {}): void {
+    for (let j = o.n ?? 1; j > 0; j--) {
+      const i = this.n = (this.n + 1) % this.all, w = o.wide ?? 0.4, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * w; this.c.set(o.color ?? "#cfd6ea");
+      this.obj.setMatrixAt(i, this.m.makeTranslation(x + Math.cos(a) * r * 0.2, y, z + Math.sin(a) * r * 0.2));
+      this.a.set([this.time, (o.life ?? 1) * (0.75 + Math.random() * 0.5), (o.size ?? 1) * (0.7 + Math.random() * 0.6), 0], i * 4); this.v.set([(o.vx ?? 0) + Math.cos(a) * r, (o.up ?? 1) * (0.7 + Math.random() * 0.6), (o.vz ?? 0) + Math.sin(a) * r, Math.random()], i * 4); this.t.set([this.c.r, this.c.g, this.c.b, o.alpha ?? 0.5], i * 4);
+    }
+    this.obj.instanceMatrix.needsUpdate = true; for (const k of ["born", "vel", "tint"]) this.obj.geometry.attributes[k].needsUpdate = true;
+  }
+  step(dt: number): void { this.time += dt; this.obj.material.uniforms.now.value = this.time; }
+}
