@@ -46,7 +46,7 @@ function leafy(kind: "round" | "tall", seed: number, dark: string, light: string
         // Dark where another lump is close, and at the bottom.
         let inside = 0; lumps.forEach(([lx, ly, lz, lw, lh], o) => { if (o !== q) inside = Math.max(inside, 1.25 - Math.hypot((X - lx) / lw, (Y - ly) / lh, (Z - lz) / lw)); });
         const sun = Math.max(0, Math.min(1, 0.36 + ny * 0.42 + ((Y - mid) / high) * 0.75 + wave(X * 2.2, Y * 2.2, Z * 2.2) * 0.13)); c.copy(a0).lerp(b0, sun);
-        const ox = X / 2, oy = (Y - mid) / 2, oz = Z / 2; at = S.point(X, Y, Z, nx * 0.6 + ox * 0.5, ny * 0.6 + oy * 0.5 + 0.12, nz * 0.6 + oz * 0.5, c, Math.max(0.5, (0.85 + sun * 0.5) * (1 - Math.max(0, inside) * 0.5)), (Y / high) * 0.7, 0.4); seen.set(key, at);
+        const ox = X / 2, oy = (Y - mid) / 2, oz = Z / 2; at = S.point(X, Y, Z, nx * 0.6 + ox * 0.5, ny * 0.6 + oy * 0.5 + 0.42, nz * 0.6 + oz * 0.5, c, Math.max(0.74, (0.95 + sun * 0.5) * (1 - Math.max(0, inside) * 0.5)), (Y / high) * 0.7, 0.4); seen.set(key, at);
       }
       S.index.push(at);
     }
@@ -54,7 +54,7 @@ function leafy(kind: "round" | "tall", seed: number, dark: string, light: string
     const many = fine ? 74 : 26;
     for (let i = 0; i < many; i++) {
       const u = 1 - ((i + 0.5) / many) * 1.75, a = i * 2.39996 + q, k = Math.sqrt(Math.max(0, 1 - u * u)), nx = Math.cos(a) * k, nz = Math.sin(a) * k, r = 0.97 + L(i + q * 9) * 0.12, X = x + nx * w * r, Y = y + (u < 0 ? u * 0.72 : u) * h * r, Z = z + nz * w * r; if (lumps.some(([lx, ly, lz, lw, lh], o) => o !== q && Math.hypot((X - lx) / lw, (Y - ly) / lh, (Z - lz) / lw) < 0.9)) continue;
-      const size = (0.13 + L(i + q * 3) * 0.09) * (fine ? 1 : 1.7), tx = -Math.sin(a), tz = Math.cos(a), sun = Math.max(0, Math.min(1, 0.36 + u * 0.4 + ((Y - mid) / high) * 0.75 + (L(i * 3 + q) - 0.5) * 0.3)), wind = (Y / high) * 0.8, ny = u + 0.15; c.copy(a0).lerp(b0, sun);
+      const size = (0.13 + L(i + q * 3) * 0.09) * (fine ? 1 : 1.7), tx = -Math.sin(a), tz = Math.cos(a), sun = Math.max(0, Math.min(1, 0.36 + u * 0.4 + ((Y - mid) / high) * 0.75 + (L(i * 3 + q) - 0.5) * 0.3)), wind = (Y / high) * 0.8, ny = u + 0.42; c.copy(a0).lerp(b0, sun);
       // Down along the surface, and a bit away from it.
       const dx = nx * (u * 0.8 + 0.5), dy = -k - 0.1 + Math.max(0, u) * 0.2, dz = nz * (u * 0.8 + 0.5), e = 0.9 + sun * 0.5, bent = (L(i + 700) - 0.5) * 1.1, ax = tx + dx * bent, ay = dy * bent, az = tz + dz * bent;
       const i0 = S.point(X - dx * size * 0.7, Y - dy * size * 0.7, Z - dz * size * 0.7, nx, ny, nz, c, e * 0.85, wind, 0.1); S.point(X - ax * size * 0.62, Y - ay * size * 0.62, Z - az * size * 0.62, nx, ny, nz, c, e, wind, 0.4); S.point(X + ax * size * 0.62, Y + ay * size * 0.62, Z + az * size * 0.62, nx, ny, nz, c, e, wind, 0.4); S.point(X + dx * size * 1.2 + nx * size * 0.25, Y + dy * size * 1.2, Z + dz * size * 1.2 + nz * size * 0.25, nx, ny, nz, c, e * 1.12, wind, 1); S.index.push(i0, i0 + 1, i0 + 2, i0 + 1, i0 + 3, i0 + 2);
