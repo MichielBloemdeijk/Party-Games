@@ -1,8 +1,9 @@
+import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { botThink, cruise, newBrain, type Brain } from "./bots.ts";
 import { touch } from "./contact.ts";
-import { hitCar, put, speedOf, stepCar, type Road } from "./drive.ts";
+import { hitCar, lapAt, put, speedOf, stepCar, type Road } from "./drive.ts";
 import { Items } from "./items.ts";
 import { defaultContent } from "./library.ts";
 import { Order } from "./order.ts";
@@ -25,6 +26,8 @@ interface PlayerMeta extends MatchMeta {
 const LIGHT = 0.5;
 /** Boosting this soon after the lights is a perfect start, or a good one. */
 export const PERFECT = 0.22, GOOD = 0.5;
+/** Metres per second that somebody drives a whole race, stops and corners included. Only to see how many laps fit in a round of another game. */
+const CRUISE = 47;
 /** A press this shortly before the lights go out is too early. */
 const EARLY = 0.5;
 
@@ -40,6 +43,21 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   /** Who starts where, the first one in front. */
   grid: string[] = [];
   private hold = 1; private winner = ""; private world: Road;
+  /** Where everybody was a moment ago, for the law that swaps people. */
+  private spots = new Map<string, { x: number; y: number; far: number; lapFrom: number; car: object }>();
+  readonly law: LawHooks = {
+    push: () => 5,
+    rank: (id) => [-(this.state.players.get(id)?.place ?? 99)],
+    left: () => { const first = this.ranks.runs.get(this.ranks.list[0]); return this.state.stage === "race" && first ? (this.ranks.goal - first.far) / CRUISE : 0; },
+    calm: () => this.state.stage === "race" && this.ranks.time > 5,
+    free: (id) => { const p = this.state.players.get(id); return !!p && !p.time && !p.back; },
+    // You get everything of that place: the road, the speed and the laps.
+    moved: (id) => {
+      const p = this.state.players.get(id)!, r = this.ranks.runs.get(id), at = [...this.spots.values()].find((o) => o.x === p.x && o.y === p.y);
+      if (!r || !at) return;
+      Object.assign(p, at.car, { drift: 0, spark: 0, yaw: 0, ghost: 1.5 }); p.far = r.far = at.far; r.last = lapAt(this.track, p); r.lapFrom = r.sectorFrom = at.lapFrom; r.sector = Math.max(0, Math.floor((at.far / this.track.length) * 3));
+    },
+  };
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
     super();
@@ -87,6 +105,8 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     const level = this.content.levels[s.track];
     this.track = trackOf(TRACKS[level.track as keyof typeof TRACKS] ?? Object.values(TRACKS)[0]);
     s.laps = Math.max(1, Math.min(50, Math.round(level.laps * this.mode.lapsScale)));
+    // A round of another game has its own length.
+    if (this.single && this.mode.timeLimit > 0) s.laps = Math.max(1, Math.min(s.laps, Math.round((this.mode.timeLimit - 10) / (this.track.length / CRUISE))));
     s.clock = s.left = s.lights = s.record = 0; s.recordBy = ""; s.stage = "lights";
     this.hold = this.rules.lightsHold + this.rng() * this.rules.lightsMore;
     this.ranks = new Order(this);
@@ -220,6 +240,7 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
       this.items.tick(dt);
       this.ending(dt);
     }
+    if (this.single) for (const [id, p] of s.players) { const r = this.ranks.runs.get(id); if (r) this.spots.set(id, { x: p.x, y: p.y, far: r.far, lapFrom: r.lapFrom, car: { z: p.z, path: p.path, s: p.s, lat: p.lat, aim: p.aim, vx: p.vx, vy: p.vy } }); }
     this.stepPhase(dt);
     if (this.mode.winBy === "none" && s.phase === "playing" && s.stage === "lights") this.go();
   }
@@ -238,7 +259,9 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
   }
   /** Not everybody has to be there: a while after the first one, it is over. */
   private ending(dt: number): void {
-    const s = this.state;
+    const s = this.state, most = this.mode.timeLimit * 1.4 + 20;
+    // In a round, somebody waits for this.
+    if (this.single && this.mode.timeLimit > 0 && s.stage === "race" && this.ranks.time > most) return this.endRace();
     if (s.stage !== "flag") return;
     s.left = Math.max(0, s.left - dt);
     const busy = [...s.players.values()].filter((p) => p.inGame && !p.time);

@@ -1,5 +1,8 @@
 {
   "name": "Whoosh",
   "about": "Race electric cars. Drift to fill your battery, boost to spend it, and surprise whoever is in front.",
-  "hidden": true
+  "hidden": true,
+  "rounds": {
+    "quick": { "name": "Whoosh", "about": "Electric cars. Drift, boost, and get there first", "laws": ["rink", "coffee", "rubber", "wrong", "dark", "bob", "loud", "silent", "swap", "cold", "snitch", "pass"], "big": 140, "set": { "races": 1 }, "levels": ["harbour", "canyon", "funfair"], "icon": "<path d=\"M1 14.500l5-2.200L10 7h6l3 4.700 4 1.800v3.500H1z\"/><path d=\"M5 9.500V5.500H1.500v6zM6.500 14a3.700 3.700 0 1 1 0 7.400 3.700 3.700 0 0 1 0-7.400zM18 14a3.700 3.700 0 1 1 0 7.400 3.700 3.700 0 0 1 0-7.400z\" opacity=\".65\"/>" }
+  }
 }
