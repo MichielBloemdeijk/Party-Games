@@ -110,7 +110,7 @@ describe("combat", () => {
 describe("rounds", () => {
   test("last one standing wins, and the next round starts", () => {
     const g = setup("a", "b"); g.sim.setMode("laststanding");
-    expect(g.sim.state.phase).toBe("countdown"); g.run(3.1); expect(g.sim.state.phase).toBe("playing");
+    expect(g.sim.state.phase).toBe("countdown"); g.run(4.5); expect(g.sim.state.phase).toBe("playing");
     g.put("b", 60, 0); g.run(0.2);
     expect(g.sim.state.phase).toBe("results"); expect(g.p("a").wins).toBe(1);
     g.run(3.1); expect(g.sim.state.phase).toBe("countdown"); expect(g.p("b").alive).toBe(true);
@@ -148,12 +148,22 @@ describe("lobby and teams", () => {
     expect(g.sim.state.phase).toBe("lobby");
     g.put("a", 0, 7); const x = g.p("a").x; g.run(0.5, { a: { mx: 1, a: true } }); expect(g.p("a").x).toBe(x);
     g.sim.startMatch();
-    for (let i = 0; i < 3; i++) { g.run(3.1); g.put("b", 60, 0); g.run(0.2); expect(g.sim.state.phase).toBe("results"); if (i < 2) g.run(3); }
+    for (let i = 0; i < 3; i++) { g.run(4.5); g.put("b", 60, 0); g.run(0.2); expect(g.sim.state.phase).toBe("results"); if (i < 2) g.run(3); }
     g.run(6.2);
     expect(g.sim.state.phase).toBe("lobby"); expect(g.sim.state.winner).toBe("a wins the match!"); expect(g.p("b").alive).toBe(true);
   });
+  test("the first match after the lobby gives time to choose a fighter and to look, once", () => {
+    const g = setup("a", "b"); g.sim.toLobby(); g.sim.setMode("korace"); g.run(1.5); g.sim.startMatch(); const m = g.sim.mode, s = g.sim.state;
+    expect(s.timer).toBeCloseTo(m.countdown + m.introTime + m.pickTime); g.run(1); expect(s.timer).toBeGreaterThan(m.countdown + m.introTime);
+    // It goes on as soon as everybody is ready.
+    g.sim.setProfile("a", { ready: true }); g.run(0.1); expect(s.timer).toBeGreaterThan(m.countdown + m.introTime); g.sim.setProfile("b", { ready: true }); g.run(0.1); expect(s.timer).toBeLessThanOrEqual(m.countdown + m.introTime); expect(s.timer).toBeGreaterThan(m.countdown);
+    g.sim.toLobby(); g.run(1.5); g.sim.startMatch(); expect(s.timer).toBeCloseTo(m.countdown);
+    // A round of the big game has no lobby, and starts at once.
+    const r = setup("a", "b"); r.sim.toLobby(); r.run(1.5); r.sim.single = true; r.sim.startMatch(); expect(r.sim.state.timer).toBeCloseTo(r.sim.mode.countdown);
+  });
+
   test("a late joiner waits in the menu and doesn't affect the round", () => {
-    const g = setup("a", "b"); g.sim.setMode("laststanding"); g.run(3.1);
+    const g = setup("a", "b"); g.sim.setMode("laststanding"); g.run(4.5);
     const c = g.sim.addPlayer("c", "c"); g.run(1);
     expect(c.inGame).toBe(false); expect(c.alive).toBe(false); expect(g.sim.state.phase).toBe("playing");
     g.sim.enter("c"); expect(c.alive).toBe(false);
@@ -162,7 +172,7 @@ describe("lobby and teams", () => {
   test("teammates can't hurt each other unless the mode allows it", () => {
     const g = setup("a", "b", "c", "d"); g.sim.toLobby(); g.sim.setMode("teamstanding");
     for (const [id, team] of [["a", 1], ["b", 1], ["c", 2], ["d", 2]] as const) g.sim.setProfile(id, { team });
-    g.sim.startMatch(); g.run(4.7);
+    g.sim.startMatch(); g.run(6.1);
     g.sim.hurt("b", 1, 0, 1, 10, "a", "gun"); expect(g.p("b").dmg).toBe(0);
     g.sim.hurt("c", 1, 0, 1, 10, "a", "gun"); expect(g.p("c").dmg).toBe(10);
     g.sim.content.modes.teamstanding.friendlyFire = true;
