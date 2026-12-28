@@ -109,6 +109,7 @@ function sandMaterial(light: boolean): THREE.Material {
         vec3 k = shaded(vAt.xz); outgoingLight -= (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (1. - k) * .97; float lit = max(k.r, max(k.g, k.b)); outgoingLight *= mix(vec3(.50, .47, .66), vec3(1.), smoothstep(0., .9, lit)); outgoingLight += diffuseColor.rgb * k * glare * 1.1 * step(lit, .97) * smoothstep(.02, .12, lit);
         if (next.w > 0.) for (int i = 0; i < count; i++) { if (tops[i].w < -50. || poles[i].w < .5) continue; vec2 d = vAt.xz - poles[i].xy - next.xy * next.z; float l = length(d), on = step(.45, fract(atan(d.y, d.x) * 2.546 - time * 1.2)); outgoingLight = mix(outgoingLight, vec3(.05, .16, .42), (smoothstep(.075, .045, abs(l - tops[i].z + .06)) * on * .85 + step(l, tops[i].z) * .16) * next.w); }
       }
+      if (length(vAt.xz) > coast.w) { float lit = clamp(dot(reflectedLight.directDiffuse, vec3(.6)) / max(.02, dot(diffuseColor.rgb, vec3(.6))) * 1.6, 0., 1.); outgoingLight *= mix(vec3(.60, .56, .74), vec3(1.), mix(1., lit, smoothstep(coast.w + .2, coast.w + .5, length(vAt.xz)))); }
       // Grains that catch the sun.
       vec2 g = floor(vAt.xz * 40.); float glint = step(.9965, rnd(g)) * step(.5, fract(rnd(g + 7.) * 5. + dot(vViewPosition, vec3(.6, .4, .1)))); outgoingLight += vec3(1., .93, .75) * glint * (1. - wet_) * 1.1 * (1. - smoothstep(.012, .05, length(fwidth(vAt.xz)))) * min(1., reflectedLight.directDiffuse.r * 1.5);`,
   });
@@ -171,7 +172,7 @@ export function sea(light: boolean): THREE.Mesh {
         float net = nz(p * .15 + (n1.rg - .5) * .2 + time * .014).a, net2 = nz(p * .18 - (n1.gr - .5) * .2 - time * .017).a; c += vec3(.75, 1., .8) * smoothstep(.5, .85, min(net, net2) + .2) * smoothstep(1.3, .12, d) * smoothstep(.02, .12, d) * .5;
         c = mix(c, sky, fres * .8); alpha = max(alpha, fres);
         // The road of the sun over the water, and stars in it.
-        float look = max(0., dot(r, sun)); c += glare * (pow(look, 30.) * .14 + smoothstep(.62, .85, pow(look, 16.) * .5 + n2.b * .6 * smoothstep(.8, .99, look)) * 2.2);
+        float look = max(0., dot(r, sun)); c += glare * (pow(look, 34.) * .13 + smoothstep(.72, .9, pow(look, 24.) * .5 + n2.b * .62 * smoothstep(.86, 1., look)) * 1.9);
         #endif
         // Foam: the lip of a breaking wave, what it leaves behind, and the edge that runs up the sand.
         float cell = nz(p * .3 + (n1.rg - .5) * .3 + vec2(u, 0.) * .002).a, cell2 = nz(p * .62 - (n2.rg - .5) * .2).a, near = smoothstep(6.2, 3., s), lace = max(smoothstep(.34, .78, cell), smoothstep(.45, .85, cell2) * .75);

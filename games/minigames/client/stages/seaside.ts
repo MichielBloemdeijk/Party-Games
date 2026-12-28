@@ -115,6 +115,26 @@ export function gulls(many: number): THREE.InstancedMesh {
   return m;
 }
 
+/** Crabs that walk sideways along the rope, and wave when somebody comes close. */
+export class Crabs {
+  readonly obj: THREE.InstancedMesh; private at: { a: number; way: number; wait: number }[]; private o = new THREE.Object3D(); private r: number;
+  constructor(R: number, many: number) {
+    const p = new Pile(), C = "#f2503a"; p.add(ball, C, 0, 0.17, 0, [0, 0, 0], [0.25, 0.14, 0.19]).add(ball, "#ff8a62", 0, 0.13, 0.05, [0, 0, 0], [0.2, 0.1, 0.16]);
+    for (const s of [-1, 1]) { p.add(puck(0.015, 0.16, 0.004, 5), C, s * 0.08, 0.32, 0.1).add(ball, WHITE, s * 0.08, 0.41, 0.1, [0, 0, 0], 0.05).add(ball, "#1c1626", s * 0.08, 0.42, 0.14, [0, 0, 0], 0.026).add(ball, C, s * 0.34, 0.28, 0.16, [0, 0, s * 0.5], [0.13, 0.1, 0.09]).add(cone, C, s * 0.4, 0.4, 0.16, [0, 0, s * -0.3], [0.06, 0.16, 0.05]); for (let i = 0; i < 3; i++) p.add(plank, "#d53c2c", s * 0.3, 0.09, 0.1 - i * 0.12, [0, 0, s * -0.7], [0.22, 0.035, 0.035]); }
+    const m = p.mesh(); this.obj = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, many); this.obj.castShadow = true; this.obj.frustumCulled = false; this.obj.userData.free = () => { m.geometry.dispose(); this.obj.dispose(); }; this.r = R + 1.15;
+    this.at = Array.from({ length: many }, (_, i) => ({ a: 0.5 + i * 1.35, way: i % 2 ? 1 : -1, wait: i }));
+  }
+  update(dt: number, time: number, people: readonly THREE.Vector4[], many: number): void {
+    this.at.forEach((c, i) => {
+      const x = Math.cos(c.a) * this.r, z = Math.sin(c.a) * this.r; let near = 9; for (let k = 0; k < many; k++) near = Math.min(near, Math.hypot(people[k].x - x, people[k].y - z));
+      if ((c.wait -= dt) < -2.6) { c.wait = 1 + ((i * 7 + Math.floor(time)) % 4); c.way = -c.way; }
+      const walks = c.wait < 0, scared = near < 2, v = scared ? 2.6 : 0.9; if (walks || scared) c.a += (c.way * v * dt) / this.r; if (Math.sin(c.a) < -0.45) { c.way = Math.cos(c.a) > 0 ? 1 : -1; c.wait = -0.1; }
+      this.o.position.set(x, scared ? Math.abs(Math.sin(time * 14)) * 0.12 : walks ? Math.abs(Math.sin(time * 16)) * 0.03 : 0, z); this.o.rotation.set(0, Math.atan2(-x, -z) * 0.35, (walks ? Math.sin(time * 16) * 0.08 : Math.sin(time * 3 + i) * 0.03)); this.o.scale.setScalar(1.25); this.o.updateMatrix(); this.obj.setMatrixAt(i, this.o.matrix);
+    });
+    this.obj.instanceMatrix.needsUpdate = true;
+  }
+}
+
 /** Everything that stands still. `light` leaves some of it out. */
 export function seaside(R: number, light: boolean): THREE.Group {
   const root = new THREE.Group(), p = new Pile(), far = new Pile(), fabric = new Pile(), straw = new Pile(), rnd = dice(9);

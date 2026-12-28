@@ -11,7 +11,7 @@ import { G, mat, paint, put } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { PEOPLE, Prints, ROUND, beach, canopy, cloth, roof, sea, sunny } from "./beach.ts";
-import { Afloat, Sun, gulls, rope, seaside } from "./seaside.ts";
+import { Afloat, Crabs, Sun, gulls, rope, seaside } from "./seaside.ts";
 
 /** Colours of the parasols: two each. */
 const CLOTHS = [["#f4384a", "#fff1dc"], ["#12b5a6", "#fff1dc"], ["#ffb01f", "#fff4e0"], ["#2f7ff0", "#fff1dc"], ["#f0509e", "#ffe0c4"], ["#7a55e8", "#ffd15c"], ["#5cc13f", "#fff1dc"], ["#ff7422", "#ffd98a"]];
@@ -25,7 +25,7 @@ type Canopy = { top: THREE.Group; dye: THREE.Color; pole: THREE.Object3D };
 export class ShadeStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffe3b0", power: 4.7, from: [-0.6, 0.55, -0.5], sky: "#b9dcff", ground: "#f0bf82", fill: 1.25, shine: 0.55, edge: "#ffe6a8", edgePower: 1.3, haze: "#bfe9f5", hazeFrom: 34, hazeTo: 120 } }];
-  private sun!: Sun; private afloat!: Afloat; private birds!: THREE.InstancedMesh; private prints!: Prints;
+  private sun!: Sun; private afloat!: Afloat; private birds!: THREE.InstancedMesh; private crabs!: Crabs; private prints!: Prints;
   private gauge!: THREE.InstancedMesh<THREE.BufferGeometry, THREE.ShaderMaterial>; private heat!: THREE.InstancedBufferAttribute;
   private key: THREE.DirectionalLight | null = null; private light = new THREE.Vector3(0, 1, 0); private view: THREE.Camera | null = null; private strong = 1;
   private turn = -1; private mad = 0; private hiss = 0; private left = 0; private nextAim = 0; private count = 0; private lively = 0;
@@ -37,8 +37,8 @@ export class ShadeStage extends Stage {
     const R = this.k.state().r, root = this.root, light = this.k.mobile;
     sunny.coast.value.set(Math.cos(0.16), Math.sin(0.16), R + 1.5, R); sunny.count.value = sunny.many.value = 0; sunny.next.value.w = 0;
     root.add(beach(R, light), sea(light), seaside(R, light), rope(R));
-    this.afloat = new Afloat(R); this.birds = gulls(light ? 5 : 8); this.prints = new Prints(); this.sun = new Sun();
-    root.add(this.afloat.obj, this.birds, this.prints.obj, this.sun.obj);
+    this.afloat = new Afloat(R); this.birds = gulls(light ? 5 : 8); this.crabs = new Crabs(R, light ? 3 : 4); this.prints = new Prints(); this.sun = new Sun();
+    root.add(this.crabs.obj, this.afloat.obj, this.birds, this.prints.obj, this.sun.obj);
     // Somebody walked here before.
     for (let i = 0; i < 5; i++) { let a = i * 1.7, x = Math.cos(a * 2.3) * R * 0.8, z = Math.sin(a * 1.9) * R * 0.8; for (let k = 0; k < 16; k++) { a += Math.sin(k * 0.6 + i) * 0.22; x += Math.cos(a) * 0.62; z += Math.sin(a) * 0.62; const s = k % 2 ? 0.16 : -0.16; if (Math.hypot(x, z) < R + 3 && z > -R - 0.5) this.prints.add(x - Math.sin(a) * s, z + Math.cos(a) * s, a, true); } }
     // How hot everybody is, as a ring around their feet.
@@ -141,6 +141,7 @@ export class ShadeStage extends Stage {
     if (hot > 0.68 && !p.tag && p.stun <= 0) { pose.arms = "up"; a.hero.obj.position.y = Math.abs(Math.sin(T * 11 + a.x)) * 0.34; pose.spin = Math.sin(T * 17) * 0.25; }
     if (hot > 0.55) pose.lean = Math.sin(T * 9) * 0.12;
     own.puff = (own.puff ?? 0) + pose.dt * (hot > 0.8 ? 16 : hot > 0.5 ? 8 : hot > 0.3 && !p.tag ? 3.5 : 0);
+    if (software) own.puff = 0;
     while (own.puff > 1) {
       own.puff--; const s = Math.random() < 0.5 ? -1 : 1;
       if (hot > 0.8) { F.smoke(a.x, 1.9, a.y, 1, "#3a2c30", { speed: 0.4, up: 2.6, size: 0.5, life: 0.9, alpha: 0.6 }); if (!p.tag) F.burst(a.x + s * 0.2, 1.5, a.y, 1, Math.random() < 0.5 ? "#ff7a1a" : "#ffd23a", { speed: 0.5, up: 3, size: 0.3, life: 0.35, gravity: -2, glow: 1.6 }); }
@@ -149,7 +150,7 @@ export class ShadeStage extends Stage {
       if (hot < 0.85) F.burst(a.x + s * 0.3, 1.7, a.y, 1, "#8fe3ff", { speed: 1.6, up: 2.4, size: 0.15, life: 0.45, gravity: 12 });
     }
     // What a relief.
-    if (p.tag && !own.cool && (own.was ?? 0) > 0.45) { F.smoke(a.x, 1.6, a.y, 4, "#e8fbff", { speed: 1.4, up: 2.4, size: 0.38, life: 0.7, alpha: 0.45 }); if (a.id === this.k.me) sound("sizzle", 0.8, 1.7); }
+    if (p.tag && !own.cool && (own.was ?? 0) > 0.45) { if (!software) F.smoke(a.x, 1.6, a.y, 4, "#e8fbff", { speed: 1.4, up: 2.4, size: 0.38, life: 0.7, alpha: 0.45 }); if (a.id === this.k.me) sound("sizzle", 0.8, 1.7); }
     own.cool = !!p.tag; own.was = hot;
   }
   /** Everybody gets red. The pose sets the glow of the skin first, so this comes after. */
@@ -173,7 +174,7 @@ export class ShadeStage extends Stage {
       this.redden(a, p); sunny.folk.value[n].set(a.x, a.y, size, 1);
       this.heat.setXYZ(n, p.shield > 0 ? 0 : p.meter, p.tag, live ? 1 : 0); this.m.makeScale(size, 1, size).setPosition(a.x, 0.035, a.y); this.gauge.setMatrixAt(n, this.m); n++;
     }
-    sunny.many.value = n; this.gauge.count = n; this.gauge.instanceMatrix.needsUpdate = this.heat.needsUpdate = true;
+    sunny.many.value = n; this.crabs.update(dt, T, sunny.folk.value, n); this.gauge.count = n; this.gauge.instanceMatrix.needsUpdate = this.heat.needsUpdate = true;
     for (const t of s.things.values()) {
       if (t.kind === "ice" || k >= ROUND) continue; const top = sunny.tops.value[k], q = sunny.poles.value[k];
       if (t.kind === "cloud") { top.set(t.x, t.y, t.r * Math.min(1, t.v * 3), -99); q.copy(NONE); k++; continue; }

@@ -64,7 +64,7 @@ export class Shade extends Mini {
     // They stand a little away from where their shadows fall, so that those are in the middle.
     const off = shadowOf({ x: 0, y: 0 }, this.s.clock, S.long);
     for (let i = 0; i < n; i++) {
-      const a = ((i + this.rng() * 0.4) / n) * 6.283, d = this.s.r * (0.3 + this.rng() * 0.22), x = Math.cos(a) * d * 1.15, y = Math.sin(a) * d - off.y * 0.95, k = Math.min(1, (this.s.r - 1) / Math.hypot(x, y));
+      const a = ((i + this.rng() * 0.4) / n) * 6.283, d = this.s.r * (0.3 + this.rng() * 0.22), x = Math.cos(a) * d * 1.15, y = Math.sin(a) * d - off.y * 0.7, k = Math.min(1, (this.s.r - 1) / Math.hypot(x, y));
       this.sim.add("parasol", { x: x * k, y: y * k, r: S.size });
     }
   }
