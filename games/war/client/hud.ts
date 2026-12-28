@@ -342,7 +342,8 @@ export class WarHud {
       n.mine.planet < 0 && { id: "go", icon: "target", text: "Choose a planet", sub: "Tap one with a bright ring", go: () => this.does.focus(side), must: true },
       busy && n.mine.planet >= 0 && !n.mine.plan && { id: "plan", icon: "swords", text: "Make a plan", sub: "What is this game about for you?", go: () => { this.panel = "plan"; tone("card", 0.5); } },
       idle >= 0 && { id: `fleet${idle}`, icon: "fleet", text: "Send your fleet", sub: n.fleet === idle ? "Tap where it goes" : `${S.crew[idle] ? fleetName(S.crew[idle].name) : `Fleet ${idle + 1}`} ${S.crew[idle] ? "wait" : "waits"} at home`, go: () => this.does.pickFleet(idle) },
-      learn && { id: "idea", icon: "idea", text: "Learn something", sub: `You have ${S.goods.science} science`, go: () => { this.panel = "ideas"; tone("card", 0.4); } },
+      learn && { id: "idea", icon: "idea", text: "Learn something", sub: S.ideas.length ? `You have ${S.goods.science} science` : "It changes a rule, only for you", go: () => { this.panel = "ideas"; tone("card", 0.4); } },
+      rich && { id: "wonder", icon: "wonder", text: site >= 0 ? "Go on with your wonder" : "Start a wonder", sub: `${war.rules.star.wonder} stars, every chapter`, go: () => { this.panel = "wonders"; tone("card", 0.4); } },
       bare !== undefined && { id: `build${bare}`, icon: "hammer", text: "Build something", sub: `${planetName(bare)} is still empty`, go: () => this.does.select(bare) },
     ] as (Step | false)[]).filter((x): x is Step => !!x && !this.skipped.has(x.id));
     const step = steps[0], mineDone = side >= 0 && ended(me);
