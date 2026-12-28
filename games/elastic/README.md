@@ -6,6 +6,8 @@ You and your partner are tied together by a rubber band. Pull it tight and sweep
 
 Walk with WASD or the arrow keys. Press Space or click to yank. Hold to yank again as soon as the band recharges. H opens the rules, T opens the console and Esc opens the menu.
 
+**Practice.** When somebody never played this, everybody first gets a small window. Another pair stands right in front of you with their back to the edge, and your partner walks along with you. Walk at them with the band between you and sweep them off. From then on they play too, but softly. It takes a minute at most, and nothing of it counts. Trios have the same practice, with three on each band.
+
 Look for the arrow and white ring to find yourself. Your partners have a coloured ring and a label in your team colour. The scores show one row per team, with yours in white. Gold strips mark the edge, including the sides of holes.
 
 - **The band** does nothing while it is loose. Walk apart and it gets tight. A bright stripe shows which parts can sweep. Then it pulls you both back, and knocks away everybody it touches. The tighter and faster, the further they fly.
@@ -25,6 +27,7 @@ The left thumb walks. Tap anywhere on the right to yank once, or hold to repeat.
 Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
 
 - `group.ts` says who is tied to whom and where the bands are. The rules, the bots and the screen all use it.
+- `practice.ts` is the practice before a match: who stands where, what your partner does, and when you got it.
 - `move.ts` has the pull of the band and dangling. The browser runs it too, for your own player.
 - `bands.ts` has what only the server decides: yanks, sweeps, who still holds whom, and points.
 - `crumble.ts` decides which part of the floor breaks when. Every level has a heart, the place with the most floor around it, and whole rings around it break, from the outside. Every level stays itself until the end: The Disc stays round, and Petals and Ruins stop while you can still see their gaps. A level with a hole in the middle, like Donut, keeps it: whole rings break from the outside, and the two around the hole always stay, for any number of players. That makes the end hard, on purpose. So any shape that you make in the console works. `floorLeft` in the settings of the mode says how many tiles never break with up to 8 players, and with more players it is more. It is rounded up to whole rings, and a level that needs more to stay itself keeps more.
