@@ -62,7 +62,7 @@ const pos = (id: string, p: Player): Place => ({ x: predict.value(p, "x"), y: pr
 // The room owns the clock and who is ready. Only this browser sees the practice game.
 const practice = new Practice(() => lessonOf(state, content!, me, (f) => { if (view.stage) { view.event(f); hud.event(f, lesson!.sim.state, me); } }), () => controls.reset());
 let lesson: ReturnType<typeof lessonOf> | null = null;
-const localPos = (_id: string, p: Player): Place => p;
+const localPos = (id: string, p: Player): Place => ({ ...practice.at(id, p), aim: p.aim });
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
