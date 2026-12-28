@@ -1,4 +1,5 @@
 import { el, setText } from "../../../core/client/dom.ts";
+import { lawCards } from "../../../core/client/law-cards.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { place } from "../../../core/client/story.ts";
 import { WHY } from "../../../core/shared/ship.ts";
@@ -7,7 +8,7 @@ import { UNIT_IDS, sizeOf } from "../finale.ts";
 import { KINDS, type Building, type Kind } from "../map.ts";
 import { FIND_ICONS, amount, eachKind, icon, type Icon } from "./icons.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
-import { BUILDINGS, FOUND, GOALS, IDEAS, LAWS, LIMITS, MINUTES_PER_TURN, TWISTS, planetName, type Goal, type Idea, type Law, type Twist } from "../spec.ts";
+import { BUILDINGS, FOUND, GOALS, IDEAS, LAWS, LIMITS, MINUTES_PER_TURN, TITLES, TWISTS, planetName, type Goal, type Idea, type Law, type Twist } from "../spec.ts";
 import type { Risk, Warning } from "./black-hole.ts";
 import { roster, unitKey } from "./fleets.ts";
 import { tone } from "./sounds.ts";
@@ -43,6 +44,8 @@ export class WarHud {
   private wish = 0;
   private card: Law | "" = "";
   private title = "";
+  /** The law has a name that you typed yourself. */
+  private typed = false;
   private shownFor = "";
   /** Steps of this turn that you do not want to be reminded of. */
   private skipped = new Set<string>();
@@ -145,7 +148,7 @@ export class WarHud {
     const offers = choosing ? seen.offers.filter((o) => o.to === side || o.from === side) : [], what = (w: [Kind, number] | null): Node | string => (w ? amount(w[1], w[0]) : "nothing");
     // The first time these come up by themselves.
     const must: PanelId = this.hold ? "" : chooser ? "twist" : writer ? "law" : goal ? "goal" : "", mustKey = must + (must === "law" ? `${war.writes}-${war.cards.join()}` : `${war.chapter}`);
-    if (must && mustKey !== this.shownFor) { this.shownFor = mustKey; this.panel = must; this.card = ""; this.title = ""; }
+    if (must && mustKey !== this.shownFor) { this.shownFor = mustKey; this.panel = must; this.card = ""; this.title = ""; this.typed = false; }
     if ((this.panel === "law" && !writer) || (this.panel === "twist" && !chooser) || (this.panel === "goal" && !goal) || ((this.panel === "ideas" || this.panel === "trade") && !choosing) || (this.panel === "length" && (side < 0 || !!front))) this.panel = "";
     this.part("tasks", [must, war.writes, offers, side, n.watch], () => n.watch ? [] : [
       ...(must ? [b(must === "law" ? [icon("law"), `Write a law for ${planetName(war.writes)}`] : must === "twist" ? [icon("law"), "Pick the new rule"] : [icon("target"), "Pick a secret goal"], () => this.open(must), "task")] : []),
@@ -302,9 +305,10 @@ export class WarHud {
     if (this.deal.to === side || !war.sides[this.deal.to]) this.deal.to = war.sides.findIndex((_, k) => k !== side);
     this.part("panel", [w, w === "ideas" || w === "trade" ? [S?.goods, S?.ideas, this.deal, war.pacts, seen.offers] : "", w === "law" ? [war.cards, this.card] : "", w === "length" ? [this.wish, wishes, war.rules.chapters, war.chapter] : ""], () => {
       if (w === "law") {
-        const input = el("input", { maxLength: 28, placeholder: "The name of your law", value: this.title, ariaLabel: "The name of your law", autocomplete: "off" }); input.oninput = () => { this.title = input.value; };
+        const input = el("input", { maxLength: 28, placeholder: "The name of your law", value: this.title, ariaLabel: "The name of your law", autocomplete: "off" }); input.oninput = () => { this.title = input.value; this.typed = !!input.value; };
         const why = writerPlayed ? "You finished last" : "You took over";
-        return [el("h2", {}, "You write the law"), el("p", {}, `${why} on ${planetName(war.writes)}. Pick a law for everyone who plays there.`), ...war.cards.map((l) => b([el("b", {}, LAWS[l][0]), el("span", {}, LAWS[l][1])], () => { this.card = l; }, `line${this.card === l ? " on" : ""}`)), input,
+        return [el("h2", {}, "You write the law"), el("p", {}, `${why} on ${planetName(war.writes)}. Pick a law for everyone who plays there.`), lawCards(war.cards, this.card, (l) => { if (!this.typed) this.title = TITLES[Math.floor(Math.random() * TITLES.length)]; this.card = l; tone("choose"); }),
+          ...(this.card ? [el("label", { className: "law-name" }, "Your law is called", input)] : []),
           b("Sign the law", () => { if (this.card) this.does.send({ k: "law", law: this.card, title: this.title }); }, "wide main", !this.card), shut("Later, before the bell")];
       }
       if (w === "twist") return [el("h2", {}, "Pick the new rule"), el("p", {}, "It counts for everybody. After three rules the oldest one goes."), ...war.offer.map((t) => b([el("b", {}, TWIST[t]), el("span", {}, TWISTS[t])], () => this.does.send({ k: "twist", twist: t }), "line"))];

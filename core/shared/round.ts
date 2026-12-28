@@ -43,6 +43,8 @@ export interface Goal {
   foes?: string[];
   /** The ids of those on the same side. The best of them counts. */
   mates?: string[];
+  /** The ids of foes who lose when they come just as far. Against all others that is a loss, or a win when it is theirs already. */
+  even?: string[];
   /** It is theirs already, so others have to come before them. */
   holds?: boolean;
   /** Whoever wants to take it has to be among the first so many. */
@@ -57,10 +59,10 @@ export interface Goal {
 /** How somebody's own goal ended: whether they made it, and who of the others came closest. */
 export function duelOf(g: Goal, me: string, order: { id: string; place: number }[]): { won: boolean; foe: string } {
   const place = (id: string) => order.find((o) => o.id === id)?.place || order.length + 1, at = (id: string) => place(id) - (g.ahead?.[id] ?? 0), pay = (id: string) => g.pays?.[Math.min(place(id), g.pays.length) - 1] ?? 0;
-  const mine = Math.min(at(me), ...(g.mates ?? []).map(at)), foes = [...(g.foes ?? [])].sort((a, b) => at(a) - at(b)), foe = foes[0] ?? "", top = g.top ?? Infinity;
+  const mine = Math.min(at(me), ...(g.mates ?? []).map(at)), tied = (id: string) => !!g.even?.includes(id), foes = [...(g.foes ?? [])].sort((a, b) => at(a) - at(b) || Number(tied(a)) - Number(tied(b))), foe = foes[0] ?? "", top = g.top ?? Infinity;
   if (g.behind !== undefined) return { won: !foe || pay(me) - pay(foe) > g.behind, foe };
   if (g.holds) return { won: !foe || mine <= at(foe) || at(foe) > top, foe };
-  return { won: mine <= top && (!foe || mine < at(foe)), foe };
+  return { won: mine <= top && (!foe || mine < at(foe) || (mine === at(foe) && tied(foe))), foe };
 }
 /** Who gets what a round was about, once the order is known: the first of those who can win it. Null when nobody does, or when two of them came equally far. */
 export function takerOf(s: Stake, order: { id: string; place: number }[]): { id: string; kept: boolean } | null {

@@ -423,7 +423,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const goals: Record<string, Goal> = {}, first = prize ? ` Play for the win: ${stars(prize)}` : "";
     for (const [id, i] of Object.entries(s.choices)) {
       const planet = planetName(i), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), mates = at(i).filter((q) => q !== id && war.sideOf(q) === mine), guards = others.filter((q) => war.sideOf(q) === home);
-      const rest = { planet: PLANET[s.planets[i].kind], foes: guards.length ? [...guards, ...others.filter((q) => !guards.includes(q))] : others, ahead: ahead(i), ...(mates.length ? { mates } : {}) }, foe = rest.foes[0], names = rest.foes.length > 2 ? `${rest.foes.length} others` : rest.foes.map(named).join(" and ");
+      // From two who come just as far the smaller side gets it, and a guard always.
+      const small = (q: string) => war.owned(mine).length - war.owned(war.sideOf(q)).length || mine - war.sideOf(q), even = home === mine ? [] : others.filter((q) => war.sideOf(q) !== home && small(q) < 0);
+      const rest = { ...(even.length ? { even } : {}), planet: PLANET[s.planets[i].kind], foes: guards.length ? [...guards, ...others.filter((q) => !guards.includes(q))] : others, ahead: ahead(i), ...(mates.length ? { mates } : {}) }, foe = rest.foes[0], names = rest.foes.length > 2 ? `${rest.foes.length} others` : rest.foes.map(named).join(" and ");
       if (home === mine) goals[id] = foe
         // Somebody who knows how to raid does not have to be in the top half.
         ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}`, holds: true, ...(others.some((q) => free(i, q)) ? {} : { top: half }), won: `${planet} stays yours!`, lost: `You lose ${planet}` }

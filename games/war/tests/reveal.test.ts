@@ -37,7 +37,7 @@ it("never says that somebody takes a planet when the map says something else", (
     for (let i = 0; i < 20 * 60 * 30 && sim.stage !== "finale"; i++) {
       sim.tick(0.05);
       if (!order || sim.stage !== "play") continue;
-      const o: RoundOrder = order, places = o.bots.map((b) => ({ id: b.id, luck: rng() })).sort((a, b) => a.luck - b.luck).map((p, at) => ({ id: p.id, place: at + 1 })), taker = o.stake!.prize ? takerOf(o.stake!, places) : null, i = sim.war!.state.host, went = { ...sim.war!.state.choices };
+      const o: RoundOrder = order, places = o.bots.map((b) => ({ id: b.id, luck: rng() })).sort((a, b) => a.luck - b.luck).map((p, at) => ({ id: p.id, place: at + 1 - (seed % 2 && at > 1 ? at % 3 : 0) })), taker = o.stake!.prize ? takerOf(o.stake!, places) : null, i = sim.war!.state.host, went = { ...sim.war!.state.choices };
       order = null;
       sim.onRound({ id: o.id, players: o.bots.map((b) => ({ ...b, bot: true, place: places.find((p) => p.id === b.id)!.place, team: -1, kos: 0, outs: 0, deaths: 0 })) } as never);
       sim.tick(0.05);

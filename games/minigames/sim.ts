@@ -281,7 +281,7 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
 
   /** Puts everybody in order. From people with the same score the first to have it is in front, and otherwise they share the place. Only the win can't be shared, so there luck decides. */
   private finish(): void {
-    const all = this.standing.map((o) => ({ ...o, first: -this.scoreAt(o.id), luck: this.meta.get(o.id)!.luck }));
+    const all = this.standing.map((o) => ({ ...o, first: o.p.score ? -this.scoreAt(o.id) : 0, luck: this.meta.get(o.id)!.luck }));
     all.sort((x, y) => compare(y.rank, x.rank) || y.first - x.first || y.luck - x.luck);
     const even = (i: number) => compare(all[i].rank, all[i - 1].rank) === 0, same = (i: number) => i > 1 && even(i) && all[i].first === all[i - 1].first;
     all.forEach((o, i) => {

@@ -97,7 +97,7 @@ export class Ending {
     sounds.stamp(); rows.slice(0, 6).forEach((_, i) => setTimeout(() => { if (this.act === 2) sounds.row(i); }, 80 + i * 60));
     // First what it meant for you, then how the battle went that everybody talked about.
     const order = done.map((p) => ({ id: p.id, place: p.place! })), close = me?.place && me.place > 1 ? this.close(f, done, me, lives, stay) : "";
-    if (goal && me) this.duel(goal, me, done, close, order); else if (close) box.append(el("p", { className: "gh-close" }, close));
+    if (goal && me) this.duel(goal, me, done, (foe) => this.close(f, done, me, lives, stay, foe), order); else if (close) box.append(el("p", { className: "gh-close" }, close));
     const taker = s?.prize ? takerOf(s, order) : null, who = taker && done.find((p) => p.id === taker.id);
     if (s && taker && who && !(goal && (s.wants?.includes(f.me) || s.holder === f.me))) {
       const wins = taker.kept ? s.keeps ?? s.prize : s.prize, you = who.id === f.me, e = el("p", { className: "gh-prize" }, head(who), el("span", {}, `${you ? "You" : who.name} ${you ? wins.replace(/^(\w+)s\b/, "$1") : wins}!`));
@@ -105,19 +105,19 @@ export class Ending {
     }
   }
   /** You against whoever wanted the same. */
-  private duel(g: Goal, me: Someone, done: Someone[], close: string, order: { id: string; place: number }[]): void {
-    const { won, foe } = duelOf(g, me.id, order), other = done.find((p) => p.id === foe), says = (won ? g.won : g.lost) ?? (won ? "You did it!" : "Not this time"), better = other && other.place! < me.place!;
+  private duel(g: Goal, me: Someone, done: Someone[], gap: (foe?: Someone) => string, order: { id: string; place: number }[]): void {
+    const { won, foe } = duelOf(g, me.id, order), other = done.find((p) => p.id === foe), says = (won ? g.won : g.lost) ?? (won ? "You did it!" : "Not this time"), better = other && other.place! < me.place!, close = me.place! > 1 ? gap(other) : "";
     const e = el("div", { className: `gh-duel ${won ? "won" : "lost"}` },
       el("div", { className: "you" }, head(me), el("b", {}, nth(me.place!), el("small", {}, "You"))),
-      ...(other ? [el("em", {}, better ? "lost to" : "beat"), el("div", { className: "foe" }, el("b", {}, nth(other.place!), el("small", {}, other.name)), head(other))] : []),
+      ...(other ? [el("em", {}, other.place === me.place ? "ties" : better ? "lost to" : "beat"), el("div", { className: "foe" }, el("b", {}, nth(other.place!), el("small", {}, other.name)), head(other))] : []),
       el("div", { className: "so" }, prizePicture(g.planet), el("div", {}, el("b", {}, says), ...(!won && close ? [el("small", {}, close)] : []))));
     e.style.setProperty("--c", me.color); e.style.setProperty("--d", other?.color ?? "#1c2760");
     this.root.classList.add("dueled"); this.root.append(e);
     setTimeout(() => { if (this.act === 2) sounds.duel(won); }, 420);
   }
   /** What a loser wants to know: how close it was. */
-  private close(f: Frame, done: Someone[], me: Someone, lives: boolean, stay: (p: Someone) => number): string {
-    const next = done.findLast((p) => p.place! < me.place!);
+  private close(f: Frame, done: Someone[], me: Someone, lives: boolean, stay: (p: Someone) => number, foe?: Someone): string {
+    const next = foe ? foe.place! < me.place! ? foe : undefined : done.findLast((p) => p.place! < me.place!);
     if (!next) return "";
     const win = next.place === 1 ? "the win" : next.name, behind = next.place === 1 ? "the winner" : next.name, some = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
     if (lives) {

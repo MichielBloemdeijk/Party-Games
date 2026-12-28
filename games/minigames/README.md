@@ -1,6 +1,6 @@
 # Minigames
 
-Short games of about a minute, for 3 to 12 people and bots. Everybody plays for themselves, and every minigame ends with a complete order from first to last, without shared places. Every minigame is a **mode**: the host picks one in the menu, and everybody stays in the same lobby. A link with `?play=rocket` picks one right away.
+Short games of about a minute, for 3 to 12 people and bots. Everybody plays for themselves, and every minigame ends with one winner. When time is up and the best have just as many hearts, they play on with one heart each for ten seconds at most. Further down people with the same score share a place. Every minigame is a **mode**: the host picks one in the menu, and everybody stays in the same lobby. A link with `?play=rocket` picks one right away.
 
 ## Playing
 
@@ -71,9 +71,9 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/stages/<id>.ts` | How one minigame looks. It only reads the state, so it can be replaced without touching the rules |
 | `client/models.ts` | The models in the arenas, made by `art/models/minigames.py` ([how](../../art/models/README.md)). A stage draws simple shapes until they are here |
 | `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them. A stage picks its own light and sky with `mood`, or `LIGHT` in `view.ts` does it. All of it comes from [the graphics kit](../../docs/graphics.md) |
-| `client/finale.ts`, `client/party.ts` | Slow motion at the end of a round, and then everybody on blocks around the winner. A stage with a camera of its own (`from`, `to`) has no blocks |
+| `client/finale.ts` | Stands still for a moment at the end of a round, and then slow motion. After that the winner is on the stand of the screen kit |
 | `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
-| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The three or four words on the card before the start are `GOALS` |
+| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The words on the card before the start are `GOALS` and `TIPS`, with the small film that goes with them |
 
 **Why one folder?** They share how you walk, the controls, the camera, the lives and the order, and games may not import each other. As modes of one game they also share one lobby and one server, so nobody has to go to another page between two games of a minute.
 

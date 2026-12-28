@@ -4,8 +4,9 @@ import { COUNT } from "../shared/match.ts";
 import { el } from "./dom.ts";
 import { again, clamp, head, prizePicture, type Action, type Frame, type Free, type Someone } from "./game-bits.ts";
 import { demoFor, film } from "./game-demos.ts";
-import { LAW_SIGNS, sign, signFor } from "./game-signs.ts";
+import { sign, signFor } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
+import { lawCard } from "./law-cards.ts";
 import { isReady, lawsNow, sayReady } from "./session.ts";
 
 /** At most this many words, or it can't be read while somebody looks for their character. */
@@ -32,7 +33,7 @@ export class StartCard {
   private say(): void { this.said = true; sayReady(); sounds.ready(); this.root.classList.add("said"); }
 
   /** The part of the picture that nothing covers, for the camera of the game. */
-  free(W: number, H: number): Free { return W > H ? { x: 0.6, y: 0.1, w: 0.4, h: 0.66 } : { x: 0, y: 0.585, w: 1, h: 0.215 }; }
+  free(W: number, H: number): Free { const n = lawsNow().length * 0.13; return W > H ? { x: 0.6, y: 0.1 + n, w: 0.4, h: 0.66 - n } : { x: 0, y: 0.585, w: 1, h: 0.215 }; }
 
   update(f: Frame, stake: Stake | null): void {
     this.total = Math.max(this.total, f.timer);
@@ -70,7 +71,7 @@ export class StartCard {
     const words = card.name.split(" "), acts = f.actions.filter((a) => a.how ?? a.label);
     // As big as the longest word allows, and smaller for a name of many lines.
     let lines = 1, on = 0; const longest = Math.max(7, ...words.map((w) => w.length)); for (const w of words) { if (on && on + w.length + 1 > longest + 1) { lines++; on = 0; } on += w.length + 1; }
-    style.setProperty("--fit", String(Math.min(12.5 / longest, 3.1 / lines, 1.5)));
+    style.setProperty("--fit", String(Math.min(12.5 / longest, 3.1 / lines, 1.5) * (s && lines > 1 ? 0.82 : 1)));
     this.button.replaceChildren(touch ? el("i", { className: "tap" }) : el("kbd", { className: "gh-key" }, f.actions[0]?.key ?? "Space"), el("b", {}, touch ? "Tap when ready" : "Ready?"), el("em", {}, "Ready!"));
     const first1 = acts[0], demo = card.demo ?? demoFor(first1 && (first1.sign ?? signFor(first1.label || first1.how || "")));
     root.replaceChildren(
@@ -82,10 +83,10 @@ export class StartCard {
         el("h1", {}, ...words.map((w) => el("span", {}, w))),
         el("p", { className: "goal" }, card.goal), el("p", { className: "about" }, card.tip ?? short(card.about)),
         el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...acts.map((a) => el("div", {}, keys(a, f.actions.indexOf(a)), ...(touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, a.how ?? a.label))))),
-      ...(laws.length ? [el("div", { className: "gh-laws" }, ...laws.map((l) => { const by = f.people.find((p) => p.id === l.by); return el("div", {}, el("i", { className: "seal" }, sign(LAW_SIGNS[l.law])), el("div", {}, el("b", {}, LAWS[l.law][0]), el("span", {}, LAWS[l.law][1])), ...(by ? [head(by)] : [])); }))] : []),
+      ...(laws.length ? [el("div", { className: "gh-laws" }, ...laws.map((l) => { const by = f.people.find((p) => p.id === l.by); return lawCard(l.law, { ...(by ? { extra: head(by) } : {}), over: [l.title && l.title !== LAWS[l.law][0] ? `“${l.title}”` : "The law"] }); }))] : []),
       el("div", { className: "gh-crew" }, this.crew, this.button), this.wait,
     );
-    root.hidden = false; root.classList.remove("gone"); root.classList.toggle("said", this.said); root.classList.toggle("fold", this.folded); root.classList.toggle("lawful", laws.length > 0); this.who = "";
+    root.hidden = false; root.classList.remove("gone"); root.classList.toggle("said", this.said); root.classList.toggle("fold", this.folded); root.classList.toggle("lawful", laws.length > 0); root.classList.toggle("two", laws.length > 1); this.who = "";
     if (first) { again(root, "in"); sounds.card(); }
   }
   /** What you play for. Your own goal comes first, and otherwise what it is about for everybody. */
