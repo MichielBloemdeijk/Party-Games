@@ -10,7 +10,7 @@ import { MACHINE, SHOTS, furnish, parts } from "./places.ts";
 
 const HOME: Place[] = ["sign", "party", "war", "arcade", "ship", "mirror"];
 /** Where you stand at every place, and which way you look: from the left (-1) to the right. */
-const STAND: Record<Place, [x: number, y: number, z: number, face: number]> = { sign: [0, round(0, 6.6), 6.6, 0], party: [-1.75, 0.34, 1.7, 0.18], war: [-1.12, 0.27, -2.2, 1.0], arcade: [-1.55, 0.26, 1.75, 0.35], ship: [-1.9, 0.26, 1.9, 0.3], mirror: [0, 0.43, 0.35, 0], lobby: [0, 0.26, 1, 0] };
+const STAND: Record<Place, [x: number, y: number, z: number, face: number]> = { sign: [0, -0.09, 1.7, 0], party: [-1.75, 0.34, 1.7, 0.18], war: [-1.12, 0.27, -2.2, 1.0], arcade: [-1.55, 0.26, 1.75, 0.35], ship: [-1.9, 0.26, 1.9, 0.3], mirror: [0, 0.43, 0.35, 0], lobby: [0, 0.26, 1, 0] };
 const wide = (s: Partial<SkinDef>) => ({ ...Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def])), ...s }) as SkinDef;
 /** Next to letters as high as a house everybody is a bit bigger. */
 const BIG = 1.32;
@@ -50,7 +50,7 @@ export class TitleScene {
     this.hero = new Actor(this.look.color, this.look.skin); w.scene.add(this.hero.obj);
     this.room.enter(this.look.color, this.look.skin, this.hero);
     // Who sits on the letters, and who dances in front of them.
-    const who: [seat: number, skin: number, x: number, z: number, mood: Doing][] = [[2, 4, -0.1, 0, "sit"], [3, 9, 0.15, 0, "sit"], [-1, 2, -5.0, 5.4, "groove"], [-1, 7, -2.6, 6.2, "groove"], [-1, 10, 2.6, 6.1, "groove"], [-1, 6, 4.9, 5.2, "groove"]];
+    const who: [seat: number, skin: number, x: number, z: number, mood: Doing][] = [[2, 4, -0.1, 0, "sit"], [3, 9, 0.15, 0, "sit"], [-1, 2, -5.0, 1.6, "groove"], [-1, 7, -2.6, 2.3, "groove"], [-1, 10, 2.7, 2.2, "groove"], [-1, 6, 5.0, 1.5, "groove"]];
     who.forEach(([seat, skin, x, z, mood], i) => { const a = new Actor(color(i), all[skin % all.length]); a.obj.scale.setScalar(BIG); a.obj.position.set(x, seat < 0 ? round(x, z) : 0, z); a.face = -x * 0.05; a.do(mood); w.site("sign").root.add(a.obj); this.friends.push({ a, seat, mood, wait: 2 + i * 1.3, x, z }); });
     this.stand();
   }
