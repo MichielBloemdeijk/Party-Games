@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
-import { course, DOORS, nearest, spotOn } from "../rules/course.ts";
-import { CART, CRASHED, FALLING, HOLDING, LANDED, OPEN } from "../rules/chute.ts";
-import { ALERT, DUG, GOOD } from "../rules/walkies.ts";
+import { cutOpen } from "../rules/chairs.ts";
+import { course, cutAt, DOORS, nearest, spotOn } from "../rules/course.ts";
+import { CART, CRASHED, FALLING, HOLDING, LANDED, OPEN, SMALL } from "../rules/chute.ts";
+import { ALERT, DUG, GOOD, SHAPES } from "../rules/walkies.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
@@ -50,6 +51,20 @@ describe("Fire Extinguisher Grand Prix", () => {
     run(0.4);
     expect(Math.hypot(a.vx, a.vy)).toBeLessThan(Math.hypot(b.vx, b.vy) * 0.85);
   });
+});
+
+describe("The short cut of the Grand Prix", () => {
+  /** Rolls at the first doors from just in front of them. How far past the doors do you get? */
+  function through(open: boolean) {
+    const { s, content, people: [p, q], run } = round("chairs", 2), W = content.chairs.main, c = course(s.r), at = cutAt(c, c.cut.a - 1.6), door = cutAt(c, c.cut.a);
+    // Early in the time that they are open or shut, so that they stay that way.
+    for (let was = !open, t = 0; t < 60; t += DT) { const now = cutOpen(s.timer, s.beat, W.cutOpen, W.cutEvery); if (now === open && was !== open) break; was = now; run(DT); }
+    Object.assign(q, { x: 0, y: 0, vx: 0, vy: 0 }); Object.assign(p, { x: at.x, y: at.y, vx: at.dx * 8, vy: at.dy * 8 }); let far = -9;
+    for (let t = 0; t < 1; t += DT) { run(DT); far = Math.max(far, (p.x - door.x) * door.dx + (p.y - door.y) * door.dy); }
+    expect(cutOpen(s.timer, s.beat, W.cutOpen, W.cutEvery)).toBe(open); return far;
+  }
+  it("lets you in when its doors are open, and only then", () => { expect(through(true)).toBeGreaterThan(0.8); expect(through(false)).toBeLessThan(0.1); });
+  it("is always open in the last lap", () => { for (let t = 0; t < 60; t += 0.5) expect(cutOpen(t, 2, 4, 9)).toBe(true); });
 });
 
 describe("The finish of the Grand Prix", () => {
@@ -121,6 +136,21 @@ describe("Let Go of Me", () => {
     run(0.6);
     expect(a.score).toBeGreaterThan(0); expect(b.score).toBe(0);
   });
+  it("nobody ends up inside somebody else, and nobody sticks in the bullseye", () => {
+    const { people, run, things } = fall(6), t = things("target").find((o) => o.n !== SMALL)!;
+    people.forEach((p, i) => Object.assign(p, { x: t.x, y: t.y, z: i < 3 ? 12 : 3 })); for (const p of people.slice(0, 3)) Object.assign(p, { tag: OPEN, vz: 3 });
+    while (people.some((p) => p.tag < LANDED)) run(DT); run(0.6);
+    for (const [i, a] of people.entries()) for (const b of people.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(1.3);
+    for (const p of people.filter((q) => q.tag === CRASHED)) expect(Math.hypot(p.x - t.x, p.y - t.y)).toBeGreaterThan(t.r * 0.36);
+  });
+  it("from the second jump on there is a small target that is worth more", () => {
+    const { s, content, people, run, things } = fall(2), C = content.chute.main; expect(things("target").length).toBe(1);
+    for (const p of people) p.z = 5; for (let t = 0; t < 12 && s.beat < 1; t += 0.1) run(0.1); expect(s.beat).toBe(1); run(C.wait + 0.1);
+    const small = things("target").find((t) => t.n === SMALL)!, [a, b] = people, was = a.score; for (const t of things("ring")) t.n = 0;
+    Object.assign(a, { x: small.x, y: small.y, z: 12, tag: FALLING }); Object.assign(b, { x: small.x + 12, y: small.y, z: 60 }); run(DT, [{ a: true }]); expect(a.tag).toBe(OPEN);
+    for (let t = 0; t < 9 && a.tag === OPEN; t += DT) { Object.assign(a, { x: small.x, y: small.y }); run(DT); }
+    expect(a.tag).toBe(LANDED); expect(a.score - was).toBeGreaterThan(C.tinyWorth); expect(C.tinyWorth).toBeGreaterThan(C.bull);
+  });
   it("whoever lands on the wagon rides along", () => {
     const { people: [a], run, things } = fall(2), t = things("target")[0];
     t.n = CART; run(DT); Object.assign(a, { x: t.x, y: t.y, z: 8 });
@@ -150,6 +180,19 @@ describe("Walkies", () => {
     p.shield = 0; for (const o of things("hole")) Object.assign(o, { x: 60, y: 60 }); Object.assign(h, { x: 2.6, y: 0, r: 1.2, n: 1 }); Object.assign(p, { x: 0, y: 0 }); Object.assign(dog, { x: 1, y: 0 }); sim.add("sausage", { owner: "f1", x: 5, y: 0, z: 0, v: 3, r: 0.3 });
     for (let i = 0; i < 90; i++) { run(DT); if (dog.z <= 0.01) expect(Math.hypot(dog.x - h.x, dog.y - h.y)).toBeGreaterThan(h.r); }
     expect(did("leap").length).toBeGreaterThan(0); expect(did("fell").length).toBe(1);
+  });
+  it("dogs do not stand in each other, also around the giant sausage", () => {
+    const { s, people, run, things } = round("walkies", 8); let close = 0, looked = 0;
+    for (let t = 0; t < 20; t += 0.1) {
+      for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 }); for (const [i, p] of people.entries()) { p.shield = 0; if (t < 1) Object.assign(p, { x: Math.cos(i) * 3, y: Math.sin(i) * 3 }); } run(0.1);
+      const parts = things("dog").filter((d) => d.z <= 0).map((d) => [-SHAPES[d.v].hips, 0, SHAPES[d.v].chest].map((k) => ({ x: d.x + Math.cos(d.a) * k, y: d.y + Math.sin(d.a) * k })));
+      parts.forEach((a, i) => parts.slice(i + 1).forEach((b) => { looked++; if (a.some((q) => b.some((o) => Math.hypot(q.x - o.x, q.y - o.y) < 0.4))) close++; }));
+    }
+    expect(s.phase).toBe("playing"); expect(close / looked).toBeLessThan(0.01);
+  });
+  it("a sausage that no dog looks at makes you wait longer for the next", () => {
+    const wait = (dog: boolean) => { const { content, people: [a, b], run, things } = round("walkies", 2), W = content.walkies.main; for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 }); Object.assign(a, { x: 0, y: -3, aim: 0 }); Object.assign(b, { x: dog ? 3 : -6, y: dog ? 0 : 5 }); things("dog")[1].x = b.x; things("dog")[1].y = b.y; a.shield = b.shield = 0; run(DT, [{ a: true }]); run(W.flight + W.lasts + 0.1); return a.dashCd; };
+    expect(wait(false)).toBeGreaterThan(wait(true) + 1);
   });
   it("the giant sausage is worth points for whoever's dog eats it", () => {
     const { content, run, did, s } = round("walkies", 4), W = content.walkies.main;
