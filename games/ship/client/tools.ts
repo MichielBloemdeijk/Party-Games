@@ -70,6 +70,8 @@ export class Tools implements Hands, Pop {
   private snap = true;
   private frame = new THREE.Box3Helper(new THREE.Box3(), new THREE.Color("#ffd166"));
   private tray = document.getElementById("tray")!;
+  /** On a phone: whether the tray shows everything, and whether you put a sticker somewhere already. */
+  private more = false; private told = false;
   private key = "";
   private stats = el("span", { className: "stats" });
   private view: ShipView;
@@ -259,7 +261,7 @@ export class Tools implements Hands, Pop {
       if (!h || h.loose) { this.nope = now + 0.45; note(190, 0.09, "square", 150); setTimeout(() => note(150, 0.14, "square", 110), 110); this.desk.tell(h ? "That moves. It will not stick there." : "Too far away."); this.show(h, x, y); return; }
       this.clear(h);
       const s = this.sticker(h);
-      if (s && (!this.slap || this.slap.done)) { this.show(h, x, y); const l = this.view.work.local(h)!; this.slap = { t: now, seen: this.last(), n: l.n, done: false }; this.view.swat(colorOf(this.self), h.point, h.n, this.size / 200); this.desk.order({ k: "stick", ...s }); }
+      if (s && (!this.slap || this.slap.done)) { this.show(h, x, y); const l = this.view.work.local(h)!; this.slap = { t: now, seen: this.last(), n: l.n, done: false }; this.told = true; this.view.swat(colorOf(this.self), h.point, h.n, this.size / 200); this.desk.order({ k: "stick", ...s }); }
       return;
     }
     if (!this.builds) return;
@@ -543,7 +545,7 @@ export class Tools implements Hands, Pop {
   /** The round buttons under your hand. */
   private build(ship: Ship): void {
     const own = this.own, home = this.home, c = this.chosen, what = c?.kind === "piece" ? (this.edit?.p ?? ship.pieces.get(String(c.id))) : this.fresh?.piece, room = c?.kind === "room" ? ship.rooms.get(String(c.id)) : undefined, page = this.pop.page;
-    const key = [this.mode, own, home?.id, this.art, c?.kind, c?.id, what?.what, what?.text, room?.part, this.snap, !!this.fresh, ship.hull.join(), this.thumbs, page].join();
+    const key = [this.mode, own, home?.id, this.art, c?.kind, c?.id, what?.what, what?.text, room?.part, this.snap, this.more, this.told, !!this.fresh, ship.hull.join(), this.thumbs, page].join();
     if (key === this.key) return;
     const fresh = this.key.split(",")[0] !== this.mode || !this.tray.children.length;
     this.key = key;
@@ -553,8 +555,22 @@ export class Tools implements Hands, Pop {
     const word = (label: string, does: () => void, on = false) => { const q = button(label, () => { tick(700); does(); }); q.classList.toggle("on", on); return q; };
     const pic = (node: Node, title: string, does: () => void) => { const q = el("button", { className: "r pick", title, ariaLabel: title, onclick: () => { does(); q.blur(); } }, node); return q; };
     const undo = b("undo", "Undo", () => this.undo()), done = (does: () => void) => { const q = b("ok", "Done", does); q.classList.add("go"); return q; }, say = (text: string) => el("p", {}, text), row = (...k: Node[]) => el("div", { className: "row" }, ...k);
+    // On a phone: what you need all the time, with a word below it. The rest waits behind a button.
+    const w = (word: string, q: HTMLElement) => el("label", { className: "w" }, q, el("small", {}, word)), more = () => w(this.more ? "Less" : "More", b(this.more ? "up" : "down", this.more ? "Less" : "More", () => { this.more = !this.more; this.key = `${this.mode},`; }, this.more)), rest = (...k: Node[]) => (this.more && k.length ? [row(...k)] : []);
+    if (!what && !this.art && !room) this.more = false;
     const kids: Node[] = [];
-    if (this.mode === "stick") {
+    if (this.thumbs && (this.mode === "stick" ? this.art : what && !pieceOf(what.what).text)) {
+      if (this.mode === "stick") {
+        if (!this.told) kids.push(say("Tap where it goes"));
+        kids.push(row(w("Stickers", pic(this.pics.art(this.art), "Open the sticker book", () => this.pop.open("stickers"))), w("Turn", t("right", "Turn", () => { this.spin -= Math.PI / 24; })), w("Size", t("plus", "Size", () => { this.size = this.size >= 236 ? 24 : Math.min(240, Math.round(this.size * 1.15)); })), w("Undo", undo), w("Done", done(() => { this.art = 0; this.hide(); this.pop.open("stickers"); })), more()),
+          ...rest(w("Smaller", t("minus", "Smaller", () => this.grow(-1))), w("Turn", t("left", "Turn left", () => { this.spin += Math.PI / 24; })), w("My head", b("head", "On my head", () => this.onMe(true))), w("My chest", b("me", "On my chest", () => this.onMe(false)))));
+      } else {
+        const war = pieceOf(what!.what).war; if (this.fresh) kids.push(say("Tap where it goes"));
+        kids.push(row(w("Turn", t("right", "Turn", (a) => this.twist(2, -1, a))), w("Size", t("plus", "Size", () => (what!.size >= SIZES[1] ? this.change((p) => { p.size = SIZES[0]; }) : this.scale(1)))), w("Undo", undo), ...(war ? [] : [w("Away", b("trash", this.fresh ? "Put it back" : "Take it away", () => this.remove()))]), w("Done", done(() => this.let())), more()),
+          ...rest(w("Colour", b("paint", "Colour and material", () => this.pop.open("paint"))), ...(this.fresh || war ? [] : [w("One more", b("copy", "One more", () => this.copy()))]), w("Mirror", b("mirror", "Mirror it", () => this.change((p) => { p.flip = !p.flip; }))), w("Neat", b("snap", "Neat places and steps", () => { this.snap = !this.snap; }, this.snap)), w("Smaller", t("minus", "Smaller", () => this.scale(-1)))),
+          ...rest(w("Tilt", t("tilt", "Tilt", (a) => this.twist(0, 1, a))), w("Roll", t("roll", "Roll", (a) => this.twist(1, 1, a))), w("Lower", t("down", "Lower", () => this.raise(-1))), w("Higher", t("up", "Higher", () => this.raise(1)))));
+      }
+    } else if (this.mode === "stick") {
       const book = pic(this.pics.art(this.art || FREE_ART[0]), "Open the sticker book", () => this.pop.open("stickers"));
       if (this.art) {
         const side = (i: number, name: string) => word(ship.hull[i] && ship.hull[i] === this.art ? `Off the ${name} side` : `Big, ${name} side`, () => this.desk.order({ k: "hull", side: i, art: ship.hull[i] === this.art ? 0 : this.art }), ship.hull[i] === this.art);
@@ -573,7 +589,8 @@ export class Tools implements Hands, Pop {
         row(b("paint", "Colour and material", () => this.pop.open("paint")), b("mirror", "Mirror it", () => this.change((p) => { p.flip = !p.flip; })), b("snap", "Neat places and steps", () => { this.snap = !this.snap; }, this.snap), ...(this.fresh || war ? [] : [b("copy", "One more", () => this.copy())]), ...(war ? [] : [b("trash", this.fresh ? "Put it back" : "Take it away", () => this.remove())]), undo, done(() => this.let())));
     } else if (room) {
       kids.push(say(isBridge(room) ? "The bridge" : partName(room.part)), row(b("paint", "Colour, material and theme", () => this.pop.open("paint")), ...(isBridge(room) ? [] : [b("trash", "Fold up this room", () => this.remove())]), undo, done(() => this.let())));
-    } else kids.push(say("Tap a thing to change it."), row(pic(this.pics.piece("teddy"), "Decorate", () => { if (this.mode === "outside" && !home) this.set("inside"); this.pop.open("deco"); }), pic(this.pics.piece(home ? "tree" : "rocket"), "Build", () => this.pop.open("things")), b(this.mode === "inside" ? (home ? "planet" : "out") : "me", home ? (this.mode === "inside" ? "From above" : "Back to the ground") : this.mode === "inside" ? "Go outside" : "Go inside", () => this.set(this.mode === "inside" ? "outside" : "inside")), b("snap", "Neat places and steps", () => { this.snap = !this.snap; }, this.snap), undo, done(() => this.set(""))), this.stats);
+    } else if (this.thumbs) kids.push(say("Tap a thing to change it"), row(w("Decorate", pic(this.pics.piece("teddy"), "Decorate", () => { if (this.mode === "outside" && !home) this.set("inside"); this.pop.open("deco"); })), w("Build", pic(this.pics.piece(home ? "tree" : "rocket"), "Build", () => this.pop.open("things"))), w(home ? (this.mode === "inside" ? "Above" : "Ground") : this.mode === "inside" ? "Outside" : "Inside", b(this.mode === "inside" ? (home ? "planet" : "out") : "me", this.mode === "inside" ? "Look from outside" : "Go inside", () => this.set(this.mode === "inside" ? "outside" : "inside"))), w("Undo", undo), w("Done", done(() => this.set("")))), this.stats);
+    else kids.push(say("Tap a thing to change it."), row(pic(this.pics.piece("teddy"), "Decorate", () => { if (this.mode === "outside" && !home) this.set("inside"); this.pop.open("deco"); }), pic(this.pics.piece(home ? "tree" : "rocket"), "Build", () => this.pop.open("things")), b(this.mode === "inside" ? (home ? "planet" : "out") : "me", home ? (this.mode === "inside" ? "From above" : "Back to the ground") : this.mode === "inside" ? "Go outside" : "Go inside", () => this.set(this.mode === "inside" ? "outside" : "inside")), b("snap", "Neat places and steps", () => { this.snap = !this.snap; }, this.snap), undo, done(() => this.set(""))), this.stats);
     this.tray.replaceChildren(...kids);
     if (fresh) { this.tray.classList.remove("in"); void this.tray.offsetWidth; this.tray.classList.add("in"); }
   }

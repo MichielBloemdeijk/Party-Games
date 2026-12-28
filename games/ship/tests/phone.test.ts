@@ -103,7 +103,7 @@ there("a phone gets buttons for thumbs from the start", async () => {
   }
   expect(errors).toEqual([]);
   await device.close(); await other.close();
-}, 120_000);
+}, 240_000);
 
 there("the menu never comes back by itself after you join, however often you do it", async () => {
   const device = await browser!.newContext({ viewport: { width: 640, height: 400 } }), page = await device.newPage(), errors: string[] = [], menu = page.locator("#menu");

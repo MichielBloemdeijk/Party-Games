@@ -28,14 +28,16 @@ const PICTURES: Record<Lesson, (touch: boolean) => string> = {
   stick: () => `<path d="M8 8h84v84H8z" fill="#4c8d5a"/><path d="M8 66h84" stroke="#2d5f3a" stroke-width="4"/><g class="slaps"><path d="M44 14l9 19 21 3-15 15 4 21-19-10-19 10 4-21-15-15 21-3z" fill="#ffd23f" stroke="#fff" stroke-width="13" stroke-linejoin="round"/><path d="M44 14l9 19 21 3-15 15 4 21-19-10-19 10 4-21-15-15 21-3z" fill="#ffd23f" ${INK}/><g fill="#0b1030"><circle cx="38" cy="42" r="3.4"/><circle cx="51" cy="42" r="3.4"/></g><path d="M37 50c4 5 11 5 15 0" ${INK} fill="none"/></g><g class="hand">${mitten(70, 58, 1)}</g>`,
   fly: () => `<path d="M8 8h84v84H8z" fill="#2a2f6e"/><g fill="#fff"><circle cx="20" cy="22" r="2"/><circle cx="80" cy="70" r="2"/><circle cx="26" cy="74" r="1.600"/><circle cx="60" cy="18" r="1.600"/></g><g class="flies"><path d="M22 60c-10 2-14 10-15 20 8-2 14-4 19-12z" class="fire" fill="#ffb02e" ${INK}/><path d="M22 52l-9-14 17 2zM42 72l12 11 0-17z" fill="#f0453c" ${INK}/><path d="M20 60c2-24 26-42 58-44 0 30-20 52-46 54z" fill="#fff6e2" ${INK}/><path d="M61 17c8-1 13-1 17-1 0 5-1 11-2 16z" fill="#f0453c" ${INK}/><circle cx="50" cy="43" r="9" fill="#7fd6ff" ${INK}/></g>`,
 };
-const WORDS: Record<Lesson, string> = { walk: "Walk", stick: "Stick it", fly: "Fly" }, LESSONS = Object.keys(WORDS) as Lesson[];
+const WORDS: Record<Lesson, string> = { walk: "Walk", stick: "Stick it on", fly: "Fly" }, LESSONS = Object.keys(WORDS) as Lesson[];
 
 export class Teach {
   private box = el("div", { id: "teach", hidden: true });
   private done: Set<string>;
   private touch: boolean | null = null;
-  private tiles = new Map<Lesson, HTMLElement>();
-  private open = 0;
+  private showing: Lesson | null = null;
+  private stamp = 0;
+  /** The loose sticker is in reach. */
+  private close = false;
   private from: { x: number; y: number } | null = null;
   private far = 0;
   private bye = 0;
@@ -53,21 +55,21 @@ export class Teach {
     this.desk = desk; this.view = view;
     this.done = new Set(old ? [...LESSONS, "bridge"] : (saved("ship-learned") ?? "").split(",").filter(Boolean));
     document.getElementById("hud")!.append(this.box);
-    this.box.addEventListener("pointerdown", (e) => { e.stopPropagation(); this.open = Math.min(this.open, 0.01); });
   }
   private get all(): boolean { return LESSONS.every((l) => this.done.has(l)); }
   /** Whoever did it knows it. */
   learn(what: Lesson | "bridge"): void {
     if (this.done.has(what)) return;
     this.done.add(what); save("ship-learned", [...this.done].join());
-    const tile = this.tiles.get(what as Lesson);
-    if (tile) { tile.classList.add("done"); tune([660, 880, 1320], 0.08); if (this.all) { this.bye = 2.6; setTimeout(() => tune([523, 659, 784, 1047, 1319], 0.1), 380); } }
+    const tile = what === this.showing ? (this.box.firstElementChild as HTMLElement | null) : null; if (tile) this.stamp = 1.3;
+    if (what !== "bridge") { tile?.classList.add("done"); tune([660, 880, 1320], 0.08); if (this.all) { this.bye = 1.4; setTimeout(() => tune([523, 659, 784, 1047, 1319], 0.1), 380); } }
   }
   /** What you can do with the loose sticker. */
   aim(at: At, ship: Ship): Aim | null {
+    this.close = false;
     const l = this.loose; if (!l || l.gone) return null;
     const px = at.x - ship.slot * 100, d = [l.at.x - px, l.at.z - at.y, l.at.y - (at.z + 1.42)], far = Math.hypot(...d), c = Math.cos(at.pitch), on = (d[0] * Math.cos(at.aim) * c + d[1] * Math.sin(at.aim) * c + d[2] * Math.sin(at.pitch)) / far;
-    return far < 2.7 && on > 0.8 ? { label: "Slap it on!", order: { k: "slap" } as unknown as Order } : null;
+    this.close = far < 2.7 && on > 0.8; return this.close ? { label: "Slap it on!", order: { k: "slap" } as unknown as Order } : null;
   }
   slap(): void { const l = this.loose; if (!l || l.gone) return; l.gone = 0.001; note(300, 0.12, "sine", 700); setTimeout(() => this.desk.order(l.send), 130); this.learn("stick"); }
 
@@ -84,15 +86,13 @@ export class Teach {
     this.lead(home && !self.seat && (calls() || (this.all && !this.done.has("bridge"))), at, ship);
   }
 
+  /** One small card at a time, at the top: the thing to do now. What you did gets a stamp first. */
   private card(dt: number, show: boolean, touch: boolean): void {
-    if (this.touch !== touch) {
-      this.touch = touch; this.tiles.clear();
-      this.box.replaceChildren(...LESSONS.map((l) => { const e = el("div", { className: `l-${l}${this.done.has(l) ? " done" : ""}` }, el("i"), el("b", {}, WORDS[l])); (e.firstChild as HTMLElement).innerHTML = `<svg viewBox="0 0 100 100">${PICTURES[l](touch)}</svg>`; this.tiles.set(l, e); return e; }));
-    }
-    if (show && !this.open) this.open = 7;
-    if (show && this.open > 0.02) this.open = Math.max(0.02, this.open - dt * (this.far > 0.5 ? 4 : 1));
-    this.box.hidden = !show; this.box.classList.toggle("big", this.open > 0.02);
-    if (this.bye > 0) { this.bye -= dt; this.box.classList.add("bye"); if (this.bye <= 0) this.box.hidden = true; }
+    this.stamp = Math.max(0, this.stamp - dt); if (this.bye > 0) this.bye -= dt;
+    const l0 = this.loose, now = this.stamp > 0 ? this.showing : l0 && !l0.gone && this.close ? "stick" : (LESSONS.find((l) => !this.done.has(l) && (l !== "stick" || this.loose || this.tries < 160)) ?? null);
+    this.box.hidden = !show || !now; if (this.touch === touch && this.showing === now) return;
+    this.touch = touch; this.showing = now; this.box.replaceChildren(); if (!now) return;
+    const e = el("div", { className: `l-${now}` }, el("i"), el("b", {}, WORDS[now])); (e.firstChild as HTMLElement).innerHTML = `<svg viewBox="0 0 100 100">${PICTURES[now](touch)}</svg>`; this.box.append(e);
   }
 
   private sticker(dt: number, on: boolean, at: At, ship: Ship): void {
