@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { SIDES, deckOf, postsOf, type Deck } from "../deck.ts";
 import { C, H } from "../parts.ts";
-import { ROOF, isSeat, roams } from "../pieces.ts";
+import { ROOF, blocksOf, isSeat, roams } from "../pieces.ts";
 import type { Fx, Piece, Room, Ship } from "../schema.ts";
 import { COLS, ROWS, cellOf } from "./art.ts";
 import { Sling, nearest, rails } from "./crane.ts";
-import { frame, openings, plusSign, property, shell, type Shell } from "./hull.ts";
+import { LAMPS, LightMap, type Foot, type Lamp } from "./craft.ts";
+import { BLIND, frame, openings, plusSign, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
+import { Beams } from "./sky.ts";
 import { free, group, solidMesh } from "./kit.ts";
 import { modern, packs } from "./models.ts";
 import { pieceView, pose, thingKey, thingView, type Around, type PieceView } from "./pieces.ts";
@@ -21,7 +23,7 @@ function sides(ship: Ship, names: Names, inside: boolean): THREE.Object3D[] {
     const r = rooms.reduce((a, b) => (b.x * side - Math.abs(b.y) * 0.1 > a.x * side - Math.abs(a.y) * 0.1 ? b : a)), g = new THREE.PlaneGeometry(2.4, 2.4), uv = g.attributes.uv, x = cellOf(art) % COLS, y = Math.floor(cellOf(art) / COLS);
     for (let k = 0; k < 4; k++) uv.setXY(k, (x + uv.getX(k)) / COLS, 1 - (y + 1 - uv.getY(k)) / ROWS);
     const m = new THREE.Mesh(g, stickerInk());
-    m.position.set(r.x * C + side * (C / 2 + 0.17), 1.42, r.y * C);
+    m.position.set(r.x * C + side * (C / 2 + 0.31), 1.42, r.y * C);
     m.rotation.y = (side * Math.PI) / 2;
     m.renderOrder = 1;
     m.userData.room = r;
@@ -67,6 +69,31 @@ export class NearShip {
   private wholeKey = "";
   private quiet = 0;
 
+  readonly beams = new Beams();
+  private lamps = new LightMap();
+  private lampKey = "";
+  private lampWait = 0;
+  /** Works out the light again when a room or a lamp changed, and never while something moves. */
+  private relight(ship: Ship, dt: number): void {
+    let key = "";
+    for (const [id, r] of this.rooms) key += `${id}:${r.key};`;
+    for (const [id, e] of this.pieces) if (!e.p.out) key += `${id}:${e.p.what},${e.p.on},${e.p.color}${e.at};`;
+    if (key === this.lampKey) { this.lampWait = 0; return; }
+    if ((this.lampWait += dt) < (this.lampKey ? 0.35 : 0) || this.busy || this.held) return;
+    this.lampKey = key;
+    const rooms = [...ship.rooms.values()], lamps: Lamp[] = rooms.map((r) => ({ x: r.x * C, z: r.y * C, color: styleOf(r).lamp, power: r.part === "bridge" ? 0.7 : 1.05, reach: 1.2 })), feet: Foot[] = [];
+    for (const p of ship.pieces.values()) {
+      if (p.out) continue;
+      const l = SHINES[p.what], x = p.x / 1000, z = p.y / 1000, k = p.size / 100;
+      if (l && !(l[3] && p.on)) lamps.push({ x, z, color: l[0] || "#ffd9a0", power: l[1] * Math.min(2, k), reach: l[2] });
+      for (const b of blocksOf(p)) if (b.low < 0.4) feet.push({ x: b.x, z: b.y, r: b.r + 0.05, k: 0.85 });
+    }
+    this.lamps.build(rooms, C, lamps, feet);
+    this.beams.build(rooms, (p) => BLIND.has(p));
+  }
+  /** Fire out of the tail pipes. */
+  private jets: Jets | null = null;
+
   /** The big glove, with a whole room and everything in it. */
   readonly sling = new Sling(this.obj);
   private aloft = "";
@@ -98,7 +125,7 @@ export class NearShip {
 
   /** A home planet has ground instead of rooms, and nothing around it. */
   private ground?: (color: string) => Shell;
-  constructor(ground?: (color: string) => Shell) { this.ground = ground; this.obj.add(this.frame, this.plus); }
+  constructor(ground?: (color: string) => Shell) { this.ground = ground; this.obj.add(this.frame, this.plus); if (!ground) this.obj.add(this.beams.obj); }
   /** Is there something to stand on? */
   get ready(): boolean { return this.rooms.size > 0; }
 
@@ -117,6 +144,8 @@ export class NearShip {
       if (e.lift !== up) { e.lift += Math.max(-dt * 1.6, Math.min(dt * 1.6, up - e.lift)); if (Math.abs(e.lift - up) < 0.001) e.lift = up; e.view.obj.position.y = e.p.z / 1000 + rise(e.lift); }
       e.view.does.tick?.(dt, e.around);
     }
+    if (!this.ground) this.relight(ship, dt);
+    this.jets?.burn(ship.burn, around.t);
     this.settle(dt, builds || !!ship.lift);
     this.roll(ship, dt);
     this.carry(ship, color, dt, around.note);
@@ -183,10 +212,12 @@ export class NearShip {
         this.frame.add(...frame(rest, postsOf(rest, (x, y) => rest.some((r) => r.x === x && r.y === y)).map(([x, y]) => [x * C, y * C]), color));
         this.obj.add((this.posts = group(...frame([up], corners, color), ...rails(up, SIDES.filter(([x, y]) => has(up.x + x, up.y + y)), color))));
       } else this.frame.add(...frame(list, this.deck.posts, color));
+      const trim = trimmings(up ? list.filter((r) => r !== up) : list, color);
+      this.jets = new Jets(trim.jets); this.frame.add(...trim.still, this.jets.obj);
       for (const o of openings(list)) { const g = plusSign(o.dx, o.dy), w = group(g); w.position.set(o.from.x * C, 0, o.from.y * C); w.userData.room = o; this.plus.add(w); }
     }
     for (const [id, r] of ship.rooms) {
-      const near = `${r.part},${r.x},${r.y},${r.color},${r.look},${color},${[[0, 1], [1, 0], [0, -1], [-1, 0]].map(([x, y]) => Number(has(r.x + x, r.y + y))).join("")}`;
+      const near = `${r.part},${r.x},${r.y},${r.color},${r.look},${(r as { theme?: number }).theme ?? 0},${color},${[[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, y]) => Number(has(r.x + x, r.y + y))).join("")}`;
       let e = this.rooms.get(id);
       if (e?.key !== near) {
         if (late()) { this.busy = true; continue; }
@@ -295,8 +326,30 @@ export class NearShip {
     for (const e of this.things.values()) e.obj.removeFromParent();
     for (const m of this.sides) free(m);
     this.rooms.clear(); this.pieces.clear(); this.things.clear(); this.arounds.clear(); this.lifted.clear();
-    this.sides = []; this.sideKey = this.frameKey = ""; this.check = 0; this.held = null;
+    this.sides = []; this.sideKey = this.frameKey = ""; this.lampKey = ""; this.check = 0; this.held = null;
   }
+}
+/** What gives light: its colour, how strong, how far, and in which state it is off. */
+export const SHINES: Record<string, [string, number, number, number?]> = { torch: ["#ff9a45", 0.6, 1], lamp: ["#ffd9a0", 0.7, 1.3], lava: ["#ff6a9a", 0.45, 0.9], neon: ["#ff5fa2", 0.5, 1.2], fairy: ["#ffd9a0", 0.35, 1.1], holo: ["#4cc9f0", 0.75, 1.5], fire: ["#ff8a3a", 0.8, 1.3], fridge: ["#dff2ff", 0.2, 0.8] };
+/** Fire for all the tail pipes in one shape. It shoots out when the ship leaves, and shrinks back to a glow. */
+class Jets {
+  readonly obj: THREE.Mesh;
+  private k = { value: 0 }; private t = { value: 0 };
+  constructor(at: THREE.Vector3[]) {
+    const list = at.flatMap((p, i) => [[i % 3 ? 0.2 : 0.42, i % 3 ? 1.5 : 3.4, 0], [i % 3 ? 0.11 : 0.24, i % 3 ? 0.9 : 2.1, 1]].map(([r, l, hot]) => {
+      const g = new THREE.LatheGeometry([[0.72, 0], [0.98, 0.1], [1, 0.22], [0.82, 0.5], [0.45, 0.8], [0, 1]].map(([a, b]) => new THREE.Vector2(a * r, b)), 14), n = g.attributes.position.count, fire = new Float32Array(n * 4);
+      for (let q = 0; q < n; q++) fire.set([p.z, l, hot, i], q * 4);
+      g.setAttribute("fire", new THREE.BufferAttribute(fire, 4));
+      return g.rotateX(-Math.PI / 2).translate(p.x, p.y, 0);
+    }));
+    this.obj = new THREE.Mesh(list.length ? mergeGeometries(list)! : new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: this.k, t: this.t },
+      vertexShader: "attribute vec4 fire; uniform float k, t; varying float v, hot; varying vec3 n, e; void main() { v = -position.z; hot = fire.z; vec3 p = position; float w = 1. + .1 * sin(t * 43. + v * 9. + fire.w * 2.); p.z = fire.x + position.z * fire.y * k * w; vec4 m = modelViewMatrix * vec4(p, 1.); n = normalMatrix * normal; e = -m.xyz; gl_Position = projectionMatrix * m; }",
+      fragmentShader: "uniform float k, t; varying float v, hot; varying vec3 n, e; void main() { float f = abs(dot(normalize(n), normalize(e))), rings = .75 + .35 * sin(v * 30. - t * 60.) * (1. - v); vec3 c = mix(mix(vec3(1., .75, .3), vec3(1., .25, .06), smoothstep(0., .7, v)), vec3(1., .95, .8), hot * .8); gl_FragColor = vec4(c * pow(f, 1.3) * pow(1. - v, 1.2) * rings * k * 1.6, 1.); }",
+    }));
+    this.obj.frustumCulled = false; this.obj.visible = false; this.obj.renderOrder = 4;
+  }
+  burn(on: boolean, t: number): void { this.k.value += ((on ? 1 : 0) - this.k.value) * (on ? 0.09 : 0.05); this.t.value = t; this.obj.visible = this.k.value > 0.02; }
 }
 const rise = (k: number): number => k * k * (3 - 2 * k) * (ROOF - 0.75);
 
@@ -311,12 +364,14 @@ export class FarShip {
   check = Math.random();
   private body: THREE.Object3D[] = [];
   private fires: PieceView[] = [];
+  private jets: Jets | null = null;
   private around: Around = { t: 0, engines: false, me: () => null, spray: () => {}, note: () => {}, last: () => ({ name: "", color: "#ffffff", title: "" }) };
   /** Returns true when it had to build something, so the others wait for the next frame. */
   update(ship: Ship, color: string, t: number, dt: number, may: boolean, names: Names = new Map()): boolean {
     this.around.t = t;
     this.around.engines = ship.burn;
     for (const f of this.fires) f.does.tick?.(dt, this.around);
+    this.jets?.burn(ship.burn, t);
     this.sling.update(ship, ship.lift ? ship.rooms.get(String(ship.lift)) ?? null : null, color, dt);
     // The glove does not wait for its turn.
     if (ship.lift !== this.lift) this.check = 0; else if (!may || (this.check -= dt) > 0) return false;
@@ -331,6 +386,9 @@ export class FarShip {
     if (up) { const s = shell({ part: up.part, x: up.x, y: up.y, color: up.color, look: 0 }, has, color, false); s.obj.position.set(up.x * C, 0, up.y * C); air.add(s.obj, ...frame([up], [], color)); }
     // One room on its own has no beams.
     for (const m of frame(list, [], color)) g.add(m);
+    const trim = trimmings(list, color);
+    for (const m of trim.still) g.add(m);
+    this.jets = new Jets(trim.jets);
     for (const p of out) {
       const v = pieceView(p, color, gold);
       pose(v.obj, p);
@@ -338,17 +396,17 @@ export class FarShip {
     }
     // Everything here already has its colours in its points, so it can simply be put together.
     this.body = [...join(g), ...sides(ship, names, false)];
-    this.obj.add(...this.body);
+    this.obj.add(...this.body, this.jets.obj);
     if (up) { const list = join(air); this.body.push(...list); this.sling.cargo.add(...list); }
     return true;
   }
-  dispose(): void { for (const m of this.body) free(m); for (const f of this.fires) f.dispose(); this.body = []; this.fires = []; }
+  dispose(): void { for (const m of this.body) free(m); if (this.jets) free(this.jets.obj); this.jets = null; for (const f of this.fires) f.dispose(); this.body = []; this.fires = []; }
 }
 /** Joins shapes that were melted before, per material. */
 export function join(g: THREE.Group): THREE.Mesh[] {
   g.updateMatrixWorld(true);
   const sets = new Map<THREE.Material, THREE.BufferGeometry[]>();
-  g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return; const a = m.geometry.clone().applyMatrix4(m.matrixWorld), k = m.material as THREE.Material; if (m.matrixWorld.determinant() < 0 && !a.index) turnOver(a); if (!a.attributes.color) a.setAttribute("color", new THREE.BufferAttribute(new Float32Array(a.attributes.position.count * 3).fill(1), 3)); if (a.index) return; for (const n of Object.keys(a.attributes)) if (!["position", "normal", "color"].includes(n)) a.deleteAttribute(n); sets.set(k, [...(sets.get(k) ?? []), a]); });
+  g.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || (m as THREE.InstancedMesh).isInstancedMesh) return; const a = m.geometry.clone().applyMatrix4(m.matrixWorld), k = m.material as THREE.Material; if (m.matrixWorld.determinant() < 0 && !a.index) turnOver(a); if (!a.attributes.color) a.setAttribute("color", new THREE.BufferAttribute(new Float32Array(a.attributes.position.count * 3).fill(1), 3)); if (a.index) return; if (!a.attributes.craft) a.setAttribute("craft", new THREE.BufferAttribute(new Float32Array(a.attributes.position.count * 4), 4)); for (const n of Object.keys(a.attributes)) if (!["position", "normal", "color", "craft"].includes(n)) a.deleteAttribute(n); sets.set(k, [...(sets.get(k) ?? []), a]); });
   g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.geometry.userData.keep) m.geometry.dispose(); });
   return [...sets].map(([mat, list]) => { const geo = merge(list); return solidMesh({ geo, mat }); });
 }

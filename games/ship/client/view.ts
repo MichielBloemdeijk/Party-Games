@@ -13,6 +13,7 @@ import { FIRST_PLACE, PLACES } from "../places.ts";
 import type { Fx, Player, Ship, ShipState } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { lastColor } from "../toys.ts";
+import { LAMPS, dressAll, weave } from "./craft.ts";
 import { GloveView, stars } from "./glove.ts";
 import { cyl, free, fuse, group, mesh, random, ring } from "./kit.ts";
 import { packs } from "./models.ts";
@@ -21,6 +22,7 @@ import { HomesView } from "./home.ts";
 import { Suds, driveVan } from "./outings.ts";
 import { placeView, type PlaceView } from "./places.ts";
 import { FarShip, NearShip } from "./ship.ts";
+import { SUN, Sky } from "./sky.ts";
 import { engines, note } from "./sounds.ts";
 
 export interface At { x: number; y: number; z: number; aim: number; pitch: number }
@@ -56,11 +58,11 @@ export class ShipView {
   cost = 0;
   /** The sky with its stars. The race and the scrapyard borrow it. */
   readonly space = new THREE.Group();
-  private dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
-  private stars: THREE.Points;
+  private heaven: Sky;
   private dust: THREE.Points;
-  private sun = new THREE.DirectionalLight("#fff4e0", 2.2);
-  private hemi = new THREE.HemisphereLight("#e8eeff", "#a99cc0", 1.9);
+  private sun = new THREE.DirectionalLight("#ffe2b8", 3.6);
+  private rim = new THREE.DirectionalLight("#7fa0ff", software ? 0 : 0.9);
+  private hemi = new THREE.HemisphereLight("#b9c8ff", "#5a4a78", 1.15);
   private party = new THREE.PointLight("#ff5fa2", 0, 7);
   private far = new Map<string, FarShip>();
   private wrecks = new Map<string, Loose>();
@@ -91,44 +93,27 @@ export class ShipView {
     this.sun.castShadow = !software;
     this.sun.shadow.bias = -0.0005;
     this.sun.shadow.normalBias = 0.03;
-    this.sun.shadow.mapSize.setScalar(1024);
+    this.sun.shadow.mapSize.setScalar(matchMedia("(pointer: coarse)").matches ? 1024 : 2048);
+    this.sun.shadow.radius = 2.5;
     const s = this.sun.shadow.camera;
     s.left = s.bottom = -9; s.right = s.top = 9; s.near = 1; s.far = 60;
     if (!software) {
       const p = new THREE.PMREMGenerator(this.renderer);
       this.scene.environment = p.fromScene(new RoomEnvironment(), 0.04).texture;
-      this.scene.environmentIntensity = 0.45;
+      this.scene.environmentIntensity = 0.5;
       p.dispose();
     } else this.hemi.intensity = 2.6;
-    this.dome = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthWrite: false, uniforms: { sky: { value: new THREE.Color() }, dust: { value: new THREE.Color() }, glow: { value: new THREE.Color() } },
-      vertexShader: "varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: `uniform vec3 sky; uniform vec3 dust; uniform vec3 glow; varying vec3 d;
-        float h(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-        float n(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
-          return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
-        void main() { vec3 u = normalize(d); float a = n(u * 2.6 + 3.) * .6 + n(u * 6.) * .28${software ? "" : " + n(u * 14.) * .12"};
-          float band = exp(-pow((u.y - .25 * u.x) * 2.6, 2.)); float k = smoothstep(.34, .85, a) * (.35 + .85 * band);
-          gl_FragColor = vec4(sky + dust * k * .75 + glow * pow(k, 3.) * .9, 1.0);
-          #include <colorspace_fragment>
-        }`,
-    }));
-    this.dome.renderOrder = -2;
-    const dots = (n: number, seed: number, far: (r: () => number) => [number, number, number], size: number, o: number): THREE.Points => {
-      const r = random(seed), g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), c = new Float32Array(n * 3), col = new THREE.Color();
-      for (let i = 0; i < n; i++) { p.set(far(r), i * 3); col.set(["#ffffff", "#cfe0ff", "#ffe6c0", "#ffd0e4"][Math.floor(r() * 4)]).multiplyScalar(0.4 + r() * 0.6).toArray(c, i * 3); }
-      g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3));
-      const m = new THREE.Points(g, new THREE.PointsMaterial({ size, vertexColors: true, transparent: true, opacity: o, depthWrite: false, sizeAttenuation: size < 1 }));
-      m.frustumCulled = false;
-      return m;
-    };
-    this.stars = dots(1400, 5, (r) => { const z = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - z * z); return [Math.cos(a) * q * 460, z * 460, Math.sin(a) * q * 460]; }, 2.2, 1);
-    this.stars.renderOrder = -1;
-    this.dust = dots(260, 9, (r) => [r() * 60, r() * 26 - 11, r() * 60], 0.12, 0.8);
-    this.space.add(this.dome, this.stars, this.dust);
+    weave(this.renderer);
+    this.heaven = new Sky(this.renderer);
+    const r = random(9), g = new THREE.BufferGeometry(), p = new Float32Array(260 * 3);
+    for (let i = 0; i < 260; i++) p.set([r() * 60, r() * 26 - 11, r() * 60], i * 3);
+    g.setAttribute("position", new THREE.BufferAttribute(p, 3));
+    this.dust = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.09, color: "#dfe6ff", transparent: true, opacity: 0.7, depthWrite: false }));
+    this.dust.frustumCulled = false;
+    this.space.add(this.heaven.obj, this.dust);
     this.camera.add(this.hand);
     this.hand.position.set(0.3, -0.26, -0.55);
-    this.scene.add(this.camera, this.space, this.near.obj, this.homes.obj, this.hemi, this.sun, this.sun.target, this.party);
+    this.scene.add(this.camera, this.space, this.near.obj, this.homes.obj, this.hemi, this.rim, this.sun, this.sun.target, this.party);
     this.fx = new Effects(this.scene);
     this.homes.burst = (p) => this.fx.burst(p.x, p.y, p.z, 12, "#ffffff", { speed: 2, size: 0.08, life: 0.4 });
     addEventListener("resize", () => this.resize());
@@ -227,12 +212,14 @@ export class ShipView {
         w.line.scale.y = Math.max(0.1, l - 2.4); w.line.position.y = -w.line.scale.y / 2 - 0.6;
       }
     }
-    this.dome.rotation.y = this.stars.rotation.y = -aa;
-    this.space.position.copy(this.camera.position);
     this.blow(own, aa, ship.burn);
     this.crowd(state, content, me, id, on, at, dt);
     this.piano(state, id, ship);
-    this.lights(ship, mine, !!place);
+    this.lights(ship, mine, !!place, -aa);
+    this.near.obj.updateMatrixWorld(); LAMPS.at.value.copy(this.near.obj.matrixWorld).invert();
+    this.near.beams.obj.visible = !place && !this.orbit;
+    if (!place) this.near.beams.update(this.time, this.beam, this.camera.position);
+    this.heaven.update(dt, this.camera, this.scene, -aa);
     engines(ship.burn && !place && !this.orbit ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.fx.update(dt);
     this.renderer.render(this.scene, this.camera);
@@ -251,12 +238,13 @@ export class ShipView {
     for (const a of this.actors.values()) a.x = NaN;
   }
   colorOfShip(state: ShipState, id: string, ship: Ship): string { const p = state.players.get(id); return colorOf(p ?? { color: ship.color, team: 0 }); }
+  /** The same sky for the race and the scrapyard. */
+  heavens(dt: number, camera: THREE.PerspectiveCamera, scene: THREE.Scene): void { this.dust.visible = false; this.heaven.update(dt, camera, scene, 0); }
   /** Gives the sky the colours of a level. */
   sky(l: LevelDef): void {
     if (this.level === JSON.stringify(l)) return;
     this.level = JSON.stringify(l);
-    const u = this.dome.material.uniforms;
-    (u.sky.value as THREE.Color).set(l.skyColor); (u.dust.value as THREE.Color).set(l.dustColor); (u.glow.value as THREE.Color).set(l.glowColor);
+    this.heaven.colors(l);
   }
 
   /** Puts the camera where your eyes are. */
@@ -305,13 +293,16 @@ export class ShipView {
     const p = this.dust.geometry.attributes.position, base = (this.dust.userData.at ??= Float32Array.from(p.array as Float32Array)) as Float32Array, c = Math.cos(a), s = Math.sin(a), wrap = (v: number) => ((v % 60) + 60) % 60 - 30;
     for (let i = 0; i < p.count; i++) { const x = wrap(base[i * 3] - ship.x), y = wrap(base[i * 3 + 2] - ship.y), h = base[i * 3 + 1], near = Math.hypot(x, y) < 9 && h > -2 && h < 6; p.setXYZ(i, x * c - y * s, near ? -40 : h, x * s + y * c); }
     p.needsUpdate = true;
-    this.dust.position.copy(this.camera.position).negate();
     this.dust.visible = !this.orbit || fast;
   }
-  private lights(ship: Ship, m: At, away: boolean): void {
+  /** Which way the sun is, seen from the ship. */
+  private beam = new THREE.Vector3();
+  private lights(ship: Ship, m: At, away: boolean, turn: number): void {
+    this.beam.copy(SUN).applyAxisAngle(this.camera.up.set(0, 1, 0), turn);
     const t = this.sun.target.position, x = away ? m.x : m.x - ship.slot * 100, y = away ? m.z : 0, z = m.y;
     if (this.orbit) t.set(this.orbit.x, 0, this.orbit.y); if (!this.orbit) t.set(Math.round(x * 2) / 2, y, Math.round(z * 2) / 2);
-    this.sun.position.copy(t).add(away ? new THREE.Vector3(m.x, m.z, m.y).normalize().multiplyScalar(22).add(new THREE.Vector3(9, 6, 5)) : new THREE.Vector3(7, 24, 9));
+    this.sun.position.copy(t).add(away ? new THREE.Vector3(m.x, m.z, m.y).normalize().multiplyScalar(22).add(new THREE.Vector3(9, 6, 5)) : this.beam.clone().multiplyScalar(26));
+    this.rim.position.copy(this.beam).multiplyScalar(-1).setY(0.35);
     // Looking at a whole planet, the light comes from behind you.
     if (this.orbit && away) this.sun.position.copy(this.camera.position).setLength(32).add(new THREE.Vector3(6, 12, 4));
     // One lamp for all disco balls: the closest one has it.
@@ -334,7 +325,7 @@ export class ShipView {
       if (a?.key !== key) {
         if (a) { a.body.dispose(); a.obj.removeFromParent(); }
         const body = new ModernBody(color, skin), obj = new THREE.Group();
-        obj.add(body.obj);
+        obj.add(body.obj); dressAll(body.obj);
         this.scene.add(obj);
         this.actors.set(k, (a = { body, obj, key, x: NaN, y: 0, z: 0, held: null, kind: "", color, stars: null, dizzy: 0 }));
       }

@@ -2,13 +2,16 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software, solid } from "../../../core/client/device.ts";
+import { FAB, dress, type Fab } from "./craft.ts";
 
 // Small shapes that everything on a ship is made of. Models are built from many of them and then melted together, so a phone has little to draw.
 // In Three.js y is up: game (x, y, z) is (x, z, y) here. Models look towards +z, which is forwards.
 
 type V = [number, number, number];
 export type Spec = THREE.MeshStandardMaterialParameters;
-export const mat = (color: THREE.ColorRepresentation, o: Spec = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
+export const mat = (color: THREE.ColorRepresentation, o: Spec = {}) => dress(new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o }));
+/** The same, for something that is made of felt, cardboard, wood and so on. */
+export const fab = (color: THREE.ColorRepresentation, kind: Fab, o: Spec = {}) => { const m = mat(color, { ...(kind === "metal" ? { metalness: 0.7, roughness: 0.35 } : kind === "china" ? { roughness: 0.15 } : {}), ...o }); m.userData.fab = FAB[kind]; return m; };
 export const glow = (color: THREE.ColorRepresentation, k = 1.6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
 export const clear = (color: THREE.ColorRepresentation, opacity: number, o: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, ...o });
 export function mesh(geo: THREE.BufferGeometry, m: THREE.Material | string, at: V = [0, 0, 0], turn: V = [0, 0, 0], size: V | number = 1): THREE.Mesh {
@@ -50,34 +53,36 @@ export function sign(w: number, h: number, lines: string[], ink = "#1b1f2e", pap
 
 // ---------------------------------------------------------------- melting
 
-/** What a surface is like: the first five by what a model is made of, the rest by the list MATERIALS in pieces.ts. */
+/** Surfaces that are not a fabric, by the list MATERIALS in pieces.ts. */
 const LOOKS: Record<string, Spec> = {
-  rough: { roughness: 0.75, metalness: 0.03 }, shiny: { roughness: 0.2, metalness: 0.03 }, metal: { roughness: 0.35, metalness: 0.55 },
-  1: { roughness: 1, metalness: 0 }, 2: { roughness: 0.12, metalness: 0.05 }, 3: { roughness: 0.28, metalness: 0.85 },
-  pane: { color: "#cfeaff", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide },
-  4: { roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.38, depthWrite: false }, 6: { roughness: 0.9, metalness: 0 },
+  pane: { color: "#cfeaff", roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide },
+  4: { roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.38, depthWrite: false },
 };
+/** The other materials that people can choose are fabrics. */
+const CHOSEN: Record<string, Fab> = { 1: "plain", 2: "china", 3: "metal", 6: "wood", 7: "felt", 8: "card", 9: "cloth", 10: "rubber", 11: "stone", 12: "shag" };
 const shared = new Map<string, THREE.Material>();
 /** Materials take their colour from the points of a shape, so the whole game needs only a handful. */
 export function material(look: string, side: THREE.Side = THREE.FrontSide): THREE.Material {
-  const key = `${look}${side}`;
+  const own = LOOKS[look] ? look : look === "glow" || look === "5" ? "glow" : "craft", key = `${own}${side}`;
   let m = shared.get(key);
   if (!m) {
-    m = look === "glow" || look === "5" ? new THREE.MeshBasicMaterial({ vertexColors: true, side }) : solid({ vertexColors: look !== "pane", side, ...LOOKS[look] });
-    // Wood gets its grain from where it is, because these shapes have no picture around them.
-    if (look === "6") {
-      m.onBeforeCompile = (s) => {
-        s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGrain;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGrain = position;");
-        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGrain;")
-          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat gr = sin(vGrain.x * 46. + sin(vGrain.z * 5. + vGrain.y * 3.) * 2.4) * .5 + .5; diffuseColor.rgb *= mix(vec3(.62, .5, .4), vec3(1.02, .92, .8), .45 + .55 * gr) * (fract(vGrain.x * 3.3) < .04 ? .6 : 1.);");
-      };
-      m.customProgramCacheKey = () => "wood";
-    }
+    m = own === "glow" ? new THREE.MeshBasicMaterial({ vertexColors: true, side }) : dress(solid({ vertexColors: own !== "pane", side, roughness: 0.6, metalness: 0, ...LOOKS[own] }), own === "craft");
     m.userData.keep = true;
     shared.set(key, m);
   }
   return m;
 }
+/** What something is made of, when nobody said so: brown is wood, and the rest shows in how it shines. */
+function guess(k: THREE.MeshStandardMaterial, c: THREE.Color): number {
+  if (k.userData.fab !== undefined) return k.userData.fab as number;
+  c.getHSL(hsl);
+  if (k.metalness > 0.3) return FAB.metal;
+  if (hsl.h > 0.045 && hsl.h < 0.105 && hsl.s > 0.25 && hsl.s < 0.75 && hsl.l > 0.03 && hsl.l < 0.45) return FAB.wood;
+  if (k.roughness < 0.3) return FAB.china;
+  if (hsl.l < 0.045) return FAB.rubber;
+  return k.roughness > 0.95 ? FAB.felt : FAB.plain;
+}
+const hsl = { h: 0, s: 0, l: 0 };
 export interface Melted { geo: THREE.BufferGeometry; mat: THREE.Material }
 export const grey = (c: THREE.Color) => 0.3 + 0.7 * (c.r * 0.3 + c.g * 0.59 + c.b * 0.11);
 /** Melts everything in `g` that never moves on its own and takes it out. See-through things and pictures stay. */
@@ -90,18 +95,31 @@ export function melt(g: THREE.Object3D, o: { look?: number | string; tint?: stri
     for (let a: THREE.Object3D | null = m; a && a !== g; a = a.parent) if (!a.visible) { gone.push(m); return; }
     gone.push(m);
     const a = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    for (const n of Object.keys(a.attributes)) if (n !== "position" && n !== "normal" && !(n === "color" && k.vertexColors)) a.deleteAttribute(n);
+    for (const n of Object.keys(a.attributes)) if (n !== "position" && n !== "normal" && !(n === "color" && k.vertexColors) && n !== "craft") a.deleteAttribute(n);
     m4.multiplyMatrices(inv, m.matrixWorld);
     a.applyMatrix4(m4);
     if (k.flatShading || !a.attributes.normal) a.computeVertexNormals();
     const light = (k as THREE.Material as THREE.MeshBasicMaterial).isMeshBasicMaterial, n = a.attributes.position.count, c = new Float32Array(n * 3), own = k.vertexColors ? a.attributes.color as THREE.BufferAttribute | undefined : undefined;
+    const old = a.attributes.craft as THREE.BufferAttribute | undefined, craft = new Float32Array(n * 4), P = a.attributes.position, all = CHOSEN[String(o.look)];
+    let kind = 0;
+    // Wood grows along the longest side of a board, so its lines run that way.
+    let way = 1;
+    if (!old) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox!.getSize(new THREE.Vector3()).multiply(m.scale); way = b.x > b.y && b.x > b.z ? 0 : b.z > b.y ? 2 : 1; }
     // A model has a colour for every point, with its shadows in it.
     for (let i = 0; i < n; i++) {
-      if (own || !i) { col.copy(k.color); if (own) col.multiply(new THREE.Color().fromBufferAttribute(own, i)); if (tint && !light) { const l = grey(col); col.copy(tint).multiplyScalar(l); } }
+      if (own || !i) {
+        col.copy(k.color); if (own) col.multiply(new THREE.Color().fromBufferAttribute(own, i));
+        // One triangle is of one thing.
+        if (i % 3 === 0) kind = all ? FAB[all] : old ? old.getW(i) : light ? 0 : guess(k, col);
+        if (tint && !light) { const l = grey(col); col.copy(tint).multiplyScalar(l); }
+      }
       col.toArray(c, i * 3);
+      if (old) { craft[i * 4] = old.getX(i); craft[i * 4 + 1] = old.getY(i); craft[i * 4 + 2] = old.getZ(i); } else { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), w = kind === FAB.wood || kind === FAB.painted || kind === FAB.metal ? way : 1; craft[i * 4] = w ? x : y; craft[i * 4 + 1] = w === 1 ? y : w ? z : x; craft[i * 4 + 2] = w === 2 ? y : z; }
+      craft[i * 4 + 3] = kind;
     }
     a.setAttribute("color", new THREE.BufferAttribute(c, 3));
-    const key = `${light ? "glow" : o.look || (k.metalness > 0.3 ? "metal" : k.roughness < 0.3 ? "shiny" : "rough")}|${k.side}`;
+    a.setAttribute("craft", new THREE.BufferAttribute(craft, 4));
+    const key = `${light ? "glow" : LOOKS[String(o.look)] || o.look === 5 || o.look === "5" ? o.look : "craft"}|${k.side}`;
     if (!sets.has(key)) sets.set(key, []);
     sets.get(key)!.push(a);
   });
