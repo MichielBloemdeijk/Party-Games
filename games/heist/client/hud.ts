@@ -93,7 +93,7 @@ export class Hud {
     if (f.k === "fall" && who) { if (f.id === me) kit.call("You fell off!", { small: "Now you are a guard", color: "#ff5a4f" }); else kit.tell(f.id, "fell off the car"); }
   }
 
-  private line(state: HeistState, self: Player | undefined, content: Content): string {
+  private line(state: HeistState, self: Player | undefined, content: Content, ground: Ground): string {
     if (!self?.inGame) return "";
     const s = state.stage, car = state.cars[self.team - 1], big = (content.loot[state.loot.get(self.hold)?.kind ?? ""]?.people ?? 1) > 1;
     if (s === "plan") return "Look around...";
@@ -103,7 +103,7 @@ export class Hud {
       const free = car ? car.seats - [...state.players.values()].filter((p) => p.seat === self.team).length : 0;
       return free > 0 ? `Get in! ${free === 1 ? "1 seat" : `${free} seats`} left` : "Full! Pull somebody out!";
     }
-    if (s === "chase") return self.seat ? "Kick the one on the back!" : self.bumper ? "Lean away from the bins!" : this.since < 7 ? "Throw cones at them!" : "";
+    if (s === "chase") return self.seat ? "Kick the one on the back!" : self.bumper ? "Lean away from the bins!" : this.since < 9 ? (ground.inside(self.x, self.y) ? "Run outside! Stop them!" : "Throw cones at them!") : "";
     return "";
   }
 
@@ -130,7 +130,7 @@ export class Hud {
     this.heads.clear(); for (const [id, at] of view.spots) if (at.x > 8 && at.x < innerWidth - 8 && at.y > 8 && at.y < innerHeight - 4) this.heads.set(id, at);
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: this.heads,
-      clock: live && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "chase") ? state.clock : null, line: live ? this.line(state, self, content) : "",
+      clock: live && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "chase") ? state.clock : null, line: live ? this.line(state, self, content, ground) : "",
       badge: (id) => { const p = state.players.get(id); return p && p.cuffs > 0 ? String(Math.ceil(p.cuffs)) : ""; },
     }, dt);
     if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, i) => { if (labels[i]) this.kit.dress(b, labels[i], actions[i].sign); });

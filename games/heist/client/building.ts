@@ -162,7 +162,9 @@ export class Building {
     for (const s of [-1, 1]) { put(frame, G.box, dark, s * 1.08, 1.08, 0, [0.24, 2.16, 1.16]); for (let i = 0; i < 5; i++) for (const z of [-1, 1]) put(frame, G.half, steel, s * 1.08, 0.25 + i * 0.42, z * 0.59, 0.06, [z * H, 0, 0]); }
     put(frame, G.box, dark, 0, 2.2, 0, [2.4, 0.12, 1.16]); put(frame, G.box, mat("#ffcf3a", { rough: 0.5 }), 0, 0.02, 0, [2, 0.02, 1.1]); for (let i = 0; i < 6; i++) put(frame, G.box, mat("#1c1f2b", { rough: 0.6 }), -0.86 + i * 0.35, 0.024, 0, [0.15, 0.024, 1.1], [0, 0.4, 0]);
     g.add(still(frame, { hung: true }));
-    hinge.position.set(-1, 1.0, 0); g.add(hinge); body.position.x = 1; hinge.add(body);
+    // It swings to where you can see it: towards the camera, or out of the vault.
+    const way = d.flat || this.place.rooms[d.rooms[0]]?.vault ? 1 : -1;
+    hinge.position.set(-1, 1.0, way * 0.42); g.add(hinge); body.position.set(1, 0, way * -0.42); hinge.add(body); hinge.userData.way = way;
     put(body, G.tube, steel, 0, 0, 0, [R, 0.42, R], [H, 0, 0]); put(body, G.tube, dark, 0, 0, 0, [R * 0.93, 0.5, R * 0.93], [H, 0, 0]); put(body, G.tube, steel, 0, 0, 0, [R * 0.8, 0.56, R * 0.8], [H, 0, 0]); put(body, G.tube, dark, 0, 0, 0, [R * 0.52, 0.6, R * 0.52], [H, 0, 0]);
     for (let i = 0; i < 12; i++) for (const z of [-1, 1]) put(body, G.ball, gold, Math.cos(i * Math.PI / 6) * R * 0.68, Math.sin(i * Math.PI / 6) * R * 0.68, z * 0.28, 0.055);
     put(body, G.box, dark, -R + 0.02, 0, 0, [0.3, 1.1, 0.36]);
@@ -170,7 +172,6 @@ export class Building {
     for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.39; put(bolts, G.tube, steel, Math.cos(a) * R, Math.sin(a) * R, 0, [0.075, 0.24, 0.075], [0, 0, a - H]); }
     for (const x of [body, wheel, bolts]) still(x, { hung: true });
     body.add(wheel, bolts);
-    void d;
     return { obj: g, left: hinge, right: null, wheel, bolts, kind: DOOR.VAULT, open: 0, want: 0, speed: 0, turn: 0 };
   }
 
@@ -194,8 +195,8 @@ export class Building {
         // The wheel turns while somebody works at it. Then the bolts, and then the door itself.
         g.turn += ((1 - l / 100) * 9 + g.want * 5 - g.turn) * Math.min(1, dt * 3);
         g.wheel!.rotation.z = g.turn; g.bolts!.scale.setScalar(1 - 0.12 * Math.min(1, Math.max(0, g.turn - 9)));
-        if (!g.want) g.open = 0; else if (g.turn > 11) { g.speed += (1.9 - g.open) * 3.2 * dt - g.speed * 1.7 * dt; g.open += g.speed * dt; }
-        g.left.rotation.y = g.open * (n % 2 ? 1 : 1); g.left.rotation.x = 0;
+        if (!g.want) g.open = 0; else if (g.turn > 11) { g.speed += (3.1 - g.open) * 3.2 * dt - g.speed * 1.2 * dt; g.open += g.speed * dt; if (g.open > 2.85) { g.open = 2.85; g.speed *= -0.3; } }
+        g.left.rotation.y = -g.open * (g.left.userData.way as number); g.left.rotation.x = 0;
       } else {
         g.speed += ((g.want * 1.85 - g.open) * 60 - g.speed * 7) * dt; g.open = Math.max(-0.05, g.open + g.speed * dt);
         const j = l > 0 && l < 100 ? Math.sin(now * 40) * 0.01 : 0;
