@@ -201,7 +201,7 @@ export class Jobs {
     const grade = at ? gradeOf(at) : -1, times = !at ? R.dump : grade >= R.perfectAt ? R.perfect : grade >= R.goodAt ? R.good : R.sloppy, pay = Math.round(t.pay * t.left * times * this.bonus);
     this.earn(p, pay);
     p.loads++; p.best = Math.max(p.best, pay);
-    if (grade >= R.perfectAt) p.perfects++;
+    if (grade >= R.perfectAt) p.perfects++; else if (grade < 0) p.tale.dumps++;
     const back = boxAt(p, -TRAILER.back / 2);
     sim.emit({ k: "paid", id, x: back.x, y: back.y, n: pay, grade, load: t.kind, depot: t.to });
     if (trailer === sim.state.gold) sim.fx("goldgone", id, p, pay);

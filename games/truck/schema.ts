@@ -1,6 +1,10 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
+/** What is only counted for the silly titles at the end: hoots, giraffes of others you woke, your own that woke up, loads left in a yard without parking, and swims. */
+export const Tale = schema({ hoots: t.uint16().default(0), woke: t.uint8().default(0), woken: t.uint8().default(0), dumps: t.uint8().default(0), dips: t.uint8().default(0) }, "TruckTale");
+export type Tale = SchemaType<typeof Tale>;
+
 // x and y are the ground, dir and tail are angles that go on past a full circle. See Rig in drive.ts.
 export const Player = schema({
   ...playerFields(),
@@ -25,11 +29,14 @@ export const Player = schema({
   back: t.float32().default(0), // seconds since you were put back on the road, below 0
   honkCd: t.float32().default(0),
   picked: t.uint8().default(0), // which of the three things in the shop, from 1
+  goose: t.float32().default(0), // seconds in which an angry goose sits in the cab and hoots
+  guest: t.uint8().default(0), // a hitchhiker in the cab: which look, from 1. 0 is nobody
   // This match, for the tables and the podium. The money is in `kos`
   loads: t.uint8().default(0), perfects: t.uint8().default(0), stolen: t.uint8().default(0), lost: t.uint8().default(0), shaves: t.uint16().default(0), dents: t.uint16().default(0),
   best: t.uint16().default(0), // the most for one load
   earned: t.uint16().default(0), // this shift
   place: t.uint8().default(0),
+  tale: t.ref(Tale), // a player has no room for more than 64 fields, so new things that are only counted go in here
 }, "TruckPlayer");
 export type Player = SchemaType<typeof Player>;
 export const PREDICTED = ["x", "y", "dir", "v", "u", "yaw", "steer", "tail", "tw", "ox", "oy", "sway", "swayV", "tank", "burn", "stun", "slip", "draft", "tow", "gear", "alive"] as const;
@@ -46,6 +53,7 @@ export const Trailer = schema({
   by: t.string().default(""), // who pulls it
   home: t.uint8().default(0), // the yard where it waits
   stand: t.int8().default(-1), // where in that yard, or -1 when it is on the road
+  steals: t.uint8().default(0), // how often it was stolen. Every time makes it worth more
 }, "TruckTrailer");
 export type Trailer = SchemaType<typeof Trailer>;
 
@@ -56,6 +64,17 @@ export type Car = SchemaType<typeof Car>;
 export const Spill = schema({ x: t.float32(), y: t.float32(), r: t.float32(), life: t.float32() }, "TruckSpill");
 export type Spill = SchemaType<typeof Spill>;
 
+/** Geese that cross the road in a row. The first one is here, and the others walk `GOOSE` metres behind each other. */
+export const Geese = schema({ x: t.float32(), y: t.float32(), dir: t.float32(), n: t.uint8(), fly: t.float32().default(0) /* seconds since something scared them, 0 while they walk */ }, "TruckGeese");
+export type Geese = SchemaType<typeof Geese>;
+export const GOOSE = 1.3;
+/** Somebody with a thumb up beside the road, who looks at it. */
+export const Hiker = schema({ x: t.float32(), y: t.float32(), dir: t.float32(), look: t.uint8() }, "TruckHiker");
+export type Hiker = SchemaType<typeof Hiker>;
+/** A speed camera beside the road, which looks across it. It remembers who was the fastest in this shift, in km/h. */
+export const Cam = schema({ x: t.float32(), y: t.float32(), dir: t.float32(), best: t.uint16().default(0), by: t.string().default("") }, "TruckCam");
+export type Cam = SchemaType<typeof Cam>;
+
 /** shift: drive. rest: who has what, and choose something for the truck. */
 export type Stage = "shift" | "rest" | "end";
 export type Weather = "dusk" | "night" | "storm" | "rush";
@@ -65,6 +84,8 @@ export const TruckState = schema({
   trailers: t.map(Trailer),
   cars: t.array(Car),
   spills: t.map(Spill),
+  geese: t.map(Geese), hikers: t.map(Hiker), cams: t.array(Cam),
+  want: t.array("float32"), // per yard: how badly they want something there. It multiplies the pay on the signs of loads that go there
   stage: t.string().default("shift"),
   shift: t.uint8().default(1),
   weather: t.string().default("dusk"), next: t.string().default("night"),
@@ -88,9 +109,16 @@ export const IDLE: Command = { steer: 0, gas: 0, boost: false, hook: false, honk
 
 /** One-shot effects. `id` is who it is about, `by` who did it, `n` a number that matters. */
 export type Fx =
-  | { k: "hitch" | "drop" | "steal" | "unhook" | "honk" | "wake" | "bang" | "tumble" | "splash" | "lost" | "back" | "shave" | "bump" | "crash" | "boink" | "tug" | "gold" | "goldgone" | "stage" | "buy" | "slip" | "gone"; id: string; by: string; x: number; y: number; n: number }
+  | { k: "hitch" | "drop" | "steal" | "unhook" | "honk" | "wake" | "bang" | "tumble" | "splash" | "lost" | "back" | "shave" | "bump" | "crash" | "boink" | "tug" | "gold" | "goldgone" | "stage" | "buy" | "slip" | "gone"
+    /** Drove through geese. One of them got into the cab. A hoot scared them. */ | "geese" | "goose" | "shoo"
+    /** A hitchhiker got in, and paid `n`. */ | "guest" | "tip"
+    /** Past a speed camera with `n` km/h. `record` is the money for being the fastest so far, and `by` had it before. */ | "flash" | "record"
+    /** This yard (`n`) pays double now. */ | "hungry"; id: string; by: string; x: number; y: number; n: number }
   /** A load is delivered. `grade` is 0 to 100, or -1 when it was only left there. */
   | { k: "paid"; id: string; x: number; y: number; n: number; grade: number; load: string; depot: number };
 
 /** The most money, then the most perfect parkings, the most loads, and the fewest dents. */
 export const better = (a: Player, b: Player): number => b.kos - a.kos || b.perfects - a.perfects || b.loads - a.loads || a.dents - b.dents;
+
+/** Everything pays this much more in this weather. */
+export const bonusOf = (weather: string, mode: { rushPay: number; stormPay: number }): number => (weather === "rush" ? mode.rushPay : weather === "storm" ? mode.stormPay : 1);

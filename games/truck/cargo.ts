@@ -51,7 +51,7 @@ export class Cargo {
     for (const [k, q] of s.spills) { q.life -= dt; if (q.life <= 0 || s.spills.size > 40) { s.spills.delete(k); continue; } for (const [id, p] of sim.people()) if (p.slip <= 0 && p.v > 6 && Math.hypot(p.x - q.x, p.y - q.y) < q.r + 0.6) { p.slip = 0.75; sim.fx("slip", id, p); } }
   }
 
-  private wake(id: string, p: Player, t: Trailer): void { t.mood = 1; t.awake = WAKE; this.lose(t, 0.2); this.sim.fx("wake", id, boxAt(p, -4)); }
+  private wake(id: string, p: Player, t: Trailer): void { t.mood = 1; t.awake = WAKE; p.tale.woken++; this.lose(t, 0.2); this.sim.fx("wake", id, boxAt(p, -4)); }
 
   /** Somebody hoots. */
   hear(by: string, from: Player): void {
@@ -62,7 +62,7 @@ export class Cargo {
       const d = Math.hypot(p.x - from.x, p.y - from.y);
       if (d > far) continue;
       t.mood += 0.72 * (1 - 0.4 * d / Math.max(1, far));
-      if (t.mood >= 1) { if (by !== id) { const m = sim.meta.get(id)!; m.hitBy = by; m.hitAt = sim.now; } this.wake(id, p, t); }
+      if (t.mood >= 1) { if (by !== id) { const m = sim.meta.get(id)!; m.hitBy = by; m.hitAt = sim.now; from.tale.woke++; } this.wake(id, p, t); }
     }
   }
   /** The truck or the trailer hits something. */

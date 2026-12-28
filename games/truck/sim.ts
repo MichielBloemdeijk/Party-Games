@@ -8,7 +8,7 @@ import { countryOf, YARD, type Country, type Depot } from "./country.ts";
 import { dockAt, gradeOf, gripOf, stepRig, tame, type DriveWorld, type Parking } from "./drive.ts";
 import { Jobs } from "./jobs.ts";
 import { defaultContent } from "./library.ts";
-import { better, IDLE, Player, TruckState, type Command, type Fx, type Stage, type Trailer, type Weather } from "./schema.ts";
+import { better, IDLE, Player, Tale, TruckState, type Command, type Fx, type Stage, type Trailer, type Weather } from "./schema.ts";
 import type { Content, LoadDef, Rules } from "./spec.ts";
 import { Traffic } from "./traffic.ts";
 
@@ -74,7 +74,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
 
   // ---------------------------------------------------------------- what the core asks for
 
-  protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
+  protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); p.tale = new Tale(); return p; }
   protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, bumped: 0, hitBy: "", hitAt: -99, brain: newBrain() }; }
   active(p: Player): boolean { return p.alive; }
   override contentChanged(): void {
@@ -89,7 +89,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     const s = this.state;
     this.country = countryOf(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
     this.over = false; this.now = 0; this.gust = 0;
-    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, tow: "", trailer: "" });
+    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, tow: "", trailer: "", tale: new Tale() });
     for (const m of this.meta.values()) { m.task = null; m.brain = newBrain(); }
     s.spills.clear(); s.gold = ""; s.goldIn = 0; s.wind = 0; s.shop.clear();
     s.shift = 1; s.stage = "shift"; s.clock = this.mode.shift; this.days = this.mode.order.split(/\s+/).flatMap((w) => { const all = w.split("|").filter((x) => WEATHERS.includes(x)); return all.length ? [all[Math.floor(this.rng() * all.length)] as Weather] : []; });
@@ -163,7 +163,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     p.safe = Math.max(0, p.safe - dt); p.honkCd = Math.max(0, p.honkCd - dt); p.back = Math.max(0, p.back - dt);
     if (m.sink > 0) { m.sink -= dt; p.v = p.u = 0; if (m.sink <= 0) this.putBack(id, p); return; }
     const g = this.country.ground(p.x, p.y);
-    if (!g.hard && g.h < -0.9) { m.sink = 0.7; this.fx("splash", id, p); const t = this.trailerOf(p); if (t) this.cargo.lose(t, 0.12); return; }
+    if (!g.hard && g.h < -0.9) { m.sink = 0.7; p.tale.dips++; this.fx("splash", id, p); const t = this.trailerOf(p); if (t) this.cargo.lose(t, 0.12); return; }
     // Pushing against something that does not give way.
     m.stuck = Math.abs(m.cmd.gas) > 0.3 && Math.abs(p.v) < 0.9 && p.stun <= 0 ? m.stuck + dt : Math.max(0, m.stuck - dt * 3);
     if (m.stuck > this.rules.stuck) { m.stuck = 0; this.fx("back", id, p); this.putBack(id, p); return; }
@@ -191,7 +191,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
 
   honk(id: string, p: Player): void {
     if (p.honkCd > 0) return;
-    p.honkCd = 0.7;
+    p.honkCd = 0.7; if (this.state.phase === "playing") p.tale.hoots++;
     this.fx("honk", id, p);
     if (!this.frozen) { this.cargo.hear(id, p); this.traffic.hear(p); }
   }
