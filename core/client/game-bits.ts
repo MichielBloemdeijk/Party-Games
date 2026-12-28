@@ -37,6 +37,8 @@ export interface Action {
 }
 /** What the card before the start says. */
 export interface Card {
+  /** The game shows something of its own before the start, so there is no card. */
+  interactive?: boolean;
   name: string;
   /** The inside of an SVG of 24 by 24, like the icons in game.json. */
   icon: string;

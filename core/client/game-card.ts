@@ -45,7 +45,7 @@ export class StartCard {
   update(f: Frame, stake: Stake | null): void {
     // Everybody just practised, so there is nothing left to say.
     const practice = now()?.state.practice;
-    if (practice === PRACTICE.over || practice === PRACTICE.on) { this.folded = true; this.drop(false); return; }
+    if (f.card.interactive || practice === PRACTICE.over || practice === PRACTICE.on) { this.folded = true; this.drop(false); return; }
     this.total = Math.max(this.total, f.timer);
     const laws = lawsNow(), key = [f.card.name, f.touch, innerWidth > innerHeight, Math.min(innerWidth, innerHeight) < 520, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
     if (key !== this.key) { const first = !this.key; this.key = key; this.build(f, stake, first); }
