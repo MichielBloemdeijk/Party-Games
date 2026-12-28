@@ -31,6 +31,7 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | Path in `games/<id>/` | What it does |
 |---|---|
 | `game.json`, `cover.jpg` | Name, description and picture for the main menu. `main` puts it on top |
+| `rounds/`, `places/` | A small picture of every mode and level, for the wall of pictures in the lobby. `npm run covers` makes them. Without one, the front of the box or a drawing of the level is shown |
 | `game.ts` | Tells the server what to run |
 | `spec.ts` | Every setting that exists, with its default, limits and help text |
 | `library.ts` | The built-in weapons, classes, levels, modes and so on |
@@ -56,7 +57,11 @@ The page checks `/games` every two seconds. When a match is going on, **Continue
 
 The title, the main menu, the dressing room and the lobby are places on one small planet. `party-planet.ts` is the planet with its light and camera, `places.ts` furnishes the places and says from where you see them, `title-scene.ts` is the title and the main menu, and `actor.ts` is somebody who walks, waves and dances. `clay.ts` makes the rounded shapes. A page builds only the places it needs.
 
-`menu.ts` is the lobby before a match and the pause menu during one. Behind it, `lounge.ts` shows everybody on the planet. Where people walk and what they do goes over the network as `lobby` messages, which the server only checks and passes on (`core/server/room.ts`). It is no part of the match. While the lobby covers the game, the game draws only now and then.
+`menu.ts` is the lobby before a match and the pause menu during one. Behind it, `lounge.ts` shows everybody on the planet. Where people walk and what they do goes over the network as `lobby` messages, which the server only checks and passes on (`core/server/room.ts`). It is no part of the match. While the lobby covers the game, the game draws only now and then. `picker.ts` is the wall of pictures where the host chooses game, round and place. What only the host needs is behind one small button.
+
+**From page to page** you fly in your own rocket. `flight.js` is a small script in the head of every page (the build puts it there), so the next page starts with exactly the picture that the last one ended with. `curtain.ts` starts it and takes it away when the page is ready. Its pictures (`core/client/flight/`) are made of the planet itself by `npm run covers -- --only=flight`.
+
+**The dressing room** has two halves: `wardrobe.ts` is the row of pictures at the bottom, and `dressing.ts` is what you can touch in the room, such as the pots of paint.
 
 `steer.ts` lets the arrow keys and a controller move between buttons. `qr.ts` makes the code that friends scan.
 

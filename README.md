@@ -54,7 +54,7 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 | `npm run typecheck`, `npm test` | All checks, on your own computer. GitHub does not check anything by itself. Pictures of every game end up in `test-results/` |
 | `npm run record` | Records the reference matches again, after a deliberate change to the rules |
 | `npm run arena crumble` | Plays thousands of matches between bots, to [test the balance](docs/balance.md) |
-| `npm run covers` | Plays every game for a moment and makes the pictures of the main menu out of it. `npm run covers splat` does only one |
+| `npm run covers` | Plays every game for a moment and makes all pictures of the menus out of it: the front of the box, a still of every round and place, and what flies past while a page loads. `npm run covers splat` does only one, and `-- --only=stills`, `covers` or `flight` only that kind |
 | `npm run playthrough` | Plays 24 whole wars and 4 campaigns of Flare with the real rules of every game, without a screen, and says what went wrong. `npm run playthrough 1 log` tells what happens in one war, `npm run playthrough 8 campaign` plays only campaigns |
 | `npm run restart flare` | Builds Flare again and restarts it in a running `npm start`, while the other games play on |
 | `npm run export` | Settings, levels and network format as JSON, [for other engines](docs/porting.md) |

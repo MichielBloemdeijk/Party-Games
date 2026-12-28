@@ -35,7 +35,7 @@ Keep the art styles consistent, and similar between the games where possible, so
 
 - **Start from what is shared:** the characters and guns in `core/client/models.ts`, the way to make models in `art/models`, the colours and menus in `core/client/style.css`, the light, nature, surfaces and effects of [the graphics kit](docs/graphics.md), and the sounds in `core/client/audio.ts`.
 - **Match what is there:** simple low-poly shapes, clear colours, and chunky, readable animations. No realistic textures next to cartoon characters.
-- **Pictures of the games look like the front of a box:** the game itself behind, and two or three heroes large in front. `npm run covers` makes them all again, for example after the graphics changed.
+- **Pictures of the games look like the front of a box:** the game itself behind, and two or three heroes large in front. `npm run covers` makes them all again, for example after the graphics changed. It also makes the small pictures of every round and place (`rounds/<mode>.jpg` and `places/<level>.jpg` in the folder of the game) that people choose from in the lobby.
 - **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
 - **Compare before you share:** put a screenshot of your change next to the other games.
 

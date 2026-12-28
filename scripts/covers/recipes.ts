@@ -31,3 +31,6 @@ export const RECIPES: Record<string, Recipe> = {
   walk: { file: "games/walk/cover.jpg", wait: 10, glow: "#ffa04d", dark: "#3a1440", cast: [
     { skin: "rookie", color: C.blue, run: 3, when: 0.2, at: [-1.06, 0, 1], size: 1.6, turn: [0, 0.5, 0] }, { skin: "wizard", color: C.pink, run: 3, when: 0.45, at: [0.68, -0.05, 0.4], size: 1.5, turn: [0, 0.45, 0] }, { toy: ["ship", "sheep", []], at: [2.51, -0.1, 0], size: 1.9, turn: [0, -0.8, 0] }, { toy: ["ship", "t_cone", []], at: [-2.81, -0.1, 0.6], size: 3 } ] },
 };
+
+/** How to get a good still out of the rounds and places of a game: seconds after the start, and for a round that needs longer its own. `false`: this game has none. */
+export const STILLS: Record<string, false | { bots?: number; wait?: number; after?: Record<string, number> }> = { party: false, war: false };

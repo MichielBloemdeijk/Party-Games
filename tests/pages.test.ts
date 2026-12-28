@@ -57,6 +57,9 @@ there("the main menu shows every game", async () => {
   await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 });
   await page.screenshot({ path: "test-results/main-menu.png" });
   await page.getByRole("button", { name: "One game" }).click();
+  // One machine at a time, and a small button for all of them at once.
+  await page.getByRole("button", { name: "Next game" }).click({ timeout: 30_000 });
+  await page.getByRole("button", { name: "All games" }).click();
   // The war and the party have a button of their own.
   const single = allGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
   await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
@@ -69,7 +72,6 @@ there("one tap in the main menu joins the live war, and the guest can still get 
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   try {
     const { page, errors } = await visit(host, "/war?as=host");
-    await page.locator("#help button").last().click();
     const phone = await guest.newPage();
     phone.on("pageerror", (e) => errors.push(e.message));
     await phone.goto(url + "/?as=guest");
@@ -98,6 +100,29 @@ there("one tap in the main menu joins the live war, and the guest can still get 
   } finally { await guest.close(); await host.close(); }
 }, 90_000);
 
+there("the host changes the bots, and finds every setting on top of everything else", async () => {
+  const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .host .bots .out").count();
+  await page.getByRole("button", { name: "For the host" }).click();
+  const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
+  await page.getByRole("button", { name: "More settings" }).click();
+  /** What is really there in the middle and in the corners of the console. */
+  await expect.poll(() => page.evaluate(() => { const box = document.querySelector("#admin")!, r = box.getBoundingClientRect(); return r.width > 100 && [[0.5, 0.5], [0.06, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([x, y]) => box.contains(document.elementFromPoint(r.left + r.width * x, Math.min(innerHeight - 4, r.top + r.height * y)))); })).toBe(true);
+  await page.screenshot({ path: "test-results/console.png" });
+  expect(errors).toEqual([]);
+  await device.close();
+}, 60_000);
+
+there("the flight to another page goes on where it was", async () => {
+  const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), page = await device.newPage(), id = allGames.find((g) => g !== "war" && g !== "party")!;
+  await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await page.getByRole("button", { name: "One game" }).click(); await page.getByRole("button", { name: "All games" }).click({ timeout: 30_000 });
+  await page.locator(`.cards a[href="${pageOf(id)}"]`).click();
+  const name = () => page.evaluate(() => ({ name: document.querySelector("#curtain b")?.textContent, tip: document.querySelector("#curtain p")?.textContent })), one = await name();
+  await page.waitForURL(`**${pageOf(id)}`, { waitUntil: "commit" }); await page.waitForFunction(() => !!document.querySelector("#curtain b")); expect(await name()).toEqual(one);
+  // And it makes room for the lobby.
+  await page.locator("#curtain.up").waitFor({ state: "attached", timeout: 60_000 }); await page.locator("#menu .big").waitFor({ timeout: 60_000 });
+  await device.close();
+}, 120_000);
+
 there("a sideways guest can see everyone above the ready and host controls", async () => {
   const phone = await browser!.newContext({ ...devices["Pixel 5"], viewport: { width: 780, height: 390 } });
   const guests: Room[] = [];
@@ -111,7 +136,6 @@ there("a sideways guest can see everyone above the ready and host controls", asy
     await join("Mila");
     await join("Joost");
     const { page, errors } = await visit(phone, "/war?table=battle&as=Puck");
-    await page.locator("#help button").last().tap();
     const roster = async (size: number) => {
       await expect.poll(() => page.locator("#menu .who").evaluateAll((rows) => {
         const controls = document.querySelector("#menu .go")!.getBoundingClientRect();
@@ -143,8 +167,8 @@ there("a sideways guest can see everyone above the ready and host controls", asy
 there.each(all)("%s opens, starts a match and draws it without errors", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, pageOf(id));
   await page.waitForTimeout(500);
-  // A game may show its explanation first.
-  if (await page.locator("#help").isVisible().catch(() => false)) await page.keyboard.press("h");
+  // Nobody asked for an explanation.
+  expect(await page.locator("#help").isVisible()).toBe(false);
   await page.screenshot({ path: `test-results/${id}-menu.png` });
   await page.getByRole("button", { name: "Start match" }).click();
   await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
@@ -160,7 +184,6 @@ there.each(all)("%s opens, starts a match and draws it without errors", async (i
 
 there.each(all)("%s works on an Android phone", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), { page, errors } = await visit(device, pageOf(id));
-  if (await page.locator("#help").isVisible().catch(() => false)) await page.locator("#help button").last().tap();
   // The bots of the test before this one may still be playing.
   const stop = page.getByRole("button", { name: "End match for everyone" });
   if (await stop.isVisible()) { await stop.tap(); await page.getByRole("button", { name: "Sure? Press again" }).tap(); }
@@ -168,7 +191,7 @@ there.each(all)("%s works on an Android phone", async (id) => {
   /** What sticks out of the screen, and which round buttons are on top of each other. */
   const wrong = () => page.evaluate(() => {
     const shown = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() })).filter(({ r }) => r.width);
-    const round = shown(".act, .stick"), out = [...round, ...shown("#menu .big, #menu .levels button, #info button, #bar .acts button")].filter(({ r }) => r.left < 0 || r.right > innerWidth).map((b) => `${b.name} sticks out`);
+    const round = shown(".act, .stick"), out = [...round, ...shown("#menu .big, #info button, #bar .acts button")].filter(({ r }) => r.left < 0 || r.right > innerWidth).map((b) => `${b.name} sticks out`);
     for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < 0 || b.r.bottom > innerHeight) out.push(`${b.name} is below the screen`);
     round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
     return out;
