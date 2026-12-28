@@ -67,7 +67,7 @@ export class Hud {
     if (f.k === "paid") {
       const word = f.grade < 0 ? "Dumped" : f.grade >= 99 ? "Flawless!" : f.grade >= W.perfectAt ? "Perfect!" : f.grade >= W.goodAt ? "Nice!" : "Crooked...", K = content.loads[f.load];
       // The receipt: why it is this much.
-      const parts = [...(f.left < 0.985 ? [`${Math.round(f.left * 100)}% of it left`] : ["All in one piece"]), ...(f.grade < 0 ? ["not parked: half"] : f.park !== 1 ? [`parking x${f.park}`] : []), ...(f.extra !== 1 ? [`${state.weather === "storm" ? "storm" : "rush hour"} x${f.extra}`] : [])];
+      const parts = [...(f.left < 0.985 ? [`${Math.round(f.left * 100)}% of it left`] : ["All in one piece"]), ...(f.grade < 0 ? [`not parked x${Math.round((f.park ?? 0.5) * 100) / 100}`] : f.park !== 1 ? [`parking x${f.park}`] : []), ...(f.extra !== 1 ? [`${state.weather === "storm" ? "storm" : "rush hour"} x${f.extra}`] : [])];
       if (mine) this.quiet = 1.7;
       if (mine) kit.call(`${word} +${money(f.n)}`, { small: parts.join(", "), color: f.grade >= W.perfectAt ? "#ffd34d" : f.grade >= W.goodAt ? "#7dff8f" : "#fff", seconds: 1.9 });
       else { this.say(`+${money(f.n)}`, f.x, f.y, 5, "#ffd34d"); if (K?.trick === "gold") kit.tell(f.id, `brought ${K.name.replace(/^The /, "the ")}`); }
