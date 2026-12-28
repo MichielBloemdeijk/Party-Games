@@ -1,5 +1,8 @@
 import type * as THREE from "three";
 import type { Effects } from "../../../core/client/effects.ts";
+import type { Mood } from "../../../core/client/film.ts";
+import type { Marks } from "../../../core/client/marks.ts";
+import type { StudioOptions } from "../../../core/client/studio.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
 import type { Content, Entry } from "../spec.ts";
 import type { Hero, HeroPose } from "./hero.ts";
@@ -11,7 +14,10 @@ export interface Place { x: number; y: number; z: number; aim: number }
 export type Shot = { x: number; y: number; height: number; tilt?: number } | { from: [number, number, number]; to: [number, number, number] };
 /** What a stage can use of the page around it. */
 export interface Stagehand {
-  fx: Effects; me: string; mobile: boolean;
+  fx: Effects;
+  /** Rings, aim lines and places where something lands. Set them every frame. */
+  marks: Marks;
+  me: string; mobile: boolean;
   state(): PartyState; content(): Content; mode(): Entry<"modes">;
   actor(id: string): Actor | undefined;
   color(id: string): string;
@@ -29,7 +35,13 @@ export abstract class Stage {
   protected time = 0;
   /** True when build() makes shapes for one size of the arena. It is built again when that changes. */
   readonly fixed: boolean = false;
+  /** True when it can draw a smaller arena than it was made for by itself, while the round is on. */
+  readonly closes: boolean = false;
   madeFor = 0;
+  /** False when it is part of the game that you can not see where people are, or whose they are: then nobody shows through walls or has a ring below them. */
+  readonly outlines: boolean = true;
+  /** The light and the sky around it. The view mixes in the sky colour of the mode. Without it, `LIGHT` in view.ts decides. */
+  readonly mood: [Mood, StudioOptions?] | null = null;
   constructor(root: THREE.Group, k: Stagehand) { this.root = root; this.k = k; }
   /** Makes everything that is always there. */
   abstract build(): void;
@@ -47,6 +59,8 @@ export abstract class Stage {
   textAt(x: number, y: number): [number, number, number] { return [x, 1.8, y]; }
   /** Sound and particles of an effect. Return true when nothing else has to happen. */
   event(_f: Fx): boolean { return false; }
+  /** Dangers that get an arrow at the edge when they are outside of the picture. */
+  threats(): { x: number; y: number; color: string }[] { return []; }
   /** What the two buttons do for you right now. "" hides one. */
   abstract buttons(p: Player): [string, string];
   /** What the two buttons do, for the explanation before the start. */

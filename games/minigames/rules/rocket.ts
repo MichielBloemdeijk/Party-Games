@@ -34,14 +34,21 @@ export const rocketMoves: Moves = {
   },
 };
 
+/** How big the roof is after `n` rings broke off, for the rules and for the picture. */
+export const roofLeft = (full: number, n: number, R: { cracks: number; least: number }): number => full * (1 - (1 - R.least) * (n / Math.max(1, R.cracks)));
+
 /** Pass on the lit rocket on your back, or fly into somebody with it. Every rocket takes exactly one life. */
 export class Rocket extends Mini {
   private get R() { return this.sim.content.rocket.main; }
-  get limit() { return this.R.time * 1.2; }
+  get limit() { return this.R.time * 1.3; }
   private wait = 0;
   /** How often somebody had a new rocket, so that it is everybody's turn. Whoever has most lives goes first. */
   private turns = new Map<string, number>();
   private chimneys: Thing[] = [];
+  /** The size of the roof at the start, how many rings broke off, when the last one did, and how many people were left then. */
+  private full = 0; private broken = 0; private cracked = 0; private left = 0;
+  /** Two people left with one life each: both get a rocket, and who hits first wins. */
+  private get joust(): boolean { const left = this.sim.left(); return left.length === 2 && this.sim.all().length > 2 && left.every(([, p]) => p.lives === 1); }
 
   override movable(p: Player): boolean { return p.tag < LIT; }
   begin(): void {
@@ -51,7 +58,7 @@ export class Rocket extends Mini {
       const a = off + (i / n) * Math.PI * 2, r = this.s.r * 0.45;
       this.chimneys.push(this.sim.add("chimney", { x: Math.cos(a) * r, y: Math.sin(a) * r, r: 0.75, n: i }));
     }
-    this.wait = 0.4;
+    this.wait = 0.4; this.full = this.s.r;
   }
   spot(n: number, of: number) {
     const a = (n / of) * Math.PI * 2 + 0.4, r = this.s.r * 0.8;
@@ -60,15 +67,25 @@ export class Rocket extends Mini {
   ready(): void { this.sim.giveLives(3, 2, 2); }
   override blocks() { return this.chimneys; }
 
+  /** The roof gets smaller in rings. Its size goes down slowly while the ring shakes, so that everybody on it is pushed off it in time. */
+  private crack(dt: number): void {
+    const R = this.R, to = roofLeft(this.full, this.broken, R), left = this.sim.left().length;
+    if (this.s.r > to) { this.s.r = Math.max(to, this.s.r - ((this.full * (1 - R.least)) / Math.max(1, R.cracks) / R.crackTime) * dt); if (this.s.r === to) { this.sim.do("fall", "", 0, 0); this.cracked = this.s.timer; } return; }
+    this.left ||= left;
+    if (this.broken < R.cracks && (left < this.left || this.s.timer - this.cracked > R.crackEvery)) { this.broken++; this.sim.do("crack", "", 0, 0); }
+    this.left = left;
+  }
   private rockets(): Thing[] { return [...this.kind("rocket")].map(([, t]) => t); }
   private of(id: string): Thing | undefined { return this.rockets().find((t) => t.owner === id); }
 
   private hand(): void {
-    const S = this.sim, left = S.left(), up = left.filter(([, p]) => p.alive), many = Math.max(1, Math.min(up.length - 1, Math.ceil(left.length / this.R.perRocket)));
+    const S = this.sim, left = S.left(), up = left.filter(([, p]) => p.alive), joust = this.joust, many = joust ? 2 : Math.max(1, Math.min(up.length - 1, Math.ceil(left.length / this.R.perRocket)));
+    if (joust && up.length < 2) return;
     if (up.length < 1) return;
     // As many bangs as there are lives to lose, spread over the time that is left.
-    const bangs = Math.max(1, Math.ceil((left.reduce((n, [, p]) => n + p.lives, 0) - 1) / many)), fuse = Math.max(this.R.fuseMin, Math.min(this.R.fuseMax, (this.R.time - this.s.timer) / bangs - this.R.pause - 1));
+    const bangs = Math.max(1, Math.ceil((left.reduce((n, [, p]) => n + p.lives, 0) - 1) / many)), fuse = joust ? this.R.joust : Math.max(this.R.fuseMin, Math.min(this.R.fuseMax, (this.R.time - this.s.timer) / bangs - this.R.pause - 1) * (1 - this.broken * this.R.quicker));
     const order = up.map(([id]) => ({ id, n: (this.turns.get(id) ?? 0) + this.rng() * 0.9 - this.s.players.get(id)!.lives * 1.2 })).sort((a, b) => a.n - b.n);
+    if (joust) { S.do("joust", "", 0, 0); S.say(0, 0, "DUEL!"); }
     for (const { id } of order.slice(0, many)) {
       this.turns.set(id, (this.turns.get(id) ?? 0) + 1);
       const v = fuse * (0.88 + this.rng() * 0.24), t = S.add("rocket", { owner: id, v, a: v, r: 0 });
@@ -104,6 +121,7 @@ export class Rocket extends Mini {
 
   step(dt: number): void {
     const S = this.sim, all = this.rockets();
+    this.crack(dt);
     if (!all.length && (this.wait -= dt) <= 0) this.hand();
     for (const t of all) {
       const id = t.owner, p = this.s.players.get(id);
@@ -130,11 +148,12 @@ export class Rocket extends Mini {
   }
   private bang(t: Thing, id: string, by: string, a: number): void {
     const p = this.s.players.get(id)!;
-    const other = this.of(id);
+    const other = this.of(id), w = by ? this.s.players.get(by) : undefined, more = !!w && p.lives > w.lives;
     if (other && other !== t) this.done(other);
     this.sim.emit({ k: "boom", x: p.x, y: p.y, r: 2 });
     this.done(t);
-    this.sim.out(id, by, "up", a);
+    // Whoever is behind takes the heart of somebody who has more.
+    if (this.sim.out(id, by, "up", a) && w && more) { w.lives++; this.sim.say(w.x, w.y, "+1 ♥", true, by); }
   }
   private done(t: Thing): void {
     this.sim.remove(t);
@@ -142,17 +161,22 @@ export class Rocket extends Mini {
   }
 
   bot(_id: string, p: Player, b: Brain, skill: number): void {
-    const S = this.sim, others = S.up().filter(([, q]) => q !== p), clever = this.rng() < skill;
+    const S = this.sim, others = S.up().filter(([, q]) => q !== p), clever = this.rng() < skill, joust = others.length === 1 && others[0][1].tag > 0 && p.tag > 0;
     const near = (list: [string, Player][]) => list.map(([id, q]) => ({ id, q, d: Math.hypot(q.x - p.x, q.y - p.y) })).sort((x, y) => x.d - y.d);
     if (p.tag) {
-      const t = this.of(_id), prey = near(others.filter(([o, q]) => !q.tag && q.shield <= 0 && !(t && t.r > 0 && t.target === o)))[0];
+      const t = this.of(_id), prey = near(others.filter(([o, q]) => (joust || !q.tag) && q.shield <= 0 && !(t && t.r > 0 && t.target === o)))[0];
       if (!prey) return void stayIn(b, p, this.s.r);
+      if (joust && p.tag === TAPED && prey.q.tag >= LIT && prey.d < 7) {
+        // The other one comes flying. Step aside, and shoot back.
+        const side = Math.sign(Math.cos(prey.q.aim) * (p.y - prey.q.y) - Math.sin(prey.q.aim) * (p.x - prey.q.x)) || 1;
+        b.mx = -Math.sin(prey.q.aim) * side; b.my = Math.cos(prey.q.aim) * side; b.a = clever && prey.q.tag === FLYING; return;
+      }
       const lead = clever ? prey.d / (p.tag >= LIT ? this.R.flySpeed : 7) : 0;
       go(b, p, prey.q.x + (prey.q.mx + prey.q.vx) * lead, prey.q.y + (prey.q.my + prey.q.vy) * lead);
       if (p.tag === TAPED) {
         b.a = prey.d < 3 && prey.d > 1 && clever && this.rng() < 0.5;
         // Close by and running out of time: light it.
-        b.b = !!t && prey.d < 5.5 && prey.d > 1.6 && t.v < 2.2 && clever && this.rng() < 0.35;
+        b.b = !!t && prey.d < 5.5 && prey.d > 1.6 && t.v < (joust ? 4 : 2.2) && clever && this.rng() < (joust ? 0.12 : 0.35);
       }
       this.around(b, p);
       return;

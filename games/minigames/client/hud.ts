@@ -1,114 +1,121 @@
-import { colorOf } from "../../../core/client/character.ts";
-import { $, el, setText } from "../../../core/client/dom.ts";
+import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { el } from "../../../core/client/dom.ts";
+import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
+import type { Demo } from "../../../core/client/game-demos.ts";
+import { GAMES } from "../../../core/client/games.ts";
 import { LIT } from "../rules/rocket.ts";
-import type { Fx, PartyState, Player } from "../schema.ts";
-import type { Content } from "../spec.ts";
+import { MINIS } from "../rules/index.ts";
+import type { Fx, PartyState } from "../schema.ts";
+import type { PartySim } from "../sim.ts";
+import type { Content, MiniId } from "../spec.ts";
 import { Ghost } from "./ghost.ts";
 import type { View } from "./view.ts";
 
-const mark = (p: Player) => { const i = el("i"); i.style.background = colorOf(p); return i; };
-const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+/** What to do, in a few words that everybody gets at once. */
+const GOALS: Record<MiniId, string> = {
+  rocket: "Get rid of your rocket!", bitterbal: "Wait... then grab it!", magnets: "Sling them into the shredder!", sheep: "Scare a sheep at them!", airlock: "Hold on tight!", chairs: "Spray to race!",
+  chute: "Open as late as you dare!", blanket: "Keep yourself warm!", cheers: "Fill it, then cover it!", tiles: "Don't trust your floor!", behind: "Look behind you!", midnight: "Aim the rockets at them!",
+  walkies: "Pull them into a hole!", shade: "Stay out of the sun!", swapshot: "Shoot to swap places!", photo: "Get in the picture!", lift: "Not one too many!", tooslow: "High five, or fake it!",
+};
 
-/** Names, scores, the explanation before a round and the order after it. */
+/** The one thing you have to know, in at most eight words, and the film that shows it. */
+const TIPS: Record<MiniId, [string, Demo]> = {
+  rocket: ["Touch somebody to pass it on.", "pass"], bitterbal: ["Two hands at once burn both of you.", "grab"], magnets: ["Flip, and the same push becomes a pull.", "push"], sheep: ["It shoots whoever it is looking at.", "scare"], airlock: ["Hold a bar when the door opens.", "hold"], chairs: ["Spray backwards to go forwards.", "race"],
+  chute: ["Late is worth more. Too late is nothing.", "chute"], blanket: ["Pull, but lie still when the door creaks.", "pull"], cheers: ["Cover your glass before somebody shares it.", "fill"], tiles: ["Others see which of your tiles are fake.", "floor"], behind: ["Everybody sees your ghost, except you.", "look"], midnight: ["Turn them away before the clock strikes.", "aim"],
+  walkies: ["Your sausage pulls the dogs of the others.", "pull"], shade: ["Any shadow will do, also a person's.", "shade"], swapshot: ["Falling? Shoot, and somebody else falls.", "swap"], photo: ["Climb on friends for more points.", "pose"], lift: ["Too many people, and it drops.", "ride"], tooslow: ["Pull back at the last moment to trick.", "five"],
+};
+
+/** These have a panel of their own, and "side" goes to the left because the middle is where it happens. */
+const OWN: Partial<Record<MiniId, string>> = { lift: "", photo: "", cheers: "", tooslow: "side" };
+
+/** What the minigames say on the screen of core/client/game-hud.ts, and the texts that float up from the floor. */
 export class Hud {
-  private plates = new Map<string, HTMLElement>();
-  private keys: Record<string, string> = {};
+  readonly kit: GameHud;
+  labels: [string, string] = ["", ""];
   private texts: { e: HTMLElement; x: number; y: number; t: number }[] = [];
-
-  constructor(onMenu: () => void) { $("info").append(el("button", { onclick: onMenu }, "Menu (Esc)")); }
-
-  private once(id: string, key: string, build: () => (Node | string)[]): void {
-    if (this.keys[id] === key) return;
-    this.keys[id] = key;
-    $(id).replaceChildren(...build());
-  }
-
-  /** The last seconds before the time is up. */
-  private hurry = { n: 0, t: 0 };
   /** How long you are a ghost already. */
   private ghost = 0;
   private cursor = new Ghost();
+  private limitKey = ""; private limit = 0;
+  private ran = false;
+  private card: Card | null = null; private cardKey = "";
+  private people: Someone[] = [];
+  private slot: unknown = null;
+  /** By id: why they came before somebody with the same score. */
+  private why = new Map<string, string>();
+  private none = new Set<string>();
 
-  private feed(line: HTMLElement, ms: number): void {
-    const feed = $("feed");
-    feed.prepend(line);
-    while (feed.children.length > 5) feed.lastChild!.remove();
-    setTimeout(() => line.remove(), ms);
-  }
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); }
 
   event(f: Fx, state: PartyState, me: string): void {
-    if (f.k === "do" && f.what === "hurry") this.hurry = { n: f.n, t: 0.95 };
     if (f.k === "say") {
       const e = el("div", { className: `say ${f.good ? "good" : "bad"}${f.id === me ? " mine" : ""}` }, f.text);
-      $("plates").append(e);
+      document.getElementById("plates")!.append(e);
       this.texts.push({ e, x: f.x, y: f.y, t: 0 });
     }
     if (f.k === "boo") {
       this.cursor.event(f, state, me);
-      if (f.targets.includes(me)) this.feed(el("div", { className: "push" }, state.players.get(f.id)?.name ?? "A ghost", " pushed you!"), 1500);
+      if (f.targets.includes(me)) this.kit.tell(f.id, "pushed you!");
     }
-    if (f.k === "out" && f.left === 0) {
-      const p = state.players.get(f.id), by = state.players.get(f.by);
-      if (!p) return;
-      const line = by ? el("div", {}, by.name, " ▸ ", p.name) : el("div", {}, `${p.name} is out`);
-      this.feed(line, 5000);
-    }
+    if (f.k === "out") this.kit.by(f.id, f.by);
+    if (f.k === "do" && f.what === "sudden") { this.limit = state.timer + f.n; if (f.a) this.kit.call("One more!", { small: "First place is still open", color: "#ffc94d", seconds: 1.8 }); else this.kit.sudden(); }
+    if (f.k === "do" && f.what === "none") this.none.add(f.id);
+    if (f.k === "do" && f.what === "tie") this.why.set(f.id, "Got there first");
   }
 
-  update(state: PartyState, content: Content, me: string, view: View, touch: boolean, dt: number): void {
-    this.hurry.t -= dt;
-    const self = state.players.get(me), mode = content.modes[state.mode], stage = view.stage!, live = state.phase === "playing", left = self?.ghost && self.inGame && live;
-    this.ghost = left ? this.ghost + dt : 0;
-    const labels: [string, string] = left ? [content.world.main.ghostPush > 0 ? stage.haunt()[0] : "", ""] : self ? stage.buttons(self) : ["", ""];
-
-    // The explanation before the start
-    const intro = state.phase === "countdown";
-    $("intro").hidden = !intro;
-    const how = self ? stage.how(self) : labels;
-    if (intro) this.once("intro", [state.mode, touch, how].join(), () => [
-      el("h1", {}, mode.name), el("p", {}, mode.about),
-      el("div", { className: "how" }, el("span", {}, el("kbd", {}, touch ? "Left thumb" : "WASD"), "Move"), ...how.map((l, i) => l ? el("span", {}, el("kbd", {}, touch ? `Button ${i + 1}` : i ? "Shift / right click" : "Space / click"), l) : "")),
-    ]);
-
-    const big = intro ? String(Math.max(1, Math.ceil(state.timer))) : state.phase === "results" ? view.finale.busy ? "" : (self?.place === 1 ? "You win!" : self?.place ? `You are ${nth(self.place)}` : state.winner) : live && state.timer < 0.8 ? "Go!" : this.hurry.t > 0 ? String(this.hurry.n) : left && this.ghost < 3.5 ? "You are a ghost" : "";
-    const hint = this.cursor.update(left ? self : undefined, view, dt);
-    $("banner").classList.toggle("haunting", !!left && this.hurry.t <= 0);
-    $("banner").classList.toggle("aimed", this.cursor.aimed);
-    const rocket = live && mode.game === "rocket" && !!self?.alive;
-    $("banner").classList.toggle("rocket", rocket);
-    $("banner").classList.toggle("steering", rocket && self.tag >= LIT);
-    const sub = live ? (left ? hint : stage.status(self)) : "";
-    this.once("banner", big + sub, () => [big, el("small", {}, sub)]);
-
-    // The final order
-    $("order").hidden = state.phase !== "results" || view.finale.busy;
-    const all = [...state.players.values()].filter((p) => p.inGame);
-    if (state.phase === "results") {
-      const rows = all.filter((p) => p.place).sort((a, b) => a.place - b.place);
-      this.once("order", rows.map((p) => [p.place, p.name, p.color].join()).join("|"), () => rows.map((p) => el("div", { className: p === self ? "me" : "" }, el("b", {}, nth(p.place)), mark(p), el("span", {}, p.name))));
+  /** Seconds that this minigame lasts at most. The rules know, and need nothing but the settings to say so. */
+  private lasts(state: PartyState, content: Content): number {
+    const mode = content.modes[state.mode], key = state.mode + state.content.length + mode.timeLimit;
+    if (key !== this.limitKey) {
+      this.limitKey = key; this.limit = 0;
+      try { const most = new MINIS[mode.game].rules({ content, state } as unknown as PartySim).limit; this.limit = mode.timeLimit > 0 ? Math.min(mode.timeLimit, most) : most; } catch { /* no clock then */ }
     }
+    return this.limit;
+  }
+  private cardOf(state: PartyState, content: Content): Card {
+    const m = content.modes[state.mode], key = [state.mode, m.name, m.floorColor, m.edgeColor].join();
+    if (key !== this.cardKey) { this.cardKey = key; this.card = { name: m.name, icon: GAMES.minigames.rounds?.[m.game]?.icon ?? '<circle cx="12" cy="12" r="9"/>', goal: GOALS[m.game], about: m.about, tip: TIPS[m.game][0], demo: TIPS[m.game][1], colors: colorsOf(m.floorColor, m.edgeColor, m.skyColor) }; }
+    return this.card!;
+  }
 
-    // Everybody's lives or points
-    $("scores").hidden = state.phase !== "playing";
-    const rows = live ? all.map((p) => ({ p, s: stage.score(p) })).sort((a, b) => b.p.score - a.p.score || b.p.lives - a.p.lives) : [];
-    this.once("scores", rows.map(({ p, s }) => [p.name, p.color, p.lives > 0, s].join()).join("|"), () => rows.map(({ p, s }) => el("div", { className: `${p.lives > 0 ? "" : "out"}${p === self ? " me" : ""}` }, mark(p), el("span", {}, p.name), el("span", {}, s))));
+  update(state: PartyState, content: Content, me: string, view: View, touch: boolean, down: (k: "a" | "b") => boolean, ready: [number, number], dt: number): void {
+    const self = state.players.get(me), stage = view.stage!, live = state.phase === "playing", haunting = !!self?.ghost && self.inGame && live;
+    this.ghost = haunting ? this.ghost + dt : 0;
+    const labels: [string, string] = haunting ? [content.world.main.ghostPush > 0 ? stage.haunt()[0] : "", ""] : self ? stage.buttons(self) : ["", ""];
+    this.labels = labels;
+    const how = self ? stage.how(self) : labels, before = state.phase === "countdown";
+    const hint = this.cursor.update(haunting ? self : undefined, view, dt);
 
-    this.once("keys", touch || !live ? "" : labels.join(), () => touch || !live ? [] : labels.flatMap((l, i) => l ? [el("span", {}, el("kbd", {}, i ? "Shift" : "Space"), l)] : []));
-
-    // Names
-    for (const [id, e] of this.plates) if (!state.players.has(id)) { e.remove(); this.plates.delete(id); }
+    if (before) { this.why.clear(); this.none.clear(); if (this.ran) { this.ran = false; this.limitKey = ""; } } else this.ran ||= live;
+    const game = content.modes[state.mode].game, n = state.players.size;
+    if (this.people.length > n) this.people.length = 0;
+    let i = 0, hearts = false;
+    for (const p of state.players.values()) if (p.inGame) hearts ||= stage.score(p).startsWith("♥");
     for (const [id, p] of state.players) {
-      let e = this.plates.get(id);
-      if (!e) { this.plates.set(id, (e = el("div", { className: "plate" }, el("b"), el("span")))); $("plates").append(e); }
-      const at = view.spots.get(id);
-      e.style.display = at ? "" : "none";
-      if (!at) continue;
-      e.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -100%)`;
-      const label = live ? stage.plate(p) : "";
-      setText(e.firstElementChild!, label);
-      if (label) e.style.setProperty("--spot-x", `${at.x.toFixed(1)}px`);
-      setText(e.lastElementChild!, id === me && state.phase !== "lobby" ? "" : p.name);
+      if (!p.inGame) continue;
+      const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
+      const score = stage.score(p), out = p.lives <= 0;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.out = out; s.place = p.place; s.why = p.place ? this.why.get(id) : undefined; s.none = this.none.has(id);
+      s.hearts = hearts ? p.lives : undefined; s.points = game === "shade" ? Math.round(100 - p.meter * 100) : p.score; s.text = hearts || /^\d+$/.test(score) ? undefined : score;
     }
+    this.people.length = i;
+
+    const steering = live && game === "rocket" && !!self?.alive && self.tag >= LIT, actions: Action[] = [
+      { label: labels[0], key: "Space", how: before ? how[0] : undefined, ready: ready[0], down: down("a") },
+      { label: labels[1], key: "Shift", how: before ? how[1] : undefined, ready: ready[1], down: down("b") },
+    ];
+    this.kit.update({
+      phase: state.phase, timer: state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: game in OWN && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
+      clock: live && this.lasts(state, content) ? this.limit - state.timer : null,
+      line: !live ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
+      badge: (id) => { const p = state.players.get(id); return p ? stage.plate(p) : ""; },
+    }, dt);
+    view.free = this.kit.free; view.covered = this.kit.covers; view.safe = this.kit.safe;
+    if (this.slot !== stage) { this.slot = stage; if (game in OWN) for (const id of ["lift", "photo", "cheers", "five"]) { const e = document.getElementById(`${id}-board`); if (e) e.className = `${e.className} gh-own ${OWN[game]}`.trim(); } }
+    this.kit.root.classList.toggle("steering", steering);
+    this.kit.root.classList.toggle("aimed", this.cursor.aimed);
+    if (touch) { const [a, b] = document.querySelectorAll<HTMLElement>("#touch .act"); if (labels[0]) this.kit.dress(a, labels[0]); if (labels[1]) this.kit.dress(b, labels[1]); }
+
     this.texts = this.texts.filter((x) => {
       x.t += dt;
       if (x.t > 1.3) { x.e.remove(); return false; }
@@ -117,7 +124,12 @@ export class Hud {
       x.e.style.opacity = String(Math.min(1, (1.3 - x.t) * 3));
       return true;
     });
-    this.labels = labels;
   }
-  labels: [string, string] = ["", ""];
+}
+
+/** Three colours for the card out of those of the arena: strong enough for white letters, and one that jumps out. */
+function colorsOf(floor: string, edge: string, sky: string): [string, string, string] {
+  const hsl = (hex: string) => { const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255, hi = Math.max(r, g, b), lo = Math.min(r, g, b), d = hi - lo, l = (hi + lo) / 2; return { h: !d ? 230 : 60 * (hi === r ? ((g - b) / d + 6) % 6 : hi === g ? (b - r) / d + 2 : (r - g) / d + 4), s: !d ? 0 : d / (1 - Math.abs(2 * l - 1)), l }; };
+  const [a, b, c] = [floor, edge, sky].map(hsl), main = [a, c, b].sort((x, y) => y.s - x.s)[0], h = Math.round(main.h);
+  return [`hsl(${h} 78% 52%)`, `hsl(${h - 14} 74% 34%)`, `hsl(${(h + 165) % 360} 88% 58%)`];
 }

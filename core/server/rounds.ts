@@ -11,8 +11,10 @@ import { askers, createRoom, ears, outbox } from "./room.ts";
 
 /** How long a round waits for people whose browser is still loading. */
 const WAIT = 14;
-/** Extra seconds before the start for every law, to read what it is. */
-const READ = 1.5;
+/** Seconds before the start: to read what you are going to do, and more for every law and for what is at stake. It starts earlier when everybody is ready. */
+const CARD = 9, READ = 2;
+/** Half of the seconds that the end of a round is shown. */
+const END = 4.75;
 
 /** To the other games. In one process, as in tests, they are right here. */
 export const wire = { send: (m: GameMessage): void => { void receive(m); } };
@@ -37,7 +39,7 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
   if (!mode) throw new Error(`${game} has no mode called ${order.mode}`);
   sim.single = true;
   sim.setBots(0);
-  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(3, mode.countdown) + READ * order.laws.length, resultsTime: 3 });
+  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + READ * Math.min(3, order.laws.length + (order.stake ? 1 : 0)), resultsTime: END });
   for (const law of order.laws) def.laws?.[law]?.(content);
   const book = new LawBook(sim as Game<any>, order);
   sim.contentChanged();

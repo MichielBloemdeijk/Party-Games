@@ -184,9 +184,9 @@ test.each(all)("a single round of %s %s ends after a draw, and also when the tim
   sim.content.modes[mode].timeLimit = 5;
   sim.setBots(0); sim.setMode(mode); sim.startMatch();
   for (const b of ["ann", "bob"]) { sim.addPlayer(b, b); sim.enter(b); }
-  for (let i = 0; i < 60 * 12 && !results.length; i++) sim.tick(1 / 60);
-  // Minigames never have shared places.
-  expect(results[0].players.map((p) => p.place)).toEqual(id === "minigames" ? [1, 2] : [1, 1]);
+  // In minigames they play on for a moment first. Still just as good after that, they share the win.
+  for (let i = 0; i < 60 * (24 + sim.mode.countdown) && !results.length; i++) sim.tick(1 / 60);
+  expect([[1, 1], ...(id === "minigames" ? [[1, 2]] : [])]).toContainEqual(results[0].players.map((p) => p.place));
 });
 
 const long = all.flatMap(([id, mode]) => (rounds[id][mode].big ? [[id, mode] as const] : []));

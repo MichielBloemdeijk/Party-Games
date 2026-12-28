@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { compare } from "../../../core/shared/fair.ts";
+import { duelOf } from "../../../core/shared/round.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
+import { takerOf, type RoundModes, type RoundOrder } from "../../../core/shared/round.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import { defaultContent, store } from "../library.ts";
 import type { Seen } from "../schema.ts";
@@ -14,14 +15,14 @@ const MODES: Record<string, RoundModes> = {
   b: { four: mode("Four", ["dark"]), five: mode("Five", ["dark", "tiny", "huge", "bob"]), long: mode("Long", [], 300) },
 };
 /** A party in which other games answer as they should: the first of `wins` that takes part comes first, and so on. */
-function party(o: { people?: string[]; bots?: number; mode?: string; level?: string; wins?: string[]; seed?: number } = {}) {
+function party(o: { people?: string[]; bots?: number; mode?: string; level?: string; wins?: string[]; seed?: number; came?: (i: number) => { place: number; none?: boolean } } = {}) {
   const orders: RoundOrder[] = [], results: MatchResult[] = [], late: (() => void)[] = [], { people = ["ann", "bob"], wins = ["ann"] } = o;
   const sim = new PartySim({ content: defaultContent(), rng: rngFrom(o.seed ?? 1), rounds: MODES, ask: (order) => {
     orders.push(order);
     late.push(() => {
       sim.onRound({ id: order.id, room: "r1" });
       const all = [...order.people, ...order.bots].sort((x, y) => (wins.indexOf(x.id) + 1 || 99) - (wins.indexOf(y.id) + 1 || 99));
-      late.push(() => sim.onRound({ id: order.id, players: all.map((p, i) => ({ id: p.id, name: p.name, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0 })) }));
+      late.push(() => sim.onRound({ id: order.id, players: all.map((p, i) => ({ id: p.id, name: p.name, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0, ...o.came?.(i) })) }));
     });
   } });
   sim.onResult = (r) => results.push(r);
@@ -85,6 +86,16 @@ describe("a party", () => {
     to("play");
     expect(orders[1].laws).toEqual([cards[0]]);
     expect(orders[1].written![0]).toMatchObject({ law: cards[0], by: "bob", name: "bob" });
+  });
+  it("says what every round is about", () => {
+    const { sim, orders, to } = party({ wins: ["ann", "bob"] }); sim.startMatch(); to("play"); to("vote"); to("play");
+    expect(orders[0].stake).toMatchObject({ spoils: "+10 points", about: "The winner gets 10 points" });
+    expect(orders[0].stake!.goals).toBeUndefined();
+    expect(orders[1].stake!.about).toMatch(/^ann leads/);
+    const { ann, bob } = orders[1].stake!.goals!;
+    expect([ann.title, ann.foes, bob.title, bob.foes]).toEqual(["Keep the lead!", ["bob"], expect.stringMatching(/Take the lead!|Pass ann!/), ["ann"]]);
+    // What it says at the end is what the points say a moment later.
+    expect(duelOf(bob, "bob", [{ id: "bob", place: 1 }, { id: "ann", place: 2 }]).won).toBe(bob.behind!.ann < bob.pays![0] - bob.pays![1]);
   });
   it("keeps the points of somebody who leaves and comes back", () => {
     const { sim, to, seen } = party({ people: ["ann", "bob", "cat"] }); sim.startMatch();
@@ -165,4 +176,19 @@ it("waiting shorter or longer does not keep a party off the leaderboards, more p
   expect(odd()).toEqual([]);
   c.world.main.final = 5;
   expect(odd()).toEqual(["final"]);
+});
+it("shares the points of a shared place, and pays nothing for nothing", () => {
+  const { sim, orders, to, seen } = party({ people: ["ann", "bob", "cat", "dan"], wins: ["ann", "bob", "cat", "dan"], came: (i) => (i < 2 ? { place: 1 } : { place: 3, none: true }) }); sim.startMatch(); to("points");
+  const g = seen().guests, { pays } = orders[0].stake!;
+  expect([g.ann.gain, g.bob.gain, g.cat.gain, g.dan.gain]).toEqual([Math.round((pays![0] + pays![1]) / 2), Math.round((pays![0] + pays![1]) / 2), 0, 0]);
+});
+it("knows who gets what a round is about", () => {
+  const row = (...ids: string[]) => ids.map((id, i) => ({ id, place: i + 1 })), all = { title: "Battle", prize: "takes it" }, some = { ...all, wants: ["bob", "cat"], holder: "ann", keeps: "keeps it" };
+  expect(takerOf(all, row("ann", "bob"))).toEqual({ id: "ann", kept: false });
+  expect(takerOf(some, row("dan", "cat", "ann", "bob"))).toEqual({ id: "cat", kept: false });
+  expect(takerOf(some, row("ann", "cat"))).toEqual({ id: "ann", kept: true });
+  expect(takerOf({ ...some, top: 1 }, row("dan", "cat", "ann"))).toEqual({ id: "ann", kept: true });
+  expect(takerOf({ ...some, ahead: { bob: 2.5 } }, row("dan", "cat", "bob", "ann"))).toEqual({ id: "bob", kept: false });
+  expect(takerOf({ ...some, ahead: { bob: 1 } }, row("dan", "cat", "bob", "ann"))).toBeNull();
+  expect(takerOf(all, [])).toBeNull();
 });
