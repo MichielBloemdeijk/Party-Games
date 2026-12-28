@@ -183,12 +183,12 @@ export class ShadeStage extends Stage {
     const R = this.k.state().r, up = innerWidth < innerHeight, wide = up ? Math.min(R + 2, 5.2) : R + 3.6, deep = up ? R + 3.5 : R * 0.42, late = Math.min(1, this.k.state().timer / this.k.content().shade.main.time), view = this.view as THREE.PerspectiveCamera | null;
     to.set(-Math.cos(turn) * wide, 2.5, -Math.sin(turn) * deep - (up ? 1.2 : R * 0.55) + late * 0.5); if (!view) return;
     const far = this.w.copy(to).applyMatrix4(view.matrixWorldInverse).z, half = Math.tan((view.fov * Math.PI) / 360), big = (this.sunSize * 1.55) / (-far * half); to.project(view);
-    // The clock and the message take the top of the picture.
-    const mid = up ? 1 : 1 - Math.min(1, Math.max(0, (Math.abs(to.x) - 0.3) / 0.25)), bar = up ? 168 : 12 + mid * Math.min(150, innerHeight * 0.17), most = 1 - (bar * 2) / innerHeight - big, x = 1 - big / view.aspect - 24 / innerWidth; to.x = Math.max(-x, Math.min(x, to.x)); to.y = Math.min(Math.max(to.y, most - (up ? 0.03 : 0.1)), most); to.unproject(view);
+    // The clock and the message take the top of the picture. Only in a jump it goes behind them, or it would hide people.
+    const mid = up ? 1 : (1 - Math.min(1, Math.max(0, (Math.abs(to.x) - 0.3) / 0.25))) * (1 - this.flight), bar = up ? 168 : 12 + mid * Math.min(150, innerHeight * 0.17), most = 1 - (bar * 2) / innerHeight - big, x = 1 - big / view.aspect - 24 / innerWidth; to.x = Math.max(-x, Math.min(x, to.x)); to.y = Math.min(Math.max(to.y, most - (up ? 0.03 : 0.1)), most); to.unproject(view);
     // Closer by and smaller, so that no parasol is ever in front of it.
     to.lerp(view.position, 1 - CLOSE);
   }
-  private sunSize = 1.3; private after = 0;
+  private sunSize = 1.3; private flight = 0; private after = 0;
 
   // ---------------------------------------------------------------- every frame
 
@@ -212,13 +212,18 @@ export class ShadeStage extends Stage {
     }
     sunny.count.value = k;
     const next = sunny.next.value, want = live && s.beat === WARN ? 1 : 0; next.w += (want - next.w) * Math.min(1, dt * (want ? 9 : 5)); next.x = Math.cos(this.nextAim); next.y = Math.sin(this.nextAim); next.z = long * HIGH;
-    if (this.flat) this.drawFlat(n, k, long, S.wide);
+    if (this.flat) {
+      this.drawFlat(n, k, long, S.wide);
+      // The sand cannot draw where the shadows will be, so rings do.
+      if (next.w > 0.05) for (let i = 0; i < k; i++) { const q = sunny.poles.value[i], top = sunny.tops.value[i]; if (q.w > 0.5 && q.w < 1.5 && top.w > -50) this.k.marks.ring(q.x + next.x * next.z, q.y + next.y * next.z, top.z, "#1f4f9e", { width: 0.12, alpha: next.w * 0.9 }); }
+    }
     this.water(dt, live);
     // The sun itself: over the sea, closer and closer.
     const late = Math.min(1, s.timer / S.time), noon = live && mad(s, S) ? 1 : 0, wild = on ? Math.min(1, late * 0.45 + noon * 0.4 + (s.beat === WARN ? 0.35 : 0) + (s.beat === JUMP ? 0.5 : 0)) : 0, over = s.phase === "results", up = innerWidth < innerHeight; this.mad += ((over ? 0 : wild) - this.mad) * Math.min(1, dt * 6);
     // In the last seconds the whole beach is on fire.
     this.blaze += (noon * (0.55 + 0.45 * Math.min(1, Math.max(0, (s.timer - S.time + S.noon) / S.noon))) - this.blaze) * Math.min(1, dt * 1.6); sunny.blaze.value = this.blaze;
     const sun = this.sun, warn = s.beat === WARN && live; sun.mad = this.mad; sun.puff = warn ? 1 : 0; this.kind += ((over ? 1 : 0) - this.kind) * Math.min(1, dt * 3); sun.kind = this.kind;
+    this.flight += ((live && s.beat === JUMP ? 1 : 0) - this.flight) * Math.min(1, dt * 12);
     this.sunSize = (1.3 + late * 0.55 + noon * 0.25) * (up ? 0.72 : 1); this.sunAt(this.turn, sun.obj.position); sun.obj.position.y += Math.sin(T * 1.3) * 0.12 * CLOSE; sun.obj.scale.setScalar(CLOSE * this.sunSize * (warn ? 1 + 0.09 * Math.sin(T * 26) : 1)); sun.update(dt, this.view);
     this.path.draw(next.w, T, (up ? 0.75 : 1) * CLOSE, this.view, (k, to) => { const h = Math.sin(k * Math.PI); this.sunAt(this.turn + (this.nextAim - this.turn) * k, to); to.y += h * (up ? 0.4 : 0.9) * CLOSE; });
     this.drops.update(dt); this.party(over, s);
