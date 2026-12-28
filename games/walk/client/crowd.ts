@@ -6,7 +6,14 @@ import { luck, type Path } from "./path.ts";
 const MANY = 60, GOWNS = ["#7f9fe8", "#f2a6b8", "#f6e3a8", "#a8d8b0", "#d8b0f0", "#fff4e6", "#ff9f7a"], CAPS = ["#e8506a", "#4a78d8", "#f2b33c", "#5fb07a", "#c2527e"], SKINS = ["#f0b48c", "#d99a72", "#a86f4c", "#f6c8a6", "#7c5038"];
 type V3 = [number, number, number];
 const part = (g: THREE.BufferGeometry, x: number, y: number, z: number, s: V3 = [1, 1, 1], tilt = 0, color = "#ffffff") => {
-  const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), n = q.attributes.position.count, a = new Float32Array(n * 3); q.deleteAttribute("uv"); for (let i = 0; i < n; i++) c.toArray(a, i * 3); q.setAttribute("color", new THREE.BufferAttribute(a, 3)); q.scale(...s); if (tilt) q.rotateX(tilt); q.translate(x, y, z); return q;
+  // Every part starts as a fresh indexed shape. Keep its shared vertices when merging the crowd.
+  const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(a, i * 3);
+  g.deleteAttribute("uv");
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3));
+  g.scale(...s);
+  if (tilt) g.rotateX(tilt);
+  return g.translate(x, y, z);
 };
 const ball = (r: number, a = 12, b = 9) => new THREE.SphereGeometry(r, a, b), tube = (a: number, b: number, h: number, n = 12) => new THREE.CylinderGeometry(a, b, h, n);
 /** Wave, clap, bang on a pan, or hold out some water. */
