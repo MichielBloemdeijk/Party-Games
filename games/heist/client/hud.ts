@@ -229,10 +229,10 @@ export class Hud {
     if (!on) { this.leftKey = ""; return; }
     const self = state.players.get(me), car = self?.seat || self?.team || 1, out = [...state.players].filter(([, p]) => p.inGame && !p.seat && p.team === car).sort((a, b) => Number(b[0] === me) - Number(a[0] === me)), key = `${String(out.map(([id]) => id))}.`;
     if (key === this.leftKey) return;
-    this.leftKey = key; const mine = out[0]?.[0] === me;
+    this.leftKey = key; const mine = out[0]?.[0] === me, spare = [...state.players.values()].filter((p) => p.inGame && p.seat === car).length < (state.cars[car - 1]?.seats ?? 0);
     this.left.classList.toggle("mine", mine); this.left.style.setProperty("--n", String(Math.min(5, out.length)));
     this.left.replaceChildren(el("div", { className: "bar top" }), el("div", { className: "bar low" }),
-      el("h2", {}, el("span", {}, out.length ? "No seat" : "All in!"), " ", el("span", { className: "to" }, out.length ? `for ${mine ? "you" : out.map(([, p]) => p.name).slice(0, 2).join(" and ")}!` : "")));
+      el("h2", {}, el("span", {}, !out.length ? "All in!" : spare ? "Too late" : "No seat"), " ", el("span", { className: "to" }, out.length ? `for ${mine ? "you" : out.map(([, p]) => p.name).slice(0, 2).join(" and ")}!` : "")));
   }
 
   /** Who got what: a card for each car. */

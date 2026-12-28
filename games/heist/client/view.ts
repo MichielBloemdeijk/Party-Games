@@ -573,7 +573,8 @@ export class View {
     const cam = this.camera, W = innerWidth, D = innerHeight, far = s.zoom / 2 / half, shake = this.fx.trauma ** 2 * 0.5 * this.shake, t = this.now, jx = Math.sin(t * 71) * shake, jy = Math.cos(t * 57) * shake, el = s.tilt * rad;
     if (cam.aspect !== W / D) { cam.aspect = W / D; }
     const fog = this.scene.fog; if (fog instanceof THREE.Fog) { fog.near = far + 12; fog.far = far + 74; }
-    cam.far = Math.max(90, far * 2.2 + 40); cam.near = Math.max(0.5, far * 0.12); cam.updateProjectionMatrix();
+    cam.far = Math.max(90, far * 2.2 + 40); // On an upright phone the low camera stands so far back that it is inside a house on the other side of the street. What is behind the pavement is left out.
+    cam.near = Math.max(0.5, far * 0.12, state.stage === "door" && this.stage >= 0 && !this.fin ? far - 7.5 : 0); cam.updateProjectionMatrix();
     cam.up.set(0, 1, 0); cam.position.set(s.x + jx + Math.sin(s.yaw) * Math.cos(el) * far, 0.5 + Math.sin(el) * far, s.y + jy + Math.cos(s.yaw) * Math.cos(el) * far); cam.lookAt(s.x + jx, 0.5 - this.low, s.y + jy);
     this.feel.aim(cam, far);
     cam.updateMatrixWorld();
