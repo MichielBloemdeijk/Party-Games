@@ -254,7 +254,7 @@ export class CampaignSim extends FlareSim {
   }
   /** Asked after every step. Plans are saved too, but not at every tap. */
   unsaved(): object | undefined {
-    if (!this.unkept || (this.camp && this.kept_ < 2)) return undefined;
+    if (!this.unkept || (this.camp && this.stage !== "over" && this.kept_ < 2)) return undefined;
     this.unkept = false; this.kept_ = 0;
     return { now: this.busy || (this.camp && this.stage === "over") ? this.snapshot() : null, old: this.older, post: this.courier.post };
   }

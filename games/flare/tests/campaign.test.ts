@@ -291,6 +291,21 @@ describe("people", () => {
 });
 
 describe("saving", () => {
+  it("saves the final result even one second after saving the last battle", () => {
+    const { sim } = begin(["a", "b"], { bots: 0, mode: { chapters: 1, acts: 1 }, set: { rounds: 1, chapter: 0, act: 3 } });
+    round(sim, "a", "b"); until(sim, "finale");
+    // Save once as the countdown ends, then at every tick of a three-second act.
+    run(sim, 12, 1); sim.unsaved();
+    sim.tick(1); sim.unsaved();
+    sim.tick(1); expect(sim.unsaved()).toMatchObject({ now: { stage: "finale" } });
+    sim.tick(1); expect(sim.stage).toBe("over");
+    const result = sim.unsaved();
+    expect(result).toMatchObject({ now: { stage: "over" } });
+    const next = new CampaignSim({ content: sim.content, rng: rngFrom(99), rounds: GAMES });
+    next.restore(JSON.parse(JSON.stringify(result))); run(next, 1);
+    expect([next.stage, next.state.winner]).toEqual(["over", sim.state.winner]);
+    expect(next.front!.state).toEqual(sim.front!.state);
+  });
   it("goes on exactly where it was after a restart, also with a plan that is half done", () => {
     const { sim, camp } = begin();
     round(sim, "ann", "bob", "cas");
@@ -372,7 +387,7 @@ describe("a whole campaign", () => {
     expect(s.crowns.length).toBeGreaterThan(20); expect(s.acts.length).toBe(4); expect(s.games.length).toBeGreaterThanOrEqual(9);
     expect(new Set(all.map((p) => p.id)).size).toBe(6); expect(JSON.stringify([s, all])).not.toMatch(/null|NaN|undefined/);
     const next = new CampaignSim({ content: defaultContent(), rng: rngFrom(1) });
-    next.restore(JSON.parse(JSON.stringify(r.sim.unsaved() ?? { now: (r.sim as any).snapshot() }))); run(next, 1);
+    next.restore(JSON.parse(JSON.stringify(r.sim.unsaved()))); run(next, 1);
     expect([next.stage, next.state.phase, next.state.winner]).toEqual(["over", "results", r.sim.state.winner]);
     expect((JSON.parse(next.state.campaign!) as Seen).story).toEqual(s);
     // Whoever comes back sees their own part of it, and somebody new looks on.
