@@ -31,6 +31,8 @@ export const SPEC = {
   view: {
     height: num(21, 8, 40, "How far the camera is at most. A bigger arena does not fit in the picture then, and it follows you"),
     tilt: num(1, 0.1, 1.5, "How slanted the camera looks"),
+    upright: num(0.46, 0.1, 1.5, "On a phone held upright: how much of that slant is left"),
+    wide: num(0.88, 0.4, 1, "On a phone held upright: how much of the arena fits in the picture"),
     follow: num(7, 1, 20),
     shake: num(1, 0, 4),
     particles: num(1, 0, 3),

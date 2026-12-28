@@ -61,6 +61,10 @@ export class View {
   private me = "";
   /** Where everybody is on screen, for names and texts. */
   readonly spots = new Map<string, { x: number; y: number }>();
+  /** Where the game can happen, between what the page puts on top and the thumbs. */
+  safe: Free = { x: 0, y: 0.2, w: 1, h: 0.6 };
+  /** The ending is over the whole picture, so nobody sees this one. */
+  covered = false;
   private m = new THREE.Matrix4(); private eye = new THREE.Vector3(); private to = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -128,7 +132,7 @@ export class View {
     this.fx.update(dt);
     this.moveCamera(state, content, pos, real, overview);
     if (!overview && state.phase === "playing") this.warn(stage.threats());
-    this.marks.draw(); this.studio.render(real);
+    if (!this.covered) { this.marks.draw(); this.studio.render(real); }
   }
 
   /** An arrow on the floor at the edge of the picture, towards danger that is outside of it. */
@@ -261,7 +265,7 @@ export class View {
     for (let i = 0; i < 22; i++) { const d = (near + most) / 2, t = R - edge(d); if (far(d, -R - t) > top || (R + 0.35) / ((d + t * sin) * half) > wide) near = d; else most = d; }
     const t = R - edge(most), spare = top - far(most, -R - t);
     // Room that is left goes half above and half below.
-    return { d: most, z: t + (spare > 0 ? (spare * 0.5 * half * most) / cos : 0) * -1 };
+    return { d: most, z: t + (spare > 0 ? (spare * 0.5 * half * most) / cos : 0) };
   }
 
   /** A card covers a part of the picture before the start, so there you are in what is left of it: close by and waving. Then the camera pulls back in one move. */
@@ -297,12 +301,14 @@ export class View {
     const at = self ? pos(this.me, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null, fov = free ? 46 : 40;
     if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
     const half = Math.tan((fov / 2) * (Math.PI / 180)), R = state.r;
-    let x = 0, y = 0, h: number, a = Math.atan(up ? V.tilt * 0.62 : V.tilt * 1.14), sharp = R * 0.8 + 3;
+    let x = 0, y = 0, h: number, a = Math.atan(up ? V.tilt * V.upright : V.tilt * 1.14), sharp = R * 0.8 + 3;
     if (free) { x = free.to[0]; y = free.to[2]; h = 20; }
     else if (own && "x" in own) { x = own.x; y = own.y; h = own.height * 1.05; if (own.tilt) a = Math.atan(own.tilt); sharp = 9; }
     else {
       // The whole arena when it fits, and otherwise follow yourself up to its edge. In the lobby it stays clear of the menu.
-      const middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(R, a, aspect * middle * 0.98, overview ? 0.9 : up ? 0.6 : 0.8, overview ? 0.9 : up ? 0.5 : 0.93), most = overview ? all.d : Math.max(V.height, V.height / Math.min(1, aspect * 1.45));
+      const middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(R, a, aspect * middle * 0.98, overview ? 0.9 : up ? 1 - 2 * this.safe.y : 0.8, overview ? 0.9 : up ? 2 * (this.safe.y + this.safe.h) - 1 : 0.93);
+      // Upright a phone is narrow, and there it is better to see nearly everybody, a bit smaller.
+      const most = overview ? all.d : Math.max(V.height, up ? all.d * V.wide : 0);
       h = Math.min(all.d, most); y = all.z * (h / all.d);
       if (!overview && self) {
         const over = 1 - h / all.d;
@@ -325,9 +331,9 @@ export class View {
     }
     // The last moment of a round is seen from close by.
     const close = overview ? 0 : this.finale.near;
-    if (close && !free) { x += (this.finale.spot.x - x) * close; y += (this.finale.spot.y - y) * close; h *= 1 - 0.42 * close; }
-    const k = this.focus.y === 24 ? 1 : 1 - Math.exp(-V.follow * dt), f = this.focus;
-    f.x += (x - f.x) * k; f.z += (y - f.z) * k; f.y += (h - f.y) * (1 - Math.exp(-(close ? 6 : 3) * dt));
+    if (close && !free) { x += (this.finale.spot.x - x) * close; y += (this.finale.spot.y - y) * close; h += (Math.min(h * 0.58, 13 / Math.min(1, aspect * 1.5)) - h) * close; }
+    const k = this.focus.y === 24 ? 1 : 1 - Math.exp(-(close ? 11 : V.follow) * dt), f = this.focus;
+    f.x += (x - f.x) * k; f.z += (y - f.z) * k; f.y += (h - f.y) * (1 - Math.exp(-(close ? 9 : 3) * dt));
     const shake = this.fx.trauma ** 2 * 0.7 * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake;
     this.camera.position.set(f.x + sx, Math.cos(a) * f.y, f.z + sy + Math.sin(a) * f.y);
     this.camera.lookAt(f.x + sx, 0, f.z + sy);

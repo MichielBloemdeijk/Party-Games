@@ -19,6 +19,8 @@ export interface Someone {
   place?: number;
   /** Once it is over: what decided when the numbers are the same, in two or three words. "Got there first". */
   why?: string;
+  /** Once it is over: they did not get a single point, in a game about points. */
+  none?: boolean;
 }
 export interface Action {
   /** One word: "Push". "" hides it. */
