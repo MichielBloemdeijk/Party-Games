@@ -5,7 +5,7 @@ import { FALLING } from "../rules/swapshot.ts";
 import { ALONE, CLIMB, judge, JUMP, MIDDLE, TALL } from "../rules/photo.ts";
 import { CALL, DOWN, UP, WAITING } from "../rules/lift.ts";
 import { ACROSS, aimed, fakes, gateOf, middle, rowAt, safeRow, sizeOf, wild } from "../rules/tiles.ts";
-import { HAND } from "../rules/tooslow.ts";
+import { HAND, rival } from "../rules/tooslow.ts";
 import { IDLE, type Command, type Fx, type Player } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
@@ -300,16 +300,24 @@ describe("One Too Many", () => {
 });
 
 describe("Too Slow", () => {
-  it("finds a hand ahead of you, then skips a partner you just met", () => {
-    const { people: [a, b, behind, side], run } = round("tooslow", 4);
-    put(a, 0, 0); put(b, 3, 0, Math.PI); put(behind, -2, 0); put(side, 1, 2, -Math.PI / 2);
-    const up = [a, b, behind, side].map(() => ({ a: true }));
-    run(0.1, up);
-    expect(a.hold).toBe("f1");
-    put(b, 1.2, 0, Math.PI);
-    run(0.05, up);
-    expect(a.hold).toBe("f3");
-    expect(b.hold).not.toBe("f0");
+  it("makes a pair of two hands that face each other, and shows a free hand to whoever has none", () => {
+    const { s, people: [a, b, side, far], run } = round("tooslow", 4);
+    put(a, 0, 0); put(b, 3, 0, Math.PI); put(side, 1, 2.6, Math.PI / 2); put(far, -4, 0, 0);
+    run(DT * 2, [{ a: true }, { a: true }, { a: true }]);
+    expect([rival(s, "f0"), rival(s, "f1"), rival(s, "f2")]).toEqual(["f1", "f0", ""]);
+    // f2 is the only hand that is still free, but it looks the other way.
+    expect(far.hold).toBe("");
+    put(side, -2, 0, Math.PI); run(DT * 2, [{ a: true }, { a: true }, { a: true }]);
+    expect(far.hold).toBe("f2");
+  });
+  it("nobody comes between a pair, and everybody else gets out of their way", () => {
+    const { s, people: [a, b, c], run } = round("tooslow", 3);
+    put(a, -1.6, 0); put(b, 1.6, 0, Math.PI); put(c, 0, 1.4, -Math.PI / 2);
+    run(DT * 2, [{ a: true }, { a: true }]); expect(rival(s, "f0")).toBe("f1");
+    const was = Math.hypot(c.x - a.x, c.y - a.y); run(0.5, [{ a: true }, { a: true }, { a: true }]);
+    expect(rival(s, "f2")).toBe(""); expect(c.score).toBe(0);
+    expect(Math.hypot(c.x - a.x, c.y - a.y)).toBeGreaterThan(was);
+    expect(Math.abs(a.x + 1.6) + Math.abs(b.x - 1.6)).toBeLessThan(0.1);
   });
   it("only credits the two hands that met, even with a third player beside them", () => {
     const { people: [a, b, c], run, events } = round("tooslow", 3);
@@ -329,12 +337,12 @@ describe("Too Slow", () => {
     expect(events.filter((e) => e.k === "greet")).toEqual([expect.objectContaining({ kind: "trick", id: "f1", other: "f0", points: 3, otherPoints: -1 })]);
     expect(events.some((e) => e.k === "do" && e.what === "miss")).toBe(false);
   });
-  it("reports a missed fake once, even when the player has no points left", () => {
-    const { people: [a, b], run, events } = round("tooslow", 2);
-    put(a, 0, 0); put(b, 2, 0, Math.PI);
-    run(0.4, [{ a: true }]);
-    run(0.6);
-    expect(events.filter((e) => e.k === "do" && e.what === "miss")).toEqual([expect.objectContaining({ id: "f0", n: 0 })]);
+  it("reports a missed fake once, even when the player has no points left, and only when there was somebody to fool", () => {
+    const { people: [a, b], run, events } = round("tooslow", 2), missed = () => events.filter((e) => e.k === "do" && e.what === "miss");
+    put(a, 0, 0); put(b, 4, 0, Math.PI);
+    run(0.4, [{ a: true }]); run(2.4); expect(missed()).toEqual([]);
+    run(0.4, [{ a: true }, { a: true }]); run(0.8, [{}, { a: true }]);
+    expect(missed()).toEqual([expect.objectContaining({ id: "f0", n: 0 })]);
   });
   it("two hands are a high five, and only once in a while", () => {
     const { people: [a, b], run } = round("tooslow", 2);
