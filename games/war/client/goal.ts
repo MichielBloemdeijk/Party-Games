@@ -19,11 +19,11 @@ function read(d: Document): Row[] {
 export class GoalSign {
   private title = el("b"); private text = el("span"); private place = el("em"); private view = el("i", { className: "wg-view" }); private plan = el("i", { className: "wg-plan" });
   private root = el("div", { id: "war-goal", hidden: true }, this.view, el("div", {}, this.title, this.text), this.plan, this.place);
-  private goal: Goal | null = null; private key = ""; private looked = 0; private since = 0; private state = ""; private marked: Document | null = null; private late = false;
+  private goal: Goal | null = null; private key = ""; private looked = 0; private since = 0; private state = ""; private marked: Document | null = null; private late = false; private low = 0; private stood = new Map<Element, string>();
   constructor() { document.body.append(this.root); }
   update(seen: Seen | null, me: string, frame: HTMLIFrameElement | null, now: number): void {
     const key = seen && frame?.id === "round" && seen.stage === "play" && !seen.round?.finale ? `${seen.round?.id}` : "";
-    if (key !== this.key) { this.key = key; this.goal = key ? goalOf(seen!, me) : null; this.since = 0; this.state = ""; this.marked = null; this.late = false; this.root.hidden = true; if (this.goal) this.build(seen!, this.goal, me); }
+    if (key !== this.key) { this.key = key; this.goal = key ? goalOf(seen!, me) : null; this.since = 0; this.state = ""; this.marked = null; this.late = false; this.low = 0; this.stood.clear(); this.root.hidden = true; if (this.goal) this.build(seen!, this.goal, me); }
     if (!this.goal || !seen || now - this.looked < 250) return; this.looked = now;
     let d: Document | null = null; try { d = frame!.contentDocument; } catch { /* a page from elsewhere */ } if (!d) return;
     // While the game explains itself, and after it, it says the same with large words.
@@ -33,7 +33,11 @@ export class GoalSign {
     // Games that do not have the kit yet have a box with their buttons and keys there: under it when it is wide, else next to it.
     const r = (chip ?? d.getElementById("info") ?? [...d.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.trim() === "Menu"))?.getBoundingClientRect();
     if (chip) chip.style.visibility = "hidden";
-    if (r?.width && r.top < 200) { const under = !chip && r.width > 170; this.root.style.left = `${chip || under ? r.left : r.right + 8}px`; this.root.style.top = `${under ? r.bottom + 8 : r.top}px`; }
+    if (r?.width && r.top < 200) {
+      const under = !chip && r.width > 170, top = under ? r.bottom + 8 : r.top;
+      this.root.style.left = `${chip || under ? r.left : r.right + 8}px`;
+      this.root.style.top = `${top + this.below(d, top)}px`;
+    }
     if (this.marked !== d && rows.length) this.mark(d, rows, seen);
     const g = this.goal, id = (r: Row) => (r.me ? me : Object.keys(seen.people).find((k) => seen.people[k].name === r.name) ?? r.name), order = rows.map(id), at = order.indexOf(me), open = rows.length > 0 && at >= 0 && new Set(rows.map((r) => r.value)).size > 1;
     // Who has the same number shares a place, for now.
@@ -42,6 +46,17 @@ export class GoalSign {
     setText(this.place, open ? nth(place(me)) : "");
     if (state !== this.state) { const old = this.state; this.state = state; this.root.classList.remove("good", "bad", "wait", "turned"); this.root.classList.add(state); if (old && old !== "wait") { void this.root.offsetWidth; this.root.classList.add("turned"); } }
     const late = !!d.querySelector(".gh-clock.late"); if (late !== this.late) { this.late = late; this.root.classList.toggle("late", late); }
+  }
+  /** How far down it has to go to leave the panels of the game itself free. Only things that stand still count, and it never goes back up in the same round. */
+  private below(d: Document, from: number): number {
+    const x = this.root.offsetLeft, w = this.root.offsetWidth, h = this.root.offsetHeight, most = innerHeight * 0.32, was = this.stood, boxes: DOMRect[] = []; this.stood = new Map();
+    for (const e of d.body.querySelectorAll<HTMLElement>("div, p, span, b, button")) {
+      const r = e.getBoundingClientRect(); if (!r.width || r.height < 8 || r.height > 130 || r.top > most || r.left > x + w || r.right < x || e.closest(".gh-stake, .gh-feed, .gh-calls, .gh-count, .gh-card, .gh-end, .gh-tag") || !e.checkVisibility({ opacityProperty: true, visibilityProperty: true })) continue;
+      const at = `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.bottom)}`; this.stood.set(e, at); if (was.get(e) === at && (e.textContent || getComputedStyle(e).backgroundColor !== "rgba(0, 0, 0, 0)")) boxes.push(r);
+    }
+    let top = from + this.low; for (const r of boxes.sort((a, b) => a.top - b.top)) if (r.bottom > top + 1 && r.top < top + h) top = r.bottom + 6;
+    if (top <= most) this.low = top - from;
+    return this.low;
   }
   private build(seen: Seen, g: Goal, me: string): void {
     const p = seen.war.planets[g.planet], eco = seen.war.rules.economy;

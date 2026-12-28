@@ -344,7 +344,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const war = this.war!, s = war.state;
     switch (this.stage) {
       case "choose": {
-        const all = this.around.every((id) => id in s.choices && (!s.rules.economy || this.go.has(id))) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
+        // A phone that loses the connection for a moment does not lose its turn.
+        const all = this.crowd.filter((id) => this.isHere(id) || (this.gone.get(id) ?? 0) < this.rules.absent).every((id) => id in s.choices && (!s.rules.economy || this.go.has(id))) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
         // Nobody waits for the clock when everybody has ended their turn. Without anything to spend, choosing is all there is.
         if (all && this.left > this.rules.bell) { this.left = this.rules.bell; this.emit({ k: "stage", stage: "choose" }); }
         if (this.left <= 0) this.ring();
