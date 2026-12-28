@@ -60,5 +60,5 @@ function battle(o: Look, node: number, title: string, owner: number): Card | nul
   }
   if (live && mine && sizeOf(mine) >= 1 && from !== node) acts.push({ text: "Take these ships along", icon: "deal", go: { carry: node }, main: !acts.length });
   return { title, owner: owner < 0 ? "nobody" : owner === side ? "yours" : seen.war.sides[owner].people.map((id) => seen.people[id].name).join(" and "), side: owner, facts: v.building && v.building !== "mine" && v.building !== "monument" ? [[WORK[v.building][1], WORK[v.building][0]]] : [], fleets: Object.entries(v.armies).map(([k, a]) => [+k, Math.round(sizeOf(a))] as [number, number]).filter(([, n]) => n),
-    text: v.doomed ? "The black hole eats this planet next!" : Object.keys(v.armies).length > 1 ? "They fight here right now." : from === node ? "Now fly to a planet next to it." : "", acts };
+    text: v.doomed ? "The black hole eats this planet next!" : from === node ? "Now fly to a planet next to it." : Object.keys(v.armies).length > 1 ? "They fight here right now." : "", acts };
 }
