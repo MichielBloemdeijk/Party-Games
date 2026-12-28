@@ -15,7 +15,7 @@ export class Deep {
       ...FLOOR, uniforms: { ...shared(), ...this.u }, defines: { LAYERS: software ? 2 : 5 },
       vertexShader: "varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
       fragmentShader: skin ? `varying vec3 w; uniform vec3 warm; uniform float size; uniform vec4 flash; ${SHARED} ${skin.ground}
-        void main() { vec3 d = normalize(w - cameraPosition); vec3 col = max(vec3(0.), ground(w.xz, d.xz / max(.16, -d.y), length(w.xz) / size)); col += vec3(1., .45, .15) * flash.z * exp(-length(w.xz - flash.xy) / max(1., flash.w)) * .5;
+        void main() { vec3 d = normalize(w - cameraPosition); vec3 col = max(vec3(0.), ground(w.xz, d.xz / max(.16, -d.y), length(w.xz) / size)); col += ${skin.water ? "vec3(.16, .5, .52)" : "vec3(1., .45, .15)"} * flash.z * exp(-length(w.xz - flash.xy) / max(1., flash.w)) * .5;
           float edge = smoothstep(3.6, 1.7, length(w.xz) / size) * smoothstep(.015, .17, -d.y); gl_FragColor = vec4(col * edge, edge); }` : `varying vec3 w; uniform vec3 warm, cold, mid; uniform float size; uniform vec4 flash; ${SHARED}
         void main() {
           vec3 d = normalize(w - cameraPosition); vec2 slope = d.xz / max(.16, -d.y); vec3 col = vec3(0.); float left = 1.;
