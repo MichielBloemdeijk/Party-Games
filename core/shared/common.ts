@@ -1,4 +1,4 @@
-import { bool, color, num, pick, text, type EntryOf, type Field } from "./fields.ts";
+import { anyway, bool, color, fair, halfOrMore, longEnough, num, pick, text, type EntryOf, type Field } from "./fields.ts";
 
 /** Settings and content that all games have. Characters look the same everywhere, so players keep their skin. */
 export const SKIN_FIELDS = {
@@ -33,12 +33,12 @@ export const SKINS: Record<string, Partial<SkinDef>> = {
 export const MODE_FIELDS = {
   name: text("New mode"),
   respawn: bool(false, "Come back after falling"),
-  teams: num(0, 0, 4, "0 = everyone for themselves"),
-  friendlyFire: bool(false, "Teammates can hurt and push each other"),
+  teams: fair(anyway, num(0, 0, 4, "0 = everyone for themselves")),
+  friendlyFire: fair(anyway, bool(false, "Teammates can hurt and push each other")),
   winBy: pick("last", ["none", "last", "kos"], "none = endless"),
-  koTarget: num(10, 1, 100, "Knockouts needed when winning by kos"),
-  timeLimit: num(0, 0, 900, "0 = no limit. Most knockouts wins"),
-  winsNeeded: num(3, 1, 20, "Round wins to take the match"),
-  countdown: num(3, 0, 10),
-  resultsTime: num(3, 0.5, 15),
+  koTarget: fair(halfOrMore, num(10, 1, 100, "Knockouts needed when winning by kos")),
+  timeLimit: fair(longEnough, num(0, 0, 900, "0 = no limit. Most knockouts wins")),
+  winsNeeded: fair(halfOrMore, num(3, 1, 20, "Round wins to take the match")),
+  countdown: fair(anyway, num(3, 0, 10)),
+  resultsTime: fair(anyway, num(3, 0.5, 15)),
 } as const satisfies Record<string, Field>;

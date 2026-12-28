@@ -2,10 +2,11 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { solid } from "../../../core/client/device.ts";
 import { fuse } from "../../../core/client/fuse.ts";
-import { Planet, type World } from "../../../core/client/planet.ts";
+import { Planet } from "../../../core/client/planet.ts";
 import type { Building } from "../map.ts";
 import type { Unit } from "../finale.ts";
 import { homeModel, planetModel } from "./models.ts";
+import type { World } from "../worlds.ts";
 
 /** The simple shapes of the map, for until the models are here (see models.ts), and everything that is only light. Shapes and materials are shared, so never dispose of them. */
 export const clock = { value: 0 };
@@ -32,9 +33,6 @@ export interface Look { seed: number; owner: string; grey: boolean; gold: boolea
 
 /** Where the light on the map comes from. */
 export const SUN = new THREE.Vector3(-8, 16, 12);
-/** What a planet looks like says what it gives. Without resources any planet can be anything. */
-const LOOKS: Record<string, readonly World[]> = { energy: ["desert", "lava", "gas"], minerals: ["rock", "toxic", "ice"], science: ["green", "ocean"], "": ["green", "desert", "ocean", "toxic", "gas", "ice", "lava", "rock"] };
-export const worldOf = (kind: string, i: number): World => LOOKS[kind][(i * 5 + (i >> 2)) % LOOKS[kind].length];
 /** The planet itself, under everything that stands on it. */
 export function makeGlobe(o: Look): Planet {
   const p = new Planet(o.world, R * 0.985, o.seed + 1, SUN);

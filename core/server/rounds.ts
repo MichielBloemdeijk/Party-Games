@@ -3,6 +3,7 @@ import type { Game, GameDef } from "../shared/game.ts";
 import { LawBook } from "../shared/lawbook.ts";
 import type { PlayerResult } from "../shared/result.ts";
 import type { RoundOrder } from "../shared/round.ts";
+import type { GameStats } from "../shared/stats.ts";
 import type { GameMessage } from "../shared/talk.ts";
 import { rounds } from "./games.ts";
 import { playerId } from "./player.ts";
@@ -10,8 +11,10 @@ import { askers, createRoom, ears, outbox } from "./room.ts";
 
 /** How long a round waits for people whose browser is still loading. */
 const WAIT = 14;
-/** Extra seconds before the start for every law, to read what it is. */
-const READ = 1.5;
+/** Seconds before the start: to read what you are going to do, and more for every law and for what is at stake. It starts earlier when everybody is ready. */
+const CARD = 9, READ = 2;
+/** Half of the seconds that the end of a round is shown. */
+const END = 4.75;
 
 /** To the other games. In one process, as in tests, they are right here. */
 export const wire = { send: (m: GameMessage): void => { void receive(m); } };
@@ -36,7 +39,7 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
   if (!mode) throw new Error(`${game} has no mode called ${order.mode}`);
   sim.single = true;
   sim.setBots(0);
-  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(3, mode.countdown) + READ * order.laws.length, resultsTime: 3 });
+  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + READ * Math.min(3, order.laws.length + (order.stake ? 1 : 0)), resultsTime: END });
   for (const law of order.laws) def.laws?.[law]?.(content);
   const book = new LawBook(sim as Game<any>, order);
   sim.contentChanged();
@@ -49,8 +52,8 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
 }
 
 /** A room that plays one round for another game, says who came where, and closes. */
-export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string) {
-  return class RoundRoom extends createRoom(game, def, saveFile) {
+export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string, stats?: GameStats) {
+  return class RoundRoom extends createRoom(game, def, saveFile, {}, stats) {
     order!: RoundOrder;
     book!: LawBook;
     from = "";
@@ -66,9 +69,14 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       this.book.send = (m) => this.broadcast("law", m);
       // A page asks what the laws are, or points at somebody who made a sound.
       this.onMessage("law", (c, m) => { if (typeof m?.point === "string") this.book.point(this.idOf(c), m.point); else c.send("law", { news: this.book.news }); });
-      this.sim.onResult = (r) => { this.result = r.players; outbox.send({ k: "match", game, tuned: this.order.laws.length > 0, result: r }); };
+      this.sim.onResult = (r) => {
+        this.result = r.players;
+        // With a law it is no normal match. Without one, the tally looks at the settings of the round, as in any other match.
+        const tally = this.tally.result(r, this.sim), tuned = this.order.laws.length > 0;
+        outbox.send({ k: "match", game, tuned, result: r, tally: tuned ? { ...tally, fair: 0 } : tally });
+      };
     }
-    /** Not the room that people see from outside. */
+    /** Not the room that people see from outside, and news for people in this game is not for here. */
     override announce() {}
     override save() {}
     /** Nobody can change anything here. */

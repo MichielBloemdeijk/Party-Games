@@ -1,3 +1,4 @@
+import { buildFloor } from "../../core/shared/floor.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { COLS, ROWS, gridOf } from "./grid.ts";
 import type { LevelDef, ObstacleDef } from "./spec.ts";
@@ -58,20 +59,10 @@ function building(level: LevelDef): number[] {
 
 /** The starting state of every tile. */
 export function buildLevel(level: LevelDef): number[] {
-  const map = readMap(level), legend = LEGEND[level.grid], tiles = gridOf(level).tiles;
+  const map = readMap(level), legend = LEGEND[level.grid];
   if (map) return map.map((c) => legend[c] ?? (/[a-z0-9]/i.test(c) ? TILE.SOLID : TILE.GONE));
   if (level.grid === "square") return building(level);
-  const rng = rngFrom(level.seed);
-  const states = tiles.map((t) => {
-    // Always draw both numbers, so a change of shape or size keeps the rest of the layout.
-    const hole = rng() < level.randomHoles, crack = rng() < level.randomCracks;
-    if (t.ring > level.rings || t.ring < level.centerHole || hole) return TILE.GONE;
-    const axis = Math.min(Math.abs(t.q), Math.abs(t.r), Math.abs(t.q + t.r));
-    if (level.shape === "petals" && axis === 0 && t.ring > 2) return TILE.GONE;
-    if (level.shape === "star" && axis > 1) return TILE.GONE;
-    return crack ? TILE.CRACKED : TILE.SOLID;
-  });
-  return states.some((s) => s !== TILE.GONE) ? states : tiles.map((t) => (t.ring <= 2 ? TILE.SOLID : TILE.GONE));
+  return buildFloor(level);
 }
 
 /** Which obstacle starts on which tile. */

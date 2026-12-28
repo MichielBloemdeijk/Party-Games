@@ -1,14 +1,22 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { PlayerResult, Report, SavedPlayer } from "../shared/result.ts";
+import type { Listing, Progress, Standing } from "../shared/achievements.ts";
+import type { News, PlayerResult, Report, SavedPlayer } from "../shared/result.ts";
+import type { BoardQuery, Boards, StatInfo } from "../shared/stats.ts";
+import { ACROSS, measure } from "./across.ts";
+import { Leaderboards } from "./boards.ts";
 import { isPlayerId } from "./player.ts";
 
 export interface PlayedMatch { id: number; game: string; mode: string; level: string; ended: string; seconds: number; teams: boolean; tuned: boolean; players: PlayerResult[] }
 
-/** Everybody who ever played and every finished match, in one file. Only the front door uses it, games send reports. */
+/** An achievement as the list in the menu shows it. */
+export type Earnable = Pick<Progress, "id" | "title" | "about" | "goal">;
+
+/** Everybody who ever played, every finished match with its stats, and all achievements, in one file. Only the front door uses it, games send reports. */
 export class History {
   private db: DatabaseSync;
+  private leaderboards: Leaderboards;
   constructor(file: string) {
     if (file !== ":memory:") mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
@@ -19,30 +27,94 @@ export class History {
       -- player is empty for bots. name is what they were called then.
       CREATE TABLE IF NOT EXISTS results (match INTEGER NOT NULL REFERENCES matches, player TEXT, name TEXT NOT NULL, bot INTEGER NOT NULL, team INTEGER NOT NULL, place INTEGER NOT NULL, score REAL NOT NULL, wins INTEGER NOT NULL, falls INTEGER NOT NULL) STRICT;
       CREATE INDEX IF NOT EXISTS results_match ON results (match);
-      CREATE INDEX IF NOT EXISTS results_player ON results (player);`);
+      CREATE INDEX IF NOT EXISTS results_player ON results (player);
+      -- times is counted over all matches. earned is when somebody got the achievement, or empty.
+      CREATE TABLE IF NOT EXISTS achievements (player TEXT NOT NULL, game TEXT NOT NULL, achievement TEXT NOT NULL, times INTEGER NOT NULL, earned TEXT, PRIMARY KEY (player, game, achievement)) STRICT;`);
+    this.leaderboards = new Leaderboards(this.db);
   }
 
-  /** Keeps what a game reports. A problem here must never stop a game. */
-  add(r: Report): void {
-    try { if (r.k === "player") this.player(r); else this.match(r); }
-    catch (e) { console.warn("  Could not save a result", e); }
+  /** Keeps what a game reports, and answers when that is news for the players. A problem here must never stop a game. */
+  add(r: Report): News | undefined {
+    try {
+      if (r.k === "player") { this.player(r); return { k: "standing", game: r.game, player: r.id, list: this.standing(r.id, r.game) }; }
+      else if (r.k === "stopped") this.leaderboards.stopped(r.player, r.game, r.mode);
+      else {
+        const list = r.k === "match" ? this.across(r, this.match(r)) : this.progress(r);
+        if (list.length) return { k: "earned", game: r.game, list };
+      }
+    } catch (e) { console.warn("  Could not save a result", e); }
+  }
+  /** The same, and also tells who moved up on the leaderboard. */
+  report(r: Report): News[] {
+    try {
+      const before = r.k === "match" ? this.leaderboards.places(r.game) : null, news = [this.add(r) ?? []].flat();
+      if (r.k !== "match" || !before) return news;
+      const now = this.leaderboards.places(r.game), list = r.result.players.map((p) => ({ player: p.id, place: now.get(p.id) ?? 0, before: before.get(p.id) ?? 0 }));
+      const up = list.filter((p) => p.place && (!p.before || p.place < p.before));
+      return up.length ? [...news, { k: "ranked", game: r.game, list: up }] : news;
+    } catch (e) { console.warn("  Could not work out the leaderboard", e); return []; }
+  }
+  boards(q: BoardQuery, player: string, games: Record<string, StatInfo>): Boards { return this.leaderboards.show(q, player, games); }
+  /** All of it or nothing. */
+  private together<T>(act: () => T): T {
+    this.db.exec("BEGIN IMMEDIATE");
+    try { const out = act(); this.db.exec("COMMIT"); return out; }
+    catch (e) { this.db.exec("ROLLBACK"); throw e; }
   }
   private player(r: Extract<Report, { k: "player" }>): void {
     this.db.prepare(`INSERT INTO players VALUES (:id, :name, :skin, :color, json_object(:game, :cls), :seen)
       ON CONFLICT DO UPDATE SET name = excluded.name, skin = excluded.skin, color = excluded.color, seen = excluded.seen, classes = json_patch(classes, excluded.classes)`)
       .run({ id: r.id, name: r.name, skin: r.skin, color: r.color, game: r.game, cls: r.cls, seen: new Date().toISOString() });
   }
-  private match({ game, tuned, result: m }: Extract<Report, { k: "match" }>): void {
-    this.db.exec("BEGIN IMMEDIATE");
-    try {
-      const { lastInsertRowid: id } = this.db.prepare("INSERT INTO matches (game, mode, level, ended, seconds, teams, tuned) VALUES (?, ?, ?, ?, ?, ?, ?)")
-        .run(game, m.mode, m.level, new Date().toISOString(), Math.round(m.seconds), Number(m.teams), Number(tuned));
+  private match({ game, tuned, result: m, tally }: Extract<Report, { k: "match" }>): number {
+    return this.together(() => {
+      const { lastInsertRowid: id } = this.db.prepare("INSERT INTO matches (game, mode, level, ended, seconds, teams, tuned, fair) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
+        .run(game, m.mode, m.level, new Date().toISOString(), Math.round(m.seconds), Number(m.teams), Number(tuned), tally?.fair ?? null);
       const add = this.db.prepare("INSERT INTO results VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
       for (const p of m.players) add.run(id, isPlayerId(p.id) ? p.id : null, p.name, Number(p.bot), p.team, p.place, p.score, p.wins, p.falls);
-      this.db.exec("COMMIT");
-    } catch (e) { this.db.exec("ROLLBACK"); throw e; }
+      const took = this.db.prepare("INSERT INTO took VALUES (?, ?, ?, ?, ?, ?, ?)");
+      for (const p of m.players) if (isPlayerId(p.id) && p.came !== undefined) took.run(id, p.id, p.name, p.team, p.came, 1 - p.came, 0);
+      for (const p of m.left ?? []) if (isPlayerId(p.id)) took.run(id, p.id, p.name, p.team, p.came, p.stayed, p.out ? 2 : 1);
+      const stat = this.db.prepare("INSERT INTO stats VALUES (?, ?, ?, ?)"), beaten = this.db.prepare("INSERT INTO beaten VALUES (?, ?, ?, ?)");
+      for (const [player, all] of Object.entries(tally?.stats ?? {})) for (const [name, n] of Object.entries(all)) stat.run(id, player, name, n);
+      for (const b of tally?.beaten ?? []) beaten.run(id, ...b);
+      return Number(id);
+    });
+  }
+  /** Looks for achievements across all games. */
+  private across({ result }: Extract<Report, { k: "match" }>, match: number): Progress[] {
+    const color = this.db.prepare("SELECT color FROM players WHERE id = ?");
+    const list = result.players.filter((p) => isPlayerId(p.id)).flatMap((p) => measure(this.db, p.id, match).filter(([, , times]) => times > 0)
+      .map(([id, a, times]) => ({ player: p.id, name: p.name, color: Number(color.get(p.id)?.color ?? 0), id, title: a.name, about: a.about, times, goal: a.goal })));
+    // These are counted from all matches every time, instead of added up.
+    return this.count("", list, "excluded.times");
+  }
+  /** Returns what somebody has now and did not have before. */
+  private progress({ game, list }: Extract<Report, { k: "progress" }>): Progress[] {
+    return this.count(game, list, "times + excluded.times");
+  }
+  private count(game: string, list: Progress[], times: string): Progress[] {
+    const count = this.db.prepare(`INSERT INTO achievements (player, game, achievement, times) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET times = ${times}`);
+    const earn = this.db.prepare("UPDATE achievements SET earned = ? WHERE player = ? AND game = ? AND achievement = ? AND earned IS NULL AND times >= ?");
+    return this.together(() => list.filter((p) => {
+      count.run(p.player, game, p.id, p.times);
+      return Number(earn.run(new Date().toISOString(), p.player, game, p.id, p.goal).changes) > 0;
+    }));
   }
 
+  private standing(player: string, game: string): Standing {
+    const all = this.db.prepare("SELECT achievement, times, earned FROM achievements WHERE player = ? AND game = ?").all(player, game);
+    return Object.fromEntries(all.map((a) => [String(a.achievement), { times: Number(a.times), earned: !!a.earned }]));
+  }
+  /** Everything that can be earned, how far this player is, and who has it. */
+  listing(player: string, games: Record<string, Earnable[]>): Listing {
+    const who = this.db.prepare("SELECT name FROM achievements JOIN players ON players.id = player WHERE game = ? AND achievement = ? AND earned IS NOT NULL ORDER BY earned");
+    const all = { ...games, "": Object.entries(ACROSS).map(([id, a]) => ({ id, title: a.name, about: a.about, goal: a.goal })) };
+    return Object.fromEntries(Object.entries(all).map(([game, list]) => {
+      const mine = this.standing(player, game);
+      return [game, list.map(({ id, ...a }) => ({ ...a, ...(mine[id] ?? { times: 0, earned: false }), who: who.all(game, id).map((p) => String(p.name)) }))];
+    }));
+  }
   find(id: string): SavedPlayer | null {
     const p = this.db.prepare("SELECT name, skin, color, classes FROM players WHERE id = ?").get(id);
     return p ? { name: String(p.name), skin: String(p.skin), color: Number(p.color), classes: JSON.parse(String(p.classes)) } : null;

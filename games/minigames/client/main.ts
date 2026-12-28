@@ -31,7 +31,7 @@ const hud = new Hud(() => { menu.open = true; });
 room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f); hud.event(f, state, me); } });
 
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, {
-  game: "minigames", points: "points",
+  game: "minigames", store, points: "points",
   map: ((l: { size: number }) => drawing(String(l.size), () => ({ viewBox: "-10 -10 20 20", svg: `<circle r="${6.6 * l.size}" fill="#8fa8c8" stroke="#5b6b8f"/><circle r="1" cx="-2" cy="-1" fill="#ff6b6b"/><circle r="1" cx="2" cy="2" fill="#ffd166"/><circle r="1" cx="1.6" cy="-2.6" fill="#80ed99"/>` }))) as (l: never) => SVGSVGElement,
 });
 const admin = new Admin({ store, ...session.console, content: () => content! });
@@ -81,14 +81,14 @@ function frame(now: number): void {
 
   menu.update(state as never, content! as never, me);
   view.update(state, content!, me, pos, dt, state.phase === "lobby" || !self.inGame);
-  hud.update(state, content!, me, view, controls.touching, dt);
+  const s = view.stage!, ghost = self.ghost, ready: [number, number] = ghost ? [1 - self.barrierCd / Math.max(0.1, content!.world.main.ghostCooldown), 1] : [s.ready(self, 0), s.ready(self, 1)];
+  hud.update(state, content!, me, view, controls.touching, (k) => !busy && controls.down(k), ready, dt);
   const lit = pos(me, self);
   lightAt(view.toScreen(lit.x, lit.z + 0.8, lit.y));
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive ? pos(id, p) : null; }, 1.75 * content!.world.main.size);
-  const s = view.stage!, ghost = self.ghost;
-  controls.show(!busy && self.inGame && state.phase !== "results" && state.phase !== "lobby", hud.labels, ghost ? [1 - self.barrierCd / Math.max(0.1, content!.world.main.ghostCooldown), 1] : [s.ready(self, 0), s.ready(self, 1)]);
+  controls.show(!busy && self.inGame && state.phase !== "results" && state.phase !== "lobby", hud.labels, ready);
 }
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { minigames: { room, state, view, controls, menu, predict, content: () => content } });
+Object.assign(window, { minigames: { room, state, view, controls, menu, predict, hud, content: () => content } });

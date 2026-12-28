@@ -33,7 +33,7 @@ GitHub does not run the checks, so say in the pull request that they passed on y
 
 Keep the art styles consistent, and similar between the games where possible, so that they feel like one collection. A game may have its own mood, like the space of Flare, but should clearly belong with the others.
 
-- **Start from what is shared:** the characters and guns in `core/client/models.ts`, the way to make models in `art/models`, the colours and menus in `core/client/style.css`, and the sounds in `core/client/audio.ts`.
+- **Start from what is shared:** the characters and guns in `core/client/models.ts`, the way to make models in `art/models`, the colours and menus in `core/client/style.css`, the light, nature, surfaces and effects of [the graphics kit](docs/graphics.md), and the sounds in `core/client/audio.ts`.
 - **Match what is there:** simple low-poly shapes, clear colours, and chunky, readable animations. No realistic textures next to cartoon characters.
 - **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
 - **Compare before you share:** put a screenshot of your change next to the other games.
@@ -41,7 +41,9 @@ Keep the art styles consistent, and similar between the games where possible, so
 ## Adding something to a game
 
 - **Weapon, class, skin, level, obstacle or mode:** press Duplicate in the console (T), or add an entry to `library.ts`.
-- **New setting:** add a field to `spec.ts` and read it where it matters. The console control, syncing, limits and saving come for free.
+- **New setting:** add a field to `spec.ts` and read it where it matters. The console control, syncing, limits and saving come for free. Does changing it make nothing easier, or does "half to double" not fit? Then give it a rule for the leaderboards with `fair`.
+- **Achievement:** add a few lines to `achievements.ts` of the game, see [how it works](docs/how-it-works.md#achievements). Rather something funny than "win 10 matches", and nothing that makes people spoil the game for others.
+- **Something for the leaderboards to count:** add a line to `stats.ts` of the game, see [how it works](docs/how-it-works.md#leaderboards). It only counts matches from then on.
 - **New behaviour** (homing shots, teleport, capture zones): add a setting for it in `spec.ts`, then its code in `sim.ts` or `move.ts`.
 
 ## Good to know

@@ -63,6 +63,8 @@ export abstract class Mini {
   abstract bot(id: string, p: Player, b: Brain, skill: number): void;
   /** Is there nothing left to play for? By default when one player is left. */
   over(): boolean { return this.sim.lastOnes(); }
+  /** It ended with several people first on points: one more turn for only them? By default yes when just the clock ended it. Say no, and they share the win. */
+  again(): boolean { return !this.over(); }
   /** Higher is better, and the first number counts most. By default: who stayed in longest, then lives, then score. */
   rank(id: string, p: Player): number[] { return [this.sim.outAt(id), p.lives, p.score]; }
 

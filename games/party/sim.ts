@@ -2,7 +2,7 @@ import type { Call } from "../../core/shared/game.ts";
 import { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
-import type { RoundModes, RoundOrder, RoundReport } from "../../core/shared/round.ts";
+import { payOf, type Goal, type RoundModes, type RoundOrder, type RoundReport, type Stake } from "../../core/shared/round.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { RoundTrip } from "../../core/shared/trip.ts";
 import { defaultContent } from "./library.ts";
@@ -21,6 +21,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   options: string[] = [];
   votes: Record<string, number> = {};
   writer = ""; cards: Law[] = [];
+  /** Who is last, and how many times this round counts for them on top. */
+  behind = ""; boost = 1;
   private written: Law | "" = "";
   private title = "";
   private chosen = -1;
@@ -52,6 +54,9 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private get on(): boolean { return this.stage !== ""; }
   get rounds(): number { return Math.max(this.round, Math.round(this.mode.rounds)); }
   private get worthTimes(): number { return this.round >= this.rounds && this.rounds > 1 ? this.rules.final : 1; }
+
+  /** What whoever is last gets on top. In a small group everybody comes back by themselves. */
+  private get extra(): number { const n = this.here.length; return n < 6 ? 0 : this.rules.behind / (n < 8 ? 2 : 1); }
 
   // ---------------------------------------------------------------- players
 
@@ -99,7 +104,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     const p = this.state.players.get(id);
     if (!p || !this.on || p.bot) return;
     p.alive = true; this.stale = true;
-    if (this.guests[id]) return;
+    if (this.guests[id] || this.stage === "over") return;
     const all = this.ranking, bot = all.findLast((b) => this.guests[b].bot), least = this.guests[all.at(-1) ?? ""]?.points ?? 0;
     const free = !Object.entries(this.guests).some(([k, g]) => k !== bot && g.color === p.color);
     this.guests[id] = { name: p.name, color: p.color, skin: p.skin, bot: false, points: least, won: 0, place: 0, gain: 0 };
@@ -109,6 +114,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     Object.assign(this.guests[id], { points, won, place, gain, color: free ? p.color : color });
     if (bot in this.votes) { this.votes[id] = this.votes[bot]; delete this.votes[bot]; }
     if (this.writer === bot) this.writer = id;
+    if (this.behind === bot) this.behind = id;
     delete this.guests[bot];
     super.removePlayer(bot);
     this.dress(p, this.guests[id]);
@@ -147,13 +153,17 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   /** Over once the last points are given: the best who is here gets the trophy, and result() has the real order. */
   protected override forced(): string | undefined { return this.stage === "over" ? this.ranking.find((id) => this.state.players.get(id)?.inGame) : ""; }
   protected override result(): MatchResult {
-    const r = super.result();
-    return { ...r, players: this.ranking.map((id, i) => ({ id, name: this.guests[id].name, bot: this.guests[id].bot, team: 0, place: i + 1, score: this.guests[id].points, wins: this.guests[id].won, falls: 0 })) };
+    const r = super.result(), order = this.ranking;
+    // Keep the arrival time and the separate list of leavers from the match.
+    const finishers = r.players.filter((p) => this.guests[p.id]).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    return { ...r, players: finishers.map((p, i) => ({ ...p, place: i + 1, score: this.guests[p.id].points, wins: this.guests[p.id].won })) };
   }
 
   // ---------------------------------------------------------------- one round
 
   private begin(stage: Stage, seconds: number): void {
+    // A seat is kept for a returning guest until the prizes start.
+    if (stage === "over") for (const id of Object.keys(this.guests)) if (!this.isHere(id)) delete this.guests[id];
     this.stage = stage; this.left = seconds;
     this.go.clear();
     this.emit({ k: "stage", stage });
@@ -166,12 +176,14 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     const last = this.ranking.findLast((id) => this.isHere(id)) ?? "";
     this.cards = this.mode.laws && this.round > 1 ? this.dealLaws() : [];
     this.writer = this.cards.length ? last : "";
+    this.behind = this.extra > 0 && last && this.guests[last].points < this.guests[this.ranking[0]].points ? last : "";
+    this.boost = this.behind ? 1 + this.extra : 1;
     this.plans = new Map(this.here.filter((id) => this.guests[id].bot).map((id) => [id, this.rules.vote * (0.35 + 0.55 * this.rng())]));
     this.begin("vote", this.rules.vote);
   }
   /** What to vote for: what was played least. Now and then one of them is a long game. */
   private deal(): string[] {
-    const kind = this.content.levels[this.state.level]?.long ?? "some", short = this.trip.games, long = this.trip.bigs, n = Math.round(this.rules.choices);
+    const kind = this.content.levels[this.state.level]?.long ?? "some", out = new Set(this.rules.skip.split(",").map((g) => g.trim())), fair = (g: string) => !out.has(g), short = this.trip.games.filter(fair), long = this.trip.bigs.filter(fair), n = Math.round(this.rules.choices);
     const draw = (from: string[], count: number) => from.filter((g) => g !== this.last || from.length === 1).map((g) => ({ g, k: (this.times.get(g) ?? 0) + this.rng() })).sort((a, b) => a.k - b.k).slice(0, count).map(({ g }) => g);
     if (kind === "only" && long.length) return draw(long, n);
     const big = kind === "some" && this.round % Math.round(this.rules.every) === 0 ? draw(long, 1) : [];
@@ -196,9 +208,33 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     }
     this.last = game;
     this.times.set(game, (this.times.get(game) ?? 0) + 1);
-    this.trip.plan(`p${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, this.written ? [this.written] : [], mode?.big ?? this.rules.round, this.written ? [{ law: this.written, title: this.title, by: this.writer, name: by.name }] : []);
+    this.trip.plan(`p${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, this.written ? [this.written] : [], mode?.big ?? this.rules.round, this.written ? [{ law: this.written, title: this.title, by: this.writer, name: by.name }] : [], this.stake());
     this.begin("draw", this.rules.draw);
   }
+  /** What this round is about: the points, who can take the lead with them, and for everybody whom they can pass. */
+  private stake(): Stake {
+    const g = this.guests, all = this.ranking, [first, ...rest] = all, pays = this.pays(all.length), win = pays[0], last = this.round >= this.rounds, lead = g[first]?.points ?? 0;
+    const multipliers = this.multipliers(), maximum = (id: string) => Math.round(win * (multipliers?.[id] ?? 1));
+    const near = rest.filter((id) => g[id].points + maximum(id) > lead).length;
+    const points = (n: number) => `${n} ${n === 1 ? "point" : "points"}`, goals: Record<string, Goal> = {};
+    if (lead) for (const [i, id] of all.entries()) {
+      // The lead when one win is enough for it, and otherwise the next one above.
+      const top = i > 0 && lead - g[id].points < maximum(id) - (pays[1] ?? 0) + 1, foe = i === 0 ? all[1] : top ? first : all[i - 1], gap = g[foe].points - g[id].points, them = g[foe].name;
+      // For the lead everybody counts who can still end above you.
+      const foes = i === 0 || top ? [foe, ...all.filter((o) => o !== foe && o !== id && g[o].points + maximum(o) > g[id].points)] : [foe], behind = Object.fromEntries(foes.map((o) => [o, g[o].points - g[id].points]));
+      const tied = last ? "Level with {foe}: most games won decides" : gap ? "Now you are level with {foe}" : "Still level with {foe}";
+      goals[id] = i === 0
+        ? { title: last ? "Win the party!" : gap ? "Keep the lead!" : "Take the lead!", about: gap ? `${them} is ${points(-gap)} behind you` : `${them} has just as many points`, foes, behind, pays, multipliers, won: last ? "You win the party!" : gap ? "You still lead!" : "The lead is yours!", lost: "{foe} passes you", tied }
+        : { title: top ? (last ? "Win the party!" : "Take the lead!") : `Pass ${them}!`, about: gap ? `You are ${points(gap)} behind ${top ? them : ""}`.trim() : `You have as many points as ${them}`, foes, behind, pays, multipliers, won: top ? (last ? "You win the party!" : "You take the lead!") : `You pass ${them}!`, lost: gap ? "{foe} stays in front of you" : "{foe} passes you", tied };
+    }
+    return {
+      title: last && this.rounds > 1 ? "The last round!" : `Round ${this.round} of ${this.rounds}`, prize: "", spoils: `+${points(win)}`, pays, multipliers, color: last ? "#ff8a5c" : "#ffc94d", ...(lead ? { goals } : {}),
+      about: !lead ? `The winner gets ${win} points` : !near ? `${g[first].name} leads by a lot. Stop them!` : last ? `${near + 1} people can still win the party` : `${g[first].name} leads. ${near === 1 ? "1 person" : `${near} people`} can pass them now`,
+    };
+  }
+  private multipliers(): Record<string, number> | undefined { return this.behind ? { [this.behind]: this.boost } : undefined; }
+  /** What every place of this round is worth. */
+  private pays(n: number): number[] { return Array.from({ length: n }, (_, i) => Math.round(worth(this.rules.prizes, i + 1) * this.worthTimes)); }
   private write(law: Law): void {
     this.written = law; this.title = TITLES[Math.floor(this.rng() * TITLES.length)];
     this.emit({ k: "law", id: this.writer, law });
@@ -217,10 +253,11 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private score(): void {
     this.dice = this.trip.dice;
     for (const g of Object.values(this.guests)) { g.gain = 0; g.place = 0; }
-    for (const { id, place } of this.trip.places!) {
-      const g = this.guests[id];
+    const order = this.trip.places!, pays = this.pays(order.length), multipliers = this.multipliers();
+    for (const came of order) {
+      const { id, place } = came, g = this.guests[id];
       if (!g) continue;
-      g.place = place; g.gain = Math.round(worth(this.rules.prizes, place) * this.worthTimes); g.points += g.gain;
+      g.place = place; g.gain = payOf(pays, came, order, multipliers); g.points += g.gain;
       if (place === 1) g.won++;
       const p = this.state.players.get(id);
       if (p) { p.kos = g.points; p.wins = g.won; }
@@ -291,7 +328,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
 
   private publish(): void {
     this.state.party = JSON.stringify({
-      stage: this.stage as Stage, round: this.round, rounds: this.rounds, times: this.worthTimes, guests: this.guests, here: this.here, order: this.ranking,
+      stage: this.stage as Stage, round: this.round, rounds: this.rounds, times: this.worthTimes, boost: this.behind ? { id: this.behind, times: this.boost } : null, guests: this.guests, here: this.here, order: this.ranking,
       options: this.options, votes: this.votes, won: this.chosen, writer: this.writer, cards: this.cards, law: this.written, title: this.title,
       trip: this.trip.now && { ...this.trip.now }, invited: this.trip.now?.room ? this.invited : [], dice: this.dice, go: [...this.go],
     } satisfies Seen);

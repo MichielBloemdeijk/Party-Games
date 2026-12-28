@@ -1,7 +1,7 @@
 import type { Call } from "../../core/shared/game.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult, PlayerResult } from "../../core/shared/result.ts";
-import type { RoundModes, RoundOrder, RoundReport } from "../../core/shared/round.ts";
+import type { Goal, RoundModes, RoundOrder, RoundReport, Stake } from "../../core/shared/round.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { ShipTalk, type Harbour, type Told } from "../../core/shared/ship.ts";
 import { Courier, type Post } from "../../core/shared/news.ts";
@@ -12,6 +12,7 @@ import { Finale, armyOf, canSplit, command, sizeOf, type Army, type FinaleState 
 import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
 import { Player, WarRoomState, type Front, type Fx, type Last, type Mine, type Offer, type Order, type Person, type Seen, type Stage } from "./schema.ts";
+import { paintOf } from "./worlds.ts";
 import { LAWS, TITLES, planetName, type Battle, type Content, type Law } from "./spec.ts";
 import { STEP, count, newStory, prizes, type Story } from "./story.ts";
 
@@ -32,6 +33,8 @@ export function mapArmy(a: Army): Army {
 }
 /** Seconds with too few people before the war waits. */
 const PATIENCE = 15;
+
+const stars = (n: number): string => `${n === 0.5 ? "½" : n} ${n > 1 ? "stars" : "star"}`;
 
 /** The war as a game: who may do what and when. The rules of the war itself are in campaign.ts and finale.ts. */
 export class WarSim extends Match<Player, Content, MatchMeta> {
@@ -406,7 +409,42 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     // Between two acts, whatever was played least.
     const fresh = s.games.filter((g) => g !== this.last?.game), some = fresh.length ? fresh : s.games, least = Math.min(...some.map((g) => war.timesPlayed(g))), all = some.filter((g) => war.timesPlayed(g) === least), game = big || (planet?.game ?? all[Math.floor(this.rng() * all.length)]);
     const written = planet && !big ? planet.laws.map((l) => ({ ...l, name: this.people[l.by]?.name ?? "" })) : [], seconds = this.trip.modeOf(game)?.big ?? (finale ? this.rules.shortRound : this.rules.round);
-    this.trip.plan(`w${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, written.map((l) => l.law), seconds, written);
+    this.trip.plan(`w${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, written.map((l) => l.law), seconds, written, finale ? { title: `Act ${this.front!.state.act} is over`, prize: "gets the most crowns", about: "The best third gets crowns", color: "#ffc94d" } : this.stake());
+  }
+  private escort(side: number, planet: number): number { const { sides, rules } = this.war!.state, n = sides[side].orders.filter((to) => to === planet).length; return n ? rules.escort.first + (n - 1) * rules.escort.more : 0; }
+  /** What the round is about: the busiest planet for everybody, and for each person the planet that they chose. */
+  private stake(): Stake {
+    const war = this.war!, s = war.state, half = Math.ceil(Object.keys(s.choices).length / 2), prize = this.rules.prize;
+    const called = new Set(Object.values(this.people).map((p) => p.name.trim().toLowerCase())), nameOf = (i: number) => (called.has(planetName(i).toLowerCase()) ? `planet ${planetName(i)}` : planetName(i));
+    const at = (i: number) => Object.keys(s.choices).filter((id) => s.choices[id] === i), named = (id: string) => this.people[id]?.name ?? "somebody", owner = (i: number) => s.planets[i].owner;
+    // The same sums as in Campaign.settle.
+    const ahead = (i: number) => Object.fromEntries(at(i).map((id) => [id, this.escort(war.sideOf(id), i) + (war.sideOf(id) === owner(i) && war.knows(owner(i), "guards") ? 1 : 0)] as const).filter(([, n]) => n));
+    const strong = (i: number) => owner(i) >= 0 && (s.planets[i].building === "fort" || s.sides[owner(i)].orders.includes(i)), free = (i: number, id: string) => (war.has("coalition") && owner(i) === war.leader()) || war.knows(war.sideOf(id), "raiders");
+    const goals: Record<string, Goal> = {}, first = prize ? ` Play for the win: ${stars(prize)}` : "";
+    for (const [id, i] of Object.entries(s.choices)) {
+      const planet = nameOf(i), Planet = planet[0].toUpperCase() + planet.slice(1), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), mates = at(i).filter((q) => q !== id && war.sideOf(q) === mine), guards = others.filter((q) => war.sideOf(q) === home);
+      // From two who come just as far the smaller side gets it, and a guard always.
+      const small = (q: string) => war.owned(mine).length - war.owned(war.sideOf(q)).length || mine - war.sideOf(q), even = home === mine ? [] : others.filter((q) => war.sideOf(q) !== home && small(q) < 0);
+      const size = (q: string) => war.owned(war.sideOf(q)).length, ties = Object.fromEntries(others.map((q) => [q, home === mine || war.sideOf(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: first in the list gets it"]));
+      const rest = { ...(even.length ? { even } : {}), ...(others.length ? { ties } : {}), planet: paintOf(s, i), foes: guards.length ? [...guards, ...others.filter((q) => !guards.includes(q))] : others, ahead: ahead(i), ...(mates.length ? { mates } : {}) }, foe = rest.foes[0], names = rest.foes.length > 2 ? `${rest.foes.length} others` : rest.foes.map(named).join(" and ");
+      if (home === mine) goals[id] = foe
+        // Somebody who knows how to raid does not have to be in the top half.
+        ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}`, holds: true, ...(others.some((q) => free(i, q)) ? {} : { top: half }), won: `${Planet} stays yours!`, lost: `You lose ${planet}` }
+        : { ...rest, title: `${Planet} is safe`, about: `Nobody attacks it.${first}`, won: `${Planet} stays yours` };
+      else {
+        const top = (guards.length || strong(i)) && !free(i, id) ? half : 0, bar = top ? `in the top ${top}` : "";
+        goals[id] = foe ? { ...rest, title: `Take ${planet}!`, about: `Finish above ${names}${bar ? ` and ${bar}` : ""}`, ...(top ? { top } : {}), won: `${Planet} is yours!`, lost: `${Planet} is not yours` }
+          : top ? { ...rest, title: `Take ${planet}!`, about: `Finish ${bar} to get past its ${s.planets[i].building === "fort" ? "fort" : "fleet"}`, top, won: `${Planet} is yours!`, lost: `${Planet} holds` }
+          : { ...rest, title: `${Planet} is yours!`, about: `Nobody ${home >= 0 ? "defends" : "else wants"} it.${first}`, won: `${Planet} is yours!` };
+      }
+    }
+    const i = s.host, planet = nameOf(i), here = at(i), guards = here.filter((id) => war.sideOf(id) === owner(i)), raid = here.filter((id) => war.sideOf(id) !== owner(i));
+    // With two guards or with raiders it is less simple, and then only the map tells.
+    const plain = guards.length < 2 && !raid.some((id) => war.knows(war.sideOf(id), "raiders")), all = war.has("coalition") && owner(i) === war.leader();
+    return {
+      title: `Battle for ${planet}`, planet: paintOf(s, i), prize: plain && raid.length ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, ahead: ahead(i), goals, ...(prize ? { spoils: `+${stars(prize)}` } : {}),
+      ...(guards.length ? { holder: guards[0] } : {}), ...(!all && (guards.length || strong(i)) ? { top: half } : {}),
+    };
   }
   /** Asks for the round. Not too early, because it only waits a few seconds for people whose browser is slow. */
   private askRound(): void {
@@ -429,9 +467,12 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.story.games.push({ game, chapter: s.chapter, turn: this.front ? 0 : s.turn, big: !this.front && !!war.big, places: this.story.ids.map((id) => places.find((p) => p.id === id)?.place ?? 0) });
     if (this.front) return this.settleFinale(game, places);
     for (const [id, i] of Object.entries(s.choices)) { const owner = s.planets[i].owner, side = war.sideOf(id); if (owner >= 0 && owner !== side && war.allied(side, owner)) count(this.story, id, "broken"); }
-    const choices = { ...s.choices }, flights = war.flights(), stars = s.sides.map((x) => x.stars), chapter = s.chapter, host = s.host;
+    // Whoever wins gets something that everybody sees, whatever they came for.
+    const choices = { ...s.choices }, flights = war.flights(), had = s.sides.map((x) => x.stars), best = dice ? [] : places.filter((p) => p.place === 1).map((p) => war.sideOf(p.id));
+    for (const side of new Set(best)) if (side >= 0) s.sides[side].stars += this.rules.prize;
+    const chapter = s.chapter, host = s.host;
     const falls = war.settle(Object.fromEntries(places.map((p) => [p.id, p.place]))), done = s.chapter !== chapter || s.phase === "finale";
-    this.last = { game, dice, places, host, choices, flights, falls, held: s.planets.flatMap((p, i) => (p.shield ? [i] : [])), gains: done ? s.sides.map((x, i) => r1(x.stars - stars[i])) : null };
+    this.last = { game, dice, places, host, choices, flights, falls, held: s.planets.flatMap((p, i) => (p.shield ? [i] : [])), gains: done ? s.sides.map((x, i) => r1(x.stars - had[i])) : null };
     if (done) this.chapterDone(id);
     for (const f of falls) this.emit({ k: "fall", ...f });
     for (const f of falls) if (f.from >= 0) { const by = s.sides[f.to].people.filter((id) => choices[id] === f.planet); for (const id of by) count(this.story, id, "taken"); this.courier.tell("planet", by, planetName(f.planet), `Taken from ${this.nameOf(f.from)}`); for (const id of s.sides[f.from].people) count(this.story, id, "lost"); }

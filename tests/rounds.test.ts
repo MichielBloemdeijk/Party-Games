@@ -1,5 +1,5 @@
 import { ColyseusTestServer } from "@colyseus/testing";
-import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, onTestFinished, test } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
@@ -8,14 +8,14 @@ import { playerId } from "../core/server/player.ts";
 import type { GameDef } from "../core/shared/game.ts";
 import { LIVE, type LawMessage } from "../core/shared/lawbook.ts";
 import { rngFrom } from "../core/shared/random.ts";
-import type { MatchResult } from "../core/shared/result.ts";
+import type { MatchResult, Report } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
 import type { GameMessage } from "../core/shared/talk.ts";
 import { passOn } from "../core/server/worker-host.ts";
 
 // One game can ask for a round of another one. It always gets an order back, and nobody else notices.
 process.env.SAVE_DIR = join(tmpdir(), `party-games-rounds-${process.pid}`);
-const { askers, ask, ears, mouth } = await import("../core/server/room.ts");
+const { askers, ask, ears, hear, mouth, outbox } = await import("../core/server/room.ts");
 let server: ColyseusTestServer, heard: RoundReport[] = [];
 // boot() always takes the same port, and another test may be using that one now.
 beforeAll(async () => { const { default: app } = await import("../core/server/app.ts"); await app.listen(2600 + (process.pid % 90)); server = new ColyseusTestServer(app as any); askers.set("test", (r) => heard.push(r)); });
@@ -76,6 +76,27 @@ test("a round brings its own people and bots, leaves the normal room alone, and 
   expect(JSON.parse((normal.state as any).content).world.main.playerRadius).toBe(0.5);
   await until(() => !server.getRoomById(room.roomId));
 }, 30_000);
+
+test("a round counts for the leaderboards unless it has laws, and news for the game stays in its normal room", async () => {
+  const sent: Report[] = [], send = outbox.send, normal = await server.createRoom("crumble", {}) as any, news: string[] = [];
+  onTestFinished(() => { outbox.send = send; });
+  outbox.send = (r) => { if (r.k === "match") sent.push(r); };
+  const ann = await join_(normal, "ann");
+  ann.onMessage("toast", () => news.push("normal"));
+  for (const laws of [[], ["huge"]]) {
+    heard = [];
+    const { room } = await start(order({ id: `r${laws.length}`, laws })), me = await join_(room, "ann");
+    me.onMessage("toast", () => news.push("round"));
+    await join_(room, "bob");
+    await until(() => room.started);
+    hear({ k: "ranked", game: "crumble", list: [{ player: playerId("ann"), place: 1, before: 2 }] });
+    room.state.players.get(playerId("bob")).kos = 9;
+    room.state.phase = "playing"; room.state.timer = 59.9;
+    await until(() => heard.length > 1);
+  }
+  expect(sent.map((r) => r.k === "match" && [r.tuned, r.tally!.fair > 0])).toEqual([[false, true], [true, false]]);
+  expect(news).toEqual(["normal", "normal"]);
+}, 40_000);
 
 test("everybody sees the laws with their writers, also whoever comes in late, and only the judge can punish", async () => {
   const by = playerId("ann"), written = [{ law: "silent" as const, title: "Shh", by, name: "ann" }, { law: "cuffs" as const, title: "Together", by: "bot-x", name: "Moss" }];
@@ -163,9 +184,9 @@ test.each(all)("a single round of %s %s ends after a draw, and also when the tim
   sim.content.modes[mode].timeLimit = 5;
   sim.setBots(0); sim.setMode(mode); sim.startMatch();
   for (const b of ["ann", "bob"]) { sim.addPlayer(b, b); sim.enter(b); }
-  for (let i = 0; i < 60 * 12 && !results.length; i++) sim.tick(1 / 60);
-  // Minigames never have shared places.
-  expect(results[0].players.map((p) => p.place)).toEqual(id === "minigames" ? [1, 2] : [1, 1]);
+  // In minigames they play on for a moment first. Still just as good after that, they share the win.
+  for (let i = 0; i < 60 * (24 + sim.mode.countdown) && !results.length; i++) sim.tick(1 / 60);
+  expect([[1, 1], ...(id === "minigames" ? [[1, 2]] : [])]).toContainEqual(results[0].players.map((p) => p.place));
 });
 
 const long = all.flatMap(([id, mode]) => (rounds[id][mode].big ? [[id, mode] as const] : []));

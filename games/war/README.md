@@ -39,6 +39,8 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/art.ts` | The map in 3D, in the space and with the planets of `core/client/` |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
 | `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
+| `worlds.ts` | What kind of world a planet is and its two colours, the same on the map, in a round and in the result |
+| `client/recap.ts`, `client/reveal.ts` | What a round changed, one planet at a time on the map |
 | `client/hud.ts`, `client/icons.ts` | Texts, buttons and windows, and the pictures in them |
 | `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
@@ -61,8 +63,10 @@ Everything happens at the same time and in secret, until the bell. The big butto
 2. Send your fleets, build, learn an idea or trade. See [Resources](#resources).
 3. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
 4. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender.
+   Before the round everybody sees what it is about for them, and after it who gets the planet. Then the map shows planet by planet what changed, with a flag. Tap to go faster. Only after that a window may open.
    The result shows your place, who owns your chosen planet now and the turn you just played. Scroll the standings to see the other changes.
-5. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
+5. Everybody has a goal of their own in the round, such as "Take Mopsy!", and whoever wins the round gets half a star on top. When two people come just as far, the smaller side gets the planet, and a guard keeps it. The end of the round says which of the two it was. Afterwards you see every planet that changed hands.
+6. Last place on the busiest planet writes a law: pick one of three cards. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
 
 **The map** has rings of planets around a black hole, as many in every ring as there are sides. The further in, the better connected.
 

@@ -1,5 +1,5 @@
 import { MAX_PLAYERS, NUM_COLORS, TEAM_NAMES } from "./config.ts";
-import type { MatchResult } from "./result.ts";
+import type { Gone, MatchResult } from "./result.ts";
 import type { Slot } from "./schema.ts";
 
 /** The settings a mode needs for the rounds below. Games can add their own. */
@@ -18,6 +18,8 @@ export interface MatchContent {
 export interface MatchPlayer {
   name: string; cls: string; color: number; skin: string; team: number; host: boolean; owner: boolean; ready: boolean; inGame: boolean; bot: boolean; alive: boolean;
   a: Slot; b: Slot; dashCd: number; barrierCd: number; wins: number; kos: number; falls: number;
+  /** Only in some games: how many lives are left, and once it is over the place that the game itself gave. */
+  lives?: number; place?: number;
 }
 export interface MatchMeta { respawnIn: number; nextClass: string }
 interface Players<P> extends Iterable<[string, P]> {
@@ -32,7 +34,12 @@ export interface MatchState<P> {
 interface Side<P> { name: string; team: number; members: P[]; ids: string[]; kos: number }
 export interface Profile { name?: string; color?: number; skin?: string; cls?: string; team?: number; ready?: boolean }
 
-const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
+/** Most modes have at most this many teams. Only modes with more use the other ones. */
+const FEW = 4;
+/** How long 3, 2, 1 takes. As soon as everybody is ready, only this is left of the time before the start. */
+export const COUNT = 3.2;
+/** Planets and other places need names that are not in here, or nobody knows who is meant. */
+export const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
 
 /**
  * Everything around the fight, shared by all games: players, classes, teams, bots, lobby, rounds and winning.
@@ -54,8 +61,12 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   private bots = 0;
   /** Called when somebody has won a match. */
   onResult?: (r: MatchResult) => void;
+  /** Called when a round starts, and when it is over. A round that is stopped has no end. The end of a match comes after its result. */
+  onBell?: (now: "start" | "end") => void;
   /** Seconds that this match was played, without countdowns and results. */
-  private played = 0;
+  played = 0;
+  /** Everybody who took part, also when they left since, by the same clock. */
+  private took = new Map<string, { name: string; team: number; from: number; time: number; alive: boolean }>();
   /** Until when everybody stayed in, by the same clock. */
   private lasted = new Map<string, number>();
 
@@ -70,7 +81,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
 
   get mode(): C["modes"][string] { return (this.content.modes[this.state.mode] ?? Object.values(this.content.modes)[0]) as C["modes"][string]; }
   classOf(p: P): C["classes"][string] { return (this.content.classes[p.cls] ?? Object.values(this.content.classes)[0]) as C["classes"][string]; }
-  get teams(): number { const n = Math.floor(this.mode.teams); return n >= 2 ? n : 0; }
+  get teams(): number { const n = Math.min(TEAM_NAMES.length - 1, Math.floor(this.mode.teams)); return n >= 2 ? n : 0; }
   sameTeam(a: P, b: P): boolean { return a === b || (this.teams > 0 && a.team === b.team); }
   /** May `by` hurt `p`? Your own bombs always can. */
   protected canHurt(by: string, p: P): boolean {
@@ -134,7 +145,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
       if (!owner || owner.bot) { if (owner) owner.color = p.color; p.color = c.color!; }
     }
     // No switching sides in the middle of a match.
-    if (Number.isInteger(c.team) && c.team! >= 1 && c.team! <= 4 && (this.state.phase === "lobby" || !p.inGame)) {
+    if (Number.isInteger(c.team) && c.team! >= 1 && c.team! <= Math.max(FEW, this.teams) && (this.state.phase === "lobby" || !p.inGame)) {
       p.team = c.team!;
       this.balanceTeams();
     }
@@ -207,6 +218,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     this.matchId++;
     this.played = 0;
     this.lasted.clear();
+    this.took.clear();
     this.matchOver = false;
     this.balanceTeams();
     this.resetTeamWins();
@@ -220,7 +232,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   }
 
   private resetTeamWins(): void {
-    for (let i = 0; i < TEAM_NAMES.length; i++) this.state.teamWins[i] = 0;
+    for (let i = 0; i <= Math.max(FEW, this.teams); i++) this.state.teamWins[i] = 0;
   }
 
   /** Ends any match and brings everyone back to the menu, standing on the chosen level. */
@@ -241,12 +253,20 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     this.loadLevel();
     const s = this.state;
     if (this.mode.winBy === "kos") for (const p of s.players.values()) p.kos = 0;
-    for (const p of s.players.values()) p.alive = false;
+    for (const p of s.players.values()) p.alive = p.ready = false;
     for (const [id, p] of s.players) if (p.inGame) this.spawn(id);
     this.contestants = this.sides().length;
     s.winner = "";
     s.timer = this.mode.countdown;
     s.phase = this.mode.countdown > 0 ? "countdown" : "playing";
+    this.onBell?.("start");
+  }
+
+  /** Everybody who has to press a button did. Computer players always are. */
+  private get everybodyReady(): boolean {
+    let people = 0;
+    for (const p of this.state.players.values()) if (p.inGame && !p.bot) { if (!p.ready) return false; people++; }
+    return people > 0;
   }
 
   protected stepPhase(dt: number): void {
@@ -254,11 +274,13 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     if (s.phase === "lobby") return;
     if (s.phase === "countdown") {
       s.timer -= dt;
+      if (s.timer > COUNT && this.everybodyReady) s.timer = COUNT;
       if (s.timer <= 0) { s.phase = "playing"; s.timer = 0; }
     } else if (s.phase === "playing") {
       s.timer += dt;
+      for (const [id, p] of s.players) if (p.inGame && !p.bot) this.took.set(id, { name: p.name, team: this.teams ? p.team : 0, from: this.took.get(id)?.from ?? this.played, time: (this.took.get(id)?.time ?? 0) + dt, alive: p.alive });
       this.played += dt;
-      for (const [id, p] of s.players) if (p.inGame && this.active(p)) this.lasted.set(id, this.played);
+      for (const [id, p] of s.players) if (p.inGame && (this.active(p) || (p.lives ?? 0) > 0)) this.lasted.set(id, this.played);
       const winner = this.findWinner(mode);
       if (winner !== undefined) this.endRound(winner);
     } else {
@@ -312,17 +334,22 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     s.phase = "results";
     s.timer = this.mode.resultsTime * (this.matchOver ? 2 : 1);
     if (this.matchOver) this.onResult?.(this.result());
+    this.onBell?.("end");
   }
 
-  /** Who came where: by rounds won, then by score, then by who stayed in longest. In a single round staying in counts for more than score. */
+  /** Who came where: by rounds won, then by score, then by who stayed in longest. In a single round staying in counts for more than score. A game that gave everybody a place itself is always right, because that is what people saw. */
   protected result(): MatchResult {
-    const s = this.state, stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
+    const s = this.state, own = !this.teams && (this.single || this.mode.winsNeeded <= 1) && [...s.players.values()].every((p) => !p.inGame || !!p.place), stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
     const sides = this.sides().map((side) => ({ side, rank: [side.team ? s.teamWins[side.team] : side.members[0].wins, ...(this.single ? [stayed(side), side.kos] : [side.kos, stayed(side)])] }));
     const better = (a: number[], b: number[]) => { const i = a.findIndex((v, n) => v !== b[n]); return i >= 0 && a[i] > b[i]; };
     const players = sides.flatMap(({ side, rank }) => side.members.map((p, n) => ({
-      id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,
+      id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: own ? p.place! : 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,
+      ...(this.took.has(side.ids[n]) ? { came: this.took.get(side.ids[n])!.from / this.played } : {}),
     })));
-    return { mode: s.mode, level: s.level, seconds: this.played, teams: this.teams > 0, players: players.sort((a, b) => a.place - b.place || b.score - a.score) };
+    const forGood = !this.mode.respawn && this.mode.winsNeeded <= 1;
+    const left: Gone[] = [...this.took].filter(([id]) => !players.some((p) => p.id === id))
+      .map(([id, t]) => ({ id, name: t.name, team: t.team, came: t.from / this.played, stayed: t.time / this.played, out: forGood && !t.alive }));
+    return { mode: s.mode, level: s.level, seconds: this.played, teams: this.teams > 0, players: players.sort((a, b) => a.place - b.place || b.score - a.score), left };
   }
 
   setMode(mode: string): void {

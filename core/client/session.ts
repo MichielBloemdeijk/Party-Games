@@ -1,7 +1,9 @@
 import { Client, type Room } from "@colyseus/sdk";
+import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
+import type { SignedLaw } from "../shared/laws.ts";
 import { REPLACED } from "../shared/config.ts";
-import { ROUND_OVER } from "../shared/round.ts";
+import { ROUND_OVER, type Stake } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
 import type { Camera } from "three";
@@ -10,6 +12,7 @@ import { teams } from "./character.ts";
 import { raise } from "./curtain.ts";
 import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
+import { EarnedCard, EarnedPopup } from "./earned.ts";
 import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
 
@@ -37,6 +40,20 @@ export const mirror = laws.includes("wrong") ? -1 : 1;
 let screen: LawScreen | null = null;
 /** Shows the laws of this round on top of the picture. Call it every frame after drawing, with the camera, where everybody is, and how high their heads are. */
 export const showLaws = (camera: Camera, where: Where, tall?: number): void => { screen?.look(camera, where, tall); };
+/** For the game that asks for rounds: what the round on top of this page is about. */
+export const giveStake = (s: Stake | null | undefined): void => { (window as { partyStake?: Stake | null }).partyStake = s ?? null; };
+/** For the game that is played: what this round is about, or null. The page around this one knows. */
+export function stakeOf(): Stake | null {
+  if (!round || parent === window) return null;
+  try { return (parent as unknown as { partyStake?: Stake | null }).partyStake ?? null; } catch { return null; }
+}
+let current: { room: Room; state: AnyState; me: string } | null = null;
+/** Before the start: you have read it, and want to begin. The match starts as soon as everybody said so. */
+export const sayReady = (): void => { current?.room.send("profile", { ready: true } satisfies Profile); };
+/** Is somebody ready to begin? Computer players always are. */
+export const isReady = (id: string): boolean => { const p = current?.state.players.get(id); return !!p && (p.bot || p.ready); };
+/** The laws of this round with who wrote them, as soon as the server told. They are in LAWS of core/shared/laws.ts. */
+export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
 /** The page around this one takes over again. */
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 
@@ -105,6 +122,8 @@ export class Session<S extends object, C extends object> {
   private text = "";
   private match = "";
   private phase = "";
+  private earned = new EarnedCard();
+  private popup = new EarnedPopup();
 
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
@@ -127,8 +146,11 @@ export class Session<S extends object, C extends object> {
     this.room = room;
     this.state = room.state as unknown as S;
     this.me = me;
+    current = { room, state: this.any, me };
     if (laws.some((l) => l)) screen = new LawScreen(room, me, laws);
     room.onMessage("toast", (t: string) => toast(t));
+    room.onMessage("popup", (title: string) => this.popup.show(title));
+    room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
   }
 
   private get any() { return this.state as unknown as AnyState; }
@@ -180,8 +202,12 @@ export class Session<S extends object, C extends object> {
       const before = this.phase;
       this.phase = s.phase;
       if (s.phase === "results" && before) play("win");
+      // During a countdown there is still time to read it.
+      if (s.phase === "playing" || s.phase === "lobby") this.earned.hide();
+      if (s.phase === "results") this.popup.clear();
       on.phase?.(s.phase, before);
     }
+    this.earned.place();
     return true;
   }
   private modes: Record<string, MatchMode> = {};

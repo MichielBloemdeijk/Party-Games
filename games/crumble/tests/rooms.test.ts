@@ -30,17 +30,18 @@ function setup(mode: string, ...ids: string[]) {
 
 describe("square levels", () => {
   test("every tile centre maps back to its tile", () => SQUARE.tiles.forEach((t, i) => expect(SQUARE.at(t.x, t.y)).toBe(i)));
-  const connected = (level: (typeof content.levels)[string]) => {
+  const connected = (level: (typeof content.levels)[string], name?: string) => {
     const tiles = buildLevel(level), kinds = buildObstacles(level, content.obstacles), blocked = (i: number) => tiles[i] >= TILE.FALLING || kinds.has(i);
     const open = tiles.map((_, i) => i).filter((i) => !blocked(i)), way = distancesTo(SQUARE, open[0], blocked);
-    expect(open.length).toBeGreaterThan(60);
-    expect(open.filter((i) => !reachable(way[i])).map((i) => [SQUARE.tiles[i].q, SQUARE.tiles[i].r])).toEqual([]);
-    // Nobody can walk out of the building.
-    for (const i of open) { expect(SQUARE.tiles[i].neighbors.length).toBe(4); for (const n of SQUARE.tiles[i].neighbors) expect(tiles[n]).not.toBe(TILE.GONE); }
+    const places = (bad: (i: number) => boolean) => open.filter(bad).map((i) => [SQUARE.tiles[i].q, SQUARE.tiles[i].r]);
+    expect(open.length, name).toBeGreaterThan(60);
+    expect(places((i) => !reachable(way[i])), name).toEqual([]);
+    // Nobody can walk out of the building. One expect for all tiles, because one for each is slow.
+    expect(places((i) => SQUARE.tiles[i].neighbors.length !== 4 || SQUARE.tiles[i].neighbors.some((n) => tiles[n] === TILE.GONE)), name).toEqual([]);
   };
   test.each(rooms)("%s is closed, and you can walk everywhere", (_, level) => connected(level));
   test("so is every random building", () => {
-    for (let seed = 1; seed <= 200; seed++) connected({ ...content.levels.maze, map: "", seed, randomObstacles: 0, rings: 5 + (seed % 9), roomSize: 3 + (seed % 5) });
+    for (let seed = 1; seed <= 200; seed++) connected({ ...content.levels.maze, map: "", seed, randomObstacles: 0, rings: 5 + (seed % 9), roomSize: 3 + (seed % 5) }, `seed ${seed}`);
   });
   test("a map survives being written and read again", () => {
     for (const level of [content.levels.office, content.levels.duel]) {

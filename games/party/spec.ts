@@ -1,14 +1,16 @@
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
-import { bool, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, fair, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 export const SPEC = {
   world: {
-    vote: num(20, 3, 120, "Seconds to vote for the next game. It goes on earlier when everybody has voted"),
-    draw: num(9, 4, 30, "Seconds in which the wheel turns and the game is announced"),
+    vote: fair(anyway, num(20, 3, 120, "Seconds to vote for the next game. It goes on earlier when everybody has voted")),
+    draw: fair(anyway, num(9, 4, 30, "Seconds in which the wheel turns and the game is announced")),
     round: num(150, 10, 900, "Seconds of a short game"),
-    points: num(16, 3, 120, "Seconds to look at the points. Everybody can agree to go on earlier"),
+    points: fair(anyway, num(16, 3, 120, "Seconds to look at the points. Everybody can agree to go on earlier")),
     prizes: text("10,8,6,5,4,3,2,1", "Points for the first place, the second, and so on. Everybody below gets the last number"),
     final: num(2, 1, 5, "The last round counts this many times"),
+    behind: num(1, 0, 3, "Whoever is last gets this many extra points for every point in the next round. Half of it with 6 or 7 people and nothing with fewer, because then coming back is easy enough"),
+    skip: text("minigames/cheers, ship/scrap", "Games that are never played, with commas. For games that are not fair enough yet"),
     choices: num(3, 1, 3, "How many games to choose from"),
     every: num(3, 1, 10, "With both kinds of games: how often there is a long one to choose, in rounds"),
   },
@@ -21,7 +23,7 @@ export const SPEC = {
     respawn: bool(true),
     // A party ends after its last round, see PartySim.forced().
     koTarget: num(100, 1, 100), timeLimit: num(0, 0, 0), teams: num(0, 0, 0), winsNeeded: num(1, 1, 1), countdown: num(0, 0, 0),
-    resultsTime: num(300, 1, 3600, "Seconds that the winners stay on stage, if the host does not start something new"),
+    resultsTime: fair(anyway, num(300, 1, 3600, "Seconds that the winners stay on stage, if the host does not start something new")),
     about: text("", "Shown in the menu", true),
     rounds: num(8, 1, 40, "How many games"),
     laws: bool(true, "After the first round, whoever is last chooses a law for the next one"),

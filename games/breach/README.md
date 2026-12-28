@@ -14,7 +14,7 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 - **Four mountains**: The Old Mountain, Lava Mountain, The Great Cavern (a large open middle, so more bows) and The Honeycomb (many small caves with thin walls). Each works for 2, 3 and 4 clans.
 - **Lava** burns and slows you down. Dig around it, dash over it, or put a barricade on it: that is a bridge for everybody, until a bomb hits it. Whoever knocks you in gets the knockout.
 - **Surprises** before the wall falls: an earthquake opens tunnels, and a gem vein appears and flashes on the map. The same for every clan, at another moment every round. The host can turn them off.
-- **Bots** play with the same controls, only know what their clan knows, and don't spend what people in their clan still need.
+- **Bots** play with the same controls and only know what their clan knows. In a clan of two or more they differ: a rusher only forges gear and goes for the enemy core, a builder stays home with turrets and barricades, and a mixed one does both. With people in the clan, they leave them a shared pile until there is plenty.
 
 ## On a phone
 

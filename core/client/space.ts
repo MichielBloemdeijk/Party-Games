@@ -36,7 +36,7 @@ function makeSky(renderer: THREE.WebGLRenderer, o: Required<Pick<SpaceOptions, "
       vec3 d = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon)), s = d + seed;
       vec3 warp = vec3(fbm(s * 1.6), fbm(s * 1.6 + 5.2), fbm(s * 1.6 + 9.7)) - .5;
       // A band across the sky, thicker in some places, where most of the gas and the stars are.
-      float band = exp(-pow(dot(d, normalize(vec3(.32, .86, -.4))) * 2.1 + warp.x * 1.1, 2.));
+      float across = dot(d, normalize(vec3(.32, .86, -.4))) * 2.1 + warp.x * 1.1, band = exp(-across * across);
       float gas = fbm(s * 2.3 + warp * 2.4), fine = ridge(s * 3.2 + warp * 1.8), dust = smoothstep(.42, .72, fbm(s * 4.1 + warp * 3.1 + 20.));
       float body = smoothstep(.3, .82, gas) * (.18 + band), veins = pow(max(0., fine), 3.) * band;
       vec3 hue = mix(a, b, smoothstep(.34, .66, fbm(s * 1.3 + 31. + warp)));

@@ -13,14 +13,20 @@
 
 | Path | What it does |
 |---|---|
-| `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons |
+| `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons, and the floor that breaks (`floor.ts`) |
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
 | `core/server/rounds.ts` | One round of a game, asked for by another game |
-| `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
+| `core/server/history.ts` | All players, finished matches, stats and achievements, in `saves/history.db` |
+| `core/server/tally.ts`, `core/shared/fair.ts` | Counts what people do in a match, and whether its settings were normal enough |
+| `core/server/ranking.ts`, `boards.ts`, `core/client/boards.ts` | How strong everybody is, all leaderboards and awards, and their window |
+| `core/server/watcher.ts`, `core/client/earned.ts` | Notices achievements, and shows them after a round |
+| `core/server/across.ts`, `core/client/list.ts` | Achievements across all games, and the list in the menu |
 | `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
-| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the main menu (`title.ts`), and the lobby and pause menu (`menu.ts`) |
+| `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
+| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the main menu (`title.ts`), and the lobby and pause menu (`menu.ts`) |
+| `core/client/studio.ts` and what it uses | Light, sky, film, nature, surfaces and effects for every game: [the graphics kit](graphics.md) |
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
 
@@ -37,6 +43,8 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | `move.ts` | Player movement, run by both the server and the client's prediction (not in Flare) |
 | `bots.ts` | Bot behaviour |
 | `port.ts` | What other engines need, and the reference match |
+| `achievements.ts` | What people can earn, if the game has any |
+| `stats.ts` | What the leaderboards count, if the game has any |
 | `arena.ts` | Simulated matches for [testing the balance](balance.md) |
 | `index.html`, `client/` | The page |
 | `tests/` | Its tests |
@@ -48,7 +56,7 @@ A game can have more rooms that are always open, with their own rules and settin
 
 ## The main menu
 
-`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **Free play** has every other game by itself. Going to a game is a normal link, with a curtain (`curtain.ts`) over the loading.
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **Free play** has every other game by itself. **Leaderboards** and **Achievements** open over this page, for all games together. The same buttons are in the lobby and the pause menu of every game, for that game. Going to a game is a normal link, with a curtain (`curtain.ts`) over the loading.
 
 The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
 
@@ -58,7 +66,42 @@ The page checks `/games` every two seconds. When a match is going on, **Continue
 
 Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).
 
-When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Not counted are Practice, matches that the host stops, and people who left or sit out at the end. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
+When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Practice and matches that the host stops have no result. People who left before the end are kept apart from it, for the leaderboards. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
+
+## Achievements
+
+`games/<id>/achievements.ts` says what people can earn in that game: from something that happens (`on`), from the result of a match (`result`), or by doing it many times in all matches together (`goal`). The rules know nothing about it. The room looks at everything they `emit`, and at what they `note`: things that happened but that nobody may see, or that the screen does not need.
+
+- **Everybody sees it after the round.** Whoever earned something new gets a small popup at once, only on their own screen, and it is stored at that moment. Everything else is stored when the round is over.
+- **Stopped rounds and Practice:** what you have to do many times (`goal`) is also saved every 5 seconds and when a round is stopped, so it always counts. Of the rest, only what you got a popup for stays yours.
+- **Secrets:** an achievement that would tell somebody what they can't know yet has `late: true`. A game where nothing may show during a round has `quiet: true` in `game.ts`. There, everything waits until the round is over or stopped, also for somebody who leaves.
+- **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
+- **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
+- **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
+- **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
+- **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
+
+## Leaderboards
+
+**Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows three things, for one game (and mode) or all of them, and for all time, this month or tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
+
+**Which matches count:** at least two people played against each other until somebody won, and the settings were close enough to normal. Bots are no opponents.
+
+**Skill** looks at all results at once, and finds the strength of everybody that explains them best (a Bradley-Terry model). The score is the chance to beat an average friend, from 0 to 100.
+
+- **It matters who you play against.** Beating somebody much weaker a hundred times, or your own second tab, hardly changes your score. Playing more doesn't either, it only makes the score more certain. An uncertain score is a little lower.
+- **You need 5 matches** for a place, or 3 tonight.
+- **Newer matches count more:** half after six evenings of that game. Only evenings on which somebody plays it count, so nothing fades in a holiday.
+- **Leaving is losing.** Whoever was there for a quarter of the match and is gone at the end comes last. The first time of an evening is free, because phones run empty. Whoever is out for good may leave. Whoever came in during the second half is not counted.
+- **All games together** is the average of your scores per game. A game that you never play counts a bit below average, so you can't get far with one game. It needs 10 matches in 3 games.
+
+**Stats** come from `games/<id>/stats.ts`, which works like `achievements.ts`: from what a game emits or notes (`on`), or from a result (`result`). `ko` says who took out whom, and from that the core makes knockouts, times out, the ratio, streaks and who is whose nemesis. The key is what is saved, so never change it. They never fade and don't change the skill score.
+
+**Awards** are the funny titles, such as Carried, Moral victory and Rage quit. They are in `core/server/boards.ts` and work for every game.
+
+**Changed settings** are fine as long as matches stay comparable (`core/shared/fair.ts`). Numbers may be between half and double the normal value, and anything else has to be normal. Maps, bots, looks and the camera are always free. A setting in `spec.ts` can have a rule of its own, such as `fair(anyway, bool(...))`. The menu says it above the players when a match won't count. Records ("best match") need normal settings.
+
+A mode that people made themselves is compared with the built-in mode that looks most like it.
 
 ## Playing over the internet
 
@@ -86,10 +129,12 @@ A game that is about the other games can ask for one round of them, without impo
 
 - The round gets a room of its own that closes afterwards. Whoever plays that game already does not notice, and the settings that the round changes are gone again.
 - There is always an order, also after a draw or when the time is up. It starts when everybody has arrived, or after 14 seconds without the rest. A game that is not running answers `failed`.
+- A round without laws counts for the leaderboards, just like a match in the normal room. Nobody earns achievements in it.
 - `rounds` in `game.json` says which modes can be asked for, with their icon, on which levels, and which laws do something there. Most laws change settings (`laws` in `game.ts`). Three belong to the page: `wrong` swaps left and right, `dark` puts the lights out, and with `bob` everybody gets the same skin. A game may also do `wrong` in its own rules, as Minigames does.
 - Eight laws are played by the core on top of any game: `loud`, `cuffs`, `silent`, `swap`, `statues`, `cold`, `snitch` and `pass`. `LawBook` (`core/shared/lawbook.ts`, all numbers in `RULES`) sits around `apply()` and `tick()` of the game, and only when such a law counts. It pushes, swaps and freezes people, says who is judge or leader, and sends the page the message `law`. A game helps with an optional `law` (`LawHooks`): how hard to push, who may be moved right now, and what has to move along. Without it a law works as far as it can. The page shows them with one line per frame, `showLaws(camera, where)`.
 - Musical Statues sends the players who must freeze and the round time when the music returns in `LawNews.freeze`. If the room still has your player when you reconnect, you keep your place and see the current signal. When `law.free` turns true again, you get the usual grace period to stop. Bots can steer while exempt too.
 - `written` in the order says who wrote which law, with its title. The page shows that during the countdown, which is a little longer then.
+- `stake` in the order is optional and says what the round is about: "Battle for Grumble", and what the winner gets. The game shows it before the start, during the round and at the end. See [what is at stake](screen.md#what-is-at-stake).
 - The browser shows the round in a frame inside the page that asked (`/crumble?round=<room>&laws=dark`), so sound and full screen stay on. The page gets the message `party-round-over` when it can take over again. A game can also open the normal room of another one like that, with `?visit` (`visiting` in `core/client/session.ts`).
 
 Such a game can also go on for days: `unsaved()` and `restore()` keep the match itself in `saves/<game>/match.json`, and `call()` shows people in other games that they are needed. `stays()` says whether the match goes on when nobody is there. What such games share is in `core/`:
