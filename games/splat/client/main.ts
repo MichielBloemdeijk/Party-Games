@@ -3,10 +3,13 @@ import { Admin } from "../../../core/client/admin.ts";
 import { Session, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { Practice } from "../../../core/client/practice.ts";
+import { TICK_RATE } from "../../../core/shared/config.ts";
 import { UNIT, fieldOf } from "../level.ts";
 import { store } from "../library.ts";
+import { lessonOf } from "../practice.ts";
 import { placedSolids, stepPlayer, type BunkerSolid, type Mover, type MoveWorld } from "../move.ts";
-import { Input, PREDICTED, type Command, type Fx, type PaintState, type Player } from "../schema.ts";
+import { IDLE, Input, PREDICTED, type Command, type Fx, type PaintState, type Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { Controls, Looker } from "./controls.ts";
 import { drawSimply } from "./soft.ts";
@@ -31,16 +34,18 @@ view.setMobile(touch.active);
 let hud!: PaintHud;
 let content: Content | null = null, wasAlive = false, born = -1;
 
-room.onMessage("fx", (list: Fx[]) => {
-  if (!content) return;
-  for (const f of list) {
-    if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(30);
-    view.event(f, state, content, me);
-    hud.event(f, state, me, look.yaw, content.modes[state.mode]?.respawn ?? true);
-  }
-});
+const happened = (f: Fx, state: PaintState, content: Content) => {
+  if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(30);
+  view.event(f, state, content, me);
+  hud.event(f, state, me, look.yaw, content.modes[state.mode]?.respawn ?? true);
+};
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) happened(f, state, content); });
 
-const pick = (cls: string) => profile({ cls });
+// The room owns the clock and who is ready. Only this browser sees the practice game.
+let lesson: ReturnType<typeof lessonOf> | null = null;
+const practice = new Practice(() => { born = -1; return lessonOf(state, content!, me, (f) => { const { sim } = lesson!; happened(f, sim.state, sim.content); }); }, () => { controls.stand(); touch.stand(); view.wipe(); born = -1; });
+
+const pick = (cls: string) => { profile({ cls }); lesson?.sim.setClass(me, cls); };
 
 /** A small drawing of a field. Higher is lighter. */
 const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => {
@@ -127,7 +132,8 @@ controls.onKey = (code) => {
   }
 };
 // Escape first lets go of the mouse without telling the page, so open the menu then.
-controls.onLock = (on) => { if (!on && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
+// In practice it only means that you want to click "I'm ready".
+controls.onLock = (on) => { if (!on && !lesson && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
 
 startSound(initWet);
 
@@ -146,7 +152,7 @@ const world: MoveWorld = {
 };
 let solids: BunkerSolid[] = [], mine: any = null, last = performance.now();
 const pos = (id: string, p: Player): Place => {
-  const at = { x: predict.value(p, "x"), y: predict.value(p, "y"), z: predict.value(p, "z"), lean: predict.value(p, "lean") };
+  const at = lesson ? { ...practice.at(id, p), lean: p.lean } : { x: predict.value(p, "x"), y: predict.value(p, "y"), z: predict.value(p, "z"), lean: predict.value(p, "lean") };
   return id === me && p.alive ? { ...at, aim: view.aim.yaw, pitch: view.aim.pitch } : { ...at, aim: p.aim, pitch: p.pitch };
 };
 
@@ -157,26 +163,28 @@ function frame(now: number): void {
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (now) => { if (now === "lobby") controls.unlock(); } })) return;
-  const self = state.players.get(me)!;
+  lesson = practice.update();
+  // In practice everything on the screen comes from the lesson, and the match only hears that you do nothing.
+  const real = state.players.get(me)!, shown = lesson?.sim.state ?? state, settings = lesson?.sim.content ?? content!, self = shown.players.get(me)!;
   // Every new life starts by looking where the server put you: also at the start of a match, when you were alive already in the lobby.
   if (self.alive && self.born !== born) { born = self.born; look.yaw = Math.atan2(Math.sin(self.face), Math.cos(self.face)); look.pitch = 0; }
   if (!self.alive && wasAlive) { controls.stand(); touch.stand(); }
   wasAlive = self.alive;
 
   solids = [...field().solids, ...placedSolids(state)];
-  mine ??= predict.reconciler(self, {
+  mine ??= predict.reconciler(real, {
     input, fields: PREDICTED, smoothMs: 50, snap: 3,
-    step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, content!.classes[self.cls] ?? Object.values(content!.classes)[0], world, ctx.dt),
+    step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, content!.classes[real.cls] ?? Object.values(content!.classes)[0], world, ctx.dt),
   });
 
-  const steps = predict.tick(now), busy = menu.visible, source = touch.active ? touch : controls, gun = content!.weapons[self.a.weapon];
+  const steps = predict.tick(now), busy = menu.visible, source = touch.active ? touch : controls, gun = settings.weapons[self.a.weapon];
   const zooming = !busy && self.alive && (gun?.zoom ?? 1) > 1 && source.down("zoom");
   view.aimDown(zooming, gun?.zoom ?? 1, dt);
   look.zoom = view.zoom;
   look.aiming = view.aiming;
-  touch.update(self, content!, !busy);
+  touch.update(self, settings, !busy);
   for (let i = 0; i < steps; i++) {
-    const { f, r } = busy ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw) * mirror, d = input.data;
+    const { f, r } = busy ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw) * mirror, d: Command = lesson ? { ...IDLE } : input.data;
     d.mx = Math.fround(c * f - s * r);
     d.my = Math.fround(Math.sin(look.yaw) * f + c * mirror * r);
     d.aim = Math.fround(view.third ? view.aim.yaw : look.yaw);
@@ -185,22 +193,24 @@ function frame(now: number): void {
     d.lean = zooming ? source.lean() : 0;
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
     d.use = busy ? 0 : touch.active ? (touch.down("use") ? best(self.held) : 0) : [1, 2, 3].find((n) => controls.down(`use${n}`)) ?? 0;
+    if (lesson) { practice.step(d, 1 / TICK_RATE); Object.assign(input.data, IDLE, { aim: real.aim }); }
     input.send();
     controls.used();
     touch.used();
   }
 
-  streaks.hidden = !self.host && !state.openAdmin;
+  streaks.hidden = !real.host && !state.openAdmin;
   const streaksText = `Kill streaks for everyone: ${content!.streaks.main.on ? "on" : "off"}`;
   if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
   menu.update(state as never, content as unknown as MenuContent, me);
-  view.update(state, content!, me, pos, look, dt, state.phase === "lobby" || !self.inGame);
-  hud.nuke(state, content!, view.stage, soft);
-  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen() && state.phase === "playing", touch.active, (k) => source.down(k), dt);
+  view.update(shown, settings, me, pos, look, dt, state.phase === "lobby" || !real.inGame);
+  hud.nuke(shown, settings, view.stage, soft);
+  hud.match = content!;
+  hud.update(shown, settings, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen() && shown.phase === "playing", touch.active, (k) => source.down(k), dt);
   explain();
-  showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });
+  showLaws(view.camera, (id) => { const p = shown.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });
 }
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { splat: { room, state, view, controls, look, menu, touch, predict, reconciler: () => mine, content: () => content } });
+Object.assign(window, { splat: { room, state, view, controls, look, menu, touch, predict, reconciler: () => mine, lesson: () => lesson, content: () => content } });

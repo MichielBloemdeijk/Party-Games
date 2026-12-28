@@ -191,6 +191,8 @@ export class PaintView {
     g.add(new THREE.Mesh(this.blot, solid({ color: "#ffffff", roughness: 0.14 })));
     g.traverse((o) => { o.frustumCulled = false; }); g.position.y = -40; this.scene.add(g);
   }
+  /** After practice, as if nobody was ever here. */
+  wipe(): void { this.fresh(); }
   /** Only old paint, from games before this one. */
   private fresh(): void {
     this.splats?.clear(); this.work.clear();
