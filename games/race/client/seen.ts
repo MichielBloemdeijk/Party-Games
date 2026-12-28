@@ -18,8 +18,8 @@ export interface Seen {
 }
 /** Never further ahead than this, in seconds: after a hiccup it would be a wild guess. */
 const MOST = 0.25;
-/** How soon a wrong guess is gone, in 1/seconds. */
-const SOFT = 5;
+/** How soon a wrong guess is gone, in 1/seconds: to the side, and along the road. There it is mostly news that came one step early or late, and that averages out. */
+const SOFT = 6, LONG = 1.8;
 interface Other { seen: Seen; bx: number; by: number; bz: number; at: number }
 
 export class Everybody {
@@ -52,8 +52,8 @@ export class Everybody {
         const cos = Math.cos(w * dt), sin = Math.sin(w * dt), dx = p.vx * dt, dy = p.vy * dt;
         let ex = q.x + dx * cos - dy * sin - x, ey = q.y + dx * sin + dy * cos - y, ez = q.z + (p.air > 0.03 ? p.vz * dt : 0) - z, ea = q.aim + w * dt - aim;
         if (Math.hypot(ex, ey) > 9) ex = ey = ez = ea = 0;
-        const s = Math.exp(-SOFT * dt);
-        q.x = x + ex * s; q.y = y + ey * s; q.z = z + ez * Math.exp(-3 * SOFT * dt); q.aim = aim + ea * s; q.vx = p.vx; q.vy = p.vy;
+        const s = Math.exp(-SOFT * dt), cx = v > 5 ? p.vx / v : 1, cy = v > 5 ? p.vy / v : 0, f = (ex * cx + ey * cy) * Math.exp(-(v > 5 && p.spin <= 0 ? LONG : SOFT) * dt), l = (ey * cx - ex * cy) * s;
+        q.x = x + cx * f - cy * l; q.y = y + cy * f + cx * l; q.z = z + ez * Math.exp(-3 * SOFT * dt); q.aim = aim + ea * s; q.vx = p.vx; q.vy = p.vy;
       }
       q.speed = Math.hypot(q.vx, q.vy);
       this.lean(q, p, track, dt);
