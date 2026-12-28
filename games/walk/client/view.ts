@@ -191,7 +191,7 @@ export class View {
     this.bus.passengers([...state.players.values()].filter((p) => p.inGame && !p.alive).map((p) => colorOf(p)));
     let near: Player | null = null; for (const p of state.players.values()) if (p.inGame && p.alive && (!near || p.x < near.x)) near = p;
     const gap = near ? near.x - state.bus : 20;
-    this.bus.update({ speed: state.phase === "playing" ? state.busV : 0, angry: state.angry > 0, close: near01(1 - (gap - 1) / 11), rain, door: this.doors < 1.3 || (state.phase === "playing" && within(spot(state.route, this.content.world.main, state.bus), "stop", this.content.world.main) && state.busV < 0.5), horn: this.honk, at: near ? this.w.set(gap, 0, near.y) : null, night }, dt, now);
+    this.bus.update({ speed: state.phase === "playing" ? state.busV : 0, angry: state.angry > 0, close: near01(1 - (gap - 1) / 11), rain, door: this.doors < 1.3 || (state.phase === "playing" && within(spot(state.route, this.content.world.main, state.bus), "stop", this.content.world.main) && state.busV < 0.5), horn: this.honk, hunt: state.hunt > 0, bend: P.turn(state.bus + 1) - P.turn(state.bus - 1), at: near ? this.w.set(gap, 0, near.y) : null, night }, dt, now);
     for (const z of [-0.9, 0.9]) { P.at(state.bus + 0.2, z, 1.08, this.v); this.street.extra(this.v.x, this.v.y, this.v.z, "#ffd68a", 1.1 + night * 1.5, 0, 0, 0.5 + night * 0.5); }
     P.at(state.bus - 4.5, 0, 0, this.v); this.street.extra(this.v.x, this.v.y + 1.4, this.v.z, "#ffb25e", 0.01, 7, this.v.y, night * 0.4);
     // Cold air: it breathes. Out of the grille when it waits, out of its back when it drives.
