@@ -19,7 +19,7 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math
 /** Out of a plane, through the clouds, and down to a fair in a meadow. */
 export class ChuteStage extends Stage {
   override readonly fixed = true;
-  override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffe9bd", power: 3.9, from: [-0.6, 0.8, 0.42], sky: "#a9ccff", ground: "#8a9a62", fill: 1, top: "#2f7fdc", mid: "#6ab6f2", horizon: "#d2e9f2", low: "#bcdcea", haze: "#c3e0ee", hazeFrom: 45, hazeTo: 390, clouds: 0.9 }, grade: { tilt: 0 } }];
+  override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffe9bd", power: 3.9, from: [-0.6, 0.8, 0.42], sky: "#a9ccff", ground: "#8a9a62", fill: 1, top: "#2f7fdc", mid: "#6ab6f2", horizon: "#d2e9f2", low: "#bcdcea", haze: "#c3e0ee", hazeFrom: 95, hazeTo: 390, clouds: 0.9 }, grade: { tilt: 0 } }];
   private land!: Country; private plane = new THREE.Group(); private props: THREE.Mesh[] = []; private lamp!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private deck!: Clouds; private target = new THREE.Group(); private faces: THREE.Mesh[] = []; private wheels!: THREE.Mesh;
   private body!: Herd; private wings!: Herd; private lines!: Herd; private scarf!: Scarves; private holes!: Herd; private pits: { x: number; z: number }[] = [];
@@ -34,7 +34,7 @@ export class ChuteStage extends Stage {
     this.land = new Country(root, look, r, light);
     this.build_plane(H);
     // Clouds: big ones around you on the way down, and a thick blanket in the third jump.
-    const spots: { x: number; y: number; z: number; s: number }[] = [], some = software ? 26 : light ? 50 : 100; for (let i = 0; i < some; i++) { const a = i * 2.399, d = 20 + rnd() * 120, big = 7 + rnd() * 9, y = H * (0.42 + rnd() * 0.5), x = Math.cos(a) * d, z = Math.sin(a) * d - 25; for (let k = 0; k < 3; k++) spots.push({ x: x + (k - 1) * big * 0.9, y: y + (k === 1 ? big * 0.22 : 0), z: z + rnd() * 3, s: big * (k === 1 ? 1 : 0.7) }); }
+    const spots: { x: number; y: number; z: number; s: number }[] = [], some = software ? 26 : light ? 50 : 100; for (let i = 0; i < some; i++) { const a = i * 2.399, d = 36 + rnd() * 110, big = 7 + rnd() * 9, y = H * (0.42 + rnd() * 0.5), x = Math.cos(a) * d, z = Math.sin(a) * d - 25; for (let k = 0; k < 3; k++) spots.push({ x: x + (k - 1) * big * 0.9, y: y + (k === 1 ? big * 0.22 : 0), z: z + rnd() * 3, s: big * (k === 1 ? 1 : 0.7) }); }
     for (let i = 0; i < 40; i++) { const a = i * 2.399, d = 60 + rnd() * 190; spots.push({ x: Math.cos(a) * d, y: H * (0.7 + rnd() * 0.12), z: Math.sin(a) * d - 60, s: 16 + rnd() * 16 }); }
     const tone = { light: "#ffffff", dark: "#b8cfe8", haze: look.haze!, far: 330, near: [5, 26] as [number, number] }; root.add(new Clouds(spots, tone).mesh);
     const thick: typeof spots = []; for (let i = 0; i < (light ? 90 : 170); i++) { const a = i * 2.399, d = Math.sqrt(i / 170) * (light ? 60 : 74); thick.push({ x: Math.cos(a) * d, y: 15 + rnd() * 40, z: Math.sin(a) * d - 6, s: 9 + rnd() * 8 }); } this.deck = new Clouds(thick, { ...tone, near: [1.5, 11], power: 0.98 }); root.add(this.deck.mesh);
@@ -105,7 +105,7 @@ export class ChuteStage extends Stage {
     pose.speed = 0; const front = Math.PI / 2 - Math.max(-0.8, Math.min(0.8, p.mx * 0.12));
     if (p.tag === WAITING) { pose.aim = front + Math.sin(this.time * 0.7 + own.n * 3) * 0.2; if (S.phase === "playing") a.hero.obj.position.y += Math.sin(this.time * 9 + own.n) * 0.015; }
     const held = [...S.players.values()].some((q) => q.tag === HOLDING && q.hold === a.id);
-    if (p.tag === FALLING) { pose.body = "fall"; pose.aim = front; pose.lean = 0.42 + p.my * 0.03 + Math.sin(this.time * 3 + own.n) * 0.06; pose.spin = held ? Math.sin(this.time * 17) * 0.4 : Math.sin(this.time * 5 + own.n * 3) * 0.12; if (p.stun > 0) { own.tumble = (own.tumble ?? 0) + dt * 13; pose.spin = own.tumble; pose.lean = own.tumble * 0.7; } }
+    if (p.tag === FALLING) { pose.body = "fall"; pose.aim = front; pose.lean = -0.62 * smooth(4, 20, a.z) - 0.1 + p.my * 0.05 + Math.sin(this.time * 3 + own.n) * 0.08; pose.spin = held ? Math.sin(this.time * 17) * 0.4 : Math.sin(this.time * 5 + own.n * 3) * 0.12; if (p.stun > 0) { own.tumble = (own.tumble ?? 0) + dt * 13; pose.spin = own.tumble; pose.lean = own.tumble * 0.7; } }
     if (p.tag === HOLDING) { const q = this.k.actor(p.hold), low = q && a.z < q.z - 0.4; pose.arms = low ? "up" : "hold"; pose.lean = low ? 0 : 1.05; pose.body = "fall"; pose.aim = -Math.PI / 2; pose.spin = Math.sin(this.time * 11 + own.n) * 0.18; if (Math.random() < dt * 9) this.k.fx.burst(a.x, a.z + 1, a.y, 1, "#ffe27a", { speed: 2.5, up: 3, size: 0.16 }); }
     if (open) { pose.body = "fall"; pose.lean = -0.12 + p.my * 0.02; pose.arms = "up"; pose.aim = front; pose.spin = Math.sin(this.time * 1.6 + own.n) * 0.14; }
     // Head first in the grass, with kicking legs.
@@ -131,7 +131,6 @@ export class ChuteStage extends Stage {
     // The target, which looks bigger than it is as long as you are still high.
     const h = a && self?.alive ? a.z : 0; if (target) {
       const k = 1 + smooth(14, C.high, h) * 1.5; this.target.position.set(target.x, target.n === CART ? 0.62 : 0.02, target.y); this.target.rotation.y = -target.a; this.target.scale.set((k * target.r) / C.target, 1, (k * target.r) / C.target); this.faces.forEach((f, i) => (f.visible = i === (target.n === GOLD ? 2 : target.n === CART ? 1 : 0))); this.wheels.visible = target.n === CART; this.wheels.position.y = target.n === CART ? -0.62 : 0; this.faces[1].position.y = 0.1;
-      if (Math.random() < dt * 9) F.smoke(target.x + target.r * k * 0.8, 0.5, target.y - target.r * k * 0.7, 1, target.n === GOLD ? "#ffb52e" : target.n === CART ? "#4a9bff" : "#ff5a4a", { speed: 0.6, up: 3.4, size: 1 + h * 0.022, life: 2.2, alpha: 0.75 });
       if (target.n === GOLD && Math.random() < dt * 14) F.sparks(target.x + (Math.random() - 0.5) * 5, 0.3, target.y + (Math.random() - 0.5) * 5, 1, "#ffe88a", { speed: 1, up: 5 });
       this.land.update(t, dt, target.n === CART ? { x: target.x + Math.cos(target.a) * (target.r + 2.1), z: target.y + Math.sin(target.a) * (target.r + 2.1), a: target.a } : null, s.r);
     } else this.land.update(t, dt, null, s.r);
@@ -161,7 +160,7 @@ export class ChuteStage extends Stage {
       const tx = target?.x ?? 0, ty = target?.y ?? 0, x = (at.x + tx) / 2; from = [x * 0.8, 6.4, Math.max(at.y, ty) + 13.5 * wide]; to = [x * 0.8, 5.4, ty - 4];
     } else {
       // The place below you has to be in the picture as long as you fall, and faces and the fair when you land.
-      const open = self.tag === OPEN, tip = (0.2 + 0.52 * smooth(1.5, 11, z) + (open ? 0.2 : 0.4) * smooth(9, 34, z)) * (1 - 0.22 * smooth(C.high * 0.85, C.high, z)), out = smooth(-0.1, 1.1, on), k = self.tag === WAITING && on < 0 ? 0 : out, long = (10.6 + (open ? 3 : 0)) * wide, ay = 1.2 + Math.sin(tip) * long, az = Math.cos(tip) * long, look = [1.5 - 2.2 * smooth(3, 20, z), 0.3 * smooth(3, 20, z)];
+      const open = self.tag === OPEN, tip = (0.2 + 0.52 * smooth(1.5, 11, z) + (open ? 0.2 : 0.4) * smooth(9, 34, z)) * (1 - 0.22 * smooth(C.high * 0.85, C.high, z)), out = smooth(-0.1, 1.1, on), k = self.tag === WAITING && on < 0 ? 0 : out, long = (9.8 + (open ? 3 : 0)) * wide, ay = 1.2 + Math.sin(tip) * long, az = Math.cos(tip) * long, look = [1.5 - (up ? 4.4 : 2.2) * smooth(3, 20, z), (up ? 1.4 : 0.3) * smooth(3, 20, z)];
       const px = s.phase === "playing" ? at.x * 0.35 : 0; from = [px + (at.x - px) * k, z + 3 + (ay - 3) * k, 11.2 * wide + (at.y + az - 11.2 * wide) * k]; to = [px + (at.x - px) * k, z + 1.75 + (look[0] - 1.75) * k, -3 + (at.y + look[1] + 3) * k]; from[1] = Math.max(2.6, from[1]);
     }
     // Along with your own fall at once, and everything else smoothly.
@@ -201,8 +200,8 @@ export class ChuteStage extends Stage {
     if (!p) return "";
     const s = this.k.state(), kind = kindOf(s.beat), jumps = this.k.content().chute.main.jumps;
     if (p.tag === WAITING) return s.beat === jumps - 1 ? "Last jump! It counts double" : kind === CLOUDS ? "Clouds! Listen for the beeps" : kind === FAST ? "This time you fall faster" : kind === WIND ? "Windy! Steer against it" : `Jump ${s.beat + 1} of ${jumps}`;
-    if (p.tag === FALLING || p.tag === HOLDING) { const by = [...s.players.values()].find((q) => q.tag === HOLDING && q.hold === this.k.me); return by ? `${by.name} holds you! Press Open to shake them off` : kind === CLOUDS ? "??? m" : `${Math.round(p.z)} m`; }
-    return p.tag === OPEN ? (p.pace > 1 ? "Somebody hangs on to you: too heavy!" : "Steer to the target") : (p.tag === CRASHED ? "Too late. " : "") + this.best;
+    if (p.tag === FALLING || p.tag === HOLDING) { const by = [...s.players.values()].find((q) => q.tag === HOLDING && q.hold === this.k.me); return by ? `${by.name} holds you! Press Open to shake them off` : kind === CLOUDS ? "??? m" : p.z < this.k.content().chute.main.brakeRoom * (kind === FAST ? 1.7 : 1.35) + 1 ? "Open now!" : `${Math.round(p.z)} m`; }
+    return p.tag === OPEN ? (p.pace > 1 ? "Somebody hangs on to you: too heavy!" : "Steer to the target") : p.tag === CRASHED ? "Too late!" : this.best;
   }
 }
 

@@ -35,10 +35,10 @@ export class ChairStage extends Stage {
     const X0 = LEFT * k - 1, X1 = RIGHT * k + 1, Z0 = BACK * k - 1, Z1 = FRONT * k + 5;
     // Carpet tiles, and a track of polished wood through them.
     const floor = new THREE.Mesh(bevel(X1 - X0, 0.4, Z1 - Z0, 0.05), surface("carpet", { color: m.edgeColor, size: 1.1 })); floor.position.set((X0 + X1) / 2, -0.21, (Z0 + Z1) / 2); floor.receiveShadow = true; root.add(floor);
-    this.band((p) => -p.w - 0.05, (p) => p.w + 0.05, 0.012, surface("wood", { color: m.floorColor, size: 0.32, wear: 0.3, rough: 0.42 }));
+    this.band((p) => -p.w - 0.05, (p) => p.w + 0.05, 0.024, surface("wood", { color: m.floorColor, size: 0.32, wear: 0.3, rough: 0.42 }));
     this.kerb(-1); this.kerb(1);
     // Marks in the middle, so that you see how fast you go.
-    const mark = new Herd(bevel(1, 0.012, 0.13, 0.004), 60, solid({ color: "#fff3d6", roughness: 0.6 }), false), marks = Math.min(60, Math.round(c.long / 2.4)); for (let i = 0; i < marks; i++) { const p = spotOn(c, i / marks); mark.set(i, p.x, 0.018, p.y, -Math.atan2(p.dy, p.dx)); } mark.show(marks); mark.mesh.castShadow = false; root.add(mark.mesh);
+    const mark = new Herd(bevel(1, 0.012, 0.13, 0.004), 60, solid({ color: "#fff3d6", roughness: 0.6 }), false), marks = Math.min(60, Math.round(c.long / 2.4)); for (let i = 0; i < marks; i++) { const p = spotOn(c, i / marks); mark.set(i, p.x, 0.028, p.y, -Math.atan2(p.dy, p.dx)); } mark.show(marks); mark.mesh.castShadow = false; root.add(mark.mesh);
 
     // Low partitions on both sides, in two colours, so that you always know which side you are on.
     const wall = new Craft().box("#ffffff", 0, 0.33, 0, 1, 0.58, 0.09, undefined, 0.02).box("#e9eef8", 0, 0.65, 0, 1.02, 0.07, 0.13, undefined, 0.02).box("#7b849c", 0.5, 0.33, 0, 0.06, 0.66, 0.12, undefined, 0.01).done(0.35), panels = new Herd(wall, POINTS, solid({ vertexColors: true, roughness: 0.7 })); let n = 0;
@@ -52,6 +52,11 @@ export class ChairStage extends Stage {
     for (const [x, turn] of [[X0, 0], [X1, 0]]) { w.box("#4d5b90", x, 1.7, (Z0 + 6) / 2, 0.4, 3.4, 6 - Z0, [0, turn, 0]).box("#e7ecf8", x, 0.12, (Z0 + 6) / 2, 0.46, 0.24, 6 - Z0).box("#4d5b90", x, 0.5, (6 + Z1) / 2, 0.4, 1, Z1 - 6); }
     for (const [x, z, col] of [[X0 + 0.24, -9, "#e8503c"], [X0 + 0.24, -3, "#f4c03c"], [X1 - 0.24, -8, "#3fae8c"], [X1 - 0.24, -2, "#e88ab0"]] as const) { w.box("#f4eee0", x, 2.1, z * k, 0.06, 1.7, 2.5).box(col, x, 2.1, z * k, 0.08, 1.3, 2.1).ball("#fff6e0", x, 2.2, z * k, [0.06, 0.4, 0.4]).box("#fff6e0", x, 1.65, z * k, 0.1, 0.12, 1.4); }
 
+    // Every corner has a floor of its own, so that you know where you are.
+    const rug = new Craft(), lay = (x: number, z: number, wide: number, deep: number, t: number, a: string, b: string, kind: "tiles" | "stripes" | "frame") => { rug.from(x * k, 0, z * k, t); if (kind === "frame") rug.box(a, 0, 0.004, 0, wide, 0.012, deep, undefined, 0.004).box(b, 0, 0.008, 0, wide - 0.5, 0.012, deep - 0.5, undefined, 0.004).box(a, 0, 0.011, 0, wide - 0.8, 0.012, deep - 0.8, undefined, 0.004); else if (kind === "stripes") for (let i = 0, n = Math.round(wide / 0.7); i < n; i++) rug.box(i % 2 ? a : b, ((i + 0.5) / n - 0.5) * wide, 0.006, 0, wide / n, 0.012, deep, undefined, 0.002); else for (let i = 0, n = Math.round(wide / 1.1), m2 = Math.round(deep / 1.1); i < n; i++) for (let j = 0; j < m2; j++) rug.box((i + j) % 2 ? a : b, ((i + 0.5) / n - 0.5) * wide, 0.006, ((j + 0.5) / m2 - 0.5) * deep, wide / n, 0.012, deep / m2, undefined, 0.002); };
+    lay(20.6, 11.4, 13, 11, -0.35, "#f2e6d2", "#e0785a", "tiles"); lay(-9.4, 14.8, 8.6, 5.6, 0.1, "#e8a23c", "#fff0cc", "frame"); lay(-7.6, 9.2, 6.4, 5, 0.35, "#2f8f6a", "#9fe0b8", "frame"); lay(-18, 2.2, 5.6, 6.6, 0.2, "#d8604a", "#ffd9b8", "stripes"); lay(14, -1.8, 7, 5, -0.4, "#7a5ac0", "#cdb8f4", "frame"); lay(-25.6, -14, 8, 6, 0, "#3a4468", "#46527c", "tiles"); lay(24.6, -10, 5.4, 9, 0, "#e8a23c", "#f6cf86", "stripes"); lay(4, 18.9, 25, 4.6, 0, "#465a9c", "#5268b0", "tiles"); lay(-20, 18.6, 12, 4.4, 0, "#2f8f8a", "#3aa39c", "tiles"); lay(0, -5.4, 32, 5.6, 0, "#46589e", "#5066b2", "tiles");
+    const rugs = rug.mesh(0); rugs.castShadow = false; root.add(rugs);
+
     // Desks in the middle, and everything else that an office has around it.
     for (const [x, z, t] of [[-12.6, -5.6, 0.25], [-6, -5.8, -0.1], [0.6, -5.9, 0.1], [7.2, -5.9, -0.12], [13.4, -5.4, 0.2], [-1.6, -2.5, 0.15]] as const) o.island(x, z, t);
     o.meeting(4.3, 4.4, 6.6, 5.6); o.sofa(14.6, -1.2, -0.5, "#e0664a"); o.table(11.8, -1.6); o.plant(16.2, -5.4, 1.4); o.plant(9.4, -2, 1.2); o.plant(-16, -4, 1.3); o.sofa(-18.2, 1.6, 1.3, "#5a8fd0"); o.table(-16.6, 2.6); o.plant(-16.9, 4.6, 1.1); o.plant(-19, -1.4, 1.3);
@@ -62,13 +67,13 @@ export class ChairStage extends Stage {
 
     // The start, with everybody who works late. The line is under them.
     w.from(); o.glow.from();
-    const s0 = spotOn(c, 0), check = new Craft(); for (let i = 0; i < 14; i++) for (let j = 0; j < 4; j++) check.box((i + j) % 2 ? "#ffffff" : "#1f2234", s0.x + (j - 1.5) * 0.48, 0.015, s0.y + ((i + 0.5) / 14 - 0.5) * 2 * s0.w, 0.48, 0.02, (2 * s0.w) / 14, undefined, 0.002); const line = check.mesh(0); line.castShadow = false; root.add(line);
+    const s0 = spotOn(c, 0), check = new Craft(); for (let i = 0; i < 14; i++) for (let j = 0; j < 4; j++) check.box((i + j) % 2 ? "#ffffff" : "#1f2234", s0.x + (j - 1.5) * 0.48, 0.024, s0.y + ((i + 0.5) / 14 - 0.5) * 2 * s0.w, 0.48, 0.02, (2 * s0.w) / 14, undefined, 0.002); const line = check.mesh(0); line.castShadow = false; root.add(line);
     for (const z of [s0.y - s0.w - 0.35, s0.y + s0.w + 0.35]) for (const x of [-2.2, 2.2]) { w.pole("#e7ecf8", s0.x + x, 1.5, z, 0.07, 3).ball("#ffd23e", s0.x + x, 3.05, z, 0.14); }
     this.banner(s0.x, s0.y - s0.w - 0.35);
     // Doors where everybody has to go through at the same time.
     for (const d of DOORS) { const p = spotOn(c, d.u), t = -Math.atan2(p.dy, p.dx) + Math.PI / 2, q = p.w + 0.22; for (const f of [w, o.glow, glass]) f.from(p.x, 0, p.y, t); for (const s of [-1, 1]) { w.box("#e7ecf8", s * q, 1.45, 0, 0.26, 2.9, 0.34).box("#ffd23e", s * q, 0.45, 0, 0.3, 0.9, 0.38); for (let i = 0; i < 3; i++) w.box("#20243a", s * q, 0.2 + i * 0.3, 0, 0.31, 0.12, 0.39, [0, 0, 0], 0.005); w.box("#54639a", s * (q + 0.95), 1.2, 0, 1.6, 2.4, 0.16); } w.box("#e7ecf8", 0, 2.98, 0, q * 2 + 0.3, 0.22, 0.38).box("#1f6a4a", 0, 3.34, 0, 1.3, 0.44, 0.14); o.glow.box("#5affa0", 0, 3.34, 0, 1.12, 0.3, 0.17); this.lamps.add({ x: p.x, y: 3.3, z: p.y, color: "#4aff9a", size: 1.6, pool: 3, power: 0.55 }); }
     // Lamps over the track, warm, with dark in between.
-    for (let i = 0; i < 17; i++) { const p = spotOn(c, (i + 0.5) / 17); this.lamps.add({ x: p.x, y: 4.6, z: p.y, color: "#ffc98a", size: 0.01, pool: 4.6, power: 0.62 }); }
+    for (let i = 0; i < 17; i++) { const p = spotOn(c, (i + 0.5) / 17); this.lamps.add({ x: p.x, y: 4.6, z: p.y, color: "#ffc98a", size: 0.01, pool: 4.8, power: 0.3 }); }
     // Beacons that start to turn when it is the last lap.
     for (const u of [0.03, 0.16, 0.29, 0.42, 0.55, 0.68, 0.82, 0.95]) { const i = Math.round(u * POINTS), [x, z] = this.edge(i, u < 0.5 ? 1 : -1, 0.28); w.from(x, 0, z).pole("#3a4160", 0, 0.8, 0, 0.06, 1.6).pole("#2a3050", 0, 1.62, 0, 0.17, 0.08); this.beacons.push({ i: this.lamps.add({ x, y: 1.8, z, color: "#ff3a2a", size: 0.01, pool: 0.01, power: 0 }), x, z }); }
     this.red = new Herd(new THREE.SphereGeometry(0.15, 14, 10).scale(1, 1.2, 1), 8, new THREE.MeshBasicMaterial({ color: "#ffffff" })); this.red.mesh.castShadow = false; this.beacons.forEach((b, i) => { this.red.set(i, b.x, 1.78, b.z); this.red.tint(i, "#7a2a2a"); }); this.red.show(8); root.add(this.red.mesh);
@@ -109,7 +114,7 @@ export class ChairStage extends Stage {
     const o = new THREE.Mesh(g, material); o.receiveShadow = true; o.userData.free = () => g.dispose(); this.root.add(o);
   }
   /** Red and white, as on every real race track. */
-  private kerb(s: number): void { const c = new Craft(); for (let i = 0; i < POINTS; i += 2) { const [ax, az] = this.edge(i, s, -0.22), [bx, bz] = this.edge(i + 2, s, -0.22), l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue; c.add(bevel(1, 0.04, 0.34, 0.012), (i / 2) % 2 ? "#ff4f42" : "#fff8ee", (ax + bx) / 2, 0.018, (az + bz) / 2, [0, -Math.atan2(bz - az, bx - ax), 0], l + 0.01, 1, 1); } const m = c.mesh(0); m.castShadow = false; this.root.add(m); }
+  private kerb(s: number): void { const c = new Craft(); for (let i = 0; i < POINTS; i += 2) { const [ax, az] = this.edge(i, s, -0.22), [bx, bz] = this.edge(i + 2, s, -0.22), l = Math.hypot(bx - ax, bz - az); if (l < 0.1) continue; c.add(bevel(1, 0.04, 0.34, 0.012), (i / 2) % 2 ? "#ff4f42" : "#fff8ee", (ax + bx) / 2, 0.026, (az + bz) / 2, [0, -Math.atan2(bz - az, bx - ax), 0], l + 0.01, 1, 1); } const m = c.mesh(0); m.castShadow = false; this.root.add(m); }
   /** What hangs over the start, and lights up. */
   private banner(x: number, z: number): void {
     const t = drawn(1024, (g, s) => { g.scale(1, 1); g.fillStyle = "#1c2142"; g.fillRect(0, 0, s, s); const h = s; for (let i = 0; i < 32; i++) for (const y of [0, 1, 14, 15]) { g.fillStyle = (i + y) % 2 ? "#ffffff" : "#1c2142"; g.fillRect((i * s) / 32, (y * h) / 16, s / 32, h / 16); } g.textAlign = "center"; g.textBaseline = "middle"; g.save(); g.translate(s / 2, h / 2 + 20); g.scale(1, 4.4); g.font = "900 118px 'Lilita One', 'Arial Black', sans-serif"; g.lineWidth = 18; g.strokeStyle = "#ff4f42"; g.strokeText("OFFICE GRAND PRIX", 0, 0, 940); g.fillStyle = "#ffe27a"; g.fillText("OFFICE GRAND PRIX", 0, 0, 940); g.restore(); }), geo = new THREE.PlaneGeometry(7.4, 1.5), m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t, side: THREE.DoubleSide, color: new THREE.Color().setScalar(1.15) }));
@@ -130,7 +135,7 @@ export class ChairStage extends Stage {
   }
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     if (t.kind === "stack") { o.visible = t.n > 0; return; }
-    if (t.kind === "plant") { const u = o.userData; for (const p of this.k.state().players.values()) if (Math.hypot(p.x - t.x, p.y - t.y) < 1.2 && Math.hypot(p.vx, p.vy) > 2) u.shake = 1; u.shake = Math.max(0, (u.shake ?? 0) - dt * 1.6); u.o.rotation.z = Math.sin(this.time * 24) * 0.12 * u.shake; return; }
+    if (t.kind === "plant") { const u = o.userData; for (const p of this.k.state().players.values()) if (Math.hypot(p.x - t.x, p.y - t.y) < 1.7 && Math.hypot(p.vx, p.vy) > 2) { if (t.n === 2 && !(u.shake > 0)) { this.paper.spill(t.x, 0.9, t.y, 7); noise("paper", this.k.near(t.x, t.y) * 0.5, 1.3); } u.shake = 1; } u.shake = Math.max(0, (u.shake ?? 0) - dt * 1.6); u.o.rotation.z = Math.sin(this.time * 24) * 0.12 * u.shake; return; }
     if (t.kind !== "tank") return;
     o.visible = t.n > 0; const u = o.userData; u.pop = t.n ? Math.min(1, (u.pop ?? 0) + dt * 4) : 0;
     u.tank.rotation.set(0.25, this.time * 2.4, 0); u.tank.position.y = 0.72 + Math.sin(this.time * 4 + t.x) * 0.14; u.tank.scale.setScalar(1.7 * u.pop * (1 + Math.sin(u.pop * Math.PI) * 0.4)); u.ring.scale.setScalar(0.85 + Math.sin(this.time * 5) * 0.07);
