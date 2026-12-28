@@ -6,11 +6,13 @@ import { Loose, type Pilot } from "./derbySchema.ts";
 interface Body { /** What is broken so far, next to what a room can take. */ worn: number; /** What one room can take. */ hp: number; rest: number; /** What a pest got done. */ mean: number; safe: number }
 interface Bit { vx: number; vy: number; hot: number }
 const GRAB = 5, SPIN_UP = 0.35;
+export const NOSE = 0.55;
 
 export class Scrap implements Rules {
   private bodies = new Map<string, Body>();
   private bits = new Map<string, Bit>();
   private hits = new Map<string, number>();
+  private exits = new Map<string, number>();
   private derby: Derby;
   private rocksHere: { x: number; y: number; r: number }[];
   constructor(derby: Derby) {
@@ -28,10 +30,12 @@ export class Scrap implements Rules {
     const n = this.derby.state.pilots.size - 1, all = Math.max(2, this.derby.state.players.size), a = (n / all) * Math.PI * 2 + 0.3, r = this.derby.state.yard * 0.76;
     Object.assign(p, { x: Math.sin(a) * r, y: Math.cos(a) * r, a: Math.atan2(-Math.sin(a), -Math.cos(a)) });
     this.bodies.set(id, { worn: 0, hp: (this.rules.whole * (0.6 + 0.07 * f.rooms.length)) / Math.max(1, f.rooms.length - 1), rest: 0, mean: 0, safe: 1 });
-    // Whoever comes in the middle may still annoy everybody.
-    if ((late && this.derby.time > 20) || f.rooms.length < 2) this.bare(id, "");
+    // Leaving the round concedes the ship. Coming back cannot buy time or repairs.
+    const exit = this.exits.get(id);
+    if (exit !== undefined || (late && this.derby.time > 20) || f.rooms.length < 2) this.bare(id, "", exit ?? 0);
   }
   leave(id: string, p: Pilot): void {
+    if (this.derby.time > 0) this.exits.set(id, p.done || this.derby.time);
     this.bodies.delete(id);
     if (p.has) this.free(p);
   }
@@ -56,19 +60,30 @@ export class Scrap implements Rules {
     const key = a < b ? `${a} ${b}` : `${b} ${a}`;
     if (this.hits.has(key)) return;
     this.hits.set(key, this.derby.time + SPIN_UP);
-    this.ram(a, b, hit.a, hit.x, hit.y); this.ram(b, a, hit.b, hit.x, hit.y);
+    // Take both readings before either ship can lose its nose, mass or last room.
+    const noseA = this.nose(a, hit), noseB = this.nose(b, hit);
+    const fromA = this.ram(a, b, hit.a, noseA, noseB), fromB = this.ram(b, a, hit.b, noseB, noseA);
+    const brokeA = fromA && this.damage(b, fromA, a, hit.x, hit.y, true);
+    const brokeB = fromB && this.damage(a, fromB, b, hit.x, hit.y, true);
+    if (brokeA) this.mend(a, brokeA);
+    if (brokeB) this.mend(b, brokeB);
   }
-  private ram(by: string, to: string, fast: number, x: number, y: number): void {
+  private nose(id: string, hit: Contact): boolean {
+    const p = this.derby.pilot(id), x = hit.x - p.x, y = hit.y - p.y;
+    return x * Math.sin(p.a) + y * Math.cos(p.a) > NOSE * Math.hypot(x, y);
+  }
+  private ram(by: string, to: string, fast: number, nose: boolean, headOn: boolean): number {
     const p = this.derby.pilot(by), q = this.derby.pilot(to), f = this.derby.flies.get(by)!, R = this.rules, over = fast - R.from;
-    if (over <= 0 || q.pest) return;
-    if (p.pest) { this.bodies.get(by)!.mean += 0.2; return; }
-    const nose = ((x - p.x) * Math.sin(p.a) + (y - p.y) * Math.cos(p.a)) / (Math.hypot(x - p.x, y - p.y) || 1);
-    this.damage(to, over * (nose > 0.55 ? 0.85 : 0.4) * (f.boost > 0 ? 1.25 : 1) * (p.talent === "attack" ? 1.2 : 1) * f.frame.mass ** 0.6, by, x, y);
+    if (over <= 0 || q.pest) return 0;
+    if (p.pest) { this.bodies.get(by)!.mean += 0.2; return 0; }
+    const block = headOn && this.derby.flies.get(to)!.boost > 0 ? R.guard : 0;
+    return over * (1 - block) * (nose ? 0.85 : 0.4) * (f.boost > 0 ? 1.25 : 1) * (p.talent === "attack" ? 1.2 : 1) * f.frame.mass ** 0.6;
   }
   /** Breaks something. When a room is worn out, it comes off where it was hit. */
-  damage(id: string, much: number, by: string, x: number, y: number): void {
+  damage(id: string, much: number, by: string, x: number, y: number, ram = false): number {
     const b = this.bodies.get(id)!, p = this.derby.pilot(id);
-    if (p.pest || (by && b.safe > 0)) return;
+    if (p.pest || (by && b.safe > 0)) return 0;
+    const before = p.lost.length;
     b.worn += much * this.rules.hurt * (p.talent === "defence" ? 0.9 : p.talent === "mood" ? 0.92 : 1);
     for (let n = 0; b.worn >= b.hp && !p.pest && n < 3; n++) {
       b.worn -= b.hp;
@@ -76,15 +91,21 @@ export class Scrap implements Rules {
       if (r) {
         this.junk(id, Number(r.id), r.x, r.y, p, x, y);
         const q = by ? this.derby.state.pilots.get(by) : undefined;
-        if (q && q !== p) { if (q.pest) this.bodies.get(by)!.mean += 2; q.hits++; this.mend(by, q); }
+        if (q && q !== p) { if (q.pest && !ram) this.bodies.get(by)!.mean += 2; q.hits++; if (!ram) this.mend(by, 1); }
         this.derby.host.emit({ k: "off", id, room: Number(r.id), by, x: r.x, y: r.y });
       }
       if (this.derby.flies.get(id)!.rooms.length < 2) this.bare(id, by);
     }
-    p.worn = Math.round(Math.min(1, b.worn / b.hp) * 100);
+    p.worn = p.pest ? 0 : Math.round(Math.min(1, b.worn / b.hp) * 100);
+    return p.lost.length - before;
   }
   /** Whoever breaks a room of somebody has time to put a plaster on their own. */
-  private mend(id: string, p: Pilot): void { const b = this.bodies.get(id)!; b.worn *= 0.3; p.worn = Math.round((b.worn / b.hp) * 100); }
+  private mend(id: string, rooms: number): void {
+    const p = this.derby.pilot(id), b = this.bodies.get(id)!;
+    if (p.pest) return;
+    b.worn *= 0.3 ** rooms;
+    p.worn = Math.round(Math.min(1, b.worn / b.hp) * 100);
+  }
   /** A room that came off flies on by itself. The oldest piece makes room for it. */
   private junk(ship: string, room: number, x: number, y: number, p: Pilot, fx: number, fy: number): void {
     const all = this.derby.state.loose, rng = this.derby.host.rng, dx = x - fx || rng() - 0.5, dy = y - fy || rng() - 0.5, d = Math.hypot(dx, dy) || 1, k = this.derby.uid();
@@ -93,9 +114,9 @@ export class Scrap implements Rules {
     this.bits.set(k, { vx: p.vx * 0.6 + (dx / d) * 14 + (rng() - 0.5) * 10, vy: p.vy * 0.6 + (dy / d) * 14 + (rng() - 0.5) * 10, hot: 0 });
   }
   /** Only the seat is left. From now on somebody can annoy the others. */
-  private bare(id: string, by: string): void {
+  private bare(id: string, by: string, at = this.derby.time): void {
     const p = this.derby.pilot(id), f = this.derby.flies.get(id)!;
-    p.pest = true; p.done = Math.max(0.01, this.derby.time); p.worn = 0;
+    p.pest = true; p.done = Math.max(0.01, at); p.worn = 0;
     f.rooms = f.rooms.filter((r) => r.seat).map((r) => ({ ...r, x: 0, y: 0 }));
     this.derby.measure(f);
     Object.assign(f.frame, { top: 1, pull: 1.6, turn: 1.7, grip: 1.8, mass: 0.35, lean: 0 });

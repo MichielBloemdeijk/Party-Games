@@ -3,6 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { FREE_ART } from "../art.ts";
 import { bridgeOf, counted, words } from "../bridge.ts";
 import { ensureBridge, newRoom } from "../build.ts";
+import { findAim } from "../client/aim.ts";
 import { DECO } from "../deco.ts";
 import { defaultContent } from "../library.ts";
 import { C } from "../parts.ts";
@@ -24,6 +25,18 @@ describe("the bridge", () => {
     expect(counted(s).length).toBe(s.rooms.size - 1);
     const here = [...s.pieces.values()].filter((p) => Math.abs(p.x / 1000 - r.x * C) < C / 2 && Math.abs(p.y / 1000 - r.y * C) < C / 2).map((p) => p.what);
     for (const what of ["holo", "captain", "mirror", "trophies"]) expect(here, what).toContain(what);
+  });
+  it("lets you use the mirror and cabinet beside the map, even on your turn", () => {
+    const { sim } = world("ann"), s = sim.state.ships.get("ann")!, p = sim.state.players.get("ann")!;
+    sim.order("ann", { k: "bridge" });
+    for (const what of ["mirror", "trophies", "holo"]) {
+      const [id, piece] = [...s.pieces].find(([, q]) => q.what === what)!;
+      const aim = Math.atan2(piece.y / 1000 - p.y, piece.x / 1000 + s.slot * 100 - p.x);
+      for (const turn of [true, false]) {
+        const a = findAim(sim.state, s, p, { x: p.x, y: p.y, z: p.z, aim, pitch: -0.05 }, turn);
+        expect(a?.order, what).toEqual({ k: "use", id: Number(id), n: 0 });
+      }
+    }
   });
   it("is added to a ship from before there were bridges, once", () => {
     const s = new Ship(); let n = 0;

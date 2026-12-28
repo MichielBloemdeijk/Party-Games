@@ -21,6 +21,14 @@ export const STYLES: Record<string, Style> = {
   friend: { defend: 0.2, leader: 0, empty: 1.2, together: -1, luck: 0.7, loyal: 4, fleets: 0.6, likes: "mine", branch: "folk", plans: { study: 1, dayoff: 0.7, boast: 1, allin: 1 }, wonders: 0.4, friends: 1, calm: 4 },
 };
 
+/** Neighbouring seats play differently. The seats are shuffled once and saved with the map. */
+export function botStyle(c: Campaign, side: number): Style {
+  const s = c.state, x = s.sides[side];
+  if (!s.rules.economy || !x.people.every((id) => s.bots.includes(id))) return STYLES.mixed;
+  const paths = [STYLES.fighter, STYLES.friend, STYLES.builder, STYLES.scholar];
+  return paths[x.seat % paths.length];
+}
+
 /** Everything a side decides before the bell. With somebody else in the side, `only` says for whom to choose, and the rest is up to them. */
 export function decide(c: Campaign, side: number, style: Style, rng: () => number, only?: (id: string) => boolean): void {
   const s = c.state, x = s.sides[side], lead = c.leader(), any = <T>(list: readonly T[]) => list[Math.floor(rng() * list.length)];
@@ -35,21 +43,24 @@ export function decide(c: Campaign, side: number, style: Style, rng: () => numbe
   }
   if (c.has("goals") && s.turn === 1 && alone) c.setGoal(side, any(Object.keys(GOALS) as Goal[]));
   const taken = new Set<number>(), few = x.people.length > 1 ? 0 : 1, reach = c.reach(side), charm = x.charm;
+  // Use only what is visible on the map. An unexplored planet can still be worth a gamble.
+  const playing = s.sides.reduce((n, o) => n + (o.away ? 0 : o.people.length), 0);
+  const possible = reach.filter((i) => (s.planets[i].hidden && !c.sees(side)) || c.needs(side, i, playing) > 0);
   for (const id of x.people) {
     if (only && !only(id)) continue;
     let best = -1, high = -Infinity;
-    for (const i of reach) {
+    for (const i of possible.length ? possible : reach) {
       const p = s.planets[i], own = p.owner === side;
       const v = (own ? style.defend : p.owner < 0 ? style.empty : p.owner === lead ? style.leader + (s.rules.economy && s.chapter > 1 ? 0.8 : 0) : 0) + (p.building === "fort" && !own ? -0.5 : 0) + (i === s.gold ? 0.7 : 0)
         + (own && p.wonder ? 1.2 : 0) - (p.owner >= 0 && !own && !x.raids ? style.calm ?? 0 : 0) + (!own && p.owner >= 0 && c.done(i) ? 1.2 : 0) + (i === s.comet ? 1.2 : 0) + (i === x.claim && !own ? 0.8 : 0) + (p.owner < 0 && p.guest && !p.hidden ? 0.4 : 0) - (i === charm ? 3 * few : 0)
         + (taken.has(i) ? style.together : 0) - (p.owner >= 0 && (c.allied(side, p.owner) || c.partners(side).includes(p.owner)) ? style.loyal : 0) - Math.log(-Math.log(rng() * 0.999 + 0.0005)) * style.luck;
       if (v > high) { high = v; best = i; }
     }
-    if (best >= 0) { taken.add(best); c.choose(id, best); if (rng() < style.fleets) c.escort(side, best); }
+    if (best >= 0) { taken.add(best); c.choose(id, best); if (alone && possible.length && rng() < style.fleets) c.escort(side, best); }
   }
   // The other fleets take what is free, or guard a planet next to somebody else.
   if (alone) x.fleets.forEach((at, k) => {
-    if (x.orders[k] !== at) return;
+    if (x.orders[k] !== at || taken.has(at)) return;
     const free = reach.filter((i) => s.planets[i].owner < 0 && !(s.planets[i].guest && !s.planets[i].hidden) && !taken.has(i)), near = c.owned(side).filter((i) => !x.orders.includes(i) && s.planets[i].next.some((j) => s.planets[j].owner >= 0 && s.planets[j].owner !== side)), all = free.length && rng() < 0.8 ? free : near;
     if (!all.length || (all === near && at >= 0)) return;
     const to = any(all);

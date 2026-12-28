@@ -13,7 +13,7 @@ import { worldOf } from "../worlds.ts";
 import { Film } from "./film.ts";
 import { Crests } from "./emblems.ts";
 import { Fights, attack, type Target } from "./fights.ts";
-import { formation } from "./fleets.ts";
+import { flightTime, formation, launch } from "./fleets.ts";
 import { Belts, Borders, Hole, Lines, RING, Rings, Traffic, makeDepths, makeSuns, pixel, type Line } from "./galaxy.ts";
 import { MODELS, unitModel } from "./models.ts";
 import type { Podium } from "./podium.ts";
@@ -162,7 +162,7 @@ export class WarView {
   }
   private level = 0;
   /** Moves the camera so that these places fit between the panels, as big as they can. The corners of the map are empty, so panels may be there. */
-  fit(at: { x: number; y: number; z: number }[], most = FAR): void {
+  fit(at: { x: number; y: number; z: number }[], most = this.front && tall() ? FAR * 1.8 : FAR): void {
     if (!at.length) return;
     const W = innerWidth, H = innerHeight, yaw = tall() ? Math.PI / 2 : 0, fov = this.camera.fov, o = { x: 0, z: 0, d: 0, yaw }, v = new THREE.Vector3(), n = at.length, px = new Float32Array(n), py = new Float32Array(n), pr = new Float32Array(n), { side, low } = this.room;
     let mx = 0, mz = 0; for (const p of at) { mx += p.x / n; mz += p.z / n; }
@@ -343,9 +343,17 @@ export class WarView {
     });
     // Two fought above a planet and one is gone: what is left of it floats around there for a while.
     if (front && this.front && front !== this.front) for (const [i, v] of front.nodes.entries()) { const was = Object.keys(this.front.nodes[i]?.armies ?? {}), now = v.armies; if (!v.gone && was.length > 1) { const lost = was.find((k) => !now[+k]); if (lost) this.wreck(i < war.planets.length ? i : war.planets.length - 1 - i, colors[+lost]); } }
+    if (this.front !== front) {
+      this.travel = 0;
+      if (front) for (const m of front.moves) {
+        const group = launch(m.army, 1);
+        this.durations.set(m, group ? flightTime(front, m.from, m.to, group.speed) : Infinity);
+      }
+    }
     this.front = front; this.allies = seen.war.pacts ?? [];
     this.drawLanes(seen, front, colors, marks.side ?? -1);
-    this.drawRoutes(front ? [] : marks.routes);
+    const mapIndex = (i: number) => i < war.planets.length ? i : war.planets.length - 1 - i;
+    this.drawRoutes(front ? [...marks.targets].map((i) => ({ from: mapIndex(marks.selected), to: mapIndex(i), you: true })) : marks.routes);
     this.last_ = seen; this.sail(seen);
     for (const m of this.shields) if (m) m.visible = false;
     if (!front) war.planets.forEach((p, i) => { if (!p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.copy(this.spot(i)); });
@@ -379,7 +387,9 @@ export class WarView {
       if (land >= 0 && war.planets[i].region === land) add(i, RING.region, "#ffe9b8", 0.9, R * 2.5);
       if (g.owner >= 0 && !still) add(i, RING.owner, g.color, 0.95);
       if (front?.nodes[i].doomed) add(i, RING.doomed, "#ffffff", 1.25, R * 2.25);
-      if (marks.selected === i || marks.mine === i) add(i, RING.chosen, "#ffc94d", 1.3, R * 2.15); else if (eye === i) add(i, RING.look, "#ffffff", 1, R * 2.15); else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, this.colors[marks.side ?? -1] ?? "#dfeaff", 1, R * 2.1);
+      if (marks.mine === i || (front && marks.selected === i)) add(i, RING.chosen, "#ffc94d", 1.3, R * 2.15);
+      else if (marks.selected === i || eye === i) add(i, RING.look, "#ccfaff", 1.3, R * 2.15);
+      else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, this.colors[marks.side ?? -1] ?? "#dfeaff", 1, R * 2.1);
     });
     this.homes.forEach((_, k) => { if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, "#ffd166", 1.25, R * 2.3); });
     const key = JSON.stringify(list.map((o) => [o.at.x, o.at.z, o.r, o.color, o.kind]));
@@ -387,7 +397,8 @@ export class WarView {
   }
   private drawLanes(seen: Seen, front: Front | null, colors: string[], me: number): void {
     const { war } = seen, count = war.planets.length, still = seen.stage === "wait", nodes = war.planets.map((p, i) => ({ next: front ? front.nodes[i].next.filter((j) => j < count) : p.next, owner: front ? front.nodes[i].owner : p.owner, gone: !!front?.nodes[i].gone }));
-    const key = JSON.stringify([nodes, colors, still, me]);
+    const homes = war.sides.map((s, i) => front ? front.nodes[count + i].next : homeAt(s.seat, war.sides.length).next);
+    const key = JSON.stringify([nodes, homes, colors, still, me]);
     if (key === this.laneKey) return;
     this.laneKey = key;
     const list: Line[] = [], ways: { a: THREE.Vector3; b: THREE.Vector3; color: THREE.Color }[] = [], ties: [number, number][] = [], pale = new THREE.Color("#5f78c8").multiplyScalar(0.42), line = (i: number, j: number, color: THREE.Color, width: number, busy: boolean) => {
@@ -395,7 +406,7 @@ export class WarView {
       list.push({ a, b, color, width, flow: 0 }); if (busy) ways.push({ a, b, color });
     };
     nodes.forEach((a, i) => { for (const j of a.next) { const b = nodes[j]; if (j < i || !b || a.gone || b.gone) continue; const same = a.owner >= 0 && a.owner === b.owner && !still; line(i, j, same ? new THREE.Color(colors[a.owner]).multiplyScalar(0.85) : pale, same ? 0.2 : 0.13, same); if (same && ties.length < 56) ties.push([i, j]); } });
-    war.sides.forEach((s, i) => { for (const j of homeAt(s.seat, war.sides.length).next) if (!nodes[j].gone) { const mine = nodes[j].owner === i; line(-1 - i, j, new THREE.Color(colors[i]).multiplyScalar(mine ? 0.85 : 0.34), mine ? 0.2 : 0.12, mine); if (mine && ties.length < 56) ties.push([count + i, j]); } });
+    homes.forEach((next, i) => { for (const j of next) if (!nodes[j].gone) { const mine = nodes[j].owner === i; line(-1 - i, j, new THREE.Color(colors[i]).multiplyScalar(mine ? 0.85 : 0.34), mine ? 0.2 : 0.12, mine); if (mine && ties.length < 56) ties.push([count + i, j]); } });
     this.lanes.set(list); this.traffic.set(ways); this.ways = list.map(({ a, b }) => ({ a, b }));
     this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : still ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me, this.taken >= 0 ? this.globes[this.taken] : null); this.crests.set(this.homes.map((h, i) => ({ x: h.x, z: h.z, color: colors[i] })));
   }
@@ -568,7 +579,8 @@ export class WarView {
     this.armada.flames.put(this.o.matrix, 0, 0.02, -0.32, 0.07, 0.75, this.fire);
   }
   private fire = new THREE.Color("#5fc0ff");
-  private along = new Map<string, number>();
+  private travel = 0;
+  private durations = new WeakMap<Front["moves"][number], number>();
   private a = new THREE.Vector3(); private b = new THREE.Vector3();
   /** The armies of the finale. */
   private drawUnits(dt: number, T: number): void {
@@ -592,14 +604,14 @@ export class WarView {
       });
       for (const k in this.marks) if (this.marks[k].round !== this.round) this.marks[k].gone = true;
       this.round++;
-      const still = new Set(this.along.keys());
+      // Two squadrons can share a lane and still be travelling at different speeds.
+      // Advance each from its own last report, for at most one network update.
+      if (f.phase === "map" && f.pause <= 0) this.travel = Math.min(0.2, this.travel + dt);
       for (const m of f.moves) {
-        // Between two messages everything goes on smoothly.
-        const key = `${m.side}/${m.from}/${m.to}`, old = this.along.get(key), t = old === undefined || Math.abs(old - m.at) > 0.4 ? m.at : old + (m.at - old) * Math.min(1, dt * 5); this.along.set(key, t); still.delete(key);
+        const t = Math.min(1, m.at + this.travel / this.durations.get(m)!);
         const a = at(m.from, this.a), b = at(m.to, this.b), face = Math.atan2(b.x - a.x, b.z - a.z), sx = Math.cos(face), sz = -Math.sin(face), x = mix(a.x, b.x, t), y = mix(a.y, b.y, t) + Math.sin(t * Math.PI) * 1.6, z = mix(a.z, b.z, t);
         ships(m.army, 5).forEach((u, n) => { const row = Math.ceil(n / 2), wing = row * (n % 2 ? -1 : 1) * 0.95 * big * 0.62, back = row * 0.9 * big * 0.7; this.put(u, x + sx * wing - Math.sin(face) * back, y + Math.sin(T * 3 + n) * 0.12, z + sz * wing - Math.cos(face) * back, face, Math.sin(T * 1.1 + n) * 0.12, big * 1.15, this.colors[m.side]); });
       }
-      for (const k of still) this.along.delete(k);
       this.armada.flames.end();
     }
     this.trims.forEach((m, i) => { m.count = this.units[i].count; m.visible = m.count > 0; });

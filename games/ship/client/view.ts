@@ -73,7 +73,7 @@ export class ShipView {
   shade = 0;
   private shaded = 0;
   /** How far the middle of the picture moves to stay next to the tray, in pixels. */
-  aside = { x: 0, y: 0 };
+  planetOffset = 0;
   /** The ship from above without its roof, for choosing rooms. */
   doll!: Doll;
   /** Shows the round yellow buttons on the walls. */
@@ -328,6 +328,7 @@ export class ShipView {
     const self = state.players.get(me)!, h = state.homes.get(id), color = colorOf(self), skin = skinOf(content, self), key = `${color}|${JSON.stringify(skin)}`;
     if (war.you.key !== key) war.you = { color, skin, key, worn: null };
     war.you.worn = self.worn;
+    war.home = h;
     war.owner = state.players.get(id)?.name || state.names.get(id) || ""; war.color = this.colorOfShip(state, id, state.ships.get(id)!);
     const rev = `${id}|${h?.rev}|${h?.pieces.size}`;
     if (rev === war.wonKey) return;
@@ -356,7 +357,7 @@ export class ShipView {
     if (cam.fov !== wide) cam.fov = wide;
     // What covers the top of the screen moves the middle of the picture down.
     this.shaded = this.orbit && !this.atHome ? this.shaded + (this.shade - this.shaded) * Math.min(1, dt * 9) : 0;
-    if (this.doll.open && this.orbit) cam.setViewOffset(innerWidth, innerHeight, -this.doll.aside.x, -this.doll.aside.y, innerWidth, innerHeight); else if (this.orbit && this.atHome) cam.setViewOffset(innerWidth, innerHeight, -this.aside.x, -this.aside.y, innerWidth, innerHeight); else if (this.shaded > 1) cam.setViewOffset(innerWidth, innerHeight, 0, -this.shaded / 2, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
+    if (this.doll.open && this.orbit) cam.setViewOffset(innerWidth, innerHeight, -this.doll.aside.x, -this.doll.aside.y, innerWidth, innerHeight); else if (this.orbit && this.atHome) cam.setViewOffset(innerWidth, innerHeight, 0, -this.planetOffset, innerWidth, innerHeight); else if (this.shaded > 1) cam.setViewOffset(innerWidth, innerHeight, 0, -this.shaded / 2, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
     cam.updateProjectionMatrix();
     cam.up.copy(up);
     if (this.orbit) {

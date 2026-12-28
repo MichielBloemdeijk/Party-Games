@@ -13,14 +13,14 @@ const QUAD = "void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }";
 /** Arms of stars and gas far below the map, in layers that shift when you move. */
 export function makeDepths(renderer: THREE.WebGLRenderer): THREE.Group {
   const g = new THREE.Group(), rnd = random(77), c = new THREE.Color();
-  const disc = new THREE.Mesh(new THREE.PlaneGeometry(330, 330).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: makeSpiral(renderer, "#4d63ff", "#ffb06a", software ? 512 : 1536).texture, color: new THREE.Color().setScalar(0.2), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  const disc = new THREE.Mesh(new THREE.PlaneGeometry(258, 258).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: makeSpiral(renderer, "#4d63ff", "#ffb06a", software ? 512 : 1536).texture, color: new THREE.Color().setScalar(0.2), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
   disc.position.y = -30; disc.renderOrder = -6; g.add(disc);
   if (software) return g;
   // Thousands of stars along the arms, thicker towards the middle.
   const n = 5200, at = new Float32Array(n * 3), tint = new Float32Array(n * 3), size = new Float32Array(n * 2);
-  const arm = (r: number) => Math.floor(rnd() * 3) * 2.094 + Math.log(r / 160 + 0.06) * 2.6;
+  const arm = (r: number) => Math.floor(rnd() * 3) * 2.094 + Math.log(r / 129 + 0.06) * 2.6;
   for (let i = 0; i < n; i++) {
-    const r = 6 + 165 * rnd() ** 0.8, a = arm(r) + (rnd() - 0.5) * (rnd() < 0.7 ? 0.75 : 2.6), hot = Math.exp(-r / 50);
+    const r = 6 + 135 * rnd() ** 0.85, a = arm(r) + (rnd() - 0.5) * (rnd() < 0.7 ? 0.48 : 2.6), hot = Math.exp(-r / 50);
     at.set([Math.cos(a) * r, -8 - 34 * rnd() ** 0.7 * (0.5 + hot), Math.sin(a) * r], i * 3);
     c.setHSL(rnd() < 0.55 - hot * 0.3 ? 0.58 + rnd() * 0.12 : rnd() < 0.3 ? 0.93 : 0.08, 0.55 + 0.4 * rnd(), 0.6 + 0.2 * rnd()).toArray(tint, i * 3);
     size[i * 2] = 0.22 + 0.9 * rnd() ** 7; size[i * 2 + 1] = rnd() * 6.283;
@@ -28,15 +28,33 @@ export function makeDepths(renderer: THREE.WebGLRenderer): THREE.Group {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(at, 3)); geo.setAttribute("tint", new THREE.BufferAttribute(tint, 3)); geo.setAttribute("size", new THREE.BufferAttribute(size, 2));
   const stars = new THREE.Points(geo, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: clock, k: pixel },
-    vertexShader: "attribute vec3 tint; attribute vec2 size; uniform float t, k; varying vec4 c; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); float s = size.x * k / -m.z; c = vec4(tint, min(1., s / 1.6) * (.72 + .28 * sin(t * 1.4 + size.y))); gl_PointSize = max(1.6, s); gl_Position = projectionMatrix * m; }",
-    fragmentShader: "varying vec4 c; void main() { float r = length(gl_PointCoord * 2. - 1.); gl_FragColor = vec4(mix(c.rgb, vec3(1.), smoothstep(.4, 0., r) * .6) * (smoothstep(.5, 0., r) + exp(-r * 4.) * .4) * smoothstep(1., .7, r) * 1.25, c.a); }" }));
+    vertexShader: `attribute vec3 tint; attribute vec2 size; uniform float t, k; varying vec4 c; varying float flare;
+      void main() {
+        // Nearby stars drift faster. The arms stay together as the whole field turns.
+        float angle = sin(t * .08 + size.y) * 1.8 / (8. + length(position.xz)), a = cos(angle), b = sin(angle);
+        vec3 p = position; p.xz = mat2(a, b, -b, a) * p.xz;
+        vec4 m = modelViewMatrix * vec4(p, 1.);
+        float s = size.x * k / max(1., -m.z), pulse = .76 + .24 * sin(t * 1.4 + size.y);
+        flare = smoothstep(.97, 1.12, size.x) * pulse;
+        c = vec4(tint, min(1., s / 1.6) * pulse * smoothstep(4., 17., -m.z));
+        gl_PointSize = clamp(s * (1. + 2. * flare), 1.6, 40.);
+        gl_Position = projectionMatrix * m;
+      }`,
+    fragmentShader: `varying vec4 c; varying float flare;
+      void main() {
+        vec2 p = abs(gl_PointCoord * 2. - 1.); float r = length(p), core = r * (1. + 2. * flare);
+        float glow = (1. - smoothstep(0., .5, core)) + exp(-core * 4.) * .38;
+        float rays = flare * exp(-min(p.x, p.y) * 28.) * (1. - smoothstep(0., .95, r));
+        vec3 hue = mix(c.rgb, vec3(1.), (1. - smoothstep(0., .4, core)) * .65);
+        gl_FragColor = vec4(hue * (glow + rays) * (1. - smoothstep(.7, 1., r)), c.a);
+      }` }));
   stars.frustumCulled = false; stars.renderOrder = -5; g.add(stars);
 
   // Clouds of gas between the arms. The dark ones hide what is below them, which gives the galaxy its lanes of dust.
   const puffs = makePuffs(renderer), total = 130, pos = new Float32Array(total * 4), look = new Float32Array(total * 4), card = new THREE.InstancedBufferGeometry(), plane = new THREE.PlaneGeometry(2, 2), all: { p: number[]; l: number[]; y: number }[] = [], hues = ["#7a3df0", "#2f7df5", "#d43f8f", "#1fb0b8", "#f0703a"];
   for (let i = 0; i < total; i++) {
-    const dark = i % 5 < 2, r = 26 + 135 * rnd(), a = arm(r) + (dark ? 0.55 : 0) + (rnd() - 0.5) * 0.5, y = -14 - 24 * rnd(), s = 12 + 22 * rnd();
-    c.set(hues[Math.floor(rnd() * hues.length)]).multiplyScalar(0.7);
+    const dark = i % 5 < 2, r = 26 + 135 * rnd(), a = arm(r) + (dark ? 0.55 : 0) + (rnd() - 0.5) * 0.5, y = -14 - 24 * rnd(), s = 10 + 20 * rnd();
+    c.set(hues[Math.floor(rnd() * hues.length)]).multiplyScalar(0.56);
     all.push({ p: [Math.cos(a) * r, y, Math.sin(a) * r, s], l: [dark ? 0.012 : c.r, dark ? 0.01 : c.g, dark ? 0.03 : c.b, Math.floor(rnd() * 4) + rnd() * 0.99], y });
   }
   all.sort((x, y) => x.y - y.y).forEach((x, i) => { pos.set(x.p, i * 4); look.set(x.l, i * 4); });
@@ -179,9 +197,11 @@ export class Borders {
       vertexShader: "varying vec2 u; varying float d; void main() { u = uv; vec4 m = modelViewMatrix * vec4(position, 1.); d = length(m.xyz); gl_Position = projectionMatrix * m; }",
       fragmentShader: `varying vec2 u; varying float d; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me, from;
         vec4 ground(vec4 q) { float in_ = smoothstep(.5, .515, q.a), rim = in_ * smoothstep(.62, .5, q.a), line = in_ * smoothstep(.535, .515, q.a), mine = step(length(q.rgb - me), .02);
-          // Your own land is much stronger, and has two borders.
+          // Soft crests wash out towards the frontier. Only your own frontier has a double rim.
+          float crest = .5 + .5 * cos((q.a - .5) * 20. + t * 1.25);
+          float wash = in_ * (1. - smoothstep(.54, 1., q.a)) * crest * crest;
           float second = smoothstep(.565, .575, q.a) * smoothstep(.6, .59, q.a);
-          return vec4(q.rgb * (in_ * mix(.05, .2, mine) + rim * mix(.1, .22, mine) + line * mix(.34, 1.5, mine) + second * mine * .5), 1.); }
+          return vec4(q.rgb * (in_ * mix(.033, .085, mine) + wash * mix(.034, .09, mine) + rim * mix(.09, .2, mine) + line * mix(.6, 1.35, mine) + second * mine * .68), 1.); }
         void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) {
             // New land runs out from the planet that was taken, with a bright edge in front.
             float far = distance((u * 2. - 1.) * ${Borders.HALF.toFixed(1)}, from.xy), at = from.z > 0. ? smoothstep(0., 3.5, k * 34. - far) : k, edge = from.z * smoothstep(3., 0., abs(k * 34. - far - 1.)) * (1. - k);
@@ -273,7 +293,8 @@ export class Rings {
           else if (kind == 1) { float s = .84, k = .5 + .5 * sin(t * 2.6), q = (fract((a + t * .16) / 6.2831853 * 6.) - .5) * 6.2831853 / 6. * r, x = r - s - .055 - .02 * k; v = band(r, s, w * 1.25) * (.75 + .4 * k) + smoothstep(.45, s, r) * step(r, s) * (.1 + .07 * k);
             // Small arrows around it that point at the planet.
             v += step(abs(q), x * .95) * smoothstep(.1, .09, x) * step(0., x) * (.7 + .4 * k) * far; }
-          else if (kind == 5) { float s = .86; v = band(r, s, w * 1.1) * .95 + smoothstep(.5, s, r) * step(r, s) * .1; }
+          else if (kind == 5) { float s = .86, corner = abs(cos(2. * a));
+            v = band(r, s, w * 1.25) * .78 + band(r, .94, w * 1.75) * smoothstep(.8, .9, corner); }
           else if (kind == 2) { float k = .5 + .5 * sin(t * 4.2), q = abs(fract((a - t * .35) / 1.5707963) - .5); v = band(r, .85, w * 1.7) * (1.05 + .45 * k) + smoothstep(w * 1.6, w * .6, abs(r - .94 - .02 * k)) * smoothstep(.2, .16, q) * 1.1 + smoothstep(.42, .85, r) * step(r, .85) * (.14 + .1 * k); }
           else if (kind == 3) {
             // White and black, like the tape around a hole in the road, and it is pulled in. No empire has that.

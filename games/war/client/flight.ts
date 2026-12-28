@@ -3,6 +3,7 @@ import { $, el } from "../../../core/client/dom.ts";
 import type { RoundFrame } from "../../../core/client/long.ts";
 import { save, saved } from "../../../core/client/session.ts";
 import { toWar, type WarMap } from "../../../core/shared/bridge.ts";
+import type { Profile } from "../../../core/shared/match.ts";
 import { SHIP } from "../../../core/shared/ship.ts";
 import type { Seen } from "../schema.ts";
 import { mayBoard, mayFly, startsAboard } from "./boarding.ts";
@@ -11,7 +12,7 @@ import { Gate, type Way } from "./gate.ts";
 import { icon } from "./icons.ts";
 import type { WarView } from "./view.ts";
 
-export interface Where { view: WarView; round: RoundFrame; me: string; tint(): number | undefined; seen(): Seen | null; clock(): number; side(): number; chosen(): boolean; /** Something else is in front, like a window that asks you something. */ busy(): boolean; map(): WarMap | null; tone(name: "select" | "reveal"): void }
+export interface Where { view: WarView; round: RoundFrame; me: string; tint(): number | undefined; seen(): Seen | null; clock(): number; side(): number; chosen(): boolean; /** Something else is in front, like a window that asks you something. */ busy(): boolean; map(): WarMap | null; mirror(profile: Pick<Profile, "name" | "skin" | "color">): void; tone(name: "select" | "reveal"): void }
 
 /** You are in one of three places: on the map, aboard your ship, or at the helm of your small rocket. This brings you from one to the next. */
 export class Flight {
@@ -22,11 +23,12 @@ export class Flight {
   private stage = ""; private sent = ""; private barKey = ""; private resume = false; private auto = false; private offered = 0; private aboard = false; private due = 0; private before = "";
   private pose = { to: new THREE.Vector3(), p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 46 }; private turn = 0; private dive = -1; private way: Way = "door"; private come: (() => void) | null = null; private leaving = -1; private to = ""; private gate = new Gate(); private m = new THREE.Matrix4(); private a = new THREE.Vector3(); private b = new THREE.Vector3();
 
-  constructor(private w: Where, page: Omit<Page, "view" | "me" | "seen" | "side" | "visit" | "left">) {
-    this.helm = new Helm({ ...page, view: w.view, me: w.me, seen: w.seen, side: w.side, visit: (at) => { this.resume = true; this.board(at); }, left: () => { this.barKey = ""; } });
+  constructor(private w: Where, page: Omit<Page, "view" | "me" | "seen" | "side" | "visit" | "left" | "canBoard">) {
+    this.helm = new Helm({ ...page, view: w.view, me: w.me, seen: w.seen, side: w.side, canBoard: () => { const s = w.seen(); return !!s && mayBoard(s, w.me, w.clock()); }, visit: (at) => this.board(at, true), left: () => { this.barKey = ""; } });
     $("hud").append(this.bar); document.body.append(this.going, this.stay);
     addEventListener("message", (e) => {
       if (e.origin !== location.origin || !w.round.guest || e.source !== w.round.guest.contentWindow || !toWar(e.data)) return;
+      if (e.data.k === "mirror") w.mirror(e.data.profile);
       if (e.data.k === "hello") { this.sent = ""; this.tell(); }
       if (e.data.k === "map") w.round.leave();
       if (e.data.k === "helm") { this.resume = false; this.fromShip = true; w.round.leave(); }
@@ -36,13 +38,14 @@ export class Flight {
     for (const id of ["game", "hud"]) $(id).addEventListener("pointerdown", () => { this.due = 0; this.stay.hidden = true; });
   }
   /** To your ship, to the planet of somebody, or with "ship:" in front of it to the ship of somebody. */
-  board(at = ""): void {
-    const s = this.w.seen(); if (!s) return;
+  board(at = "", resume = false): void {
+    const s = this.w.seen(); if (!s || !mayBoard(s, this.w.me, this.w.clock())) return;
+    this.resume = resume;
     this.w.tone("select"); this.stay.hidden = true; this.auto = false;
     this.away(true); this.mark = null; this.gate.air = "#7f97c9"; this.leaving = 0.24; this.to = at; this.dive = -1; this.come = null; const ship = at.startsWith("ship:"), who = ship ? at.slice(5) : at; this.way = at && !ship ? "cloud" : "door";
     const k = who && who !== this.w.me ? s.war.sides.findIndex((x) => x.people.includes(who)) : this.w.side();
     // Your rocket flies to the rim and holds on there, until the door is open.
-    const from = this.helm.on; if (from) this.helm.stop(true);
+    const from = this.helm.on; if (from) this.helm.stop(this.way === "door");
     if (from && this.way === "door") { this.leaving = 1.05; this.helm.park(k); }
     this.turn = 0; this.look(k, 0); this.w.view.hand(this.pose, 0.95);
   }
@@ -101,6 +104,12 @@ export class Flight {
   /** Before the page decides what is on top. */
   update(dt: number): void {
     const { round, me } = this.w, s = this.w.seen(), clock = this.w.clock(), stage = s?.stage ?? "";
+    // The bell can ring during the approach, before a visit exists to call back().
+    if (this.leaving >= 0 && (!s || !mayBoard(s, me, clock) || this.helm.on)) {
+      this.leaving = -1; this.resume = this.auto = false;
+      this.helm.park(-1); this.away(false);
+      if (!this.helm.on) this.w.view.hand(null);
+    }
     if (!s) { this.stage = "lobby"; round.visiting = ""; this.helm.stop(); this.bar.hidden = this.going.hidden = this.stay.hidden = true; return; }
     const may = mayBoard(s, me, clock);
     if (stage !== this.stage) {
@@ -115,7 +124,7 @@ export class Flight {
     if (round.visiting && !may) round.visiting = "";
     if (this.helm.on && !mayFly(s, me, clock, this.w.chosen())) { this.helm.stop(); this.w.tone("reveal"); }
     if (s.homes && may) round.prepare(SHIP);
-    if (this.leaving >= 0 && (this.leaving -= dt) < 0) { if (may && !this.helm.on) { round.at = this.to; round.visiting = SHIP; } else this.away(false); }
+    if (this.leaving >= 0 && (this.leaving -= dt) < 0) { round.at = this.to; round.visiting = SHIP; }
     if (this.gate.busy) { const h = this.a; if (this.mark !== null) { if (this.mark >= 0) this.w.view.spot(this.mark, h); else h.set(0, 0, 0); } else if (this.way === "door") { this.w.view.spot(-1 - this.seat, h); h.y += 0.1; } else if (!this.w.view.isleOf(this.seat, h)) this.w.view.spot(-1 - this.seat, h); this.w.view.project(h); if (h.z < 1) { this.gate.x0 = Math.min(1, Math.max(0, h.x / innerWidth)); this.gate.y0 = Math.min(1, Math.max(0, h.y / innerHeight)); } }
     this.gate.update(dt); if (this.helm.parked && this.leaving < 0 && (round.covers || !round.visiting) && !this.gate.busy) this.helm.park(-1);
     if (round.visiting) {

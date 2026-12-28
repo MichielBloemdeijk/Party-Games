@@ -1,0 +1,30 @@
+import { expect, test } from "vitest";
+import { Finale } from "../core/shared/finale.ts";
+import { rngFrom } from "../core/shared/random.ts";
+
+function finish(crowns: number[], fleets: number[], rng: () => number) {
+  const state = Finale.state([], fleets.map((n, x) => ({ x, y: 0, fleets: n, next: [] })), 1);
+  state.crowns = crowns;
+  state.left = 0.1;
+  new Finale(rng, state).tick(0.1);
+  expect(state.phase).toBe("over");
+  return state;
+}
+
+test("crowns come first, then surviving units, without drawing lots", () => {
+  const unexpected = () => { throw new Error("unexpected draw"); };
+  expect(finish([2, 1, 3], [3, 5, 0], unexpected).winner).toBe(2);
+  expect(finish([2, 2, 1], [1, 2, 5], unexpected).winner).toBe(1);
+});
+
+test("only sides still tied for first draw lots, and replaying the seed repeats the winner", () => {
+  const play = (seed: number) => finish([3, 3, 2, 3], [0, 1, 4, 1], rngFrom(seed));
+  const winners = new Set<number>();
+  for (let seed = 0; seed < 16; seed++) {
+    const result = play(seed);
+    expect(result.draw).toEqual([1, 3]);
+    expect(play(seed).winner).toBe(result.winner);
+    winners.add(result.winner);
+  }
+  expect(winners).toEqual(new Set([1, 3]));
+});

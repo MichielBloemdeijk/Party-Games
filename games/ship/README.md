@@ -11,7 +11,8 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 | The giant glove: grab, and throw what you hold | F or right mouse |
 | The round menu: stickers, decorate, build, this room, rooms, visit | C |
 | Straight to stickers, decorations, floor plan, visit | 1, 2, 3, 4 |
-| On the bridge: open the star map | G |
+| On the bridge during a war, open the star map | G |
+| Between wars, visit the planet on the table | E |
 | In the captain's chair: take the helm | E |
 | See your ship from outside, or your planet from above | V |
 | Stand up, land, step out or in, go home | Q, L, B, O |
@@ -25,15 +26,17 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 
 **Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.
 
-The big yellow button is for whatever you look at. While you decorate, a tray with words under its buttons stays at the bottom, and **More** has the rest.
+The big yellow button is for whatever you look at. While you decorate, a tray with words under its buttons stays at the top on a phone, and **More** has the rest.
 
-One small card at a time shows what there is to do: walk, stick something, and fly. Each one gets a stamp and goes away once you did it.
+One small card at a time shows what there is to do: walk, stick something, and fly. The sticker card tells you which way to turn. Get close and tap the loose corner or use the yellow button. Each card gets a stamp when you finish it.
 
 **Small things happen aboard** about once a minute, for everybody who is there. A parcel knocks at the door. A sheep gets loose, and has to be caught. Tea is ready, and pours once everybody is at the table. A camera counts down, takes a real picture of whoever stands in front of it, and hangs their photos on the wall. A yellow sign says where to go. Whoever joins in gets a sticker that is not in their book yet, and nobody loses anything by letting one go by. "Moments" under World in the console says how often, and 0 is never.
 
 **Five stars make a party.** Everything that somebody catches is a star for everybody, on any ship. The big screen on the bridge counts them. With five, the lamps go down, balls of mirrors come out of the ceiling and music starts. A camera takes a photo of everybody, and at the end there is a new room that all may use from then on, or a sticker when all rooms are found. Then it starts again. The stars are still there the next evening. "Party" under World says how many it takes, and 0 is never.
 
-**The bridge** is the heart of the ship, and every ship has one. Older ships get theirs by themselves, on the best free square. A round table shows the war in light: planets in the colour of who has them, lanes, fleets and where they go. The big screen above the window says which chapter it is and who has what. Use the table to open the star map. Sit in the captain's chair to take the helm. When it is your turn, the lamps turn gold, a chime sounds, and a button brings you to the bridge from any room. Without a war you see a quiet galaxy. Look in the mirror to change your character, also in the middle of a war. Cups, planets and laws from wars fill the cabinet by themselves. What you do not have yet stands there as a dark shape, with a card that says how to get it. The bridge can move in the floor plan, but it can't go away, and it keeps one side free for its window.
+**The bridge** is the heart of the ship, and every ship has one. Older ships get theirs by themselves, on the best free square. A round table shows the war in light: planets in the colour of who has them, lanes, fleets and where they go. The big screen above the window says which chapter it is and who has what. Use the table to open the star map. Sit in the captain's chair to take the helm. When it is your turn, the lamps turn gold, a chime sounds, and a button brings you to the bridge from any room. Between wars the table shows a little model of the ship owner's planet, down to the trees and the flag. Aim at the globe and tap the yellow button to go there. The screen says when there is new mail.
+
+Look in the mirror to change your character. The war follows changes to your name, colour and outfit. Cups, planets and laws from wars fill the cabinet by themselves. What you do not have yet stands there as a dark shape, with a card that says how to get it. The bridge can move in the floor plan, but it can't go away, and it keeps one side free for its window.
 
 **The round menu.** Tap the bubble with your face, and everything you can make opens around it. A ring turns through its pages, and the beads on the edge are the sets. While you decorate you see yourself from behind, with the sticker or the thing above your head. You can pull a thing straight out of the ring to where it goes.
 
@@ -45,7 +48,7 @@ One small card at a time shows what there is to do: walk, stick something, and f
 
 **Visiting.** "Visit" shows the ships of everybody as little models next to each other, with who is aboard. Tap one to go there.
 
-**Stickers** go on everything, also on ships of others. They come in sets: space, food, animals, faces, letters, warning signs, medals and more. They follow the surface, wrinkle where you slap them, and curl at the edges. Two fingers turn and stretch one before it goes down, and new ones go on top. The peel tool takes one off again. You can also put them on yourself and on others, but not on somebody with "Leave me and my ship alone" on. Look at a sticker or a thing to see who put it there. One button takes away all stickers from guests.
+**Stickers** go on everything, also on ships of others. They come in sets: space, food, animals, faces, letters, warning signs, medals and more. The wheel counts the ones you have in each set. A padlock marks the ones you can still find in bags. They follow the surface, wrinkle where you slap them, and curl at the edges. Two fingers turn and stretch one before it goes down, and new ones go on top. The peel tool takes one off again. You can also put them on yourself and on others, but not on somebody with "Leave me and my ship alone" on. Look at a sticker or a thing to see who put it there. One button takes away all stickers from guests.
 
 **The giant glove** shoots out on a spring and takes a loose thing or a person. Use it again to throw them. Whoever is thrown bounces off the walls, stands up on a place they can walk away from, and is safe from gloves for eight seconds. Jumping three times gets you out of one, and nobody is held longer than four seconds. You can't be grabbed while you fly or build, or with "Leave me and my ship alone" in the menu, which also keeps your own glove off people.
 
@@ -75,9 +78,9 @@ The host picks them under Mode in the menu. Everybody flies the ship they built,
 
 **Steering.** Put a thumb anywhere and pull it to where you want to go. A tap, or the big button, uses what you have. With a mouse you fly to the pointer, and a click is the button. WASD and Space work too.
 
-**Toilet Race.** Fly along the arrows to the giant toilet, in about two minutes. Rings give a boost. Boxes have soda, toilet paper for somebody's screen, a rubber duck that stops one bad thing, an air horn, a sheep, a plunger on a rope, a swap, and a flush for everybody ahead of you. What you don't use goes off by itself. Next to the road you are slow. An arrow points back, and after four seconds the giant glove puts you on it again. There are two shortcuts per course: a narrow one between rocks, and a sewer with a lid that opens and closes. Whoever is behind flies faster and finds better things, so a silly ship can win.
+**Toilet Race.** Fly along the arrows to the giant toilet, in about two minutes. The gold arrow points along the road at the start and guides you back if you stray. A lopsided ship turns quicker one way but flies straight when aimed. Rings give a boost. Boxes have soda, toilet paper for somebody's screen, a rubber duck that stops one bad thing, an air horn, a sheep, a plunger on a rope, a swap, and a flush for everybody ahead of you. What you don't use goes off by itself. Next to the road you are slow. After four seconds off the road the giant glove puts you on it again. There are two shortcuts per course: a narrow one between rocks, and a sewer with a lid that opens and closes. Whoever is behind flies faster and finds better things, so a silly ship can win.
 
-**Scrapyard.** Ram the others. Hard hits break off the room they hit, and the last one with more than a seat wins. A tap is a run-up. Whoever has only the seat left is a pest: touch a piece of scrap to hook it, and tap to throw it. The yard gets smaller, and in the end everything rusts, so it is over in two and a half minutes.
+**Scrapyard.** Ram the others. Hard hits break off the room they hit, and the last one with more than a seat wins. A tap is a run-up. The ring around Ram shows when you can use it again. During a ram the turquoise arc on the nose blocks half the incoming damage. Aim for their sides. In a head-on crash both hits count before either ship gets repairs. Whoever has only the seat left is a pest: touch a piece of scrap to hook it, and tap to throw it. Leaving the round gives up your ship. If you come back you play as a pest. The yard gets smaller, and in the end everything rusts, so it is over in two and a half minutes.
 
 **What your ship is good for.** It has one talent, which the game tells you at the start. A Rocket has longer boosts, a Bully hits harder, a Brick is hard to push, a Hoarder gets more out of everything, and a Darling gets hurt less.
 
@@ -89,7 +92,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 
 | File | What it does |
 | --- | --- |
-| `bridge.ts` | Where the bridge goes, which side its window looks, and what belongs to it. `client/bridge.ts` draws the table, the screen, the chair, the mirror and the cabinet, `client/captain.ts` is what you do there, and `client/war.ts` talks with the page of the war ([messages](../../core/shared/bridge.ts)) |
+| `bridge.ts` | Where the bridge goes, which side its window looks, and what belongs to it. `client/bridge.ts` draws the table, the screen, the chair, the mirror and the cabinet. `client/orrery.ts` builds the little globe. `client/captain.ts` is what you do there, and `client/war.ts` talks with the page of the war ([messages](../../core/shared/bridge.ts)) |
 | `deco.ts`, `client/deco.ts` | The decorations. `client/themes.ts` has the looks for a room |
 | `parts.ts`, `pieces.ts`, `things.ts` | What there is: the rooms with their furniture, all pieces, and the loose things you can throw |
 | `toys.ts`, `client/toys.ts` | What the castle, the fridge, the cuckoo clock and the crocodile do to people |
@@ -134,7 +137,7 @@ Another game can [say](../../docs/how-it-works.md#one-game-says-something-to-ano
 
 It can also say `{ k: "news", names, list }`, for the planets. `names` has the name per player id, and gives everybody in it a planet, so that they can be visited before they ever came aboard. Everything in `list` is `{ n, k, who, title, text, icon? }`: `k` is `law`, `planet`, `war`, `battle` or `prize`, `who` are the players who get it, and `n` is a text that is never used twice. Every planet remembers each `n`, so saying it again changes nothing. At most 60 at a time. The answer is `{ ok: true }`.
 
-A page that has the ship in a frame can talk with it, as [`core/shared/bridge.ts`](../../core/shared/bridge.ts) says. The ship says `hello` when it is ready, and `map` or `helm` when somebody uses the table or the chair. The page answers with the map, and again after every change. The ship draws nothing while its frame is hidden, so the page can keep it loaded.
+A page that has the ship in a frame can talk with it, as [`core/shared/bridge.ts`](../../core/shared/bridge.ts) says. The ship says `hello` when it is ready, and `map` or `helm` when somebody uses the table or the chair. A `mirror` message carries changes to name, outfit or colour. The page answers with the map, and again after every change. The ship draws nothing while its frame is hidden, so the page can keep it loaded.
 
 A page that shows the ship on top of itself can start on somebody's planet with `?visit=1&at=<player>`. Each visit follows the requested destination. With `?visit=1` alone you return to your own ship, even if you last left from a planet.
 

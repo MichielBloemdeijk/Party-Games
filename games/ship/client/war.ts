@@ -1,4 +1,6 @@
+import type { Profile } from "../../../core/shared/match.ts";
 import { toShip, type ToWar, type WarMap } from "../../../core/shared/bridge.ts";
+import type { Home } from "../schema.ts";
 
 // What the bridge knows about the war around it. The ship is a page on top of the page of the war, and this is all that they say to each other.
 
@@ -13,7 +15,7 @@ export const war = {
   /** What the owner of this ship won, for the shelves on the bridge. */
   won: [] as Won[], wonKey: "",
   /** Whose ship it is, for the screen when there is no war. */
-  owner: "", color: "#4cc9f0",
+  home: undefined as Home | undefined, owner: "", color: "#4cc9f0",
   /** Who stands in front of the mirror: their colour and outfit. */
   you: { color: "#4cc9f0", skin: null as unknown, key: "", worn: [] as unknown },
   /** Set while you look at the war on its own screen, and nothing here has to be drawn. */
@@ -22,7 +24,16 @@ export const war = {
 export type Side = WarMap["sides"][number];
 /** Is there still something for you to do? */
 export const calls = (): boolean => !!war.map?.busy;
-export function tell(k: ToWar["k"]): void { if (war.framed) parent.postMessage({ bridge: "ship", k } satisfies ToWar, location.origin); }
+export function tell(k: Exclude<ToWar["k"], "mirror">): void { if (war.framed) parent.postMessage({ bridge: "ship", k } satisfies ToWar, location.origin); }
+/** Only edits at the mirror travel back to the war. */
+export function mirror(p: Pick<Profile, "name" | "skin" | "color">): void {
+  if (!war.framed) return;
+  const profile: Pick<Profile, "name" | "skin" | "color"> = {};
+  if (p.name !== undefined) profile.name = p.name;
+  if (p.skin !== undefined) profile.skin = p.skin;
+  if (p.color !== undefined) profile.color = p.color;
+  parent.postMessage({ bridge: "ship", k: "mirror", profile } satisfies ToWar, location.origin);
+}
 export function hear(map: WarMap | null): void { war.map = map; war.stamp++; }
 addEventListener("message", (e) => { if (e.origin === location.origin && (e.source === parent || e.source === window) && toShip(e.data)) hear(e.data.map); });
 

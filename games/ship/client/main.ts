@@ -30,7 +30,7 @@ import { initNotes, note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
 import { Teach } from "./teach.ts";
 import { ShipView, type At } from "./view.ts";
-import { pretend, hear, seen, tell, war } from "./war.ts";
+import { calls, pretend, hear, seen, tell, war } from "./war.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
@@ -96,7 +96,7 @@ const rules = (on: boolean): HelpPart[] => [
     on ? "Walk with your left thumb and drag to look around. <b>Use</b> does what the yellow button says." : "Walk with <b>W A S D</b> and look with the mouse. <b>E</b> does what the yellow button says, <b>Space</b> jumps.",
     `The giant glove grabs loose things and people: ${on ? "tap <b>Grab</b>, and then <b>Throw</b>" : "press <b>F</b> or the right mouse button, and again to throw"}. Jump three times to get out of one. Nobody can grab you while you fly or build.`,
     "Sit down in the seat to fly. Friends can come along.",
-    "The <b>bridge</b> is the room with the star map. During a war, use the table to open the map, or sit in the chair to take the helm. Look in the mirror to change how you look.",
+    "The <b>bridge</b> is the room with the star map. During a war, use the table to open the map, or sit in the chair to take the helm. Between wars, use the globe to visit the ship owner's planet. Look in the mirror to change how you look.",
   ]],
   ["Make it yours", [
     `Tap the bubble with <b>your face</b>${on ? "" : " (C)"}. Everything you can make opens around it.`,
@@ -154,7 +154,7 @@ const use = () => { if (!aim) { if (view.flies && hud.aims) order({ k: "go", to:
 /** The giant glove: takes what is in front of you, or throws what you have. */
 const glove = () => { const p = state.players.get(me)!; order(p.holds || p.grip ? { k: "throw" } : { k: "glove", id: prey?.id ?? "" }); };
 controls.onUse = (b) => { if (b === 0 && aim) use(); else if (b === 2 || prey || state.players.get(me)?.holds || state.players.get(me)?.grip) glove(); };
-touch.onTap = (x, y) => view.touchAt(x, y);
+touch.onTap = (x, y) => { if (!teach.tap(x, y)) view.touchAt(x, y); };
 touch.onAct = (a) => { if (a === "use") use(); else glove(); };
 const key = (code: string): void => {
   if (captain.open) { if (code === "Escape" || code === "KeyE") captain.close(); return; }
@@ -168,7 +168,7 @@ const key = (code: string): void => {
   if (mode) { tools.set(tools.mode === mode || (mode === "inside" && tools.mode === "outside") ? "" : mode); return; }
   if (tools.onKey(code)) return;
   if (code === "KeyT") { controls.unlock(); admin.toggle(); }
-  if (code === "KeyV" && !p.seat && !p.on && p.ship === me) tools.set(tools.mode === "outside" ? "" : "outside");
+  if (code === "KeyV" && !p.seat && tools.own) tools.set(tools.mode === "outside" ? "" : "outside");
   if (tools.free) return;
   if (code === "KeyM") panels.openMail();
   if (code === "KeyE" && !captain.sits) use();
@@ -222,7 +222,7 @@ function arrive(p: Player): void {
 /** While the war shows its own map over this page, nothing has to be drawn. It is all still here when you come back. */
 let shows = true, looked = 0;
 function asleep(now: number): boolean {
-  if (now - looked > 180) { looked = now; const on = seen(); if (on !== shows) { shows = on; war.away = !on; view.hush(); last = now; } }
+  if (now - looked > 180) { looked = now; const on = seen(); if (on !== shows) { shows = on; war.away = !on; if (!on) captain.sleep(); view.hush(); last = now; } }
   if (!shows && now - looked < 17) session.update(admin, { content: (c) => { content = c; } });
   return !shows;
 }
@@ -281,7 +281,7 @@ function frame(now: number): void {
 
   crates.hidden = (!self.host && !state.openAdmin) || lobby || visiting;
   help.set(rules(touch.active));
-  if (beat % 3 === 0) { aim = tools.free || busy || captain.open || captain.sits || view.flies || self.grip || self.held ? null : captain.label(findAim(state, ship, self, at(me, self))); if (self.seat && aim?.order.k === "use" && aim.order.id === self.seat && aim.order.n === 0) aim = null; }
+  if (beat % 3 === 0) { aim = tools.free || busy || captain.open || captain.sits || view.flies || self.grip || self.held ? null : captain.label(findAim(state, ship, self, at(me, self), calls())); if (self.seat && aim?.order.k === "use" && aim.order.id === self.seat && aim.order.n === 0) aim = null; }
   if (beat % 3 === 0 && !tools.free && !busy && !captain.open && !self.seat && !self.on) aim = teach.aim(at(me, self), ship) ?? aim;
   if (beat % 3 === 0) {
     prey = tools.free || busy || self.seat || self.holds || self.grip || self.held || self.tumble ? null : pick(state, me, { ...at(me, self), on: self.on, fx: self.fx, fy: self.fy, fz: self.fz }, deck, content!.glove.main.reach);

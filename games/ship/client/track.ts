@@ -48,10 +48,32 @@ export function planetMat(rim = 1): THREE.Material {
 }
 export interface Orb { x: number; y: number; z: number; size: number; color: string; make: number; a?: number; tilt?: number }
 /** Many of them at once. `make` = 4 times any number, plus how it was made. */
-export function orbs(geo: THREE.BufferGeometry, m: THREE.Material, list: Orb[]): THREE.InstancedMesh {
-  const g = geo.clone(), o = new THREE.InstancedMesh(g, m, Math.max(1, list.length)), d = new THREE.Object3D(), c = new THREE.Color(), make = new Float32Array(Math.max(1, list.length)); d.rotation.order = "YXZ";
-  list.forEach((p, i) => { d.position.set(p.x, p.z, p.y); d.rotation.set(p.tilt ?? 0, p.a ?? 0, 0); d.scale.setScalar(p.size); d.updateMatrix(); o.setMatrixAt(i, d.matrix); o.setColorAt(i, c.set(p.color)); make[i] = p.make; });
-  g.setAttribute("make", new THREE.InstancedBufferAttribute(make, 1)); o.count = list.length; o.frustumCulled = false; return o;
+export function orbs(geo: THREE.BufferGeometry, m: THREE.Material, list: Orb[]) {
+  const mesh = new THREE.InstancedMesh(geo, m, Math.max(1, list.length)), d = new THREE.Object3D();
+  const make = new THREE.InstancedBufferAttribute(new Float32Array(mesh.count), 1);
+  geo.setAttribute("make", make);
+  geo.computeBoundingSphere();
+  mesh.frustumCulled = false;
+  d.rotation.order = "YXZ";
+  const all = list.map((p) => {
+    d.position.set(p.x, p.z, p.y); d.rotation.set(p.tilt ?? 0, p.a ?? 0, 0); d.scale.setScalar(p.size); d.updateMatrix();
+    return { bounds: geo.boundingSphere!.clone().applyMatrix4(d.matrix), matrix: d.matrix.clone(), color: new THREE.Color(p.color), make: p.make };
+  });
+  // Only a few of the hundreds of rocks are in view. Keep those together at the front of the buffer.
+  const visible: typeof all = [];
+  function show(view: THREE.Frustum): void {
+    let n = 0, changed = false;
+    for (const q of all) if (view.intersectsSphere(q.bounds)) {
+      if (visible[n] !== q) {
+        visible[n] = q; changed = true;
+        mesh.setMatrixAt(n, q.matrix); mesh.setColorAt(n, q.color); make.setX(n, q.make);
+      }
+      n++;
+    }
+    mesh.count = n;
+    if (changed) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = make.needsUpdate = true;
+  }
+  return { mesh, show };
 }
 /** A round lump, for rocks. */
 export function lump(seed = 1): THREE.BufferGeometry {
@@ -85,6 +107,13 @@ export function road(points: { x: number; y: number; a: number }[], step: number
           // Arrows: every one lights up when the wave comes by.
           float n = floor(l / 30.), f = fract(l / 30.) * 30. - 15., v = f + abs(s) * .78, on = smoothstep(9.2, 8.6, abs(s)) * smoothstep(1.75, 1.35, abs(v - 3.)), wave = fract(n / 5. - time * .9); wave = pow(1. - wave, 3.) * go;
           float glowing = smoothstep(9., 0., abs(v - 3.)) * smoothstep(17., 5., abs(s)); c += gold * (on * (.32 + wave * 1.25) + glowing * wave * .13);
+          // A dark ribbon down either side. Chasing lights still point forward when the pack hides the middle.
+          float edge = abs(in1 - 5.5);
+          c = mix(c, vec3(.035, .047, .16), 1. - smoothstep(2.8, 3.2, edge));
+          float dash = abs(fract((l + edge * .85) / 9.) - .5) * 9.;
+          float pulse = .5 + .5 * cos(l * .105 - time * 3.8);
+          c += vec3(.12, .68, .84) * (1. - smoothstep(1., 1.5, dash)) * (1. - smoothstep(1.7, 2.2, edge)) * (.35 + pulse * pulse * go);
+          c += vec3(.3, .46, .74) * (1. - smoothstep(.1, .4, abs(in1 - 9.))) * step(.32, fract(l / 2.4));
           // The edge: a thick cord of light, with knots.
           float rope = smoothstep(2.1, 1.5, in1), hot = smoothstep(1.1, .25, abs(in1 - .95)); c = mix(c, gold * (.75 + .25 * sin(l * 1.4 + s)), rope); c += (gold * .9 + .35) * hot * (.75 + .5 * pow(.5 + .5 * sin(l * .05 - time * 3.), 4.) * go); c += gold * .2 * exp(-in1 * .28);
         }

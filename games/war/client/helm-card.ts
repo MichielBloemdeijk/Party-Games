@@ -3,12 +3,13 @@ import { canSplit, sizeOf } from "../finale.ts";
 import { KINDS, type Building, type Kind } from "../map.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
+import { target } from "./destinations.ts";
 import type { Icon } from "./icons.ts";
 
 /** What you see and can do when you fly close to something. The orders are the same as on the map. */
 export interface Act { text: string; icon: Icon; order?: Order; /** Something for the page itself. */ go?: { visit: string } | { carry: number }; cost?: [number, Kind]; /** How many there are. */ n?: number; main?: boolean; off?: boolean; on?: boolean; /** One word, for a round button. */ short?: string }
 export interface Card { title: string; owner: string; side: number; game?: string; kind?: string; facts: [Icon, string][]; fleets: [side: number, n: number][]; text: string; acts: Act[] }
-export interface Look { seen: Seen; front: Front | null; mine: Mine; me: string; side: number; rules: Campaign; choosing: boolean; /** A planet, or a home below zero. */ at: number; /** Where you took ships from in the last battle, or -1. */ carry: number }
+export interface Look { seen: Seen; front: Front | null; mine: Mine; me: string; side: number; rules: Campaign; choosing: boolean; canBoard: boolean; /** A planet, or a home below zero. */ at: number; /** Where you took ships from in the last battle, or -1. */ carry: number }
 
 const WORK: Record<Exclude<Building, "">, [string, Icon]> = { mine: ["Mine", "hammer"], fort: ["Fort", "shield"], yard: ["Shipyard", "fleet"], monument: ["Monument", "star"] };
 export function cardOf(o: Look): Card | null {
@@ -18,10 +19,10 @@ export function cardOf(o: Look): Card | null {
     const x = war.sides[k]; if (!x) return null;
     const people = x.people.filter((id) => !seen.people[id].bot), acts: Act[] = [];
     if (front) return battle(o, count + k, k === side ? "Your ship" : `The ship of ${name(k)}`, k);
-    if (seen.homes && side >= 0) { if (k === side) acts.push({ text: "Dock at your ship", icon: "ship", go: { visit: "" }, main: true }, { text: "Go to your planet", icon: "home", go: { visit: me } }); else for (const id of people) { const who = people.length > 1 ? ` of ${seen.people[id].name}` : ""; acts.push({ text: `Dock at the ship${who}`, icon: "ship", go: { visit: `ship:${id}` }, main: true }, { text: `Go to the planet${who}`, icon: "home", go: { visit: id } }); } }
-    return { title: k === side ? "Your home" : `Home of ${name(k)}`, owner: k === side ? "" : "always safe", side: k, facts: [["star", x.stars === 1 ? "1 star" : `${x.stars} stars`], ["planet", c.owned(k).length === 1 ? "1 planet" : `${c.owned(k).length} planets`]], fleets: fleetsAt(seen, at), text: k === side ? "" : !people.length ? "A bot lives here. It never opens the door." : seen.homes ? "" : "The door is closed now.", acts };
+    if (o.canBoard && side >= 0) { if (k === side) acts.push({ text: "Dock at your ship", icon: "ship", go: { visit: "" }, main: true }, { text: "Go to your planet", icon: "home", go: { visit: me } }); else for (const id of people) { const who = people.length > 1 ? ` of ${seen.people[id].name}` : ""; acts.push({ text: `Dock at the ship${who}`, icon: "ship", go: { visit: `ship:${id}` }, main: true }, { text: `Go to the planet${who}`, icon: "home", go: { visit: id } }); } }
+    return { title: k === side ? "Your home" : `Home of ${name(k)}`, owner: k === side ? "" : "always safe", side: k, facts: [["star", x.stars === 1 ? "1 star" : `${x.stars} stars`], ["planet", c.owned(k).length === 1 ? "1 planet" : `${c.owned(k).length} planets`]], fleets: fleetsAt(seen, at), text: k === side ? "" : !people.length ? "A bot lives here. It never opens the door." : o.canBoard ? "" : "The door is closed now.", acts };
   }
-  const p = war.planets[at]; if (!p) return null;
+  const p = c.state.planets[at]; if (!p) return null;
   if (front) return battle(o, at, planetName(at), front.nodes[at]?.owner ?? -1);
   const own = p.owner === side && side >= 0, can = o.choosing && c.reach(side).includes(at), here = o.mine.planet === at, S = war.sides[side], acts: Act[] = [], facts: [Icon, string][] = [];
   if (p.building) facts.push([WORK[p.building][1], `${WORK[p.building][0]} ${p.level}`]);
@@ -30,9 +31,14 @@ export function cardOf(o: Look): Card | null {
   let text = "";
   if (o.choosing) {
     const going = S.fleets.filter((from, i) => o.mine.orders[i] === at && from !== at).length, idle = S.fleets.filter((from, i) => (o.mine.orders[i] ?? from) === from && from !== at).length;
-    text = p.dark ? "Closed this turn." : here ? (own ? "You defend it." : `You go here${p.owner < 0 ? "" : ` to take it from ${name(p.owner)}`}.`)
-      : own ? "Yours. Somebody may come for it." : !can ? (p.owner >= 0 && war.sides[p.owner].safe ? "The owner is away. It is safe." : p.shield ? "Just defended, so safe this turn." : "Too far away.") : p.owner < 0 ? "Free. The best who goes here gets it." : `Beat ${name(p.owner)}, and end in the top half.`;
-    if (can && !here && !p.dark) acts.push({ text: own ? "Defend it" : "Go here", icon: "target", order: { k: "choose", planet: at }, main: true });
+    const work = own && c.cradled(at), aim = can ? target(c, side, at, seen.here.length) : "";
+    text = p.dark ? "Closed this turn." : !can ? (p.owner >= 0 && war.sides[p.owner].safe ? "The owner is away. It is safe." : c.cradled(at) ? "Safe in the first chapter." : p.shield ? "Just defended, so safe this turn." : "Too far away.")
+      : o.mine.plan === "dayoff" ? "Day Off. You can't capture or defend it."
+      : work ? "Safe this chapter. Stay to earn more." : own ? "Stay above attackers to defend it."
+      : p.hidden ? "Unexplored. Watch for defenders." : aim === "Peace" ? "Peace this turn. No attacks." : aim === "Too strong" ? "Too strong. Bring a fleet."
+      : `${aim}. Beat rivals here.`;
+    if (here) text = `Your pick. ${text}`;
+    if (can && !here && !p.dark) acts.push({ text: own ? work ? "Stay and work" : "Defend it" : p.owner >= 0 ? "Attack" : "Go here", icon: "target", order: { k: "choose", planet: at }, main: true });
     if (eco && (can || own) && !p.dark) {
       if (idle) acts.push({ text: "Send a fleet", short: "Fleet", n: idle, icon: "fleet", order: { k: "escort", planet: at } });
       const back = S.fleets.findIndex((from, i) => o.mine.orders[i] === at && from !== at);
@@ -44,7 +50,7 @@ export function cardOf(o: Look): Card | null {
       // Which wonder it becomes is for the big window. Here you only go on with one.
       const w = c.wonderCost(side); if (p.great && p.wonder > 0 && !c.done(at) && KINDS.every((q) => S.goods[q] >= w)) acts.push({ short: "Wonder", text: `Wonder, part ${p.wonder + 1}`, icon: "star", order: { k: "raise", planet: at, what: p.great } });
     }
-    if (eco && !own && !can && !p.dark && !p.shield && !(p.owner >= 0 && war.sides[p.owner].safe)) { const cost = c.gateCost(side); acts.push({ short: "Gate", text: "Open a gate", icon: "planet", order: { k: "gate", planet: at }, cost: [cost, "energy"], off: S.goods.energy < cost }); }
+    if (eco && !own && !can && !c.cradled(at) && !p.dark && !p.shield && !(p.owner >= 0 && war.sides[p.owner].safe)) { const cost = c.gateCost(side); acts.push({ short: "Gate", text: "Open a gate", icon: "planet", order: { k: "gate", planet: at }, cost: [cost, "energy"], off: S.goods.energy < cost }); }
   }
   // Your turn is over. One button takes it back.
   if (o.choosing && seen.go.includes(me)) acts.splice(0, acts.length, { text: "Change my mind", icon: "deal", order: { k: "go" } });

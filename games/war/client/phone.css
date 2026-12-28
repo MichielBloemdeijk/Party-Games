@@ -1,7 +1,7 @@
 /* On top of every other style of the war: what has to make room on a small screen. */
 /* The buttons to fly stand above the notifications, never on them. */
 #tasks { top: calc(var(--bar) + 98px); } body:has(#card.planet-card:not([hidden])) #tasks { top: calc(var(--bar) + 12px); } #top .few, .offers .fold { display: none; } .offers { display: grid; gap: 8px; } body:has(#card.report:not([hidden])) #pilot { display: none !important; }
-@media (max-height: 520px) { #tasks { top: calc(var(--bar) + 76px); } #top:not(.collapse, .urgent) { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 26px 3px; max-width: 44vw; white-space: nowrap; left: auto; right: calc(92px + env(safe-area-inset-right)); translate: none; transform: none; } #top b.count { line-height: 1; } }
+@media (max-height: 520px) { #tasks { top: calc(var(--bar) + 76px); } #top:not(.collapse, .urgent) { display: flex; align-items: center; gap: 9px; height: 40px; padding: 0 26px 3px; max-width: 44vw; white-space: nowrap; left: auto; right: calc(92px + env(safe-area-inset-right)); translate: none; } #top b.count { line-height: 1; } }
 @media (max-width: 720px) and (min-height: 521px) { #top:not(.collapse, .urgent) { display: flex; flex-wrap: nowrap; justify-content: center; gap: 11px; width: max-content; min-width: 60vw; min-height: 38px; padding: 1px 26px 5px; white-space: nowrap; } #top b { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; } #sides { top: calc(var(--bar) + 46px); } #pilot { top: calc(var(--bar) + 88px); } #hud .rules-button { left: 134px; top: calc(var(--bar) + 88px); } .stay { top: calc(var(--bar) + 154px); } #tasks { top: calc(var(--bar) + 152px); } /* Yourself first: the row is longer than the screen. */ #sides .empire.me { order: -1; } }
 @media (max-height: 520px), (max-width: 720px) {
   #top:not(.collapse, .urgent) > span, #top .all { display: none; } #top:not(.collapse, .urgent):not(:has(.length)) > span { display: inline; overflow: hidden; text-overflow: ellipsis; } #top .few { display: inline; font-size: 12.5px; } #top .length { margin: 0; }
@@ -13,3 +13,19 @@
   #card .chosen { min-height: 30px; font-size: 14px; }
 }
 @media (max-height: 520px) { #opening h1 { top: auto; bottom: 4px; } } /* Not under the hand. */
+
+/* The next step already opens plans, unless the player skipped it. */
+#card .chosen.compare { justify-content: flex-start; padding-inline: 12px; }
+#card .chosen.compare small { margin-left: auto; font-size: 13px; text-decoration: underline; }
+#hud:has(#turn .plan-step) #card .my-plan.ask { display: none !important; }
+
+/* A single row leaves room for the map when the planet card is open. */
+@media (max-width: 720px) and (min-height: 521px) {
+  #turn:has(.skip) { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 5px; }
+  #turn:has(.skip) .step { width: auto; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 7px; text-align: center; }
+  #turn:has(.skip) .step b { font-size: 16px; white-space: normal; }
+  #turn:has(.skip) .step .ico { width: 22px; height: 22px; }
+  #turn:has(.skip) .step small { display: none; }
+  #turn .skip { padding: 6px 9px; font-size: 13px; }
+  #turn .step.done + .skip { max-width: 42vw; }
+}

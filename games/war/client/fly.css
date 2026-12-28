@@ -26,9 +26,9 @@ body.helm .mark:not(.flyer) { opacity: .9; } body.helm .mark .res { display: non
 #pilot button.helm { background: radial-gradient(circle at 35% 25%, #ffd76a, #f0892c 70%); color: #2a1503; border-color: #fff3; box-shadow: 0 5px 0 #8a3c0c, 0 10px 22px #0009, inset 0 2px 0 #ffffff80; }
 #pilot button:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a0e2a, inset 0 2px 0 #ffffff33; }
 #pilot .ico { width: 28px; height: 28px; }
-.going { position: fixed; z-index: 6; left: 50%; bottom: 14%; margin: 0; translate: -50% 0; padding: 10px 22px; border-radius: 30px; background: #0b0f26d9; font: 750 22px/1.1 var(--title); color: #fff; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
+body > .going { position: fixed; z-index: 6; left: 50%; bottom: 14%; margin: 0; translate: -50% 0; padding: 10px 22px; border-radius: 30px; background: #0b0f26d9; font: 750 22px/1.1 var(--title); color: #fff; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
 .stay { position: fixed; z-index: 6; left: 50%; translate: -50% 0; top: calc(var(--bar) + 22px); white-space: nowrap; border-radius: 22px; padding: 8px 16px; min-height: 44px; background: #0b0f26e6; border: 1px solid #ffffff33; font-weight: 700; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
-.going[hidden], .stay[hidden] { display: none; }
+body > .going[hidden], .stay[hidden] { display: none; }
 body.playing .stay, body.in-menu #pilot { display: none; }
 
 /* On a small screen the rules of this chapter are one button, so that the map has the room. */
@@ -185,3 +185,12 @@ body.opening #hud, body.opening #labels, body.opening #pilot { opacity: 0; }
 /* On a phone the round buttons step aside for a card, and a long line of news keeps off the names below it. */
 @media (max-height: 520px) and (min-width: 560px) { body:not(.helm):has(#card:not([hidden]) :is(header, .places)) #pilot { left: 250px; } }
 @media (max-width: 540px) { #top b { font-size: 16px; text-wrap: balance; } }
+
+/* End turn sits above Boost on an upright phone. Keep its neighbours clear. */
+@media (max-width: 560px) {
+  #helm:has(.helm-turn:not([hidden])) .helm-dust { bottom: max(142px, calc(env(safe-area-inset-bottom) + 124px)); right: 140px; }
+}
+@media (min-width: 561px) and (max-width: 950px) {
+  #helm:has(.helm-turn:not([hidden])) .helm-hint { left: 12px; translate: none; width: calc(100% - 340px); padding: 8px; }
+  #helm:has(.helm-card:not([hidden])) .helm-hint { display: none; }
+}

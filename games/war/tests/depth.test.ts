@@ -216,3 +216,27 @@ describe("the first turns and the result", () => {
     const t = c.state.tally!; expect(t.chapter).toBe(1); t.sides.forEach((x, i) => { expect(x.before + x.gain).toBe(c.state.sides[i].stars); expect(Math.round(x.from.reduce((a, [, n]) => a + n, 0) * t.per)).toBe(x.gain); });
   });
 });
+
+test("the bell fixes the double vote and the leader even if the round changes both", () => {
+  const c = start(), s = c.state;
+  s.motion = "medal";
+  s.sides.forEach((x, i) => { x.stars = [0, 0.4, 0.2, 0.3][i]; });
+  c.vote(0, true); c.vote(1, false);
+  c.setPlan(0, "feud", 1);
+  s.choices = { ...home }; c.bell();
+  expect(c.votes()).toEqual([2, 1]);
+  const resumed = new Campaign(rngFrom(3), JSON.parse(JSON.stringify(s)));
+  resumed.settle({ ann: 1, bob: 2, cat: 3, dan: 4 }, 0.5);
+  expect(resumed.state.news).toContainEqual({ k: "council", motion: "medal", yes: true, side: 0 });
+  expect(resumed.state.news).toContainEqual({ k: "plan", side: 0, foe: 1, plan: "feud", ok: true, n: s.rules.plans.feudLeader });
+  expect(resumed.state.doubleVote).toBeUndefined();
+});
+
+test("a grudge cannot take goods from somebody who missed the game", () => {
+  const c = start();
+  c.setPlan(0, "feud", 1);
+  c.setAway(1, true);
+  const before = total(c, 1);
+  turn(c, { ann: 0, cat: 2, dan: 3 });
+  expect(total(c, 1)).toBe(before);
+});
