@@ -119,6 +119,8 @@ export class HomesView {
     const p = this.home && [...this.home.pieces.values()].find((q) => q.what === "campfire");
     return p ? new THREE.Vector3(p.x, p.z, p.y).multiplyScalar(0.001 * (1 + 0.9 / 10)) : null;
   }
+  /** All other planets, and how large they are. */
+  balls(state: ShipState, add: (o: THREE.Object3D, r: number) => void): void { for (const [k, v] of this.far) { const h = state.homes.get(k); if (h) add(v.obj, placeOf(k, h).r); } }
   /** Above somebody's planet, for its name. */
   above(id: string): THREE.Vector3 | null { const o = this.far.get(id)?.obj; return o ? new THREE.Vector3(0, 15, 0).add(o.position) : null; }
   event(f: Extract<Fx, { k: "home" }>, on: number): void {

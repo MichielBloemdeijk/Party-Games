@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { WIND } from "./nature.ts";
 import { software } from "../../../core/client/device.ts";
 import { Planet, planetTime, type World } from "../../../core/client/planet.ts";
 import { Space } from "../../../core/client/space.ts";
@@ -45,7 +46,9 @@ export class Sky {
     scene.background = this.space.background; scene.backgroundRotation.y = turn; scene.backgroundIntensity = 1.15;
     this.obj.position.copy(camera.position); this.obj.rotation.y = turn;
     this.space.update(dt, camera, innerHeight * this.renderer.getPixelRatio());
-    for (const p of this.planets) (p.mat.uniforms.sun.value as THREE.Vector3).copy(SUN).applyAxisAngle(UP, turn);
+    // By day only the planet itself is seen, like a moon, not the light around it.
+    const day = WIND.inside.value > 0;
+    for (const p of this.planets) { p.obj.children[1].visible = !day; (p.mat.uniforms.sun.value as THREE.Vector3).copy(SUN).applyAxisAngle(UP, turn); }
   }
 }
 

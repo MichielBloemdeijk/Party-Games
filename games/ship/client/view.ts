@@ -21,7 +21,7 @@ import { Doll } from "./doll.ts";
 import { FloorShade, type Shade } from "./floor.ts";
 import { calls, war } from "./war.ts";
 import { GloveView, stars } from "./glove.ts";
-import { FIRE, cyl, free, fuse, group, mesh, random, ring, seal, shadows } from "./kit.ts";
+import { FIRE, cyl, dot, free, fuse, group, mesh, random, ring, seal, shadows } from "./kit.ts";
 import { packs } from "./models.ts";
 import { thingKey, thingView } from "./pieces.ts";
 import { HomesView } from "./home.ts";
@@ -40,6 +40,7 @@ interface Loose { far: FarShip; rope: THREE.Group; line: THREE.Mesh; spin: numbe
 interface Actor { body: ModernBody; obj: THREE.Group; key: string; x: number; y: number; z: number; held: THREE.Object3D | null; kind: string; color: string; stars: THREE.Group | null; dizzy: number }
 const PIANO = [262, 294, 330, 349, 392, 440, 494, 523];
 
+const BALL = new THREE.Vector3();
 /** Draws the ships. It only reads the game and never changes it. Your own ship is always in the middle, and space turns around it. */
 export class ShipView {
   readonly renderer: THREE.WebGLRenderer;
@@ -127,7 +128,7 @@ export class ShipView {
     const r = random(9), g = new THREE.BufferGeometry(), p = new Float32Array(260 * 3);
     for (let i = 0; i < 260; i++) p.set([r() * 60, r() * 26 - 11, r() * 60], i * 3);
     g.setAttribute("position", new THREE.BufferAttribute(p, 3));
-    this.dust = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.09, color: "#dfe6ff", transparent: true, opacity: 0.7, depthWrite: false }));
+    this.dust = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.09, color: "#dfe6ff", transparent: true, opacity: 0.7, depthWrite: false, map: dot() }));
     this.dust.frustumCulled = false;
     const tg = new THREE.BufferGeometry(); tg.setAttribute("position", new THREE.BufferAttribute(new Float32Array(260 * 6), 3)); tg.setAttribute("color", new THREE.BufferAttribute(Float32Array.from({ length: 260 * 6 }, (_, i) => (i % 6 < 3 ? 1 : 0)), 3));
     this.trails = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: "#bcd4ff", vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); this.trails.frustumCulled = false;
@@ -220,7 +221,7 @@ export class ShipView {
     for (const p of state.players.values()) if (p.alive && p.ship === id && p.seat && !p.on && isSeat(ship.pieces.get(String(p.seat))?.what ?? "")) this.near.lifted.add(String(p.seat));
     put(this.near.obj, own.x, own.y, 0, own.a); if (!this.flies) this.chase.stop(); this.near.obj.rotation.z = this.near.obj.rotation.x = 0; if (this.flies) { this.near.obj.rotation.z = this.chase.lean; this.near.obj.rotation.x = -Math.min(0.09, this.chase.speed * 0.006); this.near.obj.position.y += Math.sin(this.time * 1.1) * 0.12; } this.near.outside = !!this.orbit || !!place;
     this.near.title = state.players.get(id)?.name || state.names.get(id) || "";
-    this.near.update(ship, id, this.colorOfShip(state, id, ship), { t: this.time, engines: ship.burn, note: (hz, time, type, to) => note(hz, time, type, to), last: () => this.last(state) }, this.orbit || place ? null : this.eye, (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), dt, this.pluses && !place, this.pluses || !!this.orbit);
+    this.near.update(ship, id, this.colorOfShip(state, id, ship), { t: this.time, engines: ship.burn, note: (hz, time, type, to) => note(hz, time, type, to), last: () => this.last(state) }, this.orbit || place ? null : this.eye, this.spray, dt, this.pluses && !place, this.pluses || !!this.orbit);
 
     if (!this.places.length || this.modern !== packs()) { for (const p of this.places) free(p.obj); this.modern = packs(); this.places = PLACES.map((_, i) => placeView(i)); this.scene.add(...this.places.map((p) => p.obj)); }
     this.places.forEach((p, i) => {
@@ -230,7 +231,8 @@ export class ShipView {
     this.suds.update(state, this.time, (k) => (k === id && this.near.obj.visible ? this.near.obj : this.far.get(k)?.obj), this.scene);
     if (place?.solids.some((s) => s.hot)) this.scorch(state, on, place.solids, me);
     this.near.names = state.names;
-    let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, x: ax, y: ay, eye: this.eye, put, spray: (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), last: () => this.last(state) });
+    let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, x: ax, y: ay, eye: this.eye, put, spray: this.spray, last: () => this.last(state) });
+    this.skies(state);
     for (const [k, f] of this.far) if (!state.ships.has(k) || (k === id && !(place && !this.orbit))) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
     for (const [k, s] of state.ships) {
       // From a planet your own ship is just one of the ships up there.
@@ -377,7 +379,7 @@ export class ShipView {
     const p = this.dust.geometry.attributes.position, base = (this.dust.userData.at ??= Float32Array.from(p.array as Float32Array)) as Float32Array, c = Math.cos(a), s = Math.sin(a), wrap = (v: number) => ((v % 60) + 60) % 60 - 30;
     for (let i = 0; i < p.count; i++) { const x = wrap(base[i * 3] - ship.x), y = wrap(base[i * 3 + 2] - ship.y), h = base[i * 3 + 1], near = Math.hypot(x, y) < 9 && h > -2 && h < 6; p.setXYZ(i, x * c - y * s, near ? -40 : h, x * s + y * c); }
     p.needsUpdate = true;
-    this.dust.visible = !this.orbit || fast || this.flies;
+    this.dust.visible = !this.atHome && (!this.orbit || fast || this.flies);
     // Fast enough, and every speck draws a line behind it.
     const v = this.flies ? this.chase.speed : 0, tail = Math.min(5, v * 0.16), m = this.trails.material as THREE.LineBasicMaterial; m.opacity = Math.max(0, Math.min(0.75, (v - 3) * 0.08)); this.trails.visible = m.opacity > 0.01;
     if (this.trails.visible) { const q = this.trails.geometry.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); q.setXYZ(i * 2, x, y, z); q.setXYZ(i * 2 + 1, x, y, z - tail); } q.needsUpdate = true; }
@@ -399,6 +401,16 @@ export class ShipView {
     this.party.intensity = on ? 9 : fire ? 13 + Math.sin(this.time * 11) * 2 + Math.sin(this.time * 27) * 1.5 : 0;
     if (fire) { this.party.position.copy(fire); this.party.color.set("#ff9a45"); }
     if (on) { this.party.position.set(r!.x * C, 1.9, r!.y * C); this.party.color.set(["#ff5fa2", "#ffd166", "#4cc9f0", "#80ed99", "#c77dff"][Math.floor(this.time * 2.2) % 5]); }
+  }
+
+  /** Bits of paper, glowing sparks or smoke, out of anything in a ship or on a planet. */
+  private spray = (p: THREE.Vector3, n: number, c: string, how: { speed?: number; fire?: boolean; smoke?: boolean }): void => { if (how.fire) this.fx.sparks(p.x, p.y, p.z, n, c, how); else if (how.smoke) this.fx.smoke(p.x, p.y, p.z, n, c, how); else this.fx.burst(p.x, p.y, p.z, n, c, how); };
+  /** Tells the air around you which planets hang in it. */
+  private skies(state: ShipState): void {
+    WIND.inside.value = this.atHome ? 1 : 0; if (!this.atHome) return;
+    const list = WIND.balls.value, eye = this.camera.position; let n = 0;
+    const add = (o: THREE.Object3D, r: number) => { if (!o.visible) return; o.getWorldPosition(BALL); const k = r / BALL.distanceTo(eye); if (k < 0.03) return; let i = n; if (n < 8) n++; else { let low = k; i = -1; for (let q = 0; q < 8; q++) { const v = list[q], s = v.w / Math.hypot(v.x - eye.x, v.y - eye.y, v.z - eye.z); if (s < low) { low = s; i = q; } } } if (i >= 0) list[i].set(BALL.x, BALL.y, BALL.z, r); };
+    this.places.forEach((p, i) => add(p.obj, PLACES[i].r)); this.homes.balls(state, add); if (n < 8) list[n].w = 0;
   }
 
   private readonly floor = new FloorShade();

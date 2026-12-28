@@ -522,6 +522,8 @@ export function halos(list: readonly { at: [number, number, number]; size: numbe
   o.onBeforeRender = (r) => { const t = r.getRenderTarget(); m.uniforms.high.value = t ? t.height : r.getDrawingBufferSize(size).y; };
   return o;
 }
+/** A soft round dot, for points. */
+export function dot(): THREE.Texture { const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = c.height = 32; const q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, "#fff"); q.addColorStop(0.35, "#ffffffd0"); q.addColorStop(1, "#fff0"); g.fillStyle = q; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); }
 /** Smoke leaves holes in the alpha of the canvas, and the page behind it would shine through. This closes them, after drawing. */
 export function seal(r: THREE.WebGLRenderer): void {
   const gl = r.getContext(); r.setRenderTarget(null);

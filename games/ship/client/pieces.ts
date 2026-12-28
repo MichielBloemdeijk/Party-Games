@@ -20,7 +20,7 @@ export interface Around {
   /** Your eyes, as seen from the piece, or null when you are somewhere else. */
   me(): V3 | null;
   /** Bits that fly around, from a place on the piece. */
-  spray(at: [number, number, number], n: number, color: string, how?: { speed?: number; size?: number; life?: number; up?: number; gravity?: number }): void;
+  spray(at: [number, number, number], n: number, color: string, how?: { speed?: number; size?: number; life?: number; up?: number; gravity?: number; alpha?: number; glow?: number; fire?: boolean; smoke?: boolean }): void;
   note(hz: number, time?: number, type?: OscillatorType, to?: number): void;
   engines: boolean;
   /** Who came last, for the cake. */

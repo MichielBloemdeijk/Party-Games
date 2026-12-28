@@ -5,8 +5,9 @@ import { BASE, CUPBASE, statueOf } from "../../../core/client/prizes.ts";
 import { software } from "../../../core/client/device.ts";
 import { heightOf, type PlaceDef } from "../places.ts";
 import { anywhere, fluff, ground, leaves, meadow, plume, skirt, water } from "./nature.ts";
+import { ART } from "../art.ts";
 import { COLS, ROWS, cellOf } from "./art.ts";
-import { ball, box, clear, cone, cyl, flame, free, fuse, glow, group, mat, mesh, ring, rock, sign } from "./kit.ts";
+import { ball, box, clear, cone, cyl, fab, flame, free, fuse, glow, group, halos, mat, mesh, ring, rock, sign } from "./kit.ts";
 import { prize, toy } from "./models.ts";
 import type { Around, Live } from "./pieces.ts";
 import { stickerInk } from "./stickers.ts";
@@ -28,6 +29,24 @@ const gold = () => mat(GOLD, { metalness: 0.7, roughness: 0.25 });
 const fused = (...o: THREE.Object3D[]): THREE.Group => { const g = group(...o); fuse(g); return g; };
 /** How far the ground of a planet drops at this distance from where a piece stands. */
 const drop = (r: number) => Math.sqrt(100 - r * r) - 10;
+/** Embers that rise from a fire, sway, and go out. */
+function embers(): THREE.Points {
+  const n = 18, g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute("seed", new THREE.BufferAttribute(Float32Array.from({ length: n }, (_, i) => i), 1)); g.userData.keep = true;
+  const o = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: { value: 0 } },
+    vertexShader: "attribute float seed; uniform float t; varying float k; void main() { float a = fract(sin(seed * 12.99) * 437.5), b = fract(a * 57.3), v = fract(t * (.22 + a * .2) + b); k = min(1., v * 8.) * pow(1. - v, 1.4) * (.7 + .3 * sin(t * 19. + seed)); vec3 p = vec3(sin(t * (1. + a) + seed) * (.1 + v * .32) + (b - .5) * .3, .5 + v * (2. + b), cos(t * (1.2 - b * .4) + seed * 2.) * (.1 + v * .3) + (a - .5) * .3); vec4 q = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * q; gl_PointSize = clamp(52. * (.6 + a) / -q.z, 2., 40.); }",
+    fragmentShader: "varying float k; void main() { float d = length(gl_PointCoord - .5) * 2.; if (d > 1.) discard; gl_FragColor = vec4(mix(vec3(1., .22, .02), vec3(1., .72, .25), smoothstep(.5, .0, d)) * k * (pow(1. - d, 2.) * .8 + smoothstep(.42, .2, d)), 1.); }" }));
+  o.frustumCulled = false; o.raycast = () => {}; o.renderOrder = 3; return o;
+}
+/** Light that a lamp throws on the ground around it. It follows the round ground. */
+function pool(r: number, color: string, strong: number): THREE.Object3D {
+  if (software) return group();
+  const g = new THREE.RingGeometry(0.02, r, 28, 7).rotateX(-Math.PI / 2), p = g.attributes.position, a = new Float32Array(p.count * 3), c = new THREE.Color(color);
+  for (let i = 0; i < p.count; i++) { const l = Math.hypot(p.getX(i), p.getZ(i)), k = Math.max(0, 1 - l / r) ** 1.7 * strong; p.setY(i, drop(l) + 0.09); a.set([c.r * k, c.g * k, c.b * k], i * 3); }
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3)); g.userData.keep = true;
+  const o = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -3 })); o.raycast = () => {}; o.renderOrder = 1; return o;
+}
+/** What a flag shows until somebody chose a sticker for it. */
+const FLAGS = ["Toy rocket", "Star", "Heart", "Rubber duck", "Crown", "Happy sun", "Sheep", "Ringed planet", "Mushroom", "Lightning"].map((n) => ART.indexOf(n));
 /** Is somebody close enough to read this? */
 const near = (a: Around, far: number): boolean => { const me = a.me(); return !!me && me.lengthSq() < far * far; };
 
@@ -57,19 +76,21 @@ const board = (w: number, h: number, text: string[], at: V3, turn = 0, ink?: str
 
 /** A cloth in the wind, with a sticker on both sides of it. */
 function cloth(live: THREE.Group, w: number, h: number, at: V3, color: string): { m: THREE.Mesh; wave(t: number): void; art(n: number): void } {
-  const geo = () => new THREE.PlaneGeometry(w, h, 9, 1).translate(w / 2, 0, 0), g = geo(), m = mesh(g, mat(color, { side: THREE.DoubleSide }), at), marks: THREE.Mesh[] = [];
+  const geo = () => new THREE.PlaneGeometry(w, h, 9, 1).translate(w / 2, 0, 0), g = geo(), m = mesh(g, fab(color, "cloth", { side: THREE.DoubleSide }), at), marks: THREE.Mesh[] = [];
   live.add(m);
   let shown = 0;
   const bend = (p: THREE.BufferAttribute, x0: number, k: number, t: number, off: number) => { for (let i = 0; i < p.count; i++) { const x = x0 + p.getX(i); p.setZ(i, (Math.sin(x * 4.2 - t * 5) * 0.13 * Math.min(1, x * 1.4)) * k + off); } p.needsUpdate = true; };
   return {
     m,
-    wave: (t) => { bend(g.attributes.position as THREE.BufferAttribute, 0, 1, t, 0); marks.forEach((q, i) => bend(q.geometry.attributes.position as THREE.BufferAttribute, 0, 1, t, i ? -0.012 : 0.012)); },
+    wave: (t) => { bend(g.attributes.position as THREE.BufferAttribute, 0, 1, t, 0); marks.forEach((q) => bend(q.geometry.attributes.position as THREE.BufferAttribute, 0, 1, t, q.userData.off)); },
     art: (n) => {
       if (n === shown) return;
       shown = n;
       for (const q of marks.splice(0)) { q.removeFromParent(); q.geometry.dispose(); }
       if (!n) return;
-      const s = h * 0.82, cx = cellOf(n) % COLS, cy = Math.floor(cellOf(n) / COLS);
+      const s = h * 0.74, cx = cellOf(n) % COLS, cy = Math.floor(cellOf(n) / COLS);
+      // A round white patch under it, so it can be read on every colour.
+      for (const back of [0, 1]) { const o = mesh(new THREE.CircleGeometry(h * 0.44, 28).translate(w / 2, 0, 0), fab("#fff8ea", "cloth", { side: THREE.DoubleSide }), at); o.renderOrder = 0; o.userData.off = back ? -0.012 : 0.012; marks.push(o); live.add(o); }
       for (const back of [false, true]) {
         const q = new THREE.PlaneGeometry(s, s, 6, 1), uv = q.attributes.uv as THREE.BufferAttribute;
         for (let i = 0; i < uv.count; i++) uv.setXY(i, (cx + (back ? 1 - uv.getX(i) : uv.getX(i))) / COLS, 1 - (cy + 1 - uv.getY(i)) / ROWS);
@@ -77,7 +98,7 @@ function cloth(live: THREE.Group, w: number, h: number, at: V3, color: string): 
         if (back) { const ix = q.index!; for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, a); } }
         const o = new THREE.Mesh(q, stickerInk());
         o.position.set(...at); o.renderOrder = 1;
-        marks.push(o); live.add(o);
+        o.userData.off = back ? -0.024 : 0.024; marks.push(o); live.add(o);
       }
     },
   };
@@ -162,18 +183,19 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
     for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5; still.add(mesh(cyl(0.06, 0.07, 0.85, 6), i % 2 ? BARK : "#8a5a35", [Math.cos(a) * 0.17, 0.28, Math.sin(a) * 0.17], [Math.sin(a) * -0.75, 0, Math.cos(a) * 0.75])); }
     still.add(mesh(cyl(0.45, 0.5, 0.04, 12), "#4a3b38", [0, 0.03, 0]), mesh(ball(0.2, 7), glow("#ff7a1a", 1.2), [0, 0.1, 0], [0, 0, 0], [1.4, 0.5, 1.4]));
     const fires = [0, 1, 2].map((i) => { const f = flame(), g = group(f); f.rotation.x = Math.PI / 2; f.scale.setScalar(0.8 - i * 0.12); g.position.set(Math.cos(i * 2.1) * 0.12, 0.12, Math.sin(i * 2.1) * 0.12); live.add(g); return g; });
-    let up = 0, wait = 0;
+    const glows = software ? null : embers(); if (glows) live.add(glows);
+    let up = 0;
     return { tick: (dt, a) => {
       up = Math.max(0, up - dt * 0.35);
       fires.forEach((f, i) => { const k = 0.72 + Math.sin(a.t * (9 + i * 2.3) + i * 2) * 0.13 + Math.sin(a.t * 23 + i) * 0.06 + up * 0.8; f.scale.set(0.95 + up * 0.35, k, 0.95 + up * 0.35); f.rotation.y = a.t * (i - 1); });
-      if (!software && (wait -= dt) < 0 && near(a, 9)) { wait = 0.5; a.spray([0, 0.7, 0], 2, "#ffb347", { speed: 0.5, up: 1.6, size: 0.05, life: 1.6, gravity: -0.5 }); }
+      if (glows) (glows.material as THREE.ShaderMaterial).uniforms.t.value = a.t;
     }, react: (n, v, a) => {
       if (n === 0) { a.note(240, 0.18, "triangle", 170); return; }
       // The more people sing, the bigger the fire and the fuller the choir.
       up = Math.min(1, 0.3 + v * 0.25);
       const base = [262, 294, 330, 392, 440][Math.floor(a.t * 1.7) % 5];
       for (let i = 0; i < Math.min(4, v); i++) for (const [k, at] of [[1, 0], [1.25, 260], [1.5, 520], [1.25, 780]]) setTimeout(() => a.note(base * k * [1, 1.26, 1.5, 2][i], 0.42, i % 2 ? "triangle" : "sine", base * k * [1, 1.26, 1.5, 2][i] * 1.02), at);
-      a.spray([0, 0.8, 0], 8 + v * 8, "#ffd166", { speed: 1.4, up: 3, size: 0.07, life: 1.3, gravity: 0 });
+      a.spray([0, 0.8, 0], 8 + v * 8, "#ffc04f", { fire: true, glow: 1.2, speed: 1.4, up: 3, size: 0.07, life: 1.3, gravity: 0 });
     } };
   },
   gardenbench: ({ still, c }) => { still.add(...[-0.17, 0.02, 0.21].map((z) => mesh(box(1.5, 0.06, 0.16, 0.02), c, [0, 0.45, z])), ...[0.68, 0.88].map((y) => mesh(box(1.5, 0.15, 0.05, 0.02), c, [0, y, -0.28 - (y - 0.68) * 0.25], [-0.2, 0, 0])), ...[-0.62, 0.62].flatMap((x) => [mesh(box(0.07, 0.46, 0.07, 0.01), "#3a4260", [x, 0.2, 0.18]), mesh(box(0.07, 0.95, 0.07, 0.01), "#3a4260", [x, 0.45, -0.24], [-0.1, 0, 0])])); },
@@ -183,7 +205,7 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
     let up = 1, now = "";
     return { tick: (dt, a) => {
       const h = a.home, key = h ? `${h.flagBy},${h.flagColor},${h.flagArt},${h.color}` : "";
-      if (h && key !== now) { if (now) up = 0; now = key; f.m.material = (f.m.material as THREE.MeshStandardMaterial); (f.m.material as THREE.MeshStandardMaterial).color.copy(tint.set(COLORS[(h.flagBy ? h.flagColor : h.color) % COLORS.length])); f.art(h.flagArt); }
+      if (h && key !== now) { if (now) up = 0; now = key; f.m.material = (f.m.material as THREE.MeshStandardMaterial); (f.m.material as THREE.MeshStandardMaterial).color.copy(tint.set(COLORS[(h.flagBy ? h.flagColor : h.color) % COLORS.length])); f.art(h.flagArt || FLAGS[h.seed % FLAGS.length]); }
       up = Math.min(1, up + dt * 0.45);
       for (const o of live.children) o.position.y = 1.5 + (4.9 - 1.5) * (1 - (1 - up) ** 2);
       f.wave(a.t);
@@ -204,10 +226,17 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
       ...Array.from({ length: 6 }, (_, i) => { const a = i * 1.047 + 0.52; return mesh(cyl(0.05, 0.06, 1.95, 7), BARK, [Math.sin(a) * 1.16, 0.85, Math.cos(a) * 1.16]); }), mesh(ring(1.17, 0.035, 40), BARK, [0, 1.62, 0], [Math.PI / 2, 0, 0]), mesh(box(0.34, 0.8, 0.34, 0.03), "#b5564a", [0.72, 2.75, -0.35]),
       mesh(box(0.68, 1.4, 0.1, 0.03), WOOD, [0, 0.68, 1.14]), mesh(ball(0.05, 7), gold(), [0.22, 0.72, 1.2]), mesh(box(0.84, 0.1, 0.4, 0.03), c, [0, 1.52, 1.24], [0.25, 0, 0]), mesh(box(0.8, 0.09, 0.45, 0.02), STONE, [0, 0.03, 1.35]));
     for (const a of [1.35, -1.35, Math.PI]) { const w = group(mesh(box(0.56, 0.56, 0.08, 0.02), "#ffffff"), mesh(box(0.44, 0.44, 0.1, 0.01), glow("#ffdf8a", 1.15)), mesh(box(0.04, 0.46, 0.12, 0.01), "#ffffff"), mesh(box(0.46, 0.04, 0.12, 0.01), "#ffffff")); w.position.set(Math.sin(a) * 1.13, 1.2, Math.cos(a) * 1.13); w.rotation.y = a; still.add(w); }
-    const puffs = [0, 1, 2].map((i) => { const m = mesh(rock(0.2, 1), clear("#ffffff", 0.5), [0.72, 3.2, -0.35]); m.userData.i = i; live.add(m); return m; });
-    return { tick: (_dt, a) => puffs.forEach((m, i) => { const k = (a.t * 0.22 + i / 3) % 1; m.position.set(0.72 + Math.sin(a.t + i) * 0.1 + k * 0.5, 3.2 + k * 1.7, -0.35); m.scale.setScalar(0.5 + k * 1.3); (m.material as THREE.MeshBasicMaterial).opacity = 0.5 * (1 - k); }), react: (_n, _v, a) => { a.note(988, 0.35, "sine"); setTimeout(() => a.note(784, 0.6, "sine"), 260); } };
+    let wait = 0;
+    return { tick: (dt, a) => { if (!software && (wait -= dt) < 0 && near(a, 22)) { wait = 0.32; a.spray([0.72, 3.2, -0.35], 1, "#f4f0ea", { smoke: true, speed: 0.15, up: 0.9, size: 0.42, life: 2.4, gravity: -0.35, alpha: 0.6 }); } }, react: (_n, _v, a) => { a.note(988, 0.35, "sine"); setTimeout(() => a.note(784, 0.6, "sine"), 260); } };
   },
-  lantern: ({ still, c }) => { still.add(mesh(cyl(0.13, 0.17, 0.12, 8), "#3a4260", [0, 0.05, 0]), mesh(cyl(0.035, 0.045, 1.6, 7), "#3a4260", [0, 0.85, 0]), mesh(cyl(0.16, 0.12, 0.3, 6), glow("#ffe2a0", 1.3), [0, 1.78, 0]), mesh(cone(0.23, 0.2, 6), c, [0, 2.02, 0]), mesh(cyl(0.14, 0.14, 0.05, 6), "#3a4260", [0, 1.62, 0])); },
+  lantern: ({ still, live, c }) => {
+    const iron = fab("#39415c", "metal", { roughness: 0.55 }), roof = fab(c, "painted"), T = 26;
+    still.add(mesh(cyl(0.12, 0.2, 0.16, T), iron, [0, 0.06, 0]), mesh(ring(0.14, 0.03, T), iron, [0, 0.16, 0], [Math.PI / 2, 0, 0]), mesh(cyl(0.036, 0.055, 1.5, 14), iron, [0, 0.85, 0]), mesh(ball(0.075, 14), iron, [0, 1.02, 0]), mesh(cyl(0.15, 0.06, 0.12, T), iron, [0, 1.6, 0]), mesh(ball(0.215, 22), glow("#ffdf9a", 1.35), [0, 1.83, 0]));
+    // Four thin bars hold the globe, and a round hat lies on it.
+    for (let i = 0; i < 4; i++) { const b = mesh(new THREE.TorusGeometry(0.226, 0.012, 5, 16, Math.PI), iron, [0, 1.83, 0], [0, i * 1.571, 0]); b.rotation.order = "YXZ"; b.rotation.z = -Math.PI / 2; still.add(b); }
+    still.add(mesh(new THREE.LatheGeometry([[0.0, 0.24], [0.06, 0.2], [0.1, 0.12], [0.24, 0.04], [0.3, 0], [0.29, -0.02], [0, -0.01]].map(([a, b]) => new THREE.Vector2(a, b)), T), roof, [0, 2.0, 0]), mesh(ball(0.045, 12), gold(), [0, 2.27, 0]));
+    live.add(halos([{ at: [0, 1.83, 0], size: 1.5, color: "#ffc56e" }], 0.7), pool(1.9, "#ffb64f", 0.13));
+  },
   nose: ({ still, live, c }) => {
     const n = fused(mesh(ball(0.62, 14), c, [0, 0.42, 0.12], [0, 0, 0], [1, 0.95, 1.05]), mesh(ball(0.34, 10), mat(shade(c, 0.94)), [0.5, 0.22, 0.1]), mesh(ball(0.34, 10), mat(shade(c, 0.94)), [-0.5, 0.22, 0.1]), mesh(cyl(0.2, 0.34, 0.9, 10), c, [0, 0.95, -0.28], [-0.35, 0, 0]), mesh(ball(0.12, 8), mat(shade(c, 0.45)), [0.34, 0.12, 0.42]), mesh(ball(0.12, 8), mat(shade(c, 0.45)), [-0.34, 0.12, 0.42]));
     live.add(n);

@@ -8,7 +8,7 @@ import { rock } from "./kit.ts";
 
 const lite = matchMedia("(pointer: coarse)").matches, UP = new THREE.Vector3(0, 1, 0);
 /** What everything outside shares: the time for the wind, and where your feet are, so that the grass makes room for you. */
-export const WIND = { time: { value: 0 }, foot: { value: new THREE.Vector3(1e5, 0, 0) }, sun: { value: new THREE.Vector3(0.6, 0.7, 0.4) } };
+export const WIND = { time: { value: 0 }, foot: { value: new THREE.Vector3(1e5, 0, 0) }, sun: { value: new THREE.Vector3(0.6, 0.7, 0.4) }, /** You stand on a planet, 0 or 1. */ inside: { value: 0 }, /** The planets that hang in its sky: where, and how large. */ balls: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } };
 const NOISE = `float nh(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float nn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(nh(i), nh(i + vec3(1, 0, 0)), f.x), mix(nh(i + vec3(0, 1, 0)), nh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(nh(i + vec3(0, 0, 1)), nh(i + vec3(1, 0, 1)), f.x), mix(nh(i + vec3(0, 1, 1)), nh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 float nf(vec3 p) { return nn(p) * .55 + nn(p * 2.1 + 3.) * .29 + nn(p * 4.3 + 7.) * .16; }`;
@@ -216,14 +216,17 @@ export function air(r: number, tint: THREE.Color, seed: number, clouds: boolean)
   const g = new THREE.Group();
   if (software) return g;
   const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(r * 2.1, 5), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: { r: { value: r }, sun: WIND.sun, tint: { value: tint }, t: WIND.time },
+    transparent: true, depthWrite: false, side: THREE.BackSide, uniforms: { r: { value: r }, sun: WIND.sun, tint: { value: tint }, t: WIND.time, inside: WIND.inside, balls: WIND.balls },
     vertexShader: "varying vec3 w; varying vec3 mid; void main() { vec4 q = modelMatrix * vec4(position, 1.); w = q.xyz; mid = modelMatrix[3].xyz; gl_Position = projectionMatrix * viewMatrix * q; }",
-    fragmentShader: `uniform float r, t; uniform vec3 sun, tint; varying vec3 w, mid; ${NOISE} void main() {
+    fragmentShader: `uniform float r, t, inside; uniform vec4 balls[8]; uniform vec3 sun, tint; varying vec3 w, mid; ${NOISE} void main() {
       vec3 o = cameraPosition - mid, d = normalize(w - cameraPosition); float far = length(o), in_ = smoothstep(r * 2.05, r * 1.5, far), b = length(o - d * dot(o, d)), s = max(0., dot(d, sun));
       vec3 up = o / far; float e = dot(d, up), low = -sqrt(max(0., 1. - r * r / (far * far))), h = clamp((e - low) / (1. - low), 0., 1.);
       vec3 sky = mix(vec3(.7, .88, .97), vec3(.16, .42, .86), smoothstep(0., .5, h)); sky = mix(sky, vec3(.09, .17, .5), smoothstep(.4, 1., h)); sky = mix(sky, sky * (.6 + tint * .9), .3); sky = mix(sky, vec3(1., .82, .58), pow(s, 5.) * .6); sky += vec3(1., .9, .7) * (pow(s, 60.) * .5 + smoothstep(.9975, .9985, s) * 3.);
       float wisp = in_ <= 0. ? 0. : smoothstep(.5, .85, nf(d * vec3(3.2, 9., 3.2) + t * .012)) * smoothstep(.05, .4, h) * .38; sky = mix(sky, vec3(1.), wisp);
       float a = mix(.97, .5, smoothstep(.12, .95, h)) + pow(s, 40.) * .4 + wisp * .4;
+      // Other planets hang in this sky: solid, and a little blue because they are far.
+      if (in_ > 0.) for (int i = 0; i < 8; i++) { vec4 q = balls[i]; if (q.w <= 0.) break; vec3 c = q.xyz - cameraPosition; float l = length(c), k = q.w / l, off = acos(clamp(dot(d, c / l), -1., 1.)) / asin(min(k, .99)); a = mix(a, clamp(.3 + l * .0016, .3, .7), smoothstep(1.03, .985, off)); }
+      else if (inside > .5) discard;
       float edge = pow(clamp(1. - (b - r) / (r * .62), 0., 1.), 3.2) * .85; vec3 rim = mix(vec3(.45, .75, 1.), tint * 1.3, .25) * (.55 + .6 * dot(normalize(o - d * dot(o, d)), sun));
       gl_FragColor = vec4(mix(max(rim, 0.), sky, in_), clamp(mix(edge, a, in_), 0., 1.));
       #include <tonemapping_fragment>
