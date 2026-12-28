@@ -1,4 +1,6 @@
 #game { cursor: default; }
+/* The page of a round, over everything of this page. */
+#round { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 8; background: #141824; }
 #hud { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; justify-items: center; gap: 14px; padding: max(18px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
 #hud button { pointer-events: auto; }
 body:not(.party):not(.watch) #hud, body.in-menu #labels, body.in-menu #hud { visibility: hidden; }
@@ -21,10 +23,14 @@ body:not(.party):not(.watch) #hud, body.in-menu #labels, body.in-menu #hud { vis
 .option:hover:enabled { transform: translateY(-4px); }
 .picture { position: relative; height: clamp(74px, 17vh, 160px); overflow: hidden; border-radius: 4px 4px 0 0; }
 .picture img { width: 100%; height: 100%; object-fit: cover; filter: saturate(.75) brightness(.62); }
+.picture.own img { filter: none; } .picture.own .sign { display: none; }
 .picture .sign { position: absolute; inset: 0; margin: auto; width: 42%; height: 74%; background: none; border: 0; box-shadow: none; color: #fff; filter: drop-shadow(0 4px 12px #000c); }
 .sign svg { width: 100%; height: 100%; }
 .option > b { margin: 10px 14px 0; font: 800 22px/1.05 var(--title); text-transform: uppercase; }
 .option > span { margin: 3px 14px 8px; color: var(--dim); font-size: 13px; }
+.option > .about { margin: 5px 14px 2px; color: #e6ecff; font-size: 15px; line-height: 1.25; text-wrap: balance; }
+.bill .about { margin: -4px 70px 14px 0; font-size: 18px; line-height: 1.3; }
+.behind { display: flex; gap: 6px; align-items: center; } .behind b { color: var(--accent); }
 .voters { display: flex; flex-wrap: wrap; gap: 4px; min-height: 38px; margin: auto 12px 0; }
 .mug { width: 38px; height: 38px; object-fit: cover; border-radius: 50%; border: 2px solid var(--c); background: #10172f; animation: pop .3s cubic-bezier(.2, 1.8, .5, 1); }
 @keyframes pop { from { transform: scale(0); } }
@@ -73,7 +79,7 @@ body.playing #labels { display: none; }
   #cards { gap: 7px; } #cards.vote, #cards.draw { flex-direction: column; }
   .option { flex: none; display: grid; grid-template-columns: 92px 1fr; grid-template-rows: auto auto 1fr; padding: 0; min-height: 76px; }
   .picture { grid-row: 1 / 4; height: 100%; border-radius: 4px 0 0 4px; } .picture .sign { width: 62%; }
-  .option > b { margin: 7px 10px 0; font-size: 19px; } .option > span { margin: 0 10px 3px; font-size: 12px; } .voters { min-height: 27px; margin: 0 8px 5px; gap: 2px; } .voters .mug { width: 26px; height: 26px; }
+  .option > b { margin: 7px 10px 0; font-size: 19px; } .option > span { margin: 0 10px 3px; font-size: 12px; } .option > .about { margin: 2px 10px; font-size: 14px; } .voters { min-height: 27px; margin: 0 8px 5px; gap: 2px; } .voters .mug { width: 26px; height: 26px; }
   .option.lit { transform: scale(1.02); }
   .bill > img { display: none; } .bill > div { padding: 16px; }
   .laws .row { flex-direction: column; gap: 6px; } .law { flex: none; padding: 7px 10px; } #dock { flex-wrap: wrap; width: 100%; } .laws { width: 100%; }
@@ -81,7 +87,7 @@ body.playing #labels { display: none; }
 @media (max-height: 520px) {
   #hud { gap: 6px; padding-top: 8px; padding-bottom: 8px; }
   #top h1 { font-size: 22px; margin: 2px 0; } #top p { font-size: 13px; }
-  .picture { height: 58px; } .option { flex-basis: 220px; padding-bottom: 6px; } .option > b { font-size: 17px; margin-top: 5px; } .option > span { margin-bottom: 3px; } .voters { min-height: 26px; } .voters .mug { width: 26px; height: 26px; }
+  .picture { height: 58px; } .option { flex-basis: 220px; padding-bottom: 6px; } .option > b { font-size: 17px; margin-top: 5px; } .option > span { margin-bottom: 3px; } .option > .about { margin-top: 3px; font-size: 14px; } .voters { min-height: 26px; } .voters .mug { width: 26px; height: 26px; }
   .bill > div { padding: 10px 16px; } .bill > img { min-height: 0; max-height: 210px; } .decree { margin-top: 8px; padding: 6px 12px; } .stakes b { font-size: 20px; }
   #dock .big { min-height: 44px; font-size: 19px; } #dock > p { padding: 4px 12px; } .laws { padding: 6px 10px 8px; } .laws p { margin-bottom: 4px; } .law { padding: 5px 10px; } .law span { font-size: 12px; }
 }

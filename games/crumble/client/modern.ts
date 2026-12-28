@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import type { LevelDef, ObstacleDef, WeaponDef } from "../spec.ts";
 import { HEX_SIZE } from "../../../core/shared/hex.ts";
-import { SQUARE_SIZE, type Grid } from "../grid.ts";
-import { Arena, TILE_HEIGHT, WALL_HEIGHT, crackTexture } from "./arena.ts";
+import { SQUARE_SIZE } from "../grid.ts";
+import { Arena, WALL_HEIGHT } from "./arena.ts";
+import { TILE_HEIGHT, crackTexture, tileBlock } from "../../../core/client/floor.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { fuse } from "../../../core/client/fuse.ts";
 import { ModernGhost } from "./ghost.ts";
@@ -14,45 +15,11 @@ import { ModernObstacles } from "./obstacles.ts";
 import { BOMB_R, BULLET_R } from "../config.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 
-/** The same block with as few triangles as possible: a top, one slanted edge and the sides. Nobody sees the underside. */
-function simpleTile(kind: Grid["kind"]): THREE.BufferGeometry {
-  const n = kind === "hex" ? 6 : 4, r = (n === 6 ? HEX_SIZE : SQUARE_SIZE * Math.SQRT1_2) * 0.97, off = n === 6 ? 0 : Math.PI / 4, angle = (i: number) => (i * Math.PI * 2) / n + off, top = TILE_HEIGHT / 2, pos: number[] = [], col: number[] = [];
-  const at = (i: number, k: number, y: number): [number, number, number] => [Math.sin(angle(i)) * r * k, y, Math.cos(angle(i)) * r * k];
-  const tri = (v: number[], ...p: [number, number, number][]) => p.forEach((q, i) => { pos.push(...q); col.push(v[i], v[i], v[i]); });
-  for (let i = 0; i < n; i++) {
-    const a = at(i, 0.93, top), b = at(i + 1, 0.93, top), c = at(i, 1, top - 0.07), d = at(i + 1, 1, top - 0.07), e = at(i, 1, -top), f = at(i + 1, 1, -top);
-    if (i > 0 && i < n - 1) tri([1, 1, 1], at(0, 0.93, top), a, b);
-    tri([1.45, 1.45, 1.45], a, c, d); tri([1.45, 1.45, 1.45], a, d, b);
-    tri([0.6, 0.16, 0.16], c, e, f); tri([0.6, 0.16, 0.6], c, f, d);
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  geo.computeVertexNormals();
-  return geo;
-}
-
 /** A block of wall without seams between neighbours. The top is light, and the sides get darker towards the floor. */
 function wallGeometry(): THREE.BufferGeometry {
   const geo = new THREE.BoxGeometry(SQUARE_SIZE, WALL_HEIGHT + TILE_HEIGHT, SQUARE_SIZE).translate(0, WALL_HEIGHT / 2, 0);
   const p = geo.attributes.position, n = geo.attributes.normal, colors = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) { const v = n.getY(i) > 0.5 ? 1.25 : p.getY(i) > 0 ? 0.8 : 0.12; colors.set([v, v, v], i * 3); }
-  geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  return geo;
-}
-
-/** A block of floor with soft edges. Vertex colours darken it towards the bottom. */
-function tileGeometry(kind: Grid["kind"]): THREE.BufferGeometry {
-  const sides = kind === "hex" ? 6 : 4, r = sides === 6 ? HEX_SIZE * 0.93 : SQUARE_SIZE * Math.SQRT1_2 * 0.93, bevel = 0.06, shape = new THREE.Shape();
-  for (let i = 0; i < sides; i++) { const a = (i * Math.PI * 2) / sides + (sides === 6 ? Math.PI / 2 : Math.PI / 4); shape[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
-  shape.closePath();
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: TILE_HEIGHT - bevel * 2, bevelEnabled: true, bevelSize: bevel * 0.7, bevelThickness: bevel, bevelSegments: 2, curveSegments: 1 });
-  geo.rotateX(-Math.PI / 2).translate(0, -TILE_HEIGHT / 2 + bevel, 0);
-  const p = geo.attributes.position, n = geo.attributes.normal, colors = new Float32Array(p.count * 3);
-  for (let i = 0; i < p.count; i++) {
-    const h = p.getY(i) / TILE_HEIGHT + 0.5, up = n.getY(i), v = up > 0.98 ? 1 : up > 0.15 ? 1.45 : 0.16 + 0.5 * h * h;
-    colors.set([v, v, v], i * 3);
-  }
   geo.setAttribute("color", new THREE.BufferAttribute(colors, 3));
   return geo;
 }
@@ -138,8 +105,8 @@ export class ModernLook implements Look {
     scene.add(this.stage);
 
     this.fx = new Effects(scene);
-    const block = software ? simpleTile : tileGeometry, paint = new THREE.MeshLambertMaterial({ vertexColors: true });
-    this.arena = new Arena(scene, { tile: { hex: block("hex"), square: block("square") }, material: { hex: paint, square: paint }, wall: wallGeometry(), wallMaterial: new THREE.MeshLambertMaterial({ vertexColors: true }), crack: crackTexture(), contrast: 0.03, grid: 0 });
+    const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+    this.arena = new Arena(scene, { tile: { hex: tileBlock(6, HEX_SIZE), square: tileBlock(4, SQUARE_SIZE * Math.SQRT1_2) }, material: { hex: paint, square: paint }, wall: wallGeometry(), wallMaterial: new THREE.MeshLambertMaterial({ vertexColors: true }), crack: crackTexture(), contrast: 0.03, grid: 0 });
     this.warmUp();
   }
 
@@ -163,7 +130,7 @@ export class ModernLook implements Look {
     this.sky.material.uniforms.map.value.minFilter = THREE.LinearFilter;
     this.scene.fog = new THREE.Fog(sky.clone().lerp(floor, 0.12));
     // Light adds a lot of white, so start from a deeper tone to end up at the chosen colour.
-    this.arena.setColor(`#${floor.clone().offsetHSL(0, 0.14, -0.1).getHexString()}`, l.wallColor);
+    this.arena.setColors(`#${floor.clone().offsetHSL(0, 0.14, -0.1).getHexString()}`, l.wallColor);
     this.glow.material.color.copy(floor);
     (this.rocks.material as THREE.MeshLambertMaterial).color.copy(floor).lerp(sky, 0.55);
   }

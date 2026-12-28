@@ -132,8 +132,8 @@ export function powerCache(w: World): Power {
   return (o) => { let p = all.get(o); if (!p) all.set(o, (p = powered(w, o))); return p; };
 }
 
-/** Everywhere a fleet can go, as a map from system to the one it comes from. */
-export function reach(w: World, from: number, power: Power): Map<number, number> {
+/** Everywhere a fleet can go, as a map from system to the one it comes from. Without `gates` it only follows lanes. */
+export function reach(w: World, from: number, power: Power, gates = true): Map<number, number> {
   const b = w.board, me = b.owner[from], s = b.ship[from], out = new Map<number, number>();
   if (!me || !s) return out;
   const range = Math.max(1, shipDef(w.content, s).range + faction(w, me).rangeBonus), steps = new Map([[from, 0]]), queue = [from];
@@ -141,7 +141,7 @@ export function reach(w: World, from: number, power: Power): Map<number, number>
     const n = steps.get(i)! + 1;
     if (n > range) continue;
     const next = [...linked(b, i)];
-    if (b.build[i] & BUILD.GATE && w.start[i] === me) for (let j = 0; j < SIZE; j++) if (b.build[j] & BUILD.GATE && (w.start[j] === me || w.content.world.main.gatesShared)) next.push(j);
+    if (gates && b.build[i] & BUILD.GATE && w.start[i] === me) for (let j = 0; j < SIZE; j++) if (b.build[j] & BUILD.GATE && (w.start[j] === me || w.content.world.main.gatesShared)) next.push(j);
     for (const j of next) {
       if (steps.has(j) || !isOpen(b.land[j])) continue;
       const o = b.owner[j];

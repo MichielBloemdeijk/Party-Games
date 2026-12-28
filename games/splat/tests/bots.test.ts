@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 import { botThink, newBrain } from "../bots.ts";
 import { defaultContent } from "../library.ts";
 import { fieldOf } from "../level.ts";
-import { IDLE } from "../schema.ts";
+import { IDLE, Turret } from "../schema.ts";
 import { PaintSim } from "../sim.ts";
 import { castRay } from "../solids.ts";
 import { wallBetween } from "../squares.ts";
@@ -130,4 +130,16 @@ test("the fire rate can differ in modes where every hit counts", () => {
     return n;
   };
   expect(shots("realistic") / shots("splatrace")).toBeCloseTo(0.5, 1);
+});
+
+test("a bot with very big explosions shoots at a sentry gun, also when it sees nobody", () => {
+  const g = setup(OPEN);
+  g.sim.content.weapons.launcher.blastRadius = 12;
+  g.sim.setClass("bot", "demolisher"); g.sim.enter("bot");
+  g.run(4, () => {
+    g.put("foe", 9, 4); Object.assign(g.p("foe"), { alive: false, x: 500 });
+    if (!g.sim.state.turrets.size) { const t = new Turret(); Object.assign(t, { owner: "foe", x: 8, y: 0, z: 0, hp: 1e6, life: 99 }); g.sim.state.turrets.set("t", t); g.sim.solidsChanged(); }
+    g.put("bot", -8, 0);
+  });
+  expect(g.p("bot").a.ammo).toBeLessThan(4);
 });

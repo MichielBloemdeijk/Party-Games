@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, utimesSync } from "node:fs";
 import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Boards } from "../core/shared/stats.ts";
 import { playerId } from "../core/server/player.ts";
 import { WorkerHost } from "../core/server/worker-host.ts";
 import { afterAll, afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
@@ -191,6 +192,70 @@ test("ten people play a match, drop out, come back as themselves, and the result
   await expect(join_("crumble", "P12")).rejects.toThrow(/full/i);
   await join_("crumble", "P11");
   await until(more[1].closed);
+}, 60000);
+
+test("an achievement goes from the match to the file and back to everybody, once", async () => {
+  const boss = await join_("crumble", "Dash1"), other = await join_("crumble", "Dash2"), s = boss.room.state as any, told: any[][] = [[], []], popups: string[][] = [[], []];
+  [boss, other].forEach((c, i) => { c.room.onMessage("earned", (list) => told[i].push(list)); c.room.onMessage("popup", (title) => popups[i].push(title)); });
+  const id = playerId("Dash1"), me = () => s.players?.get(id);
+  await until(() => !!me() && !!s.players.get(playerId("Dash2")));
+  const host = [boss, other].find((c) => s.players.get(playerId(c === boss ? "Dash1" : "Dash2")).host)!.room;
+  host.send("content", { op: "reset", group: "modes", id: "laststanding" });
+  host.send("match", { lobby: true, botCount: 0, mode: "laststanding", level: "disc" });
+  const input = (boss.room as any).input();
+  /** Walks to the edge and dashes off it. */
+  const leap = async () => {
+    await until(() => s.phase === "playing" && me().alive);
+    for (let i = 0; i < 900 && s.phase === "playing"; i++) {
+      const d = Math.hypot(me().x, me().y) || 1;
+      // Only dash near the edge. Otherwise the fall can come when the dash is long over.
+      Object.assign(input.data, { mx: me().x / d || 1, my: me().y / d, dash: d > 10 });
+      input.send();
+      await wait(16);
+    }
+    await until(() => s.phase === "results");
+    await wait(200);
+  };
+  await until(() => s.phase === "lobby" && s.players.size === 2);
+  host.send("match", { start: true });
+  await leap();
+  const card = [{ player: id, name: "Dash1", color: me().color, title: "Look before you leap", about: expect.any(String) }];
+  expect(told).toEqual([[card], [card]]);
+  // The next round, and the same thing again.
+  await leap();
+  expect([told, popups]).toEqual([[[card], [card]], [["Look before you leap"], []]]);
+
+  // The list shows everybody who has it, but only your own code shows how far you are.
+  const list = async (code?: string) => (await (await fetch(`${url}/achievements`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json()).crumble as { title: string; times: number; earned: boolean; who: string[] }[];
+  const find = async (title: string, code?: string) => { const { times, earned, who } = (await list(code)).find((a) => a.title === title)!; return [times, earned, who]; };
+  expect(await find("Look before you leap", "Dash1")).toEqual([2, true, ["Dash1"]]);
+  expect(await find("Look before you leap", "Dash2")).toEqual([0, false, ["Dash1"]]);
+  expect([await find("Gravity checks out", "Dash1"), await find("Gravity checks out")]).toEqual([[2, false, []], [0, false, []]]);
+}, 60000);
+
+test("a match ends up on the leaderboard", async () => {
+  const ask = async (body: object) => await (await fetch(`${url}/boards`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ game: "crumble", ...body }) })).json() as Boards;
+  const boss = await join_("crumble", "Board1"), other = await join_("crumble", "Board2"), s = boss.room.state as any, id = playerId("Board1"), me = () => s.players?.get(id);
+  await until(() => !!me() && !!s.players.get(playerId("Board2")));
+  const host = [boss, other].find((c) => s.players.get(playerId(c === boss ? "Board1" : "Board2")).host)!.room;
+  host.send("content", { op: "reset", group: "modes", id: "laststanding" });
+  // Two rounds instead of three is still a fair match.
+  for (const [key, value] of [["winsNeeded", 2], ["countdown", 0]]) host.send("content", { op: "set", group: "modes", id: "laststanding", key, value });
+  host.send("match", { lobby: true, botCount: 0, mode: "laststanding", level: "disc" });
+  await until(() => s.phase === "lobby" && s.players.size === 2);
+  host.send("match", { start: true });
+  const input = (boss.room as any).input(), won = () => s.players.get(playerId("Board2")).wins;
+  // Walks off the edge every round.
+  for (let i = 0; i < 1500 && won() < 2; i++) { const d = Math.hypot(me().x, me().y) || 1; Object.assign(input.data, { mx: me().x / d || 1, my: me().y / d }); input.send(); await wait(16); }
+  await until(async () => (await ask({})).ranking.some((p) => p.name === "Board1"));
+  const b = await ask({ code: "Board1" }), mine = (stat: string) => b.stats.find((x) => x.id === stat)!.rows.find((r) => r.me)!.values;
+  expect(b.modes).toContainEqual({ id: "laststanding", name: "Last One Standing" });
+  expect(b.ranking.find((p) => p.me)).toMatchObject({ name: "Board1", place: 0, matches: 1, need: "1 of 5 matches" });
+  // The settings were changed a little, so this is no record.
+  expect([mine("slips"), mine("wins"), mine("matches")]).toEqual([[2, 2, 0], [0, 0], [1]]);
+  // Nonsense gives an empty board.
+  expect((await ask({ game: 5, mode: ["x"], period: "never" })).ranking.every((p) => !p.me)).toBe(true);
+  expect((await ask({ mode: "nothing" })).ranking).toEqual([]);
 }, 60000);
 
 test("serves the page of every running game and nothing of others", async () => {
