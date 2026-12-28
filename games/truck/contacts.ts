@@ -25,6 +25,7 @@ export class Contacts {
     m.bumped = sim.now + 0.45;
     if (by) { m.hitBy = by; m.hitAt = sim.now; }
     p.dents++;
+    if (p.guest) m.tip = Math.max(sim.rules.tipBump, m.tip - sim.rules.tipBump);
     // A good push shakes off a thief.
     if (hard > 5 && m.task?.what === "steal" && by === m.task.whom) { sim.state.players.get(by)!.thief = ""; m.task = null; p.tug = 0; }
     sim.cargo.jolt(id, p, hard);
@@ -73,6 +74,19 @@ export class Contacts {
     }
   }
   private weight(p: Player): number { return p.tow ? 1.5 + this.sim.loadDef(p.tow).heavy * 0.5 : 1.35; }
+  /** A horn so big that everybody close by slides away. It also shakes off a thief. */
+  blow(id: string, p: Player, hard: number): void {
+    const sim = this.sim;
+    for (const [k, q] of sim.people()) {
+      const dx = q.x - p.x, dy = q.y - p.y, far = Math.hypot(dx, dy) || 1;
+      if (q === p || far > 15) continue;
+      this.kick(q, dx / far, dy / far, hard * (1.2 - far / 15));
+      const m = sim.meta.get(k)!;
+      m.hitBy = id; m.hitAt = sim.now;
+      if (m.task?.what === "steal" && m.task.whom === id) { p.thief = ""; m.task = null; q.tug = 0; }
+      sim.fx("bump", k, q, 4, id);
+    }
+  }
   private kick(p: Player, nx: number, ny: number, n: number): void { const c = Math.cos(p.dir), s = Math.sin(p.dir); p.v += (nx * c + ny * s) * n; p.u += (ny * c - nx * s) * n; }
 
   /** In the wake of `q`. */

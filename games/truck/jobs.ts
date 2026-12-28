@@ -1,6 +1,6 @@
 import { TRAILER, type Depot } from "./country.ts";
 import { boxAt, gradeOf, tame, type Parking } from "./drive.ts";
-import { Trailer, type Player } from "./schema.ts";
+import { bonusOf, Trailer, type Player } from "./schema.ts";
 import type { Meta, TruckSim } from "./sim.ts";
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
@@ -15,13 +15,16 @@ export class Jobs {
   /** Seconds until something new stands on a place, per yard. */
   private wait: number[][] = [];
   private made = 0;
+  /** How badly every yard wants something, and what a load would pay when nobody cared. */
+  private want: number[] = []; private readonly plain = new Map<string, number>();
   private goldT = 0;
   private readonly sim: TruckSim;
   constructor(sim: TruckSim) { this.sim = sim; }
 
   reset(): void {
     const s = this.sim.state, C = this.sim.country, left = C.depots.map((d) => d.n);
-    s.trailers.clear(); this.loose.clear(); this.made = 0;
+    s.trailers.clear(); this.loose.clear(); this.plain.clear(); this.made = 0;
+    this.hunger(true);
     this.first = [];
     // The first yard is by luck, and the next ones are close to it, so that everybody meets soon.
     if (left.length) this.first.push(left.splice(Math.floor(this.sim.rng() * left.length), 1)[0]);
@@ -43,6 +46,26 @@ export class Jobs {
     const R = this.sim.rules, K = this.sim.loadDef(kind);
     return Math.round(((R.payBase + R.payMetre * this.sim.country.between(from, to)) * K.worth + (K.trick === "gold" ? R.goldPay : 0)) / 5) * 5;
   }
+  /** Yards want things more the longer nobody comes, so the best load is always somewhere else. */
+  private hunger(fresh: boolean, dt = 0): void {
+    const { state: s, rules: R, country: C, rng } = this.sim, n = C.depots.length, low = R.wantLeast, high = R.wantMost;
+    if (fresh) {
+      const all = C.depots.map((_, i) => low + (high - low) * 0.9 * (i / Math.max(1, n - 1)));
+      this.want = C.depots.map(() => all.splice(Math.floor(rng() * all.length), 1)[0]);
+      s.want.clear(); for (const w of this.want) s.want.push(Math.round(w * 10) / 10);
+      return;
+    }
+    const grow = (0.002 + R.wantGrow * this.sim.people().length) * dt;
+    this.want.forEach((w, i) => {
+      this.want[i] = w = Math.min(high, w + grow);
+      const now = Math.round(w * 10) / 10, was = s.want[i];
+      if (Math.abs(now - was) < 0.05) return;
+      s.want[i] = now;
+      for (const [k, t] of s.trailers) if (t.to === i && t.stand >= 0 && k !== s.gold) t.pay = this.asks(k, i);
+      if (now >= high - 0.05 && was < high - 0.05) this.sim.fx("hungry", "", C.depots[i], i);
+    });
+  }
+  private asks(id: string, to: number): number { return Math.round((this.plain.get(id) ?? 0) * this.sim.state.want[to] / 10) * 10; }
   /** A new load. The three in a yard are never the same, and do not go to the same place. */
   private bring(d: Depot, n: number): void {
     const sim = this.sim, s = sim.state, here = [...s.trailers.values()].filter((t) => t.home === d.n && t.stand >= 0), kinds = Object.entries(sim.content.loads).filter(([k, l]) => l.often > 0 && !here.some((t) => t.kind === k));
@@ -56,13 +79,16 @@ export class Jobs {
   private add(kind: string, d: Depot, n: number, to: number): string {
     const t = new Trailer(), at = d.stands[n], id = `t${++this.made}`;
     Object.assign(t, { kind, x: at.x, y: at.y, a: at.a, to, pay: this.payFor(kind, d.n, to), home: d.n, stand: n });
+    this.plain.set(id, t.pay);
+    if (this.sim.loadDef(kind).trick !== "gold") t.pay = this.asks(id, to);
     this.sim.state.trailers.set(id, t);
     return id;
   }
-  private takeAway(id: string): void { const t = this.sim.state.trailers.get(id); if (t && t.stand >= 0) this.wait[t.home][t.stand] = 2.5; this.sim.state.trailers.delete(id); this.loose.delete(id); if (this.sim.state.gold === id) this.sim.state.gold = ""; }
+  private takeAway(id: string): void { const t = this.sim.state.trailers.get(id); if (t && t.stand >= 0) this.wait[t.home][t.stand] = 2.5; this.sim.state.trailers.delete(id); this.loose.delete(id); this.plain.delete(id); if (this.sim.state.gold === id) this.sim.state.gold = ""; }
 
   step(dt: number): void {
     const sim = this.sim, s = sim.state;
+    this.hunger(false, dt);
     this.wait.forEach((w, d) => w.forEach((t, n) => { if (t > 0 && (w[n] = t - dt) <= 0) { const D = sim.country.depots[d], at = D.stands[n]; if (sim.people().some(([, p]) => Math.hypot(p.x - at.x + Math.cos(at.a) * 4, p.y - at.y + Math.sin(at.a) * 4) < 8)) w[n] = 0.4; else this.bring(D, n); } }));
     for (const [id, l] of this.loose) {
       const t = s.trailers.get(id);
@@ -117,7 +143,7 @@ export class Jobs {
       // Once you are at it, you have to stay next to the hitch.
       const busy = m.task?.what === "steal"; let close = R.stealRange * reach;
       for (const [k, q] of sim.people()) {
-        if (q === p || !q.trailer || q.safe > 0 || q.ox || q.oy) continue;
+        if (q === p || !q.trailer || q.safe > (m.grudge === k && sim.now < m.grudgeTill ? R.guard - 1.2 : 0) || q.ox || q.oy) continue;
         const t = s.trailers.get(q.trailer);
         if (!t || sim.country.ground(q.x, q.y).depot === t.to) continue;
         const d = Math.min(Math.hypot(q.x - p.x, q.y - p.y), busy ? 99 : Math.hypot(q.x - p.x - Math.cos(p.dir) * 3, q.y - p.y - Math.sin(p.dir) * 3));
@@ -130,9 +156,9 @@ export class Jobs {
     const task = m.task;
     if (task?.what === "steal") {
       if ((p.can === "steal" || p.can === "unhook") && p.what === task.whom) {
-        task.t += dt; p.tug = Math.min(1, task.t / R.stealTime);
+        task.t += dt; p.tug = Math.min(1, task.t / sim.stealTime);
         s.players.get(task.whom)!.thief = id;
-        if (task.t >= R.stealTime) this.steal(id, p, task.whom, p.can === "unhook");
+        if (task.t >= sim.stealTime) this.steal(id, p, task.whom, p.can === "unhook");
       } else { const q = s.players.get(task.whom); if (q?.thief === id) q.thief = ""; m.task = null; p.tug = 0; }
     } else if (task?.what === "drop") {
       task.t += dt; p.tug = Math.min(1, task.t / 0.6);
@@ -150,7 +176,7 @@ export class Jobs {
   hitch(id: string, trailer: string): void {
     const sim = this.sim, s = sim.state, p = s.players.get(id), t = s.trailers.get(trailer);
     if (!p || !t || t.by || p.trailer) return;
-    if (t.stand >= 0) { this.wait[t.home][t.stand] = 2.5; t.stand = -1; }
+    if (t.stand >= 0) { this.wait[t.home][t.stand] = 2.5; t.stand = -1; if (trailer !== s.gold) this.want[t.to] = Math.max(sim.rules.wantLeast, this.want[t.to] - sim.rules.wantDrop); }
     this.loose.delete(trailer);
     this.take(p, id, trailer, t, Math.max(sim.rules.calm - (sim.mode.shift - s.clock), sim.loadDef(t.kind).trick === "gold" ? sim.rules.guard / 2 : sim.rules.guard));
     sim.fx("hitch", id, p, t.pay);
@@ -183,17 +209,22 @@ export class Jobs {
     if (!t) return;
     this.drop(from);
     q.lost++;
+    // Angry people are fast, and may take it back at once.
+    const m = sim.meta.get(from)!; m.grudge = id; m.grudgeTill = sim.now + 12; q.tank = 1;
     if (only) { sim.fx("unhook", from, q, t.pay, id); return; }
     this.loose.delete(trailer);
     this.take(p, id, trailer, t, sim.loadDef(t.kind).trick === "gold" ? sim.rules.guard / 2 : sim.rules.guard);
     p.stolen++;
+    // Everybody wants what was stolen.
+    if (t.steals < sim.rules.stealMost) t.pay = Math.min(65000, t.pay + Math.round((t.pay / (1 + t.steals * sim.rules.stealPay)) * sim.rules.stealPay / 10) * 10);
+    t.steals++;
     sim.fx("steal", from, q, t.pay, id);
   }
 
   // ---------------------------------------------------------------- money
 
   earn(p: Player, n: number): void { const v = Math.max(0, Math.round(n)); p.kos = Math.min(65000, p.kos + v); p.earned = Math.min(65000, p.earned + v); }
-  get bonus(): number { return this.sim.state.weather === "rush" ? this.sim.mode.rushPay : 1; }
+  get bonus(): number { return bonusOf(this.sim.state.weather, this.sim.mode); }
   /** Parked in a bay, or without one just left there. */
   deliver(id: string, p: Player, at: Parking | null): void {
     const sim = this.sim, R = sim.rules, t = sim.trailerOf(p), trailer = p.trailer;
@@ -203,7 +234,7 @@ export class Jobs {
     p.loads++; p.best = Math.max(p.best, pay);
     if (grade >= R.perfectAt) p.perfects++; else if (grade < 0) p.tale.dumps++;
     const back = boxAt(p, -TRAILER.back / 2);
-    sim.emit({ k: "paid", id, x: back.x, y: back.y, n: pay, grade, load: t.kind, depot: t.to });
+    sim.emit({ k: "paid", id, x: back.x, y: back.y, n: pay, grade, load: t.kind, depot: t.to, base: t.pay, left: t.left, park: times, extra: this.bonus });
     if (trailer === sim.state.gold) sim.fx("goldgone", id, p, pay);
     p.trailer = p.tow = p.can = p.what = ""; p.grade = 0; p.dock = -1; p.tug = 0;
     sim.meta.get(id)!.task = null;
@@ -217,8 +248,8 @@ export class Jobs {
     for (const [id, p] of sim.people()) {
       const t = sim.trailerOf(p);
       if (!t) continue;
-      const all = Math.max(1, sim.country.between(t.home, t.to)), left = sim.country.guide(p.x, p.y, p.dir, t.to, 1).left, pay = Math.round(t.pay * t.left * this.bonus * 0.5 * clamp(1 - left / all, 0, 1));
-      if (pay > 0) { this.earn(p, pay); sim.emit({ k: "paid", id, x: p.x, y: p.y, n: pay, grade: -1, load: t.kind, depot: t.to }); }
+      const all = Math.max(1, sim.country.between(t.home, t.to)), left = sim.country.guide(p.x, p.y, p.dir, t.to, 1).left, pay = Math.round(t.pay * t.left * this.bonus * sim.rules.dump * clamp(1 - left / all, 0, 1));
+      if (pay > 0) { this.earn(p, pay); sim.emit({ k: "paid", id, x: p.x, y: p.y, n: pay, grade: -1, load: t.kind, depot: t.to, base: t.pay, left: t.left, park: sim.rules.dump * clamp(1 - left / all, 0, 1), extra: this.bonus }); }
     }
   }
 }

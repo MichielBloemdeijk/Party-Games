@@ -10,40 +10,49 @@ export interface Brain {
   goal: "look" | "fetch" | "bring" | "chase";
   /** A trailer to fetch, or somebody to steal from. */
   want: string;
-  /** Everybody is a bit different, 0 to 1: how mean, which loads they like, and where on the road they drive. */
+  /** Everybody is a bit different, 0 to 1: which loads they like, and where on the road they drive. */
   taste: number; lane: number;
+  /** What kind of driver this is. */
+  who: Kind;
   /** Parking: which bay, and what it is doing there. */
   bay: number; park: "come" | "pass" | "back" | "out"; way: number; turn: number; time: number; tries: number;
-  tap: number; clock: number; /** Seconds without getting anywhere, and of trying it the other way. */ jam: number; flip: number; angry: string; rage: number; bored: Map<string, number>;
+  tap: number; clock: number; /** Seconds without getting anywhere, and of trying it the other way. */ jam: number; flip: number; scared: number; bored: Map<string, number>;
 }
-export const newBrain = (): Brain => ({ next: 0, goal: "look", want: "", taste: -1, lane: 0, bay: 0, park: "come", way: 1, turn: 1, time: 0, tries: 0, tap: 0, clock: 0, jam: 0, flip: 0, angry: "", rage: 0, bored: new Map() });
+/** Kinds of drivers: how much more they steal and hoot, how fast they dare to go, and how often they stop for somebody. */
+const KINDS = {
+  hauler: { steal: 0.8, hoot: 0.6, dare: 1, stop: 0.8 }, thief: { steal: 2.2, hoot: 0.8, dare: 1.02, stop: 0.1 }, racer: { steal: 0.8, hoot: 0.8, dare: 1.06, stop: 0.1 },
+  joker: { steal: 1.2, hoot: 4, dare: 0.98, stop: 0.5 }, careful: { steal: 0.3, hoot: 0.3, dare: 0.95, stop: 1 },
+} as const;
+type Kind = keyof typeof KINDS;
+export const newBrain = (): Brain => ({ next: 0, goal: "look", want: "", taste: -1, lane: 0, who: "hauler", bay: 0, park: "come", way: 1, turn: 1, time: 0, tries: 0, tap: 0, clock: 0, jam: 0, flip: 0, scared: 0, bored: new Map() });
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /** Plays for somebody: one input for this step. */
 export function botThink(sim: TruckSim, id: string, p: Player, b: Brain, dt: number): Command {
   const s = sim.state, B = sim.content.bots[s.botLevel] ?? Object.values(sim.content.bots)[0], cmd: Command = { steer: 0, gas: 0, boost: false, hook: false, honk: false, pick: 0 };
-  if (b.taste < 0) { b.taste = sim.rng(); b.lane = 0.3 + sim.rng() * 0.35; b.clock = sim.rng() * 50; }
-  if (sim.stage === "rest") { if (s.clock < 6 * b.taste + 1 && !p.picked && s.shop.length) cmd.pick = 1 + Math.floor(b.taste * 97) % s.shop.length; return cmd; }
+  if (b.taste < 0) { b.taste = sim.rng(); b.lane = 0.3 + sim.rng() * 0.35; b.clock = sim.rng() * 50; b.who = (Object.keys(KINDS) as Kind[])[Math.floor(sim.rng() * 5)]; }
+  const kind = KINDS[b.who], dare = B.speed * kind.dare;
+  if (sim.stage === "rest") { if (s.clock < 6 * b.taste + 1 && !p.picked && s.shop.length) cmd.pick = 1 + Math.floor(b.taste * 97 + s.shift) % s.shop.length; return cmd; }
   if (sim.frozen) return cmd;
-  b.clock += dt; b.tap = Math.max(0, b.tap - dt); b.rage = Math.max(0, b.rage - dt); b.time += dt;
+  b.clock += dt; b.tap = Math.max(0, b.tap - dt); b.time += dt;
   // Buttons are pressed for a moment, and not twice in a row.
   const press = (k: "hook" | "honk", every = 0.35) => { if (b.tap <= 0) { cmd[k] = true; b.tap = every; } };
   const own = sim.trailerOf(p);
   if (own && b.goal !== "bring") { b.goal = "bring"; b.park = "come"; b.tries = 0; b.time = 0; b.next = 0; }
   if (!own && b.goal === "bring") { b.goal = "look"; b.next = 0; }
-  if ((b.next -= dt) <= 0) { b.next = B.think * (0.7 + sim.rng() * 0.6); decide(sim, id, p, b, B.mean); }
+  if ((b.next -= dt) <= 0) { b.next = B.think * (0.7 + sim.rng() * 0.6); decide(sim, id, p, b, B.mean * kind.steal, B.skill); }
 
   if (p.stun > 0) return cmd;
-  if (own) bring(sim, p, b, own, cmd, B.skill, B.speed, dt);
+  if (own) bring(sim, p, b, own, cmd, B.skill, dare, dt);
   else if (b.goal === "fetch") {
     const t = s.trailers.get(b.want);
     if (t) {
       if (p.can === "hitch" && p.what === b.want && b.time > 0.9 - 0.7 * B.skill && p.v < 9 + 6 * B.skill) press("hook");
       const d = sim.country.depots[t.home], near = Math.hypot(t.x - p.x, t.y - p.y);
       // Past the nose of it, on the side where the road is.
-      if (t.stand < 0 && near < 90) head(sim, p, cmd, { x: t.x + Math.cos(t.a) * 5, y: t.y + Math.sin(t.a) * 5 }, near < 25 ? 11 : 22, B.speed);
-      else if (near < 62) { const c = Math.cos(d.a), sn = Math.sin(d.a), v = (t.y - p.y) * c - (t.x - p.x) * sn, q = sim.country.out(d, 4, clamp(vOf(d, t) - Math.sign(v) * -2, -30, 30)); head(sim, p, cmd, q, near < 26 ? 12 : 20, B.speed); }
-      else road(sim, p, b, t.stand < 0 ? sim.nearestYard(t.x, t.y).n : t.home, cmd, B.skill, B.speed, 1);
+      if (t.stand < 0 && near < 90) head(sim, p, cmd, { x: t.x + Math.cos(t.a) * 5, y: t.y + Math.sin(t.a) * 5 }, near < 25 ? 11 : 22, dare);
+      else if (near < 62) { const c = Math.cos(d.a), sn = Math.sin(d.a), v = (t.y - p.y) * c - (t.x - p.x) * sn, q = sim.country.out(d, 4, clamp(vOf(d, t) - Math.sign(v) * -2, -30, 30)); head(sim, p, cmd, q, near < 26 ? 12 : 20, dare); }
+      else road(sim, p, b, t.stand < 0 ? sim.nearestYard(t.x, t.y).n : t.home, cmd, B.skill, dare, 1);
     }
   } else if (b.goal === "chase") {
     const q = s.players.get(b.want);
@@ -54,7 +63,7 @@ export function botThink(sim: TruckSim, id: string, p: Player, b: Brain, dt: num
       if (far < 45) { // Next to the back of the cab, at the same speed.
         const ahead = (q.x - p.x) * Math.cos(q.dir) + (q.y - p.y) * Math.sin(q.dir), lead = q.v * 0.45 + 7, to = { x: q.x + Math.cos(q.dir) * lead - Math.sin(q.dir) * side * 3.7, y: q.y + Math.sin(q.dir) * lead + Math.cos(q.dir) * side * 3.7 };
         head(sim, p, cmd, to, far < 16 ? Math.max(5, q.v + ahead * 1.3) : 45, 1); cmd.boost = far > 14 && p.tank > 0.3; }
-      else road(sim, p, b, sim.nearestYard(q.x, q.y).n, cmd, B.skill, B.speed, 1);
+      else road(sim, p, b, sim.nearestYard(q.x, q.y).n, cmd, B.skill, dare, 1);
     }
   }
   // Not getting anywhere: the other way for a moment, like everybody does.
@@ -63,42 +72,61 @@ export function botThink(sim: TruckSim, id: string, p: Player, b: Brain, dt: num
   if (b.flip > 0) { b.flip -= dt; cmd.gas = b.turn; cmd.steer = -cmd.steer; cmd.boost = false; }
   // A hand that shakes.
   if (cmd.gas > 0) cmd.steer = clamp(cmd.steer + Math.sin(b.clock * 2.3 + b.taste * 9) * 0.22 * (1 - B.skill), -1, 1);
-  // Fun with the horn: next to a giraffe, or behind somebody slow.
-  if (p.honkCd <= 0 && sim.rng() < dt * B.mean * 0.9) for (const [k, q] of sim.people()) if (k !== id && Math.hypot(q.x - p.x, q.y - p.y) < 17 && sim.loadDef(q.tow).trick === "sleeps" && q.tow && own?.kind !== q.tow) { press("honk"); break; }
-  if (p.thief && sim.rng() < dt * 5 * B.skill) cmd.boost = true;
+  onTheWay(sim, id, p, b, own, cmd, B.skill, kind.stop);
+  // Fun with the horn: next to a giraffe.
+  if (p.honkCd <= 0 && sim.rng() < dt * B.mean * kind.hoot * 0.9) for (const [k, q] of sim.people()) if (k !== id && Math.hypot(q.x - p.x, q.y - p.y) < 17 && sim.loadDef(q.tow).trick === "sleeps" && q.tow && own?.kind !== q.tow) { press("honk"); break; }
+  // A thief: boost, push, or blow the horn.
+  if (p.thief && (b.scared += dt) > 1.1 - 0.9 * B.skill) { cmd.boost = true; if (sim.content.gear[p.gear]?.horn) cmd.honk = true; const q = s.players.get(p.thief); if (q && B.skill > 0.5 && p.v > 8) cmd.steer = clamp(cmd.steer + Math.sign((q.y - p.y) * Math.cos(p.dir) - (q.x - p.x) * Math.sin(p.dir)) * 0.35, -1, 1); }
+  if (!p.thief) b.scared = 0;
   return cmd;
 }
 /** Where along the front of a yard something is. */
 const vOf = (d: Depot, t: { x: number; y: number }) => (t.y - d.y) * Math.cos(d.a) - (t.x - d.x) * Math.sin(d.a);
 
-/** What to do next. */
-function decide(sim: TruckSim, id: string, p: Player, b: Brain, mean: number): void {
+/** Geese on the road, somebody with a thumb up, and a camera that wants to see something. */
+function onTheWay(sim: TruckSim, id: string, p: Player, b: Brain, own: Trailer | undefined, cmd: Command, skill: number, stop: number): void {
+  const s = sim.state, c = Math.cos(p.dir), n = Math.sin(p.dir), K = own && sim.loadDef(own.kind), seen = (o: { x: number; y: number }, far: number, wide: number) => { const dx = o.x - p.x, dy = o.y - p.y, a = dx * c + dy * n; return a > 0 && a < far && Math.abs(dy * c - dx * n) < wide ? a : 0; };
+  if (p.v < 6 || p.dock >= 0) return;
+  for (const g of s.geese.values()) {
+    const far = g.fly > 0 ? 0 : seen(g, 22 + 22 * skill, 11);
+    if (!far) continue;
+    // Whoever has a giraffe waits, and the others hoot. Some are too late for both.
+    if (K?.trick === "sleeps") { if (p.v > Math.max(3.5, far * 0.55)) { cmd.gas = -0.8; cmd.boost = false; } }
+    else if (far < 34 && p.honkCd <= 0 && (b.taste * 13 + far * 0.1) % 1 < 0.35 + 0.6 * skill) cmd.honk = true;
+  }
+  if (!p.guest && b.goal !== "chase" && !(K && K.brakes < 0.5)) for (const [k, h] of s.hikers) {
+    const far = seen(h, 48, 13);
+    if (far && (b.taste * 7 + k.length * 0.31 + h.look * 0.17) % 1 < stop && p.v > 7.5 && far < (p.v * p.v - 56) / 18 + 9) { cmd.gas = -1; cmd.boost = false; }
+  }
+  if (!K || K.moves === "no") for (const q of s.cams) if (q.by !== id && q.best < 130 && p.tank > 0.25 && p.v > 14 && Math.abs(cmd.steer) < 0.25 && seen(q, 60, 16)) cmd.boost = true;
+}
+
+/** What to do next. Good drivers see what a load really pays per second, and the others only look at the closest signs. */
+function decide(sim: TruckSim, id: string, p: Player, b: Brain, mean: number, skill: number): void {
   if (sim.trailerOf(p)) return;
-  const s = sim.state;
+  const s = sim.state, C = sim.country, reach: number[] = [], drive = (d: number) => (reach[d] ??= Math.hypot(C.depots[d].x - p.x, C.depots[d].y - p.y) < 50 ? 0 : C.guide(p.x, p.y, p.dir, d, 1).left);
   for (const [k, until] of b.bored) if (until < sim.now) b.bored.delete(k);
-  // Somebody took it: that is personal.
-  const m = sim.meta.get(id)!;
-  if (b.rage <= 0) b.angry = "";
   let best = -1, goal: Brain["goal"] = "look", want = "";
   for (const [k, t] of s.trailers) {
     if (b.bored.has(k)) continue;
-    const far = Math.hypot(t.x - p.x, t.y - p.y), worth = t.pay * t.left;
+    const far = Math.hypot(t.x - p.x, t.y - p.y), worth = t.pay * t.left, gold = k === s.gold;
     if (t.by) {
       const q = s.players.get(t.by);
-      if (!q || q === p || t.by === id) continue;
-      const left = Math.hypot(sim.country.depots[t.to].x - q.x, sim.country.depots[t.to].y - q.y), gold = k === s.gold;
-      if (q.safe > 3 || far > (gold ? 260 : 60 + mean * 70) || (left < 70 && !gold)) continue;
-      const score = worth * (0.55 + mean * 1.5 + (b.angry === t.by ? 0.8 : 0)) / (9 + far / 7 + left / 20) * (0.6 + b.taste * 0.7);
+      if (!q || q === p) continue;
+      const left = Math.hypot(C.depots[t.to].x - q.x, C.depots[t.to].y - q.y), back = sim.meta.get(id)!.grudge === t.by && sim.now < sim.meta.get(id)!.grudgeTill;
+      if ((q.safe > 3 && !back) || far > (gold ? 260 : back ? 120 : 60 + mean * 70) || (left < 90 && !gold)) continue;
+      // Part of the way is behind them already, and it is worth more once it is yours.
+      const score = worth * (1 + sim.rules.stealPay) * (0.4 + mean * 0.75 + (back ? 0.5 : 0)) / (12 + far / 5 + left / 19 + 13);
       if (score > best) { best = score; goal = "chase"; want = t.by; }
     } else {
-      const crowd = [...sim.people()].filter(([o, q]) => o !== id && !q.trailer && sim.meta.get(o)!.brain.want === k).length, way = sim.country.between(t.home, t.to), score = worth / (5 + far / 20 + way / 19 + 9 + crowd * 9) * (0.85 + 0.3 * ((b.taste * 31 + t.kind.length * 0.37) % 1)) * (b.want === k ? 1.15 : 1);
+      const crowd = sim.people().filter(([o, q]) => o !== id && !q.trailer && sim.meta.get(o)!.brain.want === k).length, luck = Math.sin(b.taste * 97 + t.x * 1.3 + t.to * 2.1),
+        time = (t.stand < 0 ? far * 1.2 : drive(t.home) + Math.min(far, 40)) / 21 + (t.stand < 0 ? 40 : C.between(t.home, t.to) / 19) + 13 + crowd * 8, score = worth / time * (1 + luck * 0.5 * (1 - skill)) * (b.want === k ? 1.15 : 1);
       if (score > best) { best = score; goal = "fetch"; want = k; }
     }
   }
   if (goal !== b.goal || want !== b.want) { b.time = 0; b.goal = goal; b.want = want; }
   // Enough of this one.
-  if (b.time > (b.goal === "chase" ? 11 : 30)) { b.bored.set(b.goal === "chase" ? s.players.get(b.want)?.trailer ?? "" : b.want, sim.now + 14); b.time = 0; }
-  void m;
+  if (b.time > (b.goal === "chase" ? 11 : 45)) { b.bored.set(b.goal === "chase" ? s.players.get(b.want)?.trailer ?? "" : b.want, sim.now + 14); b.time = 0; }
 }
 
 /** Steers for a point. */

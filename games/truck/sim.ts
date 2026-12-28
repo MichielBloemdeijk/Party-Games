@@ -11,6 +11,7 @@ import { defaultContent } from "./library.ts";
 import { better, IDLE, Player, Tale, TruckState, type Command, type Fx, type Stage, type Trailer, type Weather } from "./schema.ts";
 import type { Content, LoadDef, Rules } from "./spec.ts";
 import { Traffic } from "./traffic.ts";
+import { Wayside } from "./wayside.ts";
 
 export interface Meta extends MatchMeta {
   cmd: Command;
@@ -23,6 +24,12 @@ export interface Meta extends MatchMeta {
   bumped: number;
   /** The last who touched you, for who gets the blame. */
   hitBy: string; hitAt: number;
+  /** Whoever robbed you, and until when you may take it back sooner than others. */
+  grudge: string; grudgeTill: number;
+  /** Seconds without anything happening, what a guest still wants to pay, and until the goose in the cab hoots, and the horn or the soup works again. */
+  quiet: number; tip: number; quack: number; toot: number;
+  /** Was there from the start, or came in later and got something to begin with. */
+  began: boolean;
   brain: Brain;
 }
 const WEATHERS = ["dusk", "night", "storm", "rush"];
@@ -31,7 +38,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 
 /**
  * The rules. What belongs to one thing has its own file: drive.ts moves a truck, jobs.ts has the loads that wait and the money,
- * cargo.ts what a load does on the way, contacts.ts trucks that touch each other, and traffic.ts the small cars.
+ * cargo.ts what a load does on the way, contacts.ts trucks that touch each other, traffic.ts the small cars, and wayside.ts geese, hitchhikers and cameras.
  */
 export class TruckSim extends Match<Player, Content, Meta> {
   readonly state = new TruckState();
@@ -43,6 +50,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
   readonly cargo = new Cargo(this);
   readonly contacts = new Contacts(this);
   readonly traffic = new Traffic(this);
+  readonly wayside = new Wayside(this);
   /** Seconds since the start of this match. */
   now = 0;
   private over = false;
@@ -68,14 +76,18 @@ export class TruckSim extends Match<Player, Content, Meta> {
   get stage(): Stage { return this.state.stage as Stage; }
   get frozen(): boolean { return this.state.phase !== "playing" || this.stage !== "shift"; }
   loadDef(kind: string): LoadDef { return this.content.loads[kind] ?? Object.values(this.content.loads)[0]; }
-  fx(k: Exclude<Fx["k"], "paid">, id: string, at: { x: number; y: number }, n = 0, by = ""): void { this.emit({ k, id, by, x: at.x, y: at.y, n } as Fx); }
+  fx(k: Exclude<Fx["k"], "paid">, id: string, at: { x: number; y: number }, n = 0, by = ""): void {
+    this.emit({ k, id, by, x: at.x, y: at.y, n } as Fx);
+    // Whatever happens to you, nothing else has to.
+    if (k !== "honk" && k !== "slip" && k !== "stage" && k !== "gone") for (const who of [id, by]) { const m = this.meta.get(who); if (m) m.quiet = Math.min(m.quiet, 0); }
+  }
   people(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame && p.alive); }
   trailerOf(p: Player): Trailer | undefined { return p.trailer ? this.state.trailers.get(p.trailer) : undefined; }
 
   // ---------------------------------------------------------------- what the core asks for
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); p.tale = new Tale(); return p; }
-  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, bumped: 0, hitBy: "", hitAt: -99, brain: newBrain() }; }
+  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, quiet: 0, tip: 0, quack: 0, toot: 0, began: false, brain: newBrain() }; }
   active(p: Player): boolean { return p.alive; }
   override contentChanged(): void {
     if (!Object.hasOwn(this.content.bots, this.state.botLevel)) this.state.botLevel = Object.keys(this.content.bots)[0];
@@ -83,19 +95,28 @@ export class TruckSim extends Match<Player, Content, Meta> {
   }
   setBotLevel(level: string): void { if (Object.hasOwn(this.content.bots, level)) this.state.botLevel = level; }
   override removePlayer(id: string): void { this.jobs.letGo(id); super.removePlayer(id); }
+  /** Whoever comes in later starts with a bit less than the poorest has, so nobody plays for nothing. */
+  override enter(id: string): void {
+    super.enter(id);
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p || !m || m.began) return;
+    m.began = true;
+    if (this.state.phase === "playing" && !p.kos) p.kos = Math.floor(0.8 * Math.min(...[...this.state.players.values()].filter((q) => q !== p && q.inGame).map((q) => q.kos), 65000) % 65000);
+  }
   override leaveMatch(id: string): void { this.jobs.letGo(id); super.leaveMatch(id); }
 
   loadLevel(): void {
     const s = this.state;
     this.country = countryOf(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
     this.over = false; this.now = 0; this.gust = 0;
-    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, tow: "", trailer: "", tale: new Tale() });
-    for (const m of this.meta.values()) { m.task = null; m.brain = newBrain(); }
+    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, goose: 0, guest: 0, tow: "", trailer: "", tale: new Tale() });
+    for (const [id, m] of this.meta) { m.task = null; m.brain = newBrain(); m.grudge = ""; m.quiet = 0; m.began = !!s.players.get(id)?.inGame; }
     s.spills.clear(); s.gold = ""; s.goldIn = 0; s.wind = 0; s.shop.clear();
     s.shift = 1; s.stage = "shift"; s.clock = this.mode.shift; this.days = this.mode.order.split(/\s+/).flatMap((w) => { const all = w.split("|").filter((x) => WEATHERS.includes(x)); return all.length ? [all[Math.floor(this.rng() * all.length)] as Weather] : []; });
     s.weather = this.weatherOf(1); s.next = this.weatherOf(2);
     this.jobs.reset();
     this.traffic.reset();
+    this.wayside.reset();
   }
 /** What this shift is like. Where the order leaves a choice, luck decides once per match. */
   weatherOf(shift: number): Weather { return this.days[(shift - 1) % Math.max(1, this.days.length)] ?? "dusk"; }
@@ -139,7 +160,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     p.aim = p.dir;
     if (cmd.honk && !m.was.honk) this.honk(id, p);
     if (cmd.hook && !m.was.hook && !this.frozen) this.jobs.press(id, p, m);
-    if (this.stage === "rest" && cmd.pick > 0 && cmd.pick <= this.state.shop.length && p.picked !== cmd.pick) { p.picked = cmd.pick; this.fx("buy", id, p, cmd.pick); }
+    if (this.stage === "rest" && cmd.pick > 0 && cmd.pick <= this.state.shop.length && p.picked !== cmd.pick && this.priceOf(cmd.pick) <= p.kos) { p.picked = cmd.pick; this.fx("buy", id, p, cmd.pick); }
     m.was = { hook: cmd.hook, honk: cmd.honk };
   }
 
@@ -154,6 +175,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     this.weather(dt);
     this.traffic.step(dt);
     this.contacts.step(dt);
+    this.wayside.step(dt);
     for (const [id, p] of this.people()) this.each(id, p, this.meta.get(id)!, dt);
     this.jobs.step(dt);
     this.cargo.step(dt);
@@ -167,6 +189,8 @@ export class TruckSim extends Match<Player, Content, Meta> {
     // Pushing against something that does not give way.
     m.stuck = Math.abs(m.cmd.gas) > 0.3 && Math.abs(p.v) < 0.9 && p.stun <= 0 ? m.stuck + dt : Math.max(0, m.stuck - dt * 3);
     if (m.stuck > this.rules.stuck) { m.stuck = 0; this.fx("back", id, p); this.putBack(id, p); return; }
+    m.toot = Math.max(0, m.toot - dt);
+    this.wayside.each(id, p, m, dt);
     this.park(id, p, m, dt);
     this.jobs.offer(id, p, m, dt);
   }
@@ -193,10 +217,20 @@ export class TruckSim extends Match<Player, Content, Meta> {
     if (p.honkCd > 0) return;
     p.honkCd = 0.7; if (this.state.phase === "playing") p.tale.hoots++;
     this.fx("honk", id, p);
-    if (!this.frozen) { this.cargo.hear(id, p); this.traffic.hear(p); }
+    if (this.frozen) return;
+    this.cargo.hear(id, p); this.traffic.hear(p); this.wayside.hear(id, p);
+    const G = this.content.gear[p.gear], m = this.meta.get(id)!;
+    if (m.toot > 0) return;
+    if (G?.horn) { m.toot = 2.2; this.contacts.blow(id, p, G.horn); }
+    if (G?.soup) { m.toot = 1.6; this.cargo.leak(p); }
   }
 
   // ---------------------------------------------------------------- shifts
+
+  /** Seconds next to somebody until their load is yours. */
+  get stealTime(): number { return this.rules.stealTime * (this.state.weather === "night" ? this.rules.nightSteal : 1); }
+  /** What a thing in the shop costs. `n` is from 1. */
+  priceOf(n: number): number { return this.content.gear[this.state.shop[n - 1]]?.price ?? 0; }
 
   private weather(dt: number): void {
     const s = this.state;
@@ -210,6 +244,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     s.clock -= dt;
     if (s.clock > 0) return;
     if (this.stage === "shift") {
+      this.wayside.close();
       if (s.shift >= mode.shifts) { this.jobs.lastPay(); this.finish(); return; }
       s.stage = "rest"; s.clock = mode.rest;
       const all = Object.keys(this.content.gear);
@@ -217,9 +252,9 @@ export class TruckSim extends Match<Player, Content, Meta> {
       if (mode.shop) for (let i = 0; i < 3 && all.length; i++) s.shop.push(all.splice(Math.floor(this.rng() * all.length), 1)[0]);
       for (const [id, p] of s.players) { p.picked = 0; p.v = p.u = p.yaw = 0; this.meta.get(id)!.task = null; p.tug = 0; p.thief = ""; }
     } else {
-      for (const p of s.players.values()) { if (p.picked) p.gear = s.shop[p.picked - 1] ?? p.gear; p.earned = 0; p.tank = 1; p.safe = 2; }
+      for (const p of s.players.values()) { if (p.picked && s.shop[p.picked - 1]) { p.kos = Math.max(0, p.kos - this.priceOf(p.picked)); p.gear = s.shop[p.picked - 1]; } p.earned = 0; p.tank = 1; p.safe = 2; }
       s.shift++; s.stage = "shift"; s.clock = mode.shift; s.weather = this.weatherOf(s.shift); s.next = this.weatherOf(s.shift + 1);
-      this.jobs.newShift(); this.traffic.fill();
+      this.jobs.newShift(); this.traffic.fill(); this.wayside.newShift();
     }
     this.fx("stage", s.stage, { x: 0, y: 0 }, s.shift);
   }

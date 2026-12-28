@@ -114,8 +114,8 @@ export type Fx =
     /** A hitchhiker got in, and paid `n`. */ | "guest" | "tip"
     /** Past a speed camera with `n` km/h. `record` is the money for being the fastest so far, and `by` had it before. */ | "flash" | "record"
     /** This yard (`n`) pays double now. */ | "hungry"; id: string; by: string; x: number; y: number; n: number }
-  /** A load is delivered. `grade` is 0 to 100, or -1 when it was only left there. */
-  | { k: "paid"; id: string; x: number; y: number; n: number; grade: number; load: string; depot: number };
+  /** A load is delivered. `grade` is 0 to 100, or -1 when it was only left there. The pay is base, times what is left, times the parking, times the weather. */
+  | { k: "paid"; id: string; x: number; y: number; n: number; grade: number; load: string; depot: number; base: number; left: number; park: number; extra: number };
 
 /** The most money, then the most perfect parkings, the most loads, and the fewest dents. */
 export const better = (a: Player, b: Player): number => b.kos - a.kos || b.perfects - a.perfects || b.loads - a.loads || a.dents - b.dents;

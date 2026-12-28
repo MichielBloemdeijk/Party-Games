@@ -41,14 +41,16 @@ export class Cargo {
           if (t.mood >= 1) this.wake(id, p, t);
         }
       }
-      if (K.trick === "slick" && Math.abs(p.sway) > 0.8 && Math.abs(p.v) > 5 && Math.hypot(p.x - l.x, p.y - l.y) > 5) {
-        l.x = p.x; l.y = p.y;
-        const at = boxAt(p, -TRAILER.back), q = new Spill();
-        Object.assign(q, { x: at.x, y: at.y, r: 2.2 + sim.rng(), life: 14 });
-        s.spills.set(`s${++this.spills}`, q);
-      }
+      if (K.trick === "slick" && Math.abs(p.sway) > 0.8 && Math.abs(p.v) > 5 && Math.hypot(p.x - l.x, p.y - l.y) > 5) { l.x = p.x; l.y = p.y; this.leak(p); }
     }
     for (const [k, q] of s.spills) { q.life -= dt; if (q.life <= 0 || s.spills.size > 40) { s.spills.delete(k); continue; } for (const [id, p] of sim.people()) if (p.slip <= 0 && p.v > 6 && Math.hypot(p.x - q.x, p.y - q.y) < q.r + 0.6) { p.slip = 0.75; sim.fx("slip", id, p); } }
+  }
+
+  /** Soup on the road, right behind somebody. */
+  leak(p: Player): void {
+    const at = boxAt(p, p.tow ? -TRAILER.back : -3), q = new Spill();
+    Object.assign(q, { x: at.x, y: at.y, r: 2.2 + this.sim.rng(), life: 14 });
+    this.sim.state.spills.set(`s${++this.spills}`, q);
   }
 
   private wake(id: string, p: Player, t: Trailer): void { t.mood = 1; t.awake = WAKE; p.tale.woken++; this.lose(t, 0.2); this.sim.fx("wake", id, boxAt(p, -4)); }
@@ -69,7 +71,7 @@ export class Cargo {
   jolt(id: string, p: Player, hard: number): void {
     const sim = this.sim, t = sim.trailerOf(p);
     if (!t) return;
-    const K = sim.loadDef(t.kind), k = Math.min(1.4, hard / 10);
+    const K = sim.loadDef(t.kind), k = Math.min(1.4, hard / 10) * (sim.content.gear[p.gear]?.soft ?? 1);
     this.lose(t, K.fragile * k);
     p.swayV += (sim.rng() < 0.5 ? -1 : 1) * k * 5;
     if (K.trick === "sleeps" && t.awake <= 0) { t.mood += 0.25 + k * 0.7; if (t.mood >= 1) this.wake(id, p, t); }
