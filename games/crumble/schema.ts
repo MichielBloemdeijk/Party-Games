@@ -23,11 +23,12 @@ export const Player = schema({
   maxHp: t.float32().default(0), // 0 = this mode has no health
   shield: t.float32().default(0), // seconds of protection left after coming back
   giant: t.float32().default(0), // seconds left as a giant
+  slam: t.float32().default(0), // seconds until the raised fists of a giant come down
 }, "Player");
 export type Player = SchemaType<typeof Player>;
 
 /** The fields the shared movement step reads or writes. */
-export const PREDICTED = ["x", "y", "vx", "vy", "mx", "my", "aim", "dashT", "dashX", "dashY", "dashCd", "air", "fall", "alive", "ghost"] as const;
+export const PREDICTED = ["x", "y", "vx", "vy", "mx", "my", "aim", "dashT", "dashX", "dashY", "dashCd", "air", "fall", "alive", "ghost", "giant"] as const;
 
 /** Only the spawn values are synced; both sides fly bullets in a straight line. */
 export const Bullet = schema({
@@ -52,7 +53,7 @@ export const Obstacle = schema({
 export type Obstacle = SchemaType<typeof Obstacle>;
 
 export const GameState = schema({
-  ...matchFields({ mode: "practice", level: "disc", bots: 3 }),
+  ...matchFields({ mode: "korace", level: "disc", bots: 3 }),
   players: t.map(Player),
   bullets: t.map(Bullet),
   bombs: t.map(Bomb),
@@ -60,6 +61,8 @@ export const GameState = schema({
   obstacles: t.map(Obstacle),
   tiles: t.array("uint8"),
   star: t.float32().default(0), // the giant star: below 0 = seconds until it lands, 1 = there
+  keep: t.uint8().default(0), // tiles that never crumble in this round
+  edge: t.float32().default(0), // seconds until the edge starts to crumble in this round
   starX: t.float32().default(0),
   starY: t.float32().default(0),
 }, "GameState");
@@ -82,7 +85,7 @@ export interface Command { mx: number; my: number; aim: number; dist: number; a:
 /** One-shot effects sent alongside the state. */
 export type Fx =
   | { k: "shot"; x: number; y: number; a: number; id: string; w: string }
-  | { k: "hit"; x: number; y: number; a: number; id: string; by: string; power: number; src: "gun" | "dash" | "blast" }
+  | { k: "hit"; x: number; y: number; a: number; id: string; by: string; power: number; src: "gun" | "dash" | "blast"; /** Nothing but air where they are going. */ off?: boolean }
   | { k: "chip"; x: number; y: number; a: number }
   | { k: "boom"; x: number; y: number; r: number }
   | { k: "wall"; x: number; y: number; a: number }
@@ -96,5 +99,6 @@ export type Fx =
   | { k: "fall"; id: string; by: string }
   | { k: "star"; x: number; y: number } // on its way down
   | { k: "giant"; id: string }
-  | { k: "stomp"; x: number; y: number; id: string }
+  | { k: "stomp"; x: number; y: number; id: string; r: number }
+  | { k: "shrug"; id: string; x: number; y: number; a: number } // a giant does not even notice
   | { k: "bonus"; id: string; of: string; n: number; crown: boolean };

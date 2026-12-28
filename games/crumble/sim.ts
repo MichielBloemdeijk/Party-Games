@@ -9,11 +9,11 @@ import { solids, stepPlayer, type MoveWorld } from "./move.ts";
 import { Barrier, Bomb, Bullet, GameState, Obstacle, Player, TILE, type Command, type Fx } from "./schema.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { BOMB_R, BULLET_R } from "./config.ts";
-import { STAR_FALL, edgeAt, isFinale, leaderOf } from "./stakes.ts";
+import { STAR_FALL, doomTimes, isFinale, leaderOf, shoved } from "./stakes.ts";
 import { Slot } from "../../core/shared/schema.ts";
 
 export type { Profile } from "../../core/shared/match.ts";
-interface PlayerMeta extends MatchMeta { lastHitBy: string; lastHitAt: number; fell: boolean; hitAt: number; booedAt: number; rammed: boolean; brain: Brain | null }
+interface PlayerMeta extends MatchMeta { lastHitBy: string; lastHitAt: number; fell: boolean; hitAt: number; booedAt: number; rammed: boolean; slamCd: number; brain: Brain | null }
 interface BulletMeta { x: number; y: number; left: number; walls: Set<string> }
 type Blast = Pick<WeaponDef, "blastRadius" | "knock" | "damage" | "healthDamage" | "wallDamage" | "blastIgnoresWalls" | "tileHits" | "tileSplash" | "tileSplashRadius">;
 /** Seconds between the parts of a chain reaction. */
@@ -43,8 +43,9 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   private places = new Map<number, { kind: string; gone: number }>();
   /** Seconds until the next giant star. */
   private starIn = 0;
-  /** The innermost and the outermost ring of the level. */
-  private inner = 0; private outer = 0;
+  /** When every tile lets go because the edge crumbles. */
+  private doom: Float32Array = new Float32Array(0);
+  private few = 1;
   private blasts: { t: number; x: number; y: number; blast: Blast; owner: string }[] = [];
 
   /** Whose input is being applied. */
@@ -111,18 +112,44 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     return p;
   }
   protected newMeta(cls: string, bot: boolean): PlayerMeta {
-    return { lastHitBy: "", lastHitAt: -99, fell: false, hitAt: -99, booedAt: -99, rammed: false, respawnIn: 0, nextClass: cls, brain: bot ? newBrain() : null };
+    return { lastHitBy: "", lastHitAt: -99, fell: false, hitAt: -99, booedAt: -99, rammed: false, slamCd: 0, respawnIn: 0, nextClass: cls, brain: bot ? newBrain() : null };
   }
   override leaveMatch(id: string): void {
     super.leaveMatch(id);
     const p = this.state.players.get(id);
-    if (p && !p.inGame) { p.fall = 0; p.ghost = false; }
+    if (p && !p.inGame) { p.fall = 0; p.ghost = false; p.giant = 0; }
   }
   override enter(id: string): void {
     super.enter(id);
     const p = this.state.players.get(id);
     // Too late for this round, but not too late to haunt it.
     if (p && !p.alive && !p.ghost) { p.x = p.y = 0; this.haunt(p); }
+  }
+
+  /** What the number of players decides: when which tile lets go, and how much a hit does. */
+  private plan(): void {
+    const people = [...this.state.players.values()].filter((p) => p.inGame).length;
+    this.few = this.mode.respawn && this.mode.winBy !== "none" ? 1 + this.rules.fewPeople * Math.max(0, 8 - people) : 1;
+    this.state.keep = this.mode.crumbleKeep > 0 ? Math.min(250, Math.round(this.mode.crumbleKeep * Math.max(1, people / 8))) : 0;
+    // A few people on a large floor hardly meet, so for them it shrinks earlier.
+    this.state.edge = this.mode.crumbleAfter * (this.mode.crumbleBy > 0 ? Math.min(1, 0.2 + people / 10) : 1);
+    this.doom = doomTimes(this.mode, this.grid.tiles, this.base, this.state.keep, this.state.edge);
+  }
+  /** Bots come in different hats, as long as there are enough. */
+  override addPlayer(id: string, name: string, bot = false): Player {
+    const p = super.addPlayer(id, name, bot);
+    if (!bot) return p;
+    const worn = new Set([...this.state.players.values()].filter((q) => q !== p).map((q) => q.skin)), free = Object.keys(this.content.skins).filter((s) => !worn.has(s));
+    if (worn.has(p.skin) && free.length) p.skin = free[Math.floor(this.rng() * free.length)];
+    return p;
+  }
+  /** Time is up. With the same number of knockouts, whoever fell least wins, so that a match always has a winner. */
+  protected override forced(): string | undefined {
+    const m = this.mode;
+    if (m.winBy !== "kos" || m.finale <= 0 || m.timeLimit <= 0 || this.teams || this.state.timer < m.timeLimit) return undefined;
+    let best = "", score = -Infinity;
+    for (const [id, p] of this.state.players) { const v = p.kos * 1000 - p.falls; if (p.inGame && v > score) { best = id; score = v; } }
+    return best || undefined;
   }
 
   // ---------------------------------------------------------------- ghosts
@@ -153,12 +180,15 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     const near = [...this.state.players.values()].filter((q) => q !== p && this.active(q));
     const others = near.filter((q) => !this.sameTeam(p, q));
     const taken = new Set([...this.state.obstacles.values()].map((o) => this.grid.at(o.x, o.y))), rooms = this.grid.kind === "square";
+    const depth = this.depths();
     let best = this.grid.tiles[0], bestScore = -Infinity;
     this.grid.tiles.forEach((t, i) => {
       if (this.state.tiles[i] !== TILE.SOLID && this.state.tiles[i] !== TILE.CRACKED) return;
       if (taken.has(i)) return;
       let score = Math.min(rooms ? 18 : 9, ...others.map((o) => Math.hypot(o.x - t.x, o.y - t.y))) + this.rng() * 3;
-      score += t.neighbors.filter((n) => this.state.tiles[n] === TILE.SOLID).length * 2;
+      score += t.neighbors.filter((n) => this.state.tiles[n] === TILE.SOLID && !taken.has(n)).length * 1.5;
+      // As far from the edge as this floor allows, up to four tiles.
+      score += depth[i] * 5;
       if (near.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 1.5)) score -= 30;
       if (rooms) {
         // Out of sight of enemies, and close to teammates.
@@ -168,13 +198,26 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       }
       if (score > bestScore) { bestScore = score; best = t; }
     });
-    Object.assign(p, { x: best.x, y: best.y, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, air: 0, fall: 0, alive: true, ghost: false, dmg: 0, hp: 1, maxHp: 1, giant: 0, shield: this.mode.spawnShield });
+    Object.assign(p, { x: best.x, y: best.y, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, air: 0, fall: 0, alive: true, ghost: false, dmg: 0, hp: 1, maxHp: 1, giant: 0, slam: 0, shield: this.mode.spawnShield });
     p.aim = Math.atan2(-best.y, -best.x);
     m.fell = false;
     m.lastHitBy = "";
     m.hitAt = -99;
+    m.slamCd = 0;
     this.equip(p, m.nextClass);
     this.fitHealth(p);
+  }
+  /** How many tiles every tile is away from the nearest hole, up to 4. Tiles that are about to go count as holes. */
+  private depths(): Uint8Array {
+    const tiles = this.grid.tiles, out = new Uint8Array(tiles.length), hole = (i: number) => this.tile(i) >= TILE.FALLING || (this.state.phase === "playing" && this.doom[i] < this.state.timer + 5);
+    let edge = tiles.flatMap((t, i) => (hole(i) ? [] : t.neighbors.length < (this.grid.kind === "hex" ? 6 : 4) || t.neighbors.some(hole) ? [i] : (out[i] = 4, [])));
+    for (let d = 1; d < 4 && edge.length; d++) {
+      const next: number[] = [];
+      for (const i of edge) out[i] = d;
+      for (const i of edge) for (const n of tiles[i].neighbors) if (out[n] === 4) { out[n] = d + 1; next.push(n); }
+      edge = next;
+    }
+    return out;
   }
   /** Keeps the share of health when the class, mode or settings change. */
   private fitHealth(p: Player): void {
@@ -196,6 +239,13 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     if (p.ghost && (cmd.a || cmd.dash) && p.dashCd <= 0 && this.state.phase === "playing") this.boo(id, p);
     if (!canAct) return;
     if (!wasDashing && p.dashT > 0) this.emit({ k: "dash", id, a: Math.atan2(p.dashY, p.dashX) });
+    // A giant has fists instead of a gun.
+    if (p.giant > 0) {
+      const m = this.meta.get(id)!;
+      m.slamCd = Math.max(0, m.slamCd - dt);
+      if ((cmd.a || cmd.b) && p.slam <= 0 && m.slamCd <= 0) { p.slam = Math.max(1e-3, this.rules.slamWindup); m.slamCd = this.rules.slamWindup + this.rules.slamRest; }
+      return;
+    }
 
     this.stepSlot(id, p, p.a, C.primary, cmd.a, cmd, dt);
     this.stepSlot(id, p, p.b, C.secondary, cmd.b, cmd, dt);
@@ -280,15 +330,18 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   hurt(id: string, dx: number, dy: number, knock: number, damage: number, by: string, src: "gun" | "dash" | "blast", healthDamage = 0): void {
     const p = this.state.players.get(id), m = this.meta.get(id);
     if (!p || !m || !this.active(p) || this.world.frozen || !this.canHurt(by, p) || p.shield > 0) return;
+    if (p.giant > 0 && src !== "blast" && !((this.state.players.get(by)?.giant ?? 0) > 0)) return this.emit({ k: "shrug", id, x: p.x, y: p.y, a: Math.atan2(dy, dx) });
     const R = this.rules, d = Math.hypot(dx, dy) || 1;
-    const power = (knock * R.knockScale * this.mode.knockScale * (1 + (p.dmg / 100) * R.damageToKnock) * (isFinale(this.mode, this.state.timer) ? R.finaleKnock : 1)) / (this.classOf(p).weight * (p.giant > 0 ? R.giantWeight : 1));
+    const power = (knock * R.knockScale * this.mode.knockScale * shoved(p.dmg, R.damageToKnock) * (isFinale(this.mode, this.state.timer) ? R.finaleKnock : 1)) / (this.classOf(p).weight * (p.giant > 0 ? R.giantWeight : 1));
     p.vx += (dx / d) * power * R.knockDecay;
     p.vy += (dy / d) * power * R.knockDecay;
-    if (p.maxHp <= 0) p.dmg = Math.min(999, p.dmg + damage * R.damageScale);
+    if (p.maxHp <= 0) p.dmg = Math.min(999, p.dmg + damage * R.damageScale * this.few);
     if (by !== id) { m.lastHitBy = by; m.lastHitAt = this.time; }
     const a = Math.atan2(dy, dx), lost = p.maxHp > 0 ? Math.min(p.hp, healthDamage * R.damageScale * (by === id ? this.mode.selfDamage : 1)) : 0;
     m.hitAt = this.time;
-    this.emit({ k: "hit", x: p.x, y: p.y, a, id, by, power: Math.max(power, lost / 25), src });
+    // Where all the pushing so far ends.
+    const off = p.maxHp <= 0 && power > 0.7 && !this.solidAt(p.x + p.vx / R.knockDecay, p.y + p.vy / R.knockDecay);
+    this.emit({ k: "hit", x: p.x, y: p.y, a, id, by, power: Math.max(power, lost / 25), src, ...(off ? { off } : {}) });
     if (p.maxHp <= 0) return;
     p.hp -= lost;
     // During the results everybody can still shoot, but nobody drops out any more.
@@ -519,6 +572,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   }
   override contentChanged(): void {
     super.contentChanged();
+    if (this.base.length) this.plan();
     for (const [id, o] of [...this.state.obstacles]) {
       const def = this.content.obstacles[o.kind];
       if (def) o.r = def.size; else this.state.obstacles.delete(id);
@@ -526,22 +580,22 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   }
 
   private stepTiles(dt: number): void {
-    const mode = this.mode, tiles = this.state.tiles, places = this.grid.tiles, edge = this.state.phase === "playing" ? edgeAt(mode, this.inner, this.outer, this.state.timer) : 99;
+    const mode = this.mode, tiles = this.state.tiles, now = this.state.phase === "playing" ? this.state.timer : -1;
     for (const i of [...this.changed]) {
       const s = tiles[i];
       if (s === this.base[i]) { this.changed.delete(i); continue; }
       this.tileAge[i] += dt;
       if (s === TILE.FALLING && this.tileAge[i] >= this.rules.tileWarning) this.setTile(i, TILE.GONE);
-      else if (s !== TILE.FALLING && mode.tileRegrow > 0 && this.tileAge[i] >= mode.tileRegrow && places[i].ring < edge && (mode.crumbleAfter <= 0 || this.state.phase !== "results")) this.setTile(i, this.base[i]);
+      else if (s !== TILE.FALLING && mode.tileRegrow > 0 && this.tileAge[i] >= mode.tileRegrow && this.doom[i] > now && (mode.crumbleAfter <= 0 || this.state.phase !== "results")) this.setTile(i, this.base[i]);
     }
-    if (edge > this.outer) return;
-    places.forEach((t, i) => { if (t.ring >= edge) this.hitTile(i, 2); });
+    if (mode.crumbleAfter <= 0 || now < this.state.edge) return;
+    for (let i = 0; i < this.doom.length; i++) if (this.doom[i] <= now && this.tile(i) < TILE.FALLING) this.hitTile(i, 2);
   }
 
   /** Will this place go down within so many seconds, because the edge crumbles? */
   doomed(x: number, y: number, soon: number): boolean {
     const i = this.grid.at(x, y);
-    return i < 0 || (this.state.phase === "playing" && this.grid.tiles[i].ring >= edgeAt(this.mode, this.inner, this.outer, this.state.timer + soon));
+    return i < 0 || (this.state.phase === "playing" && this.doom[i] <= this.state.timer + soon);
   }
 
   /** Now and then a star falls out of the sky. Whoever gets it is a giant for a while. */
@@ -552,8 +606,11 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
         p.giant = Math.max(0, p.giant - dt);
         // Where a giant lands after a dash, the floor cracks.
         const m = this.meta.get(id)!, now = p.dashT > 0;
-        if (m.rammed && !now && this.active(p)) this.stomp(id, p);
+        if (m.rammed && !now && this.active(p)) this.stomp(id, p, 1.6);
         m.rammed = now;
+        if (!this.active(p) || p.giant <= 0) { p.slam = 0; continue; }
+        if (p.slam > 0 && (p.slam -= dt) <= 0) { p.slam = 0; this.slam(id, p); }
+        this.trample(id, p);
       }
     }
     if (this.mode.starEvery <= 0 || s.phase !== "playing" || R.giantTime <= 0) { s.star = 0; return; }
@@ -562,7 +619,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       // Not when there is no time left to enjoy it.
       if (this.starIn > 0 || (this.mode.timeLimit > 0 && this.mode.timeLimit - s.timer < R.giantTime + STAR_FALL)) return;
       let best = -1, score = -Infinity;
-      this.grid.tiles.forEach((t, i) => { if (this.tile(i) !== TILE.SOLID || this.doomed(t.x, t.y, 9)) return; const v = this.rng() * 5 - Math.hypot(t.x, t.y); if (v > score) { score = v; best = i; } });
+      const taken = new Set([...s.obstacles.values()].map((o) => this.grid.at(o.x, o.y)));
+      this.grid.tiles.forEach((t, i) => { if (this.tile(i) !== TILE.SOLID || taken.has(i) || this.doomed(t.x, t.y, 9)) return; const v = this.rng() * 5 - Math.hypot(t.x, t.y) - 4 * t.neighbors.filter((n) => taken.has(n) || this.tile(n) >= TILE.FALLING).length; if (v > score) { score = v; best = i; } });
       this.starIn = this.mode.starEvery;
       if (best < 0) return;
       s.starX = this.grid.tiles[best].x; s.starY = this.grid.tiles[best].y; s.star = -STAR_FALL;
@@ -578,10 +636,33 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       return;
     }
   }
-  private stomp(id: string, p: Player): void {
+  /** Both fists on the floor: everybody around flies, and the floor cracks. On a cracked tile the giant goes down with it. */
+  private slam(id: string, p: Player): void {
+    const R = this.rules, here = this.grid.at(p.x, p.y);
+    for (const [oid, o] of this.state.players) {
+      const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy);
+      if (oid !== id && d <= R.slamReach) this.hurt(oid, dx, dy, R.slamKnock * (1.2 - 0.5 * (d / R.slamReach)), R.slamDamage, id, "blast");
+    }
+    for (const o of [...this.state.obstacles.values()]) if (Math.hypot(o.x - p.x, o.y - p.y) < R.slamReach * 0.8) this.crush(o, id);
+    if (here >= 0 && this.mode.breaksFloor && this.tile(here) < TILE.FALLING) this.hitTile(here, 1);
+    this.stomp(id, p, R.slamReach);
+  }
+  /** Nothing on the floor stops a giant. */
+  private trample(id: string, p: Player): void {
+    const r = this.rules.playerRadius * 1.9;
+    for (const b of [...this.state.barriers.values()]) if (circleHitsWall(p.x, p.y, r, b)) this.breakWall(b);
+    for (const o of [...this.state.obstacles.values()]) if (Math.hypot(o.x - p.x, o.y - p.y) < r + o.r) this.crush(o, id);
+  }
+  private crush(o: Obstacle, by: string): void {
+    const def = this.content.obstacles[o.kind];
+    for (const [id, v] of this.state.obstacles) if (v === o) this.state.obstacles.delete(id);
+    this.emit({ k: "smash", x: o.x, y: o.y, kind: o.kind });
+    if (def?.blastRadius > 0) this.blasts.push({ t: CHAIN, x: o.x, y: o.y, blast: blastOf(def), owner: by });
+  }
+  private stomp(id: string, p: Player, r: number): void {
     const i = this.grid.at(p.x, p.y);
     if (i >= 0 && this.mode.breaksFloor) for (const n of this.grid.tiles[i].neighbors) if (n >= 0 && this.state.tiles[n] === TILE.SOLID) this.hitTile(n, 1);
-    this.emit({ k: "stomp", x: p.x, y: p.y, id });
+    this.emit({ k: "stomp", x: p.x, y: p.y, id, r });
   }
 
   /** Dash hits, and players bumping into each other. */
@@ -605,6 +686,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
             const C = this.classOf(p);
             p.dashT = 0;
             p.mx = p.my = 0;
+            p.shield = 0;
             this.hurt(to, p.dashX, p.dashY, C.dashKnock * (p.giant > 0 ? this.rules.giantKnock : 1), C.dashDamage, from, "dash", C.dashHealthDamage);
           }
           continue;
@@ -627,7 +709,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   }
   private leave(p: Player, m: PlayerMeta): void {
     p.alive = false;
-    m.respawnIn = this.rules.respawnDelay + this.mode.respawnWait;
+    m.respawnIn = this.rules.respawnDelay + this.mode.respawnWait + (isFinale(this.mode, this.state.timer) ? this.mode.finaleWait : 0);
     this.haunt(p);
   }
   /** No health left. Blowing yourself up counts for whoever hit you last. */
@@ -641,10 +723,10 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     for (const [id, p] of this.state.players) {
       const m = this.meta.get(id)!;
       if (p.ghost && !this.rules.ghosts) p.ghost = false;
-      p.shield = Math.max(0, p.shield - dt);
+      if (this.state.phase !== "countdown") p.shield = Math.max(0, p.shield - dt);
       this.fitHealth(p);
       if (this.active(p) && p.hp < p.maxHp && this.time - m.hitAt > this.mode.regenDelay) p.hp = Math.min(p.maxHp, p.hp + this.mode.regenRate * dt);
-      if (p.alive && p.fall > 0 && !m.fell) {
+      if (p.alive && p.fall > this.rules.edgeSave && !m.fell) {
         m.fell = true;
         const by = this.time - m.lastHitAt < 5 ? m.lastHitBy : "";
         this.score(p, by);
@@ -687,8 +769,7 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     this.changed.clear();
     while (this.base.length < MAX_TILES) this.base.push(TILE.GONE);
     this.base.forEach((v, i) => { if (s.tiles[i] !== v) s.tiles[i] = v; this.tileAge[i] = 0; });
-    this.inner = 99; this.outer = 0;
-    this.grid.tiles.forEach((t, i) => { if (this.base[i] !== TILE.GONE) { this.outer = Math.max(this.outer, t.ring); this.inner = Math.min(this.inner, t.ring); } });
+    this.plan();
     s.star = 0; this.starIn = this.mode.starEvery * 0.6;
     s.bullets.clear(); this.bullets.clear();
     s.bombs.clear(); this.bombs.clear();

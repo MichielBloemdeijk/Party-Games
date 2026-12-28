@@ -1,4 +1,4 @@
-import type { GameState, Player } from "./schema.ts";
+import { TILE, type GameState, type Player } from "./schema.ts";
 import type { ModeDef } from "./spec.ts";
 
 /** Seconds that everybody sees the giant star coming. */
@@ -12,9 +12,22 @@ export function leaderOf(state: Pick<GameState, "players" | "phase">, mode: Mode
 }
 /** Are these the last seconds, in which everybody flies further and a knockout counts twice? */
 export const isFinale = (mode: ModeDef | undefined, timer: number): boolean => !!mode && mode.finale > 0 && mode.timeLimit > 0 && timer >= mode.timeLimit - mode.finale;
-/** The rings from this one on are gone, or on their way down. `inner` is the first ring that has any floor. When nobody has won in time, even more goes. */
-export function edgeAt(mode: ModeDef, inner: number, outer: number, timer: number): number {
-  if (mode.crumbleAfter <= 0 || timer < mode.crumbleAfter) return 99;
-  const keep = mode.crumbleKeep <= 0 ? 0 : mode.timeLimit > 0 && timer > mode.timeLimit + 3 ? inner + 1 : Math.max(mode.crumbleKeep, inner + 2);
-  return Math.max(keep, outer - Math.floor((timer - mode.crumbleAfter) / mode.crumbleEvery));
+/** How much further a push sends somebody with this much damage. A stumble when fresh, a real shove from about 60%, a launch from 120%. */
+export const shoved = (dmg: number, more: number): number => 1 + more * (dmg / 100) ** 1.5;
+/** Evenly spread over 0..1, so that a ring breaks all around and not from one side. */
+const mixed = (i: number): number => (i * 0.6180339887) % 1;
+/**
+ * When every tile lets go because the edge crumbles, in seconds of the round. Infinity = never. The outermost go first, one ring
+ * after the other, until `keep` tiles are left. The server drops them, and the client warns for them, so both work it out here.
+ */
+export function doomTimes(mode: ModeDef, tiles: readonly { ring: number }[], base: ArrayLike<number>, keep: number, after = mode.crumbleAfter): Float32Array {
+  const out = new Float32Array(tiles.length).fill(Infinity);
+  if (mode.crumbleAfter <= 0) return out;
+  const order: number[] = []; tiles.forEach((_, i) => { if (base[i] !== TILE.GONE) order.push(i); });
+  order.sort((a, b) => tiles[b].ring - tiles[a].ring || mixed(a) - mixed(b));
+  const goes = order.length - keep; if (goes <= 0) return out;
+  const outer = tiles[order[0]].ring, rings = outer - tiles[order[goes - 1]].ring + 1, time = mode.timeLimit - mode.crumbleBy - after;
+  const every = mode.crumbleBy > 0 && mode.timeLimit > 0 && time > 0 ? time / rings : mode.crumbleEvery;
+  for (let n = 0; n < goes; n++) { const i = order[n]; out[i] = after + every * (outer - tiles[i].ring + mixed(i) * 0.65); }
+  return out;
 }

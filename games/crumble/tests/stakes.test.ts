@@ -2,8 +2,10 @@ import { describe, expect, test } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { store } from "../library.ts";
 import { TILE, type Command, type Fx } from "../schema.ts";
+import { buildLevel } from "../level.ts";
+import { gridOf } from "../grid.ts";
 import { Sim } from "../sim.ts";
-import { STAR_FALL, edgeAt, isFinale, leaderOf } from "../stakes.ts";
+import { STAR_FALL, doomTimes, isFinale, leaderOf, shoved } from "../stakes.ts";
 
 const DT = 1 / 60, NONE: Command = { mx: 0, my: 0, aim: 0, dist: 5, a: false, b: false, barrier: false, dash: false, reload: false }, content = store.defaultContent(), race = content.modes.korace;
 
@@ -14,15 +16,16 @@ function match(...ids: string[]) {
   sim.setLevel("disc"); sim.setMode("korace"); if (sim.state.phase === "lobby") sim.startMatch();
   const p = (id: string) => sim.state.players.get(id)!, run = (s: number, cmds: Record<string, Partial<Command>> = {}) => { for (let i = 0; i < Math.round(s * 60); i++) { for (const id of ids) sim.apply(id, { ...NONE, ...cmds[id] }, DT); sim.tick(DT); } };
   while (sim.state.phase !== "playing") run(DT);
+  for (const q of sim.state.players.values()) q.shield = 0;
   const put = (id: string, x: number, y: number) => Object.assign(p(id), { x, y, vx: 0, vy: 0, dashT: 0 });
   return { sim, fx, p, run, put };
 }
 const seen = (fx: Fx[], k: Fx["k"]) => fx.filter((f) => f.k === k).length;
 /** `a` hits `b`, who then stands above nothing. */
 function knock(g: ReturnType<typeof match>, a: string, b: string): void {
-  g.put(b, 0, 0); g.put(a, -1.1, 0); const had = g.p(b).falls;
+  g.p(b).shield = 0; g.put(b, 0, 0); g.put(a, -1.1, 0); const had = g.p(b).falls;
   for (let i = 0; i < 40 && g.p(b).dmg <= 0 && Math.hypot(g.p(b).vx, g.p(b).vy) < 1; i++) g.run(DT, { [a]: { mx: 1, dash: true, a: true } });
-  g.put(b, 60, 60); g.run(0.2); expect(g.p(b).falls).toBe(had + 1);
+  g.put(b, 60, 60); g.run(0.5); expect(g.p(b).falls).toBe(had + 1);
 }
 
 describe("the giant star", () => {
@@ -33,6 +36,18 @@ describe("the giant star", () => {
     g.put("a", s.starX, s.starY); g.run(1); expect(g.p("a").giant).toBe(0);
     g.run(STAR_FALL); expect(g.p("a").giant).toBeGreaterThan(0); expect(s.star).toBe(0); expect(seen(g.fx, "giant")).toBe(1);
     g.run(content.world.main.giantTime + 0.1); expect(g.p("a").giant).toBe(0);
+  });
+  test("bullets do nothing to a giant, whose fists throw everybody around over and crack the floor", () => {
+    const g = match("a", "b"); g.put("a", 0, 0); g.put("b", 2, 0); g.p("a").giant = 7;
+    g.sim.hurt("a", 1, 0, 1, 10, "b", "gun"); expect(g.p("a").dmg).toBe(0); expect(seen(g.fx, "shrug")).toBe(1); g.sim.hurt("a", 1, 0, 0.1, 10, "b", "blast"); expect(g.p("a").dmg).toBeGreaterThan(0);
+    g.run(DT, { a: { a: true } }); expect(g.p("a").slam).toBeGreaterThan(0.3); expect(seen(g.fx, "shot")).toBe(0); expect(g.p("b").dmg).toBe(0);
+    g.run(content.world.main.slamWindup + 0.05); expect(g.p("b").dmg).toBeGreaterThan(5); expect(g.p("b").vx).toBeGreaterThan(1); expect(g.sim.tile(g.sim.grid.at(0, 0))).toBe(TILE.CRACKED);
+    g.put("a", 0, 0); g.run(content.world.main.slamRest + content.world.main.slamWindup + 1, { a: { a: true } }); expect(g.p("a").fall > 0 || !g.p("a").alive).toBe(true);
+  });
+  test("a giant walks through walls and rocks, and the star never lands on one", () => {
+    const g = match("a", "b"); g.sim.setLevel("stones"); g.sim.startMatch(); while (g.sim.state.phase !== "playing") g.run(DT);
+    const o = [...g.sim.state.obstacles.values()].find((q) => q.kind === "rock")!, n = g.sim.state.obstacles.size; g.put("b", 9, 0); g.put("a", o.x - 1.4, o.y); g.p("a").giant = 7; g.run(DT); expect(g.sim.state.obstacles.size).toBeLessThan(n);
+    for (let i = 0; i < 12; i++) { const s = g.sim.state; s.star = 0; (g.sim as unknown as { starIn: number }).starIn = 0; g.run(DT); expect(s.star).toBeLessThan(0); for (const q of s.obstacles.values()) expect(Math.hypot(q.x - s.starX, q.y - s.starY)).toBeGreaterThan(q.r + 0.7); }
   });
   test("does not fall when the time is almost up", () => {
     const g = match("a", "b"); g.sim.state.timer = race.timeLimit - 5; g.run(4); expect(seen(g.fx, "star")).toBe(0);
@@ -56,12 +71,62 @@ describe("the crown and the last seconds", () => {
 });
 
 describe("the edge", () => {
-  test("goes ring by ring, and leaves a middle to fight on", () => {
-    expect(edgeAt(race, 0, 8, race.crumbleAfter - 1)).toBe(99); expect(edgeAt(race, 0, 8, race.crumbleAfter)).toBe(8); expect(edgeAt(race, 0, 8, race.crumbleAfter + race.crumbleEvery)).toBe(7);
-    expect(edgeAt(race, 0, 8, race.timeLimit)).toBeGreaterThanOrEqual(race.crumbleKeep); expect(edgeAt(race, 0, 8, race.timeLimit + 10)).toBeLessThan(race.crumbleKeep);
+  test("goes ring by ring, and leaves a middle for the last ten seconds, on every level", () => {
+    for (const level of Object.values(content.levels)) {
+      if (level.grid !== "hex") continue;
+      const tiles = gridOf(level).tiles, base = buildLevel(level), doom = doomTimes(race, tiles, base, 14), left = (t: number) => tiles.filter((_, i) => base[i] < TILE.FALLING && doom[i] > t).length, all = left(0);
+      expect(left(race.crumbleAfter - 1)).toBe(all); expect(left(race.crumbleAfter + 5)).toBeLessThan(all); expect(left(race.timeLimit - 30)).toBeGreaterThan(20);
+      expect(left(race.timeLimit - race.crumbleBy)).toBe(14); expect(left(9999)).toBe(14);
+      const last = doomTimes(content.modes.laststanding, tiles, base, 0); expect(Math.max(...tiles.map((_, i) => (base[i] < TILE.FALLING ? last[i] : 0)))).toBeLessThan(56);
+    }
   });
   test("does not grow back", () => {
-    const g = match("a", "b"); g.sim.state.timer = race.crumbleAfter + 1; const floor = () => [...g.sim.state.tiles].filter((t) => t === TILE.SOLID).length, before = floor();
+    const g = match("a", "b"); g.sim.state.timer = race.crumbleAfter + 1; for (let i = 0; i < 2; i++) g.run(1); const floor = () => [...g.sim.state.tiles].filter((t) => t === TILE.SOLID).length, before = floor();
     for (let i = 0; i < 20; i++) { g.put("a", 0, 0); g.put("b", 2, 0); g.run(1); } expect(floor()).toBeLessThan(before - 10);
   });
+});
+
+describe("a push", () => {
+  test("is a stumble for somebody fresh, and a launch for somebody who took a lot", () => {
+    const more = content.world.main.damageToKnock, blaster = content.weapons.blaster.knock;
+    expect(blaster * shoved(0, more)).toBeLessThan(0.8); expect(content.weapons.rocket.knock * shoved(60, more)).toBeGreaterThan(3); expect(content.weapons.rocket.knock * shoved(120, more)).toBeGreaterThan(7);
+  });
+  test("somebody just over the edge dashes back, but not a moment later", () => {
+    for (const [wait, back] of [[0.15, true], [0.5, false]] as const) {
+      const g = match("a", "b"); g.put("b", 0, 3); const edge = 16; g.put("a", edge + 1.2, 0); g.p("a").aim = Math.PI; g.run(wait); expect(g.p("a").fall).toBeGreaterThan(0);
+      g.run(0.5, { a: { mx: -1, dash: true } }); expect(g.p("a").fall === 0 && g.p("a").alive).toBe(back); expect(g.p("a").falls).toBe(back ? 0 : 1);
+    }
+  });
+  test("everybody comes back far from the edge, with some seconds of protection that shooting ends", () => {
+    const g = match("a", "b", "c"); g.put("a", 60, 0); g.run(1.95);
+    const a = g.p("a"); expect(a.alive).toBe(true); expect(a.fall).toBe(0); expect(Math.hypot(a.x, a.y)).toBeLessThan(16 - 5); expect(a.shield).toBeGreaterThan(1);
+    g.sim.hurt("a", 1, 0, 9, 9, "b", "gun"); expect(a.vx).toBe(0); g.run(DT, { a: { a: true } }); expect(a.shield).toBe(0); g.sim.hurt("a", 1, 0, 9, 9, "b", "gun"); expect(a.vx).toBeGreaterThan(1);
+  });
+});
+
+/** Matches with eight bots. These numbers are how the fight should feel: change the weapons and see here whether it still does. */
+describe("the rhythm of a match", () => {
+  const LEVELS = Object.entries(content.levels).filter(([, l]) => l.grid === "hex").map(([id]) => id);
+  test("KO Race: people live long enough to care, and somebody flies off all the time", () => {
+    const lives: { life: number; dmg: number }[] = []; let seconds = 0;
+    for (const [n, level] of LEVELS.entries()) {
+      const sim = new Sim({ rng: rngFrom(n + 1) }), was = new Map<string, { out: boolean; since: number; dmg: number }>(); sim.setBots(8); sim.setMode("korace"); sim.setLevel(level); let falls = 0;
+      while (sim.state.phase !== "results") {
+        sim.tick(DT); const t = sim.state.timer; if (sim.state.phase !== "playing") continue; seconds += DT;
+        for (const [id, p] of sim.state.players) {
+          const w = was.get(id) ?? { out: false, since: 0, dmg: 0 }, out = !p.alive || p.fall > content.world.main.edgeSave; was.set(id, w);
+          if (out && !w.out) { lives.push({ life: t - w.since, dmg: w.dmg }); falls++; } if (!out && w.out) w.since = t; if (!out) w.dmg = p.dmg; w.out = out;
+        }
+        expect(t).toBeLessThan(race.timeLimit + 0.1);
+      }
+      expect(falls, level).toBeGreaterThan(25); expect(sim.state.winner).toMatch(/wins the match/);
+    }
+    const life = lives.reduce((a, l) => a + l.life, 0) / lives.length, fresh = lives.filter((l) => l.dmg < 20).length / lives.length, gap = seconds / lives.length;
+    console.log(`KO Race with 8: a life lasts ${life.toFixed(1)} s, a knockout every ${gap.toFixed(1)} s, ${(fresh * 100).toFixed(0)}% below 20% damage`);
+    expect(life).toBeGreaterThan(12); expect(life).toBeLessThan(24); expect(gap).toBeGreaterThan(2); expect(gap).toBeLessThan(4); expect(fresh).toBeLessThan(0.15);
+  }, 60000);
+  test("Last One Standing: a round has time to get exciting", () => {
+    const ends: number[] = []; for (const [n, level] of LEVELS.entries()) for (const people of [4, 8]) { const sim = new Sim({ rng: rngFrom(n + 20) }); sim.setBots(people); sim.setMode("laststanding"); sim.setLevel(level); let t = 0; while (sim.state.phase !== "results" && t < 90) { sim.tick(DT); t += DT; } ends.push(t - 3); }
+    const mean = ends.reduce((a, b) => a + b, 0) / ends.length; console.log(`Last One Standing: a round lasts ${mean.toFixed(0)} s, from ${Math.min(...ends).toFixed(0)} to ${Math.max(...ends).toFixed(0)}`); expect(mean).toBeGreaterThan(28); expect(Math.max(...ends)).toBeLessThan(60);
+  }, 60000);
 });

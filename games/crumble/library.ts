@@ -15,15 +15,15 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   bots: { main: {} },
 
   weapons: {
-    blaster: { name: "Blaster", knock: 2, healthDamage: 20 },
+    blaster: { name: "Blaster", damage: 2, knock: 0.55, healthDamage: 20 },
     bomb: {
-      name: "Bomb", kind: "lob", color: "#ff5d5d", damage: 20, healthDamage: 80, knock: 4, fireRate: 0.25, magazine: 0, spread: 0,
+      name: "Bomb", kind: "lob", color: "#ff5d5d", damage: 14, healthDamage: 80, knock: 1.35, fireRate: 0.18, magazine: 0, spread: 0,
       speed: 14, range: 10, blastRadius: 2.6, wallDamage: 200, tileHits: 2, tileSplash: 1,
     },
-    minigun: { name: "Minigun", color: "#ffb703", damage: 1.5, healthDamage: 7, knock: 0.45, fireRate: 14, magazine: 60, reload: 2.2, spread: 0.13, recoil: 0.08, range: 17 },
-    sniper: { name: "Sniper", color: "#7dffea", damage: 18, healthDamage: 51, knock: 3.8, recoil: 1.6, fireRate: 0.8, magazine: 4, reload: 2, spread: 0, speed: 60, range: 40, passWalls: true, wallDamage: 5 },
-    shotgun: { name: "Shotgun", color: "#ff9f5a", damage: 3, healthDamage: 9, knock: 0.7, recoil: 0.8, fireRate: 1.2, magazine: 4, reload: 1.6, pellets: 7, spread: 0.45, range: 8, speed: 30 },
-    rocket: { name: "Rocket", color: "#ff7ad9", damage: 14, healthDamage: 75, knock: 5, recoil: 0.8, fireRate: 1.2, magazine: 5, reload: 2.4, spread: 0, speed: 20, size: 1.8, blastRadius: 1.9, wallDamage: 8, tileHits: 2, tileSplash: 1 },
+    minigun: { name: "Minigun", color: "#ffb703", damage: 0.8, healthDamage: 7, knock: 0.11, fireRate: 14, magazine: 60, reload: 2.2, spread: 0.13, recoil: 0.08, range: 17 },
+    sniper: { name: "Sniper", color: "#7dffea", damage: 10, healthDamage: 51, knock: 1.3, recoil: 1.6, fireRate: 0.8, magazine: 4, reload: 2, spread: 0, speed: 60, range: 40, passWalls: true, wallDamage: 5 },
+    shotgun: { name: "Shotgun", color: "#ff9f5a", damage: 1.6, healthDamage: 9, knock: 0.22, recoil: 0.8, fireRate: 1.2, magazine: 4, reload: 1.6, pellets: 7, spread: 0.45, range: 8, speed: 30 },
+    rocket: { name: "Rocket", color: "#ff7ad9", damage: 11, healthDamage: 75, knock: 1.6, recoil: 0.5, fireRate: 1.25, magazine: 5, reload: 2.4, spread: 0, speed: 20, size: 1.8, blastRadius: 1.9, wallDamage: 8, tileHits: 1 },
   },
 
   // Balanced with `npm run arena crumble`. Every class has its own strength: the gunner is hard to push, the sniper hits
@@ -33,8 +33,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     allrounder: { name: "All-rounder" },
     gunner: { name: "Gunner", primary: "minigun", moveSpeed: 5.2, weight: 1.7, health: 1.25 },
     sniper: { name: "Sniper", primary: "sniper", secondary: "", weight: 0.85, health: 0.7, dashCooldown: 2.5 },
-    brawler: { name: "Brawler", primary: "shotgun", secondary: "", moveSpeed: 6.6, health: 1.1, dashKnock: 5, dashDamage: 15, dashHealthDamage: 30, dashCooldown: 1.4, dashTime: 0.24 },
-    demolisher: { name: "Demolisher", primary: "rocket", moveSpeed: 5.5, weight: 1.2, health: 1.2, barrierMax: 1 },
+    brawler: { name: "Brawler", primary: "shotgun", secondary: "", moveSpeed: 6.6, health: 1.1, dashKnock: 1.9, dashDamage: 12, dashHealthDamage: 30, dashCooldown: 1.4, dashTime: 0.24 },
+    demolisher: { name: "Demolisher", primary: "rocket", moveSpeed: 5.6, weight: 1.35, health: 1.2, barrierMax: 1 },
   },
 
   obstacles: {
@@ -50,17 +50,23 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     disc: { name: "The Disc", theme: "meadow", floorColor: "#8ab362" },
     donut: { name: "Donut", theme: "ice", floorColor: "#2f7cc4", centerHole: 3 },
     petals: { name: "Petals", theme: "blossom", floorColor: "#d9a066", shape: "petals", rings: 9 },
-    ruins: { name: "Ruins", theme: "ruins", floorColor: "#d6a868", rings: 9, randomHoles: 0.12, randomCracks: 0.3, seed: 7 },
+    ruins: { name: "Ruins", theme: "ruins", floorColor: "#d6a868", rings: 9, randomHoles: 0.07, randomCracks: 0.24, seed: 7 },
     duel: {
       name: "Two Islands", theme: "lava", floorColor: "#565569",
       map: [
-        ". # # # . . . # # # .",
-        "# # # # . . # # # # .",
-        "# # # # # x # # # # #",
-        "# # # # . . # # # # .",
-        "# # # # # x # # # # #",
-        "# # # # . . # # # # .",
-        ". # # # . . . # # # .",
+        " . . . # # # . . . . . # # # . . .",
+        ". . . # # # # . . . . # # # # . . .",
+        " . . # # # # # . . . # # # # # . .",
+        ". . # # # # # # . . # # # # # # . .",
+        " . # # # # # # # x # # # # # # # .",
+        ". . # # # # # # . . # # # # # # . .",
+        " . # # # # # # # # # # # # # # # .",
+        ". . # # # # # # . . # # # # # # . .",
+        " . # # # # # # # x # # # # # # # .",
+        ". . # # # # # # . . # # # # # # . .",
+        " . . # # # # # . . . # # # # # . .",
+        ". . . # # # # . . . . # # # # . . .",
+        " . . . # # # . . . . . # # # . . .",
       ].join("\n"),
     },
     // # floor, C crate, B explosive barrel, R rock, P pillar, H hedge
@@ -289,10 +295,10 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   modes: {
     practice: { name: "Practice", respawn: true, winBy: "none", tileRegrow: 6, obstacleRegrow: 10, crumbleAfter: 0, countdown: 0 },
-    laststanding: { name: "Last One Standing", crumbleAfter: 45, starEvery: 18 },
-    korace: { name: "KO Race", about: "Push the others off. First to 25 knockouts, or most when time is up. The last half minute counts double.", respawn: true, winBy: "kos", koTarget: 25, timeLimit: 150, tileRegrow: 10, obstacleRegrow: 20, crumbleAfter: 95, crumbleEvery: 9, crumbleKeep: 4, crown: 1, finale: 30, starEvery: 22, winsNeeded: 1 },
-    teamstanding: { name: "Team Last Standing", teams: 2, starEvery: 18 },
-    teamkorace: { name: "Team KO Race", about: "Push the other team off. First to 60 knockouts, or most when time is up. The last half minute counts double.", teams: 2, respawn: true, winBy: "kos", koTarget: 60, timeLimit: 180, tileRegrow: 10, obstacleRegrow: 20, crumbleAfter: 125, crumbleEvery: 9, crumbleKeep: 4, finale: 30, starEvery: 22, winsNeeded: 1 },
+    laststanding: { name: "Last One Standing", crumbleAfter: 12, crumbleEvery: 4, spawnShield: 1.5, starEvery: 18 },
+    korace: { name: "KO Race", about: "Push the others off. Most knockouts after two minutes wins. The last half minute counts double.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 120, spawnShield: 2, tileRegrow: 7, obstacleRegrow: 20, crumbleAfter: 60, crumbleBy: 10, crumbleKeep: 14, finaleWait: 1.4, crown: 1, finale: 30, starEvery: 22, winsNeeded: 1 },
+    teamstanding: { name: "Team Last Standing", teams: 2, crumbleAfter: 12, crumbleEvery: 4, spawnShield: 1.5, starEvery: 18 },
+    teamkorace: { name: "Team KO Race", about: "Push the other team off. Most knockouts after two and a half minutes wins. The last half minute counts double.", teams: 2, respawn: true, winBy: "kos", koTarget: 100, timeLimit: 150, spawnShield: 2, tileRegrow: 7, obstacleRegrow: 20, crumbleAfter: 80, crumbleBy: 10, crumbleKeep: 14, finaleWait: 1.4, finale: 30, starEvery: 22, winsNeeded: 1 },
     // Top-down shooter: health, rooms and hardly any knockback.
     shootout: { name: "Shootout", ...SHOOTER, respawn: true, winBy: "kos", koTarget: 15, timeLimit: 300, obstacleRegrow: 25, winsNeeded: 1 },
     teamshootout: { name: "Team Shootout", ...SHOOTER, teams: 2, respawn: true, winBy: "kos", koTarget: 30, timeLimit: 360, obstacleRegrow: 25, winsNeeded: 1 },

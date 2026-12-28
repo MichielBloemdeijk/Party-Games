@@ -1,5 +1,6 @@
 import { newHunt, thinkInRooms, type Hunt } from "./roombots.ts";
 import { TILE, type Command, type Player } from "./schema.ts";
+import { shoved } from "./stakes.ts";
 import type { Sim } from "./sim.ts";
 import { tacticsOf } from "./tactics.ts";
 
@@ -7,7 +8,18 @@ export interface Brain { next: number; mx: number; my: number; aim: number; dist
 export const newBrain = (): Brain => ({ next: 0, mx: 0, my: 0, aim: 0, dist: 5, side: 1, a: false, b: false, barrier: false, dash: false, reload: false, hunt: newHunt() });
 
 export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number): Command {
-  const cmd = (): Command => ({ mx: b.mx, my: b.my, aim: b.aim, dist: b.dist, a: b.a, b: b.b, barrier: b.barrier, dash: b.dash, reload: b.reload });
+  const cmd = (): Command => {
+    let mx = b.mx, my = b.my;
+    // Feet stop by themselves at the edge, like anybody's would.
+    if (!b.dash && p.dashT <= 0 && sim.grid.kind === "hex" && sim.active(p) && sim.tile(sim.grid.at(p.x, p.y)) < TILE.FALLING) {
+      const x = p.x + (p.mx + p.vx) * 0.12, y = p.y + (p.my + p.vy) * 0.12, i = sim.grid.at(x + mx * 0.55, y + my * 0.55);
+      if (i < 0 || sim.tile(i) >= TILE.FALLING) {
+        const here = sim.grid.tiles[sim.grid.at(p.x, p.y)], dx = here.x - p.x, dy = here.y - p.y, d = Math.hypot(dx, dy);
+        mx = d > 0.2 ? dx / d : 0; my = d > 0.2 ? dy / d : 0;
+      }
+    }
+    return { mx, my, aim: b.aim, dist: b.dist, a: b.a, b: b.b, barrier: b.barrier, dash: b.dash, reload: b.reload };
+  };
   /** Ghost bots drift towards somebody and spook them now and then. */
   const haunt = (): Command => {
     let near = Infinity;
@@ -22,9 +34,17 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
     b.a = near < sim.rules.ghostRange && sim.rng() < 0.12;
     return cmd();
   };
+  /** Heads for the tile where a dash would end, the one that is easiest to hit. */
+  const leapTo = (): boolean => {
+    const C = sim.classOf(p), leap = C.dashSpeed * C.dashTime; let best = 0.9;
+    for (const [i, t] of sim.grid.tiles.entries()) { const d = Math.hypot(t.x - p.x, t.y - p.y), off = Math.abs(d - leap); if (sim.tile(i) < TILE.FALLING && off < best) { best = off; b.mx = (t.x - p.x) / d; b.my = (t.y - p.y) / d; } }
+    return best < 0.9;
+  };
   b.next -= dt;
   const drifting = !sim.solidAt(p.x + p.vx * 0.1, p.y + p.vy * 0.1);
-  if (b.next > 0 && !drifting) return cmd();
+  // Walking towards a hole is worth a second thought.
+  const blind = p.dashT <= 0 && sim.grid.kind === "hex" && !sim.solidAt(p.x + p.mx * 0.14, p.y + p.my * 0.14);
+  if (b.next > 0 && !drifting && !blind) return cmd();
 
   const B = sim.skillOf(p);
   b.next = B.reaction * (0.7 + sim.rng() * 0.6);
@@ -32,6 +52,11 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
   b.mx = b.my = 0;
   const behaviour = sim.mode.winBy === "none" ? sim.state.botMode : "fight";
   if (p.ghost && behaviour !== "still") return haunt();
+  // Pushed over the edge, a quick one dashes back.
+  if (p.alive && p.fall > 0 && p.fall < sim.rules.edgeSave && p.dashCd <= 0 && behaviour !== "still" && sim.rng() < B.tactics * 0.08) {
+    b.dash = leapTo(); b.next = 0;
+    return cmd();
+  }
   if (behaviour === "still" || !sim.active(p)) return cmd();
 
   if (sim.grid.kind === "square" && behaviour === "fight" && sim.active(p) && sim.solidAt(p.x, p.y)) {
@@ -54,7 +79,7 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
       if (d > 0.9 && d < best) { best = d; a = Math.atan2(t.y - p.y, t.x - p.x); }
     });
     b.mx = Math.cos(a); b.my = Math.sin(a);
-    b.dash = !sim.solidAt(p.x, p.y) || Math.hypot(p.vx, p.vy) > 6;
+    b.dash = p.dashCd <= 0 && (!sim.solidAt(p.x, p.y) || Math.hypot(p.vx, p.vy) > 6 || best > 2.2) && leapTo();
     b.next = 0.05;
     return cmd();
   }
@@ -103,7 +128,7 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
 
     // Shooting, unless it is too far, or hurts or drops the bot itself.
     aimAt(ahead(dist / gun.speed));
-    b.a = sim.rng() < B.aggression;
+    b.a = p.shield <= 0.3 && sim.rng() < B.aggression;
     if (b.a && smart()) {
       const back = gun.recoil * R.knockScale;
       if (dist > T.reach || (T.blast && dist < T.blast)) b.a = false;
@@ -120,9 +145,9 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
     }
 
     // Dashing into somebody, most of all when that sends them over the edge.
-    const leap = C.dashSpeed * C.dashTime, huge = p.giant > 0, shove = ((huge ? R.giantKnock : 1) * C.dashKnock * R.knockScale * (1 + (t.dmg / 100) * R.damageToKnock)) / sim.classOf(t).weight;
-    const finish = floor(t.x, t.y, tx, ty) < shove, lands = safe(p.x + tx * leap, p.y + ty * leap);
-    b.dash = p.dashCd <= 0 && dist < leap * 0.8 + 0.4 && lands && sim.rng() < B.abilityRate * (huge ? 2 : finish && smart() ? 1.2 : 0.3 * T.ram);
+    const leap = C.dashSpeed * C.dashTime, huge = p.giant > 0, shove = ((huge ? R.giantKnock : 1) * C.dashKnock * R.knockScale * shoved(t.dmg, R.damageToKnock)) / sim.classOf(t).weight;
+    const finish = floor(t.x, t.y, tx, ty) < shove, lands = [0.4, 0.7, 1, 1.3].every((k) => safe(p.x + tx * leap * k, p.y + ty * leap * k));
+    b.dash = p.dashCd <= 0 && dist < leap * 0.8 + 0.4 && lands && !(t.giant > 0) && sim.rng() < B.abilityRate * (huge ? 2 : finish && smart() ? 1.2 : 0.3 * T.ram);
     let dx = tx, dy = ty;
     // A sniper would rather get away from somebody this close.
     if (T.shy && !b.dash && p.dashCd <= 0 && dist < 3.5 && sim.rng() < B.abilityRate * 0.4 && smart() && floor(p.x, p.y, -tx, -ty) > leap + 0.5) { b.dash = true; dx = -tx; dy = -ty; }
@@ -149,8 +174,14 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
   // A giant star is worth a walk.
   const star = sim.state;
   if (star.star !== 0 && behaviour === "fight" && p.giant <= 0) { const dx = star.starX - p.x, dy = star.starY - p.y, d = Math.hypot(dx, dy); if (d < 9 && d > 0.1) { const k = 1.5 * B.tactics * (1 - d / 14); wx += (dx / d) * k; wy += (dy / d) * k; } }
-  // Giants get close.
-  if (p.giant > 0) { wx = tx; wy = ty; }
+  // Giants get close, and slam where the floor will hold them. Everybody else runs.
+  if (p.giant > 0) { wx = tx; wy = ty; b.b = false; b.a = dist < sim.rules.slamReach * 0.75 && sim.tile(sim.grid.at(p.x, p.y)) === TILE.SOLID; }
+  else for (const o of sim.state.players.values()) {
+    if (o.giant <= 0 || !sim.active(o) || sim.sameTeam(p, o)) continue;
+    const dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy);
+    if (d < 6 && d > 0.1) { wx += (dx / d) * 2; wy += (dy / d) * 2; }
+    if (o === target && gun.blastRadius <= 0) b.a = false;
+  }
 
   const careful = B.tactics * Math.min(1.6, 0.6 + p.dmg / 100);
   // Pick the direction that best matches the wish without walking off the map or into a bomb.
