@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import type { SkinDef } from "../shared/common.ts";
 import { Actor, EMOTES, type Emote } from "./actor.ts";
-import { software } from "./device.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { loadModels } from "./models.ts";
 import { PartyPlanet, type Place } from "./party-planet.ts";
@@ -84,9 +83,9 @@ export class Lounge {
   /** Where somebody stands who has not walked anywhere: people in front, bots behind them, teams next to each other. */
   private slot(p: Someone, people: Someone[]): [number, number] {
     const group = this.teams ? people.filter((q) => q.team === p.team) : people, sorted = [...group].sort((a, b) => Number(a.bot) - Number(b.bot)), i = sorted.findIndex((q) => q.id === p.id), n = sorted.length;
-    const cols = this.teams ? (this.teams > 2 ? 2 : 3) : n <= 5 ? n : Math.ceil(n / Math.ceil(n / 5)), row = Math.floor(i / cols), many = Math.min(cols, n - row * cols), k = i % cols, gap = this.teams ? 1.25 : n <= 4 ? 1.75 : 1.5, from = Math.min(1.7, 0.4 + Math.ceil(n / cols) * 0.55);
+    const tall = innerHeight > innerWidth, cols = tall ? (this.teams ? 2 : n === 4 ? 2 : Math.min(3, n)) : this.teams ? (this.teams > 2 ? 2 : 3) : n <= 5 ? n : Math.ceil(n / Math.ceil(n / 5)), row = Math.floor(i / cols), many = Math.min(cols, n - row * cols), k = i % cols, gap = tall ? (this.teams ? 1.05 : 1.55) : this.teams ? 1.25 : n <= 4 ? 1.75 : 1.5, from = Math.min(1.7, 0.4 + Math.ceil(n / cols) * 0.55);
     // From the middle to the sides, so that whoever comes first is in the middle.
-    const at = (k % 2 ? -1 : 1) * Math.ceil(k / 2), mid = many % 2 ? 0 : 0.5, x = (at + mid * (1)) * gap + (row % 2 && many === cols ? gap * 0.5 * (many % 2 ? 1 : 0) : 0), centre = this.teams ? (p.team - 1 - (this.teams - 1) / 2) * (this.teams > 2 ? 2.5 : 4.4) : 0;
+    const at = (k % 2 ? -1 : 1) * Math.ceil(k / 2), mid = many % 2 ? 0 : 0.5, x = (at + mid * (1)) * gap + (row % 2 && many === cols ? gap * 0.5 * (many % 2 ? 1 : 0) : 0), centre = this.teams ? (p.team - 1 - (this.teams - 1) / 2) * (this.teams > 2 ? 2.5 : tall ? 2.6 : 4.4) : 0;
     const z = from - row * 1.5, reach = Math.sqrt(Math.max(1, EDGE * EDGE - z * z)); return [Math.max(-reach, Math.min(reach, centre + x)), z];
   }
   /** What somebody else did. */
@@ -121,7 +120,7 @@ export class Lounge {
     const b = this.me; if (!b || (!this.dressing && this.world.site("lobby").root.visible && !this.world.moving)) return;
     if (!this.double) {
       const hero = new Actor(b.color, b.skin), twin = new Actor(b.color, b.skin); hero.obj.position.set(0, 0.43, 0.35); this.world.site("mirror").root.add(hero.obj);
-      twin.obj.scale.set(0.84, 0.84, -0.3); twin.obj.position.set(0, 0.62, -0.52); parts.mirror!.glass.add(twin.obj); this.double = { hero, twin };
+      twin.obj.scale.set(0.8, 0.8, -0.28); twin.obj.position.set(-0.28, 0.64, -0.6); parts.mirror!.glass.add(twin.obj); this.double = { hero, twin };
     }
     const { hero, twin } = this.double, key = b.color + JSON.stringify(b.skin);
     if (key !== this.worn) { hero.wear(b.color, b.skin); twin.wear(b.color, b.skin); if (this.worn && this.dressing) { hero.do((["spin", "cheer", "jump", "wave"] as const)[Math.floor(Math.random() * 4)]); this.spin = 0; this.world.effects.confetti(0, 1.2, 0.6, 14, { colors: [b.color, b.skin.accent, "#ffffff"], speed: 3.2, up: 3 }); } this.worn = key; }
@@ -177,7 +176,7 @@ export class Lounge {
  * so that everything is warm when the match starts. What it prepares in smaller sizes still works. Returns the way back.
  */
 function rest(canvas: HTMLCanvasElement | null): () => void {
-  const gl = canvas?.getContext("webgl2"); if (!canvas || !gl || software) return () => {};
+  const gl = canvas?.getContext("webgl2"); if (!canvas || !gl) return () => {};
   let big = false, n = 0; const own = ["viewport", "drawElements", "drawArrays", "drawElementsInstanced", "drawArraysInstanced"] as const;
   gl.viewport = (x, y, w, h) => { const was = big; big = w >= canvas.width * 0.95 && h >= canvas.height * 0.95; if (big && !was) n++; WebGL2RenderingContext.prototype.viewport.call(gl, x, y, w, h); };
   for (const k of own.slice(1)) { const real = WebGL2RenderingContext.prototype[k] as (...a: number[]) => void; (gl as unknown as Record<string, unknown>)[k] = (...a: number[]) => { if (!big || n % 90 < 3) real.apply(gl, a); }; }

@@ -55,6 +55,7 @@ export class PartyPlanet {
   private goal = 0;
   private space: Space;
   private balls: Planet[] = [];
+  private sides: THREE.Object3D[][] = PLACES.map(() => []);
   private size = "";
   private skip = 0;
   private lights = new Lamps(LAMPS); private lit = "";
@@ -118,27 +119,31 @@ export class PartyPlanet {
     const rnd = dice(7), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), q = new THREE.Quaternion(), spin = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3();
     const spots = places.map((p) => PLACES.indexOf(p) * STEP);
     const sow = (shape: THREE.BufferGeometry, count: number, size: [number, number], ok: (z: number, near: number) => boolean, shadow: boolean, tints?: string[], y = 0) => {
-      const all = new THREE.InstancedMesh(shape, surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.3, rough: 0.7 }), count); let k = 0;
+      const look = surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.3, rough: 0.7 }), parts: { m: THREE.Matrix4; c: THREE.Color }[][] = Array.from({ length: PLACES.length }, () => []); let k = 0;
       for (let i = 0; i < count * 30 && k < count; i++) {
         const a = rnd() * Math.PI * 2, z = (rnd() * 2 - 1) * 14.5; n.set(Math.sin(a), Math.cos(a), 0).multiplyScalar(Math.sqrt(ROUND * ROUND - z * z)).setZ(z);
         let near = 99; for (const at of spots) near = Math.min(near, Math.hypot(Math.atan2(Math.sin(a - at), Math.cos(a - at)) * Math.hypot(n.x, n.y), z));
         const way = Math.abs(z - 0.4); if (near < FLAT + 0.9 || way < 1.7 || !ok(z, near)) continue;
         const r = ROUND - 0.12 + y; n.setLength(r); q.setFromUnitVectors(up, s.copy(n).normalize()); spin.setFromAxisAngle(up, rnd() * 6.3);
-        const w = size[0] + (size[1] - size[0]) * rnd(); m.compose(n, q.clone().multiply(spin), s.set(w, w * (0.85 + 0.3 * rnd()), w)); all.setMatrixAt(k, m);
-        if (tints) all.setColorAt(k, new THREE.Color(tints[Math.floor(rnd() * tints.length)])); k++;
+        const w = size[0] + (size[1] - size[0]) * rnd(); m.compose(n, q.clone().multiply(spin), s.set(w, w * (0.85 + 0.3 * rnd()), w)); parts[(Math.round(a / STEP) + PLACES.length) % PLACES.length].push({ m: m.clone(), c: new THREE.Color(tints?.[Math.floor(rnd() * tints.length)] ?? "#ffffff") }); k++;
       }
-      all.count = k; all.castShadow = shadow; all.receiveShadow = true; all.frustumCulled = false; this.globe.add(all);
+      // One mesh for every side of the planet, so that what is below the horizon costs nothing.
+      parts.forEach((part, i) => {
+        if (!part.length) return;
+        const all = new THREE.InstancedMesh(shape, look, part.length); part.forEach((q, j) => { all.setMatrixAt(j, q.m); if (tints) all.setColorAt(j, q.c); });
+        all.castShadow = shadow && !software; all.receiveShadow = true; all.frustumCulled = false; this.globe.add(all); this.sides[i].push(all);
+      });
     };
-    const back = (z: number) => z < -2.5, far = (z: number) => z < 4.5, few = software ? 0.35 : 1;
+    const back = (z: number) => z < -2.5, far = (z: number) => z < 4.5, few = software ? 0.3 : 1;
     const tree = new Clay(); tree.add(lathe([[0.26, 0], [0.15, 0.5], [0.12, 1.1], [0.2, 1.7]], 12), "#6b4a3a", 0, 0, 0, { top: "#a8765a" });
-    puffs(tree, [[0, 2.35, 0, 0.95], [0.62, 1.9, 0.2, 0.62], [-0.6, 1.95, -0.1, 0.66], [0.05, 1.85, 0.62, 0.6], [0, 2.0, -0.6, 0.62], [0.25, 3.0, 0, 0.58]], "#b9b9b9", "#ffffff");
+    puffs(tree, [[0, 2.35, 0, 0.95], [0.62, 1.9, 0.2, 0.62], [-0.6, 1.95, -0.1, 0.66], [0.05, 1.85, 0.62, 0.6], [0, 2.0, -0.6, 0.62], [0.25, 3.0, 0, 0.58]], "#b9b9b9", "#ffffff", 0.12, software ? 1 : 3);
     sow(tree.shape(), Math.round(46 * few), [0.8, 1.5], back, true, ["#ff8fb8", "#ff7aa8", "#ffb36b", "#4fc9a0", "#8a7bff", "#ffd36b"]);
-    const bush = new Clay(); puffs(bush, [[0, 0.3, 0, 0.5], [0.42, 0.22, 0.1, 0.36], [-0.38, 0.24, 0.12, 0.38]], "#2a9a63", "#a5ea77"); sow(bush.shape(), Math.round(70 * few), [0.6, 1.2], far, true);
+    const bush = new Clay(); puffs(bush, [[0, 0.3, 0, 0.5], [0.42, 0.22, 0.1, 0.36], [-0.38, 0.24, 0.12, 0.38]], "#2a9a63", "#a5ea77", 0.12, software ? 1 : 2); sow(bush.shape(), Math.round(70 * few), [0.6, 1.2], far, true);
     const cap = new Clay(); cap.add(lathe([[0.12, 0], [0.09, 0.25], [0.1, 0.42]], 12), "#e9dcc6", 0, 0, 0, { top: "#fff7e6" }); cap.add(lathe([[0.02, 0.3], [0.34, 0.33], [0.36, 0.42], [0.22, 0.62], [0.001, 0.68]], 22), "#e0443f", 0, 0, 0, { top: "#ff7a5e" });
     for (let i = 0; i < 6; i++) { const a = i * 1.05; cap.add(ball(8), "#fff6e0", Math.cos(a) * 0.23, 0.57, Math.sin(a) * 0.23, { size: [0.055, 0.03, 0.055], top: "#fff6e0" }); } cap.add(ball(8), "#fff6e0", 0, 0.68, 0, { size: [0.07, 0.03, 0.07], top: "#fff6e0" });
     sow(cap.shape(), Math.round(46 * few), [0.6, 1.9], far, true);
     const tuft = new Clay(); for (let i = 0; i < 6; i++) { const a = i * 1.1; tuft.add(rod(0.035, 0.42, 0.004, 5), "#2fa05e", Math.cos(a) * 0.07, 0.17, Math.sin(a) * 0.07, { turn: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4], top: "#b6f07c" }); } sow(tuft.shape(), Math.round(520 * few), [0.7, 1.7], () => true, false);
-    const bloom = new Clay(); bloom.add(rod(0.015, 0.3, 0.012, 5), "#2fa05e", 0, 0.14, 0); for (let i = 0; i < 5; i++) { const a = i * 1.257; bloom.add(ball(8), "#ffffff", Math.cos(a) * 0.075, 0.3, Math.sin(a) * 0.075, { size: [0.06, 0.025, 0.06], top: "#ffffff" }); } bloom.add(ball(8), "#ffce4a", 0, 0.315, 0, { size: 0.042 }); sow(bloom.shape(), Math.round(260 * few), [0.9, 1.7], () => true, false, ["#ffffff", "#ff9ecb", "#ffe07a", "#a9c4ff"]);
+    const bloom = new Clay(); bloom.add(rod(0.015, 0.3, 0.012, 5), "#2fa05e", 0, 0.14, 0); for (let i = 0; i < 5; i++) { const a = i * 1.257; bloom.add(ball(6), "#ffffff", Math.cos(a) * 0.075, 0.3, Math.sin(a) * 0.075, { size: [0.06, 0.025, 0.06], top: "#ffffff" }); } bloom.add(ball(6), "#ffce4a", 0, 0.315, 0, { size: 0.042 }); sow(bloom.shape(), Math.round(260 * few), [0.9, 1.7], () => true, false, ["#ffffff", "#ff9ecb", "#ffe07a", "#a9c4ff"]);
     const stone = new Clay(); stone.add(new THREE.IcosahedronGeometry(0.4, 1), "#8d86b5", 0, 0.12, 0, { size: [1.2, 0.8, 1], top: "#cfc9ea" }); sow(stone.shape(), Math.round(60 * few), [0.4, 1.4], far, true);
   }
 
@@ -184,6 +189,7 @@ export class PartyPlanet {
       const away = Math.abs(Math.atan2(Math.sin(this.turn - PLACES.indexOf(p) * STEP), Math.cos(this.turn - PLACES.indexOf(p) * STEP)));
       s.root.visible = away < 1.35; if (s.root.visible) s.tick(dt, this.time, this.beat);
     }
+    this.sides.forEach((side, i) => { const a = this.turn - i * STEP, on = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 1.35; for (const m of side) m.visible = on; });
     this.glow();
     // ---- the camera
     const v = this.view, k = 1 - Math.exp(-dt * v.ease), s = this.shot, back = 1 + Math.min(0.32, Math.abs(this.speed) * 0.085);
@@ -194,7 +200,7 @@ export class PartyPlanet {
     before?.();
     if (software && this.skip++ % 3) return;
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, size = `${w} ${h} ${phone}`;
-    if (size !== this.size) { this.size = size; this.studio.resize(w, h, phone); }
+    if (size !== this.size) { this.size = size; const less = software ? 0.6 : 1; this.studio.resize(Math.round(w * less), Math.round(h * less), phone); this.camera.aspect = w / h; }
     this.camera.updateProjectionMatrix();
     this.space.update(dt, this.camera, this.studio.film.height);
     this.studio.look(v.to.x, 1, 0, Math.max(9, v.from.distanceTo(v.to) * 0.55));

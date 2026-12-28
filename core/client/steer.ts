@@ -26,8 +26,8 @@ export function steer(s: Steering): void {
       }
     }
     if (!best) return true;
-    best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     document.body.classList.add("steered");
+    best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
     return true;
   };
   const typing = () => (document.activeElement as HTMLElement | null)?.matches?.("input:not([type=range]):not([type=checkbox]), textarea, select") ?? false;

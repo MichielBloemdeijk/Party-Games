@@ -103,13 +103,13 @@ const BUILD: Record<Place, Build> = {
     // Crates and shells.
     for (const [x, y, z, r, q] of [[3.1, 0.24, 0.9, 0.4, 0.85], [3.7, 0.24, 0.1, -0.2, 0.75], [3.35, 1.07, 0.5, 0.9, 0.6]]) { c.add(bevel(q, q, q, 0.06), "#a5672e", x, y + q / 2, z, { turn: [0, r, 0], top: "#e2a45c" }); }
     s.root.add(c.bake());
-    const dish = new Clay(); dish.add(lathe([[0.001, 0], [0.5, 0.08], [0.85, 0.32], [0.95, 0.5]], 32), "#e9ecfb", 0, 0, 0, { top: "#ffffff" }); dish.add(rod(0.03, 0.7, 0.02, 8), "#ff5f57", 0, 0.4, 0); dish.add(ball(10), "#ff7b6b", 0, 0.78, 0, { size: 0.09, glow: 2.4 }); const d = dish.bake(); d.position.set(-2.9, 2.55, -3.1); s.root.add(d);
+    const dish = new Clay(); dish.add(lathe([[0.001, 0], [0.5, 0.08], [0.85, 0.32], [0.95, 0.5], [0.9, 0.53], [0.79, 0.38], [0.46, 0.15], [0.001, 0.07]], 32), "#e9ecfb", 0, 0, 0, { top: "#ffffff" }); dish.add(rod(0.03, 0.7, 0.02, 8), "#ff5f57", 0, 0.4, 0); dish.add(ball(10), "#ff7b6b", 0, 0.78, 0, { size: 0.09, glow: 2.4 }); const d = dish.bake(); d.position.set(-2.9, 2.55, -3.1); s.root.add(d);
     const map = new THREE.Group(); map.position.set(0.2, 2.35, -1.4); s.root.add(map);
     const worlds: THREE.Object3D[] = [], ships: THREE.Object3D[] = [], T = toys("war");
     T.whenReady(() => {
       ["energy", "candy", "ice", "ocean", "desert"].forEach((name, i) => { const o = T.make(name, [], true); if (!o) return; const a = (i / 5) * TAU, r = i ? 1.0 : 0; o.scale.setScalar(i ? 0.17 : 0.3); o.userData.a = a; o.userData.r = i ? r + (i % 2) * 0.25 : 0; map.add(o); worlds.push(o); });
       for (let i = 0; i < 3; i++) { const o = T.make("dart", ["#ff5f57", "#ffd23f", "#57b6ff"][i], true); if (!o) continue; o.scale.setScalar(0.9); s.root.add(o); ships.push(o); }
-      const more = new Clay(); more.toy("war", "tank", ["#ff5f57"], 2.7, 0.55, -2.2, { size: 3.1, turn: [0, -0.7, 0] }); more.toy("war", "flag", ["#ff5f57"], -1.1, 0.24, -3.4, { size: 2.1, turn: [0, 0.3, 0] }); more.toy("ship", "telescope", [], -3.2, 0.24, 0.6, { size: 1.05, turn: [0, 0.7, 0] }); s.root.add(more.bake());
+      const more = new Clay(); more.toy("war", "tank", ["#ff5f57"], 2.7, 0.55, -2.2, { size: 3.1, turn: [0, -0.7, 0] }); more.toy("war", "flag", ["#ff5f57"], 4.2, 0.2, -1.2, { size: 2.0, turn: [0, -0.2, 0] }); more.toy("ship", "telescope", [], -3.2, 0.24, 0.6, { size: 1.05, turn: [0, 0.7, 0] }); s.root.add(more.bake());
     });
     const holo = w.beam("#4fdcff", 1.6, 1.25, 0.5); holo.rotation.x = Math.PI; holo.position.set(0.2, 1.1, -1.4); s.root.add(holo);
     s.lamps.push({ x: 0.2, y: 1.6, z: -0.6, color: "#58dcff", size: 0, pool: 3.6, floor: 0.26, power: 0.8 }, { x: 0.2, y: 1.9, z: -1.4, color: "#58dcff", size: 2.4, pool: 0, power: 0.6 }, { x: -2.6, y: 2, z: -0.8, color: "#ffb070", size: 0, pool: 2.4, floor: 0.26, power: 0.7 }, { x: 3, y: 2, z: 0, color: "#ff8a70", size: 0, pool: 2.6, floor: 0.26, power: 0.5 });
@@ -214,10 +214,10 @@ const BUILD: Record<Place, Build> = {
 export function furnish(w: PartyPlanet, places: readonly Place[]): void { for (const p of places) BUILD[p](w); }
 /** Where the camera stands at every place, on a wide screen and on a phone that is held upright. */
 export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
-  sign: { wide: { from: [0, 2.6, 29], to: [0, 1.75, 0], fov: 31 }, tall: { from: [0, 3, 46], to: [0, 0.6, 0], fov: 34 } },
+  sign: { wide: { from: [0, 1.9, 25.5], to: [0, 2.35, 0], fov: 31 }, tall: { from: [0, 3.5, 47], to: [0, 3.2, 0], fov: 41 } },
   party: { wide: { from: [-2.2, 2.7, 12.2], to: [-1.9, 1.35, -1], fov: 34 }, tall: { from: [0, 3.4, 17], to: [0, 0.6, -1], fov: 40 } },
   war: { wide: { from: [-2.4, 2.8, 12], to: [-1.9, 1.2, -1], fov: 34 }, tall: { from: [0, 3.4, 16.5], to: [0, 0.5, -1], fov: 40 } },
   arcade: { wide: { from: [-2.2, 2.7, 11.6], to: [-1.8, 1.35, -1], fov: 34 }, tall: { from: [0, 3.2, 17], to: [0, 0.6, -1], fov: 40 } },
-  mirror: { wide: { from: [0, 1.75, 7.4], to: [0, 1.42, 0], fov: 32 }, tall: { from: [0, 2.2, 11], to: [0, 0.5, 0], fov: 38 } },
+  mirror: { wide: { from: [2.0, 1.85, 7.0], to: [-0.12, 1.42, 0], fov: 32 }, tall: { from: [2.4, 2.1, 9.8], to: [-0.1, -0.05, 0], fov: 38 } },
   lobby: { wide: { from: [0, 3.5, 11.6], to: [0.35, 1.25, -0.6], fov: 34 }, tall: { from: [0, 5.2, 16.5], to: [0, 0.2, -0.4], fov: 38 } },
 };

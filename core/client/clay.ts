@@ -84,10 +84,10 @@ export const star = (r = 1, deep = 0.3): THREE.BufferGeometry => once(`star${[r,
   return new THREE.ExtrudeGeometry(s, { depth: deep * 0.4, bevelEnabled: true, bevelThickness: deep * 0.3, bevelSize: r * 0.1, bevelSegments: 3 }).translate(0, 0, -deep * 0.2);
 });
 /** Soft lumps that belong together: the leaves of a tree, a cloud. Dark below and light above. */
-export function puffs(clay: Clay, list: readonly [x: number, y: number, z: number, r: number][], dark: string, bright: string, rough = 0.12): void {
+export function puffs(clay: Clay, list: readonly [x: number, y: number, z: number, r: number][], dark: string, bright: string, rough = 0.12, fine = 3): void {
   const low = Math.min(...list.map((p) => p[1] - p[3])), high = Math.max(...list.map((p) => p[1] + p[3])), a = new THREE.Color(dark), b = new THREE.Color(bright);
   list.forEach(([x, y, z, r], i) => {
-    const g = new THREE.IcosahedronGeometry(1, 3), v = g.attributes.position, n = new THREE.Vector3(), rgb = new Float32Array(v.count * 3), c = new THREE.Color();
+    const g = new THREE.IcosahedronGeometry(1, fine), v = g.attributes.position, n = new THREE.Vector3(), rgb = new Float32Array(v.count * 3), c = new THREE.Color();
     for (let k = 0; k < v.count; k++) {
       n.fromBufferAttribute(v, k);
       const w = 1 + rough * (Math.sin(n.x * 5 + i * 2) * Math.sin(n.y * 6 + i) * Math.sin(n.z * 5.5 + i * 3) * 1.6 + 0.4 * Math.sin(n.x * 11 + n.z * 9));

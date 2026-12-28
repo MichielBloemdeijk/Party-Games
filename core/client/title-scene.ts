@@ -11,6 +11,8 @@ const HOME: Place[] = ["sign", "party", "war", "arcade", "mirror"];
 /** Where you stand at every place, and which way you look: from the left (-1) to the right. */
 const STAND: Record<Place, [x: number, y: number, z: number, face: number]> = { sign: [0, -0.09, 1.7, 0], party: [-1.75, 0.34, 1.7, 0.18], war: [-1.5, 0.27, 1.2, 0.25], arcade: [-1.15, 0.24, 1.5, 0.2], mirror: [0, 0.43, 0.35, 0], lobby: [0, 0.26, 1, 0] };
 const wide = (s: Partial<SkinDef>) => ({ ...Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def])), ...s }) as SkinDef;
+/** Next to letters as high as a house everybody is a bit bigger. */
+const BIG = 1.32;
 /** A phone or a small tablet gets a lighter picture. */
 export const handheld = (): boolean => matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) < 700;
 
@@ -41,10 +43,10 @@ export class TitleScene {
   private people(): void {
     const w = this.world, all = Object.values(SKINS).map(wide), used = COLORS.indexOf(this.look.color), color = (i: number) => COLORS[(used + 1 + i) % COLORS.length];
     this.hero = new Actor(this.look.color, this.look.skin); w.scene.add(this.hero.obj);
-    this.twin = new Actor(this.look.color, this.look.skin); this.twin.obj.scale.set(0.84, 0.84, -0.3); this.twin.obj.position.set(0, 0.62, -0.52); parts.mirror!.glass.add(this.twin.obj);
+    this.twin = new Actor(this.look.color, this.look.skin); this.twin.obj.scale.set(0.8, 0.8, -0.28); this.twin.obj.position.set(-0.28, 0.64, -0.6); parts.mirror!.glass.add(this.twin.obj);
     // Who sits on the letters, and who dances in front of them.
-    const who: [seat: number, skin: number, x: number, z: number, mood: Doing][] = [[2, 4, -0.1, 0, "sit"], [3, 9, 0.15, 0, "sit"], [-1, 2, -4.3, 1.5, "groove"], [-1, 7, -2.3, 2.1, "groove"], [-1, 10, 2.4, 2.0, "groove"], [-1, 6, 4.4, 1.4, "groove"]];
-    who.forEach(([seat, skin, x, z, mood], i) => { const a = new Actor(color(i), all[skin % all.length]); a.obj.position.set(x, seat < 0 ? round(x, z) : 0, z); a.face = -x * 0.05; a.do(mood); w.site("sign").root.add(a.obj); this.friends.push({ a, seat, mood, wait: 2 + i * 1.3, x, z }); });
+    const who: [seat: number, skin: number, x: number, z: number, mood: Doing][] = [[2, 4, -0.1, 0, "sit"], [3, 9, 0.15, 0, "sit"], [-1, 2, -5.0, 1.6, "groove"], [-1, 7, -2.6, 2.3, "groove"], [-1, 10, 2.7, 2.2, "groove"], [-1, 6, 5.0, 1.5, "groove"]];
+    who.forEach(([seat, skin, x, z, mood], i) => { const a = new Actor(color(i), all[skin % all.length]); a.obj.scale.setScalar(BIG); a.obj.position.set(x, seat < 0 ? round(x, z) : 0, z); a.face = -x * 0.05; a.do(mood); w.site("sign").root.add(a.obj); this.friends.push({ a, seat, mood, wait: 2 + i * 1.3, x, z }); });
     this.stand();
   }
   wear(color: string, skin: SkinDef): void {
@@ -84,6 +86,7 @@ export class TitleScene {
     const now = performance.now() / 1000, dt = Math.min(0.05, this.last ? now - this.last : 0.016), w = this.world, h = this.hero; this.last = now;
     const beat = tune.beat() ?? w.beat;
     if (h) {
+      h.obj.scale.setScalar(h.obj.scale.x + ((w.place === "sign" ? BIG : 1) - h.obj.scale.x) * (1 - Math.exp(-dt * 6)));
       if (this.busy) {
         // The ground comes by below your feet.
         this.busy += dt; h.roll = w.moving ? Math.sign(w.speed || 1) * Math.min(4.6, 2 + Math.abs(w.speed) * 3) : 0;

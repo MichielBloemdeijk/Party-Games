@@ -3,13 +3,14 @@ import type { GameInfo, Overview } from "../shared/game.ts";
 import { SKINS, SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
 import { mixed } from "../shared/outfit.ts";
 import { COLORS } from "./character.ts";
-import { go, raise } from "./curtain.ts";
+import { go, pilot, raise } from "./curtain.ts";
 import { $, el, setText, toast } from "./dom.ts";
 import { GAMES, count, overview } from "./games.ts";
 import { accelerationHint } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import type { Place } from "./party-planet.ts";
+import { portrait } from "./portraits.ts";
 import { becomePlayer, playerCode, save, saved } from "./player.ts";
 import { steer } from "./steer.ts";
 import { TitleScene } from "./title-scene.ts";
@@ -46,8 +47,8 @@ try { scene = new TitleScene($("scene") as HTMLCanvasElement, back ? first.id : 
 const wardrobe = new Wardrobe((p) => {
   for (const k of ["name", "color", "skin"] as const) if (p[k] !== undefined) { Object.assign(me, { [k]: p[k] }); save(k, String(p[k])); }
   dress();
-}, () => { for (const k of ["name", "color", "skin"] as const) save(k, String(me[k])); newHere = false; menuSounds.ready(); show("home"); });
-function dress(): void { const s = wears(me.skin)!; wardrobe.show(me, skins, s); scene?.wear(COLORS[me.color], s); }
+}, () => { for (const k of ["name", "color", "skin"] as const) save(k, String(me[k])); if (newHere) chosen = CHOICES[0]; newHere = false; menuSounds.ready(); show("home"); });
+function dress(): void { const s = wears(me.skin)!; wardrobe.show(me, skins, s); scene?.wear(COLORS[me.color], s); void portrait(COLORS[me.color], s).then((url) => { if (wears(me.skin) === s) pilot(COLORS[me.color], url); }); }
 
 // ---------------------------------------------------------------- what lies over it
 let now: Overview | null = null, page: Page | "" = "", chosen = back ? first : CHOICES[0], full = false;

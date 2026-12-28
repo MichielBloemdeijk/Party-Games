@@ -1,14 +1,14 @@
 import { TEAM_NAMES } from "../shared/config.ts";
 import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { TEAM_COLORS, colorOf, skinOf } from "./character.ts";
-import { go, home } from "./curtain.ts";
+import { go, home, pilot } from "./curtain.ts";
 import { software } from "./device.ts";
 import { GAMES, joinNow } from "./games.ts";
 import { accelerationHint } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { Lounge, type Someone } from "./lounge.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
-import { face } from "./portraits.ts";
+import { face, portrait } from "./portraits.ts";
 import type { Lounge as Said } from "./session.ts";
 import { steer } from "./steer.ts";
 import { LEFT, RIGHT, Wardrobe, icon } from "./wardrobe.ts";
@@ -286,6 +286,7 @@ export class Menu {
       const [say, main] = !lobby ? ["A match is going on", big("Join match", () => act.enter())]
         : self.host ? [guests.length ? `${ready} of ${guests.length} ${guests.length === 1 ? "friend" : "friends"} ready` : "", big("Start match", () => act.match({ start: true }))]
         : [`Waiting for ${host?.name ?? "the host"}`, big(self.ready ? "Ready" : "I'm ready", () => act.profile({ ready: !self.ready }), self.ready)];
+      const suit = skinOf(content, self), color = colorOf(self); void portrait(color, suit).then((url) => pilot(color, url));
       return [el("button", { className: "self", ariaLabel: "Change character", title: "Change character", onclick: press(() => this.turn("dress")) }, face(colorOf(self), skinOf(content, self)), el("b", {}, "My look")),
         ...(settings ? [el("button", { className: "self gear", onclick: press(() => this.turn("settings")) }, icon(many ? EMOTE_ICONS.cheer : GEAR), el("b", {}, many ? content.classes[self.cls]?.name ?? "Class" : "Settings"))] : []),
         ...(this.lounge ? [el("div", { className: "emotes" }, ...EMOTES.map((e, i) => el("button", { className: "emote", ariaLabel: e, title: `${e[0].toUpperCase()}${e.slice(1)} (${i + 1})`, onclick: () => this.lounge!.emote(e) }, icon(EMOTE_ICONS[e]))))] : []),

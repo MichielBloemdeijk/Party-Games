@@ -14,7 +14,7 @@ test("nothing else becomes an outfit", () => {
   for (const id of ["", "rookie", "mix-", "mix-zzzzab-ffffff", "mix-aaaaab-fffff", "mix-aaaaab-gggggg", "constructor"]) expect(mixed(id)).toBeNull();
 });
 test("a list with mixes keeps its own outfits", () => {
-  const list = withMixes({ rookie: blank as SkinDef }), id = mixOf({ ...blank, hat: "party" } as SkinDef);
+  const list = withMixes<Record<string, SkinDef>>({ rookie: blank as SkinDef }), id = mixOf({ ...blank, hat: "party" } as SkinDef);
   expect(Object.keys(list)).toEqual(["rookie"]);
   expect(list[id].hat).toBe("party");
   expect(list.nobody).toBeUndefined();

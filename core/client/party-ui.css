@@ -10,7 +10,7 @@
 button.candy.on { --c: var(--mint); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c) 46%); border-color: var(--ink); color: var(--ink); }
 .candy.gold { --c: var(--sun); color: #3a1c00; }
 /* A shine that runs over the button that everybody waits for. It may not move, or it is hard to hit. */
-.candy.gold::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(105deg, transparent 40%, #fffc 50%, transparent 60%) no-repeat 200% 0 / 260% 100%; animation: shine 3.2s infinite; pointer-events: none; }
+.candy.gold::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(105deg, transparent 42%, #ffffff80 50%, transparent 58%) no-repeat 200% 0 / 260% 100%; animation: shine 3.2s infinite; pointer-events: none; }
 @keyframes shine { 55% { background-position: 200% 0; } to { background-position: -70% 0; } }
 .candy.small { min-height: 40px; font-size: 14px; border-radius: 13px; padding-inline: .9em; }
 .candy.round { width: 52px; height: 52px; min-height: 0; padding: 0; border-radius: 50%; }
@@ -76,3 +76,7 @@ button.candy.on { --c: var(--mint); background: linear-gradient(180deg, color-mi
   .ward input.name { padding: 6px; font-size: 17px; border-radius: 12px; } .ward .candy { min-height: 34px; font-size: 12px; padding: .4em; border-radius: 11px; } .ward .done { min-height: 44px; font-size: 19px; margin-bottom: 6px; }
   .ward .parts { padding-bottom: 4px; gap: 6px; justify-content: space-evenly; } .partrow { height: auto; } .arrow { width: 46px; height: 46px; border-radius: 15px; } .partrow span { font-size: 10px; padding: 5px 7px 3px; }
 }
+
+/* ---- before the first script runs: the sky of the flight between two screens (curtain.css), so that nothing goes black */
+body:not(.here)::before { content: ""; position: fixed; inset: 0; z-index: 61; background: radial-gradient(60% 70% at 78% 24%, #c23bd8a6, transparent), radial-gradient(70% 80% at 12% 80%, #3d5bffa6, transparent), radial-gradient(90% 60% at 50% 110%, #ff7ab466, transparent), #1a0d4a; animation: gone .4s 9s forwards; }
+@keyframes gone { to { opacity: 0; visibility: hidden; } }
