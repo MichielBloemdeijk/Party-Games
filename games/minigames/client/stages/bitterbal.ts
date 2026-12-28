@@ -162,14 +162,14 @@ export class BitterbalStage extends Stage {
     root.add(body);
     const g = (this.hand = new THREE.Group()), cap = (l: number, w: number) => { const o = new THREE.CapsuleGeometry(w, l, 6, 14); this.own.push(o); return o; }; root.add(g);
     // Seen from above: the back of a hand, with fingers that hang down.
-    bit(G.ball, skin, 0, 2.7, -0.9, [1.35, 0.95, 1.55], g); bit(puck(1.35, 1.5, 0.3, 24), wool, 0, 3.6, -2.3, [1, 1, 1], g).rotation.x = 1.0; bit(cap(1.4, 0.95), skin, 0, 3.15, -1.7, [1, 1, 1], g).rotation.x = 1.05;
+    bit(G.ball, skin, 0, 2.7, -0.9, [1.35, 0.95, 1.55], g); for (const [k, w, c] of [[0, 1.5, "#f6ecd8"], [0.62, 1.86, "#8a2820"]] as const) bit(puck(w, 0.8, 0.22, 28), mat(c, { rough: 0.9 }), 0, 3.55 + k * 0.5, -2.35 - k * 0.8, [1, 1, 1], g).rotation.x = -1.0; bit(cap(1.4, 0.95), skin, 0, 3.15, -1.7, [1, 1, 1], g).rotation.x = 1.05;
     const nail = mat("#ffd9c4", { rough: 0.25 });
     [[-0.85, 0.3, 1], [-0.3, 0.55, 1.12], [0.3, 0.52, 1.06], [0.85, 0.25, 0.9]].forEach(([x, z, l], i) => {
       const f = new THREE.Group(); f.position.set(x, 2.75, z - 0.1); g.add(f); this.grip.push(f);
       bit(cap(0.75 * l, 0.36), skin, 0, -0.3, 0.45, [1, 1, 1], f).rotation.x = -0.95; const tip = new THREE.Group(); tip.position.set(0, -0.62, 0.95); f.add(tip); bit(cap(0.8 * l, 0.32), skin, 0, -0.55, 0.05, [1, 1, 1], tip).rotation.x = 0.12; bit(G.ball, nail, 0, -1, 0.3, [0.2, 0.26, 0.09], tip); f.rotation.y = x * 0.18; f.userData.i = i;
     });
     const thumb = new THREE.Group(); thumb.position.set(-0.95, 2.4, -0.7); g.add(thumb); bit(cap(1.1, 0.42), skin, -0.1, -0.7, 0.25, [1, 1, 1], thumb).rotation.set(-0.35, 0, 0.12); bit(cap(0.6, 0.36), skin, 0.05, -1.55, 0.55, [1, 1, 1], thumb).rotation.x = -0.5; this.grip.push(thumb);
-    this.arm = bit(shapeArm(), wool, 0, 0, 0, [1, 1, 1], root);
+    this.arm = bit(shapeArm(), mat("#a8372c", { rough: 0.95 }), 0, 0, 0, [1, 1, 1], root);
     g.visible = this.arm.visible = false;
   }
 
@@ -308,4 +308,4 @@ export class BitterbalStage extends Stage {
 }
 let sleeve: THREE.BufferGeometry | undefined;
 /** From the wrist (y = 0) to the shoulder (y = 1). */
-function shapeArm(): THREE.BufferGeometry { return (sleeve ??= new THREE.CylinderGeometry(2.5, 1.3, 1, 24, 6, true).translate(0, 0.5, 0)); }
+function shapeArm(): THREE.BufferGeometry { return (sleeve ??= new THREE.CylinderGeometry(2.6, 1.75, 1, 28, 1).translate(0, 0.5, 0)); }
