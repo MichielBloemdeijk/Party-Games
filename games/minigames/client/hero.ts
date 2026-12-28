@@ -93,6 +93,8 @@ export class Hero {
     this.acts[part].timeScale = speed;
   }
 
+  /** Fewer corners, for small screens. */
+  simple(on: boolean): void { this.suit.simple(on); }
   /** Raises the body above what it stands or sits on. */
   lift(h: number): void { this.inner.position.y = h; }
 

@@ -12,6 +12,8 @@ export interface Welded {
   eyes: { value: number };
   /** The highest point above the bone called "head", hat and all, in the size of the model. */
   top: number;
+  /** Fewer corners, for a small screen. The face stays as it is. */
+  simple(on: boolean): void;
   dispose(): void;
 }
 interface Paint { data: Uint8ClampedArray; w: number; h: number }
@@ -76,24 +78,37 @@ export function weld(rig: THREE.Object3D, kind: (o: THREE.Mesh) => number, rimPo
     const ix = g.index, tri = ix ? ix.count : count, flip = m.determinant() < 0;
     for (let pass = 0; pass < (double ? 2 : 1); pass++) for (let i = 0; i < tri; i += 3) { const s = start + pass * count, a = s + (ix ? ix.getX(i) : i), b = s + (ix ? ix.getX(i + 1) : i + 1), c = s + (ix ? ix.getX(i + 2) : i + 2); if (flip !== (pass === 1)) index.push(a, c, b); else index.push(a, b, c); }
   }
-  const all = index.length; rough(at, is, index);
+  const all = index.length; rough(at, is, index, all, 0.09); const small_ = index.length; rough(at, is, index, all, 0.052, true);
   const geo = new THREE.BufferGeometry(), set = (k: string, a: number[], size: number) => geo.setAttribute(k, new THREE.Float32BufferAttribute(a, size));
   set("position", at, 3); set("normal", nor, 3); set("color", col, 3); set("skinWeight", sw, 4); set("is", is, 4); set("lid", lid, 3); geo.setAttribute("skinIndex", new THREE.Uint8BufferAttribute(si, 4)); geo.setIndex(index); geo.setDrawRange(0, all);
 
   const flash = { value: 0 }, tint = { value: new THREE.Color(1, 1, 1) }, eyes = { value: 1 }, material = suit(flash, tint, eyes, headBone >= 0 ? new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().copy(toHead).invert()).y : 1.2, rimPower), mesh = new THREE.SkinnedMesh(geo, material);
   mesh.bind(body.skeleton, new THREE.Matrix4()); mesh.bindMode = body.bindMode; mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true;
-  mesh.onBeforeShadow = () => geo.setDrawRange(all, index.length - all); mesh.onAfterShadow = () => geo.setDrawRange(0, all);
+  let from = 0, count = all;
+  mesh.onBeforeShadow = () => geo.setDrawRange(all, small_ - all); mesh.onAfterShadow = () => geo.setDrawRange(from, count);
   const holder = body.parent!; for (const o of [...parts, ...gone]) o.removeFromParent();
   holder.add(mesh);
-  return { mesh, flash, tint, eyes, top, dispose: () => { geo.dispose(); material.dispose(); } };
+  return { mesh, flash, tint, eyes, top, simple: (on) => { from = on ? small_ : 0; count = on ? index.length - small_ : all; geo.setDrawRange(from, count); }, dispose: () => { geo.dispose(); material.dispose(); } };
 }
 
-/** Adds a rough copy to the end of the index: all points in a cube of 9 cm become one of them. */
-function rough(at: number[], is: number[], index: number[]): void {
-  const first = new Map<number, number>(), to = new Int32Array(at.length / 3), size = 0.09;
-  for (let i = 0; i < to.length; i++) { const key = Math.round(at[i * 3] / size + 100) * 1e6 + Math.round(at[i * 3 + 1] / size + 100) * 1e3 + Math.round(at[i * 3 + 2] / size + 100), k = first.get(key); if (k === undefined) first.set(key, i); to[i] = k ?? i; }
-  const n = index.length;
-  for (let i = 0; i < n; i += 3) { if (is[index[i] * 4] >= GLASS) continue; const a = to[index[i]], b = to[index[i + 1]], c = to[index[i + 2]]; if (a !== b && b !== c && a !== c) index.push(a, b, c); }
+/**
+ * A copy of a shape that costs less: its shadow comes from a rough copy, and with `small` so does the shape itself. Give the mesh both
+ * callbacks, and free the geometry yourself.
+ *
+ *     const l = lighter(geo, phone); const m = new THREE.InstancedMesh(l.geo, mat, 20); l.on(m);
+ */
+export function lighter(from: THREE.BufferGeometry, small = false, size = 0.09): { geo: THREE.BufferGeometry; on(m: THREE.Mesh): void } {
+  const geo = from.clone(), n = geo.getAttribute("position").count, at = Array.from(geo.getAttribute("position").array), index = geo.index ? Array.from(geo.index.array) : Array.from({ length: n }, (_, i) => i), is = new Array(n * 4).fill(0), all = index.length;
+  rough(at, is, index, all, size); const end = index.length; if (small) { for (const c = geo.getAttribute("color"), i = { v: 0 }; c && i.v < n; i.v++) is[i.v * 4] = Math.round(c.getX(i.v) * 3) * 0.001 + Math.round(c.getY(i.v) * 3) * 0.004; rough(at, is, index, all, size * 0.62, true); }
+  geo.setIndex(index); const a = small ? end : 0, b = small ? index.length - end : all; geo.setDrawRange(a, b);
+  return { geo, on: (m) => { m.onBeforeShadow = () => geo.setDrawRange(all, end - all); m.onAfterShadow = () => geo.setDrawRange(a, b); } };
+}
+
+/** Adds a rough copy to the end of the index: all points in a cube of `size` metres become one of them. With `face` it keeps the eyes and the glass, and hard edges stay hard. */
+function rough(at: number[], is: number[], index: number[], n: number, size: number, face = false): void {
+  const first = new Map<number, number>(), to = new Int32Array(at.length / 3);
+  for (let i = 0; i < to.length; i++) { const key = Math.round(at[i * 3] / size + 100) * 1e6 + Math.round(at[i * 3 + 1] / size + 100) * 1e3 + Math.round(at[i * 3 + 2] / size + 100) + (face ? is[i * 4] * 1e9 : 0), k = first.get(key); if (k === undefined) first.set(key, i); to[i] = k ?? i; }
+  for (let i = 0; i < n; i += 3) { if (is[index[i] * 4] >= GLASS) { if (face) index.push(index[i], index[i + 1], index[i + 2]); continue; } const a = to[index[i]], b = to[index[i + 1]], c = to[index[i + 2]]; if (a !== b && b !== c && a !== c) index.push(a, b, c); }
 }
 
 function suit(flash: { value: number }, tint: { value: THREE.Color }, eyes: { value: number }, neck: number, rimPower: number): Solid {

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { lighter } from "../../../core/client/weld.ts";
 import { glowMat, toyMat, toys, type Dyes } from "../../../core/client/toys.ts";
 
 /** What stands in the middle of the minigames, made by art/models/minigames.py. Until it is here, or without it, a stage draws simple shapes. */
@@ -59,9 +60,9 @@ export class Flock {
   /** False when there is no such model. */
   readonly ok: boolean;
   private n = 0;
-  constructor(name: string, max = 48) {
+  constructor(name: string, small = false, max = 48) {
     const t = MODELS.get(name); this.ok = !!t;
-    for (const [geo, mat] of [[t?.body, toyMat], [t?.glow, glowMat]] as const) if (geo) { const m = new THREE.InstancedMesh(geo, mat, max); m.frustumCulled = false; m.count = 0; m.castShadow = m.receiveShadow = mat === toyMat; m.userData.free = () => m.dispose(); this.obj.add(m); }
+    for (const [geo, mat] of [[t?.body, toyMat], [t?.glow, glowMat]] as const) if (geo) { const l = lighter(geo, small), m = new THREE.InstancedMesh(l.geo, mat, max); l.on(m); m.frustumCulled = false; m.count = 0; m.castShadow = m.receiveShadow = mat === toyMat; m.userData.free = () => { m.dispose(); l.geo.dispose(); }; this.obj.add(m); }
   }
   put(at: THREE.Matrix4): void { for (const m of this.obj.children as THREE.InstancedMesh[]) if (this.n < m.instanceMatrix.count) m.setMatrixAt(this.n, at); this.n++; }
   draw(): void { for (const m of this.obj.children as THREE.InstancedMesh[]) { m.count = Math.min(this.n, m.instanceMatrix.count); m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; } this.n = 0; }

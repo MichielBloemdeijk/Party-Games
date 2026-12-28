@@ -72,7 +72,7 @@ export class View {
   setMobile(on: boolean): void { this.mobile = on; this.resize(); }
   private resize(): void { this.studio.resize(innerWidth, Math.max(1, innerHeight), this.mobile); }
   /** Lowers the quality when frames keep coming late. */
-  pace(ms: number): void { const was = this.quality; this.studio.pace(ms); if (was !== this.quality) this.thin(); }
+  pace(ms: number): void { const was = this.quality; this.studio.pace(ms); if (was !== this.quality) { this.thin(); for (const a of this.actors.values()) a.hero.simple(this.mobile || this.quality > 2); } }
   private thin(): void { thin(this.root, [1, 0.7, 0.45, 0.3, 0.15][this.quality]); }
   get quality(): number { return this.studio.film.step; }
 
@@ -123,7 +123,19 @@ export class View {
     this.cheer(state, dt);
     this.fx.update(dt);
     this.moveCamera(state, content, pos, real, overview);
+    if (!overview && state.phase === "playing") this.warn(stage.threats());
     this.marks.draw(); this.studio.render(real);
+  }
+
+  /** An arrow on the floor at the edge of the picture, towards danger that is outside of it. */
+  private warn(list: { x: number; y: number; color: string }[]): void {
+    for (const t of list) {
+      const s = this.toScreen(t.x, 0.5, t.y), pad = 26; if (s.x > -pad && s.x < innerWidth + pad && s.y > -pad && s.y < innerHeight + pad) continue;
+      // Along the line to it, from the middle of the picture, the last place that is still well inside.
+      let lo = 0, hi = 1; for (let i = 0; i < 9; i++) { const k = (lo + hi) / 2, q = this.toScreen(this.focus.x + (t.x - this.focus.x) * k, 0, this.focus.z + (t.y - this.focus.z) * k); if (q.x > 14 && q.x < innerWidth - 14 && q.y > innerHeight * 0.2 && q.y < innerHeight * 0.72) lo = k; else hi = k; }
+      const x = this.focus.x + (t.x - this.focus.x) * lo, y = this.focus.z + (t.y - this.focus.z) * lo, d = Math.hypot(t.x - x, t.y - y) || 1, ux = (t.x - x) / d, uy = (t.y - y) / d;
+      this.marks.line(x - ux * 1.3, y - uy * 1.3, x, y, t.color, { width: 0.34, urgent: 0.6 });
+    }
   }
 
   /** Dust below running feet, and a ribbon behind whoever goes really fast. */
@@ -145,7 +157,7 @@ export class View {
   /** The party after a round. A stage with a camera of its own has no floor for it, so there the winner gets paper where they are. */
   private cheer(state: PartyState, dt: number): void {
     if (state.phase !== this.phase) {
-      this.phase = state.phase; this.bang = 0.5; this.party.stop();
+      this.phase = state.phase; this.bang = 0.5; this.party.stop(); for (const a of this.actors.values()) a.hero.simple(state.phase !== "results" && (this.mobile || this.quality > 2));
       const own = this.stage!.camera({ x: 0, y: 0, z: 0, aim: 0 }, state.players.get(this.me), false);
       if (state.phase === "results" && !(own && "from" in own)) this.party.start(state, this.actors, [...state.things.values()].filter((t) => t.kind !== "rocket"));
     }
@@ -171,7 +183,7 @@ export class View {
       if (!v.o) continue;
       // Nothing stands in front of the party.
       const party = this.party.at, hide = !!party && this.party.near > 0.35 && Math.hypot(t.x - party.x, t.y - party.y - 1.2) < 5.2;
-      if (hide !== !v.o.visible && (hide || v.hidden)) { v.o.visible = !hide; if (hide) this.fx.smoke(t.x, 0.7, t.y, 5, this.dust, { speed: 1.5, up: 1.5, size: 0.8, life: 0.5 }); } v.hidden = hide; if (hide) continue;
+      if (hide !== !v.o.visible && (hide || v.hidden)) { v.o.visible = !hide; if (hide) this.fx.smoke(t.x, 0.7, t.y, 4, this.dust, { speed: 1.5, up: 1.5, size: 0.45, life: 0.4, alpha: 0.6 }); } v.hidden = hide; if (hide) continue;
       const o = v.o.position, k = Math.hypot(t.x - o.x, t.y - o.z) > 4 ? 1 : 1 - Math.exp(-22 * dt);
       o.x += (t.x - o.x) * k; o.z += (t.y - o.z) * k; o.y += (t.z - o.y) * k;
       stage.moveThing(t, v.o, dt);
@@ -188,7 +200,7 @@ export class View {
       if (a?.key !== key) {
         if (a) this.dropActor(a);
         a = { hero: new Hero(colorOf(p), skin), id, key, x: p.x, y: p.y, z: p.z, aim: p.aim, speed: 0, flash: 0, alive: p.alive, gone: null, own: {} };
-        this.root.add(a.hero.obj);
+        a.hero.simple(this.mobile || this.quality > 2); this.root.add(a.hero.obj);
         this.actors.set(id, a);
       }
       const at = pos(id, p), hero = a.hero;

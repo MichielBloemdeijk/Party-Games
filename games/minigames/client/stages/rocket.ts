@@ -78,6 +78,7 @@ export class RocketStage extends Stage {
     const n = this.shown++; if (n < 12) this.roof.lights.set(this.bulbs + n, { x: a.x - c * 0.7, y: y + (p.tag === FLYING ? 0.6 : 0.5), z: a.y - s * 0.7, color: hurry > 0.3 && blink ? "#ff5a3a" : "#ffa040", size: 0.75 + hurry * 0.4, pool: 2 + hurry * 1.2, power: 0.35 + hurry * 0.3, flicker: 0.4 });
     if (a.id === this.k.me && p.tag === TAPED && this.k.state().phase === "playing" && (this.beep -= dt) < 0) { this.beep = sec < LAST ? 0.09 + (sec / LAST) * 0.2 : 0.3 + left * 0.6; play("chip", 0.5 + hurry * 0.45); }
   }
+  override threats(): { x: number; y: number; color: string }[] { return [...this.k.state().players].flatMap(([id, p]) => { const a = p.alive && p.tag && id !== this.k.me ? this.k.actor(id) : null; return a ? [{ x: a.x, y: a.y, color: "#ff3b30" }] : []; }); }
   override away(a: Actor): void { if (a.own.rocket) a.own.rocket.visible = false; a.hero.lift(0); }
 
   private shown = 0;

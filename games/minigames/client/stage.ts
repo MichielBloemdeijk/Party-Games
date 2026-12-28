@@ -55,6 +55,8 @@ export abstract class Stage {
   textAt(x: number, y: number): [number, number, number] { return [x, 1.8, y]; }
   /** Sound and particles of an effect. Return true when nothing else has to happen. */
   event(_f: Fx): boolean { return false; }
+  /** Dangers that get an arrow at the edge when they are outside of the picture. */
+  threats(): { x: number; y: number; color: string }[] { return []; }
   /** What the two buttons do for you right now. "" hides one. */
   abstract buttons(p: Player): [string, string];
   /** What the two buttons do, for the explanation before the start. */
