@@ -33,9 +33,10 @@ GitHub does not run the checks, so say in the pull request that they passed on y
 
 Keep the art styles consistent, and similar between the games where possible, so that they feel like one collection. A game may have its own mood, like the space of Flare, but should clearly belong with the others.
 
-- **Start from what is shared:** the characters and guns in `core/client/models.ts`, the colours and menus in `core/client/style.css`, and the sounds in `core/client/audio.ts`.
+- **Start from what is shared:** the characters and guns in `core/client/models.ts`, the way to make models in `art/models`, the colours and menus in `core/client/style.css`, and the sounds in `core/client/audio.ts`.
 - **Match what is there:** simple low-poly shapes, clear colours, and chunky, readable animations. No realistic textures next to cartoon characters.
 - **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
+- **It has to work in every look:** players can pick another [look](docs/how-it-works.md#looks) for each game. Use normal three.js materials and lights, and draw with `this.looks.render(...)`. Say which three looks fit a new game or minigame best with `"looks"` in its `game.json`, and take its pictures with `npm run looks`.
 - **Compare before you share:** put a screenshot of your change next to the other games.
 
 ## Adding something to a game
