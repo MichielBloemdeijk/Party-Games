@@ -7,6 +7,7 @@ import { Lamps } from "../../../core/client/light.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import { gripSpot } from "../body.ts";
+import { HALF } from "../getaway.ts";
 import type { Ground } from "../ground.ts";
 import { CAMERA_WIDE, cameraAim, laserOn } from "../guards.ts";
 import { DOOR, LANE, OUTSIDE, lap, onRoad } from "../place.ts";
@@ -121,7 +122,7 @@ export class View {
     this.watch = []; this.rides = [];
     this.eyes = ground.place.cameras.map(() => { const c = new Cone(1.7); this.scene.add(c.obj); return c; });
     this.beams = ground.place.lasers.map((l) => { const b = new Beam(l); this.scene.add(b.obj); return b; });
-    this.bins = ground.place.bins.map((b) => { const at = onRoad(ground.place, b.s, b.side * 1.35), obj = binModel(); obj.position.set(at.x, 0, at.y); obj.rotation.y = some(b.s) * 6; this.scene.add(obj); return { obj, fall: 0, a: at.a }; });
+    this.bins = ground.place.bins.map((b) => { const at = onRoad(ground.place, b.s, b.side * HALF), obj = binModel(); obj.position.set(at.x, 0, at.y); obj.rotation.y = some(b.s) * 6; this.scene.add(obj); return { obj, fall: 0, a: at.a }; });
   }
 
   update(state: HeistState, content: Content, ground: Ground, key: string, me: string, pos: (id: string, p: Player) => Spot, real: number, wide: boolean, clock: number): void {

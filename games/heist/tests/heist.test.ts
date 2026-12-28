@@ -180,6 +180,75 @@ test("the last seat: the one inside can kick, and the one outside can pull", () 
   expect([pa.seat, pb.seat]).toEqual([0, 1]);
 });
 
+test("a belt gets loose with time, two pull faster than one, and taps help both sides", () => {
+  const pull = (o: { sat?: number; hands?: number; tap?: "out" | "in"; gift?: boolean }) => {
+    const g = game(6); g.clear(); g.sim.alarm(); g.s.clock = 60;
+    const [[a, pa], ...rest] = g.crew(1), others = rest.slice(0, o.hands ?? 1).map(([k]) => k), d = g.sim.ground.dock(0);
+    g.s.cars[0].seats = 1;
+    for (const [k] of [...g.crew(2), ...rest]) g.put(k, g.sim.ground.dock(1));
+    if (o.gift) { const bag = g.sim.addLoot("bag", d.x, d.y, 0, 7); g.put(a, d); g.sim.grab(a, pa, bag); g.sim.things.get(bag)!.trail.set(a, 1); g.sim.stow(0, bag); }
+    g.put(a, d); g.press(a, { a: true }); expect(pa.seat).toBe(1);
+    g.run(o.sat ?? 0);
+    others.forEach((k) => g.put(k, d)); g.run(DT * 3);
+    for (const k of others) g.press(k, { a: true });
+    let t = 0;
+    for (; pa.seat && t < 9; t += DT) { const on = Math.floor(t / DT) % 12 === 0; g.run(DT, (k) => (on && ((o.tap === "out" && others.includes(k)) || (o.tap === "in" && k === a)) ? { a: true } : {})); }
+    return t;
+  };
+  const fresh = pull({}), loose = pull({ sat: 10 });
+  expect(loose).toBeLessThan(fresh * 0.6);
+  expect(pull({ gift: true })).toBeGreaterThan(fresh * 1.15);
+  expect(pull({ hands: 2 })).toBeLessThan(fresh * 0.8);
+  expect(pull({ tap: "out" })).toBeLessThan(fresh * 0.75);
+  expect(pull({ tap: "in" })).toBeGreaterThan(fresh * 1.5);
+});
+
+test("the last fifteen seconds are a fight for every car", () => {
+  let cars = 0, fights = 0;
+  for (const people of [4, 8, 12]) for (let seed = 1; seed <= 4; seed++) {
+    let on = false;
+    const r = playMatch(defaultContent(), "job", ["museum", "villa", "hotel", "bank"][seed % 4], seed, Array(people).fill("clever"), (sim) => {
+      if (on) return;
+      on = true; Object.assign(sim, { emit: (f: Fx) => { if (sim.stage === "alarm" && sim.state.clock < 15 && (f.k === "pull" || f.k === "kick")) fights++; } });
+    });
+    cars += r.sim.state.cars.length;
+  }
+  expect(fights / cars).toBeGreaterThan(3.2);
+}, 60_000);
+
+test("a car drives out of town, loses something at every bin, and throws things at the police", () => {
+  const drive = (input: Partial<Command>, bins = true) => {
+    const g = game(4); g.clear(); g.sim.alarm();
+    const [[a, p]] = g.crew(1), d = g.sim.ground.dock(0), far = { x: g.sim.ground.place.w / 2, y: g.sim.ground.place.h / 2 };
+    for (const [k] of g.s.players) if (k !== a) g.put(k, g.sim.ground.near(far.x, far.y));
+    for (let i = 0; i < 8; i++) { const l = g.sim.addLoot("bag", d.x, d.y, 0, 7); g.sim.things.get(l)!.trail.set(a, 1); g.sim.stow(0, l); }
+    g.put(a, d); g.press(a, { a: true });
+    if (!bins) g.s.bins.forEach((_, i) => { g.s.bins[i] = 1; });
+    g.s.clock = 0.01; g.run(0.05 + g.sim.mode.door);
+    for (let t = 0; g.s.stage === "chase" && t < 20; t += DT * 2) { g.run(DT, (k) => (k === a ? input : {})); g.run(DT); }
+    return { left: g.s.cars[0].things, x: p.x, y: p.y, w: g.sim.ground.place.w, h: g.sim.ground.place.h, blocks: g.saw("block"), police: g.fx.filter((f) => f.k === "hit" && f.n === 4).length };
+  };
+  const idle = drive({}), busy = drive({ a: true }), clear = drive({ a: true }, false);
+  expect(idle.x < 0 || idle.y < 0 || idle.x > idle.w || idle.y > idle.h).toBe(true);
+  expect(idle.blocks).toBe(1);
+  expect(idle.police).toBeGreaterThan(0); expect(busy.police).toBeLessThan(idle.police);
+  expect(idle.left).toBeGreaterThanOrEqual(4);
+  expect(clear.left).toBe(8);
+});
+
+test("every building has one prize, and everybody hears who has it", () => {
+  for (const level of ["museum", "villa", "hotel", "bank"]) {
+    const g = game(6); g.sim.setLevel(level);
+    const all = [...g.s.loot].filter(([, l]) => l.prize);
+    expect(all.length, level).toBe(1);
+    const [[a, p]] = g.crew(1), [b, q] = g.crew(2)[0], [id] = all[0];
+    g.sim.grab(a, p, id); g.sim.letGo(a); g.sim.grab(a, p, id); g.sim.grab(b, q, id);
+    expect(g.fx.filter((f) => f.k === "prize").map((f) => (f as { a: number }).a)).toEqual([1, 2]);
+    g.sim.things.get(id)!.trail.set(a, 1); g.sim.stow(0, id);
+    expect(g.s.got).toBe(1);
+  }
+});
+
 test("the ones without a seat hold on to the bumper or throw cones, and the money is shared like that", () => {
   const g = game(6); g.clear(); g.sim.alarm();
   const [[a, pa], [b, pb], [c, pc]] = g.crew(1), d = g.sim.ground.dock(0), car = g.sim.ground.place.cars[0];

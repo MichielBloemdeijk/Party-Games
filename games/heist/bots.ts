@@ -1,4 +1,5 @@
-import type { Spot } from "./place.ts";
+import { lap, onRoad, type Spot } from "./place.ts";
+import { HALF } from "./getaway.ts";
 import { CHASE, DIZZY, FLY, HELD, type Command, type Player } from "./schema.ts";
 import { beamGap, laserOn } from "./guards.ts";
 import type { HeistSim } from "./sim.ts";
@@ -23,15 +24,17 @@ export const newBrain = (): Brain => ({ next: 0, goal: "wait", loot: "", car: 0,
 /** Plays for somebody: one input for this step. */
 export function botThink(sim: HeistSim, id: string, p: Player, b: Brain, dt: number): Command {
   const s = sim.state, B = sim.content.bots[s.botLevel] ?? Object.values(sim.content.bots)[0], cmd: Command = { mx: 0, my: 0, a: false, b: false, c: false };
-  if (!b.nerve) { b.nerve = 7 + sim.rng() * 13; b.taste = sim.rng(); }
+  if (!b.nerve) { b.nerve = 11 + sim.rng() * 17; b.taste = sim.rng(); }
   b.tick += dt; b.tap = Math.max(0, b.tap - dt); b.kick = Math.max(0, b.kick - dt);
   const press = (k: "a" | "b" | "c", every = 0.3) => { if (b.tap <= 0) { cmd[k] = true; b.tap = every * (1.4 - B.skill * 0.5); } };
   if (p.cuffs > 0) { press("a", 0.42); return cmd; }
   if (p.stun > 0) return cmd;
-  if (sim.stage === "chase") return chase(sim, p, b, B.skill, cmd, press);
+  if (sim.stage === "chase") return chase(sim, id, p, b, B.skill, cmd, press);
   if (p.seat) {
-    const thief = sim.people().some(([k, q]) => { const t = sim.meta.get(k)!.task; return !q.seat && t?.what === "pull" && t.n === p.seat - 1; });
-    if (thief && p.dashCd <= 0) { if (!b.kick) b.kick = 0.25 + (1 - B.skill) * 1.6 + sim.rng() * 0.6; else if (b.kick <= dt * 1.5) cmd.b = true; }
+    const c = s.cars[p.seat - 1], thief = sim.getaway.pullers(p.seat).length > 0;
+    // Whoever is not the one that goes out is in less of a hurry.
+    if (thief && p.dashCd <= 0) { if (!b.kick) b.kick = 0.3 + (1 - B.skill) * 1.3 + sim.rng() * 0.9 + (c.who === id ? 0 : 0.7); else if (b.kick <= dt * 1.5) cmd.b = true; }
+    if (thief && p.can === "hold" && (c.who === id || b.taste < 0.5)) press("a", 0.34);
     return cmd;
   }
   if ((b.next -= dt) <= 0) { b.next = B.reaction * (0.7 + sim.rng() * 0.6); decide(sim, id, p, b, B.skill); }
@@ -60,8 +63,8 @@ export function botThink(sim: HeistSim, id: string, p: Player, b: Brain, dt: num
     } else b.next = 0;
   } else if (b.goal === "steal" || b.goal === "seat") {
     const d = sim.ground.dock(b.car, (b.taste - 0.5) * 2.6), left = Math.hypot(d.x - p.x, d.y - p.y);
-    if (left > 0.5 && sim.ground.gap(b.car, p.x, p.y) > 0.85) go(d);
-    if (p.can === (b.goal === "steal" ? "steal" : "sit") || (b.goal === "seat" && p.can === "pull")) { cmd.mx = cmd.my = 0; if (!sim.meta.get(id)!.task) press("a"); }
+    if (sim.ground.gap(b.car, p.x, p.y) > 0.85) { if (left > 0.5) go(d); else { const c = sim.ground.place.cars[b.car]; cmd.mx = (c.side % 2 ? c.x - p.x : 0) / 2; cmd.my = (c.side % 2 ? 0 : c.y - p.y) / 2; } }
+    if (p.can === (b.goal === "steal" ? "steal" : "sit") || (b.goal === "seat" && p.can === "pull")) { cmd.mx = cmd.my = 0; if (!sim.meta.get(id)!.task || p.can === "pull") press("a", 0.36); }
     // With nobody in the way it is only a matter of pushing.
     if (b.goal === "seat" && p.dashCd <= 0 && left < 2.5 && left > 1.2 && sim.people().some(([, q]) => q !== p && !q.seat && ahead(p, q, cmd))) cmd.b = true;
   } else if (b.to) {
@@ -108,14 +111,16 @@ function decide(sim: HeistSim, id: string, p: Player, b: Brain, skill: number): 
   const s = sim.state, g = sim.ground, R = sim.rules, speed = R.speed, home = g.way(g.dock(p.team - 1), true), way = g.steps(home, p), people = sim.people();
   const chased = [...s.guards].some((q) => q.mood === CHASE && Math.hypot(q.x - p.x, q.y - p.y) < 5 && g.inside(p.x, p.y));
   if (sim.stage === "alarm") {
-    const need = way / (speed * 0.8) + b.nerve;
-    if (s.clock < need) {
+    const need = way / (speed * 0.8) + b.nerve, near = !p.hold && g.gap(p.team - 1, p.x, p.y) < 5 && sim.getaway.inside(p.team).length > 0;
+    // Whoever is at the car while others sit in it does not wait for his turn.
+    if (s.clock < need || (near && b.taste < 0.7)) {
       // The best car with a chance: your own, or one with a free seat and more in it.
       let best = -1, top = -1;
       for (let i = 0; i < s.cars.length; i++) {
         const c = s.cars[i], far = g.steps(g.way(g.dock(i), true), p) / speed;
         if (far > s.clock + 1) continue;
-        const free = c.seats - sim.getaway.inside(i + 1).length, v = (c.total / sim.crew[i] + 8) * (free > 0 ? 1 : i === p.team - 1 ? 0.55 : 0.4) * (i === p.team - 1 ? 1.25 : 1) - far * 1.5;
+        const free = c.seats - sim.getaway.inside(i + 1).length, crowd = people.filter(([k, q]) => k !== id && !q.seat && sim.meta.get(k)!.brain.goal === "seat" && sim.meta.get(k)!.brain.car === i).length;
+        const v = (c.total / sim.crew[i] + 12) * (free > crowd ? 1 : 0.62) * (i === p.team - 1 ? 1.7 : 0.75) / (1 + 0.22 * Math.max(0, crowd - free)) - far * 1.5;
         if (v > top) { top = v; best = i; }
       }
       b.goal = "seat"; b.car = best >= 0 ? best : p.team - 1; b.loot = "";
@@ -130,14 +135,16 @@ function decide(sim: HeistSim, id: string, p: Player, b: Brain, skill: number): 
   // What is worth the walk? Something heavy only with the others.
   const from = g.way(p, true), mates = people.filter(([, q]) => q.team === p.team), left = s.clock + (sim.stage === "quiet" ? sim.mode.getaway * 0.8 : 0) - b.nerve;
   let best = 0;
-  b.goal = "wait"; b.to = g.dock(p.team - 1); b.loot = "";
+  b.goal = sim.stage === "alarm" ? "seat" : "wait"; b.car = p.team - 1; b.to = g.dock(p.team - 1); b.loot = "";
   for (const [k, l] of s.loot) {
     if ((b.bored.get(k) ?? 0) > sim.now || l.state === FLY) continue;
     const d = sim.lootDef(l.kind), hands = sim.carriers(k), big = d.people > 1;
-    if (l.state === HELD && (!big || hands.length >= d.people || hands[0][1].team !== p.team)) continue;
+    // The prize is worth a fight, for some of them.
+    const fight = l.prize && hands.length > 0 && hands[0][1].team !== p.team && b.taste > 0.45 && Math.hypot(l.x - p.x, l.y - p.y) < 7;
+    if (l.state === HELD && !fight && (!big || hands.length >= d.people || hands[0][1].team !== p.team)) continue;
     const others = mates.filter(([m, q]) => m !== id && !q.hold && sim.meta.get(m)!.brain.loot === k && q.bot).length, there = hands.length + others;
     if (!big && there) continue;
-    if (big && there >= d.people) continue;
+    if (big && !fight && there >= d.people) continue;
     if (big && mates.length < Math.min(d.people, 2)) continue;
     const walk = g.steps(from, l) / speed, back = g.steps(home, l) / (speed * d.pace * (big && mates.length < d.people ? R.alone ** (d.people - mates.length) : 1));
     if (walk > 900 || walk + back > left) continue;
@@ -154,8 +161,8 @@ function decide(sim: HeistSim, id: string, p: Player, b: Brain, skill: number): 
   }
 }
 
-/** The last seconds: hold on, or throw cones. */
-function chase(sim: HeistSim, p: Player, b: Brain, skill: number, cmd: Command, press: (k: "a" | "b", every?: number) => void): Command {
+/** The last seconds: drive, keep the police away, hold on, or throw cones. */
+function chase(sim: HeistSim, id: string, p: Player, b: Brain, skill: number, cmd: Command, press: (k: "a" | "b", every?: number) => void): Command {
   const s = sim.state, c = p.bumper ? s.cars[p.bumper - 1] : null;
   if (c) {
     // Back to the middle of the road, some better than others.
@@ -163,7 +170,20 @@ function chase(sim: HeistSim, p: Player, b: Brain, skill: number, cmd: Command, 
     cmd.mx = Math.max(-1, Math.min(1, out)) * Math.sin(p.aim); cmd.my = -Math.max(-1, Math.min(1, out)) * Math.cos(p.aim);
     return cmd;
   }
-  if (p.seat) { if (sim.getaway.hanging(p.seat).length && sim.rng() < 0.004 * skill) cmd.b = true; return cmd; }
+  if (p.seat) {
+    const car = s.cars[p.seat - 1], P = sim.ground.place, L = lap(P);
+    if (sim.getaway.inside(p.seat)[0]?.[0] === id) {
+      // The first thing on this half of the road, as far ahead as this one looks.
+      const next = P.bins.map((k, i) => ({ side: k.side, far: s.bins[i] || (i * 7.3 + b.nerve * 5) % 1 > 0.55 + skill * 0.4 ? 99 : (((k.s - car.s) % L) + L) % L })).filter((k) => k.far < 5 + skill * 6).sort((x, y) => x.far - y.far)[0];
+      if (next && car.side * next.side > -HALF * 0.7) { const a = onRoad(P, car.s).a; cmd.mx = Math.sin(a) * -next.side; cmd.my = -Math.cos(a) * -next.side; }
+    }
+    if (car.gap < 3 + b.taste * 3) press("a", 1.5 + (1 - skill));
+    if (sim.getaway.hanging(p.seat).length && p.dashCd <= 0 && sim.rng() < 0.012 * skill) cmd.b = true;
+    return cmd;
+  }
+  // What fell out of a car is for whoever is quick.
+  const found = p.left ? [...s.loot.values()].filter((l) => l.state === 0 && !sim.ground.inside(l.x, l.y) && Math.hypot(l.x - p.x, l.y - p.y) < 9)[0] : undefined;
+  if (found) { const d = sim.ground.head(sim.ground.way(found, true), p), far = Math.hypot(found.x - p.x, found.y - p.y) || 1; cmd.mx = far < 1.5 ? (found.x - p.x) / far : d.x; cmd.my = far < 1.5 ? (found.y - p.y) / far : d.y; return cmd; }
   let near = 99, at: Spot | null = null;
   for (const q of s.players.values()) if ((q.bumper || q.seat) && q !== p) { const d = Math.hypot(q.x - p.x, q.y - p.y) - (q.bumper ? 2 : 0); if (d < near) { near = d; at = q; } }
   if (p.can === "cling") { press("a", 0.2); return cmd; }

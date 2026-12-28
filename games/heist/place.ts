@@ -19,7 +19,7 @@ export interface Parking extends Spot { side: number; /** Which way it drives, a
 export interface Camera extends Spot { a: number; phase: number }
 /** A beam of light from wall to wall. It goes on and off. */
 export interface Laser { x: number; y: number; x2: number; y2: number; phase: number }
-export interface Item extends Spot { kind: string; a: number }
+export interface Item extends Spot { kind: string; a: number; prize?: boolean }
 /**
  * Everybody walks over the corners of the squares, called nodes. A node is free when the four squares around it are,
  * so whoever goes from node to node always has a way of two squares wide. That fits a piano.
@@ -29,7 +29,9 @@ export interface Place {
   /** Where each guard walks around. */
   rounds: Spot[][];
   phone: Spot & { a: number }; fuse: Spot & { a: number };
-  /** Things next to the road that somebody on a bumper should not hit. */
+  /** Where the prize stands, on its own stage. */
+  stage: Spot | null;
+  /** Things that block one half of the road, for the cars that leave. */
   bins: { s: number; side: number }[];
 }
 
@@ -104,7 +106,9 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   // The vault is a small room that nobody needs to go through. Preferably without a wall to the street.
   const inner = (r: Room) => r.x > OUTSIDE + 1 && r.y > OUTSIDE + 1 && r.x + r.w < w - OUTSIDE - 1 && r.y + r.h < h - OUTSIDE - 1;
   let vault = -1, tree: Door[] | null = null;
-  for (const i of rooms.map((_, i) => i).sort((a, b) => Number(inner(rooms[b])) - Number(inner(rooms[a])) || rooms[a].w * rooms[a].h - rooms[b].w * rooms[b].h)) {
+  // Its door is in the wall at the bottom, because that is the one that everybody can see well.
+  const front = (i: number) => could.filter((d) => d.flat && d.rooms[0] === i);
+  for (const i of rooms.map((_, i) => i).sort((a, b) => Math.min(1, front(b).length) - Math.min(1, front(a).length) || Number(inner(rooms[b])) - Number(inner(rooms[a])) || rooms[a].w * rooms[a].h - rooms[b].w * rooms[b].h)) {
     if (!could.some((d) => d.rooms.includes(i))) continue;
     tree = linked(i);
     if (tree) { vault = i; break; }
@@ -113,7 +117,7 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   const doors = [...tree];
   for (const d of could) if (!doors.includes(d) && !d.rooms.includes(vault) && rng() < 0.5) doors.push(d);
   for (const d of doors) if (rng() < level.locks) d.kind = DOOR.LOCKED;
-  if (vault >= 0) { rooms[vault].vault = true; doors.push({ ...some(rng, could.filter((d) => d.rooms.includes(vault))), kind: DOOR.VAULT }); }
+  if (vault >= 0) { rooms[vault].vault = true; const best = front(vault); doors.push({ ...some(rng, best.length ? best : could.filter((d) => d.rooms.includes(vault))), kind: DOOR.VAULT }); }
 
   // Cars: each on another side of the building, with a way in across from it.
   const sides = crews === 1 ? [int(rng, 0, 3)] : crews === 2 ? (rng() < 0.5 ? [0, 2] : [1, 3]) : shuffle(rng, [0, 1, 2, 3]).slice(0, crews), cars: Parking[] = [];
@@ -137,14 +141,17 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   for (let n = 0; n < 1 + (crews > 2 ? 1 : 0); n++) wayIn(int(rng, 0, 3), rng() < 0.5 ? DOOR.LOCKED : DOOR.OPEN);
   for (const d of doors) { set(d.x, d.y, CELL.FLOOR); if (d.flat) set(d.x + 1, d.y, CELL.FLOOR); else set(d.x, d.y + 1, CELL.FLOOR); }
 
-  const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], lasers: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, bins: [] };
+  const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], lasers: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, stage: null, bins: [] };
+  // The prize stands in the middle of the largest room, with nothing else around it.
+  const hall = level.guarded && vault >= 0 ? rooms[vault] : rooms.filter((r) => !r.vault).sort((a, b) => Math.min(b.w, b.h, 9) * 9 + b.w * b.h - Math.min(a.w, a.h, 9) * 9 - a.w * a.h)[0], prized = !!sizes(level.prize);
+  if (prized) place.stage = { x: Math.round(hall.x + hall.w / 2), y: Math.round(hall.y + hall.h / 2) };
   const byDoor = (x: number, y: number, far: number) => doors.some((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x, d.y + (d.flat ? 0.5 : 1) - y) < far);
   // Something to hide behind, most of it along the walls, as in a real room. It never makes a way narrower than two squares.
   for (const r of rooms) for (let n = Math.floor(r.w * r.h * 1.3), left = Math.floor(r.w * r.h / 6.5), mid = Math.floor(r.w * r.h / 26); n > 0 && left > 0; n--) {
     let x = int(rng, r.x, r.x + r.w - 1), y = int(rng, r.y, r.y + r.h - 1);
     if (n > r.w * r.h / 3) { const k = int(rng, 0, 4); if (k < 2) y = r.y; else if (k === 2) y = r.y + r.h - 1; else if (k === 3) x = r.x; else x = r.x + r.w - 1; }
     const back = y === r.y, wall = x === r.x || back || x === r.x + r.w - 1 || y === r.y + r.h - 1;
-    if (cells[y * w + x] !== CELL.FLOOR || byDoor(x + 0.5, y + 0.5, 2.6) || (!wall && mid <= 0)) continue;
+    if (cells[y * w + x] !== CELL.FLOOR || byDoor(x + 0.5, y + 0.5, 2.6) || (place.stage && r === hall && Math.hypot(place.stage.x - x - 0.5, place.stage.y - y - 0.5) < (r.vault ? 1.9 : 2.7)) || (!wall && mid <= 0)) continue;
     set(x, y, rng() < (back ? 0.4 : wall ? 0.8 : 0.35) ? CELL.LOW : CELL.TALL);
     if (!roomy(place, r)) set(x, y, CELL.FLOOR); else { left--; if (!wall) mid--; }
   }
@@ -167,8 +174,9 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
     return false;
   };
   const open = rooms.filter((r) => !r.vault), deck: string[] = [];
+  if (place.stage) { const size = sizes(level.prize)!; place.items.push({ kind: level.prize, x: place.stage.x, y: place.stage.y, a: 0, prize: true }); taken.push({ ...place.stage, r: Math.max(size.long, size.wide) / 2 + 0.4 }); }
   if (vault >= 0) for (const kind of parseLoot(level.vault)) put(kind, [rooms[vault]]);
-  const many = 8 + crews * 7, heavy = Math.round(1 + crews * 2);
+  const heavy = crews + 1, many = place.items.length + heavy + 4 + crews * 3;
   let big = 0;
   const draws = parseLoot(level.loot);
   for (let n = 0; n < 90 && place.items.length < many && draws.length; n++) {
@@ -196,11 +204,11 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
     return { ...middle(open[0]), a: Math.PI / 2 };
   };
   // Beams go from wall to wall, first of all in front of the vault.
-  const front = doors.find((d) => d.kind === DOOR.VAULT)?.rooms.find((r) => r !== vault);
-  for (const r of [...(front === undefined ? [] : [rooms[front]]), ...shuffle(rng, open.filter((r) => r !== rooms[front ?? -1]))]) {
+  const before = doors.find((d) => d.kind === DOOR.VAULT)?.rooms.find((r) => r !== vault);
+  for (const r of [...(before === undefined ? [] : [rooms[before]]), ...shuffle(rng, open.filter((r) => r !== rooms[before ?? -1]))]) {
     if (place.lasers.length >= Math.round(level.lasers * (crews > 2 ? 1.3 : 1))) break;
     const tall = r.h > r.w, lines: number[] = [];
-    for (let i = 2; i < (tall ? r.h : r.w) - 2; i++) { let clear = true; for (let k = 0; k < (tall ? r.w : r.h) && clear; k++) { const x = tall ? r.x + k : r.x + i, y = tall ? r.y + i : r.y + k; clear = cells[y * w + x] === CELL.FLOOR; } const x = tall ? r.x - 0.5 : r.x + i + 0.5, y = tall ? r.y + i + 0.5 : r.y - 0.5; if (clear && !byDoor(x, y, 1.6) && !byDoor(tall ? r.x + r.w + 0.5 : x, tall ? y : r.y + r.h + 0.5, 1.6)) lines.push(i); }
+    for (let i = 2; i < (tall ? r.h : r.w) - 2; i++) { let clear = true; for (let k = 0; k < (tall ? r.w : r.h) && clear; k++) { const x = tall ? r.x + k : r.x + i, y = tall ? r.y + i : r.y + k; clear = cells[y * w + x] === CELL.FLOOR && !(place.stage && Math.hypot(place.stage.x - x - 0.5, place.stage.y - y - 0.5) < 2.2); } const x = tall ? r.x - 0.5 : r.x + i + 0.5, y = tall ? r.y + i + 0.5 : r.y - 0.5; if (clear && !byDoor(x, y, 1.6) && !byDoor(tall ? r.x + r.w + 0.5 : x, tall ? y : r.y + r.h + 0.5, 1.6)) lines.push(i); }
     if (!lines.length) continue;
     const i = some(rng, lines) + 0.5;
     place.lasers.push({ ...(tall ? { x: r.x, y: r.y + i, x2: r.x + r.w, y2: r.y + i } : { x: r.x + i, y: r.y, x2: r.x + i, y2: r.y + r.h }), phase: Math.round(rng() * 60) / 10 });
@@ -208,7 +216,8 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   place.phone = onWall();
   place.fuse = onWall();
   const round = lap(place);
-  for (let s = 6; s < round - 4; s += 5 + rng() * 4) if (cars.every((c) => Math.abs(c.s - s) > 4.5) && !corner(place, s)) place.bins.push({ s, side: rng() < 0.5 ? -1 : 1 });
+  // Never right in front of a car that leaves, and mostly on another side than the one before.
+  for (let s = 5, side = 1; s < round - 4; s += 7.5 + rng() * 3) if (cars.every((c) => { const d = (((s - c.s) % round) + round) % round; return d > 8 && d < round - 4.5; }) && !corner(place, s)) { if (rng() < 0.7) side = -side; place.bins.push({ s, side }); }
   return place;
 }
 
@@ -273,6 +282,17 @@ export function onRoad(g: Ground, s: number, side = 0): Spot & { a: number } {
     s -= Q;
   }
   return { x: x0, y: y0, a: 0 };
+}
+/** Where a car that starts at `s` leaves town: at the third corner it goes straight on. */
+export function wayOut(g: Ground, s: number): number {
+  const L = g.w - LANE * 2 - BEND * 2, H = g.h - LANE * 2 - BEND * 2, Q = Math.PI * BEND / 2, all = lap(g), bends = [L, L + Q + H, L + Q + H + Q + L, all - Q].map((b) => s + ((((b - s) % all) + all) % all)).sort((a, b) => a - b);
+  return bends[2];
+}
+/** The same as `onRoad` for a car that leaves town at `out`. */
+export function onWay(g: Ground, s: number, side: number, out: number): Spot & { a: number } {
+  if (s <= out) return onRoad(g, s, side);
+  const at = onRoad(g, out - 0.001, side), far = s - out;
+  return { x: at.x + Math.cos(at.a) * far, y: at.y + Math.sin(at.a) * far, a: at.a };
 }
 export function corner(g: Ground, s: number): boolean { const a = onRoad(g, s - 2).a, b = onRoad(g, s + 2).a; return Math.abs(a - b) > 0.01; }
 /** Which part of the round is closest to a point. */
