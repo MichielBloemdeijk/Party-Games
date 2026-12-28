@@ -18,7 +18,7 @@ export function report(x: Context): Node[] {
   const { seen, war, side, me, name, colors } = x, last = seen.last;
   if (!last) return [];
   const news = war.news.filter((n) => n.k !== "gain"), mine: [number, Node][] = [], others: [number, Node][] = [], possessive = (i: number) => (i === side ? "your" : `${name(i)}’s`);
-  const worth = war.phase === "choose" || !last.gains ? x.c.worth() : x.c.worth(Math.max(1, war.chapter - 1)), stars = (n: number) => star(`+${Math.round(n * worth * 10) / 10}`), S = war.rules.star;
+  const worth = war.phase === "choose" || !last.gains ? x.c.worth() : x.c.worth(Math.max(1, war.chapter - 1)), stars = (n: number) => star(`+${Math.round(n * worth)}`), S = war.rules.star;
   const mark = (i: number) => dot(colors[i] ?? "#8892aa"), row = (i: number, ...text: (Node | string)[]) => el("p", { className: "news" }, mark(i), el("span", {}, ...text));
   const verb = (i: number, one: string, more: string) => `${name(i)} ${i === side || war.sides[i].people.length > 1 ? more : one}`;
   const kind = (i: number) => war.planets[i].kind, view = (i: number) => (war.planets[i].great && x.c.done(i) ? war.planets[i].great! : kind(i));
@@ -59,7 +59,7 @@ export function report(x: Context): Node[] {
               : n.k === "comet" ? ["comet", `The comet of ${p} is yours`, [stars(S.comet)], `${verb(n.side, "catches", "catch")} the comet on ${p}`]
                 : n.k === "domino" ? ["domino", `${p} falls over too`, [], `${p} falls over to ${name(n.side)}`]
                   : ["culture", `${p} likes ${possessive(n.side)} music`, [el("span", {}, "It joins you")], `${p} likes ${possessive(n.side)} music, and joins`];
-      if (own || n.k === "wonder") mine.push([w, tile(picture === "champion" ? badge("champion") : picture, [title], extra, own ? "good" : "")]); else to.push([w, row(n.side, line)]);
+      if (own || n.k === "wonder") mine.push([w, tile(picture === "champion" ? badge("champion") : picture, [title], extra, own ? "good" : "")]); else if (n.k !== "bounty") to.push([w, row(n.side, line)]);
       if (n.k === "culture" && n.from === side && side >= 0) mine.push([10, tile("culture", [`${p} left you`], [`It likes ${possessive(n.side)} music more`], "ouch")]);
     }
   }

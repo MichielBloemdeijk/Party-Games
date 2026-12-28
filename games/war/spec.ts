@@ -74,7 +74,7 @@ export interface WarRules {
     /** For every title you hold at the end of a chapter. */
     title: number;
     /** Every chapter: for a trade route, for a planet whose natives joined by themselves, and for a technology of the third step. */
-    route: number; friend: number; /** For a planet that was theirs since the chapter began. */ kept: number; /** For a side that attacked nobody the whole chapter. */ peace: number; masterpiece: number;
+    route: number; friend: number; /** For a planet that was theirs since the chapter began. */ kept: number; /** For a side that attacked nobody the whole chapter. */ peace: number; peaceMore: number; palace: number; masterpiece: number;
     /** At once: for taking a planet from the leader, for the comet, for a monster, and for a plan that needs a win. */
     bounty: number; comet: number; monster: number; allin: number };
   /** What a home, a planet and a mine give every turn, and how much of each a side can keep. Also per planet of a sector that is all yours, of everything for natives that joined you, for a trade route and for whoever is last. */
@@ -82,8 +82,8 @@ export interface WarRules {
   /** Minerals for a fleet and for each level of a building, energy for a gate, all three for a part of a wonder. Every fleet after the second costs `upkeep` energy per turn. A monument costs more than other buildings, and at the market you pay `market` for one of something else. Also science for the first idea and what each next one adds. */
   cost: { fleet: number; building: number; gate: number; upkeep: number; idea: number; ideaMore: number; ideaPlanet: number; wonder: number; monument: number; market: number;
     /** Energy for natives and for a trade route, and science for three other cards. */
-    natives: number; route: number; shuffle: number };
-  maxIdeas: number; maxLevel: number; maxWonder: number; maxFleets: number;
+    natives: number; route: number; palace: number; palaceMore: number; shuffle: number };
+  maxIdeas: number; maxLevel: number; maxPalace: number; maxWonder: number; maxFleets: number;
   /** How many places better one fleet makes you, every one after that, and every rank of the best one. `learn` is what a fleet must have done for each rank. */
   escort: { first: number; more: number; rank: number; learn: number[] };
   /** Winning or losing a bet on yourself, a grudge, what notes give at most, and what all in costs. */
@@ -98,6 +98,8 @@ export interface WarRules {
   turnsOf: { event: number[]; vote: number[]; comet: number[] };
   /** What the things you can find on planets do. */
   finds: { fuel: number; coral: number; spice: number; relic: number };
+  /** How many places better you must end to attack somebody who attacked nobody in this chapter. */
+  calm: number;
   /** How many acts the finale has, of two and a half minutes each with a game in between. */
   acts: number;
   /** The most that a ship may bring in every chapter. */
@@ -105,11 +107,11 @@ export interface WarRules {
 }
 export const defaultRules = (): WarRules => ({
   chapters: 4, turns: 6, economy: true, twists: true, maxTwists: 3, growth: 0.5,
-  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 1, kept: 1, peace: 2, masterpiece: 1, bounty: 1, comet: 1, monster: 1, allin: 1 },
+  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 3, peaceMore: 2, palace: 1, masterpiece: 2, bounty: 1, comet: 1, monster: 1, allin: 1 },
   gives: { home: 1, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 1 },
-  cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 8, route: 3, shuffle: 2 },
-  maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxFleets: 8, escort: { first: 1.5, more: 0.5, rank: 0.34, learn: [1, 3, 6] },
-  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 6, allin: 4 }, stretch: { free: 2, each: 1 }, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, acts: 4, shipGift: 2,
+  cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 8, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
+  maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, escort: { first: 1.5, more: 0.5, rank: 0.34, learn: [1, 3, 6] },
+  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 6, allin: 4 }, stretch: { free: 2, each: 1 }, calm: 1, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, acts: 4, shipGift: 2,
 });
 /** What you can pick when you start a war. */
 export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }> = {
@@ -142,7 +144,7 @@ export const FOUND: Record<Find, [name: string, about: string]> = {
   fuel: ["Dark fuel", "Your gates cost two energy less."],
   steel: ["Star steel", "One more of your fleets needs no energy."],
   spice: ["Moon spice", "The market asks one less from you."],
-  coral: ["Thinking coral", "Your ideas cost three science less."],
+  coral: ["Thinking coral", "Technologies cost three science less."],
   relic: ["Old relics", "One more star every chapter."],
 };
 export const GOALS = {

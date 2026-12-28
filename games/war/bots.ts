@@ -100,6 +100,8 @@ function spend(c: Campaign, side: number, style: Style, rng: () => number): void
     const at = site >= 0 ? site : [...mine].filter((i) => !c.done(i)).sort((a, b) => risk(c, side, a) - risk(c, side, b))[0], what = site >= 0 && s.planets[site].great ? s.planets[site].great! : any(left);
     if (at !== undefined) c.raise(side, at, what as (typeof left)[number]);
   }
+  // Nobody can take a palace, so it is for whoever would rather build than fight.
+  if (site < 0 && rng() < (left.length ? 0.12 + (style.calm ?? 0) * 0.08 + (style.show ?? 0) * 0.35 : 0.8)) c.palace(side);
   const saving = keen > 0.7 && c.site(side) >= 0 && rng() < 0.6, last = s.turn >= s.rules.turns - 1;
   // Mines pay back when there is time left. Just before the end of a chapter it is about stars.
   if (!saving) for (let n = 0; n < 3; n++) {

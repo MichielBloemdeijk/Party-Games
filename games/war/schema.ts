@@ -70,7 +70,7 @@ export type Front = Pick<FinaleState, "act" | "acts" | "left" | "phase" | "winne
 
 export type Order =
   | { k: "sync" } | { k: "choose"; planet: number } | { k: "fly"; fleet: number; to: number } | { k: "escort"; planet: number } | { k: "gate"; planet: number }
-  | { k: "fleet" } | { k: "build"; planet: number; what: Exclude<Building, ""> } | { k: "raise"; planet: number; what: Wonder } | { k: "learn"; idea: Idea } | { k: "trade"; from: Kind; to: Kind; n: number }
+  | { k: "fleet" } | { k: "palace" } | { k: "build"; planet: number; what: Exclude<Building, ""> } | { k: "raise"; planet: number; what: Wonder } | { k: "learn"; idea: Idea } | { k: "trade"; from: Kind; to: Kind; n: number }
   | { k: "offer"; to: number; give?: [Kind, number] | null; want?: [Kind, number] | null; pact?: boolean; route?: boolean } | { k: "answer"; id: number; yes: boolean }
   | { k: "leader"; leader: Leader } | { k: "plan"; plan: Plan | ""; foe?: number } | { k: "event"; n: number } | { k: "vote"; yes: boolean } | { k: "befriend"; planet: number } | { k: "shuffle" }
   | { k: "goal"; goal: Goal } | { k: "length"; chapters: number } | { k: "twist"; twist: Twist } | { k: "law"; law: Law; title: string } | { k: "go" }

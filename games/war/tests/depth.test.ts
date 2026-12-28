@@ -39,7 +39,8 @@ describe("what the game of a turn means", () => {
     expect(after("boast", ["bob", "cat", "dan", "ann"]).goods).toBe(-6);
     expect(after("feud", ["cat", "ann", "bob", "dan"], 1)).toMatchObject({ goods: 4, foe: -4 });
     expect(after("feud", ["cat", "bob", "ann", "dan"], 1)).toMatchObject({ goods: -4, foe: 4 });
-    expect(after("study", ["bob", "ann", "cat", "dan"]).goods).toBe(4);
+    expect(after("study", ["bob", "ann", "cat", "dan"]).goods).toBe(2);
+    expect(after("study", ["bob", "cat", "dan", "ann"]).goods).toBe(6);
     const c = start(); for (const i of [0, 4, 5, 6]) c.state.planets[i].owner = 0; const was = total(c, 0), one = c.yields(0), all = one.energy + one.minerals + one.science;
     c.setPlan(0, "dayoff"); turn(c, home, ["bob", "ann", "cat", "dan"]); expect(total(c, 0) - was).toBeGreaterThanOrEqual(all * 2);
   });
@@ -128,6 +129,28 @@ test("a trade route brings both sides something until one attacks the other", ()
   const c = start(), before = c.yields(0).energy; expect(c.makeRoute(0, 1)).toBe(true); expect(c.makeRoute(0, 2)).toBe(false);
   expect(c.yields(0).energy).toBe(before + 1);
   c.state.planets[0].owner = 1; turn(c, { ann: 0, bob: 9 }); expect(c.partners(0)).toEqual([]);
+});
+
+describe("a plan for whoever would rather not fight", () => {
+  test("a palace costs more for every part, and gives stars that nobody can take", () => {
+    const c = rich(start()), before = c.income(0), first = c.palaceCost(0);
+    expect(c.palace(0)).toBe(true); expect(c.palaceCost(0)).toBeGreaterThan(first); expect(c.income(0)).toBe(before + 1);
+    for (let i = 0; i < 4; i++) { rich(c); expect(c.palace(0)).toBe(true); }
+    rich(c); expect(c.palace(0)).toBe(false); expect(c.income(0)).toBe(before + 5);
+  });
+  test("a good neighbour is harder to attack, until they attack somebody", () => {
+    const c = start(); c.state.turn = 2; c.state.planets[4].owner = 1; const near = c.limit(0, 4, 8, false);
+    c.state.sides[1].raids = 1; expect(c.limit(0, 4, 8, false)).toBe(near + 1);
+  });
+  test("every quiet chapter in a row is worth more", () => {
+    const c = start(), peace = () => Object.fromEntries(c.sources(0)).peace; c.state.planets[0].owner = 0;
+    const one = peace(); c.state.sides[0].quiet = 1; expect(peace()).toBeGreaterThan(one); c.state.sides[0].raids = 1; expect(peace()).toBeUndefined();
+  });
+  test("friends make a diplomat", () => { const c = start(); c.makeRoute(0, 1); expect([c.score(0, "diplomat"), c.score(2, "diplomat")]).toEqual([1, 0]); });
+  test("somebody who is bad at the games does better as a friend than as a fighter", () => {
+    const place = (style: string) => { let sum = 0; for (let n = 0; n < 60; n++) { const at = n % 8, gift = Array(8).fill(0); gift[at] = -1.2; const s = playWar({ sides: 8, size: 1, seed: 7000 + n, skill: 0.3, gift, styles: gift.map((_, i) => (i === at ? style : ["fighter", "builder", "scholar", "friend"][(i + n) % 4])) }).c.state; sum += s.sides.filter((x) => x.stars > s.sides[at].stars).length; } return sum / 60; };
+    expect(place("friend")).toBeLessThan(place("fighter"));
+  }, 40_000);
 });
 
 test("a war from before leaders, events and titles goes on with them", () => {

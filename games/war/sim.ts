@@ -604,6 +604,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       case "gate": return done(war.openGate(side, o.planet));
       case "fleet": return done(war.buyFleet(side));
       case "build": { const ok = done(war.build(side, o.planet, o.what)); if (ok) this.emit({ k: "built", planet: o.planet, side }); return ok; }
+      case "palace": return done(war.palace(side));
       case "raise": { const ok = done(war.raise(side, o.planet, o.what)); if (ok) { this.emit({ k: "built", planet: o.planet, side }); if (war.done(o.planet)) { this.emit({ k: "wonder", planet: o.planet, side, what: o.what }); this.courier.tell("planet", s.sides[side].people, WONDERS[o.what].name, `Built on ${planetName(o.planet)}`); for (const p of s.sides[side].people) count(this.story, p, "wonders"); } } for (const p of s.sides[side].people) this.mine(p); return ok; }
       case "learn": { const ok = done(war.learn(side, o.idea)); if (ok) count(this.story, id, "learned"); return ok; }
       case "shuffle": return done(war.shuffle(side));

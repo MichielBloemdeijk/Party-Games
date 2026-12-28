@@ -55,7 +55,7 @@ export type Leader = keyof typeof LEADERS;
 export const PLANS = {
   boast: { name: "Big Mouth", about: "Say you end in the top third. Right: 4 of everything. Wrong: you lose 2 of everything." },
   feud: { name: "Grudge", about: "Pick somebody. End above them and take 4 from them, end below and they take it from you. From the leader you take 7." },
-  study: { name: "Take Notes", about: "Get 2 science for everybody who ends below you, up to 6." },
+  study: { name: "Take Notes", about: "Losing teaches you more: get 2 science for everybody who ends above you, up to 6." },
   allin: { name: "All In", about: "Costs 4 energy. Win your fight and get a star at once. With nobody to fight you have to end in the top third." },
   dayoff: { name: "Day Off", about: "You get double from everything you own. You play, but you stay home: you win and defend no planet yourself." },
 } as const;
@@ -70,6 +70,7 @@ export const HONOURS = {
   builder: { name: "The Builder", about: "Most levels of buildings and parts of wonders", unit: "levels" },
   admiral: { name: "The Admiral", about: "Strongest fleets", unit: "strength" },
   explorer: { name: "The Explorer", about: "Most places discovered, natives won and monsters beaten", unit: "finds" },
+  diplomat: { name: "The Diplomat", about: "Most trade routes, promises and native friends", unit: "friends" },
 } as const;
 export type Title = keyof typeof HONOURS;
 export const TITLE_IDS = Object.keys(HONOURS) as Title[];

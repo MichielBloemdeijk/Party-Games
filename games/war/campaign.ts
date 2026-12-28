@@ -42,7 +42,7 @@ export interface Side {
   /** For the titles: points in the games of this chapter, and discoveries of the whole war. */
   points: number; found: number;
   /** How often they went to a planet of somebody else this chapter. Whoever never did is a good neighbour. */
-  raids: number;
+  raids: number; /** Chapters in a row without attacking anybody. */ quiet?: number; /** How big their palace at home is. Nobody can take it. */ palace?: number;
 }
 export type Phase = "twist" | "choose" | "play" | "finale" | "over";
 export interface WarState {
@@ -73,7 +73,7 @@ export interface WarState {
   news: News[];
 }
 /** What gives stars at the end of a chapter. */
-export type Source = "planets" | "wonders" | "titles" | "monuments" | "masterpieces" | "friends" | "kept" | "peace" | "sectors" | "rule" | "rebels";
+export type Source = "palace" | "planets" | "wonders" | "titles" | "monuments" | "masterpieces" | "friends" | "kept" | "peace" | "sectors" | "rule" | "rebels";
 /** Something that happened, in the order it happened. */
 export type News =
   | { k: "found"; side: number; planet: number } | { k: "friends"; side: number; planet: number } | { k: "beat"; side: number; planet: number; guest: "monster" | "pirates" | "natives" } | { k: "robbed"; side: number; planet: number }
@@ -156,6 +156,8 @@ export class Campaign {
   owned(side: number): number[] { return this.state.planets.flatMap((p, i) => p.owner === side ? [i] : []); }
   sideOf(id: string): number { return this.state.sides.findIndex((s) => s.people.includes(id)); }
   /** What a chapter is worth compared to the first. */
+  /** Stars are always whole. */
+  private prize(stars: number): number { return Math.round(stars * this.worth()); }
   worth(chapter = this.state.chapter): number { return 1 + (chapter - 1) * this.state.rules.growth; }
 
   /** Stars that a side would get if the chapter ended now. */
@@ -165,12 +167,13 @@ export class Campaign {
     const { planets, rules: { star, finds, economy }, gold, sides } = this.state, mine = this.owned(side), n = mine.length, out: [Source, number][] = [], add = (what: Source, x: number) => { if (x) out.push([what, x]); };
     add("planets", n * star.planet);
     add("wonders", mine.reduce((a, i) => a + (this.done(i) ? star.wonder + (planets[i].great === "statue" ? 2 : 0) : 0), 0));
+    add("palace", (sides[side].palace ?? 0) * star.palace);
     add("titles", this.titlesOf(side).length * (star.title + Number(this.knows(side, "fame"))));
     add("monuments", mine.reduce((a, i) => a + (planets[i].building === "monument" ? planets[i].level * star.monument : 0) + (planets[i].find === "relic" ? finds.relic : 0), 0));
     add("masterpieces", sides[side].ideas.filter((i) => TECHS[i]?.tier === 3).length * star.masterpiece);
     add("friends", this.partners(side).length * star.route + mine.filter((i) => planets[i].friend).length * star.friend);
     add("kept", mine.filter((i) => planets[i].since === side).length * star.kept);
-    add("peace", economy && n && !sides[side].raids ? star.peace : 0);
+    add("peace", economy && n && !sides[side].raids ? star.peace + (sides[side].quiet ?? 0) * star.peaceMore : 0);
     add("sectors", (this.has("regions") ? this.sectors(side).length * star.region : 0) + (this.knows(side, "postcards") ? this.sectors(side).length : 0));
     add("rule", (this.has("gold") && mine.includes(gold) ? star.gold : 0) + (this.has("goals") && this.reached(side) ? star.goal : 0));
     add("rebels", this.knows(side, "rebels") && n < 3 ? (star.rebels - n) * star.planet : 0);
@@ -194,6 +197,7 @@ export class Campaign {
     if (t === "brain") return x.ideas.length;
     if (t === "admiral") return x.crew.reduce((a, c) => a + 1 + this.rank(c), 0);
     if (t === "explorer") return x.found;
+    if (t === "diplomat") return this.partners(side).length + this.state.pacts.filter((p) => p.split("-").includes(String(side))).length + this.owned(side).filter((i) => this.state.planets[i].friend).length;
     return this.owned(side).reduce((a, i) => a + this.state.planets[i].level + this.state.planets[i].wonder, 0);
   }
   /** Whoever does better than the owner of a title takes it. When two are equally good, nothing changes. */
@@ -201,7 +205,7 @@ export class Campaign {
     const s = this.state;
     for (const t of TITLE_IDS) {
       const v = s.sides.map((_, i) => this.score(i, t)), best = Math.max(...v), had = s.titles[t], from = had >= 0 && v[had] > 0 ? had : -1;
-      const to = best <= 0 ? -1 : from >= 0 && v[from] === best ? from : v.filter((x) => x === best).length === 1 && best >= (t === "champion" ? 0 : t === "admiral" ? 3 : 2) ? v.indexOf(best) : from;
+      const to = best <= 0 ? -1 : from >= 0 && v[from] === best ? from : v.filter((x) => x === best).length === 1 && best >= (t === "champion" ? 0 : t === "admiral" ? 3 : t === "diplomat" ? 1 : 2) ? v.indexOf(best) : from;
       if (to !== had) { s.titles[t] = to; if (to >= 0) s.news.push({ k: "title", title: t, from: had, to }); }
     }
   }
@@ -360,7 +364,7 @@ export class Campaign {
     const s = this.state, x = s.sides[side];
     if (what === "fleet") { if (!this.launch(side)) this.add(side, { energy: 4 }); }
     if (what === "train") for (const c of x.crew) this.train(side, c);
-    if (what === "star") x.stars += this.worth();
+    if (what === "star") x.stars += this.prize(1);
     if (what === "mine") { const own = this.owned(side), i = own.find((j) => !s.planets[j].building) ?? own.find((j) => s.planets[j].building === "mine" && s.planets[j].level < s.rules.maxLevel); if (i === undefined) this.add(side, { minerals: 6 }); else { const p = s.planets[i]; p.level = p.building ? p.level + 1 : 1; p.building = "mine"; } }
     if (what === "gate") x.gate = -2;
     if (what === "sale") x.sale = true;
@@ -474,6 +478,15 @@ export class Campaign {
   /** Where a side is building a wonder, or -1. */
   site(side: number): number { return this.owned(side).find((i) => { const p = this.state.planets[i]; return p.wonder > 0 && p.wonder < this.state.rules.maxWonder; }) ?? -1; }
   /** The next part of a wonder. A side builds one at a time, and everybody can see where. The first who finishes one has the only one. */
+  /** What the next part of a palace costs, of everything. */
+  palaceCost(side: number): number { const { palace, palaceMore } = this.state.rules.cost; return Math.ceil((palace + (this.state.sides[side].palace ?? 0) * palaceMore) * (this.knows(side, "robots") ? 2 / 3 : 1)); }
+  palace(side: number): boolean {
+    const s = this.state, x = s.sides[side], n = this.palaceCost(side);
+    if (!x || s.phase !== "choose" || !s.rules.economy || (x.palace ?? 0) >= s.rules.maxPalace || KINDS.some((k) => x.goods[k] < n)) return false;
+    for (const k of KINDS) x.goods[k] -= n;
+    x.palace = (x.palace ?? 0) + 1;
+    return true;
+  }
   raise(side: number, planet: number, what: Wonder): boolean {
     const p = this.state.planets[planet], n = this.wonderCost(side), s = this.state, site = this.site(side);
     if (!p || p.owner !== side || !s.rules.economy || !Object.hasOwn(WONDERS, what) || this.done(planet) || (site >= 0 && site !== planet) || this.standsAt(what) >= 0 || !this.canPay(side, { energy: n, minerals: n, science: n })) return false;
@@ -651,10 +664,10 @@ export class Campaign {
         s.news.push({ k: "beat", side: to, planet: i, guest });
         const twice = guest === "monster" && this.led(to, "fang") ? 2 : 1, n = guest === "natives" ? 0 : loot[guest] * twice;
         this.add(to, { energy: n, minerals: n, science: n }); s.sides[to].found++;
-        if (guest === "monster") s.sides[to].stars += star.monster * twice * this.worth();
+        if (guest === "monster") s.sides[to].stars += this.prize(star.monster * twice);
       }
       if (from >= 0 && this.led(to, "crumb")) this.add(to, { [p.kind]: 4 });
-      if (economy && from >= 0 && from === lead && s.chapter > 1) { s.sides[to].stars += star.bounty * this.worth(); s.news.push({ k: "bounty", side: to, planet: i }); }
+      if (economy && from >= 0 && from === lead && s.chapter > 1) { s.sides[to].stars += this.prize(star.bounty); s.news.push({ k: "bounty", side: to, planet: i }); }
       if (this.knows(to, "domino") && place <= third) {
         const j = p.next.find((k) => s.planets[k].owner < 0 && !s.planets[k].guest && !Object.values(s.choices).includes(k));
         if (j !== undefined) { s.planets[j].owner = to; falls.push({ planet: j, from: -1, to }); s.news.push({ k: "domino", side: to, planet: j }); }
@@ -693,10 +706,10 @@ export class Campaign {
         if (!played.has(i) || raw[i] > count) return;
         if (count > 1) x.points += (count - raw[i]) / (count - 1);
         if (raw[i] === 1 && this.owns(i, "disco")) this.add(i, { energy: 3, minerals: 3, science: 3 });
-        if (x.dare) { const ok = raw[i] <= half; if (ok) x.stars += this.worth(); s.news.push({ k: "dare", side: i, ok }); }
+        if (x.dare) { const ok = raw[i] <= half; if (ok) x.stars += this.prize(1); s.news.push({ k: "dare", side: i, ok }); }
         this.payPlan(i, raw, count, fought.has(i), calm.has(i));
       });
-      if (s.comet >= 0) { const o = s.planets[s.comet].owner; if (o >= 0) { s.sides[o].stars += star.comet * this.worth(); s.news.push({ k: "comet", side: o, planet: s.comet }); } }
+      if (s.comet >= 0) { const o = s.planets[s.comet].owner; if (o >= 0) { s.sides[o].stars += this.prize(star.comet); s.news.push({ k: "comet", side: o, planet: s.comet }); } }
       // Pirates steal from everybody next door, from what their planet is made of.
       s.planets.forEach((p, i) => { if (p.guest === "pirates" && p.owner < 0) for (const o of new Set(p.next.map((j) => s.planets[j].owner))) if (o >= 0 && s.sides[o].goods[p.kind] > 0) { s.sides[o].goods[p.kind]--; s.news.push({ k: "robbed", side: o, planet: i }); } });
       this.decide(raw);
@@ -719,8 +732,10 @@ export class Campaign {
     if (from < 0) return p.guest === "monster" ? (this.led(side, "fang") ? half : third) : p.guest ? half + brave : 1e3;
     if (s.mood === "peace") return -1e3;
     if (s.mood === "wild" || (this.has("coalition") && from === this.leader())) return 1e3;
-    return (this.led(side, "handshake") ? third : this.guarded(i) || wall ? half : s.rules.economy ? Math.ceil(count * 2 / 3) : 1e3) + brave;
+    return Math.max(third, (this.led(side, "handshake") ? third : this.guarded(i) || wall ? half : s.rules.economy ? Math.ceil(count * 2 / 3) : 1e3) - (this.calm(from) ? s.rules.calm : 0)) + brave;
   }
+  /** A good neighbour attacked nobody in this chapter. Everybody likes them, so they are harder to attack. */
+  calm(side: number): boolean { const s = this.state; return s.rules.economy && !!s.sides[side] && !s.sides[side].raids && (s.turn > 1 || s.chapter > 1); }
   /** If something defends a planet when its owner is not there, besides fleets. */
   guarded(i: number): boolean { const p = this.state.planets[i]; return p.building === "fort" || this.done(i) || (p.owner >= 0 && (this.led(p.owner, "nap") || this.owns(p.owner, "cheese"))); }
   /** Whoever gets a planet sees what is around it, and takes what lies there. */
@@ -740,8 +755,8 @@ export class Campaign {
     if (!x.plan) return;
     let ok = true, n = 0;
     if (x.plan === "boast") { ok = raw[side] <= Math.ceil(count / 3); n = ok ? plans.boast : -plans.shame; this.add(side, all(n)); }
-    if (x.plan === "study") { n = Math.min(plans.notes, 2 * (count - raw[side])); ok = n > 0; this.add(side, { science: n }); }
-    if (x.plan === "allin") { ok = fought || (calm && raw[side] <= Math.ceil(count / 3)); if (ok) { n = star.allin; x.stars += n * this.worth(); } }
+    if (x.plan === "study") { n = Math.min(plans.notes, 2 * (Math.min(count, raw[side]) - 1)); ok = n > 0; this.add(side, { science: n }); }
+    if (x.plan === "allin") { ok = fought || (calm && raw[side] <= Math.ceil(count / 3)); if (ok) { n = star.allin; x.stars += this.prize(n); } }
     if (x.plan === "feud") {
       ok = raw[side] < raw[x.foe]; const win = ok ? side : x.foe, lose = ok ? x.foe : side;
       if (raw[side] !== raw[x.foe]) { const most = ok && x.foe === this.leader() ? plans.feudLeader : plans.feud; for (let k = 0; k < most; k++) { const g = s.sides[lose].goods, rich = [...KINDS].sort((a, b) => g[b] - g[a])[0]; if (g[rich] < 1) break; g[rich]--; this.add(win, { [rich]: 1 }); n++; } }
@@ -759,7 +774,7 @@ export class Campaign {
     if (m === "parade") for (const i of all) { if (ok) for (const c of s.sides[i].crew) this.train(i, c, 2); else this.launch(i); }
     if (m === "borders") { if (ok) s.mood = "far"; else for (const i of all) this.add(i, { energy: 5 }); }
     if (m === "fair") { for (const i of ok ? all : won) this.add(i, { science: ok ? 5 : 15 }); if (!ok) side = won[0] ?? -1; }
-    if (m === "medal") { for (const i of ok ? [last] : won) s.sides[i].stars += this.worth(); side = ok ? last : won[0] ?? -1; }
+    if (m === "medal") { for (const i of ok ? [last] : won) s.sides[i].stars += this.prize(1); side = ok ? last : won[0] ?? -1; }
     if (m === "holiday") s.mood = ok ? "peace" : "wild";
     s.news.push({ k: "council", motion: m, yes: ok, side });
   }
@@ -783,13 +798,13 @@ export class Campaign {
     return true;
   }
   private betray(a: number, b: number): void {
-    const s = this.state, n = Math.min(s.sides[a].stars, s.rules.star.traitor * this.worth());
+    const s = this.state, n = Math.min(s.sides[a].stars, this.prize(s.rules.star.traitor));
     s.pacts = s.pacts.filter((p) => p !== pair(a, b));
     s.sides[a].stars -= n; s.sides[b].stars += n;
   }
   private endChapter(): void {
-    const s = this.state, gain = s.sides.map((x, i) => this.income(i) * this.worth() * x.there / s.rules.turns);
-    s.sides.forEach((x, i) => { x.stars += gain[i]; });
+    const s = this.state, gain = s.sides.map((x, i) => this.prize(this.income(i) * x.there / s.rules.turns));
+    s.sides.forEach((x, i) => { x.stars += gain[i]; x.quiet = x.raids ? 0 : (x.quiet ?? 0) + 1; });
     if (s.rules.economy) s.sides.forEach((_, i) => { if (this.knows(i, "culture")) this.charmed(i); });
     if (this.last) { s.phase = "finale";
       const rank = (i: number) => s.sides[i].stars * 1e4 + this.owned(i).length * 100 + s.sides[i].fleets.length;
