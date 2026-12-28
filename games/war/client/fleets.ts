@@ -1,6 +1,7 @@
 import { el } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import type { Front } from "../schema.ts";
+import { chip, emblem } from "./emblems.ts";
 import { UNIT_IDS, UNITS, sizeOf, type Army, type Unit } from "../finale.ts";
 
 const names = { dart: "Darts", tank: "Tanks", bomber: "Bombers" } as const;
@@ -30,10 +31,10 @@ export function fleet(a: Army) {
   return { lead, total: Math.round(sizeOf(a)) };
 }
 
-export function badge({ lead, total }: ReturnType<typeof fleet>, color: string) {
-  const b = el("b", { className: "army" }, icon(lead), String(total));
+export function badge({ lead, total }: ReturnType<typeof fleet>, color: string, who = true) {
+  const b = el("b", { className: "army" }, ...(who ? [el("i", { className: "who" }, emblem(color))] : []), icon(lead), String(total));
   b.setAttribute("aria-label", total === 1 ? `1 ${lead}` : `${total} ships, most common type is ${names[lead].toLowerCase()}`);
-  b.style.background = color;
+  b.style.background = color; b.style.setProperty("--own", color);
   return b;
 }
 
@@ -42,7 +43,7 @@ export function fleetMarks(armies: (ReturnType<typeof fleet> & { color: string; 
   if (!compact || armies.length < 2) return armies.map((a) => badge(a, a.color));
   const first = armies.find((a) => a.mine) ?? armies.reduce((a, b) => b.total > a.total ? b : a);
   const others = armies.filter((a) => a !== first).map((a) => {
-    const dot = el("i"); dot.style.background = a.color; return dot;
+    return chip(a.color);
   });
   return [badge(first, first.color), el("span", { className: "rivals" }, ...others)];
 }

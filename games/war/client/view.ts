@@ -12,7 +12,7 @@ import { Armada, berthOf, type Trip, uploadActive } from "./armada.ts";
 import { R as MODEL, clock, makeBeam, makeHome, makePlanet, makeShield, softDot, unitShape } from "./art.ts";
 import { worldOf } from "../worlds.ts";
 import { Film } from "./film.ts";
-import { Crests } from "./emblems.ts";
+import { Crests, clear } from "./emblems.ts";
 import { Jolt, Stream, road } from "./feast.ts";
 import { Fights, attack, type Target } from "./fights.ts";
 import { flightTime, formation, launch } from "./fleets.ts";
@@ -29,6 +29,8 @@ export const WIDE = 1.36;
 const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 7.6, FAR = 330, TILT = [0.24, 1.02, 1.22] as const, TURNS = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5, 0.6, -0.6];
 /** The sun is on the left and in front, so that every planet has a day and a night. */
 const SUN = new THREE.Vector3(-0.8, 0.42, 0.36).normalize();
+/** Everything that you choose or order. */
+const ORDER = "#f6fbff";
 const EMBER = new THREE.Color("#ff8a4a");
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Not everything lies in one flat plane. */
@@ -317,8 +319,8 @@ export class WarView {
     // A new war has another map. One of the same size looks the same, but its homes are somewhere else, and what the black hole ate is back.
     if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S * WIDE) > 0.01 || (g.gone >= 0 && !front?.nodes[i].gone))
       || this.homes.some((h, i) => { const at = homeAt(war.sides[i].seat, n); return Math.hypot(h.x - at.x * S * WIDE, h.z - at.y * S) > 0.01; })) this.clear();
-    this.again = () => this.update(seen, front, colors, skins, faces, marks);
-    this.colors = colors.map((c) => new THREE.Color(c));
+    const given = colors; this.again = () => this.update(seen, front, given, skins, faces, marks);
+    colors = colors.map(clear); this.colors = colors.map((c) => new THREE.Color(c));
     let meal = 0;
     war.planets.forEach((p, i) => {
       const f = front?.nodes[i], owner = f ? f.owner : p.owner, building = f ? f.building : p.building, kind = worldOf(eco ? p.kind : "", i), old = this.globes[i];
@@ -394,18 +396,18 @@ export class WarView {
   }
   private drawRings(seen: Seen, front: Front | null, marks: Marks): void {
     const { war } = seen, still = seen.stage === "wait", list: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[] = [], add = (i: number, kind: number, c: THREE.ColorRepresentation, k = 1, r = R * 1.9) => list.push({ at: this.spot(i), r, color: new THREE.Color(c).multiplyScalar(k), kind });
-    // One ring says one thing: thin is where you can go, gold is what you chose, and white is what you point at.
+    // One ring says one thing: thin is where you can go, and white is what you chose or point at. White, because no empire has that colour.
     const eye = marks.hover ?? -1, asked = marks.selected >= 0 ? marks.selected : eye, land = !front && war.twists.includes("regions") && war.planets[asked] ? war.planets[asked].region : -1;
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) return;
       if (land >= 0 && war.planets[i].region === land) add(i, RING.region, "#ffe9b8", 0.9, R * 2.5);
       if (g.owner >= 0 && !still) add(i, RING.owner, g.color, 0.95);
       if (front?.nodes[i].doomed) add(i, RING.doomed, "#ffffff", 1.25, R * 2.25);
-      if (marks.mine === i || (front && marks.selected === i)) add(i, RING.chosen, "#ffc94d", 1.3, R * 2.15);
+      if (marks.mine === i || (front && marks.selected === i)) add(i, RING.chosen, ORDER, 1.15, R * 2.15);
       else if (marks.selected === i || eye === i) add(i, RING.look, "#ccfaff", 1.3, R * 2.15);
       else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, this.colors[marks.side ?? -1] ?? "#dfeaff", 1, R * 2.35);
     });
-    this.homes.forEach((_, k) => { if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, "#ffd166", 1.25, R * 2.3); });
+    this.homes.forEach((_, k) => { if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, ORDER, 1.15, R * 2.3); });
     const key = JSON.stringify(list.map((o) => [o.at.x, o.at.z, o.r, o.color, o.kind]));
     if (key !== this.ringKey) { this.ringKey = key; this.rings.set(list); }
   }
@@ -428,7 +430,7 @@ export class WarView {
     const key = JSON.stringify(all);
     if (key === this.routeKey) return;
     this.routeKey = key;
-    this.routes.set(all.filter((r) => r.from !== r.to).map((r) => { const a = this.spot(r.from), b = this.spot(r.to), w = b.clone().sub(a).normalize(); return { a: a.addScaledVector(w, R * 1.4), b: b.addScaledVector(w, -R * 1.4), color: new THREE.Color(r.you ? "#ffc94d" : "#7fe0ff"), width: r.you ? 0.5 : 0.36, flow: 1, arc: r.you ? 5 : 3 }; }));
+    this.routes.set(all.filter((r) => r.from !== r.to).map((r) => { const a = this.spot(r.from), b = this.spot(r.to), w = b.clone().sub(a).normalize(); return { a: a.addScaledVector(w, R * 1.4), b: b.addScaledVector(w, -R * 1.4), color: new THREE.Color(r.you ? ORDER : "#7fe0ff"), width: r.you ? 0.5 : 0.36, flow: 1, arc: r.you ? 5 : 3 }; }));
   }
 
   // ---------------------------------------------------------------- what happens

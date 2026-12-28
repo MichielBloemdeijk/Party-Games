@@ -238,9 +238,9 @@ body.watch .mark { font-size: 17px; max-width: 190px; } body.watch .mark b { fon
 /* The same silhouettes on the map, in the fleet list and at the shipyard. */
 .mark .army { font-variant-numeric: tabular-nums; font-size: 14px; color: #0b0e1a; text-shadow: none; display: inline-flex; align-items: center; justify-content: center; gap: 2px; padding: 1px 5px 1px 3px; border-radius: 6px; box-shadow: 0 0 0 1.5px #0b0e1a, 0 2px 4px #0008; }
 .army svg { width: 17px; height: 17px; }
-.mark.fleets { gap: 3px; max-width: 100px; }
-.rivals { position: absolute; top: -4px; display: flex; gap: 1px; }
-.rivals i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px #0b0e1a; }
+.mark.fleets { gap: 3px; max-width: 124px; }
+.rivals { position: absolute; top: -11px; display: flex; gap: 2px; }
+.rivals .dot { display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; color: #0b0e1a; font-size: 9px; box-shadow: 0 0 0 1px #0b0e1a; } .rivals .dot .crest-of { width: 8px; height: 8px; filter: none; }
 .ships { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; text-align: center; }
 .ships svg { width: 26px; height: 26px; display: block; margin: 0 auto 2px; }
 .ships b { display: block; font-size: 13px; font-weight: 750; }

@@ -35,6 +35,8 @@ The map plays a short tune when you pick destinations. Other players’ choices 
 
 **The black hole.** In both versions of the battle, the last 25 seconds show which of your fleets are on planets with striped rings. The alarm sounds when you have ships to move. Tap **Find** to zoom in, choose **Send half** or **Send all**, then tap an **EXIT**. These destinations survive this act, but rivals can still fight you there. Your own ship is always safe. Ships already in flight are only lost to the black hole if their destination disappears. The striped planets lose dust to the hole, faster and faster, and the last five seconds count down inside it. Then it tears them off one by one, and you read what everybody lost. The camera leans in for that moment, because nobody can give orders then. If you moved the map yourself, it stays where you put it.
 
+Everything that you choose or order is white: the fleet, its lanes and the flight times. No empire is white in a normal party. Every fleet also carries the emblem of its owner, so nobody has to tell orange from yellow.
+
 ## Only the last battle
 
 **Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away.

@@ -427,7 +427,7 @@ function drawLabels(dt: number): void {
     const hide = (compact && i !== s && (name.length > 6 || w.sides.length > 8)) || (tight && i !== s);
     add(-1 - i, { id: `h${i}`, key: JSON.stringify([name, army, all[i], hide, here]), cls: "home", rank: i === s ? 45 : 10, build: () => {
       const b = el("b", { className: "own" }, emblem(all[i]), name); b.style.setProperty("--own", all[i]);
-      return [...(army?.total ? [badge(army, all[i])] : []), ...(hide && army?.total ? [] : [b]), ...ships(here, i)];
+      return [...(army?.total ? [badge(army, all[i], hide)] : []), ...(hide && army?.total ? [] : [b]), ...ships(here, i)];
     } }, 1.2);
   });
   // Point at the actual tap targets, even when a fleet badge is offset or a planet is empty.

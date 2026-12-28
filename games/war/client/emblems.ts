@@ -10,7 +10,10 @@ const SHAPES = [
   "M15.500 1.500a10.700 10.700 0 1 0 7 15.500A10 10 0 0 1 15.500 1.500z", "M12 2 22.500 12.500v9.500L12 11.500 1.500 22v-9.500z", "M12 22.500C4 16.500 1 12.500 1 8a5.600 5.600 0 0 1 11-1.700A5.600 5.600 0 0 1 23 8c0 4.500-3 8.500-11 14.500z", "M8.500 1.500h7v7h7v7h-7v7h-7v-7h-7v-7h7z",
   "M2.500 2.500h19v19h-19zM8.500 8.500v7h7v-7z", "M12 .800 22 6.400v11.200L12 23.200 2 17.600V6.400z", "M3 2h7v20H3zM14 2h7v20h-7z", "M5.700 1.300 12 7.600l6.300-6.300 4.400 4.400-6.300 6.300 6.300 6.300-4.400 4.400L12 16.400l-6.300 6.300-4.400-4.400L7.600 12 1.300 5.700z",
 ];
-const nr = (color: string) => { const i = (COLORS as readonly string[]).indexOf(color); return i < 0 ? 9 : i % SHAPES.length; };
+/** The light of space makes orange and yellow look the same. Out there one is a bit redder and the other a bit greener. */
+const CLEAR: Record<string, string> = { "#ff9f1c": "#ff7d0c", "#ffd166": "#ffe84a" };
+export const clear = (color: string): string => CLEAR[color] ?? color;
+const nr = (color: string) => { const i = COLORS.findIndex((c) => c === color || clear(c) === color); return i < 0 ? 9 : i % SHAPES.length; };
 /** The emblem of whoever has this colour, in the colour of the text around it. */
 export const emblem = (color: string): SVGSVGElement => { const i = nr(color), s = drawing(`crest-${i}`, () => ({ viewBox: "0 0 24 24", svg: `<path fill="currentColor" fill-rule="evenodd" d="${SHAPES[i]}"/>` })); s.classList.add("crest-of"); return s; };
 /** A small field in their colour, with their emblem on it. */
