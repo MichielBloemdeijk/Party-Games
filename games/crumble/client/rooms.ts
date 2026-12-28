@@ -49,7 +49,7 @@ export class Rooms {
     rooms.forEach((r, n) => {
       // The number lies on free floor, as near to the middle as it can.
       let best = -1, bd = 1e9; for (const i of r.tiles) { if (taken(i) || T[i].neighbors.some((k) => taken(k) || base[k] !== TILE.SOLID)) continue; const d = Math.hypot(T[i].x - r.x, T[i].y - r.z); if (d < bd) { bd = d; best = i; } }
-      if (n < 9 && best >= 0) { const s = 1.35, x = T[best].x, z = T[best].y, u = (n % 3) / 3, v = 1 - Math.floor(n / 3) / 3, b = at.length / 3; at.push(x - s, 0.035, z - s, x + s, 0.035, z - s, x - s, 0.035, z + s, x + s, 0.035, z + s); uv.push(u, v, u + 1 / 3, v, u, v - 1 / 3, u + 1 / 3, v - 1 / 3); c.set(r.color); for (let k = 0; k < 4; k++) col.push(c.r, c.g, c.b); index.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
+      if (n < 9 && best >= 0) { const s = 1.35, x = T[best].x, z = T[best].y, u = (n % 3) / 3, v = 1 - Math.floor(n / 3) / 3, b = at.length / 3; at.push(x - s, 0.035, z - s, x + s, 0.035, z - s, x - s, 0.035, z + s, x + s, 0.035, z + s); uv.push(u, v, u + 1 / 3, v, u, v - 1 / 3, u + 1 / 3, v - 1 / 3); c.set(r.color); if (!night) c.lerp(WHITE, 0.5); for (let k = 0; k < 4; k++) col.push(c.r, c.g, c.b); index.push(b, b + 2, b + 1, b + 1, b + 2, b + 3); }
       if (!night) return;
       // A big room has more than one lamp, so that the light stays round.
       const nx = Math.max(1, Math.round(r.w / 10)), nz = Math.max(1, Math.round(r.h / 10)), pool = Math.min(8.5, Math.max(r.w / nx, r.h / nz) * 0.72); for (let i = 0; i < nx; i++) for (let k = 0; k < nz; k++) lamp({ x: r.x + ((i + 0.5) / nx - 0.5) * r.w, y: -3, z: r.z + ((k + 0.5) / nz - 0.5) * r.h, size: 0.01, color: r.color, pool, power: theme === "ice" ? 0.16 : 0.62 });
@@ -70,7 +70,7 @@ export class Rooms {
   }
   private night = false;
   /** It comes on when the floor has settled. */
-  update(dt: number): void { if (!this.group) return; this.age += dt; this.group.visible = this.age > 0.9; if (this.paint) this.paint.opacity = Math.min(1, Math.max(0, this.age - 1.1) * 2) * (this.night ? 0.62 : 0.5); }
+  update(dt: number): void { if (!this.group) return; this.age += dt; this.group.visible = this.age > 0.9; if (this.paint) this.paint.opacity = Math.min(1, Math.max(0, this.age - 1.1) * 2) * (this.night ? 0.62 : 0.8); }
 
   /** The colour of the light on a wall: that of the room in front of it. */
   wall(grid: Grid, i: number): string | null {

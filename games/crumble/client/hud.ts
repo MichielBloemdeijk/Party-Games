@@ -64,9 +64,10 @@ export class Hud {
 
     this.heads.clear(); let n = 0;
     for (const [id, p] of state.players) {
-      if (!((p.alive && p.fall === 0) || p.ghost) || view.hidden.has(id)) continue;
+      if (!((p.alive && p.fall === 0) || (p.ghost && id === me)) || view.hidden.has(id)) continue;
       const a = view.spot(id); if (!a) continue; const at = view.toScreen(a.x, view.plateOf(id), a.y); if (id !== me && live && (at.x < 4 || at.x > innerWidth - 4 || at.y < 4 || at.y > innerHeight + 30)) continue; const h = (this.spots[n++] ??= { x: 0, y: 0 }); h.x = at.x; h.y = at.y; this.heads.set(id, h);
     }
+    this.apart(innerHeight < 480 ? 30 : Math.max(34, innerHeight * 0.042), dt);
 
     const actions = this.actions(content, self, cd, down, touch), left = mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, falling = !guns && mode.crumbleAfter > 0 && state.timer > mode.crumbleAfter - 3.5;
     this.ended = state.phase === "results" ? this.ended + dt : 0;
@@ -109,6 +110,16 @@ export class Hud {
   }
 
   /** The own points wait for the card of the knockout, so that good news comes one at a time. */
+  private lift = new Map<string, number>();
+  /** Two people close together: the name of the one at the back goes up, so that you can read both. */
+  private apart(high: number, dt: number): void {
+    const k = Math.min(1, dt * 12);
+    for (const [id, a] of this.heads) {
+      let up = 0; for (const [other, b] of this.heads) { if (other === id || b.y < a.y || (b.y === a.y && other < id)) continue; const near = Math.min(1, (high * 1.7 - Math.abs(a.x - b.x)) / 14), over = high - (b.y - a.y); if (near > 0 && over > 0) up = Math.max(up, over * near); }
+      this.lift.set(id, (this.lift.get(id) ?? 0) + (up - (this.lift.get(id) ?? 0)) * k);
+    }
+    for (const [id, a] of this.heads) a.y -= this.lift.get(id) ?? 0;
+  }
   private own(kos: number, live: boolean): number { if (kos < this.shown || !live || !this.kos.holds) this.shown = kos; return this.shown; }
   /** A dash in the air brought somebody back. */
   saved(a: { x: number; y: number }, mine: boolean): void { this.saves++; this.pop(mine ? "Phew!" : "Saved!", a.x, a.y, "#9af4ff", mine ? 1.7 : 1.1); }
