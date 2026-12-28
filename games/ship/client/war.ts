@@ -32,7 +32,7 @@ export function mirror(p: Pick<Profile, "name" | "skin" | "color">): void {
   if (p.name !== undefined) profile.name = p.name;
   if (p.skin !== undefined) profile.skin = p.skin;
   if (p.color !== undefined) profile.color = p.color;
-  parent.postMessage({ bridge: "ship", k: "mirror", profile }, location.origin);
+  parent.postMessage({ bridge: "ship", k: "mirror", profile } satisfies ToWar, location.origin);
 }
 export function hear(map: WarMap | null): void { war.map = map; war.stamp++; }
 addEventListener("message", (e) => { if (e.origin === location.origin && (e.source === parent || e.source === window) && toShip(e.data)) hear(e.data.map); });
