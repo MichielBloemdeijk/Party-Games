@@ -138,6 +138,8 @@ Two copies of the same game in the same folder save to the same file, so don't e
 
 A game that is about the other games can ask for one round of them, without importing them: `ask()` starts it, and `onRound()` hears where it is and in the end who came where (`core/shared/round.ts`). The front door passes this on, because every game has its own process.
 
+Only games started together offer rounds to each other. For example, with `npm run dev party crumble`, the vote offers only Crumble rounds. With Party alone, luck decides the places.
+
 - The round gets a room of its own that closes afterwards. Whoever plays that game already does not notice, and the settings that the round changes are gone again.
 - There is always an order, also after a draw or when the time is up. It starts when everybody has arrived, or after 14 seconds without the rest. A game that is not running answers `failed`.
 - A round without laws counts for the leaderboards, just like a match in the normal room. Nobody earns achievements in it.

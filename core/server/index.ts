@@ -57,6 +57,8 @@ async function choosePort(): Promise<number> {
 
 const port = await choosePort();
 process.env.JOIN_URL = publicUrl(port);
+// Workers need the whole list for voting. GAMES names only the worker's own game.
+process.env.HOSTED_GAMES = games.join(",");
 // Matches from development must not end up between the real ones.
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
 const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.report(r), (m) => pass(m))]));
