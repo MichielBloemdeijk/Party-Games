@@ -88,11 +88,11 @@ export class PhotoStage extends Stage {
     root.add(still(g));
 
     // ---- what is in the picture: bright inside, a bit darker outside
-    for (const x of [-1, 1]) for (const y of [0, 1]) { const k = new THREE.Group(), m = mat(WHITE, { glow: 1.1 }); k.userData = { x, y }; put(k, bevel(1.15, 0.13, 0.06, 0.03), m, -x * 0.51, 0, 0, 1, false); put(k, bevel(0.13, 1.15, 0.06, 0.03), m, 0, (y ? -1 : 1) * 0.51, 0, 1, false); this.corners.add(k); }
+    for (const x of [-1, 1]) for (const y of [0, 1]) { const k = new THREE.Group(), m = mat(WHITE, { glow: 1.1 }); put(k, bevel(1.15, 0.13, 0.06, 0.03), m, -x * 0.51, 0, 0, 1, false); put(k, bevel(0.13, 1.15, 0.06, 0.03), m, 0, (y ? -1 : 1) * 0.51, 0, 1, false); const one = still(k); one.userData = { x, y }; this.corners.add(one); }
     const dark = new THREE.MeshBasicMaterial({ color: "#150c2c", transparent: true, opacity: 0.36, depthWrite: false }); this.trash.push(dark); for (let i = 0; i < 3; i++) { const o = new THREE.Mesh(G.box, dark); o.renderOrder = 4; this.dim.push(o); root.add(o); }
     this.glow = new THREE.Mesh(G.plane, paint(WHITE, 0.3)); this.glow.position.y = 0.035; this.spot = new THREE.Mesh(G.box, paint("#a8f07a", 0.5)); root.add(this.glow, this.spot, this.corners);
     this.photographer();
-    const k = (this.crown = new THREE.Group()), gold = mat("#ffd23e", { metal: 0.3, glow: 0.35 }); put(k, puck(0.33, 0.2, 0.03, 20, 0.38), gold); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(k, G.cone, gold, Math.cos(a) * 0.32, 0.22, Math.sin(a) * 0.32, [0.12, 0.3, 0.12]); put(k, G.ball, mat("#ff5f7a", { glow: 0.6 }), Math.cos(a) * 0.33, 0.4, Math.sin(a) * 0.33, 0.06); } root.add(k);
+    const k = new THREE.Group(), gold = mat("#ffd23e", { metal: 0.3, glow: 0.35 }); put(k, puck(0.33, 0.2, 0.03, 20, 0.38), gold); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(k, G.cone, gold, Math.cos(a) * 0.32, 0.22, Math.sin(a) * 0.32, [0.12, 0.3, 0.12]); put(k, G.ball, mat("#ff5f7a", { glow: 0.6 }), Math.cos(a) * 0.33, 0.4, Math.sin(a) * 0.33, 0.06); } this.crown = still(k) as THREE.Group; root.add(this.crown);
     this.white.style.cssText = "position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3";
     this.album.style.cssText = "position:fixed;pointer-events:none;z-index:4;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));display:none";
     document.body.append(this.white, this.album);
@@ -106,8 +106,8 @@ export class PhotoStage extends Stage {
     put(cam, bevel(0.7, 0.56, 0.02, 0.01), mat("#cfe8ff", { glow: 0.35 }), 0, 1.2, 0.17, 1, false); for (const [x, z] of [[-0.55, 0.35], [0.55, 0.35], [0, -0.7]]) { const l = put(cam, puck(0.05, 1.6, 0.01, 8), wood, x * 0.7, 0.2, z * 0.7 - 0.1); l.rotation.set(-z * 0.35, 0, x * 0.4); }
     const w = mat("#f6efe2"), vest = surface("fabric", { color: "#d8455a", own: true, size: 0.06 }), skin = mat("#ffb98a"); put(body, puck(0.44, 0.95, 0.16, 24, 0.34), vest, 0, 0.75, 0); put(body, G.ball, skin, 0, 1.55, 0, 0.4); put(body, G.ball, mat("#4a2f2a"), 0, 1.62, 0.09, [0.41, 0.38, 0.36]); const hat = put(body, G.ball, mat("#2f4fa8"), 0.06, 1.88, 0.02, [0.5, 0.17, 0.48]); hat.rotation.z = -0.22; put(body, G.ball, mat("#2f4fa8"), 0.1, 2.06, 0.02, 0.06); put(body, G.box, brass, 0, 0.72, 0.41, [0.34, 0.05, 0.05]);
     for (const s of [-1, 1]) put(body, G.ball, skin, s * 0.39, 1.52, 0, 0.09); put(body, new THREE.CapsuleGeometry(0.11, 0.5, 4, 10), w, 0.42, 0.95, -0.3).rotation.x = -1.2;
-    put(this.arm, new THREE.CapsuleGeometry(0.11, 0.55, 4, 10), w, 0, 0.35, 0); put(this.arm, G.ball, skin, 0, 0.75, 0, 0.13); put(this.arm, puck(0.035, 0.7, 0.01, 8), dark, 0, 1.05, 0); put(this.arm, puck(0.2, 0.06, 0.02, 20, 0.34), brass, 0, 1.4, 0); this.bulb = put(this.arm, G.ball, mat("#fff2c0", { glow: 1.4 }), 0, 1.5, 0, [0.2, 0.1, 0.2], false); this.arm.position.set(-0.42, 1.05, 0); this.arm.rotation.z = 0.5; body.add(this.arm); body.position.set(0.75, 0, 0.75); body.rotation.y = 0.25; m.userData.body = body;
-    m.add(cam, body); m.position.set(0, LOW + 0.3, 3.7); m.scale.setScalar(0.88); this.root.add(m);
+    put(this.arm, new THREE.CapsuleGeometry(0.11, 0.55, 4, 10), w, 0, 0.35, 0); put(this.arm, G.ball, skin, 0, 0.75, 0, 0.13); put(this.arm, puck(0.035, 0.7, 0.01, 8), dark, 0, 1.05, 0); put(this.arm, puck(0.2, 0.06, 0.02, 20, 0.34), brass, 0, 1.4, 0); this.bulb = put(this.arm, G.ball, mat("#fff2c0", { glow: 1.4 }), 0, 1.5, 0, [0.2, 0.1, 0.2], false); this.arm.position.set(-0.42, 1.05, 0); this.arm.rotation.z = 0.5; 
+    const b = new THREE.Group(); b.add(still(body), this.arm); b.position.set(0.75, 0, 0.75); b.rotation.y = 0.25; m.userData.body = b; m.add(still(cam), b); m.position.set(0, LOW + 0.3, 3.7); m.scale.setScalar(0.88); this.root.add(m);
   }
   override dispose(): void { this.board.dispose(); this.white.remove(); this.album.remove(); this.big?.remove(); for (const p of this.prints) p.free(); for (const t of this.trash) t.dispose(); }
 
@@ -120,7 +120,7 @@ export class PhotoStage extends Stage {
     if (t.kind !== "box") return null;
     // The box is a step. It stands behind the people, so that you see them.
     const g = new THREE.Group(), wood = surface("wood", { color: "#f0b45e", own: true, size: 0.28 }); put(g, bevel(t.r * 2, t.z, 1.2, 0.06), wood, 0, -t.z / 2, -1.05); for (const x of [-1, 1]) put(g, bevel(0.13, t.z + 0.02, 1.26, 0.03), surface("wood", { color: "#c9803c", own: true }), x * (t.r - 0.08), -t.z / 2, -1.05); put(g, bevel(t.r * 1.3, 0.24, 0.03, 0.01), mat("#fff4dc"), 0, -t.z * 0.5, -0.43, 1, false);
-    return g;
+    return still(g);
   }
 
   override player(a: Actor, p: Player, pose: HeroPose): void {
@@ -144,7 +144,7 @@ export class PhotoStage extends Stage {
     // What it would be worth right now. Ten times in a second is enough.
     if (live && !look && (this.ask -= dt) < 0) { this.ask = 0.1; const j = judge(s.players, f, P, size); this.points = j.points; this.top = j.top; }
     this.board.clock(live && !look ? (left <= 3 ? (Math.ceil(left * 10) / 10).toFixed(1) : `${Math.ceil(left)}`) : null, Math.ceil(left), near);
-    this.board.say(live && !look && me?.inGame && this.time > this.told ? this.hint(me, f, w.means) : "");
+    this.board.say(live && !look && me?.inGame ? this.hint(me, f, w.means) : "");
     if (live && !look && this.wish !== s.beat) { this.wish = s.beat; if (s.beat === 0) this.shout(f); }
 
     // The frame, and the dark outside of it
@@ -181,8 +181,7 @@ export class PhotoStage extends Stage {
     return s.beat < 4 || s.clock > 5 ? means : "";
   }
   /** Says what the next picture has to be. */
-  private told = 0;
-  private shout(f: Thing): void { const w = WISHES[f.v] ?? WISHES[CLIMB]; this.told = this.time + 1.8; this.board.call(w.shout, f.n ? "Last one. Double points!" : w.means, w.color, 1.9, w.sign); sound("whistle", 0.25, 1.3); }
+  private shout(f: Thing): void { const w = WISHES[f.v] ?? WISHES[CLIMB]; this.board.call(w.shout, f.n ? "Last one. Double points!" : w.means, w.color, 1.9, w.sign); sound("whistle", 0.25, 1.3); }
 
   // ---------------------------------------------------------------- real pictures
 

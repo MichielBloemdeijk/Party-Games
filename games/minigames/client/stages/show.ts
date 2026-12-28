@@ -22,7 +22,8 @@ export class Board {
     setText(this.time, text); this.box.classList.toggle("late", late);
     if (whole !== this.last) { this.last = whole; if (late) { this.box.classList.remove("beat"); void this.box.offsetWidth; this.box.classList.add("beat"); } }
   }
-  say(text: string): void { this.line.hidden = !text; if (text && this.line.textContent !== text) { setText(this.line, text); this.line.classList.remove("new"); void this.line.offsetWidth; this.line.classList.add("new"); } }
+  /** The line. It makes room for a big word. */
+  say(text: string): void { if (this.call_) text = ""; this.line.hidden = !text; if (text && this.line.textContent !== text) { setText(this.line, text); this.line.classList.remove("new"); void this.line.offsetWidth; this.line.classList.add("new"); } }
   /** One big word, with a short line below it. A new one takes the place of the old one. */
   call(big: string, small = "", color = "", seconds = 1.2, icon?: Sign): void {
     this.call_?.remove(); const e = (this.call_ = el("div", { className: "gh-call" })), b = el("b", {}, big); if (color) b.style.setProperty("--c", color);

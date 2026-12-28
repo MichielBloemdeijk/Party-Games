@@ -272,7 +272,7 @@ export class TileStage extends Stage {
     // First everybody cheers for you. Then you look back at the others, who are still out there.
     if (this.done > 0 && this.done < 2) return { from: [x * 1.25, 2.9, end + 4.2], to: [x * 2.1, 1.25, end - 3] };
     if (this.done) return { from: [x * 0.4, up ? 3.9 : 3.3, end - 9.6], to: [x * 0.3, 0.3, end + 7] };
-    return up ? { from: [x, 15.6, y + 11.2], to: [x, this.low, y - 6.4 - this.low * 0.3] } : { from: [x, 7.1, y + 7.7], to: [x, this.low, y - 7.8 - this.low * 0.55] };
+    return up ? { from: [x, 15.6, y + 11.2], to: [x, this.low, y - 6.4 - this.low * 0.3] } : { from: [x, 7.9, y + 9.7], to: [x, this.low, y - 5.6 - this.low * 0.5] };
   }
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
