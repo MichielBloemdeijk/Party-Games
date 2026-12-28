@@ -223,3 +223,4 @@ body.asking::before { content: ""; position: fixed; inset: 0; z-index: 5; backgr
 .decide .foes { width: 100%; margin: 0; }
 @media (max-height: 520px) { .plan-card .art { aspect-ratio: 2.1; } .plan-card > div > span { min-height: 0; } .plan-card small { display: none; } .foes button { min-height: 40px; } .foes .face { width: 32px; height: 32px; } .foes > b { font-size: 15px; } #panel.window-plan .decide { padding: 8px 10px; } }
 @media (max-width: 540px) { .foes button span { display: none; } .foes button { padding: 4px; } .decide .foes { gap: 5px; } .decide .main { flex: 1 1 200px; } }
+.window-head .first { display: block; margin-top: 4px; }

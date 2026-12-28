@@ -195,7 +195,8 @@ export class Campaign {
     add("masterpieces", sides[side].ideas.filter((i) => TECHS[i]?.tier === 3).length * star.masterpiece);
     add("friends", this.partners(side).length * star.route + mine.filter((i) => planets[i].friend).length * star.friend);
     add("kept", mine.filter((i) => planets[i].since === side).length * star.kept);
-    add("peace", economy && n && !sides[side].raids ? star.peace + (sides[side].quiet ?? 0) * star.peaceMore : 0);
+    // Being nice for a short chapter is easier.
+    add("peace", economy && n && !sides[side].raids ? Math.floor((star.peace + (sides[side].quiet ?? 0) * star.peaceMore) * Math.min(1, this.state.rules.turns / 6)) : 0);
     add("sectors", (this.has("regions") ? this.sectors(side).length * star.region : 0) + (this.knows(side, "postcards") ? this.sectors(side).length : 0));
     add("rule", (this.has("gold") && mine.includes(gold) ? star.gold : 0) + (this.has("goals") && this.reached(side) ? star.goal : 0));
     add("rebels", this.knows(side, "rebels") && n < 3 ? (star.rebels - n) * star.planet : 0);

@@ -14,7 +14,7 @@ export const SPEC = {
     round: num(180, 10, 900, "Seconds of a game between two turns"),
     shortRound: num(120, 10, 900, "Seconds of a game in the finale"),
     prize: num(0.5, 0, 5, "Stars for whoever wins a game between two turns"),
-    result: num(14, 2, 60, "Seconds to see what the game changed on the map"),
+    result: num(26, 2, 60, "Seconds to see what the game changed on the map, and to read it. Everybody can agree to go on earlier"),
     chapter: num(150, 2, 600, "Seconds after a chapter, long enough to open the crates in your ship and look around. Everybody can agree to go on earlier"),
     twist: num(40, 5, 300, "Seconds for the last side to pick the new rule"),
     act: num(150, 20, 600, "Seconds of an act of the finale"),
@@ -111,7 +111,7 @@ export interface WarRules {
 export const defaultRules = (): WarRules => ({
   chapters: 4, turns: 6, economy: true, twists: true, maxTwists: 3, growth: 0.3,
   star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 3, peaceMore: 2, palace: 1, masterpiece: 2, bounty: 1, comet: 1, monster: 1, allin: 1 },
-  gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 1 },
+  gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 2 },
   cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 5, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
   maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, escort: { first: 1.5, more: 0.5, rank: 0.34, learn: [1, 3, 6] },
   plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 8, scribble: 2, rest: 2, tan: 2, allin: 4 }, claim: 1, lesson: 2, stretch: { free: 2, each: 1.25 }, calm: 1, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, acts: 4, shipGift: 2,
