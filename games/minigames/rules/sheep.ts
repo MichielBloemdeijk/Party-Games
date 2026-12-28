@@ -1,6 +1,6 @@
 import { go, stayIn, type Brain } from "../bots.ts";
 import { walk } from "../move.ts";
-import type { Command, Player, Thing } from "../schema.ts";
+import type { Command, PartyState, Player, Thing } from "../schema.ts";
 import type { Moves } from "./mini.ts";
 import { Revenge } from "./revenge.ts";
 
@@ -14,6 +14,30 @@ export const sheepMoves: Moves = {
   ground: (s) => ({ r: s.r, edge: "wall", dash: "b", solids: [...s.things.values()].filter((t) => t.kind === "bale") }),
 };
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** A shout inside this angle draws fire. Use the same angle for the warning. */
+export const inFront = (t: Thing, p: Player, face: number) => Math.abs(turn(t.a, Math.atan2(p.y - t.y, p.x - t.x))) < face;
+
+/** The gun sight and the shot both stop at the first bale, sheep or unshielded player. */
+export function shotLine(s: PartyState, t: Thing, radius: number, range: number, spread: number) {
+  const cx = Math.cos(t.a), cy = Math.sin(t.a);
+  let far = range, hit = "", wool: Thing | null = null;
+  const along = (x: number, y: number, r: number) => {
+    const dx = x - t.x, dy = y - t.y, l = dx * cx + dy * cy;
+    return l > 0.2 && Math.abs(dx * cy - dy * cx) < r ? l : Infinity;
+  };
+  for (const o of s.things.values()) {
+    if (o === t || (o.kind !== "bale" && o.kind !== "sheep")) continue;
+    const l = along(o.x, o.y, o.r);
+    if (l < far) { far = l; wool = o.kind === "sheep" ? o : null; }
+  }
+  for (const [id, p] of s.players) {
+    if (!p.inGame || !p.alive || p.shield > 0) continue;
+    const l = along(p.x, p.y, radius + spread * Math.hypot(p.x - t.x, p.y - t.y) + 0.08);
+    if (l < far) { far = l; hit = id; wool = null; }
+  }
+  return { far, hit, wool };
+}
 
 /** The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. Shout in the last blink before a shot, and it turns right around, away from you. */
 export class Sheep extends Revenge {
@@ -48,10 +72,9 @@ export class Sheep extends Revenge {
 
   override act(id: string, p: Player, _cmd: Command, pressed: { a: boolean; b: boolean }, dt: number): void {
     p.meter = Math.max(0, p.meter - dt);
-    if (!pressed.a || p.meter > 0) return;
+    if (!pressed.a || p.meter > 0 || this.s.timer < this.C.calm) return;
     p.meter = this.C.shoutPause; this.loud.set(id, this.s.timer);
     this.sim.do("shout", id, p.x, p.y);
-    if (this.s.timer < this.C.calm) return;
     // One that is eating only looks up.
     let seen = false, heard = 0;
     for (const t of this.flock) {
@@ -59,7 +82,7 @@ export class Sheep extends Revenge {
       if (t.n === EATS) { this.wake(t); heard++; }
       else if (t.n === SCARED && t.v <= this.C.blink) { this.flip(t, id, p); heard++; }
       // From behind it shoots at what it was staring at. But if it sees who shouts, it is them.
-      else if (t.n === CALM) { if (this.sees(t, p)) { t.target = id; seen = true; } this.scare(t, id); heard++; }
+      else if (t.n === CALM) { if (inFront(t, p, this.C.face)) { t.target = id; seen = true; } this.scare(t, id); heard++; }
     }
     if (seen) this.sim.do("seen", id, p.x, p.y);
     if (heard) return;
@@ -76,8 +99,6 @@ export class Sheep extends Revenge {
     t.a = to; t.n = SCARED; t.v = 0.16; t.owner = id; t.target = ""; this.sure.set(t, id); this.sim.do("flip", id, t.x, t.y, to);
   }
   private sure = new Map<Thing, string>();
-  /** Is `p` right in front of it? */
-  private sees(t: Thing, p: Player): boolean { return Math.abs(turn(t.a, Math.atan2(p.y - t.y, p.x - t.x))) < this.C.face; }
   /** A ghost scares the closest sheep, from whatever side. */
   override haunt(id: string, p: Player): void {
     const near = this.closest(p, this.C.shout * 1.2);
@@ -119,7 +140,7 @@ export class Sheep extends Revenge {
       t.v = Math.max(0, t.v - dt);
       if (t.n !== EATS) this.stare(t, all, dt);
       this.stroll(t, m, all, dt);
-      if (t.n === SCARED && t.v <= 0) this.shoot(t, m, all);
+      if (t.n === SCARED && t.v <= 0) this.shoot(t, m);
       else if (t.n === EMPTY && t.v <= 0) t.n = CALM;
       else if (t.n === EATS) t.target = "";
     }
@@ -147,6 +168,8 @@ export class Sheep extends Revenge {
   /** Looks at whoever is closest in front of it, and turns along with them. What happens behind its back it does not see. */
   private stare(t: Thing, all: [string, Player][], dt: number): void {
     const C = this.C;
+    // A dodge during the lock works even if you were the one who shouted.
+    if (t.n === SCARED && (this.sure.has(t) || t.v <= C.fixed)) return;
     let best = "", least = Infinity, to = 0;
     for (const [id, p] of all) {
       const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy), off = Math.abs(turn(t.a, Math.atan2(dy, dx)));
@@ -156,12 +179,11 @@ export class Sheep extends Revenge {
       if (v < least) { least = v; best = id; to = Math.atan2(dy, dx); }
     }
     const g = this.glare.get(t), who = g && this.s.timer < g.until ? this.s.players.get(g.id) : undefined;
-    if (t.n === SCARED && this.sure.has(t)) return;
     if (who?.alive && t.n === CALM) { t.target = g!.id; to = Math.atan2(who.y - t.y, who.x - t.x); }
     else if (t.n !== SCARED || !t.target) t.target = best;
     else { const p = this.s.players.get(t.target); if (p?.alive) to = Math.atan2(p.y - t.y, p.x - t.x); else { t.target = best; } }
     if (!t.target) { t.a += Math.sin(this.s.timer * 0.7 + t.x) * 0.8 * dt; return; }
-    const most = (t.n !== SCARED ? C.turn * (who ? 2.4 : 1) : t.owner && t.owner === t.target ? C.turn * 1.6 : t.v > C.fixed ? C.follow : 0.2) * dt;
+    const most = (t.n !== SCARED ? C.turn * (who ? 2.4 : 1) : t.owner && t.owner === t.target ? C.turn * 1.6 : C.follow) * dt;
     t.a += Math.max(-most, Math.min(most, turn(t.a, to)));
   }
   private stroll(t: Thing, m: { x: number; y: number; stroll: number; vx: number; vy: number }, all: [string, Player][], dt: number): void {
@@ -176,13 +198,9 @@ export class Sheep extends Revenge {
     const far = Math.hypot(t.x, t.y), most = this.s.r - t.r;
     if (far > most) { t.x *= most / far; t.y *= most / far; }
   }
-  private shoot(t: Thing, m: { vx: number; vy: number }, all: [string, Player][]): void {
+  private shoot(t: Thing, m: { vx: number; vy: number }): void {
     const C = this.C, S = this.sim, cx = Math.cos(t.a), cy = Math.sin(t.a);
-    let far = C.range, hit = "", wool: Thing | null = null;
-    const along = (x: number, y: number, r: number) => { const dx = x - t.x, dy = y - t.y, l = dx * cx + dy * cy, side = Math.abs(dx * cy - dy * cx); return l > 0.2 && side < r ? l : Infinity; };
-    for (const b of this.bales) far = Math.min(far, along(b.x, b.y, b.r));
-    for (const o of this.minds.keys()) { const l = o === t ? Infinity : along(o.x, o.y, o.r); if (l < far) { far = l; wool = o; } }
-    for (const [id, p] of all) { if (p.shield > 0) continue; const l = along(p.x, p.y, S.radius + C.spread * Math.hypot(p.x - t.x, p.y - t.y) + 0.08); if (l < far) { far = l; hit = id; wool = null; } }
+    const { far, hit, wool } = shotLine(this.s, t, S.radius, C.range, C.spread);
     S.do("shot", t.owner, t.x, t.y, t.a, far);
     m.vx = -cx * 7; m.vy = -cy * 7;
     t.n = EMPTY; t.v = C.reload * (0.8 + this.rng() * 0.4);
@@ -208,7 +226,7 @@ export class Sheep extends Revenge {
       return void stayIn(b, p, this.s.r, 1.5);
     }
     const loaded = flock.filter((t) => t.n === CALM), close = loaded.filter((t) => Math.hypot(t.x - p.x, t.y - p.y) < C.shout * 0.95);
-    if (p.meter <= 0 && close.length && close.some((t) => t.target && t.target !== id) && (!clever || !close.some((t) => t.target === id || this.sees(t, p))) && this.rng() < 0.3 + skill * 0.5) b.a = true;
+    if (p.meter <= 0 && close.length && close.some((t) => t.target && t.target !== id) && (!clever || !close.some((t) => t.target === id || inFront(t, p, this.C.face))) && this.rng() < 0.3 + skill * 0.5) b.a = true;
     // Too quiet for too long: shout, even when it is for nothing.
     if (p.meter <= 0 && this.s.timer - (this.loud.get(id) ?? C.calm) > C.quiet - 0.5 - skill && clever && close.length && !close.some((t) => t.target === id)) b.a = true;
     // Sneak up on a sheep from behind, best on one that stares at somebody else.
