@@ -123,7 +123,7 @@ export const SPEC = {
   levels: {
     name: text("New country"),
     map: text("", "See games/truck/README.md for how this works", true),
-    grassColor: color("#7d9a56"), roadColor: color("#4b4a55"), dirtColor: color("#a07a55"), treeColor: color("#3f6b45"), waterColor: color("#3e7f96"),
+    grassColor: color("#7fae55"), roadColor: color("#62626f"), dirtColor: color("#a07a55"), treeColor: color("#4a8a4c"), waterColor: color("#3e7f96"),
   },
   modes: {
     ...MODE_FIELDS,
