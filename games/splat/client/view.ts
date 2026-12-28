@@ -66,8 +66,6 @@ export class PaintView {
   private bubble = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.22, depthWrite: false });
   private hands = new Hands();
   private drops: Drops;
-  /** Only used without a graphics card: there the hands are drawn on top of the picture. */
-  private front: { scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null;
   private balls: THREE.InstancedMesh; private tails: THREE.InstancedMesh; private o = new THREE.Object3D(); private c = new THREE.Color();
   private eye = new THREE.Vector3();
   private eyeSet = false;
@@ -89,11 +87,8 @@ export class PaintView {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day", { grade: { tilt: 0 } });
     this.work = new Paintwork(this.renderer);
-    if (software) {
-      const front = (this.front = { scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(52, 1, 0.01, 10) }), light = new THREE.DirectionalLight("#fff4e0", 2.4);
-      light.position.set(-1, 3, 2); front.scene.add(new THREE.HemisphereLight("#e6f0ff", "#6a6a78", 1.7), light, this.hands.obj);
-      this.splats = new Splats(this.scene);
-    } else { this.camera.add(this.hands.obj); this.scene.add(this.camera); }
+    this.camera.add(this.hands.obj); this.scene.add(this.camera);
+    if (software) this.splats = new Splats(this.scene);
     this.fx = new Effects(this.scene);
     this.drops = new Drops(this.scene, this.work);
     // All paint in the air is two objects: the balls, and the drops behind them.
@@ -140,7 +135,6 @@ export class PaintView {
     this.studio.resize(innerWidth, innerHeight, this.mobile);
     this.camera.aspect = innerWidth / Math.max(1, innerHeight);
     this.hands.view(this.camera.aspect, 6, 20);
-    if (this.front) { this.front.camera.aspect = this.camera.aspect; this.front.camera.updateProjectionMatrix(); }
   }
   /** Call every frame with the milliseconds since the last one. Lowers the quality when this device cannot keep up. */
   pace(ms: number): void {
@@ -212,18 +206,14 @@ export class PaintView {
     this.drops.amount = this.fx.amount; this.drops.update(dt, this.camera.position);
     const hands = first && !this.scoped, c = this.camera.position;
     this.hands.obj.visible = hands && state.phase !== "results";
+    // The marker has a lens of its own, see `closeBy`. Without a graphics card there is no such thing, so there it grows to the same size.
+    if (software) { const k = Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((26 * Math.PI) / 180); this.hands.obj.scale.set(k, k, 1); }
     if (hands && self) this.hands.update(self, content, colorOf(self), look, this.aiming, dt);
     this.work.update(dt);
     // Shadows where you look, sharp close by.
     if (overview || cut) this.studio.look(0, 0, 0, Math.hypot(this.field.hx, this.field.hy) * 0.9);
     else { const reach = this.mobile ? 13 : 19; this.studio.look(c.x + Math.cos(look.yaw) * reach * 0.6, Math.max(0, c.y - 1.5), c.z + Math.sin(look.yaw) * reach * 0.6, reach); }
     this.studio.render(dt);
-    if (hands && this.front) {
-      this.renderer.autoClear = false;
-      this.renderer.clearDepth();
-      this.renderer.render(this.front.scene, this.front.camera);
-      this.renderer.autoClear = true;
-    }
   }
 
   private stepNuke(state: PaintState, content: Content): void {
