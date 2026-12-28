@@ -102,7 +102,7 @@ const explain = () => { const now = `${touch.active}${controls.crouchKey}`; if (
 const rules = (): HelpPart[] => [
   ["Splat them all", [howTo(touch.active, controls.crouchKey)]],
   touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke."]]
-    : ["And then", [key("Space", "jump ") + key("Shift", "dash ") + key("Right mouse", "aim ") + key("Q", "grenade ") + key("E", "bunker ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke."]],
+    : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right mouse", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke."]],
 ];
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()

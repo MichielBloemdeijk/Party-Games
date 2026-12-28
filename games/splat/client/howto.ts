@@ -5,7 +5,7 @@ const body = (c: string, more = "") => `<g stroke="${INK}" stroke-width="3" stro
 const gun = `<g class="gun"><path d="M4-33h26v6H14l-2 8H6z" fill="#ffd23d"/><rect x="28" y="-32" width="9" height="4" fill="#26304f"/><ellipse cx="13" cy="-38" rx="8" ry="6" fill="#ff5fa2"/></g>`;
 const ground = `<path d="M0 92h180v28H0z" fill="#d9c39a"/><path d="M0 92h180" stroke="${INK}" stroke-width="3"/>`;
 const splat = (c: string) => `<path d="M0-11c4-4 6 1 9-3 3-2 6 2 3 5-3 3 3 5 5 7 2 3-3 6-6 3-3-1-1 6-4 8s-6-2-6-5-5 2-8 0-2-5 1-7-5-4-4-7 6-1 10-1z" fill="${c}" stroke="${INK}" stroke-width="2.500"/>`;
-const frame = (name: string, inside: string, title: string, key: string) => `<figure class="${name}"><svg viewBox="0 0 180 120" aria-hidden="true"><rect width="180" height="120" fill="#86cdf2"/><path d="M0 70l26-22 24 14 32-26 38 28 26-16 34 22v24H0z" fill="#a9dcf4"/>${ground}${inside}</svg><figcaption><b>${title}</b>${key}</figcaption></figure>`;
+const frame = (name: string, inside: string, title: string, key: string) => `<figure class="${name}"><svg viewBox="0 0 180 120" aria-hidden="true"><rect width="180" height="120" fill="#86cdf2"/><path d="M0 70l26-22 24 14 32-26 38 28 26-16 34 22v24H0z" fill="#a9dcf4"/>${ground}${inside}</svg><figcaption><b>${title}</b><span>${key}</span></figcaption></figure>`;
 
 /** `key` says how to do it: with a key, or with a thumb. */
 export function howTo(touch: boolean, crouch: string): string {
