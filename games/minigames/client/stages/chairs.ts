@@ -101,7 +101,7 @@ export class ChairStage extends Stage {
         put(c, G.box, mat(this.k.color(a.id)), 0, 0.5, 0, [0.72, 0.13, 0.7]); put(c, G.box, mat(this.k.color(a.id)), -0.36, 0.92, 0, [0.1, 0.72, 0.6]);
         still(c);
       }
-      a.hero.gear.add(c);
+      a.hero.gear.add(c); own.head = [2.9, 0];
       own.tank = extinguisher(); own.tank.position.set(-0.28, 0.98, 0.42); own.tank.rotation.z = 1.35; a.hero.gear.add(own.tank);
       own.level = 1;
     }

@@ -69,7 +69,7 @@ export class Lift extends Mini {
   /** Rides that went well, and when somebody was last in the lift: that decides when points do not. */
   private went = new Map<string, number>(); private lastIn = new Map<string, number>();
   private fell = false;
-  private bucks = 0; private again = 0;
+  private bucks = 0; private reopen = 0;
 
   begin(): void {
     const n = this.sim.all().length, r = (this.s.r = this.sim.fit(this.L.arena)), size = this.sim.fit(this.L.size) * (n > 8 ? 1.08 : 1);
@@ -106,7 +106,7 @@ export class Lift extends Mini {
     t.target = last ? "last" : ""; t.owner = "";
     this.queue = [];
     this.s.beat = WAITING; this.s.clock = L.wait * (0.85 + this.rng() * 0.3);
-    this.bucks = this.again = 0;
+    this.bucks = this.reopen = 0;
     // One place. Then a suitcase is only in the way.
     if (last) { this.s.clock = L.wait; for (const c of this.cases) this.sim.remove(c.t); this.cases = []; }
     this.sim.do("ready", "", t.x, t.y, 0, many);
@@ -194,7 +194,7 @@ export class Lift extends Mini {
       if (on.length === 1) return this.go(true);
       if (on.length) { s.beat = FIGHT; s.clock = L.buck; S.do("fight", "", t.x, t.y, 0, on.length); return; }
       // Nobody wants it? Then it waits a little, and takes whoever is closest.
-      if (this.again++ < 1) { s.clock = L.buck * 2; return; }
+      if (this.reopen++ < 1) { s.clock = L.buck * 2; return; }
       const [near] = S.up().sort((a, b) => Math.hypot(a[1].x - t.x, a[1].y - t.y) - Math.hypot(b[1].x - t.x, b[1].y - t.y));
       if (near) { Object.assign(near[1], { x: t.x, y: t.y, vx: 0, vy: 0, mx: 0, my: 0, tag: 1 }); return this.go(true); }
       this.done = s.timer; return;
