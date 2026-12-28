@@ -117,7 +117,7 @@ export class Effects {
     }
   }
   /** A little dust from the floor, for feet that run, stop, land or dash. */
-  dust(x: number, z: number, count = 2, o: Way & { color?: THREE.ColorRepresentation; y?: number } = {}): void { this.smoke(x, (o.y ?? 0) + 0.12, z, count, o.color ?? "#e6dcc8", { speed: 1.4, up: 0.7, size: 0.38, life: 0.55, alpha: 0.6, ...o }); }
+  dust(x: number, z: number, count = 2, o: Way & { color?: THREE.ColorRepresentation; y?: number; alpha?: number } = {}): void { this.smoke(x, (o.y ?? 0) + 0.12, z, count, o.color ?? "#e6dcc8", { speed: 1.4, up: 0.7, size: 0.38, life: 0.55, alpha: 0.6, ...o }); }
   /** Thin bright lines that fly and fall. */
   sparks(x: number, y: number, z: number, count: number, color: THREE.ColorRepresentation = "#ffc861", o: Way & { glow?: number } = {}): void {
     for (let i = 0; i < count * this.amount; i++) { const p = this.send(this.puff(SPARK, x, y, z, (o.life ?? 0.45) * (0.5 + Math.random() * 0.7), (o.size ?? 0.05) * (0.7 + Math.random() * 0.6), 0.008, color, 1, o.glow ?? 2.6), { gravity: 12, ...o }, 7, 5); p.drag = 0.8; p.floor = this.floor; }
@@ -214,9 +214,9 @@ export class Effects {
 /** A ribbon behind something fast. Call `add` every frame with where it is, and `cut` when it jumps to another place. */
 export class Ribbon {
   readonly obj: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
-  private n: number; private line: Float32Array; private at: THREE.BufferAttribute; private side: THREE.BufferAttribute; private fresh = true; private last = 0;
+  private width: number; private n: number; private line: Float32Array; private at: THREE.BufferAttribute; private side: THREE.BufferAttribute; private fresh = true; private last = 0;
   constructor(color: THREE.ColorRepresentation, width = 0.35, points = 22, power = 1.6) {
-    this.n = points; this.line = new Float32Array(points * 3);
+    this.width = width; this.n = points; this.line = new Float32Array(points * 3);
     const g = new THREE.BufferGeometry(), index: number[] = [], u = new Float32Array(points * 4);
     this.at = new THREE.BufferAttribute(new Float32Array(points * 6), 3); this.side = new THREE.BufferAttribute(new Float32Array(points * 6), 3);
     for (let i = 0; i < points; i++) { u.set([i / (points - 1), -1, i / (points - 1), 1], i * 4); if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); }
@@ -227,6 +227,8 @@ export class Ribbon {
     this.obj.frustumCulled = false; this.obj.renderOrder = 6;
   }
   cut(): void { this.fresh = true; }
+  /** 1 is as wide as you made it, 0 is gone. */
+  set strength(k: number) { this.obj.visible = k > 0.01; this.obj.material.uniforms.w.value = this.width * k; }
   add(x: number, y: number, z: number): void {
     const l = this.line, n = this.n;
     if (this.fresh) { for (let i = 0; i < n; i++) { l[i * 3] = x; l[i * 3 + 1] = y; l[i * 3 + 2] = z; } this.fresh = false; }

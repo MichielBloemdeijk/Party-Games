@@ -1,26 +1,26 @@
 import * as THREE from "three";
 import { software } from "./device.ts";
 import type { Look } from "./light.ts";
-import { clock, noiseUniform, patch, wind } from "./shade.ts";
+import { CLOUDS, clock, cloudShade, noiseUniform, patch, wind } from "./shade.ts";
 
 /** Numbers that are always the same, so that a wood looks the same for everybody. */
 export function dice(seed = 1): () => number { let s = (seed * 48271 + 11) % 2147483647; return () => ((s = (s * 48271) % 2147483647) / 2147483647); }
 
-const FEET = 16;
+const FEET = 24;
 /** Who walks through the grass. Call `clear` and then `add` for everybody, every frame. */
 export const feet = {
   value: Array.from({ length: FEET }, () => new THREE.Vector4(0, -99, 0, 0)), n: 0,
   clear(): void { for (const v of this.value) v.y = -99; this.n = 0; },
   add(x: number, y: number, z: number, r = 0.7): void { if (this.n < FEET) this.value[this.n++].set(x, y, z, r); },
 };
-const WIND = `uniform sampler2D noise; uniform float time; uniform vec3 wind; uniform vec4 feet[${FEET}];
+const WIND = `uniform sampler2D noise; uniform float time; varying float vCloud; ${CLOUDS} uniform vec3 wind; uniform vec4 feet[${FEET}];
   vec3 blow(vec3 at) { vec4 a = texture2D(noise, at.xz * .021 - wind.xy * time * .035), b = texture2D(noise, at.xz * .09 - wind.xy * time * .09); float k = (a.r - .35) * 1.5 + (b.g - .5) * .55; return vec3(wind.x, 0., wind.y) * k * wind.z; }
   vec3 push(vec3 at) { vec3 o = vec3(0.); for (int i = 0; i < ${FEET}; i++) { vec2 d = at.xz - feet[i].xz; float l = length(d), k = smoothstep(feet[i].w, feet[i].w * .35, l) * step(abs(at.y - feet[i].y), 1.2); o += vec3(d.x / (l + .05), -.75, d.y / (l + .05)) * k; } return o; }`;
-const WINDY = { noise: noiseUniform, time: clock, wind, feet };
+const WINDY = { noise: noiseUniform, time: clock, wind, feet, clouds: cloudShade };
 
 /** Puts each instance of a small plant in its place, turned, bent by the wind and pushed away by feet. */
 const PLANT = `vec4 p = vec4(transformed, 1.); float sn = sin(more.x), cs = cos(more.x); p.xz = mat2(cs, sn, -sn, cs) * p.xz; float up = p.y; p.xyz *= at.w;
-  vec3 w = blow(at.xyz) * .55 + push(at.xyz) * .85; float k = up * up * (.6 + .4 * more.y); p.xyz += vec3(w.x * k, min(0., w.y) * k * .8 - dot(w.xz, w.xz) * k * .22, w.z * k) * at.w; transformed = p.xyz + at.xyz; vTall = up; vTone = more.y;`;
+  vec3 w = blow(at.xyz) * .55 + push(at.xyz) * .85; float k = up * up * (.6 + .4 * more.y); p.xyz += vec3(w.x * k, min(0., w.y) * k * .8 - dot(w.xz, w.xz) * k * .22, w.z * k) * at.w; transformed = p.xyz + at.xyz; vTall = up; vTone = more.y; vCloud = cloudy(at.xz);`;
 
 export interface PlantSpot { x: number; y?: number; z: number; /** Size. */ s?: number; color?: THREE.ColorRepresentation }
 /** Tries `count` places and keeps the ones that `ok` likes: it returns the size there, or 0 for none. */
@@ -55,7 +55,7 @@ export function grass(spots: readonly PlantSpot[], o: GrassOptions = {}): THREE.
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3)); g.setIndex(index);
   const low = new THREE.Color(o.color ?? "#477f45"), tip = new THREE.Color(o.tip ?? "#93bf5c"), mat = patch(new THREE.MeshLambertMaterial({ color: software ? tip.clone().lerp(low, 0.5) : "#ffffff", side: THREE.DoubleSide }), {
     key: "grass", uniforms: { ...WINDY, low: { value: low }, tip: { value: tip }, high: { value: high } }, attributes: "attribute vec4 at; attribute vec2 more;", head: `${WIND} varying float vTall, vTone; uniform vec3 low, tip; uniform float high;`,
-    move: PLANT, color: "float t = clamp(vTall / high, 0., 1.); vec3 c = mix(low, tip, t * t * .55 + t * .45); c *= .82 + .36 * vTone; c = mix(c, c * vec3(1.12, 1.04, .7), smoothstep(.75, 1., vTone) * .6); diffuseColor.rgb *= c * (.55 + .45 * smoothstep(0., .5, t));",
+    move: PLANT, color: "float t = clamp(vTall / high, 0., 1.); vec3 c = mix(low, tip, t * t * .55 + t * .45); c *= .82 + .36 * vTone; c = mix(c, c * vec3(1.12, 1.04, .7), smoothstep(.75, 1., vTone) * .6); diffuseColor.rgb *= c * (.55 + .45 * smoothstep(0., .5, t)) * vCloud;",
     normal: "normal = normalize(mix(normal * (gl_FrontFacing ? 1. : -1.), (viewMatrix * vec4(0., 1., 0., 0.)).xyz, .75));",
     end: "outgoingLight += diffuseColor.rgb * diffuseColor.rgb * .22 * clamp(vTall / high, 0., 1.);", last: "gl_FragColor.a = .25;",
   });
@@ -160,8 +160,8 @@ function leaves(): THREE.Material {
       #ifdef USE_INSTANCING
       o = instanceMatrix * o;
       #endif
-      o = modelMatrix * o; vec3 w = blow(o.xyz + transformed * .6); float k = leaf.x * leaf.x; transformed.xz += w.xz * k * .16; transformed += normal * leaf.y * leaf.x * sin(time * 3.1 + dot(transformed, vec3(9., 7., 5.)) + o.x) * .022 * (.6 + length(w));`,
-    normal: "normal = normalize(vNormal);",
+      o = modelMatrix * o; vCloud = cloudy(o.xz); vec3 w = blow(o.xyz + transformed * .6); float k = leaf.x * leaf.x; transformed.xz += w.xz * k * .16; transformed += normal * leaf.y * leaf.x * sin(time * 3.1 + dot(transformed, vec3(9., 7., 5.)) + o.x) * .022 * (.6 + length(w));`,
+    color: "diffuseColor.rgb *= vCloud;", normal: "normal = normalize(vNormal);",
     end: `
       #if NUM_DIR_LIGHTS > 0
       vec3 sun = directionalLights[0].direction; float through = pow(saturate(dot(normalize(vViewPosition), -sun) * .5 + .62), 3.) * vLeaf, edge_ = saturate(dot(normal, sun) * .5 + .5);
@@ -184,6 +184,14 @@ export function trees(kind: TreeKind, spots: readonly TreeSpot[], colors: TreeCo
 
 // ---------------------------------------------------------------- stones and water
 
+/** Land with hills: a grid of points at the height that you say. Use it with `surface("grass")`. */
+export function land(x0: number, z0: number, x1: number, z1: number, high: (x: number, z: number) => number, material: THREE.Material, parts = 90): THREE.Mesh {
+  const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, parts, parts).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), p = g.getAttribute("position") as THREE.BufferAttribute;
+  for (let i = 0; i < p.count; i++) p.setY(i, high(p.getX(i), p.getZ(i)));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, material); m.receiveShadow = true;
+  return freeing(m, g);
+}
 /** Stones that lie in the ground: from pebbles to rocks. Light on top, dark at the foot. One draw call for each of three shapes. */
 export function rocks(spots: readonly TreeSpot[], color = "#9a9aa8", seed = 2, moss?: string): THREE.Group {
   const g = new THREE.Group(), o = new THREE.Object3D(), c = new THREE.Color(), rnd = dice(seed), all: { dispose(): void }[] = [], base = new THREE.Color(color), kinds = Math.min(3, spots.length), green = moss ? new THREE.Color(moss) : null;

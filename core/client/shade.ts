@@ -10,6 +10,11 @@ export const edgeLight = { from: { value: new THREE.Vector3(0.3, 0.6, -0.7) }, c
 /** Coloured haze that lies low, such as the light of a street. Only on materials of this kit: `y0` is where it is thickest, `y1` where it ends. */
 export const lowHaze = { color: { value: new THREE.Color(0, 0, 0) }, range: { value: new THREE.Vector3(-20, -2, 0) } };
 
+/** How dark the shadows of clouds are that drift over grass, 0..1. */
+export const cloudShade = { value: 0 };
+/** GLSL for that: a number to multiply a colour with. Needs `noise`, `time` and `clouds`. */
+export const CLOUDS = "uniform float clouds; float cloudy(vec2 at) { return 1. - clouds * smoothstep(.5, .66, texture2D(noise, at * .0085 + vec2(time * .006, time * .003)).r); }";
+
 let noise: THREE.DataTexture | null = null;
 /** Soft noise in a small texture that repeats: r large and soft, g the same but other, b fine, a round cells. Much cheaper than noise in a shader, and it never shimmers far away. */
 export function noiseMap(): THREE.DataTexture {

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { software, solid, type Solid } from "./device.ts";
-import { WORLD, WORLD_AT, clock, noiseUniform, patch } from "./shade.ts";
+import { CLOUDS, WORLD, WORLD_AT, clock, cloudShade, noiseUniform, patch } from "./shade.ts";
 
 export type Surface = "wood" | "tiles" | "bricks" | "carpet" | "metal" | "snow" | "sand" | "dirt" | "fabric" | "grass" | "plaster" | "tar" | "paint";
 export interface SurfaceOptions {
@@ -72,14 +72,14 @@ export function surface(kind: Surface, o: SurfaceOptions): Solid {
   m = solid({ color: software ? base : "#ffffff", roughness: o.rough ?? D.rough, metalness: o.metal ?? D.metal ?? 0, side: o.side ?? THREE.FrontSide, vertexColors: !!o.vertexColors });
   if (!software) patch(m, {
     key: `surface-${kind}${o.own ? "-own" : ""}`,
-    uniforms: { noise: noiseUniform, time: clock, sColor: { value: base }, sSecond: { value: other }, sSeam: { value: seam }, set: { value: new THREE.Vector4(o.size ?? D.size, o.wear ?? 0.6, Math.cos(o.turn ?? 0), Math.sin(o.turn ?? 0)) }, relief: { value: o.relief ?? 1 } },
-    attributes: "attribute float edge;", head: `${WORLD} varying float vEdge; uniform sampler2D noise; uniform vec3 sColor, sSecond, sSeam; uniform vec4 set; uniform float relief; float surfH, surfR;
+    uniforms: { noise: noiseUniform, time: clock, clouds: cloudShade, sColor: { value: base }, sSecond: { value: other }, sSeam: { value: seam }, set: { value: new THREE.Vector4(o.size ?? D.size, o.wear ?? 0.6, Math.cos(o.turn ?? 0), Math.sin(o.turn ?? 0)) }, relief: { value: o.relief ?? 1 } },
+    attributes: "attribute float edge;", head: `${WORLD} varying float vEdge; uniform sampler2D noise; uniform vec3 sColor, sSecond, sSeam; uniform vec4 set; uniform float relief; uniform float time; float surfH, surfR; ${CLOUDS}
       vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`,
     bend: "vEdge = edge;",
     vertex: o.own ? "vec3 k_ = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vAt = transformed * k_; vUp = objectNormal;" : WORLD_AT,
     color: `vec3 up_ = abs(vUp); vec2 q0 = up_.y > .55 ? vAt.xz : up_.x > up_.z ? vAt.zy : vAt.xy, q = mat2(set.z, set.w, -set.w, set.z) * q0; vec3 color = sColor, second = sSecond, seam = sSeam; float size = set.x, wear = set.y, h = 0., r = 0., fade = 1. - smoothstep(.012, .05, length(fwidth(q))); vec3 c = color;
       ${CODE[kind]}
-      c = mix(c, c * 1.3 + .035, vEdge * wear * (.45 + .55 * nz(q * .7).g)); surfH = h * relief; surfR = r; diffuseColor.rgb *= c;`,
+      c = mix(c, c * 1.3 + .035, vEdge * wear * (.45 + .55 * nz(q * .7).g)); surfH = h * relief; surfR = r; diffuseColor.rgb *= c * cloudy(vAt.xz);`,
     rough: "roughnessFactor = clamp(roughnessFactor + surfR, .08, 1.);",
     normal: `vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(surfH), dFdy(surfH)) * 1.6; vec3 g = sign(det) * (dh.x * a + dh.y * b); normal = normalize(max(abs(det), 1e-9) * normal - g);`,
   });
