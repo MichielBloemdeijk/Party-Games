@@ -10,8 +10,8 @@ import { ahead, along, nearest, spot, turn } from "./track.ts";
 export interface Brain {
   /** Metres next to the ideal line, now and where it goes to. */
   off: number; to: number;
-  /** A corner they are drifting through, and whether they chose to for the one that comes. */
-  drift: number; corner: number; dares: boolean; since: number;
+  /** The corner that comes or that they are in, whether they chose to drift through it, and since when they do or do not drift. */
+  corner: number; dares: boolean; since: number;
   /** A mistake: this long still, and which way. */
   slip: number; way: number;
   wander: number; at: number;
@@ -21,7 +21,7 @@ export interface Brain {
   /** Some are a little faster than others. */
   self: number;
 }
-export const newBrain = (rng: () => number): Brain => ({ off: 0, to: 0, drift: 0, corner: -1, dares: true, since: 0, slip: 0, way: 1, wander: 0, at: rng() * 100, cut: 0, cutLap: -1, surge: false, surgeLap: -1, boost: false, think: 0, item: 0, react: -1, self: rng() * 2 - 1 });
+export const newBrain = (rng: () => number): Brain => ({ off: 0, to: 0, corner: -1, dares: true, since: 0, slip: 0, way: 1, wander: 0, at: rng() * 100, cut: 0, cutLap: -1, surge: false, surgeLap: -1, boost: false, think: 0, item: 0, react: -1, self: rng() * 2 - 1 });
 
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const NOTHING: Command = { steer: 0, gas: true, brake: false, drift: false, boost: false, item: false, help: false };
@@ -69,41 +69,42 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
   if (q === main && !p.path) {
     const grips = speedAt(t, line.fast, early) * Math.sqrt(C.grip) * pace, slides = speedAt(t, line.slide, early) * Math.sqrt(C.grip) * pace;
     bend = line.bend[nearest(main, now + v * 0.22)];
-    // One decision for every corner.
-    const c = Math.abs(bend) > 0.006 ? Math.sign(bend) * (1 + Math.floor(now / 90)) : 0;
-    if (c && Math.sign(c) !== Math.sign(b.corner)) { b.dares = sim.rng() < K.drift; b.corner = c; } else if (!c) b.corner = 0;
+    // One decision for every corner that is worth it.
+    let next = -1, least = Infinity;
+    for (let i = 0; i < line.corners.length; i++) { const d = ahead(t, now, line.corners[i].s), end = d + line.corners[i].long; if (end > 0 && d < least) { least = d; next = i; } }
+    if (next !== b.corner) { b.corner = next; const c = line.corners[next]; b.dares = !!c && c.angle > 0.55 && c.tight > 0.013 && sim.rng() < K.drift; }
     limit = b.dares || p.drift ? Math.max(grips, slides) : grips;
   } else {
-    const i = nearest(q, Math.min(at, q.length)); let most = 0;
-    for (let k = -2; k < 22; k++) { const j = Math.min(q.n - 1, i + k); if (j >= 0) most = Math.max(most, Math.abs(q.bend[j]) * (k > 6 ? 0.6 : 1)); }
-    bend = q.bend[Math.max(0, i)]; limit = Math.sqrt((R.grip * 0.95) / Math.max(1e-4, most)) * pace;
+    const n = p.path || b.cut, i = nearest(t.paths[n], p.path ? p.s + v * 0.1 : Math.max(0, into));
+    bend = t.paths[n].bend[i]; limit = line.cuts[n - 1][i] * pace;
   }
   if (b.slip > 0) limit *= 1.3;
 
   // ---- the wheel: towards a point ahead, along an arc
   const go = v > 3 ? Math.atan2(p.vy, p.vx) : p.aim, slide = turn(p.aim - go), off = turn(Math.atan2(y - p.y, x - p.x) - go - slide * (p.drift ? 0.75 : 0.35)), want = (2 * v * Math.sin(clamp(off, -1.3, 1.3))) / Math.max(4, Math.hypot(x - p.x, y - p.y));
-  const most = Math.max(0.15, Math.min(R.turnMost, (R.grip * C.grip) / Math.max(1, v)) * Math.min(1, v / 7)), tight = Math.abs(want) / most;
+  const most = Math.max(0.15, Math.min(R.turnMost, (R.grip * C.grip) / Math.max(1, v)) * Math.min(1, v / 7));
+  const c = q === main && !p.path ? line.corners[b.corner] : undefined, to = c ? ahead(t, now, c.s) : 1e9;
   if (p.drift) {
     const full = (R.driftGrip * C.grip) / Math.max(12, v), inside = ((want * p.drift) / full - R.driftWide) / (1 - R.driftWide);
     cmd.steer = p.drift * clamp(inside * 2 - 1, -1, 1);
-    // Done when the road goes straight again, or when it would carry on into the wall.
-    cmd.drift = !(inside < -0.12 && b.since > 0.25) && !(bend * p.drift < 0.002 && inside < 0.25);
+    // Done when the car goes where the road goes after the corner. The good ones hold it a moment longer when the next colour is close.
+    const ends = c && c.dir === p.drift && to < v * 0.3 ? to + c.long : 0, left = turn(spot(main, now + Math.max(8, ends)).a - go) * p.drift, stage = [R.stage1, R.stage2, R.stage3].find((n) => n > p.spark) ?? 0, close = stage - p.spark < 0.22 * K.drift && stage > 0;
+    cmd.drift = b.since < 0.2 || (left > (close ? -0.12 : 0.05) && inside > (close ? -1.4 : -0.7));
     if (!cmd.drift) b.since = 0;
   } else {
     cmd.steer = clamp(want / most, -1, 1);
-    const sharp = v * v * Math.abs(bend) > R.grip * C.grip * 0.72 || tight > 0.92;
-    if (b.dares && sharp && b.since > 0.3 && v > R.driftFrom + 5 && Math.abs(cmd.steer) > 0.3 && Math.sign(bend) === Math.sign(cmd.steer) && !p.path && q === main) { cmd.drift = true; b.since = 0; }
+    if (b.dares && c && b.since > 0.35 && v > R.driftFrom + 4 && to < v * 0.2 && to + c.long > v * 0.45) { cmd.drift = true; cmd.steer = c.dir * Math.max(0.5, cmd.steer * c.dir); b.since = 0; }
   }
   if (b.slip > 0) cmd.steer = clamp(cmd.steer + b.way * 0.55, -1, 1);
   if (v > limit * 1.03 + 0.5) { cmd.brake = true; }
 
   // ---- the battery
   let open = Infinity; for (let d = 10; d < v * 1.1; d += 8) open = Math.min(open, speedAt(t, b.dares ? line.slide : line.fast, now + d));
-  const last = lap >= s.laps - 1, room = open > v + 3 && !cmd.brake && Math.abs(cmd.steer) < 0.75, keep = last ? 0 : 25 * K.boost;
+  const last = lap >= s.laps - 1, room = open > v + (p.power > 60 ? 0.5 : 3) && !cmd.brake && Math.abs(cmd.steer) < 0.75, keep = last ? 0 : 8 * K.boost;
   if (b.react >= 0) { cmd.boost = sim.ranks.time >= b.react && sim.ranks.time < b.react + 0.35 && K.boost > 0.4; if (sim.ranks.time > b.react + 0.35) b.react = -1; }
   else {
     // Good ones boost when they are slow and the road is free. Others when they think of it.
-    const good = p.power > keep + 12 && room && (v < R.top * 1.12 || p.surge > 0 || p.power > 85), stop = p.power < keep * 0.5 || !room;
+    const good = p.power > keep + 12 && room && (v < R.top * 1.12 || p.surge > 0 || p.power > 55), stop = p.power < keep * 0.5 || !room;
     if (!b.boost && good && sim.rng() < dt * (0.6 + 6 * K.boost)) b.boost = true; else if (b.boost && stop) b.boost = false;
     cmd.boost = b.boost;
   }

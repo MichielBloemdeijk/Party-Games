@@ -33,6 +33,6 @@ export const funfair: TrackDef = {
   boxes: [{ at: 4.7, count: 5 }, { at: 6.45, count: 4 }, { at: 9.75, count: 5 }, { at: 2.5, count: 4 }],
   surges: [{ at: 8.92, side: 1.5, long: 26 }],
   cuts: [
-    { from: 0.35, to: 2.6, name: "Plank", width: 5.5, verge: { wide: 0.6, ground: "tarmac", open: true }, corners: [[262, -100, 24], [262, 10, 26]], heights: [[0.4, 11], [0.75, 4]], jump: { part: 0.5, long: 16, high: 1.6, hole: 16 } },
+    { from: 0.3, to: 2.62, name: "Plank", width: 6.5, verge: { wide: 1.4, ground: "tarmac", open: true }, corners: [[262, -108, 32], [262, 6, 34]], heights: [[0.4, 11], [0.75, 4]], jump: { part: 0.42, long: 14, high: 1.4, hole: 14 } },
   ],
 };

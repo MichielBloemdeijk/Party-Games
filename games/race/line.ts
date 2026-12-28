@@ -12,6 +12,20 @@ export interface Line {
   fast: Float64Array;
   /** The same for somebody who drifts. */
   slide: Float64Array;
+  corners: Corner[];
+  /** The fastest speed on every shortcut, along its middle. */
+  cuts: Float64Array[];
+}
+/** A place where the line really bends. */
+export interface Corner {
+  /** Metres along the lap where it begins and how long it is. */
+  s: number; long: number;
+  /** 1 to the right, -1 to the left. */
+  dir: number;
+  /** How far it turns in all, in radians. */
+  angle: number;
+  /** The most it bends: 1 / radius. */
+  tight: number;
 }
 /** Keep this far from the edge: half a car and a little. */
 const MARGIN = 1.7;
@@ -21,36 +35,49 @@ function bendOf(ax: number, ay: number, bx: number, by: number, cx: number, cy: 
   return d > 1e-9 ? (2 * cross) / d : 0;
 }
 
-/** Every point moves to where the line bends as much as the average of the points before and after it, first in large steps and then in small ones. */
+/** The line that bends least in all. Every point moves to where that is so, given its neighbours, first with a few points far apart and then with more. */
 function ideal(p: Path): Float64Array {
-  const n = p.n, lat = new Float64Array(n), x = new Float64Array(n), y = new Float64Array(n), sin = p.a.map(Math.sin), cos = p.a.map(Math.cos);
-  const put = (i: number, v: number) => { const m = Math.max(0, p.half[i] - MARGIN); lat[i] = Math.max(-m, Math.min(m, v)); x[i] = p.x[i] - sin[i] * lat[i]; y[i] = p.y[i] + cos[i] * lat[i]; };
-  for (let i = 0; i < n; i++) put(i, 0);
-  const at = (i: number) => ((i % n) + n) % n;
-  for (let step = 64; step >= 1; step >>= 1) {
-    for (let pass = Math.round(60 * Math.sqrt(step)); pass > 0; pass--) for (let i = 0; i < n; i += step) {
-      const a = at(i - step), aa = at(i - 2 * step), b = at(i + step), bb = at(i + 2 * step);
-      const want = (bendOf(x[aa], y[aa], x[a], y[a], x[i], y[i]) + bendOf(x[i], y[i], x[b], y[b], x[bb], y[bb])) / 2, was = lat[i];
-      // How much one metre to the side changes the bend here.
-      const now = bendOf(x[a], y[a], x[i], y[i], x[b], y[b]); put(i, was + 0.05);
-      const slope = (bendOf(x[a], y[a], x[i], y[i], x[b], y[b]) - now) / (lat[i] - was || 0.05);
-      put(i, Math.abs(slope) > 1e-9 ? was + Math.max(-1.5, Math.min(1.5, (want - now) / slope)) * 0.7 : was);
+  const n = p.n, lat = new Float64Array(n), most = p.half.map((h) => Math.max(0, h - MARGIN));
+  for (const step of [16, 8, 4, 2, 1]) {
+    const m = Math.floor(n / step), at = Array.from({ length: m }, (_, k) => Math.round((k * n) / m)), nx = at.map((i) => -Math.sin(p.a[i])), ny = at.map((i) => Math.cos(p.a[i])), l = at.map((i) => lat[i]), x = at.map((i, k) => p.x[i] + nx[k] * l[k]), y = at.map((i, k) => p.y[i] + ny[k] * l[k]);
+    for (let pass = 0; pass < 500; pass++) for (let k = 0; k < m; k++) {
+      const a = (k + m - 1) % m, b = (k + 1) % m, aa = (k + m - 2) % m, bb = (k + 2) % m, i = at[k];
+      const gx = 6 * x[k] - 4 * (x[a] + x[b]) + x[aa] + x[bb], gy = 6 * y[k] - 4 * (y[a] + y[b]) + y[aa] + y[bb];
+      l[k] = Math.max(-most[i], Math.min(most[i], l[k] - ((gx * nx[k] + gy * ny[k]) / 6) * 1.5)); x[k] = p.x[i] + nx[k] * l[k]; y[k] = p.y[i] + ny[k] * l[k];
     }
-    if (step > 1) for (let i = 0; i < n; i += step) { const j = at(i + step), long = i + step < n ? step : n - i; for (let k = 1; k < Math.min(step, long); k++) put(i + k, lat[i] + ((lat[j] - lat[i]) * k) / long); }
+    for (let k = 0; k < m; k++) { const from = at[k], long = (at[(k + 1) % m] - from + n) % n || n; for (let j = 0; j < long; j++) lat[(from + j) % n] = l[k] + ((l[(k + 1) % m] - l[k]) * j) / long; }
   }
-  for (let pass = 0; pass < 6; pass++) { const was = lat.slice(); for (let i = 0; i < n; i++) put(i, was[i] * 0.5 + (was[at(i - 1)] + was[at(i + 1)]) * 0.25); }
   return lat;
 }
 
 /** How fast you can be everywhere, when you can slow down by `brake` per second. */
 function speeds(p: Path, bend: Float64Array, grip: number, top: number, brake: number): Float64Array {
-  const n = p.n, v = new Float64Array(n);
+  const n = p.n, v = new Float64Array(n), air = new Uint8Array(n);
+  // Nobody brakes in the air, and you land a good bit after the hole.
+  for (let i = 0; i < n; i++) if (p.hole[i]) for (let k = 0; k * p.step < 16; k++) air[p.closed ? (i + k) % n : Math.min(n - 1, i + k)] = 1;
   for (let i = 0; i < n; i++) v[i] = Math.min(top, Math.sqrt((grip * bank(p, i)) / Math.max(1e-6, Math.abs(bend[i]))));
-  for (let k = 2 * n - 1; k >= 0; k--) { const i = k % n, j = (i + 1) % n; v[i] = Math.min(v[i], Math.sqrt(v[j] ** 2 + 2 * brake * p.step)); }
+  for (let k = p.closed ? 2 * n - 1 : n - 2; k >= 0; k--) { const i = k % n, j = (i + 1) % n; v[i] = Math.min(v[i], p.hole[j] || air[j] ? v[j] : Math.sqrt(v[j] ** 2 + 2 * brake * p.step)); }
   return v;
 }
 /** A corner that leans in holds you better. */
 export const bank = (p: Path, i: number): number => 1 + Math.max(-0.2, Math.min(0.5, -p.tilt[i] * Math.sign(p.bend[i]) * 1.6));
+
+/** Corners start where the line bends more than a car at full speed really notices. */
+const BENDS = 0.011;
+function cornersOf(p: Path, bend: Float64Array): Corner[] {
+  const n = p.n, out: Corner[] = [], sign = (i: number) => (Math.abs(bend[i % n]) > BENDS ? Math.sign(bend[i % n]) : 0);
+  let start = 0; while (start < n && sign(start)) start++;
+  for (let k = start; k < start + n; k++) {
+    const dir = sign(k); if (!dir) continue;
+    let end = k, angle = 0, tight = 0, calm = 0;
+    // A short straight bit in the middle does not make it two corners.
+    for (let j = k; j < start + n && calm < 7 && sign(j) !== -dir; j++) { if (sign(j)) { calm = 0; end = j; } else calm++; }
+    for (let j = k; j <= end; j++) { angle += Math.abs(bend[j % n]) * p.step; tight = Math.max(tight, Math.abs(bend[j % n])); }
+    out.push({ s: (k % n) * p.step, long: (end - k + 1) * p.step, dir, angle, tight });
+    k = end;
+  }
+  return out;
+}
 
 const made = new WeakMap<Track, { key: string; line: Line }>();
 export function lineOf(t: Track, R: Pick<Drive, "grip" | "driftGrip" | "top" | "brake">): Line {
@@ -59,7 +86,7 @@ export function lineOf(t: Track, R: Pick<Drive, "grip" | "driftGrip" | "top" | "
   const p = t.paths[0], lat = old?.line.lat ?? ideal(p), n = p.n, bend = new Float64Array(n);
   const x = (i: number) => p.x[i] - Math.sin(p.a[i]) * lat[i], y = (i: number) => p.y[i] + Math.cos(p.a[i]) * lat[i];
   for (let i = 0; i < n; i++) { const a = (i + n - 3) % n, b = (i + 3) % n; bend[i] = bendOf(x(a), y(a), x(i), y(i), x(b), y(b)); }
-  const line = { lat, bend, fast: speeds(p, bend, R.grip * 0.93, R.top + 14, R.brake * 0.8), slide: speeds(p, bend, R.driftGrip * 0.8, R.top + 14, R.brake * 0.8) };
+  const line: Line = { lat, bend, corners: cornersOf(p, bend), cuts: t.paths.slice(1).map((c) => speeds(c, c.bend, (R.grip + R.driftGrip) / 2, R.top + 14, R.brake * 0.8)), fast: speeds(p, bend, R.grip * 0.93, R.top + 14, R.brake * 0.8), slide: speeds(p, bend, R.driftGrip * 0.88, R.top + 14, R.brake * 0.85) };
   made.set(t, { key, line });
   return line;
 }

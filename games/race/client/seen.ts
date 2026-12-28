@@ -19,7 +19,7 @@ export interface Seen {
 /** Never further ahead than this, in seconds: after a hiccup it would be a wild guess. */
 const MOST = 0.25;
 /** How soon a wrong guess is gone, in 1/seconds. */
-const SOFT = 8;
+const SOFT = 5;
 interface Other { seen: Seen; bx: number; by: number; bz: number; at: number }
 
 export class Everybody {

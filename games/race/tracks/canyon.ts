@@ -4,22 +4,22 @@ import type { TrackDef } from "../track.ts";
 export const canyon: TrackDef = {
   name: "Red Canyon",
   corners: [
-    [300, 0, 62], // 0 right
-    [380, 150, 46], // 1 right
-    [270, 235, 58], // 2 left
-    [250, 380, 44], // 3 right
+    [310, 0, 34], // 0 right
+    [385, 150, 26], // 1 right
+    [240, 225, 46], // 2 left
+    [255, 385, 27], // 3 right
     [90, 420, 70], // 4 right
     [-20, 300, 64], // 5 left
     [-170, 330, 70], // 6 left, a little
-    [-330, 250, 50], // 7 right
-    [-300, 110, 58], // 8 left
-    [-400, 20, 40], // 9 right, the big banked one
-    [-330, -80, 44], // 10 right
+    [-335, 260, 28], // 7 right
+    [-265, 130, 42], // 8 left
+    [-420, 40, 26], // 9 right, the big banked one
+    [-330, -90, 30], // 10 right
     [-120, -20, 80], // 11 left
   ],
   start: 11.55,
-  width: 17,
-  widths: [[0, 18], [3, 15], [5, 17], [9, 20], [10, 18], [11.5, 17]],
+  width: 16,
+  widths: [[0, 18], [1, 16], [3, 15], [5, 17], [7, 15], [9, 19], [10, 16], [11.5, 17]],
   heights: [[11.6, 0], [0, 2], [1, 10], [2, 18], [3, 22], [4, 20], [5, 10], [6, 6], [7, 9], [8, 4], [9, 0], [10, 3], [11, 0]],
   banks: [[0, 6], [1, 10], [2, 4], [3, 8], [4, 6], [5, 5], [6, 0], [7, 8], [8, 4], [9, 16], [10, 12], [11, 3]],
   verge: { wide: 7, ground: "sand" },
@@ -33,6 +33,6 @@ export const canyon: TrackDef = {
   boxes: [{ at: 0.5, count: 5 }, { at: 3.5, count: 5 }, { at: 6.4, count: 5 }, { at: 9.5, count: 5 }],
   surges: [{ at: 7, side: -1.45, long: 28 }],
   cuts: [
-    { from: 2.3, to: 4.2, name: "Old mine", width: 7, ground: "sand", verge: { wide: 1, ground: "sand" }, corners: [[205, 320, 26], [150, 372, 26]], heights: [[0.5, 14]] },
+    { from: 2.15, to: 4.3, name: "Old mine", width: 7, ground: "tarmac", verge: { wide: 1, ground: "sand" }, corners: [[212, 318, 42], [140, 382, 42]], heights: [[0.5, 14]], pads: [{ part: 0.5, side: 0 }] },
   ],
 };

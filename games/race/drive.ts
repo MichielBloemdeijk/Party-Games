@@ -174,7 +174,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
     l *= Math.exp(-grip * dt);
     const now = Math.hypot(f, l);
     if (now > 0.1 && f > 0) { const k = (now + (was - now) * keep) / now; f *= k; l *= k; }
-    if (p.drift) p.spark += dt * (0.45 + 0.75 * inside) * C.charge * Math.min(1, v / 30);
+    if (p.drift) p.spark += dt * (0.6 + 0.6 * inside) * C.charge * Math.min(1, v / 30);
   }
   if (w.frozen) { f = l = 0; }
   p.vx = cos * f - sin * l; p.vy = sin * f + cos * l;
@@ -182,7 +182,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
 
   // ---- where that is on the road
   q = find(p, t); p.s = place.s; p.lat = place.lat;
-  edge(p, t, q, R, happened);
+  edge(p, t, q, R, dt, happened);
   q = t.paths[p.path];
 
   // ---- up and down
@@ -192,7 +192,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
       happened?.({ k: "land", p: clamp(-p.vz / 14, 0, 1) });
       if (p.trick) { p.kick = Math.max(p.kick, R.kick2); p.power = Math.min(100, p.power + R.charge1 * C.charge); }
     }
-    p.vz = flying ? 0 : clamp((height - p.z) / dt, -30, 30); p.z = height; p.air = 0; p.trick = 0;
+    const most = 2 + speedOf(p) * steepest(q, p.s); p.vz = flying ? 0 : clamp((height - p.z) / dt, -most, most); p.z = height; p.air = 0; p.trick = 0;
   } else {
     p.vz -= R.gravity * dt; p.z = Math.max(fall, -400); p.air += dt;
     // Down the side of the ramp, or into a hole.
@@ -203,7 +203,7 @@ export function stepCar(p: Car, cmd: Command, w: Road, dt: number, happened?: (h
   // ---- strips and the Surge lane
   if (p.air === 0 && !w.frozen) {
     for (const d of t.pads) if (d.path === p.path && Math.abs(q.closed ? ahead(t, d.s, p.s) : p.s - d.s) < 3.2 && Math.abs(p.lat - d.side) < 2.3) { if (p.kick < R.padKick - 0.25) happened?.({ k: "pad" }); p.kick = Math.max(p.kick, R.padKick); }
-    if (p.path === 0) for (const z of t.surges) if (p.surge < R.surgeTime - 4 && onSurge(t, z, p.s, p.lat)) { p.surge = R.surgeTime; happened?.({ k: "surge" }); }
+    if (p.path === 0) for (const z of t.surges) if (p.surge < R.surgeTime - 4 && onSurge(t, z, p.s, p.lat)) { p.surge = R.surgeTime; p.power = Math.min(100, p.power + R.surgeCharge); happened?.({ k: "surge" }); }
   }
   // Standing still, or against a wall the wrong way round.
   const along_ = Math.cos(p.aim - road.a);
@@ -218,15 +218,24 @@ export function onSurge(t: Track, z: Track["surges"][number], s: number, lat: nu
 
 const slopeOf = (q: Path, s: number): number => { const a = nearest(q, s), b = q.closed ? (a + 1) % q.n : Math.min(q.n - 1, a + 1); return q.hole[a] || q.hole[b] ? 0 : (q.z[b] - q.z[a]) / q.step; };
 
+/** The steepest that the road is just here. A small step between two roads is not a ramp. */
+function steepest(q: Path, s: number): number {
+  const a = nearest(q, s); let most = Math.abs(q.tilt[a]);
+  for (let k = -2; k < 2; k++) { const i = q.closed ? (a + k + q.n) % q.n : clamp(a + k, 0, q.n - 2), j = q.closed ? (i + 1) % q.n : i + 1; if (!q.hole[i] && !q.hole[j]) most = Math.max(most, Math.abs(q.z[j] - q.z[i]) / q.step + Math.abs(q.tilt[a])); }
+  return most;
+}
+
 /** Walls turn you along instead of stopping you. */
-function edge(p: Car, t: Track, q: Path, R: Drive, happened?: (h: Happened) => void): void {
+function edge(p: Car, t: Track, q: Path, R: Drive, dt: number, happened?: (h: Happened) => void): void {
   const i = nearest(q, p.s), right = p.lat > 0, half = q.half[i], wide = right ? q.right[i] : q.left[i], most = half + wide - WIDE;
   if (Math.abs(p.lat) <= most || (right ? q.rightOpen[i] : q.leftOpen[i]) || q.hole[i] || p.z > along(q, q.z, p.s) + 5) return;
   if (through(p, t)) return;
   const w = spot(q, p.s, mid), sign = right ? 1 : -1, nx = -Math.sin(w.a) * sign, ny = Math.cos(w.a) * sign, into = p.vx * nx + p.vy * ny, over = Math.abs(p.lat) - most;
   p.x -= nx * over; p.y -= ny * over; p.lat = sign * most;
   if (into <= 0) return;
-  const v = speedOf(p), hard = into / Math.max(1, v), tx = Math.cos(w.a), ty = Math.sin(w.a);
+  // Leaning on a wall is never the fast way round.
+  const v = speedOf(p), rub = Math.max(0, 1 - (R.wallRub * dt) / Math.max(12, v)); p.vx *= rub; p.vy *= rub;
+  const hard = into / Math.max(1, v), tx = Math.cos(w.a), ty = Math.sin(w.a);
   let go = p.vx * tx + p.vy * ty;
   // Almost straight into it: go on along the road and not back.
   if (Math.abs(go) < 0.25 * v) go = 0.25 * v;
