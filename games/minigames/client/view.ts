@@ -5,6 +5,7 @@ import { software } from "../../../core/client/device.ts";
 import { Effects, Ribbon } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
 import { Marks } from "../../../core/client/marks.ts";
+import type { Free } from "../../../core/client/game-hud.ts";
 import type { Mood } from "../../../core/client/film.ts";
 import { feet, thin } from "../../../core/client/nature.ts";
 import { LOOKS } from "../../../core/client/light.ts";
@@ -12,7 +13,6 @@ import { Studio, type StudioOptions } from "../../../core/client/studio.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
 import type { Content, MiniId } from "../spec.ts";
 import { Finale } from "./finale.ts";
-import { Party } from "./party.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { MODELS } from "./models.ts";
 import { release } from "./release.ts";
@@ -40,8 +40,12 @@ export class View {
   readonly fx = new Effects(this.scene);
   readonly marks = new Marks(this.scene);
   readonly finale = new Finale();
-  readonly party = new Party(this.scene);
   stage: Stage | null = null;
+  /** The part of the picture that no card covers, see core/client/game-hud.ts. */
+  free: Free | null = null;
+  /** 1 while the camera looks at you before the start, and 0 when it is back at the game. */
+  private intro = 0;
+  private shift = { x: 0, y: 0, size: 1 };
   private stageKey = "";
   private root = new THREE.Group();
   private actors = new Map<string, Actor>();
@@ -154,16 +158,12 @@ export class View {
   /** Colour of what people kick up. */
   private dust = "#e6dcc8";
   private phase = "";
-  /** The party after a round. A stage with a camera of its own has no floor for it, so there the winner gets paper where they are. */
+  /** After a round the winner gets paper where they are, until core/client/game-end.ts puts them on a stand. */
   private cheer(state: PartyState, dt: number): void {
     if (state.phase !== this.phase) {
-      this.phase = state.phase; this.bang = 0.5; this.party.stop(); for (const a of this.actors.values()) a.hero.simple(state.phase !== "results" && (this.mobile || this.quality > 2));
-      const own = this.stage!.camera({ x: 0, y: 0, z: 0, aim: 0 }, state.players.get(this.me), false);
-      if (state.phase === "results" && !(own && "from" in own)) this.party.start(state, this.actors, [...state.things.values()].filter((t) => t.kind !== "rocket"));
+      this.phase = state.phase; this.bang = 0.3; for (const a of this.actors.values()) a.hero.simple(state.phase !== "results" && (this.mobile || this.quality > 2));
     }
     if (state.phase !== "results") return;
-    const first = [...state.players].find(([, p]) => p.place === 1), color = first ? colorOf(first[1]) : "#ffd34d";
-    if (this.party.at) { this.party.update(dt, this.fx, color, (id) => colorOf(state.players.get(id))); return; }
     if ((this.bang -= dt) > 0) return;
     this.bang = 1.1;
     for (const [id, p] of state.players) { const a = this.actors.get(id); if (p.place === 1 && p.alive && a) for (const s of [-1, 1]) this.fx.confetti(a.x + s * 1.1, a.z + 0.4, a.y, 26, { up: 9, speed: 2.5 }); }
@@ -181,9 +181,6 @@ export class View {
         this.things.set(id, v);
       }
       if (!v.o) continue;
-      // Nothing stands in front of the party.
-      const party = this.party.at, hide = !!party && this.party.near > 0.35 && Math.hypot(t.x - party.x, t.y - party.y - 1.2) < 5.2;
-      if (hide !== !v.o.visible && (hide || v.hidden)) { v.o.visible = !hide; if (hide) this.fx.smoke(t.x, 0.7, t.y, 4, this.dust, { speed: 1.5, up: 1.5, size: 0.45, life: 0.4, alpha: 0.6 }); } v.hidden = hide; if (hide) continue;
       const o = v.o.position, k = Math.hypot(t.x - o.x, t.y - o.z) > 4 ? 1 : 1 - Math.exp(-22 * dt);
       o.x += (t.x - o.x) * k; o.z += (t.y - o.z) * k; o.y += (t.z - o.y) * k;
       stage.moveThing(t, v.o, dt);
@@ -213,7 +210,6 @@ export class View {
       a.aim += turn * Math.min(1, dt * 16);
       a.flash = Math.max(0, a.flash - dt * 5);
       const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: Math.max(a.flash, p.shield > 0 ? 0.14 + 0.14 * Math.sin(performance.now() / 60) : 0), body: "stand" };
-      if (this.party.at && this.party.pose(a, p, pose, size)) { a.gone = null; stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.cut(); } hero.obj.scale.setScalar(1); hero.pose(pose); feet.add(a.x, a.z, a.y, 0.75 * size); continue; }
       hero.obj.visible = (p.inGame && p.alive) || !!a.gone;
       if (!p.alive || !p.inGame) { stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.strength = 0; a.own.ribbon.cut(); } }
       if (a.gone) this.leave(a, a.gone, pose, dt);
@@ -222,6 +218,8 @@ export class View {
         if (state.phase === "results") pose.body = p.place === 1 ? "cheer" : "stand";
         if (p.shield > 0) this.marks.ring(at.x, at.y, 0.95 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.07, alpha: Math.min(0.9, p.shield * 2) });
         if (p.stun > 0) pose.spin = Math.sin(performance.now() / 45) * 0.25;
+        // Hello, this is you.
+        if (id === this.me && this.intro > 0.5 && state.phase === "countdown") { pose.aim = Math.PI / 2 - this.side + Math.sin(performance.now() / 700) * 0.25; pose.arms = "up"; }
         stage.player(a, p, pose, dt);
         hero.pose(pose);
         if (state.phase !== "lobby") this.trail(a, at, dt);
@@ -266,6 +264,34 @@ export class View {
     return { d: most, z: t + (spare > 0 ? (spare * 0.5 * half * most) / cos : 0) * -1 };
   }
 
+  /** A card covers a part of the picture before the start, so there you are in what is left of it: close by and waving. Then the camera pulls back in one move. */
+  private compose(state: PartyState, at: Place, dt: number): void {
+    const c = this.camera, free = this.free, before = state.phase === "countdown" && !!free && !!state.players.get(this.me)?.inGame, s = this.shift;
+    if (before && !this.intro) this.side = this.open(state, at);
+    this.intro = before ? 1 : Math.max(0, this.intro - dt / 0.8);
+    if (!this.intro) { if (c.view?.enabled) c.clearViewOffset(); return; }
+    if (before) { s.x = free.x + free.w / 2 - 0.5; s.y = free.y + free.h / 2 - 0.5; s.size = Math.min(1, free.h / 0.62); }
+    const k = this.intro * this.intro * (3 - 2 * this.intro), size = 1 + (s.size - 1) * k, tall = 2.5 * this.content.world.main.size, d = tall / 2 / Math.tan((c.fov / 2) * (Math.PI / 180)) / 0.62, a = this.side + Math.sin(performance.now() / 2000) * 0.1;
+    const p = c.position, from = this.from.copy(c.quaternion), [px, py, pz] = [p.x, p.y, p.z];
+    p.copy(this.eye.set(at.x + Math.sin(a) * d, at.z + 1.7, at.y + Math.cos(a) * d)); c.lookAt(this.to.set(at.x, at.z + tall * 0.44, at.y));
+    p.set(px + (this.eye.x - px) * k, py + (this.eye.y - py) * k, pz + (this.eye.z - pz) * k); c.quaternion.slerp(from, 1 - k);
+    // Smaller around the middle of that part: a larger window on the same picture.
+    const W = innerWidth, H = innerHeight, w = W / size, h = H / size; c.setViewOffset(W, H, W / 2 - w * (0.5 + s.x * k), H / 2 - h * (0.5 + s.y * k), w, h);
+  }
+  private side = 0; private from = new THREE.Quaternion();
+  /** From which side nothing stands between the camera and you: straight ahead when that is possible. */
+  private open(state: PartyState, at: Place): number {
+    let best = 0, most = -9;
+    for (let i = 0; i < 11; i++) {
+      const a = Math.ceil(i / 2) * (i % 2 ? 0.28 : -0.28), sx = Math.sin(a), sy = Math.cos(a); let free = 3;
+      const see = (x: number, y: number, wide: number) => { const dx = x - at.x, dy = y - at.y, on = dx * sx + dy * sy; if (on > 0.5 && on < 7) free = Math.min(free, Math.abs(dx * sy - dy * sx) - wide * (1 - on / 22)); };
+      for (const t of state.things.values()) see(t.x, t.y, 1.5);
+      for (const [id, p] of state.players) if (id !== this.me && p.inGame) see(p.x, p.y, 1.2);
+      const score = Math.min(1, free) - Math.abs(a) * 0.45; if (score > most) { most = score; best = a; }
+    }
+    return best;
+  }
+
   private moveCamera(state: PartyState, content: Content, pos: (id: string, p: Player) => Place, dt: number, overview: boolean): void {
     const V = content.view.main, self = state.players.get(this.me), aspect = this.camera.aspect, up = aspect < 1;
     const at = self ? pos(this.me, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null, fov = free ? 46 : 40;
@@ -276,7 +302,7 @@ export class View {
     else if (own && "x" in own) { x = own.x; y = own.y; h = own.height * 1.05; if (own.tilt) a = Math.atan(own.tilt); sharp = 9; }
     else {
       // The whole arena when it fits, and otherwise follow yourself up to its edge. In the lobby it stays clear of the menu.
-      const middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(R, a, aspect * middle * 0.98, overview ? 0.9 : up ? 0.6 : 0.88, overview ? 0.9 : up ? 0.5 : 0.93), most = overview ? all.d : Math.max(V.height, V.height / Math.min(1, aspect * 1.45));
+      const middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(R, a, aspect * middle * 0.98, overview ? 0.9 : up ? 0.6 : 0.8, overview ? 0.9 : up ? 0.5 : 0.93), most = overview ? all.d : Math.max(V.height, V.height / Math.min(1, aspect * 1.45));
       h = Math.min(all.d, most); y = all.z * (h / all.d);
       if (!overview && self) {
         const over = 1 - h / all.d;
@@ -310,11 +336,7 @@ export class View {
       // Falling is fast, so only the sideways part is smooth.
       this.camera.position.set(ax + sx, ay + sy, az); this.camera.lookAt(bx + sx, by + sy, bz);
     }
-    const party = this.party.near;
-    if (party) {
-      const s = this.party.shot(aspect, half), p = this.camera.position, [px, py, pz] = [p.x, p.y, p.z], e = this.eye.set(f.x, 0, f.z).lerp(this.to.set(...s.to), party);
-      p.set(px + (s.from[0] - px) * party, py + (s.from[1] - py) * party, pz + (s.from[2] - pz) * party); this.camera.lookAt(e);
-    }
+    this.compose(state, at, dt);
     this.feel.aim(this.camera, f.y);
     this.studio.film.depth = free ? 12 : sharp * (1 - close * 0.5);
     this.studio.look(f.x, free ? free.to[1] : 0, f.z, free ? 18 : Math.min(20, Math.max(12, R + 5)));

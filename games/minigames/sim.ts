@@ -279,19 +279,19 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
     return true;
   }
 
-  /** Puts everybody in order. Nobody shares a place, because a war needs to know who comes after whom: from two with the same score the first to have it wins, and then only luck is left. */
+  /** Puts everybody in order. From people with the same score the first to have it is in front, and otherwise they share the place. Only the win can't be shared, so there luck decides. */
   private finish(): void {
-    const all = this.standing.map((o) => ({ ...o, more: [-this.scoreAt(o.id), this.meta.get(o.id)!.luck] }));
-    all.sort((x, y) => compare(y.rank, x.rank) || compare(y.more, x.more));
-    // The core ranks by `kos`, so the points of the result go up by at least one per place.
-    let kos = -1;
-    for (const { p } of [...all].reverse()) p.kos = kos = Math.max(kos + 1, Math.min(60000, Math.round(p.score)));
+    const all = this.standing.map((o) => ({ ...o, first: -this.scoreAt(o.id), luck: this.meta.get(o.id)!.luck }));
+    all.sort((x, y) => compare(y.rank, x.rank) || y.first - x.first || y.luck - x.luck);
+    const even = (i: number) => compare(all[i].rank, all[i - 1].rank) === 0, same = (i: number) => i > 1 && even(i) && all[i].first === all[i - 1].first;
     all.forEach((o, i) => {
-      o.p.place = i + 1;
+      o.p.place = same(i) ? all[i - 1].p.place : i + 1;
       // People see the same score, so say what decided.
-      const next = all[i + 1];
-      if (next && compare(o.rank, next.rank) === 0) this.do("tie", o.id, 0, 0, 0, o.more[0] !== next.more[0] ? 1 : 2);
+      if (i && even(i) && !same(i)) this.do("tie", all[i - 1].id, 0, 0, 0, o.first !== all[i - 1].first ? 1 : 2);
     });
+    // The core counts by `kos`, so the points of the result go up by at least one per place.
+    let kos = -1;
+    for (let i = all.length - 1; i >= 0; i--) all[i].p.kos = kos = i < all.length - 1 && same(i + 1) ? kos : Math.max(kos + 1, Math.min(60000, Math.round(all[i].p.score)));
     this.winner = all[0]?.id ?? "";
   }
   protected override forced(): string | undefined { return this.winner ?? ""; }
