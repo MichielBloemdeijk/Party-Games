@@ -11,7 +11,8 @@ import type { GunLook } from "../../core/client/look.ts";
 /** Somebody or something in front of the picture of the game. The ground is at y 0, and x runs from -3.3 to 3.3. */
 export interface Extra { at: [x: number, y: number, z: number]; size?: number; turn?: [x: number, y: number, z: number];
   /** One of the shared outfits, in a colour, doing something. */ skin?: string; color?: string; doing?: Doing; /** Seconds into it. */ when?: number; run?: number; gun?: Partial<GunLook>;
-  /** Or a model: the file, its name, and its colours. */ toy?: [file: string, name: string, dyes?: Dyes] }
+  /** Or a model: the file, its name, and its colours. */ toy?: [file: string, name: string, dyes?: Dyes];
+  /** Or something that a game makes in code: its file, the function, and what to give it. */ own?: [file: string, name: string, ...args: unknown[]] }
 export interface Art { /** The colours of the light from behind and of the burst. */ glow: string; dark: string; /** Which part of the picture of the game: its middle (0..1) and how much closer. */ crop?: [x: number, y: number, zoom: number]; cast: Extra[]; confetti?: string[]; rays?: number }
 
 const W = 1280, H = 800;
@@ -40,6 +41,7 @@ export async function compose(shot: string, art: Art): Promise<string> {
   for (const e of art.cast) {
     let o: THREE.Object3D | null = null;
     if (e.toy) { o = toys(e.toy[0]).make(e.toy[1], e.toy[2] ?? [], true); if (!o) console.warn(`There is no ${e.toy[1]} in ${e.toy[0]}`); }
+    else if (e.own) { const [file, name, ...args] = e.own, all = (await import(/* @vite-ignore */ file)) as Record<string, (...a: unknown[]) => THREE.Object3D>; o = all[name](...args); }
     else {
       const skin = { ...blank, ...(SKINS as Record<string, Partial<SkinDef>>)[e.skin ?? "rookie"] } as SkinDef;
       if (e.gun || e.run) {
