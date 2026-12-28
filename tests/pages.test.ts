@@ -276,6 +276,13 @@ there.each([[390, 780], [780, 390]])("a finger opens every window of the war on 
       await page.locator(`.dock-key.${name}`).tap();
       await page.locator(`#panel.window-${name}`).waitFor();
       await page.waitForTimeout(300);
+      if (name === "ideas") {
+        const clear = await page.locator("#panel .branch > b small").evaluateAll((counts) => counts.map((count) => {
+          const r = count.getBoundingClientRect();
+          return r.width > 0 && r.right <= count.closest(".branch")!.querySelector(".node")!.getBoundingClientRect().left;
+        }));
+        expect(clear).toEqual([true, true, true]);
+      }
       await page.screenshot({ path: `test-results/war-${width}-${name}.png` });
       await page.locator("#panel .x").tap();
       await page.locator("#panel").waitFor({ state: "hidden" });
