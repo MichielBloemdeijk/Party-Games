@@ -42,6 +42,13 @@ function torn(g: THREE.BufferGeometry, kind: number): THREE.BufferGeometry[] {
   });
 }
 
+/** Instead of a flame: bubbles that stay behind, get smaller and burst. They stay round, however long the flame would have been. */
+const BUBBLES = `varying vec2 p; varying vec4 c; ${SHARED} void main() { vec2 px = vec2(length(vec2(dFdx(p.x), dFdy(p.x))), length(vec2(dFdx(p.y), dFdy(p.y)))); vec3 col = vec3(0.);
+  for (int i = 0; i < 2; i++) { float f = float(i), v = p.y * 5. - t * (2.6 + f) + c.a + f * .5, id = floor(v), a = h1(id + f * 17.), age = clamp((id + .5 + t * (2.6 + f) - c.a - f * .5) / 5., 0., 1.);
+    vec2 o = vec2((p.x - (a - .5) * (.5 + age)) / px.x, (fract(v) - .5) / 5. / px.y); float r = min((.2 + .3 * h1(id * 3. + f)) / px.x, .09 / px.y) * (1. - .55 * age), d = length(o) / r, e = 1.5 / r;
+    col += (vec3(.3, .75, .85) * (.25 + 1.1 * d * d * d) + 1.6 * smoothstep(.4, .1, length(o / r - vec2(-.35, -.35)))) * smoothstep(1. + e, 1., d) * smoothstep(1., .75, age) * (.12 + .88 * smoothstep(1.5, 7., r)); }
+  gl_FragColor = vec4(col * (.4 + c.rgb) * 1.3, 1.); }`;
+
 export class Fleets {
   readonly obj = new THREE.Group();
   private ships: Many<"at" | "turn" | "tint" | "lamp">[]; private stars: Many<"at" | "turn" | "tint" | "lamp">[]; private bits: Many<"at" | "turn" | "tint" | "lamp">[][];
@@ -57,7 +64,7 @@ export class Fleets {
     this.flames = new Many(new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0), new THREE.ShaderMaterial({
       ...ADD, uniforms: shared(),
       vertexShader: "attribute vec4 at, way, tint; varying vec2 p; varying vec4 c; void main() { p = vec2(position.x * 2., -position.y); c = tint; vec3 v = normalize(cameraPosition - at.xyz), s = normalize(cross(way.xyz, v)); vec3 w = at.xyz + s * position.x * at.w * (2.6 - p.y) - way.xyz * p.y * way.w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }",
-      fragmentShader: `varying vec2 p; varying vec4 c; ${SHARED} void main() { float w = abs(p.x), h = clamp(1. - p.y, 0., 1.), k = exp(-w * w * (5. + p.y * 9.)) * pow(h, 1.6), core = exp(-w * w * 38.) * h * h * h; k *= .8 + .35 * n4(vec2(p.x * .3 + c.a, p.y * .5 - t * 1.6)).r; gl_FragColor = vec4(c.rgb * k * 1.6 + vec3(1., .96, .9) * core * 2.4, 1.) * smoothstep(1., .8, w); }`,
+      fragmentShader: skin?.bubbles ? BUBBLES : `varying vec2 p; varying vec4 c; ${SHARED} void main() { float w = abs(p.x), h = clamp(1. - p.y, 0., 1.), k = exp(-w * w * (5. + p.y * 9.)) * pow(h, 1.6), core = exp(-w * w * 38.) * h * h * h; k *= .8 + .35 * n4(vec2(p.x * .3 + c.a, p.y * .5 - t * 1.6)).r; gl_FragColor = vec4(c.rgb * k * 1.6 + vec3(1., .96, .9) * core * 2.4, 1.) * smoothstep(1., .8, w); }`,
     }), 1200, { at: 4, way: 4, tint: 4 }, 6);
     // How strong it is: a number that is as big from far away as from close by. White: it can still go somewhere.
     this.pips = new Many(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
