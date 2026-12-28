@@ -54,6 +54,7 @@ Flare in a War is also Burning Suns, in ten rounds.
 - Narrow Lanes keeps an alternate route around every system. A single blocked star cannot cut the galaxy in two.
 - In Last Empire you start with 14 energy. Blue giants earn 3 per round. Fleets of strength 1 to 4 cost 10, 20, 30 and 40, with upkeep of 2, 6, 14 and 24. If you cannot pay, you lose every fleet. Losing your Capital costs all your energy. You get a replacement Capital if you still have two connected systems.
 - A mine costs 12 energy plus 2 per existing mine and adds 4 income per round. There is room for one mine per system. Start at the Capital or an adjacent system and expand along lanes from existing mines. Four mines and your seven starting systems can support a Dreadnought with 1 energy to spare if you have no other upkeep.
+- Shields and fortresses protect your systems up to 2 lanes away, cost 10 and 20, and are destroyed when captured. That is cheaper and wider than towers in Antiyoy, because a system has about 3 lanes and not 6 neighbours. With the original numbers, bots that built them won less.
 - Green swirls are storms. They block income until a fleet clears them for 3 energy. Spread stops when storms cover 12% of the map by default. Wrecks can still become storms after a round. The settings are under World.
 - Factions are off. Turn them on in the console under World. The Guild pays 15% less for mines. The separate campaign idea still saves a quarter.
 - Hypergates are expensive, and lead to every other gate, also those of enemies. Capturing one opens the network.
