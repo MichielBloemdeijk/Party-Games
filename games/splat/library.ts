@@ -40,7 +40,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   levels: {
     towers: {
-      name: "Twin Towers",
+      name: "Twin Towers", place: "harbour", floorColor: "#a59aa6", blockColor: "#b8503c", accentColor: "#f2b632", skyColor: "#ffc487",
       map: map(
         "........................",
         ".AAAA....x....o....>>22.",
@@ -53,7 +53,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ),
     },
     castle: {
-      name: "The Keep", floorColor: "#c9a86a", blockColor: "#d8c7a8", accentColor: "#c8553d", skyColor: "#f5c58e",
+      name: "The Keep", place: "factory", floorColor: "#d2b898", blockColor: "#ecdfc8", accentColor: "#c4664c", skyColor: "#f5c58e",
       map: map(
         "........................",
         ".AA...o......x.....1....",
@@ -66,7 +66,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ),
     },
     speedball: {
-      name: "Speedball", floorColor: "#5fa55a", blockColor: "#3f7de0", accentColor: "#ffd23f",
+      name: "Speedball", place: "skatepark", floorColor: "#d8d2ce", blockColor: "#5a97dc", accentColor: "#ff9a5a",
       map: map(
         "....................",
         ".A...o...x...1...o..",
@@ -77,7 +77,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ),
     },
     heights: {
-      name: "High Ground", floorColor: "#8c7bb5", blockColor: "#f3e9ff", accentColor: "#40c9a2", skyColor: "#b9a5ff",
+      name: "High Ground", place: "roofs", floorColor: "#7c72a6", blockColor: "#d8c6ea", accentColor: "#40c9a2", skyColor: "#b9a5ff",
       map: map(
         "......................",
         ".AAA..>1111>>33....x..",
@@ -90,7 +90,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     },
     // Bigger fields for slower games. One side is close and full of cover, the other is open with long lines of sight.
     town: {
-      name: "Old Town", floorColor: "#9aa66b", blockColor: "#e3cdb0", accentColor: "#a8503c", skyColor: "#9cc3e6",
+      name: "Old Town", place: "village", floorColor: "#94b35a", blockColor: "#e3cdb0", accentColor: "#a8503c", skyColor: "#9cc3e6",
       map: map(
         ".....................H..............",
         "....##W#...##WW##...................",
@@ -109,7 +109,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ),
     },
     woods: {
-      name: "Pine Hill", floorColor: "#6f9a58", blockColor: "#a9aeb3", accentColor: "#8a6b48", skyColor: "#a9c9d8",
+      name: "Pine Hill", place: "forest", floorColor: "#86ab52", blockColor: "#a9aeb3", accentColor: "#8a6b48", skyColor: "#a9c9d8",
       map: map(
         "....T..T....T....T......................",
         "..T....T..T....T...T....................",

@@ -121,19 +121,29 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     for (const s of spots) {
       let score = this.rng() * 6;
       for (const q of live) if (Math.hypot(q.x - s.x, q.y - s.y) < 1.2) score -= 50;
-      if (foes.length) score += Math.min(18, ...foes.map((q) => Math.hypot(q.x - s.x, q.y - s.y)));
-      if (foes.some((q) => this.clear(s.x, s.y, 1.4, q.x, q.y, q.z + 1.4))) score -= 8;
+      // Far from everybody who can hurt you, never close, and best where nobody looks.
+      const far = Math.min(24, ...foes.map((q) => Math.hypot(q.x - s.x, q.y - s.y)));
+      if (foes.length) score += far - (far < 9 ? 25 : 0);
+      for (const q of foes) if (this.clear(s.x, s.y, 1.4, q.x, q.y, q.z + 1.4)) score -= Math.cos(Math.atan2(s.y - q.y, s.x - q.x) - q.aim) > 0.3 ? 16 : 7;
       if (this.solids().some((o) => o.z0 < 1.6 && pushOut(o, s.x, s.y, 0.5))) score -= 100;
       if (score > bestScore) { bestScore = score; best = s; }
     }
     // A big team does not fit at home, so the rest starts right next to it.
     if (taken(best)) best = f.open.filter((s) => !taken(s)).sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0] ?? best;
-    Object.assign(p, { x: best.x, y: best.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, air: 0, pitch: 0, dashT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield });
-    p.aim = Math.abs(best.x) + Math.abs(best.y) < 1 ? 0 : Math.atan2(-best.y, -best.x);
+    Object.assign(p, { x: best.x, y: best.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, air: 0, slide: 0, pitch: 0, dashT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield });
+    p.aim = this.outlook(best);
     Rewards.lose(p);
     m.lastHit = -99;
     if (m.brain) Object.assign(m.brain, newBrain(), { gaze: p.aim });
     this.equip(p, m.nextClass);
+  }
+
+  /** The way to look at the start of a life: to the middle, but not with your nose against a wall. */
+  private outlook(s: Spot): number {
+    const home = Math.abs(s.x) + Math.abs(s.y) < 1 ? 0 : Math.atan2(-s.y, -s.x), solids = this.solids();
+    let best = home, most = -Infinity;
+    for (let i = -4; i <= 4; i++) { const a = home + i * 0.3, view = Math.min(14, 14 * (castRay(solids, s.x, s.y, 1.4, Math.cos(a) * 14, Math.sin(a) * 14, 0)?.t ?? 1)) - Math.abs(i) * 1.1; if (view > most) { most = view; best = a; } }
+    return best;
   }
 
   // ---------------------------------------------------------------- one player's input step

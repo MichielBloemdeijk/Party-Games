@@ -19,6 +19,7 @@ export const Player = schema({
   zoom: t.float64().default(0), // 0 .. 1 looking down the gun
   lean: t.float64().default(0), // how far the head is to the right, in units
   air: t.float64().default(0), // time since standing on something
+  slide: t.float64().default(0), // seconds left of a slide. Below 0: how long until the next one
   dashT: t.float64().default(0),
   dashX: t.float64().default(0),
   dashY: t.float64().default(0),
@@ -34,7 +35,7 @@ export const Player = schema({
   gold: t.boolean().default(false),
 }, "PaintPlayer");
 export type Player = SchemaType<typeof Player>;
-export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
+export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "slide", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
 
 /** Only the start is synced; both sides compute the same curve from it. */
 export const Ball = schema({

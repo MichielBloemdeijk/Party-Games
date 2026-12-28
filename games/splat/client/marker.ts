@@ -1,0 +1,132 @@
+import * as THREE from "three";
+import { software, solid, type Solid } from "../../../core/client/device.ts";
+import { gunKind } from "../../../core/client/look.ts";
+import { patch, rim } from "../../../core/client/shade.ts";
+import { bevel, puck } from "../../../core/client/surface.ts";
+import type { WeaponDef } from "../spec.ts";
+
+/** How shiny a part is: rough and metal. */
+const FEEL = { rubber: [0.85, 0], cloth: [0.95, 0], plastic: [0.42, 0], gloss: [0.2, 0], metal: [0.32, 0.75], paint: [0.12, 0] } as const;
+type Feel = keyof typeof FEEL;
+const M = new THREE.Matrix4(), N = new THREE.Matrix3(), Q = new THREE.Quaternion(), E = new THREE.Euler(), P = new THREE.Vector3(), S = new THREE.Vector3(), V = new THREE.Vector3(), C = new THREE.Color();
+
+/** Small parts that become one shape with one material. Every part has its own colour and shine. */
+export class Parts {
+  private at: number[] = []; private up: number[] = []; private rgb: number[] = []; private feel: number[] = [];
+  add(g: THREE.BufferGeometry, feel: Feel, color: string, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1): this {
+    const p = g.getAttribute("position"), n = g.getAttribute("normal"), e = g.getAttribute("edge"), ix = g.index, count = ix ? ix.count : p.count, f = FEEL[feel];
+    M.compose(P.set(x, y, z), Q.setFromEuler(E.set(rx, ry, rz)), S.set(sx, sy, sz)); N.getNormalMatrix(M); C.set(color);
+    for (let i = 0; i < count; i++) {
+      const k = ix ? ix.getX(i) : i, worn = 1 + (e ? e.getX(k) * 0.35 : 0);
+      V.fromBufferAttribute(p, k).applyMatrix4(M); this.at.push(V.x, V.y, V.z); V.fromBufferAttribute(n, k).applyMatrix3(N).normalize(); this.up.push(V.x, V.y, V.z); this.rgb.push(C.r * worn, C.g * worn, C.b * worn); this.feel.push(f[0], f[1]);
+    }
+    return this;
+  }
+  /** A tube through points. */
+  tube(points: number[][], r: number, feel: Feel, color: string, parts = 14, sides = 8): this { return this.add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...(p as [number, number, number])))), parts, r, sides), feel, color, 0, 0, 0); }
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    for (const [name, a, n] of [["position", this.at, 3], ["normal", this.up, 3], ["color", this.rgb, 3], ["feel", this.feel, 2]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+    g.computeBoundingSphere(); this.at = []; this.up = []; this.rgb = []; this.feel = [];
+    return g;
+  }
+}
+const feel = (m: Solid): Solid => patch(m, { key: "parts", attributes: "attribute vec2 feel;", head: "varying vec2 vFeel;", vertex: "vFeel = feel;", rough: "roughnessFactor = vFeel.x;", normal: "metalnessFactor = vFeel.y;" });
+/** For things that others see. */
+export const PARTS = rim(feel(solid({ color: "#ffffff", vertexColors: true })), 0.5);
+
+/** The view of whoever holds it: things close to the eye are drawn less wide than the world, and always in front of it. */
+export const closeBy = { value: new THREE.Matrix4() };
+export function close<T extends THREE.Material>(m: T): T {
+  if (software) return m;
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, r) => { before.call(m, s, r); s.uniforms.closeBy = closeBy; s.vertexShader = s.vertexShader.replace("void main() {", "uniform mat4 closeBy;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\ngl_Position = closeBy * mvPosition; gl_Position.z = gl_Position.z * .03 - gl_Position.w * .97;"); };
+  m.customProgramCacheKey = () => `${key}|close`;
+  return m;
+}
+export const CLOSE = close(feel(solid({ color: "#ffffff", vertexColors: true })));
+
+const BALL = new THREE.SphereGeometry(1, 18, 12), HALF = new THREE.SphereGeometry(1, 20, 8, 0, Math.PI * 2, 0, Math.PI / 2), RING = (r: number, t: number, arc = 6.2832) => new THREE.TorusGeometry(r, t, 8, 18, arc);
+const DARK = "#2a2f45", GREY = "#8d95ad", STEEL = "#c4cad8", BLACK = "#1b1e30", FLAT = Math.PI / 2;
+
+export interface Marker { geometry: THREE.BufferGeometry; /** Where the paint comes out. */ tip: THREE.Vector3; /** Where the round thing with paint sits, and how big it is. */ hopper: THREE.Vector3; round: number; /** What you look along, and how high that is. */ sight: number; /** Where the other hand holds it. */ front: THREE.Vector3; /** Barrels that turn. */ spin?: THREE.BufferGeometry }
+
+/** A paintball marker: forward is +z, the hand is at the middle. `color` is the weapon, `paint` whoever holds it. */
+export function buildMarker(w: WeaponDef | undefined, paint: string, gold = false): Marker {
+  const p = new Parts(), kind = gunKind(w), main = gold ? "#ffc62e" : (w?.color ?? "#ffffff"), dark = gold ? "#a8741c" : DARK, grey = gold ? "#ffe08a" : GREY, deep = `#${new THREE.Color(main).offsetHSL(0, 0.02, -0.14).getHexString()}`;
+  // The grip with a trigger, and a tank of air behind it.
+  const grip = () => {
+    p.add(bevel(0.085, 0.27, 0.12, 0.03), "rubber", BLACK, 0, -0.08, -0.015, 0.22); for (let i = 0; i < 4; i++) p.add(bevel(0.092, 0.02, 0.1, 0.008), "rubber", "#343a55", 0, -0.02 - i * 0.045, -0.004 - i * 0.01, 0.22);
+    p.add(RING(0.062, 0.011), "metal", dark, 0, -0.012, 0.105, 0, FLAT, 0, 1, 0.8, 1).add(bevel(0.016, 0.075, 0.022, 0.006), "metal", main, 0, -0.005, 0.09, -0.3);
+  };
+  const tank = (y: number, z: number, r: number, l: number, tilt: number) => { p.add(puck(r, l, r * 0.55, 22), "gloss", paint, 0, y, z, FLAT + tilt).add(puck(r * 1.02, 0.035, 0.008, 22), "metal", STEEL, 0, y + Math.sin(tilt) * l * 0.2, z + l * 0.2, FLAT + tilt).add(puck(r * 0.5, 0.09, 0.02, 14), "metal", STEEL, 0, y - Math.sin(-tilt) * l * 0.5, z + l * 0.53, FLAT + tilt).add(puck(r * 1.02, 0.02, 0.006, 22), "metal", STEEL, 0, y - Math.sin(tilt) * l * 0.18, z - l * 0.2, FLAT + tilt); };
+  const barrel = (y: number, z0: number, z1: number, r: number, x = 0) => {
+    p.add(puck(r, z1 - z0, 0.008, 18), "metal", dark, x, y, (z0 + z1) / 2, FLAT).add(puck(r * 1.35, 0.1, 0.012, 18), "plastic", main, x, y, z0 + 0.05, FLAT).add(puck(r * 1.4, 0.09, 0.016, 18), "gloss", main, x, y, z1 - 0.03, FLAT).add(puck(r * 0.75, 0.02, 0.004, 14), "rubber", "#0c0e18", x, y, z1 + 0.012, FLAT);
+    for (let z = z0 + 0.15; z < z1 - 0.1; z += 0.05) for (const s of [-1, 1]) p.add(puck(r * 0.24, 0.006, 0.001, 8), "rubber", "#0c0e18", x + s * r * 0.98, y + r * 0.12, z, 0, 0, FLAT);
+  };
+  const sights = (y: number, z0: number, z1: number, foot: number) => {
+    for (const s of [-1, 1]) p.add(bevel(0.018, 0.055, 0.035, 0.005), "plastic", BLACK, s * 0.034, y - 0.022, z0).add(bevel(0.012, 0.012, 0.01, 0.002), "gloss", "#eafff0", s * 0.034, y - 0.006, z0 - 0.02);
+    p.add(bevel(0.086, 0.018, 0.045, 0.005), "plastic", BLACK, 0, y - 0.052, z0).add(bevel(0.04, y - 0.055 - foot, 0.05, 0.006), "plastic", BLACK, 0, (y - 0.055 + foot) / 2, z0).add(bevel(0.016, y - foot - 0.012, 0.024, 0.004), "plastic", BLACK, 0, (y - 0.012 + foot) / 2, z1).add(BALL, "gloss", main, 0, y - 0.008, z1, 0, 0, 0, 0.0115, 0.0115, 0.0115);
+  };
+  const bolts = (list: number[][], r = 0.011) => { for (const [x, y, z] of list) for (const s of [-1, 1]) p.add(puck(r, 0.012, 0.003, 8), "metal", STEEL, s * x, y, z, 0, 0, FLAT); };
+  const neck = (h: THREE.Vector3, y: number) => p.tube([[h.x * 0.2, y, h.z], [h.x * 0.7, y + (h.y - y) * 0.35, h.z], [h.x, h.y - 0.08, h.z]], 0.034, "plastic", BLACK, 8, 10);
+  let tip = new THREE.Vector3(0, 0.13, 0.95), hopper = new THREE.Vector3(-0.15, 0.31, 0.12), round = 0.115, sight = 0.31, front = new THREE.Vector3(0, -0.03, 0.42), spin: THREE.BufferGeometry | undefined;
+  switch (kind) {
+    case "minigun": {
+      // The Sprayer: a drum of paint on the side and a bundle of barrels that turns.
+      grip(); p.add(puck(0.12, 0.42, 0.03, 26), "plastic", main, 0, 0.13, 0.13, FLAT).add(puck(0.128, 0.05, 0.012, 26), "metal", STEEL, 0, 0.13, 0.33, FLAT).add(puck(0.126, 0.06, 0.012, 26), "plastic", dark, 0, 0.13, -0.05, FLAT);
+      p.add(bevel(0.05, 0.05, 0.42, 0.016), "rubber", BLACK, 0, 0.3, 0.16).add(bevel(0.04, 0.09, 0.05, 0.012), "metal", dark, 0, 0.255, 0.33).add(bevel(0.04, 0.09, 0.05, 0.012), "metal", dark, 0, 0.255, 0);
+      for (let i = 0; i < 6; i++) { const a = i * 1.047; p.add(bevel(0.03, 0.02, 0.28, 0.006), "plastic", deep, Math.cos(a) * 0.12, 0.13 + Math.sin(a) * 0.12, 0.13, 0, 0, a + FLAT); }
+      p.tube([[-0.13, 0.02, 0.05], [-0.2, 0.09, 0.1], [-0.15, 0.17, 0.2], [-0.1, 0.16, 0.28]], 0.022, "rubber", BLACK).add(puck(0.045, 0.2, 0.02, 14), "rubber", BLACK, 0, -0.07, 0.36);
+      const s = new Parts(); for (let i = 0; i < 6; i++) { const a = i * 1.047; s.add(puck(0.026, 0.56, 0.006, 12), "metal", dark, Math.cos(a) * 0.072, Math.sin(a) * 0.072, 0.63, FLAT); } for (const [z, c] of [[0.5, STEEL], [0.76, main]] as const) s.add(puck(0.107, 0.05, 0.012, 24), z > 0.6 ? "gloss" : "metal", c, 0, 0, z, FLAT); s.add(puck(0.05, 0.5, 0.01, 12), "metal", grey, 0, 0, 0.6, FLAT); spin = s.geometry();
+      hopper.set(-0.21, -0.02, 0.08); round = 0.14; sight = 0.4; front.set(0, -0.05, 0.36); tip.set(0, 0.13, 0.95); sights(sight, -0.02, 0.32, 0.31); break;
+    }
+    case "sniper": {
+      grip(); tank(-0.02, -0.3, 0.062, 0.34, 0.05); p.add(bevel(0.11, 0.15, 0.66, 0.035), "plastic", main, 0, 0.12, 0.14).add(bevel(0.116, 0.05, 0.5, 0.014), "plastic", deep, 0, 0.1, 0.15).add(bevel(0.07, 0.17, 0.09, 0.025), "rubber", BLACK, 0, 0.05, -0.5).add(bevel(0.05, 0.05, 0.3, 0.015), "plastic", dark, 0, 0.12, -0.32);
+      barrel(0.13, 0.44, 1.24, 0.034); p.add(puck(0.05, 0.12, 0.014, 18), "metal", STEEL, 0, 0.13, 1.24, FLAT);
+      // The scope.
+      p.add(puck(0.042, 0.26, 0.008, 20), "metal", dark, 0, 0.31, 0.14, FLAT).add(puck(0.06, 0.09, 0.012, 22), "metal", dark, 0, 0.31, 0.3, FLAT, 0, 0).add(puck(0.052, 0.07, 0.012, 22), "metal", dark, 0, 0.31, -0.01, FLAT).add(puck(0.05, 0.012, 0.003, 20), "paint", "#5fd0ff", 0, 0.31, 0.345, FLAT).add(puck(0.022, 0.05, 0.008, 12), "metal", main, 0, 0.365, 0.15); for (const z of [0.06, 0.22]) p.add(bevel(0.05, 0.1, 0.04, 0.01), "metal", STEEL, 0, 0.235, z);
+      for (const s of [-1, 1]) p.add(puck(0.011, 0.24, 0.003, 8), "metal", STEEL, s * 0.045, 0.0, 0.78, 0.5, 0, s * 0.32);
+      hopper.set(-0.13, 0.22, 0.02); round = 0.085; neck(hopper, 0.16); sight = 0.31; front.set(0, 0.0, 0.42); p.add(bevel(0.075, 0.09, 0.26, 0.03), "rubber", BLACK, 0, 0.04, 0.42); bolts([[0.055, 0.15, 0.36], [0.055, 0.15, -0.1]]); tip.set(0, 0.13, 1.32); break;
+    }
+    case "shotgun": {
+      grip(); p.add(bevel(0.19, 0.16, 0.44, 0.04), "plastic", main, 0, 0.12, 0.06).add(bevel(0.196, 0.05, 0.3, 0.012), "plastic", deep, 0, 0.1, 0.08).add(bevel(0.07, 0.12, 0.3, 0.03), "rubber", BLACK, 0, 0.05, -0.28, 0.12); for (const s of [-1, 1]) barrel(0.14, 0.26, 0.84, 0.046, s * 0.058);
+      p.add(bevel(0.13, 0.08, 0.27, 0.03), "rubber", BLACK, 0, 0.055, 0.5); for (let i = 0; i < 5; i++) p.add(bevel(0.137, 0.05, 0.016, 0.005), "rubber", "#343a55", 0, 0.05, 0.41 + i * 0.045); p.add(bevel(0.24, 0.03, 0.05, 0.01), "metal", STEEL, 0, 0.14, 0.7);
+      hopper.set(-0.17, 0.29, 0.04); round = 0.11; neck(hopper, 0.18); sight = 0.29; sights(sight, -0.06, 0.78, 0.19); front.set(0, 0.0, 0.5); bolts([[0.095, 0.16, 0.2], [0.095, 0.16, -0.08]]); tip.set(0, 0.14, 0.88); break;
+    }
+    case "launcher": {
+      grip(); p.add(puck(0.115, 0.86, 0.02, 26), "plastic", main, 0, 0.17, 0.2, FLAT).add(puck(0.145, 0.12, 0.03, 26), "gloss", main, 0, 0.17, 0.66, FLAT).add(puck(0.1, 0.02, 0.004, 22), "rubber", "#0c0e18", 0, 0.17, 0.725, FLAT).add(puck(0.135, 0.1, 0.03, 26), "metal", STEEL, 0, 0.17, -0.22, FLAT); for (const z of [0.42, 0.1]) p.add(puck(0.122, 0.04, 0.01, 26), "metal", dark, 0, 0.17, z, FLAT); p.add(bevel(0.06, 0.05, 0.4, 0.015), "rubber", BLACK, 0, 0.3, 0.16).add(puck(0.04, 0.2, 0.02, 14), "rubber", BLACK, 0, -0.03, 0.4);
+      p.add(puck(0.13, 0.14, 0.03, 24), "plastic", dark, 0, 0.0, 0.2, FLAT); for (let i = 0; i < 5; i++) { const a = i * 1.2566 - 0.94; p.add(BALL, "paint", paint, Math.cos(a) * 0.075, Math.sin(a) * 0.075, 0.27, 0, 0, 0, 0.036, 0.036, 0.03); }
+      hopper.set(-0.17, 0.33, -0.02); round = 0.1; neck(hopper, 0.24); sight = 0.44; sights(sight, 0, 0.42, 0.32); front.set(0, -0.02, 0.4); tip.set(0, 0.17, 0.75); break;
+    }
+    default: {
+      grip(); tank(-0.04, -0.27, 0.075, 0.36, 0.08); p.add(bevel(0.12, 0.16, 0.6, 0.045), "plastic", main, 0, 0.13, 0.14).add(bevel(0.128, 0.055, 0.36, 0.014), "plastic", deep, 0, 0.115, 0.12).add(bevel(0.05, 0.04, 0.5, 0.012), "metal", dark, 0, 0.215, 0.15).add(bevel(0.1, 0.1, 0.05, 0.02), "metal", dark, 0, 0.13, -0.175);
+      for (let i = 0; i < 4; i++) for (const s of [-1, 1]) p.add(bevel(0.012, 0.055, 0.02, 0.004), "rubber", BLACK, s * 0.064, 0.15, 0.27 + i * 0.038, 0.35); p.add(bevel(0.1, 0.045, 0.24, 0.015), "metal", dark, 0, 0.045, 0.3);
+      barrel(0.14, 0.42, 0.9, 0.034); p.add(puck(0.036, 0.2, 0.018, 14), "rubber", BLACK, 0, -0.055, 0.4, 0.12).tube([[0.0, -0.06, -0.1], [0.05, -0.1, 0.06], [0.05, -0.03, 0.22], [0.0, 0.03, 0.28]], 0.012, "metal", STEEL);
+      neck(hopper, 0.2); sights(sight, -0.08, 0.4, 0.23); bolts([[0.062, 0.18, 0.02], [0.062, 0.08, -0.1], [0.062, 0.18, 0.4]]); tip.set(0, 0.14, 0.93);
+    }
+  }
+  // The hopper: a bowl with a lid. Whoever holds it sees the balls inside.
+  p.add(BALL, "gloss", `#${new THREE.Color(paint).lerp(new THREE.Color("#20243a"), 0.62).getHexString()}`, hopper.x, hopper.y - round * 0.12, hopper.z, 0, 0, 0, round * 0.98, round * 0.72, round * 1.32).add(RING(round, round * 0.09), "plastic", dark, hopper.x, hopper.y + round * 0.02, hopper.z, FLAT, 0, 0, 1, 1.33, 1);
+  return { geometry: p.geometry(), tip, hopper, round, sight, front, spin };
+}
+
+/** A gloved hand around a pole that stands up at the middle, with the arm behind it. `side` is 1 for right. */
+export function buildHand(side: number, glove: string, suit: string, arm: [number, number, number]): THREE.BufferGeometry {
+  const p = new Parts(), pad = `#${new THREE.Color(glove).offsetHSL(0, 0, -0.1).getHexString()}`, dark = "#262b42", t = 0.027;
+  for (let i = 0; i < 4; i++) { const y = 0.07 - i * 0.05, r = 0.066 - (i === 3 ? 0.006 : 0); p.add(RING(r, t - (i === 3 ? 0.004 : 0), 3.7), "cloth", dark, 0, y, 0.004, FLAT, 0, side > 0 ? -1.1 : 0.54).add(BALL, "cloth", dark, side * -0.045, y, 0.045 - (i % 2) * 0.006, 0, 0, 0, t, t, t).add(bevel(0.036, 0.034, 0.05, 0.012), "plastic", glove, side * 0.078, y + 0.002, 0.038, 0, side * 0.5); }
+  p.add(BALL, "cloth", dark, side * 0.05, -0.005, -0.045, 0, 0, 0, 0.058, 0.108, 0.07).add(bevel(0.03, 0.15, 0.1, 0.014), "plastic", glove, side * 0.092, 0.0, -0.035, 0, side * 0.25).add(bevel(0.034, 0.05, 0.05, 0.012), "plastic", pad, side * 0.096, 0.01, -0.035, 0, side * 0.25);
+  p.add(new THREE.CapsuleGeometry(0.029, 0.075, 6, 12), "cloth", dark, side * -0.055, 0.075, -0.012, 1.15, 0, side * 0.25).add(BALL, "plastic", glove, side * -0.066, 0.088, 0.03, 0, 0, 0, 0.026, 0.02, 0.032);
+  // The arm goes from the wrist towards `arm`.
+  const from = new THREE.Vector3(side * 0.045, -0.03, -0.09), to = new THREE.Vector3(...arm), way = to.clone().sub(from), l = way.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()), e = new THREE.Euler().setFromQuaternion(q), at = (k: number) => from.clone().addScaledVector(way, k);
+  const ring = (k: number, r: number, h: number, feel_: Feel, c: string, r2 = r) => { const o = at(k); p.add(puck(r, h, Math.min(0.02, h * 0.3), 18, r2), feel_, c, o.x, o.y, o.z, e.x, e.y, e.z); };
+  ring(0.06, 0.056, 0.1, "cloth", dark); ring(0.17, 0.078, 0.075, "plastic", glove, 0.07); ring(0.6, 0.125, l * 0.8, "cloth", suit, 0.074); ring(0.27, 0.088, 0.022, "cloth", "#ffffff", 0.086); ring(0.42, 0.108, 0.03, "cloth", pad);
+  for (let i = 0; i < 3; i++) { const o = at(0.34 + i * 0.14); p.add(new THREE.TorusGeometry(0.094 + i * 0.013, 0.012, 6, 18), "cloth", suit, o.x, o.y, o.z, e.x + FLAT, e.y, e.z); }
+  return p.geometry();
+}
+/** The tube of paint that goes into the hopper. */
+export function buildPod(paint: string): THREE.BufferGeometry {
+  const p = new Parts(); p.add(puck(0.05, 0.26, 0.02, 18), "gloss", paint, 0, 0, 0).add(puck(0.054, 0.03, 0.008, 18), "plastic", DARK, 0, -0.115, 0).add(puck(0.054, 0.024, 0.008, 18), "plastic", "#ffffff", 0, 0.12, 0).add(bevel(0.03, 0.02, 0.05, 0.006), "plastic", DARK, 0.05, 0.13, 0);
+  return p.geometry();
+}
+export const shapesOf = { ball: BALL, half: HALF };
