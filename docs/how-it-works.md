@@ -25,7 +25,7 @@
 | `core/server/across.ts`, `core/client/list.ts` | Achievements across all games, and the list in the menu |
 | `core/arena/` | Simulated matches and the balance report. `plain.ts` makes them faster, see [Testing the balance](balance.md) |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
-| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the title and main menu (`title.ts`), the lobby and pause menu (`menu.ts`), and the planet that both take place on (`party-planet.ts`) |
+| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the title and main menu (`title.ts`), what the back button of a phone closes there (`back.ts`), the lobby and pause menu (`menu.ts`), and the planet that both take place on (`party-planet.ts`) |
 | `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
 | `core/client/studio.ts` and what it uses | Light, sky, film, nature, surfaces and effects for every game: [the graphics kit](graphics.md) |
 
@@ -66,7 +66,7 @@ A game can have more rooms that are always open, with their own rules and settin
 
 ## The main menu
 
-`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **One game** has every other game by itself, and **My look** is the dressing room. **Leaderboards** and **Achievements** show all games together here. The same buttons in the lobby and the Players page of the pause menu show just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **My ship** walks you straight into your own ship, without a lobby, because it is a place to live and not a game. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **One game** has every other game by itself, and **My look** is the dressing room. **Leaderboards** and **Achievements** show all games together here. The same buttons in the lobby and the Players page of the pause menu show just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
 
 The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
 
@@ -92,7 +92,7 @@ When somebody wins a match, the game reports who took part, their place, score, 
 
 `games/<id>/achievements.ts` says what people can earn in that game: from something that happens (`on`), from the result of a match (`result`), or by doing it many times in all matches together (`goal`). The rules know nothing about it. The room looks at everything they `emit`, and at what they `note`: things that happened but that nobody may see, or that the screen does not need.
 
-- **Everybody sees it after the round.** Whoever earned something new gets a small popup at once, only on their own screen, and it is stored at that moment. Everything else is stored when the round is over.
+- **Everybody sees it after the round.** Whoever earned something new gets a small popup at once, only on their own screen, and it is stored at that moment. Everything else is stored when the round is over. Then a card in the corner next to the menu button shows who earned what, for a few seconds. It never covers a winner or a name, and the ending starts below it.
 - **Stopped rounds and Practice:** what you have to do many times (`goal`) is also saved every 5 seconds and when a round is stopped, so it always counts. Of the rest, only what you got a popup for stays yours.
 - **Secrets:** an achievement that would tell somebody what they can't know yet has `late: true`. A game where nothing may show during a round has `quiet: true` in `game.ts`. There, everything waits until the round is over or stopped, also for somebody who leaves.
 - **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.

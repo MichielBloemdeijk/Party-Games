@@ -30,6 +30,7 @@ let mark: THREE.SpriteMaterial | null = null;
 export class BehindStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#b9ccff", power: 4.6, from: [0.34, 0.86, -1], sky: "#8f8ae0", ground: "#6a4a62", fill: 1.35, edge: "#a9d4ff", edgePower: 2.4, haze: undefined, stars: 0, moon: 0, low: "#0c0a18", horizon: "#141028", mid: "#120e24", top: "#0a0818" }, grade: { tilt: 0.35, vignette: 0.42, bloom: 0.75 } }];
+  override readonly together = false;
   private place!: Museum; private dark!: Dark; private lamps!: Lamps; private moon!: ReturnType<typeof moonbeams>; private own!: THREE.PointLight; private warm!: THREE.PointLight; private cord!: THREE.Object3D; private slack = 0; private seen: Shot | null = null; private bolt = 0; private blink = 0; private frame = new Framing();
   private pulse!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private beat = 0; private giggled = false;
   private flames!: THREE.InstancedMesh; private pupils!: THREE.InstancedMesh; private coins!: THREE.InstancedMesh; private gems!: THREE.InstancedMesh; private bags!: THREE.InstancedMesh;
@@ -301,7 +302,7 @@ export class BehindStage extends Stage {
     for (const e of document.querySelectorAll<HTMLElement>("#touch .act.one, .gh-act:first-child .round")) e.style.rotate = "";
   }
   override buttons(): [string, string] { return ["Look back", "Shout"]; }
-  override how(): [string, string] { return ["Look back when the lamp turns blue", "Shout. It may be a lie"]; }
+  override how(): [string, string] { return ["Look back when your lamp turns blue", "Shout to warn somebody. Or lie"]; }
   override ready(p: Player, b: 0 | 1): number { const B = this.k.content().behind.main; return b ? 1 - p.barrierCd / B.shoutPause : 1 - p.dashCd / B.pause; }
   override score(p: Player): string { return `${Math.round(p.score)}`; }
   override status(p?: Player): string {

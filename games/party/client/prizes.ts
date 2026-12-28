@@ -43,10 +43,10 @@ export class Prizes {
     let n = this.beat; while (n + 1 < this.beats.length && this.t >= this.beats[n + 1].at) n++;
     if (n !== this.beat) { this.beat = n; this.turn(this.beats[n], all, me); }
     const b = this.beats[this.beat], W = innerWidth, H = innerHeight, up = W < H, s = this.shot, T = this.triumph!, first = all[0];
-    const place = b?.place ?? 3, list = place === 0, high = H * (list ? up ? 0.36 : 0.46 : place > 1 ? 0.44 : 0.42);
+    const place = b?.place ?? 3, list = place === 0, high = H * (list ? up ? 0.36 : 0.425 : place > 1 ? 0.44 : H < 520 ? 0.36 : 0.42);
     s.only = b?.lit ? Math.max(1, place) : 9; s.cup = place < 2; s.left = 0; s.right = list && !up ? W * 0.52 : W; s.hang = list && up;
-    // The cup is above the winner, so they start lower.
-    s.top = H * (list ? up ? 0.13 : 0.19 : place > 1 ? 0.11 : up ? 0.19 : 0.155); s.feet = s.top + high;
+    // The cup is above the winner, so they start lower. Next to the list their name is below them, and the number on the step stays free.
+    s.top = H * (list ? up ? 0.13 : 0.155 : place > 1 ? 0.11 : up ? 0.19 : 0.155); s.feet = s.top + high;
     // Nobody is on the stand while the drum rolls.
     T.draw(b?.lit && place < 2 ? [first] : [], b?.lit ? all.slice(1, 3).filter((p) => place < 2 || p.place === place) : [], first.color, s, dt);
     if (b?.lit && place < 2 && this.t > this.next && this.t < this.beats.at(-1)!.at + 7) {

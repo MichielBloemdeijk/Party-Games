@@ -88,18 +88,33 @@ export class GameHud {
     while (this.feed.childElementCount > 3) this.feed.firstElementChild!.remove();
     setTimeout(() => e.classList.add("off"), 2600); setTimeout(() => e.remove(), 2900);
   }
+  /** Was there a drawing in the previous frame? */
+  private told = false;
+  /** How much of the bottom right corner your buttons take, in pixels. Nothing else goes there. */
+  private readonly keys = { w: 0, h: 0 };
+  private corner(f: Frame, u: number, on: boolean): void {
+    let n = 0; if (on) for (const a of f.actions) if (a.label) n++;
+    this.keys.w = !n ? 0 : f.touch ? (n > 1 ? 210 : 134) : (n * 122 + 18) * u; this.keys.h = !n ? 0 : f.touch ? (n > 1 ? 190 : 146) : 118 * u;
+  }
   /** A number or word that hits the screen, in the largest gap between the people. `star` is somebody it may not cover at all. */
   private hit(text: string, how: string, f: Frame, star = f.me): void {
-    const W = innerWidth, H = innerHeight, u = unit(), wide = (text.length > 3 ? 330 : text.length > 1 ? 190 : 120) * u, high = 105 * u, tall = W < H, box = this.safe;
+    this.gap(text, f, star);
+    this.count.replaceChildren(el("i", { className: how }), el("b", { className: how }, text));
+  }
+  private gap(text: string, f: Frame, star: string): void {
+    const W = innerWidth, H = innerHeight, u = unit(), tall = W < H, small = tall || H < 520, wide = (text.length > 3 ? 330 : text.length > 1 ? (small ? 190 : 310) : 120) * u, high = (small ? 105 : 150) * u, box = this.safe, live = this.phase === "playing", keys = this.keys; this.corner(f, u, live || f.touch);
+    // What a game explains right now stays readable.
+    const read = [...document.querySelectorAll("#gh .gh-calls > :not(.off), #gh .gh-told, #gh .pub-board:not([hidden])")].map((e) => e.getBoundingClientRect());
     let x = 0, y = 0, most = -Infinity;
     if (this.phase === "countdown" && !this.card.folded) { const o = this.card.free(W, H); x = (o.x + o.w / 2 - 0.5) * W; y = tall ? (o.y - 0.5) * H - 20 * u : -0.14 * H; }
     else for (const cx of tall ? [0.5] : [0.5, 0.3, 0.7]) for (let cy = Math.max(0.16, box.y + (tall ? 0.13 : 0.06)); cy < 0.82; cy += 0.05) {
       let free = 2.6;
       for (const [id, h] of f.heads) { const d = Math.hypot((h.x - cx * W) / (wide * 0.62 + 34 * u), (h.y + 34 * u - cy * H) / (high * 0.6 + 46 * u)); free = Math.min(free, id === star ? d * 0.6 : d); }
-      const score = free - Math.abs(cy - 0.4) * 0.8 - Math.abs(cx - 0.5) * 1.2; if (score > most) { most = score; x = (cx - 0.5) * W; y = (cy - 0.5) * H; }
+      // Your buttons, and the clock with the line below it, are what you read next.
+      const over = (cx * W + wide / 2 > W - keys.w && cy * H + high / 2 > H - keys.h) || (live && !tall && cy * H - high / 2 < 128 * u) || read.some((r) => Math.abs(r.x + r.width / 2 - cx * W) < (r.width + wide) / 2 && Math.abs(r.y + r.height / 2 - cy * H) < (r.height + high) / 2);
+      const score = free - Math.abs(cy - 0.4) * 0.8 - Math.abs(cx - 0.5) * 1.2 - (over ? 3 : 0); if (score > most) { most = score; x = (cx - 0.5) * W; y = (cy - 0.5) * H; }
     }
     this.count.style.translate = `${x.toFixed(0)}px ${y.toFixed(0)}px`;
-    this.count.replaceChildren(el("i", { className: how }), el("b", { className: how }, text));
   }
 
   // ---------------------------------------------------------------- every frame
@@ -155,6 +170,8 @@ export class GameHud {
     this.card.update(f, this.stake);
     const n = Math.ceil(f.timer);
     if (n <= 3 && n >= 1 && n < this.counted) { this.counted = n; this.hit(String(n), `n${n}`, f); sounds.count(n); }
+    // A drawing that comes up just after the number pushes it aside.
+    const told = !!this.root.querySelector(".gh-told"); if (told !== this.told) { this.told = told; if (told && this.counted <= 3) this.gap(String(this.counted), f, f.me); }
   }
 
   // ---------------------------------------------------------------- while it is going on
@@ -260,10 +277,12 @@ export class GameHud {
     if (!off) { if (t.far && !t.far.hidden) t.far.hidden = true; return; }
     if (!t.far) { t.far = head(p); t.far.classList.add("gh-far"); this.tagsIn.append(t.far); }
     const x = clamp(at.x, m, W - m); let y = clamp(at.y, top, low);
+    // Above your buttons, and a pile grows away from them.
+    const keys = this.keys, above = x > W - keys.w - m && y > H - keys.h - m, first = above ? (y = H - keys.h - m) : clamp(at.y, top, low), way = above ? -36 * u : 36 * u;
     // Next to each other, and not on top of each other.
-    for (let i = 0; i < this.edges.length; i += 2) if (Math.abs(this.edges[i] - x) < 30 * u && Math.abs(this.edges[i + 1] - y) < 34 * u) { y = this.edges[i + 1] + 36 * u; }
+    for (let i = 0; i < this.edges.length; i += 2) if (Math.abs(this.edges[i] - x) < 30 * u && Math.abs(this.edges[i + 1] - y) < 34 * u) { y = this.edges[i + 1] + way; }
     // No more than three in a pile: a whole crowd at the edge would hide whoever stands there.
-    const pile = y > clamp(at.y, top, low) + 80 * u; if (!pile) this.edges.push(x, y);
+    const pile = Math.abs(y - first) > 80 * u; if (!pile) this.edges.push(x, y);
     t.far.hidden = pile || y > low + 40 * u; t.far.style.translate = `${(x - 12.5 * u).toFixed(1)}px ${(y - 12.5 * u).toFixed(1)}px`; t.far.style.setProperty("--way", `${Math.atan2(at.y - y, at.x - x).toFixed(2)}rad`);
   }
   private readonly taken: number[] = [];
@@ -271,7 +290,7 @@ export class GameHud {
   private names(f: Frame, live: boolean, dt: number, u: number, W: number, H: number): void {
     if (this.tags.size > f.people.length) for (const [id, t] of this.tags) if (!f.people.some((p) => p.id === id)) { t.root.remove(); t.far?.remove(); this.tags.delete(id); }
     const visible = this.visible, box = this.safe, early = !live || this.t < 4;
-    visible.length = this.edges.length = 0;
+    visible.length = this.edges.length = 0; this.corner(f, u, live);
     // You first, then whoever is in front.
     for (let pass = 0; pass < 2; pass++) for (const p of f.people) {
       const mine = p.id === f.me;
@@ -317,8 +336,10 @@ export class GameHud {
         if (free) break;
       }
       if (free) taken.push(at.x, at.y - up * h, t.w); else up = 0;
-      t.up += (up * h - t.up) * k; t.seen += ((free || badge || mine ? 1 : 0) - t.seen) * k;
-      const x = clamp(at.x, t.w / 2 + 2 + (mine && this.open && f.phase === "countdown" ? this.open.x * W : 0), W - t.w / 2 - 2), y = mine ? clamp(at.y, 34 * u + (this.open && f.phase === "countdown" ? this.open.y * H : 0), H - 8 * u) : at.y - t.up;
+      // Behind the card of the start your arrow would point at nothing.
+      const under = mine && !!this.open && (at.x < this.open.x * W || at.y < this.open.y * H);
+      t.up += (up * h - t.up) * k; t.seen = under ? 0 : t.seen + ((free || badge || mine ? 1 : 0) - t.seen) * k;
+      const x = clamp(at.x, t.w / 2 + 2, W - t.w / 2 - 2), y = mine ? clamp(at.y, 34 * u, H - 8 * u) : at.y - t.up;
       t.root.style.transform = `translate(${x.toFixed(1)}px, ${(y - 3 * u).toFixed(1)}px) translate(-50%, -100%)`;
       const seen = t.seen.toFixed(2); if (t.root.style.opacity !== seen) t.root.style.opacity = seen;
     }

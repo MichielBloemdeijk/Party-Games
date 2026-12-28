@@ -18,6 +18,8 @@ export interface Stagehand {
   /** Rings, aim lines and places where something lands. Set them every frame. */
   marks: Marks;
   me: string; mobile: boolean;
+  /** Is this the practice round, before the real countdown? */
+  practice(): boolean;
   state(): PartyState; content(): Content; mode(): Entry<"modes">;
   actor(id: string): Actor | undefined;
   color(id: string): string;
@@ -37,6 +39,8 @@ export abstract class Stage {
   readonly fixed: boolean = false;
   /** True when it can draw a smaller arena than it was made for by itself, while the round is on. */
   readonly closes: boolean = false;
+  /** True when everybody plays in one place, so that a ghost can see all of them at once. */
+  readonly together: boolean = true;
   madeFor = 0;
   /** False when it is part of the game that you can not see where people are, or whose they are: then nobody shows through walls or has a ring below them. */
   readonly outlines: boolean = true;

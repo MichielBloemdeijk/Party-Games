@@ -1,0 +1,13 @@
+/* Achievements: a small one at once for whoever earned it, and a card at the end for everybody. earned.ts */
+#earned, #popup { position: fixed; z-index: 3; pointer-events: none; color: var(--ink, #0b1030); font: 900 15px/1.15 var(--title); border: 3px solid var(--ink, #0b1030); border-radius: 9px; transform: skewX(-6deg); }
+#earned[hidden], #popup[hidden] { display: none; }
+/* Next to the menu button. */
+#earned { left: calc(max(12px, env(safe-area-inset-left)) + 58px); top: max(10px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 9px; box-sizing: border-box; max-width: min(400px, 100vw - 82px); padding: 4px 14px 5px 5px; background: #fff; box-shadow: inset 0 -4px 0 #0b103022; animation: earned .35s ease-out; }
+#earned .badge { flex: none; display: grid; place-items: center; width: 32px; height: 32px; background: #ffc94d; border: 3px solid var(--ink, #0b1030); border-radius: 8px; } #earned .badge svg { width: 21px; height: 21px; fill: currentColor; }
+#earned > div { min-width: 0; } #earned p { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; margin: 0; } #earned p + p { margin-top: 3px; }
+#earned em { font-style: normal; } #earned em::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 4px; background: var(--c, transparent); border: 2px solid var(--ink, #0b1030); border-radius: 50%; } #earned em:not([style])::before { display: none; }
+#earned b { font-weight: 900; } #earned small { font: 700 12px/1.2 system-ui, "Segoe UI", sans-serif; opacity: .75; } #earned p small { flex-basis: 100%; }
+#popup { width: max-content; max-width: 240px; padding: 6px 13px 7px; text-align: center; background: #ffc94d; box-shadow: inset 0 -4px 0 #0b103033; animation: earned .25s ease-out; } #popup b { font-weight: 900; } #popup b::before { content: "★ "; }
+@keyframes earned { from { opacity: 0; translate: 0 -14px; } }
+/* Beside it stands who came where. */
+@media (min-aspect-ratio: 1/1) and (max-height: 520px) { #earned { max-width: calc(47vw - 90px); } }
