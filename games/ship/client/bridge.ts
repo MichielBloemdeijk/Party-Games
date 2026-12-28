@@ -317,7 +317,7 @@ function paint(g: CanvasRenderingContext2D, n: number): void {
   g.fillStyle = m.busy ? "#ffc94d" : "#22305c"; g.beginPath(); g.roundRect(left, y, 370, HI - 58 - y, 14); g.fill();
   g.fillStyle = m.busy ? "#241603" : "#dfe8ff"; g.font = `800 ${m.busy ? 38 : 30}px ${FONT}`; const room = HI - 58 - y; if (m.busy) { g.fillText("YOUR TURN", left + 18, y + Math.min(44, room * 0.5), 336); g.font = `700 25px ${FONT}`; g.fillText(m.line, left + 18, y + Math.min(76, room * 0.86), 336); } else g.fillText(m.line, left + 18, y + room * 0.6, 336);
   if (me) { g.fillStyle = me.color; g.fillRect(left - 34, 60, 8, HI - 120); }
-  if (eve.of) stars(g, 26, 24, 34);
+  if (eve.of) stars(g, 46, 44, 38);
 }
 /** While there is a party: rays that turn, a big word, and what to do. */
 function feast(g: CanvasRenderingContext2D, n: number): void {

@@ -25,11 +25,15 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 
 **Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.
 
-The first three cards on the screen show what there is to do: walk, stick something, and fly. Each one goes away once you did it.
+The big yellow button is for whatever you look at. While you decorate, a tray with words under its buttons stays at the bottom, and **More** has the rest.
+
+One small card at a time shows what there is to do: walk, stick something, and fly. Each one gets a stamp and goes away once you did it.
 
 **Small things happen aboard** about once a minute, for everybody who is there. A parcel knocks at the door. A sheep gets loose, and has to be caught. Tea is ready, and pours once everybody is at the table. A camera counts down, takes a real picture of whoever stands in front of it, and hangs their photos on the wall. A yellow sign says where to go. Whoever joins in gets a sticker that is not in their book yet, and nobody loses anything by letting one go by. "Moments" under World in the console says how often, and 0 is never.
 
-**The bridge** is the heart of the ship, and every ship has one. Older ships get theirs by themselves, on the best free square. A round table shows the war in light: planets in the colour of who has them, lanes, fleets and where they go. The big screen above the window says which chapter it is and who has what. Use the table to open the star map. Sit in the captain's chair to take the helm. When it is your turn, the lamps turn gold, a chime sounds, and a button brings you to the bridge from any room. Without a war you see a quiet galaxy. Look in the mirror to change your character, also in the middle of a war. Cups, planets and laws from wars fill the cabinet by themselves. The bridge can move in the floor plan, but it can't go away, and it keeps one side free for its window.
+**Five stars make a party.** Everything that somebody catches is a star for everybody, on any ship. The big screen on the bridge counts them. With five, the lamps go down, balls of mirrors come out of the ceiling and music starts. A camera takes a photo of everybody, and at the end there is a new room that all may use from then on, or a sticker when all rooms are found. Then it starts again. The stars are still there the next evening. "Party" under World says how many it takes, and 0 is never.
+
+**The bridge** is the heart of the ship, and every ship has one. Older ships get theirs by themselves, on the best free square. A round table shows the war in light: planets in the colour of who has them, lanes, fleets and where they go. The big screen above the window says which chapter it is and who has what. Use the table to open the star map. Sit in the captain's chair to take the helm. When it is your turn, the lamps turn gold, a chime sounds, and a button brings you to the bridge from any room. Without a war you see a quiet galaxy. Look in the mirror to change your character, also in the middle of a war. Cups, planets and laws from wars fill the cabinet by themselves. What you do not have yet stands there as a dark shape, with a card that says how to get it. The bridge can move in the floor plan, but it can't go away, and it keeps one side free for its window.
 
 **The round menu.** Tap the bubble with your face, and everything you can make opens around it. A ring turns through its pages, and the beads on the edge are the sets. While you decorate you see yourself from behind, with the sticker or the thing above your head. You can pull a thing straight out of the ring to where it goes.
 
@@ -37,7 +41,7 @@ The first three cards on the screen show what there is to do: walk, stick someth
 
 **Pieces.** For everything after that you build by hand: 36 shapes, from blocks and arches to noses, waving hands and chicken legs, furniture, lamps, engines and eyes, inside and outside, on the floor, walls, ceiling, hull and on each other. They stick to what they touch, at any angle and between 30 and 250 percent, in 13 colours and six materials. What loses its hold falls off. Snapping is a switch. You can keep four designs.
 
-**Decorating.** Fairy lights, bunting, posters, rugs, plants, plush toys, lamps and a neon sign with your own short text. They look for the wall, the floor or the ceiling themselves, and land with a bounce. "This room" has six looks as pictures: as it comes, retro diner, submarine, castle, disco and jungle. One tap changes the walls, the floor, the ceiling, the posts and the beams. It also paints and covers single things.
+**Decorating.** Fairy lights, bunting, posters, rugs, plants, plush toys, lamps and a neon sign with your own short text. They look for the wall, the floor or the ceiling themselves, and land with a bounce. "This room" has six looks as pictures: as it comes, retro diner, submarine, castle, disco and jungle. One tap changes the walls, the floor, the ceiling, the posts and the beams, and the new look rolls over the room from the middle. It also paints and covers single things.
 
 **Visiting.** "Visit" shows the ships of everybody as little models next to each other, with who is aboard. Tap one to go there.
 
@@ -45,7 +49,7 @@ The first three cards on the screen show what there is to do: walk, stick someth
 
 **The giant glove** shoots out on a spring and takes a loose thing or a person. Use it again to throw them. Whoever is thrown bounces off the walls, stands up on a place they can walk away from, and is safe from gloves for eight seconds. Jumping three times gets you out of one, and nobody is held longer than four seconds. You can't be grabbed while you fly or build, or with "Leave me and my ship alone" in the menu, which also keeps your own glove off people.
 
-**Flying.** Sit down on a seat, and steer yourself or pick a place. You see your ship from behind: a big toy rocket with your name on it, which carries all your rooms, and fire from every engine. The engines and the balance of the ship decide how it flies. There are eleven small places to land on and walk around, and each has something to find. A ship parks by itself, and "Back aboard" brings you home.
+**Flying.** Sit down on a seat, and steer yourself or pick a place. You see your ship from behind: a big toy rocket with your name on it, which carries all your rooms, and fire from every engine. The engines and the balance of the ship decide how it flies. There are eleven small places to land on and walk around, and each has something to find. A ship parks by itself next to those that are there already, and "Back aboard" brings you home. "Where to?" shows all places as pictures.
 
 **The newest places.** Lost property shows the rooms that were knocked off ships, and sends a stolen one home after three stamps on a form. The museum has a statue for everybody who wrote a law, and you can put a hat on it. The moving van never stops, and you can ride along on it. The toll gate wants to be paid, and has nothing but space next to it. The car wash covers your whole ship in foam, and leaves an advert. At the campfire you roast marshmallows, and the stories are about whoever sits there.
 
@@ -71,13 +75,13 @@ The host picks them under Mode in the menu. Everybody flies the ship they built,
 
 **Steering.** Put a thumb anywhere and pull it to where you want to go. A tap, or the big button, uses what you have. With a mouse you fly to the pointer, and a click is the button. WASD and Space work too.
 
-**Toilet Race.** Fly along the arrows to the giant toilet, in about two minutes. Rings give a boost. Boxes have soda, toilet paper for somebody's screen, a rubber duck that stops one bad thing, an air horn, a sheep, a plunger on a rope, a swap, and a flush for everybody ahead of you. What you don't use goes off by itself. There are two shortcuts per course: a narrow one between rocks, and a sewer with a lid that opens and closes. Whoever is behind flies faster and finds better things, so a silly ship can win.
+**Toilet Race.** Fly along the arrows to the giant toilet, in about two minutes. Rings give a boost. Boxes have soda, toilet paper for somebody's screen, a rubber duck that stops one bad thing, an air horn, a sheep, a plunger on a rope, a swap, and a flush for everybody ahead of you. What you don't use goes off by itself. Next to the road you are slow. An arrow points back, and after four seconds the giant glove puts you on it again. There are two shortcuts per course: a narrow one between rocks, and a sewer with a lid that opens and closes. Whoever is behind flies faster and finds better things, so a silly ship can win.
 
 **Scrapyard.** Ram the others. Hard hits break off the room they hit, and the last one with more than a seat wins. A tap is a run-up. Whoever has only the seat left is a pest: touch a piece of scrap to hook it, and tap to throw it. The yard gets smaller, and in the end everything rusts, so it is over in two and a half minutes.
 
 **What your ship is good for.** It has one talent, which the game tells you at the start. A Rocket has longer boosts, a Bully hits harder, a Brick is hard to push, a Hoarder gets more out of everything, and a Darling gets hurt less.
 
-After a game everybody can tap Again: it starts when the host did, or more than half of the people. "Back to the ships" is for the host. The war can play both as a [big game](../../docs/how-it-works.md).
+At the end the best three stand on a stage. Everybody can tap Again: it starts when the host did, or more than half of the people. "Back to the ships" is for the host. The war can play both as a [big game](../../docs/how-it-works.md).
 
 ## Where things are
 
@@ -93,6 +97,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `pose.ts` | How a piece in your hand stands on a surface |
 | `deck.ts`, `move.ts` | Where you can walk in a ship, and how you move there and on a small planet. The client predicts with the same code |
 | `moments.ts` | The parcel, the sheep, the tea and the photo: when they come, how the sheep runs, and who gets what. `client/moments.ts` draws them, with the sign that points at them and the photo that slides in |
+| `evening.ts` | The stars, the party and the present. `client/evening.ts` has the balls of mirrors, the music and the row of stars |
 | `glove.ts` | The giant glove: what it takes, and where people end up. `Crane` in it lifts a whole room. `client/glove.ts` draws the small one, `client/crane.ts` the one for rooms, and `client/lift.ts` decides who sees that one from where |
 | `thief.ts` | Stealing rooms: what comes loose, who gets it, and how it gets home. A stolen room is only lent: the original is kept in its own file, so it can't get lost or doubled |
 | `flight.ts` | How a ship flies and lands. By itself it goes around ships that stand there already, until there is room |
@@ -107,7 +112,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `derby.ts`, `derbySpec.ts`, `derbySchema.ts` | What the race and the scrapyard share: whose ship flies, steering, bumping, places and rematches. Their settings and their state |
 | `race.ts`, `course.ts`, `scrap.ts` | The rules of each, and the six courses |
 | `derbyBots.ts`, `arena.ts` | Bots for both, and which ships to compare in `npm run arena ship built-in 600 mode=race` (or `scrap`) |
-| `client/derby.ts`, `client/race.ts`, `client/scrap.ts` | How they look, steer and sound |
+| `client/derby.ts`, `client/race.ts`, `client/scrap.ts` | How they look, steer and sound. `client/track.ts` makes the road, the planets and the bumpers, and `client/stage.ts` the stage at the end |
 | `saves.ts` | Ships, stickers and finds, in their own folder where the server keeps its files |
 | `client/ship.ts`, `client/hull.ts`, `client/kit.ts`, `client/pieces.ts` | The models of a ship and its pieces |
 | `client/craft.ts` | What everything is made of: felt, card, painted wood, brushed metal and the rest, as one shader with the light of the lamps in it. Use `of(color, kind)` in `hull.ts` to get one |
