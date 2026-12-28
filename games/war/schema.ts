@@ -25,7 +25,7 @@ export const WarRoomState = schema({
   front: t.string().default(""),
   /** A war that somebody ended before it was over, and that the host can bring back: how far it was. */
   old: t.string().default(""),
-  /** Seconds left, or -1 while nobody may know. */
+  /** Seconds left, or -1 when no clock is running. */
   clock: t.int16().default(-1),
 }, "WarRoomState");
 export type WarRoomState = SchemaType<typeof WarRoomState>;
@@ -76,6 +76,8 @@ export type Order =
   | { k: "leader"; leader: Leader } | { k: "plan"; plan: Plan | ""; foe?: number } | { k: "event"; n: number } | { k: "vote"; yes: boolean } | { k: "befriend"; planet: number } | { k: "shuffle" }
   | { k: "goal"; goal: Goal } | { k: "length"; chapters: number } | { k: "twist"; twist: Twist } | { k: "law"; law: Law; title: string } | { k: "go" }
   | { k: "send"; from: number; to: number; share: number } | { k: "make"; planet: number; unit: Unit }
+  /** You opened your menu, or closed it. It stops the war for somebody who is the only person here. */
+  | { k: "hold"; on: boolean }
   | { k: "partner"; id: string } | { k: "revive" }
   /** Where your own small ship is, see helm.ts. Null when you stop flying. */
   | { k: "helm"; at: number[] | null };

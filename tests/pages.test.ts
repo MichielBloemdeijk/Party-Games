@@ -279,8 +279,6 @@ there("a sideways guest can see everyone above the ready and host controls", asy
 
 there.each([[390, 780], [780, 390]])("a finger opens every window of the war on a phone of %i by %i", async (width, height) => {
   const phone = await browser!.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
-  // Somebody who starts on the map, not aboard the ship.
-  await phone.addInitScript((k) => localStorage.setItem(k, "map"), `thumb${width}:war-start`);
   try {
     const { page, errors } = await visit(phone, `/war?as=thumb${width}`);
     const help = page.locator("#help .close"), leader = page.locator(".leader").nth(1);

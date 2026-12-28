@@ -57,6 +57,7 @@ body.in-menu #labels, body.in-menu #panel, body.in-menu #hud { display: none; }
 #top b.long { font-size: 18px; } #top b.count { font-size: 46px; line-height: .95; color: var(--accent); font-variant-numeric: tabular-nums; animation: beat 1s infinite; }
 #top span { font-weight: 600; color: #dbe4ff; }
 #top small { display: block; color: #a9b8e6; font-size: 12px; }
+#top .timer { font-style: normal; font-variant-numeric: tabular-nums; } #top .timer::before { content: "·"; margin: 0 6px; } #top.late .timer { padding: 1px 8px; border-radius: 9px; background: var(--accent); color: #1c1503; font-size: 15px; font-weight: 850; } #top.late .timer::before { content: none; }
 #top .length { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; margin: 1px 0 -6px; padding: 2px 9px; background: none; border: 0; box-shadow: none; color: #a9b8e6; font-size: 12px; } #top .length:hover { color: #fff; }
 @keyframes beat { 0% { transform: scale(1.18); } 40% { transform: scale(1); } }
 

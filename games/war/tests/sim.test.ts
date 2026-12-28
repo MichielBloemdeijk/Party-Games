@@ -177,8 +177,7 @@ test("when one of two people leaves, the other goes on after twenty minutes", ()
   expect(w.run(1500, () => w.sim.stage !== "wait", [])).toBeGreaterThan(1100);
   // From now on she is not stopped again every turn.
   w.run(60, undefined, []);
-  expect(w.sim.stage).not.toBe("wait");
-  expect(w.seen().war.small).toBe(true);
+  expect([w.sim.stage, w.seen().war.small]).toEqual(["choose", true]);
 });
 
 test("somebody new takes the place of a bot, and nobody takes the place of a person", () => {
@@ -202,7 +201,7 @@ test("taking a bot seat during a game gives a place in the next room, not the cu
   w.run(0.3);
   expect(w.seen().here).toContain("cat");
   expect(w.seen().round?.invited).toEqual(["ann", "bob"]);
-  const canVisit = (id: string) => canWaitAboard(w.seen(), id, w.sim.state.clock);
+  const canVisit = (id: string) => canWaitAboard(w.seen(), id);
   expect([canVisit("cat"), canVisit("bob"), canVisit("")]).toEqual([true, false, false]);
   w.run(180, () => w.asked.length === 2 && w.sim.stage === "play", ["ann", "bob", "cat"]);
   w.run(0.3);
@@ -210,21 +209,54 @@ test("taking a bot seat during a game gives a place in the next room, not the cu
   expect(canVisit("cat")).toBe(false);
 });
 
-test("choices stay secret until the bell, and it rings ten seconds after the last one has chosen", () => {
+test("choices stay secret until the bell, and it rings right after the last one has chosen", () => {
   const w = start(["ann", "bob", "cat"]);
   w.sim.startMatch(); w.run(1, undefined, []);
   const go = (id: string) => w.sim.order(id, { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf(id))[0] });
   expect([go("ann"), go("bob")]).toEqual([true, true]);
   w.run(1, undefined, []);
-  expect([w.seen().chosen, w.seen().choices, w.sim.state.clock]).toEqual([["ann", "bob"], {}, -1]);
-  const canVisit = (id: string) => canWaitAboard(w.seen(), id, w.sim.state.clock);
+  // Everybody sees from the start how long a turn takes.
+  expect([w.seen().chosen, w.seen().choices, w.sim.state.clock]).toEqual([["ann", "bob"], {}, w.sim.rules.choose - 1]);
+  const canVisit = (id: string) => canWaitAboard(w.seen(), id);
   expect([canVisit("ann"), canVisit("cat")]).toEqual([true, false]);
-  go("cat"); w.run(1, undefined, []);
-  expect(w.sim.state.clock).toBe(10);
-  expect(canVisit("ann")).toBe(false);
-  expect(w.run(20, () => w.sim.stage === "bell", [])).toBeLessThan(11);
+  go("cat"); w.run(0.2, undefined, []);
+  expect(w.sim.state.clock).toBe(w.sim.rules.ready);
+  // Aboard you hear it coming, and the bell brings you back.
+  expect(canVisit("ann")).toBe(true);
+  expect(w.run(20, () => w.sim.stage === "bell", [])).toBeLessThan(w.sim.rules.ready + 0.2);
   w.run(0.3, undefined, []);
   expect(Object.keys(w.seen().choices).sort()).toEqual(["ann", "bob", "cat"]);
+});
+
+test("whoever plays with bots only has no clock, and an open menu stops the war", () => {
+  const w = start(["ann"], { bots: 4, mode: "evening" });
+  w.sim.startMatch(); w.run(900, undefined, []);
+  expect([w.sim.stage, w.sim.state.clock, w.sim.war!.state.turn]).toEqual(["choose", -1, 1]);
+  w.sim.order("ann", { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf("ann"))[0] }); w.sim.order("ann", { k: "go" }); w.run(0.2, undefined, []);
+  expect(w.sim.state.clock).toBe(w.sim.rules.ready);
+  // With the menu open even these last seconds wait.
+  w.sim.order("ann", { k: "hold", on: true }); w.run(60, undefined, []);
+  expect(w.sim.stage).toBe("choose");
+  w.sim.order("ann", { k: "hold", on: false });
+  // A result stays until you have read it, and so does the end of a chapter.
+  expect(w.run(60, () => w.sim.stage === "result", [])).toBeLessThan(40);
+  w.run(300, undefined, []);
+  expect([w.sim.stage, w.sim.state.clock]).toEqual(["result", -1]);
+  w.sim.order("ann", { k: "go" }); w.run(0.2, undefined, []);
+  expect(w.sim.stage).toBe("choose");
+  // With a second person the clock runs, and nobody can stop it.
+  w.sim.addPlayer("bob", "Bob"); w.sim.enter("bob"); w.sim.order("ann", { k: "hold", on: true }); w.run(10, undefined, []);
+  expect(w.sim.state.clock).toBeLessThan(112);
+});
+
+test("whoever changes their mind in the last seconds gets the rest of the turn back", () => {
+  const w = start(["ann", "bob"], { mode: "evening", bots: 2 });
+  w.sim.startMatch(); w.run(10, undefined, []);
+  for (const id of ["ann", "bob"]) { w.sim.order(id, { k: "choose", planet: w.sim.war!.reach(w.sim.war!.sideOf(id))[0] }); w.sim.order(id, { k: "go" }); }
+  w.run(1, undefined, []);
+  expect(w.sim.state.clock).toBeLessThan(4);
+  w.sim.order("bob", { k: "go" }); w.run(1, undefined, []);
+  expect(w.sim.state.clock).toBeGreaterThan(105);
 });
 
 test("a deal happens completely or not at all", () => {

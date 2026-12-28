@@ -63,6 +63,11 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private paused: Stage = "choose";
   /** Seconds left in this stage. */
   left = 0;
+  /** Everybody has ended their turn, and what was left of it before the last seconds began, in case somebody goes back. */
+  private ended = false;
+  private spare = 0;
+  /** Who has the menu open. */
+  private readonly held = new Set<string>();
   /** Everybody in the war, also who is not here now. */
   people: Record<string, Person> = {};
   /** For the graphs at the end. */
@@ -156,7 +161,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     Object.assign(mine, { name: p.name, color: p.color, skin: p.skin });
     this.changed();
   }
-  override removePlayer(id: string): void { super.removePlayer(id); if (this.war) this.changed(); }
+  override removePlayer(id: string): void { this.held.delete(id); super.removePlayer(id); if (this.war) this.changed(); }
   /** Into the war from the menu. Somebody new takes the place of a bot, if there is one. */
   override enter(id: string): void {
     super.enter(id);
@@ -268,7 +273,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
 
   private snapshot(): Saved {
     // Plain copies, because the war goes on while the file is written.
-    return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, go: [...this.go], pause: this.pause, told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
+    return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.spare || this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, go: [...this.go], pause: this.pause, told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
   }
   /** A battle ends when everybody has gone. A war waits for days. */
   stays(): boolean { return !this.battle; }
@@ -311,7 +316,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     for (const id of from.go ?? []) this.go.add(id);
     // The room of that round is gone, so it is played again.
     if (from.stage === "bell" || from.stage === "play") { this.begin("bell"); return; }
-    this.stage = from.stage; this.left = Math.max(5, from.left);
+    this.stage = from.stage; this.left = Math.max(5, from.left); this.ended = false; this.spare = 0;
     // It is already in the list of results.
     if (from.stage === "over") { this.end(); this.publish(); return; }
     this.think();
@@ -332,19 +337,25 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.presence(dt);
     this.slow -= dt;
     if (this.slow <= 0) { this.slow = 0.25; this.runBots(); }
-    this.left -= dt;
-    this.step(dt);
+    const alone = this.around.length === 1, held = alone && this.held.has(this.around[0]) && this.stage !== "play" && !(this.stage === "bell" && this.trip.asked);
+    if (!held) { if (!this.patient) this.left -= dt; this.step(dt); }
     this.ships.tick(dt);
     this.kept += dt;
     if (this.stage === "finale" && this.kept > 5) this.unkept = true;
-    this.state.clock = this.stage === "wait" || this.stage === "play" || this.stage === "over" || (this.stage === "choose" && this.left > this.rules.bell) ? -1 : this.stage === "finale" ? Math.max(0, Math.ceil(this.front!.state.left)) : Math.max(0, Math.ceil(this.left));
+    this.state.clock = this.stage === "wait" || this.stage === "play" || this.stage === "over" || this.patient ? -1 : this.stage === "finale" ? Math.max(0, Math.ceil(this.front!.state.left)) : Math.max(0, Math.ceil(this.left));
     this.sent -= dt;
     if (this.stale && this.sent <= 0) { this.stale = false; this.sent = 0.1; this.publish(); }
+  }
+  /** Nobody waits for somebody who plays with bots only, so what asks something of them has no clock. */
+  private get patient(): boolean {
+    const [me, more] = this.around, s = this.war!.state;
+    if (!me || more) return false;
+    return this.stage === "choose" ? !this.ended : this.stage === "twist" ? !!s.sides[s.chooser]?.people.includes(me) : this.stage === "result" || this.stage === "chapter";
   }
   private begin(stage: Stage, left = this.length(stage)): void {
     // A quorum break pauses the same turn, including those who already ended it.
     if (stage !== "wait" && this.stage !== "wait") this.go.clear();
-    this.stage = stage; this.left = left;
+    this.stage = stage; this.left = left; this.ended = false; this.spare = 0;
     if (stage === "choose") {
       for (const id of this.go) if (!(id in this.war!.state.choices)) this.go.delete(id);
       this.think(); this.opened = this.seconds;
@@ -365,7 +376,10 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
         // A phone that loses the connection for a moment does not lose its turn.
         const all = this.crowd.filter((id) => this.isHere(id) || (this.gone.get(id) ?? 0) < this.rules.absent).every((id) => id in s.choices && (!s.rules.economy || this.go.has(id))) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
         // Nobody waits for the clock when everybody has ended their turn. Without anything to spend, choosing is all there is.
-        if (all && this.left > this.rules.bell) { this.left = this.rules.bell; this.emit({ k: "stage", stage: "choose" }); }
+        if (all && this.left > this.rules.ready) { this.spare = this.left; this.left = this.rules.ready; this.emit({ k: "stage", stage: "choose" }); }
+        // Somebody changed their mind, and gets the rest of their time back.
+        if (!all && this.spare) { this.left = this.spare; this.spare = 0; }
+        this.ended = all;
         if (this.left <= 0) this.ring();
         break;
       }
@@ -677,6 +691,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       return false;
     }
     if (o.k === "sync") { this.mine(id); return true; }
+    if (o.k === "hold") { if (o.on === true) this.held.add(id); else this.held.delete(id); return true; }
     if (o.k === "helm") return !!this.people[id] && this.helm.set(id, o.at);
     const side = war.sideOf(id), s = war.state, good = (x: unknown): [Kind, number] | null => (Array.isArray(x) && KINDS.includes(x[0]) && Number.isInteger(x[1]) && x[1] > 0 && x[1] <= 99 ? [x[0], x[1]] : null);
     if (side < 0 || !p.inGame || this.stage === "wait") return false;
