@@ -1,3 +1,4 @@
+import { tagged } from "./commands.ts";
 import * as THREE from "three";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
@@ -118,7 +119,13 @@ export class Helm {
     const boost = (on: boolean) => (e: Event) => { e.preventDefault(); this.button = on; this.boostButton.classList.toggle("on", on); if (on) { const now = performance.now(); if (now - this.pressed < 320) this.spin(); this.pressed = now; } };
     this.boostButton.addEventListener("pointerdown", boost(true)); for (const k of ["pointerup", "pointercancel", "pointerleave"]) this.boostButton.addEventListener(k, boost(false));
     addEventListener("keydown", (e) => {
-      if (!this.on || !this.active || (e.target as HTMLElement).tagName === "INPUT") return;
+      if (!this.on || !this.active || e.ctrlKey || e.metaKey || e.altKey || e.isComposing ||
+        document.querySelector("#help:not([hidden]), #battle-keys[open]") || (e.target as HTMLElement).matches?.("input,textarea,select,[contenteditable]")) return;
+      if (this.page.front() && !this.card.hidden && /^Digit[123]$/.test(e.code)) {
+        e.preventDefault();
+        if (!e.repeat) this.card.querySelectorAll<HTMLButtonElement>(".acts button")[Number(e.code[5]) - 1]?.click();
+        return;
+      }
       if (/^(Arrow|Key[WASDEQ]$|Space|Shift|Enter)/.test(e.code)) e.preventDefault(); else return;
       if (e.repeat) return;
       this.keys.add(e.code);
@@ -440,9 +447,9 @@ export class Helm {
         const round = (a: Act) => el("button", { className: `round${a.on ? " on" : ""}`, disabled: !!a.off, title: a.text, ariaLabel: a.text, onclick: () => this.act(a) }, el("i", {}, icon(a.icon), ...(a.n ? small(a) : [])), el("span", {}, a.short!), ...(a.cost ? small(a) : []));
         const lord = look.side >= 0 ? seen.war.sides[look.side].people[0] : "", wide = look.acts.filter((a) => !a.short), rest = look.acts.filter((a) => a.short).slice(0, 5);
         this.card.replaceChildren(
-          el("header", {}, ...(look.game ? [gameIcon(look.game)] : []), el("div", {}, el("b", {}, look.title), el("small", {}, look.game ? gameName(look.game) : look.owner)), ...(lord ? [el("figure", { title: look.owner }, portrait(this.page.color(lord), this.page.skin(lord)))] : [])),
+          el("header", {}, ...(look.game ? [gameIcon(look.game)] : []), el("div", {}, el("b", {}, look.title), el("small", {}, look.game ? gameName(look.game) : look.owner)), ...(lord ? [el("figure", { ariaLabel: look.owner }, portrait(this.page.color(lord), this.page.skin(lord)))] : [])),
           el("div", { className: "facts" }, ...(look.kind ? [el("span", {}, icon(look.kind as never))] : []), ...look.facts.map(([i, t]) => el("span", {}, icon(i), t)), ...look.fleets.map(([k, n]) => { const e = el("i", { className: "ships" }, emblem(colors[k]), icon("fleet"), String(n)); e.style.background = colors[k]; return e; })),
-          ...(look.text ? [el("p", {}, look.text)] : []), ...(wide.length ? [el("div", { className: "acts" }, ...wide.map(button))] : []), ...(rest.length ? [el("div", { className: `rounds${rest.length < 4 ? " few" : ""}` }, ...rest.map(round))] : []));
+          ...(look.text ? [el("p", {}, look.text)] : []), ...(wide.length ? [el("div", { className: "acts" }, ...wide.map((a, i) => front ? tagged(button(a), String(i + 1)) : button(a)))] : []), ...(rest.length ? [el("div", { className: `rounds${rest.length < 4 ? " few" : ""}` }, ...rest.map(round))] : []));
         if (fresh) { this.card.style.animation = "none"; void this.card.offsetWidth; this.card.style.animation = ""; }
       }
     }

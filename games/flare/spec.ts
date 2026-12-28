@@ -2,8 +2,13 @@ import { MINDS, type MindId } from "./minds.ts";
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, halfOrMore, noneOrHalf, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
+/** What the galaxy looks and sounds like. See client/skins/. */
+export const SKIN_IDS = ["space", "pirates", "sea", "garden", "toys"] as const;
+export type SkinId = (typeof SKIN_IDS)[number];
+
 export const SPEC = {
   world: {
+    skin: fair(anyway, pick("space", SKIN_IDS, "Where you are. Only changes looks, sounds and words")),
     factions: bool(false, "Everybody picks a faction with an advantage of its own. Off = all empires are equal"),
     startEnergy: num(14, 0, 200, "Energy everybody starts with"),
     systemYield: num(1, 0, 10, "Energy per round from a normal system"),
@@ -18,7 +23,8 @@ export const SPEC = {
     stormReward: num(3, 0, 50, "Energy for clearing a storm with a fleet"),
     mineCost: num(12, 1, 100, "Only next to your Capital or another mining world, along a lane"),
     mineRise: num(2, 0, 50, "Each mining world you own makes the next one this much more expensive"),
-    mineYield: num(4, 0, 30),
+    mineYield: num(5, 0, 30, "Gross income from an energy mine"),
+    mineUpkeep: num(1, 0, 20, "Energy each mine uses every round"),
     shieldCost: num(10, 1, 100),
     shieldDefence: num(2, 0, 4, "Protects its own system and the ones around it. Also stops flares"),
     shieldReach: num(2, 1, 3, "How many lanes away shields and fortresses protect your systems"),
@@ -81,8 +87,9 @@ export const SPEC = {
   /** The modes with burning suns: a short game with few buttons, cards, and suns that swallow systems. Check with `npx tsx games/flare/training/suns.ts`. */
   nova: {
     startEnergy: num(20, 0, 200), systemYield: num(1, 0, 10), giantYield: num(3, 0, 20, "Energy per round from a blue giant"),
+    upkeepScale: num(0.5, 0.1, 1, "Share of normal fleet upkeep in short matches, rounded up"),
     fleetCost: num(9, 1, 100, "For every strength"), fleetRise: num(1, 0, 20, "Every strength you have makes the next fleet this much more expensive"),
-    mineCost: num(12, 1, 100), mineRise: num(5, 0, 50), mineYield: num(4, 0, 30), shieldCost: num(14, 1, 100),
+    mineCost: num(12, 1, 100), mineRise: num(5, 0, 50), mineYield: num(5, 0, 30, "Gross income from an energy mine"), shieldCost: num(14, 1, 100),
     coreLoot: num(0.5, 0, 1, "Share of the energy that goes to whoever takes a Capital"), ember: num(3, 0, 30, "Energy for a burnt system that you take"),
     rings: num(-1, -4, 4, "How much larger the galaxy is than in the other modes"), voids: num(0.35, 0, 2, "How much of the empty space of a galaxy there is"),
     fleets: num(2, 1, 6, "Fleets that everybody starts with"),

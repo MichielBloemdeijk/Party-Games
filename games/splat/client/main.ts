@@ -93,7 +93,10 @@ flashName();
 // For the whole match, so only for whoever may change the match.
 const streaks = el("button", { onclick: () => { session.console.edit({ op: "set", group: "streaks", id: "main", key: "on", value: !content!.streaks.main.on }); streaks.blur(); } });
 
-hud = new PaintHud(() => { menu.open = true; });
+/** Asked to skip the rest of the round, until a game step has sent it. */
+let skip = false;
+const askSkip = () => { if (hud.canSkip) { skip = true; catchMouse(); } };
+hud = new PaintHud(() => { menu.open = true; }, askSkip);
 keyName();
 const help = new Help("splat");
 const key = (k: string, what: string) => `<b>${k}</b> ${what}`;
@@ -121,13 +124,23 @@ controls.onKey = (code) => {
   if (code === "Escape") menu.open = !menu.open;
   if (code === "KeyV") swapCamera();
   if (code === "KeyF") swapFps();
+  if (code === "Enter" && !menu.visible) askSkip();
   if (code.startsWith("Digit") && content && !menu.visible) {
     const cls = Object.keys(content.classes)[Number(code.slice(5)) - 1];
     if (cls) pick(cls);
   }
 };
 // Escape first lets go of the mouse without telling the page, so open the menu then.
-controls.onLock = (on) => { if (!on && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
+controls.onLock = (on) => { if (on) lent = false; else if (!lent && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; };
+
+/** The game let go of the mouse by itself, so that you can press Skip. */
+let lent = false, offered = false;
+function lendMouse(): void {
+  if (hud.canSkip === offered) return;
+  offered = !offered;
+  if (offered && controls.locked) { lent = true; controls.unlock(); }
+  else if (!offered && lent) { lent = false; if (!menu.visible && !consoleOpen()) catchMouse(); }
+}
 
 startSound(initWet);
 
@@ -185,6 +198,8 @@ function frame(now: number): void {
     d.lean = zooming ? source.lean() : 0;
     for (const k of ["a", "b", "barrier", "dash", "jump", "duck", "reload"] as const) d[k] = !busy && source.down(k);
     d.use = busy ? 0 : touch.active ? (touch.down("use") ? best(self.held) : 0) : [1, 2, 3].find((n) => controls.down(`use${n}`)) ?? 0;
+    d.skip = skip;
+    skip = false;
     input.send();
     controls.used();
     touch.used();
@@ -196,7 +211,8 @@ function frame(now: number): void {
   menu.update(state as never, content as unknown as MenuContent, me);
   view.update(state, content!, me, pos, look, dt, state.phase === "lobby" || !self.inGame);
   hud.nuke(state, content!, view.stage, soft);
-  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen() && state.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
+  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !lent && !consoleOpen() && state.phase === "playing", touch.active, (k) => (k === "move" ? !!(source.axis().f || source.axis().r) : source.down(k)), dt);
+  lendMouse();
   explain();
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });
 }

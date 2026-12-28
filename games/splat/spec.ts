@@ -3,6 +3,8 @@ import { anyway, bool, color, fair, halfOrMore, longEnough, num, pick, ref, text
 
 /** Keep a tied Party or War round inside the time the parent game waits for a result. */
 export const ROUND_OVERTIME = 10;
+/** Skipping what is left of a round: how many times faster the bots play it, and after how many seconds of their time whoever is ahead wins. */
+export const SKIP = { speed: 20, longest: 180 };
 
 // Distances are in units (a player is about 1.6 tall). Times are in seconds.
 export const SPEC = {

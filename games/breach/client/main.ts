@@ -7,8 +7,9 @@ import { el, setText } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
+import { tune } from "../../../core/client/menu-sounds.ts";
 import { loadModels } from "../../../core/client/models.ts";
-import { Session, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
+import { Session, lawsNow, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
 import { heldByWall } from "../events.ts";
@@ -18,6 +19,7 @@ import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type Cel
 import { KINDS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
 import { BreachHud } from "./hud.ts";
 import { impact } from "./impact.ts";
+import { BreachMusic, moodOf } from "./music.ts";
 import { rulesOf } from "./rules.ts";
 import { SKINS, SKIN_CHOICES, dress, say as sayIn, skinOf } from "./skins.ts";
 import { initTones, setTones, tone } from "./sounds.ts";
@@ -51,6 +53,8 @@ room.onMessage("cells", (m: CellsMessage) => {
   if ("all" in m) { known = { w: m.w, h: m.h, cells: Uint8Array.from(m.all) }; if (content) view.setMap(known, levelOf(), content); }
   else if (known) { m.at.forEach((i, n) => { known!.cells[i] = m.to[n]; }); view.changed(m.at); }
 });
+// Ask for the full team map again after missing tile changes.
+session.onResume(() => { known = null; });
 let peek = 0;
 /** The last knockout. When the match ends right after it, everybody gets to see it again from close by. */
 let blow: { x: number; y: number; at: number } | null = null;
@@ -113,6 +117,12 @@ canvas.addEventListener("pointerdown", (e) => {
 });
 addEventListener("pointerup", (e) => { if (e.button === 2) held.delete("shoot"); else { held.delete("use"); held.delete("shoot"); } });
 startSound(initTones);
+const music = new BreachMusic();
+// A hidden page draws nothing, so it can't stop the music by itself.
+document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
+addEventListener("pagehide", () => music.quiet());
+/** The lobby has its own tune, and Musical Statues its own march that everybody has to hear stop. */
+const musical = () => tune.on && !document.hidden && self().inGame && !lawsNow().some((l) => l.law === "statues");
 addEventListener("click", (e) => { if (touch.active && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); }, true);
 
 // ---------------------------------------------------------------- menu
@@ -223,6 +233,7 @@ function frame(now: number): void {
   last = now;
   if (!session.update(admin, { content: (c) => { raw = c; content = dress(c); document.body.dataset.skin = skinOf(c); setTones(skinOf(c)); menuOptions.classes = say("Clan member"); view.zoom ||= c.view.main.zoom; view.shake = c.view.main.shake; if (known) view.setMap(known, levelOf(), content); }, phase: () => { building = null; hud.reset(); } })) return;
   const p = self();
+  music.update(skinOf(content!), p.inGame ? moodOf(state, prepare(), content!.world.main) : null, musical());
   mine ??= predict.reconciler(p, { input, fields: PREDICTED, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt), smoothMs: 50, snap: 3 });
 
   const steps = predict.tick(now), on = live() && p.alive;

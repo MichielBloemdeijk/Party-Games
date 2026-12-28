@@ -12,6 +12,10 @@ export const Player = schema({
 }, "FlarePlayer");
 export type Player = SchemaType<typeof Player>;
 
+/** Next round's Dreadnought tie goes to this owner. A shared target has no fixed origin. */
+export const Breakthrough = schema({ from: t.int16(), to: t.uint16(), by: t.uint8() }, "FlareBreakthrough");
+export type Breakthrough = SchemaType<typeof Breakthrough>;
+
 export const FlareState = schema({
   ...matchFields({ mode: "suns", level: "ember", bots: 3 }),
   botMode: t.string().default("fight"),
@@ -20,6 +24,7 @@ export const FlareState = schema({
   seats: t.array("string"),
   land: t.array("uint8"),
   lanes: t.array("uint8"),
+  breakthroughs: t.array(Breakthrough),
   owners: t.array("uint8"),
   ships: t.array("uint8"),
   builds: t.array("uint8"),

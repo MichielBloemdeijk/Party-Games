@@ -270,6 +270,7 @@ export class CampaignSim extends FlareSim {
   stays(): boolean { return this.busy; }
   private goOn(from: Saved): void {
     const s = this.state;
+    if (s.breakthroughs.length) s.breakthroughs.clear();
     for (const [id, p] of [...s.players]) if (p.bot) super.removePlayer(id);
     s.mode = from.mode; s.level = from.level; s.phase = "playing"; s.timer = 0; s.winner = "";
     this.matchId++; this.nextId = Math.max(this.nextId, 1000);
@@ -279,7 +280,7 @@ export class CampaignSim extends FlareSim {
     for (let i = 0; i < SIZE; i++) { s.land[i] = from.land[i]; s.lanes[i] = from.lanes[i]; for (const k of LAYERS) s[k][i] = from.layers[k][i]; }
     this.old = new Set(from.old); this.young = new Set(from.young);
     Object.assign(s, { round: from.round, lit: from.lit, flareIn: from.flareIn, flareDir: from.flareDir, turn: 0 });
-    this.people = from.people; this.camp = new Campaign(this.rng, () => this.rules, from.camp); this.keepOld(null);
+    this.people = from.people; if (from.camp.bigs) from.camp.bigs = this.trip.still(from.camp.bigs); this.camp = new Campaign(this.rng, () => this.rules, from.camp); this.keepOld(null);
     this.front = from.front ? new Finale(this.rng, from.front) : null; this.tiles = from.tiles; this.pause = from.pause;
     this.last = from.last; this.got = from.got; this.offers = from.offers; this.serial = from.serial; this.seconds = from.played;
     this.tag = from.tag ?? `c${from.serial}`; this.ships.reset(from.told, from.ship); this.held = from.held ?? []; this.courier.resume(this.tag);

@@ -8,7 +8,7 @@ import { Mini, type Moves, type Seen } from "./mini.ts";
 // state.beat = how many toasts there were. state.clock = seconds until the next one, and below 0 while everybody stands in the middle and drinks: then it counts up to 0.
 // Player: meter = how full your glass is, 0..1, dashCd = seconds until you can say cheers again, pace = slower with a hand on your glass.
 // hold = "covered" while your hand is on it. tag = points from the last toast, including the final double. The points themselves come at the end of a toast, for everybody at once.
-// Thing "tap": a barrel. n = 1 when it is open, and then it fills the glass of whoever is closest to its spout. a = which way its tap points. owner = who gets beer. target = "last" for the big one.
+// Thing "tap": a barrel. n = 1 when it is open, and then it fills the glass of whoever is closest to its spout. a = which way its tap points. v = number of glasses vying for it. owner = who gets beer. target = "last" for the big one.
 // Thing "table": in the way. Thing "wet": beer on the floor. r = size, v = seconds left, owner = who spilled it.
 /** The size of the yard. The rules, the prediction and the picture all use this. */
 export const yard = (r: number) => ({ hx: r * 1.24, hy: r * 0.76 });
@@ -84,7 +84,7 @@ export class Cheers extends Mini {
   /** Other barrels are open now. For the last toast there is only one, and it is as big as a house. */
   private open(): void {
     const last = this.s.beat + 1 >= this.C.toasts, many = Math.max(1, Math.round(this.sim.all().length / this.C.perTap)), shut = this.taps.filter((t) => !t.n), previous = this.taps.filter((t) => t.n);
-    for (const t of this.taps) { t.n = 0; t.owner = ""; }
+    for (const t of this.taps) { t.n = t.v = 0; t.owner = ""; }
     if (last) { const t = this.sim.add("tap", { ...giant(this.s.r), n: 1, target: "last" }); this.taps.push(t); return void this.sim.do("tap", "", t.x, t.y, 0, 1); }
     // Open the unused taps first. A large party needs some from the previous round too.
     for (let i = 0; i < Math.min(many, this.taps.length); i++) {
@@ -129,6 +129,35 @@ export class Cheers extends Mini {
     p.vx += Math.cos(p.aim) * C.lunge * S.W.push; p.vy += Math.sin(p.aim) * C.lunge * S.W.push;
     this.lunge.set(id, 0.3);
   }
+  /** A head-on push pins somebody against the barrel. Send them along its rim instead. */
+  private clearTap(p: Player, q: Player, tap: Thing): void {
+    const C = this.C, x = Math.cos(tap.a), y = Math.sin(tap.a);
+    const side = Math.sign((q.y - tap.y) * x - (q.x - tap.x) * y)
+      || Math.sign((q.y - p.y) * x - (q.x - p.x) * y) || 1;
+    q.vx = q.vy = 0;
+    this.sim.shove(q, -side * y, side * x, C.shoulder);
+    q.stun = Math.max(q.stun, C.recover);
+  }
+
+  /** Run into the person closer to the spout. An empty glass is fine. */
+  override touch(ida: string, a: Player, idb: string, b: Player): void {
+    const C = this.C;
+    for (const t of this.taps) {
+      if (!t.n) continue;
+      const at = spout(t), da = Math.hypot(a.x - at.x, a.y - at.y), db = Math.hypot(b.x - at.x, b.y - at.y);
+      if (Math.min(da, db) >= C.tapRange * at.r || da === db) continue;
+      const p = da > db ? a : b, q = da > db ? b : a;
+      if (p.hold || p.dashCd > 0 || p.stun > 0 || q.stun > 0 || q.shield > 0) continue;
+      const dx = q.x - p.x, dy = q.y - p.y;
+      if (p.mx * dx + p.my * dy < Math.hypot(dx, dy) * this.sim.W.speed * C.charge) continue;
+      // Cancel the normal bounce so the runner can follow through into the ring.
+      p.vx = p.vy = 0;
+      this.clearTap(p, q, t);
+      this.sim.do("shoulder", q === a ? ida : idb, q.x, q.y, Math.atan2(q.vy, q.vx));
+      return;
+    }
+  }
+
   private clink(id: string, p: Player, q: Player): void {
     const S = this.sim, C = this.C, dx = q.x - p.x || 0.01, dy = q.y - p.y, other = [...this.s.players].find(([, o]) => o === q)![0], x = (p.x + q.x) / 2, y = (p.y + q.y) / 2;
     p.vx = p.vy = 0;
@@ -142,7 +171,13 @@ export class Cheers extends Mini {
     const half = sharedFill(C, p.meter, q.meter), mine = Math.round((half - p.meter) * 100), theirs = Math.round((half - q.meter) * 100);
     p.meter = q.meter = half;
     q.shield = C.again;
-    S.shove(q, dx, dy, C.push); q.stun = Math.max(q.stun, 0.3); S.shove(p, -dx, -dy, 3);
+    const tap = this.taps.find((t) => {
+      if (!t.n) return false;
+      const at = spout(t);
+      return Math.hypot(q.x - at.x, q.y - at.y) < C.tapRange * at.r;
+    });
+    if (tap) this.clearTap(p, q, tap);
+    else { S.shove(q, dx, dy, C.push); q.stun = Math.max(q.stun, 0.3); S.shove(p, -dx, -dy, 3); }
     // The change for each glass includes the spill. Add 100 so a loss is positive too.
     S.do("cheers", id, x, y, Math.atan2(dy, dx), 100 + mine); S.do("shared", other, q.x, q.y, 0, 100 + theirs);
   }
@@ -167,17 +202,18 @@ export class Cheers extends Mini {
       S.do("slip", id, p.x, p.y, Math.atan2(p.my + p.vy, p.mx + p.vx));
     }
     for (const t of this.taps) {
-      const at = spout(t); let closest = C.tapRange * at.r, owner = "";
+      const at = spout(t), range = C.tapRange * at.r; let closest = range, owner = "", glasses = 0;
       if (t.n) for (const [id, p] of all) {
         // Whoever waves a glass about does not get it filled.
         if (p.stun > 0 || p.hold || p.dashCd > 0) continue;
         const d = Math.hypot(p.x - at.x, p.y - at.y);
+        if (d < range) glasses++;
         if (d < closest) { closest = d; owner = id; }
       }
-      t.owner = owner;
+      t.owner = owner; t.v = glasses;
       const first = this.s.players.get(owner);
       if (!first) continue;
-      const more = C.fill * dt;
+      const more = C.fill * dt * (glasses > 1 ? C.crowded : 1);
       first.meter = Math.min(1, first.meter + more);
       if (first.meter < 1) { this.full.delete(owner); continue; }
       // Too greedy: it foams over, and the floor in front of the barrel is slippery.
@@ -230,6 +266,11 @@ export class Cheers extends Mini {
     const at = this.taps.filter((t) => t.n).map((t) => { const q = spout(t); return { t, q, d: Math.hypot(q.x - p.x, q.y - p.y) + (t.owner && t.owner !== id ? 2.2 : 0) }; }).sort((x, y) => x.d - y.d)[0], full = p.meter > 0.5, { hx, hy } = yard(this.s.r);
     if (at) {
       const { q } = at, far = Math.hypot(q.x - p.x, q.y - p.y), near = C.tapRange * q.r, slow = p.meter > 1.1 - skill * 0.8 ? (C.calm / S.W.speed) * 0.97 : 1;
+      // Charge an occupied tap instead of easing to a walk behind its owner.
+      if (at.t.owner && at.t.owner !== id && p.meter < 0.5 && far < C.reach && p.dashCd <= 0) {
+        const rival = this.s.players.get(at.t.owner);
+        if (rival) { go(b, p, rival.x, rival.y); return; }
+      }
       if (p.meter < (skill > 0.8 ? 0.88 : 0.8) && !(soon && p.meter > 0.75)) go(b, p, q.x, q.y, far < 0.3 ? 0.1 : far < near ? Math.min(slow, 0.5) : slow);
       else if (far < near + 0.9) { go(b, p, p.x * 0.2, p.y * 0.2, slow); if (one && one.d < 3) { b.mx += ((p.x - one.q.x) / one.d) * 0.4; b.my += ((p.y - one.q.y) / one.d) * 0.4; } }
       else if (one && one.d < 3.5) { go(b, p, p.x * 2 - one.q.x, p.y * 2 - one.q.y, slow); if (Math.abs(p.x) > hx - 1.2) b.mx = -Math.sign(p.x) * slow * 0.7; if (Math.abs(p.y) > hy - 1.2) b.my = -Math.sign(p.y) * slow * 0.7; }

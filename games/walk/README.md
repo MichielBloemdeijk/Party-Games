@@ -1,5 +1,7 @@
 # Should've Taken the Bus
 
+> Hidden for now: the way it plays is being rebuilt. The page still works at `/walk`, but the menu, Party and War leave it out. See `hidden` in `game.json`.
+
 You and your friends missed the last bus with room for everybody. So you walk home, along a road at dusk, and the night bus drives right behind you. It never gets tired. For 2 to 12 people and bots.
 
 The driver honks, picks the last one, and comes for them. Does he reach you? That costs a heart and you get a push. No hearts left? Then you have to get on. The last one who still walks wins, but alone in front your legs are gone in no time. If several walkers reach the last street, race to the snack bar. Your hearts still count, but now the bus keeps driving after every hit.

@@ -270,3 +270,26 @@ body:has(#fl-hint:not([hidden])) #tip { visibility: hidden; }
 @media (max-width: 360px) {
   #gh .fl-board.small { transform-origin: right top; scale: .86; }
 }
+
+/* The first line is fleet strength. The second is the entire recurring bill. */
+.fl-mark:is(.bill,.join) > div { top: calc(42 * var(--u)); height: auto; text-align: center; display: grid; gap: 1px; border-radius: 9px; padding: 4px 8px; background: #191539f5; color: white; font: 800 max(12px, 14 * var(--u))/1.08 var(--title); white-space: nowrap; border: 1px solid #9487d6; }
+.fl-mark:is(.bill,.join).above > div { top: calc(-42 * var(--u)); }
+.fl-mark.choice.join > div { background: #11254a; color: #97fbff; border: 2px solid #82eaff; }
+.fl-mark:is(.bill,.join) span + span { color: #ffda7a; }
+@media (max-height: 520px) {
+  #bar:has(.n3) .wallet .stars { font-size: 11px; }
+  #bar:has(.n3) .wallet .flow, #bar:has(.n3) .wallet .sites { font-size: 11px; }
+}
+
+/* The same pilot colour marks a tie on the map and its shortcut. */
+#helm .breakthrough { display: flex; align-items: center; gap: 5px; padding: 3px 8px; min-height: 44px; border-radius: 10px; background: var(--bg); border: 2px solid var(--pilot); font: 900 14px/1.1 var(--title); text-align: left; color: white; }
+#helm .breakthrough .gh-sign { font-size: 21px; color: var(--pilot); }
+#helm .breakthrough strong { display: flex; gap: .25em; white-space: nowrap; }
+#helm .breakthrough strong span { max-width: 58px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#helm .breakthrough small { color: #ffda7a; font-size: 12px; white-space: nowrap; }
+.fl-mark.breakthrough > div { background: var(--bg); color: white; font: 900 12px/1 var(--title); border: 2px solid var(--pilot); border-radius: 7px; height: 22px; white-space: nowrap; }
+.fl-mark.breakthrough.lane::after { content: ""; position: absolute; width: 0; height: 0; left: -6px; top: -9px; border-block: 9px solid transparent; border-left: 12px solid var(--pilot); transform: rotate(var(--turn)) translateX(24px); filter: drop-shadow(0 0 2px var(--ink)) drop-shadow(0 0 1px var(--ink)); }
+@media (min-width: 761px) and (max-width: 1080px), (max-height: 520px) {
+  #helm .breakthrough { position: absolute; top: 50px; left: calc(-1 * max(48px, 56 * var(--u))); }
+  #helm:has(.breakthrough) .storm-key { position: absolute; top: 98px; left: calc(-1 * max(48px, 56 * var(--u))); }
+}

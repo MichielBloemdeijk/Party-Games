@@ -1,16 +1,16 @@
 import type * as THREE from "three";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { face } from "../../../core/client/portraits.ts";
+import { visiting } from "../../../core/client/session.ts";
 import { el } from "../../../core/client/dom.ts";
-import { ART, artName } from "../art.ts";
+import { artName } from "../art.ts";
 import { whyNot, whyStay } from "../build.ts";
-import { nameOf } from "../crates.ts";
 import { GAP, SIDES } from "../deck.ts";
 import { NOTE_LENGTH, HOME, homeAt, placeAt, placeOf } from "../home.ts";
 import { C, PARTS, PART_IDS, isPart, partOf, type PartId } from "../parts.ts";
 import { PLACES } from "../places.ts";
-import type { Player, Prize } from "../schema.ts";
-import { aboard, finds } from "./finds.ts";
+import type { Player } from "../schema.ts";
+import { aboard, finds, prizesOf, type Reward } from "./finds.ts";
 import type { Doll } from "./doll.ts";
 import { colorOfHome } from "./home.ts";
 import { colorOfRoom } from "./hull.ts";
@@ -18,11 +18,12 @@ import { modern } from "./models.ts";
 import { keepsakes } from "./postcards.ts";
 import { partName, type Pictures } from "./pictures.ts";
 import { icon } from "./popit.ts";
+import { previewPrizes, prizeGallery } from "./reward-home.ts";
+import "./reward-home.css";
 import { tune } from "./sounds.ts";
 import { type Desk, type Tools } from "./tools.ts";
 
 type Design = { rooms: number; pieces: number; stickers: number; squares: [number, number, string][] } | null;
-const big = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const KIND = { seat: "Seat", engine: "Engine", extra: "Room" } as const;
 
 /** The floor plan from above, and the list of ships. */
@@ -38,11 +39,14 @@ export class Panels {
   private room = "";
   private desk: Desk; private tools: Tools; private pics: Pictures;
   private post = el("button", { id: "postcards", hidden: true, onclick: () => this.openMail() });
+  private prizeButton = el("button", { id: "home-prizes", hidden: true, onclick: () => this.openPrizes() });
+  private prizeKey = "";
+  private prizes: Reward[] = [];
   private onPost = "";
   private card = "";
   constructor(desk: Desk, tools: Tools, pics: Pictures) {
     this.desk = desk; this.tools = tools; this.pics = pics;
-    this.root.before(this.post);
+    this.root.before(this.post, this.prizeButton);
   }
   /** Opens the plan to fill one square. */
   fill(x: number, y: number): void { this.tools.set("plan"); this.spot = { x, y }; this.part = ""; this.room = ""; }
@@ -64,15 +68,16 @@ export class Panels {
     this.root.hidden = !open;
     if (visible && !this.tools.free) this.warm();
     if (!open || !ship) { this.key = ""; return; }
-    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${document.body.classList.contains("flies")}${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
+    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${document.body.classList.contains("flies")}${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "prizes" ? this.galleryKey() : mode === "mail" ? this.mailKey() : ["plan", this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
     if (mode === "plan") this.room3d();
     if (key === this.key || this.drag) return;
     const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", onclick: () => this.tools.set("") }, "✕");
     const offset = this.key ? this.root.querySelector(".strip")?.scrollLeft : 0;
     this.key = key;
+    this.root.classList.toggle("prize-room", mode === "prizes");
     this.root.classList.toggle("post", mode === "mail");
     this.root.classList.toggle("doll", mode === "plan"); this.root.classList.toggle("visit", mode === "ships");
-    this.root.replaceChildren(close, ...(mode === "ships" ? this.ships() : mode === "mail" ? this.mail() : this.plan()));
+    this.root.replaceChildren(close, ...(mode === "ships" ? this.ships() : mode === "prizes" ? this.gallery() : mode === "mail" ? this.mail() : this.plan()));
     this.root.scrollTop = old;
     const strip = this.root.querySelector(".strip");
     if (strip && offset) strip.scrollLeft = offset;
@@ -121,6 +126,62 @@ export class Panels {
     this.onLift();
   }
 
+  openPrizes(): void { this.tools.set("prizes"); tune([523, 659, 784], 0.06); }
+
+  /** A race can use the ship room while the player is still looking at War results. */
+  preview(): void {
+    const { state, me } = this.desk;
+    if (!state.ships.has(me)) return;
+    const key = "preview/" + this.galleryKey();
+    if (this.key === key) return;
+    this.key = key;
+    this.root.className = "prize-room";
+    this.root.hidden = false;
+    const home = state.homes.get(me);
+    this.root.replaceChildren(...prizeGallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", false),
+      el("small", {}, "Visit your ship after the race to use your prizes."));
+  }
+
+  private refreshPrizes(): void {
+    const { state, me } = this.desk, home = state.homes.get(me), album = this.desk.album();
+    const key = [state.found.size, state.shared.length, home?.rev, home?.color, home?.words.size && modern("prize"),
+      album.album.length, album.small.length, album.gold.length].join();
+    if (this.prizeKey === key) return;
+    this.prizeKey = key;
+    this.prizes = prizesOf(state, me, album);
+    previewPrizes(this.prizeButton, this.prizes, this.pics, home ? colorOfHome(home) : "");
+  }
+
+  private get mayAward(): boolean {
+    const { state, me } = this.desk, p = state.players.get(me)!;
+    return !visiting && p.inGame && state.phase === "playing" && !state.show.step && (p.host || state.openAdmin);
+  }
+  private galleryKey(): string {
+    this.refreshPrizes();
+    const { state, me } = this.desk;
+    return ["prizes", this.prizeKey, this.mayAward, state.players.get(me)?.on, state.ships.get(me)?.rooms.size].join();
+  }
+  private gallery(): Node[] {
+    const { state, me } = this.desk, home = state.homes.get(me), onPlanet = this.box?.id === me;
+    const use = (reward: Reward) => {
+      if (reward.kind === "stickers") {
+        this.tools.set("stick");
+        if (this.tools.mode === "stick") this.tools.stickWith(reward.art);
+        else this.tools.set(""); // Reveal the instruction to stand or return to the ship.
+      } else if (reward.kind === "thing") {
+        this.desk.order({ k: "home" }); this.tools.set("");
+      } else if (reward.kind === "war") {
+        if (onPlanet) { this.tools.set("mail"); this.card = reward.card.id; }
+        else { this.desk.order({ k: "planet", id: me }); this.tools.set(""); }
+      } else {
+        this.tools.set("plan"); this.pending = "";
+        if (!aboard(this.ship, reward.part)) this.take(reward.part);
+      }
+    };
+    const award = () => { if (this.mayAward) { this.desk.order({ k: "award" }); this.tools.set(""); } };
+    return prizeGallery(this.prizes, this.desk, this.pics, home ? colorOfHome(home) : "", onPlanet, use, this.mayAward ? award : undefined);
+  }
+
   // ---------------------------------------------------------------- the mailbox
 
   /** What you write, kept while somebody else posts something. */
@@ -135,6 +196,9 @@ export class Panels {
   }
   private landing(show: boolean): void {
     const b = show ? this.box : null;
+    const { state, me } = this.desk, self = state.players.get(me)!;
+    this.prizeButton.hidden = !show || !!state.show.step || !!self.seat || (!!self.on && b?.id !== me);
+    if (!this.prizeButton.hidden) this.refreshPrizes();
     this.post.hidden = !b || (!b.mailbox && !b.h.words.size && !b.h.notes.length);
     if (!b || this.post.hidden) return;
     const { id, h } = b, mine = id === this.desk.me;
@@ -302,67 +366,5 @@ export class Panels {
     const strip = el("div", { className: "strip" }, ...(this.page === "rooms" ? tiles : drawings));
     strip.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.scrollLeft += e.deltaY; };
     return [stage, el("div", { className: "head" }, el("h2", {}, head[0]), ...(head[1] ? [el("p", {}, head[1])] : [])), tools, el("div", { className: "board" }, el("div", { className: "tabs" }, tab("rooms", "Rooms"), tab("drawings", "Drawings")), strip)];
-  }
-}
-
-/** Bags and crates open on every screen at the same time. */
-export class ShowView {
-  private root = document.getElementById("show")!;
-  private key = "";
-  private mine: { list: Prize[]; until: number } | null = null;
-  private desk: Desk; private pics: Pictures;
-  constructor(desk: Desk, pics: Pictures) { this.desk = desk; this.pics = pics; }
-  /** Only for you: a box on a planet, or bags that you missed. */
-  own(list: Prize[]): void { this.mine = { list, until: performance.now() + 6500 }; }
-  private card(p: Pick<Prize, "kind" | "what" | "gold">, i: number, small = false): HTMLElement {
-    const pics = p.kind === "stickers" ? p.what.split(",").map((n) => this.pics.art(Number(n))) : p.kind === "thing" ? [this.pics.thing(p.what)] : p.kind === "none" ? [] : [this.pics.part(p.what as PartId, true)];
-    const c = el("div", { className: `card ${p.kind}${small ? " small" : ""}` }, el("div", { className: "in" }, ...pics), el("b", {}, p.kind === "stickers" ? "Stickers" : p.kind === "gold" ? `Gold paint: ${nameOf(p)}` : p.kind === "none" ? "Empty. You have everything" : big(nameOf(p))), el("small", {}, p.kind === "part" ? "New part" : p.kind === "stickers" ? p.what.split(",").map((n) => ART[Number(n)]).join(", ") : p.kind === "thing" ? "For your ship" : ""));
-    c.style.animationDelay = `${0.5 + i * 0.35}s`;
-    return c;
-  }
-  get visible(): boolean { return !this.root.hidden; }
-  /** Is it your turn to pick? */
-  get picks(): boolean { const s = this.desk.state.show; return s.step === "crate" && s.who === this.desk.me && !s.prizes.length && s.options.length > 1; }
-  update(now: number): void {
-    const { state, me } = this.desk, s = state.show, name = (id: string) => (id === me ? "You" : state.players.get(id)?.name ?? "Somebody");
-    if (this.mine && now > this.mine.until) this.mine = null;
-    const key = s.step ? `${s.step}${s.n}${s.who}${s.prizes.length}${s.options.join()}` : this.mine ? `mine${this.mine.until}` : "";
-    const bar = this.root.querySelector<HTMLElement>(".left i");
-    if (bar) bar.style.width = `${Math.min(100, s.left * 10)}%`;
-    if (key === this.key) return;
-    const fresh = !this.key;
-    this.key = key;
-    this.root.hidden = !key;
-    if (!key) return;
-    const kids: Node[] = [], prizes = [...s.prizes], left = el("div", { className: "left" }, el("i"));
-    if (!s.step) kids.push(el("h2", {}, "For you"), el("div", { className: "cards" }, ...this.mine!.list.map((p, i) => this.card(p, i))));
-    else if (s.step === "bags") {
-      const others = [...new Set(prizes.map((p) => p.id))].filter((id) => id !== me);
-      kids.push(...this.pics.loot("lootbag", "#ff8a5b", "#4cc9f0"), el("h2", {}, "Everybody opens two bags"), el("div", { className: "cards" }, ...prizes.filter((p) => p.id === me).map((p, i) => this.card(p, i))),
-        el("div", { className: "others" }, ...others.map((id) => el("p", {}, el("b", {}, name(id)), " got ", prizes.filter((p) => p.id === id).map((p) => (p.kind === "stickers" ? `${p.what.split(",").length} stickers` : p.kind === "gold" ? `gold for the ${nameOf(p).toLowerCase()}` : nameOf(p) || "nothing new")).join(" and "), "."))));
-    } else if (s.step === "crate") {
-      const mine = s.who === me, open = prizes.length > 0;
-      const prize = prizes[0];
-      if (prize?.kind === "part") {
-        const part = prize.what as PartId, shared = this.desk.content().world.main.shareNow;
-        const hint = mine ? (shared ? "Open Rooms after the crates. Only yours is gold." : "Open Rooms after the crates. Friends can build it next session.")
-          : shared ? "You can build one too. Only the finder gets gold." : "You can build one next session. Only the finder gets gold.";
-        kids.push(el("div", { className: "reveal" },
-          el("div", { className: "shine" }, this.pics.part(part, true)),
-          el("div", {}, el("strong", {}, mine ? "Yours in gold" : `${name(s.who)} found it in gold`),
-            el("h2", {}, partName(part)), el("p", {}, partOf(part).about),
-            el("small", {}, hint))));
-        // The reveal gives us time to draw the plan, still only one picture per frame.
-        const ship = state.ships.get(me);
-        if (mine && ship) for (const room of ship.rooms.values()) {
-          if (isPart(room.part)) this.pics.preparePart(room.part, state.found.get(room.part) === me);
-        }
-      } else kids.push(...(open ? [] : this.pics.loot("lootbox", "#ff8a5b")), el("h2", {}, open ? `A crate for ${mine ? "you" : name(s.who)}` : s.n ? `Crate ${s.n} is for ${mine ? "you" : name(s.who)}` : `This crate waited for ${mine ? "you" : name(s.who)}`), el("p", {}, open ? "All the rare parts have been found." : mine ? "Pick one of these three." : `${name(s.who)} picks one of three.`),
-        el("div", { className: "cards" }, ...(open ? prizes.map((p) => this.card(p, 0)) : [...s.options].map((id, n) => { const b = el("button", { className: "card pick", disabled: !mine, onclick: () => this.desk.order({ k: "pick", n }) }, el("div", { className: "in" }, this.pics.part(id as PartId, true)), el("b", {}, partName(id)), el("small", {}, partOf(id).about)); b.style.animationDelay = `${n * 0.2}s`; return b; }))));
-      if (open) tune([392, 523, 659, 784]);
-    } else kids.push(...this.pics.loot("lootbox", "#ff8a5b"), el("h2", {}, "A crate for everybody who had none"), el("div", { className: "cards" }, ...prizes.map((p, i) => { const c = this.card(p, i * 0.5, prizes.length > 4); c.prepend(el("em", {}, name(p.id))); return c; })));
-    if (s.step) kids.push(left);
-    this.root.replaceChildren(...kids);
-    if (fresh || s.step === "crate") tune([262, 330, 392], 0.07);
   }
 }
