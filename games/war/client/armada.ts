@@ -19,6 +19,17 @@ export function uploadActive(attribute: THREE.BufferAttribute | null, count: num
   attribute.needsUpdate = true;
 }
 
+/**
+ * Numbers for things that are drawn many times in one go, with room for the most there can ever be. three.js remembers how many fit when it draws
+ * them first, so a bigger list later on would lose whatever does not fit. The same list also saves making a new one on the graphics card.
+ */
+export function stock(g: THREE.InstancedBufferGeometry, most: number, names: readonly string[]): (all: readonly (readonly number[])[]) => void {
+  const lists = names.map((name) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; });
+  g.instanceCount = 0;
+  /** For every name one list, with four numbers for each thing. */
+  return (all) => { const n = Math.min(most, all[0].length / 4); lists.forEach((a, k) => { a.array.set(all[k].slice(0, n * 4)); uploadActive(a, n); }); g.instanceCount = n; };
+}
+
 /** A flame behind every engine, longer when it goes faster. */
 const FLAME = () => { const g = new THREE.CylinderGeometry(1, 0.15, 1, 10, 4, true).rotateX(Math.PI / 2).translate(0, 0, -0.5); return g; };
 export class Flames {

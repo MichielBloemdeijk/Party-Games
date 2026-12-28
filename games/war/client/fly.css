@@ -27,15 +27,18 @@ body.helm .mark:not(.flyer) { opacity: .9; } body.helm .mark .res { display: non
 #pilot button:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a0e2a, inset 0 2px 0 #ffffff33; }
 #pilot .ico { width: 28px; height: 28px; }
 body > .going { position: fixed; z-index: 6; left: 50%; bottom: 14%; margin: 0; translate: -50% 0; padding: 10px 22px; border-radius: 30px; background: #0b0f26d9; font: 750 22px/1.1 var(--title); color: #fff; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
-.stay { position: fixed; z-index: 6; left: 50%; translate: -50% 0; top: calc(var(--bar) + 22px); white-space: nowrap; border-radius: 22px; padding: 8px 16px; min-height: 44px; background: #0b0f26e6; border: 1px solid #ffffff33; font-weight: 700; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
-body > .going[hidden], .stay[hidden] { display: none; }
-body.playing .stay, body.in-menu #pilot { display: none; }
+#pilot button { position: relative; } #pilot .calls { animation: ship-calls 1.1s ease-in-out infinite alternate; } @keyframes ship-calls { to { border-color: #9fd0ff; box-shadow: 0 5px 0 #0a0e2a, 0 0 0 7px #6fb0ff55, 0 0 24px #6fb0ff; } }
+#pilot .nudge { position: absolute; top: calc(100% + 15px); left: 0; width: max-content; padding: 9px 14px; border-radius: 12px; background: #fff; color: #14182e; font: 750 15px/1.15 var(--title); letter-spacing: 0; text-transform: none; text-shadow: none; pointer-events: none; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); } #pilot .nudge::before { content: ""; position: absolute; left: 18px; bottom: 100%; border: 9px solid transparent; border-top: 0; border-bottom-color: #fff; }
+body > .going[hidden] { display: none; }
+body.in-menu #pilot { display: none; }
+/* A window on the left stays below these buttons, also when it is tall. */
+@media (min-width: 721px) and (min-height: 521px) { #hud:has(#pilot:not([hidden])) #card:not(.report) { max-height: calc(100vh - var(--bar) - 122px); } body.helm #hud #card { max-height: calc(100vh - var(--bar) - 24px); } }
 
 /* On a small screen the rules of this chapter are one button, so that the map has the room. */
 body.rules-folded #card { display: none; }
 #hud .rules-button { position: absolute; z-index: 2; left: 10px; top: 224px; width: 54px; height: 54px; min-height: 0; padding: 0; display: grid; place-content: center; border-radius: 50%; background: #1d2660e6; border: 2px solid #ffffff2e; color: #ffd98a; pointer-events: auto; } #hud .rules-button[hidden], body.helm #hud .rules-button, body.in-menu #hud .rules-button { display: none; } .rules-button .ico { width: 24px; height: 24px; } #hud .rules-button.on { background: #ffc94d; color: #2a1a02; }
 /* Look at a planet from close by. */
-#hud .lens { flex: none; width: 40px; height: 40px; min-height: 0; margin: -4px -6px -4px 0; padding: 0; display: grid; place-content: center; border-radius: 50%; background: #ffffff1f; border: 1px solid #ffffff38; color: #fff; pointer-events: auto; } .lens .ico { width: 21px; height: 21px; } #hud .lens.on { background: #ffc94d; color: #2a1a02; }
+#hud .lens { flex: none; width: 40px; height: 40px; min-height: 0; margin: -4px -6px -4px 0; padding: 0; display: grid; place-content: center; border-radius: 50%; background: #ffffff1f; border: 1px solid #ffffff38; color: #fff; pointer-events: auto; } .lens .ico { width: 21px; height: 21px; } #hud #card .view > .lens { position: absolute; z-index: 1; right: 50px; top: 5px; margin: 0; background: #0a1030b3; border-color: #ffffff44; } #hud .lens.on, #hud #card .view > .lens.on { background: #ffc94d; color: #2a1a02; }
 #card .build { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; } #card .build > * { min-width: 0; overflow: hidden; }
 
 /* Between the map and the ship: gate.ts */
