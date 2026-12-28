@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import { loadModel } from "../../../core/client/download.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { ModernBody, loadModels } from "../../../core/client/models.ts";
 import { CLOTH, DARK, EYE, GLASS, HAT, SHELL, weld, type Welded } from "../../../core/client/weld.ts";
@@ -51,7 +51,7 @@ let clips: Record<Part, THREE.AnimationClip>;
 
 /** The shared characters, with the parts of their animations that go with empty hands. */
 export async function loadHeroes(): Promise<void> {
-  const [, gltf] = await Promise.all([loadModels(), new GLTFLoader().loadAsync("/models/knight.glb")]);
+  const [, gltf] = await Promise.all([loadModels(), loadModel("/models/knight.glb")]);
   clips = Object.fromEntries(Object.entries(PARTS).map(([k, [name, half]]) => {
     const c = gltf.animations.find((a) => a.name === name)!;
     return [k, new THREE.AnimationClip(k, c.duration, half ? c.tracks.filter((t) => UPPER.test(t.name) === (half === "up")) : c.tracks)];
