@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { gridOf, wallBetween, type Grid } from "../grid.ts";
-import { buildLevel } from "../level.ts";
+import { buildLevel, buildObstacles, sized } from "../level.ts";
 import { TILE, type Barrier, type Bomb, type Bullet, type Fx, type GameState, type Obstacle, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { BOMB_R, BULLET_R } from "../config.ts";
@@ -15,8 +15,9 @@ import { fighter, type Mood } from "./actor.ts";
 import { Arena } from "./arena.ts";
 import { ModernGhost } from "./ghost.ts";
 import { Marks } from "../../../core/client/marks.ts";
-import { Beams, Bubbles, Chunks, Fire, Impacts, Rings, Shots, behindPeople } from "./juice.ts";
+import { Beams, Bubbles, Chunks, Fire, Impacts, Rings, Shots, behindPeople, Heard } from "./juice.ts";
 import { outline, outlineFor } from "./outline.ts";
+import { Rooms } from "./rooms.ts";
 import { Props, type BombProp, type Prop } from "./props.ts";
 import { STAR_FALL, doomTimes, leaderOf } from "../stakes.ts";
 import { buildOf } from "./select.ts";
@@ -67,7 +68,7 @@ export class View {
   private obstacles = new Map<string, { look: Prop; key: string; x: number; y: number; age: number; hp: number; shake: number; drop: number }>();
   private focus = new THREE.Vector3(); private far = { height: 16, back: 12, yaw: 0 }; private fresh = true;
   private levelKey = ""; private levelSeen: unknown = null; private dressed = 0; private base: ArrayLike<number> = []; private tileCache: ArrayLike<number> = [];
-  private props = new Props(); private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams; private fire: Fire; private hits: Impacts; private bubbles: Bubbles; private marks: Marks;
+  private props = new Props(this.scene); private rooms = new Rooms(this.scene); private heard: Heard; private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams; private fire: Fire; private hits: Impacts; private bubbles: Bubbles; private marks: Marks;
   private later: { t: number; go: () => void }[] = [];
   private time = 0; private thaw = 0;
   private box = new THREE.BoxGeometry(1, 1, 1);
@@ -84,7 +85,7 @@ export class View {
     this.arena = new Arena(this.scene); this.world = new World(this.scene); this.fx = new Effects(this.scene);
     // Without a film that holds back what is too bright, light on light would turn white.
     if (software) { const glow = this.fx.glow.bind(this.fx); this.fx.glow = (x, y, z, size, color, time, power = 1.6) => glow(x, y, z, size * 0.6, color, time, power * 0.22); }
-    this.chunks = new Chunks(this.scene); this.shots = new Shots(this.scene); this.rings = new Rings(this.scene); this.beams = new Beams(this.scene); this.fire = new Fire(this.scene); this.hits = new Impacts(this.scene); this.bubbles = new Bubbles(this.scene); this.marks = new Marks(this.scene);
+    this.chunks = new Chunks(this.scene); this.shots = new Shots(this.scene); this.rings = new Rings(this.scene); this.beams = new Beams(this.scene); this.fire = new Fire(this.scene); this.hits = new Impacts(this.scene); this.bubbles = new Bubbles(this.scene); this.marks = new Marks(this.scene); this.heard = new Heard(this.scene);
     // Smoke and light never cover a person.
     const soft = (this.fx as unknown as { softMesh?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }).softMesh; if (soft) behindPeople(soft.material);
     this.chunks.ground = (x, z) => { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; };
@@ -133,7 +134,7 @@ export class View {
   spot(id: string): { x: number; y: number } | null { const a = this.actors.get(id); return a ?? null; }
 
   private dress(state: GameState, content: Content): void {
-    const level = content.levels[state.level]; if (!level) return;
+    const chosen = content.levels[state.level]; if (!chosen) return; const level = sized(chosen, state.few);
     if (level === this.levelSeen) return; this.levelSeen = level;
     const key = JSON.stringify(level); if (key === this.levelKey) return;
     this.levelKey = key; this.dressed++; this.grid = gridOf(level);
@@ -142,6 +143,7 @@ export class View {
     this.theme = themeOf(level); const t = this.theme;
     this.studio.set(t.mood, { look: t.look, grade: t.grade, below: t.below, depth: t.depth });
     // Rock hangs deepest below the middle.
+    const taken = buildObstacles(level, content.obstacles); this.rooms.set(this.grid, base, t.id, (i) => taken.has(i)); this.arena.wallLight = (i) => this.rooms.wall(this.grid, i);
     this.arena.dress(this.grid, t, level.floorColor, level.wallColor, (i) => (base[i] === TILE.GONE ? 0 : 0.5 + 0.75 * (1 - Math.min(1, Math.hypot(T[i].x, T[i].y) / s.r))));
     this.world.set(t, s.r); this.fresh = true;
     for (const [id, v] of this.obstacles) { this.drop(v.look); this.obstacles.delete(id); }
@@ -188,7 +190,7 @@ export class View {
     else if (this.podium) { this.platform(false); this.stageKey = ""; }
     this.lookAround(state, content, me, pos, dt); this.edge(state, content, me);
     this.arena.update(this.grid, this.tileCache, dt);
-    this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt);
+    this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt); this.props.draw(this.focus.x, this.focus.z, state.phase === "lobby" ? 99 : 26); this.rooms.update(dt); { const a = this.actors.get(me), p = state.players.get(me); this.heard.update(dt, a?.x ?? 0, a?.y ?? 0, !!p?.alive); }
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.later.splice(i, 1); l.go(); } }
     this.shots.end(); this.rings.end(); this.bubbles.end(); this.marks.draw(); this.beams.update(dt); this.fire.update(dt); this.hits.update(dt); this.chunks.update(dt); this.fx.update(dt);
     this.shoot(state, content, me, aimAt, real, overview);
@@ -493,6 +495,8 @@ export class View {
       case "shot": {
         const w = content.weapons[f.w], heavy = w ? clamp(Math.sqrt(w.knock * w.pellets), 0.6, 2.4) : 1, color = w?.color ?? "#fff", c = Math.cos(f.a), s = Math.sin(f.a), x = at.x + c * 1.15, y = at.y + s * 1.15;
         if (actor) { actor.kick = 1; actor.look.act("shot"); }
+        // A shot that you hear but don't see: from where?
+        if (!mine && this.hidden.has(f.id)) { const a = this.actors.get(me); if (a) this.heard.add(Math.atan2(at.y - a.y, at.x - a.x), Math.hypot(at.x - a.x, at.y - a.y)); }
         if (near <= 0) break;
         F.glow(x, 0.8, y, 0.75 + heavy * 0.55, color, 0.09, 2.4); F.star(x, 0.8, y, 0.3 + heavy * 0.24, color, 0.07); F.sparks(x, 0.75, y, 2 + heavy * 2.5, color, { a: f.a, cone: 0.8, speed: 9, up: 2, life: 0.18, size: 0.045 });
         if (heavy > 1.2) F.smoke(x, 0.75, y, 2, "#e7e2ee", { a: f.a, cone: 0.7, speed: 2.6, up: 0.8, size: 0.42, life: 0.4, alpha: 0.6 });

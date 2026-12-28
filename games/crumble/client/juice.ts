@@ -143,3 +143,18 @@ export class Impacts {
   add(x: number, y: number, z: number, r: number, color: string, time = 0.2): void { if (this.list.length > 30) this.list.shift(); this.list.push({ x, y, z, r, t: 0, time, seed: Math.random() * 9, c: new THREE.Color(color) }); }
   update(dt: number): void { for (let i = this.list.length - 1; i >= 0; i--) { const b = this.list[i], u = b.t / b.time; b.t += dt; if (u >= 1) { this.list.splice(i, 1); continue; } this.quads.add(b.x, b.y, b.z, b.r * (0.62 + 0.5 * (1 - (1 - u) ** 3)), u, b.seed, 0, 0, b.c); } this.quads.end(); }
 }
+
+/** Shots behind a wall: waves on the floor around you, on the side that they come from. The closer, the bigger and the redder. */
+export class Heard {
+  private quads: Quads; private list = Array.from({ length: 6 }, () => ({ a: 0, d: 0, t: 9 })); private c = new THREE.Color(); private far = new THREE.Color("#ffd9a0"); private close = new THREE.Color("#ff3a24");
+  constructor(scene: THREE.Scene) {
+    this.quads = new Quads(scene, 6, "gl_Position = projectionMatrix * viewMatrix * vec4(at.x + p.x * at.w, at.y, at.z + p.y * at.w, 1.);",
+      `float r = length(p), b = atan(p.y, p.x) - k.x; b = abs(atan(sin(b), cos(b))); float w = fwidth(r) + .004, a = 0.; for (int i = 0; i < 3; i++) { float f = float(i), at = .56 + f * .16, on = smoothstep(f * .12, f * .12 + .1, k.y) * (1. - f * .22), half_ = .036 - f * .006; a = max(a, smoothstep(half_ + w, half_ - w, abs(r - at)) * smoothstep(.36 + f * .05 + .03, .36 + f * .05 - .03, b) * on); }
+       a *= smoothstep(1., .55, k.y); gl_FragColor = vec4(c.rgb * a * 1.3, a);`, 3, { side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  }
+  add(a: number, d: number): void {
+    if (d > 26) return; let best = this.list[0]; for (const v of this.list) { if (v.t < 1 && Math.abs(Math.atan2(Math.sin(v.a - a), Math.cos(v.a - a))) < 0.35) { v.a = a; v.d = d; if (v.t > 0.35) v.t = 0.35; return; } if (v.t > best.t) best = v; }
+    best.a = a; best.d = d; best.t = 0;
+  }
+  update(dt: number, x: number, z: number, on: boolean): void { for (const v of this.list) { v.t += dt * 1.25; if (on && v.t < 1) { const near = 1 - v.d / 26; this.quads.add(x, 0.09, z, 2.1 + near * 1.1, v.a, v.t, 0, 0, this.c.copy(this.far).lerp(this.close, near * near * 1.3 > 1 ? 1 : near * near * 1.3)); } } this.quads.end(); }
+}

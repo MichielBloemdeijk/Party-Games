@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { solid } from "../../../core/client/device.ts";
+import { software, solid } from "../../../core/client/device.ts";
 import { fuse } from "../../../core/client/fuse.ts";
 import { dice, trees } from "../../../core/client/nature.ts";
 import { bevel, puck, surface } from "../../../core/client/surface.ts";
@@ -19,9 +19,13 @@ function cut(g: THREE.BufferGeometry, amount: number, seed: number): THREE.Buffe
 }
 const shade = (color: string, by: number) => `#${new THREE.Color(color).lerp(new THREE.Color(by > 0 ? "#fff3dd" : "#1c1530"), Math.abs(by)).getHexString()}`;
 
-/** Crates, barrels, rocks, pillars and hedges. Every kind is made once and then copied, because a level can have dozens. */
+const MANY = 160;
+/** Crates, barrels, rocks, pillars, hedges and what stands in an office. Every kind is made once and then copied, because a level can have dozens. */
 export class Props {
-  private models = new Map<string, { root: THREE.Group; free(): void }>();
+  private models = new Map<string, { root: THREE.Group; free(): void; many: THREE.InstancedMesh[]; n: number }>();
+  /** Things that are drawn together with all others of their kind. */
+  private live = new Set<{ obj: THREE.Object3D; inner: THREE.Object3D; model: { many: THREE.InstancedMesh[]; n: number } }>(); private m = new THREE.Matrix4();
+  constructor(private scene: THREE.Object3D) {}
 
   private build(d: ObstacleDef): { root: THREE.Group; free(): void } {
     const root = new THREE.Group(), geos: THREE.BufferGeometry[] = [], mats: THREE.Material[] = [], r = d.size, h = d.height, c = d.color;
@@ -48,6 +52,22 @@ export class Props {
       const big = add(mine(cut(new THREE.IcosahedronGeometry(1, 1), 0.34, 3)), m, 0, h * 0.4, 0); big.scale.set(r * 1.06, h * 0.7, r);
       for (const [x, z, s, k] of [[0.68, 0.5, 0.44, 5], [-0.62, 0.62, 0.34, 7], [0.3, -0.78, 0.36, 9]]) add(mine(cut(new THREE.IcosahedronGeometry(1, 1), 0.4, k)), m, r * x, h * s * 0.42, r * z, k).scale.setScalar(r * s);
       add(mine(cut(new THREE.IcosahedronGeometry(1, 1), 0.3, 12)), lichen, -r * 0.15, h * 0.93, -r * 0.05).scale.set(r * 0.5, h * 0.14, r * 0.45);
+    } else if (d.look === "desk") {
+      // A chair in front of it fills the place that nobody can walk on.
+      const top = surface("wood", { color: c, second: shade(c, -0.15), own: true, size: 0.3, wear: 0.8 }), steel = surface("metal", { color: "#565d86", own: true, size: 3, wear: 1 }), dark = surface("metal", { color: "#23273f", own: true, size: 3, wear: 0.6 }), cloth = surface("fabric", { color: "#d6536d", second: "#a83a58", own: true }), screen = new THREE.MeshBasicMaterial({ color: new THREE.Color("#5fe0ff").multiplyScalar(1.25) }), code = new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffffff").multiplyScalar(1.6) }), w = r * 1.86; mats.push(screen, code);
+      add(bevel(w, 0.1, r * 1.02, 0.035), top, 0, h * 0.72, -r * 0.3); add(bevel(w * 0.96, h * 0.4, 0.07, 0.02), steel, 0, h * 0.46, -r * 0.68); add(bevel(w * 0.3, h * 0.62, r * 0.86, 0.04), steel, -w * 0.32, h * 0.35, -r * 0.3); for (const y of [0.22, 0.42, 0.6]) add(bevel(w * 0.22, 0.035, 0.05, 0.012), dark, -w * 0.32, h * y, r * 0.14); add(bevel(0.09, h * 0.7, r * 0.84, 0.02), steel, w * 0.45, h * 0.35, -r * 0.3);
+      for (const [x, a, s] of [[-0.16, 0.16, 1], [0.27, -0.2, 0.86]]) { const u = w * x, o = r * -0.42; add(puck(0.16, 0.04, 0.012, 14), dark, u, h * 0.8, o); add(bevel(0.06, 0.2, 0.05, 0.015), dark, u, h * 0.9, o); add(bevel(0.66 * s, 0.42 * s, 0.07, 0.025), dark, u, h * 1.12, o, a); add(bevel(0.58 * s, 0.34 * s, 0.03, 0.01), screen, u + Math.sin(a) * 0.035, h * 1.12, o + 0.035, a); for (let i = 0; i < 4; i++) add(bevel((0.12 + ((i * 7) % 4) * 0.08) * s, 0.026, 0.02, 0.006), code, u - 0.13 * s + ((i * 7) % 4) * 0.035 * s, h * 1.12 + (0.11 - i * 0.07) * s, o + 0.056, a); }
+      add(bevel(0.5, 0.03, 0.17, 0.012), dark, 0, h * 0.8, r * 0.02); add(puck(0.065, 0.13, 0.015, 12), cloth, w * 0.4, h * 0.84, 0); add(bevel(0.3, 0.02, 0.22, 0.006), code, -w * 0.38, h * 0.79, -r * 0.06, 0.3);
+      add(puck(0.27, 0.05, 0.02, 5), dark, 0.05, 0.05, r * 0.6); add(puck(0.05, h * 0.38, 0.01, 8), steel, 0.05, h * 0.25, r * 0.6); add(bevel(0.5, 0.11, 0.46, 0.05), cloth, 0.05, h * 0.47, r * 0.58, 0.2); add(bevel(0.48, 0.44, 0.1, 0.045), cloth, 0.09, h * 0.8, r * 0.83, 0.2);
+    } else if (d.look === "plant") {
+      const pot = surface("paint", { color: "#f1ece4", second: "#cfc6d6", own: true, wear: 0.6 }), band = surface("metal", { color: "#e2aa3e", own: true, size: 4, wear: 1 }), soil = surface("dirt", { color: "#4a3328", own: true }), leaf = solid({ color: c, roughness: 0.6, side: THREE.DoubleSide }), young = solid({ color: shade(c, 0.35), roughness: 0.6, side: THREE.DoubleSide }), rnd = dice(6); mats.push(leaf, young);
+      add(puck(r * 0.74, 0.58, 0.05, 18, r * 0.56), pot, 0, 0.29, 0); add(puck(r * 0.79, 0.1, 0.03, 18), pot, 0, 0.56, 0); add(puck(r * 0.71, 0.06, 0.02, 18), band, 0, 0.38, 0); add(puck(r * 0.68, 0.06, 0.02, 16), soil, 0, 0.6, 0);
+      for (let i = 0; i < 19; i++) { const long = (i < 7 ? 1.25 : 0.95) * (h - 0.35) * (0.8 + rnd() * 0.35), g = mine(new THREE.PlaneGeometry(0.44, long, 2, 7).translate(0, long / 2, 0)), p = g.attributes.position, out = i < 7 ? 0.25 + rnd() * 0.25 : 0.75 + rnd() * 0.45; for (let k = 0; k < p.count; k++) { const u = p.getY(k) / long, side = p.getX(k) * Math.sin(Math.PI * Math.min(1, 0.1 + u * 0.94)) * 1.05, bend = u * u * out; p.setXYZ(k, side, long * (u * 0.92 - bend * u * 0.42), bend * long * 0.85 + Math.abs(side) * 0.45); } g.computeVertexNormals(); add(g, i % 3 ? leaf : young, 0, 0.58, 0, i * 2.4 + rnd() * 0.4); }
+    } else if (d.look === "server") {
+      const shell = surface("metal", { color: c, second: shade(c, -0.2), own: true, size: 2, wear: 0.8 }), dark = surface("metal", { color: "#1b1f36", own: true, size: 3, wear: 0.4 }), on = [["#4dffb0", 2], ["#ffb03a", 2], ["#58c8ff", 2]].map(([k, v]) => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(k as string).multiplyScalar(software ? 1 : (v as number)) }); mats.push(m); return m; }), w = r * 1.66, rnd = dice(9);
+      add(bevel(w, h, w * 0.94, 0.06), shell, 0, h / 2, 0); add(bevel(w * 1.05, 0.12, w, 0.04), dark, 0, 0.06, 0); add(bevel(w * 1.03, 0.1, w * 0.98, 0.04), dark, 0, h, 0); add(bevel(w * 0.84, h * 0.82, 0.06, 0.03), dark, 0, h * 0.5, w * 0.46);
+      for (let i = 0; i < 6; i++) { const y = h * (0.17 + i * 0.132); add(bevel(w * 0.76, h * 0.095, 0.05, 0.02), shell, 0, y, w * 0.485); for (let k = 0; k < 5; k++) if (rnd() < 0.78) add(bevel(0.06, 0.05, 0.03, 0.01), on[Math.floor(rnd() * 3)], w * (-0.3 + k * 0.08), y, w * 0.51); add(bevel(w * 0.24, 0.025, 0.03, 0.01), dark, w * 0.2, y, w * 0.51); }
+      for (const s of [-1, 1]) { add(puck(w * 0.17, 0.05, 0.02, 20), shell, s * w * 0.22, h + 0.06, 0); for (let i = 0; i < 3; i++) add(bevel(w * 0.28, 0.02, 0.05, 0.008), dark, s * w * 0.22, h + 0.09, 0, i * 1.047 + 0.3); }
     } else if (d.look === "pillar") {
       const stone = surface("plaster", { color: c, second: shade(c, -0.18), own: true, wear: 1 }), base = surface("plaster", { color: shade(c, -0.12), own: true, wear: 1 }), gold = surface("metal", { color: "#e2aa3e", own: true, size: 4, wear: 1 }), k = r / 1.02;
       add(puck(k, h * 0.09, 0.05, 8), base, 0, h * 0.045, 0); add(puck(k * 0.88, h * 0.08, 0.05, 8), base, 0, h * 0.13, 0); add(puck(k * 0.7, h * 0.66, 0.03, 14, k * 0.78), stone, 0, h * 0.5, 0);
@@ -77,8 +97,11 @@ export class Props {
 
   make(d: ObstacleDef): Prop {
     const key = JSON.stringify([d.look, d.color, d.size, d.height]); let model = this.models.get(key);
-    if (!model) this.models.set(key, (model = this.build(d)));
-    const obj = new THREE.Group(), inner = model.root.clone(); obj.add(inner);
+    if (!model) {
+      const built = this.build(d), many = d.look === "hedge" ? [] : built.root.children.map((c) => { const p = c as THREE.Mesh, i = new THREE.InstancedMesh(p.geometry, p.material as THREE.Material, MANY); i.castShadow = p.castShadow; i.receiveShadow = true; i.frustumCulled = false; i.count = 0; i.visible = false; this.scene.add(i); return i; });
+      this.models.set(key, (model = { ...built, many, n: 0 }));
+    }
+    const obj = new THREE.Group(), one = !model.many.length, inner = one ? model.root.clone() : new THREE.Object3D(), me = { obj, inner, model }; if (one) obj.add(inner); else this.live.add(me);
     return {
       obj,
       set(grow, health, shake) {
@@ -87,8 +110,14 @@ export class Props {
         inner.scale.set(s * (1 + shake * 0.08), s * (1 - shake * 0.1), s * (1 + shake * 0.08)); inner.rotation.z = (1 - health) * 0.09 + Math.sin(shake * 20) * shake * 0.07; inner.rotation.x = -(1 - health) * 0.05;
       },
       // The model is shared, so it is only freed together with everything else.
-      dispose() {},
+      dispose: () => { this.live.delete(me); },
     };
+  }
+  /** Call once per frame, after everything has its place. Only what is within `reach` of the middle of the picture. */
+  draw(x: number, z: number, reach: number): void {
+    for (const v of this.models.values()) v.n = 0;
+    for (const { obj, inner, model } of this.live) { if (model.n >= MANY || Math.abs(obj.position.x - x) > reach || Math.abs(obj.position.z - z) > reach) continue; obj.updateMatrix(); inner.updateMatrix(); this.m.multiplyMatrices(obj.matrix, inner.matrix); for (const i of model.many) i.setMatrixAt(model.n, this.m); model.n++; }
+    for (const v of this.models.values()) for (const i of v.many) { i.count = v.n; i.visible = v.n > 0; if (v.n) i.instanceMatrix.needsUpdate = true; }
   }
 
   /** A round bomb with a face, a cap and a fuse that burns. */
@@ -137,5 +166,5 @@ export class Props {
     }
     const o = this.rocketModel.root.clone(); o.scale.setScalar(0.62 + size * 0.36); return o;
   }
-  dispose(): void { for (const m of this.models.values()) m.free(); this.models.clear(); this.rocketModel?.free(); }
+  dispose(): void { for (const m of this.models.values()) { for (const i of m.many) { i.removeFromParent(); i.dispose(); } m.free(); } this.models.clear(); this.rocketModel?.free(); }
 }

@@ -3,7 +3,7 @@ import type { ClassDef, Content, ObstacleDef, WeaponDef } from "./spec.ts";
 import { defaultContent } from "./library.ts";
 import { circleHitsWall, segmentHitsWall } from "./geometry.ts";
 import { MAX_TILES, circleHitsBlock, gridOf, wallBetween, type Grid } from "./grid.ts";
-import { buildLevel, buildObstacles } from "./level.ts";
+import { FEW, buildLevel, buildObstacles, sized } from "./level.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { solids, stepPlayer, type MoveWorld } from "./move.ts";
 import { Barrier, Bomb, Bullet, GameState, Obstacle, Player, TILE, type Command, type Fx } from "./schema.ts";
@@ -82,8 +82,9 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     if (this.introduced || this.single || this.waited < 1 || this.state.phase !== "countdown" || ![...this.state.players.values()].some((p) => !p.bot)) return;
     this.introduced = true; this.state.timer += m.pickTime + m.introTime; for (const p of this.state.players.values()) p.ready = p.bot;
   }
+  private playing(): number { let n = 0; for (const p of this.state.players.values()) if (p.inGame) n++; return n; }
   protected stepPhase(dt: number): void {
-    const s = this.state, rest = this.mode.countdown + this.mode.introTime; if (s.phase === "lobby") this.waited += dt;
+    const s = this.state, rest = this.mode.countdown + this.mode.introTime; if (s.phase === "lobby") { this.waited += dt; if (s.few !== this.playing() < FEW && this.content.levels[s.level]?.smallMap) this.toLobby(); }
     if (s.phase === "countdown" && s.timer > rest && [...s.players.values()].every((p) => p.ready || p.bot || !p.inGame)) s.timer = rest;
     super.stepPhase(dt);
   }
@@ -778,7 +779,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   loadLevel(): void {
     const s = this.state;
-    const level = this.content.levels[s.level] ?? Object.values(this.content.levels)[0];
+    s.few = this.playing() < FEW;
+    const level = sized(this.content.levels[s.level] ?? Object.values(this.content.levels)[0], s.few);
     this.grid = gridOf(level);
     this.base = buildLevel(level);
     this.changed.clear();

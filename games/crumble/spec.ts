@@ -107,7 +107,7 @@ export const SPEC = {
   obstacles: {
     name: text("New obstacle"),
     symbol: text("", "The letter that places it in a level's Map text. Not x"),
-    look: pick("crate", ["crate", "barrel", "rock", "pillar", "hedge"]),
+    look: pick("crate", ["crate", "barrel", "rock", "pillar", "hedge", "desk", "plant", "server"]),
     color: color("#c58b4b"),
     size: num(0.88, 0.3, 1.2, "Radius. From 0.75 nobody fits between two neighbours"),
     height: num(1.2, 0.3, 4, "Thrown bombs fly over it when they are higher than this"),
@@ -134,6 +134,7 @@ export const SPEC = {
     randomCracks: num(0, 0, 1, "Share of tiles already cracked"),
     seed: num(1, 1, 999, "Changes the random layout"),
     map: text("", "Optional hand-drawn map, replaces the shape. Or the letter of an obstacle. Hex: # floor, x cracked, . hole, odd rows shift half a tile. Square: # wall, . floor, x cracked, _ hole.", true),
+    smallMap: text("", "Another map, for when there are fewer than 8 players. Empty = always the same one", true),
     randomObstacles: num(0, 0, 0.5, "Share of tiles with an obstacle. Only without a Map text"),
     obstacle: ref("crate", "obstacles", "Which obstacle that is"),
     theme: pick("auto", ["auto", "meadow", "blossom", "ice", "lava", "ruins", "city"], "Where it is: the light, the ground and everything around it"),

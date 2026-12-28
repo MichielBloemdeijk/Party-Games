@@ -60,6 +60,7 @@ export const GameState = schema({
   barriers: t.map(Barrier),
   obstacles: t.map(Obstacle),
   tiles: t.array("uint8"),
+  few: t.boolean().default(false), // so few people that the level uses its small map
   star: t.float32().default(0), // the giant star: below 0 = seconds until it lands, 1 = there
   keep: t.uint8().default(0), // tiles that never crumble in this round
   edge: t.float32().default(0), // seconds until the edge starts to crumble in this round

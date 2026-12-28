@@ -30,9 +30,14 @@ export class Score {
 /** Small arrows with a face at the border of the screen, for who is just outside of it. */
 export class Arrows {
   readonly root = el("div", { className: "arrows" });
-  private list = new Map<string, { root: HTMLElement; key: string; seen: number }>();
+  private list = new Map<string, { root: HTMLElement; key: string; seen: number }>(); private wait = 0; private taken: { x0: number; x1: number; y: number }[] = [];
+  /** Where the buttons are, on the left and on the right. An arrow on top of one would be hard to see, and in the way. */
+  private buttons(): void {
+    this.taken = []; for (const right of [false, true]) { let x0 = 1e9, x1 = -1e9, y = 1e9; for (const b of document.querySelectorAll<HTMLElement>(".act, .stick")) { const r = b.getBoundingClientRect(); if (!r.width || r.top < innerHeight / 2 || r.left + r.width / 2 > innerWidth / 2 !== right) continue; x0 = Math.min(x0, r.left); x1 = Math.max(x1, r.right); y = Math.min(y, r.top); } if (x1 > x0) this.taken.push({ x0, x1, y }); }
+  }
   /** `where` gives a place on the screen, also outside of it, or null for who is not there. */
   update(people: Someone[], me: string, on: boolean, most: number, where: (id: string) => { x: number; y: number; far: number } | null, dt: number): void {
+    if ((this.wait -= dt) <= 0) { this.wait = 1; if (on) this.buttons(); }
     const W = innerWidth, H = innerHeight, m = W < 700 || H < 520 ? 20 : 30, out: { p: Someone; x: number; y: number; far: number }[] = [];
     if (on) for (const p of people) { if (p.id === me) continue; const s = where(p.id); if (s && (s.x < 4 || s.x > W - 4 || s.y < 4 || s.y > H + 6)) out.push({ p, ...s }); }
     out.sort((a, b) => a.far - b.far); out.length = Math.min(out.length, most);
@@ -40,7 +45,7 @@ export class Arrows {
     for (const { p, x, y } of out) {
       let a = this.list.get(p.id); if (a && a.key !== looks(p)) { a.root.remove(); this.list.delete(p.id); a = undefined; }
       if (!a) { a = { root: el("div", {}, el("u"), head(p)), key: looks(p), seen: 0 }; a.root.style.setProperty("--c", p.color); this.root.append(a.root); this.list.set(p.id, a); }
-      const cx = W / 2, cy = H / 2, dx = x - cx, dy = y - cy, k = Math.min((cx - m) / Math.max(1, Math.abs(dx)), (cy - m) / Math.max(1, Math.abs(dy))), px = cx + dx * k, py = Math.max(m + (Math.abs(dx * k) > W * 0.12 ? 44 : 60), Math.min(H - m, cy + dy * k));
+      const cx = W / 2, cy = H / 2, dx = x - cx, dy = y - cy, k = Math.min((cx - m) / Math.max(1, Math.abs(dx)), (cy - m) / Math.max(1, Math.abs(dy))), px = cx + dx * k; let py = Math.max(m + (Math.abs(dx * k) > W * 0.12 ? 44 : 60), Math.min(H - m, cy + dy * k)); for (const t of this.taken) if (px > t.x0 - m && px < t.x1 + m && py > t.y - m) py = Math.max(H * 0.4, t.y - m);
       a.seen = Math.min(1, a.seen + dt * 6); a.root.style.opacity = a.seen.toFixed(2); a.root.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`; a.root.style.setProperty("--a", `${Math.atan2(dy, dx).toFixed(2)}rad`);
     }
   }

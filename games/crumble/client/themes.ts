@@ -51,9 +51,9 @@ export const THEMES: Record<ThemeId, Theme> = {
   // Black stone on a sea of fire.
   lava: {
     id: "lava", mood: "dusk", below: "none", depth: 30,
-    look: { key: "#ffd0ac", power: 3.4, from: [-0.6, 0.75, 0.3], sky: "#9a90c8", ground: "#e0592a", fill: 1.25, shine: 0.6, edge: "#ffb14a", edgePower: 1.6, top: "#2a1030", mid: "#7a2438", horizon: "#ff7a3a", low: "#5a1420", clouds: 0.5, stars: 0, haze: "#a8351f", hazeFrom: 34, hazeTo: 105 },
+    look: { key: "#ffdcbc", power: 3.9, from: [-0.6, 0.75, 0.3], sky: "#9a90c8", ground: "#b0523a", fill: 1.25, shine: 0.6, edge: "#ffb14a", edgePower: 1.6, top: "#2a1030", mid: "#7a2438", horizon: "#c24a2c", low: "#5a1420", clouds: 0.5, stars: 0, haze: "#5c1a1c", hazeFrom: 34, hazeTo: 105 },
     grade: { bloom: 0.55, glowFrom: 1.15 },
-    second: "#3b3a52", slab: "#77768e", inlay: "#ffb03a", rock: ["#4c4a62", "#4a3f52", "#3e3246", "#6e2a20"], crack: "#d9480a", glow: "#ff6a12", hot: 1, warn: "#ff2a10",
+    second: "#4a4658", slab: "#9a909c", inlay: "#ffb03a", rock: ["#b08a72", "#4a3f52", "#3e3246", "#6e2a20"], crack: "#d9480a", glow: "#ff6a12", hot: 1, warn: "#ff2a10",
     dust: "#b9907c", air: "embers", airColor: "#ff9a3a", sea: -15, puff: "#ff9a3a", wall: "bricks", cap: "#a08a86",
   },
   // A temple in the desert at sunset, half eaten by the sand.
@@ -66,8 +66,8 @@ export const THEMES: Record<ThemeId, Theme> = {
   // The roof of a tower at night, high above the traffic.
   city: {
     id: "city", mood: "night", below: "city", depth: 60,
-    look: { key: "#c9d2ff", power: 2.5, from: [-0.5, 0.9, 0.3], sky: "#8a8cf0", ground: "#7a3a86", fill: 1.45, shine: 0.85, edge: "#ff9ad8", edgePower: 1.2, top: "#0a0c2a", mid: "#2a1c58", horizon: "#b0508c", low: "#1a1440", stars: 0.7, moon: 0, haze: "#3a2468", hazeFrom: 40, hazeTo: 130 },
-    second: "#2c3560", slab: "#5b679c", inlay: "#3df0e0", rock: ["#3b456e", "#2c3358", "#262c4e", "#1c2140"], crack: "#0b0d1c", glow: "#ff4fb0", hot: 0.2, warn: RED,
+    look: { key: "#e6e4ff", power: 3, from: [-0.5, 0.9, 0.3], sky: "#8a8cf0", ground: "#7a3a86", fill: 1.45, shine: 0.85, edge: "#ff9ad8", edgePower: 1.2, top: "#0a0c2a", mid: "#2a1c58", horizon: "#6a3476", low: "#1a1440", stars: 0.7, moon: 0, haze: "#241a4c", hazeFrom: 40, hazeTo: 130 },
+    second: "#4c5378", slab: "#8f98bd", inlay: "#3df0e0", rock: ["#8088b4", "#2c3358", "#262c4e", "#1c2140"], crack: "#0b0d1c", glow: "#ff4fb0", hot: 0.2, warn: RED,
     dust: "#aab0d8", air: "none", airColor: "#ffffff", sea: -26, puff: "#8a86d0", wall: "metal", cap: "#525c96",
   },
 };

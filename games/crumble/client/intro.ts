@@ -20,7 +20,7 @@ const BLUE = "#43b8ff", RED = "#ff6257";
 const PICTURES: [string, string, string][] = [
   ["Hit them", "#ffb52e", `${flat}<g class="b">${burst(212, 112, 56, "#fff4b8")}</g><path d="M108 124h22M142 118h26M120 138h34" stroke="#fff" stroke-width="7" stroke-linecap="round"/>
     ${bean(62, 122, BLUE, "calm", 0, legs)}<g stroke="${INK}" stroke-width="5" stroke-linejoin="round"><rect x="62" y="122" width="34" height="19" rx="5" fill="#4a557d"/><rect x="92" y="125" width="16" height="12" rx="3" fill="#ffd84a"/></g>${bean(236, 120, RED, "hurt", 12, legs)}`],
-  ["Their number grows", "#ff7a4a", `${flat}${bean(160, 122, RED, "hurt", 0, legs)}${word(54, 118, 34, "#fff", "20%")}<path d="M52 72q30-48 74-34" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="2 17"/><g class="b">${word(236, 78, 66, "#ff5145", "140%", -7)}</g>`],
+  ["Their number grows", "#ff7a4a", `${flat}${bean(112, 122, RED, "hurt", 0, legs)}${word(44, 66, 30, "#fff", "20%")}<path d="M50 34q60-32 128 4" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" stroke-dasharray="2 17"/><g class="b">${word(222, 108, 60, "#ff5145", "140%", -7)}</g>`],
   ["They fly off!", "#43c3f0", `${ground("M-10 142h150l-18 28h-132z", "M-10 168h130l-26 34-22-8-30 46h-52z")}<g fill="#fff" opacity=".9"><circle cx="196" cy="222" r="22"/><circle cx="226" cy="214" r="30"/><circle cx="262" cy="222" r="24"/><rect x="190" y="220" width="80" height="24"/></g>
     <path d="M96 116Q150 40 212 70" stroke="${BLUE}" stroke-width="30" fill="none" stroke-linecap="round" opacity=".55"/><path d="M96 116Q150 40 212 70" stroke="#fff" stroke-width="9" fill="none" stroke-linecap="round" opacity=".8"/>
     ${bean(48, 96, BLUE, "calm", 0, legs + arm("M12 8Q28 0 40 6"))}<g class="b">${bean(236, 92, RED, "scared", 38, arm("M-12 4L-38 -18") + arm("M12 4L40 -12") + arm("M-8 32L-24 52") + arm("M8 32L26 50"))}</g>${word(270, 44, 34, "#ffe14d", "KO!", 10)}`],
@@ -36,6 +36,7 @@ export class Intro {
   /** What to show: the pictures, the name, or nothing. */
   update(stage: "" | "how" | "name", title: string, goal: string, colors: [string, string, string]): void {
     if (stage === this.stage) return; const was = this.stage; this.stage = stage;
+    document.body.classList.toggle("looking", stage === "how");
     if (stage === "how") { this.root.hidden = false; this.root.classList.remove("off"); sounds.card(); [0.5, 1.7, 2.9].forEach((s) => setTimeout(() => { if (this.stage === "how") sounds.stamp(); }, s * 1000)); }
     else if (was === "how") { this.root.classList.add("off"); sounds.away(); setTimeout(() => { if (this.stage !== "how") this.root.hidden = true; }, 340); }
     if (stage === "name") { this.name.replaceChildren(el("b", {}, title), el("span", {}, goal)); this.name.style.setProperty("--c", colors[2]); this.name.style.setProperty("--a", colors[0]); this.name.hidden = false; this.name.classList.remove("off"); if (was !== "how") sounds.card(); }

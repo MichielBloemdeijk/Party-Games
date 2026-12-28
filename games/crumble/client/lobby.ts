@@ -4,6 +4,7 @@ import { chime } from "../../../core/client/chime.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import type { GameState } from "../schema.ts";
+import { sized } from "../level.ts";
 import type { Content, ModeDef } from "../spec.ts";
 import { levelMap } from "./map.ts";
 import type { View } from "./view.ts";
@@ -25,7 +26,7 @@ export class Lobby {
 
   update(state: GameState, content: Content, me: string, view: View, dt: number, shown: boolean): void {
     const self = state.players.get(me), on = shown && state.phase === "lobby"; if (this.tags.hidden === on) this.tags.hidden = !on; if (!on || !self) { this.since = 0; return; }
-    const level = content.levels[state.level], mode = content.modes[state.mode], edit = self.host || state.openAdmin; if (!level || !mode) return;
+    const chosen = content.levels[state.level], level = chosen && sized(chosen, state.few), mode = content.modes[state.mode], edit = self.host || state.openAdmin; if (!level || !mode) return;
     // A picture of the island, made while it stands there. It takes a moment to rise.
     const look = JSON.stringify([state.level, level]); if (look !== this.seen) { this.seen = look; this.since = 0; } this.since += dt;
     if (this.since > 2 && !this.pics.has(look)) { this.pics.set(look, view.snap()); this.key = ""; }
@@ -35,7 +36,7 @@ export class Lobby {
   }
 
   private build(state: GameState, content: Content, edit: boolean, team: number, pic?: string): Node[] {
-    const mode = content.modes[state.mode], level = content.levels[state.level], modes = Object.entries(content.modes), levels = Object.entries(content.levels), guns = mode.health > 0;
+    const mode = content.modes[state.mode], level = sized(content.levels[state.level], state.few), modes = Object.entries(content.modes), levels = Object.entries(content.levels), guns = mode.health > 0;
     const fits = levels.filter(([, l]) => mode.playedOn === "any" || l.grid === mode.playedOn), mine = modes.filter(([, m]) => m.health > 0 === guns);
     const go = (list: [string, unknown][], now: string, d: number, what: "level" | "mode") => { const i = list.findIndex(([id]) => id === now), to = list[(i + d + list.length) % list.length]; if (to) { chime(d > 0); this.act({ [what]: to[0] }); } };
     const arrow = (d: number, label: string, act: () => void) => el("button", { type: "button", className: `arrow ${d < 0 ? "prev" : "next"}`, ariaLabel: label, disabled: !edit, onclick: act }, el("i"));

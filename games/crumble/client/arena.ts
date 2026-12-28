@@ -145,6 +145,8 @@ interface Wave { x: number; y: number; r: number; at: number; power: number }
 /** The floor, the walls, and everything that grows on a tile and goes down with it. Tiles have weight: they give way, shake, tilt and fall. */
 export class Arena {
   readonly obj = new THREE.Group();
+  /** The colour of the light along a wall. */
+  wallLight: (i: number) => string | null = () => null;
   onDrop: (x: number, y: number, i: number) => void = () => {};
   /** A tile reaches the clouds or the lava. */
   onSink: (x: number, y: number) => void = () => {};
@@ -165,7 +167,7 @@ export class Arena {
   constructor(scene: THREE.Scene) {
     scene.add(this.obj);
     this.walls = this.instanced(bevel(SQUARE_SIZE * 0.995, WALL_HEIGHT, SQUARE_SIZE * 0.995, 0.05), solid({ color: "#fff" })); this.caps = this.instanced(bevel(SQUARE_SIZE * 1.06, 0.17, SQUARE_SIZE * 1.06, 0.05), solid({ color: "#fff" }));
-    this.neon = this.instanced(new THREE.BoxGeometry(SQUARE_SIZE * 1.03, 0.055, SQUARE_SIZE * 1.03), solid({ color: "#0c1020", emissive: "#3df0ff", emissiveIntensity: 1.7 }));
+    this.neon = this.instanced(new THREE.BoxGeometry(SQUARE_SIZE * 1.03, 0.055, SQUARE_SIZE * 1.03), new THREE.MeshBasicMaterial()); this.neon.setColorAt(0, this.c); this.neon.receiveShadow = false;
     this.walls.castShadow = this.caps.castShadow = true;
   }
   private instanced(g: THREE.BufferGeometry, m: THREE.Material, n = MAX_TILES): THREE.InstancedMesh { const mesh = new THREE.InstancedMesh(g, m, n); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.count = 0; this.obj.add(mesh); return mesh; }
@@ -184,7 +186,7 @@ export class Arena {
     const steps = grid.kind === "hex" ? 6 : 4;
     grid.tiles.forEach((t, i) => { this.home.setXYZW(i, t.x, t.y, theme.id === "city" ? 0 : (Math.floor(rnd() * steps) * Math.PI * 2) / steps, rnd()); this.mood.setXYZW(i, 0, 0, 1, deep(i) * (0.55 + rnd() * 0.8)); });
     this.home.needsUpdate = true;
-    this.night = theme.wall === "metal"; this.walls.material = surface(theme.wall, { color: wall, wear: 0.8, size: theme.wall === "metal" ? 1.5 : theme.wall === "bricks" ? 0.62 : 1 }); this.caps.material = surface(theme.wall === "metal" ? "metal" : theme.wall === "snow" ? "snow" : "plaster", { color: theme.cap, wear: 0.9 });
+    this.night = theme.id === "city" || theme.id === "ice"; this.walls.material = surface(theme.wall, { color: wall, wear: 0.8, size: theme.wall === "metal" ? 1.5 : theme.wall === "bricks" ? 0.62 : 1 }); this.caps.material = surface(theme.wall === "metal" ? "metal" : theme.wall === "snow" ? "snow" : "plaster", { color: theme.cap, wear: 0.9 });
     this.y.fill(GONE_AT); this.v.fill(0); this.state.fill(-1); this.crack.fill(0); this.heat.fill(0); this.busy.clear(); this.waves = [];
     for (const d of DECOR[theme.id]) {
       const tile: number[] = [], local: THREE.Matrix4[] = [], from = new Int32Array(n + 1), colors: number[] = [], o = new THREE.Object3D();
@@ -266,8 +268,9 @@ export class Arena {
   /** Walls never move, so they are only counted when one comes or goes. */
   private stack(tiles: ArrayLike<number>): void {
     this.capsDirty = false; let n = 0;
-    if (this.grid.kind === "square") this.grid.tiles.forEach((t, i) => { if (tiles[i] !== TILE.WALL) return; this.walls.setMatrixAt(n, this.m.makeTranslation(t.x, WALL_HEIGHT / 2 - 0.02, t.y)); this.neon.setMatrixAt(n, this.m.makeTranslation(t.x, WALL_HEIGHT - 0.12, t.y)); this.caps.setMatrixAt(n++, this.m.makeTranslation(t.x, WALL_HEIGHT + 0.03, t.y)); });
+    if (this.grid.kind === "square") this.grid.tiles.forEach((t, i) => { if (tiles[i] !== TILE.WALL) return; this.walls.setMatrixAt(n, this.m.makeTranslation(t.x, WALL_HEIGHT / 2 - 0.02, t.y)); this.neon.setMatrixAt(n, this.m.makeTranslation(t.x, WALL_HEIGHT - 0.12, t.y)); this.neon.setColorAt(n, this.c.set(this.wallLight(i) ?? "#3df0ff").multiplyScalar(software ? 1 : 1.6)); this.caps.setMatrixAt(n++, this.m.makeTranslation(t.x, WALL_HEIGHT + 0.03, t.y)); });
     for (const w of [this.walls, this.caps, this.neon]) { w.count = n; w.visible = n > 0 && (w !== this.neon || this.night); w.instanceMatrix.needsUpdate = true; }
+    this.neon.instanceColor!.needsUpdate = true;
   }
   /** Less that grows and hangs, for slower devices. */
   fine(on: boolean): void { for (const d of this.decor) d.mesh.visible = on; }
