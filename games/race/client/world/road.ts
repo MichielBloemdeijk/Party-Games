@@ -1,17 +1,33 @@
 import * as THREE from "three";
-import { solid } from "../../../../core/client/device.ts";
+import { software, solid } from "../../../../core/client/device.ts";
+import { noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { lineOf } from "../../line.ts";
 import type { Drive } from "../../spec.ts";
 import { KERB, heightAt, locate, nearest, type Ground, type Path, type Track } from "../../track.ts";
+import { lamplit, rgb, type Kit, type Light, type Paint, type RGB, type V3 } from "./kit.ts";
+import { paper, type Cell } from "./paper.ts";
 
-// The road itself as a few large meshes: tarmac, kerbs, what is next to it, and the walls.
+// The road: what you drive on, exactly as the rules see it, and what stands at its edges. The surface is one material that knows how far along the
+// lap and how far from the middle it is, and paints everything on it: tarmac, rubber on the ideal line, patches, lines, kerbs, the grid and puddles.
 
-export interface RoadLook { road: string; rubber: string; kerb: [string, string]; ground: Record<Exclude<Ground, "road" | "kerb" | "drop">, string>; wall: [string, string]; tall: number; side: string }
+export interface RoadLook {
+  /** 0 is a street in the city, 1 an old desert road, 2 painted planks. */ style: 0 | 1 | 2;
+  road: string; kerb: [string, string]; line: string;
+  ground: Record<Exclude<Ground, "road" | "kerb" | "drop">, string>;
+  /** The wall: how high, its colours, a strip of light on top, and a fence above it. */
+  wall: { tall: number; color: string; cap: string; strip?: string; back: string; boards: number; fence?: boolean };
+  /** What holds the road up where there is nothing below it. */
+  deck: { color: string; leg: string; every: number };
+  sign: Cell;
+}
 const GROUNDS = ["road", "kerb", "tarmac", "grass", "sand", "snow", "drop"] as const;
 const other = { s: 0, lat: 0 };
 
+/** A place next to the road, as three.js has it: x, up, z. */
+export function by(p: Path, i: number, lat: number, up = 0): V3 { return [p.x[i] - Math.sin(p.a[i]) * lat, heightAt(p, i * p.step, lat) + up, p.y[i] + Math.cos(p.a[i]) * lat]; }
+
 /** Is there road of another path at this place? Then there is no wall. */
-function crossed(t: Track, number: number, x: number, y: number, z: number): boolean {
+export function crossed(t: Track, number: number, x: number, y: number, z: number): boolean {
   for (const [i, q] of t.paths.entries()) {
     if (i === number) continue;
     let best = 0, least = Infinity;
@@ -24,41 +40,156 @@ function crossed(t: Track, number: number, x: number, y: number, z: number): boo
   return false;
 }
 
-export function roadOf(t: Track, look: RoadLook, R: Drive): THREE.Group {
-  const root = new THREE.Group(), at: number[] = [], rgb: number[] = [], index: number[] = [], wallAt: number[] = [], wallRgb: number[] = [], wallIndex: number[] = [], c = new THREE.Color(), line = lineOf(t, R);
-  const put = (p: Path, i: number, lat: number, color: string, down = 0): number => { at.push(p.x[i] - Math.sin(p.a[i]) * lat, heightAt(p, i * p.step, lat) - down, p.y[i] + Math.cos(p.a[i]) * lat); c.set(color); rgb.push(c.r, c.g, c.b); return at.length / 3 - 1; };
+const SHADE = (style: number) => `
+  float s = vRoad.x, l = vRoad.y, half_ = vRoad.z, kind = vRoad.w; vec2 q = vec2(s, l); float es = fwidth(s) + .004, el = fwidth(l) + .004, fade = 1. - smoothstep(.03, .3, es);
+  vec4 n = nz(q * .031), m = nz(q * vec2(.21, .27)), g = nz(q * 1.9), t = nz(vec2(s * .0061, l * .31)); vec3 c = diffuseColor.rgb; roadR = 0.;
+  if (kind < .5 || kind > 2.5) {
+    ${style === 2 ? `
+    // Planks across the pier, each with its own tone, and paint that wears off.
+    float b = s / .46, id = floor(b), f = fract(b), tone = rnd(vec2(id, 3.)); c *= mix(1., .82 + .34 * tone, fade * .8 + .2); c *= .86 + .3 * n.r;
+    c = mix(c, c * .42, smoothstep(.09, .03, min(f, 1. - f)) * fade); c *= mix(1., .9 + .2 * nz(vec2(l * .5, s * 3.)).g, fade);
+    float bigger = abs(fract(s / 24. - abs(l) / 9.) - .5); c = mix(c, c * vec3(1.32, 1.12, 1.5) + vec3(.012, .004, .03), smoothstep(.17, .16, bigger) * step(kind, .5) * (.75 + .25 * m.g));` : `
+    // Tarmac: large soft tones, stones in it, and strips where it was laid.
+    c *= .8 + .32 * n.r; c *= .92 + .16 * t.g; c *= mix(1., .8 + .4 * g.b, fade); c *= mix(1., .86 + .3 * nz(q * 5.3).r, fade);
+    vec2 z = vec2(17., half_ * .66), pi_ = floor(vec2(s / z.x, (l + half_) / z.y)), pf = (fract(vec2(s / z.x, (l + half_) / z.y)) - .5) * z, big = vec2(2.2 + 5. * rnd(pi_ + 3.), .9 + 1.4 * rnd(pi_ + 7.)); float some = step(${style ? ".72" : ".66"}, rnd(pi_));
+    vec2 pd = abs(pf - (vec2(rnd(pi_ + 9.), rnd(pi_ + 4.)) - .5) * 4. * vec2(1., .3)) - big; float d_ = max(pd.x, pd.y); c = mix(c, c * (rnd(pi_ + 1.) > .5 ? 1.2 : .78), some * smoothstep(el, -el, d_)); c = mix(c, c * .55, some * smoothstep(.07 + el, .03, abs(d_)) * .8);
+    // Cracks that somebody filled with tar.
+    float cr = abs(nz(q * .043 + 7.).g - .5) + abs(nz(q * .17).r - .5) * .1; c = mix(c, c * .5, smoothstep(.012 + es * .05, .005, cr) * smoothstep(.5, .62, n.b + n.r * .3) * ${style ? "1." : ".7"});
+    `}
+    ${style === 1 ? `float dust = smoothstep(.5, 1.05, abs(l) / half_ * .72 + (n.g - .5) * .9 + (m.r - .5) * .35 + .08); c = mix(c, sand * (.85 + .25 * m.g), dust * .8);` : ""}
+    if (kind < .5) {
+      // Rubber: two tracks on the ideal line, darker where everybody brakes and turns, with marks of tyres that slid.
+      float off = l - vMore.x, tq = (abs(off) - .85) / .55, tr = exp(-tq * tq), wide = exp(-off * off / 9.), w = vMore.y, mark = smoothstep(.56, .7, nz(vec2(s * .0095, off * .62 + 3.)).r) * smoothstep(.45, .65, nz(vec2(s * .031, off * .2)).g);
+      float dark = (tr * .5 + wide * .28) * (.25 + .75 * w) * (.75 + .5 * t.r) + mark * wide * w * .8; c *= 1. - clamp(dark, 0., .72); roadR -= dark * .22;
+      // Lines at the edges and in the middle.
+      float worn = smoothstep(.2, .5, m.g + g.b * .35), edge_ = smoothstep(.1 + el, .1 - el, abs(abs(l) - half_ + .34)), mid = ${style === 0 ? "smoothstep(.075 + el, .075 - el, abs(l)) * smoothstep(es, -es, abs(fract(s / 9.) - .5) * 9. - 1.6)" : style === 1 ? "smoothstep(.08 + el, .08 - el, abs(abs(l) - .2)) * mix(1., .5, dust)" : "0."};
+      float paint = max(edge_, mid * (1. - dark * .8)) * worn;
+      // The grid, and the line.
+      if (s > -92. && s < 6.) { float i = floor((-7. - s) / 6.5 + .5); if (i > -.5 && i < 11.5) { float a = s + 7. + i * 6.5 - 2.7, b2 = abs(l - (mod(i, 2.) < .5 ? -3. : 3.)); float box_ = smoothstep(.09 + es, .09 - es, abs(a)) * smoothstep(1.45 + el, 1.45 - el, b2) + smoothstep(.09 + el, .09 - el, abs(b2 - 1.4)) * step(-1.3, a) * step(a, 0.); paint = max(paint, box_); }
+        vec2 ch = floor(vec2(s, l + 40.) / .8); float on = step(0., s) * step(s, 2.4); c = mix(c, mod(ch.x + ch.y, 2.) < .5 ? vec3(.9) : vec3(.03), on * .95); paint *= 1. - on; }
+      c = mix(c, lineC * (.82 + .2 * n.g), clamp(paint, 0., 1.) * .88); roadR -= paint * .2;
+    }
+    ${style === 0 ? `// Puddles: it has rained, and the lamps are in it.
+    float wet = smoothstep(.6, .74, n.r * .7 + t.b * .22 + m.r * .16) * smoothstep(1., .5, abs(l) / half_ * .6); c *= 1. - .34 * wet; roadR -= wet * .62 + .06;` : ""}
+  } else if (kind < 1.5) {
+    // Kerbs: two colours in turn, with rubber on them.
+    float a = fract(s / 3.2), aa = es / 3.2, two = smoothstep(.5 - aa, .5 + aa, a) * smoothstep(1. + aa, 1. - aa, a) + smoothstep(aa, -aa, a); c = mix(kerbA, kerbB, clamp(two, 0., 1.)); c *= .86 + .22 * m.g; c = mix(c, c * .5, smoothstep(.52, .8, t.r + (m.b - .5) * .3) * .75); roadR = -.3;
+  } else {
+    ${style === 2 ? "float b = s / .46, f = fract(b); c *= mix(1., .85 + .3 * rnd(vec2(floor(b), 9.)), fade); c = mix(c, c * .5, smoothstep(.09, .03, min(f, 1. - f)) * fade);" : ""}
+    c *= .82 + .34 * n.r; c *= mix(1., .82 + .36 * g.b, fade);
+    // Where there is room beside the road in the city it has painted stripes: from far away you see where the corner goes.
+    float over = abs(l) - half_; if (vMore.y > .5) { float d = fract((s + abs(l) * 1.1) / 5.), a2 = (es + el) / 5.; c = mix(c, vMore.x > .5 ? kerbA * .8 : kerbB * .85, smoothstep(.5 - a2, .5 + a2, d) * smoothstep(1. + a2, 1. - a2, d) * smoothstep(1.7, 2., over) * .72 * smoothstep(.12, .4, m.g + .1)); }
+  }
+  diffuseColor.rgb = c;`;
+
+const made = new Map<string, THREE.Material>();
+function roadMaterial(look: RoadLook): THREE.Material {
+  const key = JSON.stringify(look); let m = made.get(key); if (m) return m;
+  const v = (c: string) => ({ value: new THREE.Color(c) });
+  m = lamplit(patch(solid({ vertexColors: true, roughness: 0.84 }), {
+    key: `road${look.style}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand) }, attributes: "attribute vec4 road; attribute vec2 more;",
+    head: "varying vec4 vRoad; varying vec2 vMore; uniform sampler2D noise; uniform vec3 kerbA, kerbB, lineC, sand; float roadR; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
+    move: "vRoad = road; vMore = more;", color: SHADE(look.style), rough: "roughnessFactor = clamp(roughnessFactor + roadR, .07, 1.);",
+  }));
+  made.set(key, m); return m;
+}
+
+/** The surface in pieces of about 130 m. */
+export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THREE.Mesh[] {
+  const line = lineOf(t, R), out: THREE.Mesh[] = [], mat = roadMaterial(look), PART = 66, main = rgb(look.road), white = rgb("#ffffff"), L = t.length;
   t.paths.forEach((p, number) => {
-    const sink = number ? 0.04 : 0, count = p.closed ? p.n : p.n - 1;
-    for (let i = 0; i < count; i++) {
-      const j = (i + 1) % p.n;
-      if (p.hole[i] || p.hole[j]) continue;
-      const strip = (a: number, b: number, a2: number, b2: number, color: string, color2 = color) => { const q = [put(p, i, a, color, sink), put(p, i, b, color2, sink), put(p, j, a2, color, sink), put(p, j, b2, color2, sink)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); };
-      const h = p.half[i], h2 = p.half[j], dark = number ? 0 : line.lat[i], dark2 = number ? 0 : line.lat[j], own = p.ground === "road" ? look.road : look.ground[p.ground as "sand"] ?? look.road, soft = 2.6, edge = (v: number, half: number) => Math.max(-half, Math.min(half, v));
-      if (number) strip(-h, h, -h2, h2, own);
-      else {
-        strip(-h, edge(dark - soft, h), -h2, edge(dark2 - soft, h2), own);
-        strip(edge(dark - soft, h), edge(dark, h), edge(dark2 - soft, h2), edge(dark2, h2), own, look.rubber);
-        strip(edge(dark, h), edge(dark + soft, h), edge(dark2, h2), edge(dark2 + soft, h2), look.rubber, own);
-        strip(edge(dark + soft, h), h, edge(dark2 + soft, h2), h2, own);
+    const sink = number ? 0.035 : 0, count = p.closed ? p.n : p.n - 1, wear = new Float64Array(p.n);
+    if (!number) { for (let i = 0; i < p.n; i++) { const v = line.fast[i], w = line.fast[(i + 9) % p.n]; wear[i] = Math.min(1, 0.22 + Math.max(0, v - w) * 0.09 + Math.abs(line.bend[i]) * 16); } for (let k = 0; k < 6; k++) { const was = wear.slice(); for (let i = 0; i < p.n; i++) wear[i] = (was[(i + p.n - 1) % p.n] + was[i] * 2 + was[(i + 1) % p.n]) / 4; } }
+    for (let from = 0; from < count; from += PART) {
+      const at: number[] = [], up: number[] = [], col: number[] = [], lit: number[] = [], road: number[] = [], more: number[] = [], index: number[] = [];
+      const put = (i: number, lat: number, lift: number, kind: number, c: RGB, a: number, b: number, far: number) => {
+        const [x, y, z] = by(p, i, lat, lift - sink), j = p.closed ? (i + 1) % p.n : Math.min(p.n - 1, i + 1), h = p.closed ? (i + p.n - 1) % p.n : Math.max(0, i - 1), rise = p.hole[i] || p.hole[j] || p.hole[h] ? 0 : (p.z[j] - p.z[h]) / (2 * p.step), tilt = p.tilt[i], co = Math.cos(p.a[i]), si = Math.sin(p.a[i]), nx = -rise * co + tilt * si, nz = -rise * si - tilt * co, l = Math.hypot(nx, 1, nz), k = at.length;
+        at.push(x, y, z); up.push(nx / l, 1 / l, nz / l); lit.push(0, 0, 0); light.on(x, y, z, nx / l, 1 / l, nz / l, lit, k); const e = software ? [1 + lit[k] * 0.7, 1 + lit[k + 1] * 0.7, 1 + lit[k + 2] * 0.7] : [1, 1, 1]; col.push(c[0] * e[0], c[1] * e[1], c[2] * e[2]); road.push(far, lat, p.half[i], kind); more.push(a, b); return k / 3;
+      };
+      const strip = (i: number, j: number, a: number, b: number, a2: number, b2: number, kind: number, c: RGB, m: [number, number], m2: [number, number], la = 0, lb = 0) => { let s = i * p.step; if (!number && s > L / 2) s -= L; const s2 = s + p.step, q = [put(i, a, la, kind, c, ...m, s), put(i, b, lb, kind, c, ...m, s), put(j, a2, la, kind, c, ...m2, s2), put(j, b2, lb, kind, c, ...m2, s2)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); };
+      for (let i = from; i < Math.min(count, from + PART); i++) {
+        const j = (i + 1) % p.n; if (p.hole[i] || p.hole[j]) continue;
+        const h = p.half[i], h2 = p.half[j], own = p.ground === "road" ? main : rgb(look.ground[p.ground as "sand"] ?? look.road), m: [number, number] = [number ? 0 : line.lat[i], wear[i]], m2: [number, number] = [number ? 0 : line.lat[j], wear[j]], parts = number ? 2 : 4;
+        for (let k = 0; k < parts; k++) { const a = (k / parts) * 2 - 1, b = ((k + 1) / parts) * 2 - 1; let c = own; if (software && !number) { const d = Math.abs((a + b) / 2 * h - line.lat[i]), w = 1 - 0.34 * Math.max(0, 1 - d / 4) * wear[i]; c = [own[0] * w, own[1] * w, own[2] * w]; } strip(i, j, a * h, b * h, a * h2, b * h2, number ? 3 : 0, c, m, m2); }
+        if (software && !number && i % 5 < 2) strip(i, j, -0.12, 0.12, -0.12, 0.12, 0, rgb(look.line), m, m2, 0.02, 0.02);
+        const bent = Math.abs(p.bend[i]) > 0.004 || Math.abs(p.bend[(i + 7) % p.n]) > 0.006 || Math.abs(p.bend[(i + p.n - 7) % p.n]) > 0.006;
+        for (const side of [-1, 1] as const) {
+          const wide = side > 0 ? p.right : p.left, ground = GROUNDS[side > 0 ? p.rightGround[i] : p.leftGround[i]], gc = rgb(look.ground[ground as "sand"] ?? look.road), k = Math.min(KERB, wide[i]), k2 = Math.min(KERB, wide[j]), up1 = bent && !number ? 0.07 : 0;
+          const pair = (a: number, b: number, a2: number, b2: number, kind: number, c: RGB, m: [number, number], la: number, lb: number) => (side > 0 ? strip(i, j, a, b, a2, b2, kind, c, m, m, la, lb) : strip(i, j, -b, -a, -b2, -a2, kind, c, m, m, lb, la));
+          const kc = bent && !number ? (software ? rgb(look.kerb[(i >> 1) & 1]) : white) : gc, kind = bent && !number ? 1 : 2;
+          pair(h, h + k * 0.8, h2, h2 + k2 * 0.8, kind, kc, [0, 0], 0, up1); pair(h + k * 0.8, h + k, h2 + k2 * 0.8, h2 + k2, kind, kc, [0, 0], up1, 0);
+          if (wide[i] > k + 0.05 || wide[j] > k2 + 0.05) pair(h + k, h + wide[i], h2 + k2, h2 + wide[j], 2, gc, [side * p.bend[i] < 0 ? 1 : 0, ground === "tarmac" && wide[i] > 3 ? 1 : 0], 0, 0);
+        }
       }
-      // Dashes in the middle: they show how fast you go.
-      if (i % 9 < 3 && !number) { const q = [put(p, i, -0.13, "#dfe5ff", -0.025), put(p, i, 0.13, "#dfe5ff", -0.025), put(p, j, -0.13, "#dfe5ff", -0.025), put(p, j, 0.13, "#dfe5ff", -0.025)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); }
-      const red = look.kerb[(i >> 1) & 1], bent = Math.abs(p.bend[i]) > 0.004;
-      for (const side of [-1, 1] as const) {
-        const wide = side > 0 ? p.right : p.left, g = GROUNDS[side > 0 ? p.rightGround[i] : p.leftGround[i]], open = (side > 0 ? p.rightOpen : p.leftOpen)[i], ground = look.ground[g as "sand"] ?? own, k = Math.min(KERB, wide[i]), k2 = Math.min(KERB, wide[j]);
-        const pair = (a: number, b: number, a2: number, b2: number, color: string) => (side > 0 ? strip(a, b, a2, b2, color) : strip(-b, -a, -b2, -a2, color));
-        pair(h, h + k, h2, h2 + k2, bent ? red : "#e9ecf4");
-        if (wide[i] > k + 0.05 || wide[j] > k2 + 0.05) pair(h + k, h + wide[i], h2 + k2, h2 + wide[j], ground);
-        // The side of the road, for where it is high up, and the wall on top of it.
-        const e = side * (h + wide[i]), e2 = side * (h2 + wide[j]), x = p.x[i] - Math.sin(p.a[i]) * e, y = p.y[i] + Math.cos(p.a[i]) * e, gap = open || crossed(t, number, x, y, p.z[i]);
-        const z = heightAt(p, i * p.step, e), z2 = heightAt(p, j * p.step, e2), x2 = p.x[j] - Math.sin(p.a[j]) * e2, y2 = p.y[j] + Math.cos(p.a[j]) * e2;
-        const face = (from: number, to: number, from2: number, to2: number, color: string) => { const m = wallAt.length / 3; wallAt.push(x, from, y, x, to, y, x2, from2, y2, x2, to2, y2); c.set(color); for (let k3 = 0; k3 < 4; k3++) wallRgb.push(c.r, c.g, c.b); wallIndex.push(m, m + 1, m + 2, m + 2, m + 1, m + 3); };
-                face(z - 1.4, z, z2 - 1.4, z2, look.side);
-        if (!gap) { const tall = look.tall; face(z, z + tall * 0.75, z2, z2 + tall * 0.75, look.wall[(i >> 2) & 1]); face(z + tall * 0.75, z + tall, z2 + tall * 0.75, z2 + tall, "#f4f6ff"); }
+      if (!index.length) continue;
+      const g = new THREE.BufferGeometry(), f = (a: number[], w: number) => new THREE.Float32BufferAttribute(a, w);
+      g.setAttribute("position", f(at, 3)); g.setAttribute("normal", f(up, 3)); g.setAttribute("color", f(col, 3)); if (!software) { g.setAttribute("lit", f(lit, 3)); g.setAttribute("road", f(road, 4)); g.setAttribute("more", f(more, 2)); } g.setIndex(index); g.computeBoundingSphere();
+      const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.castShadow = false; mesh.matrixAutoUpdate = false; out.push(mesh);
+    }
+  });
+  return out;
+}
+
+export interface Edge { /** Where walls stop because another road leaves there: for a sign. */ path: number; i: number; side: -1 | 1 }
+/** Walls, boards, fences, the sides of the road and what holds it up. `ground` is how high the land is there. */
+export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, z: number, y: number) => number, skip: (path: number, s: number, side: number) => boolean = () => false): { fence: number[]; ends: Edge[] } {
+  const W = look.wall, D = look.deck, P = paper(), fence: number[] = [], ends: Edge[] = [], cap: Paint = { color: W.cap, foot: 1 }, side_: Paint = { color: D.color, foot: 0.6 }, back: Paint = { color: W.back }, base: Paint = { color: W.color, foot: 0.7 }, strip: Paint | null = W.strip ? { color: W.strip, glow: 2.2, foot: 1 } : null;
+  t.paths.forEach((p, number) => {
+    const count = p.closed ? p.n : p.n - 1, sink = number ? 0.035 : 0;
+    // Corners where arrows should stand: the outside of everything that is tight.
+    const arrows = new Int8Array(p.n);
+    if (!number) for (let i = 0; i < p.n; i++) if (Math.abs(p.bend[i]) > 0.018) { const d = -Math.sign(p.bend[i]); for (let k = -4; k <= 10; k++) arrows[(i + k + p.n) % p.n] = d; }
+    for (const side of [-1, 1] as const) {
+      const wide = side > 0 ? p.right : p.left, open = side > 0 ? p.rightOpen : p.leftOpen, gap = new Uint8Array(p.n);
+      for (let i = 0; i < p.n; i++) { const e = side * (p.half[i] + wide[i]), [x, , y] = by(p, i, e); gap[i] = open[i] ? 2 : crossed(t, number, x, y, p.z[i]) ? 1 : 0; }
+      for (let i = 0; i < count; i++) {
+        const j = (i + 1) % p.n; if (p.hole[i] || p.hole[j]) continue;
+        const e = side * (p.half[i] + wide[i]), e2 = side * (p.half[j] + wide[j]), a = by(p, i, e, -sink), b = by(p, j, e2, -sink), low = Math.min(ground(a[0], a[2], a[1]), ground(b[0], b[2], b[1])), T = side * 0.34, a2 = by(p, i, e + T, -sink), b2 = by(p, j, e2 + T, -sink), high = a[1] - low > 1.7;
+        kit.put(a[0], 0, a[2]); const o = (v: V3, y: number): V3 => [v[0] - a[0], v[1] + y, v[2] - a[2]];
+        // As you see it from the road: on the right side the end that comes later is on the left.
+        const q = (l: V3, r: V3, y0: number, y1: number, paint: Paint) => (side > 0 ? kit.quad(o(r, y0), o(l, y0), o(l, y1), o(r, y1), paint) : kit.quad(o(l, y0), o(r, y0), o(r, y1), o(l, y1), paint));
+        if (side > 0 && (p.hole[(i + p.n - 1) % p.n] || p.hole[(j + 1) % p.n])) for (const [f, way] of [[i, -1], [j, 1]] as const) if (p.hole[(f + way + p.n) % p.n]) { const w = p.half[f], l = by(p, f, -(w + p.left[f]) - 0.34, -sink), r = by(p, f, w + p.right[f] + 0.34, -sink), c: Paint = { color: "#ffd23d", glow: 1.4 }; const face = (y0: number, y1: number, c: Paint) => (way < 0 ? kit.quad(o(l, y0), o(r, y0), o(r, y1), o(l, y1), c) : kit.quad(o(r, y0), o(l, y0), o(l, y1), o(r, y1), c)); face(-1.6, -0.35, { color: D.color, foot: 0.6 }); face(-0.35, 0, c); }
+        const flip = (l: V3, r: V3, y0: number, y1: number, paint: Paint) => (side > 0 ? kit.quad(o(l, y0), o(r, y0), o(r, y1), o(l, y1), paint) : kit.quad(o(r, y0), o(l, y0), o(l, y1), o(r, y1), paint));
+        // The side of the road below the wall, seen from outside.
+        if (high) { flip(a2, b2, -1.1, 0, side_); if (side > 0) { const m = by(p, i, -(p.half[i] + p.left[i]) - 0.34, -sink - 1.1), n = by(p, j, -(p.half[j] + p.left[j]) - 0.34, -sink - 1.1); kit.quad(o(m, 0), o(n, 0), o(b2, -1.1), o(a2, -1.1), { color: D.color, foot: 0.7 }); } }
+        else flip(a2, b2, Math.min(-0.5, low - a[1] - 0.6), 0, side_);
+        if (gap[i] || gap[j] || skip(number, i * p.step, side)) {
+          if (gap[i] !== 2 && !!gap[i] !== !!gap[j]) ends.push({ path: number, i: gap[i] ? j : i, side });
+          if (gap[i] === 2) { const s: Paint = { color: "#ffd23d", glow: 1.7 }; if (i % 2) { kit.quad(...((side > 0 ? [o(a, 0.02), o(a2, 0.02), o(b2, 0.02), o(b, 0.02)] : [o(b, 0.02), o(b2, 0.02), o(a2, 0.02), o(a, 0.02)]) as [V3, V3, V3, V3]), s); } }
+          continue;
+        }
+        const n = i >> 2, u = (i & 3) / 4, turn = arrows[i] === side, board = turn || (W.boards > 0 && ((n * 7 + number * 3 + (side > 0 ? 5 : 0)) % 10) / 10 < W.boards), H = turn ? Math.max(W.tall, 1.35) : W.tall;
+        if (board) {
+          const c = turn ? look.sign : P.sponsors[(n * 5 + (side > 0 ? 3 : 0) + number) % P.sponsors.length], w = c[2] - c[0];
+          const [u0, u1] = side < 0 ? [u, u + 0.25] : turn ? [u + 0.25, u] : [0.75 - u, 1 - u], cell: Cell = [c[0] + w * u0, c[1], c[0] + w * u1, c[3]];
+          q(a, b, 0.06, H - 0.1, { color: "#ffffff", cell, glow: turn ? 0.5 : 0.16 }); q(a, b, 0, 0.06, base);
+        } else { q(a, b, 0, H * 0.42, base); q(a, b, H * 0.42, H - 0.1, { color: W.color, foot: 1 }); }
+        if (strip) q(a, b, H - 0.1, H, turn ? { color: "#ff3d5e", glow: 2.6 } : strip); else q(a, b, H - 0.1, H, cap);
+        kit.quad(...((side > 0 ? [o(b, H), o(a, H), o(a2, H), o(b2, H)] : [o(a, H), o(b, H), o(b2, H), o(a2, H)]) as [V3, V3, V3, V3]), cap); flip(a2, b2, 0, H, back);
+        if (W.fence && !number) { const m = by(p, i, e + T * 0.5), k = by(p, j, e2 + T * 0.5), s = i * p.step; fence.push(m[0], m[1] + H, m[2], s, 0, k[0], k[1] + H, k[2], s + p.step, 0, k[0], k[1] + H + 2.1, k[2], s + p.step, 2.1, m[0], m[1] + H + 2.1, m[2], s, 2.1); if ((i & 3) === 0) { kit.pole(m[0] - a[0], m[1] + H - 0.05, m[2] - a[2], 0.05, 2.2, { color: "#5a6390" }, 4); } }
+      }
+      // Legs below the road.
+      if (side > 0) for (let i = 0; i < count; i += Math.round(D.every / p.step)) {
+        if (p.hole[i]) continue;
+        const [x, y, z] = by(p, i, 0), low = ground(x, z, y); if (y - low < 3) continue;
+        const reach = p.half[i] * 0.72; let free = true; for (const r of t.paths) for (let k = 0; k < r.n && free; k += 2) if (r.z[k] < y - 3.5 && r.z[k] > low - 1 && (r.x[k] - x) ** 2 + (r.y[k] - z) ** 2 < (r.half[k] + 9) ** 2) free = false;
+        if (!free) continue;
+        kit.put(x, 0, z, p.a[i]); const top = y - 1.1; kit.box(0, top - 0.9, 0, 1.1, 0.9, reach * 2 + 2, { color: D.leg });
+        for (const k of [-1, 1]) { kit.beam([0, low - 0.5, k * (reach + (top - low) * 0.06)], [0, top - 0.8, k * reach], 0.7, { color: D.leg }); }
+        if (top - low > 7) for (let h = low + 1; h + 5 < top; h += 6) { kit.beam([0, h, -reach], [0, h + 5, reach], 0.26, { color: D.leg }); kit.beam([0, h, reach], [0, h + 5, -reach], 0.26, { color: D.leg }); }
       }
     }
   });
-  const make = (a: number[], b: number[], i: number[], double: boolean) => { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(a, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(b, 3)); g.setIndex(i); g.computeVertexNormals(); const m = new THREE.Mesh(g, solid({ vertexColors: true, roughness: 0.82, side: double ? THREE.DoubleSide : THREE.FrontSide })); m.receiveShadow = true; m.castShadow = double; return m; };
-  root.add(make(at, rgb, index, false), make(wallAt, wallRgb, wallIndex, true));
-  return root;
+  return { fence, ends };
+}
+
+/** The wire above the walls: one draw call, and from far away only a thin haze. */
+export function fenceOf(at: number[], color: string): THREE.Mesh {
+  const n = at.length / 5, pos: number[] = [], uv: number[] = [], index: number[] = []; for (let i = 0; i < n; i++) { pos.push(at[i * 5], at[i * 5 + 1], at[i * 5 + 2]); uv.push(at[i * 5 + 3], at[i * 5 + 4]); } for (let i = 0; i < n; i += 4) index.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeBoundingSphere();
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: true, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { color: { value: new THREE.Color(color) } }]),
+    vertexShader: "varying vec2 q;\n#include <fog_pars_vertex>\nvoid main() { q = uv; vec4 mvPosition = modelViewMatrix * vec4(position, 1.); gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
+    fragmentShader: `varying vec2 q; uniform vec3 color;\n#include <fog_pars_fragment>\nvoid main() { vec2 p = vec2(q.x + q.y, q.x - q.y) / .24, f = abs(fract(p) - .5), e = fwidth(p); float w = .07, far = smoothstep(.25, .8, max(e.x, e.y)), l = max(smoothstep(.5 - w - e.x, .5 - w * .4, f.x), smoothstep(.5 - w - e.y, .5 - w * .4, f.y)), k = mix(l * .5, .13, far), top = smoothstep(.07, .03, abs(q.y - 2.06)); gl_FragColor = vec4(color, max(k, top * .8));
+      #include <tonemapping_fragment>\n#include <colorspace_fragment>\n#include <fog_fragment>\n}` });
+  const mesh = new THREE.Mesh(g, m); mesh.renderOrder = 3; mesh.matrixAutoUpdate = false; return mesh;
 }
