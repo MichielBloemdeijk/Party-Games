@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { software } from "./device.ts";
+import { filmSamples, software } from "./device.ts";
 import { clock } from "./shade.ts";
 
 /** How a finished picture is coloured. All parts may change while it runs. */
@@ -163,9 +163,10 @@ export class Film {
     this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix();
     if (software) return;
     const W = this.renderer.domElement.width, H = this.renderer.domElement.height;
-    if (!this.main || this.main.samples !== q.samples) {
+    const samples = filmSamples(q.samples);
+    if (!this.main || this.main.samples !== samples) {
       this.main?.depthTexture?.dispose(); this.main?.dispose();
-      this.main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: q.samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
+      this.main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
     } else this.main.setSize(W, H);
     const half = (n: number, k: number) => Math.max(1, Math.round(n / k));
     for (const t of this.corner) t.setSize(half(W, 2), half(H, 2));

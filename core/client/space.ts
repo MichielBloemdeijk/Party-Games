@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { software, solid } from "./device.ts";
+import { colourTarget, software, solid } from "./device.ts";
 
 const NOISE = `
 float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -17,7 +17,7 @@ export interface SpaceOptions { colors: SpaceColors; /** The same number gives t
 
 /** Draws something once into a texture. */
 function bake(renderer: THREE.WebGLRenderer, w: number, h: number, fragmentShader: string, uniforms: Record<string, THREE.IUniform>): THREE.WebGLRenderTarget {
-  const target = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
+  const target = new THREE.WebGLRenderTarget(w, h, { type: colourTarget, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, depthBuffer: false });
   const mat = new THREE.ShaderMaterial({ vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }", fragmentShader, uniforms, depthTest: false, toneMapped: false });
   const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat), old = renderer.getRenderTarget();
   renderer.setRenderTarget(target);

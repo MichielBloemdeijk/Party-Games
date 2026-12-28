@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Clay, ball, calm, lathe, puffs, rod } from "./clay.ts";
-import { software, solid } from "./device.ts";
+import { cpu, software, solid } from "./device.ts";
 import { Effects } from "./effects.ts";
 import { Lamps, type Lamp } from "./light.ts";
 import { dice } from "./nature.ts";
@@ -217,7 +217,7 @@ export class PartyPlanet {
     this.camera.fov = v.fov; this.camera.lookAt(v.to); this.camera.rotation.z += this.speed * 0.018;
     this.effects.update(dt); this.puffs.update(dt);
     before?.();
-    if (software && this.skip++ % 3) return;
+    if (cpu && this.skip++ % 3) return;
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, size = `${w} ${h} ${phone}`;
     if (size !== this.size) { this.size = size; const less = software ? 0.6 : 1; this.studio.resize(Math.round(w * less), Math.round(h * less), phone); this.camera.aspect = w / h; }
     this.camera.updateProjectionMatrix();

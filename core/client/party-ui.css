@@ -24,6 +24,17 @@ button.candy.on { --c: var(--mint); background: linear-gradient(180deg, color-mi
 @keyframes drop { from { opacity: 0; transform: translateY(-40px); } 65% { opacity: 1; transform: translateY(6px); } }
 
 .scrim .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+/* Graphics belong to this device, even when a friend hosts the game. */
+.graphics { container-type: inline-size; display: grid; gap: 12px; margin-top: 6px; padding: 14px; background: #10093680; border-radius: 16px; text-align: left; }
+.graphics .quality { display: grid; grid-template-columns: 1fr auto auto; align-items: center; gap: 12px; }
+.graphics .quality b { margin-right: auto; font-size: 19px; color: var(--cream); }
+.graphics .quality button { min-width: 64px; min-height: 44px; }
+.graphics .note2 { color: #e0dbff; font-size: 13px; }
+#menu .you > :not(:empty) ~ .graphics { margin-top: 18px; }
+@container (max-width: 255px) {
+  .graphics .quality { grid-template-columns: 1fr 1fr; }
+  .graphics .quality b { grid-column: 1 / -1; }
+}
 /* ---- how friends get in */
 .share { display: grid; grid-template: "say qr" 1fr "url qr" 1fr / auto auto; gap: 0 14px; padding: 0 0 0 20px; border: 0; border-radius: 18px; background: linear-gradient(90deg, #150a3d00, #150a3dc4 30%) !important; box-shadow: none; text-align: right; color: #fff; text-shadow: 0 2px 0 var(--ink), 0 0 12px #1b0a44; transition: transform .16s cubic-bezier(.3, 1.8, .5, 1); } .share:hover { transform: scale(1.03); }
 .share span { grid-area: say; align-self: end; font: 650 14px/1.3 system-ui, "Segoe UI", sans-serif; } .share strong { grid-area: url; align-self: start; font: 800 clamp(18px, 1.7vw, 30px)/1.1 system-ui, "Segoe UI", sans-serif; letter-spacing: -.01em; -webkit-user-select: all; user-select: all; }
