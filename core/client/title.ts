@@ -78,10 +78,12 @@ function words(): void {
   tiles.forEach((t, i) => t.classList.toggle("on", CHOICES[i] === chosen));
   if (name.textContent !== chosen.name) { setText(name, chosen.name); setText(say, chosen.say); for (const e of [name, say]) { e.getAnimations().forEach((a) => a.cancel()); e.animate([{ opacity: 0, transform: "translateX(-34px) skewX(8deg)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,1.5,.4,1)" }); } }
   const g = now?.games[chosen.id];
-  setText(busy, chosen.id === "arcade" || chosen.id === "mirror" ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${live(g) ? "playing now" : "in the lobby"}` : "");
+  setText(busy, chosen.id === "arcade" || chosen.id === "mirror" || chosen.id === onward.dataset.game ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${live(g) ? "playing now" : "in the lobby"}` : "");
 }
 const records = new Records();
-const onward = el("button", { className: "candy gold onward", hidden: true }), share = el("div", { className: "friends" });
+const cover = el("img", { alt: "" }), action = el("b"), playing = el("small");
+const onward = el("button", { className: "candy gold onward", hidden: true }, cover, el("span", {}, action, playing), icon(RIGHT));
+const share = el("div", { className: "friends" });
 const gear = icon('<path fill-rule="evenodd" d="M10 0h4l.700 3.200 2.300 1 2.800-1.800 2.800 2.800-1.800 2.800 1 2.300L24 11v4l-3.200.700-1 2.300 1.800 2.800-2.800 2.800-2.800-1.800-2.300 1L13 24h-3l-.700-3.200-2.300-1-2.800 1.800-2.800-2.800 1.800-2.800-1-2.300L0 13V10l3.200-.700 1-2.300L2.400 4.200l2.800-2.800L8 3.200l1.300-.500zM12 7.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9z"/>');
 const cog = el("button", { className: "candy round", ariaLabel: "Settings", onclick: () => { menuSounds.press(); more(true); } }, gear);
 
@@ -131,8 +133,8 @@ const box = el("div", { className: "scrim", hidden: true, onclick: (e) => { if (
 function more(on: boolean): void { full = on; box.hidden = !on; if (on) screen.focus({ preventScroll: true }); else cog.focus({ preventScroll: true }); }
 
 const pages: Record<Page, HTMLElement> = {
-  title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start")),
-  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy, onward), el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, records.root, cog)),
+  title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, el("span", {}, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start"))),
+  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy), onward, el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, records.root, cog)),
   you: el("section", { className: "you" }, wardrobe.root),
   free: el("section", { className: "free" }, el("header", {}, arrow("Back"), el("h1", {}, "Pick a game"), all), stand, shelf),
 };
@@ -142,7 +144,7 @@ function show(next: Page): void {
   page = next;
   for (const [id, p] of Object.entries(pages)) p.hidden = id !== next;
   document.body.dataset.page = next;
-  if (next === "home") { if (!name.textContent || newHere) words(); else words(); scene?.to(chosen.id); tiles[CHOICES.indexOf(chosen)].focus({ preventScroll: true }); }
+  if (next === "home") { words(); scene?.to(chosen.id); tiles[CHOICES.indexOf(chosen)].focus({ preventScroll: true }); }
   if (next === "you") { chosen = CHOICES[3]; scene?.to("mirror"); }
   scene?.browse(next === "free");
   if (next === "free") { chosen = CHOICES[2]; scene?.to("arcade"); machine(at, true); overviewOf(wall); }
@@ -172,13 +174,20 @@ show(back ? "home" : "title");
 // ---------------------------------------------------------------- who is playing what
 let address = "";
 function news(next: Overview | null): void {
-  now = next; words(); state();
+  now = next; state();
   const games = now?.games ?? {};
   CHOICES.forEach((c, i) => { const n = c.id === "arcade" ? single.reduce((a, id) => a + (games[id]?.people ?? 0), 0) : games[c.id]?.people ?? 0, t = tiles[i].querySelector("i")!; setText(t, n ? String(n) : ""); });
   // Where you were, as long as it goes on. Otherwise the busiest game that others play.
-  const last = saved("last"), on = live(games[last]) && GAMES[last] ? last : ["war", "party", ...single].find((id) => live(games[id]) && games[id].people) ?? "";
+  const last = saved("last"), on = live(games[last]) && GAMES[last] ? last : ["party", "war", ...single].filter((id) => live(games[id]) && games[id].people).sort((a, b) => games[b].people - games[a].people)[0] ?? "";
   onward.hidden = !on;
-  if (on) { setText(onward, `${on === last ? "Continue" : "Join"} ${GAMES[on].name}`); onward.onclick = () => enter(on, true); }
+  if (on) {
+    if (onward.dataset.game !== on) cover.src = GAMES[on].image;
+    setText(action, `${on === last ? "Continue" : "Join"} ${GAMES[on].name}`);
+    setText(playing, `Live · ${count(games[on].people)}`);
+    onward.onclick = () => enter(on, true);
+  }
+  onward.dataset.game = on;
+  words();
   for (const id of single) { const g = games[id]; setText(statuses[id], !now ? "" : !g ? "" : g.people ? `${count(g.people)}${live(g) ? " playing" : ""}` : ""); }
   if (now?.joinUrl && now.joinUrl !== address) {
     address = now.joinUrl; share.replaceChildren(invite(address));

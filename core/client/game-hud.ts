@@ -170,7 +170,12 @@ export class GameHud {
     }
     const line = f.own ? "" : f.line ?? "";
     if (this.line.hidden !== !line) this.line.hidden = !line;
-    if (line && this.line.textContent !== line) { setText(this.line.firstElementChild!, line); again(this.line, "new"); }
+    const previous = this.line.firstElementChild!.textContent ?? "";
+    if (line && previous !== line) {
+      // A height or distance can change every frame. Let the words pop in just once.
+      setText(this.line.firstElementChild!, line);
+      if (line.replace(/\d+(?:\.\d+)?/g, "#") !== previous.replace(/\d+(?:\.\d+)?/g, "#")) again(this.line, "new");
+    }
     // Your own head always comes first: the line goes down, and you see through the clock.
     const at = me?.out ? undefined : f.heads.get(f.me), portrait = innerWidth < H, low = (portrait ? 190 : 124) * u;
     this.aside = at && at.y < low && Math.abs(at.x - innerWidth / 2) < 330 * u ? 0.8 : Math.max(0, this.aside - dt);

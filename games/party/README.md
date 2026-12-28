@@ -4,16 +4,16 @@ A row of short games out of the whole collection, with one winner. This is what 
 
 ## Playing
 
-1. **Vote.** Three games, and the ones that were played least come first. Every vote is a ticket for the wheel: more votes make a better chance, and nothing is certain.
-2. **A law.** From the second round on, whoever is last chooses one of three laws, which changes the next round for everybody.
+1. **Vote.** Three games, and the ones that were played least come first. Tap a card to put your ticket on it. Change your mind before the timer runs out by tapping another. Each game gets a slice of the wheel as big as its share of the tickets. If nobody votes, each game has an equal chance.
+2. **A law.** From the second round on, whoever is last chooses one of three laws, which changes the next round for everybody. Games marked **No law** are exempt.
 3. **Play.** The round runs on top of this page, with everybody in it. Bots play along. It says what is at stake for you: whom you can pass, or who is right behind you. The start waits until everybody is ready, for a few seconds at most.
-4. **Points.** 10, 8, 6, 5, 4, 3, 2 and 1. People who share a place share its points, and whoever did nothing gets none. The points fly to your pillar, the winner of the round last, and then everybody walks to their new place. The higher you stand, the better you do. A new leader gets a moment of their own, next to whoever they passed. You see how far you are behind the next one. The last round counts double.
+4. **Points.** 10, 8, 6, 5, 4, 3, 2 and 1. People who share a place share its points, and a player who scored nothing in a points game gets neither points nor a win. The points fly to your pillar, the winner of the round last, and then everybody walks to their new place. The higher you stand, the better you do. A new leader gets a moment of their own, next to whoever they passed. You see how far you are behind the next one. The last round counts double.
 
-**Coming back.** Whoever is last gets double points in the next round. With 6 or 7 people it is one and a half times, and with fewer nothing, because then coming back is easy enough. In simulated parties of eight it brings whoever is last halfway into the first three in about one of seven, and the best player still wins most of them.
+**Coming back.** Whoever is last gets double points in the next round. With 6 or 7 people it is one and a half times, and with fewer nothing, because then coming back is easy enough. The bonus also applies in the final. For example, in a party of eight, last place can earn 40 points for winning the final alone. The announcement shows this combined prize. In simulated parties of eight it brings whoever is last halfway into the first three in about one of seven, and the best player still wins most of them.
 
-After the last round the lights go off for the prizes: third, second, and then the winner with the cup and fireworks. Tap to go faster. With as many points, whoever won more games is in front. Then you see everybody, and the host can start another party right away.
+After the last round the lights go off for the prizes: third, second, and then the winner with the cup and fireworks. Tap to go faster. Ties on points go to whoever won more games, then to whoever placed higher in the last round. Luck breaks an exact tie. Then you see everybody, and the host can start another party right away.
 
-Everything is a tap or a click. On a keyboard, 1 to 3 vote and Esc opens the menu. `/party?watch` shows the stage on a big screen.
+Tap the menu button between rounds to open the menu. On a keyboard, 1 to 3 vote and Esc opens the menu. `/party?watch` shows the stage on a big screen.
 
 - **Late?** You take over from the bot with the fewest points. Without bots you start with as many points as the last one has.
 - **Gone for a moment?** Your points stay until the prizes start. Come back before then to keep your place in the final standings.
@@ -27,9 +27,10 @@ The parts that every game has are in [How it works](../../docs/how-it-works.md#t
 |---|---|
 | `sim.ts` | The stages of a round, votes, the law and points. It asks for rounds with `core/shared/trip.ts` |
 | `client/stage.ts` | The platform in space with everybody on a pillar |
+| `client/wheel.ts` | Shows the tickets and spins to the game the server drew |
 | `client/prizes.ts` | The prizes at the end, one by one |
-| `client/main.ts` | The cards, the wheel, the points that fly and the names. In the look of [the screen kit](../../docs/screen.md) |
+| `client/main.ts` | The cards, the points that fly and the names. In the look of [the screen kit](../../docs/screen.md) |
 
-A game takes part by itself as soon as its `game.json` has `rounds`. Points, seconds and how many games there are to choose from are settings in the console (T). Games that are not fair enough yet are left out with `skip`: now Cheers and Scrapyard.
+A game takes part by itself as soon as its `game.json` has `rounds`. Points, seconds and how many games there are to choose from are settings in the console (T). Cheers is back in the draw. Scrapyard stays out by default while its scoring is being tested. The `skip` setting keeps any exclusions you have saved.
 
 The line and the picture on a card come from `about` in `game.json` and from `rounds/<mode>.jpg` next to it. Without them the card shows those of the whole game. `npm run round-pictures` makes the pictures of the minigames again.

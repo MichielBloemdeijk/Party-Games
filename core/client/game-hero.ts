@@ -178,15 +178,30 @@ export class Winner {
     return f;
   }
   private steel(place: number): THREE.Material[] {
-    return (this.metal[place] ??= [new THREE.MeshStandardMaterial({ color: METAL[place][0], roughness: 0.3, metalness: 0.25, emissive: METAL[place][1], emissiveIntensity: 0.35 }), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, map: drawn(256, 256, (g) => {
-      g.font = "900 230px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 34; g.strokeStyle = "#0b1030"; g.fillStyle = "#ffffff"; g.setTransform(1, 0, -0.16, 1, 20, 0); g.strokeText(String(place), 128, 138); g.fillText(String(place), 128, 138);
+    return (this.metal[place] ??= [new THREE.MeshStandardMaterial({ color: METAL[place][0], roughness: 0.3, metalness: 0.25, emissive: METAL[place][1], emissiveIntensity: 0.35 }), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, depthWrite: false, map: drawn(448, 256, (g) => {
+      // Two laurel sprigs on the face of each step, stamped into the same decal as the number.
+      for (const side of [-1, 1]) {
+        g.save(); g.translate(224, 0); g.scale(side, 1);
+        g.beginPath(); g.moveTo(88, 212); g.quadraticCurveTo(168, 180, 179, 78);
+        g.lineWidth = 9; g.strokeStyle = "#0b1030"; g.stroke();
+        for (let i = 0; i < 4; i++) {
+          const x = 119 + i * (31 - i * 4), y = 191 - i * 34;
+          for (const d of [-1, 1]) {
+            g.beginPath(); g.ellipse(x + d * 17, y - 10 + d * 9, 12, 24, .69 + d * .67 - i * .12, 0, Math.PI * 2);
+            g.lineWidth = 7; g.stroke(); g.fillStyle = d === 1 ? "#fff" : "#fff3c9"; g.fill();
+          }
+        }
+        g.restore();
+      }
+      g.translate(96, 0);
+      g.font = "900 230px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.lineWidth = 34; g.strokeStyle = "#0b1030"; g.fillStyle = "#ffffff"; g.transform(1, 0, -0.16, 1, 20, 0); g.strokeText(String(place), 128, 128); g.fillText(String(place), 128, 128);
     }) })]);
   }
   /** One step with its number. Made one metre high, so that it can grow. */
   private block(place: number, wide: number): THREE.Mesh {
     const [m, digit] = this.steel(place), deep = place === 1 ? 1.5 : 1.25, box = new THREE.Mesh(new THREE.BoxGeometry(wide, 1, deep).translate(0, 0.5, 0), m), high = STEPS[place];
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.1, 0.1 / high, deep + 0.1).translate(0, 1 - 0.05 / high, 0), m), size = place === 1 ? 0.72 : place === 2 ? 0.52 : 0.34, n = new THREE.Mesh(new THREE.PlaneGeometry(size, size), digit);
-    n.position.set(0, 1 - (0.13 + size / 2) / high, deep / 2 + 0.06); n.scale.y = 1 / high;
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(wide + 0.1, 0.1 / high, deep + 0.1).translate(0, 1 - 0.05 / high, 0), m), size = place === 1 ? 0.72 : place === 2 ? 0.52 : 0.34, n = new THREE.Mesh(new THREE.PlaneGeometry(size * 1.75, size), digit);
+    n.position.set(0, 0.5 - 0.04 / high, deep / 2 + 0.06); n.scale.y = 1 / high;
     inkLine(box, this.line); box.add(rim, n); return box;
   }
   private drop(id: string): void {

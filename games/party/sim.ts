@@ -1,3 +1,4 @@
+import { NUM_COLORS } from "../../core/shared/config.ts";
 import type { Call } from "../../core/shared/game.ts";
 import { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
@@ -92,7 +93,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     Object.assign(p, { name: as.name, color: as.color, skin: as.skin });
   }
   override setProfile(id: string, c: Profile): void {
-    const mine = this.guests[id], taken = !!mine && Object.entries(this.guests).some(([k, g]) => k !== id && g.color === c?.color);
+    const mine = this.guests[id], taken = this.on && Object.entries(this.guests).some(([k, g]) => k !== id && g.color === c?.color);
     super.setProfile(id, taken ? { ...c, color: undefined } : c);
     const p = this.state.players.get(id);
     if (mine && p) { Object.assign(mine, { name: p.name, color: p.color, skin: p.skin }); this.stale = true; }
@@ -106,7 +107,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     p.alive = true; this.stale = true;
     if (this.guests[id] || this.stage === "over") return;
     const all = this.ranking, bot = all.findLast((b) => this.guests[b].bot), least = this.guests[all.at(-1) ?? ""]?.points ?? 0;
-    const free = !Object.entries(this.guests).some(([k, g]) => k !== bot && g.color === p.color);
+    const free = p.color < NUM_COLORS && !Object.entries(this.guests).some(([k, g]) => k !== bot && g.color === p.color);
     this.guests[id] = { name: p.name, color: p.color, skin: p.skin, bot: false, points: least, won: 0, place: 0, gain: 0 };
     this.luck.set(id, this.rng());
     if (!bot) return;
@@ -257,8 +258,8 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     for (const came of order) {
       const { id, place } = came, g = this.guests[id];
       if (!g) continue;
-      g.place = place; g.gain = payOf(pays, came, order, multipliers); g.points += g.gain;
-      if (place === 1) g.won++;
+      g.place = came.none ? 0 : place; g.gain = payOf(pays, came, order, multipliers); g.points += g.gain;
+      if (g.place === 1) g.won++;
       const p = this.state.players.get(id);
       if (p) { p.kos = g.points; p.wins = g.won; }
     }

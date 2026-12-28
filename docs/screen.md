@@ -29,7 +29,7 @@ What is where: `game-hud.ts` is the only file that games import. `game-card.ts` 
 | `actions` | The buttons, with one word each and their `key`. `ready` from 0 to 1 is the sweep while it cools down, `down` that it is pressed. The key hint fades once somebody used it. `how` is what the card says |
 | `heads` | Where the top of every head is on the screen. The kit keeps names apart. You are an arrow in your own colour |
 | `clock` | Seconds left, or null. The last ten are red, and tick |
-| `line` | What is going on, in a few words |
+| `line` | What is going on, in a few words. A changing number like altitude updates in place. New words make the line pop in |
 | `badge` | A word above somebody's head |
 | `own` | The game has a panel of its own at the top in the middle, so there is no clock and no line. Give that panel the class `gh-own`, and it stands in the right place on every screen. With `side` it is at the left |
 | `hold` | Wait with the ending, for a replay or slow motion |
@@ -57,7 +57,7 @@ The card stays for nine seconds, and two more for every law and for a stake. Eve
 
 During play each `.gh-row` has the player’s `data-id` and current `data-place`. Use these when watching a round from another page. On phones the board keeps your own row in the corner whatever your place is, and hides some other rows.
 
-There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. The ending has room for two or three winners. Don't toss a coin: nobody can see why they lost.
+There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. Up to four winners can stand on the gold step. If more people tie, you still see yourself there when you win, and everybody gets their place in the list. Don't toss a coin: nobody can see why they lost.
 
 ## What is at stake
 
@@ -75,7 +75,7 @@ Both functions use the numbers in the stake, so give them what your own rules us
 ## Making it fit
 
 - Everything is sized in `--u`, which is 1px on a screen 720 high and grows along: `calc(20 * var(--u))`.
-- On a phone the board shows whoever leads, whoever is right above you, and you. The rest comes after a tap. With just as many hearts there is a small number with the symbol of what decides. Keep the bottom corners free for thumbs, and the top right for the board.
+- On a phone the board shows you and the leader. When there is room it adds the person just above you. Tap to see the rest in order for four seconds. Tap again to close it. The clock moves aside to stay visible. With just as many hearts there is a small number with the symbol of what decides. Keep the bottom corners free for thumbs, and the top right for the board.
 - `body` has the class `gh-titled` while the card is there and `gh-over` during the ending. Hide panels of your own then.
 - Your own arrow is above everything. When your head comes close to the top, the line goes down and the clock lets you see through it.
 - The look: `--title` for letters, slanted shapes (`skewX(-9deg)`), a thick dark outline, bright flat colours with a darker edge below, and short motion that goes too far and comes back.
@@ -83,4 +83,4 @@ Both functions use the numbers in the stake, so give them what your own rules us
 
 ## A ceremony of your own
 
-`Triumph` in `core/client/game-hero.ts` draws people on a gold, a silver and a bronze step in front of rays, in a canvas of its own. The ending of every round uses it, and the party for its prizes (`games/party/client/prizes.ts`): lights off, third, second, and then the winner with a cup. `Confetti` in `game-paper.ts` stays behind the text, and `calm()` lets it stop.
+`Triumph` in `core/client/game-hero.ts` draws people on a gold, a silver and a bronze step in front of rays, in a canvas of its own. On upright phones the camera pulls back to leave room for all three steps above the results. The ending of every round uses it, and the party for its prizes (`games/party/client/prizes.ts`): lights off, third, second, and then the winner with a cup. `Confetti` in `game-paper.ts` stays behind the text, and `calm()` lets it stop.
