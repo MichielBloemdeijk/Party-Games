@@ -1,0 +1,120 @@
+import { describe, expect, it } from "vitest";
+import { rngFrom } from "../../../core/shared/random.ts";
+import { defaultContent } from "../library.ts";
+import { course, DOORS, nearest, spotOn } from "../rules/course.ts";
+import { CART, CRASHED, FALLING, HOLDING, LANDED, OPEN } from "../rules/chute.ts";
+import { DUG } from "../rules/walkies.ts";
+import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
+import { PartySim } from "../sim.ts";
+
+const DT = 1 / 60;
+/** A round that has just started, with people who only do what the test says. */
+function round(mode: string, n: number) {
+  const content = defaultContent();
+  for (const m of Object.values(content.modes)) m.countdown = 0;
+  const events: Fx[] = [], sim = new PartySim({ content, rng: rngFrom(5), emit: (e) => events.push(e) });
+  sim.toLobby(); sim.setMode(mode); sim.setBots(0);
+  for (let i = 0; i < n; i++) sim.addPlayer(`f${i}`, `F${i}`);
+  sim.startMatch();
+  const people = [...sim.state.players.values()] as Player[];
+  const run = (seconds: number, cmds: Partial<Command>[] = []) => { for (let t = 0; t < seconds - 1e-6; t += DT) { people.forEach((_, i) => sim.apply(`f${i}`, { ...IDLE, ...cmds[i] }, DT)); sim.tick(DT); } };
+  const did = (what: string) => events.filter((e) => e.k === "do" && e.what === what), things = (kind: string) => [...sim.state.things.values()].filter((t) => t.kind === kind) as Thing[];
+  run(0.1);
+  return { sim, s: sim.state, content, people, run, did, things };
+}
+
+describe("Fire Extinguisher Grand Prix", () => {
+  it("has a course that closes, and is narrow at the doors", () => {
+    const c = course(24);
+    for (const d of DOORS) expect(spotOn(c, d.u).w).toBeLessThan(2.4);
+    for (let u = 0; u < 1; u += 0.05) { const p = spotOn(c, u), n = nearest(c, p.x, p.y); expect(Math.abs(((n.u - u + 1.5) % 1) - 0.5)).toBeLessThan(0.02); expect(Math.abs(n.off)).toBeLessThan(0.1); }
+  });
+  it("whoever is slower spins when two people crash", () => {
+    const { s, people: [a, b], run, did } = round("chairs", 2), p = spotOn(course(s.r), 0.01);
+    const at = (q: Player, by: number, v: number) => Object.assign(q, { x: p.x + p.dx * by, y: p.y + p.dy * by, vx: p.dx * v, vy: p.dy * v });
+    at(a, -1, 11); at(b, 1, -5);
+    run(0.3);
+    expect(did("crash").length).toBe(1);
+    expect(b.stun).toBeGreaterThan(0); expect(a.stun).toBe(0);
+  });
+  it("a full tank on the floor fills you up and gives a push", () => {
+    const { people: [a], run, things } = round("chairs", 2), t = things("tank")[0];
+    Object.assign(a, { x: t.x, y: t.y, vx: 0, vy: 0, meter: 0 });
+    run(0.05);
+    expect(a.meter).toBeGreaterThan(0.9); expect(a.dashCd).toBeGreaterThan(0.5); expect(t.n).toBe(0);
+  });
+  it("foam stays on the floor and holds you back", () => {
+    const { sim, s, people: [a, b], run } = round("chairs", 2), p = spotOn(course(s.r), 0.98, 1), q = spotOn(course(s.r), 0.98, -1);
+    Object.assign(a, { x: p.x, y: p.y, vx: p.dx * 6, vy: p.dy * 6 }); Object.assign(b, { x: q.x, y: q.y, vx: q.dx * 6, vy: q.dy * 6 });
+    for (const k of [0, 1, 2, 3]) sim.add("foam", { x: p.x + p.dx * k, y: p.y + p.dy * k, r: 0.9, v: 9 });
+    run(0.4);
+    expect(Math.hypot(a.vx, a.vy)).toBeLessThan(Math.hypot(b.vx, b.vy) * 0.85);
+  });
+});
+
+describe("Let Go of Me", () => {
+  function fall(n: number) {
+    const g = round("chute", n);
+    g.run(g.content.chute.main.wait + 0.2);
+    expect(g.people[0].tag).toBe(FALLING);
+    for (const t of [...g.s.things.values()]) if (t.kind !== "target") Object.assign(t, { x: 90, y: 90 });
+    g.people.forEach((p, i) => Object.assign(p, { x: i * 5 - 5, y: 5, z: 60 }));
+    return g;
+  }
+  it("opening in time lands you, and doing nothing does not", () => {
+    const { people: [a, b], run } = fall(2);
+    a.z = 14; b.z = 14;
+    run(DT, [{ a: true }]);
+    expect(a.tag).toBe(OPEN);
+    while (a.tag === OPEN) run(DT);
+    expect([a.tag, b.tag]).toEqual([LANDED, CRASHED]);
+    expect(a.score).toBeGreaterThan(10); expect(b.score).toBe(0);
+  });
+  it("the middle of the target is worth more than the grass next to it", () => {
+    const { people: [a, b, c], run, things } = fall(3), t = things("target")[0];
+    a.z = b.z = 12; c.z = 60; Object.assign(a, { x: t.x, y: t.y }); Object.assign(b, { x: t.x + t.r + 2, y: t.y });
+    run(DT, [{ a: true }, { a: true }]); while (a.tag === OPEN || b.tag === OPEN) run(DT);
+    expect(a.score - b.score).toBeGreaterThan(40);
+  });
+  it("you cannot open while somebody holds you, and they are glad when you crash", () => {
+    const { people: [a, b, c], run, did } = fall(3);
+    Object.assign(b, { x: a.x + 1, y: a.y, z: 24 }); a.z = 24; c.z = 90; b.dashCd = 0;
+    run(DT, [{}, { b: true }]);
+    expect(b.tag).toBe(HOLDING);
+    run(DT, [{ a: true }, { b: true }]);
+    expect(a.tag).toBe(FALLING); expect(did("stuck").length).toBe(1);
+    run(0.55, [{}, { b: true }]); run(DT); run(DT, [{}, { a: true }]);
+    expect(b.tag).toBe(OPEN);
+    run(1.6);
+    expect(a.tag).toBe(CRASHED); expect(b.score).toBeGreaterThan(0);
+  });
+  it("only the first one through a ring gets the points", () => {
+    const { people: [a, b], run, things } = fall(2), r = things("ring")[0];
+    Object.assign(r, { x: 0, y: 0, z: 50 }); Object.assign(a, { x: 0, y: 0, z: 52 }); Object.assign(b, { x: 0.5, y: 0, z: 60 });
+    run(0.6);
+    expect(a.score).toBeGreaterThan(0); expect(b.score).toBe(0);
+  });
+  it("whoever lands on the wagon rides along", () => {
+    const { people: [a], run, things } = fall(2), t = things("target")[0];
+    t.n = CART; run(DT); Object.assign(a, { x: t.x, y: t.y, z: 8 });
+    run(DT, [{ a: true }]);
+    while (a.tag === OPEN) { a.x = t.x + 1; a.y = t.y; run(DT); }
+    const far = Math.hypot(a.x - t.x, a.y - t.y), x = a.x; run(0.8);
+    expect(Math.hypot(a.x - t.x, a.y - t.y)).toBeCloseTo(far, 1); expect(Math.abs(a.x - x)).toBeGreaterThan(0.1);
+  });
+});
+
+describe("Walkies", () => {
+  it("digging in your heels stops the dog from pulling you away, but not forever", () => {
+    const pull = (b: boolean) => { const { sim, people: [p], run, things } = round("walkies", 2), dog = things("dog")[0]; p.shield = 0; for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 }); Object.assign(p, { x: 0, y: 0, mx: 0, my: 0, vx: 0, vy: 0 }); Object.assign(dog, { x: 1, y: 0 }); sim.add("sausage", { owner: "f1", x: 4.5, y: 0, z: 0, v: 2, r: 0.3 }); run(0.8, [{ b }]); const was = { x: p.x, tag: p.tag }; run(1.2, [{ b }]); return { ...was, later: p.tag }; };
+    const free = pull(false), dug = pull(true);
+    expect(dug.tag).toBe(DUG); expect(dug.later).not.toBe(DUG);
+    expect(free.x).toBeGreaterThan(1); expect(dug.x).toBeLessThan(free.x * 0.5);
+  });
+  it("the giant sausage gives a heart to whoever's dog eats it", () => {
+    const { content, people: [a], run, did, s } = round("walkies", 4);
+    a.lives = 1; const W = content.walkies.main;
+    for (let t = 0; t < W.feastFirst + W.feastFall + W.feastLasts && !did("feasteaten").length; t += 0.1) { for (const t2 of s.things.values()) if (t2.kind === "hole") Object.assign(t2, { x: 60, y: 60 }); run(0.1); }
+    expect(did("feasteaten").length).toBe(1);
+  });
+});

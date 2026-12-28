@@ -97,7 +97,7 @@ export class Chairs extends Mini {
     for (const [o, q] of this.sim.up()) {
       if (o === id) continue;
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.01;
-      if (d < C.foam && (dx * bx + dy * by) / d > 0.8) { const k = C.foamPush * this.sim.W.push * (1 - (d / C.foam) * 0.6) / 60; q.vx += bx * k; q.vy += by * k; }
+      if (d < C.foam && (dx * bx + dy * by) / d > 0.8) { const k = C.foamPush * this.sim.W.push * (1 - (d / C.foam) * 0.6) * dt; q.vx += bx * k; q.vy += by * k; }
     }
     this.spray.set(id, left);
     if (left > 0 || p.hold) return;
@@ -117,7 +117,6 @@ export class Chairs extends Mini {
     const wins = (p: Player, f: number) => (p.dashCd > 0 ? 100 : 0) + f, first = wins(a, fa) >= wins(b, fb), [w, idl, l] = first ? [a, idb, b] as const : [b, ida, a] as const, far = Math.abs(wins(a, fa) - wins(b, fb));
     l.stun = this.C.crashStun; if (far < 1.5) w.stun = this.C.crashStun * 0.7;
     this.sim.do("crash", idl, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(l.y - w.y, l.x - w.x), Math.min(9, Math.round((fa + fb) / 2)));
-
   }
 
   step(dt: number): void {

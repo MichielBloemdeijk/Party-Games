@@ -6,7 +6,7 @@ import { Craft } from "./craft.ts";
 // Everything that stands in the office. x and z are metres, `turn` 0 looks at the camera (+z).
 const WOOD = "#d8a86e", DARK = "#2b3044", STEEL = "#aab4c8", CREAM = "#f3ece0", SCREENS = ["#6fd6ff", "#9dffb4", "#ffb0d6", "#ffd98a", "#b9a8ff"];
 export class Office {
-  readonly solid = new Craft(); readonly glow = new Craft(); readonly glass = new Craft();
+  readonly solid = new Craft(1); readonly glow = new Craft(); readonly glass = new Craft();
   private c: Course; private lamps: Lamps; private n = 0; private k: number;
   /** Where paper lies. */
   readonly paper: { x: number; z: number; y: number }[] = [];

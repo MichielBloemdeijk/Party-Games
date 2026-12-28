@@ -12,10 +12,11 @@ const ico = (n: number) => { const g = new THREE.IcosahedronGeometry(1, n); g.de
 const tube = (r2: number, sides: number) => { const k = `${r2} ${sides}`; let g = tubes.get(k); if (!g) tubes.set(k, (g = new THREE.CylinderGeometry(r2, 1, 1, sides))); return g; };
 type Turn = readonly [number, number, number];
 
+const phone = software || (typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches);
 /** Collects simple coloured shapes and makes one shape out of them, that costs one draw call. */
 export class Craft {
   /** `plain` makes balls with fewer sides, for things that are small or far away. */
-  constructor(private plain = 0) {}
+  constructor(private plain = 0) { if (phone) this.plain++; }
   private at: number[] = []; private up: number[] = []; private rgb: number[] = []; private index: number[] = [];
   private m = new THREE.Matrix4(); private n = new THREE.Matrix3(); private v = new THREE.Vector3(); private c = new THREE.Color(); private q = new THREE.Quaternion(); private e = new THREE.Euler();
   private base = new THREE.Matrix4(); private size = 1;

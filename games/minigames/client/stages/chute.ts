@@ -25,7 +25,7 @@ export class ChuteStage extends Stage {
   private body!: Herd; private wings!: Herd; private lines!: Herd; private scarf!: Scarves; private holes!: Herd; private pits: { x: number; z: number }[] = [];
   private outer!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private inner!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private shade!: Herd;
   private eye = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, on: false };
-  private beep = 0; private wind = 0; private done = 0; private jump = -1; private best = "";
+  private beep = 0; private wind = 0; private done = 0; private jump = -1; private best = ""; private wagon: Thing | null = null;
   /** How high everybody opened in this jump, for whoever dared most. */
   private opened = new Map<string, number>();
 
@@ -106,15 +106,16 @@ export class ChuteStage extends Stage {
     if (p.tag === WAITING) { pose.aim = front + Math.sin(this.time * 0.7 + own.n * 3) * 0.2; if (S.phase === "playing") a.hero.obj.position.y += Math.sin(this.time * 9 + own.n) * 0.015; }
     const held = [...S.players.values()].some((q) => q.tag === HOLDING && q.hold === a.id);
     if (p.tag === FALLING) { pose.body = "fall"; pose.aim = front; pose.lean = -0.62 * smooth(4, 20, a.z) - 0.1 + p.my * 0.05 + Math.sin(this.time * 3 + own.n) * 0.08; pose.spin = held ? Math.sin(this.time * 17) * 0.4 : Math.sin(this.time * 5 + own.n * 3) * 0.12; if (p.stun > 0) { own.tumble = (own.tumble ?? 0) + dt * 13; pose.spin = own.tumble; pose.lean = own.tumble * 0.7; } }
-    if (p.tag === HOLDING) { const q = this.k.actor(p.hold), low = q && a.z < q.z - 0.4; pose.arms = low ? "up" : "hold"; pose.lean = low ? 0 : 1.05; pose.body = "fall"; pose.aim = -Math.PI / 2; pose.spin = Math.sin(this.time * 11 + own.n) * 0.18; if (Math.random() < dt * 9) this.k.fx.burst(a.x, a.z + 1, a.y, 1, "#ffe27a", { speed: 2.5, up: 3, size: 0.16 }); }
+    if (p.tag === HOLDING) { pose.arms = "up"; pose.lean = 0.2; pose.body = "fall"; pose.aim = own.n % 2 ? -0.6 : Math.PI + 0.6; pose.spin = Math.sin(this.time * 11 + own.n) * 0.3; if (Math.random() < dt * 9) this.k.fx.burst(a.x, a.z + 1.6, a.y + 0.4, 1, "#ffe27a", { speed: 2.5, up: 3, size: 0.16 }); }
     if (open) { pose.body = "fall"; pose.lean = -0.12 + p.my * 0.02; pose.arms = "up"; pose.aim = front; pose.spin = Math.sin(this.time * 1.6 + own.n) * 0.14; }
     // Head first in the grass, with kicking legs.
     const stuck = p.tag === CRASHED && a.z < 0.1;
     a.hero.obj.rotation.z = stuck ? Math.PI : 0;
     if (stuck) { pose.body = "stand"; pose.speed = Math.sin(this.time * 1.7 + own.n) > -0.4 ? 8 : 0; pose.lean = Math.sin(this.time * 9) * 0.08; pose.arms = "up"; pose.aim = Math.PI / 2; a.hero.obj.position.y = 1.12 * pose.size; }
     if (p.tag === LANDED && a.z < 0.1 && S.phase === "playing") { pose.body = "cheer"; pose.aim = Math.PI / 2; }
+    if (calm && !stuck && this.wagon && Math.hypot(a.x - this.wagon.x, a.y - this.wagon.y) < this.wagon.r) a.hero.obj.position.y += 0.8;
     const flying = p.tag === FALLING || p.tag === HOLDING;
-    this.scarf.set(own.n % 16, color, a.x, a.z + (flying ? 1.25 : 1.2) * pose.size, a.y - 0.12 + (flying ? 0.15 : 0), flying ? 1 : open ? 0.35 : 0, stuck ? 0 : 1);
+    this.scarf.set(own.n % 16, color, a.x, a.z + (flying ? 1.25 : 1.2) * pose.size, a.y - 0.12 - (flying ? 0.6 * smooth(4, 20, a.z) : 0), flying ? 1 : open ? 0.35 : 0, stuck ? 0 : 1);
   }
   override away(a: Actor): void { if (a.own.chute) { a.own.chute.visible = false; this.scarf.set((a.own.n ?? 0) % 16, "#fff", 0, 0, 0, 0, 0); } }
 
@@ -129,7 +130,7 @@ export class ChuteStage extends Stage {
     // Things in the air
     let n = 0, w = 0, target: Thing | undefined; for (const o of s.things.values()) { if (o.kind === "target") target = o; if (o.kind !== "goose" || n > 7) continue; const f = Math.sin(t * 9 + n * 1.3) * 0.75, y = o.z - Math.sin(t * 9 + n * 1.3) * 0.12; this.body.set(n, o.x, y, o.y, -o.a, 1.35); for (const side of [0, 1]) this.wings.set(w++, o.x, y + 0.1, o.y, -o.a, 1.35, 1.35, side ? 1.35 : -1.35, side ? -f : f, 0); n++; } this.body.show(n); this.wings.show(w);
     // The target, which looks bigger than it is as long as you are still high.
-    const h = a && self?.alive ? a.z : 0; if (target) {
+    this.wagon = target?.n === CART ? target : null; const h = a && self?.alive ? a.z : 0; if (target) {
       const k = 1 + smooth(14, C.high, h) * 1.5; this.target.position.set(target.x, target.n === CART ? 0.62 : 0.02, target.y); this.target.rotation.y = -target.a; this.target.scale.set((k * target.r) / C.target, 1, (k * target.r) / C.target); this.faces.forEach((f, i) => (f.visible = i === (target.n === GOLD ? 2 : target.n === CART ? 1 : 0))); this.wheels.visible = target.n === CART; this.wheels.position.y = target.n === CART ? -0.62 : 0; this.faces[1].position.y = 0.1;
       if (target.n === GOLD && Math.random() < dt * 14) F.sparks(target.x + (Math.random() - 0.5) * 5, 0.3, target.y + (Math.random() - 0.5) * 5, 1, "#ffe88a", { speed: 1, up: 5 });
       this.land.update(t, dt, target.n === CART ? { x: target.x + Math.cos(target.a) * (target.r + 2.1), z: target.y + Math.sin(target.a) * (target.r + 2.1), a: target.a } : null, s.r);

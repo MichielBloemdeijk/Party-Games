@@ -28,7 +28,7 @@ export class WalkiesStage extends Stage {
   private pack = new Pack();
   private dogs = new Map<string, Dog>();
   private strangers: { d: Dog; to: number }[] = [];
-  private ropes = new Ropes(16, 11, 0.042);
+  private ropes = new Ropes(16, 11, 0.062);
   private rope = new Map<string, number>();
   private shafts = new Map<Thing, Shaft>();
   private pit!: Herd; private soil!: Herd; private cone!: Herd; private mole!: Herd; private warn!: Herd; private bottom!: Herd;
@@ -61,7 +61,7 @@ export class WalkiesStage extends Stage {
     stones.show(n); stones.mesh.castShadow = false; root.add(stones.mesh);
 
     // The pond, and the park around it.
-    const high = (x: number, z: number) => { const d = Math.hypot(x, z), out = d - B; if (d < R) return -2; return -2.1 + 2.05 * smooth(-1.3, 0.5, out + 0.35 * Math.sin(Math.atan2(z, x) * 7)) + smooth(3, 22, out) * (z < 0 ? 3.2 : 1.2) + Math.sin(x * 0.23) * Math.cos(z * 0.19) * 0.5 * smooth(2, 8, out); };
+    const high = (x: number, z: number) => { const d = Math.hypot(x, z), out = d - B; if (d < R - 1.2) return -9; return -2.1 + 2.05 * smooth(-1.3, 0.5, out + 0.35 * Math.sin(Math.atan2(z, x) * 7)) + smooth(3, 22, out) * (z < 0 ? 3.2 : 1.2) + Math.sin(x * 0.23) * Math.cos(z * 0.19) * 0.5 * smooth(2, 8, out); };
     root.add(water(-B - 1.5, -B - 1.5, B + 1.5, B + 1.5, LEVEL, look, (x, z) => (Math.hypot(x, z) < R - 0.6 ? -1 : LEVEL - high(x, z) - 0.02), { parts: light ? 40 : 64, shallow: "#8fc6b0", deep: "#2f7f8c", waves: 0.6 }));
     root.add(land(-52, -58, 52, 34, high, surface("grass", { color: tone(-0.06, 0.01, -0.03), second: tone(-0.04, -0.05) }), light ? 80 : 120));
     const walk = Array.from({ length: 30 }, (_, i) => { const a = (i / 30) * 6.283, d = B + 3 + 0.5 * Math.sin(a * 4 + 1); return [Math.cos(a) * d, Math.sin(a) * d] as const; });
@@ -83,7 +83,7 @@ export class WalkiesStage extends Stage {
     this.park(B, high);
     // What the moles do.
     const shaft = new THREE.CylinderGeometry(1, 0.86, 1, 28, 6, true).translate(0, -0.5, 0), p = shaft.getAttribute("position"), rgb = new Float32Array(p.count * 3), c = new THREE.Color();
-    for (let i = 0; i < p.count; i++) { const k = -p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)); c.set(k < 0.04 ? "#7d9440" : Math.sin(k * 26 + a * 2) > 0.5 ? "#9a6a40" : "#7d5232").multiplyScalar(Math.max(0.05, 1 - k * 1.25)); c.toArray(rgb, i * 3); const w = 1 + 0.05 * Math.sin(a * 5 + k * 9) * Math.min(1, k * 8); p.setX(i, p.getX(i) * w); p.setZ(i, p.getZ(i) * w); }
+    for (let i = 0; i < p.count; i++) { const k = -p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i)); c.set(k < 0.04 ? "#96683e" : Math.sin(k * 26 + a * 2) > 0.5 ? "#9a6a40" : "#7d5232").multiplyScalar(Math.max(0.05, 1 - k * 1.25)); c.toArray(rgb, i * 3); const w = 1 + 0.05 * Math.sin(a * 5 + k * 9) * Math.min(1, k * 8); p.setX(i, p.getX(i) * w); p.setZ(i, p.getZ(i) * w); }
     shaft.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
     this.pit = new Herd(shaft, 14, solid({ vertexColors: true, side: THREE.BackSide, roughness: 1 })); this.pit.mesh.castShadow = false;
     this.bottom = new Herd(G.spot, 14, new THREE.MeshBasicMaterial({ color: "#150c0a" }), false); this.bottom.mesh.castShadow = false;
@@ -287,7 +287,7 @@ export class WalkiesStage extends Stage {
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const wide = innerWidth / innerHeight, R = this.k.state().r; if (overview || wide < 1.2) return null;
     const a = Math.atan(1.12), d = Math.max((R * Math.cos(a)) / 0.325 + R * Math.sin(a), (R + 0.9) / (0.364 * Math.min(1.78, wide)) + R * 0.2);
-    return { x: (self ? at.x : 0) * 0.07, y: -0.35 + (self ? at.y : 0) * 0.05, height: d / 1.05, tilt: 1.12 };
+    return { x: (self ? at.x : 0) * 0.34, y: -0.35 + (self ? at.y : 0) * 0.36, height: (d / 1.05) * 0.8, tilt: 1.12 };
   }
   override haunt(): [string, string] { return ["Crumb", "Lure the dogs"]; }
   override buttons(): [string, string] { return ["Sausage", "Hold tight"]; }

@@ -53,6 +53,8 @@ export class Chute extends Mini {
   private held = new Map<string, { by: string; at: number }>();
   private target!: Thing;
   private around = { x: 0, y: 0, a: 0 };
+  /** Who stands on the wagon. */
+  private riders = new Set<string>();
   private flock: { t: Thing; dx: number; dy: number }[] = [];
   private flight = { x: 0, y: 0, a: 0, at: 0 };
 
@@ -63,7 +65,7 @@ export class Chute extends Mini {
   /** Everybody back in the plane. */
   private line(): void {
     const S = this.sim, C = this.C, all = S.all(), order = all.map((_, i) => i).sort(() => this.rng() - 0.5), r = this.s.r, kind = kindOf(this.jump), last = this.last();
-    this.opened.clear(); this.held.clear(); this.ended = 0; this.s.clock = 0;
+    this.opened.clear(); this.held.clear(); this.riders.clear(); this.ended = 0; this.s.clock = 0;
     all.forEach(([, p], i) => { const at = this.spot(order[i], all.length); Object.assign(p, { x: at.x, y: at.y, z: C.high, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, tag: WAITING, hold: "", pace: 1, dashCd: 1, aim: Math.PI / 2 }); });
     for (const k of ["ring", "goose", "balloon"]) for (const [, t] of [...this.kind(k)]) S.remove(t);
     this.flock = [];
@@ -81,7 +83,9 @@ export class Chute extends Mini {
   }
   private steer(dt: number): void {
     const t = this.target; if (t.n !== CART) return;
-    this.around.a += dt * 0.42; const R = 4.6; t.x = this.around.x * 0.6 + Math.cos(this.around.a) * R; t.y = this.around.y * 0.6 + Math.sin(this.around.a) * R; t.a = this.around.a + Math.PI / 2;
+    this.around.a += dt * 0.42; const R = 4.6, x = t.x, y = t.y; t.x = this.around.x * 0.6 + Math.cos(this.around.a) * R; t.y = this.around.y * 0.6 + Math.sin(this.around.a) * R; t.a = this.around.a + Math.PI / 2;
+    // Whoever landed on it rides along.
+    for (const id of this.riders) { const p = this.s.players.get(id); if (p?.tag === LANDED) { p.x += t.x - x; p.y += t.y - y; } }
   }
   private last(): boolean { return this.jump === this.C.jumps - 1; }
   private holder(id: string): [string, Player] | undefined { return this.sim.up().find(([, q]) => q.tag === HOLDING && q.hold === id); }
@@ -115,7 +119,7 @@ export class Chute extends Mini {
         p.meter -= dt;
         if (!q?.alive || q.tag === LANDED || q.tag === CRASHED || p.meter <= 0) this.free(id, p);
         // By the legs. That is why it is called that.
-        else { const k = Math.min(1, dt * 14), low = q.tag === OPEN; p.x += (q.x - p.x) * k; p.y += (q.y + (low ? 0.1 : 1.15) - p.y) * k; p.z += (q.z + (low ? -1 : 0.1) - p.z) * k; p.z = Math.max(0, p.z); p.vz = q.vz; }
+        else { const k = Math.min(1, dt * 14); p.x += (q.x - p.x) * k; p.y += (q.y + 0.25 - p.y) * k; p.z += (q.z - 0.95 - p.z) * k; p.z = Math.max(0, p.z); p.vz = q.vz; }
       }
       // Two under one parachute come down too fast.
       p.pace = p.tag === OPEN && this.holder(id) ? C.heavy : 1;
@@ -152,6 +156,7 @@ export class Chute extends Mini {
     this.opened.delete(id);
     const hit = d < t.r * 0.36 ? C.bull : d < t.r ? C.near : 0;
     this.sim.give(id, this.worth(z) + hit * k, hit === C.bull ? "Bullseye!" : hit ? "On target!" : "");
+    if (hit && t.n === CART) this.riders.add(id);
     if (hit) this.sim.do(hit === C.bull ? "bull" : "on", id, p.x, p.y);
   }
   override get push(): number { return 0; }

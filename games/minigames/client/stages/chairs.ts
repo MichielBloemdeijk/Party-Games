@@ -25,6 +25,7 @@ export class ChairStage extends Stage {
   override readonly mood: [Mood, StudioOptions] = ["indoor", { look: { key: "#ffe2b8", power: 2.5, from: [-0.42, 1, 0.22], sky: "#93a4ee", ground: "#7a5a66", fill: 1.05, edge: "#9fd0ff", edgePower: 1.2, top: "#0d1440", mid: "#2b3178", horizon: "#8a5fb0", low: "#1a1c44", stars: 0.9, moon: 1 } }];
   private arrow!: THREE.Group;
   private foam!: Herd; private paper!: Litter; private crowd!: Crowd; private lamps!: Lamps;
+  private track: { i: number; x: number; z: number }[] = [];
   private beacons: { i: number; x: number; z: number }[] = []; private red!: Herd; private rain!: Herd;
   private robot = new THREE.Group(); private balloons!: Herd;
   private wet = 0;
@@ -68,12 +69,12 @@ export class ChairStage extends Stage {
     // The start, with everybody who works late. The line is under them.
     w.from(); o.glow.from();
     const s0 = spotOn(c, 0), check = new Craft(); for (let i = 0; i < 14; i++) for (let j = 0; j < 4; j++) check.box((i + j) % 2 ? "#ffffff" : "#1f2234", s0.x + (j - 1.5) * 0.48, 0.024, s0.y + ((i + 0.5) / 14 - 0.5) * 2 * s0.w, 0.48, 0.02, (2 * s0.w) / 14, undefined, 0.002); const line = check.mesh(0); line.castShadow = false; root.add(line);
-    for (const z of [s0.y - s0.w - 0.35, s0.y + s0.w + 0.35]) for (const x of [-2.2, 2.2]) { w.pole("#e7ecf8", s0.x + x, 1.5, z, 0.07, 3).ball("#ffd23e", s0.x + x, 3.05, z, 0.14); }
+    for (const z of [s0.y - s0.w - 0.35]) for (const x of [-2.2, 2.2]) { w.pole("#e7ecf8", s0.x + x, 1.5, z, 0.07, 3).ball("#ffd23e", s0.x + x, 3.05, z, 0.14); }
     this.banner(s0.x, s0.y - s0.w - 0.35);
     // Doors where everybody has to go through at the same time.
     for (const d of DOORS) { const p = spotOn(c, d.u), t = -Math.atan2(p.dy, p.dx) + Math.PI / 2, q = p.w + 0.22; for (const f of [w, o.glow, glass]) f.from(p.x, 0, p.y, t); for (const s of [-1, 1]) { w.box("#e7ecf8", s * q, 1.45, 0, 0.26, 2.9, 0.34).box("#ffd23e", s * q, 0.45, 0, 0.3, 0.9, 0.38); for (let i = 0; i < 3; i++) w.box("#20243a", s * q, 0.2 + i * 0.3, 0, 0.31, 0.12, 0.39, [0, 0, 0], 0.005); w.box("#54639a", s * (q + 0.95), 1.2, 0, 1.6, 2.4, 0.16); } w.box("#e7ecf8", 0, 2.98, 0, q * 2 + 0.3, 0.22, 0.38).box("#1f6a4a", 0, 3.34, 0, 1.3, 0.44, 0.14); o.glow.box("#5affa0", 0, 3.34, 0, 1.12, 0.3, 0.17); this.lamps.add({ x: p.x, y: 3.3, z: p.y, color: "#4aff9a", size: 1.6, pool: 3, power: 0.55 }); }
     // Lamps over the track, warm, with dark in between.
-    for (let i = 0; i < 17; i++) { const p = spotOn(c, (i + 0.5) / 17); this.lamps.add({ x: p.x, y: 4.6, z: p.y, color: "#ffc98a", size: 0.01, pool: 4.8, power: 0.3 }); }
+    for (let i = 0; i < 17; i++) { const p = spotOn(c, (i + 0.5) / 17); this.track.push({ i: this.lamps.add({ x: p.x, y: 4.6, z: p.y, color: "#ffc98a", size: 0.01, pool: 4.8, power: 0.3 }), x: p.x, z: p.y }); }
     // Beacons that start to turn when it is the last lap.
     for (const u of [0.03, 0.16, 0.29, 0.42, 0.55, 0.68, 0.82, 0.95]) { const i = Math.round(u * POINTS), [x, z] = this.edge(i, u < 0.5 ? 1 : -1, 0.28); w.from(x, 0, z).pole("#3a4160", 0, 0.8, 0, 0.06, 1.6).pole("#2a3050", 0, 1.62, 0, 0.17, 0.08); this.beacons.push({ i: this.lamps.add({ x, y: 1.8, z, color: "#ff3a2a", size: 0.01, pool: 0.01, power: 0 }), x, z }); }
     this.red = new Herd(new THREE.SphereGeometry(0.15, 14, 10).scale(1, 1.2, 1), 8, new THREE.MeshBasicMaterial({ color: "#ffffff" })); this.red.mesh.castShadow = false; this.beacons.forEach((b, i) => { this.red.set(i, b.x, 1.78, b.z); this.red.tint(i, "#7a2a2a"); }); this.red.show(8); root.add(this.red.mesh);
@@ -95,7 +96,7 @@ export class ChairStage extends Stage {
     // Foam: a heap of soft bubbles.
     const f = new Craft(1); for (let i = 0; i < 15; i++) { const a = i * 2.4, d = i ? 0.24 + 0.62 * Math.sqrt(i / 15) : 0, s = 0.36 - d * 0.16 + rnd() * 0.08; f.ball(i % 4 ? "#ffffff" : "#e4f1ff", Math.cos(a) * d, 0.02, Math.sin(a) * d, [s, s * (0.75 - d * 0.35), s]); }
     this.foam = new Herd(f.done(0.25), 100, solid({ vertexColors: true, roughness: 0.35, emissive: "#cfe4ff", emissiveIntensity: 0.12 })); this.foam.mesh.castShadow = false; root.add(this.foam.mesh);
-    this.rain = new Herd(new THREE.BoxGeometry(0.018, 0.5, 0.018), 220, new THREE.MeshBasicMaterial({ color: "#bfe6ff", transparent: true, opacity: 0.5, depthWrite: false })); this.rain.mesh.castShadow = false; root.add(this.rain.mesh);
+    this.rain = new Herd(new THREE.BoxGeometry(0.026, 0.7, 0.026), 320, new THREE.MeshBasicMaterial({ color: "#bfe6ff", transparent: true, opacity: 0.62, depthWrite: false })); this.rain.mesh.castShadow = false; root.add(this.rain.mesh);
     // A robot that cleans, whatever happens.
     put(this.robot, G.tube, mat("#2c3350", { rough: 0.35 }), 0, 0.09, 0, [0.34, 0.13, 0.34]); put(this.robot, G.tube, mat("#e8edf8"), 0, 0.165, 0, [0.26, 0.03, 0.26]); put(this.robot, G.ball, mat("#5affb0", { glow: 1.6 }), 0.18, 0.19, 0, 0.045, false); still(this.robot); root.add(this.robot);
 
@@ -168,7 +169,7 @@ export class ChairStage extends Stage {
     own.foam = Math.max(0, (own.foam ?? 0) - dt); if (spraying) own.foam = 0.12;
     if (own.foam > 0 && dt > 0) {
       const bx = a.x - Math.cos(a.aim) * 0.75, by = a.y - Math.sin(a.aim) * 0.75, back = a.aim + Math.PI, big = turbo ? 1.5 : 1;
-      F.smoke(bx, 0.8, by, 1, "#ffffff", { a: back, cone: 0.35, speed: 9 * big, up: 0.4, size: 0.62 * big, life: 0.5, alpha: 0.95 });
+      F.smoke(bx, 0.8, by, 1, "#ffffff", { a: back, cone: 0.35, speed: 9 * big, up: 0.4, size: 0.4 * big, life: 0.36, alpha: 0.85 });
       F.burst(bx, 0.85, by, 2, "#ffffff", { a: back, cone: 0.45, speed: 9 * big, up: 0.8, size: 0.22 * big, life: 0.4, gravity: 4 });
       if (turbo) { F.sparks(bx, 0.7, by, 1, "#ffb03b", { a: back, cone: 0.5, speed: 12, up: 1.5, life: 0.3 }); if (Math.random() < 0.3) F.glow(bx, 0.8, by, 1.3, "#ff9a3a", 0.15); }
       if (!own.hiss || (own.hiss -= dt) < 0) { own.hiss = 0.2; noise("hiss", near * (turbo ? 0.7 : 0.45), turbo ? 0.7 : 0.9 + (a.aim % 1) * 0.1); }
@@ -182,13 +183,14 @@ export class ChairStage extends Stage {
     // Foam on the floor
     let n = 0; for (const f of s.things.values()) if (f.kind === "foam" && n < 100) { const w = f.r * 1.08; this.foam.set(n++, f.x, 0, f.y, f.a, w, Math.min(1, f.r) * (0.85 + 0.05 * Math.sin(t * 3 + f.a * 5)), w); } this.foam.show(n);
     this.paper.update(t, dt); this.crowd.update(t, dt); if (s.phase === "lobby" || (s.phase === "playing" && s.timer < 2.5)) this.crowd.joy = Math.max(this.crowd.joy, 0.3);
-    const s0 = spotOn(c, 0); for (let i = 0; i < 12; i++) { const g = i % 4, x = s0.x + (g < 2 ? -2.2 : 2.2) + ((i % 3) - 1) * 0.34, z = s0.y + (g % 2 ? 1 : -1) * (s0.w + 0.35) + (i % 2) * 0.2; this.balloons.set(i, x + Math.sin(t * 1.2 + i) * 0.06, 3.7 + (i % 3) * 0.32 + Math.sin(t * 1.5 + i * 2) * 0.05, z, i, 1, 1, 1, 0, Math.sin(t * 1.2 + i) * 0.08); } this.balloons.show(12);
+    const s0 = spotOn(c, 0); for (let i = 0; i < 12; i++) { const g = i % 4, x = s0.x + (g < 2 ? -2.2 : 2.2) + ((i % 3) - 1) * 0.34, z = s0.y - s0.w - 0.35 + (i % 2) * 0.2; this.balloons.set(i, x + Math.sin(t * 1.2 + i) * 0.06, 3.7 + (i % 3) * 0.32 + Math.sin(t * 1.5 + i * 2) * 0.05, z, i, 1, 1, 1, 0, Math.sin(t * 1.2 + i) * 0.08); } this.balloons.show(12);
     const ra = t * 0.16, rx = (-3 + Math.cos(ra) * 9) * k, rz = (-7.8 + Math.sin(ra * 3) * 0.3) * k; this.robot.rotation.y = -Math.atan2(rz - this.robot.position.z, rx - this.robot.position.x); this.robot.position.set(rx, 0, rz);
     // The alarm: red light that turns, and water from above.
     this.wet += ((s.beat ? 1 : 0) - this.wet) * Math.min(1, dt * 2); const on = this.wet;
     if (on > 0.01) {
-      this.beacons.forEach((b, i) => { const f = 0.5 + 0.5 * Math.sin(t * 7 + i * 1.3), z = f * f * on; this.lamps.set(b.i, { x: b.x, y: 1.8, z: b.z, color: "#ff3424", size: 0.4 + 2.4 * z, pool: 5.5, power: 1.1 * z }); this.red.tint(i, z > 0.4 ? "#ff9a80" : "#b02a20"); });
-      const fx = a?.x ?? 0, fz = a?.y ?? 0, most = this.k.mobile ? 90 : 220; for (let i = 0; i < most; i++) { const h = (i * 0.618 + t * 2.1) % 1, x = fx + ((i * 7.31) % 26) - 13 + Math.sin(i) * 0.5, z = fz + ((i * 4.77) % 20) - 12; this.rain.set(i, x, 6.5 * (1 - h), z, 0, 1, on, 1, 0.05, 0.05); if (h > 0.97 && i % 9 === 0 && Math.random() < dt * 24) this.k.fx.ring(x, z, 0.35, "#dff4ff", 0.3, 0.05, 0.6); } this.rain.show(most);
+      if (on < 0.99) for (const l of this.track) this.lamps.set(l.i, { x: l.x, y: 4.6, z: l.z, color: "#ffc98a", size: 0.01, pool: 4.8, power: 0.3 * (1 - on * 0.85) });
+      this.beacons.forEach((b, i) => { const f = 0.5 + 0.5 * Math.sin(t * 7 + i * 1.3), z = f * f * on; this.lamps.set(b.i, { x: b.x, y: 1.8, z: b.z, color: "#ff3424", size: 0.4 + 2.4 * z, pool: 8, power: 1.5 * z }); this.red.tint(i, z > 0.4 ? "#ff9a80" : "#b02a20"); });
+      const fx = a?.x ?? 0, fz = a?.y ?? 0, most = this.k.mobile ? 110 : 320; for (let i = 0; i < most; i++) { const h = (i * 0.618 + t * 2.1) % 1, x = fx + ((i * 7.31) % 26) - 13 + Math.sin(i) * 0.5, z = fz + ((i * 4.77) % 20) - 12; this.rain.set(i, x, 6.5 * (1 - h), z, 0, 1, on, 1, 0.05, 0.05); if (h > 0.97 && i % 5 === 0 && Math.random() < dt * 40) this.k.fx.ring(x, z, 0.35, "#dff4ff", 0.3, 0.05, 0.6); } this.rain.show(most);
     } else this.rain.show(0);
     this.arrow.visible = !!p?.alive && !p.hold && s.phase !== "lobby" && !!a;
     this.late -= dt;
@@ -216,7 +218,7 @@ export class ChairStage extends Stage {
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     if (overview || !self?.inGame) return null;
     const up = innerHeight > innerWidth, v = 0.34;
-    return { x: at.x + (self.alive ? self.vx * v : 0), y: at.y + (self.alive ? self.vy * v : 0) + (up ? 0 : -0.4), height: up ? 21 : 16.5, tilt: up ? 0.75 : 1 };
+    return { x: at.x + (self.alive ? self.vx * v : 0), y: at.y + (self.alive ? self.vy * v : 0) + (up ? 0 : -0.4), height: up ? 19 : 14.6, tilt: up ? 0.75 : 1 };
   }
   override event(f: Fx): boolean {
     if (f.k === "hit") { noise("thud", this.k.near(f.x, f.y) * 0.4, 1.5); return false; }
