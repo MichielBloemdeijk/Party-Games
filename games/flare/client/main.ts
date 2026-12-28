@@ -9,7 +9,7 @@ import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
 import { LAND, SIZE, buildGalaxy, distance } from "../map.ts";
-import { BUILD, BUILDABLES, WRECK, costOf, covered, fleetUpkeep, freePlanets, friends, isShip, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
+import { BUILD, BUILDABLES, WRECK, costOf, covered, fleetUpkeep, freePlanets, friends, isShip, linked, MAX_SHIP, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -24,7 +24,7 @@ import { Tale } from "./tale.ts";
 import { Replay, heatOf, type Known } from "./replay.ts";
 import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
-import { FlareHud, HELP, HELP_SUNS, cardText, type Label } from "./hud.ts";
+import { FlareHud, standardHelp, sunsHelp, cardText, type Label } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
 import { X, Z } from "./look.ts";
 import { FlareView, type Seen, type Shot } from "./view.ts";
@@ -341,7 +341,10 @@ addEventListener("keydown", (e) => {
 });
 
 const SHORT: Buildable[] = ["ship1", "mine", "shield"], coach = new Coach();
-const hud = new FlareHud({ wonder, card, cards: () => { clear(); stepped = false; }, skip: () => { if (tale.active) tale.stop(); else replay.skip(); dirty = true; }, menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose, find: (id) => {
+const hud = new FlareHud({ showClash: (from, to) => {
+  stepped = true; dirty = true; returning = null; view.touched = true;
+  view.shot(view.home(from < 0 ? [to, ...linked(world().board, to)] : [from, to], 4));
+}, wonder, card, cards: () => { clear(); stepped = false; }, skip: () => { if (tale.active) tale.stop(); else replay.skip(); dirty = true; }, menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose, find: (id) => {
   const o = state.seats.indexOf(id) + 1;
   for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] & BUILD.CORE) return view.focus(i);
 } });
@@ -527,10 +530,15 @@ function label(w: World, v: Seen, o: number, act: boolean, places: Known, marks:
   }
   if (camp.on || state.phase === "lobby" || state.phase === "results" && !replay.active) return;
   if (!replay.active || replay.part === "reveal") places.suns.forEach((n, i) => { if (n && places.land[i]) labels.push({ key: `s${i}`, kind: "sun", at: i, high: 1.25, n, hot: n === 1, ghost: !replay.active && !state.suns[i], edge: act && threat.has(i) }); });
+  if (act) for (const b of state.breakthroughs) labels.push({ key: `tie${b.from}/${b.to}`, kind: "breakthrough", at: b.to, high: b.from < 0 ? 0.8 : 0.1, clash: { from: b.from, color: hex(b.by) } });
   if (!act || !outlook) return;
   // What your plan does with a sun: a snowflake where one goes out, and a pale flame where one will light up.
   const card = mine()?.card; if (card?.id === "cool" && state.suns[card.at]) labels.push({ key: `s${card.at}`, kind: "cold", at: card.at, high: 1.25 });
-  for (const c of outlook.claims) labels.push({ key: `c${c.at}`, kind: c.luck, at: c.at, high: 0.3, n: c.strength + (card?.id === "overcharge" ? 1 : 0), ...(c.attack && c.wall.length ? { sum: { mine: c.mine, wall: c.wall, color: hex(state.owners[c.at]), open: hover === c.at || c.at === fought } } : {}) });
+  for (const c of outlook.claims) {
+    // The usual sum only compares with stationary defence. A repeat 4v4 is a race against another attacker.
+    const rematch = c.strength === MAX_SHIP && state.breakthroughs.some((b) => b.to === c.at && (b.from < 0 || b.from === c.from) || b.from === c.at && b.to === c.from);
+    labels.push({ key: `c${c.at}`, kind: rematch && c.luck === "go" ? "risk" : c.luck, at: c.at, high: 0.3, n: c.strength + (card?.id === "overcharge" ? 1 : 0), ...(!rematch && c.attack && c.wall.length ? { sum: { mine: c.mine, wall: c.wall, color: hex(state.owners[c.at]), open: hover === c.at || c.at === fought } } : {}) });
+  }
   // Your systems in the fire: which ones burn, and which ones a shield saves.
   for (const i of [...outlook.burning, ...outlook.later]) if (!places.suns[i] && !outlook.claims.some((c) => c.at === i)) labels.push({ key: `f${i}`, kind: "fire", at: i, high: 0.3, hot: outlook.burning.includes(i) });
   for (const i of outlook.safe) labels.push({ key: `f${i}`, kind: "safe", at: i, high: 0.3 });
@@ -556,11 +564,12 @@ const self_ = () => state.players.get(me);
 let extraKey = "";
 /** What the menu and the explanation say about campaigns. */
 function extras(): void {
-  const long = content!.modes[state.mode]?.chapters > 0, old = state.phase === "lobby" && state.players.get(me)?.host ? state.old ?? "" : "", key = `${long}${old}${state.mode}`;
+  const mode = content!.modes[state.mode], long = mode?.chapters > 0, old = state.phase === "lobby" && state.players.get(me)?.host ? state.old ?? "" : "", key = `${long}${old}${state.mode}${mode?.together}${mode?.suns}`;
   if (key === extraKey) return;
   extraKey = key;
   // Nobody can take a Capital in a campaign, and there is no final round.
-  hud.explain(long ? [...CAMPAIGN_HELP, ...HELP.map(([t, items]): HelpPart => [t, items.filter((x) => !/^Capture a Capital|^After the final round|^In the mode Black/.test(x))])] : content!.modes[state.mode]?.suns ? HELP_SUNS : HELP);
+  const help = mode?.suns && !long ? sunsHelp(mode.together) : standardHelp(!!mode?.together, long);
+  hud.explain(long ? [...CAMPAIGN_HELP, ...help.map(([t, items]): HelpPart => [t, items.filter((x) => !/^Capture a Capital|^After the final round|^In the mode Black/.test(x))])] : help);
   extra.replaceChildren(...(old ? [el("h2", {}, "The campaign before this one"), el("button", { className: "line", onclick: () => send({ k: "revive" }) }, el("b", {}, "Go on with it"), el("span", {}, `Somebody stopped it in ${old}.`))] : []),
     ...(long ? [el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: "/flare?watch", target: "_blank" }, "open the map without buttons"), ".")] : []));
 }
