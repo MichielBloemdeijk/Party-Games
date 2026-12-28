@@ -48,9 +48,14 @@ export const PARTS = {
   fridge: { name: "Fridge", about: "There is cake, with the face of whoever came last", kind: "extra", rare: "strange", set: [["fridge", 0.75, -1.02]], roof: "fridge" },
   cuckoo: { name: "Cuckoo clock", about: "Shouts for everybody who is not here yet", kind: "extra", rare: "strange", set: [["cuckoo", 0, -1.12]], roof: "cuckoo" },
   croc: { name: "Inflatable crocodile", about: "Slowly goes flat while you sit on it", kind: "extra", rare: "strange", set: [["croc", 0, 0]], roof: "croc" },
+  // Every ship has one, see bridge.ts.
+  bridge: { name: "Bridge", about: "The heart of your ship", kind: "extra", dome: 1.1, set: [["holo", 0, -0.12], ["captain", 0, 0.92], ["mirror", 1.16, -1.16, 0, -0.875], ["trophies", -1.16, -1.16, 0, -0.125]] },
 } as const satisfies Record<string, PartDef>;
+/** Quick ways to do up a whole room. 0 is how it comes. What they look like is in client/hull.ts and client/themes.ts. */
+export const THEMES = ["As it comes", "Retro diner", "Submarine", "Castle", "Disco", "Jungle"] as const;
 export type PartId = keyof typeof PARTS;
-export const PART_IDS = Object.keys(PARTS) as PartId[];
+/** All parts that you can choose. The bridge is not one of them. */
+export const PART_IDS = (Object.keys(PARTS) as PartId[]).filter((p) => p !== "bridge");
 export const partOf = (id: string): PartDef => (PARTS as Record<string, PartDef>)[id] ?? PARTS.plank;
 export const isPart = (id: unknown): id is PartId => typeof id === "string" && Object.hasOwn(PARTS, id);
 /** What everybody starts with when the rest has to come out of crates. */

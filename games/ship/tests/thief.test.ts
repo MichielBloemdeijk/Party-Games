@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { counted } from "../bridge.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { connected, enginesOf, refit } from "../build.ts";
 import { roomAt } from "../deck.ts";
@@ -115,7 +116,7 @@ describe("stealing a room", () => {
     expect(g.told.at(-1)).toContain("Nobody is aboard");
     g.act("bob", { k: "home" });
     expect(g.ram([-19, 0])).toBe(false);
-    expect(g.s("bob").rooms.size).toBe(6);
+    expect(counted(g.s("bob")).length).toBe(6);
     expect(g.ram()).toBe(true);
     g.chase("ann");
     // Once per session is enough.
@@ -130,7 +131,7 @@ describe("stealing a room", () => {
     g.sit("bob");
     Object.assign(g.s("ann"), { x: -120, y: -20 });
     g.chase("bob");
-    expect(g.s("bob").rooms.size).toBe(6);
+    expect(counted(g.s("bob")).length).toBe(6);
     expect(g.sim.thief.ledger.loans).toEqual([]);
 
     const h = space();
@@ -148,7 +149,7 @@ describe("stealing a room", () => {
     expect(w.hook).toBe("");
     Object.assign(h.s("ann"), { x: -120, y: -20 });
     h.run(27);
-    expect([h.sim.state.wrecks.size, h.s("bob").rooms.size, h.s("ann").rooms.size]).toEqual([0, 6, 6]);
+    expect([h.sim.state.wrecks.size, counted(h.s("bob")).length, counted(h.s("ann")).length]).toEqual([0, 6, 6]);
   });
   it("floats to where another ship can hook it, from every side", () => {
     for (let i = 0; i < 12; i++) {
@@ -171,7 +172,7 @@ describe("stealing a room", () => {
       expect(r).toBeDefined();
       expect(g.act("ann", how === "remove" ? { k: "remove", x: r.x, y: r.y } : how === "shake" ? { k: "shake" } : { k: "load", n: 0 })).toBe(true);
       g.run(1);
-      expect(g.s("bob").rooms.size).toBe(6);
+      expect(counted(g.s("bob")).length).toBe(6);
       expect(g.sim.thief.ledger.loans).toEqual([]);
       g.act("ann", { k: "back" });
       expect(g.loans("ann")).toEqual([]);
@@ -184,16 +185,16 @@ describe("stealing a room", () => {
     // Ann builds on behind it, and Bob fills his ship.
     const spot = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, y]) => [r.x + x, r.y + y]).find(([x, y]) => Math.abs(x) <= 2 && Math.abs(y) <= 2 && ![...g.s("ann").rooms.values()].some((q) => q.x === x && q.y === y))!;
     expect(g.act("ann", { k: "add", part: "plank", x: spot[0], y: spot[1] })).toBe(true);
-    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (g.s("bob").rooms.size < 10) g.act("bob", { k: "add", part: "plank", x, y });
-    expect(g.s("bob").rooms.size).toBe(10);
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (counted(g.s("bob")).length < 10) g.act("bob", { k: "add", part: "plank", x, y });
+    expect(counted(g.s("bob")).length).toBe(10);
     const n = g.s("ann").rooms.size;
     g.sim.thief.ledger.loans[0].left = 0.4;
     g.run(1.2);
     expect(g.loans("ann")).toEqual([]);
     expect(connected([...g.s("ann").rooms.values()])).toHaveLength(g.s("ann").rooms.size);
-    expect(g.s("ann").rooms.size).toBeGreaterThanOrEqual(n - 1);
+    expect(counted(g.s("ann")).length).toBeGreaterThanOrEqual(n - 1);
     expect(g.told.filter((t) => t.includes("no place for it"))).toHaveLength(1);
-    const away = [...g.s("bob").rooms.values()].find((q) => q.part === "plank" && connected([...g.s("bob").rooms.values()].filter((o) => o !== q)).length === 9)!;
+    const away = [...g.s("bob").rooms.values()].find((q) => q.part === "plank" && connected([...g.s("bob").rooms.values()].filter((o) => o !== q)).length === 10)!;
     expect(g.act("bob", { k: "remove", x: away.x, y: away.y })).toBe(true);
     g.run(1.2);
     expect([...g.s("bob").rooms.values()].filter((q) => q.part === "shed")).toHaveLength(1);
@@ -206,22 +207,22 @@ describe("stealing a room", () => {
     keep.read("ann");
     const h = space(keep);
     expect(h.loans("ann").map((r) => r.owner)).toEqual(["bob"]);
-    expect(h.s("bob").rooms.size).toBe(5);
+    expect(counted(h.s("bob")).length).toBe(5);
     h.sim.thief.ledger.loans[0].left = 0.4;
     // Ann is not there when it goes home, so her file still has it.
     h.sim.removePlayer("ann");
     h.run(1.2);
-    expect(h.s("bob").rooms.size).toBe(6);
+    expect(counted(h.s("bob")).length).toBe(6);
     keep.read("ann");
     const i = space(keep);
     expect(i.loans("ann")).toEqual([]);
-    expect(i.s("ann").rooms.size).toBe(6);
+    expect(counted(i.s("ann")).length).toBe(6);
     // Loose in space when the server stops.
     i.sim.state.session++;
     expect(i.ram()).toBe(true);
     keep.read("ann");
     const j = space(keep);
     j.run(1.2);
-    expect(j.s("bob").rooms.size).toBe(6);
+    expect(counted(j.s("bob")).length).toBe(6);
   });
 });

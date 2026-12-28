@@ -4,7 +4,7 @@ import type { Piece } from "./schema.ts";
 import { SHAPES } from "./shapes.ts";
 
 /** What happens on the server when somebody uses a thing. Everything else is only for the eyes, see client/pieces.ts. */
-export type Deed = "sit" | "boost" | "foam" | "brake" | "toggle" | "dance" | "pet" | "blow" | "bottle" | "plunge" | "egg" | "show" | "call" | "photo" | "launch" | "wash" | "copy" | ToyDeed | HomeDeed;
+export type Deed = "sit" | "boost" | "foam" | "brake" | "toggle" | "dance" | "pet" | "blow" | "bottle" | "plunge" | "egg" | "show" | "call" | "photo" | "launch" | "wash" | "copy" | "helm" | "map" | "mirror" | "trophies" | ToyDeed | HomeDeed;
 /** See toys.ts. */
 export type ToyDeed = "cake" | "cuckoo" | "rope" | "pump" | "plug";
 export interface Use { x: number; y: number; z: number; label: string; does: Deed; /** Said one after the other. A toggle says the first when it goes on. */ says?: string[] }
@@ -18,6 +18,12 @@ export interface PieceDef {
   part?: PartId;
   /** Plain shapes have a menu of their own. */
   shape?: boolean;
+  /** Belongs to the bridge. Nobody can move it, and it counts for nothing. */
+  fixed?: boolean;
+  /** You can write on it. */
+  text?: boolean;
+  /** Something to make a room nice with, in a menu of its own. */
+  deco?: boolean;
   /** Only for a home planet: you can put it there, or it came out of a war. See garden.ts. */
   home?: boolean; war?: boolean;
 }
@@ -59,6 +65,11 @@ export const PIECES: Record<string, PieceDef> = {
   fridge: { name: "Fridge", part: "fridge", mass: 60, solids: [[0, 0, 0.45, 1.9]], uses: [{ x: 0, y: 0.4, z: 1.25, label: "Take a slice of cake", does: "cake" }, { x: 0, y: 0.4, z: 0.35, label: "Look in the bottom drawer", does: "show", says: ["Something in there looks back.", "It has grown.", "Close it. Slowly."] }] },
   cuckoo: { name: "Cuckoo clock", part: "cuckoo", mass: 30, solids: [[-0.2, 0, 0.32, 2.3], [0.2, 0, 0.32, 2.3]], uses: [{ x: 0, y: 0.3, z: 1.3, label: "Wind it up", does: "cuckoo" }] },
   croc: { name: "Inflatable crocodile", part: "croc", mass: 3, solids: [[0, -0.65, 0.3, 0.36], [0, -0.2, 0.42, 0.36], [0, 0.25, 0.42, 0.36], [0, 0.8, 0.3, 0.36]], uses: [{ x: 0.45, y: 0.1, z: 0.3, label: "Pump it up", does: "pump" }, { x: 0, y: -1, z: 0.25, label: "Pull the plug", does: "plug" }] },
+  // The bridge. Its table, chair and mirror do their work on your own screen.
+  holo: { name: "Star map", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.42, 0.86]], uses: [{ x: 0, y: 0, z: 0.95, label: "Look at the star map", does: "map" }] },
+  captain: { name: "Captain's chair", part: "bridge", fixed: true, mass: 0, solids: [[0, -0.05, 0.3, 0.55]], uses: [{ x: 0, y: 0, z: 0.8, label: "Sit in the captain's chair", does: "helm" }] },
+  mirror: { name: "Mirror", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.24, 1.9]], uses: [{ x: 0, y: 0.1, z: 1.25, label: "Change how you look", does: "mirror" }] },
+  trophies: { name: "Trophies", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.24, 1.9]], uses: [{ x: 0, y: 0.1, z: 1.25, label: "Look at the trophies", does: "trophies" }] },
   // Small things that come with a room.
   button: { name: "Red button", part: "rocket", mass: 5, solids: [[0, 0, 0.22, 1]], uses: [{ x: 0, y: 0, z: 1, label: "Press it anyway", does: "boost", says: ["You are flying somewhere now. Nobody knows where."] }] },
   paint: { name: "Paint can", part: "plank", mass: 2, solids: [[0, 0, 0.15, 0.31]] },
@@ -88,7 +99,10 @@ export const PIECES: Record<string, PieceDef> = {
   ...GARDEN,
 };
 /** Can it be on a ship? */
-export const fitsShip = (what: string): boolean => !PIECES[what]?.home && !PIECES[what]?.war;
+export const fitsShip = (what: string): boolean => !PIECES[what]?.home && !PIECES[what]?.war && !PIECES[what]?.fixed;
+export const isFixed = (what: string): boolean => !!PIECES[what]?.fixed;
+/** Can somebody sit in it? */
+export const sitsIn = (what: string): boolean => isSeat(what) || what === "captain";
 export const pieceOf = (what: string): PieceDef => PIECES[what] ?? PIECES.block;
 export const isPiece = (what: unknown): what is string => typeof what === "string" && Object.hasOwn(PIECES, what);
 /** Fly the ship when they are on the outside. */
@@ -98,7 +112,7 @@ export const roams = (what: string): boolean => what === "gnome";
 export const isSeat = (what: string): boolean => PIECES[what]?.uses?.[0] === sit;
 /** Colours for rooms and pieces, 0 = as it comes. They fit with the other games. */
 export const PAINT = ["", "#f4f1e8", "#ff6b6b", "#ff9f43", "#ffd166", "#80ed99", "#2ec4b6", "#4cc9f0", "#4361ee", "#9b5de5", "#f15bb5", "#a8733f", "#8f9bb3", "#2b3145"] as const;
-export const MATERIALS = ["As it comes", "Matt", "Shiny", "Metal", "Glass", "Glow", "Wood"] as const;
+export const MATERIALS = ["As it comes", "Matt", "Shiny", "Metal", "Glass", "Glow", "Wood", "Felt", "Cardboard", "Fabric", "Rubber", "Stone", "Shag"] as const;
 
 // ---------------------------------------------------------------- where it is
 

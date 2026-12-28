@@ -6,6 +6,10 @@ import { Loose, Pilot, type DerbyFx } from "./derbySchema.ts";
 Encoder.BUFFER_SIZE = 512 * 1024;
 
 // As in Splat, x and y are the ground and z is height. On a small planet x, y, z is measured from its middle.
+/** A sticker on somebody. The place is in millimetres from their feet, with x to the front. */
+export const Worn = schema({ art: t.uint16(), size: t.uint8(), turn: t.uint8(), x: t.int16(), y: t.int16(), z: t.int16(), nx: t.int8(), ny: t.int8(), nz: t.int8(), by: t.string().default("") }, "Worn");
+export type Worn = SchemaType<typeof Worn>;
+
 export const Player = schema({
   ...playerFields(),
   ship: t.string().default(""), // the owner of the ship you are on, or that waits for you
@@ -27,6 +31,7 @@ export const Player = schema({
   grip: t.string().default(""), held: t.string().default(""), // who they have in it, and in whose glove they are
   tumble: t.boolean().default(false), // was thrown, and is still flying
   calm: t.boolean().default(false), // is building or wants to be left alone, so nobody can grab them
+  worn: t.array(Worn), // stickers on them
 }, "ShipPlayer");
 export type Player = SchemaType<typeof Player>;
 export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "aim", "pitch", "ground", "fx", "fy", "fz", "on", "seat", "ship", "tumble"] as const;
@@ -36,6 +41,7 @@ export const PERKS = { bell: 1, springs: 2 } as const;
 export const Room = schema({
   part: t.string(), x: t.int8(), y: t.int8(),
   color: t.uint8().default(0), look: t.uint8().default(0), // of the walls, by the lists in pieces.ts
+  theme: t.uint8().default(0), // by THEMES in parts.ts
   loan: t.uint16().default(0), owner: t.string().default(""), // stolen: which one (see thief.ts), and whose it is
 }, "ShipRoom");
 export type Room = SchemaType<typeof Room>;
@@ -47,6 +53,7 @@ export const Piece = schema({
   size: t.uint8().default(100), flip: t.boolean().default(false), color: t.uint8().default(0), look: t.uint8().default(0),
   auto: t.uint8().default(0), // which piece of the set of its room it is, plus one, until somebody moves it
   on: t.boolean().default(true),
+  text: t.string().default(""), // written on it
   air: t.uint8().default(100), // what is still in something that goes flat, see toys.ts
 }, "ShipPiece");
 export type Piece = SchemaType<typeof Piece>;
@@ -151,7 +158,7 @@ export interface Command { mx: number; my: number; aim: number; pitch: number; j
 export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, jump: false };
 
 /** What somebody can choose about a piece. */
-export type Placing = Pick<Piece, "what" | "out" | "x" | "y" | "z" | "qx" | "qy" | "qz" | "qw" | "size" | "flip" | "color" | "look">;
+export type Placing = Pick<Piece, "what" | "out" | "x" | "y" | "z" | "qx" | "qy" | "qz" | "qw" | "size" | "flip" | "color" | "look" | "text">;
 /** Everything that is not walking. */
 export type Order =
   | { k: "stick"; to: number; art: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; turn: number; size: number }
@@ -165,10 +172,14 @@ export type Order =
   | { k: "add"; part: string; x: number; y: number }
   | { k: "remove"; x: number; y: number }
   | { k: "move"; x: number; y: number; toX: number; toY: number } // a whole room
-  | ({ k: "put" } & Placing)
+  | ({ k: "put"; text?: string } & Omit<Placing, "text">)
   | ({ k: "set"; id: number } & Partial<Placing>)
   | { k: "drop"; id: number }
-  | { k: "paint"; id: number; color: number; look: number } // a room
+  | { k: "paint"; id: number; color: number; look: number; theme?: number } // a room
+  | { k: "peel"; id: string } // takes one sticker off
+  | { k: "wear"; id: string; art: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; turn: number; size: number } // sticks something on somebody
+  | { k: "wipe" } // takes all stickers off yourself
+  | { k: "bridge" } // to your own bridge
   | { k: "back" } // undo building
   | { k: "keep" | "load"; n: number } // a design
   | { k: "visit"; id: string }
@@ -189,6 +200,8 @@ export type Fx =
   | { k: "home"; on: number; piece: number; n: number; id: string; v: number; does: string }
   | { k: "stick"; ship: string; id: string; s: string }
   | { k: "undo" | "clean"; ship: string; id: string }
+  | { k: "peel"; ship: string; id: string; s: string; art: number; size: number }
+  | { k: "wear"; id: string; by: string }
   | { k: "built" | "folded"; ship: string; x: number; y: number }
   | { k: "put"; ship: string; id: number }
   | { k: "shaken"; ship: string }
