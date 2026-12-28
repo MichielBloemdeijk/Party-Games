@@ -107,10 +107,12 @@ export class RaceSim extends Match<Player, Content, PlayerMeta> {
     }
     const R = this.content.drive.main;
     p.alive = true;
+    // Computer players got a car of their own when they came in.
+    if (p.cls !== m.nextClass) this.equip(p, m.nextClass);
     Object.assign(p, { power: R.startCharge, surge: 0, safe: 0, ghost: live ? R.ghostTime * 1.5 : 0, held: false, bog: 0, draft: 0, wing: false, slow: 1, help: 0, lap: 1, gap: 0, ahead: 0, lapTime: 0, best: 0, time: 0, react: 0, got: 0, item: "", roll: 0, bag: 0, place: 0 });
     put(p, this.track, s0, lat, live ? R.backSpeed : 0);
     m.boost = m.item = false; m.pressed = 9;
-    if (p.bot) m.brain = newBrain(this.rng);
+    if (p.bot) m.brain = newBrain(this.rng, m.brain);
     this.ranks.add(id, p, far);
     if (!live) p.place = this.grid.indexOf(id) + 1;
   }
