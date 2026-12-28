@@ -75,7 +75,7 @@ export const Strike = schema({
 export type Strike = SchemaType<typeof Strike>;
 
 export const PaintState = schema({
-  ...matchFields({ mode: "practice", level: "towers", bots: 5 }),
+  ...matchFields({ mode: "splatrace", level: "towers", bots: 5 }),
   players: t.map(Player),
   bullets: t.map(Ball),
   bombs: t.map(Grenade),

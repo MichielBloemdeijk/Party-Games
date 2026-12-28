@@ -8,6 +8,7 @@ import type { NukeStage } from "./nuke.ts";
 import { playTune } from "./sounds.ts";
 import type { PaintView, Place } from "./view.ts";
 import { el, setText } from "../../../core/client/dom.ts";
+import { save, saved } from "../../../core/client/session.ts";
 import { GameHud, type Action, type Someone } from "../../../core/client/game-hud.ts";
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
@@ -55,6 +56,18 @@ export class PaintHud {
   private crowned = false; private extra = false;
   // ---- one at a time in the middle. Whoever was just splatted first sees by whom.
   private show: GameHud["call"] = () => {};
+  /** What you have not done yet. It is explained when you need it, a few seconds at a time, until you do it once. */
+  private lessons = { jump: !saved("splat-jumped"), aim: !saved("splat-aimed") }; private stuck = 0; private teach = { text: "", until: 0, next: 0 }; private stood = { x: 0, y: 0 };
+  private lesson(self: Player, at: Place, foe: boolean, zooms: boolean, down: (k: string) => boolean, touch: boolean, dt: number): string {
+    const L = this.lessons, T = this.teach; if (!L.jump && !L.aim) return "";
+    if (L.jump && down("jump")) { L.jump = false; save("splat-jumped", "yes"); T.until = 0; }
+    if (L.aim && zooms && down("zoom")) { L.aim = false; save("splat-aimed", "yes"); T.until = 0; }
+    const moved = Math.hypot(at.x - this.stood.x, at.y - this.stood.y); this.stood.x = at.x; this.stood.y = at.y;
+    this.stuck = down("move") && moved < dt * 1.2 ? this.stuck + dt : Math.max(0, this.stuck - dt * 3);
+    if (this.now < T.until) return T.text; if (this.now < T.next || !self.alive) return "";
+    T.text = L.jump && this.stuck > 0.35 ? (touch ? "Tap Jump to get on top" : "Press Space to jump") : L.aim && foe && zooms ? (touch ? "Far away? Tap Aim" : "Far away? Hold right click to aim") : "";
+    if (T.text) { T.until = this.now + 4; T.next = this.now + 12; } return this.now < T.until ? T.text : "";
+  }
   private queue: { text: string; o: NonNullable<Parameters<GameHud["call"]>[1]>; rank: number; till: number }[] = []; private free = 0; private rank = 0;
   /** How important: your own splats go first, then what everybody has to know, then the rest. */
   private say(text: string, o: NonNullable<Parameters<GameHud["call"]>[1]> = {}, rank = 1): void { this.queue.push({ text, o, rank, till: this.now + 3.5 }); if (this.queue.length > 4) this.queue.splice(this.queue.findIndex((q) => q.rank === Math.min(...this.queue.map((x) => x.rank))), 1); }
@@ -278,7 +291,7 @@ export class PaintHud {
     if ($("hint").hidden === needsClick) $("hint").hidden = !needsClick;
 
     // Names: teammates always, others only when you can see them, so nobody is given away.
-    const check = this.tick++ % 6 === 0; let friend = false;
+    const check = this.tick++ % 6 === 0; let friend = false, foe = false;
     for (const id of this.seen.keys()) if (!state.players.has(id)) { this.seen.delete(id); this.heads.delete(id); }
     for (const [id, p] of state.players) {
       const at = pos(id, p), top = at.z + tallness(p), head = eyeOf({ ...at, duck: p.duck }), mate = teams.count > 0 && self?.team === p.team;
@@ -286,7 +299,7 @@ export class PaintHud {
       if (check || this.bars.has(id) || !this.seen.has(id)) this.seen.set(id, mate || view.sees(head.x, head.y, top - 0.2));
       const s = this.seen.get(id) && p.alive && p.inGame && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame && !this.stage ? view.toScreen(head.x, head.y, top + 0.3) : null;
       // An enemy only gets a name when you point at them, or when they wear the crown: that keeps the picture clear.
-      const close = Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z) < 15;
+      const away = Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z), close = away < 15; if (s && !mate && id !== me && away > 14 && s.x > 0 && s.x < innerWidth) foe = true;
       if (s && s.x > -6 && s.x < innerWidth + 6 && (mate || (near && close) || id === me || id === state.leader)) this.heads.set(id, { x: Math.min(innerWidth - 24, Math.max(24, s.x)), y: s.y }); else this.heads.delete(id);
       const b = this.bars.get(id);
       if (!b) continue;
@@ -298,6 +311,8 @@ export class PaintHud {
     this.cross.classList.toggle("friend", friend);
     const C = self ? content.classes[self.cls] : undefined, cd = M.cooldownScale, w = self ? content.weapons[self.a.weapon] : undefined, second = self ? content.weapons[self.b.weapon] : undefined;
     const live = !!self?.alive && playing, before = state.phase === "countdown";
+    // Not before the goal is gone: that has the same line.
+    const lesson = self && live && state.timer >= 6 ? this.lesson(self, pos(me, self), foe, (w?.zoom ?? 1) > 1, down, touch, dt) : "";
     const actions: Action[] = !self ? [] : [
       { label: "", key: "Click", how: before ? "Shoot" : "", sign: "shoot" },
       { label: "", key: "Right click", how: before && (w?.zoom ?? 1) > 1 ? "Aim" : "", sign: "aim" },
@@ -311,7 +326,7 @@ export class PaintHud {
     this.kit.update({
       phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content), actions, heads: this.heads,
       clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
-      line: !playing || this.stage || !self?.inGame ? "" : extra ? "A tie! The next splat wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : "",
+      line: !playing || this.stage || !self?.inGame ? "" : extra ? "A tie! The next splat wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : lesson,
       winner: teams.count && state.phase === "results" ? this.team(state) : undefined,
     }, dt);
 
