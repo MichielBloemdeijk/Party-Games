@@ -1,0 +1,480 @@
+import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { play } from "../../../core/client/audio.ts";
+import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { software } from "../../../core/client/device.ts";
+import { Effects } from "../../../core/client/effects.ts";
+import { Looks } from "../../../core/client/looks/index.ts";
+import { ModernBody } from "../../../core/client/models.ts";
+import { roomAt } from "../deck.ts";
+import { EYE } from "../move.ts";
+import { C } from "../parts.ts";
+import { HOME, placeAt } from "../home.ts";
+import { FIRST_PLACE, PLACES } from "../places.ts";
+import type { Fx, Player, Ship, ShipState } from "../schema.ts";
+import type { Content, LevelDef } from "../spec.ts";
+import { lastColor } from "../toys.ts";
+import { GloveView, stars } from "./glove.ts";
+import { cyl, free, fuse, group, mesh, random, ring } from "./kit.ts";
+import { packs } from "./models.ts";
+import { thingKey, thingView } from "./pieces.ts";
+import { HomesView } from "./home.ts";
+import { Suds, driveVan } from "./outings.ts";
+import { placeView, type PlaceView } from "./places.ts";
+import { FarShip, NearShip } from "./ship.ts";
+import { engines, note } from "./sounds.ts";
+
+export interface At { x: number; y: number; z: number; aim: number; pitch: number }
+export interface Orbit { yaw: number; pitch: number; far: number; x: number; y: number; z: number }
+interface Loose { far: FarShip; rope: THREE.Group; line: THREE.Mesh; spin: number }
+interface Actor { body: ModernBody; obj: THREE.Group; key: string; x: number; y: number; z: number; held: THREE.Object3D | null; kind: string; color: string; stars: THREE.Group | null; dizzy: number }
+const PIANO = [262, 294, 330, 349, 392, 440, 494, 523];
+
+/** Draws the ships. It only reads the game and never changes it. Your own ship is always in the middle, and space turns around it. */
+export class ShipView {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly looks: Looks;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(70, 1, 0.05, 700);
+  readonly fx: Effects;
+  readonly near = new NearShip();
+  /** The planet of everybody. */
+  readonly homes = new HomesView();
+  private atHome = false;
+  /** What you build on and stick things to: the ship, or the planet where you are. */
+  get work(): NearShip { return this.atHome ? this.homes.near : this.near; }
+  /** Looks at the ship from outside, for the menu and for building. */
+  orbit: Orbit | null = null;
+  /** How much of the top of the screen is covered while you build from outside. */
+  shade = 0;
+  private shaded = 0;
+  /** How far the middle of the picture moves to stay next to the tray, in pixels. */
+  aside = { x: 0, y: 0 };
+  /** Shows the round yellow buttons on the walls. */
+  pluses = false;
+  /** Somebody builds on a planet, so its pieces stay loose. */
+  builds = false;
+  /** Milliseconds that drawing takes on the processor, and the shapes in the picture. */
+  cost = 0;
+  /** The sky with its stars. The race and the scrapyard borrow it. */
+  readonly space = new THREE.Group();
+  private dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private stars: THREE.Points;
+  private dust: THREE.Points;
+  private sun = new THREE.DirectionalLight("#fff4e0", 2.2);
+  private hemi = new THREE.HemisphereLight("#e8eeff", "#a99cc0", 1.9);
+  private party = new THREE.PointLight("#ff5fa2", 0, 7);
+  private far = new Map<string, FarShip>();
+  private wrecks = new Map<string, Loose>();
+  private places: PlaceView[] = [];
+  private modern = "";
+  private actors = new Map<string, Actor>();
+  private hand = new THREE.Group();
+  private gloves = new Map<string, GloveView>();
+  private tilt = 0;
+  private handKind = "";
+  private time = 0;
+  private eye = new THREE.Vector3();
+  private quality = 0;
+  private gaps: number[] = [];
+  private mobile = false;
+  private level = "";
+  private keys = 0;
+  private bob = 0;
+  private boost = 0;
+  /** Where the ships are drawn: a little behind the server, so that they fly smoothly. */
+  private soft = new Map<string, { x: number; y: number; a: number }>();
+  private flash = document.getElementById("wink")!;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
+    this.looks = new Looks(this.renderer);
+    this.renderer.shadowMap.enabled = !software;
+    this.renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
+    this.sun.castShadow = !software;
+    this.sun.shadow.bias = -0.0005;
+    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.mapSize.setScalar(1024);
+    const s = this.sun.shadow.camera;
+    s.left = s.bottom = -9; s.right = s.top = 9; s.near = 1; s.far = 60;
+    if (!software) {
+      const p = new THREE.PMREMGenerator(this.renderer);
+      this.scene.environment = p.fromScene(new RoomEnvironment(), 0.04).texture;
+      this.scene.environmentIntensity = 0.45;
+      p.dispose();
+    } else this.hemi.intensity = 2.6;
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(500, 32, 20), new THREE.ShaderMaterial({
+      side: THREE.BackSide, depthWrite: false, uniforms: { sky: { value: new THREE.Color() }, dust: { value: new THREE.Color() }, glow: { value: new THREE.Color() } },
+      vertexShader: "varying vec3 d; void main() { d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: `uniform vec3 sky; uniform vec3 dust; uniform vec3 glow; varying vec3 d;
+        float h(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+        float n(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+          return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }
+        void main() { vec3 u = normalize(d); float a = n(u * 2.6 + 3.) * .6 + n(u * 6.) * .28${software ? "" : " + n(u * 14.) * .12"};
+          float band = exp(-pow((u.y - .25 * u.x) * 2.6, 2.)); float k = smoothstep(.34, .85, a) * (.35 + .85 * band);
+          gl_FragColor = vec4(sky + dust * k * .75 + glow * pow(k, 3.) * .9, 1.0);
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.dome.renderOrder = -2;
+    const dots = (n: number, seed: number, far: (r: () => number) => [number, number, number], size: number, o: number): THREE.Points => {
+      const r = random(seed), g = new THREE.BufferGeometry(), p = new Float32Array(n * 3), c = new Float32Array(n * 3), col = new THREE.Color();
+      for (let i = 0; i < n; i++) { p.set(far(r), i * 3); col.set(["#ffffff", "#cfe0ff", "#ffe6c0", "#ffd0e4"][Math.floor(r() * 4)]).multiplyScalar(0.4 + r() * 0.6).toArray(c, i * 3); }
+      g.setAttribute("position", new THREE.BufferAttribute(p, 3)); g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+      const m = new THREE.Points(g, new THREE.PointsMaterial({ size, vertexColors: true, transparent: true, opacity: o, depthWrite: false, sizeAttenuation: size < 1 }));
+      m.frustumCulled = false;
+      return m;
+    };
+    this.stars = dots(1400, 5, (r) => { const z = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - z * z); return [Math.cos(a) * q * 460, z * 460, Math.sin(a) * q * 460]; }, 2.2, 1);
+    this.stars.renderOrder = -1;
+    this.dust = dots(260, 9, (r) => [r() * 60, r() * 26 - 11, r() * 60], 0.12, 0.8);
+    this.space.add(this.dome, this.stars, this.dust);
+    this.camera.add(this.hand);
+    this.hand.position.set(0.3, -0.26, -0.55);
+    this.scene.add(this.camera, this.space, this.near.obj, this.homes.obj, this.hemi, this.sun, this.sun.target, this.party);
+    this.fx = new Effects(this.scene);
+    this.homes.burst = (p) => this.fx.burst(p.x, p.y, p.z, 12, "#ffffff", { speed: 2, size: 0.08, life: 0.4 });
+    addEventListener("resize", () => this.resize());
+    this.resize();
+  }
+  setMobile(on: boolean): void { this.mobile = on; this.resize(); }
+  private resize(): void {
+    let ratio = Math.min(this.mobile ? 1.5 : 2, devicePixelRatio) * [1, 0.8, 0.65, 0.5][this.quality];
+    // Drawing on the processor only goes with few points.
+    if (software) ratio = Math.min(ratio, Math.sqrt([260_000, 160_000, 90_000, 50_000][this.quality] / (innerWidth * Math.max(1, innerHeight))));
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(innerWidth, innerHeight, false);
+    this.camera.aspect = innerWidth / Math.max(1, innerHeight);
+    this.sun.castShadow = !software && this.quality < 2;
+  }
+  /** Call every frame with the milliseconds since the last one. Lowers the quality when this device cannot keep up. */
+  pace(ms: number): void {
+    if (ms > 1000 || document.hidden) { this.gaps = []; return; }
+    this.gaps.push(ms);
+    if (this.gaps.length < 100) return;
+    const usual = this.gaps.sort((a, b) => a - b)[50];
+    this.gaps = [];
+    if (usual > (software ? 40 : 20) && this.quality < 3) { this.quality++; this.resize(); }
+  }
+
+  // ---------------------------------------------------------------- every frame
+
+  private suds = new Suds();
+  private flown(id: string, s: Ship, dt: number): { x: number; y: number; a: number } {
+    let q = this.soft.get(id);
+    if (!q || Math.hypot(q.x - s.x, q.y - s.y) > 12) this.soft.set(id, (q = { x: s.x, y: s.y, a: s.a }));
+    const k = 1 - Math.exp(-dt * 16), da = Math.atan2(Math.sin(s.a - q.a), Math.cos(s.a - q.a));
+    q.x += (s.x - q.x) * k; q.y += (s.y - q.y) * k; q.a += da * k;
+    return q;
+  }
+  update(state: ShipState, content: Content, me: string, at: (id: string, p: Player) => At, dt: number): void {
+    const start = performance.now(), self = state.players.get(me)!, id = state.ships.has(self.ship) ? self.ship : me, ship = state.ships.get(id);
+    this.time += dt;
+    const level = content.levels[state.level] ?? Object.values(content.levels)[0];
+    this.sky(level);
+    if (!ship) return;
+    driveVan(state, dt);
+    this.atHome = self.on >= HOME;
+    const on = this.orbit && !this.atHome ? 0 : self.on, place = placeAt(state, on) ?? null, mine = at(me, self), wink = this.shown !== `${id},${on}`;
+    if (wink) this.wink(`${id},${on}`);
+    // Where the middle of the picture is in space, and which way it points.
+    const own = this.flown(id, ship, dt), ax = place?.x ?? own.x, ay = place?.y ?? own.y, aa = place ? 0 : own.a, high = place ? place.r * 0.55 - 1 : 0, ca = Math.cos(aa), sa = Math.sin(aa);
+    const put = (o: THREE.Object3D, x: number, y: number, z: number, a: number) => { const dx = x - ax, dy = y - ay; o.position.set(dx * ca - dy * sa, z + high, dx * sa + dy * ca); o.rotation.y = a - aa; };
+
+    this.aim(self, ship, mine, place !== null, dt, content.view.main.fov);
+    for (const s of this.near.lifted) if (![...state.players.values()].some((p) => p.ship === id && !p.on && String(p.seat) === s)) this.near.lifted.delete(s);
+    for (const p of state.players.values()) if (p.alive && p.ship === id && p.seat && !p.on) this.near.lifted.add(String(p.seat));
+    put(this.near.obj, own.x, own.y, 0, own.a);
+    this.near.update(ship, id, this.colorOfShip(state, id, ship), { t: this.time, engines: ship.burn, note: (hz, time, type, to) => note(hz, time, type, to), last: () => this.last(state) }, this.orbit || place ? null : this.eye, (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), dt, this.pluses && !place, this.pluses || !!this.orbit);
+
+    if (!this.places.length || this.modern !== packs()) { for (const p of this.places) free(p.obj); this.modern = packs(); this.places = PLACES.map((_, i) => placeView(i)); this.scene.add(...this.places.map((p) => p.obj)); }
+    this.places.forEach((p, i) => {
+      put(p.obj, PLACES[i].x, PLACES[i].y, -PLACES[i].r * 0.55 + 1, 0);
+      p.tick(dt, this.time, place === PLACES[i] ? new THREE.Vector3(mine.x, mine.z, mine.y) : null, state);
+    });
+    this.suds.update(state, this.time, (k) => (k === id ? this.near.obj : this.far.get(k)?.obj), this.scene);
+    this.near.names = state.names;
+    let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, x: ax, y: ay, eye: this.eye, put, spray: (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), last: () => this.last(state) });
+    for (const [k, f] of this.far) if (!state.ships.has(k) || k === id) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
+    for (const [k, s] of state.ships) {
+      if (k === id) continue;
+      let f = this.far.get(k);
+      if (!f) { this.far.set(k, (f = new FarShip())); this.scene.add(f.obj); }
+      const q = this.flown(k, s, dt);
+      put(f.obj, q.x, q.y, 0, q.a);
+      if (f.update(s, this.colorOfShip(state, k, s), this.time, dt, may, state.names)) may = false;
+    }
+    for (const [k, w] of this.wrecks) if (!state.wrecks.has(k)) { w.far.dispose(); w.far.obj.removeFromParent(); w.rope.removeFromParent(); this.wrecks.delete(k); this.soft.delete(k); }
+    for (const [k, s] of state.wrecks) {
+      let w = this.wrecks.get(k);
+      if (!w) {
+        const line = mesh(cyl(0.05, 0.05, 1, 8), "#e2b36b"), hook = group(mesh(ring(0.34, 0.09, 18), "#c3cad8"), mesh(ring(0.2, 0.07, 14), "#c3cad8", [0, -0.45, 0]));
+        fuse(hook);
+        this.wrecks.set(k, (w = { far: new FarShip(), rope: group(line, hook), line, spin: 0 }));
+        this.scene.add(w.far.obj, w.rope);
+      }
+      const q = this.flown(k, s, dt), o = w.far.obj, from = s.hook === id ? this.near.obj : this.far.get(s.hook)?.obj;
+      put(o, q.x, q.y, 0, q.a);
+      // It turns over slowly, until somebody has it on a rope.
+      w.spin += ((from ? 0 : 1) - w.spin) * Math.min(1, dt * 2);
+      o.rotation.x = Math.sin(this.time * 0.9) * 0.45 * w.spin; o.rotation.z = Math.cos(this.time * 0.7) * 0.4 * w.spin; o.position.y += Math.sin(this.time * 1.3) * 0.4 * w.spin;
+      if (w.far.update(s, colorOf({ color: s.color, team: 0 }), this.time, dt, may, state.names)) may = false;
+      w.rope.visible = !!from;
+      if (from) {
+        const a = from.position.clone().add(new THREE.Vector3(0, 3.3, 0)), b = o.position.clone().add(new THREE.Vector3(0, 2.2, 0)), out = b.clone().sub(a).setY(0);
+        // From the edge of the roof, so that it does not hang in front of the pilot.
+        a.addScaledVector(out, Math.min(0.5, 4.2 / (out.length() || 1)));
+        const d = b.clone().sub(a), l = d.length() || 1;
+        b.addScaledVector(d, -Math.min(0.5, 1.7 / l)); w.rope.position.copy(b);
+        w.rope.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.divideScalar(l));
+        w.line.scale.y = Math.max(0.1, l - 2.4); w.line.position.y = -w.line.scale.y / 2 - 0.6;
+      }
+    }
+    this.dome.rotation.y = this.stars.rotation.y = -aa;
+    this.space.position.copy(this.camera.position);
+    this.blow(own, aa, ship.burn);
+    this.crowd(state, content, me, id, on, at, dt);
+    this.piano(state, id, ship);
+    this.lights(ship, mine, !!place);
+    engines(ship.burn && !place && !this.orbit ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
+    this.fx.update(dt);
+    this.looks.use("ship");
+    const eye = this.camera.position;
+    if (!this.looks.render(this.scene, this.camera, { me: this.orbit ? null : { x: eye.x, y: eye.y, z: eye.z, aim: 0 }, sky: level.skyColor, hide: [this.dome] })) this.renderer.render(this.scene, this.camera);
+    this.cost += (performance.now() - start - this.cost) * 0.05;
+  }
+  /** Whose face is on the cake. Until somebody came last, it is the owner of the ship. */
+  private last(state: ShipState): { name: string; color: string; title: string } {
+    const id = state.last || this.near.owner;
+    return { name: state.players.get(id)?.name || state.names.get(id) || "Somebody", color: colorOf({ color: lastColor(state, id), team: 0 }), title: state.last ? "Last place" : "Cake of" };
+  }
+  private shown = "";
+  /** Closes the picture for a moment when you go somewhere else. */
+  private wink(to: string): void {
+    if (this.shown) { this.flash.classList.remove("go"); void this.flash.offsetWidth; this.flash.classList.add("go"); }
+    this.shown = to;
+    for (const a of this.actors.values()) a.x = NaN;
+  }
+  colorOfShip(state: ShipState, id: string, ship: Ship): string { const p = state.players.get(id); return colorOf(p ?? { color: ship.color, team: 0 }); }
+  /** Gives the sky the colours of a level. */
+  sky(l: LevelDef): void {
+    if (this.level === JSON.stringify(l)) return;
+    this.level = JSON.stringify(l);
+    const u = this.dome.material.uniforms;
+    (u.sky.value as THREE.Color).set(l.skyColor); (u.dust.value as THREE.Color).set(l.dustColor); (u.glow.value as THREE.Color).set(l.glowColor);
+  }
+
+  /** Puts the camera where your eyes are. */
+  private aim(self: Player, ship: Ship, m: At, away: boolean, dt: number, fov: number): void {
+    const cam = this.camera, up = new THREE.Vector3(0, 1, 0), wide = innerWidth > innerHeight ? fov : Math.min(95, fov * 1.25);
+    if (cam.fov !== wide) cam.fov = wide;
+    // What covers the top of the screen moves the middle of the picture down.
+    this.shaded = this.orbit && !this.atHome ? this.shaded + (this.shade - this.shaded) * Math.min(1, dt * 9) : 0;
+    if (this.orbit && this.atHome) cam.setViewOffset(innerWidth, innerHeight, -this.aside.x, -this.aside.y, innerWidth, innerHeight); else if (this.shaded > 1) cam.setViewOffset(innerWidth, innerHeight, 0, -this.shaded / 2, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
+    cam.updateProjectionMatrix();
+    cam.up.copy(up);
+    if (this.orbit) {
+      const o = this.orbit, c = Math.cos(o.pitch);
+      cam.position.set(o.x + Math.cos(o.yaw) * c * o.far, o.z + Math.sin(o.pitch) * o.far, o.y + Math.sin(o.yaw) * c * o.far);
+      cam.lookAt(o.x, o.z, o.y);
+      return;
+    }
+    if (away) {
+      const u = new THREE.Vector3(m.x, m.z, m.y), l = u.length() || 1, f = new THREE.Vector3(self.fx, self.fz, self.fy), look = new THREE.Vector3();
+      u.divideScalar(l);
+      f.addScaledVector(u, -f.dot(u)).normalize();
+      // To the right of it, the same way as the rules do it: up cross forwards, with y and z swapped.
+      const r = new THREE.Vector3().crossVectors(f, u), c = Math.cos(m.aim), s = Math.sin(m.aim), p = Math.cos(m.pitch);
+      look.addScaledVector(f, c * p).addScaledVector(r, s * p).addScaledVector(u, Math.sin(m.pitch));
+      cam.position.copy(u).multiplyScalar(l + (self.seat ? 1 : EYE));
+      cam.up.copy(u);
+      cam.lookAt(look.add(cam.position));
+      this.eye.copy(cam.position);
+      return;
+    }
+    const speed = self.seat || self.tumble || self.held ? 0 : Math.hypot(self.vx, self.vy);
+    this.bob += dt * speed * 3.2;
+    const x = m.x - ship.slot * 100, z = self.seat ? m.z + 1.02 + this.near.liftOf(self.seat) * 1.12 : m.z + EYE + (self.ground ? Math.sin(this.bob) * 0.018 * Math.min(1, speed / 3) : 0), c = Math.cos(m.pitch);
+    cam.position.set(x, z, m.y);
+    cam.lookAt(x + Math.cos(m.aim) * c, z + Math.sin(m.pitch), m.y + Math.sin(m.aim) * c);
+    // The world swings a little while you fly through the air, but never so far that it makes you sick.
+    this.tilt += ((self.tumble ? Math.sin(this.time * 6) * 0.22 : self.held ? Math.sin(this.time * 4) * 0.07 : 0) - this.tilt) * Math.min(1, dt * 7);
+    if (Math.abs(this.tilt) > 0.002) cam.rotateZ(this.tilt);
+    // In a room that hangs in the air you hang there too.
+    const lift = this.near.carried(x, m.y);
+    if (lift) { cam.position.applyMatrix4(lift); cam.quaternion.premultiply(new THREE.Quaternion().setFromRotationMatrix(lift)); }
+    this.eye.copy(cam.position);
+  }
+  /** Dust that stays where it is in space, so you see how fast you go. */
+  private blow(ship: { x: number; y: number }, a: number, fast: boolean): void {
+    const p = this.dust.geometry.attributes.position, base = (this.dust.userData.at ??= Float32Array.from(p.array as Float32Array)) as Float32Array, c = Math.cos(a), s = Math.sin(a), wrap = (v: number) => ((v % 60) + 60) % 60 - 30;
+    for (let i = 0; i < p.count; i++) { const x = wrap(base[i * 3] - ship.x), y = wrap(base[i * 3 + 2] - ship.y), h = base[i * 3 + 1], near = Math.hypot(x, y) < 9 && h > -2 && h < 6; p.setXYZ(i, x * c - y * s, near ? -40 : h, x * s + y * c); }
+    p.needsUpdate = true;
+    this.dust.position.copy(this.camera.position).negate();
+    this.dust.visible = !this.orbit || fast;
+  }
+  private lights(ship: Ship, m: At, away: boolean): void {
+    const t = this.sun.target.position, x = away ? m.x : m.x - ship.slot * 100, y = away ? m.z : 0, z = m.y;
+    if (this.orbit) t.set(this.orbit.x, 0, this.orbit.y); if (!this.orbit) t.set(Math.round(x * 2) / 2, y, Math.round(z * 2) / 2);
+    this.sun.position.copy(t).add(away ? new THREE.Vector3(m.x, m.z, m.y).normalize().multiplyScalar(22).add(new THREE.Vector3(9, 6, 5)) : new THREE.Vector3(7, 24, 9));
+    // Looking at a whole planet, the light comes from behind you.
+    if (this.orbit && away) this.sun.position.copy(this.camera.position).setLength(32).add(new THREE.Vector3(6, 12, 4));
+    // One lamp for all disco balls: the closest one has it.
+    const r = !away && !this.orbit && this.near.deck ? roomAt(this.near.deck, x, z)?.[1] : undefined, on = r?.part === "disco";
+    const fire = this.atHome && away ? this.homes.fire() : null;
+    this.party.intensity = on ? 9 : fire ? 13 + Math.sin(this.time * 11) * 2 + Math.sin(this.time * 27) * 1.5 : 0;
+    if (fire) { this.party.position.copy(fire); this.party.color.set("#ff9a45"); }
+    if (on) { this.party.position.set(r!.x * C, 1.9, r!.y * C); this.party.color.set(["#ff5fa2", "#ffd166", "#4cc9f0", "#80ed99", "#c77dff"][Math.floor(this.time * 2.2) % 5]); }
+  }
+
+  // ---------------------------------------------------------------- people
+
+  private crowd(state: ShipState, content: Content, me: string, id: string, on: number, at: (id: string, p: Player) => At, dt: number): void {
+    const self = state.players.get(me)!, ship = state.ships.get(id)!, here = new Set<string>();
+    for (const [k, p] of state.players) {
+      if (!p.alive || p.ship !== id && !(on && p.on === on) || p.on !== on || (k === me && !this.orbit)) continue;
+      here.add(k);
+      const color = colorOf(p.paint ? { color: p.paint - 1, team: 0 } : p), skin = skinOf(content, p), key = `${color}|${JSON.stringify(skin)}`, q = at(k, p);
+      let a = this.actors.get(k);
+      if (a?.key !== key) {
+        if (a) { a.body.dispose(); a.obj.removeFromParent(); }
+        const body = new ModernBody(color, skin), obj = new THREE.Group();
+        obj.add(body.obj);
+        this.scene.add(obj);
+        this.actors.set(k, (a = { body, obj, key, x: NaN, y: 0, z: 0, held: null, kind: "", color, stars: null, dizzy: 0 }));
+      }
+      const moved = Number.isNaN(a.x) ? [0, 0] : [(q.x - a.x) / Math.max(dt, 0.001), (q.y - a.y) / Math.max(dt, 0.001)];
+      a.x = q.x; a.y = q.y; a.z = q.z;
+      const pose = { dt, vx: p.seat ? 0 : on ? p.vx : moved[0], vy: p.seat ? 0 : on ? p.vy : moved[1], aim: p.aim, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: p.dance, air: !p.ground && !p.seat, size: 1 };
+      a.body.pose(pose as never);
+      const gun = (a.body as unknown as { gun: THREE.Object3D | null }).gun;
+      if (gun) gun.visible = false;
+      if (on) {
+        // Standing on a planet: up is away from its middle.
+        const u = new THREE.Vector3(q.x, q.z, q.y).normalize(), f = new THREE.Vector3(p.fx, p.fz, p.fy);
+        f.addScaledVector(u, -f.dot(u)).normalize();
+        a.obj.position.set(q.x, q.z, q.y).addScaledVector(u, p.seat ? -0.42 : 0);
+        // Three.js x is where aim 0 points to, z is to the right of it.
+        a.obj.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(f, u, new THREE.Vector3().crossVectors(f, u)));
+      } else { a.obj.position.set(q.x - ship.slot * 100, q.z - (p.seat ? 0.12 : 0) + this.near.liftOf(p.seat), q.y); a.obj.quaternion.identity(); const lift = this.near.carried(a.obj.position.x, q.y); if (lift) { a.obj.position.applyMatrix4(lift); a.obj.quaternion.setFromRotationMatrix(lift); } }
+      // Whoever flies through the air turns over and over, and whoever hangs in a glove kicks.
+      if (p.tumble || p.held) {
+        const u = new THREE.Vector3(0, 1, 0).applyQuaternion(a.obj.quaternion), mid = a.obj.position.clone().addScaledVector(u, 0.85);
+        const turn = p.tumble ? new THREE.Quaternion().setFromEuler(new THREE.Euler(this.time * 7, 0, this.time * 9)) : new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.sin(this.time * 13) * 0.16, Math.sin(this.time * 7) * 0.3, Math.cos(this.time * 11) * 0.16));
+        a.obj.quaternion.multiply(turn);
+        a.obj.position.copy(mid).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(a.obj.quaternion), -0.85);
+      }
+      a.dizzy = p.tumble ? 2.4 : a.dizzy - dt;
+      const sees = a.dizzy > 0 && !p.tumble;
+      if (sees && !a.stars) a.obj.add((a.stars = stars()));
+      if (a.stars) { a.stars.visible = sees; a.stars.position.y = 1.95; a.stars.rotation.y = this.time * 5; }
+      // Somebody right in front of your nose would fill the whole screen.
+      a.obj.visible = !!this.orbit || Math.hypot(a.obj.position.x - this.eye.x, a.obj.position.z - this.eye.z) > 0.72 || on > 0;
+      const t = p.holds ? ship.things.get(p.holds)?.kind ?? "" : "";
+      if ((t && thingKey(t)) !== a.kind) { a.held?.removeFromParent(); a.held = t ? thingView(t) : null; a.kind = t && thingKey(t); if (a.held) a.obj.add(a.held); }
+      a.held?.position.set(Math.cos(p.aim) * 0.42 - Math.sin(p.aim) * 0.2, 0.95, Math.sin(p.aim) * 0.42 + Math.cos(p.aim) * 0.2);
+    }
+    for (const [k, a] of this.actors) if (!here.has(k)) { a.body.dispose(); a.obj.removeFromParent(); this.actors.delete(k); }
+    const mine = !this.orbit && self.holds ? ship.things.get(self.holds)?.kind ?? "" : "";
+    if ((mine && thingKey(mine)) !== this.handKind) { this.handKind = mine && thingKey(mine); this.hand.clear(); if (mine) { const o = thingView(mine); o.scale.setScalar(0.8); this.hand.add(o); } }
+    this.grips(state, me, here, dt);
+    this.hand.rotation.set(0.2, 0.5 + Math.sin(this.time * 1.4) * 0.05, 0);
+  }
+  /** Everybody who has something in their glove, or just missed. */
+  private grips(state: ShipState, me: string, here: Set<string>, dt: number): void {
+    for (const [k, g] of this.gloves) {
+      const p = state.players.get(k), mine = k === me && !this.orbit, a = this.actors.get(k);
+      if (!p || (!mine && !here.has(k)) || (!p.glove && !g.busy)) { g.dispose(); this.gloves.delete(k); }
+      else {
+        const turn = a?.obj.quaternion ?? new THREE.Quaternion(), up = mine ? this.camera.up.clone() : new THREE.Vector3(0, 1, 0).applyQuaternion(turn), side = new THREE.Vector3(-Math.sin(p.aim) * 0.3 + Math.cos(p.aim) * 0.2, 0.95, Math.cos(p.aim) * 0.3 + Math.sin(p.aim) * 0.2).applyQuaternion(turn);
+        const from = mine ? this.camera.localToWorld(new THREE.Vector3(0.42, -0.5, -0.35)) : side.add(a!.obj.position), q = this.actors.get(p.grip);
+        let to: THREE.Vector3 | null = null;
+        if (p.grip) to = p.grip === me && !this.orbit ? this.eye.clone().addScaledVector(up, -0.85) : q ? new THREE.Vector3(0, 0.85, 0).applyQuaternion(q.obj.quaternion).add(q.obj.position) : null;
+        else if (p.glove) to = mine ? this.camera.localToWorld(new THREE.Vector3(0.3, -0.24, -0.85)) : a?.held ? a.obj.localToWorld(a.held.position.clone()) : null;
+        g.update(from, to, up, p.grip ? 0.54 : p.glove ? (mine ? 0.26 : 0.34) : 0.5, dt);
+      }
+    }
+    for (const [k, p] of state.players) if (p.glove && !this.gloves.has(k) && (here.has(k) || (k === me && !this.orbit))) this.glove(k, p);
+  }
+  private glove(id: string, p: Player): GloveView {
+    const color = colorOf(p.paint ? { color: p.paint - 1, team: 0 } : p);
+    let g = this.gloves.get(id);
+    if (g?.color !== color) { g?.dispose(); this.gloves.set(id, (g = new GloveView(color))); this.scene.add(g.obj); }
+    return g;
+  }
+  /** Where the name of somebody goes on the screen, or null when you can't see it. */
+  plate(id: string): THREE.Vector3 | null {
+    const a = this.actors.get(id);
+    if (!a) return null;
+    const v = new THREE.Vector3(0, 1.95, 0).applyQuaternion(a.obj.quaternion).add(a.obj.position);
+    return v.distanceTo(this.camera.position) > 22 ? null : this.screen(v);
+  }
+  shipPlate(id: string): THREE.Vector3 | null { const f = this.far.get(id); return f ? this.screen(new THREE.Vector3(0, 5.2, 0).add(f.obj.position)) : null; }
+  wreckPlate(id: string): THREE.Vector3 | null { const w = this.wrecks.get(id); return w ? this.screen(new THREE.Vector3(0, 4.4, 0).add(w.far.obj.position)) : null; }
+  placePlate(i: number): THREE.Vector3 | null { const p = this.places[i]; return p ? this.screen(new THREE.Vector3(0, PLACES[i].r + 3, 0).add(p.obj.position)) : null; }
+  homePlate(id: string): THREE.Vector3 | null { const v = this.homes.above(id); return v && this.screen(v); }
+  screen(v: THREE.Vector3): THREE.Vector3 | null { const q = v.clone().project(this.camera); return q.z > 1 || Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05 ? null : new THREE.Vector3(((q.x + 1) / 2) * innerWidth, ((1 - q.y) / 2) * innerHeight, v.distanceTo(this.camera.position)); }
+
+  /** Everybody aboard hears who walks over the keys. */
+  private piano(state: ShipState, id: string, ship: Ship): void {
+    if (![...ship.rooms.values()].some((r) => r.part === "piano") && !this.keys) return;
+    for (const [uid, p] of ship.pieces) {
+      if (p.what !== "keys" || p.out) continue;
+      const o = this.near.pieceObject(uid);
+      if (!o) continue;
+      let bits = 0;
+      for (const q of state.players.values()) {
+        if (!q.alive || q.ship !== id || q.on || q.z > 0.2 + p.z / 1000) continue;
+        const v = o.worldToLocal(new THREE.Vector3(q.x - ship.slot * 100, 0, q.y)), i = Math.floor((C / 2 - v.x) / (C / 8));
+        if (Math.abs(v.z) < 0.95 && i >= 0 && i < 8) bits |= 1 << i;
+      }
+      if (bits === this.keys) continue;
+      PIANO.forEach((hz, i) => { if ((bits >> i) & 1 && !((this.keys >> i) & 1)) note(hz, 0.8, "triangle"); });
+      this.keys = bits;
+      this.near.press(uid, bits);
+      return;
+    }
+  }
+
+  // ---------------------------------------------------------------- what happened
+
+  event(f: Fx, state: ShipState, me: string): void {
+    const self = state.players.get(me)!, here = "ship" in f && f.ship === this.near.owner && (!self.on || !!this.orbit);
+    if (f.k === "touch") { if (self.on === f.on) { this.places[f.on - 1]?.react(f.n, f.v); if (f.on < FIRST_PLACE) note(f.on === 5 ? 90 : f.on === 1 ? 400 : 620, 0.3, f.on === 5 ? "square" : "triangle", f.on === 5 ? 300 : 330); } return; }
+    if (f.k === "home") { this.homes.event(f, self.on); return; }
+    if (f.k === "came") { if (f.id !== me && (here || (this.atHome && state.players.get(f.id)?.on === self.on))) { note(520, 0.1); note(780, 0.16); } return; }
+    if (f.k === "throw") { play("throw", 0.5); return; }
+    if (f.k === "glove" || f.k === "hurled" || f.k === "loose" || f.k === "bonk") {
+      const p = state.players.get(f.id), a = this.actors.get(f.id);
+      if (!p || (f.id !== me && !a)) return;
+      if (f.k === "glove") {
+        // Who grabs nothing sees the glove shoot out and come back.
+        const c = Math.cos(p.pitch), to = f.id === me && !this.orbit ? this.camera.localToWorld(new THREE.Vector3(0, -0.1, -2.6)) : new THREE.Vector3(Math.cos(p.aim) * c * 2.4, 1.1 + Math.sin(p.pitch) * 2.4, Math.sin(p.aim) * c * 2.4).applyQuaternion(a!.obj.quaternion).add(a!.obj.position);
+        this.glove(f.id, p).shoot(f.to ? null : to);
+        note(180, 0.22, "triangle", f.to ? 620 : 320);
+      } else if (f.k === "hurled") { play("throw", 0.8); note(700, 0.5, "triangle", 160); }
+      else if (f.k === "loose") note(300, 0.2, "triangle", 700);
+      else { note(150, 0.12, "square", 90); if (a) this.fx.burst(a.obj.position.x, a.obj.position.y + 1.3, a.obj.position.z, 12, "#ffd83d", { speed: 3, size: 0.1, life: 0.5 }); }
+      return;
+    }
+    if (f.k === "knock" || f.k === "hook" || f.k === "snap") {
+      const own = f.k === "knock" ? f.ship === this.near.owner || f.by === this.near.owner : f.k === "hook" && f.ship === this.near.owner, w = this.wrecks.get(f.id)?.far.obj.position;
+      if (f.k === "knock") { play("smash", own ? 0.9 : 0.25); if (own && !this.orbit) this.tilt = 0.32; }
+      else note(f.k === "hook" ? 300 : 500, 0.25, "triangle", f.k === "hook" ? 900 : 120);
+      if (w) for (const c of ["#ffd166", "#ff7a45", "#c3cad8"]) this.fx.burst(w.x, w.y + 1.5, w.z, 22, c, { speed: 9, size: 0.3, life: 0.9 });
+      return;
+    }
+    if (!here) return;
+    if (f.k === "use") this.near.react(f);
+    else if (f.k === "stick") note(520, 0.07, "triangle", 780);
+    else if (f.k === "undo" || f.k === "clean") note(600, 0.09, "triangle", 300);
+    else if (f.k === "put") { note(240, 0.1, "square", 180); const o = this.near.pieceObject(String(f.id)); if (o) this.fx.burst(o.position.x, o.position.y, o.position.z, 12, "#ffffff", { speed: 2, size: 0.08, life: 0.4 }); }
+    else if (f.k === "built" || f.k === "folded") { for (let i = 0; i < 4; i++) this.fx.burst(f.x * C + (i % 2 ? 1 : -1), 0.3 + i * 0.5, f.y * C + (i < 2 ? 1 : -1), 14, f.k === "built" ? "#ffd166" : "#c9d1dd", { speed: 3, size: 0.12, life: 0.6 }); play(f.k === "built" ? "wall" : "break", 0.7); }
+    else if (f.k === "thump") { for (let i = 0; i < 8; i++) this.fx.burst(f.x * C + Math.cos(i * 0.785) * 1.7, 0, f.y * C + Math.sin(i * 0.785) * 1.7, 10, "#dfe5ee", { speed: 3, size: 0.2, life: 0.7 }); play("smash", 0.7); note(70, 0.4, "square", 40); if (!this.orbit) this.tilt = 0.12; }
+    else if (f.k === "shaken") { this.fx.burst(0, 2, 0, 60, "#ffd166", { speed: 7, size: 0.14, life: 0.7 }); play("wall", 0.8); }
+    else if (f.k === "egg") { this.fx.burst(f.x, f.z, f.y, 18, f.cake ? "#fffaf0" : "#fff3df", { speed: 3, size: 0.07, life: 0.5 }); this.fx.burst(f.x, f.z, f.y, f.cake ? 22 : 8, f.cake ? "#f2a7c3" : "#ffc02e", { speed: 2, size: 0.09, life: 0.6 }); play("smash", 0.35); }
+    else if (f.k === "bump") play("wall", 0.6);
+    else if (f.k === "landed") { note(330, 0.2, "triangle"); setTimeout(() => note(494, 0.35, "triangle"), 150); }
+    else if (f.k === "left") note(300, 0.5, "triangle", 520);
+  }
+}

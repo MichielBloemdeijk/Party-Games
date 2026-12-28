@@ -1,0 +1,122 @@
+import * as THREE from "three";
+import { colorOf } from "../../../core/client/character.ts";
+import type { Homes as Berths } from "../flight.ts";
+import { GROUND, berths, homeAt, placeOf, type HomePlace } from "../home.ts";
+import type { Fx, Home, Ship, ShipState } from "../schema.ts";
+import { groundOf } from "./garden.ts";
+import { free, fuse, group, random } from "./kit.ts";
+import { modern } from "./models.ts";
+import { pieceView, pose, type Around } from "./pieces.ts";
+import { NearShip, join } from "./ship.ts";
+import { note, tune } from "./sounds.ts";
+
+/** The tools and the picture know ships. For them a home is a ship with one room: the ground. */
+const ships = new WeakMap<Home, Ship>();
+export function asShip(h: Home, gold: Iterable<string> = []): Ship {
+  let s = ships.get(h);
+  if (!s) {
+    const ground = { part: "ground", x: 0, y: 0, color: 0, look: 0, owner: "", loan: 0 };
+    ships.set(h, (s = { rooms: new Map([[String(GROUND), ground]]), pieces: h.pieces, stickers: h.stickers, authors: h.authors, things: new Map(), gold: [...gold], hull: [0, 0], slot: 0, burn: false, at: 0, goes: 0 } as unknown as Ship));
+  }
+  return s;
+}
+export const colorOfHome = (h: Home): string => colorOf({ color: h.color, team: 0 });
+/** What still can be seen from far away. */
+const LARGE = ["hut", "cup", "rocketcup", "flagpole", "pine", "tree", "palm", "cactus", "nose", "mushroom"], MOST = 10;
+
+/** Somebody's planet from far away: the ground and a few large things. */
+class FarHome {
+  readonly obj = new THREE.Group();
+  private key = "";
+  private check = Math.random() * 0.6;
+  update(h: Home, place: HomePlace, dt: number, may: boolean): boolean {
+    if (!may || (this.check -= dt) > 0) return false;
+    this.check = 1;
+    const large = [...h.pieces.values()].filter((q) => LARGE.includes(q.what)).sort((a, b) => LARGE.indexOf(a.what) - LARGE.indexOf(b.what)).slice(0, MOST), key = `${h.rev},${h.color},${h.seed},${large.map((p) => modern(p.what)).join()}`;
+    if (key === this.key) return false;
+    this.key = key;
+    this.dispose();
+    const c = colorOfHome(h), g = group(), ground = groundOf(place, c, 4, random(1));
+    for (const p of large) { const v = pieceView(p, c); pose(v.obj, p); g.add(v.obj); }
+    fuse(ground);
+    this.obj.add(...ground.children, ...join(g));
+    return true;
+  }
+  dispose(): void { for (const o of [...this.obj.children]) free(o); }
+}
+
+export interface Frame {
+  state: ShipState; dt: number; t: number; may: boolean; builds: boolean;
+  /** The home that you walk on, or 0. */ on: number;
+  /** The middle of the picture, in space. */ x: number; y: number;
+  eye: THREE.Vector3 | null;
+  put(o: THREE.Object3D, x: number, y: number, z: number, a: number): void;
+  spray(at: THREE.Vector3, n: number, color: string, how: object): void;
+  last: Around["last"];
+}
+/** Draws everybody's planet: the one where you are with everything on it, the others from far away. */
+export class HomesView {
+  readonly near: NearShip;
+  readonly obj = new THREE.Group();
+  /** Whose planet is drawn with everything on it. */
+  shown = "";
+  private home: Home | null = null;
+  private far = new Map<string, FarHome>();
+  private place: HomePlace | null = null;
+  constructor() {
+    this.near = new NearShip((color) => {
+      const g = groundOf(this.place!, color, 13, random(this.home!.seed + 3));
+      return { obj: g, still: fuse(g), glass: [], does: [] };
+    });
+    this.obj.add(this.near.obj);
+  }
+  /** Returns false when others have to wait, because this one built something. */
+  update(f: Frame): boolean {
+    const { state } = f;
+    let id = homeAt(state, f.on)?.id ?? "", best = 48, may = f.may;
+    if (!id) for (const [k, h] of state.homes) { const p = placeOf(k, h), d = Math.hypot(p.x - f.x, p.y - f.y); if (d < best) { best = d; id = k; } }
+    const h = state.homes.get(id) ?? null;
+    if (h !== this.home) { this.near.clear(); this.home = h; }
+    this.shown = id;
+    this.near.obj.visible = !!h;
+    if (h) {
+      this.place = placeOf(id, h);
+      f.put(this.near.obj, this.place.x, this.place.y, -this.place.r * 0.55 + 1, 0);
+      this.near.obj.updateMatrixWorld(true);
+      const around: Omit<Around, "me" | "spray"> = { t: f.t, engines: false, note, home: h, last: f.last };
+      this.near.update(asShip(h, state.ships.get(id)?.gold), id, colorOfHome(h), around, f.on ? f.eye : null, f.spray, f.dt, false, f.builds);
+      if (this.near.busy) may = false;
+    }
+    for (const [k, v] of this.far) if (!state.homes.has(k)) { v.dispose(); v.obj.removeFromParent(); this.far.delete(k); }
+    for (const [k, q] of state.homes) {
+      let v = this.far.get(k);
+      if (!v) { this.far.set(k, (v = new FarHome())); this.obj.add(v.obj); }
+      const p = placeOf(k, q);
+      f.put(v.obj, p.x, p.y, -p.r * 0.55 + 1, 0);
+      // The far one stays until the near one has its ground.
+      v.obj.visible = k !== id || !this.near.ready;
+      if (v.update(q, p, f.dt, may)) may = false;
+    }
+    return may;
+  }
+  private map: Berths = new Map();
+  private asked = 0;
+  /** Where ships can land, looked up again now and then. */
+  berths(state: ShipState): Berths { if (performance.now() > this.asked) { this.asked = performance.now() + 500; this.map = berths(state); } return this.map; }
+  /** Where the fire of this planet burns, for a warm light around it. */
+  fire(): THREE.Vector3 | null {
+    const p = this.home && [...this.home.pieces.values()].find((q) => q.what === "campfire");
+    return p ? new THREE.Vector3(p.x, p.z, p.y).multiplyScalar(0.001 * (1 + 0.9 / 10)) : null;
+  }
+  /** Above somebody's planet, for its name. */
+  above(id: string): THREE.Vector3 | null { const o = this.far.get(id)?.obj; return o ? new THREE.Vector3(0, 15, 0).add(o.position) : null; }
+  event(f: Extract<Fx, { k: "home" }>, on: number): void {
+    if (f.on !== on) return;
+    const o = this.near.pieceObject(String(f.piece));
+    if (f.does === "put") { note(240, 0.1, "square", 180); if (o) this.burst?.(o.getWorldPosition(new THREE.Vector3())); }
+    else if (f.does === "stick") note(520, 0.07, "triangle", 780);
+    else if (f.does === "posted") tune([659, 880], 0.08);
+    else this.near.react(f);
+  }
+  burst: ((at: THREE.Vector3) => void) | null = null;
+}

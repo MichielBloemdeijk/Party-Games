@@ -1,0 +1,106 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, type Browser, type Page } from "playwright-core";
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+// Plays the ship on a phone-sized screen in a real browser, like tests/pages.test.ts does for every game.
+const PORT = 6100 + (process.pid % 80), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-ship-"));
+let browser: Browser | null = null, server: ChildProcess;
+for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ channel, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"] }).catch(() => null);
+if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
+const there = test.skipIf(!browser);
+
+beforeAll(async () => {
+  if (!browser) return;
+  mkdirSync("test-results", { recursive: true });
+  server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "ignore" });
+  const ready = async () => { try { return "ship" in (await (await fetch(`${url}/games`)).json()).games; } catch { return false; } };
+  while (!await ready()) await new Promise((r) => setTimeout(r, 200));
+}, 60_000);
+afterAll(async () => {
+  await browser?.close();
+  if (server) { const gone = new Promise((r) => server.once("exit", r)); server.kill(); await gone; await new Promise((r) => setTimeout(r, 500)); }
+  for (const dir of [saves, `node_modules/.vite/${PORT}`]) rmSync(dir, { recursive: true, force: true });
+});
+
+/** Everything on the screen that is wrong for a thumb: what overlaps, what sticks out and what belongs to a keyboard. */
+const faults = (page: Page) => page.evaluate(() => {
+  const all = [...document.querySelectorAll<HTMLElement>("#info button, #bar button, #acts button, #goes button, #way, #tip, .act, .stick, .plate")].map((e) => ({ name: e.textContent || e.className, round: e.matches(".act, .stick"), r: e.getBoundingClientRect(), seen: getComputedStyle(e).visibility !== "hidden" })).filter(({ r, seen }) => r.width > 0 && seen), out: string[] = [];
+  for (const { name, r } of all) if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) out.push(`${name} sticks out`);
+  all.forEach((a, i) => { for (const b of all.slice(i + 1)) {
+    const over = a.round && b.round ? Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8 : a.r.left < b.r.right - 2 && b.r.left < a.r.right - 2 && a.r.top < b.r.bottom - 2 && b.r.top < a.r.bottom - 2;
+    if (over) out.push(`${a.name} covers ${b.name}`);
+  } });
+  for (const k of document.querySelectorAll<HTMLElement>("#hud kbd")) if (k.getBoundingClientRect().width) out.push(`shows the key ${k.textContent}`);
+  if (document.getElementById("hint")!.textContent) out.push("talks about a mouse");
+  const rows = new Set([...document.querySelectorAll("#bar button")].map((b) => Math.round(b.getBoundingClientRect().top)));
+  if (rows.size > 1) out.push("the buttons are in more than one row");
+  const stick = document.querySelector<HTMLElement>(".stick:not([hidden])")?.getBoundingClientRect();
+  if (stick && stick.width && Math.abs(stick.width - stick.height) > 2) out.push("the stick is not round");
+  return out;
+});
+
+there("a phone gets buttons for thumbs from the start", async () => {
+  const device = await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), page = await device.newPage(), errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`${url}/ship`);
+  await page.locator("#menu .big").waitFor({ timeout: 60_000 });
+  const touch = () => page.evaluate(() => document.body.classList.contains("touch"));
+  expect(await touch()).toBe(true);
+  // Not with a tap: some browsers and tools send mouse events on a phone.
+  if (await page.locator("#help").isVisible()) await page.locator("#help button").last().click();
+  await page.locator("#menu .big").click();
+  await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
+  await page.waitForTimeout(1500);
+  expect(await touch()).toBe(true);
+  for (const size of [{ width: 390, height: 780 }, { width: 360, height: 640 }, { width: 780, height: 390 }]) {
+    await page.setViewportSize(size); await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/ship-thumbs-${size.width}.png` });
+    expect(await faults(page), `${size.width} by ${size.height}`).toEqual([]);
+  }
+  // Somebody comes to visit, and the thumb grabs and throws them.
+  await page.setViewportSize({ width: 390, height: 780 });
+  const other = await browser!.newContext(), guest = await other.newPage(), home = await page.evaluate(() => { const s = (window as any).ship; s.order({ k: "home" }); return s.me as string; });
+  await guest.goto(`${url}/ship?as=guest`);
+  await guest.waitForFunction(() => (window as any).ship?.state.players.get((window as any).ship.me));
+  if (await guest.locator("#menu .big").isVisible()) await guest.evaluate(() => document.querySelector<HTMLElement>("#menu .big")!.click());
+  await guest.waitForFunction(() => { const s = (window as any).ship; return s.state.players.get(s.me).alive; });
+  const who = await guest.evaluate((id) => { const s = (window as any).ship; s.order({ k: "visit", id }); return s.me as string; }, home), grab = page.locator(".act.throw");
+  await page.waitForFunction(([id, home]) => (window as any).ship.state.players.get(id)?.ship === home, [who, home]);
+  await page.waitForTimeout(1000);
+  await page.evaluate((id) => { const s = (window as any).ship, a = s.state.players.get(s.me), b = s.state.players.get(id); s.look.yaw = Math.atan2(b.y - a.y, b.x - a.x); s.look.pitch = -0.3; }, who);
+  await page.waitForFunction(() => document.querySelector(".act.throw:not([hidden])")?.textContent === "Grab");
+  expect(await faults(page), "with somebody in front of you").toEqual([]);
+  await grab.dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 7 });
+  await page.waitForFunction(() => document.querySelector(".act.throw:not([hidden])")?.textContent === "Throw");
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: "test-results/ship-glove-390.png" });
+  expect(await faults(page), "with somebody in your glove").toEqual([]);
+  await grab.dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 7 });
+  await page.waitForFunction((id) => !(window as any).ship.state.players.get(id).held, who);
+  // From the seat you see the names of all ships and planets.
+  await page.evaluate(() => {
+    const s = (window as any).ship, ship = s.state.ships.get(s.me), [id, seat] = [...ship.pieces].find(([, p]: any) => ["bathtub", "chair", "toilet"].includes(p.what)) as [string, any], me = s.state.players.get(s.me);
+    (window as any).sits = setInterval(() => { if (me.seat) { clearInterval((window as any).sits); return; } s.look.yaw = Math.atan2(seat.y / 1000 - me.y, seat.x / 1000 + ship.slot * 100 - me.x); s.order({ k: "use", id: Number(id), n: 0 }); }, 300);
+  });
+  await page.waitForFunction(() => { const s = (window as any).ship; return s.state.players.get(s.me).seat > 0; });
+  for (const size of [{ width: 390, height: 780 }, { width: 780, height: 390 }]) {
+    await page.setViewportSize(size);
+    for (let i = 0; i < 6; i++) {
+      await page.evaluate((a) => { const s = (window as any).ship; s.look.yaw = a; s.look.pitch = -0.1; }, i * 1.047);
+      await page.waitForTimeout(500);
+      expect(await faults(page), `in the seat, ${size.width} wide, looking ${i} of 6`).toEqual([]);
+    }
+    await page.screenshot({ path: `test-results/ship-seat-${size.width}.png` });
+    // The list with all places opens and closes.
+    await page.evaluate(() => { document.getElementById("way")!.click(); (window as any).ship.look.pitch = -1.2; });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: `test-results/ship-places-${size.width}.png` });
+    expect(await faults(page), `with the list of places, ${size.width} wide`).toEqual([]);
+    await page.evaluate(() => document.getElementById("way")!.click());
+  }
+  expect(errors).toEqual([]);
+  await device.close(); await other.close();
+}, 120_000);

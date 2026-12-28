@@ -1,0 +1,113 @@
+# Ship
+
+Everybody has a ship of their own. Build it, put stickers on it, walk through it with your friends, and fly somewhere together while you wait for the next game. There is no end and nobody loses.
+
+## Playing
+
+| | Keys |
+| --- | --- |
+| Walk, jump | WASD, Space |
+| Use what you look at | E |
+| The giant glove: grab, and throw what you hold | F or right mouse |
+| Stickers, build, floor plan, visit | 1, 2, 3, 4 |
+| See your ship from outside, or your planet from above | V |
+| Stand up, land, step out or in, go home | Q, L, B, O |
+| Go to your planet | N |
+| Take a stolen room back | K |
+| Turn, tilt, roll what you hold | R, T, G |
+| Larger, smaller, higher, lower, mirror | +, -, ], [, M |
+| Copy, remove, undo, snap | C, Del, Z, X |
+| Console, menu | T, Esc |
+
+**Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.
+
+**Rooms.** The floor plan is the quick start: tap a part, then a free square. From inside, a plus on the wall does the same. Tap a room and then a free square to move it: the giant glove lifts the whole room out of the ship and puts it down there. The plan steps aside for three seconds and you see it from outside; a tap skips that. Whoever is in it goes along, and looks out through the open side, past the fingers. Everybody else aboard is turned towards it, or gets an arrow, and other ships and places see it too. A small dot shows who is in a room. Every room stays connected, and there is always a way to walk to it.
+
+**Pieces.** For everything after that you build by hand: 36 shapes, from blocks and arches to noses, waving hands and chicken legs, furniture, lamps, engines and eyes, inside and outside, on the floor, walls, ceiling, hull and on each other. They stick to what they touch, at any angle and between 30 and 250 percent, in 13 colours and six materials. What loses its hold falls off. Snapping is a switch. You can keep four designs.
+
+**Stickers** go on everything, also on ships of others. Look at one to see who stuck it. One button takes away all stickers from guests.
+
+**The giant glove** shoots out on a spring and takes a loose thing or a person. Use it again to throw them. Whoever is thrown bounces off the walls, stands up on a place they can walk away from, and is safe from gloves for eight seconds. Jumping three times gets you out of one, and nobody is held longer than four seconds. You can't be grabbed while you fly or build, or with "Leave me and my ship alone" in the menu, which also keeps your own glove off people.
+
+**Flying.** Sit down on a seat, and steer yourself or pick a place. The engines and the balance of the ship decide how it flies. There are eleven small places to land on and walk around, and each has something to find. A ship parks by itself, and "Back aboard" brings you home.
+
+**The newest places.** Lost property shows the rooms that were knocked off ships, and sends a stolen one home after three stamps on a form. The museum has a statue for everybody who wrote a law, and you can put a hat on it. The moving van never stops, and you can ride along on it. The toll gate wants to be paid, and has nothing but space next to it. The car wash covers your whole ship in foam, and leaves an advert. At the campfire you roast marshmallows, and the stories are about whoever sits there.
+
+**Your planet.** Everybody also has a small round planet in their own colour, with a hut, a pond, trees and a campfire from the first second. "My planet" brings you there from anywhere, "Visit" takes you to the others, also when they are not here today, and a ship can land on it. You build on it with the same pieces and stickers as on a ship, on the ground or from above, plus trees, ponds, fences and more. It fills up with what happens in wars: a sign for every law you wrote, a statue of every planet you took, cups, and the funny prizes. Those can be moved, but they stay.
+
+**With friends on a planet** you sit around the fire and sing, splash each other out of the pond, bounce on a mushroom, raise your own flag on their pole, and leave a note or a sticker in the mailbox. Tickle the nose three times and the planet sneezes everybody into the air. "Leave me and my ship alone" keeps you on the ground.
+
+**Stealing a room.** Take a run and fly hard into somebody's ship: the closest room they can do without comes loose, with its stickers and everything in it. Fly close to it to hook it and pull it in. It keeps a sign with the name of its owner. The owner can catch it first, or bump you to snap the rope. Later they come aboard, stand in it and press "Take your room back" (K). Folding it up also gives it back, and after half an hour it goes home by itself.
+
+A ship always keeps its seat, an engine, four rooms, and every room that others hang on. Per session a ship loses one room at most, and takes two at most. A ship is safe while it has landed, while nobody is aboard, while its owner builds, and with "Leave me and my ship alone".
+
+**Bags and crates.** After every chapter of the war they open by themselves, once everybody is there or twelve seconds after the first one came. Without a war the host opens them with a button in the menu. Everybody gets two bags, and there are four crates with rare parts. Whoever found a part has it in gold, and the others can use it from the next session. Whoever is not there finds their bags and crates later.
+
+**Rare parts** only come out of crates. The phone box calls a friend, who steps out of it when they pick up (P). The photo booth and the photocopier make stickers. The cannon fires whoever stands in front of it into another ship, or else you, and the washing machine gives you the colour of somebody else for two minutes. The garden gnome only moves when nobody looks. In the bouncy castle the floor and the walls throw you back, and the rope throws everybody at once. The fridge always has a cake with the face of whoever came last in the newest chapter. The cuckoo clock shouts the name of somebody who is not there yet. The inflatable crocodile goes flat while you sit on it, and can be pumped up until it bangs. There are also a fish tank, a bottle of shaken soda, a piano and a chicken coop.
+
+## Two games with your ship
+
+The host picks them under Mode in the menu. Everybody flies the ship they built, and how it is built decides how it flies. Whoever has not built anything yet borrows a good one. Nothing that happens here changes your real ship.
+
+**Steering.** Put a thumb anywhere and pull it to where you want to go. A tap, or the big button, uses what you have. With a mouse you fly to the pointer, and a click is the button. WASD and Space work too.
+
+**Toilet Race.** Fly along the arrows to the giant toilet, in about two minutes. Rings give a boost. Boxes have soda, toilet paper for somebody's screen, a rubber duck that stops one bad thing, an air horn, a sheep, a plunger on a rope, a swap, and a flush for everybody ahead of you. What you don't use goes off by itself. There are two shortcuts per course: a narrow one between rocks, and a sewer with a lid that opens and closes. Whoever is behind flies faster and finds better things, so a silly ship can win.
+
+**Scrapyard.** Ram the others. Hard hits break off the room they hit, and the last one with more than a seat wins. A tap is a run-up. Whoever has only the seat left is a pest: touch a piece of scrap to hook it, and tap to throw it. The yard gets smaller, and in the end everything rusts, so it is over in two and a half minutes.
+
+**What your ship is good for.** It has one talent, which the game tells you at the start. A Rocket has longer boosts, a Bully hits harder, a Brick is hard to push, a Hoarder gets more out of everything, and a Darling gets hurt less.
+
+After a game everybody can tap Again: it starts when the host did, or more than half of the people. "Back to the ships" is for the host. The war can play both as a [big game](../../docs/how-it-works.md).
+
+## Where things are
+
+Paths start in this folder, unless they start with `core/`. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game).
+
+| File | What it does |
+| --- | --- |
+| `parts.ts`, `pieces.ts`, `things.ts` | What there is: the rooms with their furniture, all pieces, and the loose things you can throw |
+| `toys.ts`, `client/toys.ts` | What the castle, the fridge, the cuckoo clock and the crocodile do to people |
+| `build.ts` | Checks everything about building: rooms stay connected and reachable, pieces hold on to something, and the limits |
+| `pose.ts` | How a piece in your hand stands on a surface |
+| `deck.ts`, `move.ts` | Where you can walk in a ship, and how you move there and on a small planet. The client predicts with the same code |
+| `glove.ts` | The giant glove: what it takes, and where people end up. `Crane` in it lifts a whole room. `client/glove.ts` draws the small one, `client/crane.ts` the one for rooms, and `client/lift.ts` decides who sees that one from where |
+| `thief.ts` | Stealing rooms: what comes loose, who gets it, and how it gets home. A stolen room is only lent: the original is kept in its own file, so it can't get lost or doubled |
+| `flight.ts` | How a ship flies and lands. By itself it goes around ships that stand there already, until there is room |
+| `places.ts` | The first five small places, and the list of all of them |
+| `outposts.ts`, `outings.ts` | The six newer places: where everything stands, and what it does. `client/outings.ts` draws them |
+| `shapes.ts`, `client/shapes.ts` | More shapes to build with, mostly parts of a face |
+| `home.ts`, `garden.ts` | The planets of everybody: what stands on a new one, building, visiting, mail, and what comes in from wars. `garden.ts` has the pieces that only a planet has. `client/home.ts` and `client/garden.ts` draw them |
+| `homebot.ts` | What bots do on a planet |
+| `stickers.ts`, `art.ts` | The rules and the list of stickers. `client/art.ts` draws them. Newer ones, and the newer loose things, are in `client/more.ts` |
+| `crates.ts` | Bags and crates |
+| `perks.ts` | What a ship is good for in another game. The war uses it |
+| `derby.ts`, `derbySpec.ts`, `derbySchema.ts` | What the race and the scrapyard share: whose ship flies, steering, bumping, places and rematches. Their settings and their state |
+| `race.ts`, `course.ts`, `scrap.ts` | The rules of each, and the six courses |
+| `derbyBots.ts`, `arena.ts` | Bots for both, and which ships to compare in `npm run arena ship built-in 600 mode=race` (or `scrap`) |
+| `client/derby.ts`, `client/race.ts`, `client/scrap.ts` | How they look, steer and sound |
+| `saves.ts` | Ships, stickers and finds, in their own folder where the server keeps its files |
+| `client/ship.ts`, `client/hull.ts`, `client/kit.ts`, `client/pieces.ts` | The models of a ship and its pieces |
+| `client/models.ts` | The furniture and loose things as real models, made by `art/models/ship.py` and `rare.py` ([how](../../art/models/README.md)). `kit.ts`, `toys.ts` and `outings.ts` have the simple shapes that you see until they are here. Cups and statues on a home planet come from `art/models/prizes.py`, and are only downloaded when somebody has one |
+| `client/tools.ts` | Building and sticking with a mouse or a finger |
+
+**Bags.** Of every four bags somebody opens, two have stickers, one has a thing and one has gold paint. You never get the same twice. Whoever misses a session finds the bags later, eight at a time.
+
+**Crates.** `Loot.award(ranking)` is the only way they open, with the best first. The first crate goes to the winner, the other three to people with the fewest rare parts. The winner picks one out of three. A crate for somebody who is not there is kept, and opens when they come. An opening that stops halfway, because the server did, goes on later.
+
+## What other games can ask
+
+Another game can [say](../../docs/how-it-works.md#one-game-says-something-to-another) `{ k: "chapter", ranking, names?, laws? }` with a list of player ids, best first, and what they are called. `laws` is a list of `{ by, name, color, title }`, and whoever wrote one gets a statue in the museum. That opens bags and crates for all of them, once for every id that comes with it, as soon as one of them is here. The answer is `{ ships: { <player>: { perks, paint } } }`: what each ship is good for, and its colours. Saying the same again only gives the answer. A page can show the ship with `/ship?visit`: then everybody starts on their own ship, without the menu.
+
+It can also say `{ k: "news", names, list }`, for the planets. `names` has the name per player id, and gives everybody in it a planet, so that they can be visited before they ever came aboard. Everything in `list` is `{ n, k, who, title, text, icon? }`: `k` is `law`, `planet`, `war`, `battle` or `prize`, `who` are the players who get it, and `n` is a text that is never used twice. Every planet remembers each `n`, so saying it again changes nothing. At most 60 at a time. The answer is `{ ok: true }`.
+
+A page that shows the ship on top of itself can start on somebody's planet with `?visit=1&at=<player>`.
+
+## Limits
+
+They keep phones fast and saves small, and are under World in the console: 10 rooms, 70 pieces, 2400 kilos and 3 engines per ship, 20 stickers per room or piece and 100 per ship, of which 30 from guests, and two large ones on the outside. A planet has at most 110 pieces, next to what comes from wars.
+
+Only the ship you are in has everything in it. Others are drawn as one mesh from the outside. All stickers of a room are one mesh too. While nobody builds, `NearShip.settle` in `client/ship.ts` melts all pieces together as well.
+
+## Without friends
+
+Bots walk around and visit each other. They also come along to a planet, use what stands there, and sing by the fire. **Grand Tour** is a mode with a winner: whoever is the first to see enough rooms of others.

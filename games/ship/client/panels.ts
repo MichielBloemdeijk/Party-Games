@@ -1,0 +1,173 @@
+import { colorOf } from "../../../core/client/character.ts";
+import { el } from "../../../core/client/dom.ts";
+import { ART } from "../art.ts";
+import { whyNot, whyStay } from "../build.ts";
+import { nameOf } from "../crates.ts";
+import { GAP, GRID } from "../deck.ts";
+import { NOTE_LENGTH, HOME, homeAt } from "../home.ts";
+import { C, PARTS, PART_IDS, partOf, type PartId } from "../parts.ts";
+import type { Player, Prize } from "../schema.ts";
+import { colorOfHome } from "./home.ts";
+import { colorOfRoom } from "./hull.ts";
+import { partName, type Pictures } from "./pictures.ts";
+import { tune } from "./sounds.ts";
+import { type Desk, type Tools } from "./tools.ts";
+
+type Design = { rooms: number; pieces: number; stickers: number; squares: [number, number, string][] } | null;
+const big = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+const KIND = { seat: "Seat", engine: "Engine", extra: "Room" } as const;
+
+/** The floor plan from above, and the list of ships. */
+export class Panels {
+  designs: Design[] = [];
+  private root = document.getElementById("panel")!;
+  private key = "";
+  private part: PartId | "" = "";
+  /** The square where the next part goes, chosen with a plus on a wall. */
+  private spot: { x: number; y: number } | null = null;
+  private room = "";
+  private desk: Desk; private tools: Tools; private pics: Pictures;
+  constructor(desk: Desk, tools: Tools, pics: Pictures) { this.desk = desk; this.tools = tools; this.pics = pics; }
+  /** Opens the plan to fill one square. */
+  fill(x: number, y: number): void { this.tools.set("plan"); this.spot = { x, y }; this.part = ""; this.room = ""; }
+  leave(): void { this.letter = { text: "", art: 0 }; this.spot = null; this.part = ""; this.room = ""; }
+
+  update(): void {
+    const { state, me } = this.desk, mode = this.tools.mode, open = this.tools.paper, ship = state.ships.get(me);
+    this.root.hidden = !open;
+    if (!open || !ship) { this.key = ""; return; }
+    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", [...ship.rooms.values()].map((r) => this.riders(r.x, r.y).map((p) => p.color).join("")).join(), this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
+    if (key === this.key) return;
+    this.key = key;
+    const old = this.root.scrollTop, close = el("button", { className: "close", ariaLabel: "Close", onclick: () => this.tools.set("") }, "✕");
+    this.root.replaceChildren(close, ...(mode === "ships" ? this.ships() : mode === "mail" ? this.mail() : this.plan()));
+    this.root.scrollTop = old;
+  }
+  private ships(): Node[] {
+    const { state, me } = this.desk, self = state.players.get(me)!;
+    const planets = [...state.homes].sort(([a, x], [b, y]) => Number(b === me) - Number(a === me) || Number(state.players.has(b)) - Number(state.players.has(a)) || x.name.localeCompare(y.name)).map(([id, h]) => {
+      const there = [...state.players.values()].filter((q) => q.alive && q.on === HOME + h.slot).map((q) => q.name), mail = id === me && h.unread ? "You have mail. " : "";
+      const b = el("button", { className: self.on === HOME + h.slot ? "on" : "", onclick: () => { this.desk.order({ k: "planet", id }); this.tools.set(""); } }, el("i", { className: "round" }), el("b", {}, id === me ? "Your own planet" : h.name || "Somebody"), el("small", {}, mail + (there.length ? `There now: ${there.join(", ")}` : state.players.has(id) ? "Nobody is there" : "Not here today, but you can visit")));
+      (b.firstElementChild as HTMLElement).style.background = colorOfHome(h);
+      return b;
+    });
+    return [el("h2", {}, "Whose planet?"), el("div", { className: "ships" }, ...planets), el("h2", {}, "Whose ship?"), el("div", { className: "ships" }, ...[...state.ships].filter(([id]) => state.players.has(id)).map(([id, s]) => {
+      const p = state.players.get(id)!, there = [...state.players.values()].filter((q) => q.alive && q.ship === id && !q.on).map((q) => q.name), b = el("button", { className: self.ship === id && !self.on ? "on" : "", onclick: () => { this.desk.order({ k: "visit", id }); this.tools.set(""); } }, el("i"), el("b", {}, id === me ? "Your own ship" : p.name), el("small", {}, `${there.length ? `Aboard: ${there.join(", ")}` : "Nobody is aboard"}${[...s.rooms.values()].filter((r) => r.owner).map((r) => `. Has ${r.owner === me ? "your" : "the"} ${partName(r.part).toLowerCase()}${r.owner === me ? "" : ` of ${state.names.get(r.owner) || "somebody"}`}`).join("")}`));
+      (b.firstElementChild as HTMLElement).style.background = colorOf(p);
+      return b;
+    }))];
+  }
+  /** Who is in this square of your ship? */
+  private riders(x: number, y: number): Player[] { const { state, me } = this.desk, slot = state.ships.get(me)!.slot; return [...state.players.values()].filter((p) => p.alive && !p.on && p.ship === me && Math.round((p.x - slot * GAP) / C) === x && Math.round(p.y / C) === y); }
+  /** Called when a room goes, for whoever shows it. */
+  onLift: () => void = () => {};
+  /** The glove takes a whole room, and the plan steps aside for that. */
+  private move(r: { x: number; y: number }, x: number, y: number): void {
+    this.desk.order({ k: "move", x: r.x, y: r.y, toX: x, toY: y });
+    this.room = "";
+    this.onLift();
+  }
+
+  // ---------------------------------------------------------------- the mailbox
+
+  /** What you write, kept while somebody else posts something. */
+  private letter = { text: "", art: 0 };
+  private get box() { const { state, me } = this.desk, id = homeAt(state, state.players.get(me)!.on)?.id; return id ? { id, h: state.homes.get(id)! } : null; }
+  private mailKey(): string { const b = this.box; if (!b) { this.tools.set(""); return "none"; } return ["mail", b.id, this.letter.art, this.desk.album().album.length, ...[...b.h.notes].map((n) => `${n.by}${n.text}${n.art}`)].join(); }
+  private mail(): Node[] {
+    const b = this.box, { state, me } = this.desk;
+    if (!b) return [];
+    const mine = b.id === me, notes = [...b.h.notes], old = this.root.querySelector("input"), typing = !!old && document.activeElement === old;
+    const input = el("input", { type: "text", maxLength: NOTE_LENGTH, value: this.letter.text, placeholder: "A short note", ariaLabel: "A short note", enterKeyHint: "send" });
+    const send = () => { this.letter.text = input.value; if (!this.letter.text.trim() && !this.letter.art) { this.desk.tell("Write something, or pick a sticker."); return; } this.desk.order({ k: "note", ...this.letter }); this.letter = { text: "", art: 0 }; this.key = ""; this.tools.set(""); };
+    input.oninput = () => { this.letter.text = input.value; };
+    input.onkeydown = (e) => { if (e.key === "Enter") send(); else if (e.key === "Escape") this.tools.set(""); };
+    if (typing) queueMicrotask(() => input.focus());
+    const list = notes.map((n, i) => el("div", { className: "note" }, ...(n.art ? [this.pics.art(n.art)] : []), el("div", {}, ...(n.text ? [el("p", {}, n.text)] : []), el("small", {}, n.by === me ? "You" : state.players.get(n.by)?.name || state.names.get(n.by) || "Somebody")), ...(mine ? [el("button", { ariaLabel: "Throw this note away", onclick: () => this.desk.order({ k: "tear", n: i }) }, "✕")] : []))).reverse();
+    const strip = el("div", { className: "strip" }, ...this.desk.album().album.map((n) => { const s = el("button", { className: n === this.letter.art ? "on" : "", ariaLabel: `Sticker ${n + 1}`, onclick: () => { this.letter.text = input.value; this.letter.art = this.letter.art === n ? 0 : n; } }, this.pics.art(n)); return s; }));
+    return [el("h2", {}, mine ? "Your mailbox" : `The mailbox of ${b.h.name || "somebody"}`), el("div", { className: "notes" }, ...(list.length ? list : [el("p", {}, mine ? "Empty. Visit others and leave them something, then they might too." : "Nobody wrote anything yet. Be the first.")])),
+      el("div", { className: "write" }, input, el("button", { className: "go", onclick: send }, "Post it")), el("p", {}, "With a sticker, if you like:"), strip];
+  }
+  private plan(): Node[] {
+    const { state, me } = this.desk, ship = state.ships.get(me)!, R = this.desk.content().world.main, rooms = [...ship.rooms], grid = el("div", { className: "grid" }), chosen = ship.rooms.get(this.room);
+    for (let y = GRID; y >= -GRID; y--) for (let x = GRID; x >= -GRID; x--) {
+      const hit = rooms.find(([, r]) => r.x === x && r.y === y), near = rooms.some(([, r]) => Math.abs(r.x - x) + Math.abs(r.y - y) === 1), may = !hit && (chosen ? !whyStay(ship, chosen, x, y) : near && (!this.part || !whyNot(ship, this.part, x, y, R))), here = this.spot?.x === x && this.spot.y === y;
+      const b = el("button", { className: `${hit ? "room" : may ? "free" : "none"}${here || (hit && hit[0] === this.room) ? " on" : ""}`, disabled: !hit && !may, ariaLabel: hit ? partName(hit[1].part) : chosen ? "Move it here" : "Free place", onclick: () => {
+        if (hit) { this.room = this.room === hit[0] ? "" : hit[0]; this.spot = null; }
+        else if (chosen) this.move(chosen, x, y);
+        else if (this.part) { this.desk.order({ k: "add", part: this.part, x, y }); this.part = ""; } else { this.spot = here ? null : { x, y }; this.room = ""; }
+      } }, ...(hit ? [this.pics.part(hit[1].part as PartId)] : may ? ["+"] : []));
+      if (hit) {
+        b.style.background = colorOfRoom(hit[1]);
+        const who = this.riders(x, y);
+        if (who.length) b.append(el("span", { className: "who" }, ...who.slice(0, 6).map((p) => { const i = el("i"); i.style.background = colorOf(p); return i; })));
+      }
+      grid.append(b);
+    }
+    const shelf = el("div", { className: "shelf" }, ...PART_IDS.map((id) => {
+      const may = this.desk.may(id), finder = state.found.get(id), b = el("button", { className: this.part === id ? "on" : "", disabled: !may, title: may ? partOf(id).about : "Comes out of a crate", onclick: () => {
+        // A seat takes the place of the one you have, so it needs no square.
+        if (partOf(id).kind === "seat") { const s = rooms.find(([, r]) => partOf(r.part).kind === "seat")![1]; this.desk.order({ k: "add", part: id, x: s.x, y: s.y }); return; }
+        if (this.spot) { this.desk.order({ k: "add", part: id, ...this.spot }); this.spot = null; } else this.part = this.part === id ? "" : id;
+        this.room = "";
+      } }, this.pics.part(id, finder === me), el("b", {}, may ? PARTS[id].name : "?"), el("small", {}, may ? KIND[PARTS[id].kind] : finder ? `Found by ${state.names.get(finder) || state.players.get(finder)?.name || "somebody"}` : "In a crate"));
+      return b;
+    }));
+    const line = this.part ? `Now tap a free square for the ${PARTS[this.part].name.toLowerCase()}.` : this.spot ? "Now tap a part." : chosen ? `Tap a free square, and the giant glove puts the ${partName(chosen.part).toLowerCase()} there. With everybody in it.` : "Tap a part, then a free square. That is all.";
+    const act = (text: string, onclick: () => void) => el("button", { onclick }, text);
+    return [
+      el("h2", {}, "Floor plan"), el("p", {}, line),
+      el("div", { className: "two" },
+        el("div", {}, grid, el("p", { className: "front" }, "The front is at the top"),
+          el("div", { className: "row" }, ...(chosen ? [act(`${chosen.owner ? "Give back" : "Fold up"}: ${partName(chosen.part)}`, () => { this.desk.order({ k: "remove", x: chosen.x, y: chosen.y }); this.room = ""; })] : []), act("Undo", () => this.desk.order({ k: "back" })), act("SHAKE", () => this.desk.order({ k: "shake" }))),
+          el("div", { className: "designs" }, ...Array.from({ length: 4 }, (_, n) => { const d = this.designs[n]; return el("div", {}, el("b", {}, `Design ${n + 1}`), el("small", {}, d ? `${d.rooms} rooms, ${d.pieces} pieces` : "Empty"), act("Keep", () => this.desk.order({ k: "keep", n })), ...(d ? [act("Build", () => this.desk.order({ k: "load", n }))] : [])); }))),
+        shelf),
+    ];
+  }
+}
+
+/** Bags and crates open on every screen at the same time. */
+export class ShowView {
+  private root = document.getElementById("show")!;
+  private key = "";
+  private mine: { list: Prize[]; until: number } | null = null;
+  private desk: Desk; private pics: Pictures;
+  constructor(desk: Desk, pics: Pictures) { this.desk = desk; this.pics = pics; }
+  /** Only for you: a box on a planet, or bags that you missed. */
+  own(list: Prize[]): void { this.mine = { list, until: performance.now() + 6500 }; }
+  private card(p: Pick<Prize, "kind" | "what" | "gold">, i: number, small = false): HTMLElement {
+    const pics = p.kind === "stickers" ? p.what.split(",").map((n) => this.pics.art(Number(n))) : p.kind === "thing" ? [this.pics.thing(p.what)] : p.kind === "none" ? [] : [this.pics.part(p.what as PartId, true)];
+    const c = el("div", { className: `card ${p.kind}${small ? " small" : ""}` }, el("div", { className: "in" }, ...pics), el("b", {}, p.kind === "stickers" ? "Stickers" : p.kind === "gold" ? `Gold paint: ${nameOf(p)}` : p.kind === "none" ? "Empty. You have everything" : big(nameOf(p))), el("small", {}, p.kind === "part" ? "New part" : p.kind === "stickers" ? p.what.split(",").map((n) => ART[Number(n)]).join(", ") : p.kind === "thing" ? "For your ship" : ""));
+    c.style.animationDelay = `${0.5 + i * 0.35}s`;
+    return c;
+  }
+  /** Is it your turn to pick? */
+  get picks(): boolean { const s = this.desk.state.show; return s.step === "crate" && s.who === this.desk.me && !s.prizes.length && s.options.length > 1; }
+  update(now: number): void {
+    const { state, me } = this.desk, s = state.show, name = (id: string) => (id === me ? "You" : state.players.get(id)?.name ?? "Somebody");
+    if (this.mine && now > this.mine.until) this.mine = null;
+    const key = s.step ? `${s.step}${s.n}${s.who}${s.prizes.length}${s.options.join()}` : this.mine ? `mine${this.mine.until}` : "";
+    const bar = this.root.querySelector<HTMLElement>(".left i");
+    if (bar) bar.style.width = `${Math.min(100, s.left * 10)}%`;
+    if (key === this.key) return;
+    const fresh = !this.key;
+    this.key = key;
+    this.root.hidden = !key;
+    if (!key) return;
+    const kids: Node[] = [], prizes = [...s.prizes], left = el("div", { className: "left" }, el("i"));
+    if (!s.step) kids.push(el("h2", {}, "For you"), el("div", { className: "cards" }, ...this.mine!.list.map((p, i) => this.card(p, i))));
+    else if (s.step === "bags") {
+      const others = [...new Set(prizes.map((p) => p.id))].filter((id) => id !== me);
+      kids.push(...this.pics.loot("lootbag", "#ff8a5b", "#4cc9f0"), el("h2", {}, "Everybody opens two bags"), el("div", { className: "cards" }, ...prizes.filter((p) => p.id === me).map((p, i) => this.card(p, i))),
+        el("div", { className: "others" }, ...others.map((id) => el("p", {}, el("b", {}, name(id)), " got ", prizes.filter((p) => p.id === id).map((p) => (p.kind === "stickers" ? `${p.what.split(",").length} stickers` : p.kind === "gold" ? `gold for the ${nameOf(p).toLowerCase()}` : nameOf(p) || "nothing new")).join(" and "), "."))));
+    } else if (s.step === "crate") {
+      const mine = s.who === me, open = prizes.length > 0;
+      kids.push(...(open ? [] : this.pics.loot("lootbox", "#ff8a5b")), el("h2", {}, open ? `${name(s.who)} found the ${nameOf(prizes[0]).toLowerCase()}!` : s.n ? `Crate ${s.n} is for ${mine ? "you" : name(s.who)}` : `This crate waited for ${mine ? "you" : name(s.who)}`), el("p", {}, open ? "From the next session everybody can use it. Only the finder has it in gold." : mine ? "Pick one of these three." : `${name(s.who)} picks one of three.`),
+        el("div", { className: "cards" }, ...(open ? prizes.map((p) => this.card(p, 0)) : [...s.options].map((id, n) => { const b = el("button", { className: "card pick", disabled: !mine, onclick: () => this.desk.order({ k: "pick", n }) }, el("div", { className: "in" }, this.pics.part(id as PartId, true)), el("b", {}, partName(id)), el("small", {}, partOf(id).about)); b.style.animationDelay = `${n * 0.2}s`; return b; }))));
+      if (open) tune([392, 523, 659, 784]);
+    } else kids.push(...this.pics.loot("lootbox", "#ff8a5b"), el("h2", {}, "A crate for everybody who had none"), el("div", { className: "cards" }, ...prizes.map((p, i) => { const c = this.card(p, i * 0.5, prizes.length > 4); c.prepend(el("em", {}, name(p.id))); return c; })));
+    if (s.step) kids.push(left);
+    this.root.replaceChildren(...kids);
+    if (fresh || s.step === "crate") tune([262, 330, 392], 0.07);
+  }
+}
