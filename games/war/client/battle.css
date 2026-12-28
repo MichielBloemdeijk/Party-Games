@@ -54,3 +54,42 @@ body.fight #top.collapse { clip-path: none; border-radius: 0 0 14px 14px; }
   body.fight #sides button { grid-template-columns: 20px 1fr auto 39px; }
 }
 body.fight #sides b { min-width: 2.4em; }
+
+/* Gold labels are destinations. The dark keycaps name the actual keys. */
+.order-key { display: inline-grid; place-items: center; min-width: 20px; padding: 2px 5px 3px; border-radius: 5px; background: #101636; color: #fff3cb; border: 1px solid #b5c5fc99; box-shadow: inset 0 -2px #050619; font: 800 12px/1.1 system-ui,sans-serif; text-transform: none; letter-spacing: 0; white-space: nowrap; pointer-events: none; }
+#victory footer .order-key { margin-left: 6px; }
+body.touch #hud .order-key, body.touch .mark .order-key, body.touch #hud .first-keys { display: none; }
+body.fight #card button:has(.order-key), body.fight #top .find { gap: 6px; }
+body.fight #card .ships.pick button, body.fight #pilot button, body.fight #bar .tool { position: relative; }
+.ships.pick .order-key { position: absolute; top: 4px; left: 4px; }
+#pilot .order-key { position: absolute; right: 0; bottom: 1px; }
+#bar .tool:not(.key-list) .order-key { position: absolute; right: -3px; bottom: -5px; font-size: 10px; min-width: 15px; padding: 1px 3px; }
+#bar .key-list { display: flex; width: auto; padding: 0 10px; gap: 6px; font-weight: 800; color: #ffe295; }
+#bar .crown-pace { font: 750 14px/1.2 system-ui,sans-serif; color: #ffe79c; white-space: nowrap; }
+body.fight #card .fleet-nav { margin-top: 8px; }
+#card .fleet-nav button, #card .first-keys, .mark.arrival, .mark.escape { display: flex; align-items: center; justify-content: center; gap: 5px; }
+#card .first-keys { color: #ffe195; font-weight: 750; }
+.mark .order-key { font-size: 11px; min-width: 16px; padding: 2px 3px; }
+.dispatch { position: absolute; top: calc(var(--bar) + 22px); left: 50%; translate: -50% 0; background: #091431ed; border: 1px solid #78f3cd; color: #9fffe0; font: 800 14px/1.3 system-ui,sans-serif; padding: 5px 14px; border-radius: 9px; pointer-events: none; white-space: nowrap; }
+body:not(.fight) .dispatch, body.helm .dispatch { display: none; }
+#battle-keys { color: #fff; background: linear-gradient(140deg,#253465,#101431 64%); border: 2px solid #667ac1; border-radius: 18px; width: min(880px, 96vw); max-height: 94dvh; padding: 18px; margin: auto; font: 600 14px/1.3 system-ui,sans-serif; }
+#battle-keys::backdrop { background: #070622ab; }
+#battle-keys header, #battle-keys p { display: flex; align-items: center; gap: 10px; }
+#battle-keys header { justify-content: space-between; color: #ced7ff; }
+#battle-keys h2, #battle-keys h3 { margin: 0; font: 800 23px/1.15 var(--title); text-transform: uppercase; }
+#battle-keys h3 { color: #ffe195; font-size: 18px; margin: 18px 0 8px; }
+#battle-keys > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(240px,1fr)); gap: 14px; }
+#battle-keys p { margin: 0; border-top: 1px solid #b0bcff22; padding: 6px 0; }
+#battle-keys .order-key { min-width: 60px; }
+#battle-keys button { position: sticky; bottom: 0; display: flex; align-items: center; justify-content: center; width: 100%; gap: 9px; margin-top: 16px; padding: 10px; border: 0; border-radius: 8px; font: 800 16px/1 var(--title); background: #ffce68; color: #201733; }
+@media (max-width: 1110px), (max-height: 520px) {
+  #bar .crown-pace { display: none; }
+  .ships.pick .order-key { top: 1px; left: 1px; font-size: 10px; min-width: 14px; padding: 2px; }
+  #bar .key-list { padding: 0 5px; }
+}
+@media (max-width: 720px) and (min-height: 521px) {
+  .dispatch { top: auto; bottom: calc(var(--fleet-space, 290px) + 4px); }
+}
+@media (max-width: 700px) and (max-height: 520px) {
+  #bar .key-list { display: none; }
+}

@@ -220,6 +220,11 @@ export function sites(w: World, owner: number, what: Buildable, power: Power): M
   return out;
 }
 
+/** Joining replaces the two separate bills. Apply the same campaign discount as the treasury. */
+export function fleetUpkeep(w: World, owner: number, strength: number): number {
+  return strength ? shipDef(w.content, strength).upkeep * (1 - (w.extra?.perks(owner).upkeepDiscount ?? 0)) : 0;
+}
+
 export interface Budget { income: number; upkeep: number; net: number }
 export function systemYield(w: World, i: number): number {
   const b = w.board, r = w.content.world.main, kind = b.land[i];
@@ -235,11 +240,11 @@ export function systemYield(w: World, i: number): number {
 export function budget(w: World, owner: number, power: Set<number>): Budget {
   const b = w.board, r = w.content.world.main;
   let income = 0, upkeep = 0;
-  const pay = 1 - (w.extra?.perks(owner).upkeepDiscount ?? 0);
   for (let i = 0; i < SIZE; i++) {
     if (b.owner[i] !== owner) continue;
     if (power.has(i)) income += systemYield(w, i);
-    if (b.ship[i]) upkeep += shipDef(w.content, b.ship[i]).upkeep * pay;
+    if (b.ship[i]) upkeep += fleetUpkeep(w, owner, b.ship[i]);
+    if (b.build[i] & BUILD.MINE) upkeep += r.mineUpkeep;
     if (b.build[i] & BUILD.SHIELD) upkeep += r.shieldUpkeep;
     if (b.build[i] & BUILD.FORT) upkeep += r.fortUpkeep;
     if (b.build[i] & BUILD.GATE) upkeep += r.gateUpkeep;
