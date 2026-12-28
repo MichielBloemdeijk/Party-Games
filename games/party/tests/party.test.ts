@@ -128,6 +128,20 @@ describe("a party", () => {
     sim.addPlayer("dan", "dan"); sim.enter("dan"); sim.tick(0);
     expect(seen().guests.dan.points).toBe(6);
   });
+  it("keeps every colour in use exactly once when replacing a bot in a full party", () => {
+    const { sim, to, seen } = party({ people: ["ann", "bob", "cat", "dan"], bots: 8 });
+    sim.startMatch(); to("points");
+    const taken = Object.values(seen().guests).find((g) => g.bot)!.color;
+    sim.addPlayer("late", "late"); sim.setProfile("late", { color: taken }); sim.enter("late"); sim.tick(0);
+    const guests = Object.entries(seen().guests);
+    expect(guests.map(([, g]) => g.color).sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i));
+    for (const [id, g] of guests) expect(sim.state.players.get(id)?.color).toBe(g.color);
+  });
+  it("does not award wins when everybody scored nothing", () => {
+    const { sim, to, seen } = party({ came: () => ({ place: 1, none: true }) });
+    sim.startMatch(); to("points");
+    for (const g of Object.values(seen().guests)) expect(g).toMatchObject({ gain: 0, won: 0, place: 0 });
+  });
   it("lets luck decide when no other game is running", () => {
     const sim = new PartySim({ rng: rngFrom(3) }), results: MatchResult[] = []; sim.onResult = (r) => results.push(r);
     sim.setBots(4); sim.startMatch();
@@ -159,6 +173,17 @@ describe("coming back", () => {
     expect(duelOf(goals.p0, "p0", order)).toMatchObject({ won: false, foe: "p7" });
     expect(seen().guests.p7.gain).toBe(20);
     expect(seen().order[0]).toBe("p7");
+  });
+  it("applies the comeback on top of the final and splits ties first", () => {
+    const people = many(8), wins = [...people];
+    const { sim, to, seen } = party({ people, wins, came: (i) => ({ place: i === 1 ? 1 : i + 1 }) });
+    sim.content.modes.evening.rounds = 2;
+    sim.startMatch(); to("points"); to("vote");
+    wins.unshift(wins.pop()!);
+    expect(seen().times).toBe(2);
+    to("points");
+    expect(seen().guests.p7.gain).toBe(36);
+    expect(seen().guests.p0.gain).toBe(18);
   });
   it("lets somebody who is behind come back now and then, while the best still wins most parties", () => {
     // Two who are good, four in the middle and two beginners. How well somebody does in a round is that and luck.
