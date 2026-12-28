@@ -8,6 +8,8 @@ export const software: boolean = (() => {
   noGraphics = !gl;
   const name = gl ? String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER)) : "";
   gl?.getExtension("WEBGL_lose_context")?.loseContext();
+  // A page that has to show everything, however slow it is: `<html data-graphics="full">`.
+  if (gl && document.documentElement.dataset.graphics === "full") return false;
   return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
 })();
 

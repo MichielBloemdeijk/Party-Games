@@ -5,6 +5,7 @@ import { software } from "../../../core/client/device.ts";
 import { Effects, Ribbon } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
 import { Marks } from "../../../core/client/marks.ts";
+import type { Free } from "../../../core/client/game-hud.ts";
 import type { Mood } from "../../../core/client/film.ts";
 import { feet, thin } from "../../../core/client/nature.ts";
 import { LOOKS } from "../../../core/client/light.ts";
@@ -12,7 +13,6 @@ import { Studio, type StudioOptions } from "../../../core/client/studio.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
 import type { Content, MiniId } from "../spec.ts";
 import { Finale } from "./finale.ts";
-import { Party } from "./party.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { MODELS } from "./models.ts";
 import { release } from "./release.ts";
@@ -21,6 +21,8 @@ import type { Actor, Place, Stage } from "./stage.ts";
 import { sound } from "./sounds.ts";
 import { STAGES } from "./stages/index.ts";
 
+/** Seconds that somebody flies through the air before they are only a twinkle. */
+const GONE = 1.45;
 /** The light of minigames whose stage has no `mood` of its own, and what you see past the edge of the floor. */
 const LIGHT: Partial<Record<MiniId, [Mood, StudioOptions?]>> = {
   bitterbal: ["indoor"], magnets: ["indoor", { look: { key: "#fff6ea", sky: "#c2cdf6", ground: "#5a5a78", edge: "#9fc3ff", edgePower: 1 } }],
@@ -40,8 +42,12 @@ export class View {
   readonly fx = new Effects(this.scene);
   readonly marks = new Marks(this.scene);
   readonly finale = new Finale();
-  readonly party = new Party(this.scene);
   stage: Stage | null = null;
+  /** The part of the picture that no card covers, see core/client/game-hud.ts. */
+  free: Free | null = null;
+  /** 1 while the camera looks at you before the start, and 0 when it is back at the game. */
+  private intro = 0;
+  private shift = { x: 0, y: 0, size: 1 };
   private stageKey = "";
   private root = new THREE.Group();
   private actors = new Map<string, Actor>();
@@ -79,7 +85,9 @@ export class View {
   /** Builds the stage of another minigame, and once more when the models are here. */
   private setStage(state: PartyState, content: Content): void {
     const mode = content.modes[state.mode] ?? Object.values(content.modes)[0], key = [mode.game, state.mode, mode.floorColor, mode.edgeColor, mode.skyColor, MODELS.ready].join();
-    if (key === this.stageKey && !(this.stage!.fixed && Math.abs(this.stage!.madeFor - state.r) > 0.01)) return;
+    if (key === this.stageKey) {
+      const s = this.stage!, other = s.fixed && Math.abs(s.madeFor - state.r) > 0.01; if (!other || (s.closes && state.r < s.madeFor && (state.phase === "playing" || state.phase === "results"))) return;
+    }
     this.stageKey = key;
     this.stage?.dispose();
     release(this.root);
@@ -140,7 +148,7 @@ export class View {
 
   /** Dust below running feet, and a ribbon behind whoever goes really fast. */
   private trail(a: Actor, at: Place, dt: number): void {
-    const own = a.own, fast = a.speed > 8.5 && at.z < 4 && !own.smoky;
+    const own = a.own, fast = a.speed > 8.5 && at.z < 4 && !own.smoky && this.state.phase !== "results";
     // Only when they start, turn or stop, and now and then on a fast run.
     const was = own.was ?? 0, vx = Math.cos(a.aim), vz = Math.sin(a.aim), turned = own.vx === undefined ? 0 : 1 - (vx * own.vx + vz * own.vz); own.rest = (own.rest ?? 0) - dt;
     if (dt > 0 && at.z < 0.6) {
@@ -148,22 +156,18 @@ export class View {
       if (own.rest < 0 && (go || stop || bend || (a.speed > 8 && own.step > 1.6))) { own.rest = 0.16; own.step = 0; this.fx.dust(at.x - vx * (stop ? -0.3 : 0.25), at.y - vz * (stop ? -0.3 : 0.25), go || stop || bend ? 4 : 2, { color: this.dust, a: a.aim + (stop ? 0 : Math.PI), cone: 1.3, y: at.z, size: 0.26, speed: 2.6 }); if (bend || go) { own.vx = vx; own.vz = vz; } }
       own.was = a.speed; const k = Math.min(1, dt * 6); own.vx = (own.vx ?? vx) + (vx - (own.vx ?? vx)) * k; own.vz = (own.vz ?? vz) + (vz - (own.vz ?? vz)) * k;
     }
-    if (fast && !own.ribbon) { own.ribbon = new Ribbon(colorOf(this.state.players.get(a.id)), 0.55, 16, 1.1); this.root.add(own.ribbon.obj); own.ribbon.obj.userData.free = () => own.ribbon.dispose(); }
-    if (own.ribbon) { own.hot = fast ? 1 : Math.max(0, own.hot - dt * 5); own.ribbon.strength = own.hot; if (own.hot) own.ribbon.add(at.x, at.z + 0.55 * this.content.world.main.size, at.y); else own.ribbon.cut(); }
+    if (fast && !own.ribbon) { own.ribbon = new Ribbon(colorOf(this.state.players.get(a.id)), 0.5, 15, 1.05); this.root.add(own.ribbon.obj); own.ribbon.obj.userData.free = () => own.ribbon.dispose(); }
+    if (own.ribbon) { own.hot = fast ? 1 : Math.max(0, own.hot - dt * 7); own.ribbon.strength = own.hot; if (own.hot) own.ribbon.add(at.x, at.z + 0.42 * this.content.world.main.size, at.y); else own.ribbon.cut(); }
   }
   /** Colour of what people kick up. */
   private dust = "#e6dcc8";
   private phase = "";
-  /** The party after a round. A stage with a camera of its own has no floor for it, so there the winner gets paper where they are. */
+  /** After a round the winner gets paper where they are, until core/client/game-end.ts puts them on a stand. */
   private cheer(state: PartyState, dt: number): void {
     if (state.phase !== this.phase) {
-      this.phase = state.phase; this.bang = 0.5; this.party.stop(); for (const a of this.actors.values()) a.hero.simple(state.phase !== "results" && (this.mobile || this.quality > 2));
-      const own = this.stage!.camera({ x: 0, y: 0, z: 0, aim: 0 }, state.players.get(this.me), false);
-      if (state.phase === "results" && !(own && "from" in own)) this.party.start(state, this.actors, [...state.things.values()].filter((t) => t.kind !== "rocket"));
+      this.phase = state.phase; this.bang = 0.3; for (const a of this.actors.values()) a.hero.simple(state.phase !== "results" && (this.mobile || this.quality > 2));
     }
     if (state.phase !== "results") return;
-    const first = [...state.players].find(([, p]) => p.place === 1), color = first ? colorOf(first[1]) : "#ffd34d";
-    if (this.party.at) { this.party.update(dt, this.fx, color, (id) => colorOf(state.players.get(id))); return; }
     if ((this.bang -= dt) > 0) return;
     this.bang = 1.1;
     for (const [id, p] of state.players) { const a = this.actors.get(id); if (p.place === 1 && p.alive && a) for (const s of [-1, 1]) this.fx.confetti(a.x + s * 1.1, a.z + 0.4, a.y, 26, { up: 9, speed: 2.5 }); }
@@ -181,9 +185,6 @@ export class View {
         this.things.set(id, v);
       }
       if (!v.o) continue;
-      // Nothing stands in front of the party.
-      const party = this.party.at, hide = !!party && this.party.near > 0.35 && Math.hypot(t.x - party.x, t.y - party.y - 1.2) < 5.2;
-      if (hide !== !v.o.visible && (hide || v.hidden)) { v.o.visible = !hide; if (hide) this.fx.smoke(t.x, 0.7, t.y, 4, this.dust, { speed: 1.5, up: 1.5, size: 0.45, life: 0.4, alpha: 0.6 }); } v.hidden = hide; if (hide) continue;
       const o = v.o.position, k = Math.hypot(t.x - o.x, t.y - o.z) > 4 ? 1 : 1 - Math.exp(-22 * dt);
       o.x += (t.x - o.x) * k; o.z += (t.y - o.z) * k; o.y += (t.z - o.y) * k;
       stage.moveThing(t, v.o, dt);
@@ -203,18 +204,20 @@ export class View {
         a.hero.simple(this.mobile || this.quality > 2); this.root.add(a.hero.obj);
         this.actors.set(id, a);
       }
-      const at = pos(id, p), hero = a.hero;
-      if (p.alive && !a.alive) { a.x = at.x; a.y = at.y; a.gone = null; hero.act("back"); }
-      a.alive = p.alive;
+      const at = this.apart(a, pos(id, p), dt, size), hero = a.hero;
+      if (!p.alive || (a.own.late = (a.own.late ?? 0) - dt) < 0) a.own.late = 0;
+      if (p.alive && !a.alive && !a.own.late) { a.x = at.x; a.y = at.y; a.gone = null; hero.act("back"); }
+      if (!a.own.late) a.alive = p.alive;
       const speed = Math.hypot(at.x - a.x, at.y - a.y) / Math.max(dt, 1e-3);
       a.speed += (Math.min(20, speed) - a.speed) * Math.min(1, dt * 14);
       a.x = at.x; a.y = at.y; a.z = at.z;
       const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.aim += turn * Math.min(1, dt * 16);
       a.flash = Math.max(0, a.flash - dt * 5);
-      const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: Math.max(a.flash, p.shield > 0 ? 0.14 + 0.14 * Math.sin(performance.now() / 60) : 0), body: "stand" };
-      if (this.party.at && this.party.pose(a, p, pose, size)) { a.gone = null; stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.cut(); } hero.obj.scale.setScalar(1); hero.pose(pose); feet.add(a.x, a.z, a.y, 0.75 * size); continue; }
+      const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: a.flash, edge: p.shield > 0 ? 0.5 + 0.5 * Math.sin(performance.now() / 55) : 0, body: "stand" };
       hero.obj.visible = (p.inGame && p.alive) || !!a.gone;
+      // Not through the blanket in bed. On a small screen only for yourself and for whoever has something that matters.
+      hero.seen(p.alive && !a.gone && at.z > -0.2 && stage.outlines && content.modes[state.mode]?.game !== "blanket" && !software && (id === this.me || p.tag > 0 || !(this.mobile || this.quality > 1)));
       if (!p.alive || !p.inGame) { stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.strength = 0; a.own.ribbon.cut(); } }
       if (a.gone) this.leave(a, a.gone, pose, dt);
       else if (p.alive) {
@@ -222,10 +225,15 @@ export class View {
         if (state.phase === "results") pose.body = p.place === 1 ? "cheer" : "stand";
         if (p.shield > 0) this.marks.ring(at.x, at.y, 0.95 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.07, alpha: Math.min(0.9, p.shield * 2) });
         if (p.stun > 0) pose.spin = Math.sin(performance.now() / 45) * 0.25;
+        // Hello, this is you.
+        if (id === this.me && this.intro > 0.5 && state.phase === "countdown") { pose.aim = Math.PI / 2 - this.side + Math.sin(performance.now() / 700) * 0.25; pose.arms = "up"; }
         stage.player(a, p, pose, dt);
+        // What they carry is a part of them, so nobody shows through their own bag.
+        if (a.own.bags !== hero.gear.children.length) { a.own.bags = hero.gear.children.length; hero.gear.traverse((o) => { o.renderOrder = Math.max(2, o.renderOrder); }); }
         hero.pose(pose);
         if (state.phase !== "lobby") this.trail(a, at, dt);
         if (id === this.me && state.phase !== "lobby") this.marks.ring(at.x, at.y, 0.7 * size, "#ffffff", { y: Math.max(0, at.z), width: 0.12 });
+        else if (state.phase === "playing" && stage.outlines && at.z < 0.6) this.marks.ring(at.x, at.y, 0.6 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.055, alpha: 0.6 });
         feet.add(at.x, at.z, at.y, 0.75 * size);
         if (blobs < 64 && at.z < 3) this.blobs.setMatrixAt(blobs++, this.m.makeScale(size, 1, size).setPosition(at.x, 0.02, at.y));
       }
@@ -234,25 +242,39 @@ export class View {
     this.blobs.instanceMatrix.needsUpdate = true;
   }
 
+  /** People who stand on each other are a heap that nobody can read, so in the picture they make a little room. You stay where you are. */
+  private apart(a: Actor, at: Place, dt: number, size: number): Place {
+    const own = a.own, most = 1.2 * size; let x = 0, y = 0;
+    if (a.id !== this.me && a.alive && this.stage!.outlines && this.state.phase === "playing") for (const b of this.actors.values()) {
+      if (b === a || !b.alive || Math.abs(b.z - at.z) > 1) continue;
+      const dx = at.x - (b.own.realX ?? b.x), dy = at.y - (b.own.realY ?? b.y), d = Math.hypot(dx, dy); if (d >= most || d < 0.05) continue;
+      const k = ((most - d) / d) * (b.id === this.me ? 0.7 : 0.4); x += dx * k; y += dy * k;
+    }
+    const l = Math.hypot(x, y), k = 1 - Math.exp(-9 * dt), s = l > 0.32 * size ? (0.32 * size) / l : 1;
+    own.realX = at.x; own.realY = at.y; own.offX = (own.offX ?? 0) + (x * s - (own.offX ?? 0)) * k; own.offY = (own.offY ?? 0) + (y * s - (own.offY ?? 0)) * k;
+    if (Math.abs(own.offX) + Math.abs(own.offY) < 0.002) return at;
+    const to: Place = (own.at ??= {}); to.x = at.x + own.offX; to.y = at.y + own.offY; to.z = at.z; to.aim = at.aim; return to;
+  }
   /** How somebody who is out leaves the picture. */
   private leave(a: Actor, g: NonNullable<Actor["gone"]>, pose: HeroPose, dt: number): void {
-    const o = a.hero.obj, was = g.t;
+    const o = a.hero.obj, was = g.t, F = this.fx;
     g.t += dt;
     pose.body = "fall"; pose.aim = g.a; pose.spin = g.t * 9; pose.lean = g.t * 5;
     if (g.how === "up") {
-      o.position.x += Math.cos(g.a) * 5 * dt; o.position.z += Math.sin(g.a) * 5 * dt; o.position.y += (4 + g.t * 15) * dt;
-      this.fx.burst(o.position.x, o.position.y, o.position.z, 2, "#ffb03b", { speed: 1.5, up: -2, size: 0.3, life: 0.5 });
-      if (was < 0.75 && g.t >= 0.75) this.firework(o.position, colorOf(this.state.players.get(a.id)));
+      // Black and spinning in a high arc over the edge, with a trail of smoke, and far away a little twinkle.
+      const w = (a.own.way ??= this.camera.aspect > 1 ? { x: Math.sign(o.position.x + Math.cos(g.a) * 2 || 1), z: -0.3 } : { x: o.position.x * 0.04, z: -1 }), l = Math.hypot(w.x, w.z) || 1;
+      o.position.x += (w.x / l) * 8 * dt; o.position.z += (w.z / l) * 8 * dt; o.position.y = 0.1 + 11 * g.t - 9.5 * g.t * g.t; pose.soot = 1; pose.aim = Math.atan2(w.z, w.x); pose.spin = 0; pose.lean = -g.t * 8; pose.tint = "#ff7a2a"; pose.flash = Math.max(0, 0.7 - g.t * 2.5);
+      if ((a.own.trail = (a.own.trail ?? 0) - dt) < 0) { a.own.trail = 0.022; F.smoke(o.position.x, o.position.y + 0.6, o.position.z, 1, g.t < 0.2 ? "#ff9a3b" : "#6d6275", { speed: 0.3, up: 0.3, size: 0.75 - g.t * 0.2, life: 0.9, alpha: 0.85, glow: g.t < 0.2 ? 1.6 : 1 }); }
+      if (was < GONE && g.t >= GONE) this.twinkle(o.position, colorOf(this.state.players.get(a.id)));
     } else if (g.how === "down") { o.position.x += Math.cos(g.a) * 4 * dt; o.position.z += Math.sin(g.a) * 4 * dt; o.position.y -= g.t * 28 * dt; }
     else if (g.how === "away") { o.position.x += Math.cos(g.a) * 24 * dt; o.position.z += Math.sin(g.a) * 24 * dt; o.position.y += (2 - g.t) * 3 * dt; }
     else { o.scale.setScalar(Math.max(0.01, 1 - g.t * 3)); }
     a.hero.pose(pose);
-    if (g.t > (g.how === "poof" ? 0.32 : g.how === "up" ? 0.78 : 1.2)) { a.gone = null; o.scale.setScalar(1); o.visible = false; }
+    if (g.t > (g.how === "poof" ? 0.32 : g.how === "up" ? GONE : 1.2)) { a.gone = null; a.own.way = null; o.scale.setScalar(1); o.visible = false; }
   }
-  private firework(p: THREE.Vector3, color: string): void {
-    for (const c of [color, "#ffffff", color]) this.fx.burst(p.x, p.y, p.z, 24, c, { speed: 9, up: 5, size: 0.24, life: 1, gravity: 9, kind: "stars" });
-    this.fx.flash(p.x, p.z, 3, color, 0.4, p.y);
-    play("boom", 0.55, 1);
+  private twinkle(p: THREE.Vector3, color: string): void {
+    this.fx.star(p.x, p.y, p.z, 1.5, "#ffffff", 0.16); this.fx.glow(p.x, p.y, p.z, 2.4, color, 0.5, 1.8); this.fx.burst(p.x, p.y, p.z, 10, color, { speed: 5, up: 3, size: 0.24, life: 0.8, gravity: 5, kind: "stars" });
+    sound("ding", 0.5, 1.6);
   }
 
   /** How far the camera must be to see all of an arena of size R, and how much closer to you than its middle it then looks. `a` is how slanted it looks, `top` and `low` how much of the picture it may fill. */
@@ -266,6 +288,34 @@ export class View {
     return { d: most, z: t + (spare > 0 ? (spare * 0.5 * half * most) / cos : 0) * -1 };
   }
 
+  /** A card covers a part of the picture before the start, so there you are in what is left of it: close by and waving. Then the camera pulls back in one move. */
+  private compose(state: PartyState, at: Place, dt: number): void {
+    const c = this.camera, free = this.free, before = state.phase === "countdown" && !!free && !!state.players.get(this.me)?.inGame, s = this.shift;
+    if (before && !this.intro) this.side = this.open(state, at);
+    this.intro = before ? 1 : Math.max(0, this.intro - dt / 0.8);
+    if (!this.intro) { if (c.view?.enabled) c.clearViewOffset(); return; }
+    if (before) { s.x = free.x + free.w / 2 - 0.5; s.y = free.y + free.h / 2 - 0.5; s.size = Math.min(1, free.h / 0.62); }
+    const k = this.intro * this.intro * (3 - 2 * this.intro), size = 1 + (s.size - 1) * k, tall = 2.5 * this.content.world.main.size, d = tall / 2 / Math.tan((c.fov / 2) * (Math.PI / 180)) / 0.62, a = this.side + Math.sin(performance.now() / 2000) * 0.1;
+    const p = c.position, from = this.from.copy(c.quaternion), [px, py, pz] = [p.x, p.y, p.z];
+    p.copy(this.eye.set(at.x + Math.sin(a) * d, at.z + 1.7, at.y + Math.cos(a) * d)); c.lookAt(this.to.set(at.x, at.z + tall * 0.44, at.y));
+    p.set(px + (this.eye.x - px) * k, py + (this.eye.y - py) * k, pz + (this.eye.z - pz) * k); c.quaternion.slerp(from, 1 - k);
+    // Smaller around the middle of that part: a larger window on the same picture.
+    const W = innerWidth, H = innerHeight, w = W / size, h = H / size; c.setViewOffset(W, H, W / 2 - w * (0.5 + s.x * k), H / 2 - h * (0.5 + s.y * k), w, h);
+  }
+  private side = 0; private from = new THREE.Quaternion();
+  /** From which side nothing stands between the camera and you: straight ahead when that is possible. */
+  private open(state: PartyState, at: Place): number {
+    let best = 0, most = -9;
+    for (let i = 0; i < 11; i++) {
+      const a = Math.ceil(i / 2) * (i % 2 ? 0.28 : -0.28), sx = Math.sin(a), sy = Math.cos(a); let free = 3;
+      const see = (x: number, y: number, wide: number) => { const dx = x - at.x, dy = y - at.y, on = dx * sx + dy * sy; if (on > 0.5 && on < 7) free = Math.min(free, Math.abs(dx * sy - dy * sx) - wide * (1 - on / 22)); };
+      for (const t of state.things.values()) see(t.x, t.y, 1.5);
+      for (const [id, p] of state.players) if (id !== this.me && p.inGame) see(p.x, p.y, 1.2);
+      const score = Math.min(1, free) - Math.abs(a) * 0.45; if (score > most) { most = score; best = a; }
+    }
+    return best;
+  }
+
   private moveCamera(state: PartyState, content: Content, pos: (id: string, p: Player) => Place, dt: number, overview: boolean): void {
     const V = content.view.main, self = state.players.get(this.me), aspect = this.camera.aspect, up = aspect < 1;
     const at = self ? pos(this.me, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null, fov = free ? 46 : 40;
@@ -276,7 +326,8 @@ export class View {
     else if (own && "x" in own) { x = own.x; y = own.y; h = own.height * 1.05; if (own.tilt) a = Math.atan(own.tilt); sharp = 9; }
     else {
       // The whole arena when it fits, and otherwise follow yourself up to its edge. In the lobby it stays clear of the menu.
-      const middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(R, a, aspect * middle * 0.98, overview ? 0.9 : up ? 0.6 : 0.88, overview ? 0.9 : up ? 0.5 : 0.93), most = overview ? all.d : Math.max(V.height, V.height / Math.min(1, aspect * 1.45));
+      // An arena that gets smaller during a round keeps some room around it, so that what falls off stays in the picture.
+      const room = this.stage!.closes ? R + Math.max(0, this.stage!.madeFor - R) * 0.4 : R, middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(room, a, aspect * middle * 0.98, overview ? 0.9 : up ? 0.6 : 0.8, overview ? 0.9 : up ? 0.5 : 0.93), most = overview ? all.d : Math.max(V.height, V.height / Math.min(1, aspect * 1.45));
       h = Math.min(all.d, most); y = all.z * (h / all.d);
       if (!overview && self) {
         const over = 1 - h / all.d;
@@ -310,11 +361,7 @@ export class View {
       // Falling is fast, so only the sideways part is smooth.
       this.camera.position.set(ax + sx, ay + sy, az); this.camera.lookAt(bx + sx, by + sy, bz);
     }
-    const party = this.party.near;
-    if (party) {
-      const s = this.party.shot(aspect, half), p = this.camera.position, [px, py, pz] = [p.x, p.y, p.z], e = this.eye.set(f.x, 0, f.z).lerp(this.to.set(...s.to), party);
-      p.set(px + (s.from[0] - px) * party, py + (s.from[1] - py) * party, pz + (s.from[2] - pz) * party); this.camera.lookAt(e);
-    }
+    this.compose(state, at, dt);
     this.feel.aim(this.camera, f.y);
     this.studio.film.depth = free ? 12 : sharp * (1 - close * 0.5);
     this.studio.look(f.x, free ? free.to[1] : 0, f.z, free ? 18 : Math.min(20, Math.max(12, R + 5)));
@@ -329,7 +376,8 @@ export class View {
     if (f.k === "do" && f.what === "hurry") { sound("tick", 0.9, 1 + (5 - f.n) * 0.1); return; }
     const near = this.near(f.x, f.y), mine = "id" in f && f.id === this.me, F = this.fx, a = "id" in f ? this.actors.get(f.id) : undefined;
     if (f.k === "out" && a) {
-      a.gone = { how: f.how, t: 0, a: f.a };
+      // The news is here before the state that says so, and until then they are not back yet.
+      a.gone = { how: f.how, t: 0, a: f.a }; a.own.late = 0.4; a.own.way = null;
       a.alive = false;
       a.hero.obj.position.set(f.x, 0.1, f.y);
       a.hero.obj.scale.setScalar(1);

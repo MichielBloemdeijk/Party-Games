@@ -18,6 +18,27 @@ it("mirrors a command from the network without losing the rest", () => {
 
 it("every minigame can be a round of the war", () => { expect(Object.keys(info.rounds).sort()).toEqual([...modes].sort()); });
 
+it("the best with just as many lives play on with one life each, and the others keep their order", () => {
+  const c = defaultContent(), said: string[] = [];
+  Object.assign(c.modes.midnight, { countdown: 0, timeLimit: 5 });
+  const sim = game.create({ content: c, rng: () => 0.5, emit: (f: { k: string; what?: string }) => { if (f.k === "do") said.push(f.what!); }, tell: () => {} } as never) as unknown as import("../sim.ts").PartySim;
+  sim.setBots(0); sim.setMode("midnight"); sim.toLobby();
+  for (const id of ["a", "b", "c", "d"]) sim.addPlayer(id, id);
+  sim.startMatch(); sim.tick(1 / 60);
+  const p = (id: string) => sim.state.players.get(id)!;
+  p("a").lives = p("b").lives = 3; p("c").lives = 2; p("d").lives = 1;
+  sim.state.things.clear(); sim.state.timer = 5;
+  sim.tick(1 / 60);
+  expect([sim.state.phase, p("a").lives, p("b").lives, p("c").lives, p("d").lives]).toEqual(["playing", 1, 1, 0, 0]);
+  expect(said).toContain("sudden");
+  sim.out("b");
+  for (let i = 0; i < 9; i++) sim.tick(1 / 60);
+  expect(["a", "b", "c", "d"].map((id) => p(id).place)).toEqual([1, 2, 3, 4]);
+}, 20_000);
+
+/** One winner, and behind somebody who shares a place comes the place that is left: 1 2 2 4. */
+const inOrder = (places: number[]) => { const all = [...places].sort((a, b) => a - b); return all.filter((p) => p === 1).length === 1 && all.every((p, i) => p === i + 1 || (p === all[i - 1] && i > 0)); };
+
 describe.each(modes)("%s", (mode) => {
   it("ends in time with a complete order under every law, and under all of them", () => {
     // The laws that everybody sees have more tests of their own in tests/laws.test.ts, also two at a time.
@@ -27,7 +48,7 @@ describe.each(modes)("%s", (mode) => {
       c.modes[mode].countdown = 0;
       for (const l of set) game.laws![l]?.(c);
       const r = playMatch(c, mode, "normal", 9, clever(6), set as Law[]);
-      expect([...r.places].sort((a, b) => a - b), set.join()).toEqual([1, 2, 3, 4, 5, 6]);
+      expect(inOrder(r.places), set.join()).toBe(true);
       expect(r.seconds, set.join()).toBeLessThan(95);
       for (const p of r.sim.state.players.values()) expect(Number.isFinite(p.x + p.y + p.z + p.vx + p.vy), set.join()).toBe(true);
     }
@@ -37,7 +58,7 @@ describe.each(modes)("%s", (mode) => {
     for (const level of Object.keys(content.levels)) {
       const r = playMatch(content, mode, level, 40 + n, clever(n));
       expect(r.result, `${mode} on ${level} never ends`).toBeDefined();
-      expect([...r.places].sort((a, b) => a - b), level).toEqual(Array.from({ length: n }, (_, i) => i + 1));
+      expect(inOrder(r.places), level).toBe(true);
       expect(r.seconds).toBeLessThan(95);
       for (const p of r.sim.state.players.values()) expect(Number.isFinite(p.x + p.y + p.z + p.vx + p.vy + p.score), `${p.name} got lost`).toBe(true);
     }
@@ -45,7 +66,7 @@ describe.each(modes)("%s", (mode) => {
 
   it("gives a complete order when nobody does anything", () => {
     const r = playMatch(content, mode, "normal", 3, Array.from({ length: 5 }, () => ({ plays: "still", skill: "normal" })));
-    expect([...r.places].sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5]);
+    expect(inOrder(r.places)).toBe(true);
     expect(r.seconds).toBeLessThan(95);
   });
 
@@ -53,8 +74,9 @@ describe.each(modes)("%s", (mode) => {
     const short = defaultContent();
     Object.assign(short.modes[mode], { countdown: 0, timeLimit: 8 });
     const r = playMatch(short, mode, "normal", 3, clever(4));
-    expect([...r.places].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
-    expect(r.seconds).toBeLessThan(16);
+    expect(inOrder(r.places)).toBe(true);
+    // When the best have just as many lives, they play on for a moment.
+    expect(r.seconds).toBeLessThan(8 + short.world.main.sudden + 1);
   });
 
   it("cannot be won with a simple trick", () => {

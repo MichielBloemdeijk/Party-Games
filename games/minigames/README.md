@@ -15,10 +15,10 @@ T console, Esc menu.
 
 | Minigame | In one line | Buttons |
 |---|---|---|
-| **Rocket Night** (`rocket`) | There is a lit rocket on somebody's back. Touch somebody to pass it on | Dash, Launch your rocket |
+| **Rocket Night** (`rocket`) | There is a lit rocket on somebody's back. Touch somebody to pass it on, or launch yourself at them. With two people left it is a duel: both get one. A ring breaks off the edge of the roof every 15 seconds, and when somebody is out for good, and then the fuses get shorter | Dash, Launch your rocket |
 | **The Last Bitterbal** (`bitterbal`) | The longer it lies there, the more it is worth. With two hands on one plate, both burn. The last one, in the middle, is worth twice as much | Grab, Shove |
 | **Magnets** (`magnets`) | The same pushes, different pulls. Flip next to somebody to sling them away, and wait a moment between two flips. All of that on a floor that gets smaller. The big magnet in the middle flips by itself, after a warning | Flip |
-| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. After a while they also shoot by themselves | Boo!, Dodge |
+| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. A shot scares the sheep next to it, and the one it hits, so one shout can set off half the field. After a while they also shoot by themselves. In the end, or when half of the people are out, the fence closes in and all sheep aim and shoot together | Boo!, Dodge |
 | **Airlock** (`airlock`) | The door opens again and again, and there are fewer bars every time. Hold on to one, or to somebody who does. Resting between two waves gives your grip back | Hold (keep it pressed), Kick |
 | **Fire Extinguisher Grand Prix** (`chairs`) | Race on office chairs by spraying backwards. Half of the people go the other way around, and foam blows away whoever is behind you | Spray, and let go to refill |
 | **Let Go of Me** (`chute`) | Six jumps out of a plane. The lower you open your parachute the more it is worth, too low is nothing, and you cannot open it while somebody holds you | Open, and hold somebody |
@@ -33,6 +33,8 @@ T console, Esc menu.
 | **Group Photo** (`photo`) | Get in the frame. Pose on the floor or climb on a friend. If you are in the air at the flash you get nothing | Jump, Push then Pose |
 | **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
 | **Too Slow** (`tooslow`) | Run at somebody for a high five. Or let go just before you meet so they fall over and your nose grows | Hold |
+
+**Hearts.** In Rocket Night and Armed Sheep you take a heart from somebody you hit who has more of them than you.
 
 **Rocket Night with Musical Statues.** On blue **Freeze**, release the stick or movement keys. You can still launch. When the rocket lights, steer into somebody, even while the music is off. On landing, freeze again if the blue sign returns. Green **Go** means you can run again.
 
@@ -81,7 +83,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 
 1. Add its id to `GAMES` in `spec.ts`, with a group of settings, and to `library.ts`, with a mode.
 2. Write `rules/<id>.ts` and add it to `rules/index.ts`. Start from the smallest one that looks like it.
-3. Write `client/stages/<id>.ts` and add it to `client/stages/index.ts`. `rocket.ts` (with its scenery in `roof.ts`) and `sheep.ts` show how to make a whole place around the arena. Draw what people must see on the floor with `this.k.marks`, and give dangers in `threats()`: they get an arrow at the edge of a small screen.
+3. Write `client/stages/<id>.ts` and add it to `client/stages/index.ts`. `rocket.ts` (with its scenery in `roof.ts`) and `sheep.ts` show how to make a whole place around the arena. Draw what people must see on the floor with `this.k.marks`, and give dangers in `threats()`: they get an arrow at the edge of a small screen. A stage that is built for one size (`fixed`) but can show a smaller arena by itself during a round sets `closes`.
 4. Add it to `rounds` in `game.json`, with a name, an icon and the laws that do something in it. Then planets in the [War](../war/README.md) can have it. What a law changes is in `game.ts`. Laws like Handcuffs and Trading Places move people around: say in your rules with `push`, `fair()`, `movable()` and `moved()` (`rules/mini.ts`) when they may, and leave the law out when it would only be unfair.
 
 The tests in `tests/minigames.test.ts` then check it by themselves: it ends in time with a complete order for 1 to 12 players, also when nobody does anything and under every law, and none of the simple tricks in `arena.ts` (standing still, running away, mashing a button) wins too often. `npm run arena minigames mode=<id>` compares more.

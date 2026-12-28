@@ -18,6 +18,8 @@ export interface MatchContent {
 export interface MatchPlayer {
   name: string; cls: string; color: number; skin: string; team: number; host: boolean; owner: boolean; ready: boolean; inGame: boolean; bot: boolean; alive: boolean;
   a: Slot; b: Slot; dashCd: number; barrierCd: number; wins: number; kos: number; falls: number;
+  /** Only in some games: how many lives are left, and once it is over the place that the game itself gave. */
+  lives?: number; place?: number;
 }
 export interface MatchMeta { respawnIn: number; nextClass: string }
 interface Players<P> extends Iterable<[string, P]> {
@@ -32,6 +34,8 @@ export interface MatchState<P> {
 interface Side<P> { name: string; team: number; members: P[]; ids: string[]; kos: number }
 export interface Profile { name?: string; color?: number; skin?: string; cls?: string; team?: number; ready?: boolean }
 
+/** How long 3, 2, 1 takes. As soon as everybody is ready, only this is left of the time before the start. */
+export const COUNT = 3.2;
 const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
 
 /**
@@ -241,7 +245,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     this.loadLevel();
     const s = this.state;
     if (this.mode.winBy === "kos") for (const p of s.players.values()) p.kos = 0;
-    for (const p of s.players.values()) p.alive = false;
+    for (const p of s.players.values()) p.alive = p.ready = false;
     for (const [id, p] of s.players) if (p.inGame) this.spawn(id);
     this.contestants = this.sides().length;
     s.winner = "";
@@ -249,16 +253,24 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     s.phase = this.mode.countdown > 0 ? "countdown" : "playing";
   }
 
+  /** Everybody who has to press a button did. Computer players always are. */
+  private get everybodyReady(): boolean {
+    let people = 0;
+    for (const p of this.state.players.values()) if (p.inGame && !p.bot) { if (!p.ready) return false; people++; }
+    return people > 0;
+  }
+
   protected stepPhase(dt: number): void {
     const s = this.state, mode = this.mode;
     if (s.phase === "lobby") return;
     if (s.phase === "countdown") {
       s.timer -= dt;
+      if (s.timer > COUNT && this.everybodyReady) s.timer = COUNT;
       if (s.timer <= 0) { s.phase = "playing"; s.timer = 0; }
     } else if (s.phase === "playing") {
       s.timer += dt;
       this.played += dt;
-      for (const [id, p] of s.players) if (p.inGame && this.active(p)) this.lasted.set(id, this.played);
+      for (const [id, p] of s.players) if (p.inGame && (this.active(p) || (p.lives ?? 0) > 0)) this.lasted.set(id, this.played);
       const winner = this.findWinner(mode);
       if (winner !== undefined) this.endRound(winner);
     } else {
@@ -314,13 +326,13 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     if (this.matchOver) this.onResult?.(this.result());
   }
 
-  /** Who came where: by rounds won, then by score, then by who stayed in longest. In a single round staying in counts for more than score. */
+  /** Who came where: by rounds won, then by score, then by who stayed in longest. In a single round staying in counts for more than score. A game that gave everybody a place itself is always right, because that is what people saw. */
   protected result(): MatchResult {
-    const s = this.state, stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
+    const s = this.state, own = !this.teams && (this.single || this.mode.winsNeeded <= 1) && [...s.players.values()].every((p) => !p.inGame || !!p.place), stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
     const sides = this.sides().map((side) => ({ side, rank: [side.team ? s.teamWins[side.team] : side.members[0].wins, ...(this.single ? [stayed(side), side.kos] : [side.kos, stayed(side)])] }));
     const better = (a: number[], b: number[]) => { const i = a.findIndex((v, n) => v !== b[n]); return i >= 0 && a[i] > b[i]; };
     const players = sides.flatMap(({ side, rank }) => side.members.map((p, n) => ({
-      id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,
+      id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: own ? p.place! : 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,
     })));
     return { mode: s.mode, level: s.level, seconds: this.played, teams: this.teams > 0, players: players.sort((a, b) => a.place - b.place || b.score - a.score) };
   }
