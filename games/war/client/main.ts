@@ -342,6 +342,8 @@ function changed(before: Stage | ""): void {
   if (stage === "choose") { selected = -1; mine = { ...mine, planet: -1, orders: [] }; flying = -1; send({ k: "sync" }); if (before) tone("reveal", 0.35); }
   if (stage === "bell" || (stage === "play" && before !== "bell")) { selected = -1; hud.panel = ""; if (!front) view.fly(seen, seen.choices, (id) => c.sideOf(id), stage === "play"); tone(stage === "bell" ? "bell" : "reveal", 0.6); }
   if (stage === "finale" || stage === "result") selected = -1;
+  // Nothing can be picked while the war waits, and the card says who is missing.
+  if (stage === "wait") { selected = -1; hud.panel = ""; }
   if (stage === "over") { hud.panel = ""; selected = -1; victory.start(); }
   else if (before === "over") victory.clear();
   if (stage === "result" && before === "play") reveal.start(seen, me); else reveal.stop(view);

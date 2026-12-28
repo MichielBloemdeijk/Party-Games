@@ -259,6 +259,30 @@ test("whoever changes their mind in the last seconds gets the rest of the turn b
   expect(w.sim.state.clock).toBeGreaterThan(105);
 });
 
+test("the host gives the seat of somebody who left to a bot, and they get it back with everything they had", () => {
+  const w = start(["ann", "bob"], { bots: 2, mode: "evening" }); w.sim.startMatch(); w.sim.state.players.get("ann")!.host = true;
+  const side = w.sim.war!.sideOf("bob"), s = () => w.sim.war!.state.sides[side];
+  // Not while they are here, and only the host.
+  expect(w.sim.order("ann", { k: "stand", id: "bob" })).toBe(false);
+  w.sim.removePlayer("bob"); w.run(90, () => w.sim.stage === "wait", []);
+  expect(w.sim.stage).toBe("wait");
+  s().goods.energy = 33;
+  expect(w.sim.order("ann", { k: "stand", id: "bob" })).toBe(true); w.run(1, undefined, []);
+  expect([w.sim.stage, w.seen().people.bob, w.seen().need]).toEqual(["choose", expect.objectContaining({ name: "bob", bot: true, stand: true }), 1]);
+  // Somebody new gets the seat of a real bot, and it survives a restart.
+  w.sim.addPlayer("cat", "Cat"); w.sim.enter("cat");
+  expect([w.sim.war!.sideOf("bob"), w.sim.war!.sideOf("cat") === side]).toEqual([side, false]);
+  const saved = w.sim.unsaved(); w.sim.restore(JSON.parse(JSON.stringify(saved)));
+  expect(w.seen().people.bob.stand).toBe(true); w.run(12, undefined, []);
+  // The bot really plays.
+  expect(w.sim.war!.state.choices.bob).toBeDefined();
+  const had = JSON.stringify([s().goods, s().fleets, s().ideas]);
+  w.sim.addPlayer("bob", "Somebody"); w.run(0.3, undefined, []);
+  expect(w.seen().people.bob).toEqual({ name: "bob", color: expect.any(Number), skin: expect.any(String), bot: false });
+  expect([w.sim.war!.sideOf("bob"), w.sim.war!.state.bots.includes("bob"), JSON.stringify([s().goods, s().fleets, s().ideas]), w.seen().need]).toEqual([side, false, had, 2]);
+  expect(w.sim.order("bob", { k: "choose", planet: w.sim.war!.reach(side)[0] })).toBe(true);
+});
+
 test("a deal happens completely or not at all", () => {
   const w = start(["ann", "bob", "cat"], { mode: "evening" });
   w.sim.startMatch(); w.run(1, undefined, []);

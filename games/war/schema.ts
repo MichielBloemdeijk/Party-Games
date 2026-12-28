@@ -39,7 +39,7 @@ export const Input = schema({ aim: t.float32().default(0) }, "WarInput");
  * twist: the last side picks a rule. finale: the map comes alive. wait: too few people are here.
  */
 export type Stage = "choose" | "bell" | "play" | "result" | "chapter" | "twist" | "finale" | "over" | "wait";
-export interface Person { name: string; color: number; skin: string; bot: boolean }
+export interface Person { name: string; color: number; skin: string; bot: boolean; /** A bot plays for them until they are back, because the host said so. */ stand?: true }
 /** A proposal from one side to another, until the bell. `pact`: not to attack each other. `route`: a trade route. */
 export interface Offer { id: number; from: number; to: number; give: [Kind, number] | null; want: [Kind, number] | null; pact: boolean; route?: boolean }
 export interface Round { id: string; room: string; game: string; laws: Law[]; seconds: number; finale: boolean; invited?: string[]; stake?: Stake }
@@ -78,6 +78,8 @@ export type Order =
   | { k: "send"; from: number; to: number; share: number } | { k: "make"; planet: number; unit: Unit }
   /** You opened your menu, or closed it. It stops the war for somebody who is the only person here. */
   | { k: "hold"; on: boolean }
+  /** From the host: a bot plays for somebody who is away, until they are back. */
+  | { k: "stand"; id: string }
   | { k: "partner"; id: string } | { k: "revive" }
   /** Where your own small ship is, see helm.ts. Null when you stop flying. */
   | { k: "helm"; at: number[] | null };

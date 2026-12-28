@@ -149,9 +149,22 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   }
   private back(id: string): void {
     this.gone.delete(id);
+    // Everything stayed theirs. The bot only did what they would have done.
+    const p = this.people[id], s = this.war!.state;
+    if (p.stand) { p.bot = false; delete p.stand; s.bots = s.bots.filter((b) => b !== id); this.go.delete(id); this.mine(id); }
     const side = this.war!.sideOf(id);
     if (this.stage !== "wait" && side >= 0) this.war!.setAway(side, false);
     this.changed();
+  }
+  /** Nobody waits for somebody who went home: a bot plays with everything they have, until they are back. */
+  private stand(id: string): boolean {
+    const p = this.people[id], war = this.war;
+    if (!p || !war || p.bot || this.isHere(id) || this.stage === "over") return false;
+    p.bot = p.stand = true; war.state.bots.push(id); this.gone.delete(id); this.go.delete(id);
+    war.setAway(war.sideOf(id), false);
+    this.thinking.set(war.sideOf(id), 1 + this.rng() * 3);
+    this.changed();
+    return true;
   }
   override setProfile(id: string, c: Profile): void {
     const mine = this.war && this.people[id], taken = this.war && Object.entries(this.people).some(([k, p]) => k !== id && p.color === c?.color);
@@ -162,6 +175,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.changed();
   }
   override removePlayer(id: string): void { this.held.delete(id); super.removePlayer(id); if (this.war) this.changed(); }
+  /** A bot that nobody comes back for. */
+  private free(id: string): boolean { return !!this.people[id].bot && !this.people[id].stand; }
   /** Into the war from the menu. Somebody new takes the place of a bot, if there is one. */
   override enter(id: string): void {
     super.enter(id);
@@ -169,9 +184,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (!p || !war || p.bot) return;
     p.alive = true;
     if (this.people[id]) return this.back(id);
-    const sides = war.state.sides, side = sides.map((_, i) => i).filter((i) => sides[i].people.some((b) => this.people[b].bot)).sort((a, b) => sides[a].stars - sides[b].stars)[0];
+    const sides = war.state.sides, side = sides.map((_, i) => i).filter((i) => sides[i].people.some((b) => this.free(b))).sort((a, b) => sides[a].stars - sides[b].stars)[0];
     if (side === undefined) return;
-    const bot = sides[side].people.find((b) => this.people[b].bot)!, s = war.state, swap = (list: string[]) => list.map((x) => (x === bot ? id : x));
+    const bot = sides[side].people.find((b) => this.free(b))!, s = war.state, swap = (list: string[]) => list.map((x) => (x === bot ? id : x));
     sides[side].people = swap(sides[side].people); s.bots = s.bots.filter((b) => b !== bot);
     if (bot in s.choices) { s.choices[id] = s.choices[bot]; delete s.choices[bot]; }
     if (s.writer === bot) s.writer = id;
@@ -306,8 +321,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.fought = this.story.crowns.length * STEP; this.opened = this.seconds;
     this.front = from.front ? new Finale(this.rng, from.front) : null;
     this.old = null;
-    for (const [id, p] of Object.entries(this.people)) if (p.bot) this.addPlayer(id, p.name, true);
-    for (const [id, p] of s.players) if (!p.bot && this.people[id]) { this.dress(p, this.people[id]); p.inGame = p.alive = true; }
+    for (const [id, p] of Object.entries(this.people)) if (p.bot && !p.stand) this.addPlayer(id, p.name, true);
+    for (const [id, p] of s.players) if (!p.bot && this.people[id]) { this.dress(p, this.people[id]); p.inGame = p.alive = true; if (this.people[id].stand) this.back(id); }
     this.pause = from.pause ?? 0;
     this.waking = true; this.short = 0;
     if (this.front) this.show();
@@ -699,6 +714,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     }
     if (o.k === "sync") { this.mine(id); return true; }
     if (o.k === "hold") { if (o.on === true) this.held.add(id); else this.held.delete(id); return true; }
+    if (o.k === "stand") return p.host && this.stand(o.id);
     if (o.k === "helm") return !!this.people[id] && this.helm.set(id, o.at);
     const side = war.sideOf(id), s = war.state, good = (x: unknown): [Kind, number] | null => (Array.isArray(x) && KINDS.includes(x[0]) && Number.isInteger(x[1]) && x[1] > 0 && x[1] <= 99 ? [x[0], x[1]] : null);
     if (side < 0 || !p.inGame || this.stage === "wait") return false;

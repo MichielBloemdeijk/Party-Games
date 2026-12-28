@@ -74,7 +74,7 @@ body.in-menu #labels, body.in-menu #panel, body.in-menu #hud { display: none; }
 #sides span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sides .me span { font-weight: 800; }
 #sides .me { background: #ffffff0f; }
-#sides .away { opacity: .5; }
+#sides .away { opacity: .5; } .stand { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 6px 0; padding: 6px 12px; text-align: left; } #sides .stand { grid-template-columns: none; } .stand .ico { flex: none; width: 22px; height: 22px; } .stand b, .stand small { display: block; font-size: 14px; line-height: 1.2; } .stand small { font-size: 12px; color: #c3cdee; }
 #sides em { display: inline-flex; gap: 5px; align-items: center; font-style: normal; font-size: 12px; color: var(--dim); }
 #sides em .check { color: var(--good); }
 #sides u { display: flex; justify-content: flex-end; align-items: center; gap: 3px; text-decoration: none; color: var(--dim); font-size: 12.5px; }
