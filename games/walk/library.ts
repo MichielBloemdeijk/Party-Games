@@ -22,8 +22,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   modes: {
     evening: { ...walk, name: "The Whole Way Home", about: "The bus drives behind you. Three warnings and you have to get on. A quarter of an hour, and at a bus stop somebody gets off again.", left: 4 },
-    short: { ...walk, name: "Around the Block", about: "Five minutes. Three warnings and you are on the bus. Whoever still walks at the end races to the snack bar.", parts: 7, stops: 4, back: false, stretch: 220, faster: 0.24 },
-    dash: { ...walk, name: "One More Street", about: "Three minutes, two warnings. The round for a war.", parts: 4, stops: 0, back: false, warnings: 2, stretch: 180, faster: 0.2 },
+    short: { ...walk, name: "Around the Block", about: "Five minutes. Three warnings and you are on the bus. Whoever still walks at the end races to the snack bar.", parts: 7, stops: 4, back: false, stretch: 168, faster: 0.24 },
+    dash: { ...walk, name: "One More Street", about: "Three minutes, two warnings. The round for a war.", parts: 4, stops: 0, back: false, warnings: 2, stretch: 138, faster: 0.2 },
   },
   skins: SKINS,
 };

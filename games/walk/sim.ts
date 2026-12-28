@@ -458,7 +458,7 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
   private linked(a: string, p: Player, m: WalkMeta, b: string, q: Player, dt: number): void {
     const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
     if (d > 3.2 || p.snake > 0 || q.snake > 0) { this.loose(a); this.do("loose", a, p.x, p.y); return; }
-    const pull = Math.max(-1.4, Math.min(1.4, (d - 0.95) * 5)) * dt, w = 0.5;
+    const pull = Math.max(-1.4, Math.min(1.4, (d - 0.74) * 5)) * dt, w = 0.5;
     p.x += dx / d * pull * w; p.y += dy / d * pull * w; q.x -= dx / d * pull * (1 - w); q.y -= dy / d * pull * (1 - w);
     // Side by side, not behind each other.
     const row = Math.max(-1, Math.min(1, dx)) * dt * 0.9;
@@ -474,13 +474,13 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     if (Math.abs(more) > 12) { const h = this.meta.get(strong)!; h.help += dt; if (h.help > 9) { h.help = 0; this.thank(strong, weak, 20); } }
   }
   private bump(up: [string, Player][]): void {
-    const r = 0.36 * this.W.size;
+    const r = 0.43 * this.W.size;
     for (let i = 0; i < up.length; i++) for (let k = i + 1; k < up.length; k++) {
       const p = up[i][1], q = up[k][1];
       if (p.by || q.by || p.z > 1 || q.z > 1) continue;
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), gap = r * 2 - d;
       if (gap <= 0) continue;
-      const nx = d > 1e-4 ? dx / d : 0, ny = d > 1e-4 ? dy / d : 1, g = gap * 0.25;
+      const linked = p.arm === up[k][0], nx = d > 1e-4 ? dx / d : 0, ny = d > 1e-4 ? dy / d : 1, g = Math.max(0, gap - (linked ? 0.12 : 0)) * 0.25;
       p.x -= nx * g; p.y -= ny * g; q.x += nx * g; q.y += ny * g;
       // Whoever walks into somebody on the ground trips over them.
       const [over, who] = p.down > 0 ? [q, up[k][0]] : [p, up[i][0]];

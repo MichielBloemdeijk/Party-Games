@@ -68,7 +68,7 @@ export function spot(route: string, W: World, x: number): Spot {
 export const finish = (route: string, W: World, mode: Entry<"modes">): number => (parts(route).length - 1) * W.part + mode.stretch;
 
 const smooth = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
-export const HILL = 10;
+export const HILL = 7.6;
 /** Where each moment is, as a part of the length. */
 export const ZONE: Record<Moment | "stop", [from: number, to: number]> = {
   hill: [0.08, 0.95], bridge: [0.28, 0.72], tunnel: [0.2, 0.86], dog: [0.1, 0.95], storm: [0.08, 0.92], fork: [0.1, 0.84], gap: [0.24, 0.82], piano: [0.12, 0.86], cows: [0.2, 0.86], mud: [0.18, 0.84], stop: [0.36, 0.66],

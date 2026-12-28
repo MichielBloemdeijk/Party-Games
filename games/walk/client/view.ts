@@ -18,7 +18,7 @@ import { Land } from "./land.ts";
 import { Beams, Street } from "./night.ts";
 import { Car, Crow, move, thing } from "./props.ts";
 import { release } from "./release.ts";
-import { mat, paint } from "./shapes.ts";
+import { paint } from "./shapes.ts";
 import { tone, type ToneName } from "./sounds.ts";
 
 export interface Place { x: number; y: number; z: number; aim: number }
@@ -30,7 +30,7 @@ interface Actor {
   /** On the way into the bus. */
   gone: number; from: THREE.Vector3; cheer: number;
   /** Seconds until the next breath that you can see. */
-  breath: number; stride: number;
+  breath: number; stride: number; grip: THREE.Vector3;
 }
 const near01 = (v: number) => Math.max(0, Math.min(1, v));
 
@@ -53,7 +53,6 @@ export class View {
   private ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.7, 40).rotateX(-Math.PI / 2), paint("#ffffff", 0.75));
   private beat = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), paint("#ffd166", 0.9));
   private arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -0.45), new THREE.Vector2(0.55, 0), new THREE.Vector2(0, 0.45), new THREE.Vector2(0.14, 0)])).rotateX(-Math.PI / 2), paint("#ff8a5c", 0.95));
-  private links: THREE.InstancedMesh;
   private rain: THREE.LineSegments; private drops: Float32Array;
   private mobile = false;
   get quality(): number { return this.studio.film.step; }
@@ -63,7 +62,7 @@ export class View {
   private state!: WalkState; private content!: Content; private me = "";
   /** Where everybody is on screen, for names and texts. */
   readonly spots = new Map<string, { x: number; y: number }>();
-  private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private v = new THREE.Vector3(); private w = new THREE.Vector3();
+  private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private w = new THREE.Vector3();
   private eye = new THREE.Vector3(); private look = new THREE.Vector3(); private fresh = true; private road = "";
   private far = 0; private round = 0; private zoom = 50; private beside = 1;
   /** The rear mirror: a small second picture of what is behind you. */
@@ -77,8 +76,7 @@ export class View {
     this.studio = new Studio(this.renderer, this.scene, this.camera, "dusk", { grade: { tilt: 0.4 } });
     this.studio.film.depth = 24;
     this.blobs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.5, 18).rotateX(-Math.PI / 2), paint("#140a1e", 0.34), 32);
-    this.links = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.09, 0.09, 1, 8).rotateZ(Math.PI / 2), mat("#ffd166", { glow: 0.35 }), 6);
-    this.blobs.frustumCulled = this.links.frustumCulled = false;
+    this.blobs.frustumCulled = false;
     this.drops = new Float32Array(420 * 6);
     const rain = new THREE.BufferGeometry(); rain.setAttribute("position", new THREE.BufferAttribute(this.drops, 3));
     const wind = new THREE.BufferGeometry(); wind.setAttribute("position", new THREE.BufferAttribute(this.lines, 3));
@@ -88,7 +86,7 @@ export class View {
     this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, transparent: true, uniforms: { map: { value: this.glass.texture }, red: { value: 0 } }, vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: "varying vec2 at; uniform sampler2D map; uniform float red; void main() { vec2 p = abs(at - 0.5) * vec2(3.3, 1.0); vec2 q = max(p - vec2(1.65 - 0.3, 0.5 - 0.3), 0.0); float d = length(q) - 0.3; if (d > 0.0) discard; vec3 c = texture2D(map, vec2(1.0 - at.x, at.y)).rgb; c = c * 1.25 / (1.0 + c * 0.35); gl_FragColor = vec4(mix(mix(vec3(0.003, 0.005, 0.03), vec3(1.0, 0.25, 0.2), red), c, smoothstep(-0.035, -0.05, d)), 1.0);\n#include <colorspace_fragment>\n}" }));
     this.pane.add(this.plate);
-    this.scene.add(this.bus.obj, this.ring, this.beat, this.arrow, this.blobs, this.links, this.lamp, this.rain);
+    this.scene.add(this.bus.obj, this.ring, this.beat, this.arrow, this.blobs, this.lamp, this.rain);
     addEventListener("resize", () => this.resize());
     this.resize();
   }
@@ -235,14 +233,14 @@ export class View {
   private drawPlayers(state: WalkState, content: Content, pos: (id: string, p: Player) => Place, dt: number, now: number, _steps: boolean): void {
     const night = AIR.night.value, over = state.phase === "results", W = content.world.main;
     const size = content.world.main.size, P = this.land.path;
-    let blobs = 0, links = 0;
+    let blobs = 0;
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.dropActor(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
       let a = this.actors.get(id);
       if (a?.key !== key) {
         if (a) this.dropActor(a);
-        a = { hero: new Hero(colorOf(p), skin), crow: null, car: null, form: p.form, id, key, x: p.x, y: p.y, z: p.z, aim: p.aim, speed: 0, flash: 0, fell: 0, way: 1, low: 0, gone: 0, from: new THREE.Vector3(), cheer: 0, breath: Math.random() * 2, stride: 0 };
+        a = { hero: new Hero(colorOf(p), skin), crow: null, car: null, form: p.form, id, key, x: p.x, y: p.y, z: p.z, aim: p.aim, speed: 0, flash: 0, fell: 0, way: 1, low: 0, gone: 0, from: new THREE.Vector3(), cheer: 0, breath: Math.random() * 2, stride: 0, grip: new THREE.Vector3() };
         this.scene.add(a.hero.obj);
         this.actors.set(id, a);
       }
@@ -288,27 +286,30 @@ export class View {
       else if (Math.abs(p.tilt) > 0.55) pose.arms = "up";
       else if (p.load > 0 || p.arm) pose.arms = p.arm ? undefined : "hold";
       // Not everybody is tired in the same way, but everybody is.
-      pose.tired = won || p.by ? 0 : near01((62 - p.legs) / 52); pose.stride = a.stride;
+      pose.tired = won || p.by ? 0 : near01((74 - p.legs) / 66); pose.slope = (P.h(at.x + 0.4) - P.h(at.x - 0.4)) / 0.8;
+      // Arm in arm: one arm around a shoulder, the other one around a back, and leaning on each other.
+      const other = p.arm ? this.actors.get(p.arm) : undefined, op = other && state.players.get(p.arm);
+      if (other && op?.alive && Math.hypot(other.x - a.x, other.y - a.y) < 1.7) {
+        const side = other.y > a.y ? 1 : -1, over = id < p.arm; other.hero.shoulder(side > 0 ? 0 : 1, a.grip);
+        if (over) a.grip.y += 0.04; else { a.grip.y -= 0.2 * size; a.grip.x -= Math.cos(heading) * 0.14; a.grip.z -= Math.sin(heading) * 0.14; }
+        a.grip.x += -Math.sin(heading) * side * (over ? 0.16 : 0.05); a.grip.z += Math.cos(heading) * side * (over ? 0.16 : 0.05);
+        pose.friend = { side, at: a.grip, over }; const close = Math.max(0, Math.hypot(other.x - a.x, other.y - a.y) - 0.62) / 2;
+        o.position.x += -Math.sin(heading) * side * close; o.position.z += Math.cos(heading) * side * close; pose.roll = (pose.roll ?? 0) + side * 0.09;
+        // In the same step.
+        if (!over) { const d = other.hero.phase - hero.phase; hero.phase += Math.atan2(Math.sin(d * Math.PI * 2), Math.cos(d * Math.PI * 2)) / (Math.PI * 2) * Math.min(1, dt * 4); }
+      }
       if (state.things.has(p.by)) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.12; }
       else if (p.by) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.35; }
       hero.pose(pose);
-      if (!over && !p.by) this.beams.add(P, state.bus, at.x, at.y, (0.4 + night * 0.6) * (1 - P.dark(at.x) * 0.3), Math.sin(a.stride * 3.8), pose.arms === "up" || pose.body === "cheer" ? 1 : 0, size * (1 - a.low * 0.7));
+      if (!over && !p.by) this.beams.add(P, state.bus, at.x, at.y, (0.4 + night * 0.6) * (1 - P.dark(at.x) * 0.3), (hero.phase < 0.5 ? 1 : -1) * hero.open * 1.6, pose.arms === "up" || pose.body === "cheer" ? 1 : 0, size * (1 - a.low * 0.7));
       if ((a.breath -= dt) < 0 && !over && Math.abs(at.x - this.far) < 22) {
         a.breath = 0.75 + p.legs * 0.012 + Math.random() * 0.2; const hx = Math.cos(heading), hz = Math.sin(heading);
         if (night > 0.35 && p.down <= 0) this.fx.smoke(this.v.x + hx * 0.45, this.v.y + 1.42 * size, this.v.z + hz * 0.45, 1, "#dfe6ff", { a: heading, cone: 0.3, speed: 1 + a.speed * 0.5, up: 0.35, size: 0.26, life: 0.9, alpha: 0.34 });
         if (p.legs < 32 && p.down <= 0) this.fx.burst(this.v.x, this.v.y + 1.7 * size, this.v.z, 2, "#a9dcff", { speed: 1.4, up: 2.4, size: 0.09, life: 0.5 });
       }
       if (blobs < 32 && !p.by) { const s = size * (1 + a.low * 0.4); this.blobs.setMatrixAt(blobs++, this.m.makeScale(s, 1, s).setPosition(this.v.x, P.h(at.x) + 0.045, this.v.z)); }
-      // Two people arm in arm
-      const other = p.arm ? state.players.get(p.arm) : undefined;
-      if (other && id < p.arm && links < 6) {
-        const b = pos(p.arm, other), u = P.at(b.x, b.y, b.z + 0.82 * size, this.w), from = this.v; from.y += 0.82 * size;
-        const d = u.clone().sub(from), len = d.length();
-        this.links.setMatrixAt(links++, this.m.compose(from.clone().addScaledVector(d, 0.5), this.q.setFromUnitVectors(X, d.normalize()), new THREE.Vector3(Math.max(0.1, len - 0.5), 1, 1)));
-      }
     }
     this.blobs.count = blobs; this.blobs.instanceMatrix.needsUpdate = true;
-    this.links.count = links; this.links.instanceMatrix.needsUpdate = true;
   }
   private add<T extends { obj: THREE.Object3D }>(o: T): T { this.scene.add(o.obj); return o; }
   private dropActor(a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); a.crow?.obj.removeFromParent(); a.car?.obj.removeFromParent(); }
@@ -443,4 +444,4 @@ export class View {
     }
   }
 }
-const X = new THREE.Vector3(1, 0, 0), GROOVE = ["#fff2b8", "#ffe28a", "#ffd166", "#ffb347", "#9dffb0"];
+const GROOVE = ["#fff2b8", "#ffe28a", "#ffd166", "#ffb347", "#9dffb0"];
