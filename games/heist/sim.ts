@@ -10,7 +10,7 @@ import { Ground, doorAt } from "./ground.ts";
 import { Guards } from "./guards.ts";
 import { defaultContent } from "./library.ts";
 import { stepPlayer, type Lump, type MoveWorld } from "./move.ts";
-import { DOOR, buildPlace, packPlace, shuffle } from "./place.ts";
+import { DOOR, buildPlace, packPlace, readPlace, shuffle } from "./place.ts";
 import { better, Bit, FLY, HELD, HeistState, IDLE, LIE, Loot, Player, type Command, type Fx, type Stage } from "./schema.ts";
 import type { Content, LootDef, Rules } from "./spec.ts";
 
@@ -37,7 +37,11 @@ export interface Meta extends MatchMeta {
 /** What a car has in the back. `by` says who carried it, as parts of 1. */
 export interface Stock { kind: string; prize: boolean; value: number; by: Map<string, number> }
 interface Thing { body: Body; stolen: boolean; trail: Map<string, number>; last: Map<string, number>; bumpCd: number; slosh: number; next: number; flight: { t: number; by: string } | null; first: number }
-export interface Opts { content?: Content; rng?: () => number; emit?: (f: Fx) => void }
+export interface Opts {
+  content?: Content; rng?: () => number; emit?: (f: Fx) => void;
+  /** A building that is there already, as packPlace writes it, instead of a new one. */
+  place?: string;
+}
 
 const CREWS = 4, wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
@@ -64,12 +68,14 @@ export class HeistSim extends Match<Player, Content, Meta> {
   private rushed = false;
   /** Which crew had its hands on the prize last. */
   private wanted = 0;
+  private readonly given: string;
 
   constructor(opts: Opts = {}) {
     super();
     this.content = opts.content ?? defaultContent();
     this.rng = opts.rng ?? Math.random;
     this.emit = opts.emit ?? (() => {});
+    this.given = opts.place ?? "";
     this.contentChanged();
     this.startMatch();
   }
@@ -126,12 +132,8 @@ export class HeistSim extends Match<Player, Content, Meta> {
     s.building = levels[(first + n - 1) % levels.length];
     const level = this.content.levels[s.building], playing = [...s.players].filter(([, p]) => p.inGame);
     const crews = Math.max(playing.length >= 4 ? 2 : 1, Math.min(CREWS, Math.ceil(playing.length / Math.max(2, this.rules.crewSize))));
-    if (n === 1 || this.rules.crews !== "stay") {
-      // People first, so that every crew has about as many of them.
-      const deal = [...shuffle(this.rng, playing.filter(([, p]) => !p.bot)), ...shuffle(this.rng, playing.filter(([, p]) => p.bot))];
-      deal.forEach(([, p], i) => { p.team = 1 + i % crews; });
-    }
-    const place = buildPlace(level, this.rng, crews, (kind) => { const d = this.content.loot[kind]; return d && { long: d.long, wide: d.wide, people: d.people, value: d.value }; });
+    if (n === 1 || this.rules.crews !== "stay") this.deal(playing, crews);
+    const place = this.given ? readPlace(this.given) : buildPlace(level, this.rng, crews, (kind) => { const d = this.content.loot[kind]; return d && { long: d.long, wide: d.wide, people: d.people, value: d.value }; });
     this.ground = new Ground(place);
     s.place = packPlace(place);
     s.locks.clear(); s.bins.clear(); s.cars.clear(); s.loot.clear(); s.bits.clear(); s.broken.clear(); s.slow = 1; this.rushed = false;
@@ -152,6 +154,12 @@ export class HeistSim extends Match<Player, Content, Meta> {
     s.stage = n === 1 ? "quiet" : "plan";
     s.clock = n === 1 ? this.mode.quiet : this.mode.plan;
     if (n > 1) for (const [id] of playing) this.spawn(id);
+  }
+  /** Who is in which crew. */
+  protected deal(playing: [string, Player][], crews: number): void {
+    // People first, so that every crew has about as many of them.
+    const all = [...shuffle(this.rng, playing.filter(([, p]) => !p.bot)), ...shuffle(this.rng, playing.filter(([, p]) => p.bot))];
+    all.forEach(([, p], i) => { p.team = 1 + i % crews; });
   }
   refresh(): void { this.ground.update((n) => this.state.locks[n] ?? 0, (n) => !!this.state.cars[n]?.gone, this.state.broken); }
 
