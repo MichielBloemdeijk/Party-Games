@@ -28,6 +28,11 @@ export const Player = schema({
   stone: t.uint16().default(0),
   iron: t.uint16().default(0),
   gem: t.uint16().default(0),
+  // What is in their bag, on its way home
+  gotWood: t.uint16().default(0),
+  gotStone: t.uint16().default(0),
+  gotIron: t.uint16().default(0),
+  gotGem: t.uint16().default(0),
 }, "BreachPlayer");
 export type Player = SchemaType<typeof Player>;
 
@@ -41,12 +46,20 @@ export type Arrow = SchemaType<typeof Arrow>;
 export const Bomb = schema({ x: t.float32(), y: t.float32(), tx: t.float32(), ty: t.float32(), fly: t.float32(), fuse: t.float32(), team: t.uint8(), owner: t.string() }, "BreachBomb");
 export type Bomb = SchemaType<typeof Bomb>;
 
+/** What fell out of a bag, or did not fit in one. For whoever comes first. */
+export const Sack = schema({ x: t.float32(), y: t.float32(), wood: t.uint16(), stone: t.uint16(), iron: t.uint16(), gem: t.uint16() }, "BreachSack");
+export type Sack = SchemaType<typeof Sack>;
+/** What is in somebody's bag, in the order of MATERIALS. */
+export const BAG = ["gotWood", "gotStone", "gotIron", "gotGem"] as const;
+export const bagOf = (p: Player): number => p.gotWood + p.gotStone + p.gotIron + p.gotGem;
+
 /** The map is not in here: everybody only gets the part their clan can see, as the message "cells". */
 export const BreachState = schema({
   ...matchFields({ mode: "clans", level: "mountain", bots: 5 }),
   players: t.map(Player),
   arrows: t.map(Arrow),
   bombs: t.map(Bomb),
+  sacks: t.map(Sack),
   botLevel: t.string().default("medium"), // an entry of the bots settings
   open: t.boolean().default(false), // the wall has fallen
   safe: t.float32().default(1), // the part of the cave that still stands, from the middle
@@ -74,13 +87,17 @@ export type CellsMessage = { w: number; h: number; all: number[] } | { at: numbe
 /** Before the wall falls, these only go to the clans that can see the place. */
 export type Fx =
   | { k: "chip"; i: number; left: number }
-  | { k: "gone"; i: number; was: number; id: string }
+  | { k: "gone"; i: number; was: number; id: string; got: number[] }
+  | { k: "fuse"; i: number }
+  | { k: "sack"; id: string; x: number; y: number; got: number[] }
+  | { k: "bank"; id: string; got: number[] }
+  | { k: "full"; id: string }
   | { k: "built"; i: number }
   | { k: "bought"; id: string; what: number; level: number }
   | { k: "hit"; id: string; x: number; y: number; by: string }
   | { k: "clink"; x: number; y: number }
   | { k: "twang"; x: number; y: number }
-  | { k: "boom"; x: number; y: number; r: number }
+  | { k: "boom"; x: number; y: number; r: number; keg?: boolean }
   | { k: "burn"; id: string; x: number; y: number }
   | { k: "quake"; at: number[] }
   | { k: "vein"; i: number }

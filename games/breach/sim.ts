@@ -7,7 +7,7 @@ import { defaultContent } from "./library.ts";
 import { RADIUS, stepPlayer, type MoveWorld } from "./move.ts";
 import { crack, lode, schedule, type Happening } from "./events.ts";
 import { addTo, offer, pileOf } from "./forge.ts";
-import { Arrow, Bomb, BreachState, Player, SPIRIT, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "./schema.ts";
+import { Arrow, BAG, Bomb, BreachState, Player, SPIRIT, Sack, bagOf, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "./schema.ts";
 import { BOT_SPIRIT_DELAY, SPIRIT_PAUSE, GEAR, KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind } from "./spec.ts";
 
 interface Meta extends MatchMeta {
@@ -45,6 +45,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
   /** Where the arrows really are, and how long until the bombs go off. Not synced, because everybody can work it out. */
   private flights = new Map<string, { x: number; y: number; damage: number; left: number }>();
   private fuses = new Map<string, number>();
+  /** Kegs that were hit: how long until the bang, and who did it. */
+  private kegs = new Map<number, { left: number; by: string }>();
   private alarmed = [0, 0, 0, 0, 0];
   private turn = false;
   private emit: (f: Fx) => void;
@@ -71,7 +73,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private left = new Map<string, Partial<Player>>();
   override removePlayer(id: string): void {
     const p = this.state.players.get(id);
-    if (p && !p.bot && p.inGame) this.left.set(id, { pick: p.pick, sword: p.sword, bow: p.bow, armour: p.armour, bombs: p.bombs, wood: p.wood, stone: p.stone, iron: p.iron, gem: p.gem });
+    if (p && !p.bot && p.inGame) this.left.set(id, { pick: p.pick, sword: p.sword, bow: p.bow, armour: p.armour, bombs: p.bombs, wood: p.wood, stone: p.stone, iron: p.iron, gem: p.gem, gotWood: p.gotWood, gotStone: p.gotStone, gotIron: p.gotIron, gotGem: p.gotGem });
     super.removePlayer(id);
   }
   override addPlayer(id: string, name: string, bot = false): Player {
@@ -98,8 +100,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.cave = buildCave(level, this.rng, this.teams);
     this.cells = this.cave.cells.slice();
     this.health = Float32Array.from(this.cells, (c) => this.fullHealth(c));
-    this.builders.clear(); this.turrets.clear(); this.flights.clear(); this.fuses.clear();
-    s.arrows.clear(); s.bombs.clear();
+    this.builders.clear(); this.turrets.clear(); this.flights.clear(); this.fuses.clear(); this.kegs.clear();
+    s.arrows.clear(); s.bombs.clear(); s.sacks.clear();
     s.open = false;
     s.safe = 1;
     this.bare.clear();
@@ -108,7 +110,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.left.clear();
     this.alarmed.fill(0);
     for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
-    for (const p of s.players.values()) { p.pick = p.sword = 1; p.bow = p.armour = 0; p.bombs = this.rules.startBombs; p.back = 0; p.wood = p.stone = p.iron = p.gem = 0; }
+    for (const p of s.players.values()) { p.pick = p.sword = 1; p.bow = p.armour = 0; p.bombs = this.rules.startBombs; p.back = 0; p.wood = p.stone = p.iron = p.gem = 0; for (const b of BAG) p[b] = 0; }
     for (const m of this.meta.values()) { m.spiritAt = 0; m.has = 0; m.brain = newBrain(this.rng); }
     this.known = [];
     for (const t of this.clans()) this.known[t] = Uint8Array.from(this.cells, (_, i) => this.seen(t, i));
@@ -124,7 +126,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private seen(team: number, i: number): number {
     const { land, w } = this.cave, c = this.cells[i];
     if (land[i] && land[i] !== team && !this.state.open && this.peeking[team] <= 0) return CELL.UNKNOWN;
-    if (c < CELL.STONE || c > CELL.GEM || this.bare.has(i)) return c;
+    if (((c < CELL.STONE || c > CELL.GEM) && c !== CELL.KEG) || this.bare.has(i) || this.kegs.has(i)) return c;
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const n = this.cells[i + dy * w + dx]; if (n === CELL.FLOOR || n === CELL.HAZARD || n >= 16) return c; }
     return CELL.DIRT;
   }
@@ -160,11 +162,12 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private toTeam(team: number, f: Fx): void { for (const [id, p] of this.state.players) if (!p.bot && p.team === team) this.tell(id, "fx", [f]); }
 
   /** Hits a block. `by` gets what is in it. Returns whether there was something to hit. */
-  private hitCell(i: number, damage: number, by: string): boolean {
+  private hitCell(i: number, damage: number, by: string, spill = false): boolean {
     const c = this.cells[i], x = i % this.cave.w + 0.5, y = Math.floor(i / this.cave.w) + 0.5, p = this.state.players.get(by), owner = teamOf(c);
     if (c === CELL.FLOOR || c === CELL.HAZARD || (owner && owner === p?.team)) return false;
     if (c === CELL.WALL || c === CELL.BEDROCK || isBuilt(c, "forge")) { this.show({ k: "clink", x, y }, x, y); return true; }
     if (isBuilt(c, "core")) { this.hitCore(owner, damage, x, y); return true; }
+    if (c === CELL.KEG) { this.light(i, by, this.rules.kegFuse); return true; }
     this.health[i] -= damage;
     if (p && !this.state.open) {
       // Whoever lives right behind the wall hears it.
@@ -173,12 +176,40 @@ export class BreachSim extends Match<Player, Content, Meta> {
       if (teams > 2 && Math.abs(y - h / 2) < this.rules.hear) this.toTeam(land[(h - 1 - row) * w + column], { k: "knock", x, y: h / 2 });
     }
     if (this.health[i] > 0) { this.show({ k: "chip", i, left: this.health[i] / this.fullHealth(c) }, x, y); return true; }
-    this.show({ k: "gone", i, was: c, id: by }, x, y);
-    const loot = this.content.blocks[BLOCKS[c]];
-    if (loot && p) for (const m of MATERIALS) addTo(this.content, this.state, p, m, loot[m]);
+    const loot = this.content.blocks[BLOCKS[c]], got = MATERIALS.map((m) => loot?.[m] ?? 0);
+    this.show({ k: "gone", i, was: c, id: by, got: spill ? [] : got }, x, y);
+    if (loot && p && got.some((n) => n > 0)) { if (spill) this.drop(x, y, got); else this.carry(by, p, got, x, y); }
     this.set(i, isBuilt(c, "bridge") ? CELL.HAZARD : CELL.FLOOR);
     this.builders.delete(i); this.turrets.delete(i);
     return true;
+  }
+  /** Somebody picks this up. What does not fit in the bag stays on the floor. */
+  private carry(id: string, p: Player, got: number[], x: number, y: number): void {
+    let room = this.rules.bag - bagOf(p);
+    const rest = got.map((n, m) => { const k = Math.min(n, Math.max(0, room)); room -= k; p[BAG[m]] += k; return n - k; });
+    if (rest.some((n) => n > 0)) { this.drop(x, y, rest); this.toOne(id, { k: "full", id }); }
+    if (this.isHome(p)) this.bank(id, p);
+  }
+  private isHome(p: Player): boolean { const r = this.rules.bankReach, a = this.cave.forges[p.team], b = this.cave.cores[p.team]; return Math.hypot(a.x - p.x, a.y - p.y) <= r || (this.state.cores[p.team] > 0 && Math.hypot(b.x - p.x, b.y - p.y) <= r); }
+  /** Everything in the bag goes to the pile. */
+  private bank(id: string, p: Player): void {
+    const got = BAG.map((b) => p[b]);
+    MATERIALS.forEach((m, n) => { if (got[n]) addTo(this.content, this.state, p, m, got[n]); p[BAG[n]] = 0; });
+    this.toTeam(p.team, { k: "bank", id, got });
+  }
+  /** Leaves something on the floor, together with what lies there already. */
+  private drop(x: number, y: number, got: number[]): void {
+    if (!got.some((n) => n > 0)) return;
+    for (const s of this.state.sacks.values()) if (Math.hypot(s.x - x, s.y - y) < 0.8) { MATERIALS.forEach((m, n) => { s[m] += got[n]; }); return; }
+    this.state.sacks.set(`s${this.nextId++}`, new Sack().assign({ x, y, wood: got[0], stone: got[1], iron: got[2], gem: got[3] }));
+  }
+  private toOne(id: string, f: Fx): void { if (!this.state.players.get(id)?.bot) this.tell(id, "fx", [f]); }
+  /** The fuse of a keg burns, and nothing stops it. */
+  private light(i: number, by: string, left: number): void {
+    const k = this.kegs.get(i);
+    if (k) { k.left = Math.min(k.left, left); return; }
+    this.kegs.set(i, { left, by }); this.dirty.add(i);
+    const x = i % this.cave.w + 0.5, y = Math.floor(i / this.cave.w) + 0.5; this.show({ k: "fuse", i }, x, y);
   }
   private hitCore(team: number, damage: number, x: number, y: number): void {
     const s = this.state;
@@ -277,29 +308,37 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.fuses.set(bomb, fly + this.rules.bombFuse);
     this.state.bombs.set(bomb, new Bomb().assign({ x: p.x, y: p.y, tx: p.x + Math.cos(aim) * d, ty: p.y + Math.sin(aim) * d, fly, fuse: fly + this.rules.bombFuse, team: p.team, owner: id }));
   }
-  private explode(b: Bomb): void {
-    const R = this.rules, r = R.bombRadius, { w } = this.cave;
-    this.show({ k: "boom", x: b.tx, y: b.ty, r }, b.tx, b.ty);
+  private explode(b: Bomb): void { const R = this.rules; this.blast(b.tx, b.ty, R.bombRadius, R.bombDig, goodOf(this.content, "bomb")?.power ?? 0, b.owner, b.team); }
+  /** A bang that breaks rock and hurts people. That of a keg has no `team`: it hurts whoever is there. */
+  private blast(X: number, Y: number, r: number, dig: number, damage: number, owner: string, team: number): void {
+    const R = this.rules, { w } = this.cave;
+    this.show({ k: "boom", x: X, y: Y, r, ...(team ? {} : { keg: true }) }, X, Y);
     const cores = new Set<number>();
-    for (let y = Math.floor(b.ty - r); y <= b.ty + r; y++) for (let x = Math.floor(b.tx - r); x <= b.tx + r; x++) {
-      if (Math.hypot(x + 0.5 - b.tx, y + 0.5 - b.ty) > r) continue;
+    for (let y = Math.floor(Y - r); y <= Y + r; y++) for (let x = Math.floor(X - r); x <= X + r; x++) {
+      if (Math.hypot(x + 0.5 - X, y + 0.5 - Y) > r) continue;
       const c = this.at(x, y);
-      if (isBuilt(c, "core") && teamOf(c) !== b.team) cores.add(teamOf(c));
-      else if (c !== CELL.WALL && c !== CELL.BEDROCK && !isBuilt(c, "forge")) this.hitCell(y * w + x, R.bombDig, b.owner);
+      if (isBuilt(c, "core") && teamOf(c) !== team) cores.add(teamOf(c));
+      // One keg lights the next, a moment later.
+      else if (c === CELL.KEG) this.light(y * w + x, owner, 0.12 + Math.hypot(x + 0.5 - X, y + 0.5 - Y) * 0.05);
+      else if (c !== CELL.WALL && c !== CELL.BEDROCK && !isBuilt(c, "forge")) this.hitCell(y * w + x, dig, owner, true);
     }
-    for (const core of cores) this.hitCore(core, R.bombDig, b.tx, b.ty);
-    const damage = goodOf(this.content, "bomb")?.power ?? 0;
+    for (const core of cores) this.hitCore(core, dig, X, Y);
     for (const [id, p] of this.state.players) {
-      const dx = p.x - b.tx, dy = p.y - b.ty, d = Math.hypot(dx, dy);
-      if (!p.alive || !p.inGame || d > r || !this.canHurt(b.owner, p)) continue;
+      const dx = p.x - X, dy = p.y - Y, d = Math.hypot(dx, dy);
+      if (!p.alive || !p.inGame || d > r || (team && !this.canHurt(owner, p))) continue;
       const f = 1 - 0.5 * d / r;
-      this.hurt(id, damage * f, b.owner, dx / (d || 1) * R.bombKnock * f, dy / (d || 1) * R.bombKnock * f);
+      this.hurt(id, damage * f, owner, dx / (d || 1) * R.bombKnock * f, dy / (d || 1) * R.bombKnock * f);
     }
   }
+
+  /** A clan without a core has nothing left to lose. */
+  furious(team: number): boolean { const s = this.state; return s.open && s.safe === 1 && !(s.cores[team] > 0) && this.clans().some((t) => s.cores[t] > 0); }
 
   hurt(id: string, damage: number, by: string, kx = 0, ky = 0): void {
     const p = this.state.players.get(id), m = this.meta.get(id);
     if (!p?.alive || !m || this.state.phase !== "playing") return;
+    const from = this.state.players.get(by);
+    if (from && from !== p && this.furious(from.team)) damage *= this.rules.fury;
     p.hp -= damage * (1 - Math.min(0.95, this.power("armour", p.armour)));
     p.vx += kx; p.vy += ky;
     if (kx || ky) { m.pusher = by; m.pushed = 3; }
@@ -311,8 +350,9 @@ export class BreachSim extends Match<Player, Content, Meta> {
     p.falls++;
     p.back = this.rules.respawn;
     m.spiritAt = this.state.timer + (p.bot ? BOT_SPIRIT_DELAY : 0);
-    const from = this.state.players.get(by);
     if (from && !this.sameTeam(from, p)) from.kos++;
+    // Whatever they carried is for whoever gets there first.
+    this.drop(p.x, p.y, BAG.map((b) => p[b])); for (const b of BAG) p[b] = 0;
     this.show({ k: "ko", id, by, x: p.x, y: p.y }, p.x, p.y);
   }
 
@@ -436,6 +476,23 @@ export class BreachSim extends Match<Player, Content, Meta> {
         m.calm = 0;
         if (p.hp <= 0) this.hurt(id, 1, "");
       }
+    }
+    for (const [id, p] of s.players) {
+      if (!p.alive || !p.inGame) continue;
+      if (bagOf(p) && this.isHome(p)) this.bank(id, p);
+      for (const [k, q] of s.sacks) {
+        if (Math.hypot(q.x - p.x, q.y - p.y) > 0.75 || bagOf(p) >= R.bag) continue;
+        const got = [q.wood, q.stone, q.iron, q.gem], had = bagOf(p); s.sacks.delete(k);
+        let room = R.bag - had;
+        const took = got.map((n, m) => { const t = Math.min(n, Math.max(0, room)); room -= t; p[BAG[m]] += t; return t; });
+        this.show({ k: "sack", id, x: q.x, y: q.y, got: took }, q.x, q.y); this.drop(q.x, q.y, got.map((n, m) => n - took[m]));
+        break;
+      }
+    }
+    for (const [i, k] of [...this.kegs]) {
+      if ((k.left -= dt) > 0) continue;
+      this.kegs.delete(i); if (this.cells[i] !== CELL.KEG) continue;
+      this.set(i, CELL.FLOOR); this.blast(i % this.cave.w + 0.5, Math.floor(i / this.cave.w) + 0.5, R.kegRadius, R.kegDig, R.kegPower, k.by, 0);
     }
     for (const [i, cd] of this.turrets) this.turrets.set(i, cd > 0 ? cd - dt : this.aimTurret(i));
     this.stepArrows(dt);

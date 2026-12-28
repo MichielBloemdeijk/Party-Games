@@ -86,8 +86,45 @@ test("you dig a tunnel you fit in, and the clan gets what is in it", () => {
   for (let x = 9; x < 14; x++) for (const y of [11, 12]) (sim as any).set(cell(sim, x, y), x === 10 ? CELL.IRON : CELL.DIRT);
   run(12, { use: true, mx: 1, aim: 0 });
   expect(ann.x).toBeGreaterThan(11);
-  expect(sim.state.piles[pileAt(1, 2)]).toBeGreaterThanOrEqual(4);
-  expect(sim.state.piles[pileAt(2, 2)]).toBe(0);
+  // Far from home it is in the bag, and at home it goes to the pile by itself.
+  expect(ann.gotIron).toBeGreaterThanOrEqual(4);
+  expect(sim.state.piles[pileAt(1, 2)]).toBe(0);
+  const had = ann.gotIron; ann.x = 5.5; run(DT * 2);
+  expect([ann.gotIron, sim.state.piles[pileAt(1, 2)], sim.state.piles[pileAt(2, 2)]]).toEqual([0, had, 0]);
+});
+
+test("a full bag leaves the rest on the floor, and a knockout empties it for whoever comes first", () => {
+  const { sim, ann, bob, run, open } = match();
+  ann.x = 14.5; ann.y = 12.5; for (let x = 13; x < 17; x++) (sim as any).set(cell(sim, x, 12), CELL.FLOOR);
+  (sim as any).set(cell(sim, 15, 12), CELL.CHEST);
+  ann.gotStone = sim.rules.bag - 5; run(3, { use: true, aim: 0 });
+  expect(ann.gotWood + ann.gotStone + ann.gotIron + ann.gotGem).toBe(sim.rules.bag);
+  expect([...sim.state.sacks.values()].reduce((n, q) => n + q.wood + q.stone + q.iron + q.gem, 0)).toBe(MATERIALS.reduce((n, m) => n + sim.content.blocks.chest[m], 0) - 5);
+  sim.state.sacks.clear(); open(); ann.x = 14.5; ann.y = 12.5; sim.hurt("ann", 999, "bob");
+  expect(sim.state.sacks.size).toBe(1);
+  bob.x = 14.5; bob.y = 12.5; run(DT * 2);
+  expect([bob.gotStone, sim.state.sacks.size]).toEqual([sim.rules.bag - 5, 0]);
+});
+
+test("a keg of powder looks like dirt, goes off after a hit, breaks the rock around it and lights the next one", () => {
+  const { sim, ann, bob, run } = match();
+  ann.x = 12.5; ann.y = 12.5; bob.x = 40.5;
+  for (let y = 9; y < 17; y++) for (let x = 10; x < 21; x++) (sim as any).set(cell(sim, x, y), CELL.DIRT);
+  (sim as any).set(cell(sim, 12, 12), CELL.FLOOR); (sim as any).set(cell(sim, 13, 12), CELL.KEG); (sim as any).set(cell(sim, 15, 12), CELL.KEG); (sim as any).set(cell(sim, 14, 13), CELL.IRON);
+  run(DT); expect(sim.known[1][cell(sim, 13, 12)]).toBe(CELL.KEG);
+  run(DT * 2, { use: true, aim: 0 }); expect(sim.cells[cell(sim, 13, 12)]).toBe(CELL.KEG);
+  ann.x = 5.5; run(sim.rules.kegFuse + 0.5);
+  expect([13, 14, 15, 16].map((x) => sim.cells[cell(sim, x, 12)])).toEqual([0, 0, 0, 0]);
+  expect([...sim.state.sacks.values()].some((q) => q.iron > 0)).toBe(true);
+  expect(ann.hp).toBe(sim.rules.health);
+});
+
+test("a clan without a core hits harder as long as another core stands", () => {
+  const { sim, bob, open } = match();
+  open();
+  expect(sim.furious(1)).toBe(false);
+  sim.state.cores[1] = 0; expect([sim.furious(1), sim.furious(2)]).toEqual([true, false]);
+  const hp = bob.hp; sim.hurt("bob", 10, "ann"); expect(hp - bob.hp).toBeCloseTo(10 * sim.rules.fury, 3);
 });
 
 test("nobody can see or hear more of the other side than they should", () => {
@@ -167,7 +204,7 @@ test("swords, arrows, bombs, turrets and spikes hurt the others, and armour help
   ann.bow = 1; face(3); run(0.4, { shoot: true });
   expect(bob.hp).toBe(100 - goodOf(sim.content, "bow", 1)!.power);
   bob.armour = 3; face(1); run(0.4); run(DT, { use: true });
-  expect(bob.hp).toBeCloseTo(100 - goodOf(sim.content, "sword", 1)!.power * 0.5);
+  expect(bob.hp).toBeCloseTo(100 - goodOf(sim.content, "sword", 1)!.power * (1 - goodOf(sim.content, "armour", 3)!.power));
   bob.armour = 0; ann.bombs = 1; face(3); run(DT, { bomb: true, dist: 3 }); run(2);
   expect([bob.hp < 60, ann.hp, ann.bombs]).toEqual([true, 100, 0]);
   rich(); face(3); order("turret", { aim: -Math.PI / 2, dist: 1 }); run(0.6);

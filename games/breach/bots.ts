@@ -1,6 +1,6 @@
 import { BLOCKS, CELL, isBuilt, isSafe, passable, teamOf } from "./cave.ts";
 import { offer, pileOf } from "./forge.ts";
-import { IDLE, type Command, type Player } from "./schema.ts";
+import { IDLE, bagOf, type Command, type Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
 import { GEAR, KINDS, MATERIALS, type Kind } from "./spec.ts";
 
@@ -111,7 +111,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   const crew = [...sim.state.players.values()].filter((o) => o.bot && o.inGame && o.team === p.team), rank = crew.indexOf(p);
   const guard = rank < 0 ? b.nature >= sim.bot.raiders : crew.length > 1 && rank >= Math.min(crew.length - 1, Math.round(crew.length * sim.bot.raiders));
   // Halfway through the fight the whole clan goes for their core.
-  const push = open && sim.state.timer > sim.mode.prepare + sim.mode.fight * 0.5;
+  const push = open && sim.state.timer > sim.mode.prepare + sim.mode.fight * 0.4;
   const raider = !guard || push || sim.state.safe < 1 || !(sim.state.cores[p.team] > 0), builds = guard || crew.length === 1;
   let walls = 0;
   for (const c of known) if (teamOf(c) === p.team && (c & 15) < 3) walls++;
@@ -125,7 +125,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   }
   const f = forges[p.team], atForge = Math.hypot(f.x - p.x, f.y - p.y) < sim.rules.forgeReach - 0.3, homeRow = mine(6, mid), middle = mine(w / 2 - 1, teams > 2 ? h / 2 - 1 : mid);
   // In the last minute the pile is for the defence first.
-  const fortify = !open && sim.wallIn < 60 && walls < 8;
+  const fortify = !open && sim.wallIn < 40 && walls < 6;
   if (mayBuy && wish && canPay(wish) && (!open || atForge) && !fortify) {
     if (atForge) { b.act = KINDS.indexOf(wish) + 1; b.path = []; b.plan = 0.4; return; }
     return go(mine(6, mid - 2));
@@ -153,7 +153,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     if (raider) {
       // Alone or hurt you get nowhere, so heal at home, and wait for the others there.
       const home = Math.hypot(own.x - p.x, own.y - p.y) < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
-      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < 25 || (home && (p.hp < 85 || together.some((o) => !o.alive || (o.hp < 60 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
+      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < 22 || (home && (p.hp < 70 || together.some((o) => (!o.alive && o.back > 2.5) || (o.hp < 45 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
       const core = best((i) => (isBuilt(known[i], "core") && teamOf(known[i]) !== p.team ? 1 : 0));
       if (core >= 0 && sim.state.safe === 1) return go(core);
       let near = Infinity, at = -1;
@@ -166,6 +166,11 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     return go(at);
   }
   if (sim.wallIn < 6) return go(raider ? (teams > 2 && b.nature * 100 % 1 < 0.5 ? mine(mid + 4, lh - 2) : mine(lw - 2, teams > 2 ? mid + 4 : Math.floor(p.y))) : homeRow);
+
+  // A full bag goes home first, and so does a half full one when it is almost time.
+  if (bagOf(p) >= sim.rules.bag * (sim.wallIn < 25 ? 0.3 : 0.85)) return go(mine(6, mid - 1));
+  // What somebody else could not carry is easy to take.
+  if (bagOf(p) < sim.rules.bag * 0.6) { let near = 7, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y), far = cost[i]; if (known[i] === CELL.FLOOR && far < near) { near = far; at = i; } } if (at >= 0) return go(at); }
 
   // Dig for what the next wish needs.
   if (b.path.length && !passable(known[b.path.at(-1)!], p.team)) return;
@@ -191,6 +196,7 @@ function reachable(sim: BreachSim, p: Player, known: Uint8Array): { cost: Float6
   const { w } = sim.cave, n = known.length, cost = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), dig = sim.rules.swingTime * sim.rules.speed / Math.max(0.1, sim.power("pick", p.pick));
   const price = (c: number): number => {
     if (c === CELL.HAZARD) return 10;
+    if (c === CELL.KEG) return 60;
     if (passable(c, p.team)) return isBuilt(c, "spikes") && teamOf(c) !== p.team ? 5 : 1;
     if (c === CELL.WALL || c === CELL.BEDROCK || c === CELL.UNKNOWN || isBuilt(c, "forge") || (isBuilt(c, "core") && teamOf(c) === p.team)) return Infinity;
     return 1 + dig * (sim.content.blocks[BLOCKS[c] ?? ""]?.health ?? 10);
