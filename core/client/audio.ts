@@ -10,8 +10,6 @@ let noise: AudioBuffer;
 const blasts = {} as Record<BlastName, AudioBuffer[]>;
 // Move the faders even for notes already queued, with a short ramp to avoid clicks.
 let effectsLevel = 0.5, voiceLevel = 0.5;
-/** Music, menus and the signs on the screen. The countdown has to be heard over a fight. */
-const VOICES = 1.8;
 export const volume = {
   get value(): number { return effectsLevel; },
   set value(level: number) {
@@ -42,7 +40,7 @@ export function openAudio(): void {
   mix.connect(limit).connect(c.destination);
   // Share the center channel. Reading the beat must not build audio nodes every frame.
   voices = c.createGain();
-  voices.gain.value = voiceLevel * VOICES;
+  voices.gain.value = voiceLevel * 1.4;
   voices.connect(mix);
   center = { c, to: c.createStereoPanner() };
   center.to.connect(voices);
@@ -193,7 +191,7 @@ export const speaker = Object.defineProperty(channel, "volume", {
   get: () => voiceLevel,
   set(level: number) {
     voiceLevel = level;
-    if (voices) voices.gain.setTargetAtTime(level * VOICES, voices.context.currentTime, 0.006);
+    if (voices) voices.gain.setTargetAtTime(level * 1.4, voices.context.currentTime, 0.006);
   },
 }) as typeof channel & { volume: number };
 
