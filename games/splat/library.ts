@@ -16,14 +16,14 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
 
   weapons: {
-    marker: { name: "Marker", damage: 27, fireRate: 5.5, oneHitRate: 0.7, speed: 50 },
-    grenade: { name: "Grenade", kind: "lob", color: "#ff5d5d", damage: 90, knock: 1.5, fireRate: 0.2, magazine: 0, spread: 0, speed: 16, drop: 20, blastRadius: 3.6, wallDamage: 200 },
-    sprayer: { name: "Sprayer", color: "#ffb703", damage: 17, knock: 0.06, fireRate: 12, oneHitRate: 0.7, magazine: 60, reload: 2.3, spread: 0.034, speed: 40, range: 45, zoom: 1.3 },
-    longshot: { name: "Longshot", color: "#7dffea", damage: 67, knock: 0.6, fireRate: 0.95, oneHitRate: 2.2, magazine: 5, reload: 2.6, spread: 0, speed: 125, range: 120, drop: 3, zoom: 3 },
-    scatter: { name: "Scatter", color: "#ff9f5a", damage: 10, knock: 0.2, fireRate: 1.2, magazine: 6, reload: 1.8, pellets: 9, spread: 0.065, speed: 40, range: 18, zoom: 1.2 },
-    launcher: { name: "Balloon launcher", color: "#ff7ad9", damage: 100, knock: 1.4, fireRate: 1.3, magazine: 4, reload: 2, spread: 0, speed: 34, drop: 10, size: 2.2, blastRadius: 3.3, wallDamage: 20 },
+    marker: { name: "Marker", damage: 13, fireRate: 5.5, oneHitRate: 0.7, speed: 50 },
+    grenade: { name: "Grenade", kind: "lob", color: "#ff5d5d", damage: 46, knock: 1.5, fireRate: 0.2, magazine: 0, spread: 0, speed: 16, drop: 20, blastRadius: 3.6, wallDamage: 200 },
+    sprayer: { name: "Sprayer", color: "#ffb703", damage: 8.4, knock: 0.06, fireRate: 12, oneHitRate: 0.7, magazine: 60, reload: 2.3, spread: 0.034, speed: 40, range: 45, zoom: 1.3 },
+    longshot: { name: "Longshot", color: "#7dffea", damage: 50, knock: 0.6, fireRate: 1.1, oneHitRate: 2.2, magazine: 5, reload: 2.6, spread: 0, speed: 125, range: 120, drop: 3, zoom: 3 },
+    scatter: { name: "Scatter", color: "#ff9f5a", damage: 4.2, knock: 0.2, fireRate: 1.2, magazine: 6, reload: 1.8, pellets: 9, spread: 0.065, speed: 40, range: 18, zoom: 1.2 },
+    launcher: { name: "Balloon launcher", color: "#ff7ad9", damage: 44.5, knock: 1.4, fireRate: 1.35, magazine: 4, reload: 1.8, spread: 0, speed: 36, drop: 10, size: 2.2, blastRadius: 3.3, wallDamage: 20 },
     // For kill streaks. They stop working without these names.
-    sentry: { name: "Sentry gun", color: "#9ad1ff", damage: 13, knock: 0.05, fireRate: 5, magazine: 0, spread: 0.035, speed: 44, range: 40 },
+    sentry: { name: "Sentry gun", color: "#9ad1ff", damage: 8.8, knock: 0.05, fireRate: 5, magazine: 0, spread: 0.035, speed: 44, range: 40 },
     strike: { name: "Airstrike balloon", color: "#ff5d5d", damage: 170, knock: 1.5, magazine: 0, spread: 0, speed: 22, range: 40, drop: 14, size: 3.5, blastRadius: 3, wallDamage: 100 },
     rain: { name: "Paint rain", color: "#7dffea", damage: 45, knock: 0.3, magazine: 0, spread: 0, speed: 22, range: 40, drop: 10, size: 2, blastRadius: 1.5, wallDamage: 10 },
   },
@@ -31,8 +31,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   classes: {
     allrounder: { name: "All-rounder" },
     gunner: { name: "Gunner", primary: "sprayer", moveSpeed: 5.6, health: 1.3 },
-    sniper: { name: "Sniper", primary: "longshot", secondary: "", health: 0.7, dashCooldown: 2.5 },
-    runner: { name: "Runner", primary: "scatter", secondary: "", moveSpeed: 7.3, jumpSpeed: 9.6, dashCooldown: 1.3, dashDamage: 50 },
+    sniper: { name: "Sniper", primary: "longshot", secondary: "", health: 0.85, dashCooldown: 2.5 },
+    runner: { name: "Runner", primary: "scatter", secondary: "", moveSpeed: 7.3, jumpSpeed: 9.6, dashCooldown: 1.3, dashDamage: 31 },
     demolisher: { name: "Demolisher", primary: "launcher", moveSpeed: 6.2, barrierMax: 1 },
   },
 
@@ -40,25 +40,25 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   levels: {
     towers: {
-      name: "Twin Towers",
+      name: "Twin Towers", place: "harbour", floorColor: "#7f8099", blockColor: "#b8503c", accentColor: "#f2b632", skyColor: "#f0b48e",
       map: map(
         "........................",
-        ".AAAA....x....o....>>22.",
-        ".AAAA..........1...>>22.",
+        ".AAAA....x....o..O.>>22.",
+        ".AAAA..#.......1...>>22.",
         ".......W.W....11.....==.",
-        "..o......1...........==.",
+        "..o......1..O.....#..==.",
         "......................==",
         "..11..>>22====2....o..==",
         "..11....22....2.....1.22",
       ),
     },
     castle: {
-      name: "The Keep", floorColor: "#c9a86a", blockColor: "#d8c7a8", accentColor: "#c8553d", skyColor: "#f5c58e",
+      name: "The Keep", place: "factory", floorColor: "#d2b898", blockColor: "#ecdfc8", accentColor: "#c4664c", skyColor: "#f5c58e",
       map: map(
         "........................",
-        ".AA...o......x.....1....",
-        ".AA......11.....W.......",
-        ".AA..x......vvv.....o...",
+        ".AA...o...#..x...O.1....",
+        ".AA...#..11.....W...#...",
+        ".AA..x......vvv.....o.O.",
         ".AA......2==222==2......",
         "...11....2..222..2..11..",
         ".......>>2..333..2......",
@@ -66,31 +66,31 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ),
     },
     speedball: {
-      name: "Speedball", floorColor: "#5fa55a", blockColor: "#3f7de0", accentColor: "#ffd23f",
+      name: "Speedball", place: "skatepark", floorColor: "#d8d2ce", blockColor: "#5a97dc", accentColor: "#ff9a5a",
       map: map(
         "....................",
-        ".A...o...x...1...o..",
-        ".A......O..o......1.",
-        ".A..1......1..O.....",
-        ".A.....x........x...",
-        ".A..O.....11.o......",
+        ".A...O...x...#...o..",
+        ".A......#..O.#....1.",
+        ".A..#...#..1.....O..",
+        ".A..#..x.....O..x...",
+        ".A..O.....##....o.#.",
       ),
     },
     heights: {
-      name: "High Ground", floorColor: "#8c7bb5", blockColor: "#f3e9ff", accentColor: "#40c9a2", skyColor: "#b9a5ff",
+      name: "High Ground", place: "roofs", floorColor: "#7c72a6", blockColor: "#d8c6ea", accentColor: "#40c9a2", skyColor: "#b9a5ff",
       map: map(
         "......................",
         ".AAA..>1111>>33....x..",
-        ".AAA..>1111>>33.......",
-        ".......1..1..==..o....",
-        "..x.......o..==.......",
-        ".....1.......33<<11<..",
+        ".AAA..>1111>>33..O....",
+        ".....#.1..1..==..O....",
+        "..x.......O..==.......",
+        "..O..1.......33<<11<..",
         "..o......W.W.33<<11<..",
       ),
     },
     // Bigger fields for slower games. One side is close and full of cover, the other is open with long lines of sight.
     town: {
-      name: "Old Town", floorColor: "#9aa66b", blockColor: "#e3cdb0", accentColor: "#a8503c", skyColor: "#9cc3e6",
+      name: "Old Town", place: "village", floorColor: "#94b35a", blockColor: "#e3cdb0", accentColor: "#a8503c", skyColor: "#9cc3e6",
       map: map(
         ".....................H..............",
         "....##W#...##WW##...................",
@@ -109,7 +109,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ),
     },
     woods: {
-      name: "Pine Hill", floorColor: "#6f9a58", blockColor: "#a9aeb3", accentColor: "#8a6b48", skyColor: "#a9c9d8",
+      name: "Pine Hill", place: "forest", floorColor: "#86ab52", blockColor: "#a9aeb3", accentColor: "#8a6b48", skyColor: "#a9c9d8",
       map: map(
         "....T..T....T....T......................",
         "..T....T..T....T...T....................",
@@ -130,13 +130,13 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   modes: {
     practice: { name: "Practice", respawn: true, streaks: true, winBy: "none", countdown: 0 },
-    splatrace: { name: "Splat Race", respawn: true, streaks: true, winBy: "kos", koTarget: 30, timeLimit: 480, winsNeeded: 1 },
-    teamsplat: { name: "Team Splat Race", teams: 2, respawn: true, streaks: true, winBy: "kos", koTarget: 50, timeLimit: 600, winsNeeded: 1 },
+    splatrace: { name: "Splat Race", respawn: true, streaks: true, winBy: "kos", koTarget: 20, timeLimit: 300, resultsTime: 5, winsNeeded: 1 },
+    teamsplat: { name: "Team Splat Race", teams: 2, respawn: true, streaks: true, winBy: "kos", koTarget: 40, timeLimit: 420, resultsTime: 5, winsNeeded: 1 },
     elimination: { name: "Last One Standing", timeLimit: 150 },
     teamelimination: { name: "Team Elimination", teams: 2, timeLimit: 150 },
     onehit: { name: "One Hit, You're Out", teams: 2, timeLimit: 120, oneHit: true },
-    realistic: { name: "Realistic", respawn: true, streaks: true, respawnDelay: 5, oneHit: true, winBy: "kos", koTarget: 30, timeLimit: 720, winsNeeded: 1 },
-    teamrealistic: { name: "Team Realistic", teams: 2, respawn: true, streaks: true, respawnDelay: 5, oneHit: true, winBy: "kos", koTarget: 50, timeLimit: 720, winsNeeded: 1 },
+    realistic: { name: "Realistic", respawn: true, streaks: true, respawnDelay: 5, oneHit: true, winBy: "kos", koTarget: 20, timeLimit: 420, resultsTime: 5, winsNeeded: 1 },
+    teamrealistic: { name: "Team Realistic", teams: 2, respawn: true, streaks: true, respawnDelay: 5, oneHit: true, winBy: "kos", koTarget: 40, timeLimit: 480, resultsTime: 5, winsNeeded: 1 },
   },
 };
 

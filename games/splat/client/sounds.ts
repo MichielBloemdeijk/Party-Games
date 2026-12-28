@@ -95,6 +95,10 @@ export const TUNES = {
   // Something very heavy coming down.
   incoming: { length: 3, tones: [[0, 2.95, 95, 48, 0.5]], roar: [1.2, 180, 1500], buzz: 4, drive: 1.8 },
   alarm: { length: 0.42, buzz: 12, drive: 2.5, tones: [[0, 0.36, 233, 233, 0.6], [0, 0.36, 247, 247, 0.6]] },
+  // Air that runs out of a bunker.
+  hiss: { length: 1, tones: [], rumble: [1.4, 0.4, 9000, 2600] },
+  // The match is won.
+  win: { length: 1.5, buzz: 5, tones: [[0, 0.16, 392, 392, 0.5], [0.13, 0.16, 523, 523, 0.5], [0.26, 0.16, 659, 659, 0.5], [0.39, 0.95, 784, 784, 0.55], [0.39, 0.95, 523, 523, 0.4], [0.39, 0.95, 659, 659, 0.4]] },
   tick: { length: 0.16, tones: [[0, 0.14, 880, 880, 0.7]] },
   nuke: { length: 6.5, drive: 2.2, crack: [3.5, 0.06], tones: [[0, 0.7, 140, 34, 1.8], [0.05, 2.6, 46, 24, 0.35]], rumble: [2, 0.9, 6000, 130], debris: [90, 3.5, 0.3] },
   // Added to the wet sound of grenades and airstrikes.
@@ -146,7 +150,7 @@ export function renderTune(tune: Tune, rate: number): Float32Array<ArrayBuffer> 
   for (let i = 0; i < n; i++) out[i] *= (0.95 / top) * Math.min(1, (n - 1 - i) / fade);
   return out;
 }
-const LOUD: Record<TuneName, number> = { reward: 0.4, warning: 0.45, siren: 0.55, incoming: 0.9, alarm: 0.5, tick: 0.35, nuke: 2.6, blast: 0.9 }, tunes: Partial<Record<TuneName, AudioBuffer[]>> = {};
+const LOUD: Record<TuneName, number> = { reward: 0.4, warning: 0.45, siren: 0.55, incoming: 0.9, alarm: 0.5, hiss: 0.4, win: 0.5, tick: 0.35, nuke: 2.6, blast: 0.9 }, tunes: Partial<Record<TuneName, AudioBuffer[]>> = {};
 export function playTune(name: TuneName, near = 1, speed = 1): void { if (tunes[name]) playSound(tunes[name], LOUD[name] * near, speed); }
 
 /** Call once after the audio has started, so the first shot does not have to wait for its sound. */

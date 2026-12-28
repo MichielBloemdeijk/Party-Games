@@ -34,22 +34,39 @@ describe("streaks", () => {
     g.splat("a", "b", 3); expect(g.p("a").uav).toBeGreaterThan(0);
     g.splat("a", "b", 2); expect(g.p("a").held).toBe(1);
     g.splat("a", "b", 4, "sentry"); expect(g.p("a").streak).toBe(5); expect(g.p("a").kos).toBe(9);
-    g.splat("a", "b", 10); expect(g.p("a").held).toBe(7); expect(g.p("a").gold).toBe(true);
+    g.splat("a", "b", 8); expect(g.p("a").held).toBe(7); expect(g.p("a").gold).toBe(true);
     // Being splatted ends it, gives a bonus, and leaves you what you still had.
     g.splat("b", "a", 1);
-    expect(g.p("a")).toMatchObject({ streak: 0, gold: false, held: 7 }); expect(g.p("b").kos).toBe(3); expect(g.has("shutdown", { id: "b", n: 15 })).toBe(true);
+    expect(g.p("a")).toMatchObject({ streak: 0, gold: false, held: 7 }); expect(g.p("b").kos).toBe(3); expect(g.has("shutdown", { id: "b", n: 13 })).toBe(true);
   });
   test("only exist in modes that use them, and can be switched off", () => {
     const M = defaultContent().modes;
     expect(Object.keys(M).filter((m) => M[m].streaks)).toEqual(["practice", "splatrace", "teamsplat", "realistic", "teamrealistic"]);
     for (const m of Object.values(M)) if (m.streaks && m.winBy === "kos") expect(m.koTarget).toBeGreaterThan(defaultContent().streaks.main.nukeAt);
-    const g = setup("splatrace", "a", "b"); g.sim.content.streaks.main.on = false; g.splat("a", "b", 20);
+    const g = setup("splatrace", "a", "b"); g.sim.content.streaks.main.on = false; g.splat("a", "b", 16);
     expect(g.p("a").streak).toBe(0); expect(g.s.nukeBy).toBe("");
     expect(ladder(defaultContent().streaks.main).map((r) => r.reward)).toEqual(["uav", "drop", "sentry", "strike", "rain", "gold", "nuke"]);
   });
   test("a new match takes everything away", () => {
     const g = setup("splatrace", "a", "b"); g.splat("a", "b", 11); g.sim.startMatch();
     expect(g.p("a")).toMatchObject({ streak: 0, held: 0, uav: 0 });
+  });
+});
+
+describe("the crown and the golden marker", () => {
+  test("whoever is ahead wears the crown, and it is worth one more", () => {
+    const g = setup("splatrace", "a", "b", "c"); g.splat("a", "b", 2); g.run(DT); expect(g.s.leader).toBe("");
+    g.splat("a", "b", 2); g.run(DT); expect(g.s.leader).toBe("a");
+    g.p("c").kos = 4; g.run(DT); expect(g.s.leader).toBe("a");
+    g.splat("b", "a", 1); expect(g.p("b").kos).toBe(2); expect(g.has("crown", { id: "b", from: "a" })).toBe(true);
+    g.p("c").kos = 5; g.run(DT); expect(g.s.leader).toBe("c");
+    g.sim.setMode("elimination"); g.run(0.1); expect(g.s.leader).toBe("");
+  });
+  test.each(Object.keys(defaultContent().levels))("lands in the middle of %s, where you can walk to", (level) => {
+    const g = setup("splatrace", "a", "b"), S = g.sim.content.streaks.main; g.sim.setLevel(level); g.sim.startMatch();
+    let n = 0; while (!g.s.crates.size && n++ < 80) g.run(1);
+    const c = [...g.s.crates.values()][0]; expect(c.owner).toBe(""); expect(g.has("prize")).toBe(true); expect(Math.hypot(c.x, c.y)).toBeLessThan(9);
+    g.run(S.prizeFall + 0.1); g.put("a", c.x, c.y); g.p("a").z = c.z; g.run(DT); expect(g.p("a").gold).toBe(true); expect(g.s.crates.size).toBe(0);
   });
 });
 
@@ -94,14 +111,14 @@ describe("rewards", () => {
     }
   });
   test("paint rain falls on others and leaves its owner alone", () => {
-    const g = setup("splatrace", "a", "b"); g.splat("a", "b", 12); g.sim.spawn("b"); g.p("a").hp = 100; g.run(12);
+    const g = setup("splatrace", "a", "b"); g.splat("a", "b", 11); g.sim.spawn("b"); g.p("a").hp = 100; g.run(12);
     expect(g.fx.filter((f) => f.k === "boom").length).toBeGreaterThan(80); expect(g.has("hit", { id: "b" })).toBe(true); expect(g.p("a").hp).toBe(100);
   });
 });
 
 describe("the nuke", () => {
   test("wins the match after its countdown, whatever else happens", () => {
-    const g = setup("splatrace", "a", "b"); g.splat("a", "b", 20); expect(g.s.nukeBy).toBe("a");
+    const g = setup("splatrace", "a", "b"); g.sim.content.streaks.main.rainAt = 0; g.splat("a", "b", 16); expect(g.s.nukeBy).toBe("a");
     g.p("b").kos = 40; g.run(5); expect(g.s.phase).toBe("playing");
     g.splat("b", "a", 1); g.run(2.1);
     expect(g.s.phase).toBe("results"); expect(g.s.winner).toBe("a wins the match!"); expect(g.has("nuke", { id: "a" })).toBe(true);
@@ -109,13 +126,13 @@ describe("the nuke", () => {
     g.run(NUKE_SHOW + 0.2); expect(g.s.phase).toBe("lobby"); expect(g.s.nukeBy).toBe("");
   });
   test("wins for the whole team", () => {
-    const g = setup("teamsplat", "a", "b", "c", "d"); g.splat("a", "b", 20); g.run(7.2);
+    const g = setup("teamsplat", "a", "b", "c", "d"); g.splat("a", "b", 16); g.run(7.2);
     expect(g.s.winner).toMatch(/team wins the match/); expect(g.p("c").wins).toBe(1); expect(g.p("b").wins).toBe(0);
   });
   test("only shows itself in free play, is not for bots, and goes away with its owner", () => {
-    const g = setup("practice", "a", "b"); g.splat("a", "b", 20); g.run(7.2); expect(g.has("nuke")).toBe(true); expect(g.s.phase).toBe("playing"); g.run(NUKE_SHOW); expect(g.s.nukeBy).toBe("");
-    const h = setup("splatrace", "a", "b"); h.p("a").bot = true; h.splat("a", "b", 20); expect(h.s.nukeBy).toBe("");
-    const i = setup("splatrace", "a", "b"); i.splat("a", "b", 20); i.sim.leaveMatch("a"); i.run(8); expect(i.s.nukeBy).toBe(""); expect(i.s.phase).toBe("playing");
+    const g = setup("practice", "a", "b"); g.splat("a", "b", 16); g.run(7.2); expect(g.has("nuke")).toBe(true); expect(g.s.phase).toBe("playing"); g.run(NUKE_SHOW); expect(g.s.nukeBy).toBe("");
+    const h = setup("splatrace", "a", "b"); h.p("a").bot = true; h.splat("a", "b", 16); expect(h.s.nukeBy).toBe("");
+    const i = setup("splatrace", "a", "b"); i.splat("a", "b", 16); i.sim.leaveMatch("a"); i.run(8); expect(i.s.nukeBy).toBe(""); expect(i.s.phase).toBe("playing");
   });
 });
 
