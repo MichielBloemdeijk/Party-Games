@@ -4,7 +4,7 @@ import { sounds } from "../../../../core/client/game-sounds.ts";
 import type { RaceState } from "../../schema.ts";
 import type { Content } from "../../spec.ts";
 import { levelMap } from "./map.ts";
-import { clockOf, gapOf } from "./times.ts";
+import { clockOf, exactGap } from "./times.ts";
 
 /** Seconds that the order of this race is shown, before everybody moves to where they are in the whole Grand Prix. */
 const RACE = 2.7;
@@ -37,7 +37,7 @@ export class Table {
     setText(this.title, s.races > 1 ? `Race ${s.race + 1}: ${level?.name ?? ""}` : level?.name ?? "");
     this.root.style.setProperty("--count", String(all.length)); this.root.classList.toggle("many", all.length > 8); this.root.classList.toggle("points", s.races > 1);
     this.rows = order.map(({ p, q }, i) => {
-      const n = el("b"), total = el("strong"), when = q.time ? (q.time === first ? clockOf(q.time) : gapOf(q.time - first)) : "Too late", e = el("div", { className: `${p.id === me ? "mine" : ""}${s.recordBy === p.id ? " fast" : ""}` }, n, head(p), el("span", {}, p.name), el("i", { className: "lap" }, s.recordBy === p.id ? `Fastest lap ${clockOf(s.record)}` : ""), el("em", {}, when), el("u", {}, `+${q.got}`), total);
+      const n = el("b"), total = el("strong"), when = q.time ? (q.time === first ? clockOf(q.time) : exactGap(q.time - first)) : "Too late", e = el("div", { className: `${p.id === me ? "mine" : ""}${s.recordBy === p.id ? " fast" : ""}` }, n, head(p), el("span", {}, p.name), el("i", { className: "lap" }, s.recordBy === p.id ? `Fastest lap ${clockOf(s.record)}` : ""), el("em", {}, when), el("u", {}, `+${q.got}`), total);
       e.style.setProperty("--c", p.color); e.style.setProperty("--i", String(i));
       return { e, n, total, id: p.id, first: i, then: sum.findIndex((o) => o.p === p), before: q.kos - q.got, now: q.kos };
     });

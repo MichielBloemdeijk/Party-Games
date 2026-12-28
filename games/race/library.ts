@@ -9,8 +9,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   items: { main: {} },
   view: { main: {} },
   bots: {
-    easy: { name: "Easy", pace: 0.82, late: 0.25, drift: 0.3, precise: 0.3, boost: 0.15, items: 0.3, react: 0.6, slips: 6, spread: 1 },
-    medium: { name: "Medium", pace: 0.91, late: 0.6, drift: 0.7, precise: 0.65, boost: 0.55, items: 0.65, react: 0.35, slips: 2.5, spread: 1 },
+    easy: { name: "Easy", pace: 0.79, late: 0.2, drift: 0.25, precise: 0.35, boost: 0.15, items: 0.3, react: 0.6, slips: 6, spread: 1.2 },
+    medium: { name: "Medium", pace: 0.89, late: 0.5, drift: 0.6, precise: 0.65, boost: 0.45, items: 0.6, react: 0.4, slips: 3, spread: 1.2 },
     hard: { name: "Hard", slips: 0.5 },
   },
   classes: {

@@ -80,7 +80,7 @@ export class Hud {
     if (s.phase === "results") { this.long = Math.max(this.long, s.timer); this.ended += dt; } else this.long = this.ended = 0;
     const own2 = this.long > 11 ? OWN : SHORT, hold = s.phase === "results" && (this.ended < own2 || this.photo.on > 0) && s.timer > 5, tabled = this.photo.on <= 0 && ((playing && s.stage === "table") || hold);
     for (const [id, p] of s.players) if (p.inGame) this.people.push({ id, name: p.name, color: colorOf(p), skin: skinOf(content, p), points: s.races > 1 ? p.kos : undefined, text: s.races > 1 ? undefined : p.time ? clockOf(p.time) : "Too late", place: s.phase === "results" ? p.place : undefined });
-    for (const q of list) { const at = view.toScreen(q.x, q.y, q.z + 1.9); if (!at.behind && (q.mine || Math.hypot(q.x - view.camera.position.x, q.y - view.camera.position.z) < 75)) this.heads.set(q.id, at); }
+    for (const q of list) { const at = view.toScreen(q.x, q.y, q.z + 1.9); if (!at.behind && (!racing || (at.x > 0 && at.x < innerWidth)) && (q.mine || Math.hypot(q.x - view.camera.position.x, q.y - view.camera.position.z) < 75)) this.heads.set(q.id, at); }
     // On the grid you look for yourself, so a name in the same place has to go.
     const you = this.heads.get(me); if (!waiting && racing) this.heads.delete(me); else if (you && !racing) for (const [id, at] of this.heads) if (id !== me && Math.abs(at.x - you.x) < 70 && Math.abs(at.y - you.y) < 60) this.heads.delete(id);
     const held = self.item && !self.roll ? (self.item as Item) : "";
