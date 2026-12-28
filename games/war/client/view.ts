@@ -1,8 +1,4 @@
 import * as THREE from "three";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { software } from "../../../core/client/device.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { planetTime } from "../../../core/client/planet.ts";
@@ -13,6 +9,7 @@ import { homeAt } from "../map.ts";
 import type { Front, Seen } from "../schema.ts";
 import { Armada, type Trip } from "./armada.ts";
 import { R as MODEL, clock, makeBeam, makeHome, makePlanet, makeShield, softDot, unitShape, worldOf } from "./art.ts";
+import { Film } from "./film.ts";
 import { formation } from "./fleets.ts";
 import { Belts, Borders, Hole, Lines, RING, Rings, Traffic, makeDepths, makeSuns, pixel, type Line } from "./galaxy.ts";
 import { stone } from "./hulls.ts";
@@ -23,7 +20,9 @@ import { R, Studio, World, sky } from "./worlds.ts";
 
 /** World units per unit of the map. */
 export const S = 16;
-const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 6.6, FAR = 330, TILT = [0.24, 1.02] as const;
+/** Screens are wide, so the map is too. On a phone that is held upright the camera turns, and the long side goes up. */
+export const WIDE = 1.36;
+const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 6.6, FAR = 330, TILT = [0.24, 1.02, 1.22] as const;
 /** The sun is on the left and in front, so that every planet has a day and a night. */
 const SUN = new THREE.Vector3(-0.8, 0.42, 0.36).normalize();
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -32,17 +31,19 @@ const lift = (i: number) => Math.sin(i * 2.4 + 0.6) * 2.1;
 interface Spark { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; size: number; c: THREE.Color; still?: boolean }
 interface Globe { world: World; obj: THREE.Group; top: THREE.Group; free: () => void; town: { obj: THREE.Group; free: () => void } | null; townKey: string; key: string; kind: string; x: number; y: number; z: number; gone: number; moon: World | null; owner: number; color: string }
 interface Home { key: string; obj: THREE.Group; free: () => void; bodies: { body: ModernBody; x: number }[]; x: number; y: number; z: number }
+export interface Wall { x0: number; y0: number; x1: number; y1: number }
+const tall = () => innerHeight > innerWidth * 1.15;
 interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number }
 /** What the page adds to what everybody sees. */
 export interface Marks { reach: Set<number>; mine: number; selected: number; targets: Set<number>;
   /** Where you and your fleets go, as lines. Homes are below zero. */
-  routes: { from: number; to: number; you: boolean }[]; side?: number }
+  routes: { from: number; to: number; you: boolean }[]; side?: number; /** What the mouse is on, or -1. */ hover?: number }
 
 export class WarView {
   readonly camera = new THREE.PerspectiveCamera(40, 1, 0.4, 2600);
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  private composer: EffectComposer | null = null;
+  private film: Film | null = null;
   private globes: Globe[] = [];
   private homes: Home[] = [];
   private studio: Studio;
@@ -79,11 +80,15 @@ export class WarView {
   private slow = 0;
   private look = { x: 0, z: 0, d: 170, yaw: 0 };
   goal = { x: 0, z: 0, d: 170, yaw: 0 };
+  /** The whole map, the way it fits best. */
+  private rest = { x: 0, z: 0, d: 170, yaw: 0 };
   /** Somebody else holds the camera, such as a ship that you fly. `k` goes from 0, the map, to 1. */
   other: Pose | null = null;
   k = 0; private want = 0; private pace_ = 1;
-  /** The part of the screen that nothing covers, in pixels from the sides. */
-  inset = { left: 0, top: 90, right: 0, bottom: 90 };
+  /** Parts of the screen that something covers. No planet may end up there. */
+  walls: Wall[] = [];
+  /** How much room a name needs next to its planet, in pixels: to both sides, and below. */
+  room = { side: 46, low: 24 };
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
@@ -99,12 +104,7 @@ export class WarView {
     this.beam.visible = false; this.beam.scale.set(R / MODEL, R / MODEL * 1.6, R / MODEL);
     this.studio = new Studio(this.renderer);
     this.moon = new World("rock", 91, 1); this.studio.add(this.moon);
-    if (!software) {
-      this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.5, 1));
-      this.composer.addPass(new OutputPass());
-    }
+    if (!software) this.film = new Film(this.renderer, this.scene, this.camera);
     const geo = new THREE.BufferGeometry();
     for (const [k, n] of [["position", 3], ["color", 3], ["size", 1]] as const) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(SPARKS * n), n));
     this.dots = new THREE.Points(geo, new THREE.ShaderMaterial({
@@ -132,7 +132,7 @@ export class WarView {
   private resize(): void {
     const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, [2, 1.25, 1, 0.7][this.quality]) * (software ? 0.6 : 1);
     this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h, false);
-    this.composer?.setPixelRatio(ratio); this.composer?.setSize(w, h);
+    this.film?.resize(Math.round(w * ratio), Math.round(h * ratio));
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
   }
   /** Lowers the quality in steps when the device cannot keep up. */
@@ -147,44 +147,90 @@ export class WarView {
   private aim = new THREE.Vector3();
   /** From far you look down on the map like on a table, and close by you look past a planet at the sky. */
   private place(o: { x: number; z: number; d: number; yaw: number }): void {
-    const t = step(Math.log(9), Math.log(95), Math.log(o.d)), a = mix(TILT[0], TILT[1], t), c = Math.cos(a) * o.d;
+    const t = step(Math.log(9), Math.log(95), Math.log(o.d)), a = mix(TILT[0], tall() ? TILT[2] : TILT[1], t), c = Math.cos(a) * o.d;
     this.aim.set(o.x, this.level * (1 - t), o.z);
     this.camera.position.set(o.x + Math.sin(o.yaw) * c, this.aim.y + Math.sin(a) * o.d, o.z + Math.cos(o.yaw) * c); this.camera.up.set(0, 1, 0); this.camera.lookAt(this.aim);
   }
   private level = 0;
-  /** Moves the camera so that these places fit in the free part of the screen. */
-  fit(at: { x: number; z: number }[], most = FAR): void {
+  /** Moves the camera so that these places fit between the panels, as big as they can. The corners of the map are empty, so panels may be there. */
+  fit(at: { x: number; y: number; z: number }[], most = FAR): void {
     if (!at.length) return;
-    const free = { l: this.inset.left + 14, r: innerWidth - this.inset.right - 14, t: this.inset.top + 10, b: innerHeight - this.inset.bottom - 10 };
-    let x = 0, z = 0, d = 60;
-    for (const p of at) { x += p.x / at.length; z += p.z / at.length; }
-    const pts = at.flatMap((p) => [[p.x - R * 1.7, 0, p.z], [p.x + R * 1.7, 0, p.z], [p.x, R * 1.8, p.z], [p.x, -1, p.z + R * 1.5]] as [number, number, number][]), v = new THREE.Vector3(), o = { x, z, d, yaw: 0 }, fov = this.camera.fov;
+    const W = innerWidth, H = innerHeight, yaw = tall() ? Math.PI / 2 : 0, fov = this.camera.fov, o = { x: 0, z: 0, d: 0, yaw }, v = new THREE.Vector3(), n = at.length, px = new Float32Array(n), py = new Float32Array(n), pr = new Float32Array(n), { side, low } = this.room;
+    let mx = 0, mz = 0; for (const p of at) { mx += p.x / n; mz += p.z / n; }
+    const measure = () => { this.place(o); this.camera.updateMatrixWorld(); at.forEach((p, i) => { v.set(p.x, p.y, p.z); pr[i] = R * 1.5 * H / (2 * Math.tan(Math.PI / 9) * this.camera.position.distanceTo(v)); v.project(this.camera); px[i] = v.z > 1 ? -9e3 : (v.x + 1) / 2 * W; py[i] = (1 - v.y) / 2 * H; }); };
+    // How much is covered when everything moves this many pixels.
+    const cost = (dx: number, dy: number, enough: number): number => {
+      let sum = 0;
+      for (let i = 0; i < n && sum < enough; i++) {
+        const w = Math.max(this.homes.includes(at[i] as Home) ? side * 1.9 : side, pr[i]), x0 = px[i] + dx - w, x1 = px[i] + dx + w, y0 = py[i] + dy - pr[i] * 1.15, y1 = py[i] + dy + pr[i] + low;
+        sum += Math.max(0, 6 - x0) + Math.max(0, x1 - W + 6) + Math.max(0, 6 - y0) + Math.max(0, y1 - H + 6);
+        for (const b of this.walls) { const a = Math.min(x1 - b.x0, b.x1 - x0), c = Math.min(y1 - b.y0, b.y1 - y0); if (a > 0 && c > 0) sum += Math.min(a, c); }
+      }
+      return sum;
+    };
     this.camera.fov = 40; this.camera.updateProjectionMatrix();
-    for (let i = 0; i < 22; i++) {
-      this.place(o); this.camera.updateMatrixWorld();
-      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      for (const p of pts) { v.set(...p).project(this.camera); if (v.z > 1) { v.x *= -4; v.y *= -4; } const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
-      const need = Math.max((x1 - x0) / Math.max(60, free.r - free.l), (y1 - y0) / Math.max(60, free.b - free.t)), unit = o.d * 2 * Math.tan(20 * Math.PI / 180) / innerHeight;
-      o.x += ((x0 + x1) / 2 - (free.l + free.r) / 2) * unit * 0.9; o.z += ((y0 + y1) / 2 - (free.t + free.b) / 2) * unit * 1.15;
-      o.d = Math.min(most, Math.max(34, o.d * mix(1, need, 0.7)));
+    let best = { ...o, d: most, x: mx, z: mz }, least = 1e9;
+    for (let d = 40; d <= most; d *= 1.045) {
+      o.x = mx; o.z = mz; o.d = d; let left = 1e9;
+      for (let turn = 0; turn < 3; turn++) {
+        measure(); let bx = 0, by = 0, low_ = 1e9;
+        const step_ = turn ? 14 : 46, reach = turn ? 3 : 6;
+        for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) { const c = cost(i * step_, j * step_, low_) + (Math.abs(i) + Math.abs(j)) * 0.02 * step_; if (c < low_) { low_ = c; bx = i * step_; by = j * step_; } }
+        left = low_ - (Math.abs(bx) + Math.abs(by)) * 0.02;
+        const unit = d * 2 * Math.tan(Math.PI / 9) / H, sx = -bx * unit, sz = -by * unit * (tall() ? 1.06 : 1.17), c = Math.cos(yaw), k = Math.sin(yaw); o.x += sx * c + sz * k; o.z += -sx * k + sz * c;
+      }
+      measure(); left = cost(0, 0, 1e9);
+      if (left < least) { least = left; best = { ...o }; }
+      if (left < 2) break;
     }
-    this.goal = o; this.camera.fov = fov; this.camera.updateProjectionMatrix();
+    this.goal = { ...best }; this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.target = null;
     this.place(this.look);
   }
   /** Everything, or only these planets and homes. Homes are below zero: -1 is the first side. */
-  show(which?: number[]): void { this.fit((which ?? [...this.globes.map((_, i) => i).filter((i) => this.globes[i].gone < 0), ...this.homes.map((_, i) => -1 - i)]).map((i) => (i < 0 ? this.homes[-1 - i] : this.globes[i])).filter(Boolean)); }
+  show(which?: number[]): void { this.near_ = null; this.fit((which ?? [...this.globes.map((_, i) => i).filter((i) => this.globes[i].gone < 0), ...this.homes.map((_, i) => -1 - i)]).map((i) => (i < 0 ? this.homes[-1 - i] : this.globes[i])).filter(Boolean)); if (!which) this.rest = { ...this.goal }; }
+  /** The planet or home that you look at from close by, or null. */
+  private near_: number | null = null; private back = { x: 0, z: 0, d: 170, yaw: 0 };
+  get closeTo(): number | null { return this.near_; }
   /** Goes to one planet or home, so close that it fills the screen. */
-  close(i: number, d = NEAR * 1.5): void { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; if (o) this.goal = { x: o.x, z: o.z, d, yaw: this.goal.yaw }; }
-  /** Zooms towards a place on the screen, and close to a planet it lets the planet pull you in. */
-  zoom(k: number, x = innerWidth / 2, y = innerHeight / 2): void {
-    const g = this.goal, a = this.ground(x, y, g), d = Math.min(FAR, Math.max(NEAR, g.d * k));
-    if (d === g.d) return;
-    g.d = d; const b = this.ground(x, y, g);
-    if (a && b && d > 20) { g.x += a.x - b.x; g.z += a.z - b.z; }
-    if (k < 1 && d < 55) { const n = this.nearest(g.x, g.z); if (n) { const pull = Math.min(1, (1 - k) * 2.2) * step(60, 20, d); g.x = mix(g.x, n.x, pull); g.z = mix(g.z, n.z, pull); } }
-    g.x = Math.max(-EDGE, Math.min(EDGE, g.x)); g.z = Math.max(-EDGE, Math.min(EDGE, g.z));
-    this.place(this.look);
+  close(i: number, d = NEAR * 1.5): void { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; if (!o) return; if (this.near_ === null) this.back = this.goal.d > 40 ? { ...this.goal } : { ...this.rest }; this.near_ = i; this.target = null; this.goal = { x: o.x, z: o.z, d, yaw: this.goal.yaw }; }
+  /** Something from a list: a step closer, unless you are close already. */
+  visit(i: number): void { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; if (!o) return; const d = Math.min(this.goal.d, this.rest.d * 0.5); this.near_ = d < 26 ? i : null; this.back = { ...this.rest }; this.target = null; this.goal = { x: o.x, z: o.z, d, yaw: this.goal.yaw }; }
+  /** The smallest distance in pixels between two things to tap, when the camera has arrived. */
+  gap(): number {
+    this.place(this.goal); this.camera.updateMatrixWorld(); const all = [...this.places()].map((p) => this.project(new THREE.Vector3(p.x, p.y, p.z))); let least = 1e9;
+    all.forEach((a, i) => { for (let j = 0; j < i; j++) least = Math.min(least, Math.hypot(a.x - all[j].x, a.y - all[j].y)); });
+    this.place(this.look); this.camera.updateMatrixWorld(); return least;
   }
+  /** Back to where you were before you went close. */
+  away(): void { this.near_ = null; this.target = null; this.goal = { ...this.back, yaw: this.rest.yaw }; }
+  get zoomed(): boolean { return this.goal.d < Math.max(34, this.rest.d * 0.55); }
+  /** What the wheel or the fingers pull closer. It stays the same as long as the pointer stays in the same place. */
+  private target: { i: number; x: number; y: number; at: number } | null = null;
+  /** Zooms in on the planet under the pointer, and out to the whole map. */
+  zoom(k: number, x = innerWidth / 2, y = innerHeight / 2): void {
+    const g = this.goal, now = performance.now(), d = Math.min(Math.max(this.rest.d * 1.12, 60), Math.max(NEAR, g.d * k));
+    if (k < 1) {
+      const t = this.target;
+      if (t && (Math.hypot(t.x - x, t.y - y) > 40 || now - t.at > 1500)) this.target = null;
+      if (!this.target) { const i = this.at(x, y, Math.max(70, this.laneWidth * 0.45)); if (i !== null) this.target = { i, x, y, at: now }; }
+      if (this.target) {
+        this.target.at = now; const o = this.spot(this.target.i, this.tmp), pull = Math.min(1, (1 - k) * 2.1);
+        g.x = mix(g.x, o.x, pull); g.z = mix(g.z, o.z, pull); g.d = d; if (d < 26 && this.near_ === null) { this.near_ = this.target.i; this.back = { ...this.rest }; }
+        return;
+      }
+    } else { this.target = null; if (d > 26) this.near_ = null; }
+    if (d === g.d) return;
+    const a = this.ground(x, y, g); g.d = d; const b = this.ground(x, y, g);
+    if (a && b && d > 20) { g.x += a.x - b.x; g.z += a.z - b.z; }
+    // On the way out it goes back to the middle by itself.
+    if (k > 1) { const w = Math.min(1, (k - 1) * 1.6) * step(this.rest.d * 0.3, this.rest.d * 0.95, d); g.x = mix(g.x, this.rest.x, w); g.z = mix(g.z, this.rest.z, w); g.yaw = mix(g.yaw, this.rest.yaw, w); }
+    this.keep(g); this.place(this.look);
+  }
+  private keep(g: { x: number; z: number }): void { g.x = Math.max(-EDGE * WIDE, Math.min(EDGE * WIDE, g.x)); g.z = Math.max(-EDGE, Math.min(EDGE, g.z)); }
+  /** Moves the map a bit, in pixels, so that something comes out from behind a panel. */
+  nudge(px: number, py: number): void { const g = this.goal, unit = g.d * 2 * Math.tan(Math.PI / 9) / innerHeight, sx = -px * unit, sz = -py * unit * 1.17, c = Math.cos(g.yaw), k = Math.sin(g.yaw); g.x += sx * c + sz * k; g.z += -sx * k + sz * c; this.keep(g); }
+  /** The planet or home at a place on the screen, as seen from where the camera is now. */
+  private at(x: number, y: number, slack: number): number | null { let best: number | null = null, far = slack; for (const p of this.places()) { const s = this.screen(p.i); if (s.z > 1) continue; const d = Math.hypot(s.x - x, s.y - y) - this.sizeOf(p.i); if (d < far) { far = d; best = p.i; } } return best; }
   private nearest(x: number, z: number): Globe | Home | null { let best: Globe | Home | null = null, far = 16; for (const o of [...this.globes, ...this.homes]) { if ("gone" in o && o.gone >= 0) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < far) { far = d; best = o; } } return best; }
   turn(by: number): void { this.goal.yaw += by; }
   drag(x0: number, y0: number, x1: number, y1: number): void {
@@ -192,7 +238,7 @@ export class WarView {
     const a = this.ground(x0, y0), b = this.ground(x1, y1), most = this.look.d * 0.25;
     if (!a || !b) return;
     const dx = Math.max(-most, Math.min(most, a.x - b.x)), dz = Math.max(-most, Math.min(most, a.z - b.z));
-    this.goal.x = Math.max(-EDGE, Math.min(EDGE, this.goal.x + dx)); this.goal.z = Math.max(-EDGE, Math.min(EDGE, this.goal.z + dz));
+    this.goal.x += dx; this.goal.z += dz; this.keep(this.goal); this.target = null;
     this.look.x = mix(this.look.x, this.goal.x, 0.7); this.look.z = mix(this.look.z, this.goal.z, 0.7);
     this.place(this.look);
   }
@@ -217,7 +263,7 @@ export class WarView {
   /** How far away the camera is, from 0 to 1. */
   get far(): number { return step(28, 150, this.k > 0.5 ? 30 : this.look.d); }
   /** From far everything is drawn a bit too big, so that you can read it. */
-  private get grow(): number { return 1 + 0.6 * this.far; }
+  private get grow(): number { return 1 + 0.32 * this.far; }
   /** The planet under a finger, or the closest one next to it. In the finale homes count too, after the planets. */
   pick(x: number, y: number, homes = false): number {
     let best = -1, close = 1e9;
@@ -239,7 +285,7 @@ export class WarView {
     this.again = () => this.update(seen, front, colors, skins, faces, marks);
     const { war } = seen, still = seen.stage === "wait", n = war.sides.length, eco = war.rules.economy;
     // A new war has another map.
-    if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S) > 0.01)) this.clear();
+    if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S * WIDE) > 0.01)) this.clear();
     this.colors = colors.map((c) => new THREE.Color(c));
     war.planets.forEach((p, i) => {
       const f = front?.nodes[i], owner = f ? f.owner : p.owner, building = f ? f.building : p.building, kind = worldOf(eco ? p.kind : "", i), old = this.globes[i];
@@ -248,7 +294,7 @@ export class WarView {
       if (!g) {
         const world = new World(kind, i + 1), obj = new THREE.Group(), top = new THREE.Group();
         obj.add(world.obj); this.studio.add(world);
-        g = this.globes[i] = { world, obj, top, free: () => {}, town: null, townKey: "", key: "", kind, x: p.x * S, y: lift(i), z: p.y * S, gone: f?.gone ? 9 : -1, moon: null, owner: -1, color: "" };
+        g = this.globes[i] = { world, obj, top, free: () => {}, town: null, townKey: "", key: "", kind, x: p.x * S * WIDE, y: lift(i), z: p.y * S, gone: f?.gone ? 9 : -1, moon: null, owner: -1, color: "" };
         obj.position.set(g.x, g.y, g.z); world.obj.rotation.y = i * 1.3;
         const l = Math.hypot(g.x, g.z); world.warm(new THREE.Vector3(-g.x / l, 0, -g.z / l), 0.5 * Math.min(1, (24 / l) ** 2));
         if (i % 3 === 1) { g.moon = new World("rock", 91, R * (0.16 + 0.05 * (i % 4))); obj.add(g.moon.obj); }
@@ -268,7 +314,7 @@ export class WarView {
       const at = homeAt(s.seat, n), paint = s.people.map((id) => seen.ship?.paint[id] ?? []).find((c) => c.length), key = JSON.stringify([colors[i], s.people.map((id) => [faces[id], seen.people[id]?.skin]), s.away, paint, MODELS.ready]), old = this.homes[i];
       if (old?.key === key) return;
       if (old) this.dropHome(old);
-      const { obj, free } = makeHome(colors[i], paint), h: Home = { key, obj: new THREE.Group(), free, bodies: [], x: at.x * S, y: 0, z: at.y * S };
+      const { obj, free } = makeHome(colors[i], paint), h: Home = { key, obj: new THREE.Group(), free, bodies: [], x: at.x * S * WIDE, y: 0, z: at.y * S };
       obj.scale.setScalar(R / MODEL); h.obj.add(obj); h.obj.position.set(h.x, 0, h.z);
       h.bodies = s.away ? [] : s.people.map((id, k) => { const body = new ModernBody(faces[id], skins[seen.people[id].skin] ?? Object.values(skins)[0]), dx = (k - (s.people.length - 1) / 2) * 2.5; body.obj.position.set(dx, 0.34, 0); body.obj.scale.setScalar(2.1); h.obj.add(body.obj); return { body, x: dx }; });
       this.homes[i] = h;
@@ -303,12 +349,14 @@ export class WarView {
   }
   private drawRings(seen: Seen, front: Front | null, marks: Marks): void {
     const { war } = seen, still = seen.stage === "wait", list: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[] = [], add = (i: number, kind: number, c: THREE.ColorRepresentation, k = 1, r = R * 1.9) => list.push({ at: this.spot(i), r, color: new THREE.Color(c).multiplyScalar(k), kind });
+    // One ring says one thing: thin is where you can go, gold is what you chose, and white is what you point at.
+    const eye = marks.hover ?? -1, asked = marks.selected >= 0 ? marks.selected : eye, land = !front && war.twists.includes("regions") && war.planets[asked] ? war.planets[asked].region : -1;
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) return;
-      if (!front && war.twists.includes("regions")) add(i, RING.region, new THREE.Color().setHSL((war.planets[i].region * 0.37) % 1, 0.8, 0.6), 0.8, R * 2.35);
+      if (land >= 0 && war.planets[i].region === land) add(i, RING.region, "#ffe9b8", 0.9, R * 2.5);
       if (g.owner >= 0 && !still) add(i, RING.owner, g.color, 0.95);
       if (front?.nodes[i].doomed) add(i, RING.doomed, "#ff3d2d", 1.4, R * 2.1);
-      if (marks.selected === i || marks.mine === i) add(i, RING.chosen, "#ffd166", 1.25, R * 2.15); else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, "#eaf4ff", 1, R * 2.15);
+      if (marks.selected === i || marks.mine === i) add(i, RING.chosen, "#ffc94d", 1.3, R * 2.15); else if (eye === i) add(i, RING.look, "#ffffff", 1, R * 2.15); else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, "#dfeaff", 1, R * 2.1);
     });
     this.homes.forEach((_, k) => { if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, "#ffd166", 1.25, R * 2.3); });
     const key = JSON.stringify(list.map((o) => [o.at.x, o.at.z, o.r, o.color, o.kind]));
@@ -440,7 +488,7 @@ export class WarView {
     this.sparks.forEach((s, i) => { s.v.multiplyScalar(1 - Math.min(0.6, dt * 1.6)); s.p.addScaledVector(s.v, dt); const f = 1 - s.life / s.max, b = s.still ? f * f * 1.5 : f * 1.6; position.setXYZ(i, s.p.x, s.p.y, s.p.z); color.setXYZ(i, s.c.r * b, s.c.g * b, s.c.b * b); size.setX(i, s.still ? s.size * (0.55 + 0.45 * (1 - f)) : s.size * (1 + far)); });
     this.dots.geometry.setDrawRange(0, this.sparks.length);
     position.needsUpdate = color.needsUpdate = size.needsUpdate = true;
-    if (this.composer && this.quality < 3) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    if (this.film && this.quality < 3) this.film.render(); else this.renderer.render(this.scene, this.camera);
   }
   private flat = new THREE.Vector3(1.6, 0.4, 1);
   // Armies are immutable between snapshots from the server.

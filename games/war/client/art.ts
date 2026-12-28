@@ -111,8 +111,6 @@ export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: st
         col += vec3(.95, .3, .5) * pow(arm * fine, 3.) * fade * 1.1;
         col += mix(k, vec3(1.), .3) * (exp(-r * 9.) * .75 + exp(-r * 3.6) * .14);
         col *= 1. - .55 * smoothstep(.5, .72, fbm(vec3(q * 8., 30.))) * arm;
-        vec2 g = p * 190., i = floor(g); float h = hash(vec3(i, 3.));
-        if (h > .93 - arm * .12) col += mix(vec3(.7, .8, 1.), k, hash(vec3(i, 5.))) * smoothstep(.42, 0., length(fract(g) - .5)) * fade * (.1 + .6 * hash(vec3(i, 9.)));
         gl_FragColor = vec4(col, 1.);
       }`,
   });

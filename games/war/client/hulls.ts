@@ -118,7 +118,9 @@ export function stone(seed: number, detail = 1): THREE.BufferGeometry {
   return g;
 }
 
-export const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.42, metalness: 0.3, emissive: "#0c1020" });
+/** Most ships are only a few pixels big. A shiny edge of one pixel would blink, so they are dull and no light on them can be brighter than white paint. */
+export const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.15, emissive: "#0c1020" });
+steel.onBeforeCompile = (o) => { o.fragmentShader = o.fragmentShader.replace("#include <opaque_fragment>", "outgoingLight = min(max(outgoingLight, vec3(0.)), vec3(1.6));\n#include <opaque_fragment>"); };
 export const lamps = new THREE.MeshBasicMaterial({ vertexColors: true });
 /** Many of one ship at once. Fill it again every frame: `begin`, then `put` for each, then `end`. */
 export class Swarm {

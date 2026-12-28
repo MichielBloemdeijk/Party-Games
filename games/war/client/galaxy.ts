@@ -87,7 +87,9 @@ export class Belts {
         }
         mesh.frustumCulled = false; ring.add(mesh);
       }
-      ring.userData.speed = speed; this.rings.push(ring); this.obj.add(ring);
+      // The outer one follows the shape of the map.
+      const frame = new THREE.Group(); if (r0 > 30) frame.scale.set(1.3, 1, 1.06); frame.add(ring);
+      ring.userData.speed = speed; this.rings.push(ring); this.obj.add(frame);
     }
   }
   update(dt: number): void { for (const r of this.rings) r.rotation.y += dt * r.userData.speed; }
@@ -154,15 +156,18 @@ export class Borders {
       fragmentShader: `varying vec2 u; uniform vec4 p[${N}], s[${N}]; uniform float so[${N}]; uniform vec3 col[13]; ${NOISE}
         void main() { vec2 q = (u * 2. - 1.) * ${Borders.HALF.toFixed(1)}; q += (vec2(noise(vec3(q * .16, 1.)), noise(vec3(q * .16, 9.))) - .5) * 2.6; float f[13]; for (int i = 0; i < 13; i++) f[i] = 0.;
           for (int i = 0; i < ${N}; i++) { if (p[i].w < 0.) continue; vec2 d = q - p[i].xy; f[int(p[i].w)] += exp(-dot(d, d) / (p[i].z * p[i].z)); }
-          for (int i = 0; i < ${N}; i++) { if (so[i] < 0.) continue; vec2 a = s[i].xy, b = s[i].zw - a, d = q - a; d -= b * clamp(dot(d, b) / dot(b, b), 0., 1.); f[int(so[i])] = max(f[int(so[i])], .62 * exp(-dot(d, d) / 24.)); }
+          for (int i = 0; i < ${N}; i++) { if (so[i] < 0.) continue; vec2 a = s[i].xy, b = s[i].zw - a, d = q - a; d -= b * clamp(dot(d, b) / dot(b, b), 0., 1.); f[int(so[i])] = max(f[int(so[i])], .62 * exp(-dot(d, d) / 26.)); }
           float best = 0., next = .2; int who = -1; for (int i = 0; i < 13; i++) if (f[i] > best) { best = f[i]; who = i; } for (int i = 0; i < 13; i++) if (i != who) next = max(next, f[i]);
           gl_FragColor = vec4(who < 0 || who == 12 ? vec3(0.) : col[who], who == 12 ? 0. : clamp(.5 + (best - next) * .9, 0., 1.)); }` });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bake); quad.frustumCulled = false; this.scene.add(quad);
     this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: this.now.texture }, b: { value: this.old.texture }, k: { value: 1 }, t: clock, show: { value: 1 }, me: { value: new THREE.Vector3(-1, -1, -1) } },
       vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
       fragmentShader: `varying vec2 u; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me;
-        vec4 ground(vec4 q) { float in_ = smoothstep(.5, .515, q.a), rim = in_ * smoothstep(.62, .5, q.a), line = in_ * smoothstep(.535, .515, q.a), mine = step(length(q.rgb - me), .02); return vec4(q.rgb * (in_ * mix(.075, .13, mine) + rim * mix(.22, .3, mine) + line * mix(.5, 1.1, mine)), 1.); }
-        void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) q = mix(ground(texture2D(b, u)), q, k); float dots = .82 + .18 * sin((u.x - u.y) * 900.); gl_FragColor = vec4(q.rgb * dots * show, 1.); }` });
+        vec4 ground(vec4 q) { float in_ = smoothstep(.5, .515, q.a), rim = in_ * smoothstep(.62, .5, q.a), line = in_ * smoothstep(.535, .515, q.a), mine = step(length(q.rgb - me), .02); 
+          // Your own land is much stronger, and has two borders.
+          float second = smoothstep(.565, .575, q.a) * smoothstep(.6, .59, q.a);
+          return vec4(q.rgb * (in_ * mix(.05, .2, mine) + rim * mix(.1, .22, mine) + line * mix(.34, 1.5, mine) + second * mine * .5), 1.); }
+        void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) q = mix(ground(texture2D(b, u)), q, k); gl_FragColor = vec4(q.rgb * show, 1.); }` });
     // The map lies with north up: the texture is read from above.
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(Borders.HALF * 2, Borders.HALF * 2).rotateX(Math.PI / 2), this.mat);
     this.mesh.position.y = -2.6; this.mesh.renderOrder = -2;
@@ -175,7 +180,7 @@ export class Borders {
     const u = this.bake.uniforms, N = Borders.N;
     for (let i = 0; i < N; i++) {
       const p = at[i], t = ties[i];
-      (u.p.value as THREE.Vector4[])[i].set(p?.x ?? 0, p?.z ?? 0, p?.home ? 7.5 : p?.owner < 0 ? 5.6 : 9, p ? (p.owner < 0 ? 12 : p.owner) : -1);
+      (u.p.value as THREE.Vector4[])[i].set(p?.x ?? 0, p?.z ?? 0, p?.home ? 8.6 : p?.owner < 0 ? 6.4 : 10.4, p ? (p.owner < 0 ? 12 : p.owner) : -1);
       (u.so.value as Float32Array)[i] = t ? at[t[0]].owner : -1; if (t) (u.s.value as THREE.Vector4[])[i].set(at[t[0]].x, at[t[0]].z, at[t[1]].x, at[t[1]].z);
     }
     colors.forEach((c, i) => (u.col.value as THREE.Vector3[])[i]?.set(c.r, c.g, c.b));
@@ -234,7 +239,7 @@ export class Traffic {
 }
 
 /** What a ring around a planet says. */
-export const RING = { owner: 0, reach: 1, chosen: 2, doomed: 3, region: 4 } as const;
+export const RING = { owner: 0, reach: 1, chosen: 2, doomed: 3, region: 4, look: 5 } as const;
 /** Rings of light around planets, all in one go. */
 export class Rings {
   readonly mesh: THREE.Mesh;
@@ -246,9 +251,10 @@ export class Rings {
       vertexShader: "attribute vec4 at; attribute vec4 tint; uniform float grow; varying vec2 p; varying vec4 c; void main() { p = position.xz; c = tint; vec3 q = at.xyz + position * at.w * grow; gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.); }",
       fragmentShader: `varying vec2 p; varying vec4 c; uniform float t, far, soft; float band(float r, float at, float w) { float x = abs(r - at); return smoothstep(w, w * .3, x) + smoothstep(w * 5., 0., x) * .22; }
         void main() { float r = length(p), a = atan(p.y, p.x), w = .012 + .016 * far, v = 0.; int kind = int(c.a + .5);
-          if (kind == 0) { v = band(r, .8, w) * .75 + band(r, .8, w * 1.6) * smoothstep(.9, 1., sin(a * 3. - t * .7)) * .9; v *= 1. - .9 * far; }
-          else if (kind == 1) { float s = .86 + .035 * sin(t * 3.4), q = abs(fract((a + t * .35) / 1.5707963) - .5); v = band(r, s, w * 1.5) * smoothstep(.36, .33, q) * (.85 + .35 * sin(t * 3.4)); v += smoothstep(.55, .86, r) * step(r, s) * .1; }
-          else if (kind == 2) { float q = abs(fract((a - t * .25) / 1.0471976) - .5); v = band(r, .87, w * 1.7) * 1.25 + band(r, .95, w) * smoothstep(.2, .17, q) + smoothstep(.45, .87, r) * step(r, .87) * .16; }
+          if (kind == 0) { v = band(r, .8, w) * .75 + band(r, .8, w * 1.6) * smoothstep(.9, 1., sin(a * 3. - t * .7)) * .9; v *= 1. - far; }
+          else if (kind == 1) { float s = .86; v = smoothstep(w * .9, w * .35, abs(r - s)) * (.5 + .12 * sin(t * 2.2)) + smoothstep(.62, s, r) * step(r, s) * .05; }
+          else if (kind == 5) { float s = .86; v = band(r, s, w * 1.1) * .95 + smoothstep(.5, s, r) * step(r, s) * .1; }
+          else if (kind == 2) { float k = .5 + .5 * sin(t * 4.2), q = abs(fract((a - t * .35) / 1.5707963) - .5); v = band(r, .85, w * 1.7) * (1.05 + .45 * k) + smoothstep(w * 1.6, w * .6, abs(r - .94 - .02 * k)) * smoothstep(.2, .16, q) * 1.1 + smoothstep(.42, .85, r) * step(r, .85) * (.14 + .1 * k); }
           else if (kind == 3) { float q = step(.5, fract(a * 5.7295779 * .5 - t * .8)); v = (smoothstep(.02, .0, abs(r - .88) - .035)) * (.35 + .8 * q) * (.7 + .5 * sin(t * 6.)); v += smoothstep(.3, .9, r) * step(r, .9) * .2; }
           else { float q = abs(fract(a * 5.7295779) - .5); v = smoothstep(w, w * .4, abs(r - .96)) * smoothstep(.2, .14, q) * .5; }
           if (v < .003) discard; gl_FragColor = vec4(c.rgb * v * soft * smoothstep(1., .985, r), 1.); }` }));
