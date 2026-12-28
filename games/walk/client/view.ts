@@ -364,9 +364,12 @@ export class View {
     let quick = V.follow, fov = tall ? 66 : 50;
     if (overview || state.phase === "countdown") {
       // From the front: everybody in the evening sun, and the bus behind them.
-      const u = state.phase === "countdown" ? near01(1 - (state.timer - 0.4) / 2.2) : 0, side = innerWidth > 860 && overview ? 0 : 0, t = Math.sin(now * 0.14) * 1.6;
-      P.at(state.bus + 31 + (tall ? 6 : 0), -3.4 + t + side, 1.75 + (tall ? 0.8 : 0), eye); P.at(state.bus + 12, 0.3, 1.75 - (tall ? 0.5 : 0), look); if (!u) fov = tall ? 60 : 38;
-      if (u > 0) { const k = u * u * (3 - 2 * u), a = P.at(at.x - V.back, at.y * 0.7, V.height, new THREE.Vector3()), b = P.at(at.x + 10, at.y * 0.4, 1.5, new THREE.Vector3()), up = Math.sin(k * Math.PI) * 5; eye.lerp(a, k); eye.y += up; eye.addScaledVector(new THREE.Vector3(-Math.sin(P.turn(at.x)), 0, Math.cos(P.turn(at.x))), Math.sin(k * Math.PI) * 9); look.lerp(b, k); }
+      const u = state.phase === "countdown" ? near01(1 - (state.timer - 0.4) / 2.2) : 0, t = Math.sin(now * 0.14) * 1.6;
+      // Seen from the first one, because how far away the bus starts differs per mode.
+      let first = -Infinity; for (const p of state.players.values()) if (p.inGame && p.alive) first = Math.max(first, p.x);
+      if (first === -Infinity) first = state.bus + 22;
+      P.at(first + 7.6 + (tall ? 6 : 0), -3.4 + t, 1.75 + (tall ? 0.8 : 0), eye); P.at(first - 10, 0.3, 1.75 - (tall ? 0.5 : 0), look); if (!u) fov = tall ? 60 : 38;
+      if (u > 0) { const k = u * u * (3 - 2 * u), a = P.at(at.x - V.back - (tall ? 3.4 : 2), at.y * 0.7, V.height + (tall ? 1.6 : 0.5), new THREE.Vector3()), b = P.at(at.x + 5, at.y * 0.5, tall ? 0.2 : 0.4, new THREE.Vector3()), up = Math.sin(k * Math.PI) * 5; eye.lerp(a, k); eye.y += up; eye.addScaledVector(new THREE.Vector3(-Math.sin(P.turn(at.x)), 0, Math.cos(P.turn(at.x))), Math.sin(k * Math.PI) * (tall ? 6 : 9)); look.lerp(b, k); look.lerp(P.at(at.x, at.y, 1, new THREE.Vector3()), Math.sin(k * Math.PI) * 0.7); }
       quick = 30;
     } else if (state.phase === "results") {
       const best = [...state.players].find(([, p]) => p.place === 1), w = best ? this.actors.get(best[0]) : null, x = w?.x ?? at.x, a = P.turn(x) + Math.PI + Math.sin(now * 0.3) * 0.75;

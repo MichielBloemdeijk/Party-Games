@@ -25,8 +25,6 @@ const SNAKE = '<path d="M21 5c0 2.500-2 4-4.500 4H9.500a1.500 1.500 0 0 0 0 3H15
 const BIKE = '<path fill-rule="evenodd" d="M5.500 11a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zm0 3a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5zM18.500 11a5.500 5.500 0 1 0 0 11 5.500 5.500 0 0 0 0-11zm0 3a2.500 2.500 0 1 1 0 5 2.500 2.500 0 0 1 0-5z"/><path d="M8 6h7l3.500 10-2.500.9L13.500 9H9.500l-3 8-2.500-1zM5.500 4h5v2.500h-5zM13 3h5v2.500h-5z"/>';
 const BROLLY = '<path d="M12 1c6.500 0 11 4.500 11.500 10.500C21 9.500 18.500 9.500 16 11.500c-2.500-2-5.500-2-8 0-2.500-2-5-2-7.500 0C1 5.500 5.500 1 12 1z"/><path d="M10.800 10h2.700v9.500a3.700 3.700 0 0 1-7.400 0h2.600a1.100 1.100 0 0 0 2.100 0z"/>';
 /** The symbols that the kit does not have. */
-/** What does not fit on a round button. */
-const SHORT: Record<string, string> = { "Arm in arm": "Arm", Umbrella: "Take" };
 const SIGN: Record<string, string> = { Step: FOOT, "Arm in arm": ARMS, "Let go": ARMS, "Hop on": BIKE, Umbrella: BROLLY, Carry: "pull", "Help up": "five", "Shake!": "turn", "Shoo!": "boo", Trip: "kick", Honk: '<path d="M1 8h6L17 2v20L7 16H1z"/><path d="M19 7.500a6 6 0 0 1 0 9zM19 2.500a10 10 0 0 1 0 19v-3a7 7 0 0 0 0-13z"/>', Bottle: DROP.replace(' fill="#6fd0ff"', ""), Change: "swap", "Take lamp": "star", "Jump off": "jump", "Put down": "wait", Peel: "sausage", Hose: "spray" };
 const pic = (inside: string, cls = "") => el("i", { className: `pic ${cls}`, innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${inside}</svg>` });
 
@@ -107,7 +105,7 @@ export class Hud {
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: view.spots, own: true, hold: view.busy, winner: undefined,
       badge: (id) => { const p = state.players.get(id); return !p?.alive || id === me ? "" : p.down > 0 ? "Help!" : p.snake > 0 ? "Snake" : p.legs < 16 ? "Tired" : ""; },
     }, dt);
-    if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, n) => { if (this.labels[n]) this.kit.dress(b, SHORT[this.labels[n]] ?? this.labels[n], SIGN[this.labels[n]] as Sign | undefined); });
+    if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, n) => { if (this.labels[n]) this.kit.dress(b, this.labels[n], SIGN[this.labels[n]] as Sign | undefined); });
 
     // ---- below the mirror: the bus, everybody in front of it, and how far it still is
     $("road").hidden = !live;
