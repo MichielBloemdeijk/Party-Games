@@ -4,6 +4,10 @@ Short games of about a minute, for 3 to 12 people and bots. Everybody plays for 
 
 ## Playing
 
+Every game starts with a few seconds of **Practice**. Read the goal and try the controls against three local bots. You can try again straight away if you fall. Your practice score and moves never reach the match.
+
+Tap **Skip** or press **Enter** to say you are ready. Keep practising while the others finish. Once everyone is ready, or the time runs out, the real players appear for **3, 2, 1**. Bots do not vote. Practice uses the existing countdown, so it adds no time to a Party or War. A custom countdown of 3.2 seconds or less goes straight to the count.
+
 One stick and at most two buttons. The screen says what the buttons do right now.
 
 | | Move | First button | Second button |

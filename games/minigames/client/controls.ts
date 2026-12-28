@@ -13,6 +13,7 @@ const REACH = 52, DEAD = 0.16;
  */
 export class Controls {
   touching = false;
+  ready: () => boolean = () => false;
   onKey: (code: string) => void = () => {};
   private held = new Set<string>();
   private tapped = new Set<string>();
@@ -31,6 +32,7 @@ export class Controls {
     const press = (k: string) => { this.held.add(k); this.tapped.add(k); };
     addEventListener("keydown", (e) => {
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.code === "Enter" && !e.repeat && this.ready()) { e.preventDefault(); return; }
       const k = KEYS[e.code];
       if (!k) { if (!e.repeat) this.onKey(e.code); return; }
       if ((e.target as HTMLElement).matches?.("button") && e.code === "Enter") return;
@@ -94,7 +96,7 @@ export class Controls {
     this.mouseButtons = buttons;
   }
 
-  private reset(): void {
+  reset(): void {
     this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null; this.mouseButtons = 0;
     for (const b of Object.values(this.acts)) b.classList.remove("down");
   }
