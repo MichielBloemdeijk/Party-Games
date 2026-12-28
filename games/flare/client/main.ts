@@ -412,7 +412,9 @@ function frame(now: number): void {
     const cards = document.getElementById("hand")!, high = act && !cards.hidden && innerHeight > 520 && (!cards.classList.contains("aside") || view.camera.aspect < 0.8) ? innerHeight - cards.getBoundingClientRect().top + 30 : bar.hidden || camp.finale ? 0 : innerHeight - bar.getBoundingClientRect().top;
     view.covered = replay.active ? innerHeight * (view.camera.aspect < 0.8 ? 0.24 : 0.12) : free ? 0 : Math.min(innerHeight * 0.62, high);
     // New cards need room, so the camera looks again at what is left.
-    const fan = act && innerHeight > 520 && !cards.hidden && !cards.classList.contains("aside"); if (fan && fanned !== state.serial && !view.touched) { fanned = state.serial; homely(o); }
+    const fan = act && innerHeight > 520 && !cards.hidden && !cards.classList.contains("aside"); if (fan && fanned !== state.serial && !view.touched) { fanned = state.serial; room_ = true; homely(o); }
+    // And comes closer again as soon as they are gone and you are not in the middle of an order.
+    if (room_ && act && !fan && selected < 0 && !chosen && !aiming && !returning) { room_ = false; if (!view.touched) homely(o); }
     // Start a match close to your own Capital.
     const home = state.phase === "lobby" || !o ? "" : `${state.seats.join()}${state.level}${state.round < 2}${state.phase === "playing"}${innerWidth > innerHeight}`;
     if (home !== homeFor) {
@@ -431,7 +433,7 @@ function frame(now: number): void {
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);
-let holding = false, ended = false, fanned = -1, modeKey = "", rememberKey = "", against: Map<number, number>[] | null = null, stepped = false, outlook: Forecast | null = null;
+let holding = false, ended = false, fanned = -1, room_ = false, modeKey = "", rememberKey = "", against: Map<number, number>[] | null = null, stepped = false, outlook: Forecast | null = null;
 let you: Parameters<FlareHud["update"]>[2] | null = null;
 /** Suns that are cold, and the one that you cool down with your plan. */
 const cold = (): Set<number> => { const out = new Set<number>(); if (camp.on) return out; for (let i = 0; i < SIZE; i++) if (state.calm[i]) out.add(i); const c = mine()?.card; if (c?.id === "cool") out.add(c.at); return out; };
