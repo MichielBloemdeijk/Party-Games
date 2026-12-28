@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
 import { software } from "../../../../core/client/device.ts";
+import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
 import { dice, feet, flowers, grass, land, rocks, scatter, trees, water, type PlantSpot, type TreeSpot } from "../../../../core/client/nature.ts";
 import { cloudShade } from "../../../../core/client/shade.ts";
@@ -17,6 +18,7 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math
 /** A meadow on top of a hill with a farm in the valley behind it, and sheep that somebody gave a shotgun. */
 export class SheepStage extends Stage {
   override readonly fixed = true;
+  override readonly mood: [Mood] = ["day"];
   private shots: { m: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; t: number }[] = [];
   private sails = new THREE.Group();
   private tractor = new THREE.Group();
@@ -54,8 +56,8 @@ export class SheepStage extends Stage {
     const field = (x: number, z: number) => fields.some(([a, b, c, d]) => x > a - 0.5 && x < c + 0.5 && z > b - 0.5 && z < d + 0.5);
 
     // Grass: short where people play, long next to it.
-    root.add(grass(scatter(Math.round(5200 * part), -r, -r, r, r, (x, z, k) => (Math.hypot(x, z) < r - 0.1 && !onPath(x, z, 0.8) ? 0.7 + k() * 0.5 : 0), 3), { color: tone(-0.1, 0.02), tip: tone(0.06, 0.05), high: 0.15 }));
-    const long = scatter(Math.round(24000 * part), -26, -30, 26, 19, (x, z, k) => { const d = Math.hypot(x, z); return d < r + 0.25 || onPath(x, z, 1) || field(x, z) || pond(x, z) > -0.06 || river(x, z) > 0.2 || (z < -E - 8 && k() < 0.4) ? 0 : 0.7 + k() * 0.8 - Math.max(0, 0.3 - (d - r) * 0.6); }, 5);
+    root.add(grass(scatter(Math.round(5200 * part), -r, -r, r, r, (x, z, k) => (Math.hypot(x, z) < r - 0.1 && !onPath(x, z, 0.8) ? 0.7 + k() * 0.5 : 0), 3), { color: tone(-0.1, 0.02), tip: tone(0.06, 0.05), high: 0.17, wide: 0.026, blades: 7 }));
+    const long = scatter(Math.round(19000 * part), -24, -27, 24, 17, (x, z, k) => { const d = Math.hypot(x, z); return d < r + 0.25 || onPath(x, z, 1) || field(x, z) || pond(x, z) > -0.06 || river(x, z) > 0.2 || (z < -E - 8 && k() < 0.4) ? 0 : 0.7 + k() * 0.8 - Math.max(0, 0.3 - (d - r) * 0.6); }, 5);
     for (const p of long) p.y = high(p.x, p.z);
     root.add(grass(long, { color: tone(-0.21, 0), tip: tone(0.03, 0.03), high: 0.38, seed: 2 }));
     const tint = ["#ffffff", "#ffd84a", "#ff8fb4", "#b9a0ff", "#ff6a55"], patch = (x: number, z: number) => Math.sin(x * 0.7 + 2) * Math.cos(z * 0.8) > 0.05;
@@ -196,7 +198,7 @@ export class SheepStage extends Stage {
     if ((this.puff -= dt) < 0) { this.puff = 0.22; const F = this.k.fx; F.smoke(...this.smoke, 1, "#f4f0ea", { speed: 0.25, up: 1.2, size: 0.8, life: 2.6, alpha: 0.6 }); F.smoke(x + 0.5, y + 2, z, 1, "#8c8790", { speed: 0.3, up: 1.4, size: 0.45, life: 1, alpha: 0.6 }); }
     for (let i = 0; i < 20; i += 2) {
       const s = i * 5.3, R = 4 + (i % 7) * 2, bx = Math.cos(s + t * 0.11) * R + Math.sin(t * 1.3 + s) * 0.9, bz = Math.sin(s * 1.7 + t * 0.09) * R + Math.cos(t * 1.1 + s) * 0.9, by = Math.max(0, this.high(bx, bz)) + 0.8 + Math.sin(t * 2.1 + s) * 0.35, flap = 0.25 + Math.abs(Math.sin(t * 13 + s)) * 1.1;
-      for (const k of [0, 1]) { o.position.set(bx, by, bz); o.rotation.set(0, s + t * 0.6 + k * Math.PI, 0); o.rotateZ(flap); o.scale.setScalar(1.15); o.updateMatrix(); this.flies.setMatrixAt(i + k, o.matrix); }
+      for (const k of [0, 1]) { o.position.set(bx, by, bz); o.rotation.set(0, s + t * 0.6 + k * Math.PI, 0); o.rotateZ(flap); o.scale.setScalar(0.85); o.updateMatrix(); this.flies.setMatrixAt(i + k, o.matrix); }
     }
     this.flies.instanceMatrix.needsUpdate = true;
     for (const p of this.k.state().things.values()) if (p.kind === "sheep") feet.add(p.x, p.z, p.y, 0.7); else if (p.kind === "bale") feet.add(p.x, p.z, p.y, 0.9);

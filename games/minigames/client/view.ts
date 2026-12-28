@@ -5,7 +5,7 @@ import { software } from "../../../core/client/device.ts";
 import { Effects, Ribbon } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
 import type { Mood } from "../../../core/client/film.ts";
-import { feet } from "../../../core/client/nature.ts";
+import { feet, thin } from "../../../core/client/nature.ts";
 import { LOOKS } from "../../../core/client/light.ts";
 import { Studio, type StudioOptions } from "../../../core/client/studio.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
@@ -19,13 +19,15 @@ import type { Actor, Place, Stage } from "./stage.ts";
 import { sound } from "./sounds.ts";
 import { STAGES } from "./stages/index.ts";
 
-/** The light of each minigame, and what you see past the edge of its floor. The colour of the sky of a mode is mixed in. */
-const LIGHT: Record<MiniId, [Mood, StudioOptions?]> = {
-  rocket: ["night", { look: { key: "#d9ddff", power: 2.5, sky: "#9a9cd6", ground: "#7a4a5a", fill: 1.25, haze: "#4d3f86", hazeFrom: 22, hazeTo: 95 } }], bitterbal: ["indoor"], magnets: ["indoor", { look: { key: "#fff0dd", sky: "#b9c8ff", ground: "#4a4a66", edge: "#9fc3ff", edgePower: 1 } }],
-  sheep: ["day"], airlock: ["space", { below: "stars" }], chairs: ["day", { look: { haze: undefined, key: "#fff3df" } }], chute: ["day", { grade: { tilt: 0.25 } }],
-  blanket: ["night", { look: { key: "#ffd9a8", power: 2.4, from: [-0.6, 1, 0.5], sky: "#8b93e0", ground: "#6a4650", haze: undefined } }], cheers: ["indoor", { below: "mist", look: { key: "#ffd9a0" } }], tiles: ["space", { below: "stars" }],
-  behind: ["night", { below: "mist" }], midnight: ["night", { below: "mist", look: { sky: "#8fa2f0", fill: 1.3 } }], walkies: ["day", { below: "clouds" }], shade: ["dusk", { below: "mist", look: { key: "#ffd79a", power: 4.2, sky: "#e8b8c8", ground: "#c98a5a" } }],
-  swapshot: ["space", { below: "stars" }], photo: ["party", { below: "mist" }], lift: ["indoor", { below: "mist" }], tooslow: ["dusk", { below: "clouds" }],
+/** The light of minigames whose stage has no `mood` of its own, and what you see past the edge of the floor. */
+const LIGHT: Partial<Record<MiniId, [Mood, StudioOptions?]>> = {
+  bitterbal: ["indoor"], magnets: ["indoor", { look: { key: "#fff6ea", sky: "#c2cdf6", ground: "#5a5a78", edge: "#9fc3ff", edgePower: 1 } }],
+  airlock: ["space", { below: "stars" }], chairs: ["day", { look: { haze: undefined, key: "#fff6e6", power: 3.4 } }], chute: ["day", { look: { haze: undefined }, grade: { tilt: 0 } }],
+  blanket: ["night", { look: { key: "#ffe6c8", power: 2.4, from: [-0.6, 1, 0.5], sky: "#a4a8ec", ground: "#6a5058", fill: 1.4, haze: undefined } }], cheers: ["indoor", { below: "mist" }], tiles: ["space", { below: "stars" }],
+  behind: ["night", { below: "mist", look: { key: "#d5deff", fill: 1.3 } }], midnight: ["night", { below: "mist", look: { key: "#e0e4ff", sky: "#a3aef0", fill: 1.35 } }], walkies: ["day", { below: "clouds" }],
+  // The shadows on the floor are the game here, so the real ones stay right below everybody.
+  shade: ["day", { look: { key: "#ffe9c4", from: [0.02, 1, 0.05], ground: "#c9a078", horizon: "#ffe2b8", low: "#f0b878", haze: "#ffd9a8" } }],
+  swapshot: ["space", { below: "stars" }], photo: ["party", { below: "mist" }], lift: ["indoor", { below: "mist" }], tooslow: ["day", { look: { key: "#ffe3b8", from: [-0.7, 0.75, -0.1], horizon: "#ffe6cc", haze: "#dfe6e6" } }],
 };
 
 /** Draws players, camera and light for every minigame. The rest is up to the stage of the minigame. */
@@ -67,7 +69,8 @@ export class View {
   setMobile(on: boolean): void { this.mobile = on; this.resize(); }
   private resize(): void { this.studio.resize(innerWidth, Math.max(1, innerHeight), this.mobile); }
   /** Lowers the quality when frames keep coming late. */
-  pace(ms: number): void { this.studio.pace(ms); }
+  pace(ms: number): void { const was = this.quality; this.studio.pace(ms); if (was !== this.quality) this.thin(); }
+  private thin(): void { thin(this.root, [1, 0.7, 0.45, 0.3, 0.15][this.quality]); }
   get quality(): number { return this.studio.film.step; }
 
   /** Builds the stage of another minigame, and once more when the models are here. */
@@ -82,17 +85,19 @@ export class View {
     this.things.clear();
     for (const a of this.actors.values()) this.dropActor(a);
     this.actors.clear();
-    this.setLight(mode.game, mode.skyColor); this.dust = `#${new THREE.Color(mode.floorColor).lerp(new THREE.Color("#f4ead8"), 0.6).getHexString()}`;
+    this.dust = `#${new THREE.Color(mode.floorColor).lerp(new THREE.Color("#f4ead8"), 0.6).getHexString()}`;
     this.stage = new STAGES[mode.game](this.root, {
       fx: this.fx, me: this.me, mobile: this.mobile || software,
       state: () => this.state, content: () => this.content, mode: () => this.content.modes[this.state.mode],
       actor: (id) => this.actors.get(id), color: (id) => colorOf(this.state.players.get(id)), near: (x, y) => this.near(x, y),
     });
+    this.setLight(this.stage.mood ?? LIGHT[mode.game] ?? ["plain"], mode.skyColor);
     this.stage.madeFor = state.r;
     this.stage.build();
+    this.thin();
   }
-  private setLight(game: MiniId, color: string): void {
-    const [mood, o = {}] = LIGHT[game], base = { ...LOOKS[mood], ...o.look }, mix = (a: string, by: number, lift = 0) => `#${new THREE.Color(a).lerp(new THREE.Color(color).offsetHSL(0, 0, lift), by).getHexString()}`;
+  private setLight([mood, o = {}]: [Mood, StudioOptions?], color: string): void {
+    const base = { ...LOOKS[mood], ...o.look }, mix = (a: string, by: number, lift = 0) => `#${new THREE.Color(a).lerp(new THREE.Color(color).offsetHSL(0, 0, lift), by).getHexString()}`;
     this.studio.set(mood, { ...o, look: { ...o.look, low: mix(base.low, 0.6, -0.04), mid: mix(base.mid, 0.35), horizon: mix(base.horizon, 0.4, 0.12) } });
   }
   private dropActor(a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); }
@@ -299,7 +304,7 @@ export class View {
         if (f.by === this.me) play("ko");
         break;
       }
-      case "hit": if (a) { a.flash = Math.min(1, f.power * 0.5); if (f.power > 1) a.hero.act("hit"); } F.star(f.x, 0.95, f.y, 0.6 + f.power * 0.35, "#fff0b0"); F.sparks(f.x, 0.8, f.y, 4 + f.power * 4, "#ffd98a", { a: f.a, cone: 1.6, speed: 7, up: 3 }); F.dust(f.x, f.y, 2, { color: this.dust, a: f.a, cone: 1.5, speed: 3 }); this.feel.hit(0.035 * f.power * (mine ? 1 : near * 0.5)); if (mine || f.power > 1) this.feel.kick(Math.cos(f.a), Math.sin(f.a), 0.16 * f.power * (mine ? 1 : near * 0.5)); play("hit", (mine ? 1 : near * 0.6) * 0.7, f.power * 0.6); if (mine) F.shake(0.1 * f.power); break;
+      case "hit": if (a) { a.flash = Math.min(1, f.power * 0.5); if (f.power > 1) a.hero.act("hit"); } F.star(f.x, 0.95, f.y, Math.min(1.1, 0.55 + f.power * 0.2), "#fff0b0"); F.sparks(f.x, 0.8, f.y, 4 + f.power * 4, "#ffd98a", { a: f.a, cone: 1.6, speed: 7, up: 3 }); F.dust(f.x, f.y, 2, { color: this.dust, a: f.a, cone: 1.5, speed: 3 }); this.feel.hit(0.035 * f.power * (mine ? 1 : near * 0.5)); if (mine || f.power > 1) this.feel.kick(Math.cos(f.a), Math.sin(f.a), 0.16 * f.power * (mine ? 1 : near * 0.5)); play("hit", (mine ? 1 : near * 0.6) * 0.7, f.power * 0.6); if (mine) F.shake(0.1 * f.power); break;
       case "boom": F.boom(f.x, 0.7, f.y, f.r); this.feel.hit(0.07 * near); this.feel.punch(0.35 * near); F.shake(0.4 * near); play("boom", near, f.r / 2.6); break;
       case "dash": a?.hero.act("dash"); F.dust(f.x, f.y, 5, { color: this.dust, a: (a?.aim ?? 0) + Math.PI, cone: 1.1, speed: 4.5, size: 0.5 }); play("dash", mine ? 0.9 : near * 0.5); break;
       case "boo": {

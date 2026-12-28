@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
+import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS, Lamps } from "../../../../core/client/light.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import { skyline } from "../../../../core/client/sky.ts";
+import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { Town, Traffic, streets, washing, type Cloth } from "../../../../core/client/town.ts";
 import { FLYING, LIT, TAPED } from "../../rules/rocket.ts";
@@ -19,6 +21,7 @@ const STREET = -17, LOW = -1.5;
 /** The roof of a round tower in the old town, at night: chimneys, washing lines, a string of lamps, and traffic far below. */
 export class RocketStage extends Stage {
   override readonly fixed = true;
+  override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#d9ddff", power: 2.5, sky: "#9a9cd6", ground: "#7a4a5a", fill: 1.25, haze: "#4d3f86", hazeFrom: 22, hazeTo: 95 } }];
   private lights!: Lamps;
   private traffic!: Traffic;
   private bulbs = 0;
@@ -28,7 +31,7 @@ export class RocketStage extends Stage {
 
   build(): void {
     const m = this.k.mode(), r = this.k.state().r, root = this.root, light = this.k.mobile, wide = r + 3.4;
-    const tar = surface("tar", { color: shade(m.floorColor, -0.13), size: 3.1 }), brick = surface("bricks", { color: "#9a5550" }), stone = surface("plaster", { color: "#b9a9b6", wear: 1 }), dark = surface("metal", { color: "#4d5272" }), wood = surface("wood", { color: "#a8764c", size: 0.24 });
+    const tar = surface("tar", { color: shade(m.floorColor, -0.13), size: 3.1 }), brick = surface("bricks", { color: "#9a5550" }), stone = surface("paint", { color: "#94849c", wear: 1 }), dark = surface("metal", { color: "#4d5272" }), wood = surface("wood", { color: "#a8764c", size: 0.24 });
     const solid = (geo: THREE.BufferGeometry, mt: THREE.Material, x: number, y: number, z: number, turn = 0, to: THREE.Object3D = things) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; to.add(o); return o; };
     const things = new THREE.Group();
 
@@ -52,20 +55,21 @@ export class RocketStage extends Stage {
       kinds.forEach((kind, i) => { const t = (i + 0.7) / (n + 0.4), w = kind === "sheet" ? 0.92 : 0.6; cloth.push({ x: x0 + (x1 - x0) * t, y: LOW + h - 0.08, z: z0 + (z1 - z0) * t, w, h: kind === "sheet" ? 1.15 : kind === "trousers" ? 0.95 : 0.72, color: colors[Math.floor(rnd() * colors.length)], turn, kind }); });
     };
     lineOf(-wide + 0.7, -c + 1.6, -c + 1.9, -wide + 0.6, 2.7, ["sheet", "shirt", "trousers", "shirt"]);
-    lineOf(c - 1.7, wide - 0.6, wide - 0.6, c - 1.8, 1.75, ["shirt", "sheet", "trousers", "shirt"]);
+    lineOf(wide - 3.3, 7.9, wide - 0.5, 3.2, 1.8, ["shirt", "sheet", "trousers", "shirt"]);
 
     // A water tank on legs, behind on the right.
     const tx = c - 0.1, tz = -c + 0.1;
     for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) solid(bevel(0.12, 1.4, 0.12, 0.02), dark, tx + x * 0.6, LOW + 0.7, tz + z * 0.6);
     solid(puck(1.05, 1.5, 0.05, 28), wood, tx, LOW + 2.15, tz); for (const y of [1.6, 2.1, 2.65]) solid(puck(1.08, 0.07, 0.02, 28), dark, tx, LOW + y, tz); const hat = solid(new THREE.ConeGeometry(1.25, 0.75, 28), mat("#6d4a6a"), tx, LOW + 3.25, tz); hat.userData.free = () => hat.geometry.dispose();
+    const SX = -wide + 1.6, SZ = 6.2;
     // A glass roof with light below it, in front on the left, and machines that hum.
-    solid(bevel(2, 0.5, 1.5, 0.05), stone, -c + 0.2, LOW + 0.25, c - 0.1, 0.0);
-    for (const s of [-1, 1]) { const o = solid(bevel(1.74, 0.05, 0.78, 0.02), mat("#ffc46a", { glow: 1.5 }), -c + 0.2, LOW + 0.68, c - 0.1 + s * 0.34); o.rotation.x = s * 0.5; for (const x of [-0.5, 0, 0.5]) { const b = solid(bevel(0.07, 0.08, 0.84, 0.02), dark, -c + 0.2 + x, LOW + 0.7, c - 0.1 + s * 0.34); b.rotation.x = s * 0.5; } }
+    solid(bevel(2, 0.5, 1.5, 0.05), stone, SX, LOW + 0.25, SZ);
+    for (const s of [-1, 1]) { const o = solid(bevel(1.74, 0.05, 0.78, 0.02), mat("#ffc46a", { glow: 1.5 }), SX, LOW + 0.68, SZ + s * 0.34); o.rotation.x = s * 0.5; for (const x of [-0.5, 0, 0.5]) { const b = solid(bevel(0.07, 0.08, 0.84, 0.02), dark, SX + x, LOW + 0.7, SZ + s * 0.34); b.rotation.x = s * 0.5; } }
     for (const [x, z, t] of [[c + 0.5, 0.8, 0], [c + 0.5, -0.9, 0], [-c - 0.4, 1.4, 0]]) { solid(bevel(0.9, 0.8, 1.2, 0.06), dark, x, LOW + 0.42, z, t); solid(puck(0.36, 0.08, 0.02, 20), mat("#23263d"), x, LOW + 0.84, z); }
     // Aerials.
-    for (const [x, z, h] of [[-c - 0.5, -0.8, 3.4], [2.2, -wide + 0.4, 2.6], [c + 0.7, 2.6, 2.2]]) { solid(puck(0.035, h, 0.01, 6), dark, x, LOW + h / 2, z); for (let i = 0; i < 4; i++) solid(bevel(0.9 - i * 0.16, 0.03, 0.03, 0.01), dark, x, LOW + h - 0.12 - i * 0.2, z, 0.5); }
+    for (const [x, z, h] of [[-c - 0.5, -0.8, 3.4], [2.2, -wide + 0.4, 2.6], [c + 0.9, 1.9, 2.2]]) { solid(puck(0.035, h, 0.01, 6), dark, x, LOW + h / 2, z); for (let i = 0; i < 4; i++) solid(bevel(0.9 - i * 0.16, 0.03, 0.03, 0.01), dark, x, LOW + h - 0.12 - i * 0.2, z, 0.5); }
     // Plants in pots, a deck chair, boxes.
-    for (const [x, z, s] of [[-wide + 0.7, 3.6, 1], [-wide + 1.5, 3.9, 0.7], [3.4, wide - 0.6, 0.9], [2.6, wide - 0.55, 0.65]]) { solid(puck(0.3 * s, 0.4 * s, 0.03, 14, 0.22 * s), mat("#c4694a"), x, LOW + 0.2 * s, z); for (let i = 0; i < 5; i++) { const a = i * 2.4; put(things, G.low, mat(i % 2 ? "#4f9a62" : "#3c7f58"), x + Math.cos(a) * 0.17 * s, LOW + (0.55 + (i % 3) * 0.1) * s, z + Math.sin(a) * 0.17 * s, 0.24 * s); } }
+    for (const [x, z, s] of [[-wide + 0.7, 3.4, 1], [-wide + 1.5, 3.7, 0.7], [3.4, wide - 0.6, 0.9], [2.6, wide - 0.55, 0.65]]) { solid(puck(0.3 * s, 0.4 * s, 0.03, 14, 0.22 * s), mat("#c4694a"), x, LOW + 0.2 * s, z); for (let i = 0; i < 5; i++) { const a = i * 2.4; put(things, G.low, mat(i % 2 ? "#4f9a62" : "#3c7f58"), x + Math.cos(a) * 0.17 * s, LOW + (0.55 + (i % 3) * 0.1) * s, z + Math.sin(a) * 0.17 * s, 0.24 * s); } }
     for (const [x, z, s, t] of [[-3, wide - 0.7, 0.7, 0.3], [-3.7, wide - 0.8, 0.5, -0.2], [-3.2, wide - 0.65, 0.42, 0.9]]) solid(bevel(s, s, s, 0.04), wood, x, LOW + s / 2 + (s < 0.45 ? 0.7 : 0), z, t);
 
     // Lamps on a string, over the far half where nobody hides behind them.
@@ -73,7 +77,9 @@ export class RocketStage extends Stage {
     const poles = 7, ph = 2.5, pr = r + 0.36, bulb = new THREE.SphereGeometry(0.085, 10, 8), glass = ["#ffcf7a", "#ff8f6a", "#ffd98a", "#9fe0d0", "#ffb0c8"], spots: THREE.Vector3[] = []; let prev: THREE.Vector3 | null = null;
     for (let i = 0; i < poles; i++) { const a = Math.PI + 0.12 + (i / (poles - 1)) * (Math.PI - 0.24), p = new THREE.Vector3(Math.cos(a) * pr, ph, Math.sin(a) * pr); solid(puck(0.045, ph - 0.4, 0.01, 8), dark, p.x, 0.4 + (ph - 0.4) / 2, p.z); if (prev) { const n = 6, pts: THREE.Vector3[] = []; for (let k = 0; k <= n * 2; k++) { const t = k / (n * 2), q = prev.clone().lerp(p, t); q.y -= Math.sin(t * Math.PI) * 0.5; pts.push(q); if (k % 2) spots.push(q.clone().setY(q.y - 0.1)); } const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 16, 0.016, 4), o = solid(g, mat("#23263d"), 0, 0, 0); o.userData.free = () => g.dispose(); } prev = p; }
     spots.forEach((p, i) => { const color = glass[i % glass.length], o = solid(bulb, mat(color, { glow: 2.2 }), p.x, p.y, p.z); o.castShadow = false; if (i % 3 === 1) this.lights.add({ x: p.x * 0.94, y: p.y, z: p.z * 0.94, color, size: 0.9, pool: 3.2, power: 0.55, floor: 0 }); });
-    this.lights.add({ x: -c + 0.2, y: LOW + 0.8, z: c - 0.1, color: "#ffb45e", size: 2.2, pool: 3.4, power: 0.8, floor: LOW });
+    this.lights.add({ x: SX, y: LOW + 0.8, z: SZ, color: "#ffb45e", size: 2.2, pool: 3.4, power: 0.8, floor: LOW });
+    // Light from the stairs, in the corner, and in the middle of the roof a warm one from above.
+    this.lights.add({ x: wide - 1.2, y: LOW + 1.5, z: 1.4, color: "#ffb45e", size: 1.6, pool: 3, power: 0.7, floor: LOW }); this.lights.add({ x: 0, y: -60, z: 0.5, color: "#ffc890", size: 0, pool: r * 1.05, power: 0.16, floor: 0 });
     // A red light on the tank, for the planes.
     solid(bulb, mat("#ff4a3a", { glow: 3 }), tx, LOW + 3.75, tz); this.lights.add({ x: tx, y: LOW + 3.75, z: tz, color: "#ff3a2a", size: 1.4, pool: 0, power: 0.9, flicker: 0.6 });
     this.bulbs = this.lights.add({ x: 0, y: -99, z: 0, color: "#ffb03b", power: 0 });

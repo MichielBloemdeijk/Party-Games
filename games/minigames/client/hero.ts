@@ -67,8 +67,8 @@ export class Hero {
     this.rig.rotation.y = Math.PI / 2;
     const found = new Set<THREE.Material>();
     this.rig.traverse((o) => { if (o instanceof THREE.SkinnedMesh) found.add(o.material as THREE.Material); });
-    this.rig.traverse((o) => { if (o instanceof THREE.Mesh && !found.has(o.material)) rim(o.material as THREE.Material, 0.8); });
-    for (const m of found) rim(m);
+    this.rig.traverse((o) => { if (o instanceof THREE.Mesh && !found.has(o.material)) rim(o.material as THREE.Material, 1.3); });
+    for (const m of found) rim(m, 1.7);
     this.rig.traverse((o) => { if (o instanceof THREE.Mesh && o.position.y < 0.6 && (o.material as THREE.MeshStandardMaterial).emissive?.getHexString() === "dff6ff") this.eyes.push({ o, high: o.scale.y }); });
     this.skin = [...found].filter((m): m is THREE.MeshStandardMaterial => "emissive" in m);
     this.mixer = new THREE.AnimationMixer(this.rig);
