@@ -61,7 +61,7 @@ You start far from everybody who can hurt you, never close to them, and best whe
 
 ## Speed
 
-Splat aims for 60 frames per second on built-in graphics. A place is about 170 to 225 draw calls with twelve people in it, and the forest has the most triangles: about a million. `core/client/studio.ts` lowers the sharpness and effects when a device cannot keep up, and phones get a smaller picture of the paint and fewer plants.
+Splat aims for 60 frames per second on built-in graphics. With twelve people it takes about 150 to 190 draw calls, and the forest has the most triangles: about 1.1 million. From 8 metres on, a helmet is one thing to draw instead of six. Everything that shows up later in a match is drawn once below the ground while the place loads (`showRare` in `view.ts`), because a new kind of thing takes long the first time. Add yours there. `core/client/studio.ts` lowers the sharpness and effects when a device cannot keep up, and phones get a smaller picture of the paint and fewer plants.
 
 Without graphics acceleration there is no paint picture, no shadows and no small detail: `client/bits.ts` leaves out what is thin and makes plain boxes. `client/soft.ts` works out light and colour per corner instead of per pixel, and `client/pace.ts` keeps looking for the sharpest picture that still runs smoothly. Draw everything with one camera there: a second one made it many times slower.
 
