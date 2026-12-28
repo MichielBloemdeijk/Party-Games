@@ -4,8 +4,10 @@ import { fleetName, type Plan } from "../deck.ts";
 import type { Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
 import { chips, medals } from "./cards.ts";
-import { icon } from "./icons.ts";
+import { amount, icon } from "./icons.ts";
 
+/** Stars you just got. */
+export const star = (n: number | string = "+1"): Node => { const e = amount(n, "star"); e.classList.add("chip", "plus"); return e; };
 export const nth = (n: number): string => `${n}${n % 10 === 1 && n % 100 !== 11 ? "st" : n % 10 === 2 && n % 100 !== 12 ? "nd" : n % 10 === 3 && n % 100 !== 13 ? "rd" : "th"}`;
 /** "3rd or better", or what else it takes. */
 export const needed = (need: number, count: number): string => (need < 1 ? "a miracle" : need === 1 ? "1st place" : need >= count ? "any place" : `${nth(need)} or better`);
@@ -32,10 +34,11 @@ export const lostAt = (seen: Seen, side: number, planet: number): string[] => se
 
 /** The first thing you read after a game: what you wanted, how close it was, and what it cost. */
 export function aimCard(a: Aim, seen: Seen, picture: Node, name: (side: number) => string): HTMLElement {
-  const count = seen.last?.places.length ?? 0, p = seen.war.planets[a.planet], w = aimWords(a, count, name, p.guest || ""), lost = lostAt(seen, a.side, a.planet), lesson = seen.war.news.find((n) => n.k === "lesson" && n.side === a.side && n.planet === a.planet), work = seen.war.news.find((n) => n.k === "work" && n.side === a.side && n.planet === a.planet);
+  const count = seen.last?.places.length ?? 0, p = seen.war.planets[a.planet], w = aimWords(a, count, name, p.guest || ""), lost = lostAt(seen, a.side, a.planet), lesson = seen.war.news.find((n) => n.k === "lesson" && n.side === a.side && n.planet === a.planet), work = seen.war.news.find((n) => n.k === "work" && n.side === a.side && n.planet === a.planet), stood = seen.war.news.find((n) => n.k === "stood" && n.side === a.side && n.planet === a.planet);
   return el("section", { className: `aim ${w.good ? "good" : "ouch"}${w.quiet ? " quiet" : ""}` }, el("div", { className: "aim-view" }, picture), el("div", { className: "aim-words" }, el("h2", {}, w.title), el("p", {}, w.text)),
     ...(a.how === "won" || a.how === "lost" ? [medals(count, a.need, a.place)] : []),
     ...lost.map((n) => el("div", { className: "wreck" }, el("i", {}, icon("fleet"), icon("fleet")), el("span", {}, el("b", {}, n), n.endsWith("s") ? " are lost" : " is lost"))),
+    ...(stood?.k === "stood" ? [el("div", { className: "aim-extra" }, star(`+${stood.n}`), "for holding it")] : []),
     ...(work?.k === "work" ? [el("div", { className: "aim-extra" }, ...chips({ [p.kind]: work.n }, "+"), "from a day of work")] : []),
     ...(lesson?.k === "lesson" ? [el("div", { className: "aim-extra" }, ...chips({ science: lesson.n }, "+"), "You know the way now. Next time here you count one place better.")] : []));
 }

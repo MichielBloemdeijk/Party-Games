@@ -16,6 +16,21 @@ function turn(c: Campaign, at: Record<string, number>, order = Object.keys(at)) 
 }
 const rest = (c: Campaign) => { while (c.state.phase === "choose") { const n = c.state.chapter; turn(c, { ann: c.reach(0)[0] }); if (c.state.chapter !== n) break; } if (c.state.phase === "twist") c.pickTwist(c.state.chooser, c.state.offer[0]); };
 
+describe("stars for holding a planet", () => {
+  test("only for whoever stayed, was attacked and kept it", () => {
+    const c = start({ economy: false, hold: 2 }); c.state.planets[4].owner = 1; c.state.planets[5].owner = 2; c.state.planets[6].owner = 3;
+    turn(c, { ann: 4, bob: 4, cat: 5 }, ["bob", "cat", "ann"]);
+    expect(c.state.sides.map((x) => x.stars)).toEqual([0, 2, 0, 0]);
+    expect(c.state.news.filter((n) => n.k === "stood")).toEqual([{ k: "stood", side: 1, planet: 4, n: 2 }]);
+  });
+  test("nothing when it falls, or in a war with resources", () => {
+    const c = start({ economy: false, hold: 2 }); c.state.planets[4].owner = 1;
+    turn(c, { ann: 4, bob: 4 }, ["ann", "bob"]); expect(c.state.planets[4].owner).toBe(0); expect(c.state.sides.every((x) => x.stars === 0)).toBe(true);
+    const d = start(); d.state.planets[4].owner = 1; turn(d, { ann: 4, bob: 4 }, ["bob", "ann"]);
+    expect(d.state.planets[4].owner).toBe(1); expect(d.state.news.some((n) => n.k === "stood")).toBe(false);
+  });
+});
+
 describe("who gets a planet", () => {
   test("without anybody defending, the best attacker gets it, unless even they did badly", () => {
     const c = start(); c.state.planets[0].owner = 3;
