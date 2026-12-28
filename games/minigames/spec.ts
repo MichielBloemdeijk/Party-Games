@@ -164,7 +164,7 @@ export const SPEC = {
     coverEnd: num(0.42, 0.05, 1, "And at the end"),
     need: num(0.6, 0.1, 1, "With more than this you get warmer, with less you get colder"),
     warm: num(0.3, 0, 3),
-    cold: num(0.125, 0, 3),
+    cold: num(0.11, 0, 3),
     late: num(1.9, 0.3, 6, "Higher means that the first ones stay in longer, and that it goes faster at the end"),
     pull: num(0.62, 0.05, 5, "How much of a blanket you pull over per second"),
     tire: num(2.4, 0.3, 20, "Seconds until you are tired"),

@@ -22,11 +22,11 @@ T console, Esc menu.
 | **Airlock** (`airlock`) | The door opens again and again, and there are fewer bars every time. Hold on to one, or to somebody who does. Resting between two waves gives your grip back | Hold (keep it pressed), Kick |
 | **Fire Extinguisher Grand Prix** (`chairs`) | Race on office chairs by spraying backwards. Half of the people go the other way around, and foam blows away whoever is behind you | Spray, and let go to refill |
 | **Let Go of Me** (`chute`) | Six jumps out of a plane. The lower you open your parachute the more it is worth, too low is nothing, and you cannot open it while somebody holds you | Open, and hold somebody |
-| **One Blanket** (`blanket`) | Everybody in one bed. Pull the blanket away from the left or the right, but lie still when the door creaks. Who gets cold is out | Pull |
+| **One Blanket** (`blanket`) | Everybody in one bed, and the blanket is too small. Pull it away from the left or the right, but lie still when the door creaks. Cold feet make your neighbour sit up, best just before grandmother looks. The cat keeps whoever lies still warm. Who gets cold is a snowman | Pull, and Cold feet |
 | **Cheers** (`cheers`) | Fill your glass at a barrel. Keep it open for more points or cover it before somebody shares it | Cheers, Push then Cover |
 | **Your Floor, My Screen** (`tiles`) | A race over tiles that are fake for some people. You see the dots of everybody it is fake for, but never your own: listen to the others, or count who is missing | Push |
-| **Behind You** (`behind`) | A ghost follows you, and everybody can see it except you. Your heart beats when any ghost is close. Look back when it is right behind you, but not too early | Look back |
-| **Midnight** (`midnight`) | Everybody has a rocket in the snow and they all go off at the same time. Turn them towards the others, watch how they bounce, and get out of the lines | Turn |
+| **Behind You** (`behind`) | Pick up the gold in a haunted museum. A ghost follows you, and everybody can see it except you. Look back when it is close, or it shakes half of your gold out of you. Others can warn you, or lie. For the last seconds the lights go out and gold is worth double | Look back, and Shout |
+| **Midnight** (`midnight`) | Everybody has a rocket in the snow and they all go off at twelve. Turn them towards the others, watch how they bounce, and get out of the lines. A line that is going to hit you is red. Snowballs push people, and turn rockets from far away. Every third time there is a giant one | Turn, and Snowball |
 | **Walkies** (`walkies`) | Everybody walks a dog. Throw a sausage to the other side of a hole, and the dogs of the others pull their people in | Sausage |
 | **Shade** (`shade`) | The sun is much too hot. Hide in the shadow of a parasol, and when those are gone in the shadow of somebody else. The sun keeps turning, and pushing makes you hot | Push |
 | **Swap Shot** (`swapshot`) | Your gun swaps you with whoever you hit. The floor breaks below your feet, and whoever falls has a moment to shoot somebody, who falls instead | Swap |
@@ -46,7 +46,7 @@ T console, Esc menu.
 
 **Out of lives?** You can still play. Steer the little ghost in your colour with the stick or movement keys. Only you see it. In Rocket Night, float up to somebody. When your ring turns gold, press **Boo!** to push them away. You see who you pushed, and they see who did it. Watch the countdown for your next push. Joining a running match also lets you play as a ghost.
 
-Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, make the floor creak in One Blanket, scare a sheep, bring a small cloud in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
+Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, fake a creak at the door in One Blanket, scare a sheep, bring a small cloud in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
 
 **How long, and how many lives.** With few players everybody has more lives, so that a round takes about as long as with twelve. `limit` of a minigame is when it ends at the latest.
 

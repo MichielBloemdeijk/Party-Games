@@ -71,7 +71,7 @@ export class Behind extends Mini {
     }
   }
   private gold(dt: number): void {
-    const S = this.sim, B = this.B, s = this.s, n = S.all().length, all = [...this.kind("gold")];
+    const S = this.sim, B = this.B, s = this.s, n = S.all().length, all = [...this.kind("gold")], up = S.up().map(([id, p]) => ({ id, x: p.x, y: p.y })), reach = S.radius + 0.12;
     if (!this.late && s.timer > B.time - B.late) { this.late = true; S.do("late", "", 0, 0); }
     if ((this.nextGold -= dt) <= 0) { this.nextGold = (B.goldEvery * 6) / Math.max(3, n) * (this.late ? 0.5 : 1); if (all.length < n * 1.5 + 4) this.coin(); }
     if ((this.nextGem -= dt) <= 0) { this.nextGem = B.gemEvery; const at = this.free(3.5); S.add("gold", { ...at, v: B.gem, r: 0.55 }); S.do("gem", "", at.x, at.y); }
@@ -84,7 +84,8 @@ export class Behind extends Mini {
         if (g.z <= 0) { g.z = 0; if (f.vz < -4) { f.vz *= -0.4; f.vx *= 0.5; f.vy *= 0.5; } else this.flying.delete(g); }
         if (f.vz > -2 && this.flying.has(g)) continue;
       }
-      for (const [id, p] of S.up()) if (Math.hypot(p.x - g.x, p.y - g.y) < g.r + S.radius + 0.12) {
+      const x = g.x, y = g.y, r = g.r + reach;
+      for (const { id, x: px, y: py } of up) if (Math.abs(px - x) < r && Math.hypot(px - x, py - y) < r) {
         S.give(id, g.v, g.v > 1 ? `+${g.v}` : ""); S.do(g.v >= B.gem ? "bigcoin" : "coin", id, g.x, g.y, 0, g.v); this.flying.delete(g); S.remove(g); break;
       }
     }
@@ -173,7 +174,8 @@ export class Behind extends Mini {
         m.rest = B.rest * this.calm + 1;
       }
     }
-    for (const [, p] of S.up()) p.meter = Math.max(0, ...ghosts.filter((g) => !g.n).map((g) => 1 - Math.max(0, Math.hypot(g.x - p.x, g.y - p.y) - 1) / B.feel));
+    const near = ghosts.filter((g) => !g.n).map((g) => ({ x: g.x, y: g.y }));
+    for (const [, p] of S.up()) { const { x, y } = p; let m = 0; for (const g of near) m = Math.max(m, 1 - Math.max(0, Math.hypot(g.x - x, g.y - y) - 1) / B.feel); p.meter = m; }
   }
   /** Most gold. Nobody goes out. */
   override rank(_id: string, p: Player): number[] { return [Math.round(p.score)]; }
