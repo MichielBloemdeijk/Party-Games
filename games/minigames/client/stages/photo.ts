@@ -45,7 +45,7 @@ export class PhotoStage extends Stage {
   private album = el("div"); private big: HTMLElement | null = null; private shots: { url: HTMLCanvasElement; title: string }[] = [];
   private white = el("div"); private blink = 0; private kick = 0;
   private points = new Map<string, number>(); private top = ""; private ask = 0; private wish = -1;
-  private eye = { x: 0, d: 12 }; private high = 4.8; private lens = new THREE.PerspectiveCamera(FOV); private pending = 0;
+  private eye = { x: 0, d: 12 }; private high = 4.8; private lens = new THREE.PerspectiveCamera(FOV); private pending = 0; private line = new THREE.Group(); private neon!: THREE.Mesh;
 
   private frame(): Thing | undefined { for (const t of this.k.state().things.values()) if (t.kind === "frame") return t; return undefined; }
 
@@ -82,8 +82,9 @@ export class PhotoStage extends Stage {
     // SMILE, in red light on the wall. You see it in a wide window.
     const smile = drawn(512, (q, s) => { q.clearRect(0, 0, s, s); q.font = `900 italic ${s * 0.27}px system-ui, sans-serif`; q.textAlign = "center"; q.textBaseline = "middle"; q.lineJoin = "round"; q.shadowColor = "#ff5f9f"; q.shadowBlur = 40; q.strokeStyle = "#ff8fc0"; q.lineWidth = 13; for (let i = 0; i < 2; i++) q.strokeText("SMILE", s / 2, s / 2); q.shadowBlur = 0; q.strokeStyle = "#fff0f8"; q.lineWidth = 5; q.strokeText("SMILE", s / 2, s / 2); }), sm = new THREE.MeshBasicMaterial({ map: smile, transparent: true, depthWrite: false, color: new THREE.Color(1.6, 1.6, 1.6) }), sg = new THREE.PlaneGeometry(4.4, 4.4); this.trash.push(smile, sm, sg);
     for (const s of [-1, 1]) { const o = new THREE.Mesh(sg, sm); o.position.set(s * (X + 3), 5.4, BACK - 2.4); root.add(o); }
+    this.neon = new THREE.Mesh(sg, sm); this.neon.scale.setScalar(1.5); this.neon.position.set(0, 10.95, BACK - 2.2); root.add(this.neon);
     // A line with pegs, for what comes out of the camera.
-    const curve = new THREE.CatmullRomCurve3(Array.from({ length: 12 }, (_, i) => new THREE.Vector3((i / 11 - 0.5) * (W - 0.6), this.sag((i / 11) * 2 - 1), BACK + 0.45))), rope = new THREE.TubeGeometry(curve, 40, 0.025, 5); this.trash.push(rope); put(root, rope, mat("#fff4dc"), 0, 0, 0, 1, false);
+    const curve = new THREE.CatmullRomCurve3(Array.from({ length: 12 }, (_, i) => new THREE.Vector3((i / 11 - 0.5) * (W - 0.6), this.sag((i / 11) * 2 - 1), BACK + 0.45))), rope = new THREE.TubeGeometry(curve, 40, 0.025, 5); this.trash.push(rope); put(this.line, rope, mat("#fff4dc"), 0, 0, 0, 1, false); root.add(this.line);
     root.add(still(g));
 
     // ---- what is in the picture: bright inside, a bit darker outside
@@ -156,7 +157,7 @@ export class PhotoStage extends Stage {
     // The photographer runs along, dives behind the camera, and holds up the light.
     const man = this.man, body = man.userData.body as THREE.Group, was = man.position.x; man.position.x += (x - man.position.x) * Math.min(1, dt * 3.2); const run = Math.min(1, Math.abs(man.position.x - was) / Math.max(dt, 1e-3) / 3); this.kick = Math.max(0, this.kick - dt * 1.6);
     body.position.y = Math.abs(Math.sin(this.time * 11)) * 0.14 * run + this.kick * Math.abs(Math.sin(this.kick * 9)) * 0.5; body.rotation.z = Math.sin(this.time * 11) * 0.08 * run + Math.sin(this.time * 1.7) * 0.02; body.position.x = 0.78 - (near ? 0.12 : 0); body.rotation.x = near ? -0.1 : 0; this.arm.rotation.z = 0.5 - (near ? 0.35 : 0) + Math.sin(this.time * (near ? 24 : 2)) * (near ? 0.02 : 0.05);
-    this.blink = Math.max(0, this.blink - dt * 3); this.bulb.scale.set(0.2 + this.blink * 0.8, 0.1 + this.blink * 0.8, 0.2 + this.blink * 0.8); for (const b of this.boxes) b.color.set("#fff2d8").multiplyScalar(1.15 + this.blink * 3 + (near ? 0.12 * Math.sin(this.time * 20) : 0));
+    this.blink = Math.max(0, this.blink - dt * 3); this.bulb.scale.set(0.2 + this.blink * 0.3, 0.1 + this.blink * 0.4, 0.2 + this.blink * 0.3); for (const b of this.boxes) b.color.set("#fff2d8").multiplyScalar(1.15 + this.blink * 3 + (near ? 0.12 * Math.sin(this.time * 20) : 0));
 
     // The cloth goes up, and comes down as another place.
     if (this.next >= 0) { this.down -= dt * 4.5; if (this.down <= 0.02) { this.hang(this.next); this.next = -1; this.down = 0.02; sound("zip", 0.35, 0.7); } } else if (this.down < 1) this.down = Math.min(1, this.down + dt * 2.6);
@@ -164,7 +165,7 @@ export class PhotoStage extends Stage {
     for (const [i, c] of this.cards.entries()) { c.t += dt; const k = Math.min(1, Math.max(0, c.t - 0.35 - i * 0.12) * 3.2); c.o.visible = this.next < 0 && k > 0; c.o.rotation.x = -1.5 * (1 - k) ** 2 + Math.sin(k * Math.PI) * 0.12 * k; c.o.rotation.z = Math.sin(this.time * 1.3 + i * 2) * 0.012; }
     this.prints.forEach((p, i) => { p.t += dt; const k = Math.min(1, p.t * 2.4); p.o.scale.setScalar(k * (2 - k)); p.o.rotation.z = Math.sin(this.time * 1.1 + i * 1.9) * 0.05 + Math.sin(p.t * 7) * 0.4 * Math.exp(-p.t * 2.2); });
 
-    const best = this.k.actor(look ? f.owner : this.top); this.crown.visible = live && !!best?.alive && (f.v !== ALONE || look || this.top !== ""); if (best) { this.crown.position.set(best.x, best.z + 1.98 * size + Math.sin(this.time * 4) * 0.05, best.y); this.crown.rotation.y = this.time * 1.5; }
+    const best = this.k.actor(look ? f.owner : this.top); this.crown.visible = live && !!best?.alive && (f.v !== ALONE || look || this.top !== ""); if (best) { this.crown.position.set(best.x, best.z + 2.32 * size + Math.sin(this.time * 4) * 0.05, best.y); this.crown.rotation.y = this.time * 1.5; }
     // At the end you get all of them.
     if (s.phase === "lobby" || s.phase === "countdown") { if (this.prints.length || this.shots.length) { for (const p of this.prints) { p.free(); p.o.removeFromParent(); } this.prints = []; this.shots = []; this.album.replaceChildren(); } this.wish = -1; }
     this.showAlbum(s.phase === "results");
@@ -194,7 +195,7 @@ export class PhotoStage extends Stage {
     const people = [...s.players].filter(([, p]) => p.alive && p.inGame).map(([id, p]) => { const [x, y] = at(p.x, p.z + 1.95 * size); return { id, x: (x - l) / w, y: (y - t) / h, n: this.points.get(id) ?? 0 }; }).filter((q) => q.n > 0 && q.x > 0 && q.x < 1);
     const last = !!f.n, wish = f.v, top = f.owner;
     queueMicrotask(() => {
-      this.man.visible = true;
+      this.man.visible = this.line.visible = true;
       const sx = game.width / innerWidth, W = 640, H = Math.round((W * h) / w), c = document.createElement("canvas"), edge = 26, foot = 92; c.width = W + edge * 2; c.height = H + edge + foot; const g = c.getContext("2d")!;
       g.fillStyle = "#fffaf0"; g.fillRect(0, 0, c.width, c.height); g.filter = "brightness(1.12) contrast(1.1) saturate(1.12)"; g.drawImage(game, l * sx, t * sx, w * sx, h * sx, edge, edge, W, H); g.filter = "none";
       const k = g.createRadialGradient(edge + W / 2, edge + H * 0.5, H * 0.35, edge + W / 2, edge + H * 0.5, W * 0.75); k.addColorStop(0, "#fff6d818"); k.addColorStop(1, "#2a103c70"); g.fillStyle = k; g.fillRect(edge, edge, W, H);
@@ -217,7 +218,7 @@ export class PhotoStage extends Stage {
     const a = b.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-34vh) scale(.16)", opacity: 0.9 }], { duration: 330, easing: "cubic-bezier(.5, 0, .9, .6)" }); a.onfinish = () => b.remove();
     // And there it hangs.
     const P = this.k.content().photo.main, map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const h = 1.45, w = (h * c.width) / c.height, g = new THREE.PlaneGeometry(w, h).translate(0, -h / 2 + 0.06, 0), m = solid({ map, roughness: 0.6, side: THREE.DoubleSide }), o = new THREE.Mesh(g, m), k = P.photos > 1 ? (n / (P.photos - 1)) * 2 - 1 : 0; o.position.set(k * (this.k.state().r - 0.6), this.sag(k * 0.9), BACK + 0.5); o.castShadow = true;
-    put(o, bevel(0.1, 0.26, 0.09, 0.02), mat(["#ff8f7a", "#7fd6ff", "#ffd36a"][n % 3]), 0, 0.02, 0.03, 1, false); this.root.add(o); this.prints.push({ o, t: 0, free: () => { map.dispose(); g.dispose(); m.dispose(); } });
+    put(o, bevel(0.1, 0.26, 0.09, 0.02), mat(["#ff8f7a", "#7fd6ff", "#ffd36a"][n % 3]), 0, 0.02, 0.03, 1, false); this.line.add(o); this.prints.push({ o, t: 0, free: () => { map.dispose(); g.dispose(); m.dispose(); } });
   }
   private albumFor = "";
   private showAlbum(on: boolean): void {
@@ -235,16 +236,18 @@ export class PhotoStage extends Stage {
     const s = this.k.state(), f = this.frame(), up = innerHeight > innerWidth, R = s.r, aspect = innerWidth / innerHeight, fx = f?.x ?? 0, fr = f?.r ?? 3, size = this.k.content().world.main.size;
     // The higher they climb, the higher the picture.
     let head = 0; if (f) for (const q of s.players.values()) if (q.alive && q.inGame && Math.abs(q.x - f.x) < f.r + 1) head = Math.max(head, q.z + 2 * size); this.high += (Math.max(4.4, Math.min(7.6, head + 0.6)) - this.high) * 0.05;
-    const tall = this.high + 2.1, d = overview ? 14 : up ? Math.min(22, Math.max(tall / 2 / HALF, (fr + 1.3) / HALF / aspect)) : Math.max(tall / 2 / HALF, (fr + 2.6) / HALF / aspect), see = HALF * aspect * d;
+    const tall = this.high + (up ? 2.1 : 2.75), d = overview ? 14 : up ? Math.min(22, Math.max(tall / 2 / HALF, (fr + 0.55) / HALF / aspect)) : Math.max(tall / 2 / HALF, (fr + 2.6) / HALF / aspect), see = HALF * aspect * d;
     let x = 0;
     if (!overview) {
       const room = Math.max(0, see * (up ? 1 : 0.62) - fr - 0.45); x = fx - Math.max(-room, Math.min(room, fx));
       if (s.clock > 1.3 && self?.inGame) { const reach = see * (up ? 0.77 : 0.72); x = Math.max(at.x - reach, Math.min(at.x + reach, x)); }
       const most = Math.max(0, R + 2.4 - see); if (!up) x = Math.max(-most, Math.min(most, x));
     }
-    const e = this.eye; e.x += (x - e.x) * 0.07; e.d += (d - e.d) * 0.08; const y = (up ? 0.6 : 0) + HALF * e.d - 1.65, from: [number, number, number] = [e.x * 0.98, y + 0.95, e.d], to: [number, number, number] = [e.x, y, 0];
+    // On a phone held upright there is a lot of wall. That is where the prints hang.
+    this.line.position.set(up ? fx * 0.6 : 0, up ? 3.9 : 0, 0); this.line.scale.setScalar(1); this.neon.position.x = this.eye.x; this.neon.visible = up;
+    const e = this.eye; e.x += (x - e.x) * 0.07; e.d += (d - e.d) * 0.08; const y = HALF * e.d - (up ? 3.7 : 1.65), from: [number, number, number] = [e.x * 0.98, y + 0.95, e.d], to: [number, number, number] = [e.x, y, 0];
     const c = this.lens; if (c.aspect !== aspect) { c.aspect = aspect; c.updateProjectionMatrix(); } c.position.set(...from); c.lookAt(...to); c.updateMatrixWorld();
-    if (this.pending && s.clock < 0 && this.pending === s.beat) { const n = this.pending; this.pending = 0; this.man.visible = false; this.snap(n); }
+    if (this.pending && s.clock < 0 && this.pending === s.beat) { const n = this.pending; this.pending = 0; this.man.visible = this.line.visible = false; this.snap(n); }
     return { from, to };
   }
 

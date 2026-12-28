@@ -48,7 +48,7 @@ export class TooSlowStage extends Stage {
   private bulbs!: THREE.InstancedMesh; private trash: { dispose(): void }[] = [];
 
   build(): void {
-    this.board = new Board("wait", "64%", true);
+    this.board = new Board("wait", innerWidth > innerHeight ? "64%" : "56%", true);
     const root = this.root, R = this.k.state().r, D = R * DEEP, light = this.k.mobile || software, rnd = dice(8), g = new THREE.Group();
     // ---- the ring
     const mode = this.k.mode(), map = drawn(1024, (c, s) => {
@@ -166,7 +166,7 @@ export class TooSlowStage extends Stage {
     for (let left = Math.min(dt, 0.05); left > 0; left -= 0.01) { const h = Math.min(0.01, left); for (let i = 0; i < 3; i++) { v[i] += ((to[i] - at[i]) * stiff - v[i] * 17) * h; at[i] += v[i] * h; } }
     const want = own.swing > 0 ? 1.75 : p.tag ? 0.85 + p.barrierCd * 1.05 : 0; own.size += (want - own.size) * Math.min(1, dt * (want ? 13 : 9));
     const full = p.tag === HAND && p.barrierCd >= 1 ? 1 : 0, size = own.size * (1 + own.slap * 0.45 + full * 0.05 * Math.sin(this.time * 26 + a.x)), shown = own.size > 0.12;
-    own.hand.visible = own.arm.visible = shown;
+    own.hand.visible = own.arm.visible = shown && this.k.state().phase !== "results";
     if (shown) {
       own.hand.position.set(at[0], at[1] - 0.2, at[2]); own.hand.scale.setScalar(size); let side = Math.atan2(Math.sin(Math.PI / 2 - a.aim), Math.cos(Math.PI / 2 - a.aim)); if (Math.abs(side) > Math.PI / 2) side -= Math.sign(side) * Math.PI;
       own.hand.rotation.set(0, own.swing > 0 ? 0.9 : -Math.max(-0.75, Math.min(0.75, side)), p.tag === PULLED ? 0.9 : -0.1 - v[0] * 0.03 + Math.sin(this.time * 8 + a.y) * 0.05);
@@ -229,9 +229,9 @@ export class TooSlowStage extends Stage {
   override camera(at: Place, _self: Player | undefined, overview: boolean): Shot {
     const s = this.k.state(), R = s.r, k = (R + 0.3) / 7.2, up = innerHeight > innerWidth, over = s.phase === "results"; if (over) at = [...s.players.values()].find((p) => p.place === 1 && p.alive) ?? at;
     if (overview) return { from: [Math.sin(this.time * 0.1) * 2, 8.5 * k, 15.5 * k], to: [0, 0.4, -1.5] };
-    if (over) return { from: [at.x * 0.7 + 1.5, 3.6, at.y + 7.4], to: [at.x * 0.9, 1.5, at.y - 1.5] };
+    if (over) return { from: [at.x * 0.7 + 1.5, 4.4, at.y + 9], to: [at.x * 0.9, 1.3, at.y - 1.5] };
     const stay = (v: number, room: number) => Math.max(-room, Math.min(room, v));
-    if (up) return { from: [stay(at.x, R * 0.62), 13.5 * k, 14 * k + at.y * 0.35], to: [stay(at.x, R * 0.62), 0, -1 * k + at.y * 0.35] };
+    if (up) return { from: [stay(at.x, R * 0.5), 13.8 * k, 14.4 * k + at.y * 0.3], to: [stay(at.x, R * 0.5), 0, -3.4 * k + at.y * 0.3] };
     return { from: [at.x * 0.14, 8.9 * k, 12.3 * k + at.y * 0.06], to: [at.x * 0.12, 0.2, -1.15 * k + at.y * 0.1] };
   }
   /** A word in the ring, where everybody can see who it is about. */

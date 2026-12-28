@@ -267,12 +267,12 @@ export class TileStage extends Stage {
     const up = innerHeight > innerWidth, y = overview && !over ? 1 : at.y, me = this.k.actor(this.k.me), deep = !overview && !over ? Math.min(0, me?.own.deep ?? 0) : 0;
     // Look after yourself when you fall.
     this.low += (Math.max(-9, deep * 0.6) - this.low) * 0.14;
-    const x = at.x * (up ? 0.6 : 0.4), end = -this.rows * TILE;
-    if (over) return { from: [x * 0.5 + 2.6, 3.4, Math.max(y, end - 8) + 8.5], to: [x * 0.6, 1.5, Math.min(y, end - 2) - 1] };
+    const x = at.x * (up ? 0.36 : 0.4), end = -this.rows * TILE;
+    if (over) return { from: [x * 0.5 + 2.6, 4.6, Math.max(y, end - 8) + 11.5], to: [x * 0.6, 1.5, Math.min(y, end - 2) - 1] };
     // First everybody cheers for you. Then you look back at the others, who are still out there.
     if (this.done > 0 && this.done < 2) return { from: [x * 1.25, 2.9, end + 4.2], to: [x * 2.1, 1.25, end - 3] };
     if (this.done) return { from: [x * 0.4, up ? 3.9 : 3.3, end - 9.6], to: [x * 0.3, 0.3, end + 7] };
-    return up ? { from: [x, 12.4, y + 9.2], to: [x, this.low, y - 6 - this.low * 0.3] } : { from: [x, 7.1, y + 7.7], to: [x, this.low, y - 7.8 - this.low * 0.55] };
+    return up ? { from: [x, 15.6, y + 11.2], to: [x, this.low, y - 6.4 - this.low * 0.3] } : { from: [x, 7.1, y + 7.7], to: [x, this.low, y - 7.8 - this.low * 0.55] };
   }
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
@@ -297,7 +297,10 @@ export class TileStage extends Stage {
   override how(): [string, string] { return ["Push", "Shout NO at a tile. Or lie"]; }
   override ready(p: Player, b: 0 | 1): number { const T = this.k.content().tiles.main; return 1 - (b ? p.barrierCd / T.warnPause : p.dashCd / T.pushPause); }
   override score(p: Player): string { return p.hold ? "there" : String(Math.round(p.score)); }
-  override status(p?: Player): string {
+  /** Every hint is there for a while, and then it makes room for the view. */
+  private hint = ""; private since = 0;
+  override status(p?: Player): string { const text = this.advice(p); if (text !== this.hint) { this.hint = text; this.since = this.time; } return this.time - this.since < 5.5 ? text : ""; }
+  private advice(p?: Player): string {
     const s = this.k.state(), size = sizeOf(s), v = Math.round(size?.v ?? 1), row = p ? rowAt(p.y) : -1;
     if (!p || s.phase !== "playing" || p.hold) return "";
     if (size && size.r > 0 && row - size.r < 2.5) return "Run! It breaks behind you";

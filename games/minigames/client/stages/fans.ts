@@ -26,7 +26,7 @@ function shape(foam: boolean): THREE.BufferGeometry {
   if (foam) {
     const at = (g: THREE.BufferGeometry) => list.push(piece(g.translate(-0.36, 0, 0), "#ffffff", 1, 2));
     at(new THREE.CylinderGeometry(0.09, 0.12, 0.3, 7).translate(0, 0.78, 0)); at(new THREE.BoxGeometry(0.36, 0.36, 0.12).translate(0, 1.06, 0));
-    at(new THREE.CapsuleGeometry(0.07, 0.34, 2, 6).translate(0, 1.4, 0)); at(new THREE.CapsuleGeometry(0.06, 0.16, 2, 6).rotateZ(0.9).translate(-0.24, 1.1, 0));
+    for (let i = 0; i < 4; i++) at(new THREE.CapsuleGeometry(0.055, 0.2, 2, 5).rotateZ((1.5 - i) * 0.12).translate((i - 1.5) * 0.115, 1.33 - Math.abs(i - 1.5) * 0.035, 0)); at(new THREE.CapsuleGeometry(0.055, 0.16, 2, 5).rotateZ(0.9).translate(-0.25, 1.06, 0));
   } else list.push(piece(new THREE.CapsuleGeometry(0.06, 0.36, 2, 6).rotateZ(0.5).translate(-0.33, 0.72, 0), "#ffffff", 0.6, 1));
   const g = mergeGeometries(list)!; list.forEach((p) => p.dispose());
   return g;
