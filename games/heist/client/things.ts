@@ -107,22 +107,6 @@ export function lootModel(d: LootDef): THREE.Group {
   return still(g);
 }
 
-/** An open car in the colour of a crew, 4 long and 2 wide. It looks along +x. Seats and the back are in `SEATS` and `BACK`. */
-export const SEATS: [number, number][] = [[0.42, -0.42], [0.42, 0.42], [-0.32, 0]], BACK = { x: -1.2, y: 0.72 };
-export function carModel(color: string): THREE.Group {
-  const g = new THREE.Group(), body = mat(color, { rough: 0.3 }), dark = mat("#26232e"), chrome = mat("#dfe4ee", GOLD);
-  put(g, G.box, body, 0, 0.42, 0, [3.9, 0.42, 1.76]); put(g, G.box, body, 1.35, 0.66, 0, [1.1, 0.2, 1.66]);
-  put(g, G.box, dark, 0.15, 0.65, 0, [1.5, 0.06, 1.5]); put(g, G.box, dark, -1.25, 0.64, 0, [1.2, 0.05, 1.5]);
-  for (const z of [-1, 1]) { put(g, G.box, body, -0.55, 0.78, z * 0.82, [2.7, 0.34, 0.12]); put(g, G.box, mat("#ffffff"), -0.3, 0.5, z * 0.885, [2.6, 0.09, 0.02]); }
-  put(g, G.box, body, -1.92, 0.76, 0, [0.12, 0.3, 1.7]); put(g, G.box, body, -0.62, 0.86, 0, [0.12, 0.4, 1.6]);
-  put(g, G.box, mat("#a9dcf2", { clear: 0.5, rough: 0.1 }), 0.84, 0.98, 0, [0.06, 0.46, 1.5], [0, 0, 0.35]);
-  for (const [x, z] of SEATS.slice(0, 2)) put(g, G.box, mat("#5b4433", { rough: 0.9 }), x - 0.25, 0.86, z, [0.12, 0.4, 0.56]);
-  for (const x of [-1.25, 1.25]) for (const z of [-1, 1]) { put(g, G.tube, mat("#1b1920", { rough: 0.9 }), x, 0.32, z * 0.86, [0.34, 0.24, 0.34], [H, 0, 0]); put(g, G.tube, chrome, x, 0.32, z * 0.98, [0.17, 0.03, 0.17], [H, 0, 0]); }
-  put(g, G.box, chrome, 1.98, 0.34, 0, [0.1, 0.14, 1.72]); put(g, G.box, chrome, -2.02, 0.36, 0, [0.12, 0.14, 1.72]);
-  for (const z of [-0.6, 0.6]) { put(g, G.ball, mat("#fff3c4", { glow: 1.6 }), 1.95, 0.57, z, [0.07, 0.13, 0.16]); put(g, G.box, mat("#ff3b3b", { glow: 0.9 }), -1.99, 0.62, z, [0.05, 0.12, 0.26]); }
-  return still(g);
-}
-
 export function coneModel(): THREE.Group {
   const g = new THREE.Group();
   put(g, G.box, mat("#ff7a2a"), 0, 0.03, 0, [0.42, 0.06, 0.42]); put(g, G.cone, mat("#ff7a2a"), 0, 0.32, 0, [0.16, 0.56, 0.16]); put(g, G.tube, mat("#ffffff"), 0, 0.3, 0, [0.105, 0.1, 0.105]);

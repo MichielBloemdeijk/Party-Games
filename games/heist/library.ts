@@ -33,10 +33,10 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   classes: { thief: { name: "Thief", about: "Carries, opens, distracts, and hopes for a seat." } },
   skins: SKINS,
   levels: {
-    museum: { name: "The Museum", loot: "painting 4, vase 3, bag 2, crown 1, statue 2, bones 2, chandelier 1, cart 1", vault: "crown, duck", cameras: 4, wallColor: "#e6e0d2", floorColor: "#a98a63", rugColor: "#8a3a44" },
+    museum: { name: "The Museum", loot: "painting 4, vase 3, bag 2, crown 1, statue 2, bones 2, chandelier 1, cart 1", vault: "crown, duck", cameras: 3, lasers: 3, wallColor: "#e6e0d2", floorColor: "#a98a63", rugColor: "#8a3a44" },
     villa: { name: "The Villa", loot: "painting 2, vase 3, bag 2, goose 2, piano 2, tank 2, sofa 1, chandelier 1", vault: "duck, bag, crown", cameras: 2, locks: 0.3, wallColor: "#f0dcc0", floorColor: "#b97f4e", rugColor: "#2f6f6a", outColor: "#2f4a4a" },
-    hotel: { name: "Grand Hotel", loot: "bag 3, vase 2, clock 2, cart 3, sofa 2, piano 1, chandelier 2, tank 1, goose 1", vault: "bag, bag, crown", rooms: 11, locks: 0.45, cameras: 2, wallColor: "#e8c9b0", floorColor: "#9c5a44", rugColor: "#b8873a", outColor: "#3a3558" },
-    bank: { name: "The Bank", loot: "bag 5, duck 2, clock 1, painting 1, safe 3, cart 1, statue 1", vault: "duck, crown, bag, bag", rooms: 8, locks: 0.5, guards: 2.5, cameras: 5, wallColor: "#d2dae2", floorColor: "#8894a4", rugColor: "#3a5f8f", outColor: "#2e3a52" },
+    hotel: { name: "Grand Hotel", loot: "bag 3, vase 2, clock 2, cart 3, sofa 2, piano 1, chandelier 2, tank 1, goose 1", vault: "bag, bag, crown", rooms: 11, locks: 0.45, cameras: 2, lasers: 1, wallColor: "#e8c9b0", floorColor: "#9c5a44", rugColor: "#b8873a", outColor: "#3a3558" },
+    bank: { name: "The Bank", loot: "bag 5, duck 2, clock 1, painting 1, safe 3, cart 1, statue 1", vault: "duck, crown, bag, bag", rooms: 8, locks: 0.5, guards: 2.5, cameras: 4, lasers: 3, wallColor: "#d2dae2", floorColor: "#8894a4", rugColor: "#3a5f8f", outColor: "#2e3a52" },
   },
   modes: {
     evening: { name: "Three Robberies", about: "Three buildings, and new crews every time. The scores add up. About 9 minutes." },

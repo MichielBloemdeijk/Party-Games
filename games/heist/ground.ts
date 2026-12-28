@@ -13,10 +13,11 @@ export class Ground {
     this.update(() => 0, () => false);
   }
 
-  /** Call when a lock opens or a car leaves. */
-  update(lock: (door: number) => number, gone: (car: number) => boolean): void {
+  /** Call when a lock opens, a car leaves or a desk breaks. */
+  update(lock: (door: number) => number, gone: (car: number) => boolean, broken?: Iterable<number>): void {
     const { w, h, cells, doors, cars } = this.place;
     for (let i = 0; i < cells.length; i++) this.block[i] = cells[i] === CELL.EDGE || cells[i] === CELL.WALL || cells[i] === CELL.TALL ? 1 : cells[i] === CELL.LOW ? 2 : 0;
+    if (broken) for (const i of broken) this.block[i] = 0;
     doors.forEach((d, n) => { if (lock(n) > 0) for (const [x, y] of squares(d)) this.block[y * w + x] = 1; });
     cars.forEach((c, n) => { if (!gone(n)) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (underCar(c, x + 0.5, y + 0.5)) this.block[y * w + x] = 2; });
     this.flows.clear();
@@ -25,6 +26,8 @@ export class Ground {
   at(x: number, y: number): number { return x < 0 || y < 0 || x >= this.place.w || y >= this.place.h ? 1 : this.block[Math.floor(y) * this.place.w + Math.floor(x)]; }
   solid = (x: number, y: number): boolean => this.at(x, y) > 0;
   tall = (x: number, y: number): boolean => this.at(x, y) === 1;
+  /** Something that breaks, such as a desk, and is still whole. -1 when there is none. */
+  desk(x: number, y: number): number { const i = Math.floor(y) * this.place.w + Math.floor(x); return this.at(x, y) === 2 && this.place.cells[i] === CELL.LOW ? i : -1; }
   inside(x: number, y: number): boolean { const c = this.place.cells[Math.floor(y) * this.place.w + Math.floor(x)]; return c >= CELL.FLOOR; }
   /** Does a circle fit here? */
   clear(x: number, y: number, r: number): boolean {

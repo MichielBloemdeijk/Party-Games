@@ -1,5 +1,6 @@
 import type { Spot } from "./place.ts";
 import { CHASE, DIZZY, FLY, HELD, type Command, type Player } from "./schema.ts";
+import { beamGap, laserOn } from "./guards.ts";
 import type { HeistSim } from "./sim.ts";
 
 /** What a bot has in mind. */
@@ -88,6 +89,9 @@ export function botThink(sim: HeistSim, id: string, p: Player, b: Brain, dt: num
     if (!l && facing > 0.5 && d < 4.5 && g.mood !== CHASE && B.skill > 0.4 && sim.guards.sees(g, p)) { const side = i % 2 ? 1 : -1; cmd.mx = -(g.y - p.y) / d * side - (g.x - p.x) / d * 0.5; cmd.my = (g.x - p.x) / d * side - (g.y - p.y) / d * 0.5; }
   }
 
+  // Wait for a laser to go off.
+  if (sim.stage === "quiet" && s.dark <= 0 && !big && !scared && !cmd.b && B.skill > 0.35) for (const l of sim.ground.place.lasers) if (laserOn(l, sim.now, sim.rules) && beamGap(l, p.x, p.y) > 0.3 && beamGap(l, p.x + cmd.mx * 0.55, p.y + cmd.my * 0.55) < 0.35) cmd.mx = cmd.my = 0;
+
   // Something is in the way: try another way for a moment.
   const moved = Math.hypot(p.x - b.x, p.y - b.y);
   if (moved > 0.35 || Math.hypot(cmd.mx, cmd.my) < 0.2) { b.x = p.x; b.y = p.y; b.stuck = 0; } else b.stuck += dt;
@@ -124,7 +128,7 @@ function decide(sim: HeistSim, id: string, p: Player, b: Brain, skill: number): 
   if (stuck && skill > 0.3) { b.goal = "free"; b.to = { x: stuck[1].x, y: stuck[1].y }; return; }
 
   // What is worth the walk? Something heavy only with the others.
-  const from = g.way(p, true), mates = people.filter(([, q]) => q.team === p.team), left = s.clock + (sim.stage === "quiet" ? sim.mode.getaway : 0) - b.nerve;
+  const from = g.way(p, true), mates = people.filter(([, q]) => q.team === p.team), left = s.clock + (sim.stage === "quiet" ? sim.mode.getaway * 0.8 : 0) - b.nerve;
   let best = 0;
   b.goal = "wait"; b.to = g.dock(p.team - 1); b.loot = "";
   for (const [k, l] of s.loot) {

@@ -4,7 +4,9 @@ import type { MatchResult } from "../../../core/shared/result.ts";
 import { TRICKS, playMatch } from "../arena.ts";
 import { gripSpot, stepBody, type Body } from "../body.ts";
 import { doorAt } from "../ground.ts";
+import { laserOn } from "../guards.ts";
 import { defaultContent } from "../library.ts";
+import { CELL } from "../place.ts";
 import { IDLE, type Command, type Fx } from "../schema.ts";
 import { HeistSim } from "../sim.ts";
 
@@ -186,7 +188,10 @@ test("the ones without a seat hold on to the bumper or throw cones, and the mone
   g.put(a, d); g.press(a, { a: true });
   g.put(b, { x: car.x - Math.cos(car.a) * 3.2, y: car.y - Math.sin(car.a) * 3.2 });
   g.put(c, g.floor());
+  // First everybody looks at who has no seat.
   g.s.clock = 0.01; g.run(DT * 2);
+  expect([g.s.stage, pa.end, pb.end, pc.end]).toEqual(["door", "seat", "left", "left"]);
+  g.run(g.sim.mode.door + DT * 2);
   expect(g.s.stage).toBe("chase");
   expect([pa.seat, pb.bumper, pc.left]).toEqual([1, 1, true]);
   // The bumper swings, so lean back to the middle.
@@ -200,9 +205,45 @@ test("the ones without a seat hold on to the bumper or throw cones, and the mone
 test("a car without anybody in it stays, with everything in it", () => {
   const g = game(4); g.clear();
   const d = g.sim.ground.dock(0), loot = g.sim.addLoot("bag", d.x, d.y, 0, 50); g.sim.things.get(loot)!.trail.set(g.crew(1)[0][0], 1); g.sim.stow(0, loot);
-  g.sim.alarm(); g.s.clock = 0.01; g.run(1.5);
+  g.sim.alarm(); g.s.clock = 0.01; g.run(1.5 + g.sim.mode.door);
   expect(g.s.stage).toBe("tally");
   expect([...g.s.players.values()].every((p) => p.take === 0)).toBe(true);
+});
+
+test("once every seat is taken there is one last chance, and it is in slow motion", () => {
+  const g = game(4); g.clear(); g.sim.alarm();
+  for (const t of [1, 2]) { const [[a]] = g.crew(t); g.put(a, g.sim.ground.dock(t - 1)); g.press(a, { a: true }); }
+  expect(g.saw("full")).toBe(1);
+  expect(g.s.clock).toBeLessThanOrEqual(g.sim.rules.rush);
+  g.s.clock = g.sim.rules.slowAt + 0.01; g.run(DT * 3);
+  expect(g.s.slow).toBeCloseTo(g.sim.rules.slow);
+  const before = g.s.clock; g.run(0.5);
+  expect(before - g.s.clock).toBeCloseTo(0.5 * g.sim.rules.slow, 1);
+  g.run(5);
+  expect([g.s.stage, g.s.slow]).toEqual(["door", 1]);
+});
+
+test("whoever dashes into a desk goes through it, and everybody hears that", () => {
+  const g = game(4), P = g.sim.ground.place; g.clear();
+  let cell = -1, from = { x: 0, y: 0 }, way = 0;
+  for (let i = 0; i < P.cells.length && cell < 0; i++) if (P.cells[i] === CELL.LOW) for (const d of [-1, 1]) { const x = i % P.w + 0.5, y = Math.floor(i / P.w) + 0.5; if (g.sim.ground.clear(x + d * 1.1, y, 0.34)) { cell = i; from = { x: x + d * 1.1, y }; way = -d; } }
+  g.put("p0", from); g.p(0).aim = way > 0 ? 0 : Math.PI;
+  const heat = g.s.heat;
+  g.press("p0", { mx: way, b: true }); g.run(0.2, (id) => (id === "p0" ? { mx: way } : {}));
+  expect([...g.s.broken]).toEqual([cell]);
+  expect(g.sim.ground.solid(cell % P.w + 0.5, Math.floor(cell / P.w) + 0.5)).toBe(false);
+  expect(g.s.heat).toBeGreaterThan(heat);
+});
+
+test("a laser beeps for whoever walks through it, but only while it is on", () => {
+  for (const on of [true, false]) {
+    const g = game(4); g.clear();
+    const l = g.sim.ground.place.lasers[0], R = g.sim.rules;
+    expect(l).toBeDefined();
+    while (laserOn(l, g.sim.now, R) !== on || laserOn(l, g.sim.now + 0.1, R) !== on) g.run(DT);
+    g.put("p0", { x: (l.x + l.x2) / 2, y: (l.y + l.y2) / 2 }); g.run(DT * 2);
+    expect(g.saw("laser")).toBe(on ? 1 : 0);
+  }
 });
 
 test("loud crews get the alarm early", () => {
@@ -217,7 +258,7 @@ test("a cone from somebody who was left behind knocks people off, and pays", () 
   const [[a], [b, pb], [c, pc]] = g.crew(1), car = g.sim.ground.place.cars[0];
   g.put(a, g.sim.ground.dock(0)); g.press(a, { a: true });
   g.put(b, { x: car.x - Math.cos(car.a) * 3.2, y: car.y - Math.sin(car.a) * 3.2 });
-  g.s.clock = 0.01; g.run(0.3);
+  g.s.clock = 0.01; g.run(0.3 + g.sim.mode.door);
   expect(pb.bumper).toBe(1);
   g.put(c, g.sim.ground.near(pb.x - Math.cos(car.a) * 2.5, pb.y - Math.sin(car.a) * 2.5)); pc.aim = Math.atan2(pb.y - pc.y, pb.x - pc.x);
   pc.left = true; pc.bumper = 0; pc.fixed = false;

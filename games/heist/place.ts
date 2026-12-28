@@ -17,13 +17,15 @@ export interface Door { x: number; y: number; flat: boolean; kind: number; rooms
 export interface Spot { x: number; y: number }
 export interface Parking extends Spot { side: number; /** Which way it drives, as a corner in radians. */ a: number; /** Where on the round the car stands. */ s: number }
 export interface Camera extends Spot { a: number; phase: number }
+/** A beam of light from wall to wall. It goes on and off. */
+export interface Laser { x: number; y: number; x2: number; y2: number; phase: number }
 export interface Item extends Spot { kind: string; a: number }
 /**
  * Everybody walks over the corners of the squares, called nodes. A node is free when the four squares around it are,
  * so whoever goes from node to node always has a way of two squares wide. That fits a piano.
  */
 export interface Place {
-  w: number; h: number; cells: Uint8Array; rooms: Room[]; doors: Door[]; cars: Parking[]; cameras: Camera[]; items: Item[];
+  w: number; h: number; cells: Uint8Array; rooms: Room[]; doors: Door[]; cars: Parking[]; cameras: Camera[]; lasers: Laser[]; items: Item[];
   /** Where each guard walks around. */
   rounds: Spot[][];
   phone: Spot & { a: number }; fuse: Spot & { a: number };
@@ -135,7 +137,7 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
   for (let n = 0; n < 1 + (crews > 2 ? 1 : 0); n++) wayIn(int(rng, 0, 3), rng() < 0.5 ? DOOR.LOCKED : DOOR.OPEN);
   for (const d of doors) { set(d.x, d.y, CELL.FLOOR); if (d.flat) set(d.x + 1, d.y, CELL.FLOOR); else set(d.x, d.y + 1, CELL.FLOOR); }
 
-  const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, bins: [] };
+  const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], lasers: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, bins: [] };
   const byDoor = (x: number, y: number, far: number) => doors.some((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x, d.y + (d.flat ? 0.5 : 1) - y) < far);
   // Something to hide behind. It never makes a way narrower than two squares.
   for (const r of rooms) for (let n = Math.floor(r.w * r.h / 13); n > 0; n--) {
@@ -191,6 +193,16 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
     }
     return { ...middle(open[0]), a: Math.PI / 2 };
   };
+  // Beams go from wall to wall, first of all in front of the vault.
+  const front = doors.find((d) => d.kind === DOOR.VAULT)?.rooms.find((r) => r !== vault);
+  for (const r of [...(front === undefined ? [] : [rooms[front]]), ...shuffle(rng, open.filter((r) => r !== rooms[front ?? -1]))]) {
+    if (place.lasers.length >= Math.round(level.lasers * (crews > 2 ? 1.3 : 1))) break;
+    const tall = r.h > r.w, lines: number[] = [];
+    for (let i = 2; i < (tall ? r.h : r.w) - 2; i++) { let clear = true; for (let k = 0; k < (tall ? r.w : r.h) && clear; k++) { const x = tall ? r.x + k : r.x + i, y = tall ? r.y + i : r.y + k; clear = cells[y * w + x] === CELL.FLOOR; } const x = tall ? r.x - 0.5 : r.x + i + 0.5, y = tall ? r.y + i + 0.5 : r.y - 0.5; if (clear && !byDoor(x, y, 1.6) && !byDoor(tall ? r.x + r.w + 0.5 : x, tall ? y : r.y + r.h + 0.5, 1.6)) lines.push(i); }
+    if (!lines.length) continue;
+    const i = some(rng, lines) + 0.5;
+    place.lasers.push({ ...(tall ? { x: r.x, y: r.y + i, x2: r.x + r.w, y2: r.y + i } : { x: r.x + i, y: r.y, x2: r.x + i, y2: r.y + r.h }), phase: Math.round(rng() * 60) / 10 });
+  }
   place.phone = onWall();
   place.fuse = onWall();
   const round = lap(place);
