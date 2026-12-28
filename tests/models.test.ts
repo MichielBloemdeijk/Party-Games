@@ -15,6 +15,25 @@ describe("models", () => {
     expect(statSync(path(f)).size).toBeLessThan(1.6e6);
     expect(new Set(all).size).toBe(all.length);
   });
+  it.each(["knight", "mage", "rogue", "barbarian"])("%s has a joint for every skin index after removing the rig controls", (f) => {
+    const raw = readFileSync(path(f)), size = raw.readUInt32LE(12);
+    const g = JSON.parse(raw.toString("utf8", 20, 20 + size));
+    const skin = g.skins[0], count = skin.joints.length;
+    expect(g.accessors[skin.inverseBindMatrices].count).toBe(count);
+    const attached = new Set<number>(g.scenes[g.scene].nodes);
+    for (const i of attached) for (const child of g.nodes[i].children ?? []) attached.add(child);
+    for (const joint of skin.joints) {
+      expect(attached.has(joint)).toBe(true);
+      expect(g.nodes[joint].name).not.toMatch(/IK|control-/);
+    }
+    for (const mesh of g.meshes) for (const p of mesh.primitives) {
+      if (p.attributes.JOINTS_0 === undefined) continue;
+      const a = g.accessors[p.attributes.JOINTS_0], view = g.bufferViews[a.bufferView];
+      expect(a.componentType).toBe(5121); // The packer writes one byte per joint index.
+      const start = 28 + size + view.byteOffset;
+      expect(raw.subarray(start, start + view.byteLength).every((i) => i < count)).toBe(true);
+    }
+  });
   it("has a model for every prize", () => {
     const all = names("prizes");
     for (const n of [...Object.keys(STATUES), ...CUPS, "base", "cupbase"]) expect(all).toContain(n);
