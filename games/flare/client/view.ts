@@ -69,7 +69,7 @@ export class FlareView {
   eye: { x: number; y: number; z: number; tx: number; ty: number; tz: number; roll: number } | null = null;
 
   constructor(canvas: HTMLCanvasElement, private skin: Skin | null = null) {
-    this.deep = new Deep(skin); this.stars = new Stars(skin); this.fleets = new Fleets(skin);
+    this.deep = new Deep(skin); this.stars = new Stars(skin); this.fleets = new Fleets(skin); this.wet();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     const grade = { ...GRADES.space(), ao: 0, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0, exposure: 1.08, saturation: 1.1, contrast: 1.07 };
     this.film = new Film(this.renderer, this.scene, this.camera, grade, "clear");
@@ -81,10 +81,11 @@ export class FlareView {
     this.resize();
     addEventListener("resize", () => this.resize());
   }
+  private wet(): void { for (const x of [this.effects, this.wall, this.fields]) x.wear(!!this.skin?.water); }
   /** Puts everything in another skin. The map is drawn again with the next picture. */
   wear(skin: Skin | null): void {
     if (skin === this.skin) return;
-    this.skin = skin;
+    this.skin = skin; this.wet();
     this.scene.remove(this.space.obj, this.deep.mesh, this.stars.obj, this.fleets.obj); if (this.hole) { this.scene.remove(this.hole.obj); this.hole = null; }
     this.space = new Sky(this.renderer, skin); this.deep = new Deep(skin); this.stars = new Stars(skin); this.fleets = new Fleets(skin);
     this.scene.background = this.space.background; this.scene.add(this.space.obj, this.deep.mesh, this.stars.obj, this.fleets.obj);

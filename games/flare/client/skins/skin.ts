@@ -20,6 +20,8 @@ export interface Skin {
   flame: number;
   /** Bubbles instead of flames. */
   bubbles?: boolean;
+  /** Under water: what bursts becomes foam and bubbles instead of fire and smoke. */
+  water?: boolean;
   /** All of it stays within 1 of the middle, on every side: in a film the ships fly right above it. The camera looks from above, at 45 to 60 degrees. */
   place(kind: Place): THREE.Group;
   /** What stands there when it is going to burst: the same size, and it grows with every round. Its hot parts have ink 3. */
