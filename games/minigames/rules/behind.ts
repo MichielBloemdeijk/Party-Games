@@ -7,7 +7,8 @@ import { Mini, type Moves } from "./mini.ts";
 // Thing "stone": something of the museum that you can't walk through. n = what it is.
 // Thing "gold": v = what it is worth, z = its height while it still flies.
 // Thing "call": `owner` shouts to `target` that something is behind them. v = seconds that it still counts.
-// Player: meter = how close any ghost is, 0..1 (that is what you feel), dashCd = seconds until you can look back again, barrierCd = until you can shout again.
+// Thing "chest": in front of the fire. Only gold in there counts. target = whose turn it is, "" = free, a = where the fire is.
+// Player: score = gold in the chest, tag = gold in your bag, meter = how close YOUR ghost is, 0..1 (that is what you feel), dashCd = seconds until you can look back again, barrierCd = until you can shout again.
 /** Half the width and half the depth of the hall. */
 export const hall = (r: number) => ({ hx: r * 1.22, hy: r * 0.86 });
 export const behindMoves: Moves = {
@@ -15,7 +16,12 @@ export const behindMoves: Moves = {
   ground: (s) => ({ r: s.r, ...hall(s.r), edge: "wall", solids: [...s.things.values()].filter((t) => t.kind === "stone") }),
 };
 
-/** Gold in a haunted museum. Everybody has a ghost behind them, and everybody can see it except you. The others tell you, or say so. */
+/** Where the chest stands. */
+export const chest = (r: number) => ({ x: 0, y: -hall(r).hy + 1.25 });
+/**
+ * Gold in a haunted museum. What you find goes in your bag, and only what is in the chest counts. One at a time can empty a bag there,
+ * with their back to the room. And everybody has a ghost behind them, that everybody can see except you. The others tell you, or say so.
+ */
 export class Behind extends Mini {
   private get B() { return this.sim.content.behind.main; }
   get limit() { return this.B.time; }
@@ -24,6 +30,9 @@ export class Behind extends Mini {
   private missed = new Map<string, number>();
   private speed = new Map<Thing, { rest: number; mood: number; v: number }>();
   private flying = new Map<Thing, { vx: number; vy: number; vz: number }>();
+  /** Coins that somebody dropped do not lie there for ever. */
+  private loose = new Map<Thing, number>();
+  private bag = new Map<string, number>(); private pour = 0; private done = false;
   private nextGold = 0; private nextGem = 0; private late = false;
   private get size() { return hall(this.s.r); }
   private inside(x: number, y: number, m = 0.8): boolean { const { hx, hy } = this.size; return Math.abs(x) < hx - m && Math.abs(y) < hy - m; }
@@ -38,7 +47,8 @@ export class Behind extends Mini {
   override spot(n: number, of: number) { const a = (n / Math.max(1, of)) * Math.PI * 2 + 0.4, { hx, hy } = this.size; return { x: Math.cos(a) * hx * 0.74, y: Math.sin(a) * hy * 0.72 }; }
   override comeback() { return this.free(3); }
   override ready(): void {
-    for (const [id, p] of this.sim.all()) { p.lives = 200; p.barrierCd = 3; const g = this.sim.add("ghost", { owner: id, r: 0.5, n: 0 }); this.place(g, p, 7); this.speed.set(g, { rest: 2.5 + this.rng() * 3, mood: 0, v: 0 }); }
+    for (const [id, p] of this.sim.all()) { p.lives = 200; p.barrierCd = 3; const g = this.sim.add("ghost", { owner: id, r: 0.5, n: 0 }); this.place(g, p, 7); this.speed.set(g, { rest: this.B.quiet + this.rng() * 3, mood: 0, v: 0 }); this.bag.set(id, 0); this.missed.set(id, -1); }
+    this.sim.add("chest", { ...chest(this.s.r), r: 0.7, a: -Math.PI / 2 });
     for (let i = 0; i < this.sim.all().length + 3; i++) this.coin();
   }
   override blocks() { return this.stones; }
@@ -61,21 +71,36 @@ export class Behind extends Mini {
 
   // ---------------------------------------------------------------- gold
 
+  /** Gold in or out of a bag, with a text that shows it. */
+  private put(id: string, n: number, text = ""): void { const p = this.s.players.get(id); if (!p || !n) return; const v = Math.max(0, Math.min(250, (this.bag.get(id) ?? 0) + n)); this.bag.set(id, v); if (p.alive) p.tag = v; if (text) this.sim.say(p.x, p.y, text, n > 0, id); }
+  /** Whoever stands at the chest empties their bag, coin by coin. One at a time: the first one there. */
+  private bank(dt: number): void {
+    const S = this.sim, B = this.B, c = [...this.kind("chest")][0]?.[1]; if (!c) return;
+    const at = (p: Player) => Math.hypot(p.x - c.x, p.y - c.y - 0.35) < B.chestNear, now = this.s.players.get(c.target);
+    if (!now?.alive || !at(now) || now.stun > 0 || !this.bag.get(c.target)) {
+      c.target = ""; let best = 99; for (const [id, p] of S.up()) { const d = Math.hypot(p.x - c.x, p.y - c.y); if (at(p) && p.stun <= 0 && this.bag.get(id) && d < best) { best = d; c.target = id; } }
+      this.pour = 0.15; return;
+    }
+    if (Math.hypot(now.mx, now.my) < 0.2) now.aim = Math.atan2(c.y - 0.6 - now.y, c.x - now.x);
+    if ((this.pour -= dt) > 0) return; this.pour = 1 / B.pour;
+    this.put(c.target, -1); S.give(c.target, 1, ""); S.do("bank", c.target, c.x, c.y, 0, this.bag.get(c.target)!);
+  }
   private coin(): void { this.sim.add("gold", { ...this.free(2.5), v: this.late ? 2 : 1, r: 0.3 }); }
   /** Coins that fly out of somebody. */
   private spill(x: number, y: number, much: number): void {
     const n = Math.min(9, much), turn = this.rng() * 7;
     for (let i = 0; i < n; i++) {
       const a = turn + (i / n) * Math.PI * 2, v = 3 + this.rng() * 2.2, g = this.sim.add("gold", { x, y, z: 0.9, v: Math.floor(much / n) + (i < much % n ? 1 : 0), r: 0.3 });
-      this.flying.set(g, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 5 + this.rng() * 2 });
+      this.loose.set(g, this.B.loose + this.rng()); this.flying.set(g, { vx: Math.cos(a) * v, vy: Math.sin(a) * v, vz: 5 + this.rng() * 2 });
     }
   }
   private gold(dt: number): void {
     const S = this.sim, B = this.B, s = this.s, n = S.all().length, all = [...this.kind("gold")], up = S.up().map(([id, p]) => ({ id, x: p.x, y: p.y })), reach = S.radius + 0.12;
     if (!this.late && s.timer > B.time - B.late) { this.late = true; S.do("late", "", 0, 0); }
-    if ((this.nextGold -= dt) <= 0) { this.nextGold = (B.goldEvery * 6) / Math.max(3, n) * (this.late ? 0.5 : 1); if (all.length < n * 1.5 + 4) this.coin(); }
+    if ((this.nextGold -= dt) <= 0) { this.nextGold = (B.goldEvery * 6) / Math.max(3, n) * (this.late ? 0.5 : 1); if (all.length < n * B.most + 3) this.coin(); }
     if ((this.nextGem -= dt) <= 0) { this.nextGem = B.gemEvery; const at = this.free(3.5); S.add("gold", { ...at, v: B.gem, r: 0.55 }); S.do("gem", "", at.x, at.y); }
     for (const [, g] of all) {
+      const old = this.loose.get(g); if (old !== undefined) { this.loose.set(g, old - dt); if (old < dt) { this.loose.delete(g); this.flying.delete(g); S.do("fade", "", g.x, g.y); S.remove(g); continue; } }
       const f = this.flying.get(g);
       if (f) {
         g.x += f.vx * dt; g.y += f.vy * dt; g.z += f.vz * dt; f.vz -= 18 * dt;
@@ -86,7 +111,7 @@ export class Behind extends Mini {
       }
       const x = g.x, y = g.y, r = g.r + reach;
       for (const { id, x: px, y: py } of up) if (Math.abs(px - x) < r && Math.hypot(px - x, py - y) < r) {
-        S.give(id, g.v, g.v > 1 ? `+${g.v}` : ""); S.do(g.v >= B.gem ? "bigcoin" : "coin", id, g.x, g.y, 0, g.v); this.flying.delete(g); S.remove(g); break;
+        this.put(id, g.v, g.v > 1 ? `+${g.v}` : ""); S.do(g.v >= B.gem ? "bigcoin" : "coin", id, g.x, g.y, 0, g.v); this.flying.delete(g); this.loose.delete(g); S.remove(g); break;
       }
     }
   }
@@ -105,26 +130,28 @@ export class Behind extends Mini {
       // Caught it. Now it needs a while before it dares to come back.
       g.n = 1; g.v = 0; p.aim = Math.atan2(g.y - p.y, g.x - p.x); this.missed.set(id, 0);
       const m = this.speed.get(g)!; m.rest = B.rest * (0.7 + this.rng() * 0.8) * this.calm; m.mood = 0;
-      S.do("gotcha", id, g.x, g.y, p.aim); S.give(id, B.catchGold, `Gotcha! +${B.catchGold}`);
-      if (call && who) { S.give(call.owner, B.thanks, `Thanks! +${B.thanks}`); S.do("thanks", call.owner, who.x, who.y); S.remove(call); }
+      S.do("gotcha", id, g.x, g.y, p.aim); this.put(id, B.catchGold, `Gotcha! +${B.catchGold}`);
+      if (call && who) { this.put(call.owner, B.thanks, `Thanks! +${B.thanks}`); S.do("thanks", call.owner, who.x, who.y); S.remove(call); }
       return;
     }
     // Nobody there. That is a bit embarrassing.
     const shy = this.missed.get(id) ?? 0; this.missed.set(id, Math.min(4, shy + 1));
-    p.aim += Math.PI; p.stun = B.shame * (1 + shy * 0.45); p.dashCd = Math.max(p.dashCd, p.stun + 0.25); p.vx = p.vy = 0;
+    // The first time is free.
+    p.aim += Math.PI; p.stun = shy < 0 ? 0 : B.shame * (1 + shy * 0.45); p.dashCd = Math.max(p.dashCd, p.stun + 0.25); if (p.stun) p.vx = p.vy = 0;
     S.do("nothing", id, p.x, p.y);
     if (call && who) {
-      const loot = Math.min(B.fooled, Math.floor(p.score));
-      S.give(id, -loot, `Fooled! -${loot}`); S.give(call.owner, Math.max(1, loot), `Haha! +${Math.max(1, loot)}`); S.do("fooled", call.owner, p.x, p.y); S.remove(call);
+      const loot = Math.min(B.fooled, this.bag.get(id) ?? 0);
+      this.put(id, -loot, `Fooled! -${loot}`); this.put(call.owner, Math.max(1, loot), `Haha! +${Math.max(1, loot)}`); S.do("fooled", call.owner, p.x, p.y); S.remove(call);
     } else S.say(p.x, p.y, "?", false, id);
   }
   /** "Behind you!" It may even be true. */
   private shout(id: string, p: Player): void {
-    let best: string | undefined, least = 99;
+    let best: string | undefined, least = 99; const busy = [...this.kind("chest")][0]?.[1].target;
     for (const [other, q] of this.sim.up()) {
       if (other === id || q.shield > 0) continue;
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1, front = (dx * Math.cos(p.aim) + dy * Math.sin(p.aim)) / d;
-      if (d < this.B.shoutFar && d * (1.6 - front * 0.6) < least) { least = d * (1.6 - front * 0.6); best = other; }
+      // Whoever is at the chest hears you best.
+      const far = d * (1.6 - front * 0.6) * (busy === other ? 0.4 : 1); if (d < this.B.shoutFar && far < least) { least = far; best = other; }
     }
     if (!best) return;
     p.barrierCd = this.B.shoutPause;
@@ -135,11 +162,13 @@ export class Behind extends Mini {
   /** Ghosts stay in the hall too, otherwise nobody can warn you. True when it is at a wall. */
   private wall(g: Thing): boolean { const { hx, hy } = this.size, x = Math.max(-hx, Math.min(hx, g.x)), y = Math.max(-hy, Math.min(hy, g.y)), at = Math.abs(x - g.x) + Math.abs(y - g.y) > 0 || Math.abs(x) === hx || Math.abs(y) === hy; g.x = x; g.y = y; return at; }
   /** Ghosts rest less and less. */
-  private get calm(): number { return Math.max(0.15, 1 - this.s.timer / this.B.time); }
+  private get calm(): number { return Math.max(0.35, 1 - (0.7 * this.s.timer) / this.B.time); }
 
   step(dt: number): void {
-    const S = this.sim, B = this.B, now = this.s.timer / B.time, ghosts = [...this.kind("ghost")].map(([, g]) => g);
-    this.gold(dt);
+    const S = this.sim, B = this.B, s = this.s, now = s.timer / B.time, ghosts = [...this.kind("ghost")].map(([, g]) => g);
+    this.gold(dt); this.bank(dt); const busy = [...this.kind("chest")][0]?.[1].target;
+    // Equal at the last moment: a full bag decides, and after that who was there first.
+    if (!this.done && s.timer > B.time - 0.1) { this.done = true; const top = S.all().map(([id, p]) => ({ id, p, bag: this.bag.get(id) ?? 0 })).sort((x, y) => Math.round(y.p.score) - Math.round(x.p.score) || y.bag - x.bag || S.scoreAt(x.id) - S.scoreAt(y.id)), [x, y] = top; if (y && Math.round(x.p.score) === Math.round(y.p.score) && x.p.score > 0) { S.do("tie", x.id, x.p.x, x.p.y, 0, x.bag !== y.bag ? 1 : 0); S.say(0, 3.4 - this.size.hy, x.bag !== y.bag ? "Equal! The fullest bag wins" : "Equal! Whoever was first wins", true, x.id); } }
     for (const [, c] of [...this.kind("call")]) if ((c.v -= dt) <= 0 || !this.s.players.get(c.target)?.alive) S.remove(c);
     for (const g of ghosts) {
       const p = this.s.players.get(g.owner), m = this.speed.get(g)!;
@@ -151,7 +180,8 @@ export class Behind extends Mini {
         if (!p.alive || p.shield > 0) m.rest = Math.max(m.rest, 0.8);
         continue;
       }
-      m.rest -= dt; g.a = Math.atan2(dy, dx); g.v = m.rest > 0 ? 0 : 1;
+      // Somebody who counts their gold has their back to the room.
+      m.rest -= dt * (g.owner === busy ? B.greed : 1); if (p.alive) p.tag = this.bag.get(g.owner) ?? 0; g.a = Math.atan2(dy, dx); g.v = m.rest > 0 ? 0 : 1;
       if (m.rest > 0) {
         // Waiting at a distance, behind the back, and drifting along.
         const sway = Math.sin(this.s.timer * 0.7 + g.x) * 0.5, X = p.x - Math.cos(p.aim + sway) * B.keep, Y = p.y - Math.sin(p.aim + sway) * B.keep, ex = X - g.x, ey = Y - g.y, e = Math.hypot(ex, ey) || 0.01, v = Math.min(B.speed, e * 1.2);
@@ -163,47 +193,59 @@ export class Behind extends Mini {
       }
       // Coming. Sometimes it stops halfway, so that counting does not help.
       if ((m.mood -= dt) <= 0) { m.mood = 0.5 + this.rng() * 1.1; m.v = this.rng() < 0.25 && d > B.look ? 0.25 : 0.85 + this.rng() * 0.5; }
-      const v = B.speed * (1 + now * B.faster) * m.v * S.W.speed / 5.4;
+      // Close by it goes on its toes: that is when you can still turn around.
+      const v = B.speed * (1 + now * B.faster) * m.v * S.W.speed / 5.4 * (d < B.look ? B.toes : 1);
       g.x += (dx / d) * v * dt; g.y += (dy / d) * v * dt;
       if (d < B.touch) {
-        const lost = Math.min(Math.ceil(p.score * B.lose), 24), warned = [...this.kind("call")].some(([, c]) => c.target === g.owner);
+        const lost = Math.min(Math.ceil((this.bag.get(g.owner) ?? 0) * B.lose), 24), warned = [...this.kind("call")].some(([, c]) => c.target === g.owner);
         S.do("caught", g.owner, p.x, p.y, g.a, lost);
         S.say(p.x, p.y, warned ? "Told you!" : lost ? `-${lost}` : "Boo!", false, g.owner);
-        if (lost) { S.give(g.owner, -lost, ""); this.spill(p.x, p.y, lost); }
+        if (lost) { this.put(g.owner, -lost); this.spill(p.x, p.y, lost); }
         S.out(g.owner, "", "poof");
         m.rest = B.rest * this.calm + 1;
       }
     }
-    const near = ghosts.filter((g) => !g.n).map((g) => ({ x: g.x, y: g.y }));
-    for (const [, p] of S.up()) { const { x, y } = p; let m = 0; for (const g of near) m = Math.max(m, 1 - Math.max(0, Math.hypot(g.x - x, g.y - y) - 1) / B.feel); p.meter = m; }
+    // Only your own, and only when it really comes: whoever learns to feel it can trust it.
+    for (const [, p] of S.up()) p.meter = 0;
+    for (const g of ghosts) { const p = s.players.get(g.owner); if (p?.alive && !g.n && g.v) p.meter = 1 - Math.min(1, Math.max(0, Math.hypot(g.x - p.x, g.y - p.y) - 1) / B.feel); }
   }
-  /** Most gold. Nobody goes out. */
-  override rank(_id: string, p: Player): number[] { return [Math.round(p.score)]; }
+  /** Most gold in the chest. When that is equal: what is still in the bag. */
+  override rank(id: string, p: Player): number[] { return [Math.round(p.score), this.bag.get(id) ?? 0]; }
 
   /** Bots don't get to know where their own ghost is either. They feel it, see those of the others, and hear what people shout. */
   bot(id: string, p: Player, b: Brain, skill: number): void {
-    const B = this.B, others = [...this.kind("ghost")].map(([, g]) => g).filter((g) => g.owner !== id && !g.n), near = Math.min(99, ...others.map((g) => Math.hypot(g.x - p.x, g.y - p.y)));
-    // Is there something that the visible ghosts do not explain?
-    const seen = Math.max(0, 1 - Math.max(0, near - 1) / B.feel), strange = p.meter > seen + 0.03, close = 1 + (1 - p.meter) * B.feel, called = [...this.kind("call")].some(([, c]) => c.target === id && c.v < B.callTime - 0.25);
-    if (strange && p.dashCd <= 0) {
-      const good = B.look * (0.55 + 0.4 * skill);
-      b.a = close < good ? this.rng() < 0.45 + skill * 0.5 : this.rng() < (called ? 0.25 : 0.05) * (1.2 - skill);
-    } else if (!strange && this.rng() < (called ? 0.16 : 0.01) * (1.3 - skill)) b.a = true;
+    const B = this.B, others = [...this.kind("ghost")].map(([, g]) => g).filter((g) => g.owner !== id && !g.n), close = 1 + (1 - p.meter) * B.feel, called = [...this.kind("call")].some(([, c]) => c.target === id && c.v < B.callTime - 0.25);
+    if (p.dashCd <= 0) {
+      const good = B.look * (0.5 + 0.42 * skill);
+      if (p.meter > 0.02) b.a = close < good ? this.rng() < 0.2 + skill * 0.5 : this.rng() < (called ? 0.25 : 0.04) * (1.2 - skill);
+      else if (this.rng() < (called ? 0.15 : 0.006) * (1.3 - skill)) b.a = true;
+    }
     // Say it when it is true. And now and then when it is not.
     if (p.barrierCd <= 0 && !b.a) for (const [other, q] of this.sim.up()) {
       if (other === id || Math.hypot(q.x - p.x, q.y - p.y) > B.shoutFar * 0.8) continue;
       const g = this.mine(other), d = g && !g.n ? Math.hypot(g.x - q.x, g.y - q.y) : 99;
       if (d < B.look ? this.rng() < 0.18 : d < B.keep && this.rng() < 0.018) { b.b = true; b.mx = q.x - p.x; b.my = q.y - p.y; const l = Math.hypot(b.mx, b.my) || 1; b.mx /= l; b.my /= l; return; }
     }
-    // To the gold that is worth the walk, and around what stands there.
+    // A full bag has to go to the chest. How full depends on who you are, and at the end everything has to.
+    const box = [...this.kind("chest")][0]?.[1], full = this.bag.get(id) ?? 0, left = B.time - this.s.timer; if (!b.wait) b.wait = 5 + this.rng() * 8;
+    if (box && full && (full >= b.wait || left < 7 + (1 - skill) * 2 + full / B.pour || box.target === id)) {
+      const d = Math.hypot(box.x - p.x, box.y + 0.5 - p.y), taken = box.target && box.target !== id && left > 6;
+      if (d < 0.35) { b.mx = b.my = 0; if (full <= 1) b.wait = 5 + this.rng() * 8; return; }
+      if (!taken || d > 2.6) { b.gx = box.x; b.gy = box.y + 0.5; this.walk(id, p, b, skill, others, Math.min(1, 0.35 + d)); return; }
+    }
+    // To the gold that is worth the walk.
     let best: Thing | undefined, most = -1;
     for (const [, g] of this.kind("gold")) { const d = Math.hypot(g.x - p.x, g.y - p.y), v = g.v / (1.5 + d) * (1 + (this.rng() - 0.5) * 0.7 * (1.2 - skill)); if (v > most) { most = v; best = g; } }
     if (best) { b.gx = best.x; b.gy = best.y; } else if (Math.hypot(b.gx - p.x, b.gy - p.y) < 0.8) { const at = this.free(3); b.gx = at.x; b.gy = at.y; }
-    go(b, p, b.gx, b.gy, 0.82 + skill * 0.15);
+    this.walk(id, p, b, skill, others, 0.82 + skill * 0.15);
+  }
+  /** To b.gx and b.gy, around what stands there. */
+  private walk(_id: string, p: Player, b: Brain, skill: number, others: Thing[], pace: number): void {
+    const B = this.B; go(b, p, b.gx, b.gy, pace);
     const push = (x: number, y: number, k: number) => { b.mx += x * k; b.my += y * k; };
     for (const o of this.stones) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy) || 1; if (d < o.r + 1.4 && dx * b.mx + dy * b.my > 0) { const s = Math.sign(dx * b.my - dy * b.mx) || 1; push((-dy / d) * s, (dx / d) * s, 0.9); } }
     // Away from the ghosts of others, because those hide your own.
-    for (const g of others) { const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 1; if (d < B.feel * 0.6) push(dx / d, dy / d, 0.5 * skill); }
+    for (const g of others) { const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 1; if (d < 2) push(dx / d, dy / d, 0.5 * skill); }
     const l = Math.hypot(b.mx, b.my); if (l > 1) { b.mx /= l; b.my /= l; }
   }
 }

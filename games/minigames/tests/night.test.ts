@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { DARK, REST, RIGHT, YELP } from "../rules/blanket.ts";
 import { hall } from "../rules/behind.ts";
-import { COUNTING, SLIM, path } from "../rules/midnight.ts";
+import { COUNTING, SLIM, path, plan } from "../rules/midnight.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
@@ -45,6 +45,11 @@ describe("One Blanket", () => {
     expect(b.tag).toBe(YELP);
     run(2.5, press(b, { a: true, mx: 1 })); expect(b.tag).toBe(RIGHT);
   });
+  it("when two pull at each other, tapping in the rhythm beats hammering", () => {
+    const { s, order: [a, b], run, press, cover } = bed(2); s.beat = DARK; s.clock = 99; a.dashCd = b.dashCd = 99; const every = (t: number, n: number) => t % n < DT * 2;
+    for (let t = 0; t < 3; t += DT) { const x = every(t, 0.36), y = every(t, 0.1); const left = press(a, { a: x, mx: 1 }), right = press(b, { a: y, mx: -1 }); run(DT, left.map((c, i) => ({ ...c, ...right[i] }))); s.clock = 99; }
+    expect(cover(a).v).toBeGreaterThan(cover(b).v + 0.1);
+  });
   it("the cat goes to somebody who lies still, and keeps them warm", () => {
     const { sim, s, run, things } = bed(4), B = sim.content.blanket.main;
     B.cold = 0; s.timer = B.catFrom; run(6);
@@ -60,22 +65,37 @@ describe("Behind You", () => {
     run(DT, [{ b: true }]); expect(things("call").map((c) => c.target)).toEqual(["f1"]);
     g.x = b.x + 1.5; g.y = b.y; g.n = 0;
     run(DT, [{}, { a: true }]);
-    expect(g.n).toBe(1); expect(b.score).toBe(B.catchGold); expect(a.score).toBe(B.thanks); expect(s.players.get("f1")!.alive).toBe(true);
+    expect(g.n).toBe(1); expect(b.tag).toBe(B.catchGold); expect(a.tag).toBe(B.thanks); expect(s.players.get("f1")!.alive).toBe(true);
   });
+  /** Gives somebody a full bag, with the coins that somebody really finds. */
+  const fill = (r: ReturnType<typeof round>, p: Player, n: number) => { for (let i = 0; i < n; i++) r.sim.add("gold", { x: p.x, y: p.y, v: 1, r: 0.3 }); r.run(2 * DT); };
   it("whoever believes a lie pays for it", () => {
-    const { people: [a, b], run, things } = round("behind", 2);
-    a.shield = b.shield = a.barrierCd = 0; put(a, -2, 2.6); put(b, 1.5, 2.6); a.score = 0; b.score = 10; const g = things("ghost").find((t) => t.owner === "f1")!; g.x = -6; g.y = -4;
-    run(DT, [{ b: true }]); run(DT, [{}, { a: true }]);
-    expect(b.score).toBeLessThan(10); expect(a.score).toBe(10 - b.score); expect(b.stun).toBeGreaterThan(0.5);
+    const all = round("behind", 2), { people: [a, b], run, things } = all;
+    a.shield = b.shield = a.barrierCd = 0; put(a, -2, 2.6); put(b, 1.5, 2.6); for (const t of things("gold")) t.x = 99; fill(all, b, 10); const had = b.tag, was = a.tag; const g = things("ghost").find((t) => t.owner === "f1")!; g.x = -6; g.y = -4;
+    run(DT, [{ b: true }]); run(DT, [{}, { a: true }]); run(DT);
+    expect(had).toBeGreaterThanOrEqual(10); expect(b.tag).toBeLessThan(had); expect(a.tag - was).toBe(had - b.tag);
+    // The first time costs no time, the second time does.
+    expect(b.stun).toBe(0); run(1.5); run(DT, [{}, { a: true }]); expect(b.stun).toBeGreaterThan(0.5);
   });
-  it("a ghost that has you shakes half of your gold out of you", () => {
-    const { people: [a], run, things, events } = round("behind", 2);
-    a.score = 10; for (const t of things("gold")) t.v = 0;
+  it("a ghost that has you shakes gold out of your bag, but never out of the chest", () => {
+    const all = round("behind", 2), { people: [a], run, things, events } = all;
+    fill(all, a, 10); a.score = 7; for (const t of things("gold")) t.v = 0;
     const g = things("ghost").find((t) => t.owner === "f0")!; g.x = a.x + 0.2; g.y = a.y;
     // It waits first, and then it comes.
     for (let i = 0; i < 1500 && a.alive; i++) run(DT);
     const hit = events.find((e) => e.k === "do" && e.what === "caught" && e.id === "f0");
-    expect(hit).toBeTruthy(); expect(things("gold").reduce((n, t) => n + t.v, 0)).toBeGreaterThan(0);
+    expect(hit).toBeTruthy(); expect(a.score).toBe(7); expect(things("gold").reduce((n, t) => n + t.v, 0)).toBeGreaterThan(0);
+  });
+  it("only one at a time puts gold in the chest", () => {
+    const all = round("behind", 2), { sim, people: [a, b], run, things } = all, [box] = things("chest"); for (const t of things("ghost")) t.x = 99;
+    put(a, -3, 0); fill(all, a, 6); put(b, 3, 0); fill(all, b, 6); put(a, box.x - 0.4, box.y + 0.7); run(DT); put(b, box.x + 0.4, box.y + 0.7); run(0.5);
+    expect(box.target).toBe("f0"); expect(a.score).toBeGreaterThan(0); expect(b.score).toBe(0);
+    run(8 / sim.content.behind.main.pour); expect(a.score).toBeGreaterThanOrEqual(6); expect(b.score).toBeGreaterThan(0);
+  });
+  it("you only feel your own ghost, and nothing comes at the start", () => {
+    const { sim, people: [a, b], run, things } = round("behind", 2), B = sim.content.behind.main, his = things("ghost").find((t) => t.owner === "f1")!;
+    put(a, -2, 2.6); put(b, 3, 2.6); his.x = a.x + 0.5; his.y = a.y; run(DT); expect(a.meter).toBe(0);
+    run(B.quiet - 0.5); expect(a.falls + b.falls).toBe(0);
   });
   it("ghosts stay in the hall, where others can see them", () => {
     const { s, run, things } = round("behind", 5), { hx, hy } = hall(s.r);
@@ -101,8 +121,14 @@ describe("Midnight", () => {
     for (let i = 0; i < 400 && !giant; i++) { for (const p of s.players.values()) p.shield = 9; run(0.2); giant = things("rocket").find((t) => t.r > SLIM * 1.5); }
     expect(giant).toMatchObject({ x: 0, y: 0, owner: "" }); expect(giant!.r).toBeCloseTo(SLIM * M.giant); expect(s.beat).toBe(COUNTING);
   });
+  it("two rockets that meet are gone, and the giant goes on", () => {
+    const at = (x: number, a: number, r = SLIM) => ({ x, y: 0, a, v: 0, r });
+    const [a, b] = plan([at(-4, 0), at(4, Math.PI)], 8); expect(a.boom).toBeTruthy(); expect(a.boom).toBe(b.boom); expect(a.boom!.x).toBeCloseTo(0); expect(a.end).toBeLessThan(4);
+    const [big, small] = plan([at(-4, 0, SLIM * 2.2), at(4, Math.PI)], 8); expect(big.boom).toBeUndefined(); expect(big.end).toBeCloseTo(12); expect(small.boom!.giant).toBe(true);
+    const [, , late] = plan([at(-4, 0), at(4, Math.PI), { x: 0, y: -6, a: Math.PI / 2, v: 0, r: SLIM }], 8); expect(late.boom).toBeUndefined();
+  });
   it("the line on the ground is where a rocket flies", () => {
-    const { s, run, things } = round("midnight", 2), [r] = things("rocket"), line = path(r, s.r);
+    const { s, run, things } = round("midnight", 2), [r] = things("rocket"); for (const [id, t] of [...s.things]) if (t.kind === "rocket" && t !== r) s.things.delete(id); const line = path(r, s.r);
     for (const p of s.players.values()) { p.shield = 99; put(p, 0, 0); } s.clock = DT; run(2 * DT);
     for (let i = 0; i < 60 && [...s.things.values()].includes(r); i++) {
       run(DT); let d = 99; for (let k = 0; k + 3 < line.length; k += 2) { const dx = line[k + 2] - line[k], dy = line[k + 3] - line[k + 1], q = Math.max(0, Math.min(1, ((r.x - line[k]) * dx + (r.y - line[k + 1]) * dy) / (dx * dx + dy * dy || 1))); d = Math.min(d, Math.hypot(r.x - line[k] - dx * q, r.y - line[k + 1] - dy * q)); }

@@ -197,7 +197,7 @@ export class Midnight extends Mini {
       // Two that meet: one bang for both, and whoever stands close is blown away from it.
       const { x, y, giant } = f.boom; if (giant || ![...this.air.values()].some((o) => o !== f && o.boom === f.boom)) { S.do("crash", t.owner, x, y, t.a, giant ? 1 : 0); for (const [, p] of S.up()) { const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1; if (d < M.blast) S.shove(p, dx / d, dy / d, M.blastPush); } }
       this.air.delete(t); S.remove(t);
-    } else if (!f.boom && f.far >= f.end + 0.8) { S.do("bang", t.owner, t.x, t.y, t.a, t.r > SLIM * 1.3 ? 1 : 0); this.air.delete(t); S.remove(t); }
+    } else if (!f.boom && f.far >= f.end + 0.4) { S.do("bang", t.owner, t.x, t.y, t.a, t.r > SLIM * 1.3 ? 1 : 0); this.air.delete(t); S.remove(t); }
   }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
