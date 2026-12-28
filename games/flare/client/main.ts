@@ -9,7 +9,7 @@ import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
 import { LAND, SIZE, buildGalaxy, distance } from "../map.ts";
-import { BUILD, BUILDABLES, WRECK, costOf, covered, freePlanets, friends, isShip, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
+import { BUILD, BUILDABLES, WRECK, costOf, covered, fleetUpkeep, freePlanets, friends, isShip, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -414,8 +414,8 @@ function frame(now: number): void {
       if (selected >= 0 && (v.owners[selected] !== o || !v.ships[selected] || v.done[selected])) selected = -1;
       const to = chosen ? sites(w, o, chosen, power).keys() : selected >= 0 ? reach(w, selected, power).keys() : [];
       for (const i of to) marks.set(i, v.owners[i] && !friends(w, o, v.owners[i]) ? MARK.ATTACK : chosen ? MARK.BUILD : v.owners[i] === o ? MARK.OWN : MARK.MOVE);
-      if (selected >= 0 && !camp.on) for (const [i, mark] of marks) {
-        if (mark === MARK.OWN && v.ships[i]) marks.set(i, MARK.JOIN);
+      if (selected >= 0 || chosen && isShip(chosen)) for (const i of marks.keys()) {
+        if (v.owners[i] === o && v.ships[i]) marks.set(i, MARK.JOIN);
       }
       // Where nearly everything is possible, only what belongs to somebody gets a ring.
       if (aiming) { const all = aims(aiming), many = all.length > 24; for (const i of all) marks.set(i, many && !v.owners[i] ? MARK.OWN : MARK.CARD); }
@@ -452,7 +452,7 @@ function frame(now: number): void {
     hud.update(state, w, you, hex, camp.on && head && goods ? { head, goods, planning: camp.planning, score: (n) => camp.score(n), note: (n) => camp.note(n), wonder: camp.canWonder && o ? { ...camp.wonder(w), on: camp.raising } : null } : undefined);
     if (watch && state.phase === "lobby") hud.idle(state.winner || "Nobody has started yet");
     extras();
-    label(w, v, o, act, places);
+    label(w, v, o, act, places, marks);
     // What else is at the bottom of the screen has to stay above the bar.
     const bar = document.getElementById("bar")!;
     document.body.style.setProperty("--bar", `${bar.hidden ? 0 : innerHeight - bar.getBoundingClientRect().top}px`);
@@ -506,9 +506,24 @@ function capitals(): ReadonlyMap<string, { x: number; y: number }> {
   return heads;
 }
 /** Everything with a symbol above the map. */
-function label(w: World, v: Seen, o: number, act: boolean, places: Known): void {
+function label(w: World, v: Seen, o: number, act: boolean, places: Known, marks: ReadonlyMap<number, number>): void {
   labels.length = 0; const threat = new Set<number>();
   if (act && !camp.on) places.suns.forEach((n, i) => { if (!n) return; const r = reachOf(n); for (let j = 0; j < SIZE; j++) if (v.owners[j] === o && distance(i, j) <= r) { threat.add(i); return; } });
+  // Show the actual result even when a new ship is placed on an existing fleet.
+  // The plan already contains earlier joins and upgrades in this round.
+  if (act && !camp.finale) {
+    const incoming = selected >= 0 ? v.ships[selected] : chosen && isShip(chosen) ? Number(chosen[4]) : 0;
+    for (let at = 0; at < SIZE; at++) {
+      const n = v.ships[at];
+      if (!n || v.owners[at] !== o) continue;
+      const join = marks.get(at) === MARK.JOIN;
+      if (!join && at !== selected && (incoming || n < 2)) continue;
+      const strength = n + (join ? incoming : 0);
+      const cost = Number(fleetUpkeep(w, o, strength).toFixed(2));
+      const first = join ? `Merge ${n} + ${incoming} → ${strength}` : `Strength ${strength}`;
+      labels.push({ key: `bill${at}`, kind: join ? "join" : "bill", at, high: 0.1, bill: { label: first, cost } });
+    }
+  }
   if (camp.on || state.phase === "lobby" || state.phase === "results" && !replay.active) return;
   if (!replay.active || replay.part === "reveal") places.suns.forEach((n, i) => { if (n && places.land[i]) labels.push({ key: `s${i}`, kind: "sun", at: i, high: 1.25, n, hot: n === 1, ghost: !replay.active && !state.suns[i], edge: act && threat.has(i) }); });
   if (!act || !outlook) return;
@@ -519,7 +534,7 @@ function label(w: World, v: Seen, o: number, act: boolean, places: Known): void 
   for (const i of [...outlook.burning, ...outlook.later]) if (!places.suns[i] && !outlook.claims.some((c) => c.at === i)) labels.push({ key: `f${i}`, kind: "fire", at: i, high: 0.3, hot: outlook.burning.includes(i) });
   for (const i of outlook.safe) labels.push({ key: `f${i}`, kind: "safe", at: i, high: 0.3 });
   if (selected >= 0 && against) for (const opt of options(w, selected, against)) {
-    if (!outlook.claims.some((c) => c.at === opt.at)) labels.push({ key: `opt${opt.at}`, ...opt, high: 0.1 });
+    if (opt.kind !== "join" && !outlook.claims.some((c) => c.at === opt.at)) labels.push({ key: `opt${opt.at}`, ...opt, high: 0.1 });
   }
   if (selected >= 0) for (const [i, n] of walls(w, selected)) if (barred?.at === i) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, sum: { mine: barred.mine, wall: barred.wall, color: hex(v.owners[i]), open: true } }); else if (n <= 5) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, n });
   if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i] && !places.suns[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.3 });
