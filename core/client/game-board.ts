@@ -16,6 +16,8 @@ export class Board {
   private t = 0;
   private open = 0;
   private shape = "";
+  /** The most hearts that anybody had, and how much wider the rows of the others and your own became to show all of theirs. */
+  private most = 0; private more = [0, 0];
   /** Somebody just lost their last life. */
   onOut: (id: string) => void = () => {};
 
@@ -23,7 +25,7 @@ export class Board {
     this.root.append(this.left);
     this.root.addEventListener("pointerdown", (e) => { if (!this.root.classList.contains("small")) return; e.stopPropagation(); this.open = this.open ? 0 : 4; this.sortAt = -1; });
   }
-  clear(): void { for (const r of this.rows.values()) r.root.remove(); this.rows.clear(); this.order = []; this.sortAt = 0; this.open = 0; this.t = 0; this.shape = ""; }
+  clear(): void { for (const r of this.rows.values()) r.root.remove(); this.rows.clear(); this.order = []; this.sortAt = 0; this.open = 0; this.t = 0; this.shape = ""; this.most = 0; this.widen(0, 0); }
   /** Seconds after the start that somebody went out, or 0. */
   outAt(id: string): number { return this.rows.get(id)?.outAt ?? 0; }
   isOut(id: string): boolean { return !!this.rows.get(id)?.out; }
@@ -54,6 +56,7 @@ export class Board {
         const h = p.hearts;
         if (h !== r.had) {
           const lost = r.had > h; r.most = Math.max(r.most, h);
+          this.most = Math.max(this.most, r.most); r.hearts.classList.toggle("one", r.most > 4);
           if (r.most > 4) { r.hearts.innerHTML = HEART; r.text = String(h); setText(r.value, r.text); }
           else { while (r.hearts.childElementCount < r.most) r.hearts.insertAdjacentHTML("beforeend", HEART); for (let i = 0; i < r.hearts.childElementCount; i++) r.hearts.children[i].classList.toggle("lost", i >= h); }
           if (lost) again(r.box, "hit");
@@ -73,7 +76,7 @@ export class Board {
     if (!live) return;
     if (this.open && (this.open -= dt) <= 0) { this.open = 0; this.sortAt = -1; }
     const shape = `${W}x${H}${!!f.own}`;
-    if (shape !== this.shape) { this.shape = shape; this.sortAt = -1; }
+    if (shape !== this.shape) { this.shape = shape; this.sortAt = -1; this.widen(0, 0); }
     if (this.sortAt < 0) this.sortAt = this.t;
     else if (moved && !this.sortAt) this.sortAt = this.t + 0.3;
     if (!this.sortAt || this.t < this.sortAt) return;
@@ -84,11 +87,22 @@ export class Board {
     this.place(f, sorted, W, H, u);
   }
 
+  private widen(others: number, mine: number): void {
+    this.more = [others, mine];
+    this.root.style.setProperty("--more", `${others}px`); this.root.style.setProperty("--more-mine", `${mine}px`);
+  }
+  /** Four hearts and a number behind them need a wider row. It stays that wide, because a list that keeps moving is hard to read. */
+  private room(me: string, u: number): void {
+    const more: [number, number] = [0, 0];
+    for (const [id, r] of this.rows) { const line = r.hearts.parentElement!, over = line.scrollWidth - line.clientWidth, i = id === me ? 1 : 0; if (over > 0) more[i] = Math.max(more[i], over + 5 * u); }
+    if (more[0] || more[1]) this.widen(this.more[0] + more[0], this.more[1] + more[1]);
+  }
+
   /** Puts everybody where they belong. They slide there. */
   private place(f: Frame, sorted: Someone[], W: number, H: number, u: number): void {
     const small = W < 700 || H < 520, n = sorted.length, lives = sorted.some((p) => p.hearts !== undefined), at = (id: string) => this.rows.get(id)!.outAt;
     const open = small && this.open > 0;
-    this.root.classList.toggle("small", small); this.root.classList.toggle("open", open);
+    this.root.classList.toggle("small", small); this.root.classList.toggle("open", open); this.root.classList.toggle("many", small && this.most > 3);
     if (!n) { this.left.hidden = true; return; }
     // As long as everybody has the same, nobody is first.
     const same = better(sorted[0], sorted[n - 1], at) === 0, places: number[] = [];
@@ -134,6 +148,7 @@ export class Board {
       r.root.style.setProperty("--h", `${(h - (small ? 0 : 6 * u)).toFixed(1)}px`);
       if (!r.moving) r.root.style.zIndex = mine ? "40" : "30";
     });
+    if (!small && lives) this.room(f.me, u);
     if (small) {
       this.root.style.setProperty("--columns", String(Math.min(slots, list.length)));
       this.root.style.setProperty("--extra", String(open ? Math.ceil(hidden / 3) : 0));

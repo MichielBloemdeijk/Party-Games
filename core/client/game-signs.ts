@@ -49,12 +49,13 @@ export const sign = (what: Sign | (string & {}), className = ""): HTMLElement =>
 /** Which symbol fits a word on a button. The first that is found counts. */
 const WORDS: [RegExp, Sign][] = [
   [/five|hand up/, "five"], [/boo/, "boo"], [/flip/, "magnet"], [/launch|rocket/, "launch"], [/dash|sprint|run/, "dash"], [/dodge|roll/, "dodge"], [/kick/, "kick"], [/jump|leap|climb/, "jump"],
-  [/open|chute/, "chute"], [/grab|hold|let go|take|pick/, "grab"], [/push|shove/, "push"], [/look/, "look"], [/spray|brake/, "spray"], [/cheers|drink/, "cheers"], [/cover|shield|block|barrier/, "cover"],
+  [/open|chute/, "chute"], [/grab|hold|let go|take|pick|\beat\b/, "grab"], [/push|shove/, "push"], [/look/, "look"], [/spray|brake/, "spray"], [/cheers|drink/, "cheers"], [/cover|shield|block|barrier/, "cover"],
   [/turn|spin/, "turn"], [/pose|photo/, "photo"], [/swap/, "swap"], [/sausage|throw/, "sausage"], [/cloud/, "cloud"], [/wait|chew|reload/, "wait"], [/pull/, "pull"], [/shoot|fire|gun/, "shoot"], [/bomb|blast/, "bomb"], [/aim/, "aim"], [/hit|smash|punch|swing/, "hit"],
 ];
 /** The symbol for a word like "Push". */
 export function signFor(word: string): Sign {
-  const w = word.toLowerCase();
+  // "Hold: spray" is about spraying.
+  const w = word.toLowerCase().replace(/^hold: /, "");
   return WORDS.find(([r]) => r.test(w))?.[1] ?? "star";
 }
 

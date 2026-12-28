@@ -288,7 +288,7 @@ export class BlanketStage extends Stage {
   }
   override haunt(): [string, string] { return ["Creak", "Fake a creak at the door"]; }
   override buttons(): [string, string] { return ["Pull", "Cold feet"]; }
-  override how(): [string, string] { return ["Tap in time with your star", "Make a neighbour jump"]; }
+  override how(): [string, string] { return ["Pull the blanket, in time with your star", "Make a neighbour jump"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / this.k.content().blanket.main.feetPause : p.vz; }
   /** How warm somebody is, and after that how long they stayed warm. With a decimal for everybody when two of them were that close. */
   override score(p: Player): string {
