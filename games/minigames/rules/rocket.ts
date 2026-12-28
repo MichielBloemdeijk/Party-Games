@@ -1,10 +1,12 @@
 import { go, stayIn, type Brain } from "../bots.ts";
 import { collide, stick, walk, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
-import { Mini, type Moves } from "./mini.ts";
+import type { Moves } from "./mini.ts";
+import { Revenge } from "./revenge.ts";
 
 // Player: tag = what you do with a rocket (TAPED on your back, LIT and about to go, FLYING), meter = seconds left of lighting or flying.
 // Thing "rocket": owner = who has it, v = seconds on the fuse, a = how long the fuse was, target = who just passed it on, r = seconds until they can get it back.
+// Thing "lamp": a searchlight that looks for whoever gets the next rocket. target = who it follows, v = seconds left.
 export const TAPED = 1, LIT = 2, FLYING = 3;
 
 const fly: Step = (p, cmd, G, dt) => {
@@ -38,17 +40,24 @@ export const rocketMoves: Moves = {
 export const roofLeft = (full: number, n: number, R: { cracks: number; least: number }): number => full * (1 - (1 - R.least) * (n / Math.max(1, R.cracks)));
 
 /** Pass on the lit rocket on your back, or fly into somebody with it. Every rocket takes exactly one life. */
-export class Rocket extends Mini {
+export class Rocket extends Revenge {
   private get R() { return this.sim.content.rocket.main; }
-  get limit() { return this.R.time * 1.3; }
+  get limit() { return this.R.time; }
   private wait = 0;
   /** How often somebody had a new rocket, so that it is everybody's turn. Whoever has most lives goes first. */
   private turns = new Map<string, number>();
   private chimneys: Thing[] = [];
-  /** The size of the roof at the start, how many rings broke off, when the last one did, and how many people were left then. */
-  private full = 0; private broken = 0; private cracked = 0; private left = 0;
   /** Two people left with one life each: both get a rocket, and who hits first wins. */
   private get joust(): boolean { const left = this.sim.left(); return left.length === 2 && this.sim.all().length > 2 && left.every(([, p]) => p.lives === 1); }
+
+  /** The last seconds: everybody has a rocket. */
+  private get finale(): boolean { return this.limit - this.s.timer < this.R.finale; }
+  /** How long somebody has been standing still. */
+  private still = new Map<string, number>();
+  /** Who got a rocket that was about to go. */
+  private late = new Set<string>();
+  /** The size of the roof at the start, how many rings broke off, when the last one did, and how many people were left then. */
+  private full = 0; private broken = 0; private cracked = 0; private left = 0;
 
   override movable(p: Player): boolean { return p.tag < LIT; }
   begin(): void {
@@ -58,7 +67,7 @@ export class Rocket extends Mini {
       const a = off + (i / n) * Math.PI * 2, r = this.s.r * 0.45;
       this.chimneys.push(this.sim.add("chimney", { x: Math.cos(a) * r, y: Math.sin(a) * r, r: 0.75, n: i }));
     }
-    this.wait = 0.4; this.full = this.s.r;
+    this.wait = this.R.pause + 0.3; this.full = this.s.r;
   }
   spot(n: number, of: number) {
     const a = (n / of) * Math.PI * 2 + 0.4, r = this.s.r * 0.8;
@@ -78,15 +87,43 @@ export class Rocket extends Mini {
   private rockets(): Thing[] { return [...this.kind("rocket")].map(([, t]) => t); }
   private of(id: string): Thing | undefined { return this.rockets().find((t) => t.owner === id); }
 
+  /** Whose turn it is. Whoever stands still goes first. */
+  private order(up: [string, Player][]): string[] {
+    return up.map(([id, p]) => ({ id, n: (this.turns.get(id) ?? 0) + this.rng() * 0.9 - p.lives * 1.2 - ((this.still.get(id) ?? 0) > this.R.still ? 50 : 0) })).sort((a, b) => a.n - b.n).map((o) => o.id);
+  }
+  private many(up: number): number { return this.joust || this.finale ? up : Math.max(1, Math.min(up - 1, Math.ceil(this.sim.left().length / this.R.perRocket))); }
+  /** The searchlights come on, and run after whoever is next. */
+  private search(): void {
+    const up = this.sim.up(); if (!up.length || this.joust || this.finale) return;
+    for (const id of this.order(up).slice(0, this.many(up.length))) {
+      const p = this.s.players.get(id)!, a = this.rng() * 6.283, near = this.R.lampSpeed * this.R.pause * 0.75;
+      this.sim.add("lamp", { x: p.x + Math.cos(a) * near, y: p.y + Math.sin(a) * near, target: id, v: this.R.pause, r: 1 });
+    }
+    this.sim.do("search", "", 0, 0);
+  }
+  private lamps(dt: number): void {
+    for (const [, t] of this.kind("lamp")) {
+      t.v = Math.max(0, t.v - dt);
+      // It lets go of whoever gets away, for somebody who stands still close by.
+      const up = this.sim.up(), lazy = up.find(([o]) => (this.still.get(o) ?? 0) > this.R.still && ![...this.kind("lamp")].some(([, l]) => l.target === o)); if (lazy) t.target = lazy[0];
+      const p = this.s.players.get(t.target); if (!p?.alive) continue;
+      const dx = p.x - t.x, dy = p.y - t.y, d = Math.hypot(dx, dy), k = Math.min(1, (this.R.lampSpeed * dt) / (d || 1)); t.x += dx * k; t.y += dy * k;
+    }
+  }
   private hand(): void {
-    const S = this.sim, left = S.left(), up = left.filter(([, p]) => p.alive), joust = this.joust, many = joust ? 2 : Math.max(1, Math.min(up.length - 1, Math.ceil(left.length / this.R.perRocket)));
-    if (joust && up.length < 2) return;
-    if (up.length < 1) return;
-    // As many bangs as there are lives to lose, spread over the time that is left.
-    const bangs = Math.max(1, Math.ceil((left.reduce((n, [, p]) => n + p.lives, 0) - 1) / many)), fuse = joust ? this.R.joust : Math.max(this.R.fuseMin, Math.min(this.R.fuseMax, (this.R.time - this.s.timer) / bangs - this.R.pause - 1) * (1 - this.broken * this.R.quicker));
-    const order = up.map(([id]) => ({ id, n: (this.turns.get(id) ?? 0) + this.rng() * 0.9 - this.s.players.get(id)!.lives * 1.2 })).sort((a, b) => a.n - b.n);
+    const S = this.sim, left = S.left(), up = left.filter(([, p]) => p.alive), joust = this.joust, all = joust || this.finale;
+    if ((joust && up.length < 2) || up.length < 1) return;
+    const many = this.many(up.length), late = Math.min(1, this.s.timer / this.R.time);
+    // As many bangs as there are lives to lose, spread over the time that is left. The first rockets take their time, and the last ones do not.
+    const bangs = Math.max(1, Math.ceil((left.reduce((n, [, p]) => n + p.lives, 0) - 1) / many)), fuse = all ? this.R.joust : Math.max(this.R.fuseMin, Math.min(this.R.fuseMax, ((this.R.time - this.s.timer) / bangs - this.R.pause - 1) * (1.2 - 0.45 * late) * (1 - this.broken * this.R.quicker)));
     if (joust) { S.do("joust", "", 0, 0); S.say(0, 0, "DUEL!"); }
-    for (const { id } of order.slice(0, many)) {
+    else if (all) { S.do("everybody", "", 0, 0); S.say(0, 0, "Rockets for everybody!"); }
+    // Whoever is closest to a searchlight has it.
+    const lamps = [...this.kind("lamp")].map(([, t]) => t), who: string[] = [];
+    if (all) who.push(...up.map(([id]) => id));
+    for (const t of lamps) { const near = up.filter(([id]) => !who.includes(id)).sort((a, b) => Math.hypot(a[1].x - t.x, a[1].y - t.y) - Math.hypot(b[1].x - t.x, b[1].y - t.y))[0]; if (near && who.length < many) who.push(near[0]); S.remove(t); }
+    if (!who.length) who.push(...this.order(up).slice(0, many));
+    for (const id of who) {
       this.turns.set(id, (this.turns.get(id) ?? 0) + 1);
       const v = fuse * (0.88 + this.rng() * 0.24), t = S.add("rocket", { owner: id, v, a: v, r: 0 });
       this.take(t, id);
@@ -113,16 +150,32 @@ export class Rocket extends Mini {
     if (p.tag !== TAPED || q.tag || q.shield > 0) return;
     const t = this.of(from);
     if (!t || (t.r > 0 && t.target === to)) return;
+    const R = this.R, since = (o: Player) => this.sim.W.dashCooldown - o.dashCd, x = q.x - p.x, y = q.y - p.y, d = Math.hypot(x, y) || 1;
+    // Whoever dashes at the last moment slips through, and the other one trips.
+    if (q.dashCd > 0 && since(q) < R.slip && since(p) > since(q)) {
+      t.target = to; t.r = 0.5; p.stun = Math.max(p.stun, 0.45); this.sim.do("slip", to, q.x, q.y); this.sim.say(q.x, q.y, "Dodged!", true, to); return;
+    }
+    const slam = p.dashCd > 0 && since(p) < R.slam;
     this.free(p);
     t.target = from; t.r = this.R.noReturn;
-    this.take(t, to);
+    this.take(t, to); this.mark(to, from); this.late.delete(from);
+    if (t.v < this.R.late) { this.late.add(to); this.sim.say(p.x, p.y, "Just in time!", true, from); } else this.late.delete(to);
+    if (slam) {
+      t.v = Math.min(t.v, Math.max(R.slamLeast, t.v * R.slamFuse)); q.stun = Math.max(q.stun, 0.4);
+      this.sim.shove(q, x / d, y / d, R.slamPush); this.sim.do("slam", to, q.x, q.y, Math.atan2(y, x)); this.sim.say(q.x, q.y, "Slam!", true, from);
+    }
     this.sim.do("pass", to, q.x, q.y);
   }
 
   step(dt: number): void {
     const S = this.sim, all = this.rockets();
     this.crack(dt);
-    if (!all.length && (this.wait -= dt) <= 0) this.hand();
+    for (const [id, p] of S.up()) this.still.set(id, p.tag || Math.hypot(p.mx, p.my) > 0.25 ? 0 : (this.still.get(id) ?? 0) + dt);
+    if (!all.length) {
+      if (this.wait > 0 && this.wait <= this.R.pause && ![...this.kind("lamp")].length) this.search();
+      this.lamps(dt);
+      if ((this.wait -= dt) <= 0) this.hand();
+    }
     for (const t of all) {
       const id = t.owner, p = this.s.players.get(id);
       t.r = Math.max(0, t.r - dt);
@@ -130,7 +183,8 @@ export class Rocket extends Mini {
       t.x = p.x; t.y = p.y;
       if (p.tag === TAPED) {
         t.v = Math.max(0, t.v - dt);
-        if (t.v <= 0) this.light(id, p);
+        // Too late to aim: it goes straight up, and you with it.
+        if (t.v <= 0) this.bang(t, id, "", p.aim);
       } else if (p.tag === LIT && p.meter <= 0) {
         p.tag = FLYING; p.meter = this.R.flyTime;
         S.do("fly", id, p.x, p.y, p.aim);
@@ -139,25 +193,29 @@ export class Rocket extends Mini {
         if (hit) {
           // It sticks to whoever you hit, and you drop off.
           this.free(p);
-          p.stun = 0.5; p.vx = -Math.cos(p.aim) * 5; p.vy = -Math.sin(p.aim) * 5;
-          p.score++;
+          p.stun = 0.5; p.vx = -Math.cos(p.aim) * 5; p.vy = -Math.sin(p.aim) * 5; this.still.delete(id);
           this.bang(t, hit[0], id, p.aim);
         } else if (p.meter <= 0) this.bang(t, id, "", p.aim);
       }
     }
   }
   private bang(t: Thing, id: string, by: string, a: number): void {
-    const p = this.s.players.get(id)!;
-    const other = this.of(id), w = by ? this.s.players.get(by) : undefined, more = !!w && p.lives > w.lives;
+    const p = this.s.players.get(id)!, other = this.of(id), who = by || this.culprit(id, this.R.credit), sure = !by && this.late.has(id);
     if (other && other !== t) this.done(other);
     this.sim.emit({ k: "boom", x: p.x, y: p.y, r: 2 });
-    this.done(t);
-    // Whoever is behind takes the heart of somebody who has more.
-    if (this.sim.out(id, by, "up", a) && w && more) { w.lives++; this.sim.say(w.x, w.y, "+1 ♥", true, by); }
+    this.done(t); this.late.delete(id);
+    this.lose(id, who, "up", a, sure);
   }
   private done(t: Thing): void {
     this.sim.remove(t);
     this.wait = this.R.pause;
+  }
+
+  /** A ghost goes for whoever has the shortest fuse, and pushes when it is almost too late. */
+  override haunting(_id: string, p: Player, b: Brain): void {
+    const t = this.rockets().sort((x, y) => x.v - y.v)[0], q = t && this.s.players.get(t.owner);
+    if (!q?.alive) { b.mood += (this.rng() - 0.5) * 1.6; b.mx = Math.cos(b.mood) * 0.5; b.my = Math.sin(b.mood) * 0.5; return stayIn(b, p, this.s.r); }
+    go(b, p, q.x + q.mx * 0.3, q.y + q.my * 0.3); b.a = t.v < 2.5 && Math.hypot(q.x - p.x, q.y - p.y) < this.sim.W.ghostRange * 0.8 && this.rng() < 0.3;
   }
 
   bot(_id: string, p: Player, b: Brain, skill: number): void {
@@ -174,14 +232,16 @@ export class Rocket extends Mini {
       const lead = clever ? prey.d / (p.tag >= LIT ? this.R.flySpeed : 7) : 0;
       go(b, p, prey.q.x + (prey.q.mx + prey.q.vx) * lead, prey.q.y + (prey.q.my + prey.q.vy) * lead);
       if (p.tag === TAPED) {
-        b.a = prey.d < 3 && prey.d > 1 && clever && this.rng() < 0.5;
+        // A dash makes it a slam.
+        b.a = prey.d < 2.6 && prey.d > 1 && clever && this.rng() < 0.6;
         // Close by and running out of time: light it.
         b.b = !!t && prey.d < 5.5 && prey.d > 1.6 && t.v < (joust ? 4 : 2.2) && clever && this.rng() < (joust ? 0.12 : 0.35);
       }
       this.around(b, p);
       return;
     }
-    const danger = near(others.filter(([, q]) => q.tag))[0];
+    const danger = near(others.filter(([, q]) => q.tag))[0], lamp = [...this.kind("lamp")].map(([, t]) => ({ t, d: Math.hypot(t.x - p.x, t.y - p.y) })).sort((x, y) => x.d - y.d)[0];
+    if (lamp && lamp.d < 4 && clever) { go(b, p, lamp.t.x, lamp.t.y, -1); b.a = lamp.d < 2 && lamp.t.v < 0.6; stayIn(b, p, this.s.r, 2); return void this.around(b, p); }
     if (!danger || danger.d > 6.5) {
       b.mood += (this.rng() - 0.5) * 1.6;
       b.mx = Math.cos(b.mood) * 0.5; b.my = Math.sin(b.mood) * 0.5;
@@ -192,7 +252,7 @@ export class Rocket extends Mini {
       b.a = clever && danger.d < 5 && this.rng() < 0.6;
     } else {
       go(b, p, danger.q.x, danger.q.y, -1);
-      b.a = clever && danger.d < 2.2 && this.rng() < 0.45;
+      b.a = clever && danger.d < 1.7 && this.rng() < 0.5;
     }
     stayIn(b, p, this.s.r, 2.4);
     this.around(b, p);

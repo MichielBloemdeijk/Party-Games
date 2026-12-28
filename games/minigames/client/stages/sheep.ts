@@ -7,7 +7,7 @@ import { dice, feet, fence as paling, flowers, grass, land, rocks, scatter, tree
 import { cloudShade } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { CALM, EMPTY, SCARED } from "../../rules/sheep.ts";
+import { CALM, EATS, EMPTY, SCARED } from "../../rules/sheep.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import { G, mat, paint, put, shade, sign, sprite, still } from "../shapes.ts";
 import { Circle, Flock, model } from "../models.ts";
@@ -221,20 +221,28 @@ export class SheepStage extends Stage {
     body.rotation.y = -u.a;
     if (this.hop.delete(t)) u.jump = 1;
     u.jump = Math.max(0, u.jump - dt * 2.4);
+    // New ones come over the fence in one big jump. And at the end all of them shoot in the air.
+    if (this.leap.delete(t)) u.leap = 1; u.leap = Math.max(0, (u.leap ?? 0) - dt * 1.5);
+    const over = this.k.state().phase === "results"; if (over && (u.salute = (u.salute ?? Math.random() * 1.5) - dt) < 0) { u.salute = 0.7 + Math.random() * 1.1; u.jump = 1; const F = this.k.fx; F.sparks(t.x, 2.2, t.y, 8, "#ffd08a", { speed: 4, up: 13, life: 0.35 }); F.star(t.x, 2.3, t.y, 0.7, "#ffd86a", 0.12); F.burst(t.x, 3, t.y, 7, ["#ff5a6a", "#ffd23e", "#5fc8ff", "#ffffff"][Math.floor(Math.random() * 4)], { speed: 3, up: 7, size: 0.34, life: 1.1 }); play("shot", 0.22, 1.8 + Math.random() * 0.5); }
+    const eats = t.n === EATS ? 1 : 0; u.eat = (u.eat ?? eats) + (eats - (u.eat ?? eats)) * Math.min(1, dt * 9);
     // Wool is wider than what the rules count with, so a sheep makes room for hay, for others and for people.
     let ax = 0, ay = 0; const away = (x: number, y: number, r: number) => { const dx = t.x + ax - x, dy = t.y + ay - y, d = Math.hypot(dx, dy) || 0.01; if (d < r) { ax += (dx / d) * (r - d); ay += (dy / d) * (r - d); } };
     for (let i = 0; i < 2; i++) for (const q of this.k.state().things.values()) if (q !== t) { if (q.kind === "bale") away(q.x, q.y, 1.72); else if (i === 0) { const dx = t.x - q.x, dy = t.y - q.y, d = Math.hypot(dx, dy) || 0.01; if (d < 1.55) { ax += (dx / d) * (1.55 - d) * 0.5; ay += (dy / d) * (1.55 - d) * 0.5; } } }
     const k = Math.min(1, dt * 12); u.x += (ax - u.x) * k; u.y += (ay - u.y) * k; body.position.x = u.x; body.position.z = u.y;
     const scared = t.n === SCARED, fear = scared ? 1 - Math.min(1, t.v / Math.max(0.1, S.fright)) : 0, walk = Math.sin(this.time * 9 + t.x * 3);
-    body.position.y = Math.sin(u.jump * Math.PI) * 0.9 + (t.n === CALM ? Math.abs(walk) * 0.05 : 0);
+    body.position.y = Math.sin(u.jump * Math.PI) * 0.9 + (t.n === CALM ? Math.abs(walk) * 0.05 : 0) + Math.sin(u.leap * Math.PI) * 2.6;
     // It crouches before the shot, and the kick stretches it.
     const tall = scared ? 1 - fear * 0.2 : 1 + Math.sin(u.jump * Math.PI) * 0.22 - Math.max(0, 0.25 - Math.abs(u.jump - 0.08)) * 0.6; body.scale.set(1 / Math.sqrt(tall), tall, 1 / Math.sqrt(tall));
     body.rotation.z = scared ? Math.sin(this.time * 60) * 0.07 : u.jump * 0.35; body.rotation.x = t.n === CALM ? walk * 0.05 : 0;
-    u.head.rotation.z = t.n === EMPTY ? -0.5 : scared ? 0.16 : 0;
-    u.holder.rotation.z = t.n === EMPTY ? 0.5 : 0;
+    u.head.rotation.z = (t.n === EMPTY ? -0.5 : scared ? 0.16 : 0) - u.eat * (0.85 + Math.sin(this.time * 7 + t.x * 5) * 0.12); u.head.position.y = 0.82 - u.eat * 0.34; u.head.position.x = 0.56 + u.eat * 0.1;
+    u.holder.rotation.z = over ? 1.35 : t.n === EMPTY ? 0.5 : -u.eat * 0.12;
     if (this.wool.ok) { o.updateMatrixWorld(); this.wool.put(body.matrixWorld); this.heads.put(u.head.matrixWorld); this.guns.put(u.holder.matrixWorld); }
-    u.mark.visible = scared || (t.n === CALM && me); u.mark.position.x = u.x; u.mark.position.z = u.y;
+    u.mark.visible = !over && (scared || (t.n === CALM && me)); u.mark.position.x = u.x; u.mark.position.z = u.y;
     if (u.mark.visible) { u.mark.material = scared ? sign("!!", "#ff5a4b") : sign("!", "#ffd23e"); u.mark.scale.setScalar(scared ? 1.5 + Math.sin(this.time * 40) * 0.15 : 0.9); u.mark.position.y = 2.1 + body.position.y; }
+    // The last blink, in which a shout turns it around. Only you see that, and only when it hears you.
+    const self = this.k.actor(this.k.me), hears = scared && !over && t.v <= S.blink + 0.05 && !!self?.alive && Math.hypot(self.x - t.x, self.y - t.y) < S.shout;
+    if (hears) { u.mark.material = sign("BOO!", "#3fd68a"); u.mark.scale.set(3, 1.5, 1); M.ring(t.x + u.x, t.y + u.y, 1.25, "#3fd68a", { width: 0.14, urgent: 1 }); }
+    if (scared && !over && !t.target) M.line(o.position.x + u.x + Math.cos(u.a) * 0.8, o.position.z + u.y + Math.sin(u.a) * 0.8, o.position.x + u.x + Math.cos(u.a) * 5, o.position.z + u.y + Math.sin(u.a) * 5, "#ffc22e", { width: 0.34, urgent: 1 });
     const p = t.target ? this.k.actor(t.target) : undefined;
     if (!p || t.n === EMPTY || this.k.state().phase === "results") return;
     // Where it looks, and on whom. Everybody sees it when a shot comes, and your own is always clear.
@@ -264,8 +272,14 @@ export class SheepStage extends Stage {
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
     const F = this.k.fx, mine = f.id === this.k.me, near = 0.3 + this.k.near(f.x, f.y) * 0.5;
+    if (f.what === "shout" && mine) this.loud = this.k.state().timer;
+    if (f.what === "wake") { sound("plop", near * 0.7, 1.9); F.star(f.x, 1.7, f.y, 0.5, "#ffffff", 0.14); }
+    if (f.what === "hop") { play("dash", near + 0.2, 0.7); F.dust(f.x, f.y, 8, { color: "#cdbb7d", speed: 4 }); for (const o of this.k.state().things.values()) if (o.kind === "sheep" && Math.hypot(o.x - f.x, o.y - f.y) < 1.2) this.leap.add(o); }
+    if (f.what === "revenge") { sound("ding", mine ? 1 : 0.6, 1.4); F.ring(f.x, f.y, 2.2, "#fff1a8", 0.6); F.burst(f.x, 1, f.y, 14, "#ffe37a", { speed: 4, up: 6, size: 0.22, life: 0.7, glow: 1.5 }); }
     if (f.what === "shout") { F.flash(f.x, f.y, this.k.content().sheep.main.shout, "#ffffff", 0.3); play("boo", mine ? 0.9 : near * 0.6); this.k.actor(f.id)?.hero.act("throw"); }
     if (f.what === "chain") { sound("plop", near, 1.5); F.star(f.x, 1.5, f.y, 0.7, "#ffffff", 0.16); F.burst(f.x, 0.9, f.y, 12, "#ffffff", { speed: 4, up: 4, size: 0.24, life: 0.7 }); }
+    if (f.what === "seen" || f.what === "quiet" || f.what === "nobody") { if (mine) { this.told = { what: f.what, at: this.time }; if (f.what === "nobody") sound("plop", 0.8, 0.5); } return true; }
+    if (f.what === "flip") { sound("whoom", near + 0.2, 1.7); sound("ding", mine ? 1 : 0.4, 1.6); F.ring(f.x, f.y, 2, "#3fd68a", 0.35); F.star(f.x, 1.3, f.y, 1.4, "#c8ffe0", 0.18); if (mine) { F.shake(0.2); this.told = { what: "flip", at: this.time }; } }
     if (f.what === "close") { this.stormy = this.time; sound("whoom", 0.8, 0.8); F.shake(0.2); }
     if (f.what === "salvo") { sound("ding", 0.8, 0.6); }
     if (f.what === "scared") play("wall", near, 1.6);
@@ -279,15 +293,24 @@ export class SheepStage extends Stage {
     }
     return true;
   }
-  private hop = new Set<Thing>();
-  override haunt(): [string, string] { return ["Boo!", "Scare a sheep"]; }
+  /** What just happened to you, for the line below the clock. */
+  private told = { what: "", at: -9 };
+  private hop = new Set<Thing>(); private leap = new Set<Thing>(); private loud = 0;
+  /** The rules count from the last shout. */
+  private get still(): number { const s = this.k.state(), C = this.k.content().sheep.main; if (s.timer < this.loud) this.loud = 0; return s.timer - Math.max(this.loud, C.calm) - C.quiet; }
+  override haunt(): [string, string] { return ["Boo!", "Scare a sheep. If it hits somebody, you are back"]; }
   override buttons(): [string, string] { return ["Boo!", "Dodge"]; }
   override how(): [string, string] { return ["Scare the sheep near you", "Dodge"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? super.ready(p, 0) : 1 - p.meter / this.k.content().sheep.main.shoutPause; }
   override status(p?: Player): string {
     if (!p?.alive) return "";
     const s = this.k.state(), on = [...s.things.values()].filter((t) => t.kind === "sheep" && t.target === this.k.me);
-    const C = this.k.content().sheep.main;
-    return on.some((t) => t.n === SCARED) ? "Get out of the way!" : this.stormy > 0 && this.time - this.stormy < 4 ? "The fence closes in, and they all shoot together!" : s.timer > this.k.content().sheep.main.panicFrom && s.timer < this.k.content().sheep.main.panicFrom + 4 ? "The sheep get nervous" : "";
+    const C = this.k.content().sheep.main, left = C.time - s.timer;
+    if (this.time - this.told.at < 1.3) return { seen: "It saw you! Shout from behind", quiet: "Too quiet! Shout near a sheep", nobody: "Nobody heard that", flip: "You turned it around!" }[this.told.what] ?? "";
+    if (on.some((t) => t.n === SCARED)) return "Get away, or shout just in time!";
+    if (s.phase !== "playing") return ""; if (s.timer < C.calm) return "They are still eating. Get behind one";
+    if (left < C.storm && left > C.storm - 5) return "The fence closes in, and all of them shoot!";
+    if (this.still > -1.5) return "Too quiet! They look at you. Shout!";
+    return s.timer > C.panicFrom && s.timer < C.panicFrom + 4 ? "The sheep get nervous" : "";
   }
 }
