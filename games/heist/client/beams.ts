@@ -72,8 +72,8 @@ export class Rays {
   readonly obj: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private t = 9;
   constructor() {
-    this.obj = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ ...BLEND, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, uniforms: { t: { value: 0 } }, vertexShader: "varying vec2 q; void main() { q = position.xy * 2.; vec4 p = modelViewMatrix * vec4(0., 0., 0., 1.); p.xy += position.xy * 15.; gl_Position = projectionMatrix * p; }",
-      fragmentShader: "varying vec2 q; uniform float t; void main() { float r = length(q), a = atan(q.y, q.x), s = .5 + .5 * sin(a * 9. + t * .7) * sin(a * 5. - t * 1.1), k = smoothstep(0., .25, t) * smoothstep(3.4, 1.4, t); gl_FragColor = vec4(vec3(1.5, 1., .32) * (pow(s, 2.) * pow(max(0., 1. - r), 1.7) * .8 + pow(max(0., 1. - r * 1.6), 4.) * 1.6) * k, 1.); }" }));
+    this.obj = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ ...BLEND, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, depthTest: false, uniforms: { t: { value: 0 } }, vertexShader: "varying vec2 q; void main() { q = position.xy * 2.; vec4 p = modelViewMatrix * vec4(0., 0., 0., 1.); p.xy += position.xy * 13.; gl_Position = projectionMatrix * p; }",
+      fragmentShader: "varying vec2 q; uniform float t; void main() { float r = length(q), a = atan(q.y, q.x), s = .5 + .5 * sin(a * 9. + t * .7) * sin(a * 5. - t * 1.1), k = smoothstep(0., .12, t) * mix(.3, 1., smoothstep(.55, .2, t)) * smoothstep(2.6, .9, t); gl_FragColor = vec4(vec3(1.5, 1., .32) * (pow(s, 2.) * pow(max(0., 1. - r), 1.7) * .8 + pow(max(0., 1. - r * 1.6), 4.) * 1.6) * k, 1.); }" }));
     this.obj.frustumCulled = false; this.obj.renderOrder = 7; this.obj.visible = false;
   }
   go(x: number, y: number): void { this.t = 0; this.obj.position.set(x, 1, y); }

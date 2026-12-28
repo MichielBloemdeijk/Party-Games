@@ -13,9 +13,9 @@ One stick and three buttons. The big button does whatever the screen says: grab,
 
 T console, H how to play, Esc menu.
 
-**Quiet.** Until the alarm, everybody carries whatever they can to the car in the colour of their crew. Loot goes in by itself once it is close. Too much noise brings the alarm early.
+**Quiet.** Until the alarm, everybody carries whatever they can to the car in the colour of their crew. Loot goes in by itself once it is close. Too much noise brings the alarm early, and the bar with the bell below the clock shows how close that is.
 
-**Alarm.** The guards run, the cars wait, and there is one seat too few. Any car will do. When all seats are taken you can pull somebody out, and from a seat you can kick.
+**Alarm.** The guards run, the cars wait, and there is one seat too few. Any car will do. When all seats are taken you can pull somebody out, and from a seat you can kick. The last seconds go in slow motion, then the doors slam shut, and everybody sees who was left behind.
 
 **The cars leave.** They drive once around the building. Whoever has no seat can hold on to a bumper and lean away from the bins, or stays behind as a guard who throws traffic cones. A car without anybody in it stays, with all its loot.
 
@@ -34,7 +34,9 @@ Nobody has a fixed role, so a crew can split up as it likes.
 - **Open.** Picking a lock is quiet, and faster together. Three dashes are quicker and loud. The vault takes longest.
 - **Look out.** A guard needs a moment to be sure of what he sees. A whistle sends him to where you are. A dash, something thrown or the goose makes him see stars.
 - **Cheat.** Take things out of the car of another crew. The red telephone sends the guards to the richest one. Or give them something: 30% of its value is yours at once, and nobody can take that away.
-- **Turn off the lights.** The fuse box stops the cameras for a while, and guards see less.
+- **Mind the beams.** Lasers go on and off, first of all in front of the vault. Breaking one is loud and wakes up every guard nearby.
+- **Run through things.** A dash goes right through a desk or a table. That is quick and loud, and sometimes there is money in it.
+- **Turn off the lights.** The fuse box stops the cameras and the lasers for a while, and guards see less.
 
 Caught people are never out: they wriggle free, a friend helps them, or after five seconds they are back at their car.
 
@@ -64,11 +66,17 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `ground.ts` | What is in the way right now, what can be seen from where, and the way to somewhere |
 | `body.ts` | Big things that turn, slide and bump, and where the people around them stand |
 | `move.ts` | Walking and dashing, the same on the server and in the browser |
-| `guards.ts` | Guards and cameras: seeing, hearing, chasing |
+| `guards.ts` | Guards, cameras and lasers: seeing, hearing, chasing |
 | `getaway.ts` | Seats, bumpers, bins and traffic cones |
 | `sim.ts` | The rest of the rules: carrying, tasks, the stages and the money |
 | `bots.ts` | Bots. They look for what pays most for the time it takes, help each other carry, and all have another moment at which they run to the car |
-| `client/building.ts`, `client/things.ts` | How the building and the loot look |
+| `client/view.ts` | Puts everything on screen and moves the camera. The scene at the car door is the stage `door` |
+| `client/building.ts`, `client/rooms.ts`, `client/furniture.ts` | How the building looks. Every kind of room has its own floor, walls, furniture and lamps |
+| `client/street.ts`, `client/mirror.ts` | The wet street and what it mirrors |
+| `client/glow.ts` | The light. For each building it works out once where the light of every lamp comes, as a small picture that all materials read. The alarm and the police come on top of that |
+| `client/things.ts`, `client/cars.ts` | Loot and cars |
+| `client/beams.ts` | Torches, lasers, smoke, water and glitter |
+| `client/hud.ts` | What this game adds to the shared screen: cars with seats, prices, noise, and who was left behind |
 
 **Why are all doors two squares wide?** Everything walks over the corners between the squares. A way that is free there always has room for a piano, so nothing that can be taken gets stuck, and the bots need only one map.
 

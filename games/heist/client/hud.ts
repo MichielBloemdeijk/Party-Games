@@ -216,7 +216,7 @@ export class Hud {
     const count = (n: number) => { const e = el("b", {}, "$0k"); e.dataset.n = "0"; this.counts.push({ e, to: n }); return e; };
     this.tally.replaceChildren(...[...state.cars].map((c, i) => {
       const crew = [...state.players].filter(([, p]) => p.inGame && p.team === i + 1).sort((a, b) => b[1].take - a[1].take), e = el("div", { className: `crew${c.gone ? "" : " stayed"}` }, el("div", { className: "head" }, draw("car"), c.gone ? count(c.total) : el("b", {}, "Left here")),
-        ...crew.map(([id, p]) => { const r = el("div", { className: `one${id === me ? " me" : ""}${p.end === "left" ? " out" : ""}` }, el("i", { className: "pic" }, face(colorOf(p), skinOf(content, p))), el("span", {}, id === me ? "You" : p.name, el("small", {}, p.end === "seat" ? "had a seat" : p.end === "bumper" ? "on the back" : "left behind")), el("div", {}, count(p.take), ...(sum ? [el("small", {}, `${money(p.kos)} now`)] : []))); r.style.setProperty("--p", colorOf(p)); return r; }));
+        ...crew.map(([id, p]) => { const r = el("div", { className: `hs-one${id === me ? " me" : ""}${p.end === "left" ? " out" : ""}` }, el("i", { className: "pic" }, face(colorOf(p), skinOf(content, p))), el("span", {}, id === me ? "You" : p.name, el("small", {}, p.end === "seat" ? "had a seat" : p.end === "bumper" ? "on the back" : "left behind")), el("div", {}, count(p.take), ...(sum ? [el("small", {}, `${money(p.kos)} now`)] : []))); r.style.setProperty("--p", colorOf(p)); return r; }));
       e.style.setProperty("--c", TEAM_COLORS[i + 1]); e.style.setProperty("--i", String(i)); return e;
     }));
     this.tally.style.setProperty("--n", String(state.cars.length));
@@ -269,7 +269,7 @@ export class Hud {
       else if (self.can === "fuse") { tag(place.fuse.x, place.fuse.y, 2.2, "word", "fuse", "No cameras, no lasers", 0, 0, "#54d6ff"); point = { x: place.fuse.x, y: place.fuse.y, r: 0.6 }; }
       // Which way the car is, when it is off the screen
       if ((state.stage === "quiet" || state.stage === "alarm") && place.cars[self.team - 1]) {
-        const c = view.carAt(self.team - 1), s = view.toScreen(c.x, c.y, 0.5), W = innerWidth, H = innerHeight, side = touch ? 34 : 52, top = H * 0.29, low = touch ? 40 : 60;
+        const c = view.carAt(self.team - 1), s = view.toScreen(c.x, c.y, 0.5), W = innerWidth, H = innerHeight, side = touch ? 34 : 52, top = H * (W < H ? 0.36 : 0.29), low = touch ? 40 : 60;
         if (s.x < 10 || s.x > W - 10 || s.y < 50 || s.y > H - 10) {
           let x = Math.max(side, Math.min(W - side, s.x)); const y = Math.max(top, Math.min(H - low, s.y));
           // Not below your own thumbs.

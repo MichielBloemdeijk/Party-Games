@@ -71,6 +71,8 @@ export class View {
   private blobs = new THREE.InstancedMesh(G.spot, paint("#05060f", 0.34), 80);
   private shot: Shot = { x: 20, y: 17, zoom: 30, tilt: 56, yaw: 0 };
   private cut = true;
+  /** Something worth a closer look: the vault that opens. */
+  private see = { x: 0, y: 0, t: 0 };
   private intro = 9; private before = "";
   private now = 0; private alarm = 0;
   private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private c = new THREE.Color(); private haze = new THREE.Color("#0a0d1c");
@@ -373,7 +375,7 @@ export class View {
       }
       case "laser": this.beams[Number(f.id)]?.hit(); e.sparks(f.x, 0.9, f.y, 22, "#ff5a4a", { speed: 4 }); e.ring(f.x, f.y, 6, "#ff3b30", 0.6); if (mine) { F.hit(0.08); e.shake(0.35); } break;
       case "open": {
-        if (f.n === DOOR.VAULT) { this.rays.go(f.x, f.y); this.puffs.add(f.x, 0.4, f.y, { n: 26, wide: 5, up: 1.2, size: 1.7, life: 1.8, alpha: 0.6, color: "#eef2ff" }); e.sparks(f.x, 1.4, f.y, 40, "#ffd45a", { speed: 6, up: 5 }); e.ring(f.x, f.y, 5, "#ffd45a", 0.8); e.shake(0.75 * Math.max(0.25, close)); if (close > 0.2) { F.hit(0.15); F.punch(0.7); } }
+        if (f.n === DOOR.VAULT) { if (close > 0.5) this.see = { x: f.x, y: f.y, t: 1.7 }; this.rays.go(f.x, f.y); this.puffs.add(f.x, 0.4, f.y, { n: 26, wide: 5, up: 1.2, size: 1.7, life: 1.8, alpha: 0.6, color: "#eef2ff" }); e.sparks(f.x, 1.4, f.y, 40, "#ffd45a", { speed: 6, up: 5 }); e.ring(f.x, f.y, 5, "#ffd45a", 0.8); e.shake(0.75 * Math.max(0.25, close)); if (close > 0.2) { F.hit(0.15); F.punch(0.7); } }
         else { e.sparks(f.x, 0.9, f.y, 14, "#ffe08a", { speed: 3, up: 4 }); e.dust(f.x, f.y, 4); } break;
       }
       case "splash": e.burst(f.x, 0.7, f.y, 18, "#7fd4f2", { speed: 4, up: 6, size: 0.16 }); break;
@@ -403,16 +405,17 @@ export class View {
     const P = ground.place, shape = innerWidth / Math.max(1, innerHeight), upright = Math.max(1, Math.min(1.5, 1 / shape)), live = state.phase === "playing", s = this.shot, half = Math.tan(this.camera.fov / 2 * rad);
     const start = live ? state.stage : state.phase; if (start !== this.before) { if (start === "countdown" || start === "plan" || start === "door") this.intro = 0; if (this.before === "door") this.cut = true; this.before = start; } this.intro += real;
     // How much is in the picture: the whole building, or you.
-    const all = Math.max((P.h - 6) * 0.86 / (1 - this.below), (P.w - 4) / shape), team = Math.max(0, (self?.team || 1) - 1), own = this.carAt(self?.seat ? self.seat - 1 : team);
+    const all = Math.max((P.h - 6) * 0.86 / (1 - this.below), Math.min(56, (P.w - 4) / shape)), team = Math.max(0, (self?.team || 1) - 1), own = this.carAt(self?.seat ? self.seat - 1 : team);
     let to: Shot = { x: P.w / 2, y: P.h / 2 + 0.6 + all * this.below * 0.56, zoom: all, tilt: 57, yaw: 0 }, speed = 3.4;
     this.stage = -1; this.studio.film.depth = 9;
     if (!wide && a && live) {
       const near = state.stage === "alarm" && Math.hypot(own.x - a.x, own.y - a.y) < 6.5 && !ground.inside(a.x, a.y), last = near && state.slow < 1;
       to = { x: a.x, y: a.y - 0.4, zoom: this.zoom * (small ? 0.86 : 1) * upright * (state.stage === "chase" ? 1.2 : 1), tilt: 51, yaw: 0 }; speed = 8;
       if (near) to = { x: a.x * 0.5 + own.x * 0.5, y: a.y * 0.5 + own.y * 0.5, zoom: to.zoom * (last ? 0.62 : 0.8), tilt: last ? 38 : 45, yaw: last ? 0.16 : 0 };
+      if ((this.see.t -= real) > 0) { to = { x: a.x * 0.35 + this.see.x * 0.65, y: a.y * 0.35 + this.see.y * 0.65, zoom: to.zoom * 0.6, tilt: 44, yaw: 0.14 }; speed = 6; }
       // Who has a seat and who has not: the scene that everybody talks about.
       if (state.stage === "door") { this.stage = self?.seat ? self.seat - 1 : team; const c = this.carAt(this.stage), side = P.cars[this.stage]?.side ?? 0, t = Math.min(1, this.intro / 3); if (this.intro <= real) this.cut = true; to = { x: c.x, y: c.y, zoom: (7.4 - t * 1.1) * upright, tilt: 25, yaw: [0.5, 0.5, -0.5, Math.PI + 0.5][side] + (t - 0.5) * 0.12 }; speed = 9; this.studio.film.depth = 3; }
-      const h = to.zoom / 2, w = h * shape; if (this.stage < 0) { to.x = w * 2 > P.w + 2 ? P.w / 2 : Math.max(w - 1.5, Math.min(P.w + 1.5 - w, to.x)); to.y = Math.max(h - 1, Math.min(P.h + 1.5 - h, to.y)); }
+      const h = to.zoom / 2, w = h * shape; if (this.stage < 0) { to.x = w * 2 > P.w + 2 ? P.w / 2 : Math.max(w - 1.5, Math.min(P.w + 1.5 - w, to.x)); to.y = Math.max(h - (state.stage === "quiet" ? 1.5 : 4.5), Math.min(P.h + 1.5 - h, to.y)); }
     } else if (wide && a && (state.phase === "countdown" || state.stage === "plan") && self?.inGame) {
       // First your car and the front of the building, then all of it, and at last down to where you stand.
       const t = this.intro, left = state.phase === "countdown" ? state.timer : state.clock, c = this.carAt(team), k = ease(Math.max(0, Math.min(1, (t - 0.9) / 1.5)));
@@ -425,6 +428,7 @@ export class View {
     this.fx.update(dt);
     const cam = this.camera, W = innerWidth, D = innerHeight, far = s.zoom / 2 / half, shake = this.fx.trauma ** 2 * 0.5 * this.shake, t = this.now, jx = Math.sin(t * 71) * shake, jy = Math.cos(t * 57) * shake, el = s.tilt * rad;
     if (cam.aspect !== W / D) { cam.aspect = W / D; }
+    const fog = this.scene.fog; if (fog instanceof THREE.Fog) { fog.near = far + 12; fog.far = far + 74; }
     cam.far = Math.max(90, far * 2.2 + 40); cam.near = Math.max(0.5, far * 0.12); cam.updateProjectionMatrix();
     cam.up.set(0, 1, 0); cam.position.set(s.x + jx + Math.sin(s.yaw) * Math.cos(el) * far, 0.5 + Math.sin(el) * far, s.y + jy + Math.cos(s.yaw) * Math.cos(el) * far); cam.lookAt(s.x + jx, 0.5, s.y + jy);
     this.feel.aim(cam, far);
