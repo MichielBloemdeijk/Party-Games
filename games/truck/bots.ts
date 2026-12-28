@@ -1,7 +1,8 @@
 import { TRAILER, YARD, type Depot, type Dock } from "./country.ts";
-import { boxAt, dockAt, tame } from "./drive.ts";
+import { boxAt, tame } from "./drive.ts";
 import type { Command, Player, Trailer } from "./schema.ts";
 import type { TruckSim } from "./sim.ts";
+import type { LoadDef } from "./spec.ts";
 
 /** What a bot has in mind. */
 export interface Brain {
@@ -61,8 +62,10 @@ export function botThink(sim: TruckSim, id: string, p: Player, b: Brain, dt: num
       if (p.can === "steal" && p.what === b.want && p.tug <= 0) press("hook", 0.5);
       const side = Math.sign((p.y - q.y) * Math.cos(q.dir) - (p.x - q.x) * Math.sin(q.dir)) || 1;
       if (far < 45) { // Next to the back of the cab, at the same speed.
-        const ahead = (q.x - p.x) * Math.cos(q.dir) + (q.y - p.y) * Math.sin(q.dir), lead = q.v * 0.45 + 7, to = { x: q.x + Math.cos(q.dir) * lead - Math.sin(q.dir) * side * 3.7, y: q.y + Math.sin(q.dir) * lead + Math.cos(q.dir) * side * 3.7 };
-        head(sim, p, cmd, to, far < 16 ? Math.max(5, q.v + ahead * 1.3) : 45, 1); cmd.boost = far > 14 && p.tank > 0.3; }
+        const c = Math.cos(q.dir), n = Math.sin(q.dir), ahead = (q.x - p.x) * c + (q.y - p.y) * n, with_ = Math.cos(p.dir - q.dir) > 0.3,
+          // First to the side of the trailer, then along it.
+          from = Math.min(0, -ahead) + 9 + p.v * 0.4, off = side * (ahead > 3 ? 4.6 : 3.6), to = with_ ? { x: q.x + c * from - n * off, y: q.y + n * from + c * off } : { x: q.x + c * 14 - n * off, y: q.y + n * 14 + c * off };
+        head(sim, p, cmd, to, with_ ? Math.max(6, q.v + clamp(ahead * 1.1, -8, 14)) : 14, 1); cmd.boost = with_ && ahead > 7 && p.tank > 0.15 && Math.abs(cmd.steer) < 0.5; }
       else road(sim, p, b, sim.nearestYard(q.x, q.y).n, cmd, B.skill, dare, 1);
     }
   }
@@ -139,17 +142,20 @@ function head(sim: TruckSim, p: Player, cmd: Command, to: { x: number; y: number
   void sim;
   return a;
 }
+/** How hard to brake with this load, 0 to 1. Soup goes over the edge, and a giraffe wakes up. */
+const gentle = (K: LoadDef | undefined, skill: number): number => (K?.moves === "long" ? 1 - 0.55 * skill : K?.trick === "sleeps" ? 1 - 0.25 * skill : 1);
 /** Follows the road to a yard, and brakes for bends. Returns how far it still is. */
 function road(sim: TruckSim, p: Player, b: Brain, depot: number, cmd: Command, skill: number, dare: number, care: number): number {
   const C = sim.country, g = C.nearest(p.x, p.y), lane = C.roads[g.road].half * b.lane, look = 9 + Math.max(0, p.v) * 0.55, to = C.guide(p.x, p.y, p.dir, depot, look, lane);
+  const K = p.tow ? sim.loadDef(p.tow) : undefined, soft = sim.rules.brake * (K?.brakes ?? 1) * gentle(K, skill) * 0.75;
   let limit = 60;
   let last = Math.atan2(to.dy, to.dx);
   for (const ahead of [16, 30, 46, 64]) {
     const q = C.guide(p.x, p.y, p.dir, depot, look + ahead, lane), a = Math.atan2(q.dy, q.dx), bend = Math.abs(tame(a - last)) / 16;
     last = a;
     const safe = Math.sqrt((sim.rules.grip * 0.72 * care * (sim.state.weather === "storm" ? 0.75 : 1)) / Math.max(0.004, bend));
-    // Brakes work over a distance.
-    limit = Math.min(limit, Math.sqrt(safe * safe + 2 * 7 * Math.max(0, ahead - 10) * (0.5 + skill * 0.4)));
+    // Brakes work over a distance, and what is in the back does not like all of them.
+    limit = Math.min(limit, Math.sqrt(safe * safe + 2 * soft * Math.max(0, ahead - 10) * (0.5 + skill * 0.4)));
   }
   head(sim, p, cmd, to, limit, dare);
   if (cmd.gas > 0 && p.v < limit - 7 && Math.abs(cmd.steer) < 0.3 && p.tank > 0.55 - skill * 0.25) cmd.boost = p.v > 8 && care > 0.8;
@@ -157,13 +163,23 @@ function road(sim: TruckSim, p: Player, b: Brain, depot: number, cmd: Command, s
 }
 
 function bring(sim: TruckSim, p: Player, b: Brain, t: Trailer, cmd: Command, skill: number, dare: number, dt: number): void {
-  const C = sim.country, d = C.depots[t.to], K = sim.loadDef(t.kind), nerve = 1 + (1 - skill) * 0.55 * Math.sin(b.clock * 0.3 + b.taste * 9),
+  const K = sim.loadDef(t.kind), nerve = 1 + (1 - skill) * 0.55 * Math.sin(b.clock * 0.3 + b.taste * 9),
     // How fast through a bend with this. Who is not so good is too careful one time, and forgets what is in the back the next time.
-    care = nerve * (K.moves === "side" || K.trick === "sleeps" ? 0.64 + 0.08 * skill : K.brakes < 0.5 ? 0.62 : 0.8 + 0.12 * skill);
-  const at = { u: (p.x - d.x) * Math.cos(d.a) + (p.y - d.y) * Math.sin(d.a), v: vOf(d, p) }, close = Math.abs(at.u) < YARD.deep / 2 + 14 && Math.abs(at.v) < YARD.wide / 2 + 16;
+    care = nerve * (K.moves === "side" || K.trick === "sleeps" ? 0.6 + 0.1 * skill : K.brakes < 0.5 ? 0.62 + 0.1 * skill : 0.75 + 0.3 * skill);
+  drivesHome(sim, p, b, t, cmd, skill, dare, care);
+  if (cmd.gas < 0 && p.v > 3) cmd.gas = Math.max(cmd.gas, -gentle(K, skill));
+  // What leans over does not like bends, and good hands feel that coming.
+  if (p.v > 4 && (K.moves === "side" || K.trick === "sleeps")) {
+    const most = 13 / Math.max(0.3, K.reach) * 0.55, lean = Math.min(p.v * p.v * Math.abs(cmd.steer) / sim.rules.turn, sim.rules.grip);
+    if (lean > most || Math.abs(p.sway) > 0.7) { cmd.steer *= 1 - skill * 0.55 * (1 - Math.min(1, most / lean)); if (cmd.gas > -0.5 && b.taste * 0.4 < skill) { cmd.gas = lean > most * 1.25 ? -0.5 * skill : 0; cmd.boost = false; } }
+  }
+  void dt;
+}
+function drivesHome(sim: TruckSim, p: Player, b: Brain, t: Trailer, cmd: Command, skill: number, dare: number, care: number): void {
+  const C = sim.country, d = C.depots[t.to], K = sim.loadDef(t.kind), at = { u: (p.x - d.x) * Math.cos(d.a) + (p.y - d.y) * Math.sin(d.a), v: vOf(d, p) }, close = Math.abs(at.u) < YARD.deep / 2 + 14 && Math.abs(at.v) < YARD.wide / 2 + 16;
   if (b.park === "come") {
     const left = road(sim, p, b, t.to, cmd, skill, dare, care);
-    if (left < 70 || close) { const most = K.brakes < 0.5 ? 9 : 13; if (p.v > most) { cmd.gas = -1; cmd.boost = false; } }
+    if (left < 70 || close) { const most = left > 40 && !close ? Math.sqrt(144 + 2 * sim.rules.brake * K.brakes * gentle(K, skill) * 0.6 * (left - 40)) : K.brakes < 0.5 ? 9 : 13; if (p.v > most) { cmd.gas = -1; cmd.boost = false; } }
     if (close && (at.u < YARD.deep / 2 + 9)) {
       b.park = "pass"; b.time = 0;
       b.way = -Math.sin(p.dir - d.a) < 0 ? 1 : -1;
@@ -200,6 +216,5 @@ function bring(sim: TruckSim, p: Player, b: Brain, t: Trailer, cmd: Command, ski
   const to = C.out(d, 26, v0);
   head(sim, p, cmd, to, 9, 1);
   if (at.u > 8 || b.time > 3) { b.park = "back"; b.time = 0; }
-  void dt; void dockAt;
 }
 export type { Dock };

@@ -19,7 +19,7 @@ export interface Meta extends MatchMeta {
   /** What the hitch button was pressed for, and how long ago. */
   task: { what: "steal" | "drop"; whom: string; t: number } | null;
   /** Seconds of pushing without moving, of standing still in a bay, and until it is put back on the road. */
-  stuck: number; still: number; sink: number;
+  stuck: number; still: number; sink: number; x: number; y: number;
   /** Until when a bump does not count again, by the clock of the match. */
   bumped: number;
   /** The last who touched you, for who gets the blame. */
@@ -87,7 +87,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
   // ---------------------------------------------------------------- what the core asks for
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); p.tale = new Tale(); return p; }
-  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, quiet: 0, tip: 0, quack: 0, toot: 0, began: false, brain: newBrain() }; }
+  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, quiet: 0, tip: 0, quack: 0, toot: 0, began: false, brain: newBrain() }; }
   active(p: Player): boolean { return p.alive; }
   override contentChanged(): void {
     if (!Object.hasOwn(this.content.bots, this.state.botLevel)) this.state.botLevel = Object.keys(this.content.bots)[0];
@@ -187,7 +187,9 @@ export class TruckSim extends Match<Player, Content, Meta> {
     const g = this.country.ground(p.x, p.y);
     if (!g.hard && g.h < -0.9) { m.sink = 0.7; p.tale.dips++; this.fx("splash", id, p); const t = this.trailerOf(p); if (t) this.cargo.lose(t, 0.12); return; }
     // Pushing against something that does not give way.
-    m.stuck = Math.abs(m.cmd.gas) > 0.3 && Math.abs(p.v) < 0.9 && p.stun <= 0 ? m.stuck + dt : Math.max(0, m.stuck - dt * 3);
+    // Wheels that turn say nothing, only whether the truck gets anywhere.
+    if (Math.hypot(p.x - m.x, p.y - m.y) > 1.1) { m.x = p.x; m.y = p.y; m.stuck = 0; }
+    m.stuck = Math.abs(m.cmd.gas) > 0.3 && p.stun <= 0 ? m.stuck + dt : Math.max(0, m.stuck - dt * 3);
     if (m.stuck > this.rules.stuck) { m.stuck = 0; this.fx("back", id, p); this.putBack(id, p); return; }
     m.toot = Math.max(0, m.toot - dt);
     this.wayside.each(id, p, m, dt);
