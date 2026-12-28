@@ -1,5 +1,9 @@
-import { rngFrom } from "../../core/shared/random.ts";
-import type { Entry, World } from "./spec.ts";
+import { rngFrom } from "../../../core/shared/random.ts";
+import type { Entry } from "../spec.ts";
+
+/** The road next to the bus. Only scenery: the rules know nothing about it. */
+export interface World { part: number; half: number; verge: number }
+export const ROAD: World = { part: 90, half: 3.5, verge: 2.6 };
 
 /** Everything that can happen in a part of the road. The settings of a level say which ones it has. */
 export const MOMENTS = ["hill", "bridge", "tunnel", "dog", "storm", "fork", "gap", "piano", "cows", "mud", "rain", "crossing", "station", "kebab", "bike"] as const;
@@ -27,32 +31,6 @@ export const TITLE: Record<Kind, [name: string, what: string]> = {
   "?": ["", ""],
 };
 
-/** Makes a road: a moment for every part, bus stops in between, and the last stretch. */
-export function makeRoute(level: Entry<"levels">, mode: Entry<"modes">, rng: () => number): Kind[] {
-  const known = level.moments.split(",").map((m) => m.trim()).filter((m): m is Moment => (MOMENTS as readonly string[]).includes(m)), route: Kind[] = ["road"], parts = Math.floor(mode.parts), stops = Math.floor(mode.stops);
-  let deck: Moment[] = [];
-  while (route.length < parts) {
-    if (stops && route.length % stops === 0) { route.push("stop"); continue; }
-    if (!known.length) { route.push("road"); continue; }
-    if (!deck.length) deck = [...known];
-    // A fork needs a part to choose, and nothing happens twice in a row.
-    const at = route.length, room = parts - at > 1 && !(stops && (at + 1) % stops === 0), fits = deck.filter((m) => m !== route[at - 1] && (m !== "fork" || room)), from = fits.length ? fits : known.filter((m) => m !== "fork"), next = from[Math.floor(rng() * from.length)] ?? "road";
-    const i = deck.indexOf(next as Moment);
-    if (i >= 0) deck.splice(i, 1);
-    route.push(next);
-    if (next === "fork") route.push("?");
-  }
-  route.push("last");
-  return route;
-}
-/** What a fork offers, the same for everybody who looks. */
-export function choices(level: Entry<"levels">, seed: number, part: number): [Kind, Kind] {
-  // A hill changes the road that you already see.
-  const known = [...new Set(level.moments.split(",").map((m) => m.trim()))].filter((m) => (MOMENTS as readonly string[]).includes(m) && m !== "fork" && m !== "hill") as Kind[], rng = rngFrom(seed + part * 77);
-  const a = known.splice(Math.floor(rng() * known.length), 1)[0] ?? "road", b = known[Math.floor(rng() * known.length)] ?? "road";
-  return [a, b];
-}
-
 const split = new Map<string, Kind[]>();
 export function parts(route: string): Kind[] {
   let r = split.get(route);
@@ -64,9 +42,6 @@ export function spot(route: string, W: World, x: number): Spot {
   const r = parts(route), part = Math.max(0, Math.min(r.length - 1, Math.floor(x / W.part)));
   return { kind: r[part], part, u: x - part * W.part };
 }
-/** Where the snack bar is. */
-export const finish = (route: string, W: World, mode: Entry<"modes">): number => (parts(route).length - 1) * W.part + mode.stretch;
-
 const smooth = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 export const HILL = 7.6;
 /** Where each moment is, as a part of the length. */

@@ -3,8 +3,9 @@ import { clock, patch } from "../../../core/client/shade.ts";
 import { Town } from "../../../core/client/town.ts";
 import { AIR } from "./air.ts";
 import { cow } from "./props.ts";
-import { dry, BARRIER, LANE, SPLIT, TITLE, YARD, ZONE, bumpsIn, rails, type Kind } from "../road.ts";
-import type { Entry, World } from "../spec.ts";
+import { dry, BARRIER, LANE, SPLIT, TITLE, YARD, ZONE, bumpsIn, rails, type Kind } from "./road.ts";
+import type { Entry } from "../spec.ts";
+import type { World } from "./road.ts";
 import { SEA, luck, type Path } from "./path.ts";
 import { G, drawn, mat, put, still } from "./shapes.ts";
 

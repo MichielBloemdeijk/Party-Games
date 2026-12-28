@@ -2,8 +2,9 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software, solid } from "../../../core/client/device.ts";
 import { flowers, grass, thin, type PlantSpot } from "../../../core/client/nature.ts";
-import { LANE, LANES, SPLIT, YARD, ZONE, dry, holesIn, parts, rails, type Kind } from "../road.ts";
-import type { Entry, World } from "../spec.ts";
+import { LANE, LANES, SPLIT, YARD, ZONE, dry, holesIn, parts, rails, type Kind } from "./road.ts";
+import type { Entry } from "../spec.ts";
+import type { World } from "./road.ts";
 import { dress, type Piece } from "./dressing.ts";
 import { flora, type Flora, type Plant } from "./flora.ts";
 import { BANK, bank, colours, foam, mist, pooled, road, soil, water } from "./ground.ts";
@@ -82,6 +83,8 @@ export class Land {
   private kindOf(i: number): { kind: Kind; at: number; part: number } { const all = parts(this.route), x0 = i * CHUNK, part = Math.max(0, Math.min(all.length - 1, Math.floor((x0 + CHUNK / 2) / this.W.part))); return { part, at: part * this.W.part, kind: x0 < 0 ? "road" : this.path.kind(x0 + CHUNK / 2) }; }
   /** May something grow here? Not on tarmac, rails, water, and not in front of doors. */
   private free(x: number, y: number, kind: Kind, at: number, tall: boolean): boolean {
+    // The camera hangs above the right side of the road. Nothing may stand in its way there.
+    if (tall && y > 0 && y < 24) return false;
     const P = this.path, u = x - at, L = this.W.part;
     if (P.river(x) > 0.05 || (P.dark(x) > 0.02 && Math.abs(y) < 9)) return false;
     if (y > NEAR - 0.4 && y < FAR + 0.8 && P.canal(x) > 0.02) return false;

@@ -1,6 +1,7 @@
 import * as THREE from "three";
-import { DITCH, SPLIT, height, parts, rails, spot, within, type Kind } from "../road.ts";
-import type { Entry, World } from "../spec.ts";
+import { DITCH, SPLIT, height, parts, rails, spot, within, type Kind } from "./road.ts";
+import type { Entry } from "../spec.ts";
+import type { World } from "./road.ts";
 
 const STEP = 2, BEFORE = 120;
 const smooth = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };

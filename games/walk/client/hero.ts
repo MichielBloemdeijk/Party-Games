@@ -36,6 +36,7 @@ export interface HeroPose {
 }
 export type Act = "throw" | "hit" | "land" | "back";
 
+const SPARE = new THREE.Vector3();
 const RIG = 0.66, UPPER = /^(spine|chest|upperarm|lowerarm|wrist|hand|head)/;
 /** Longer legs than the model has, or nobody can walk with them. In the size of the model. */
 const THIGH = 0.36, SHIN = 0.29, ANKLE = 0.15, HIPS = 0.62;
@@ -293,6 +294,8 @@ export class Hero {
     }
   }
   /** Whatever is in the hand to eat follows the hand. */
+  /** Where the top of the head is, and how it is turned: for a cap. */
+  crown(o: THREE.Object3D, up: number): void { const h = this.bones.head; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(o.position, o.quaternion, SPARE); o.position.add(SPARE.set(0, up, 0).applyQuaternion(o.quaternion)); }
   mouth(to: THREE.Vector3): THREE.Vector3 { return to.setFromMatrixPosition(this.bones.wristl.matrixWorld); }
 
   dispose(): void { this.foot?.removeFromParent(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.suit.dispose(); this.body.dispose(); }

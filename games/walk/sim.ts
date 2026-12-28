@@ -1,59 +1,43 @@
 import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
-import type { MatchResult } from "../../core/shared/result.ts";
 import { Slot } from "../../core/shared/schema.ts";
-import { heartsOf, offer } from "./acts.ts";
 import { newBrain, think, type Brain } from "./bots.ts";
 import { defaultContent } from "./library.ts";
-import { DECAY, groundOf, step, tired, type Ground } from "./move.ts";
-import { BARRIER, SPLIT, apart, inSplit, sideOf, TITLE, choices, finish, makeRoute, parts, spot, within, type Kind } from "./road.ts";
-import { CAR, CROW, FAN, IDLE, Player, Thing, WalkState, mirrored, type Command, type Fx, type Sound, type ThingKind } from "./schema.ts";
-import * as moments from "./moments.ts";
-import type { Content } from "./spec.ts";
+import { brakeTime, buttonAt, buttonsFor, groundOf, halfOf, seatAt, step, type Ground } from "./move.ts";
+import { BusState, HANDLE, IDLE, LIT, Player, REST, STOP, Wheel, mirrored, type Command, type Fx } from "./schema.ts";
+import type { Content, Rules } from "./spec.ts";
+import { titles, type Deeds } from "./titles.ts";
 
-export interface WalkMeta extends MatchMeta {
+export interface RiderMeta extends MatchMeta {
   brain: Brain | null;
-  /** When they had to get on the bus, by the clock of this round. Infinity while they walk. */
-  outAt: number;
-  a: boolean; b: boolean; c: boolean;
-  /** Who pushed them last, and when. */
+  a: boolean;
+  /** Who knocked them over last, and when. */
   pushedBy: string; pushedAt: number;
-  /** When this person last got a heart for helping somebody, by who that was. */
-  thanks: Map<string, number>;
-  /** Seconds of help that is not a whole heart yet. */
-  help: number;
-  /** Already hit by this car, or already had a high five from this fan. */
-  done: Set<string>;
-  /** Pushed the piano for so many seconds. */
-  piano: number; /** Got off again for helping. */ back: boolean; /** The bus scared them once. */ spared: boolean;
+  /** When they last let go of a pole. */
+  letGo: number;
+  /** Already hit somebody with this shove. */
+  hit: boolean;
+  /** When they may honk again. */
+  honk: number;
+  did: Deeds;
 }
-const BUSY: Command = { ...IDLE };
+/** Everything that can be different in a ride. */
+export const TWISTS = ["ice", "wheels", "poles", "open"] as const;
+export type Twist = (typeof TWISTS)[number];
+/** What the shapes of the bus are for so many people. */
+export const sizeFor = (n: number, crowd: number): { long: number; wide: number } => (n <= FEW ? { long: 9.6, wide: 4.4 } : n < crowd ? { long: 12.5, wide: 5.2 } : { long: 17.5, wide: 6 });
 
-/** Friends who missed the last bus with room for everybody. The rules, without a screen. */
-export class WalkSim extends Match<Player, Content, WalkMeta> {
-  readonly state = new WalkState();
+/** This many people are few: a small bus, and slower points because the wheel changes hands less often. */
+const FEW = 3;
+const noDeeds = (): Deeds => ({ drove: 0, stint: 0, stops: 0, thrown: 0, best: 0, holds: 0, falls: 0, splats: 0, shoves: 0, whiffs: 0, drops: 0, slips: 0, swung: 0 });
+
+/** One night bus. Everybody wants the wheel, and somebody presses STOP. The rules, without a screen. */
+export class BusSim extends Match<Player, Content, RiderMeta> {
+  readonly state = new BusState();
   content: Content;
   readonly emit: (fx: Fx) => void;
   readonly rng: () => number;
-  /** Seconds since the start, also during the countdown. */
-  time = 0;
-  /** Seconds of walking in this round. */
-  clock = 0;
-  ids = 0;
-  /** How many parts of the road have their things. */
-  made = 0;
-  /** The part where the news was last about. */
-  told = -1;
-  busStop = 0;
-  /** Seconds until the driver honks again, and how many hearts he took so far. */
-  calm = 0; hits = 0; private twice = false; private heartsTaken = 0;
-  /** Everybody who got on the bus, in order. */
-  private boarded = 0;
-  /** What the moments keep for themselves. */
-  notes: moments.Notes = moments.notes();
-  private grounds = 0;
-  private ground!: Ground;
-  private winner = "";
+  private winner = ""; private draw = false; private lastButton = -1; private deck: Twist[] = [];
 
   constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
     super();
@@ -63,489 +47,343 @@ export class WalkSim extends Match<Player, Content, WalkMeta> {
     this.contentChanged();
     this.startMatch();
   }
-
   get W() { return this.content.world.main; }
-  get B() { return this.content.bus.main; }
-  get skill(): number { return (this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]).skill; }
+  get D() { return this.content.wheel.main; }
+  get B() { return this.content.bell.main; }
+  /** The settings of now. A twist changes them for one ride. */
+  get rules(): Rules { return rulesOf(this.content, this.state.twist); }
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
   active(p: Player): boolean { return p.alive; }
-  /** What laws need to know. Nobody knows when a walk ends, but nobody gets to the door faster than this. */
   readonly law: LawHooks = {
-    push: () => DECAY * this.W.push,
-    rank: (id) => { const p = this.state.players.get(id)!; return [p.alive ? 1 : 0, p.x]; },
-    left: () => (this.finish - Math.max(0, ...this.up().map(([, p]) => p.x))) / (this.W.pace * this.W.top),
-    // Whoever is carried goes where the other one goes.
-    free: (id) => !this.state.players.get(id)?.by,
-    moved: (id) => { const p = this.state.players.get(id)!; this.loose(id); p.safe = Math.max(p.safe, 1.5); },
+    push: () => 5,
+    left: () => this.mode.timeLimit - this.state.timer,
+    rank: (id) => { const p = this.state.players.get(id)!; return [p.kos, this.meta.get(id)?.did.drove ?? 0]; },
+    calm: () => this.state.what !== STOP && this.state.pause <= 0,
+    free: (id) => { const p = this.state.players.get(id)!; return !p.seat && !p.up && !p.air && this.state.pause <= 0; },
+    moved: (id) => { const p = this.state.players.get(id)!; p.held = 0; p.pull = 0; },
   };
-  /** Everybody who still walks. */
-  up(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame && p.alive); }
-  get finish(): number { return finish(this.state.route, this.W, this.mode); }
-  spotOf(x: number) { return spot(this.state.route, this.W, x); }
-  /** The last stretch has begun: from now on the driver has no patience. */
-  get last(): boolean { return this.notes.last; }
-  do(what: Sound, id: string, x: number, y: number, to = "", n = 0): void { this.emit({ k: "do", what, id, to, x, y, n }); }
-  news(text: string, sub = "", good = true): void { this.emit({ k: "news", text, sub, good }); }
+  get in(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame); }
+  /** Everybody whom the brakes would throw out right now. */
+  get loose(): [string, Player][] { return this.in.filter(([, p]) => !p.up && !p.held); }
+  get rides(): number { return Math.max(1, Math.floor(this.mode.rides)); }
+  /** Seconds that one ride takes. */
+  get length(): number { return rideLength(this.mode); }
+  /** How far this ride is, from 0 to 1. */
+  get far(): number { return Math.min(1, this.state.time / this.length); }
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
-  protected newMeta(cls: string, bot: boolean): WalkMeta {
-    return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, outAt: Infinity, a: false, b: false, c: false, pushedBy: "", pushedAt: -9, thanks: new Map(), help: 0, done: new Set(), piano: 0, back: false, spared: false };
-  }
+  protected newMeta(cls: string, bot: boolean): RiderMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, a: false, pushedBy: "", pushedAt: -9, letGo: -9, hit: false, honk: 0, did: noDeeds() }; }
 
-  spawn(id: string): void {
-    const p = this.state.players.get(id)!, m = this.meta.get(id)!, seat = [...this.state.players].filter(([i, q]) => q.inGame && i !== id && q.alive).length, wide = this.W.half * 2 - 1.2;
-    this.reset(p, m);
-    p.x = 2 - Math.floor(seat / 6) * 1.6; p.y = ((seat % 6) / 5 - 0.5) * wide * (Math.floor(seat / 6) % 2 ? -1 : 1);
-    p.legs = 100; m.back = m.spared = false; p.good = p.cards = p.hearts = p.tickets = p.place = p.kos = 0; p.bag = ""; p.stride = 0;
-    m.thanks.clear();
-  }
-  private reset(p: Player, m: WalkMeta): void {
-    p.alive = true; p.form = 0;
-    p.z = p.vx = p.vy = p.vz = p.v = p.s = p.tilt = p.down = p.aim = p.groove = p.missed = p.lead = p.load = p.snake = p.eat = p.safe = p.cd2 = p.near = p.dashCd = p.barrierCd = 0;
-    p.slow = 1; p.arm = p.hold = p.by = "";
-    m.outAt = Infinity; m.pushedBy = ""; m.help = m.piano = 0; m.done.clear();
-  }
+  // ---------------------------------------------------------------- rides
+
   loadLevel(): void {
-    const s = this.state, level = this.content.levels[s.level] ?? Object.values(this.content.levels)[0];
-    s.things.clear();
+    const s = this.state;
+    s.ride = 0; s.pause = 0; s.hat = ""; s.twist = "";
+    this.winner = ""; this.draw = false;
+    this.deck = this.mode.twists.split(",").map((w) => w.trim()).filter((w): w is Twist => (TWISTS as readonly string[]).includes(w));
+    // With a wheel for everybody there is nothing to fight for, and a long bus has two already.
+    if (this.in.length >= this.B.crowd || this.in.length <= FEW) this.deck = this.deck.filter((w) => w !== "wheels");
+    s.next = this.draw1();
+    for (const p of s.players.values()) { p.place = 0; p.title = ""; }
+    for (const m of this.meta.values()) m.did = noDeeds();
+    this.build();
+  }
+  private draw1(): string { return this.deck.length ? this.deck.splice(Math.floor(this.rng() * this.deck.length), 1)[0] : ""; }
+  /** The bus for this ride. */
+  private build(): void {
+    const s = this.state, n = Math.max(2, this.in.length), size = sizeFor(n, this.B.crowd), two = n >= this.B.crowd || s.twist === "wheels";
     s.seed = 1 + Math.floor(this.rng() * 1e6);
-    s.route = makeRoute(level, this.mode, this.rng).join(",");
-    s.side = 0; s.bus = -this.B.start; s.busV = 0; s.angry = s.wind = s.gust = s.hunt = 0; s.prey = "";
-    this.clock = this.busStop = this.hits = 0; this.calm = this.B.first; this.made = 0; this.told = -1; this.boarded = 0; this.winner = "";
-    this.notes = moments.notes();
-    for (const p of s.players.values()) p.place = 0;
+    s.time = s.since = s.hits = s.stage = 0; s.what = REST; s.lit = s.lit2 = s.pressed = -1; s.by = ""; s.last = false; this.lastButton = -1;
+    s.long = size.long; s.wide = size.wide;
+    while (s.wheels.length) s.wheels.pop();
+    for (let i = 0; i < (two ? 2 : 1); i++) s.wheels.push(new Wheel());
+    const k = s.twist === "poles" ? Math.max(1, Math.round(n / 5)) : Math.max(2, Math.round(n * this.W.poles)), front = s.long / 2 - 0.85 - 2.3, back = two ? -front : -s.long / 2 + 2, at: string[] = [];
+    // From the front to the back, left and right in turn.
+    for (let i = 0; i < k; i++) at.push(`${(k === 1 ? (front + back) / 2 : front + ((back - front) * i) / (k - 1)).toFixed(2)} ${(k === 1 ? 0 : (i % 2 ? 1 : -1) * s.wide * 0.25).toFixed(2)}`);
+    s.poles = at.join(",");
+  }
+  /** Everybody on the floor, just as far from the wheel. */
+  spawn(id: string): void {
+    const p = this.state.players.get(id)!, m = this.meta.get(id);
+    this.stand(id, p); p.kos = p.falls = p.place = 0; p.title = "";
+    if (m) { m.did = noDeeds(); if (m.brain) m.brain = newBrain(this.rng); }
+  }
+  private stand(id: string, p: Player): void {
+    const s = this.state, all = this.in, i = Math.max(0, all.findIndex(([k]) => k === id)), row = Math.min(6, all.length), k = (i + s.ride * 2) % Math.max(1, all.length), m = this.meta.get(id);
+    p.alive = true; p.t = s.time; p.x = (s.wheels.length > 1 ? 0 : -s.long * 0.12) + (all.length > row ? (k < row ? 0.5 : -0.5) : 0); p.y = row < 2 ? 0 : ((k % row) / (row - 1) - 0.5) * (s.wide - 1.2); p.aim = 0;
+    p.vx = p.vy = p.stun = p.tough = p.dash = p.wall = p.held = p.air = p.seat = p.up = p.pull = p.dashCd = 0; p.grip = 1; p.slide = false;
+    if (m) { m.pushedBy = ""; m.pushedAt = m.letGo = -9; }
   }
   enter(id: string): void {
     super.enter(id);
-    const p = this.state.players.get(id);
-    if (p?.inGame && !p.alive) { this.meta.get(id)!.outAt = -1; this.board(id, p); }
-  }
-  leaveMatch(id: string): void { this.free(id); super.leaveMatch(id); const p = this.state.players.get(id); if (p) p.form = 0; }
-  removePlayer(id: string): void { this.free(id); super.removePlayer(id); }
-  toLobby(): void { super.toLobby(); for (const p of this.state.players.values()) p.form = 0; }
-
-  // ---------------------------------------------------------------- holding on
-
-  /** Lets go of everybody and everything that has to do with this person. */
-  free(id: string): void {
-    this.loose(id);
-    this.putDown(id);
-    const p = this.state.players.get(id);
-    if (p?.by) this.putDown(p.by);
-    for (const t of this.state.things.values()) if (t.owner === id) t.owner = "";
-  }
-  loose(id: string): void {
-    const p = this.state.players.get(id), q = p?.arm ? this.state.players.get(p.arm) : undefined;
-    if (q?.arm === id) q.arm = "";
-    if (p) p.arm = "";
-  }
-  putDown(id: string): void {
-    // Off the back of a bicycle
-    const bike = this.state.things.get(id);
-    if (bike) { const r = this.state.players.get(bike.owner); if (r?.by === id) { r.by = ""; r.z = 0; r.v = this.W.pace; } bike.owner = ""; bike.n = 1; return; }
-    const p = this.state.players.get(id);
-    if (!p?.hold) return;
-    const q = this.state.players.get(p.hold), t = this.state.things.get(p.hold);
-    if (q) { q.by = ""; q.z = 0; q.x = p.x + 0.1; q.y = p.y + (p.y > 0 ? -0.9 : 0.9); }
-    if (t) { t.owner = ""; t.z = 0; }
-    p.hold = ""; p.load = 0;
-  }
-
-  // ---------------------------------------------------------------- falling, helping and betraying
-
-  fall(id: string, side = 0, forward = 0, time = this.W.down): void {
-    const p = this.state.players.get(id);
-    if (!p?.alive || p.down > 0) return;
-    const partner = p.arm;
-    if (p.by) this.putDown(p.by);
-    this.putDown(id);
-    this.loose(id);
-    p.down = time; p.falls++;
-    p.vz = 3.2; p.z = Math.max(p.z, 0.03);
-    p.vx += p.v * 0.5 + forward; p.vy += side * 2.4;
-    p.v = 0; p.groove = 0; p.legs = Math.max(0, p.legs - 3);
-    this.do("fall", id, p.x, p.y, "", side);
-    // Arm in arm you go down together.
-    const q = this.state.players.get(partner);
-    if (q?.alive && q.down <= 0) { q.tilt += side * 0.75; if (this.rng() < 0.45) this.fall(partner, side, 0); }
-    // Something falls out of your pockets.
-    if (p.bag) { const what = p.bag[0]; p.bag = p.bag.slice(1); this.put(what === "w" ? "water" : "food", p.x + 0.8, p.y + (p.y > 0 ? -0.9 : 0.9)); }
-    const m = this.meta.get(id)!;
-    if (m.pushedBy && this.time - m.pushedAt < 2.2) { this.betrayed(m.pushedBy, id); m.pushedBy = ""; }
-  }
-  /** Everybody sees what you did. */
-  betrayed(by: string, to: string): void {
-    const p = this.state.players.get(by), q = this.state.players.get(to);
-    if (!p || !q || by === to) return;
-    if (!p.alive) { p.tickets++; return; }
-    p.snake = this.W.snake;
-    if (p.hearts) p.hearts--;
-    this.loose(by);
-    this.emit({ k: "betray", id: by, to, x: p.x, y: p.y });
-  }
-  /** Helping gives you new legs, and a heart when it was right in front of the bus. Not twice in a row for the same person. */
-  thank(by: string, to: string, wait = 25): void {
-    const p = this.state.players.get(by), m = this.meta.get(by);
-    if (!p || !m || by === to) return;
-    if (!p.alive) { p.tickets++; return; }
-    if (this.time - (m.thanks.get(to) ?? -99) < wait) return;
-    m.thanks.set(to, this.time);
-    p.legs = Math.min(100, p.legs + this.W.thanks);
-    if (p.hearts >= this.B.hearts || p.x - this.state.bus > this.B.rescue || !this.state.players.has(to)) return;
-    p.hearts++;
-    this.emit({ k: "heart", id: by, n: p.hearts, x: p.x, y: p.y });
-  }
-
-  put(kind: ThingKind, x: number, y: number, n = 0, a = 0): string {
-    const t = new Thing(), id = `t${this.ids++}`;
-    Object.assign(t, { kind, x, y, n, a });
-    this.state.things.set(id, t);
-    return id;
-  }
-
-  // ---------------------------------------------------------------- the bus
-
-  /** The bus reached somebody. */
-  private touch(id: string, p: Player): void {
-    const B = this.B, s = this.state, x = p.x, y = p.y;
-    if (p.by) this.putDown(p.by);
-    const mercy = this.last ? B.ease : B.mercy;
-    // In the last stretch it does not stop for anybody. Your hearts still count.
-    this.hits++;
-    // One at a time, but with a lot of people he drives on for the next one.
-    if (!this.last && s.hunt > 0 && this.short(this.far()) > 1.6 * ++this.heartsTaken) s.hunt = Math.min(s.hunt, B.honk + B.chase * 0.7);
-    else { this.caught(); if (!this.last) this.busStop = Math.max(this.busStop, B.pause); }
-    if (p.hearts > 0) {
-      p.hearts--; p.safe = mercy; p.vx = B.shove * 1.3; p.v = this.W.pace;
-      this.emit({ k: "spared", id, x, y });
-      return;
-    }
-    // At the start he only wants to scare you: the first time is free, and nobody has to get on yet.
-    const soft = this.clock < B.grace && !this.last, m = this.meta.get(id)!, free = soft && (!m.spared || p.cards + 1 >= this.mode.warnings);
-    if (soft) m.spared = true;
-    if (!free) p.cards++;
-    if (p.cards >= this.mode.warnings) return this.takeOut(id);
-    if (free) this.emit({ k: "spared", id, x, y }); else this.emit({ k: "card", id, n: heartsOf(p, this.mode.warnings), x, y });
-    this.free(id);
-    m.pushedBy = "";
-    // The flight itself takes almost a second. Leave time to steer before mercy ends.
-    p.tilt = 0; p.down = this.last ? B.tumble : 1; p.vz = 5.5; p.z = 0.1; p.vx = B.shove * 1.05; p.vy = -p.y * 0.4; p.v = 0;
-    p.safe = mercy; p.legs = Math.max(p.legs, 28);
-  }
-  /** Something black in front of his eyes: he brakes, and starts all over. */
-  blind(): void { this.caught(); this.state.busV *= 0.3; this.busStop = Math.max(this.busStop, this.B.pause * 0.6); }
-  /** Somebody on the bus helped. After a few times they get off again, once. */
-  helped(id: string): void {
-    const p = this.state.players.get(id), m = this.meta.get(id); if (!p || !m || p.alive) return;
-    p.tickets++; p.good++;
-    if (this.B.deeds > 0 && p.good >= this.B.deeds && !m.back && !this.last) { m.back = true; this.comeBack(id); }
-  }
-  /** The chase is over: the next one comes after a while. A furious driver waits less, and so does one who should have more people by now: sometimes he comes straight back. */
-  private caught(): void {
-    const s = this.state, far = this.far(), short = this.short(far); s.hunt = 0; s.prey = "";
-    const again = short >= 1 && !this.twice; this.twice = again; this.heartsTaken = 0;
-    this.calm = again ? this.B.pause + 1 : this.B.every * (s.angry > 0 || this.behind(far) ? 0.5 : this.few ? 2.2 : 1) * (0.85 + this.rng() * 0.3);
-  }
-  /** How far the road is behind the bus, from 0 to 1 at the last stretch. */
-  private far(): number { return Math.min(1, Math.max(0, this.state.bus / (this.finish - this.mode.stretch))); }
-  private get all(): number { let n = 0; for (const p of this.state.players.values()) if (p.inGame) n++; return n; }
-  /** Enough people on the bus already: the others may walk to the last stretch, if they keep going. */
-  private get few(): boolean { const all = this.all, keep = this.keep; return this.up().length <= keep && (all > keep || this.hits >= this.plan(all, 1)); }
-  private get keep(): number { return Math.min(this.mode.left, Math.max(2, this.all - 1)); }
-  /** Hearts that he wants to have by now. */
-  private plan(all: number, far: number): number { const most = this.mode.warnings, keep = this.keep; return (Math.max(0, all - keep) * most + keep * (most - 1) * 0.7) * Math.min(1, far * 1.15); }
-  /** How many people the driver still misses. He wants a few to be left for the last stretch. */
-  private short(far: number): number {
-    const all = this.all, up = this.up().length;
-    return this.few ? 0 : (all - this.keep) * Math.min(1, Math.max(0, far * 2 - 0.15)) - (all - up);
-  }
-  /** Is he behind on his plan, in people or in hearts? */
-  private behind(far: number): boolean {
-    return !this.few && (this.short(far) > 0 || this.hits + 0.6 < this.plan(this.all, far));
-  }
-  /** On the other side of the ditch, where the bus is not. */
-  beyond(p: { x: number; y: number }): boolean { const side = this.state.side; return side !== 0 && sideOf(p.y) !== side && inSplit(this.spotOf(p.x), this.W); }
-  takeOut(id: string): void {
-    const p = this.state.players.get(id)!, x = p.x, y = p.y;
-    this.free(id);
-    // Never two at the same moment, so that there is always an order.
-    this.meta.get(id)!.outAt = this.clock + ++this.boarded * 1e-5;
-    this.emit({ k: "out", id, x, y });
-    this.board(id, p);
-  }
-  /** Onto the bus. From there you come back as a crow. */
-  private board(id: string, p: Player): void {
-    const m = this.meta.get(id)!, cards = p.cards, kos = p.kos, outAt = m.outAt;
-    this.reset(p, m);
-    m.outAt = Math.min(outAt, this.clock + 1);
-    p.alive = false; p.form = CROW; p.cards = cards; p.kos = kos; p.bag = "";
-    p.x = this.state.bus - 2; p.y = 0; p.z = 3; p.v = this.W.pace; p.barrierCd = 2; p.cd2 = 3; p.dashCd = 6;
-  }
-  /** Somebody gets off the bus and walks on, with one warning left. */
-  comeBack(id: string): void {
-    const p = this.state.players.get(id)!, m = this.meta.get(id)!;
-    this.reset(p, m);
-    p.cards = Math.max(0, this.mode.warnings - 1); p.hearts = 1; p.legs = 75; p.tickets = 0; p.bag = "w";
-    p.x = this.state.bus + 5; p.y = this.W.half - 1; p.safe = this.B.mercy + 2;
-    this.emit({ k: "back", id, x: p.x, y: p.y });
-  }
-
-  private drive(dt: number): void {
-    const s = this.state, B = this.B, up = this.up(), start = parts(s.route).length * this.W.part - this.W.part;
-    if (!up.length) return;
-    // Where the road splits he takes the side of whoever is last, and the other side has a free road.
-    const fork = this.spotOf(s.bus + 2), split = fork.kind === "fork" && fork.u > SPLIT[0] * this.W.part - 6 && fork.u < SPLIT[1] * this.W.part;
-    if (!split) s.side = 0;
-    else if (!s.side) { s.side = sideOf(up.reduce((a, b) => (b[1].x < a[1].x ? b : a))[1].y); this.news(s.side < 0 ? "The bus goes left!" : "The bus goes right!", "The others have the road to themselves", false); this.do("horn", "", s.bus, 0, "", 1); }
-    const mine = up.filter(([, p]) => !this.beyond(p)), those = mine.length ? mine : up;
-    const last = those.reduce((a, b) => (b[1].x < a[1].x ? b : a)), rear = last[1].x, front = Math.max(...up.map(([, p]) => p.x)), far = this.far();
-    if (!this.notes.last && front >= start) { this.notes.last = true; s.hunt = 0; s.prey = ""; this.news(...TITLE.last); this.do("horn", "", s.bus, 0, "", 2); }
-    const pace = this.W.pace * (1 + this.mode.faster * far) * (s.angry > 0 ? 1.08 : 1), space = rear - s.bus;
-    s.angry = Math.max(0, s.angry - dt); this.busStop = Math.max(0, this.busStop - dt);
-    let want = pace;
-    if (this.last) {
-      const f = Math.min(1, Math.max(0, (s.bus - start + B.gap) / this.mode.stretch));
-      want = this.W.pace * (1 + this.mode.faster + (B.last - 1 - this.mode.faster) * f);
-    } else if (this.busStop > 0) want = 0;
-    else if (s.hunt > 0) {
-      // He honks first. Then he is right behind the last one, and stays there for as long as he wants.
-      s.hunt += dt; const prey = s.players.get(s.prey);
-      // He keeps his eyes on one person, until somebody else is clearly behind.
-      if (!prey?.alive || this.beyond(prey) || prey.x > rear + 0.7) s.prey = last[0];
-      const t = s.hunt - B.honk, needs = this.behind(far);
-      if (t > B.chase + (needs ? B.more : 0)) this.caught();
-      else if (t > 0) want = space > B.near && t < B.chase * 0.6 ? pace * 3 : pace * (needs ? B.fast + (B.fastest - B.fast) * Math.min(1, t / B.chase) : this.few ? B.easy * this.W.pace / pace : B.fast);
-    } else {
-      // At a bus stop there is more time to rest.
-      this.calm -= dt * (within(this.spotOf(rear), "stop", this.W) ? 0.45 : 1);
-      want = space < B.calm + 1 ? pace * 0.5 : pace;
-      if (this.calm <= 0) { s.hunt = dt; s.prey = last[0]; this.do("horn", last[0], s.bus, 0, "", 3); }
-    }
-    s.busV += Math.max(-14 * dt, Math.min((s.hunt > B.honk ? 12 : 3) * dt, want - s.busV));
-    const was = s.bus; s.bus += s.busV * dt;
-    const gap = this.last ? B.gap * 0.6 : B.gap;
-    if (rear - s.bus > gap) s.bus += Math.min(rear - s.bus - gap, 6 * dt);
-    // The barriers are down for a bus too. But he rolls on until he touches whoever stands in front of them.
-    for (const t of s.things.values()) if (t.kind === "train" && t.n === 2) { const stop = t.x - BARRIER - (this.few ? 4 : 0.3); if (was <= stop && s.bus > stop) { s.bus = stop; s.busV = 0; } else if (was <= stop && s.bus > t.x - 11) s.bus = Math.min(s.bus, was + 2.4 * dt); }
-    // One at a time, from the back. The last one who walks has won, so the bus never takes everybody.
-    for (const [id, p] of up.sort((a, b) => a[1].x - b[1].x)) {
-      if (p.x > s.bus + 0.5 || p.safe > 0 || !p.alive || this.beyond(p)) continue;
-      if (this.contestants > 1 && this.up().length <= 1) break;
-      this.touch(id, p);
-      if (!this.last) break;
-    }
-  }
-
-  // ---------------------------------------------------------------- buttons
-
-  apply(id: string, cmd: Command, dt: number): void {
     const p = this.state.players.get(id), m = this.meta.get(id);
+    // Whoever comes in halfway drops in from above.
+    if (p?.inGame && this.state.phase === "playing" && this.state.pause <= 0 && m) { p.alive = false; p.up = this.W.hang; }
+  }
+  leaveMatch(id: string): void { this.free(id); super.leaveMatch(id); }
+  removePlayer(id: string): void { this.free(id); super.removePlayer(id); }
+  private free(id: string): void { for (const w of this.state.wheels) if (w.driver === id) w.driver = ""; const p = this.state.players.get(id); if (p) p.seat = p.held = p.up = p.air = 0; }
+
+  /** A button lights up where nobody stands, and never twice in the same place. So it does not help to wait next to one. */
+  private light(): void {
+    const s = this.state, two = s.wheels.length > 1, all = Array.from({ length: buttonsFor(s.wheels.length) }, (_, i) => i), people = this.in.filter(([, p]) => !p.up && !p.seat);
+    const score = (b: number) => { const [x, y] = buttonAt(b, s.long, s.wide, s.wheels.length); return Math.min(6, ...people.map(([, p]) => Math.hypot(p.x - x, p.y - y))) + this.rng() * 1.2 - (b === this.lastButton ? 9 : 0); };
+    const best = all.map((b) => [score(b), b]).sort((a, b) => b[0] - a[0]).map(([, b]) => b);
+    s.lit = best[0]; s.lit2 = -1;
+    if (s.stage || two) s.lit2 = best.find((b) => b !== s.lit && (!two || b % 2 !== s.lit % 2)) ?? -1;
+    s.what = LIT; s.since = s.time;
+    this.emit({ k: "lit" });
+  }
+
+  // ---------------------------------------------------------------- what people do
+
+  ground(id: string): Ground { return groundOf(this.state, this.rules, id); }
+  apply(id: string, cmd: Command, dt: number): void {
+    const s = this.state, p = s.players.get(id), m = this.meta.get(id);
     if (!p || !m || !p.inGame) return;
     if (this.W.mirror && !p.bot) cmd = mirrored(cmd);
-    if (this.state.phase === "lobby" || this.state.phase === "results") cmd = BUSY;
-    if (this.grounds !== this.time || !this.ground) { this.ground = groundOf(this.state, this.W, () => true, "", this.state.timer); this.grounds = this.time; }
-    const o = offer(this.state, id, p, this.W), was = p.groove;
-    this.ground.steps = o.a === "step";
-    this.ground.frozen = this.state.phase !== "playing";
-    step(p, cmd, this.ground, dt);
-    const a = cmd.a && !m.a, b = cmd.b && !m.b, c = cmd.c && !m.c;
-    m.a = cmd.a; m.b = cmd.b; m.c = cmd.c;
-    if (this.state.phase !== "playing") return;
-    if (!p.alive) return moments.passenger(this, id, p, m, a, b, c);
-    if (p.groove > was) moments.together(this, id, p);
-    // Pushing a piano is holding the button, everything else is one press.
-    if (o.a === "push" && cmd.a) { const t = this.state.things.get(o.aTo); if (t) { this.notes.pushing.add(id); m.piano += dt; } }
-    if (a) this.help(id, p, m, o.a, o.aTo);
-    if (b && p.dashCd <= 0) this.shove(id, p, o.b, o.bTo);
-    if (c) {
-      if (o.c === "loose") { this.loose(id); this.do("loose", id, p.x, p.y); }
-      const q = o.c === "arm" ? this.state.players.get(o.cTo) : undefined;
-      if (q) { p.arm = o.cTo; q.arm = id; this.do("arm", id, p.x, p.y, o.cTo); }
-    }
+    if (s.phase === "lobby" || s.phase === "results") cmd = IDLE;
+    const G = this.ground(id), was = { dash: p.dash, held: p.held, grip: p.grip, wall: p.wall, air: p.air };
+    // Everybody has a clock of their own, a moment behind or ahead of the bus.
+    if (G.frozen || Math.abs(p.t - s.time) > 0.15) p.t = s.time;
+    step(p, cmd, G, dt);
+    if (G.frozen) { p.t = s.time; m.a = cmd.a; return; }
+    const fresh = cmd.a && !m.a; m.a = cmd.a;
+    if (p.dash > was.dash) m.hit = false;
+    if (p.up > 0) { if (fresh && p.up < this.W.hang - 0.15 && p.up > 0.25) p.up = 0.25; return; }
+    if (p.seat) return this.drive(id, p, m, cmd, fresh);
+    if (!was.held && p.held) this.emit({ k: "grab", id, x: p.x, y: p.y });
+    if (was.held && !p.held) { m.letGo = s.time; if (p.stun > 0) { m.did.slips++; this.emit({ k: "slip", id, x: p.x, y: p.y }); } }
+    if (p.wall && !was.wall) { const w = s.wheels[halfOf(p.x, s.wheels.length)]; m.did.splats++; const d = this.meta.get(w?.by ?? ""); if (d && w!.by !== id) d.did.swung++; this.emit({ k: "splat", id, by: w?.by ?? "", x: p.x, y: p.y, way: p.wall }); }
+    if (was.air && !p.air) this.land(id, p, 0);
+    // The red button: it is enough to be there with your hand on HOLD.
+    if (cmd.a && !p.held && !p.dash && !p.stun && !p.air && s.what === LIT) { const b = this.buttonNear(p); if (b >= 0) this.press(id, b); }
+    this.reach(id, p, m, dt, Math.hypot(cmd.mx, cmd.my) > 0.2);
   }
-
-  private help(id: string, p: Player, m: WalkMeta, what: string, to: string): void {
-    const q = this.state.players.get(to), t = this.state.things.get(to);
-    if (what === "help" && q) {
-      q.down = 0; q.z = 0; q.tilt = 0; q.safe = Math.max(q.safe, 0.8); q.v = p.v * 0.7; p.v *= 0.35; p.legs = Math.max(0, p.legs - 2);
-      this.do("up", id, q.x, q.y, to);
-      this.thank(id, to);
-      // You help them up, and they hold on to you.
-      if (!p.arm && !p.hold && !q.arm && p.snake <= 0) { p.arm = to; q.arm = id; }
-    } else if (what === "carry" && q) {
-      this.loose(id);
-      p.hold = to; q.by = id; p.load = 1; q.groove = 0; m.help = 0;
-      this.do("lift", id, p.x, p.y, to);
-    } else if (what === "putdown") { this.putDown(id); this.do("loose", id, p.x, p.y); }
-    else if (what === "jump") { const by = p.by; this.putDown(by); p.vz = 3; p.z = 0.6; p.vx = 1.5; this.do("loose", id, p.x, p.y); }
-    else if (what === "lamp" && t && !t.owner) { t.owner = id; p.hold = to; p.load = 0.22; this.do("lamp", id, p.x, p.y); }
-    else if (what === "umbrella" && t && !t.owner) { t.owner = id; p.hold = to; p.load = 0.12; this.do("umbrella", id, p.x, p.y); }
-    else if (what === "bike" && t && t.n === 0) { this.free(id); t.owner = id; t.n = 2; p.by = to; p.tilt = 0; this.notes.ride.set(to, this.W.ride); this.do("bike", id, p.x, p.y); }
-    else if ((what === "shake" || what === "shoo") && t) moments.shoo(this, id, t, what === "shoo");
+  buttonNear(p: { x: number; y: number }): number {
+    const s = this.state; let best = -1, near = this.W.reach + 0.1;
+    for (const b of [s.lit, s.lit2]) if (b >= 0) { const [x, y] = buttonAt(b, s.long, s.wide, s.wheels.length), d = Math.hypot(p.x - x, p.y - y); if (d < near) { near = d; best = b; } }
+    return best;
   }
+  private press(id: string, b: number): void {
+    const s = this.state, p = s.players.get(id)!;
+    p.held = HANDLE + b + 1; p.pull = 0; this.meta.get(id)!.did.stops++;
+    s.what = STOP; s.since = s.time; s.by = id; s.pressed = b; s.hits = 0; s.lit = s.lit2 = -1; s.last = false; this.lastButton = b; this.earned = 0; this.braked = false;
+    // Whoever let go last has something to be angry about.
+    let late = "", ago = 9;
+    for (const [i] of this.loose) { const t = s.time - this.meta.get(i)!.letGo; if (i !== id && t < ago) { ago = t; late = i; } }
+    this.emit({ k: "ding", id, button: b, late: ago < 0.8 ? late : "", ago: Math.max(0.1, ago) });
+  }
+  private earned = 0; private braked = false;
 
-  private shove(id: string, p: Player, what: string, to: string): void {
-    const W = this.W, q = this.state.players.get(to), side = q ? Math.sign(q.y - p.y) || (p.y > 0 ? 1 : -1) : 0;
-    if (!what) return;
-    p.dashCd = W.pushCooldown;
-    if (what === "throw") {
-      const t = this.state.things.get(p.hold);
-      if (q) {
-        const m = this.meta.get(to)!;
-        this.putDown(id);
-        // Over your shoulder, to where the bus comes from.
-        m.pushedBy = id; m.pushedAt = this.time;
-        q.z = 1.2; q.vx = -5 * W.push; q.down = 0;
-        this.fall(to, side || 1, -1);
-        q.vz = 4;
-        this.do("throw", id, p.x, p.y, to);
-      } else if (t) { this.putDown(id); t.x = p.x + 6; this.do("throw", id, p.x, p.y); }
-      return;
+  // ---------------------------------------------------------------- the wheel
+
+  /** Next to a wheel: take it when it is empty, and pull whoever is in it. */
+  private reach(id: string, p: Player, m: RiderMeta, dt: number, wants: boolean): void {
+    const s = this.state, D = this.rules.D, i = s.wheels.findIndex((_, n) => { const [x, y] = seatAt(n, s.long); return Math.hypot(p.x - x, p.y - y) < D.seat; }), w = s.wheels[i];
+    if (!w || !wants || p.stun > 0 || p.held || p.air || p.slide || p.dash > 0) { p.pull = Math.max(0, p.pull - dt * 4); return; }
+    if (!w.driver) { if (!this.closed) this.sit(id, i); return; }
+    if (s.time - w.sat < D.belt) { p.pull = 0; return; }
+    let top = 6; for (const q of s.players.values()) top = Math.max(top, q.kos);
+    p.pull = Math.min(1, p.pull + (dt / D.pull) * (1 + D.behind * (1 - p.kos / top)));
+    if (p.pull >= 1) this.sit(id, i);
+    void m;
+  }
+  /** Nobody takes the wheel while the bus brakes. */
+  private get closed(): boolean { return this.state.what === STOP && this.state.time > this.state.since + this.B.warn; }
+  private sit(id: string, i: number): void {
+    const s = this.state, w = s.wheels[i], p = s.players.get(id)!, was = w.driver, q = s.players.get(was);
+    if (q) {
+      // In an arc over everybody, to the middle of the bus.
+      const T = this.D.toss, back = i ? -1 : 1, far = Math.min(s.long * 0.42, 5.2);
+      q.seat = 0; q.air = T; q.vx = (-back * far) / T; q.vy = ((this.rng() - 0.5) * s.wide * 0.6) / T; q.stun = 0; q.pull = 0;
+      const m = this.meta.get(was)!; m.pushedBy = id; m.pushedAt = s.time;
     }
-    if (what === "trip" && q) {
-      const m = this.meta.get(to)!;
-      this.loose(id);
-      m.pushedBy = id; m.pushedAt = this.time;
-      this.do("trip", id, p.x, p.y, to);
-      this.fall(to, side, -1);
-      p.v *= 1.05;
-      return;
+    w.driver = id; w.sat = s.time; w.charge = this.D.start;
+    p.seat = i + 1; p.pull = p.dash = p.stun = p.wall = p.vx = p.vy = 0;
+    const [x] = seatAt(i, s.long); for (const o of s.players.values()) if (Math.hypot(o.x - x, o.y) < 3) o.pull = 0;
+    const m = this.meta.get(id)!; m.a = true; m.did.stint = 0;
+    this.emit({ k: "seat", id, from: was, wheel: i });
+  }
+  private drive(id: string, p: Player, m: RiderMeta, cmd: Command, fresh: boolean): void {
+    const s = this.state, D = this.rules.D, w = s.wheels[p.seat - 1];
+    if (!w) return;
+    if (Math.abs(cmd.my) > 0.5 && w.charge >= D.least && s.time - w.at > D.warn + D.swingTime && !this.closed) {
+      w.way = cmd.my > 0 ? 1 : -1; w.power = w.charge; w.at = s.time; w.by = id; w.charge = 0;
+      this.emit({ k: "swing", id, way: w.way, power: w.power, wheel: p.seat - 1 });
     }
-    p.vx += 0.6; p.legs = Math.max(0, p.legs - 2);
-    this.do("push", id, p.x, p.y, q ? to : "", side);
-    if (!q) return;
-    const m = this.meta.get(to)!, braced = q.arm ? 0.6 : 1;
-    m.pushedBy = id; m.pushedAt = this.time;
-    if (q.eat > 0) { p.eat = Math.min(W.eating, q.eat + 0.8); q.eat = 0; this.do("grab", id, p.x, p.y, to); }
-    q.vy += side * 4.2 * W.push * braced; q.vx -= 0.7 * W.push; q.v *= 0.75;
-    q.tilt += side * (0.62 + 0.55 * tired(q.legs)) * W.push * braced;
-    if (q.hold) q.tilt += side * 0.35;
+    if (fresh && s.time > m.honk) { m.honk = s.time + 0.6; this.emit({ k: "honk", id }); }
+  }
+  private points(id: string, n: number, why: "wheel" | "stay" | "shove" | "swing", to = "", at?: { x: number; y: number }): void {
+    const p = this.state.players.get(id); if (!p || !n) return;
+    p.kos += n; const o = at ?? p; this.emit({ k: "points", id, n, to, why, x: o.x, y: o.y });
   }
 
   // ---------------------------------------------------------------- every tick
 
   tick(dt: number): void {
-    this.time += dt;
     const s = this.state;
+    if (s.phase === "playing" || s.phase === "countdown") this.runBots(dt);
     if (s.phase === "playing") {
-      this.clock += dt;
-      this.walkers(dt);
-      moments.run(this, dt);
-      this.runBots(dt);
-      this.drive(dt);
-      const door = this.finish;
-      if (!this.winner) for (const [id, p] of this.up().sort((a, b) => b[1].x - a[1].x)) if (p.x >= door) { this.winner = id; break; }
-    } else if (s.phase === "countdown") this.runBots(dt);
-    const before = s.phase;
-    if (before === "playing") this.rank();
+      if (s.pause > 0) this.rest(dt); else this.go(dt);
+      this.rank();
+    }
     this.stepPhase(dt);
   }
+  /** Between two rides. */
+  private rest(dt: number): void {
+    const s = this.state, was = s.pause;
+    s.pause = Math.max(0, s.pause - dt);
+    // Halfway the next bus is there, and everybody stands in it for 3, 2, 1.
+    if (was > 3.4 && s.pause <= 3.4) { s.ride++; s.twist = s.next; s.next = this.draw1(); this.build(); for (const [id, p] of this.in) this.stand(id, p); }
+    if (!s.pause) this.emit({ k: "ride", n: s.ride, twist: s.twist });
+  }
+  private go(dt: number): void {
+    const s = this.state, B = this.B;
+    s.time += dt;
+    const u = this.far, stage = s.twist === "open" || u >= B.open ? 1 : 0;
+    if (stage !== s.stage && s.what === REST) { s.stage = stage; this.emit({ k: "stage", n: stage }); }
+    this.bus(dt);
+    this.bodies(dt);
+    this.crown();
+  }
+  private bus(dt: number): void {
+    const s = this.state, B = this.B, D = this.rules.D, long = brakeTime(s.long, B), end = this.length - B.warn - long - 0.3;
+    for (const [i, w] of [...s.wheels].entries()) {
+      const p = s.players.get(w.driver); if (!p) { w.driver = ""; continue; }
+      // It loads while the wheel is straight.
+      if (s.time - w.at > D.warn + D.swingTime) w.charge = Math.min(1, w.charge + dt / D.load);
+      const m = this.meta.get(w.driver)!, pay = D.pay * (this.in.length <= FEW ? D.few : 1), was = Math.floor(m.did.drove / pay); m.did.drove += dt; m.did.stint += dt; m.did.best = Math.max(m.did.best, m.did.stint);
+      if (Math.floor(m.did.drove / pay) > was) this.points(w.driver, 1, "wheel");
+      void i;
+    }
+    const t = s.time - s.since;
+    if (s.what !== STOP && s.time >= end) { s.what = STOP; s.since = s.time; s.last = true; s.by = ""; s.pressed = -1; s.hits = 0; s.lit = s.lit2 = -1; this.braked = false; this.earned = 0; this.emit({ k: "ding", id: "", button: -1, late: "", ago: 0 }); }
+    else if (s.what === REST && t >= B.rest + (B.end - B.rest) * this.far && s.time < end - 1.2) this.light();
+    else if (s.what === STOP) {
+      if (t >= B.warn && !this.braked) {
+        this.braked = true; this.emit({ k: "brake", last: s.last });
+        // Whoever drives has nothing to hold on to.
+        for (const w of s.wheels) { const p = s.players.get(w.driver); if (p) { p.seat = 0; this.meta.get(w.driver)!.pushedBy = ""; this.driven.add(w.driver); } w.driver = ""; }
+      }
+      if (t >= B.warn + long) {
+        for (const [id, p] of this.in) { if (p.held && p.held <= HANDLE) { this.meta.get(id)!.did.holds++; this.points(id, B.stay, "stay"); } if (p.held > HANDLE) p.held = 0; p.slide = false; }
+        this.driven.clear();
+        this.emit({ k: "stop", id: s.by, n: s.hits, points: this.earned });
+        s.what = REST; s.since = s.time;
+        if (s.last) this.arrive();
+      }
+    }
+  }
+  private driven = new Set<string>();
+  /** The end of a ride. */
+  private arrive(): void {
+    const s = this.state;
+    s.last = false; s.lit = s.lit2 = -1;
+    this.emit({ k: "over", n: s.ride });
+    if (s.ride + 1 < this.rides) { s.pause = Math.max(3.6, this.mode.pause); return; }
+    const top = this.sorted();
+    for (const [id, title] of titles(top.map(([id]) => ({ id, did: this.meta.get(id)!.did })))) s.players.get(id)!.title = title;
+    if (!top.length || (top[1] && !this.better(top[0], top[1]))) this.draw = true; else this.winner = top[0][0];
+  }
 
-  /** Company, arms, carrying, falling and what is in your pockets. */
-  private walkers(dt: number): void {
-    const up = this.up(), W = this.W, mean = up.reduce((n, [, p]) => n + p.x, 0) / Math.max(1, up.length);
-    for (const [id, p] of up) {
+  private bodies(dt: number): void {
+    const s = this.state, { W, B } = this.rules, all = this.in, hx = s.long / 2, hy = s.wide / 2, brake = s.what === STOP && this.braked;
+    for (const [id, p] of all) {
       const m = this.meta.get(id)!;
-      p.dashCd = Math.max(0, p.dashCd - dt); p.snake = Math.max(0, p.snake - dt); p.safe = Math.max(0, p.safe - dt);
-      let near = 0;
-      for (const [i, q] of up) if (i !== id && Math.abs(q.x - p.x) < 3.4 && Math.abs(q.y - p.y) < 3.2 && !apart(this.state.route, W, p, q)) near++;
-      p.near = near; p.lead = up.length > 1 ? Math.max(0, p.x - mean) : 0; p.kos = Math.max(0, Math.floor(p.x));
-      if (p.arm) {
-        const q = this.state.players.get(p.arm);
-        if (!q?.alive || q.arm !== id) p.arm = "";
-        else if (id < p.arm) this.linked(id, p, m, p.arm, q, dt);
+      if (p.up > 0) {
+        // Nobody lands while the bus brakes.
+        const next = p.up - dt; p.up = brake && next <= 0.25 && p.up > 0.25 ? p.up : Math.max(0, next);
+        if (p.up <= 0) { p.alive = true; p.vx = p.vy = p.stun = 0; p.grip = 1; m.did.drops++; this.land(id, p, W.tough); }
+        continue;
       }
-      if (p.hold) {
-        const q = this.state.players.get(p.hold), t = this.state.things.get(p.hold);
-        if (q) {
-          q.x = p.x - 0.15; q.y = p.y; q.z = p.z + 0.95; q.aim = p.aim;
-          m.help += dt;
-          if (m.help > 7) { m.help = 0; this.thank(id, p.hold, 5); }
-        } else if (t) { t.x = p.x + (t.kind === "umbrella" ? 0.15 : 0.4); t.y = p.y + 0.35; t.z = 1.1; } else { p.hold = ""; p.load = 0; }
+      if (p.seat || p.air > 0) continue;
+      // A shove: the first one in front of you.
+      if (p.dash > 0 && !m.hit) for (const [i, q] of all) {
+        const dx = q.x - p.x, dy = q.y - p.y;
+        if (i === id || q.up > 0 || q.seat || q.air > 0 || q.tough > 0 || Math.hypot(dx, dy) > W.body * 2 + 0.14 || Math.cos(p.aim) * dx + Math.sin(p.aim) * dy < -0.1) continue;
+        m.hit = true; p.dash = 0; p.vx *= 0.15; p.vy *= 0.15; m.did.shoves++;
+        this.emit({ k: "shove", id, to: i, x: q.x, y: q.y, a: p.aim, off: q.held > 0, how: "shove" });
+        this.knock(i, id, Math.cos(p.aim) * W.push, Math.sin(p.aim) * W.push);
+        break;
       }
-      // It takes a while to eat, and until then it is anybody's.
-      if (p.eat > 0) { p.eat = Math.max(0, p.eat - dt); p.legs = Math.min(100, p.legs + W.kebab / W.eating * dt); }
-      if (Math.abs(p.tilt) > 1 && p.down <= 0) this.fall(id, Math.sign(p.tilt));
-      // You drink by yourself when your legs ask for it. Arm in arm you share.
-      if (p.bag && p.legs < 45 && p.down <= 0 && !p.by) {
-        const what = p.bag[0], much = what === "w" ? W.water : W.food, q = this.state.players.get(p.arm);
-        p.bag = p.bag.slice(1);
-        if (q?.alive) { p.legs = Math.min(100, p.legs + much * 0.65); q.legs = Math.min(100, q.legs + much * 0.65); this.do("share", id, p.x, p.y, p.arm); this.thank(id, p.arm, 12); }
-        else { p.legs = Math.min(100, p.legs + much); this.do("drink", id, p.x, p.y, "", what === "w" ? 0 : 1); }
-      }
+      if (p.dash <= 0 && !m.hit && p.dashCd > 0) { m.hit = true; if (!p.held && !p.slide) { p.stun = Math.max(p.stun, W.dashMiss); m.did.whiffs++; this.emit({ k: "whiff", id, x: p.x, y: p.y }); } }
+      if (Math.abs(p.x) > hx + 0.35 || Math.abs(p.y) > hy + 0.35) this.fly(id, p, m);
     }
-    for (const p of this.state.players.values()) if (p.inGame && !p.alive) { p.dashCd = Math.max(0, p.dashCd - dt); p.barrierCd = Math.max(0, p.barrierCd - dt); p.cd2 = Math.max(0, p.cd2 - dt); }
-    this.bump(up);
-  }
-  /** Two people arm in arm: they walk equally fast, and the strong one pulls the tired one along. */
-  private linked(a: string, p: Player, m: WalkMeta, b: string, q: Player, dt: number): void {
-    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 1;
-    if (d > 3.2 || p.snake > 0 || q.snake > 0 || apart(this.state.route, this.W, p, q)) { this.loose(a); this.do("loose", a, p.x, p.y); return; }
-    const pull = Math.max(-1.4, Math.min(1.4, (d - 0.74) * 5)) * dt, w = 0.5;
-    p.x += dx / d * pull * w; p.y += dy / d * pull * w; q.x -= dx / d * pull * (1 - w); q.y -= dy / d * pull * (1 - w);
-    // Side by side, not behind each other.
-    const row = Math.max(-1, Math.min(1, dx)) * dt * 0.9;
-    p.x += row; q.x -= row;
-    const mid = (p.tilt + q.tilt) / 2, k = 1 - Math.exp(-2 * dt);
-    p.tilt += (mid - p.tilt) * k; q.tilt += (mid - q.tilt) * k;
-    const more = p.legs - q.legs, strong = more > 0 ? a : b, weak = more > 0 ? b : a;
-    if (Math.abs(more) > 6) {
-      const give = Math.min(2.6, Math.abs(more) * 0.05) * dt;
-      // What it takes from one is less than what it gives the other, so two get further than one and one.
-      if (more > 0) { p.legs -= give * 0.6; q.legs = Math.min(100, q.legs + give); } else { q.legs -= give * 0.6; p.legs = Math.min(100, p.legs + give); }
-    }
-    if (Math.abs(more) > 12) { const h = this.meta.get(strong)!; h.help += dt; if (h.help > 9) { h.help = 0; this.thank(strong, weak, 20); } }
-  }
-  private bump(up: [string, Player][]): void {
-    const r = this.W.room / 2;
-    for (let i = 0; i < up.length; i++) for (let k = i + 1; k < up.length; k++) {
-      const p = up[i][1], q = up[k][1];
-      if (p.by || q.by || p.z > 1 || q.z > 1) continue;
-      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), gap = r * 2 - d;
+    void B;
+    // Nobody stands inside somebody else.
+    for (let i = 0; i < all.length; i++) for (let k = i + 1; k < all.length; k++) {
+      const p = all[i][1], q = all[k][1];
+      if (p.up || q.up || p.air || q.air || p.slide || q.slide) continue;
+      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy), gap = W.body * 2 - d;
       if (gap <= 0) continue;
-      const linked = p.arm === up[k][0], nx = d > 1e-4 ? dx / d : 0, ny = d > 1e-4 ? dy / d : 1, g = Math.max(0, gap - (linked ? 0.12 : 0)) * 0.25;
-      p.x -= nx * g; p.y -= ny * g; q.x += nx * g; q.y += ny * g;
-      // Whoever walks into somebody on the ground trips over them.
-      const [over, who] = p.down > 0 ? [q, up[k][0]] : [p, up[i][0]];
-      if ((p.down > 0) !== (q.down > 0) && over.v > this.W.pace * 0.75 && over.down <= 0 && over.safe <= 0) { over.tilt += (ny || 1) * 0.16; if (Math.abs(over.tilt) > 0.9) this.do("bump", who, over.x, over.y); }
+      const nx = d > 1e-4 ? dx / d : 0, ny = d > 1e-4 ? dy / d : 1, fixed = (o: Player) => o.held > 0 || o.seat > 0, a = fixed(p) ? 0 : fixed(q) ? 1 : 0.5, b = fixed(q) ? 0 : fixed(p) ? 1 : 0.5, g = gap * 0.35;
+      p.x -= nx * g * a; p.y -= ny * g * a; q.x += nx * g * b; q.y += ny * g * b;
+    }
+  }
+  /** Somebody made you lose your grip, or pushed you. */
+  private knock(id: string, by: string, vx: number, vy: number): void {
+    const p = this.state.players.get(id)!, m = this.meta.get(id)!, W = this.W;
+    if (p.held) m.letGo = this.state.time;
+    p.held = p.dash = p.pull = 0; p.vx = vx; p.vy = vy; p.stun = Math.max(p.stun, W.stun); p.tough = W.tough;
+    m.pushedBy = by; m.pushedAt = this.state.time;
+  }
+  /** Out of the bus. */
+  private fly(id: string, p: Player, m: RiderMeta): void {
+    const s = this.state, B = this.B, brake = p.slide, pusher = m.pushedBy !== id && s.time - m.pushedAt < B.memory && s.players.has(m.pushedBy) ? m.pushedBy : "", drove = this.driven.has(id);
+    const w = s.wheels[halfOf(p.x, s.wheels.length)], swing = !brake && w && s.time - w.at < 1 && w.by !== id ? w.by : "";
+    p.falls++; m.did.falls++; p.alive = false; p.held = p.pull = p.stun = p.dash = p.wall = 0; p.slide = false; p.up = this.W.fly + this.W.hang; p.grip = 1; p.vx = p.vy = 0;
+    p.way = brake ? 0 : p.y < 0 ? 1 : 2;
+    let by = "", points = 0;
+    if (brake) { s.hits++; by = s.by !== id && s.players.has(s.by) ? s.by : ""; points = by ? Math.min(drove ? B.driver : B.each, Math.max(0, B.most - this.earned)) : 0; this.earned += points; const o = s.players.get(by); if (o) { o.kos += points; this.meta.get(by)!.did.thrown++; } }
+    this.emit({ k: "out", id, by: by || swing, n: brake ? s.hits : 0, points, took: pusher, way: p.way, x: p.x, y: p.y, drove });
+    if (pusher && pusher !== by) this.points(pusher, B.shove, "shove", id, p);
+    else if (swing) { this.points(swing, B.each, "swing", id, p); this.meta.get(swing)!.did.swung++; }
+    m.pushedBy = "";
+    // Back above the middle of the bus.
+    p.x = s.wheels.length > 1 ? 0 : -s.long * 0.12; p.y = Math.max(-s.wide / 2 + 0.6, Math.min(s.wide / 2 - 0.6, p.y));
+  }
+  /** Whoever comes down on somebody knocks them over. */
+  private land(id: string, p: Player, tough: number): void {
+    const W = this.W; p.tough = Math.max(p.tough, tough);
+    this.emit({ k: "land", id, x: p.x, y: p.y });
+    for (const [i, q] of this.in) {
+      if (i === id || q.up || q.seat || q.air || q.tough > 0) continue;
+      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy); if (d > W.drop) continue;
+      const a = d > 0.05 ? Math.atan2(dy, dx) : this.rng() * 6.28;
+      this.emit({ k: "shove", id, to: i, x: q.x, y: q.y, a, off: q.held > 0, how: "drop" });
+      this.knock(i, id, Math.cos(a) * W.push * 0.7, Math.sin(a) * W.push * 0.7);
     }
   }
   private runBots(dt: number): void {
     const B = this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0];
-    for (const [id, p] of [...this.state.players]) {
+    for (const [id, p] of this.in) {
       const b = this.meta.get(id)?.brain;
-      if (!b || !p.inGame) continue;
+      if (!b) continue;
       if ((b.wait -= dt) <= 0) { b.wait = B.reaction * (0.7 + this.rng() * 0.6); if (this.state.phase === "playing") think(this, id, p, b, B.skill); }
-      this.apply(id, { mx: b.mx, my: b.my, a: b.a, b: b.b, c: b.c }, dt);
-      b.a = b.hold && b.a; b.b = b.c = false;
+      this.apply(id, { mx: b.mx, my: b.my, a: b.a, b: b.b }, dt);
+      b.b = false;
     }
   }
 
-  // ---------------------------------------------------------------- the end
+  // ---------------------------------------------------------------- who is ahead
 
-  protected forced(): string | undefined {
-    if (this.winner) return this.winner;
-    const limit = this.mode.timeLimit;
-    if (limit > 0 && this.state.timer >= limit) {
-      const up = this.up().sort((a, b) => b[1].x - a[1].x);
-      if (up.length && (up.length === 1 || up[0][1].x - up[1][1].x > 0.3)) return up[0][0];
-    }
-    return undefined;
+  private better([a, p]: [string, Player], [b, q]: [string, Player]): boolean { const d = (this.meta.get(a)?.did.drove ?? 0) - (this.meta.get(b)?.did.drove ?? 0); return p.kos !== q.kos ? p.kos > q.kos : Math.abs(d) > 1e-6 && d > 0; }
+  /** By points, and then by the time at the wheel. */
+  private sorted(): [string, Player][] { return this.in.sort((a, b) => (this.better(a, b) ? -1 : this.better(b, a) ? 1 : 0)); }
+  private rank(): void { const all = this.in; for (const x of all) x[1].place = 1 + all.filter((y) => this.better(y, x)).length; }
+  private crown(): void {
+    const s = this.state, top = this.sorted(), id = top[0] && top[0][1].kos >= 3 && (!top[1] || top[0][1].kos > top[1][1].kos) ? top[0][0] : top[0]?.[1].kos >= 3 && s.players.get(s.hat)?.kos === top[0][1].kos ? s.hat : "";
+    if (id !== s.hat) { s.hat = id; if (id) this.emit({ k: "hat", id }); }
   }
-  /** Who is where right now: first whoever walks, by how far, and then who got on the bus last. */
-  private rank(): void {
-    const all = [...this.state.players].filter(([, p]) => p.inGame), score = ([id, p]: [string, Player]) => (p.alive ? 1e6 + p.x : (this.meta.get(id)?.outAt ?? -1));
-    const scores = all.map(score);
-    all.forEach(([id, p], i) => { p.place = id === this.winner ? 1 : 1 + scores.filter((v, k) => v > scores[i] || (all[k][0] === this.winner)).length; });
-  }
-  protected result(): MatchResult {
-    const r = super.result();
-    // More than one round counts the rounds.
-    if (this.mode.winsNeeded > 1 && !this.single) return r;
-    for (const p of r.players) p.place = this.state.players.get(p.id)?.place || p.place;
-    r.players.sort((a, b) => a.place - b.place);
-    return r;
-  }
-  /** The two moments to choose from in this part, if it is a fork. */
-  offered(part: number): [Kind, Kind] { return choices(this.content.levels[this.state.level] ?? Object.values(this.content.levels)[0], this.state.seed, part); }
+  /** Nobody wins before the last stop. */
+  protected forced(): string | undefined { return this.mode.timeLimit > 0 && !this.draw ? this.winner : undefined; }
+}
+
+/** Seconds that one ride of this mode takes. */
+export const rideLength = (mode: { timeLimit: number; rides: number; pause: number }): number => { const n = Math.max(1, Math.floor(mode.rides)); return Math.max(15, ((mode.timeLimit || 70) - (n - 1) * mode.pause) / n); };
+/** The settings, with what is different in this ride. */
+export function rulesOf(content: Content, twist: string): Rules {
+  const W = content.world.main, D = content.wheel.main, B = content.bell.main;
+  return { W: twist === "ice" ? { ...W, accel: Math.min(W.accel, W.ice), brake: Math.min(W.brake, W.ice * 0.45) } : W, D, B };
 }

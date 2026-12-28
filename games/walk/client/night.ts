@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { Lamps } from "../../../core/client/light.ts";
 import { noiseUniform } from "../../../core/client/shade.ts";
-import { parts, rails, spot } from "../road.ts";
-import type { World } from "../spec.ts";
+import { parts, rails, spot } from "./road.ts";
+import type { World } from "./road.ts";
 import { POOLS, pools } from "./ground.ts";
 import { luck, type Path } from "./path.ts";
 import { G, mat, put, still } from "./shapes.ts";
@@ -33,8 +33,8 @@ export class Street {
   private place(P: Path, W: World, k: number): { x: number; side: number } | null {
     const x = 14 + k * STEP, s = spot(P.route, W, x);
     if (x < 0 || s.kind === "tunnel" || P.river(x) > 0.01 || (s.kind === "crossing" && Math.abs(x - rails(s.part, W)) < 5)) return null;
-    const right = k % 2 === 0 && s.kind !== "station" && s.kind !== "stop" && s.kind !== "gap" && s.kind !== "kebab";
-    return { x, side: right ? 1 : -1 };
+    // Only on the far side: the camera hangs above the other one.
+    return { x, side: -1 };
   }
   /** `glow` lamps are for whatever else shines: call `extra` after this, every frame. */
   update(P: Path, W: World, at: number, late: number, phase: string, dt: number, sound: (near: number) => void): void {

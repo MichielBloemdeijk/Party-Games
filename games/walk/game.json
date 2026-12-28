@@ -1,8 +1,33 @@
 {
-  "name": "Should've Taken the Bus",
-  "about": "Walk home together at dusk, with the night bus right behind you. Whoever is too slow three times has to get on.",
+  "name": "Who Pressed STOP?!",
+  "about": "Fight for the wheel of the last night bus and swing everybody through it. And hold on, because somebody always presses STOP.",
   "hidden": true,
   "rounds": {
-    "dash": { "name": "Should've Taken the Bus", "about": "Walk home, and stay ahead of the night bus", "laws": ["rink", "tiny", "huge", "coffee", "rubber", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "cold", "snitch", "pass"], "big": 240, "levels": ["heath", "forest", "coast"], "icon": "<path fill-rule=\"evenodd\" d=\"M3 4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14H3zM5 5v6h6V5zM13 5v6h6V5zM5 14v2h3v-2zM16 14v2h3v-2z\"/><path d=\"M5 19h4v3H5zM15 19h4v3h-4zM0 7h2v5H0zM22 7h2v5h-2z\" opacity=\"0.65\"/>" }
+    "ride": {
+      "name": "Who Pressed STOP?!",
+      "about": "Grab the wheel, and hold on when somebody presses STOP",
+      "laws": ["rink",
+        "tiny",
+        "huge",
+        "coffee",
+        "rubber",
+        "wrong",
+        "dark",
+        "bob",
+        "loud",
+        "cuffs",
+        "silent",
+        "swap",
+        "cold",
+        "snitch",
+        "pass"
+      ],
+      "levels": [
+        "heath",
+        "forest",
+        "coast"
+      ],
+      "icon": "<path d=\"M12 1a11 11 0 1 0 0 22 11 11 0 0 0 0-22zm0 3a8 8 0 1 1 0 16 8 8 0 0 1 0-16z\"/><circle cx=\"12\" cy=\"12\" r=\"5.5\"/>"
+    }
   }
 }
