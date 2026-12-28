@@ -107,6 +107,7 @@ export class Hud {
       winner: state.phase === "results" && (teams || state.winner === "Draw") ? state.winner.split(" wins")[0] : undefined, ...series(state, mode, TEAM_NAMES),
       badge: (id) => { const p = state.players.get(id); return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
+    view.free = taught && !picking ? this.kit.free : null;
     this.kos.update(state, content, dt); this.score.update(this.people, me, live && !teams && mode.winBy !== "none", dt); this.music.update(live && left !== null && mode.finale > 0 && left <= mode.finale ? left : null);
     this.arrows.update(this.people, me, live, touch ? 4 : 6, (id) => { const p = state.players.get(id), a = view.spot(id); if (!p?.alive || p.fall > 0 || !a || view.hidden.has(id)) return null; const at = view.toScreen(a.x, 0.9, a.y), o = view.spot(me); return { x: at.x, y: at.y, far: o ? Math.hypot(a.x - o.x, a.y - o.y) : 0 }; }, dt);
     this.versus(state, teams && live ? mode.teams : 0, byKos);
