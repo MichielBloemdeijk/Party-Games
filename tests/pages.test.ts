@@ -91,7 +91,8 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
     await page.keyboard.press("Escape");
     expect(await page.locator("#list").isVisible()).toBe(false);
     expect(errors).toEqual([]);
-  } finally { await device.close(); }
+    // The menu asks for /games all the time, also at the moment that the page closes.
+  } finally { await page.unrouteAll({ behavior: "ignoreErrors" }); await device.close(); }
 }, 90_000);
 
 there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
