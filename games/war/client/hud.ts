@@ -1,6 +1,7 @@
 import { el, setText } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { place } from "../../../core/client/story.ts";
+import { PATIENT } from "../../../core/shared/long.ts";
 import { WHY } from "../../../core/shared/ship.ts";
 import { withOrders } from "./destinations.ts";
 import type { Campaign, Side } from "../campaign.ts";
@@ -258,7 +259,7 @@ export class WarHud {
           ...tour]);
       }
       if (stage === "twist") return [el("div", { className: "omen" }, art("council"), el("h2", {}, "A new rule")), ...war.offer.map((t) => el("div", { className: "law full" }, el("b", {}, TWIST[t]), ` ${TWISTS[t]}`))];
-      if (stage === "wait") { const miss = Object.keys(seen.people).filter((id) => !seen.people[id].bot && !seen.here.includes(id)); return recap([el("p", {}, `Still needed: ${seen.need - seen.are} of ${list(miss.map(of))}.`), el("p", { className: "note" }, `Whoever is missing opens this page, or taps the yellow strip in another game. ${seen.waited < 20 && !war.small ? `After ${20 - seen.waited} more minutes half of the people is enough. ` : ""}Everything is saved, so you can also close this and go on tomorrow.`), ...tour]); }
+      if (stage === "wait") { const miss = Object.keys(seen.people).filter((id) => !seen.people[id].bot && !seen.here.includes(id)), crowd = Object.values(seen.people).filter((p) => !p.bot).length; return recap([el("p", {}, `Still needed: ${seen.need - seen.are} of ${list(miss.map(of))}.`), el("p", { className: "note" }, `Whoever is missing opens this page, or taps the yellow strip in another game. ${seen.waited < PATIENT && !war.small ? `After ${PATIENT - seen.waited} more ${PATIENT - seen.waited === 1 ? "minute" : "minutes"} ${crowd === 2 ? "you can go on alone" : "half of the people is enough"}. ` : ""}Everything is saved, so you can also close this and go on tomorrow.`), ...tour]); }
       if (stage === "over") { const { emperor: e, standing: w } = war, won = (k: number, text: string) => el("div", { className: "won" }, dot(n.colors[k]), el("b", {}, name(k)), el("span", {}, text)); return [...(n.battle ? [won(w, "won the battle")] : e === w ? [won(e, "won everything")] : [won(e, `${many(e) ? "rule" : "rules"} the galaxy, with the most stars`), won(w, "won the last battle")]), b("Show winners", () => this.does.winners(), "wide main")]; }
       if (front) {
         if (front.pause > 0) return front.act === 1 ? [el("h2", { className: "objective" }, icon("crown"), "Hold planets for crowns"), el("p", {}, "Your ship and planets build fleets. Tap one to see flight times, then tap a target to launch."), el("p", { className: "note" }, "Each planet earns a crown every 10 seconds. Later acts pay more. Most crowns wins."), ...(side >= 0 && !n.watch ? [go] : [])]
