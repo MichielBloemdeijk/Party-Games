@@ -1,4 +1,3 @@
-import { joinNow } from "./games.ts";
 import { el } from "./dom.ts";
 import { save, saved } from "./session.ts";
 
@@ -6,22 +5,19 @@ import { save, saved } from "./session.ts";
 export type HelpPart = [title: string, items: readonly string[]];
 
 /**
- * A window that explains the game. H and the buttons open and close it, and it opens by itself the first time
- * somebody visits the game. The game brings the text, and can change it at any time.
+ * A window that explains the game. H and the buttons open and close it. It never opens by itself.
+ * The game brings the text, and can change it at any time.
  */
 export class Help {
   private box = el("div", { id: "help", hidden: true });
   private key = "";
-  private page = 0;
+  private page = 0; private seen: () => void;
   private pages: HTMLElement[] = [];
 
   constructor(game: string) {
     document.body.append(this.box);
-    // Not in a round of the war or on a visit: there is a clock, and it would cover the game.
-    if (!document.body.classList.contains("round") && !saved(`${game}-help`)) {
-      save(`${game}-help`, "seen");
-      if (!joinNow) this.toggle(true);
-    }
+    // It never opens by itself: the lobby is full of friends. The question mark there waves at whoever is new.
+    this.seen = () => { if (!saved(`${game}-help`)) save(`${game}-help`, "seen"); };
     // Before the keys of the game itself, so that Escape only closes this window.
     addEventListener("keydown", (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
@@ -30,7 +26,7 @@ export class Help {
       else if (e.code === "Escape" && !this.box.hidden) { this.toggle(false); e.stopImmediatePropagation(); }
     }, true);
   }
-  toggle(on = this.box.hidden): void { if (on && this.box.hidden) this.turn(0); this.box.hidden = !on; }
+  toggle(on = this.box.hidden): void { if (on && this.box.hidden) { this.turn(0); this.seen(); } this.box.hidden = !on; }
   /** Goes to one of the cards. */
   private turn(n: number): void {
     this.page = Math.max(0, Math.min(this.pages.length - 1, n)); this.pages.forEach((p, i) => { p.hidden = i !== this.page; });

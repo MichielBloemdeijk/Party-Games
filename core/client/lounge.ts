@@ -1,18 +1,21 @@
 import * as THREE from "three";
 import type { SkinDef } from "../shared/common.ts";
-import { Actor, EMOTES, type Emote } from "./actor.ts";
+import { Actor, EMOTES, STYLES, type Emote } from "./actor.ts";
 import { software } from "./device.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { loadModels } from "./models.ts";
 import { PartyPlanet, type Place } from "./party-planet.ts";
-import { SHOTS, furnish, parts } from "./places.ts";
+import { RISER, SHOTS, furnish, parts } from "./places.ts";
+import { Puffs, note } from "./puffs.ts";
 import type { Lounge as Said } from "./session.ts";
 import { handheld } from "./title-scene.ts";
 
 /** Somebody in the lobby, as the menu knows them. */
-export interface Someone { id: string; color: string; skin: SkinDef; team: number; bot: boolean; me: boolean; ready: boolean }
-interface Body extends Someone { a: Actor; key: string; /** Somebody said where they are. */ told: boolean; mood: number; gone: number; bumped: number }
-const PLACES: Place[] = ["lobby", "mirror"], FLOOR = 0.27, EDGE = 4.35;
+export interface Someone { id: string; name: string; host: boolean; color: string; skin: SkinDef; team: number; bot: boolean; me: boolean; ready: boolean }
+interface Body extends Someone { a: Actor; key: string; /** Somebody said where they are. */ told: boolean; mood: number; gone: number; bumped: number; plate: Plate; /** Its name is over the head until then. */ loud: number; high: number }
+const PLACES: Place[] = ["lobby", "mirror"], FLOOR = 0.27, EDGE = 4.1;
+/** How high the floor is: there is a step at the back. */
+const level = (x: number, z: number): number => (z < 0 && Math.hypot(x, z) > RISER.from ? FLOOR + RISER.high : FLOOR);
 
 /**
  * Everybody who waits for the match, on the dance floor of the planet. People drop in, dance, and walk to where they tap.
@@ -27,11 +30,12 @@ export class Lounge {
   private last = 0; private loaded = false; private dressing = false;
   private double: { hero: Actor; twin: Actor } | null = null; private worn = ""; private spin = 0;
   private ray = new THREE.Raycaster(); private keys = new Set<string>(); private sent = 0; private v = new THREE.Vector3();
+  private notes = new Puffs(note()); private spots: { beam: THREE.Mesh; b: Body; age: number }[] = []; private allReady = false;
   private teams = 0; private free: (() => void) | null = null;
 
   constructor() {
     this.canvas.className = "lounge";
-    this.world = new PartyPlanet(this.canvas, PLACES, "lobby"); furnish(this.world, PLACES); this.aim(); this.world.cut();
+    this.world = new PartyPlanet(this.canvas, PLACES, "lobby"); furnish(this.world, PLACES); this.world.scene.add(this.notes.obj); this.aim(); this.world.cut();
     void loadModels().then(() => { this.loaded = true; });
     addEventListener("resize", () => { this.aim(); this.world.cut(); });
     let from: number | null = null;
@@ -52,11 +56,19 @@ export class Lounge {
   show(on: boolean): void {
     if (on === this.shown) return;
     this.shown = on; this.canvas.classList.toggle("bye", !on); this.canvas.style.pointerEvents = on ? "" : "none"; this.keys.clear();
-    if (on) this.free = rest(document.getElementById("game") as HTMLCanvasElement | null); else { this.free?.(); this.free = null; this.until = performance.now() + 700; for (const b of this.all.values()) b.a.do("jump"); }
+    if (on) this.free = rest(document.getElementById("game") as HTMLCanvasElement | null); else { this.free?.(); this.free = null; this.until = performance.now() + 1150; if (!this.dressing) this.launch(); }
   }
-  private aim(): void { const s = SHOTS[this.dressing ? "mirror" : "lobby"]; this.world.shot = innerHeight > innerWidth ? s.tall : s.wide;
-    // On an upright phone the names of a full lobby stand above the heads.
-    if (innerHeight > innerWidth && !this.dressing && this.all.size > 5) this.world.shot = { ...s.tall, to: [s.tall.to[0], s.tall.to[1] + (this.all.size > 8 ? 1.1 : 0.6), s.tall.to[2]] };
+  /** The match begins: everybody goes down, and shoots off like a rocket. */
+  private launch(): void {
+    parts.blast?.(); this.world.effects.shake(0.25);
+    for (const b of this.all.values()) { b.a.goal = null; b.a.do("launch"); b.plate.obj.visible = false; setTimeout(() => { const at = b.a.obj.position; this.world.puffs.add(at.x, at.y, at.z, 6, 1.3, "#ffd9a0"); this.world.effects.ring(at.x, at.z, 1.3, b.color, 0.45, at.y + 0.05); }, 300); }
+    const s = this.world.shot; this.world.ease = 1.6; setTimeout(() => { this.world.shot = { ...s, to: [s.to[0], s.to[1] + 4.5, s.to[2]] }; }, 320); setTimeout(() => { this.world.ease = 2.2; this.aim(); this.world.cut(); }, 1300);
+  }
+  private aim(): void {
+    const s = SHOTS[this.dressing ? "mirror" : "lobby"], n = this.all.size, tall = innerHeight > innerWidth; this.world.shot = tall ? s.tall : s.wide; if (this.dressing) return;
+    // A few people are seen from close by, and a crowd from higher up.
+    if (!tall && n <= 5) this.world.shot = { from: [0, 3.9, 11.6], to: [0.25, 1.15, -0.4], fov: 34 };
+    if (tall && n > 6) this.world.shot = { ...s.tall, to: [0, 1.0, -0.4] };
   }
 
   // ---------------------------------------------------------------- who is there
@@ -69,28 +81,37 @@ export class Lounge {
       seen.add(p.id);
       let b = this.all.get(p.id);
       if (!b) {
-        const a = new Actor(p.color, p.skin); b = { ...p, a, key: "", told: false, mood: 1 + Math.random() * 5, gone: 0, bumped: 0 }; this.all.set(p.id, b); this.world.scene.add(a.obj); fresh = true;
-        const [x, z] = this.slot(p, people); a.obj.position.set(x, FLOOR, z); a.face = -x * 0.05; a.fall((first ? 5 : 9) + i * (first ? 1.1 : 0));
-        a.onLand = (hard) => { menuSounds.land(hard); this.world.puffs.add(a.obj.position.x, FLOOR, a.obj.position.z, 8, 0.8 + hard * 0.6); this.world.effects.ring(a.obj.position.x, a.obj.position.z, 1.2, a.color, 0.4, FLOOR + 0.05); this.push(b!, 1.5); setTimeout(() => { if (!a.doing) a.do("wave"); }, 350 + Math.random() * 300); };
+        const a = new Actor(p.color, p.skin); b = { ...p, a, key: "", told: false, mood: 1 + Math.random() * 5, gone: 0, bumped: 0, plate: new Plate(), loud: performance.now() + (first ? 0 : 6500), high: FLOOR }; this.all.set(p.id, b); this.world.scene.add(a.obj, b.plate.obj); fresh = true; a.style = (this.all.size * 2) % STYLES;
+        const [x, z] = this.slot(p, people); b.high = level(x, z); a.obj.position.set(x, b.high, z); a.face = -x * 0.05; a.fall((first ? 5 : 9) + i * (first ? 1.1 : 0));
+        a.onLand = (hard) => { menuSounds.land(hard); this.world.puffs.add(a.obj.position.x, a.obj.position.y, a.obj.position.z, 8, 0.8 + hard * 0.6); this.world.effects.ring(a.obj.position.x, a.obj.position.z, 1.2, a.color, 0.4, a.obj.position.y + 0.05); this.push(b!, 1.5); setTimeout(() => { if (!a.doing) a.do("wave"); }, 350 + Math.random() * 300); };
       } else if (b.team !== p.team && teams) { b.told = false; }
       if (b.a.wear(p.color, p.skin) && b.key) b.a.poke(6); b.key = "worn";
-      if (p.ready && !b.ready) { b.a.do("jump"); this.world.effects.confetti(b.a.obj.position.x, 1.7, b.a.obj.position.z, 16, { colors: [p.color, "#8dffb0", "#ffffff"], speed: 3, up: 4 }); menuSounds.ready(); b.mood = 1; }
+      b.a.shades(p.ready); b.plate.write(p.name, p.color, p.host, p.ready, p.me, p.bot);
+      if (p.ready && !b.ready) { b.a.do("ready"); b.loud = performance.now() + 2500; this.world.effects.confetti(b.a.obj.position.x, 1.7, b.a.obj.position.z, 16, { colors: [p.color, "#8dffb0", "#ffffff"], speed: 3, up: 4 }); menuSounds.ready(); b.mood = 1; }
       const was = b.team; Object.assign(b, p);
       if (!b.told && (order !== this.order || was !== p.team) && !b.a.falling) { const [x, z] = this.slot(p, people); if (Math.hypot(x - b.a.obj.position.x, z - b.a.obj.position.z) > 0.3) b.a.goal = { x, z }; }
     });
     if (order !== this.order) { this.order = order; this.aim(); }
-    for (const [id, b] of this.all) if (!seen.has(id)) { const at = b.a.obj.position; this.world.puffs.add(at.x, 0.9, at.z, 12, 1.2, b.color); this.world.effects.star(at.x, 1.1, at.z, 1.3); menuSounds.unready(); b.a.dispose(); this.all.delete(id); }
+    const guests = people.filter((p) => !p.bot && !p.host); this.allReady = guests.length > 0 && guests.every((p) => p.ready);
+    for (const [id, b] of this.all) if (!seen.has(id)) { const at = b.a.obj.position; this.world.puffs.add(at.x, 0.9, at.z, 12, 1.2, b.color); this.world.effects.star(at.x, 1.1, at.z, 1.3); menuSounds.unready(); b.a.dispose(); b.plate.dispose(); this.all.delete(id); }
     // Somebody new does not know where the others went.
     if (fresh) { const m = this.me; if (m?.told) this.say({ x: m.a.obj.position.x, z: m.a.obj.position.z, now: true }); }
   }
   private get me(): Body | undefined { for (const b of this.all.values()) if (b.me) return b; }
-  /** Where somebody stands who has not walked anywhere: people in front, bots behind them, teams next to each other. */
+  /** Where somebody stands who has not walked anywhere: people in front, the others on the step behind them, teams next to each other. */
   private slot(p: Someone, people: Someone[]): [number, number] {
-    const group = this.teams ? people.filter((q) => q.team === p.team) : people, sorted = [...group].sort((a, b) => Number(a.bot) - Number(b.bot)), i = sorted.findIndex((q) => q.id === p.id), n = sorted.length;
-    const tall = innerHeight > innerWidth, cols = tall ? (this.teams ? 2 : n === 4 ? 2 : Math.min(3, n)) : this.teams ? (this.teams > 2 ? 2 : 3) : n <= 5 ? n : Math.ceil(n / Math.ceil(n / 5)), row = Math.floor(i / cols), many = Math.min(cols, n - row * cols), k = i % cols, gap = tall ? (this.teams ? 1.05 : 1.55) : this.teams ? 1.25 : n <= 4 ? 1.75 : 1.5, from = Math.min(1.7, 0.4 + Math.ceil(n / cols) * 0.55);
+    const group = this.teams ? people.filter((q) => q.team === p.team) : people, sorted = [...group].sort((a, b) => Number(a.bot) - Number(b.bot)), i = sorted.findIndex((q) => q.id === p.id), n = sorted.length, tall = innerHeight > innerWidth;
     // From the middle to the sides, so that whoever comes first is in the middle.
-    const at = (k % 2 ? -1 : 1) * Math.ceil(k / 2), mid = many % 2 ? 0 : 0.5, x = (at + mid * (1)) * gap + (row % 2 && many === cols ? gap * 0.5 * (many % 2 ? 1 : 0) : 0), centre = this.teams ? (p.team - 1 - (this.teams - 1) / 2) * (this.teams > 2 ? 2.5 : tall ? 2.6 : 4.4) : 0;
-    const z = from - row * 1.5, reach = Math.sqrt(Math.max(1, EDGE * EDGE - z * z)); return [Math.max(-reach, Math.min(reach, centre + x)), z];
+    const spread = (k: number, many: number) => (k % 2 ? -1 : 1) * Math.ceil(k / 2) + (many % 2 ? 0 : 0.5);
+    if (this.teams) {
+      const cols = tall || this.teams > 2 ? 2 : 3, row = Math.floor(i / cols), many = Math.min(cols, n - row * cols), middle = (p.team - 1 - (this.teams - 1) / 2) * (this.teams > 2 ? 2.3 : tall ? 2.5 : 4.2), x = middle + spread(i % cols, many) * (tall ? 1.05 : 1.2), z = [1.3, -0.5, -2.9][Math.min(2, row)] + (row > 2 ? -0.6 : 0);
+      const reach = Math.sqrt(EDGE * EDGE - z * z); return [Math.max(-reach, Math.min(reach, x)), z];
+    }
+    const front = n <= (tall ? 3 : 5) ? n : tall ? 3 : Math.min(5, Math.max(4, n - 7)), gap = tall ? 1.5 : n <= 4 ? 1.8 : 1.65;
+    if (i < front) { const k = spread(i, front); return [k * gap, 1.35 - Math.abs(k) * (tall ? 0.1 : 0.22)]; }
+    const back = n - front, wide = tall ? 4 : 7, k = i - front;
+    if (k < Math.min(wide, back)) { const m = Math.min(wide, back), a = spread(k, m) * (tall ? 0.36 : Math.min(0.46, 2.5 / m)); return [Math.sin(a) * 3.5, -Math.cos(a) * 3.5]; }
+    const m = back - wide, q = spread(k - wide, m); return [q * (tall ? 1.35 : 1.5), -1.05];
   }
   /** What somebody else did. */
   heard(id: string, m: Said): void {
@@ -100,15 +121,37 @@ export class Lounge {
   }
   emote(e: Emote): void { const b = this.me; if (!b || this.dressing) return; this.act(b, e); this.say({ act: e }); }
   private act(b: Body, e: Emote): void {
-    b.a.do(e); b.mood = 3 + Math.random() * 4; if (e === "jump" || e === "spin") menuSounds.boing(); else menuSounds.hover(EMOTES.indexOf(e));
+    b.a.do(e); b.mood = 6 + Math.random() * 4; b.loud = performance.now() + 3000; if (e === "jump" || e === "spin") menuSounds.boing(); else menuSounds.hover(EMOTES.indexOf(e));
     const at = b.a.obj.position; if (e === "cheer") this.world.effects.confetti(at.x, 1.8, at.z, 26, { colors: [b.color, "#ffd23f", "#ffffff"], speed: 4, up: 5 });
+    if (e !== "dance") return;
+    // Whoever dances gets a lamp of their own, and the people next to them join in.
+    if (!software && !this.spots.some((s) => s.b === b)) { const beam = this.world.beam("#ffffff", 5.2, 0.95, 0.42); this.world.scene.add(beam); this.spots.push({ beam, b, age: 0 }); if (this.spots.length > 3) this.dim(this.spots.shift()!); }
+    for (const o of this.all.values()) if (o !== b && !o.me && !o.a.goal && ["", "groove"].includes(o.a.doing) && Math.hypot(o.a.obj.position.x - at.x, o.a.obj.position.z - at.z) < 2.4) setTimeout(() => { if (["", "groove"].includes(o.a.doing)) { o.a.do("dance"); o.mood = 7 + Math.random() * 5; } }, 500 + Math.random() * 600);
   }
+  private dim(s: { beam: THREE.Mesh }): void { s.beam.removeFromParent(); s.beam.geometry.dispose(); (s.beam.material as THREE.Material).dispose(); }
+  /** Lamps on dancers, notes over their heads, and the names on the floor. */
+  private extras(dt: number, all: Body[], beat: number): void {
+    const now = Math.floor(beat), tick = now !== this.count; this.count = now;
+    for (const s of [...this.spots]) {
+      s.age += dt; const p = s.b.a.obj.position, over = s.b.a.doing !== "dance" || !this.all.has(s.b.id); if (over && s.age > 0.3) { this.spots.splice(this.spots.indexOf(s), 1); this.dim(s); continue; }
+      s.beam.visible = !this.dressing; s.beam.position.set(p.x * 0.8, p.y + 5.1, p.z); s.beam.rotation.z = p.x * -0.04; ((s.beam.material as THREE.ShaderMaterial).uniforms.c.value as THREE.Color).set(s.b.color).lerp(WHITE, 0.5);
+    }
+    for (const b of all) {
+      const p = b.a.obj.position; if (tick && b.a.doing === "dance" && !this.dressing) this.notes.rise(p.x + (now % 2 ? 0.35 : -0.35), p.y + b.a.top + 0.1, p.z, now % 2 ? b.color : "#fff3d8");
+      b.plate.obj.visible = b.a.obj.visible && !b.a.falling && !this.world.moving && b.a.doing !== "launch" && !this.dressing; b.plate.follow(p.x, p.y, p.z, !!b.a.goal, dt);
+    }
+    this.notes.update(dt);
+  }
+  private count = 0;
+  /** Whether the name of somebody has to be over the head now, and not only on the floor. */
+  loud(id: string): boolean { const b = this.all.get(id); return !!b && (b.loud > performance.now() || (b.me && !!b.a.goal)); }
   private tap(x: number, y: number): void {
     const b = this.me; if (!b) return;
     this.ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), this.world.camera);
     for (const o of this.all.values()) { this.v.copy(o.a.obj.position); this.v.y += 0.8; if (this.ray.ray.distanceToPoint(this.v) < 0.5) { if (o === b) { this.emote("jump"); return; } break; } }
-    const r = this.ray.ray, k = (FLOOR - r.origin.y) / r.direction.y; if (k <= 0) return;
-    this.walk(b, r.origin.x + r.direction.x * k, r.origin.z + r.direction.z * k); this.world.effects.ring(b.a.goal!.x, b.a.goal!.z, 0.6, b.color, 0.35, FLOOR + 0.04);
+    const r = this.ray.ray, on = (h: number) => { const k = (h - r.origin.y) / r.direction.y; return k > 0 ? { x: r.origin.x + r.direction.x * k, z: r.origin.z + r.direction.z * k } : null; };
+    let to = on(FLOOR + RISER.high); if (!to || level(to.x, to.z) === FLOOR) to = on(FLOOR); if (!to) return;
+    this.walk(b, to.x, to.z); const g = b.a.goal!; this.world.effects.ring(g.x, g.z, 0.6, b.color, 0.35, level(g.x, g.z) + 0.04);
   }
   private walk(b: Body, x: number, z: number): void {
     const d = Math.hypot(x, z), k = d > EDGE ? EDGE / d : 1; b.a.goal = { x: x * k, z: z * k }; b.told = true; if (b.a.doing) b.a.do("");
@@ -142,13 +185,13 @@ export class Lounge {
       b.a.obj.visible = !this.dressing || w.moving; b.bumped = Math.max(0, b.bumped - dt);
       if (!b.a.doing && !b.a.falling && !b.a.goal) {
         b.mood -= dt;
-        if (b.mood < 0) { b.mood = 3 + Math.random() * 7; b.a.do((b.ready ? ["dance", "cheer", "dance", "spin"] : b.bot ? ["dance", "wave", "look", "jump"] : ["wave", "look", "dance"])[Math.floor(Math.random() * (b.ready || b.bot ? 4 : 3))] as Emote); } else b.a.do("groove");
+        if (b.mood < 0) { b.mood = 5 + Math.random() * 11; b.a.do((b.ready ? ["dance", "cheer", "look", "spin"] : b.bot ? ["dance", "wave", "look", "scratch"] : ["wave", "look", "scratch", "dance"])[Math.floor(Math.random() * 4)] as Emote); } else b.a.do("groove");
       }
       // A slow computer shows fewer pictures of a fall, and not a slower fall.
       for (let left = Math.min(0.4, past); left > 1e-4; left -= 0.05) b.a.update(Math.min(0.05, left), beat);
       const p = b.a.obj.position, d = Math.hypot(p.x, p.z); if (d > EDGE + 0.15) { p.x *= (EDGE + 0.15) / d; p.z *= (EDGE + 0.15) / d; }
       // While the planet rolls, the floor takes them along.
-      p.y = FLOOR; const a = w.turn - PartyPlanet.angle("lobby"); if (Math.abs(a) > 1e-3) { b.a.obj.rotation.z = a; } else b.a.obj.rotation.z = 0;
+      const high = level(p.x, p.z); b.high += (high - b.high) * (1 - Math.exp(-dt * 14)); p.y = b.high; const a = w.turn - PartyPlanet.angle("lobby"); if (Math.abs(a) > 1e-3) { b.a.obj.rotation.z = a; } else b.a.obj.rotation.z = 0;
     }
     this.floorTurn(w.turn - PartyPlanet.angle("lobby"));
     // ---- nobody stands inside somebody else, and whoever runs into you gives you a push
@@ -157,7 +200,7 @@ export class Lounge {
       const nx = d ? dx / d : 1, nz = d ? dz / d : 0, over = (0.82 - d) / 2, go = !!a.a.goal !== !!b.a.goal, hit = a.a.goal ? b : a, sign = hit === b ? 1 : -1; p.x -= nx * over; p.z -= nz * over; q.x += nx * over; q.z += nz * over;
       if (go && !hit.bumped) { hit.bumped = 0.6; hit.a.shove(nx * sign * 4.2, nz * sign * 4.2); menuSounds.bump(); w.effects.star(p.x + dx / 2, 1.0, p.z + dz / 2, 0.42); }
     }
-    parts.tiles?.(all.filter((b) => !b.a.falling).map((b) => ({ x: b.a.obj.position.x, z: b.a.obj.position.z, color: b.color })));
+    parts.tiles?.(all.filter((b) => !b.a.falling).map((b) => ({ x: b.a.obj.position.x, z: b.a.obj.position.z, color: b.color, ready: b.ready })), this.allReady); this.extras(dt, all, beat);
     this.mirrored(dt, beat);
     w.draw(dt, handheld());
   }
@@ -175,6 +218,31 @@ export class Lounge {
     return { x: (this.v.x * 0.5 + 0.5) * innerWidth, y: (0.5 - this.v.y * 0.5) * innerHeight, far: this.v.z };
   }
 }
+
+const WHITE = new THREE.Color("#ffffff");
+/** The name of somebody, on a small board that stands at their feet. */
+class Plate {
+  readonly obj: THREE.Mesh; private canvas = document.createElement("canvas"); private map: THREE.CanvasTexture; private key = ""; private size = 0;
+  constructor() {
+    this.canvas.width = 512; this.canvas.height = 128; this.map = new THREE.CanvasTexture(this.canvas); this.map.colorSpace = THREE.SRGBColorSpace; this.map.anisotropy = 4;
+    this.obj = new THREE.Mesh(BOARD, new THREE.MeshBasicMaterial({ map: this.map, transparent: true, depthWrite: false })); this.obj.rotation.x = -0.75; this.obj.renderOrder = 2;
+  }
+  write(name: string, color: string, host: boolean, ready: boolean, me: boolean, bot: boolean): void {
+    const key = [name, color, host, ready, me].join(); if (key === this.key) return; this.key = key;
+    const c = this.canvas.getContext("2d")!, draw = () => {
+      if (this.key !== key) return; c.clearRect(0, 0, 512, 128); c.font = '400 60px "Party", "Arial Black", sans-serif'; const text = name.toUpperCase(), sign = host || ready ? 66 : 0, w = Math.min(500, c.measureText(text).width + 56 + sign), x = 256 - w / 2;
+      c.fillStyle = "#1b1240"; c.beginPath(); c.roundRect(x, 14, w, 100, 30); c.fill(); c.fillStyle = me ? "#ffffff" : ready ? "#4fe08a" : color; c.globalAlpha = bot ? 0.75 : 1; c.beginPath(); c.roundRect(x + 8, 22, w - 16, 84, 23); c.fill(); c.globalAlpha = 1;
+      c.fillStyle = "#1b1240"; c.textBaseline = "middle"; c.textAlign = "left"; c.fillText(text, x + 28 + sign, 68, w - 56 - sign);
+      if (host) { c.beginPath(); c.moveTo(x + 24, 46); c.lineTo(x + 38, 60); c.lineTo(x + 52, 38); c.lineTo(x + 66, 60); c.lineTo(x + 80, 46); c.lineTo(x + 74, 88); c.lineTo(x + 30, 88); c.closePath(); c.fill(); c.fillStyle = "#ffc93d"; c.lineWidth = 5; c.stroke(); c.fill(); }
+      else if (ready) { c.lineWidth = 13; c.strokeStyle = "#1b1240"; c.lineCap = c.lineJoin = "round"; c.beginPath(); c.moveTo(x + 30, 66); c.lineTo(x + 45, 82); c.lineTo(x + 74, 46); c.stroke(); }
+      this.map.needsUpdate = true;
+    };
+    draw(); void document.fonts?.load('400 60px "Party"').then(draw, () => {});
+  }
+  follow(x: number, y: number, z: number, walks: boolean, dt: number): void { this.size += ((walks ? 0 : 1) - this.size) * (1 - Math.exp(-dt * 12)); this.obj.position.set(x, y + 0.17, z + 0.56); this.obj.scale.setScalar(Math.max(0.001, this.size)); }
+  dispose(): void { this.obj.removeFromParent(); this.map.dispose(); (this.obj.material as THREE.Material).dispose(); }
+}
+const BOARD = new THREE.PlaneGeometry(1.5, 0.375);
 
 /**
  * The game below is covered, but it does not know. This lets its big pictures go by without drawing them, except one now and then,

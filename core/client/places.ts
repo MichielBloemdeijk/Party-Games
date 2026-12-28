@@ -46,7 +46,7 @@ export function rocket(paint: THREE.Material): THREE.Group {
   g.add(c.bake(), o); return g;
 }
 
-export const parts: { logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string }[]) => void; screens?: (id: string) => void } = {};
+export const parts: { logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};
 
 const BUILD: Record<Place, Build> = {
   // ------------------------------------------------------------ the name of the game, with a rocket behind it
@@ -194,34 +194,46 @@ const BUILD: Record<Place, Build> = {
     // Poles with strings of lamps between them.
     const pole: [number, number, number][] = [[-5.6, 4.6, -1.4], [-3.4, 5.1, -4.4], [3.4, 5.1, -4.4], [5.6, 4.6, -1.4]]; for (const [x, h, z] of pole) { const y = ground(x, z); c.add(rod(0.09, h - y + 0.3, 0.06, 10), "#5a3fa8", x, (h + y - 0.3) / 2, z, { top: "#b79aff" }); c.add(star(0.24, 0.12), "#ffd23f", x, h + 0.2, z, { glow: 1.7 }); }
     const col = ["#ffd98a", "#ff8ac4", "#7ce0ff", "#a9f08a"]; for (let i = 0; i < 3; i++) wires(c, [pole[i][0], pole[i][1], pole[i][2]], [pole[i + 1][0], pole[i + 1][1], pole[i + 1][2]], 0.75, 12, col);
-    // The desk of the DJ, between loudspeakers.
-    c.add(bevel(2.5, 1.0, 0.8, 0.14), "#ff3f86", 0, 0.68, -4.0, { top: "#ff8a5a" }); c.add(bevel(2.7, 0.12, 0.95, 0.05), "#efe9ff", 0, 1.24, -4.0, { top: "#ffffff" }); c.add(star(0.34, 0.1), "#ffe07a", 0, 0.7, -3.55, { glow: 1.7 }); for (const x of [-0.72, 0.72]) { c.add(puck(0.36, 0.07, 0.02), "#17112f", x, 1.34, -4.0); c.add(puck(0.12, 0.09, 0.02), "#ffd23f", x, 1.35, -4.0, { top: "#ffd23f" }); }
-    for (const x of [-2.25, 2.25]) for (let i = 0; i < 2; i++) { c.add(bevel(1.2, 1.25, 0.95, 0.12), "#2c2358", x, 0.72 + i * 1.28, -4.0, { turn: [0, -x * 0.1, 0], top: "#5a48a8" }); c.add(hoop(0.4, 0.06), i ? "#6fe0ff" : "#ff8ac4", x, 0.7 + i * 1.28, -3.5, { turn: [0, -x * 0.1, 0], glow: 1.3 }); }
+    // A step in a half circle, so that whoever stands at the back is higher.
+    const step = (from: number, to: number, high: number) => { const s = new THREE.Shape(); s.absarc(0, 0, to, 0, Math.PI, false); s.absarc(0, 0, from, Math.PI, 0, true); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: high, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 3, curveSegments: 48 }).rotateX(-Math.PI / 2); };
+    c.add(step(RISER.from + 0.05, RISER.to, RISER.high - 0.05), "#3a2a80", 0, 0.24, 0, { top: "#6a4fd0" }); c.add(step(RISER.from + 0.2, RISER.to - 0.15, 0.03), "#7d5ae0", 0, 0.2 + RISER.high, 0, { top: "#9a78ff" });
+    bulbs(c, (k) => { const a = Math.PI * (0.02 + k * 1.0); return [Math.cos(a) * RISER.from, 0.27 + RISER.high * 0.45, -Math.sin(a) * RISER.from]; }, 26, 0.05, "#ff9ad0", 1.9);
+    // The desk of the DJ, on a stand between loudspeakers.
+    c.add(bevel(6.4, 0.75, 1.2, 0.1), "#2b2060", 0, 0.45, -4.85, { top: "#4a3596" });
+    c.add(bevel(2.5, 1.0, 0.8, 0.14), "#ff3f86", 0, 1.3, -4.75, { top: "#ff8a5a" }); c.add(bevel(2.7, 0.12, 0.95, 0.05), "#efe9ff", 0, 1.86, -4.75, { top: "#ffffff" }); c.add(star(0.34, 0.1), "#ffe07a", 0, 1.32, -4.3, { glow: 1.7 }); for (const x of [-0.72, 0.72]) { c.add(puck(0.36, 0.07, 0.02), "#17112f", x, 1.96, -4.75); c.add(puck(0.12, 0.09, 0.02), "#ffd23f", x, 1.97, -4.75, { top: "#ffd23f" }); }
+    for (const x of [-2.3, 2.3]) for (let i = 0; i < 2; i++) { c.add(bevel(1.2, 1.25, 0.95, 0.12), "#2c2358", x, 1.42 + i * 1.28, -4.85, { turn: [0, -x * 0.1, 0], top: "#5a48a8" }); c.add(hoop(0.4, 0.06), i ? "#6fe0ff" : "#ff8ac4", x, 1.4 + i * 1.28, -4.35, { turn: [0, -x * 0.1, 0], glow: 1.3 }); }
     s.root.add(c.bake());
     const ship = (parts.rocket ??= rocket(w.paint)); if (!ship.parent) { const g = new THREE.Group(), x = -7.6, z = -5.2; g.position.set(x, ground(x, z) + 0.15, z); g.rotation.set(-0.2, 0.4, 0.3); g.scale.setScalar(1.0); g.add(ship); s.root.add(g); }
-    toys("ship").whenReady(() => { const t = new Clay(); t.toy("ship", "sofa", ["#57b6ff"], 4.35, 0.12, -2.6, { turn: [0, -0.85, 0], size: 0.95 }); t.toy("ship", "piano", ["#ff7a9a"], -4.3, 0.12, -2.6, { turn: [0, 0.9, 0], size: 1.3 }); t.toy("ship", "gnome", ["#ff5f57"], 5.5, ground(5.5, 0.6), 0.6, { size: 1.3, turn: [0, -0.9, 0] }); t.toy("ship", "mushroom", [], -6.1, ground(-6.1, 0.4), 0.4, { size: 1 }); s.root.add(t.bake()); });
+    toys("ship").whenReady(() => { const t = new Clay(); t.toy("ship", "sofa", ["#57b6ff"], 4.95, 0.1, -1.5, { turn: [0, -1.25, 0], size: 0.95 }); t.toy("ship", "piano", ["#ff7a9a"], -5.0, 0.1, -1.7, { turn: [0, 1.2, 0], size: 1.3 }); t.toy("ship", "gnome", ["#ff5f57"], 5.5, ground(5.5, 0.6), 0.6, { size: 1.3, turn: [0, -0.9, 0] }); t.toy("ship", "mushroom", [], -6.1, ground(-6.1, 0.4), 0.4, { size: 1 }); s.root.add(t.bake()); });
     // A ball of mirrors, and tiles that light up below your feet.
-    const mirror = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 4), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.12, metalness: 1, flatShading: true })); mirror.position.set(0, 5.0, -2.9); s.root.add(mirror); const string = new Clay(); string.add(rod(0.02, 1, 0.02, 5), INK, 0, 0.5, 0); mirror.add(string.bake());
-    const cell = 0.86, at: [number, number][] = []; for (let x = -5; x <= 5; x++) for (let z = -5; z <= 5; z++) if (Math.hypot(x * cell, z * cell) < 4.55) at.push([x * cell, z * cell]);
+    const mirror = new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 4), new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.12, metalness: 1, flatShading: true })); mirror.position.set(0, 5.0, -1.6); s.root.add(mirror); const string = new Clay(); string.add(rod(0.02, 1, 0.02, 5), INK, 0, 0.5, 0); mirror.add(string.bake());
+    const cell = 0.86, at: [number, number][] = []; for (let x = -5; x <= 5; x++) for (let z = -4; z <= 5; z++) if (Math.hypot(x * cell, z * cell) < 4.75 && (z >= 0 || Math.hypot(x * cell, z * cell) < RISER.from - 0.5)) at.push([x * cell, z * cell + 0.2]);
     const tiles = new THREE.InstancedMesh(bevel(cell - 0.06, 0.1, cell - 0.06, 0.04), new THREE.MeshStandardMaterial({ roughness: 0.25, metalness: 0.1 }), at.length), m4 = new THREE.Matrix4(), dark = new THREE.Color("#4a3596"), now = at.map(() => new THREE.Color("#4a3596")), glow = new THREE.Color(), pal = ["#ff5fa8", "#ffb03d", "#45d6ff", "#8d6bff", "#5fe08a"].map((v) => new THREE.Color(v));
     at.forEach(([x, z], i) => { tiles.setMatrixAt(i, m4.makeTranslation(x, 0.21, z)); tiles.setColorAt(i, dark); }); tiles.receiveShadow = true; s.root.add(tiles);
     if (!software) { const mat = tiles.material as THREE.MeshStandardMaterial; mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * vColor.rgb * .55;"); }; }
-    let stand: { x: number; z: number; c: THREE.Color }[] = []; parts.tiles = (all) => { stand = all.map((p) => ({ x: p.x, z: p.z, c: new THREE.Color(p.color) })); };
-    const beams = ([[-3.4, "#ff6bb0"], [3.4, "#5fc8ff"], [-1.2, "#ffe08a"], [1.2, "#a98aff"]] as const).map(([x, k]) => { const b = w.beam(k, 7, 1.2, 0.3); b.position.set(x, 6.4, -4.2); s.root.add(b); return b; });
+    let stand: { x: number; z: number; c: THREE.Color; wide: number }[] = [], hush = 0, blast = -1; const gold = new THREE.Color("#ffd45a"), white = new THREE.Color("#fff6da");
+    parts.tiles = (all, waiting) => { stand = all.map((p) => ({ x: p.x, z: p.z, c: new THREE.Color(p.color).multiplyScalar(p.ready ? 1.5 : 1), wide: p.ready ? 1.25 : 0.95 })); hush = waiting ? 1 : 0; }; parts.blast = () => { blast = 0; };
+    const beams = ([[-3.4, "#ff6bb0"], [3.4, "#5fc8ff"], [-1.2, "#ffe08a"], [1.2, "#a98aff"]] as const).map(([x, k]) => { const b = w.beam(k, 7, 1.2, 0.3); b.position.set(x, 6.4, -4.6); s.root.add(b); return b; });
     s.lamps.push({ x: 0, y: 2, z: -2.6, color: "#ff8ac4", size: 0, pool: 3.6, floor: 0.28, power: 0.4 }, { x: 0, y: 5, z: -2.9, color: "#d9c9ff", size: 1.8, pool: 0, power: 0.5 }, ...pole.map(([x, h, z]) => ({ x, y: h + 0.2, z, color: WARM, size: 1.3, pool: 0, power: 0.8 })));
     s.tick = (dt, t, beat) => {
       mirror.rotation.y = t * 0.5; beams.forEach((b, i) => b.rotation.set(0.5 + Math.sin(t * 0.8 + i * 1.7) * 0.16, 0, Math.sin(t * 0.7 + i * 1.9) * 0.42));
+      if (blast >= 0 && (blast += dt) > 1.2) blast = -1;
       const wave = Math.floor(beat / 8) % 3, hit = 1 - (beat % 1), k = 1 - Math.exp(-dt * 9);
       at.forEach(([x, z], i) => {
         const d = Math.hypot(x, z), pick = wave === 0 ? Math.floor(d * 1.1 - beat) : wave === 1 ? Math.floor((x + z) * 0.7 - beat) : Math.floor(Math.abs(x) - beat) + Math.floor(Math.abs(z)), on = ((pick % 3) + 3) % 3 === 0 ? 0.35 + 0.35 * hit : 0.0;
         glow.copy(dark).lerp(pal[((pick % 5) + 5) % 5], on);
-        for (const p of stand) { const q = Math.hypot(p.x - x, p.z - z); if (q < 0.95) glow.lerp(p.c, 1 - q * 0.85); }
-        tiles.setColorAt(i, now[i].lerp(glow, k));
+        // Everybody is ready: the floor goes quiet, and gold rings run to the middle.
+        if (hush) { const ring = (d * 0.55 + beat) % 2; glow.copy(dark).multiplyScalar(0.55).lerp(gold, ring < 0.6 ? 0.75 : 0); }
+        for (const p of stand) { const q = Math.hypot(p.x - x, p.z - z); if (q < p.wide) glow.lerp(p.c, 1 - (q / p.wide) * 0.8); }
+        if (blast >= 0) { const q = Math.abs(d - blast * 9); if (q < 1.1) glow.lerp(white, 1 - q / 1.1); }
+        tiles.setColorAt(i, now[i].lerp(glow, blast >= 0 ? 0.7 : k));
       });
       tiles.instanceColor!.needsUpdate = true;
     };
   },
 };
+/** The step at the back of the dance floor: a half ring, and how high it is above the floor. */
+export const RISER = { from: 2.75, to: 4.2, high: 0.5 };
 /** Puts everything on its place. */
 export function furnish(w: PartyPlanet, places: readonly Place[]): void { for (const p of places) BUILD[p](w); }
 /** Where the camera stands at every place, on a wide screen and on a phone that is held upright. */
@@ -231,5 +243,5 @@ export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
   war: { wide: { from: [-2.4, 2.8, 12], to: [-1.9, 1.2, -1], fov: 34 }, tall: { from: [0, 3.4, 16.5], to: [0, 0.5, -1], fov: 40 } },
   arcade: { wide: { from: [-2.2, 2.7, 11.6], to: [-1.8, 1.35, -1], fov: 34 }, tall: { from: [0, 3.2, 17], to: [0, 0.6, -1], fov: 40 } },
   mirror: { wide: { from: [2.0, 1.85, 7.0], to: [-0.12, 1.42, 0], fov: 32 }, tall: { from: [2.4, 2.1, 9.8], to: [-0.1, -0.05, 0], fov: 38 } },
-  lobby: { wide: { from: [0, 3.5, 11.6], to: [0.35, 1.25, -0.6], fov: 34 }, tall: { from: [0, 5.2, 16.5], to: [0, 0.2, -0.4], fov: 38 } },
+  lobby: { wide: { from: [0, 5.0, 12.4], to: [0.25, 1.05, -0.9], fov: 34 }, tall: { from: [0, 6.6, 16.0], to: [0, 0.2, -0.4], fov: 38 } },
 };
