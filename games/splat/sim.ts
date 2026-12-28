@@ -10,7 +10,7 @@ import { castRay, pushOut, passes, rayHit } from "./solids.ts";
 import { styleOf, type Style } from "./tactics.ts";
 import { REACH, solidsNear, squareOf, wallBetween } from "./squares.ts";
 import { NUKE_SHOW, Rewards, magazineOf, overtime } from "./streaks.ts";
-import type { ClassDef, Content, WeaponDef } from "./spec.ts";
+import { SKIP, type ClassDef, type Content, type WeaponDef } from "./spec.ts";
 import { Slot } from "../../core/shared/schema.ts";
 
 export { BALL_R, GRENADE_R };
@@ -35,11 +35,12 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   readonly rewards = new Rewards(this);
   readonly rng: () => number;
 
-  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; note?: (fx: Fx) => void; rng?: () => number } = {}) {
     super();
     this.content = opts.content ?? defaultContent();
-    const out = opts.emit ?? (() => {});
-    this.emit = (f) => { this.listen(f); out(f); };
+    const out = opts.emit ?? (() => {}), note = opts.note ?? (() => {});
+    // What happens while a round is skipped still counts, but nobody wants to see and hear all of it at once.
+    this.emit = (f) => { this.listen(f); (this.state.skip === "on" ? note : out)(f); };
     this.rng = opts.rng ?? Math.random;
     const sim = this;
     this.world = {
@@ -222,6 +223,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   apply(id: string, cmd: Command, dt: number): void {
     const p = this.state.players.get(id);
     if (!p) return;
+    if (cmd.skip) this.skipRound(p);
     const C = this.classOf(p), dashing = p.dashT > 0, canAct = p.alive && !this.frozen;
     stepPlayer(p, cmd, C, this.world, dt);
     if (!canAct) return;
@@ -402,6 +404,11 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   }
 
   tick(dt: number): void {
+    this.step(dt);
+    for (let i = 1; i < SKIP.speed && this.state.skip === "on"; i++) this.step(dt);
+  }
+
+  private step(dt: number): void {
     this.time += dt;
     while (this.noises.length && (this.noises[0].t < this.time - 0.15 || this.noises.length > 80)) this.noises.shift();
     for (const [id, p] of this.state.players) {
@@ -423,8 +430,41 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     this.stepPhase(dt);
     // As long as the nuke takes to watch, instead of the usual time for the end.
     if (phase === "playing" && this.state.phase === "results" && this.state.nukeBy) this.state.timer = NUKE_SHOW;
+    this.stepSkip(dt);
   }
-  protected override forced(): string | undefined { return this.rewards.forced() ?? (overtime(this.state, this.mode, this.single) ? "" : undefined); }
+
+  // ---------------------------------------------------------------- skipping what is left of a round
+
+  /** Seconds that the bots played since somebody pressed the button. */
+  private skipped = 0;
+  /**
+   * Is everybody who plays out until the next round, so that only bots go on? Watching from the menu is not playing. Somebody who lost
+   * the connection plays until the room gives up on them. A round for another game is never skipped.
+   */
+  private onlyBots(): boolean {
+    if (this.state.phase !== "playing" || this.mode.respawn || this.mode.winBy === "none" || this.single) return false;
+    let people = 0;
+    for (const p of this.state.players.values()) if (p.inGame && !p.bot) { if (p.alive) return false; people++; }
+    return people > 0;
+  }
+  /** Anybody who is out may do this, because nobody else is playing. */
+  private skipRound(p: Player): void {
+    if (this.state.skip !== "on" && p.inGame && !p.bot && this.onlyBots()) this.state.skip = "on";
+  }
+  private stepSkip(dt: number): void {
+    const s = this.state, on = s.skip === "on", next = !this.onlyBots() ? "" : on ? "on" : "can";
+    this.skipped = next === "on" ? this.skipped + dt : 0;
+    if (s.skip !== next) s.skip = next;
+  }
+  /** Somebody of the side with the most splats, or nobody after a tie: the same as when time is up. */
+  private ahead(): string {
+    const sides = new Map<string | number, { id: string; kos: number }>();
+    for (const [id, p] of this.state.players) if (p.inGame) { const key = this.teams ? p.team : id; sides.set(key, { id, kos: (sides.get(key)?.kos ?? 0) + p.kos }); }
+    const [a, b] = [...sides.values()].sort((x, y) => y.kos - x.kos);
+    return !a || a.kos === b?.kos ? "nobody" : a.id;
+  }
+
+  protected override forced(): string | undefined { return this.rewards.forced() ?? (this.skipped >= SKIP.longest ? this.ahead() : undefined) ?? (overtime(this.state, this.mode, this.single) ? "" : undefined); }
 
   /** The synced position of a paintball stays at its start, so the current one is kept here. */
   private flight = new Map<string, { x: number; y: number; z: number; vz: number }>();
@@ -530,6 +570,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     s.barriers.clear();
     this.solidsChanged();
     this.rewards.clear(true);
+    s.skip = "";
+    this.skipped = 0;
     this.plan = new Map();
     for (const p of s.players.values()) p.painted = p.far = p.own = 0;
   }

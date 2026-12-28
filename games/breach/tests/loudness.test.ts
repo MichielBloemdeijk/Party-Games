@@ -11,3 +11,12 @@ test("a bang is not far louder than the small sounds that you have to hear", () 
     expect(Math.min(loot, knock), skin).toBeGreaterThan(boom / 5);
   }
 });
+
+test("an earthquake is heavy, but not far above everything else", () => {
+  // How much sound there is in all of it, because length counts too.
+  const weight = (skin: keyof typeof TONES, name: ToneName, gain: number) => Math.sqrt(render(TONES[skin][name], 22050).reduce((sum, x) => sum + x * x, 0) / 22050) * levelOf(name, gain);
+  for (const skin of Object.keys(TONES) as (keyof typeof TONES)[]) {
+    const alarm = weight(skin, "alarm", 0.8);
+    for (const name of ["quake", "open", "cave", "core", "boom"] as const) expect(weight(skin, name, 1), `${skin} ${name}`).toBeLessThan(alarm * 2);
+  }
+});

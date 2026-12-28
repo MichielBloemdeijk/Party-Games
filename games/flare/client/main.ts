@@ -5,6 +5,7 @@ import { Session, saved, startSound } from "../../../core/client/session.ts";
 import { joinToWatch } from "../../../core/client/long.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { volume } from "../../../core/client/audio.ts";
+import { tune } from "../../../core/client/menu-sounds.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
@@ -24,6 +25,7 @@ import { Tale } from "./tale.ts";
 import { Replay, heatOf, type Known } from "./replay.ts";
 import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
+import { FlareMusic, sceneOf } from "./music.ts";
 import { FlareHud, standardHelp, sunsHelp, cardText, type Label } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
 import { X, Z } from "./look.ts";
@@ -357,6 +359,12 @@ const menu = session && new Menu(saved("name"), {
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);
+const music = new FlareMusic();
+// A hidden page draws nothing, so it can't stop the music by itself.
+document.addEventListener("visibilitychange", () => { if (document.hidden) music.quiet(); });
+addEventListener("pagehide", () => music.quiet());
+/** Whoever is still in the lobby hears the tune of the lobby. The big screen has no lobby. */
+const musical = () => tune.on && !document.hidden && (watch || !!state.players.get(me)?.inGame);
 
 // ---------------------------------------------------------------- every frame
 
@@ -372,7 +380,7 @@ function frame(now: number): void {
   if (state.land.length < SIZE || !state.seats.length) return;
   camp.read();
   // The other game has the screen, so it also gets the graphics card.
-  if (camp.round.frame) { menu?.update(state as never, menuContent(content!), me); return; }
+  if (camp.round.frame) { music.quiet(); menu?.update(state as never, menuContent(content!), me); return; }
   const self = state.players.get(me), mode = content.modes[state.mode], films = !camp.on && !!mode;
   if (modeKey !== state.mode) { modeKey = state.mode; rules = null; dirty = true; }
   if (state.phase === "results" && !holding && !camp.on && !ended) { ended = true; view.speed = 2.2; view.overview(); } else if (state.phase !== "results") ended = false;
@@ -485,6 +493,7 @@ function frame(now: number): void {
   camp.render(dt);
   menu?.update(state as never, menuContent(content!), me);
   view.stars.pointer = over; view.stars.near = free && view.stars.staged < 0.1 && view.goal.d < 9 ? 1 : 0;
+  music.update(sceneOf({ phase: state.phase, round: state.round, last: mode?.finalRound ?? 0, film: replay.active ? replay.part : "", telling: holding || tale.active, stage: camp.seen?.stage ?? "" }), musical());
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);

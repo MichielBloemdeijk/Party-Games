@@ -20,11 +20,14 @@ const again = (e: HTMLElement, name: string) => { e.classList.remove(name); void
 const CRATE = '<path fill-rule="evenodd" d="M2 5h20v16H2zM5 8v10h14V8z"/><path d="M5 8l14 10h-4L5 11zM19 8L5 18h4l10-7z"/>';
 const DROP = '<path d="M12 1c4 6 7.500 9.500 7.500 14a7.500 7.500 0 0 1-15 0C4.500 10.500 8 7 12 1z"/>';
 const SIGN: Record<Reward, Sign | (string & {})> = { uav: "look", drop: CRATE, sentry: "aim", strike: "launch", rain: "cloud", gold: "crown", nuke: "bomb" };
+const SKIP = '<path d="M2 4 11 12 2 20ZM11 4 20 12 11 20ZM19 4H22.500V20H19Z"/>';
 const TAKE = ["Z", "X", "G"];
 /** What you hear when you get somebody again before the last one is back. */
 const COMBO = ["", "Splat!", "Double!", "Triple!", "Quad!", "Paint party!"];
 /** Seconds between two for a combo. */
 const QUICK = 4.5;
+/** Seconds after you are out before you can skip, so that nobody does it by accident in the middle of a fight. */
+const SETTLE = 1;
 
 /** What Splat says on the screen of core/client/game-hud.ts, and what only a shooter needs: the crosshair, your health, your paint and what you earned. */
 export class PaintHud {
@@ -51,6 +54,11 @@ export class PaintHud {
   private count = el("b"); private jar = el("div", { id: "jar", hidden: true }, el("i"), this.count, el("small"));
   private sides = el("div", { id: "sides", hidden: true });
   private fell = el("div", { id: "fell", hidden: true });
+  private skip = el("button", { className: "skip", hidden: true }, sign(SKIP), el("b", {}, "Skip round"), el("kbd", { className: "gh-key" }, "Enter"));
+  /** Hides the bots while they play the rest of the round much too fast. */
+  private rush = el("div", { id: "rush", role: "status", hidden: true }, sign(SKIP), el("b", {}, "Skipping…"));
+  /** The button to skip the rest of the round is there. */
+  get canSkip(): boolean { return !this.fell.hidden && !this.skip.hidden; }
   private keys: Record<string, string> = {};
   private crowned = false; private extra = false;
   // ---- one at a time in the middle. Whoever was just splatted first sees by whom.
@@ -96,7 +104,8 @@ export class PaintHud {
   }
 
 
-  constructor(onMenu: () => void) {
+  constructor(onMenu: () => void, onSkip: () => void) {
+    this.skip.onclick = () => { onSkip(); this.skip.blur(); };
     this.cross.append(this.impact, el("span", { className: "refill" }));
     this.kit = new GameHud({ menu: onMenu });
     // Everything in the middle of the screen waits for its turn, also what the kit itself wants to say there.
@@ -104,6 +113,8 @@ export class PaintHud {
     $("hud").append(this.stagePanel);
     this.kit.root.append(this.sides);
     $("hud").append(this.me, this.jar, this.fell);
+    // Below the board and the menu button.
+    this.kit.root.before(this.rush);
   }
   /** Call every frame. Shows the average of the last half second. */
   countFrame(now: number, show: boolean): void {
@@ -228,10 +239,10 @@ export class PaintHud {
 
   /** Splatted: by whom, how long, and what you come back as. */
   private drawFell(state: PaintState, content: Content, self: Player, view: PaintView, pick: (cls: string) => void): void {
-    const mode = content.modes[state.mode], out = !self.alive && self.inGame && state.phase === "playing" && !this.stage;
+    const mode = content.modes[state.mode], out = !self.alive && self.inGame && state.phase === "playing" && state.skip !== "on" && !this.stage;
     if (this.fell.hidden === out) { this.fell.hidden = !out; if (out) { this.keys.fell = ""; again(this.fell, "in"); } }
     if (!out) return;
-    const by = state.players.get(this.killer), key = [this.killer, self.cls, view.pictures.length, view.watching].join();
+    const by = state.players.get(this.killer), key = [this.killer, self.cls, view.pictures.length].join();
     if (key !== this.keys.fell) {
       this.keys.fell = key;
       const c = by ? colorOf(by) : "#8fa0d8"; this.fell.style.setProperty("--c", c);
@@ -242,11 +253,15 @@ export class PaintHud {
           const b = el("button", { className: id === self.cls ? "on" : "", onclick: (e: Event) => { pick(id); (e.currentTarget as HTMLElement).blur(); } }, el("i"), el("b", {}, k.name), el("kbd", { className: "gh-key" }, String(i + 1)));
           (b.firstElementChild as HTMLElement).style.backgroundImage = `url(${view.pictures[i] ?? ""})`;
           return b;
-        })), el("p", {}, el("b"), el("i"))] : [el("p", {}, el("b", {}, view.watching ? `Watching ${view.watching}` : "Back next round"))]));
+        })), el("p", {}, el("b"), el("i"))] : [el("p", {}, el("b")), this.skip]));
     }
     if (mode?.respawn) {
       const all = mode.respawnDelay || content.world.main.respawnDelay, left = Math.max(0, all - (performance.now() - this.outAt) / 1000), p = this.fell.lastElementChild as HTMLElement;
       setText(p.firstElementChild!, `Back in ${Math.max(1, Math.ceil(left))}`); p.style.setProperty("--w", `${Math.round((1 - left / all) * 100)}%`);
+    } else {
+      setText(this.fell.querySelector("p b")!, view.watching ? `Watching ${view.watching}` : "Back next round");
+      const wait = state.skip !== "can" || performance.now() - this.outAt < SETTLE * 1000;
+      if (this.skip.hidden !== wait) this.skip.hidden = wait;
     }
   }
 
@@ -265,6 +280,8 @@ export class PaintHud {
     document.body.classList.toggle("soon", state.phase === "countdown" && state.timer < 1.15);
     document.body.classList.toggle("sides", teams.count > 0);
     document.body.classList.toggle("replay", view.replaying);
+    const rushing = state.skip === "on" && playing;
+    if (this.rush.hidden === rushing) { this.rush.hidden = !rushing; document.body.classList.toggle("rushing", rushing); }
     this.drawPings(state, content, me, view, pos);
     this.drawSides(state, content);
     for (const [id, cue] of this.directions) {
@@ -308,7 +325,8 @@ export class PaintHud {
       ...HELD.map((r, i): Action => ({ label: live && self.held & (1 << i) ? REWARD_NAMES[r] : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
     ];
     const extra = overtime(state, mode as Content["modes"][string]); if (extra && !this.extra) { this.say("Next splat wins!", { small: "Time is up, and it is a tie", color: "#ffc94d", seconds: 2 }, 3); playTune("warning"); } this.extra = extra;
-    this.kit.update({
+    // The board waits too, or everybody goes out at once, with all the sounds.
+    if (!rushing) this.kit.update({
       phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content), actions, heads: this.heads,
       clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
       line: !playing || this.stage || !self?.inGame ? "" : extra ? "A tie! The next splat wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : "",
