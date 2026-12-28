@@ -394,7 +394,7 @@ export const SPEC = {
     best: num(3, 0, 100, "Extra points for the fullest glass"),
     start: num(0.3, 0, 1, "How full a glass is at the start"),
     perTap: num(2.4, 1, 12, "One open barrel for every so many players. For the last toast there is only one"),
-    fill: num(0.26, 0.01, 5, "How much a tap gives per second"),
+    fill: num(0.18, 0.01, 5, "How much a tap gives per second"),
     foam: num(0.55, 0.05, 10, "Seconds that a full glass can stay under the tap before it foams over"),
     foamSpill: num(0.45, 0, 1, "How much you lose then"),
     tapRange: num(1.25, 0.3, 5, "How close to the tap you must stand"),
