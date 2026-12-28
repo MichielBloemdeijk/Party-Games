@@ -298,10 +298,11 @@ export class Campaign {
   }
 
   private human(x: Side): boolean { return x.people.some((id) => !this.state.bots.includes(id)); }
-  /** How many people the war needs to go on. After a long wait half is enough, but never twice in a row, so a few night owls can't finish it. */
-  needed(minutes: number): number {
-    return quorum(this.state.sides.reduce((a, s) => a + s.people.filter((id) => !this.state.bots.includes(id)).length, 0), minutes, this.state.small);
-  }
+  private get humanCount(): number { return this.state.sides.reduce((a, s) => a + s.people.filter((id) => !this.state.bots.includes(id)).length, 0); }
+  /** After a long wait half is enough, but never for two sessions in a row. */
+  needed(minutes: number): number { return quorum(this.humanCount, minutes, this.state.small); }
+  /** The people who could start this session are enough to keep it going. */
+  get minimumActive(): number { return quorum(this.humanCount, this.state.small ? Infinity : 0, false); }
   /** Goes on with the war, with these people. Sides without anybody are away. */
   resume(here: string[], minutes: number): boolean {
     const s = this.state, bots = new Set(s.bots), known = new Set(here.filter((id) => this.sideOf(id) >= 0 && !bots.has(id)));

@@ -331,3 +331,94 @@ test("the round prize does not move the coalition target after the bell", () => 
   expect(s.planets[0].owner).toBe(war.sideOf("cat"));
   expect(s.sides[war.sideOf("ann")].stars).toBe(sim.rules.prize);
 });
+
+test("orders stay private until the bell, then the escort counts in both views of the goal", () => {
+  const { sim, run, seen, asked } = start(["ann", "bob", "cat"], { mode: "evening" });
+  sim.startMatch();
+  const c = sim.war!, a = c.sideOf("ann"), at = c.reach(a).find((i) => c.state.planets[i].owner < 0)!;
+  c.state.planets[at].guest = "monster";
+  c.state.sides[a].leaders = [];
+  sim.order("ann", { k: "choose", planet: at });
+  sim.order("ann", { k: "escort", planet: at });
+  run(0.3, undefined, []);
+  expect(seen().war.sides[a].orders).toEqual([]);
+  run(150, () => sim.stage === "play", []);
+  expect(seen().war.sides[a].orders).toEqual([at, -1]);
+  expect(asked[0].stake!.goals!.ann.ahead!.ann).toBe(c.help(a, at));
+});
+
+test("a reconnect during the bell keeps a seat, and a newcomer before the call gets the right goal", () => {
+  const { sim, run, asked, seen } = start(["ann", "bob"], { bots: 1 });
+  sim.startMatch();
+  run(90, () => sim.stage === "bell");
+  const bot = sim.war!.state.bots[0], at = sim.war!.state.choices[bot];
+  sim.removePlayer("bob");
+  sim.addPlayer("cat", "Cat"); sim.enter("cat");
+  run(10, () => sim.stage === "play", []);
+  sim.addPlayer("bob", "Bob");
+  run(0.3, undefined, []);
+  expect(seen().round?.invited).toEqual(["ann", "bob", "cat"]);
+  expect(seen().choices.cat).toBe(at);
+  expect(asked[0].stake!.goals!.cat).toBeDefined();
+  expect(asked[0].stake!.goals![bot]).toBeUndefined();
+});
+
+test("a bot that finishes first keeps the win for whoever takes the seat during play", () => {
+  const { sim, run, asked, seen } = start(["ann", "bob"], { bots: 1 });
+  sim.startMatch();
+  run(90, () => sim.stage === "play");
+  const { id, people, bots } = asked[0], at = sim.war!.state.choices[bots[0].id];
+  sim.addPlayer("cat", "Cat"); sim.enter("cat");
+  sim.onRound({ id, players: [...bots, ...people].map((p, i) => ({ ...p, bot: !i, team: 0, place: i + 1, score: 3 - i, wins: 0, falls: 2 })) });
+  run(0.3, undefined, []);
+  const s = seen(), cat = sim.war!.sideOf("cat");
+  expect(s.last!.places).toEqual([{ id: "cat", place: 1 }, { id: "ann", place: 2 }, { id: "bob", place: 3 }]);
+  expect(s.war.sides[cat].stars).toBe(sim.rules.prize);
+  expect(s.last!.choices.cat).toBe(at);
+  expect(sim.story.counts[sim.story.ids.indexOf("cat")].falls).toBe(2);
+});
+
+test("waiting and restarting keep finished turns, including bot orders and spending", () => {
+  const w = start(["ann", "bob", "cat"], { mode: "evening", bots: 1 });
+  w.sim.startMatch();
+  const c = w.sim.war!, bot = c.state.bots[0], side = c.sideOf(bot);
+  w.sim.order("ann", { k: "choose", planet: c.reach(c.sideOf("ann"))[0] });
+  w.sim.order("ann", { k: "go" });
+  w.run(9, undefined, []);
+  const at = c.state.choices[bot], before = structuredClone(c.state.sides[side]);
+  expect(at).toBeDefined();
+  w.sim.removePlayer("bob"); w.sim.removePlayer("cat");
+  w.run(20, undefined, []);
+  expect(w.sim.stage).toBe("wait");
+  const next = start(["ann", "cat"]);
+  next.sim.restore(JSON.parse(JSON.stringify(w.sim.unsaved())));
+  next.run(9, undefined, []);
+  expect(next.seen().stage).toBe("choose");
+  expect(next.seen().go).toEqual(["ann"]);
+  expect(next.sim.war!.state.choices[bot]).toBe(at);
+  expect(next.sim.war!.state.sides[side]).toEqual(before);
+});
+
+test("the wait survives a restart and half the table can keep playing after it, once", () => {
+  const w = start(["ann", "bob", "cat", "dan", "eve", "fay"], { mode: "evening" });
+  w.sim.startMatch();
+  for (const id of ["cat", "dan", "eve", "fay"]) w.sim.removePlayer(id);
+  w.run(21, undefined, []);
+  expect(w.seen()).toMatchObject({ stage: "wait", need: 4, waited: 0 });
+  w.sim.unsaved();
+  w.run(1200, undefined, []);
+  expect(w.seen()).toMatchObject({ stage: "wait", need: 3, waited: 20 });
+  const next = start(["ann", "bob", "cat"]);
+  next.sim.restore(JSON.parse(JSON.stringify(w.sim.unsaved())));
+  next.run(30, undefined, []);
+  expect(next.seen()).toMatchObject({ stage: "choose", war: { small: true } });
+  next.sim.removePlayer("cat");
+  next.run(1220, undefined, []);
+  expect(next.seen()).toMatchObject({ stage: "wait", need: 4, waited: 20 });
+  next.sim.addPlayer("cat", "Cat");
+  next.run(1, undefined, []);
+  expect(next.sim.stage).toBe("wait");
+  next.sim.addPlayer("dan", "Dan");
+  next.run(1, undefined, []);
+  expect(next.seen()).toMatchObject({ stage: "choose", war: { small: false } });
+});
