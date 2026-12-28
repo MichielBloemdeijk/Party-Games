@@ -19,7 +19,7 @@ export interface Meta extends MatchMeta {
   /** What the hitch button was pressed for, and how long ago. */
   task: { what: "steal" | "drop"; whom: string; t: number } | null;
   /** Seconds of pushing without moving, of standing still in a bay, and until it is put back on the road. */
-  stuck: number; still: number; sink: number; x: number; y: number;
+  stuck: number; still: number; sink: number; x: number; y: number; wx: number; wy: number; lost: number;
   /** Until when a bump does not count again, by the clock of the match. */
   bumped: number;
   /** The last who touched you, for who gets the blame. */
@@ -87,7 +87,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
   // ---------------------------------------------------------------- what the core asks for
 
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); p.tale = new Tale(); return p; }
-  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, quiet: 0, tip: 0, quack: 0, toot: 0, began: false, brain: newBrain() }; }
+  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, x: 0, y: 0, wx: 0, wy: 0, lost: 0, bumped: 0, hitBy: "", hitAt: -99, grudge: "", grudgeTill: 0, quiet: 0, tip: 0, quack: 0, toot: 0, began: false, brain: newBrain() }; }
   active(p: Player): boolean { return p.alive; }
   override contentChanged(): void {
     if (!Object.hasOwn(this.content.bots, this.state.botLevel)) this.state.botLevel = Object.keys(this.content.bots)[0];
@@ -188,19 +188,28 @@ export class TruckSim extends Match<Player, Content, Meta> {
     if (!g.hard && g.h < -0.9) { m.sink = 0.7; p.tale.dips++; this.fx("splash", id, p); const t = this.trailerOf(p); if (t) this.cargo.lose(t, 0.12); return; }
     // Pushing against something that does not give way.
     // Wheels that turn say nothing, only whether the truck gets anywhere.
-    if (Math.hypot(p.x - m.x, p.y - m.y) > 1.1) { m.x = p.x; m.y = p.y; m.stuck = 0; }
-    m.stuck = Math.abs(m.cmd.gas) > 0.3 && p.stun <= 0 ? m.stuck + dt : Math.max(0, m.stuck - dt * 3);
-    if (m.stuck > this.rules.stuck) { m.stuck = 0; this.fx("back", id, p); this.putBack(id, p); return; }
+    const real = Math.hypot(p.x - m.x, p.y - m.y) / dt; m.x = p.x; m.y = p.y;
+    m.stuck = Math.abs(m.cmd.gas) > 0.3 && real < 0.9 && p.stun <= 0 ? m.stuck + dt : Math.max(0, m.stuck - dt * 3);
+    // Going to and fro between two houses is stuck as well.
+    if (g.hard || Math.hypot(p.x - m.wx, p.y - m.wy) > 12) { m.wx = p.x; m.wy = p.y; m.lost = 0; } else if (Math.abs(m.cmd.gas) > 0.3) m.lost += dt;
+    if (m.stuck > this.rules.stuck || m.lost > this.rules.stuck * 3) { m.stuck = m.lost = 0; this.fx("back", id, p); this.putBack(id, p); return; }
     m.toot = Math.max(0, m.toot - dt);
     this.wayside.each(id, p, m, dt);
     this.park(id, p, m, dt);
     this.jobs.offer(id, p, m, dt);
   }
   putBack(id: string, p: Player): void {
-    const t = this.trailerOf(p), at = this.besideRoad(p.x, p.y, p.dir, t?.to ?? this.nearestYard(p.x, p.y).n);
+    const t = this.trailerOf(p), at = (t && this.again(p, t.to)) ?? this.besideRoad(p.x, p.y, p.dir, t?.to ?? this.nearestYard(p.x, p.y).n);
     this.put(p, at.x, at.y, at.a);
     p.back = 1.6; p.safe = Math.max(p.safe, 2.5); p.falls++;
     this.fx("back", id, p, 1);
+  }
+  /** Stuck while parking: in front of the same bay again, but not so neat that it is worth doing on purpose. */
+  private again(p: Player, to: number): { x: number; y: number; a: number } | null {
+    const C = this.country, d = C.depots[to], c = Math.cos(d.a), s = Math.sin(d.a);
+    if (!this.inYard(d, p.x, p.y)) return null;
+    const vOf = (q: { x: number; y: number }) => (q.y - d.y) * c - (q.x - d.x) * s, rear = { x: p.x - Math.cos(p.tail) * 8, y: p.y - Math.sin(p.tail) * 8 }, k = d.docks.reduce((a, b) => (Math.abs(vOf(b) - vOf(rear)) < Math.abs(vOf(a) - vOf(rear)) ? b : a)), way = vOf(rear) > vOf(k) ? 1 : -1, at = C.out(d, 13, vOf(k) + way * 2.5);
+    return this.people().some(([, q]) => q !== p && Math.hypot(q.x - at.x, q.y - at.y) < 15) ? null : { ...at, a: d.a - way * 0.22 };
   }
   nearestYard(x: number, y: number): Depot { return this.country.depots.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a)); }
   inYard(d: Depot, x: number, y: number, more = 0): boolean { const c = Math.cos(d.a), s = Math.sin(d.a), dx = x - d.x, dy = y - d.y; return Math.abs(dx * c + dy * s) < YARD.deep / 2 + more && Math.abs(dy * c - dx * s) < YARD.wide / 2 + more; }

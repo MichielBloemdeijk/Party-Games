@@ -60,7 +60,8 @@ export function stepRig(p: Rig, cmd: Command, w: DriveWorld, dt: number): void {
   const bay = K && p.v < 0.5 && gas <= 0 ? near(p, w.country) : null, back = bay ? R.back + (R.backBay - R.back) * bay.k * clamp((17 - bay.at.deep) / 6, 0, 1) : R.back;
   if (gas > 0 || p.burn) {
     const f = clamp(p.v / top, 0, 1);
-    if (p.v < 0) p.v = Math.min(0, p.v + R.brake * dt);
+    // Not back to exactly 0, or a hill takes it below that again every step and nobody ever gets going.
+    if (p.v < 0) p.v += R.brake * dt;
     else if (p.v < top) p.v += ((pull * Math.max(gas, p.burn ? 1 : 0) + (p.burn ? R.boostPower : 0)) * (1 - f * f)) * dt;
   } else if (gas < 0) {
     if (p.v > 0.3) p.v = Math.max(0, p.v + gas * R.brake * (K?.brakes ?? 1) * Math.min(1, wet + 0.25) * dt);
