@@ -128,6 +128,8 @@ export class RoundFrame {
     this.frame = null;
     if (old && old !== guest) { if (this.gate && old.classList.contains("in")) this.gate.go(() => old.remove(), true); else old.remove(); }
     if (old && old === guest) {
+      // A page that nobody sees may not keep the mouse, or nothing on this page could be clicked any more.
+      old.contentDocument?.exitPointerLock?.(); old.blur();
       if (!this.keep || (on && small)) this.dismiss();
       else {
         const away = () => { if (this.frame === old) return; old.id = ""; old.classList.remove("in"); setTimeout(() => { if (this.guest === old && this.frame !== old && old.contentWindow) sleep(old.contentWindow); }, 500); };

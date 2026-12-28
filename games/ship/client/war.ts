@@ -23,9 +23,7 @@ export type Side = WarMap["sides"][number];
 /** Is there still something for you to do? */
 export const calls = (): boolean => !!war.map?.busy;
 export function tell(k: ToWar["k"]): void { if (war.framed) parent.postMessage({ bridge: "ship", k } satisfies ToWar, location.origin); }
-const heard = new Set<() => void>();
-export const onWar = (f: () => void): void => { heard.add(f); };
-export function hear(map: WarMap | null): void { war.map = map; war.stamp++; for (const f of heard) f(); }
+export function hear(map: WarMap | null): void { war.map = map; war.stamp++; }
 addEventListener("message", (e) => { if (e.origin === location.origin && (e.source === parent || e.source === window) && toShip(e.data)) hear(e.data.map); });
 
 /** Is this page to be seen? A page that is hidden by the one around it does not know that by itself, so it asks its own frame. */

@@ -30,7 +30,7 @@ import { initNotes, note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
 import { Teach } from "./teach.ts";
 import { ShipView, type At } from "./view.ts";
-import { onWar, pretend, hear, seen, tell, war } from "./war.ts";
+import { pretend, hear, seen, tell, war } from "./war.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
@@ -52,8 +52,7 @@ order({ k: "mine" });
 /** Where to go at once, for who comes from the map of a war: the planet of somebody, or with "ship:" in front of it their ship. */
 const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = host || place;
 // Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.
-let wakes = true;
-onWar(() => { if (wakes && !straight) { wakes = false; setTimeout(() => { const p = state.players.get(me); if (p?.alive && !p.on) { order({ k: "bridge" }); captain.face("holo"); } }, 900); } });
+let wakes = !straight;
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
   for (const f of list) {
@@ -178,7 +177,8 @@ const key = (code: string): void => {
 controls.onKey = key;
 const hud = new ShipHud(desk, view, tools, () => { menu.open = true; }, use, glove, key);
 // Escape first lets go of the mouse without telling the page, so open the menu then.
-controls.onLock = (on) => { if (!on && !meant && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; meant = false; };
+// The page around this one takes the mouse away when you leave for the map. That is no reason to open the menu.
+controls.onLock = (on) => { if (!on && !meant && !(visiting && !document.hasFocus()) && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; meant = false; };
 startSound(initNotes);
 
 // ---------------------------------------------------------------- prediction
@@ -245,6 +245,7 @@ function frame(now: number): void {
   if (!ship) return;
   deck = deckNow(ship);
   arrive(self);
+  if (wakes && war.map && self.alive && !lobby) { wakes = false; if (!self.on) { order({ k: "bridge" }); captain.face("holo"); } }
   beat++;
   mine ??= predict.reconciler(self, {
     input, fields: FIELDS, smoothMs: 50, snap: 3,

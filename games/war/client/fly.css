@@ -135,6 +135,8 @@ body.belling #hud, body.belling #labels, body.belling #pilot { opacity: 0; point
 #bell h1 { margin: 0; display: flex; align-items: center; justify-content: center; gap: .22em; font: 800 clamp(38px, min(13vh, 13vw), 132px)/.95 var(--title); color: #ffd35c; text-transform: uppercase; letter-spacing: .01em; paint-order: stroke; -webkit-text-stroke: .1em #14182e; filter: drop-shadow(0 .06em 0 #14182e) drop-shadow(0 .12em .3em #000a); animation: slam .42s cubic-bezier(.2, 1.3, .4, 1) backwards; }
 #bell h1 .sign { width: .86em; height: .86em; flex: none; display: grid; place-items: center; padding: .1em; border-radius: .2em; background: #ffd35c; color: #14182e; } #bell h1 .sign svg { position: static; width: 100%; height: 100%; }
 @keyframes slam { from { scale: 2.6; opacity: 0; } 60% { opacity: 1; } } @keyframes thud { 20% { translate: 0 9px; } 45% { translate: 0 -5px; } 70% { translate: 0 2px; } }
+/* A long name would push its picture to the edge of the screen. */
+#bell h1.long span { font-size: .68em; text-wrap: balance; } @media (max-width: 720px), (max-height: 520px) { #bell h1.long { flex-direction: column; } #bell h1.long span { font-size: .8em; } }
 #bell.hit .says { animation: thud .35s .2s; }
 #bell .fight { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 14px; } #bell .fight p b { color: #ffd35c; }
 #bell .faces { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 94vw; } #bell .faces span { display: flex; flex-direction: column; align-items: center; gap: 2px; animation: popin .35s cubic-bezier(.2, 1.6, .4, 1) backwards; }

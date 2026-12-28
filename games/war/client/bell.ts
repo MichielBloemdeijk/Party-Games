@@ -64,7 +64,7 @@ export class Bell {
   private word(n: number): void {
     const { seen, w } = this, r = seen!.round!, big = this.says.append.bind(this.says);
     if (n === 1) { this.w.tone("reveal"); return; }
-    if (n === 2) { this.w.tone("law"); this.box.classList.remove("hit"); void this.box.offsetWidth; this.box.classList.add("hit"); big(el("p", {}, this.host < 0 ? "Next" : "Everybody plays"), el("h1", {}, gameIcon(r.game), el("span", {}, gameName(r.game)))); return; }
+    if (n === 2) { this.w.tone("law"); this.box.classList.remove("hit"); void this.box.offsetWidth; this.box.classList.add("hit"); big(el("p", {}, this.host < 0 ? "Next" : "Everybody plays"), el("h1", { className: gameName(r.game).length > 15 ? "long" : "" }, gameIcon(r.game), el("span", {}, gameName(r.game)))); return; }
     if (n === 3) {
       if (this.host < 0) return;
       const who = Object.entries(seen!.choices).filter(([, at]) => at === this.host).map(([id]) => id), more = who.length - 8;

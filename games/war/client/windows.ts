@@ -125,7 +125,7 @@ export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
   },
   law(x, m) {
     if (m.card && !x.war.cards.includes(m.card)) m.card = "";
-    const { war } = x, input = el("input", { maxLength: 28, placeholder: "The name of your law", value: m.title, ariaLabel: "The name of your law", autocomplete: "off" }); input.oninput = () => { m.title = input.value; m.typed = !!input.value; };
+    const { war } = x, input = el("input", { maxLength: 28, placeholder: "The name of your law", value: m.title, ariaLabel: "The name of your law", autocomplete: "off" }); input.oninput = () => { m.title = input.value; m.typed = !!input.value; }; input.onfocus = () => { if (!m.typed) input.select(); };
     return [scene("law", "You write the law"), body("laws", el("p", {}, `${x.writerPlayed ? "You finished last" : "You took over"} on ${planetName(war.writes)}. Pick a law for everybody who plays there.`), lawCards(war.cards, m.card, (l) => { if (!m.typed) m.title = TITLES[Math.floor(Math.random() * TITLES.length)]; m.card = l; tone("choose"); }), ...(m.card ? [el("label", { className: "law-name" }, "Your law is called", input)] : []), b("Sign the law", () => { if (m.card) { x.send({ k: "law", law: m.card, title: m.title }); m.card = ""; m.title = ""; m.typed = false; x.close(); } }, "wide main", !m.card))];
   },
   twist(x) { return [scene("council", "Pick the new rule"), body("laws", el("p", {}, "It counts for everybody. After three rules the oldest one goes."), ...x.war.offer.map((t) => b([icon(TWIST_ICON[t]), el("span", {}, el("b", {}, TWIST[t]), el("small", {}, TWISTS[t]))], () => { x.send({ k: "twist", twist: t }); tone("law"); }, "line")))]; },

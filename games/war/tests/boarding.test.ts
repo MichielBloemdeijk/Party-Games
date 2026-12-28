@@ -11,6 +11,7 @@ test("people start aboard when a war begins and after each game", () => {
   expect(startsAboard("choose", seen("choose"), "ann", -1, false)).toBe(false);
 });
 test("somebody who comes in the middle of a turn sees the map first", () => expect(startsAboard("", seen("choose"), "ann", -1, false)).toBe(false));
+test("nobody is moved when a war goes on after waiting for people", () => expect(startsAboard("wait", seen("choose"), "ann", -1, false)).toBe(false));
 test("whoever wants to stay on the map stays there", () => expect(startsAboard("result", seen("choose"), "ann", -1, true)).toBe(false));
 test("the bell brings everybody back", () => {
   expect(mayBoard(seen("choose"), "ann", -1)).toBe(true);
