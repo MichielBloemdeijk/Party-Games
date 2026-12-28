@@ -21,6 +21,7 @@ import { Rock, type Stone } from "./rock.ts";
 import { Rubble, brokenStone } from "./rubble.ts";
 import { SKINS, skinOf } from "./skins.ts";
 import { Slashes } from "./slash.ts";
+import { Story } from "./story.ts";
 
 const BUILDINGS = Object.keys(BUILT) as Building[], HIGH = 1.16;
 export interface Known { w: number; h: number; cells: Uint8Array }
@@ -135,12 +136,11 @@ export class BreachView {
     for (const g of this.ghosts.values()) { g.geometry.dispose(); g.removeFromParent(); }
     this.things.clear(); this.flying.clear(); this.bodies.clear(); this.ghosts.clear(); this.ghost = null; this.rubble.clear();
     this.layFloor(null, 0, 0);
-    if (this.model) { this.model.body.dispose(); this.model = null; }
+    this.play?.story.dispose(); this.play = null;
     const { colors, hazard, bridge, light } = SKINS[skin];
     this.rock.style(this.look.cut); this.decor.dress(this.look);
     this.hazard.restyle(hazard); this.hot.set(hazard.hot).lerp(new THREE.Color(hazard.flow), 0.6);
     this.planks = bridge.planks;
-    this.stage.background = new THREE.Color(colors.stage);
     this.studio.set("indoor", { look: light.look, grade: light.grade });
     this.lamps.dust = light.dust;
   }
@@ -483,17 +483,17 @@ export class BreachView {
   private lit(): void {
     if (this.stage.children.some((o) => o instanceof THREE.HemisphereLight)) return;
     const sun = new THREE.DirectionalLight("#fff3dd", 3), back = new THREE.DirectionalLight("#8fb4ff", 1.6); sun.position.set(3, 5, 4); back.position.set(-3, 3, -4);
-    this.stage.add(new THREE.HemisphereLight("#dfe8ff", "#5a4f58", 1.3), sun, back); this.lens.position.set(0, 1.9, 4.6); this.lens.lookAt(0, 0.86, 0);
+    this.stage.add(new THREE.HemisphereLight("#dfe8ff", "#5a4f58", 1.3), sun, back);
   }
   /** Draws in the stage of the menu, without the light of the mountain. */
   private apart(draw: () => void): void { const power = lamplight.lampPower.value, cave = lamplight.cave.value.clone(); lamplight.lampPower.value = 0; lamplight.cave.value.set(0, 0, 1e4, 1e4); draw(); lamplight.lampPower.value = power; lamplight.cave.value.copy(cave); }
   private shoot(coat: string, hat: string, accent: string): string {
     const S = 192, r = this.renderer, body = new Character(() => wear(this.look.character(coat, accent), hat, accent)), was = this.stage.background, clear = r.getClearAlpha(), px = new Uint8Array(S * S * 4);
     if (!this.shots) { const target = new THREE.WebGLRenderTarget(S, S, { samples: software ? 0 : 4 }), lens = new THREE.PerspectiveCamera(24, 1, 0.1, 20); lens.position.set(0.7, 1.7, 3.9); lens.lookAt(0.02, 1.22, 0); this.shots = { target, lens }; }
-    this.lit(); if (this.model) this.model.body.obj.visible = false; this.stage.background = null; this.stage.add(body.obj);
+    this.lit(); this.stage.background = null; this.stage.add(body.obj);
     body.grown(); for (let n = 0; n < 12; n++) body.update({ pick: 1, sword: 1, bow: 0, armour: 0, swings: 0 }, 0, 0, 1.15, { fighting: false, bag: 0, dashing: false }, 0.1); body.empty();
     this.apart(() => { r.setClearAlpha(0); r.setRenderTarget(this.shots!.target); r.clear(); r.render(this.stage, this.shots!.lens); r.readRenderTargetPixels(this.shots!.target, 0, 0, S, S, px); r.setRenderTarget(null); r.setClearAlpha(clear); });
-    body.dispose(); this.stage.background = was; if (this.model) this.model.body.obj.visible = true;
+    body.dispose(); this.stage.background = was;
     const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = c.height = S; const out = g.createImageData(S, S);
     // From light to what a screen shows, and the right way up.
     for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const a = ((S - 1 - y) * S + x) * 4, b = (y * S + x) * 4; for (let k = 0; k < 3; k++) out.data[b + k] = SRGB[px[a + k]]; out.data[b + 3] = px[a + 3]; }
@@ -513,24 +513,29 @@ export class BreachView {
     this.at.x = core.x; this.at.y = core.y + 1; this.at.zoom = 9; this.punch(0.5);
   }
   private stage = new THREE.Scene();
-  private lens = new THREE.PerspectiveCamera(30, 1.7, 0.1, 20);
   private skipped = 0;
-  private model: { look: string; body: Character } | null = null;
-  /** Draws somebody of this clan for the menu, with one level of gear after another. Call before `update`, which draws over it. */
-  portrait(to: HTMLCanvasElement, coat: string, own: string, now: number, hat = "none", accent = "#ffffff"): void {
-    const look = `${coat} ${own} ${hat} ${accent}`, r = this.renderer, size = r.getSize(this.v2), W = 272, H = 160, n = r.getPixelRatio(), t = now / 1000;
+  /** The game in three small plays, for the menu and the explanation, with your own character in it. Gives back which one is playing. */
+  story(to: HTMLCanvasElement[], who: { coat: string; own: string; hat: string; accent: string; foe: number; gem: string }, now: number, fresh = false): number {
+    const { coat, own, hat, accent, foe, gem } = who, look = `${coat} ${own} ${hat} ${accent} ${foe} ${gem}`, r = this.renderer, size = r.getSize(this.v2), n = r.getPixelRatio(), t = now / 1000;
+    if (!this.skin) return 0;
+    if (this.play?.look !== look) { this.play?.story.dispose(); const c = SKINS[this.skin].colors; this.play = { look, story: new Story(this.look, coat, own, hat, accent, c.rubble, gem, foe), all: true }; }
+    if (fresh) this.play.all = true;
+    const part = this.play.story.update(t), alone = to.length === 1;
     // Without graphics acceleration, every fourth frame is enough.
-    if (!this.skin || size.x < W || size.y < H || (software && this.skipped++ % 4)) return;
-    this.lit();
-    if (this.model?.look !== look) { this.model?.body.dispose(); this.model = { look, body: new Character(() => wear(this.look.character(coat, own), hat, accent)) }; this.stage.add(this.model.body.obj); }
-    const level = 1 + Math.floor(t / 3) % 3, fights = Math.floor(t / 9) % 2 > 0;
-    this.model.body.update({ pick: level, sword: level, bow: level, armour: level, swings: Math.floor(t / 1.5) % 256 }, 0, 0, 1.1 + Math.sin(t / 1.5) * 0.7, { fighting: fights, bag: 0.7, dashing: false }, software ? 1 / 12 : 1 / 60);
-    r.setRenderTarget(null); r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true);
-    this.apart(() => r.render(this.stage, this.lens));
-    r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y);
-    if (to.width !== W * n) { to.width = W * n; to.height = H * n; }
-    to.getContext("2d")!.drawImage(r.domElement, 0, r.domElement.height - H * n, W * n, H * n, 0, 0, W * n, H * n);
+    if (software && this.skipped++ % 4 && !this.play.all) return part;
+    to.forEach((c, k) => {
+      const which = alone ? part : k, W = Math.min(size.x, 272), H = Math.min(size.y, Math.round(W * 0.6));
+      // The other two stand still. They are only drawn again when the play goes on to the next.
+      if (which !== part && !this.play!.all && this.part === part) return;
+      this.play!.story.at(which, W / H); r.setRenderTarget(null); r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true);
+      this.apart(() => r.render(this.play!.story.obj, this.play!.story.lens));
+      if (c.width !== Math.round(W * n) || c.height !== Math.round(H * n)) { c.width = Math.round(W * n); c.height = Math.round(H * n); }
+      c.getContext("2d")!.drawImage(r.domElement, 0, r.domElement.height - c.height, c.width, c.height, 0, 0, c.width, c.height);
+    });
+    r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y); this.part = part; this.play.all = false;
+    return part;
   }
+  private play: { look: string; story: Story; all: boolean } | null = null; private part = 0;
 
   private fly(id: string, make: (g: THREE.Group) => void, dt: number): Flying {
     let f = this.flying.get(id);

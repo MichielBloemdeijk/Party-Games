@@ -20,7 +20,7 @@ export interface Skin {
   colors: {
     background: string;
     /** Behind the character in the menu. */
-    stage: string;
+   
     unknown: string; bedrock: string; wall: [string, string];
     /** How bright rock is that nobody can reach yet: plain rock, and rock with something in it. */
     deep: [number, number];
@@ -41,7 +41,7 @@ export const SKINS: Record<SkinId, Skin> = {
     name: "Dwarves in the mountain",
     content: {}, words: {},
     colors: {
-      background: "#0b0806", stage: "#33261c", unknown: "#0d0a09", bedrock: "#1d1816", wall: ["#59606f", "#69707f"], deep: [0.5, 0.75],
+      background: "#0b0806", unknown: "#0d0a09", bedrock: "#1d1816", wall: ["#59606f", "#69707f"], deep: [0.5, 0.75],
       map: { floor: "#a08468", stone: "#6d717c", iron: "#ffa66e", wall: "#c9cfda" },
       dust: "#b99a72", rubble: "#69707f", knock: "#c9cfda", falling: "#6e5846", boom: ["#ffb347", "#ff9a3c"], spark: "#ffe9a8",
     },
@@ -83,7 +83,7 @@ export const SKINS: Record<SkinId, Skin> = {
     },
     ground: { rock: "#dce9f3", floor: "#38586c" },
     colors: {
-      background: "#0f3247", stage: "#2b6483", unknown: "#142a38", bedrock: "#5b7d94", wall: ["#7fb4d6", "#92c4e2"], deep: [0.74, 0.8],
+      background: "#0f3247", unknown: "#142a38", bedrock: "#5b7d94", wall: ["#7fb4d6", "#92c4e2"], deep: [0.74, 0.8],
       map: { floor: "#3d5d70", rock: "#c3d5e2", wall: "#5b9cc8" },
       dust: "#ffffff", rubble: "#bfe3f5", knock: "#ffffff", falling: "#cfe6f3", boom: ["#fff0b8", "#ffc94d"], spark: "#e2f7ff",
     },
@@ -124,7 +124,7 @@ export const SKINS: Record<SkinId, Skin> = {
     },
     ground: { rock: "#8d88a3", floor: "#403c54" },
     colors: {
-      background: "#05050d", stage: "#221c44", unknown: "#0a0914", bedrock: "#3a3650", wall: ["#2fd6ff", "#5ae4ff"], deep: [0.55, 0.75],
+      background: "#05050d", unknown: "#0a0914", bedrock: "#3a3650", wall: ["#2fd6ff", "#5ae4ff"], deep: [0.55, 0.75],
       map: { floor: "#2d2a3b", rock: "#77728c", wall: "#5ae4ff" },
       dust: "#c9c4dc", rubble: "#7feaff", knock: "#8ff0ff", falling: "#8d88a3", boom: ["#c9a0ff", "#8f5cff"], spark: "#ffffff",
     },

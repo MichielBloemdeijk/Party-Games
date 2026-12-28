@@ -6,7 +6,16 @@ html, body { background: #0b0806; }
 [hidden] { display: none !important; }
 #game { cursor: crosshair; }
 /* The character of the skin takes the place of the personal one, which this game doesn't use. */
-#menu .portrait { border-radius: 8px; margin-bottom: 10px; }
+#menu .story { display: block; position: relative; width: 100%; padding: 0; margin-bottom: 10px; overflow: hidden; border-radius: 6px; flex: none; }
+#menu .story canvas { display: block; width: 100%; aspect-ratio: 5 / 3; object-fit: cover; } #menu .story b, #help .card b { font: 800 17px/1.15 var(--title); color: #fff; }
+#menu .story b { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 10px 8px; text-align: left; background: linear-gradient(transparent, #070a18e0); }
+#help { width: min(860px, calc(100vw - 24px)); } #help:not(.all) > h2, #help:not(.all) > ul { display: none; }
+#help .plays { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; counter-reset: n; margin-bottom: 12px; } #help .card { counter-increment: n; position: relative; border-radius: 6px; overflow: hidden; background: #131b3b; border: 2px solid var(--line); opacity: .72; transition: opacity .2s, border-color .2s, translate .2s; } #help .card.on { opacity: 1; border-color: var(--gold); translate: 0 -3px; }
+#help .card canvas { display: block; width: 100%; aspect-ratio: 5 / 3; } #help .card b { display: grid; place-items: center; min-height: 48px; padding: 6px 8px; text-align: center; } #help .card i { position: absolute; left: 8px; top: 8px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: var(--gold); color: #2a1700; font: 800 17px/1 var(--title); } #help .card i::before { content: counter(n); }
+#help .more { width: 100%; min-height: 40px; margin-bottom: 12px; }
+@media (max-width: 560px) { #help .plays { grid-template-columns: 1fr; gap: 8px; } #help .card { display: grid; grid-template-columns: 52% 1fr; } #help .card b { font-size: 19px; } }
+@media (max-width: 1000px) and (min-height: 521px) { #menu .story { margin-bottom: 14px; } #menu .story canvas { aspect-ratio: 21 / 9; } #menu .story b { font-size: 21px; } }
+@media (max-height: 520px) { #menu .story b { font-size: 14px; padding: 14px 8px 5px; } #help .card b { min-height: 38px; font-size: 15px; } #help .more { margin-bottom: 8px; } }
 #hud b, .arrow b, .flier b { font-weight: 900; }
 
 /* ---- the clans: their gem and how much is left of it, on both sides of the clock */

@@ -8,7 +8,7 @@ import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
-import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
+import { Session, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
 import { heldByWall } from "../events.ts";
@@ -123,7 +123,22 @@ const levelMap = (l: LevelDef, c: Content): SVGSVGElement => drawing(JSON.string
   const cave = buildCave(l, rngFrom(3), teamsNow()), color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.WALL ? map.wall : k === CELL.FLOOR ? map.floor : k === CELL.HAZARD ? hazard.map : k === CELL.IRON || k === CELL.GEM || k === CELL.STONE || k === CELL.WOOD ? c.blocks[BLOCKS[k]].blockColor : "");
   return { viewBox: `0 0 ${cave.w} ${cave.h}`, svg: `<rect width="${cave.w}" height="${cave.h}" fill="${map.rock ?? l.floorColor}"/>` + [...cave.cells].map((k, i) => (color(k) ? `<rect x="${i % cave.w}" y="${Math.floor(i / cave.w)}" width="1.05" height="1.05" fill="${color(k)}"/>` : "")).join("") };
 });
+// The menu itself plays how the game goes, so the text does not open by itself.
+save("breach-help", "seen");
 const help = new Help("breach");
+/** The three plays, in the window with the explanation. The text comes out when you ask for it. */
+const PLAYS = ["Dig and carry it home", "Make better gear", "Break their core"], cards = [0, 1, 2].map(() => { const c = el("canvas", {}), b = el("b", {}); return { c, b, root: el("div", { className: "card" }, el("i", {}), c, b) }; });
+const helpBox = document.getElementById("help")!, plays = el("div", { className: "plays" }, ...cards.map((c) => c.root)), more = el("button", { className: "more", onclick: () => { const on = helpBox.classList.toggle("all"); more.textContent = on ? "Less" : "More"; } }, "More");
+let helped = false;
+/** The play in the menu, and the three in the explanation, with your own character. */
+function playStory(p: Player, now: number): void {
+  if (!plays.isConnected) helpBox.prepend(plays, more);
+  const open = !helpBox.hidden; if (!open && !menu.visible) { helped = false; return; }
+  const c = clothesOf(content as never, p), who = { coat: colorOf(p), own: COLORS[p.color % COLORS.length], hat: c.hat, accent: c.accent, foe: p.team === 1 ? 2 : 1, gem: content!.blocks.gem.blockColor };
+  const part = view.story(open ? cards.map((k) => k.c) : [portrait], who, now, open !== helped); helped = open;
+  cards.forEach((k, n) => { setText(k.b, say(PLAYS[n])); k.root.classList.toggle("on", n === part); });
+  setText(caption, `${part + 1}. ${say(PLAYS[part])}`);
+}
 /** Settings that change how a clan works together. Like all settings of the match, only the host can change them. */
 interface Choice { title: string; note: () => string; now: () => unknown; options: [string, unknown][]; set: (v: unknown) => void }
 const main = (key: string) => (value: unknown) => room.send("content", { op: "set", group: "world", id: "main", key, value });
@@ -148,7 +163,10 @@ const menuOptions: MenuOptions = { game: "breach", points: "knockouts", classes:
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, menuOptions);
 // In place of the character of the other games.
 const portrait = el("canvas", { className: "portrait" });
-document.querySelector("#menu .you")!.prepend(portrait);
+const caption = el("b", {}), show3 = el("button", { className: "story", onclick: () => help.toggle(true) }, portrait, caption);
+// Upright it comes first, because the rest of that column is far down.
+const tall = matchMedia("(max-width: 1000px) and (min-height: 521px)"), putStory = (): void => { document.querySelector(tall.matches ? "#menu .mid, #menu .stage" : "#menu .you")!.prepend(show3); };
+tall.addEventListener("change", putStory); putStory();
 const admin = new Admin({ store, ...session.console, content: () => raw! });
 
 // ---------------------------------------------------------------- prediction
@@ -217,7 +235,7 @@ function frame(now: number): void {
   aimAt = touch.active ? { x: at.x + to.x, y: at.y + to.y } : view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
-  if (menu.visible) { const c = clothesOf(content as never, p); view.portrait(portrait, colorOf(p), COLORS[p.color % COLORS.length], now, c.hat, c.accent); }
+  playStory(p, now);
   view.setGhost(building && on ? { ...c, what: building, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null, TEAM_COLORS[p.team]);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
