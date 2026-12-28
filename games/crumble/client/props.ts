@@ -4,6 +4,7 @@ import { fuse } from "../../../core/client/fuse.ts";
 import { dice, trees } from "../../../core/client/nature.ts";
 import { bevel, puck, surface } from "../../../core/client/surface.ts";
 import { BOMB_R } from "../config.ts";
+import { uploadActive } from "./instances.ts";
 import type { ObstacleDef, WeaponDef } from "../spec.ts";
 
 /** A thing on the field: `grow` 0..1 when it appears, how healthy it still is, and how hard it was just hit. */
@@ -99,6 +100,8 @@ export class Props {
     const key = JSON.stringify([d.look, d.color, d.size, d.height]); let model = this.models.get(key);
     if (!model) {
       const built = this.build(d), many = d.look === "hedge" ? [] : built.root.children.map((c) => { const p = c as THREE.Mesh, i = new THREE.InstancedMesh(p.geometry, p.material as THREE.Material, MANY); i.castShadow = p.castShadow; i.receiveShadow = true; i.frustumCulled = false; i.count = 0; i.visible = false; this.scene.add(i); return i; });
+      // All material parts of one obstacle use the same poses and are disposed together.
+      for (let i = 1; i < many.length; i++) many[i].instanceMatrix = many[0].instanceMatrix;
       this.models.set(key, (model = { ...built, many, n: 0 }));
     }
     const obj = new THREE.Group(), one = !model.many.length, inner = one ? model.root.clone() : new THREE.Object3D(), me = { obj, inner, model }; if (one) obj.add(inner); else this.live.add(me);
@@ -116,8 +119,15 @@ export class Props {
   /** Call once per frame, after everything has its place. Only what is within `reach` of the middle of the picture. */
   draw(x: number, z: number, reach: number): void {
     for (const v of this.models.values()) v.n = 0;
-    for (const { obj, inner, model } of this.live) { if (model.n >= MANY || Math.abs(obj.position.x - x) > reach || Math.abs(obj.position.z - z) > reach) continue; obj.updateMatrix(); inner.updateMatrix(); this.m.multiplyMatrices(obj.matrix, inner.matrix); for (const i of model.many) i.setMatrixAt(model.n, this.m); model.n++; }
-    for (const v of this.models.values()) for (const i of v.many) { i.count = v.n; i.visible = v.n > 0; if (v.n) i.instanceMatrix.needsUpdate = true; }
+    for (const { obj, inner, model } of this.live) {
+      if (model.n >= MANY || Math.abs(obj.position.x - x) > reach || Math.abs(obj.position.z - z) > reach) continue;
+      obj.updateMatrix(); inner.updateMatrix();
+      model.many[0].setMatrixAt(model.n++, this.m.multiplyMatrices(obj.matrix, inner.matrix));
+    }
+    for (const { many, n } of this.models.values()) {
+      for (const part of many) { part.count = n; part.visible = n > 0; }
+      if (n) uploadActive(many[0].instanceMatrix, n);
+    }
   }
 
   /** A round bomb with a face, a cap and a fuse that burns. */

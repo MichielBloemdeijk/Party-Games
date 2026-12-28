@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { uploadActive } from "./instances.ts";
 import { software } from "../../../core/client/device.ts";
 import { clock, noiseUniform } from "../../../core/client/shade.ts";
 import { bevel } from "../../../core/client/surface.ts";
@@ -41,7 +42,8 @@ export class Chunks {
       const low = b.sy * 0.5; if (b.y < low && b.y > -0.6 && b.vy < 0 && this.ground(b.x, b.z)) { b.y = low; b.vy *= -0.38; b.vx *= 0.62; b.vz *= 0.62; b.wx *= 0.4; b.wy *= 0.4; }
       const k = Math.min(1, b.life * 4); this.mesh.setMatrixAt(n, this.m.compose(this.p.set(b.x, b.y, b.z), this.q.setFromEuler(this.e.set(b.ax, b.ay, 0)), this.s.set(b.sx * k, b.sy * k, b.sz * k))); this.mesh.instanceColor!.setXYZ(n++, b.r, b.g, b.b);
     }
-    this.mesh.count = n; this.mesh.visible = n > 0; if (n) this.mesh.instanceMatrix.needsUpdate = this.mesh.instanceColor!.needsUpdate = true;
+    this.mesh.count = n; this.mesh.visible = n > 0;
+    uploadActive(this.mesh.instanceMatrix, n); uploadActive(this.mesh.instanceColor!, n);
   }
 }
 
@@ -56,7 +58,7 @@ class Quads {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = order; scene.add(this.mesh);
   }
   add(x: number, y: number, z: number, w: number, a: number, b: number, c: number, d: number, col: THREE.Color, alpha = 1): void { if (this.n >= this.max) return; const i = this.n++; this.a.setXYZW(i, x, y, z, w); this.b.setXYZW(i, a, b, c, d); this.c.setXYZW(i, col.r, col.g, col.b, alpha); }
-  end(): void { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) for (const v of [this.a, this.b, this.c]) { v.clearUpdateRanges(); v.addUpdateRange(0, this.n * 4); v.needsUpdate = true; } this.n = 0; }
+  end(): void { this.g.instanceCount = this.n; this.mesh.visible = this.n > 0; if (this.n) for (const v of [this.a, this.b, this.c]) uploadActive(v, this.n); this.n = 0; }
 }
 
 /** All shots: a white-hot core in a coloured glow, and the light that it throws on the floor. Two draw calls, whatever the number. */
