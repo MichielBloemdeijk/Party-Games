@@ -31,7 +31,7 @@ interface Choice { id: Place; name: string; say: string; color: string; art: str
 const enter = (id: string, live = false) => { menuSounds.launch(); go(GAMES[id].href + (live ? "#join" : ""), GAMES[id].name, GAMES[id].image); };
 /** The four big ways to go. The planet has a place for each. */
 const CHOICES: Choice[] = [
-  { id: "party", name: "Party", say: "A round of every game. One winner.", color: "#ff4f86", act: () => enterIf("party"),
+  { id: "party", name: "Party", say: "Vote, play, collect points. One winner.", color: "#ff4f86", act: () => enterIf("party"),
     art: '<path d="M18 10h28v13c0 9-5 16-14 17-9-1-14-8-14-17z" fill="#ffd23f"/><path d="M18 14H8c0 9 3 15 11 16M46 14h10c0 9-3 15-11 16" fill="none" stroke="#ffd23f" stroke-width="5"/><path d="M28 39h8v8h-8z" fill="#f29a1c"/><path d="M19 47h26v8H19z" fill="#fff3d8"/><path d="M32 14l2.700 5.500 6 .9-4.300 4.200 1 6L32 27.800l-5.400 2.800 1-6-4.300-4.200 6-.9z" fill="#fff"/>' },
   { id: "war", name: "War", say: "Your ship. Your friends. The whole galaxy.", color: "#ff7a2f", act: () => enterIf("war"),
     art: '<circle cx="28" cy="37" r="18" fill="#45c8ff"/><path d="M14 29c6-3 11 2 16-1s7-7 12-6a18 18 0 0 1 3 9c-6 2-8 7-14 6s-8 4-15 7a18 18 0 0 1-2-15z" fill="#5fe08a"/><path d="M4 45c9 8 40-6 50-22" fill="none" stroke="#fff3d8" stroke-width="4" stroke-linecap="round"/><path d="M59 5c-9-1-16 4-20 13l7 7c9-4 14-11 13-20z" fill="#fff"/><path d="M39 18l-8 1 5 3zM46 25l-1 8-3-5z" fill="#ff4f5f"/><circle cx="50" cy="14" r="3.600" fill="#3b2f78"/>' },
