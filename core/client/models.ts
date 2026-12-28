@@ -165,8 +165,16 @@ export class ModernBody implements Body {
     this.glow = mat("#ffffff", { emissiveIntensity: 0.9 });
     const glass = mat("#0b0e1a", { roughness: 0.08, metalness: 0.4 }), light = mat("#ffffff", { emissive: "#dff6ff", emissiveIntensity: 1.6 });
 
+    // SkeletonUtils clones a skeleton per mesh. Share the bone texture within this
+    // character so the torso and limbs only upload their pose once per frame.
+    let skeleton: THREE.Skeleton | undefined;
     this.rig.traverse((o) => {
       if (!(o instanceof THREE.Mesh)) return;
+      if (o instanceof THREE.SkinnedMesh) {
+        const first = skeleton;
+        if (!first) skeleton = o.skeleton;
+        else if (first.boneInverses === o.skeleton.boneInverses && first.bones.every((b, i) => b === o.skeleton.bones[i])) o.skeleton = first;
+      }
       o.castShadow = true;
       o.frustumCulled = false;
       o.material = /Cape/.test(o.name) ? accent : /Body/.test(o.name) ? main : limbs;
