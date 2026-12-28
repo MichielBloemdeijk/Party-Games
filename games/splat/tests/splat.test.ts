@@ -67,6 +67,14 @@ describe("moving in 3D", () => {
     g.run(0.3); expect(g.p("a").duck).toBe(1);
     g.run(1, { a: { mx: 1 } }); expect(g.p("a").x).toBeGreaterThan(1.4); expect(g.p("a").duck).toBe(0);
   });
+  test("crouching while you run is a slide, crouching from standing still is not", () => {
+    const far = (run: boolean) => {
+      const g = setup(FLAT, "a"); g.put("a", -8, 0);
+      if (run) g.run(0.5, { a: { mx: 1 } });
+      const from = g.p("a").x; g.run(0.5, { a: { mx: 1, duck: true } }); return g.p("a").x - from;
+    };
+    expect(far(true)).toBeGreaterThan(far(false) * 1.8);
+  });
   test("nobody leaves the field", () => {
     const g = setup(FLAT, "a"); g.put("a", 8, 0); g.run(2, { a: { mx: 1, dash: true, jump: true } });
     expect(g.p("a").x).toBeLessThan(10);

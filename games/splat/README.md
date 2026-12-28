@@ -6,7 +6,7 @@ A 3D paintball shooter in first person, in places you will know again: a harbour
 
 WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
 
-**Sliding.** Crouch while you run and you slide: fast and low for a moment, and still able to shoot. Slide off an edge or jump out of it to keep your speed.
+**Sliding.** Crouch while you run and you slide: fast and low for a moment, and still able to shoot. Jump out of it to keep your speed.
 
 **Aiming and leaning.** While you aim you look along the sights, or through the scope of the Longshot. You walk slower, turn slower and shoot straighter. Hold Q or E while aiming to lean left or right, around a corner or a tree. Your head and gun really move there, so others can hit them. How slowly you turn while aiming is a slider in the menu, the rest is under World and Weapons in the console.
 
