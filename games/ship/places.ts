@@ -11,7 +11,8 @@ export interface PlaceDef {
   x: number; y: number; r: number; ground: string; seed: number;
   /** Where you want to go once you are there. */
   look: Vec;
-  solids: { at: Vec; r: number; h: number }[];
+  /** `hot` throws back whoever touches it. */
+  solids: { at: Vec; r: number; h: number; hot?: boolean }[];
   uses: { at: Vec; up: number; label: string; does: PlaceDeed; says: string[]; /** Which one, for things that are there more than once. */ n?: number }[];
   /** They throw you up. */
   pads?: Vec[];
@@ -29,7 +30,7 @@ export const WRECK = [["bathtub", 1.15, 0.2, 1.9, 0.5, 0.9], ["rocket", 0.9, 1.3
 export const PLACES: PlaceDef[] = [
   {
     name: "the sheep moon", hello: "The sheep moon. One of them has a bell on. You can feel it.", x: 0, y: 72, r: 13, ground: "#7fb069", seed: 1, look: dirOf(1, 0.6),
-    solids: [...HERD.map((at) => ({ at, r: 0.5, h: 1 })), { at: BARN, r: 1.4, h: 9 }],
+    solids: [...HERD.map((at) => ({ at, r: 0.5, h: 1 })), { at: BARN, r: 1.95, h: 9 }],
     uses: HERD.map((at, i) => ({ at, up: 0.8, label: "Pet the sheep", does: i === BELL ? "bell" : "talk", says: i === BELL ? ["Sheep bell! The sheep on your ship no longer kicks. It rings now."] : ["Baa.", "Baa?", "It is not this one.", "This one bites.", "It ignores you."] })),
   },
   {

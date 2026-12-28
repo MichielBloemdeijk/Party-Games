@@ -111,6 +111,8 @@ type Action = keyof typeof NAMES;
 export class Touch {
   active = false;
   onAct: (a: "use" | "throw") => void = () => {};
+  /** A short tap while you walk around. */
+  onTap: (x: number, y: number) => void = () => {};
   private root = document.getElementById("touch")!;
   private base = el("div", { className: "stick left" }, el("i"));
   private buttons = {} as Record<Action, HTMLElement>;
@@ -174,7 +176,7 @@ export class Touch {
       if (k) { this.held.delete(e.pointerId); this.buttons[k].classList.remove("down"); }
       if (!f) return;
       if (f.kept) hands.drop();
-      if (e.type === "pointerup" && !f.moved && performance.now() - f.at < QUICK && hands.free) hands.tap(f.x, f.y);
+      if (e.type === "pointerup" && !f.moved && performance.now() - f.at < QUICK) { if (hands.free) hands.tap(f.x, f.y); else this.onTap(f.x, f.y); }
     };
     addEventListener("pointerup", end);
     addEventListener("pointercancel", end);

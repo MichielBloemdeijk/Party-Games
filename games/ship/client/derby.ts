@@ -195,7 +195,7 @@ export class DerbyView {
     this.root.hidden = busy;
     if (!busy) this.hud(now);
     this.n.help.set(this.rules());
-    view.space.position.copy(this.camera.position);
+    view.heavens(dt, this.camera, this.scene);
     view.renderer.render(this.scene, this.camera);
     if (this.self) { const f = this.flyers.get(me); if (f) lightAt(this.toScreen(f.x, 0, f.y)); }
     return true;

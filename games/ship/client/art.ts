@@ -1,5 +1,7 @@
+import { software } from "../../../core/client/device.ts";
 import { COLORS as INKS } from "../../../core/client/character.ts";
 import { ART, COLORS, COPY, FACES, MADE, PRINTS } from "../art.ts";
+import { DRAW_BOOK } from "./artwork.ts";
 import { DRAW_MORE } from "./more.ts";
 
 // Stickers drawn in code. Every sticker gets a white edge, as if it is cut out.
@@ -14,7 +16,11 @@ function cut(draw: (c: C2) => void): HTMLCanvasElement {
   y.globalCompositeOperation = "source-in";
   y.fillStyle = "#fff";
   y.fillRect(0, 0, CELL, CELL);
-  for (let i = 0; i < 28; i++) z.drawImage(w, Math.cos((i / 28) * 6.283) * 9, Math.sin((i / 28) * 6.283) * 9);
+  for (let i = 0; i < 20; i++) z.drawImage(w, Math.cos((i / 20) * 6.283) * 9, Math.sin((i / 20) * 6.283) * 9);
+  // A thin dark line between the picture and the white, and light from the top left over all of it.
+  y.fillStyle = "#2a1f3d"; y.fillRect(0, 0, CELL, CELL);
+  z.globalAlpha = 0.5; for (let i = 0; i < 8; i++) z.drawImage(w, Math.cos(i * 0.785) * 2.2, Math.sin(i * 0.785) * 2.2); z.globalAlpha = 1;
+  x.globalCompositeOperation = "source-atop"; const l = x.createLinearGradient(40, 10, 200, 246); l.addColorStop(0, "#ffffff3c"); l.addColorStop(0.42, "#ffffff00"); l.addColorStop(1, "#1a0b3c2e"); x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = l; x.fillRect(0, 0, CELL, CELL);
   z.drawImage(a, 0, 0);
   return o;
 }
@@ -262,13 +268,15 @@ const made = new Map<number, HTMLCanvasElement>();
 /** A picture of one sticker. Number 0 is the broken egg. */
 export function picture(art: number): HTMLCanvasElement {
   let c = made.get(art);
-  if (!c) made.set(art, (c = cut(art === EGG ? egg : MADE.includes(art) ? crew(art) : DRAW[ART[art]] ?? DRAW_MORE[ART[art]] ?? text(["?"], "#8f9bb3"))));
+  if (!c) made.set(art, (c = cut(art === EGG ? egg : MADE.includes(art) ? crew(art) : DRAW[ART[art]] ?? DRAW_MORE[ART[art]] ?? DRAW_BOOK[ART[art]] ?? text(["?"], "#8f9bb3"))));
   return c;
 }
-export const COLS = 8, ROWS = Math.ceil((ART.length + MADE.length) / COLS);
+export const COLS = 16, ROWS = Math.ceil((ART.length + MADE.length) / COLS);
 /** All stickers in one picture, so that everything that is stuck on a wall is drawn at once. */
 export function atlas(): HTMLCanvasElement {
-  const [c, g] = canvas(COLS * CELL, ROWS * CELL);
-  for (const art of [...ART.keys(), ...MADE]) { const i = cellOf(art); g.drawImage(picture(art), (i % COLS) * CELL, Math.floor(i / COLS) * CELL); }
+  // A phone gets a smaller one.
+  const k = Math.min(4096, matchMedia("(pointer: coarse)").matches || software ? 2560 : 4096) / COLS, [c, g] = canvas(COLS * k, ROWS * k);
+  g.imageSmoothingQuality = "high";
+  for (const art of [...ART.keys(), ...MADE]) { const i = cellOf(art); g.drawImage(picture(art), (i % COLS) * k, Math.floor(i / COLS) * k, k, k); }
   return c;
 }

@@ -27,7 +27,7 @@ afterAll(async () => {
 
 /** Everything on the screen that is wrong for a thumb: what overlaps, what sticks out and what belongs to a keyboard. */
 const faults = (page: Page) => page.evaluate(() => {
-  const all = [...document.querySelectorAll<HTMLElement>("#info button, #bar button, #acts button, #goes button, #way, #tip, .act, .stick, .plate")].map((e) => ({ name: e.textContent || e.className, round: e.matches(".act, .stick"), r: e.getBoundingClientRect(), seen: getComputedStyle(e).visibility !== "hidden" })).filter(({ r, seen }) => r.width > 0 && seen), out: string[] = [];
+  const all = [...document.querySelectorAll<HTMLElement>("#info button, #bar button, #acts button, #goes button, #way, #tip, .act, .stick, .plate, .post")].map((e) => ({ name: e.textContent || e.className, round: e.matches(".act, .stick"), r: e.getBoundingClientRect(), seen: getComputedStyle(e).visibility !== "hidden" })).filter(({ r, seen }) => r.width > 0 && seen), out: string[] = [];
   for (const { name, r } of all) if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) out.push(`${name} sticks out`);
   all.forEach((a, i) => { for (const b of all.slice(i + 1)) {
     const over = a.round && b.round ? Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8 : a.r.left < b.r.right - 2 && b.r.left < a.r.right - 2 && a.r.top < b.r.bottom - 2 && b.r.top < a.r.bottom - 2;

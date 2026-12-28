@@ -1,5 +1,9 @@
-import { colorOf } from "../../../core/client/character.ts";
+import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import { sign } from "../../../core/client/game-signs.ts";
+import "../../../core/client/game-hud.css";
+import { face } from "../../../core/client/portraits.ts";
+import { isBridge } from "../bridge.ts";
 import { enginesOf } from "../build.ts";
 import { roomAt } from "../deck.ts";
 import { nearest } from "../flight.ts";
@@ -9,14 +13,21 @@ import { HOME, homeAt, placeAt, placeOf } from "../home.ts";
 import { PLACES } from "../places.ts";
 import type { Aim } from "./aim.ts";
 import { colorOfHome } from "./home.ts";
-import type { Desk, Mode, Tools } from "./tools.ts";
+import { KEYS } from "./keys.ts";
+import type { Desk, Tools } from "./tools.ts";
 import type { ShipView } from "./view.ts";
+import { MomentSign } from "./moments.ts";
+import { war } from "./war.ts";
 
 const title = (name: string) => name.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase());
-const MODES: [mode: Mode, name: string, key: string][] = [["stick", "Stickers", "1"], ["inside", "Build", "2"], ["plan", "Plan", "3"], ["ships", "Visit", "4"]];
+/** The way into the round menu: you, in a bubble. */
+const LABEL = "Decorate";
 
-/** Keys for what you can do in some places. */
-export const KEYS: Record<string, string> = { in: "B", out: "B", stand: "Q", land: "L", home: "O", answer: "P", claim: "K", planet: "N" };
+/** Drawn signs for what you can do in some places. */
+const DOOR = '<path fill-rule="evenodd" d="M3 1h13v22H3zM11.500 11.500a1.600 1.600 0 1 0 3.200 0a1.600 1.600 0 1 0-3.200 0z"/>', BALL = '<circle cx="12" cy="12" r="7.500"/><path d="M1.500 17.500C5 21 21 11 22.500 6.500c-3-1-5 .5-6 1l1.500 1.500C14 13 9 15.500 5.500 16l-.5-2c-2 1-3.500 2.500-3.500 3.500z" opacity=".6"/>';
+const DRAWN: Record<string, string> = { in: "launch", out: "jump", stand: "jump", land: "flag", home: "launch", answer: '<path d="M5 1l4 1 1.500 5L8 9c1 3 3.500 5.500 6.500 7l2.500-2.500 5 2 1 4c-1 3-3.500 3.500-6 3C9 21 3 14.500 1.500 7 1 4 2.500 1.500 5 1z"/>', claim: "flag", planet: BALL, helm: '<path fill-rule="evenodd" d="M10.500 0h3v3.700a8.400 8.400 0 0 1 3.600 1.500l2.700-2.700 2 2-2.700 2.700a8.400 8.400 0 0 1 1.500 3.300H24v3h-3.400a8.400 8.400 0 0 1-1.500 3.600l2.700 2.700-2 2-2.700-2.700a8.400 8.400 0 0 1-3.600 1.500V24h-3v-5.400a8.400 8.400 0 0 1-3.600-1.500l-2.700 2.700-2-2 2.700-2.700a8.400 8.400 0 0 1-1.500-3.600H0v-3h3.400a8.400 8.400 0 0 1 1.500-3.300L2.200 4.500l2-2 2.700 2.700a8.400 8.400 0 0 1 3.600-1.500zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/><circle cx="12" cy="12" r="2.500"/>', map: "aim", go: "pull", door: DOOR };
+/** What stands in space around you, far away. */
+interface Far { key: string; at: { x: number; y: number; z: number }; name: string; color: string; /** A planet that you can fly to. */ to?: number; tap: () => void }
 
 /** A name on the screen: its place, its size, and how far it was moved to stay clear of the rest. */
 interface Plate { e: HTMLElement; text: string; w: number; h: number; x: number; y: number; far: number; up: number; seen: boolean }
@@ -30,8 +41,14 @@ export class ShipHud {
   private grab = el("button", { id: "grab" });
   private acts = $("acts");
   private bar = $("bar");
+  private you = el("button", { className: "you", ariaLabel: LABEL });
+  private looks = "";
   private goes = $("goes");
-  private way = el("button", { id: "way", hidden: true }, "Fly to a place");
+  private way = el("button", { id: "way", hidden: true }, sign(BALL), el("span", {}, "Where to?"));
+  private posts = [0, 1].map(() => { const e = el("button", { className: "post" }, el("i"), el("b"), el("small")); e.hidden = true; return { e, key: "", tap: () => {} }; });
+  /** The planet that you point at while you fly, by its number, or 0. */
+  aims = 0;
+  private aimed = "";
   private list = false;
   private name = el("b");
   private plates = new Map<string, Plate>();
@@ -40,24 +57,24 @@ export class ShipHud {
   private shape = 0;
   private where = "";
   private said = { text: "", until: 0 };
+  private taught = 0;
+  private moment = new MomentSign($("hud"));
   private desk: Desk; private view: ShipView; private tools: Tools;
 
   constructor(desk: Desk, view: ShipView, tools: Tools, menu: () => void, use: () => void, glove: () => void, act: (code: string) => void) {
-    this.desk = desk; this.view = view; this.tools = tools;
-    $("info").append(el("button", { onclick: menu }, "Menu (Esc)"), el("div", {}, this.name));
+    this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => this.say(t));
+    $("info").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: menu }, sign("menu")), el("div", {}, this.name));
+    for (const q of this.posts) { $("plates").append(q.e); q.e.addEventListener("pointerdown", (v) => { v.stopPropagation(); q.tap(); }); }
     this.tip.after(this.grab);
     this.grab.onclick = () => { glove(); this.grab.blur(); };
     this.tip.onclick = () => { use(); this.tip.blur(); };
-    for (const [mode, name, key] of MODES) {
-      const b = el("button", { onclick: () => { act(`Digit${key}`); b.blur(); } }, el("kbd", {}, key), name);
-      b.dataset.mode = mode;
-      this.bar.append(b);
-    }
+    this.you.onclick = () => { act("KeyC"); this.you.blur(); };
+    this.bar.append(this.you);
     // A long list, so it only opens when you ask for it.
     this.goes.before(this.way);
     this.way.onclick = () => { this.list = !this.list; this.measured = 0; this.way.blur(); };
-    for (const [i, p] of PLACES.entries()) this.goes.append(el("button", { onclick: (e) => { this.list = false; desk.order({ k: "go", to: i + 1 }); (e.currentTarget as HTMLElement).blur(); } }, title(p.name)));
-    this.goes.prepend(el("button", { onclick: (e) => { this.list = false; const h = desk.state.homes.get(desk.me); if (h) desk.order({ k: "go", to: HOME + h.slot }); (e.currentTarget as HTMLElement).blur(); } }, "Your planet"));
+    const ball = (name: string, color: string, act: () => void) => { const b = el("button", { onclick: (e) => { this.list = false; act(); (e.currentTarget as HTMLElement).blur(); } }, el("i"), name); b.style.setProperty("--c", color); return b; };
+    this.goes.append(ball("Home", "#7fb069", () => { const h = desk.state.homes.get(desk.me); if (h) desk.order({ k: "go", to: HOME + h.slot }); }), ...PLACES.map((p, i) => ball(title(p.name), p.ground, () => desk.order({ k: "go", to: i + 1 }))));
   }
   /** Shows what somebody or something says, near the middle of the screen. */
   say(text: string): void { this.said = { text, until: performance.now() + Math.max(2600, 1200 + text.length * 60) }; }
@@ -66,43 +83,55 @@ export class ShipHud {
     const { state, me } = this.desk, p = state.players.get(me)!, ship = state.ships.get(p.ship), free = this.tools.free, show = visible && !!ship;
     for (const e of [this.bar, $("cross"), this.tip, this.grab, this.acts, this.goes, this.way, $("say")]) e.hidden = !show;
     this.plate(show);
+    if (this.view.moments.what === "photo" && ship?.fun.n && ship.fun.left < 5) this.said.until = 0;
+    this.moment.update(this.view.moments, ship?.fun, this.view.camera, (v) => this.view.near.obj.localToWorld(v), show && !p.on && !p.seat && !this.view.orbit && !this.tools.paper && (this.desk.me === p.ship || state.ships.has(p.ship)));
     if (!show || !ship) return;
-    const owner = state.players.get(p.ship), pilot = !!p.seat && !p.on, home = homeAt(state, p.on);
+    const owner = state.players.get(p.ship), sits = !p.on && ship.pieces.get(String(p.seat))?.what === "captain", pilot = !!p.seat && !p.on && !sits, home = homeAt(state, p.on);
     setText(this.name, home ? (home.id === me ? "Your planet" : title(home.name)) : p.on ? `On ${placeAt(state, p.on)?.name ?? "a planet"}` : p.ship === me ? "Your ship" : `The ship of ${owner?.name ?? (this.desk.state.names.get(p.ship) || "somebody")}`);
-    for (const b of this.bar.children) b.classList.toggle("on", (b as HTMLElement).dataset.mode === this.tools.mode || ((b as HTMLElement).dataset.mode === "inside" && this.tools.mode === "outside"));
-    $("cross").hidden = free;
-    this.tip.hidden = free || !aim;
-    if (aim) this.tip.replaceChildren(...(touch ? [] : [el("kbd", {}, "E")]), aim.label);
+const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
+    if (looks !== this.looks) { this.looks = looks; this.you.style.setProperty("--you", color); this.you.replaceChildren(face(color, skinOf(this.desk.content() as never, p)), el("b", {}, LABEL), ...(touch ? [] : [el("kbd", {}, "C")])); }
+    document.body.classList.toggle("flies", this.view.flies);
+    this.bar.hidden = free || this.view.flies;
+    $("cross").hidden = free || sits || this.view.flies;
+    const go = pilot && !aim && this.aims && ship.goes !== this.aims ? `Fly to ${this.placeName(this.aims)}` : "", says = aim?.label ?? go;
+    this.tip.hidden = free || !says;
+    if (says) this.words(this.tip, touch ? "" : "E", says);
     // What you can also pick up by hand needs no second button. On a phone there is only room for one.
     const got = p.grip ? state.players.get(p.grip)?.name : "", what = prey && !(aim && (touch || aim.order.k === "grab")) ? `Grab ${prey.who ? prey.name : `the ${THINGS[prey.name as keyof typeof THINGS]?.name ?? "thing"}`}` : got ? `Throw ${got}` : "";
     this.grab.hidden = free || !what;
     this.grab.classList.toggle("alone", this.tip.hidden);
-    if (what) this.grab.replaceChildren(...(touch ? [] : [el("kbd", {}, "F")]), what);
+    if (what) this.words(this.grab, touch ? "" : "F", what);
     if (p.held) this.said = { text: `${state.players.get(p.held)?.name ?? "Somebody"} has you! ${touch ? "Tap Kick" : "Press Space"} ${WRIGGLE} times to get out`, until: now + 100 };
     setText($("say"), now < this.said.until ? this.said.text : !free ? sticker : "");
     $("say").hidden = !$("say").textContent;
-    setText($("hint"), touch || locked || free ? "" : "Click to look around");
+    setText($("hint"), touch || locked || free || p.seat ? "" : "Click to look around");
     this.way.hidden = !pilot || free;
     this.list &&= !this.way.hidden;
     this.goes.hidden = !this.list;
     this.way.classList.toggle("on", this.list);
     const own = HOME + (state.homes.get(me)?.slot ?? 99);
     [...this.goes.children].forEach((b, i) => { const n = i || own; b.classList.toggle("on", ship.goes === n || ship.at === n); });
+    const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
+    // The table itself already offers the map, and the fewer buttons there are, the more you see of it.
+    const table = at && !!aim && ship.pieces.get(String((aim.order as { id?: string }).id))?.what === "holo";
     // What you can always do here, whatever you look at.
-    const list: [string, string][] = p.on ? [["in", "Back aboard"], ...(p.seat ? [["stand", "Stand up"] as [string, string]] : []), ...(home?.id !== me ? [["planet", "My planet"] as [string, string]] : [])] : [...(ship.at ? [["out", `Step out on ${this.placeName(ship.at)}`] as [string, string]] : []), ...(pilot ? [["stand", "Stand up"] as [string, string], ...(!ship.at && nearest(ship, this.desk.content().flight.main.near, this.view.homes.berths(state)) ? [["land", "Land here"] as [string, string]] : [])] : []), ...(p.ship !== me ? [["home", "My ship"] as [string, string]] : []), ...(pilot ? [] : [["planet", "My planet"] as [string, string]])];
+    const list: [string, string][] = p.on ? [["in", "Back aboard"], ...(p.seat ? [["stand", "Stand up"] as [string, string]] : []), ...(home?.id !== me ? [["planet", "My planet"] as [string, string]] : [])] : [...(at && !table ? [["map", "Star map"] as [string, string]] : []), ...(ship.at ? [["out", "Step out"] as [string, string]] : []), ...(sits ? [["helm", "Take the helm"] as [string, string], ["stand", "Stand up"] as [string, string]] : []), ...(pilot ? [["stand", "Stand up"] as [string, string], ...(!ship.at && nearest(ship, this.desk.content().flight.main.near, this.view.homes.berths(state)) ? [["land", "Land here"] as [string, string]] : [])] : []), ...(p.ship !== me ? [["home", "My ship"] as [string, string]] : []), ...(pilot || sits || (at && aim) ? [] : [["planet", "My planet"] as [string, string]])];
     const d = p.on || p.seat ? null : this.view.near.deck, room = d && this.view.near.owner === p.ship ? roomAt(d, p.x - d.ox, p.y)?.[1] : undefined;
     if (room && ship.rooms.size && [...ship.rooms.values()].some((r) => r.x === room.x && r.y === room.y && r.owner === me)) list.unshift(["claim", "Take your room back"]);
     if (p.call) list.unshift(["answer", `Pick up: ${state.players.get(p.call)?.name ?? "somebody"} calls`]);
     const key = free ? "" : `${list.join()}${touch}`;
     if (key !== this.where) {
       this.where = key;
-      this.acts.replaceChildren(...(free ? [] : list.map(([k, text]) => el("button", { onclick: (e) => { this.desk.order((k === "planet" ? { k, id: me } : { k }) as never); (e.currentTarget as HTMLElement).blur(); } }, ...(touch ? [] : [el("kbd", {}, KEYS[k])]), text))));
+      this.acts.replaceChildren(...(free ? [] : list.map(([k, text]) => el("button", { onclick: (e) => { this.desk.order((k === "planet" ? { k, id: me } : { k }) as never); (e.currentTarget as HTMLElement).blur(); } }, sign(DRAWN[k] ?? "star"), el("span", {}, text), ...(touch ? [] : [el("kbd", {}, KEYS[k])])))));
     }
     const wreck = pilot ? [...state.wrecks.values()][0] : undefined, part = wreck && [...wreck.rooms.values()][0], loot = part && partOf(part.part).name.toLowerCase();
     const loose = !part ? "" : wreck!.hook === p.ship ? `You are pulling the ${loot} in!` : wreck!.hook ? `${this.nameOf(wreck!.hook)} pulls it in. Bump them to snap the rope!` : part.owner === me ? `Fly close to your ${loot} to catch it` : `Fly close to the ${loot} of ${this.nameOf(part.owner)} to hook it`;
-    if (pilot) setText($("fly"), !enginesOf(ship).length ? "This ship has no engine on the outside" : ship.at ? `Landed on ${this.placeName(ship.at)}` : loose ? loose : ship.goes ? `Flying to ${this.placeName(ship.goes)}` : touch ? "Push the stick up to fly, to the side to turn" : "W flies, A and D turn. Or pick a place");
-    $("fly").hidden = !pilot || free || this.list;
+    if (pilot) setText($("fly"), !enginesOf(ship).length ? "This ship has no engine on the outside" : ship.at ? `Landed on ${this.placeName(ship.at)}` : loose ? loose : ship.goes ? `Flying to ${this.placeName(ship.goes)}` : ship.burn || performance.now() > this.taught ? "" : touch ? "Stick up: fly. Sideways: turn" : "W flies, A and D turn");
+    if (!pilot) this.taught = now + 9000;
+    $("fly").hidden = !pilot || free || this.list || !$("fly").textContent;
   }
+  /** Puts words on a button, and only when they are other words. */
+  private words(b: HTMLElement, key: string, text: string): void { const k = `${key}|${text}`; if (b.dataset.k === k) return; b.dataset.k = k; b.replaceChildren(...(key ? [el("kbd", {}, key)] : []), el("span", {}, text)); }
   private placeName(n: number): string { const s = this.desk.state, h = homeAt(s, n); return h?.id === this.desk.me ? "your planet" : placeAt(s, n)?.name ?? "a planet"; }
   private nameOf(id: string): string { const s = this.desk.state; return s.players.get(id)?.name || s.names.get(id) || "somebody"; }
   private plate(show: boolean): void {
@@ -111,7 +140,7 @@ export class ShipHud {
       if (!at) return;
       used.add(key);
       let p = this.plates.get(key);
-      if (!p) { const e = el("div", { className: key.startsWith("wreck") ? "plate paper" : "plate" }, el("span")); if (tap) { e.classList.add("tap"); e.addEventListener("pointerdown", (v) => { v.stopPropagation(); tap(); }); } $("plates").append(e); this.plates.set(key, (p = { e, text: "", w: 0, h: 0, x: 0, y: 0, far: 0, up: 0, seen: true })); }
+      if (!p) { const e = el("div", { className: "plate" }, el("span")); if (tap) { e.classList.add("tap"); e.addEventListener("pointerdown", (v) => { v.stopPropagation(); tap(); }); } $("plates").append(e); this.plates.set(key, (p = { e, text: "", w: 0, h: 0, x: 0, y: 0, far: 0, up: 0, seen: true })); }
       if (p.text !== text) { p.text = text; setText(p.e.firstElementChild!, text); p.w = p.e.offsetWidth; p.h = p.e.offsetHeight; }
       p.e.style.color = color;
       Object.assign(p, at, { far: at.z });
@@ -119,17 +148,35 @@ export class ShipHud {
     if (show) {
       const visit = (id: string) => () => this.desk.order({ k: "visit", id });
       for (const [id, p] of state.players) if (id !== me) put(id, this.view.plate(id), p.name, colorOf(p), p.ship !== id && state.ships.has(id) ? visit(id) : undefined);
-      // From the pilot's seat, a planet and outside you also see what is far away.
-      if (self.seat || self.on || this.view.orbit) {
-        for (const [id] of state.ships) if (id !== self.ship) { const p = state.players.get(id); if (p) put(`ship ${id}`, this.view.shipPlate(id), `Ship of ${id === me ? "you" : p.name}`, colorOf(p), visit(id)); }
-        for (const [id, w] of state.wrecks) { const r = [...w.rooms.values()][0]; if (r) put(`wreck ${id}`, this.view.wreckPlate(id), r.owner === me ? `Your ${partOf(r.part).name.toLowerCase()}` : `The ${partOf(r.part).name.toLowerCase()} of ${this.nameOf(r.owner)}`, "#ffd166"); }
-        // People who are here, and whatever is close.
-        for (const [id, h] of state.homes) { const at = this.view.homePlate(id), n = HOME + h.slot; if (at && self.on !== n && (at.z < 130 || id === me || state.players.get(id)?.bot === false)) put(`home ${id}`, at, id === me ? "Your planet" : title(placeOf(id, h).name), colorOfHome(h), self.seat && !self.on ? () => this.desk.order({ k: "go", to: n }) : () => this.desk.order({ k: "planet", id })); }
-        for (const [i, q] of PLACES.entries()) if (self.on !== i + 1) put(`place ${i}`, this.view.placePlate(i), title(q.name), "#e9eefb", self.seat ? () => this.desk.order({ k: "go", to: i + 1 }) : undefined);
-      }
     }
+    this.signs(show);
+    document.body.classList.toggle("wheres", this.list);
     for (const [k, p] of this.plates) if (!used.has(k)) { p.e.remove(); this.plates.delete(k); }
     this.spread();
+  }
+  /** Two signposts in space: one for what you point at, and one for the closest planet. Everything else keeps its name to itself. */
+  private signs(show: boolean): void {
+    const { state, me } = this.desk, self = state.players.get(me)!, list: Far[] = [], flies = this.view.flies, ship = state.ships.get(self.ship);
+    if (show && !this.tools.free && (flies || self.on)) {
+      const visit = (id: string) => () => this.desk.order({ k: "visit", id }), go = (n: number) => () => this.desk.order({ k: "go", to: n }), add = (key: string, at: { x: number; y: number; z: number } | null, name: string, color: string, tap: () => void, to = 0) => { if (at) list.push({ key, at, name, color, tap, ...(to ? { to } : {}) }); };
+      for (const [id] of state.ships) if (id !== self.ship || self.on) { const p = state.players.get(id); if (p) add(`ship ${id}`, this.view.shipPlate(id), id === me ? "Your ship" : p.name, colorOf(p), visit(id)); }
+      for (const [id, w] of state.wrecks) { const r = [...w.rooms.values()][0]; if (r) add(`wreck ${id}`, this.view.wreckPlate(id), `${r.owner === me ? "Your" : `${this.nameOf(r.owner)}:`} ${partOf(r.part).name.toLowerCase()}`, "#ffd166", () => {}); }
+      for (const [id, h] of state.homes) { const n = HOME + h.slot; if (self.on !== n) add(`home ${id}`, this.view.homePlate(id), id === me ? "Your planet" : title(placeOf(id, h).name), colorOfHome(h), flies ? go(n) : () => this.desk.order({ k: "planet", id }), n); }
+      for (const [i, q] of PLACES.entries()) if (self.on !== i + 1) add(`place ${i}`, this.view.placePlate(i), title(q.name), q.ground, flies ? go(i + 1) : () => {}, i + 1);
+    }
+    // What is loose in space always has its sign: that is what you are after.
+    const mid = { x: innerWidth / 2, y: innerHeight * (flies ? 0.36 : 0.5) }, off = (f: Far) => Math.hypot(f.at.x - mid.x, (f.at.y - mid.y) * 0.8) - (f.key === this.aimed ? 30 : 0) - (f.key.startsWith("wreck") ? 400 : 0), wide = Math.min(innerWidth, innerHeight) * 0.24;
+    const first = list.filter((f) => off(f) < wide).sort((a, b) => off(a) - off(b))[0], near = flies ? list.filter((f) => f !== first && f.to && f.to !== ship?.at && f.at.z < 190).sort((a, b) => a.at.z - b.at.z)[0] : undefined;
+    this.aimed = first?.key ?? ""; this.aims = flies ? first?.to ?? 0 : 0;
+    const spot = (f: Far) => ({ x: Math.max(90, Math.min(innerWidth - 90, f.at.x)), y: Math.max(top, Math.min(innerHeight * 0.72, f.at.y)) }), top = !document.body.classList.contains("touch") ? 110 : innerHeight > innerWidth ? 214 : 118;
+    let next = near; if (first && next) { const a = spot(first), b = spot(next); if (Math.abs(a.x - b.x) < 190 && Math.abs(a.y - b.y) < 46) next = undefined; }
+    [first, next].forEach((f, i) => {
+      const q = this.posts[i]; q.e.hidden = !f; if (!f) { q.key = ""; return; }
+      const key = `${f.key}|${f.name}`; if (key !== q.key) { q.key = key; setText(q.e.children[1] as HTMLElement, f.name); q.e.style.setProperty("--c", f.color); q.e.classList.remove("new"); void q.e.offsetWidth; q.e.classList.add("new"); }
+      setText(q.e.children[2] as HTMLElement, `${Math.round(f.at.z / 5) * 5} m`); q.tap = f.tap; q.e.classList.toggle("on", !!f.to && ship?.goes === f.to); q.e.classList.toggle("far", i === 1);
+      // Not under the edges and the buttons.
+      const { x, y } = spot(f); q.e.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
+    });
   }
   /** Keeps names off each other and off the buttons. The closest one goes first, and what finds no place is left out. */
   private spread(): void {

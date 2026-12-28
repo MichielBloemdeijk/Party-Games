@@ -64,7 +64,7 @@ export function placeOf(id: string, h: Home): HomePlace {
     const def = pieceOf(p.what), mid = unit([p.x, p.y, p.z]), up = dot(rotate(turnOf(p), [0, 0, 1]), mid), size = p.size / 100;
     if (up > 0.85) for (const [x, y, r, top, low = 0] of def.solids) {
       const a = placed(p, [x, y, low]);
-      if (high(a) < TALL) place.solids.push({ at: unit(a), r: r * size, h: high(placed(p, [x, y, top])) });
+      if (high(a) < TALL) place.solids.push({ at: unit(a), r: r * size, h: high(placed(p, [x, y, top])), ...(p.what === "campfire" ? { hot: true } : {}) });
     } else for (const [c, r] of ballsOf(p)) if (high(c) - r < TALL && high(c) + r > 0.1) place.solids.push({ at: unit(c), r, h: high(c) + r });
     if (up > 0.7 && SPRINGY.includes(p.what)) place.pads!.push(mid);
     if (p.what === "campfire") place.look = mid;
@@ -102,13 +102,14 @@ const KINDS: string[][] = [["tree", "tree", "tree", "bush", "flowers"], ["pine",
 export function plant(seed: number): Piece[] {
   const rng = rngFrom(seed + 1), ground = shape(seed), side = rng() < 0.5 ? 1 : -1, list: Stand[] = [], put = (what: string, a: number, far: number, o: Partial<Stand> = {}) => { list.push({ what, u: around(a * side, far), to: MIDDLE, ...o }); };
   const j = (v: number, by = 0.12) => v + (rng() * 2 - 1) * by;
+  // From where you land you see it all: the fire, the hut and the flag on one side, one big tree and the pond on the other.
+  const grows = KINDS[Math.floor(rng() * KINDS.length)], big = grows[0] === "cactus" ? "palm" : grows[0];
   put("campfire", 0, 0, { to: around(0, 5) });
   put("gardenbench", j(1.75), 2.9); put("gardenbench", j(-1.75), 2.9);
-  put("hut", j(2.55), j(7, 0.5)); put("flagpole", j(-2.75), j(5, 0.4)); put("mailbox", j(0.62), 5.2, { to: around(0, 9) });
-  put("pond", j(-1.35), j(6.8, 0.4)); put("nose", j(1.5), j(9.5, 0.6));
+  put("hut", j(2.2, 0.06), 4.7); put("flagpole", j(2.95, 0.05), 3.3); put(big, j(-2.35, 0.06), 4.9, { size: 165 }); put("mailbox", j(0.62), 5.2, { to: around(0, 9) });
+  put("pond", j(-1.12, 0.05), 5.5); put("nose", j(1.5), j(9.5, 0.6));
   put("lantern", 0.42, 3.4); put("lantern", -0.42, 3.4);
   put("mushroom", j(-0.75), j(9, 0.6)); put("mushroom", j(-2.1), j(10.5, 0.8), { size: 130 });
-  const grows = KINDS[Math.floor(rng() * KINDS.length)];
   for (let n = 0, tries = 0; n < 22 && tries < 400; tries++) {
     const what = grows[Math.floor(rng() * grows.length)], u = dirOf(Math.asin(rng() * 2 - 1), rng() * Math.PI * 2);
     // The view of whoever lands stays open.

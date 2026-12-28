@@ -96,15 +96,20 @@ function roam(p: Mover, mx: number, my: number, jump: boolean, place: PlaceDef, 
   if (!p.tumble) { p.vx += (mx * S.moonSpeed - p.vx) * grip; p.vy += (my * S.moonSpeed - p.vy) * grip; }
   const speed = Math.hypot(p.vx, p.vy);
   if (speed > 0.001) { const right = cross(u, f); turn(plus([f[0] * (p.vx / speed), f[1] * (p.vx / speed), f[2] * (p.vx / speed)], right, p.vy / speed), (speed * dt) / place.r); }
+  let burnt: Vec | null = null;
   for (const s of place.solids) {
     const near = (s.r + R) / place.r, a = Math.acos(Math.max(-1, Math.min(1, dot(u, s.at))));
     if (a >= near || a < 1e-5 || high >= s.h) continue;
-    turn(unit(plus(plus(u, s.at, -1), u, -dot(u, plus(u, s.at, -1)))), near - a);
+    const off = unit(plus(plus(u, s.at, -1), u, -dot(u, plus(u, s.at, -1))));
+    turn(off, near - a);
+    if (s.hot && !p.tumble) burnt = off;
   }
   u = unit(u);
   f = unit(plus(f, u, -dot(f, u)));
   p.vz -= S.moonGravity * dt;
   if (p.ground && jump && !p.tumble) p.vz = S.moonJump;
+  // Whoever touches a fire hops away from it.
+  if (burnt) { p.vx = dot(burnt, f) * S.ouch; p.vy = dot(burnt, cross(u, f)) * S.ouch; p.vz = S.ouch * 0.28; }
   if (high < 0.15 && p.vz <= 0 && !p.tumble && place.pads?.some((at) => dot(u, at) > Math.cos(0.9 / place.r))) p.vz = 8.5;
   high += p.vz * dt;
   p.ground = high <= 0.02;

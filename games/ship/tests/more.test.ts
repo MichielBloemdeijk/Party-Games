@@ -3,7 +3,7 @@ import { HOMES, RADIUS, placeOf, spotOf, upright } from "../home.ts";
 import { ROUND, vanAt } from "../outposts.ts";
 import { heightOf } from "../places.ts";
 import { unit, type Vec } from "../move.ts";
-import { ART, BAG_ART, FOUND_ART, MADE } from "../art.ts";
+import { ART, BAG_ART, FREE_ART, FOUND_ART, MADE } from "../art.ts";
 import { SMALL, THINGS, type ThingKind } from "../parts.ts";
 import { PIECES, UNIT, blocksOf, ballsOf } from "../pieces.ts";
 import { Piece, Thing } from "../schema.ts";
@@ -15,9 +15,9 @@ import { roll, rollOf } from "../things.ts";
 describe("everything there is to collect and to build with", () => {
   it("has enough of everything for twelve people, and it all fits in one picture", () => {
     expect(new Set(ART).size).toBe(ART.length);
-    expect(ART.length + MADE.length).toBeLessThanOrEqual(128);
+    expect(ART.length + MADE.length).toBeLessThanOrEqual(256);
     expect(BAG_ART.length).toBeGreaterThanOrEqual(60);
-    expect(BAG_ART.length + FOUND_ART.length + 13).toBe(ART.length);
+    expect(BAG_ART.length + FOUND_ART.length + FREE_ART.length + 13).toBe(ART.length);
     expect(SMALL.length).toBeGreaterThanOrEqual(18);
     expect(Object.values(PIECES).filter((p) => p.shape).length).toBeGreaterThanOrEqual(36);
   });

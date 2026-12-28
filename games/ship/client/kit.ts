@@ -2,13 +2,16 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software, solid } from "../../../core/client/device.ts";
+import { FAB, SIDEWAYS, dress, kindOf, type Fab } from "./craft.ts";
 
 // Small shapes that everything on a ship is made of. Models are built from many of them and then melted together, so a phone has little to draw.
 // In Three.js y is up: game (x, y, z) is (x, z, y) here. Models look towards +z, which is forwards.
 
 type V = [number, number, number];
 export type Spec = THREE.MeshStandardMaterialParameters;
-export const mat = (color: THREE.ColorRepresentation, o: Spec = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o });
+export const mat = (color: THREE.ColorRepresentation, o: Spec = {}) => dress(new THREE.MeshStandardMaterial({ color, roughness: 0.6, metalness: 0.05, ...o }));
+/** The same, for something that is made of felt, cardboard, wood and so on. */
+export const fab = (color: THREE.ColorRepresentation, kind: Fab, o: Spec = {}) => { const m = mat(color, { ...(kind === "metal" ? { metalness: 0.7, roughness: 0.35 } : kind === "china" ? { roughness: 0.15 } : {}), ...o }); m.userData.fab = FAB[kind]; return m; };
 export const glow = (color: THREE.ColorRepresentation, k = 1.6) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
 export const clear = (color: THREE.ColorRepresentation, opacity: number, o: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, ...o });
 export function mesh(geo: THREE.BufferGeometry, m: THREE.Material | string, at: V = [0, 0, 0], turn: V = [0, 0, 0], size: V | number = 1): THREE.Mesh {
@@ -20,12 +23,17 @@ export function mesh(geo: THREE.BufferGeometry, m: THREE.Material | string, at: 
   return o;
 }
 /** Tiny boxes get sharp edges, because nobody sees the difference. */
-export const box = (x: number, y: number, z: number, r = 0.04): THREE.BufferGeometry => (r < 0.021 || Math.min(x, y, z) < 0.05 ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, Math.min(r, x / 2.01, y / 2.01, z / 2.01)));
-export const cyl = (top: number, bottom: number, h: number, n = 20) => new THREE.CylinderGeometry(top, bottom, h, n);
-export const ball = (r: number, d = 24) => new THREE.SphereGeometry(r, d, Math.round(d * 0.7));
+export const box = (x: number, y: number, z: number, r = 0.04): THREE.BufferGeometry => (r < 0.021 || Math.min(x, y, z) < 0.05 ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, fine.k < 1 || (Math.min(r, x, y, z) < 0.03 && Math.max(x, y, z) < 1) ? 1 : 2, Math.min(r, x / 2.01, y / 2.01, z / 2.01)));
+/** How round everything is: 1 is as asked. Lower on a phone, and for ships that are far away. */
+export const fine = { k: matchMedia("(pointer: coarse)").matches ? 0.6 : 1 };
+/** Builds something with less detail. */
+export function roughly<T>(k: number, make: () => T): T { const old = fine.k; fine.k = Math.min(old, k); try { return make(); } finally { fine.k = old; } }
+const sides = (n: number) => (n < 9 ? n : Math.max(8, Math.round(n * fine.k)));
+export const cyl = (top: number, bottom: number, h: number, n = 20) => new THREE.CylinderGeometry(top, bottom, h, sides(n));
+export const ball = (r: number, d = 24) => new THREE.SphereGeometry(r, sides(d), Math.max(5, Math.round(sides(d) * 0.7)));
 export const rock = (r: number, d = 1) => new THREE.IcosahedronGeometry(r, d);
-export const cone = (r: number, h: number, n = 16) => new THREE.ConeGeometry(r, h, n);
-export const ring = (r: number, w: number, n = 40) => new THREE.TorusGeometry(r, w, 8, n);
+export const cone = (r: number, h: number, n = 16) => new THREE.ConeGeometry(r, h, sides(n));
+export const ring = (r: number, w: number, n = 40, around = 8) => new THREE.TorusGeometry(r, w, fine.k < 0.5 ? 5 : fine.k < 1 ? 6 : around, sides(n));
 export const group = (...o: THREE.Object3D[]) => { const g = new THREE.Group(); if (o.length) g.add(...o); return g; };
 /** The same "random" numbers every time. */
 export function random(seed = 1): () => number {
@@ -50,34 +58,36 @@ export function sign(w: number, h: number, lines: string[], ink = "#1b1f2e", pap
 
 // ---------------------------------------------------------------- melting
 
-/** What a surface is like: the first five by what a model is made of, the rest by the list MATERIALS in pieces.ts. */
+/** Surfaces that are not a fabric, by the list MATERIALS in pieces.ts. */
 const LOOKS: Record<string, Spec> = {
-  rough: { roughness: 0.75, metalness: 0.03 }, shiny: { roughness: 0.2, metalness: 0.03 }, metal: { roughness: 0.35, metalness: 0.55 },
-  1: { roughness: 1, metalness: 0 }, 2: { roughness: 0.12, metalness: 0.05 }, 3: { roughness: 0.28, metalness: 0.85 },
-  pane: { color: "#cfeaff", roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.14, depthWrite: false, side: THREE.DoubleSide },
-  4: { roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.38, depthWrite: false }, 6: { roughness: 0.9, metalness: 0 },
+  pane: { color: "#cfeaff", roughness: 0.04, metalness: 0.1, transparent: true, opacity: 0.13, depthWrite: false, side: THREE.DoubleSide },
+  4: { roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.38, depthWrite: false },
 };
+/** The other materials that people can choose are fabrics. */
+const CHOSEN: Record<string, Fab> = { 1: "plain", 2: "china", 3: "metal", 6: "wood", 7: "felt", 8: "card", 9: "cloth", 10: "rubber", 11: "stone", 12: "shag" };
 const shared = new Map<string, THREE.Material>();
 /** Materials take their colour from the points of a shape, so the whole game needs only a handful. */
 export function material(look: string, side: THREE.Side = THREE.FrontSide): THREE.Material {
-  const key = `${look}${side}`;
+  const own = LOOKS[look] ? look : look === "glow" || look === "5" ? "glow" : "craft", key = `${own}${side}`;
   let m = shared.get(key);
   if (!m) {
-    m = look === "glow" || look === "5" ? new THREE.MeshBasicMaterial({ vertexColors: true, side }) : solid({ vertexColors: look !== "pane", side, ...LOOKS[look] });
-    // Wood gets its grain from where it is, because these shapes have no picture around them.
-    if (look === "6") {
-      m.onBeforeCompile = (s) => {
-        s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vGrain;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvGrain = position;");
-        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vGrain;")
-          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat gr = sin(vGrain.x * 46. + sin(vGrain.z * 5. + vGrain.y * 3.) * 2.4) * .5 + .5; diffuseColor.rgb *= mix(vec3(.62, .5, .4), vec3(1.02, .92, .8), .45 + .55 * gr) * (fract(vGrain.x * 3.3) < .04 ? .6 : 1.);");
-      };
-      m.customProgramCacheKey = () => "wood";
-    }
+    m = own === "glow" ? new THREE.MeshBasicMaterial({ vertexColors: true, side }) : dress(solid({ vertexColors: own !== "pane", side, roughness: 0.6, metalness: 0, ...LOOKS[own] }), own === "craft");
     m.userData.keep = true;
     shared.set(key, m);
   }
   return m;
 }
+/** What something is made of, when nobody said so: brown is wood, and the rest shows in how it shines. */
+function guess(k: THREE.MeshStandardMaterial, c: THREE.Color): number {
+  if (k.userData.fab !== undefined) return k.userData.fab as number;
+  c.getHSL(hsl);
+  if (k.metalness > 0.3) return FAB.metal;
+  if (hsl.h > 0.045 && hsl.h < 0.105 && hsl.s > 0.25 && hsl.s < 0.75 && hsl.l > 0.03 && hsl.l < 0.45) return FAB.wood;
+  if (k.roughness < 0.3) return FAB.china;
+  if (hsl.l < 0.045) return FAB.rubber;
+  return k.roughness > 0.95 ? FAB.felt : FAB.plain;
+}
+const hsl = { h: 0, s: 0, l: 0 };
 export interface Melted { geo: THREE.BufferGeometry; mat: THREE.Material }
 export const grey = (c: THREE.Color) => 0.3 + 0.7 * (c.r * 0.3 + c.g * 0.59 + c.b * 0.11);
 /** Melts everything in `g` that never moves on its own and takes it out. See-through things and pictures stay. */
@@ -90,18 +100,37 @@ export function melt(g: THREE.Object3D, o: { look?: number | string; tint?: stri
     for (let a: THREE.Object3D | null = m; a && a !== g; a = a.parent) if (!a.visible) { gone.push(m); return; }
     gone.push(m);
     const a = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    for (const n of Object.keys(a.attributes)) if (n !== "position" && n !== "normal" && !(n === "color" && k.vertexColors)) a.deleteAttribute(n);
+    for (const n of Object.keys(a.attributes)) if (n !== "position" && n !== "normal" && !(n === "color" && k.vertexColors) && n !== "craft") a.deleteAttribute(n);
     m4.multiplyMatrices(inv, m.matrixWorld);
     a.applyMatrix4(m4);
     if (k.flatShading || !a.attributes.normal) a.computeVertexNormals();
     const light = (k as THREE.Material as THREE.MeshBasicMaterial).isMeshBasicMaterial, n = a.attributes.position.count, c = new Float32Array(n * 3), own = k.vertexColors ? a.attributes.color as THREE.BufferAttribute | undefined : undefined;
+    const old = a.attributes.craft as THREE.BufferAttribute | undefined, craft = new Float32Array(n * 4), P = a.attributes.position, all = CHOSEN[String(o.look)];
+    let kind = 0;
+    // Wood grows along the longest side of a board, so its lines run that way.
+    let way = 1;
+    if (!old) { m.geometry.computeBoundingBox(); const b = m.geometry.boundingBox!.getSize(new THREE.Vector3()).multiply(m.scale); way = b.x > b.y && b.x > b.z ? 0 : b.z > b.y ? 2 : 1; }
     // A model has a colour for every point, with its shadows in it.
     for (let i = 0; i < n; i++) {
-      if (own || !i) { col.copy(k.color); if (own) col.multiply(new THREE.Color().fromBufferAttribute(own, i)); if (tint && !light) { const l = grey(col); col.copy(tint).multiplyScalar(l); } }
+      if (own || !i) {
+        col.copy(k.color); if (own) col.multiply(new THREE.Color().fromBufferAttribute(own, i));
+        // One triangle is of one thing.
+        if (i % 3 === 0) kind = all ? FAB[all] : old ? kindOf(old.getW(i)) : light ? 0 : guess(k, col);
+        if (tint && !light) { const l = grey(col); col.copy(tint).multiplyScalar(l); }
+      }
       col.toArray(c, i * 3);
+      if (old) { craft[i * 4] = old.getX(i); craft[i * 4 + 1] = old.getY(i); craft[i * 4 + 2] = old.getZ(i); } else { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), w = kind === FAB.wood || kind === FAB.painted || kind === FAB.metal ? way : 1; craft[i * 4] = w ? x : y; craft[i * 4 + 1] = w === 1 ? y : w ? z : x; craft[i * 4 + 2] = w === 2 ? y : z; }
+      craft[i * 4 + 3] = kind;
+    }
+    // From which side the pattern lies on each triangle. The graphics card can't choose that well: on a slope of 45 degrees it would choose anew for every pixel.
+    for (let i = 0; i + 2 < n; i += 3) {
+      const q = i * 4, ux = craft[q + 4] - craft[q], uy = craft[q + 5] - craft[q + 1], uz = craft[q + 6] - craft[q + 2], vx = craft[q + 8] - craft[q], vy = craft[q + 9] - craft[q + 1], vz = craft[q + 10] - craft[q + 2];
+      const ax = Math.abs(uy * vz - uz * vy), ay = Math.abs(uz * vx - ux * vz) * 1.03, az = Math.abs(ux * vy - uy * vx) * 1.06, side = ax > ay && ax > az ? 0 : ay > az ? 1 : 2;
+      for (const k of [3, 7, 11]) craft[q + k] = kindOf(craft[q + k]) + side * SIDEWAYS;
     }
     a.setAttribute("color", new THREE.BufferAttribute(c, 3));
-    const key = `${light ? "glow" : o.look || (k.metalness > 0.3 ? "metal" : k.roughness < 0.3 ? "shiny" : "rough")}|${k.side}`;
+    a.setAttribute("craft", new THREE.BufferAttribute(craft, 4));
+    const key = `${light ? "glow" : LOOKS[String(o.look)] || o.look === 5 || o.look === "5" ? o.look : "craft"}|${k.side}`;
     if (!sets.has(key)) sets.set(key, []);
     sets.get(key)!.push(a);
   });
@@ -119,11 +148,45 @@ export function fuse(g: THREE.Object3D): THREE.Mesh[] {
   if (list.length) g.add(...list);
   return list;
 }
+/** Lets everything in here throw shadows, or nothing. What never did still does not. */
+export function shadows(o: THREE.Object3D, on: boolean): void {
+  if (o.userData.shades === on) return;
+  o.userData.shades = on;
+  o.traverse((q) => { if (!(q as THREE.Mesh).isMesh) return; q.userData.casts ??= q.castShadow; q.castShadow = on && (q.userData.casts as boolean); });
+}
+/** The same shape with fewer triangles: points closer together than `cell` metres become one, and triangles that are nothing after that go. */
+export function coarse(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const P = g.attributes.position, ix = g.index, n = ix ? ix.count : P.count, at = new Map<number, number>(), keep: number[] = [], to: number[] = [], W = 1 << 17;
+  const spot = (i: number): number => { const k = (Math.round(P.getX(i) / cell) + W / 2) * W * W + (Math.round(P.getY(i) / cell) + W / 2) * W + Math.round(P.getZ(i) / cell) + W / 2; let r = at.get(k); if (r === undefined) at.set(k, (r = i)); return r; };
+  for (let i = 0; i + 2 < n; i += 3) { const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2, x = spot(a), y = spot(b), z = spot(c); if (x !== y && y !== z && x !== z) { keep.push(a, b, c); to.push(x, y, z); } }
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) { const s = a.itemSize, from = name === "position" ? to : keep, v = new (a.array.constructor as Float32ArrayConstructor)(keep.length * s); for (let i = 0; i < from.length; i++) for (let j = 0; j < s; j++) v[i * s + j] = a.array[from[i] * s + j]; out.setAttribute(name, new THREE.BufferAttribute(v, s, a.normalized)); }
+  return out;
+}
+/** From how far away, and how big a detail you still see there. */
+export type Levels = readonly (readonly [number, number])[];
+export const SPACE: Levels = [[17, 0.07], [30, 0.17], [60, 0.4], [110, 0.9]], FLEET: Levels = [[-1, 0.03], [11, 0.06], [22, 0.15], [50, 0.4]];
+/** The shape with everything on it, whatever is drawn now. */
+export const full = (m: THREE.Mesh): THREE.BufferGeometry => (m.userData.levels as { full: THREE.BufferGeometry } | undefined)?.full ?? m.geometry;
+interface Level { full: THREE.BufferGeometry; made: Map<number, THREE.BufferGeometry>; cell: number }
+export function unlevel(m: THREE.Mesh): void { const l = m.userData.levels as Level | undefined; if (l) { for (const g of l.made.values()) g.dispose(); m.geometry = l.full; delete m.userData.levels; } }
+const count = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+/** Gives a shape in the distance fewer triangles, and all of them when you come close. Returns true when it had to make one, so that the rest can wait. */
+export function level(m: THREE.Mesh, far: number, table: Levels): boolean {
+  const l = (m.userData.levels ??= { full: m.geometry, made: new Map(), cell: 0 }) as Level;
+  if (l.full.userData.keep || (l.full.userData.many ??= count(l.full)) < 700) return false;
+  let cell = 0; for (const [d, c] of table) if (far > (c <= l.cell ? d * 0.92 : d)) cell = c;
+  if (cell === l.cell) return false;
+  const fresh = cell > 0 && !l.made.has(cell);
+  if (fresh) l.made.set(cell, coarse(l.full, cell));
+  l.cell = cell; m.geometry = cell ? l.made.get(cell)! : l.full;
+  return fresh;
+}
 /** Frees the shapes of something that is not needed any more. Shapes that others still use are marked with `keep`. */
 export function free(o: THREE.Object3D): void {
   o.removeFromParent();
   o.traverse((q) => {
-    const m = q as THREE.Mesh;
+    const m = q as THREE.Mesh; unlevel(m);
     if (!m.geometry || m.geometry.userData.keep) return;
     m.geometry.dispose();
     const k = m.material as THREE.MeshBasicMaterial;
@@ -133,9 +196,20 @@ export function free(o: THREE.Object3D): void {
 }
 
 /** The fire of an engine. Something moves it, so it is not melted. */
+/** The clock of every fire. */
+export const FIRE = { value: 0 };
+/** Fire that licks and tears, from the origin backwards. */
 export function flame(colors = ["#ff7a1a", "#ffd166", "#ffffff"]): THREE.Group {
-  const f = (r: number, h: number, c: string, a: number) => mesh(cone(r, h, 12).translate(0, h / 2, 0), clear(new THREE.Color(c).multiplyScalar(1.6), a, software ? {} : { blending: THREE.AdditiveBlending }), [0, 0, 0], [-Math.PI / 2, 0, 0]);
-  return group(f(0.26, 1.5, colors[0], 0.65), f(0.16, 0.95, colors[1], 0.9), f(0.08, 0.5, colors[2], 1));
+  const g = new THREE.LatheGeometry([[0, 0], [0.12, 0.02], [0.23, 0.16], [0.27, 0.36], [0.24, 0.62], [0.16, 0.95], [0.08, 1.25], [0, 1.5]].map(([x, y]) => new THREE.Vector2(x, y)), 18), [a, b, c] = colors.map((q) => new THREE.Color(q));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: FIRE, a: { value: a }, b: { value: b }, c: { value: c } },
+    vertexShader: "uniform float t; varying vec3 p, n, v; varying float s; void main() { p = position; s = dot(modelMatrix[3].xyz, vec3(3.1, 1.7, 2.3)); float h = position.y / 1.5; vec3 q = position; q.x += sin(t * 9. + s + h * 5.) * .07 * h * h; q.z += cos(t * 7.6 + s * 2. + h * 4.) * .07 * h * h; q.y *= .9 + .12 * sin(t * 13. + s); vec4 w = modelViewMatrix * vec4(q, 1.); n = normalMatrix * normal; v = -w.xyz; gl_Position = projectionMatrix * w; }",
+    fragmentShader: `uniform float t; uniform vec3 a, b, c; varying vec3 p, n, v; varying float s; float h1(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); } float ns(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); }
+      void main() { float h = p.y / 1.5, face = abs(dot(normalize(n), normalize(v))), an = atan(p.z, p.x) * 1.6; float k = ns(vec2(an + s, h * 4. - t * 3.4)) * .6 + ns(vec2(an * 2. - s, h * 8. - t * 5.)) * .4;
+        float heat = (1.15 - h * 1.1) * face + (k - .5) * .9; float l = smoothstep(.16, .5, heat); vec3 q = mix(a, b, smoothstep(.35, .75, heat)); q = mix(q, c, smoothstep(.85, 1.25, heat)); gl_FragColor = vec4(q * l * .8 * smoothstep(0., .06, h), 1.); }`,
+  }));
+  m.rotation.x = -Math.PI / 2; m.raycast = () => {};
+  return group(m);
 }
 
 // ---------------------------------------------------------------- the parts
@@ -463,3 +537,23 @@ export const MODELS: Record<string, (c?: string) => THREE.Group> = {
     mesh(box(0.34, 0.03, 0.4, 0.01), "#8f9bb3", [0.62, 0.42, 0], [0, 0, 0.2]), mesh(box(0.26, 0.012, 0.34), "#ffffff", [0.62, 0.445, 0], [0, 0, 0.2]), mesh(box(0.14, 0.03, 0.14, 0.01), glow("#80ed99", 0.8), [0.42, 0.83, 0.12]), ...[-1, 1].map((x) => mesh(box(0.36, 0.03, 0.02), "#a9b4c6", [x * 0.2, 0.3, 0.335])),
   ),
 };
+
+/** Soft glows around lamps, all of them in one drawing. */
+export function halos(list: readonly { at: [number, number, number]; size: number; color: THREE.ColorRepresentation }[], strong = 1): THREE.Points {
+  const g = new THREE.BufferGeometry(), c = new THREE.Color();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(list.flatMap((l) => l.at), 3)); g.setAttribute("size", new THREE.Float32BufferAttribute(list.map((l) => l.size), 1));
+  g.setAttribute("tint", new THREE.Float32BufferAttribute(list.flatMap((l) => { c.set(l.color); return [c.r, c.g, c.b]; }), 3));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: strong * (software ? 0.5 : 1) }, high: { value: 720 } },
+    vertexShader: "attribute float size; attribute vec3 tint; uniform float high; varying vec3 c; void main() { c = tint; vec4 p = modelViewMatrix * vec4(position, 1.); p.xyz *= 1. - min(.5, .16 / max(.2, length(p.xyz))); gl_Position = projectionMatrix * p; gl_PointSize = min(high * .6, size * high * .5 * projectionMatrix[1][1] / gl_Position.w); }",
+    fragmentShader: "uniform float k; varying vec3 c; void main() { float d = length(gl_PointCoord - .5) * 2.; if (d > 1.) discard; float a = 1. - d; gl_FragColor = vec4(c * k * (a * a * a * .55 + smoothstep(.3, .0, d) * .5), 1.);\n#include <colorspace_fragment>\n}" });
+  const o = new THREE.Points(g, m), size = new THREE.Vector2(); o.raycast = () => {}; o.renderOrder = 6;
+  o.onBeforeRender = (r) => { const t = r.getRenderTarget(); m.uniforms.high.value = t ? t.height : r.getDrawingBufferSize(size).y; };
+  return o;
+}
+/** A soft round dot, for points. */
+export function dot(): THREE.Texture { const c = document.createElement("canvas"), g = c.getContext("2d")!; c.width = c.height = 32; const q = g.createRadialGradient(16, 16, 0, 16, 16, 16); q.addColorStop(0, "#fff"); q.addColorStop(0.35, "#ffffffd0"); q.addColorStop(1, "#fff0"); g.fillStyle = q; g.fillRect(0, 0, 32, 32); return new THREE.CanvasTexture(c); }
+/** Smoke leaves holes in the alpha of the canvas, and the page behind it would shine through. This closes them, after drawing. */
+export function seal(r: THREE.WebGLRenderer): void {
+  const gl = r.getContext(); r.setRenderTarget(null);
+  gl.colorMask(false, false, false, true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.colorMask(true, true, true, true); r.state.buffers.color.reset();
+}
