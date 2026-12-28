@@ -109,9 +109,9 @@ export class CheersStage extends Stage {
     if (t.kind === "table") {
       // A barrel on its end, with a round top, a cloth and a candle.
       put(g, turned("tub", [[0.01, 0], [0.55, 0], [0.7, 0.45], [0.6, 0.98], [0.01, 0.98]], 28), oak); for (const [y, s] of [[0.16, 0.615], [0.8, 0.655]]) put(g, puck(s + 0.02, 0.09, 0.02, 28), iron, 0, y, 0);
-      put(g, puck(t.r, 0.1, 0.03, 40), surface("wood", { color: "#c98f56", size: 0.24, own: true }), 0, 1.03, 0); put(g, puck(t.r * 0.62, 0.02, 0.005, 32), surface("fabric", { color: t.a % 2 ? "#3f7a8a" : "#d8503e", second: "#f3e6cc", size: 0.42 }), 0, 1.09, 0);
+      const top = surface("wood", { color: "#c98f56", size: 0.24, own: true }); put(g, puck(t.r, 0.1, 0.03, 40), top, 0, 1.03, 0); put(g, puck(t.r * 0.62, 0.02, 0.005, 32), surface("fabric", { color: t.a % 2 ? "#3f7a8a" : "#d8503e", second: "#f3e6cc", size: 0.42 }), 0, 1.09, 0);
       put(g, puck(0.075, 0.24, 0.02, 12), mat("#fff1cf", { glow: 0.5 }), 0.1, 1.2, -0.1); put(g, G.ball, mat("#ffb347", { glow: 3 }), 0.1, 1.37, -0.1, [0.045, 0.09, 0.045], false); this.little(g, -0.32, 1.09, 0.2, 0.25); if (t.a % 2) this.little(g, 0.36, 1.09, 0.3, 0.7);
-      return still(g);
+      return shade(still(g), oak, top);
     }
     if (t.kind === "wet") {
       const m = solid({ color: "#e8a02c", roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.6, depthWrite: false }), rim = paint("#fff3d2", 0.65), k = Math.floor(t.a * 40) % 4;
@@ -124,9 +124,9 @@ export class CheersStage extends Stage {
     const b = new THREE.Group(); g.add(b); const body = barrel(b, oak, iron); body.position.set(-0.35, 1.32, 0); body.scale.setScalar(1.02);
     for (const x of [-0.95, 0.25]) { put(b, bevel(0.24, 0.62, 2, 0.05), surface("wood", { color: "#5a3826", size: 0.24 }), x, 0.31, 0); }
     const face = drawn(256, (c, s) => { const h = s / 2; c.fillStyle = "#7a2f22"; c.beginPath(); c.arc(h, h, h * 0.98, 0, 7); c.fill(); c.strokeStyle = c.fillStyle = "#ffdf9a"; c.lineWidth = s * 0.025; c.beginPath(); c.arc(h, h, h * 0.86, 0, 7); c.stroke(); c.textAlign = "center"; c.textBaseline = "middle"; c.font = `900 ${s * 0.2}px Georgia, serif`; c.fillText("BIER", h, h * 0.78); c.font = `900 ${s * 0.13}px Georgia, serif`; c.fillText("★ ★ ★", h, h * 1.25); }), fm = solid({ map: face, roughness: 0.6 }), disc = put(b, shape("face", () => new THREE.CircleGeometry(0.62, 40).rotateY(Math.PI / 2)), fm, 0.88, 1.42, 0);
-    put(b, puck(0.09, 0.5, 0.02, 12), brass, 1.08, 0.82, 0).rotation.z = Math.PI / 2; put(b, puck(0.07, 0.26, 0.02, 12), brass, 1.28, 0.72, 0); put(b, bevel(0.09, 0.34, 0.26, 0.03), mat("#d8402e", { rough: 0.35 }), 1.2, 1.05, 0); still(b); void disc;
+    put(b, puck(0.09, 0.5, 0.02, 12), brass, 1.08, 0.82, 0).rotation.z = Math.PI / 2; put(b, puck(0.07, 0.26, 0.02, 12), brass, 1.28, 0.72, 0); put(b, bevel(0.09, 0.34, 0.26, 0.03), mat("#d8402e", { rough: 0.35 }), 1.2, 1.05, 0); shade(still(b), oak); disc.castShadow = false;
     const ring = new THREE.Mesh(G.flat, paint("#ffd25e", 0.9)), spot = new THREE.Mesh(G.spot, paint("#ffbf4a", 0.16)), flow = put(g, G.tube, mat("#ffb52e", { glow: 0.7 }), 1.3, 0.5, 0, [0.045, 0.7, 0.045], false), arrow = new THREE.Group(); ring.position.y = 0.05; spot.position.y = 0.04; ring.renderOrder = spot.renderOrder = 2;
-    const am = mat("#ff9a00", { glow: 0.3 }); put(arrow, G.cone, am, 0, 0, 0, [0.5, 0.72, 0.5]).rotation.x = Math.PI; put(arrow, puck(0.2, 0.55, 0.04, 16), am, 0, 0.58, 0); arrow.position.set(0.2, 3.3, 0); g.add(ring, spot, arrow);
+    const am = mat("#ff9a00", { glow: 0.3 }); put(arrow, G.cone, am, 0, 0, 0, [0.5, 0.72, 0.5]).rotation.x = Math.PI; put(arrow, puck(0.2, 0.55, 0.04, 16), am, 0, 0.58, 0); shade(arrow); arrow.position.set(0.2, 3.3, 0); g.add(ring, spot, arrow);
     g.userData = { ring, spot, flow, arrow, slot: this.many++ % 5, free: () => { b.userData.free?.(); face.dispose(); fm.dispose(); ring.material.dispose(); spot.material.dispose(); } };
     return g;
   }
@@ -229,5 +229,7 @@ export class CheersStage extends Stage {
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null { const r = this.k.state().r; return stand(overview || !self ? null : at, { wide: r + 0.9, deep: r + 0.5, pitch: 0.57, z: -0.2, near: 14 }); }
   override dispose(): void { this.board.remove(); }
 }
+/** Only the big parts throw a shadow. Nobody sees the shadow of a hoop, and it costs as much as the hoop. */
+function shade(g: THREE.Group, ...by: THREE.Material[]): THREE.Group { g.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = by.includes(o.material as THREE.Material); }); return g; }
 /** Outline of a mug: thick at the bottom. */
 const LINE: [number, number][] = [[0.01, 0], [0.88, 0], [0.95, 0.03], [0.93, 0.08], [0.96, 0.5], [1, 0.97], [1.02, 1], [0.95, 1.01], [0.92, 0.95], [0.87, 0.5], [0.84, 0.1], [0.01, 0.08]];

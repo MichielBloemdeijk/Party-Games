@@ -263,7 +263,8 @@ export class LiftStage extends Stage {
     const s = this.k.state(), t = this.lift(), r = s.r, { hx, hy } = hall(r), aspect = innerWidth / Math.max(1, innerHeight), half = Math.tan((23 * Math.PI) / 180), tall = aspect < 1;
     const need = Math.max((hx + 0.9) / (half * aspect) - hy * 0.35, 14), d = Math.min(need, tall ? 24 : 99), room = Math.max(0, (hx + 0.4 - d * half * aspect) * 0.92), x = overview || !self ? 0 : Math.max(-room, Math.min(room, at.x)) + (room ? 0 : at.x * 0.05);
     const ride = t && (s.beat === UP || s.beat === DOWN) ? t.z : 0, y = ride * (self?.tag === 1 || ride < 0 || overview ? 1 : 0.55), k = Math.min(1, Math.abs(ride) / 6), v = this.view; v.x += ((ride ? x * (1 - k) : x) - v.x) * 0.16; v.y += (y - v.y) * (ride < 0 ? 0.55 : 0.5);
-    return { from: [v.x, v.y + (tall ? 0.66 : 0.6) * d * (1 - k * 0.45) + 0.8, 0.4 + d * 0.86 - k * d * 0.12], to: [v.x, v.y + 1.1 + k * 1.1, -hy * 0.24 - k * hy * 0.4] };
+    const up = tall ? 1.5 * (1 - k) : 0;
+    return { from: [v.x, v.y + up + (tall ? 0.66 : 0.6) * d * (1 - k * 0.45) + 0.8, 0.4 + d * 0.86 - k * d * 0.12], to: [v.x, v.y + up + 1.1 + k * 1.1, -hy * 0.24 - k * hy * 0.4] };
   }
   override dispose(): void { this.board.remove(); }
 }

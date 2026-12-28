@@ -230,7 +230,7 @@ export class Lift extends Mini {
         const risk = Math.min(L.fine, p.score) / Math.max(1, L.fine);
         const crowd = extra / on * (0.7 + 0.2 * risk + 0.085 * Math.max(0, on - 4));
         const save = extra === 1 ? skill * L.rescue / Math.max(1, t.v) : 0;
-        b.b = extra > 0 && this.rng() < Math.min(0.94, crowd + save);
+        b.b = extra > 0 && this.rng() < Math.min(0.94, crowd + save) * 0.8;
       }
       return;
     }
