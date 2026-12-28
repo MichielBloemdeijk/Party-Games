@@ -13,6 +13,11 @@ import { G, mat, put, some, soft, still, turned } from "./shapes.ts";
 /** GLSL: how far it is to the middle of the road, and where along the dashes. */
 const ROADS = `float ringAt(vec2 p, vec2 size, out float along) { vec2 half_ = size * .5 - 3., q = abs(p - size * .5) - (half_ - 3.); vec2 s = sign(p - size * .5);
     float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - 3.; along = q.x > 0. && q.y > 0. ? atan(q.y, q.x) * 3. : q.x > q.y ? p.y : p.x; return abs(d); }`;
+/** From where the scene at the car door is filmed: in front of the car, on the side of the road where the building is not. */
+export function filmed(p: Place, c: Place["cars"][number]): number {
+  const flat = Math.abs(Math.cos(c.a)) > 0.5, nx = flat ? 0 : Math.sign(c.x - p.w / 2), ny = flat ? Math.sign(c.y - p.h / 2) : 0, way = Math.cos(c.a + 0.75) * nx + Math.sin(c.a + 0.75) * ny > 0 ? 0.75 : -0.75;
+  return Math.PI / 2 - c.a - way;
+}
 /** The street around the building with everything that is on it, and the town behind it. Most of it never moves, so it is a few draw calls. */
 export class Street {
   readonly obj = new THREE.Group();
@@ -27,24 +32,26 @@ export class Street {
   private shines: [number, number, number, number][] = [];
 
   constructor(p: Place, level: LevelDef, mirror: Mirror, colors: string[]) {
+    // Nothing stands between a car and the camera that films who has no seat.
+    const open = (x: number, y: number, room = 0) => p.cars.every((c) => { const a = filmed(p, c), dx = x - c.x, dy = y - c.y, on = dx * Math.sin(a) + dy * Math.cos(a), off = Math.abs(dx * Math.cos(a) - dy * Math.sin(a)); return on < 0 || on > 14 || off > 2.7 + room - on * 0.08; });
     this.ground(p, level, mirror, colors);
     const stuff = new THREE.Group(), round = lap(p), W = p.w, H = p.h, far = (x: number, y: number, k: number) => p.cars.every((c) => Math.hypot(c.x - x, c.y - y) > k) && p.doors.every((d) => Math.hypot(d.x + 0.5 - x, d.y + 0.5 - y) > 3);
     // Lamps and small trees on the pavement around the building.
     const green: { x: number; y: number; z: number; r: number; s: number }[] = [], box: typeof green = [];
     for (let s = 1, i = 0; s < round - 3; s += 5.6, i++) {
       const at = onRoad(p, s, -2.6);
-      if (!far(at.x, at.y, i % 2 ? 5.4 : 3.4)) continue;
+      if (!far(at.x, at.y, i % 2 ? 5.4 : 3.4) || !open(at.x, at.y, 0.6)) continue;
       if (i % 2 === 0) this.lantern(stuff, at.x, at.y, at.a + Math.PI / 2);
       else { put(stuff, soft(0.9, 0.34, 0.9, 0.08), mat("#59606f", { rough: 0.9 }), at.x, 0.17, at.y); put(stuff, G.tube, mat("#2b2422"), at.x, 0.335, at.y, [0.36, 0.02, 0.36]); (some(i) < 0.55 ? green : box).push({ x: at.x, y: 0.3, z: at.y, r: some(i) * 6, s: some(i + 9) }); }
     }
     // And on the other side of the road.
     for (let s = 3, i = 0; s < round; s += 8.4, i++) {
-      const at = onRoad(p, s, 3.1);
-      if (some(i + 3) < 0.62) this.lantern(stuff, at.x, at.y, at.a - Math.PI / 2, 1); else if (some(i) < 0.5) { bench(stuff, at.x, at.y, -at.a); } else hydrant(stuff, at.x, at.y);
+      const at = onRoad(p, s, 3.1), clear = open(at.x, at.y, 0.6);
+      if (!clear) { /* The camera looks here. */ } else if (some(i + 3) < 0.62) this.lantern(stuff, at.x, at.y, at.a - Math.PI / 2, 1); else if (some(i) < 0.5) { bench(stuff, at.x, at.y, -at.a); } else hydrant(stuff, at.x, at.y);
       if (some(i + 40) < 0.4) this.drains.push(onRoad(p, s + 3, some(i) < 0.5 ? 1.1 : -1.1));
     }
     for (let s = 7.2, i = 0; s < round; s += 4.2, i++) if (i % 2 === 1 || some(i + 5) < 0.5) {
-      const at = onRoad(p, s, 3.5 + some(i) * 1.1), g = new THREE.Group(); if (at.y > H + 1.6) continue;
+      const at = onRoad(p, s, 3.5 + some(i) * 1.1), g = new THREE.Group(); if (at.y > H + 1.6 || !open(at.x, at.y, 0.4)) continue;
       g.position.set(at.x, 0, at.y); g.rotation.y = -at.a; [mailbox, papers, flowers, bags, bike][Math.floor(some(i * 3 + 2) * 5)](g, i); stuff.add(g);
     }
     this.obj.add(still(stuff));
@@ -58,7 +65,7 @@ export class Street {
     const houses = town.mesh(); shops(houses.material as THREE.Material); lit(houses.material as THREE.Material, { glow: "1." }); houses.layers.enable(1);
     this.obj.add(houses); this.free.push(houses.userData.free as () => void);
     // A park on the side of the camera.
-    for (let i = 0; i < 15; i++) { const x = (i + 0.2 + some(i + 70) * 0.7) * (W + 14) / 15 - 7; green.push({ x, y: 0, z: H + 3.6 + some(i + 20) * 5, r: some(i) * 6, s: 0.5 + some(i + 33) }); }
+    for (let i = 0; i < 15; i++) { const x = (i + 0.2 + some(i + 70) * 0.7) * (W + 14) / 15 - 7; green.push({ x, y: 0, z: H + 3.6 + some(i + 20) * 5, r: some(i) * 6, s: 0.5 + some(i + 33) }); if (!open(x, green[green.length - 1].z, 1)) green.pop(); }
     const tree = trees("round", green.map((g) => ({ x: g.x, y: g.y, z: g.z, turn: g.r, size: g.z > H ? 0.9 + g.s * 0.35 : 0.5 + g.s * 0.12 }))), bushes = box.length ? trees("bush", box.map((g) => ({ x: g.x, y: g.y, z: g.z, turn: g.r, size: 0.55 + g.s * 0.15 }))) : null;
     for (const t of [tree, bushes]) if (t) { this.obj.add(t); this.green.push(t); this.free.push(() => (t.userData.free as (() => void) | undefined)?.()); t.traverse((o) => { if (o instanceof THREE.Mesh) lit(o.material as THREE.Material); }); }
     this.obj.add(this.lamps.obj); this.lamps.obj.traverse((o) => o.layers.enable(1));

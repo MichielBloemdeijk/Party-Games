@@ -73,7 +73,7 @@ export class Building {
       for (let v = i.y; v < i.y + i.h; v++) for (let u = i.x; u < i.x + i.w; u++) { const n = v * p.w + u; cells.push(n); isle.add(n); this.tones.set(n, s ? { ...t, wood: s.bits } : t); }
       g.position.set(x, 0.01, y); g.rotation.y = i.h > i.w ? -H : 0; g.userData.tag = `i${k}`; s?.draw(g, Math.max(i.w, i.h), t);
       if (s?.high) { g.userData.cell = [i.x, i.y]; movers.add(cells, i.y + i.h - 0.2, 1.7); (g.userData as { high?: boolean }).high = true; }
-      (s?.high ? tall : this.low).add(g); lights.push({ x, y, color: s?.light ?? t.lamp, reach: 3.6, power: 0.7 });
+      (s?.high ? tall : this.low).add(g); lights.push({ x, y, color: s?.light ?? t.lamp, reach: 3.4, power: 0.42 });
     });
     for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
       const c = at(x, y), n = y * p.w + x;

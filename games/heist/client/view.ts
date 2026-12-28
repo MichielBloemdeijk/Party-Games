@@ -18,6 +18,7 @@ import { Building } from "./building.ts";
 import { BACK, Ride, policeCar, roofLights, seatsOf } from "./cars.ts";
 import { Finale } from "./finale.ts";
 import { place as light } from "./glow.ts";
+import { filmed } from "./street.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { Mirror } from "./mirror.ts";
 import { boot, hangs, pulled, pulls, type Stand } from "./scuffle.ts";
@@ -317,6 +318,7 @@ export class View {
         // The star of the scene stands in front of the door that just fell shut: bangs on it, cannot believe it, and falls on his knees.
         const y = this.doorYaw(this.stage), n = this.stars++, back = t < 1.05, k = ease(Math.max(0, Math.min(1, (t - 3) / 0.7)));
         at = { x: this.star.x + Math.cos(y) * n * 1.05 - (back ? Math.sin(y) * 0.72 : 0), y: this.star.z - Math.sin(y) * n * 1.05 - (back ? Math.cos(y) * 0.72 : 0), aim: Math.PI / 2 - y + (back ? Math.PI - 0.5 : -0.25), h: 0 };
+        this.clear_(at, y, back ? 0.36 : 0.85);
         pose.play = back ? "bang" : t < 2.1 ? "woe" : "knees"; pose.k = k; pose.face = back ? "wide" : "cry"; pose.speed = 0;
         if (!back && Math.random() < dt * 16) this.fx.burst(at.x + Math.sin(y) * 0.3, 1.1 - (t > 2.1 ? 0.25 : 0), at.y + Math.cos(y) * 0.3, 1, "#8fdcff", { speed: 1.5, up: 2.6, size: 0.1, life: 0.6 });
       } else if (lost) { pose.play = "woe"; pose.face = "cry"; at.aim = Math.PI / 2 - this.shot.yaw; }
@@ -449,17 +451,17 @@ export class View {
         const b = this.building?.smash(Number(f.id)); e.burst(f.x, 0.6, f.y, 20, b?.tones.wood ?? "#a4683f", { speed: 6, up: 5, size: 0.2, a: f.a, cone: 2.4 } as never); e.confetti(f.x, 0.9, f.y, 12, { colors: ["#f8f4e8", "#efe6d0", "#ffffff"], speed: 3, up: 4 } as never); e.dust(f.x, f.y, 8);
         if (b?.name) { // The big piece of the room. Everybody hears that.
           for (let i = 0; i < 5; i++) { const x = b.x + (some(i) - 0.5) * 2.4, y = b.y + (some(i + 5) - 0.5) * 1.6; e.burst(x, 0.8, y, 16, b.tones.wood, { speed: 7, up: 7, size: 0.26, a: f.a, cone: 3 } as never); e.dust(x, y, 7); }
-          e.ring(b.x, b.y, 7, "#fff0c8", 0.5); e.shake(0.35 * close); if (close > 0.5) F.hit(0.12); this.wrecked = b.name;
+          e.ring(b.x, b.y, 3.4, "#b98f5a", 0.35); e.shake(0.35 * close); if (close > 0.5) F.hit(0.12); this.wrecked = b.name;
         }
         e.shake(0.4 * close); if (close > 0.5) { F.hit(0.07); F.kick(dx, dy, 0.5 * close); } break;
       }
-      case "laser": this.beams[Number(f.id)]?.hit(); e.sparks(f.x, 0.9, f.y, 22, "#ff5a4a", { speed: 4 }); e.ring(f.x, f.y, 6, "#ff3b30", 0.6); if (mine) { F.hit(0.08); e.shake(0.35); } break;
+      case "laser": this.beams[Number(f.id)]?.hit(); e.sparks(f.x, 0.9, f.y, 22, "#ff5a4a", { speed: 4 }); e.ring(f.x, f.y, 6, "#ff3b30", 0.6, 0.06, 0.6); if (mine) { F.hit(0.08); e.shake(0.35); } break;
       case "open": {
         if (f.n === DOOR.VAULT) { if (close > 0.4) this.see = { x: f.x, y: f.y, t: 3.1 }; this.building?.unlock(f.x, f.y); this.vault = { x: f.x, y: f.y, t: 0, close }; }
         else { e.sparks(f.x, 0.9, f.y, 14, "#ffe08a", { speed: 3, up: 4 }); e.dust(f.x, f.y, 4); } break;
       }
       case "splash": e.burst(f.x, 0.7, f.y, 18, "#7fd4f2", { speed: 4, up: 6, size: 0.16 }); break;
-      case "whistle": e.ring(f.x, f.y, f.n === 2 ? 3 : 7, f.n === 2 ? "#ffd166" : "#dff0ff", 0.55, 0.1); e.ring(f.x, f.y, f.n === 2 ? 2 : 4, "#ffffff", 0.4, 0.1); if (a) a.hop = 0.5; break;
+      case "whistle": e.ring(f.x, f.y, f.n === 2 ? 3 : 7, f.n === 2 ? "#ffd166" : "#dff0ff", 0.55, 0.1, 0.35); e.ring(f.x, f.y, f.n === 2 ? 2 : 4, "#ffffff", 0.4, 0.1, 0.3); if (a) a.hop = 0.5; break;
       case "camera": e.glow(f.x, 1, f.y, 4, "#8fe0ff", 0.4); e.ring(f.x, f.y, 3, "#8fe0ff"); if (mine) e.shake(0.25); break;
       case "throw": case "cone": a?.hero.act("throw"); break;
       case "bin": e.burst(f.x, 0.7, f.y, 18, "#b7a57a", { speed: 6, up: 6, size: 0.2 }); e.shake(0.25 * close); break;
@@ -478,7 +480,7 @@ export class View {
       case "junk": { const r = this.rides[f.n - 1]; if (a) a.toss = 1; if (r) { const o = r.car.obj, k = -o.rotation.y, x = o.position.x - Math.cos(k) * 3.4, y = o.position.z - Math.sin(k) * 3.4; e.burst(x, 1.4, y, 12, ["#ffd84a", "#ff7a5a", "#8fdcff", "#c79a63"][Math.floor(this.now * 7) % 4], { speed: 5, up: 4, size: 0.24, life: 0.8, a: k + Math.PI, cone: 1 } as never); e.sparks(x - Math.cos(k) * 1.6, 0.6, y - Math.sin(k) * 1.6, 14, "#ffd27a", { speed: 5, up: 4 }); r.car.bump(3); } break; }
       case "spill": this.rides[Number(f.id) - 1]?.car.bump(8); e.burst(f.x, 0.8, f.y, 12, "#ffd84a", { speed: 4, up: 6, size: 0.16 }); this.glints.add(f.x, 0.8, f.y, 2.2); break;
       case "block": this.breakBlock(f.x, f.y, f.a); e.burst(f.x, 0.8, f.y, 30, "#ff8a3a", { speed: 9, up: 7, size: 0.24, a: f.a, cone: 1.6 } as never); e.sparks(f.x, 0.6, f.y, 30, "#ffd27a", { speed: 8, up: 5 }); e.dust(f.x, f.y, 10); e.shake(0.5); break;
-      case "prize": if (f.n) { e.confetti(f.x, 1.4, f.y, 40, { speed: 6, up: 8 } as never); e.ring(f.x, f.y, 4, "#ffd45a", 0.7); this.glints.add(f.x, 1.6, f.y, 3); } else { e.sparks(f.x, 1.2, f.y, 24, "#ffd45a", { speed: 5, up: 6 }); e.ring(f.x, f.y, 3, "#ffd45a", 0.6); } break;
+      case "prize": if (f.n) { e.confetti(f.x, 1.4, f.y, 40, { speed: 6, up: 8 } as never); e.ring(f.x, f.y, 4, "#ffd45a", 0.7, 0.06, 0.6); this.glints.add(f.x, 1.6, f.y, 3); } else { e.sparks(f.x, 1.2, f.y, 24, "#ffd45a", { speed: 5, up: 6 }); e.ring(f.x, f.y, 3, "#ffd45a", 0.6); } break;
       case "alarm": e.shake(0.8); F.hit(0.12); break;
       case "shut": e.shake(0.3); for (const r of this.rides) r.car.bump(4); break;
       case "go": this.puffs.add(f.x, 0.3, f.y, { n: 24, wide: 5, up: 1.6, size: 1.7, life: 1.4, alpha: 0.7 }); break;
@@ -541,9 +543,9 @@ export class View {
       if ((this.see.t -= real) > 0) { const t = 3.1 - this.see.t; to = { x: this.see.x + 0.35, y: this.see.y + 1.1, zoom: Math.max(5.4, to.zoom * 0.48) - t * 0.25, tilt: 25, yaw: 0.3 - t * 0.05 }; speed = 5; }
       // Who has a seat and who has not: the scene that everybody talks about.
       if (state.stage === "door") {
-        this.stage = self?.seat ? self.seat - 1 : team; const c = this.carAt(this.stage), t = this.intro, yaw = this.doorYaw(this.stage), lost = [...state.players].filter(([, p]) => p.inGame && p.team === this.stage + 1 && !p.seat).map(([id]) => this.actors.get(id)).filter((x): x is Actor => !!x);
+        this.stage = self?.seat ? self.seat - 1 : team; const c = this.carAt(this.stage), t = this.intro, yaw = this.doorYaw(this.stage), by = shape > 1 ? 0.75 : 0.25, lost = [...state.players].filter(([, p]) => p.inGame && p.team === this.stage + 1 && !p.seat).map(([id]) => this.actors.get(id)).filter((x): x is Actor => !!x);
         if (t <= real) { this.cut = true; this.far = lost.length > 0 && lost.every((x) => Math.hypot(x.x - c.x, x.y - c.y) > 10); }
-        to = { x: c.x + Math.sin(yaw) * 0.9 - Math.cos(yaw) * 0.25, y: c.y + Math.cos(yaw) * 0.9 + Math.sin(yaw) * 0.25, zoom: (5.6 - Math.min(1, t / 4) * 1.2) * upright, tilt: 13 + 4 * Math.min(1, t / 4), yaw: yaw + (t / 4 - 0.5) * 0.14 }; speed = 9; this.studio.film.depth = 3.4;
+        to = { x: c.x + Math.sin(yaw) * 0.9 - Math.cos(yaw) * by, y: c.y + Math.cos(yaw) * 0.9 + Math.sin(yaw) * by, zoom: (5.6 - Math.min(1, t / 4) * 1.2) * upright, tilt: 13 + 4 * Math.min(1, t / 4), yaw: yaw + (t / 4 - 0.5) * 0.14 }; speed = 9; this.studio.film.depth = 3.4;
         // Somewhere in the building, all alone.
         if (this.far && t > 2) { if (t - real <= 2) this.cut = true; const x = lost[0]; if (x) { to = { x: x.x, y: x.y, zoom: (5.2 - (t - 2) * 0.5) * upright, tilt: 34, yaw: 0.2 }; const q = light.spot.value; q.set(x.x, x.y, 1, 2.6); } }
       }
@@ -584,14 +586,16 @@ export class View {
     studio.render(real);
   }
   private turn = 0;
+  /** Moves somebody towards the camera until there is this much space between him and the car. */
+  private clear_(at: { x: number; y: number }, yaw: number, room: number): void {
+    const c = this.carAt(this.stage), cos = Math.cos(c.a), sin = Math.sin(c.a);
+    for (let i = 0; i < 40; i++) { const dx = at.x - c.x, dy = at.y - c.y; if (Math.hypot(Math.max(0, Math.abs(dx * cos + dy * sin) - 2.15), Math.max(0, Math.abs(dy * cos - dx * sin) - 0.98)) > room) return; at.x += Math.sin(yaw) * 0.06; at.y += Math.cos(yaw) * 0.06; }
+  }
   /** Looks this much lower, so that everything is higher in the picture. */
   private low = 0;
   private w = 0; private h = 0;
-  /** From which side the scene at the door is filmed: the side of the street, never through the building. */
-  private doorYaw(i: number): number { const P = this.ground?.place, c = P?.cars[i]; if (!P || !c) return 0.4;
-    // In front of the car, on the side of the road where the building is not.
-    const flat = Math.abs(Math.cos(c.a)) > 0.5, nx = flat ? 0 : Math.sign(c.x - P.w / 2), ny = flat ? Math.sign(c.y - P.h / 2) : 0, way = Math.cos(c.a + 0.75) * nx + Math.sin(c.a + 0.75) * ny > 0 ? 0.75 : -0.75;
-    return Math.PI / 2 - c.a - way; }
+  /** From which side the scene at the door is filmed. */
+  private doorYaw(i: number): number { const P = this.ground?.place, c = P?.cars[i]; return P && c ? filmed(P, c) : 0.4; }
   /** Whoever has no seat is still far away in the building. */
   private far = false;
 }
