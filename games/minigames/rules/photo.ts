@@ -126,7 +126,7 @@ export class Photo extends Mini {
     for (const [o, q] of S.up()) {
       const dx = (q.x - p.x) * side;
       if (o === id || dx < -0.2 || dx > P.reach || Math.abs(q.z - p.z) > 1.1) continue;
-      q.vx += side * P.push * S.W.push; q.vz = 3; q.z += 0.02; q.stun = 0.35; hit = true;
+      q.vx += side * P.push * S.W.push * (this.frame.v === ALONE ? P.wild : 1); q.vz = 3; q.z += 0.02; q.stun = 0.35; hit = true;
       S.emit({ k: "hit", id: o, x: q.x, y: q.z, a: side < 0 ? Math.PI : 0, power: 1.5 });
     }
     S.do(hit ? "push" : "miss", id, p.x, p.z, p.aim);
@@ -193,7 +193,7 @@ export class Photo extends Mini {
         if (near && s.clock > 1.2 && p.dashCd <= 0 && this.rng() < 0.02 + skill * 0.03) shove(near.dx);
         return;
       }
-      if (near && p.dashCd <= 0 && Math.abs(p.x - F.x) < F.r * 1.3 && this.rng() < (s.clock < 2 ? 0.05 + skill * 0.14 : 0.02)) shove(near.dx);
+      if (near && p.dashCd <= 0 && Math.abs(p.x - F.x) < F.r * 1.3 && this.rng() < (s.clock < (F.v === ALONE ? 3.5 : 2) ? 0.05 + skill * (F.v === ALONE ? 0.25 : 0.14) : F.v === ALONE ? 0.05 : 0.02)) shove(near.dx);
       // Over somebody who is in the way.
       else if (!air && Math.abs(dx) > 0.7 && near && near.dx * dx > 0 && this.rng() < 0.06) b.a = true;
       return;
