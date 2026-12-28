@@ -120,11 +120,11 @@ body.round #menu :is(.join, .what, .self:not(.gear), .desk, .emotes, header .bac
 
 /* ---- a television or a large screen is seen from the sofa */
 @media (min-width: 1700px) and (min-height: 850px) {
-  .ward .looks, .ward .paint, #menu .join, #title .corner, #menu .desk, #menu .pause, #menu.pause section { zoom: 1.28; } .ward.ward .looks { zoom: 1.2; max-height: none; padding-bottom: 28px; } .ward.ward .outfits { gap: 9px; } .ward .look.look { aspect-ratio: 1.08; } .ward .partrow { zoom: 1.2; } #menu .emotes, #menu .self { zoom: 1.2; }
+  #menu .join, #title .corner, #menu .desk, #menu .pause, #menu.pause section { zoom: 1.28; } #menu .emotes, #menu .self { zoom: 1.2; }
   #menu h2 { font-size: 24px; } #menu .ticket span { font-size: 18px; } #menu .ticket em { font-size: 18px; } #menu .start p { font-size: 21px; } #menu.floating .who { height: 42px; padding: 0 16px 0 12px; border-radius: 15px; } #menu.floating .who b { font-size: 21px; }
   #menu.pause { grid-template-columns: 490px minmax(0, 1fr); }
 }
 @media (min-width: 2500px) and (min-height: 1250px) {
-  .ward .looks, .ward .paint, #menu .join, #menu .desk, #menu .pause, #menu.pause section, #menu .go { zoom: 1.75; } .ward .partrow { zoom: 1.6; } #menu .emotes, #menu .self { zoom: 1; }
+  #menu .join, #menu .desk, #menu .pause, #menu.pause section, #menu .go { zoom: 1.75; } #menu .emotes, #menu .self { zoom: 1; }
   #menu .ticket span, #menu .ticket em { font-size: 25px; } #menu .crew { zoom: 1.5; } #menu h2 { font-size: 34px; } #menu.floating .who b { font-size: 28px; } #menu.floating .who { height: 54px; } #menu.pause { grid-template-columns: 670px minmax(0, 1fr); }
 }

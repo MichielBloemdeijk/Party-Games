@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { SkinDef } from "../shared/common.ts";
 import { Actor, EMOTES, STYLES, type Emote } from "./actor.ts";
 import { software } from "./device.ts";
+import { Dressing, type Coat, type Tab, type Touched } from "./dressing.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import { loadModels } from "./models.ts";
 import { PartyPlanet, type Place } from "./party-planet.ts";
@@ -28,19 +29,20 @@ export class Lounge {
   private world: PartyPlanet;
   private all = new Map<string, Body>();
   private last = 0; private loaded = false; private dressing = false;
-  private double: { hero: Actor; twin: Actor } | null = null; private worn = ""; private spin = 0;
+  private room!: Dressing; private worn = "";
+  /** Somebody touched a pot of paint, or themselves in front of the mirror. */ onTouch: (t: Touched) => void = () => {};
   private ray = new THREE.Raycaster(); private keys = new Set<string>(); private sent = 0; private v = new THREE.Vector3();
   private notes = new Puffs(note()); private spots: { beam: THREE.Mesh; b: Body; age: number }[] = []; private allReady = false;
   private teams = 0; private free: (() => void) | null = null;
 
   constructor() {
     this.canvas.className = "lounge";
-    this.world = new PartyPlanet(this.canvas, PLACES, "lobby"); furnish(this.world, PLACES); this.world.scene.add(this.notes.obj); this.aim(); this.world.cut();
+    this.world = new PartyPlanet(this.canvas, PLACES, "lobby"); furnish(this.world, PLACES); this.room = new Dressing(this.world); this.world.scene.add(this.notes.obj); this.aim(); this.world.cut();
     void loadModels().then(() => { this.loaded = true; });
     addEventListener("resize", () => { this.aim(); this.world.cut(); });
     let from: number | null = null;
-    this.canvas.addEventListener("pointerdown", (e) => { wake(); from = e.clientX; if (!this.dressing) this.tap(e.clientX, e.clientY); });
-    addEventListener("pointermove", (e) => { if (from === null) return; this.spin += (e.clientX - from) * 0.013; from = e.clientX; });
+    this.canvas.addEventListener("pointerdown", (e) => { wake(); from = e.clientX; this.tap(e.clientX, e.clientY); });
+    addEventListener("pointermove", (e) => { if (from === null) return; this.room.spin += (e.clientX - from) * 0.013; from = e.clientX; });
     for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => { from = null; });
     addEventListener("keydown", (e) => {
       if (!this.shown || this.dressing || e.repeat || e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
@@ -65,7 +67,8 @@ export class Lounge {
     const s = this.world.shot; this.world.ease = 1.6; setTimeout(() => { this.world.shot = { ...s, to: [s.to[0], s.to[1] + 4.5, s.to[2]] }; }, 320); setTimeout(() => { this.world.ease = 2.2; this.aim(); this.world.cut(); }, 1300);
   }
   private aim(): void {
-    const s = SHOTS[this.dressing ? "mirror" : "lobby"], n = this.all.size, tall = innerHeight > innerWidth; this.world.shot = tall ? s.tall : s.wide; if (this.dressing) return;
+    if (this.dressing) { this.world.shot = this.room.shot(); return; }
+    const s = SHOTS.lobby, n = this.all.size, tall = innerHeight > innerWidth; this.world.shot = tall ? s.tall : s.wide;
     // A few people are seen from close by, and a crowd from higher up.
     if (!tall && n <= 5) this.world.shot = { from: [0, 3.9, 11.6], to: [0.25, 1.15, -0.4], fov: 34 };
     if (tall && n > 6) this.world.shot = { ...s.tall, to: [0, 1.0, -0.4] };
@@ -148,6 +151,7 @@ export class Lounge {
   private tap(x: number, y: number): void {
     const b = this.me; if (!b) return;
     this.ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), this.world.camera);
+    if (this.dressing) { if (!this.world.moving) this.onTouch(this.room.touch(this.ray.ray)); return; }
     for (const o of this.all.values()) { this.v.copy(o.a.obj.position); this.v.y += 0.8; if (this.ray.ray.distanceToPoint(this.v) < 0.5) { if (o === b) { this.emote("jump"); return; } break; } }
     const r = this.ray.ray, on = (h: number) => { const k = (h - r.origin.y) / r.direction.y; return k > 0 ? { x: r.origin.x + r.direction.x * k, z: r.origin.z + r.direction.z * k } : null; };
     let to = on(FLOOR + RISER.high); if (!to || level(to.x, to.z) === FLOOR) to = on(FLOOR); if (!to) return;
@@ -161,18 +165,16 @@ export class Lounge {
   private push(b: Body, power: number): void { for (const o of this.all.values()) if (o !== b) { const dx = o.a.obj.position.x - b.a.obj.position.x, dz = o.a.obj.position.z - b.a.obj.position.z, d = Math.hypot(dx, dz) || 1; if (d < 1.5) o.a.poke(power * 3); } }
 
   // ---------------------------------------------------------------- the dressing room
-  dress(on: boolean): void { if (on === this.dressing) return; this.dressing = on; this.spin = 0; this.world.go(on ? "mirror" : "lobby"); this.aim(); menuSounds.roll(); }
+  dress(on: boolean): void { if (on === this.dressing) return; this.dressing = on; this.room.spin = 0; this.world.go(on ? "mirror" : "lobby"); this.aim(); menuSounds.roll(); }
   /** Whoever stands in front of the mirror. */
   private mirrored(dt: number, beat: number): void {
     const b = this.me; if (!b || (!this.dressing && this.world.site("lobby").root.visible && !this.world.moving)) return;
-    if (!this.double) {
-      const hero = new Actor(b.color, b.skin), twin = new Actor(b.color, b.skin); hero.obj.position.set(0, 0.43, 0.35); this.world.site("mirror").root.add(hero.obj);
-      twin.obj.scale.set(0.8, 0.8, -0.28); twin.obj.position.set(-0.28, 0.64, -0.6); parts.mirror!.glass.add(twin.obj); this.double = { hero, twin };
-    }
-    const { hero, twin } = this.double, key = b.color + JSON.stringify(b.skin);
-    if (key !== this.worn) { hero.wear(b.color, b.skin); twin.wear(b.color, b.skin); if (this.worn && this.dressing) { hero.do((["spin", "cheer", "jump", "wave"] as const)[Math.floor(Math.random() * 4)]); this.spin = 0; this.world.effects.confetti(0, 1.2, 0.6, 14, { colors: [b.color, b.skin.accent, "#ffffff"], speed: 3.2, up: 3 }); } this.worn = key; }
-    hero.face = twin.face = this.spin; parts.mirror!.plate.rotation.y = this.spin; hero.update(dt, beat); if (twin.doing !== hero.doing) twin.do(hero.doing); twin.update(dt, beat);
+    if (!this.room.hero) this.room.enter(b.color, b.skin); const key = b.color + JSON.stringify(b.skin);
+    if (key !== this.worn) { this.room.wear(b.color, b.skin, !!this.worn && this.dressing); this.worn = key; }
+    this.room.update(dt, beat);
   }
+  /** What you are choosing in the dressing room. */
+  choose(tab: Tab, coat: Coat): void { this.room.choose(tab, coat); if (this.dressing) this.aim(); }
 
   // ---------------------------------------------------------------- every frame
   draw(): void {

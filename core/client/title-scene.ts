@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { SKINS, SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
 import { Actor, type Doing } from "./actor.ts";
 import { COLORS } from "./character.ts";
+import { Dressing, type Coat, type Tab, type Touched } from "./dressing.ts";
 import { menuSounds, tune } from "./menu-sounds.ts";
 import { loadModels } from "./models.ts";
 import { LANE, PartyPlanet, round, type Place } from "./party-planet.ts";
@@ -22,30 +23,31 @@ interface Friend { a: Actor; seat: number; mood: Doing; wait: number; x: number;
 /** Everything behind the title and the main menu: the planet, you, and some friends around the name of the game. */
 export class TitleScene {
   readonly world: PartyPlanet;
-  private hero: Actor | null = null; private twin: Actor | null = null;
+  private hero: Actor | null = null; private room: Dressing;
+  /** Somebody touched a pot of paint, or themselves in front of the mirror. */ onTouch: (t: Touched) => void = () => {};
   private friends: Friend[] = [];
   private last = 0; private look = { color: COLORS[0], skin: wide({}) };
   private ray = new THREE.Raycaster();
-  private busy = 0; private spin = 0; private thumps = 0;
+  private busy = 0; private thumps = 0;
   /** Very close to your own face, for choosing clothes. */
   private arrive: (() => void) | null = null;
   ready: Promise<void>;
 
   constructor(canvas: HTMLCanvasElement, start: Place) {
-    const w = (this.world = new PartyPlanet(canvas, HOME, start)); furnish(w, HOME); this.aim(); w.cut();
+    const w = (this.world = new PartyPlanet(canvas, HOME, start)); furnish(w, HOME); this.room = new Dressing(w); this.aim(); w.cut();
     this.ready = loadModels().then(() => { this.people(); });
     const logo = parts.logo!;
     logo.onLand = (x, y, last) => { menuSounds.thump(this.thumps++ % 10, last); if (w.place !== "sign") return; w.puffs.add(x, y, 0.3, last ? 12 : 7, last ? 2.2 : 1.7, "#ffe9c4"); w.effects.shake(last ? 0.42 : 0.16); this.friends.forEach((f) => { if (Math.abs(f.a.obj.position.x - x) < 3) f.a.poke(6); }); };
     let from: number | null = null;
     canvas.addEventListener("pointerdown", (e) => { from = e.clientX; this.tap(e.clientX, e.clientY); });
-    addEventListener("pointermove", (e) => { if (from === null) return; this.spin += (e.clientX - from) * 0.013; from = e.clientX; });
+    addEventListener("pointermove", (e) => { if (from === null) return; this.room.spin += (e.clientX - from) * 0.013; from = e.clientX; });
     for (const end of ["pointerup", "pointercancel"]) addEventListener(end, () => { from = null; });
     addEventListener("resize", () => { this.aim(); w.cut(); });
   }
   private people(): void {
     const w = this.world, all = Object.values(SKINS).map(wide), used = COLORS.indexOf(this.look.color), bright = COLORS.filter((c, i) => i !== used && !["#a1887f", "#dce775", "#f1f3f8"].includes(c)), color = (i: number) => bright[(Math.max(0, used) + i) % bright.length];
     this.hero = new Actor(this.look.color, this.look.skin); w.scene.add(this.hero.obj);
-    this.twin = new Actor(this.look.color, this.look.skin); this.twin.obj.scale.set(0.8, 0.8, -0.28); this.twin.obj.position.set(-0.28, 0.64, -0.6); parts.mirror!.glass.add(this.twin.obj);
+    this.room.enter(this.look.color, this.look.skin, this.hero);
     // Who sits on the letters, and who dances in front of them.
     const who: [seat: number, skin: number, x: number, z: number, mood: Doing][] = [[2, 4, -0.1, 0, "sit"], [3, 9, 0.15, 0, "sit"], [-1, 2, -5.0, 1.6, "groove"], [-1, 7, -2.6, 2.3, "groove"], [-1, 10, 2.7, 2.2, "groove"], [-1, 6, 5.0, 1.5, "groove"]];
     who.forEach(([seat, skin, x, z, mood], i) => { const a = new Actor(color(i), all[skin % all.length]); a.obj.scale.setScalar(BIG); a.obj.position.set(x, seat < 0 ? round(x, z) : 0, z); a.face = -x * 0.05; a.do(mood); w.site("sign").root.add(a.obj); this.friends.push({ a, seat, mood, wait: 2 + i * 1.3, x, z }); });
@@ -53,12 +55,10 @@ export class TitleScene {
   }
   wear(color: string, skin: SkinDef): void {
     this.look = { color, skin }; this.world.paint.color.set(color);
-    if (!this.hero || !this.hero.wear(color, skin)) return;
-    this.twin?.wear(color, skin);
-    if (this.world.place !== "mirror") return;
-    this.hero.do((["spin", "cheer", "jump", "wave"] as const)[Math.floor(Math.random() * 4)]); this.spin = 0;
-    this.world.effects.ring(0, 0.35, 1.3, color, 0.45, 0.5); this.world.effects.confetti(0, 1.2, 0.6, 14, { colors: [color, skin.accent, "#ffffff"], speed: 3.2, up: 3 });
+    this.room.wear(color, skin, this.world.place === "mirror" && !this.world.moving);
   }
+  /** What you are choosing in the dressing room. */
+  choose(tab: Tab, coat: Coat): void { this.room.choose(tab, coat); this.world.ease = 5; this.aim(); }
   /** The name falls out of the sky. */
   open(): void { this.thumps = 0; parts.logo!.reset(); }
   /** Somebody pressed start. */
@@ -69,14 +69,15 @@ export class TitleScene {
   }
   /** Goes to a place. `then` happens when you are there. */
   to(place: Place, then?: () => void, jump = false): void {
-    const w = this.world, way = place === w.place ? 0 : w.go(place, jump); this.aim(); this.arrive = then ?? null; this.spin = 0;
+    const w = this.world, way = place === w.place ? 0 : w.go(place, jump); this.aim(); this.arrive = then ?? null; this.room.spin = 0;
     if (!way || jump) { this.stand(); if (!w.moving) { this.arrive?.(); this.arrive = null; } if (jump) w.cut(); return; }
     menuSounds.roll(); this.busy = 0.01; w.ease = 3.2;
   }
   private stand(): void { if (!this.hero) return; const [x, y, z, face] = this.world.place === "sign" && tall() ? NEAR : STAND[this.world.place]; this.hero.obj.position.set(x, y, z); this.hero.face = face; this.hero.goal = null; }
-  aim(): void { if (this.world.place === "sign") this.stand(); this.world.shot = innerHeight > innerWidth ? SHOTS[this.world.place].tall : SHOTS[this.world.place].wide; }
+  aim(): void { if (this.world.place === "sign") this.stand(); this.world.shot = this.world.place === "mirror" ? this.room.shot() : innerHeight > innerWidth ? SHOTS[this.world.place].tall : SHOTS[this.world.place].wide; }
   private tap(x: number, y: number): void {
     this.ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), this.world.camera);
+    if (this.world.place === "mirror") { if (!this.world.moving) this.onTouch(this.room.touch(this.ray.ray)); return; }
     const hit = (a: Actor) => { const p = a.obj.getWorldPosition(new THREE.Vector3()); p.y += 0.8; return this.ray.ray.distanceToPoint(p) < 0.75; };
     const f = this.world.place === "sign" ? this.friends.find((q) => hit(q.a)) : undefined;
     if (f) { f.a.poke(9); f.a.do(f.seat < 0 ? "jump" : "sit"); menuSounds.boing(); f.wait = 1.5; return; }
@@ -97,9 +98,8 @@ export class TitleScene {
         at.x += (x - at.x) * k * 0.6; at.z += ((near ? z : Math.max(z, lane)) - at.z) * k; const low = near ? y : w.footing(at.x, at.z); at.y += (low - at.y) * (1 - Math.exp(-dt * 16));
         if (!w.moving && this.busy > 0.35) { this.busy = 0; h.roll = 0; this.stand(); h.poke(7); h.do(w.place === "mirror" ? "look" : "wave"); w.puffs.add(h.obj.position.x, h.obj.position.y, h.obj.position.z, 6, 0.8); this.arrive?.(); this.arrive = null; }
       } else if (!h.doing && Math.random() < dt * 0.22) h.do(w.place === "party" ? "dance" : w.place === "mirror" ? "look" : (["look", "wave", "jump"] as const)[Math.floor(Math.random() * 3)]);
-      if (w.place === "mirror") { h.face = this.spin; parts.mirror!.plate.rotation.y = this.spin; }
+      if (w.place === "mirror") this.room.update(dt, beat, false);
       h.update(dt, beat);
-      if (this.twin && w.place === "mirror") { const t = this.twin; t.face = h.face; if (h.doing !== t.doing) t.do(h.doing); t.update(dt, beat); }
     }
     if (w.site("sign").root.visible) for (const f of this.friends) {
       if (f.seat >= 0) { const s = parts.logo!.seat(f.seat); f.a.obj.position.set(s.x + f.x, s.y - 0.14, -0.62); f.a.obj.rotation.z = s.turn * 0.6; }

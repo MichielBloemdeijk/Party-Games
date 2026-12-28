@@ -12,7 +12,7 @@ export function studio(scene: THREE.Scene): void {
 export const still = { vx: 0, vy: 0, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: false, size: 1, bare: true };
 
 const PLAIN = Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def])) as unknown as SkinDef;
-const SIZE = 144, done = new Map<string, Promise<string>>();
+const SIZE = 192, done = new Map<string, Promise<string>>();
 let tools: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null, queue: Promise<unknown> = Promise.resolve(), before: ModernBody | null = null;
 /** Waits until everything is really drawn, without stopping the page. Gives up after a few seconds. */
 async function drawn(gl: WebGL2RenderingContext): Promise<void> {
@@ -40,9 +40,9 @@ export function snapshot(w: number, h: number, make: () => { scene: THREE.Scene;
   }).catch((e) => { console.warn("No picture", e); return null; });
   queue = made; return made;
 }
-/** A picture of the head and shoulders of somebody, as an address for an image. The same person is only drawn once. */
-export function portrait(color: string, skin: SkinDef): Promise<string> {
-  const key = color + JSON.stringify(skin), old = done.get(key);
+/** A picture of the head and shoulders of somebody, or of all of them, as an address for an image. The same person is only drawn once. */
+export function portrait(color: string, skin: SkinDef, whole = false): Promise<string> {
+  const key = color + JSON.stringify(skin) + (whole ? "whole" : ""), old = done.get(key);
   if (old) return old;
   const made = queue.then(loadModels).then(async () => {
     // One at a time, so that the page stays smooth. Without a graphics card every picture costs a lot, so there is more time in between.
@@ -53,6 +53,7 @@ export function portrait(color: string, skin: SkinDef): Promise<string> {
     for (let i = 0; i < 8; i++) body.pose({ ...still, dt: 0.1, aim: 1.35 });
     // Both of these wait in the background. Asking for the picture at once would stop the page for seconds on a slow computer.
     await tools.renderer.compileAsync(tools.scene, tools.camera);
+    if (whole) { tools.camera.position.set(0.7, 1.15, 4.75); tools.camera.lookAt(0, 0.8, 0); } else { tools.camera.position.set(0.5, 1.6, 3.6); tools.camera.lookAt(0, 1.16, 0); }
     tools.renderer.render(tools.scene, tools.camera);
     await drawn(tools.renderer.getContext() as WebGL2RenderingContext);
     const { domElement } = tools.renderer, blob = await new Promise<Blob | null>((r) => domElement.toBlob(r)), url = blob ? URL.createObjectURL(blob) : "";

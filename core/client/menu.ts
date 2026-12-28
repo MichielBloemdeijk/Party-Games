@@ -148,7 +148,7 @@ export class Menu {
     const rules = () => { const h = document.getElementById("help"); return h && !h.hidden ? h : null; };
     steer({
       root: () => (!this.visible || !document.getElementById("admin")?.hidden ? null : invited() ?? rules() ?? (over() && this.kind !== "pause" ? this.root.querySelector<HTMLElement>(over()) : this.root)),
-      first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.root.querySelector<HTMLElement>(".look.on, .look") : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
+      first: () => (rules() ? rules()!.querySelector<HTMLElement>(".next:not([hidden]), .close") : this.page === "dress" ? this.wardrobe.root.querySelector<HTMLElement>(".look.on") ?? this.wardrobe.root.querySelector<HTMLElement>(".look") : this.root.querySelector<HTMLElement>(over() ? `${over()} .on, ${over()} button` : ".big")),
       back: () => { if (uninvite()) menuSounds.back(); else if (rules()) rules()!.querySelector<HTMLElement>(".close")?.click(); else if (this.page) back(); else if (this.kind === "pause") this.open = false; },
     });
   }
@@ -199,7 +199,7 @@ export class Menu {
     this.built = true;
     // One round inside the page of another game: that page has the lobby.
     if (!document.body.classList.contains("round")) {
-      try { this.lounge = new Lounge(); } catch (e) { console.warn("No lobby in 3D", e); }
+      try { this.lounge = new Lounge(); this.lounge.onTouch = (t) => this.wardrobe.touched(t); this.wardrobe.onTab = (tab, coat) => this.lounge?.choose(tab, coat); } catch (e) { console.warn("No lobby in 3D", e); }
       if (this.lounge) { document.body.append(this.lounge.canvas); this.lounge.say = (m) => this.act.lobby?.(m); this.frame(); }
     }
     document.body.classList.toggle("flat", !this.lounge);
@@ -245,7 +245,7 @@ export class Menu {
     setText(this.title, this.page === "match" ? "What do we play?" : pause && this.page === "host" ? "Bots and rules" : this.page === "settings" ? (many ? this.opts.classes ?? "Class" : "Settings") : pause && this.page === "players" ? "Players" : pause ? "Paused" : GAMES[this.opts.game].name);
 
     // ---- you
-    if (this.page === "dress") this.wardrobe.show(self, content.skins, skinOf(content, self), people.filter((p) => p !== self).map((p) => p.color));
+    if (this.page === "dress") this.wardrobe.show(self, content.skins, skinOf(content, self), people.filter((p) => p !== self).map((p) => ({ color: p.color, skin: skinOf(content, p), name: p.name })));
     this.part("classes", [self.cls, content.classes, Object.values(content.weapons ?? {}).map((w) => w.name)], () => (!many ? [] : [
       el("div", { className: "kinds" }, ...Object.entries(content.classes).map(([id, c], i) => el("button", { className: "kind" + (id === self.cls ? " on" : ""), onclick: () => { menuSounds.wear(i); act.profile({ cls: id }); } }, el("b", {}, c.name), el("span", {}, describeClass(c, content)))))]));
 

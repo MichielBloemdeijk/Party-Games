@@ -170,17 +170,16 @@ const BUILD: Record<Place, Build> = {
     // The mirror. What you see in it is a second you on the other side of a hole.
     const glass = new THREE.Group(), frame = new Clay(); glass.position.set(0, 0, -1.75); s.root.add(glass);
     for (const q of [-1, 1]) { frame.add(bevel(0.24, 3.1, 0.24, 0.08), "#e9912a", q * 1.13, 1.95, -0.08, { top: "#ffd56a" }); frame.add(bevel(2.5, 0.24, 0.24, 0.08), "#f2a63a", 0, 1.95 + q * 1.43, -0.08, { top: "#ffd56a" }); }
-    frame.add(bevel(2.2, 2.8, 0.06, 0.02), "#3f63c4", 0, 1.95, -0.98, { top: "#a9c8ff" }); frame.add(bevel(2.2, 0.06, 0.95, 0.02), "#a9376a", 0, 0.6, -0.5, { top: "#ff8ab4" });
+    frame.add(bevel(2.2, 2.8, 0.06, 0.02), "#5d86e0", 0, 1.95, -0.98, { top: "#a9c8ff", glow: 0.75 }); frame.add(bevel(2.2, 0.06, 0.95, 0.02), "#a9376a", 0, 0.6, -0.5, { top: "#ff8ab4" });
     bulbs(frame, (k) => { const p = k * 10.32, W = 2.28, H = 2.88; const q = p < H ? [-W / 2, -H / 2 + p] : p < H + W ? [-W / 2 + (p - H), H / 2] : p < 2 * H + W ? [W / 2, H / 2 - (p - H - W)] : [W / 2 - (p - 2 * H - W), -H / 2]; return [q[0], 1.95 + q[1], 0.06]; }, 24, 0.085, "#fff0c8", 2.1);
     glass.add(frame.bake());
     const plate = new THREE.Group(), p = new Clay(); p.add(puck(1.0, 0.16, 0.05), "#ffbf3d", 0, 0.08, 0, { top: "#ffe79a" }); p.add(puck(0.86, 0.06, 0.02), CREAM, 0, 0.16, 0, { top: CREAM }); for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; p.add(ball(8), i % 2 ? "#ff8ac4" : "#ffe0a0", Math.cos(a) * 0.98, 0.09, Math.sin(a) * 0.98, { size: 0.05, glow: 1.9 }); }
     plate.add(p.bake()); plate.position.set(0, 0.22, 0.35); s.root.add(plate); parts.mirror = { plate, glass };
-    // Shelves with hats, a rail with clothes, paint, and a place to sit.
+    // Shelves with hats, a rail with clothes, and a place to sit. The paint is in dressing.ts.
     const more = new Clay(); more.add(rod(0.05, 2.5, 0.05, 10), GOLD, -3.05, 1.45, -0.7, { metal: true, top: GOLD }); more.add(rod(0.05, 2.5, 0.05, 10), GOLD, -2.0, 1.45, -1.5, { metal: true, top: GOLD }); more.add(rod(0.045, 1.4, 0.045, 10), GOLD, -2.52, 2.68, -1.1, { turn: [0, 0.65, Math.PI / 2], metal: true, top: GOLD });
     ["#ff5f7f", "#ffd23f", "#3fc7a0", "#57a8ff"].forEach((col, i) => { const k = (i + 0.5) / 4, x = -2.98 + k * 0.92, z = -0.75 - k * 0.7; more.add(lathe([[0.5, 0], [0.42, 0.5], [0.3, 0.95], [0.1, 1.12]], 14), col, x, 1.42, z, { size: [0.62, 1.05, 0.3], turn: [0, 0.65 + Math.PI / 2, 0], top: "#ffffff" }); });
     for (const [i, y] of [1.0, 2.0].entries()) { more.add(bevel(1.6, 0.1, 0.6, 0.04), "#b9743a", 2.75, y, -0.95, { turn: [0, -0.6, 0], top: "#eeb06e" }); more.add(lathe([[0.42, 0], [0.4, 0.04], [0.22, 0.06], [0.2, 0.42], [0.16, 0.46]], 20, false), i ? "#e0443f" : "#3b2f78", 2.42, y + 0.05, -1.15, { size: 0.8, top: i ? "#ff8a6a" : "#7a66d8" }); more.add(lathe([[0.26, 0], [0.24, 0.2], [0.12, 0.6], [0.001, 0.8]], 18), i ? "#57b6ff" : "#ffd23f", 3.05, y + 0.05, -0.72, { size: 0.85, top: "#ffffff" }); }
     for (const q of [-0.7, 0.7]) more.add(rod(0.05, 2.1, 0.05, 8), "#8a4f22", 2.75 + q * 0.82, 1.1, -0.95 + q * 0.56);
-    [["#ff5f5f", 1.9, 1.35], ["#57b6ff", 2.35, 1.05], ["#ffd23f", 2.6, 1.5]].forEach(([col, x, z]) => { more.add(lathe([[0.2, 0], [0.24, 0.36], [0.25, 0.38]], 22, false), "#b8bfd8", x as number, 0.24, z as number, { metal: true, top: "#ffffff" }); more.add(puck(0.22, 0.05, 0.02), col as string, x as number, 0.6, z as number, { top: col as string }); more.add(lathe([[0.05, 0], [0.09, 0.1], [0.05, 0.2]], 10), col as string, (x as number) + 0.2, 0.36, (z as number) + 0.14, { top: col as string }); });
     s.root.add(more.bake());
     toys("ship").whenReady(() => { const t = new Clay(); t.toy("ship", "sofa", ["#ff7a9a"], -3.05, 0.22, 0.15, { turn: [0, 1.0, 0], size: 0.85 }); t.toy("ship", "plant", [], 3.35, 0.05, 0.4, { size: 1.2 }); s.root.add(t.bake()); });
     const spot = w.beam("#fff0d0", 5.6, 1.35, 0.34); spot.position.set(0, 5.8, 0.4); s.root.add(spot);

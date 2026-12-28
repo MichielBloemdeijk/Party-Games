@@ -14,7 +14,7 @@ button.candy.on { --c: var(--mint); background: linear-gradient(180deg, color-mi
 .candy.small { min-height: 40px; font-size: 14px; border-radius: 13px; padding-inline: .9em; }
 .candy.round { width: 52px; height: 52px; min-height: 0; padding: 0; border-radius: 50%; }
 .candy svg { width: 24px; height: 24px; fill: currentColor; flex: none; }
-:is(.candy, .tile, .game, .pot, .look, .arrow):focus-visible { outline: 4px solid #fff; outline-offset: 5px; }
+:is(.candy, .tile, .game, .pot, .look, .tab, .coat):focus-visible { outline: 4px solid #fff; outline-offset: 5px; }
 /* A dark, soft plate with nothing of a window about it. */
 .plate2 { background: #1d1450d9; border: 3px solid var(--ink); border-radius: 22px; box-shadow: inset 0 2px 0 #ffffff24, 0 16px 40px #08031c8c; }
 .scrim { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: #0d0628a8; backdrop-filter: blur(6px); animation: fade .16s; }
@@ -33,49 +33,44 @@ button.candy.on { --c: var(--mint); background: linear-gradient(180deg, color-mi
 @media (max-aspect-ratio: 1/1) { .share { grid-template: "qr say" 1fr "qr url" 1fr / auto auto; text-align: left; padding: 0 16px 0 0; background: linear-gradient(270deg, #150a3d00, #150a3dc4 30%) !important; } .share strong { font-size: 17px; } .share .qr { width: 60px; border-radius: 9px; } }
 @media (max-height: 520px) { .share strong { font-size: 16px; } .share span { font-size: 12px; } .share .qr { width: 50px; border-radius: 8px; } .bigqr { grid-template: "a q" auto "b q" auto "c q" auto "d q" auto / auto auto; gap: 8px 20px; padding: 14px 20px; } .bigqr .qr { grid-area: 1 / 2 / 5 / 3; width: 76vh; } }
 
-/* ---- the dressing room */
-.ward { position: absolute; inset: 0; pointer-events: none; display: grid; grid-template: "looks parts paint" minmax(0, 1fr) / 330px minmax(0, 1fr) 330px; gap: 0 10px; padding: max(24px, env(safe-area-inset-top)) max(34px, env(safe-area-inset-right)) max(26px, env(safe-area-inset-bottom)) max(34px, env(safe-area-inset-left)); }
-.ward > * { pointer-events: auto; }
-.ward h2 { margin: 0 0 12px; font: 400 21px/1 var(--fat); text-transform: uppercase; color: var(--cream); text-shadow: 0 3px 0 var(--ink); }
-.ward .looks, .ward .paint { align-self: center; max-height: 100%; padding: 20px; overflow-y: auto; scrollbar-width: none; animation: pop .4s backwards; }
-.ward .looks { grid-area: looks; } .ward .paint { grid-area: paint; animation-delay: .07s; }
-.ward .outfits { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px 9px; }
-.look { position: relative; padding: 0; aspect-ratio: 1; border: 3px solid var(--ink); border-radius: 18px; overflow: visible; background: radial-gradient(circle at 50% 30%, #8a73ff, #3b2a94 75%); box-shadow: inset 0 2px 0 #ffffff66, 0 4px 0 var(--ink); transition: transform .14s cubic-bezier(.3, 1.8, .5, 1); }
-.look:hover { transform: translateY(-3px) scale(1.05); } button.look.on { border-color: var(--ink); background: radial-gradient(circle at 50% 30%, #ffe48f, #ff9a2e 80%); }
-.look img { width: 100%; height: 100%; object-fit: contain; border-radius: 15px; } .look span { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); padding: 3px 7px 2px; border-radius: 7px; background: var(--ink); color: #fff; font: 400 10px/1 var(--fat); text-transform: uppercase; white-space: nowrap; }
-.look.dice { display: grid; place-items: center; background: radial-gradient(circle at 50% 30%, #ff9ac0, #e02a6c 80%); color: #fff; } .look.dice svg { width: 52%; fill: #fff; }
-.ward .paint { display: flex; flex-direction: column; gap: 16px; } .ward .paint h2 { margin: 4px 0 -4px; }
-.ward input.name { width: 100%; padding: 12px 16px 10px; border: 3px solid var(--ink); border-radius: 16px; background: var(--cream); color: var(--ink); font: 400 25px/1.1 var(--fat); text-align: center; text-transform: uppercase; box-shadow: inset 0 4px 0 #0000001f; }
-.pots { display: grid; grid-template-columns: repeat(6, 1fr); gap: 9px 7px; }
+/* ---- the dressing room: the name on top, and at the bottom one row of tabs with one row of pictures */
+.ward { --card: clamp(104px, 13.6vh, 190px); position: absolute; inset: 0; pointer-events: none; display: grid; grid-template: "who" auto "." 1fr "rack" auto / minmax(0, 1fr); padding: max(26px, env(safe-area-inset-top)) 0 max(22px, env(safe-area-inset-bottom)); }
+.ward input, .ward button, .ward .strip { pointer-events: auto; }
+.ward .who { grid-area: who; justify-self: start; margin-left: max(40px, env(safe-area-inset-left)); } .ward input.name { width: clamp(220px, 22vw, 420px); padding: 12px 18px 10px; border: 4px solid var(--ink); border-radius: 18px; background: var(--cream); color: var(--ink); font: 400 clamp(24px, 2.1vw, 40px)/1.1 var(--fat); text-align: center; text-transform: uppercase; box-shadow: inset 0 4px 0 #0000001f, 0 6px 0 var(--ink); transform: rotate(-1.4deg); }
+.ward .rack { grid-area: rack; display: grid; grid-template: "tabs brush" auto "strip strip" auto / auto 1fr; align-items: end; gap: 10px 26px; min-width: 0; padding: 0 max(0px, env(safe-area-inset-right)) 0 max(0px, env(safe-area-inset-left)); }
+.ward .tabs { grid-area: tabs; display: flex; gap: clamp(6px, .7vw, 12px); padding-left: 40px; }
+.tab { display: grid; justify-items: center; gap: 5px; min-width: clamp(64px, 5.6vw, 104px); min-height: 0; padding: 9px 10px 8px; border: 3px solid var(--ink); border-radius: 18px; background: #3b2a94; color: #d9d0ff; box-shadow: inset 0 2px 0 #ffffff40, 0 5px 0 var(--ink); transition: transform .16s cubic-bezier(.3, 1.8, .5, 1); }
+.tab:hover:enabled { filter: none; } .tab svg { width: clamp(26px, 2.3vw, 42px); height: clamp(26px, 2.3vw, 42px); fill: currentColor; } .tab b { font: 400 clamp(11px, .85vw, 15px)/1 var(--fat); text-transform: uppercase; white-space: nowrap; }
+button.tab.on { border-color: var(--ink); background: var(--sun); color: var(--ink); transform: translateY(-5px) scale(1.06); box-shadow: inset 0 2px 0 #ffffff99, 0 8px 0 var(--ink); }
+.ward .coats { grid-area: brush; justify-self: start; display: flex; padding: 4px; border: 3px solid var(--ink); border-radius: 17px; background: #231a52; } .ward .coats[hidden] { display: none; }
+.coat { min-height: 44px; padding: 9px 16px 7px; border: 0; border-radius: 11px; background: none; box-shadow: none; color: #d9d0ff; font: 400 16px/1 var(--fat); text-transform: uppercase; } button.coat.on { background: #fff; color: var(--ink); }
+/* The row goes on behind the edge of the screen, so that everybody sees that it moves. */
+.ward .strip { grid-area: strip; display: flex; gap: clamp(9px, .9vw, 16px); padding: 14px 380px 14px 40px; overflow-x: auto; scrollbar-width: none; cursor: grab; touch-action: pan-x; -webkit-mask: linear-gradient(270deg, transparent 300px, #000 390px); mask: linear-gradient(270deg, transparent 300px, #000 390px); } .ward .strip::-webkit-scrollbar { display: none; } .ward .strip.held { cursor: grabbing; } .ward .strip.held button { pointer-events: none; }
+.look { position: relative; flex: none; width: var(--card); height: var(--card); min-height: 0; padding: 0; border: 4px solid var(--ink); border-radius: 24px; overflow: visible; background: radial-gradient(circle at 50% 30%, #8a73ff, #3b2a94 75%); box-shadow: inset 0 2px 0 #ffffff66, 0 6px 0 var(--ink); transition: transform .14s cubic-bezier(.3, 1.8, .5, 1); animation: pop .3s backwards; }
+.look:hover:enabled { transform: translateY(-4px) scale(1.03); } button.look.on { border-color: var(--ink); background: radial-gradient(circle at 50% 30%, #ffe48f, #ff9a2e 80%); transform: translateY(-5px); box-shadow: inset 0 2px 0 #ffffff99, 0 0 0 4px #fff, 0 9px 0 4px var(--ink); z-index: 1; }
+.look img { width: 100%; height: 100%; object-fit: contain; border-radius: 19px; pointer-events: none; } .look img:not([src]) { visibility: hidden; }
+.look span { position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%); padding: 5px 9px 3px; border-radius: 9px; background: var(--ink); color: #fff; font: 400 clamp(11px, 1.35vh, 16px)/1 var(--fat); text-transform: uppercase; white-space: nowrap; }
+/* Something that you put on and take off, next to things you choose from. */
+.look.flag { margin-left: 18px; border-style: dashed; } .look.flag::before { content: "+"; position: absolute; right: -9px; top: -11px; z-index: 1; display: grid; place-items: center; width: 34px; height: 34px; border: 3px solid var(--ink); border-radius: 50%; background: #fff; color: var(--ink); font: 400 24px/1 var(--fat); } button.look.flag.on { border-style: solid; } .look.flag.on::before { content: "\2713"; background: var(--mint); font: 900 19px/1 system-ui; }
 /* A pot of paint from above, with a drip over its edge. */
-.pot { --c: #fff; position: relative; aspect-ratio: 1; min-height: 0; padding: 0; border: 3px solid var(--ink); border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffffffd9 0 7%, transparent 24%), radial-gradient(circle at 50% 50%, var(--c) 58%, #dfe3f6 60% 68%, #8f94b8 72%); box-shadow: 0 4px 0 var(--ink); transition: transform .14s cubic-bezier(.3, 1.8, .5, 1); }
-.pot::after { content: ""; position: absolute; left: 60%; bottom: -8px; width: 22%; height: 34%; border-radius: 0 0 9px 9px; background: var(--c); border: 2.5px solid var(--ink); border-top: 0; }
-.pot:hover:enabled { transform: translateY(-3px) scale(1.1); } button.pot.on { border-color: var(--ink); background: radial-gradient(circle at 34% 28%, #ffffffd9 0 7%, transparent 24%), radial-gradient(circle at 50% 50%, var(--c) 58%, #dfe3f6 60% 68%, #8f94b8 72%); transform: scale(1.16); box-shadow: 0 0 0 4px #fff, 0 5px 0 4px var(--ink); z-index: 1; }
-.pot:disabled { opacity: .22; } .pots.hat .pot { border-width: 2.5px; }
-.ward .extras { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .ward .candy { width: 100%; }
-.ward .done { min-height: 64px; font-size: 27px; margin: 2px 0 9px; }
-/* Arrows beside your body: a part of you between every pair. */
-.ward .parts { grid-area: parts; align-self: stretch; justify-self: center; width: min(560px, 100%); display: flex; flex-direction: column; justify-content: flex-end; gap: 1.6vh; padding-bottom: 10vh; touch-action: pan-y; cursor: grab; }
-.partrow { display: grid; grid-template-columns: auto 1fr auto; align-items: center; height: 11.5vh; }
-.arrow { width: 62px; height: 62px; padding: 0; border: 3px solid var(--ink); border-radius: 20px; background: linear-gradient(180deg, #fff, #cfc4ff); color: var(--ink); box-shadow: 0 5px 0 var(--ink), 0 12px 18px #0b042566; transition: transform .1s cubic-bezier(.3, 1.8, .5, 1); }
-.arrow svg { width: 28px; height: 28px; fill: currentColor; } .arrow:active { transform: translateY(5px); box-shadow: 0 0 0 var(--ink); } .arrow:hover { transform: scale(1.08); }
-.partrow span { justify-self: end; align-self: center; margin-right: -4px; padding: 6px 11px 4px; border: 2.5px solid var(--ink); border-radius: 11px; background: #fff; color: var(--ink); font: 400 13px/1 var(--fat); text-transform: uppercase; white-space: nowrap; transform: rotate(-2deg); }
-.partrow span b { font-weight: 400; color: #d02a6c; margin-right: .4em; }
+.look.pot { --c: #fff; --pot: radial-gradient(circle at 34% 28%, #ffffffd9 0 7%, transparent 24%), radial-gradient(circle at 50% 50%, var(--c) 58%, #dfe3f6 60% 68%, #8f94b8 72%); width: calc(var(--card) * .74); height: calc(var(--card) * .74); align-self: center; border-radius: 50%; background: var(--pot); } button.look.pot.on { background: var(--pot); transform: scale(1.13); margin: 0 9px; }
+.look.pot::after { content: ""; position: absolute; left: 60%; bottom: -11px; width: 20%; height: 32%; border-radius: 0 0 12px 12px; background: var(--c); border: 3px solid var(--ink); border-top: 0; }
+.look.pot:disabled { filter: none; opacity: 1; } .look.pot:disabled::after { display: none; } .look.pot img { border-radius: 50%; transform: scale(1.02); } .look.pot:disabled::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: #1b124066; }
+.ward .end { grid-area: rack; align-self: end; justify-self: end; display: flex; align-items: center; gap: 16px; padding: 0 max(40px, env(safe-area-inset-right)) calc(var(--card) * .22) 0; } .ward .done { min-width: 190px; min-height: 76px; font-size: 32px; } .ward .dice { --c: #ff4f86; width: 64px; height: 64px; } .ward .dice svg { width: 60%; height: 60%; fill: #fff; }
 @media (max-aspect-ratio: 1/1) {
-  .ward { grid-template: "parts" minmax(0, 1fr) "looks" auto "paint" auto / minmax(0, 1fr); gap: 8px; padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
-  .ward .parts { width: 100%; padding: 0 0 6px; gap: 0; justify-content: space-evenly; } .partrow { height: auto; } .arrow { width: 52px; height: 52px; border-radius: 17px; } .partrow span { margin-right: 6px; }
-  .ward .looks, .ward .paint { padding: 11px 12px; align-self: end; } .ward .looks h2, .ward .paint h2 { display: none; }
-  .ward .outfits { display: flex; gap: 9px; overflow-x: auto; margin: -11px -12px; padding: 11px 12px 14px; scrollbar-width: none; } .look { flex: none; width: 70px; }
-  .ward .paint { gap: 11px; } .pots { grid-template-columns: repeat(12, 1fr); gap: 5px; } .pot { border-width: 2.5px; } .pot::after { display: none; } .ward input.name { padding: 8px; font-size: 20px; } .ward .candy { min-height: 42px; font-size: 14px; } .ward .done { min-height: 56px; font-size: 23px; }
+  .ward { --card: 98px; padding: max(12px, env(safe-area-inset-top)) 0 max(14px, env(safe-area-inset-bottom)); grid-template: "who" auto "." 1fr "rack" auto "end" auto / minmax(0, 1fr); }
+  .ward .who { justify-self: center; margin: 0; } .ward input.name { width: 56vw; padding: 8px 12px 6px; font-size: 22px; border-width: 3px; }
+  .ward .rack { grid-template: "brush" auto "tabs" auto "strip" auto / minmax(0, 1fr); gap: 9px; } .ward .coats { justify-self: center; }
+  .ward .tabs { padding: 0 10px; gap: 5px; justify-content: space-between; } .tab { flex: 1; min-width: 0; padding: 7px 2px 6px; border-radius: 14px; } .tab svg { width: 25px; height: 25px; } .tab b { font-size: 10px; } .tab:first-child b { font-size: 0; } .tab:first-child b::after { content: "Ready"; font-size: 10px; }
+  .ward .strip { padding: 10px 16px 14px; -webkit-mask: none; mask: none; } .look { border-width: 3px; border-radius: 20px; } .look span { font-size: 11px; } .look.pot { width: 66px; height: 66px; }
+  .ward .end { grid-area: end; justify-self: stretch; padding: 4px 16px 0; } .ward .done { flex: 1; min-height: 58px; font-size: 25px; } .ward .dice { width: 58px; height: 58px; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  .ward { grid-template-columns: minmax(170px, 27%) minmax(0, 1fr) minmax(200px, 30%); gap: 0 8px; padding: 9px max(14px, env(safe-area-inset-right)) 9px max(14px, env(safe-area-inset-left)); }
-  .ward .looks, .ward .paint { padding: 10px; } .ward h2 { font-size: 14px; margin-bottom: 7px; } .ward .looks h2, .ward .paint h2 { display: none; } .ward .outfits { gap: 8px 7px; } .look span { font-size: 8px; }
-  .ward .paint { gap: 8px; } .pots { gap: 5px; } .pot { border-width: 2.5px; } .pot::after { display: none; } .pots.hat { grid-template-columns: repeat(12, 1fr); gap: 3px; } .pots.hat .pot { border-width: 2px; }
-  .ward input.name { padding: 6px; font-size: 17px; border-radius: 12px; } .ward .candy { min-height: 34px; font-size: 12px; padding: .4em; border-radius: 11px; } .ward .done { min-height: 44px; font-size: 19px; margin-bottom: 6px; }
-  .ward .parts { padding-bottom: 4px; gap: 6px; justify-content: space-evenly; } .partrow { height: auto; } .arrow { width: 46px; height: 46px; border-radius: 15px; } .partrow span { font-size: 10px; padding: 5px 7px 3px; }
+  .ward { --card: 82px; padding: 10px 0 8px; grid-template: "who" auto "." 1fr "rack" auto / minmax(0, 1fr); } .ward .who { margin-left: max(16px, env(safe-area-inset-left)); } .ward input.name { width: 170px; padding: 7px 10px 5px; font-size: 18px; border-width: 3px; border-radius: 13px; }
+  .ward .rack { gap: 6px 14px; } .ward .tabs { padding-left: 16px; gap: 5px; } .tab { min-width: 50px; padding: 5px 6px 4px; gap: 2px; border-radius: 13px; } .tab svg { width: 22px; height: 22px; } .tab b { font-size: 9px; } .coat { min-height: 38px; font-size: 13px; padding: 6px 11px 4px; }
+  .ward .strip { gap: 8px; padding: 8px 226px 11px 16px; -webkit-mask: linear-gradient(270deg, transparent 190px, #000 230px); mask: linear-gradient(270deg, transparent 190px, #000 230px); } .look { border-width: 3px; border-radius: 17px; } .look span { font-size: 9px; padding: 4px 6px 2px; } .look.pot { width: 60px; height: 60px; }
+  .ward .end { gap: 9px; padding: 0 max(14px, env(safe-area-inset-right)) 18px 0; } .ward .done { min-width: 118px; min-height: 54px; font-size: 21px; } .ward .dice { width: 48px; height: 48px; }
 }
-
 /* ---- how to play: a few cards that you turn over */
 #help#help { width: min(760px, calc(100vw - 24px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 0; display: flex; flex-direction: column; overflow: hidden; border: 4px solid var(--ink); border-radius: 28px; background: linear-gradient(180deg, #3a2796, #251868); box-shadow: inset 0 3px 0 #ffffff40, 0 9px 0 var(--ink), 0 30px 70px #0b0425b0, 0 0 0 100vmax #150a3d8c; color: #fff; font-size: 18px; line-height: 1.38; animation: pop .35s cubic-bezier(.2, 1.5, .5, 1) backwards; }
 #help#help[hidden], #help .page[hidden], #help .next[hidden] { display: none; }

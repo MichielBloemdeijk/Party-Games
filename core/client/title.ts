@@ -10,7 +10,6 @@ import { accelerationHint } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import type { Place } from "./party-planet.ts";
-import { portrait } from "./portraits.ts";
 import { becomePlayer, playerCode, save, saved } from "./player.ts";
 import { steer } from "./steer.ts";
 import { TitleScene } from "./title-scene.ts";
@@ -48,6 +47,8 @@ const wardrobe = new Wardrobe((p) => {
   for (const k of ["name", "color", "skin"] as const) if (p[k] !== undefined) { Object.assign(me, { [k]: p[k] }); save(k, String(p[k])); }
   dress();
 }, () => { for (const k of ["name", "color", "skin"] as const) save(k, String(me[k])); if (newHere) chosen = CHOICES[0]; newHere = false; menuSounds.ready(); show("home"); });
+if (scene) scene.onTouch = (t) => { if (page === "you") wardrobe.touched(t); };
+wardrobe.onTab = (tab, coat) => scene?.choose(tab, coat);
 function dress(): void { const s = wears(me.skin)!; wardrobe.show(me, skins, s); scene?.wear(COLORS[me.color], s); pilot(COLORS[me.color], s); }
 
 // ---------------------------------------------------------------- what lies over it
