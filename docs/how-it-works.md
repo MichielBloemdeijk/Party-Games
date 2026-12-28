@@ -22,6 +22,7 @@
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
 | `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
 | `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the main menu (`title.ts`), and the lobby and pause menu (`menu.ts`) |
+| `core/client/studio.ts` and what it uses | Light, sky, film, nature, surfaces and effects for every game: [the graphics kit](graphics.md) |
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
 
