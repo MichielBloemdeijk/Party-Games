@@ -50,7 +50,7 @@ export class Reveal {
     const s = this.steps[this.at];
     if (!this.words.childElementCount) {
       const high = innerHeight, tall = innerHeight > innerWidth;
-      view.inset = { left: 0, right: 0, top: high * (tall ? 0.36 : 0.44), bottom: high * (tall ? 0.24 : 0.06) }; view.show(s.all ? undefined : [s.planet]);
+      view.inset = { left: 0, right: 0, top: high * (tall ? 0.36 : high < 520 ? 0.5 : 0.44), bottom: high * (tall ? 0.24 : 0.06) }; view.show(s.all ? undefined : [s.planet]);
       this.build(s, look); dirty = true;
     }
     if (!this.hit && t > Math.min(HIT, this.long * 0.6)) {

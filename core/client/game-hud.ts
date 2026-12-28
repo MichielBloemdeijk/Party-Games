@@ -272,11 +272,11 @@ export class GameHud {
         el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...f.actions.map((a, i) => (a.how ?? a.label) ? el("div", {}, keys(a, i), ...(f.touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, a.how ?? a.label)) : ""))),
       el("div", { className: "gh-wait" }, "Waiting for the others", el("i"), el("i"), el("i")),
     );
-    root.hidden = false; root.classList.toggle("fold", this.folded);
+    root.hidden = false; root.classList.remove("gone"); root.classList.toggle("fold", this.folded);
     if (first) { again(root, "in"); sounds.card(); }
   }
   private stakeRibbon(s: Stake, people: Someone[], me: string): HTMLElement {
-    const about = s.own?.[me] ?? s.about, who = people.filter((p) => p.id !== s.holder && s.wants?.includes(p.id)), has = people.find((p) => p.id === s.holder);
+    const about = s.own?.[me] ? `You: ${s.own[me]}` : s.about, who = people.filter((p) => p.id !== s.holder && s.wants?.includes(p.id)), has = people.find((p) => p.id === s.holder);
     const e = el("div", { className: "gh-ribbon" }, sign("flag"), el("div", {}, el("b", {}, s.title), ...(about ? [el("small", {}, about)] : [])),
       ...(who.length || has ? [el("div", { className: "sides" }, ...who.slice(0, 5).map((p) => this.head(p)), ...(has ? [el("em", {}, "vs"), this.head(has)] : []))] : []));
     e.style.setProperty("--c", s.color ?? has?.color ?? "#ffc94d");
@@ -393,7 +393,7 @@ export class GameHud {
     sorted.forEach((p, i) => {
       const r = this.rows.get(p.id)!, mine = p.id === f.me;
       if (i && (p.points ?? 0) !== (sorted[i - 1].points ?? 0)) shared = i + 1;
-      const place = lives || !(sorted[0].points ?? 0) ? 0 : shared, x = small ? -(i % cols) * 59 * u : 0, top = small ? Math.floor(i / cols) * 40 * u : y;
+      const place = lives || !(sorted[0].points ?? 0) || (!mine && !(p.points ?? 0)) ? 0 : shared, x = small ? -(i % cols) * 59 * u : 0, top = small ? Math.floor(i / cols) * 40 * u : y;
       y += mine ? high * 1.26 : high;
       if (r.x !== x || r.y !== top) {
         if (r.x === -1) { r.root.style.transition = "none"; requestAnimationFrame(() => { r.root.style.transition = ""; }); }
