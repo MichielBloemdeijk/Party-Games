@@ -27,6 +27,8 @@ export interface PieceDef {
   deco?: boolean;
   /** Hangs on a wall with its top up. */
   wall?: boolean;
+  /** Hangs from a ceiling. */
+  hangs?: boolean;
   /** Only for a home planet: you can put it there, or it came out of a war. See garden.ts. */
   home?: boolean; war?: boolean;
 }

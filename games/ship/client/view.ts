@@ -18,7 +18,7 @@ import { drawMirrors } from "./bridge.ts";
 import { LAMPS, dressAll, weave } from "./craft.ts";
 import { calls, war } from "./war.ts";
 import { GloveView, stars } from "./glove.ts";
-import { cyl, free, fuse, group, mesh, random, ring } from "./kit.ts";
+import { FIRE, cyl, free, fuse, group, mesh, random, ring } from "./kit.ts";
 import { packs } from "./models.ts";
 import { thingKey, thingView } from "./pieces.ts";
 import { HomesView } from "./home.ts";
@@ -27,6 +27,7 @@ import { placeView, type PlaceView } from "./places.ts";
 import { FarShip, NearShip } from "./ship.ts";
 import { SUN, Sky } from "./sky.ts";
 import { engines, note, plop, slap } from "./sounds.ts";
+import { WIND } from "./nature.ts";
 import { STUCK } from "./stickers.ts";
 import { dressUp, spotOn, type Spot } from "./worn.ts";
 
@@ -158,7 +159,7 @@ export class ShipView {
   }
   update(state: ShipState, content: Content, me: string, at: (id: string, p: Player) => At, dt: number): void {
     const start = performance.now(), self = state.players.get(me)!, id = state.ships.has(self.ship) ? self.ship : me, ship = state.ships.get(id);
-    this.time += dt; STUCK.time.value = this.time;
+    this.time += dt; STUCK.time.value = FIRE.value = this.time;
     const level = content.levels[state.level] ?? Object.values(content.levels)[0];
     this.sky(level);
     if (!ship) return;
@@ -223,6 +224,7 @@ export class ShipView {
     this.blow(own, aa, ship.burn);
     this.crowd(state, content, me, id, on, at, dt);
     this.piano(state, id, ship);
+    const under = place && !this.orbit ? (this.atHome ? this.homes.near.obj : this.places[on - 1]?.obj) : null; this.ground = under && place ? { at: under.position, r: place.r } : null;
     this.lights(ship, mine, !!place, -aa);
     // All lamps ask for you while it is your turn in the war.
     const pulse = calls() ? 0.5 + 0.5 * Math.sin(this.time * 2.6) : 0; this.asks += (pulse - this.asks) * Math.min(1, dt * 5);
@@ -328,6 +330,7 @@ export class ShipView {
     this.rim.position.copy(this.beam).multiplyScalar(-1).setY(0.35);
     // Looking at a whole planet, the light comes from behind you.
     if (this.orbit && away) this.sun.position.copy(this.camera.position).setLength(32).add(new THREE.Vector3(6, 12, 4));
+    if (away) WIND.sun.value.copy(this.sun.position).sub(t).normalize();
     // One lamp for all disco balls: the closest one has it.
     const r = !away && !this.orbit && this.near.deck ? roomAt(this.near.deck, x, z)?.[1] : undefined, on = r?.part === "disco";
     const fire = this.atHome && away ? this.homes.fire() : null;
@@ -432,7 +435,15 @@ export class ShipView {
   wreckPlate(id: string): THREE.Vector3 | null { const w = this.wrecks.get(id); return w ? this.screen(new THREE.Vector3(0, 4.4, 0).add(w.far.obj.position)) : null; }
   placePlate(i: number): THREE.Vector3 | null { const p = this.places[i]; return p ? this.screen(new THREE.Vector3(0, PLACES[i].r + 3, 0).add(p.obj.position)) : null; }
   homePlate(id: string): THREE.Vector3 | null { const v = this.homes.above(id); return v && this.screen(v); }
-  screen(v: THREE.Vector3): THREE.Vector3 | null { const q = v.clone().project(this.camera); return q.z > 1 || Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05 ? null : new THREE.Vector3(((q.x + 1) / 2) * innerWidth, ((1 - q.y) / 2) * innerHeight, v.distanceTo(this.camera.position)); }
+  screen(v: THREE.Vector3): THREE.Vector3 | null { return this.hidden(v) ? null : this.flat(v); }
+  /** Is the ground that you stand on in the way? */
+  private hidden(v: THREE.Vector3): boolean {
+    const g = this.ground; if (!g) return false;
+    const d = v.clone().sub(this.camera.position), o = this.camera.position.clone().sub(g.at), t = -o.dot(d.normalize());
+    return t > 0 && t < v.distanceTo(this.camera.position) && o.addScaledVector(d, t).length() < g.r * 0.98;
+  }
+  private ground: { at: THREE.Vector3; r: number } | null = null;
+  private flat(v: THREE.Vector3): THREE.Vector3 | null { const q = v.clone().project(this.camera); return q.z > 1 || Math.abs(q.x) > 1.05 || Math.abs(q.y) > 1.05 ? null : new THREE.Vector3(((q.x + 1) / 2) * innerWidth, ((1 - q.y) / 2) * innerHeight, v.distanceTo(this.camera.position)); }
 
   /** Everybody aboard hears who walks over the keys. */
   private piano(state: ShipState, id: string, ship: Ship): void {

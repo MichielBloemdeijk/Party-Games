@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { BARN, BELL, BOX, BUTTON, FIRST_PLACE, HERD, LENS, PADS, PLACES, SOFA, WRECK, dirOf, heightOf } from "../places.ts";
+import { software } from "../../../core/client/device.ts";
+import { Meadow, air, ground as soilOf } from "./nature.ts";
 import { ball, box, clear, cyl, fuse, group, mat, mesh, random, rock, sign } from "./kit.ts";
 import { part, toy } from "./models.ts";
 import { outing, turnTo, v3 } from "./outings.ts";
@@ -89,25 +91,26 @@ const FILL: Fill[] = [
 
 /** One of the small places. It is measured from its own middle, like the people who walk on it. */
 export function placeView(i: number): PlaceView {
-  const p = PLACES[i], obj = new THREE.Group(), ground = new THREE.Group(), rnd = random(p.seed + 3), geo = rock(p.r, 14), q = geo.attributes.position, v = new THREE.Vector3();
-  for (let k = 0; k < q.count; k++) { v.fromBufferAttribute(q, k).normalize(); v.multiplyScalar(heightOf(p, v.x, v.z, v.y)); q.setXYZ(k, v.x, v.y, v.z); }
-  geo.computeVertexNormals();
-  ground.add(mesh(geo, mat(p.ground, { flatShading: true, roughness: 0.9 })));
-  obj.add(ground);
+  const p = PLACES[i], obj = new THREE.Group(), ground = new THREE.Group(), rnd = random(p.seed + 3), base = new THREE.Color(p.ground), hsl = { h: 0, s: 0, l: 0 }; base.getHSL(hsl);
+  // Green ones have grass and air, and the others are of stone.
+  const green = hsl.h > 0.17 && hsl.h < 0.48 && hsl.s > 0.12, top = green ? new THREE.Color().setHSL(hsl.h * 0.6 + 0.108, 0.48, 0.34) : base.clone().multiplyScalar(0.92);
+  obj.add(ground, soilOf(p, software ? 10 : 20, { top, under: green ? new THREE.Color("#8d6b4a") : base.clone().multiplyScalar(0.5), stone: !green }));
+  const grass = green ? new Meadow(p, top, ["#ffffff", "#ffd95a", "#ff9fc4"], rnd, null, 0.8) : null, busyAt: { at: THREE.Vector3; r: number }[] = [];
+  if (grass) obj.add(grass.obj, air(p.r, top, p.seed, true));
   const put = (o: THREE.Object3D, d: V, turn = 0, live = false): THREE.Group => {
     const w = group(o);
     o.rotation.y += turn;
     w.position.copy(d).multiplyScalar(heightOf(p, d.x, d.z, d.y) - 0.04);
     w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d);
-    (live ? obj : ground).add(w);
+    (live ? obj : ground).add(w); if (!(o as THREE.Mesh).isMesh) { const b = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); busyAt.push({ at: d.clone().normalize(), r: Math.max(b.x, b.z) * 0.5 }); }
     return w;
   };
   const any = () => v3(dirOf(Math.asin(rnd() * 2 - 1), rnd() * 6.283)), shade = (k: number) => new THREE.Color(p.ground).multiplyScalar(k);
-  for (let k = 0; k < 16; k++) put(mesh(new THREE.CircleGeometry(0.35 + rnd() * 0.6, 9), mat(shade(k % 2 ? 1.16 : 0.84)), [0, 0.06, 0], [-Math.PI / 2, 0, 0]), any());
+  if (software) for (let k = 0; k < 16; k++) put(mesh(new THREE.CircleGeometry(0.35 + rnd() * 0.6, 9), mat(shade(k % 2 ? 1.16 : 0.84)), [0, 0.06, 0], [-Math.PI / 2, 0, 0]), any());
   // Where something is going on, no rocks lie in the way.
   const busy = i < FIRST_PLACE - 1 ? [] : [p.look, ...p.uses.map((u) => u.at)].map((d, j) => ({ d: v3(d), near: j ? 1.9 : 7 }));
-  for (let k = 0; k < 60; k++) { const s = 0.12 + rnd() * 0.34, d = any(); if (!busy.some((q) => q.d.angleTo(d) * p.r < q.near)) put(mesh(rock(s, 0), mat(shade(k % 2 ? 1.25 : 0.7), { flatShading: true }), [0, s * 0.3, 0]), d); }
+  for (let k = 0; k < 60; k++) { const s = 0.12 + rnd() * 0.34, d = any(); if (!busy.some((q) => q.d.angleTo(d) * p.r < q.near)) put(mesh(rock(s, 2), mat(green ? (k % 2 ? "#a8aebb" : "#8b8f9f") : shade(k % 2 ? 1.15 : 0.7), { roughness: 0.9 }), [0, s * 0.2, 0], [k, k * 2, 0], [1, 0.7, 0.9]), d); }
   const does = (outing(i) ?? FILL[i])({ put, obj });
-  fuse(ground);
+  fuse(ground); grass?.trim(busyAt);
   return { obj, ...does };
 }

@@ -92,7 +92,7 @@ function vinyl(m: THREE.Material): THREE.Material {
         float rim = paperAt(vec2(.022, -.03)) - paperAt(vec2(-.022, .03));
         float fold = crease(vOwn, an + .5, .34 + .3 * fract(sd * .71)) * smoothstep(-.2, .5, dot(vOwn, dir)) + .5 * crease(vOwn, an + 2.1, .5 * fract(sd * .13));
         vinylH = fold * .5 + loose * loose * 2.2 + .12 * sin(vOwn.x * 4. + sd) * sin(vOwn.y * 3.4 + sd * 2.);
-        vec3 ink = T.rgb * (1. + .13 * rim - .1 * fold + .16 * loose);
+        vec3 ink = T.rgb * (1.16 + .13 * rim - .1 * fold + .16 * loose);
         float a = T.a + (1. - T.a) * sh * mix(.42, .3, loose);
         diffuseColor *= vec4(mix(vec3(.02, .01, .05), ink, T.a / max(a, .001)), a);
       }`)

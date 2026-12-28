@@ -132,7 +132,7 @@ export const DECO_BUILD: Record<string, (b: Build) => Live | void> = {
     const w2 = wall(...sets); live.add(w2);
     for (const s of sets) { const m = (s.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial; for (const q of s.children) if ((q as THREE.Mesh).isMesh) (q as THREE.Mesh).material = m; lit.push(m); }
     const base = lit.map((m) => m.color.clone());
-    return { tick: (_dt, a) => { sets.forEach((s, i) => { const k = piece.on ? 0.12 : 0.62 + 0.38 * Math.sin(a.t * 1.7 + i * 1.57); lit[i].color.copy(base[i]).multiplyScalar(0.35 + k * 0.85); for (const q of s.children) if (!(q as THREE.Mesh).isMesh) q.visible = !piece.on; }); }, react: (_n, v, a) => a.note(v % 2 ? 500 : 800, 0.06, "square") };
+    return { tick: (_dt, a) => { sets.forEach((s, i) => { const k = !piece.on ? 0.12 : 0.62 + 0.38 * Math.sin(a.t * 1.7 + i * 1.57); lit[i].color.copy(base[i]).multiplyScalar(0.35 + k * 0.85); for (const q of s.children) if (!(q as THREE.Mesh).isMesh) q.visible = piece.on; }); }, react: (_n, v, a) => a.note(v % 2 ? 500 : 800, 0.06, "square") };
   },
   bunting: ({ live, c }) => {
     const w = 2.4, n = 11, g = group(rope(Array.from({ length: 13 }, (_, i) => { const x = -w / 2 + (i * w) / 12; return [x, sag(x, w, 0.26), 0.025] as P3; }), 0.008, of("#f4ead2", "cloth"), 36)), flags: THREE.Mesh[] = [];
@@ -163,7 +163,7 @@ export const DECO_BUILD: Record<string, (b: Build) => Live | void> = {
     wash.position.z = 0.05; wash.renderOrder = 4; wash.raycast = () => {}; wash.visible = !software;
     live.add(wall(back, tubes, wash));
     let dead = 0;
-    return { tick: (dt, a) => { if ((dead -= dt) < -9 && Math.random() < dt * 0.4) dead = 0.22; const bad = dead > 0 && Math.sin(a.t * 90) > 0, k = piece.on ? 0 : bad ? 0.35 : 1; lamp.color.lerpColors(cold, hot, k); (wash.material as THREE.ShaderMaterial).uniforms.k.value = 0.55 * k; }, react: (_n, v, a) => { dead = 0.4; a.note(v % 2 ? 110 : 120, 0.3, "sawtooth", 118); } };
+    return { tick: (dt, a) => { if ((dead -= dt) < -9 && Math.random() < dt * 0.4) dead = 0.22; const bad = dead > 0 && Math.sin(a.t * 90) > 0, k = !piece.on ? 0 : bad ? 0.35 : 1; lamp.color.lerpColors(cold, hot, k); (wash.material as THREE.ShaderMaterial).uniforms.k.value = 0.55 * k; }, react: (_n, v, a) => { dead = 0.4; a.note(v % 2 ? 110 : 120, 0.3, "sawtooth", 118); } };
   },
   poster: ({ still }) => { still.add(wall(framed("poster"))); }, poster2: ({ still }) => { still.add(wall(framed("poster2"))); }, poster3: ({ still }) => { still.add(wall(framed("poster3"))); },
   clock: ({ still, live, c }) => {
@@ -265,7 +265,7 @@ export const DECO_BUILD: Record<string, (b: Build) => Live | void> = {
     const glass = new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.3, depthWrite: false }), pts = [[0.074, 0], [0.09, 0.08], [0.088, 0.2], [0.07, 0.33], [0.06, 0.39]].map(([x, y]) => new THREE.Vector2(x, y)), hot = new THREE.MeshBasicMaterial({ color: new THREE.Color(c).lerp(new THREE.Color("#fff"), 0.35).multiplyScalar(1.35) }), blobs = Array.from({ length: 6 }, (_, i) => mesh(ball(0.03 + (i % 3) * 0.009, 12), hot)), halo2 = shine(c, 0.8, [0, 0.38, 0], 0.35);
     live.add(mesh(new THREE.LatheGeometry(pts, 24), glass, [0, 0.17, 0]), ...blobs, mesh(ball(0.066, 14), hot, [0, 0.19, 0], [0, 0, 0], [1, 0.5, 1]), halo2);
     let warm = 1;
-    return { tick: (dt, a) => { warm += ((piece.on ? 0 : 1) - warm) * Math.min(1, dt * 0.8); blobs.forEach((b, i) => { const k = (Math.sin(a.t * (0.23 + i * 0.05) + i * 2.1) * 0.5 + 0.5) * warm; b.position.set(Math.sin(a.t * 0.3 + i * 2) * 0.026, 0.2 + k * 0.3, Math.cos(a.t * 0.27 + i * 3) * 0.026); const s = 1 + Math.cos(a.t * (0.23 + i * 0.05) + i * 2.1) * 0.35; b.scale.set(1 / Math.sqrt(Math.max(0.5, s)), s, 1 / Math.sqrt(Math.max(0.5, s))); }); halo2.material.opacity = 0.35 * warm; glass.opacity = 0.14 + 0.18 * warm; }, react: (_n, _v, a) => a.note(300, 0.05, "square", 200) };
+    return { tick: (dt, a) => { warm += ((piece.on ? 1 : 0) - warm) * Math.min(1, dt * 0.8); blobs.forEach((b, i) => { const k = (Math.sin(a.t * (0.23 + i * 0.05) + i * 2.1) * 0.5 + 0.5) * warm; b.position.set(Math.sin(a.t * 0.3 + i * 2) * 0.026, 0.2 + k * 0.3, Math.cos(a.t * 0.27 + i * 3) * 0.026); const s = 1 + Math.cos(a.t * (0.23 + i * 0.05) + i * 2.1) * 0.35; b.scale.set(1 / Math.sqrt(Math.max(0.5, s)), s, 1 / Math.sqrt(Math.max(0.5, s))); }); halo2.material.opacity = 0.35 * warm; glass.opacity = 0.14 + 0.18 * warm; }, react: (_n, _v, a) => a.note(300, 0.05, "square", 200) };
   },
   kettle: ({ still, live, c }) => {
     still.add(mesh(box(0.42, 0.3, 0.38, 0.03), of("#f4ead6", "painted"), [0, 0.19, 0]), mesh(box(0.44, 0.03, 0.4, 0.01), of("#3a3f50", "metal"), [0, 0.355, 0]), mesh(box(0.28, 0.15, 0.012, 0), of("#3a3f50", "china"), [0, 0.16, 0.194]), mesh(cyl(0.012, 0.012, 0.26, 8), of("#cfd6e2", "metal"), [0, 0.262, 0.215], [0, 0, Math.PI / 2]), ...[-0.13, 0, 0.13].map((x) => mesh(cyl(0.02, 0.02, 0.025, 10), of("#ff5a5f", "china"), [x, 0.31, 0.2], [Math.PI / 2, 0, 0])), ...[-1, 1].flatMap((s) => [-1, 1].map((z) => mesh(cyl(0.02, 0.014, 0.06, 8), of(WOOD, "wood"), [s * 0.16, 0.03, z * 0.14]))), mesh(ring(0.1, 0.012, 22), of("#22242e", "metal"), [0, 0.374, 0], [Math.PI / 2, 0, 0]));

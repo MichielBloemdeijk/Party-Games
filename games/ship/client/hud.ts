@@ -130,7 +130,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
         for (const [id] of state.ships) if (id !== self.ship) { const p = state.players.get(id); if (p) put(`ship ${id}`, this.view.shipPlate(id), `Ship of ${id === me ? "you" : p.name}`, colorOf(p), visit(id)); }
         for (const [id, w] of state.wrecks) { const r = [...w.rooms.values()][0]; if (r) put(`wreck ${id}`, this.view.wreckPlate(id), r.owner === me ? `Your ${partOf(r.part).name.toLowerCase()}` : `The ${partOf(r.part).name.toLowerCase()} of ${this.nameOf(r.owner)}`, "#ffd166"); }
         // People who are here, and whatever is close.
-        for (const [id, h] of state.homes) { const at = this.view.homePlate(id), n = HOME + h.slot; if (at && self.on !== n && (at.z < 130 || id === me || state.players.get(id)?.bot === false)) put(`home ${id}`, at, id === me ? "Your planet" : title(placeOf(id, h).name), colorOfHome(h), self.seat && !self.on ? () => this.desk.order({ k: "go", to: n }) : () => this.desk.order({ k: "planet", id })); }
+        for (const [id, h] of state.homes) { const at = this.view.homePlate(id), n = HOME + h.slot; if (at && self.on !== n && !(id === me && self.on) && (at.z < 130 || id === me || state.players.get(id)?.bot === false)) put(`home ${id}`, at, id === me ? "Your planet" : title(placeOf(id, h).name), colorOfHome(h), self.seat && !self.on ? () => this.desk.order({ k: "go", to: n }) : () => this.desk.order({ k: "planet", id })); }
         for (const [i, q] of PLACES.entries()) if (self.on !== i + 1) put(`place ${i}`, this.view.placePlate(i), title(q.name), "#e9eefb", self.seat ? () => this.desk.order({ k: "go", to: i + 1 }) : undefined);
       }
     }

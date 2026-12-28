@@ -159,6 +159,24 @@ export class Tools implements Hands, Pop {
     const out = this.mode === "outside", ship = this.ship!, home = !!this.home;
     return this.view.work.hit(this.view.camera, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, out ? 90 : home ? 14 : 9, (kind, id) => kind === "room" || (id !== skip && (!this.builds || home || ship.pieces.get(String(id))?.out === out)), out && !home);
   }
+  /** Where something goes when you point there. With neat places on, a poster finds the wall, a lantern the ceiling and a plant the floor. */
+  private spot(x: number, y: number, what: string, skip = 0): Hit | null {
+    const h = this.ray(x, y, skip), def = pieceOf(what);
+    if (!h || !def.deco || !this.snap || this.home || this.mode !== "inside") return h;
+    const up = h.n.y, only = (kind: string, id: number) => kind === "room" || id !== skip, from = h.point.clone().addScaledVector(h.n, 0.12);
+    if (def.wall) {
+      if (Math.abs(up) < 0.6) return h;
+      const to = this.view.camera.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+      from.y = Math.min(1.95, Math.max(0.7, from.y - this.view.work.obj.position.y)) + this.view.work.obj.position.y;
+      const w = this.view.work.along(from, to, 6, only);
+      return w && Math.abs(w.n.y) < 0.6 ? w : h;
+    }
+    const way = def.hangs ? 1 : -1;
+    if (up * way < -0.6) return h;
+    from.addScaledVector(h.n, 0.25);
+    const w = this.view.work.along(from, new THREE.Vector3(0, way, 0), 4, only);
+    return w && w.n.y * way < -0.6 ? w : h;
+  }
   private get thumbs(): boolean { return document.body.classList.contains("touch"); }
   /** What a finger points at. It is thick, so a small piece right next to it counts too. */
   private feel(x: number, y: number): Hit | null {
@@ -202,7 +220,7 @@ export class Tools implements Hands, Pop {
   }
   drag(x: number, y: number): void {
     x += this.hold0[0]; y += this.hold0[1];
-    const e = this.begin(), h = e && this.ray(x, y, Number(e.id));
+    const e = this.begin(), h = e && this.spot(x, y, e.p.what, Number(e.id));
     if (!e || !h) return;
     this.lay(e.hand, h, e.p.what);
     Object.assign(e.p, poseOf(e.hand));
@@ -225,7 +243,7 @@ export class Tools implements Hands, Pop {
     }
     if (!this.builds) return;
     if (this.fresh) {
-      const h = this.ray(x, y);
+      const h = this.spot(x, y, this.fresh.piece.what);
       if (!h) return;
       this.lay(this.fresh.hand, h, this.fresh.piece.what);
       this.waits = true;
@@ -442,7 +460,7 @@ export class Tools implements Hands, Pop {
     const at = this.at;
     if (!at || (this.view.renderer.domElement.matches(":hover") === false && !document.body.classList.contains("touch"))) { this.hide(); return; }
     if (this.fresh) {
-      const h = this.ray(at.x, at.y), f = this.fresh;
+      const f = this.fresh, h = this.spot(at.x, at.y, f.piece.what);
       f.shown = f.view.obj.visible = !!h;
       if (h) { this.lay(f.hand, h, f.piece.what); Object.assign(f.piece, poseOf(f.hand)); pose(f.view.obj, f.piece); }
       return;

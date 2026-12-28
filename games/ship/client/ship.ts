@@ -85,7 +85,7 @@ export class NearShip {
     for (const p of ship.pieces.values()) {
       if (p.out) continue;
       const l = SHINES[p.what], x = p.x / 1000, z = p.y / 1000, k = p.size / 100;
-      if (l && !(l[3] && p.on)) lamps.push({ x, z, color: (p.color && TINTED.has(p.what) && PAINT[p.color]) || l[0], power: l[1] * Math.min(2, k), reach: l[2] });
+      if (l && !(l[3] && !p.on)) lamps.push({ x, z, color: (p.color && TINTED.has(p.what) && PAINT[p.color]) || l[0], power: l[1] * Math.min(2, k), reach: l[2] });
       for (const b of blocksOf(p)) if (b.low < 0.4) feet.push({ x: b.x, z: b.y, r: b.r + 0.05, k: 0.85 });
     }
     this.lamps.build(rooms, C, lamps, feet);
@@ -296,6 +296,11 @@ export class NearShip {
   /** What is under this place on the screen (-1 to 1)? */
   hit(camera: THREE.Camera, x: number, y: number, far: number, only?: (kind: "room" | "piece", id: number) => boolean, glass = false): Hit | null {
     this.ray.setFromCamera(new THREE.Vector2(x, y), camera);
+    return this.first(far, only, glass);
+  }
+  /** The same, but from any place and in any direction. */
+  along(from: THREE.Vector3, to: THREE.Vector3, far: number, only?: (kind: "room" | "piece", id: number) => boolean): Hit | null { this.ray.set(from, to); return this.first(far, only); }
+  private first(far: number, only?: (kind: "room" | "piece", id: number) => boolean, glass = false): Hit | null {
     this.ray.far = far;
     const on: THREE.Object3D[] = [];
     for (const [id, e] of this.rooms) if (!only || only("room", Number(id))) on.push(...e.view.still, ...(glass ? e.view.glass : []));
@@ -329,7 +334,7 @@ export class NearShip {
   }
   pieceObject(id: string): THREE.Group | undefined { return this.pieces.get(id)?.view.obj; }
   /** A frame around a piece, for what you have chosen. */
-  bounds(id: string, to: THREE.Box3): boolean { const o = this.pieces.get(id)?.view; if (!o) return false; to.makeEmpty(); for (const m of [...o.still, o.live]) to.expandByObject(m); return !to.isEmpty(); }
+  bounds(id: string, to: THREE.Box3): boolean { const o = this.pieces.get(id)?.view; if (!o) return false; to.makeEmpty(); for (const m of o.still) to.expandByObject(m); o.live.updateWorldMatrix(true, true); o.live.traverse((x) => { const m = x as THREE.Mesh; if (!m.isMesh || !m.visible || (m.material as THREE.Material).blending === THREE.AdditiveBlending) return; m.geometry.boundingBox ?? m.geometry.computeBoundingBox(); to.union(BOX.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld)); }); return !to.isEmpty(); }
   clear(): void {
     this.loosen(); this.wholeKey = ""; this.aloft = "";
     if (this.posts) { free(this.posts); this.posts = null; }
@@ -344,6 +349,7 @@ export class NearShip {
   }
 }
 /** What gives light: its colour, how strong, how far, and in which state it is off. */
+const BOX = new THREE.Box3();
 export const SHINES: Record<string, [string, number, number, number?]> = { torch: ["#ff9a45", 0.6, 1], lamp: ["#ffd9a0", 0.7, 1.3], lava: ["#ff4f8a", 0.45, 0.8, 1], neon: ["#ff5fa2", 0.6, 1.1, 1], fairy: ["#ffd9a0", 0.4, 1.1, 1], lantern: ["#ff9a4a", 0.6, 1.1], jukebox: ["#ff8fc7", 0.35, 0.8], holo: ["#4cc9f0", 0.75, 1.5], fire: ["#ff8a3a", 0.8, 1.3], fridge: ["#dff2ff", 0.2, 0.8] };
 /** The light of these has the colour that you give them. */
 const TINTED = new Set(["lamp", "lava", "neon", "lantern", "jukebox"]);

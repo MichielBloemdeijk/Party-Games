@@ -18,9 +18,9 @@ export const DECO: Record<string, PieceDef> = {
   torch: d("Torch", [], 2, { wall: true }),
   banner: d("Banner", [], 1, { wall: true }),
   // Hangs from a ceiling.
-  lantern: d("Paper lantern", [], 1),
-  planets: d("Little planets", [], 1),
-  hanger: d("Hanging plant", [], 2),
+  lantern: d("Paper lantern", [], 1, { hangs: true }),
+  planets: d("Little planets", [], 1, { hangs: true }),
+  hanger: d("Hanging plant", [], 2, { hangs: true }),
   // On the floor.
   rug: d("Round rug", [], 2),
   rugstar: d("Star rug", [], 2),

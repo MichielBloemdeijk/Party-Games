@@ -151,9 +151,20 @@ export function free(o: THREE.Object3D): void {
 }
 
 /** The fire of an engine. Something moves it, so it is not melted. */
+/** The clock of every fire. */
+export const FIRE = { value: 0 };
+/** Fire that licks and tears, from the origin backwards. */
 export function flame(colors = ["#ff7a1a", "#ffd166", "#ffffff"]): THREE.Group {
-  const f = (r: number, h: number, c: string, a: number) => mesh(cone(r, h, 12).translate(0, h / 2, 0), clear(new THREE.Color(c).multiplyScalar(1.6), a, software ? {} : { blending: THREE.AdditiveBlending }), [0, 0, 0], [-Math.PI / 2, 0, 0]);
-  return group(f(0.26, 1.5, colors[0], 0.65), f(0.16, 0.95, colors[1], 0.9), f(0.08, 0.5, colors[2], 1));
+  const g = new THREE.LatheGeometry([[0, 0], [0.12, 0.02], [0.23, 0.16], [0.27, 0.36], [0.24, 0.62], [0.16, 0.95], [0.08, 1.25], [0, 1.5]].map(([x, y]) => new THREE.Vector2(x, y)), 18), [a, b, c] = colors.map((q) => new THREE.Color(q));
+  const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: FIRE, a: { value: a }, b: { value: b }, c: { value: c } },
+    vertexShader: "uniform float t; varying vec3 p, n, v; varying float s; void main() { p = position; s = dot(modelMatrix[3].xyz, vec3(3.1, 1.7, 2.3)); float h = position.y / 1.5; vec3 q = position; q.x += sin(t * 9. + s + h * 5.) * .07 * h * h; q.z += cos(t * 7.6 + s * 2. + h * 4.) * .07 * h * h; q.y *= .9 + .12 * sin(t * 13. + s); vec4 w = modelViewMatrix * vec4(q, 1.); n = normalMatrix * normal; v = -w.xyz; gl_Position = projectionMatrix * w; }",
+    fragmentShader: `uniform float t; uniform vec3 a, b, c; varying vec3 p, n, v; varying float s; float h1(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); } float ns(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + 1.), f.x), f.y); }
+      void main() { float h = p.y / 1.5, face = abs(dot(normalize(n), normalize(v))), an = atan(p.z, p.x) * 1.6; float k = ns(vec2(an + s, h * 4. - t * 3.4)) * .6 + ns(vec2(an * 2. - s, h * 8. - t * 5.)) * .4;
+        float heat = (1.15 - h * 1.1) * face + (k - .5) * .9; float l = smoothstep(.16, .5, heat); vec3 q = mix(a, b, smoothstep(.35, .75, heat)); q = mix(q, c, smoothstep(.85, 1.25, heat)); gl_FragColor = vec4(q * l * .8 * smoothstep(0., .06, h), 1.); }`,
+  }));
+  m.rotation.x = -Math.PI / 2; m.raycast = () => {};
+  return group(m);
 }
 
 // ---------------------------------------------------------------- the parts

@@ -53,7 +53,7 @@ export class Pictures {
   }
   part(id: PartId, gold = false): HTMLCanvasElement { return this.copy(this.preparePart(id, gold)); }
   preparePart(id: PartId, gold: boolean): HTMLCanvasElement { return this.prepare(`part ${id} ${gold}`, () => (PIECES[id] && id !== "plank" ? pieceView({ what: id, out: false, color: 0, look: gold ? 3 : 0, on: false }, gold ? GOLD : "#ff8a5b", gold ? [id] : []).obj : part(id, gold ? GOLD : "#ff8a5b"))); }
-  piece(what: string): HTMLCanvasElement { return this.get(`piece ${what}`, () => pieceView({ what, out: false, color: 0, look: 0, on: false }, "#ff8a5b").obj, !!PIECES[what]?.wall); }
+  piece(what: string): HTMLCanvasElement { return this.get(`piece ${what}`, () => pieceView({ what, out: false, color: 0, look: 0, on: true }, "#ff8a5b").obj, !!PIECES[what]?.wall); }
   /** A ball of a material. */
   stuff(look: number): HTMLCanvasElement { return this.get(`stuff ${look}`, () => pieceView({ what: "ball", out: false, color: BALLS[look] ?? 3, look, on: false }, "#ff8a5b").obj); }
   /** A row of bags or crates, or nothing while there are no models. */

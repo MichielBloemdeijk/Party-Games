@@ -1,8 +1,10 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { COLORS } from "../../../core/client/character.ts";
 import { BASE, CUPBASE, statueOf } from "../../../core/client/prizes.ts";
 import { software } from "../../../core/client/device.ts";
 import { heightOf, type PlaceDef } from "../places.ts";
+import { anywhere, fluff, ground, leaves, meadow, plume, skirt, water } from "./nature.ts";
 import { COLS, ROWS, cellOf } from "./art.ts";
 import { ball, box, clear, cone, cyl, flame, free, fuse, glow, group, mat, mesh, ring, rock, sign } from "./kit.ts";
 import { prize, toy } from "./models.ts";
@@ -14,7 +16,13 @@ import { stickerInk } from "./stickers.ts";
 type V3 = [number, number, number];
 interface Build { still: THREE.Group; live: THREE.Group; c: string }
 const GOLD = "#ffc62e", WOOD = "#a8733f", BARK = "#7a5236", STONE = "#a9b0c0";
-const leaf = (r: number, c: THREE.ColorRepresentation, at: V3, turn = 0, d = 1) => mesh(rock(r, d), mat(c, { flatShading: true, roughness: 0.9 }), at, [turn, turn * 2, 0]);
+/** A stone or a clump: round, with a few flat sides, as if water polished it. */
+const leaf = (r: number, c: THREE.ColorRepresentation, at: V3, turn = 0, _d = 1) => {
+  const g = rock(r, 4), p = g.attributes.position, v = new THREE.Vector3(), k = turn * 3 + r * 40;
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).normalize(); let l = 1; for (let q = 0; q < 6; q++) { const a = k + q * 2.4, y = Math.sin(k * 1.7 + q * 1.9), m = Math.sqrt(1 - y * y); l = Math.min(l, 0.84 / Math.max(0.6, v.x * Math.cos(a) * m + v.y * y + v.z * Math.sin(a) * m)); } v.multiplyScalar(r * l * 1.06); p.setXYZ(i, v.x, v.y, v.z); }
+  const s = mergeVertices(g.deleteAttribute("uv").deleteAttribute("normal"), 1e-4); s.computeVertexNormals(); g.dispose();
+  return mesh(s, mat(c, { roughness: 0.9 }), at, [turn, turn * 2, 0]);
+};
 const shade = (c: string, k: number) => new THREE.Color(c).multiplyScalar(k);
 const gold = () => mat(GOLD, { metalness: 0.7, roughness: 0.25 });
 const fused = (...o: THREE.Object3D[]): THREE.Group => { const g = group(...o); fuse(g); return g; };
@@ -80,21 +88,23 @@ export const GARDEN_COLORS: Record<string, string> = { tree: "#5cb85f", pine: "#
 
 export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
   tree: ({ still, live, c }) => {
-    still.add(mesh(cyl(0.14, 0.24, 1.7, 7), BARK, [0, 0.8, 0]), mesh(cyl(0.05, 0.08, 0.7, 5), BARK, [0.24, 1.35, 0], [0, 0, -0.8]));
-    const top = fused(leaf(0.95, c, [0, 2.35, 0], 0.4), leaf(0.68, shade(c, 1.14), [0.62, 1.95, 0.18], 1.1), leaf(0.7, shade(c, 0.88), [-0.55, 2.02, -0.22], 2), leaf(0.55, shade(c, 1.08), [0.05, 3, 0.12], 0.8), ...[[0.5, 1.6, 0.6], [-0.4, 1.85, 0.62], [0.2, 2.5, 0.92], [-0.7, 2.3, 0.35]].map(([x, y, z]) => mesh(ball(0.1, 7), "#ff4d4d", [x, y, z])));
+    still.add(mesh(cyl(0.13, 0.27, 1.8, 10), BARK, [0, 0.8, 0]), mesh(cyl(0.05, 0.09, 0.85, 7), BARK, [0.27, 1.45, 0], [0, 0, -0.8]), mesh(cyl(0.04, 0.08, 0.7, 7), BARK, [-0.22, 1.55, 0.05], [0.2, 0, 0.8]));
+    for (let i = 0; i < 5; i++) { const a = i * 1.257 + 0.3; still.add(mesh(cone(0.09, 0.5, 6), BARK, [Math.cos(a) * 0.27, 0.06, Math.sin(a) * 0.27], [Math.sin(a) * 1.25, 0, -Math.cos(a) * 1.25])); }
+    const top = fused(leaves(fluff(0.98, c, 190, 1), [0, 2.45, 0]), leaves(fluff(0.66, shade(c, 1.1), 110, 2), [0.72, 2.0, 0.2]), leaves(fluff(0.68, shade(c, 0.9), 110, 3), [-0.64, 2.08, -0.24]), leaves(fluff(0.56, shade(c, 1.12), 90, 4), [0.1, 3.12, 0.12]), ...[[0.55, 1.62, 0.72], [-0.5, 1.8, 0.72], [0.24, 2.5, 1.02], [-0.8, 2.35, 0.55], [0.95, 2.35, 0.5]].map(([x, y, z]) => mesh(ball(0.105, 12), mat("#f0443e", { roughness: 0.25 }), [x, y, z])));
     live.add(top);
     let k = 0;
-    return { tick: (dt) => { k = Math.max(0, k - dt); top.rotation.z = Math.sin(k * 24) * k * 0.07; }, react: (_n, _v, a) => { k = 1; a.note(210, 0.12, "triangle", 330); a.spray([0, 2, 0], 14, c, { speed: 2, size: 0.12, life: 1.1, gravity: 5 }); } };
+    return { tick: (dt, a) => { k = Math.max(0, k - dt); top.rotation.z = Math.sin(a.t * 0.8) * 0.012 + Math.sin(k * 24) * k * 0.07; top.rotation.x = Math.cos(a.t * 0.63) * 0.01; }, react: (_n, _v, a) => { k = 1; a.note(210, 0.12, "triangle", 330); a.spray([0, 2, 0], 14, c, { speed: 2, size: 0.12, life: 1.1, gravity: 5 }); } };
   },
-  pine: ({ still, c }) => { still.add(mesh(cyl(0.13, 0.2, 0.7, 6), BARK, [0, 0.3, 0]), ...[[1, 1.3, 1.05], [0.8, 1.15, 1.75], [0.58, 1, 2.45], [0.34, 0.8, 3.05]].map(([r, h, y], i) => mesh(cone(r, h, 8), mat(shade(c, 0.86 + i * 0.1), { flatShading: true, roughness: 0.9 }), [0, y, 0], [0, i * 0.5, 0]))); },
+  pine: ({ still, live, c }) => {
+    still.add(mesh(cyl(0.12, 0.22, 0.9, 9), BARK, [0, 0.35, 0]));
+    const top = fused(...[[1.08, 1.25, 0.6], [0.88, 1.15, 1.2], [0.68, 1.05, 1.8], [0.48, 0.95, 2.4], [0.27, 0.8, 2.95]].map(([r, h, y], i) => leaves(skirt(r, h, shade(c, 0.8 + i * 0.09), 24 - i * 3, i + 2), [0, y, 0], i * 0.5)));
+    live.add(top);
+    return { tick: (_dt, a) => { top.rotation.z = Math.sin(a.t * 0.7) * 0.012; } };
+  },
   palm: ({ still, live, c }) => {
     for (let i = 0; i < 6; i++) still.add(mesh(cyl(0.12 - i * 0.008, 0.15 - i * 0.008, 0.52, 7), i % 2 ? "#a5794c" : "#b98a59", [Math.sin(i * 0.17) * i * 0.13, 0.24 + i * 0.47, 0], [0, 0, -i * 0.09]));
     const top = group(), x = 0.66, y = 2.95;
-    for (let i = 0; i < 7; i++) {
-      const a = (i * Math.PI * 2) / 7, g = group(mesh(cone(0.2, 1.05, 4), mat(shade(c, i % 2 ? 1.1 : 0.9), { flatShading: true }), [0, 0.16, 0.5], [1.35, 0, 0], [1, 1, 0.3]), mesh(cone(0.2, 0.95, 4), mat(shade(c, i % 2 ? 1 : 0.82), { flatShading: true }), [0, 0.05, 1.18], [2.15, 0, 0], [1, 1, 0.3]));
-      g.rotation.y = a;
-      top.add(g);
-    }
+    for (let i = 0; i < 10; i++) { const m = leaves(plume(1.55 - (i % 3) * 0.12, shade(c, 0.85 + (i % 3) * 0.12), i + 1), [0, 0.02, 0], i * 0.628 + (i % 2) * 0.2); m.rotation.order = "YXZ"; m.rotation.x = (i % 2) * -0.28; top.add(m); }
     top.add(mesh(ball(0.12, 8), "#6b4526", [0.1, -0.06, 0.1]), mesh(ball(0.12, 8), "#7a5230", [-0.12, -0.06, 0.04]), mesh(ball(0.11, 8), "#6b4526", [0.02, -0.08, -0.13]));
     fuse(top);
     top.position.set(x, y, 0);
@@ -102,7 +112,7 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
     let k = 0;
     return { tick: (dt, a) => { k = Math.max(0, k - dt); top.rotation.z = Math.sin(a.t * 0.9) * 0.03 + Math.sin(k * 20) * k * 0.12; }, react: (_n, _v, a) => { k = 1; a.note(500, 0.5, "sine", 130); setTimeout(() => a.note(90, 0.12, "square"), 480); a.spray([x, y, 0], 5, "#6b4526", { speed: 1.2, size: 0.2, life: 0.9, gravity: 9 }); } };
   },
-  bush: ({ still, c }) => { still.add(leaf(0.46, c, [0, 0.3, 0], 0.3), leaf(0.34, shade(c, 1.15), [0.38, 0.22, 0.1], 1), leaf(0.32, shade(c, 0.86), [-0.36, 0.2, 0.12], 2), ...[[0.1, 0.72, 0.1], [0.4, 0.5, 0.25], [-0.25, 0.48, 0.36], [0.05, 0.42, 0.46]].map(([x, y, z], i) => mesh(ball(0.07, 6), i % 2 ? "#ff8fb3" : "#ffffff", [x, y, z]))); },
+  bush: ({ still, c }) => { still.add(leaves(fluff(0.48, c, 90, 5), [0, 0.32, 0]), leaves(fluff(0.36, shade(c, 1.12), 60, 6), [0.4, 0.22, 0.1]), leaves(fluff(0.34, shade(c, 0.88), 60, 7), [-0.38, 0.2, 0.12]), ...[[0.1, 0.72, 0.1], [0.4, 0.5, 0.25], [-0.25, 0.48, 0.36], [0.05, 0.42, 0.46]].map(([x, y, z], i) => mesh(ball(0.07, 6), i % 2 ? "#ff8fb3" : "#ffffff", [x, y, z]))); },
   cactus: ({ still, live, c }) => {
     const g = fused(mesh(new THREE.CapsuleGeometry(0.24, 1.15, 3, 9), mat(c, { flatShading: true }), [0, 0.75, 0]), mesh(new THREE.CapsuleGeometry(0.12, 0.3, 3, 7), mat(c, { flatShading: true }), [0.42, 1.12, 0]), mesh(cyl(0.11, 0.11, 0.3, 7), c, [0.28, 0.9, 0], [0, 0, 1.4]), mesh(new THREE.CapsuleGeometry(0.11, 0.24, 3, 7), mat(c, { flatShading: true }), [-0.4, 0.88, 0]), mesh(cyl(0.1, 0.1, 0.3, 7), c, [-0.27, 0.72, 0], [0, 0, 1.7]), mesh(ball(0.11, 8), "#ff5fa2", [0, 1.62, 0], [0, 0, 0], [1, 0.7, 1]), mesh(ball(0.07, 7), "#ffd166", [0.42, 1.42, 0]));
     live.add(g);
@@ -119,7 +129,7 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
     return { tick: (dt, a) => { k = Math.max(0, k - dt * 0.4); const s = a.t * (1.4 + k * 9), r = 0.42 + k * 0.5; bee.position.set(Math.cos(s) * r, 0.62 + Math.sin(a.t * 3.1) * 0.08 + k * 0.6, Math.sin(s * 1.3) * r); bee.rotation.y = -s; }, react: (_n, v, a) => { if (v % 3) { k = 1; a.note(210, 1.4, "sawtooth", 260); } else a.note(780, 0.25, "sine", 980); } };
   },
   mushroom: ({ still, live, c }) => {
-    const model = toy("mushroom", c), cap = model ?? group(mesh(new THREE.SphereGeometry(0.85, 16, 7, 0, 6.3, 0, 1.5), mat(c, { roughness: 0.35 }), [0, 0.42, 0], [0, 0, 0], [1, 0.55, 1]));
+    const model = toy("mushroom", c), cap = model ?? group(mesh(new THREE.SphereGeometry(0.85, 32, 14, 0, 6.3, 0, 1.5), mat(c, { roughness: 0.35 }), [0, 0.42, 0], [0, 0, 0], [1, 0.55, 1]));
     if (!model) still.add(mesh(cyl(0.3, 0.42, 0.5, 10), "#fff4e0", [0, 0.25, 0]));
     if (!model) for (let j = 0; j < 6; j++) cap.add(mesh(ball(0.13, 7), "#ffffff", [Math.cos(j * 1.05) * 0.55, 0.76, Math.sin(j * 1.05) * 0.55], [0, 0, 0], [1, 0.4, 1]));
     if (!model) fuse(cap);
@@ -132,7 +142,8 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
   pond: ({ still, live }) => {
     // Round, like the planet that it lies on.
     const bowl = (r: number, up: number) => { const g = new THREE.CircleGeometry(r, 26).rotateX(-Math.PI / 2), q = new THREE.RingGeometry(0.01, r, 26, 4).rotateX(-Math.PI / 2), p = q.attributes.position; g.dispose(); for (let i = 0; i < p.count; i++) p.setY(i, drop(Math.hypot(p.getX(i), p.getZ(i))) + up); q.computeVertexNormals(); return q; };
-    still.add(mesh(bowl(2.15, 0.1), "#e8d3a0"), mesh(bowl(1.85, 0.14), mat("#4bb8ea", { roughness: 0.12 })), mesh(bowl(1.05, 0.155), mat("#3aa3dc", { roughness: 0.12 })));
+    still.add(mesh(bowl(2.2, 0.09), mat("#d9bd84", { roughness: 1 })), mesh(bowl(1.95, 0.105), "#b98f5e"));
+    live.add(water(bowl(1.95, 0.15), 1.95));
     for (let i = 0; i < 11; i++) { const a = i * 0.571 + 0.2; if (i === 2 || i === 3) continue; still.add(leaf(0.2 + (i % 3) * 0.06, i % 2 ? STONE : "#8f97aa", [Math.cos(a) * 2.05, drop(2.05) + 0.12, Math.sin(a) * 2.05], i, 0)); }
     for (const [x, z] of [[-1.1, 0.7], [0.9, -1.1], [-0.6, -1.25]]) still.add(mesh(cyl(0.26, 0.26, 0.02, 9), "#4fbf6a", [x, drop(Math.hypot(x, z)) + 0.17, z]), mesh(cone(0.09, 0.14, 6), "#ff8fb3", [x, drop(Math.hypot(x, z)) + 0.24, z]));
     const y = mat("#ffd23f", { roughness: 0.3 }), duck = fused(mesh(ball(0.2, 10), y, [0, 0.06, 0], [0, 0, 0], [1, 0.75, 1.3]), mesh(ball(0.13, 9), y, [0, 0.27, 0.16]), mesh(cone(0.06, 0.13, 6), "#ff7a1a", [0, 0.26, 0.32], [Math.PI / 2, 0, 0]), mesh(ball(0.025, 5), "#1b1f2e", [0.07, 0.31, 0.26]), mesh(ball(0.025, 5), "#1b1f2e", [-0.07, 0.31, 0.26])), drops = mesh(ring(0.4, 0.03, 20), clear("#ffffff", 0.7), [0, 0.2, 0], [Math.PI / 2, 0, 0]);
@@ -150,7 +161,7 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
     for (let i = 0; i < 9; i++) { const a = (i * Math.PI * 2) / 9; still.add(leaf(0.16, i % 2 ? STONE : "#8890a3", [Math.cos(a) * 0.62, 0.05, Math.sin(a) * 0.62], i, 0)); }
     for (let i = 0; i < 5; i++) { const a = (i * Math.PI * 2) / 5; still.add(mesh(cyl(0.06, 0.07, 0.85, 6), i % 2 ? BARK : "#8a5a35", [Math.cos(a) * 0.17, 0.28, Math.sin(a) * 0.17], [Math.sin(a) * -0.75, 0, Math.cos(a) * 0.75])); }
     still.add(mesh(cyl(0.45, 0.5, 0.04, 12), "#4a3b38", [0, 0.03, 0]), mesh(ball(0.2, 7), glow("#ff7a1a", 1.2), [0, 0.1, 0], [0, 0, 0], [1.4, 0.5, 1.4]));
-    const fires = [0, 1, 2].map((i) => { const f = flame(), g = group(f); f.rotation.x = Math.PI / 2; f.scale.setScalar(0.8); g.position.set(Math.cos(i * 2.1) * 0.12, 0.12, Math.sin(i * 2.1) * 0.12); live.add(g); return g; });
+    const fires = [0, 1, 2].map((i) => { const f = flame(), g = group(f); f.rotation.x = Math.PI / 2; f.scale.setScalar(0.8 - i * 0.12); g.position.set(Math.cos(i * 2.1) * 0.12, 0.12, Math.sin(i * 2.1) * 0.12); live.add(g); return g; });
     let up = 0, wait = 0;
     return { tick: (dt, a) => {
       up = Math.max(0, up - dt * 0.35);
@@ -189,7 +200,8 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
   },
   hut: ({ still, live, c }) => {
     const wall = "#fff1d8";
-    still.add(mesh(cyl(1.12, 1.2, 1.95, 12), mat(wall, { flatShading: true }), [0, 0.85, 0]), mesh(cone(1.62, 1.5, 12), mat(c, { flatShading: true }), [0, 2.5, 0]), mesh(cyl(1.2, 1.24, 0.2, 12), STONE, [0, 0.02, 0]), mesh(box(0.34, 0.8, 0.34, 0.03), "#b5564a", [0.72, 2.75, -0.35]),
+    still.add(mesh(cyl(1.12, 1.2, 1.95, 32), mat(wall, { roughness: 1 }), [0, 0.85, 0]), mesh(cone(1.3, 1.35, 24), mat(shade(c, 0.45)), [0, 2.5, 0]), mesh(cyl(1.2, 1.26, 0.2, 32), STONE, [0, 0.02, 0]), ...[[1.68, 1.15, 1.72], [1.3, 1.05, 2.08], [0.92, 0.95, 2.44], [0.52, 0.8, 2.82]].map(([r, h, y], i) => leaves(skirt(r, h, shade(c, 0.78 + i * 0.09), 44 - i * 8, i + 9), [0, y, 0], i)), mesh(ball(0.1, 12), gold(), [0, 3.32, 0]),
+      ...Array.from({ length: 6 }, (_, i) => { const a = i * 1.047 + 0.52; return mesh(cyl(0.05, 0.06, 1.95, 7), BARK, [Math.sin(a) * 1.16, 0.85, Math.cos(a) * 1.16]); }), mesh(ring(1.17, 0.035, 40), BARK, [0, 1.62, 0], [Math.PI / 2, 0, 0]), mesh(box(0.34, 0.8, 0.34, 0.03), "#b5564a", [0.72, 2.75, -0.35]),
       mesh(box(0.68, 1.4, 0.1, 0.03), WOOD, [0, 0.68, 1.14]), mesh(ball(0.05, 7), gold(), [0.22, 0.72, 1.2]), mesh(box(0.84, 0.1, 0.4, 0.03), c, [0, 1.52, 1.24], [0.25, 0, 0]), mesh(box(0.8, 0.09, 0.45, 0.02), STONE, [0, 0.03, 1.35]));
     for (const a of [1.35, -1.35, Math.PI]) { const w = group(mesh(box(0.56, 0.56, 0.08, 0.02), "#ffffff"), mesh(box(0.44, 0.44, 0.1, 0.01), glow("#ffdf8a", 1.15)), mesh(box(0.04, 0.46, 0.12, 0.01), "#ffffff"), mesh(box(0.46, 0.04, 0.12, 0.01), "#ffffff")); w.position.set(Math.sin(a) * 1.13, 1.2, Math.cos(a) * 1.13); w.rotation.y = a; still.add(w); }
     const puffs = [0, 1, 2].map((i) => { const m = mesh(rock(0.2, 1), clear("#ffffff", 0.5), [0.72, 3.2, -0.35]); m.userData.i = i; live.add(m); return m; });
@@ -294,33 +306,18 @@ function party(g: THREE.Group, words: Live): Live {
   return { tick: (dt, a) => { words.tick!(dt, a); k = Math.max(0, k - dt * 0.5); g.position.y = Math.abs(Math.sin(k * 12)) * k * 0.4; g.rotation.y = k * k * 12; }, react: (_n, _v, a) => { k = 1; [523, 659, 784, 1047, 784, 1047].forEach((hz, i) => setTimeout(() => a.note(hz, 0.2, "square"), i * 120)); for (const c of ["#ffd166", "#ff5fa2", "#4cc9f0", "#80ed99"]) a.spray([0, 2.4, 0], 18, c, { speed: 3.5, up: 5, size: 0.1, life: 1.6, gravity: 5 }); } };
 }
 
-/** The ground of a home, in the colour of its owner. `d` is how round it is. */
-export function groundOf(place: PlaceDef, color: string, d: number, rnd: () => number): THREE.Group {
-  const g = group(), geo = rock(place.r, d), q = geo.attributes.position, v = new THREE.Vector3(), base = soft(color), high = (x: THREE.Vector3) => heightOf(place, x.x, x.z, x.y);
-  for (let k = 0; k < q.count; k++) { v.fromBufferAttribute(q, k).normalize(); v.multiplyScalar(high(v)); q.setXYZ(k, v.x, v.y, v.z); }
-  geo.computeVertexNormals();
-  g.add(mesh(geo, mat(base, { flatShading: true, roughness: 0.9 })));
-  if (d < 8) return g;
-  // A round clearing for the fire, and spots and tufts everywhere else.
-  const spot = (at: THREE.Vector3, r: number, c: THREE.Color, up: number, n = 9, rings = 1) => {
-    const s = new THREE.RingGeometry(0.01, r, n, rings).rotateX(-Math.PI / 2), p = s.attributes.position, turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), at);
-    for (let i = 0; i < p.count; i++) { v.set(p.getX(i), Math.sqrt(100 - p.getX(i) ** 2 - p.getZ(i) ** 2), p.getZ(i)).applyQuaternion(turn).normalize(); v.multiplyScalar(high(v) + up); p.setXYZ(i, v.x, v.y, v.z); }
-    s.computeVertexNormals();
-    g.add(mesh(s, mat(c, { roughness: 0.95 })));
-  };
-  const look = new THREE.Vector3(place.look[0], place.look[2], place.look[1]);
-  spot(look, 3.5, new THREE.Color("#e6d2a4").lerp(base, 0.12), 0.035, 30, 6);
-  for (let i = 0; i < 26; i++) { const at = any(rnd); if (at.angleTo(look) < 0.42) continue; spot(at, 0.4 + rnd() * 0.8, base.clone().multiplyScalar(i % 2 ? 1.18 : 0.78), 0.03 + i * 0.0004, 8); }
-  for (let i = 0; i < 90; i++) {
-    const at = any(rnd), tuft = i % 4 !== 0, o = tuft ? group(...[0, 1, 2].map((k) => mesh(cone(0.035, 0.2 + rnd() * 0.14, 3), mat(base.clone().multiplyScalar(0.72 + k * 0.16), { flatShading: true }), [(k - 1) * 0.07, 0.1, (k % 2) * 0.06], [0, 0, (1 - k) * 0.35]))) : mesh(rock(0.07 + rnd() * 0.12, 0), mat(i % 8 ? "#b7bdcc" : "#8d95a8", { flatShading: true }), [0, 0, 0]);
-    if (at.angleTo(look) < 0.38) continue;
-    const w = group(o);
-    w.position.copy(at).multiplyScalar(high(at) - 0.01);
-    w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), at);
-    g.add(w);
+/** The bare ground around the fire, in metres. */
+export const BARE = 3.4;
+/** The ground of a home, in grass that leans to the colour of its owner. `d` is how round it is. Nothing in it moves. */
+export function groundOf(place: PlaceDef, color: string, d: number, rnd: () => number): { ball: THREE.Mesh; more: THREE.Group } {
+  const more = group(), look = new THREE.Vector3(place.look[0], place.look[2], place.look[1]), ball = ground(place, d, { top: meadow(color), under: new THREE.Color("#8d6b4a"), bare: BARE, look });
+  if (d < 12) return { ball, more };
+  // Small stones, mostly around the bare place.
+  for (let i = 0; i < 80; i++) {
+    const at = i % 3 ? look.clone().addScaledVector(anywhere(rnd), 0.02).applyAxisAngle(anywhere(rnd).cross(look).normalize(), (BARE / place.r) * (0.96 + rnd() * 0.16)) : anywhere(rnd), r = 0.05 + rnd() * rnd() * 0.17;
+    const o = mesh(rock(r, 1), mat(i % 4 ? "#aab0bd" : "#8b8f9f", { roughness: 0.85 }), [0, 0, 0], [rnd() * 3, rnd() * 3, 0], [1, 0.7, 1]), w = group(o);
+    w.position.copy(at.normalize()).multiplyScalar(heightOf(place, at.x, at.z, at.y) + r * 0.15); w.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), at);
+    more.add(w);
   }
-  return g;
+  return { ball, more };
 }
-const any = (rnd: () => number): THREE.Vector3 => { const z = rnd() * 2 - 1, a = rnd() * 6.283, q = Math.sqrt(1 - z * z); return new THREE.Vector3(Math.cos(a) * q, z, Math.sin(a) * q); };
-/** The colour of somebody as grass: never too bright and never grey. */
-export function soft(color: string): THREE.Color { const h = { h: 0, s: 0, l: 0 }; new THREE.Color(color).getHSL(h); return new THREE.Color().setHSL(h.h, Math.min(0.5, h.s * 0.72), 0.44 + (h.l - 0.6) * 0.35); }
