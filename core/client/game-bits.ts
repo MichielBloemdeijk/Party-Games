@@ -37,6 +37,8 @@ export interface Action {
 }
 /** What the card before the start says. */
 export interface Card {
+  /** The game teaches the controls on the live stage and supplies its own ready button. */
+  interactive?: boolean;
   name: string;
   /** The inside of an SVG of 24 by 24, like the icons in game.json. */
   icon: string;
