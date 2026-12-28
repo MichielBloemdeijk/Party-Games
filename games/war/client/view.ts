@@ -414,7 +414,15 @@ export class WarView {
     this.sail(seen, instant);
   }
   /** For a moment that matters: the camera goes right up to a planet, and a bit to the side so that there is room for words. */
-  dive(i: number): void { const o = this.globes[i]; if (!o) return; this.near_ = null; this.target = null; this.back = { ...this.rest }; const up = innerHeight > innerWidth, low = innerHeight < 521, k = up ? 3.6 : low ? 0 : 2.7, side = low ? 6 : 0, yaw = this.goal.yaw; this.goal = { x: o.x + Math.sin(yaw) * k + Math.cos(yaw) * side, z: o.z + Math.cos(yaw) * k - Math.sin(yaw) * side, d: up ? 26 : 16, yaw }; }
+  dive(i: number): void {
+    const o = this.globes[i]; if (!o) return;
+    const up = innerHeight > innerWidth, low = innerHeight < 521, k = up ? 3.6 : low ? 0 : 2.7, side = low ? 6 : 0, d = up ? 26 : 16, from = this.goal.yaw, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), line = new THREE.Line3(), others = [...this.places()].filter((p) => p.i !== i);
+    const spot = (yaw: number) => ({ x: o.x + Math.sin(yaw) * k + Math.cos(yaw) * side, z: o.z + Math.cos(yaw) * k - Math.sin(yaw) * side, d, yaw });
+    // Nothing big may stand between the camera and the planet, so it turns until the view is free.
+    const free = (yaw: number) => { this.place(spot(yaw)); line.set(a.copy(this.camera.position), this.spot(i, b)); return Math.min(line.closestPointToPoint(c.set(0, 0, 0), true, c).length() - 4, ...others.map((p) => { const q = new THREE.Vector3(p.x, p.y, p.z); return line.closestPointToPoint(q, true, c).distanceTo(q); })); };
+    let best = from, most = -1; for (const turn of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8]) { const f = free(from + turn); if (f > most + 0.5) { most = f; best = from + turn; } if (f > R * 2.6) break; }
+    this.place(this.look); this.near_ = null; this.target = null; this.back = { ...this.rest }; this.goal = spot(best);
+  }
   /** How much the picture streaks. */
   set rush(v: number) { if (this.film) this.film.look.rush = v; }
   land(): void { this.people = []; this.flying = null; this.again?.(); }

@@ -114,7 +114,7 @@ body.reveal #hud, body.reveal #labels, body.reveal #pilot { opacity: 0; pointer-
 #reveal .night { background: #050616c8; } #reveal .night, #reveal > svg { position: absolute; inset: 0; } #reveal > svg { width: 100%; height: 100%; }
 #reveal > svg path { fill: none; stroke: var(--own); stroke-linecap: round; stroke-dasharray: 1 2; } #reveal .line { stroke-width: 4; } #reveal .glow { stroke-width: 16; opacity: .26; } #reveal circle { fill: #fff; stroke: var(--own); stroke-width: 5; }
 #reveal .says { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 1.4vh; padding: 56vh 16px 0; text-align: center; }
-#reveal p { margin: 0; font-size: clamp(15px, 2.4vh, 22px); font-weight: 750; color: #dfe6ff; text-shadow: 0 2px 8px #000a; }
+#reveal p { margin: 0; font-size: clamp(15px, 2.4vh, 22px); font-weight: 750; color: #fff; text-shadow: 0 0 3px #14182e, 0 1px 4px #14182e, 0 2px 10px #000c; }
 #reveal h1 { margin: 0; display: flex; align-items: center; justify-content: center; gap: .22em; font: 800 clamp(38px, min(13vh, 13vw), 132px)/.95 var(--title); color: #ffd35c; text-transform: uppercase; letter-spacing: .01em; paint-order: stroke; -webkit-text-stroke: .1em #14182e; filter: drop-shadow(0 .06em 0 #14182e) drop-shadow(0 .12em .3em #000a); animation: slam .42s cubic-bezier(.2, 1.3, .4, 1) backwards; }
 #reveal h1 .sign { width: .86em; height: .86em; flex: none; display: grid; place-items: center; padding: .1em; border-radius: .2em; background: #ffd35c; color: #14182e; } #reveal h1 .sign svg { position: static; width: 100%; height: 100%; }
 @keyframes slam { from { scale: 2.6; opacity: 0; } 60% { opacity: 1; } } @keyframes thud { 20% { translate: 0 9px; } 45% { translate: 0 -5px; } 70% { translate: 0 2px; } }
