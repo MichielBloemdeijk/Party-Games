@@ -585,17 +585,19 @@ export function plusSign(dx: number, dy: number): THREE.Group {
 }
 
 const straw = (g: THREE.Group, n: number) => { for (let i = 0; i < n; i++) g.add(mesh(box(0.03, 0.02, 0.34), i % 2 ? "#e8c65a" : "#d9b040", [Math.sin(i * 7.1) * 1.1, 0.02 + (i % 4) * 0.012, Math.cos(i * 4.3) * 1.1], [0, i * 1.7, 0])); };
+/** A round rug of braids, laid from the outside to the middle. */
+const braid = (g: THREE.Group, r: number, cols: string[], z = 0, long = 1) => { const n = Math.round(r / 0.1); g.add(mesh(cyl(r, r, 0.012, 36), fab(cols[0], "cloth"), [0, 0.008, z], [0, 0, 0], [1, 1, long])); for (let i = 0; i < n; i++) { const k = r - 0.045 - (i * (r - 0.05)) / n; g.add(mesh(ring(k, 0.056, 40, 5), fab(cols[Math.floor(i / 2) % cols.length], "shag"), [0, 0.016, z], [Math.PI / 2, 0, 0], [1, long, 0.42])); } };
 /** What belongs to a room and can't be moved. `still` is melted into the room. */
 const DECOR: Record<string, (still: THREE.Group, live: THREE.Group) => Live | void> = {
   ...TOY_DECOR,
-  bathtub: (g) => { g.add(mesh(cyl(0.75, 0.75, 0.02, 30), "#ffffff", [0, 0.012, -0.25], [0, 0, 0], [1, 1, 1.25])); },
-  chair: (g) => { g.add(mesh(cyl(1.05, 1.05, 0.02, 30), "#4cc9f0", [0, 0.012, 0]), mesh(cyl(0.8, 0.8, 0.025, 30), "#fff4d6", [0, 0.014, 0])); },
+  bathtub: (g) => { braid(g, 0.82, ["#f6e7c8", "#e2604a", "#f6e7c8", "#3f8f9c"], -0.2, 1.18); },
+  chair: (g) => { braid(g, 1.08, ["#3f8fc4", "#f6e7c8", "#f2b134"]); },
   rocket: (g) => { for (const s of [-1, 1]) g.add(mesh(cyl(0.07, 0.07, 2.7, 12), mat("#c9d1dd", { metalness: 0.5 }), [s * 1.36, 1.35, -1.2]), mesh(ring(0.09, 0.03, 16), "#ffd166", [s * 1.36, 1.2, -1.2], [Math.PI / 2, 0, 0])); },
   balloon: (_g, live) => { const b = group(...Array.from({ length: 6 }, (_, i) => mesh(ball(0.2 + (i % 3) * 0.05, 16), mat(["#ff6b6b", "#ffd166", "#80ed99", "#c77dff"][i % 4], { roughness: 0.15 }), [Math.sin(i * 1.9) * 1.05, 2.42, Math.cos(i * 1.9)]))); fuse(b); live.add(b); return { tick: (_dt, a) => { b.position.y = Math.sin(a.t * 0.9) * 0.03; } }; },
   sheep: (g) => straw(g, 40),
   coop: (g) => straw(g, 26),
   gnome: (g) => { g.add(mesh(cyl(1.25, 1.25, 0.02, 34), "#8cc46a", [0, 0.012, 0])); for (let i = 0; i < 26; i++) g.add(mesh(cone(0.03, 0.1, 5), i % 3 ? "#7ab859" : "#a3d67e", [Math.sin(i * 7.1) * 1.05, 0.06, Math.cos(i * 4.3) * 1.05])); for (const [x, z, k] of [[-0.9, 0.8, 1], [-0.65, 0.98, 0.6]]) g.add(mesh(cyl(0.05 * k, 0.06 * k, 0.2 * k, 10), "#fff4d6", [x, 0.1 * k, z]), mesh(ball(0.14 * k, 16), "#e2433f", [x, 0.2 * k, z], [0, 0, 0], [1, 0.6, 1])); },
-  cannon: (g) => { g.add(mesh(cyl(1.1, 1.1, 0.02, 34), "#e2433f", [0, 0.012, 0]), mesh(cyl(0.8, 0.8, 0.025, 34), "#fff4d6", [0, 0.014, 0]), mesh(cyl(0.45, 0.45, 0.03, 30), "#e2433f", [0, 0.016, 0])); },
+  cannon: (g) => { braid(g, 1.1, ["#c93a34", "#f6e7c8"]); },
   fishtank: (g, live) => {
     const water = mesh(new THREE.BoxGeometry(C - 0.02, 1.26, C - 0.02), clear("#2fa8ea", 0.26, { side: THREE.DoubleSide }), [0, 0.64, 0]);
     water.renderOrder = 5;

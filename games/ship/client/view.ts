@@ -16,7 +16,8 @@ import { lastColor } from "../toys.ts";
 import { isSeat, pieceOf } from "../pieces.ts";
 import { GAZE, drawMirrors } from "./bridge.ts";
 import { Chase } from "./chase.ts";
-import { LAMPS, dressAll, weave } from "./craft.ts";
+import { LAMPS, felted, weave } from "./craft.ts";
+import { FloorShade, type Shade } from "./floor.ts";
 import { calls, war } from "./war.ts";
 import { GloveView, stars } from "./glove.ts";
 import { FIRE, cyl, free, fuse, group, mesh, random, ring, seal, shadows } from "./kit.ts";
@@ -277,6 +278,7 @@ export class ShipView {
     if (this.leap > 0) engines((this.boost = 0.6 + this.leap * 2.6)); else engines(ship.burn && !place && (!this.orbit || this.flies) ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.fx.update(dt);
     drawMirrors(this.renderer, this.scene.environment);
+    if (!place && !this.orbit) this.shade2(self, ship, mine, me, dt);
     this.thin(dt); VIEWER.copy(this.camera.position); this.renderer.render(this.scene, this.camera); seal(this.renderer);
     this.cost += (performance.now() - start - this.cost) * 0.05;
   }
@@ -388,6 +390,17 @@ export class ShipView {
     if (on) { this.party.position.set(r!.x * C, 1.9, r!.y * C); this.party.color.set(["#ff5fa2", "#ffd166", "#4cc9f0", "#80ed99", "#c77dff"][Math.floor(this.time * 2.2) % 5]); }
   }
 
+  private readonly floor = new FloorShade();
+  private spots: Shade[] = [];
+  private settles = 0;
+  /** The shadows on the floors of the ship. */
+  private shade2(self: Player, ship: Ship, mine: At, me: string, dt: number): void {
+    const near = this.near, list = this.spots; list.length = 0;
+    if (near.darkens === 2) { near.darkens = 1; this.settles = 0.9; this.floor.bake(this.renderer, near.obj); } else if (near.darkens === 1 && (this.settles -= dt) < 0) { near.darkens = 0; this.floor.bake(this.renderer, near.obj); }
+    if (!self.seat) list.push({ x: mine.x - ship.slot * 100, z: mine.y, r: 0.3, up: mine.z, tall: 1.5 });
+    for (const [k, a] of this.actors) if (k !== me && a.obj.visible) list.push({ x: a.obj.position.x, z: a.obj.position.z, r: 0.3, up: Math.max(0, a.obj.position.y), tall: 1.55 });
+    near.spots(list); this.floor.move(this.renderer, list, near.toward);
+  }
   /** Whoever touches a fire yelps, and smokes a little. */
   private burnt = new Map<string, number>();
   private scorch(state: ShipState, on: number, solids: readonly { at: readonly number[]; r: number; hot?: boolean }[], me: string): void {
@@ -415,7 +428,7 @@ export class ShipView {
       if (a?.key !== key) {
         if (a) { a.body.dispose(); a.obj.removeFromParent(); }
         const body = new ModernBody(color, skin), obj = new THREE.Group();
-        obj.add(body.obj); dressAll(body.obj);
+        obj.add(body.obj); felted(body.obj);
         this.scene.add(obj);
         this.actors.set(k, (a = { body, obj, key, x: NaN, y: 0, z: 0, held: null, kind: "", color, stars: null, dizzy: 0 }));
       }

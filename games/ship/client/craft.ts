@@ -28,6 +28,7 @@ const BAKE = [`varying vec2 u; ${NOISE} void main() {
   float scratch = smoothstep(.965, 1., 1. - abs(2. * fb(u, vec2(5., 2.)) - 1.)) + smoothstep(.975, 1., 1. - abs(2. * fb(u.yx + .4, vec2(4., 3.)) - 1.));
   gl_FragColor = vec4(knit, card, smoothstep(0., .22, e - d) * .8 + .2 * fb(u, vec2(24.)), scratch); }`];
 const pixel = (): THREE.Texture => { const t = new THREE.DataTexture(new Uint8Array([128, 128, 128, 128]), 1, 1); t.needsUpdate = true; return t; };
+const dark = (): THREE.Texture => { const t = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1); t.needsUpdate = true; return t; };
 const A = { value: pixel() as THREE.Texture }, B = { value: pixel() as THREE.Texture };
 /** Draws the surfaces. Call it once, before the first picture. */
 export function weave(renderer: THREE.WebGLRenderer): void {
@@ -48,7 +49,7 @@ export function weave(renderer: THREE.WebGLRenderer): void {
 // ---------------------------------------------------------------- the shader
 
 /** Seen from above: the light of all lamps and what stands on the floor, and then where the light comes from, how open it is here, and what is inside. */
-export const LAMPS = { map: { value: pixel() as THREE.Texture }, way: { value: pixel() as THREE.Texture }, at: { value: new THREE.Matrix4() }, box: { value: new THREE.Vector4(1e6, 1e6, 0, 0) }, call: { value: new THREE.Color(0, 0, 0) }, dim: { value: 1 } };
+export const LAMPS = { map: { value: pixel() as THREE.Texture }, way: { value: pixel() as THREE.Texture }, at: { value: new THREE.Matrix4() }, box: { value: new THREE.Vector4(1e6, 1e6, 0, 0) }, call: { value: new THREE.Color(0, 0, 0) }, dim: { value: 1 }, /** Where it is dark because something stands there: right under it, and behind it. See floor.ts. */ foot: { value: dark() }, move: { value: dark() } };
 
 const table = (f: (k: number[]) => string, rows: number[][]) => rows.map(f).join(","), n = (v: number) => v.toFixed(4);
 /** size, how much the relief shows as light and dark, how deep it is in millimetres, how rough, how much metal, and which channels it takes. */
@@ -59,7 +60,7 @@ const KINDS: number[][] = [
 ];
 const PARS = `
 varying vec3 vShip, vShipN;
-uniform sampler2D lampMap, lampWay; uniform vec4 lampBox; uniform vec3 lampCall; uniform float lampDim; uniform mat4 lampAt;
+uniform sampler2D lampMap, lampWay, lampFoot, lampMove; uniform vec4 lampBox; uniform vec3 lampCall; uniform float lampDim; uniform mat4 lampAt;
 #ifdef CRAFT
 varying vec3 vRest; flat varying float vKind; uniform sampler2D craftA, craftB;
 const vec4 KA[13] = vec4[13](${table((k) => `vec4(${k.slice(5, 9).map(n)})`, KINDS)});
@@ -89,6 +90,10 @@ const COLOR = `
   craftWear = smoothstep(14., 46., bend) * smoothstep(.38, .62, tA.a + tB.a * .3) * smoothstep(9., 3., length(vViewPosition));
   diffuseColor.rgb *= 1. + (craftH - .5) * KM[ck].x * 2.;
   diffuseColor.rgb *= .93 + .14 * tA.a;
+  #ifdef SEAM
+    // A soft doll: one seam down the middle, pulled in a little, with thick thread across it.
+    { float sx = abs(vRest.x), sy = fract(vRest.y * 26.), fx = fwidth(vRest.x) + 1e-5; diffuseColor.rgb *= 1. - .4 * smoothstep(.012, .0, sx); float thread = smoothstep(.0225 + fx, .0225 - fx, sx) * smoothstep(.2, .3, sy) * smoothstep(.62, .52, sy); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.93, .87, .74), thread * smoothstep(7., 3., length(vViewPosition))); }
+  #endif
   if (ck == 4) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.42, .25, .13) * (.6 + .8 * tA.g), craftWear * .75);
   if (ck == 5) diffuseColor.rgb = mix(diffuseColor.rgb * vec3(.9, .84, .78), diffuseColor.rgb * vec3(1.06, 1.03, 1.), tA.g) * (1. + craftWear * .25);
   if (ck == 6) diffuseColor.rgb *= 1. + craftWear * .5;
@@ -113,6 +118,7 @@ const NORMAL = `
 #endif
 `;
 const LIGHT = `
+float lampDark = 1.;
 {
   vec3 sn = normalize(vShipN) * (gl_FrontFacing ? 1. : -1.), sp = vShip + sn * .14; vec2 lu = (sp.xz - lampBox.xy) * lampBox.zw;
   vec4 lw = texture2D(lampWay, lu); bool there = lu.x > 0. && lu.y > 0. && lu.x < 1. && lu.y < 1.;
@@ -122,7 +128,9 @@ const LIGHT = `
     vec3 L = normalize(vec3(to.x, 2.35 - min(vShip.y, 2.), to.y));
     float low = exp(-max(0., vShip.y) * 4.), high = exp(-max(0., 2.7 - vShip.y) * 4.) * step(vShip.y, 2.75), side = 1. - abs(sn.y);
     float shut = mix(.2, 1., smoothstep(.25, .9, lw.b)) * (1. - side * (.55 * low + .5 * high));
-    shut *= 1. - lm.a * exp(-max(0., vShip.y) * 5.) * (.35 + .5 * max(0., sn.y));
+    vec2 foot = texture2D(lampFoot, lu).rg, moves = texture2D(lampMove, lu).rg; float floorly = exp(-max(0., vShip.y) * 6.), flatly = max(0., sn.y);
+    float under = max(foot.r, moves.r) * floorly * (.35 + .65 * flatly), behind = max(foot.g, moves.g) * floorly * flatly;
+    lampDark = mix(1., (1. - .78 * under) * (1. - .5 * behind), inn); shut *= 1. - .3 * under;
     #ifdef STANDARD
       irradiance *= mix(1., .3 * shut, inn); radiance *= mix(1., .5 * mix(.4, 1., shut), inn);
       vec3 lit = lm.rgb * lampDim;
@@ -133,18 +141,19 @@ const LIGHT = `
       irradiance *= mix(1., .4 * shut, inn); irradiance += lm.rgb * lampDim * 2.2 * inn * shut;
     #endif
   }
+  irradiance *= lampDark; reflectedLight.directDiffuse *= lampDark; reflectedLight.directSpecular *= lampDark;\n  #ifdef STANDARD\n    radiance *= lampDark;\n  #endif
   #ifdef CRAFT
     if (ck == 1 || ck == 3 || ck == 11) { float rim = 1. - saturate(dot(normal, geometryViewDir)); reflectedLight.indirectDiffuse += diffuseColor.rgb * irradiance * rim * rim * .16; }
   #endif
 }
 `;
 /** Lets the lamps of a ship shine on a material. `craft`: its shape says for every point what it is made of. */
-export function dress<M extends THREE.Material>(m: M, craft = false): M {
+export function dress<M extends THREE.Material>(m: M, craft = false, seam = false): M {
   if (software || m.userData.dressed || !((m as unknown as THREE.MeshStandardMaterial).isMeshStandardMaterial)) return m;
   m.userData.dressed = true;
-  const defines = `${craft ? "#define CRAFT\n" : ""}${lite ? "" : "#define FINE\n"}`;
+  const defines = `${craft ? "#define CRAFT\n" : ""}${seam ? "#define SEAM\n" : ""}${lite ? "" : "#define FINE\n"}`;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { lampMap: LAMPS.map, lampWay: LAMPS.way, lampAt: LAMPS.at, lampBox: LAMPS.box, lampCall: LAMPS.call, lampDim: LAMPS.dim, craftA: A, craftB: B });
+    Object.assign(s.uniforms, { lampMap: LAMPS.map, lampWay: LAMPS.way, lampAt: LAMPS.at, lampBox: LAMPS.box, lampCall: LAMPS.call, lampDim: LAMPS.dim, lampFoot: LAMPS.foot, lampMove: LAMPS.move, craftA: A, craftB: B });
     s.vertexShader = `${defines}varying vec3 vShip, vShipN; uniform mat4 lampAt;\n#ifdef CRAFT\nattribute vec4 craft; varying vec3 vRest; flat varying float vKind;\n#endif\n${s.vertexShader}`
       .replace("#include <project_vertex>", `#include <project_vertex>
         { vec4 w = vec4(transformed, 1.); vec3 wn = objectNormal;
@@ -160,7 +169,7 @@ export function dress<M extends THREE.Material>(m: M, craft = false): M {
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\n#ifdef CRAFT\nmetalnessFactor = KM[ck].w + (ck == 9 ? craftWear * .5 : 0.);\n#endif`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${NORMAL}`).replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>${LIGHT}`);
   };
-  m.customProgramCacheKey = () => `dressed${craft}${lite}`;
+  m.customProgramCacheKey = () => `dressed${craft}${lite}${seam}`;
   return m;
 }
 /** Draws something without the lamps of the ship, such as a little picture for a button. */
@@ -168,22 +177,40 @@ export function plainly(draw: () => void): void { const b = LAMPS.box.value, x =
 /** The same for everything in a model that somebody else made. */
 export function dressAll(o: THREE.Object3D): void { o.traverse((q) => { const m = (q as THREE.Mesh).material; if (m) for (const k of Array.isArray(m) ? m : [m]) dress(k); }); }
 
+/** Somebody who walks here is a doll of felt. Glass and metal stay what they are. */
+export function felted(o: THREE.Object3D): void {
+  if (software) return dressAll(o);
+  o.traverse((q) => {
+    const w = q as THREE.Mesh, m = w.material as THREE.MeshStandardMaterial | undefined;
+    if (!w.isMesh || !m || Array.isArray(m)) return;
+    if (!m.isMeshStandardMaterial || m.transparent || m.metalness > 0.3 || m.roughness < 0.3 || m.emissiveIntensity > 0.95 && m.emissive.getHex() || m.userData.dressed) { dress(m); return; }
+    const g = w.geometry, P = g.attributes.position, N = g.attributes.normal;
+    if (!g.attributes.craft) {
+      const a = new Float32Array(P.count * 4);
+      for (let i = 0; i < P.count; i++) { const x = Math.abs(N.getX(i)), y = Math.abs(N.getY(i)), z = Math.abs(N.getZ(i)); a.set([P.getX(i), P.getY(i), P.getZ(i), FAB.felt + (x > y && x > z ? 0 : y > z ? SIDEWAYS : SIDEWAYS * 2)], i * 4); }
+      g.setAttribute("craft", new THREE.BufferAttribute(a, 4));
+    }
+    dress(m, true, (w as THREE.SkinnedMesh).isSkinnedMesh && /Body/.test(w.name));
+  });
+}
+
 // ---------------------------------------------------------------- the lamps
 
 /** A lamp, in metres on the ship. `reach` is how far away half of it is left. */
 export interface Lamp { x: number; z: number; color: THREE.ColorRepresentation; power: number; reach: number }
-/** Something on the floor that takes away light under it. */
-export interface Foot { x: number; z: number; r: number; k: number }
 const STEP = 0.1, MARGIN = 0.8;
 /** Works out how the lamps light up a whole ship. The light goes from room to room, but not through walls. */
 export class LightMap {
   private light: THREE.DataTexture | null = null;
   private way: THREE.DataTexture | null = null;
-  build(rooms: readonly { x: number; y: number }[], C: number, lamps: readonly Lamp[], feet: readonly Foot[]): void {
+  /** Where the light comes from at this place: the way to the lamps, in metres. */
+  private to: Float32Array = new Float32Array(0); private wide = 0;
+  toward = (x: number, z: number, out: THREE.Vector2): THREE.Vector2 => { const b = LAMPS.box.value, i = Math.floor((x - b.x) / STEP), j = Math.floor((z - b.y) / STEP), q = (j * this.wide + i) * 2; return i < 0 || i >= this.wide || j < 0 || q + 1 >= this.to.length ? out.set(0, 0) : out.set(this.to[q], this.to[q + 1]); };
+  build(rooms: readonly { x: number; y: number }[], C: number, lamps: readonly Lamp[]): void {
     if (software || !rooms.length) return;
     const at = new Set(rooms.map((r) => (r.x + 50) * 100 + r.y + 50)), has = (x: number, z: number) => at.has((Math.round(x / C) + 50) * 100 + Math.round(z / C) + 50);
     const x0 = (Math.min(...rooms.map((r) => r.x)) - 0.5) * C - MARGIN, z0 = (Math.min(...rooms.map((r) => r.y)) - 0.5) * C - MARGIN, W = Math.ceil(((Math.max(...rooms.map((r) => r.x)) + 0.5) * C + MARGIN - x0) / STEP), D = Math.ceil(((Math.max(...rooms.map((r) => r.y)) + 0.5) * C + MARGIN - z0) / STEP), n = W * D;
-    const rgb = new Float32Array(n * 3), to = new Float32Array(n * 2), inn = new Float32Array(n), foot = new Float32Array(n), cols = lamps.map((l) => new THREE.Color(l.color));
+    const rgb = new Float32Array(n * 3), to = new Float32Array(n * 2), inn = new Float32Array(n), cols = lamps.map((l) => new THREE.Color(l.color));
     for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) {
       const x = x0 + (i + 0.5) * STEP, z = z0 + (j + 0.5) * STEP, q = j * W + i;
       if (!has(x, z)) continue;
@@ -198,18 +225,16 @@ export class LightMap {
         const w = p * p; to[q * 2] += dx * w; to[q * 2 + 1] += dz * w; sum += w;
       });
       if (sum) { to[q * 2] /= sum; to[q * 2 + 1] /= sum; }
-      let k = 0;
-      for (const f of feet) { const d = Math.hypot(f.x - x, f.z - z) - f.r * 0.82; if (d < 0.3) k = Math.max(k, f.k * (d < 0 ? 1 : (1 - d / 0.3) ** 2)); }
-      foot[q] = k;
     }
     const open = blur(blur(inn, W, D, 1, 3), W, D, 1, 4), soft = blur(inn, W, D, 1, 1);
     // Light and directions run on a little outside the walls, so nothing goes dark at the edge.
-    for (const [a, c] of [[rgb, 3], [to, 2], [foot, 1]] as const) spread(a, inn, W, D, c);
+    for (const [a, c] of [[rgb, 3], [to, 2]] as const) spread(a, inn, W, D, c);
     const L = blur(rgb, W, D, 3, 2), T = blur(to, W, D, 2, 2), half = new Uint16Array(n * 4), byte = new Uint8Array(n * 4), F = THREE.DataUtils.toHalfFloat, b8 = (v: number) => Math.max(0, Math.min(255, Math.round(v * 255)));
     for (let q = 0; q < n; q++) {
-      half[q * 4] = F(L[q * 3]); half[q * 4 + 1] = F(L[q * 3 + 1]); half[q * 4 + 2] = F(L[q * 3 + 2]); half[q * 4 + 3] = F(foot[q]);
+      half[q * 4] = F(L[q * 3]); half[q * 4 + 1] = F(L[q * 3 + 1]); half[q * 4 + 2] = F(L[q * 3 + 2]); half[q * 4 + 3] = F(0);
       byte[q * 4] = b8(T[q * 2] / 8 + 0.5); byte[q * 4 + 1] = b8(T[q * 2 + 1] / 8 + 0.5); byte[q * 4 + 2] = b8(open[q]); byte[q * 4 + 3] = b8(soft[q]);
     }
+    this.to = T; this.wide = W;
     this.light?.dispose(); this.way?.dispose();
     const tex = (d: Uint16Array | Uint8Array, type: THREE.TextureDataType) => { const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, W, D, THREE.RGBAFormat, type); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; return t; };
     LAMPS.map.value = this.light = tex(half, THREE.HalfFloatType); LAMPS.way.value = this.way = tex(byte, THREE.UnsignedByteType);

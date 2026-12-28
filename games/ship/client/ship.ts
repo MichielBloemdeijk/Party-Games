@@ -2,11 +2,12 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { POST, SIDES, deckOf, postsOf, type Deck } from "../deck.ts";
 import { C, H, partOf } from "../parts.ts";
-import { PAINT, ROOF, blocksOf, isSeat, roams } from "../pieces.ts";
+import { PAINT, ROOF, isSeat, roams } from "../pieces.ts";
 import type { Fx, Piece, Room, Ship } from "../schema.ts";
 import { COLS, ROWS, cellOf } from "./art.ts";
 import { Sling, nearest, rails } from "./crane.ts";
-import { LAMPS, LightMap, type Foot, type Lamp } from "./craft.ts";
+import type { Shade } from "./floor.ts";
+import { LAMPS, LightMap, type Lamp } from "./craft.ts";
 import { BLIND, frame, openings, plusSign, postAt, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
 import { Beams } from "./sky.ts";
 import { SWING, clutter } from "./clutter.ts";
@@ -122,6 +123,14 @@ export class NearShip {
   private clutter: THREE.Mesh | null = null;
   private hung = "";
   private halo: THREE.Points | null = null;
+  /** How often its shadows have to be worked out again: at once, and when everything has settled. */
+  darkens = 0;
+  get toward() { return this.lamps.toward; }
+  /** Everything loose on the floor, for its shadow. */
+  spots(out: Shade[]): void {
+    for (const e of this.things.values()) if (e.obj.visible) out.push({ x: e.obj.position.x, z: e.obj.position.z, r: 0.15, up: Math.max(0, e.obj.position.y - 0.12), tall: 0.25 });
+    for (const e of this.pieces.values()) if (roams(e.p.what)) out.push({ x: e.view.obj.position.x, z: e.view.obj.position.z, r: 0.2, up: e.view.obj.position.y, tall: 0.7 });
+  }
   private lampKey = "";
   private lampWait = 0;
   /** Works out the light again when a room or a lamp changed, and never while something moves. */
@@ -132,19 +141,18 @@ export class NearShip {
     if (key === this.lampKey) { this.lampWait = 0; return; }
     if ((this.lampWait += dt) < (this.lampKey ? 0.35 : 0) || this.busy || this.held) return;
     this.lampKey = key;
-    const rooms = [...ship.rooms.values()], lamps: Lamp[] = rooms.map((r) => ({ x: r.x * C, z: r.y * C, color: styleOf(r).lamp, power: r.part === "bridge" ? 0.7 : 1.05, reach: 1.2 })), feet: Foot[] = [];
+    const rooms = [...ship.rooms.values()], lamps: Lamp[] = rooms.map((r) => ({ x: r.x * C, z: r.y * C, color: styleOf(r).lamp, power: r.part === "bridge" ? 0.7 : 1.05, reach: 1.2 }));
     for (const p of ship.pieces.values()) {
       if (p.out) continue;
       const l = SHINES[p.what], x = p.x / 1000, z = p.y / 1000, k = p.size / 100;
       if (l && !(l[3] && !p.on)) lamps.push({ x, z, color: (p.color && TINTED.has(p.what) && PAINT[p.color]) || l[0], power: l[1] * Math.min(2, k), reach: l[2] });
-      for (const b of blocksOf(p)) if (b.low < 0.4) feet.push({ x: b.x, z: b.y, r: b.r + 0.05, k: 0.85 });
     }
     const hangs = rooms.map((r) => `${r.part}${r.x},${r.y},${r.theme}`).join(); if (hangs !== this.hung && !this.ground) { this.hung = hangs; if (this.clutter) { this.clutter.geometry.dispose(); this.clutter.removeFromParent(); } this.clutter = clutter(rooms); if (this.clutter) this.obj.add(this.clutter); }
     // The lamps shine around themselves.
     if (this.halo) free(this.halo);
     const glows = rooms.flatMap((r) => { const x = r.x * C, z = r.y * C, color = styleOf(r).lamp; return r.part === "bridge" ? [] : partOf(r.part).dome ? Array.from({ length: 10 }, (_, i) => ({ at: [x + Math.cos(i * 0.6283) * 1.27, H - 0.06, z + Math.sin(i * 0.6283) * 1.27] as [number, number, number], size: 0.42, color })) : [{ at: [x, H - 0.47, z] as [number, number, number], size: 1.05, color }]; });
     this.halo = glows.length && !this.ground ? halos(glows, 0.8) : null; if (this.halo) this.obj.add(this.halo);
-    this.lamps.build(rooms, C, lamps, feet);
+    this.lamps.build(rooms, C, lamps); this.darkens = 2;
     this.beams.build(rooms, (p) => BLIND.has(p));
   }
   /** Fire out of the tail pipes. */
