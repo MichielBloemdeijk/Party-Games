@@ -209,11 +209,13 @@ test("A Cold Going Around: the closest one catches it, and everybody near is blo
   live(); sim.mini.step = () => {};
   run(3.2);
   const ill = book.news.ill, others = ["p0", "p1", "p2"].filter((x) => x !== ill), [close, far] = others.map((x) => sim.state.players.get(x));
-  Object.assign(sim.state.players.get(ill), { x: 0, y: 0 }); Object.assign(close, { x: 1.5, y: 0 }); Object.assign(far, { x: -3, y: 0 });
+  // Stand in the open aisle. A table would stop the sneeze halfway.
+  Object.assign(sim.state.players.get(ill), { x: 0, y: 2 }); Object.assign(close, { x: 1.5, y: 2 }); Object.assign(far, { x: -3, y: 2 });
   run(5);
   expect(events.map((e) => e.k).slice(0, 2)).toEqual(["ah", "sneeze"]);
   expect(book.news.ill).toBe(others[0]);
   expect(close.x).toBeGreaterThan(2.5);
+  expect(far.x).toBeLessThan(-3.5);
 });
 
 test("Pass It On: the whole round stands still for a moment, only when there are people", () => {
