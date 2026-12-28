@@ -275,7 +275,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
       const hands = (team: number) => who.filter(([, p]) => p.team === team).length, most = Math.max(0, ...who.map(([, p]) => hands(p.team)));
       for (const [, p] of who) {
         const car = p.team - 1;
-        if (hands(p.team) < most || s.cars[car].gone || !(big ? this.touches(car, b) : g.gap(car, b.x, b.y) < 0.85)) continue;
+        if (hands(p.team) < most || s.cars[car].gone || !(big ? this.touches(car, b) : g.gap(car, b.x, b.y) < 1.2)) continue;
         this.stow(car, id);
         break;
       }

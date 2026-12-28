@@ -204,16 +204,20 @@ test("a belt gets loose with time, two pull faster than one, and taps help both 
 });
 
 test("the last fifteen seconds are a fight for every car", () => {
-  let cars = 0, fights = 0;
+  let cars = 0, fights = 0, late = 0;
   for (const people of [4, 8, 12]) for (let seed = 1; seed <= 4; seed++) {
     let on = false;
     const r = playMatch(defaultContent(), "job", ["museum", "villa", "hotel", "bank"][seed % 4], seed, Array(people).fill("clever"), (sim) => {
       if (on) return;
-      on = true; Object.assign(sim, { emit: (f: Fx) => { if (sim.stage === "alarm" && sim.state.clock < 15 && (f.k === "pull" || f.k === "kick")) fights++; } });
+      on = true; Object.assign(sim, { emit: (f: Fx) => { if (sim.stage === "alarm" && sim.state.clock < 15 && (f.k === "pull" || f.k === "kick")) fights++;
+        // Nobody stands at a car with a free seat and something in his hands that does not go in.
+        if (f.k === "shut") sim.state.cars.forEach((c, i) => { if ([...sim.state.players.values()].filter((p) => p.seat === i + 1).length < c.seats && sim.people().some(([, p]) => !p.seat && p.hold && p.team === i + 1 && sim.ground.gap(i, p.x, p.y) < 1.1)) late++; });
+      } });
     });
     cars += r.sim.state.cars.length;
   }
   expect(fights / cars).toBeGreaterThan(3.2);
+  expect(late).toBe(0);
 }, 60_000);
 
 test("a car drives out of town, loses something at every bin, and throws things at the police", () => {
