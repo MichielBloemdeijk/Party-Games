@@ -50,6 +50,21 @@ Flare in a War is also Burning Suns, in ten rounds.
 - Fire looks like nothing else: every empire has a colour and a pattern of its own, and none is orange.
 - What burns is on the map for the rest of the match.
 
+## Skins
+
+Whoever is host picks a skin in the lobby: Space, Sky pirates, Deep sea, Garden or Toy room. A skin changes how everything looks and sounds, never the rules. A campaign is always in space.
+
+- `client/skins/skin.ts` says what a skin has to bring: ships, places, what bursts, buildings, sky, ground, the middle and music. Everything is made in code. Space has no skin, so nothing changes there.
+- `/flare/?skin=pirates` (or `sea`, `garden`, `toys`) shows a skin only to you, to try it.
+- Fleets wait beside their place in a skin, because a model hides more than a light does.
+- Every skin plays the theme of the game with its own scale, speed, chords and instruments.
+
+## Music
+
+`client/music.ts` has one theme that goes on through the whole match: two leaps up into the open, and a slow fall back. While you plan there are long chords, small notes like stars, and now and then the tune. During the film a drum and a low pulse take over from the tune. It is silent when a sun bursts, and comes back with a new part. In the last third of the match, where suns reach further, it gets faster and darker. When everything has been told it ends in major.
+
+In a campaign the calm music is for the map and the dark one for the finale. The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. `WAYS` has the patterns and `BAND` the instruments.
+
 ## The other modes, and why
 
 - Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between systems.
@@ -67,7 +82,11 @@ Flare in a War is also Burning Suns, in ten rounds.
 
 ## Everybody at once
 
-All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system. Tied leaders go back with one less strength, down to a minimum of 1. Protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system. On a tie the leaders usually go back with one less strength, down to a minimum of 1. Protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+
+**Breaking a deadlock.** If Dreadnoughts tie head-on or race to the same star, the first clash damages both as usual. The 4v4 marker shows who wins another Dreadnought tie there next round. Tap it in the controls to find the fight. Merge a Scout into your damaged fleet to reach strength 4 and attack again. For a head-on fight, start at the marked end of the lane. For a race, fly to the marked star from anywhere in range.
+
+The mark expires after one round. The game draws lots among the tied empires the first time, then takes turns among them at that lane or star. Overcharge can still win by making an attack stronger. Campaign keeps its own ranking rules.
 
 ## The campaign
 
