@@ -58,8 +58,7 @@ T console, Esc menu.
 
 **Out of lives?** You can still play. Steer the little ghost in your colour with the stick or movement keys. Only you see it. In Rocket Night, float up to somebody. When your ring turns gold, press **Boo!** to push them away. You see who you pushed, and they see who did it. Watch the countdown for your next push. Joining a running match also lets you play as a ghost. In Rocket Night, Armed Sheep and Shade a good push brings you back: when it costs somebody a heart, you play on with one heart. That works once, and not in the last seconds.
 
-Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, fake a creak at the door in One Blanket, scare a sheep, bring a small cloud in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
-Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, make the floor creak in One Blanket, scare a sheep, hold a burning glass over somebody in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
+Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, fake a creak at the door in One Blanket, scare a sheep, hold a burning glass over somebody in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
 
 **How long, and how many lives.** With few players everybody has more lives, so that a round takes about as long as with twelve. `limit` of a minigame is when it ends at the latest.
 

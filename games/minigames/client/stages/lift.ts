@@ -350,4 +350,3 @@ const spotsOf = () => (beams ??= new THREE.ShaderMaterial({ transparent: true, d
 /** A pool with light on its waves. */
 const ripples = () => (water ??= patch(solid({ color: "#4cc4e4", roughness: 0.08, emissive: "#2aa0c8", emissiveIntensity: 0.35 }) as THREE.MeshStandardMaterial, { key: "hotelpool", uniforms: { time: clock }, head: "uniform float time; varying vec3 vPool;", vertex: "vPool = position;",
   end: "vec2 w = vPool.xz * 2.6; float a = sin(w.x + sin(w.y * 1.3 + time * 1.4) * 1.2 + time) , b = sin(w.y * 1.2 + sin(w.x * 1.1 - time * 1.1) * 1.3 - time * .8), net = pow(1. - abs(a * .5 + b * .5), 7.); outgoingLight += vec3(.55, .9, 1.) * net * .5;" }));
-

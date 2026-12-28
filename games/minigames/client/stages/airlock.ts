@@ -218,7 +218,7 @@ export class AirlockStage extends Stage {
     const free = !t.owner && !t.n, light = u.light as THREE.MeshStandardMaterial, ring = u.ring as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>, blink = (s.beat === WARNING || (s.beat === OPEN && lastDoor(s))) && free, k = blink ? 0.5 + 0.5 * Math.sin(this.time * 11) : 1;
     light.color.set(free ? "#7dffb0" : this.k.color(t.owner)); light.emissive.copy(light.color); light.emissiveIntensity = free ? 1 + k * 1.6 : 0.5;
     ring.visible = free; ring.material.opacity = blink ? 0.4 + 0.6 * k : 0.45; ring.scale.setScalar(blink ? 0.85 + (1 - k) * 0.35 : 0.85);
-    const pull = this.wind * (free ? 0.04 : 0.2) + (this.wind ? Math.sin(this.time * 41 + t.x * 3) * 0.02 : 0); 
+    const pull = this.wind * (free ? 0.04 : 0.2) + (this.wind ? Math.sin(this.time * 41 + t.x * 3) * 0.02 : 0);
     const a = t.owner ? this.k.actor(t.owner) : undefined, turn = u.turn as THREE.Object3D, to = a ? Math.PI / 2 - Math.atan2(a.y - t.y, a.x - t.x) - Math.PI : 0; turn.rotation.y += Math.atan2(Math.sin(to - turn.rotation.y), Math.cos(to - turn.rotation.y)) * Math.min(1, dt * 12); (u.pole as THREE.Object3D).rotation.x = -pull;
   }
 

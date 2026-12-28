@@ -144,7 +144,7 @@ export class CheersStage extends Stage {
     }
     if (t.kind !== "tap") return null;
     // A big barrel on a cradle, with its tap towards the yard. The one in front lies low, so that you can look over it, and the giant is there already.
-    const k = t.r / 0.95, b = new THREE.Group(), end = { value: new THREE.Vector3(1.5, 0.8, 0) }; g.add(b); b.scale.setScalar(k); 
+    const k = t.r / 0.95, b = new THREE.Group(), end = { value: new THREE.Vector3(1.5, 0.8, 0) }; g.add(b); b.scale.setScalar(k);
     if (t.target !== "last") { cask(b, oak, iron, t.r < 0.8); shade(still(b), oak); }
     const low = t.r < 0.8, from = new THREE.Vector3(1.3 * k, (low ? 0.95 : 1.24) * k, 0);
     const ring = new THREE.Mesh(G.flat, paint("#ffd25e", 0.9)), spot = new THREE.Mesh(G.spot, paint("#ffbf4a", 0.3)), knob = put(g, G.ball, mat("#ffcf4a", { glow: 1.7 }), from.x - 0.1 * k, from.y + 0.62 * k, 0, 0.13 * k, false);

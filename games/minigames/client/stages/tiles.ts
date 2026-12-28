@@ -187,7 +187,7 @@ export class TileStage extends Stage {
     const paneG = bevel(TILE * 0.92, 0.14, TILE * 0.92, 0.03).clone(); this.pane = new THREE.InstancedBufferAttribute(new Float32Array(rows * ACROSS * 4), 4); paneG.setAttribute("pane", this.pane);
     this.panes = inst(paneG, glass(), rows * ACROSS, true); this.panes.renderOrder = 1;
     this.bars = inst(G.box, surface("metal", { color: "#4c5a9c", rough: 0.4 }), rows * (ACROSS + 2)); this.bars.castShadow = true;
-    this.neon = inst(G.box, new THREE.MeshBasicMaterial({ color: "#ffffff" }), rows * 2); 
+    this.neon = inst(G.box, new THREE.MeshBasicMaterial({ color: "#ffffff" }), rows * 2);
     this.plates = inst(bevel(W + 0.3, 0.3, TILE * 0.97, 0.05), surface("metal", { color: "#46b58c", second: "#3fa982", size: 1.05 }), Math.ceil(rows / 5)); this.plates.castShadow = true;
     const own = s.players.get(this.k.me)?.tag ?? 0, colors = new Map([...s.players].map(([id, p]) => [p.tag, this.k.color(id)])), tint: string[] = []; this.coinAt = [];
     for (let r = 0; r < rows; r++) {

@@ -73,7 +73,7 @@ export class Album {
     this.t += dt; const n = Math.min(this.pages.length / 2 - 1, Math.floor(this.t / this.each)) * 2; if (n <= this.open) return;
     // One leaf goes over: the right page of the old pair, with the left page of the new pair on its back.
     const old = this.pages[this.open], right = this.pages[this.open + 1], back = this.pages[n], under = this.pages[n + 1], ax = this.up ? "rotateX" : "rotateY", a = this.up ? 90 : -90, half = 210; this.open = n; this.sound("zip");
-    for (const p of this.pages) p.style.zIndex = "0"; right.style.zIndex = back.style.zIndex = "2"; under.style.visibility = "visible"; 
+    for (const p of this.pages) p.style.zIndex = "0"; right.style.zIndex = back.style.zIndex = "2"; under.style.visibility = "visible";
     right.animate([{ transform: `${ax}(0deg)`, filter: "brightness(1)" }, { transform: `${ax}(${a}deg)`, filter: "brightness(.6)" }], { duration: half, easing: "ease-in", fill: "forwards" }).onfinish = () => {
       right.style.visibility = "hidden"; back.style.visibility = "visible";
       back.animate([{ transform: `${ax}(${-a}deg)`, filter: "brightness(.6)" }, { transform: `${ax}(0deg)`, filter: "brightness(1)" }], { duration: half + 60, easing: "ease-out" }).onfinish = () => { old.style.visibility = "hidden"; };

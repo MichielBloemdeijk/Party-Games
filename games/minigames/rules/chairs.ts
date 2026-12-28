@@ -303,4 +303,3 @@ export class Chairs extends Mini {
     b.a = !b.mood && off < 0.7 && !p.hold;
   }
 }
-
