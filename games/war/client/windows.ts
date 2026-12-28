@@ -1,8 +1,12 @@
 import { el } from "../../../core/client/dom.ts";
+import { prizePicture } from "../../../core/client/game-bits.ts";
+import { gameIcon, gameName } from "../../../core/client/long.ts";
+import { paintOf } from "../worlds.ts";
+import { target } from "./destinations.ts";
 import { lawCards } from "../../../core/client/law-cards.ts";
 import { place } from "../../../core/client/story.ts";
 import type { Source } from "../campaign.ts";
-import { BRANCHES, EVENTS, HONOURS, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, fleetName, type Branch, type Choice, type Idea, type Leader, type Plan, type Title, type Wonder } from "../deck.ts";
+import { BRANCHES, EVENTS, GUESTS, HONOURS, IDEA_IDS, LEADERS, MOTIONS, PLANS, TECHS, TITLE_IDS, WONDERS, WONDER_IDS, fleetName, type Branch, type Choice, type Idea, type Leader, type Plan, type Title, type Wonder } from "../deck.ts";
 import { KINDS, type Kind } from "../map.ts";
 import { GOALS, LIMITS, MINUTES_PER_TURN, TITLES, TWISTS, planetName, type Goal, type Law, type Twist } from "../spec.ts";
 import { art, chips, dot, face, goods, honour, node, outcome, terms, tile, tip, traits } from "./cards.ts";
@@ -51,6 +55,23 @@ function bet(q: Plan, x: Context, foe: number): { task: string; good: Node[]; ba
 
 type Window = (x: Context, m: Memory) => Node[];
 export const WINDOWS: Record<Exclude<PanelId, "">, Window> = {
+  destinations(x) {
+    const { c, side, seen, war } = x;
+    const rows = c.reach(side).map((i) => {
+      const p = c.state.planets[i], game = c.big || p.game;
+      const owner = p.owner === side ? "Yours" : p.owner >= 0 ? x.name(p.owner) : p.hidden ? "Unknown" : p.guest ? GUESTS[p.guest].name : "Free";
+      const row = b([
+        prizePicture(paintOf(war, i)),
+        el("span", {}, el("b", {}, planetName(i)), el("small", {}, x.plan.planet === i ? "Your pick" : owner)),
+        el("span", { className: "possible" }, gameIcon(game), gameName(game)),
+        el("span", { className: "target" }, ...(war.comet === i ? [icon("comet")] : []), ...(war.rules.economy ? [amount(`+${c.planetYield(i)}`, p.kind)] : []), el("strong", {}, target(c, side, i, seen.here.length))),
+      ], () => { x.close(); x.does.pickFleet(-1); x.does.select(i); tone("select"); }, `destination${x.selected === i ? " on" : ""}`);
+      row.style.setProperty("--owner", x.colors[p.owner] ?? "#97a9d8");
+      return row;
+    });
+    return [title(x, "Choose a planet", ["Tap to inspect. You still have to beat rivals there. New guards can raise the target."]),
+      body("destinations", ...rows), el("div", { className: "decide" }, b([icon("map"), "Show on map"], () => { x.close(); x.does.select(-1); x.does.focus(side); }))];
+  },
   leader(x, m) {
     const who = x.S.leaders.includes(m.leader as Leader) ? m.leader as Leader : "", same = who ? x.war.sides.findIndex((s, i) => i !== x.side && s.leader === who) : -1;
     return [title(x, "Who leads your empire?", ["For the whole war. Everybody has one strong and one weak side."], false), body(`leaders${who ? " picking" : ""}`, ...x.S.leaders.map((l) => el("button", { className: `leader${l === who ? " on" : ""}`, onclick: () => { m.leader = l; tone("card", 0.6); } }, art(l), el("div", {}, el("b", {}, LEADERS[l].name), ...traits(l)))) ),
