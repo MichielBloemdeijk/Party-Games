@@ -60,7 +60,7 @@ export class ShipHud {
   private desk: Desk; private view: ShipView; private tools: Tools;
 
   constructor(desk: Desk, view: ShipView, tools: Tools, menu: () => void, use: () => void, glove: () => void, act: (code: string) => void) {
-    this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => this.say(t));
+    this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => { if (!document.querySelector("body.first-hint, #turn:not([hidden])")) this.say(t); });
     $("info").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: menu }, sign("menu")), el("div", {}, this.name));
     for (const q of this.posts) { $("plates").append(q.e); q.e.addEventListener("pointerdown", (v) => { v.stopPropagation(); q.tap(); }); }
     this.tip.after(this.grab);
@@ -100,7 +100,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     if (p.held) this.said = { text: `${state.players.get(p.held)?.name ?? "Somebody"} has you! ${touch ? "Tap Kick" : "Press Space"} ${WRIGGLE} times to get out`, until: now + 100 };
     setText($("say"), now < this.said.until ? this.said.text : !free ? sticker : "");
     $("say").hidden = !$("say").textContent;
-    setText($("hint"), touch || locked || free || p.seat ? "" : "Click to look around");
+    setText($("hint"), touch || locked || free || p.seat || says ? "" : "Click to look around");
     this.way.hidden = !pilot || free;
     const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
     // The table itself already offers the map, and the fewer buttons there are, the more you see of it.
@@ -175,7 +175,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     if (!this.plates.size) return;
     // By the clock and not by frames, and at once when a phone is turned: a slow phone would keep names on top of the buttons.
     const now = performance.now(), shape = innerWidth * 10_000 + innerHeight;
-    if (now > this.measured + 150 || shape !== this.shape) this.measured = now, this.shape = shape, this.walls = [...document.querySelectorAll("#info button, #info b, #postcards, #bar button, #acts button, #goes button, #way, #tip, #grab, #fly, .act, .stick")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom }));
+    if (now > this.measured + 150 || shape !== this.shape) this.measured = now, this.shape = shape, this.walls = [...document.querySelectorAll("#info button, #info b, #postcards, #home-prizes, #bar button, #acts button, #goes button, #way, #tip, #grab, #fly, .act, .stick")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => ({ l: r.left, t: r.top, r: r.right, b: r.bottom }));
     const taken = [...this.walls];
     for (const p of [...this.plates.values()].sort((a, b) => a.far - b.far)) {
       const x = Math.max(p.w / 2 + 4, Math.min(innerWidth - p.w / 2 - 4, p.x)), box = (up: number): Box => ({ l: x - p.w / 2 - 2, r: x + p.w / 2 + 2, t: p.y - up - p.h - 2, b: p.y - up + 2 });

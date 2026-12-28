@@ -491,6 +491,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
         return true;
       // Somebody who comes for a visit from another game, and does not have to find their way through the menu.
       case "board":
+        if (o.prizes && (this.mode.derby || this.derby.on)) return false;
         if (this.state.phase === "lobby" && this.derby.on) this.setMode(this.hangout);
         if (this.state.phase === "lobby") this.startMatch();
         if (!p.inGame) this.enter(id);

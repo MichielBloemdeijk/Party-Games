@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { allGames } from "./games.ts";
+import { openGames } from "./games.ts";
 
 /** An achievement across all games. The front door looks for these after every match, because only that sees all games. */
 interface Across {
@@ -15,8 +15,8 @@ const HERE = "FROM results me JOIN results o USING (match) WHERE me.match = :mat
 /** The keys are saved for every player, so never change those. */
 export const ACROSS: Record<string, Across> = {
   tour: {
-    name: "World tour", about: "Finish a match in every game", goal: allGames.length,
-    sql: `SELECT COUNT(DISTINCT game) FROM results JOIN matches ON matches.id = match WHERE player = :player AND game IN (${allGames.map((g) => `'${g}'`).join()}) AND match <= :match`,
+    name: "World tour", about: "Finish a match in every game", goal: openGames.length,
+    sql: `SELECT COUNT(DISTINCT game) FROM results JOIN matches ON matches.id = match WHERE player = :player AND game IN (${openGames.map((g) => `'${g}'`).join()}) AND match <= :match`,
   },
   butterfly: {
     name: "Social butterfly", about: "Be in a team with 8 different people", goal: 8,
