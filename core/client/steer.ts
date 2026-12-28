@@ -3,12 +3,13 @@
  * Enter or A presses it, and Escape or B goes back. A mouse or a finger never notices.
  */
 const OK = "button:not(:disabled), a[href], input, select, summary, [tabindex]:not([tabindex='-1'])";
-export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void }
-type Way = "up" | "down" | "left" | "right";
+export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void; /** Does something itself with this direction, and then nothing else happens. */ way?(way: Way): boolean }
+export type Way = "up" | "down" | "left" | "right";
 
 const shown = (e: HTMLElement): boolean => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).pointerEvents !== "none"; };
 export function steer(s: Steering): void {
   const move = (way: Way): boolean => {
+    if (s.way?.(way)) { document.body.classList.add("steered"); return true; }
     const root = s.root(); if (!root) return false;
     const now = document.activeElement as HTMLElement | null, all = [...root.querySelectorAll<HTMLElement>(OK)].filter(shown);
     if (!all.length) return false;

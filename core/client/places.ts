@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { Clay, ball, hoop, lathe, puffs, rod, star } from "./clay.ts";
 import { software, solid } from "./device.ts";
+import { GAMES } from "./games.ts";
 import { Logo } from "./logo.ts";
 import { ground, round, ROUND, type PartyPlanet, type Place, type Shot } from "./party-planet.ts";
 import { bevel, puck } from "./surface.ts";
@@ -46,7 +48,11 @@ export function rocket(paint: THREE.Material): THREE.Group {
   g.add(c.bake(), o); return g;
 }
 
-export const parts: { logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};
+/** Every game that you can play by itself has a machine. The war and the party are made of the others, and have a place of their own. */
+export const MACHINES = Object.keys(GAMES).filter((id) => id !== "war" && id !== "party");
+/** The roundabout with the machines. */
+interface Arcade { /** Brings a machine to the front, at once when `at`. */ turn(i: number, at?: boolean): void; /** Goes along with a finger. */ drag(angle: number): void; /** The machine that is most in front. */ nearest(): number; /** Nobody chooses any more: it goes round slowly. */ rest(): void; /** The machine below a finger, or -1. */ hit(ray: THREE.Ray): number }
+export const parts: { arcade?: Arcade; war?: { hop(): void }; logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};
 
 const BUILD: Record<Place, Build> = {
   // ------------------------------------------------------------ the name of the game, with a rocket behind it
@@ -112,8 +118,17 @@ const BUILD: Record<Place, Build> = {
     // A command post with a dish.
     c.add(lathe([[1.7, 0], [1.75, 0.6], [1.55, 1.5], [1.0, 2.15], [0.001, 2.4]], 36), "#cdd3ee", -2.9, 0.1, -3.1, { top: "#ffffff" }); c.add(hoop(1.72, 0.1), "#ff5f57", -2.9, 0.85, -3.1, { turn: [Math.PI / 2, 0, 0] });
     c.add(bevel(0.9, 1.3, 0.3, 0.1), INK, -2.3, 0.78, -1.62, { turn: [0, 0.35, 0], top: "#4a3a8c" }); for (let i = 0; i < 3; i++) c.add(ball(14), "#8ff0ff", -3.95 + i * 0.52, 1.35 + (i === 1 ? 0.1 : 0), -1.75 + (i - 1) * 0.14, { size: [0.17, 0.17, 0.08], glow: 1.5 });
-    // Crates and shells.
-    for (const [x, y, z, r, q] of [[3.2, 0.24, 0.35, 0.4, 0.85], [3.85, 0.24, -0.45, -0.2, 0.75], [3.5, 1.07, -0.05, 0.9, 0.6]]) { c.add(bevel(q, q, q, 0.06), "#a5672e", x, y + q / 2, z, { turn: [0, r, 0], top: "#e2a45c" }); }
+    // Crates of planks, held together by iron straps.
+    for (const [x, y, z, r, q] of [[3.2, 0.24, 0.35, 0.4, 0.85], [3.95, 0.24, -0.6, -0.2, 0.75], [3.5, 1.09, -0.05, 0.9, 0.6]]) {
+      c.frame.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r, 0)), new THREE.Vector3(q, q, q)); c.add(bevel(0.92, 0.92, 0.92, 0.03), "#5e3416", 0, 0.5, 0);
+      for (let i = 0; i < 4; i++) { const u = -0.36 + i * 0.24, tone = ["#c07a3a", "#b06c30", "#cc8846", "#b87436"][i]; for (const [X, Z, a] of [[0, 0.47, 0], [0, -0.47, 0], [0.47, 0, 1], [-0.47, 0, 1]]) c.add(bevel(0.92, 0.215, 0.06, 0.02), tone, X, 0.5 + u, Z, { turn: [0, a * Math.PI / 2, 0], top: "#e8b070" }); c.add(bevel(0.215, 0.06, 0.94, 0.02), tone, u, 0.97, 0, { top: "#f0bc7c" }); }
+      for (const u of [-0.3, 0.3]) c.add(bevel(0.1, 1.03, 1.05, 0.02), "#4b5a9a", u, 0.51, 0, { top: "#8ea0e0" }); for (const u of [-0.3, 0.3]) for (const v of [0.12, 0.88]) c.add(ball(8), "#dfe6ff", u, v, 0.53, { size: 0.035 });
+    }
+    c.frame.identity();
+    // A flag that the wind plays with.
+    c.add(rod(0.06, 3.7, 0.045, 12), "#d9def2", 4.25, 2.0, -1.5, { top: "#ffffff" }); c.add(ball(16), GOLD, 4.25, 3.92, -1.5, { size: 0.15, metal: true, top: "#ffe79a" }); c.add(puck(0.34, 0.2, 0.06), "#6b78b8", 4.25, 0.3, -1.5, { top: "#aab6ee" });
+    const cloth = new THREE.PlaneGeometry(1.7, 1.05, 14, 5).translate(0.85, 0, 0), rest = cloth.getAttribute("position").clone(), paint = Object.assign(document.createElement("canvas"), { width: 256, height: 160 }), p2 = paint.getContext("2d")!; p2.fillStyle = "#ff4f57"; p2.fillRect(0, 0, 256, 160); p2.fillStyle = "#ffd23f"; p2.fillRect(0, 128, 256, 32); p2.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 22 : 48; p2.lineTo(118 + Math.cos(a) * r, 66 + Math.sin(a) * r); } p2.fillStyle = "#fff3d8"; p2.fill();
+    const print = new THREE.CanvasTexture(paint); print.colorSpace = THREE.SRGBColorSpace; const flag = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ map: print, side: THREE.DoubleSide, roughness: 0.75 })); flag.position.set(4.28, 3.2, -1.5); flag.castShadow = true; s.root.add(flag);
     s.root.add(c.bake());
     const dish = new Clay(); dish.add(lathe([[0.001, 0], [0.5, 0.08], [0.85, 0.32], [0.95, 0.5], [0.9, 0.53], [0.79, 0.38], [0.46, 0.15], [0.001, 0.07]], 32), "#e9ecfb", 0, 0, 0, { top: "#ffffff" }); dish.add(rod(0.03, 0.7, 0.02, 8), "#ff5f57", 0, 0.4, 0); dish.add(ball(10), "#ff7b6b", 0, 0.78, 0, { size: 0.09, glow: 2.4 }); const d = dish.bake(); d.position.set(-2.9, 2.55, -3.1); s.root.add(d);
     const map = new THREE.Group(); map.position.set(0.2, 2.35, -1.4); s.root.add(map);
@@ -121,42 +136,71 @@ const BUILD: Record<Place, Build> = {
     T.whenReady(() => {
       ["energy", "candy", "ice", "ocean", "desert"].forEach((name, i) => { const o = T.make(name, [], true); if (!o) return; const a = (i / 5) * TAU, r = i ? 1.0 : 0; o.scale.setScalar(i ? 0.17 : 0.3); o.userData.a = a; o.userData.r = i ? r + (i % 2) * 0.25 : 0; map.add(o); worlds.push(o); });
       for (let i = 0; i < 3; i++) { const o = T.make("dart", ["#ff5f57", "#ffd23f", "#57b6ff"][i], true); if (!o) continue; o.scale.setScalar(0.9); s.root.add(o); ships.push(o); }
-      const more = new Clay(); more.toy("war", "tank", ["#ff5f57"], 2.7, 0.55, -2.2, { size: 3.1, turn: [0, -0.7, 0] }); more.toy("war", "flag", ["#ff5f57"], 4.2, 0.2, -1.2, { size: 2.0, turn: [0, -0.2, 0] }); more.toy("ship", "telescope", [], -3.2, 0.24, 0.6, { size: 1.05, turn: [0, 0.7, 0] }); s.root.add(more.bake());
+      const more = new Clay(); more.toy("war", "tank", ["#ff5f57"], 2.7, 0.55, -2.2, { size: 3.1, turn: [0, -0.7, 0] }); more.toy("ship", "telescope", [], -3.2, 0.24, 0.6, { size: 1.05, turn: [0, 0.7, 0] }); s.root.add(more.bake());
     });
     const holo = w.beam("#4fdcff", 1.6, 1.25, 0.5); holo.rotation.x = Math.PI; holo.position.set(0.2, 1.1, -1.4); s.root.add(holo);
     s.lamps.push({ x: 0.2, y: 1.6, z: -0.6, color: "#58dcff", size: 0, pool: 3.6, floor: 0.26, power: 0.8 }, { x: 0.2, y: 1.9, z: -1.4, color: "#58dcff", size: 2.4, pool: 0, power: 0.6 }, { x: -2.6, y: 2, z: -0.8, color: "#ffb070", size: 0, pool: 2.4, floor: 0.26, power: 0.7 }, { x: 3, y: 2, z: 0, color: "#ff8a70", size: 0, pool: 2.6, floor: 0.26, power: 0.5 });
-    s.tick = (_dt, t) => {
-      map.rotation.y = t * 0.35; worlds.forEach((o) => { o.position.set(Math.cos(o.userData.a) * o.userData.r, Math.sin(t * 1.2 + o.userData.a * 2) * 0.08, Math.sin(o.userData.a) * o.userData.r); o.rotation.y = t * 0.5; });
-      ships.forEach((o, i) => { const a = t * (0.55 + i * 0.13) + i * 2.1, r = 3.4 + i * 0.5; o.position.set(Math.cos(a) * r, 3.5 + i * 0.55 + Math.sin(t + i) * 0.2, -1.6 + Math.sin(a) * r * 0.55); o.rotation.set(0, -a - Math.PI, 0.3); });
+    // The planets hop when somebody comes to look, or touches them.
+    let hop = 9, turns = 0; parts.war = { hop: () => { hop = 0; } };
+    s.tick = (dt, t) => {
+      hop += dt; turns += dt * (0.35 + 5 * Math.exp(-hop * 2.2)); const at = cloth.getAttribute("position") as THREE.BufferAttribute; for (let i = 0; i < at.count; i++) { const x = rest.getX(i), y = rest.getY(i); at.setXYZ(i, x * 0.97, y - x * 0.06 + Math.sin(t * 5.2 - x * 2.6) * 0.05 * x, Math.sin(t * 6 - x * 3.4 + y * 0.6) * 0.17 * Math.min(1, x * 1.3)); } at.needsUpdate = true; cloth.computeVertexNormals();
+      map.rotation.y = turns; map.scale.setScalar(1 + Math.max(0, Math.sin(hop * 9)) * 0.35 * Math.exp(-hop * 2.4)); worlds.forEach((o) => { o.position.set(Math.cos(o.userData.a) * o.userData.r, Math.sin(t * 1.2 + o.userData.a * 2) * 0.08, Math.sin(o.userData.a) * o.userData.r); o.rotation.y = t * 0.5; });
+      ships.forEach((o, i) => { const a = t * (0.55 + i * 0.13) + i * 2.1, r = 3.4 + i * 0.5; o.position.set(Math.cos(a) * r, 4.6 + i * 0.5 + Math.sin(t + i) * 0.2, -1.6 + Math.sin(a) * r * 0.55); o.rotation.set(0, -a - Math.PI, 0.3); });
       d.rotation.set(0.7, Math.sin(t * 0.4) * 1.2, 0, "YXZ");
     };
   },
 
   // ------------------------------------------------------------ the hall with a machine for every game
   arcade: (w) => {
-    const s = w.site("arcade"), c = new Clay(), look = ["#ff4f7f", "#ff9a3d", "#3fb6ff", "#4fd68c", "#b06bff"], shown: THREE.MeshBasicMaterial[] = [];
+    const s = w.site("arcade"), c = new Clay(), ids = MACHINES, n = ids.length, look = ["#ff4f7f", "#ff9a3d", "#3fb6ff", "#4fd68c", "#b06bff", "#ffd23f", "#2fd0c0", "#ff7ac0", "#5c7cfa", "#ff6a4a"];
     floor(c, 4.4, 0.24, "#2c2a68", "#ff6bb0");
     for (let i = 0; i < 40; i++) { const a = i * 2.4, r = Math.sqrt(i / 40) * 3.9; c.add(star(0.12, 0.03), ["#ffd23f", "#57d6ff", "#ff7ac0"][i % 3], Math.cos(a) * r, 0.275, Math.sin(a) * r, { turn: [-Math.PI / 2, 0, i], top: ["#ffd23f", "#57d6ff", "#ff7ac0"][i % 3] }); }
-    for (let i = 0; i < 5; i++) {
-      const a = (i - 2) * 0.42, x = Math.sin(a) * 4.4, z = 1.0 - Math.cos(a) * 4.1, r = -a * 0.85, col = look[i]; c.frame.compose(new THREE.Vector3(x, 0.22, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, r, 0)), new THREE.Vector3(1, 1, 1));
-      c.add(bevel(1.3, 1.05, 1.0, 0.08), INK, 0, 0.52, 0, { top: PLUM }); c.add(bevel(1.3, 1.5, 0.62, 0.08), INK, 0, 1.7, -0.19, { top: PLUM });
-      for (const q of [-0.68, 0.68]) { c.add(bevel(0.1, 2.75, 1.06, 0.05), col, q, 1.38, -0.02, { top: "#ffffff" }); c.add(bevel(0.12, 0.6, 0.35, 0.05), col, q, 2.38, 0.4, { turn: [-0.35, 0, 0] }); }
-      c.add(bevel(1.3, 0.12, 0.62, 0.05), "#e9e4ff", 0, 1.1, 0.42, { turn: [0.22, 0, 0], top: "#ffffff" }); c.add(rod(0.03, 0.26, 0.03, 8), "#1b1440", -0.32, 1.28, 0.42); c.add(ball(12), "#ff4f5f", -0.32, 1.44, 0.42, { size: 0.09, top: "#ff9a8a" });
-      for (let k = 0; k < 3; k++) c.add(rod(0.07, 0.07, 0.07, 14), ["#ffd23f", "#4fd68c", "#57b6ff"][k], 0.06 + k * 0.2, 1.19, 0.46 - (k % 2) * 0.1, { glow: 1.25 });
-      c.add(bevel(1.24, 0.42, 0.34, 0.06), col, 0, 2.6, 0.2, { turn: [0.12, 0, 0], top: "#fff3d8" }); c.add(star(0.13, 0.05), "#ffffff", 0, 2.62, 0.42, { glow: 1.6 }); for (const q of [-0.35, 0.35]) c.add(star(0.09, 0.05), "#ffffff", q, 2.62, 0.42, { glow: 1.3 });
-      bulbs(c, (k) => [-0.56 + k * 1.4, 0.16, 0.53], 6, 0.04, col, 2.2);
-      const m = new THREE.MeshBasicMaterial({ color: "#8a86c8" }), screen = new THREE.Mesh(new THREE.PlaneGeometry(1.12, 0.92), m); screen.position.set(x + Math.sin(r) * 0.16, 1.98, z + Math.cos(r) * 0.16); screen.rotation.set(0, r, 0); s.root.add(screen); shown.push(m);
-    }
-    c.frame.identity();
     s.root.add(c.bake());
-    // Above it all a big stick to steer with.
-    const sign = new Clay(); sign.add(bevel(3.6, 1.15, 0.4, 0.2), "#ff3f86", 0, 0, 0, { top: "#ff9a5a" }); sign.add(bevel(3.2, 0.8, 0.44, 0.15), INK, 0, 0, 0.03, { top: INK }); bulbs(sign, (k) => { const p = k * 8.8; return p < 3.4 ? [-1.7 + p, 0.5, 0.22] : p < 4.4 ? [1.7, 0.5 - (p - 3.4), 0.22] : p < 7.8 ? [1.7 - (p - 4.4), -0.5, 0.22] : [-1.7, -0.5 + (p - 7.8), 0.22]; }, 34, 0.055);
-    sign.add(bevel(0.5, 0.17, 0.1, 0.03), "#6fe8ff", -0.95, 0, 0.27, { glow: 1.9 }); sign.add(bevel(0.17, 0.5, 0.1, 0.03), "#6fe8ff", -0.95, 0, 0.27, { glow: 1.9 }); sign.add(star(0.26, 0.08), "#ffd23f", 0, 0, 0.28, { glow: 1.9 }); sign.add(ball(14), "#ff6bb0", 0.78, -0.1, 0.27, { size: [0.14, 0.14, 0.05], glow: 1.9 }); sign.add(ball(14), "#7cf0a0", 1.12, 0.12, 0.27, { size: [0.14, 0.14, 0.05], glow: 1.9 });
-    const board = sign.bake(); board.position.set(0, 4.15, -3.15); s.root.add(board); const poles = new Clay(); for (const x of [-1.5, 1.5]) poles.add(rod(0.07, 4, 0.07, 10), "#5a4a94", x, 1.9, -3.35); s.root.add(poles.bake());
-    const covers = Object.values(import.meta.glob<string>("../../games/*/cover.jpg", { eager: true, import: "default", query: "?url" })), loader = new THREE.TextureLoader();
-    if (!software) shown.forEach((m, i) => loader.load(covers[(i * 3 + 1) % covers.length], (t) => { t.colorSpace = THREE.SRGBColorSpace; const wide = t.image.width / t.image.height, want = 1.12 / 0.92; t.repeat.set(want / wide, 1); t.offset.set((1 - want / wide) / 2, 0); m.map = t; m.color.setScalar(1.15); m.needsUpdate = true; }));
-    s.lamps.push({ x: 0, y: 1, z: -0.6, color: "#c59bff", size: 0, pool: 4.6, floor: 0.24, power: 0.85 }, { x: -2.6, y: 1, z: -0.6, color: "#ff6bb0", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 2.6, y: 1, z: -0.6, color: "#58c8ff", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 0, y: 4.15, z: -2.8, color: "#ff6bb0", size: 3, pool: 0, power: 0.4 });
-    s.tick = (_dt, t) => { board.position.y = 4.15 + Math.sin(t * 1.2) * 0.04; shown.forEach((m, i) => { const k = 1.05 + 0.12 * Math.sin(t * 2.3 + i * 1.7); if (m.map) m.color.setScalar(k); }); };
+    // A roundabout of machines: every game has its own, and the one that you choose comes to the front.
+    const wheel = new THREE.Group(), m = new Clay(), size = 0.88, step = TAU / n, inside = (1.5 * size) / 2 / Math.tan(step / 2), front = inside + 1.05 * size; wheel.position.set(0, 0, 0.75 - front); s.root.add(wheel);
+    m.add(puck(front + 0.28, 0.16, 0.05), "#ffb63d", 0, 0.28, 0, { top: "#ffd98a" }); bulbs(m, (k) => [Math.cos(k * TAU) * (front + 0.27), 0.29, Math.sin(k * TAU) * (front + 0.27)], 40, 0.055);
+    const cell = [448, 368, 128] as const, few = software ? 0.5 : 1, cols = 5, W = cell[0] * cols, H = (cell[1] + cell[2]) * Math.ceil(n / cols), sheet = Object.assign(document.createElement("canvas"), { width: W * few, height: H * few }), g = sheet.getContext("2d")!; g.scale(few, few); g.fillStyle = "#2a1d6c"; g.fillRect(0, 0, W, H);
+    const flat: THREE.BufferGeometry[] = [], turn = new THREE.Matrix4();
+    ids.forEach((_, i) => {
+      const a = i * step, r = inside + 0.5 * size, col = look[i % look.length], at = new THREE.Vector3(Math.sin(a) * r, 0.34, Math.cos(a) * r); m.frame.compose(at, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, a, 0)), new THREE.Vector3(size, size, size));
+      m.add(bevel(1.3, 1.05, 1.0, 0.08), INK, 0, 0.52, 0, { top: PLUM }); m.add(bevel(1.3, 1.5, 0.62, 0.08), INK, 0, 1.7, -0.19, { top: PLUM });
+      for (const q of [-0.68, 0.68]) { m.add(bevel(0.1, 2.75, 1.06, 0.05), col, q, 1.38, -0.02, { top: "#ffffff" }); m.add(bevel(0.12, 0.6, 0.35, 0.05), col, q, 2.38, 0.4, { turn: [-0.35, 0, 0] }); }
+      m.add(bevel(1.3, 0.12, 0.62, 0.05), "#e9e4ff", 0, 1.1, 0.42, { turn: [0.22, 0, 0], top: "#ffffff" }); m.add(rod(0.03, 0.26, 0.03, 8), "#1b1440", -0.32, 1.28, 0.42); m.add(ball(12), "#ff4f5f", -0.32, 1.44, 0.42, { size: 0.09, top: "#ff9a8a" });
+      for (let k = 0; k < 3; k++) m.add(rod(0.07, 0.07, 0.07, 14), ["#ffd23f", "#4fd68c", "#57b6ff"][k], 0.06 + k * 0.2, 1.19, 0.46 - (k % 2) * 0.1, { glow: 1.25 });
+      m.add(bevel(1.24, 0.46, 0.34, 0.06), col, 0, 2.6, 0.2, { turn: [0.12, 0, 0], top: "#fff3d8" }); bulbs(m, (k) => [-0.56 + k * 1.4, 0.16, 0.53], 6, 0.04, col, 2.2);
+      // Its screen and its name are cut out of one large picture, so that all of them together are drawn once.
+      const x = (i % cols) * cell[0], y = Math.floor(i / cols) * (cell[1] + cell[2]);
+      for (const [wide, high, up, out, lean, top, tall] of [[1.12, 0.92, 1.98, 0.14, 0, 0, cell[1]], [1.14, 0.325, 2.61, 0.392, -0.12, cell[1], cell[2]]] as const) {
+        const q = new THREE.PlaneGeometry(wide, high), uv = q.getAttribute("uv"); for (let k = 0; k < 4; k++) uv.setXY(k, (x + 3 + uv.getX(k) * (cell[0] - 6)) / W, 1 - (y + top + 2 + (1 - uv.getY(k)) * (tall - 4)) / H);
+        q.rotateX(lean).translate(0, up, out).applyMatrix4(turn.copy(m.frame)); flat.push(q);
+      }
+    });
+    m.frame.identity();
+    // In the middle a pole with a roof in stripes, and on top the biggest stick of all.
+    m.add(rod(0.5, 3.4, 0.5, 20), "#5a3aa8", 0, 1.9, 0, { top: "#a98bff" }); const roof = inside + 0.75;
+    for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * TAU, long = Math.hypot(roof, 0.75), b = new THREE.BufferGeometry().copy(rod(0.02, long, ((roof * TAU) / (n * 2)) * 0.51, 4)); m.frame.makeRotationY(a); m.add(b, i % 2 ? "#fff3d8" : "#ff3f86", 0, 3.52, roof * 0.5, { turn: [Math.PI / 2 + Math.atan2(0.75, roof), 0, 0], size: [1, 1, 0.12], top: i % 2 ? "#ffffff" : "#ff8ab8" }); }
+    m.frame.identity(); bulbs(m, (k) => [Math.sin(k * TAU) * roof, 3.12, Math.cos(k * TAU) * roof], n * 2, 0.075);
+    m.add(lathe([[0.62, 0], [0.55, 0.16], [0.2, 0.26]], 28), INK, 0, 3.78, 0, { top: PLUM });
+    wheel.add(m.bake()); const stick = new THREE.Group(), k = new Clay(); k.add(rod(0.1, 0.95, 0.1, 14), "#d9dcf0", 0, 0.45, 0, { metal: true, top: "#ffffff" }); k.add(ball(28), "#ff3f55", 0, 1.1, 0, { size: 0.42, top: "#ff8a7a" }); stick.add(k.bake()); stick.position.set(0, 3.95, wheel.position.z); s.root.add(stick);
+    const map = new THREE.CanvasTexture(sheet), shown = new THREE.MeshBasicMaterial({ map }); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; wheel.add(new THREE.Mesh(mergeGeometries(flat), shown));
+    const fit = (i: number, img: HTMLImageElement | null) => {
+      const x = (i % cols) * cell[0], y = Math.floor(i / cols) * (cell[1] + cell[2]);
+      if (img) { const q = Math.max(cell[0] / img.width, cell[1] / img.height), a = cell[0] / q, b = cell[1] / q; g.drawImage(img, (img.width - a) / 2, (img.height - b) / 2, a, b, x, y, cell[0], cell[1]); }
+      g.fillStyle = look[i % look.length]; g.fillRect(x, y + cell[1], cell[0], cell[2]); g.textAlign = "center"; g.textBaseline = "middle"; g.lineJoin = "round"; g.fillStyle = "#fff"; g.strokeStyle = "#1b1240"; const name = GAMES[ids[i]].name.toUpperCase(); let px = 84; do { px -= 3; g.font = `400 ${px}px Party, sans-serif`; } while (g.measureText(name).width > cell[0] - 40); g.lineWidth = px * 0.24; g.strokeText(name, x + cell[0] / 2, y + cell[1] + cell[2] / 2 + 5); g.fillText(name, x + cell[0] / 2, y + cell[1] + cell[2] / 2 + 5); map.needsUpdate = true;
+    };
+    void document.fonts.load("40px Party").catch(() => {}).then(() => ids.forEach((id, i) => { fit(i, null); const img = new Image(); img.onload = () => fit(i, img); img.src = GAMES[id].image; }));
+    s.lamps.push({ x: 0, y: 1, z: 1.6, color: "#c59bff", size: 0, pool: 4.6, floor: 0.24, power: 0.85 }, { x: -2.6, y: 1, z: 0.9, color: "#ff6bb0", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 2.6, y: 1, z: 0.9, color: "#58c8ff", size: 0, pool: 2.6, floor: 0.24, power: 0.7 }, { x: 0, y: 5.05, z: wheel.position.z, color: "#ff5f7a", size: 2.2, pool: 0, power: 0.4 });
+    let want = 0, now = 0, idle = true, tilt = 0;
+    parts.arcade = {
+      turn: (i: number, at = false) => { idle = false; const best = -i * step, off = Math.round((now - best) / TAU) * TAU; want = best + off; if (at) now = want; },
+      drag: (d: number) => { idle = false; want += d; now += d; }, nearest: () => ((Math.round(-want / step) % n) + n) % n, rest: () => { idle = true; },
+      hit: (ray) => { const p = new THREE.Vector3(); let best = -1, near = 0.75, far = 1e9; ids.forEach((_, i) => { const a = i * step; wheel.localToWorld(p.set(Math.sin(a) * (inside + 0.7), 1.7, Math.cos(a) * (inside + 0.7))); const d = ray.distanceToPoint(p), away = p.distanceTo(ray.origin); if (d < near && away < far - 1.2) { near = Math.max(d, 0.3) + 0.25; far = away; best = i; } }); return best; },
+    };
+    s.tick = (dt, t) => {
+      if (idle) { want -= dt * 0.16; now = want; } const old = now; now += (want - now) * (1 - Math.exp(-dt * 7)); wheel.rotation.y = now;
+      // The stick on top leans the way it goes round.
+      const v = idle ? Math.sin(t * 1.3) * 0.12 : Math.max(-0.5, Math.min(0.5, ((now - old) / Math.max(dt, 0.001)) * 0.35)); tilt += (v - tilt) * (1 - Math.exp(-dt * 12)); stick.rotation.z = -tilt; shown.color.setScalar(1.06 + 0.05 * Math.sin(t * 2.3));
+    };
   },
 
   // ------------------------------------------------------------ the dressing room
@@ -236,11 +280,13 @@ export const RISER = { from: 2.75, to: 4.2, high: 0.5 };
 /** Puts everything on its place. */
 export function furnish(w: PartyPlanet, places: readonly Place[]): void { for (const p of places) BUILD[p](w); }
 /** Where the camera stands at every place, on a wide screen and on a phone that is held upright. */
+/** Close to one machine. What is written about it stands to the left, and on an upright phone below. */
+export const MACHINE = { wide: { from: [-1.3, 2.1, 7.3], to: [-1.45, 1.6, 0], fov: 32 }, tall: { from: [0.3, 2.3, 9.3], to: [0, 0.9, 0], fov: 38 } } satisfies { wide: Shot; tall: Shot };
 export const SHOTS: Record<Place, { wide: Shot; tall: Shot }> = {
   sign: { wide: { from: [0, 1.9, 25.5], to: [0, 2.35, 0], fov: 31 }, tall: { from: [0, 3.5, 47], to: [0, 3.2, 0], fov: 41 } },
   party: { wide: { from: [-2.2, 2.7, 12.2], to: [-1.9, 1.35, -1], fov: 34 }, tall: { from: [0, 3.4, 17], to: [0, 0.6, -1], fov: 40 } },
   war: { wide: { from: [-2.4, 2.8, 12], to: [-1.9, 1.2, -1], fov: 34 }, tall: { from: [0, 3.4, 16.5], to: [0, 0.5, -1], fov: 40 } },
-  arcade: { wide: { from: [-2.2, 2.7, 11.6], to: [-1.8, 1.35, -1], fov: 34 }, tall: { from: [0, 3.2, 17], to: [0, 0.6, -1], fov: 40 } },
+  arcade: { wide: { from: [-2.4, 2.6, 12.4], to: [-2.1, 1.8, -1], fov: 34 }, tall: { from: [0, 3.2, 18.5], to: [0, 0.7, -1], fov: 40 } },
   mirror: { wide: { from: [2.0, 1.85, 7.0], to: [-0.12, 1.42, 0], fov: 32 }, tall: { from: [2.4, 2.1, 9.8], to: [-0.1, -0.05, 0], fov: 38 } },
   lobby: { wide: { from: [0, 5.0, 12.4], to: [0.25, 1.05, -0.9], fov: 34 }, tall: { from: [0, 6.6, 16.0], to: [0, 0.2, -0.4], fov: 38 } },
 };

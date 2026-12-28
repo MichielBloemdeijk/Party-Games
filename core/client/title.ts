@@ -11,9 +11,10 @@ import { invite, invited, uninvite } from "./invite.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
 import type { Place } from "./party-planet.ts";
 import { becomePlayer, playerCode, save, saved } from "./player.ts";
+import { MACHINES } from "./places.ts";
 import { steer } from "./steer.ts";
 import { TitleScene } from "./title-scene.ts";
-import { Wardrobe, icon, LEFT } from "./wardrobe.ts";
+import { Wardrobe, icon, LEFT, RIGHT } from "./wardrobe.ts";
 
 const blank = Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def]));
 const skins = Object.fromEntries(Object.entries(SKINS).map(([id, s]) => [id, { ...blank, ...s } as SkinDef]));
@@ -78,18 +79,40 @@ function words(): void {
   const g = now?.games[chosen.id];
   setText(busy, chosen.id === "arcade" || chosen.id === "mirror" ? "" : !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${live(g) ? "playing now" : "in the lobby"}` : "");
 }
-const onward = el("button", { className: "candy gold onward", hidden: true }), share = el("div");
+const onward = el("button", { className: "candy gold onward", hidden: true }), share = el("div", { className: "friends" });
 const gear = icon('<path fill-rule="evenodd" d="M10 0h4l.700 3.200 2.300 1 2.800-1.800 2.800 2.800-1.800 2.800 1 2.300L24 11v4l-3.200.700-1 2.300 1.800 2.800-2.800 2.800-2.800-1.800-2.300 1L13 24h-3l-.700-3.200-2.300-1-2.800 1.800-2.800-2.800 1.800-2.800-1-2.300L0 13V10l3.200-.700 1-2.300L2.400 4.200l2.800-2.800L8 3.200l1.300-.500zM12 7.500a4.500 4.500 0 1 0 0 9a4.500 4.500 0 1 0 0-9z"/>');
 const cog = el("button", { className: "candy round", ariaLabel: "Settings", onclick: () => { menuSounds.press(); more(true); } }, gear);
 
 const statuses: Record<string, HTMLElement> = {};
-/** The war and the party are made of the other games, so they have places of their own. */
-const single = Object.keys(GAMES).filter((id) => id !== "war" && id !== "party");
+const single = MACHINES;
 const cards = single.map((id) => {
   const a = el("a", { className: "game", href: GAMES[id].href, onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); enter(id); } }, el("img", { src: GAMES[id].image, alt: "" }), (statuses[id] = el("i")), el("b", {}, GAMES[id].name), el("span", {}, GAMES[id].about));
   a.onpointerenter = (e) => { if (e.pointerType === "mouse") menuSounds.hover(single.indexOf(id)); };
   return a;
 });
+/** One machine after the other: the name and what it is, large, next to the machine. */
+let at = Math.max(0, single.indexOf(saved("machine"))), wall = !scene;
+const title1 = el("h1"), about1 = el("p"), busy1 = el("p", { className: "busy" }), play = el("a", { className: "candy gold play", onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); enterIf(single[at]); } }, "Play");
+const side = (d: number) => el("button", { className: "candy round", ariaLabel: d < 0 ? "Previous game" : "Next game", onclick: () => machine(at + d) }, icon(d < 0 ? LEFT : RIGHT));
+const dots = el("div", { className: "dots" }, ...single.map(() => el("i")));
+const GRID = '<path d="M3 1h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zM15 1h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2V3a2 2 0 0 1 2-2zM3 13h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2zM15 13h6a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2h-6a2 2 0 0 1-2-2v-6a2 2 0 0 1 2-2z"/>';
+const all = el("button", { className: "candy round all", ariaLabel: "All games", title: "All games", hidden: !scene, onclick: () => { menuSounds.press(); overviewOf(!wall); } }, icon(GRID));
+const shelf = el("div", { className: "cards" }, ...cards), stand = el("div", { className: "machine" }, el("div", { className: "about" }, title1, about1, busy1), el("div", { className: "ways" }, side(-1), play, side(1)), dots);
+function machine(i: number, quiet = false): void {
+  const next = ((i % single.length) + single.length) % single.length, other = next !== at || !title1.textContent; at = next; save("machine", single[at]); scene?.pick(at, quiet); if (!quiet && other) menuSounds.hover(at % 8);
+  if (!other) return; const g = GAMES[single[at]]; setText(title1, g.name); setText(about1, g.about); play.href = g.href; [...dots.children].forEach((d, k) => d.classList.toggle("on", k === at)); state();
+  if (!quiet) for (const e of [title1, about1]) { e.getAnimations().forEach((a) => a.cancel()); e.animate([{ opacity: 0, transform: "translateX(-34px) skewX(8deg)" }, { opacity: 1, transform: "none" }], { duration: 260, easing: "cubic-bezier(.2,1.5,.4,1)" }); }
+}
+const state = () => { const g = now?.games[single[at]]; setText(busy1, !now ? "" : !g ? "Not running on this computer" : g.people ? `${count(g.people)} ${live(g) ? "playing now" : "in the lobby"}` : ""); };
+/** All of them at once, in rows that are always full. */
+function overviewOf(on: boolean): void { wall = on; shelf.hidden = !on; stand.hidden = on; pages.free.classList.toggle("wall", on); all.classList.toggle("on", on); if (on) { pave(); cards[at].focus({ preventScroll: true }); } else play.focus({ preventScroll: true }); }
+function pave(): void {
+  const w = shelf.clientWidth - 20, h = shelf.clientHeight - 24, n = single.length, gap = Math.min(24, innerWidth * 0.02); if (w < 50) return; let best = [2, 0];
+  for (let c = 2; c <= 6; c++) { const rows = Math.ceil(n / c), cw = (w - gap * (c - 1)) / c, ch = Math.min(cw / 1.25, (h - gap * (rows - 1)) / rows), fit = cw / ch > 3.2 || cw < 104 ? 0 : cw * ch * (n % c ? 0.6 : 1); if (fit > best[1]) best = [c, fit, ch]; }
+  const c = best[0], rest = n % c; shelf.style.cssText = `--gap: ${gap}px; grid-template-columns: repeat(${c * Math.max(1, rest)}, 1fr); grid-auto-rows: ${best[2] ? Math.floor(best[2]) : 120}px`; cards.forEach((a, i) => { a.style.gridColumn = `span ${rest && i >= n - rest ? c : Math.max(1, rest)}`; });
+}
+addEventListener("resize", () => { if (!shelf.hidden) pave(); });
+if (scene) scene.onMachine = (i, go) => { if (go) enterIf(single[i]); else machine(i); };
 const arrow = (label: string) => el("button", { className: "candy round back", ariaLabel: label, onclick: () => { menuSounds.back(); show("home"); } }, icon(LEFT));
 
 // Only what you need once in a long time: behind the small wheel.
@@ -107,9 +130,9 @@ function more(on: boolean): void { full = on; box.hidden = !on; if (on) screen.f
 
 const pages: Record<Page, HTMLElement> = {
   title: el("section", { className: "start" }, el("button", { className: "press", onclick: () => begin() }, matchMedia("(pointer: coarse)").matches ? "Tap to start" : "Press to start")),
-  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy, onward), el("nav", { className: "dock" }, ...tiles), el("div", { className: "corner" }, share, cog)),
+  home: el("section", { className: "home" }, el("div", { className: "words" }, name, say, busy, onward), el("nav", { className: "dock" }, ...tiles), share, el("div", { className: "corner" }, cog)),
   you: el("section", { className: "you" }, wardrobe.root),
-  free: el("section", { className: "free" }, el("header", {}, arrow("Back"), el("h1", {}, "Pick a game")), el("div", { className: "cards" }, ...cards)),
+  free: el("section", { className: "free" }, el("header", {}, arrow("Back"), el("h1", {}, "Pick a game"), all), stand, shelf),
 };
 $("title").append(...Object.values(pages), box);
 function show(next: Page): void {
@@ -119,7 +142,8 @@ function show(next: Page): void {
   document.body.dataset.page = next;
   if (next === "home") { if (!name.textContent || newHere) words(); else words(); scene?.to(chosen.id); tiles[CHOICES.indexOf(chosen)].focus({ preventScroll: true }); }
   if (next === "you") { chosen = CHOICES[3]; scene?.to("mirror"); }
-  if (next === "free") { chosen = CHOICES[2]; scene?.to("arcade"); if (document.body.classList.contains("steered")) cards[0]?.focus(); }
+  scene?.browse(next === "free");
+  if (next === "free") { chosen = CHOICES[2]; scene?.to("arcade"); machine(at, true); overviewOf(wall); }
 }
 /** The first press: sound, confetti, and off to the planet. */
 let begun = false;
@@ -138,7 +162,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape") leave();
 });
 function leave(): void { if (uninvite()) menuSounds.back(); else if (full) { menuSounds.back(); more(false); } else if (page === "free" || (page === "you" && !newHere)) { menuSounds.back(); show("home"); } }
-steer({ root: () => invited() ?? (full ? box : page && page !== "title" ? pages[page] : page === "title" ? pages.title : null), first: () => (page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? cards[0] : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null), back: leave });
+steer({ root: () => invited() ?? (full ? box : page && page !== "title" ? pages[page] : page === "title" ? pages.title : null), first: () => (page === "home" ? tiles[CHOICES.indexOf(chosen)] : page === "free" ? (wall ? cards[at] : play) : page === "you" ? pages.you.querySelector<HTMLElement>(".look.on") ?? pages.you.querySelector<HTMLElement>(".look") : null), back: leave, way: (w) => { if (page !== "free" || wall || full || invited() || (w !== "left" && w !== "right")) return false; machine(at + (w === "left" ? -1 : 1)); play.focus({ preventScroll: true }); return true; } });
 dress();
 if (back) { begun = true; tune.play(); }
 show(back ? "home" : "title");
@@ -146,7 +170,7 @@ show(back ? "home" : "title");
 // ---------------------------------------------------------------- who is playing what
 let address = "";
 function news(next: Overview | null): void {
-  now = next; words();
+  now = next; words(); state();
   const games = now?.games ?? {};
   CHOICES.forEach((c, i) => { const n = c.id === "arcade" ? single.reduce((a, id) => a + (games[id]?.people ?? 0), 0) : games[c.id]?.people ?? 0, t = tiles[i].querySelector("i")!; setText(t, n ? String(n) : ""); });
   // Where you were, as long as it goes on. Otherwise the busiest game that others play.
