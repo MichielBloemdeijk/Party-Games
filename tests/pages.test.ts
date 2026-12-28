@@ -291,14 +291,10 @@ there.each([[390, 780], [780, 390]])("a finger opens every window of the war on 
     await picker.getByRole("button", { name: "Next" }).tap();
     await picker.getByRole("button", { name: "Done" }).tap();
     await page.getByRole("button", { name: "Start match" }).tap();
-    // Somebody new reads the short help first, however late it comes.
-    await expect.poll(async () => { if (await help.isVisible()) await help.tap(); return leader.isVisible(); }, { timeout: 40_000 }).toBe(true);
-    // The first tap only looks at a leader, the second button decides.
-    await leader.tap();
-    await page.getByRole("button", { name: /^Lead with/ }).tap();
-    // A tap ends the flight to your home. It comes a moment after the choice, so the screen has to stay free for a while.
+    // Somebody new reads the short help first, however late it comes. Then a tap ends the flight to your home, and the screen has to stay free for a while.
     let free = 0;
     await expect.poll(async () => {
+      if (await help.isVisible()) await help.tap();
       const flying = await page.locator("#opening").isVisible();
       if (flying) await page.touchscreen.tap(width / 2, height / 3);
       free = !flying && await page.locator("#dock .dock-key").count() === 5 ? free + 1 : 0;
@@ -306,6 +302,11 @@ there.each([[390, 780], [780, 390]])("a finger opens every window of the war on 
     }, { timeout: 45_000, interval: 500 }).toBeGreaterThan(6);
     // Whatever that tap opened. The buttons hide behind a window, and are back when it closes.
     if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+    // Nobody has to choose a leader before they saw the map. The first tap only looks at one, the second button decides.
+    await page.getByRole("button", { name: "Choose your leader" }).tap();
+    await leader.tap();
+    await page.getByRole("button", { name: /^Lead with/ }).tap();
+    await page.locator("#panel").waitFor({ state: "hidden" });
     for (const name of ["fleets", "ideas", "wonders", "trade", "empire"]) {
       await page.locator(`.dock-key.${name}`).waitFor();
       const box = await page.locator(`.dock-key.${name}`).boundingBox();
