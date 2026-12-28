@@ -1,6 +1,6 @@
 import { MINDS, type MindId } from "./minds.ts";
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
-import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, fair, halfOrMore, noneOrHalf, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 export const SPEC = {
   world: {
@@ -114,16 +114,16 @@ export const SPEC = {
   },
   modes: {
     ...(({ respawn: _r, friendlyFire: _f, ...rest }) => rest)(MODE_FIELDS),
-    koTarget: num(45, 5, 100, "Percent of all systems needed when winning by kos"),
-    timeLimit: num(0, 0, 7200, "0 = no limit. The largest empire wins"),
-    winsNeeded: num(1, 1, 20, "Round wins to take the match"),
-    countdown: num(0, 0, 10),
-    resultsTime: num(6, 0.5, 30),
+    koTarget: fair(halfOrMore, num(45, 5, 100, "Percent of all systems needed when winning by kos")),
+    timeLimit: fair((v) => v === 0 || v >= 300, num(0, 0, 7200, "0 = no limit. The largest empire wins")),
+    winsNeeded: fair(halfOrMore, num(1, 1, 20, "Round wins to take the match")),
+    countdown: fair(anyway, num(0, 0, 10)),
+    resultsTime: fair(anyway, num(6, 0.5, 30)),
     together: bool(true, "Everybody plans at the same time, and then all plans happen at once. Off = one by one"),
-    turnTime: num(75, 0, 600, "Seconds to plan. 0 = no limit"),
+    turnTime: fair(noneOrHalf, num(75, 0, 600, "Seconds to plan. 0 = no limit")),
     flareEvery: num(0, 0, 30, "Rounds between flares. 0 = never"),
-    finalRound: num(60, 0, 200, "After this round only the largest empire survives. 0 = never"),
-    undo: bool(true, "Moves can be taken back while you are planning"),
+    finalRound: fair(noneOrHalf, num(60, 0, 200, "After this round only the largest empire survives. 0 = never")),
+    undo: fair(anyway, bool(true, "Moves can be taken back while you are planning")),
     about: text("", "Shown in the menu", true),
     chapters: num(0, 0, 40, "0 = a normal match. Otherwise a campaign with so many chapters. The players can change it on the way"),
     acts: num(4, 1, 8, "Acts of the finale of a campaign"),

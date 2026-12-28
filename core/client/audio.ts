@@ -119,6 +119,7 @@ function modern(sound: Sound, n: number, p: number, w?: GunLook): void {
     case "smash": snap(0.3 * n, 2000); air(2600 * v, 350, 0.28, 0.5 * n, "bandpass", 0, 0, 0.8); tone("triangle", 190 * v, 60, 0.18, 0.4 * n); for (let i = 0; i < 5; i++) tone("square", (240 + Math.random() * 420) * v, 150, 0.05, 0.07 * n, 0.03 + i * 0.035 + Math.random() * 0.03); break;
     case "fall": tone("triangle", 880, 110, 0.9, 0.25 * n); air(900, 3600, 0.8, 0.18 * n, "bandpass", 0, 0.25); break;
     case "ko": [587, 880, 1175].forEach((f, i) => { tone("triangle", f, f, 0.35, 0.22, i * 0.07); tone("triangle", f * 2, f * 2, 0.25, 0.09, i * 0.07); }); break;
+    case "earned": [1175, 1568, 2349].forEach((f, i) => { tone("triangle", f, f, 0.4, 0.12, i * 0.08, 0.005); tone("sine", f * 2, f * 2, 0.3, 0.04, i * 0.08, 0.005); }); break;
     case "win": [392, 494, 587, 784, 988].forEach((f, i) => { tone("triangle", f, f, 0.7, 0.15, i * 0.1, 0.01); tone("triangle", f * 2, f * 2, 0.5, 0.06, i * 0.1, 0.01); tone("sine", f / 2, f / 2, 0.7, 0.08, i * 0.1, 0.01); }); break;
   }
 }
@@ -126,7 +127,7 @@ function modern(sound: Sound, n: number, p: number, w?: GunLook): void {
 /** For tests: how many sounds were really started. */
 export const played = { count: 0 };
 
-export type Sound = "shot" | "hit" | "boom" | "dash" | "wall" | "break" | "smash" | "chip" | "fall" | "throw" | "boo" | "win" | "ko";
+export type Sound = "shot" | "hit" | "boom" | "dash" | "wall" | "break" | "smash" | "chip" | "fall" | "throw" | "boo" | "win" | "ko" | "earned";
 /** `near` is 0..1, `power` scales heavier hits and shots. */
 export function play(sound: Sound, near = 1, power = 1, weapon?: GunLook): void {
   if (!ctx || ctx.state !== "running" || near < 0.03) return;

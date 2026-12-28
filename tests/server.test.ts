@@ -1,9 +1,13 @@
 import { boot, type ColyseusTestServer } from "@colyseus/testing";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { rmSync } from "node:fs";
+import { History } from "../core/server/history.ts";
 import { playerId } from "../core/server/player.ts";
+import { hear, outbox } from "../core/server/room.ts";
+import type { Report } from "../core/shared/result.ts";
+import crumble from "../games/crumble/game.ts";
 
 process.env.SAVE_DIR = join(tmpdir(), `party-games-test-${process.pid}`);
 let server: ColyseusTestServer;
@@ -79,6 +83,81 @@ test("a phone that catches up after a bad moment stays, somebody who sends far t
   expect([gone, room.clients.length]).toEqual([["flood"], 1]);
 });
 
+/** Two people in a round of Crumble, with a front door behind it. `leap` makes somebody dash off the edge by themselves. */
+async function round() {
+  const room = await server.createRoom("crumble", {}) as any, history = new History(":memory:"), said: Report["k"][] = [], send = outbox.send;
+  onTestFinished(() => { outbox.send = send; });
+  outbox.send = (r) => { said.push(r.k); const n = history.add(r); if (n) queueMicrotask(() => hear(n)); };
+  const got: Record<string, unknown[]> = { ann: [], bob: [] };
+  for (const uid of ["ann", "bob"]) {
+    const c = await server.connectTo(room, { name: uid, uid });
+    for (const m of ["fx", "toast"]) c.onMessage(m, () => {});
+    c.onMessage("popup", (title) => got[uid].push(title));
+    c.onMessage("earned", (list) => got[uid].push(list.map((e: any) => `${e.name}: ${e.title}`)));
+  }
+  await wait(100);
+  room.sim.setBots(0); room.sim.setMode("laststanding"); room.sim.content.modes.laststanding.countdown = 0; room.sim.startMatch();
+  await wait(100);
+  const emit = (f: object) => room.sim.emit(f), id = playerId("ann");
+  return { room, got, said, leap: async () => { emit({ k: "dash", id, a: 0 }); emit({ k: "fall", id, by: "" }); await wait(100); }, end: async () => { room.state.players.get(id).alive = false; await wait(150); }, count: (what = "leap") => history.listing(id, { crumble: [{ id: what, title: "", about: "", goal: 1 }] }).crumble[0].times };
+}
+
+test("only you see at once what you earned, everybody sees it after the round", async () => {
+  const { got, leap, end, count } = await round(), title = "Look before you leap";
+  await leap(); await leap();
+  expect([got, count()]).toEqual([{ ann: [title], bob: [] }, 1]);
+  await end();
+  expect([got, count()]).toEqual([{ ann: [title, [`ann: ${title}`]], bob: [[`ann: ${title}`]] }, 2]);
+});
+
+test("what you saw stays yours when the host stops the round", async () => {
+  const { room, got, leap, count } = await round();
+  await leap(); await leap();
+  room.sim.toLobby(); await wait(100);
+  expect([got.bob, count()]).toEqual([[], 1]);
+});
+
+test("every fall counts, also when the round is stopped or everybody leaves", async () => {
+  const { room, leap, end, count } = await round();
+  await leap(); room.sim.startMatch(); await wait(100);
+  expect(count("gravity")).toBe(1);
+  await leap(); room.sim.toLobby(); await wait(100);
+  expect(count("gravity")).toBe(2);
+  room.sim.startMatch(); await leap(); await end();
+  expect(count("gravity")).toBe(3);
+  // Practice never ends, so falls are saved on the way, also when nobody is left.
+  room.sim.setMode("practice"); await leap();
+  for (const c of [...room.clients]) c.leave();
+  await wait(5500);
+  expect([room.clients.length, room.state.phase, count("gravity")]).toEqual([0, "playing", 4]);
+  // And when the game itself stops.
+  await leap(); expect(count("gravity")).toBe(4);
+  await room.disconnect(); await wait(100);
+  expect(count("gravity")).toBe(5);
+}, 20_000);
+
+test("a game with a secret shows, sends and stores nothing before the round is over", async () => {
+  crumble.quiet = true;
+  onTestFinished(() => { delete crumble.quiet; });
+  const { got, said, leap, end, count } = await round(), before = said.length;
+  await leap();
+  expect([got, count(), said.length]).toEqual([{ ann: [], bob: [] }, 0, before]);
+  await end();
+  expect([got.ann, got.bob, count()]).toEqual([[["ann: Look before you leap"]], [["ann: Look before you leap"]], 1]);
+});
+
+test("in a game with a secret, falls wait until the round is over or stopped, also when somebody leaves", async () => {
+  crumble.quiet = true;
+  onTestFinished(() => { delete crumble.quiet; });
+  const { room, said, leap, count } = await round();
+  // Here somebody who leaves does not end the round.
+  room.sim.setMode("practice"); await leap();
+  room.drop(playerId("ann")); await wait(5500);
+  expect([said.includes("progress"), count("gravity")]).toEqual([false, 0]);
+  room.sim.toLobby(); await wait(100);
+  expect(count("gravity")).toBe(1);
+}, 20_000);
+
 test("both games run side by side, each with its own lobby and host", async () => {
   const crumble = await server.createRoom("crumble", {}), splat = await server.createRoom("splat", {});
   const join = async (room: typeof crumble, uid: string) => {
@@ -148,3 +227,29 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   ann.send("order", { k: "end" }); back.send("order", { k: "end" }); await wait(1900);
   expect([s.round, s.ships[at]]).toEqual([2, 1]);
 }, 15_000);
+
+test("you hear it when you go up on the leaderboard, and a match that the host stops is remembered", async () => {
+  const room = await server.createRoom("crumble", {}) as any, history = new History(":memory:"), stopped: Report[] = [], send = outbox.send, told: Record<string, string[]> = { ann: [], bob: [] };
+  onTestFinished(() => { outbox.send = send; });
+  outbox.send = (r) => { if (r.k === "stopped") stopped.push(r); for (const n of history.report(r)) queueMicrotask(() => hear(n)); };
+  const people = await Promise.all(["ann", "bob"].map(async (uid) => { const c = await server.connectTo(room, { name: uid, uid }); for (const m of ["fx", "popup", "earned"]) c.onMessage(m, () => {}); c.onMessage("toast", (t: string) => told[uid].push(t)); return c; }));
+  await wait(100);
+  const { sim, state } = room, host = people[["ann", "bob"].findIndex((n) => state.players.get(playerId(n)).host)];
+  sim.setBots(0); sim.setMode("korace"); sim.content.modes.korace.countdown = 0;
+  // Another test made this gun far too strong, so nothing would count.
+  host.send("content", { op: "reset", group: "weapons", id: "blaster" }); await wait(60);
+  const win = async (who: string) => { sim.toLobby(); sim.startMatch(); await wait(60); state.players.get(playerId(who)).kos = 10; await wait(60); expect(state.phase).toBe("results"); };
+  for (let i = 0; i < 4; i++) await win("bob");
+  expect(told).toEqual({ ann: [], bob: [] });
+  // Stopping after somebody won is no problem, and neither is stopping right after the start.
+  sim.played = 99; host.send("match", { lobby: true }); await wait(60);
+  sim.startMatch(); host.send("match", { lobby: true }); await wait(60);
+  expect(stopped).toEqual([]);
+  await win("bob"); await wait(60);
+  expect(told).toEqual({ ann: ["You are 2nd on the leaderboard now"], bob: ["You are 1st on the leaderboard now"] });
+  sim.toLobby(); sim.startMatch(); await wait(60);
+  sim.played = 99; host.send("match", { bots: 1 }); await wait(60);
+  expect(stopped).toEqual([]);
+  host.send("match", { mode: "laststanding" }); await wait(60);
+  expect(stopped).toEqual([{ k: "stopped", game: "crumble", mode: "korace", player: playerId(host === people[0] ? "ann" : "bob") }]);
+});

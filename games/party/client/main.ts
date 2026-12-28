@@ -32,7 +32,7 @@ help?.set([
   ["Every round", ["Vote for one of three games. Every vote is a ticket for the wheel, so more votes make a better chance, but nothing is certain.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { game: "party", points: "points", help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
 
 /** A collection of games as a picture: small tiles are short games, wide ones are long. */
 function collection(l: { long: string }): SVGSVGElement {

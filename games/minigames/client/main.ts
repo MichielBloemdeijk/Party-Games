@@ -31,7 +31,7 @@ const hud = new Hud(() => { menu.open = true; });
 room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f); hud.event(f, state, me); } });
 
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, {
-  game: "minigames", points: "points",
+  game: "minigames", store, points: "points",
   map: ((l: { size: number }) => drawing(String(l.size), () => ({ viewBox: "-10 -10 20 20", svg: `<circle r="${6.6 * l.size}" fill="#8fa8c8" stroke="#5b6b8f"/><circle r="1" cx="-2" cy="-1" fill="#ff6b6b"/><circle r="1" cx="2" cy="2" fill="#ffd166"/><circle r="1" cx="1.6" cy="-2.6" fill="#80ed99"/>` }))) as (l: never) => SVGSVGElement,
 });
 const admin = new Admin({ store, ...session.console, content: () => content! });

@@ -13,14 +13,19 @@ export interface GameDef<C, F> {
   idle: object;
   /** How many bots the lobby starts with. */
   bots: number;
+  /** For games with a secret: nothing about achievements is shown, sent or stored before the round is over, because people look at each other's screens. */
+  quiet?: boolean;
   /** Level settings that can change without restarting the round. */
   cosmetic: RegExp;
   /** More rooms of this game that are always open next to the normal one, with rules of their own. `tables` in game.json has their names, and `?table=` in the address opens one. */
   tables?: Record<string, GameDef<any, any>>;
   /** What another game can change about a round here, on the settings of only that round. game.json says which mode has which, also the ones that the page itself takes care of. */
   laws?: Record<string, (content: C) => void>;
-  /** `emit` shows something to everybody, `tell` sends something to one player. */
-  create(opts: { content: C; rng?: () => number; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void;
+  /**
+   * `emit` shows something to everybody, `tell` sends something to one player.
+   * `note` is only for the achievements and stats: something that happened, which nobody may see or needs to see.
+   */
+  create(opts: { content: C; rng?: () => number; emit: (f: F) => void; tell: (id: string, type: string, data: unknown) => void; note?: (f: { k: string }) => void;
 
     /** Starts one round of another game. The answers come in with onRound(). */
     ask?: (order: RoundOrder) => void;
