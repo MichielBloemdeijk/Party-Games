@@ -27,7 +27,7 @@ body.helm .mark:not(.flyer) { opacity: .9; } body.helm .mark .res { display: non
 #pilot button:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a0e2a, inset 0 2px 0 #ffffff33; }
 #pilot .ico { width: 28px; height: 28px; }
 .going { position: fixed; z-index: 6; left: 50%; bottom: 14%; margin: 0; translate: -50% 0; padding: 10px 22px; border-radius: 30px; background: #0b0f26d9; font: 750 22px/1.1 var(--title); color: #fff; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
-.stay { position: fixed; z-index: 6; left: 14px; top: 156px; border-radius: 22px; padding: 8px 16px; min-height: 44px; background: #0b0f26e6; border: 1px solid #ffffff33; font-weight: 700; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
+.stay { position: fixed; z-index: 6; left: 50%; translate: -50% 0; top: calc(var(--bar) + 22px); white-space: nowrap; border-radius: 22px; padding: 8px 16px; min-height: 44px; background: #0b0f26e6; border: 1px solid #ffffff33; font-weight: 700; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
 .going[hidden], .stay[hidden] { display: none; }
 body.playing .stay, body.in-menu #pilot { display: none; }
 
@@ -95,13 +95,13 @@ body:not(.touch) .helm-boost { width: 74px; height: 74px; font-size: 12px; } bod
 #helm:has(.helm-say:not([hidden])) .helm-hint, #helm:has(.helm-shop:not([hidden])) .helm-hint { visibility: hidden; }
 @media (max-height: 520px) and (min-width: 560px) {
   #hud .rules-button { left: 132px; top: 62px; width: 52px; height: 52px; }
-  #pilot { top: 62px; left: 10px; } #pilot button { width: 52px; height: 52px; font-size: 0; gap: 0; } .stay { top: 122px; left: 10px; }
+  #pilot { top: 62px; left: 10px; } #pilot button { width: 52px; height: 52px; font-size: 0; gap: 0; }
   .helm-card { left: 10px; top: 60px; width: 258px; padding: 9px 10px; } .helm-card header b { font-size: 20px; } .helm-card p { margin-top: 6px; font-size: 13px; } .helm-card .acts { margin-top: 7px; gap: 5px; } .helm-card .acts button { min-height: 40px; }
   body.helm #pilot { right: 12px; top: 62px; } .helm-dust { right: 140px; top: 62px; } .helm-shop { right: auto; left: 10px; top: 60px; gap: 6px; padding: 8px 10px; } #helm:has(.helm-shop:not([hidden])) .helm-card { display: none; } .helm-shop .row svg { width: 32px; height: 32px; } .helm-race { top: 62px; } #helm:has(.helm-race:not([hidden])) .helm-say { top: 112px; }
 }
 @media (max-width: 560px) {
   #hud .rules-button { left: 10px; top: 222px; }
-  #pilot { left: 10px; top: 162px; } #pilot button { width: 54px; height: 54px; font-size: 0; gap: 0; } .stay { top: 224px; left: 10px; }
+  #pilot { left: 10px; top: 162px; } #pilot button { width: 54px; height: 54px; font-size: 0; gap: 0; }
   .helm-card { left: 10px; right: 10px; width: auto; top: 132px; padding: 8px 10px; } .helm-card header b { font-size: 21px; } .helm-card .facts { margin-top: 4px; } .helm-card p { margin-top: 5px; } .helm-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 12px; } .helm-card > * { grid-column: 1 / -1; } .helm-card .acts:has(+ .few) { grid-column: 1; align-content: start; } .helm-card .acts + .few { grid-column: 2; margin-top: 5px; gap: 8px; } .helm-card .acts { margin-top: 7px; } .helm-card[hidden] { display: none; }
   body.helm #pilot { right: auto; left: 14px; top: auto; bottom: 20px; flex-direction: column; } .helm-dust { top: auto; bottom: 168px; right: 18px; } .helm-shop { right: 10px; left: 10px; width: auto; top: 128px; bottom: auto; } #helm:has(.helm-shop:not([hidden])) .helm-card { display: none; } .helm-race { top: 80px; gap: 9px; padding: 6px 13px; font-size: 14px; } #helm:has(.helm-race:not([hidden])) .helm-say { top: 300px; }
   .helm-right { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 240px; } .helm-turn { order: 3; }

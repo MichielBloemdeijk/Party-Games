@@ -113,7 +113,7 @@ export class WarHud {
         }
         case "chapter": {
           const stars = seen.last?.gains?.[side], next = war.phase === "finale" ? "Last battle" : `Chapter ${war.chapter}`;
-          return [`Chapter ${turn.chapter} complete`, `${stars === undefined ? "" : `${signed(stars)} stars · `}${next} in ${time(n.clock)}`];
+          return [`Chapter ${turn.chapter} complete`, `${stars === undefined ? "" : `${signed(stars)} ${stars === 1 ? "star" : "stars"} · `}${next} in ${time(n.clock)}`];
         }
         case "twist": return war.chooser === side ? ["You pick a new rule", "because you are in last place"] : [`${verb(war.chooser, "picks", "pick")} a new rule`, "Whoever is last may choose"];
         case "wait": return ["The war waits", `${seen.are} ${seen.are === 1 ? "person is" : "people are"} here, and it takes ${seen.need}`];

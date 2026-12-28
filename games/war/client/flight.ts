@@ -33,7 +33,7 @@ export class Flight {
     });
     w.round.keep = true;
     w.round.gate = { come: (now, game) => { if (game) this.play(now); else this.come = now; }, go: (now, game) => { if (game) this.over(now); else this.back(now); } };
-    for (const id of ["game", "hud"]) $(id).addEventListener("pointerdown", () => { this.due = 0; });
+    for (const id of ["game", "hud"]) $(id).addEventListener("pointerdown", () => { this.due = 0; this.stay.hidden = true; });
   }
   /** To your ship, to the planet of somebody, or with "ship:" in front of it to the ship of somebody. */
   board(at = ""): void {

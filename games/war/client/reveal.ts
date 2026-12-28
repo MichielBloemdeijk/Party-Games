@@ -132,7 +132,7 @@ export class Reveal {
   private own(look: Look): void {
     const i = this.side, was = this.before!, { war } = this.seen!, side = war.sides[i], planets = war.planets.filter((p) => p.owner === i).length; this.sums = [];
     const box = (what: Icon | "flag", from: number, to: number, word: string) => { const e = el("b", {}, half(from)); this.sums.push({ e, from, to }); return el("div", { className: `${what} ${to > from ? "up" : to < from ? "down" : ""}` }, what === "flag" ? sign("flag") : icon(what), e, el("small", {}, word), ...(to !== from ? [el("em", {}, `${to > from ? "+" : "-"}${half(Math.abs(to - from))}`)] : [])); };
-    this.words.append(this.dots(), el("h2", { className: "rv-you" }, "Your turn gave"), el("div", { className: "rv-own" }, box("star", was.stars[i] ?? side.stars, side.stars, "stars"), box("flag", was.planets[i] ?? planets, planets, planets === 1 ? "planet" : "planets"), ...(war.rules.economy ? eachKind((k) => box(k, was.goods[i]?.[k] ?? 0, side.goods[k], k)) : [])));
+    this.words.append(this.dots(), el("h2", { className: "rv-you" }, "Your turn gave"), el("div", { className: "rv-own" }, box("star", was.stars[i] ?? side.stars, side.stars, side.stars === 1 ? "star" : "stars"), box("flag", was.planets[i] ?? planets, planets, planets === 1 ? "planet" : "planets"), ...(war.rules.economy ? eachKind((k) => box(k, was.goods[i]?.[k] ?? 0, side.goods[k], k)) : [])));
     this.words.style.setProperty("--c", look.color(i));
   }
   private count(k: number): void {

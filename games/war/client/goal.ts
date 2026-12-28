@@ -30,10 +30,10 @@ export class GoalSign {
     const chip = d.querySelector<HTMLElement>(".gh-stake"), rows = read(d), kit = !!chip, on = kit ? !chip.hidden && chip.childElementCount > 0 : !!d.querySelector("canvas") && !d.querySelector("#menu:not([hidden])");
     if (on && this.root.hidden) { this.since = now; this.root.classList.add("new"); setTimeout(() => this.root.classList.remove("new"), 3200); }
     this.root.hidden = !on; if (!on) return;
-    // Next to the menu button of games that do not have the kit yet.
-    const beside = chip ?? [...d.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.trim() === "Menu"), r = beside?.getBoundingClientRect();
+    // Games that do not have the kit yet have a box with their buttons and keys there: under it when it is wide, else next to it.
+    const r = (chip ?? d.getElementById("info") ?? [...d.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.trim() === "Menu"))?.getBoundingClientRect();
     if (chip) chip.style.visibility = "hidden";
-    if (r && r.top < 200) { this.root.style.left = `${chip ? r.left : r.right + 8}px`; this.root.style.top = `${r.top}px`; }
+    if (r?.width && r.top < 200) { const under = !chip && r.width > 170; this.root.style.left = `${chip || under ? r.left : r.right + 8}px`; this.root.style.top = `${under ? r.bottom + 8 : r.top}px`; }
     if (this.marked !== d && rows.length) this.mark(d, rows, seen);
     const g = this.goal, id = (r: Row) => (r.me ? me : Object.keys(seen.people).find((k) => seen.people[k].name === r.name) ?? r.name), order = rows.map(id), at = order.indexOf(me), open = rows.length > 0 && at >= 0 && new Set(rows.map((r) => r.value)).size > 1;
     // Who has the same number shares a place, for now.
