@@ -1,10 +1,17 @@
 # Crumble
 
-A top-down knockback brawler on a floor that falls apart. Every hit pushes you further than the one before, and the edge is never far away. There are also [shooter modes](#shooter-modes) with health, rooms and solid walls.
+A knockback brawler on floating islands that fall apart. Every hit pushes you further than the one before, and the edge is never far away. There are also [shooter modes](#shooter-modes) with health, rooms and solid walls.
 
 ## Playing
 
-WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q uses your second weapon, E barrier, Space or Shift dash, R reload, 1-9 class, H help, T console, Esc menu. [Phones and tablets](#phones-and-tablets) have touch controls.
+WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q uses your second weapon, E barrier, Space or Shift dash, R reload, C or the arrows button picks another fighter (1-9 also works), H help, T console, Esc menu. [Phones and tablets](#phones-and-tablets) have touch controls.
+
+The number above somebody is how hurt they are: the redder, the further they fly.
+
+- **KO Race:** first to 25 knockouts, or most after two and a half minutes. Whoever is alone in front wears the crown, and pushing the crown off counts double.
+- **The last half minute:** every knockout counts twice and everybody flies further. Before that, the edge starts to fall, ring by ring. A ring glows orange before it goes.
+- **The giant star:** now and then a beam shows where a star comes down. Whoever takes it is a giant for seven seconds: heavy, hard to push, and their dash cracks the floor.
+- **Last Standing:** no second chance. Whoever is out haunts the others as a ghost.
 
 ## Where things are
 
@@ -14,10 +21,22 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 |---|---|
 | `level.ts`, `geometry.ts` | The floor of tiles, and what fits where |
 | `grid.ts` | Hexagons and squares, walls and lines of sight |
+| `stakes.ts` | The giant star, the crown, the last half minute and the edge that falls |
 | `tactics.ts` | How bots play each class |
 | `roombots.ts`, `paths.ts` | How bots fight in rooms, and find their way |
-| `client/view.ts` | What is where on the screen |
+| `client/view.ts` | What is where on the screen, the camera, and what every event looks like |
+| `client/themes.ts` | The six places: meadow, blossom, ice, lava, ruins and city |
+| `client/arena.ts`, `client/decor.ts` | The tiles: their shape, material, cracks, how they shake and fall, and what grows on them |
+| `client/world.ts` | Everything around the arena: clouds, islands, a windmill, a volcano, a city |
+| `client/props.ts`, `client/actor.ts` | Crates, barrels, bombs, the star and the crown, and the fighters with what they carry |
+| `client/juice.ts` | Shots, explosions, hits, rings, beams and pieces that fly around |
+| `client/select.ts` | Choose your fighter |
+| `client/hud.ts` | The game screen, on top of `core/client/game-hud.ts` |
 | `client/touch.ts` | Controls for phones and tablets |
+
+## Tuning the brawl
+
+The settings of a mode decide how tense it gets: `crown` (extra points for pushing the leader off), `finale` (seconds at the end that count double), `star every`, `crumble after`, `crumble every` and `crumble keep` (how many rings stay). How long and how strong a giant is, and how much further everybody flies at the end, is under World. 0 turns each of them off.
 
 ## Shooter modes
 
@@ -36,7 +55,7 @@ Crates, explosive barrels, rocks, pillars and hedges are listed in the console u
 - Place them with the painter under Levels, or write their letter in the level's Map text: `C` crate, `B` barrel, `R` rock, `P` pillar, `H` hedge.
 - Levels without a Map text can scatter them with `random obstacles`.
 - An obstacle falls with the tile below it. Broken ones return next round, or after `obstacle regrow` seconds of the mode.
-- The rules are in `sim.ts`, the art in `client/obstacles.ts`.
+- The rules are in `sim.ts`, the art in `client/props.ts`.
 
 ## Bots
 
@@ -60,7 +79,9 @@ The code is in `client/touch.ts`.
 
 ## Graphics and sound
 
-- `client/view.ts` decides what is where, and `client/modern.ts` how the arena, weapons and effects are drawn. `client/look.ts` says what they agreed on. Characters, helmets, hats and guns come from `core/client/models.ts`.
+- Every level has a `theme`, which you can change in the console. A new place is one entry in `client/themes.ts`, a top for its tiles in `client/arena.ts`, and what is around it in `client/world.ts`. The floor colour of the level tints the tiles.
+- Light, materials and effects come from the [graphics kit](../../docs/graphics.md). Almost everything is an instanced mesh: a full arena with nine people takes about 160 draw calls. Characters, helmets, hats and guns come from `core/client/models.ts`.
+- What a fighter carries (a shield, a drum of bullets, a scarf, a boxing glove, spare rockets) follows from their gun. The three strengths on the cards are worked out from the class and its weapons, so classes from the console get them too.
 - Sounds are made in `core/client/audio.ts`. The heavy ones (guns, hits, explosions, dash) are recipes in `core/client/blast.ts`: change a number to change the sound.
 - Guns are drawn and heard by what they do (pellets, explosion, range, fire rate), so new weapons from the console get fitting art by themselves. New skins combine a body, face, hat and colours.
 

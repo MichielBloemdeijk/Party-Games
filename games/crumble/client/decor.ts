@@ -64,7 +64,7 @@ const rock = (o: THREE.MeshStandardMaterialParameters = {}) => solid({ color: "#
 /** Somewhere on the tile, `r` from the middle to the edge. */
 const spot = (rnd: () => number, from: number, to: number): [number, number] => { const a = rnd() * 6.283, r = from + (to - from) * Math.sqrt(rnd()); return [Math.cos(a) * r, Math.sin(a) * r]; };
 const rim = (rnd: () => number, kind: Grid["kind"], out: number): [number, number, number] => { const n = kind === "hex" ? 6 : 4, a = (Math.floor(rnd() * n) / n) * Math.PI * 2, r = (kind === "hex" ? 1 : 0.75) * out, s = (rnd() - 0.5) * (kind === "hex" ? 1 : 1.2); return [Math.cos(a) * r - Math.sin(a) * s, Math.sin(a) * r + Math.cos(a) * s, -a + Math.PI / 2]; };
-const hang = (n: number, y: number, size: number, out = 0.96): Decor["put"] => (rnd, _s, kind, add) => { for (let i = Math.floor(rnd() * (n + 1)); i > 0; i--) { const [x, z, a] = rim(rnd, kind, out); add(x, y - rnd() * 0.35, z, size * (0.6 + rnd() * 0.7), a); } };
+const hang = (n: number, y: number, size: number, out = 0.96): Decor["put"] => (rnd, _s, kind, add) => { for (let i = Math.floor(rnd() * (n + 1)) * half; i > 0; i--) { const [x, z, a] = rim(rnd, kind, out); add(x, y - rnd() * 0.35, z, size * (0.6 + rnd() * 0.7), a); } };
 const half = software ? 0 : 1;
 
 export const DECOR: Record<ThemeId, Decor[]> = {
@@ -76,7 +76,7 @@ export const DECOR: Record<ThemeId, Decor[]> = {
     { put: (rnd, _s, kind, add) => { if (rnd() < 0.55 * half) { const [x, z, a] = rim(rnd, kind, 0.99); add(x, -0.18, z, 0.5 + rnd() * 0.6, a); } }, shape: () => strand("#4f8f3a", "#86c94e", true), material: sway },
   ],
   blossom: [
-    { put: (rnd, _s, kind, add) => { if (rnd() < 0.5) { const [x, z, a] = rim(rnd, kind, 1.01); add(x, -0.85, z, 0.9 + rnd() * 0.35, a); } }, shape: lantern, material: () => new THREE.MeshBasicMaterial({ vertexColors: true }) },
+    { put: (rnd, _s, kind, add) => { if (rnd() < 0.5 * half) { const [x, z, a] = rim(rnd, kind, 1.01); add(x, -0.85, z, 0.9 + rnd() * 0.35, a); } }, shape: lantern, material: () => new THREE.MeshBasicMaterial({ vertexColors: true }) },
     { put: hang(2, -0.6, 0.9), shape: () => strand("#5e3a34", "#9a6a58"), material: sway },
     { put: (rnd, _s, kind, add) => { if (rnd() < 0.5 * half) { const [x, z, a] = rim(rnd, kind, 0.99); add(x, -0.2, z, 0.5 + rnd() * 0.6, a); } }, shape: () => strand("#8a4a5e", "#ff9cc4", true), material: sway },
   ],

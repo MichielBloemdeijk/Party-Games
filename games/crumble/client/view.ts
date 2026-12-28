@@ -76,6 +76,8 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day", { below: "clouds" });
     this.arena = new Arena(this.scene); this.world = new World(this.scene); this.fx = new Effects(this.scene);
+    // Without a film that holds back what is too bright, light on light would turn white.
+    if (software) { const glow = this.fx.glow.bind(this.fx); this.fx.glow = (x, y, z, size, color, time, power = 1.6) => glow(x, y, z, size * 0.6, color, time, power * 0.22); }
     this.chunks = new Chunks(this.scene); this.shots = new Shots(this.scene); this.rings = new Rings(this.scene); this.beams = new Beams(this.scene); this.fire = new Fire(this.scene); this.hits = new Impacts(this.scene);
     this.chunks.ground = (x, z) => { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; };
     this.scene.add(this.marker, this.wallGhost, this.dashPath); for (const m of [this.marker, this.wallGhost, this.dashPath]) m.renderOrder = 4;

@@ -107,6 +107,7 @@ export class World {
     const all = this.stones(spots, t, parts); g.add(all);
     const on = (n2: number, size: number): TreeSpot[] => spots.flatMap((s) => Array.from({ length: Math.round(n2 * s.r * s.r * 0.22) }, () => { const a = rnd() * 6.283, d = s.r * 0.6 * Math.sqrt(rnd()); return { x: s.x + Math.cos(a) * d, y: s.y - 0.05, z: s.z + Math.sin(a) * d, size: size * (0.6 + rnd() * 0.5), turn: rnd() * 6.283 }; }));
     const add = (m: THREE.Object3D) => { m.traverse((o) => (o.castShadow = false)); g.add(m); this.free.push(() => m.userData.free?.()); };
+    if (software) return;
     if (t.id === "meadow") { add(trees("round", on(1.1, 0.62), { dark: "#2f7a3a", light: "#8fd14f" }, 0.26, 3)); add(trees("bush", on(1, 0.7), { dark: "#35803c", light: "#9fdc5a", dots: "#ffd1e0" }, 0.26, 5)); }
     if (t.id === "blossom") add(trees("round", on(1.6, 0.66), { dark: "#d85f94", light: "#ffc2da", bark: "#5a3238", dots: "#ffffff" }, 0.26, 4));
     if (t.id === "ice") { add(trees("pine", on(1.2, 0.62), { dark: "#2a6a86", light: "#e6f6ff", bark: "#3b3550" }, 0.26, 6)); this.crystals(g, spots.map((s) => ({ x: s.x + s.r * 0.3, y: s.y, z: s.z, s: 0.7 + s.r * 0.22 }))); }
