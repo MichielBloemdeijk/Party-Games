@@ -1,18 +1,21 @@
 import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { makeSounds, playSound } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
-import { patch } from "../../../../core/client/shade.ts";
+import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
 import { bevel } from "../../../../core/client/surface.ts";
 import { toyMat } from "../../../../core/client/toys.ts";
 
 // Tools for the stages of the chairs, the parachutes and the dogs: many small coloured shapes in one, things that come in numbers, ropes, holes in the ground, and their sounds.
 
-const balls = [1, 2, 4, 6].map((n) => new THREE.IcosahedronGeometry(1, n)), low = new THREE.IcosahedronGeometry(1, 1), tubes = new Map<string, THREE.BufferGeometry>();
+const ico = (n: number) => { const g = new THREE.IcosahedronGeometry(1, n); g.deleteAttribute("uv"); return mergeVertices(g); }, balls = [1, 2, 4, 6].map(ico), low = balls[0], tubes = new Map<string, THREE.BufferGeometry>();
 const tube = (r2: number, sides: number) => { const k = `${r2} ${sides}`; let g = tubes.get(k); if (!g) tubes.set(k, (g = new THREE.CylinderGeometry(r2, 1, 1, sides))); return g; };
 type Turn = readonly [number, number, number];
 
 /** Collects simple coloured shapes and makes one shape out of them, that costs one draw call. */
 export class Craft {
+  /** `plain` makes balls with fewer sides, for things that are small or far away. */
+  constructor(private plain = 0) {}
   private at: number[] = []; private up: number[] = []; private rgb: number[] = []; private index: number[] = [];
   private m = new THREE.Matrix4(); private n = new THREE.Matrix3(); private v = new THREE.Vector3(); private c = new THREE.Color(); private q = new THREE.Quaternion(); private e = new THREE.Euler();
   private base = new THREE.Matrix4(); private size = 1;
@@ -26,7 +29,7 @@ export class Craft {
     return this;
   }
   box(color: THREE.ColorRepresentation, x: number, y: number, z: number, w: number, h: number, d: number, turn?: Turn, edge = 0.04): this { return this.add(bevel(w, h, d, edge), color, x, y, z, turn); }
-  ball(color: THREE.ColorRepresentation, x: number, y: number, z: number, r: number | Turn, turn?: Turn, rough = false): this { const s = typeof r === "number" ? [r, r, r] : r; const big = Math.max(...s) * this.size; return this.add(rough ? low : balls[big > 0.45 ? 3 : big > 0.16 ? 2 : big > 0.05 ? 1 : 0], color, x, y, z, turn, s[0], s[1], s[2]); }
+  ball(color: THREE.ColorRepresentation, x: number, y: number, z: number, r: number | Turn, turn?: Turn, rough = false): this { const s = typeof r === "number" ? [r, r, r] : r; const big = Math.max(...s) * this.size; return this.add(rough ? low : balls[Math.max(0, (big > 0.45 ? 3 : big > 0.16 ? 2 : big > 0.05 ? 1 : 0) - this.plain)], color, x, y, z, turn, s[0], s[1], s[2]); }
   /** A pole or a cone of height h around (x, y, z). */
   pole(color: THREE.ColorRepresentation, x: number, y: number, z: number, r: number, h: number, r2 = r, turn?: Turn, sides = 14): this { return this.add(tube(r2 / r, sides), color, x, y, z, turn, r, h, r); }
   /** A round line past points. */
@@ -95,6 +98,19 @@ export class Litter {
   }
 }
 
+/** Soft clouds of which you can also be in the middle. Close to the camera they become thinner. One draw call. */
+export class Clouds {
+  readonly mesh: THREE.Mesh;
+  constructor(spots: readonly { x: number; y: number; z: number; s: number }[], o: { light: string; dark: string; haze: string; far: number; near: [number, number]; power?: number }) {
+    const g = new THREE.InstancedBufferGeometry(), quad = new THREE.PlaneGeometry(2, 2); g.index = quad.index; g.setAttribute("position", quad.getAttribute("position")); g.instanceCount = spots.length;
+    g.setAttribute("at", new THREE.InstancedBufferAttribute(Float32Array.from(spots.flatMap((p) => [p.x, p.y, p.z, p.s])), 4));
+    const c = (v: string) => ({ value: new THREE.Color(v) }), m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { noise: noiseUniform, time: clock, light: c(o.light), dark: c(o.dark), haze: c(o.haze), far: { value: o.far }, near: { value: new THREE.Vector2(...o.near) }, power: { value: o.power ?? 1 } },
+      vertexShader: "attribute vec4 at; varying vec2 p; varying vec3 k; void main() { p = position.xy; vec4 m = viewMatrix * vec4(at.xyz, 1.); k = vec3(-m.z, fract(at.x * .137 + at.y * .071), fract(at.z * .093 + at.w)); float a = (k.y - .5) * .8; m.xy += mat2(cos(a), sin(a), -sin(a), cos(a)) * p * at.w * vec2(1.35, .85); gl_Position = projectionMatrix * m; }",
+      fragmentShader: "uniform sampler2D noise; uniform float time, far, power; uniform vec2 near; uniform vec3 light, dark, haze; varying vec2 p; varying vec3 k; void main() { float r = length(p); if (r > 1.) discard; vec2 q = p * .15 + k.yz; float n = texture2D(noise, q + time * .002).r * .6 + texture2D(noise, q * 2.7 + .3).g * .4; float a = smoothstep(1., .25, r + (n - .5) * .95) * smoothstep(near.x, near.y, k.x) * power; vec3 c = mix(dark, light, clamp(p.y * .5 + .62 + (n - .5) * 1.1, 0., 1.)); c = mix(c, haze, smoothstep(far * .35, far, k.x) * .75); gl_FragColor = vec4(c, a * .92);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" });
+    this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.renderOrder = 4; this.mesh.userData.free = () => { g.dispose(); m.dispose(); };
+  }
+}
+
 /** People who only watch: round figures in all colours that sway, and jump when `joy` is above 0. */
 export class Crowd {
   readonly obj = new THREE.Group();
@@ -103,8 +119,8 @@ export class Crowd {
   constructor(spots: readonly { x: number; y: number; z: number; turn: number; s?: number }[]) {
     const n = spots.length, skins = ["#f6c9a0", "#d99a6c", "#8d5a3c", "#fbd9b8", "#b97a50"];
     this.at = spots.map((p, i) => ({ ...p, s: p.s ?? 0.85 + ((i * 7) % 5) * 0.07, k: (i * 2.399) % 6.283 }));
-    this.body = new Herd(new Craft().ball("#ffffff", 0, 0.62, 0, [0.3, 0.46, 0.25]).ball("#f0f0f4", 0, 0.94, 0, [0.27, 0.16, 0.22]).pole("#4a4660", -0.12, 0.13, 0, 0.09, 0.3).pole("#4a4660", 0.12, 0.13, 0, 0.09, 0.3).ball("#ffffff", -0.33, 0.78, 0.04, [0.08, 0.24, 0.09], [0, 0, -0.4]).ball("#ffffff", 0.33, 0.78, 0.04, [0.08, 0.24, 0.09], [0, 0, 0.4]).done(0.35), n);
-    this.head = new Herd(new Craft().ball("#ffffff", 0, 1.28, 0, [0.23, 0.25, 0.23]).ball("#5a3a34", 0, 1.37, -0.05, [0.25, 0.22, 0.23]).ball("#1a1420", -0.08, 1.28, 0.215, 0.028).ball("#1a1420", 0.08, 1.28, 0.215, 0.028).done(0.1), n);
+    this.body = new Herd(new Craft(1).ball("#ffffff", 0, 0.62, 0, [0.3, 0.46, 0.25]).ball("#f0f0f4", 0, 0.94, 0, [0.27, 0.16, 0.22]).pole("#4a4660", -0.12, 0.13, 0, 0.09, 0.3).pole("#4a4660", 0.12, 0.13, 0, 0.09, 0.3).ball("#ffffff", -0.33, 0.78, 0.04, [0.08, 0.24, 0.09], [0, 0, -0.4]).ball("#ffffff", 0.33, 0.78, 0.04, [0.08, 0.24, 0.09], [0, 0, 0.4]).done(0.35), n);
+    this.head = new Herd(new Craft(1).ball("#ffffff", 0, 1.28, 0, [0.23, 0.25, 0.23]).ball("#5a3a34", 0, 1.37, -0.05, [0.25, 0.22, 0.23]).ball("#1a1420", -0.08, 1.28, 0.215, 0.028).ball("#1a1420", 0.08, 1.28, 0.215, 0.028).done(0.1), n);
     const wear = ["#e0524a", "#3f8fd0", "#f0b83a", "#4fae72", "#a86ad0", "#f07fae", "#f4efe4", "#30509a", "#e98a3a", "#54b8b8"];
     this.at.forEach((_, i) => { this.body.tint(i, wear[(i * 7 + Math.floor(i / 3)) % wear.length]); this.head.tint(i, skins[(i * 3) % 5]); });
     this.obj.add(this.body.mesh, this.head.mesh); this.update(0, 0);

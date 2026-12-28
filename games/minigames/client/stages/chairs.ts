@@ -88,7 +88,7 @@ export class ChairStage extends Stage {
     this.paper = new Litter(sheet, pm, lie, () => 0); this.paper.herd.mesh.userData.free = () => { sheet.dispose(); print.dispose(); pm.dispose(); this.paper.herd.mesh.dispose(); }; root.add(this.paper.herd.mesh);
 
     // Foam: a heap of soft bubbles.
-    const f = new Craft(); for (let i = 0; i < 15; i++) { const a = i * 2.4, d = i ? 0.24 + 0.62 * Math.sqrt(i / 15) : 0, s = 0.36 - d * 0.16 + rnd() * 0.08; f.ball(i % 4 ? "#ffffff" : "#e4f1ff", Math.cos(a) * d, 0.02, Math.sin(a) * d, [s, s * (0.75 - d * 0.35), s]); }
+    const f = new Craft(1); for (let i = 0; i < 15; i++) { const a = i * 2.4, d = i ? 0.24 + 0.62 * Math.sqrt(i / 15) : 0, s = 0.36 - d * 0.16 + rnd() * 0.08; f.ball(i % 4 ? "#ffffff" : "#e4f1ff", Math.cos(a) * d, 0.02, Math.sin(a) * d, [s, s * (0.75 - d * 0.35), s]); }
     this.foam = new Herd(f.done(0.25), 100, solid({ vertexColors: true, roughness: 0.35, emissive: "#cfe4ff", emissiveIntensity: 0.12 })); this.foam.mesh.castShadow = false; root.add(this.foam.mesh);
     this.rain = new Herd(new THREE.BoxGeometry(0.018, 0.5, 0.018), 220, new THREE.MeshBasicMaterial({ color: "#bfe6ff", transparent: true, opacity: 0.5, depthWrite: false })); this.rain.mesh.castShadow = false; root.add(this.rain.mesh);
     // A robot that cleans, whatever happens.
