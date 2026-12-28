@@ -14,7 +14,7 @@ import type { HeroPose } from "../hero.ts";
 import { G, paint, sign, sprite } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Craft, Crowd, Herd, Ropes, canCut, cut, holes, noise, shine, strip } from "./craft.ts";
+import { Craft, Crowd, Herd, Litter, Ropes, canCut, cut, holes, noise, shine, strip } from "./craft.ts";
 import { Dog, Pack } from "./dogs.ts";
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -32,7 +32,7 @@ export class WalkiesStage extends Stage {
   private rope = new Map<string, number>();
   private shafts = new Map<Thing, Shaft>();
   private pit!: Herd; private soil!: Herd; private cone!: Herd; private mole!: Herd; private warn!: Herd; private bottom!: Herd;
-  private leaf!: Herd; private litter: { x: number; z: number; y: number; vx: number; vy: number; vz: number; turn: number; s: number; roll: number; live: boolean }[] = [];
+  private leaf!: Litter;
   private drift!: Herd; private ducks!: Herd; private bird!: Herd; private wing!: Herd;
   private birds: { x: number; z: number; hx: number; hz: number; y: number; a: number; fly: number; k: number }[] = [];
   private crowd!: Crowd; private bulbs!: THREE.Mesh;
@@ -99,10 +99,11 @@ export class WalkiesStage extends Stage {
     // Leaves: on the ground until somebody runs through them, and in the air.
     const one = new THREE.PlaneGeometry(0.2, 0.15, 2, 2).rotateX(-Math.PI / 2), q = one.getAttribute("position"); for (let i = 0; i < q.count; i++) { const x = q.getX(i); q.setY(i, Math.abs(q.getZ(i)) * 0.5 + x * x * 2.5); if (Math.abs(x) > 0.05) q.setZ(i, q.getZ(i) * 0.35); } one.computeVertexNormals();
     const paper = solid({ color: "#ffffff", side: THREE.DoubleSide, roughness: 0.8 }), many = software ? 60 : light ? 220 : 620;
-    this.leaf = new Herd(one, many, paper); this.leaf.mesh.castShadow = false;
-    for (let i = 0; i < many; i++) { const heap = i % 3 ? 0 : 1, a = rnd() * 6.283, d = heap ? R * 0.86 + (rnd() - 0.5) * 1.3 : R * Math.sqrt(rnd()) * 0.97, x = Math.cos(heap ? Math.round(a * 1.4) / 1.4 + (rnd() - 0.5) * 0.3 : a) * d, z = Math.sin(heap ? Math.round(a * 1.4) / 1.4 + (rnd() - 0.5) * 0.3 : a) * d; this.litter.push({ x, z, y: 0.05 + rnd() * 0.05, vx: 0, vy: 0, vz: 0, turn: rnd() * 7, s: 0.8 + rnd() * 0.7, roll: 0, live: true }); this.leaf.tint(i, LEAVES[i % 6]); }
+    const lie = Array.from({ length: many }, (_, i) => { const heap = i % 3 === 0, a = rnd() * 6.283, b = Math.round(a * 1.4) / 1.4 + (rnd() - 0.5) * 0.3, d = heap ? R * 0.86 + (rnd() - 0.5) * 1.3 : R * Math.sqrt(rnd()) * 0.97; return { x: Math.cos(heap ? b : a) * d, z: Math.sin(heap ? b : a) * d, s: 0.8 + rnd() * 0.7, turn: rnd() * 7 }; });
+    this.leaf = new Litter(one, paper, lie, (x, z) => { if (x * x + z * z > R * R) return LEVEL; for (let k = 0; k < holes.n; k++) { const h = holes.value[k]; if ((x - h.x) ** 2 + (z - h.y) ** 2 < h.z * h.z) return -30; } return 0; });
+    for (let i = 0; i < many; i++) this.leaf.herd.tint(i, LEAVES[i % 6]);
     this.drift = new Herd(one, 36, paper, false); this.drift.mesh.castShadow = false; for (let i = 0; i < 36; i++) this.drift.tint(i, LEAVES[(i * 5) % 6]);
-    root.add(this.leaf.mesh, this.drift.mesh);
+    root.add(this.leaf.herd.mesh, this.drift.mesh);
 
     this.ducks = new Herd(new Craft().ball("#8a6a50", 0, 0.08, 0, [0.3, 0.16, 0.19]).ball("#f2ede2", 0.05, 0.03, 0, [0.27, 0.12, 0.17]).ball("#8a6a50", -0.28, 0.17, 0, [0.12, 0.07, 0.08], [0, 0, -0.5]).pole("#1f7a4c", 0.24, 0.24, 0, 0.075, 0.2).ball("#1f7a4c", 0.26, 0.36, 0, [0.12, 0.11, 0.1]).pole("#f4f0e6", 0.24, 0.2, 0, 0.082, 0.035).ball("#f5a52a", 0.4, 0.34, 0, [0.09, 0.03, 0.06]).ball("#141016", 0.32, 0.4, 0.07, 0.02).ball("#141016", 0.32, 0.4, -0.07, 0.02).done(0.1), 7);
     this.bird = new Herd(new Craft().ball("#8d93a8", 0, 0.14, 0, [0.19, 0.12, 0.11], [0, 0, 0.2]).ball("#5e6f8e", 0.15, 0.25, 0, 0.075).ball("#6fa58c", 0.12, 0.2, 0, [0.075, 0.05, 0.075]).pole("#e9a23c", 0.24, 0.24, 0, 0.022, 0.08, 0.004, [0, 0, -1.6]).ball("#6c7288", -0.2, 0.12, 0, [0.11, 0.025, 0.06]).ball("#141016", 0.19, 0.27, 0.055, 0.014).ball("#141016", 0.19, 0.27, -0.055, 0.014).done(0.2), 10);
@@ -237,18 +238,8 @@ export class WalkiesStage extends Stage {
   }
   /** Whoever runs through the leaves takes them along. */
   private leaves(dt: number, R: number): void {
-    const s = this.k.state(), L = this.litter;
-    for (const [id, p] of s.players) {
-      const a = this.k.actor(id); if (!a || !p.alive || a.speed < 2.5) continue;
-      for (const l of L) if (l.live && l.y < 0.12) { const dx = l.x - a.x, dz = l.z - a.y, d2 = dx * dx + dz * dz; if (d2 < 0.55) { const d = Math.sqrt(d2) || 1, k = 0.5 + Math.random(); l.vx = (dx / d) * 1.6 * k + Math.cos(a.aim) * a.speed * 0.25; l.vz = (dz / d) * 1.6 * k + Math.sin(a.aim) * a.speed * 0.25; l.vy = 1.6 + Math.random() * 2.4; l.roll = 6 + Math.random() * 9; } }
-    }
-    for (let i = 0; i < L.length; i++) {
-      const l = L[i];
-      if (l.y > 0.1 || l.vy > 0 || l.y < 0) { l.vy -= 5.5 * dt; l.vx *= 1 - 1.4 * dt; l.vz *= 1 - 1.4 * dt; if (l.vy < -1.1) l.vy = -1.1; l.x += (l.vx + Math.sin(this.time * 4 + i) * 0.5) * dt; l.z += (l.vz + Math.cos(this.time * 3 + i) * 0.5) * dt; l.y += l.vy * dt; l.turn += l.roll * dt; const inside = l.x * l.x + l.z * l.z < R * R; if (inside && l.y <= 0.07) { l.y = 0.06; l.vy = l.vx = l.vz = 0; l.roll = 0; } else if (!inside && l.y < LEVEL + 0.03) { l.y = LEVEL + 0.03; l.vy = 0; l.live = false; } }
-      let y = l.y; for (let k = 0; k < holes.n; k++) { const h = holes.value[k], dx = l.x - h.x, dz = l.z - h.y; if (dx * dx + dz * dz < h.z * h.z && y < 0.1) y = -30; }
-      this.leaf.set(i, l.x, y, l.z, l.turn, l.s, l.s, l.s, l.roll ? l.turn * 1.7 : 0.1, 0);
-    }
-    this.leaf.show(L.length);
+    for (const [id, p] of this.k.state().players) { const a = this.k.actor(id); if (a && p.alive && a.speed > 2.5) this.leaf.blow(a.x, a.y, Math.cos(a.aim) * a.speed, Math.sin(a.aim) * a.speed); }
+    this.leaf.update(this.time, dt);
     for (let i = 0; i < 36; i++) { const k = i * 1.7, T = (this.time * 0.09 + i * 0.137) % 1, x = ((k * 7.3) % (R * 3.4)) - R * 1.7 + T * 5 + Math.sin(this.time * 1.3 + k) * 0.6, z = ((k * 11.9) % (R * 2.8)) - R * 1.6 + Math.cos(this.time * 0.9 + k) * 0.5; this.drift.set(i, x, 7.5 * (1 - T) - 0.6, z, this.time * 1.5 + k, 1.25, 1.25, 1.25, Math.sin(this.time * 2.1 + k) * 1.1, Math.cos(this.time * 1.7 + k) * 0.8); }
     this.drift.show(36);
   }
@@ -288,7 +279,7 @@ export class WalkiesStage extends Stage {
     if (f.what === "splash") { const d = Math.hypot(f.x, f.y) || 1, x = (f.x / d) * (this.k.state().r + 1), z = (f.y / d) * (this.k.state().r + 1); setTimeout(() => { if (!this.root.parent) return; noise("splash", 0.4 + near * 0.6); F.burst(x, LEVEL + 0.1, z, 34, "#d8f6ff", { speed: 4, up: 9, size: 0.24, life: 0.9 }); F.burst(x, LEVEL + 0.1, z, 16, "#7fd0e0", { speed: 2.4, up: 11, size: 0.3, life: 1 }); F.ring(x, z, 2.2, "#ffffff", 0.7, LEVEL + 0.08); F.ring(x, z, 1.3, "#ffffff", 0.5, LEVEL + 0.08); }, 260); }
     if (f.what === "trip") { this.k.actor(f.id)?.hero.act("hit"); noise("boing", near * 0.8, 1.3); F.star(f.x, 0.6, f.y, 1.1); F.dust(f.x, f.y, 5, { color: "#e6d0a0" }); if (mine) { F.shake(0.3); navigator.vibrate?.(60); } }
     if (f.what === "feast") { sound("whistle", 0.5, 1.2); noise("bell", 0.5); }
-    if (f.what === "feastland") { noise("thud", 0.8, 0.9); F.dust(f.x, f.y, 10, { color: "#e6d0a0", size: 0.9, speed: 4 }); F.ring(f.x, f.y, 3, "#fff2cc", 0.45); F.shake(0.3); for (const d of this.dogs.values()) d.woof(); noise("woof", 0.6, 1.1); noise("woof", 0.5, 0.8); for (const l of this.litter) if (Math.hypot(l.x - f.x, l.z - f.y) < 2.6 && l.live) { const d = Math.hypot(l.x - f.x, l.z - f.y) || 1; l.vx = ((l.x - f.x) / d) * 3; l.vz = ((l.z - f.y) / d) * 3; l.vy = 2 + Math.random() * 3; l.roll = 9; } }
+    if (f.what === "feastland") { noise("thud", 0.8, 0.9); F.dust(f.x, f.y, 10, { color: "#e6d0a0", size: 0.9, speed: 4 }); F.ring(f.x, f.y, 3, "#fff2cc", 0.45); F.shake(0.3); for (const d of this.dogs.values()) d.woof(); noise("woof", 0.6, 1.1); noise("woof", 0.5, 0.8); this.leaf.blow(f.x, f.y, 0, 0, 2.6, 1.6); }
     if (f.what === "feasteaten") { noise("bite", 0.9); noise("cheer", 0.5); noise("coin", mine ? 1 : 0.4); this.crowd.joy = 1.8; F.confetti(f.x, 0.5, f.y, 26, { up: 7, speed: 3, colors: ["#ff5a6e", "#ffd23e", "#ffffff"] }); F.star(f.x, 0.8, f.y, 1.8, "#ffd23e", 0.3); }
     return true;
   }

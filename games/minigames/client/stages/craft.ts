@@ -60,6 +60,41 @@ export class Herd {
   show(n: number): void { this.mesh.count = n; this.mesh.visible = n > 0; this.mesh.instanceMatrix.needsUpdate = true; }
 }
 
+/** Light things that lie around, such as leaves and paper, and fly up when somebody passes. */
+export class Litter {
+  readonly herd: Herd;
+  private at: { x: number; y: number; z: number; vx: number; vy: number; vz: number; turn: number; roll: number; s: number; still: boolean }[];
+  private rest: (x: number, z: number) => number; private next = 0;
+  /** `rest` says how high the ground is somewhere. Whatever comes to rest below 0 stays there. */
+  constructor(geo: THREE.BufferGeometry, material: THREE.Material, spots: readonly { x: number; z: number; y?: number; s?: number; turn?: number }[], rest: (x: number, z: number) => number) {
+    this.rest = rest; this.at = spots.map((p, i) => ({ x: p.x, y: p.y ?? 0.05 + ((i * 7) % 5) * 0.01, z: p.z, vx: 0, vy: 0, vz: 0, turn: p.turn ?? i * 2.4, roll: 0, s: p.s ?? 1, still: true }));
+    this.herd = new Herd(geo, spots.length, material); this.herd.mesh.castShadow = false; this.at.forEach((_, i) => this.write(i)); this.herd.show(spots.length);
+  }
+  private write(i: number): void { const l = this.at[i]; this.herd.set(i, l.x, l.y, l.z, l.turn, l.s, l.s, l.s, l.roll ? l.turn * 1.7 : 0.08, 0); }
+  /** Air that goes past at (x, z) with this speed. */
+  blow(x: number, z: number, vx: number, vz: number, reach = 0.75, lift = 1): void {
+    for (const l of this.at) {
+      if (!l.still || l.y < 0 || l.y > 0.3) continue; const dx = l.x - x, dz = l.z - z, d2 = dx * dx + dz * dz; if (d2 > reach * reach) continue;
+      const d = Math.sqrt(d2) || 1, k = 0.5 + Math.random(); l.vx = (dx / d) * 1.6 * k + vx * 0.25; l.vz = (dz / d) * 1.6 * k + vz * 0.25; l.vy = (1.6 + Math.random() * 2.4) * lift; l.roll = 6 + Math.random() * 9; l.still = false;
+    }
+  }
+  /** Takes some from elsewhere and throws them up here. */
+  spill(x: number, y: number, z: number, count: number, vx = 0, vz = 0): void {
+    for (let i = 0; i < count; i++) { const l = this.at[(this.next = (this.next + 7) % this.at.length)], a = Math.random() * 6.283, k = 1 + Math.random() * 3; l.x = x; l.z = z; l.y = y + Math.random() * 0.5; l.vx = Math.cos(a) * k + vx * (0.2 + Math.random() * 0.5); l.vz = Math.sin(a) * k + vz * (0.2 + Math.random() * 0.5); l.vy = 3 + Math.random() * 4.5; l.roll = 5 + Math.random() * 10; l.still = false; }
+  }
+  update(time: number, dt: number): void {
+    let moved = false;
+    for (let i = 0; i < this.at.length; i++) {
+      const l = this.at[i];
+      if (l.still) { if (l.y > 0 && l.y < 0.3 && (i + Math.floor(time * 60)) % 16 === 0) { const f = this.rest(l.x, l.z); if (f < -5) { l.y = f; this.write(i); moved = true; } } continue; }
+      l.vy = Math.max(-1.1, l.vy - 6 * dt); const k = 1 - 1.4 * dt; l.vx *= k; l.vz *= k; l.x += (l.vx + Math.sin(time * 4 + i) * 0.5) * dt; l.z += (l.vz + Math.cos(time * 3 + i) * 0.5) * dt; l.y += l.vy * dt; l.turn += l.roll * dt;
+      const f = this.rest(l.x, l.z) + 0.05; if (l.y <= f && l.vy < 0) { l.y = f + (i % 5) * 0.008; l.still = true; l.roll = 0; l.vx = l.vy = l.vz = 0; }
+      this.write(i); moved = true;
+    }
+    if (moved) this.herd.mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+
 /** People who only watch: round figures in all colours that sway, and jump when `joy` is above 0. */
 export class Crowd {
   readonly obj = new THREE.Group();
