@@ -1,0 +1,37 @@
+import { SKINS } from "../../core/shared/common.ts";
+import { createStore } from "../../core/shared/store.ts";
+import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
+
+/** The built-in content. Each entry lists only what differs from the defaults in spec.ts. */
+export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
+  world: { main: {} },
+  drive: { main: {} },
+  items: { main: {} },
+  view: { main: {} },
+  bots: {
+    easy: { name: "Easy", pace: 0.86, late: 0.35, drift: 0.3, precise: 0.35, boost: 0.3, items: 0.3, react: 0.6, slips: 5 },
+    medium: { name: "Medium", pace: 0.94, late: 0.7, drift: 0.75, precise: 0.7, boost: 0.65, items: 0.65, react: 0.35, slips: 2 },
+    hard: { name: "Hard", slips: 0.5 },
+  },
+  classes: {
+    comet: { name: "Comet", team: "Nightshift Works", about: "Good at everything" },
+    badger: { name: "Badger", team: "Mudlark & Sons", about: "Heavy, and the fastest on a straight", top: 1.015, accel: 0.92, grip: 0.97, weight: 1.35 },
+    wasp: { name: "Wasp", team: "Honeycomb Racing", about: "Light, and it turns on a coin", top: 0.99, accel: 1.1, grip: 1.05, weight: 0.8 },
+    otter: { name: "Otter", team: "Low Tide Club", about: "Fills its battery fastest", top: 0.995, charge: 1.15, grip: 1, accel: 1 },
+  },
+  skins: SKINS,
+  levels: {
+    harbour: { name: "Harbour Lights", track: "harbour" },
+    canyon: { name: "Red Canyon", track: "canyon" },
+    funfair: { name: "Loop Island", track: "funfair" },
+  },
+  modes: {
+    grandprix: { name: "Grand Prix", races: 3 },
+    quick: { name: "Quick Race", races: 1 },
+    pure: { name: "No Items", races: 3, items: false },
+    free: { name: "Free Driving", winBy: "none", races: 1, items: true, countdown: 0 },
+  },
+};
+
+export const store = createStore<Content>(SPEC, LIBRARY, SINGLES);
+export const { defaultContent } = store;

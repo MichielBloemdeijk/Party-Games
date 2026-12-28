@@ -1,0 +1,166 @@
+import { lapAt, speedOf } from "./drive.ts";
+import type { Item } from "./items.ts";
+import { lineAt, lineOf, speedAt } from "./line.ts";
+import type { Command, Player } from "./schema.ts";
+import type { RaceSim } from "./sim.ts";
+import { ahead, along, nearest, spot, turn } from "./track.ts";
+
+// Computer players. They have the same keys as everybody and no extra speed. What makes them better or worse is in the group "bots" of spec.ts.
+
+export interface Brain {
+  /** Metres next to the ideal line, now and where it goes to. */
+  off: number; to: number;
+  /** A corner they are drifting through, and whether they chose to for the one that comes. */
+  drift: number; corner: number; dares: boolean; since: number;
+  /** A mistake: this long still, and which way. */
+  slip: number; way: number;
+  wander: number; at: number;
+  /** The shortcut they want, 0 is none, and for which lap they thought about it. */
+  cut: number; cutLap: number; surge: boolean; surgeLap: number;
+  boost: boolean; think: number; item: number; react: number;
+  /** Some are a little faster than others. */
+  self: number;
+}
+export const newBrain = (rng: () => number): Brain => ({ off: 0, to: 0, drift: 0, corner: -1, dares: true, since: 0, slip: 0, way: 1, wander: 0, at: rng() * 100, cut: 0, cutLap: -1, surge: false, surgeLap: -1, boost: false, think: 0, item: 0, react: -1, self: rng() * 2 - 1 });
+
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+const NOTHING: Command = { steer: 0, gas: true, brake: false, drift: false, boost: false, item: false, help: false };
+/** Room that a car needs next to another one. */
+const BESIDE = 2.7;
+
+/** Whoever has finished drives on calmly, without anybody at the wheel. */
+export function cruise(sim: RaceSim, p: Player): Command {
+  const t = sim.track, q = t.paths[p.path] ?? t.paths[0], v = speedOf(p), look = 9 + v * 0.35, w = spot(q, p.s + look), lat = clamp(p.lat, -3, 3), x = w.x - Math.sin(w.a) * lat, y = w.y + Math.cos(w.a) * lat;
+  const off = turn(Math.atan2(y - p.y, x - p.x) - p.aim), most = Math.min(26, Math.sqrt(26 / Math.max(1e-4, Math.abs(q.bend[nearest(q, p.s + look)]))));
+  return { ...NOTHING, steer: clamp(off * 3, -1, 1), gas: v < most, brake: v > most + 9 };
+}
+
+export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: number): Command {
+  const s = sim.state, R = sim.content.drive.main, C = sim.classOf(p), K = sim.skillOf(p), t = sim.track, main = t.paths[0], cmd: Command = { ...NOTHING }, v = speedOf(p), line = lineOf(t, R);
+  if (sim.frozen) {
+    if (b.react < 0) b.react = K.react * (0.5 + sim.rng());
+    return cmd;
+  }
+  const now = lapAt(t, p), run = sim.ranks.runs.get(id), lap = run ? Math.floor(run.far / t.length) : 0;
+  b.at += dt; b.since += dt;
+
+  // ---- what to do, a few times per second
+  if ((b.think -= dt) <= 0) {
+    b.think = 0.12 + 0.25 * K.react;
+    if (sim.rng() < (K.slips / 60) * b.think) { b.slip = 0.25 + sim.rng() * 0.45; b.way = sim.rng() < 0.5 ? -1 : 1; }
+    if (b.cutLap !== lap) { b.cutLap = lap; b.cut = t.cuts.length && sim.rng() < 0.12 + 0.3 * K.precise ? 1 + Math.floor(sim.rng() * t.cuts.length) : 0; }
+    if (b.surgeLap !== lap) { b.surgeLap = lap; b.surge = p.surge <= 0 && sim.rng() < 0.15 + 0.4 * K.boost; }
+    b.to = place(sim, id, p, now, v, K.items);
+  }
+  b.off += clamp(b.to - b.off, -5.5 * dt, 5.5 * dt);
+  b.slip = Math.max(0, b.slip - dt);
+
+  // ---- where to go
+  const look = 5.5 + v * 0.3, half = along(main, main.half, now + look) - 1.5, drunk = (1 - K.precise) * 2.2 * Math.sin(b.at * 0.9) + (1 - K.precise) * 1.1 * Math.sin(b.at * 2.3);
+  let lat = clamp(lineAt(t, line, now + look) + b.off + drunk, -half, half), q = main, at = now + look, limit: number, bend: number;
+  const cut = b.cut ? t.cuts[b.cut - 1] : undefined, into = cut ? ahead(t, cut.from, now) : -1e9;
+  if (p.path) { q = t.paths[p.path]; at = p.s + look; lat = 0; if (at > q.length) { const c = t.cuts[p.path - 1]; at = c.to + (at - q.length); q = main; lat = clamp(p.lat, -3, 3); } }
+  else if (cut && into > -look && into < 45) { q = t.paths[b.cut]; at = Math.max(0, into + look); lat = 0; }
+  else for (const z of t.surges) if (b.surge && p.surge <= 0) { const d = ahead(t, now + look, z.s); if (d < 26 && d > -z.long / 2 - 4) lat = z.lat * along(main, main.half, z.s); }
+  const w = spot(q, at), x = w.x - Math.sin(w.a) * lat, y = w.y + Math.cos(w.a) * lat;
+
+  // ---- how fast
+  const early = now + v * (0.06 + 0.24 * (1 - K.late)), pace = K.pace * (1 + b.self * 0.008);
+  if (q === main && !p.path) {
+    const grips = speedAt(t, line.fast, early) * Math.sqrt(C.grip) * pace, slides = speedAt(t, line.slide, early) * Math.sqrt(C.grip) * pace;
+    bend = line.bend[nearest(main, now + v * 0.22)];
+    // One decision for every corner.
+    const c = Math.abs(bend) > 0.006 ? Math.sign(bend) * (1 + Math.floor(now / 90)) : 0;
+    if (c && Math.sign(c) !== Math.sign(b.corner)) { b.dares = sim.rng() < K.drift; b.corner = c; } else if (!c) b.corner = 0;
+    limit = b.dares || p.drift ? Math.max(grips, slides) : grips;
+  } else {
+    const i = nearest(q, Math.min(at, q.length)); let most = 0;
+    for (let k = -2; k < 22; k++) { const j = Math.min(q.n - 1, i + k); if (j >= 0) most = Math.max(most, Math.abs(q.bend[j]) * (k > 6 ? 0.6 : 1)); }
+    bend = q.bend[Math.max(0, i)]; limit = Math.sqrt((R.grip * 0.95) / Math.max(1e-4, most)) * pace;
+  }
+  if (b.slip > 0) limit *= 1.3;
+
+  // ---- the wheel: towards a point ahead, along an arc
+  const go = v > 3 ? Math.atan2(p.vy, p.vx) : p.aim, slide = turn(p.aim - go), off = turn(Math.atan2(y - p.y, x - p.x) - go - slide * (p.drift ? 0.75 : 0.35)), want = (2 * v * Math.sin(clamp(off, -1.3, 1.3))) / Math.max(4, Math.hypot(x - p.x, y - p.y));
+  const most = Math.max(0.15, Math.min(R.turnMost, (R.grip * C.grip) / Math.max(1, v)) * Math.min(1, v / 7)), tight = Math.abs(want) / most;
+  if (p.drift) {
+    const full = (R.driftGrip * C.grip) / Math.max(12, v), inside = ((want * p.drift) / full - R.driftWide) / (1 - R.driftWide);
+    cmd.steer = p.drift * clamp(inside * 2 - 1, -1, 1);
+    // Done when the road goes straight again, or when it would carry on into the wall.
+    cmd.drift = !(inside < -0.12 && b.since > 0.25) && !(bend * p.drift < 0.002 && inside < 0.25);
+    if (!cmd.drift) b.since = 0;
+  } else {
+    cmd.steer = clamp(want / most, -1, 1);
+    const sharp = v * v * Math.abs(bend) > R.grip * C.grip * 0.72 || tight > 0.92;
+    if (b.dares && sharp && b.since > 0.3 && v > R.driftFrom + 5 && Math.abs(cmd.steer) > 0.3 && Math.sign(bend) === Math.sign(cmd.steer) && !p.path && q === main) { cmd.drift = true; b.since = 0; }
+  }
+  if (b.slip > 0) cmd.steer = clamp(cmd.steer + b.way * 0.55, -1, 1);
+  if (v > limit * 1.03 + 0.5) { cmd.brake = true; }
+
+  // ---- the battery
+  let open = Infinity; for (let d = 10; d < v * 1.1; d += 8) open = Math.min(open, speedAt(t, b.dares ? line.slide : line.fast, now + d));
+  const last = lap >= s.laps - 1, room = open > v + 3 && !cmd.brake && Math.abs(cmd.steer) < 0.75, keep = last ? 0 : 25 * K.boost;
+  if (b.react >= 0) { cmd.boost = sim.ranks.time >= b.react && sim.ranks.time < b.react + 0.35 && K.boost > 0.4; if (sim.ranks.time > b.react + 0.35) b.react = -1; }
+  else {
+    // Good ones boost when they are slow and the road is free. Others when they think of it.
+    const good = p.power > keep + 12 && room && (v < R.top * 1.12 || p.surge > 0 || p.power > 85), stop = p.power < keep * 0.5 || !room;
+    if (!b.boost && good && sim.rng() < dt * (0.6 + 6 * K.boost)) b.boost = true; else if (b.boost && stop) b.boost = false;
+    cmd.boost = b.boost;
+  }
+
+  // ---- what they hold
+  if (p.item && p.roll <= 0) { b.item += dt; if (b.item > 0.4 + K.react && useful(sim, id, p, now, K.items, b.item)) { cmd.item = true; b.item = 0; } } else b.item = 0;
+  return cmd;
+}
+
+/** How far next to the ideal line: around others, towards boxes, and away from cones. */
+function place(sim: RaceSim, id: string, p: Player, now: number, v: number, care: number): number {
+  const s = sim.state, t = sim.track, main = t.paths[0], line = lineOf(t, sim.content.drive.main);
+  if (p.path) return 0;
+  let to = 0, near = 26;
+  for (const o of sim.ranks.list) {
+    if (o === id) continue;
+    const q = s.players.get(o)!;
+    if (q.path || q.back > 0 || q.ghost > 0) continue;
+    const d = ahead(t, now, lapAt(t, q)), slower = v - speedOf(q);
+    if (d < -4 || d > near) continue;
+    const side = q.lat - p.lat;
+    if (d < 5) { if (Math.abs(side) < BESIDE + 0.6) { to = p.lat - lineAt(t, line, now) + (side > 0 ? -0.9 : 0.9); near = d + 4; } continue; }
+    // Behind somebody as fast as you is a good place. Go past when there is speed for it.
+    if (slower < 1.5 && d > 7) continue;
+    const mid = lineAt(t, line, now + d), half = along(main, main.half, now + d) - 1.6, left = q.lat - BESIDE, right = q.lat + BESIDE;
+    if (Math.abs(q.lat - (mid + to)) > BESIDE - 0.3) continue;
+    const bestLeft = left > -half, bestRight = right < half;
+    to = (bestLeft && (!bestRight || Math.abs(left - p.lat) < Math.abs(right - p.lat)) ? left : bestRight ? right : p.lat) - mid; near = d;
+  }
+  if (near === 26 && !p.item && sim.items.on) {
+    let least = Infinity;
+    for (const [i, b] of t.boxes.entries()) {
+      if (b.path || s.taken[i] === "1") continue;
+      const d = ahead(t, now, b.s);
+      if (d < 4 || d > 55) continue;
+      const w = spot(main, b.s), lat = (b.y - w.y) * Math.cos(w.a) - (b.x - w.x) * Math.sin(w.a), far = Math.abs(lat - lineAt(t, line, b.s)) + d * 0.02;
+      if (far < least) { least = far; to = lat - lineAt(t, line, b.s); }
+    }
+  }
+  for (const o of s.things.values()) {
+    if (o.kind !== "cone") continue;
+    const d = Math.hypot(o.x - p.x, o.y - p.y);
+    if (d > 14 + 26 * care || (o.x - p.x) * p.vx + (o.y - p.y) * p.vy < 0) continue;
+    const at = now + d, w = spot(main, at), lat = (o.y - w.y) * Math.cos(w.a) - (o.x - w.x) * Math.sin(w.a), mine = lineAt(t, line, at) + to;
+    if (Math.abs(lat - mine) < 2.6) to += lat > mine ? lat - 2.7 - mine : lat + 2.7 - mine;
+  }
+  return to;
+}
+
+/** Is this a good moment for what they hold? */
+function useful(sim: RaceSim, id: string, p: Player, now: number, care: number, held: number): boolean {
+  const item = p.item as Item, n = sim.ranks.list.indexOf(id), s = sim.state, t = sim.track;
+  if (held > 14 - 6 * care || sim.rng() > care + 0.3) return held > 3;
+  const behind = sim.ranks.list[n + 1], front = sim.ranks.list[n - 1], gap = (o?: string) => (o ? Math.abs(ahead(t, now, lapAt(t, s.players.get(o)!))) : 1e9);
+  if (item === "juice") return p.power < 55 && p.drift === 0;
+  if (item === "cone") return gap(behind) < 25 && gap(behind) > 6;
+  if (item === "toy") return !!front && gap(front) < 90;
+  if (item === "bag") return p.bag <= 0 && n < sim.ranks.list.length - 1;
+  return n > 0;
+}

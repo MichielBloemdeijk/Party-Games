@@ -1,0 +1,261 @@
+import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import { Slot } from "../../core/shared/schema.ts";
+import { botThink, cruise, newBrain, type Brain } from "./bots.ts";
+import { touch } from "./contact.ts";
+import { hitCar, put, speedOf, stepCar, type Road } from "./drive.ts";
+import { Items } from "./items.ts";
+import { defaultContent } from "./library.ts";
+import { Order } from "./order.ts";
+import { Player, RaceState, type Command, type Fx } from "./schema.ts";
+import { FASTEST_LAP, MAX_RACES, POINTS, type BotDef, type Content } from "./spec.ts";
+import { trackOf, type Track } from "./track.ts";
+import { TRACKS } from "./tracks/index.ts";
+
+interface PlayerMeta extends MatchMeta {
+  brain: Brain | null;
+  boost: boolean; item: boolean;
+  /** Seconds since the boost key went down, to see who jumped the lights. */
+  pressed: number;
+  /** Places in the races of this match so far. */
+  places: number[];
+  /** Pushes that everybody has seen already do not need a sound again. */
+  bumped: number;
+}
+/** One more light every this many seconds. */
+const LIGHT = 0.5;
+/** Boosting this soon after the lights is a perfect start, or a good one. */
+export const PERFECT = 0.22, GOOD = 0.5;
+/** A press this shortly before the lights go out is too early. */
+const EARLY = 0.5;
+
+/** The authoritative game. It has no networking or rendering, so tests can run it directly. */
+export class RaceSim extends Match<Player, Content, PlayerMeta> {
+  readonly state = new RaceState();
+  content: Content;
+  readonly rng: () => number;
+  readonly emit: (fx: Fx) => void;
+  track!: Track;
+  ranks!: Order;
+  readonly items: Items;
+  /** Who starts where, the first one in front. */
+  grid: string[] = [];
+  private hold = 1; private winner = ""; private world: Road;
+
+  constructor(opts: { content?: Content; emit?: (fx: Fx) => void; rng?: () => number } = {}) {
+    super();
+    this.content = opts.content ?? defaultContent();
+    this.emit = opts.emit ?? (() => {});
+    this.rng = opts.rng ?? Math.random;
+    this.items = new Items(this);
+    const sim = this;
+    this.world = { get track() { return sim.track; }, get rules() { return sim.content.drive.main; }, car: Object.values(this.content.classes)[0], frozen: false, draft: 0, wing: false, slow: 1, help: 0 };
+    this.contentChanged();
+    this.startMatch();
+  }
+
+  // ---------------------------------------------------------------- lookups
+
+  get rules() { return this.content.world.main; }
+  /** Nobody may drive yet. */
+  get frozen(): boolean { const s = this.state; return s.phase === "countdown" || (s.phase === "playing" && (s.stage === "intro" || s.stage === "lights")); }
+  /** Is there a race that counts right now? */
+  get racing(): boolean { const s = this.state; return s.phase === "playing" && (s.stage === "race" || s.stage === "flag"); }
+  active(p: Player): boolean { return p.inGame; }
+  skillOf(_p: Player): BotDef { return this.content.bots[this.state.botLevel] ?? Object.values(this.content.bots)[0]; }
+  setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
+  /** The level of a race: the chosen one first, and then the ones after it. */
+  levelOf(race: number): string { const ids = Object.keys(this.content.levels); return ids[(Math.max(0, ids.indexOf(this.state.level)) + race) % ids.length]; }
+
+  protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
+  protected newMeta(cls: string, bot: boolean): PlayerMeta { return { respawnIn: 0, nextClass: cls, brain: bot ? newBrain(this.rng) : null, boost: false, item: false, pressed: 9, places: [], bumped: 0 }; }
+
+  // ---------------------------------------------------------------- races
+
+  loadLevel(): void {
+    const s = this.state;
+    s.race = 0; s.races = Math.max(1, Math.min(MAX_RACES, Math.floor(this.mode.races)));
+    this.winner = "";
+    for (const m of this.meta.values()) m.places = [];
+    this.grid = [...s.players].filter(([, p]) => p.inGame).map(([id]) => id);
+    for (let i = this.grid.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [this.grid[i], this.grid[j]] = [this.grid[j], this.grid[i]]; }
+    this.prepare();
+  }
+  /** Gets everything ready for race number `state.race`. */
+  private prepare(): void {
+    const s = this.state;
+    s.track = this.levelOf(s.race);
+    const level = this.content.levels[s.track];
+    this.track = trackOf(TRACKS[level.track as keyof typeof TRACKS] ?? Object.values(TRACKS)[0]);
+    s.laps = Math.max(1, Math.min(50, Math.round(level.laps * this.mode.lapsScale)));
+    s.clock = s.left = s.lights = s.record = 0; s.recordBy = ""; s.stage = "lights";
+    this.hold = this.rules.lightsHold + this.rng() * this.rules.lightsMore;
+    this.ranks = new Order(this);
+    this.items.reset();
+  }
+  /** On the grid, or behind everybody for whoever comes in halfway. */
+  spawn(id: string): void {
+    const s = this.state, p = s.players.get(id), m = this.meta.get(id);
+    if (!p || !m) return;
+    const live = this.racing && this.ranks.time > 0;
+    let s0: number, far: number, lat: number;
+    if (live) {
+      const last = this.ranks.list.filter((o) => o !== id && this.ranks.runs.has(o)).at(-1);
+      far = (last ? this.ranks.run(last).far : 0) - 12; lat = 0; s0 = far;
+    } else {
+      if (!this.grid.includes(id)) this.grid.push(id);
+      const n = this.grid.indexOf(id); far = s0 = -7 - n * 6.5; lat = n % 2 ? 3 : -3;
+    }
+    const R = this.content.drive.main;
+    p.alive = true;
+    Object.assign(p, { power: R.startCharge, surge: 0, safe: 0, ghost: live ? R.ghostTime * 1.5 : 0, held: false, bog: 0, draft: 0, wing: false, slow: 1, help: 0, lap: 1, gap: 0, ahead: 0, lapTime: 0, best: 0, time: 0, react: 0, got: 0, item: "", roll: 0, bag: 0, place: 0 });
+    put(p, this.track, s0, lat, live ? R.backSpeed : 0);
+    m.boost = m.item = false; m.pressed = 9;
+    if (p.bot) m.brain = newBrain(this.rng);
+    this.ranks.add(id, p, far);
+    if (!live) p.place = this.grid.indexOf(id) + 1;
+  }
+
+  /** Called when somebody has driven all laps. */
+  finished(id: string, n: number): void {
+    const s = this.state, p = s.players.get(id)!;
+    this.emit({ k: "finish", id, n, t: p.time });
+    if (s.stage === "race") { s.stage = "flag"; s.left = this.rules.finishTime; s.clock = 0; }
+  }
+  private go(): void {
+    const s = this.state;
+    s.stage = "race"; s.clock = 0; s.lights = 0;
+    this.emit({ k: "go" });
+    for (const [id, m] of this.meta) {
+      const p = s.players.get(id);
+      if (!p?.inGame || !(m.boost || m.pressed < EARLY)) continue;
+      p.bog = 0.7; p.react = -1; this.emit({ k: "start", id, t: -1 });
+    }
+  }
+  private endRace(): void {
+    const s = this.state, list = this.ranks.list;
+    list.forEach((id, n) => {
+      const p = s.players.get(id)!, m = this.meta.get(id)!;
+      p.got = (POINTS[n] ?? 1) + (s.recordBy === id && n < 10 ? FASTEST_LAP : 0); p.kos += p.got;
+      m.places.push(n + 1);
+    });
+    for (const p of s.players.values()) { p.item = ""; p.roll = 0; }
+    this.emit({ k: "points", race: s.race });
+    if (s.race + 1 < s.races) { s.stage = "table"; s.clock = 0; return; }
+    const order = this.standings();
+    order.forEach((id, n) => { s.players.get(id)!.place = n + 1; });
+    s.stage = "table"; s.clock = 0;
+    this.winner = order[0] ?? "";
+  }
+  /** Everybody by points. Whoever has the better races is first with as many points. */
+  standings(): string[] {
+    const s = this.state, best = (id: string) => [...(this.meta.get(id)?.places ?? [])].sort((a, b) => a - b);
+    return [...s.players].filter(([, p]) => p.inGame).map(([id]) => id).sort((a, b) => {
+      const d = s.players.get(b)!.kos - s.players.get(a)!.kos;
+      if (d) return d;
+      const pa = best(a), pb = best(b);
+      for (let i = 0; i < Math.max(pa.length, pb.length); i++) if (pa[i] !== pb[i]) return (pa[i] ?? 99) - (pb[i] ?? 99);
+      return (this.meta.get(a)?.places.at(-1) ?? 99) - (this.meta.get(b)?.places.at(-1) ?? 99);
+    });
+  }
+  private nextRace(): void {
+    const s = this.state;
+    s.race++;
+    const order = this.standings();
+    this.grid = this.mode.reverse ? order.reverse() : order;
+    this.prepare();
+    s.stage = "intro";
+    for (const id of this.grid) this.spawn(id);
+  }
+  /** "" while there are races left. */
+  protected override forced(): string | undefined { return this.mode.winBy === "none" ? undefined : this.winner; }
+
+  // ---------------------------------------------------------------- driving
+
+  apply(id: string, cmd: Command, dt: number): void {
+    const s = this.state, p = s.players.get(id), m = this.meta.get(id);
+    if (!p?.inGame || !m) return;
+    if (s.phase === "lobby") return;
+    m.pressed += dt;
+    if (cmd.boost && !m.boost) {
+      m.pressed = 0;
+      if (this.racing && !p.react && this.ranks.time < GOOD && this.ranks.time >= 0) {
+        p.react = Math.max(0.01, this.ranks.time);
+        p.kick = Math.max(p.kick, this.ranks.time < PERFECT ? 1.2 : 0.7);
+        this.emit({ k: "start", id, t: p.react });
+      }
+    }
+    if (cmd.item && !m.item && this.racing && !p.time) this.items.use(id, p);
+    m.boost = cmd.boost; m.item = cmd.item;
+    // Whoever is there drives on by itself: see tick().
+    if (p.time || s.phase === "results" || s.stage === "table") return;
+    this.move(id, p, cmd, dt);
+  }
+  private move(id: string, p: Player, cmd: Command, dt: number): void {
+    const w = this.world;
+    w.car = this.classOf(p); w.frozen = this.frozen; w.draft = p.draft; w.wing = p.wing; w.slow = p.slow; w.help = p.help * this.rules.catchUp;
+    stepCar(p, cmd, w, dt, (h) => {
+      if (h.k === "fall") p.falls++;
+      this.emit({ ...h, id } as Fx);
+    });
+  }
+
+  tick(dt: number): void {
+    const s = this.state;
+    if (s.phase === "countdown" && !s.practice) this.shine(Math.ceil(this.rules.lights - s.timer / LIGHT));
+    if (s.phase === "countdown" && s.practice > 1) this.shine(Math.ceil(this.rules.lights - s.timer / LIGHT));
+    if (s.phase === "playing") this.flow(dt);
+    if (s.phase === "lobby") return this.stepPhase(dt);
+    const over = s.phase === "results" || s.stage === "table";
+    for (const [id, p] of s.players) {
+      const m = this.meta.get(id);
+      if (!p.inGame || !m) continue;
+      if (p.time || over) this.move(id, p, cruise(this, p), dt);
+      else if (m.brain) this.apply(id, s.botMode === "still" ? { steer: 0, gas: false, brake: true, drift: false, boost: false, item: false, help: false } : botThink(this, id, p, m.brain, dt), dt);
+    }
+    if (!this.frozen) this.contacts(dt);
+    if (this.racing) {
+      this.ranks.tick(dt);
+      this.items.tick(dt);
+      this.ending(dt);
+    }
+    this.stepPhase(dt);
+    if (this.mode.winBy === "none" && s.phase === "playing" && s.stage === "lights") this.go();
+  }
+  private shine(n: number): void {
+    const s = this.state, to = Math.max(0, Math.min(this.rules.lights, n));
+    if (to > s.lights) { s.lights = to; this.emit({ k: "light", n: to }); }
+  }
+  private flow(dt: number): void {
+    const s = this.state;
+    s.clock += dt;
+    if (s.stage === "intro") { if (s.clock >= this.rules.introTime) { s.stage = "lights"; s.clock = 0; } }
+    else if (s.stage === "lights") {
+      if (s.lights < this.rules.lights) { this.shine(Math.floor(s.clock / LIGHT)); if (s.lights >= this.rules.lights) s.clock = 0; }
+      else if (s.clock >= this.hold) this.go();
+    } else if (s.stage === "table" && !this.winner && s.clock >= this.rules.tableTime) this.nextRace();
+  }
+  /** Not everybody has to be there: a while after the first one, it is over. */
+  private ending(dt: number): void {
+    const s = this.state;
+    if (s.stage !== "flag") return;
+    s.left = Math.max(0, s.left - dt);
+    const busy = [...s.players.values()].filter((p) => p.inGame && !p.time);
+    // Nobody has to wait for computer players only.
+    if (!busy.some((p) => !p.bot) && s.clock > 4) s.left = Math.min(s.left, busy.length ? 2 : 0);
+    if (s.left <= 0) this.endRace();
+  }
+  private contacts(dt: number): void {
+    const s = this.state, all = [...s.players].filter(([, p]) => p.inGame && !p.back && !p.ghost), push = this.rules.bumpPush;
+    for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const [ia, a] = all[i], [ib, b] = all[j];
+      if (a.time && b.time) continue;
+      const hard = touch(a, b, this.classOf(a).weight, this.classOf(b).weight, push, dt);
+      if (hard < 2.5) continue;
+      const m = this.meta.get(ia)!, n = this.meta.get(ib)!, now = this.ranks.time;
+      if (now - m.bumped > 0.25 || now - n.bumped > 0.25) { m.bumped = n.bumped = now; this.emit({ k: "bump", id: ia, by: ib, p: Math.min(1, hard / 14) }); }
+    }
+  }
+  /** For laws and tests. */
+  spin(id: string): void { const p = this.state.players.get(id); if (p) hitCar(p, this.content.drive.main); }
+  speed(id: string): number { const p = this.state.players.get(id); return p ? speedOf(p) : 0; }
+}

@@ -1,0 +1,141 @@
+import { hitCar, lapAt, speedOf } from "./drive.ts";
+import { Thing, type Player } from "./schema.ts";
+import type { RaceSim } from "./sim.ts";
+import { ahead, along, heightAt, lapOf, spot } from "./track.ts";
+
+// What is in the boxes. Whoever is behind gets the strong ones more often. Every hit costs about a second.
+
+export const ITEMS = {
+  juice: { name: "Juice Can", about: "Fills your battery and pushes", first: 2, last: 6 },
+  cone: { name: "Traffic Cone", about: "Drop it behind you", first: 5, last: 0.3 },
+  toy: { name: "Toy Car", about: "Chases whoever is in front of you", first: 1.2, last: 3.5 },
+  bag: { name: "Airbag", about: "Takes the next hit for you", first: 4, last: 1 },
+  safety: { name: "Safety Car", about: "The leader has to wait behind it", first: 0, last: 2.2 },
+} as const;
+export type Item = keyof typeof ITEMS;
+export const ITEM_LIST = Object.keys(ITEMS) as Item[];
+/** Nobody gets the Safety Car in the first seconds, or two of them right after each other. */
+const SAFETY_FROM = 20, SAFETY_AGAIN = 14;
+
+interface Toy { s: number; far: number; lat: number; life: number; age: number; path: number }
+
+export class Items {
+  private away: number[] = [];
+  private lives = new Map<string, number>(); private toys = new Map<string, Toy>();
+  private next = 1; private quiet = SAFETY_FROM;
+  /** The last thing that people hit, for the achievements. */
+  private sim: RaceSim;
+  constructor(sim: RaceSim) { this.sim = sim; }
+  private get rules() { return this.sim.content.items.main; }
+  get on(): boolean { return this.rules.on && this.sim.mode.items; }
+
+  reset(): void {
+    const s = this.sim.state;
+    this.away = this.sim.track.boxes.map(() => 0); this.lives.clear(); this.toys.clear(); s.things.clear(); this.quiet = SAFETY_FROM;
+    s.taken = this.on ? "0".repeat(this.away.length) : "1".repeat(this.away.length); s.safety = 0; s.safetyFor = "";
+  }
+  /** What somebody at this place gets, 0 = first and 1 = last. */
+  draw(part: number): Item {
+    const k = part ** 0.8, weigh = ITEM_LIST.map((i) => (i === "safety" && this.quiet > 0 ? 0 : ITEMS[i].first + (ITEMS[i].last - ITEMS[i].first) * k));
+    let luck = this.sim.rng() * weigh.reduce((a, b) => a + b, 0);
+    for (const [n, w] of weigh.entries()) if ((luck -= w) < 0) return ITEM_LIST[n];
+    return "juice";
+  }
+
+  tick(dt: number): void {
+    const { sim } = this, s = sim.state, R = this.rules, D = sim.content.drive.main, t = sim.track;
+    this.quiet -= dt;
+    if (this.on) {
+      let changed = false;
+      this.away.forEach((v, i) => { if (v > 0 && (this.away[i] = v - dt) <= 0) changed = true; });
+      for (const [id, p] of s.players) {
+        if (!p.inGame || p.time || p.back > 0) continue;
+        for (const [i, b] of t.boxes.entries()) if (this.away[i] <= 0 && Math.abs(b.x - p.x) < 2 && Math.abs(b.y - p.y) < 2 && Math.abs(b.z - p.z) < 2.2) {
+          this.away[i] = R.back; changed = true; sim.emit({ k: "box", id, i });
+          if (!p.item && !p.roll) { p.item = this.draw((p.place - 1) / Math.max(1, sim.ranks.list.length - 1)); p.roll = R.roll; }
+        }
+      }
+      if (changed) s.taken = this.away.map((v) => (v > 0 ? 1 : 0)).join("");
+    }
+    for (const [id, p] of s.players) {
+      if (p.roll > 0 && (p.roll = Math.max(0, p.roll - dt)) === 0 && p.item) sim.emit({ k: "item", id, item: p.item });
+      if (p.bag > 0) p.bag = Math.max(0, p.bag - dt);
+    }
+    for (const [k, left] of this.lives) if (left <= dt) this.remove(k); else this.lives.set(k, left - dt);
+    for (const [k, toy] of this.toys) this.roll(k, toy, dt);
+    for (const [k, o] of s.things) {
+      const age = this.toys.get(k)?.age ?? 9;
+      for (const [id, p] of s.players) {
+        if (!p.inGame || p.time || (id === o.owner && age < 1.2) || p.back > 0 || p.ghost > 0 || Math.abs(o.x - p.x) > 2.1 || Math.abs(o.y - p.y) > 2.1 || Math.abs(o.z - p.z) > 1.4) continue;
+        this.hit(id, o.owner, o.kind); this.remove(k);
+        break;
+      }
+    }
+    this.waiting(dt, D.top);
+  }
+  private remove(k: string): void { this.lives.delete(k); this.toys.delete(k); this.sim.state.things.delete(k); }
+
+  /** Something bad happens to somebody, unless they are safe. */
+  hit(id: string, by: string, item: string): boolean {
+    const p = this.sim.state.players.get(id);
+    if (!p || p.safe > 0 || p.ghost > 0 || p.time) return false;
+    if (p.bag > 0) { p.bag = 0; p.safe = 0.8; this.sim.emit({ k: "saved", id, by, item }); return false; }
+    hitCar(p, this.sim.content.drive.main);
+    this.sim.emit({ k: "hit", id, by, item });
+    return true;
+  }
+
+  use(id: string, p: Player): void {
+    if (!p.item || p.roll > 0 || p.back > 0 || p.spin > 0) return;
+    const { sim } = this, s = sim.state, R = this.rules, t = sim.track, item = p.item as Item, last = (p.place - 1) / Math.max(1, sim.ranks.list.length - 1);
+    p.item = "";
+    sim.emit({ k: "use", id, item });
+    if (item === "juice") { p.power = Math.min(100, p.power + R.juice * (1 + 0.6 * last)); p.kick = Math.max(p.kick, R.juiceKick * (1 + 0.8 * last)); }
+    else if (item === "bag") p.bag = R.bagTime;
+    else if (item === "cone") {
+      const k = `c${this.next++}`, q = t.paths[p.path], s0 = p.s - 4.5, w = spot(q, s0), o = new Thing();
+      Object.assign(o, { kind: "cone", x: w.x - Math.sin(w.a) * p.lat, y: w.y + Math.cos(w.a) * p.lat, z: heightAt(q, s0, p.lat), a: p.aim, owner: id });
+      s.things.set(k, o); this.lives.set(k, R.coneLife);
+    } else if (item === "toy") {
+      const k = `t${this.next++}`, o = new Thing(), at = sim.ranks.list.indexOf(id), target = sim.ranks.list.slice(0, Math.max(0, at)).reverse().find((q) => !s.players.get(q)!.time) ?? "";
+      Object.assign(o, { kind: "toy", x: p.x + Math.cos(p.aim) * 3, y: p.y + Math.sin(p.aim) * 3, z: p.z, a: p.aim, owner: id, target });
+      s.things.set(k, o); this.toys.set(k, { s: lapAt(t, p) + 3, far: sim.ranks.run(id).far + 3, lat: p.lat, life: R.toyLife, age: 0, path: p.path });
+    } else {
+      const to = sim.ranks.list.find((q) => q !== id && !s.players.get(q)!.time);
+      if (!to) return;
+      s.safety = R.safetyTime; s.safetyFor = to; this.quiet = SAFETY_AGAIN + R.safetyTime; sim.emit({ k: "safety", id: to, by: id });
+    }
+  }
+
+  /** A Toy Car drives along the road and turns towards its target when that is close. */
+  private roll(k: string, y: Toy, dt: number): void {
+    const { sim } = this, s = sim.state, t = sim.track, o = s.things.get(k)!, R = this.rules, target = s.players.get(o.target), run = sim.ranks.runs.get(o.target);
+    y.age += dt; y.life -= dt;
+    if (y.life <= 0 || (target && target.time)) return this.remove(k);
+    const gap = run ? run.far - y.far : 60, v = R.toySpeed * (gap < 12 && target ? Math.max(0.75, Math.min(1, (speedOf(target) + 9) / R.toySpeed)) : 1);
+    y.far += v * dt; y.s += v * dt;
+    if (y.s >= t.length) y.s -= t.length;
+    // It takes the same shortcut as its target.
+    let path = 0, at = y.s;
+    if (target?.path) { const c = t.cuts[target.path - 1], long = (((c.to - c.from) % t.length) + t.length) % t.length, d = ahead(t, c.from, y.s); if (d > 0 && d < long) { path = target.path; at = (d / long) * t.paths[path].length; } }
+    const q = t.paths[path], half = along(q, q.half, at) - 0.8, want = gap < 45 && gap > -4 && target ? target.lat : path === y.path ? y.lat * (1 - dt * 0.4) : 0;
+    y.path = path; y.lat += Math.max(-13 * dt, Math.min(13 * dt, Math.max(-half, Math.min(half, want)) - y.lat));
+    const w = spot(q, at), x = w.x - Math.sin(w.a) * y.lat, z = w.y + Math.cos(w.a) * y.lat;
+    o.a = Math.atan2(z - o.y, x - o.x); o.x = x; o.y = z; o.z = heightAt(q, at, y.lat);
+    if (target && gap < -14) this.remove(k);
+  }
+
+  /** The Safety Car stays in front of the leader. Whoever is close behind has to wait too. */
+  private waiting(dt: number, _top: number): void {
+    const s = this.sim.state, R = this.rules, lead = this.sim.ranks.runs.get(s.safetyFor);
+    if (s.safety > 0) {
+      s.safety = Math.max(0, s.safety - dt);
+      if (!lead || s.players.get(s.safetyFor)!.time) s.safety = 0;
+      else s.safetyS = lapOf(this.sim.track, 0, (((lead.far + 15) % this.sim.track.length) + this.sim.track.length) % this.sim.track.length);
+    }
+    for (const [id, p] of s.players) {
+      const r = this.sim.ranks.runs.get(id), d = lead && r ? lead.far - r.far : 1e9, on = s.safety > 0 && d >= -20 && d < R.safetyLong && !p.time, to = on ? R.safetyTop + (1 - R.safetyTop) * Math.max(0, d / R.safetyLong) ** 2 : 1;
+      if (p.slow !== to) p.slow += Math.max(-dt * 1.6, Math.min(dt * 1.2, to - p.slow));
+    }
+  }
+}

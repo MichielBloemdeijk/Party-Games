@@ -1,0 +1,168 @@
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
+import { anyway, bool, fair, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { TRACKS } from "./tracks/index.ts";
+
+/** Most races of a Grand Prix. */
+export const MAX_RACES = 5;
+/** Points by place. Everybody gets something, so the last race still matters. */
+export const POINTS = [15, 12, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+export const FASTEST_LAP = 1;
+
+const TRACK_IDS = Object.keys(TRACKS) as (keyof typeof TRACKS)[];
+
+// Distances are in metres and a car is about 4 long. Times are in seconds. The battery goes from 0 to 100.
+export const SPEC = {
+  world: {
+    lights: num(5, 2, 8, "Start lights. One more every half a second"),
+    lightsHold: num(0.7, 0.2, 5, "At least this long all lights are on, before they go out"),
+    lightsMore: num(1.5, 0, 5, "And at most this much longer. Nobody knows"),
+    finishTime: num(14, 3, 60, "Seconds that the others have left when the first one is there"),
+    tableTime: num(8, 2, 20, "Seconds to look at the points between two races"),
+    introTime: num(4, 0, 12, "Seconds to look at the next track before the lights"),
+    catchUp: num(0.05, 0, 0.3, "How much faster the last one may be than the first one. 0 = no help"),
+    catchGap: num(260, 20, 1000, "How many metres behind the first one you get all of that help"),
+    bumpPush: num(0.5, 0, 2, "How hard cars push each other away"),
+    practice: practiceField(60),
+  },
+  drive: {
+    top: num(46, 10, 90, "Top speed on the road"),
+    accel: num(21, 3, 60, "How fast you get going"),
+    pull: num(1.9, 0.3, 6, "How strongly you get the last bit of speed"),
+    fade: num(0.85, 0.1, 5, "How soon extra speed is gone after a boost"),
+    brake: num(40, 5, 90),
+    grip: num(40, 10, 90, "How hard you can go round a corner without drifting. Higher = tighter"),
+    hold: num(9.5, 1, 30, "How soon the car goes where its nose points. Lower = heavier"),
+    keep: num(0.84, 0, 1, "How much speed you keep while the tyres pull you round"),
+    turnMost: num(2.5, 0.5, 6, "Fastest turn at low speed, in radians per second"),
+    steerIn: num(5.2, 1, 30, "How fast the wheel turns when you press a key"),
+    steerOut: num(8.5, 1, 30, "How fast it goes back"),
+    help: num(1, 0, 2, "How much the steering help does, for whoever has it on"),
+    slope: num(5, 0, 30, "How much faster you go down and slower you go up a hill"),
+    gravity: num(27, 5, 60),
+    airSteer: num(0.45, 0, 1, "Steering in the air"),
+
+    driftGrip: num(62, 10, 120, "The tightest that a drift goes, like grip"),
+    driftWide: num(0.3, 0, 1, "The widest that a drift goes, as a part of that"),
+    driftHold: num(3.7, 0.5, 20, "Lower = the tail comes out further"),
+    driftKeep: num(0.93, 0, 1, "How much speed you keep in a drift"),
+    driftTop: num(0.965, 0.5, 1.2, "Top speed in a drift, times the normal one"),
+    driftFrom: num(15, 0, 40, "You need this speed to drift"),
+    stage1: num(0.55, 0.1, 5, "Seconds of a tight drift for blue sparks"),
+    stage2: num(1.25, 0.1, 8, "For orange sparks"),
+    stage3: num(2.1, 0.1, 10, "For pink sparks"),
+
+    boost: num(12, 0, 60, "Extra speed while boosting"),
+    boostUse: num(25, 0, 100, "Battery that boosting costs per second"),
+    boostFrom: num(6, 0, 50, "You need this much battery to begin"),
+    kick: num(9, 0, 40, "Extra speed after a drift, a pad or a perfect start"),
+    kick1: num(0.3, 0, 4, "Seconds of that after blue sparks"),
+    kick2: num(0.6, 0, 4), kick3: num(1, 0, 4),
+    padKick: num(0.9, 0, 4, "Seconds of that from a strip on the road"),
+    surgeTime: num(12, 1, 60, "Seconds that Surge lasts"),
+    surgeBoost: num(6, 0, 40, "Extra speed of a boost during Surge"),
+    surgeUse: num(0.6, 0, 2, "What a boost costs during Surge, times the normal cost"),
+
+    charge1: num(7, 0, 100, "Battery you get for blue sparks"),
+    charge2: num(16, 0, 100), charge3: num(28, 0, 100),
+    chargeBrake: num(0.7, 0, 10, "Battery for braking, per 100 of speed squared"),
+    chargeDraft: num(5, 0, 100, "Battery per second right behind somebody"),
+    drain: num(0.7, 0, 10, "Battery that driving costs per second"),
+    emptyTop: num(0.94, 0.3, 1, "Top speed with an empty battery"),
+    startCharge: num(45, 0, 100, "Battery at the start"),
+
+    draft: num(4.5, 0, 40, "Extra speed right behind somebody"),
+    draftLong: num(24, 3, 80, "How far behind a car that still works"),
+    draftWide: num(2.6, 0.5, 8, "And how far to the side"),
+    wing: num(4, 0, 40, "Extra speed with the wing open"),
+    wingGap: num(1, 0.1, 5, "The wing opens when you are at most this many seconds behind somebody"),
+
+    grass: num(0.62, 0.1, 1, "Speed on grass and snow, times the normal one"),
+    sand: num(0.58, 0.1, 1),
+    tarmac: num(0.93, 0.1, 1, "Next to the road in the city"),
+    offBoost: num(0.55, 0, 1, "How much of that you do not feel while you boost"),
+    wallSlow: num(0.75, 0, 1, "How much a wall slows you down when you hit it straight on"),
+    wallTurn: num(0.55, 0, 1, "How much a wall turns you along"),
+    spinTime: num(0.8, 0.1, 5, "How long you spin when something hits you"),
+    spinSlow: num(0.42, 0, 1, "What is left of your speed then"),
+    safeTime: num(2.2, 0, 10, "Seconds that nothing can hit you after that"),
+    backTime: num(0.6, 0, 5, "Seconds until you are back after a fall"),
+    backSpeed: num(24, 0, 60, "Speed you get back with"),
+    ghostTime: num(1.6, 0, 10, "Seconds that others drive through you then"),
+  },
+  items: {
+    on: fair(anyway, bool(true, "Item boxes on the road")),
+    back: num(4, 0.5, 60, "Seconds until a box is there again"),
+    roll: num(0.9, 0, 5, "Seconds before you know what you got"),
+    juice: num(45, 0, 100, "Battery from a Juice Can"),
+    juiceKick: num(1.1, 0, 5, "And seconds of a push"),
+    coneLife: num(40, 1, 200, "Seconds that a cone stays"),
+    toySpeed: num(74, 10, 150, "How fast a Toy Car drives"),
+    toyLife: num(7, 1, 30),
+    bagTime: num(9, 1, 60, "Seconds that the Airbag stays"),
+    safetyTime: num(4, 0.5, 20, "Seconds that the Safety Car stays in front of the leader"),
+    safetyTop: num(0.68, 0.1, 1, "How fast the leader may go then, times the normal speed"),
+    safetyLong: num(45, 5, 300, "Whoever is this close behind the leader has to wait too"),
+  },
+  view: {
+    fov: num(66, 40, 110, "Field of view when standing still"),
+    fovMore: num(20, 0, 50, "How much wider it gets when you go fast"),
+    distance: num(6.6, 3, 16, "How far the camera is behind the car"),
+    height: num(2.7, 1, 10),
+    shake: num(1, 0, 4),
+    particles: num(1, 0, 3),
+    volume: num(0.5, 0, 1),
+  },
+  bots: {
+    name: text("New difficulty"),
+    pace: num(1, 0.5, 1.2, "How much of the possible speed in a corner they dare"),
+    late: num(1, 0, 1, "How late they brake"),
+    drift: num(1, 0, 1, "How often they drift where they should"),
+    precise: num(1, 0, 1, "How well they hold their line"),
+    boost: num(1, 0, 1, "How well they choose the moment to boost"),
+    items: num(1, 0, 1, "How well they use items"),
+    react: num(0.2, 0.05, 2, "Seconds to react to the lights and to others"),
+    slips: num(0, 0, 10, "Mistakes per minute"),
+  },
+  // The cars. Small differences, so that everybody can pick the one they like.
+  classes: {
+    name: text("New car"),
+    team: text("New team"),
+    about: text("", "One short sentence"),
+    top: num(1, 0.5, 1.5, "Top speed, times the normal one"),
+    accel: num(1, 0.5, 2),
+    grip: num(1, 0.5, 2),
+    charge: num(1, 0.3, 3, "How fast sparks and battery charge"),
+    weight: num(1, 0.3, 3, "Heavy cars push light ones away"),
+  },
+  skins: SKIN_FIELDS,
+  levels: {
+    name: text("New track"),
+    track: pick("harbour", TRACK_IDS, "The road"),
+    laps: num(3, 1, 20),
+  },
+  modes: {
+    ...MODE_FIELDS,
+    winBy: pick("kos", ["none", "last", "kos"], "none = endless"),
+    winsNeeded: fair(anyway, num(1, 1, 20)),
+    countdown: fair(anyway, num(9, 0, 10)),
+    resultsTime: fair(anyway, num(7, 0.5, 15)),
+    respawn: bool(true, "Come back after falling"),
+    races: num(3, 1, MAX_RACES, "Races in a match, each on the next track"),
+    lapsScale: num(1, 0.2, 4, "Multiplies the laps of every track"),
+    items: bool(true, "Item boxes on the road"),
+    reverse: bool(true, "After the first race, whoever has the most points starts at the back"),
+  },
+} as const satisfies Record<string, Record<string, Field>>;
+
+type Spec = typeof SPEC;
+export type Group = keyof Spec;
+export type Entry<G extends Group> = EntryOf<Spec[G]>;
+export type Content = { [G in Group]: Record<string, Entry<G>> };
+export type Drive = Entry<"drive">;
+export type CarDef = Entry<"classes">;
+export type LevelDef = Entry<"levels">;
+export type ModeDef = Entry<"modes">;
+export type BotDef = Entry<"bots">;
+export type ItemRules = Entry<"items">;
+export type { SkinDef };
+export const SINGLES: readonly string[] = ["world", "drive", "items", "view"];
