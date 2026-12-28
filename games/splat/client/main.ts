@@ -9,12 +9,13 @@ import { placedSolids, stepPlayer, type BunkerSolid, type Mover, type MoveWorld 
 import { Input, PREDICTED, type Command, type Fx, type PaintState, type Player } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { Controls, Looker } from "./controls.ts";
-import { canvasTexture } from "./field.ts";
 import { drawSimply } from "./soft.ts";
+import { howTo } from "./howto.ts";
 import { PaintHud } from "./hud.ts";
 import { initWet } from "./sounds.ts";
 import { best, Touch } from "./touch.ts";
 import { PaintView, type Place } from "./view.ts";
+import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { el } from "../../../core/client/dom.ts";
 
@@ -28,19 +29,14 @@ look.sensitivity = Number(saved("sensitivity")) || 1;
 view.third = saved("camera") === "third";
 view.setMobile(touch.active);
 let hud!: PaintHud;
-let content: Content | null = null, wasAlive = false;
-
-const blots = [0, 1, 2].map(() => canvasTexture(128, (g, s) => {
-  g.fillStyle = "#000";
-  for (let i = 0; i < 26; i++) { const a = Math.random() * 7, r = Math.random() * s * 0.34; g.beginPath(); g.arc(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, s * (0.15 - (r / s) * 0.3), 0, 7); g.fill(); }
-}, false).image as HTMLCanvasElement);
+let content: Content | null = null, wasAlive = false, born = -1;
 
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
   for (const f of list) {
     if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(30);
     view.event(f, state, content, me);
-    hud.event(f, state, me, look.yaw, blots);
+    hud.event(f, state, me, look.yaw, content.modes[state.mode]?.respawn ?? true);
   }
 });
 
@@ -72,7 +68,7 @@ const crouchName = () => { crouch.textContent = controls.toggleCrouch ? "Crouch:
 crouchName();
 controls.crouchKey = saved("crouchKey") === "C" ? "C" : "Ctrl";
 const crouchKey = el("button", { onclick: () => { controls.crouchKey = controls.crouchKey === "C" ? "Ctrl" : "C"; controls.stand(); save("crouchKey", controls.crouchKey); keyName(); crouchKey.blur(); } });
-const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey}`; hud?.setCrouchKey(controls.crouchKey); };
+const keyName = () => { crouchKey.textContent = `Crouch key: ${controls.crouchKey}`; };
 // Only in full screen may a page keep Ctrl and W for itself, and only in some browsers and on a safe address such as localhost.
 const full = el("button", { onclick: async () => {
   full.blur();
@@ -99,9 +95,18 @@ const streaks = el("button", { onclick: () => { session.console.edit({ op: "set"
 
 hud = new PaintHud(() => { menu.open = true; });
 keyName();
+const help = new Help("splat");
+const key = (k: string, what: string) => `<b>${k}</b> ${what}`;
+let explained = "";
+const explain = () => { const now = `${touch.active}${controls.crouchKey}`; if (now !== explained) { explained = now; help.set(rules()); } };
+const rules = (): HelpPart[] => [
+  ["Splat them all", [howTo(touch.active, controls.crouchKey)]],
+  touch.active ? ["And then", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "Splat a few in a row and something big is yours. 16 in a row is the nuke."]]
+    : ["And then", [key("Space", "jump, ") + key("Shift", "dash, ") + key("Right mouse", "aim, ") + key("Q", "grenade, ") + key("E", "bunker, ") + key("1 to 5", "another class"), "Splat a few in a row and something big is yours. 16 in a row is the nuke."]],
+];
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash, streaks] });
+}, { game: "splat", store, points: "splats", map: levelMap as (l: never) => SVGSVGElement, help: () => help.toggle(), extra: [el("details", { className: "settings" }, el("summary", {}, "Mouse, camera and picture"), el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash), streaks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active) controls.lock(); }
@@ -114,7 +119,6 @@ document.getElementById("menu")!.addEventListener("click", (e) => {
 controls.onKey = (code) => {
   if (code === "KeyT") { controls.unlock(); admin.toggle(); }
   if (code === "Escape") menu.open = !menu.open;
-  if (code === "KeyH") hud.toggleHelp();
   if (code === "KeyV") swapCamera();
   if (code === "KeyF") swapFps();
   if (code.startsWith("Digit") && content && !menu.visible) {
@@ -154,8 +158,8 @@ function frame(now: number): void {
   last = now;
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (now) => { if (now === "lobby") controls.unlock(); } })) return;
   const self = state.players.get(me)!;
-  // A new life starts by looking at the middle of the field.
-  if (self.alive && !wasAlive) { look.yaw = Math.atan2(Math.sin(self.aim), Math.cos(self.aim)); look.pitch = 0; }
+  // Every new life starts by looking where the server put you: also at the start of a match, when you were alive already in the lobby.
+  if (self.alive && self.born !== born) { born = self.born; look.yaw = Math.atan2(Math.sin(self.face), Math.cos(self.face)); look.pitch = 0; }
   if (!self.alive && wasAlive) { controls.stand(); touch.stand(); }
   wasAlive = self.alive;
 
@@ -191,8 +195,9 @@ function frame(now: number): void {
   if (streaks.textContent !== streaksText) streaks.textContent = streaksText;
   menu.update(state as never, content as unknown as MenuContent, me);
   view.update(state, content!, me, pos, look, dt, state.phase === "lobby" || !self.inGame);
-  hud.nuke(state, content!, view.stage, soft, blots);
-  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen());
+  hud.nuke(state, content!, view.stage, soft);
+  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen() && state.phase === "playing", touch.active, (k) => source.down(k), dt);
+  explain();
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });
 }
 requestAnimationFrame(frame);
