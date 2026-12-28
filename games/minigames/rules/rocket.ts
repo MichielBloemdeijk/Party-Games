@@ -150,10 +150,20 @@ export class Rocket extends Revenge {
     if (p.tag !== TAPED || q.tag || q.shield > 0) return;
     const t = this.of(from);
     if (!t || (t.r > 0 && t.target === to)) return;
+    const R = this.R, since = (o: Player) => this.sim.W.dashCooldown - o.dashCd, x = q.x - p.x, y = q.y - p.y, d = Math.hypot(x, y) || 1;
+    // Whoever dashes at the last moment slips through, and the other one trips.
+    if (q.dashCd > 0 && since(q) < R.slip && since(p) > since(q)) {
+      t.target = to; t.r = 0.5; p.stun = Math.max(p.stun, 0.45); this.sim.do("slip", to, q.x, q.y); this.sim.say(q.x, q.y, "Dodged!", true, to); return;
+    }
+    const slam = p.dashCd > 0 && since(p) < R.slam;
     this.free(p);
     t.target = from; t.r = this.R.noReturn;
     this.take(t, to); this.mark(to, from); this.late.delete(from);
     if (t.v < this.R.late) { this.late.add(to); this.sim.say(p.x, p.y, "Just in time!", true, from); } else this.late.delete(to);
+    if (slam) {
+      t.v = Math.min(t.v, Math.max(R.slamLeast, t.v * R.slamFuse)); q.stun = Math.max(q.stun, 0.4);
+      this.sim.shove(q, x / d, y / d, R.slamPush); this.sim.do("slam", to, q.x, q.y, Math.atan2(y, x)); this.sim.say(q.x, q.y, "Slam!", true, from);
+    }
     this.sim.do("pass", to, q.x, q.y);
   }
 
@@ -222,7 +232,8 @@ export class Rocket extends Revenge {
       const lead = clever ? prey.d / (p.tag >= LIT ? this.R.flySpeed : 7) : 0;
       go(b, p, prey.q.x + (prey.q.mx + prey.q.vx) * lead, prey.q.y + (prey.q.my + prey.q.vy) * lead);
       if (p.tag === TAPED) {
-        b.a = prey.d < 3 && prey.d > 1 && clever && this.rng() < 0.5;
+        // A dash makes it a slam.
+        b.a = prey.d < 2.6 && prey.d > 1 && clever && this.rng() < 0.6;
         // Close by and running out of time: light it.
         b.b = !!t && prey.d < 5.5 && prey.d > 1.6 && t.v < (joust ? 4 : 2.2) && clever && this.rng() < (joust ? 0.12 : 0.35);
       }
@@ -241,7 +252,7 @@ export class Rocket extends Revenge {
       b.a = clever && danger.d < 5 && this.rng() < 0.6;
     } else {
       go(b, p, danger.q.x, danger.q.y, -1);
-      b.a = clever && danger.d < 2.2 && this.rng() < 0.45;
+      b.a = clever && danger.d < 1.7 && this.rng() < 0.5;
     }
     stayIn(b, p, this.s.r, 2.4);
     this.around(b, p);

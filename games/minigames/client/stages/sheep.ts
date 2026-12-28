@@ -239,6 +239,10 @@ export class SheepStage extends Stage {
     if (this.wool.ok) { o.updateMatrixWorld(); this.wool.put(body.matrixWorld); this.heads.put(u.head.matrixWorld); this.guns.put(u.holder.matrixWorld); }
     u.mark.visible = !over && (scared || (t.n === CALM && me)); u.mark.position.x = u.x; u.mark.position.z = u.y;
     if (u.mark.visible) { u.mark.material = scared ? sign("!!", "#ff5a4b") : sign("!", "#ffd23e"); u.mark.scale.setScalar(scared ? 1.5 + Math.sin(this.time * 40) * 0.15 : 0.9); u.mark.position.y = 2.1 + body.position.y; }
+    // The last blink, in which a shout turns it around. Only you see that, and only when it hears you.
+    const self = this.k.actor(this.k.me), hears = scared && !over && t.v <= S.blink + 0.05 && !!self?.alive && Math.hypot(self.x - t.x, self.y - t.y) < S.shout;
+    if (hears) { u.mark.material = sign("BOO!", "#3fd68a"); u.mark.scale.set(3, 1.5, 1); M.ring(t.x + u.x, t.y + u.y, 1.25, "#3fd68a", { width: 0.14, urgent: 1 }); }
+    if (scared && !t.target) M.line(o.position.x + u.x + Math.cos(u.a) * 0.8, o.position.z + u.y + Math.sin(u.a) * 0.8, o.position.x + u.x + Math.cos(u.a) * 9, o.position.z + u.y + Math.sin(u.a) * 9, "#ffc22e", { width: 0.34, urgent: 1 });
     const p = t.target ? this.k.actor(t.target) : undefined;
     if (!p || t.n === EMPTY || this.k.state().phase === "results") return;
     // Where it looks, and on whom. Everybody sees it when a shot comes, and your own is always clear.
@@ -274,6 +278,8 @@ export class SheepStage extends Stage {
     if (f.what === "revenge") { sound("ding", mine ? 1 : 0.6, 1.4); F.ring(f.x, f.y, 2.2, "#fff1a8", 0.6); F.burst(f.x, 1, f.y, 14, "#ffe37a", { speed: 4, up: 6, size: 0.22, life: 0.7, glow: 1.5 }); }
     if (f.what === "shout") { F.flash(f.x, f.y, this.k.content().sheep.main.shout, "#ffffff", 0.3); play("boo", mine ? 0.9 : near * 0.6); this.k.actor(f.id)?.hero.act("throw"); }
     if (f.what === "chain") { sound("plop", near, 1.5); F.star(f.x, 1.5, f.y, 0.7, "#ffffff", 0.16); F.burst(f.x, 0.9, f.y, 12, "#ffffff", { speed: 4, up: 4, size: 0.24, life: 0.7 }); }
+    if (f.what === "seen" || f.what === "quiet" || f.what === "nobody") { if (mine) { this.told = { what: f.what, at: this.time }; if (f.what === "nobody") sound("plop", 0.8, 0.5); } return true; }
+    if (f.what === "flip") { sound("whoom", near + 0.2, 1.7); sound("ding", mine ? 1 : 0.4, 1.6); F.ring(f.x, f.y, 2, "#3fd68a", 0.35); F.star(f.x, 1.3, f.y, 1.4, "#c8ffe0", 0.18); if (mine) { F.shake(0.2); this.told = { what: "flip", at: this.time }; } }
     if (f.what === "close") { this.stormy = this.time; sound("whoom", 0.8, 0.8); F.shake(0.2); }
     if (f.what === "salvo") { sound("ding", 0.8, 0.6); }
     if (f.what === "scared") play("wall", near, 1.6);
@@ -287,6 +293,8 @@ export class SheepStage extends Stage {
     }
     return true;
   }
+  /** What just happened to you, for the line below the clock. */
+  private told = { what: "", at: -9 };
   private hop = new Set<Thing>(); private leap = new Set<Thing>(); private loud = 0;
   /** The rules count from the last shout. */
   private get still(): number { const s = this.k.state(), C = this.k.content().sheep.main; if (s.timer < this.loud) this.loud = 0; return s.timer - Math.max(this.loud, C.calm) - C.quiet; }
@@ -298,9 +306,10 @@ export class SheepStage extends Stage {
     if (!p?.alive) return "";
     const s = this.k.state(), on = [...s.things.values()].filter((t) => t.kind === "sheep" && t.target === this.k.me);
     const C = this.k.content().sheep.main, left = C.time - s.timer;
-    if (on.some((t) => t.n === SCARED)) return "Get out of the way!";
+    if (this.time - this.told.at < 1.3) return { seen: "It saw you! Shout from behind", quiet: "Too quiet! Shout near a sheep", nobody: "Nobody heard that", flip: "You turned it around!" }[this.told.what] ?? "";
+    if (on.some((t) => t.n === SCARED)) return "Get away, or shout just in time!";
     if (s.phase !== "playing") return ""; if (s.timer < C.calm) return "They are still eating. Get behind one";
-    if (left < C.storm && left > C.storm - 5) return "The whole flock shoots!";
+    if (left < C.storm && left > C.storm - 5) return "The fence closes in, and all of them shoot!";
     if (this.still > -1.5) return "Too quiet! They look at you. Shout!";
     return s.timer > C.panicFrom && s.timer < C.panicFrom + 4 ? "The sheep get nervous" : "";
   }

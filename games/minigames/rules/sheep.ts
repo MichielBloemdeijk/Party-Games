@@ -15,7 +15,7 @@ export const sheepMoves: Moves = {
 };
 const turn = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
-/** The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. */
+/** The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. Shout in the last blink before a shot, and it turns right around, away from you. */
 export class Sheep extends Revenge {
   private get C() { return this.sim.content.sheep.main; }
   get limit() { return this.C.time; }
@@ -25,6 +25,8 @@ export class Sheep extends Revenge {
   private panic = 0; private more = 0; private full = 0; private salvo = 0; private stormy = -1;
   /** When everybody shouted for the last time, and when somebody who does not is shot at again. */
   private loud = new Map<string, number>(); private next = new Map<string, number>();
+  /** Who a sheep glares at, and until when: whoever shouted for nothing, or made another one shoot. */
+  private glare = new Map<Thing, { id: string; until: number }>();
   private quiet(id: string): boolean { return this.s.timer - (this.loud.get(id) ?? this.C.calm) > this.C.quiet; }
 
   begin(): void {
@@ -51,20 +53,34 @@ export class Sheep extends Revenge {
     this.sim.do("shout", id, p.x, p.y);
     if (this.s.timer < this.C.calm) return;
     // One that is eating only looks up.
-    let seen = false;
+    let seen = false, heard = 0;
     for (const t of this.flock) {
       if (Math.hypot(t.x - p.x, t.y - p.y) >= this.C.shout) continue;
-      if (t.n === EATS) this.wake(t); else if (t.n !== CALM) continue;
+      if (t.n === EATS) { this.wake(t); heard++; }
+      else if (t.n === SCARED && t.v <= this.C.blink) { this.flip(t, id, p); heard++; }
       // From behind it shoots at what it was staring at. But if it sees who shouts, it is them.
-      else { if (this.sees(t, p)) { t.target = id; seen = true; } this.scare(t, id); }
+      else if (t.n === CALM) { if (this.sees(t, p)) { t.target = id; seen = true; } this.scare(t, id); heard++; }
     }
-    if (seen) this.sim.say(p.x, p.y, "It saw you!", false, id);
+    if (seen) this.sim.do("seen", id, p.x, p.y);
+    if (heard) return;
+    // A shout for nobody: out of breath, and the nearest one wonders what that was.
+    p.stun = Math.max(p.stun, this.C.breath); const near = this.closest(p, this.C.range);
+    if (near) this.look(near, id, 1.6); this.sim.do("nobody", id, p.x, p.y);
   }
+  private closest(p: { x: number; y: number }, within: number): Thing | undefined { return this.flock.filter((t) => t.n === CALM && Math.hypot(t.x - p.x, t.y - p.y) < within).sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0]; }
+  private look(t: Thing, id: string, seconds: number): void { this.glare.set(t, { id, until: this.s.timer + seconds }); t.target = id; }
+  /** It jumps right around and shoots away from whoever shouted. If that hits somebody, it is always worth a heart. */
+  private flip(t: Thing, id: string, p: Player): void {
+    const away = Math.atan2(t.y - p.y, t.x - p.x); let to = away, least = this.C.lucky;
+    for (const [o, q] of this.sim.up()) { const a = Math.atan2(q.y - t.y, q.x - t.x), off = Math.abs(turn(away, a)); if (o !== id && q.shield <= 0 && off < least) { least = off; to = a; } }
+    t.a = to; t.n = SCARED; t.v = 0.16; t.owner = id; t.target = ""; this.sure.set(t, id); this.sim.do("flip", id, t.x, t.y, to);
+  }
+  private sure = new Map<Thing, string>();
   /** Is `p` right in front of it? */
   private sees(t: Thing, p: Player): boolean { return Math.abs(turn(t.a, Math.atan2(p.y - t.y, p.x - t.x))) < this.C.face; }
   /** A ghost scares the closest sheep, from whatever side. */
   override haunt(id: string, p: Player): void {
-    const near = this.flock.filter((t) => t.n === CALM && Math.hypot(t.x - p.x, t.y - p.y) < this.C.shout * 1.2).sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0];
+    const near = this.closest(p, this.C.shout * 1.2);
     if (!near) return super.haunt(id, p);
     p.barrierCd = this.sim.W.ghostCooldown * 0.7; this.sim.do("shout", id, p.x, p.y); this.scare(near, id);
   }
@@ -96,7 +112,7 @@ export class Sheep extends Revenge {
       if (!this.quiet(id) || p.shield > 0 || now < (this.next.get(id) ?? 0)) continue;
       const t = this.flock.filter((o) => o.n === CALM && o.target === id && Math.abs(turn(o.a, Math.atan2(p.y - o.y, p.x - o.x))) < 0.25).sort((x, y) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0];
       if (!t) continue;
-      if (!this.next.has(id)) S.say(p.x, p.y, "Too quiet!", false, id);
+      if (!this.next.has(id)) S.do("quiet", id, p.x, p.y);
       this.next.set(id, now + C.quietPause); this.scare(t, "");
     }
     for (const [t, m] of this.minds) {
@@ -139,10 +155,13 @@ export class Sheep extends Revenge {
       const v = (d * (id === t.target ? 0.7 : 1) + off * 1.5) * (sly ? 0.4 : 1);
       if (v < least) { least = v; best = id; to = Math.atan2(dy, dx); }
     }
-    if (t.n !== SCARED || !t.target) t.target = best;
+    const g = this.glare.get(t), who = g && this.s.timer < g.until ? this.s.players.get(g.id) : undefined;
+    if (t.n === SCARED && this.sure.has(t)) return;
+    if (who?.alive && t.n === CALM) { t.target = g!.id; to = Math.atan2(who.y - t.y, who.x - t.x); }
+    else if (t.n !== SCARED || !t.target) t.target = best;
     else { const p = this.s.players.get(t.target); if (p?.alive) to = Math.atan2(p.y - t.y, p.x - t.x); else { t.target = best; } }
     if (!t.target) { t.a += Math.sin(this.s.timer * 0.7 + t.x) * 0.8 * dt; return; }
-    const most = (t.n !== SCARED ? C.turn : t.owner && t.owner === t.target ? C.turn * 1.6 : C.turn * 0.35) * dt;
+    const most = (t.n !== SCARED ? C.turn * (who ? 2.4 : 1) : t.owner && t.owner === t.target ? C.turn * 1.6 : C.turn * 0.35) * dt;
     t.a += Math.max(-most, Math.min(most, turn(t.a, to)));
   }
   private stroll(t: Thing, m: { x: number; y: number; stroll: number; vx: number; vy: number }, all: [string, Player][], dt: number): void {
@@ -152,8 +171,8 @@ export class Sheep extends Revenge {
     t.x += m.vx * dt; t.y += m.vy * dt; m.vx *= Math.exp(-4 * dt); m.vy *= Math.exp(-4 * dt);
     const away = (x: number, y: number, r: number) => { const ax = t.x - x, ay = t.y - y, far = Math.hypot(ax, ay) || 0.01; if (far < r) { t.x += (ax / far) * (r - far) * 0.5; t.y += (ay / far) * (r - far) * 0.5; } };
     for (const [, p] of all) away(p.x, p.y, t.r + this.sim.radius);
-    for (const o of this.minds.keys()) if (o !== t) away(o.x, o.y, t.r * 2);
-    for (const b of this.bales) away(b.x, b.y, t.r + b.r);
+    for (const o of this.minds.keys()) if (o !== t) away(o.x, o.y, this.C.body * 2);
+    for (let i = 0; i < 2; i++) for (const b of this.bales) away(b.x, b.y, this.C.body + b.r + 0.1);
     const far = Math.hypot(t.x, t.y), most = this.s.r - t.r;
     if (far > most) { t.x *= most / far; t.y *= most / far; }
   }
@@ -169,17 +188,20 @@ export class Sheep extends Revenge {
     t.n = EMPTY; t.v = C.reload * (0.8 + this.rng() * 0.4);
     if (hit) {
       // The one that shot was scared by a person, or a ghost pushed somebody in front of it.
-      this.lose(hit, t.owner || this.culprit(hit, 3), "away", t.a);
+      this.lose(hit, t.owner || this.culprit(hit, 3), "away", t.a, this.sure.has(t));
     } else if (wool) { const w = this.minds.get(wool)!; w.vx += cx * 4; w.vy += cy * 4; }
     // Wool stops everything, but whoever is hit gets a fright, and so does the next one that hears it from close by. So it goes on and on.
     for (const o of this.minds.keys()) if (o !== t && (o.n === CALM || o === wool) && o.n !== SCARED && o.n !== EMPTY && (o === wool || Math.hypot(o.x - t.x, o.y - t.y) < C.hears)) { this.scare(o, t.owner); o.v = C.chain; S.do("chain", t.owner, o.x, o.y); }
-    t.owner = "";
+    // And all others that are close look at whoever did this.
+    const who = this.s.players.get(t.owner); if (who?.alive) for (const o of this.minds.keys()) if (o !== t && o.n === CALM && Math.hypot(o.x - t.x, o.y - t.y) < C.turns) this.look(o, t.owner, C.angry);
+    t.owner = ""; this.sure.delete(t);
   }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
     const C = this.C, clever = this.rng() < skill, flock = this.flock;
     // Somebody is about to shoot me: out of the line.
     const danger = flock.filter((t) => t.n === SCARED && t.target === id)[0];
+    if (danger && p.meter <= 0 && Math.hypot(danger.x - p.x, danger.y - p.y) < C.shout * 0.95 && danger.v < C.blink + 0.12 && this.rng() < skill * 0.7) { b.a = true; return; }
     if (danger && clever) {
       const side = Math.sign(Math.cos(danger.a) * (p.y - danger.y) - Math.sin(danger.a) * (p.x - danger.x)) || 1;
       b.mx = -Math.sin(danger.a) * side; b.my = Math.cos(danger.a) * side; b.b = this.rng() < 0.7;
@@ -188,7 +210,7 @@ export class Sheep extends Revenge {
     const loaded = flock.filter((t) => t.n === CALM), close = loaded.filter((t) => Math.hypot(t.x - p.x, t.y - p.y) < C.shout * 0.95);
     if (p.meter <= 0 && close.length && close.some((t) => t.target && t.target !== id) && (!clever || !close.some((t) => t.target === id || this.sees(t, p))) && this.rng() < 0.3 + skill * 0.5) b.a = true;
     // Too quiet for too long: shout, even when it is for nothing.
-    if (p.meter <= 0 && this.s.timer - (this.loud.get(id) ?? C.calm) > C.quiet - 0.5 - skill && clever && !close.some((t) => t.target === id)) b.a = true;
+    if (p.meter <= 0 && this.s.timer - (this.loud.get(id) ?? C.calm) > C.quiet - 0.5 - skill && clever && close.length && !close.some((t) => t.target === id)) b.a = true;
     // Sneak up on a sheep from behind, best on one that stares at somebody else.
     const worth = (t: Thing) => Math.hypot(t.x - p.x, t.y - p.y) + (t.target && t.target !== id ? 0 : 3) + (b.goal === t.target ? 0 : 0.4);
     const to = loaded.sort((x, y) => worth(x) - worth(y))[0];

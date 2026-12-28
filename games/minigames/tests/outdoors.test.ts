@@ -125,6 +125,17 @@ describe("Rocket Night", () => {
     expect(t.owner).toBe("f1"); run(1.2);
     expect([a.lives, b.lives]).toEqual([3, 0]);
   });
+  it("a dash makes it a slam, and a dash at the last moment gets you out of it", () => {
+    const touch = (mine: number, theirs: number) => {
+      const { people: [a, b, c], run, things, did, content } = round("rocket", 3), full = content.world.main.dashCooldown; run(3);
+      for (const p of [a, b, c]) { p.tag = 0; p.lives = 2; p.shield = 0; } const t = things("rocket")[0]; for (const o of things("rocket").slice(1)) o.owner = "nobody";
+      Object.assign(t, { owner: "f0", v: 5, r: 0, target: "" }); a.tag = TAPED; put(c, 6, 0); put(a, 0, -4); put(b, 0.9, -4); a.dashCd = mine && full - mine; b.dashCd = theirs && full - theirs;
+      run(DT * 2); return [t.owner, t.v < 4, did("slam"), did("slip")];
+    };
+    expect(touch(0, 0)).toEqual(["f1", false, 0, 0]);
+    expect(touch(0.1, 0)).toEqual(["f1", true, 1, 0]);
+    expect(touch(0, 0.1)).toEqual(["f0", false, 0, 1]);
+  });
   it("a searchlight finds whoever stands still", () => {
     const { people, run, things } = round("rocket", 4), start = people[0].tag; run(1);
     const n = things("lamp").length; expect(start).toBe(0);
@@ -158,6 +169,26 @@ describe("Armed Sheep", () => {
       run(DT, undefined, [{}, { a: true }]);
       expect([flock[0].n, flock[0].target, flock[0].owner]).toEqual([SCARED, who, "f1"]);
     }
+  });
+  it("a shout in the last blink turns it right around, and that always earns a heart", () => {
+    const { people: [a, b, c], run, flock, did } = field(-4, -5);
+    put(a, 1.8, 0); put(b, -5, 0.3); put(c, -6, 5); a.lives = 3; b.lives = 1;
+    Object.assign(flock[0], { n: SCARED, v: 0.2, target: "f0", owner: "f2" });
+    run(DT, undefined, [{ a: true }]); expect(did("flip")).toBe(1);
+    run(0.4); expect([a.lives, b.lives]).toEqual([4, 0]);
+  });
+  it("a shout that nobody hears costs you your breath, and the nearest sheep looks at you", () => {
+    const { people: [a, b, c], run, flock, did } = field(-6.5, -5);
+    put(a, 0, 5); put(b, 3, 0); put(c, 6, 0); for (const t of flock.slice(1)) t.n = EMPTY, t.v = 9;
+    Object.assign(flock[0], { target: "f1" });
+    run(DT, undefined, [{ a: true }]);
+    expect(did("nobody")).toBe(1); expect(a.stun).toBeGreaterThan(0.5); expect(flock[0].target).toBe("f0");
+    run(0.6); expect(Math.abs(flock[0].a)).toBeGreaterThan(0.8);
+  });
+  it("sheep never stand inside each other or inside the hay for long", () => {
+    const { run, flock, things } = field(0.2, 0.1); Object.assign(things("bale")[0], { x: 0, y: 0.9 }); run(1.5);
+    for (const t of flock.slice(0, 2)) for (const b of things("bale")) expect(Math.hypot(t.x - b.x, t.y - b.y)).toBeGreaterThan(1.4);
+    expect(Math.hypot(flock[0].x - flock[1].x, flock[0].y - flock[1].y)).toBeGreaterThan(1.3);
   });
   it("whoever is behind takes the heart of whom they hit", () => {
     const { people: [a, b, c], run, flock } = field(-2, -5);
