@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
-import { unpack, type Film } from "../film.ts";
-import { forecast, threats } from "../forecast.ts";
+import { places, unpack, type Film } from "../film.ts";
+import { forecast, options, threats } from "../forecast.ts";
 import { AROUND, LAND, SIZE, distance, isOpen } from "../map.ts";
 import { BUILD, WRECK } from "../rules.ts";
 import type { Fx } from "../schema.ts";
@@ -87,6 +87,25 @@ test("the forecast knows a sure move, a race, and a move into the fire", () => {
   s.owners[beyond] = 2; s.ships[beyond] = 1;
   f = look(); expect(f.claims[0].luck).toBe("risk");
   f = look(new Map([[to, 1]])); expect(f.claims[0].luck).toBe("burn"); expect(f.then).toBe(1);
+});
+
+test("selecting a fleet shows income, joins, races and fire before orders are sent", () => {
+  const { sim, s } = open(), [free, join, race, hot, enemy] = AROUND[MIDDLE];
+  s.owners[MIDDLE] = s.owners[join] = 1; s.ships[MIDDLE] = s.ships[join] = 1;
+  s.owners[enemy] = 2;
+  const w = { ...sim.world, start: [...s.owners], fire: new Map([[hot, 1]]) };
+  const choices = options(w, MIDDLE, [new Map(), new Map(), new Map([[race, 1]])]);
+  expect(choices).toEqual(expect.arrayContaining([
+    { at: free, kind: "earn", n: 1 }, { at: join, kind: "join", n: 2 },
+    { at: race, kind: "race" }, { at: hot, kind: "blaze" }, { at: enemy, kind: "strike", n: 0 },
+  ]));
+  expect(s.owners[hot]).toBe(0);
+});
+
+test("final star ties follow the server win, including teams and exact draws", () => {
+  expect(places([15, 15, 12], [0, 1, 2], [0, 1, 0])).toEqual([2, 1, 3]);
+  expect(places([15, 15, 12], [0, 1, 2], [0, 0, 0])).toEqual([1, 1, 3]);
+  expect(places([8, 5, 7, 10], [1, 2, 1, 2], [0, 1, 0, 1])).toEqual([2, 1, 2, 1]);
 });
 
 test("a film tells who had what before and after", () => {

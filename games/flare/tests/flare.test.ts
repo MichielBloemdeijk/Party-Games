@@ -227,6 +227,15 @@ test("factions only count when they are on", () => {
   expect([far(), sim.content.modes.conquest.flareEvery]).toEqual([true, 0]);
 });
 
+test("the Guild saves 15% on the rising price only when factions are on", () => {
+  const { sim, put, ann } = duel();
+  ann.cls = "miners";
+  put(1, at(-4), { build: BUILD.MINE });
+  expect(costOf(sim.world, 1, "mine")).toBe(14);
+  sim.content.world.main.factions = true;
+  expect(costOf(sim.world, 1, "mine")).toBe(12);
+});
+
 test("a mining world earns a fixed amount, and the next one costs more", () => {
   const { sim, put } = duel();
   put(1, at(-4)); put(1, at(-3));

@@ -1,3 +1,5 @@
+import type { Fight } from "../film.ts";
+
 /**
  * Where every ship and the camera are during a battle in the film. No graphics here, so that a test can check that nothing ever flies through anything else.
  *
@@ -19,6 +21,27 @@ export const KILL = 3, OVER = 5.3, FREEZE = 0.12, SLOW = 0.5;
 export type Kind = "chase" | "skim" | "siege" | "giant" | "broadside" | "melee" | "joust";
 
 export interface Party { by: number; strength: number; /** What is left of it. */ left: number; /** It is not beaten, but it has to turn back. */ back: boolean; /** Planets and shields, without a fleet. */ station: boolean }
+
+/** A head-on clash can leave both stars with their old owners. Neither fleet won in that case. */
+export function cast(fight: Fight, me: number): Party[] {
+  const parties = fight.sides.map((s) => ({
+    by: s.by, strength: s.strength, left: s.left,
+    back: s.left > 0 && (s.by !== fight.winner || s.from === fight.at), station: false,
+  }));
+  if (fight.holder) parties.push({
+    by: fight.holder, strength: fight.guard || Math.max(1, fight.wall),
+    left: fight.winner === fight.holder ? fight.guard || 1 : 0, back: false, station: !fight.guard,
+  });
+  // There are only three places on stage. Keep the winner, the viewer and the defender in shot.
+  if (parties.length > 3) {
+    const priority = (p: Party) => p.by === fight.winner ? 3 : p.by === me ? 2 : p.by === fight.holder ? 1 : 0;
+    parties.sort((a, b) => priority(b) - priority(a) || b.strength - a.strength);
+    parties.length = 3;
+  }
+  if (parties.length === 2 && parties[1].by === me) parties.reverse();
+  return parties;
+}
+
 export interface Actor { side: number; lead: boolean; n: number; kind: number; size: number; /** When it breaks. */ dies: number }
 export interface Pose { x: number; y: number; z: number; /** The way it looks. */ dx: number; dy: number; dz: number; bank: number; burn: number; stretch: number; on: boolean }
 export interface Gun { t: number; /** The ship that shoots, and at which one. */ actor: number; to: number; look: "tracer" | "bolt" | "beam"; /** It goes past. */ miss: boolean; last: boolean }

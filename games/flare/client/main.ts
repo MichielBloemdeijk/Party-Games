@@ -13,7 +13,7 @@ import { BUILD, BUILDABLES, WRECK, costOf, covered, friends, isShip, powerCache,
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
-import { forecast, threats, walls, type Forecast } from "../forecast.ts";
+import { forecast, options, threats, walls, type Forecast } from "../forecast.ts";
 import { DOUBT, burnReach, fireOf, targets, tuned } from "../suns.ts";
 import type { CardId } from "../spec.ts";
 import { CARDS } from "../spec.ts";
@@ -96,7 +96,7 @@ const suns = (): number[] => {
 const fire = (): Map<number, number> => { const now = suns(), k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
-  call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text, others) => hud.toll(n, text, (others ?? []).map(([o, k]) => { const p = state.players.get([...state.seats][o - 1]); return { color: hex(o), skin: content!.skins[p?.skin ?? ""] ?? Object.values(content!.skins)[0], n: k }; })), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
+  call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, seat(), order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text, others) => hud.toll(n, text, (others ?? []).map(([o, k]) => { const p = state.players.get([...state.seats][o - 1]); return { color: hex(o), skin: content!.skins[p?.skin ?? ""] ?? Object.values(content!.skins)[0], n: k }; })), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
 });
 
 /** The match once more, at the end. */
@@ -199,8 +199,16 @@ function nextShip(): void {
   clear();
   selected = all.find((i) => i > lastPick) ?? all[0];
   lastPick = selected;
-  view.focus(selected);
+  stepped = true;
+  if (camp.on) view.focus(selected);
+  else frameMoves(world(), true);
   tone("select");
+}
+/** Keep the available moves above the shop. Only Next fleet overrides a manual pan or zoom. */
+function frameMoves(w: World, force = false): void {
+  if (!force && view.touched) return;
+  const tiles = [selected, ...reach(w, selected, powerCache(w)).keys()];
+  if (force || tiles.some((i) => !seenWell(i))) view.shot(view.home(tiles, 3.6));
 }
 let lastPick = -1, /** The attack that you just ordered: its sum stays open for a moment. */ fought = -1;
 /** Why a fleet cannot win somewhere. */
@@ -251,6 +259,7 @@ function click(i: number): void {
     if (v.done[i]) { tone("no"); return toast("This fleet has already moved"); }
     clear();
     selected = lastPick = i;
+    if (!camp.on) frameMoves(w);
     tone("select");
   } else clear();
 }
@@ -258,10 +267,10 @@ function click(i: number): void {
 // ---------------------------------------------------------------- mouse and touch
 
 const fingers = new Map<number, { x: number; y: number }>();
-let moved = 0, multi = false, dragFrom = -1;
+let downX = 0, downY = 0, moved = 0, multi = false, dragFrom = -1;
 canvas.addEventListener("pointerdown", (e) => {
   (document.activeElement as HTMLElement | null)?.blur?.();
-  if (!fingers.size) { moved = 0; multi = false; dragFrom = camp.finale ? camp.pick(e.clientX, e.clientY) : -1; if (!camp.holds(dragFrom)) dragFrom = -1; }
+  if (!fingers.size) { downX = e.clientX; downY = e.clientY; moved = 0; multi = false; dragFrom = camp.finale ? camp.pick(e.clientX, e.clientY) : -1; if (!camp.holds(dragFrom)) dragFrom = -1; }
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (fingers.size > 1) { multi = true; dragFrom = -1; }
   try { canvas.setPointerCapture(e.pointerId); } catch { /* already gone */ }
@@ -270,7 +279,7 @@ canvas.addEventListener("pointermove", (e) => {
   mouse = { x: e.clientX, y: e.clientY, over: e.pointerType === "mouse" };
   const old = fingers.get(e.pointerId);
   if (!old) return;
-  moved += Math.hypot(e.clientX - old.x, e.clientY - old.y);
+  moved = Math.max(moved, Math.hypot(e.clientX - downX, e.clientY - downY));
   const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
   if (other) {
     const before = Math.hypot(old.x - other.x, old.y - other.y), after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
@@ -303,6 +312,7 @@ addEventListener("pointerdown", (e) => touching(e.pointerType !== "mouse"), true
 addEventListener("click", (e) => {
   if (document.body.classList.contains("touch") && (e.target as HTMLElement).closest(".big") && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
 }, true);
+addEventListener("resize", () => { dirty = true; });
 addEventListener("keydown", (e) => {
   if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement).tagName) || e.ctrlKey && e.code !== "KeyZ" || e.metaKey) return;
   if (watch) return;
@@ -366,7 +376,7 @@ function frame(now: number): void {
   const wasFilm = filming || replay.active;
   replay.render(dt);
   // The last film is over: the whole match once more, and then who won.
-  if (wasFilm && !replay.active && state.phase === "results" && !camp.on && mode?.suns && tale.start(seat(), (o) => teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : o)) { view.overview(); view.goal.d *= view.camera.aspect < 0.8 ? 1.1 : 1.3; view.speed = 3; }
+  if (wasFilm && !replay.active && state.phase === "results" && !camp.on && mode?.suns && tale.start(seat(), (o) => teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : o, state.winner === "Draw")) { view.overview(); view.goal.d *= view.camera.aspect < 0.8 ? 1.1 : 1.3; view.speed = 3; }
   if (tale.active && (state.phase !== "results" || !tale.render(dt))) { tale.stop(); dirty = true; }
   filming = replay.active;
   if (wasFilm && !replay.active && myTurn()) {
@@ -397,6 +407,9 @@ function frame(now: number): void {
       if (selected >= 0 && (v.owners[selected] !== o || !v.ships[selected] || v.done[selected])) selected = -1;
       const to = chosen ? sites(w, o, chosen, power).keys() : selected >= 0 ? reach(w, selected, power).keys() : [];
       for (const i of to) marks.set(i, v.owners[i] && !friends(w, o, v.owners[i]) ? MARK.ATTACK : chosen ? MARK.BUILD : v.owners[i] === o ? MARK.OWN : MARK.MOVE);
+      if (selected >= 0 && !camp.on) for (const [i, mark] of marks) {
+        if (mark === MARK.OWN && v.ships[i]) marks.set(i, MARK.JOIN);
+      }
       // Where nearly everything is possible, only what belongs to somebody gets a ring.
       if (aiming) { const all = aims(aiming), many = all.length > 24; for (const i of all) marks.set(i, many && !v.owners[i] ? MARK.OWN : MARK.CARD); }
       focus = !!chosen || !!aiming || selected >= 0;
@@ -449,7 +462,7 @@ function frame(now: number): void {
     if (home !== homeFor) {
       const first = state.round < 2; homeFor = home;
       if (!home) view.overview();
-      else if (first) homely(o);
+      else if (first || act && !camp.on && !view.touched && selected < 0 && !aiming) homely(o);
     }
   }
   if (you) hud.frame(state, content, you, me, counts, hex, capitals(), holding, !camp.on && !watch && state.phase !== "lobby", dt);
@@ -499,6 +512,9 @@ function label(w: World, v: Seen, o: number, act: boolean, places: Known): void 
   // Your systems in the fire: which ones burn, and which ones a shield saves.
   for (const i of [...outlook.burning, ...outlook.later]) if (!places.suns[i] && !outlook.claims.some((c) => c.at === i)) labels.push({ key: `f${i}`, kind: "fire", at: i, high: 0.3, hot: outlook.burning.includes(i) });
   for (const i of outlook.safe) labels.push({ key: `f${i}`, kind: "safe", at: i, high: 0.3 });
+  if (selected >= 0 && against) for (const opt of options(w, selected, against)) {
+    if (!outlook.claims.some((c) => c.at === opt.at)) labels.push({ key: `opt${opt.at}`, ...opt, high: 0.1 });
+  }
   if (selected >= 0) for (const [i, n] of walls(w, selected)) if (barred?.at === i) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, sum: { mine: barred.mine, wall: barred.wall, color: hex(v.owners[i]), open: true } }); else if (n <= 5) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, n });
   if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i] && !places.suns[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.3 });
 }

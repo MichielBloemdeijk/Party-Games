@@ -246,6 +246,29 @@ describe("people", () => {
     expect(sim.stage).toBe("plan");
     expect(seatOf(sim, "ann")).toBe(seat);
   });
+  it("keep playing with half after a long wait, but need two thirds at the next pause", () => {
+    const { sim } = begin(["a", "b", "c", "d", "e", "f"], { bots: 0 });
+    for (const id of ["d", "e", "f"]) sim.removePlayer(id);
+    run(sim, 18);
+    expect(sim.stage).toBe("wait");
+    sim.unsaved();
+    run(sim, 10 * 60, 1);
+    expect(JSON.parse(sim.state.campaign!)).toMatchObject({ stage: "wait", need: 4, waited: 10 });
+    const saved = JSON.parse(JSON.stringify(sim.unsaved()!));
+    const next = new CampaignSim({ content: sim.content, rng: rngFrom(9), rounds: GAMES });
+    next.setBots(0); next.restore(saved);
+    const join = (id: string) => { next.addPlayer(id, id); next.enter(id); };
+    for (const id of ["a", "b", "c"]) join(id);
+    run(next, 9 * 60, 1);
+    expect(JSON.parse(next.state.campaign!)).toMatchObject({ stage: "wait", need: 4, waited: 19 });
+    run(next, 60 + 18, 1);
+    expect(JSON.parse(next.state.campaign!)).toMatchObject({ stage: "plan", are: 3, camp: { small: true } });
+    next.removePlayer("c"); run(next, 18);
+    join("c"); run(next, 21 * 60, 1);
+    expect(JSON.parse(next.state.campaign!)).toMatchObject({ stage: "wait", need: 4, are: 3, camp: { small: true } });
+    join("d"); run(next, 1);
+    expect(JSON.parse(next.state.campaign!)).toMatchObject({ stage: "plan", are: 4, camp: { small: false } });
+  });
   it("vote on the length together, and nobody decides alone", () => {
     const { sim, camp } = begin();
     expect(sim.order("ann", { k: "length", chapters: 6 })).toBe(true); expect(camp().chapters).toBe(4);
@@ -268,6 +291,21 @@ describe("people", () => {
 });
 
 describe("saving", () => {
+  it("saves the final result even one second after saving the last battle", () => {
+    const { sim } = begin(["a", "b"], { bots: 0, mode: { chapters: 1, acts: 1 }, set: { rounds: 1, chapter: 0, act: 3 } });
+    round(sim, "a", "b"); until(sim, "finale");
+    // Save once as the countdown ends, then at every tick of a three-second act.
+    run(sim, 12, 1); sim.unsaved();
+    sim.tick(1); sim.unsaved();
+    sim.tick(1); expect(sim.unsaved()).toMatchObject({ now: { stage: "finale" } });
+    sim.tick(1); expect(sim.stage).toBe("over");
+    const result = sim.unsaved();
+    expect(result).toMatchObject({ now: { stage: "over" } });
+    const next = new CampaignSim({ content: sim.content, rng: rngFrom(99), rounds: GAMES });
+    next.restore(JSON.parse(JSON.stringify(result))); run(next, 1);
+    expect([next.stage, next.state.winner]).toEqual(["over", sim.state.winner]);
+    expect(next.front!.state).toEqual(sim.front!.state);
+  });
   it("goes on exactly where it was after a restart, also with a plan that is half done", () => {
     const { sim, camp } = begin();
     round(sim, "ann", "bob", "cas");
@@ -349,7 +387,7 @@ describe("a whole campaign", () => {
     expect(s.crowns.length).toBeGreaterThan(20); expect(s.acts.length).toBe(4); expect(s.games.length).toBeGreaterThanOrEqual(9);
     expect(new Set(all.map((p) => p.id)).size).toBe(6); expect(JSON.stringify([s, all])).not.toMatch(/null|NaN|undefined/);
     const next = new CampaignSim({ content: defaultContent(), rng: rngFrom(1) });
-    next.restore(JSON.parse(JSON.stringify(r.sim.unsaved() ?? { now: (r.sim as any).snapshot() }))); run(next, 1);
+    next.restore(JSON.parse(JSON.stringify(r.sim.unsaved()))); run(next, 1);
     expect([next.stage, next.state.phase, next.state.winner]).toEqual(["over", "results", r.sim.state.winner]);
     expect((JSON.parse(next.state.campaign!) as Seen).story).toEqual(s);
     // Whoever comes back sees their own part of it, and somebody new looks on.

@@ -5,7 +5,7 @@ import { SIZE, isOpen } from "../map.ts";
 import type { Content } from "../spec.ts";
 import { DOUBT, fireOf } from "../suns.ts";
 import type { Arrow } from "./arrows.ts";
-import { HULL, KILL, clockOf, lens, pose, staging, trail, type Actor, type Party, type Pose, type Stage as Set, type V3 } from "./choreo.ts";
+import { HULL, KILL, cast, clockOf, lens, pose, staging, trail, type Actor, type Pose, type Stage as Set, type V3 } from "./choreo.ts";
 import { FIRE, WHITE } from "./effects.ts";
 import { ENGINES } from "./art.ts";
 import { BITS, type Fleet } from "./fleets.ts";
@@ -57,7 +57,7 @@ export class Replay {
     this.seen = { owners: unpack(b.owners), ships: unpack(b.ships), builds: unpack(b.builds), wrecks: unpack(b.wrecks), done: Array(SIZE).fill(0) };
     this.home = this.s.home();
     let t = P.reveal; this.acts = [{ k: "reveal", from: 0, to: t }, { k: "fly", from: t, to: (t += P.fly) }];
-    for (const { fight, long } of P.fights) { const [parties, order] = this.cast(fight); this.acts.push({ k: "fight", from: t, to: (t += long), fight, order, work: staging(parties, view.camera.aspect, long, fight.at + film.round) }); }
+    for (const { fight, long } of P.fights) { const parties = cast(fight, me), order = parties.map((p) => p.by); this.acts.push({ k: "fight", from: t, to: (t += long), fight, order, work: staging(parties, view.camera.aspect, long, fight.at + film.round) }); }
     if (P.card) this.acts.push({ k: "card", from: t, to: (t += P.card) });
     if (P.burst) this.acts.push({ k: "burst", from: t, to: (t += P.burst) });
     this.acts.push({ k: "end", from: t, to: t + P.end });
@@ -167,13 +167,6 @@ export class Replay {
 
   // The stage hangs above the star they fight for, turned by `way`.
   private ox = 0; private oy = 0; private oz = 0; private way = 0; private queue: { t: number; f: () => void }[] = []; private clockT = 0; private flow = { x: 0, y: 0, z: 0 };
-  /** Who is in a battle. Whoever attacks is on the left, except when that is somebody else and you are the other one. */
-  private cast(g: Fight): [Party[], number[]] {
-    const p: Party[] = g.sides.slice(0, 3).map((s) => ({ by: s.by, strength: s.strength, left: s.left, back: s.left > 0 && s.by !== g.winner, station: false }));
-    if (g.holder && p.length < 3) p.push({ by: g.holder, strength: g.guard || Math.max(1, g.wall), left: g.winner === g.holder ? g.guard || 1 : 0, back: false, station: !g.guard });
-    if (p.length === 2 && p[1].by === this.s.me()) p.reverse();
-    return [p, p.map((x) => x.by)];
-  }
   /** A place of the stage in the galaxy. */
   private put(x: number, y: number, z: number, o: { x: number; y: number; z: number }): void { const s = Math.sin(this.way), c = Math.cos(this.way); o.x = this.ox + x * c + z * s; o.y = this.oy + y; o.z = this.oz - x * s + z * c; }
   /** Works on the battles that are still to come, for a few milliseconds. */
@@ -276,7 +269,7 @@ export class Replay {
       for (let i = 0; i < 2 + p.a.kind; i++) this.queue.push({ t: this.clockT + 0.05 + i * 0.09, f: () => { const k = (Math.random() - 0.5) * long * 0.9, w = this.set ? this.flow : STILL, u = this.clockT - KILL, X0 = x + fx * k + w.x * u * 0.5 + (Math.random() - 0.5) * big, Y0 = y + (Math.random() - 0.5) * big * 0.8 + w.y * u * 0.5, Z0 = z + fz * k + w.z * u * 0.5 + (Math.random() - 0.5) * big; e.flash(0, X0, Y0, Z0, FIRE, 0.8 * big, 0.2); e.flash(1, X0, Y0, Z0, FIRE, (0.3 + Math.random() * 0.25) * big, 0.9 + Math.random() * 0.5); e.burst(X0, Y0, Z0, FIRE, 14, 4 * big, 0.7); } });
       if (p.a.kind) this.wreck(f, p.a.kind);
     }
-    if (g.capital && g.winner !== g.holder) { tone("fall", 0.9); view.jolt(1); }
+    if (g.capital && g.winner !== g.holder && !s?.draw) { tone("fall", 0.9); view.jolt(1); }
     tone("boom", 0.45 + lost * 0.08); view.jolt(0.7 + lost * 0.08);
     if (seen.owners[g.at] !== g.winner) { seen.owners[g.at] = g.winner; seen.builds[g.at] &= ~BUILD.CORE; }
     this.s.verdict(g, !!s?.draw); this.s.dirty();
