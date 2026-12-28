@@ -107,9 +107,13 @@ export function gulls(many: number): THREE.InstancedMesh {
   // Forward is +x. A body of eight points, and two wings in two parts.
   const nose = v(0.42, 0.02, 0, 0, W), tail = v(-0.5, 0.05, 0, 0, W); const ring = [0, 1, 2, 3, 4, 5].map((i) => v(0.05, Math.sin(i * 1.047) * 0.11, Math.cos(i * 1.047) * 0.11, 0, W)); ring.forEach((a, i) => { const b = ring[(i + 1) % 6]; ix.push(nose, a, b, tail, b, a); });
   ix.push(v(0.4, 0.04, 0.04, 0, Y), v(0.4, 0.04, -0.04, 0, Y), v(0.58, 0, 0, 0, Y)); ix.push(v(-0.4, 0.05, 0, 0, W), v(-0.7, 0.05, 0.13, 0, W), v(-0.7, 0.05, -0.13, 0, W));
-  for (const s of [-1, 1]) { const a = v(0.2, 0.05, s * 0.08, 0, W), b = v(-0.14, 0.05, s * 0.08, 0, G), c = v(0.26, 0.05, s * 0.55, 0.55, W), d = v(-0.1, 0.05, s * 0.55, 0.55, G), e = v(-0.02, 0.05, s * 1.15, 1.15, B), f = v(-0.2, 0.05, s * 1.05, 1.1, B); ix.push(a, c, b, b, c, d, c, e, d, d, e, f); }
+  // Wings of three parts: up from the shoulder, down behind the wrist, thick in front and thin at the back.
+  for (const s of [-1, 1]) {
+    const cuts = [[0.1, 0.24, -0.2, 0.06, 0], [0.5, 0.32, -0.16, 0.055, 0.6], [0.95, 0.16, -0.26, 0.035, 1], [1.35, -0.12, -0.36, 0.012, 1.15]], rows = cuts.map(([z, front, back, thick, k], i) => { const c = i < 2 ? G : i < 3 ? [0.5, 0.56, 0.66] : B, u = i < 3 ? W : B; return [v(front, 0.05, s * z, k, W), v((front + back) / 2 + 0.05, 0.05 + thick, s * z, k, c), v(back, 0.05, s * z, k, c), v((front + back) / 2 + 0.05, 0.05 - thick * 0.6, s * z, k, u)]; });
+    for (let i = 0; i < 3; i++) for (let k = 0; k < 4; k++) { const a = rows[i][k], b = rows[i][(k + 1) % 4], c = rows[i + 1][k], d = rows[i + 1][(k + 1) % 4]; ix.push(a, b, c, c, b, d); }
+  }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3)); g.setAttribute("flap", new THREE.Float32BufferAttribute(flap, 1)); g.setIndex(ix);
-  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { time: clock, glare: sunny.glare }, vertexShader: "attribute float flap; uniform float time; varying vec3 c; void main() { vec3 p = position; float o = instanceMatrix[3].w + instanceMatrix[0].x * 3., beat = smoothstep(-.2, .5, sin(time * .7 + float(gl_InstanceID) * 2.)); p.y += flap * (.18 + sin(time * 9. + float(gl_InstanceID)) * .5 * beat) - flap * flap * .12; c = color * (.86 + .14 * step(.0, sin(time * 9. + float(gl_InstanceID)))); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p, 1.); }".replace("float o = instanceMatrix[3].w + instanceMatrix[0].x * 3., beat", "float beat").replace("varying vec3 c;", "varying vec3 c; attribute vec3 color;"),
+  const mat = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { time: clock, glare: sunny.glare }, vertexShader: "attribute float flap; uniform float time; varying vec3 c; void main() { vec3 p = position; float o = instanceMatrix[3].w + instanceMatrix[0].x * 3., beat = smoothstep(-.2, .5, sin(time * .7 + float(gl_InstanceID) * 2.)); float hand = max(0., flap - .6); p.y += flap * (.42 + sin(time * 9. + float(gl_InstanceID)) * .5 * beat) - hand * (.75 + sin(time * 9. - .9 + float(gl_InstanceID)) * .35 * beat); c = color * (.86 + .14 * step(.0, sin(time * 9. + float(gl_InstanceID)))); gl_Position = projectionMatrix * viewMatrix * instanceMatrix * vec4(p, 1.); }".replace("float o = instanceMatrix[3].w + instanceMatrix[0].x * 3., beat", "float beat").replace("varying vec3 c;", "varying vec3 c; attribute vec3 color;"),
     fragmentShader: "varying vec3 c; uniform vec3 glare; void main() { gl_FragColor = vec4(c * (.95 + .12 * glare), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" });
   const m = new THREE.InstancedMesh(g, mat, many); m.frustumCulled = false; m.userData.free = () => { g.dispose(); mat.dispose(); m.dispose(); };
   return m;
@@ -124,12 +128,12 @@ export class Crabs {
     const m = p.mesh(); this.obj = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, many); this.obj.castShadow = true; this.obj.frustumCulled = false; this.obj.userData.free = () => { m.geometry.dispose(); this.obj.dispose(); }; this.r = R + 1.15;
     this.at = Array.from({ length: many }, (_, i) => ({ a: 0.5 + i * 1.35, way: i % 2 ? 1 : -1, wait: i }));
   }
-  update(dt: number, time: number, people: readonly THREE.Vector4[], many: number): void {
+  update(dt: number, time: number, people: readonly THREE.Vector4[], many: number, happy = false): void {
     this.at.forEach((c, i) => {
       const x = Math.cos(c.a) * this.r, z = Math.sin(c.a) * this.r; let near = 9; for (let k = 0; k < many; k++) near = Math.min(near, Math.hypot(people[k].x - x, people[k].y - z));
       if ((c.wait -= dt) < -2.6) { c.wait = 1 + ((i * 7 + Math.floor(time)) % 4); c.way = -c.way; }
-      const walks = c.wait < 0, scared = near < 2, v = scared ? 2.6 : 0.9; if (walks || scared) c.a += (c.way * v * dt) / this.r; if (Math.sin(c.a) < -0.45) { c.way = Math.cos(c.a) > 0 ? 1 : -1; c.wait = -0.1; }
-      this.o.position.set(x, scared ? Math.abs(Math.sin(time * 14)) * 0.12 : walks ? Math.abs(Math.sin(time * 16)) * 0.03 : 0, z); this.o.rotation.set(0, Math.atan2(-x, -z) * 0.35, (walks ? Math.sin(time * 16) * 0.08 : Math.sin(time * 3 + i) * 0.03)); this.o.scale.setScalar(1.25); this.o.updateMatrix(); this.obj.setMatrixAt(i, this.o.matrix);
+      const walks = c.wait < 0, scared = near < 2 && !happy, v = scared ? 2.6 : 0.9; if (walks || scared) c.a += (c.way * v * dt) / this.r; if (Math.sin(c.a) < -0.45) { c.way = Math.cos(c.a) > 0 ? 1 : -1; c.wait = -0.1; }
+      this.o.position.set(x, scared ? Math.abs(Math.sin(time * 14)) * 0.12 : walks ? Math.abs(Math.sin(time * 16)) * 0.03 : 0, z); this.o.rotation.set(0, Math.atan2(-x, -z) * 0.35, (walks ? Math.sin(time * 16) * 0.08 : Math.sin(time * 3 + i) * 0.03)); this.o.scale.setScalar(happy ? 1.7 : 1.25); if (happy) { this.o.position.y = Math.abs(Math.sin(time * 9 + i)) * 0.5; this.o.rotation.z = Math.sin(time * 9 + i) * 0.3; } this.o.updateMatrix(); this.obj.setMatrixAt(i, this.o.matrix);
     });
     this.obj.instanceMatrix.needsUpdate = true;
   }
@@ -183,6 +187,8 @@ export class Sun {
   private own: { dispose(): void }[] = [];
   /** 0 is lazy, 1 is furious. */
   mad = 0; puff = 0; private time = 0;
+  /** 0 = glasses on, 1 = it has taken them off, to look at the winner. */
+  kind = 0; private eyes = new THREE.Group();
   constructor() {
     const face = new THREE.Group(), black = new THREE.MeshBasicMaterial({ color: "#2a1a2e" }), shine = new THREE.MeshBasicMaterial({ color: "#8fd8ff" }), keep = <T extends { dispose(): void }>(x: T): T => { this.own.push(x); return x; };
     keep(black); keep(shine);
@@ -195,6 +201,8 @@ export class Sun {
     const glasses = (this.glassesAt = new THREE.Group());
     for (const s of [-1, 1]) { const g = new THREE.Mesh(plank, black); g.scale.set(0.62, 0.4, 0.16); g.position.set(s * 0.37, 0.18, 0.93); g.rotation.set(0, s * 0.32, s * -0.07); const h = new THREE.Mesh(plank, shine); h.scale.set(0.1, 0.24, 0.05); h.position.set(s * 0.37 - 0.12, 0.22, 1.02); h.rotation.set(0, s * 0.32, -0.5); const b = new THREE.Mesh(plank, black); b.scale.set(0.52, 0.12, 0.14); b.position.set(s * 0.4, 0.52, 0.86); this.brow.push(b); glasses.add(g, h, b); }
     const bridge = new THREE.Mesh(plank, black); bridge.scale.set(0.24, 0.1, 0.1); bridge.position.set(0, 0.24, 0.98); glasses.add(bridge); face.add(glasses);
+    for (const s of [-1, 1]) { const e = new THREE.Mesh(ball, black), g = new THREE.Mesh(ball, keep(new THREE.MeshBasicMaterial({ color: "#ffffff" }))), c = new THREE.Mesh(ball, keep(new THREE.MeshBasicMaterial({ color: "#ff5a2a" }))); e.scale.set(0.11, 0.17, 0.06); e.position.set(s * 0.34, 0.16, 0.94); g.scale.setScalar(0.045); g.position.set(s * 0.34 + 0.04, 0.23, 1.01); c.scale.set(0.15, 0.09, 0.04); c.position.set(s * 0.6, -0.1, 0.8); this.eyes.add(e, g, c); }
+    this.eyes.visible = false; face.add(this.eyes);
     const smile = keep(new THREE.TorusGeometry(0.34, 0.055, 7, 20, Math.PI)); this.mouth = new THREE.Mesh(smile, black); this.mouth.position.set(0, -0.28, 0.9); face.add(this.mouth);
     this.grin = new THREE.Mesh(ball, black); this.grin.position.set(0, -0.45, 0.82); this.grin.scale.set(0.2, 0.2, 0.1); face.add(this.grin);
     const halo = keep(new THREE.PlaneGeometry(7, 7)); this.halo = new THREE.Mesh(halo, keep(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { mad: { value: 0 }, time: clock }, vertexShader: "varying vec2 p; void main() { p = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying vec2 p; uniform float mad, time; void main() { float d = length(p), a = atan(p.y, p.x), k = pow(max(0., 1. - d), 2.2) * (.55 + .12 * sin(a * 9. + time * .8) + .1 * sin(a * 5. - time * .5)); gl_FragColor = vec4(mix(vec3(1., .72, .28), vec3(1., .3, .08), mad) * k * (1. + mad * .5), 1.); }" }))); this.halo.position.z = -0.4; face.add(this.halo);
@@ -207,7 +215,7 @@ export class Sun {
     for (const [i, r] of this.rays.children.entries()) r.scale.setScalar(1 + Math.sin(t * (3 + m * 9) + i * 2) * 0.05 + m * 0.12);
     this.brow.forEach((b, i) => { const s = i ? 1 : -1; b.rotation.set(0, s * 0.32, s * (-0.12 + 0.55 * m)); b.position.y = 0.55 - m * 0.06; });
     this.mouth.rotation.z = Math.PI; this.mouth.visible = this.puff < 0.3 && m < 0.6; this.grin.visible = !this.mouth.visible; this.grin.scale.set(0.16 + m * 0.22, this.puff > 0.3 ? 0.14 : 0.12 + m * 0.12, 0.1);
-    this.body.material.uniforms.mad.value = this.halo.material.uniforms.mad.value = m; this.glassesAt.position.y = Math.sin(t * 2.1) * 0.03;
+    this.body.material.uniforms.mad.value = this.halo.material.uniforms.mad.value = m; this.glassesAt.position.set(this.kind * 0.35, Math.sin(t * 2.1) * 0.03 + this.kind * 0.78, 0); this.glassesAt.rotation.z = -this.kind * 0.22; this.eyes.visible = this.kind > 0.3; this.mouth.scale.set(1 + this.kind * 0.35, 1 + this.kind * 0.6, 1); this.brow.forEach((b) => { b.visible = this.kind < 0.3; });
   }
   dispose(): void { for (const x of this.own) x.dispose(); }
 }

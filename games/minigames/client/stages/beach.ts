@@ -5,7 +5,7 @@ import { dice } from "../../../../core/client/nature.ts";
 import { WORLD, WORLD_AT, clock, noiseUniform, patch, wind } from "../../../../core/client/shade.ts";
 import { surface } from "../../../../core/client/surface.ts";
 import { MAX_PLAYERS } from "../../../../core/shared/config.ts";
-import { HEAD, LUMPS } from "../../rules/shade.ts";
+import { LUMPS } from "../../rules/shade.ts";
 
 // The parts of the beach in shade.ts: sand that shows the shadows of the game, the sea, and everything that lies around.
 
@@ -18,11 +18,15 @@ export const sunny = {
   coast: { value: new THREE.Vector4(1, 0, 10, 8) },
   /** Shadows on the sand: which way they fall (cos, sin), how long and half how wide those of people are. */
   fall: { value: new THREE.Vector4(1, 0, 3, 0.5) },
+  /** The water of the big wave: how far it is (z), how far the sand is wet, how wet, and how clearly to show how far it will come. */
+  wash: { value: new THREE.Vector4(-99, -99, 0, 0) }, reach: { value: 0 },
+  /** 0 = noon, 1 = the sun is mad and everything is orange. */
+  blaze: { value: 0 },
   /** People: x, z, size, and 1 when they are there. */
   folk: { value: Array.from({ length: PEOPLE }, () => new THREE.Vector4()) }, many: { value: 0 },
   /** Round shadows: x, z, radius, and the turn of the cloth. Clouds have a turn below -50. */
   tops: { value: Array.from({ length: ROUND }, () => new THREE.Vector4()) }, count: { value: 0 },
-  /** The foot of the pole of each (x, z), how much it shakes, and where its shadow will be after the jump of the sun (0 = nothing to show). */
+  /** The foot of the pole of each (x, z), how much it shakes, and 1 when its shadow after the jump of the sun is worth showing, or 2 when it is still in the air. */
   poles: { value: Array.from({ length: ROUND }, () => new THREE.Vector4()) },
   /** The two colours of the cloth. */
   dyes: { value: Array.from({ length: ROUND }, () => new THREE.Color()) },
@@ -56,33 +60,59 @@ const COAST = `uniform vec4 coast; uniform float time; uniform sampler2D noise;
 
 // ---------------------------------------------------------------- sand
 
-/** GLSL: how much light of the sun reaches a place on the sand, with the colours of cloth that it falls through. */
-const SHADE = `uniform vec4 fall, next; uniform vec4 folk[${PEOPLE}], tops[${ROUND}], poles[${ROUND}]; uniform vec3 dyes[${ROUND}]; uniform int many, count; uniform vec3 sunWay, glare;
+/** How tall somebody is. The light comes from just such a height that shadows are as long as the rules say. */
+export const TALL = 1.73;
+/** GLSL: the light that comes through all parasols and clouds, with the colours of the cloth. `p` is a place on the ground. Sand and people use the same one. */
+const COVER = `uniform vec4 fall; uniform vec4 tops[${ROUND}], poles[${ROUND}]; uniform vec3 dyes[${ROUND}]; uniform int count;
   float lump(vec2 d, float r, float e) { return max(max(smoothstep(e, -e, length(d) - r), smoothstep(e, -e, length(d - vec2(${LUMPS[1][0]} * r, 0.)) - r * ${LUMPS[1][1]})), smoothstep(e, -e, length(d - vec2(${LUMPS[2][0]} * r, 0.)) - r * ${LUMPS[2][1]})); }
-  vec3 shaded(vec2 p) {
-    vec3 through = vec3(1.); float e = max(.022, fwidth(p.x) * .7 + fwidth(p.y) * .4), dark = 0.;
-    for (int i = 0; i < many; i++) {
-      vec4 f = folk[i]; vec2 d = p - f.xy; float len = fall.z * f.z, w = fall.w * f.z, along = dot(d, fall.xy); if (along < -.6 || along > len + .4) continue;
-      float off = abs(d.y * fall.x - d.x * fall.y), h = w * float(${HEAD}), far = clamp(along / len, 0., 1.), k = e + far * .035;
-      // Exactly the shape of the rules: a body, and a head at the end of it. Thin at the feet, where the rules don't count it yet.
-      float body = max(off - w * smoothstep(-.35, .3, along), max(-along - .1, along - len + h)), head = length(vec2(along - len + h, off)) - h;
-      dark = max(dark, smoothstep(k, -k, min(body, head)) * f.w);
-    }
-    through *= 1. - dark;
+  vec3 cover(vec2 p, float e) {
+    vec3 through = vec3(1.);
     for (int i = 0; i < count; i++) {
-      vec4 t = tops[i], q = poles[i]; vec2 d = p - t.xy; float l = length(d);
-      if (t.w < -50.) { if (l < t.z * 1.8) through *= 1. - lump(d, t.z, .09) * .9; continue; }
-      // The pole.
-      vec2 b = p - q.xy; float a = dot(b, fall.xy), len = length(t.xy - q.xy); if (a > 0. && a < len) through *= 1. - smoothstep(.05 + e, .05 - e, abs(b.y * fall.x - b.x * fall.y)) * .85;
+      vec4 t = tops[i], q = poles[i]; if (q.w > 1.5) continue; vec2 d = p - t.xy; float l = length(d);
+      if (t.w < -50.) { if (l < t.z * 1.8) through = min(through, vec3(1. - lump(d, t.z, .09) * .94)); continue; }
       if (l > t.z + .3) continue;
       // Light that falls through the cloth, in its colours, with the ribs in between.
       float turn = atan(d.y, d.x) + t.w, part = turn * ${(8 / Math.PI / 2).toFixed(5)}, rib = abs(fract(part + .5) - .5), edge = t.z - .035 * t.z * (1. - pow(abs(sin(part * 3.1416)), .6));
-      vec3 cloth = mix(vec3(.55, .42, .36), dyes[i] * 1.15, step(.5, fract(part * .5))) * .30; cloth *= mix(.3, 1., smoothstep(.0, .04, rib * l)) * mix(.75, 1., smoothstep(.0, .5, l / t.z));
+      vec3 cloth = mix(vec3(.55, .42, .36), dyes[i] * 1.15, step(.5, fract(part * .5))) * .21; cloth *= mix(.3, 1., smoothstep(.0, .04, rib * l)) * mix(.75, 1., smoothstep(.0, .5, l / t.z));
       cloth = mix(cloth, cloth * .4 + vec3(.55, .03, .0), q.z * .8);
-      through *= mix(vec3(1.), cloth, smoothstep(.045 + e, -.03 - e, l - edge));
+      through = min(through, mix(vec3(1.), cloth, smoothstep(.045 + e, -.03 - e, l - edge)));
     }
     return through;
   }`;
+let outsideMat: THREE.MeshDepthMaterial | null = null;
+/** Things around the game throw their shadow up to the rope and not over it, because inside of it only shade that counts may be seen. */
+export function outside(o: THREE.Object3D): void {
+  if (software) return;
+  if (!outsideMat) {
+    outsideMat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
+    outsideMat.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { fall: sunny.fall, coast: sunny.coast });
+      s.vertexShader = s.vertexShader.replace("void main() {", "varying vec3 vOut;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\n{ vec4 a = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\na = instanceMatrix * a;\n#endif\nvOut = (modelMatrix * a).xyz; }");
+      s.fragmentShader = s.fragmentShader.replace("void main() {", `uniform vec4 fall, coast; varying vec3 vOut;\nvoid main() { if (length(vOut.xz + fall.xy * max(0., vOut.y) * fall.z / ${TALL.toFixed(2)}) < coast.w + .38) discard;`);
+    };
+  }
+  o.traverse((m) => { if (m instanceof THREE.Mesh && m.castShadow) m.customDepthMaterial = outsideMat!; });
+}
+/** What the sun does to somebody. `cool` = in the shade of somebody else, `burn` = how red they are. */
+export interface Skin { cool: { value: number }; burn: { value: number }; glow: { value: number } }
+/** People get the shade of the parasols exactly where it is, point by point, and turn red in the sun. */
+export function sunburn(m: THREE.Material): Skin {
+  const own = (m.userData.sunburn ??= { cool: { value: 0 }, burn: { value: 0 }, glow: { value: 0 } } satisfies Skin) as Skin;
+  patch(m, {
+    key: "sunburn", uniforms: { fall: sunny.fall, tops: sunny.tops, poles: sunny.poles, dyes: sunny.dyes, count: sunny.count, blaze: sunny.blaze, cool_: own.cool, burn_: own.burn, glow_: own.glow },
+    head: "varying vec3 vSun;", vertex: "vSun = (modelMatrix * vec4(transformed, 1.)).xyz;",
+    end: `vec3 c = cover(vSun.xz + fall.xy * max(0., vSun.y) * fall.z / ${TALL.toFixed(2)}, .02); float lit = max(c.r, max(c.g, c.b));
+      float grey = dot(outgoingLight, vec3(.3, .55, .15)), edge = 1. - abs(dot(normal, normalize(vViewPosition)));
+      outgoingLight = mix(outgoingLight, vec3(1.45, .17, .08) * (grey * 1.15 + .17), burn_ * .86) + vec3(1.3, .22, .02) * (glow_ * (.12 + edge * edge * .9));
+      vec3 dim = mix(vec3(.40, .44, .66) + c * .35, vec3(1.), smoothstep(.1, .95, lit)); outgoingLight *= min(dim, mix(vec3(1.), vec3(.47, .50, .72), cool_)); outgoingLight *= mix(vec3(1.), vec3(1.12, .82, .62), blaze);`,
+  });
+  if (!m.userData.sunny && !software) {
+    m.userData.sunny = true; const before = m.onBeforeCompile;
+    m.onBeforeCompile = (s, r) => { before.call(m, s, r); s.fragmentShader = s.fragmentShader.replace("void main() {", `${COVER} uniform float cool_, burn_, glow_, blaze;\nvoid main() {`); };
+    m.needsUpdate = true;
+  }
+  return own;
+}
 /** Sand with ripples of the wind, trodden flat in the middle, wet where the sea was, and all shadows of the game. */
 function sandMaterial(light: boolean): THREE.Material {
   if (software) return new THREE.MeshLambertMaterial({ color: "#f0cd90" });
@@ -91,33 +121,46 @@ function sandMaterial(light: boolean): THREE.Material {
     uniforms: { ...sunny, sunWay: sunny.sun, time: clock, noise: noiseUniform },
     head: WORLD,
     vertex: WORLD_AT,
-    color: `vec2 q = vAt.xz; float s = shore(q), u = side(q), r = length(q), px = length(fwidth(q)), fade = 1. - smoothstep(.012, .06, px), inside = smoothstep(coast.w + .3, coast.w - 1.4, r); const float e = .012;
+    color: `vec2 q = vAt.xz; float s = shore(q), u = side(q), r = length(q), px = length(fwidth(q)), fade = 1. - smoothstep(.012, .06, px), inside = smoothstep(coast.w + .3, coast.w - 1.4, r);
       vec4 n = nz(q * .037), m = nz(q * .17), k = nz(q * 1.9); float mx = nz((q + vec2(.12, 0.)) * .17).r - m.r, mz = nz((q + vec2(0., .12)) * .17).r - m.r;
-      // Ripples: long lines that split and join, worn away where people walk and where the water comes.
-      vec2 bend = q + (m.rg - .5) * 1.5 + (n.rg - .5) * 5.; float w = (bend.x * .5 + bend.y * 1.05) * 1.75, tooth = fract(w), up = clamp(tooth / .66, 0., 1.), down = clamp((1. - tooth) / .34, 0., 1.), one = min(up, down), rip = one * one * (3. - 2. * one), steep = 6. * one * (1. - one) * (tooth < .66 ? 1. / .66 : -1. / .34);
-      float calm = mix(1., .3 + .35 * smoothstep(.45, .7, m.g), inside) * smoothstep(-1.2, -3., s) * smoothstep(.24, .5, n.g + .12) * (1. - smoothstep(.03, .12, px));
+      // Ripples of the wind: long soft ridges next to each other, that end and start again. Feet and water wipe them out.
+      vec2 way = vec2(.42, .907), across = vec2(-way.y, way.x); float along = dot(q, across), phase = dot(q, way) * 9.5 + (n.r - .5) * 13. + (m.g - .5) * 3.4 + sin(along * .55 + n.g * 9.) * .7;
+      float lean_ = phase + .5 * sin(phase), rip = .5 + .5 * sin(lean_), steep = cos(lean_) * (1. + .5 * cos(phase)), broken = nz(vec2(along * .10, dot(q, way) * .42)).b;
+      float calm = mix(1., .42 * smoothstep(.42, .66, m.g), inside) * smoothstep(.22, .52, broken) * smoothstep(-1.2, -3., s) * (1. - smoothstep(.03, .11, px));
       // Dents of many feet.
-      float dn = nz(q * .28 + .37).a, dx = nz((q + vec2(.05, 0.)) * .28 + .37).a - dn, dz = nz((q + vec2(0., .05)) * .28 + .37).a - dn, deep = mix(.35, 1., inside) * smoothstep(-1., -2., s), dent = smoothstep(.26, .02, dn) * deep;
+      float dn = nz(q * .28 + .37).a, dx = nz((q + vec2(.05, 0.)) * .28 + .37).a - dn, dz = nz((q + vec2(0., .05)) * .28 + .37).a - dn, deep = mix(.25, .8, inside) * smoothstep(-1., -2., s), dent = smoothstep(.26, .02, dn) * deep;
       float run = reach(u), far = 1.9 + .3 * sin(u * .5); float wet = smoothstep(-far - .25, -far + .5, s + (m.r - .5) * .5), film_ = smoothstep(-run - .9, -run, s) * smoothstep(-far - .1, -far + .6, s);
-      vec3 c = mix(vec3(.83, .57, .30), vec3(.97, .75, .44), clamp(n.r * .75 + m.g * .35, 0., 1.)); c = mix(c, vec3(1., .85, .58), rip * calm * .3); c *= 1. - (1. - rip) * calm * .1 - dent * .12;
-      c *= mix(1., .84 + .32 * k.b, fade * .8); float grain = rnd(floor(q * 34.)); c = mix(c, c * mix(vec3(.62, .5, .42), vec3(1.25), step(.5, fract(grain * 700.))), step(.95, grain) * fade * .6);
+      // The big wave leaves everything wet.
+      float line = wash.y + sin(q.x * .8) * .35 + (m.r - .5) * 1.4, soak = smoothstep(.35, -.35, q.y - line) * wash.z; wet = max(wet, soak); film_ = max(film_, soak * wash.z * .8);
+      vec3 c = mix(vec3(.84, .60, .34), vec3(.97, .77, .48), clamp(n.r * .75 + m.g * .35, 0., 1.)); c = mix(c, vec3(1., .87, .62), rip * calm * .22); c *= 1. - (1. - rip) * calm * .05 - dent * .09;
+      // Where the game is the sand is paler and cooler, so that everybody stands out.
+      c = mix(c, vec3(.93, .83, .66) * (.9 + .14 * m.g - dent * .1), inside * .62);
+      c *= mix(1., .88 + .24 * k.b, fade * .8); float grain = rnd(floor(q * 34.)); c = mix(c, c * mix(vec3(.62, .5, .42), vec3(1.25), step(.5, fract(grain * 700.))), step(.95, grain) * fade * .5);
       c = mix(c, c * vec3(.52, .52, .58), wet * .85); diffuseColor.rgb = c; wet_ = max(film_, wet * .35);
-      vec2 tilt = vec2(.5, 1.05) * steep * 1.75 * calm * .055; tilt += vec2(mx, mz) * .9 + vec2(dx, dz) * -1.6 * smoothstep(.42, .1, dn) * deep; tilt += (k.rg - .5) * .22 * fade; hill_ = tilt * (1. - .85 * wet);`,
+      vec2 tilt = way * steep * calm * .15; tilt += vec2(mx, mz) * .8 + vec2(dx, dz) * -1.4 * smoothstep(.42, .1, dn) * deep; tilt += (k.rg - .5) * .2 * fade; hill_ = tilt * (1. - .85 * wet);`,
     rough: "roughnessFactor = mix(roughnessFactor, .13, wet_);",
     normal: `normal = normalize(normal - (viewMatrix * vec4(hill_.x, 0., hill_.y, 0.)).xyz);`,
-    end: `if (length(vAt.xz) < coast.w + 7.) {
-        vec3 k = shaded(vAt.xz); outgoingLight -= (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (1. - k) * .97; float lit = max(k.r, max(k.g, k.b)); outgoingLight *= mix(vec3(.50, .47, .66), vec3(1.), smoothstep(0., .9, lit)); outgoingLight += diffuseColor.rgb * k * glare * 1.1 * step(lit, .97) * smoothstep(.02, .12, lit);
-        if (next.w > 0.) for (int i = 0; i < count; i++) { if (tops[i].w < -50. || poles[i].w < .5) continue; vec2 d = vAt.xz - poles[i].xy - next.xy * next.z; float l = length(d), on = step(.45, fract(atan(d.y, d.x) * 2.546 - time * 1.2)); outgoingLight = mix(outgoingLight, vec3(.05, .16, .42), (smoothstep(.075, .045, abs(l - tops[i].z + .06)) * on * .85 + step(l, tops[i].z) * .16) * next.w); }
+    end: `// One shade for everything: the darkest wins, so that two shadows on top of each other are not darker than one.
+      vec2 at_ = vAt.xz; vec3 k = vec3(sun_); if (length(at_) < coast.w + 9.) k = min(k, cover(at_, max(.022, fwidth(at_.x) * .7 + fwidth(at_.y) * .4)));
+      outgoingLight += (reflectedLight.directDiffuse + reflectedLight.directSpecular) * (k / max(sun_, .02) - 1.);
+      float lit = max(k.r, max(k.g, k.b)); outgoingLight *= mix(vec3(.46, .43, .64), vec3(1.), smoothstep(.12, 1., lit)); outgoingLight += diffuseColor.rgb * k * glare * 1.1 * step(lit, .97) * smoothstep(.02, .12, lit);
+      for (int i = 0; i < count; i++) {
+        float show = poles[i].w > 1.5 ? 1. : poles[i].w > .5 ? next.w : 0.; if (show < .01 || tops[i].w < -50.) continue;
+        vec2 d = at_ - (poles[i].w > 1.5 ? tops[i].xy : poles[i].xy + next.xy * next.z); float l = length(d), on = step(.45, fract(atan(d.y, d.x) * 2.546 - time * 1.2));
+        outgoingLight = mix(outgoingLight, vec3(.05, .16, .42), (smoothstep(.075, .045, abs(l - tops[i].z + .06)) * on * .85 + step(l, tops[i].z) * .16) * show);
       }
-      if (length(vAt.xz) > coast.w) { float lit = clamp(dot(reflectedLight.directDiffuse, vec3(.6)) / max(.02, dot(diffuseColor.rgb, vec3(.6))) * 1.6, 0., 1.); outgoingLight *= mix(vec3(.60, .56, .74), vec3(1.), mix(1., lit, smoothstep(coast.w + .2, coast.w + .5, length(vAt.xz)))); }
+      // How far the water will come.
+      if (wash.w > 0.) { float to = at_.y - reach_ - sin(at_.x * .8) * .3; outgoingLight = mix(outgoingLight, vec3(.03, .42, .75), (smoothstep(.12, .07, abs(to)) * step(.4, fract(at_.x * .55 - time * .8)) * .9 + step(to, 0.) * .2) * wash.w); }
+      outgoingLight *= mix(vec3(1.), vec3(1.15, .86, .64), blaze);
       // Grains that catch the sun.
-      vec2 g = floor(vAt.xz * 40.); float glint = step(.9965, rnd(g)) * step(.5, fract(rnd(g + 7.) * 5. + dot(vViewPosition, vec3(.6, .4, .1)))); outgoingLight += vec3(1., .93, .75) * glint * (1. - wet_) * 1.1 * (1. - smoothstep(.012, .05, length(fwidth(vAt.xz)))) * min(1., reflectedLight.directDiffuse.r * 1.5);`,
+      vec2 g = floor(vAt.xz * 40.); float glint = step(.9965, rnd(g)) * step(.5, fract(rnd(g + 7.) * 5. + dot(vViewPosition, vec3(.6, .4, .1)))); outgoingLight += vec3(1., .93, .75) * glint * (1. - wet_) * 1.1 * (1. - smoothstep(.012, .05, length(fwidth(vAt.xz)))) * lit;`,
   });
-  // Near the players the sand draws every shadow itself, exactly as the rules count them. Further away the real ones do it.
+  // People, poles and everything else throw their real shadow. Parasols and clouds are drawn by the sand itself, with their colours.
   const before = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     before.call(m, s, r);
-    s.fragmentShader = s.fragmentShader.replace("void main() {", `${COAST} ${SHADE} float wet_; vec2 hill_; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\nvoid main() {`).replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace(/getShadow\( directionalShadowMap[^;]*?\) : 1\.0;/g, (t) => t.replace("getShadow(", "max(smoothstep(coast.w + .55, coast.w + .1, length(vAt.xz)), getShadow(").replace(" : 1.0;", ") : 1.0;")));
+    s.uniforms.reach_ = sunny.reach;
+    s.fragmentShader = s.fragmentShader.replace("void main() {", `${COAST} ${COVER} uniform vec4 next, wash; uniform vec3 sunWay, glare; uniform float reach_, blaze; float wet_, sun_ = 1.; vec2 hill_; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }\nvoid main() {`).replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace(/getShadow\( directionalShadowMap[^;]*?\) : 1\.0;/g, (t) => t.replace("getShadow(", "(sun_ = getShadow(").replace(" : 1.0;", ") : 1.0;")));
   };
   return m;
 }
@@ -204,7 +247,7 @@ export class Prints {
     this.at = new THREE.InstancedBufferAttribute(new Float32Array(STEPS * 4), 4); this.at.setUsage(THREE.DynamicDrawUsage); g.setAttribute("at", this.at);
     const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, uniforms: { time: clock, sun: sunny.sun },
       // `at` is x, z, the direction, and when it was made: below 0 stays for ever.
-      vertexShader: "attribute vec4 at; uniform float time; uniform vec3 sun; varying vec2 p; varying vec2 way; varying float k; void main() { p = (uv - .5) * vec2(.34, .5); float c = cos(at.z), s = sin(at.z); vec3 q = vec3(position.x * -s + -position.z * c, 0., position.x * c + -position.z * s); way = vec2(dot(sun.xz, vec2(-s, c)), dot(sun.xz, vec2(c, s))); k = at.w < 0. ? .6 : 1. - smoothstep(5., 13., time - at.w); gl_Position = projectionMatrix * viewMatrix * vec4(at.x + q.x, .008, at.y + q.z, 1.); if (k < .01) gl_Position = vec4(9.); }",
+      vertexShader: "attribute vec4 at; uniform float time; uniform vec3 sun; varying vec2 p; varying vec2 way; varying float k; void main() { p = (uv - .5) * vec2(.34, .5); float c = cos(at.z), s = sin(at.z); vec3 q = vec3(position.x * -s + -position.z * c, 0., position.x * c + -position.z * s); way = vec2(dot(sun.xz, vec2(-s, c)), dot(sun.xz, vec2(c, s))); k = at.w < 0. ? .6 : at.w < .01 ? 0. : 1. - smoothstep(5., 13., time - at.w); gl_Position = projectionMatrix * viewMatrix * vec4(at.x + q.x, .008, at.y + q.z, 1.); if (k < .01) gl_Position = vec4(9.); }",
       // A sole and a heel with a rim of pushed up sand around it. The side towards the sun is dark, the far side is light.
       fragmentShader: `varying vec2 p, way; varying float k; float foot(vec2 q) { float sole = length((q - vec2(0., .055)) / vec2(1., 1.35)) - .078, heel = length(q + vec2(0., .1)) - .062; float d = min(sole, heel); return -smoothstep(.02, -.03, d) + .55 * smoothstep(.055, .02, d) * smoothstep(-.005, .02, d); }
         void main() { float e = .012, h = foot(p); vec2 g = vec2(foot(p + vec2(e, 0.)) - h, foot(p + vec2(0., e)) - h); float l = -dot(g, way) * 1.6, in_ = max(0., -h); float a = clamp(l > 0. ? l * .55 : -l * .75, 0., .6) + in_ * .2; gl_FragColor = vec4(l > 0. ? vec3(1., .87, .62) : vec3(.36, .2, .1), a * k);
@@ -212,6 +255,8 @@ export class Prints {
         }` });
     this.obj = new THREE.Mesh(g, mat); this.obj.frustumCulled = false; this.obj.renderOrder = 0; this.obj.userData.free = () => { g.dispose(); quad.dispose(); mat.dispose(); };
   }
+  /** Water takes away everything behind this line. */
+  wipe(z: number): void { const a = this.at.array as Float32Array; for (let i = 0; i < Math.min(STEPS, this.n); i++) if (a[i * 4 + 1] < z) a[i * 4 + 3] = 0.001; this.at.clearUpdateRanges(); this.at.needsUpdate = true; }
   add(x: number, z: number, aim: number, old = false): void { const i = this.n++ % STEPS; this.at.setXYZW(i, x, z, aim, old ? -1 : clock.value); this.at.addUpdateRange(i * 4, 4); this.at.needsUpdate = true; this.geo.instanceCount = Math.min(STEPS, this.n); }
 }
 
@@ -241,11 +286,14 @@ export class Pile {
 }
 /** Painted wood, plastic and stone. */
 export const things = (own = false) => surface("paint", { color: "#ffffff", second: "#efe6e0", vertexColors: true, wear: 0.4, rough: 0.6, own });
-let clothMat: THREE.Material | null = null, roofMat: THREE.Material | null = null;
+let clothMat: THREE.Material | null = null;
+/** The cloth of a parasol of the game. It has its own one, because all of it gets thin when somebody stands behind it, except for the rim. */
+export function roof(): { material: THREE.Material; veil: { value: number } } {
+  const veil = { value: 0 }, m = patch(weave(true), { key: "roof", uniforms: { veil }, head: "uniform float veil;", last: "float rim = smoothstep(.90, .93, length(vC.xz)); gl_FragColor.a = mix(1., mix(.24, .95, rim), veil);" });
+  if (software) m.transparent = true;
+  return { material: m, veil };
+}
 /** Cloth: light of the sun shines through it, so it glows when you look at the side in the shade. */
-/** The same, but whoever stands behind it stays visible. */
-export const roof = (): THREE.Material => (roofMat ??= patch(weave(true), { key: "roof", uniforms: { folk: sunny.folk, many: sunny.many }, head: "uniform vec4 folk[" + PEOPLE + "]; uniform int many; varying vec3 vW;", vertex: "vW = (modelMatrix * vec4(transformed, 1.)).xyz;",
-  end: "vec3 ray = normalize(vW - cameraPosition); float clear = 0.; for (int i = 0; i < many; i++) { vec3 a = vec3(folk[i].x, .95, folk[i].y) - vW; float t = dot(a, ray); if (t < .3) continue; vec3 o = a - ray * t; clear = max(clear, smoothstep(1.25, .75, length(vec3(o.x, o.y * .8, o.z)))); } diffuseColor.a = 1. - clear * .72;" }));
 export function cloth(): THREE.Material { return (clothMat ??= weave(false)); }
 function weave(clear: boolean): THREE.Material {
   return patch(solid({ color: "#ffffff", vertexColors: true, side: THREE.DoubleSide, roughness: 0.8, ...(clear && !software ? { transparent: true } : {}) }), {

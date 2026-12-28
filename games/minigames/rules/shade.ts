@@ -143,7 +143,7 @@ export class Shade extends Revenge {
       this.pushed.delete(id); const q = this.s.players.get(id), p = this.s.players.get(by);
       if (!q?.alive || q.shield > 0 || q.tag || !p) continue;
       q.meter = Math.min(1, q.meter + S.scorch); this.scorched.set(id, now + 1); if (p.alive) p.meter = Math.max(0, p.meter - S.scorch);
-      this.sim.do("scorch", id, q.x, q.y); this.sim.say(q.x, q.y, "Hot hot hot!", false, id);
+      this.sim.do("scorch", id, q.x, q.y);
     }
   }
 
