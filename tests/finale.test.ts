@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { armyOf, Finale, UNIT_IDS, UNITS } from "../core/shared/finale.ts";
+import { armyOf, Finale, sizeOf, UNIT_IDS, UNITS } from "../core/shared/finale.ts";
 import { rngFrom } from "../core/shared/random.ts";
 
 function finish(crowns: number[], fleets: number[], rng: () => number) {
@@ -46,4 +46,39 @@ test.each(UNIT_IDS)("an equal fleet of %s ships defeats the type it counters", (
   const battle = new Finale(rngFrom(1), state);
   for (let i = 0; i < 600 && planet.owner < 0; i++) battle.tick(0.05);
   expect(planet.owner).toBe(0);
+});
+
+/** Two ships with a planet each, next to each other. */
+function duel(acts = 1) {
+  const f = new Finale(rngFrom(1), Finale.state([{ x: 0, y: 0, next: [1], owner: 0, building: "", level: 0 }, { x: 1, y: 0, next: [0], owner: 0, building: "", level: 0 }], [{ x: -1, y: 0, next: [0], fleets: 0 }, { x: 2, y: 0, next: [1], fleets: 0 }], acts, 100));
+  return { f, s: f.state, run: (seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += 0.25) f.tick(0.25); } };
+}
+
+test("whoever holds every planet for fifteen seconds wins the last act, also with fewer crowns", () => {
+  const { s, run } = duel(); s.crowns = [0, 500];
+  run(14); expect([s.phase, s.grip?.side]).toEqual(["map", 0]);
+  run(1); expect([s.phase, s.winner, s.swept]).toEqual(["over", 0, true]);
+});
+
+test("before the last act it only ends the act, with the crowns that were still to come", () => {
+  const { s, run } = duel(3); run(15);
+  // Two planets, a hundred seconds, one crown every ten seconds.
+  expect([s.phase, s.winner, s.swept, s.grip]).toEqual(["game", -1, undefined, undefined]);
+  expect(s.crowns[0]).toBeCloseTo(20, 1);
+});
+
+test("taking one planet back stops it and steals a tenth of the crowns of its owner", () => {
+  const { s, run } = duel(); s.crowns = [100, 0]; run(10);
+  s.nodes[1].armies = { 1: armyOf(5) }; run(0.25);
+  expect([s.grip, s.nodes[1].owner]).toEqual([undefined, 1]);
+  expect(s.crowns[1]).toBeCloseTo(10.2, 0); expect(s.crowns[0] + s.crowns[1]).toBeCloseTo(102, 0);
+  run(20); expect(s.phase).toBe("map");
+});
+
+test("ships without any planet hit harder, but not once they have one", () => {
+  const left = (planet: boolean) => {
+    const { s, run } = duel(); s.nodes[0].owner = planet ? 1 : 0; s.nodes[0].armies = planet ? { 1: armyOf(1) } : { 0: armyOf(1) };
+    s.nodes[1].armies = { 0: armyOf(10), 1: armyOf(10) }; run(3); return sizeOf(s.nodes[1].armies[0]);
+  };
+  expect(left(false)).toBeLessThan(left(true) - 0.5);
 });

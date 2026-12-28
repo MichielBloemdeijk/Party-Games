@@ -12,7 +12,7 @@ export class Finale extends shared.Finale {
   /** Read the result before the scoreboard rounds crowns and fleet strength. */
   tiebreak(): "ships" | "draw" | "fraction" | undefined {
     const { winner, crowns } = this.state;
-    if (winner < 0) return;
+    if (winner < 0 || this.state.swept) return;
     const second = Math.max(...crowns.filter((_, i) => i !== winner));
     const leaders = shared.crownLeaders(crowns);
     if (leaders.length === 1) return Math.round(10 * second) === Math.round(10 * crowns[winner]) ? "fraction" : undefined;
