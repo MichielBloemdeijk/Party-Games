@@ -301,10 +301,11 @@ export class WarView {
 
   /** Shows this state of the war. In the finale `front` says who owns what. */
   update(seen: Seen, front: Front | null, colors: string[], skins: Record<string, SkinDef>, faces: Record<string, string>, marks: Marks): void {
-    this.again = () => this.update(seen, front, colors, skins, faces, marks);
     const { war } = seen, still = seen.stage === "wait", n = war.sides.length, eco = war.rules.economy;
-    // A new war has another map.
-    if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S * WIDE) > 0.01)) this.clear();
+    // A new war has another map. One of the same size looks the same, but its homes are somewhere else, and what the black hole ate is back.
+    if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S * WIDE) > 0.01 || (g.gone >= 0 && !front?.nodes[i].gone))
+      || this.homes.some((h, i) => { const at = homeAt(war.sides[i].seat, n); return Math.hypot(h.x - at.x * S * WIDE, h.z - at.y * S) > 0.01; })) this.clear();
+    this.again = () => this.update(seen, front, colors, skins, faces, marks);
     this.colors = colors.map((c) => new THREE.Color(c));
     war.planets.forEach((p, i) => {
       const f = front?.nodes[i], owner = f ? f.owner : p.owner, building = f ? f.building : p.building, kind = worldOf(eco ? p.kind : "", i), old = this.globes[i];
