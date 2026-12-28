@@ -113,23 +113,6 @@ body.touch .pane .close { bottom: -12px; }
 /* About keys that a phone does not have */
 body.touch .key { display: none; }
 
-/* Who earned an achievement, under the winner (earned.ts) */
-#earned { position: fixed; z-index: 3; left: 50%; translate: -50% 0; width: max-content; max-width: min(360px, calc(100vw - 24px)); padding: 6px 12px; display: grid; gap: 6px; pointer-events: none; background: var(--bg); border: 1px solid var(--accent); border-radius: 8px; line-height: 1.2; animation: earned .35s ease-out; }
-#earned[hidden], #earned i[hidden] { display: none; }
-#earned span { display: flex; flex-wrap: wrap; gap: 0 9px; align-items: baseline; }
-#earned em { font-style: normal; }
-#earned i { display: inline-block; width: 9px; height: 9px; margin-right: 4px; border-radius: 3px; }
-#earned b { color: var(--accent); }
-#earned small { display: block; color: var(--dim); font-size: 12px; }
-#earned p { margin: 0; color: var(--dim); font-size: 12px; }
-#popup { position: fixed; z-index: 3; width: max-content; max-width: 240px; padding: 5px 11px; pointer-events: none; background: var(--bg); border: 1px solid var(--accent); border-radius: 8px; color: var(--accent); line-height: 1.2; text-align: center; animation: earned .25s ease-out; }
-#popup[hidden] { display: none; }
-#popup b::before { content: "★ "; }
-@keyframes earned { from { opacity: 0; transform: translateY(-14px); } }
-/* Between the thumb buttons. Only yours comes with an explanation. */
-body.touch #earned { gap: 3px; max-width: 290px; }
-body.touch #earned div:not(.me) small { display: none; }
-
 /* Lights out: you only see what is close to you */
 body.dark #game, body.dark #plates { mask-image: radial-gradient(circle at var(--light, 50% 50%), #000 0 20vmin, transparent 36vmin); }
 /* Another game needs you back */

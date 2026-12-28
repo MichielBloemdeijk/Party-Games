@@ -1,5 +1,7 @@
 import { duelOf, payOf, takerOf, type Came, type Goal, type Stake } from "../shared/round.ts";
 import { el } from "./dom.ts";
+import { earnedRoom } from "./earned.ts";
+import "./game-end.css";
 import type { Board } from "./game-board.ts";
 import { HEART, again, clamp, head, nth, prizePicture, unit, type Frame, type Someone } from "./game-bits.ts";
 import { Triumph, type Shot } from "./game-hero.ts";
@@ -28,23 +30,21 @@ export class Ending {
     if (f.hold || t < 0.9 || !done.length) return;
     if (this.act === 0) { this.act = 1; this.t = 0; this.win(f, done, stake); }
     if (this.act === 1 && this.t > ALONE) { this.act = 2; this.hero!.paper.calm(); this.list(f, done, stake, me); }
-    const first = done.filter((p) => p.place === 1).slice(0, 4), rest = done.filter((p) => p.place !== 1);
-    // From people who share a place it is you who stands there.
-    if (me?.place === 1 && !first.includes(me)) first[first.length - 1] = me;
-    const own = (p?: Someone) => (p && me && p !== me && p.place === me.place ? me : p), second = own(rest[0]), third = rest[1]?.place === second?.place ? rest.find((p) => p !== second) : own(rest[1]);
-    this.hero!.draw(first, [second, third].filter((p): p is Someone => !!p && p.place! <= 3), first[0].color, this.where(innerWidth, innerHeight), dt);
+    // Everybody who shares a place stands there.
+    const first = done.filter((p) => p.place === 1), others = done.filter((p) => p.place! > 1 && p.place! <= 3);
+    this.hero!.draw(first, others, first[0].color, this.where(innerWidth, innerHeight), dt);
   }
   /** Pull back when the scores slide in. The steps add about a third of the winner's height below their feet. */
   private where(W: number, H: number): Shot {
     const s = this.shot, listed = this.act > 1, duel = this.root.classList.contains("dueled");
     const high = H * (W < H ? !listed ? 0.53 : duel ? 0.21 : 0.245 : duel ? 0.4 : 0.51);
-    s.left = 0; s.right = W < H || !listed ? W : W * 0.47; s.top = H * (W < H ? (listed ? 0.015 : 0.075) : 0.05); s.feet = s.top + high; s.hang = W < H && listed;
+    s.left = 0; s.right = W < H || !listed ? W : W * 0.47; s.top = H * (W < H ? (listed ? 0.015 : 0.075) : 0.05); s.feet = s.top + high; s.top = Math.max(s.top, earnedRoom()); s.hang = W < H && listed;
     return s;
   }
   private win(f: Frame, done: Someone[], s: Stake | null): void {
     const first = done.filter((p) => p.place === 1), own = first.some((p) => p.id === f.me), names = first.map((p) => (p.id === f.me ? "You" : p.name)).sort((a, b) => Number(b === "You") - Number(a === "You"));
     const label = names.length > 2 ? `${names.slice(0, -1).join(", ")} & ${names.at(-1)}` : names.join(" & ");
-    const name = f.winner || (names.length > 3 || label.length > 26 ? `${names.length} players` : label), many = !f.winner && (own || first.length > 1);
+    const name = f.winner || (names.length > 3 || label.length > 26 ? `${names.length} players` : label), many = !f.winner && (own || first.length > 1), draw = f.winner === "Draw";
     let text = s?.spoils;
     if (s?.pays && text && !f.winner) {
       const order = done.map(({ id, place, none }) => ({ id, place: place!, none }));
@@ -55,20 +55,24 @@ export class Ending {
     }
     const spoils = text ? el("p", { className: "gh-spoils" }, sign("star"), text) : null;
     this.hero ??= new Triumph();
-    this.root.replaceChildren(this.hero.root, el("div", { className: "gh-name" }, sign("crown"), el("b", { className: name.length > 14 ? "long" : name.length > 8 ? "mid" : "" }, name), el("em", {}, many ? "win!" : "wins!"), ...(spoils ? [spoils] : [])));
-    this.root.style.setProperty("--letters", String(name.length));
+    this.root.replaceChildren(this.hero.root, el("div", { className: "gh-name" }, sign("crown"), el("b", { className: name.length > 14 ? "long" : name.length > 8 ? "mid" : "" }, name), ...(draw ? [] : [el("em", {}, `${many ? "win" : "wins"}${f.verb ? ` ${f.verb}` : ""}!`)]), ...(spoils ? [spoils] : []), ...(f.note && !spoils ? [el("p", { className: "gh-note" }, f.note)] : [])));
+    this.root.classList.toggle("more", !!f.more);
+    // The size counts on "wins!" behind it.
+    this.root.style.setProperty("--letters", String(name.length + (draw ? -5 : f.verb ? f.verb.length + 1 : 0)));
     this.root.hidden = false; again(this.root, "in"); this.hero.begin(first[0].color); document.body.classList.add("gh-over");
-    sounds.fanfare(); if (spoils) setTimeout(() => { if (this.act) sounds.stamp(); }, 800);
+    if (f.more) { this.hero.paper.clear(); sounds.stamp(); } else sounds.fanfare(); if (spoils) setTimeout(() => { if (this.act) sounds.stamp(); }, 800);
   }
 
   /** Everybody in order, with how close it was. */
   private list(f: Frame, done: Someone[], s: Stake | null, me: Someone | undefined): void {
     const lives = done.some((p) => p.hearts !== undefined), top = Math.max(...done.map((p) => p.points ?? 0), 1), long = Math.max(1, ...done.map((p) => this.board.outAt(p.id))), stay = (p: Someone) => this.board.outAt(p.id) || long;
     const much = (p: Someone) => stay(p) / long + (this.board.isOut(p.id) ? 0 : 0.35 * (p.hearts ?? 0)), most = Math.max(...done.map(much)), scored = done.some((q) => (q.points ?? 0) > 0);
+    // A whole team can share a place with different points each. Then the bar is only about the points.
+    const own = !lives && scored && done.some((p, i) => i && p.place === done[i - 1].place && p.points !== done[i - 1].points);
     let before = 2;
     const rows = done.map((p, i) => {
       // Whoever comes after somebody always has a shorter bar, also when only a detail decided it.
-      const part = lives ? much(p) / most : scored ? (p.points ?? 0) / top : 1 - i / done.length, w = i && p.place === done[i - 1].place ? before : Math.max(0.03, i ? Math.min(part, before - 0.025) : part); before = w;
+      const part = lives ? much(p) / most : scored ? (p.points ?? 0) / top : 1 - i / done.length, w = own ? Math.max(0.03, part) : i && p.place === done[i - 1].place ? before : Math.max(0.03, i ? Math.min(part, before - 0.025) : part); before = w;
       const near = (q?: Someone) => !!q && lives && !p.out && !q.out && q.hearts === p.hearts && q.points !== p.points, same = done.filter((q) => q.place === p.place), detail = same.some((q) => { const k = done.indexOf(q); return near(done[k - 1]) || near(done[k + 1]); });
       const hearts = p.hearts ?? 1;
       const value: (Node | string)[] = !lives ? [p.text ?? String(p.points ?? 0)] : this.board.isOut(p.id) ? [`${Math.round(stay(p))}s`] : [...(detail ? [el("small", {}, sign(f.tie ?? "hit"), String(Math.round(p.points ?? 0)))] : []), ...(hearts > 3 ? [String(hearts)] : []), el("span", { className: "hearts", innerHTML: HEART.repeat(hearts > 3 ? 1 : hearts) })];

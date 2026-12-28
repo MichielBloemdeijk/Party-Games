@@ -3,7 +3,6 @@
 .act.yank > span { font: 900 18px/1 var(--title) !important; }
 .gh-tag:not(.mine) b:not(:empty) { font-size: 1em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 7em; background: var(--c); color: #fff; -webkit-text-stroke: .18em var(--ink); }
 #gh.rescue .gh-line::before { background: #ff714e; box-shadow: inset 0 -4px 0 #d14447; }
-#gh.draw .gh-name > em { display: none; }
 
 /* The kit's individual ranking would show the same score two or three times. */
 .gh-board, #gh:not([data-phase=playing]) .bands { display: none; }

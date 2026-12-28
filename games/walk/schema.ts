@@ -60,7 +60,7 @@ export const Thing = schema({
 export type Thing = SchemaType<typeof Thing>;
 
 export const WalkState = schema({
-  ...matchFields({ mode: "evening", level: "heath", bots: 6 }),
+  ...matchFields({ mode: "dash", level: "heath", bots: 6 }),
   players: t.map(Player),
   things: t.map(Thing),
   /** The moments of the road, by part. "?" is still to be chosen. */

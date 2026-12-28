@@ -163,6 +163,10 @@ describe("lobby and teams", () => {
     // It goes on as soon as everybody is ready.
     g.sim.setProfile("a", { ready: true }); g.run(0.1); expect(s.timer).toBeGreaterThan(m.countdown + m.introTime); g.sim.setProfile("b", { ready: true }); g.run(0.1); expect(s.timer).toBeLessThanOrEqual(m.countdown + m.introTime); expect(s.timer).toBeGreaterThan(m.countdown);
     g.sim.toLobby(); g.run(1.5); g.sim.startMatch(); expect(s.timer).toBeCloseTo(m.countdown);
+    // Somebody new gets it too, in a later match. It does not wait for people who know it.
+    g.sim.toLobby(); g.sim.addPlayer("c", "c"); g.run(1.5); g.sim.startMatch(); expect(s.timer).toBeCloseTo(m.countdown + m.introTime + m.pickTime);
+    expect([g.p("a").ready, g.p("c").ready]).toEqual([true, false]); g.sim.setProfile("c", { ready: true }); g.run(0.1); expect(s.timer).toBeLessThanOrEqual(m.countdown + m.introTime);
+    g.sim.toLobby(); g.run(1.5); g.sim.startMatch(); expect(s.timer).toBeCloseTo(m.countdown);
     // A round of the big game has no lobby, and starts at once.
     const r = setup("a", "b"); r.sim.toLobby(); r.run(1.5); r.sim.single = true; r.sim.startMatch(); expect(r.sim.state.timer).toBeCloseTo(r.sim.mode.countdown);
   });

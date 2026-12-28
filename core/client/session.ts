@@ -245,8 +245,8 @@ export class Session<S extends object, C extends object> {
       const before = this.phase;
       this.phase = s.phase;
       if (s.phase === "results" && before) play("win");
-      // During a countdown there is still time to read it.
-      if (s.phase === "playing" || s.phase === "lobby") this.earned.hide();
+      // The next round starts with its own title, in the same corner.
+      if (s.phase !== "results") this.earned.hide();
       if (s.phase === "results") this.popup.clear();
       on.phase?.(s.phase, before);
     }
