@@ -41,6 +41,8 @@ export interface Mind {
   /** Systems near an enemy that a shield, fortress or Capital protects. */ vSafe: number;
   /** What the neighbours have. */ vRival: number;
 }
+/** `nerve` is the chance a bot wants before it fights out a tie of Dreadnoughts, where 0.5 is as good as the other one. */
+export type Mood = Mind & { nerve?: number };
 
 /** Found by `npm run bots tune`, not by hand. Tune again after changing the rules. */
 export const MINDS = {
@@ -55,4 +57,6 @@ export const MINDS = {
     duel: 0.217, hold: 6.36, home: 3.26, expose: 1.21, guard: 0.931, wall: 0.197, alarm: 0.852, merge: 0.491, march: 1.38, settle: 1.81, price: 0.221, keep: 0.522, army: 1.71, turns: 9.18, mine: 6.55, fear: 6.52, gate: 4.89,
   },
 } satisfies Record<string, Mind>;
+/** What a bot that plans ahead does differently against a single enemy: attack early, and spend. With more enemies that only helps the others. */
+export const BOLD: Partial<Mind> = { hunt: 2, risk: 0, expose: 0.3, hurt: 13.6, turns: 3, price: 0.05, mine: 3.28 };
 export type MindId = keyof typeof MINDS;

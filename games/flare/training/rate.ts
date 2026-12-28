@@ -1,5 +1,6 @@
+import { longRun } from "../../../core/arena/progress.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import type { Fighter, Job } from "./match.ts";
+import type { Fighter, Job, Result } from "./match.ts";
 import type { Pool } from "./pool.ts";
 import { LEVELS } from "./tune.ts";
 
@@ -9,7 +10,7 @@ export interface Rating { name: string; elo: number; wins: number; matches: numb
 export async function rate(pool: Pool, all: Fighter[], matches: number, seed = 1, players = Math.min(4, all.length)): Promise<Rating[]> {
   const rng = rngFrom(seed), groups: number[][] = [];
   for (let n = 0; n < matches; n++) { const ids = all.map((_, i) => i); for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(rng() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; } groups.push(ids.slice(0, players)); }
-  const jobs: Job[] = groups.map((g, n) => ({ fighters: g.map((i) => all[i]), level: LEVELS[n % LEVELS.length], seed: seed * 1e6 + n })), results = await pool.run(jobs);
+  const jobs: Job[] = groups.map((g, n) => ({ fighters: g.map((i) => all[i]), level: LEVELS[n % LEVELS.length], seed: seed * 1e6 + n })), results = await longRun<Job, Result>("flare", jobs, { play: (l, each) => pool.run(l, each) });
   // The chance to win a match is your strength divided by that of everybody in it. This finds the strengths that fit best.
   let power = all.map(() => 1);
   const won = all.map(() => 0.5), played = all.map(() => 0);

@@ -14,7 +14,7 @@ if (what === "tune") {
   console.log(JSON.stringify(best));
   console.log(table(await rate(pool, [{ name: "before", mind: start, plans }, { name: "after", mind: best, plans }, ...rivals], 400, 9)));
 } else {
-  const bots = Object.values(LIBRARY.bots).map((b): Fighter => ({ name: b.name!, mind: MINDS[(b.mind ?? "quick") as MindId], blunder: b.blunder ?? 0, laziness: b.laziness ?? 0, plans: b.plans ?? 1 }));
+  const bots = Object.values(LIBRARY.bots).map((b): Fighter => ({ name: b.name!, mind: MINDS[(b.mind ?? "quick") as MindId], blunder: b.blunder ?? 0, laziness: b.laziness ?? 0, plans: b.plans ?? 1, bold: true }));
   console.log(table(await rate(pool, [...bots, ...rivals], Number(rest[0] ?? 1000))));
 }
 pool.close();
