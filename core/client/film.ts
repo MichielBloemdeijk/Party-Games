@@ -19,12 +19,12 @@ const grade = (exposure: number, lift: string, gamma: string, gain: string, satu
 /** Colours for each kind of light. `Studio` picks the right one by itself. */
 export const GRADES = {
   plain: () => grade(1, "#000000", "#ffffff", "#ffffff", 1, 1, 0.8, 0.25, 1.4, 0.12),
-  day: () => grade(1.04, "#0a1016", "#fdfffb", "#fffdf4", 1.12, 1.05, 0.95, 0.22, 1.7, 0.16, 0.6),
-  dusk: () => grade(1.04, "#130c1e", "#fff9fb", "#fff6ea", 1.12, 1.06, 0.95, 0.4, 1.35, 0.24, 0.6),
-  night: () => grade(1.12, "#0a0e22", "#f8faff", "#fffaf2", 1.12, 1.07, 0.95, 0.6, 1.1, 0.28, 0.6),
-  indoor: () => grade(1.04, "#100b0e", "#fffdfa", "#fff9ee", 1.1, 1.06, 1, 0.35, 1.4, 0.24, 0.6),
-  space: () => grade(1.06, "#080a1c", "#fbfbff", "#fffdf8", 1.1, 1.07, 0.95, 0.5, 1.2, 0.24, 0.35),
-  party: () => grade(1.06, "#140a20", "#fffaff", "#fffaf2", 1.18, 1.07, 0.95, 0.5, 1.2, 0.24, 0.6),
+  day: () => grade(1.04, "#0a1016", "#fdfffb", "#fffdf6", 1.04, 1.05, 0.95, 0.22, 1.7, 0.16, 0.6),
+  dusk: () => grade(1.04, "#130c1e", "#fff9fb", "#fff8f0", 1.02, 1.06, 0.95, 0.4, 1.35, 0.24, 0.6),
+  night: () => grade(1.12, "#0a0e22", "#f8faff", "#fffaf4", 1.04, 1.07, 0.95, 0.6, 1.1, 0.28, 0.6),
+  indoor: () => grade(1.04, "#100b0e", "#fffdfa", "#fffcf6", 1.0, 1.05, 1, 0.35, 1.4, 0.24, 0.6),
+  space: () => grade(1.06, "#080a1c", "#fbfbff", "#fffdf8", 1.02, 1.06, 0.95, 0.5, 1.2, 0.24, 0.35),
+  party: () => grade(1.06, "#140a20", "#fffaff", "#fffaf2", 1.06, 1.06, 0.95, 0.5, 1.2, 0.24, 0.6),
 };
 export type Mood = keyof typeof GRADES;
 

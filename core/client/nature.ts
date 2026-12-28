@@ -61,7 +61,11 @@ export function grass(spots: readonly PlantSpot[], o: GrassOptions = {}): THREE.
   });
   return plant(g, mat, spots, false, rnd);
 }
-function plant(g: THREE.BufferGeometry, mat: THREE.Material, spots: readonly PlantSpot[], tint: boolean, rnd: () => number): THREE.Mesh {
+/** Leaves out part of the grass and flowers below `root`, for computers that can't keep up: 1 is everything. */
+export function thin(root: THREE.Object3D, share: number): void { root.traverse((o) => { if (o.userData.plants) ((o as THREE.Mesh).geometry as THREE.InstancedBufferGeometry).instanceCount = Math.ceil(o.userData.plants * share); }); }
+function plant(g: THREE.BufferGeometry, mat: THREE.Material, list: readonly PlantSpot[], tint: boolean, rnd: () => number): THREE.Mesh {
+  // In no order at all, so that `thin` leaves no holes.
+  const spots = list.slice(); for (let i = spots.length - 1; i > 0; i--) { const k = Math.floor(rnd() * (i + 1)), t = spots[i]; spots[i] = spots[k]; spots[k] = t; }
   if (software) {
     // No wind without a graphics card, and no shader of our own.
     const m = new THREE.InstancedMesh(g, mat, spots.length), o = new THREE.Object3D(), c = new THREE.Color();
@@ -69,7 +73,7 @@ function plant(g: THREE.BufferGeometry, mat: THREE.Material, spots: readonly Pla
     m.frustumCulled = false; return freeing(m, g, mat, m);
   }
   const all = planted(g, spots, tint, rnd), m = new THREE.Mesh(all, mat);
-  m.frustumCulled = false; m.receiveShadow = true;
+  m.frustumCulled = false; m.receiveShadow = true; m.userData.plants = spots.length;
   return freeing(m, g, all, mat);
 }
 
