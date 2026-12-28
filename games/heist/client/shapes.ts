@@ -20,9 +20,11 @@ export const G = {
   spot: new THREE.CircleGeometry(1, 32).rotateX(-Math.PI / 2),
   half: new THREE.SphereGeometry(1, 20, 9, 0, Math.PI * 2, 0, Math.PI / 2),
 };
+/** The same shapes with fewer corners, for knobs, candles and other small things. */
+const FEW = new Map<THREE.BufferGeometry, THREE.BufferGeometry>([[G.ball, new THREE.SphereGeometry(1, 10, 7)], [G.tube, new THREE.CylinderGeometry(1, 1, 1, 9)], [G.ring, new THREE.TorusGeometry(1, 0.14, 5, 18).rotateX(Math.PI / 2)], [G.thin, new THREE.TorusGeometry(1, 0.05, 4, 22).rotateX(Math.PI / 2)], [G.cone, new THREE.ConeGeometry(1, 1, 9)], [G.half, new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2)]]);
 const soft_ = new Map<string, THREE.BufferGeometry>();
 /** A box with round edges, for upholstery, cars and other friendly things. In its real size, so do not scale it. */
-export function soft(w: number, h: number, d: number, r = 0.08, n = 3): THREE.BufferGeometry {
+export function soft(w: number, h: number, d: number, r = 0.08, n = Math.max(w, h, d) < 0.35 ? 1 : 2): THREE.BufferGeometry {
   const key = [w, h, d, r, n].map((v) => v.toFixed(3)).join();
   let g = soft_.get(key);
   if (!g) soft_.set(key, (g = new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2.01, h / 2.01, d / 2.01))));
@@ -65,7 +67,7 @@ export function clay(glass = false, hung = false, bright = false): THREE.Materia
   });
   if (hung) sinks(m);
   lit(m, { glow: "vStuff.z", lift: bright ? 0.38 : 0 });
-  clears(m);
+  if (!glass) clears(m);
   made.set(key, m);
   return m;
 }
@@ -77,6 +79,8 @@ type Size = number | [number, number, number];
 export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, s: Size = 1, turn: [number, number, number] = [0, 0, 0]): THREE.Mesh {
   // Boxes get slanted edges in their real size, because those catch the light.
   if (geo === G.box && typeof s !== "number" && !software) { geo = bevel(s[0], s[1], s[2], Math.min(0.03, Math.min(...s) * 0.22)); s = 1; }
+  const wide = typeof s === "number" ? s : geo === G.tube || geo === G.cone ? Math.max(s[0], s[2]) : Math.max(...s);
+  if (wide < (geo === G.tube || geo === G.cone ? 0.07 : geo === G.ball || geo === G.half ? 0.085 : 0.2)) geo = FEW.get(geo) ?? geo;
   const mesh = new THREE.Mesh(geo, m);
   mesh.position.set(x, y, z);
   mesh.rotation.set(...turn);
