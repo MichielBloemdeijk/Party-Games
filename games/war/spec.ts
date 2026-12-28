@@ -41,6 +41,8 @@ export const SPEC = {
 } as const satisfies Record<string, Record<string, Field>>;
 /** Seconds left for the two reminders and the final ticks, if a fleet still needs to leave. */
 export const HOLE_ALERT = { repeat: 10, urgent: 5, ticks: 3 };
+/** How the black hole eats. `first` is how long the first planet takes in seconds, and every next one comes `next` later. The camera leans in this much, and shakes this much of its distance. */
+export const HOLE_MEAL = { tremble: 0.45, first: 1.7, next: 0.32, lean: 0.24, shake: 0.0042 };
 
 /** What you can set for a battle without a war around it. */
 const BATTLE = {
