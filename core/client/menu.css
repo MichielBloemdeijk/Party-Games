@@ -1,149 +1,169 @@
+@import "./party-ui.css";
 /* The lobby and the pause menu: menu.ts */
-#menu { position: fixed; inset: 0; z-index: 8; }
+#menu { position: fixed; inset: 0; z-index: 8; color: #fff; font-family: system-ui, "Segoe UI", sans-serif; }
 #menu[hidden], #menu [hidden] { display: none !important; }
 body.in-menu #hud { display: none; }
 body.in-menu #game { cursor: default; }
 body.in-lobby #plates, body.in-lobby #labels { display: none; }
-/* The place where you will play, out of focus behind everybody */
-body.in-lobby.sharp #game { filter: blur(7px) brightness(.8); }
-#menu section { overflow-y: auto; min-height: 0; }
-#menu section, #menu .scroll, #admin main { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-#menu h1 { margin: 0; font: 800 clamp(26px, 3.6vw, 50px)/1 var(--title); text-transform: uppercase; letter-spacing: .03em; color: #fff3d2; text-shadow: 0 2px 0 #0008, 0 6px 26px #000a; }
-#menu h2, .sheet h3 { margin: 18px 0 7px; font: 700 14px/1.2 var(--title); text-transform: uppercase; letter-spacing: .1em; color: var(--accent); }
-#menu section > div:first-child h2:first-child, #menu section > h2:first-child { margin-top: 0; }
-#menu .note { margin: 6px 0; color: var(--dim); font-size: 13px; }
+body.in-lobby.flat #game { filter: blur(7px) brightness(.7); }
+/* The planet where everybody waits lies over the game, and fades away when the match starts. */
+.lounge { position: fixed; inset: 0; z-index: 7; width: 100%; height: 100%; touch-action: none; }
+.lounge.bye { opacity: 0; transform: scale(1.18); transition: opacity .5s .12s, transform .65s cubic-bezier(.5, 0, .9, .5); }
 #menu .part:empty { display: none; }
-#menu a { color: var(--accent); }
-#menu button:disabled { cursor: default; }
-#menu .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-#menu .boards { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
-#menu .boards button { flex: 1 1 auto; padding: 9px 4px; font-size: 13.5px; font-weight: 650; }
-#menu .unfair { flex: none; max-width: 460px; margin: 0 auto 8px; padding: 7px 12px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); color: var(--accent); font-size: 13px; text-align: center; }
-#menu .line { display: block; width: 100%; text-align: left; margin-bottom: 6px; padding: 8px 12px; border: 1px solid #3a4879; border-radius: 4px; background: #161f42b8; }
-#menu .line.on { border-color: var(--accent); background: linear-gradient(90deg, #ffc94d2e, #161f42b8 70%); box-shadow: inset 3px 0 0 var(--accent); }
-#menu .line b { display: block; font-size: 15px; }
-#menu .line span { color: var(--dim); font-size: 12.5px; }
-#menu .levels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
-#menu .levels button { padding: 6px 4px; font-size: 12.5px; background: #161f42b8; }
-#menu .levels .on { background: #ffc94d22; }
-#menu .levels svg { display: block; width: 100%; height: 62px; margin-bottom: 3px; }
-#menu .picked { text-align: center; }
-#menu .picked svg { display: block; width: 100%; height: 170px; margin-bottom: 6px; }
-#menu .stepper { display: flex; gap: 14px; align-items: center; margin-bottom: 8px; }
-#menu .stepper b { min-width: 20px; text-align: center; font-size: 19px; }
-#menu .stepper button { width: 40px; }
-#menu .console { margin-top: 18px; width: 100%; }
-#menu .big, .title .big { font: 800 24px/1 var(--title); text-transform: uppercase; letter-spacing: .06em; padding: 17px 52px; background: var(--gold); color: #2a1700; border: 1px solid #fff0c0; border-radius: 4px; box-shadow: inset 0 1px 0 #fffc, inset 0 -3px 0 #b5611766, 0 8px 28px #ffb02e47; }
-#menu .big.on { background: linear-gradient(180deg, #c4ffcf, #6fe38c 50%, #37b86a); color: #04240f; border-color: #d9ffe0; box-shadow: inset 0 1px 0 #fffc, 0 8px 28px #57e08a3d; }
-#menu .sure { background: linear-gradient(180deg, #ff8a72, #d23b3b); border-color: #ffc0b0; color: #fff; }
-#menu .hint { max-width: 460px; margin: 0 auto 10px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 4px; background: var(--bg); text-align: left; }
-.hint summary { cursor: pointer; }
-.hint summary b { color: var(--accent); }
-.hint ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 6px; }
-.hint strong { -webkit-user-select: all; user-select: all; }
+#menu h1 { margin: 0; font: 400 clamp(30px, 4.6vw, 78px)/.9 var(--fat); text-transform: uppercase; letter-spacing: 0; color: var(--cream); -webkit-text-stroke: .1em var(--ink); paint-order: stroke fill; text-shadow: 0 .06em 0 var(--ink); }
+#menu h2 { margin: 22px 0 10px; font: 400 20px/1 var(--fat); text-transform: uppercase; letter-spacing: 0; color: var(--cream); text-shadow: 0 2px 0 var(--ink); }
+#menu section > div:first-child h2:first-child, #menu section > h2:first-child { margin-top: 0; }
+#menu .note { margin: 6px 0; color: #c9bff2; font-size: 14px; } #menu a { color: var(--sun); }
+#menu .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+#menu .crown { width: 1.15em; height: 1.15em; fill: var(--sun); stroke: var(--ink); stroke-width: 3; paint-order: stroke fill; flex: none; }
+#menu .candy.sure { --c: #ff4f4f; } #menu .big { min-height: 72px; padding: 0 1.5em; font-size: clamp(22px, 2.3vw, 38px); border-radius: 22px; } #menu .big.on { --c: var(--mint); }
+/* Buttons and lines that a game brings along itself. */
+#menu .you > button, #menu .you section > button, #menu .you .chips button, #menu .you .line { min-height: 42px; padding: 9px 14px; border: 3px solid var(--ink); border-radius: 14px; background: #4a37a8; color: #fff; font: 650 15px/1.25 system-ui, "Segoe UI", sans-serif; box-shadow: inset 0 2px 0 #ffffff33, 0 4px 0 var(--ink); }
+#menu .you .on { background: linear-gradient(180deg, #ffe08a, var(--sun)) !important; color: #3a1c00 !important; } #menu .you .line { display: block; width: 100%; margin-bottom: 9px; text-align: left; } #menu .you .line b, #menu .you .line span { display: block; } #menu .you .line span { font-size: 13px; opacity: .85; }
+#menu .you input[type=range] { width: 100%; accent-color: var(--sun); }
+.hint { margin-top: 18px; padding: 12px 16px; border-radius: 16px; background: #0004; text-align: left; font-size: 14px; }
+.hint summary { cursor: pointer; } .hint summary b { color: var(--sun); } .hint ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 6px; } .hint strong { -webkit-user-select: all; user-select: all; }
 
-/* ---- the lobby */
-#menu.lobby { display: grid; grid-template: "head head head" auto "you mid match" minmax(0, 1fr) "go go go" auto / 300px minmax(0, 1fr) 340px; background: linear-gradient(180deg, #070a18e6, #070a1826 18%, #070a1826 74%, #070a18f2); }
-#menu header { grid-area: head; display: flex; align-items: center; gap: 20px; padding: 16px 24px 12px; padding-left: max(24px, env(safe-area-inset-left)); }
-#menu .back { padding: 10px 16px; font-weight: 650; }
-#menu .back::before { content: "‹"; margin-right: 9px; font-weight: 800; }
-#menu .join { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--dim); }
-#menu .join strong { font: 700 21px/1 var(--title); letter-spacing: .03em; color: var(--text); -webkit-user-select: all; user-select: all; }
-#menu.lobby section:not(.mid) { padding: 16px; background: var(--plate); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--edge-light), 0 14px 44px #0007; }
-#menu .you { grid-area: you; margin-left: 24px; align-self: start; max-height: 100%; }
-#menu .match { grid-area: match; margin-right: 24px; }
-#menu .mid { grid-area: mid; overflow: hidden !important; }
-#menu button.self { display: grid; grid-template-columns: 62px 1fr; column-gap: 12px; align-items: center; width: 100%; padding: 6px 10px 6px 6px; text-align: left; }
-#menu button.self .face { grid-row: 1 / 3; width: 62px; height: 62px; border-radius: 3px; background: radial-gradient(circle at 50% 35%, #4a5fae, #141c3d 75%); }
-#menu button.self b { align-self: end; font: 800 21px/1.1 var(--title); overflow: hidden; text-overflow: ellipsis; }
-#menu button.self span { align-self: start; color: var(--accent); font-size: 13px; }
-#menu .stage { position: relative; height: 100%; }
-#menu .scroll { height: 100%; overflow-y: auto; display: flex; flex-direction: column; padding: 0 14px; }
-#menu .line-up { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-#menu .players { margin: auto 0; }
-#menu .last { text-align: center; font-weight: 700; color: var(--accent); text-shadow: 0 1px 4px #000; }
-#menu .list { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px 6px; }
-#menu .who { position: relative; display: grid; grid-template-columns: 1fr auto auto 1fr; align-items: baseline; column-gap: 7px; width: 142px; padding-bottom: 5px; text-align: center; }
-#menu .who i { grid-column: 2; } #menu .who .spot { grid-column: 1 / -1; height: clamp(120px, 25vh, 220px); }
-#menu .who i { width: 9px; height: 9px; border-radius: 50%; }
-#menu .who b { font: 700 18px/1.15 var(--title); letter-spacing: .02em; overflow-wrap: anywhere; text-shadow: 0 1px 3px #000, 0 0 10px #000; }
-#menu .who span { grid-column: 1 / -1; min-height: 17px; color: #b9c5e6; font-size: 12.5px; text-shadow: 0 1px 3px #000; }
-#menu .who .ready { color: #80ed99; font-weight: 700; }
-#menu .who.bot b { color: #c0cae6; font-weight: 600; }
-#menu .who.me b { color: var(--accent); }
-#menu .many .who { width: 118px; } #menu .many .spot { height: clamp(90px, 17vh, 150px); }
-#menu .teams { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 14px; }
-#menu .team { padding: 0 0 8px; border: 1px solid #ffffff1c; border-radius: 6px; background: #0a102599; }
-#menu .team > button { width: 100%; padding: 9px; font: 800 17px/1.2 var(--title); letter-spacing: .05em; text-transform: uppercase; color: var(--text); border: 0; border-bottom: 3px solid var(--c); border-radius: 5px 5px 0 0; background: color-mix(in srgb, var(--c) 30%, #10183a); }
-#menu .team .who { width: 118px; } #menu .team .spot { height: clamp(96px, 17vh, 150px); }
-#menu .go { grid-area: go; display: flex; align-items: center; justify-content: flex-end; gap: 20px; padding: 14px 24px max(18px, env(safe-area-inset-bottom)); }
-#menu .go .chips { margin-right: auto; } #menu .go .chips button { padding: 11px 16px; font-weight: 650; }
-#menu .go p { margin: 0; color: #cbd6f3; font-weight: 600; text-shadow: 0 1px 4px #000; }
+/* ---- the lobby: a frame of small things around a floor full of people */
+#menu.lobby { display: grid; grid-template: "head head" auto "mid now" minmax(0, 1fr) "go go" auto / minmax(0, 1fr) auto; pointer-events: none; }
+#menu.lobby :is(button, a, input, section, .share, .part.pause, .crew) { pointer-events: auto; } #menu.lobby .mid { pointer-events: none; } #menu.lobby:not(.floating) .who { pointer-events: auto; }
+#menu.lobby header { grid-area: head; position: relative; z-index: 3; display: flex; align-items: flex-start; gap: 16px 18px; padding: max(26px, env(safe-area-inset-top)) max(34px, env(safe-area-inset-right)) 0 max(34px, env(safe-area-inset-left)); }
+#menu header .back { flex: none; margin-top: .3em; } #menu header .back svg, #menu .desk svg { width: 46%; height: 46%; fill: currentColor; } #menu .candy.round.off { filter: saturate(.2) brightness(.7); } #menu .desk .round { font-size: 25px; }
+#menu .last { display: flex; align-items: center; gap: 8px; align-self: center; padding: 9px 15px 7px; border: 3px solid var(--ink); border-radius: 15px; background: var(--sun); color: var(--ink); font: 400 17px/1 var(--fat); text-transform: uppercase; transform: rotate(-2deg); } #menu .last .crown { fill: #fff; }
+#menu .join { margin-left: auto; } #menu .desk { display: flex; gap: 10px; align-items: center; margin-top: 4px; }
+#menu .mid { grid-area: mid; min-height: 0; padding: 12px 34px; }
+#menu.lobby .you, #menu.lobby .match, #menu.pause .crew, #menu .dress { display: none; }
+/* ---- names */
+#menu .list { display: flex; flex-wrap: wrap; gap: 8px; }
+#menu .who { --c: #fff; position: relative; display: flex; align-items: center; gap: 7px; min-width: 0; height: 31px; padding: 0 11px 0 9px; border: 2.5px solid var(--ink); border-radius: 12px; background: #231a52e0; color: #fff; white-space: nowrap; }
+#menu .who i { flex: none; width: 12px; height: 12px; border: 2px solid var(--ink); border-radius: 50%; background: var(--c); }
+#menu .who b { overflow: hidden; text-overflow: ellipsis; font: 400 15px/1.25 var(--fat); text-transform: uppercase; padding-top: 2px; } #menu .who span { flex: none; font: 650 12px/1 system-ui, sans-serif; opacity: .75; }
+#menu .who .ready { display: inline-block; width: 21px; height: 12px; overflow: hidden; font-size: 0; opacity: 0; margin-right: -21px; } #menu .who .check { flex: none; width: 21px; height: 21px; padding: 3px; border-radius: 50%; background: var(--mint); fill: var(--ink); animation: pop .35s backwards; }
+#menu .who.me { background: #fff; color: var(--ink); } #menu .who.set { box-shadow: 0 0 0 3px var(--mint); } #menu .who.bot { background: #231a5299; } #menu .who.bot b { font-size: 14px; opacity: .85; } #menu.floating .who b { font-size: 17px; }
+#menu.floating .mid { padding: 0; } #menu.floating .who { height: 35px; padding: 0 13px 0 10px; position: fixed; left: 0; top: 0; pointer-events: none; animation: fade .3s; } #menu.floating .who:not(.me) span:not(.ready) { display: none; } #menu.floating .who.me span:not(.ready) { display: none; }
+#menu.floating .who::after { content: ""; position: absolute; left: 50%; bottom: -8px; margin-left: -6px; border: 6px solid transparent; border-bottom: 0; border-top-color: var(--ink); }
+#menu.floating .list { display: contents; } #menu .teams { display: flex; justify-content: center; gap: 14px; } #menu .team .candy { width: 100%; color: #fff; } #menu.floating .team .candy { min-width: 210px; font-size: 19px; min-height: 48px; } #menu .team .mine { filter: none; box-shadow: inset 0 2px 0 #ffffff8c, 0 0 0 4px #fff; }
+/* ---- what gets played */
+#menu .what { grid-area: now; align-self: center; display: grid; justify-items: center; gap: 22px; margin-right: max(34px, env(safe-area-inset-right)); } #menu .now { animation: pop .5s .2s backwards; }
+#menu .crew { width: min-content; min-width: 250px; padding: 11px 13px 14px; border: 3px solid var(--ink); border-radius: 22px; background: #1d1450d1; animation: pop .5s .3s backwards; } #menu .crew > b { display: block; margin: 1px 3px 8px; font: 400 15px/1 var(--fat); text-transform: uppercase; color: var(--cream); }
+#menu .ticket { position: relative; display: grid; gap: 5px; width: clamp(200px, 16.5vw, 300px); padding: 0 0 16px; overflow: hidden; border: 4px solid var(--ink); border-radius: 24px; background: linear-gradient(180deg, #ffdf7e, #ffb52e); color: var(--ink); text-align: center; box-shadow: inset 0 3px 0 #ffffffa6, 0 8px 0 var(--ink), 0 22px 36px #0b042580; transform: rotate(1.6deg); transition: transform .2s cubic-bezier(.3, 1.8, .5, 1); }
+#menu button.ticket:hover { transform: rotate(0) translateY(-5px) scale(1.03); filter: none; background: linear-gradient(180deg, #ffe694, #ffc04a); } #menu button.ticket:active { transform: translateY(4px); }
+#menu .ticket .art { position: relative; height: clamp(124px, 10.4vw, 188px); margin-bottom: 7px; background: #2a1c70; border-bottom: 4px solid var(--ink); } #menu .ticket .art img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+#menu .ticket .art i { position: absolute; right: 8px; bottom: -14px; display: grid; place-items: center; width: 54px; height: 54px; padding: 7px; border: 3.5px solid var(--ink); border-radius: 17px; background: radial-gradient(circle at 50% 35%, #6c55dd, #33228a); transform: rotate(-5deg); } #menu .ticket .art i svg { width: 100%; height: 100%; fill: #fff; }
+#menu .ticket b { padding: 0 12px; font: 400 clamp(20px, 1.7vw, 30px)/1 var(--fat); text-transform: uppercase; } #menu .ticket span { padding: 0 12px; font: 700 15px/1.25 system-ui, "Segoe UI", sans-serif; }
+#menu .ticket em { justify-self: center; margin-top: 7px; padding: 9px 18px 7px; border: 3px solid var(--ink); border-radius: 13px; background: #fff; font: 400 15px/1 var(--fat); text-transform: uppercase; }
+/* ---- the big button and what you do while you wait */
+#menu .go { grid-area: go; display: flex; align-items: flex-end; gap: 14px; padding: 0 max(34px, env(safe-area-inset-right)) max(30px, env(safe-area-inset-bottom)) max(34px, env(safe-area-inset-left)); }
+#menu .self { position: relative; width: 104px; height: 104px; padding: 0; border: 4px solid var(--ink); border-radius: 26px; background: radial-gradient(circle at 50% 30%, #b79dff, #6a3fe0 80%); box-shadow: inset 0 3px 0 #ffffff80, 0 6px 0 var(--ink), 0 16px 26px #0b042580; transition: transform .16s cubic-bezier(.3, 1.9, .5, 1); }
+#menu .self:hover { transform: translateY(-4px) rotate(-2deg) scale(1.05); } #menu .self .face { display: block; width: 100%; height: 100%; border-radius: 21px; object-fit: cover; } #menu .self > svg { width: 54%; height: 54%; margin-bottom: 12px; fill: #fff; stroke: var(--ink); stroke-width: 2.4; paint-order: stroke fill; stroke-linejoin: round; } #menu .gear { background: radial-gradient(circle at 50% 30%, #ff9ac0, #e02a6c 80%); }
+#menu .self b { position: absolute; left: 50%; bottom: -9px; transform: translateX(-50%); padding: 6px 9px 4px; border: 3px solid var(--ink); border-radius: 11px; background: #fff; color: var(--ink); font: 400 13px/1 var(--fat); text-transform: uppercase; white-space: nowrap; }
+#menu .emotes { display: flex; gap: 9px; padding: 8px 10px; margin-left: 8px; border: 3px solid var(--ink); border-radius: 24px; background: #1d1450b8; }
+#menu .emote { width: 54px; height: 54px; padding: 0; border: 0; border-radius: 16px; background: none; box-shadow: none; transition: transform .14s cubic-bezier(.3, 2, .5, 1); } #menu .emote svg { width: 34px; height: 34px; fill: var(--cream); stroke: var(--ink); stroke-width: 3; paint-order: stroke fill; stroke-linejoin: round; } #menu .emote:hover { transform: scale(1.22) rotate(-7deg); } #menu .emote:active { transform: scale(.85); }
+#menu .start { margin-left: auto; display: grid; justify-items: end; gap: 10px; } #menu .start p { margin: 0 10px; font: 750 17px/1.2 system-ui, "Segoe UI", sans-serif; text-shadow: 0 2px 0 var(--ink), 0 0 10px #1b0a44; } #menu .start p:empty { display: none; }
+/* ---- pages over the lobby */
+#menu.lobby[data-page="dress"] > :not(.dress), #menu.lobby[data-page="match"] > :not(.match, header), #menu.lobby[data-page="match"] header > :not(.back, h1) { display: none; }
+#menu.lobby[data-page="dress"] .dress { display: block; position: absolute; inset: 0; }
+#menu.lobby[data-page="match"] { background: #150a3db8; } #menu.lobby[data-page="match"] .match { grid-area: 2 / 1 / 4 / 3; display: block; min-height: 0; padding: 10px max(38px, env(safe-area-inset-right)) max(30px, env(safe-area-inset-bottom)) max(38px, env(safe-area-inset-left)); background: none; border: 0; box-shadow: none; }
+#menu.lobby[data-page="settings"] .you { display: block; position: absolute; left: max(34px, env(safe-area-inset-left)); bottom: 166px; z-index: 2; width: min(430px, calc(100% - 24px)); max-height: calc(100% - 290px); overflow-y: auto; padding: 18px; animation: pop .3s backwards; }
+#menu section, #admin main { scrollbar-width: thin; scrollbar-color: #6a58c8 transparent; }
+#menu .kinds { display: grid; gap: 10px; } #menu .kind { display: block; padding: 11px 15px; text-align: left; border: 3px solid var(--ink); border-radius: 17px; background: #4a37a8; color: #fff; box-shadow: inset 0 2px 0 #ffffff33, 0 4px 0 var(--ink); } #menu .kind b { display: block; font: 400 19px/1.1 var(--fat); text-transform: uppercase; } #menu .kind span { font: 600 13px/1.3 system-ui, sans-serif; opacity: .85; }
+/* ---- what only the host needs, and the console behind it */
+#menu.lobby .host, #menu.lobby[data-page="host"] .what { display: none; } #menu.lobby[data-page="host"] .host { display: block; grid-area: now; align-self: center; margin-right: max(34px, env(safe-area-inset-right)); z-index: 4; width: min(400px, calc(100vw - 24px)); max-height: 100%; background: #2a1c70; overflow-y: auto; padding: 22px; animation: pop .3s backwards; }
+body #admin#admin { z-index: 20; width: min(460px, 100vw); border: 0; border-left: 4px solid var(--ink); background: linear-gradient(180deg, #3a2796, #251868); color: #fff; box-shadow: -20px 0 60px #08031c99; font-size: 14px; --line: #ffffff24; --dim: #c9bff2; --accent: #ffc93d; animation: slidein .3s cubic-bezier(.2, 1.2, .4, 1); } body #admin#admin[hidden] { display: none; } @keyframes slidein { from { transform: translateX(100%); } }
+#admin header strong { font: 400 27px/1 var(--fat); text-transform: uppercase; color: var(--cream); } #admin header { padding: 18px 16px 12px; } #admin .search { margin: 0 16px 12px; padding: 10px 14px; border-radius: 13px; font-size: 16px; } #admin nav { gap: 7px; padding: 0 16px 14px; } #admin main { padding: 14px 16px 30px; } #admin h3 { margin: 18px 0 8px; font: 400 18px/1 var(--fat); text-transform: uppercase; color: var(--cream); }
+#admin :is(input, select, textarea) { background: #1b1240; border: 2.5px solid #0f0a2a; border-radius: 10px; color: #fff; } #admin button { min-height: 34px; padding: 6px 13px; border: 2.5px solid var(--ink); border-radius: 11px; background: #6a4be0; color: #fff; font: 400 13px/1 var(--fat); text-transform: uppercase; box-shadow: inset 0 2px 0 #ffffff50, 0 3px 0 var(--ink); } #admin button.on { background: var(--sun); color: var(--ink); border-color: var(--ink); } #admin .row .undo { min-height: 0; box-shadow: none; }
+/* Somebody new gets a small hint, and no window over their friends. */
+#menu .ask { position: relative; } #menu .ask span { position: absolute; right: -12px; top: calc(100% + 17px); z-index: 3; padding: 10px 14px 8px; border: 3px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font: 400 15px/1 var(--fat); text-transform: uppercase; white-space: nowrap; box-shadow: 0 5px 0 var(--ink); animation: pop .4s 1.4s backwards, fadeout .4s 12s forwards; pointer-events: none; } #menu .ask span::before { content: ""; position: absolute; right: 26px; bottom: 100%; border: 9px solid transparent; border-top: 0; border-bottom-color: var(--ink); } #menu .ask.fresh { --c: var(--pop); animation: hop .5s 1.4s 2; } @keyframes hop { 40% { transform: translateY(-14px) scale(1.1); } } @keyframes fadeout { to { opacity: 0; visibility: hidden; } }
 
 /* ---- paused */
-#menu.pause { display: grid; grid-template: "head head" auto "nav page" minmax(0, 1fr) / 300px minmax(0, 480px); gap: 0 26px; padding: 5vh 5vw; background: linear-gradient(90deg, #060a1af5, #060a1acc 45%, #060a1a73); backdrop-filter: blur(5px); }
-#menu.pause header { padding: 0 0 22px; } #menu.pause .join, #menu.pause .back, #menu.pause .self { display: none; }
-#menu .pause { grid-area: nav; display: flex; flex-direction: column; gap: 7px; overflow-y: auto; scrollbar-width: none; }
-#menu .pause button { padding: 13px 18px; text-align: left; font: 700 18px/1.1 var(--title); letter-spacing: .04em; }
-#menu .pause .big { padding: 16px 18px; font-size: 23px; }
-#menu .pause hr { width: 100%; margin: 6px 0; border: 0; border-top: 1px solid #ffffff24; }
-#menu.pause section { grid-area: page; display: none; margin: 0; padding: 18px; align-self: start; max-height: 100%; background: var(--plate); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--edge-light), 0 14px 44px #0009; }
-#menu.pause[data-page="settings"] .you, #menu.pause[data-page="players"] .mid, #menu.pause[data-page="match"] .match { display: block; }
-#menu.pause .stage { height: auto; } #menu.pause .mid { overflow-y: auto !important; } #menu.pause .spot, #menu.pause .line-up { display: none; }
-#menu.pause .list, #menu.pause .teams { display: flex; flex-direction: column; gap: 6px; } #menu.pause .who { width: auto; grid-template-columns: auto 1fr auto; text-align: left; } #menu.pause .who i { grid-column: 1; } #menu.pause .who span { grid-column: 3; }
+#menu.pause { display: grid; grid-template: "head head" auto "nav page" minmax(0, 1fr) / 380px minmax(0, 1fr); gap: 18px 60px; padding: 5vh 5vw; background: linear-gradient(90deg, #150a3df2, #150a3db3 50%, #150a3d66); }
+#menu.pause header { display: flex; } #menu.pause :is(.join, .back, .last, .go, .desk), #menu.pause:not([data-page=""]) .what { display: none; } #menu.pause .what { grid-area: page; display: block; justify-self: end; align-self: center; margin: 0; } #menu.pause .ticket { width: clamp(240px, 26vw, 520px); padding-bottom: 26px; transform: rotate(3deg); animation: deal .5s cubic-bezier(.2, 1.5, .5, 1) backwards; } #menu.pause .ticket .art { height: clamp(150px, 16.6vw, 330px); } #menu.pause .ticket b { font-size: clamp(24px, 2.7vw, 52px); } #menu.pause .ticket span { font-size: clamp(15px, 1.2vw, 22px); }
+@keyframes deal { from { opacity: 0; transform: translateX(40vw) rotate(24deg); } }
+#menu .pause { grid-area: nav; display: flex; flex-direction: column; gap: 14px; padding: 4px 6px 16px 4px; overflow-y: auto; scrollbar-width: none; animation: slide .3s backwards; }
+@keyframes slide { from { opacity: 0; transform: translateX(-60px); } 60% { opacity: 1; transform: translateX(8px); } }
+#menu .pause .candy { flex: none; width: 100%; } #menu .pause .candy { min-height: 56px; font-size: 21px; } #menu .pause .big { min-height: 84px; font-size: 34px; } #menu .pause hr { width: 100%; margin: 0; border: 0; }
+#menu.pause section { grid-area: page; display: none; align-self: start; width: 100%; max-width: 760px; max-height: 100%; overflow-y: auto; padding: 20px; animation: pop .3s backwards; } #menu.pause .mid { background: #1d1450d9; border: 3px solid var(--ink); border-radius: 22px; }
+#menu.pause[data-page="settings"] .you, #menu.pause[data-page="players"] .mid, #menu.pause[data-page="host"] .host { display: block; } #menu.pause[data-page="match"] .match { display: block; height: 100%; max-width: none; padding: 0; border: 0; background: none; box-shadow: none; overflow: visible; }
+#menu.pause .list, #menu.pause .teams { display: flex; flex-flow: column; flex-wrap: nowrap; } #menu.pause .who { height: 42px; } #menu.pause .who b { flex: 1; font-size: 18px; }
 
-/* ---- who you are */
-#menu .dress { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; padding: 14px; background: #050816c4; }
-.sheet { width: min(520px, 100%); max-height: 100%; overflow-y: auto; padding: 22px 24px; background: linear-gradient(180deg, #1a2450f5, #0b1127f7 60%); border: 1px solid #4b5d9b; border-radius: 6px; box-shadow: var(--edge-light), 0 20px 80px #000c; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
-.sheet h2, #menu .sheet h2 { margin: 0 0 4px; font: 800 32px/1.05 var(--title); text-transform: uppercase; letter-spacing: .03em; color: #fff3d2; }
-.sheet .done { position: sticky; bottom: -22px; width: 100%; margin-top: 18px; padding: 15px; font: 800 20px/1 var(--title); text-transform: uppercase; letter-spacing: .06em; background: var(--gold); color: #2a1700; border-color: #fff0c0; }
-.wardrobe .name { width: 100%; padding: 11px 14px; font: 700 21px/1.2 var(--title); background: #070b1d; color: var(--text); border: 1px solid #4b5d9b; border-radius: 4px; }
-.swatches { display: grid; grid-template-columns: repeat(12, 1fr); gap: 7px; }
-.swatch { aspect-ratio: 1; padding: 0; border: 2px solid #0006; border-radius: 50%; background: radial-gradient(circle at 34% 28%, #ffffffb8, transparent 42%), var(--c) !important; box-shadow: 0 2px 7px #0009; }
-.swatch.on { border-color: #fff !important; box-shadow: 0 0 0 3px var(--accent); }
-.swatch:disabled { opacity: .2; }
-.outfits { display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 7px; }
-.outfits button { padding: 3px 3px 7px; background: radial-gradient(circle at 50% 35%, #3b4d92, #131b3b 78%); font: 650 14px/1.1 var(--title); }
-.outfits .on { background: radial-gradient(circle at 50% 35%, #a07a2c, #2b2440 78%); box-shadow: 0 0 0 1px var(--accent); }
-.outfits img, .outfits span { display: block; width: 100%; } .outfits img { aspect-ratio: 1; }
-@media (max-width: 560px) { .swatches { grid-template-columns: repeat(6, 34px); justify-content: space-between; } .outfits { grid-template-columns: repeat(4, 1fr); } }
-
-/* ---- small windows and phones held upright: one column that scrolls, with the way out above and the start below */
-@media (max-width: 1000px) and (min-height: 521px) {
-  #menu.lobby { display: flex; flex-direction: column; overflow-y: auto; background: linear-gradient(180deg, #070a18e6, #070a1873 30%, #070a18e6); }
-  #menu.lobby > * { flex: none; }
-  #menu.lobby header { position: sticky; top: 0; z-index: 1; flex-wrap: wrap; gap: 8px 12px; padding: max(10px, env(safe-area-inset-top)) 12px 10px; background: linear-gradient(#070a18f5 75%, transparent); }
-  #menu.lobby .back span { display: none; } #menu.lobby .back::before { margin: 0; font-size: 18px; }
-  #menu .join { width: 100%; justify-content: space-between; }
-  #menu.lobby section { margin: 0 12px 12px; overflow: visible; align-self: stretch; }
-  #menu .join span { white-space: nowrap; }
-  #menu.lobby .mid { order: -1; } #menu.lobby header { order: -2; }
-  #menu .stage, #menu .scroll { height: auto; } #menu .scroll { padding: 0; overflow: visible; }
-  #menu .who { width: 31%; } #menu .who .spot, #menu .many .spot, #menu .team .spot { height: 104px; } #menu .many .who, #menu .team .who { width: 24%; } #menu .who b { font-size: 16px; }
-  #menu .go { position: sticky; bottom: 0; flex-wrap: wrap; gap: 8px 14px; padding: 12px 12px max(12px, env(safe-area-inset-bottom)); background: linear-gradient(transparent, #070a18f5 25%); }
-  #menu .go .chips { order: 1; margin: auto; } #menu .go p { width: 100%; text-align: center; } #menu .go .big { width: 100%; }
-  #menu.pause { grid-template: "head" auto "nav" minmax(0, 1fr) / minmax(0, 1fr); padding: max(18px, env(safe-area-inset-top)) 16px 16px; background: #060a1ae0; }
-  #menu.pause:not([data-page=""]) .back { display: block; } #menu.pause .back span { display: none; } #menu.pause .back::before { margin: 0; }
-  #menu.pause section { grid-area: nav; } #menu.pause:not([data-page=""]) .pause { display: none; }
+/* ---- a phone that is held upright, or a small window */
+@media (max-width: 899px) and (min-height: 521px) {
+  #menu.lobby { grid-template: "head" auto "mid" minmax(0, 1fr) "now" auto "go" auto / minmax(0, 1fr); } #menu .crew { display: none; }
+  #menu.lobby header { flex-wrap: wrap; gap: 8px 10px; padding: max(12px, env(safe-area-inset-top)) 12px 0; } #menu h1 { font-size: 30px; } #menu h1.long { font-size: 21px; line-height: 1; text-wrap: balance; } #menu header .back { margin: 0; } #menu header h1 { align-self: center; flex: 1; min-width: 0; } #menu .candy.round { width: 44px; height: 44px; } #menu .desk { order: 1; gap: 8px; margin: 0; } #menu .join { order: 2; margin: 0 auto 0 0; } #menu .last { order: 3; font-size: 13px; }
+  #menu .desk { justify-content: flex-end; max-width: 100%; } #menu .desk .candy.small { width: 104px; min-height: 40px; padding: 5px 7px; font-size: 11px; line-height: 1.05; white-space: normal; }
+  #menu .mid { padding: 10px 12px; } #menu .list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } #menu .who { height: 28px; padding: 0 7px; gap: 5px; } #menu .who b { font-size: 12px !important; flex: 1; } #menu .who span:not(.ready) { font-size: 10px; } #menu .who i { width: 10px; height: 10px; } #menu .who .check { width: 17px; height: 17px; } #menu .crown { width: 14px; height: 14px; }
+  #menu:not(.floating) .who .crown ~ span, #menu.lobby:not(.floating) .who.bot span { display: none; } #menu .teams { gap: 10px; } #menu:not(.floating) .team { flex: 1; min-width: 0; } #menu .team .list { grid-template-columns: 1fr 1fr; margin-top: 11px; } #menu.floating .team .candy { min-width: 150px; font-size: 14px; min-height: 40px; }
+  #menu .what { justify-items: stretch; margin: 0 12px 10px; } #menu .now { margin: 0; } #menu .ticket { width: 100%; grid-template: "art name em" 1fr "art where em" 1fr / 92px minmax(0, 1fr) auto; gap: 2px 12px; padding: 0 12px 0 0; border-radius: 19px; transform: none; text-align: left; align-items: center; } #menu .ticket .art { grid-area: art; height: 66px; margin: 0; border: 0; border-right: 4px solid var(--ink); } #menu .ticket .art i { width: 30px; height: 30px; right: 3px; bottom: 3px; padding: 3px; border-width: 2px; border-radius: 9px; } #menu .ticket b { grid-area: name; align-self: end; padding: 0; font-size: 17px; text-wrap: balance; } #menu .ticket span { grid-area: where; align-self: start; padding: 0; font-size: 13px; } #menu .ticket em { grid-area: em; margin: 0; padding: 9px 12px 7px; font-size: 13px; }
+  #menu .go { flex-wrap: wrap; gap: 12px 8px; padding: 0 12px max(18px, env(safe-area-inset-bottom)); } #menu .self { width: 62px; height: 62px; border-width: 3px; border-radius: 18px; } #menu .self .face { border-radius: 15px; } #menu .self b { font-size: 10px; padding: 4px 6px 3px; border-width: 2.5px; } #menu .self > svg { margin-bottom: 8px; }
+  #menu .emotes { flex: 1; min-width: 0; justify-content: space-around; gap: 0; margin: 0; padding: 4px 2px; border-radius: 18px; } #menu .emote { flex: 1; width: auto; min-width: 0; height: 48px; } #menu .emote svg { width: 27px; height: 27px; }
+  #menu .start { width: 100%; justify-items: stretch; text-align: center; gap: 8px; } #menu .start .big { font-size: 28px; min-height: 66px; } #menu .start p { font-size: 15px; }
+  #menu.lobby[data-page="match"] .match { grid-area: 2 / 1 / 5 / 2; padding: 12px 12px max(14px, env(safe-area-inset-bottom)); } #menu.lobby[data-page="match"] h1 { font-size: 24px; } #menu.lobby[data-page="host"] .host { grid-area: 1 / 1 / -1 / -1; position: absolute; right: 12px; top: 74px; margin: 0; } #menu.lobby[data-page="host"] .what { display: block; } #menu .ask span { font-size: 13px; }
+  #menu.lobby[data-page="settings"] .you { left: 12px; bottom: 176px; max-height: calc(100% - 290px); }
+  #menu.pause { grid-template: "head" auto "nav" minmax(0, 1fr) / minmax(0, 1fr); padding: max(18px, env(safe-area-inset-top)) 18px 16px; background: #150a3ddb; } #menu.pause:not([data-page=""]) .back { display: inline-flex; } #menu.pause header { gap: 14px; align-items: center; } #menu.pause section { grid-area: nav; } #menu.pause:not([data-page=""]) .pause { display: none; } #menu.pause .list { display: flex; } #menu.pause .who { height: 38px; } #menu.pause .who b { font-size: 15px !important; }
 }
-/* ---- phones held sideways: names only, so that everybody fits */
+/* ---- a phone on its side */
 @media (max-height: 520px) {
-  #menu.lobby { grid-template-columns: min(27vw, 230px) minmax(0, 1fr) min(29vw, 250px); }
-  #menu header { padding: 7px 12px 6px; gap: 12px; } #menu h1 { font-size: 24px; } #menu .back { padding: 6px 12px; min-height: 36px; } #menu .join strong { font-size: 16px; }
-  #menu.lobby section:not(.mid) { padding: 10px; } #menu .you { margin-left: max(12px, env(safe-area-inset-left)); } #menu .match { margin-right: max(12px, env(safe-area-inset-right)); }
-  #menu button.self { grid-template-columns: 40px 1fr; } #menu button.self .face { width: 40px; height: 40px; } #menu button.self b { font-size: 16px; }
-  #menu .spot, #menu .line-up { display: none; } #menu .scroll { padding: 0 8px; }
-  #menu .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(126px, 100%), 1fr)); gap: 4px; }
-  #menu .who, #menu .many .who, #menu .team .who { width: auto; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 4px 8px; text-align: left; background: #111a3acc; border-radius: 4px; } #menu .who i { grid-column: 1; }
-  #menu .who b { font-size: 14px; } #menu .who span { grid-column: 3; min-height: 0; font-size: 12px; }
-  #menu .who .ready { font-size: 0; } #menu .who .ready::before { content: "✓"; font: 800 15px/1 system-ui; }
-  #menu .levels { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #menu .teams { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 6px; } #menu .team > button { padding: 5px; font-size: 14px; } #menu .team .list { padding: 5px; }
-  #menu .go { padding: 7px 12px max(8px, env(safe-area-inset-bottom)); gap: 12px; } #menu .go .big { padding: 12px 26px; font-size: 19px; } #menu .go .chips button { padding: 7px 11px; } #menu .go p { font-size: 13px; }
-  #menu.pause { padding: 10px max(16px, env(safe-area-inset-left)); grid-template-columns: 240px minmax(0, 1fr); } #menu.pause header { padding: 0 0 8px; } #menu .pause { gap: 5px; } #menu .pause button { padding: 9px 14px; font-size: 15px; } #menu .pause hr { margin: 2px 0; }
-  .sheet { padding: 14px 18px; } .sheet .done { bottom: -14px; padding: 11px; }
+  #menu.lobby header { gap: 10px; padding: max(8px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 0 max(12px, env(safe-area-inset-left)); align-items: center; } #menu h1 { font-size: 25px; } #menu header .back { margin: 0; } #menu .candy.round { width: 38px; height: 38px; } #menu .desk { margin: 0; gap: 8px; } #menu .desk .candy.small { min-height: 34px; font-size: 11px; } #menu .last { padding: 6px 9px 4px; font-size: 12px; }
+  #menu .mid { padding: 7px 10px 7px max(12px, env(safe-area-inset-left)); } #menu .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 5px; } #menu .who { height: 25px; padding: 0 6px; gap: 5px; border-radius: 9px; } #menu .who b { flex: 1; font-size: 11px !important; } #menu .who i { width: 9px; height: 9px; } #menu .who .check { width: 16px; height: 16px; } #menu .crown { width: 13px; height: 13px; } #menu .who span:not(.ready) { display: none; }
+  #menu .teams { gap: 8px; } #menu:not(.floating) .team { flex: 1; min-width: 0; } #menu .team .candy { min-height: 32px; font-size: 12px; } #menu .team .list { margin-top: 8px; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+  #menu .crew { display: none; } #menu .what { align-self: start; margin: 7px max(12px, env(safe-area-inset-right)) 0 0; } #menu .ticket { width: 128px; padding-bottom: 7px; gap: 2px; border-width: 3px; border-radius: 16px; } #menu .ticket .art i { width: 28px; height: 28px; right: 4px; bottom: -8px; padding: 3px; border-width: 2px; border-radius: 9px; } #menu .ticket .art { height: 62px; margin-bottom: 3px; border-width: 3px; } #menu .ticket b { font-size: 14px; } #menu .ticket span { font-size: 10.5px; } #menu .ticket em { margin-top: 3px; padding: 5px 10px 3px; font-size: 10px; border-width: 2px; }
+  #menu .go { align-items: center; gap: 12px; padding: 0 max(12px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); } #menu .self { width: 54px; height: 54px; border-width: 3px; border-radius: 15px; } #menu .self .face { border-radius: 11px; } #menu .self b { font-size: 9px; padding: 3px 5px 2px; border-width: 2px; } #menu .self > svg { margin-bottom: 6px; }
+  #menu .emotes { margin: 0; padding: 3px 5px; gap: 2px; border-radius: 16px; } #menu .emote { width: 40px; height: 40px; min-height: 0; } #menu .emote svg { width: 24px; height: 24px; } #menu .start { display: flex; align-items: center; } #menu .start p { font-size: 12px; margin: 0; text-align: right; } #menu .big { min-height: 48px; font-size: 20px; border-radius: 16px; white-space: nowrap; }
+  #menu.lobby[data-page="match"] .match { grid-area: 1 / 1 / 4 / 3; padding: 8px max(12px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left)); } #menu.lobby[data-page="match"] h1 { display: none; } #menu.lobby[data-page="match"] header { z-index: 2; pointer-events: none; } #menu h2 { font-size: 16px; }
+  #menu.lobby[data-page="host"] .host { grid-area: 1 / 1 / -1 / -1; position: absolute; top: 52px; right: 12px; margin: 0; max-height: calc(100% - 62px); padding: 13px; } #menu .ask span { font-size: 11px; padding: 7px 9px 5px; top: calc(100% + 13px); }
+  #menu.lobby[data-page="settings"] .you { left: max(12px, env(safe-area-inset-left)); bottom: 82px; max-height: calc(100% - 92px); padding: 12px; }
+  #menu.pause { grid-template-columns: 250px minmax(0, 1fr); gap: 8px 20px; padding: 12px max(18px, env(safe-area-inset-left)); } #menu .pause { gap: 11px; } #menu .pause .candy { min-height: 40px; font-size: 14px; } #menu .pause .big { min-height: 46px; } #menu.pause section { padding: 12px; } #menu.pause .who { height: 31px; }
 }
-body.touch #menu button { min-height: 38px; }
-body.touch #menu .swatch, body.touch .swatch { min-height: 0; }
+body.touch #menu .you button { min-height: 44px; }
 /* One round inside the page of another game: that page has the menu */
-body.round #menu .join, body.round #menu .boards, body.round #menu .unfair, body.round #menu .match, body.round #menu .self, body.round #menu header .back { display: none; }
+body.round #menu :is(.join, .what, .self:not(.gear), .desk, .emotes, header .back) { display: none; }
+
+/* ---- a television or a large screen is seen from the sofa */
+@media (min-width: 1700px) and (min-height: 850px) {
+  #menu .join, #title .corner, #menu .desk, #menu .pause, #menu.pause section { zoom: 1.28; } #menu .emotes, #menu .self { zoom: 1.2; }
+  #menu h2 { font-size: 24px; } #menu .ticket span { font-size: 18px; } #menu .ticket em { font-size: 18px; } #menu .start p { font-size: 21px; } #menu.floating .who { height: 42px; padding: 0 16px 0 12px; border-radius: 15px; } #menu.floating .who b { font-size: 21px; }
+  #menu.pause { grid-template-columns: 490px minmax(0, 1fr); }
+}
+@media (min-width: 2500px) and (min-height: 1250px) {
+  #menu .join, #menu .desk, #menu .pause, #menu.pause section, #menu .go { zoom: 1.75; } #menu .emotes, #menu .self { zoom: 1; }
+  #menu .ticket span, #menu .ticket em { font-size: 25px; } #menu .crew { zoom: 1.5; } #menu h2 { font-size: 34px; } #menu.floating .who b { font-size: 28px; } #menu.floating .who { height: 54px; } #menu.pause { grid-template-columns: 670px minmax(0, 1fr); }
+}
+/* ---- nobody has to do anything any more: the lights go down, and only one thing is left */
+#menu.lobby::before { content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none; opacity: 0; transition: opacity .9s; background: radial-gradient(ellipse 52% 62% at 50% 56%, transparent 45%, #0a0428c9 100%); } #menu.lobby.set[data-page=""]::before { opacity: 1; }
+#menu.lobby.set[data-page=""] .start .big { animation: start .54s infinite alternate ease-in-out; } /* Only the light around it: a button that moves is hard to hit. */ @keyframes start { to { box-shadow: inset 0 2px 0 #ffffff8c, 0 6px 0 var(--e), 0 6px 0 3px var(--ink), 0 0 0 9px #fff6, 0 0 60px 10px #ffc93dc0; } }
+#menu.lobby.going { pointer-events: none; } #menu.lobby > * { transition: opacity .22s; } #menu.lobby.going > *, #menu.lobby.going::before { opacity: 0 !important; }
+
+#menu .unfair { width: fit-content; max-width: 460px; margin: 0 auto 8px; padding: 7px 12px; border: 2px solid var(--sun); border-radius: 12px; color: var(--cream); background: var(--ink); font-size: 13px; font-weight: 650; }
+#menu.pause .records { margin-bottom: 20px; flex-wrap: wrap; }
+#menu.lobby .records { margin-top: 4px; }
+#menu.lobby .records .candy { font-size: 0; width: 52px; height: 52px; border-radius: 50%; }
+body.round #menu :is(.records, .unfair) { display: none; }
+@media (max-aspect-ratio: 1/1) {
+  #menu.lobby .records { order: 2; margin-top: 0; }
+  #menu.lobby .records .candy { width: 44px; height: 44px; }
+  #menu .join .share strong { font-size: 14px; }
+  #menu .join .share { padding: 0; gap: 0 6px; }
+}
+@media (max-height: 520px) {
+  #menu.lobby .records { margin: 0; gap: 8px; }
+  #menu.lobby .records .candy { width: 38px; height: 38px; min-height: 38px; }
+  #menu.lobby .records button::before { width: 19px; height: 19px; }
+}
+
+/* Elastic can have six teams. Keep the buttons and names within the available width. */
+#menu.lobby .teams:has(.team:nth-child(3)) { flex-wrap: wrap; }
+#menu.lobby .teams:has(.team:nth-child(3)) .team { min-width: 0; flex: 1 1 112px; max-width: 200px; }
+#menu.lobby .teams:has(.team:nth-child(3)) .candy { min-width: 0; padding-inline: 5px; font-size: clamp(12px, 1.3vw, 18px); text-shadow: 0 1px 3px var(--ink); }
+#menu.lobby:not(.floating) .teams:has(.team:nth-child(3)) .list { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 899px) and (min-height: 521px) {
+  #menu.lobby .teams:has(.team:nth-child(3)) .team { flex-basis: calc(50% - 8px); }
+}
+@media (max-height: 520px) {
+  #menu.lobby .teams:has(.team:nth-child(3)) .team { flex-basis: calc(33% - 8px); }
+  #menu.lobby:not(.floating) .teams:has(.team:nth-child(3)) .list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 899px), (max-height: 520px) {
+  #menu .ask.fresh span { display: none; }
+  #menu .ask.fresh { --c: var(--pop); }
+}

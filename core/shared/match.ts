@@ -1,3 +1,4 @@
+import { mixed } from "./outfit.ts";
 import { MAX_PLAYERS, NUM_COLORS, TEAM_NAMES } from "./config.ts";
 import type { Gone, MatchResult } from "./result.ts";
 import type { Slot } from "./schema.ts";
@@ -136,7 +137,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     const p = this.state.players.get(id);
     if (!p || !c || typeof c !== "object") return;
     if (typeof c.name === "string" && c.name) p.name = c.name;
-    if (typeof c.skin === "string" && Object.hasOwn(this.content.skins, c.skin)) p.skin = c.skin;
+    if (typeof c.skin === "string" && (Object.hasOwn(this.content.skins, c.skin) || mixed(c.skin))) p.skin = c.skin;
     if (typeof c.ready === "boolean") p.ready = c.ready;
     if (typeof c.cls === "string") this.setClass(id, c.cls);
     if (Number.isInteger(c.color) && c.color! >= 0 && c.color! < NUM_COLORS && c.color !== p.color) {

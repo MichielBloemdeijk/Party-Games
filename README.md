@@ -20,14 +20,16 @@ On the PC that runs the games:
 3. Double-click `Start Crumble.bat`, `Start Splat.bat` or `Start Flare.bat`. Any of them runs all games. The first time takes longer. Keep the window open.
 4. If Windows Firewall asks, allow access on private networks.
 
-Friends on the same network open the address shown in the lobby, for example `http://192.168.1.20`. Type the `http://` too: `https://` does not work.
+Friends on the same network scan the code in the main menu or the lobby with their phone, or open the address next to it, for example `http://192.168.1.20`. Type the `http://` too: `https://` does not work.
 
 **Good to know**
 
 - **War or Campaign?** Both have all other games in them, take one evening or a few days, and are saved after every step. In War you pick one planet per turn, so everybody can join at once. The Campaign is a mode of Flare: you move all your fleets over a large map, which takes more thinking.
-- **No time for a war?** Last Battle under Free play is only the end of one, in about five minutes. A war that you saved waits until you go back.
+- **No time for a war?** Last Battle under One game is only the end of one, in about five minutes. A war that you saved waits until you go back.
 - **Every game has its own lobby**, and all can be played at the same time. The main menu shows who is where, and brings you back to where you were.
 - **The first person in a game is the host**, who picks the level, mode and bots, starts matches and has the console (T). When the host leaves, somebody else takes over. Whoever plays on the PC that runs the games can press Take back host.
+- **The lobby is a place.** Everybody who joins walks around in it while you wait, by tapping the ground or with WASD. You can wave, dance, cheer, jump and bump into each other.
+- **Menus work by touch, mouse, keyboard and controller.**
 - **Up to 12 people fit in each game**, and bots make room for them. Who comes in during a match can set up in the menu and then press Join match.
 - **You stay the same player**, also after closing the browser. If your connection drops, you stay in the match for 15 seconds and carry on where you were. After that you still get your score back, as long as the match lasts. In Flare the computer plays for you until you return.
 - **On another device**, open Play on another device under your name and type the code there. Do this too when the address of the games changes, because browsers remember you per address.
@@ -52,6 +54,7 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 | `npm run typecheck`, `npm test` | All checks, on your own computer. GitHub does not check anything by itself. Pictures of every game end up in `test-results/` |
 | `npm run record` | Records the reference matches again, after a deliberate change to the rules |
 | `npm run arena crumble` | Plays thousands of matches between bots, to [test the balance](docs/balance.md) |
+| `npm run covers` | Plays every game for a moment and makes all pictures of the menus out of it: the front of the box, a still of every round and place, and what flies past while a page loads. `npm run covers splat` does only one, and `-- --only=stills`, `covers` or `flight` only that kind |
 | `npm run playthrough` | Plays 24 whole wars and 4 campaigns of Flare with the real rules of every game, without a screen, and says what went wrong. `npm run playthrough 1 log` tells what happens in one war, `npm run playthrough 8 campaign` plays only campaigns |
 | `npm run restart flare` | Builds Flare again and restarts it in a running `npm start`, while the other games play on |
 | `npm run export` | Settings, levels and network format as JSON, [for other engines](docs/porting.md) |
