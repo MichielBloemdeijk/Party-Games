@@ -38,7 +38,7 @@ export const THEMES: Record<ThemeId, Theme> = {
   blossom: {
     id: "blossom", mood: "day", below: "clouds", depth: 34,
     look: { key: "#ffe2c4", power: 3.7, from: [-0.55, 0.72, 0.35], sky: "#e6c8f4", ground: "#a87478", fill: 1.15, edge: "#ffd7e6", edgePower: 1, top: "#8d86dc", mid: "#eba6cf", horizon: "#ffe0d8", low: "#e79cc0", haze: "#f6bdd2", hazeFrom: 32, hazeTo: 110 },
-    second: "#9c5f38", slab: "#7a3b30", inlay: "#ffd36b", rock: ["#a8483f", "#7d4a3a", "#8f7c88", "#6a5a80"], crack: "#2c1512", glow: "#ff9a4a", hot: 0, warn: RED,
+    second: "#9c5f38", slab: "#7a3b30", inlay: "#ffd36b", rock: ["#7e3c40", "#7d4a3a", "#8f7c88", "#6a5a80"], crack: "#2c1512", glow: "#ff9a4a", hot: 0, warn: RED,
     dust: "#f0d9c8", air: "petals", airColor: "#ffb3d4", sea: -13, puff: "#fff0f6", wall: "plaster", cap: "#b8323a",
   },
   // Thick ice under the northern lights.

@@ -57,6 +57,8 @@ export class Shots {
     this.pool = new Quads(scene, 220, "gl_Position = projectionMatrix * viewMatrix * vec4(at.x + p.x * at.w, at.y, at.z - p.y * at.w, 1.);", "float r = dot(p, p); if (r > 1.) discard; gl_FragColor = vec4(c.rgb * (1. - r) * (1. - r) * .42 * c.a, 0.);", 1, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }
   add(x: number, y: number, z: number, a: number, length: number, width: number, color: string): void { this.c.set(color); this.bolt.add(x - Math.cos(a) * length * 0.55, y, z - Math.sin(a) * length * 0.55, width, a, length, 0, 0, this.c); this.pool.add(x, 0.05, z, 0.9 + width * 3, 0, 0, 0, 0, this.c); }
+  /** Only the light on the floor. */
+  light(x: number, z: number, r: number, color: string): void { this.pool.add(x, 0.06, z, r, 0, 0, 0, 0, this.c.set(color), 1.5); }
   end(): void { this.bolt.end(); this.pool.end(); }
 }
 
@@ -83,5 +85,25 @@ export class Beams {
       "float u = clamp(p.y * .5 + .5, 0., 1.), e = abs(p.x), n = texture2D(noise, vec2(p.x * .22 + k.z, u * .5 - time * 1.1)).r, head = smoothstep(k.x, k.x - .16, u + (n - .5) * .14), live = 1. - k.w, w = mix(.3, 1., live) * (.72 + .4 * n); float core = smoothstep(w * .42, .0, e), halo = pow(max(0., 1. - e / w), 1.7); float a = head * live * smoothstep(0., .12, u) * smoothstep(1., .72, u); gl_FragColor = vec4((c.rgb * halo * 2.2 + vec3(2.4) * core) * a, (core * .7 + halo * .3) * a);", 8);
   }
   add(x: number, z: number, color: string, w = 1.6, time = 0.85, y = -14): void { if (this.list.length > 10) this.list.shift(); this.list.push({ x, z, t: 0, time, w, c: new THREE.Color(color), y }); }
+  private c = new THREE.Color();
+  /** A pillar that stays for as long as you call this every frame. */
+  hold(x: number, z: number, color: string, w: number, high: number): void { this.quads.add(x, 0, z, w, 1.3, high, 0.3, 0.45, this.c.set(color)); }
   update(dt: number): void { for (let i = this.list.length - 1; i >= 0; i--) { const b = this.list[i]; b.t += dt; const u = b.t / b.time; if (u >= 1) { this.list.splice(i, 1); continue; } this.quads.add(b.x, b.y, b.z, b.w, Math.min(1.3, u * 5), 30, (b.x * 0.37) % 1, Math.max(0, (u - 0.35) / 0.65), b.c); } this.quads.end(); }
+}
+
+interface Ball { x: number; y: number; z: number; r: number; t: number; time: number; seed: number; c: THREE.Color }
+/** Explosions: a ball of fire that boils, tears open and turns to smoke. One draw call. */
+export class Fire {
+  private quads: Quads; private list: Ball[] = [];
+  constructor(scene: THREE.Scene) {
+    this.quads = new Quads(scene, 40, "vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; m.z += at.w * .5; gl_Position = projectionMatrix * m;",
+      `float r = length(p); if (r > 1.) discard; float u = k.x; vec2 s = vec2(k.y, k.y * 1.7); vec4 a = texture2D(noise, p * .34 + s + vec2(0., -u * .22)), b = texture2D(noise, p * .8 + s * 2. + vec2(u * .1, -u * .5)); float n = a.r * .62 + b.g * .38, lump = (n - .5) * 1.5;
+       float body = smoothstep(.86, .7, r + lump * .55), hole = smoothstep(u * 1.55 - .62, u * 1.55 - .42, n), al = body * hole; if (al < .01) discard;
+       float up = clamp(p.y * .5 + .5 + lump * .3, 0., 1.), heat = clamp(1.22 - u * 1.7 - r * .55 + lump * .9, 0., 1.); vec3 smoke = mix(vec3(.1, .075, .13), vec3(.42, .36, .44), up * .8 + b.r * .3), fire = mix(c.rgb * vec3(.95, .34, .2), mix(c.rgb * 1.7, vec3(2.6, 2.3, 1.6), smoothstep(.55, .95, heat)), smoothstep(.08, .55, heat));
+       vec3 l = mix(smoke, fire, smoothstep(.04, .2, heat)); float o = al * mix(1., .82, smoothstep(.5, 1., u)); gl_FragColor = vec4(l * o, o);`, 5);
+  }
+  add(x: number, y: number, z: number, r: number, color: string): void {
+    const n = software ? 2 : 5; for (let i = 0; i < n; i++) { const a = (i / (n - 1)) * 6.283 + Math.random(), d = i ? r * 0.42 : 0; if (this.list.length > 38) this.list.shift(); this.list.push({ x: x + Math.cos(a) * d, y: y + (i ? Math.random() * r * 0.3 : r * 0.35), z: z + Math.sin(a) * d, r: r * (i ? 0.5 + Math.random() * 0.25 : 0.95), t: i ? -0.02 * i : 0, time: 0.62 + Math.random() * 0.3, seed: Math.random() * 9, c: new THREE.Color(color) }); }
+  }
+  update(dt: number): void { for (let i = this.list.length - 1; i >= 0; i--) { const b = this.list[i]; b.t += dt; const u = b.t / b.time; if (u >= 1) { this.list.splice(i, 1); continue; } if (u < 0) continue; this.quads.add(b.x, b.y + u * u * 0.9, b.z, b.r * (0.35 + 0.8 * (1 - (1 - u) ** 4)), u, b.seed, 0, 0, b.c); } this.quads.end(); }
 }

@@ -4,7 +4,7 @@ import { software } from "../../../core/client/device.ts";
 import { el, setText } from "../../../core/client/dom.ts";
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
-import type { Body } from "../../../core/client/look.ts";
+import { gunKind, type Body } from "../../../core/client/look.ts";
 import { portraits } from "./stage-light.ts";
 import type { GameState } from "../schema.ts";
 import type { ClassDef, Content, WeaponDef } from "../spec.ts";
@@ -42,7 +42,7 @@ export class Select {
     this.root.append(el("div", { className: "rays" }), el("h1", {}, "Choose your fighter"), el("div", { className: "field" }, this.canvas, this.row), done); document.body.append(this.root);
     this.button.addEventListener("click", () => { this.open = true; });
     addEventListener("keydown", (e) => { if (this.open && /^(Escape|Enter|Space|KeyC)$/.test(e.code)) { e.stopImmediatePropagation(); e.preventDefault(); this.open = false; } }, true);
-    this.camera.position.set(0, 1.5, 6.2); this.camera.lookAt(0, 0.86, 0);
+    this.camera.position.set(0, 1.35, 5.1); this.camera.lookAt(0, 0.93, 0);
   }
   get open(): boolean { return !this.root.hidden; }
   set open(on: boolean) { if (on === this.open) return; this.root.hidden = !on; document.body.classList.toggle("selecting", on); if (on) { sounds.up(); this.last = performance.now(); } else { this.clear(); (document.activeElement as HTMLElement | null)?.blur(); } }
@@ -60,7 +60,7 @@ export class Select {
     if (key !== this.key) {
       this.empty(); this.key = key; this.row.style.setProperty("--n", String(all.length));
       all.forEach(([id, c], i) => {
-        const [...v] = strengths(c, content), pic = el("div", { className: "pic" }), scene = new THREE.Scene(), body = fighter(color, skin), tint = CARDS[i % CARDS.length];
+        const [...v] = strengths(c, content), pic = el("div", { className: "pic" }), scene = new THREE.Scene(), body = fighter(color, skin, gunKind(content.weapons[c.primary])), tint = CARDS[i % CARDS.length];
         const root = el("button", { type: "button", className: "card", onclick: () => { if (id !== this.now) { this.pick(id); sounds.up(); } } }, pic, el("div", { className: "words" }, el("b", {}, c.name), el("em", {}, trick(c, content)), ...STATS.map(([name, s], k) => { const bar = el("div", { className: "stat", title: name }, sign(s), el("span", {}, name), el("u")); bar.style.setProperty("--v", String(v[k])); return bar; })), el("kbd", {}, String(i + 1)));
         root.style.setProperty("--c", tint); root.style.setProperty("--i", String(i)); this.row.append(root);
         const stand = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.9, 0.18, 48), new THREE.MeshStandardMaterial({ color: "#2a3160", emissive: tint, emissiveIntensity: 0.35, roughness: 0.35, metalness: 0.3 })); stand.position.y = -0.09; portraits(scene, tint); scene.add(body.obj, stand);

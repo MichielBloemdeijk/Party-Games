@@ -67,6 +67,20 @@ export class Props {
     return { root, free: () => { done(); for (const m of mats) m.dispose(); } };
   }
 
+  /** The giant star, and the crown of whoever leads. */
+  star(): { obj: THREE.Group; dispose(): void } {
+    const s = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = (i / 10) * 6.283 + Math.PI / 2, r = i % 2 ? 0.36 : 0.72; s[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r); }
+    const g = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: true, bevelSize: 0.1, bevelThickness: 0.1, bevelSegments: 3 }).translate(0, 0, -0.1), m = solid({ color: "#ffd02e", emissive: "#ff9a00", emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.25 }), e = new THREE.SphereGeometry(1, 12, 10), dark = solid({ color: "#2a1c10", roughness: 0.3 }), obj = new THREE.Group(), body = new THREE.Mesh(g, m); body.castShadow = true; obj.add(body);
+    for (const z of [-1, 1]) for (const x of [-1, 1]) { const eye = new THREE.Mesh(e, dark); eye.scale.set(0.055, 0.12, 0.04); eye.position.set(x * 0.15, 0.04, z * 0.2); obj.add(eye); }
+    return { obj, dispose() { g.dispose(); e.dispose(); m.dispose(); dark.dispose(); } };
+  }
+  crown(): { obj: THREE.Group; dispose(): void } {
+    const gold = solid({ color: "#ffcf33", emissive: "#b86a00", emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.5 }), red = solid({ color: "#ff2f5e", emissive: "#ff1040", emissiveIntensity: 0.4, roughness: 0.15 }), obj = new THREE.Group(), band = new THREE.CylinderGeometry(0.36, 0.32, 0.17, 24, 1, true), tip = new THREE.ConeGeometry(0.12, 0.3, 4), gem = new THREE.OctahedronGeometry(0.065); (gold as THREE.Material).side = THREE.DoubleSide;
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); obj.add(o); };
+    add(band, gold, 0, 0, 0); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; add(tip, gold, Math.cos(a) * 0.33, 0.2, Math.sin(a) * 0.33); add(gem, red, Math.cos(a) * 0.36, 0, Math.sin(a) * 0.36); }
+    const done = fuse(obj, () => true); return { obj, dispose() { done(); band.dispose(); tip.dispose(); gem.dispose(); gold.dispose(); red.dispose(); } };
+  }
+
   make(d: ObstacleDef): Prop {
     const key = JSON.stringify([d.look, d.color, d.size, d.height]); let model = this.models.get(key);
     if (!model) this.models.set(key, (model = this.build(d)));

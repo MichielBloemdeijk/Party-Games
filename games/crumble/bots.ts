@@ -120,9 +120,9 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
     }
 
     // Dashing into somebody, most of all when that sends them over the edge.
-    const leap = C.dashSpeed * C.dashTime, shove = (C.dashKnock * R.knockScale * (1 + (t.dmg / 100) * R.damageToKnock)) / sim.classOf(t).weight;
+    const leap = C.dashSpeed * C.dashTime, huge = p.giant > 0, shove = ((huge ? R.giantKnock : 1) * C.dashKnock * R.knockScale * (1 + (t.dmg / 100) * R.damageToKnock)) / sim.classOf(t).weight;
     const finish = floor(t.x, t.y, tx, ty) < shove, lands = safe(p.x + tx * leap, p.y + ty * leap);
-    b.dash = p.dashCd <= 0 && dist < leap * 0.8 + 0.4 && lands && sim.rng() < B.abilityRate * (finish && smart() ? 1.2 : 0.3 * T.ram);
+    b.dash = p.dashCd <= 0 && dist < leap * 0.8 + 0.4 && lands && sim.rng() < B.abilityRate * (huge ? 2 : finish && smart() ? 1.2 : 0.3 * T.ram);
     let dx = tx, dy = ty;
     // A sniper would rather get away from somebody this close.
     if (T.shy && !b.dash && p.dashCd <= 0 && dist < 3.5 && sim.rng() < B.abilityRate * 0.4 && smart() && floor(p.x, p.y, -tx, -ty) > leap + 0.5) { b.dash = true; dx = -tx; dy = -ty; }
@@ -146,6 +146,12 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
     wx = Math.cos(a); wy = Math.sin(a);
   }
 
+  // A giant star is worth a walk.
+  const star = sim.state;
+  if (star.star !== 0 && behaviour === "fight" && p.giant <= 0) { const dx = star.starX - p.x, dy = star.starY - p.y, d = Math.hypot(dx, dy); if (d < 9 && d > 0.1) { const k = 1.5 * B.tactics * (1 - d / 14); wx += (dx / d) * k; wy += (dy / d) * k; } }
+  // Giants get close.
+  if (p.giant > 0) { wx = tx; wy = ty; }
+
   const careful = B.tactics * Math.min(1.6, 0.6 + p.dmg / 100);
   // Pick the direction that best matches the wish without walking off the map or into a bomb.
   let bestScore = -Infinity;
@@ -154,6 +160,7 @@ export function botThink(sim: Sim, id: string, p: Player, b: Brain, dt: number):
     let score = cx * wx + cy * wy + sim.rng() * 0.1;
     if (!safe(p.x + cx * 0.9, p.y + cy * 0.9)) score -= 10;
     if (!safe(p.x + cx * 2, p.y + cy * 2)) score -= 3;
+    if (sim.doomed(p.x + cx * 1.6, p.y + cy * 1.6, 3)) score -= 4;
     // Never fight with your back to the edge.
     if (tx || ty) { const back = floor(p.x + cx, p.y + cy, -tx, -ty); if (back < 4) score -= (4 - back) * 0.3 * careful; }
     for (const o of sim.state.obstacles.values()) {

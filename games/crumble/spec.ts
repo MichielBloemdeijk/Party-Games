@@ -18,6 +18,10 @@ export const SPEC = {
     respawnDelay: num(0.6, 0, 10),
     tileWarning: num(0.5, 0, 3, "How long a tile shakes before it drops"),
     barriersNeedFloor: bool(true, "Barriers fall with the tile below them"),
+    giantTime: num(7, 0, 60, "How long the giant star makes you a giant"),
+    giantKnock: num(2.2, 1, 10, "How much harder a giant rams"),
+    giantWeight: num(2.6, 1, 10, "How much harder a giant is to push"),
+    finaleKnock: num(1.3, 1, 5, "How much further everybody flies in the last seconds"),
     ghosts: bool(true, "Knocked out for the rest of the round? Then you float around and can push the others a little"),
     ghostSpeed: num(6, 1, 20),
     ghostPush: num(1, 0, 10, "How far a boo pushes, in units. Does no damage"),
@@ -130,6 +134,7 @@ export const SPEC = {
   },
   modes: {
     ...MODE_FIELDS,
+    about: text("", "One or two sentences for the menu, instead of the usual ones"),
     playedOn: pick("hex", ["any", "hex", "square"], "Which levels fit. Choosing this mode switches to a level that does"),
     health: num(0, 0, 1000, "0 = no health: damage makes you fly further, and only falling knocks you out"),
     selfDamage: num(0.4, 0, 2, "How much health your own explosions take, compared to what others lose"),
@@ -145,6 +150,8 @@ export const SPEC = {
     crumbleAfter: num(60, 0, 600, "The edge starts to crumble. 0 = never"),
     crumbleEvery: num(5, 0.3, 60, "Seconds per ring"),
     crown: num(0, 0, 10, "Extra knockouts for whoever knocks down the leader. 0 = no crown"),
+    finale: num(0, 0, 120, "The last seconds of a match with a time limit: knockouts count twice and everybody flies further. 0 = never"),
+    starEvery: num(0, 0, 120, "Seconds until a giant star lands on the floor. 0 = never"),
     crumbleKeep: num(0, 0, 12, "Rings around the middle that never go"),
   },
 } as const satisfies Record<string, Record<string, Field>>;

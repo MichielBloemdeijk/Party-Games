@@ -83,6 +83,10 @@ const TOP: Record<ThemeId, string> = {
   blossom: `float turn = floor(s * 2.999) * 1.0472; vec2 p = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * l; float row = floor(p.y / .31), f = fract(p.y / .31) * .31, gap = smoothstep(.012, .028, min(f, .31 - f)), t = rnd(vec2(row, floor(s * 91.)));
     vec4 g1 = nz(vec2(p.x * .07 + t * 5., p.y * 1.4 + t)), g2 = nz(vec2(p.x * .3 + t, p.y * 5.)); float frame = smoothstep(.17, .155, d), lip = smoothstep(.02, .0, abs(d - .165));
     c = mix(uA, uB, clamp(t * .8 + (g1.g - .5) * .7, 0., 1.)) * (.8 + .36 * g1.r) * (.9 + .2 * g2.g); c = mix(c * .4, c, gap); c = mix(c, uC * (.85 + .3 * g2.r), frame); c *= 1. - .5 * lip; h = mix(gap * .02 + g1.r * .008, .03, frame); r = .55 + .15 * g1.g;
+    // Here and there a garden of moss and raked gravel in the frame, or a pale mat, instead of planks.
+    float kind = fract(s * 17.31), garden = step(kind, .16), mat_ = step(.84, kind); vec2 cen = l - vec2(.12, -.08); float rake = sin(length(cen) * 34.) * .5 + .5, moss = smoothstep(.5, .4, length(cen) + (m.r - .5) * .5);
+    vec3 yard = mix(vec3(.86, .8, .78) * (.82 + .2 * rake), mix(vec3(.24, .4, .16), vec3(.42, .58, .24), k.r), moss), straw = vec3(.8, .74, .5) * (.8 + .14 * step(.5, fract(p.x * 13.)) + .2 * g2.g); float inside = 1. - frame;
+    c = mix(c, yard, garden * inside); h = mix(h, rake * .01 + moss * .07 + k.b * .02 * moss, garden * inside); r = mix(r, .95, garden * inside); c = mix(c, straw * (1. - .5 * smoothstep(.03, .0, abs(p.y))), mat_ * inside); r = mix(r, .9, mat_ * inside);
     float pink = smoothstep(.13, .09, nz(w * .55).a) * step(.5, nz(w * .13).g + .16 * k.r); c = mix(c, vec3(1., .5, .68) * (.8 + .35 * k.g), pink); h += pink * .012; r = mix(r, .9, pink);`,
   ice: `vec4 q = nz(l * .4 + s * 5.), v = nz(w * .22 + q.rg * .08); float snow = smoothstep(.46, .6, n.r * .55 + m.g * .45 + smoothstep(.2, .0, d) * .22 - s * .08);
     float vein = smoothstep(.035, .0, abs(q.r - .5)) * .7 + smoothstep(.025, .0, abs(v.g - .52)) * .8; vec3 ic = mix(uB, uA, smoothstep(.2, .8, q.g * .6 + m.r * .4)); ic = mix(ic * .72, ic * 1.18, smoothstep(.0, .55, v.r)); ic += vec3(.3, .42, .5) * vein;

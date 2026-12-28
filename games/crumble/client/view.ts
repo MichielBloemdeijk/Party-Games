@@ -9,13 +9,14 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects, Ribbon } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
-import type { Body } from "../../../core/client/look.ts";
+import { gunKind, type Body } from "../../../core/client/look.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { fighter } from "./actor.ts";
 import { Arena } from "./arena.ts";
 import { ModernGhost } from "./ghost.ts";
-import { Beams, Chunks, Rings, Shots } from "./juice.ts";
+import { Beams, Chunks, Fire, Rings, Shots } from "./juice.ts";
 import { Props, type BombProp, type Prop } from "./props.ts";
+import { STAR_FALL, edgeAt, leaderOf } from "../stakes.ts";
 import { buildOf } from "./select.ts";
 import { THEMES, themeOf, type Theme } from "./themes.ts";
 import { World } from "./world.ts";
@@ -24,7 +25,7 @@ interface Ghost { ok: boolean; ready: boolean }
 export type WallGhost = Ghost & { x: number; y: number; a: number; len: number };
 export type DashGhost = Ghost & { from: { x: number; y: number }; to: { x: number; y: number } };
 
-interface Actor { look: Body; key: string; color: string; aim: number; flash: number; kick: number; x: number; y: number; vx: number; vy: number; alive: boolean; ribbon: Ribbon; puff: number; step: number; tile: number; crown: boolean }
+interface Actor { look: Body; key: string; color: string; aim: number; flash: number; kick: number; x: number; y: number; vx: number; vy: number; alive: boolean; ribbon: Ribbon; puff: number; step: number; tile: number; giant: number; grow: number; pop: number }
 
 /** Characters are drawn a little bigger than they are, so that you see who is who. */
 const BIG = 1.32;
@@ -40,14 +41,18 @@ export class View {
   /** Enemies behind a wall, in modes where you only see what is in view. */
   readonly hidden = new Set<string>();
   /** Height above the ground where name and damage are shown. */
-  readonly plate = 2.15;
+  plateOf(id: string): number { const a = this.actors.get(id); return 2.15 * (1 + (a?.grow ?? 0) * 0.8) + (id === this.leader ? 0.62 : 0); }
+  /** Who wears the crown. */
+  leader = "";
   /** 0..1: how close the next part of the edge is to going down. */
   doom = 0;
+  /** Are you standing on it? */
+  warned = false;
   theme: Theme = THEMES.meadow;
   private mobile = false;
   private seen: Uint8Array | null = null; private lookAgain = 0;
   /** How far the level reaches from the middle, and which ring is the last one. */
-  private size = { x: 0, y: 0, r: 16, ring: 8 };
+  private size = { x: 0, y: 0, r: 16, ring: 8, inner: 0 };
   private grid: Grid = gridOf(undefined);
   private actors = new Map<string, Actor>();
   private bullets = new Map<string, { b: Bullet; age: number; rocket: THREE.Object3D | null; puff: number }>();
@@ -56,7 +61,7 @@ export class View {
   private obstacles = new Map<string, { look: Prop; key: string; x: number; y: number; age: number; hp: number; shake: number; drop: number }>();
   private focus = new THREE.Vector3(); private far = { height: 16, back: 12, yaw: 0 }; private fresh = true;
   private levelKey = ""; private tileCache: ArrayLike<number> = [];
-  private props = new Props(); private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams;
+  private props = new Props(); private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams; private fire: Fire;
   private later: { t: number; go: () => void }[] = [];
   private time = 0; private thaw = 0;
   private box = new THREE.BoxGeometry(1, 1, 1);
@@ -71,7 +76,7 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day", { below: "clouds" });
     this.arena = new Arena(this.scene); this.world = new World(this.scene); this.fx = new Effects(this.scene);
-    this.chunks = new Chunks(this.scene); this.shots = new Shots(this.scene); this.rings = new Rings(this.scene); this.beams = new Beams(this.scene);
+    this.chunks = new Chunks(this.scene); this.shots = new Shots(this.scene); this.rings = new Rings(this.scene); this.beams = new Beams(this.scene); this.fire = new Fire(this.scene);
     this.chunks.ground = (x, z) => { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; };
     this.scene.add(this.marker, this.wallGhost, this.dashPath); for (const m of [this.marker, this.wallGhost, this.dashPath]) m.renderOrder = 4;
     this.setGhosts(null, null); this.marker.visible = false;
@@ -121,8 +126,8 @@ export class View {
     const level = content.levels[state.level]; if (!level) return;
     const key = JSON.stringify(level); if (key === this.levelKey) return;
     this.levelKey = key; this.grid = gridOf(level);
-    const base = buildLevel(level), s = (this.size = { x: 0, y: 0, r: 4, ring: 0 }), T = this.grid.tiles;
-    T.forEach((t, i) => { if (base[i] === TILE.GONE) return; s.x = Math.max(s.x, Math.abs(t.x)); s.y = Math.max(s.y, Math.abs(t.y)); s.r = Math.max(s.r, Math.hypot(t.x, t.y) + 1); s.ring = Math.max(s.ring, t.ring); });
+    const base = buildLevel(level), s = (this.size = { x: 0, y: 0, r: 4, ring: 0, inner: 99 }), T = this.grid.tiles;
+    T.forEach((t, i) => { if (base[i] === TILE.GONE) return; s.x = Math.max(s.x, Math.abs(t.x)); s.y = Math.max(s.y, Math.abs(t.y)); s.r = Math.max(s.r, Math.hypot(t.x, t.y) + 1); s.ring = Math.max(s.ring, t.ring); s.inner = Math.min(s.inner, t.ring); });
     this.theme = themeOf(level); const t = this.theme;
     this.studio.set(t.mood, { look: t.look, grade: t.grade, below: t.below, depth: t.depth });
     // Rock hangs deepest below the middle.
@@ -134,22 +139,23 @@ export class View {
   update(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number; aim: number }, aimAt: { x: number; y: number }, real: number, overview = false): void {
     const V = content.view.main, dt = this.feel.step(real), still = dt < real * 0.5; this.time += dt; this.thaw = still ? 0.12 : Math.max(0, this.thaw - real);
     this.dress(state, content); this.tileCache = state.tiles as unknown as ArrayLike<number>; this.fx.amount = V.particles;
-    this.lookAround(state, content, me, pos, dt); this.edge(state, content);
+    this.lookAround(state, content, me, pos, dt); this.edge(state, content, me);
     this.arena.update(this.grid, this.tileCache, dt);
-    this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.drawWalls(state, dt); this.drawObstacles(state, content, dt);
+    this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt);
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.later.splice(i, 1); l.go(); } }
-    this.shots.end(); this.rings.end(); this.beams.update(dt); this.chunks.update(dt); this.fx.update(dt);
+    this.shots.end(); this.rings.end(); this.beams.update(dt); this.fire.update(dt); this.chunks.update(dt); this.fx.update(dt);
     this.shoot(state, content, me, aimAt, real, overview);
     this.world.update(dt, this.focus.x, this.focus.z);
     this.studio.look(this.focus.x, 0, this.focus.z, overview ? 22 : clamp(this.far.height * 1.05, 14, 24)); this.studio.render(real);
   }
 
   /** The ring that goes down next glows before it does. */
-  private edge(state: GameState, content: Content): void {
-    const m = content.modes[state.mode]; this.doom = 0;
+  private edge(state: GameState, content: Content, me: string): void {
+    const m = content.modes[state.mode]; this.doom = 0; this.warned = false;
     if (state.phase !== "playing" || !m || m.crumbleAfter <= 0) return this.arena.setDoom(99, 0);
-    const past = state.timer - m.crumbleAfter, gone = past < 0 ? 0 : Math.floor(past / m.crumbleEvery) + 1, next = m.crumbleAfter + gone * m.crumbleEvery - state.timer, ring = this.size.ring - gone, warn = Math.min(3.5, m.crumbleEvery * 0.8);
-    if (ring < m.crumbleKeep) return this.arena.setDoom(99, 0);
+    const { inner, ring: outer } = this.size, now = edgeAt(m, inner, outer, state.timer), warn = Math.min(3.5, m.crumbleEvery * 0.8), soon = edgeAt(m, inner, outer, state.timer + warn); if (soon === now || soon > outer) return this.arena.setDoom(99, 0);
+    const past = state.timer - m.crumbleAfter, next = past < 0 ? -past : m.crumbleEvery - (past % m.crumbleEvery), ring = soon;
+    const a = this.actors.get(me), i = a ? this.grid.at(a.x, a.y) : -1; this.warned = i >= 0 && this.grid.tiles[i].ring >= ring && !!state.players.get(me)?.alive;
     this.doom = clamp(1 - next / warn); this.arena.setDoom(ring, this.doom);
   }
 
@@ -212,10 +218,10 @@ export class View {
     const unit = content.world.main.playerRadius / 0.5, size = unit * BIG, F = this.fx;
     for (const [id, p] of state.players) {
       let a = this.actors.get(id);
-      const skin = skinOf(content, p), color = colorOf(p), key = color + (p.ghost ? "ghost" : JSON.stringify(skin));
+      const skin = skinOf(content, p), color = colorOf(p), kind = gunKind(content.weapons[content.classes[p.cls]?.primary ?? ""]), key = color + (p.ghost ? "ghost" : kind + JSON.stringify(skin));
       if (a?.key !== key) {
         if (a) { this.drop(a.look); a.ribbon.dispose(); }
-        a = { ...(a ?? { aim: p.aim, x: p.x, y: p.y, vx: 0, vy: 0, alive: false, puff: 0, step: 0, tile: -1, crown: false }), look: p.ghost ? new ModernGhost(color, id === me) : fighter(color, skin), key, color, flash: 0, kick: 0, ribbon: new Ribbon(color, 0.62, software ? 8 : 20, 1.5) };
+        a = { ...(a ?? { aim: p.aim, x: p.x, y: p.y, vx: 0, vy: 0, alive: false, puff: 0, step: 0, tile: -1, giant: 0, grow: 0, pop: 0 }), look: p.ghost ? new ModernGhost(color, id === me) : fighter(color, skin, kind), key, color, flash: 0, kick: 0, ribbon: new Ribbon(color, 0.62, software ? 8 : 20, 1.5) };
         a.ribbon.strength = 0; this.scene.add(a.look.obj, a.ribbon.obj); this.actors.set(id, a);
       }
       const shown = (p.alive || p.ghost) && !this.hidden.has(id); a.look.obj.visible = shown;
@@ -228,21 +234,40 @@ export class View {
       a.x = nx; a.y = ny; a.vx = vx; a.vy = vy;
       let turn = at.aim - a.aim; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); a.aim += id === me ? turn : turn * Math.min(1, dt * 18);
       a.flash = Math.max(p.shield > 0 ? 0.35 + 0.25 * Math.sin(performance.now() / 70) : 0, a.flash - dt * 6); a.kick += (0 - a.kick) * Math.min(1, dt * 16);
+      const huge = p.giant > 0 && p.alive; a.pop += ((huge ? 1 : 0) - a.grow) * 260 * dt - a.pop * Math.min(1, 13 * dt); a.grow = Math.max(-0.2, a.grow + a.pop * dt); if (huge) { const end = p.giant < 1.6; a.flash = Math.max(a.flash, end ? 0.3 + 0.3 * Math.sin(this.time * 26) : 0.1 + 0.08 * Math.sin(this.time * 9)); a.giant -= dt; if (a.giant < 0 && shown) { a.giant = 0.05; F.sparks(nx + (Math.random() - 0.5) * 1.5, 0.2 + Math.random() * 1.6, ny + (Math.random() - 0.5) * 1.5, 1, "#ffd84a", { speed: 0.6, up: 3.5, life: 0.6, size: 0.06, glow: 3 }); } this.shots.light(nx, ny, 3.6, "#ffb52e"); }
       const dashing = p.dashT > 0, floor = p.fall > 0 || p.ghost ? 0 : this.arena.heightAt(nx, ny);
       a.look.obj.position.set(nx, floor, ny);
-      a.look.pose({ dt, vx, vy, aim: a.aim, dashing, dashDir: Math.atan2(p.dashY, p.dashX), fall: p.fall, flash: a.flash, kick: a.kick, size: size * buildOf(content.classes[p.cls]), reloading: (p.a?.reload ?? 0) > 0, cheer: state.phase === "results" && state.winner !== "Draw" && p.alive, weapon: content.weapons[p.a?.weapon ?? ""] });
+      a.look.pose({ dt, vx, vy, aim: a.aim, dashing, dashDir: Math.atan2(p.dashY, p.dashX), fall: p.fall, flash: a.flash, kick: a.kick, size: size * buildOf(content.classes[p.cls]) * (1 + a.grow * 0.8), reloading: (p.a?.reload ?? 0) > 0, cheer: state.phase === "results" && state.winner !== "Draw" && p.alive, weapon: content.weapons[p.a?.weapon ?? ""] });
       if (!shown || p.ghost) { a.ribbon.strength = 0; a.ribbon.cut(); continue; }
 
       // The faster somebody flies, the wider the trail.
-      const fast = p.fall > 0 ? 0.8 : dashing ? 0.75 : clamp((v - 8.5) / 9); a.ribbon.strength = fast; a.ribbon.add(nx, p.fall > 0 ? 0.6 - 14 * p.fall ** 2 : 0.6, ny); if (fast < 0.02) a.ribbon.cut();
+      const fast = p.fall > 0 ? 0.8 : dashing ? 0.75 : clamp((v - 8.5) / 9); a.ribbon.strength = huge ? Math.max(fast, 0.45) : fast; a.ribbon.add(nx, p.fall > 0 ? 0.6 - 14 * p.fall ** 2 : 0.6, ny); if (fast < 0.02) a.ribbon.cut();
       a.puff -= dt * (dashing ? 34 : fast > 0.25 ? 20 * fast : 0); if (a.puff < 0 && p.fall === 0) { a.puff = 1; F.dust(nx, ny, 1, { color: this.theme.dust, size: 0.55, life: 0.6, y: floor }); }
       if (p.fall === 0) {
         // Feet: dust, and a floor that gives way a little.
         const tile = this.grid.at(nx, ny); if (tile !== a.tile) { a.tile = tile; if (v > 2) this.arena.press(nx, ny, 0.45); }
-        a.step += v * dt; if (a.step > 1.5) { a.step = 0; if (v > 4 && !dashing) F.dust(nx - vx * 0.05, ny - vy * 0.05, 1, { color: this.theme.dust, size: 0.3, life: 0.4, y: floor }); }
-        this.rings.add(nx, floor, ny, unit, color, p.maxHp > 0 ? clamp(1 - p.hp / p.maxHp) : clamp(p.dmg / 150), id === me, a.aim, state.phase === "lobby" ? 0.6 : 1);
+        a.step += v * dt; if (a.step > (huge ? 1.9 : 1.5)) { a.step = 0; if (huge && v > 2) { this.arena.press(nx, ny, 3); F.shake(0.07 * this.near(nx, ny)); F.dust(nx, ny, 4, { color: this.theme.dust, speed: 2.4, size: 0.5, life: 0.5, y: floor }); } else if (v > 4 && !dashing) F.dust(nx - vx * 0.05, ny - vy * 0.05, 1, { color: this.theme.dust, size: 0.3, life: 0.4, y: floor }); }
+        this.rings.add(nx, floor, ny, unit * (1 + a.grow * 0.7), huge ? "#ffd23a" : color, p.maxHp > 0 ? clamp(1 - p.hp / p.maxHp) : clamp(p.dmg / 150), id === me, a.aim, state.phase === "lobby" ? 0.6 : 1);
       }
     }
+  }
+
+  /** The giant star: a beam shows where it comes down, then it turns above the floor. And the crown of whoever leads. */
+  private star: ReturnType<Props["star"]> | null = null; private crownLook: ReturnType<Props["crown"]> | null = null; private starAge = 0; private starRing = 0; private crownPop = 0;
+  private drawStakes(state: GameState, content: Content, dt: number): void {
+    const s = state.star; this.starAge = s > 0 ? this.starAge + dt : 0;
+    if (s !== 0 && !this.star) { this.star = this.props.star(); this.scene.add(this.star.obj); }
+    if (this.star) this.star.obj.visible = s !== 0;
+    if (s !== 0) {
+      const o = this.star!.obj, x = state.starX, y = state.starY, u = s < 0 ? clamp(1 + s / STAR_FALL) : 1, high = s < 0 ? 22 * (1 - u * u) : Math.abs(Math.sin(Math.min(this.starAge * 7, Math.PI * 2))) * Math.max(0, 1 - this.starAge / 0.9) * 1.4 + Math.sin(this.time * 2.6) * 0.12, floor = this.arena.heightAt(x, y);
+      o.position.set(x, floor + 1.15 + high, y); o.rotation.set(0, s < 0 ? this.time * 9 : this.time * 2.1, s < 0 ? this.time * 2 : 0); o.scale.setScalar(s < 0 ? 1.15 : 1 + 0.35 * Math.max(0, 1 - this.starAge * 4) + 0.05 * Math.sin(this.time * 5));
+      this.shots.light(x, y, 2.4 + 1.6 * u, "#ffb52e"); this.beams.hold(x, y, "#ffc23a", s < 0 ? 0.5 + 0.4 * u : 0.62, 17);
+      this.starRing -= dt; if (this.starRing < 0) { this.starRing = s < 0 ? 0.42 : 0.9; this.fx.ring(x, y, s < 0 ? 3.4 - 1.6 * u : 2, "#ffd84a", 0.5); }
+      if (Math.random() < dt * 26) this.fx.sparks(x + (Math.random() - 0.5) * 1.2, floor + 0.6 + high + Math.random(), y + (Math.random() - 0.5) * 1.2, 1, "#ffe27a", { speed: 0.5, up: s < 0 ? 6 : 2, life: 0.7, size: 0.055, glow: 3 });
+    }
+    const lead = leaderOf(state, content.modes[state.mode]); if (lead !== this.leader) { this.leader = lead; this.crownPop = 0; }
+    const a = lead ? this.actors.get(lead) : undefined, on = !!a?.look.obj.visible && state.players.get(lead)?.fall === 0; if (on && !this.crownLook) { this.crownLook = this.props.crown(); this.scene.add(this.crownLook.obj); }
+    if (this.crownLook) { const o = this.crownLook.obj; o.visible = on; if (on && a) { this.crownPop = Math.min(1, this.crownPop + dt * 2.6); const k = this.crownPop, g = k < 1 ? 1 + Math.sin(k * Math.PI) * 0.7 : 1; o.position.set(a.x, (2.2 + (1 - k) * 2) * (1 + a.grow * 0.8) + Math.sin(this.time * 3) * 0.06, a.y); o.rotation.set(0.14, this.time * 1.6, 0); o.scale.setScalar(g * (1 + a.grow * 0.5)); } }
   }
 
   private drawBullets(state: GameState, content: Content, dt: number): void {
@@ -350,7 +375,9 @@ export class View {
         else if (p > 0.5) F.shake(p * 0.18 * near);
         play("hit", mine || by ? 1 : near * 0.6, f.power); break;
       }
-      case "boom": F.boom(at.x, 0.5, at.y, f.r); this.arena.wave(at.x, at.y, f.r * 2.6, 3.4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 6.5, up: 8, spread: 0.8 }); F.shake(0.4 * near); if (near > 0.5) feel.punch(0.25 * near); play("boom", near, f.r / 2.6); break;
+      case "boom": {
+        this.fire.add(at.x, 0.5, at.y, f.r * 0.8, "#ff9a2e"); F.glow(at.x, 0.8, at.y, f.r * 2.4, "#ffb14a", 0.32, 2.2); F.star(at.x, 0.8, at.y, f.r * 1.3, "#fff3c4", 0.12); F.ring(at.x, at.y, f.r * 1.4, "#fff0d0", 0.42, 0.06, 1.6); F.sparks(at.x, 0.5, at.y, 26, "#ffc861", { speed: f.r * 4.8, up: f.r * 3.8, life: 0.7, size: 0.065, glow: 3 }); F.dust(at.x, at.y, 9, { color: T.dust, speed: f.r * 3, size: 0.8 }); this.arena.wave(at.x, at.y, f.r * 2.6, 3.4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 6.5, up: 8, spread: 0.8 }); F.shake(0.4 * near); if (near > 0.5) feel.punch(0.25 * near); play("boom", near, f.r / 2.6); break;
+      }
       case "chip": F.sparks(at.x, 0.7, at.y, 5, "#ffe9b8", { a: f.a + Math.PI, cone: 1.8, speed: 5, life: 0.25 }); F.burst(at.x, 0.6, at.y, 2, "#e8ecf8", { speed: 3, size: 0.1, life: 0.3 }); play("chip", near); break;
       case "wall": F.dust(at.x, at.y, 5, { color: T.dust, speed: 2.4 }); this.arena.press(at.x, at.y, 2); play("wall", near); break;
       case "break": F.glow(at.x, 0.7, at.y, 2.2, "#cfe4ff", 0.2); this.chunks.add(at.x, 0.4, at.y, 8, "#5a6190", { size: 0.24, speed: 5, up: 6, spread: 0.9 }); F.sparks(at.x, 0.7, at.y, 14, "#cfe4ff", { speed: 7, up: 5 }); play("break", near); break;
@@ -372,11 +399,18 @@ export class View {
         if (mine) { F.shake(0.6); feel.hit(0.1); } else if (f.by === me) { F.shake(0.3); feel.hit(0.07); feel.punch(0.5); }
         play("smash", mine || f.by === me ? 0.8 : near * 0.6); if (f.by === me && !mine) play("ko"); break;
       }
+      case "star": F.flash(f.x, f.y, 2.4, "#ffd84a", 0.5); play("win", 0.35); break;
+      case "giant": {
+        F.glow(at.x, 1, at.y, 6, "#ffc23a", 0.5, 2.6); F.star(at.x, 1, at.y, 3, "#ffe27a", 0.3); F.ring(at.x, at.y, 4.6, "#ffd84a", 0.55); F.confetti(at.x, 1, at.y, 24, { up: 9, speed: 5, colors: ["#ffd84a", "#ffffff", "#ff9a2e"] }); this.arena.wave(at.x, at.y, 6, 4);
+        F.shake(0.4 * Math.max(near, mine ? 1 : 0)); if (mine) { feel.hit(0.14); feel.punch(0.9); } play("win", 0.8); play("boom", 0.6 * near, 0.6); break;
+      }
+      case "stomp": F.ring(at.x, at.y, 3.8, "#ffd84a", 0.4); F.dust(at.x, at.y, 14, { color: T.dust, speed: 7, size: 0.75 }); this.arena.wave(at.x, at.y, 5.5, 4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 5, up: 7, spread: 0.9 }); F.shake(0.38 * near); play("boom", 0.55 * near, 0.5); break;
+      case "bonus": if (mine) play("ko", 0.7); break;
       case "fall": {
         // First you hang there for a moment. Then a pillar of light comes out of the deep.
-        const color = colorOf(state.players.get(f.id)), by = f.by === me && !mine, x = at.x, y = at.y; play("fall", mine ? 1 : near);
+        const color = colorOf(state.players.get(f.id)), by = f.by === me && !mine; play("fall", mine ? 1 : near);
         if (by) { feel.hit(0.09); feel.punch(0.7); }
-        if (near > 0 || mine) this.after(0.5, () => { this.beams.add(x, y, color, 2, 1, -13); F.glow(x, 0, y, 7, color, 0.5, 2.2); F.ring(x, y, 4.2, color, 0.55, -0.4, 1.8); F.sparks(x, -1, y, 34, color, { speed: 7, up: 22, life: 0.9, size: 0.07, glow: 3 }); F.confetti(x, 0.5, y, 26, { up: 13, speed: 4, colors: [color, "#ffffff", color, "#ffe27a"] }); this.arena.wave(x, y, 6, 2.6); F.shake(mine ? 0.35 : 0.42 * Math.max(near, by ? 0.7 : 0)); play("boom", Math.max(near, by || mine ? 0.9 : 0) * 0.7, 0.7); });
+        if (near > 0 || mine) this.after(0.5, () => { const x = actor?.x ?? at.x, y = actor?.y ?? at.y; this.beams.add(x, y, color, 1.35, 0.75, -13); F.glow(x, 0, y, 5.5, color, 0.4, 2); F.ring(x, y, 4.2, color, 0.55, -0.4, 1.8); F.sparks(x, -1, y, 34, color, { speed: 7, up: 22, life: 0.9, size: 0.07, glow: 3 }); F.confetti(x, 0.5, y, 26, { up: 13, speed: 4, colors: [color, "#ffffff", color, "#ffe27a"] }); this.arena.wave(x, y, 6, 2.6); F.shake(mine ? 0.35 : 0.42 * Math.max(near, by ? 0.7 : 0)); play("boom", Math.max(near, by || mine ? 0.9 : 0) * 0.7, 0.7); });
         if (by) play("ko"); break;
       }
     }

@@ -289,10 +289,10 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   modes: {
     practice: { name: "Practice", respawn: true, winBy: "none", tileRegrow: 6, obstacleRegrow: 10, crumbleAfter: 0, countdown: 0 },
-    laststanding: { name: "Last One Standing" },
-    korace: { name: "KO Race", respawn: true, winBy: "kos", timeLimit: 180, tileRegrow: 10, obstacleRegrow: 20, crumbleAfter: 0, winsNeeded: 1 },
-    teamstanding: { name: "Team Last Standing", teams: 2 },
-    teamkorace: { name: "Team KO Race", teams: 2, respawn: true, winBy: "kos", koTarget: 20, timeLimit: 240, tileRegrow: 10, obstacleRegrow: 20, crumbleAfter: 0, winsNeeded: 1 },
+    laststanding: { name: "Last One Standing", crumbleAfter: 45, starEvery: 18 },
+    korace: { name: "KO Race", about: "Push the others off. First to 25 knockouts, or most when time is up. The last half minute counts double.", respawn: true, winBy: "kos", koTarget: 25, timeLimit: 150, tileRegrow: 10, obstacleRegrow: 20, crumbleAfter: 95, crumbleEvery: 9, crumbleKeep: 4, crown: 1, finale: 30, starEvery: 22, winsNeeded: 1 },
+    teamstanding: { name: "Team Last Standing", teams: 2, starEvery: 18 },
+    teamkorace: { name: "Team KO Race", about: "Push the other team off. First to 60 knockouts, or most when time is up. The last half minute counts double.", teams: 2, respawn: true, winBy: "kos", koTarget: 60, timeLimit: 180, tileRegrow: 10, obstacleRegrow: 20, crumbleAfter: 125, crumbleEvery: 9, crumbleKeep: 4, finale: 30, starEvery: 22, winsNeeded: 1 },
     // Top-down shooter: health, rooms and hardly any knockback.
     shootout: { name: "Shootout", ...SHOOTER, respawn: true, winBy: "kos", koTarget: 15, timeLimit: 300, obstacleRegrow: 25, winsNeeded: 1 },
     teamshootout: { name: "Team Shootout", ...SHOOTER, teams: 2, respawn: true, winBy: "kos", koTarget: 30, timeLimit: 360, obstacleRegrow: 25, winsNeeded: 1 },

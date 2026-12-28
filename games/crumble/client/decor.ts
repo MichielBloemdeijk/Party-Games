@@ -69,7 +69,7 @@ const half = software ? 0 : 1;
 
 export const DECOR: Record<ThemeId, Decor[]> = {
   meadow: [
-    { put: (rnd, s, _k, add) => { const on = s <= 0.4; for (let i = 0; i < (on ? 3 : 9) * half; i++) { const [x, z] = spot(rnd, on ? 0.86 : 0.1, 0.95); add(x, on ? -0.03 : 0, z, 0.75 + rnd() * 0.75, undefined, rnd() < 0.3 ? "#f3ffb8" : "#ffffff"); } }, shape: () => tuft("#3f8a35", "#b6e35c"), material: sway },
+    { put: (rnd, s, _k, add) => { const on = s <= 0.27, wild = (s * 7.31) % 1 > 0.62; for (let i = 0; i < (on ? 2 : wild ? 9 : 2) * half; i++) { const [x, z] = spot(rnd, on ? 0.86 : 0.1, 0.95); add(x, on ? -0.03 : 0, z, 0.75 + rnd() * 0.75, undefined, rnd() < 0.3 ? "#f3ffb8" : "#ffffff"); } }, shape: () => tuft("#4a8f42", "#a9cf66"), material: sway },
     { put: (rnd, s, _k, add) => { if (s > 0.62 && s < 0.86) for (let i = 0; i < 4 * half; i++) { const [x, z] = spot(rnd, 0.1, 0.8); add(x, 0, z, 0.8 + rnd() * 0.5, undefined, ["#ffffff", "#ff9ec4", "#ffe27a", "#c9b2ff"][Math.floor(s * 997) % 4]); } }, shape: flower, material: sway },
     { put: (rnd, _s, _k, add) => { if (rnd() < 0.25) { const [x, z] = spot(rnd, 0.6, 0.85); add(x, 0, z, 0.8 + rnd() * 0.5); } }, shape: () => stones("#c3b9a6"), material: rock },
     { put: hang(3, -0.55, 0.95), shape: () => strand("#7a5236", "#b48a5c"), material: sway },

@@ -22,6 +22,7 @@ export const Player = schema({
   hp: t.float32().default(0),
   maxHp: t.float32().default(0), // 0 = this mode has no health
   shield: t.float32().default(0), // seconds of protection left after coming back
+  giant: t.float32().default(0), // seconds left as a giant
 }, "Player");
 export type Player = SchemaType<typeof Player>;
 
@@ -58,6 +59,9 @@ export const GameState = schema({
   barriers: t.map(Barrier),
   obstacles: t.map(Obstacle),
   tiles: t.array("uint8"),
+  star: t.float32().default(0), // the giant star: below 0 = seconds until it lands, 1 = there
+  starX: t.float32().default(0),
+  starY: t.float32().default(0),
 }, "GameState");
 export type GameState = SchemaType<typeof GameState>;
 
@@ -89,4 +93,8 @@ export type Fx =
   | { k: "throw"; id: string }
   | { k: "boo"; x: number; y: number; r: number; id: string; to: string[] }
   | { k: "down"; id: string; by: string; a: number }
-  | { k: "fall"; id: string; by: string };
+  | { k: "fall"; id: string; by: string }
+  | { k: "star"; x: number; y: number } // on its way down
+  | { k: "giant"; id: string }
+  | { k: "stomp"; x: number; y: number; id: string }
+  | { k: "bonus"; id: string; of: string; n: number; crown: boolean };
