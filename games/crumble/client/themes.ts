@@ -39,13 +39,13 @@ export const THEMES: Record<ThemeId, Theme> = {
     id: "blossom", mood: "day", below: "clouds", depth: 34,
     look: { key: "#ffe2c4", power: 3.7, from: [-0.55, 0.72, 0.35], sky: "#e6c8f4", ground: "#a87478", fill: 1.15, edge: "#ffd7e6", edgePower: 1, top: "#8d86dc", mid: "#eba6cf", horizon: "#ffe0d8", low: "#e79cc0", haze: "#f6bdd2", hazeFrom: 32, hazeTo: 110 },
     second: "#9c5f38", slab: "#7a3b30", inlay: "#ffd36b", rock: ["#7e3c40", "#7d4a3a", "#8f7c88", "#6a5a80"], crack: "#2c1512", glow: "#ff9a4a", hot: 0, warn: RED,
-    dust: "#f0d9c8", air: "petals", airColor: "#ffb3d4", sea: -13, puff: "#fff0f6", wall: "plaster", cap: "#b8323a",
+    dust: "#f0d9c8", air: "petals", airColor: "#ffb3d4", sea: -13, puff: "#fff0f6", wall: "plaster", cap: "#86303c",
   },
   // Thick ice under the northern lights.
   ice: {
     id: "ice", mood: "night", below: "mist", depth: 36,
-    look: { key: "#cfdcff", power: 2.3, from: [-0.5, 0.85, 0.3], sky: "#7ea6f2", ground: "#4b4a8c", fill: 1.5, shine: 0.95, edge: "#9fe8ff", edgePower: 1.5, top: "#0b1440", mid: "#1f4a86", horizon: "#58b6c8", low: "#123a6e", aurora: 1, stars: 1, moon: 0, haze: "#2c6796", hazeFrom: 34, hazeTo: 120 },
-    second: "#4a88cc", slab: "#cfe2f6", inlay: "#6ff5e6", rock: ["#f4fbff", "#9fd0f2", "#5b93d6", "#3a58b0"], crack: "#17457c", glow: "#59f0ff", hot: 0.55, warn: "#ff3f5e",
+    look: { key: "#dbe4ff", power: 2.3, from: [-0.5, 0.85, 0.3], sky: "#6f97e6", ground: "#4b4a8c", fill: 1.05, shine: 0.95, edge: "#9fe8ff", edgePower: 1.5, top: "#0b1440", mid: "#1f4a86", horizon: "#58b6c8", low: "#123a6e", aurora: 1, stars: 1, moon: 0, haze: "#2c6796", hazeFrom: 34, hazeTo: 120 },
+    second: "#1f5fae", slab: "#c6d9ee", inlay: "#6ff5e6", rock: ["#cfe3f6", "#8fc4ec", "#5b93d6", "#3a58b0"], crack: "#17457c", glow: "#59f0ff", hot: 0.55, warn: "#ff3f5e",
     dust: "#e9f6ff", air: "snow", airColor: "#ffffff", sea: -13, puff: "#bfe4ff", wall: "snow", cap: "#f4fbff",
   },
   // Black stone on a sea of fire.
@@ -53,7 +53,7 @@ export const THEMES: Record<ThemeId, Theme> = {
     id: "lava", mood: "dusk", below: "none", depth: 30,
     look: { key: "#ffd0ac", power: 3.4, from: [-0.6, 0.75, 0.3], sky: "#9a90c8", ground: "#e0592a", fill: 1.25, shine: 0.6, edge: "#ffb14a", edgePower: 1.6, top: "#2a1030", mid: "#7a2438", horizon: "#ff7a3a", low: "#5a1420", clouds: 0.5, stars: 0, haze: "#a8351f", hazeFrom: 34, hazeTo: 105 },
     grade: { bloom: 0.55, glowFrom: 1.15 },
-    second: "#3b3a52", slab: "#77768e", inlay: "#ffb03a", rock: ["#4c4a62", "#4a3f52", "#3e3246", "#6e2a20"], crack: "#ff7a1c", glow: "#ff6a12", hot: 1, warn: "#ff2a10",
+    second: "#3b3a52", slab: "#77768e", inlay: "#ffb03a", rock: ["#4c4a62", "#4a3f52", "#3e3246", "#6e2a20"], crack: "#d9480a", glow: "#ff6a12", hot: 1, warn: "#ff2a10",
     dust: "#b9907c", air: "embers", airColor: "#ff9a3a", sea: -15, puff: "#ff9a3a", wall: "bricks", cap: "#a08a86",
   },
   // A temple in the desert at sunset, half eaten by the sand.

@@ -218,7 +218,7 @@ export class View {
     const unit = content.world.main.playerRadius / 0.5, size = unit * BIG, F = this.fx;
     for (const [id, p] of state.players) {
       let a = this.actors.get(id);
-      const skin = skinOf(content, p), color = colorOf(p), kind = gunKind(content.weapons[content.classes[p.cls]?.primary ?? ""]), key = color + (p.ghost ? "ghost" : kind + JSON.stringify(skin));
+      const own = skinOf(content, p), skin = own.hat === "crown" && content.modes[state.mode]?.crown ? { ...own, hat: "helmet" as const } : own, color = colorOf(p), kind = gunKind(content.weapons[content.classes[p.cls]?.primary ?? ""]), key = color + (p.ghost ? "ghost" : kind + JSON.stringify(skin));
       if (a?.key !== key) {
         if (a) { this.drop(a.look); a.ribbon.dispose(); }
         a = { ...(a ?? { aim: p.aim, x: p.x, y: p.y, vx: 0, vy: 0, alive: false, puff: 0, step: 0, tile: -1, giant: 0, grow: 0, pop: 0 }), look: p.ghost ? new ModernGhost(color, id === me) : fighter(color, skin, kind), key, color, flash: 0, kick: 0, ribbon: new Ribbon(color, 0.62, software ? 8 : 20, 1.5) };

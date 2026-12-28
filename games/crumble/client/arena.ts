@@ -28,16 +28,16 @@ const TOWER: Loop[] = [
 const SIMPLE: Loop[] = [{ r: 0.93, y: 0, layer: 0 }, { r: 0.98, y: -0.08, layer: 0 }, { r: 0.94, y: -0.9, layer: 1 }, { r: 0.8, y: -2, layer: 2 }, { r: 0.02, y: -4, layer: 3 }];
 
 /** A block of the island: a top with a slanted edge, a trim that hangs over it, and rock below that gets narrower. */
-export function block(kind: Grid["kind"], theme: Theme, r = 1, sides?: number, seed = 5): THREE.BufferGeometry {
+export function block(kind: Grid["kind"], theme: Theme, r = 1, sides?: number, seed = 5, top?: string): THREE.BufferGeometry {
   const loops = software ? SIMPLE : theme.id === "city" ? TOWER : ISLAND, rnd = dice(seed), at: number[] = [], color: number[] = [], edge: number[] = [], part: number[] = [];
   const corners = sides ? Array.from({ length: sides }, (_, i) => { const a = (i / sides) * Math.PI * 2, k = r * (0.82 + rnd() * 0.36); return [Math.sin(a) * k, Math.cos(a) * k]; })
     : kind === "hex" ? Array.from({ length: 6 }, (_, i) => { const a = (i / 6) * Math.PI * 2, k = (2 / Math.sqrt(3)) * r; return [Math.sin(a) * k, Math.cos(a) * k]; })
     : [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, z]) => [(x * SQUARE_SIZE) / 2, (z * SQUARE_SIZE) / 2]);
-  const cut = software ? 1 : theme.id === "city" ? 1 : kind === "hex" ? 4 : 5, round: number[][] = [];
+  const cut = software ? 1 : theme.id === "city" ? 1 : kind === "hex" ? 4 : 2, round: number[][] = [];
   corners.forEach((a, i) => { const b = corners[(i + 1) % corners.length]; for (let k = 0; k < cut; k++) round.push([a[0] + ((b[0] - a[0]) * k) / cut, a[1] + ((b[1] - a[1]) * k) / cut]); });
   const n = round.length, wide = sides ? r : 1, rings = loops.map((l) => round.map(([x, z], i) => { const k = l.r * (1 + (l.rough ?? 0) * (rnd() - 0.5) * 2); return [x * k, l.y * (l.y < -0.5 ? wide : 1) - (l.jag ? (i % 2 ? l.jag : 0) * (0.5 + rnd()) : 0), z * k]; }));
-  const c = theme.rock.map((v) => new THREE.Color(v));
-  const tri = (a: number[], b: number[], d: number[], layer: number, e: number[], top: number) => { at.push(...a, ...b, ...d); for (const v of e) { edge.push(v); part.push(top); (top ? WHITE : c[layer]).toArray(color, color.length); } };
+  const c = theme.rock.map((v) => new THREE.Color(v)), lid = new THREE.Color(top ?? "#ffffff");
+  const tri = (a: number[], b: number[], d: number[], layer: number, e: number[], up: number) => { at.push(...a, ...b, ...d); for (const v of e) { edge.push(v); part.push(up); (up ? lid : c[layer]).toArray(color, color.length); } };
   for (let i = 0; i < n; i++) tri([0, 0, 0], rings[0][i], rings[0][(i + 1) % n], 0, [0, 0, 0], 1);
   for (let l = 1; l < loops.length; l++) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, a = rings[l - 1], b = rings[l], layer = loops[l].layer, e0 = loops[l - 1].edge ?? 0, e1 = loops[l].edge ?? 0;
@@ -49,7 +49,6 @@ export function block(kind: Grid["kind"], theme: Theme, r = 1, sides?: number, s
   g.computeVertexNormals();
   return g;
 }
-const WHITE = new THREE.Color("#ffffff");
 
 /** Lines from the middle to the edge. Each is brightest in its heart, so that a crack can start thin and open up. */
 let crackMap: THREE.Texture | null = null;
@@ -82,13 +81,13 @@ const TOP: Record<ThemeId, string> = {
     float moss = smoothstep(.5, .64, q.g * .5 + m.r * .5 + smoothstep(.22, .0, d) * .2); c = mix(gr, mix(st, gr * .92, moss), on); h = mix(k.b * .03 + m.r * .05, .05 - line * .03 + k.b * .008 + moss * .03 - chip * .02, on); r = mix(.95, .8, on);`,
   blossom: `float turn = floor(s * 2.999) * 1.0472; vec2 p = mat2(cos(turn), sin(turn), -sin(turn), cos(turn)) * l; float row = floor(p.y / .31), f = fract(p.y / .31) * .31, gap = smoothstep(.012, .028, min(f, .31 - f)), t = rnd(vec2(row, floor(s * 91.)));
     vec4 g1 = nz(vec2(p.x * .07 + t * 5., p.y * 1.4 + t)), g2 = nz(vec2(p.x * .3 + t, p.y * 5.)); float frame = smoothstep(.17, .155, d), lip = smoothstep(.02, .0, abs(d - .165));
-    c = mix(uA, uB, clamp(t * .8 + (g1.g - .5) * .7, 0., 1.)) * (.8 + .36 * g1.r) * (.9 + .2 * g2.g); c = mix(c * .4, c, gap); c = mix(c, uC * (.85 + .3 * g2.r), frame); c *= 1. - .5 * lip; h = mix(gap * .02 + g1.r * .008, .03, frame); r = .55 + .15 * g1.g;
+    c = mix(uA, uB, clamp(t * .8 + (g1.g - .5) * .7, 0., 1.)) * (.8 + .36 * g1.r) * (.9 + .2 * g2.g); c = mix(c * .62, c, gap); c = mix(c, uC * (.85 + .3 * g2.r), frame); c *= 1. - .5 * lip; h = mix(gap * .02 + g1.r * .008, .03, frame); r = .55 + .15 * g1.g;
     // Here and there a garden of moss and raked gravel in the frame, or a pale mat, instead of planks.
-    float kind = fract(s * 17.31), garden = step(kind, .16), mat_ = step(.84, kind); vec2 cen = l - vec2(.12, -.08); float rake = sin(length(cen) * 34.) * .5 + .5, moss = smoothstep(.5, .4, length(cen) + (m.r - .5) * .5);
-    vec3 yard = mix(vec3(.86, .8, .78) * (.82 + .2 * rake), mix(vec3(.24, .4, .16), vec3(.42, .58, .24), k.r), moss), straw = vec3(.8, .74, .5) * (.8 + .14 * step(.5, fract(p.x * 13.)) + .2 * g2.g); float inside = 1. - frame;
+    float kind = fract(s * 17.31), garden = step(kind, .13), mat_ = step(.86, kind); vec2 cen = l; float rake = sin(length(cen) * 34.) * .5 + .5, moss = smoothstep(.17, .3, d + (m.r - .5) * .3);
+    vec3 yard = mix(vec3(.62, .54, .5) * (.82 + .2 * rake), mix(vec3(.1, .22, .07), vec3(.26, .42, .11), k.r * .6 + m.g * .4), moss), straw = vec3(.7, .58, .34) * (.8 + .14 * step(.5, fract(p.x * 13.)) + .2 * g2.g); float inside = 1. - frame;
     c = mix(c, yard, garden * inside); h = mix(h, rake * .01 + moss * .07 + k.b * .02 * moss, garden * inside); r = mix(r, .95, garden * inside); c = mix(c, straw * (1. - .5 * smoothstep(.03, .0, abs(p.y))), mat_ * inside); r = mix(r, .9, mat_ * inside);
     float pink = smoothstep(.13, .09, nz(w * .55).a) * step(.5, nz(w * .13).g + .16 * k.r); c = mix(c, vec3(1., .5, .68) * (.8 + .35 * k.g), pink); h += pink * .012; r = mix(r, .9, pink);`,
-  ice: `vec4 q = nz(l * .4 + s * 5.), v = nz(w * .22 + q.rg * .08); float snow = smoothstep(.46, .6, n.r * .55 + m.g * .45 + smoothstep(.2, .0, d) * .22 - s * .08);
+  ice: `vec4 q = nz(l * .4 + s * 5.), v = nz(w * .22 + q.rg * .08); float snow = smoothstep(.54, .66, n.r * .55 + m.g * .45 + smoothstep(.2, .0, d) * .22 - s * .08);
     float vein = smoothstep(.035, .0, abs(q.r - .5)) * .7 + smoothstep(.025, .0, abs(v.g - .52)) * .8; vec3 ic = mix(uB, uA, smoothstep(.2, .8, q.g * .6 + m.r * .4)); ic = mix(ic * .72, ic * 1.18, smoothstep(.0, .55, v.r)); ic += vec3(.3, .42, .5) * vein;
     c = mix(ic, uC * (.86 + .16 * m.b), snow); h = snow * (.035 + m.r * .03) + vein * .004; r = mix(.14, .85, snow); g = vec3(.02, .12, .2) * (1. - snow) * (.4 + q.g);`,
   lava: `vec4 q = nz(l * .4 + s * 6.); float plate = smoothstep(.02, .1, d + (m.r - .5) * .1), line = smoothstep(.05, .015, abs(d - .3)); c = mix(uA, uB, smoothstep(.3, .7, q.r)) * (.72 + .5 * k.b) * (.85 + .3 * s); c = mix(c, uC * (.8 + .4 * k.b), smoothstep(.62, .75, q.g) * .7); c *= 1. - .35 * line * step(s, .5);
@@ -122,7 +121,7 @@ function floorMaterial(t: Theme, kind: Grid["kind"], colour: { value: THREE.Colo
         ${kind === "hex" ? `// A big ring of inlay around the middle, so that you always know where you are.
         float R = length(w), a = atan(w.y, w.x) * 6. / 6.2831853, wear = smoothstep(.36, .5, m.r * .6 + k.b * .4); float ring = smoothstep(.09, .06, abs(R - 5.2)) + smoothstep(.04, .02, abs(R - 5.5)) + smoothstep(.04, .02, abs(R - 4.9)); vec2 z = vec2((fract(a) - .5) * R * 1.0472, R - 5.2); ring = max(ring, smoothstep(.0, -.04, abs(z.x) * 1.2 + abs(z.y) - .42)) * wear * step(0., vM.w);
         c = mix(c, uD * (.75 + .35 * k.b), min(1., ring) * .85); r = mix(r, .35, min(1., ring)); h += min(1., ring) * .012;` : ""}
-        float ck = clamp(vM.x, 0., 1.3); if (ck > 0.01) { float q = s * 6.283, th = 1.02 - ck * .8, t = texture2D(cracks, mat2(cos(q), -sin(q), sin(q), cos(q)) * l * ${kind === "hex" ? ".44" : ".6"} + .5).r, line = smoothstep(th, th + .1, t), lip = smoothstep(th - .2, th, t) - line; c = mix(c, uCrack, line); c = mix(c, c * 1.3 + .04, lip * .4); c *= 1. - .14 * min(1., ck); h -= line * .09; r = mix(r, .95, line); g = mix(g, uGlow * (uHot * 1.3 + vM.y * 3.), line); }
+        float ck = clamp(vM.x, 0., 1.3); if (ck > 0.01) { float q = s * 6.283, th = 1.02 - ck * .8, t = texture2D(cracks, mat2(cos(q), -sin(q), sin(q), cos(q)) * l * ${kind === "hex" ? ".44" : ".6"} + .5).r, line = smoothstep(th, th + .1, t), lip = smoothstep(th - .2, th, t) - line; c = mix(c, uCrack, line); c = mix(c, c * 1.3 + .04, lip * .4); c *= 1. - .14 * min(1., ck); h -= line * .09; r = mix(r, .95, line); g = mix(g, uGlow * (uHot * .85 + vM.y * 3.), line); }
         float beat = .5 + .5 * sin(time * (9. + 9. * vM.y)), hot = vM.y * (.55 + .45 * beat); c = mix(c, uWarn, hot * .5); g += uWarn * hot * (.22 + 1.1 * smoothstep(.2, .02, d));
       } else {
         vec2 q = vec2(atan(l.y, l.x) * 1.05 + s * 5., vL.y); vec4 n = nz(q * vec2(.21, .42)), m = nz(q * vec2(.8, 1.3) + .3); float deep = smoothstep(-1.2, -7., vL.y);
@@ -152,20 +151,21 @@ export class Arena {
   /** How far a tile is gone before you can't see it any more. */
   sea = -30;
   private floor: THREE.InstancedMesh | null = null;
-  private walls: THREE.InstancedMesh; private caps: THREE.InstancedMesh;
+  private walls: THREE.InstancedMesh; private caps: THREE.InstancedMesh; private neon: THREE.InstancedMesh;
   private decor: { mesh: THREE.InstancedMesh; tile: Int32Array; local: THREE.Matrix4[]; from: Int32Array }[] = [];
   private grid: Grid = HEX; private theme: Theme | null = null;
   private home = new THREE.InstancedBufferAttribute(new Float32Array(MAX_TILES * 4), 4); private mood = new THREE.InstancedBufferAttribute(new Float32Array(MAX_TILES * 4), 4);
   private y = fill(GONE_AT); private v = fill(0); private tx = fill(0); private tz = fill(0); private wx = fill(0); private wz = fill(0); private age = fill(0); private wait = fill(0); private lit = fill(1); private crack = fill(0); private heat = fill(0);
   private state = new Int8Array(MAX_TILES).fill(-1);
   private busy = new Set<number>(); private waves: Wave[] = []; private seen: ArrayLike<number> | null = null;
-  private doomRing = 99; private doom = 0; private capsDirty = false;
+  private doomRing = 99; private doom = 0; private capsDirty = false; private night = false;
   private colour = { value: new THREE.Color("#8fa8c8") }; private made: { dispose(): void }[] = [];
   private m = new THREE.Matrix4(); private m2 = new THREE.Matrix4(); private e = new THREE.Euler(); private c = new THREE.Color();
 
   constructor(scene: THREE.Scene) {
     scene.add(this.obj);
     this.walls = this.instanced(bevel(SQUARE_SIZE * 0.995, WALL_HEIGHT, SQUARE_SIZE * 0.995, 0.05), solid({ color: "#fff" })); this.caps = this.instanced(bevel(SQUARE_SIZE * 1.06, 0.17, SQUARE_SIZE * 1.06, 0.05), solid({ color: "#fff" }));
+    this.neon = this.instanced(new THREE.BoxGeometry(SQUARE_SIZE * 1.03, 0.055, SQUARE_SIZE * 1.03), solid({ color: "#0c1020", emissive: "#3df0ff", emissiveIntensity: 1.7 }));
     this.walls.castShadow = this.caps.castShadow = true;
   }
   private instanced(g: THREE.BufferGeometry, m: THREE.Material, n = MAX_TILES): THREE.InstancedMesh { const mesh = new THREE.InstancedMesh(g, m, n); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.count = 0; this.obj.add(mesh); return mesh; }
@@ -184,11 +184,13 @@ export class Arena {
     const steps = grid.kind === "hex" ? 6 : 4;
     grid.tiles.forEach((t, i) => { this.home.setXYZW(i, t.x, t.y, theme.id === "city" ? 0 : (Math.floor(rnd() * steps) * Math.PI * 2) / steps, rnd()); this.mood.setXYZW(i, 0, 0, 1, deep(i) * (0.55 + rnd() * 0.8)); });
     this.home.needsUpdate = true;
-    this.walls.material = surface(theme.wall, { color: wall, wear: 0.8, size: theme.wall === "metal" ? 1.5 : theme.wall === "bricks" ? 0.62 : 1 }); this.caps.material = surface(theme.wall === "metal" ? "metal" : theme.wall === "snow" ? "snow" : "plaster", { color: theme.cap, wear: 0.9 });
+    this.night = theme.wall === "metal"; this.walls.material = surface(theme.wall, { color: wall, wear: 0.8, size: theme.wall === "metal" ? 1.5 : theme.wall === "bricks" ? 0.62 : 1 }); this.caps.material = surface(theme.wall === "metal" ? "metal" : theme.wall === "snow" ? "snow" : "plaster", { color: theme.cap, wear: 0.9 });
     this.y.fill(GONE_AT); this.v.fill(0); this.state.fill(-1); this.crack.fill(0); this.heat.fill(0); this.busy.clear(); this.waves = [];
     for (const d of DECOR[theme.id]) {
       const tile: number[] = [], local: THREE.Matrix4[] = [], from = new Int32Array(n + 1), colors: number[] = [], o = new THREE.Object3D();
-      for (let i = 0; i < n; i++) { from[i] = tile.length; if (deep(i) > 0) d.put(rnd, this.home.getW(i), grid.kind, (x, y, z, s, turn = rnd() * 6.283, tint, lean = 0) => { o.position.set(x, y, z); o.rotation.set(lean, turn, 0, "YXZ"); o.scale.setScalar(s); o.updateMatrix(); tile.push(i); local.push(o.matrix.clone()); this.c.set(tint ?? "#ffffff").toArray(colors, colors.length); }); }
+      // Between walls, nobody sees what hangs below the middle of the floor.
+      const inside = (i: number) => grid.tiles[i].neighbors.length >= 4 && grid.tiles[i].neighbors.every((k) => k >= 0 && deep(k) > 0);
+      for (let i = 0; i < n; i++) { from[i] = tile.length; if (deep(i) > 0) d.put(rnd, this.home.getW(i), grid.kind, (x, y, z, s, turn = rnd() * 6.283, tint, lean = 0) => { if (y < -0.1 && grid.kind === "square" && inside(i)) return; o.position.set(x, y, z); o.rotation.set(lean, turn, 0, "YXZ"); o.scale.setScalar(s); o.updateMatrix(); tile.push(i); local.push(o.matrix.clone()); this.c.set(tint ?? "#ffffff").toArray(colors, colors.length); }); }
       from[n] = tile.length;
       if (!tile.length) continue;
       const g = d.shape(), m = d.material(), mesh = this.instanced(g, m, tile.length); this.made.push(g, m);
@@ -264,8 +266,8 @@ export class Arena {
   /** Walls never move, so they are only counted when one comes or goes. */
   private stack(tiles: ArrayLike<number>): void {
     this.capsDirty = false; let n = 0;
-    if (this.grid.kind === "square") this.grid.tiles.forEach((t, i) => { if (tiles[i] !== TILE.WALL) return; this.walls.setMatrixAt(n, this.m.makeTranslation(t.x, WALL_HEIGHT / 2 - 0.02, t.y)); this.caps.setMatrixAt(n++, this.m.makeTranslation(t.x, WALL_HEIGHT + 0.03, t.y)); });
-    for (const w of [this.walls, this.caps]) { w.count = n; w.visible = n > 0; w.instanceMatrix.needsUpdate = true; }
+    if (this.grid.kind === "square") this.grid.tiles.forEach((t, i) => { if (tiles[i] !== TILE.WALL) return; this.walls.setMatrixAt(n, this.m.makeTranslation(t.x, WALL_HEIGHT / 2 - 0.02, t.y)); this.neon.setMatrixAt(n, this.m.makeTranslation(t.x, WALL_HEIGHT - 0.12, t.y)); this.caps.setMatrixAt(n++, this.m.makeTranslation(t.x, WALL_HEIGHT + 0.03, t.y)); });
+    for (const w of [this.walls, this.caps, this.neon]) { w.count = n; w.visible = n > 0 && (w !== this.neon || this.night); w.instanceMatrix.needsUpdate = true; }
   }
   /** Less that grows and hangs, for slower devices. */
   fine(on: boolean): void { for (const d of this.decor) d.mesh.visible = on; }

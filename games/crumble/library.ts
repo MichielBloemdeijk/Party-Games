@@ -48,7 +48,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   skins: SKINS,
   levels: {
     disc: { name: "The Disc", theme: "meadow", floorColor: "#8ab362" },
-    donut: { name: "Donut", theme: "ice", floorColor: "#86bbe6", centerHole: 3 },
+    donut: { name: "Donut", theme: "ice", floorColor: "#4f9ad8", centerHole: 3 },
     petals: { name: "Petals", theme: "blossom", floorColor: "#d9a066", shape: "petals", rings: 9 },
     ruins: { name: "Ruins", theme: "ruins", floorColor: "#d6a868", rings: 9, randomHoles: 0.12, randomCracks: 0.3, seed: 7 },
     duel: {
@@ -65,7 +65,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     },
     // # floor, C crate, B explosive barrel, R rock, P pillar, H hedge
     warehouse: {
-      name: "Warehouse", theme: "city", floorColor: "#565f92",
+      name: "Warehouse", theme: "city", floorColor: "#4b5484",
       map: [
         ". . . . . # # # # # # # # # . . . .",
         " . . . . # # # # # # # # # # . . . .",
@@ -180,7 +180,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     },
     // Square levels, for modes with health. # wall, . floor, _ nothing, letters as above
     office: {
-      name: "Office", theme: "city", floorColor: "#6d78ad", wallColor: "#7d89c8", grid: "square",
+      name: "Office", theme: "city", floorColor: "#565f90", wallColor: "#7d89c8", grid: "square",
       map: [
         "#############################",
         "#.......#...........#.......#",
@@ -236,7 +236,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     bunker: {
-      name: "Bunker", theme: "ice", floorColor: "#84b6e0", wallColor: "#8fb4dc", grid: "square",
+      name: "Bunker", theme: "ice", floorColor: "#5a9fd6", wallColor: "#8fb4dc", grid: "square",
       map: [
         "#################################",
         "#......#...............#........#",

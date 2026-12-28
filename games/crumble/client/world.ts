@@ -106,10 +106,10 @@ export class World {
     for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + 0.35, near = i % 2, d = r + (near ? 6.5 : 14) + rnd() * 5, size = near ? 1.6 + rnd() * 1.4 : 3 + rnd() * 2.6; spots.push({ x: Math.cos(a) * d * 1.18, y: t.id === "lava" ? t.sea + 2.5 + rnd() * 4 : -3.5 - rnd() * 7 - (near ? 0 : 3), z: Math.sin(a) * d, r: size }); }
     const all = this.stones(spots, t, parts); g.add(all);
     const on = (n2: number, size: number): TreeSpot[] => spots.flatMap((s) => Array.from({ length: Math.round(n2 * s.r * s.r * 0.22) }, () => { const a = rnd() * 6.283, d = s.r * 0.6 * Math.sqrt(rnd()); return { x: s.x + Math.cos(a) * d, y: s.y - 0.05, z: s.z + Math.sin(a) * d, size: size * (0.6 + rnd() * 0.5), turn: rnd() * 6.283 }; }));
-    const add = (m: THREE.Object3D) => { g.add(m); this.free.push(() => m.userData.free?.()); };
-    if (t.id === "meadow") { add(trees("round", on(1.1, 0.62), { dark: "#2f7a3a", light: "#8fd14f" }, 0.6, 3)); add(trees("bush", on(1, 0.7), { dark: "#35803c", light: "#9fdc5a", dots: "#ffd1e0" }, 0.6, 5)); }
-    if (t.id === "blossom") add(trees("round", on(1.6, 0.66), { dark: "#d85f94", light: "#ffc2da", bark: "#5a3238", dots: "#ffffff" }, 0.7, 4));
-    if (t.id === "ice") { add(trees("pine", on(1.2, 0.62), { dark: "#2a6a86", light: "#e6f6ff", bark: "#3b3550" }, 0.6, 6)); this.crystals(g, spots.map((s) => ({ x: s.x + s.r * 0.3, y: s.y, z: s.z, s: 0.7 + s.r * 0.22 }))); }
+    const add = (m: THREE.Object3D) => { m.traverse((o) => (o.castShadow = false)); g.add(m); this.free.push(() => m.userData.free?.()); };
+    if (t.id === "meadow") { add(trees("round", on(1.1, 0.62), { dark: "#2f7a3a", light: "#8fd14f" }, 0.26, 3)); add(trees("bush", on(1, 0.7), { dark: "#35803c", light: "#9fdc5a", dots: "#ffd1e0" }, 0.26, 5)); }
+    if (t.id === "blossom") add(trees("round", on(1.6, 0.66), { dark: "#d85f94", light: "#ffc2da", bark: "#5a3238", dots: "#ffffff" }, 0.26, 4));
+    if (t.id === "ice") { add(trees("pine", on(1.2, 0.62), { dark: "#2a6a86", light: "#e6f6ff", bark: "#3b3550" }, 0.26, 6)); this.crystals(g, spots.map((s) => ({ x: s.x + s.r * 0.3, y: s.y, z: s.z, s: 0.7 + s.r * 0.22 }))); }
     if (t.id === "ruins") this.columns(g, spots);
   }
   private stones(spots: { x: number; y: number; z: number; r: number }[], t: Theme, parts: THREE.BufferGeometry[]): THREE.Mesh {
@@ -143,14 +143,14 @@ export class World {
 
   private mill(g: THREE.Group, r: number): void {
     const wall = surface("plaster", { color: "#fff3dc", second: "#e2cfae" }), roof = surface("wood", { color: "#c9503f", second: "#a83a34", size: 0.3 }), wood = surface("wood", { color: "#8a5a38" }), at: [number, number, number] = [r * 0.42, -6.2, -r - 7.5];
-    this.build(g, (add) => { add(block("hex", { rock: ["#6fb544", "#8a5a38", "#a58a70", "#6f6680"], id: "meadow" } as Theme, 4.6, 15, 77), surface("dirt", { color: "#ffffff", vertexColors: true }), 0, 0, 0); add(puck(1.35, 4.6, 0.1, 10, 2), wall, 0, 2.3, 0); add(new THREE.ConeGeometry(1.75, 1.9, 10), roof, 0, 5.5, 0); add(bevel(0.8, 1.3, 0.2), wood, 0, 0.65, 1.95); for (const [x, y] of [[0.4, 2.6], [-0.5, 3.4]]) add(bevel(0.5, 0.6, 0.2), wood, x, y, 1.62); }, at, -0.15);
+    this.build(g, (add) => { add(block("hex", { rock: ["#6fb544", "#8a5a38", "#a58a70", "#6f6680"], id: "meadow" } as Theme, 4.6, 15, 77, "#6aa83f"), surface("dirt", { color: "#ffffff", vertexColors: true }), 0, 0, 0); add(puck(1.35, 4.6, 0.1, 10, 2), wall, 0, 2.3, 0); add(new THREE.ConeGeometry(1.75, 1.9, 10), roof, 0, 5.5, 0); add(bevel(0.8, 1.3, 0.2), wood, 0, 0.65, 1.95); for (const [x, y] of [[0.4, 2.6], [-0.5, 3.4]]) add(bevel(0.5, 0.6, 0.2), wood, x, y, 1.62); }, at, -0.15);
     const blades = new THREE.Group(), sail = surface("fabric", { color: "#fff8ea", own: true, side: THREE.DoubleSide, size: 0.2 });
     for (let i = 0; i < 4; i++) { const arm = new THREE.Group(), a = new THREE.Mesh(bevel(0.14, 3.6, 0.12), wood), b = new THREE.Mesh(bevel(0.85, 2.7, 0.04), sail); a.position.y = 1.8; b.position.set(0.48, 2.05, 0); arm.add(a, b); arm.rotation.z = (i / 4) * Math.PI * 2; blades.add(arm); }
     this.free.push(fuse(blades, () => true)); blades.position.set(at[0] - 0.3, at[1] + 4.7, at[2] + 2); blades.rotation.y = -0.15; g.add(blades); this.spin.push(blades);
   }
   private gate(g: THREE.Group, r: number): void {
     const red = surface("paint", { color: "#e23b35", second: "#a82228", wear: 0.8 }), dark = surface("paint", { color: "#3a2430" }), stone = surface("plaster", { color: "#cdbfc0" });
-    this.build(g, (add) => { add(block("hex", { rock: ["#86b35a", "#7d4a3a", "#8f7c88", "#6a5a80"], id: "blossom" } as Theme, 5.4, 15, 78), surface("dirt", { color: "#ffffff", vertexColors: true }), 0, 0, 0); for (const s of [-1, 1]) { add(puck(0.75, 0.6, 0.08, 16), stone, s * 2.6, 0.3, 0); add(puck(0.36, 6.4, 0.05, 16, 0.44), red, s * 2.6, 3.4, 0, 0, s * 0.03); } add(bevel(6.6, 0.42, 0.5, 0.06), red, 0, 5.1, 0); add(bevel(7.8, 0.5, 0.75, 0.08), red, 0, 6.55, 0); add(bevel(8.6, 0.3, 1, 0.08), dark, 0, 6.95, 0); add(bevel(0.6, 1, 0.4), dark, 0, 5.85, 0); for (const s of [-1, 1]) add(bevel(0.9, 0.3, 1, 0.08), dark, s * 4.5, 7.12, 0, 0, s * 0.4); }, [-r * 0.32, -6.4, -r - 7], 0.12);
+    this.build(g, (add) => { add(block("hex", { rock: ["#86b35a", "#7d4a3a", "#8f7c88", "#6a5a80"], id: "blossom" } as Theme, 5.4, 15, 78, "#7fa84e"), surface("dirt", { color: "#ffffff", vertexColors: true }), 0, 0, 0); for (const s of [-1, 1]) { add(puck(0.75, 0.6, 0.08, 16), stone, s * 2.6, 0.3, 0); add(puck(0.36, 6.4, 0.05, 16, 0.44), red, s * 2.6, 3.4, 0, 0, s * 0.03); } add(bevel(6.6, 0.42, 0.5, 0.06), red, 0, 5.1, 0); add(bevel(7.8, 0.5, 0.75, 0.08), red, 0, 6.55, 0); add(bevel(8.6, 0.3, 1, 0.08), dark, 0, 6.95, 0); add(bevel(0.6, 1, 0.4), dark, 0, 5.85, 0); for (const s of [-1, 1]) add(bevel(0.9, 0.3, 1, 0.08), dark, s * 4.5, 7.12, 0, 0, s * 0.4); }, [-r * 0.32, -6.4, -r - 7], 0.12);
     const lamps = new Lamps(8); for (const s of [-1, 1]) for (const k of [0, 1]) lamps.add({ x: -r * 0.32 + s * (1.3 + k * 1.3), y: -2.2, z: -r - 6.4, color: "#ffb060", size: 1.6, pool: 0, power: 1.1, flicker: 0.2 }); g.add(lamps.obj); this.free.push(() => lamps.dispose());
   }
   private spires(g: THREE.Group, r: number): void {
@@ -166,7 +166,7 @@ export class World {
   }
   private temple(g: THREE.Group, r: number): void {
     const stone = surface("bricks", { color: "#e9cf9c", second: "#cda26a", size: 0.9, wear: 1 }), gold = surface("paint", { color: "#2fa8a0", second: "#1f6f78", wear: 1 });
-    this.build(g, (add) => { add(block("hex", { rock: ["#e2bd7e", "#c98a58", "#b06a4a", "#7e4a56"], id: "ruins" } as Theme, 6.4, 15, 79), surface("dirt", { color: "#ffffff", vertexColors: true }), 0, 0, 0); for (let i = 0; i < 5; i++) add(bevel(8 - i * 1.5, 1.05, 6.4 - i * 1.2, 0.07), stone, 0, 0.5 + i * 1.05, 0); add(bevel(2, 1.7, 1.6), stone, 0, 6.1, 0); add(bevel(2.5, 0.4, 2), gold, 0, 7.1, 0); add(bevel(1.5, 4.2, 0.6), gold, 0, 2.6, 2.7, 0, 0).rotation.x = -0.68; for (const s of [-1, 1]) add(puck(0.4, 3.2, 0.06, 12, 0.5), stone, s * 4.4, 1.6, 2.6); }, [r * 0.3, -7.5, -r - 8.5], -0.1);
+    this.build(g, (add) => { add(block("hex", { rock: ["#e2bd7e", "#c98a58", "#b06a4a", "#7e4a56"], id: "ruins" } as Theme, 6.4, 15, 79, "#d6ae6c"), surface("dirt", { color: "#ffffff", vertexColors: true }), 0, 0, 0); for (let i = 0; i < 5; i++) add(bevel(8 - i * 1.5, 1.05, 6.4 - i * 1.2, 0.07), stone, 0, 0.5 + i * 1.05, 0); add(bevel(2, 1.7, 1.6), stone, 0, 6.1, 0); add(bevel(2.5, 0.4, 2), gold, 0, 7.1, 0); add(bevel(1.5, 4.2, 0.6), gold, 0, 2.6, 2.7, 0, 0).rotation.x = -0.68; for (const s of [-1, 1]) add(puck(0.4, 3.2, 0.06, 12, 0.5), stone, s * 4.4, 1.6, 2.6); }, [r * 0.3, -7.5, -r - 8.5], -0.1);
   }
   private city(g: THREE.Group, r: number): void {
     // Signs on the towers around, in colours that light up the haze.

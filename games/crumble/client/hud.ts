@@ -23,7 +23,7 @@ export class Hud {
   readonly kit: GameHud;
   private people: Someone[] = []; private heads = new Map<string, { x: number; y: number }>(); private spots: { x: number; y: number }[] = [];
   private card: Card | null = null; private cardKey = "";
-  private said = ""; private last = false; private leader = ""; private ended = 0; private tagged = 0; private tags = new Map<string, HTMLElement>(); private heat = new Map<string, number>();
+  private said = ""; private last = false; private leader = ""; private ended = 0; private tags: HTMLElement[] = []; private heat = new WeakMap<HTMLElement, string>();
   private pops: { e: HTMLElement; x: number; y: number; t: number; up: number }[] = [];
   private hurt = document.getElementById("hurt")!; private plates = document.getElementById("plates")!;
 
@@ -59,7 +59,7 @@ export class Hud {
       const a = view.spot(id); if (!a) continue; const at = view.toScreen(a.x, view.plateOf(id), a.y), h = (this.spots[n++] ??= { x: 0, y: 0 }); h.x = at.x; h.y = at.y; this.heads.set(id, h);
     }
 
-    const actions = this.actions(content, self, cd, down), left = mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, falling = !guns && mode.crumbleAfter > 0 && state.timer > mode.crumbleAfter - 3.5;
+    const actions = this.actions(content, self, cd, down, touch), left = mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, falling = !guns && mode.crumbleAfter > 0 && state.timer > mode.crumbleAfter - 3.5;
     this.ended = state.phase === "results" ? this.ended + dt : 0;
     if (live && falling && this.said !== "edge") { this.said = "edge"; this.kit.call("The edge is falling!", { small: "Stay in the middle", color: "#ff5a3c", seconds: 1.8 }); }
     if (live && isFinale(mode, state.timer) && !this.last) { this.last = true; this.kit.call("Double points!", { small: "Every knockout counts twice", color: "#ffc23a", seconds: 2.2 }); sounds.up(); }
@@ -72,16 +72,16 @@ export class Hud {
       badge: (id) => { const p = state.players.get(id); return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
     if (touch) { const b = document.querySelectorAll<HTMLElement>("#touch .act"); if (actions[1].label) this.kit.dress(b[0], actions[1].label, actions[1].sign); this.kit.dress(b[1], "Wall", "cover"); this.kit.dress(b[2], actions[3].label, actions[3].sign); }
-    this.colour(state); this.fly(view, dt);
+    this.colour(mode.health); this.fly(view, dt);
     // The edge of the screen glows when you are badly hurt, and when there is no floor left.
     const hurt = self?.alive && state.phase !== "lobby" ? (self.maxHp > 0 ? Math.max(0, 1 - self.hp / self.maxHp / 0.6) : Math.min(0.75, Math.max(0, (self.dmg - 90) / 110))) : 0, value = (hurt * (0.8 + 0.2 * Math.sin(performance.now() / 160))).toFixed(2);
     if (this.hurt.style.opacity !== value) this.hurt.style.opacity = value;
   }
 
-  private actions(content: Content, self: Player | undefined, cd: number, down: (k: string) => boolean): Action[] {
+  private actions(content: Content, self: Player | undefined, cd: number, down: (k: string) => boolean, touch: boolean): Action[] {
     if (!self) return [];
     const C = content.classes[self.cls] ?? Object.values(content.classes)[0], W = content.world.main;
-    if (self.ghost) return [{ label: "Boo", key: "Click", sign: "boo", ready: 1 - self.dashCd / Math.max(0.01, W.ghostCooldown * cd), down: down("a") }, { label: "", key: "" }, { label: "", key: "" }, { label: "Boo", key: "", sign: "boo" }];
+    if (self.ghost) return [{ label: "Boo", key: "Click", sign: "boo", ready: 1 - self.dashCd / Math.max(0.01, W.ghostCooldown * cd), down: down("a") }, { label: "", key: "" }, { label: "", key: "" }, { label: touch ? "Boo" : "", key: "", sign: "boo" }];
     const ready = (s: Slot | undefined, id: string) => { const w = content.weapons[id]; return !w || !s ? 1 : s.reload > 0 ? 1 - s.reload / Math.max(0.01, w.reload * cd) : w.magazine > 0 ? 1 : 1 - s.cd / Math.max(0.01, cd / w.fireRate); };
     const first = content.weapons[self.a?.weapon ?? ""], second = content.weapons[self.b?.weapon ?? ""];
     return [
@@ -93,13 +93,13 @@ export class Hud {
   }
 
   /** The number above somebody turns from white to red, and jumps when it goes up. */
-  private colour(state: GameState): void {
-    const all = document.querySelectorAll<HTMLElement>(".gh-tag");
-    if (all.length !== this.tagged || this.tags.size < state.players.size) { this.tagged = all.length; this.tags.clear(); this.heat.clear(); let k = 0; for (const id of [...state.players.keys()].sort((a, b) => Number(!state.players.get(a)!.inGame) - Number(!state.players.get(b)!.inGame))) { const p = state.players.get(id)!, t = [...all].find((e) => ![...this.tags.values()].includes(e) && e.style.getPropertyValue("--c") === colorOf(p) && (e.classList.contains("mine") || e.lastChild?.textContent === p.name)) ?? all[k]; k++; if (t) this.tags.set(id, t); } }
-    for (const [id, p] of state.players) {
-      const v = Math.round(p.maxHp > 0 ? p.hp : p.dmg), was = this.heat.get(id), b = this.tags.get(id)?.firstElementChild as HTMLElement | undefined; if (v === was || !b) continue;
-      this.heat.set(id, v); const h = p.maxHp > 0 ? 1 - p.hp / p.maxHp : Math.min(1, p.dmg / 150); b.style.color = `hsl(${Math.round(54 - 54 * h)} 100% ${Math.round(96 - 36 * Math.min(1, h * 1.3))}%)`;
-      if (was !== undefined && (p.maxHp > 0 ? v < was : v > was)) { b.classList.remove("jump"); void b.offsetWidth; b.classList.add("jump"); }
+  private colour(full: number): void {
+    if (this.tags.length !== document.getElementsByClassName("gh-tag").length) this.tags = [...document.querySelectorAll<HTMLElement>(".gh-tag > b:first-child")];
+    for (const b of this.tags) {
+      const text = b.textContent ?? "", was = this.heat.get(b); if (text === was || !text) continue;
+      this.heat.set(b, text); const v = parseInt(text), old = parseInt(was || "0"), h = full > 0 ? Math.max(0, 1 - v / full) : Math.min(1, v / 150);
+      b.style.color = `hsl(${Math.round(54 - 54 * h)} 100% ${Math.round(96 - 36 * Math.min(1, h * 1.3))}%)`;
+      if (was && (full > 0 ? v < old : v > old)) { b.classList.remove("jump"); void b.offsetWidth; b.classList.add("jump"); }
     }
   }
 
