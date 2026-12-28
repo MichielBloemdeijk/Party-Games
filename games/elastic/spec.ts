@@ -1,5 +1,5 @@
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
-import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import { anyway, bool, color, fair, halfOrMore, longEnough, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 // Distances are in units (1 = the width of a player). Times are in seconds.
 // "Knock" is how many units a hit pushes somebody.
@@ -48,12 +48,12 @@ export const SPEC = {
     about: text("", "Explains the mode in the menu", true),
     respawn: bool(true, "Groups come back after falling"),
     groupSize: num(2, 2, 3, "How many people one band ties together"),
-    teams: num(6, 2, 6, "The most groups there can be"),
-    botGroups: num(4, 2, 6, "Bots fill up to this many groups. With more people there are more groups"),
+    teams: fair(anyway, num(6, 2, 6, "The most groups there can be")),
+    botGroups: fair(anyway, num(4, 2, 6, "Bots fill up to this many groups. With more people there are more groups")),
     winBy: pick("kos", ["kos"]),
     koTarget: num(100, 1, 100, "Points that win at once"),
-    timeLimit: num(75, 0, 900, "0 = no limit. Most points wins"),
-    winsNeeded: num(1, 1, 20, "Round wins to take the match"),
+    timeLimit: fair(longEnough, num(75, 0, 900, "0 = no limit. Most points wins")),
+    winsNeeded: fair(halfOrMore, num(1, 1, 20, "Round wins to take the match")),
     crumbleAfter: num(6, 0, 600, "The edge starts to crumble. 0 = never"),
     crumbleEvery: num(11, 0.3, 60, "Seconds per ring"),
     floorLeft: num(19, 4, 200, "This many tiles never break, for up to 8 players. With more players it is more. Rounded up to whole rings, and a level with gaps or a hole keeps enough to show them"),

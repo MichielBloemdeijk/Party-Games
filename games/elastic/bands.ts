@@ -134,10 +134,15 @@ export class Bands {
     p.falls++;
     this.emit({ k: "fall", id });
     if (!mates.every(([other, q]) => !q.alive || (q.fall > 0 && sim.meta.get(other)!.fell))) return;
-    // Dangling takes a while, so the last hit counts for a long time.
-    const last = [id, ...mates.map(([other]) => other)].map((other) => sim.meta.get(other)!).reduce((a, b) => (b.lastHitAt > a.lastHitAt ? b : a));
-    const by = sim.time - last.lastHitAt < sim.mode.hangTime + CREDIT ? last.lastHitBy : "", winner = sim.state.players.get(by);
+    const by = this.blame(id), winner = sim.state.players.get(by);
     if (winner && sim.state.phase === "playing" && !sim.sameTeam(winner, p)) winner.kos++;
-    this.emit({ k: "out", id, by: winner ? by : "" });
+    this.emit({ k: "out", id, by });
+  }
+  /** Whose fault it is when the group of `id` falls now. "" = their own, or somebody who has left. */
+  blame(id: string): string {
+    const { sim } = this;
+    // Dangling takes a while, so the last hit counts for a long time.
+    const last = [id, ...this.mates(id).map(([other]) => other)].map((other) => sim.meta.get(other)!).reduce((a, b) => (b.lastHitAt > a.lastHitAt ? b : a));
+    return sim.time - last.lastHitAt < sim.mode.hangTime + CREDIT && sim.state.players.has(last.lastHitBy) ? last.lastHitBy : "";
   }
 }
