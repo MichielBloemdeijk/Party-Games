@@ -9,7 +9,8 @@ import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/m
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { BLOCKS, CELL, buildCave, freeWay, passable, teamOf } from "../cave.ts";
+import { BLOCKS, CELL, buildCave, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
+import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
 import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
 import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
@@ -155,10 +156,14 @@ predict.attachAll("players", { mode: "lerp", fields: ["x", "y"], snap: 3 });
 const input = (room as any).input({ type: Input });
 const world: MoveWorld = {
   get rules() { return content!.world.main; },
-  get frozen() { return state.phase === "countdown" || state.phase === "lobby"; },
-  solid: (x, y) => !passable(cellAt(x, y), self().team),
+  get frozen() { return state.phase === "countdown" || state.phase === "lobby" || heldByWall(state, prepare(), content!.world.main); },
+  get self() { return self(); }, get team() { return self().team; }, others: () => state.players.values() as never,
+  solid: (x, y) => !passable(cellAt(x, y), self().team) || (free && fallen(x, y, known!.w, known!.h, state.safe)),
   hazard: (x, y) => cellAt(x, y) === CELL.HAZARD,
 };
+/** Do you stand in the part of the cave that is still there? */
+let free = false;
+const prepare = () => (content!.modes[state.mode] ?? Object.values(content!.modes)[0]).prepare;
 let mine: any = null, asked = 0, lastAct = 0, tremor = 0;
 function pos(p: Player): { x: number; y: number; aim: number } {
   const x = predict.value(p, "x"), y = predict.value(p, "y");
@@ -181,6 +186,7 @@ function frame(now: number): void {
 
   const steps = predict.tick(now), on = live() && p.alive;
   for (let i = 0; i < steps; i++) {
+    free = state.safe < 1 && !!known && isSafe(mine.state.x, mine.state.y, known.w, known.h, state.safe);
     const s = mine.state as Mover, { x, y } = touch.active ? touch.axis() : { x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) }, n = Math.max(1, Math.hypot(x, y)), d: Command = input.data;
     Object.assign(d, IDLE);
     if (on) Object.assign(d, { mx: Math.fround(x / n * mirror), my: Math.fround(y / n), use: !building && down("use"), shoot: down("shoot"), bomb: down("bomb"), dash: down("dash") });

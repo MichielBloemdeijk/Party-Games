@@ -93,7 +93,7 @@ test("a barricade over a hazard is a bridge for everybody, until a bomb hits it"
   Object.assign(ann, { x: 8.5 }); run(1);
   expect(ann.hp).toBe(100);
   // A sword or pickaxe leaves it alone.
-  s.timer = sim.mode.prepare; run(DT * 2);
+  s.timer = sim.mode.prepare; run(DT * 2); s.timer = sim.mode.prepare + sim.rules.wallCalm;
   Object.assign(ann, { x: 4.5, y: 14.5 }); Object.assign(bob, { x: 7.5, y: 12.5 });
   run(1, {}, { use: true, aim: 0 });
   expect(sim.cells[at]).toBe(bridge);
@@ -103,7 +103,7 @@ test("a barricade over a hazard is a bridge for everybody, until a bomb hits it"
 
 test("arrows and bombs go over a hazard, and whoever pushes you in gets the knockout", () => {
   const { sim, s, ann, bob, run, set } = match("mountain");
-  s.timer = sim.mode.prepare; run(DT * 2);
+  s.timer = sim.mode.prepare; run(DT * 2); s.timer = sim.mode.prepare + sim.rules.wallCalm;
   for (let x = 5; x < 16; x++) for (const y of [11, 12, 13]) set(x, y, x > 7 && x < 12 ? CELL.HAZARD : CELL.FLOOR);
   Object.assign(ann, { x: 7.5, y: 12.5, bow: 1, bombs: 1 }); Object.assign(bob, { x: 12.5, y: 12.5 });
   run(0.6, { shoot: true, aim: 0 });

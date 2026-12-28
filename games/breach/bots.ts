@@ -111,7 +111,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   const crew = [...sim.state.players.values()].filter((o) => o.bot && o.inGame && o.team === p.team), rank = crew.indexOf(p);
   const guard = rank < 0 ? b.nature >= sim.bot.raiders : crew.length > 1 && rank >= Math.min(crew.length - 1, Math.round(crew.length * sim.bot.raiders));
   // Halfway through the fight the whole clan goes for their core.
-  const push = open && sim.state.timer > sim.mode.prepare + sim.mode.fight * 0.4;
+  const push = open && sim.state.timer > sim.mode.prepare + sim.mode.fight * 0.25;
   const raider = !guard || push || sim.state.safe < 1 || !(sim.state.cores[p.team] > 0), builds = guard || crew.length === 1;
   let walls = 0;
   for (const c of known) if (teamOf(c) === p.team && (c & 15) < 3) walls++;

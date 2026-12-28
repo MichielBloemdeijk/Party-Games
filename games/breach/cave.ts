@@ -160,3 +160,5 @@ function carve(level: LevelDef, own: Uint8Array, { lw, lh, last, mid, corners }:
 
 /** Is this place still standing when only this part of the cave is left? */
 export const isSafe = (x: number, y: number, w: number, h: number, safe: number): boolean => Math.abs(x - w / 2) <= safe * w / 2 && Math.abs(y - h / 2) <= safe * h / 2;
+/** Is all of this block in the part that came down? Nobody can walk back into it. */
+export const fallen = (x: number, y: number, w: number, h: number, safe: number): boolean => Math.abs(Math.floor(x) + 0.5 - w / 2) - 0.5 > safe * w / 2 || Math.abs(Math.floor(y) + 0.5 - h / 2) - 0.5 > safe * h / 2;

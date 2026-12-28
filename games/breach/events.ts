@@ -52,3 +52,8 @@ export function lode(cave: Cave, cells: Uint8Array, rng: () => number): [number,
   }
   return [];
 }
+
+/** The wall falls: does everybody stand still and look? The controls of all players and bots stop for this moment. */
+export const heldByWall = (s: { phase: string; timer: number }, prepare: number, R: Rules): boolean => s.phase === "playing" && s.timer > prepare - R.wallBefore && s.timer < prepare + R.wallAfter;
+/** Can nobody be hurt, because the wall has only just come down? */
+export const calm = (s: { phase: string; timer: number }, prepare: number, R: Rules): boolean => s.phase === "playing" && s.timer > prepare - R.wallBefore && s.timer < prepare + R.wallCalm;

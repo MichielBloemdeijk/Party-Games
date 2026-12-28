@@ -24,7 +24,8 @@ function match(change: (c: ReturnType<typeof defaultContent>) => void = () => {}
   const rich = (team = 1) => MATERIALS.forEach((_, m) => { sim.state.piles[pileAt(team, m)] = 500; });
   const toForge = () => { const f = sim.cave.forges[1]; ann.x = f.x; ann.y = f.y + 1.2; };
   const order = (kind: Kind, o: Partial<Command> = {}) => { run(DT, { ...o, act: KINDS.indexOf(kind) + 1 }); run(DT); };
-  const open = () => { sim.state.timer = sim.mode.prepare; run(DT * 2); };
+  /** The wall is down, and everybody can walk and be hurt again. */
+  const open = () => { sim.state.timer = sim.mode.prepare; run(DT * 2); sim.state.timer = sim.mode.prepare + sim.rules.wallCalm; run(DT); };
   return { sim, fx, told, ann, bob, run, rich, toForge, order, open };
 }
 const cell = (sim: BreachSim, x: number, y: number) => Math.floor(y) * sim.cave.w + Math.floor(x);
@@ -224,18 +225,21 @@ test("you come back while the core stands, and the last clan wins", () => {
   (sim as any).hitCore(2, 999, 0, 0);
   expect(fx.some((f) => f.k === "core" && f.team === 2)).toBe(true);
   expect(sim.cells.includes(built(2, "core"))).toBe(false);
-  sim.hurt("bob", 999, "ann");
+  bob.lives = 0; sim.hurt("bob", 999, "ann");
   run(DT * 2);
   expect([sim.state.phase, sim.state.winner]).toEqual(["results", "Red team wins the round"]);
 });
 
-test("the last stand brings everybody back once more, and puts out all cores", () => {
+test("the last stand puts out all cores, and every third that was left is one more life", () => {
   const { sim, bob, run, open } = match((c) => { c.world.main.respawn = 30; });
   open();
   sim.hurt("bob", 999, "ann");
+  (sim as any).hitCore(2, sim.rules.coreHealth * 0.4, 0, 0, "ann");
   sim.state.timer = sim.mode.prepare + sim.mode.fight;
   run(DT * 2);
   expect([bob.alive, sim.state.cores[1], sim.state.cores[2], sim.state.phase]).toEqual([true, 0, 0, "playing"]);
+  expect([sim.state.players.get("ann")!.lives, bob.lives]).toEqual([3, 2]);
+  for (let n = 2; n > 0; n--) { sim.hurt("bob", 999, "ann"); run(sim.rules.standBack + 0.1); expect([bob.alive, bob.lives, sim.state.phase]).toEqual([true, n - 1, "playing"]); }
   sim.hurt("bob", 999, "ann");
   run(DT * 2);
   expect(sim.state.winner).toBe("Red team wins the round");
@@ -276,14 +280,60 @@ test("bots dig, forge, build and finish whole matches on every difficulty", () =
   }
 }, 60000);
 
-test("a clan whose core breaks comes back once more, and no more after that", () => {
+test("a clan whose core breaks comes back at once, a few times more, and no more after that", () => {
   const { sim, ann, bob, run, open } = match();
   open();
   sim.hurt("bob", 999, "ann"); ann.hp = 40; expect(bob.alive).toBe(false);
   (sim as any).hitCore(2, 9999, bob.x, bob.y);
   expect([bob.alive, bob.hp, ann.hp, sim.furious(2), sim.furious(1), sim.state.cores[2]]).toEqual([true, sim.rules.health, 40, true, false, 0]);
+  for (let n = sim.rules.lastLives; n > 0; n--) { sim.hurt("bob", 9999, "ann"); run(sim.rules.respawn + 0.1); expect([bob.alive, bob.lives]).toEqual([true, n - 1]); }
   sim.hurt("bob", 9999, "ann"); run(DT * 2);
   expect([ann.alive, bob.alive]).toEqual([true, false]);
+});
+
+test("while the wall falls everybody stands still, nobody is hurt, and whoever is close is thrown back", () => {
+  const { sim, ann, bob, run } = match(), w = sim.cave.w, y = 12.5;
+  for (let x = 14; x < w - 14; x++) if (sim.cells[cell(sim, x, 12)] !== CELL.WALL) (sim as any).set(cell(sim, x, 12), CELL.FLOOR);
+  ann.x = w / 2 - 1.5; bob.x = w / 2 + 8.5; ann.y = bob.y = y;
+  sim.state.timer = sim.mode.prepare - sim.rules.wallBefore + 0.01;
+  run(sim.rules.wallBefore - 0.1, {}, { mx: -1, use: true, aim: Math.PI });
+  expect([sim.state.open, bob.x, bob.swings]).toEqual([false, w / 2 + 8.5, 0]);
+  run(0.6, {}, { mx: -1 });
+  expect(sim.state.open).toBe(true);
+  expect(ann.x).toBeLessThan(w / 2 - 2.5);
+  expect(bob.x).toBe(w / 2 + 8.5);
+  sim.hurt("ann", 50, "bob"); expect(ann.hp).toBe(100);
+  run(sim.rules.wallCalm, {}, { mx: -1 });
+  sim.hurt("ann", 50, "bob"); expect(ann.hp).toBe(50);
+  expect(bob.x).toBeLessThan(w / 2 + 8);
+});
+
+test("nobody can stand in an enemy, but you can walk past your own clan", () => {
+  const { sim, ann, bob, run, open } = match();
+  open(); for (let x = 4; x < 9; x++) (sim as any).set(cell(sim, x, 12), CELL.FLOOR);
+  Object.assign(ann, { x: 5.2, y: 12.5 }); Object.assign(bob, { x: 7.4, y: 12.5 });
+  run(1.5, { mx: 1 });
+  expect(Math.hypot(ann.x - bob.x, ann.y - bob.y)).toBeGreaterThan(sim.rules.bodyWidth - 0.1);
+  bob.team = 1; Object.assign(ann, { x: 5.2, y: 12.5 }); Object.assign(bob, { x: 6.6, y: 12.5 });
+  run(1, { mx: 1 });
+  expect(ann.x).toBeGreaterThan(bob.x);
+});
+
+test("a third of a core is worth health and loot, and says so", () => {
+  const { sim, fx, ann, open } = match();
+  open(); ann.hp = 40; Object.assign(ann, { x: 40.5, y: 12.5 });
+  (sim as any).hitCore(2, sim.rules.coreHealth / 3 + 0.1, ann.x + 1, ann.y, "ann");
+  expect(fx.filter((f) => f.k === "crack")).toEqual([{ k: "crack", team: 2, left: 2, by: 1 }]);
+  expect([ann.hp, sim.state.sacks.size]).toEqual([40 + sim.rules.crackHeal, 1]);
+});
+
+test("whoever comes back in the last stand stands in what is left of the cave", () => {
+  const { sim, bob, run, open } = match();
+  open();
+  sim.state.timer = sim.mode.prepare + sim.mode.fight + sim.mode.collapse * 0.5; run(DT * 2);
+  sim.hurt("bob", 9999, "ann"); run(sim.rules.standBack + 0.1);
+  expect(bob.alive).toBe(true);
+  expect(Math.abs(bob.x - sim.cave.w / 2)).toBeLessThan(sim.state.safe * sim.cave.w / 2 + 0.01);
 });
 
 test("how to play is complete", () => {

@@ -16,6 +16,7 @@ export const Player = schema({
   dashY: t.float64().default(0),
   hp: t.float32().default(100),
   back: t.float32().default(0), // seconds until they are back
+  lives: t.uint8().default(0), // how often they still come back in the last stand
   swings: t.uint8().default(0), // goes up with every swing
   // Levels, 0 = none
   pick: t.uint8().default(1),
@@ -104,6 +105,7 @@ export type Fx =
   | { k: "ko"; id: string; by: string; x: number; y: number }
   | { k: "spirit"; id: string; to: string; cheer: boolean; until: number }
   | { k: "core"; team: number }
+  | { k: "crack"; team: number; left: number; by: number }
   | { k: "alarm"; team: number }
   | { k: "knock"; x: number; y: number }
   | { k: "peek"; team: number }
