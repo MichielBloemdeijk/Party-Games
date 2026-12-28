@@ -30,9 +30,27 @@ const soft_ = new Map<string, THREE.BufferGeometry>();
 export function soft(w: number, h: number, d: number, r = 0.08, n = phone || Math.max(w, h, d) < 0.6 ? 1 : 2): THREE.BufferGeometry {
   const key = [w, h, d, r, n].map((v) => v.toFixed(3)).join();
   let g = soft_.get(key);
-  if (!g) soft_.set(key, (g = new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2.01, h / 2.01, d / 2.01))));
+  if (!g) {
+    const round = new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+    g = round.index ? round : grid(round, 2 * n + 1);
+    soft_.set(key, g);
+  }
   return g;
 }
+
+/** RoundedBoxGeometry expands a BoxGeometry into separate triangles. Restore the original grid
+ * so adjacent triangles share vertices, keeping each face's own normals and UVs. */
+function grid(round: RoundedBoxGeometry, segments: number): THREE.BufferGeometry {
+  const { width, height, depth } = round.parameters;
+  const box = new THREE.BoxGeometry(width, height, depth, segments, segments, segments), index = box.index!;
+  if (index.count !== round.attributes.position.count) return round;
+  for (const name of ["position", "normal", "uv"]) {
+    const to = box.attributes[name] as THREE.BufferAttribute, from = round.attributes[name] as THREE.BufferAttribute;
+    for (let i = 0; i < index.count; i++) to.copyAt(index.getX(i), from, i);
+  }
+  return box;
+}
+
 const lathes = new Map<string, THREE.BufferGeometry>();
 /** A turned shape, such as a vase or a table leg: pairs of radius and height, from the bottom to the top. */
 export function turned(points: [number, number][], sides = 20): THREE.BufferGeometry {
