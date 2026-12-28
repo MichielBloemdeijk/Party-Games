@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { FALLING } from "../rules/swapshot.ts";
 import { photoCrown, TALL } from "../rules/photo.ts";
-import { BURNT, HOLDING, LOOSE, READY } from "../rules/bitterbal.ts";
+import { BURNT, HOLDING, LOOSE, READY, TAKEN } from "../rules/bitterbal.ts";
 import { CALL, DOWN, FIGHT, UP, WAITING, outside } from "../rules/lift.ts";
 import { HAND } from "../rules/tooslow.ts";
 import { IDLE, type Command, type Fx, type Player } from "../schema.ts";
@@ -58,24 +58,47 @@ describe("Swap Shot", () => {
 describe("The Last Bitterbal", () => {
   /** One ball on the first mat, worth 8, and somebody next to it. */
   function table(n = 3) {
-    const g = round("bitterbal", n), B = g.sim.content.bitterbal.main;
+    const g = round("bitterbal", n, (c) => { Object.assign(c.bitterbal.main, { guest: 100, patience: 30 }); }), B = g.sim.content.bitterbal.main;
     g.run(B.fly + B.hot * 1.6 + 0.4);
     const t = [...g.s.things.values()].find((o) => o.kind === "ball" && o.n === READY)!;
-    t.v = 8;
     g.people.forEach((p, i) => put(p, -4 + i * 4, -6.4));
     return { ...g, B, t };
   }
   it("takes a moment to grab, and then you eat it bite by bite while you hold", () => {
     const { people: [a], run, t, B } = table();
+    run(B.toGolden + B.toRipe);
     put(a, t.x + 1, t.y);
     run(B.grab + 0.1, [{ a: true }]);
     expect(a.tag).toBe(HOLDING);
     const before = a.score;
     run(1);
     expect(a.score).toBe(before);
-    run(9, [{ a: true }]);
-    expect(a.score).toBeGreaterThanOrEqual(8);
+    run(B.most * B.chew * 2 + 1, [{ a: true }]);
+    expect(a.score).toBe(B.most);
     expect(a.tag).toBe(0);
+  });
+  it("ripens in three steps", () => {
+    const { run, t, B } = table(), seen = new Set<number>();
+    for (let i = 0; i < 40; i++) { seen.add(t.v); run((B.toGolden + B.toRipe) / 40); } seen.add(t.v);
+    expect([...seen]).toEqual([B.young, B.golden, B.most]);
+  });
+  it("makes the leader drop something when you dash into them, and nobody else", () => {
+    const { people: [a, b], run, s, B } = table();
+    const hit = () => { put(a, 3, 3); put(b, 5.2, 3, Math.PI); a.stun = b.stun = b.dashCd = 0; run(0.4, [{}, { b: true, mx: -1 }]); };
+    b.score = 9; a.score = 5; hit(); expect(a.score).toBe(5);
+    a.score = 12; run(0.6); hit(); expect(a.score).toBe(12 - B.crumb);
+    expect([...s.things.values()].some((o) => o.kind === "ball" && o.n === LOOSE && o.a === B.crumb)).toBe(true);
+  });
+  it("gives whoever is last something from the cook", () => {
+    const { people: [a, b, c], run, events, B } = table();
+    a.score = 9; b.score = 8; c.score = 1; run(B.treat * 1.3);
+    expect(events.find((e) => e.k === "do" && e.what === "treat")).toMatchObject({ id: "f2" });
+  });
+  it("puts whoever the guest catches back on the table", () => {
+    const { people: [a], run, s, B } = table(), h = [...s.things.values()].find((o) => o.kind === "hand")!;
+    put(a, 3, 3); Object.assign(h, { n: 1, x: 3, y: 3, v: 0.05 }); run(0.1);
+    expect(a.tag).toBe(TAKEN);
+    run(B.air + 0.2); expect(a.tag).toBe(0); expect(a.z).toBe(0); expect(Math.hypot(a.x, a.y)).toBeLessThan(s.r);
   });
   it("burns both when two people grab the same one", () => {
     const { people: [a, b], run, t } = table();

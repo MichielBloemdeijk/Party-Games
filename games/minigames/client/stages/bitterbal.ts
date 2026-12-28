@@ -6,15 +6,18 @@ import { dice } from "../../../../core/client/nature.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { solid } from "../../../../core/client/device.ts";
-import { BALL, BURNT, FLYING, HELD, HOLDING, HOT, LOOSE, REACHING, TAKEN } from "../../rules/bitterbal.ts";
+import { BALL, BURNT, FLYING, HELD, HOLDING, HOT, LOOSE, READY, REACHING, SPIT, TAKEN, stepOf } from "../../rules/bitterbal.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, paint, put, sign, sprite, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
+import { Guest } from "./guest.ts";
+import { Dizzy, Drops, Shouts, feel, smallHit } from "./tavern.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { brass, crumbs, crust, pint, pubSound, spot, stand, steel, turned } from "./pub.ts";
 
-type Ball = { ball: THREE.Mesh; skin: ReturnType<typeof crust>; n: THREE.Sprite; ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; dark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; grown: number; steam: number; roll: number; was: number; jump: number };
+type Ball = { ball: THREE.Mesh; skin: ReturnType<typeof crust>; n: THREE.Sprite; ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; dark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; tone: number; steam: number; was: number; jump: number; x: number; y: number; spin: number; glint: number };
+const BIG = [0.72, 0.98, 1.3];
 const SIZE = 0.66;
 
 /** A tray on the table of a brown pub, for people who are not bigger than a toothpick. The guest at the table is hungry too. */
@@ -26,23 +29,19 @@ export class BitterbalStage extends Stage {
   private basket!: THREE.Group;
   private kick = 0;
   private bubble = 0;
-  private hand!: THREE.Group;
-  private arm!: THREE.Mesh;
-  private grip: THREE.Group[] = [];
+  private guest!: Guest;
+  private hand?: Thing;
   private under!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private target!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private at = new THREE.Vector3(0, 9, -20);
-  private slam = 0;
-  private face?: THREE.Group;
-  private eyes: THREE.Group[] = [];
-  private brows: THREE.Mesh[] = [];
-  private mouth!: THREE.Mesh;
-  private tongue!: THREE.Mesh;
-  private gaze = new THREE.Vector3();
-  private blink = 2;
-  private chew = 0;
+  private closing!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private shouts!: Shouts;
+  private dizzy = new Dizzy();
+  private bits = new Drops();
+  private last?: string; private lastOwner = "";
+  private peek = 0;
+  /** After a few bites you know how it works. */
+  private bites = 0;
   private own: { dispose(): void }[] = [];
-  private shoulder = new THREE.Vector3();
 
   build(): void {
     const m = this.k.mode(), r = this.k.state().r, root = this.root, things = new THREE.Group(), rnd = dice(7), light = this.k.mobile;
@@ -112,9 +111,9 @@ export class BitterbalStage extends Stage {
 
     this.pub(things, add, dark, back, r);
     root.add(still(things));
-    this.guest(back);
+    this.guest = new Guest(back); root.add(this.guest.root); this.own.push(this.guest); this.shouts = new Shouts(this.k); root.add(this.dizzy.mesh, this.bits.mesh);
 
-    this.under = spot("#000000", 0); this.target = new THREE.Mesh(G.flat, paint("#ff4b3e", 0)); this.target.renderOrder = 3; root.add(this.under, this.target);
+    this.under = spot("#000000", 0); this.target = new THREE.Mesh(G.flat, paint("#ff4b3e", 0)); this.closing = new THREE.Mesh(G.flat, paint("#ff4b3e", 0)); this.target.renderOrder = this.closing.renderOrder = 3; root.add(this.under, this.target, this.closing);
   }
 
   /** The rest of the pub, far away and out of focus: the bar with its bottles, lamps, and people. */
@@ -142,43 +141,12 @@ export class BitterbalStage extends Stage {
     const cx = -r * 0.05 - 1.4, cz = back + 2; add(turned("cup", [[0.01, 0], [0.9, 0], [1, 0.2], [1.1, 1.6], [1, 1.6], [0.9, 0.3], [0.01, 0.3]], 28), mat("#b8322a", { clear: 0.65, rough: 0.1 }), cx, -0.42, cz); add(puck(0.75, 0.9, 0.1, 20), mat("#ffe9c0", { glow: 0.8 }), cx, 0.35, cz); L.add({ x: cx, y: 1.7, z: cz, color: "#ffab45", size: 3.4, pool: 5.5, power: 0.9, floor: -0.42, flicker: 0.35 });
   }
 
-  /** The guest: a big jumper behind the table, one arm at rest, and one that comes for the food. */
-  private guest(back: number): void {
-    const wool = surface("fabric", { color: "#a8372c", second: "#7d2420", size: 0.62, relief: 3, own: true }), skin = surface("paint", { color: "#e8a882", second: "#d98a68", wear: 1, own: true, rough: 0.5 }), root = this.root;
-    const body = new THREE.Group(), bit = (geo: THREE.BufferGeometry, mt: THREE.Material, x: number, y: number, z: number, s: [number, number, number], to: THREE.Object3D = body) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.scale.set(...s); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
-    // Head and shoulders above the edge of the table, as large as a house.
-    const X = 3.1, still_ = new THREE.Group(), hair = surface("fabric", { color: "#c2662a", second: "#8f4418", size: 0.5, relief: 3, own: true }), pink = surface("paint", { color: "#e88a72", second: "#d8705a", wear: 0.6, own: true, rough: 0.45 }); this.shoulder.set(-4.6, 12, back - 5.5);
-    bit(G.ball, wool, X, -3.2, back - 6.2, [9, 5.6, 4]);
-    const face = (this.face = new THREE.Group()); face.position.set(X, 1, back - 2.4); face.scale.setScalar(0.72); root.add(face); face.add(still_);
-    bit(G.ball, skin, 0, 0, 0, [4.5, 5.2, 4.1], still_); for (const s of [-1, 1]) { bit(G.ball, skin, s * 4.5, 0.2, -0.4, [0.8, 1.35, 0.9], still_); bit(G.ball, pink, s * 2.35, -0.75, 2.75, [1.35, 1.15, 0.9], still_); bit(G.ball, hair, s * 4, 1.6, -0.7, [1, 1.7, 1.8], still_); }
-    bit(G.ball, pink, 0, -0.45, 4.35, [1.05, 0.95, 1.05], still_); for (const s of [-1, 1]) { const o = bit(new THREE.CapsuleGeometry(0.62, 1.5, 6, 14), hair, s * 1.05, -1.6, 4, [1, 1, 0.8], still_); this.own.push(o.geometry); o.rotation.z = s * 1.18; }
-    // A flat cap.
-    const tweed = surface("fabric", { color: "#4a5a52", second: "#33403c", size: 0.4, relief: 2, own: true }); bit(G.ball, tweed, 0, 3.75, -0.5, [4.75, 2.2, 4.5], still_); bit(G.ball, tweed, 0, 3.2, 3.2, [3.3, 0.5, 2], still_).rotation.x = 0.3; still(still_); this.own.push({ dispose: () => still_.userData.free?.() });
-    this.mouth = bit(G.ball, mat("#4a1016", { rough: 0.4 }), 0, -2.75, 3.15, [1.2, 0.3, 0.9], face); this.tongue = bit(G.ball, mat("#e8707a", { rough: 0.25 }), 0.3, -2.9, 3.55, [0.62, 0.34, 0.7], face);
-    for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * 1.5, 1.15, 3.1); face.add(e); this.eyes.push(e); bit(G.ball, mat("#fffaf0", { rough: 0.15 }), 0, 0, 0, [1.02, 1.12, 0.95], e); const look = new THREE.Group(); e.add(look); bit(G.ball, mat("#3f7ab0", { rough: 0.2 }), 0, 0, 0.7, [0.5, 0.5, 0.3], look); bit(G.ball, mat("#100c14", { rough: 0.1 }), 0, 0, 0.86, [0.29, 0.29, 0.18], look); bit(G.ball, mat("#ffffff", { glow: 1 }), 0.14, 0.17, 1, [0.1, 0.1, 0.06], look); const lid = bit(G.ball, skin, 0, 0, 0, [1.12, 1.22, 1.06], e); lid.name = "lid"; const brow = bit(new THREE.CapsuleGeometry(0.3, 1.15, 6, 12), hair, s * 1.55, 2.75, 3.55, [1, 1, 1], face); this.own.push(brow.geometry); this.brows.push(brow); }
-    // Eight fingers on the edge of the table.
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const o = bit(new THREE.CapsuleGeometry(0.4, 1.2, 6, 14), skin, X + s * (4.1 + i * 0.86), 0.15 - (i === 3 ? 0.08 : 0), back + 0.75 - (i === 0 || i === 3 ? 0.25 : 0), [1, 1, 1]); this.own.push(o.geometry); o.rotation.x = Math.PI / 2 + 0.12; bit(G.ball, mat("#ffd9c4", { rough: 0.25 }), o.position.x, 0.34, o.position.z + 0.75, [0.26, 0.12, 0.3]); }
-    still(body); this.own.push({ dispose: () => body.userData.free?.() });
-    root.add(body);
-    const g = (this.hand = new THREE.Group()), cap = (l: number, w: number) => { const o = new THREE.CapsuleGeometry(w, l, 6, 14); this.own.push(o); return o; }; root.add(g);
-    // Seen from above: the back of a hand, with fingers that hang down.
-    bit(G.ball, skin, 0, 2.7, -0.9, [1.35, 0.95, 1.55], g); for (const [k, w, c] of [[0, 1.5, "#f6ecd8"], [0.62, 1.86, "#8a2820"]] as const) bit(puck(w, 0.8, 0.22, 28), mat(c, { rough: 0.9 }), 0, 3.55 + k * 0.5, -2.35 - k * 0.8, [1, 1, 1], g).rotation.x = -1.0; bit(cap(1.4, 0.95), skin, 0, 3.15, -1.7, [1, 1, 1], g).rotation.x = 1.05;
-    const nail = mat("#ffd9c4", { rough: 0.25 });
-    [[-0.85, 0.3, 1], [-0.3, 0.55, 1.12], [0.3, 0.52, 1.06], [0.85, 0.25, 0.9]].forEach(([x, z, l], i) => {
-      const f = new THREE.Group(); f.position.set(x, 2.75, z - 0.1); g.add(f); this.grip.push(f);
-      bit(cap(0.75 * l, 0.36), skin, 0, -0.3, 0.45, [1, 1, 1], f).rotation.x = -0.95; const tip = new THREE.Group(); tip.position.set(0, -0.62, 0.95); f.add(tip); bit(cap(0.8 * l, 0.32), skin, 0, -0.55, 0.05, [1, 1, 1], tip).rotation.x = 0.12; bit(G.ball, nail, 0, -1, 0.3, [0.2, 0.26, 0.09], tip); f.rotation.y = x * 0.18; f.userData.i = i;
-    });
-    const thumb = new THREE.Group(); thumb.position.set(-0.95, 2.4, -0.7); g.add(thumb); bit(cap(1.1, 0.42), skin, -0.1, -0.7, 0.25, [1, 1, 1], thumb).rotation.set(-0.35, 0, 0.12); bit(cap(0.6, 0.36), skin, 0.05, -1.55, 0.55, [1, 1, 1], thumb).rotation.x = -0.5; this.grip.push(thumb);
-    this.arm = bit(shapeArm(), mat("#a8372c", { rough: 0.95 }), 0, 0, 0, [1, 1, 1], root);
-    g.visible = this.arm.visible = false;
-  }
-
   override thing(t: Thing): THREE.Object3D | null {
     if (t.kind === "mat") return this.mat_(t);
     if (t.kind !== "ball") return null;
-    const g = new THREE.Group(), skin = crust(), ball = put(g, crumbs(), skin.m, 0, SIZE * 0.92, 0, SIZE), n = sprite(1.1), ring = new THREE.Mesh(G.flat, paint("#ffd25e", 0)), dark = spot("#000000", 0.3);
+    const g = new THREE.Group(), skin = crust(), ball = put(g, crumbs(), skin.m, 0, SIZE * 0.92, 0, SIZE), n = sprite(1), ring = new THREE.Mesh(G.flat, paint("#ffd25e", 0)), dark = spot("#000000", 0.3);
     ring.position.y = 0.09; ring.renderOrder = 2; ring.scale.setScalar(1.15); dark.position.y = 0.075; ball.rotation.set(Math.random() * 3, Math.random() * 6, 0); g.add(n, ring, dark);
-    g.userData = { ball, skin, n, ring, dark, grown: 0, steam: 0, roll: 0, was: 0, jump: 0 } satisfies Ball; const last = !!t.target; if (last) { skin.gold.value = 1; const crown = new THREE.Mesh(turned("crown", [[0.5, 0], [0.52, 0.02], [0.52, 0.18], [0.5, 0.2], [0.46, 0.18]], 24), brass); crown.name = "crown"; g.add(crown); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283, s = put(crown, G.cone, brass, Math.cos(a) * 0.49, 0.32, Math.sin(a) * 0.49, [0.13, 0.32, 0.13]); put(crown, G.ball, mat("#ff4b5e", { glow: 1.2 }), s.position.x, 0.5, s.position.z, 0.055); } }
+    g.userData = { ball, skin, n, ring, dark, tone: t.n === LOOSE || (t.n === FLYING && t.a > 0) ? 1 : 0, steam: 0, was: 0, jump: 0, x: t.x, y: t.y, spin: 0, glint: 0 } satisfies Ball; skin.tone.value = 0; const last = !!t.target; if (last) { skin.gold.value = 1; const crown = new THREE.Mesh(turned("crown", [[0.5, 0], [0.52, 0.02], [0.52, 0.18], [0.5, 0.2], [0.46, 0.18]], 24), brass); crown.name = "crown"; g.add(crown); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283, s = put(crown, G.cone, brass, Math.cos(a) * 0.49, 0.32, Math.sin(a) * 0.49, [0.13, 0.32, 0.13]); put(crown, G.ball, mat("#ff4b5e", { glow: 1.2 }), s.position.x, 0.5, s.position.z, 0.055); } }
     g.userData.free = () => { skin.m.dispose(); ring.material.dispose(); dark.material.dispose(); };
     return g;
   }
@@ -195,117 +163,149 @@ export class BitterbalStage extends Stage {
 
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     if (t.kind !== "ball") return;
-    const u = o.userData as unknown as Ball, B = this.k.content().bitterbal.main, me = this.k.state().players.get(this.k.me), last = !!t.target, F = this.k.fx, crown = o.getObjectByName("crown");
-    let size = SIZE, y = SIZE * 0.92; u.n.visible = false; u.ring.material.opacity = 0; u.dark.material.opacity = 0.32; u.jump = Math.max(0, u.jump - dt * 3.2);
+    const u = o.userData as unknown as Ball, B = this.k.content().bitterbal.main, s = this.k.state(), me = s.players.get(this.k.me), last = !!t.target, F = this.k.fx, crown = o.getObjectByName("crown"), hot = t.n === HOT;
+    let size = SIZE, y = 0, heat = 0; u.n.visible = false; u.ring.material.opacity = 0; u.jump = Math.max(0, u.jump - dt * 2.6);
     if (u.was !== t.n) { if (u.was === FLYING) u.jump = 1; u.was = t.n; }
+    if (t.n === READY && !last) { const step = stepOf(B, t.v); if (step > u.tone) { u.tone = step; u.jump = 1; } }
     if (t.n === FLYING) {
-      const k = 1 - Math.max(0, Math.min(1, t.v / B.fly)), f = this.fryer; o.position.set(f.x + (t.x - f.x) * k, 0, f.z + (t.y - f.z) * k); y = f.y * (1 - k) + SIZE * k + Math.sin(k * Math.PI) * 5.4;
-      u.dark.position.set(t.x - o.position.x, 0.08, t.y - o.position.z); u.dark.scale.setScalar(1.3 - k * 0.6); u.dark.material.opacity = 0.12 + k * 0.3; u.ball.rotation.x += dt * 9; u.ball.rotation.z += dt * 6; u.skin.heat.value = 1;
-      if ((u.steam -= dt) < 0) { u.steam = 0.05; F.sparks(o.position.x, y, o.position.z, 1, "#ffb14a", { speed: 1.5, up: 1 }); F.smoke(o.position.x, y, o.position.z, 1, "#f2dcc0", { speed: 0.4, up: 0.4, size: 0.32, alpha: 0.22 }); }
+      const k = 1 - Math.max(0, Math.min(1, t.v / B.fly)), f = this.fryer; size *= last ? 1.25 : BIG[u.tone]; o.position.set(f.x + (t.x - f.x) * k, 0, f.z + (t.y - f.z) * k); y = f.y * (1 - k) + size * k + Math.sin(k * Math.PI) * 5.4; heat = 0.8;
+      u.dark.position.set(t.x - o.position.x, 0.08, t.y - o.position.z); u.dark.scale.setScalar(1.3 - k * 0.6); u.dark.material.opacity = 0.12 + k * 0.3; u.ball.rotation.x += dt * 9; u.ball.rotation.z += dt * 6;
+      if ((u.steam -= dt) < 0) { u.steam = 0.07; F.smoke(o.position.x, y, o.position.z, 1, "#f2dcc0", { speed: 0.3, up: 0.4, size: 0.24, alpha: 0.16 }); }
     } else {
-      u.dark.position.set(0, 0.075, 0); u.dark.scale.setScalar(0.72);
-      const part = last ? 0.55 : Math.min(1, (t.v - 1) / Math.max(1, B.most - 1)), hot = t.n === HOT;
-      if (t.n === HOT || t.n === 3) { u.grown += (part - u.grown) * Math.min(1, dt * 8); size = SIZE * (1 + u.grown * 0.3) * (last ? 1.25 : 1); }
-      else size = SIZE * (last ? 0.62 : 0.5) + SIZE * (last ? 0.6 : 0.55) * Math.min(1, t.v / (last ? B.lastWorth : B.most));
-      u.skin.heat.value += ((hot ? 0.75 + Math.sin(this.time * 9) * 0.2 : t.n === 3 && part > 0.97 ? 0.2 + 0.15 * Math.sin(this.time * 14) : 0) - u.skin.heat.value) * Math.min(1, dt * 5); u.skin.gold.value += ((last ? 1 : part * part * 0.85) - u.skin.gold.value) * Math.min(1, dt * 6);
-      y = size * 0.92;
-      if ((u.steam -= dt) < 0 && t.n !== HELD) { u.steam = hot ? 0.12 : 0.34; F.smoke(o.position.x, size * 1.7, o.position.z, 1, hot ? "#ffe2c4" : "#e8dccb", { speed: 0.3, up: 1.5, size: hot ? 0.55 : 0.42, alpha: hot ? 0.26 : 0.15 }); }
-      if (t.n === LOOSE) { const v = Math.hypot(t.x - (o.userData.px ?? t.x), t.y - (o.userData.py ?? t.y)); u.ball.rotation.x += v * 1.6; u.ball.rotation.z += v * 0.9; o.userData.px = t.x; o.userData.py = t.y; u.ring.material.opacity = 0.75; u.ring.material.color.set("#ffffff"); u.ring.scale.setScalar(1 + 0.12 * Math.sin(this.time * 12)); u.ring.position.y = 0.09 - o.position.y; u.dark.position.y = 0.075 - o.position.y; }
+      const ripe = !last && u.tone === 2, most = last ? B.lastWorth : [B.young, B.golden, B.most][u.tone], left = Math.min(1, t.v / most), lies = hot || t.n === READY;
+      size *= last ? 1.25 : BIG[u.tone]; if (t.n === HELD) size *= last ? 0.72 : 0.8 - u.tone * 0.06; y = size * 0.92;
+      heat = hot ? 0.75 + Math.sin(this.time * 5) * 0.2 : 0; u.dark.position.set(0, 0.075 - o.position.y, 0); u.dark.scale.setScalar(size * 1.1); u.dark.material.opacity = 0.36;
+      u.skin.bite.value += ((left < 0.99 ? 1 - left * 0.85 : 0) - u.skin.bite.value) * Math.min(1, dt * 16);
+      if ((u.steam -= dt) < 0 && lies && (hot || ripe || last)) { u.steam = hot ? 0.16 : 0.2; F.smoke(o.position.x + (Math.random() - 0.5) * 0.5, size * 1.6, o.position.z, 1, "#fff0dc", { speed: 0.15, up: 1.7, size: 0.34, alpha: 0.17 }); }
+      if (t.n === LOOSE) {
+        // It rolls as far as it goes, with the hole turning along.
+        u.ball.rotation.x += (t.y - u.y) / size; u.ball.rotation.z -= (t.x - u.x) / size;
+        u.ring.material.opacity = 0.8; u.ring.material.color.set("#ffffff"); u.ring.scale.setScalar(size * 1.5 * (1 + 0.08 * Math.sin(this.time * 8))); u.ring.position.y = 0.09 - o.position.y;
+      } else if (u.skin.bite.value > 0.02 || t.n === HELD) { u.ball.rotation.x *= 1 - Math.min(1, dt * 12); u.ball.rotation.z *= 1 - Math.min(1, dt * 12); }
       if (t.n === HELD) {
         // In both hands, in front of the chest, and bigger than a head.
-        const a = this.k.actor(t.owner); if (a) { o.position.set(a.x + Math.cos(a.aim) * 0.62, a.z, a.y + Math.sin(a.aim) * 0.62); y = 0.98 + (this.k.state().players.get(t.owner)?.meter ?? 0) * 0.3; }
-        u.dark.material.opacity = 0; u.ball.rotation.y += dt * 0.6;
+        const a = this.k.actor(t.owner), p = s.players.get(t.owner); if (a) { o.position.set(a.x + Math.cos(a.aim) * 0.62, a.z, a.y + Math.sin(a.aim) * 0.62); y = 0.9 + Math.sin(Math.min(1, (p?.meter ?? 0) / B.chew) * Math.PI) * 0.14; u.ball.rotation.y = Math.PI / 2 - a.aim + Math.PI; }
+        u.dark.material.opacity = 0;
       }
-      if (t.n !== HOT) { const v = Math.max(1, Math.round(t.v)); u.n.visible = this.k.state().phase === "playing"; u.n.material = sign(String(v), last || part > 0.75 ? "#ffd23e" : part > 0.35 ? "#ffe9a8" : "#ffffff"); const s = t.n === HELD ? 0.8 : 0.85 + part * 0.6; u.n.scale.setScalar(s * (1 + 0.25 * u.jump)); u.n.position.set(0, (t.n === HELD ? 2.35 : size * 2.1 + 0.35), 0); }
-      if (me && t.n === 3 && me.alive && !me.tag && Math.hypot(me.x - t.x, me.y - t.y) < BALL + 0.45 + B.reach) { u.ring.material.opacity = 0.95; u.ring.material.color.set("#ffe27a"); u.ring.scale.setScalar(1.3 + 0.06 * Math.sin(this.time * 8)); }
-      if (hot) { u.ring.material.opacity = 0.5 + 0.3 * Math.sin(this.time * 9); u.ring.material.color.set("#ff5a2a"); u.ring.scale.setScalar(1.15); }
+      if (!hot) {
+        const v = Math.max(1, Math.round(t.v)), k = last ? 1.5 : [0.85, 1.05, 1.4][u.tone]; u.n.visible = s.phase === "playing" && t.v > 0.4; u.n.material = sign(String(v), last || u.tone === 2 ? "#ffc21e" : u.tone ? "#ffe9a8" : "#ffffff"); u.n.scale.setScalar((t.n === HELD ? Math.min(k, 1.15) : k) * (1 + 0.4 * u.jump));
+        // Above the head of whoever has it, and in front of everything else.
+        u.n.position.set(0, t.n === HELD ? 2.75 : y + size + (last ? 1.15 : 0.42), t.n === HELD ? 0 : 0.2);
+      }
+      // A ripe one shines on everything around it.
+      if (ripe && t.n === READY) { u.ring.material.opacity = 0.55 + 0.15 * Math.sin(this.time * 4); u.ring.material.color.set("#ffb52e"); u.ring.scale.setScalar(1.5 + 0.06 * Math.sin(this.time * 4)); u.ring.position.y = 0.09; if ((u.glint -= dt) < 0) { u.glint = 0.5; F.glow(o.position.x, size, o.position.z, 2, "#ff9a2a", 0.14, 0.6); } }
+      if (me && t.n === READY && me.alive && !me.tag && Math.hypot(me.x - t.x, me.y - t.y) < BALL + 0.45 + B.reach) { u.ring.material.opacity = 0.95; u.ring.material.color.set("#ffe27a"); u.ring.scale.setScalar(1.3 + 0.05 * Math.sin(this.time * 6)); u.ring.position.y = 0.09; }
+      if (hot) { u.ring.material.opacity = 0.6; u.ring.material.color.set("#ff5a2a"); u.ring.scale.setScalar(1.15); u.ring.position.y = 0.09; }
     }
-    const q = u.jump > 0 ? Math.sin(u.jump * Math.PI * 3) * u.jump * 0.28 : 0; u.ball.scale.set(size * (1 + q), size * (1 - q), size * (1 + q)); u.ball.position.y = y * (1 - q * 0.6);
-    if (crown) { crown.position.set(0, u.ball.position.y + size * 0.82, 0); crown.rotation.y = this.time * 0.9; }
+    u.x = t.x; u.y = t.y;
+    const S = u.skin; S.heat.value += (heat - S.heat.value) * Math.min(1, dt * 5); S.gold.value = last ? 1 : 0; S.tone.value += ((last ? 1 : u.tone) - S.tone.value) * Math.min(1, dt * 7);
+    u.spin += (size - u.spin) * Math.min(1, dt * 12); const q = u.jump > 0 ? Math.sin(u.jump * Math.PI * 3) * u.jump * 0.3 : 0, w = u.spin; u.ball.scale.set(w * (1 - q), w * (1 + q), w * (1 - q)); u.ball.position.y = y + w * q * 0.8;
+    if (crown) { crown.position.set(0, u.ball.position.y + w * 0.82, 0); crown.rotation.y = this.time * 0.9; }
   }
 
   override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
     const own = a.own, F = this.k.fx;
     if (p.tag === REACHING) { pose.lean = 0.45; pose.arms = "hold"; pose.spin = 0; }
-    if (p.tag === HOLDING) { pose.arms = "hold"; pose.lean = -0.08; if ((own.puff = (own.puff ?? 0) - dt) < 0) { own.puff = 0.35; F.smoke(a.x + Math.cos(a.aim) * 0.6, a.z + 1.6, a.y + Math.sin(a.aim) * 0.6, 1, "#ffe9d0", { speed: 0.3, up: 1.4, size: 0.4, alpha: 0.35 }); } }
-    if (p.tag === BURNT) { pose.arms = "up"; pose.spin = Math.sin(this.time * 22) * 0.35; pose.speed = Math.max(pose.speed, 5); if ((own.puff = (own.puff ?? 0) - dt) < 0) { own.puff = 0.1; F.smoke(a.x, 2, a.y, 1, "#ffd0b0", { speed: 0.8, up: 2.2, size: 0.45, alpha: 0.5 }); F.sparks(a.x, 1.7, a.y, 1, "#ff8a3a", { speed: 2, up: 3 }); } }
-    if (p.tag === TAKEN) { pose.body = "fall"; pose.spin = Math.sin(this.time * 9) * 0.5; }
+    if (p.tag === HOLDING) {
+      pose.arms = "hold"; const B = this.k.content().bitterbal.main, bite = this.k.state().phase === "playing" ? Math.sin(Math.min(1, p.meter / B.chew) * Math.PI) : 0; pose.lean = -0.06 + bite * 0.22; own.head = [3.3, 0];
+      // Blowing on one that is too hot.
+      if (p.meter > B.chew && (own.puff = (own.puff ?? 0) - dt) < 0) { own.puff = 0.22; F.smoke(a.x + Math.cos(a.aim) * 0.7, a.z + 1.5, a.y + Math.sin(a.aim) * 0.7, 1, "#ffffff", { speed: 0.3, up: 1.6, size: 0.26, alpha: 0.2 }); }
+    } else own.head = undefined;
+    if (p.tag === BURNT) { pose.arms = "up"; pose.spin = Math.sin(this.time * 16) * 0.35; pose.speed = Math.max(pose.speed, 5); if ((own.puff = (own.puff ?? 0) - dt) < 0) { own.puff = 0.16; F.smoke(a.x, 2, a.y, 1, "#fff0e0", { speed: 0.4, up: 2.2, size: 0.3, alpha: 0.22 }); } }
+    // You see who ate the most.
+    const o = a.hero.obj, fat = 1 + 0.32 * (1 - Math.exp(-p.score / 22)); own.fat = (own.fat ?? 1) + (fat - (own.fat ?? 1)) * Math.min(1, dt * 4); o.scale.set(own.fat, 1 + (own.fat - 1) * 0.3, own.fat); own.tip = undefined; if (own.turned) { own.turned = 0; o.rotation.set(0, 0, 0); }
+    if (p.tag === TAKEN && this.k.state().phase === "playing") {
+      const G = this.guest, B = this.k.content().bitterbal.main, u = Math.min(1, G.since / B.air); pose.body = "fall"; pose.aim = Math.PI / 2; pose.lean = 0; pose.spin = 0; pose.speed = 9; own.turned = 1;
+      if (u < 0.36) { const w = Math.sin(this.time * 11) * 0.28, hang = 1.75; o.rotation.z = w; o.position.set(G.pinch.x + Math.sin(w) * hang, G.pinch.y - Math.cos(w) * hang, G.pinch.z + 0.1); }
+      else if (u < SPIT) {
+        // Head first, and the legs do not like it.
+        const k = Math.min(1, (u - 0.36) / 0.06), q = k * k * (3 - 2 * k), w = Math.sin(this.time * 15); o.rotation.set(-1.75 * q, 0, w * 0.2 * q); o.position.set(G.pinch.x, G.pinch.y - 1.75, G.pinch.z).lerp(this.v.set(G.mouth.x - w * 0.2, G.mouth.y + 0.45, G.mouth.z + 1.25), q);
+      } else {
+        const k = (u - SPIT) / (1 - SPIT), low = Math.min(1, k * 1.04); o.position.copy(G.mouth).lerp(this.v.set(p.x, 0, p.y), low); o.position.y += Math.sin(low * Math.PI) * 2.6; o.rotation.set(-1.75 - k * 4.53, 0, k * 2 * Math.PI * (p.x > G.mouth.x ? -1 : 1)); if (Math.random() < 0.5) this.bits.splash(o.position.x, o.position.y + 0.6, o.position.z, 1, "#dff4ff", { speed: 1, up: 1, size: 0.09 });
+      }
+      own.tip = (own.tipAt ??= new THREE.Vector3()).set(o.position.x, o.position.y + (u < 0.36 ? 2 : 1), o.position.z);
+    } else if (p.stun > 0.12 && !p.tag && this.k.state().phase === "playing") this.dizzy.add(a.x, a.hero.top + 0.25, a.y, this.time);
   }
+  private v = new THREE.Vector3();
+  override away(a: Actor): void { if (a.own.turned) { a.own.turned = 0; a.hero.obj.rotation.set(0, 0, 0); } a.hero.obj.scale.setScalar(1); a.own.tip = a.own.head = undefined; }
 
   override update(dt: number): void {
     super.update(dt);
-    const s = this.k.state(), h = this.guestFace(dt), B = this.k.content().bitterbal.main, F = this.k.fx;
+    const s = this.k.state(), B = this.k.content().bitterbal.main, F = this.k.fx;
     // Fat that never stops.
     this.kick = Math.max(0, this.kick - dt * 2.6); if (this.basket) { this.basket.position.y = 3.9 + Math.sin(this.kick * Math.PI) * 1.2 + Math.sin(this.time * 31) * 0.02; this.basket.rotation.z = -Math.sin(this.kick * Math.PI) * 0.35; }
-    if ((this.bubble -= dt) < 0) { this.bubble = 0.13; const f = this.fryer, x = f.x + (Math.random() - 0.5) * 3.6, z = f.z + (Math.random() - 0.5) * 2; F.smoke(x, 3.9, z, 1, "#f0dcc4", { speed: 0.4, up: 2.4, size: 1.1, alpha: 0.24 }); if (Math.random() < 0.5) F.burst(x, 3.6, z, 1, "#ffc04a", { speed: 1.4, up: 4, size: 0.12, life: 0.5 }); }
-    if (!h || !this.hand) return;
-    const g = this.hand, on = h.n > 0; this.slam = Math.max(0, this.slam - dt * 3.5);
-    let x = this.shoulder.x, y = 7, z = this.shoulder.z + 4.5, close = 0.2;
-    if (h.n === 1) { const k = 1 - Math.max(0, h.v) / B.warn, near = Math.min(1, k * 1.9), e = near * near * (3 - 2 * near), down = Math.max(0, (k - 0.84) / 0.16); x += (h.x - x) * e; z += (h.y - z) * e; y = 7 - 3.4 * e + Math.sin(this.time * 5) * 0.14 + (down > 0 ? 0.9 * Math.sin(down * Math.PI * 0.5) - 3.5 * down * down : 0); close = -0.35 * e + down * 0.6; this.under.material.opacity = 0.12 + 0.34 * k; this.under.position.set(h.x, 0.1, h.y); this.under.scale.setScalar(B.fingers * (2 - k * 0.8)); this.target.material.opacity = 0.35 + 0.6 * (Math.sin(this.time * (8 + k * 22)) > 0 ? 1 : 0.2); this.target.position.set(h.x, 0.12, h.y); this.target.scale.setScalar(B.fingers + 0.35); }
-    else { this.under.material.opacity = Math.max(0, this.under.material.opacity - dt * 2); this.target.material.opacity = 0; }
-    if (h.n === 2) {
-      const a = h.target ? this.k.actor(h.target) : undefined, k = 1 - Math.max(0, h.v) / B.air; close = 0.75;
-      if (a && a.z > 0.05) { x = a.x; z = a.y; y = a.z + 1.15; } else if (!h.target) { const e = Math.min(1, k * 1.6); x = h.x + (x - h.x) * e; z = h.y + (z - h.y) * e; y = 0.2 + 7 * e; } else { x = this.at.x; z = this.at.z - dt * 9; y = this.at.y + dt * 6; close = -0.3; }
-    }
-    const f = on ? 1 - Math.exp(-30 * dt) : 1 - Math.exp(-5 * dt); this.at.x += (x - this.at.x) * f; this.at.y += (y - this.at.y) * f; this.at.z += (z - this.at.z) * f;
-    g.position.copy(this.at); g.rotation.y = Math.atan2(this.at.x - this.shoulder.x, this.at.z - this.shoulder.z) * 0.8; g.visible = this.arm.visible = on || this.at.distanceTo(new THREE.Vector3(x, y, z)) > 0.5;
-    this.grip.forEach((o, i) => { const want = i === 4 ? -close * 0.5 : close * 0.75; o.rotation.x += (want - o.rotation.x) * Math.min(1, dt * 16); });
-    // The sleeve, from the wrist to the shoulder.
-    const wrist = new THREE.Vector3(0, 3.6, -2.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y).add(g.position), way = this.shoulder.clone().sub(wrist), long = way.length(); this.arm.position.copy(wrist); this.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize()); this.arm.scale.set(1, long, 1);
+    if ((this.bubble -= dt) < 0) { this.bubble = 0.13; const f = this.fryer, x = f.x + (Math.random() - 0.5) * 3.6, z = f.z + (Math.random() - 0.5) * 2; F.smoke(x, 3.9, z, 1, "#f0dcc4", { speed: 0.4, up: 2.4, size: 0.9, alpha: 0.14 }); if (Math.random() < 0.5) F.burst(x, 3.6, z, 1, "#ffc04a", { speed: 1.4, up: 4, size: 0.12, life: 0.5 }); }
+    let h: Thing | undefined, best: { x: number; y: number } | null = null, most = 0, last: string | undefined, owner = "";
+    for (const [id, t] of s.things) if (t.kind === "hand") h = t; else if (t.kind === "ball") { if (t.target) { last = id; owner = t.owner; } if (t.n > FLYING) { const v = t.v + (t.target ? 30 : 0) + (t.n === HELD ? 1 : 0); if (v > most) { most = v; best = t; } } }
+    // When nothing big lies there, it keeps an eye on whoever leads.
+    const first = this.shouts.first; if (first && most < B.most) best = s.players.get(first) ?? best;
+    if (this.last && !last && s.phase !== "lobby") this.finish(this.lastOwner); this.last = last; if (owner) this.lastOwner = owner;
+    this.bits.update(dt); this.dizzy.flush(); this.shouts.update(dt);
+    if (!h) return;
+    const was = this.guest.since; this.hand = h; this.guest.update(dt, this.time, h, best, B.warn, B.air);
+    // Out it goes, with a plop.
+    if (this.guest.caught && this.guest.caught !== "ball" && was < B.air * SPIT && this.guest.since >= B.air * SPIT) { sound("plop", 1, 0.6); const m = this.guest.mouth; this.bits.splash(m.x, m.y, m.z, 14, "#dff4ff", { a: Math.PI / 2, cone: 1.6, speed: 7, up: 4, size: 0.13 }); }
+    const taken = s.players.get(this.k.me)?.tag === TAKEN && this.guest.since < B.air * 0.7; this.peek += ((taken ? 1 : 0) - this.peek) * Math.min(1, dt * 5);
+    const u = this.under, a = this.target, c = this.closing;
+    if (h.n === 1) {
+      // A ring that closes until it is there, and a shadow that grows.
+      const k = 1 - Math.max(0, h.v) / B.warn, r = B.fingers + 0.35; u.position.set(h.x, 0.1, h.y); u.material.opacity = 0.1 + 0.36 * k; u.scale.setScalar(B.fingers * (2.1 - k * 0.8)); a.position.set(h.x, 0.12, h.y); a.scale.setScalar(r); a.material.opacity = Math.min(1, k * 8) * (0.75 + 0.2 * Math.sin(this.time * 8)); c.position.set(h.x, 0.125, h.y); c.scale.setScalar(r * (1 + 1.5 * (1 - k))); c.material.opacity = Math.min(1, k * 6) * (0.25 + 0.5 * k);
+    } else { u.material.opacity = Math.max(0, u.material.opacity - dt * 2.5); a.material.opacity = Math.max(0, a.material.opacity - dt * 6); c.material.opacity = 0; }
   }
-
-  /** It looks at the best one on the table, and its mouth waters. Gives the hand. */
-  private guestFace(dt: number): Thing | undefined {
-    let h: Thing | undefined, best: Thing | undefined, most = 0;
-    for (const t of this.k.state().things.values()) if (t.kind === "hand") h = t; else if (t.kind === "ball" && t.n > FLYING) { const v = t.v + (t.target ? 30 : 0) + (t.n === HELD ? 1 : 0); if (v > most) { most = v; best = t; } }
-    if (!this.face || !h) return h;
-    const want = h.n ? h : best, F = this.face, wants = h.n === 1 ? 1 : 0; this.chew = Math.max(0, this.chew - dt); this.blink -= dt; if (this.blink < -0.12) this.blink = 1.5 + Math.random() * 3.5;
-    const tx = want ? want.x - F.position.x : 0, ty = want ? want.y - F.position.z : 9, k = Math.min(1, dt * 6), yaw = Math.max(-0.7, Math.min(0.7, Math.atan2(tx, ty))), pitch = 0.42 - Math.min(0.24, ty * 0.012); this.gaze.x += (yaw - this.gaze.x) * k; this.gaze.y += (pitch - this.gaze.y) * k; this.gaze.z += (wants - this.gaze.z) * k;
-    F.rotation.set(0.1 + this.gaze.z * 0.1 + (this.chew > 0 ? Math.sin(this.time * 18) * 0.02 : 0), this.gaze.x * 0.45, Math.sin(this.time * 0.8) * 0.03); F.position.y = 0.75 + Math.sin(this.time * 1.3) * 0.1 + this.gaze.z * 1.5 + (this.chew > 0 ? 1.3 * Math.min(1, this.chew * 3) : 0);
-    this.eyes.forEach((e, i) => { e.children[1].rotation.set(this.gaze.y, this.gaze.x * 0.75, 0); const lid = e.children[2], shut = this.blink < 0 ? 0 : this.chew > 0 ? 0.55 : 1; lid.rotation.x = -1.15 * shut - this.gaze.z * 0.35; lid.position.z = shut ? -0.42 : 0.05; this.brows[i].rotation.z = (i ? 1 : -1) * (1.42 - this.gaze.z * 0.25); this.brows[i].position.y = 2.7 + this.gaze.z * 0.5; });
-    const open = this.chew > 0 ? 0.3 + 0.35 * Math.abs(Math.sin(this.time * 9)) : 0.26 + this.gaze.z * 0.85; this.mouth.scale.y = open; this.mouth.position.y = -2.6 - open * 0.6; this.tongue.position.set(Math.sin(this.time * 2.2) * 0.8 * this.gaze.z, -2.75 - open * 0.75, 3.45); this.tongue.visible = this.gaze.z > 0.3 && this.chew <= 0;
-    return h;
+  /** Somebody ate the last one, and the whole table saw it. */
+  private finish(id: string): void {
+    const a = this.k.actor(id), F = this.k.fx; this.guest.mourn(); pubSound("cheer", 1, 1.05); if (!a) return;
+    this.shouts.say(id, "The last one!", "gold", 2); F.confetti(a.x, 1.2, a.y, 70, { up: 11, speed: 5, colors: ["#ffd23e", "#fff1c4", "#ff9a3a", this.k.color(id)] }); F.ring(a.x, a.y, 3, "#ffd23e", 0.6); F.glow(a.x, 1.2, a.y, 3, "#ffc24a", 0.4); feel()?.hit(0.12); F.shake(0.3);
   }
 
   override event(f: Fx): boolean {
-    const near = "x" in f ? this.k.near(f.x, f.y) : 0, mine = "id" in f && f.id === this.k.me, F = this.k.fx, feel = (window as any).minigames?.view?.feel;
+    if (f.k === "hit") return smallHit(this.k, f);
     if (f.k !== "do") return false;
-    const loud = mine ? 1 : near * 0.55, a = f.id ? this.k.actor(f.id) : undefined;
+    const near = this.k.near(f.x, f.y), mine = f.id === this.k.me, F = this.k.fx, loud = mine ? 1 : near * 0.55, a = f.id ? this.k.actor(f.id) : undefined, low = { speed: 3, size: 0.32, alpha: 0.22, color: "#f0d9b0" }, crumb = (n: number, y = 1, up = 5) => this.bits.splash(f.x, y, f.y, n, "#c9802e", { speed: 4, up, size: 0.11 });
     switch (f.what) {
-      case "serve": case "last": this.kick = 1; pubSound("pop", 0.7, f.what === "last" ? 0.7 : 1); F.burst(this.fryer.x, 4, this.fryer.z, 14, "#ffb63a", { speed: 4, up: 7, size: 0.2 }); F.smoke(this.fryer.x, 4.2, this.fryer.z, 8, "#f4e0c8", { speed: 2, up: 3, size: 1.4, alpha: 0.5 }); if (f.what === "last") { sound("ding", 1, 0.8); F.shake(0.25); } break;
-      case "land": pubSound("thud", near * (f.n ? 1 : 0.4), f.n ? 0.8 : 1.6); F.smoke(f.x, 0.4, f.y, 7, "#ffe2bf", { speed: 3, up: 0.8, size: 0.8, alpha: 0.5 }); F.burst(f.x, 0.4, f.y, 9, "#d9943a", { speed: 4, up: 4, size: 0.13 }); F.ring(f.x, f.y, f.n ? 3.2 : 1.7, "#ffb060", 0.35); if (f.n) { F.shake(0.4); F.confetti(f.x, 1.4, f.y, 30, { up: 8, speed: 4, colors: ["#ffd23e", "#fff1c4", "#ff9a3a"] }); } break;
-      case "cool": sound("ding", near * 0.35, 1.6); F.star(f.x, 1.3, f.y, 1.1, "#fff0b0"); break;
+      case "serve": case "last": case "treat":
+        this.kick = 1; pubSound("pop", 0.7, f.what === "last" ? 0.7 : 1); F.sparks(this.fryer.x, 4, this.fryer.z, 8, "#ffb63a", { speed: 3, up: 6 }); F.smoke(this.fryer.x, 4.2, this.fryer.z, 5, "#f4e0c8", { speed: 1.5, up: 3, size: 1, alpha: 0.24 });
+        if (f.what === "last") { sound("ding", 1, 0.8); F.shake(0.25); } if (f.what === "treat") { this.shouts.say(f.id, "From the cook!", "good", 1.5); if (mine) sound("ding", 0.8, 1.2); } break;
+      case "land": pubSound("thud", near * (f.n ? 1 : 0.4), f.n ? 0.8 : 1.6); F.dust(f.x, f.y, 5, low); crumb(6, 0.4); F.ring(f.x, f.y, f.n ? 2.6 : 1.4, "#ffb060", 0.3); if (f.n) { F.shake(0.4); F.confetti(f.x, 1.4, f.y, 24, { up: 8, speed: 4, colors: ["#ffd23e", "#fff1c4", "#ff9a3a"] }); } break;
+      case "cool": sound("ding", near * 0.25, 1.6); break;
+      case "ripe": sound("ding", near * (f.n > 1 ? 0.6 : 0.3), f.n > 1 ? 1.35 : 1.1); if (f.n > 1) F.ring(f.x, f.y, 1.9, "#ffc24a", 0.4); break;
       case "reach": case "miss": a?.hero.act("throw"); if (f.what === "miss" && mine) play("throw", 0.4); break;
-      case "take": sound("plop", loud, 1.25); F.star(f.x, 1.2, f.y, 1.3, "#ffe27a"); F.burst(f.x, 1, f.y, 10, "#d9943a", { speed: 4, up: 4, size: 0.14 }); break;
-      case "bite": pubSound("crunch", loud, 0.9 + Math.random() * 0.25); { const c = Math.cos(a?.aim ?? 0) * 0.7, z = Math.sin(a?.aim ?? 0) * 0.7; F.burst(f.x + c, 1.25, f.y + z, 7, "#c9802e", { speed: 3, up: 3, size: 0.13 }); F.burst(f.x + c, 1.25, f.y + z, 3, "#ffe3ad", { speed: 2, up: 2, size: 0.15 }); } break;
-      case "ate": sound("haha", loud * 0.6, 1.2); F.star(f.x, 1.7, f.y, 1.6, "#ffd23e"); F.ring(f.x, f.y, 1.6, this.k.color(f.id), 0.4); break;
-      case "burn": sound("sizzle", loud, 1.2); F.smoke(f.x, 1, f.y, 12, "#ffd9bd", { speed: 2.5, up: 3, size: 0.7, alpha: 0.6 }); F.sparks(f.x, 1, f.y, 14, "#ff7a2a", { speed: 6, up: 5 }); a?.hero.act("hit"); if (mine) { F.shake(0.35); navigator.vibrate?.(90); } break;
-      case "clash": F.star(f.x, 1, f.y, 2.2, "#ffb14a"); F.ring(f.x, f.y, 2, "#ff8a3a", 0.35); F.smoke(f.x, 0.9, f.y, 5, "#ffe6cc", { speed: 3, up: 1, size: 0.6, alpha: 0.4 }); play("smash", near, 1); feel?.hit?.(0.06 * near); break;
-      case "knock": play("chip", near, 1); F.burst(f.x, 1.1, f.y, 14, "#d9943a", { speed: 6, up: 6, size: 0.17 }); F.star(f.x, 1.3, f.y, 1.7, "#fff0b0"); feel?.hit?.(mine ? 0.09 : 0.05 * near); if (mine) { F.shake(0.35); navigator.vibrate?.(60); } break;
-      case "tackle": if (mine) { play("ko"); } break;
-      case "bounce": sound("plop", near * 0.3, 1.8); F.dust(f.x, f.y, 2, { color: "#e8c890", size: 0.3 }); break;
+      case "take": sound("plop", loud, 1.25); crumb(5); if (mine) F.star(f.x, 1.2, f.y, 0.7, "#ffe27a", 0.14); break;
+      case "bite": { if (mine) this.bites++; pubSound("crunch", loud, 0.9 + Math.random() * 0.25); const x = f.x + Math.cos(a?.aim ?? 0) * 0.7, z = f.y + Math.sin(a?.aim ?? 0) * 0.7; this.bits.splash(x, 1.2, z, 4, "#c9802e", { speed: 2.5, up: 3, size: 0.09 }); this.bits.splash(x, 1.2, z, 2, "#ffe3ad", { speed: 2, up: 2.5, size: 0.1 }); break; }
+      case "had": this.shouts.say(f.id, `+${f.n}`, f.n >= this.k.content().bitterbal.main.most ? "gold" : "good", mine ? 1.2 : 0.9, false); break;
+      case "ate": sound("haha", loud * 0.6, 1.2); if (mine) F.ring(f.x, f.y, 1.4, this.k.color(f.id), 0.35); break;
+      case "burn": this.shouts.say(f.id, "Hot!", "bad", 0.9, false); sound("sizzle", loud, 1.2); F.smoke(f.x, 1, f.y, 5, "#fff0e0", { speed: 1.6, up: 2.5, size: 0.4, alpha: 0.24 }); F.sparks(f.x, 1, f.y, 8, "#ff7a2a", { speed: 5, up: 4 }); a?.hero.act("hit"); if (mine) { F.shake(0.3); navigator.vibrate?.(90); } break;
+      case "clash": F.star(f.x, 1.2, f.y, 0.9, "#ffb14a", 0.12); F.ring(f.x, f.y, 1.6, "#ff8a3a", 0.3); play("smash", near, 1); feel()?.hit(0.05 * near); break;
+      case "knock": play("chip", near, 1); crumb(9, 1.3, 7); feel()?.hit(mine ? 0.1 : 0.05 * near); if (mine) { F.shake(0.3); navigator.vibrate?.(60); } break;
+      case "crumb": this.shouts.say(f.id, `-${f.n}`, "bad", 0.9, false); sound("plop", loud, 1.5); crumb(8, 1.2, 6); break;
+      case "tackle": if (mine) play("ko"); break;
+      case "bounce": sound("plop", near * 0.3, 1.8); F.dust(f.x, f.y, 2, low); break;
       case "guest": pubSound("hmm", 0.9, 1); break;
-      case "gobble": case "snap": case "snatch": pubSound("thud", near, 1); F.shake(0.35 * near + 0.1); F.dust(f.x, f.y, 12, { color: "#f0d9b0", speed: 6, size: 0.7 }); F.ring(f.x, f.y, 2.6, "#ffffff", 0.35); if (f.what === "gobble") { this.chew = 2.2; pubSound("crunch", near, 0.55); F.burst(f.x, 0.8, f.y, 16, "#d9943a", { speed: 5, up: 6, size: 0.2 }); } if (f.what === "snatch") { sound("whistle", near, 1.5); if (mine) navigator.vibrate?.(200); } break;
-      case "splat": sound("plop", near, 0.8); F.dust(f.x, f.y, 9, { color: "#f0d9b0", speed: 5, size: 0.6 }); F.star(f.x, 0.8, f.y, 1.5); break;
+      case "gobble": case "snap": case "snatch":
+        pubSound("thud", near, 1); F.shake(0.25 * near + 0.1); F.dust(f.x, f.y, 6, { ...low, speed: 5 }); this.squash(f.x, f.y);
+        if (f.what === "gobble") { let size = SIZE, tone = 1; for (const t of this.k.state().things.values()) if (t.kind === "ball" && Math.hypot(t.x - f.x, t.y - f.y) < 2 && t.n < HELD) { tone = t.n === READY || t.n === HOT ? stepOf(this.k.content().bitterbal.main, t.v) : 1; size = SIZE * BIG[tone]; } this.guest.gobble(size, tone); }
+        else if (f.what === "snatch") { this.guest.snatch(f.id); this.shouts.say(f.id, "Caught!", "bad", 1.2); sound("whistle", near, 1.5); if (mine) navigator.vibrate?.(200); } else this.guest.miss();
+        break;
+      case "splat": sound("plop", near, 0.8); F.dust(f.x, f.y, 6, { ...low, speed: 4 }); this.bits.splash(f.x, 0.3, f.y, 9, "#dff4ff", { speed: 4, up: 4, size: 0.1 }); a?.hero.act("land"); break;
       default: return false;
     }
     return true;
   }
+  /** Everything that lies near jumps when a hand like that hits the table. */
+  private squash(x: number, y: number): void { for (const o of this.root.parent?.children ?? []) { const u = o.userData as Partial<Ball>; if (u.skin && u.jump !== undefined && Math.hypot(o.position.x - x, o.position.z - y) < 6) u.jump = Math.max(u.jump, 0.6); } }
+  override dispose(): void { this.shouts?.dispose(); super.dispose?.(); }
 
   buttons(p: Player): [string, string] { return [p.tag === HOLDING ? "Hold: eat" : "Grab", "Dash"]; }
   override how(): [string, string] { return ["Grab, then hold to eat", "Dash: knock it away"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? super.ready(p, b) : p.tag === BURNT ? 1 - p.meter / this.k.content().bitterbal.main.burnTime : 1; }
   override status(p: Player | undefined): string {
-    if (this.k.state().beat) return "The last one! Worth twenty!";
-    return p?.tag === HOLDING ? "Hold to eat!" : "";
+    if (this.k.state().beat) return "The last one: worth twenty!";
+    return p?.tag === HOLDING && this.bites < 6 ? "Hold to eat!" : "";
   }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override textAt(x: number, y: number): [number, number, number] { return [x, 2.5, y]; }
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const r = this.k.state().r;
-    return stand(overview || !self ? null : at, { wide: r + 1.2, deep: r + 2.3, pitch: 0.6, z: overview ? -1.5 : -1.6, near: 15 });
+    return stand(overview || !self ? null : at, { wide: r + 1.6, deep: r + 3.4, pitch: 0.55, z: (overview ? -1.5 : -1.55) - (innerWidth < innerHeight ? this.peek * 7 : 0), near: 15 });
   }
 }
-let sleeve: THREE.BufferGeometry | undefined;
-/** From the wrist (y = 0) to the shoulder (y = 1). */
-function shapeArm(): THREE.BufferGeometry { return (sleeve ??= new THREE.CylinderGeometry(2.6, 1.75, 1, 28, 1).translate(0, 0.5, 0)); }

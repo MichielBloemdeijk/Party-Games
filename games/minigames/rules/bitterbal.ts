@@ -7,14 +7,20 @@ import { Mini, type Moves } from "./mini.ts";
 // Player: tag = what you are doing (REACHING, HOLDING, BURNT, TAKEN), meter = seconds left of that, or until the next bite. hold = the ball it is about.
 // Thing "mat": a beer mat on which balls are served. a = 1 for the golden one in the middle, that only gets the last one.
 // Thing "ball": n = FLYING, HOT, READY, LOOSE or HELD, v = what is left to eat, a = what it was worth at most, owner = who has it, target = "last" for the last one. While FLYING, v = seconds until it lands.
+// A ball ripens in three steps that you can see: small, golden and ripe. A ball without a mat is a crumb of whoever leads, or a treat from the cook for whoever is last.
 // Thing "hand": the guest at the table. n = 1 while it is coming for the spot at (x, y), v = seconds until it is there. target = who it took.
 // state.beat = 1 once the last one is served.
 export const REACHING = 1, HOLDING = 2, BURNT = 3, TAKEN = 4;
 export const FLYING = 1, HOT = 2, READY = 3, LOOSE = 4, HELD = 5;
+/** The part of the time in the hands of the guest after which it spits you out. */
+export const SPIT = 0.66;
 /** Half of the width of a ball that lies on a mat. */
 export const BALL = 0.55;
+/** What a ball on a mat is worth in each of its three steps. */
+export const worthOf = (B: Entry<"bitterbal">, step: number) => [B.young, B.golden, B.most][step];
+export const stepOf = (B: Entry<"bitterbal">, v: number) => (v >= B.most ? 2 : v >= B.golden ? 1 : 0);
 
-type Table = Ground & { B: Entry<"bitterbal"> };
+type Table = Ground & { B: Entry<"bitterbal">; };
 const step: Step = (p, cmd, G, dt) => {
   const { B } = G as Table;
   if (p.alive && !G.frozen) {
@@ -30,7 +36,7 @@ export const bitterbalMoves: Moves = {
   ground: (s, c) => ({ r: s.r, edge: "wall", dash: "b", B: c.bitterbal.main, solids: [...s.things.values()].filter((t) => t.kind === "ball" && (t.n === HOT || t.n === READY)).map((t) => ({ x: t.x, y: t.y, r: BALL * 0.8 })) }) as Omit<Ground, "world" | "frozen">,
 };
 
-interface Ball { id: string; t: Thing; mat: Mat | null; wait: number; vx: number; vy: number; vz: number; ripe: number; /** 1 when it comes out of the fryer, 0 when you can eat it at once. */ heat: number }
+interface Ball { id: string; t: Thing; mat: Mat | null; wait: number; vx: number; vy: number; vz: number; ripe: number; age: number; step: number; /** 1 when it comes out of the fryer, 0 when you can eat it at once. */ heat: number }
 interface Mat { t: Thing; ball: Ball | null; wait: number }
 
 /** The longer it lies there, the more it is worth. Eating takes time, and everybody can knock it out of your hands. */
@@ -44,8 +50,9 @@ export class Bitterbal extends Mini {
   private dashing = new Map<string, { cd: number; left: number }>();
   /** How much somebody ate of the ball in their hands. */
   private eaten = new Map<string, number>();
-  private flight = new Map<string, { t: number; x0: number; y0: number; x1: number; y1: number }>();
+  private flight = new Map<string, { t: number; x1: number; y1: number }>();
   private lastDone = false;
+  private treat = 0;
 
   begin(): void {
     const S = this.sim, B = this.B, many = Math.max(2, Math.round(S.all().length / B.perMat));
@@ -54,7 +61,7 @@ export class Bitterbal extends Mini {
     mat(0, 0, 1.25, 1, B.time - B.last);
     for (let i = 0; i < many; i++) { const a = (i / many) * Math.PI * 2 - Math.PI / 2 + 0.5; mat(Math.cos(a) * r * 0.58, Math.sin(a) * r * 0.58, 0.95, 0, 0.2 + i * 0.8); }
     this.hand = S.add("hand", { y: -99 });
-    this.guest = B.guest;
+    this.guest = B.guest; this.treat = B.treat;
   }
   override spot(n: number, of: number) { const a = ((n + 0.5) / of) * Math.PI * 2, r = this.s.r * 0.86; return { x: Math.cos(a) * r, y: Math.sin(a) * r }; }
   override blocks() { return this.balls.filter(({ t }) => t.n >= HOT && t.n <= LOOSE).map(({ t }) => t); }
@@ -70,19 +77,29 @@ export class Bitterbal extends Mini {
     const S = this.sim, last = m.t.a > 0;
     // Things have ids of their own, so ask which one this got.
     const t = S.add("ball", { x: m.t.x, y: m.t.y, r: BALL, n: FLYING, v: this.B.fly, target: last ? "last" : "" }), id = [...this.s.things.keys()].at(-1)!;
-    this.balls.push((m.ball = { id, t, mat: m, wait: 0, vx: 0, vy: 0, vz: 0, ripe: 0, heat: last ? 0 : 1 }));
+    this.balls.push((m.ball = { id, t, mat: m, wait: 0, vx: 0, vy: 0, vz: 0, ripe: 0, age: 0, step: 0, heat: last ? 0 : 1 }));
     if (last) this.s.beat = 1;
     S.do(last ? "last" : "serve", "", t.x, t.y);
   }
+  /** Whoever is ahead of everybody else by at least so much. */
+  private leader(by = 1): [string, Player] | undefined { const [a, b] = this.sim.all().sort((x, y) => y[1].score - x[1].score); return a && a[1].alive && a[1].score - (b?.[1].score ?? 0) >= by ? a : undefined; }
+  /** A ball that is nobody's: it rolls around until somebody picks it up. */
+  private spare(x: number, y: number, v: number, wait = 0): Ball {
+    const t = this.sim.add("ball", { x, y, r: BALL, n: wait ? FLYING : LOOSE, v: wait || v, a: v }), b: Ball = { id: [...this.s.things.keys()].at(-1)!, t, mat: null, wait: 0, vx: 0, vy: 0, vz: 0, ripe: 0, age: 0, step: 0, heat: 0 };
+    this.balls.push(b); return b;
+  }
   private gone(b: Ball): void { if (b.mat) { b.mat.ball = null; b.mat.wait = this.B.pause; b.mat = null; } }
   private drop(b: Ball): void { this.gone(b); this.balls.splice(this.balls.indexOf(b), 1); this.sim.remove(b.t); if (b.t.target) this.lastDone = true; }
-  /** Seconds for the next bite. Whoever was impatient has to blow on it first. */
-  private chew(b: Ball): number { return this.B.chew * (1 + b.heat * this.B.blow); }
+  /** Seconds for the next bite. Whoever was impatient has to blow on it first, and whoever is far ahead has a full belly. */
+  private chew(b: Ball, p: Player): number {
+    let next = 0; for (const [, q] of this.sim.all()) if (q !== p && q.score > next) next = q.score;
+    return this.B.chew * (1 + b.heat * this.B.blow) * (1 + this.B.fullSlow * Math.max(0, Math.min(1, (p.score - next) / this.B.fullLead)));
+  }
   /** It rolls away, for whoever is there first. */
   private loosen(b: Ball, dx: number, dy: number, speed: number): void {
     this.gone(b);
     const d = Math.hypot(dx, dy) || 1;
-    b.t.n = LOOSE; b.t.owner = ""; b.t.z = Math.max(b.t.z, 0.6); b.vx = (dx / d) * speed; b.vy = (dy / d) * speed; b.vz = 6;
+    b.t.n = LOOSE; b.t.owner = ""; b.t.z = Math.max(b.t.z, 0.6); b.vx = (dx / d) * speed; b.vy = (dy / d) * speed; b.vz = b.t.target ? this.B.pop * 1.25 : this.B.pop;
   }
 
   override act(id: string, p: Player, cmd: Command, pressed: { a: boolean; b: boolean }, dt: number): void {
@@ -93,7 +110,7 @@ export class Bitterbal extends Mini {
       if (!b) { p.tag = 0; p.hold = ""; return; }
       if (!cmd.a || p.meter > 0 || p.stun > 0) return;
       const bite = Math.min(b.t.v, b.t.target ? B.bite * 2 : B.bite), had = (this.eaten.get(id) ?? 0) + bite;
-      S.give(id, bite, ""); b.t.v -= bite; p.meter = this.chew(b); this.eaten.set(id, had);
+      S.give(id, bite, ""); b.t.v -= bite; p.meter = this.chew(b, p); this.eaten.set(id, had);
       S.do("bite", id, p.x, p.y, 0, Math.round(had));
       if (b.t.v < 0.5) { this.drop(b); this.done(id, p, had); p.tag = 0; p.hold = ""; S.do("ate", id, p.x, p.y, 0, Math.round(had)); }
       return;
@@ -117,17 +134,18 @@ export class Bitterbal extends Mini {
     this.loosen(b, Math.cos(a), Math.sin(a), 5);
   }
   /** Shows what somebody got out of it in the end. */
-  private done(id: string, p: Player, had: number): void { if (had >= 1) this.sim.say(p.x, p.y, `+${Math.round(had)}`, true, id); this.eaten.delete(id); }
+  private done(id: string, p: Player, had: number): void { if (had >= 1) this.sim.do("had", id, p.x, p.y, 0, Math.round(had)); this.eaten.delete(id); }
   private burn(id: string, p: Player, t: Thing, cost: number): void {
     p.tag = BURNT; p.meter = this.B.burnTime; p.stun = 0.45; p.hold = "";
     this.sim.shove(p, p.x - t.x, p.y - t.y, 9);
-    this.sim.give(id, -Math.min(p.score, cost), "Hot!");
+    this.sim.give(id, -Math.min(p.score, cost), "");
     this.sim.do("burn", id, p.x, p.y);
   }
   private knock(id: string, p: Player, dx: number, dy: number, by: string): void {
     const b = p.tag === HOLDING ? this.find(p.hold) : undefined;
     if (p.tag === HOLDING || p.tag === REACHING) { p.tag = 0; p.meter = 0; p.hold = ""; }
-    if (!b) return;
+    // Somebody who is ahead always has some crumbs in their pockets.
+    if (!b) { const lead = by && p.score >= this.B.crumb && this.leader()?.[0] === id; if (lead) { const c = this.spare(p.x, p.y, this.B.crumb); this.sim.give(id, -this.B.crumb, ""); this.loosen(c, dx, dy, 5); this.sim.do("crumb", id, p.x, p.y, 0, this.B.crumb); } return; }
     this.done(id, p, this.eaten.get(id) ?? 0);
     const side = (this.rng() - 0.5) * 1.6, d = Math.hypot(dx, dy) || 1;
     this.loosen(b, dx / d - (dy / d) * side, dy / d + (dx / d) * side, 6.5);
@@ -150,19 +168,20 @@ export class Bitterbal extends Mini {
   step(dt: number): void {
     const S = this.sim, B = this.B, now = this.s.timer, ending = now > B.time - B.last;
     for (const m of this.mats) if (!m.ball && (m.wait -= dt) <= 0 && (m.t.a ? !this.s.beat : !ending)) this.serve(m);
+    if (!ending && (this.treat -= dt) <= 0) this.cook();
     for (const b of [...this.balls]) {
       const t = b.t, last = t.target !== "";
-      if (t.n > HOT) b.heat = Math.max(0, b.heat - dt / B.grow);
       if (t.n === FLYING) {
         if ((t.v -= dt) > 0) continue;
-        t.n = HOT; b.wait = B.hot * (last ? 1.8 : 0.8 + this.rng() * 0.6); t.v = last ? B.lastWorth : 1; t.a = last ? B.lastWorth : B.most; S.do("land", "", t.x, t.y, 0, last ? 1 : 0);
+        if (!b.mat) { t.v = t.a; b.vz = 5; t.n = LOOSE; S.do("land", "", t.x, t.y); continue; }
+        t.n = HOT; b.wait = B.hot * (last ? 1.8 : 0.8 + this.rng() * 0.6); t.v = last ? B.lastWorth : B.young; t.a = last ? B.lastWorth : B.most; S.do("land", "", t.x, t.y, 0, last ? 1 : 0);
       } else if (t.n === HOT) { if ((b.wait -= dt) <= 0) { t.n = READY; S.do("cool", "", t.x, t.y, 0, last ? 1 : 0); } }
       else if (t.n === READY) {
         if (last) continue;
-        // Hardly anything at first, and then faster and faster.
-        const part = Math.sqrt(Math.max(0, (t.v - 1) / (B.most - 1))) + dt / B.grow;
-        t.v = Math.min(B.most, 1 + (B.most - 1) * part * part);
-        if (t.v >= B.most) b.ripe += dt;
+        b.age += dt; const step = b.age > B.toGolden + B.toRipe ? 2 : b.age > B.toGolden ? 1 : 0;
+        b.heat = [0.8, 0.3, 0][step];
+        if (step > b.step) { b.step = step; t.v = Math.max(t.v, worthOf(B, step)); S.do("ripe", "", t.x, t.y, 0, step); }
+        if (step === 2) b.ripe += dt;
       } else if (t.n === LOOSE) {
         t.x += b.vx * dt; t.y += b.vy * dt; t.z = Math.max(0, t.z + b.vz * dt); b.vz -= 26 * dt;
         if (t.z <= 0 && b.vz < 0) { b.vz = b.vz < -3 ? -b.vz * 0.45 : 0; if (b.vz) S.do("bounce", "", t.x, t.y); }
@@ -178,12 +197,21 @@ export class Bitterbal extends Mini {
         if (!b || b.t.n === HELD || Math.hypot(p.vx, p.vy) > 3) { p.tag = 0; p.meter = 0; p.hold = ""; continue; }
         if (p.meter > 0) continue;
         this.gone(b);
-        b.t.n = HELD; b.t.owner = id; b.t.v = Math.round(b.t.v); p.tag = HOLDING; p.meter = this.chew(b); this.eaten.set(id, 0);
+        b.t.n = HELD; b.t.owner = id; b.t.v = Math.round(b.t.v); p.tag = HOLDING; p.meter = this.chew(b, p); this.eaten.set(id, 0);
         S.do("take", id, p.x, p.y, 0, b.t.v);
       } else if (p.tag === BURNT && p.meter <= 0) p.tag = 0;
       else if (p.tag === TAKEN) this.fly(id, p, dt);
     }
     this.reachIn(dt, ending);
+  }
+
+  /** The cook has a soft spot for whoever is last, and throws them one. */
+  private cook(): void {
+    const S = this.sim, B = this.B, all = S.up().sort((a, b) => a[1].score - b[1].score), [id, p] = all[0] ?? [];
+    this.treat = B.treat * (0.8 + this.rng() * 0.4);
+    if (!p || all.length < 2 || all.at(-1)![1].score - p.score < B.crumb) return;
+    const far = Math.hypot(p.x, p.y) || 1, k = Math.min(1, (this.s.r * 0.8) / far), side = this.rng() - 0.5;
+    this.spare(p.x * k + side, p.y * k + 0.6, B.golden, B.fly); S.do("treat", id, p.x, p.y);
   }
 
   /** The guest is hungry too. It wants the best one on the table, and it does not look very well. */
@@ -193,7 +221,7 @@ export class Bitterbal extends Mini {
       const lying = this.balls.filter(({ t }) => (t.n === READY || (t.n === LOOSE && t.z <= 0)) && !t.target), ripe = lying.find((b) => b.ripe > B.patience);
       if ((this.guest -= dt) > 0 && !ripe) return;
       // In the end it comes for whoever has the last one.
-      const best = ripe ?? lying.sort((x, y) => y.t.v - x.t.v)[0], who = ending ? this.balls.find(({ t }) => t.target && t.n === HELD)?.t : (!ripe && this.rng() < B.greedy && this.balls.find(({ t }) => t.n === HELD && t.v > 2)?.t) || best?.t;
+      const best = ripe ?? lying.sort((x, y) => y.t.v - x.t.v)[0], ahead = !ripe && this.rng() < B.greedy ? this.leader(B.most) : undefined, who = ending ? this.balls.find(({ t }) => t.target && t.n === HELD)?.t : (!ripe && this.rng() < B.greedy && this.balls.find(({ t }) => t.n === HELD && t.v > 2)?.t) || ahead?.[1] || best?.t;
       if (!who || (ending && B.time - this.s.timer < 3)) return;
       this.guest = B.guest * (ending ? 0.5 : 0.8 + this.rng() * 0.4);
       Object.assign(h, { n: 1, x: who.x, y: who.y, v: B.warn, target: "" });
@@ -208,20 +236,19 @@ export class Bitterbal extends Mini {
       const { id, p } = near.shift()!, a = this.rng() * 6.283, r = this.s.r * (0.35 + this.rng() * 0.4);
       this.knock(id, p, p.x - h.x || 0.1, p.y - h.y, "");
       Object.assign(p, { tag: TAKEN, meter: B.air, hold: "", stun: 0, vx: 0, vy: 0, mx: 0, my: 0 });
-      this.flight.set(id, { t: 0, x0: p.x, y0: p.y, x1: Math.cos(a) * r, y1: Math.sin(a) * r });
+      this.flight.set(id, { t: 0, x1: Math.cos(a) * r, y1: Math.sin(a) * r });
       h.target = id;
       S.do("snatch", id, h.x, h.y);
     } else S.do("snap", "", h.x, h.y);
     for (const o of near) S.shove(o.p, o.p.x - h.x || 0.1, o.p.y - h.y, 9);
   }
-  /** Up between two fingers, and dropped somewhere else. */
+  /** To its mouth, chewed on, and spat out somewhere else. Nobody can reach you until you fly back. */
   private fly(id: string, p: Player, dt: number): void {
-    const f = this.flight.get(id)!, B = this.B;
-    f.t += dt; p.meter = Math.max(0, B.air - f.t);
-    const u = Math.min(1, f.t / B.air), up = Math.min(1, u / 0.45), side = Math.max(0, Math.min(1, (u - 0.35) / 0.3)), k = side * side * (3 - 2 * side), down = Math.max(0, (u - 0.68) / 0.32);
-    p.x = f.x0 + (f.x1 - f.x0) * k; p.y = f.y0 + (f.y1 - f.y0) * k; p.z = 4.8 * (up * (2 - up)) * (1 - down * down);
+    const f = this.flight.get(id)!, B = this.B; f.t += dt; p.meter = Math.max(0, B.air - f.t);
+    const u = f.t / B.air;
+    if (u < SPIT) p.z = 30; else { p.x = f.x1; p.y = f.y1; p.z = 0; }
     if (u < 1) return;
-    Object.assign(p, { tag: 0, z: 0, meter: 0, stun: 0.5, shield: 0.8 }); this.flight.delete(id);
+    Object.assign(p, { tag: 0, z: 0, meter: 0, stun: 0.4, shield: 0.8 }); this.flight.delete(id);
     this.sim.do("splat", id, p.x, p.y);
   }
   /** Over as soon as the last one is eaten. */
@@ -244,11 +271,14 @@ export class Bitterbal extends Mini {
       return void stayIn(b, p, this.s.r, 2.4);
     }
     if (scared) { go(b, p, this.hand.x, this.hand.y, -1); return void stayIn(b, p, this.s.r); }
-    const holder = close.filter((o) => o.q.tag === HOLDING).map((o) => ({ ...o, v: this.find(o.q.hold)?.t.v ?? 0 })).filter((o) => o.v >= 2).sort((x, y) => y.v - x.v - (y.d - x.d) * -0.8)[0];
+    // Whoever is far ahead gets no rest.
+    const first = this.leader(B.golden)?.[0], rich = clever && first && first !== id ? close.find((o) => o.o === first && o.q.tag !== HOLDING && o.d < 2.8) : undefined;
+    if (rich && !p.tag && p.dashCd <= 0 && this.rng() < 0.12) { go(b, p, rich.q.x + rich.q.mx * 0.2, rich.q.y + rich.q.my * 0.2); b.b = true; return; }
+    const holder = close.filter((o) => o.q.tag === HOLDING).map((o) => ({ ...o, v: this.find(o.q.hold)?.t.v ?? 0 })).filter((o) => o.v >= 2).map((o) => ({ ...o, rich: o.o === first })).sort((x, y) => y.v + (y.rich ? 4 : 0) - x.v - (x.rich ? 4 : 0) - (y.d - x.d) * 0.8)[0];
     // Not with everybody after the same one, while others lie there for nobody.
-    const crowd = holder ? others.filter(([, q]) => q !== holder.q && q.tag !== HOLDING && Math.hypot(q.x - holder.q.x, q.y - holder.q.y) < holder.d).length : 0, free = this.balls.filter(({ t }) => t.n === READY && t.v > 3 && far(t) < 9 && !others.some(([, q]) => Math.hypot(q.x - t.x, q.y - t.y) < 1.8)).sort((x, y) => far(x.t) - x.t.v * 0.5 - far(y.t) + y.t.v * 0.5)[0];
-    if (free && !p.tag && (!holder || crowd > 1 || free.t.v > holder.v)) { go(b, p, free.t.x, free.t.y); if (far(free.t) < BALL + S.radius + B.reach * 0.7) b.a = free.t.v > B.most * 0.45 || clever || this.s.timer > B.time - B.last; return; }
-    if (holder && crowd < 3 && p.tag !== BURNT && (holder.d < 4.5 || holder.v > 5)) {
+    const crowd = holder ? others.filter(([, q]) => q !== holder.q && q.tag !== HOLDING && Math.hypot(q.x - holder.q.x, q.y - holder.q.y) < holder.d).length : 0, free = this.balls.filter(({ t }) => t.n === READY && t.v >= B.most && far(t) < 9 && !others.some(([, q]) => Math.hypot(q.x - t.x, q.y - t.y) < 1.8)).sort((x, y) => far(x.t) - x.t.v * 0.5 - far(y.t) + y.t.v * 0.5)[0];
+    if (free && !p.tag && (!holder || crowd > 1 || free.t.v > holder.v)) { go(b, p, free.t.x, free.t.y); if (far(free.t) < BALL + S.radius + B.reach * 0.7) b.a = true; return; }
+    if (holder && crowd < (holder.rich ? 4 : 3) && p.tag !== BURNT && (holder.d < 4.5 || holder.v >= B.golden)) {
       go(b, p, holder.q.x + holder.q.mx * 0.25, holder.q.y + holder.q.my * 0.25);
       if (holder.d < 2.9 && p.dashCd <= 0 && this.rng() < 0.3 + skill * 0.6) b.b = true;
       return;
@@ -263,9 +293,9 @@ export class Bitterbal extends Mini {
       return void stayIn(b, p, this.s.r);
     }
     // The one with the most on it for the fewest hands.
-    const worth = ({ id: ball, t }: Ball) => (t.n === FLYING ? 1 : t.v) + 2 - far(t) * 0.45 - others.filter(([, q]) => Math.hypot(q.x - t.x, q.y - t.y) < 2.6).length * 0.7 + (b.goal === ball ? 1.5 : 0);
+    const worth = ({ id: ball, t }: Ball) => (t.n === FLYING ? B.young : t.v) + 2 - far(t) * 0.45 - others.filter(([, q]) => Math.hypot(q.x - t.x, q.y - t.y) < 2.6).length * 0.7 + (b.goal === ball ? 1.5 : 0);
     const at = lying.sort((x, y) => worth(y) - worth(x))[0], { t } = at;
-    if (b.goal !== at.id) { b.goal = at.id; b.wait = this.rng(); b.gx = B.most * (clever ? 0.34 + this.rng() * 0.3 : 0.12 + this.rng() * 0.75); }
+    if (b.goal !== at.id) { b.goal = at.id; b.wait = this.rng(); b.gx = clever ? (this.rng() < 0.6 ? B.most : B.golden) : [B.young, B.golden, B.golden, B.most][Math.floor(this.rng() * 4)]; }
     const d = far(t), on = d < BALL + S.radius + B.reach * 0.7;
     if (!on) go(b, p, t.x, t.y);
     else { const side = close.find((o) => o.d < 1.1); if (side) go(b, p, side.q.x, side.q.y, -0.25); }
@@ -274,10 +304,10 @@ export class Bitterbal extends Mini {
     if (hand) {
       // Push them away, and otherwise spoil it when they would get a lot.
       const q = hand[1];
-      if (clever && far(q) < 3 && p.dashCd <= 0 && this.rng() < 0.6) { go(b, p, q.x, q.y); b.b = true; } else if (on && t.v > 5 && this.rng() < 0.12) b.a = true;
+      if (clever && far(q) < 3 && p.dashCd <= 0 && this.rng() < 0.6) { go(b, p, q.x, q.y); b.b = true; } else if (on && t.v >= B.most && this.rng() < 0.12) b.a = true;
       return;
     }
-    if (on && t.n === READY) b.a = t.target ? this.rng() < 0.25 + skill * 0.3 : t.v > b.gx - rivals * (clever ? 2 : 0.8) || (rivals === 0 && t.v > B.most * 0.7);
+    if (on && t.n === READY) b.a = t.target ? this.rng() < 0.25 + skill * 0.3 : t.v >= b.gx || (rivals > 0 && t.v >= B.golden && this.rng() < 0.03 + (1 - skill) * 0.05);
     // Shove a rival away before it gets interesting.
     if (clever && !b.a && t.v > 2 && p.dashCd <= 0 && this.rng() < 0.06) { const q = close.find((o) => o.d < 2 && Math.hypot(o.q.x - t.x, o.q.y - t.y) < BALL + 1.4)?.q; if (q) { go(b, p, q.x, q.y); b.b = true; } }
   }

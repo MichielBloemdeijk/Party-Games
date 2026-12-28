@@ -54,20 +54,25 @@ export function pint(to: THREE.Object3D, x: number, y: number, z: number, r: num
   if (mug) { const e = new THREE.Mesh(shape("ear", () => new THREE.TorusGeometry(1, 0.17, 12, 28, Math.PI)), glass); e.scale.set(h * 0.26, h * 0.26, h * 0.26); e.rotation.z = -Math.PI / 2; e.position.set(r * 0.88, h * 0.52, 0); e.renderOrder = 3; g.add(e); }
 }
 
-/** What a bitterbal is made of. `heat` in the uniforms goes from 0 (brown) to 1 (glows from the inside). */
-export const crumbs = () => shape("crumbs", () => bumpy(new THREE.IcosahedronGeometry(1, software ? 3 : 6), 0.05, 7));
-export function crust(): { m: THREE.Material; heat: { value: number }; gold: { value: number } } {
-  const heat = { value: 0 }, gold = { value: 0 };
+/** What a bitterbal is made of. */
+export const crumbs = () => shape("crumbs", () => bumpy(new THREE.IcosahedronGeometry(1, software ? 3 : 9), 0.05, 7));
+/** `tone` goes from 0 (pale) over 1 (golden) to 2 (ripe and dark), `heat` glows between the crumbs, `gold` is for the last one, and `bite` is how much is gone: you see the filling. */
+export function crust(): { m: THREE.Material; heat: { value: number }; gold: { value: number }; tone: { value: number }; bite: { value: number } } {
+  const heat = { value: 0 }, gold = { value: 0 }, tone = { value: 1 }, bite = { value: 0 };
+  // The relief comes from the crumbs themselves and not from what is next to each other on the screen, so it stays sharp and round.
   const m = patch(solid({ color: "#c47a2c", roughness: 0.92 }) as THREE.MeshStandardMaterial, {
-    key: "pubcrust", uniforms: { heat, gold }, head: `varying vec3 vMine; uniform float heat, gold; float h3(vec3 p) { return fract(sin(dot(p, vec3(41.7, 289.3, 97.1))) * 43758.5); }
-      float crumb(vec3 p) { vec3 i = floor(p), f = fract(p); float d = 1.; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 o = vec3(x, y, z), c = i + o; vec3 q = o + vec3(h3(c), h3(c + 3.), h3(c + 7.)) - f; d = min(d, dot(q, q)); } return d; }`,
-    vertex: "vMine = position;",
-    color: `float a = crumb(vMine * 7.), b = crumb(vMine * 15. + 3.); float hi = 1. - smoothstep(0., .5, a), lo = smoothstep(.35, .75, a);
-      vec3 base = mix(vec3(.60, .25, .055), vec3(.95, .55, .14), hi * .7 + (1. - smoothstep(0., .4, b)) * .35); base = mix(base, vec3(.28, .1, .025), lo * .8); base = mix(base, vec3(1., .6, .1) * (.5 + hi * .6), gold * .8); diffuseColor.rgb = base;`,
-    normal: "float ca = crumb(vMine * 7.) * .09; vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition); vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float de = dot(dx, r1); normal = normalize(abs(de) * normal - sign(de) * (dFdx(ca) * r1 + dFdy(ca) * r2) * -1.);",
-    light: "float cr = smoothstep(.25, .7, crumb(vMine * 7.)); totalEmissiveRadiance += vec3(1., .17, .01) * heat * (.12 + cr * 1.25) + vec3(1., .42, .04) * gold * .3;",
+    key: "pubcrust", uniforms: { heat, gold, tone, bite }, attributes: "uniform float bite;", head: `varying vec3 vMine; varying mat3 vTurn; varying float vGone; uniform float heat, gold, tone; float h3(vec3 p) { return fract(sin(dot(p, vec3(41.7, 289.3, 97.1))) * 43758.5); }
+      vec4 crumb(vec3 p) { vec3 i = floor(p), f = fract(p), at = vec3(0.); float d = 2.; for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) { vec3 o = vec3(x, y, z), c = i + o; vec3 q = o + vec3(h3(c), h3(c + 3.), h3(c + 7.)) - f; float l = dot(q, q); if (l < d) { d = l; at = q; } } return vec4(at, d); }`,
+    move: "vec3 bq = vec3(.05, .75, .95), bv = transformed - bq; float br = .15 + bite * .95, bl = length(bv); vGone = 0.; if (bite > .01 && bl < br) { transformed = bq + bv / max(bl, .01) * br * (1. + .05 * sin(bv.x * 21.) * sin(bv.y * 19.)); if (dot(transformed, transformed) > dot(position, position)) transformed = position * max(.25, 1. - (br - bl)); vGone = 1.; }",
+    vertex: "vMine = position; vTurn = normalMatrix;",
+    color: `vec4 a = crumb(vMine * 5.2), b = crumb(vMine * 11. + 3.); float hi = 1. - smoothstep(0., .5, a.w), lo = smoothstep(.3, .7, a.w), t1 = clamp(tone, 0., 1.), t2 = clamp(tone - 1., 0., 1.);
+      vec3 deep = mix(mix(vec3(.62, .40, .17), vec3(.55, .22, .045), t1), vec3(.17, .042, .008), t2), lit = mix(mix(vec3(.95, .77, .44), vec3(.95, .55, .13), t1), vec3(.60, .20, .025), t2);
+      vec3 base = mix(deep, lit, hi * .75 + (1. - smoothstep(0., .4, b.w)) * .3); base = mix(base, deep * .45, lo * .75); base = mix(base, vec3(1., .62, .1) * (.5 + hi * .6), gold * .8);
+      float in_ = smoothstep(.35, .65, vGone); base = mix(base, mix(vec3(.93, .74, .42), vec3(.62, .36, .16), step(b.w, .1)), in_); diffuseColor.rgb = base;`,
+    normal: "vec4 ca = crumb(vMine * 5.2), cb = crumb(vMine * 11. + 3.); vec3 up = -(ca.xyz * .95 * smoothstep(1., .3, ca.w) + cb.xyz * .4) * (1. - .7 * smoothstep(.35, .65, vGone)); up = normalize(vTurn * up + vec3(1e-5)) * length(up); normal = normalize(normal + (up - normal * dot(up, normal)) * .8);",
+    light: "float cr = smoothstep(.2, .65, crumb(vMine * 5.2).w); float warm = clamp(tone - 1., 0., 1.); totalEmissiveRadiance += vec3(1., .17, .01) * heat * (.1 + cr * 1.2) + vec3(1., .36, .03) * (gold * .3 + warm * (.03 + cr * .28)); totalEmissiveRadiance += vec3(1., .62, .2) * pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.5) * (warm * .9 + gold * .35);",
   });
-  return { m, heat, gold };
+  return { m, heat, gold, tone, bite };
 }
 
 /** A view on a round or a wide floor from low enough to see what is behind it. On a narrow screen it comes closer and follows you. */

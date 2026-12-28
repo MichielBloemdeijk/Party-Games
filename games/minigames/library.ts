@@ -40,7 +40,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   modes: {
     rocket: { ...mini, name: "Rocket Night", game: "rocket", about: "There is a lit rocket on your back. Touch somebody to pass it on, or fly into them with it.", floorColor: "#7d6f8f", edgeColor: "#4a4163", skyColor: "#2a2c5c" },
-    bitterbal: { ...mini, name: "The Last Bitterbal", game: "bitterbal", about: "Grab one when it is worth a lot, and hold to eat it before somebody runs it out of your hands. Two hands on one, and both burn.", floorColor: "#b9814d", edgeColor: "#7a4a2a", skyColor: "#6b2f35" },
+    bitterbal: { ...mini, name: "The Last Bitterbal", game: "bitterbal", about: "Wait until one is ripe, grab it, and hold to eat it before somebody runs it out of your hands. Two hands on one, and both burn.", floorColor: "#c9d4e6", edgeColor: "#7a4a2a", skyColor: "#6b2f35" },
     magnets: { ...mini, name: "Magnets", game: "magnets", about: "The same pushes, different pulls. Flip at the right moment and sling them into the shredder.", floorColor: "#8d98ab", edgeColor: "#4b5468", skyColor: "#3b3f52" },
     sheep: { ...mini, name: "Armed Sheep", game: "sheep", about: "The sheep have the shotguns. Sneak up from behind and scare one: it shoots whoever it is staring at.", floorColor: "#86c06a", edgeColor: "#6b4a30", skyColor: "#8fc7e8" },
     airlock: { ...mini, name: "Airlock", game: "airlock", about: "The door opens. Hold on to a bar, or to somebody who does. And kick them off yours.", floorColor: "#7c8799", edgeColor: "#495366", skyColor: "#141830" },
