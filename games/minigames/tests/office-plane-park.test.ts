@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { course, DOORS, nearest, spotOn } from "../rules/course.ts";
 import { CART, CRASHED, FALLING, HOLDING, LANDED, OPEN } from "../rules/chute.ts";
-import { DUG } from "../rules/walkies.ts";
+import { ALERT, DUG, GOOD } from "../rules/walkies.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
@@ -106,15 +106,33 @@ describe("Let Go of Me", () => {
 
 describe("Walkies", () => {
   it("digging in your heels stops the dog from pulling you away, but not forever", () => {
-    const pull = (b: boolean) => { const { sim, people: [p], run, things } = round("walkies", 2), dog = things("dog")[0]; p.shield = 0; for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 }); Object.assign(p, { x: 0, y: 0, mx: 0, my: 0, vx: 0, vy: 0 }); Object.assign(dog, { x: 1, y: 0 }); sim.add("sausage", { owner: "f1", x: 4.5, y: 0, z: 0, v: 2, r: 0.3 }); run(0.8, [{ b }]); const was = { x: p.x, tag: p.tag }; run(1.2, [{ b }]); return { ...was, later: p.tag }; };
+    const pull = (b: boolean) => { const { sim, people: [p], run, things } = round("walkies", 2), dog = things("dog")[0]; p.shield = 0; for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 }); Object.assign(p, { x: 0, y: 0, mx: 0, my: 0, vx: 0, vy: 0 }); Object.assign(dog, { x: 1, y: 0 }); sim.add("sausage", { owner: "f1", x: 4.5, y: 0, z: 0, v: 2, r: 0.3 }); run(1.2, [{ b }]); const was = { x: p.x, tag: p.tag }; run(1.2, [{ b }]); return { ...was, later: p.tag }; };
     const free = pull(false), dug = pull(true);
     expect(dug.tag).toBe(DUG); expect(dug.later).not.toBe(DUG);
     expect(free.x).toBeGreaterThan(1); expect(dug.x).toBeLessThan(free.x * 0.5);
   });
-  it("the giant sausage gives a heart to whoever's dog eats it", () => {
-    const { content, people: [a], run, did, s } = round("walkies", 4);
-    a.lives = 1; const W = content.walkies.main;
+  it("digging in right when it starts to pull makes it listen", () => {
+    const { sim, content, people: [p], run, things, did } = round("walkies", 2), dog = things("dog")[0], W = content.walkies.main;
+    p.shield = 0; for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 }); Object.assign(p, { x: 0, y: 0 }); Object.assign(dog, { x: 1, y: 0 }); sim.add("sausage", { owner: "f1", x: 4.5, y: 0, z: 0, v: 3, r: 0.3 });
+    run(W.warn - 0.05); expect(dog.n).toBe(ALERT);
+    run(0.1, [{ b: true }]); run(0.4);
+    expect(did("good").length).toBe(1); expect(dog.n).toBe(GOOD); expect(Math.hypot(p.x, p.y)).toBeLessThan(0.6);
+  });
+  it("a dog jumps over a hole and never stands above one", () => {
+    const { sim, people: [p], run, things, did } = round("walkies", 2), dog = things("dog")[0], h = things("hole")[0];
+    p.shield = 0; for (const o of things("hole")) Object.assign(o, { x: 60, y: 60 }); Object.assign(h, { x: 2.6, y: 0, r: 1.2, n: 1 }); Object.assign(p, { x: 0, y: 0 }); Object.assign(dog, { x: 1, y: 0 }); sim.add("sausage", { owner: "f1", x: 5, y: 0, z: 0, v: 3, r: 0.3 });
+    for (let i = 0; i < 90; i++) { run(DT); if (dog.z <= 0.01) expect(Math.hypot(dog.x - h.x, dog.y - h.y)).toBeGreaterThan(h.r); }
+    expect(did("leap").length).toBeGreaterThan(0); expect(did("fell").length).toBe(1);
+  });
+  it("the giant sausage is worth points for whoever's dog eats it", () => {
+    const { content, run, did, s } = round("walkies", 4), W = content.walkies.main;
     for (let t = 0; t < W.feastFirst + W.feastFall + W.feastLasts && !did("feasteaten").length; t += 0.1) { for (const t2 of s.things.values()) if (t2.kind === "hole") Object.assign(t2, { x: 60, y: 60 }); run(0.1); }
-    expect(did("feasteaten").length).toBe(1);
+    expect(did("feasteaten").length).toBe(1); expect(Math.max(...[...s.players.values()].map((p) => p.score))).toBe(W.feastWorth);
+  });
+  it("you come back from a hole, but not in the final, and then others get a point", () => {
+    const { s, content, people: [a, b, c], run, things } = round("walkies", 3), W = content.walkies.main, fall = () => { a.shield = 0; Object.assign(a, { x: 40, y: 0 }); run(DT * 2); };
+    fall(); expect(a.alive).toBe(false); run(content.world.main.respawn + 0.2); expect(a.alive).toBe(true);
+    for (let t = s.timer; t < W.final + 0.2; t += 0.5) { for (const h of things("hole")) Object.assign(h, { x: 60, y: 60 }); for (const p of [a, b, c]) Object.assign(p, { x: 0, y: 0, shield: 1 }); run(0.5); }
+    const was = b.score; fall(); expect(a.lives).toBe(0); expect(b.score).toBe(was + 1); run(3); expect(a.alive).toBe(false);
   });
 });

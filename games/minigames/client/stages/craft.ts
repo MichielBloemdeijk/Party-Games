@@ -195,11 +195,13 @@ export class Ropes {
 const HOLES = 14;
 /** Where the ground is open: x, z and the radius. `cut` makes a material disappear there. */
 export const holes = { value: Array.from({ length: HOLES }, () => new THREE.Vector3(0, 0, -1)), n: 0, clear(): void { for (const v of this.value) v.z = -1; this.n = 0; }, add(x: number, z: number, r: number): void { if (this.n < HOLES) this.value[this.n++].set(x, z, r); } };
+/** Beyond this far from the middle there is no ground anymore either. */
+export const rim = { value: 1e3 };
 /** Leaves out what is above a hole. Only for a material that is not shared with things that should stay. */
 export function cut<M extends THREE.Material>(m: M, more = 0): M {
-  return patch(m, { key: `holes${more}`, uniforms: { holes }, head: `uniform vec3 holes[${HOLES}]; varying vec2 vHole;`,
+  return patch(m, { key: `holes${more}`, uniforms: { holes, rim }, head: `uniform float rim; uniform vec3 holes[${HOLES}]; varying vec2 vHole;`,
     vertex: "vec4 h_ = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nh_ = instanceMatrix * h_;\n#endif\nvHole = (modelMatrix * h_).xz;",
-    color: `for (int i = 0; i < ${HOLES}; i++) { vec2 d_ = vHole - holes[i].xy; float a_ = atan(d_.y, d_.x); if (length(d_) < holes[i].z * (1. + .03 * sin(a_ * 5. + holes[i].x) + .02 * sin(a_ * 11.)) + ${more.toFixed(2)}) discard; }` });
+    color: `if (length(vHole) > rim - ${more.toFixed(2)} + .08 * sin(atan(vHole.y, vHole.x) * 23.)) discard; for (int i = 0; i < ${HOLES}; i++) { vec2 d_ = vHole - holes[i].xy; float a_ = atan(d_.y, d_.x); if (length(d_) < holes[i].z * (1. + .03 * sin(a_ * 5. + holes[i].x) + .02 * sin(a_ * 11.)) + ${more.toFixed(2)}) discard; }` });
 }
 /** Without a graphics card nothing can be left out of a floor. */
 export const canCut = !software;

@@ -34,7 +34,7 @@ const KINDS: Kind[] = [
     tail: new Craft().pole("#f3dbe4", -0.05, 0.13, 0, 0.03, 0.3, 0.03, [0, 0, 0.35]).ball("#f9e8ee", -0.11, 0.33, 0, 0.12, [1, 0, 1], true), leg: new Craft().pole("#f3dbe4", 0, -0.2, 0, 0.042, 0.42, 0.05).ball("#f9e8ee", 0, -0.35, 0, [0.095, 0.1, 0.095], [0, 0, 1], true).ball("#f3dbe4", 0.03, -0.46, 0, [0.085, 0.05, 0.065]), neck: [0.4, 0.95], rear: [-0.42, 0.72], legs: [0.24, -0.3, 0.11, 0.51], collar: 0.17,
   },
 ];
-export type Mood = "calm" | "sniff" | "want" | "pull" | "eat" | "shake" | "sit";
+export type Mood = "calm" | "sniff" | "want" | "pull" | "eat" | "shake" | "sit" | "alert" | "leap" | "good";
 /** One dog: only joints. The shapes are in the pack. */
 export class Dog {
   readonly obj = new THREE.Group(); readonly kind: number; color = "#ffffff";
@@ -50,16 +50,16 @@ export class Dog {
   }
   woof(): void { this.bark = 1; }
   update(time: number, dt: number): void {
-    const j = this.joints, K = KINDS[this.kind], t = time + this.seed, m = this.mood, near = 1 - Math.exp(-12 * dt), run = m === "pull" ? 7 : this.speed;
+    const j = this.joints, K = KINDS[this.kind], t = time + this.seed, m = this.mood, near = 1 - Math.exp(-12 * dt), run = m === "pull" ? 7 : m === "alert" ? 0 : this.speed;
     this.since += dt; this.bark = Math.max(0, this.bark - dt * 3.2); this.step += dt * (6 + run * 2.6) * (run > 0.4 ? 1 : 0);
     const go = Math.min(1, run / 4), s = Math.sin(this.step), high = K.legs[3], gallop = go * 0.5;
     // Nose to where it wants to go; down for sniffing and eating; up for barking.
-    const nod = m === "eat" ? -0.95 + Math.sin(t * 22) * 0.16 : m === "sniff" ? -0.75 + Math.sin(t * 9) * 0.08 : m === "pull" ? -0.12 + Math.sin(t * 17) * 0.06 : m === "want" ? 0.1 : Math.sin(t * 1.3) * 0.08 + 0.05, tilt = m === "pull" ? -0.14 : m === "sit" ? 0.42 : m === "eat" || m === "sniff" ? -0.1 : 0;
+    const nod = m === "eat" ? -0.95 + Math.sin(t * 22) * 0.16 : m === "sniff" ? -0.75 + Math.sin(t * 9) * 0.08 : m === "pull" ? -0.12 + Math.sin(t * 17) * 0.06 : m === "want" ? 0.1 : m === "alert" ? 0.42 : m === "leap" ? 0.25 : m === "good" ? 0.3 + Math.sin(t * 9) * 0.05 : Math.sin(t * 1.3) * 0.08 + 0.05, tilt = m === "pull" ? -0.14 : m === "leap" ? 0.16 : m === "alert" ? 0.1 : m === "sit" || m === "good" ? 0.42 : m === "eat" || m === "sniff" ? -0.1 : 0;
     this.nod += (nod + this.bark * 0.5 * Math.abs(Math.sin(this.bark * 9)) - this.nod) * near; this.tilt += (tilt - this.tilt) * near;
-    j.body.position.y = high + go * Math.abs(s) * 0.09 - (m === "pull" ? 0.05 : m === "sit" ? 0.1 : 0) + this.bark * 0.08; j.body.rotation.z = this.tilt + s * gallop * 0.12; j.body.rotation.x = m === "shake" ? Math.sin(t * 42) * 0.4 : Math.sin(this.step * 0.5) * go * 0.04; j.body.rotation.y = m === "shake" ? Math.sin(t * 42 + 1) * 0.12 : 0;
+    j.body.position.y = high + go * Math.abs(s) * 0.09 - (m === "pull" ? 0.05 : m === "sit" || m === "good" ? 0.1 : m === "alert" ? -0.07 : 0) + this.bark * 0.08; j.body.rotation.z = this.tilt + s * gallop * 0.12; j.body.rotation.x = m === "shake" ? Math.sin(t * 42) * 0.4 : Math.sin(this.step * 0.5) * go * 0.04; j.body.rotation.y = m === "shake" ? Math.sin(t * 42 + 1) * 0.12 : 0;
     j.neck.rotation.set(m === "shake" ? Math.sin(t * 42 + 2) * 0.7 : m === "calm" || m === "sit" ? Math.sin(t * 0.9) * 0.2 : 0, m === "calm" || m === "sit" ? Math.sin(t * 0.7) * 0.5 : m === "sniff" ? Math.sin(t * 3) * 0.3 : 0, this.nod - this.tilt * 0.6);
-    const wag = m === "pull" || m === "want" ? 26 : m === "eat" ? 30 : 8; j.tail.rotation.set(Math.sin(t * wag) * (m === "calm" ? 0.35 : 0.6), Math.sin(t * wag) * 0.5, m === "sniff" ? 0.2 : -0.1);
-    j.legs.forEach((l, i) => { const back = i > 1, k = (go > 0.75 ? (back ? 0.4 : 0) + (i % 2) * 0.5 : (i === 0 || i === 3 ? 0 : Math.PI)); l.rotation.z = m === "sit" && back ? 1.15 : (run > 0.4 ? Math.sin(this.step + k + (back && go > 0.75 ? Math.PI : 0)) * (0.35 + go * 0.55) : 0) + (m === "pull" ? (back ? -0.45 : -0.2) : 0); l.position.y = high + (m === "sit" && back ? -high * 0.35 : 0); });
+    const wag = m === "alert" ? 0 : m === "pull" || m === "want" ? 26 : m === "eat" || m === "good" ? 30 : 8; j.tail.rotation.set(Math.sin(t * wag) * (m === "calm" ? 0.35 : 0.6), Math.sin(t * wag) * 0.5, m === "sniff" ? 0.2 : m === "alert" ? -0.7 : -0.1);
+    j.legs.forEach((l, i) => { const back = i > 1, k = (go > 0.75 ? (back ? 0.4 : 0) + (i % 2) * 0.5 : (i === 0 || i === 3 ? 0 : Math.PI)); l.rotation.z = m === "leap" ? (back ? -1.05 : 1.05) : (m === "sit" || m === "good") && back ? 1.15 : (run > 0.4 ? Math.sin(this.step + k + (back && go > 0.75 ? Math.PI : 0)) * (0.35 + go * 0.55) : 0) + (m === "pull" ? (back ? -0.45 : -0.2) : 0); l.position.y = high + ((m === "sit" || m === "good") && back ? -high * 0.35 : 0); });
   }
 }
 /** Draws all dogs. */
