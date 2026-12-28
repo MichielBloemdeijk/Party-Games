@@ -1,7 +1,7 @@
 import { Lesson, LOOK } from "../../core/shared/practice.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { newBrain } from "./bots.ts";
-import type { BusState, Fx } from "./schema.ts";
+import { IDLE, type BusState, type Fx } from "./schema.ts";
 import { BusSim } from "./sim.ts";
 import type { Content } from "./spec.ts";
 
@@ -15,16 +15,19 @@ export class PracticeSim extends BusSim {
   /** You threw somebody, so from now on the others play too. */
   private awake = false;
   private me = "";
+  private usual = 1;
 
   begin(me: string): void {
     this.me = me; this.awake = false;
     this.content.bell.main.rest = this.content.bell.main.end = 9999;
+    // Every swing is a hard one, also when you never drive straight.
+    this.usual = this.content.wheel.main.load; this.content.wheel.main.load = 0.4;
     this.startMatch();
     for (const m of this.meta.values()) m.brain = null;
   }
   wake(): void {
     const s = this.state, B = this.content.bell.main;
-    this.awake = true; B.rest = B.end = 3.5; s.since = s.time;
+    this.awake = true; B.rest = B.end = 3.5; this.content.wheel.main.load = this.usual; s.since = s.time;
     for (const [id, m] of this.meta) if (id !== this.me) m.brain = newBrain(this.rng);
   }
   /** You in front, and the others in the middle, where a swing takes them all. */
@@ -36,6 +39,8 @@ export class PracticeSim extends BusSim {
     p.aim = 0;
   }
   override tick(dt: number): void {
+    // Without a brain they only stand there, but the bus throws them like everybody else.
+    if (!this.awake) for (const id of this.state.players.keys()) if (id !== this.me) this.apply(id, IDLE, dt);
     super.tick(dt);
     // Nobody waits for you to be ready: only the wheel does.
     if (!this.awake) this.state.since = this.state.time;
