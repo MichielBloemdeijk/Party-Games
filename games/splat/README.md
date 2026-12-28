@@ -4,11 +4,13 @@ A 3D paintball shooter in first person, in places you will know again: a harbour
 
 ## Playing
 
-WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim while shooting, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
+WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim while shooting, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), Enter skip, F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
 
 **Practice.** Before the first match somebody stands in plain sight in front of you, in the same place as the match. Splat them, and from then on the others shoot back, but softly. It takes a minute at most, and nothing of it counts. It is the same for all modes and in `practice.ts`.
 
 **Winning.** In Splat Race the first with 20 splats wins, or whoever is ahead after five minutes. Is it a tie then? The next splat wins. A tie becomes a draw after one extra minute, or ten seconds in Party and War. From three splats on, the one in front wears a crown, and splatting the crown is worth 2. About once a minute a golden marker falls in the middle: everybody sees it coming, and who takes it shoots faster for a while. At the end you see the last splat once more, and then the best three stand on the blocks while the rest throws paint at them. These numbers are under Modes and Streaks in the console.
+
+**Skipping.** In the modes where you don't come back, Skip appears as soon as everybody who plays is out and only bots go on. Anybody who is out can press it (or Enter): the bots play the rest of the round about twenty times as fast, so the result is real, and the next round starts. If they still need three minutes, whoever has the most splats wins. Rounds in Party and War can't be skipped.
 
 **Hits.** The number by the sights adds up damage in a burst. Red means a helmet hit and gold means a splat. A coloured arrow shows which way the paint came from as you turn. The yellow ring fills as you reload.
 
