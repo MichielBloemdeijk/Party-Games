@@ -312,8 +312,8 @@ export class CheersStage extends Stage {
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const { hx, hy } = yard(this.k.state().r), a = stand(overview || !self ? null : at, { wide: hx + 1.9, deep: hy + 0.6, pitch: 0.6, z: -0.5, near: 7 }) as { from: [number, number, number]; to: [number, number, number] }, k = this.close;
     if (k < 0.004) return a;
-    // Into the circle, from low by: every face and every glass.
-    const wide = Math.min(1.9, Math.max(1, 1.42 / (innerWidth / Math.max(1, innerHeight)))), e = k * k * (3 - 2 * k), b = { from: [0, 3.5 * wide, -0.4 + 7.2 * wide], to: [0, 1.5, -0.8] }, mix = (p: number[], q: number[]) => p.map((v, i) => v + (q[i] - v) * e) as [number, number, number];
+    // Into the circle, from low by: every face and every glass. Few people make a small circle, so then it goes closer.
+    const wide = Math.min(1.9, Math.max(1, 1.42 / (innerWidth / Math.max(1, innerHeight)))) * (this.k.state().players.size < 5 ? 0.76 : 1), e = k * k * (3 - 2 * k), b = { from: [0, 3.5 * wide, -0.4 + 7.2 * wide], to: [0, 1.5, -0.8] }, mix = (p: number[], q: number[]) => p.map((v, i) => v + (q[i] - v) * e) as [number, number, number];
     return { from: mix(a.from, b.from), to: mix(a.to, b.to) };
   }
   override dispose(): void { this.board.remove(); this.shouts.dispose(); for (const m of this.mugs) (m.material as THREE.Material).dispose(); }
