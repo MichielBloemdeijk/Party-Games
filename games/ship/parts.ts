@@ -18,15 +18,15 @@ export interface PartDef {
 }
 
 export const PARTS = {
-  bathtub: { name: "Bathtub", about: "Seat. Your feet get wet", kind: "seat", dome: 1.6, set: [["bathtub", 0, 0]], things: [["duck", 0.9, 0.6, 0.4]] },
-  chair: { name: "Garden chair", about: "Seat. As light as it looks", kind: "seat", dome: 1.6, set: [["chair", 0, 0]], things: [["ball", 0.9, 0.6, 0.4]] },
+  bathtub: { name: "Bathtub", about: "Seat. Your feet get wet", kind: "seat", dome: 0.8, set: [["bathtub", 0, 0]], things: [["duck", 0.9, 0.6, 0.4]] },
+  chair: { name: "Garden chair", about: "Seat. As light as it looks", kind: "seat", dome: 0.8, set: [["chair", 0, 0]], things: [["ball", 0.9, 0.6, 0.4]] },
   rocket: { name: "Rocket", about: "Strong push", kind: "engine", set: [["rocket", 0, -0.35, 0.1], ["button", -0.95, 0.85]], roof: "rocket" },
   fan: { name: "Desk fan", about: "A soft push, and a lot of wind", kind: "engine", set: [["fan", 0, -0.95]], roof: "fan" },
   plank: { name: "Wooden plank", about: "An empty room. Whole walls for stickers", kind: "extra", set: [["paint", -1.05, 1.1], ["paint", -0.7, 1.12], ["paint", -0.9, 0.75]] },
   crate: { name: "Beer crate", about: "Somebody has to carry it", kind: "extra", set: [["crate", 0.95, -0.95], ["crate", 0.95, -0.95, 0.72, 0.02], ["crate", -0.05, -0.95, 0, -0.01], ["crate", 0.98, 0.1, 0, 0.01]], roof: "crate" },
   shed: { name: "Shed", about: "There is somebody in it", kind: "extra", set: [["shed", 0.6, -0.55, 0, -0.055], ["bench", -1.15, -0.2]], roof: "shed", things: [["wrench", -1.1, 0.1, 1]] },
   sheep: { name: "Sheep", about: "Kicks when you pet it too often", kind: "extra", set: [["sheep", 0, 0], ["trough", 0.7, -1.15]], roof: "sheep" },
-  toilet: { name: "Toilet", about: "Seat. Everybody hears it flush", kind: "seat", dome: 1.6, set: [["toilet", 0, 0]], things: [["roll", 0.75, -1, 1]] },
+  toilet: { name: "Toilet", about: "Seat. Everybody hears it flush", kind: "seat", dome: 0.8, set: [["toilet", 0, 0]], things: [["roll", 0.75, -1, 1]] },
   trampoline: { name: "Trampoline", about: "Mind the dome", kind: "extra", dome: 2.2, set: [["trampoline", 0, 0]] },
   anchor: { name: "Anchor", about: "Stops the ship at once", kind: "extra", set: [["anchor", 0, -0.5], ["winch", 1, -0.6]], roof: "anchor" },
   plunger: { name: "Plunger gun", about: "Fires plungers through your ship", kind: "extra", set: [["plunger", 0, -0.1]], roof: "plunger" },
@@ -34,7 +34,7 @@ export const PARTS = {
   disco: { name: "Disco ball", about: "Everybody dances", kind: "extra", set: [["disco", 0, 0, H]], roof: "disco" },
   blower: { name: "Leaf blower", about: "Everything that is loose flies away", kind: "extra", set: [["blower", 0.55, -0.55]], roof: "blower" },
   // Only from a crate. A rare part pushes the same as a normal one.
-  fishtank: { name: "Fish tank", about: "Seat. You fly under water", kind: "seat", dome: 1.6, rare: "handy", set: [["fishtank", 0, 0]] },
+  fishtank: { name: "Fish tank", about: "Seat. You fly under water", kind: "seat", dome: 0.8, rare: "handy", set: [["fishtank", 0, 0]] },
   bottle: { name: "Shaken soda", about: "Engine. Foam in place of fire", kind: "engine", rare: "handy", set: [["bottle", 0, 0]], roof: "bottle" },
   piano: { name: "Piano", about: "The keys are on the floor. Everybody hears you walk", kind: "extra", rare: "handy", set: [["piano", 0, -1.05], ["keys", 0, 0.5]], roof: "piano" },
   coop: { name: "Chicken coop", about: "Lays eggs you can throw", kind: "extra", rare: "strange", set: [["coop", 0.6, -0.6]], roof: "coop", things: [["egg", -0.6, 0.7, 0.3]] },

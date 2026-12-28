@@ -201,7 +201,9 @@ export class Glove {
 /** Can somebody walk from here to every room? Standing on top of something is fine, because you can step off. */
 export function wayOut(d: Deck, p: { x: number; y: number; z: number }): boolean {
   const x = p.x - d.ox, rooms = [...d.rooms.values()].map(([, r]) => r);
-  return (p.z > 0.36 || isFree(d, x, p.y, R - 0.02)) && reach(rooms, d.blocks, [x, p.y], R, p.z > 0.36 ? 20 : 3).size === rooms.length;
+  // Whoever stands on something can step off it. An inflatable that is still filling up is a little lower than it should be.
+  const on = p.z > 0.28;
+  return (on || isFree(d, x, p.y, R - 0.02)) && reach(rooms, d.blocks, [x, p.y], R, on ? 20 : 3).size === rooms.length;
 }
 
 // ---------------------------------------------------------------- the glove that takes a whole room
