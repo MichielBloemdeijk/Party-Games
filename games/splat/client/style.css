@@ -122,7 +122,7 @@ body.sharp #menu.lobby .who, body.sharp #menu.lobby .many .who { width: auto; gr
   .act.leanR { left: calc(var(--edge) + 66px); bottom: calc(var(--bottom) + 214px); }
 }
 body:has(#fell:not([hidden])) #touch > * { visibility: hidden; }
-body:has(#fell:not([hidden])) .gh-line { display: none; }
+body:has(#fell:not([hidden])) .gh-line, #gh:has(.gh-call) .gh-line { display: none; }
 body.touch #hint, body.touch #jar { display: none; }
 body.touch #me { left: 48%; margin-left: -100px; bottom: calc(var(--safe-b) - 4px); } body.touch #me .bar { width: 84px; } body.touch #me .lead { margin-bottom: 5px; }
 body.touch #gh .gh-feed { top: calc(var(--safe-t) + 58px); } body.touch #fps { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 56px); }

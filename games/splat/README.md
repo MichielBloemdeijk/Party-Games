@@ -6,6 +6,8 @@ A 3D paintball shooter in first person, in places you will know again: a harbour
 
 WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see the menu), Shift dash, left mouse shoot, right mouse (hold) aim, Q grenade, E bunker, R reload, 1-9 class, V camera (first person or over the shoulder), F framerate, T console, Esc menu. Ctrl and W together close a browser tab, so the browser asks first while you play. With the Full screen button in the menu it does nothing at all, in Edge and Chrome on the host PC.
 
+**Winning.** In Splat Race the first with 20 splats wins, or whoever is ahead after five minutes. Is it a tie then? The next splat wins. From three splats on, the one in front wears a crown, and splatting the crown is worth 2. About once a minute a golden marker falls in the middle: everybody sees it coming, and who takes it shoots faster for a while. At the end you see the last splat once more, and then the best three stand on the blocks while the rest throws paint at them. These numbers are under Modes and Streaks in the console.
+
 **Sliding.** Crouch while you run and you slide: fast and low for a moment, and still able to shoot. Jump out of it to keep your speed.
 
 **Aiming and leaning.** While you aim you look along the sights, or through the scope of the Longshot. You walk slower, turn slower and shoot straighter. Hold Q or E while aiming to lean left or right, around a corner or a tree. Your head and gun really move there, so others can hit them. How slowly you turn while aiming is a slider in the menu, the rest is under World and Weapons in the console.
@@ -21,7 +23,11 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `places.ts` | The six places: light, sky, what every block of a map looks like, and everything around the field |
 | `builder.ts`, `bits.ts`, `signs.ts` | Put thousands of small shapes and signs into a few objects |
 | `paintwork.ts` | All paint on the field: one big picture in which every wall and floor has its own part. New splats are stamped into it, and thick paint runs down |
-| `drops.ts` | Drops of paint that fly around |
+| `drops.ts`, `goo.ts` | Paint that flies around, and paint that runs down your screen |
+| `plants.ts` | Bark, pines, hedges and the logs of the forts |
+| `bunker.ts` | The blow-up bunkers: they fill up, wobble when they are hit, and go soft |
+| `podium.ts` | The blocks at the end |
+| `howto.ts` | The three moving pictures in the help |
 | `marker.ts`, `hands.ts` | The markers, and the hands that hold, aim and fill them |
 | `hud.ts` | What is on the screen, on top of `core/client/game-hud.ts` |
 
@@ -42,22 +48,26 @@ Splats in one life earn rewards, in the modes where you respawn:
 | 3 | UAV | Shows where enemies are, through walls, for you or your team |
 | 5 | Paint Drop (Z) | A crate with a faster reload and an extra grenade (a bigger magazine for classes without one). Anybody can take it |
 | 7 | Sentry (X) | Shoots enemies for 25 seconds. Paint, grenades and dashes break it |
-| 10 | Airstrike (G) | Balloons along a line. The ground shows where, and roofs protect |
-| 12 | Paint Rain | Ten seconds of drops over the whole field |
-| 15 | Golden Marker | Shoots faster, but everybody sees your crown |
-| 20 | Nuke | Wins the match, or the round when a mode has more than one |
+| 9 | Airstrike (G) | Balloons along a line. The ground shows where, and roofs protect |
+| 11 | Paint Rain | Ten seconds of drops over the whole field |
+| 13 | Golden Marker | Shoots faster, but everybody sees that you have it |
+| 16 | Nuke | Wins the match, or the round when a mode has more than one |
 
-Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike or rain does. Ending a streak of 10 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the nuke's animation is in `client/nuke.ts`.
+Only your own shots, grenades and dashes make a streak longer, not what a sentry, airstrike or rain does. Ending a streak of 8 or more gives 2 extra points. Bots do not get nukes unless you allow it. The host can switch streaks off in the menu, and all numbers are under Streaks in the console. The rules are in `streaks.ts`, the nuke's animation is in `client/nuke.ts`.
 
 ## Coming back to life
 
-You start far from everybody who can hurt you, never close to them, and best where nobody looks. You face the way with the longest view, and nothing can hurt you for a moment.
+You start far from everybody who can hurt you, never close to them, and best where nobody looks. You face the way with the longest view, and nothing can hurt you for 3.5 seconds, or until you shoot. A test plays matches on every level and counts how many lives end within five seconds.
 
 ## Speed
 
-Splat aims for 60 frames per second on built-in graphics. A place is about 100 to 170 draw calls with nine people in it. `core/client/studio.ts` lowers the sharpness and effects when a device cannot keep up, and phones get a smaller picture of the paint and fewer plants.
+Splat aims for 60 frames per second on built-in graphics. A place is about 170 to 225 draw calls with twelve people in it, and the forest has the most triangles: about a million. `core/client/studio.ts` lowers the sharpness and effects when a device cannot keep up, and phones get a smaller picture of the paint and fewer plants.
 
 Without graphics acceleration there is no paint picture, no shadows and no small detail: `client/bits.ts` leaves out what is thin and makes plain boxes. `client/soft.ts` works out light and colour per corner instead of per pixel, and `client/pace.ts` keeps looking for the sharpest picture that still runs smoothly. Draw everything with one camera there: a second one made it many times slower.
+
+## Checking the screen
+
+`npx tsx games/splat/screens.ts` plays a bit of every mode on a PC and on a phone, sideways and upright, and tells which parts of the screen are on top of each other. It takes about six minutes. Put a mode behind it to play only that one.
 
 ## Classes
 
@@ -65,8 +75,8 @@ Without graphics acceleration there is no paint picture, no shadows and no small
 | --- | --- |
 | All-rounder | Good at every distance, with a grenade and two bunkers |
 | Gunner | Tough but slow, with a constant stream of paint. Strong against snipers |
-| Sniper | One hit on the helmet is enough for most classes. Hardly any health, and no grenade |
-| Runner | The fastest, with a dash that hurts. Two hits up close. The easiest class to start with |
+| Sniper | Two hits are enough for most classes, from any distance. A bit less health, and no grenade |
+| Runner | The fastest, with a dash that hurts. Three hits up close. The easiest class to start with |
 | Demolisher | Balloons that burst, also around a corner. Watch your own feet |
 
 The classes are balanced with [simulated matches](../../docs/balance.md): `npm run arena splat`. In modes where every hit counts, damage means nothing. There, "One Hit Rate" of a weapon changes how fast it shoots, which keeps slow guns useful.
