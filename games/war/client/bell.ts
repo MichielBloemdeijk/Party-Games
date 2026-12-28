@@ -77,6 +77,8 @@ export class Bell {
       w.head.setAttribute("cx", (u * u * ax + 2 * u * e * cx + e * e * ex).toFixed(1)); w.head.setAttribute("cy", (u * u * ay + 2 * u * e * cy + e * e * ey).toFixed(1)); w.head.setAttribute("r", (5 + 9 * Math.sin(clamp((t - w.at - TIMES.flies) / 0.3) * Math.PI)).toFixed(1));
     }
     view.rush = quiet.matches ? 0 : Math.sin(dive * Math.PI) * 1.6;
+    // As long as the game loads you come closer.
+    if (dive >= 1 && view.goal.d > 9.5) view.goal.d *= 1 - Math.min(0.1, dt * 0.05);
     // One thing after another.
     const at = [this.lit, this.lit + (this.host < 0 ? 0.1 : TIMES.dive * 0.75), this.lit + TIMES.dive + TIMES.faces, ...Array.from({ length: Math.max(this.seen!.round!.laws.length, 0) }, (_, i) => this.lit + TIMES.dive + TIMES.laws + i * TIMES.law)];
     while (this.step < at.length && t >= at[this.step]) { this.step++; this.word(this.step); if (this.step === 1 && this.host >= 0) { view.dive(this.host); } }

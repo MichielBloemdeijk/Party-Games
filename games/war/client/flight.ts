@@ -32,18 +32,28 @@ export class Flight {
       if (e.data.k === "helm") { this.resume = false; this.fromShip = true; w.round.leave(); }
     });
     w.round.keep = true;
-    w.round.gate = { come: (now) => { this.come = now; }, go: (now) => this.back(now) };
+    w.round.gate = { come: (now, game) => { if (game) this.play(now); else this.come = now; }, go: (now, game) => { if (game) this.over(now); else this.back(now); } };
     for (const id of ["game", "hud"]) $(id).addEventListener("pointerdown", () => { this.due = 0; });
   }
   /** To your ship, or to the planet of somebody. */
   board(at = ""): void {
     const s = this.w.seen(); if (!s) return;
     this.w.tone("select"); this.stay.hidden = true; this.auto = false;
-    this.away(true); this.leaving = 0.24; this.to = at; this.dive = -1; this.come = null; this.way = at ? "cloud" : "door";
+    this.away(true); this.mark = null; this.leaving = 0.24; this.to = at; this.dive = -1; this.come = null; this.way = at ? "cloud" : "door";
     const k = at && at !== this.w.me ? s.war.sides.findIndex((x) => x.people.includes(at)) : this.w.side();
     if (this.helm.on) this.helm.stop();
     this.turn = 0; this.look(k, 0); this.w.view.hand(this.pose, 0.95);
   }
+  /** Into a game: down through the clouds of the planet that everybody plays for, and there it is. */
+  private play(now: () => void): void {
+    const host = this.w.seen()?.war.host ?? -1; this.way = "cloud"; this.mark = host;
+    if (host >= 0) this.w.view.plunge(host);
+    this.gate.go("cloud", false, now);
+  }
+  /** And up through the same clouds when it is over. */
+  private over(now: () => void): void { this.way = "cloud"; this.mark = this.w.seen()?.war.host ?? -1; this.away(true); this.gate.go("cloud", true, now, () => this.away(false)); }
+  /** The planet that the clouds belong to, or null for a home. */
+  private mark: number | null = null;
   /** The menus go before you go, and come back after you do. */
   /** On the way from or to the ship. */
   get moving(): boolean { return this.gate.busy; }
@@ -60,9 +70,10 @@ export class Flight {
       else { view.hand(null, 1.1); if (this.auto && mayBoard(s, this.w.me, this.w.clock())) { this.stay.hidden = false; this.offered = performance.now() + 7000; } }
       this.resume = false;
     };
+    this.mark = null;
     if (!open) { now(); this.away(false); home(); return; }
     this.inside(false);
-    this.gate.go(this.way, true, () => { now(); this.inside(true); this.turn = 0.4; this.look(-1, 0, 1); view.jump(this.pose); if (this.fromShip) { this.fromShip = false; this.fly(); } home(); }, () => this.away(false));
+    this.gate.go(this.way, true, () => { now(); this.inside(true); this.turn = 0.4; this.look(-1, 0, 0.42); view.jump(this.pose); if (this.fromShip) { this.fromShip = false; this.fly(); } home(); }, () => this.away(false));
   }
   private fromShip = false;
   fly(): void {
@@ -103,7 +114,7 @@ export class Flight {
     if (this.helm.on && !mayFly(s, me, clock, this.w.chosen())) { this.helm.stop(); this.w.tone("reveal"); }
     if (s.homes && may) round.prepare(SHIP);
     if (this.leaving >= 0 && (this.leaving -= dt) < 0) { if (may && !this.helm.on) { round.at = this.to; round.visiting = SHIP; } else this.away(false); }
-    if (this.gate.busy) { const h = this.a; if (this.way === "door") { this.w.view.spot(-1 - this.seat, h); h.y += 0.1; } else if (!this.w.view.isleOf(this.seat, h)) this.w.view.spot(-1 - this.seat, h); this.w.view.project(h); if (h.z < 1) { this.gate.x0 = Math.min(1, Math.max(0, h.x / innerWidth)); this.gate.y0 = Math.min(1, Math.max(0, h.y / innerHeight)); } }
+    if (this.gate.busy) { const h = this.a; if (this.mark !== null) { if (this.mark >= 0) this.w.view.spot(this.mark, h); else h.set(0, 0, 0); } else if (this.way === "door") { this.w.view.spot(-1 - this.seat, h); h.y += 0.1; } else if (!this.w.view.isleOf(this.seat, h)) this.w.view.spot(-1 - this.seat, h); this.w.view.project(h); if (h.z < 1) { this.gate.x0 = Math.min(1, Math.max(0, h.x / innerWidth)); this.gate.y0 = Math.min(1, Math.max(0, h.y / innerHeight)); } }
     this.gate.update(dt);
     if (round.visiting) {
       this.aboard = true; this.due = 0;

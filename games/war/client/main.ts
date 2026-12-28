@@ -317,7 +317,7 @@ function changed(before: Stage | ""): void {
   else if (before === "over") victory.clear();
   if (stage === "result" && before === "play") reveal.start(seen, me); else reveal.stop();
   whole = false; fitKey = "";
-  if (stage === "bell") bell.start(seen, Math.max(1, state.clock), !!front); else bell.end();
+  if (stage === "bell") bell.start(seen, Math.max(1, state.clock), !!front); else if (stage !== "play") bell.end();
 }
 /** What the camera shows: the whole map between the panels, as big as it can be. Only when planets would be too small for a finger it starts at your own. */
 function aim(): void {
@@ -378,6 +378,8 @@ function frame(now: number): void {
   if (next !== stage) { const before = stage; stage = next; changed(before); }
   if (content) flight.update(dt);
   showRound();
+  // The planet and the big name stay until the game has something to show.
+  if (stage === "play" && !round.waits) { if (round.frame) bell.stop(); else bell.end(); }
   visit.update(state.clock, 0, seen?.are ?? 0, stage === "wait" ? seen?.need : 0);
   if (round.visiting && seen) {
     shortVisit.hidden = breather();

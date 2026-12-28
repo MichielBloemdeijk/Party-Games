@@ -6,7 +6,9 @@ import { el } from "../../../core/client/dom.ts";
  */
 export type Way = "door" | "cloud";
 interface Puff { a: number; at: number; big: number; turn: number }
-const FILL = 0.44, OPEN = 0.62, ease = (t: number) => t * t * (3 - 2 * t), clamp = (v: number) => Math.min(1, Math.max(0, v));
+const FILL = 0.4, OPEN = 0.58, /** How long it is all light, as a part of the opening. Short, and never bright: people play in the dark. */ HOLD = 0.06, ease = (t: number) => t * t * (3 - 2 * t), clamp = (v: number) => Math.min(1, Math.max(0, v));
+/** The lit wall around a hatch: copper, brighter in the middle. */
+const LIGHT = (x: CanvasRenderingContext2D, cx: number, cy: number, long: number): CanvasGradient => { const g = x.createRadialGradient(cx, cy, 0, cx, cy, long * 1.3); g.addColorStop(0, "#b9743f"); g.addColorStop(0.45, "#7d4a36"); g.addColorStop(1, "#33202f"); return g; };
 export class Gate {
   private box = el("canvas", { id: "gate", hidden: true }); private x = this.box.getContext("2d")!;
   private state: "" | "fill" | "open" = ""; private t = 0; private way: Way = "door"; private out = false; private cut: (() => void) | null = null; private after: (() => void) | null = null;
@@ -27,7 +29,7 @@ export class Gate {
     if (!this.state) return;
     // A page that wakes up can take a moment. The picture goes on where it was.
     this.t += Math.min(dt, 0.034) / (this.state === "fill" ? (this.out ? OPEN * 0.72 : FILL) : this.out ? FILL * 1.2 : OPEN);
-    if (this.state === "fill" && this.t >= 1) { this.draw(1, this.out ? "door" : "glow"); this.state = "open"; this.t = -0.12; const f = this.cut; this.cut = null; f?.(); return; }
+    if (this.state === "fill" && this.t >= 1) { this.draw(this.out ? 0 : 1, this.out ? "door" : "glow"); this.state = "open"; this.t = -HOLD; const f = this.cut; this.cut = null; f?.(); return; }
     if (this.state === "open" && this.t >= 1) { this.state = ""; this.box.hidden = true; const f = this.after; this.after = null; f?.(); return; }
     const t = clamp(this.t);
     if (this.state === "fill") this.draw(this.out ? 1 - t : t, this.out ? "door" : "glow"); else this.draw(this.out ? 1 - t : t, this.out ? "glow" : "door");
@@ -39,14 +41,14 @@ export class Gate {
     if (what === "glow") {
       // The light of the hatch comes at you.
       const k = ease(t), r = Math.max(1, long * (0.05 + 1.9 * k * k)), g = x.createRadialGradient(cx, cy, 0, cx, cy, r);
-      g.addColorStop(0, "#fff8e6"); g.addColorStop(0.45, "#ffe6b0"); g.addColorStop(0.75, "#ffb765cc"); g.addColorStop(1, "#ff9a4d00");
+      g.addColorStop(0, "#d99a55"); g.addColorStop(0.4, "#a8653a"); g.addColorStop(0.75, "#6b3c34d8"); g.addColorStop(1, "#4a2a3400");
       x.globalAlpha = clamp(t * 5); x.fillStyle = g; x.fillRect(0, 0, W, H);
-      x.globalAlpha = ease(clamp((t - 0.66) / 0.3)); x.fillStyle = "#ffeec6"; x.fillRect(0, 0, W, H);
+      x.globalAlpha = ease(clamp((t - 0.66) / 0.3)); x.fillStyle = LIGHT(x, cx, cy, long); x.fillRect(0, 0, W, H); this.tunnel(cx, cy, long, t * 0.5, x.globalAlpha);
       return;
     }
     // A round door opens in the light: a metal rim with bolts, and through it you see the other side.
-    const k = ease(clamp(t)), r = long * 1.12 * k * k + low * 0.12 * k, w = low * (0.05 + 0.09 * k), g = x.createRadialGradient(cx, cy, r, cx, cy, r + long * 0.9);
-    g.addColorStop(0, "#ffe2a4"); g.addColorStop(0.3, "#ffeec6"); g.addColorStop(1, "#fff6e0"); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const k = ease(clamp(t)), r = long * 1.12 * k * k + low * 0.12 * k, w = low * (0.05 + 0.09 * k);
+    x.fillStyle = LIGHT(x, cx, cy, long); x.fillRect(0, 0, W, H); this.tunnel(cx, cy, long, 0.5 + t * 0.5, 1 - k);
     if (r < 2) return;
     const ring = (a: number, b: number, c: string | CanvasGradient) => { x.beginPath(); x.arc(cx, cy, b, 0, Math.PI * 2); x.moveTo(cx + a, cy); x.arc(cx, cy, a, 0, Math.PI * 2, true); x.fillStyle = c; x.fill(); }, metal = x.createLinearGradient(0, cy - r, 0, cy + r);
     metal.addColorStop(0, "#f3f6ff"); metal.addColorStop(0.5, "#8d98b8"); metal.addColorStop(1, "#4a5375");
@@ -54,14 +56,25 @@ export class Gate {
     for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + t * 0.7, bx = cx + Math.cos(a) * (r + w * 0.58), by = cy + Math.sin(a) * (r + w * 0.58); x.beginPath(); x.arc(bx, by, w * 0.13, 0, 7); x.fillStyle = "#39425f"; x.fill(); x.beginPath(); x.arc(bx, by - w * 0.03, w * 0.09, 0, 7); x.fillStyle = "#dfe6f7"; x.fill(); }
     x.globalCompositeOperation = "destination-out"; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.fillStyle = "#000"; x.fill(); x.globalCompositeOperation = "source-over";
   }
+  /** The short pipe behind a hatch: ribs that pass by, with a lamp on each. It never is one flat colour. */
+  private tunnel(cx: number, cy: number, long: number, on: number, a: number): void {
+    const { x } = this; if (a <= 0) return;
+    for (let i = 0; i < 6; i++) {
+      const z = (i / 6 + on * 0.9) % 1, r = long * (0.05 + 1.25 * z * z), w = long * 0.09 * z * z + 1, dim = clamp(z * 4) * a;
+      x.globalAlpha = dim * 0.5; x.beginPath(); x.arc(cx, cy, r, 0, 7); x.lineWidth = w; x.strokeStyle = "#2b1826"; x.stroke();
+      x.globalAlpha = dim * 0.55; x.beginPath(); x.arc(cx, cy, r + w * 0.5, 0, 7); x.lineWidth = Math.max(1, w * 0.12); x.strokeStyle = "#e3a566"; x.stroke();
+      for (let k = 0; k < 8; k++) { const b = k * 0.785 + 0.39, q = w * 0.2; x.beginPath(); x.arc(cx + Math.cos(b) * r, cy + Math.sin(b) * r, q, 0, 7); x.fillStyle = "#ffd9a0"; x.fill(); }
+    }
+    x.globalAlpha = 1;
+  }
   /** `thick` is how much you still see, `on` is how far you flew. */
   private clouds(thick: number, on: number, W: number, H: number, long: number): void {
     const { x } = this;
-    this.puff ??= (() => { const c = el("canvas", { width: 256, height: 256 }), p = c.getContext("2d")!; for (let i = 0; i < 40; i++) { const a = i * 2.4, d = 62 * Math.sqrt(i / 40), r = 44 + (i * 37) % 30, g = p.createRadialGradient(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 0, 128 + Math.cos(a) * d, 128 + Math.sin(a) * d, r); g.addColorStop(0, i % 3 ? "#ffffff30" : "#dfeaff34"); g.addColorStop(1, "#ffffff00"); p.fillStyle = g; p.fillRect(0, 0, 256, 256); } return c; })();
+    this.puff ??= (() => { const c = el("canvas", { width: 256, height: 256 }), p = c.getContext("2d")!; for (let i = 0; i < 40; i++) { const a = i * 2.4, d = 62 * Math.sqrt(i / 40), r = 44 + (i * 37) % 30, g = p.createRadialGradient(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, 0, 128 + Math.cos(a) * d, 128 + Math.sin(a) * d, r); g.addColorStop(0, i % 3 ? "#c3d1ef30" : "#8fa6d634"); g.addColorStop(1, "#8fa6d600"); p.fillStyle = g; p.fillRect(0, 0, 256, 256); } return c; })();
     for (const q of this.puffs) {
       const z = (q.at + on * 1.9) % 1, d = long * 1.5 * z * z + long * 0.04, s = long * (0.14 + 1.5 * z * z) * q.big;
       x.globalAlpha = clamp(thick * 2.4 - (1 - z) * 0.5) * clamp(z * 5) * clamp((1 - z) * 4); x.save(); x.translate(W / 2 + Math.cos(q.a) * d, H / 2 + Math.sin(q.a) * d); x.rotate(q.turn); x.drawImage(this.puff, -s, -s, s * 2, s * 2); x.restore();
     }
-    x.globalAlpha = ease(clamp((thick - 0.42) / 0.45)); const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#ffffff"); g.addColorStop(1, "#dbe8fb"); x.fillStyle = g; x.fillRect(0, 0, W, H); x.globalAlpha = 1;
+    x.globalAlpha = ease(clamp((thick - 0.42) / 0.45)); const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#8da3cf"); g.addColorStop(1, "#54689c"); x.fillStyle = g; x.fillRect(0, 0, W, H); x.globalAlpha = 1;
   }
 }

@@ -423,6 +423,8 @@ export class WarView {
     let best = from, most = -1; for (const turn of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8]) { const f = free(from + turn); if (f > most + 0.5) { most = f; best = from + turn; } if (f > R * 2.6) break; }
     this.place(this.look); this.near_ = null; this.target = null; this.back = { ...this.rest }; this.goal = spot(best);
   }
+  /** Straight at a planet, as if you land on it. */
+  plunge(i: number): void { const o = this.globes[i]; if (!o) return; this.near_ = null; this.target = null; this.goal = { x: o.x, z: o.z, d: 4.6, yaw: this.goal.yaw }; }
   /** How much the picture streaks. */
   set rush(v: number) { if (this.film) this.film.look.rush = v; }
   land(): void { this.people = []; this.flying = null; this.again?.(); }
