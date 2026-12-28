@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compare } from "../../../core/shared/fair.ts";
-import { duelOf } from "../../../core/shared/round.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { takerOf, type RoundModes, type RoundOrder } from "../../../core/shared/round.ts";
+import { duelOf, takerOf, type RoundModes, type RoundOrder } from "../../../core/shared/round.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import { defaultContent, store } from "../library.ts";
 import type { Seen } from "../schema.ts";
@@ -131,6 +130,17 @@ describe("coming back", () => {
       expect(seen().guests[last].points - before).toBe(Math.round(worth("10,8,6,5,4,3,2,1", n) * times));
       expect(seen().guests.p0.gain).toBe(10);
     }
+  });
+  it("shows a comeback in the round and pays it in the standings", () => {
+    const people = many(8), wins = [...people], { sim, orders, to, seen } = party({ people, wins });
+    sim.startMatch(); to("points"); to("vote");
+    wins.unshift(wins.pop()!);
+    to("points");
+    const goals = orders[1].stake!.goals!, order = wins.map((id, i) => ({ id, place: i + 1 }));
+    expect(duelOf(goals.p7, "p7", order).won).toBe(true);
+    expect(duelOf(goals.p0, "p0", order)).toMatchObject({ won: false, foe: "p7" });
+    expect(seen().guests.p7.gain).toBe(20);
+    expect(seen().order[0]).toBe("p7");
   });
   it("lets somebody who is behind come back now and then, while the best still wins most parties", () => {
     // Two who are good, four in the middle and two beginners. How well somebody does in a round is that and luck.

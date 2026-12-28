@@ -209,23 +209,26 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   }
   /** What this round is about: the points, who can take the lead with them, and for everybody whom they can pass. */
   private stake(): Stake {
-    const g = this.guests, all = this.ranking, [first, ...rest] = all, pays = this.pays(all.length), win = pays[0], last = this.round >= this.rounds, lead = g[first]?.points ?? 0, near = rest.filter((id) => g[id].points + win > lead).length;
+    const g = this.guests, all = this.ranking, [first, ...rest] = all, pays = this.pays(all.length), win = pays[0], last = this.round >= this.rounds, lead = g[first]?.points ?? 0;
+    const multipliers = this.multipliers(), maximum = (id: string) => Math.round(win * (multipliers?.[id] ?? 1));
+    const near = rest.filter((id) => g[id].points + maximum(id) > lead).length;
     const points = (n: number) => `${n} ${n === 1 ? "point" : "points"}`, goals: Record<string, Goal> = {};
     if (lead) for (const [i, id] of all.entries()) {
       // The lead when one win is enough for it, and otherwise the next one above.
-      const top = i > 0 && lead - g[id].points < win - (pays[1] ?? 0) + 1, foe = i === 0 ? all[1] : top ? first : all[i - 1], gap = g[foe].points - g[id].points, them = g[foe].name;
+      const top = i > 0 && lead - g[id].points < maximum(id) - (pays[1] ?? 0) + 1, foe = i === 0 ? all[1] : top ? first : all[i - 1], gap = g[foe].points - g[id].points, them = g[foe].name;
       // For the lead everybody counts who can still end above you.
-      const foes = i === 0 || top ? [foe, ...all.filter((o) => o !== foe && o !== id && g[o].points + win > g[id].points)] : [foe], behind = Object.fromEntries(foes.map((o) => [o, g[o].points - g[id].points]));
+      const foes = i === 0 || top ? [foe, ...all.filter((o) => o !== foe && o !== id && g[o].points + maximum(o) > g[id].points)] : [foe], behind = Object.fromEntries(foes.map((o) => [o, g[o].points - g[id].points]));
       const tied = last ? "Level with {foe}: most games won decides" : gap ? "Now you are level with {foe}" : "Still level with {foe}";
       goals[id] = i === 0
-        ? { title: last ? "Win the party!" : gap ? "Keep the lead!" : "Take the lead!", about: gap ? `${them} is ${points(-gap)} behind you` : `${them} has just as many points`, foes, behind, pays, won: last ? "You win the party!" : gap ? "You still lead!" : "The lead is yours!", lost: "{foe} passes you", tied }
-        : { title: top ? (last ? "Win the party!" : "Take the lead!") : `Pass ${them}!`, about: gap ? `You are ${points(gap)} behind ${top ? them : ""}`.trim() : `You have as many points as ${them}`, foes, behind, pays, won: top ? (last ? "You win the party!" : "You take the lead!") : `You pass ${them}!`, lost: gap ? "{foe} stays in front of you" : "{foe} passes you", tied };
+        ? { title: last ? "Win the party!" : gap ? "Keep the lead!" : "Take the lead!", about: gap ? `${them} is ${points(-gap)} behind you` : `${them} has just as many points`, foes, behind, pays, multipliers, won: last ? "You win the party!" : gap ? "You still lead!" : "The lead is yours!", lost: "{foe} passes you", tied }
+        : { title: top ? (last ? "Win the party!" : "Take the lead!") : `Pass ${them}!`, about: gap ? `You are ${points(gap)} behind ${top ? them : ""}`.trim() : `You have as many points as ${them}`, foes, behind, pays, multipliers, won: top ? (last ? "You win the party!" : "You take the lead!") : `You pass ${them}!`, lost: gap ? "{foe} stays in front of you" : "{foe} passes you", tied };
     }
     return {
-      title: last && this.rounds > 1 ? "The last round!" : `Round ${this.round} of ${this.rounds}`, prize: "", spoils: `+${points(win)}`, pays, color: last ? "#ff8a5c" : "#ffc94d", ...(lead ? { goals } : {}),
+      title: last && this.rounds > 1 ? "The last round!" : `Round ${this.round} of ${this.rounds}`, prize: "", spoils: `+${points(win)}`, pays, multipliers, color: last ? "#ff8a5c" : "#ffc94d", ...(lead ? { goals } : {}),
       about: !lead ? `The winner gets ${win} points` : !near ? `${g[first].name} leads by a lot. Stop them!` : last ? `${near + 1} people can still win the party` : `${g[first].name} leads. ${near === 1 ? "1 person" : `${near} people`} can pass them now`,
     };
   }
+  private multipliers(): Record<string, number> | undefined { return this.behind ? { [this.behind]: this.boost } : undefined; }
   /** What every place of this round is worth. */
   private pays(n: number): number[] { return Array.from({ length: n }, (_, i) => Math.round(worth(this.rules.prizes, i + 1) * this.worthTimes)); }
   private write(law: Law): void {
@@ -246,11 +249,11 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   private score(): void {
     this.dice = this.trip.dice;
     for (const g of Object.values(this.guests)) { g.gain = 0; g.place = 0; }
-    const order = this.trip.places!, pays = this.pays(order.length);
+    const order = this.trip.places!, pays = this.pays(order.length), multipliers = this.multipliers();
     for (const came of order) {
       const { id, place } = came, g = this.guests[id];
       if (!g) continue;
-      g.place = place; g.gain = Math.round(payOf(pays, came, order) * (id === this.behind ? this.boost : 1)); g.points += g.gain;
+      g.place = place; g.gain = payOf(pays, came, order, multipliers); g.points += g.gain;
       if (place === 1) g.won++;
       const p = this.state.players.get(id);
       if (p) { p.kos = g.points; p.wins = g.won; }
