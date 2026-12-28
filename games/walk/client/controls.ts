@@ -99,7 +99,9 @@ export class Controls {
 
   axis(): { x: number; y: number } {
     if (this.stick) {
-      const { x, y } = this.stick, d = Math.hypot(x, y);
+      // A thumb sweeping forward tends to arc. Trim the first few degrees of sideways travel.
+      const { x: raw, y } = this.stick, drift = Math.abs(y) * DEAD;
+      const x = Math.sign(raw) * Math.max(0, Math.abs(raw) - drift) / (1 - DEAD), d = Math.hypot(x, y);
       return d < DEAD ? { x: 0, y: 0 } : { x: x / Math.max(1, d), y: y / Math.max(1, d) };
     }
     const h = (k: string) => (this.held.has(k) || this.tapped.has(k) ? 1 : 0), x = h("right") - h("left"), y = h("down") - h("up"), d = Math.hypot(x, y) || 1;

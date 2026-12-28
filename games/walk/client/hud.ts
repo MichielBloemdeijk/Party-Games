@@ -5,7 +5,7 @@ import type { Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { save, saved } from "../../../core/client/session.ts";
 import { heartsOf, offer, LABEL, type Offer } from "../acts.ts";
-import { SPLIT, inSplit, sideOf, TITLE, choices, finish, parts, spot, within } from "../road.ts";
+import { SPLIT, inSplit, sideOf, TITLE, choices, finish, spot, within } from "../road.ts";
 import { CAR, FAN, type Fx, type Player, type WalkState } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { tone } from "./sounds.ts";
@@ -27,14 +27,14 @@ export const HELP = (touch: boolean): [string, string[]][] => [
   ["In four pictures", [`<div class="cards">${draw(BUS + man(112, "#5fd0ff", 8), "<b>Stay ahead of the bus</b>")}${draw(`<path d="M150 30h-34M150 42h-30M150 54h-34" stroke="#cfe4ff" stroke-width="3" stroke-linecap="round"/>${man(96, "#ffd34d", 6)}${man(62, "#5fd0ff")}${man(30, "#ff8fb0")}`, "<b>Walk behind others</b>")}${draw(`<ellipse cx="75" cy="64" rx="24" ry="7" fill="none" stroke="#9dffb0" stroke-width="4"/><ellipse cx="75" cy="64" rx="44" ry="11" fill="none" stroke="#ffd34d" stroke-width="3" stroke-dasharray="7 5"/>${man(75, "#5fd0ff")}`, "<b>Step on the ring</b>")}${draw(`${man(52, "#ff8fb0", 10)}${man(78, "#5fd0ff", -4)}<path d="M45 40q16-9 32 0" stroke="#0b1030" stroke-width="7" stroke-linecap="round" fill="none"/>${man(122, "#8fe06a", 62)}`, "<b>Help, or trip them</b>")}</div>`, `<details><summary>More</summary>${more(touch).map(([t, all]) => `<h3>${t}</h3><ul>${all.map((x) => `<li>${x}</li>`).join("")}</ul>`).join("")}</details>`]],
 ];
 const more = (touch: boolean): [string, string[]][] => [
-  ["Winning", ["The bus honks, and then it comes for the last one. Does it get you? That costs a <b>heart</b>. No hearts left? Then you have to get on.", "The last one who still walks wins. Or the first one at the snack bar."]],
+  ["Winning", ["The bus honks, and then it comes for the last one. Does it get you? That costs a <b>heart</b>. No hearts left? Then you have to get on.", "The last walker or the first to the snack bar wins. On the last street, run forward and hit two beats in a row for a burst of speed."]],
   ["Buttons", [touch ? "<b>Left thumb</b>: up is faster, down is slower, left and right is steering." : "<b>WASD or arrows</b>: up is faster, down is slower.", `<b>${touch ? "Step" : "Space or click"}</b> on the ring, <b>${touch ? "Push" : "Shift or right click"}</b> to push, <b>${touch ? "Arm" : "E or middle click"}</b> to hold on to each other.`, "Do you lean over? Step to the side of the arrow."]],
   ["On the bus", ["You come back as a crow, a car or a fan. Help your friends, or not.", "At a bus stop, whoever did the most may get off again."]],
 ];
 
 /** The symbols that the kit does not have. */
 const SIGN: Record<string, string> = { Step: FOOT, "Arm in arm": ARMS, "Let go": ARMS, "Hop on": BIKE, Umbrella: BROLLY, Carry: "pull", "Help up": "five", "Shake!": "turn", "Shoo!": "boo", Trip: "kick", Honk: '<path d="M1 8h6L17 2v20L7 16H1z"/><path d="M19 7.500a6 6 0 0 1 0 9zM19 2.500a10 10 0 0 1 0 19v-3a7 7 0 0 0 0-13z"/>', Bottle: DROP.replace(' fill="#6fd0ff"', ""), Change: "swap", "Take lamp": "star", "Jump off": "jump", "Put down": "wait", Peel: "sausage", Hose: "spray" };
-const pic = (inside: string, cls = "") => el("i", { className: `pic ${cls}`, innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${inside}</svg>` });
+const pic = (inside: string, cls = "") => el("i", { className: `walk-pic ${cls}`, innerHTML: `<svg viewBox="0 0 24 24" aria-hidden="true">${inside}</svg>` });
 
 /** What the walk says on the screen of core/client/game-hud.ts, with your legs and the bus behind you added to it. */
 export class Hud {
@@ -97,7 +97,7 @@ export class Hud {
     if (state.things.has(p.by)) return ["Enjoy the ride!", false];
     if (p.by) return [`${state.players.get(p.by)?.name} carries you`, false];
     // First the bus.
-    if (state.hunt > 0 && state.prey === me && gap < 16) return [p.arm ? "He wants you! Hold on and walk!" : "He wants you! Walk!", true];
+    if (state.hunt > 0 && state.prey === me && gap < 16 && p.down <= 0) return [this.touch ? "Run! Push the stick up!" : "Run! Hold W or ↑", true];
     if (p.x > this.goal - 62) return ["", false];
     if (gap < 4.5 && p.safe <= 0) return ["The bus is right behind you!", true];
     if (p.down > 0) return ["", false];
@@ -113,15 +113,18 @@ export class Hud {
     if (within(here, "kebab", W) && [...state.things.values()].some((t) => t.kind === "van" && t.n)) return ["Kebab! Stand still at the window", false];
     if (p.legs < 14) return [this.labels[2] === "Arm in arm" ? "Your legs are gone. Take an arm!" : p.near < 2 ? "Your legs are gone. Walk behind somebody" : "", false];
     if (within(here, "stop", W) && gap > 9) return ["Bus stop: stand still to rest", false];
-    return [this.teach(p, state), false];
+    return [this.teach(p), false];
   }
 
   /** The first evening: one thing at a time, and the next one when you have done it. */
-  private teach(p: Player, state: WalkState): string {
+  private teach(p: Player): string {
     const n = this.learned - 1; if (n >= 3 || !p.alive) return "";
     if (n === -1 && p.v > 3.4) this.lesson += this.dt * 1.4; if (n === 0 && p.near > 1) this.lesson += this.dt; if (n === 1 && p.groove >= 2) this.lesson = 9; if (n === 2 && p.arm) this.lesson = 9;
     this.taught += this.dt; if (this.taught > 14 || this.lesson > 2.5 || (n === 2 && this.walked > 75)) { this.learned++; this.lesson = this.taught = 0; save("walk-lessons", String(this.learned)); }
-    void state; if (n === -1) return this.touch ? "Push the stick up to walk faster" : "Hold W to walk faster"; return n === 0 ? "Walk close to others: your legs last longer" : n === 1 ? (this.labels[0] === "Step" ? "Press Step when the ring is at your feet" : "") : this.labels[2] === "Arm in arm" ? "Tired? Take somebody's arm" : "";
+    if (n === -1) return this.touch ? "Push the stick up to walk faster" : "Hold W to walk faster";
+    if (n === 0) return "Stay close to save your legs";
+    if (n === 1) return this.labels[0] !== "Step" ? "" : this.touch ? "Tap Step when the rings meet" : "Press Space when the rings meet";
+    return this.labels[2] === "Arm in arm" ? "Tired? Take somebody's arm" : "";
   }
   /** Two ways: an arrow and a name on each side, and who walks there. */
   private drawFork(state: WalkState, content: Content, self: Player | undefined): void {
@@ -140,7 +143,7 @@ export class Hud {
     if (self && !self.alive && this.dropped && self.good > this.wasGood) { this.dropped = false; this.kit.call("Thanks!", { small: this.deeds(self), color: "#7fe05a", seconds: 1.3 }); } this.wasGood = self?.good ?? 0;
     // GO! has the screen for itself.
     if (state.phase === "countdown") this.quiet = 1.3;
-    let i = 0; const last = (parts(state.route).length - 1) * W.part;
+    let i = 0;
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
@@ -161,6 +164,7 @@ export class Hud {
     $("road").hidden = !live;
     if (live) this.drawRoad(state, content, me);
     const gap = self ? self.x - state.bus : 99; let [text, bad] = live && self?.inGame ? this.line(state, content, self, gap, me) : ["", false];
+    if (!live || (state.hunt > 0 && state.prey !== me)) this.alarm[1] = 0;
     this.dt = dt; if (bad) this.alarm = [text, 1.4]; else if ((this.alarm[1] -= dt) > 0 && self?.alive && self.down <= 0) [text, bad] = [this.alarm[0], true];
     // The same red line only for a moment: after that you know.
     if (bad && text === this.nagged) { if ((this.nag += dt) > 2.6) [text, bad] = ["", false]; } else if (bad) { this.nagged = text; this.nag = 0; } else if (gap > 8 && state.hunt <= 0) this.nagged = "";
@@ -169,13 +173,15 @@ export class Hud {
     $("tip").hidden = !text || this.quiet > 0; $("tip").classList.toggle("bad", bad);
     this.once("tip", text, () => { const e = $("tip"); e.classList.remove("new"); void e.offsetWidth; e.classList.add("new"); return [el("span", {}, text)]; });
     document.body.classList.toggle("chased", live && walking && gap < 6 && self!.safe <= 0);
-    document.body.classList.toggle("final", live && !!self?.alive && self.x > this.goal - 52); document.body.classList.toggle("homing", view.homing); void last;
+    document.body.classList.toggle("final", live && !!self?.alive && self.x > this.goal - 52); document.body.classList.toggle("homing", view.homing);
+    document.body.classList.toggle("step-now", view.stepNow);
 
     this.drawLegs(self, live && walking && !!own, own, dt);
 
     for (const [id, t] of this.talk) {
       const at = view.spots.get(id); t.t -= dt;
-      t.e.style.display = at && this.quiet <= 0 && this.count.hidden ? "" : "none";
+      const speaker = state.players.get(id);
+      t.e.style.display = at && this.quiet <= 0 && this.count.hidden && !state.hunt && speaker?.alive && !speaker.down && !speaker.snake ? "" : "none";
       if (at) t.e.style.transform = `translate(${at.x.toFixed(1)}px, ${(at.y - 24).toFixed(1)}px) translate(-50%, -100%)`;
       if (t.t <= 0 || !state.players.has(id)) { t.e.remove(); this.talk.delete(id); }
     }
@@ -183,8 +189,12 @@ export class Hud {
 
   /** The last metres, one big number at a time, with a drum. */
   private meters(left: number): void {
-    const n = left > 52 || left < 0.5 ? 0 : left > 10 ? Math.ceil(left / 10) * 10 : left > 5 ? 10 : 5; if (n === this.metres) return; this.metres = n; this.count.hidden = !n; if (!n) return;
-    this.count.textContent = String(n); this.count.style.setProperty("--near", String(1 + (50 - n) / 70)); this.count.classList.remove("new"); void this.count.offsetWidth; this.count.classList.add("new"); tone("low", 1); tone("thud", 0.4 + (50 - n) / 80);
+    const n = left > 50 || left <= 0 ? 0 : left > 10 ? Math.ceil(left / 10) * 10 : left > 5 ? 10 : 5;
+    // The title or a duel can hide this for a moment. Never bring an old distance back.
+    if (n) setText(this.count, `${Math.ceil(left)} m`);
+    if (n === this.metres) return;
+    this.metres = n; this.count.hidden = !n; if (!n) return;
+    this.count.classList.remove("new"); void this.count.offsetWidth; this.count.classList.add("new"); tone("low", 1); tone("thud", 0.4 + (50 - n) / 80);
   }
   /** Your legs, what they cost right now and why. */
   private drawLegs(self: Player | undefined, on: boolean, own: { legs: number; groove: number } | null, dt: number): void {
@@ -219,6 +229,7 @@ export class Hud {
       const left = `${(11 + ((p.x - state.bus) / (front - state.bus)) * 85).toFixed(1)}%`; if (d.style.left !== left) d.style.left = left;
     }
     const self = state.players.get(me);
-    setText(box.lastElementChild!.lastElementChild!, `${Math.max(0, Math.round((finish(state.route, W, mode) - (self?.alive ? self.x : front)) / 5) * 5)} m`);
+    const remaining = Math.max(0, finish(state.route, W, mode) - (self?.alive ? self.x : front));
+    setText(box.lastElementChild!.lastElementChild!, `${remaining > 50 ? Math.round(remaining / 5) * 5 : Math.ceil(remaining)} m`);
   }
 }

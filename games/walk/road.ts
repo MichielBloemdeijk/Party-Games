@@ -23,7 +23,7 @@ export const TITLE: Record<Kind, [name: string, what: string]> = {
   kebab: ["The Kebab Van", "There are only two left. Grab one, or grab it from a friend"],
   bike: ["A Friend on a Bike", "There is room for one on the back"],
   stop: ["Bus Stop", "Stand still to rest your legs, for as long as you dare"],
-  last: ["The Last Stretch", "No more warnings. First at the snack bar wins"],
+  last: ["The Last Stretch", "Link two steps to sprint to the snack bar!"],
   "?": ["", ""],
 };
 
