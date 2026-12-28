@@ -7,6 +7,7 @@ import type { Forecast, Luck } from "../forecast.ts";
 import { el } from "../../../core/client/dom.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { GameHud, type Frame, type Someone } from "../../../core/client/game-hud.ts";
+import { unit } from "../../../core/client/game-bits.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
@@ -32,7 +33,7 @@ export interface Campaigning {
   wonder: { cost: Record<Kind, number>; can: boolean; on: boolean } | null;
 }
 /** Something that floats above the map. */
-export interface Label { key: string; kind: "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean; /** The sum of an attack: yours, theirs, their colour, and whether all of it is shown. */ sum?: { mine: Why; wall: Why; color: string; open: boolean } }
+export interface Label { key: string; kind: "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean; /** Also when it is out of view, at the edge of the screen. */ edge?: boolean; /** The sum of an attack: yours, theirs, their colour, and whether all of it is shown. */ sum?: { mine: Why; wall: Why; color: string; open: boolean } }
 /** 2 ships + 1 shield: symbols with numbers. */
 const sum = (w: Why, defends: boolean): HTMLElement => el("u", {}, ...w.flatMap(([k, n], i) => { const r = REASONS[k]; return [...(i ? [el("i", {}, n < 0 ? "\u2212" : "+")] : []), el("span", { className: k }, r === "crown" ? sign("crown") : drawn(k === "card" && defends ? "shield" : r), String(Math.abs(n)))]; }));
 
@@ -170,7 +171,10 @@ export class FlareHud {
         b.box.replaceChildren(el("div", {}, ...(l.kind === "danger" ? [sign("skull")] : [drawn(pic)]), ...(v ? [el("b", {}, String(total(v.mine))), el("em", {}, total(v.mine) > total(v.wall) ? ">" : total(v.mine) < total(v.wall) ? "<" : "="), el("b", { className: "foe" }, String(total(v.wall)))] : l.n === undefined ? [] : [el("b", {}, String(l.n))]), ...(v?.open ? [el("div", { className: "sum" }, sum(v.mine, false), el("em", {}, "vs"), sum(v.wall, true))] : [])));
         if (v) b.box.style.setProperty("--foe", v.color);
       }
-      const p = project(l.at, l.high ?? 0), out = p.x < -30 || p.x > innerWidth + 30 || p.y < -30 || p.y > innerHeight + 30;
+      const p = project(l.at, l.high ?? 0), u = unit();
+      if (l.edge) { const low = innerHeight - (parseFloat(document.body.style.getPropertyValue("--bar")) || 0) - 34, x = Math.max(44, Math.min(innerWidth - 44, p.x)), y = Math.max(innerWidth < innerHeight ? 176 : 118, Math.min(low, p.y)), away = Math.hypot(p.x - x, p.y - y) > 30; b.box.classList.toggle("edge", away); if (away) { b.box.style.setProperty("--turn", `${Math.atan2(p.y - y, p.x - x).toFixed(2)}rad`); p.x = x; p.y = y; } }
+      else if (v) { p.x = Math.max(100 * u, Math.min(innerWidth - 150 * u, p.x)); p.y = Math.min(p.y, innerHeight - (parseFloat(document.body.style.getPropertyValue("--bar")) || 0) - 30 * u); }
+      const out = p.x < -30 || p.x > innerWidth + 30 || p.y < -30 || p.y > innerHeight + 30;
       if (b.box.hidden !== out) b.box.hidden = out;
       if (!out) b.box.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
     }

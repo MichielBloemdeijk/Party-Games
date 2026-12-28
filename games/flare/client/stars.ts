@@ -219,11 +219,12 @@ export class Stars {
       const hero = this.staged > 0 && i === this.last.at, at = this.last, y0 = hero ? at.y : 0.05;
       const r = hero ? at.r : mix(s.size * (mine ? 0.92 : 0.74), Math.max(0.62, s.size * 1.15) + 0.14 * hot, Math.min(1, hot)) * big * (1 + 0.11 * thump) * (0.94 + ((i * 13) % 7) * 0.02) * (1 - 0.35 * ash) * (1 + white * 0.4), own = (i * 0.317) % 1;
       c.set(s === s0 && this.land[i] === LAND.SUN ? SUNS[(i * 7) % SUNS.length] : s.color); e.set(s.edge);
-      if (hot > 0.02) { c.lerp(HOT, Math.min(1, hot * 2)); e.lerp(BLOOD, Math.min(1, hot * 2)); } if (ash > 0.02) { c.lerp(COAL, ash); e.lerp(CINDER, ash); } if (white > 0.02) { c.lerp(PALE, white); e.lerp(PALE, white); }
-      const power = s.power * (mine || hot > 0.02 ? 1.12 : 0.62) * lit * (1 + 0.35 * thump), wide = (s.wide + hot * (big > 1.04 && !this.staged ? 2.2 : 1)) * (ash > 0.5 ? 0.6 : 1);
+      if (!mine && hot < 0.02 && !hero) { const g = (c.r + c.g + c.b) / 3; c.lerp(GREY.setRGB(g * 0.95, g, g * 1.12), 0.3); e.lerp(GREY.setRGB((e.r + e.g + e.b) / 3, (e.r + e.g + e.b) / 3, (e.r + e.g + e.b) / 2.6), 0.3); }
+      if (hot > 0.02) { { const k = Math.min(1, hot * 6); c.lerp(HOT, k); e.lerp(BLOOD, k); } } if (ash > 0.02) { c.lerp(COAL, ash); e.lerp(CINDER, ash); } if (white > 0.02) { c.lerp(PALE, white); e.lerp(PALE, white); }
+      const power = s.power * (mine || hot > 0.02 ? 1.12 : 0.54) * lit * (1 + 0.35 * thump), wide = (s.wide + hot * (big > 1.04 && !this.staged ? 2.2 : 1)) * (ash > 0.5 ? 0.6 : 1);
       if (hero) this.glow.copy(c).lerp(PALE, 0.25);
       balls.set("at", x, y0, z, r); balls.set("tint", c.r, c.g, c.b, hero ? power * 0.86 : power); balls.set("edge", e.r, e.g, e.b, hot); balls.set("kin", hero ? own - 1 : own, s.spots, s.grain, cold); balls.next();
-      const glow = s.halo * ((mine ? 1 : 0.46) + 0.7 * hot + (big > 1.04 && hot > 0.1 ? 0.5 : 0)) * Math.min(1.2, big) * lit * (1 - 0.7 * ash) * (1 + 0.5 * thump);
+      const glow = s.halo * ((mine ? 1 : 0.28) + 0.7 * hot + (big > 1.04 && hot > 0.1 ? 0.5 : 0)) * Math.min(1.2, big) * lit * (1 - 0.7 * ash) * (1 + 0.5 * thump);
       halos.set("at", x, y0, z, r); halos.set("tint", c.r, c.g, c.b, hero ? glow * 0.6 : glow); halos.set("edge", e.r, e.g, e.b, hero ? 1.7 : Math.max(1.4, wide)); halos.set("look", own, (mine || big > 1.5 ? s.arcs : 0) + 3 * hot * Number(ash < 0.5), hot, this.land[i] === LAND.GIANT && !cold ? (mine ? 1 : 0.4) : hot * 0.5); halos.next();
       if (hot > 0.25 && !this.staged) for (let k = 0; k < 6; k++) { const j = AROUND[i][k]; if (j < 0 || !isOpen(this.land[j]) || !fires.room) continue; const go = clamp(hot * 1.15 - 0.22 + 0.07 * Math.sin(T * 1.3 + k * 2)); fires.set("at", x, z, X(j), Z(j)); fires.set("look", go, own + k * 0.17, (0.35 + 0.75 * hot) * Math.min(1, big) * lit, k % 2 ? 1 : -1); fires.next(); }
     }
@@ -264,6 +265,6 @@ export class Stars {
   }
 }
 /** No two yellow stars look the same. */
-const SUNS = ["#ffb52e", "#ffc94a", "#ff9c22", "#ffd873", "#ffae34"];
+const SUNS = ["#ffc24a", "#ffe08a", "#ffa02e", "#fff0c2", "#ffd05e", "#ffb640", "#fff3d6"], GREY = new THREE.Color();
 const HOT = new THREE.Color("#ff6a14"), BLOOD = new THREE.Color("#d01c08"), COAL = new THREE.Color("#4a1408"), CINDER = new THREE.Color("#1c0806"), PALE = new THREE.Color("#fff4e0");
 export { LIGHT };

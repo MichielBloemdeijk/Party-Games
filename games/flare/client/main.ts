@@ -33,7 +33,8 @@ import { el, toast as say } from "../../../core/client/dom.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
 /** A line of words. It says what went wrong, or what something does the first time, and never stays when a film starts. */
-const toast = (text: string): void => { if (!replay.active) say(text); };
+/** One voice at a time: while the first turn is explained, nothing else speaks. */
+const toast = (text: string): void => { if (!replay.active && !coach.speaks) say(text); };
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
 await loadModels();
@@ -60,11 +61,13 @@ const now_ = (): Known => (replay.active ? replay : known.land.length ? known : 
 const seen = (): Seen => replay.active ? replay.seen : camp.finale ? finale() : mine() ?? { owners: state.owners as unknown as Cells, ships: state.ships as unknown as Cells, builds: state.builds as unknown as Cells, wrecks: state.wrecks as unknown as Cells, done: NONE };
 /** In the finale only the places that everybody fights for still have buildings. */
 const finale = (): Seen => { const at = new Set(camp.front!.tiles.filter((_, k) => !camp.front!.nodes[k].gone)); return { owners: camp.owners(), ships: NONE, builds: [...state.builds].map((b, i) => (at.has(i) ? b : 0)), wrecks: NONE, done: NONE }; };
+/** Fire is yellow and orange here, so nobody else may be: lemon, lime and peach instead. */
+const CLEAR: Record<string, string> = { "#ffd166": "#f3e73c", "#dce775": "#a5e635", "#ff9f1c": "#ffc2a1", "#ffd34d": "#f3e73c" };
 /** Teammates share a colour, so each gets their own shade. */
 function hex(o: number): string {
   const p = state.players.get(state.seats[o - 1]);
   if (!p) return "#8892aa";
-  const c = colorOf(p as never);
+  const base = colorOf(p as never), c = CLEAR[base] ?? base;
   if (!teams.count) return c;
   const n = [...state.seats].slice(0, o - 1).filter((id) => state.players.get(id)?.team === p.team).length;
   return n ? `#${new THREE.Color(c).offsetHSL([0, 0.045, -0.045, 0.08][n % 4], 0, [0, 0.12, -0.1, 0.05][n % 4]).getHexString()}` : c;
@@ -433,8 +436,9 @@ function frame(now: number): void {
   }
   if (you) hud.frame(state, content, you, me, counts, hex, capitals(), holding, !camp.on && !watch && state.phase !== "lobby", dt);
   hud.place(labels, (i, h) => view.project(i, h));
-  coach.update(lesson(w, v, o, act), (i) => { const f = view.shipAt(i); return f ? view.spot(f.x, 0.6, f.z) : view.project(i, 0.2); }, keepOff);
-  hud.tip(state, w, menu?.visible || camp.hud.panel || selected >= 0 || chosen || aiming || camp.raising || state.phase !== "playing" ? -1 : over, cold(), over >= 0 && camp.on ? camp.tip(w, over) : []);
+  coach.update(lesson(w, v, o, act), (i) => { const f = view.shipAt(i); return f ? view.spot(f.x, 0.6, f.z) : view.project(i, 0.2); }, keepOff, (i) => { const back = { ...view.goal }; view.shot({ x: X(i), z: Z(i), d: Math.max(9, back.d * 0.8) }); returning = { to: back, at: performance.now() + 3000 }; view.touched = false; });
+  if (coach.speaks) document.getElementById("toast")!.classList.remove("show");
+  hud.tip(state, w, menu?.visible || camp.hud.panel || selected >= 0 || chosen || aiming || camp.raising || state.phase !== "playing" || coach.speaks ? -1 : over, cold(), over >= 0 && camp.on ? camp.tip(w, over) : []);
   camp.render(dt);
   menu?.update(state as never, menuContent(content!), me);
   view.stars.pointer = over; view.stars.near = free && view.stars.staged < 0.1 && view.goal.d < 9 ? 1 : 0;
@@ -465,9 +469,10 @@ function capitals(): ReadonlyMap<string, { x: number; y: number }> {
 }
 /** Everything with a symbol above the map. */
 function label(w: World, v: Seen, o: number, act: boolean, places: Known): void {
-  labels.length = 0;
+  labels.length = 0; const threat = new Set<number>();
+  if (act && !camp.on) places.suns.forEach((n, i) => { if (!n) return; const r = reachOf(n); for (let j = 0; j < SIZE; j++) if (v.owners[j] === o && distance(i, j) <= r) { threat.add(i); return; } });
   if (camp.on || state.phase === "lobby" || state.phase === "results" && !replay.active) return;
-  if (!replay.active || replay.part === "reveal") places.suns.forEach((n, i) => { if (n && places.land[i]) labels.push({ key: `s${i}`, kind: "sun", at: i, high: 1.25, n, hot: n === 1, ghost: !replay.active && !state.suns[i] }); });
+  if (!replay.active || replay.part === "reveal") places.suns.forEach((n, i) => { if (n && places.land[i]) labels.push({ key: `s${i}`, kind: "sun", at: i, high: 1.25, n, hot: n === 1, ghost: !replay.active && !state.suns[i], edge: act && threat.has(i) }); });
   if (!act || !outlook) return;
   // What your plan does with a sun: a snowflake where one goes out, and a pale flame where one will light up.
   const card = mine()?.card; if (card?.id === "cool" && state.suns[card.at]) labels.push({ key: `s${card.at}`, kind: "cold", at: card.at, high: 1.25 });
@@ -479,11 +484,13 @@ function label(w: World, v: Seen, o: number, act: boolean, places: Known): void 
   if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i] && !places.suns[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.3 });
 }
 /** What the explanation may not cover: your own systems, and every fleet. */
-const keepOff = (): { x: number; y: number }[] => { const out: { x: number; y: number }[] = [], o = seat(); for (let i = 0; i < SIZE; i++) if (state.owners[i] === o || view.shipAt(i)) { const p = view.project(i, 0.2); if (p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight) out.push(p); } return out; };
+const keepOff = (): { x: number; y: number; w: number }[] => { const out: { x: number; y: number; w: number }[] = [], o = seat(); for (let i = 0; i < SIZE; i++) { const ship = !!view.shipAt(i); if (state.owners[i] === o || ship) { const p = view.project(i, 0.2); if (p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight) out.push({ ...p, w: ship || state.builds[i] & BUILD.CORE ? 3 : 1 }); } } return out; };
+/** Nothing covers it, and it is not at the edge of the screen. */
+const seenWell = (i: number): boolean => { const p = view.project(i, 0.2), bar = document.getElementById("bar")!.getBoundingClientRect(); return p.x > 60 && p.x < innerWidth - 60 && p.y > 90 && p.y < (bar.height ? bar.top : innerHeight) - 24; };
 function lesson(w: World, v: Seen, o: number, act: boolean): Parameters<Coach["update"]>[0] {
   const p = mine(), all = act ? fresh() : [], suns = !!content!.modes[state.mode]?.suns && !camp.on && !!o && state.phase === "playing";
   let goal = -1, best = -9, sun = -1;
-  if (suns && act && selected >= 0) for (const i of reach(w, selected, powerCache(w)).keys()) { const s = (v.owners[i] === o ? -5 : v.owners[i] ? 1 : 2) + (state.land[i] === LAND.GIANT ? 2 : 0) - (fire().has(i) ? 6 : 0); if (s > best) { best = s; goal = i; } }
+  if (suns && act && selected >= 0) for (const i of reach(w, selected, powerCache(w)).keys()) { const s = (v.owners[i] === o ? -5 : v.owners[i] ? 1 : 2) + (state.land[i] === LAND.GIANT ? 2 : 0) - (fire().has(i) ? 6 : 0) - (seenWell(i) ? 0 : 3); if (s > best) { best = s; goal = i; } }
   if (suns) state.suns.forEach((n, i) => { if (n && (sun < 0 || distance(i, view.near()) < distance(sun, view.near()))) sun = i; });
   const site = chosen && act ? [...sites(w, o, chosen, powerCache(w)).keys()].filter((i) => state.owners[i] === o && !v.ships[i] && !p!.moves.some((m) => m.from === i) && !(v.builds[i] & BUILD.CORE)).sort((a, b) => view.project(b).y - view.project(a).y)[0] ?? -1 : -1;
   return { planning: act, suns: suns && !menu?.visible, round: state.round, fleet: all[0] ?? -1, selected, goal, moved: !!p?.moves.some((m) => !m.fresh), canBuy: act && p!.energy >= costOf(w, o, "ship1"), bought: act && p!.energy < (self_()?.energy ?? 0), chosen: !!chosen, site, hand: act && !!p!.hand.length && !p!.card, sun, left: sun >= 0 ? state.suns[sun] : 0 };
