@@ -8,7 +8,7 @@ const covers = import.meta.glob<string>("../../games/*/*.jpg", { eager: true, im
 const stills = import.meta.glob<string>("../../games/*/{rounds,places}/*.jpg", { eager: true, import: "default", query: "?url" });
 /** A picture from the middle of a round, or of a place, when the game has one. */
 export const stillOf = (game: string, kind: "rounds" | "places", id: string): string | undefined => stills[`../../games/${game}/${kind}/${id}.jpg`];
-type GameCard = Omit<(typeof infos)[string], "tables"> & { href: string; image: string; /** It is another room of the game before it. */ table?: boolean };
+type GameCard = Omit<(typeof infos)[string], "tables"> & { href: string; /** Where friends find it, without anything that is only for you. */ path: string; image: string; /** It is another room of the game before it. */ table?: boolean };
 function address(id: string, table = ""): string {
   const q = new URLSearchParams(location.search);
   q.delete("table");
@@ -19,7 +19,7 @@ function address(id: string, table = ""): string {
 export const GAMES: Record<string, GameCard> = Object.fromEntries(Object.entries(infos).sort(([, a], [, b]) => Number(!!b.main) - Number(!!a.main)).flatMap(([path, { tables = {}, ...info }]) => {
   const id = folder(path), image = (name: string) => covers[path.replace("game.json", `${name}.jpg`)] ?? "";
   // The picture of a table has its name.
-  return [[id, { ...info, href: address(id), image: image("cover") }], ...Object.entries(tables).map(([t, about]) => [`${id}-${t}`, { ...info, main: false, rounds: undefined, table: true, ...about, href: address(id, t), image: image(t) }])] as [string, GameCard][];
+  return [[id, { ...info, href: address(id), path: `/${id}`, image: image("cover") }], ...Object.entries(tables).map(([t, about]) => [`${id}-${t}`, { ...info, main: false, rounds: undefined, table: true, ...about, href: address(id, t), path: `/${id}?table=${t}`, image: image(t) }])] as [string, GameCard][];
 }));
 
 /** The picture of a round like "crumble/korace". */
