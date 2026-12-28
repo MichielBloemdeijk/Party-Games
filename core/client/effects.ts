@@ -56,8 +56,10 @@ export class Effects {
           if (kind == ${RING}) m = viewMatrix * vec4(at.x + p.x * at.w, at.y, at.z - p.y * at.w, 1.);
           else { m = viewMatrix * vec4(at.xyz, 1.);
             if (kind == ${SPARK}) { vec4 e = viewMatrix * vec4(at.xyz - axis.xyz, 1.); vec2 w = m.xy - e.xy; float l = length(w); vec2 d = l > .0001 ? w / l : vec2(1., 0.); m.xyz = mix(m.xyz, e.xyz, p.x * -.5 + .5); m.xy += (d * p.x + vec2(-d.y, d.x) * p.y) * at.w; }
-            else { float s = sin(look.w), o = cos(look.w); m.xy += mat2(o, s, -s, o) * p * at.w; m.z += min(at.w * .5, .6); } }
-          gl_Position = projectionMatrix * m; }`,
+            else { float s = sin(look.w), o = cos(look.w); m.xy += mat2(o, s, -s, o) * p * at.w; } }
+          gl_Position = projectionMatrix * m;
+          // Judged as if it is closer by, so that the floor never cuts it off in a straight line.
+          if (kind != ${RING} && kind != ${SPARK}) { m.z = min(-.3, m.z + at.w * (kind == ${SMOKE} ? .7 : 1.1)); vec4 f = projectionMatrix * m; gl_Position.z = f.z / f.w * gl_Position.w; } }`,
       fragmentShader: `uniform sampler2D noise; uniform float time; varying vec2 p; varying vec4 c, k;
         void main() { int kind = int(k.x + .5); float r = length(p), a = 0.; vec3 l = c.rgb; float hide = 0.;
           if (kind == ${SMOKE}) {
@@ -68,6 +70,8 @@ export class Effects {
             vec2 q = p * .16 + k.y; float n = texture2D(noise, q).r * .65 + texture2D(noise, q * 2.3 + .3).g * .35;
             float body = 1. - r * r + (n - .5) * 1.15; a = smoothstep(.08 + k.z * .45, .34 + k.z * .75, body); float h = sqrt(max(0., 1. - r * r)); l *= .7 + .42 * dot(vec3(p + (n - .5) * .8, h), vec3(-.35, .75, .55)) + .12 * n;
             #endif
+            // Fire turns red and dark.
+            l = mix(l, l * vec3(.62, .2, .12), smoothstep(.15, .8, k.z) * step(1.2, max(c.r, c.g)));
             a *= c.a; hide = a;
           } else if (kind == ${GLOW}) { a = pow(max(0., 1. - r), 2.2) * c.a; hide = 0.; }
           else if (kind == ${STAR}) { float t = atan(p.y, p.x), points = .34 + .66 * pow(abs(cos(t * 2.5)), 5.) * (.75 + .25 * cos(t * 5. + k.y * 9.)); float e = r / points; a = smoothstep(1., .8, e) * c.a; l = mix(l, vec3(1.) * max(l.r, max(l.g, l.b)), smoothstep(.75, .3, e)); hide = a; }

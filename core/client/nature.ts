@@ -1,7 +1,9 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software } from "./device.ts";
 import type { Look } from "./light.ts";
 import { CLOUDS, clock, cloudShade, noiseUniform, patch, wind } from "./shade.ts";
+import { bevel, surface } from "./surface.ts";
 
 /** Numbers that are always the same, so that a wood looks the same for everybody. */
 export function dice(seed = 1): () => number { let s = (seed * 48271 + 11) % 2147483647; return () => ((s = (s * 48271) % 2147483647) / 2147483647); }
@@ -195,6 +197,20 @@ export function land(x0: number, z0: number, x1: number, z1: number, high: (x: n
   g.computeVertexNormals();
   const m = new THREE.Mesh(g, material); m.receiveShadow = true;
   return freeing(m, g);
+}
+/** A wooden fence past these places: posts that all lean a little, and two rails. `high` gives the height of the land. One draw call. */
+export function fence(line: readonly (readonly [number, number])[], o: { color?: string; high?: (x: number, z: number) => number; tall?: number; step?: number; seed?: number } = {}): THREE.Mesh {
+  const rnd = dice(o.seed ?? 3), high = o.high ?? (() => 0), tall = o.tall ?? 0.9, step = o.step ?? 1.6, posts: THREE.Vector3[] = [], parts: THREE.BufferGeometry[] = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), x_ = new THREE.Vector3(1, 0, 0), d = new THREE.Vector3();
+  const add = (g: THREE.BufferGeometry, at: THREE.Vector3) => parts.push(g.clone().applyMatrix4(m.compose(at, q, one)));
+  for (let i = 0; i + 1 < line.length; i++) { const [ax, az] = line[i], [bx, bz] = line[i + 1], n = Math.max(1, Math.round(Math.hypot(bx - ax, bz - az) / step)); for (let k = i ? 1 : 0; k <= n; k++) { const x = ax + ((bx - ax) * k) / n, z = az + ((bz - az) * k) / n; posts.push(new THREE.Vector3(x, high(x, z), z)); } }
+  posts.forEach((p, i) => {
+    q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.12, rnd() * 0.4, (rnd() - 0.5) * 0.12)); add(bevel(0.14, tall + 0.2, 0.14, 0.03), p.clone().setY(p.y + tall / 2 - 0.1));
+    const next = posts[i + 1]; if (!next) return;
+    for (const k of [0.42, 0.8]) { d.copy(next).sub(p); const long = d.length(), at = p.clone().addScaledVector(d, 0.5); at.y += tall * k + (rnd() - 0.5) * 0.06; q.setFromUnitVectors(x_, d.normalize()); add(bevel(Math.round(long * 10) / 10 + 0.1, 0.12, 0.06, 0.02), at); }
+  });
+  const g = mergeGeometries(parts)!; for (const p of parts) p.dispose();
+  const mesh = new THREE.Mesh(g, surface("wood", { color: o.color ?? "#b08a62" })); mesh.castShadow = mesh.receiveShadow = true;
+  return freeing(mesh, g);
 }
 /** Stones that lie in the ground: from pebbles to rocks. Light on top, dark at the foot. One draw call for each of three shapes. */
 export function rocks(spots: readonly TreeSpot[], color = "#9a9aa8", seed = 2, moss?: string): THREE.Group {
