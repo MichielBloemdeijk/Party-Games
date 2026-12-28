@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PRACTICE } from "../../../core/shared/match.ts";
+import { CARD, PRACTICE } from "../../../core/shared/match.ts";
 import { LOOK } from "../../../core/shared/practice.ts";
 import game from "../game.ts";
 import { defaultContent } from "../library.ts";
@@ -75,7 +75,7 @@ describe("practice of Crumble", () => {
   }
   const say = (sim: Sim) => { for (const p of sim.state.players.values()) if (!p.bot) p.ready = true; };
   it("replaces the fighter screen and the pictures: once everybody is ready the match only counts down", () => {
-    const sim = party("first", false), m = content.modes.korace;
+    const sim = party("first", false);
     expect(sim.state.practice).toBe(PRACTICE.on);
     for (let i = 0; i < 60 * 5; i++) sim.tick(DT);
     expect(sim.state.practice).toBe(PRACTICE.on);
@@ -85,7 +85,8 @@ describe("practice of Crumble", () => {
     // And they do not come one match later either.
     sim.toLobby(); for (let i = 0; i < 90; i++) sim.tick(DT);
     sim.rehearsal!.knows = () => true; sim.startMatch();
-    expect(sim.state.timer).toBeLessThan(m.countdown + m.introTime + 0.01);
+    // Only the card, and then no time to choose a fighter.
+    expect(sim.state.timer).toBe(CARD);
   });
   it.each(["first", "never"] as const)("whoever knows the game still chooses a fighter first (%s)", (when) => {
     const sim = party(when, true), m = content.modes.korace;
