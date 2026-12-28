@@ -39,11 +39,11 @@ export type Mood = "calm" | "sniff" | "want" | "pull" | "eat" | "shake" | "sit" 
 export class Dog {
   readonly obj = new THREE.Group(); readonly kind: number; color = "#ffffff";
   /** Where the lead is tied to. */
-  readonly ring = new THREE.Vector3();
-  mood: Mood = "calm"; speed = 0; private step = 0; private since = 0; private tilt = 0; private nod = 0; private bark = 0; private seed: number;
+  readonly ring = new THREE.Vector3(); readonly neck: number;
+  mood: Mood = "calm"; speed = 0; private step = 0; private since = 0; private tilt = 0; private nod = 0; private bark = 0; private bow = 0; private seed: number;
   readonly joints = { body: new THREE.Object3D(), neck: new THREE.Object3D(), collar: new THREE.Object3D(), tail: new THREE.Object3D(), legs: [0, 1, 2, 3].map(() => new THREE.Object3D()) };
   constructor(kind: number, size = 1.3, seed = 0) {
-    const K = KINDS[(this.kind = kind % KINDS.length)], j = this.joints; this.seed = seed; this.obj.scale.setScalar(size);
+    const K = KINDS[(this.kind = kind % KINDS.length)], j = this.joints; this.seed = seed; this.neck = K.collar * size * 0.95; this.obj.scale.setScalar(size);
     this.obj.add(j.body); j.body.add(j.neck, j.tail); j.neck.position.set(K.neck[0], K.neck[1] - K.legs[3], 0); j.tail.position.set(K.rear[0], K.rear[1] - K.legs[3], 0); j.body.position.y = K.legs[3];
     j.neck.add(j.collar); j.collar.position.set(-0.05, -0.05, 0); j.collar.rotation.z = -0.5; j.collar.scale.setScalar(K.collar / 0.2);
     j.legs.forEach((l, i) => { l.position.set(i < 2 ? K.legs[0] : K.legs[1], K.legs[3], (i % 2 ? -1 : 1) * K.legs[2]); this.obj.add(l); });
@@ -59,25 +59,37 @@ export class Dog {
     j.body.position.y = high + go * Math.abs(s) * 0.09 - (m === "pull" ? 0.05 : m === "sit" || m === "good" ? 0.1 : m === "alert" ? -0.07 : 0) + this.bark * 0.08; j.body.rotation.z = this.tilt + s * gallop * 0.12; j.body.rotation.x = m === "shake" ? Math.sin(t * 42) * 0.4 : Math.sin(this.step * 0.5) * go * 0.04; j.body.rotation.y = m === "shake" ? Math.sin(t * 42 + 1) * 0.12 : 0;
     j.neck.rotation.set(m === "shake" ? Math.sin(t * 42 + 2) * 0.7 : m === "calm" || m === "sit" ? Math.sin(t * 0.9) * 0.2 : 0, m === "calm" || m === "sit" ? Math.sin(t * 0.7) * 0.5 : m === "sniff" ? Math.sin(t * 3) * 0.3 : 0, this.nod - this.tilt * 0.6);
     const wag = m === "alert" ? 0 : m === "pull" || m === "want" ? 26 : m === "eat" || m === "good" ? 30 : 8; j.tail.rotation.set(Math.sin(t * wag) * (m === "calm" ? 0.35 : 0.6), Math.sin(t * wag) * 0.5, m === "sniff" ? 0.2 : m === "alert" ? -0.7 : -0.1);
-    j.legs.forEach((l, i) => { const back = i > 1, k = (go > 0.75 ? (back ? 0.4 : 0) + (i % 2) * 0.5 : (i === 0 || i === 3 ? 0 : Math.PI)); l.rotation.z = m === "leap" ? (back ? -1.05 : 1.05) : (m === "sit" || m === "good") && back ? 1.15 : (run > 0.4 ? Math.sin(this.step + k + (back && go > 0.75 ? Math.PI : 0)) * (0.35 + go * 0.55) : 0) + (m === "pull" ? (back ? -0.45 : -0.2) : 0); l.position.y = high + ((m === "sit" || m === "good") && back ? -high * 0.35 : 0); });
+    // Long legs: down in front, or the sausage is too far away.
+    const bow = (this.bow += ((m === "eat" && K.legs[3] > 0.4 ? 1 : 0) - this.bow) * near); j.body.position.y -= bow * 0.13; j.body.rotation.z -= bow * 0.34;
+    j.legs.forEach((l, i) => { const back = i > 1, k = (go > 0.75 ? (back ? 0.4 : 0) + (i % 2) * 0.5 : (i === 0 || i === 3 ? 0 : Math.PI)); l.rotation.z = m === "leap" ? (back ? -1.05 : 1.05) : (m === "sit" || m === "good") && back ? 1.15 : (run > 0.4 ? Math.sin(this.step + k + (back && go > 0.75 ? Math.PI : 0)) * (0.35 + go * 0.55) : 0) + (m === "pull" ? (back ? -0.45 : -0.2) : 0); l.position.y = high + ((m === "sit" || m === "good") && back ? -high * 0.35 : 0) - (back ? 0 : bow * 0.2); if (!back) l.rotation.z += bow * 0.85; });
   }
 }
 /** Draws all dogs. */
 export class Pack {
-  readonly obj = new THREE.Group();
-  private parts = KINDS.map((k) => ({ body: new Herd(k.body.done(0.35), 12), head: new Herd(k.head.done(0.2), 12), tail: new Herd(k.tail.done(0), 12), leg: new Herd(k.leg.done(0.25), 48) }));
+  readonly obj = new THREE.Group(); private max: number;
+  private parts: { body: Herd; head: Herd; tail: Herd; leg: Herd }[];
   // A collar with a scarf, in the colour of its human.
   private scarf = new Herd(new Craft().add(new THREE.TorusGeometry(0.205, 0.05, 8, 20).rotateX(Math.PI / 2), "#ffffff").ball("#ffffff", 0.2, -0.1, 0, [0.05, 0.13, 0.13], [0, 0, 0.35]).ball("#ffffff", 0.21, -0.2, 0, [0.035, 0.09, 0.06], [0, 0, 0.35]).done(0), 48);
   private n = [0, 0, 0, 0]; private all = 0;
-  constructor() { for (const p of this.parts) this.obj.add(p.body.mesh, p.head.mesh, p.tail.mesh, p.leg.mesh); this.obj.add(this.scarf.mesh); }
+  /** With `through` you see where they are when somebody stands in front of them. */
+  constructor(max = 12, through?: string) {
+    this.max = max; this.parts = KINDS.map((k) => ({ body: new Herd(k.body.done(0.35), max), head: new Herd(k.head.done(0.2), max), tail: new Herd(k.tail.done(0), max), leg: new Herd(k.leg.done(0.25), max * 4) }));
+    const all = [...this.parts.flatMap((p) => [p.body, p.head, p.tail, p.leg]), this.scarf]; for (const h of all) this.obj.add(h.mesh);
+    if (!through) return;
+    // First only what is behind something else, in one colour, and then the dog itself.
+    const flat = new THREE.MeshBasicMaterial({ color: through, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, opacity: 0.6 });
+    for (const h of all) { h.mesh.renderOrder = 2; if (h === this.scarf) continue; const o = new THREE.InstancedMesh(h.mesh.geometry, flat, h.mesh.instanceMatrix.count); o.instanceMatrix = h.mesh.instanceMatrix; o.renderOrder = 1; o.frustumCulled = false; h.mesh.add(o); this.ghosts.push([o, h]); }
+    this.obj.userData.free = () => flat.dispose();
+  }
+  private ghosts: [THREE.InstancedMesh, Herd][] = [];
   begin(): void { this.n.fill(0); this.all = 0; }
   draw(d: Dog): void {
     d.obj.updateWorldMatrix(true, true);
-    const p = this.parts[d.kind], i = this.n[d.kind]++, j = d.joints; if (i >= 12) return;
+    const p = this.parts[d.kind], i = this.n[d.kind]++, j = d.joints; if (i >= this.max) return;
     p.body.put(i, this.m.copy(j.body.matrixWorld).multiply(this.down[d.kind]));
     p.head.put(i, j.neck.matrixWorld); p.tail.put(i, j.tail.matrixWorld); j.legs.forEach((l, k) => p.leg.put(i * 4 + k, l.matrixWorld));
     this.scarf.put(this.all, j.collar.matrixWorld); this.scarf.tint(this.all++, d.color); d.ring.setFromMatrixPosition(j.collar.matrixWorld);
   }
   private m = new THREE.Matrix4(); private down = KINDS.map((k) => new THREE.Matrix4().makeTranslation(0, -k.legs[3], 0));
-  end(): void { this.parts.forEach((p, k) => { const n = Math.min(12, this.n[k]); p.body.show(n); p.head.show(n); p.tail.show(n); p.leg.show(n * 4); }); this.scarf.show(this.all); }
+  end(): void { this.parts.forEach((p, k) => { const n = Math.min(this.max, this.n[k]); p.body.show(n); p.head.show(n); p.tail.show(n); p.leg.show(n * 4); }); this.scarf.show(this.all); for (const [o, h] of this.ghosts) o.count = h.mesh.count; }
 }

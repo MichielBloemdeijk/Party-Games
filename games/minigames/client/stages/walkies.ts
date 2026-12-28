@@ -18,31 +18,32 @@ import { Bits, Craft, Crowd, Herd, Litter, Ropes, canCut, cut, holes, noise, rim
 import { Limbs } from "./limbs.ts";
 import { Dog, Pack } from "./dogs.ts";
 
-const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const WHITE = new THREE.Color("#ffffff"), smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const LEVEL = -0.95, LEAVES = ["#e8702a", "#d9442e", "#f4b63c", "#c9552a", "#f0d060", "#a8482c"];
-interface Shaft { t: Thing; mole: number; up: number; laugh: number }
+/** `home`: does a mole live here? `who` is which one, and x and z are where in the hole it is. */
+interface Shaft { t: Thing; mole: number; up: number; laugh: number; home: boolean; who: number; x: number; z: number; tall: number; got: number }
 
 /** A lawn in the middle of a park pond, late on an afternoon in autumn. Moles are digging it up. */
 export class WalkiesStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffd49a", power: 4.3, from: [-0.74, 0.62, -0.3], sky: "#c6d2ff", ground: "#a27a4a", fill: 1.05, edge: "#ffd890", edgePower: 1.1, top: "#5f9fd8", mid: "#a9cfe6", horizon: "#ffe7bd", haze: "#f6dcae", hazeFrom: 24, hazeTo: 105 } }];
-  private pack = new Pack();
+  private pack = new Pack(); private own!: Pack;
   private dogs = new Map<string, Dog>();
   private strangers: { d: Dog; to: number }[] = [];
-  private ropes = new Ropes(16, 11, 0.045); private mine = new Ropes(1, 13, 0.085); private bits = new Bits(90); private limbs = new Map<string, Limbs>();
+  private ropes = new Ropes(16, 18, 0.03); private bits = new Bits(90); private limbs = new Map<string, Limbs>();
   /** What falls apart at the end: the wall, its stones, and how far the ground goes now. */
   private quay!: THREE.Mesh; private stones!: Herd; private now = 0; private crumble = 0; private count = 0;
   /** Around your own dog: the ring that closes until you should dig in. */
   private cue!: { ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; under: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; mark: THREE.Sprite; t: number; seen: number }; private stars = [-9, -9];
   private rope = new Map<string, number>();
   private shafts = new Map<Thing, Shaft>();
-  private pit!: Herd; private soil!: Herd; private cone!: Herd; private mole!: Herd; private warn!: Herd; private bottom!: Herd;
+  private pit!: Herd; private soil!: Herd; private cone!: Herd; private mole!: Herd[]; private warn!: Herd; private bottom!: Herd;
   private leaf!: Litter;
   private drift!: Herd; private ducks!: Herd; private bird!: Herd; private wing!: Herd;
   private birds: { x: number; z: number; hx: number; hz: number; y: number; a: number; fly: number; k: number }[] = [];
   private crowd!: Crowd; private bulbs!: THREE.Mesh;
   private feast: { ring: THREE.Mesh; mark: THREE.Sprite } | null = null;
-  private a = new THREE.Vector3();
+  private tone = new THREE.Color();
   private rnd = dice(3);
 
   build(): void {
@@ -97,12 +98,18 @@ export class WalkiesStage extends Stage {
     const crumbs = new Craft(); for (let i = 0; i < 26; i++) { const a = (i / 26) * 6.283 + rnd() * 0.2, d = 1.03 + rnd() * 0.16, s = 0.07 + rnd() * 0.1; crumbs.ball(["#8a5c38", "#74492c", "#9c6d44"][i % 3], Math.cos(a) * d, 0.01, Math.sin(a) * d, [s * 1.3, s * 0.9, s], [rnd() * 3, rnd() * 3, 0], true); }
     this.soil = new Herd(crumbs.done(0), 14);
     this.cone = new Herd(new Craft().pole("#ff6a26", 0, 0.29, 0, 0.17, 0.5, 0.045).pole("#fff6ea", 0, 0.33, 0, 0.137, 0.12, 0.105).pole("#fff6ea", 0, 0.47, 0, 0.09, 0.07, 0.075).box("#e2561a", 0, 0.03, 0, 0.44, 0.06, 0.44).done(0.2), 42);
-    this.mole = new Herd(new Craft().ball("#4a3d48", 0, 0, 0, [0.3, 0.42, 0.28]).ball("#5b4c58", 0, 0.12, 0.08, [0.24, 0.24, 0.22]).ball("#ff8fa0", 0, 0.12, 0.33, 0.075).ball("#141016", -0.09, 0.22, 0.25, 0.034).ball("#141016", 0.09, 0.22, 0.25, 0.034).ball("#ffd0c0", -0.27, 0.0, 0.18, [0.1, 0.05, 0.12]).ball("#ffd0c0", 0.27, 0.0, 0.18, [0.1, 0.05, 0.12]).ball("#fff", 0, 0.0, 0.285, [0.05, 0.05, 0.02])
-      .ball("#ffc928", 0, 0.32, 0.02, [0.27, 0.19, 0.27]).pole("#ffc928", 0, 0.29, 0.04, 0.34, 0.035, 0.33).box("#fff1b0", 0, 0.42, 0.21, 0.11, 0.1, 0.09, [-0.5, 0, 0]).done(0.2), 14);
+    const digger = () => new Craft().ball("#4a3d48", 0, 0, 0, [0.3, 0.42, 0.28]).ball("#5b4c58", 0, 0.12, 0.08, [0.24, 0.24, 0.22]).ball("#ff8fa0", 0, 0.12, 0.33, 0.075).ball("#141016", -0.09, 0.22, 0.25, 0.034).ball("#141016", 0.09, 0.22, 0.25, 0.034).ball("#ffd0c0", -0.27, 0.0, 0.18, [0.1, 0.05, 0.12]).ball("#ffd0c0", 0.27, 0.0, 0.18, [0.1, 0.05, 0.12]).ball("#fff", 0, 0.0, 0.285, [0.05, 0.05, 0.02])
+      .ball("#ffc928", 0, 0.32, 0.02, [0.27, 0.19, 0.27]).pole("#ffc928", 0, 0.29, 0.04, 0.34, 0.035, 0.33).box("#fff1b0", 0, 0.42, 0.21, 0.11, 0.1, 0.09, [-0.5, 0, 0]);
+    // One with a shovel, one that has a coffee break, and one that is the boss.
+    this.mole = [
+      digger().pole("#a8683a", -0.36, 0.22, 0.22, 0.025, 0.85, 0.025, [0.1, 0, 0.15]).ball("#aab4c0", -0.43, 0.7, 0.26, [0.13, 0.18, 0.03], [0.1, 0, 0.15]),
+      digger().pole("#ffffff", 0.36, 0.1, 0.3, 0.085, 0.16, 0.075).pole("#6a3c22", 0.36, 0.182, 0.3, 0.07, 0.01).line("#ffffff", [[0.44, 0.14, 0.3], [0.5, 0.1, 0.3], [0.44, 0.05, 0.3]], 0.016),
+      digger().ball("#4a3d48", 0, -0.12, 0.04, [0.36, 0.34, 0.32]).pole("#141016", -0.09, 0.225, 0.275, 0.065, 0.03, 0.065, [1.45, 0, 0]).pole("#141016", 0.09, 0.225, 0.275, 0.065, 0.03, 0.065, [1.45, 0, 0]).box("#141016", 0, 0.235, 0.28, 0.1, 0.02, 0.02).ball("#fff6ea", 0, -0.03, 0.31, [0.1, 0.035, 0.03]),
+    ].map((c) => new Herd(c.done(0.2), 14));
     this.warn = new Herd(G.flat, 14, paint("#ffffff", 0.95), false); this.warn.mesh.castShadow = false; this.warn.mesh.position.y = 0.05;
-    root.add(this.pit.mesh, this.bottom.mesh, this.soil.mesh, this.cone.mesh, this.mole.mesh, this.warn.mesh);
+    root.add(this.pit.mesh, this.bottom.mesh, this.soil.mesh, this.cone.mesh, ...this.mole.map((m) => m.mesh), this.warn.mesh);
 
-    for (const h of [this.mole, this.soil, this.warn]) h.mesh.castShadow = false;
+    for (const h of [...this.mole, this.soil, this.warn]) h.mesh.castShadow = false;
     // Leaves: on the ground until somebody runs through them, and in the air.
     const one = new THREE.PlaneGeometry(0.2, 0.15, 2, 2).rotateX(-Math.PI / 2), q = one.getAttribute("position"); for (let i = 0; i < q.count; i++) { const x = q.getX(i); q.setY(i, Math.abs(q.getZ(i)) * 0.5 + x * x * 2.5); if (Math.abs(x) > 0.05) q.setZ(i, q.getZ(i) * 0.35); } one.computeVertexNormals();
     const paper = solid({ color: "#ffffff", side: THREE.DoubleSide, roughness: 0.8 }), many = software ? 60 : light ? 220 : 620;
@@ -117,10 +124,10 @@ export class WalkiesStage extends Stage {
     this.wing = new Herd(new Craft().ball("#b4bacb", 0, 0, 0.13, [0.1, 0.018, 0.17]).ball("#5e6478", -0.02, 0, 0.27, [0.08, 0.014, 0.07]).done(0), 20);
     for (let i = 0; i < 10; i++) { const g = i < 6 ? 0.9 : 2.6, a = g + (rnd() - 0.5) * 0.35, d = R * 0.78 + (rnd() - 0.5) * 1.1, x = Math.cos(a) * d, z = -Math.abs(Math.sin(a) * d) * (i < 6 ? 1 : -1) * 0.8; this.birds.push({ x, z, hx: x, hz: z, y: 0, a: rnd() * 6, fly: 0, k: rnd() * 6 }); }
     for (const h of [this.ducks, this.bird, this.wing]) h.mesh.castShadow = false;
-    root.add(this.ducks.mesh, this.bird.mesh, this.wing.mesh, this.pack.obj, this.ropes.mesh, this.mine.mesh, this.bits.herd.mesh);
+    root.add(this.ducks.mesh, this.bird.mesh, this.wing.mesh, this.pack.obj, (this.own = new Pack(1, this.k.color(this.k.me))).obj, this.ropes.mesh, this.bits.herd.mesh);
     // Dogs on the bank who would love to join.
     for (const [i, a] of [-2.35, -0.72, -1.78].entries()) { const d = new Dog(i + 1, 1.25, i * 3), s = spot(a, B + 1.05); d.obj.position.set(s.x, s.y! + 0.06, s.z); d.obj.rotation.y = -Math.atan2(-s.z, -s.x); d.color = ["#ff6f91", "#5ad1c8", "#ffd23e"][i]; d.mood = "sit"; root.add(d.obj); this.strangers.push({ d, to: 2 + i * 2.7 }); }
-    const ring_ = new THREE.Mesh(G.flat, paint("#ffffff", 0.9)), mark = sprite(1.5); mark.material = sign("+2", "#ff9a2e"); ring_.visible = mark.visible = false; root.add(ring_, mark); this.feast = { ring: ring_, mark };
+    const ring_ = new THREE.Mesh(G.flat, paint("#ffffff", 0.9)), mark = sprite(0.95); mark.material = sign("+2", "#ff9a2e"); ring_.visible = mark.visible = false; root.add(ring_, mark); this.feast = { ring: ring_, mark };
     const flat = (r: number, col: string) => { const g = new THREE.RingGeometry(r, 1, 40).rotateX(-Math.PI / 2), o = new THREE.Mesh(g, paint(col, 0.95)); o.userData.free = () => g.dispose(); o.visible = false; root.add(o); return o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; };
     const bang = sprite(1.1); bang.material = sign("!", "#ff4a36"); bang.visible = false; root.add(bang); this.cue = { ring: flat(0.86, "#ffffff"), under: flat(0.8, "#ffffff"), mark: bang, t: -1, seen: 0 };
   }
@@ -171,7 +178,7 @@ export class WalkiesStage extends Stage {
       if (!big) { const ring = new THREE.Mesh(G.flat, paint(t.owner ? this.k.color(t.owner) : "#ffffff", 0.9)); o.add(ring); o.userData.ring = ring; }
       o.userData.s = mesh; return o;
     }
-    if (t.kind === "hole") { this.shafts.set(t, { t, mole: 0, up: 0, laugh: this.rnd() * 5 }); return o; }
+    if (t.kind === "hole") { const n = this.dug++; this.shafts.set(t, { t, mole: 0, up: 0, laugh: this.rnd() * 5, home: n % 3 === 0, who: n % 3 === 0 ? (n / 3) % 3 : n % 3, x: 0, z: 0, tall: 0.85 + this.rnd() * 0.3, got: 0 }); return o; }
     const d = new Dog(t.v, 1.28, this.rnd() * 9); d.color = this.k.color(t.owner); this.dogs.set(t.owner, d);
     let i = 0; const used = new Set(this.rope.values()); while (used.has(i)) i++; this.rope.set(t.owner, i); this.ropes.color(i, d.color);
     d.obj.userData.free = () => { this.dogs.delete(t.owner); this.ropes.hide(i); this.rope.delete(t.owner); }; d.obj.userData.t = t; d.obj.userData.x = t.x; d.obj.userData.y = t.y;
@@ -179,19 +186,26 @@ export class WalkiesStage extends Stage {
   }
   override moveThing(t: Thing, o: THREE.Object3D, dt: number): void {
     const u = o.userData;
-    if (t.kind === "sausage") { const fly = t.z > 0.05; u.s.rotation.set(fly ? this.time * 13 : 0, this.time * (fly ? 5 : 0.8), 0); u.s.position.y = 0.2 + (fly ? 0 : Math.abs(Math.sin(this.time * 7)) * 0.08); u.ring.visible = !fly; u.ring.position.y = 0.04; u.ring.scale.setScalar(0.7 + Math.sin(this.time * 9) * 0.1); if (fly && Math.random() < dt * 40) this.k.fx.smoke(o.position.x, o.position.y + 0.2, o.position.z, 1, "#fff4e0", { speed: 0.2, up: 0.4, size: 0.25, life: 0.4, alpha: 0.5 }); return; }
+    if (t.kind === "sausage") { const fly = t.z > 0.05, wet = Math.hypot(t.x, t.y) > this.now + 0.05; let hole: Shaft | undefined; if (!wet) for (const h of this.shafts.values()) if (h.t.n && Math.hypot(h.t.x - t.x, h.t.y - t.y) < h.t.r) hole = h;
+      if (!fly) {
+        // On the water it floats, and in a hole a mole holds it up.
+        const lie = wet ? LEVEL + 0.02 + Math.sin(this.time * 3 + t.x) * 0.04 : hole ? -0.25 : 0; if (u.lie === undefined) { u.lie = 0; if (wet) { noise("splash", 0.35, 1.5); this.bits.throw(t.x, LEVEL + 0.1, t.y, 12, "#d8f6ff", { speed: 2.4, up: 4.5, size: 0.1, life: 0.6 }); this.k.fx.ring(t.x, t.y, 1, "#ffffff", 0.5, LEVEL + 0.08); } }
+        if (hole) { hole.got = 0.15; const l = Math.hypot(t.x - hole.t.x, t.y - hole.t.y), k = Math.min(1, Math.max(0, hole.t.r - 0.45) / Math.max(l, 0.01)); hole.x = (t.x - hole.t.x) * k; hole.z = (t.y - hole.t.y) * k; o.position.x = hole.t.x + hole.x; o.position.z = hole.t.y + hole.z; u.lie = -0.35 + hole.mole * 0.98 * hole.tall; } else u.lie += (lie - u.lie) * Math.min(1, dt * 12);
+        o.position.y = u.lie; u.s.rotation.set(0, hole ? Math.sin(this.time * 9) * 0.35 : t.a + this.time * (wet ? 0.3 : 0), hole ? Math.sin(this.time * 9) * 0.2 : 0); u.s.position.y = 0.2 + (wet || hole ? 0 : Math.abs(Math.sin(this.time * 7)) * 0.05); u.ring.visible = !hole; u.ring.position.y = 0.04; u.ring.scale.setScalar(0.7 + Math.sin(this.time * 9) * 0.05); return;
+      }
+      u.s.rotation.set(fly ? this.time * 13 : 0, this.time * (fly ? 5 : 0.8), 0); u.s.position.y = 0.2 + (fly ? 0 : Math.abs(Math.sin(this.time * 7)) * 0.08); u.ring.visible = !fly; u.ring.position.y = 0.04; u.ring.scale.setScalar(0.7 + Math.sin(this.time * 9) * 0.1); if (fly && Math.random() < dt * 40) this.k.fx.smoke(o.position.x, o.position.y + 0.2, o.position.z, 1, "#fff4e0", { speed: 0.2, up: 0.4, size: 0.25, life: 0.4, alpha: 0.5 }); return; }
     if (t.kind === "feast") {
       const F = this.feast!, k = t.n ? 1 : Math.min(1, 1.15 - t.z / 16), eaten = [...this.k.state().things.values()].some((d) => d.kind === "dog" && d.n === EAT);
       u.s.rotation.set(t.n ? (eaten ? Math.sin(this.time * 38) * 0.12 : 0) : this.time * 4, t.a + (t.n ? 0 : this.time * 2), 0); u.t = t.n ? (u.t ?? 0) + dt : 0; const sq = t.n ? 1 + Math.exp(-u.t * 5) * Math.cos(u.t * 26) * 0.35 : 1.1; u.s.scale.set(2.7 / Math.sqrt(sq), 2.7 * sq, 2.7 / Math.sqrt(sq)); if (t.n && t.v < 1.5) u.s.visible = Math.sin(this.time * 24) > -0.4;
-      F.ring.visible = true; F.ring.position.set(t.x, 0.05, t.y); F.ring.scale.setScalar(t.n ? 1.25 + Math.sin(this.time * 6) * 0.08 : 2.6 - 1.4 * k); F.mark.visible = !!t.n && this.k.state().phase === "playing"; F.mark.position.set(t.x, 2.1 + Math.sin(this.time * 4) * 0.12, t.y);
+      F.ring.visible = true; F.ring.position.set(t.x, 0.05, t.y); F.ring.scale.setScalar(t.n ? 1.25 + Math.sin(this.time * 6) * 0.08 : 2.6 - 1.4 * k); F.mark.visible = !!t.n && this.k.state().phase === "playing"; F.mark.position.set(t.x, 2.7 + Math.sin(this.time * 4) * 0.12, t.y);
       this.fed = 0.1; if (t.n && Math.random() < dt * 5) this.k.fx.smoke(t.x + (Math.random() - 0.5) * 1.4, 0.9, t.y, 1, "#fff8ec", { speed: 0.1, up: 1.1, size: 0.4, life: 1.1, alpha: 0.4 });
       return;
     }
     if (t.kind !== "dog") return;
     const d = this.dogs.get(t.owner), a = this.k.actor(t.owner), p = this.k.state().players.get(t.owner); if (!d) return;
-    const up = !!p?.alive && !!p.inGame, own = t.owner === this.k.me; o.visible = !!p?.inGame;
+    const up = !!p?.alive && !!p.inGame; o.visible = !!p?.inGame;
     // Whoever fell in leaves a dog behind that does not understand it at all.
-    if (!up) { this.ropes.hide(this.rope.get(t.owner)!); if (own) this.mine.hide(0); u.wet = 1.4; d.mood = "sit"; d.speed = 0; const at = u.lost ?? { x: 0, y: 0 }; u.turn = -Math.atan2(at.y - t.y, at.x - t.x); o.rotation.y = u.turn; return; }
+    if (!up) { this.ropes.hide(this.rope.get(t.owner)!); u.wet = 1.4; d.mood = "sit"; d.speed = 0; const at = u.lost ?? { x: 0, y: 0 }; u.turn = -Math.atan2(at.y - t.y, at.x - t.x); o.rotation.y = u.turn; return; }
     if (p) u.lost = { x: p.x, y: p.y };
     const v = Math.hypot(o.position.x - u.x, o.position.z - u.y) / Math.max(dt, 1e-3); u.x = o.position.x; u.y = o.position.z; d.speed += (Math.min(9, v) - d.speed) * Math.min(1, dt * 12);
     u.turn ??= -t.a; u.turn += Math.atan2(Math.sin(-t.a - u.turn), Math.cos(-t.a - u.turn)) * Math.min(1, dt * 14); o.rotation.y = u.turn;
@@ -207,7 +221,7 @@ export class WalkiesStage extends Stage {
 
   override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
     const dog = this.dogs.get(a.id), dug = p.tag === DUG && p.stun <= 0, pull = Math.hypot(p.vx, p.vy), F = this.k.fx;
-    pose.arms = "hold"; a.own.dug = dug; if (!this.limbs.has(a.id)) this.limbs.set(a.id, new Limbs(a.hero));
+    pose.arms = undefined; a.own.dug = dug; if (!this.limbs.has(a.id)) this.limbs.set(a.id, new Limbs(a.hero));
     // Names only where they help: not in a crowd, unless it is about you.
     if (a.id !== this.k.me) { let crowd = false; for (const q of this.k.state().players.values()) if (q !== p && q.alive && q.inGame && Math.hypot(q.x - p.x, q.y - p.y) < 1.9) { crowd = true; break; } const lure = dog && this.thrower(dog.obj.userData.t) === this.k.me; a.own.head = crowd && !lure && this.k.state().phase === "playing" ? [900, -800] : undefined; }
     if (dog) {
@@ -215,11 +229,10 @@ export class WalkiesStage extends Stage {
       if (dug) { pose.body = "stand"; pose.aim = t?.n ? to : pose.aim; pose.lean = -0.55; pose.speed = 0; if (Math.random() < dt * (t?.n ? 34 : 8)) this.bits.throw(a.x + Math.cos(to) * 0.35, 0.08, a.y + Math.sin(to) * 0.35, 1, Math.random() < 0.6 ? "#8a5c38" : "#b9c456", { speed: 3.4, up: 3, size: 0.09, life: 0.5 }); }
       else { if (pull > 3) { const along = Math.cos(to - a.aim); pose.lean = along * 0.55; if (Math.random() < dt * 24) this.bits.throw(a.x, 0.1, a.y, 1, LEAVES[Math.floor(Math.random() * 6)], { speed: 2.4, up: 3, size: 0.1, life: 0.6 }); } }
       if (p.stun > 0) { pose.lean = 1.35 * Math.min(1, p.stun * 4); pose.arms = undefined; }
-      // The lead goes from both hands to the collar.
-      const i = this.rope.get(a.id); if (i !== undefined) { const h = pose.aim; this.a.set(a.x + Math.cos(h) * 0.42, a.z + (p.stun > 0 ? 0.3 : dug ? 1 : 0.86), a.y + Math.sin(h) * 0.42); this.leads.push([i, this.a.clone(), dog, a.id]); }
+      this.leads.push(a.id);
     }
   }
-  private leads: [number, THREE.Vector3, Dog, string][] = [];
+  private leads: string[] = []; private dug = 0; private hand = new THREE.Vector3(); private neck = new THREE.Vector3();
   /** Whose sausage a dog is after. */
   private thrower(t?: Thing): string { return t?.target ? this.k.state().things.get(t.target)?.owner ?? "" : ""; }
 
@@ -227,21 +240,31 @@ export class WalkiesStage extends Stage {
     super.update(dt);
     const s = this.k.state(), t = this.time, R = s.r, F = this.k.fx;
     // Dogs, and what they are tied to.
-    this.pack.begin();
+    this.pack.begin(); this.own.begin();
     for (const w of this.strangers) { if ((w.to -= dt) < 0) { w.to = 5 + Math.random() * 7; w.d.woof(); noise("woof", 0.12, 0.8 + w.d.kind * 0.12); } w.d.update(t, dt); this.pack.draw(w.d); }
-    for (const [id, d] of this.dogs) if (d.obj.visible && this.k.actor(id)) { d.update(t, dt); this.pack.draw(d); }
-    this.pack.end();
-    for (const [i, from, d, id] of this.leads) {
-      const own = id === this.k.me, set = own ? this.mine : this.ropes, k = own ? 0 : i, by = this.thrower(d.obj.userData.t), tight = d.mood === "pull" || d.mood === "leap" || d.mood === "alert"; if (own) this.ropes.hide(i);
+    for (const [id, d] of this.dogs) if (d.obj.visible && this.k.actor(id)) { d.update(t, dt); (id === this.k.me ? this.own : this.pack).draw(d); }
+    this.pack.end(); this.own.end();
+    for (const [id, l] of this.limbs) { if (!this.k.actor(id)) { this.limbs.delete(id); continue; } l.fresh(); }
+    for (const id of this.leads) {
+      const i = this.rope.get(id), d = this.dogs.get(id), a = this.k.actor(id), l = this.limbs.get(id), p = s.players.get(id); if (i === undefined || !d || !a || !l || !p) continue;
+      const by = this.thrower(d.obj.userData.t), tight = d.mood === "pull" || d.mood === "leap" || d.mood === "alert", own = a.own;
+      // The arm on the side of the dog reaches for it, and both of them when it pulls.
+      const dx = d.ring.x - a.x, dz = d.ring.z - a.y, rel = Math.atan2(dz, dx) - (own.face ?? a.aim), side = -Math.sin(rel), front = Math.cos(rel), low = tight || own.dug ? -0.12 : -0.5;
+      if (Math.abs(side) > 0.3 || !own.arm) own.arm = side > 0 ? 1 : -1;
+      const both = own.dug || (tight && front > 0.5), down = p.stun > 0;
+      for (const e of [1, -1] as const) { const k = `arm${e}`, want = down ? 0 : e === own.arm || both ? 1 : 0; own[k] = (own[k] ?? 0) + (want - (own[k] ?? 0)) * Math.min(1, dt * 12); if (own[k] > 0.02) l.arm(e, [e * side - 0.05, low - 0.1, front], [e * side - (both ? 0.35 : 0.05), low + 0.1, front], own[k]); }
+      if (own.dug) { const w = Math.sin(t * 24) * 0.05; for (const e of [1, -1] as const) l.leg(e, [0.3, -0.72, 0.75 + w], [0.12, -0.9, 0.35]); l.nod("head", 0.3); }
+      // From the glove to the collar, and not further.
+      const hand = a.hero.obj.getObjectByName(own.arm > 0 ? "handslotl" : "handslotr") ?? a.hero.obj; hand.updateWorldMatrix(true, false); this.hand.setFromMatrixPosition(hand.matrixWorld);
+      const far = Math.hypot(this.hand.x - d.ring.x, this.hand.z - d.ring.z) || 1, k = Math.min(far * 0.4, d.neck) / far; this.neck.set(d.ring.x + (this.hand.x - d.ring.x) * k, d.ring.y + 0.03, d.ring.z + (this.hand.z - d.ring.z) * k);
       // While it pulls, the lead has the colour of whoever threw the sausage.
-      const col = by && tight ? this.k.color(by) : d.color; if (d.obj.userData.lead !== col + own) { d.obj.userData.lead = col + own; set.color(k, col); }
-      if (from.distanceTo(d.ring) > 5.6) { set.hide(k); continue; }
-      set.hang(k, from, d.ring, tight ? from.distanceTo(d.ring) * 1.005 : 2.15, dt, 0.05);
+      const col = tight ? `#${this.tone.set(by ? this.k.color(by) : d.color).lerp(WHITE, 0.25).getHexString()}` : d.color; if (d.obj.userData.lead !== col) { d.obj.userData.lead = col; this.ropes.color(i, col); }
+      const l3 = this.hand.distanceTo(this.neck); if (l3 > 6.5) { this.ropes.hide(i); continue; }
+      this.ropes.hang(i, this.hand, this.neck, tight ? l3 * 1.004 : Math.max(l3 * 1.02, 2), dt, 0.05, tight ? 0.022 : 0);
     }
     this.leads.length = 0; this.bits.update(dt); this.shore(dt); this.hint(dt);
-    for (const [id, l] of this.limbs) { const a = this.k.actor(id); if (!a) { this.limbs.delete(id); continue; } l.fresh(); if (!a.own.dug || !a.hero.obj.visible) continue; const w = Math.sin(t * 24) * 0.05; for (const e of [1, -1] as const) { l.leg(e, [0.3, -0.72, 0.75 + w], [0.12, -0.9, 0.35]); l.arm(e, [0.2, -0.25, 1], [-0.12, 0.1, 1]); } l.nod("head", 0.3); }
     // Holes: first a heap that moves, then a hole with a mole in it.
-    holes.clear(); let i = 0, cones = 0, w = 0;
+    holes.clear(); let i = 0, cones = 0, w = 0; const moles = this.moles; moles.fill(0);
     for (const [th, h] of this.shafts) {
       if (s.things.size && ![...s.things.values()].includes(th)) { this.shafts.delete(th); continue; }
       if (i >= 14) break;
@@ -252,12 +275,13 @@ export class WalkiesStage extends Stage {
       const wob = open ? 1 : grow * 0.55 * (1 + Math.sin(t * 30) * 0.06); this.soil.set(i, x, 0, z, th.a, open ? r : th.r * wob, open ? 1 : 1 + grow, open ? r : th.r * wob);
       if (!open) { this.warn.set(w, x, 0, z, 0, th.r * (1 + Math.sin(t * 12) * 0.03)); this.warn.tint(w++, Math.sin(t * 16) > 0 ? "#ff4a36" : "#ffffff"); if (Math.random() < dt * (10 + grow * 30)) this.bits.throw(x + (Math.random() - 0.5) * th.r * 1.2, 0.1, z + (Math.random() - 0.5) * th.r * 1.2, 1, Math.random() < 0.7 ? "#8a5c38" : "#a8b04a", { speed: 1.6, up: 4.5, size: 0.12, life: 0.6 }); }
       else for (const k of [0, 1, 2]) { const a = th.a + k * 2.1, d = r + 0.3; this.cone.set(cones++, x + Math.cos(a) * d, (1 - h.up) * 2, z + Math.sin(a) * d, a, 0.9, 0.9, 0.9, Math.sin(a * 5) * 0.07, 0); }
-      // The mole looks who fell in, and otherwise now and then.
-      h.laugh -= dt; const show = open ? (h.laugh < 0 ? Math.max(0, Math.sin(Math.min(1, -h.laugh / 2.2) * Math.PI)) : 0) : grow * 0.9; if (h.laugh < -2.2) h.laugh = 4 + this.rnd() * 9; h.mole += (Math.min(1, show * 2.4) - h.mole) * Math.min(1, dt * 12);
-      this.mole.set(i, x, (open ? -1.1 : -0.75) + h.mole * (open ? 1.05 : 0.95) + Math.abs(Math.sin(t * 13)) * 0.06 * h.mole, z, Math.sin(t * 2 + th.a) * 0.5, 1.15);
+      // Only some holes have a mole that lives there. It looks around now and then, and any mole comes for a sausage, or to laugh about who fell in.
+      h.laugh -= dt; h.got -= dt; const show = !open ? grow * 0.9 : h.got > 0 ? 1.15 : h.laugh < 0 ? Math.max(0, Math.sin(Math.min(1, -h.laugh / 2.2) * Math.PI)) : 0; if (h.laugh < -2.2) h.laugh = h.home ? 3 + this.rnd() * 7 : 1e9;
+      h.mole += (Math.min(1, show * 2.4) - h.mole) * Math.min(1, dt * 12); if (h.got <= 0) { h.x *= Math.max(0, 1 - dt * 3); h.z *= Math.max(0, 1 - dt * 3); }
+      const M = this.mole[h.who], m = moles[h.who]++; M.set(m, x + h.x, (open ? -2.7 + h.mole * (1.55 + 0.95 * h.tall) : -0.75 + h.mole * 0.95) + Math.abs(Math.sin(t * (h.got > 0 ? 9 : 13))) * 0.06 * h.mole, z + h.z, Math.sin(t * 2 + th.a) * 0.5, 1.15);
       i++;
     }
-    this.pit.show(i); this.bottom.show(i); this.soil.show(i); this.mole.show(i); this.cone.show(cones); this.warn.show(w);
+    this.pit.show(i); this.bottom.show(i); this.soil.show(i); this.mole.forEach((m, k) => m.show(moles[k])); this.cone.show(cones); this.warn.show(w);
     if (this.feast && (this.fed -= dt) <= 0) this.feast.ring.visible = this.feast.mark.visible = false;
     this.leaves(dt, R); this.animals(dt, R); this.crowd.update(t, dt);
     if ((this.puff -= dt) < 0) { this.puff = 0.35; F.smoke(this.smoke.x + 1, this.smoke.y, this.smoke.z, 1, "#fff6e8", { speed: 0.2, up: 1.1, size: 0.6, life: 2, alpha: 0.4 }); }
@@ -268,7 +292,7 @@ export class WalkiesStage extends Stage {
     const k = this.now / R; rim.value = k > 0.999 ? 1e3 : this.now - 0.02; this.quay.scale.set(k, 1, k); if (k < 0.999 || this.stonesAt !== 1) { this.stonesAt = k < 0.999 ? k : 1; this.edge(this.now); }
     if (s.beat && s.phase === "playing" && (this.crumble -= dt) < 0) { this.crumble = 0.13; const a = Math.random() * 6.283, x = Math.cos(a) * (this.now + 0.1), z = Math.sin(a) * (this.now + 0.1); this.bits.throw(x, 0, z, 3, Math.random() < 0.5 ? "#d9cbb2" : "#8a5c38", { speed: 1.2, up: 2.5, size: 0.2, life: 0.8 }); this.k.fx.dust(x, z, 1, { color: "#d8c49a" }); if (Math.random() < 0.4) { this.k.fx.ring(x, z, 0.9, "#ffffff", 0.5, LEVEL + 0.06); noise("splash", 0.1, 1.5); } }
   }
-  private stonesAt = 1;
+  private stonesAt = 1; private moles = [0, 0, 0];
   /** Your own dog: a ring under it, and when it smells something a ring that closes. That is when you should dig in. */
   private hint(dt: number): void {
     const c = this.cue, d = this.dogs.get(this.k.me), p = this.k.state().players.get(this.k.me), t = d?.obj.userData.t as Thing | undefined, on = !!d && !!p?.alive && this.k.state().phase === "playing"; c.under.visible = on; c.ring.visible = c.mark.visible = false; if (!on || !t) { c.t = -1; return; }
@@ -322,6 +346,7 @@ export class WalkiesStage extends Stage {
     const mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.4;
     if (f.what === "throw") { play("throw", near); this.k.actor(f.id)?.hero.act("throw"); }
     if (f.what === "bark") { const d = this.dogs.get(f.id); d?.woof(); noise("woof", near * 0.9, 1.25 - (d?.kind === 1 ? 0.35 : d?.kind === 0 ? 0 : -0.15)); if (mine) { F.shake(0.12); navigator.vibrate?.(30); this.cue.t = 0; this.cue.seen++; } }
+    if (f.what === "bonk") { noise("boing", near * 0.6 + 0.15, 1.5); if (f.id) { const a = this.k.actor(f.id); a?.hero.act("hit"); F.star(f.x, f.n / 10, f.y, 0.4); } }
     if (f.what === "leap") { noise("whoosh", near * 0.5, 1.3); F.dust(f.x, f.y, 4, { color: "#c8a878" }); }
     if (f.what === "good") { noise("skid", near * 0.8, 1); noise("coin", mine ? 0.8 : 0.15, 1.2); F.ring(f.x, f.y, 1.5, "#7dff8a", 0.35); F.dust(f.x, f.y, 5, { color: "#c8a878" }); if (mine) F.shake(0.15); }
     if (f.what === "final") { noise("bell", 0.8); sound("whoom", 0.7); noise("ooh", 0.5); F.shake(0.8); navigator.vibrate?.(120); }

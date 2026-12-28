@@ -155,7 +155,7 @@ export class Ropes {
   readonly mesh: THREE.Mesh;
   private p: Float32Array; private old: Float32Array; private fresh: boolean[]; private at: THREE.BufferAttribute; private up: THREE.BufferAttribute; private rgb: THREE.BufferAttribute;
   private n: number; private max: number; private r: number; private c = new THREE.Color(); private left = 0;
-  private static S = 5;
+  private static S = 6;
   constructor(max: number, parts = 10, thick = 0.035) {
     const S = Ropes.S, g = new THREE.BufferGeometry(), index: number[] = []; this.n = parts; this.max = max; this.r = thick;
     this.p = new Float32Array(max * parts * 3); this.old = new Float32Array(max * parts * 3); this.fresh = Array.from({ length: max }, () => true);
@@ -165,10 +165,10 @@ export class Ropes {
     this.mesh = new THREE.Mesh(g, solid({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.castShadow = true;
     this.mesh.userData.free = () => { g.dispose(); (this.mesh.material as THREE.Material).dispose(); };
   }
-  color(i: number, color: THREE.ColorRepresentation): void { const c = this.c.set(color), n = this.n * Ropes.S; for (let k = 0; k < n; k++) { const e = Math.floor(k / Ropes.S) % 2 ? 1 : 0.78; this.rgb.setXYZ(i * n + k, c.r * e, c.g * e, c.b * e); } this.rgb.needsUpdate = true; }
+  color(i: number, color: THREE.ColorRepresentation): void { const c = this.c.set(color), n = this.n * Ropes.S; for (let k = 0; k < n; k++) { const e = (k % Ropes.S + 2 * Math.floor(k / Ropes.S)) % Ropes.S < 2 ? 0.62 : 1.06; this.rgb.setXYZ(i * n + k, c.r * e, c.g * e, c.b * e); } this.rgb.needsUpdate = true; }
   hide(i: number): void { this.fresh[i] = true; const n = this.n * Ropes.S; for (let k = 0; k < n; k++) this.at.setXYZ(i * n + k, 0, -500, 0); this.at.needsUpdate = true; }
-  /** Between two places, and `long` metres. `floor` is where it comes to rest. */
-  hang(i: number, a: THREE.Vector3, b: THREE.Vector3, long: number, dt: number, floor = 0.03): void {
+  /** Between two places, and `long` metres. `floor` is where it comes to rest, and `buzz` how far a tight one trembles. */
+  hang(i: number, a: THREE.Vector3, b: THREE.Vector3, long: number, dt: number, floor = 0.03, buzz = 0): void {
     const n = this.n, p = this.p, old = this.old, o = i * n * 3, part = long / (n - 1);
     if (this.fresh[i]) { this.fresh[i] = false; for (let k = 0; k < n; k++) { const u = k / (n - 1); for (const [j, v] of [a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u].entries()) p[o + k * 3 + j] = old[o + k * 3 + j] = v; } }
     this.left = Math.min(0.05, dt);
@@ -181,12 +181,12 @@ export class Ropes {
       }
       p[o] = a.x; p[o + 1] = a.y; p[o + 2] = a.z; const e = o + (n - 1) * 3; p[e] = b.x; p[e + 1] = b.y; p[e + 2] = b.z;
     }
-    const S = Ropes.S;
+    const S = Ropes.S, now = performance.now() / 1000;
     for (let k = 0; k < n; k++) {
       const q = o + k * 3, f = o + Math.max(0, k - 1) * 3, t = o + Math.min(n - 1, k + 1) * 3; let tx = p[t] - p[f], ty = p[t + 1] - p[f + 1], tz = p[t + 2] - p[f + 2]; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
       // Two directions across the rope.
       let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz); if (sl < 1e-3) { sx = 1; sz = 0; } else { sx /= sl; sz /= sl; } const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty;
-      for (let j = 0; j < S; j++) { const w = (j / S) * 6.283, c = Math.cos(w), s = Math.sin(w), nx = sx * c + ux * s, ny = uy * s, nz = sz * c + uz * s, at = (i * n + k) * S + j; this.at.setXYZ(at, p[q] + nx * this.r, p[q + 1] + ny * this.r, p[q + 2] + nz * this.r); this.up.setXYZ(at, nx, ny, nz); }
+      for (let j = 0; j < S; j++) { const w = (j / S) * 6.283, z = buzz ? Math.sin((k / (n - 1)) * Math.PI) * buzz * Math.sin(now * 95 + k * 0.5) : 0, c = Math.cos(w), s = Math.sin(w), nx = sx * c + ux * s, ny = uy * s, nz = sz * c + uz * s, at = (i * n + k) * S + j; this.at.setXYZ(at, p[q] + nx * this.r, p[q + 1] + ny * this.r + z, p[q + 2] + nz * this.r); this.up.setXYZ(at, nx, ny, nz); }
     }
     this.at.needsUpdate = this.up.needsUpdate = true;
   }
