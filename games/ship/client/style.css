@@ -106,7 +106,7 @@ body.touch #hud { z-index: 2; }
   #show .loot { margin: -10px 0 0; }
   #show .loot .pic { width: 52px; height: 52px; }
   body.touch #way { top: 54px; }
-  
+
   body.touch #fly { top: 104px; }
   body.touch #hud #tip, body.touch #hud #grab { bottom: 52px; }
   body.touch #acts { bottom: 10px; }
@@ -313,7 +313,7 @@ body.touch #tray { bottom: auto; top: calc(56px + env(safe-area-inset-top)); gap
 #hud :is(#tip, #grab, #way)::before, #hud #acts button::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #2b3a86; border: 3px solid var(--ink); border-radius: 8px; transform: skewX(-8deg); box-shadow: inset 0 -5px 0 #1a2460, inset 0 3px 0 #ffffff24, 0 3px 0 #0b103055; }
 #hud #tip { font-size: 21px; min-height: 50px; padding: 0 20px 0 16px; color: var(--ink); } #hud #tip::before { background: var(--accent); box-shadow: inset 0 -5px 0 #d98a1a, inset 0 3px 0 #fff7, 0 4px 0 #0b103055; }
 #hud #grab { color: var(--ink); } #hud #grab::before { background: #ff9ec2; box-shadow: inset 0 -5px 0 #d2628c, inset 0 3px 0 #fff7, 0 3px 0 #0b103055; }
-#hud #acts button:hover::before, #hud #way:hover::before { background: #3f53b4; } #hud #way.on::before, 
+#hud #acts button:hover::before, #hud #way:hover::before { background: #3f53b4; } #hud #way.on::before,
 #hud :is(#acts, #way) .gh-sign { font-size: 20px; color: var(--accent); }
 #hud kbd { display: inline-grid; place-items: center; min-width: 25px; height: 25px; margin: 0; padding: 0 5px; border: 2.5px solid var(--ink); border-radius: 6px; background: #fff; color: var(--ink); font: 900 14px/1 var(--title); text-shadow: none; box-shadow: inset 0 -3px 0 #b9c4e4; }
 #hud #acts { gap: 10px; bottom: 118px; } #hud #tip { bottom: 176px; } #hud #grab { bottom: 236px; } #hud #grab.alone { bottom: 176px; } #hint { bottom: 246px; }
