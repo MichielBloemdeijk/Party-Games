@@ -1,3 +1,4 @@
+import { skinOf } from "../../../core/client/character.ts";
 import { chime } from "../../../core/client/chime.ts";
 import { $, el } from "../../../core/client/dom.ts";
 import type { Profile } from "../../../core/shared/match.ts";
@@ -37,8 +38,8 @@ export class Captain {
 
   constructor(desk: Desk, view: ShipView, look: Looker, act: (p: Profile) => void, say: (text: string) => void, onOpen: (on: boolean) => void) {
     this.desk = desk; this.view = view; this.look = look; this.say = say; this.onOpen = onOpen;
-    this.wardrobe = new Wardrobe((p) => { act(p); note(p.name === undefined ? 740 : 520, 0.06, "triangle", 990); });
-    this.root.append(el("h2", {}, "Who are you today?"), this.wardrobe.root, el("button", { className: "go", onclick: () => this.close() }, "Looking good"));
+    this.wardrobe = new Wardrobe((p) => { act(p); note(p.name === undefined ? 740 : 520, 0.06, "triangle", 990); }, () => this.close());
+    this.root.append(this.wardrobe.root);
     this.turn.onclick = () => { this.turn.blur(); desk.order({ k: "bridge" }); this.face("holo"); };
     $("hud").append(this.root, this.turn); document.body.append(this.streaks);
   }
@@ -111,10 +112,10 @@ export class Captain {
     if (!this.open) return;
     const s = this.ship, q = s?.pieces.get(this.glass);
     if (!visible || !q || self.on || Math.hypot(q.x / 1000 + s!.slot * 100 - self.x, q.y / 1000 - self.y) > 3.4) { this.close(); return; }
-    this.wardrobe.show(self, content.skins, [...state.players.values()].filter((p) => p !== self).map((p) => p.color));
+    this.wardrobe.show(self, content.skins, skinOf(content, self), [...state.players.values()].filter((p) => p !== self).map((p) => ({ color: p.color, skin: skinOf(content, p), name: p.name })));
     // Turns to the mirror, and keeps it clear of the panel.
-    const [mx, my, mz] = placed(q, [0, 0, 0.98]), dx = mx + s!.slot * 100 - self.x, dy = my - self.y, l = Math.hypot(dx, dy) || 1, tall = innerHeight > innerWidth, k = Math.min(1, dt * 5), aside = tall ? 0 : 0.42;
-    const yaw = Math.atan2(dy, dx) - aside, pitch = Math.atan2(mz - self.z - 1.42, l) - (tall ? 0.52 : 0);
+    const [mx, my, mz] = placed(q, [0, 0, 0.98]), dx = mx + s!.slot * 100 - self.x, dy = my - self.y, l = Math.hypot(dx, dy) || 1, tall = innerHeight > innerWidth, k = Math.min(1, dt * 5);
+    const yaw = Math.atan2(dy, dx), pitch = Math.atan2(mz - self.z - 1.42, l) - (tall ? 0.52 : 0);
     this.look.yaw += Math.atan2(Math.sin(yaw - this.look.yaw), Math.cos(yaw - this.look.yaw)) * k; this.look.pitch += (pitch - this.look.pitch) * k;
   }
 }
