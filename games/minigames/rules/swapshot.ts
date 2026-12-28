@@ -5,10 +5,12 @@ import type { Command, Player, Thing } from "../schema.ts";
 import { Mini, type Moves } from "./mini.ts";
 
 // The floor is made of hexagons, and state.r says how many of them there are.
-// Player: tag = FALLING over a hole, meter = seconds left of that, dashCd = seconds until the next shot.
+// state.beat = TRADE when everybody is about to change places, and state.clock = seconds until that happens, or until the next warning.
+// Player: tag = FALLING over a hole, meter = seconds left of that, dashCd = seconds until the next shot, hold = who you are about to change places with.
 // Thing "tile": a tile that is not whole anymore. n = its number in TILES, over 255 goes into v, a = CRACKED or GONE.
 export const FALLING = 1;
 export const CRACKED = 1, GONE = 2;
+export const TRADE = 1;
 /** The longest you can hang in the air, in seconds. Only for the picture. */
 export const LONGEST = 1.7;
 /** Which tiles belong to a floor of this size. */
@@ -43,7 +45,7 @@ export function targetOf(id: string, p: { x: number; y: number; aim: number }, a
   return best;
 }
 
-/** Your gun swaps places with whoever you hit. Above a hole that is very good news. */
+/** Your gun swaps places with whoever you hit, and the tile they land on cracks. Now and then the crystal swaps everybody at once. */
 export class SwapShot extends Mini {
   private get W() { return this.sim.content.swapshot.main; }
   get limit() { return this.W.time + 6; }
@@ -59,9 +61,10 @@ export class SwapShot extends Mini {
     this.s.r = this.sim.fit(this.W.arena);
     TILES.forEach((_, i) => { if (inFloor(i, this.s.r)) this.whole.add(i); });
     this.all = this.whole.size;
+    this.s.beat = 0; this.s.clock = this.W.trade;
   }
   override spot(n: number, of: number) { const a = (n / Math.max(1, of)) * Math.PI * 2 + 0.4, t = TILES[tileAt(Math.cos(a) * this.s.r * 0.66, Math.sin(a) * this.s.r * 0.66)]; return { x: t.x, y: t.y }; }
-  override ready(): void { this.sim.giveLives(6, 6, 5); }
+  override ready(): void { this.sim.giveLives(7, 6, 6); }
   /** On a whole tile, far from everybody. */
   override comeback() {
     let best = { x: 0, y: 0 }, most = -1;
@@ -97,12 +100,48 @@ export class SwapShot extends Mini {
       this.passed.set(o, { by: id, at: this.s.timer, times }); this.passed.delete(id);
       p.tag = 0; p.meter = 0; p.z = 0;
       S.say(p.x, p.y, "Phew!", true, id);
-    } else if (!this.passed.has(o)) this.passed.set(o, { by: id, at: this.s.timer, times: 0 });
+    } else {
+      if (!this.passed.has(o)) this.passed.set(o, { by: id, at: this.s.timer, times: 0 });
+      // The place you leave behind is not a good one.
+      this.crack(tileAt(q.x, q.y), W.crackShot);
+    }
     S.do("swap", o, p.x, p.y, a, up ? 1 : 0);
+  }
+
+  /** Everybody gets somebody to change places with, and sees who. So run to the worst tile you can find. */
+  private trade(dt: number): void {
+    const S = this.sim, W = this.W, s = this.s;
+    if ((s.clock -= dt) > 0) {
+      if (s.beat === TRADE) for (const [, p] of S.up()) if (p.hold && !s.players.get(p.hold)?.alive) p.hold = "";
+      return;
+    }
+    if (s.beat !== TRADE) {
+      const all = S.up().filter(([, p]) => p.shield <= 0 && p.tag !== FALLING).map((v) => ({ v, luck: this.rng() })).sort((a, b) => a.luck - b.luck).map((o) => o.v);
+      s.clock = W.trade;
+      if (all.length < 2) return;
+      s.beat = TRADE; s.clock = W.tradeWarn;
+      for (let i = 0; i + 1 < all.length; i += 2) { all[i][1].hold = all[i + 1][0]; all[i + 1][1].hold = all[i][0]; }
+      S.do("deal", "", 0, 0);
+      return;
+    }
+    s.beat = 0; s.clock = W.trade * (1 - 0.35 * Math.min(1, s.timer / W.time));
+    for (const [id, p] of S.up()) {
+      const o = p.hold, q = s.players.get(o);
+      p.hold = "";
+      if (!o || !q?.alive || q.hold !== id) continue;
+      q.hold = "";
+      if (p.tag === FALLING || q.tag === FALLING) continue;
+      [p.x, q.x] = [q.x, p.x]; [p.y, q.y] = [q.y, p.y];
+      p.vx = p.vy = q.vx = q.vy = p.mx = p.my = q.mx = q.my = 0;
+      this.passed.set(id, { by: o, at: s.timer, times: 0 }); this.passed.set(o, { by: id, at: s.timer, times: 0 });
+      S.do("trade", id, p.x, p.y); S.do("trade", o, q.x, q.y);
+    }
+    S.do("traded", "", 0, 0);
   }
 
   step(dt: number): void {
     const S = this.sim, W = this.W, now = this.s.timer, late = Math.min(1, now / W.time);
+    this.trade(dt);
     // Tiles don't like being stood on.
     for (const [id, p] of S.up()) {
       const i = tileAt(p.x, p.y);
@@ -152,6 +191,12 @@ export class SwapShot extends Mini {
     const shoot = (q: Player) => { const off = (this.rng() - 0.5) * (1.1 - skill * 0.6) * 0.75, a = Math.atan2(q.y - p.y, q.x - p.x) + off; b.mx = Math.cos(a) * 0.3; b.my = Math.sin(a) * 0.3; b.a = true; };
     if (p.tag === FALLING) { if (foes.length && p.dashCd <= 0.1 && this.rng() < 0.6 + skill * 0.25) shoot(foes[Math.floor(this.rng() * Math.min(3, foes.length))].q); return; }
     const here = tileAt(p.x, p.y), safe = this.whole.has(here), wear = (this.wear.get(here) ?? 0) / this.W.stand;
+    // About to change places: stand on something bad, and wait for it.
+    if (p.hold && this.s.clock < 1.1 && here >= 0) {
+      if (!safe) return;
+      const bad = this.rng() < skill ? TILES[here].neighbors.find((i) => this.broken.get(i)?.t.a === CRACKED && this.broken.get(i)!.left > this.s.clock + 0.15) : undefined;
+      if (bad !== undefined) { b.goal = "go"; b.gx = TILES[bad].x; b.gy = TILES[bad].y; go(b, p, b.gx, b.gy); return; }
+    }
     // On a bad tile: swap with somebody on a better one, or run.
     if (p.dashCd <= 0 && foes.length && this.rng() < (safe ? 0.015 : 0.12 + skill * 0.25)) { const good = foes.find((o) => this.whole.has(tileAt(o.q.x, o.q.y))); if (good) return shoot(good.q); }
     if (here < 0 || !safe || wear > 0.3 + this.rng() * 0.3 || b.goal === "") {
