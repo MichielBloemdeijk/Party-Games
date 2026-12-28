@@ -545,3 +545,42 @@ there("a full phone scoreboard leaves the clock, tip and play area usable", asyn
     expect(clear).toBe(true);
   } finally { await page.close(); }
 }, 30_000);
+
+there("match awards, badges and crown graphs on a phone keep personal prizes off the big screen", async () => {
+  const page = await browser!.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true });
+  try {
+    await page.route("**/story-test", (route) => route.fulfill({ contentType: "text/html", body: `
+      <link rel="stylesheet" href="/core/client/style.css">
+      <div id="story" hidden></div>
+      <script type="module">
+        import { StoryView } from "/core/client/story.ts";
+        const view = new StoryView({ again: "Another battle", back: "Winners", tabs: ["prizes", "battle", "numbers"] }, () => {});
+        const people = { a: { name: "Rook" }, b: { name: "Juno" } };
+        const sides = Object.keys(people).map(id => ({ people: [id], stars: 0, color: id === "a" ? "blue" : "red" }));
+        const story = { games: [], crowns: [[0, 0], [4.4, 4.3]], acts: [0] };
+        const prizes = () => [{ id: "a", icon: "👑", title: "Close call", text: "Won the battle." }];
+        view.openHome = () => document.title = "My prizes";
+        window.show = watch => { view.show(); view.update({ people, sides, story, prizes, counted: [], winners: [0], me: watch ? "" : "a", side: watch ? -1 : 0, watch }); };
+        window.show(false);
+      </script>` }));
+    await page.goto(url + "/story-test");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("My prizes").tap();
+    expect(await page.title()).toBe("My prizes");
+    await button("Achievements").tap();
+    await page.locator("#story .achievements li").first().waitFor();
+    await button("Last battle").tap();
+    const line = page.locator("#story .lines button").first();
+    await line.tap();
+    expect(await line.getAttribute("aria-pressed")).toBe("true");
+    await page.getByRole("slider").press("Home");
+    expect(await line.locator("b").textContent()).toBe("0");
+    await button("Numbers").tap();
+    expect(await page.locator("#story td.top").textContent()).toBe("4.4");
+    await page.keyboard.press("Escape");
+    expect(await page.locator("#story").isHidden()).toBe(true);
+    await page.evaluate(() => (window as any).show(true));
+    expect(await page.locator("#story article b").textContent()).toBe("Close call");
+    expect(await button("My prizes").count() + await button("Achievements").count()).toBe(0);
+  } finally { await page.close(); }
+}, 30_000);

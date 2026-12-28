@@ -45,7 +45,7 @@ export function prizes(s: Story, who: string[], hoardOf: (id: string) => number,
 
 /** Prizes after a battle without a war. `sideOf` says for which side somebody fought. */
 export function battlePrizes(s: Story, who: string[], f: Pick<FinaleState, "winner">, sideOf: (id: string) => number, nameOf: (game: string) => string): Prize[] {
-  const usual = gameAwards(s), sent = (id: string) => s.counts[s.ids.indexOf(id)]?.sent ?? 0, end = s.crowns.at(-1) ?? [], turn = s.crowns[Math.floor((s.acts[1] ?? 0) / STEP)] ?? end;
+  const usual = gameAwards(s), sent = (id: string) => s.counts[s.ids.indexOf(id)]?.sent ?? 0, end = s.crowns.at(-1) ?? [], turn = s.acts[1] === undefined ? end : s.crowns[Math.floor(s.acts[1] / STEP)] ?? end;
   // How many sides were ahead: 0 is the best place.
   const rank = (at: number[], id: string) => at.filter((v) => v > (at[sideOf(id)] ?? 0)).length, last = end.length - 1;
   return handOut(s, who, [
