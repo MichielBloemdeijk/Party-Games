@@ -180,7 +180,7 @@ export class Chairs extends Mini {
       a.far += gap(a.u, u) * wayOf(p.tag); a.u = u; p.score = Math.max(0, a.far);
       if (a.far >= this.s.clock) {
         if (!this.finished.size) { const q = spotOn(c, 0); S.add("flag", { x: q.x, y: q.y, v: now + C.after }); }
-        this.finished.set(id, now); this.first = Math.min(this.first, now); p.hold = "done"; p.score = this.s.clock; p.tag += 4 * this.finished.size; p.vz = now; p.meter = 1; p.stun = 0;
+        this.finished.set(id, now); this.first = Math.min(this.first, now); p.hold = "done"; p.score = this.s.clock + 0.0001 * (50 - this.finished.size); p.tag += 4 * this.finished.size; p.vz = now; p.meter = 1; p.stun = 0;
         S.do("finish", id, p.x, p.y, now - this.first, this.finished.size);
       } else if (Math.floor(a.far) > lap && lap >= 0) {
         S.do("lap", id, p.x, p.y, 0, Math.floor(a.far));
@@ -202,6 +202,7 @@ export class Chairs extends Mini {
   }
   /** Computer players: for how many decisions they did not get anywhere. */
   private stuck = new Map<string, number>();
+  private said = new Map<string, number>();
   private idle = new Map<string, number>();
   /** Is this in a doorway? */
   private door(x: number, y: number): boolean { const u = nearest(this.course, x, y).u; return DOORS.some((d) => Math.abs(gap(u, d.u)) * this.course.long < 3); }
@@ -212,7 +213,7 @@ export class Chairs extends Mini {
       const [ida, a] = up[i], [idb, b] = up[j]; if (a.tag === b.tag || a.hold || b.hold) continue;
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), key = ida < idb ? `${ida} ${idb}` : `${idb} ${ida}`; let pair = this.pairs.get(key); if (!pair) this.pairs.set(key, (pair = { near: false, hit: -9 }));
       const fast = Math.hypot(b.vx - a.vx, b.vy - a.vy), closer = (b.vx - a.vx) * dx + (b.vy - a.vy) * dy < 0;
-      if (pair.near && !closer && d < C.close && fast > C.closeSpeed && now - pair.hit > 0.4) { const tight = this.door((a.x + b.x) / 2, (a.y + b.y) / 2); for (const [id, p] of [[ida, a], [idb, b]] as const) { p.meter = tight ? 1 : Math.min(1, Math.max(0, p.meter) + C.closeFill); if (tight) p.dashCd = Math.max(p.dashCd, C.doorBoost); this.sim.do("close", id, p.x, p.y, 0, tight ? 1 : 0); this.sim.say(p.x, p.y, tight ? "Tight!" : "Close!", true, id); } }
+      if (pair.near && !closer && d < C.close && fast > C.closeSpeed && now - pair.hit > 0.4) { const tight = this.door((a.x + b.x) / 2, (a.y + b.y) / 2); for (const [id, p] of [[ida, a], [idb, b]] as const) { p.meter = tight ? 1 : Math.min(1, Math.max(0, p.meter) + C.closeFill); if (tight) p.dashCd = Math.max(p.dashCd, C.doorBoost); this.sim.do("close", id, p.x, p.y, 0, tight ? 1 : 0); if (now - (this.said.get(id) ?? -9) > 1.2) { this.said.set(id, now); this.sim.say(p.x, p.y, tight ? "Tight!" : "Close!", true, id); } } }
       pair.near = closer;
     }
   }
