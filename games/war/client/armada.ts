@@ -47,7 +47,7 @@ export class Armada {
     this.shots = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 160);
     this.bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 12), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: "varying vec3 n, v, c; void main() { c = instanceColor; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); n = normalize(mat3(instanceMatrix) * normal); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
-      fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - max(0., dot(normalize(n), v)); gl_FragColor = vec4(c * (pow(max(e, 0.), 2.2) * 1.5 + .05), 1.); }" }), 30);
+      fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - max(0., dot(normalize(n), v)); gl_FragColor = vec4(c * (pow(max(e, 0.), 2.6) * 1.1 + .012), 1.); }" }), 30);
     for (const m of [this.shots, this.bubbles]) { m.setColorAt(0, new THREE.Color()); m.frustumCulled = false; m.count = 0; m.renderOrder = 3; this.obj.add(m); }
     this.obj.add(this.flames.mesh);
   }

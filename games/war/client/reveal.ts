@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { software } from "../../../core/client/device.ts";
 import { el } from "../../../core/client/dom.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
 import { face } from "../../../core/client/portraits.ts";
@@ -63,8 +64,9 @@ export class Reveal {
     const { view } = this.w; this.t += dt * this.slow; const t = this.t, dive = this.host < 0 ? 0 : ease(clamp((t - this.lit - 0.1) / TIMES.dive));
     // The light: dark all over, then around the planet.
     const o = this.host < 0 ? null : view.spot(this.host, this.a), s = o && view.project(o), r = this.host < 0 ? 0 : view.sizeOf(this.host), lit = this.host < 0 ? 0 : clamp((t - this.lit) / TIMES.light);
-    this.night.style.opacity = String(ease(clamp(t / 0.35)) * (1 - 0.12 * dive));
-    this.night.style.background = s && lit > 0 ? `radial-gradient(circle at ${s.x.toFixed(1)}px ${s.y.toFixed(1)}px, #0000 ${(r * 1.5 * lit).toFixed(1)}px, #050616c8 ${(r * (3.4 - dive) * lit + 40).toFixed(1)}px)` : "#050616c8";
+    this.night.style.opacity = String(ease(clamp(t / 0.35)) * (1 - (software ? 0.6 : 0.12) * dive));
+    // Without a graphics card a light that moves costs too much.
+    if (!software) this.night.style.background = s && lit > 0 ? `radial-gradient(circle at ${s.x.toFixed(1)}px ${s.y.toFixed(1)}px, #0000 ${(r * 1.5 * lit).toFixed(1)}px, #050616c8 ${(r * (3.4 - dive) * lit + 40).toFixed(1)}px)` : "#050616c8";
     for (const w of this.ways) {
       const k = clamp((t - w.at) / TIMES.flies), g = w.line.parentElement as unknown as SVGGElement; g.style.display = k > 0 && dive < 0.98 ? "" : "none"; if (k <= 0) continue;
       g.style.opacity = String(1 - dive);
