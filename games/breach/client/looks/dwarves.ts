@@ -146,10 +146,10 @@ export const dwarves: Look = {
     let y = 0, r = n * 9 + 3;
     for (let row = 0; row < 4; row++) {
       const h = [0.62, 0.52, 0.48, 0.4][row], off = row % 2 ? 0.34 : 0; let z = -1 + (off ? -0.0 : 0);
-      while (z < 0.999) { const l = Math.min(1 - z, off && z === -1 ? 0.5 : 0.78 + some(r++) * 0.42), far = 1 - z - l < 0.2 ? 1 - z : l, d = 1.72 - row * 0.05 + some(r++) * 0.1, c = new THREE.Color("#7b7f90").offsetHSL((some(r++) - 0.5) * 0.03, 0, (some(r++) - 0.5) * 0.1); mesh(g, block, `#${c.getHexString()}`, [0, y + h / 2, z + far / 2], [d, h - 0.02, far - 0.025], rough); z += far; }
+      while (z < 0.999) { const l = Math.min(1 - z, off && z === -1 ? 0.5 : 0.78 + some(r++) * 0.42), far = 1 - z - l < 0.2 ? 1 - z : l, d = 1.72 - row * 0.05 + some(r++) * 0.1, c = new THREE.Color("#7b7f90").offsetHSL((some(r++) - 0.5) * 0.03, 0, (some(r++) - 0.5) * 0.1); const cut = (some(r++) - 0.5) * 0.3; for (const s of [-1, 1]) mesh(g, block, `#${c.getHexString()}`, [(cut + s * d / 2) / 2, y + h / 2, z + far / 2], [d / 2 - s * cut - 0.01, h - 0.02, far - 0.025], rough); z += far; }
       y += h;
     }
-    mesh(g, slab, "#5f6372", [0, y + 0.1, 0], [1.98, 0.26, 1.98], rough); for (const z of [-0.5, 0.5]) mesh(g, slab, "#8d92a3", [0, y + 0.32, z], [1.2, 0.24, 0.62], rough);
+    for (const s of [-1, 1]) for (const z of [-0.5, 0.5]) mesh(g, slab, "#5f6372", [s * 0.5, y + 0.1, z], [0.99, 0.26, 0.985], rough); for (const z of [-0.5, 0.5]) mesh(g, slab, "#8d92a3", [0, y + 0.32, z], [1.2, 0.24, 0.62], rough);
     for (const s of [-1, 1]) { mesh(g, block, "#33364a", [s * 0.86, 1.32, 0], [0.08, 0.34, 1.9], rough); for (const z of [-0.6, 0, 0.6]) mesh(g, gemShape, "#7ad7ff", [s * 0.9, 1.32, z], [0.03, 0.12, 0.08], glow("#3fb6ff", 1.3)); }
     if (n % 2 === 0) for (const s of [-1, 1]) { mesh(g, slab, "#6a6e7e", [s * 0.92, 1.0, 0], [0.34, 2.0, 0.42], rough); mesh(g, block, IRON, [s * 1.14, 1.5, 0], [0.2, 0.07, 0.1], metal); mesh(g, can, IRON, [s * 1.2, 1.6, 0], [0.1, 0.12, 0.1], metal); mesh(g, cone, "#ffb040", [s * 1.2, 1.78, 0], [0.09, 0.28, 0.09], glow("#ff7a1a", 3)); }
   },

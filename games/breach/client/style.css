@@ -119,3 +119,7 @@ body.wheeling #touch { opacity: 0; pointer-events: none; }
 @media (max-width: 680px) and (orientation: portrait) { #spirits .names { grid-template-columns: repeat(auto-fit,minmax(62px,1fr)); } #spirits { flex-direction: column; gap: 20px; } }
 @media (max-height: 520px) { #spirits { bottom: max(6px, env(safe-area-inset-bottom)); gap: 8px; } #spirits > div { padding: 5px 10px; gap: 6px; font-size: 15px; } #spirits svg { width: 54px; } #spirits .names { grid-template-columns: repeat(auto-fit,minmax(66px,1fr)); gap: 4px; } #spirits button { font-size: 14px; } .spirit svg { width: 38px; } }
 .gh-close { display: none; } /* It counts points, and here a clan wins. */
+
+/* ---- while the wall falls there is only the wall */
+#chips, #small, #crests, #plates, #touch, #hud .gh-list, #hud .gh-acts, #hud .gh-line { transition: opacity .25s; }
+body.show :is(#chips, #small, #plates, #touch, #hud .gh-list, #hud .gh-acts, #hud .gh-line) { opacity: 0 !important; }

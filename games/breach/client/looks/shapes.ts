@@ -4,6 +4,7 @@ import { software, solid } from "../../../../core/client/device.ts";
 import { bevel } from "../../../../core/client/surface.ts";
 import type { BUILT } from "../../cave.ts";
 import type { Gear } from "../../spec.ts";
+import { patch } from "../../../../core/client/shade.ts";
 import { bake, stuff } from "../bake.ts";
 import type { Cut } from "../rock.ts";
 
@@ -141,10 +142,28 @@ export class Character {
   private key = ""; private swings = -1; private swinging = 9; private walked = 0; private flash = 0; private age = 0; private pace = 0; private squash = 0; private lag = 0; private turned = NaN; private full = 0; private side = 1; private lean = 0;
   x = NaN; y = 0;
 
-  constructor(make: () => Rig, private size = 1.5) { this.make = make; this.material = stuff(1.1, 0.4); }
+  /** How they are when something hits them: a tint on the skin and a bright edge, in the colour of who did it. */
+  private struck = { hurtColor: { value: new THREE.Color() }, hurt: { value: 0 } };
+  private shoved = 0; private shoveX = 0; private shoveY = 0; private behind: THREE.SkinnedMesh | null = null;
+
+  constructor(make: () => Rig, private size = 1.5) {
+    this.make = make;
+    this.material = patch(stuff(1.1, 0.4), { key: "struck", uniforms: this.struck, head: "uniform vec3 hurtColor; uniform float hurt;", end: "float rim_ = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 1.7); outgoingLight = mix(outgoingLight, outgoingLight * .6 + vec3(.5, .2, .12), min(.35, hurt * .5)) + hurtColor * rim_ * hurt * .9;" });
+  }
+  /** Shows them in this colour through whatever they are behind. Only for yourself, or you see everybody. */
+  outline(color: THREE.ColorRepresentation): void {
+    if (software || !this.skin) return;
+    if (!this.behind) {
+      const m = new THREE.MeshBasicMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
+      patch(m, { key: "behind", last: "vec2 b_ = floor(gl_FragCoord.xy / 2.); if (mod(b_.x + b_.y, 2.) > .5) discard;" });
+      // Drawn after the mountain and before the body itself, so that only the mountain can be in front of it.
+      const b = this.behind = new THREE.SkinnedMesh(this.skin.geometry, m); b.frustumCulled = false; b.renderOrder = 1; this.skin.renderOrder = 2; b.bind(this.skin.skeleton, this.skin.bindMatrix); this.obj.add(b);
+    }
+    (this.behind.material as THREE.MeshBasicMaterial).color.set(color);
+  }
   /** Another look means that everything is melted together again. */
   private build(p: Worn): void {
-    this.skin?.geometry.dispose(); this.skin?.removeFromParent(); this.skin?.skeleton.dispose();
+    this.skin?.geometry.dispose(); this.skin?.removeFromParent(); this.skin?.skeleton.dispose(); (this.behind?.material as THREE.Material | undefined)?.dispose(); this.behind = null;
     this.obj.clear();
     const R = this.rig = this.make();
     R.wear(p); R.body.add(R.arm, R.bow); this.obj.add(R.body, ...R.feet);
@@ -158,7 +177,10 @@ export class Character {
     s.castShadow = s.receiveShadow = true; s.frustumCulled = false; this.obj.add(s);
     s.bind(new THREE.Skeleton(bones as THREE.Bone[], bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
   }
-  hit(): void { this.flash = 0.13; this.squash = 1; }
+  /** Something hits them, from this side. They stagger away from it. */
+  hit(color: THREE.ColorRepresentation = "#ffd9a0", dx = 0, dy = 0): void { this.flash = 0.2; this.squash = 0.8; this.struck.hurtColor.value.set(color); if (dx || dy) { this.shoved = 1; this.shoveX = dx; this.shoveY = dy; } }
+  /** Is there already, without popping up. */
+  grown(): void { this.age = 5; }
   /** Pops up out of nothing, for somebody who comes back. */
   rise(): void { this.age = 0; }
   update(p: Worn & { swings: number }, x: number, y: number, aim: number, o: Pose, dt: number): void {
@@ -197,10 +219,17 @@ export class Character {
     if (R.bag) { R.bag.scale.setScalar(0.72 + this.full * 0.62); R.bag.rotation.x = -walk * 0.1; }
     R.feet.forEach((f, i) => { const w = i ? walk : -walk; f.position.x = 0.03 + w * 0.17; f.position.y = 0.08 + Math.max(0, Math.cos(t + (i ? Math.PI : 0))) * this.pace * 0.11 + R.body.position.y * (o.happy ? 0.8 : 0); });
     R.pick.scale.setScalar(o.fighting ? TINY : 1); R.sword.scale.setScalar(o.fighting ? 1 : TINY); R.bow.scale.setScalar(p.bow > 0 ? 1 : TINY);
-    const f = Math.max(0, this.flash / 0.13); this.material.emissive?.setRGB(f * 1.1, f * 0.8, f * 0.7);
+    this.struck.hurt.value = Math.max(0, this.flash / 0.2) ** 2;
+    // A shove: thrown back with the arms out, and up again.
+    if (this.shoved > 0.01) {
+      this.shoved *= Math.exp(-dt * 6.5); const k = this.shoved, c = Math.cos(this.turned), s_ = Math.sin(this.turned), fx = this.shoveX * c + this.shoveY * s_, fz = -this.shoveX * s_ + this.shoveY * c;
+      R.body.rotation.z -= fx * k * 0.85; R.body.rotation.x += fz * k * 0.75; R.body.position.y += Math.sin(Math.min(1, (1 - k) * 2.2) * Math.PI) * 0.12 * k;
+      R.arm.rotation.z += k * 1.1; if (R.other) R.other.rotation.z += k * 1.5; if (R.head) R.head.rotation.z += fx * k * 0.5;
+      R.feet.forEach((f, i) => { f.position.x += fx * k * 0.12 * (i ? 1 : -0.6); f.position.y += k * 0.06 * i; });
+    }
   }
   /** Where the end of the tool is, for sparks and light. */
-  dispose(): void { this.skin?.geometry.dispose(); this.skin?.skeleton.dispose(); this.material.dispose(); this.obj.removeFromParent(); }
+  dispose(): void { (this.behind?.material as THREE.Material | undefined)?.dispose(); this.skin?.geometry.dispose(); this.skin?.skeleton.dispose(); this.material.dispose(); this.obj.removeFromParent(); }
 }
 const NOTHING = new THREE.BufferGeometry();
 

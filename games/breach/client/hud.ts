@@ -99,7 +99,7 @@ export class BreachHud {
       const up = view.toScreen(at.x, at.y, 1.62), spot = this.spots.get(id) ?? { x: 0, y: 0 }; this.spots.set(id, spot); spot.x = up.x; spot.y = up.y;
       const hurt = live && (p.hp < R.health - 0.5 || (id === me && state.open));
       this.bar(id, hurt ? spot : null, Math.max(0, p.hp / R.health), s.color, id === me);
-      if (hurt) spot.y -= 13; if (spot.x > -20 && spot.x < innerWidth + 20 && spot.y > 0 && spot.y < innerHeight + 30) this.heads.set(id, spot);
+      if (hurt) spot.y -= 13; if (spot.x > -20 && spot.x < innerWidth + 20 && spot.y > 0 && spot.y < innerHeight + 30 && (p.team === self.team || view.since > 1.9)) this.heads.set(id, spot);
     }
     this.people.length = i;
     for (const id of this.bars.keys()) if (!state.players.has(id)) { this.bars.get(id)!.root.remove(); this.bars.delete(id); }
@@ -152,7 +152,7 @@ export class BreachHud {
     }, dt);
     this.kit.root.classList.toggle("ready", this.pay && atForge && !this.wheel.open && alive);
     if (touch) for (const [k, word, s] of [["dash", "Dash", "dash"], ["shoot", "Bow", BOW], ["bomb", "Bomb", "bomb"], ["make", make, HAMMER]] as const) { const b = document.querySelector<HTMLElement>(`#touch .act.${k}`); if (b) { this.kit.dress(b, word, s as never); if (k === "make") b.classList.toggle("ready", this.pay && atForge && alive); } }
-    document.body.classList.toggle("placing", !!building);
+    document.body.classList.toggle("placing", !!building); document.body.classList.toggle("show", view.show > 0.2);
     this.fly(dt);
   }
   private cardOf(content: Content): Card {

@@ -18,6 +18,7 @@ import { Character, block as cutStone, many, melt, mesh, sack, small, some, tras
 import { Rock, type Stone } from "./rock.ts";
 import { Rubble, brokenStone } from "./rubble.ts";
 import { SKINS, skinOf } from "./skins.ts";
+import { Slashes } from "./slash.ts";
 
 const BUILDINGS = Object.keys(BUILT) as Building[], HIGH = 1.16;
 export interface Known { w: number; h: number; cells: Uint8Array }
@@ -26,12 +27,12 @@ interface Flying { obj: THREE.Group; age: number; x: number; y: number }
 interface Thing { c: number; obj: THREE.Group; x: number; y: number; move: ((now: number) => void) | void; light: Shine | null; tint: THREE.Color; born: number }
 /** A light that is gone in a moment. */
 interface Flash { x: number; y: number; r: number; color: THREE.Color; power: number; age: number; life: number }
-const WHITE = new THREE.Color("#ffffff");
+const WHITE = new THREE.Color("#ffffff"), WARM = new THREE.Color("#ff9a4a");
 
 export class BreachView {
   readonly renderer: THREE.WebGLRenderer;
   readonly fx: Effects;
-  readonly rubble: Rubble; readonly feel = new Feel();
+  readonly rubble: Rubble; readonly feel = new Feel(); private slashes = new Slashes();
   private scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(34, 1, 1, 160);
   private studio: Studio;
@@ -47,7 +48,7 @@ export class BreachView {
   private planks = SKINS.dwarves.bridge.planks;
   private around: THREE.Group | null = null;
   private things = new Map<number, Thing>();
-  private bodies = new Map<string, { look: string; body: Character; lamp: THREE.Color; x: number; y: number }>();
+  private bodies = new Map<string, { look: string; body: Character; lamp: THREE.Color; x: number; y: number; swings: number }>();
   private flying = new Map<string, Flying>();
   private ghosts = new Map<string, THREE.Mesh>(); private ghost: THREE.Mesh | null = null; private ghostLook = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false }); private plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private mark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
@@ -65,6 +66,10 @@ export class BreachView {
   private stones: Record<string, Stone> = {}; private solidMap: Uint8Array<ArrayBuffer> = new Uint8Array(0);
   /** 0..1: how close the wall is to falling, and how much the camera looks at it. */
   strain = 0; private watch = 0; private spotted = { x: 0, y: 0 };
+  /** Seconds since the wall fell, or below 0 until it does. The camera goes there for that moment, wherever you are. */
+  since = -99; private seen = false;
+  /** Where the light of the breaking wall comes into the tunnels of your clan, and how far that is from the wall. */
+  private rays: { x: number; y: number; far: number }[] | null = null;
   zoom = 0;
   shake = 1;
 
@@ -74,9 +79,15 @@ export class BreachView {
     this.studio = new Studio(this.renderer, this.scene, this.camera, "indoor", {});
     this.fx = new Effects(this.scene);
     this.rubble = new Rubble(many((g) => { mesh(g, cutStone, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.95 }); }), software ? stuff(0.2) : brokenStone(stuff(0.2), this.wall.hot, this.wall.heat));
+    this.wall.puff = (x, y, across) => {
+      const C = SKINS[this.skin!].colors, close = Math.hypot(x - this.spotted.x, y - this.spotted.y) < 13; this.fx.shake(0.1);
+      const lit = this.tmp.set(C.dust).lerp(WARM, 0.35).multiplyScalar(0.34).clone();
+      for (const s of [-1, 1]) for (let n = 0; n < (close ? 3 : 1); n++) { const a = (s > 0 ? 0 : Math.PI) + (across ? Math.PI / 2 : 0); this.fx.smoke(x + (across ? (Math.random() - 0.5) * 2 : s * 0.8), 0.35 + n * 0.45, y + (across ? s * 0.8 : (Math.random() - 0.5) * 2), 1, lit, { a, cone: 1.1, speed: 7.5 - n * 1.6, up: 0.5 + n * 0.4, size: 1.15 + n * 0.25, life: 1.15, alpha: 0.5, glow: 1.01 }); }
+      if (close) this.fx.sparks(x, 0.4, y, 3, "#ffb04a", { speed: 4, up: 5, size: 0.05, life: 0.7 });
+    };
     this.rubble.solid = (x, y) => { const c = this.cell(x, y); return c > 0 && c !== CELL.HAZARD && c < 16; };
     this.rubble.landed = (x, y, size) => { if (Math.random() < 0.5) this.fx.dust(x, y, 2, { color: SKINS[this.skin!].colors.dust, y: 0.1, alpha: 0.3 }); if (size > 0.18) this.fx.shake(0.03); };
-    this.scene.add(this.hazard.obj, this.rock.obj, this.wall.obj, this.decor.obj, this.rubble.obj, this.lamps.air);
+    this.scene.add(this.hazard.obj, this.rock.obj, this.wall.obj, this.decor.obj, this.rubble.obj, this.slashes.obj, this.lamps.air);
     if (this.soft) this.scene.add(this.soft);
     const flat = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...o });
     this.plate = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.72, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), flat({ opacity: 0.9, depthTest: false })); this.plate.renderOrder = 8; this.plate.visible = false;
@@ -145,14 +156,43 @@ export class BreachView {
   fuse(i: number, seconds: number): void { this.burning.set(i, this.now + seconds + 0.2); }
   private burning = new Map<number, number>();
   punch(much: number): void { this.feel.punch(much * this.shake); }
-  hit(id: string): void { this.bodies.get(id)?.body.hit(); }
+  /** Somebody is hit, from this way and by a clan of this colour. */
+  hit(id: string, color?: string, dx = 0, dy = 0): void { this.bodies.get(id)?.body.hit(color, dx, dy); }
+  /** The arc of a weapon. */
+  slash(x: number, y: number, a: number, side: number, color: string): void { this.slashes.add(x, 0.78, y, a, side, color); }
   /** The wall between the clans comes down. */
   fall(): void {
-    const at = this.at; this.wall.fall(this.rubble, at); this.watch = 1; this.punch(0.4);
+    const s = this.spotted, C = SKINS[this.skin!].colors;
+    if (!this.seen) this.wall.near(this.at.x, this.at.y, s);
+    this.wall.fall(this.rubble, s); this.punch(0.5);
+    // Splinters and sparks from all the seams, right when it lets go.
+    for (let n = -5; n <= 5; n++) {
+      const across = this.cell(s.x, s.y + 3) !== CELL.WALL && this.cell(s.x + 3, s.y) === CELL.WALL, x = s.x + (across ? n * 1.1 : 0), y = s.y + (across ? 0 : n * 1.1);
+      this.fx.sparks(x, 0.6 + Math.random() * 1.6, y, 5, "#ffd08a", { speed: 6, up: 5, size: 0.06, life: 0.6 }); this.rubble.throw(x, 1.4, y, 3, C.rubble, { speed: 4.5, up: 5, size: 0.13, life: 2.4, spread: 0.7 });
+    }
+  }
+  /** How much of a show the fall is right now: 0 is your own dwarf, 1 is the wall. */
+  get show(): number {
+    const R = this.rocks?.content.world.main, t = this.since; if (!R || t < -R.wallBefore || t > R.wallAfter + 0.55) return 0;
+    const k = t < 0 ? (t + R.wallBefore) / Math.min(0.85, R.wallBefore || 1) : (R.wallAfter + 0.5 - t) / 0.55, c = Math.max(0, Math.min(1, k)); return c * c * (3 - 2 * c);
+  }
+  /** The light of the cracks shines into the tunnels, further and further. So you see it at home too. */
+  private shine(cells: Uint8Array, w: number, h: number, L: LampMap): void {
+    if (!this.rays) {
+      const far = new Int16Array(w * h).fill(-1), queue: number[] = [], open = (i: number) => cells[i] === CELL.FLOOR || cells[i] === CELL.HAZARD || (cells[i] >= 16 && cells[i] < CELL.UNKNOWN);
+      for (let i = w; i < cells.length - w; i++) if (open(i) && [1, -1, w, -w].some((d) => cells[i + d] === CELL.WALL)) { far[i] = 0; queue.push(i); }
+      this.rays = [];
+      for (const i of queue) { if (far[i] % 3 === 1 && this.rays.length < 70) this.rays.push({ x: i % w + 0.5, y: Math.floor(i / w) + 0.5, far: far[i] }); if (far[i] < 34) for (const d of [1, -1, w, -w]) if (open(i + d) && far[i + d] < 0) { far[i + d] = far[i] + 1; queue.push(i + d); } }
+    }
+    const s = this.strain, beat = 0.75 + 0.25 * Math.sin(this.now * 13) * Math.sin(this.now * 7.3);
+    for (const r of this.rays) { const much = s * s * 1.5 * beat * Math.max(0, 1 - r.far / (6 + s * 32)); if (much > 0.02 && Math.abs(r.x - this.at.x) < 26 && Math.abs(r.y - this.at.y) < 18) L.add(r.x, r.y, 4.2, this.wall.heat.value, much); }
   }
   private cores = new Map<number, { x: number; y: number }>();
   /** Where the core of this clan stands, or stood. */
   coreAt(team: number): { x: number; y: number } | null { return this.cores.get(team) ?? null; }
+  /** How many thirds of a core are left. It gets smaller and restless. */
+  hurtCore(team: number, left: number): void { this.thirds.set(team, left); }
+  private thirds = new Map<number, number>();
   get wallStands(): boolean { return this.wall.standing; }
 
   // ---------------------------------------------------------------- the mountain
@@ -205,7 +245,8 @@ export class BreachView {
     const kindOf = (k: number) => BLOCKS[k] ?? (k === CELL.UNKNOWN ? "unknown" : k === CELL.WALL ? "edge" : k === CELL.KEG ? "keg" : "edge");
     this.rock.set(cells, (i) => this.left.get(i) ?? 1, (i) => this.stones[kindOf(cells[i])] ?? this.stones.dirt, fresh ? null : this.dirty);
     this.dirty = [];
-    if (fresh) { this.wall.set(this.look, cells, w, h); this.strain = 0; }
+    if (fresh) { this.wall.set(this.look, cells, w, h); this.strain = 0; this.seen = false; }
+    this.rays = null;
 
     const used = new Map<string, number>(), other = new THREE.Color();
     const put: Put = (shape, color, x, up, y, sx, sy, sz, rx = 0, ry = 0, rz = 0) => {
@@ -226,7 +267,7 @@ export class BreachView {
     for (const [name, r] of this.layers) { r.count = used.get(name) ?? 0; r.visible = r.count > 0; r.instanceMatrix.needsUpdate = true; if (r.instanceColor) r.instanceColor.needsUpdate = true; }
     for (const [i, t] of this.things) if (cells[i] !== t.c) { trash(t.obj); this.things.delete(i); }
     for (let i = 0; i < cells.length; i++) if (teamOf(cells[i]) && !this.things.has(i)) this.things.set(i, this.furnish(cells[i], i, fresh));
-    if (fresh) this.cores.clear();
+    if (fresh) { this.cores.clear(); this.thirds.clear(); }
     for (const t of this.things.values()) if ((t.c & 15) === BUILT.core && t.light) this.cores.set(teamOf(t.c), { x: t.x + 0.5, y: t.y + 0.5 });
     this.decor.set(cells, w, h, level.rockColor, this.now, fresh);
   }
@@ -308,13 +349,14 @@ export class BreachView {
       const at = pos(p), shown = p.alive && p.inGame && sees(at.x, at.y) && near(at.x, at.y, 3), look = `${colorOf(p)} ${COLORS[p.color % COLORS.length]}`;
       let d = this.bodies.get(id);
       if (!shown || d?.look !== look) { if (d && (d.look !== look || !p.alive || !p.inGame || !sees(at.x, at.y))) { d.body.dispose(); this.bodies.delete(id); d = undefined; } else if (d) d.body.obj.visible = false; if (!shown) continue; }
-      if (!d) { const [coat, own] = look.split(" "); d = { look, body: new Character(() => this.look.character(coat, own)), lamp: new THREE.Color("#ffe0ae").lerp(this.tmp.set(coat), 0.12), x: at.x, y: at.y }; this.scene.add(d.body.obj); this.bodies.set(id, d); }
+      if (!d) { const [coat, own] = look.split(" "); d = { look, body: new Character(() => this.look.character(coat, own)), lamp: new THREE.Color("#ffe0ae").lerp(this.tmp.set(coat), 0.12), x: at.x, y: at.y, swings: -1 }; this.scene.add(d.body.obj); this.bodies.set(id, d); if (this.since > 0 && this.since < 4) d.body.grown(); }
       d.body.obj.visible = true;
       let foe = false;
       for (const o of state.players.values()) if (o.alive && o.inGame && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 3.4 && sees(o.x, o.y)) foe = true;
       d.body.update(p, at.x, at.y, at.aim, { fighting: foe, bag: bag(p), dashing: p.dashT > 0, happy: won && p.alive }, dt);
+      const mine = id === me; if (mine) d.body.outline(TEAM_COLORS[p.team] ?? "#ffffff");
+      if (p.swings !== d.swings) { if (foe && d.swings >= 0) this.slash(at.x, at.y, at.aim, p.swings % 2 ? 1 : -1, TEAM_COLORS[p.team] ?? "#ffffff"); d.swings = p.swings; }
       // Everybody carries their own light, and that is what you see coming.
-      const mine = id === me;
       L.add(at.x + Math.cos(at.aim) * 0.25, at.y + Math.sin(at.aim) * 0.25, mine ? 8.5 : 6.5, d.lamp, mine ? 2.1 : 1.5, 0.82, at.aim);
       if (p.dashT > 0 && Math.random() < dt * 40) this.fx.dust(at.x, at.y, 1, { color: SKINS[this.skin!].colors.dust, y: 0.15, alpha: 0.35 });
       else if (Math.hypot(at.x - d.x, at.y - d.y) > 0.75) { d.x = at.x; d.y = at.y; this.fx.dust(at.x - Math.cos(at.aim) * 0.2, at.y - Math.sin(at.aim) * 0.2, 1, { color: SKINS[this.skin!].colors.dust, y: 0.08, alpha: 0.18 }); }
@@ -353,13 +395,15 @@ export class BreachView {
       t.move?.(now);
       const k = Math.min(1, (now - t.born) / 0.35); t.obj.scale.setScalar(k < 1 ? Math.max(0.01, 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2) : 1);
       if (t.light) L.add(t.x + (t.light.dx ?? 0), t.y + (t.light.dy ?? 0), t.light.r, t.tint, t.light.power * k * (1 - (t.light.flicker ?? 0) * (0.5 + 0.3 * Math.sin(now * 11 + t.x) + 0.2 * Math.sin(now * 23 + t.y))));
+      if ((t.c & 15) === BUILT.core && t.light) { const left = this.thirds.get(teamOf(t.c)) ?? 3, heart = t.obj.children.find((o) => o.name === "moves"); if (heart && left < 3) { heart.scale.setScalar(0.55 + left * 0.14 + Math.sin(now * (22 - left * 5)) * 0.03); heart.rotation.z = Math.sin(now * 9) * 0.1; if (Math.random() < dt * 5) this.fx.sparks(t.x + 0.5, 1.1, t.y + 0.5, 2, t.tint, { speed: 3, up: 4, size: 0.05, life: 0.5 }); } }
       if ((t.c & 15) === BUILT.forge && Math.random() < dt * 5) { if (Math.random() < 0.6) this.fx.sparks(t.x, 0.5, t.y + 0.4, 2, "#ffb04a", { speed: 1.4, up: 3, size: 0.05, life: 0.7 }); else this.fx.smoke(t.x, 1.65, t.y - 0.2, 1, "#6a625c", { speed: 0.2, up: 0.9, size: 0.45, life: 1.6, alpha: 0.28 }); }
     }
     for (const g of this.shining) if (near(g.x, g.y)) L.add(g.x, g.y, g.r, g.color, g.power * (1 - g.flicker * (0.5 + 0.5 * Math.sin(now * 1.9 + g.x * 3 + g.y * 5))));
     const cold = SKINS[this.skin!].hazard.sparks < 0.5;
     for (const i of this.pools) { const x = i % w + 0.5, y = Math.floor(i / w) + 0.5; if (near(x, y)) L.add(x, y, cold ? 2 : 3, this.hot, (cold ? 0.22 : 0.62) + 0.1 * Math.sin(now * 1.3 + x * 2 + y)); }
     this.decor.update(now, L, this.at, reach);
-    this.wall.update(now, this.strain, L, this.at, reach);
+    this.wall.update(now, dt, this.strain, L, this.at, reach);
+    if (this.strain > 0.05 && this.wall.standing) this.shine(this.known.cells, w, h, L);
     for (let n = this.flashes.length - 1; n >= 0; n--) { const f = this.flashes[n]; f.age += dt; if (f.age >= f.life) { this.flashes.splice(n, 1); continue; } L.add(f.x, f.y, f.r, f.color, f.power * (1 - f.age / f.life) ** 1.6); }
     if (this.strain > 0 && this.wall.standing) this.crumble(dt);
     // Water that drips from the roof, somewhere close.
@@ -370,29 +414,36 @@ export class BreachView {
     this.doom.visible = bad;
     if (bad) { this.doom.position.set(w / 2, 0.06, h / 2); this.doom.scale.set(w, 1, h); this.doom.material.uniforms.safe.value.set(w / 2, h / 2, w / 2 * a, h / 2 * a);
       for (let n = 0; n < 2; n++) if (Math.random() < dt * 16) { const x = this.at.x + (Math.random() - 0.5) * reach * 2, y = this.at.y + (Math.random() - 0.5) * reach * 1.6; if (x > 0 && y > 0 && x < w && y < h && (Math.abs(x - w / 2) > w / 2 * a || Math.abs(y - h / 2) > h / 2 * a)) { this.rubble.throw(x, 5, y, 2, SKINS[this.skin!].colors.falling, { speed: 0.7, up: -6, size: 0.42, life: 2 }); this.fx.dust(x, y, 1, { color: SKINS[this.skin!].colors.dust, alpha: 0.35 }); } } }
-    this.wall.hot.value = Math.max(0, this.wall.hot.value - dt * 0.42); this.rubble.update(dt);
+    this.rubble.update(dt); this.slashes.update(dt);
 
-    // The camera looks at the wall when it is about to fall.
-    const far = this.wall.standing ? this.wall.near(focus.x, focus.y, this.spotted) : 0, look = !wide && this.strain > 0.62 && far < 16 ? 1 : 0; this.watch += ((this.strain > 0 || this.wall.standing ? look : 0) - this.watch) * (1 - Math.exp(-dt * (look ? 2.2 : 1.1)));
-    const pull = Math.min(0.55, 5 / Math.max(5, far + 1)) * this.watch;
+    // Whoever is close to the wall sees it crack. And when it falls everybody goes there: the closest place with a tunnel that ends at it.
+    const show = this.show; if (!show) this.seen = false;
+    if (this.wall.standing && !this.seen) { const mouth = (s: { x: number; y: number; across: boolean }) => [-1.5, 1.5].some((d) => { const x = s.x + (s.across ? 0 : d), y = s.y + (s.across ? d : 0); return this.cell(x, y) === CELL.FLOOR; }); this.far = this.wall.near(focus.x, focus.y, this.spotted, mouth); this.seen = show > 0;
+      // You look along your own side of it, so that you see how high it is, and then what is behind it.
+      if (this.seen) this.swing = this.cell(this.spotted.x, this.spotted.y + 2.5) === CELL.WALL || this.cell(this.spotted.x, this.spotted.y - 2.5) === CELL.WALL ? (focus.x < this.spotted.x ? -0.85 : 0.85) : focus.y < this.spotted.y ? 0.5 : 0; }
+    const look = !wide && this.strain > 0.3 && this.far < 9 && this.wall.standing ? 1 : 0; this.watch += (look - this.watch) * (1 - Math.exp(-dt * (look ? 2.2 : 1.1)));
+    const pull = Math.max(show, Math.min(0.5, 4 / Math.max(5, this.far + 1)) * this.watch * (this.since < 0 ? 1 : 0));
     this.away.x = focus.x + (this.spotted.x - focus.x) * pull; this.away.y = focus.y + (this.spotted.y - focus.y) * pull;
-    const wideZoom = Math.max(h + 3, (w + 3) / Math.max(0.5, innerWidth / innerHeight)), zoom = (wide ? wideZoom : this.zoom * (small ? 0.86 : 1) * Math.max(1, Math.min(1.55, innerHeight / innerWidth))) * (1 + this.watch * 0.16), k = 1 - Math.exp(-dt * (wide ? 4 : 9));
+    if (show > 0) wide = false;
+    const wideZoom = Math.max(h + 3, (w + 3) / Math.max(0.5, innerWidth / innerHeight)), zoom = (wide ? wideZoom : this.zoom * (small ? 0.86 : 1) * Math.max(1, Math.min(1.55, innerHeight / innerWidth))) * (1 + this.watch * 0.1 * (1 - show) + show * 0.02), k = show > 0 ? 1 - Math.exp(-real * 30) : 1 - Math.exp(-dt * (wide ? 4 : 9));
     this.at.x += ((wide ? w / 2 : this.away.x) - this.at.x) * k; this.at.y += ((wide ? h / 2 : this.away.y) - this.at.y) * k; this.at.zoom += (zoom - this.at.zoom) * (1 - Math.exp(-dt * 5));
     this.fx.update(dt);
     const size = `${innerWidth} ${innerHeight}`; if (size !== this.sized) { this.sized = size; this.studio.resize(innerWidth, innerHeight, small); }
     this.studio.pace(real * 1000);
-    const back = this.at.zoom / 2 / Math.tan(this.camera.fov / 2 * Math.PI / 180), sh = this.fx.trauma ** 2 * 0.42 * this.shake, jx = (Math.sin(now * 71) + Math.sin(now * 113) * 0.5) * sh, jy = (Math.cos(now * 57) + Math.sin(now * 97) * 0.5) * sh, flat = wide ? 0.95 : 0.77;
-    this.camera.position.set(this.at.x + jx, back * flat, this.at.y + back * Math.sqrt(1 - flat * flat) + jy + 0.2);
-    this.camera.lookAt(this.at.x + jx, 0.2, this.at.y + jy + 0.2);
+    const back = this.at.zoom / 2 / Math.tan(this.camera.fov / 2 * Math.PI / 180), sh = this.fx.trauma ** 2 * 0.42 * this.shake, jx = (Math.sin(now * 71) + Math.sin(now * 113) * 0.5) * sh, jy = (Math.cos(now * 57) + Math.sin(now * 97) * 0.5) * sh, flat = (wide ? 0.95 : 0.77) - show * 0.27, level = back * Math.sqrt(1 - flat * flat), yaw = show * this.swing;
+    this.camera.position.set(this.at.x + jx + Math.sin(yaw) * level, back * flat, this.at.y + Math.cos(yaw) * level + jy + 0.2);
+    this.camera.lookAt(this.at.x + jx, 0.2 + show * 0.7, this.at.y + jy + 0.2);
     this.feel.aim(this.camera, back); this.camera.updateMatrixWorld();
     L.draw(this.renderer);
     this.studio.look(this.at.x, 0.5, this.at.y, Math.max(9, this.at.zoom * 0.95));
     this.studio.render(real);
   }
-  private sized = "";
+  private sized = ""; private far = 99; private swing = 0;
   /** Dust and small stones from the wall, with every shake more. */
   private crumble(dt: number): void {
     const s = this.strain, at = this.at, C = SKINS[this.skin!].colors;
+    // It rains grit from the roof, everywhere.
+    if (Math.random() < dt * (2 + s * 16)) { const x = at.x + (Math.random() - 0.5) * 17, y = at.y + (Math.random() - 0.5) * 10; if (this.cell(x, y) === CELL.FLOOR) { this.rubble.throw(x, 4.2, y, 1 + Math.floor(s * 3), C.rubble, { speed: 0.5, up: -3, size: 0.06 + s * 0.06, life: 1.5, spread: 0.25 }); this.fx.smoke(x, 2.4, y, 1, C.dust, { speed: 0.15, up: -1.2, gravity: 2, size: 0.5 + s * 0.3, life: 1, alpha: 0.2 }); } }
     if (Math.random() < dt * (3 + s * 26)) { const p = this.spotted, a = (Math.random() - 0.5) * 12, x = p.x + (Math.random() < 0.5 ? -1 : 1), y = p.y + a; if (Math.abs(p.x - at.x) < 16) { this.fx.dust(x, y, 1, { color: C.dust, y: 1.4 * Math.random(), alpha: 0.35 }); if (Math.random() < 0.6) this.rubble.throw(x, 1.5 + Math.random() * 0.6, y, 1 + Math.floor(s * 2), C.rubble, { speed: 1.4, up: 1, size: 0.09 + s * 0.08, life: 1.6, a: x < p.x ? Math.PI : 0, cone: 1.6 }); } }
   }
 

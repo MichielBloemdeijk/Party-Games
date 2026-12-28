@@ -163,7 +163,7 @@ export const astronauts: Look = {
   wall(g, n) {
     // Two rows of armour plates with energy between them.
     for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { const z = -0.5 + k; mesh(g, cut, k ^ (n & 1) ? "#59647f" : "#4c566f", [s * 0.62, 1.05, z], [0.5, 1.9, 0.96], { metalness: 0.5, roughness: 0.45 }); mesh(g, cut, "#7e8aa6", [s * 0.84, 0.55, z], [0.14, 0.62, 0.74], { metalness: 0.5, roughness: 0.4 }); mesh(g, box, "#8df1ff", [s * 0.9, 1.25, z], [0.06, 0.1, 0.72], glow("#38dcff", 1.8)); mesh(g, box, "#ffb52e", [s * 0.9, 1.6, z], [0.06, 0.16, 0.8], { roughness: 0.5 }); }
-    mesh(g, box, "#8df1ff", [0, 1.0, 0], [0.5, 1.85, 1.98], glow("#38dcff", 1.1)); mesh(g, slab, "#353c50", [0, 0.1, 0], [2, 0.26, 2], { metalness: 0.4, roughness: 0.6 }); mesh(g, slab, "#6c7894", [0, 2.06, 0], [1.75, 0.2, 1.96], { metalness: 0.5, roughness: 0.4 });
+    for (const up of [0.32, 0.96, 1.6]) for (const z of [-0.5, 0.5]) mesh(g, box, "#8df1ff", [0, up, z], [0.5, 0.64, 0.99], glow("#38dcff", 1.1)); mesh(g, slab, "#353c50", [0, 0.1, 0], [2, 0.26, 2], { metalness: 0.4, roughness: 0.6 }); for (const s of [-1, 1]) for (const z of [-0.49, 0.49]) mesh(g, slab, "#6c7894", [s * 0.44, 2.06, z], [0.88, 0.2, 0.98], { metalness: 0.5, roughness: 0.4 });
     if (n % 2 === 0) { mesh(g, cut, "#343b4f", [0, 1.15, 0], [1.98, 2.3, 0.36], { metalness: 0.5, roughness: 0.4 }); for (const s of [-1, 1]) { mesh(g, can, "#ffb52e", [s * 0.8, 2.36, 0], [0.1, 0.1, 0.1]); mesh(g, dome, "#ff5a4a", [s * 0.8, 2.4, 0], [0.1, 0.14, 0.1], glow("#ff2f1f", 2.4)); } }
   },
   wallLight: { color: "#62e2ff", r: 4.4, power: 1.1, flicker: 0.1 },

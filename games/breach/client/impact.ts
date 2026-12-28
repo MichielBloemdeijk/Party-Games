@@ -50,11 +50,12 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
       tone("bought", f.id === me ? 0.75 : 0.25); break;
     }
     case "hit": {
-      const by = state.players.get(f.by), a = by ? Math.atan2(y - by.y, x - by.x) : 0, mine = f.id === me || f.by === me;
-      view.hit(f.id); if (!close) break;
-      fx.star(x - Math.cos(a) * 0.2, 0.8, y - Math.sin(a) * 0.2, 0.75, "#fff1c0", 0.13); fx.burst(x, 0.7, y, 10, "#ff5a4a", { a, cone: 1.6, speed: 6, up: 4, size: 0.13, glow: 1.3 }); fx.sparks(x, 0.8, y, 7, "#ffe9b0", { a, cone: 1.4, speed: 7, up: 3, life: 0.3 });
-      view.light(x, y, 4, "#ffcf8a", 3, 0.16);
-      if (mine) { view.kick(Math.cos(a), Math.sin(a), f.id === me ? 0.3 : 0.16); view.feel.hit(0.06); }
+      // Everything flies the way of the blow, from where it lands, in the colour of who did it. No flash: you want to see who is who.
+      const by = state.players.get(f.by), a = by ? Math.atan2(y - by.y, x - by.x) : 0, mine = f.id === me || f.by === me, col = by ? TEAM_COLORS[by.team] ?? "#ffd9a0" : "#ffd9a0", px = x - Math.cos(a) * 0.36, py = y - Math.sin(a) * 0.36;
+      view.hit(f.id, col, by ? Math.cos(a) : 0, by ? Math.sin(a) : 0); if (!close) break;
+      fx.sparks(px, 0.85, py, 6, "#ffe0a0", { a, cone: 1.1, speed: 6.5, up: 3, size: 0.05, life: 0.24 }); fx.burst(px, 0.8, py, 6, col, { a, cone: 1.3, speed: 5, up: 4, size: 0.11 });
+      fx.dust(x + Math.cos(a) * 0.2, y + Math.sin(a) * 0.2, 2, { color: C.dust, a, cone: 1, speed: 2.6, alpha: 0.4 });
+      if (mine) { view.kick(Math.cos(a), Math.sin(a), f.id === me ? 0.3 : 0.16); view.feel.hit(0.07); }
       if (f.id === me) fx.shake(0.26);
       tone("hit", 0.75 * near); break;
     }
@@ -75,10 +76,15 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
     case "vein": tone("vein", 0.8); view.light(x, y, 8, content.blocks.gem.blockColor, 4, 2); break;
     case "ko": {
       const p = state.players.get(f.id), col = colorOf(p), by = state.players.get(f.by), a = by ? Math.atan2(y - by.y, x - by.x) : 0;
-      fx.burst(x, 0.6, y, 34, col, { a, cone: 3.2, speed: 8, up: 9, size: 0.2, life: 0.9, glow: 1.2 }); fx.star(x, 0.8, y, 1.6, "#fff1c0", 0.2); fx.ring(x, y, 2.4, col, 0.5, 0.06, 1.6); fx.smoke(x, 0.6, y, 6, "#9d94b8", { speed: 3, up: 2, size: 0.45, life: 0.6 });
-      view.light(x, y, 6.5, "#fff0c8", 4, 0.35);
+      fx.burst(x, 0.6, y, 30, col, { a, cone: 3.2, speed: 8, up: 9, size: 0.2, life: 0.9 }); fx.ring(x, y, 2.4, col, 0.5, 0.06, 1.6); fx.smoke(x, 0.6, y, 6, "#9d94b8", { speed: 3, up: 2, size: 0.45, life: 0.6 });
+      view.light(x, y, 5, "#ffd9a0", 1.4, 0.3);
       if (f.id === me || f.by === me) { view.feel.hit(0.14); view.punch(0.6); view.kick(Math.cos(a), Math.sin(a), 0.5); fx.shake(0.4); }
       tone("ko", 0.85 * Math.max(near, f.by === me ? 0.8 : 0)); break;
+    }
+    case "crack": {
+      const at = view.coreAt(f.team), col = TEAM_COLORS[f.team]; fx.shake(0.45 * Math.max(0.3, near)); tone("core", 0.45);
+      if (at) { fx.burst(at.x, 1.1, at.y, 26, col, { speed: 7, up: 9, size: 0.2, life: 1, glow: 1.4 }); rubble.throw(at.x, 1.1, at.y, 7, col, { speed: 4, up: 6, size: 0.2, life: 3 }); fx.ring(at.x, at.y, 3, col, 0.5, 0.06, 1.4); view.light(at.x, at.y, 8, col, 2.6, 0.5); view.hurtCore(f.team, f.left); }
+      break;
     }
     case "alarm": tone("alarm", f.team === self?.team ? 0.8 : 0.25); break;
     case "core": {

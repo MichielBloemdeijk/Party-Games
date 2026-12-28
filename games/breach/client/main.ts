@@ -227,7 +227,9 @@ function frame(now: number): void {
   showLaws(view.camera, (id) => { const q = state.players.get(id), o = q?.alive ? pos(q) : null; return o && (q!.team === p.team || sees(o.x, o.y)) ? o : null; }, 1.1);
   // The last seconds before the wall falls: it groans, more and more often.
   const left = state.phase === "playing" && !state.open ? (content!.modes[state.mode]?.prepare ?? 0) - state.timer : 99;
-  view.strain = Math.max(0, Math.min(1, 1 - left / 12));
+  view.strain = Math.max(0, Math.min(1, 1 - left / 12)); 
+  // The clock of the server comes in steps, and a camera needs a smooth one.
+  const t = state.phase === "playing" ? state.timer - prepare() : -99, mineT = view.since + dt; view.since = Math.abs(mineT - t) < 0.3 ? mineT + (t - mineT) * 0.08 : t;
   if (view.strain > 0 && now > tremor) { tremor = now + 1900 - view.strain * 1350; view.fx.shake(0.18 + view.strain * 0.4); tone("rumble", 0.35 + view.strain * 0.5); }
 }
 requestAnimationFrame(frame);
