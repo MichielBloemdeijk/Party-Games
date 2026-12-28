@@ -33,7 +33,7 @@ export class Race implements Rules {
     this.derby = derby;
     const s = derby.state;
     // Never the same course twice in a row.
-    s.course = (s.course + 1 + Math.floor(derby.host.rng() * (COURSES - 1))) % COURSES;
+    s.course = derby.host.course ?? (s.course + 1 + Math.floor(derby.host.rng() * (COURSES - 1))) % COURSES;
     this.course = courseOf(s.course);
   }
   private get rules(): RaceRules { return this.derby.host.content.race.main; }

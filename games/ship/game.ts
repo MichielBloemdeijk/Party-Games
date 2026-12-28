@@ -23,5 +23,7 @@ export default defineGame({
   sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], pitch: [-1.6, 1.6] },
   idle: IDLE,
   cosmetic: /^(name|\w+Color)$/,
+  // Walking around on your ship has lessons of its own, aboard.
+  practice: { kind: (mode) => mode.derby, seconds: (c) => c.world.main.practice },
   create: (opts) => new ShipSim({ ...opts, keep: shelf() }),
 });
