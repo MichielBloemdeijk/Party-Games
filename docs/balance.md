@@ -12,6 +12,14 @@
 
 It measures how well bots use a class, and all bots of a game share the same tactics. Trust big differences, and let people decide about small ones. Do not run it during a match on the same PC, because it needs most of the processor.
 
+**Before and after.** With a change in the command, both runs play the same matches with the same luck, and the report compares them match by match. In Crumble and Splat, seeing a change takes two to four times fewer matches that way than with two separate reports. "None seen" means that the change is smaller than its margin: play more matches, or accept that it hardly matters.
+
+**Your own scripts.** Simulated matches run without the bookkeeping that sends changes to players. They end exactly the same, but much sooner. `npm run arena` does this by itself. For a script of your own that plays matches, load it first, and its workers get it too:
+
+`node --import ./core/arena/plain.ts my-script.ts`
+
+In such a script, players and other things from the state are plain objects, so `{ ...player }` copies its values. Normally that copies nothing, and you need `player.x` and so on. Never use it for something that people connect to.
+
 A game takes part with a file `arena.ts`, which says what can differ between bots and plays one match. The rest is in `core/arena/`. See [`games/crumble/arena.ts`](../games/crumble/arena.ts) and [`games/splat/arena.ts`](../games/splat/arena.ts) for examples.
 
 Flare can also rate and train its bots, see [Training the bots](../games/flare/README.md#training-the-bots).

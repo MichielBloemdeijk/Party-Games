@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { ENGINES, makeShip } from "./art.ts";
 import { ADD, Many, SHARED, VEIL, clock, screen, shared } from "./look.ts";
+import type { Skin } from "./skins/skin.ts";
 import { bakeModel, filmMaterial, modelMaterial } from "./models.ts";
 
 /** A fleet somewhere on the map, moving or not. */
@@ -31,8 +32,8 @@ const SOLO = [1, 1, 2, 3, 4].map((k): [number, number, number, number, number][]
 /** Where the three parts of a ship have their middle, by kind: as far to the front as this. */
 export const BITS = [[0, 0, 0], [-0.25, 0.05, 0.38], [-0.4, 0.15, 0.7], [-0.55, 0.05, 0.65], [-0.85, 0.2, 1.1]];
 /** Breaks a ship in three: every triangle goes to the part where its middle is. */
-function torn(g: THREE.BufferGeometry): THREE.BufferGeometry[] {
-  const p = g.attributes.position, nose = Array.from({ length: p.count }, (_, i) => p.getZ(i)), back = nose.reduce((a, b) => Math.min(a, b)), long = nose.reduce((a, b) => Math.max(a, b)) - back, kind = long > 2.5 ? 4 : long > 1.9 ? 3 : long > 1.4 ? 2 : 1;
+function torn(g: THREE.BufferGeometry, kind: number): THREE.BufferGeometry[] {
+  const p = g.attributes.position, nose = Array.from({ length: p.count }, (_, i) => p.getZ(i)), back = nose.reduce((a, b) => Math.min(a, b)), long = nose.reduce((a, b) => Math.max(a, b)) - back;
   return [0, 1, 2].map((part) => {
     const list: number[] = []; for (let i = 0; i < p.count; i += 3) { const u = ((nose[i] + nose[i + 1] + nose[i + 2]) / 3 - back) / long + (i % 9) * 0.008; if (Math.min(2, Math.floor((u - 0.02) * 3)) === part || (part === 0 && u < 0.02)) list.push(i, i + 1, i + 2); }
     const out = new THREE.BufferGeometry();
@@ -41,24 +42,35 @@ function torn(g: THREE.BufferGeometry): THREE.BufferGeometry[] {
   });
 }
 
+/** Instead of a flame: bubbles that stay behind, get smaller and burst. They stay round, however long the flame would have been. */
+const BUBBLES = `varying vec2 p; varying vec4 c; ${SHARED} void main() { vec2 px = vec2(length(vec2(dFdx(p.x), dFdy(p.x))), length(vec2(dFdx(p.y), dFdy(p.y)))); vec3 col = vec3(0.);
+  for (int i = 0; i < 2; i++) { float f = float(i), v = p.y * 5. - t * (2.6 + f) + c.a + f * .5, id = floor(v), a = h1(id + f * 17.), age = clamp((id + .5 + t * (2.6 + f) - c.a - f * .5) / 5., 0., 1.);
+    vec2 o = vec2((p.x - (a - .5) * (.5 + age)) / px.x, (fract(v) - .5) / 5. / px.y); float r = min((.2 + .3 * h1(id * 3. + f)) / px.x, .09 / px.y) * (1. - .55 * age), d = length(o) / r, e = 1.5 / r;
+    col += (vec3(.3, .75, .85) * (.25 + 1.1 * d * d * d) + 1.6 * smoothstep(.4, .1, length(o / r - vec2(-.35, -.35)))) * smoothstep(1. + e, 1., d) * smoothstep(1., .75, age) * (.12 + .88 * smoothstep(1.5, 7., r)); }
+  gl_FragColor = vec4(col * (.4 + c.rgb) * 1.3, 1.); }`;
+
 export class Fleets {
   readonly obj = new THREE.Group();
   private ships: Many<"at" | "turn" | "tint" | "lamp">[]; private stars: Many<"at" | "turn" | "tint" | "lamp">[]; private bits: Many<"at" | "turn" | "tint" | "lamp">[][];
   private flames: Many<"at" | "way" | "tint">; private pips: Many<"at" | "tint">; private ghosts: Many<"at" | "turn" | "tint">[]; private spots: Many<"at" | "tint">;
-  constructor() {
-    this.ships = [1, 2, 3, 4].map((s) => new Many(bakeModel(makeShip(s)), modelMaterial(), s === 1 ? 420 : 160, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0));
+  private engines: typeof ENGINES; private flame: number;
+  constructor(skin: Skin | null = null) {
+    this.engines = skin?.engines ?? ENGINES; this.flame = skin?.flame ?? 1;
+    const model = [0, 1, 2, 3, 4].map((s) => (s ? bakeModel(skin ? skin.ship(s) : makeShip(s)) : new THREE.BufferGeometry()));
+    this.ships = [1, 2, 3, 4].map((s) => new Many(model[s], modelMaterial(skin), s === 1 ? 420 : 160, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0));
     // The heroes of a film are drawn with much more detail than the ships on the map.
-    this.stars = this.ships.map((m) => new Many(m.mesh.geometry, filmMaterial(), 16, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0));
-    this.bits = [1, 2, 3, 4].map((s) => torn(this.ships[s - 1].mesh.geometry).map((g) => new Many(g, filmMaterial(), 40, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0)));
+    this.stars = this.ships.map((m) => new Many(m.mesh.geometry, filmMaterial(skin), 16, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0));
+    this.bits = [1, 2, 3, 4].map((s) => torn(this.ships[s - 1].mesh.geometry, s).map((g) => new Many(g, filmMaterial(skin), 40, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0)));
     this.flames = new Many(new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0), new THREE.ShaderMaterial({
       ...ADD, uniforms: shared(),
       vertexShader: "attribute vec4 at, way, tint; varying vec2 p; varying vec4 c; void main() { p = vec2(position.x * 2., -position.y); c = tint; vec3 v = normalize(cameraPosition - at.xyz), s = normalize(cross(way.xyz, v)); vec3 w = at.xyz + s * position.x * at.w * (2.6 - p.y) - way.xyz * p.y * way.w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }",
-      fragmentShader: `varying vec2 p; varying vec4 c; ${SHARED} void main() { float w = abs(p.x), h = clamp(1. - p.y, 0., 1.), k = exp(-w * w * (5. + p.y * 9.)) * pow(h, 1.6), core = exp(-w * w * 38.) * h * h * h; k *= .8 + .35 * n4(vec2(p.x * .3 + c.a, p.y * .5 - t * 1.6)).r; gl_FragColor = vec4(c.rgb * k * 1.6 + vec3(1., .96, .9) * core * 2.4, 1.) * smoothstep(1., .8, w); }`,
+      fragmentShader: skin?.bubbles ? BUBBLES : `varying vec2 p; varying vec4 c; ${SHARED} void main() { float w = abs(p.x), h = clamp(1. - p.y, 0., 1.), k = exp(-w * w * (5. + p.y * 9.)) * pow(h, 1.6), core = exp(-w * w * 38.) * h * h * h; k *= .8 + .35 * n4(vec2(p.x * .3 + c.a, p.y * .5 - t * 1.6)).r; gl_FragColor = vec4(c.rgb * k * 1.6 + vec3(1., .96, .9) * core * 2.4, 1.) * smoothstep(1., .8, w); }`,
     }), 1200, { at: 4, way: 4, tint: 4 }, 6);
     // How strong it is: a number that is as big from far away as from close by. White: it can still go somewhere.
+    // In a skin a fleet hangs lower, see berth in view.ts, and its number a little higher, so that a finger on it still means its own place.
     this.pips = new Many(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       ...VEIL, depthTest: false, uniforms: { ...shared(), scr: screen, num: { value: digits() } },
-      vertexShader: "uniform vec3 scr; uniform float t; attribute vec4 at, tint; varying vec2 p; varying vec4 c; void main() { float on = fract(tint.a) * 10., n = floor(tint.a); vec2 h = vec2(n > 9.5 ? 34. : 24., 22.) * (on > 2.5 ? 1.06 + .06 * sin(t * 5.) : on < 1.5 ? .86 : 1.); p = position.xy * vec2(h.x / 20., 1.); c = tint; vec4 m = projectionMatrix * viewMatrix * vec4(at.xyz, 1.); vec2 o = position.xy * h; m.xy += (o + vec2(33., -26.)) * scr.z / (scr.xy * .5) * m.w; gl_Position = m; }",
+      vertexShader: `uniform vec3 scr; uniform float t; attribute vec4 at, tint; varying vec2 p; varying vec4 c; void main() { float on = fract(tint.a) * 10., n = floor(tint.a); vec2 h = vec2(n > 9.5 ? 34. : 24., 22.) * (on > 2.5 ? 1.06 + .06 * sin(t * 5.) : on < 1.5 ? .86 : 1.); p = position.xy * vec2(h.x / 20., 1.); c = tint; vec4 m = projectionMatrix * viewMatrix * vec4(at.xyz, 1.); vec2 o = position.xy * h; m.xy += (o + vec2(33., ${skin ? "6." : "-26."})) * scr.z / (scr.xy * .5) * m.w; gl_Position = m; }`,
       fragmentShader: `varying vec2 p; varying vec4 c; uniform sampler2D num;
         float dig(vec2 q, float d) { if (abs(q.x) > .5 || abs(q.y) > .5) return 0.; return texture2D(num, vec2((d + q.x + .5) / 10., q.y + .5)).r; }
         void main() { float n = floor(c.a), on = fract(c.a) * 10., wide = n > 9.5 ? 1.5 : 1.05; vec2 q = vec2(p.x - p.y * .16, p.y); vec2 d2 = abs(q) - vec2(wide - .32, .68) + .14; float d = length(max(d2, 0.)) + min(0., max(d2.x, d2.y)) - .14;
@@ -68,7 +80,7 @@ export class Fleets {
           vec3 col = mix(ink, face, in_); col = mix(col, ink, out_ * .8); col = mix(col, text, clamp(k, 0., 1.)); gl_FragColor = vec4(col * box, box); }`,
     }), 300, { at: 4, tint: 4 }, 13);
     // Where a fleet will be when everything goes well: only light.
-    this.ghosts = [1, 2, 3, 4].map((s) => new Many(bakeModel(makeShip(s)), new THREE.ShaderMaterial({
+    this.ghosts = [1, 2, 3, 4].map((s) => new Many(model[s], new THREE.ShaderMaterial({
       ...ADD, uniforms: shared(),
       vertexShader: `attribute vec4 at, turn, tint; varying vec3 v, n; varying vec4 c; varying float y; void main() { float s = sin(turn.x), k = cos(turn.x); mat3 r = mat3(k, 0., -s, 0., 1., 0., s, 0., k); vec3 w = r * (position * at.w) + at.xyz; n = r * normal; v = normalize(cameraPosition - w); c = tint; y = w.y; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
       fragmentShader: "varying vec3 v, n; varying vec4 c; varying float y; uniform float t; void main() { float rim = pow(1. - abs(dot(normalize(n), v)), 1.6); gl_FragColor = vec4((c.rgb * .75 + .25) * (.16 + .6 * rim) * c.a, 1.); }",
@@ -97,10 +109,10 @@ export class Fleets {
         const w = T * (0.8 + n * 0.13) + f.seed * 5 + n * 1.9, sway = solo ? 0 : 1, z0 = (dz + Math.sin(w * 0.7) * 0.03 * sway) * (1 + f.stretch * 0.4) * f.size, x0 = (dx + Math.sin(w) * 0.02 * sway) * f.size, y0 = (dy + Math.sin(w * 1.3) * 0.025 * sway) * f.size - Math.sin(f.bank) * x0;
         const x = f.x + x0 * k + z0 * s, z = f.z - x0 * s + z0 * k, y = f.y + y0 + Math.sin(f.pitch) * z0, g = size * f.size, bank = f.bank + Math.sin(w) * 0.05 * sway;
         m.set("at", x, y, z, g); m.set("turn", f.face, -f.pitch, bank, f.stretch); m.set("tint", c.r, c.g, c.b, 1); m.set("lamp", f.lampX, f.lampY ?? 0.1, f.lampZ, solo ? f.hurt ?? 0 : 0); m.next();
-        for (const [ex, ey, ez, er] of ENGINES[kind]) {
-          if (!flames.room) break;
+        for (const [ex, ey, ez, er] of this.engines[kind]) {
+          if (!flames.room || !this.flame) break;
           const X = ex * g * Math.cos(bank), Y = ey * g + ex * g * Math.sin(bank), Z = ez * g * (1 + f.stretch), long = er * g * (3 + 9 * f.burn) * (0.9 + 0.1 * Math.sin(T * 37 + ex * 9 + f.seed));
-          flames.set("at", x + X * k + Z * s, y + Y + Math.sin(f.pitch) * Z, z - X * s + Z * k, er * g * (0.95 + 0.25 * f.burn)); flames.set("way", s, Math.sin(f.pitch), k, long * (1 + f.stretch * 2)); flames.set("tint", c.r * 0.7 + 0.2, c.g * 0.7 + 0.2, c.b * 0.7 + 0.25, f.seed); flames.next();
+          flames.set("at", x + X * k + Z * s, y + Y + Math.sin(f.pitch) * Z, z - X * s + Z * k, er * g * (0.95 + 0.25 * f.burn)); flames.set("way", s, Math.sin(f.pitch), k, long * (1 + f.stretch * 2)); const l = this.flame; flames.set("tint", (c.r * 0.7 + 0.2) * l, (c.g * 0.7 + 0.2) * l, (c.b * 0.7 + 0.25) * l, f.seed); flames.next();
         }
       });
       if (f.marks && plates && pips.room) { pips.set("at", f.x, f.y, f.z, 1); pips.set("tint", c.r, c.g, c.b, Math.min(99, f.strength) + f.marks * 0.1 + 0.02); pips.next(); }

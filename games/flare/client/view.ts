@@ -6,7 +6,8 @@ import { AROUND, LAND, SIZE, distance, isOpen } from "../map.ts";
 import { BUILD, WRECK, isStorm, type Cells } from "../rules.ts";
 import type { Fx } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
-import { makeHole, makeWreck, stormMaterial } from "./art.ts";
+import type { Skin } from "./skins/skin.ts";
+import { makeHole, makeMiddle, makeWreck, stormMaterial } from "./art.ts";
 import { Arrows, type Arrow } from "./arrows.ts";
 import { Deep } from "./deep.ts";
 import { Effects, FIRE, WHITE } from "./effects.ts";
@@ -39,8 +40,8 @@ export class FlareView {
   readonly scene = new THREE.Scene();
   readonly renderer: THREE.WebGLRenderer;
   readonly film: Film;
-  readonly deep = new Deep(); readonly fields = new Fields(); readonly stars = new Stars(); readonly arrows = new Arrows(); readonly effects = new Effects(); readonly wall = new Wall(); readonly trails = new Trails();
-  private fleets = new Fleets();
+  deep: Deep; readonly fields = new Fields(); stars: Stars; readonly arrows = new Arrows(); readonly effects = new Effects(); readonly wall = new Wall(); readonly trails = new Trails();
+  private fleets: Fleets;
   private space: Sky;
   private hole: { obj: THREE.Mesh; size: number } | null = null;
   private storms = new Many(new THREE.CircleGeometry(0.95, 24).rotateX(-Math.PI / 2), stormMaterial(), 200, { at: 4 }, 3);
@@ -67,17 +68,28 @@ export class FlareView {
   /** A battle has a camera of its own: where it is, what it looks at, and how far it leans. */
   eye: { x: number; y: number; z: number; tx: number; ty: number; tz: number; roll: number } | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private skin: Skin | null = null) {
+    this.deep = new Deep(skin); this.stars = new Stars(skin); this.fleets = new Fleets(skin); this.wet();
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     const grade = { ...GRADES.space(), ao: 0, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0, exposure: 1.08, saturation: 1.1, contrast: 1.07 };
     this.film = new Film(this.renderer, this.scene, this.camera, grade, "clear");
-    this.space = new Sky(this.renderer);
+    this.space = new Sky(this.renderer, skin);
     this.scene.background = this.space.background; this.scene.backgroundIntensity = 1.1;
     // Only what a campaign adds uses real lights.
     const key = new THREE.DirectionalLight("#dfe8ff", 2.4); key.position.set(-8, 16, 10);
     this.scene.add(new THREE.HemisphereLight("#a9bcff", "#2b2146", 1.3), key, this.space.obj, this.deep.mesh, this.fields.mesh, this.arrows.obj, this.stars.obj, this.storms.mesh, this.wrecks.mesh, this.fleets.obj, this.wall.obj, this.effects.obj, this.trails.obj);
     this.resize();
     addEventListener("resize", () => this.resize());
+  }
+  private wet(): void { for (const x of [this.effects, this.wall, this.fields]) x.wear(!!this.skin?.water); }
+  /** Puts everything in another skin. The map is drawn again with the next picture. */
+  wear(skin: Skin | null): void {
+    if (skin === this.skin) return;
+    this.skin = skin; this.wet();
+    this.scene.remove(this.space.obj, this.deep.mesh, this.stars.obj, this.fleets.obj); if (this.hole) { this.scene.remove(this.hole.obj); this.hole = null; }
+    this.space = new Sky(this.renderer, skin); this.deep = new Deep(skin); this.stars = new Stars(skin); this.fleets = new Fleets(skin);
+    this.scene.background = this.space.background; this.scene.add(this.space.obj, this.deep.mesh, this.stars.obj, this.fleets.obj);
+    this.skyKey = ""; this.was = [];
   }
   get holeSize(): number { return this.hole?.size ?? 0; }
   get phone(): boolean { return Math.min(innerWidth, innerHeight) < 520; }
@@ -183,9 +195,13 @@ export class FlareView {
     this.deep.set(this.size, level.holeColor, level.armColor);
     if (this.hole) this.scene.remove(this.hole.obj);
     const size = Math.max(0.5, hole * 0.72);
-    this.hole = { obj: makeHole(level.holeColor, size * 0.92).obj, size }; this.hole.obj.position.y = 0.05; this.scene.add(this.hole.obj);
+    this.hole = { obj: (this.skin ? makeMiddle(this.skin, size) : makeHole(level.holeColor, size * 0.92)).obj, size }; this.hole.obj.position.y = 0.05; this.scene.add(this.hole.obj);
     this.ships.clear(); this.fields.skip();
     this.overview();
+  }
+  /** Where a fleet waits, seen from its star, and how big it is there. In a skin a place is a model with a colour on it, so there the fleet hangs lower, below its place on the screen, and the big ones are smaller. */
+  berth(strength: number, core = false): { x: number; y: number; z: number; size: number } {
+    return this.skin ? { x: 0, y: 0.3, z: 0.95, size: [1, 1, 0.9, 0.78, 0.64][clamp(strength, 0, 4)] } : { x: 0.1, y: 0.62, z: core ? 0.72 : 0.6, size: 1.16 };
   }
   update(p: Picture): void {
     this.setLand(p);
@@ -201,9 +217,9 @@ export class FlareView {
     for (let i = 0; i < SIZE; i++) {
       const n = p.parked[i];
       if (n <= 0) continue;
-      const o = s.owners[i], x = X(i), z = Z(i), core = s.builds[i] & BUILD.CORE, to = p.goals.get(i);
+      const o = s.owners[i], x = X(i), z = Z(i), to = p.goals.get(i), at = this.berth(n, !!(s.builds[i] & BUILD.CORE));
       // A fleet waits next to its star, on the side of the camera. It looks where it is going.
-      const goX = x + 0.1, goZ = z + (core ? 0.72 : 0.6), goY = 0.62, goFace = to === undefined ? Math.atan2(-x + 6, -z - 9) : Math.atan2(X(to) - goX, Z(to) - goZ), here = this.landed.get(i);
+      const goX = x + at.x, goZ = z + at.z, goY = at.y, goFace = to === undefined ? Math.atan2(-x + 6, -z - 9) : Math.atan2(X(to) - goX, Z(to) - goZ), here = this.landed.get(i);
       let m: Ship | undefined = here ? { ...here, goX, goY, goZ, goFace, born: clock.value - 1, hop: 0 } : old.get(i);
       if (!m) m = { x: goX, y: goY, z: goZ, face: goFace, bank: 0, pitch: 0, strength: n, owner: o, size: 0, burn: 0.4, stretch: 0, lampX: x, lampZ: z, marks: 1, seed: i, goX, goY, goZ, goFace, born: clock.value, hop: 0 };
       if (m.strength !== n) m.born = clock.value - 0.12;
@@ -211,7 +227,7 @@ export class FlareView {
       this.ships.set(i, m);
     }
     this.promised.length = 0;
-    for (const [i, g] of p.ghosts) this.promised.push({ x: X(i) + 0.1, y: 0.62, z: Z(i) + 0.6, face: Math.atan2(X(i) - X(g.from), Z(i) - Z(g.from)), bank: 0, pitch: 0, strength: g.n, owner: p.me || s.owners[i], size: 1.16, burn: 0, stretch: 0, lampX: 0, lampZ: 0, marks: 0, seed: i, ghost: 1 });
+    for (const [i, g] of p.ghosts) { const at = this.berth(g.n); this.promised.push({ x: X(i) + at.x, y: at.y, z: Z(i) + at.z, face: Math.atan2(X(i) - X(g.from), Z(i) - Z(g.from)), bank: 0, pitch: 0, strength: g.n, owner: p.me || s.owners[i], size: at.size, burn: 0, stretch: 0, lampX: 0, lampZ: 0, marks: 0, seed: i, ghost: 1 }); }
 
     this.landed.clear();
 
@@ -255,7 +271,7 @@ export class FlareView {
       const dx = m.goX - m.x, dz = m.goZ - m.z, d = Math.hypot(dx, dz), going = d > 0.25, want = going ? Math.atan2(dx, dz) : m.goFace, turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face));
       m.x += dx * k; m.z += dz * k; m.y += (m.goY + Math.sin(T * 1.2 + m.seed) * 0.04 - m.y) * k;
       m.face += turn * (1 - Math.exp(-dt * 8)); m.bank += (clamp(-turn * 0.8, -0.9, 0.9) - m.bank) * k;
-      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = 1.16 * (1 - staged) * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
+      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = this.berth(m.strength).size * (1 - staged) * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
       list.push(m);
     }
     if (!staged) for (const f of this.promised) { f.ghost = 0.8 + 0.2 * Math.sin(T * 3); list.push(f); }

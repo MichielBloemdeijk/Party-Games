@@ -103,6 +103,14 @@ test.each([["short", "alone", 4, 0], ["short", "alone", 2, 3], ["evening", "pair
   expect([w.sim.state.phase, w.sim.war]).toEqual(["lobby", null]);
 }, 60_000);
 
+test("a war that goes on skips a long game that is hidden by now", () => {
+  const w = start(["ann", "bob", "cat"], {}); w.sim.startMatch(); w.run(5);
+  const saved = JSON.parse(JSON.stringify(w.sim.unsaved()));
+  saved.now.war.bigs = ["gone/dash", "one/race"];
+  const b = start([], {}); b.sim.restore(saved);
+  expect(b.sim.war!.state.bigs).toEqual(["one/race"]);
+});
+
 test("after every step it can go on somewhere else, with everybody and everything", () => {
   const a = start(["ann", "bob", "cat"], { mode: "evening", bots: 1 });
   a.sim.startMatch();

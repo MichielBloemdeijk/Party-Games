@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { Many, SHARED, VEIL, clamp, clock, shared } from "./look.ts";
+import { SURGE } from "./water.ts";
 
 const FIRES = software ? 26 : 74, SMOKE = software ? 0 : 54, TONGUES = software ? 0 : 30, MOST = 3 * (FIRES * 2 + SMOKE + TONGUES);
 /** The same number every time for the same flame. */
@@ -45,6 +46,12 @@ export class Wall {
         }`,
     }), MOST, { at: 4, look: 4, way: 4 }, 6);
     this.obj.add(this.fire.mesh);
+  }
+  private water = false; private dry = "";
+  /** Under water it is a wall of foam. */
+  wear(water: boolean): void {
+    if (water === this.water) return;
+    const m = this.fire.mesh.material as THREE.ShaderMaterial; this.dry ||= m.fragmentShader; this.water = water; m.fragmentShader = water ? SURGE : this.dry; m.needsUpdate = true;
   }
   clear(): void { this.fire.clear(); }
   /**

@@ -1,5 +1,5 @@
 import type { Fighter, Job } from "./arena.ts";
-import { judge, shareOf, type Played, type Share } from "./stats.ts";
+import { changeOf, judge, shareOf, type Played, type Share } from "./stats.ts";
 
 const pct = (v: number, digits = 1) => `${(100 * v).toFixed(digits)}%`;
 const cell = (s: Share) => (s.n ? `${pct(s.share, 0)} ±${(100 * s.margin).toFixed(0)}` : "-");
@@ -35,11 +35,11 @@ export function duelTable(played: Played[], trait: string, list: string[]): stri
   return `ONE AGAINST ONE: how often the row beats the column, with the same other traits\n\n${grid([["", ...list], ...list.map((a) => [a, ...list.map((b) => (a === b ? "-" : cell(against(a, b))))])])}`;
 }
 
-/** What a change of settings does. */
+/** What a change of settings does. Both lists have to be the same matches, in the same order. */
 export function compare(before: Played[], after: Played[], v: View): string {
   const fair = 1 / v.players;
-  return v.balanced.map((t) => `${t.toUpperCase()}: matches won before and after\n\n${grid([["", "before", "after", "change", "verdict"], ...v.traits[t].map((x) => {
-    const [a, b] = [before, after].map((p) => shareOf(p, (f) => f[t] === x)), d = b.share - a.share, m = Math.hypot(a.margin, b.margin);
-    return [x, pct(a.share), pct(b.share), Math.abs(d) > m ? `${d > 0 ? "+" : ""}${(100 * d).toFixed(1)}` : "none seen", `${judge(a, fair, v.slack)} -> ${judge(b, fair, v.slack)}`];
+  return v.balanced.map((t) => `${t.toUpperCase()}: matches won before and after\n\n${grid([["", "before", "after", "change", "margin", "", "verdict"], ...v.traits[t].map((x) => {
+    const has = (f: Fighter) => f[t] === x, [a, b] = [before, after].map((p) => shareOf(p, has)), { by, margin } = changeOf(before, after, has);
+    return [x, pct(a.share), pct(b.share), `${by > 0 ? "+" : ""}${(100 * by).toFixed(1)}`, `±${(100 * margin).toFixed(1)}`, Math.abs(by) > margin ? (by > 0 ? "stronger" : "weaker") : "none seen", `${judge(a, fair, v.slack)} -> ${judge(b, fair, v.slack)}`];
   })])}`).join("\n\n");
 }

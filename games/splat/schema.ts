@@ -87,6 +87,7 @@ export const PaintState = schema({
   nukeBy: t.string().default(""), // who called it
   nukeT: t.float32().default(0), // seconds since then
   botLevel: t.string().default("medium"), // an entry of the bots settings
+  skip: t.string().default(""), // can: only bots are left, so people may skip the rest of the round | on: that is happening now
 }, "PaintState");
 export type PaintState = SchemaType<typeof PaintState>;
 
@@ -105,9 +106,10 @@ export const Input = schema({
   lean: t.float32().default(0), // -1 left .. 1 right
   reload: t.boolean().default(false),
   use: t.uint8().default(0), // a kept reward: its place in HELD plus one
+  skip: t.boolean().default(false), // to the end of the round. Only counts while state.skip says that you can
 }, "PaintInput");
-export interface Command { mx: number; my: number; aim: number; pitch: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; jump: boolean; duck: boolean; zoom: boolean; lean: number; reload: boolean; use: number }
-export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: false, barrier: false, dash: false, jump: false, duck: false, zoom: false, lean: 0, reload: false, use: 0 };
+export interface Command { mx: number; my: number; aim: number; pitch: number; a: boolean; b: boolean; barrier: boolean; dash: boolean; jump: boolean; duck: boolean; zoom: boolean; lean: number; reload: boolean; use: number; skip: boolean }
+export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: false, barrier: false, dash: false, jump: false, duck: false, zoom: false, lean: 0, reload: false, use: 0, skip: false };
 
 /** One-shot effects sent alongside the state. */
 export type Fx =

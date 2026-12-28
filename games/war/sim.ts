@@ -313,6 +313,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.matchId++;
     this.people = from.people; this.last = from.last; this.offers = from.offers; this.serial = from.serial; this.waited = from.waited; this.seconds = from.played; this.gone.clear();
     this.ships.reset(from.told, from.ship);
+    if (from.war.bigs) from.war.bigs = this.trip.still(from.war.bigs);
     this.war = new Campaign(this.rng, from.war);
     this.courier.resume(JSON.stringify([from.serial, from.war]));
     this.story = from.story ? withCounts(from.story) : newStory(Object.keys(from.people));
