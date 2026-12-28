@@ -272,7 +272,7 @@ export function captain({ still, live, c }: Build): Live {
   const shape = new THREE.Shape(); shape.moveTo(-0.25, 0).lineTo(0.25, 0).lineTo(0.33, 0.55).quadraticCurveTo(0.33, 0.95, 0, 0.98).quadraticCurveTo(-0.33, 0.95, -0.33, 0.55).closePath();
   const back = group(mesh(pad(shape, 0.07, 0.03, 3, 14), wood, [0, 0, -0.09]), mesh(pad(shape, 0.13, 0.055, 4, 14), soft, [0, 0.02, -0.03], [0, 0, 0], [0.88, 0.94, 1]));
   for (const [x, y] of [[0, 0.75], [-0.13, 0.6], [0.13, 0.6], [0, 0.45], [-0.13, 0.3], [0.13, 0.3]]) back.add(mesh(ball(0.02, 8), brass, [x, y, 0.1], [0, 0, 0], [1, 1, 0.6]));
-  back.add(stitches((t) => { const p = shape.getPoint(t % 1); return [p.x * 0.78, 0.05 + p.y * 0.86]; }, 2.2, 0.098, "#f3d9a8", 0.01));
+  back.add(stitches((t) => { const p = shape.getPoint(t % 1); return [p.x * 0.78, 0.05 + p.y * 0.86]; }, 2.2, 0.098, "#f3d9a8", "#a8483a", "felt", 0.006));
   for (const s of [-1, 1]) back.add(cushion(0.09, 0.34, 0.2, dark, [s * 0.31, 0.66, 0.07], [0, s * -0.35, s * -0.06]));
   back.add(cushion(0.3, 0.13, 0.1, own, [0, 0.82, 0.1]));
   back.position.set(0, 0.46, -0.24); back.rotation.x = -0.14; top.add(back);

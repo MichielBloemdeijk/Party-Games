@@ -14,9 +14,11 @@ export interface PlaceView {
   /** `you` is where you stand when you are here. */
   tick(dt: number, t: number, you: V | null, state: ShipState): void;
   react(n: number, v: number): void;
+  /** How far the eye is away. From very far only the planet itself is drawn. */
+  see(far: number): void;
 }
 interface Kit { obj: THREE.Group; put(o: THREE.Object3D, d: V, turn?: number, live?: boolean): THREE.Group }
-export type Fill = (k: Kit) => Omit<PlaceView, "obj">;
+export type Fill = (k: Kit) => Omit<PlaceView, "obj" | "see">;
 
 const still = { tick: () => {}, react: () => {} };
 const FILL: Fill[] = [
@@ -112,5 +114,6 @@ export function placeView(i: number): PlaceView {
   for (let k = 0; k < 60; k++) { const s = 0.12 + rnd() * 0.34, d = any(); if (!busy.some((q) => q.d.angleTo(d) * p.r < q.near)) put(mesh(rock(s, 2), mat(green ? (k % 2 ? "#a8aebb" : "#8b8f9f") : shade(k % 2 ? 1.15 : 0.7), { roughness: 0.9 }), [0, s * 0.2, 0], [k, k * 2, 0], [1, 0.7, 0.9]), d); }
   const does = (outing(i) ?? FILL[i])({ put, obj });
   fuse(ground); grass?.trim(busyAt);
-  return { obj, ...does };
+  const always = new Set<THREE.Object3D>([obj.children[1], ...(grass ? [obj.children[3]] : [])]); let near = true;
+  return { obj, ...does, see: (far) => { const on = far < p.r + 75; if (on !== near) { near = on; for (const o of obj.children) if (!always.has(o)) o.visible = on; } } };
 }

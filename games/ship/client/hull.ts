@@ -1,11 +1,12 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { GRID, POST, SIDES } from "../deck.ts";
 import { C, H, partOf } from "../parts.ts";
 import { PAINT, ROOF } from "../pieces.ts";
 import { bowOf } from "../bridge.ts";
 import type { Room } from "../schema.ts";
 import type { Fab } from "./craft.ts";
-import { ball, box, clear, cone, cyl, fab, fuse, glow, group, mat, melt, mesh, random, ring, rock, sign, solidMesh } from "./kit.ts";
+import { ball, box, clear, cone, cyl, fab, fine, fuse, glow, group, mat, melt, mesh, random, ring, rock, sign, solidMesh } from "./kit.ts";
 import type { Around, Live } from "./pieces.ts";
 import { THEME_DECOR } from "./themes.ts";
 import { TOY_DECOR, TOY_TINT } from "./toys.ts";
@@ -20,7 +21,7 @@ const WOOD = new Set(["plank", "shed", "chair", "crate", "coop", "piano", "canno
 export const BLIND = new Set(["plank", "disco"]);
 export const colorOfRoom = (r: Pick<Room, "part" | "color">): string => PAINT[r.color] || TINT[r.part] || TINT.plank;
 export type Has = (x: number, y: number) => boolean;
-export interface Shell { obj: THREE.Group; still: THREE.Mesh[]; /** Windows and domes. */ glass: THREE.Mesh[]; does: Live[] }
+export interface Shell { obj: THREE.Group; still: THREE.Mesh[]; /** Windows and domes. */ glass: THREE.Mesh[]; does: Live[]; /** The skin, which only shades itself while you look at it from outside. */ skin: THREE.Mesh[] }
 
 const CREAM = "#f1ead9", BRASS = "#d9a441", OAK = "#a9713c", DARK = "#2f3550";
 const kept = new Map<string, THREE.Material>();
@@ -39,31 +40,62 @@ const rect = (w: number, h: number, r: number, x = 0, y = 0): THREE.Shape => {
 };
 const round = (s: THREE.Shape, y: number, r: number, x = 0) => { const h = new THREE.Path(); h.absarc(x, y, r, 0, Math.PI * 2, true); s.holes.push(h); return s; };
 /** Something flat with soft edges, from z = 0 towards you. */
-export const pad = (s: THREE.Shape, depth: number, soft = 0.012, steps = 1, curve = 10): THREE.BufferGeometry => new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, depth - soft), bevelEnabled: true, bevelSize: soft, bevelOffset: -soft, bevelThickness: soft, bevelSegments: steps, curveSegments: curve }).translate(0, 0, 0);
+export const pad = (s: THREE.Shape, depth: number, soft = 0.012, steps = 1, curve = 10): THREE.BufferGeometry => new THREE.ExtrudeGeometry(s, { depth: Math.max(0.001, depth - soft), bevelEnabled: true, bevelSize: soft, bevelOffset: -soft, bevelThickness: soft, bevelSegments: fine.k < 1 ? Math.ceil(steps / 2) : steps, curveSegments: Math.max(1, Math.round(curve * fine.k)) });
 export const board = (w: number, h: number, d: number, soft = 0.012, r = 0.004): THREE.BufferGeometry => pad(rect(w, h, r), d, soft, 1, 2);
-/** Small dashes along a line, like thread through cloth. */
-export function stitches(at: (t: number) => [number, number], long: number, z: number, color: string, wide = 0.012): THREE.Mesh {
-  const n = Math.max(3, Math.round(long / 0.085)), pos: number[] = [], nor: number[] = [];
+const inks = new Map<string, THREE.Material>();
+/** The same material every time, for a shape with colours of its own. */
+const inked = (kind: Fab): THREE.Material => { let m = inks.get(kind); if (!m) { inks.set(kind, (m = fab("#ffffff", kind, { vertexColors: true }))); m.userData.keep = true; } return m; };
+const lin = new THREE.Color(), lin2 = new THREE.Color();
+/**
+ * Thread through cloth: short round stitches along a line, a little askew. Both ends go down into a hole, and the cloth around it is pulled in.
+ * `bed` is the colour of the cloth. Where `may` says no there is no cloth, so no stitch either.
+ */
+export function stitches(at: (t: number) => [number, number], long: number, z: number, color: string, bed: string, kind: Fab = "felt", wide = 0.0065, may?: (x: number, y: number) => boolean): THREE.Object3D {
+  const pitch = wide * 14, n = Math.max(3, Math.round(long / pitch)), g = new THREE.Group();
+  if (fine.k < 0.5) return g;
+  const P: number[] = [], N: number[] = [], K: number[] = [], P2: number[] = [], N2: number[] = [], K2: number[] = [], S = fine.k < 1 ? 2 : 4, R = fine.k < 1 ? 2 : 3, rnd = random(Math.round(long * 97) + n);
   for (let i = 0; i < n; i++) {
-    const [x, y] = at(i / n), [u, v] = at((i + 0.58) / n), l = Math.hypot(u - x, v - y) || 1, a = (-(v - y) / l) * wide, b = ((u - x) / l) * wide, mx = (x + u) / 2, my = (y + v) / 2;
-    // Two sloping sides, so that each stitch catches the light.
-    for (const s of [1, -1]) { const q = [[x, y, z - 0.004], [u, v, z - 0.004], [mx + a * s, my + b * s, z - 0.002], [mx, my, z + 0.008]]; for (const k of s > 0 ? [0, 3, 2, 3, 1, 2] : [0, 2, 3, 3, 2, 1]) { pos.push(...q[k]); nor.push(a * s * 30, b * s * 30, 0.9); } }
+    const [x, y] = at((i + 0.18) / n), [u, v] = at((i + 0.82) / n), l = Math.hypot(u - x, v - y) || 1, mx = (x + u) / 2, my = (y + v) / 2, slant = 0.14 + (rnd() - 0.5) * 0.16, half = (l / 2) * (0.92 + rnd() * 0.14);
+    if (l < pitch * 0.3 || l > pitch * 0.9 || (may && !may(mx, my))) continue;
+    const c = Math.cos(slant), s = Math.sin(slant), dx = ((u - x) * c - (v - y) * s) / l, dy = ((u - x) * s + (v - y) * c) / l;
+    lin.set(color).multiplyScalar(0.86 + rnd() * 0.24);
+    /** A point on the thread: how far along, and how far round. */
+    const pt = (a: number, b: number): [number[], number[]] => { const t = -1 + (2 * a) / S, q = (b / R) * Math.PI, thick = wide * (0.72 + 0.28 * Math.sqrt(1 - t * t * 0.9)), up = wide * 1.05 * (1 - t ** 4) - wide * 0.75, cq = Math.cos(q), sq = Math.sin(q), tilt = t * t * t * 0.75; return [[mx + dx * t * half - dy * cq * thick, my + dy * t * half + dx * cq * thick, z + up + sq * thick * 0.85], [-dy * cq + dx * tilt * sq, dx * cq + dy * tilt * sq, sq]]; };
+    for (let a = 0; a < S; a++) for (let b = 0; b < R; b++) { const q = [pt(a, b), pt(a + 1, b), pt(a, b + 1), pt(a + 1, b + 1)]; for (const k of [0, 2, 1, 1, 2, 3]) { P.push(...q[k][0]); N.push(...q[k][1]); const e = Math.abs(-1 + (2 * (a + (k % 2))) / S), d = e > 0.99 ? 0.45 : 1; K.push(lin.r * d, lin.g * d, lin.b * d); } }
+    // The cloth is darker where it is pulled down, and as light as ever at the edge.
+    lin2.set(bed);
+    const M = fine.k < 1 ? 5 : 8, spot = (q: number, r: number): number[] => { const a = Math.cos(q) * (half + wide * 2.6) * r, b = Math.sin(q) * wide * 3.6 * r; return [mx + dx * a - dy * b, my + dy * a + dx * b, z + 0.0024]; };
+    for (let k = 0; k < M; k++) { const q = (k / M) * 6.2832, q2 = ((k + 1) / M) * 6.2832; for (const [w, r] of [[0, 0], [q, 1], [q2, 1]]) { P2.push(...spot(w, r)); const sl = r ? 0.0 : 0; N2.push(sl, sl, 1); const d = r ? 1 : 0.34; K2.push(lin2.r * d, lin2.g * d, lin2.b * d); } }
   }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  const m = mesh(g, stitchMat(color));
-  return m;
+  if (!P.length) return g;
+  const made = (p: number[], nn: number[], k: number[]) => { const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(p, 3)); o.setAttribute("normal", new THREE.Float32BufferAttribute(nn, 3)); o.setAttribute("color", new THREE.Float32BufferAttribute(k, 3)); return o; };
+  g.add(mesh(made(P, N, K), inked("cloth")), mesh(made(P2, N2, K2), inked(kind)));
+  return g;
 }
-const thread = new Map<string, THREE.Material>();
-const stitchMat = (c: string) => { let m = thread.get(c); if (!m) { thread.set(c, (m = fab(c, "plain", { side: THREE.DoubleSide }))); m.userData.keep = true; } return m; };
 export const around = (w: number, h: number, x = 0, y = 0) => (t: number): [number, number] => { const l = 2 * (w + h), d = t * l; return d < w ? [x - w / 2 + d, y - h / 2] : d < w + h ? [x + w / 2, y - h / 2 + d - w] : d < 2 * w + h ? [x + w / 2 - (d - w - h), y + h / 2] : [x - w / 2, y + h / 2 - (d - 2 * w - h)]; };
-let screwGeo: THREE.BufferGeometry | null = null;
-/** A screw with its slot, on a wall that looks towards you. */
-export function screw(x: number, y: number, z: number, k = 1, color = BRASS): THREE.Object3D[] {
-  screwGeo ??= new THREE.SphereGeometry(0.026, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.55);
-  const a = x * 7.3 + y * 3.1;
-  return [mesh(screwGeo.clone(), of(color, "metal"), [x, y, z], [0, 0, 0], k), mesh(new THREE.PlaneGeometry(0.042, 0.008), of("#2a2118", "plain"), [x, y, z + 0.0155 * k], [0, 0, a], k)];
+const screws = new Map<string, THREE.BufferGeometry>();
+/** A round flat head with a slot that is cut out of it. */
+function head(color: string): THREE.BufferGeometry {
+  const key = color + fine.k; let g = screws.get(key);
+  if (g) return g;
+  const R = 0.026, T = 0.0205, h = 0.011, w = 0.0036, deep = 0.0055, n = fine.k < 1 ? 6 : 10, P: number[] = [], N: number[] = [], K: number[] = [], c = new THREE.Color(color), k = new THREE.Color(color).multiplyScalar(0.16);
+  const tri = (a: number[], b: number[], d: number[], q: THREE.Color, na?: number[], nb?: number[], nd?: number[]) => { P.push(...a, ...b, ...d); const u = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).cross(new THREE.Vector3(d[0] - a[0], d[1] - a[1], d[2] - a[2])).normalize().toArray(); N.push(...(na ?? u), ...(nb ?? u), ...(nd ?? u)); for (let i = 0; i < 3; i++) K.push(q.r, q.g, q.b); };
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * 6.28319, b = ((i + 1) / n) * 6.28319, A = [Math.cos(a), Math.sin(a)], B = [Math.cos(b), Math.sin(b)];
+    tri([A[0] * R, A[1] * R, -0.002], [B[0] * R, B[1] * R, -0.002], [B[0] * T, B[1] * T, h], c, [A[0], A[1], 0.3], [B[0], B[1], 0.3], [B[0] * 0.5, B[1] * 0.5, 0.86]);
+    tri([A[0] * R, A[1] * R, -0.002], [B[0] * T, B[1] * T, h], [A[0] * T, A[1] * T, h], c, [A[0], A[1], 0.3], [B[0] * 0.5, B[1] * 0.5, 0.86], [A[0] * 0.5, A[1] * 0.5, 0.86]);
+  }
+  const x = Math.sqrt(T * T - w * w), m = Math.ceil(n / 2), arc = Array.from({ length: m + 1 }, (_, i) => { const q = Math.asin(w / T) + (i / m) * (Math.PI - 2 * Math.asin(w / T)); return [Math.cos(q) * T, Math.sin(q) * T]; });
+  for (const s of [1, -1]) {
+    for (let i = 1; i < m; i++) tri([s * arc[0][0], s * arc[0][1], h], [s * arc[i][0], s * arc[i][1], h], [s * arc[i + 1][0], s * arc[i + 1][1], h], c);
+    tri([s * x, s * w, h], [-s * x, s * w, h], [-s * x, s * w, h - deep], k); tri([s * x, s * w, h], [-s * x, s * w, h - deep], [s * x, s * w, h - deep], k);
+  }
+  tri([-x, -w, h - deep], [x, -w, h - deep], [x, w, h - deep], k); tri([-x, -w, h - deep], [x, w, h - deep], [-x, w, h - deep], k);
+  g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(K, 3)); g.userData.keep = true;
+  screws.set(key, g); return g;
 }
+/** A screw with its slot, on a wall that looks towards you. From far away nobody sees it. */
+export function screw(x: number, y: number, z: number, k = 1, color = BRASS): THREE.Object3D[] { return fine.k < 0.5 ? [new THREE.Object3D()] : [mesh(head(color), inked("metal"), [x, y, z], [0, 0, x * 7.3 + y * 3.1], k)]; }
 
 /** How the skin of the ship bulges: how far out, and how high. */
 const KEEL: [number, number][] = [[-0.45, -0.86], [-0.2, -0.83], [-0.02, -0.7], [0.12, -0.46], [0.19, -0.2], [0.21, 0.06], [0.2, 0.16]];
@@ -116,25 +148,25 @@ function skin(g: THREE.Group, ends: Ends, color: string, open: boolean, bow: boo
   const lines: [readonly [number, number][], THREE.Material][] = [[KEEL.slice(0, 4), deep], [KEEL.slice(3), own], [BAND(0.2, 0.05), trim], [BROW, own], [BAND(2.3, 0.055), trim]];
   if (!bow) lines.push([BAND(0.62, 0.035), own]);
   for (const [line, m] of lines) { if (!bow || line[0][1] > 2) g.add(mesh(sweep(line, a, b), m)); if (ends.right) g.add(mesh(sweep(line, 0, 0, 1), m)); }
-  if (ends.right) g.add(mesh(sweep([[OUT, 0.15], [OUT, 2.37]], 0, 0, 1), hull));
+  if (ends.right) g.add(mesh(sweep([[OUT, 0.16], [OUT, 2.36]], 0, 0, 1), hull));
   if (bow) return;
-  const s = rect(b - a, 2.22, 0, (a + b) / 2, 1.26);
-  if (open) round(s, 1.5, 0.56);
-  g.add(mesh(new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: false, curveSegments: 14 }), hull, [0, 0, -OUT]));
+  const s = rect(b - a, 2.2, 0, -(a + b) / 2, 1.26);
+  if (open) round(s, 1.5, 0.6);
+  g.add(mesh(new THREE.ShapeGeometry(s, Math.round(20 * fine.k)), hull, [0, 0, -OUT], [0, Math.PI, 0]));
   if (open) {
-    g.add(mesh(ring(0.64, 0.085, 30), own, [0, 1.5, -OUT - 0.02], [0, 0, 0], [1, 1, 0.8]), mesh(ring(0.565, 0.035, 26), of("#30354a", "rubber"), [0, 1.5, -OUT - 0.045]));
-    for (let i = 0; i < 8; i++) { const q = i * 0.785 + 0.39; for (const o of screw(Math.cos(q) * 0.64, 1.5 + Math.sin(q) * 0.64, 0, 1.25, "#e8edf4")) { const w = group(o); w.position.z = -OUT - 0.085; o.rotation.y = Math.PI; g.add(w); } }
+    g.add(mesh(ring(0.64, 0.085, 52, 10), own, [0, 1.5, -OUT - 0.02], [0, 0, 0], [1, 1, 0.8]), mesh(ring(0.565, 0.035, 48), of("#30354a", "rubber"), [0, 1.5, -OUT - 0.045]));
+    for (let i = 0; i < 8; i++) { const q = i * 0.785 + 0.39; for (const o of screw(Math.cos(q) * 0.64, 1.5 + Math.sin(q) * 0.64, 0, 1.25, "#e8edf4")) { const w = group(o); w.position.z = -OUT - 0.082; o.rotation.y = Math.PI; g.add(w); } }
     // A little roof over the window.
-    g.add(mesh(new THREE.TorusGeometry(0.76, 0.05, 6, 16, Math.PI * 0.6), own, [0, 1.5, -OUT - 0.04], [0, 0, Math.PI * 0.2], [1, 1, 1.6]));
+    g.add(mesh(new THREE.TorusGeometry(0.76, 0.05, 6, Math.round(24 * fine.k), Math.PI * 0.6), own, [0, 1.5, -OUT - 0.04], [0, 0, Math.PI * 0.2], [1, 1, 1.6]));
   }
 }
 /** The inside of one wall. */
 function inner(g: THREE.Group, st: Style, ends: Ends, color: string, open: boolean, inside: boolean, rnd: () => number, look: number): void {
   // At a round corner the back stays under the skin.
   const l = ends.left ? 0.16 : 0, r = ends.right ? 0.16 : 0, back = rect(C - l - r, H, 0, (l - r) / 2, H / 2);
-  if (open) round(back, 1.5, 0.57);
-  g.add(mesh(new THREE.ExtrudeGeometry(back, { depth: 0.05, bevelEnabled: false, curveSegments: 14 }), of(tone(st.low, 0.7), "painted"), [0, 0, -0.06]));
-  if (open) g.add(mesh(new THREE.CylinderGeometry(0.565, 0.565, 0.2, 26, 1, true), of(tone(st.trim, 0.8), st.trimFab === "metal" ? "metal" : "wood"), [0, 1.5, -0.1], [Math.PI / 2, 0, 0], [-1, 1, 1]));
+  if (open) round(back, 1.5, 0.6);
+  g.add(mesh(new THREE.ShapeGeometry(back, Math.round(20 * fine.k)), of(tone(st.low, 0.7), "painted"), [0, 0, -0.012]));
+  if (open) g.add(mesh(new THREE.CylinderGeometry(0.56, 0.56, 0.26, Math.round(48 * fine.k), 1, true), of(tone(st.trim, 0.8), st.trimFab === "metal" ? "metal" : "wood"), [0, 1.5, -0.09], [Math.PI / 2, 0, 0], [-1, 1, 1]));
   if (!inside) { const f = rect(C, 1.8, 0, 0, 1.75); if (open) round(f, 1.5, 0.6); g.add(mesh(new THREE.ShapeGeometry(f), of(st.up, st.upper), [0, 0, 0.002])); return; }
   const upper = look ? of(st.up, "plain") : of(st.up, st.upper);
   // ---- the top half
@@ -149,13 +181,14 @@ function inner(g: THREE.Group, st: Style, ends: Ends, color: string, open: boole
   } else {
     const p = rect(C - 0.14, 1.62, 0.09, 0, 1.77);
     if (open) round(p, 1.5, 0.62);
-    g.add(mesh(pad(p, 0.045, 0.028, 3, 14), upper));
+    g.add(mesh(pad(p, 0.045, 0.028, 3, 20), upper));
     if (st.upper === "felt" || st.upper === "cloth" || st.upper === "card") {
       const line = tone(st.up, st.up < "#6" ? 1.9 : 0.55, 0.7);
-      g.add(stitches(around(C - 0.28, 1.48, 0, 1.77), 6, 0.047, line));
-      if (open) g.add(stitches((t) => [Math.cos(t * 6.283) * 0.77, 1.5 + Math.sin(t * 6.283) * 0.77], 4.8, 0.047, line));
+      // Only through the cloth: not in the window, and not over the wood.
+      g.add(stitches(around(C - 0.3, 1.46, 0, 1.76), 5.4, 0.045, line, st.up, st.upper, 0.0065, (x, y) => !open || Math.hypot(x, y - 1.5) > 0.84));
+      if (open) g.add(stitches((t) => [Math.cos(t * 6.283) * 0.78, 1.5 + Math.sin(t * 6.283) * 0.78], 4.9, 0.045, line, st.up, st.upper, 0.0065, (_x, y) => y > 1.04 && y < 2.48));
       // A patch where it once tore.
-      if (rnd() < 0.6) { const x = (rnd() < 0.5 ? -1 : 1) * 1.08, y = 1.2 + rnd() * 1.05, w = 0.26 + rnd() * 0.12, c = ["#e8574f", "#f0b13c", "#6fbf73", "#e98fb0", "#5b8def"][Math.floor(rnd() * 5)], b = group(mesh(board(w, w * 0.9, 0.018, 0.01, 0.03), of(c, rnd() < 0.5 ? "cloth" : "felt")), stitches(around(w - 0.05, w * 0.9 - 0.05), 1, 0.02, "#fff2d8", 0.01)); b.position.set(x, y, 0.044); b.rotation.z = (rnd() - 0.5) * 0.5; g.add(b); }
+      if (rnd() < 0.6) { const x = (rnd() < 0.5 ? -1 : 1) * 1.08, y = 1.2 + rnd() * 1.05, w = 0.26 + rnd() * 0.12, c = ["#e8574f", "#f0b13c", "#6fbf73", "#e98fb0", "#5b8def"][Math.floor(rnd() * 5)], kind: Fab = rnd() < 0.5 ? "cloth" : "felt", b = group(mesh(board(w, w * 0.9, 0.018, 0.01, 0.03), of(c, kind)), stitches(around(w - 0.05, w * 0.9 - 0.05), 1.05, 0.018, "#fff2d8", c, kind, 0.0055)); b.position.set(x, y, 0.044); b.rotation.z = (rnd() - 0.5) * 0.5; g.add(b); }
     } else for (const x of [-1.34, 1.34]) for (const y of [1.06, 2.48]) g.add(...screw(x, y, 0.046, 1.2));
   }
   // ---- the bottom half
@@ -172,7 +205,7 @@ function inner(g: THREE.Group, st: Style, ends: Ends, color: string, open: boole
   for (const x of [-1.05, -0.35, 0.35, 1.05]) g.add(...screw(x, 0.895, 0.078, 0.85, st.trimFab === "metal" ? "#f2f4f8" : BRASS));
   if (open) {
     const frame = of(st.trimFab === "metal" ? st.trim : color, st.trimFab === "metal" ? "metal" : "painted");
-    g.add(mesh(ring(0.63, 0.085, 36), frame, [0, 1.5, 0.05], [0, 0, 0], [1, 1, 0.85]), mesh(ring(0.55, 0.03, 30), of("#2b2f42", "rubber"), [0, 1.5, 0.055]));
+    g.add(mesh(ring(0.63, 0.085, 56, 12), frame, [0, 1.5, 0.05], [0, 0, 0], [1, 1, 0.85]), mesh(ring(0.55, 0.03, 52), of("#2b2f42", "rubber"), [0, 1.5, 0.055]));
     for (let i = 0; i < 8; i++) { const q = i * 0.785 + 0.39; g.add(...screw(Math.cos(q) * 0.63, 1.5 + Math.sin(q) * 0.63, 0.12, 1.15)); }
   } else if (!look) dressed(g, st, rnd);
 }
@@ -187,7 +220,7 @@ function dressed(g: THREE.Group, st: Style, rnd: () => number): void {
   // A tap like a flower, and a meter that says that all is well.
   g.add(mesh(ring(0.075, 0.016, 18), of("#e2433f", "painted"), [s * 1.24, 1.0, z + 0.1]), mesh(cyl(0.014, 0.014, 0.09, 8), brass, [s * 1.24, 1.0, z + 0.055], [Math.PI / 2, 0, 0]));
   for (const q of [0, Math.PI / 2]) g.add(mesh(box(0.14, 0.018, 0.014, 0.005), of("#e2433f", "painted"), [s * 1.24, 1.0, z + 0.1], [0, 0, q]));
-  g.add(mesh(cyl(0.15, 0.15, 0.07, 26), brass, [s * 0.76, 2.02, z - 0.01], [Math.PI / 2, 0, 0]), mesh(new THREE.CircleGeometry(0.128, 24), of("#fdf6e3", "card"), [s * 0.76, 2.02, z + 0.027]), mesh(box(0.012, 0.1, 0.006, 0.002), of("#e2433f", "plain"), [s * 0.76 - 0.025, 2.05, z + 0.033], [0, 0, 0.55]), mesh(ball(0.016, 8), dark, [s * 0.76, 2.02, z + 0.033]));
+  g.add(mesh(cyl(0.15, 0.15, 0.07, 26), brass, [s * 0.76, 2.02, z - 0.01], [Math.PI / 2, 0, 0]), mesh(new THREE.CircleGeometry(0.128, 24), of("#fdf6e3", "card"), [s * 0.76, 2.02, z + 0.0285]), mesh(box(0.012, 0.1, 0.006, 0.002), of("#e2433f", "plain"), [s * 0.76 - 0.025, 2.05, z + 0.033], [0, 0, 0.55]), mesh(ball(0.016, 8), dark, [s * 0.76, 2.02, z + 0.033]));
   for (let i = 0; i < 7; i++) { const q = -0.6 + (i / 6) * (Math.PI + 1.2); g.add(mesh(box(0.026, 0.008, 0.004, 0.001), i > 5 ? of("#5fae5a", "plain") : dark, [s * 0.76 + Math.cos(q) * 0.105, 2.02 + Math.sin(q) * 0.105, z + 0.03], [0, 0, q])); }
   // The picture: a hill, a sun and a small rocket, cut out of felt.
   const day = rnd() < 0.5, f = new THREE.Group(), felt = (c: string) => of(c, "felt"), cut = (pts: [number, number][], c: string, d: number) => { const h = new THREE.Shape(); h.moveTo(-0.4, -0.27); h.lineTo(-0.4, pts[0][1]); h.splineThru(pts.map(([x, y]) => new THREE.Vector2(x, y))); h.lineTo(0.4, -0.27); h.closePath(); f.add(mesh(pad(h, 0.012, 0.004, 1, 8), felt(c), [0, 0, d])); };
@@ -203,7 +236,7 @@ function dressed(g: THREE.Group, st: Style, rnd: () => number): void {
 function wall(st: Style, ends: Ends, open: boolean, color: string, glass: THREE.Group, turn: number, at: [number, number, number], inside: boolean, rnd: () => number, look: number): { in: THREE.Group; out: THREE.Group } {
   const a = new THREE.Group(), b = new THREE.Group();
   inner(a, st, ends, color, open, inside, rnd, look); skin(b, ends, color, open, false);
-  if (open) { const p = group(mesh(new THREE.CircleGeometry(0.56, 26), "#ffffff", [0, 1.5, -0.1])); p.position.set(...at); p.rotation.y = turn; glass.add(p); }
+  if (open) { const p = group(mesh(new THREE.CircleGeometry(0.56, 48), "#ffffff", [0, 1.5, -0.1])); p.position.set(...at); p.rotation.y = turn; glass.add(p); }
   for (const g of [a, b]) { g.position.set(...at); g.rotation.y = turn; }
   return { in: a, out: b };
 }
@@ -292,7 +325,7 @@ function fuselage(base: number, color: string, far: number): THREE.Group {
   const skin = (from: number, to: number, grow: number, m: THREE.Material, n = 10) => {
     // Over the room there is no belly, because the tower is open there.
     const N = 40, pos: number[] = [], ix: number[] = [], low = (j: number) => { const d = Math.sin((j / N) * Math.PI * 2); return d < -0.62; };
-    for (let i = 0; i <= n; i++) { const z = from + ((to - from) * i) / n, [k, y] = at(z); for (let j = 0; j <= N; j++) { const q = (j / N) * Math.PI * 2, c = Math.cos(q), d = Math.sin(q), e = 2 / (2 + 1.2 * k); pos.push(Math.sign(c) * Math.abs(c) ** e * (W * k + grow), Math.max(z < 1.56 ? base + 0.004 : -9, y + Math.sign(d) * Math.abs(d) ** e * (B * k + grow)), z); if (i < n && j < N && !(z < 1.5 && low(j) && low(j + 1))) { const a = i * (N + 1) + j; ix.push(a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1); } } }
+    for (let i = 0; i <= n; i++) { const z = from + ((to - from) * i) / n, [k, y] = at(z); for (let j = 0; j <= N; j++) { const q = (j / N) * Math.PI * 2, c = Math.cos(q), d = Math.sin(q), e = 2 / (2 + 1.2 * k); pos.push(Math.sign(c) * Math.abs(c) ** e * (W * k + grow), Math.max(z < 1.56 ? base + 0.004 - grow * 0.3 : -9, y + Math.sign(d) * Math.abs(d) ** e * (B * k + grow)), z); if (i < n && j < N && !(z < 1.5 && low(j) && low(j + 1))) { const a = i * (N + 1) + j; ix.push(a, a + 1, a + N + 1, a + 1, a + N + 2, a + N + 1); } } }
     const o = new THREE.BufferGeometry(); o.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); o.setIndex(ix); o.computeVertexNormals();
     // The two ends of the seam are one line.
     const v = o.attributes.normal; for (let i = 0; i <= n; i++) { const a = i * (N + 1), b = a + N, x = v.getX(a) + v.getX(b), y = v.getY(a) + v.getY(b), z = v.getZ(a) + v.getZ(b), l = Math.hypot(x, y, z) || 1; v.setXYZ(a, x / l, y / l, z / l); v.setXYZ(b, x / l, y / l, z / l); }
@@ -357,8 +390,8 @@ function roof(part: string, st: Style, color: string, glass: THREE.Group, has: (
     // Bulbs around the hole, like around the mirror of a star.
     if (inside) for (let i = 0; i < 10; i++) { const q = (i / 10) * Math.PI * 2; g.add(mesh(cyl(0.035, 0.045, 0.04, 10), of(BRASS, "metal"), [Math.cos(q) * 1.27, H - 0.02, Math.sin(q) * 1.27]), mesh(ball(0.038, 10), glow(st.lamp, 1.5), [Math.cos(q) * 1.27, H - 0.06, Math.sin(q) * 1.27])); }
   } else {
-    g.add(mesh(board(w - 0.1, d - 0.1, 0.03, 0.015, 0.16), own, [mx, ROOF + 0.005, mz], [-Math.PI / 2, 0, 0]), mesh(board(w - 0.3, d - 0.3, 0.05, 0.015, 0.12), hull, [mx, ROOF + 0.005, mz], [-Math.PI / 2, 0, 0]));
-    for (const a of [-1, 1]) for (const b of [-1, 1]) { const k = group(...screw(0, 0, 0, 1.7, "#e8edf4")); k.position.set(mx + a * (w / 2 - 0.27), ROOF + 0.055, mz + b * (d / 2 - 0.27)); k.rotation.x = -Math.PI / 2; g.add(k); }
+    g.add(mesh(board(w - 0.1, d - 0.1, 0.03, 0.015, 0.16), own, [mx, ROOF - 0.005, mz], [-Math.PI / 2, 0, 0]), mesh(board(w - 0.3, d - 0.3, 0.05, 0.015, 0.12), hull, [mx, ROOF - 0.001, mz], [-Math.PI / 2, 0, 0]));
+    for (const a of [-1, 1]) for (const b of [-1, 1]) { const k = group(...screw(0, 0, 0, 1.7, "#e8edf4")); k.position.set(mx + a * (w / 2 - 0.27), ROOF + 0.049, mz + b * (d / 2 - 0.27)); k.rotation.x = -Math.PI / 2; g.add(k); }
   }
   return undefined;
 }
@@ -421,9 +454,25 @@ export function shell(r: Pick<Room, "part" | "x" | "y" | "color" | "look"> & { t
   top.add(ground(st, color, inside, rnd));
   if (inside) { const a = DECOR[r.part]?.(top, live), b = THEME_DECOR[r.theme ?? 0]?.(top, live, (dx, dy) => has(r.x + dx, r.y + dy), rnd); if (a) does.push(a); if (b) does.push(b); }
   if (inside && r.part !== "bridge" && !partOf(r.part).dome) does.push(pendant(live, st, r.theme ?? 0, rnd));
-  const still = [...melt(walls, { look: r.look || undefined }), ...melt(top), ...melt(skins)].map(solidMesh), panes = melt(glass, { look: "pane" }).map(solidMesh);
+  const skin = melt(skins).map(solidMesh), still = [...[...melt(walls, { look: r.look || undefined }), ...melt(top)].map(solidMesh), ...skin], panes = melt(glass, { look: "pane" }).map(solidMesh);
   obj.add(...still, ...panes, live);
-  return { obj, still, glass: panes, does };
+  // A few flat walls with the same holes throw the shadow of the whole room.
+  if (inside) { for (const m of still) m.castShadow = false; obj.add(shade(r, has)); }
+  return { obj, still, glass: panes, does, skin };
+}
+const unseen = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: THREE.DoubleSide }); unseen.userData.keep = true;
+/** What of a room keeps the sun out. */
+function shade(r: Pick<Room, "part" | "x" | "y">, has: Has): THREE.Mesh {
+  const g = new THREE.Group(), round2 = Math.round(20 * fine.k), dome = !!partOf(r.part).dome, bow2 = r.part === "bridge" ? bowOf(r, has) : null, put = (s: THREE.Shape, at: [number, number, number], turn: [number, number, number]) => { const m = new THREE.Mesh(new THREE.ShapeGeometry(s, round2)); m.position.set(...at); m.rotation.set(...turn); g.add(m); };
+  for (const [dx, dy] of SIDES) {
+    if (has(r.x + dx, r.y + dy)) continue;
+    const s = rect(C + 0.1, ROOF + 0.7, 0, 0, ROOF / 2 - 0.35);
+    if (bow2 && bow2[0] === dx && bow2[1] === dy) { const h = new THREE.Path(); h.absellipse(0, 1.35, 1.3, 0.85, 0, Math.PI * 2, true); s.holes.push(h); } else if (!BLIND.has(r.part)) round(s, 1.5, 0.57);
+    put(s, [(dx * (C + 0.1)) / 2, 0, (dy * (C + 0.1)) / 2], [0, dx ? (-dx * Math.PI) / 2 : dy > 0 ? Math.PI : 0, 0]);
+  }
+  const lid = rect(C + 0.2, C + 0.2, 0); if (dome) round(lid, 0, 1.12); put(lid, [0, H + 0.1, 0], [Math.PI / 2, 0, 0]); put(rect(C + 0.2, C + 0.2, 0), [0, -0.5, 0], [Math.PI / 2, 0, 0]);
+  g.updateMatrixWorld(true);
+  const list = g.children.map((o) => { const q = (o as THREE.Mesh).geometry.toNonIndexed().applyMatrix4(o.matrixWorld); q.deleteAttribute("uv"); return q; }), m = new THREE.Mesh(mergeGeometries(list)!, unseen); m.castShadow = true; m.raycast = () => {}; return m;
 }
 /** A stolen room says whose it is: on every wall outside, and on a board under the ceiling. */
 export function property(r: Pick<Room, "x" | "y">, rooms: readonly { x: number; y: number }[], name: string, inside: boolean): THREE.Group {
@@ -445,17 +494,21 @@ export function property(r: Pick<Room, "x" | "y">, rooms: readonly { x: number; 
   g.position.set(r.x * C, 0, r.y * C);
   return g;
 }
+/** A post in the last corner of the ship stands a little inside, because the skin is round there. */
+export function postAt(rooms: readonly { x: number; y: number }[], px: number, py: number): [number, number] {
+  const near = rooms.filter((r) => Math.abs(r.x * C - px) < C * 0.6 && Math.abs(r.y * C - py) < C * 0.6), one = near.length === 1 ? near[0] : null;
+  return [px + (one ? Math.sign(one.x * C - px) * 0.13 : 0), py + (one ? Math.sign(one.y * C - py) * 0.13 : 0)];
+}
 /** Posts in the corners and beams between rooms, for a whole ship. */
 export function frame(rooms: readonly { x: number; y: number }[], posts: readonly [number, number][], color: string): THREE.Mesh[] {
   const g = new THREE.Group(), has = (x: number, y: number) => rooms.some((r) => r.x === x && r.y === y), oak = of(OAK, "wood");
   for (const [px, py] of posts) {
-    // A post in the last corner of the ship stands a little inside, because the skin is round there.
-    const near = rooms.filter((r) => Math.abs(r.x * C - px) < C * 0.6 && Math.abs(r.y * C - py) < C * 0.6), one = near.length === 1 ? near[0] : null, x = px + (one ? Math.sign(one.x * C - px) * 0.13 : 0), y = py + (one ? Math.sign(one.y * C - py) * 0.13 : 0);
-    g.add(mesh(cyl(POST * 0.9, POST * 0.9, H, 14), of(CREAM, "painted"), [x, H / 2, y]), mesh(cyl(POST + 0.03, POST + 0.045, 0.24, 14), oak, [x, 0.12, y]), mesh(cyl(POST + 0.045, POST + 0.01, 0.2, 14), oak, [x, H - 0.1, y]));
-    for (const [h, c, k] of [[0.95, color, 0.03], [1.02, color, 0.03], [1.95, "#d9a441", 0.018]] as const) g.add(mesh(ring(POST * 0.92, k, 16), of(c, c === color ? "cloth" : "metal"), [x, h, y], [Math.PI / 2, 0, 0]));
+    const [x, y] = postAt(rooms, px, py);
+    g.add(mesh(cyl(POST * 0.9, POST * 0.9, H - 0.1, 30), of(CREAM, "painted"), [x, H / 2, y]), mesh(cyl(POST + 0.03, POST + 0.045, 0.24, 30), oak, [x, 0.115, y]), mesh(cyl(POST + 0.045, POST + 0.01, 0.2, 30), oak, [x, H - 0.096, y]));
+    for (const [h, c, k] of [[0.95, color, 0.03], [1.02, color, 0.03], [1.95, "#d9a441", 0.018]] as const) g.add(mesh(ring(POST * 0.92, k, 30), of(c, c === color ? "cloth" : "metal"), [x, h, y], [Math.PI / 2, 0, 0]));
   }
   for (const p of rooms) for (const [dx, dy] of [[1, 0], [0, 1]]) if (has(p.x + dx, p.y + dy)) {
-    const a = group(mesh(box(C, 0.2, 0.2, 0.035), oak, [0, H - 0.1, 0]), mesh(box(C, 0.012, 0.16, 0.004), of("#d9a441", "metal"), [0, 0.006, 0]), mesh(box(C - 0.3, 0.06, 0.23, 0.024), of(color, "painted"), [0, H - 0.215, 0]));
+    const a = group(mesh(box(C, 0.2, 0.2, 0.035), oak, [0, H - 0.1, 0]), mesh(box(C, 0.012, 0.16, 0.004), of("#d9a441", "metal"), [0, 0.003, 0]), mesh(box(C - 0.3, 0.06, 0.23, 0.024), of(color, "painted"), [0, H - 0.215, 0]));
     for (const s of [-1, 1]) { const k = new THREE.Shape(); k.moveTo(0, 0).lineTo(0.42, 0).quadraticCurveTo(0.06, -0.06, 0, -0.42).closePath(); a.add(mesh(pad(k, 0.1, 0.015, 1, 8), oak, [s * -(C / 2 - 0.11), H - 0.2, s * 0.05 * -1], [0, s > 0 ? 0 : Math.PI, 0])); for (const q of screw(s * 1.2, H - 0.1, 0.1, 1.1)) a.add(q); for (const q of screw(s * 1.2, H - 0.1, 0, 1.1)) { const b = group(q); b.rotation.y = Math.PI; b.position.z = -0.1; a.add(b); } }
     a.position.set((p.x + dx / 2) * C, 0, (p.y + dy / 2) * C); a.rotation.y = dx ? Math.PI / 2 : 0;
     g.add(a);
@@ -478,7 +531,7 @@ export function trimmings(rooms: readonly { x: number; y: number; part?: string 
   }
   /** A thick fin with a coloured edge and a lamp on its tip. In the shape, x is out and y is back. */
   const fin = (at: THREE.Vector3, out: THREE.Vector3, k: number) => {
-    const bent = (grow: number) => { const s = new THREE.Shape(); s.moveTo(-0.25, -0.35 - grow).bezierCurveTo(0.5, -0.3 - grow, 1.05 + grow, 0.35, 1.55 + grow, 1.5).bezierCurveTo(1.66 + grow, 1.95 + grow, 1.3, 2.0 + grow, 1.12, 1.74 + grow).bezierCurveTo(0.8, 1.36 + grow, 0.4, 1.3 + grow, -0.25, 1.36 + grow).closePath(); return s; };
+    const bent = (grow: number) => { const s = new THREE.Shape(); s.moveTo(-0.25 + grow * 0.2, -0.35 - grow).bezierCurveTo(0.5, -0.3 - grow, 1.05 + grow, 0.35, 1.55 + grow, 1.5).bezierCurveTo(1.66 + grow, 1.95 + grow, 1.3, 2.0 + grow, 1.12, 1.74 + grow).bezierCurveTo(0.8, 1.36 + grow, 0.4, 1.3 + grow, -0.25 + grow * 0.2, 1.36 + grow).closePath(); return s; };
     const f = group(mesh(pad(bent(0), 0.2, 0.07, 4, 12).translate(0, 0, -0.1), own), mesh(pad(bent(0.075), 0.11, 0.04, 3, 12).translate(0, 0, -0.055), hot), mesh(ball(0.1, 12), glow("#fff0c4", 1.3), [1.5, 1.84, 0]));
     // A stripe and a big star on both sides.
     const star = new THREE.Shape(); for (let i = 0; i < 10; i++) { const q = i * 0.6283 - 1.571, r = i % 2 ? 0.13 : 0.29; star[i ? "lineTo" : "moveTo"](Math.cos(q) * r, Math.sin(q) * r); } star.closePath();

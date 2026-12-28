@@ -4,7 +4,7 @@ import type { Homes as Berths } from "../flight.ts";
 import { GROUND, berths, homeAt, placeOf, type HomePlace } from "../home.ts";
 import type { Fx, Home, Ship, ShipState } from "../schema.ts";
 import { BARE, groundOf } from "./garden.ts";
-import { free, fuse, group, random } from "./kit.ts";
+import { free, fuse, group, random, roughly } from "./kit.ts";
 import { Meadow, WIND, air, meadow } from "./nature.ts";
 import { modern } from "./models.ts";
 import { PIECES } from "../pieces.ts";
@@ -34,7 +34,8 @@ class FarHome {
   private stuff: THREE.Group | null = null;
   /** From very far away only the planet itself is drawn. */
   see(eye: THREE.Vector3): void { if (this.stuff) this.stuff.visible = this.obj.position.distanceToSquared(eye) < 110 ** 2; }
-  update(h: Home, place: HomePlace, dt: number, may: boolean): boolean {
+  update(h: Home, place: HomePlace, dt: number, may: boolean): boolean { return roughly(0.45, () => this.make(h, place, dt, may)); }
+  private make(h: Home, place: HomePlace, dt: number, may: boolean): boolean {
     if (!may || (this.check -= dt) > 0) return false;
     this.check = 1;
     const large = [...h.pieces.values()].filter((q) => LARGE.includes(q.what)).sort((a, b) => LARGE.indexOf(a.what) - LARGE.indexOf(b.what)).slice(0, MOST), key = `${h.rev},${h.color},${h.seed},${large.map((p) => modern(p.what)).join()}`;
@@ -73,7 +74,7 @@ export class HomesView {
     this.near = new NearShip((color) => {
       const p = this.place!, rnd = random(this.home!.seed + 3), { ball, more } = groundOf(p, color, 20, rnd), still = [ball, ...fuse(more)], look = new THREE.Vector3(p.look[0], p.look[2], p.look[1]);
       this.meadow = new Meadow(p, meadow(color), ["#ffffff", "#ffd95a", "#ff9fc4", "#ff8a5c", "#c3a0ff"], rnd, { at: look, r: BARE }); this.trimmed = "";
-      return { obj: group(ball, more, this.meadow.obj, air(p.r, meadow(color), this.home!.seed, true)), still, glass: [], does: [] };
+      return { obj: group(ball, more, this.meadow.obj, air(p.r, meadow(color), this.home!.seed, true)), still, glass: [], does: [], skin: [] };
     });
     this.obj.add(this.near.obj);
   }

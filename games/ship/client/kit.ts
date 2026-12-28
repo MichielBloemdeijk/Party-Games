@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software, solid } from "../../../core/client/device.ts";
-import { FAB, dress, type Fab } from "./craft.ts";
+import { FAB, SIDEWAYS, dress, kindOf, type Fab } from "./craft.ts";
 
 // Small shapes that everything on a ship is made of. Models are built from many of them and then melted together, so a phone has little to draw.
 // In Three.js y is up: game (x, y, z) is (x, z, y) here. Models look towards +z, which is forwards.
@@ -23,12 +23,17 @@ export function mesh(geo: THREE.BufferGeometry, m: THREE.Material | string, at: 
   return o;
 }
 /** Tiny boxes get sharp edges, because nobody sees the difference. */
-export const box = (x: number, y: number, z: number, r = 0.04): THREE.BufferGeometry => (r < 0.021 || Math.min(x, y, z) < 0.05 ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, 2, Math.min(r, x / 2.01, y / 2.01, z / 2.01)));
-export const cyl = (top: number, bottom: number, h: number, n = 20) => new THREE.CylinderGeometry(top, bottom, h, n);
-export const ball = (r: number, d = 24) => new THREE.SphereGeometry(r, d, Math.round(d * 0.7));
+export const box = (x: number, y: number, z: number, r = 0.04): THREE.BufferGeometry => (r < 0.021 || Math.min(x, y, z) < 0.05 ? new THREE.BoxGeometry(x, y, z) : new RoundedBoxGeometry(x, y, z, fine.k < 1 || (Math.min(r, x, y, z) < 0.03 && Math.max(x, y, z) < 1) ? 1 : 2, Math.min(r, x / 2.01, y / 2.01, z / 2.01)));
+/** How round everything is: 1 is as asked. Lower on a phone, and for ships that are far away. */
+export const fine = { k: matchMedia("(pointer: coarse)").matches ? 0.6 : 1 };
+/** Builds something with less detail. */
+export function roughly<T>(k: number, make: () => T): T { const old = fine.k; fine.k = Math.min(old, k); try { return make(); } finally { fine.k = old; } }
+const sides = (n: number) => (n < 9 ? n : Math.max(8, Math.round(n * fine.k)));
+export const cyl = (top: number, bottom: number, h: number, n = 20) => new THREE.CylinderGeometry(top, bottom, h, sides(n));
+export const ball = (r: number, d = 24) => new THREE.SphereGeometry(r, sides(d), Math.max(5, Math.round(sides(d) * 0.7)));
 export const rock = (r: number, d = 1) => new THREE.IcosahedronGeometry(r, d);
-export const cone = (r: number, h: number, n = 16) => new THREE.ConeGeometry(r, h, n);
-export const ring = (r: number, w: number, n = 40) => new THREE.TorusGeometry(r, w, 8, n);
+export const cone = (r: number, h: number, n = 16) => new THREE.ConeGeometry(r, h, sides(n));
+export const ring = (r: number, w: number, n = 40, around = 8) => new THREE.TorusGeometry(r, w, fine.k < 0.5 ? 5 : fine.k < 1 ? 6 : around, sides(n));
 export const group = (...o: THREE.Object3D[]) => { const g = new THREE.Group(); if (o.length) g.add(...o); return g; };
 /** The same "random" numbers every time. */
 export function random(seed = 1): () => number {
@@ -110,12 +115,18 @@ export function melt(g: THREE.Object3D, o: { look?: number | string; tint?: stri
       if (own || !i) {
         col.copy(k.color); if (own) col.multiply(new THREE.Color().fromBufferAttribute(own, i));
         // One triangle is of one thing.
-        if (i % 3 === 0) kind = all ? FAB[all] : old ? old.getW(i) : light ? 0 : guess(k, col);
+        if (i % 3 === 0) kind = all ? FAB[all] : old ? kindOf(old.getW(i)) : light ? 0 : guess(k, col);
         if (tint && !light) { const l = grey(col); col.copy(tint).multiplyScalar(l); }
       }
       col.toArray(c, i * 3);
       if (old) { craft[i * 4] = old.getX(i); craft[i * 4 + 1] = old.getY(i); craft[i * 4 + 2] = old.getZ(i); } else { const x = P.getX(i), y = P.getY(i), z = P.getZ(i), w = kind === FAB.wood || kind === FAB.painted || kind === FAB.metal ? way : 1; craft[i * 4] = w ? x : y; craft[i * 4 + 1] = w === 1 ? y : w ? z : x; craft[i * 4 + 2] = w === 2 ? y : z; }
       craft[i * 4 + 3] = kind;
+    }
+    // From which side the pattern lies on each triangle. The graphics card can't choose that well: on a slope of 45 degrees it would choose anew for every pixel.
+    for (let i = 0; i + 2 < n; i += 3) {
+      const q = i * 4, ux = craft[q + 4] - craft[q], uy = craft[q + 5] - craft[q + 1], uz = craft[q + 6] - craft[q + 2], vx = craft[q + 8] - craft[q], vy = craft[q + 9] - craft[q + 1], vz = craft[q + 10] - craft[q + 2];
+      const ax = Math.abs(uy * vz - uz * vy), ay = Math.abs(uz * vx - ux * vz) * 1.03, az = Math.abs(ux * vy - uy * vx) * 1.06, side = ax > ay && ax > az ? 0 : ay > az ? 1 : 2;
+      for (const k of [3, 7, 11]) craft[q + k] = kindOf(craft[q + k]) + side * SIDEWAYS;
     }
     a.setAttribute("color", new THREE.BufferAttribute(c, 3));
     a.setAttribute("craft", new THREE.BufferAttribute(craft, 4));
@@ -136,6 +147,12 @@ export function fuse(g: THREE.Object3D): THREE.Mesh[] {
   const list = melt(g).map(solidMesh);
   if (list.length) g.add(...list);
   return list;
+}
+/** Lets everything in here throw shadows, or nothing. What never did still does not. */
+export function shadows(o: THREE.Object3D, on: boolean): void {
+  if (o.userData.shades === on) return;
+  o.userData.shades = on;
+  o.traverse((q) => { if (!(q as THREE.Mesh).isMesh) return; q.userData.casts ??= q.castShadow; q.castShadow = on && (q.userData.casts as boolean); });
 }
 /** Frees the shapes of something that is not needed any more. Shapes that others still use are marked with `keep`. */
 export function free(o: THREE.Object3D): void {
@@ -504,4 +521,9 @@ export function halos(list: readonly { at: [number, number, number]; size: numbe
   const o = new THREE.Points(g, m), size = new THREE.Vector2(); o.raycast = () => {}; o.renderOrder = 6;
   o.onBeforeRender = (r) => { const t = r.getRenderTarget(); m.uniforms.high.value = t ? t.height : r.getDrawingBufferSize(size).y; };
   return o;
+}
+/** Smoke leaves holes in the alpha of the canvas, and the page behind it would shine through. This closes them, after drawing. */
+export function seal(r: THREE.WebGLRenderer): void {
+  const gl = r.getContext(); r.setRenderTarget(null);
+  gl.colorMask(false, false, false, true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.colorMask(true, true, true, true); r.state.buffers.color.reset();
 }

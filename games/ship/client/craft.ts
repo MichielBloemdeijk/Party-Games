@@ -7,6 +7,9 @@ import { software } from "../../../core/client/device.ts";
 /** What a surface is made of. The number goes along with every point of a shape. */
 export const FAB = { plain: 0, felt: 1, card: 2, cloth: 3, painted: 4, wood: 5, metal: 6, rubber: 7, china: 8, hull: 9, stone: 10, shag: 11, tile: 12 } as const;
 export type Fab = keyof typeof FAB;
+/** The same number also says from which side the pattern lies on a triangle: this much for y and twice as much for z. */
+export const SIDEWAYS = 16;
+export const kindOf = (w: number): number => w % SIDEWAYS;
 
 const lite = matchMedia("(pointer: coarse)").matches;
 const NOISE = `float h2(vec2 p, vec2 e) { p = mod(p, e); return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -68,9 +71,9 @@ vec2 craftD; float craftH, craftWear; int ck;
 `;
 const COLOR = `
 #ifdef CRAFT
-  ck = int(vKind + .5);
-  vec3 rx = dFdx(vRest), ry = dFdy(vRest), ca = abs(cross(rx, ry));
-  bool cX = ca.x > ca.y && ca.x > ca.z, cY = !cX && ca.y > ca.z;
+  int kw = int(vKind + .5); ck = kw % ${SIDEWAYS};
+  vec3 rx = dFdx(vRest), ry = dFdy(vRest);
+  bool cX = kw < ${SIDEWAYS}, cY = !cX && kw < ${SIDEWAYS * 2};
   float cs = KS[ck];
   vec2 cuv = (cX ? vRest.zy : cY ? vRest.xz : vRest.xy) * cs, gx = (cX ? rx.zy : cY ? rx.xz : rx.xy) * cs, gy = (cX ? ry.zy : cY ? ry.xz : ry.xy) * cs;
   vec4 tA = textureGrad(craftA, cuv, gx, gy), tB = textureGrad(craftB, cuv, gx, gy);
