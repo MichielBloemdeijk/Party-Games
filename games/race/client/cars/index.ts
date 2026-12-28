@@ -97,11 +97,11 @@ export class Cars {
 
       // ---- where it is, and which way it points
       if (p.spin > 0) { if (!c.spinFrom) c.spinFrom = p.spin; const t = 1 - p.spin / c.spinFrom; c.spin = (1 - (1 - t) ** 1.7) * Math.PI * 4; } else { c.spinFrom = 0; c.spin = 0; }
-      if (p.trick && !c.trickWay) { c.trickWay = p.trick; c.trick = 0; } if (c.trickWay) { c.trick = Math.min(1, c.trick + dt * 1.9); if (c.trick >= 1 && (!p.trick || on)) { c.trickWay = 0; c.trick = 0; } }
+      if (p.trick && !c.trickWay) { c.trickWay = p.trick; c.trick = 0; } if (c.trickWay) { c.trick = Math.min(1, c.trick + dt * (on ? 6 : 2.7)); if (c.trick >= 1 && (!p.trick || on)) { c.trickWay = 0; c.trick = 0; } }
       if (p.back > 0) c.gone = true; else if (c.gone) { c.gone = false; c.pop = 0; } c.pop = Math.min(1, c.pop + dt * 3.4);
       const flip = c.trick * c.trick * (3 - 2 * c.trick), size = 0.4 + 0.6 * (1 + 2.2 * (c.pop - 1) ** 3 + 1.2 * (c.pop - 1) ** 2), hop = p.spin > 0 && c.spinFrom ? Math.sin(Math.min(1, (1 - p.spin / c.spinFrom) * 2) * Math.PI) * 0.5 : 0;
-      c.root.position.set(o.x, o.z + hop, o.y); c.root.rotation.set(o.roll, -o.aim - c.spin, o.pitch, "YZX"); c.root.scale.setScalar(size);
-      if (flip && flip < 1) { c.root.position.y += 0.4 * Math.sin(flip * Math.PI); c.root.rotation.x += c.trickWay * flip * Math.PI * 2; }
+      c.root.position.set(o.x, o.z + hop, o.y); c.root.rotation.set(-o.roll, -o.aim - c.spin, o.pitch, "YZX"); c.root.scale.setScalar(size);
+      if (flip && flip < 1) { c.root.position.y += 0.85 * Math.sin(flip * Math.PI); c.root.rotation.x += c.trickWay * flip * Math.PI * 2; }
       c.tilt.position.y = heave; c.tilt.rotation.set(lean, 0, dive, "YZX");
 
       // ---- wheels. Really fast ones seem to stand still or turn back on a screen, so they never turn faster than you can see
@@ -116,7 +116,7 @@ export class Cars {
       const beat = Math.sin(T * 9 + c.seed); B[BONE.torso].rotation.set(-lean * 1.6 + c.look * 0.14, 0, c.speedUp * 0.0022 + c.cheer * beat * 0.04); B[BONE.head].rotation.set(c.look * 0.16 - lean, -c.look + (p.spin > 0 ? Math.sin(T * 26) * 0.3 : 0), dive * -2 + (p.boosting ? 0.1 : 0) + c.rough * bump * 0.05, "YXZ");
       B[BONE.head].position.y = B[BONE.head].userData.y ??= B[BONE.head].position.y; B[BONE.head].position.y += Math.max(-0.05, Math.min(0.06, -c.heave.v * 0.02));
       // Arms wide after the finish, because straight up they are behind the big head.
-      for (const [b, side] of [[BONE.armL, 1], [BONE.armR, -1]] as const) { B[b].rotation.set(-side * c.cheer * (0.72 + beat * 0.22), 0, c.cheer * 1.5 + c.steer * side * 0.22 * (1 - c.cheer)); B[b].scale.setScalar(1 + c.cheer * 0.35); }
+      for (const [b, side] of [[BONE.armL, 1], [BONE.armR, -1]] as const) { B[b].rotation.set(-side * c.cheer * (0.62 + beat * 0.2), 0, c.cheer * 1.5 + c.steer * side * 0.22 * (1 - c.cheer)); B[b].scale.setScalar(1 + c.cheer * 0.75); }
       c.mesh.updateMatrixWorld(true); c.root.updateMatrixWorld(true);
 
       c.mesh.visible = !software || o.mine || far > 3.4;
