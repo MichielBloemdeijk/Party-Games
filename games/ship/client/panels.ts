@@ -46,7 +46,7 @@ export class Panels {
 
   update(visible: boolean): void {
     const { state, me } = this.desk, mode = this.tools.mode, open = this.tools.paper, ship = state.ships.get(me);
-    // A wall plus always opens the full shelf. A new crate gets the next ordinary visit to Plan.
+    // A wall plus always opens the full shelf. A new crate gets the next ordinary visit to Rooms.
     if (ship && !state.show.step && this.found !== state.found.size) {
       this.found = state.found.size;
       this.pending = finds(state, me).find((id) => !state.shared.includes(id) && !aboard(ship, id)) ?? "";
@@ -298,7 +298,7 @@ export class ShowView {
       const prize = prizes[0];
       if (prize?.kind === "part") {
         const part = prize.what as PartId, shared = this.desk.content().world.main.shareNow;
-        const hint = mine ? (shared ? "Open Plan after the crates. Only yours is gold." : "Open Plan after the crates. Friends can build it next session.")
+        const hint = mine ? (shared ? "Open Rooms after the crates. Only yours is gold." : "Open Rooms after the crates. Friends can build it next session.")
           : shared ? "You can build one too. Only the finder gets gold." : "You can build one next session. Only the finder gets gold.";
         kids.push(el("div", { className: "reveal" },
           el("div", { className: "shine" }, this.pics.part(part, true)),

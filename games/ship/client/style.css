@@ -212,7 +212,10 @@ body #hud:has(> #panel.post:not([hidden])) ~ #toast { top: 6px; bottom: auto; wi
 }
 
 /* The part that came out of a crate, from its reveal to the floor plan. */
-#hud:has(> #panel.prize) #bar [data-mode="plan"], #hud .pick-find .go {
+/* A new part out of a crate: your bubble, and Rooms in the round menu, ask for you. */
+#hud:has(> #panel.prize) .you::after, #hud:has(> #panel.prize) .it.rooms::after { content: "New"; position: absolute; left: -10px; top: -6px; padding: 5px 9px 6px; border-radius: 12px; background: #ff5a7a; color: #fff; font: 800 13px/1 var(--title); rotate: -10deg; animation: fresh 1.1s ease-in-out infinite; pointer-events: none; }
+@keyframes fresh { 50% { scale: 1.16; } }
+#hud .pick-find .go {
   color: #281f26; background: var(--accent); border-color: #ffe6a3; box-shadow: 0 0 16px #ffbd4955;
 }
 #hud:has(> #show:not([hidden]) :is(.pick, .reveal)) #bar { visibility: hidden; }

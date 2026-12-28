@@ -74,7 +74,7 @@ export class Popit {
           ...(t.planet ? [] : [{ key: "paint", name: "This room", pic: () => el("div", { className: "blobs" }, el("i"), el("i"), el("i")), act: () => { go("inside", "paint")(); } }]),
           { key: "out", name: t.planet ? "From above" : "Outside", pic: () => t.planet ? this.named("Blue planet") : this.named("Toy rocket"), act: go("outside") },
         ] as Item[] : []),
-        { key: "plan", name: "Rooms", pic: () => this.pics.part("shed"), act: go("plan") },
+        { key: "plan", name: "Rooms", pic: () => this.pics.part("shed"), act: go("plan"), className: "rooms" },
         { key: "ships", name: "Visit", pic: () => this.named("Flying saucer"), act: go("ships") },
         { key: "undo", name: "Undo", pic: () => icon("undo"), act: () => t.undo(), className: "tool" },
       ];

@@ -91,11 +91,14 @@ const rules = (on: boolean): HelpPart[] => [
     on ? "Walk with your left thumb and drag to look around. <b>Use</b> does what the yellow button says." : "Walk with <b>W A S D</b> and look with the mouse. <b>E</b> does what the yellow button says, <b>Space</b> jumps.",
     `The giant glove grabs loose things and people: ${on ? "tap <b>Grab</b>, and then <b>Throw</b>" : "press <b>F</b> or the right mouse button, and again to throw"}. Jump three times to get out of one. Nobody can grab you while you fly or build.`,
     "Sit down in the seat to fly. Friends can come along.",
+    "The <b>bridge</b> is the room with the star map. During a war, use the table to open the map, or sit in the chair to take the helm. Look in the mirror to change how you look.",
   ]],
   ["Make it yours", [
-    `<b>Stickers</b>${on ? "" : " (1)"}: pick one and tap where it goes. On walls, floors, furniture, and on the ships of others.`,
-    `<b>Build</b>${on ? "" : " (2)"}: put anything anywhere, at any angle, inside and outside. Drag a thing to move it, and change its size, colour and material.${on ? " Pull new things out of the list to where they go. Hold a finger on a thing to pick it up, and use two fingers to turn and stretch it." : ""}`,
-    `<b>Plan</b>${on ? "" : " (3)"}: a new room in two taps. Tap a room and then a free square, and the giant glove lifts it there, with everybody in it. SHAKE builds a random ship. Undo takes it back.`,
+    `Tap the bubble with <b>your face</b>${on ? "" : " (C)"}. Everything you can make opens around it.`,
+    `<b>Stickers</b>${on ? "" : " (1)"}: pick one and tap where it goes. On walls, floors, furniture, on the ships of others, and on yourself.`,
+    `<b>Decorate</b>${on ? "" : " (2)"} and <b>Build</b>: put anything anywhere, at any angle, inside and outside. Drag a thing to move it, and change its size, colour and material.${on ? " Pull new things out of the list to where they go. Hold a finger on a thing to pick it up, and use two fingers to turn and stretch it." : ""}`,
+    "<b>This room</b>: another look in one tap, like a submarine or a jungle.",
+    `<b>Rooms</b>${on ? "" : " (3)"}: a new room in two taps. Tap a room and then a free square, and the giant glove lifts it there, with everybody in it. SHAKE builds a random ship. Undo takes it back.`,
     ...(on ? [] : ["While you build: drag to look, <b>R T G</b> turn, <b>+ −</b> change the size, <b>M</b> mirrors, <b>C</b> copies, <b>Z</b> undoes and <b>X</b> switches snapping."]),
   ]],
   ["Your planet", [
@@ -106,7 +109,7 @@ const rules = (on: boolean): HelpPart[] => [
     "Sit by the fire, sing, raise your own flag, and tickle the nose.",
   ]],
   ["Out there", [
-    "Fly hard into a ship to knock a room off, then fly close to it to pull it in. Is it yours? Catch it first, or go aboard, stand in it and take it back. After half an hour it comes home by itself. Land, or keep building, and nobody can take anything.", "Pick a place from the seat, or fly there yourself. Step out and look around: every small planet hides something, and it is more fun together: the campfire, the car wash, the museum of everybody who wrote a law.", "After the crates, open <b>Plan</b> and look under <b>Your finds</b>. Only your copy is gold."]],
+    "Fly hard into a ship to knock a room off, then fly close to it to pull it in. Is it yours? Catch it first, or go aboard, stand in it and take it back. After half an hour it comes home by itself. Land, or keep building, and nobody can take anything.", "Pick a place from the seat, or fly there yourself. Step out and look around: every small planet hides something, and it is more fun together: the campfire, the car wash, the museum of everybody who wrote a law.", "After the crates, open <b>Rooms</b> and look under <b>Your finds</b>. Only your copy is gold."]],
 ];
 
 const speed = el("input", { type: "range", min: "0.2", max: "3", step: "0.05", value: String(look.sensitivity), ariaLabel: "Look speed" });

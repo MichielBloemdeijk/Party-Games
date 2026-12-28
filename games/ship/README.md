@@ -9,7 +9,9 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 | Walk, jump | WASD, Space |
 | Use what you look at | E |
 | The giant glove: grab, and throw what you hold | F or right mouse |
-| Stickers, build, floor plan, visit | 1, 2, 3, 4 |
+| The round menu: stickers, decorate, build, this room, rooms, visit | C |
+| Straight to stickers, decorations, floor plan, visit | 1, 2, 3, 4 |
+| On the bridge: open the star map, take the helm | G, H |
 | See your ship from outside, or your planet from above | V |
 | Stand up, land, step out or in, go home | Q, L, B, O |
 | Go to your planet | N |
@@ -22,11 +24,17 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 
 **Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.
 
+**The bridge** is the heart of the ship, and every ship has one. Older ships get theirs by themselves, on the best free square. A round table shows the war in light: planets in the colour of who has them, lanes, fleets and where they go. The big screen above the window says which chapter it is and who has what. Use the table to open the star map. Sit in the captain's chair to take the helm. When it is your turn, the lamps turn gold, a chime sounds, and a button brings you to the bridge from any room. Without a war you see a quiet galaxy. Look in the mirror to change your character, also in the middle of a war. Cups, planets and laws from wars fill the cabinet by themselves. The bridge can move in the floor plan, but it can't go away, and it keeps one side free for its window.
+
+**The round menu.** Tap the bubble with your face, and everything you can make opens around it. A ring turns through its pages, and the beads on the edge are the sets. You can pull a thing straight out of the ring to where it goes.
+
 **Rooms.** The floor plan is the quick start: tap a part, then a free square. From inside, a plus on the wall does the same. Tap a room and then a free square to move it: the giant glove lifts the whole room out of the ship and puts it down there. The plan steps aside for three seconds and you see it from outside; a tap skips that. Whoever is in it goes along, and looks out through the open side, past the fingers. Everybody else aboard is turned towards it, or gets an arrow, and other ships and places see it too. A small dot shows who is in a room. Every room stays connected, and there is always a way to walk to it.
 
 **Pieces.** For everything after that you build by hand: 36 shapes, from blocks and arches to noses, waving hands and chicken legs, furniture, lamps, engines and eyes, inside and outside, on the floor, walls, ceiling, hull and on each other. They stick to what they touch, at any angle and between 30 and 250 percent, in 13 colours and six materials. What loses its hold falls off. Snapping is a switch. You can keep four designs.
 
-**Stickers** go on everything, also on ships of others. Look at one to see who stuck it. One button takes away all stickers from guests.
+**Decorating.** Fairy lights, bunting, posters, rugs, plants, plush toys, lamps and a neon sign with your own short text. They look for the wall, the floor or the ceiling themselves, and land with a bounce. "This room" gives a whole room another look in one tap: retro diner, submarine, castle, disco or jungle. It also paints and covers single things.
+
+**Stickers** go on everything, also on ships of others. They come in sets: space, food, animals, faces, letters, warning signs, medals and more. They follow the surface, wrinkle where you slap them, and curl at the edges. Two fingers turn and stretch one before it goes down, and new ones go on top. The peel tool takes one off again. You can also put them on yourself and on others, but not on somebody with "Leave me and my ship alone" on. Look at a sticker or a thing to see who put it there. One button takes away all stickers from guests.
 
 **The giant glove** shoots out on a spring and takes a loose thing or a person. Use it again to throw them. Whoever is thrown bounces off the walls, stands up on a place they can walk away from, and is safe from gloves for eight seconds. Jumping three times gets you out of one, and nobody is held longer than four seconds. You can't be grabbed while you fly or build, or with "Leave me and my ship alone" in the menu, which also keeps your own glove off people.
 
@@ -46,7 +54,7 @@ A ship always keeps its seat, an engine, four rooms, and every room that others 
 
 **Bags and crates.** After every chapter of the war they open by themselves, once everybody is there or twelve seconds after the first one came. Without a war the host opens them with a button in the menu. Everybody gets two bags, and there are four crates with rare parts. Whoever found a part has it in gold, and the others can use it from the next session. Whoever is not there finds their bags and crates later.
 
-After the crates, **Plan** lights up if you have a new part to try. Open it and tap a **+** to add the room or engine. A new seat has a **Swap your seat** button instead. **Your finds** keeps all your crate parts, with a tick on the ones aboard. For the full floor plan, including Undo, choose **All parts**.
+After the crates your bubble says **New** if you have a part to try. Open **Rooms** in the round menu, and tap a **+** to add the room or engine. A new seat has a **Swap your seat** button instead. **Your finds** keeps all your crate parts, with a tick on the ones aboard. For the full floor plan, including Undo, choose **All parts**.
 
 **Rare parts** only come out of crates. The phone box calls a friend, who steps out of it when they pick up (P). The photo booth and the photocopier make stickers. The cannon fires whoever stands in front of it into another ship, or else you, and the washing machine gives you the colour of somebody else for two minutes. The garden gnome only moves when nobody looks. In the bouncy castle the floor and the walls throw you back, and the rope throws everybody at once. The fridge always has a cake with the face of whoever came last in the newest chapter. The cuckoo clock shouts the name of somebody who is not there yet. The inflatable crocodile goes flat while you sit on it, and can be pumped up until it bangs. There are also a fish tank, a bottle of shaken soda, a piano and a chicken coop.
 
@@ -70,6 +78,8 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 
 | File | What it does |
 | --- | --- |
+| `bridge.ts` | Where the bridge goes, which side its window looks, and what belongs to it. `client/bridge.ts` draws the table, the screen, the chair, the mirror and the cabinet, `client/captain.ts` is what you do there, and `client/war.ts` talks with the page of the war ([messages](../../core/shared/bridge.ts)) |
+| `deco.ts`, `client/deco.ts` | The decorations. `client/themes.ts` has the looks for a room |
 | `parts.ts`, `pieces.ts`, `things.ts` | What there is: the rooms with their furniture, all pieces, and the loose things you can throw |
 | `toys.ts`, `client/toys.ts` | What the castle, the fridge, the cuckoo clock and the crocodile do to people |
 | `build.ts` | Checks everything about building: rooms stay connected and reachable, pieces hold on to something, and the limits |
@@ -83,7 +93,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `shapes.ts`, `client/shapes.ts` | More shapes to build with, mostly parts of a face |
 | `home.ts`, `garden.ts` | The planets of everybody: what stands on a new one, building, visiting, mail, and what comes in from wars. `garden.ts` has the pieces that only a planet has. `client/home.ts` and `client/garden.ts` draw them |
 | `homebot.ts` | What bots do on a planet |
-| `stickers.ts`, `art.ts` | The rules and the list of stickers. `client/art.ts` draws them. Newer ones, and the newer loose things, are in `client/more.ts` |
+| `stickers.ts`, `art.ts` | The rules and the list of stickers. `client/art.ts` draws them, with the newer sets in `client/artwork.ts`. More of them, and the newer loose things, are in `client/more.ts`. `client/stickers.ts` bends them over a surface, and `client/worn.ts` hangs them on people |
 | `crates.ts` | Bags and crates |
 | `perks.ts` | What a ship is good for in another game. The war uses it |
 | `derby.ts`, `derbySpec.ts`, `derbySchema.ts` | What the race and the scrapyard share: whose ship flies, steering, bumping, places and rematches. Their settings and their state |
@@ -92,8 +102,11 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `client/derby.ts`, `client/race.ts`, `client/scrap.ts` | How they look, steer and sound |
 | `saves.ts` | Ships, stickers and finds, in their own folder where the server keeps its files |
 | `client/ship.ts`, `client/hull.ts`, `client/kit.ts`, `client/pieces.ts` | The models of a ship and its pieces |
+| `client/craft.ts` | What everything is made of: felt, card, painted wood, brushed metal and the rest, as one shader with the light of the lamps in it. Use `of(color, kind)` in `hull.ts` to get one |
+| `client/clutter.ts` | What hangs from the ceiling and swings when you walk by, in one mesh |
+| `client/nature.ts`, `client/sky.ts` | Grass, water, leaves and air on a planet, and the light of the sun in space |
 | `client/models.ts` | The furniture and loose things as real models, made by `art/models/ship.py` and `rare.py` ([how](../../art/models/README.md)). `kit.ts`, `toys.ts` and `outings.ts` have the simple shapes that you see until they are here. Cups and statues on a home planet come from `art/models/prizes.py`, and are only downloaded when somebody has one |
-| `client/tools.ts` | Building and sticking with a mouse or a finger |
+| `client/tools.ts` | Building and sticking with a mouse or a finger. `client/popit.ts` is the round menu, and `client/pictures.ts` makes the pictures in it |
 
 **Bags.** Of every four bags somebody opens, two have stickers, one has a thing and one has gold paint. You never get the same twice. Whoever misses a session finds the bags later, eight at a time.
 
@@ -105,11 +118,15 @@ Another game can [say](../../docs/how-it-works.md#one-game-says-something-to-ano
 
 It can also say `{ k: "news", names, list }`, for the planets. `names` has the name per player id, and gives everybody in it a planet, so that they can be visited before they ever came aboard. Everything in `list` is `{ n, k, who, title, text, icon? }`: `k` is `law`, `planet`, `war`, `battle` or `prize`, `who` are the players who get it, and `n` is a text that is never used twice. Every planet remembers each `n`, so saying it again changes nothing. At most 60 at a time. The answer is `{ ok: true }`.
 
+A page that has the ship in a frame can talk with it, as [`core/shared/bridge.ts`](../../core/shared/bridge.ts) says. The ship says `hello` when it is ready, and `map` or `helm` when somebody uses the table or the chair. The page answers with the map, and again after every change. The ship draws nothing while its frame is hidden, so the page can keep it loaded.
+
 A page that shows the ship on top of itself can start on somebody's planet with `?visit=1&at=<player>`. Each visit follows the requested destination. With `?visit=1` alone you return to your own ship, even if you last left from a planet.
 
 ## Limits
 
 They keep phones fast and saves small, and are under World in the console: 10 rooms, 70 pieces, 2400 kilos and 3 engines per ship, 20 stickers per room or piece and 100 per ship, of which 30 from guests, and two large ones on the outside. A planet has at most 110 pieces, next to what comes from wars.
+
+The bridge and what stands in it do not count for the limits. Decorations do.
 
 Only the ship you are in has everything in it. Others are drawn as one mesh from the outside. All stickers of a room are one mesh too. While nobody builds, `NearShip.settle` in `client/ship.ts` melts all pieces together as well.
 
