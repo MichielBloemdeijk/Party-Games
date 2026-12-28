@@ -81,14 +81,14 @@ function frame(now: number): void {
 
   menu.update(state as never, content! as never, me);
   view.update(state, content!, me, pos, dt, state.phase === "lobby" || !self.inGame);
-  hud.update(state, content!, me, view, controls.touching, dt);
+  const s = view.stage!, ghost = self.ghost, ready: [number, number] = ghost ? [1 - self.barrierCd / Math.max(0.1, content!.world.main.ghostCooldown), 1] : [s.ready(self, 0), s.ready(self, 1)];
+  hud.update(state, content!, me, view, controls.touching, (k) => !busy && controls.down(k), ready, dt);
   const lit = pos(me, self);
   lightAt(view.toScreen(lit.x, lit.z + 0.8, lit.y));
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive ? pos(id, p) : null; }, 1.75 * content!.world.main.size);
-  const s = view.stage!, ghost = self.ghost;
-  controls.show(!busy && self.inGame && state.phase !== "results" && state.phase !== "lobby", hud.labels, ghost ? [1 - self.barrierCd / Math.max(0.1, content!.world.main.ghostCooldown), 1] : [s.ready(self, 0), s.ready(self, 1)]);
+  controls.show(!busy && self.inGame && state.phase !== "results" && state.phase !== "lobby", hud.labels, ready);
 }
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { minigames: { room, state, view, controls, menu, predict, content: () => content } });
+Object.assign(window, { minigames: { room, state, view, controls, menu, predict, hud, content: () => content } });

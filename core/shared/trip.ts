@@ -1,9 +1,9 @@
 import type { SignedLaw } from "./laws.ts";
 import type { PlayerResult } from "./result.ts";
-import type { RoundModes, RoundOrder, RoundPlayer, RoundReport } from "./round.ts";
+import type { RoundModes, RoundOrder, RoundPlayer, RoundReport, Stake } from "./round.ts";
 
 /** What everybody sees about the round that is coming or being played. `room` is where to go, once it is there. */
-export interface Trip<L extends string = string> { id: string; room: string; game: string; laws: L[]; seconds: number }
+export interface Trip<L extends string = string> { id: string; room: string; game: string; laws: L[]; seconds: number; /** What it is about. */ stake?: Stake }
 
 /**
  * For games that ask for rounds of other games: one round at a time, and it always ends.
@@ -31,17 +31,17 @@ export class RoundTrip<L extends string = string> {
   modeOf(game: string) { const [id, mode] = game.split("/"); return this.modes[id]?.[mode]; }
 
   clear(): void { this.now = this.places = null; }
-  plan(id: string, game: string, laws: L[], seconds: number, written: SignedLaw[] = []): void {
+  plan(id: string, game: string, laws: L[], seconds: number, written: SignedLaw[] = [], stake?: Stake): void {
     this.written = written;
     this.places = null; this.dice = this.asked = false; this.age = 0;
-    this.now = { id, room: "", game, laws, seconds };
+    this.now = { id, room: "", game, laws, seconds, ...(stake && { stake }) };
   }
   /** Asks for the round. Not too early, because it only waits a few seconds for people whose browser is slow. */
   ask(people: RoundPlayer[], bots: RoundPlayer[]): void {
     this.asked = true;
-    const { id, game, laws, seconds } = this.now!, m = this.modeOf(game), [folder, mode] = game.split("/");
+    const { id, game, laws, seconds, stake } = this.now!, m = this.modeOf(game), [folder, mode] = game.split("/");
     if (!this.send || !m) return this.roll([...people, ...bots].map((p) => p.id));
-    this.send({ id, game: folder, mode, level: m.levels?.[Math.floor(this.rng() * m.levels.length)], seconds, laws, written: this.written, people, bots });
+    this.send({ id, game: folder, mode, level: m.levels?.[Math.floor(this.rng() * m.levels.length)], seconds, laws, written: this.written, people, bots, ...(stake && { stake }) });
   }
   /** An answer came in. `knows` says who takes part. */
   hear(r: RoundReport, knows: (id: string) => boolean, everybody: () => string[]): boolean {

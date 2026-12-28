@@ -1,3 +1,4 @@
+import type { Stake } from "../../core/shared/round.ts";
 import { schema, t, type SchemaType } from "@colyseus/schema";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 import type { Flight, WarState } from "./campaign.ts";
@@ -40,7 +41,7 @@ export type Stage = "choose" | "bell" | "play" | "result" | "chapter" | "twist" 
 export interface Person { name: string; color: number; skin: string; bot: boolean }
 /** A proposal from one side to another, until the bell. `pact`: not to attack each other. */
 export interface Offer { id: number; from: number; to: number; give: [Kind, number] | null; want: [Kind, number] | null; pact: boolean }
-export interface Round { id: string; room: string; game: string; laws: Law[]; seconds: number; finale: boolean; invited?: string[] }
+export interface Round { id: string; room: string; game: string; laws: Law[]; seconds: number; finale: boolean; invited?: string[]; stake?: Stake }
 /** What the last game changed. */
 export interface Last { game: string; dice: boolean; places: { id: string; place: number }[]; host: number; choices: Record<string, number>; flights: Flight[]; falls: { planet: number; from: number; to: number }[]; held: number[]; gains: number[] | null }
 export interface Seen {

@@ -1,7 +1,7 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { REPLACED } from "../shared/config.ts";
-import { ROUND_OVER } from "../shared/round.ts";
+import { ROUND_OVER, type Stake } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
 import type { Camera } from "three";
@@ -37,6 +37,13 @@ export const mirror = laws.includes("wrong") ? -1 : 1;
 let screen: LawScreen | null = null;
 /** Shows the laws of this round on top of the picture. Call it every frame after drawing, with the camera, where everybody is, and how high their heads are. */
 export const showLaws = (camera: Camera, where: Where, tall?: number): void => { screen?.look(camera, where, tall); };
+/** For the game that asks for rounds: what the round on top of this page is about. */
+export const giveStake = (s: Stake | null | undefined): void => { (window as { partyStake?: Stake | null }).partyStake = s ?? null; };
+/** For the game that is played: what this round is about, or null. The page around this one knows. */
+export function stakeOf(): Stake | null {
+  if (!round || parent === window) return null;
+  try { return (parent as unknown as { partyStake?: Stake | null }).partyStake ?? null; } catch { return null; }
+}
 /** The page around this one takes over again. */
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 

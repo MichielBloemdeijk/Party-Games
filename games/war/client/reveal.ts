@@ -1,84 +1,88 @@
-import * as THREE from "three";
-import { software } from "../../../core/client/device.ts";
+import "./reveal.css";
 import { el } from "../../../core/client/dom.ts";
-import { gameIcon, gameName } from "../../../core/client/long.ts";
-import { face } from "../../../core/client/portraits.ts";
-import type { SkinDef } from "../../../core/shared/common.ts";
-import { LAWS, planetName } from "../spec.ts";
+import { sign } from "../../../core/client/game-signs.ts";
+import { sounds } from "../../../core/client/game-sounds.ts";
 import type { Seen } from "../schema.ts";
-import { helmTone } from "./helm-sounds.ts";
+import { planetName } from "../spec.ts";
+import { stepsOf, type Step } from "./recap.ts";
 import type { WarView } from "./view.ts";
 
-/**
- * The best moment of a turn: the bell. The map goes dark, and everybody's choice shoots out one by one. The busiest planet lights up,
- * the camera dives to it, and there is the game. Then who fights for the planet, and which laws hold.
- */
-interface World { view: WarView; me: string; color(id: string): string; skin(id: string): SkinDef; tone(n: "bell" | "reveal" | "law" | "take"): void }
-interface Way { id: string; from: number; to: number; at: number; line: SVGPathElement; glow: SVGPathElement; head: SVGCircleElement; done: boolean }
-const NS = "http://www.w3.org/2000/svg", clamp = (v: number) => Math.min(1, Math.max(0, v)), ease = (t: number) => t * t * (3 - 2 * t);
-/** When what happens, in seconds. `flies` is how long one route takes. */
-const TIMES = { first: 0.5, routes: 1.5, flies: 0.55, light: 0.35, dive: 0.7, faces: 0.55, laws: 1.1, law: 0.38 } as const;
-const quiet = matchMedia("(prefers-reduced-motion: reduce)");
+interface Look { color(side: number): string; name(side: number): string; head(id: string): Element | null }
+/** At most this long in all, so that there is time left to read and to go on. */
+const ALL = 10, LONGEST = 2.8, SHORTEST = 1.15, HIT = 0.8;
+const nth = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 
+/** What a round changed, planet by planet: the camera goes there, and a flag falls or holds. Only after that the other windows open. */
 export class Reveal {
-  private box = el("div", { id: "reveal", hidden: true }); private night = el("div", { className: "night" }); private svg = document.createElementNS(NS, "svg"); private says = el("div", { className: "says" });
-  private ways: Way[] = []; private t = 0; private on = false; private seen: Seen | null = null; private step = 0; private host = -1; private lit = 0; private slow = 1; private a = new THREE.Vector3(); private b = new THREE.Vector3();
-  private readonly w: World;
-  constructor(w: World) { this.w = w; this.box.append(this.night, this.svg, this.says); document.body.append(this.box); }
-  /** `left` is how many seconds there are. In the last battle there are no routes: it only says what comes. */
-  start(seen: Seen, left: number, battle: boolean): void {
-    this.stop(); const r = seen.round; if (!r) return;
-    this.on = true; this.seen = seen; this.t = 0; this.step = 0; this.host = battle ? -1 : seen.war.host; this.box.hidden = false; document.body.classList.add("reveal");
-    // The busiest planet comes last, so that everybody counts along.
-    const go = battle ? [] : Object.entries(seen.choices).map(([id, to]) => ({ id, to, side: seen.war.sides.findIndex((s) => s.people.includes(id)) })).filter((x) => x.side >= 0).sort((x, y) => +(x.to === this.host) - +(y.to === this.host) || x.to - y.to);
-    const gap = Math.min(0.32, TIMES.routes / Math.max(1, go.length));
-    this.ways = go.map((x, i) => {
-      const [glow, line] = [0, 1].map((k) => { const p = document.createElementNS(NS, "path"); p.setAttribute("pathLength", "1"); p.setAttribute("class", k ? "line" : "glow"); return p; }), head = document.createElementNS(NS, "circle"), g = document.createElementNS(NS, "g");
-      g.style.setProperty("--own", this.w.color(x.id)); head.setAttribute("r", "5"); g.append(glow, line, head); this.svg.append(g);
-      return { id: x.id, from: -1 - x.side, to: x.to, at: TIMES.first + i * gap, line, glow, head, done: false };
-    });
-    this.lit = battle || !go.length ? 0.4 : TIMES.first + go.length * gap + TIMES.flies;
-    const laws = r.laws.length, long = this.lit + TIMES.dive + TIMES.laws + laws * TIMES.law + 1.3;
-    this.slow = Math.max(1, long / Math.max(2.5, left));
+  private root = el("div", { id: "reveal", hidden: true });
+  private flags = el("div", { className: "rv-flags" });
+  private words = el("div", { className: "rv-words" });
+  private steps: Step[] = [];
+  private at = -1;
+  private began = 0;
+  private hit = false;
+  private long = 2;
+  private seen: Seen | null = null;
+  constructor() { this.root.append(this.words, this.flags); document.body.append(this.root); addEventListener("pointerdown", () => { if (this.running && performance.now() - this.began > 350) this.next(); }, true); }
+  get running(): boolean { return this.at >= 0; }
+  start(seen: Seen, me: string): void {
+    this.steps = stepsOf(seen, me); this.seen = seen; this.at = -1;
+    this.long = Math.max(SHORTEST, Math.min(LONGEST, ALL / Math.max(1, this.steps.length)));
+    if (this.steps.length) this.next(); else this.stop();
   }
-  stop(): void { if (!this.on) return; this.on = false; this.ways = []; this.svg.replaceChildren(); this.says.replaceChildren(); this.box.hidden = true; this.box.classList.remove("out"); document.body.classList.remove("reveal"); this.w.view.rush = 0; }
-  /** The game loads: it goes away softly. */
-  end(): void { if (!this.on || this.box.classList.contains("out")) return; this.box.classList.add("out"); setTimeout(() => { if (this.box.classList.contains("out")) this.stop(); }, 450); }
-  private word(n: number): void {
-    const { seen, w } = this, r = seen!.round!, big = this.says.append.bind(this.says);
-    if (n === 1) { this.w.tone("reveal"); return; }
-    if (n === 2) { this.w.tone("law"); this.box.classList.remove("hit"); void this.box.offsetWidth; this.box.classList.add("hit"); big(el("p", {}, this.host < 0 ? "Next" : "Everybody plays"), el("h1", {}, gameIcon(r.game), el("span", {}, gameName(r.game)))); return; }
-    if (n === 3) {
-      if (this.host < 0) return;
-      const who = Object.entries(seen!.choices).filter(([, at]) => at === this.host).map(([id]) => id), more = who.length - 8;
-      if (who.length) big(el("div", { className: "fight" }, el("div", { className: "faces" }, ...who.slice(0, 8).map((id, i) => { const f = face(w.color(id), w.skin(id)), e = el("span", { className: id === w.me ? "me" : "" }, f, el("b", {}, id === w.me ? "You" : seen!.people[id]?.name ?? "")); e.style.setProperty("--own", w.color(id)); e.style.animationDelay = `${i * 0.09}s`; return e; }), ...(more > 0 ? [el("span", {}, el("b", {}, `+${more}`))] : [])), el("p", {}, who.length > 1 ? "fight for " : who[0] === w.me ? "go to " : "goes to ", el("b", {}, planetName(this.host)))));
+  stop(): void { this.at = -1; this.root.hidden = true; document.body.classList.remove("reveal"); this.flags.replaceChildren(); this.words.replaceChildren(); }
+  private next(): void {
+    this.at++; this.hit = false; this.began = performance.now(); this.flags.replaceChildren(); this.words.replaceChildren();
+    if (this.at >= this.steps.length) return this.stop();
+    this.root.hidden = false; document.body.classList.add("reveal");
+  }
+  /** The map as people still know it: a planet changes colour only when its flag falls. */
+  veil(seen: Seen): Seen {
+    if (!this.running) return seen;
+    const later = new Map(this.steps.slice(this.at + (this.hit ? 1 : 0)).flatMap((s) => s.all ?? [s]).map((s) => [s.planet, s.from]));
+    return { ...seen, war: { ...seen.war, planets: seen.war.planets.map((p, i) => (later.has(i) ? { ...p, owner: later.get(i)!, shield: false } : p)) } };
+  }
+  /** Every frame. True when the map has to be drawn again. */
+  update(view: WarView, look: Look): boolean {
+    if (!this.running) return false;
+    let dirty = false; const t = (performance.now() - this.began) / 1000;
+    if (t > this.long) { this.next(); if (!this.running) return true; }
+    const s = this.steps[this.at];
+    if (!this.words.childElementCount) {
+      const high = innerHeight, tall = innerHeight > innerWidth;
+      view.walls = []; view.show(s.all ? undefined : [s.planet]);
+      this.build(s, look); dirty = true;
+    }
+    if (!this.hit && t > Math.min(HIT, this.long * 0.6)) {
+      this.hit = true; dirty = true;
+      this.root.classList.remove("hit"); void this.root.offsetWidth; this.root.classList.add("hit");
+      for (const x of s.all ?? [s]) view.ripple(x.planet, look.color(x.to)); if (s.kept) sounds.versus(); else sounds.stamp();
+      if (this.at === this.steps.length - 1) sounds.fanfare();
+    } else if (!this.hit) this.root.classList.remove("hit");
+    (s.all ?? [s]).forEach((x, i) => { const p = view.screen(x.planet, 0.9), e = this.flags.children[i] as HTMLElement | undefined; if (e) e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`; });
+    return dirty;
+  }
+  private flag(side: number, id: string | undefined, look: Look, className: string): HTMLElement {
+    const head = id ? look.head(id) : null, e = el("div", { className: `rv-flag ${className}` }, el("i", { className: "pole" }), el("i", { className: "cloth" }, ...(head ? [head] : [sign("flag")])));
+    e.style.setProperty("--c", look.color(side));
+    return e;
+  }
+  private build(s: Step, look: Look): void {
+    const { war } = this.seen!, dots = el("p", { className: "rv-count" }, ...this.steps.map((_, i) => el("i", { className: i < this.at ? "done" : i === this.at ? "now" : "" })));
+    if (s.all) {
+      this.flags.replaceChildren(...s.all.map((x, i) => { const f = this.flag(x.to, x.by[0]?.id ?? war.sides[x.to].people[0], look, "lands"); f.style.setProperty("--wait", `${i * 0.09}s`); return el("div", { className: "rv-spot small" }, f); }));
+      const own = s.all.find((x) => look.name(x.to) === "You");
+      this.words.append(dots, el("h2", {}, "New flags"), el("h1", {}, own ? el("b", {}, "You") : `${s.all.length}`, own ? ` take ${planetName(own.planet)}!` : " new flags!")); this.words.style.setProperty("--c", look.color(own?.to ?? s.to));
       return;
     }
-    const l = this.host < 0 ? undefined : seen!.war.planets[this.host].laws[n - 4], law = r.laws[n - 4]; if (!l && !law) return;
-    const name = l?.law ?? law as keyof typeof LAWS, text = LAWS[name]; if (!text) return;
-    let list = this.says.querySelector(".cards"); if (!list) { list = el("div", { className: "cards" }); big(list); }
-    this.w.tone("law"); list.append(el("div", { className: "card" }, el("b", {}, l?.title || text[0]), el("span", {}, text[1]), ...(l?.by ? [el("small", {}, `by ${l.by === w.me ? "you" : seen!.people[l.by]?.name ?? "somebody"}`)] : [])));
-  }
-  update(dt: number, ready: boolean): void {
-    if (!this.on || !ready) return;
-    const { view } = this.w; this.t += dt * this.slow; const t = this.t, dive = this.host < 0 ? 0 : ease(clamp((t - this.lit - 0.1) / TIMES.dive));
-    // The light: dark all over, then around the planet.
-    const o = this.host < 0 ? null : view.spot(this.host, this.a), s = o && view.project(o), r = this.host < 0 ? 0 : view.sizeOf(this.host), lit = this.host < 0 ? 0 : clamp((t - this.lit) / TIMES.light);
-    this.night.style.opacity = String(ease(clamp(t / 0.35)) * (1 - (software ? 0.6 : 0.12) * dive));
-    // Without a graphics card a light that moves costs too much.
-    if (!software) this.night.style.background = s && lit > 0 ? `radial-gradient(circle at ${s.x.toFixed(1)}px ${s.y.toFixed(1)}px, #0000 ${(r * 1.5 * lit).toFixed(1)}px, #050616c8 ${(r * (3.4 - dive) * lit + 40).toFixed(1)}px)` : "#050616c8";
-    for (const w of this.ways) {
-      const k = clamp((t - w.at) / TIMES.flies), g = w.line.parentElement as unknown as SVGGElement; g.style.display = k > 0 && dive < 0.98 ? "" : "none"; if (k <= 0) continue;
-      g.style.opacity = String(1 - dive);
-      if (!w.done) { w.done = true; helmTone("dust", 0.55, 0.62 * 1.06 ** (2 * this.ways.indexOf(w))); }
-      const a = view.project(view.spot(w.from, this.a)), ax = a.x, ay = a.y, b = view.project(view.spot(w.to, this.b)), dx = b.x - ax, dy = b.y - ay, d = Math.hypot(dx, dy) || 1, r1 = view.sizeOf(w.to) * 1.25, n = this.ways.indexOf(w), bend = d * 0.16 * (n % 2 ? 1 : -1), cx = ax + dx / 2 - dy / d * bend, cy = ay + dy / 2 + dx / d * bend, ex = b.x - (b.x - cx) / Math.hypot(b.x - cx, b.y - cy) * r1, ey = b.y - (b.y - cy) / Math.hypot(b.x - cx, b.y - cy) * r1;
-      const path = `M${ax.toFixed(1)} ${ay.toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`, e = 1 - (1 - k) ** 2.4, u = 1 - e;
-      for (const p of [w.line, w.glow]) { p.setAttribute("d", path); p.style.strokeDashoffset = String(u); }
-      w.head.setAttribute("cx", (u * u * ax + 2 * u * e * cx + e * e * ex).toFixed(1)); w.head.setAttribute("cy", (u * u * ay + 2 * u * e * cy + e * e * ey).toFixed(1)); w.head.setAttribute("r", (5 + 9 * Math.sin(clamp((t - w.at - TIMES.flies) / 0.3) * Math.PI)).toFixed(1));
-    }
-    view.rush = quiet.matches ? 0 : Math.sin(dive * Math.PI) * 1.6;
-    // One thing after another.
-    const at = [this.lit, this.lit + (this.host < 0 ? 0.1 : TIMES.dive * 0.75), this.lit + TIMES.dive + TIMES.faces, ...Array.from({ length: Math.max(this.seen!.round!.laws.length, 0) }, (_, i) => this.lit + TIMES.dive + TIMES.laws + i * TIMES.law)];
-    while (this.step < at.length && t >= at[this.step]) { this.step++; this.word(this.step); if (this.step === 1 && this.host >= 0) { view.dive(this.host); } }
+    const spot = el("div", { className: "rv-spot" }), side = (id: string) => war.sides.findIndex((x) => x.people.includes(id)), of = (k: number) => s.by.find((b) => side(b.id) === k)?.id ?? war.sides[k].people[0], foe = s.by.find((b) => side(b.id) !== s.to), planet = planetName(s.planet), you = look.name(s.to) === "You";
+    this.flags.append(spot);
+    if (s.kept) spot.append(this.flag(s.to, of(s.to), look, "stays"), ...(foe ? [this.flag(side(foe.id), foe.id, look, "bounces")] : []));
+    else spot.append(...(s.from >= 0 ? [this.flag(s.from, of(s.from), look, "falls")] : []), this.flag(s.to, of(s.to), look, "lands"));
+    spot.append(el("i", { className: "rv-ring" }));
+    const verb = s.kept ? (you ? "keep" : "keeps") : you ? "take" : "takes", winner = s.by.find((b) => side(b.id) === s.to)?.id;
+    this.words.append(dots, el("h2", {}, planet), el("h1", {}, el("b", {}, look.name(s.to)), ` ${verb} `, planet, "!"),
+      el("div", { className: "rv-by" }, ...(s.by.length ? s.by.slice(0, 6).map((b) => { const e = el("span", { className: b.id === winner ? "best" : "" }, look.head(b.id) ?? "", el("b", {}, nth(b.place))); e.style.setProperty("--c", look.color(side(b.id))); return e; }) : [el("span", { className: "best" }, el("b", {}, "with a fleet"))])));
+    this.words.style.setProperty("--c", look.color(s.to));
   }
 }

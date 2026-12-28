@@ -10,10 +10,10 @@ import { Space } from "../../../core/client/space.ts";
 export interface Actor { id: string; color: string; skin: SkinDef; /** How high their pillar is, from 0 to 1. */ high: number; happy: boolean; away: boolean; first: boolean }
 /** A part of the screen, in pixels. */
 export interface Box { left: number; top: number; width: number; height: number }
-interface Pillar { group: THREE.Group; shaft: THREE.Mesh; cap: THREE.Group; body: ModernBody; key: string; born: number; high: number; x: number; z: number; ring: THREE.MeshStandardMaterial; crown: THREE.Mesh }
+interface Pillar { group: THREE.Group; shaft: THREE.Mesh; cap: THREE.Group; body: ModernBody; key: string; born: number; high: number; x: number; z: number; ring: THREE.MeshStandardMaterial; crown: THREE.Mesh; /** Where they walk to another place from, and how far along they are. */ from: number; to: number; walk: number; /** Just got a point: 1, and then less. */ bump: number }
 
 /** In metres: between two people, the lowest and highest pillar, and how much a second row is behind and above the first. */
-const GAP = 1.62, LOW = 0.35, HIGH = 2.5, BACK = 1.7, STEP = 2.45, ROWS = 0.75;
+const GAP = 1.62, LOW = 0.35, HIGH = 3.3, BACK = 1.7, STEP = 2.45, ROWS = 0.75;
 const shaftGeo = new THREE.CylinderGeometry(0.56, 0.62, 1, 40).translate(0, -0.5, 0), capGeo = new THREE.CylinderGeometry(0.68, 0.64, 0.14, 48), ringGeo = new THREE.TorusGeometry(0.655, 0.035, 12, 56).rotateX(Math.PI / 2);
 const steel = solid({ color: "#3a4468", roughness: 0.45, metalness: 0.45 }), dark = solid({ color: "#232a45", roughness: 0.6, metalness: 0.35 }), plate = solid({ color: "#59658a", roughness: 0.5, metalness: 0.4 }), gold = solid({ color: "#ffc34d", roughness: 0.28, metalness: 0.55, side: THREE.DoubleSide });
 /** A crown: a band whose upper edge goes up and down. */
@@ -24,6 +24,8 @@ const crownGeo = (() => {
   return g;
 })();
 
+/** Rows of nearly the same length, so nobody stands alone at the back as if they won. */
+const even = (n: number, cols: number): number => Math.ceil(n / Math.ceil(n / cols));
 /** Everybody on a pillar that grows with their points, on a platform high above a planet. */
 export class Stage {
   private scene = new THREE.Scene();
@@ -88,7 +90,7 @@ export class Stage {
     for (const m of [shaft, top]) m.castShadow = m.receiveShadow = true;
     body.obj.traverse((o) => { if (o instanceof THREE.Mesh) o.castShadow = true; });
     cap.add(top, light, body.obj, crown); group.add(shaft, cap); this.scene.add(group);
-    return { group, shaft, cap, body, key, born: this.time, high: 0, x: NaN, z: 0, ring, crown };
+    return { group, shaft, cap, body, key, born: this.time, high: 0, x: NaN, z: 0, ring, crown, from: 0, to: 0, walk: 1, bump: 0 };
   }
   private drop(id: string): void {
     const p = this.pillars.get(id)!;
@@ -100,7 +102,7 @@ export class Stage {
     this.time += dt; planetTime.value += dt;
     // ---- who stands where: in rows when the place is narrow
     const n = all.length, shape = at.width / Math.max(1, at.height), rest = podium ? Math.max(0, n - 3) : n;
-    const cols = podium ? Math.max(4, Math.ceil(rest / (shape < 1 ? 2 : 1))) : n <= 3 || shape > n * 0.42 ? n : Math.max(3, Math.min(n, Math.ceil(Math.sqrt(n * shape * 1.7)))), rows = Math.max(1, Math.ceil(rest / Math.max(1, cols)));
+    const cols = podium ? Math.max(4, Math.ceil(rest / (shape < 1 ? 2 : 1))) : n <= 3 || shape > n * 0.21 ? n : even(n, Math.max(3, Math.min(n, Math.ceil(Math.sqrt(n * shape * 1.7))))), rows = Math.max(1, Math.ceil(rest / Math.max(1, cols)));
     /** From left to right, forwards, and up. A second row stands between the people of the first. */
     const spots = all.map((_, i): [number, number, number] => {
       if (podium && i < 3) return [[0, -1, 1][i] * GAP * 1.12, 0, 0];
@@ -121,14 +123,19 @@ export class Stage {
       if (p && p.key !== key) { this.drop(a.id); p = undefined; }
       if (!p) this.pillars.set(a.id, (p = this.make(a, key)));
       const [x, z, lift] = spots[i], to = podium ? steps[i] ?? LOW + lift : LOW + lift + a.high * grow;
-      if (Number.isNaN(p.x)) { p.x = x; p.z = z; }
-      p.x += (x - p.x) * k; p.z += (z - p.z) * k; p.high += (to - p.high) * (1 - Math.exp(-dt * 3.2));
-      p.group.position.set(p.x, 0, p.z); p.cap.position.y = p.high; p.shaft.position.y = p.high - 0.1; p.shaft.scale.y = Math.max(0.05, p.high - 0.1);
+      if (Number.isNaN(p.x)) { p.x = p.from = p.to = x; p.z = z; }
+      if (Math.abs(p.to - x) > 0.3) { p.from = p.x; p.to = x; p.walk = 0; }
+      // Whoever goes up in the order passes in front, and the others make room behind.
+      p.walk = Math.min(1, p.walk + dt / 0.9); p.bump *= Math.exp(-dt * 7);
+      const step = p.walk * p.walk * (3 - 2 * p.walk), arc = Math.sin(Math.PI * step) * (p.to < p.from ? 1 : -0.75);
+      p.x = p.from + (x - p.from) * step; p.z += (z - p.z) * k; p.high += (to - p.high) * (1 - Math.exp(-dt * 3.2));
+      p.group.position.set(p.x, 0, p.z + arc * 1.35); p.cap.position.y = p.high; p.shaft.position.y = p.high - 0.1; p.shaft.scale.y = Math.max(0.05, p.high - 0.1);
       p.crown.visible = a.first; p.crown.rotation.y = this.time; p.crown.position.y = 1.98 + Math.sin(this.time * 2.2) * 0.05;
-      p.ring.emissiveIntensity = a.away ? 0.1 : 0.9 + (a.happy ? 0.8 * Math.sin(this.time * 6) ** 2 : 0);
+      p.ring.emissiveIntensity = a.away ? 0.1 : 0.9 + (a.happy ? 0.8 * Math.sin(this.time * 6) ** 2 : 0) + p.bump * 3;
       p.body.obj.visible = !a.away;
       p.body.pose({ ...still, dt, aim: Math.PI / 2 + Math.sin(this.time * 0.6 + i * 2.1) * 0.3 - x * 0.035, cheer: a.happy });
       p.body.obj.position.y = a.happy ? Math.abs(Math.sin(this.time * 5 + i)) * 0.16 : 0;
+      p.body.obj.position.y += p.walk < 1 ? Math.abs(Math.sin(p.walk * Math.PI * 2)) * 0.3 : 0; p.body.obj.scale.set(1 + p.bump * 0.1, 1 - p.bump * 0.13, 1 + p.bump * 0.1);
     });
     for (const id of gone) this.drop(id);
     // ---- the camera: as far away as needed, with the platform in its part of the screen
@@ -156,12 +163,14 @@ export class Stage {
     this.film.render(dt);
   }
 
+  /** A point lands on somebody. */
+  bump(id: string): void { const p = this.pillars.get(id); if (p) p.bump = 1; }
   private spot = new THREE.Vector3();
   /** Where the name of somebody belongs: just below their feet. */
   label(id: string): { x: number; y: number; scale: number } | null {
     const p = this.pillars.get(id);
     if (!p) return null;
-    const v = this.spot.set(p.x, p.high - 0.3, p.z + 0.7).project(this.camera);
+    const v = this.spot.set(p.x, p.high - 0.3, p.group.position.z + 0.7).project(this.camera);
     return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, scale: innerHeight / (2 * Math.tan(this.camera.fov * Math.PI / 360)) / this.camera.position.distanceTo(p.group.position) };
   }
 }

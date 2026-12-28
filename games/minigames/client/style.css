@@ -1,54 +1,16 @@
-/* On top of core/client/style.css */
+/* On top of core/client/style.css. The screen itself is core/client/game-hud.css. */
 #game { cursor: default; }
-#intro { position: absolute; left: 50%; top: calc(11% + 62px); translate: -50% 0; width: min(560px, calc(100vw - 28px)); padding: 14px 18px 16px; border-radius: 12px; background: var(--bg); text-align: center; }
-#intro[hidden], #order[hidden], #scores[hidden] { display: none; }
-#intro h1 { margin: 0 0 4px; font-size: 32px; font-weight: 850; letter-spacing: -.02em; color: var(--accent); }
-#intro p { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
-.how { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-weight: 700; }
-.how kbd, #keys kbd { font: inherit; font-weight: 700; margin-right: 7px; padding: 2px 8px; border-radius: 6px; background: #2b3552; color: var(--accent); }
-#keys { position: absolute; left: 50%; bottom: 18px; translate: -50% 0; display: flex; gap: 14px; padding: 8px 14px; border-radius: 9px; background: var(--bg); font-weight: 700; }
-#keys:empty { display: none; }
-#banner small { color: #fff; font-size: 18px; text-shadow: 0 1px 5px #000; }
-/* On a dark strip, because some floors are nearly white. */
-#banner small:not(:empty) { width: fit-content; margin: 0 auto; padding: 3px 12px; border-radius: 8px; background: #0d1020b8; }
-#order { position: absolute; left: 50%; top: calc(11% + 62px); translate: -50% 0; display: grid; grid-template-rows: repeat(6, auto); grid-auto-flow: column; gap: 5px 26px; padding: 12px 18px; border-radius: 12px; background: var(--bg); font-size: 17px; font-weight: 700; }
-#order div { display: grid; grid-template-columns: 38px 12px auto; gap: 8px; align-items: center; white-space: nowrap; }
-#order i { width: 12px; height: 12px; border-radius: 3px; }
-#order b { color: var(--dim); text-align: right; }
-#order div:first-child b, #order .me span { color: var(--accent); }
-#scores .me span { color: var(--accent); }
-.say { position: absolute; left: 0; top: 0; font-size: 22px; font-weight: 850; white-space: nowrap; color: #fff; text-shadow: 0 2px 5px #000b, 0 0 2px #000; }
-.say.good { color: #9dffb0; } .say.bad { color: #ff9a8a; } .say.mine { font-size: 28px; }
-.act.one { width: 92px; height: 92px; right: calc(var(--right) + 8px); bottom: calc(var(--bottom) + 18px); font-size: 17px; }
-.act.two { width: 76px; height: 76px; right: calc(var(--right) + 100px); bottom: calc(var(--bottom) + 84px); font-size: 14px; }
-body.touch #keys { display: none; }
-body.touch .plate { font-size: 11px; }
-@media (max-width: 560px) {
-  #intro h1 { font-size: 26px; } #intro p { font-size: 16px; }
-  #order { font-size: 15px; gap: 5px 14px; padding: 10px 12px; }
-  #banner { top: 96px; left: 12px; width: calc(100vw - 24px); } #banner small { font-size: 16px; }
-  #intro, #order { top: 160px; }
-  #scores { max-width: 62vw; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px 9px; } body.touch #scores div:nth-child(n) { display: flex; gap: 4px; } #scores div span:nth-child(2) { display: none; }
-}
-@media (max-height: 520px) {
-  #banner { top: 5%; } #intro, #order { top: calc(5% + 44px); padding: 8px 14px 10px; } #intro h1 { font-size: 22px; } #intro p { font-size: 15px; margin-bottom: 8px; }
-  #order { grid-template-rows: repeat(4, auto); font-size: 15px; }
-}
+.say { position: absolute; left: 0; top: 0; font: 900 calc(26 * var(--u))/1 var(--title); white-space: nowrap; color: #fff; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
+.say.good { color: #8dffa6; } .say.bad { color: #ff9384; } .say.mine { font-size: calc(36 * var(--u)); }
+.act.one { width: 94px; height: 94px; right: calc(var(--right) + 6px); bottom: calc(var(--bottom) + 14px); }
+.act.two { width: 78px; height: 78px; right: calc(var(--right) + 102px); bottom: calc(var(--bottom) + 80px); }
 
-/* Keep the roof clear. Lighting the rocket switches the stick from running to steering. */
-body:has(#banner.rocket) #statues, #banner.steering { top: max(16px, 5%); }
-body:has(#statues:not([hidden])) #banner.rocket:not(.steering) small,
-body:has(#banner.steering) #statues { display: none; }
-body.stopped:has(#banner.rocket) .stick i { background: #87e4ff; }
-body.stopped:has(#banner.rocket) .stick i::before { content: ""; width: 6px; height: 22px; border: solid #131931; border-width: 0 6px; }
-body.stopped:has(#banner.rocket) #keys span:nth-child(2) { color: #87ffc1; }
-body.stopped:has(#banner.rocket) .act.two { box-shadow: 0 0 0 4px #87ffc1; }
-#banner.steering small:not(:empty) { background: #87ffc1; color: #131931; text-shadow: none; font-weight: 850; font-size: clamp(19px, 3.6vmin, 27px); border: 2px solid #131931; border-radius: 14px; padding: 6px 16px; box-shadow: 0 4px #131931; }
-body:has(#banner.steering) .stick { border-color: #87ffc1; opacity: 1; }
-body:has(#banner.steering) .stick i { background: #87ffc1; }
-@media (max-width: 560px) and (min-height: 521px) {
-  body:has(#banner.rocket) #statues, #banner.steering { top: 96px; }
-}
+/* Rocket Night. Lighting the rocket switches the stick from running to steering. */
+#gh.steering .gh-line { color: var(--ink); font-size: calc(26 * var(--u)); } #gh.steering .gh-line::before { background: #87ffc1; box-shadow: inset 0 calc(-4 * var(--u)) 0 #3bb982; }
+body:has(#gh.steering) .stick { border-color: #87ffc1; } body:has(#gh.steering) .stick i { background: #87ffc1; }
+body:has(#gh.steering) #statues, body:has(#statues:not([hidden])) #gh:not(.steering) .gh-line { display: none; }
+#gh.aimed .gh-line::before { background: #7dff8f; box-shadow: inset 0 calc(-4 * var(--u)) 0 #37b851; }
+body.stopped .stick i { background: #87e4ff; }
 
 /* Only the person steering the ghost needs a permanent marker. */
 body.in-menu #ghost { display: none; }
@@ -61,10 +23,6 @@ body.in-menu #ghost { display: none; }
 #ghost.aimed #reach { border: 3px solid var(--accent); background: #ffd16626; box-shadow: 0 0 0 2px #191331aa, inset 0 0 12px #ffc44d88; }
 #ghost.charging #reach { opacity: .35; }
 #ghost.charging svg { opacity: .76; }
-body.touch #banner.haunting, #banner.haunting { font-size: clamp(18px, 4vmin, 28px); }
-#banner.haunting small { font-size: clamp(14px, 2.7vmin, 18px); }
-#banner.aimed small { color: #22162b; background: var(--accent); text-shadow: none; }
-#feed .push { width: fit-content; margin-bottom: 4px; padding: 3px 8px; border-radius: 6px; background: var(--bg); color: var(--accent); }
 @media (prefers-reduced-motion: no-preference) {
   #ghost svg { animation: float-ghost 1.5s ease-in-out infinite alternate; }
   @keyframes float-ghost { from { transform: translateY(-4px) rotate(-5deg); } to { transform: rotate(5deg); } }
@@ -85,7 +43,6 @@ body.touch #banner.haunting, #banner.haunting { font-size: clamp(18px, 4vmin, 28
 #lift-board small { display: block; font-size: 13px; font-weight: 600; color: #ffe4ab; }
 #lift-board.last-call { border-color: var(--signal); }
 #lift-board.last-call strong { color: var(--signal); }
-#hud:has(#lift-board:not([hidden])) #banner:not(.haunting) { display: none; }
 body:has(#lift-board.last-call:not([hidden])) .act.two { width: 96px; height: 96px; font-size: 17px; right: calc(var(--right) + 32px); bottom: calc(var(--bottom) + 30px); background: #ffda7c; }
 @media (max-width: 760px), (max-height: 520px) {
   #lift-board:not([hidden]) { width: min(334px, calc(100vw - 16px)); grid-template-columns: 62px 1fr 62px; padding: 5px 0; top: 7px; }
@@ -97,12 +54,6 @@ body:has(#lift-board.last-call:not([hidden])) .act.two { width: 96px; height: 96
   #lift-board:not([hidden]) { top: 76px; }
 }
 
-#hud:has(#lift-board:not([hidden])) #banner.haunting { top: auto; bottom: 24%; }
-body.touch #hud:has(#lift-board:not([hidden])) #scores div.me { display: grid; }
-@media (max-width: 560px) {
-  body.touch #hud:has(#lift-board:not([hidden])) #scores div.me { display: flex; }
-  #hud:has(#lift-board:not([hidden])) #banner.haunting { bottom: 28%; }
-}
 
 /* The camera readout stays above the moving frame. */
 #photo-board:not([hidden]) {
@@ -128,10 +79,7 @@ body:has(#photo-board.printing:not([hidden])) .plate b:not(:empty) {
   padding: 1px 3px; border-radius: 4px; background: #211a31ed; color: #fff3cc;
   font-size: clamp(12px, 2.5vmin, 18px); font-weight: 850; line-height: 1.1;
 }
-#hud:has(#photo-board:not([hidden])) #banner:not(.haunting) { display: none; }
-#hud:has(#photo-board:not([hidden])) #banner.haunting { top: 80px; }
 #hud:has(#photo-board:not([hidden])) #reach { min-height: 10px; border-radius: 4px; }
-body.touch #hud:has(#photo-board:not([hidden])) #scores div.me { display: grid; }
 @media (max-width: 760px), (max-height: 520px) {
   #photo-board:not([hidden]) { width: min(342px, calc(100vw - 16px)); grid-template-columns: 54px 1fr 59px; padding: 4px 0; top: max(6px, env(safe-area-inset-top)); }
   #photo-board strong { font-size: 16px; }
@@ -140,8 +88,6 @@ body.touch #hud:has(#photo-board:not([hidden])) #scores div.me { display: grid; 
 }
 @media (max-width: 560px) {
   #photo-board:not([hidden]) { top: 76px; }
-  body.touch #hud:has(#photo-board:not([hidden])) #scores div.me { display: flex; }
-  #hud:has(#photo-board:not([hidden])) #banner.haunting { top: 140px; }
 }
 
 /* Each player gets one running tab, away from the crowd at the barrel. */
@@ -166,8 +112,6 @@ body.touch #hud:has(#photo-board:not([hidden])) #scores div.me { display: grid; 
 #cheers-board:is(.last-call,.paid) strong { color: var(--rim); }
 #cheers-board.covered .glass::before { content: ""; position: absolute; inset: -5px -5px auto; height: 5px; background: var(--rim); border-radius: 3px; z-index: 1; }
 body:has(#cheers-board.last-call:not([hidden])) .act.two:not(.wait) { background: #79ffd0; }
-#hud:has(#cheers-board:not([hidden])) #banner { display: none; }
-body.touch #hud:has(#cheers-board:not([hidden])) #scores div.me { display: grid; }
 @media (max-height: 520px), (max-width: 780px) {
   #cheers-board:not([hidden]) { top: max(6px, env(safe-area-inset-top)); width: min(326px, calc(100vw - 16px)); grid-template-columns: 44px minmax(0, 1fr) 74px; padding: 4px 0; }
   #cheers-board strong { font-size: 16px; }
@@ -176,8 +120,7 @@ body.touch #hud:has(#cheers-board:not([hidden])) #scores div.me { display: grid;
 }
 @media (max-width: 560px) {
   #cheers-board:not([hidden]) { top: 82px; }
-  body.touch #hud:has(#cheers-board:not([hidden])) #scores div.me { display: flex; }
-}
+  }
 
 /* Too Slow. Keep the exchange beside the yard and just one name over the action. */
 #five-board:not([hidden]) {
@@ -209,7 +152,7 @@ body.touch #hud:has(#cheers-board:not([hidden])) #scores div.me { display: grid;
 #five-board.five:not([hidden]) { --signal: #83f9ba; }
 #five-board.trick:not([hidden]) { --signal: #ffb1e6; }
 #five-board:is(.fall, .miss):not([hidden]) { --signal: #ff997e; }
-#hud:has(#five-board:not([hidden])) #banner, body:has(#five-board:not([hidden])) .plate span { display: none; }
+body:has(#five-board:not([hidden])) .plate span { display: none; }
 body:has(#five-board:not([hidden])) .plate:has(span:empty)::before {
   content: ""; display: block; margin-bottom: 2px; border: 8px solid transparent; border-top: 11px solid white;
   border-bottom: 0; filter: drop-shadow(0 2px 1px #21132e) drop-shadow(0 -1px 1px #21132e);
@@ -243,3 +186,12 @@ body:has(#five-board:not([hidden])) .plate b:not(:empty)::after {
 @media (max-width: 560px) {
   #five-board:not([hidden]) { top: 78px; }
 }
+
+/* The same clothes as the rest of the screen. */
+:is(#lift-board, #photo-board, #cheers-board, #five-board):not([hidden]) { background: #1c2760; border: 3.5px solid var(--edge, #0b1030); border-radius: 10px; box-shadow: inset 0 -5px 0 #121a45, inset 0 2px 0 #43549f, 0 3px 0 #0b103066; font-family: var(--title); }
+:is(#lift-board, #photo-board, #cheers-board) > div + div { border-color: #0b1030; border-width: 0 2.5px; } #cheers-board > div:last-child { border-width: 0 0 0 2.5px; } #photo-board > div:last-child, #lift-board > div:last-child { border-right: 0; }
+:is(#lift-board, #photo-board, #cheers-board, #five-board) :is(b, strong) { font-weight: 900; } :is(#lift-board, #photo-board, #cheers-board, #five-board) small { font-family: var(--title); font-weight: 800; color: #c6d2ff; }
+#lift-board.last-call { --edge: #ff5a4f; } #cheers-board.last-call { --edge: #ffce63; } #cheers-board:is(.covered, .paid), #photo-board.locked { --edge: #79ffd0; } #photo-board.pose { --edge: #ffce73; } #photo-board.miss { --edge: #ff927f; } #five-board:not([hidden]) { --edge: var(--signal); }
+/* The album of Group Photo gives its style itself, at the bottom: at the end the winner stands there. */
+body.gh-over > div[style*="z-index: 4"][style*="flex-wrap"] { top: 14px !important; bottom: auto !important; left: 170px !important; right: auto !important; max-width: 84vw; justify-content: flex-start !important; align-items: flex-start !important; zoom: .5; }
+@media (max-aspect-ratio: 1/1) { body.gh-over > div[style*="z-index: 4"][style*="flex-wrap"] { right: 12px !important; zoom: .5; } }

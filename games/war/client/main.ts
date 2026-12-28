@@ -7,7 +7,8 @@ import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { RoundFrame, joinToWatch } from "../../../core/client/long.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
-import { Session, roomOf, save, saved, startSound, table } from "../../../core/client/session.ts";
+import { face as portrait } from "../../../core/client/portraits.ts";
+import { Session, giveStake, roomOf, save, saved, startSound, table } from "../../../core/client/session.ts";
 import { VisitBar } from "../../../core/client/visit.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { Campaign } from "../campaign.ts";
@@ -20,7 +21,7 @@ import { badge, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { Flight } from "./flight.ts";
 import { Opening, shortHelp } from "./intro.ts";
-import { Reveal } from "./reveal.ts";
+import { Bell } from "./bell.ts";
 import { FIND_ICONS, icon } from "./icons.ts";
 import "./fly.css";
 import { Labels, wallsNow, type Disc, type Tag } from "./labels.ts";
@@ -30,6 +31,7 @@ import { mapForShip } from "./shipmap.ts";
 import { battleStory, taleOf, warStory } from "./story.ts";
 import { initTones, tone } from "./sounds.ts";
 import { Victory } from "./victory.ts";
+import { Reveal } from "./reveal.ts";
 import { WarView } from "./view.ts";
 
 const query = new URLSearchParams(location.search), watch = query.has("watch"), battle = table === "battle", canvas = $("game") as HTMLCanvasElement;
@@ -89,6 +91,7 @@ const round = new RoundFrame(() => { fitKey = ""; dirty = true; });
 const breather = (): boolean => stage === "chapter" || stage === "wait";
 function showRound(): void {
   if (!breather() && stage !== "finale" && seen && selected >= seen.war.planets.length) { selected = -1; dirty = true; }
+  giveStake(seen?.round?.stake);
   round.show(!watch && stage === "play" && seen!.here.includes(me) && seen!.round?.invited?.includes(me) ? seen!.round : null);
 }
 const visit = new VisitBar(round, "war");
@@ -200,13 +203,14 @@ function findFleet(risk: Risk): void {
 function selectFrom(i: number): void { select(i); if (i >= 0 && !front && seen && i < seen.war.planets.length) view.visit(i); }
 const hud = new WarHud({ send, select: selectFrom, findFleet, share: (n) => { share = n; dirty = true; }, whole: () => { view.show(); whole = true; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus: (s) => { view.show(s === side() && canChoose() ? [-1 - s, ...rules().owned(s), ...rules().reach(s)] : [-1 - s, ...rules().owned(s)]); }, pickFleet: (i) => { flying = i; selected = -1; dirty = true; if (i >= 0) { tone("select"); view.show([-1 - side(), ...rules().owned(side()), ...rules().reach(side())]); } }, board: (at = "") => flight.board(at), winners: () => victory.show() });
 const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
+const reveal = new Reveal();
 const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }));
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 /** Aboard your ship, or at the helm of your small rocket. */
 const flight = new Flight({ view, round, me, seen: () => seen, clock: () => state.clock, side, chosen: () => mine.planet >= 0, busy: () => opening.waits(mine.planet >= 0) || !!hud.panel || !!menu?.visible || watch || document.getElementById("help")?.hidden === false, tone: (n) => tone(n), map: () => (seen ? mapForShip(seen, side(), mine.planet, colors(), gameName) : null) },
   { send, front: () => front, mine: () => mine, rules, choosing: canChoose, color: (id) => face(id), skin: (id) => skinOf(id), colors, calm: () => !!round.frame || document.hidden });
 const skinOf = (id: string) => content!.skins[seen!.people[id]?.skin ?? ""] ?? Object.values(content!.skins)[0];
-const reveal = new Reveal({ view, me, color: (id) => face(id), skin: skinOf, tone: (n) => tone(n, 0.55) });
+const bell = new Bell({ view, me, color: (id) => face(id), skin: skinOf, tone: (n) => tone(n, 0.55) });
 view.extra = (dt, t) => flight.helm.update(dt, t, !round.frame && !hud.panel && !menu?.visible && !story.open);
 const musicButton = el("button", { className: "line music", onclick: () => {
   musicOn = !musicOn;
@@ -311,13 +315,14 @@ function changed(before: Stage | ""): void {
   if (stage === "finale" || stage === "result") selected = -1;
   if (stage === "over") { hud.panel = ""; selected = -1; victory.start(); }
   else if (before === "over") victory.clear();
+  if (stage === "result" && before === "play") reveal.start(seen, me); else reveal.stop();
   whole = false; fitKey = "";
-  if (stage === "bell") reveal.start(seen, Math.max(1, state.clock), !!front); else reveal.end();
+  if (stage === "bell") bell.start(seen, Math.max(1, state.clock), !!front); else bell.end();
 }
 /** What the camera shows: the whole map between the panels, as big as it can be. Only when planets would be too small for a finger it starts at your own. */
 function aim(): void {
   // The menu hides the HUD. Its zero-sized dock would put the map above the screen.
-  if (!seen || stage === "over" || menu?.visible || round.frame || flight.helm.on || (stage === "play" && !front)) return;
+  if (!seen || stage === "over" || menu?.visible || round.frame || flight.helm.on || (stage === "play" && !front) || reveal.running) return;
   const s = side(), key = JSON.stringify([innerWidth, innerHeight, stage, front?.act, seen.war.planets.length, folded()]);
   if (key === fitKey) return;
   fitKey = key;
@@ -408,11 +413,15 @@ function frame(now: number): void {
     if (key !== opened) { opened = key; save("war-opening", key); if (mine.planet < 0) opening.start(side(), rules().reach(side())); }
   }
   if (stage !== "choose") opening.stop(); else opening.update(dt);
-  reveal.update(dt, !round.visiting && !flight.moving);
+  bell.update(dt, !round.visiting && !flight.moving);
+  if (seen && reveal.running) {
+    if (reveal.update(view, { color: (k) => colors()[k], name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), head: (id) => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; } })) { dirty = true; fitKey = ""; }
+  }
+  hud.hold = reveal.running;
   if (seen && dirty) {
     dirty = false;
     const s = side(), eager = canChoose();
-    view.update(seen, front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: stage === "finale" ? targets() : new Set(), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
+    view.update(reveal.veil(seen), front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, hover, targets: stage === "finale" ? targets() : new Set(), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
     if (stage === "over" && front) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
     hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, battle, fleet: flying, host: isHost() }, danger);
     fold();

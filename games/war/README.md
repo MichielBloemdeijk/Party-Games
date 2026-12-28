@@ -52,6 +52,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/helm.ts`, `client/pilot.ts`, `client/crew.ts`, `client/helm-card.ts`, `client/finds.ts`, `client/shouts.ts` | At the helm: the camera and hands, how it flies, everybody else, the card, things to find, and honks and waves |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
 | `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
+| `client/recap.ts`, `client/reveal.ts` | What a round changed, one planet at a time on the map |
 | `client/hud.ts`, `client/icons.ts` | Texts, buttons and windows, and the pictures in them |
 | `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
@@ -78,6 +79,7 @@ Everything happens at the same time and in secret, until the bell. The big butto
 2. Send your fleets, build, learn an idea or trade. See [Resources](#resources).
 3. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
 4. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender.
+   Before the round everybody sees what it is about for them, and after it who gets the planet. Then the map shows planet by planet what changed, with a flag. Tap to go faster. Only after that a window may open.
    The result shows your place, who owns your chosen planet now and the turn you just played. Scroll the standings to see the other changes.
 5. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
 
