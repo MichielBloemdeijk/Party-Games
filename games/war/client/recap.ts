@@ -50,3 +50,18 @@ export function comeback(war: Pick<Seen["war"], "emperor" | "standing">, story: 
   if (stars <= 1 && crowns <= 1) return null;
   return stars > crowns ? { side: war.emperor, from: stars, during: "chapter" } : { side: war.standing, from: crowns, during: "act" };
 }
+
+/** One planet that was fought about: whose it is now, whose it was, and who came for it. */
+export interface Step { planet: number; to: number; from: number; kept: boolean; mine: boolean; /** Who went there, best first. */ by: { id: string; place: number }[]; /** Free planets that one person each went to, all at once. */ all?: Step[] }
+/** Every planet that changed hands or was defended. Yours comes near the end, and the planet that everybody played for is the last one. */
+export function stepsOf({ war, last }: Pick<Seen, "war" | "last">, me: string): Step[] {
+  if (!last) return [];
+  const by = (i: number) => last.places.filter((p) => last.choices[p.id] === i).sort((a, b) => a.place - b.place).map(({ id, place }) => ({ id, place }));
+  const mine = war.sides.findIndex((s) => s.people.includes(me)), weight = (s: Step) => (s.planet === last.host ? 2 : s.mine ? 1 : 0);
+  const steps: Step[] = [...last.falls.map((f) => ({ planet: f.planet, to: f.to, from: f.from, kept: false })), ...last.held.map((i) => ({ planet: i, to: war.planets[i].owner, from: war.planets[i].owner, kept: true }))]
+    .filter((s) => s.to >= 0).map((s) => ({ ...s, by: by(s.planet), mine: last.choices[me] === s.planet || (mine >= 0 && (s.to === mine || s.from === mine)) }))
+    .sort((a, b) => weight(a) - weight(b) || a.planet - b.planet);
+  // The start of a war is a land grab: nobody was beaten there, so those flags fall together.
+  const easy = steps.filter((s) => s.from < 0 && s.by.length < 2);
+  return easy.length < 3 ? steps : [{ ...easy[0], all: easy, by: [] }, ...steps.filter((s) => !easy.includes(s))];
+}

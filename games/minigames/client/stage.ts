@@ -1,5 +1,7 @@
 import type * as THREE from "three";
 import type { Effects } from "../../../core/client/effects.ts";
+import type { Mood } from "../../../core/client/film.ts";
+import type { StudioOptions } from "../../../core/client/studio.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
 import type { Content, Entry } from "../spec.ts";
 import type { Hero, HeroPose } from "./hero.ts";
@@ -30,6 +32,8 @@ export abstract class Stage {
   /** True when build() makes shapes for one size of the arena. It is built again when that changes. */
   readonly fixed: boolean = false;
   madeFor = 0;
+  /** The light and the sky around it. The view mixes in the sky colour of the mode. Without it, `LIGHT` in view.ts decides. */
+  readonly mood: [Mood, StudioOptions?] | null = null;
   constructor(root: THREE.Group, k: Stagehand) { this.root = root; this.k = k; }
   /** Makes everything that is always there. */
   abstract build(): void;

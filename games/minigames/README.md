@@ -70,7 +70,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `arena.ts` | Plays rounds without a screen, to compare tricks and levels. `PEOPLE` are three kinds of players, to see if the bots are too good |
 | `client/stages/<id>.ts` | How one minigame looks. It only reads the state, so it can be replaced without touching the rules |
 | `client/models.ts` | The models in the arenas, made by `art/models/minigames.py` ([how](../../art/models/README.md)). A stage draws simple shapes until they are here |
-| `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them |
+| `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them. A stage picks its own light and sky with `mood`, or `LIGHT` in `view.ts` does it. All of it comes from [the graphics kit](../../docs/graphics.md) |
 | `client/finale.ts` | Slow motion at the end of a round |
 | `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
 | `client/controls.ts`, `client/hud.ts` | The stick and buttons, and the texts |
@@ -81,7 +81,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 
 1. Add its id to `GAMES` in `spec.ts`, with a group of settings, and to `library.ts`, with a mode.
 2. Write `rules/<id>.ts` and add it to `rules/index.ts`. Start from the smallest one that looks like it.
-3. Write `client/stages/<id>.ts` and add it to `client/stages/index.ts`.
+3. Write `client/stages/<id>.ts` and add it to `client/stages/index.ts`. `rocket.ts` and `sheep.ts` show how to make a whole place around the arena.
 4. Add it to `rounds` in `game.json`, with a name, an icon and the laws that do something in it. Then planets in the [War](../war/README.md) can have it. What a law changes is in `game.ts`. Laws like Handcuffs and Trading Places move people around: say in your rules with `push`, `fair()`, `movable()` and `moved()` (`rules/mini.ts`) when they may, and leave the law out when it would only be unfair.
 
 The tests in `tests/minigames.test.ts` then check it by themselves: it ends in time with a complete order for 1 to 12 players, also when nobody does anything and under every law, and none of the simple tricks in `arena.ts` (standing still, running away, mashing a button) wins too often. `npm run arena minigames mode=<id>` compares more.

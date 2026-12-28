@@ -34,6 +34,8 @@ export interface Does { send(o: Order): void; select(i: number): void; findFleet
 /** Everything on top of the map. Each part is only built again when something it shows has changed. */
 export class WarHud {
   panel: PanelId = "";
+  /** The map still shows what the round changed: no window opens before that is done. */
+  hold = false;
   private parts: Record<string, { box: HTMLElement; key: string }> = {};
   private does: Does;
   /** What you are putting together for somebody else. */
@@ -142,7 +144,7 @@ export class WarHud {
     const writer = side >= 0 && war.writer === me && war.cards.length > 0 && !front && !["wait", "play", "bell", "over"].includes(stage), chooser = stage === "twist" && war.chooser === side && !n.watch, goal = choosing && c.has("goals") && war.turn === 1 && !n.mine.goal;
     const offers = choosing ? seen.offers.filter((o) => o.to === side || o.from === side) : [], what = (w: [Kind, number] | null): Node | string => (w ? amount(w[1], w[0]) : "nothing");
     // The first time these come up by themselves.
-    const must: PanelId = chooser ? "twist" : writer ? "law" : goal ? "goal" : "", mustKey = must + (must === "law" ? `${war.writes}-${war.cards.join()}` : `${war.chapter}`);
+    const must: PanelId = this.hold ? "" : chooser ? "twist" : writer ? "law" : goal ? "goal" : "", mustKey = must + (must === "law" ? `${war.writes}-${war.cards.join()}` : `${war.chapter}`);
     if (must && mustKey !== this.shownFor) { this.shownFor = mustKey; this.panel = must; this.card = ""; this.title = ""; }
     if ((this.panel === "law" && !writer) || (this.panel === "twist" && !chooser) || (this.panel === "goal" && !goal) || ((this.panel === "ideas" || this.panel === "trade") && !choosing) || (this.panel === "length" && (side < 0 || !!front))) this.panel = "";
     this.part("tasks", [must, war.writes, offers, side, n.watch], () => n.watch ? [] : [
