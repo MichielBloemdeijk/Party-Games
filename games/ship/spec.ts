@@ -19,6 +19,7 @@ export const SPEC = {
     moonSpeed: num(5, 0.5, 20, "Walking speed on a small planet"),
     moonGravity: num(5, 0.5, 40),
     moonJump: num(4.6, 1, 20),
+    ouch: num(9, 0, 15, "How hard a fire throws you back"),
     throwSpeed: num(9, 1, 40),
     crowd: num(6, 1, 12, "Whoever comes in goes to the fullest ship, until this many people are there"),
     engines: num(3, 1, 25, "Engines on the outside of a ship"),

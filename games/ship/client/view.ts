@@ -221,6 +221,7 @@ export class ShipView {
       p.tick(dt, this.time, place === PLACES[i] ? new THREE.Vector3(mine.x, mine.z, mine.y) : null, state);
     });
     this.suds.update(state, this.time, (k) => (k === id && this.near.obj.visible ? this.near.obj : this.far.get(k)?.obj), this.scene);
+    if (place?.solids.some((s) => s.hot)) this.scorch(state, on, place.solids, me);
     this.near.names = state.names;
     let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, x: ax, y: ay, eye: this.eye, put, spray: (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), last: () => this.last(state) });
     for (const [k, f] of this.far) if (!state.ships.has(k) || (k === id && !(place && !this.orbit))) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
@@ -385,6 +386,21 @@ export class ShipView {
     this.party.intensity = on ? 9 : fire ? 13 + Math.sin(this.time * 11) * 2 + Math.sin(this.time * 27) * 1.5 : 0;
     if (fire) { this.party.position.copy(fire); this.party.color.set("#ff9a45"); }
     if (on) { this.party.position.set(r!.x * C, 1.9, r!.y * C); this.party.color.set(["#ff5fa2", "#ffd166", "#4cc9f0", "#80ed99", "#c77dff"][Math.floor(this.time * 2.2) % 5]); }
+  }
+
+  /** Whoever touches a fire yelps, and smokes a little. */
+  private burnt = new Map<string, number>();
+  private scorch(state: ShipState, on: number, solids: readonly { at: readonly number[]; r: number; hot?: boolean }[], me: string): void {
+    for (const s of solids) if (s.hot) for (const [k, p] of state.players) {
+      if (p.on !== on || p.seat || p.vz < 1.4 || (this.burnt.get(k) ?? 0) > this.time) continue;
+      const l = Math.hypot(p.x, p.y, p.z) || 1, off = Math.acos(Math.min(1, (p.x * s.at[0] + p.y * s.at[1] + p.z * s.at[2]) / l)) * l;
+      if (off > s.r + 0.75) continue;
+      this.burnt.set(k, this.time + 0.7);
+      const h = 1 + 0.35 / l, x = p.x * h, y = p.z * h, z = p.y * h, far = this.camera.position.distanceTo(new THREE.Vector3(x, y, z)), near = 1 / (1 + far * 0.15);
+      this.fx.smoke(x, y, z, 9, "#4b4650", { speed: 0.7, up: 1.6, size: 0.4, life: 1.1, gravity: -0.6 }); this.fx.burst(x, y, z, 14, "#ffb347", { speed: 2.6, size: 0.09, life: 0.6 });
+      note(620, 0.1, "triangle", 1250, near * 1.5); setTimeout(() => note(1250, 0.22, "triangle", 480, near * 1.5), 90); note(1900, 0.35, "square", 900, near * 0.25);
+      if (k === me) this.punch = 0.05;
+    }
   }
 
   // ---------------------------------------------------------------- people

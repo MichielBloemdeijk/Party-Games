@@ -64,7 +64,7 @@ export function placeOf(id: string, h: Home): HomePlace {
     const def = pieceOf(p.what), mid = unit([p.x, p.y, p.z]), up = dot(rotate(turnOf(p), [0, 0, 1]), mid), size = p.size / 100;
     if (up > 0.85) for (const [x, y, r, top, low = 0] of def.solids) {
       const a = placed(p, [x, y, low]);
-      if (high(a) < TALL) place.solids.push({ at: unit(a), r: r * size, h: high(placed(p, [x, y, top])) });
+      if (high(a) < TALL) place.solids.push({ at: unit(a), r: r * size, h: high(placed(p, [x, y, top])), ...(p.what === "campfire" ? { hot: true } : {}) });
     } else for (const [c, r] of ballsOf(p)) if (high(c) - r < TALL && high(c) + r > 0.1) place.solids.push({ at: unit(c), r, h: high(c) + r });
     if (up > 0.7 && SPRINGY.includes(p.what)) place.pads!.push(mid);
     if (p.what === "campfire") place.look = mid;
