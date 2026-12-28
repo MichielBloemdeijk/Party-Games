@@ -15,7 +15,7 @@ import { model } from "../models.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { Framing, openPart } from "./frame.ts";
 import { night } from "./nightsounds.ts";
-import { Crowd, bake, bigtree, church, lamppost, snowhouse, snowMat, snowman, stall } from "./snowtown.ts";
+import { Crowd, bake, calm, bigtree, church, lamppost, snowhouse, snowMat, snowman, stall } from "./snowtown.ts";
 import { Fireworks, Lanes, Snowfall, Tracks } from "./weather.ts";
 
 const BRIGHT = ["#ffc63e", "#ff5a5a", "#6df08a", "#4fb0ff", "#ff7ae0", "#b88aff"];
@@ -62,7 +62,7 @@ export class MidnightStage extends Stage {
     const R = r + 0.42, posts = 30, red = mat("#d8453c"), wood = surface("wood", { color: "#7a4d3c", size: 0.16 });
     for (let i = 0; i < posts; i++) { const a = (i / posts) * Math.PI * 2, x = Math.cos(a) * R, z = Math.sin(a) * R; put(town, puck(0.095, 0.95, 0.03, 8), wood, x, 0.45, z); put(town, G.half, snowMat(), x, 0.9, z, [0.15, 0.13, 0.15]); }
     for (const y of [0.4, 0.72]) { const g = new THREE.TorusGeometry(R, 0.032, 6, 120).rotateX(Math.PI / 2), o = put(town, g, red, 0, y, 0); o.userData.once = true; }
-    root.add(bake(town));
+    root.add(calm(bake(town)));
     const n = posts * 3, geo = new THREE.SphereGeometry(0.066, 8, 6), o = new THREE.Object3D(); this.bulbs = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial(), n); this.bulbs.frustumCulled = false; this.hot = new Float32Array(n);
     for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * Math.PI * 2; o.position.set(Math.cos(a) * R, 0.66 - Math.abs(Math.sin(((i % 3) + 0.5) / 3 * Math.PI)) * 0.13, Math.sin(a) * R); o.updateMatrix(); this.bulbs.setMatrixAt(i, o.matrix); this.tint.push(i % 5); this.bulbs.setColorAt(i, this.c.set("#fff")); }
     this.bulbs.userData.free = () => { geo.dispose(); (this.bulbs.material as THREE.Material).dispose(); this.bulbs.dispose(); }; root.add(this.bulbs);

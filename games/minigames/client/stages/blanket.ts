@@ -15,7 +15,7 @@ import { FOOT, HEAD, HIGH, WALL, bedroom, cat, nightView, quilt } from "./bedroo
 import { Framing, openPart } from "./frame.ts";
 import { moonbeams } from "./museum.ts";
 import { night } from "./nightsounds.ts";
-import { bake, snowman } from "./snowtown.ts";
+import { bake, calm, snowman } from "./snowtown.ts";
 import { Snowfall } from "./weather.ts";
 
 /** How far from their middle a sleeper is wide, where their feet are, and how much the body goes up towards the pillow. */
@@ -46,7 +46,7 @@ export class BlanketStage extends Stage {
     // Pillows, one for everybody.
     const n = Math.max(2, Math.round((w * 2 - 1.6) / WIDE)), linen = surface("fabric", { color: "#dfe4f6", second: "#cfd8f2", size: 0.05 });
     for (let i = 0; i < n; i++) { const x = (i - (n - 1) / 2) * WIDE, p = model(room, "pillow", [], x, HIGH + 0.3, -1.42, [1, 1.7, 1.25]); if (p) p.rotation.x = 0.5; else put(room, G.ball, linen, x, HIGH + 0.25, -1.42, [0.6, 0.3, 0.5]).rotation.x = 0.4; }
-    root.add(bake(room), nightView(at.window, 11)); this.root.userData.free = room.userData.art;
+    root.add(calm(bake(room)), nightView(at.window, 11)); this.root.userData.free = room.userData.art;
 
     // Rails, and a train that never sleeps.
     const rails = new THREE.Group(), a = Math.min(w - 0.4, 3.6), b = 0.85;

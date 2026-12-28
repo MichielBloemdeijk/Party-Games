@@ -4,7 +4,7 @@ import { dice } from "../../../../core/client/nature.ts";
 import { clock, patch } from "../../../../core/client/shade.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { G, drawn, mat, put } from "../shapes.ts";
-import { bake } from "./snowtown.ts";
+import { bake, calm } from "./snowtown.ts";
 
 /** What stands in the haunted museum, and who lives there. */
 const mesh = (to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, shadow = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = shadow; o.receiveShadow = true; to.add(o); return o; };
@@ -111,7 +111,7 @@ export function museum(root: THREE.Group, hx: number, hy: number): Museum {
   for (const s of [-1, 1]) for (const z of [-hy * 0.42, hy * 0.42]) { const x = s * (X - 0.24); put(g, G.ball, gold, x, 2.3, z, [0.1, 0.16, 0.16]); const arm = mesh(g, puck(0.03, 0.34, 0.01, 6), gold, x - s * 0.17, 2.24, z); arm.rotation.z = Math.PI / 2; put(g, G.tube, gold, x - s * 0.32, 2.3, z, [0.11, 0.04, 0.11]); put(g, G.tube, mat("#f3ead6"), x - s * 0.32, 2.44, z, [0.055, 0.26, 0.055]); candles.push([x - s * 0.32, 2.57, z, 2]); }
   for (const s of [-1, 1]) { const x = s * (hx - 0.05), z = back + 0.55; mesh(g, puck(0.26, 0.1, 0.03, 12), gold, x, 0.05, z); mesh(g, puck(0.05, 1.7, 0.01, 8), gold, x, 0.9, z); mesh(g, bevel(0.95, 0.06, 0.06, 0.02), gold, x, 1.62, z); for (const k of [-0.42, 0, 0.42]) { put(g, G.tube, mat("#f3ead6"), x + k, 1.85 + (k ? 0 : 0.16), z, [0.05, 0.32, 0.05]); candles.push([x + k, 2.02 + (k ? 0 : 0.16), z, k ? 0 : 2]); } }
   const posts = Math.round(hx * 0.9), rope = mat("#a8304a", { rough: 0.8 }); for (let i = 0; i <= posts; i++) { const x = -hx - 0.2 + (i / posts) * (hx * 2 + 0.4), z = hy + 0.45; mesh(g, puck(0.16, 0.06, 0.02, 12), gold, x, 0.03, z); mesh(g, puck(0.04, 0.72, 0.01, 8), gold, x, 0.4, z); put(g, G.ball, gold, x, 0.8, z, 0.075); if (i < posts) { const w = (hx * 2 + 0.4) / posts, pts = Array.from({ length: 7 }, (_, k) => new THREE.Vector3(x + (k / 6) * w, 0.72 - Math.sin((k / 6) * Math.PI) * 0.2, z)); once(mesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.035, 5), rope, 0, 0, 0)); } }
-  root.add(bake(g));
+  root.add(calm(bake(g), 1.6));
   // The ceiling. Nobody sees it, but it keeps the moon out, so that light only comes through the windows.
   const lid = new THREE.Mesh(new THREE.BoxGeometry(X * 2 + 2, 0.2, hy * 2 + 9), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); lid.position.set(0, H + 0.1, back + hy + 4); lid.castShadow = true; lid.renderOrder = -20; root.add(lid); frees.push(() => { lid.geometry.dispose(); (lid.material as THREE.Material).dispose(); });
   return { candles, paintings, windows: win, pendulum, hour, minute, fire: [0, 0.2, fz + 0.05], free: () => frees.forEach((f) => f()) };

@@ -197,4 +197,9 @@ export function bake(g: THREE.Group): THREE.Group {
   g.traverse((o) => { if (o instanceof THREE.Mesh && o.material === lit) o.castShadow = false; });
   return g;
 }
+/** Little things that hang on a wall or lie in a corner throw no shadow that anybody sees, and every shadow is drawn once more. */
+export function calm(g: THREE.Group, size = 1.2): THREE.Group {
+  g.traverse((o) => { if (o instanceof THREE.Mesh) { o.geometry.computeBoundingSphere(); if (o.geometry.boundingSphere!.radius < size) o.castShadow = false; } });
+  return g;
+}
 export const snowMat = SNOW;
