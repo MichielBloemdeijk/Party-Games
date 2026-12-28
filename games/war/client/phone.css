@@ -12,7 +12,7 @@
   #tasks { width: max-content; max-width: none; flex-direction: column; flex-wrap: nowrap; align-items: flex-start; }
   #card .chosen { min-height: 30px; font-size: 14px; }
 }
-@media (max-height: 520px) { #opening h1 { top: auto; bottom: 4px; } } /* Not under the hand. */
+@media (max-height: 520px) { #opening h1, #opening h1.mid { bottom: 4px; } } /* Not under the hand. */
 
 /* The next step already opens plans, unless the player skipped it. */
 #card .chosen.compare { justify-content: flex-start; padding-inline: 12px; }
