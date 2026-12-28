@@ -32,7 +32,7 @@ export default defineAchievements<ElasticSim, Fx | Note>({
     },
   },
   cleaning: {
-    name: "Spring cleaning", about: "Knock off 6 other groups in one match, with your own group", spoiledBy: ["modes.timeLimit"],
+    name: "Spring cleaning", about: "Knock off 6 pairs or trios in one match, together with your partners", spoiledBy: ["modes.timeLimit"],
     // A sweep is by the whole group, but `by` is only one of them.
     on: {
       out: (f, sim, memo) => {
@@ -44,7 +44,7 @@ export default defineAchievements<ElasticSim, Fx | Note>({
     },
   },
   ourselves: {
-    name: "We did this ourselves", about: "Fall with your whole group, while nobody touched you",
+    name: "We did this ourselves", about: "Fall with your partners, while nobody touched you",
     // `by` is also empty when whoever hit you has left.
     on: {
       out: (f, sim) => {
