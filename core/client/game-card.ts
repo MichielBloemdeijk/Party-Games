@@ -71,7 +71,7 @@ export class StartCard {
     const words = card.name.split(" "), acts = f.actions.filter((a) => a.how ?? a.label);
     // As big as the longest word allows, and smaller for a name of many lines.
     let lines = 1, on = 0; const longest = Math.max(7, ...words.map((w) => w.length)); for (const w of words) { if (on && on + w.length + 1 > longest + 1) { lines++; on = 0; } on += w.length + 1; }
-    style.setProperty("--fit", String(Math.min(12.5 / longest, 3.1 / lines, 1.5) * (s && lines > 1 ? 0.82 : 1)));
+    style.setProperty("--fit", String(Math.min(12.5 / longest, 3.1 / lines, 1.5) * (s && lines > 1 ? 0.7 : 1)));
     this.button.replaceChildren(touch ? el("i", { className: "tap" }) : el("kbd", { className: "gh-key" }, f.actions[0]?.key ?? "Space"), el("b", {}, touch ? "Tap when ready" : "Ready?"), el("em", {}, "Ready!"));
     const first1 = acts[0], demo = card.demo ?? demoFor(first1 && (first1.sign ?? signFor(first1.label || first1.how || "")));
     root.replaceChildren(

@@ -93,6 +93,8 @@ export class Ending {
     });
     const box = el("div", { className: "gh-order" }, ...rows), goal = me && s?.goals?.[me.id];
     this.root.style.setProperty("--n", String(done.length));
+    // Bars stop where the longest value begins.
+    box.style.setProperty("--room", String(lives ? done.some((p) => p.points !== undefined) ? 2.3 : 1.6 : Math.max(1.5, ...done.map((p) => (p.text ?? "").length * 0.29))));
     this.root.classList.add("listed"); this.root.append(box);
     sounds.stamp(); rows.slice(0, 6).forEach((_, i) => setTimeout(() => { if (this.act === 2) sounds.row(i); }, 80 + i * 60));
     // First what it meant for you, then how the battle went that everybody talked about.
