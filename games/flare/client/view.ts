@@ -227,19 +227,6 @@ export class FlareView {
   render(dt: number, content: Content): void {
     const T = (clock.value += dt), p = this.picture;
     if (!p) return;
-    this.stars.render(dt); const staged = this.stars.staged; this.fields.low = 1 - 0.86 * staged; this.fields.render(dt); this.arrows.obj.visible = staged < 0.5; if (this.hole) { const q = this.stars.set; this.hole.obj.visible = !q || Math.hypot(q.x, q.y, q.z) > q.r + this.hole.size * 1.6; this.hole.obj.renderOrder = staged > 0.5 ? -1 : 2; } starlight.value.copy(this.stars.glow);
-    const k = 1 - Math.exp(-dt * 9), list = this.list; list.length = 0;
-    for (const m of this.ships.values()) {
-      const dx = m.goX - m.x, dz = m.goZ - m.z, d = Math.hypot(dx, dz), going = d > 0.25, want = going ? Math.atan2(dx, dz) : m.goFace, turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face));
-      m.x += dx * k; m.z += dz * k; m.y += (m.goY + Math.sin(T * 1.2 + m.seed) * 0.04 - m.y) * k;
-      m.face += turn * (1 - Math.exp(-dt * 8)); m.bank += (clamp(-turn * 0.8, -0.9, 0.9) - m.bank) * k;
-      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = 1.16 * (1 - staged) * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
-      list.push(m);
-    }
-    if (!staged) for (const f of this.promised) { f.ghost = 0.8 + 0.2 * Math.sin(T * 3); list.push(f); }
-    for (const f of this.flying) list.push(f);
-    this.fleets.draw(list, p.paint.color, staged < 0.2);
-    this.arrows.draw(p.arrows, p.paint.color);
     // The sweep of a flare of the black hole, in the old modes.
     const age = (T - this.wave.at) / 1.9;
     if (age < 1) { const a = (this.wave.dir * Math.PI) / 3, r = age * this.size * 1.25; for (let i = 0; i < 14; i++) { const b = a + (Math.random() - 0.5) * 1.04; this.effects.spark(Math.cos(b) * r, 0.3 + Math.random() * 0.5, Math.sin(b) * r, FIRE, Math.cos(b) * 6, 0.5, Math.sin(b) * 6, 0.7, 0.4, 1); } }
@@ -259,6 +246,22 @@ export class FlareView {
       this.left = mix(this.left, this.aside / 2, 1 - Math.exp(-dt * 6));
       if (this.up > 0.5 || this.left > 0.5) this.camera.setViewOffset(innerWidth, innerHeight, this.left, this.up, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     }
+
+    // Use this frame’s camera, including impacts and any room left for the controls.
+    this.camera.updateMatrixWorld();
+    this.stars.render(dt, this.camera); const staged = this.stars.staged; this.fields.low = 1 - 0.86 * staged; this.fields.render(dt); this.arrows.obj.visible = staged < 0.5; if (this.hole) { const q = this.stars.set; this.hole.obj.visible = !q || Math.hypot(q.x, q.y, q.z) > q.r + this.hole.size * 1.6; this.hole.obj.renderOrder = staged > 0.5 ? -1 : 2; } starlight.value.copy(this.stars.glow);
+    const k = 1 - Math.exp(-dt * 9), list = this.list; list.length = 0;
+    for (const m of this.ships.values()) {
+      const dx = m.goX - m.x, dz = m.goZ - m.z, d = Math.hypot(dx, dz), going = d > 0.25, want = going ? Math.atan2(dx, dz) : m.goFace, turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face));
+      m.x += dx * k; m.z += dz * k; m.y += (m.goY + Math.sin(T * 1.2 + m.seed) * 0.04 - m.y) * k;
+      m.face += turn * (1 - Math.exp(-dt * 8)); m.bank += (clamp(-turn * 0.8, -0.9, 0.9) - m.bank) * k;
+      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = 1.16 * (1 - staged) * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
+      list.push(m);
+    }
+    if (!staged) for (const f of this.promised) { f.ghost = 0.8 + 0.2 * Math.sin(T * 3); list.push(f); }
+    for (const f of this.flying) list.push(f);
+    this.fleets.draw(list, p.paint.color, staged < 0.2);
+    this.arrows.draw(p.arrows, p.paint.color);
     this.space.update(this.camera, this.film.height);
     this.film.grade.bloom = content.view.main.bloom * 2.1; this.film.focus = D;
     this.film.render(dt);
