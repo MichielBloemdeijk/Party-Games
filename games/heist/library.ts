@@ -8,7 +8,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   view: { main: {} },
   loot: {
     // For one person
-    bag: { name: "Bag of cash", shape: "bag", value: 7, pace: 0.95, fragile: 0, loud: 0, lootColor: "#5f8f5a" },
+    bag: { name: "Bag of cash", shape: "bag", value: 7, pace: 0.95, fragile: 0, loud: 0, lootColor: "#e2c691" },
     vase: { name: "Old vase", shape: "vase", value: 11, pace: 0.9, fragile: 0.5, loud: 6, lootColor: "#4f7fc4" },
     painting: { name: "Painting", shape: "painting", value: 12, long: 1.1, wide: 0.3, pace: 0.84, fragile: 0.25, loud: 3, lootColor: "#c99a3b" },
     clock: { name: "Alarm clocks", shape: "clock", value: 9, pace: 0.92, fragile: 0.2, loud: 7, lootColor: "#d8705a" },

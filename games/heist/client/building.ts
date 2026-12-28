@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { CELL, DOOR, OUTSIDE, type Door, type Place } from "../place.ts";
 import type { LevelDef } from "../spec.ts";
-import { LOW, TALL, banner, chandelier, curtain, picture, pipes, sconce, screens, shelf, wreck, type Tones } from "./furniture.ts";
-import { WALL, shine, type Light } from "./glow.ts";
+import { LOW, TALL, banner, chandelier, clutter, curtain, picture, pipes, sconce, screens, shelf, wreck, type Tones } from "./furniture.ts";
+import { WALL, clears, shine, type Light } from "./glow.ts";
 import type { Mirror } from "./mirror.ts";
 import { floors, themesOf, walls, windowsOf, type Theme } from "./rooms.ts";
 import { G, drop, mat, put, shade, soft, some, still, turned } from "./shapes.ts";
@@ -85,6 +85,14 @@ export class Building {
       this.beacons.push(b);
       const red = new THREE.Group(); red.position.set(b.x, WALL - 0.1, r.y); put(red, G.box, mat("#2a2f3f", { metal: 0.5, rough: 0.4 }), 0, 0, 0.06, [0.24, 0.12, 0.14]); put(red, G.half, mat("#ff3b30", { glow: 0.7, rough: 0.2 }), 0, 0.06, 0.08, [0.09, 0.14, 0.09]); hung.add(red);
     });
+    // Small things in the corners and along the walls.
+    for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
+      const n = y * p.w + x, i = at(x, y) === CELL.FLOOR ? roomAt(x, y) : -1;
+      if (i < 0) continue;
+      const [a, u, v] = at(x, y - 1) === CELL.WALL ? [0, 0, -0.5] : at(x - 1, y) === CELL.WALL ? [H, -0.5, 0] : at(x + 1, y) === CELL.WALL ? [-H, 0.5, 0] : [9, 0, 0], corner = Number(at(x, y - 1) === CELL.WALL) + Number(at(x - 1, y) === CELL.WALL || at(x + 1, y) === CELL.WALL) > 1;
+      if (a > 8 || some(n * 2.3 + 1) > (corner ? 0.95 : software ? 0.12 : 0.4) || p.doors.some((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x - 0.5, d.y + (d.flat ? 0.5 : 1) - y - 0.5) < 2.1) || Math.hypot(p.phone.x - x - 0.5, p.phone.y - y - 0.5) < 1.6 || Math.hypot(p.fuse.x - x - 0.5, p.fuse.y - y - 0.5) < 1.6) continue;
+      const g = new THREE.Group(); g.position.set(x + 0.5 + u + (corner && !a ? (at(x - 1, y) === CELL.WALL ? -0.25 : 0.25) : 0), 0.01, y + 0.5 + v); g.rotation.y = a; clutter(g, n, themes[i]); tall.add(g);
+    }
     // ------------------------------------------------ doors
     const wood = mat("#6d4229", { rough: 0.42 }), trim = mat("#8b5a37", { rough: 0.45 });
     this.gates = p.doors.map((d, n) => {
@@ -141,7 +149,7 @@ export class Building {
     g.font = font; c.width = Math.ceil(g.measureText(text).width) + 90; c.height = 170; g.font = font; g.textBaseline = "middle"; g.lineJoin = "round";
     g.shadowColor = "#ff9a3c"; g.shadowBlur = 30; g.fillStyle = "#ffcf7a"; g.fillText(text, 45, 90); g.shadowBlur = 0; g.lineWidth = 5; g.strokeStyle = "#fff2cf"; g.strokeText(text, 45, 90);
     const map = new THREE.CanvasTexture(c), high = 1.5, m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }), mesh = new THREE.Mesh(new THREE.PlaneGeometry(high * c.width / c.height, high), m);
-    map.colorSpace = THREE.SRGBColorSpace; m.color.setScalar(1.7); mesh.position.set(p.w / 2, WALL + 0.95, OUTSIDE + 0.5); mesh.layers.enable(1);
+    map.colorSpace = THREE.SRGBColorSpace; m.color.setScalar(1.7); clears(m); mesh.position.set(p.w / 2, WALL + 0.95, OUTSIDE + 0.5); mesh.layers.enable(1);
     const frame = new THREE.Group(), iron = mat("#1c2130", { metal: 0.5, rough: 0.5 }), W = high * c.width / c.height; put(frame, G.box, iron, 0, 0.12, 0, [W, 0.06, 0.06]); put(frame, G.box, iron, 0, 1.6, 0, [W, 0.05, 0.05]);
     for (let i = 0; i <= Math.round(W / 1.1); i++) { put(frame, G.box, iron, -W / 2 + i * W / Math.round(W / 1.1), 0.8, -0.06, [0.05, 1.6, 0.05]); }
     frame.position.set(p.w / 2, WALL, OUTSIDE + 0.42); this.obj.add(still(frame), mesh);

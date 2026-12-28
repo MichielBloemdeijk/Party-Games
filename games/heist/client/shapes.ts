@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { software, solid } from "../../../core/client/device.ts";
 import { noiseUniform, patch } from "../../../core/client/shade.ts";
 import { bevel } from "../../../core/client/surface.ts";
-import { lit, sinks } from "./glow.ts";
+import { clears, lit, sinks } from "./glow.ts";
 
 /** Simple shapes of size 1, shared by everything on screen. */
 export const G = {
@@ -49,8 +49,8 @@ export function mat(color: string, o: { glow?: number; rough?: number; metal?: n
 }
 /** The materials behind `mat`: one for solid things, one for glass. `hung` ones sink into the floor together with the wall they are on. */
 const made = new Map<string, THREE.Material>();
-export function clay(glass = false, hung = false): THREE.Material {
-  const key = `${glass}${hung}`;
+export function clay(glass = false, hung = false, bright = false): THREE.Material {
+  const key = `${glass}${hung}${bright}`;
   let m = made.get(key);
   if (m) return m;
   m = solid({ color: "#ffffff", vertexColors: true, roughness: 1, metalness: 1, ...(glass ? { transparent: true, opacity: 0.45, depthWrite: false } : {}) });
@@ -64,7 +64,8 @@ export function clay(glass = false, hung = false): THREE.Material {
     light: "totalEmissiveRadiance += diffuseColor.rgb * vStuff.z;",
   });
   if (hung) sinks(m);
-  lit(m, { glow: "vStuff.z" });
+  lit(m, { glow: "vStuff.z", lift: bright ? 0.38 : 0 });
+  clears(m);
   made.set(key, m);
   return m;
 }
@@ -85,7 +86,7 @@ export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Mate
 }
 const color = new THREE.Color();
 /** Turns a group of many shapes into one shape, and one more for its glass. What is in there with another material stays as it is. */
-export function still(g: THREE.Group, o: { shadow?: boolean; hung?: boolean } = {}): THREE.Group {
+export function still(g: THREE.Group, o: { shadow?: boolean; hung?: boolean; bright?: boolean } = {}): THREE.Group {
   g.updateWorldMatrix(true, true);
   const where: [string, number, number, number][] = [], filled = [0, 0];
   const inverse = g.matrixWorld.clone().invert(), parts: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []], used: THREE.Mesh[] = [], free: THREE.BufferGeometry[] = [];
@@ -111,7 +112,7 @@ export function still(g: THREE.Group, o: { shadow?: boolean; hung?: boolean } = 
   const out: (THREE.BufferGeometry | null)[] = [null, null];
   parts.forEach((list, glass) => {
     if (!list.length) return;
-    const geo = mergeGeometries(list)!, mesh = new THREE.Mesh(geo, clay(!!glass, o.hung));
+    const geo = mergeGeometries(list)!, mesh = new THREE.Mesh(geo, clay(!!glass, o.hung, o.bright));
     for (const p of list) p.dispose();
     geo.computeBoundingSphere();
     mesh.castShadow = !glass && o.shadow !== false; mesh.receiveShadow = true; mesh.layers.enable(1);

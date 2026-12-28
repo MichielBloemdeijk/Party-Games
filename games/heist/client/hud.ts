@@ -265,7 +265,7 @@ export class Hud {
       else if (self.can === "fuse") { tag(place.fuse.x, place.fuse.y, 2.2, "word", "fuse", "No cameras, no lasers", 0, 0, "#54d6ff"); point = { x: place.fuse.x, y: place.fuse.y, r: 0.6 }; }
       // Which way the car is, when it is off the screen
       if ((state.stage === "quiet" || state.stage === "alarm") && place.cars[self.team - 1]) {
-        const c = view.carAt(self.team - 1), s = view.toScreen(c.x, c.y, 0.5), W = innerWidth, H = innerHeight, side = touch ? 34 : 52, top = H * (W < 560 ? 0.2 : 0.2), low = touch ? 40 : 60;
+        const c = view.carAt(self.team - 1), s = view.toScreen(c.x, c.y, 0.5), W = innerWidth, H = innerHeight, side = touch ? 34 : 52, top = H * 0.29, low = touch ? 40 : 60;
         if (s.x < 10 || s.x > W - 10 || s.y < 50 || s.y > H - 10) {
           let x = Math.max(side, Math.min(W - side, s.x)); const y = Math.max(top, Math.min(H - low, s.y));
           // Not below your own thumbs.

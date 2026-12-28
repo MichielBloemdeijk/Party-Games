@@ -139,12 +139,14 @@ function draw(level: LevelDef, rng: Rng, crews: number, sizes: (kind: string) =>
 
   const place: Place = { w, h, cells, rooms, doors, cars, cameras: [], lasers: [], items: [], rounds: [], phone: { x: 0, y: 0, a: 0 }, fuse: { x: 0, y: 0, a: 0 }, bins: [] };
   const byDoor = (x: number, y: number, far: number) => doors.some((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x, d.y + (d.flat ? 0.5 : 1) - y) < far);
-  // Something to hide behind. It never makes a way narrower than two squares.
-  for (const r of rooms) for (let n = Math.floor(r.w * r.h / 13); n > 0; n--) {
-    const x = int(rng, r.x, r.x + r.w - 1), y = int(rng, r.y, r.y + r.h - 1), wall = x === r.x || y === r.y || x === r.x + r.w - 1 || y === r.y + r.h - 1;
-    if (cells[y * w + x] !== CELL.FLOOR || byDoor(x + 0.5, y + 0.5, 2.6)) continue;
-    set(x, y, wall && rng() < 0.7 ? CELL.LOW : CELL.TALL);
-    if (!roomy(place, r)) set(x, y, CELL.FLOOR);
+  // Something to hide behind, most of it along the walls, as in a real room. It never makes a way narrower than two squares.
+  for (const r of rooms) for (let n = Math.floor(r.w * r.h * 1.3), left = Math.floor(r.w * r.h / 6.5), mid = Math.floor(r.w * r.h / 26); n > 0 && left > 0; n--) {
+    let x = int(rng, r.x, r.x + r.w - 1), y = int(rng, r.y, r.y + r.h - 1);
+    if (n > r.w * r.h / 3) { const k = int(rng, 0, 4); if (k < 2) y = r.y; else if (k === 2) y = r.y + r.h - 1; else if (k === 3) x = r.x; else x = r.x + r.w - 1; }
+    const back = y === r.y, wall = x === r.x || back || x === r.x + r.w - 1 || y === r.y + r.h - 1;
+    if (cells[y * w + x] !== CELL.FLOOR || byDoor(x + 0.5, y + 0.5, 2.6) || (!wall && mid <= 0)) continue;
+    set(x, y, rng() < (back ? 0.4 : wall ? 0.8 : 0.35) ? CELL.LOW : CELL.TALL);
+    if (!roomy(place, r)) set(x, y, CELL.FLOOR); else { left--; if (!wall) mid--; }
   }
 
   // Loot. Something big goes where it fits.

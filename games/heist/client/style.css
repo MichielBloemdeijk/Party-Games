@@ -32,7 +32,7 @@
 .gh-line { top: calc(var(--safe-t) + 80 * var(--u)) !important; }
 
 /* On top of things in the world */
-.hs-tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: calc(6 * var(--u)); white-space: nowrap; font-size: calc(22 * var(--u)); line-height: 1; isolation: isolate; }
+.hs-tag { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: calc(6 * var(--u)); white-space: nowrap; z-index: 3; font-size: calc(22 * var(--u)); line-height: 1; isolation: isolate; }
 .hs-tag > i:empty, .hs-tag > b:empty, .hs-tag > span:empty { display: none; }
 .hs-tag.price { padding: calc(6 * var(--u)) calc(12 * var(--u)) calc(7 * var(--u)) calc(26 * var(--u)); color: var(--ink); font-size: calc(24 * var(--u)); }
 .hs-tag.price::before { content: ""; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle at calc(15 * var(--u)) 50%, var(--ink) calc(3.6 * var(--u)), transparent calc(4.2 * var(--u))), #ffd34d; clip-path: polygon(calc(12 * var(--u)) 0, 100% 0, 100% 100%, calc(12 * var(--u)) 100%, 0 50%); }
@@ -42,7 +42,7 @@
 .hs-tag.pin > i, .hs-tag.word > i { position: relative; display: grid; place-items: center; width: calc(38 * var(--u)); height: calc(38 * var(--u)); margin-bottom: calc(9 * var(--u)); border-radius: 50%; background: var(--c); color: var(--ink); border: calc(3 * var(--u)) solid var(--ink); font-size: calc(22 * var(--u)); }
 .hs-tag.pin > i::after, .hs-tag.word > i::after { content: ""; position: absolute; top: 96%; border: calc(8 * var(--u)) solid transparent; border-top-color: var(--ink); }
 .hs-arrow { position: absolute; left: 0; top: 0; width: calc(54 * var(--u)); height: calc(54 * var(--u)); display: grid; place-items: center; border-radius: 50%; border: calc(3.5 * var(--u)) solid var(--ink); background: var(--c); font-size: calc(30 * var(--u)); }
-.hs-arrow > * { grid-area: 1 / 1; } .hs-arrow .gh-sign svg { stroke: var(--ink); stroke-width: 2.6; paint-order: stroke; }
+.hs-arrow > * { grid-area: 1 / 1; } .hs-arrow .gh-sign { color: #fff; z-index: 1; } .hs-arrow .gh-sign svg { stroke: var(--ink); stroke-width: 2.6; paint-order: stroke; }
 .hs-arrow > i { width: calc(96 * var(--u)); height: calc(26 * var(--u)); background: linear-gradient(var(--c), var(--c)) 100% 50% / calc(18 * var(--u)) 100% no-repeat; clip-path: polygon(100% 50%, 82% 0, 82% 100%); filter: drop-shadow(0 0 1px var(--ink)); }
 .hs-arrow.hurry { animation: hs-hurry .5s infinite alternate; } @keyframes hs-hurry { to { scale: 1.18; } }
 .hs-ring { position: absolute; left: 0; top: 0; width: calc(40 * var(--u)); height: calc(40 * var(--u)); border-radius: 50%; border: calc(3 * var(--u)) solid var(--ink); background: radial-gradient(circle, var(--ink) 38%, transparent 40%), conic-gradient(#7dff8f var(--k), #33407a 0); } .hs-ring.fight { background: radial-gradient(circle, var(--ink) 38%, transparent 40%), conic-gradient(#ff5a4f var(--k), #33407a 0); scale: 1.3; }

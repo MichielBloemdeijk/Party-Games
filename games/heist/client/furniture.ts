@@ -115,6 +115,19 @@ export const TALL: Record<string, Piece> = {
   barrel: (g, n) => { const w = mat("#8a5a34", { rough: 0.7 }); for (const [x, z, y, s] of [[-0.18, -0.12, 0, 1], [0.22, 0.14, 0, 0.9], [0, 0, 0.78, 0.85]] as const) { put(g, turned([[0.22, 0], [0.28, 0.2], [0.29, 0.38], [0.28, 0.56], [0.22, 0.76], [0, 0.76]], 18), w, x, y, z, s); for (const h of [0.14, 0.6]) put(g, G.thin, mat("#3a3f4c", IRON), x, y + h * s, z, 0.275 * s); } void n; },
 };
 
+/** Small things along the walls. You walk past them, so they are never in the way. The wall is at z = 0, and they stay within 0.36 of it. */
+export function clutter(g: THREE.Object3D, n: number, c: Tones): void {
+  const k = Math.floor(some(n * 3.1) * 8), w = mat(shade(c.wood, 0.02), { rough: 0.6 });
+  if (k === 0) { put(g, turned([[0.1, 0], [0.15, 0.2], [0.16, 0.24], [0, 0.22]], 16), mat(c.accent, { rough: 0.4 }), 0, 0, 0.19); for (let i = 0; i < 7; i++) put(g, G.ball, mat(i % 2 ? "#3f9f63" : "#2f7f4c", { rough: 0.8 }), Math.cos(i * 2.4) * 0.11, 0.36 + (i % 3) * 0.08, 0.19 + Math.sin(i * 2.4) * 0.08, [0.09, 0.13, 0.03], [0.3, i * 2.4, 0.4]); }
+  else if (k === 1) { for (let i = 0; i < 5; i++) put(g, G.box, mat(BOOKS[(i + Math.floor(some(n) * 8)) % 8], { rough: 0.8 }), (some(n + i) - 0.5) * 0.06, 0.03 + i * 0.056, 0.18, [0.3 - i * 0.02, 0.05, 0.22], [0, (some(n + i * 3) - 0.5) * 0.7, 0]); }
+  else if (k === 2) { put(g, turned([[0.12, 0], [0.13, 0.5], [0.15, 0.52], [0, 0.48]], 16), brass(), 0, 0, 0.18); for (let i = 0; i < 3; i++) { put(g, G.tube, mat(pick(n + i, ["#c8453a", "#2f5a8f", "#2b2a36"]), { rough: 0.9 }), -0.05 + i * 0.05, 0.5, 0.16 + i * 0.03, [0.028, 0.72, 0.028], [0.08, 0, 0.12 - i * 0.12]); put(g, G.ring, w, -0.09 + i * 0.09, 0.89, 0.19, 0.05, [H, 0, 0]); } }
+  else if (k === 3) { put(g, turned([[0.11, 0], [0.14, 0.3], [0.15, 0.31], [0.11, 0.3], [0, 0.2]], 16), mat("#4d5468", { metal: 0.5, rough: 0.4 }), 0, 0, 0.19); for (let i = 0; i < 4; i++) put(g, G.low, mat("#f4efe2", { rough: 0.95 }), Math.cos(i * 1.7) * 0.06 + (i > 2 ? 0.2 : 0), i > 2 ? 0.05 : 0.31, 0.19 + Math.sin(i * 1.7) * 0.05, 0.055); }
+  else if (k === 4) { put(g, turned([[0.09, 0], [0.16, 0.16], [0.17, 0.3], [0.09, 0.46], [0.07, 0.52], [0.11, 0.58], [0.05, 0.52]], 18), mat(c.accent, { rough: 0.2 }), 0, 0, 0.2); put(g, G.thin, brass(), 0, 0.3, 0.2, 0.168); for (let i = 0; i < 4; i++) put(g, G.tube, mat("#d9c58a", { rough: 0.9 }), (i - 1.5) * 0.04, 0.8, 0.18, [0.012, 0.5, 0.012], [0, 0, (1.5 - i) * 0.14]); }
+  else if (k === 5) { put(g, G.box, mat("#c99a5c", { rough: 0.9 }), 0, 0.15, 0.18, [0.38, 0.3, 0.32], [0, 0.12, 0]); put(g, G.box, mat("#eadfc4", { rough: 0.6 }), 0, 0.302, 0.18, [0.08, 0.006, 0.32], [0, 0.12, 0]); put(g, G.box, mat("#b98a4e", { rough: 0.9 }), 0.04, 0.39, 0.17, [0.26, 0.18, 0.24], [0, -0.3, 0]); }
+  else if (k === 6) { put(g, G.box, w, 0, 0.36, 0.15, [0.62, 0.035, 0.27]); for (const s of [-1, 1]) for (const z of [0.05, 0.25]) put(g, G.tube, w, s * 0.27, 0.18, z, [0.018, 0.36, 0.018]); tableLamp(g, -0.17, 0.375, 0.15); books(g, 0.12, 0.375, 0.14, 0.24, n, 0.17); }
+  else { put(g, soft(0.44, 0.24, 0.32, 0.1), mat(c.cloth, { rough: 0.95 }), 0, 0.13, 0.19); for (const s of [-1, 1]) for (const z of [0.08, 0.3]) put(g, G.tube, w, s * 0.16, 0.03, z, [0.022, 0.07, 0.022]); }
+}
+
 /** What is left of a desk after somebody ran through it. */
 export function wreck(g: THREE.Object3D, n: number, c: Tones): void {
   const w = [mat(c.wood, { rough: 0.6 }), mat(shade(c.wood, 0.08), { rough: 0.75 }), mat(shade(c.wood, -0.08), { rough: 0.8 })];

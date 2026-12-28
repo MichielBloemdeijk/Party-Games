@@ -17,6 +17,8 @@ export const place = {
   cops: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
   /** Around whom the walls sink into the floor: x, z, on or off, and how far to the south. And how high walls are. */
   me: { value: new THREE.Vector4(0, 0, 0, 4.4) }, high: { value: 1 },
+  /** Where you are as the camera sees it. What is above you gets holes, so that nobody gets lost below a tree. */
+  eye: { value: new THREE.Vector4(0, 0, 0, 0) },
   time: clock,
 };
 export const WALL = 2.15, SUNK = 0.62;
@@ -27,6 +29,19 @@ export function sinks<M extends THREE.Material>(m: M, wall = false): M {
   return patch(m, {
     key: `sinks${wall}`, uniforms: { me: place.me, high: place.high }, head: `uniform vec4 me; uniform float high; ${CUT}`, attributes: wall ? "attribute float across;" : "",
     move: `vec4 w_ = modelMatrix * vec4(transformed, 1.); float k_ = cutaway(w_.xyz)${wall ? " * across" : ""}; ${wall ? `transformed.y *= mix(high, ${(SUNK / WALL).toFixed(3)}, k_);` : `transformed.y -= (${WALL.toFixed(2)} * high - ${SUNK.toFixed(2)}) * k_ + ${WALL.toFixed(2)} * (1. - high);`}`,
+  });
+}
+
+/** Things above head height let you through when they are in front of you. */
+export function clears<M extends THREE.Material>(m: M): M {
+  return patch(m, {
+    key: "clears", uniforms: { seeEye: place.eye }, head: "varying float vHigh; varying vec3 vSee; uniform vec4 seeEye;",
+    vertex: `vec4 hi_ = vec4(transformed, 1.);
+#ifdef USE_INSTANCING
+hi_ = instanceMatrix * hi_;
+#endif
+hi_ = modelMatrix * hi_; vHigh = hi_.y; vSee = (viewMatrix * hi_).xyz;`,
+    color: `if (seeEye.w > 0. && vHigh > 1.15) { vec3 q = vSee; float d = length(q - seeEye.xyz * (dot(q, seeEye.xyz) / dot(seeEye.xyz, seeEye.xyz))), k = smoothstep(seeEye.w, seeEye.w * .45, d) * step(length(q), length(seeEye.xyz) - (seeEye.w > 2.5 ? 3.4 : .4)) * .86; vec2 g = floor(mod(gl_FragCoord.xy, 4.)); float b = fract((g.x * 5. + g.y * 7. + g.x * g.y * 3.) / 16.); if (k > b + .03) discard; }`,
   });
 }
 

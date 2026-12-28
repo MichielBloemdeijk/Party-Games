@@ -12,7 +12,7 @@ import { CAMERA_WIDE, cameraAim, laserOn } from "../guards.ts";
 import { DOOR, LANE, OUTSIDE, lap, onRoad } from "../place.ts";
 import { CHASE, DIZZY, FLY, HELD, LOOK, type Fx, type Guard, type HeistState, type Loot, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { Beam, Cone, Rays } from "./beams.ts";
+import { Beam, Cone, Glints, Rays, puddle } from "./beams.ts";
 import { Building } from "./building.ts";
 import { BACK, Ride, SEATS, policeCar, roofLights } from "./cars.ts";
 import { place as light } from "./glow.ts";
@@ -62,13 +62,12 @@ export class View {
   private cops: Cop[] = [];
   private bits = new Map<string, { obj: THREE.Object3D; x: number; y: number }>();
   private bins: { obj: THREE.Group; fall: number; a: number }[] = [];
-  private rays = new Rays();
+  private rays = new Rays(); private glints = new Glints();
   private torches = new Lamps(24);
   private rings = new THREE.InstancedMesh(G.flat, paint("#ffffff", 0.95), 24);
   private me = new THREE.Mesh(G.flat, paint("#ffffff", 1));
   private want = new THREE.Mesh(G.flat, paint("#ffd166", 1));
   private point_ = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.32, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: "#ffd166", toneMapped: false }));
-  private water = paint("#7fd4f2", 0.5);
   private blobs = new THREE.InstancedMesh(G.spot, paint("#05060f", 0.34), 80);
   private shot: Shot = { x: 20, y: 17, zoom: 30, tilt: 56, yaw: 0 };
   private cut = true;
@@ -87,7 +86,7 @@ export class View {
     this.rings.frustumCulled = this.blobs.frustumCulled = false; this.rings.renderOrder = 2; this.blobs.renderOrder = 1;
     this.me.renderOrder = this.want.renderOrder = 3; this.torches.obj.traverse((o) => o.layers.enable(1));
     for (let i = 0; i < 24; i++) this.torches.add({ x: 0, y: -90, z: 0, color: "#ffffff", size: 0.01, pool: 0 });
-    this.scene.add(this.me, this.want, this.point_, this.blobs, this.rings, this.rays.obj, this.torches.obj);
+    this.scene.add(this.me, this.want, this.point_, this.blobs, this.rings, this.rays.obj, this.glints.obj, this.torches.obj);
   }
 
   toScreen(x: number, y: number, up: number): { x: number; y: number } {
@@ -148,8 +147,8 @@ export class View {
     this.drawGuards(state, content, ground, dt, dark, wide);
     this.drawBits(state, dt);
     this.drawPolice(state, ground, dt, loud, content);
-    this.rays.step(dt);
-    if (Math.random() < dt * 3 && B.street.drains.length) { const d = B.street.drains[Math.floor(Math.random() * B.street.drains.length)]; this.fx.smoke(d.x, 0.1, d.y, 1, "#8a93b8", { speed: 0.3, up: 1.1, size: 0.9, life: 2.6, alpha: 0.2 }); }
+    this.rays.step(dt); this.glints.step(dt); puddle.uniforms.now.value = this.now;
+    if (Math.random() < dt * 8 && B.street.drains.length) { const d = B.street.drains[Math.floor(Math.random() * B.street.drains.length)]; this.fx.smoke(d.x, 0.1, d.y, 1, "#8a93b8", { speed: 0.4, up: 1.3, size: 0.6, life: 2.2, alpha: 0.12 }); }
     this.move(state, ground, mine, self, dt, real, wide);
   }
 
@@ -212,7 +211,7 @@ export class View {
       // Whoever carries it, sweats.
       if (big && l.state === HELD && t.speed > 0.4) for (const p of holding) if (Math.random() < dt * 2.4) this.fx.burst(p.x, 1.5, p.y, 1, "#9fdcff", { speed: 1.6, up: 3, size: 0.09, life: 0.45 });
       // It all glitters, so that you see from far away what is worth something.
-      if (!wide && l.state !== HELD && Math.random() < dt * (0.5 + l.value / 40)) this.fx.star(t.x + (Math.random() - 0.5) * d.long * 0.9, 0.35 + Math.random() * (big ? 0.9 : 0.4), t.y + (Math.random() - 0.5) * d.wide, 0.34 + Math.random() * 0.2, "#fff0b8", 0.34);
+      if (!wide && Math.random() < dt * (1.1 + l.value / 22)) this.glints.add(t.x + (Math.random() - 0.5) * d.long * 0.8, t.h + 0.25 + Math.random() * (big ? 0.8 : 0.45), t.y + (Math.random() - 0.5) * d.wide * 0.8, 0.7 + Math.random() * 0.6);
       if (d.trick === "sleeper" && !t.obj.userData.guard) { const h = new Hero("#39497f", GUARD_SKIN), g = new THREE.Group(); h.wear(capModel()); h.pose({ dt: 0.1, speed: 0, aim: 0, size: 0.92, flash: 0, body: "fall" }); h.obj.rotation.set(0, 0, Math.PI / 2); h.obj.position.set(0.72, 0.68, 0.05); g.add(h.obj); t.obj.add(g); t.obj.userData.guard = g; }
       if (t.obj.userData.guard) { (t.obj.userData.guard as THREE.Group).visible = !l.awake; if (!l.awake && Math.random() < dt * 0.9) this.fx.burst(t.x, 1.1, t.y, 1, "#bcd4ff", { speed: 0.3, up: 1.6, size: 0.24, life: 1.2, gravity: 0 }); }
     }
@@ -231,7 +230,7 @@ export class View {
     return { ...at, h: 0 };
   }
   /** In a scene everybody turns a bit to the public. */
-  private toCamera(a: number): number { return a + turn(a, Math.PI / 2 + this.shot.yaw) * 0.6; }
+  private toCamera(a: number): number { return a + turn(a, Math.PI / 2 - this.shot.yaw) * 0.82; }
 
   private drawPeople(state: HeistState, content: Content, me: string, pos: (id: string, p: Player) => Spot, dt: number): void {
     let blobs = 0, rings = 0;
@@ -275,7 +274,7 @@ export class View {
       if (ringed && rings < 24) { this.rings.setMatrixAt(rings, this.m.makeScale(0.5, 1, 0.5).setPosition(at.x, 0.03, at.y)); this.rings.setColorAt(rings++, this.c.set(p.left ? "#ff7a2a" : TEAM_COLORS[p.team] ?? "#ffffff")); }
       if (id === me && ringed) { this.me.visible = true; this.me.position.set(at.x, 0.036, at.y); this.me.scale.setScalar(0.66 + Math.sin(this.now * 5) * 0.03); }
       if (blobs < 80) this.blobs.setMatrixAt(blobs++, this.m.makeScale(0.46, 1, 0.46).setPosition(at.x, p.seat ? -1 : 0.024, at.y));
-      this.spots.set(id, this.toScreen(at.x, at.y, y + 1.72));
+      if (!scene || id !== me) this.spots.set(id, this.toScreen(at.x, at.y, y + 1.72));
     }
     for (const t of this.things.values()) if (blobs < 80 && t.h > 0.05) { const d = content.loot[t.kind], r = d ? Math.max(d.long, d.wide) * 0.52 : 0.4; this.blobs.setMatrixAt(blobs++, this.m.makeScale(r, 1, r).setPosition(t.x, 0.022, t.y)); }
     this.blobs.count = blobs; this.blobs.instanceMatrix.needsUpdate = true;
@@ -313,7 +312,7 @@ export class View {
     for (const [id, b] of this.bits) if (!state.bits.has(id)) { drop(b.obj); this.bits.delete(id); }
     for (const [id, b] of state.bits) {
       let v = this.bits.get(id);
-      if (!v) { const obj = b.kind === "water" ? new THREE.Mesh(G.spot, this.water) : coneModel(); if (b.kind === "water") obj.scale.set(b.r, 1, b.r * 0.86); this.scene.add(obj); this.bits.set(id, (v = { obj, x: b.x, y: b.y })); }
+      if (!v) { const obj = b.kind === "water" ? new THREE.Mesh(G.spot, puddle) : coneModel(); if (b.kind === "water") obj.scale.set(b.r * 1.15, 1, b.r); this.scene.add(obj); this.bits.set(id, (v = { obj, x: b.x, y: b.y })); }
       const k = 1 - Math.exp(-26 * dt);
       v.x += (b.x - v.x) * k; v.y += (b.y - v.y) * k;
       v.obj.position.set(v.x, b.kind === "water" ? 0.026 : 0.7, v.y);
@@ -428,6 +427,7 @@ export class View {
     cam.far = Math.max(90, far * 2.2 + 40); cam.near = Math.max(0.5, far * 0.12); cam.updateProjectionMatrix();
     cam.up.set(0, 1, 0); cam.position.set(s.x + jx + Math.sin(s.yaw) * Math.cos(el) * far, 0.5 + Math.sin(el) * far, s.y + jy + Math.cos(s.yaw) * Math.cos(el) * far); cam.lookAt(s.x + jx, 0.5, s.y + jy);
     this.feel.aim(cam, far);
+    cam.updateMatrixWorld(); const eye = light.eye.value; if (a && !wide) { this.v.set(light.me.value.x, 0.9, light.me.value.y).applyMatrix4(cam.matrixWorldInverse); eye.set(this.v.x, this.v.y, this.v.z, this.stage < 0 ? 1.75 : 3.2); } else eye.w = 0;
     const studio = this.studio; if (this.w !== W || this.h !== D) { this.w = W; this.h = D; studio.resize(W, D, small); this.mirror.resize(Math.min(960, W * 0.5), Math.min(540, D * 0.5)); }
     studio.pace(real * 1000);
     studio.look(s.x, 0.4, s.y, Math.min(30, Math.max(9, s.zoom * Math.max(0.62, shape * 0.56))));
