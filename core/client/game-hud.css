@@ -269,13 +269,29 @@ body:has(.gh-own.side:not([hidden])) .gh-feed { top: auto; bottom: 34vh; }
   .gh-name.gh-name { bottom: 3.5%; } .gh-end:not(.listed) .gh-name.gh-name :is(b, em) { font-size: calc(66 * var(--u)); } .gh-end:not(.listed) .gh-name.gh-name b.mid { font-size: calc(56 * var(--u)); } .gh-end:not(.listed) .gh-name.gh-name b.long { font-size: calc(48 * var(--u)); } .gh-end:not(.listed) .gh-name > .gh-sign { font-size: calc(48 * var(--u)); }
   /* Leave the podium and the winner's name above the order. */
   #gh .gh-end.listed .gh-name { --cap: 6vh; top: 38%; bottom: auto; }
-  #gh .gh-end.dueled .gh-name { --cap: 5vh; top: 32%; }
+  #gh .gh-end.dueled .gh-name { --cap: 4.7vh; top: 31.5%; }
+  #gh .gh-end.dueled .gh-spoils { font-size: min(2.4vh, 20px); rotate: -2deg; }
   #gh .gh-end.listed:not(.dueled) .gh-order { gap: calc(4 * var(--u)); --row: min(calc(48 * var(--u)), (50vh - 50px) / var(--n) - 4 * var(--u)); }
   .gh-order { left: 5vw; right: 5vw; top: auto; bottom: calc(18 * var(--u)); translate: none; width: auto; --row: min(calc(48 * var(--u)), (50vh - 50px) / var(--n) - 6px); } .gh-end.dueled .gh-order { top: auto; --row: min(calc(46 * var(--u)), (45vh - 24 * var(--u)) / var(--n) - 6 * var(--u)); gap: calc(5 * var(--u)); }
   .gh-end.listed .gh-name.gh-name { left: 0; right: 0; bottom: auto; top: 37%; } .gh-end.listed .gh-name b, .gh-end.listed .gh-name em { font-size: calc(54 * var(--u)); } .gh-end.listed .gh-name b.mid { font-size: calc(48 * var(--u)); } .gh-end.listed .gh-name b.long { font-size: calc(36 * var(--u)); } .gh-end.listed .gh-name > .gh-sign { font-size: calc(40 * var(--u)); }
   .gh-end.listed .gh-spoils { font-size: calc(24 * var(--u)); margin: 0; animation: none; } .gh-end.listed .gh-prize { font-size: calc(19 * var(--u)); margin-top: 0; }
   .gh-end.dueled .gh-name.gh-name { bottom: auto; top: 33%; } .gh-end.dueled .gh-prize { display: none; } .gh-end.dueled .gh-name:has(.gh-spoils)::after { display: none; } .gh-end.dueled .gh-spoils { order: 4; }
-  .gh-duel { bottom: auto; top: calc(50% - 62 * var(--u)); --high: calc(80 * var(--u)); font-size: calc(24 * var(--u)); } .gh-duel .you small, .gh-duel .foe small { font-size: .62em; } .gh-duel .gh-head { font-size: 1.55em; } .gh-duel > div { gap: .18em; padding: 0 .55em 0 .5em; } .gh-duel .you:not(:has(+ em)) { padding-right: 1.1em; } .gh-duel .foe { padding: 0 .3em 0 1.25em; } .gh-duel .so { padding: 0 .3em 0 .7em; } .gh-duel .so b { font-size: .92em; } .gh-duel .so small { font-size: .62em; } .gh-duel .gh-planet { font-size: .95em; margin-right: .15em; } .gh-duel em { font-size: .8em; margin: 0 -.95em 0 -.45em; }
+  /* A long rival name must never push the outcome off the right edge. */
+  .gh-duel { bottom: auto; top: 42%; --high: 13vh; font-size: clamp(14px, 2.2vh, 20px); flex-wrap: wrap; }
+  .gh-duel > div { height: 50%; gap: .35em; }
+  .gh-duel .you, .gh-duel .foe { flex: 1; min-width: 0; }
+  .gh-duel .you { justify-content: flex-end; padding: 0 1.65em 0 .4em; }
+  .gh-duel .you:has(+ .so) { justify-content: center; padding: 0; }
+  .gh-duel .foe { padding: 0 .4em 0 1.65em; }
+  .gh-duel .foe::before { right: -20vw; }
+  .gh-duel em { font-size: .95em; margin: 0 -1.2em; }
+  .gh-duel .gh-head { font-size: 1.55em; }
+  .gh-duel .you small, .gh-duel .foe small { font-size: .6em; max-width: 24vw; }
+  .gh-duel .so { flex: 1 0 100%; margin: 0; justify-content: center; padding: 0 .6em; text-align: center; }
+  .gh-duel .so::before { left: -20vw; }
+  .gh-duel .so b { font-size: 1em; overflow-wrap: anywhere; }
+  .gh-duel .so small { font-size: .7em; margin-top: .12em; }
+  .gh-duel .gh-planet { font-size: 1em; }
 }
 @media (max-width: 360px) {
   #gh:has(.gh-scores.open) .gh-clock { font-size: calc(27 * var(--u)); padding: 0 calc(10 * var(--u)); }
@@ -298,6 +314,9 @@ body:has(.gh-own.side:not([hidden])) .gh-feed { top: auto; bottom: 34vh; }
   .gh-name { bottom: 3%; } .gh-end:not(.listed) .gh-name:has(.gh-spoils) :is(b, em):not(.long) { font-size: calc(80 * var(--u)); } .gh-end.listed .gh-name { right: 51vw; } .gh-end.listed .gh-name b, .gh-end.listed .gh-name em { font-size: calc(62 * var(--u)); } .gh-end.listed .gh-name b.mid { font-size: calc(48 * var(--u)); } .gh-end.listed .gh-name b.long { font-size: calc(32 * var(--u)); } .gh-end.listed .gh-name > .gh-sign { font-size: calc(48 * var(--u)); }
   .gh-order { --row: min(calc(46 * var(--u)), (100vh - 58px) / var(--n) - 5px); gap: 5px; } .gh-order:has(.gh-close) { top: calc(50% - 14px); } .gh-close { font-size: calc(19 * var(--u)); position: absolute; right: 0; top: calc(100% + 4px); margin: 0; }
   #gh .gh-end.dueled .gh-name { bottom: calc(88 * var(--u)); }
+  .gh-duel .foe small { max-width: 10vw; }
+  .gh-duel .so b { font-size: clamp(14px, 2.1vw, 19px); overflow-wrap: anywhere; }
+  .gh-duel .so small { font-size: 11px; }
   .gh-end.dueled .gh-order { top: 6px; gap: 3px; --row: min(calc(46 * var(--u)), (98vh - 92 * var(--u)) / var(--n) - 4px); } .gh-duel { --high: calc(78 * var(--u)); bottom: calc(6 * var(--u)); font-size: calc(30 * var(--u)); } .gh-end.dueled .gh-name { bottom: calc(88 * var(--u)); gap: 0 calc(10 * var(--u)); } .gh-end.dueled .gh-name b, .gh-end.dueled .gh-name em { font-size: calc(50 * var(--u)); } .gh-end.dueled .gh-name > .gh-sign { font-size: calc(38 * var(--u)); } .gh-end.dueled .gh-name:has(.gh-spoils)::after { display: none; } .gh-end.dueled .gh-spoils { order: 4; font-size: calc(23 * var(--u)); margin: 0; }
 }
 /* Twelve scores still have to stop above the high buttons of a sideways phone. */
