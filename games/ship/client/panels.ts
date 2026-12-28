@@ -6,8 +6,9 @@ import { ART, artName } from "../art.ts";
 import { whyNot, whyStay } from "../build.ts";
 import { nameOf } from "../crates.ts";
 import { GAP, SIDES } from "../deck.ts";
-import { NOTE_LENGTH, HOME, homeAt } from "../home.ts";
+import { NOTE_LENGTH, HOME, homeAt, placeAt, placeOf } from "../home.ts";
 import { C, PARTS, PART_IDS, isPart, partOf, type PartId } from "../parts.ts";
+import { PLACES } from "../places.ts";
 import type { Player, Prize } from "../schema.ts";
 import { aboard, finds } from "./finds.ts";
 import type { Doll } from "./doll.ts";
@@ -61,8 +62,9 @@ export class Panels {
     this.root.classList.toggle("prize", !!this.pending);
     this.landing(visible && !this.tools.free);
     this.root.hidden = !open;
+    if (visible && !this.tools.free) this.warm();
     if (!open || !ship) { this.key = ""; return; }
-    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
+    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${document.body.classList.contains("flies")}${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
     if (mode === "plan") this.room3d();
     if (key === this.key || this.drag) return;
     const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", onclick: () => this.tools.set("") }, "✕");
@@ -81,16 +83,34 @@ export class Panels {
     const name = (text: string) => el("b", { className: "name" }, text), there = (yes: (q: Player) => boolean) => [...state.players.values()].filter((q) => q.alive && yes(q));
     const port = (q: Player) => { const w = el("span", { className: "port", title: q.name }, face(colorOf(q), skinOf(this.desk.content() as never, q))); w.style.setProperty("--c", colorOf(q)); return w; };
     const globe = (id: string, big: boolean) => {
-      const h = state.homes.get(id)!, crowd = there((q) => q.on === HOME + h.slot), mail = id === me && h.unread, b = el("button", { className: `globe${self.on === HOME + h.slot ? " here" : ""}${mail ? " mail" : ""}`, ariaLabel: id === me ? "Your own planet" : `The planet of ${h.name || "somebody"}`, title: "Planet", onclick: go({ k: "planet", id }) }, el("i"), ...(big ? [name(h.name || "Somebody"), ...(keepsakes(h).length ? [el("small", {}, keepsakes(h)[0].title)] : [])] : []), ...(crowd.length ? [el("span", { className: "crowd" }, ...crowd.slice(0, 3).map(port))] : []));
+      const h = state.homes.get(id)!, crowd = there((q) => q.on === HOME + h.slot), mail = id === me && h.unread, b = el("button", { className: `globe${self.on === HOME + h.slot ? " here" : ""}${mail ? " mail" : ""}`, ariaLabel: id === me ? "Your own planet" : `The planet of ${h.name || "somebody"}`, title: "Planet", onclick: go({ k: "planet", id }) }, el("i", {}, this.pics.home(id, h)), ...(big ? [name(h.name || "Somebody"), ...(keepsakes(h).length ? [el("small", {}, keepsakes(h)[0].title)] : [])] : []), ...(crowd.length ? [el("span", { className: "crowd" }, ...crowd.slice(0, 3).map(port))] : []));
       b.style.setProperty("--c", colorOfHome(h)); return b;
     };
-    const list = [...state.ships].filter(([id]) => state.players.has(id)).sort(([a], [b]) => Number(b === me) - Number(a === me)), away = [...state.homes].filter(([id]) => !state.players.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
+    if (document.body.classList.contains("flies")) return this.sights();
+    const list = [...state.ships].filter(([id]) => state.players.has(id)).sort(([a], [b]) => Number(b === me) - Number(a === me)), away = [...state.homes].filter(([id]) => !state.players.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name)).slice(0, 8);
     const cards = list.map(([id, s]) => {
       const p = state.players.get(id)!, crowd = there((q) => q.ship === id && !q.on), here = self.ship === id && !self.on, lent = [...s.rooms.values()].find((r) => r.owner);
       const b = el("button", { className: `berth${here ? " here" : ""}`, ariaLabel: `Go to the ship of ${p.name}`, onclick: go({ k: "visit", id }) }, this.pics.ship(id, s, colorOf(p)), name(id === me ? "Your ship" : p.name), el("span", { className: "ports" }, ...(crowd.length ? crowd.slice(0, 6).map(port) : [el("small", {}, "Nobody aboard")]), ...(here ? [el("em", {}, "You are here")] : lent ? [el("small", {}, `Has ${lent.owner === me ? "your" : "a stolen"} ${partName(lent.part).toLowerCase()}`)] : [])));
       const w = el("div", { className: "dock" }, b); w.style.setProperty("--c", colorOf(p)); if (state.homes.has(id)) w.append(globe(id, false)); return w;
     });
     return [el("h2", {}, "Where to?"), el("div", { className: "docks" }, ...cards), ...(away.length ? [el("h3", {}, "Planets of friends who are away"), el("div", { className: "globes" }, ...away.map(([id]) => globe(id, true)))] : [])];
+  }
+  /** Where the pilot can fly to, never more than eight: your own planet, the planets of who is here, and the places that are closest. */
+  private sights(): Node[] {
+    const { state, me } = this.desk, self = state.players.get(me)!, s = state.ships.get(self.ship)!, far = (x: number, y: number) => Math.hypot(x - s.x, y - s.y), all: { to: number; name: string; d: number; color: string; pic: () => HTMLCanvasElement }[] = [];
+    for (const [id, h] of state.homes) if (id === me || state.players.get(id)?.alive) { const q = placeOf(id, h); all.push({ to: HOME + h.slot, name: id === me ? "Your planet" : h.name || "Somebody", d: id === me ? -1 : far(q.x, q.y) - 60, color: colorOfHome(h), pic: () => this.pics.home(id, h) }); }
+    PLACES.forEach((q, i) => all.push({ to: i + 1, name: q.name.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase()), d: far(q.x, q.y), color: q.ground, pic: () => this.pics.place(i) }));
+    const list = all.filter((q) => q.to !== s.at).sort((a, b) => a.d - b.d).slice(0, 8);
+    return [el("h2", {}, "Where to?"), el("div", { className: "sights" }, ...list.map((q) => { const b = el("button", { className: `sight${s.goes === q.to ? " here" : ""}`, ariaLabel: `Fly to ${q.name}`, onclick: () => { this.desk.order({ k: "go", to: q.to }); this.tools.set(""); tune([392, 587], 0.07); } }, q.pic(), el("b", { className: "name" }, q.name), el("small", {}, `${Math.max(5, Math.round((far(...(this.spotOf(q.to))) / 5)) * 5)} m`)); b.style.setProperty("--c", q.color); return b; }))];
+  }
+  private spotOf(n: number): [number, number] { const q = placeAt(this.desk.state, n); return q ? [q.x, q.y] : [0, 0]; }
+  private warmed = 0;
+  /** Draws the pictures of ships and places before anybody asks for them, so that the page opens complete. */
+  private warm(): void {
+    const now = performance.now(); if (now < this.warmed) return; this.warmed = now + 2500;
+    const { state } = this.desk; for (const [id, s] of state.ships) { const p = state.players.get(id); if (p) this.pics.ship(id, s, colorOf(p)); }
+    for (const [id, h] of state.homes) if (state.players.get(id)?.alive) this.pics.home(id, h);
+    PLACES.forEach((_, i) => this.pics.place(i));
   }
   /** Called when a room goes, for whoever shows it. */
   onLift: () => void = () => {};

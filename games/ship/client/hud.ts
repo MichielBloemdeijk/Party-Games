@@ -43,13 +43,11 @@ export class ShipHud {
   private bar = $("bar");
   private you = el("button", { className: "you", ariaLabel: LABEL });
   private looks = "";
-  private goes = $("goes");
-  private way = el("button", { id: "way", hidden: true }, sign(BALL), el("span", {}, "Where to?"));
+  private way = el("button", { id: "way", hidden: true }, sign(BALL), el("span", {}, "Where to?"), el("kbd", {}, "Tab"));
   private posts = [0, 1].map(() => { const e = el("button", { className: "post" }, el("i"), el("b"), el("small")); e.hidden = true; return { e, key: "", tap: () => {} }; });
   /** The planet that you point at while you fly, by its number, or 0. */
   aims = 0;
   private aimed = "";
-  private list = false;
   private name = el("b");
   private plates = new Map<string, Plate>();
   private walls: Box[] = [];
@@ -70,18 +68,16 @@ export class ShipHud {
     this.tip.onclick = () => { use(); this.tip.blur(); };
     this.you.onclick = () => { act("KeyC"); this.you.blur(); };
     this.bar.append(this.you);
-    // A long list, so it only opens when you ask for it.
-    this.goes.before(this.way);
-    this.way.onclick = () => { this.list = !this.list; this.measured = 0; this.way.blur(); };
-    const ball = (name: string, color: string, act: () => void) => { const b = el("button", { onclick: (e) => { this.list = false; act(); (e.currentTarget as HTMLElement).blur(); } }, el("i"), name); b.style.setProperty("--c", color); return b; };
-    this.goes.append(ball("Home", "#7fb069", () => { const h = desk.state.homes.get(desk.me); if (h) desk.order({ k: "go", to: HOME + h.slot }); }), ...PLACES.map((p, i) => ball(title(p.name), p.ground, () => desk.order({ k: "go", to: i + 1 }))));
+    // Pictures of everything you can fly to, on a page of its own. It has a key, because the mouse is caught while you fly.
+    this.tip.before(this.way);
+    this.way.onclick = () => { act("Tab"); this.way.blur(); };
   }
   /** Shows what somebody or something says, near the middle of the screen. */
   say(text: string): void { this.said = { text, until: performance.now() + Math.max(2600, 1200 + text.length * 60) }; }
 
   update(now: number, aim: Aim | null, prey: Prey | null, sticker: string, visible: boolean, touch: boolean, locked: boolean): void {
     const { state, me } = this.desk, p = state.players.get(me)!, ship = state.ships.get(p.ship), free = this.tools.free, show = visible && !!ship;
-    for (const e of [this.bar, $("cross"), this.tip, this.grab, this.acts, this.goes, this.way, $("say")]) e.hidden = !show;
+    for (const e of [this.bar, $("cross"), this.tip, this.grab, this.acts, this.way, $("say")]) e.hidden = !show;
     this.plate(show);
     if (this.view.moments.what === "photo" && ship?.fun.n && ship.fun.left < 5) this.said.until = 0;
     this.moment.update(this.view.moments, ship?.fun, this.view.camera, (v) => this.view.near.obj.localToWorld(v), show && !p.on && !p.seat && !this.view.orbit && !this.tools.paper && (this.desk.me === p.ship || state.ships.has(p.ship)));
@@ -106,11 +102,6 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     $("say").hidden = !$("say").textContent;
     setText($("hint"), touch || locked || free || p.seat ? "" : "Click to look around");
     this.way.hidden = !pilot || free;
-    this.list &&= !this.way.hidden;
-    this.goes.hidden = !this.list;
-    this.way.classList.toggle("on", this.list);
-    const own = HOME + (state.homes.get(me)?.slot ?? 99);
-    [...this.goes.children].forEach((b, i) => { const n = i || own; b.classList.toggle("on", ship.goes === n || ship.at === n); });
     const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
     // The table itself already offers the map, and the fewer buttons there are, the more you see of it.
     const table = at && !!aim && ship.pieces.get(String((aim.order as { id?: string }).id))?.what === "holo";
@@ -128,7 +119,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     const loose = !part ? "" : wreck!.hook === p.ship ? `You are pulling the ${loot} in!` : wreck!.hook ? `${this.nameOf(wreck!.hook)} pulls it in. Bump them to snap the rope!` : part.owner === me ? `Fly close to your ${loot} to catch it` : `Fly close to the ${loot} of ${this.nameOf(part.owner)} to hook it`;
     if (pilot) setText($("fly"), !enginesOf(ship).length ? "This ship has no engine on the outside" : ship.at ? `Landed on ${this.placeName(ship.at)}` : loose ? loose : ship.goes ? `Flying to ${this.placeName(ship.goes)}` : ship.burn || performance.now() > this.taught ? "" : touch ? "Stick up: fly. Sideways: turn" : "W flies, A and D turn");
     if (!pilot) this.taught = now + 9000;
-    $("fly").hidden = !pilot || free || this.list || !$("fly").textContent;
+    $("fly").hidden = !pilot || free || !$("fly").textContent;
   }
   /** Puts words on a button, and only when they are other words. */
   private words(b: HTMLElement, key: string, text: string): void { const k = `${key}|${text}`; if (b.dataset.k === k) return; b.dataset.k = k; b.replaceChildren(...(key ? [el("kbd", {}, key)] : []), el("span", {}, text)); }
@@ -150,7 +141,6 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
       for (const [id, p] of state.players) if (id !== me) put(id, this.view.plate(id), p.name, colorOf(p), p.ship !== id && state.ships.has(id) ? visit(id) : undefined);
     }
     this.signs(show);
-    document.body.classList.toggle("wheres", this.list);
     for (const [k, p] of this.plates) if (!used.has(k)) { p.e.remove(); this.plates.delete(k); }
     this.spread();
   }
@@ -166,7 +156,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     }
     // What is loose in space always has its sign: that is what you are after.
     const mid = { x: innerWidth / 2, y: innerHeight * (flies ? 0.36 : 0.5) }, off = (f: Far) => Math.hypot(f.at.x - mid.x, (f.at.y - mid.y) * 0.8) - (f.key === this.aimed ? 30 : 0) - (f.key.startsWith("wreck") ? 400 : 0), wide = Math.min(innerWidth, innerHeight) * 0.24;
-    const first = list.filter((f) => off(f) < wide).sort((a, b) => off(a) - off(b))[0], near = flies ? list.filter((f) => f !== first && f.to && f.to !== ship?.at && f.at.z < 190).sort((a, b) => a.at.z - b.at.z)[0] : undefined;
+    const first = list.filter((f) => off(f) < wide && !(f.to && f.to === ship?.at)).sort((a, b) => off(a) - off(b))[0], near = flies ? list.filter((f) => f !== first && f.to && f.to !== ship?.at && f.at.z < 190).sort((a, b) => a.at.z - b.at.z)[0] : undefined;
     this.aimed = first?.key ?? ""; this.aims = flies ? first?.to ?? 0 : 0;
     const spot = (f: Far) => ({ x: Math.max(90, Math.min(innerWidth - 90, f.at.x)), y: Math.max(top, Math.min(innerHeight * 0.72, f.at.y)) }), top = !document.body.classList.contains("touch") ? 110 : innerHeight > innerWidth ? 214 : 118;
     let next = near; if (first && next) { const a = spot(first), b = spot(next); if (Math.abs(a.x - b.x) < 190 && Math.abs(a.y - b.y) < 46) next = undefined; }

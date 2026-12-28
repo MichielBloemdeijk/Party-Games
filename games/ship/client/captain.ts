@@ -8,6 +8,7 @@ import { pieceOf, placed, rotate, turnOf } from "../pieces.ts";
 import type { Order, Ship } from "../schema.ts";
 import type { Aim } from "./aim.ts";
 import type { Looker } from "./input.ts";
+import { KEYS } from "./keys.ts";
 import { note } from "./sounds.ts";
 import type { Desk } from "./tools.ts";
 import { HELM } from "./bridge.ts";
@@ -51,6 +52,8 @@ export class Captain {
   /** Looks at something on the bridge. */
   /** Turns your eyes to a piece of the bridge. */
   face(what: string): void { setTimeout(() => { const s = this.ship, p = this.desk.state.players.get(this.desk.me)!, q = s && [...s.pieces.values()].find((o) => o.what === what); if (!q) return; const x = q.x / 1000 + s!.slot * 100 - p.x, y = q.y / 1000 - p.y; this.look.yaw = Math.atan2(y, x); this.look.pitch = what === "holo" ? -0.02 : -0.05; }, 260); }
+  /** The key for the big yellow button, because the mouse is caught while you walk or fly. Returns true when it was there. */
+  answer(): boolean { if (this.turn.hidden) return false; this.turn.click(); return true; }
   map(): void { note(440, 0.12, "triangle", 880); if (war.map && war.framed) tell("map"); else this.say(war.map ? "The star map opens here during a war." : ["No war today. All quiet out there.", "Not a single fleet. Lovely.", "The galaxy says hello."][this.won++ % 3]); }
   /** Pushes the ship off: hands on the wheel, lamps down, engines up, and out through the glass. Only then the war takes over, or your own seat. */
   helm(): void {
@@ -103,7 +106,7 @@ export class Captain {
     // The bell of the ship: loud at first, and then softly once in a while.
     if (call && this.bell && now >= this.bell) { const first = this.bell > now - 60, k = this.here ? 0.5 : 1; for (const [i, hz] of [659, 523, 784].entries()) setTimeout(() => { note(hz, 0.5 * k, "sine"); note(hz * 2.01, 0.25 * k, "triangle"); }, i * 210); this.bell = now + (first ? 14000 : 30000); }
     this.turn.hidden = !visible || !call || this.here || this.open || !!self.on && !state.ships.has(me);
-    if (!this.turn.hidden) { this.turn.style.setProperty("--c", war.map!.sides[war.map!.you]?.color ?? "#ffc94d"); if (!this.turn.firstChild) this.turn.append(el("b", {}, "Your turn"), "To the bridge"); }
+    if (!this.turn.hidden) { this.turn.style.setProperty("--c", war.map!.sides[war.map!.you]?.color ?? "#ffc94d"); if (!this.turn.firstChild) this.turn.append(el("b", {}, "Your turn"), "To the bridge", el("kbd", {}, KEYS.map)); }
     if (!this.open) return;
     const s = this.ship, q = s?.pieces.get(this.glass);
     if (!visible || !q || self.on || Math.hypot(q.x / 1000 + s!.slot * 100 - self.x, q.y / 1000 - self.y) > 3.4) { this.close(); return; }
