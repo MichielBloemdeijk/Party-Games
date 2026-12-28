@@ -1,12 +1,14 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ModernBody, loadModels } from "../../../core/client/models.ts";
-import { rim } from "../../../core/client/shade.ts";
+import { CLOTH, DARK, EYE, GLASS, HAT, SHELL, weld, type Welded } from "../../../core/client/weld.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 
 /** What a character is doing. `arms` replaces what the arms do, for carrying and holding on. */
 export interface HeroPose {
   dt: number; speed: number; aim: number; size: number; flash: number;
+  /** Colour of the flash. White if you leave it out. */
+  tint?: string;
   /** stand = standing or running, fall = arms and legs in the air, sit = legs still, cheer = waving. */
   body: "stand" | "fall" | "sit" | "cheer";
   arms?: "hold" | "up";
@@ -17,6 +19,8 @@ export interface HeroPose {
 }
 export type Act = "throw" | "hit" | "land" | "back" | "dash";
 
+/** How high the neck is. */
+const HEAD = 1.15;
 const RIG = 0.8, UPPER = /^(spine|chest|upperarm|lowerarm|wrist|hand|head)/;
 type Part = "idleLow" | "idleUp" | "runLow" | "runUp" | "hold" | "wave" | "fall" | "cheer" | "throw" | "hit" | "land";
 const PARTS: Record<Part, [clip: string, half?: "up" | "low"]> = {
@@ -39,6 +43,8 @@ export class Hero {
   readonly obj = new THREE.Group();
   /** Turns along with the character. Put things here that it wears or carries. */
   readonly gear = new THREE.Group();
+  /** How high the top of the hat is, for a size of 1. */
+  readonly top: number;
   private turn = new THREE.Group();
   private inner = new THREE.Group();
   private body: ModernBody;
@@ -47,10 +53,8 @@ export class Hero {
   private acts = {} as Record<Part, THREE.AnimationAction>;
   private weights = {} as Record<Part, number>;
   private once: { part: Part; left: number } | null = null;
-  private skin: THREE.MeshStandardMaterial[] = [];
+  private suit: Welded;
   private pop = 1;
-  /** Eyes, with how high they are when open. */
-  private eyes: { o: THREE.Object3D; high: number }[] = [];
   private blink = 1 + Math.random() * 3;
   /** Squashed below 0 and stretched above it, on a spring. */
   private stretch = 0; private pull = 0;
@@ -65,12 +69,12 @@ export class Hero {
     this.inner.add(this.rig);
     // The model looks along +z.
     this.rig.rotation.y = Math.PI / 2;
-    const found = new Set<THREE.Material>();
-    this.rig.traverse((o) => { if (o instanceof THREE.SkinnedMesh) found.add(o.material as THREE.Material); });
-    this.rig.traverse((o) => { if (o instanceof THREE.Mesh && !found.has(o.material)) rim(o.material as THREE.Material, 1.3); });
-    for (const m of found) rim(m, 1.7);
-    this.rig.traverse((o) => { if (o instanceof THREE.Mesh && o.position.y < 0.6 && (o.material as THREE.MeshStandardMaterial).emissive?.getHexString() === "dff6ff") this.eyes.push({ o, high: o.scale.y }); });
-    this.skin = [...found].filter((m): m is THREE.MeshStandardMaterial => "emissive" in m);
+    // One draw call for everybody. Which part is what shows in the materials that models.ts gave them.
+    this.suit = weld(this.rig, (o) => {
+      const m = o.material as THREE.MeshStandardMaterial, c = m.color.getHexString();
+      return o instanceof THREE.SkinnedMesh ? CLOTH : c === "0b0e1a" ? GLASS : c === "262d42" ? DARK : m.emissive?.getHexString() === "dff6ff" ? EYE : m.map || m.side === THREE.DoubleSide || c === "ffffff" ? HAT : SHELL;
+    });
+    this.top = Math.max(1.75, (HEAD + this.suit.top) * RIG);
     this.mixer = new THREE.AnimationMixer(this.rig);
     for (const k of Object.keys(PARTS) as Part[]) {
       const a = (this.acts[k] = this.mixer.clipAction(clips[k]));
@@ -89,6 +93,8 @@ export class Hero {
     this.acts[part].timeScale = speed;
   }
 
+  /** Fewer corners, for small screens. */
+  simple(on: boolean): void { this.suit.simple(on); }
   /** Raises the body above what it stands or sits on. */
   lift(h: number): void { this.inner.position.y = h; }
 
@@ -122,7 +128,7 @@ export class Hero {
       for (let left = Math.min(dt, 0.05); left > 0; left -= 0.008) { const h = Math.min(left, 0.008); this.pull += (-this.stretch * 420 - this.pull * 17) * h; this.stretch += this.pull * h; }
       if ((this.blink -= dt) < -0.13) this.blink = 1.4 + Math.random() * 3.6;
     }
-    const open = p.flash > 0.4 ? 0.25 : this.blink > 0 ? 1 : 0.08; for (const e of this.eyes) e.o.scale.y += (e.high * open - e.o.scale.y) * Math.min(1, dt * 40);
+    const open = p.flash > 0.4 ? 0.25 : this.blink > 0 ? 1 : 0.08, eyes = this.suit.eyes; eyes.value += (open - eyes.value) * Math.min(1, dt * 40);
     const breath = p.body === "stand" ? Math.sin(performance.now() / 420 + this.phase) * 0.012 * (1 - run) : 0, tall = Math.max(-0.35, Math.min(0.35, this.stretch)) + breath, wide = 1 / Math.sqrt(1 + tall);
     const s = p.size * (0.4 + 0.6 * this.pop * (2 - this.pop)), squash = p.flash * 0.16;
     this.turn.rotation.y = -p.aim + (p.spin ?? 0);
@@ -130,8 +136,8 @@ export class Hero {
     this.rig.scale.set(RIG * (1 + squash) * wide, RIG * (1 - squash) * (1 + tall), RIG * (1 + squash) * wide);
     this.inner.rotation.z = this.gear.rotation.z = -(p.lean ?? Math.min(0.16, p.speed * 0.014) + this.surge * 0.22);
     this.inner.rotation.x = p.lean === undefined ? this.bank : 0;
-    for (const m of this.skin) m.emissive.setScalar(p.flash * 0.8);
+    this.suit.flash.value = p.flash; this.suit.tint.value.set(p.tint ?? "#ffffff");
   }
 
-  dispose(): void { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.body.dispose(); }
+  dispose(): void { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.suit.dispose(); this.body.dispose(); }
 }
