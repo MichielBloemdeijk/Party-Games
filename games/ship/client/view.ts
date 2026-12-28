@@ -246,7 +246,7 @@ export class ShipView {
     if (place?.solids.some((s) => s.hot)) this.scorch(state, on, place.solids, me);
     this.near.names = state.names;
     let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, goes: ship.goes, x: ax, y: ay, eye: this.eye, put, spray: this.spray, last: () => this.last(state) });
-    if (place && !this.orbit) this.few(state, on);
+    if (place && !this.orbit) this.few(state, on); if (this.orbit && !this.atHome) this.homes.balls(state, (o, r) => { if (this.blocks(o.position, r)) o.visible = false; });
     this.skies(state);
     for (const [k, f] of this.far) if (!state.ships.has(k) || (k === id && !(place && !this.orbit))) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
     for (const [k, s] of state.ships) {
@@ -436,9 +436,9 @@ export class ShipView {
 
   /** Bits of paper, glowing sparks or smoke, out of anything in a ship or on a planet. */
   private spray = (p: THREE.Vector3, n: number, c: string, how: { speed?: number; fire?: boolean; smoke?: boolean }): void => { if (how.fire) this.fx.sparks(p.x, p.y, p.z, n, c, how); else if (how.smoke) this.fx.smoke(p.x, p.y, p.z, n, c, how); else this.fx.burst(p.x, p.y, p.z, n, c, how); };
-  /** Does this come between you and the ship that you fly? Then it is not drawn for a moment. */
+  /** Does this come between you and your ship while you look at it from outside? Then it is not drawn for a moment. */
   private blocks(at: THREE.Vector3, r: number): boolean {
-    if (!this.flies || !this.orbit) return false;
+    if (!this.orbit || this.atHome) return false;
     const e = this.camera.position; if (e.distanceTo(at) < r + 4) return true;
     const l = e.length() || 1, t = -((at.x - e.x) * e.x + (at.y - e.y) * e.y + (at.z - e.z) * e.z) / l; if (t < -r || t > l - 7) return false;
     const k = Math.max(0, t) / l, x = at.x - e.x * (1 - k), y = at.y - e.y * (1 - k), z = at.z - e.z * (1 - k); return x * x + y * y + z * z < (r + 2.5) ** 2;
