@@ -102,6 +102,8 @@ const replay: Replay = new Replay({
 /** The match once more, at the end. */
 const tale = new Tale({ color: hex, name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", dirty: () => { dirty = true; }, tone });
 let ending: Fx | null = null;
+/** There was a film in the last picture. */
+let filming = false;
 /** Nothing that was said about your plan is still there when it is played. */
 const hush = (): void => { document.getElementById("toast")!.classList.remove("show"); hud.hush(); };
 room.onMessage("plan", (p: Plan) => { plan = p; dirty = true; });
@@ -360,11 +362,13 @@ function frame(now: number): void {
   waitFilm = late ? waitFilm + dt : 0;
   holding = replay.active || tale.active || late && waitFilm <= 0.5;
   if (!replay.active && !tale.active && (!late || waitFilm > 0.5)) { const k = `${state.serial}${state.phase}`; if (k !== rememberKey || knownSerial !== state.serial) { rememberKey = k; remember(); dirty = true; } }
-  const wasFilm = replay.active;
+  // Also when somebody skipped it between two pictures.
+  const wasFilm = filming || replay.active;
   replay.render(dt);
   // The last film is over: the whole match once more, and then who won.
   if (wasFilm && !replay.active && state.phase === "results" && !camp.on && mode?.suns && tale.start(seat(), (o) => teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : o)) { view.overview(); view.goal.d *= view.camera.aspect < 0.8 ? 1.1 : 1.3; view.speed = 3; }
   if (tale.active && (state.phase !== "results" || !tale.render(dt))) { tale.stop(); dirty = true; }
+  filming = replay.active;
   if (wasFilm && !replay.active && myTurn()) {
     tone("turn", 0.7);
     // The gamble of the final round: first look at all of it.

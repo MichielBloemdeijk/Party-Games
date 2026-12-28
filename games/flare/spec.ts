@@ -89,7 +89,7 @@ export const SPEC = {
     perSun: num(5, 1, 20, "Empires for every sun that swells at the same time"), lastSuns: num(1, 0, 10, "This many more at once in the last third"),
     burn: num(1, 0, 4, "How many systems far a burst reaches"), lastBurn: num(2, 0, 4, "The same in the last third"),
     greed: num(1.6, 0, 6, "How much suns prefer the largest empires. The very first ones swell between the empires, so that everybody sees how it works"),
-    doubts: num(4, 0, 12, "In the final round this many suns start to flicker. Nobody knows which of them will burst"), doubtful: num(2, 0, 12, "How many of those really do"), doubtGreed: num(0.2, 0, 6, "How much the flickering ones prefer the largest empires"),
+    doubts: num(4, 0, 12, "In the final round this many suns start to flicker. Nobody knows which of them will burst"), doubtful: num(2, 0, 12, "How many of those really do"), doubtGreed: num(0, 0, 6, "How much the flickering ones prefer the largest empires"),
     firstTurn: num(75, 0, 600, "Seconds to plan the first round, when somebody may have to learn how it works"),
     firstCard: num(3, 1, 50, "The round of the first card"), cardEvery: num(2, 1, 20), cards: num(3, 2, 4, "Cards to choose from"),
     mercy: num(1, 0, 3, "How much better the cards of smaller empires are"),

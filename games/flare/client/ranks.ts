@@ -35,7 +35,7 @@ export class Ranks {
     this.shape = shape;
     const u = unit(), was = this.order, all = [...people].sort((a, b) => (b.points ?? 0) - (a.points ?? 0) || was.indexOf(a.id) - was.indexOf(b.id)), n = all.length, spot = all.findIndex((p) => p.id === me); this.order = all.map((p) => p.id);
     const top = small ? new Set(spot < 2 ? [0, 1, 2] : [0, spot - 1, spot]) : new Set(spot < 3 ? [0, 1, 2, 3] : [0, 1, 2, spot]), shown = all.map((_, i) => i).filter((i) => this.open > 0 || top.has(i)), same = (all[0]?.points ?? 0) === (all[n - 1]?.points ?? 0);
-    this.root.classList.toggle("small", small); let y = 0;
+    this.root.classList.toggle("small", small); this.root.classList.toggle("open", this.open > 0); let y = 0;
     const wide = (i: number) => (i === spot ? 108 : 96) * u, gap = 5 * u, high = small ? 46 * u : Math.min(46 * u, (H * 0.62) / Math.max(1, shown.length));
     all.forEach((p, i) => {
       const r = this.rows.get(p.id)!, k = shown.indexOf(i), show = k >= 0, mine = i === spot; let x = 0, t = 0, h = high;

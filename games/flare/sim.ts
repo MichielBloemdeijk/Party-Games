@@ -238,7 +238,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       for (let k = 0; k < more; k++) { const reach = burnReach(this.content, end, last), at = turn ? kindle(this.world, s.suns, reach, n.greed, this.rng) : firstSun(this.world, s.suns, reach, this.rng); if (at >= 0) s.suns[at] = Math.round(n.fuse); }
     }
     // The final round is a gamble: more suns flicker than will burst, and nobody knows which.
-    if (last && s.round === last) for (let k = 0; k < Math.round(n.doubts * Math.max(1, alive.length / 4)); k++) { const at = kindle(this.world, s.suns, 0, n.doubtGreed, this.rng); if (at >= 0) s.suns[at] = DOUBT; }
+    if (last && s.round === last) for (let k = 0; k < Math.round(n.doubts * Math.max(1, Math.sqrt(alive.length / 4))); k++) { const at = kindle(this.world, s.suns, 0, n.doubtGreed, this.rng); if (at >= 0) s.suns[at] = DOUBT; }
     this.fire = fireOf(s.suns, (left) => burnReach(this.content, s.round + left - 1, last));
     const deal = s.round - Math.round(n.firstCard);
     if (deal < 0 || deal % Math.round(n.cardEvery)) return;

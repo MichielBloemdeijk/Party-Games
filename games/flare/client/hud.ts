@@ -60,6 +60,7 @@ export const HELP_SUNS: HelpPart[] = [
     "The number above a swollen sun says how many rounds are left. Then it bursts, and burns everything inside the glowing line.",
     "Only a shield or a Capital survives that. The burnt stars are free again, and give 3 energy to whoever takes them.",
     "Suns like big empires best. In the last third of the game they burst twice as wide.",
+    "In the final round more suns start to flicker, with a question mark. Only half of them burst, and nobody knows which.",
     "Every few rounds you can play one card. Small empires get better ones.",
   ]],
   ["Controls", FINGER],

@@ -6,7 +6,7 @@ import { clamp, ease } from "./look.ts";
 import type { Known } from "./replay.ts";
 import type { Seen } from "./view.ts";
 
-interface Page { round: number; owners: number[]; builds: number[]; wrecks: number[]; land: number[]; lanes: number[]; size: number[]; /** Stars that suns took in the round after this, by owner. */ burnt: number[] }
+interface Page { round: number; owners: number[]; builds: number[]; wrecks: number[]; land: number[]; lanes: number[]; size: number[]; /** Stars that suns took in the round after this, by owner. */ burnt: number[]; bursts: number }
 interface Asks { color(owner: number): string; name(owner: number): string; dirty(): void; tone(name: "count" | "take" | "reveal", loud?: number, high?: number): void }
 const PLAY = 4, HALT = 1.5, NONE: number[] = [];
 
@@ -20,8 +20,8 @@ export class Tale {
   add(f: Film, known: Known): void {
     if (this.pages.length && this.pages.at(-1)!.round >= f.round) this.pages = this.pages.filter((p) => p.round < f.round);
     if (this.pages.length) this.pages.pop();
-    const page = (s: Film["before"], round: number, land: number[], lanes: number[]): Page => { const owners = unpack(s.owners), size: number[] = []; for (const o of owners) size[o] = (size[o] ?? 0) + 1; return { round, owners, builds: unpack(s.builds), wrecks: unpack(s.wrecks), land, lanes, size, burnt: [] }; };
-    const before = page(f.before, f.round - 1, [...known.land], [...known.lanes]), land = [...known.land]; for (const b of f.bursts) { land[b.at] = LAND.VOID; for (const i of [b.at, ...b.burnt]) { const o = before.owners[i]; if (o) before.burnt[o] = (before.burnt[o] ?? 0) + 1; } }
+    const page = (s: Film["before"], round: number, land: number[], lanes: number[]): Page => { const owners = unpack(s.owners), size: number[] = []; for (const o of owners) size[o] = (size[o] ?? 0) + 1; return { round, owners, builds: unpack(s.builds), wrecks: unpack(s.wrecks), land, lanes, size, burnt: [], bursts: 0 }; };
+    const before = page(f.before, f.round - 1, [...known.land], [...known.lanes]), land = [...known.land]; before.bursts = f.bursts.length; for (const b of f.bursts) { land[b.at] = LAND.VOID; for (const i of [b.at, ...b.burnt]) { const o = before.owners[i]; if (o) before.burnt[o] = (before.burnt[o] ?? 0) + 1; } }
     this.pages.push(before, page(f.after, f.round, land, [...known.lanes]));
   }
   /** False when there is too little to tell, for whoever came in late. */
@@ -34,7 +34,7 @@ export class Tale {
     const biggest = (g: number, p: Page) => Array.from({ length: seats }, (_, k) => k + 1).filter((o) => side(o) === g).sort((a, b) => (p.size[b] ?? 0) - (p.size[a] ?? 0))[0], who = (o: number) => (o === me ? "You" : this.s.name(o));
     if (this.turn >= 0) {
       const p = this.pages[this.turn], rival = biggest(first(p), p), lost = p.burnt[rival] ?? 0, king = biggest(champion, this.pages[n - 1]);
-      this.words = `Round ${p.round + 1}: ${lost > 1 ? `a sun takes ${lost} stars from ${rival === me ? "you" : this.s.name(rival)}` : king === me ? "you take the lead" : `${who(king)} takes the lead`}`;
+      this.words = `Round ${p.round + 1}: ${lost > 1 ? `${p.bursts > 1 ? "suns take" : "a sun takes"} ${lost} stars from ${rival === me ? "you" : this.s.name(rival)}` : king === me ? "you take the lead" : `${who(king)} takes the lead`}`;
     } else { const king = biggest(champion, this.pages[n - 1]); this.words = king === me ? "You led from start to finish" : `${who(king)} led from start to finish`; }
     // The lines.
     const W = 600, H = 150, most = Math.max(...this.pages.flatMap((p) => p.size.slice(1))), X = (i: number) => 14 + (i / (n - 1)) * (W - 28), Y = (v: number) => H - 12 - (v / most) * (H - 30), svg = (tag: string, a: Record<string, string | number>) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in a) e.setAttribute(k, String(a[k])); return e; };
