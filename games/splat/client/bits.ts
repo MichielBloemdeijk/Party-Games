@@ -82,7 +82,7 @@ export function wedge(w: number, d: number, lo: number, hi: number): THREE.Buffe
   face([U, 0, D], [U, 0, -D], [U, hi, -D], [U, hi, D]);
   if (lo > 0) face([-U, 0, -D], [-U, 0, D], [-U, lo, D], [-U, lo, -D]);
   face([-U, 0, D], [U, 0, D], [U, hi, D], [-U, lo, D]);
-  face([U, 0, -D], [-U, 0, -D], [-U, lo, -D], [U, hi, -D]);
+  face([U, hi, -D], [U, 0, -D], [-U, 0, -D], [-U, lo, -D]);
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3)); g.setAttribute("edge", new THREE.Float32BufferAttribute(edge, 1));
   return g;

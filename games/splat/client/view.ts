@@ -11,6 +11,7 @@ import type { Ball, Bunker, Fx, Grenade, PaintState, Player } from "../schema.ts
 import { castRay, rayHit, topAt, pushOut } from "../solids.ts";
 import type { Content, LevelDef, WeaponDef } from "../spec.ts";
 import { FieldMesh, Splats } from "./field.ts";
+import { Drops } from "./drops.ts";
 import { Hands } from "./hands.ts";
 import { PARTS, buildMarker } from "./marker.ts";
 import { Paintwork } from "./paintwork.ts";
@@ -63,6 +64,7 @@ export class PaintView {
   private paints = new Map<string, THREE.MeshBasicMaterial>();
   private bubble = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.22, depthWrite: false });
   private hands = new Hands();
+  private drops: Drops;
   /** Only used without a graphics card: there the hands are drawn on top of the picture. */
   private front: { scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null;
   private balls: THREE.InstancedMesh; private tails: THREE.InstancedMesh; private o = new THREE.Object3D(); private c = new THREE.Color();
@@ -92,12 +94,39 @@ export class PaintView {
       this.splats = new Splats(this.scene);
     } else { this.camera.add(this.hands.obj); this.scene.add(this.camera); }
     this.fx = new Effects(this.scene);
+    this.drops = new Drops(this.scene, this.work);
     // All paint in the air is two objects: the balls, and the drops behind them.
     const wet = solid({ color: "#ffffff", roughness: 0.15, emissive: "#ffffff", emissiveIntensity: 0 });
     this.balls = new THREE.InstancedMesh(this.geo.ball, wet, BALLS); this.tails = new THREE.InstancedMesh(this.geo.ball, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.55, depthWrite: false }), BALLS);
     for (const m of [this.balls, this.tails]) { m.frustumCulled = false; m.count = 0; m.setColorAt(0, this.c); this.scene.add(m); }
     addEventListener("resize", () => this.resize());
     this.resize();
+  }
+
+  /** A picture of the marker of every class, for the buttons to choose one. */
+  pictures: string[] = [];
+  private picked = "";
+  private takePictures(content: Content): void {
+    const list = Object.values(content.classes).map((c) => content.weapons[c.primary]), key = list.map((w) => `${w?.name}${w?.color}`).join();
+    if (key === this.picked) return;
+    this.picked = key;
+    const W = 320, H = 176, r = this.renderer, scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, W / H, 0.1, 20), sun = new THREE.DirectionalLight("#fff2dc", 3.4), rim = new THREE.DirectionalLight("#7ac8ff", 3);
+    sun.position.set(-2, 4, 3); rim.position.set(3, 1, -4); scene.add(sun, rim, new THREE.HemisphereLight("#e4ecff", "#77709a", 2.2)); if (this.scene.environment) scene.environment = this.scene.environment;
+    const target = new THREE.WebGLRenderTarget(W, H, { samples: software ? 0 : 4, colorSpace: THREE.SRGBColorSpace }), data = new Uint8Array(W * H * 4), was = r.getRenderTarget(), clear = r.getClearColor(new THREE.Color()).clone(), alpha = r.getClearAlpha(), mesh = new THREE.Mesh(new THREE.BufferGeometry(), PARTS);
+    scene.add(mesh); mesh.rotation.y = -Math.PI / 2 + 0.42; mesh.rotation.x = 0;
+    this.pictures = list.map((w) => {
+      mesh.geometry.dispose(); mesh.geometry = buildMarker(w, "#ff5fa2").geometry; mesh.geometry.computeBoundingBox();
+      const b = new THREE.Box3().setFromObject(mesh), mid = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3()), far = Math.max(size.x / (W / H), size.y) / 2 / Math.tan((10 * Math.PI) / 180) * 1.12;
+      cam.position.set(mid.x, mid.y + far * 0.16, mid.z + far); cam.lookAt(mid);
+      r.setRenderTarget(target); r.setClearColor("#000000", 0); r.clear(); r.render(scene, cam); r.readRenderTargetPixels(target, 0, 0, W, H, data);
+      const canvas = document.createElement("canvas"); canvas.width = W; canvas.height = H;
+      const g = canvas.getContext("2d")!, img = g.createImageData(W, H);
+      for (let y = 0; y < H; y++) img.data.set(data.subarray((H - 1 - y) * W * 4, (H - y) * W * 4), y * W * 4);
+      g.putImageData(img, 0, 0);
+      return canvas.toDataURL();
+    });
+    r.setRenderTarget(was); r.setClearColor(clear, alpha); target.dispose(); mesh.geometry.dispose();
+    this.pictures.forEach((p, i) => document.documentElement.style.setProperty(`--gun-${i + 1}`, `url(${p})`));
   }
 
   setMobile(on: boolean): void { this.mobile = on; this.resize(); }
@@ -159,6 +188,7 @@ export class PaintView {
     const V = content.view.main, level = content.levels[state.level] ?? Object.values(content.levels)[0], self = state.players.get(me);
     this.time += dt;
     this.setLevel(level);
+    this.takePictures(content);
     const scene = `${state.phase}${overview}${this.stage}${this.levelKey.length}`;
     if (scene !== this.scenery) { this.scenery = scene; this.soft.fresh(); }
     this.solids = [...this.field.solids, ...placedSolids(state)];
@@ -178,6 +208,7 @@ export class PaintView {
 
     this.mesh!.update(dt, this.time, (x, y, z, n, color, size) => this.fx.smoke(x, y, z, n, color, { size, alpha: 0.45, life: 3, up: 1.4 }));
 
+    this.drops.amount = this.fx.amount; this.drops.update(dt);
     const hands = first && !this.scoped, c = this.camera.position;
     this.hands.obj.visible = hands;
     if (hands && self) this.hands.update(self, content, colorOf(self), look, this.aiming, dt);
@@ -372,7 +403,7 @@ export class PaintView {
       if (p.gold && Math.random() < dt * 14) this.fx.burst(at.x, at.z + 0.9, at.y, 1, "#ffcf33", { speed: 0.9, up: 1.6, size: 0.12, life: 0.7, gravity: 0 });
       a.shield.visible = p.shield > 0 && state.phase === "playing" && !show;
       if (p.slide > 0 && Math.random() < dt * 40) this.fx.smoke(at.x, at.z + 0.1, at.y, 1, "#e6dccd", { size: 0.35, alpha: 0.4, life: 0.5 });
-      if (p.dashT > 0 && Math.random() < dt * 60) this.fx.burst(at.x, at.z + 0.6, at.y, 1, colorOf(p), { speed: 0.5, up: 0.5, size: 0.3, life: 0.35, gravity: 0 });
+      if (p.dashT > 0 && Math.random() < dt * 60) this.drops.burst(at.x, at.z + 0.6, at.y, 1, colorOf(p), { speed: 0.5, up: 0.5, size: 0.3, life: 0.35, gravity: 0 });
     }
   }
 
@@ -508,7 +539,7 @@ export class PaintView {
       case "splat": {
         const color = colorOf(state.players.get(f.by));
         this.mark(f.x, f.y, f.z, f.nx, f.ny, f.nz, (0.55 + Math.random() * 0.35) * size * Math.sqrt(f.s), color);
-        F.burst(f.x + f.nx * 0.05, f.z + f.nz * 0.05, f.y + f.ny * 0.05, 5, color, { speed: 2.5, up: 2.5, size: 0.08, life: 0.35 });
+        this.drops.burst(f.x + f.nx * 0.05, f.z + f.nz * 0.05, f.y + f.ny * 0.05, 7, color, { a: Math.atan2(f.ny, f.nx), cone: f.nz > 0.5 ? 6.3 : 2.6, speed: 3, up: 3, size: 0.06, life: 0.5 });
         playWet("splat", near * near * 0.7);
         break;
       }
@@ -516,14 +547,14 @@ export class PaintView {
         const color = colorOf(state.players.get(f.by));
         if (actor) { actor.flash = 1; actor.body.act("hit"); this.smear(actor, f.x, f.y, f.z, f.a, color); }
         if (mine) this.hands.hurt();
-        if (!mine || this.third) F.burst(f.x, f.z, f.y, 14, color, { a: f.a + Math.PI, cone: 2.4, speed: 4, up: 3, size: 0.12, life: 0.45 });
+        if (!mine || this.third) this.drops.burst(f.x, f.z, f.y, 14, color, { a: f.a + Math.PI, cone: 2.4, speed: 4, up: 3, size: 0.12, life: 0.45 });
         if (mine) F.shake(Math.min(0.6, 0.2 + f.damage / 150));
         playWet("hit", mine || f.by === me ? 1 : near * 0.4, 1.1 - Math.min(3, f.damage / 25) * 0.08);
         break;
       }
       case "out": {
         const color = colorOf(state.players.get(f.by));
-        F.burst(f.x, f.z, f.y, 45, color, { speed: 7, up: 7, size: 0.2, life: 0.8 });
+        this.drops.burst(f.x, f.z, f.y, 45, color, { speed: 7, up: 7, size: 0.2, life: 0.8 });
         for (let i = 0; i < 6; i++) this.spray(f.x, f.y, f.z, 3, color, size * 1.3);
         play("fall", mine ? 1 : near * 0.6);
         if (f.by === me && !mine) play("ko");
@@ -532,7 +563,7 @@ export class PaintView {
       case "boom": {
         const color = colorOf(state.players.get(f.by));
         F.flash(f.x, f.y, f.r * 0.7, color, 0.25, f.z);
-        F.burst(f.x, f.z, f.y, 60, color, { speed: f.r * 4, up: 8, size: 0.2, life: 0.7 });
+        this.drops.burst(f.x, f.z, f.y, 60, color, { speed: f.r * 4, up: 8, size: 0.2, life: 0.7 });
         for (let i = 0; i < 16; i++) this.spray(f.x, f.y, f.z, f.r * 1.5, color, size * 1.7);
         // Raindrops come many at a time, so together they may only just be felt.
         const small = f.r < 2;
@@ -545,7 +576,7 @@ export class PaintView {
       case "pickup": F.burst(f.x, f.z + 0.5, f.y, 30, "#ffcf33", { speed: 4, up: 5, size: 0.14, life: 0.6 }); playTune("reward", mine ? 1 : near * 0.5); break;
       case "nuke": {
         const color = colorOf(state.players.get(f.id));
-        for (let i = 0; i < 24; i++) F.burst((Math.random() * 2 - 1) * this.field.hx, 1 + Math.random() * 3, (Math.random() * 2 - 1) * this.field.hy, 26, color, { speed: 11, up: 13, size: 0.55, life: 2.4 });
+        for (let i = 0; i < 24; i++) this.drops.burst((Math.random() * 2 - 1) * this.field.hx, 1 + Math.random() * 3, (Math.random() * 2 - 1) * this.field.hy, 26, color, { speed: 11, up: 13, size: 0.4, life: 2.4 });
         if (this.splats) for (let i = 0; i < 220; i++) this.spray((Math.random() * 2 - 1) * this.field.hx, (Math.random() * 2 - 1) * this.field.hy, 6, 9, color, size * 3);
         F.shake(1);
         break;

@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { software, solid, type Solid } from "../../../core/client/device.ts";
-import { gunKind } from "../../../core/client/look.ts";
+import { gunKind, type GunKind } from "../../../core/client/look.ts";
 import { patch, rim } from "../../../core/client/shade.ts";
 import { bevel, puck } from "../../../core/client/surface.ts";
 import type { WeaponDef } from "../spec.ts";
@@ -52,8 +52,10 @@ const DARK = "#2a2f45", GREY = "#8d95ad", STEEL = "#c4cad8", BLACK = "#1b1e30", 
 export interface Marker { geometry: THREE.BufferGeometry; /** Where the paint comes out. */ tip: THREE.Vector3; /** Where the round thing with paint sits, and how big it is. */ hopper: THREE.Vector3; round: number; /** What you look along, and how high that is. */ sight: number; /** Where the other hand holds it. */ front: THREE.Vector3; /** Barrels that turn. */ spin?: THREE.BufferGeometry }
 
 /** A paintball marker: forward is +z, the hand is at the middle. `color` is the weapon, `paint` whoever holds it. */
+/** Which of the five it looks like. Only what you look through from far away is the long one. */
+export const kindOf = (w: WeaponDef | undefined): GunKind => { const k = gunKind(w); return k === "sniper" && (w?.zoom ?? 1) < 2 ? (w!.fireRate >= 9 ? "minigun" : "blaster") : k; };
 export function buildMarker(w: WeaponDef | undefined, paint: string, gold = false): Marker {
-  const p = new Parts(), kind = gunKind(w), main = gold ? "#ffc62e" : (w?.color ?? "#ffffff"), dark = gold ? "#a8741c" : DARK, grey = gold ? "#ffe08a" : GREY, deep = `#${new THREE.Color(main).offsetHSL(0, 0.02, -0.14).getHexString()}`;
+  const p = new Parts(), kind = kindOf(w), main = gold ? "#ffc62e" : (w?.color ?? "#ffffff"), dark = gold ? "#a8741c" : DARK, grey = gold ? "#ffe08a" : GREY, deep = `#${new THREE.Color(main).offsetHSL(0, 0.02, -0.14).getHexString()}`;
   // The grip with a trigger, and a tank of air behind it.
   const grip = () => {
     p.add(bevel(0.085, 0.27, 0.12, 0.03), "rubber", BLACK, 0, -0.08, -0.015, 0.22); for (let i = 0; i < 4; i++) p.add(bevel(0.092, 0.02, 0.1, 0.008), "rubber", "#343a55", 0, -0.02 - i * 0.045, -0.004 - i * 0.01, 0.22);

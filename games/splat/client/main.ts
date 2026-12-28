@@ -15,6 +15,7 @@ import { PaintHud } from "./hud.ts";
 import { initWet } from "./sounds.ts";
 import { best, Touch } from "./touch.ts";
 import { PaintView, type Place } from "./view.ts";
+import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { el } from "../../../core/client/dom.ts";
 
@@ -40,7 +41,7 @@ room.onMessage("fx", (list: Fx[]) => {
   for (const f of list) {
     if (f.k === "hit" && f.id === me && touch.active) navigator.vibrate?.(30);
     view.event(f, state, content, me);
-    hud.event(f, state, me, look.yaw, blots);
+    hud.event(f, state, me, look.yaw, blots, content.modes[state.mode]?.respawn ?? true);
   }
 });
 
@@ -99,9 +100,19 @@ const streaks = el("button", { onclick: () => { session.console.edit({ op: "set"
 
 hud = new PaintHud(() => { menu.open = true; });
 keyName();
+const help = new Help("splat");
+const key = (k: string, what: string) => `<b>${k}</b> ${what}`;
+let explained = "";
+const explain = () => { const now = `${touch.active}${controls.crouchKey}`; if (now !== explained) { explained = now; help.set(rules()); } };
+const rules = (): HelpPart[] => [
+  ["Splat them all", ["Shoot paint at everybody who is not on your side. A ball on the mask hurts twice.", "Get a few in a row without being hit, and you may call in something big. Twenty in a row is the nuke.", "Paint stays where it lands, so you can see where people have been."]],
+  ["Moves", ["<b>Slide</b>: crouch while you run. You go fast and low, and you can shoot.", "<b>Dash</b> gets you out of trouble, also in the air.", "Your <b>bunker</b> is cover that you put down where you want."]],
+  touch.active ? ["Your thumbs", ["Left thumb: move. Right thumb: look around, also while you hold Shoot.", "The round buttons do the rest."]]
+    : ["Keys", [key("W A S D", "move, ") + key("Space", "jump, ") + key("Shift", "dash, ") + key(controls.crouchKey, "crouch or slide"), key("Left mouse", "shoot, ") + key("Right mouse", "aim, then ") + key("Q E", "to lean, ") + key("R", "reload"), key("Q", "grenade, ") + key("E", "bunker, ") + key("Z X G", "what you earned, ") + key("1 to 5", "another class"), key("V", "camera, ") + key("F", "framerate, ") + key("Esc", "menu")]],
+];
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "splat", points: "splats", map: levelMap as (l: never) => SVGSVGElement, extra: [el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash, streaks] });
+}, { game: "splat", points: "splats", map: levelMap as (l: never) => SVGSVGElement, help: () => help.toggle(), extra: [el("h2", {}, "Look speed"), speed, el("h2", {}, "Look speed while aiming"), aimSpeed, camera, crouch, crouchKey, full, fps, flash, streaks] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active) controls.lock(); }
@@ -114,7 +125,6 @@ document.getElementById("menu")!.addEventListener("click", (e) => {
 controls.onKey = (code) => {
   if (code === "KeyT") { controls.unlock(); admin.toggle(); }
   if (code === "Escape") menu.open = !menu.open;
-  if (code === "KeyH") hud.toggleHelp();
   if (code === "KeyV") swapCamera();
   if (code === "KeyF") swapFps();
   if (code.startsWith("Digit") && content && !menu.visible) {
@@ -192,7 +202,8 @@ function frame(now: number): void {
   menu.update(state as never, content as unknown as MenuContent, me);
   view.update(state, content!, me, pos, look, dt, state.phase === "lobby" || !self.inGame);
   hud.nuke(state, content!, view.stage, soft, blots);
-  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen());
+  hud.update(state, content!, me, view, pos, pick, !menu.visible && !touch.active && !controls.locked && !consoleOpen() && state.phase === "playing", touch.active, (k) => source.down(k), dt);
+  explain();
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive ? { ...pos(id, p), hidden: id !== me && hud.hides(id) } : null; });
 }
 requestAnimationFrame(frame);

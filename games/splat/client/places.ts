@@ -135,7 +135,7 @@ const harbour: PlaceKind = {
 
 const skatepark: PlaceKind = {
   mood: "day", old: 34,
-  options: { look: { key: "#fff0cf", power: 4.3, from: [-0.55, 0.8, -0.3], sky: "#b9d6ff", ground: "#b0a49c", fill: 1.05, haze: "#cfe8f4", hazeFrom: 45, hazeTo: 200, clouds: 0.85 }, grade: { tilt: 0 } },
+  options: { look: { key: "#fff0cf", power: 3.3, from: [-0.55, 0.8, -0.3], sky: "#b9d6ff", ground: "#b0a49c", fill: 0.95, haze: "#cfe8f4", hazeFrom: 45, hazeTo: 200, clouds: 0.85 }, grade: { tilt: 0 } },
   build(b, phone) {
     const { f, l } = b, { hx, hy } = f, main = l.blockColor, pop = l.accentColor;
     b.floor("concrete", -hx, -hy, hx, hy, l.floorColor, -1); b.ring("concrete", [2.2, 2.2, 2.2, 2.2], b.tone(l.floorColor, -0.05), -0.004);
@@ -340,7 +340,7 @@ const village: PlaceKind = {
     hedges(b, leaf, phone); treesOn(b, "round", leaf, 1.35, phone, 1.4);
     b.edge(2.6, (x, z, turn, long, side, i) => { const o = 0.3, px = x + (side === 0 ? o : side === 2 ? -o : 0), pz = z + (side === 1 ? o : side === 3 ? -o : 0); b.of("stone").add(bevel(long, 0.9, 0.5, 0.04), px, 0.44, pz, "#cabda9", -2, turn); b.of("concrete").add(bevel(long - 0.03, 0.13, 0.64, 0.04), px, 0.94, pz, "#e2d8c8", -2, turn); if (i % 4 === 2) { b.of("stone").add(bevel(0.62, 1.3, 0.62, 0.05), px, 0.65, pz, "#cabda9", -2, turn).add(new THREE.SphereGeometry(0.24, 14, 10), px, 1.5, pz, "#e2d8c8"); } }, 0.4);
     // Houses around the square, a church, washing between the walls.
-    const town = new Town({ street: -0.1, lit: 0.06, walls, roofs: ["#c4684c", "#b85a44", "#d07a54", "#9a5a4c"], haze: "#e8c49a", seed: 6 }); let i = 0;
+    const town = new Town({ street: -0.1, lit: 0.06, walls, roofs: ["#c4684c", "#b85a44", "#d07a54", "#9a5a4c"], haze: "#3a2c1a", seed: 6 }); let i = 0;
     for (const s of [-1, 1]) { for (let x = -hx - 2; x < hx + 6; x += 7.6) { town.house({ x, z: s * (hy + 7.5), w: 6.9, d: 6.4, top: 5 + ((i * 7) % 5) * 0.8, roof: "gable" }); town.house({ x: x + 3, z: s * (hy + 17), w: 7.4, d: 7, top: 6 + ((i++ * 5) % 4), roof: "gable" }); } for (let z = -hy; z < hy + 2; z += 7.4) { town.house({ x: s * (hx + 7.5), z, w: 6.4, d: 6.7, top: 5 + ((i * 3) % 5) * 0.8, roof: "gable" }); town.house({ x: s * (hx + 17), z: z + 3, w: 7, d: 7, top: 6 + ((i++ * 5) % 4), roof: "gable" }); } }
     town.box(-hx * 0.3, 10, -hy - 20, 6, 20, 6, "#e6d6b8"); town.box(-hx * 0.3, 20.2, -hy - 20, 6.8, 0.6, 6.8, "#cdbb9c"); b.root.add(town.mesh(true)); b.of("tiles").add(new THREE.ConeGeometry(4.6, 9, 4, 1).rotateY(Math.PI / 4), -hx * 0.3, 25, -hy - 20, "#5e7a86"); b.of("shiny").pole([-hx * 0.3, 29, -hy - 20], [-hx * 0.3, 31.4, -hy - 20], 0.07, "#ffd35a"); b.can("shiny", -hx * 0.3, 16.4, -hy - 16.97, 1.35, 0.1, "#fff6e2"); 
     b.of("paint").add(puck(1.5, 0.12, 0.04, 30), -hx * 0.3, 16.4, -hy - 16.98, "#4a4058", -2, 0, HALF).add(puck(1.32, 0.14, 0.03, 30), -hx * 0.3, 16.4, -hy - 16.97, "#fff6e2", -2, 0, HALF).add(bevel(0.12, 1, 0.05, 0.01), -hx * 0.3, 16.8, -hy - 16.87, "#4a4058").add(bevel(0.7, 0.12, 0.05, 0.01), -hx * 0.3 + 0.3, 16.4, -hy - 16.87, "#4a4058");

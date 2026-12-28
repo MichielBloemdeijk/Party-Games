@@ -1,11 +1,12 @@
 import * as THREE from "three";
 import { play } from "../../../core/client/audio.ts";
 import { software, solid } from "../../../core/client/device.ts";
-import { gunKind } from "../../../core/client/look.ts";
 import type { Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { CLOSE, buildHand, buildMarker, buildPod, close, closeBy, shapesOf, type Marker } from "./marker.ts";
+import { CLOSE, buildHand, buildMarker, kindOf, buildPod, close, closeBy, shapesOf, type Marker } from "./marker.ts";
 
+/** How big the marker is in your own hands. */
+const SCALE = 0.3;
 const smooth = (t: number): number => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const step = (a: number, b: number, t: number) => smooth((t - a) / (b - a));
 const BALLS = 26, GOLD = 2.39996;
@@ -47,10 +48,10 @@ export class Hands {
   view(aspect: number, near: number, far: number): void { const f = Math.tan(((aspect < 1 ? 64 : 52) * Math.PI) / 360) * 0.02, c = closeBy.value; c.makePerspective(-f * aspect, f * aspect, f, -f, 0.02, Math.max(near, Math.min(20, far))); }
 
   private dress(self: Player, content: Content, color: string): void {
-    const w = content.weapons[self.a.weapon], key = `${gunKind(w)}${w?.color}${color}${self.gold}`;
+    const w = content.weapons[self.a.weapon], key = `${kindOf(w)}${w?.color}${color}${self.gold}`;
     if (key === this.key) return;
     if (this.key) { this.raise = 0; }
-    this.key = key; this.kind = gunKind(w);
+    this.key = key; this.kind = kindOf(w);
     for (const o of [this.body, this.spin, this.right, this.left, this.pod]) o.geometry.dispose();
     const m = (this.marker = buildMarker(w, color, self.gold)), suit = `#${new THREE.Color(color).lerp(new THREE.Color("#1f2540"), 0.12).getHexString()}`;
     this.body.geometry = m.geometry; this.spin.visible = !!m.spin; if (m.spin) this.spin.geometry = m.spin; this.spin.position.set(0, 0.13, 0);
@@ -87,8 +88,8 @@ export class Hands {
     if (t < 1 && this.was >= 1) { this.poured = 0; play("chip", 0.5); } if (t < 1 && t > 0.44 && !this.poured) { this.poured = 1; play("wall", 0.35); } if (t >= 1 && this.was < 1 && this.was > 0.8) { this.dip.push(-0.5); this.kick.push(0.8); play("chip", 0.7); } this.was = t;
 
     const G = this.gun, mix = (hip: number, sight: number) => hip + (sight - hip) * z, tall = this.kind === "launcher" || this.kind === "minigun" ? 0.02 : 0;
-    G.scale.setScalar(0.34);
-    G.position.set(mix(0.17, 0) + x * near + sx * 0.012 * near * S.bob + lean * 0.04 - busy * 0.03, mix(-0.152 - tall, -m.sight * 0.34) + y * near - sy * 0.014 * near * S.bob + breath * near + dip * 0.05 - up * 0.3 + busy * 0.035, mix(-0.36, -0.3) + kick * mix(0.052, 0.03) + up * 0.05);
+    G.scale.setScalar(SCALE);
+    G.position.set(mix(0.17, 0) + x * near + sx * 0.012 * near * S.bob + lean * 0.04 - busy * 0.03, mix(-0.152 - tall, -m.sight * SCALE) + y * near - sy * 0.014 * near * S.bob + breath * near + dip * 0.05 - up * 0.3 + busy * 0.035, mix(-0.36, -0.3) + kick * mix(0.052, 0.03) + up * 0.05);
     G.rotation.set(-kick * mix(0.13, 0.035) - y * 0.6 * near + dip * 0.12 + up * 0.9 - busy * 0.12, Math.PI + mix(0.075, 0) + x * 0.9 * near + busy * 0.28, roll * 0.05 + lean - busy * 0.42 + sx * 0.02 * near - Math.sin(z * Math.PI) * 0.12, "YXZ");
 
     const L = this.left, F = m.front, H = m.hopper; L.position.set(F.x, F.y, F.z); L.rotation.set(0.12, 0, 0);
