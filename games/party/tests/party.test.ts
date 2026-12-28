@@ -106,4 +106,54 @@ describe("a party", () => {
     expect(results[0].players.length).toBe(4);
   });
 });
+describe("coming back", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+  it("gives whoever is last double points in the next round, half of that in a smaller group and nothing in a small one", () => {
+    for (const [n, times] of [[8, 2], [7, 1.5], [6, 1.5], [5, 1]] as const) {
+      const people = many(n), { sim, to, seen } = party({ people, wins: people }); sim.startMatch(); sim.tick(0);
+      expect(seen().boost).toBeNull();
+      to("points"); to("vote");
+      const last = people.at(-1)!, before = seen().guests[last].points;
+      expect(seen().boost).toEqual(times > 1 ? { id: last, times } : null);
+      to("points");
+      expect(seen().guests[last].points - before).toBe(Math.round(worth("10,8,6,5,4,3,2,1", n) * times));
+      expect(seen().guests.p0.gain).toBe(10);
+    }
+  });
+  it("lets somebody who is behind come back now and then, while the best still wins most parties", () => {
+    // Two who are good, four in the middle and two beginners. How well somebody does in a round is that and luck.
+    const people = many(8), skill = [0.6, 0.6, 0, 0, 0, 0, -0.6, -0.6], parties = 200, rng = rngFrom(5), bell = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+    const outcome = (behind: number) => {
+      const content = defaultContent(); Object.assign(content.world.main, { behind, vote: 3, draw: 4, points: 3 });
+      let back = 0, good = 0;
+      for (let i = 0; i < parties; i++) {
+        let order: RoundOrder | null = null, half = "", done: MatchResult | null = null;
+        const sim = new PartySim({ content, rng, rounds: MODES, ask: (o) => { order = o; } }); sim.onResult = (r) => { done = r; }; sim.setBots(0);
+        for (const p of people) sim.addPlayer(p, p);
+        sim.startMatch();
+        for (let t = 0; t < 9999 && !done; t++) {
+          sim.tick(0.25);
+          if (order) { const o: RoundOrder = order, at = new Map(people.map((p, k) => [p, skill[k] + bell()])); order = null; sim.onRound({ id: o.id, room: "r" }); sim.onRound({ id: o.id, players: [...people].sort((a, b) => at.get(b)! - at.get(a)!).map((id, k) => ({ id, name: id, bot: false, team: 0, place: k + 1, score: 0, wins: 0, falls: 0 })) }); }
+          if (!half && sim.round === 5) half = sim.ranking.at(-1)!;
+        }
+        const places = done!.players.map((p) => p.id); if (places.indexOf(half) < 3) back++; if (people.indexOf(places[0]) < 2) good++;
+      }
+      return { back: back / parties, good: good / parties };
+    };
+    const without = outcome(0), now = outcome(1);
+    expect(now.back).toBeGreaterThan(without.back + 0.04); expect(now.back).toBeGreaterThan(0.08); expect(now.back).toBeLessThan(0.25);
+    expect(now.good).toBeGreaterThan(0.6);
+  });
+});
+it("leaves out games that are not fair enough yet, until somebody wants them back", () => {
+  const rounds: Record<string, RoundModes> = { minigames: { cheers: mode("Cheers", []), rocket: mode("Rocket", []) }, ship: { scrap: mode("Scrapyard", [], 170), race: mode("Race", [], 170) } };
+  const offered = (skip?: string) => {
+    const content = defaultContent(), all = new Set<string>(); if (skip !== undefined) content.world.main.skip = skip;
+    const sim = new PartySim({ content, rng: rngFrom(2), rounds }); sim.setBots(3); sim.setMode("night"); sim.startMatch();
+    for (let i = 0; i < 20 * 900; i++) { sim.tick(0.05); for (const g of sim.options) all.add(g); }
+    return [...all].sort();
+  };
+  expect(offered()).toEqual(["minigames/rocket", "ship/race"]);
+  expect(offered("")).toEqual(["minigames/cheers", "minigames/rocket", "ship/race", "ship/scrap"]);
+});
 it("knows what a place is worth", () => { expect([1, 2, 3, 9].map((p) => worth("10,8,1", p))).toEqual([10, 8, 1, 1]); expect(worth("", 1)).toBe(0); });

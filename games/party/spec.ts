@@ -9,6 +9,8 @@ export const SPEC = {
     points: num(16, 3, 120, "Seconds to look at the points. Everybody can agree to go on earlier"),
     prizes: text("10,8,6,5,4,3,2,1", "Points for the first place, the second, and so on. Everybody below gets the last number"),
     final: num(2, 1, 5, "The last round counts this many times"),
+    behind: num(1, 0, 3, "Whoever is last gets this many extra points for every point in the next round. Half of it with 6 or 7 people and nothing with fewer, because then coming back is easy enough"),
+    skip: text("minigames/cheers, ship/scrap", "Games that are never played, with commas. For games that are not fair enough yet"),
     choices: num(3, 1, 3, "How many games to choose from"),
     every: num(3, 1, 10, "With both kinds of games: how often there is a long one to choose, in rounds"),
   },
