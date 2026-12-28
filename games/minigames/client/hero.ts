@@ -15,7 +15,7 @@ export interface HeroPose {
   /** Turning around its own axis, on top of `aim`. */
   spin?: number;
 }
-export type Act = "throw" | "hit" | "land" | "back";
+export type Act = "throw" | "hit" | "land" | "back" | "dash";
 
 const RIG = 0.8, UPPER = /^(spine|chest|upperarm|lowerarm|wrist|hand|head)/;
 type Part = "idleLow" | "idleUp" | "runLow" | "runUp" | "hold" | "wave" | "fall" | "cheer" | "throw" | "hit" | "land";
@@ -49,6 +49,13 @@ export class Hero {
   private once: { part: Part; left: number } | null = null;
   private skin: THREE.MeshStandardMaterial[] = [];
   private pop = 1;
+  /** Eyes, with how high they are when open. */
+  private eyes: { o: THREE.Object3D; high: number }[] = [];
+  private blink = 1 + Math.random() * 3;
+  /** Squashed below 0 and stretched above it, on a spring. */
+  private stretch = 0; private pull = 0;
+  private fall = 0; private phase = Math.random() * 7;
+  private lastY = 0; private lastSpeed = 0; private surge = 0; private lastAim = 0; private bank = 0;
 
   constructor(color: string, def: SkinDef) {
     this.body = new ModernBody(color, def);
@@ -62,6 +69,7 @@ export class Hero {
     this.rig.traverse((o) => { if (o instanceof THREE.SkinnedMesh) found.add(o.material as THREE.Material); });
     this.rig.traverse((o) => { if (o instanceof THREE.Mesh && !found.has(o.material)) rim(o.material as THREE.Material, 0.8); });
     for (const m of found) rim(m);
+    this.rig.traverse((o) => { if (o instanceof THREE.Mesh && o.position.y < 0.6 && (o.material as THREE.MeshStandardMaterial).emissive?.getHexString() === "dff6ff") this.eyes.push({ o, high: o.scale.y }); });
     this.skin = [...found].filter((m): m is THREE.MeshStandardMaterial => "emissive" in m);
     this.mixer = new THREE.AnimationMixer(this.rig);
     for (const k of Object.keys(PARTS) as Part[]) {
@@ -72,7 +80,9 @@ export class Hero {
   }
 
   act(a: Act): void {
-    if (a === "back") { this.pop = 0; return; }
+    if (a === "back") { this.pop = 0; this.pull = 6; return; }
+    if (a === "dash") { this.pull = 7; return; }
+    this.pull += a === "throw" ? 2.5 : -6;
     const part: Part = a, [time, from, speed] = a === "throw" ? [0.42, 0.45, 1.9] : a === "hit" ? [0.3, 0, 1.8] : [0.35, 0, 1.6];
     this.once = { part, left: time };
     this.acts[part].time = from;
@@ -101,11 +111,25 @@ export class Hero {
       this.acts[c].setEffectiveWeight(this.weights[c] < 0.004 ? 0 : this.weights[c]);
     }
     this.mixer.update(dt);
+    // Landing squashes, starting stretches, and everything swings back.
+    const y = this.obj.position.y, fell = (y - this.lastY) / Math.max(dt, 1e-3);
+    if (dt > 1e-4) {
+      if (this.fall < -2.5 && fell > -0.5) this.pull += Math.max(-9, this.fall * 0.9);
+      this.fall = fell; this.lastY = y;
+      this.surge += (Math.max(-1, Math.min(1, (p.speed - this.lastSpeed) / dt / 40)) - this.surge) * Math.min(1, dt * 10); this.lastSpeed = p.speed;
+      const turn = Math.atan2(Math.sin(p.aim - this.lastAim), Math.cos(p.aim - this.lastAim)) / dt; this.lastAim = p.aim;
+      this.bank += (Math.max(-0.28, Math.min(0.28, turn * 0.03 * run)) - this.bank) * Math.min(1, dt * 9);
+      for (let left = Math.min(dt, 0.05); left > 0; left -= 0.008) { const h = Math.min(left, 0.008); this.pull += (-this.stretch * 420 - this.pull * 17) * h; this.stretch += this.pull * h; }
+      if ((this.blink -= dt) < -0.13) this.blink = 1.4 + Math.random() * 3.6;
+    }
+    const open = p.flash > 0.4 ? 0.25 : this.blink > 0 ? 1 : 0.08; for (const e of this.eyes) e.o.scale.y += (e.high * open - e.o.scale.y) * Math.min(1, dt * 40);
+    const breath = p.body === "stand" ? Math.sin(performance.now() / 420 + this.phase) * 0.012 * (1 - run) : 0, tall = Math.max(-0.35, Math.min(0.35, this.stretch)) + breath, wide = 1 / Math.sqrt(1 + tall);
     const s = p.size * (0.4 + 0.6 * this.pop * (2 - this.pop)), squash = p.flash * 0.16;
     this.turn.rotation.y = -p.aim + (p.spin ?? 0);
     this.turn.scale.setScalar(s);
-    this.rig.scale.set(RIG * (1 + squash), RIG * (1 - squash), RIG * (1 + squash));
-    this.inner.rotation.z = this.gear.rotation.z = -(p.lean ?? Math.min(0.16, p.speed * 0.014));
+    this.rig.scale.set(RIG * (1 + squash) * wide, RIG * (1 - squash) * (1 + tall), RIG * (1 + squash) * wide);
+    this.inner.rotation.z = this.gear.rotation.z = -(p.lean ?? Math.min(0.16, p.speed * 0.014) + this.surge * 0.22);
+    this.inner.rotation.x = p.lean === undefined ? this.bank : 0;
     for (const m of this.skin) m.emissive.setScalar(p.flash * 0.8);
   }
 

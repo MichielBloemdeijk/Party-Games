@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
-import { Effects } from "../../../core/client/effects.ts";
+import { Effects, Ribbon } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
 import type { Mood } from "../../../core/client/film.ts";
 import { feet } from "../../../core/client/nature.ts";
@@ -21,7 +21,7 @@ import { STAGES } from "./stages/index.ts";
 
 /** The light of each minigame, and what you see past the edge of its floor. The colour of the sky of a mode is mixed in. */
 const LIGHT: Record<MiniId, [Mood, StudioOptions?]> = {
-  rocket: ["night", { look: { haze: "#4d3f86", hazeFrom: 22, hazeTo: 95 } }], bitterbal: ["indoor"], magnets: ["indoor", { look: { key: "#fff0dd", sky: "#b9c8ff", ground: "#4a4a66", edge: "#9fc3ff", edgePower: 1 } }],
+  rocket: ["night", { look: { key: "#d9ddff", power: 2.5, sky: "#9a9cd6", ground: "#7a4a5a", fill: 1.25, haze: "#4d3f86", hazeFrom: 22, hazeTo: 95 } }], bitterbal: ["indoor"], magnets: ["indoor", { look: { key: "#fff0dd", sky: "#b9c8ff", ground: "#4a4a66", edge: "#9fc3ff", edgePower: 1 } }],
   sheep: ["day"], airlock: ["space", { below: "stars" }], chairs: ["day", { look: { haze: undefined, key: "#fff3df" } }], chute: ["day", { grade: { tilt: 0.25 } }],
   blanket: ["night", { look: { key: "#ffd9a8", power: 2.4, from: [-0.6, 1, 0.5], sky: "#8b93e0", ground: "#6a4650", haze: undefined } }], cheers: ["indoor", { below: "mist", look: { key: "#ffd9a0" } }], tiles: ["space", { below: "stars" }],
   behind: ["night", { below: "mist" }], midnight: ["night", { below: "mist", look: { sky: "#8fa2f0", fill: 1.3 } }], walkies: ["day", { below: "clouds" }], shade: ["dusk", { below: "mist", look: { key: "#ffd79a", power: 4.2, sky: "#e8b8c8", ground: "#c98a5a" } }],
@@ -82,7 +82,7 @@ export class View {
     this.things.clear();
     for (const a of this.actors.values()) this.dropActor(a);
     this.actors.clear();
-    this.setLight(mode.game, mode.skyColor);
+    this.setLight(mode.game, mode.skyColor); this.dust = `#${new THREE.Color(mode.floorColor).lerp(new THREE.Color("#f4ead8"), 0.6).getHexString()}`;
     this.stage = new STAGES[mode.game](this.root, {
       fx: this.fx, me: this.me, mobile: this.mobile || software,
       state: () => this.state, content: () => this.content, mode: () => this.content.modes[this.state.mode],
@@ -112,9 +112,30 @@ export class View {
     this.drawThings(state, dt);
     this.drawPlayers(state, content, pos, dt);
     stage.update(dt);
+    this.cheer(state, dt);
     this.fx.update(dt);
     this.moveCamera(state, content, pos, real, overview);
     this.studio.render(real);
+  }
+
+  /** Dust below running feet, and a ribbon behind whoever goes really fast. */
+  private trail(a: Actor, at: Place, dt: number): void {
+    const own = a.own, fast = a.speed > 8.5 && at.z < 4;
+    own.step = (own.step ?? 0) + Math.min(a.speed, 14) * dt;
+    if (own.step > 1.5 && a.speed > 3 && dt > 0) { own.step = 0; this.fx.dust(at.x - Math.cos(a.aim) * 0.3, at.y - Math.sin(a.aim) * 0.3, a.speed > 8 ? 2 : 1, { color: this.dust, y: at.z, size: a.speed > 8 ? 0.5 : 0.3, alpha: a.speed > 8 ? 0.6 : 0.4 }); }
+    if (fast && !own.ribbon) { own.ribbon = new Ribbon(colorOf(this.state.players.get(a.id)), 0.55, 16, 1.1); this.root.add(own.ribbon.obj); own.ribbon.obj.userData.free = () => own.ribbon.dispose(); }
+    if (own.ribbon) { own.hot = fast ? 1 : Math.max(0, own.hot - dt * 5); own.ribbon.strength = own.hot; if (own.hot) own.ribbon.add(at.x, at.z + 0.55 * this.content.world.main.size, at.y); else own.ribbon.cut(); }
+  }
+  /** Colour of what people kick up. */
+  private dust = "#e6dcc8";
+  private phase = ""; private party = 0;
+  /** Paper for whoever won. */
+  private cheer(state: PartyState, dt: number): void {
+    if (state.phase !== this.phase) { this.phase = state.phase; this.party = state.phase === "results" ? 0.5 : -1; }
+    if (this.party <= 0 || state.phase !== "results") return;
+    if ((this.party -= dt) > 0) return;
+    this.party = 1.1;
+    for (const [id, p] of state.players) { const a = this.actors.get(id); if (p.place === 1 && p.alive && a) for (const s of [-1, 1]) this.fx.confetti(a.x + s * 1.1, a.z + 0.4, a.y, 26, { up: 9, speed: 2.5 }); }
   }
 
   private drawThings(state: PartyState, dt: number): void {
@@ -159,7 +180,7 @@ export class View {
       a.flash = Math.max(0, a.flash - dt * 5);
       const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: Math.max(a.flash, p.shield > 0 ? 0.3 + 0.3 * Math.sin(performance.now() / 60) : 0), body: "stand" };
       hero.obj.visible = (p.inGame && p.alive) || !!a.gone;
-      if (!p.alive || !p.inGame) stage.away(a);
+      if (!p.alive || !p.inGame) { stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.strength = 0; a.own.ribbon.cut(); } }
       if (a.gone) this.leave(a, a.gone, pose, dt);
       else if (p.alive) {
         hero.obj.position.set(at.x, at.z, at.y);
@@ -167,6 +188,7 @@ export class View {
         if (p.stun > 0) pose.spin = Math.sin(performance.now() / 45) * 0.25;
         stage.player(a, p, pose, dt);
         hero.pose(pose);
+        if (state.phase !== "lobby") this.trail(a, at, dt);
         if (id === this.me && state.phase !== "lobby") { this.ring.visible = true; this.ring.position.set(at.x, Math.max(0.03, at.z + 0.03), at.y); this.ring.scale.setScalar(size); }
         feet.add(at.x, at.z, at.y, 0.75 * size);
         if (blobs < 64 && at.z < 3) this.blobs.setMatrixAt(blobs++, this.m.makeScale(size, 1, size).setPosition(at.x, 0.02, at.y));
@@ -265,20 +287,21 @@ export class View {
       a.alive = false;
       a.hero.obj.position.set(f.x, 0.1, f.y);
       a.hero.obj.scale.setScalar(1);
-      if (mine) { F.shake(0.7); navigator.vibrate?.(120); }
+      this.feel.hit(mine ? 0.12 : 0.06 * near); this.feel.kick(Math.cos(f.a), Math.sin(f.a), mine ? 0.5 : 0.2 * near);
+      if (mine) { F.shake(0.5); navigator.vibrate?.(120); }
     }
     if (this.stage.event(f)) return;
     switch (f.k) {
       case "out": {
         const c = colorOf(this.state.players.get(f.id));
-        F.burst(f.x, 0.8, f.y, 20, c, { speed: 7, up: 5, size: 0.28, life: 0.7 });
+        F.burst(f.x, 0.8, f.y, 20, c, { speed: 7, up: 5, size: 0.28, life: 0.7 }); F.star(f.x, 0.9, f.y, 1.5); F.ring(f.x, f.y, 2, c, 0.4);
         play(f.how === "down" || f.how === "away" ? "fall" : "smash", mine ? 1 : near * 0.7);
         if (f.by === this.me) play("ko");
         break;
       }
-      case "hit": if (a) { a.flash = Math.min(1, f.power * 0.5); if (f.power > 1) a.hero.act("hit"); } F.burst(f.x, 0.7, f.y, 3 + f.power * 2, "#ffffff", { a: f.a, cone: 2.4, speed: 4 }); play("hit", (mine ? 1 : near * 0.6) * 0.7, f.power * 0.6); if (mine) F.shake(0.1 * f.power); break;
-      case "boom": F.flash(f.x, f.y, f.r, "#ffd08a", 0.32, 0.8); F.burst(f.x, 0.8, f.y, 26, "#ffb03b", { speed: 9, up: 7, size: 0.3, life: 0.7 }); F.burst(f.x, 0.6, f.y, 12, "#5a5566", { speed: 4, up: 5, size: 0.5, life: 0.9, gravity: 2 }); F.shake(0.4 * near); play("boom", near, f.r / 2.6); break;
-      case "dash": F.burst(f.x, 0.2, f.y, 7, "#ffffff", { a: (a?.aim ?? 0) + Math.PI, cone: 1, speed: 6, up: 1.5, life: 0.3 }); play("dash", mine ? 0.9 : near * 0.5); break;
+      case "hit": if (a) { a.flash = Math.min(1, f.power * 0.5); if (f.power > 1) a.hero.act("hit"); } F.star(f.x, 0.95, f.y, 0.6 + f.power * 0.35, "#fff0b0"); F.sparks(f.x, 0.8, f.y, 4 + f.power * 4, "#ffd98a", { a: f.a, cone: 1.6, speed: 7, up: 3 }); F.dust(f.x, f.y, 2, { color: this.dust, a: f.a, cone: 1.5, speed: 3 }); this.feel.hit(0.035 * f.power * (mine ? 1 : near * 0.5)); if (mine || f.power > 1) this.feel.kick(Math.cos(f.a), Math.sin(f.a), 0.16 * f.power * (mine ? 1 : near * 0.5)); play("hit", (mine ? 1 : near * 0.6) * 0.7, f.power * 0.6); if (mine) F.shake(0.1 * f.power); break;
+      case "boom": F.boom(f.x, 0.7, f.y, f.r); this.feel.hit(0.07 * near); this.feel.punch(0.35 * near); F.shake(0.4 * near); play("boom", near, f.r / 2.6); break;
+      case "dash": a?.hero.act("dash"); F.dust(f.x, f.y, 5, { color: this.dust, a: (a?.aim ?? 0) + Math.PI, cone: 1.1, speed: 4.5, size: 0.5 }); play("dash", mine ? 0.9 : near * 0.5); break;
       case "boo": {
         const color = colorOf(this.state.players.get(f.id)), pushed = f.targets.includes(this.me);
         F.flash(f.x, f.y, this.content.world.main.ghostRange, color, 0.3);
