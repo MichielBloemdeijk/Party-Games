@@ -67,6 +67,8 @@ export function dress(D: Piece): void {
   if (here(at + 4) && part > 0 && kind !== "road" && kind !== "?" && kind !== "last" && kind !== "stop") { const o = spot(at + 4, -W.half - 0.9); post(o, 2.6, -0.5); post(o, 2.6, 0.5); plate(o, board(TITLE[kind][0], "", "#a8482f"), 2, 0, 1.7, 1.15); }
 
   if (kind === "bridge") {
+    // Rocks that fell down the banks and lie in the water.
+    for (const s of [-1, 1]) { const x = at + (s < 0 ? 0.28 : 0.72) * L - s * 0.6; if (x >= x0 && x < x1) for (let k = 0; k < 22; k++) { const y = (luck(k, 131 + s) - 0.5) * 78, r = 0.4 + luck(k, 133 + s) ** 2 * 1.5; if (Math.abs(y) < W.half + 1.2) continue; const o = spot(x - s * luck(k, 135 + s) * 2.2, y, -6.5); o.rotation.y = luck(k, 137) * 6; put(o, G.low, mat("#6b5d68", { rough: 0.95 }), 0, 0.1, 0, [r * 1.3, r * 0.9, r]); } }
     const a = at + ZONE.bridge[0] * L, b = at + ZONE.bridge[1] * L, pts: THREE.Vector3[] = [];
     for (let x = Math.max(a - 0.4, x0); x < Math.min(b + 0.4, x1); x += 0.62) { const o = spot(x, (luck(x * 3) - 0.5) * 0.12, -0.02 - Math.sin(((x - a) / (b - a)) * Math.PI) * 0.02); put(o, B, mat(luck(x) > 0.5 ? "#8d6a48" : "#7d5c40"), 0, -0.05, 0, [0.5, 0.1, 3.3]); }
     for (let x = a; x <= b; x += 4.4) if (here(x)) for (const s of [-1.75, 1.75]) { const o = spot(x, s, -0.1); put(o, T, mat("#5b4234"), 0, 0.55, 0, [0.06, 1.3, 0.06]); }

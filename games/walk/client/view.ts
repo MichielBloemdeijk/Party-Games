@@ -203,7 +203,7 @@ export class View {
       this.wait = this.light ? 0.12 : 0.05;
       const P = this.land.path, shadow = this.renderer.shadowMap.autoUpdate;
       const who = this.shot.left > 0 ? this.actors.get(this.shot.id) : undefined, M = (this.plate.material as THREE.ShaderMaterial).uniforms, fov = who ? 40 : 31; M.turn.value = who ? 0 : 1; if (this.mirror.fov !== fov) { this.mirror.fov = fov; this.mirror.updateProjectionMatrix(); }
-      if (who) { P.at(who.x + 3.6, who.y * 0.6 + 0.9, 0.75, this.mirror.position); this.mirror.lookAt(P.at(who.x - 1.5, who.y * 0.8, 1.15, this.w)); }
+      if (who) { P.at(who.x + 4.6, who.y * 0.7 + 0.7, 1.9, this.mirror.position); this.mirror.lookAt(P.at(who.x - 0.8, who.y * 0.9, 0.95, this.w)); }
       else { P.at(at.x + 0.6, at.y * 0.8, 2.5, this.mirror.position); this.mirror.lookAt(P.at(at.x - 9, at.y * 0.3, 1.1, this.w)); }
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.setRenderTarget(this.glass); this.renderer.render(this.scene, this.mirror); this.renderer.setRenderTarget(null);
@@ -450,9 +450,9 @@ export class View {
       }
     } else if (self && !self.alive && self.form) {
       if (self.form === FAN) { const s = Math.sign(at.y) || 1; P.at(at.x + 5.5, at.y + s * 2.2, 3.8, eye); eye.y = Math.max(eye.y, P.h(at.x) + P.land(at.x + 5, at.y + s * 2) + 2); P.at(at.x - 8, 0, 0.7, look); }
-      else { let rear = Infinity, front = -Infinity; for (const p of state.players.values()) if (p.inGame && p.alive) { rear = Math.min(rear, p.x); front = Math.max(front, p.x); } if (front > 0 && self.form === CROW) at = { ...at, x: Math.max(rear - 5, Math.min(front - 1, at.x)) }; const back = self.form === CROW ? 7.5 : 7, high = (self.form === CROW ? 6.6 : 3.8) + near01((state.bus - at.x + back + 1.5) / 3) * (self.form === CROW ? 2.4 : 4.5); P.at(at.x - back, at.y * 0.85, high, eye); P.at(at.x + (self.form === CROW ? 15 : 6), at.y * 0.7, self.form === CROW ? 1.4 : 0.3, look); }
+      else { let rear = Infinity, front = -Infinity; for (const p of state.players.values()) if (p.inGame && p.alive) { rear = Math.min(rear, p.x); front = Math.max(front, p.x); } if (front > 0 && self.form === CROW) at = { ...at, x: Math.max(rear - 5, Math.min(front - 1, at.x)) }; const back = self.form === CROW ? 7.5 : 7, high = (self.form === CROW ? 6.6 : 3.8) + near01((state.bus - at.x + back + 1.5) / 3) * (self.form === CROW ? 2.4 : 4.5); const dark = P.dark(at.x - back * 0.5, 7); P.at(at.x - back, at.y * 0.85 * (1 - dark * 0.5), high + (3.5 - high) * dark, eye); P.at(at.x + (self.form === CROW ? 15 : 6), at.y * 0.7, self.form === CROW ? 1.4 : 0.3, look); }
     } else {
-      const dark = P.dark(at.x - 3, 5), close = near01(1 - (at.x - state.bus - 3.5) / 7) * (1 - dark), back = V.back + (tall ? 1.6 : 0) + close * (tall ? 1.6 : 0.4) - dark * 2 - race * 1.2, high = V.height + (tall ? 1.3 : 0) + close * (tall ? 1.5 : -1) - dark * 1 - race * 0.9;
+      const dark = P.dark(at.x - 3, 5), close = near01(1 - (at.x - state.bus - 3.5) / 7) * (1 - dark), far = V.back + (tall ? 1.6 : 0) + close * (tall ? 1.6 : 0.4) - dark * 2 - race * 1.2, back = far + (Math.min(far, Math.max(2.9, at.x - state.bus - 2.4)) - far) * dark, high = V.height + (tall ? 1.3 : 0) + close * (tall ? 1.5 : -1) - dark * 1 - race * 0.9;
       // The bus comes into the picture beside you, so that you look it in the face.
       if (close < 0.05) this.beside = at.y < -0.4 ? -1 : 1; const s = this.beside * close * (tall ? 2.6 : 4.7);
       // Never inside of him: next to him on the road, and over the ditch where the road is split.
@@ -468,7 +468,7 @@ export class View {
         const s = at.y >= 0 ? 1 : -1, out = W_ + 1.5, a = LOW.a, b = LOW.b, mid = LOW.c; P.at(at.x + 3.4, s * out, tall ? 1.7 : 1.25, a); P.at(at.x - 3.5, s * (out + 1), 2.6, mid); P.at(at.x - 3.2, at.y * 0.35, 1.4, b);
         const k = turn; eye.multiplyScalar((1 - k) ** 2).addScaledVector(mid, 2 * k * (1 - k)).addScaledVector(a, k * k); look.lerp(b, k); fov += k * 6; quick = 14;
       }
-      if (this.swing <= 0) eye.y = Math.max(eye.y, P.h(at.x - back) + 2.1); fov += race * 8 + near01((at.x - end + 60) / 60) * 5; if (at.x > start) quick = V.follow * 1.4;
+      if (this.swing <= 0) eye.y = Math.max(eye.y, P.h(at.x - back) + 2.1); fov += race * 8 + near01((far - back) / 3) * 9 + near01((at.x - end + 60) / 60) * 5; if (at.x > start) quick = V.follow * 1.4;
     }
     const k = this.fresh ? 1 : 1 - Math.exp(-quick * dt);
     if (this.fresh || this.eye.distanceTo(eye) > 60) { this.eye.copy(eye); this.look.copy(look); this.fresh = false; }

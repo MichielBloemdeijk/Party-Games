@@ -22,7 +22,7 @@ function painted(list: [THREE.BufferGeometry, string, THREE.Matrix4][]): THREE.B
 }
 const place = (x: number, y: number, z: number, sx: number, sy = sx, sz = sx) => new THREE.Matrix4().makeScale(sx, sy, sz).setPosition(x, y, z);
 /** The glass: what is in the sky slides over it, and at an angle you see less of what is behind it. */
-const GLASS = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { night: AIR.night, slide: { value: 0 } },
+const GLASS = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, uniforms: { night: AIR.night, slide: { value: 0 } },
   vertexShader: "varying vec3 n, v, at; void main() { at = position; vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }",
   fragmentShader: "varying vec3 n, v, at; uniform float night, slide; void main() { float f = pow(1. - abs(dot(normalize(n), normalize(v))), 3.), s = fract((at.x + at.z * .8 + at.y * .55) * .36 + slide), streak = smoothstep(.0, .02, s) * smoothstep(.16, .13, s) + .6 * smoothstep(.2, .22, s) * smoothstep(.27, .25, s); vec3 sky = mix(vec3(1., .74, .6), vec3(.3, .38, .8), night); float a = .07 + f * .5 + streak * .13; gl_FragColor = vec4(sky * (.75 + streak * .6), a);\n#include <colorspace_fragment>\n}" });
 const WALL = 1.3, SILL = 1.72, TOP = 3.02, ROWS = 6, SEAT = 1.17, FIRST = -2.35;
@@ -151,6 +151,6 @@ const SEAT_Y = 1.66;
 const SIDE = drawn(1024, (g, s) => { g.scale(1, 8.04); g.fillStyle = "#f6e8c8"; g.textBaseline = "middle"; g.font = "900 58px system-ui, sans-serif"; g.textAlign = "left"; g.fillText("THE LAST BUS", 20, s / 16.08); g.font = "800 27px system-ui, sans-serif"; g.fillText("Sit down. It is over.", 590, s / 16.08 + 2); });
 const SIGN = drawn(256, (g, s) => { g.fillStyle = "#17111c"; g.fillRect(0, 0, s, s); g.fillStyle = "#ffb52e"; g.font = "900 50px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.scale(1, 4.3); g.fillText("LAST ONE", s / 2, s / 8.6); });
 /** Light in the damp air in front of the lamps. */
-const BEAM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { power: { value: 0.1 } },
+const BEAM = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { power: { value: 0.1 } },
   vertexShader: "varying float u; varying vec3 n, v; void main() { u = position.x; vec4 p = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; v = -p.xyz; gl_Position = projectionMatrix * p; }",
   fragmentShader: "varying float u; varying vec3 n, v; uniform float power; void main() { float e = abs(dot(normalize(n), normalize(v))), k = pow(max(e, 1e-4), 1.8) * pow(max(0., 1. - u), 1.7) * smoothstep(0., .03, u) * smoothstep(1.5, 6., length(v)); gl_FragColor = vec4(vec3(1., .84, .55) * k * power * 4., 1.); }" });

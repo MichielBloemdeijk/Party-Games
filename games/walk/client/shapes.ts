@@ -30,7 +30,7 @@ export function mat(color: string, o: { glow?: number; rough?: number; metal?: n
   return m;
 }
 /** A see-through colour without light on it, for rings and marks on the floor. */
-export const paint = (color: string, opacity = 1, add = false) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, ...(add ? { blending: THREE.AdditiveBlending } : {}) });
+export const paint = (color: string, opacity = 1, add = false) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, ...(add ? { blending: THREE.AdditiveBlending } : {}) });
 
 type Size = number | [number, number, number];
 export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x = 0, y = 0, z = 0, s: Size = 1, shadow = true): THREE.Mesh {

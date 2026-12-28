@@ -36,7 +36,7 @@ function leafy(kind: "round" | "tall", seed: number, dark: string, light: string
   const mid = kind === "tall" ? 3.6 : 3.1, lean = (L(30) - 0.5) * 0.3;
   if (kind === "tall") S.limb([[0, -0.3, 0, 0.2], [0, 0.8, 0, 0.13], [0, 2.4, 0, 0.09]], 6, wood, seed, high);
   else { S.limb([[0, -0.3, 0, 0.34], [lean * 0.3, 0.3, 0, 0.2], [lean, 1.5, 0, 0.16], [lean, 2.3, 0, 0.14], [0, 3.2, 0, 0.05]], fine ? 8 : 5, wood, seed, high); if (fine) for (const i of [1, 3, 5]) { const [x, y, z] = lumps[i]; S.limb([[lean, 1.7, 0, 0.1], [x * 0.5, 2.3, z * 0.5, 0.075], [x * 0.9, y, z * 0.9, 0.03]], 5, wood, seed + i, high); } }
-  const ball = new THREE.IcosahedronGeometry(1, fine ? 3 : 2), p = ball.attributes.position, n = p.count, seen = new Map<string, number>();
+  const ball = new THREE.IcosahedronGeometry(1, fine ? 3 : 1), p = ball.attributes.position, n = p.count, seen = new Map<string, number>();
   for (const [q, [x, y, z, w, h]] of lumps.entries()) {
     seen.clear();
     for (let i = 0; i < n; i++) {

@@ -87,7 +87,7 @@ export class Beams {
     const g = new THREE.BufferGeometry(), uv = new Float32Array(FOLK * 2 * ROWS * 2 * 2), idx: number[] = [];
     for (let q = 0; q < FOLK * 2; q++) for (let r = 0; r < ROWS; r++) { const i = (q * ROWS + r) * 2; uv.set([r / (ROWS - 1), -1, r / (ROWS - 1), 1], i * 2); if (r) idx.push(i - 2, i, i - 1, i - 1, i, i + 1); }
     g.setAttribute("position", new THREE.BufferAttribute(this.at, 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setAttribute("more", new THREE.BufferAttribute(this.more, 4)); g.setIndex(idx);
-    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { noise: noiseUniform },
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, uniforms: { noise: noiseUniform },
       vertexShader: "attribute vec4 more; varying vec2 p; varying vec4 m; void main() { p = uv; m = more; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }",
       // x: how dark, y: where the legs are, z: arms up, w: metres
       fragmentShader: `varying vec2 p; varying vec4 m; float line(vec2 q, vec2 a, vec2 b, float r) { vec2 d = b - a; return length(q - a - d * clamp(dot(q - a, d) / dot(d, d), 0., 1.)) - r; }
