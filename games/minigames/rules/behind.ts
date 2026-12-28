@@ -9,7 +9,7 @@ import { Mini, type Moves } from "./mini.ts";
 // Thing "call": `owner` shouts to `target` that something is behind them. v = seconds that it still counts.
 // Player: meter = how close any ghost is, 0..1 (that is what you feel), dashCd = seconds until you can look back again, barrierCd = until you can shout again.
 /** Half the width and half the depth of the hall. */
-export const hall = (r: number) => ({ hx: r * 1.3, hy: r * 0.74 });
+export const hall = (r: number) => ({ hx: r * 1.22, hy: r * 0.86 });
 export const behindMoves: Moves = {
   step: walk,
   ground: (s) => ({ r: s.r, ...hall(s.r), edge: "wall", solids: [...s.things.values()].filter((t) => t.kind === "stone") }),

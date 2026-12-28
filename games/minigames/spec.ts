@@ -216,7 +216,7 @@ export const SPEC = {
     think: num(0.45, 0, 5, "Only for bots: seconds to look at a row"),
   },
   behind: {
-    arena: num(8.6, 4, 30, "Half the width of the hall for six players, more or less"),
+    arena: num(7.4, 4, 30, "Half the width of the hall for six players, more or less"),
     time: num(75, 20, 300, "Seconds"),
     speed: num(4.1, 0.5, 20, "How fast a ghost comes at the start"),
     faster: num(1.2, 0, 5, "How much of that is added until the end"),

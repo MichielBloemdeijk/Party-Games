@@ -9,7 +9,7 @@ import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, paint, put } from "../shapes.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { Framing, openPart } from "./frame.ts";
-import { Dark, exhibit, museum, spook, type Museum, type Spook } from "./museum.ts";
+import { Dark, exhibit, moonbeams, museum, spook, type Museum, type Spook } from "./museum.ts";
 import { night } from "./nightsounds.ts";
 import { bake } from "./snowtown.ts";
 
@@ -27,7 +27,7 @@ let mark: THREE.SpriteMaterial | null = null;
 export class BehindStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#b9ccff", power: 4.6, from: [0.34, 0.86, -1], sky: "#8f8ae0", ground: "#6a4a62", fill: 1.35, edge: "#a9d4ff", edgePower: 1.2, haze: undefined, stars: 0, moon: 0, low: "#0c0a18", horizon: "#141028", mid: "#120e24", top: "#0a0818" }, grade: { tilt: 0.35, vignette: 0.42, bloom: 0.75 } }];
-  private place!: Museum; private dark!: Dark; private lamps!: Lamps; private own!: THREE.PointLight; private warm!: THREE.PointLight; private flash!: THREE.PointLight; private frame = new Framing();
+  private place!: Museum; private dark!: Dark; private lamps!: Lamps; private moon!: ReturnType<typeof moonbeams>; private own!: THREE.PointLight; private warm!: THREE.PointLight; private flash!: THREE.PointLight; private frame = new Framing();
   private pulse!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private beat = 0; private giggled = false;
   private flames!: THREE.InstancedMesh; private pupils!: THREE.InstancedMesh; private coins!: THREE.InstancedMesh; private gems!: THREE.InstancedMesh; private bags!: THREE.InstancedMesh;
   private nCoin = 0; private nGem = 0; private stones: { t: Thing; o: THREE.Object3D }[] = []; private o = new THREE.Object3D(); private c = new THREE.Color();
@@ -36,7 +36,7 @@ export class BehindStage extends Stage {
   build(): void {
     const { hx, hy } = hall(this.k.state().r), root = this.root;
     this.place = museum(root, hx, hy); root.userData.free = () => this.place.free();
-    this.dark = new Dark(-hy - 0.5); root.add(this.dark.obj);
+    this.dark = new Dark(-hy - 0.5); root.add(this.dark.obj); this.moon = moonbeams(this.place.windows, -hy - 0.5); root.add(this.moon);
     this.lamps = new Lamps(80); root.add(this.lamps.obj); for (let i = 0; i < 78; i++) this.lamps.add({ x: 0, y: -99, z: 0, color: WARM, power: 0 });
     this.own = new THREE.PointLight(WARM, 0, 9, 1.3); this.warm = new THREE.PointLight("#ff9a4a", 14, 15, 1.2); this.warm.position.set(0, 1.5, -hy + 1.1); this.flash = new THREE.PointLight("#cfe0ff", 0, 60, 0.6); this.flash.position.set(hx * 0.3, 7, -hy + 2); root.add(this.own, this.warm, this.flash);
     this.pulse = new THREE.Mesh(G.flat, paint("#ff4a5e", 0)); this.pulse.position.y = 0.07; this.pulse.renderOrder = 6; root.add(this.pulse);
@@ -45,7 +45,7 @@ export class BehindStage extends Stage {
     this.pupils = many(G.ball, mat("#140c14", { rough: 0.2 }), 8, false); this.pupils.count = this.place.paintings.length * 2;
     // Coins stand up and turn. A jewel is hard to miss.
     const coin = new THREE.LatheGeometry([[0, 0.04], [0.19, 0.04], [0.2, 0.065], [0.27, 0.065], [0.29, 0.045], [0.29, -0.045], [0.27, -0.065], [0.2, -0.065], [0.19, -0.04], [0, -0.04]].map(([x, y]) => new THREE.Vector2(x, y)), 22).rotateX(Math.PI / 2);
-    this.coins = many(coin, new THREE.MeshStandardMaterial({ color: "#ffc93a", emissive: "#ff9a1e", emissiveIntensity: 0.55, metalness: 0.45, roughness: 0.28 }), 90); this.coins.castShadow = true; const free = this.coins.userData.free; this.coins.userData.free = () => { free(); (this.coins.material as THREE.Material).dispose(); };
+    this.coins = many(coin, new THREE.MeshStandardMaterial({ color: "#ffc93a", emissive: "#ff9a1e", emissiveIntensity: 0.85, metalness: 0.45, roughness: 0.28 }), 90); this.coins.castShadow = true; const free = this.coins.userData.free; this.coins.userData.free = () => { free(); (this.coins.material as THREE.Material).dispose(); };
     this.gems = many(new THREE.CylinderGeometry(0.3, 0.44, 0.2, 8, 1).translate(0, 0.35, 0), new THREE.MeshBasicMaterial(), 16); this.gems.renderOrder = 5; this.gems.setColorAt(0, this.c);
     this.bags = many(new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshStandardMaterial({ color: "#b98a4e", roughness: 0.95 }), 34); this.bags.castShadow = true;
   }
@@ -63,7 +63,7 @@ export class BehindStage extends Stage {
     if (t.kind === "gold") {
       const q = this.o, p = o.position;
       if (t.r > 0.45) { if (this.nGem < 8) { q.position.set(p.x, 0.35 + Math.sin(T * 3) * 0.12 + p.y, p.z); q.rotation.set(0.12, T * 1.6, 0); q.scale.setScalar(1.05 + Math.sin(T * 6) * 0.05); q.updateMatrix(); this.gems.setMatrixAt(this.nGem * 2, q.matrix); q.position.y -= 0.17 * 1.05; q.rotation.set(0.12 + Math.PI, -T * 1.6, 0, "XYZ"); q.position.y += 0.7; q.scale.set(1.05, 1.5, 1.05); q.updateMatrix(); this.gems.setMatrixAt(this.nGem * 2 + 1, q.matrix); this.nGem++; if (Math.random() < dt * 5) this.k.fx.sparks(p.x, 0.9, p.z, 1, "#ffb0f4", { speed: 2, up: 2 }); } return; }
-      if (this.nCoin < 90) { const big = t.v > 1 ? 1.25 : 1; q.position.set(p.x, 0.42 * big + p.y + Math.sin(T * 3.2 + p.x) * 0.06, p.z); q.rotation.set(0, T * 3.4 + p.x * 2 + p.z, p.y > 0.05 ? T * 14 : 0); q.scale.setScalar(big); q.updateMatrix(); this.coins.setMatrixAt(this.nCoin++, q.matrix); }
+      if (this.nCoin < 90) { const big = t.v > 1 ? 1.25 : 1; q.position.set(p.x, 0.42 * big + p.y + Math.sin(T * 3.2 + p.x) * 0.06, p.z); q.rotation.set(0, Math.sin(T * 2.2 + p.x * 2 + p.z) * 1.1, p.y > 0.05 ? T * 14 : 0); q.scale.setScalar(big); q.updateMatrix(); this.coins.setMatrixAt(this.nCoin++, q.matrix); }
       return;
     }
     if (t.kind === "stone") {
@@ -76,7 +76,7 @@ export class BehindStage extends Stage {
     }
     if (t.kind === "call") {
       const from = this.k.actor(t.owner), to = this.k.actor(t.target), u = o.userData as { s: THREE.Sprite; m: THREE.Sprite; t: number }; u.t += dt; if (!from || !to) { o.visible = false; return; }
-      const k = Math.min(1, u.t * 7), pop = k < 1 ? k * 1.25 : 1 + Math.max(0, 0.25 - (u.t - 0.14) * 2), me = t.target === this.k.me; o.position.set(0, 0, 0); u.s.position.set(from.x, 2.7, from.y); u.s.scale.setScalar((me ? 2.7 : 2) * pop); u.m.position.set(to.x + 0.5, 2.05 + Math.abs(Math.sin(T * 9)) * 0.2, to.y); u.m.scale.setScalar(me ? 1.1 : 0.7); return;
+      const k = Math.min(1, u.t * 7), pop = k < 1 ? k * 1.25 : 1 + Math.max(0, 0.25 - (u.t - 0.14) * 2), me = t.target === this.k.me; o.position.set(0, 0, 0); const loud = me || t.owner === this.k.me; u.s.position.set(from.x, 2.75, from.y); u.s.visible = loud || u.t < 0.9; u.s.scale.setScalar((loud ? 2.8 : 1.5) * pop); u.m.position.set(to.x + 0.5, 2.05 + Math.abs(Math.sin(T * 9)) * 0.2, to.y); u.m.scale.setScalar(me ? 1.1 : 0.7); return;
     }
     if (t.kind !== "ghost") return;
     const me = s.players.get(this.k.me), mine = t.owner === this.k.me, hidden = mine && !!me?.alive && !t.n && s.phase === "playing" && this.scare <= 0, owner = this.k.actor(t.owner), d = owner ? Math.hypot(owner.x - t.x, owner.y - t.y) : 9, u = o.userData as Spook & { all: THREE.Material[]; seen?: number };
@@ -86,7 +86,7 @@ export class BehindStage extends Stage {
     const mean = s.phase === "playing" && !t.n && !!t.v && d < 6 && !!owner?.alive, near = mean ? clamp(1 - (d - 1) / 5) : 0, bob = Math.sin(T * 2.6 + t.x);
     u.cloth.opacity = 0.92 * u.seen; for (const m of u.all) m.opacity = u.seen;
     u.calm.visible = !mean && !t.n; u.mean.visible = mean; u.dizzy.visible = !!t.n;
-    if (s.phase !== "results") u.body.rotation.y = -t.a; u.body.rotation.z = t.n ? 0.35 : -near * 0.4; u.body.rotation.x = bob * 0.06; u.body.position.y = 0.32 + bob * 0.1 + (t.n ? 0.2 : 0);
+    if (s.phase !== "results") u.body.rotation.y = -Math.atan2(Math.sin(t.a) * 0.62 + 0.62, Math.cos(t.a)); u.body.rotation.z = t.n ? 0.35 : -near * 0.4; u.body.rotation.x = bob * 0.06; u.body.position.y = 0.32 + bob * 0.1 + (t.n ? 0.2 : 0);
     const big = (this.scare > 0 && mine ? 1.7 : 1) * (t.n ? 0.8 : 1 + near * 0.35); u.body.scale.set(big * (1 - near * 0.05), big * (1 + near * 0.12 + Math.sin(T * 5 + t.y) * 0.02), big); u.hat.rotation.y = Math.sin(T * 1.7) * 0.2;
     // Hands up to grab, or in front of a giggling mouth.
     u.arms.forEach((a, i) => { const q = i ? 1 : -1; a.rotation.set(0, q * (mean ? 0.15 : 0.9 + Math.sin(T * 6 + i) * 0.1), mean ? 0.75 + Math.sin(T * 16 + i * 2) * 0.22 : 0.1); a.scale.setScalar(1 + near * 0.5); });
@@ -125,30 +125,33 @@ export class BehindStage extends Stage {
     };
     for (const [x, y, z, w] of this.place.candles) flame(x, y, z, w);
     for (const { t, o: g } of this.stones) if (g.parent) { let i = 0; for (const [x, y, z] of g.userData.candles as [number, number, number][]) flame(t.x + x * g.scale.x, y * g.scale.y, t.y + z * g.scale.x, i++ ? 0 : 0.7); }
+    // The fire has the same flames, but big ones.
+    for (let i = 0; i < 7; i++) { const k = (i - 3) / 3, w = Math.sin(T * (6 + i * 0.7) + i * 2.1); o.position.set(this.place.fire[0] + k * 0.42, 0.14, this.place.fire[2] + 0.02 + (i % 2) * 0.14); o.rotation.set(0, 0, -k * 0.25 + w * 0.1); o.scale.set(3.4 - Math.abs(k), (3.7 - Math.abs(k) * 1.7) * (0.85 + 0.22 * w), 2); o.updateMatrix(); this.flames.setMatrixAt(n, o.matrix); this.flames.setColorAt(n++, this.c.set(this.lit < 0.5 ? (i % 2 ? "#8dffb0" : "#2fd98a") : i % 2 ? "#ffd05a" : "#ff7a2e").multiplyScalar(1.9)); }
     this.flames.count = n; this.flames.instanceMatrix.needsUpdate = true; if (this.flames.instanceColor) this.flames.instanceColor.needsUpdate = true;
     // The fire: warm, until it is late.
     const [fx, fy, fz] = this.place.fire, burn = 0.8 + 0.2 * Math.sin(T * 9) * Math.sin(T * 5.3), green = this.lit < 0.5, hot = green ? "#5affa0" : "#ff9a3e"; this.warm.color.set(hot); this.warm.intensity = 14 * burn * (green ? 0.6 : 1); this.dark.add(fx, 0.8, fz, 4.6, hot, (green ? 0.6 : 0.95) * burn);
-    this.lamps.set(79 - 2, { x: fx, y: 0.7, z: fz + 0.1, color: hot, size: 1.9, pool: 3.2, floor: 0.04, power: 0.8 * burn, flicker: 0.3 }); if (Math.random() < dt * 26) F.burst(fx + (Math.random() - 0.5) * 0.7, fy + 0.15, fz + 0.12, 1, Math.random() < 0.4 ? (green ? "#d6ffd0" : "#ffe27a") : hot, { speed: 0.4, up: 2.3, size: 0.32, life: 0.5, gravity: -2 });
+    this.lamps.set(79 - 2, { x: fx, y: 0.7, z: fz + 0.1, color: hot, size: 1.9, pool: 3.2, floor: 0.04, power: 0.8 * burn, flicker: 0.3 }); if (Math.random() < dt * 5) F.sparks(fx + (Math.random() - 0.5) * 0.7, fy + 0.5, fz + 0.12, 1, hot, { speed: 0.6, up: 2.6 });
 
     // A lantern for everybody. Yours gets small and blue when something comes close.
     let bags = 0;
     for (const [id, p] of s.players) {
       const q = this.k.actor(id); if (!q || !p.alive || !p.inGame) continue; const self = id === this.k.me, fear = self ? on : p.meter * 0.5, x = q.x + Math.cos(q.aim) * 0.5, z = q.y + Math.sin(q.aim) * 0.5, flick = 1 - fear * 0.35 * (0.5 + 0.5 * Math.sin(T * 31 + x)), color = fear > 0.62 ? COLD : WARM;
-      this.dark.add(x, 0.7, z, (self ? 5.2 : 3.6) * (1 - fear * 0.38) * (1 - (1 - this.lit) * 0.12), fear > 0.62 ? "#a8dcff" : "#ffdcae", (self ? 1.0 : 0.8) * flick); if (lamp < 70) this.lamps.set(lamp++, { x, y: 0.85, z, color, size: 0.95, pool: self ? 2.6 : 1.9, floor: 0.05, power: (self ? 0.5 : 0.36) * flick });
+      this.dark.add(x, 0.7, z, (self ? 5.2 : 3.6) * (1 - fear * 0.38) * (1 - (1 - this.lit) * 0.12), fear > 0.62 ? "#a8dcff" : "#ffdcae", (self ? 1.25 : 1) * flick); if (lamp < 70) this.lamps.set(lamp++, { x, y: 0.85, z, color, size: 0.95, pool: self ? 2.6 : 1.9, floor: 0.05, power: (self ? 0.5 : 0.36) * flick });
       if (self) { this.own.position.set(x + Math.cos(q.aim) * 0.2, 1.25, z + Math.sin(q.aim) * 0.2 + 0.25); this.own.color.set(color); this.own.intensity = 7 * flick; }
       // The richer, the bigger the bag.
       const size = Math.min(1.7, 0.45 + Math.sqrt(p.score) * 0.17); if (p.score > 0 && bags < 34 && s.phase !== "lobby") { o.position.set(q.x - Math.cos(q.aim) * (0.3 + size * 0.14), 0.82 + size * 0.06 + Math.abs(Math.sin(T * 9)) * 0.04 * Math.min(1, q.speed / 3), q.y - Math.sin(q.aim) * (0.3 + size * 0.14)); o.rotation.set(0, -q.aim, 0.2); o.scale.set(size * 0.9, size * 1.05, size); o.updateMatrix(); this.bags.setMatrixAt(bags++, o.matrix); }
     }
     this.bags.count = bags; this.bags.instanceMatrix.needsUpdate = true; if (!me?.alive) this.own.intensity = 0;
-    for (const g of ghosts) { const t = g as Thing; if (t.owner === this.k.me && me?.alive && playing) continue; const c = this.k.color(t.owner); this.dark.add(t.x, 1, t.y, 2, c, 0.5); if (lamp < 77) this.lamps.set(lamp++, { x: t.x, y: 1.1, z: t.y, color: c, size: 1.5, pool: 1.6, floor: 0.05, power: 0.38 }); }
+    for (const g of ghosts) { const t = g as Thing; if (t.owner === this.k.me && me?.alive && playing) continue; const c = this.k.color(t.owner); this.dark.add(t.x, 1, t.y, 1.9, c, 0.32); if (lamp < 77) this.lamps.set(lamp++, { x: t.x, y: 1.1, z: t.y, color: c, size: 1.3, pool: 1.5, floor: 0.05, power: 0.2 }); }
     while (lamp < 77) this.lamps.set(lamp++, { x: 0, y: -99, z: 0, color: WARM, power: 0 });
     for (const w of this.place.windows) this.dark.add(w - 1.3, 0, -hy + 3.2, 3.4, "#8fb0ff", 0.55);
 
     // Far away, a storm.
     if ((this.storm -= dt) < 0) { this.storm = 9 + Math.random() * 9; this.flash.intensity = 60; const w = this.storm; setTimeout(() => { if (this.storm <= w && this.root.parent) night("thunder", 0.35, 0.8 + Math.random() * 0.3); }, 500); }
-    this.flash.intensity = this.flash.intensity > 0.05 ? this.flash.intensity * Math.exp(-6 * dt) * (Math.random() < 0.06 ? 2.2 : 1) : 0; const lightning = Math.min(1, this.flash.intensity / 30), b = this.late ? 0.2 : 0.4;
+    this.flash.intensity = this.flash.intensity > 0.05 ? this.flash.intensity * Math.exp(-6 * dt) * (Math.random() < 0.06 ? 2.2 : 1) : 0; const lightning = Math.min(1, this.flash.intensity / 30), b = this.late ? 0.19 : 0.34;
     this.dark.done(s.phase === "results" || s.phase === "lobby" ? [0.72, 0.72, 0.9] : [b * 0.95 + lightning * 0.5, b * 1.0 + lightning * 0.55, b * 1.55 + lightning * 0.7], on * on);
 
+    this.moon.material.uniforms.light.value = 1 + lightning * 4;
     // The clock.
     const left = playing ? Math.max(0, B.time - s.timer) : B.time; this.place.minute.rotation.z = (left / 60) * Math.PI * 2; this.place.hour.rotation.z = (left / B.time) * 1.2; this.place.pendulum.rotation.z = Math.sin(T * 3.1) * 0.2;
     this.coins.count = this.nCoin; this.coins.instanceMatrix.needsUpdate = true; this.gems.count = this.nGem * 2; this.gems.instanceMatrix.needsUpdate = true; for (let i = 0; i < this.gems.count; i++) this.gems.setColorAt(i, this.c.set(i % 2 ? "#ff4fd8" : "#ffb8f4").multiplyScalar(1.5 + 0.5 * Math.sin(T * 8 + i))); if (this.gems.instanceColor) this.gems.instanceColor.needsUpdate = true; this.nCoin = this.nGem = 0;
@@ -169,19 +172,19 @@ export class BehindStage extends Stage {
   }
   override event(f: Fx): boolean {
     if (f.k === "out") { const a = this.k.actor(f.id); this.k.fx.burst(f.x, 1, f.y, 18, "#dfe8ff", { speed: 5, up: 6, size: 0.24, life: 0.9 }); if (a) a.own.scared = 1; return true; }
-    if (f.k !== "do") return false;
+    if (f.k !== "do") return f.k === "say" && f.id !== this.k.me && /\d/.test(f.text) && !(f.text.length > 4 && this.k.near(f.x, f.y) > 0.75);
     const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.5, a = this.k.actor(f.id);
     switch (f.what) {
       case "coin": this.streak = this.time - this.last < 1.6 ? Math.min(7, this.streak + 1) : 0; if (mine) this.last = this.time; night("coin", mine ? 0.8 : near * 0.35, mine ? 1 + this.streak * 0.06 : 1); F.sparks(f.x, 0.7, f.y, mine ? 9 : 5, "#ffe07a", { speed: 4, up: 4 }); F.star(f.x, 0.8, f.y, 0.7, "#ffe27a"); break;
       case "bigcoin": night("jewel", mine ? 1 : 0.5); F.burst(f.x, 1, f.y, 22, "#ff9ff0", { speed: 6, up: 6, size: 0.22, life: 0.9 }); F.ring(f.x, f.y, 2.4, "#ffb0f4"); F.star(f.x, 1, f.y, 1.8, "#ffd0fa"); if (mine) F.shake(0.15); break;
       case "gem": night("jewel", 0.55, 0.7); F.ring(f.x, f.y, 3, "#ff9ff0", 0.7); F.sparks(f.x, 1, f.y, 14, "#ffb0f4", { speed: 6, up: 5 }); break;
       case "late": night("doom", 1); F.shake(0.4); this.flash.intensity = 80; for (const [x, y, z] of this.place.candles) F.smoke(x, y + 0.1, z, 2, "#a9a6c8", { speed: 0.3, up: 1, size: 0.3, life: 1.4, alpha: 0.5 }); break;
-      case "gotcha": night("eek", near); a?.hero.act("throw"); F.flash(f.x, f.y, 2.4, "#cfe0ff", 0.35); F.star(f.x, 1.2, f.y, 1.8, "#e6f0ff"); F.burst(f.x, 1, f.y, 18, "#e6eeff", { speed: 5, up: 4, size: 0.22, gravity: 2 }); if (mine) F.shake(0.2); break;
+      case "gotcha": night("eek", near); a?.hero.act("throw"); F.flash(f.x, f.y, 2.4, "#cfe0ff", 0.35); F.star(f.x, 1.2, f.y, 0.7, "#cfe0ff"); F.burst(f.x, 1, f.y, 14, "#b9c8ff", { speed: 5, up: 4, size: 0.15, gravity: 2 }); if (mine) F.shake(0.2); break;
       case "thanks": night("coin", mine ? 1 : near, 1.3); F.burst(f.x, 1.6, f.y, 8, "#ff8fa8", { speed: 2, up: 3, size: 0.2 }); break;
       case "fooled": night("giggle", near, 1.4); break;
       case "shout": a?.hero.act("throw"); night("hey", mine ? 0.9 : near, 0.9 + ((f.id.charCodeAt(0) + f.id.length) % 5) * 0.12); break;
       case "nothing": play("wall", near * 0.6, 0.6); break;
-      case "caught": night("scream", mine ? 1 : near); play("ko", near * 0.8); F.burst(f.x, 1, f.y, 24, "#dfe8ff", { speed: 5, up: 7, size: 0.26, life: 1 }); F.star(f.x, 1, f.y, 2, "#dfe8ff"); if (mine) { this.scare = 0.9; F.shake(0.8); navigator.vibrate?.(250); } break;
+      case "caught": night("scream", mine ? 1 : near); play("ko", near * 0.8); F.burst(f.x, 1, f.y, 18, "#b9c8ff", { speed: 5, up: 7, size: 0.17, life: 1 }); F.star(f.x, 1, f.y, 0.8, "#b9c8ff"); if (mine) { this.scare = 0.9; F.shake(0.8); navigator.vibrate?.(250); } break;
     }
     return true;
   }

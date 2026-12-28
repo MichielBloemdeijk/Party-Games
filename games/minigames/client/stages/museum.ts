@@ -32,6 +32,19 @@ export class Dark {
   done(base: [number, number, number], fear: number): void { const u = this.obj.material.uniforms; u.n.value = this.n; u.base.value.set(...base); u.fear.value = fear; }
 }
 
+/** The moon through the windows: beams in the air, and the shape of the panes on the floor. */
+export function moonbeams(windows: number[], back: number): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  const at: number[] = [], uv: number[] = [], power: number[] = [], index: number[] = [], SX = -0.36, SZ = 1.1, quad = (p: number[][], u: number, a: number, b: number) => { const n = at.length / 3; p.forEach((q, i) => { at.push(...q); uv.push(i % 3 ? 1 : 0, i > 1 ? 1 : 0); power.push(i > 1 ? b : a); }); void u; index.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+  const down = (x: number, y: number, k: number) => [x + SX * y * k, y * (1 - k) + 0.075, back + SZ * y * k];
+  for (const x of windows) {
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x0 = x + (s < 0 ? -1 : 0.09), y0 = 1.8 + i * 0.9; quad([down(x0, y0, 1), down(x0 + 0.91, y0, 1), down(x0 + 0.91, y0 + 0.76, 1), down(x0, y0 + 0.76, 1)], 0, 1, 1); }
+    for (const [a, w] of [[-0.95, 0.8], [-0.4, 0.8], [0.15, 0.8]]) for (const y of [2.6, 4.2]) quad([down(x + a, y, 0.02), down(x + a + w, y, 0.02), down(x + a + w, y, 1), down(x + a, y, 1)], 1, -0.2, -0.04);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("power", new THREE.Float32BufferAttribute(power, 1)); g.setIndex(index);
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: { light: { value: 1 }, time: clock }, vertexShader: "attribute float power; varying float p; varying vec2 u; varying vec3 w; void main() { p = power; u = uv; w = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying float p; varying vec2 u; varying vec3 w; uniform float light, time; void main() { vec2 e = min(u, 1. - u); float a = p > 0. ? p * .3 * smoothstep(0., .06, e.x) * smoothstep(0., .06, e.y) : -p * smoothstep(0., .5, e.x) * (.75 + .25 * sin(w.x * 3. + w.y * 2. + time * .4)); gl_FragColor = vec4(vec3(.42, .6, 1.) * a * light, 1.); }" });
+  const o = new THREE.Mesh(g, m); o.renderOrder = 5; o.frustumCulled = false; o.userData.free = () => { g.dispose(); m.dispose(); }; return o;
+}
+
 /** An old painting. Its eyes are holes: whoever draws the pupils decides where it looks. */
 function portrait(kind: number): THREE.CanvasTexture {
   return drawn(256, (c, s) => {
@@ -70,7 +83,7 @@ export function museum(root: THREE.Group, hx: number, hy: number): Museum {
   const night = drawn(256, (c, s) => { const q = c.createLinearGradient(0, 0, 0, s); q.addColorStop(0, "#26327e"); q.addColorStop(1, "#8fa8f0"); c.fillStyle = q; c.fillRect(0, 0, s, s); c.fillStyle = "#fffbe0"; c.beginPath(); c.arc(s * 0.5, s * 0.3, 34, 0, 7); c.fill(); c.strokeStyle = "#141a3c"; c.lineCap = "round"; const b = (x: number, y: number, a: number, l: number, w: number): void => { if (w < 1) return; const x2 = x + Math.cos(a) * l, y2 = y + Math.sin(a) * l; c.lineWidth = w; c.beginPath(); c.moveTo(x, y); c.lineTo(x2, y2); c.stroke(); b(x2, y2, a - 0.45, l * 0.74, w * 0.62); b(x2, y2, a + 0.38, l * 0.7, w * 0.6); }; b(s * 0.2, s, -1.4, 80, 15); });
   const skyMat = new THREE.MeshBasicMaterial({ map: night, color: new THREE.Color(1.3, 1.3, 1.35) }); frees.push(() => { night.dispose(); skyMat.dispose(); });
   for (const x of win) {
-    const sky = mesh(g, new THREE.PlaneGeometry(6, 6), skyMat, x, 3.2, back - 2.2, false); once(sky); sky.castShadow = false;
+    const sky = mesh(g, new THREE.PlaneGeometry(5, 4.6), skyMat, x, 3.3, back - 2.2, false); once(sky); sky.castShadow = false;
     for (const s of [-1, 1]) { mesh(g, bevel(0.2, 3.9, 0.62, 0.05), trim, x + s * (half + 0.03), 3.5, back - 0.12); mesh(g, bevel(half * 2 + 0.7, 0.2, s < 0 ? 0.9 : 0.66, 0.05), trim, x, s < 0 ? 1.64 : 5.38, back - (s < 0 ? 0 : 0.12)); }
     mesh(g, bevel(0.09, 3.6, 0.1, 0.02), dark, x, 3.5, back - 0.25); for (const y of [2.6, 3.5, 4.4]) mesh(g, bevel(half * 2, 0.08, 0.1, 0.02), dark, x, y, back - 0.25);
     for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const c = mesh(g, puck(0.15, 4.1, 0.02, 9, 0.2), surface("fabric", { color: "#7a2748", second: "#5f1c3c", size: 0.06 }), x + s * (half + 0.16 + i * 0.2), 3.35, back + 0.2 + (i % 2) * 0.08); c.scale.x = 0.85; }
@@ -99,6 +112,8 @@ export function museum(root: THREE.Group, hx: number, hy: number): Museum {
   for (const s of [-1, 1]) { const x = s * (hx - 0.05), z = back + 0.55; mesh(g, puck(0.26, 0.1, 0.03, 12), gold, x, 0.05, z); mesh(g, puck(0.05, 1.7, 0.01, 8), gold, x, 0.9, z); mesh(g, bevel(0.95, 0.06, 0.06, 0.02), gold, x, 1.62, z); for (const k of [-0.42, 0, 0.42]) { put(g, G.tube, mat("#f3ead6"), x + k, 1.85 + (k ? 0 : 0.16), z, [0.05, 0.32, 0.05]); candles.push([x + k, 2.02 + (k ? 0 : 0.16), z, k ? 0 : 2]); } }
   const posts = Math.round(hx * 0.9), rope = mat("#a8304a", { rough: 0.8 }); for (let i = 0; i <= posts; i++) { const x = -hx - 0.2 + (i / posts) * (hx * 2 + 0.4), z = hy + 0.45; mesh(g, puck(0.16, 0.06, 0.02, 12), gold, x, 0.03, z); mesh(g, puck(0.04, 0.72, 0.01, 8), gold, x, 0.4, z); put(g, G.ball, gold, x, 0.8, z, 0.075); if (i < posts) { const w = (hx * 2 + 0.4) / posts, pts = Array.from({ length: 7 }, (_, k) => new THREE.Vector3(x + (k / 6) * w, 0.72 - Math.sin((k / 6) * Math.PI) * 0.2, z)); once(mesh(g, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 10, 0.035, 5), rope, 0, 0, 0)); } }
   root.add(bake(g));
+  // The ceiling. Nobody sees it, but it keeps the moon out, so that light only comes through the windows.
+  const lid = new THREE.Mesh(new THREE.BoxGeometry(X * 2 + 2, 0.2, hy * 2 + 9), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false })); lid.position.set(0, H + 0.1, back + hy + 4); lid.castShadow = true; lid.renderOrder = -20; root.add(lid); frees.push(() => { lid.geometry.dispose(); (lid.material as THREE.Material).dispose(); });
   return { candles, paintings, windows: win, pendulum, hour, minute, fire: [0, 0.2, fz + 0.05], free: () => frees.forEach((f) => f()) };
 }
 
@@ -134,16 +149,23 @@ export function exhibit(n: number): THREE.Group & { userData: { candles: [number
   return root as ReturnType<typeof exhibit>;
 }
 
+/** Everything in a group as one shape, that takes its colours along. A ghost has twenty parts, and there are eight. */
+function flat(group: THREE.Group, m: THREE.Material): THREE.Group {
+  const at: number[] = [], color: number[] = [], v = new THREE.Vector3(); group.updateMatrixWorld(true); const back = group.matrixWorld.clone().invert();
+  group.traverse((o) => { if (!(o instanceof THREE.Mesh)) return; const g = (o.geometry as THREE.BufferGeometry).index ? (o.geometry as THREE.BufferGeometry).toNonIndexed() : (o.geometry as THREE.BufferGeometry).clone(), p = g.getAttribute("position"), c = (o.material as THREE.MeshBasicMaterial).color, w = back.clone().multiply(o.matrixWorld); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(w); at.push(v.x, v.y, v.z); color.push(c.r, c.g, c.b); } g.dispose(); });
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(color, 3)); const o = new THREE.Mesh(g, m); o.renderOrder = 6; o.userData.free = () => g.dispose(); group.clear(); group.add(o); return group;
+}
+
 export interface Spook { body: THREE.Group; face: THREE.Group; calm: THREE.Group; mean: THREE.Group; dizzy: THREE.Group; arms: THREE.Group[]; cloth: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial; hat: THREE.Object3D; free: () => void }
 const cloths: THREE.BufferGeometry[] = [];
 /** One of four ghosts. It looks at +x, and has the colour of the one it is after. */
 export function spook(kind: number, color: string): THREE.Group & { userData: Spook } {
   const root = new THREE.Group(), body = new THREE.Group(), face = new THREE.Group(), k = kind % 4, tall = [1, 1.28, 0.8, 0.98][k], wide = [1, 0.82, 1, 1.3][k];
   if (!cloths.length) cloths.push(new THREE.LatheGeometry([[0.62, 0], [0.56, 0.2], [0.5, 0.45], [0.48, 0.75], [0.46, 1.0], [0.4, 1.2], [0.28, 1.35], [0.13, 1.43], [0, 1.45]].map(([x, y]) => new THREE.Vector2(x, y)), 36));
-  const cloth = software ? new THREE.MeshLambertMaterial({ color: "#e6edff", emissive: color, emissiveIntensity: 0.4, transparent: true, opacity: 0.9 }) : patch(new THREE.MeshStandardMaterial({ color: "#eef3ff", emissive: "#8fa6ff", emissiveIntensity: 0.34, roughness: 0.55, transparent: true, opacity: 0.9 }), {
+  const cloth = software ? new THREE.MeshLambertMaterial({ color: "#e6edff", emissive: color, emissiveIntensity: 0.4, transparent: true, opacity: 0.9 }) : patch(new THREE.MeshStandardMaterial({ color: "#cdd6fb", emissive: "#7f92f0", emissiveIntensity: 0.2, roughness: 0.55, transparent: true, opacity: 0.9 }), {
     key: "spook", uniforms: { time: clock, tone: { value: new THREE.Color(color) } }, head: "uniform float time; uniform vec3 tone; varying float vHigh;",
     move: "float low = 1. - clamp(position.y / 1.1, 0., 1.), a = atan(position.z, position.x); vec3 o = modelMatrix[3].xyz; float s = o.x * 1.3 + o.z; transformed.xz *= 1. + low * low * (.13 * sin(a * 7. + time * 3. + s) + .05 * sin(a * 4. - time * 5.)); transformed.y += low * low * .09 * sin(a * 7. + time * 3. + s + 1.); transformed.x -= low * low * (.18 + .06 * sin(time * 2.3 + s)); vHigh = position.y;",
-    end: "float e = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.2); outgoingLight = mix(outgoingLight, tone * 1.5 + .12, e * .8) + tone * .1; diffuseColor.a *= smoothstep(-.02, .45, vHigh) * (.8 + .2 * e);",
+    end: "float e = pow(1. - abs(dot(normalize(vViewPosition), normal)), 2.2); outgoingLight = mix(min(outgoingLight, vec3(.82)), tone * 1.5 + .1, e * .85) + tone * .1; diffuseColor.a *= smoothstep(-.02, .45, vHigh) * (.8 + .2 * e);",
   });
   const sheet = new THREE.Mesh(cloths[0], cloth); sheet.scale.set(wide, tall, wide); sheet.renderOrder = 5; sheet.castShadow = false; body.add(sheet);
   const black = new THREE.MeshBasicMaterial({ color: "#14102a", transparent: true }), glint = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.4, 1.4, 1.5), transparent: true }), red = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 0.25, 0.2), transparent: true }), tongue = new THREE.MeshBasicMaterial({ color: "#ff6f8a", transparent: true }), own = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.05), transparent: true }), all = [black, glint, red, tongue, own];
@@ -157,13 +179,15 @@ export function spook(kind: number, color: string): THREE.Group & { userData: Sp
   // Smiling, screaming, and startled.
   if (k === 1) spot(calm, black, 0.78, 0, 0.022, 0.12); else { spot(calm, black, 0.76, 0, k === 3 ? 0.1 : 0.06, k === 3 ? 0.17 : 0.1); spot(calm, tongue, 0.72, 0, 0.04, 0.06, 0, 0.03); }
   spot(mean, black, 0.62, 0, 0.23, 0.2); spot(mean, tongue, 0.5, 0, 0.09, 0.12, 0, 0.03); for (const z of [-0.1, 0, 0.1]) spot(mean, glint, 0.79, z, 0.045, 0.03, 0, 0.035); spot(dizzy, black, 0.74, 0, 0.09, 0.07);
+  const skin = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true }); flat(calm, skin); flat(mean, skin); flat(dizzy, skin);
   face.add(calm, mean, dizzy); body.add(face);
   const arms = [-1, 1].map((s) => { const a = new THREE.Group(), m = new THREE.Mesh(G.ball, cloth); m.scale.set(0.26, 0.11, 0.12); m.position.set(0.18, 0, 0); m.renderOrder = 5; a.add(m); a.position.set(0.12, 0.72 * tall, s * 0.44 * wide); body.add(a); return a; });
   // What they wore when they still lived.
   const hat = new THREE.Group(), h = (geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, s: number | [number, number, number]) => { const o = put(hat, geo, m, x, y, z, s, false); o.renderOrder = 6; return o; };
   if (k === 0) { h(G.tube, own, 0, 0, 0, [0.36, 0.05, 0.36]); h(G.tube, own, 0, 0.2, 0, [0.22, 0.38, 0.22]); h(G.tube, black, 0, 0.07, 0, [0.227, 0.07, 0.227]); hat.rotation.set(0.12, 0, 0.12); } else if (k === 1) { h(G.half, own, 0, -0.08, 0, [0.3, 0.2, 0.3]); h(G.tube, own, 0, -0.06, 0, [0.42, 0.04, 0.42]); }
   else if (k === 2) { h(G.cone, own, -0.05, 0.12, 0, [0.27, 0.45, 0.27]).rotation.z = 0.5; h(G.ball, glint, -0.2, 0.36, 0, 0.085); h(G.ring, glint, 0.03, -0.05, 0, [0.29, 0.6, 0.29]); } else { h(G.tube, own, 0, 0.02, 0, [0.26, 0.12, 0.26]); for (let i = 0; i < 6; i++) { const a = i * 1.047; h(G.cone, own, Math.cos(a) * 0.22, 0.14, Math.sin(a) * 0.22, [0.07, 0.18, 0.07]); h(G.ball, glint, Math.cos(a) * 0.22, 0.25, Math.sin(a) * 0.22, 0.03); } }
+  for (const m of all) m.dispose(); flat(hat, skin);
   hat.position.y = 1.43 * tall; body.add(hat); root.add(body);
-  root.userData = { body, face, calm, mean, dizzy, arms, cloth, hat, all, free: () => { cloth.dispose(); for (const m of all) m.dispose(); } };
+  root.userData = { body, face, calm, mean, dizzy, arms, cloth, hat, all: [skin], free: () => { cloth.dispose(); skin.dispose(); } };
   return root as unknown as ReturnType<typeof spook>;
 }
