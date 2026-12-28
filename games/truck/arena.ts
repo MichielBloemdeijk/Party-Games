@@ -25,12 +25,15 @@ export const TRICKS: Record<string, Trick> = {
   shortest: { mind: (s, id, p) => fetch(s, id, p, (k) => { const t = s.state.trailers.get(k)!; return s.country.between(t.home, t.to) + far(t, p) * 0.3; }) },
   /** Always what pays most. */
   richest: { mind: (s, id, p) => fetch(s, id, p, (k) => -s.state.trailers.get(k)!.pay) },
-  /** Only takes from others. */
+  /** Only takes from others: whoever is close and still has a good part of the way in front of them. */
   thief: { mind: (s, id, p) => {
     if (p.trailer) return;
-    const b = s.meta.get(id)!.brain, q = s.people().filter(([k, o]) => k !== id && o.trailer).sort((x, y) => far(x[1], p) - far(y[1], p))[0];
+    const b = s.meta.get(id)!.brain, left = (o: Player) => { const d = s.country.depots[s.trailerOf(o)!.to]; return Math.hypot(d.x - o.x, d.y - o.y); };
+    const q = s.people().filter(([k, o]) => k !== id && o.trailer).sort((x, y) => far(x[1], p) + (left(x[1]) < 130 ? 500 : 0) - far(y[1], p) - (left(y[1]) < 130 ? 500 : 0))[0];
     if (q) { b.goal = "chase"; b.want = q[0]; b.next = 1; }
   } },
+  /** Never takes anything from anybody. */
+  honest: { mind: (s, id, p) => { if (!p.trailer && s.meta.get(id)!.brain.goal === "chase") fetch(s, id, p, (k) => { const t = s.state.trailers.get(k)!; return -t.pay / (12 + far(t, p) / 8 + s.country.between(t.home, t.to) / 19); }); } },
   /** Full speed, always. */
   nobrake: { hands: (_s, _id, p, c) => (p.v > 0.3 && c.gas <= 0 ? { ...c, gas: p.tow && p.dock >= 0 ? c.gas : 1 } : c) },
   /** Leaves everything in the yard, and never parks. */
