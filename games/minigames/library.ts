@@ -41,7 +41,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   modes: {
     rocket: { ...mini, name: "Rocket Night", game: "rocket", about: "There is a lit rocket on your back. Touch somebody to pass it on, or fly into them with it.", floorColor: "#7d6f8f", edgeColor: "#4a4163", skyColor: "#2a2c5c" },
     bitterbal: { ...mini, name: "The Last Bitterbal", game: "bitterbal", about: "The longer it lies there, the more it is worth. But if two people grab it, both burn their fingers.", floorColor: "#b9814d", edgeColor: "#7a4a2a", skyColor: "#6b2f35" },
-    magnets: { ...mini, name: "Magnets", game: "magnets", about: "The same pushes, different pulls. Flip at the right moment and sling them into the shredder.", floorColor: "#8d98ab", edgeColor: "#4b5468", skyColor: "#3b3f52" },
+    magnets: { ...mini, name: "Magnets", game: "magnets", about: "Same colour: push. Other colour: pull. Wait until your ring is full, flip next to somebody, and sling them into the shredder.", floorColor: "#8d98ab", edgeColor: "#4b5468", skyColor: "#3b3f52" },
     sheep: { ...mini, name: "Armed Sheep", game: "sheep", about: "The sheep have the shotguns. Sneak up from behind and scare one: it shoots whoever it is staring at.", floorColor: "#86c06a", edgeColor: "#6b4a30", skyColor: "#8fc7e8" },
     airlock: { ...mini, name: "Airlock", game: "airlock", about: "The door opens. Hold on to a bar, or to somebody who does. And kick them off yours.", floorColor: "#7c8799", edgeColor: "#495366", skyColor: "#141830" },
     chairs: { ...mini, name: "Fire Extinguisher Grand Prix", game: "chairs", about: "Race around on an office chair by spraying backwards. Half of you go the other way around.", floorColor: "#c9ced8", edgeColor: "#5d6f94", skyColor: "#7f95b8" },
