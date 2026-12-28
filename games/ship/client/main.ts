@@ -26,7 +26,7 @@ import { Controls, Looker, Touch } from "./input.ts";
 import { LiftShow } from "./lift.ts";
 import { Panels, ShowView } from "./panels.ts";
 import { Pictures } from "./pictures.ts";
-import { initNotes, note } from "./sounds.ts";
+import { note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
 import { Teach } from "./teach.ts";
 import { ShipView, type At } from "./view.ts";
@@ -187,7 +187,7 @@ controls.onLock = (on) => {
   const own = meant || (visiting && !document.hasFocus()); meant = false;
   if (!own) requestAnimationFrame(() => { if (!controls.locked && !consoleOpen() && !document.hidden && state.phase !== "lobby" && !tools.free) menu.open = true; });
 };
-startSound(initNotes);
+startSound();
 
 // ---------------------------------------------------------------- prediction
 
