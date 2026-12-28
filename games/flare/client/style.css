@@ -202,3 +202,71 @@ body.touch #hud #feed { font-size: 14px; } body.touch #feed div:nth-last-child(n
 }
 @media (max-width: 365px) { #versus img { display: none; } }
 @media (prefers-reduced-motion: reduce) { #bar .end.on, #coach i::before, .fl-mark.sun.hot > div { animation: none; } }
+
+/* The planning ledger and the shop share a single row when there is room. */
+#bar:has(.n8, .n9) { display: grid; width: min(1190px, calc(100vw - 24px)); grid-template-columns: auto minmax(0, 1fr) auto; }
+#bar .items:is(.n8, .n9) { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+#bar .items.n9 { grid-template-columns: repeat(9, minmax(0, 1fr)); }
+#bar .items:is(.n8,.n9) .item { width: auto; min-width: 0; }
+#bar .item[aria-disabled=true] { color: #e2defe; cursor: help; }
+#bar .item[aria-disabled=true]::before { background: #433968; box-shadow: inset 0 -5px #312652; }
+#bar .item[aria-disabled=true] em { color: #aba3e7; }
+#bar .item[aria-disabled=true] .gh-sign { color: inherit; }
+#bar .item[aria-disabled=true] span { color: #ffcf79; }
+.wallet { pointer-events: auto; cursor: help; }
+.wallet .flow, .wallet .sites { font: 800 clamp(12px, 1.15vw, 15px)/1.15 var(--title); white-space: nowrap; }
+.wallet .flow { gap: .55em; color: #90ffc9; }
+.wallet .flow span + span { color: #ffbc8f; }
+.wallet .sites { color: #d3cbff; }
+#helm .storm-key { align-self: center; display: flex; align-items: center; gap: 4px; background: var(--bg); color: #8dffce; border: 2px solid #65deb7; border-radius: 12px; padding: 6px 9px; font: 900 15px/1 var(--title); white-space: nowrap; cursor: help; }
+.storm-key .gh-sign:first-child { font-size: 22px; }
+.storm-key .gh-sign:last-child { color: var(--bolt); }
+#tip { bottom: calc(var(--bar, 0px) + 10px); pointer-events: none; }
+body:has(#fl-hint:not([hidden])) #tip { visibility: hidden; }
+#fl-hint { position: fixed; z-index: 9999; pointer-events: none; box-sizing: border-box; width: max-content; max-width: min(320px, 100vw - 16px); padding: 12px 15px; border: 2px solid #9985f5; border-radius: 14px; background: #1b123deF; box-shadow: 0 4px 0 #090722, 0 8px 26px #05031c88; color: #fff; font: 700 15px/1.3 var(--title); }
+#fl-hint > * { display: block; }
+#fl-hint b { font-size: 19px; }
+#fl-hint strong { color: #86ffd5; }
+#fl-hint span { color: #e1dcff; margin-top: 5px; }
+#fl-hint em { margin-top: 6px; color: var(--bolt); font-style: normal; }
+@media (max-width: 1050px) {
+  #bar .items:is(.n8,.n9) .item > b { font-size: clamp(9px, 1.1vw, 12px); }
+  #bar .wallet { padding-inline: 12px; }
+}
+@media (max-width: 760px) {
+  #bar:has(.n8, .n9) { grid-template-columns: auto 1fr; gap: 6px; }
+  #bar .items:is(.n8, .n9) { grid-row: 2; grid-column: 1 / -1; }
+  #bar .acts { grid-row: 1; grid-column: 2; }
+  #bar .acts .undo { width: 44px; }
+  #bar .acts .end { width: auto; min-width: 0; flex: 1; gap: 3px; font-size: 24px; }
+  #bar .end b { font-size: 20px; }
+  #helm .storm-key { align-self: flex-start; font-size: 12px; padding: 5px; gap: 2px; }
+}
+@media (max-width: 760px) and (min-height: 521px) {
+  #bar .items:is(.n8,.n9) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  #bar .items.n9 .item:last-child { grid-column: 1 / -1; flex-direction: row; gap: 10px; min-height: 40px; }
+  #bar .items:is(.n8,.n9) .item > b { font-size: clamp(10px, 3vw, 13px); }
+  #bar .item.on { transform: translateY(-3px); }
+  #bar .wallet.goods { max-width: 47vw; }
+}
+@media (max-width: 390px) {
+  #bar .acts .end { flex-direction: column; }
+  .wallet .flow, .wallet .sites { font-size: 11px; }
+}
+@media (max-height: 520px) and (max-width: 760px) {
+  #bar:has(.n8, .n9) .wallet:not(.goods) { grid-template-columns: auto auto; column-gap: 12px; }
+  #bar .wallet:not(.goods) .energy { grid-row: span 2; }
+  #bar .items:is(.n8,.n9) .item { min-height: 52px; }
+  #bar .item.on { transform: translateY(-3px); }
+  #bar .acts .end { flex-direction: row; }
+  #fl-hint { padding: 7px 12px; font-size: 13px; }
+}
+@media (max-width: 700px) and (max-height: 520px) {
+  #helm .storm-key { position: absolute; top: 48px; left: -44px; }
+  #gh .fl-board.small { transform-origin: right top; scale: .75; }
+  #bar:has(.n3) .acts .end { width: 84px; flex-direction: column; }
+  #bar:has(.n3) .wallet { padding-inline: 8px; }
+}
+@media (max-width: 360px) {
+  #gh .fl-board.small { transform-origin: right top; scale: .86; }
+}

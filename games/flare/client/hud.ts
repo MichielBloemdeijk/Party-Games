@@ -1,5 +1,5 @@
-import { LAND, LAND_NAMES, systemName } from "../map.ts";
-import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, powered, shielded, shipDef, systemYield, total, type Buildable, type Improvement, type Why, type World } from "../rules.ts";
+import { SIZE, LAND, LAND_NAMES, systemName } from "../map.ts";
+import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, powered, powerCache, sites, shielded, systemYield, total, type Buildable, type Improvement, type Why, type World } from "../rules.ts";
 import type { FlareState, Fx } from "../schema.ts";
 import { CARDS, type CardId, type Content, type Kind } from "../spec.ts";
 import { places, type Fight } from "../film.ts";
@@ -7,6 +7,8 @@ import type { Forecast, Luck, Option } from "../forecast.ts";
 import { el } from "../../../core/client/dom.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
 import { GameHud, type Frame, type Someone } from "../../../core/client/game-hud.ts";
+import { explain, tooltips } from "./tooltips.ts";
+import { energyHint, shipHint, buildHint } from "./shop.ts";
 import { Ranks } from "./ranks.ts";
 import { DOUBT } from "../suns.ts";
 import { unit } from "../../../core/client/game-bits.ts";
@@ -25,7 +27,7 @@ const drawn = (k: Drawn, cls = "") => sign(DRAWN[k], cls);
 /** Text of a card, with the numbers of today in it. */
 export const cardText = (id: CardId, c: Content): string => CARDS[id].text.replace(/\{(\w+)\}/g, (_, k) => String(Math.round(c.nova.main[k as "chest"])));
 
-export interface HudActions { /** Holds up the cards again. */ cards(): void; menu(): void; choose(what: Buildable, note: string): void; undo(): void; end(): void; find(id: string): void; next(): void; overview(): void; wonder(): void; card(id: CardId): void; skip(): void }
+export interface HudActions { /** Holds up the cards again. */ cards(): void; menu(): void; choose(what: Buildable): void; undo(): void; end(): void; find(id: string): void; next(): void; overview(): void; wonder(): void; card(id: CardId): void; skip(): void }
 /** What you are doing. `energy` is what your plan leaves. */
 export interface You { owner: number; planning: boolean; locked: boolean; energy: number; canUndo: boolean; chosen: Buildable | null; fresh: number; hand: readonly CardId[]; card: CardId | null; aiming: CardId | null; forecast: Forecast | null; film: boolean; stepping: boolean }
 
@@ -73,7 +75,7 @@ export const HELP: HelpPart[] = [
     "Systems connected to your Capital earn energy each round. Fleets, shields and gates cost upkeep.",
     `<span class="finger">Tap</span><span class="key">Click</span> a fleet, then a marked system. Fleets cross your own space and can enter one new system.`,
     "Fly two fleets together to join them, to at most strength 4.",
-    "Each planet has room for one improvement. Mines earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mine. Shields and fortresses protect their own system and the ones around it.",
+    "Each planet has room for one improvement. Build one mine per system, starting at your Capital or next to it. Expand along lanes from existing mines. Each mine raises the next price. Shields and fortresses protect their own system and the ones around it.",
     "Capture a Capital and that empire loses all its energy. Its Capital moves to a random system. An empire without two connected systems is out.",
     "Gates are expensive, but fleets fly from your gate to any other gate in one step. Whoever captures a gate can use the network too, so protect them.",
   ]],
@@ -86,7 +88,7 @@ export const HELP: HelpPart[] = [
   ["Watch out", [
     "If your energy runs out, you lose all your fleets. Strong ones cost much more upkeep than weak ones.",
     "Fleets without a connection to your Capital lose 1 strength each round.",
-    "Storms make a system worthless, and spread to empty systems. Fly a fleet in to clear one, for a little energy. Wrecks turn into storms after a round.",
+    "Green swirls are storms. They block energy and spread to empty systems. Fly a fleet in to clear one, for a little energy. Wrecks turn into storms after a round.",
     "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress covers them. Afterwards those systems earn extra for a round.",
     "After the final round only the largest empire survives.",
   ]],
@@ -105,8 +107,14 @@ export class FlareHud {
     // The first turn explains itself, so the rules wait until somebody asks for them.
     if (!saved("flare-help")) save("flare-help", "seen");
     this.help = new Help("flare");
-    const help = this.help.button(); help.className = "gh-menu ask"; help.title = "How to play (H)"; help.replaceChildren("?");
-    $("info").append(el("button", { className: "gh-menu", title: "Menu (Esc)", onclick: act.menu }, sign("menu")), help, el("button", { className: "finger gh-menu", title: "Whole galaxy", onclick: act.overview }, drawn("galaxy")));
+    tooltips();
+    const help = explain(this.help.button(), { name: "How to play (H)" });
+    help.className = "gh-menu ask";
+    help.replaceChildren("?");
+    $("info").append(
+      explain(el("button", { className: "gh-menu", onclick: act.menu }, sign("menu")), { name: "Menu (Esc)" }),
+      help,
+      explain(el("button", { className: "finger gh-menu", onclick: act.overview }, drawn("galaxy")), { name: "Whole galaxy" }));
     this.help.set(HELP_SUNS);
     this.game = new GameHud({ menu: act.menu });
     $("skip").append(drawn("skip"), el("b", {}, "Skip")); $("skip").onclick = () => { act.skip(); $("skip").blur(); };
@@ -199,9 +207,18 @@ export class FlareHud {
     if (camp) this.campaign(s, w, camp, you, color); else { $("turn").hidden = $("scores").hidden = true; }
     $("turn").hidden = $("scores").hidden = !camp;
     $("helm").hidden = !!camp || !you.planning || you.film;
-    if (!$("helm").hidden) this.part("helm", [you.fresh], () => [
-      el("button", { className: "gh-menu", title: "Whole galaxy", onclick: this.act.overview }, drawn("galaxy")),
-      el("button", { className: "gh-menu next", title: "Next fleet", disabled: !you.fresh, onclick: this.act.next }, drawn("fleet"), el("b", {}, String(you.fresh))),
+    const r = w.content.world.main;
+    let storms = false, mines = 0;
+    for (let i = 0; i < SIZE; i++) {
+      if (!mode?.suns && isStorm(w.board.wreck[i])) storms = true;
+      if (w.board.owner[i] === me && w.board.build[i] & BUILD.MINE) mines++;
+    }
+    if (!$("helm").hidden) this.part("helm", [you.fresh, storms, r.stormReward], () => [
+      explain(el("button", { className: "gh-menu", onclick: this.act.overview }, drawn("galaxy")), { name: "Whole galaxy (C)" }),
+      explain(el("button", { className: "gh-menu next", disabled: !you.fresh, onclick: this.act.next }, drawn("fleet"), el("b", {}, String(you.fresh))), { name: "Next fleet (Space)" }),
+      ...(storms ? [explain(el("button", { className: "storm-key" }, drawn("storm"), "Storm · 0", drawn("bolt")), {
+        name: "Green swirl · Storm", text: `Storms block energy and can spread to empty stars. Send a fleet to clear one for +${r.stormReward} energy.`,
+      })] : []),
     ]);
     $("skip").hidden = !you.film;
     document.body.classList.toggle("fl-film", you.film);
@@ -210,24 +227,35 @@ export class FlareHud {
     this.hand(showHand, you, w);
     if (!self?.alive || !playing) return;
     if (me) { document.body.style.setProperty("--mine", color(me)); }
-    const active = you.planning, money = budget(w, me, powered(w, me)), all: readonly Buildable[] = mode.suns ? ["ship1", "mine", "shield"] as Buildable[] : BUILDABLES, costs = all.map((b) => costOf(w, me, b)), left = you.energy + money.net, f = you.forecast;
-    this.part("bar", [active, you, money, costs, w.content.ships, camp?.goods, camp?.wonder, s.mode], () => {
+    const power = powerCache(w), open = sites(w, me, "mine", power).size;
+    const active = you.planning, money = budget(w, me, power(me)), all: readonly Buildable[] = mode.suns ? ["ship1", "mine", "shield"] as Buildable[] : BUILDABLES, costs = all.map((b) => costOf(w, me, b)), left = you.energy + money.net, f = you.forecast;
+    this.part("bar", [active, you, money, mines, open, costs, w.content.ships, r, camp?.goods, camp?.wonder, s.mode], () => {
       const goods = camp?.goods, amount = (icon: string, k: Kind) => el("div", {}, icon, el("b", {}, String(goods!.purse[k])), el("small", {}, signed(goods!.yields[k])));
       const gain = f ? f.then - f.now + f.burning.filter((i) => w.start[i] === me).length : 0, loss = f ? f.burning.filter((i) => w.start[i] === me).length : 0;
-      const wallet = goods ? el("div", { className: "wallet goods" + (left < 0 ? " low" : ""), title: `${money.income} energy earned, ${money.upkeep} upkeep` }, amount("⚡", "energy"), amount("💎", "minerals"), ...(goods.science ? [amount("🧪", "science")] : []), ...(left < 0 ? [el("small", { className: "bad" }, "You will lose all fleets!")] : []))
+      const wallet = goods ? el("div", { className: "wallet goods" + (left < 0 ? " low" : "") }, amount("⚡", "energy"), amount("💎", "minerals"), ...(goods.science ? [amount("🧪", "science")] : []), ...(left < 0 ? [el("small", { className: "bad" }, "Fleet loss next round!")] : []))
         : el("div", { className: "wallet" + (left < 0 ? " low" : "") },
-          el("div", { className: "energy", title: `${money.income} energy earned, ${money.upkeep} upkeep` }, drawn("bolt"), el("b", {}, String(you.energy)), el("small", {}, signed(money.net))),
-          ...(f ? [el("div", { className: "stars", title: "Systems now, and after this round if nobody stops you" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later", title: loss ? "These burn at the end of this round" : "These burn later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : []))] : []),
-          ...(left < 0 ? [el("small", { className: "bad" }, "You will lose all fleets!")] : []));
-      const r = w.content.world.main, area = mode.suns ? "all stars around it" : r.shieldReach > 1 ? `your systems up to ${r.shieldReach} lanes away` : "the systems next to it";
+          el("div", { className: "energy" }, drawn("bolt"), el("b", {}, String(you.energy)), el("small", { className: money.net < 0 ? "bad" : "" }, signed(money.net) + "/rd")),
+          ...(f ? [explain(el("div", { className: "stars" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : [])), { name: "Systems held", text: "Green shows possible gains. Red flames burn this round, pink flames later." })] : []),
+          ...(left < 0 ? [el("small", { className: "bad" }, "Fleet loss next round!")] : []));
+      wallet.tabIndex = 0;
+      explain(wallet, energyHint(you.energy, money, mines, open, mode.suns));
+      if (!mode.suns) wallet.append(
+        el("div", { className: "flow" }, el("span", {}, `Income +${money.income}`), el("span", {}, `Upkeep −${money.upkeep}`)),
+        el("div", { className: "sites" }, `Mines ${mines} · ${open} open ${open === 1 ? "site" : "sites"}`));
       const items = all.map((b, i) => {
-        const strength = isShip(b) ? Number(b[4]) : 0, def = strength ? shipDef(w.content, strength) : null;
-        const note = mode.suns && strength ? "A new fleet. On top of an old one it makes that one stronger" : def ? `Strength ${strength}, range ${def.range}, upkeep ${def.upkeep}` : b === "mine" ? camp ? "Gives more of what its star gives. Needs a lane to your Capital or another mine" : `${r.mineYield} energy every round. Goes next to your Capital or another mine` : b === "shield" ? `Protects ${area} with ${r.shieldDefence}${mode.suns ? ", also when a sun bursts" : `, upkeep ${r.shieldUpkeep}`}` : b === "fort" ? `Protects ${area} with ${r.fortDefence}, upkeep ${r.fortUpkeep}. Can replace a shield` : `Fleets jump to any other gate, also those of enemies, and they to yours. Supplies jump between your own. Upkeep ${r.gateUpkeep}`;
-        return el("button", { className: `item ${b}` + (b === you.chosen ? " on" : ""), disabled: !active || (camp && !strength ? camp.goods.purse.minerals : you.energy) < costs[i], title: `${note} (${i + 1})`, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.choose(b, note); } },
-          el("em", {}, drawn(BUILD_SIGNS[b]), ...(strength > 1 ? [el("i", { className: "n" }, String(strength))] : [])), el("b", {}, mode.suns && strength ? "Fleet" : def?.name ?? NAMES[b as Improvement]), el("span", {}, ...(camp ? [`${costs[i]}${strength ? "⚡" : "💎"}`] : [drawn("bolt"), String(costs[i])])), ...(mode.suns && !camp ? [el("i", { className: "gives" }, ...(strength ? [drawn("fleet"), "+1"] : b === "mine" ? [drawn("bolt"), signed(r.mineYield)] : [drawn("shield"), `+${r.shieldDefence}`, drawn("flame")]))] : []));
+        const strength = isShip(b) ? Number(b[4]) : 0;
+        const hint = buildHint(w, me, b, mode.suns, mines, open);
+        const minerals = camp && !strength, short = costs[i] - (minerals ? camp.goods.purse.minerals : you.energy);
+        const blocked = !active || short > 0 || (b === "mine" && !open);
+        if (short > 0) hint.warning = `Need ${short} more ${minerals ? "minerals" : "energy"}`;
+        else if (b === "mine" && !open) hint.warning = "No open sites this round";
+        const item = el("button", { className: `item ${b}` + (b === you.chosen ? " on" : ""), ariaDisabled: String(blocked),
+          onclick: (e) => { (e.currentTarget as HTMLElement).blur(); if (!blocked) this.act.choose(b); } },
+          el("em", {}, drawn(BUILD_SIGNS[b]), ...(strength > 1 ? [el("i", { className: "n" }, String(strength))] : [])), el("b", {}, hint.name), el("span", {}, ...(camp ? [`${costs[i]}${strength ? "⚡" : "💎"}`] : [drawn("bolt"), String(costs[i])])), ...(mode.suns && !camp ? [el("i", { className: "gives" }, ...(strength ? [drawn("fleet"), "+1"] : b === "mine" ? [drawn("bolt"), signed(r.mineYield)] : [drawn("shield"), `+${r.shieldDefence}`, drawn("flame")]))] : []));
+        return explain(item, { ...hint, name: hint.name + " · " + costs[i] + (minerals ? " minerals" : " energy") });
       });
-      if (camp?.wonder) { const x = camp.wonder; items.push(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, title: "One part of a wonder. Every part gives stars after each chapter, to whoever has that system", onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, sign("crown")), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`))); }
-      const button = (kids: (Node | string)[], className: string, disabled: boolean, go: () => void, title = "") => el("button", { className, disabled, title, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); go(); } }, ...kids);
+      if (camp?.wonder) { const x = camp.wonder; items.push(explain(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, sign("crown")), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`)), { name: "Wonder", text: "Each part earns stars for the system owner after each chapter." })); }
+      const button = (kids: (Node | string)[], className: string, disabled: boolean, go: () => void, name: string) => explain(el("button", { className, disabled, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); go(); } }, ...kids), { name });
       return [wallet, el("div", { className: `items n${items.length}` }, ...items), el("div", { className: "acts" },
         button([drawn("undo")], "undo", !active || !you.canUndo, this.act.undo, "Undo (Z)"),
         you.locked ? button([drawn("close"), el("b", {}, "Wait!")], "end wait", !playing, this.act.end, "Change your plan (Enter)") : button([drawn("check"), el("b", {}, "Done")], "end" + (active && !you.fresh && !showHand ? " on" : ""), !active, this.act.end, "Done (Enter)"))];
@@ -310,7 +338,7 @@ export class FlareHud {
     $("turn").classList.toggle("mine", you.planning); $("turn").classList.toggle("hurry", camp.head.hurry);
     const rows = [...s.seats].map((id, n) => ({ id, n, p: s.players.get(id) })).filter((r) => r.p);
     this.part("scores", rows.map((r) => [r.p!.name, r.p!.alive, r.p!.locked, !together && r.n === s.turn, color(r.n + 1), camp.score(r.n), camp.note(r.n), camp.planning]), () => rows.map(({ id, n, p }) => {
-      const dot = el("i"), row = el("button", { className: [p!.alive ? "" : "out", n === me - 1 ? "me" : ""].join(" "), title: "Show this empire", onclick: () => this.act.find(id) }, dot, el("span", {}, p!.name), el("span", { className: "ok" }, camp.note(n) || (p!.alive && p!.locked && camp.planning ? "✓" : "")), el("span", {}, camp.score(n)));
+      const dot = el("i"), row = el("button", { className: [p!.alive ? "" : "out", n === me - 1 ? "me" : ""].join(" "), ariaLabel: "Show " + p!.name, onclick: () => this.act.find(id) }, dot, el("span", {}, p!.name), el("span", { className: "ok" }, camp.note(n) || (p!.alive && p!.locked && camp.planning ? "✓" : "")), el("span", {}, camp.score(n)));
       dot.style.background = color(n + 1);
       return row;
     }));
@@ -328,8 +356,10 @@ export class FlareHud {
       if (storm) facts.push(["chest", `+${w.content.world.main.stormReward}`]);
       if (frost.has(i)) facts.push(["snow", ""]);
     }
+    const ship = !suns && b.ship[i] ? shipHint(w, o, b.ship[i], false) : null;
     const lines = suns ? [] : [p ? p.name : "Free", [b.build[i] & BUILD.CORE ? "Capital" : "", ...(Object.keys(BIT) as Improvement[]).map((k) => (b.build[i] & BIT[k] ? NAMES[k] : ""))].filter(Boolean).join(", "),
-      storm ? `Storm: earns nothing. ${w.content.world.main.stormReward} energy for clearing it` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", o && free ? `Room for ${free} more` : "", land === LAND.NEBULA ? "Easier to defend" : "",
+      ship ? ship.name + " · " + ship.stats : "",
+      storm ? `Storm · 0 income. Send a fleet to clear it for +${w.content.world.main.stormReward} energy.` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", o && free ? `Room for ${free} more` : "", land === LAND.NEBULA ? "Easier to defend" : "",
       o && !power.has(i) ? "Cut off from its Capital" : "", o && s.flareIn && shielded(w, i, power) ? "Safe from flares" : "", ...more].filter(Boolean);
     this.part("tip", [i, lines, facts], () => [...(suns ? [] : [el("b", {}, systemName(i)), el("small", {}, LAND_NAMES[land])]), el("div", { className: "facts" }, ...facts.map(([k, v]) => el("span", { className: k }, k === "crown" ? sign("crown") : drawn(k), v))), ...lines.map((l) => el("div", {}, l))]);
     if (p) box.style.setProperty("--c", colorOf(p as never)); else box.style.removeProperty("--c");

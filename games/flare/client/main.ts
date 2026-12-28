@@ -9,7 +9,7 @@ import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
 import { LAND, SIZE, buildGalaxy, distance } from "../map.ts";
-import { BUILD, BUILDABLES, WRECK, costOf, covered, friends, isShip, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
+import { BUILD, BUILDABLES, WRECK, costOf, covered, freePlanets, friends, isShip, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -238,7 +238,18 @@ function click(i: number): void {
     return;
   }
   if (chosen) {
-    if (!sites(w, o, chosen, power).has(i)) { tone("no"); return toast(isShip(chosen) ? "New fleets go to your own systems, or over a lane into the next one" : chosen === "mine" ? "A mine goes next to your Capital or another mine, along a lane" : "This needs a system of your own with a free planet"); }
+    if (!sites(w, o, chosen, power).has(i)) {
+      tone("no");
+      if (isShip(chosen)) return toast("New fleets go to your own systems, or over a lane into the next one");
+      if (w.start[i] !== o || !power(o).has(i)) return toast("Choose a connected system you held at the start of this round");
+      if (chosen === "mine") {
+        if (w.board.build[i] & BUILD.MINE) return toast("Only one mine per system");
+        if (w.board.wreck[i]) return toast("Clear this system with a fleet first");
+        if (!freePlanets(w.board, i)) return toast("No free planet here");
+        return toast("Build at your Capital or one lane from it or another mine");
+      }
+      return toast("This needs a system of your own with a free planet");
+    }
     send({ k: "build", what: chosen, at: i });
     dirty = true;
     return;
@@ -329,11 +340,7 @@ addEventListener("keydown", (e) => {
 });
 
 const SHORT: Buildable[] = ["ship1", "mine", "shield"], coach = new Coach();
-const hud = new FlareHud({ wonder, card, cards: () => { clear(); stepped = false; }, skip: () => { if (tale.active) tale.stop(); else replay.skip(); dirty = true; }, menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose: (b, note) => {
-  choose(b);
-  // In words only once in a match. After that the button shows it with symbols.
-  if (chosen && !told.has(b)) { told.add(b); toast(note); }
-}, find: (id) => {
+const hud = new FlareHud({ wonder, card, cards: () => { clear(); stepped = false; }, skip: () => { if (tale.active) tale.stop(); else replay.skip(); dirty = true; }, menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose, find: (id) => {
   const o = state.seats.indexOf(id) + 1;
   for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] & BUILD.CORE) return view.focus(i);
 } });
@@ -385,7 +392,7 @@ function frame(now: number): void {
     const doubts = state.suns.filter((n) => n === DOUBT).length, n2 = content!.nova.main, hits = Math.round((doubts * n2.doubtful) / Math.max(1, n2.doubts));
     if (doubts && state.round === Math.round(mode.finalRound)) { hud.game.call("Final round!", { small: `${hits} of the ${doubts} "?" suns will burst`, color: "#ff8a35", seconds: 2.4 }); if (!view.touched) { const back = { ...view.goal }; view.overview(); returning = { to: back, at: now + 2800 }; } }
     if (state.round > 1) dirty = true; }
-  const match = `${state.seats.join()}${state.level}${state.phase === "lobby" || state.phase === "countdown"}`; if (match !== scarsOf) { scarsOf = match; scars.clear(); holes.clear(); told.clear(); tale.clear(); dirty = true; }
+  const match = `${state.seats.join()}${state.level}${state.phase === "lobby" || state.phase === "countdown"}`; if (match !== scarsOf) { scarsOf = match; scars.clear(); holes.clear(); tale.clear(); dirty = true; }
   if (returning && (replay.active || view.touched || now > returning.at)) { if (!replay.active && !view.touched) view.shot(returning.to); returning = null; }
   const tk = `${state.serial}`;
   if (tk !== turnKey) { turnKey = tk; clear(); against = null; stepped = false; }
@@ -482,7 +489,6 @@ let you: Parameters<FlareHud["update"]>[2] | null = null;
 /** Suns that are cold, and the one that you cool down with your plan. */
 const cold = (): Set<number> => { const out = new Set<number>(); if (camp.on) return out; for (let i = 0; i < SIZE; i++) if (state.calm[i]) out.add(i); const c = mine()?.card; if (c?.id === "cool") out.add(c.at); return out; };
 /** What was explained in this match. */
-const told = new Set<Buildable>();
 /** What burnt in this match. The screen remembers it, because the rules do not need to. */
 const scars = new Set<number>(), holes = new Set<number>(); let scarsOf = "";
 const heat = new Float32Array(SIZE), arrows: Arrow[] = [], counts: number[] = [], labels: Label[] = [];

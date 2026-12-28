@@ -19,6 +19,8 @@ Your fleet attacks with its strength plus any card bonus. The strongest nearby f
 
 Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The galaxy button shows the whole map. The fleet button jumps to your next fleet and counts how many still have a move. The menu is in the corner. The keys are optional: 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, H how to play.
 
+**Reading the shop.** Hover, focus or tap an item to see what it does, even when it costs too much. Selecting it highlights the systems where it can go. The energy panel shows your balance and the change per round. In modes with upkeep it also shows income, upkeep, mines built and open mine sites. Tap the green swirl for the storm rules.
+
 ## Burning suns, and why
 
 - **Suns prefer the largest empires** (`greed`), burst every second round, and reach twice as far in the last third. So a big lead is never safe. The place and the moment are known three rounds ahead, so it is a plan and not bad luck.
