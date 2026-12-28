@@ -4,7 +4,8 @@ import { software, solid } from "../../../core/client/device.ts";
 import { WORLD, WORLD_AT, noiseUniform, patch } from "../../../core/client/shade.ts";
 import type { Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { CLOSE, buildHand, buildMarker, kindOf, buildPod, close, closeBy, shapesOf, type Marker } from "./marker.ts";
+import { Bow, drawing } from "./bow.ts";
+import { BOW, CLOSE, buildHand, buildMarker, kindOf, buildPod, close, closeBy, shapesOf, type Marker } from "./marker.ts";
 
 /** How big the marker is in your own hands. */
 const SCALE = 0.3;
@@ -35,6 +36,8 @@ export class Hands {
   private lid: THREE.Mesh; private glass = close(new THREE.MeshStandardMaterial({ color: "#ffffff", transparent: true, opacity: 0.26, roughness: 0.05, metalness: 0.1, depthWrite: false }));
   private puff = new THREE.Group(); private puffPaint = close(patch(solid({ color: "#fff", roughness: 1, transparent: true, opacity: 0.85, depthWrite: false }), { key: "puff", uniforms: { noise: noiseUniform }, head: `uniform sampler2D noise; ${WORLD}`, vertex: WORLD_AT, light: "totalEmissiveRadiance += diffuseColor.rgb * .28;", last: "float soft_ = abs(dot(normalize(vNormal), normalize(vViewPosition))) + (texture2D(noise, vAt.xy * 1.9 + vAt.z).r - .5) * .7; gl_FragColor.a *= smoothstep(.3, .95, soft_);" })); private puffAge = 9;
   private key = ""; private kind = "";
+  /** The left hand has the bow, and the right hand the string. */
+  private bow = new Bow(CLOSE); private loose = 9; private wait = 1; private busy = 9; private nock = new THREE.Vector3();
   private kick = new Spring(420, 26); private roll = new Spring(260, 18); private dip = new Spring(190, 17); private swayX = new Spring(130, 15); private swayY = new Spring(130, 15); private tilt = new Spring(90, 14);
   private raise = 0; private bob = 0; private walk = 0; private yaw = 0; private pitch = 0; private turn = 0; private fast = 0; private wasAir = 0; private fall = 0; private was = 0; private poured = 0;
   private o = new THREE.Object3D();
@@ -44,8 +47,8 @@ export class Hands {
   constructor() {
     this.balls = new THREE.InstancedMesh(shapesOf.ball, this.paint, BALLS); this.lid = new THREE.Mesh(shapesOf.half, this.glass); this.lid.renderOrder = 7;
     for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(shapesOf.ball, this.puffPaint), a = i * GOLD; b.renderOrder = 8; b.userData.way = new THREE.Vector3(Math.cos(a) * 0.3, Math.sin(a) * 0.3 + 0.12, 0.25 + i * 0.42); this.puff.add(b); }
-    this.gun.add(this.body, this.spin, this.right, this.left, this.pod, this.balls, this.lid, this.puff); this.obj.add(this.gun);
-    for (const o of [this.body, this.spin, this.right, this.left, this.pod, this.balls, this.lid, ...this.puff.children] as THREE.Mesh[]) { o.frustumCulled = false; o.receiveShadow = !software; }
+    this.gun.add(this.body, this.spin, this.right, this.left, this.pod, this.balls, this.lid, this.puff, this.bow.obj); this.obj.add(this.gun);
+    for (const o of [this.body, this.spin, this.right, this.left, this.pod, this.balls, this.lid, ...this.puff.children, ...this.bow.meshes] as THREE.Mesh[]) { o.frustumCulled = false; o.receiveShadow = !software; }
   }
   /** Makes the picture of the hands as wide as it should be on this screen. */
   /** Upright there is less room at the side, so the marker comes to the middle. */
@@ -60,8 +63,9 @@ export class Hands {
     for (const o of [this.body, this.spin, this.right, this.left, this.pod]) o.geometry.dispose();
     const m = (this.marker = buildMarker(w, color, self.gold)), suit = `#${new THREE.Color(color).lerp(new THREE.Color("#1f2540"), 0.12).getHexString()}`;
     this.body.geometry = m.geometry; this.spin.visible = !!m.spin; if (m.spin) this.spin.geometry = m.spin; this.spin.position.set(0, 0.13, 0);
-    this.right.geometry = buildHand(1, color, suit, [0.2, -0.36, -0.72]); this.right.position.set(0, -0.08, -0.02); this.right.rotation.x = 0.22;
-    this.left.geometry = buildHand(-1, color, suit, [0.78, -0.98, -1.2]);
+    const bow = this.kind === "bow"; this.bow.obj.visible = bow; this.body.visible = !bow; this.right.rotation.set(0.22, 0, 0); this.right.position.set(0, -0.08, -0.02);
+    if (bow) { this.bow.dress(w!, color); this.loose = this.busy = 9; this.right.geometry = buildHand(-1, color, suit, [-0.5, -0.4, -0.9]); this.left.geometry = buildHand(1, color, suit, [0.95, -1.3, -1.7]); }
+    else { this.right.geometry = buildHand(1, color, suit, [0.2, -0.36, -0.72]); this.left.geometry = buildHand(-1, color, suit, [0.78, -0.98, -1.2]); }
     this.pod.geometry = buildPod(color);
     this.paint.color.set(color); this.puffPaint.color.set(color).lerp(new THREE.Color("#fff"), 0.25);
     this.lid.position.copy(m.hopper); this.lid.scale.set(m.round, m.round * 0.85, m.round * 1.32);
@@ -71,7 +75,10 @@ export class Hands {
   }
   /** Swinging a brush, or throwing a can: from 0 to 1. */
   private swing = 1;
-  shoot(heavy: number): void {
+  shoot(heavy: number, wait = 1, own = true): void {
+    // Something else than the bow leaves the right hand: the bow stays where it is, without an arrow for a moment.
+    if (this.kind === "bow" && !own) { this.busy = 0; this.dip.push(-0.8); this.roll.push(-2); return; }
+    if (this.kind === "bow") { this.loose = 0; this.wait = wait; this.kick.push(-1.1); this.roll.push(1.2); return; }
     if (this.kind === "brush" || this.kind === "roller" || this.kind === "can") { this.swing = 0; this.dip.push(-0.6); return; }
     this.kick.push(2.1 + heavy * 2.4); this.roll.push((Math.random() - 0.5) * (1.6 + heavy)); this.puffAge = 0; this.fast = 1;
     for (const b of this.puff.children) (b.userData.way as THREE.Vector3).applyAxisAngle(new THREE.Vector3(0, 0, 1), Math.random() * 2); }
@@ -102,6 +109,8 @@ export class Hands {
     G.position.set(mix(0.158 * this.slim, 0) + x * near + sx * 0.012 * near * S.bob + lean * 0.04 - busy * 0.03, mix(-0.135 - tall + this.lift, -m.sight * big) + y * near - sy * 0.014 * near * S.bob + breath * near + dip * 0.05 - up * 0.3 + busy * 0.035, mix(-0.36, -0.3) + kick * mix(0.052, 0.03) + up * 0.05);
     G.rotation.set(-kick * mix(0.13, 0.035) - y * 0.6 * near + dip * 0.12 + up * 0.9 - busy * 0.12, Math.PI + mix(0.075, 0) + x * 0.9 * near + busy * 0.28, roll * 0.05 + lean - busy * 0.42 + sx * 0.02 * near - Math.sin(z * Math.PI) * 0.12, "YXZ");
 
+    if (this.kind === "bow") return this.archer(z, near, big, { x, y, dip, kick, roll, lean, up, sx, sy, breath, bob: S.bob }, dt);
+
     // A brush goes from right to left through the picture, and a new can comes up from below.
     if (this.swing < 1) {
       this.swing = Math.min(1, this.swing + dt * (this.kind === "can" ? 1.6 : 3.4)); const q = this.swing, go = step(0, 0.35, q) * (1 - step(0.45, 1, q));
@@ -117,6 +126,20 @@ export class Hands {
 
     this.puffAge += dt; const q = this.puffAge / 0.15; this.puff.visible = q < 1; if (q < 1) { const e = 1 - (1 - q) ** 2; for (const [i, b] of this.puff.children.entries()) { const d = b.userData.way as THREE.Vector3; b.position.set(d.x * e * 0.24, d.y * e * 0.24, d.z * e * 0.5); const k = (0.15 - i * 0.025) * (0.55 + e * 0.75) * (1 - q ** 3); b.scale.set(k, k * 0.9, k * 1.15); } }
     this.head.dip = dip * 0.11; this.head.x = sx * 0.016 * S.bob; this.head.y = (0.5 * this.walk - sy) * 0.028 * S.bob; this.head.roll = lean * -0.09 + sx * 0.0035 * S.bob;
+  }
+  /** The bow in front of you, a bit on its side so that you see past it, and the right hand that pulls. */
+  private archer(z: number, near: number, big: number, m: Record<"x" | "y" | "dip" | "kick" | "roll" | "lean" | "up" | "sx" | "sy" | "breath" | "bob", number>, dt: number): void {
+    this.loose += dt; this.busy += dt;
+    const G = this.gun, mix = (hip: number, sight: number) => hip + (sight - hip) * z, d = drawing(this.loose, this.wait, mix(0.42, 1)), t = this.busy / 0.75, thrown = t < 1 ? step(0, 0.22, t) * (1 - step(0.55, 1, t)) : 0;
+    G.position.set(mix(0.055 * this.slim, 0.03) + m.x * near + m.sx * 0.012 * near * m.bob + m.lean * 0.04, mix(-0.13, -0.085) + this.lift + m.y * near - m.sy * 0.014 * near * m.bob + m.breath * near + m.dip * 0.05 - m.up * 0.34, mix(-0.5, -0.48) + m.kick * 0.03 + m.up * 0.05);
+    G.rotation.set(-m.kick * 0.05 - m.y * 0.6 * near + m.dip * 0.12 + m.up * 0.7 + mix(0.05, 0.02), Math.PI + mix(0.36, 0.2) + m.x * 0.9 * near, mix(0.3, 0.36) + m.roll * 0.05 + m.lean + m.sx * 0.02 * near, "YXZ");
+    this.left.position.set(0, -0.05, BOW.grip); this.left.rotation.set(0.1, 0, 0);
+    // The right hand: on the string, or down to the arrows and back.
+    const pull = d.pull * (1 - thrown), hand = this.bow.nock(pull, this.nock), away = Math.max(d.away, thrown); hand.lerp(this.o.position.set(-0.5, -0.85, -0.3), away); if (t < 0.22) hand.z += Math.sin((t / 0.22) * Math.PI) * 0.7;
+    this.bow.set(d.draw * (1 - thrown), d.arrow && !(t < 0.6) ? hand : null);
+    this.right.position.set(hand.x, hand.y - 0.02, hand.z - 0.015); this.right.rotation.set(0.15 + away * 0.4, 0, away * 0.5);
+    this.pod.visible = this.puff.visible = false;
+    this.head.dip = m.dip * 0.11; this.head.x = m.sx * 0.016 * m.bob; this.head.y = (0.5 * this.walk - m.sy) * 0.028 * m.bob; this.head.roll = m.lean * -0.09 + m.sx * 0.0035 * m.bob;
   }
   get tip(): THREE.Vector3 { return this.marker!.tip; }
 }
