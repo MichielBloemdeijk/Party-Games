@@ -350,3 +350,34 @@ there("a lost connection comes back by itself", async () => {
   expect(await myName(page)).toBe(name);
   await device.close();
 }, 120_000);
+
+there("the war goal uses the real place when a phone pins your portrait beside the leader", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  try {
+    await page.route("**/board-test", (route) => route.fulfill({ contentType: "text/html", body: `<iframe id="round"></iframe>
+      <script type="module">
+        import { Board } from "/core/client/game-board.ts";
+        import { GoalSign } from "/games/war/client/goal.ts";
+        import { Campaign } from "/games/war/campaign.ts";
+        Object.assign(window, { Board, GoalSign, Campaign });
+      </script>` }));
+    await page.goto(url + "/board-test");
+    const result = await page.evaluate(() => {
+      const { Board, GoalSign, Campaign } = window as any;
+      const frame = document.querySelector("iframe")!, d = frame.contentDocument!, board = new Board(), sign = new GoalSign();
+      d.body.innerHTML = '<div class="gh-stake"><b>Fight</b></div>';
+      d.body.append(board.root);
+      const people = [8, 4, 4, 1].map((points, i) => ({ id: String(i), name: "Twin", skin: {}, color: "#ffff00", points }));
+      const war = Campaign.start(() => 0.4, people.map((p) => [p.id]), { economy: false }).state;
+      const seen = { stage: "play", round: { id: "r" }, choices: { 0: 0, 1: 1, 2: 2, 3: 0 }, war, people: Object.fromEntries(people.map((p) => [p.id, p])) };
+      board.update({ phase: "playing", me: "3", people }, 0.1, 390, 780, 0.8);
+      sign.update(seen, "3", frame, 1000);
+      return {
+        mine: document.querySelector("#war-goal em")?.textContent,
+        rivals: [...d.querySelectorAll<HTMLElement>(".gh-row:has(.war-mark)")].map((e) => e.dataset.id),
+        places: [...d.querySelectorAll<HTMLElement>(".gh-row")].map((e) => e.dataset.place),
+      };
+    });
+    expect(result).toEqual({ mine: "4th", rivals: ["0"], places: ["1", "2", "2", "4"] });
+  } finally { await page.close(); }
+}, 30_000);
