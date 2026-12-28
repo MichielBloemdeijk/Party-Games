@@ -339,8 +339,10 @@ export class GameHud {
         if (free) break;
       }
       if (free) taken.push(at.x, at.y - up * h, t.w); else up = 0;
-      t.up += (up * h - t.up) * k; t.seen += ((free || badge || mine ? 1 : 0) - t.seen) * k;
-      const x = clamp(at.x, t.w / 2 + 2 + (mine && this.open && f.phase === "countdown" ? this.open.x * W : 0), W - t.w / 2 - 2), y = mine ? clamp(at.y, 34 * u + (this.open && f.phase === "countdown" ? this.open.y * H : 0), H - 8 * u) : at.y - t.up;
+      // Behind the card of the start your arrow would point at nothing.
+      const under = mine && !!this.open && (at.x < this.open.x * W || at.y < this.open.y * H);
+      t.up += (up * h - t.up) * k; t.seen = under ? 0 : t.seen + ((free || badge || mine ? 1 : 0) - t.seen) * k;
+      const x = clamp(at.x, t.w / 2 + 2, W - t.w / 2 - 2), y = mine ? clamp(at.y, 34 * u, H - 8 * u) : at.y - t.up;
       t.root.style.transform = `translate(${x.toFixed(1)}px, ${(y - 3 * u).toFixed(1)}px) translate(-50%, -100%)`;
       const seen = t.seen.toFixed(2); if (t.root.style.opacity !== seen) t.root.style.opacity = seen;
     }
