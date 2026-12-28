@@ -1,4 +1,4 @@
-import { makeSounds, playSound } from "../../../core/client/audio.ts";
+import { crowded, makeSounds, playSound } from "../../../core/client/audio.ts";
 import type { WeaponDef } from "../spec.ts";
 
 /** One paintball sound: a puff of gas, a dull pop from the barrel, and wet paint. Change a number to change the sound. */
@@ -65,7 +65,7 @@ export function renderWet(w: Wet, rate: number): Float32Array<ArrayBuffer> {
 /** Chosen by what a gun does, so new weapons from the console get a fitting sound by themselves. */
 export const gunSound = (w?: WeaponDef): WetName => !w ? "marker" : w.blastRadius > 0 ? "balloon" : w.pellets > 1 ? "scatter" : w.fireRate >= 9 ? "sprayer" : w.damage >= 50 ? "longshot" : "marker";
 
-const LEVEL: Record<WetName, number> = { marker: 0.6, sprayer: 0.42, longshot: 0.85, scatter: 0.8, balloon: 0.75, splat: 0.6, hit: 0.85, burst: 1 };
+const LEVEL: Record<WetName, number> = { marker: 0.48, sprayer: 0.36, longshot: 0.65, scatter: 0.62, balloon: 0.6, splat: 0.45, hit: 0.65, burst: 0.55 };
 const made: Partial<Record<WetName, AudioBuffer[]>> = {};
 
 /** Alarms and jingles for kill streaks. */
@@ -150,10 +150,10 @@ export function renderTune(tune: Tune, rate: number): Float32Array<ArrayBuffer> 
   for (let i = 0; i < n; i++) out[i] *= (0.95 / top) * Math.min(1, (n - 1 - i) / fade);
   return out;
 }
-const LOUD: Record<TuneName, number> = { reward: 0.4, warning: 0.45, siren: 0.55, incoming: 0.9, alarm: 0.5, hiss: 0.4, win: 0.5, tick: 0.35, nuke: 2.6, blast: 0.9 }, tunes: Partial<Record<TuneName, AudioBuffer[]>> = {};
+const LOUD: Record<TuneName, number> = { reward: 0.4, warning: 0.45, siren: 0.55, incoming: 0.9, alarm: 0.5, hiss: 0.4, win: 0.5, tick: 0.35, nuke: 0.7, blast: 0.5 }, tunes: Partial<Record<TuneName, AudioBuffer[]>> = {};
 export function playTune(name: TuneName, near = 1, speed = 1): void { if (tunes[name]) playSound(tunes[name], LOUD[name] * near, speed); }
 
 /** Call once after the audio has started, so the first shot does not have to wait for its sound. */
 export function initWet(): void { for (const name of Object.keys(TUNES) as TuneName[]) tunes[name] = makeSounds((rate) => renderTune(TUNES[name], rate), 1); for (const name of Object.keys(WET) as WetName[]) made[name] = makeSounds((rate) => renderWet(WET[name], rate), 5); }
 /** `near` is 0..1. A lower `speed` sounds bigger. */
-export function playWet(name: WetName, near = 1, speed = 1): void { if (made[name]) playSound(made[name], LEVEL[name] * near, speed); }
+export function playWet(name: WetName, near = 1, speed = 1): void { if (made[name]) playSound(made[name], LEVEL[name] * crowded(near), speed); }

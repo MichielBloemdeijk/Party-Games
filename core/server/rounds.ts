@@ -39,7 +39,8 @@ export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>,
   if (!mode) throw new Error(`${game} has no mode called ${order.mode}`);
   sim.single = true;
   sim.setBots(0);
-  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + READ * Math.min(3, order.laws.length + (order.stake ? 1 : 0)), resultsTime: END });
+  sim.reading = READ * Math.min(3, order.laws.length + (order.stake ? 1 : 0));
+  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + sim.reading, resultsTime: END });
   for (const law of order.laws) def.laws?.[law]?.(content);
   const book = new LawBook(sim as Game<any>, order);
   sim.contentChanged();
@@ -66,11 +67,13 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       this.order = options!.order;
       this.from = options!.from;
       this.book = setUpRound(game, def, this.sim, this.order);
+      this.sim.waiting = true;
       this.book.send = (m) => this.broadcast("law", m);
       // A page asks what the laws are, or points at somebody who made a sound.
       this.onMessage("law", (c, m) => { if (typeof m?.point === "string") this.book.point(this.idOf(c), m.point); else c.send("law", { news: this.book.news }); });
       this.sim.onResult = (r) => {
         this.result = r.players;
+        this.finished(r.players);
         // With a law it is no normal match. Without one, the tally looks at the settings of the round, as in any other match.
         const tally = this.tally.result(r, this.sim), tuned = this.order.laws.length > 0;
         outbox.send({ k: "match", game, tuned, result: r, tally: tuned ? { ...tally, fair: 0 } : tally });
@@ -96,6 +99,8 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       super.onJoin(client, { ...options, name, color, skin });
       // Reconnecting to a player we kept is different from arriving halfway through an elimination game.
       if (!this.state.players.get(id)?.inGame) this.sim.enter(id);
+      // Who is here can begin to practise while the others load.
+      if (!this.started) this.sim.startMatch(true);
     }
 
     override step(dt: number) {
@@ -106,14 +111,11 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
         this.started = this.waited > WAIT || this.order.people.every((p) => s.players.has(p.id));
         if (this.started) {
           // Give everybody a fair starting place without losing votes made while others loaded.
-          const ready = [...this.sim.state.players.values()].filter((p) => p.inGame && !p.bot && p.ready);
-          this.sim.startMatch();
-          for (const p of ready) p.ready = true;
+          this.sim.waiting = false;
+          this.sim.startMatch(true);
         }
       }
       super.step(dt);
-      // The simulation only knows about people who have arrived, so it can count down too soon.
-      if (!this.started) s.timer = this.sim.mode.countdown;
       if (!this.result || (s.phase === "results" && s.timer > dt)) return;
       wire.send({ k: "answer", to: this.from, report: { id: this.order.id, players: this.result } });
       this.result = null;

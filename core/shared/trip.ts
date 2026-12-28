@@ -62,7 +62,7 @@ export class RoundTrip<L extends string = string> {
   /** There is somewhere to go, or already a result. */
   get ready(): boolean { return !!this.now?.room || !!this.places; }
   /** Counts how long the round takes. True when it should have been over for a while. */
-  late(dt: number): boolean { this.age += dt; return !this.places && this.age > (this.now?.seconds ?? 0) + 75; }
+  late(dt: number): boolean { this.age += dt; return !this.places && this.age > (this.now?.seconds ?? 0) + 150; }
   roll(ids: string[]): void {
     this.dice = true;
     const luck = new Map(ids.map((id) => [id, this.rng()]));

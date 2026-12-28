@@ -1,7 +1,9 @@
 import type { Earned } from "../shared/achievements.ts";
 import { play } from "./audio.ts";
 import { COLORS, teams } from "./character.ts";
-import { $, el } from "./dom.ts";
+import { el } from "./dom.ts";
+import "./earned.css";
+import { sign } from "./game-signs.ts";
 
 /** Seconds that a popup stays. */
 const POPUP = 3;
@@ -48,40 +50,44 @@ export class EarnedPopup {
   }
 }
 
-/** How many achievements fit under the winner on a phone. */
-const ROWS = 4;
+/** Seconds that the card stays, and how long it waits for an ending: a replay or slow motion comes first. */
+const CARD = 6, WAIT = 7;
+let below = 0;
+/** How much of the top of the screen the card takes, in pixels. The podium stays under it, so it never covers a winner. */
+export const earnedRoom = (): number => below;
 
-/** Shows after a round who earned an achievement. It never blocks a click or tap. */
+/** Shows at the end who earned an achievement, in the corner next to the menu. It never blocks a click or tap. */
 export class EarnedCard {
   private root = el("div", { id: "earned", role: "status", hidden: true });
-  private timers: number[] = [];
+  private timer = 0; private since = 0;
   private list: Earned[] = [];
-  constructor() { document.body.append(this.root); }
+  constructor() { document.body.append(this.root); addEventListener("resize", () => this.measure()); }
 
   /** Yours come first. People who did the same thing share a row. At the end of a match there can be two lists right after each other. */
   show(more: Earned[], me: string): void {
-    const list = this.list = this.root.hidden ? more : [...this.list, ...more];
+    const list = this.list = [...this.list, ...more];
+    if (!this.since) this.since = performance.now();
     const rows = new Map<string, Earned[]>();
     for (const e of [...list].sort((a, b) => +(b.player === me) - +(a.player === me))) rows.set(e.title, [...rows.get(e.title) ?? [], e]);
-    const all = [...rows.values()], fits = all.length > ROWS ? ROWS - 1 : ROWS;
-    this.root.replaceChildren(...all.slice(0, fits).map((who) => el("div", { className: who.some((e) => e.player === me) ? "me" : "" },
-      el("span", {}, ...who.map((e) => {
-        const dot = el("i", { hidden: teams.count > 0 });
-        dot.style.background = COLORS[e.color];
-        return el("em", {}, dot, e.player === me ? "You" : e.name);
-      }), el("b", {}, who[0].title)), el("small", {}, who[0].about))), ...(all.length > fits ? [el("p", {}, `and ${all.length - fits} more`)] : []));
-    this.root.hidden = false;
-    this.place();
-    this.clear();
-    // After the sound for the winner.
-    this.timers = [window.setTimeout(() => play("earned"), 900), window.setTimeout(() => this.hide(), 12_000)];
+    const all = [...rows.values()], fits = Math.min(innerWidth, innerHeight) < 520 ? 1 : 2;
+    this.root.replaceChildren(el("i", { className: "badge" }, sign("star")), el("div", {}, ...all.slice(0, fits).map((who) => { const own = who.some((e) => e.player === me); return el("p", { className: own ? "me" : "" },
+      ...who.slice(0, 3).map((e) => {
+        const name = el("em", {}, e.player === me ? "You" : e.name);
+        if (!teams.count) name.style.setProperty("--c", COLORS[e.color]);
+        return name;
+      }), el("b", {}, who[0].title), ...(own ? [el("small", {}, who[0].about)] : [])); }), ...(all.length > fits ? [el("small", {}, `and ${all.length - fits} more`)] : [])));
+    this.measure();
   }
-  hide(): void { this.root.hidden = true; this.clear(); }
-  /** Call every frame: stays right under the winner, however many lines that takes. */
+  hide(): void { clearTimeout(this.timer); this.timer = this.since = 0; this.list = []; this.root.hidden = true; below = 0; }
+  /** Call every frame: the card comes together with the ending. */
   place(): void {
-    if (this.root.hidden) return;
-    const top = `${Math.round(Math.max(0, $("banner").getBoundingClientRect().bottom)) + 10}px`;
-    if (this.root.style.top !== top) this.root.style.top = top;
+    if (!this.since || this.timer) return;
+    const { classList } = document.body;
+    if (!classList.contains("gh-over") && !classList.contains("blocks") && performance.now() - this.since < WAIT * 1000) return;
+    this.root.hidden = false; this.measure();
+    // After the sound for the winner.
+    setTimeout(() => { if (!this.root.hidden) play("earned"); }, 900);
+    this.timer = window.setTimeout(() => { this.root.hidden = true; below = 0; }, CARD * 1000);
   }
-  private clear(): void { for (const t of this.timers.splice(0)) clearTimeout(t); }
+  private measure(): void { if (!this.root.hidden) below = Math.round(this.root.offsetTop + this.root.offsetHeight + 6); }
 }

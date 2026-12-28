@@ -67,7 +67,7 @@ export interface Mine { planet: number; /** Where each fleet of your side goes. 
   /** Who lives on planets where nobody has been, if your side can see that. */
   secrets?: Record<number, Guest | ""> }
 /** The finale in short, to send it often: per planet the owner, building, what it makes, if it is gone or doomed, and per side the units. */
-export type Front = Pick<FinaleState, "act" | "acts" | "left" | "phase" | "winner" | "crowns" | "moves" | "nodes"> & { pause: number; tiebreak?: "ships" | "draw" | "fraction" };
+export type Front = Pick<FinaleState, "act" | "acts" | "left" | "phase" | "winner" | "crowns" | "moves" | "nodes" | "swept" | "grip"> & { pause: number; tiebreak?: "ships" | "draw" | "fraction" };
 
 export type Order =
   | { k: "sync" } | { k: "choose"; planet: number } | { k: "fly"; fleet: number; to: number } | { k: "escort"; planet: number } | { k: "gate"; planet: number }

@@ -89,9 +89,9 @@ export class Armada {
       c.side = o.side; c.leave = false;
     }
     for (const c of this.crafts.values()) {
-      // People go home before they are gone. A fleet that is lost is gone at once.
+      // People go home before they are gone. A fleet that is lost blows up at once. When a duel is over and the camera goes on, the winner jumps away.
       if (keep.has(c.id)) continue;
-      if (c.kind === "fleet" || instant) { this.crafts.delete(c.id); if (!instant) this.fights.boom(c.p, c.size, this.paint[c.side] ?? FIRE, c.way); } else if (!c.leave) { c.leave = true; this.send(c, -1 - c.side); }
+      if (c.kind === "fleet" || instant) { this.crafts.delete(c.id); if (!instant) { const paint = this.paint[c.side] ?? FIRE; if (c.id[0] === "d" && c.at !== this.shown) this.hooks.flash(c.p, paint, 0.35 * c.size); else this.fights.boom(c.p, c.size, paint, c.way); } } else if (!c.leave) { c.leave = true; this.send(c, -1 - c.side); }
     }
     this.groups.clear();
     for (const c of this.crafts.values()) {

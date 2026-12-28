@@ -13,7 +13,7 @@ import { SIZE } from "../map.ts";
 import { BUILD, budget, linked, powerCache, powered, type Extra, type World } from "../rules.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, Kind } from "../spec.ts";
-import { CampaignHud, stars, type Head, type Now } from "./campaign-hud.ts";
+import { CampaignHud, gripOf, stars, type Head, type Now } from "./campaign-hud.ts";
 import { CampaignLayer } from "./campaign-view.ts";
 import { tone } from "./sounds.ts";
 import type { FlareView } from "./view.ts";
@@ -80,7 +80,7 @@ export class CampaignScreen {
       document.body.classList.toggle("campaign", !!this.seen);
       this.n.redraw();
     }
-    if (front !== this.texts.front) { this.texts.front = front; this.front = front ? JSON.parse(front) as Front : null; if (this.front?.nodes[this.selected]?.gone) this.selected = -1; this.n.redraw(); }
+    if (front !== this.texts.front) { this.texts.front = front; const held = gripOf(this.front); this.front = front ? JSON.parse(front) as Front : null; if (this.stage === "finale" && !!held !== !!gripOf(this.front)) tone(held ? "bell" : "flare", 0.6); if (this.front?.nodes[this.selected]?.gone) this.selected = -1; this.n.redraw(); }
     const stage = this.seen?.stage ?? "";
     if (stage !== this.stage) { const before = this.stage; this.stage = stage; this.changed(before); }
     const s = this.seen;
@@ -148,6 +148,8 @@ export class CampaignScreen {
   // ---------------------------------------------------------------- the finale
 
   /** Where the ships of the selected place can go. */
+  /** What you can take back from whoever holds everything, next to wherever you have ships. */
+  private waysBack(): Set<number> { const f = this.front, grip = gripOf(f); return new Set(grip && grip.side !== this.seat ? f!.nodes.flatMap((v) => (!v.gone && v.armies[this.seat] ? v.next.filter((i) => !f!.nodes[i].gone && !f!.nodes[i].home && f!.nodes[i].owner === grip.side) : [])) : []); }
   targets(): Set<number> { const f = this.front, v = f?.nodes[this.selected]; return new Set(v?.armies[this.seat] ? v.next.filter((i) => !f!.nodes[i].gone && (!f!.nodes[i].home || f!.nodes[i].owner === this.seat)) : []); }
   /** The place under a finger. */
   pick(x: number, y: number): number {
@@ -185,7 +187,7 @@ export class CampaignScreen {
     this.now = { seen: this.seen, front: this.front, mine: this.mine, rules: this.rules, set: this.n.content().campaign.main, world: w, seat, clock: this.n.state.clock, colors, watch: this.n.watch, purse: this.purse(), yields: { energy: seat >= 0 ? budget(w, seat + 1, mine).net : 0, ...y }, planning, selected: this.selected, house: this.house, share: this.share };
     this.hud.update(this.now);
     this.layer.setWonders(this.seen.camp.wonders, this.finale);
-    this.layer.setFront(this.finale ? this.front : null, colors, this.selected, this.stage === "finale" ? this.targets() : new Set());
+    this.layer.setFront(this.finale ? this.front : null, colors, this.selected, this.stage === "finale" ? (this.selected < 0 && !this.n.watch ? this.waysBack() : this.targets()) : new Set());
   }
   /** What comes in every round. Empty for somebody who only looks. */
   get goods(): { purse: Record<Kind, number>; yields: Record<Kind, number>; science: boolean } | null { return this.now ? { purse: this.now.purse, yields: this.now.yields, science: this.rules!.open("science") } : null; }

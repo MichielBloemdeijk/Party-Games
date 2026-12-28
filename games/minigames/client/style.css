@@ -4,6 +4,8 @@
 .say.good { color: #8dffa6; } .say.bad { color: #ff9384; } .say.mine { font-size: calc(36 * var(--u)); }
 .act.one { width: 94px; height: 94px; right: calc(var(--right) + 6px); bottom: calc(var(--bottom) + 14px); }
 .act.two { width: 78px; height: 78px; right: calc(var(--right) + 102px); bottom: calc(var(--bottom) + 80px); }
+/* Two short lines fit in a circle, one long line does not. */
+#touch .act.two:has(> .gh-sign) > span { max-width: 62px; text-wrap: balance; } #touch .act.one:has(> .gh-sign) > span { max-width: 74px; text-wrap: balance; }
 
 /* Rocket Night. Lighting the rocket switches the stick from running to steering. */
 #gh.steering .gh-line { color: var(--ink); font-size: calc(26 * var(--u)); } #gh.steering .gh-line::before { background: #87ffc1; box-shadow: inset 0 calc(-4 * var(--u)) 0 #3bb982; }

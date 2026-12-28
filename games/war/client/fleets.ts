@@ -1,6 +1,8 @@
 import { el } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import type { Front } from "../schema.ts";
+import { chip, emblem } from "./emblems.ts";
+import { gripOf } from "./grip.ts";
 import { UNIT_IDS, UNITS, sizeOf, type Army, type Unit } from "../finale.ts";
 
 const names = { dart: "Darts", tank: "Tanks", bomber: "Bombers" } as const;
@@ -30,21 +32,21 @@ export function fleet(a: Army) {
   return { lead, total: Math.round(sizeOf(a)) };
 }
 
-export function badge({ lead, total }: ReturnType<typeof fleet>, color: string) {
-  const b = el("b", { className: "army" }, icon(lead), String(total));
+export function badge({ lead, total }: ReturnType<typeof fleet>, color: string, who = true, brave = false) {
+  const b = el("b", { className: `army${brave ? " brave" : ""}` }, ...(who ? [el("i", { className: "who" }, emblem(color))] : []), icon(lead), String(total));
   b.setAttribute("aria-label", total === 1 ? `1 ${lead}` : `${total} ships, most common type is ${names[lead].toLowerCase()}`);
-  b.style.background = color;
+  b.style.background = color; b.style.setProperty("--own", color);
   return b;
 }
 
 /** At phone scale keep the player's fleet visible when several share a planet. */
-export function fleetMarks(armies: (ReturnType<typeof fleet> & { color: string; mine: boolean })[], compact: boolean) {
-  if (!compact || armies.length < 2) return armies.map((a) => badge(a, a.color));
+export function fleetMarks(armies: (ReturnType<typeof fleet> & { color: string; mine: boolean; brave?: boolean })[], compact: boolean) {
+  if (!compact || armies.length < 2) return armies.map((a) => badge(a, a.color, true, a.brave));
   const first = armies.find((a) => a.mine) ?? armies.reduce((a, b) => b.total > a.total ? b : a);
   const others = armies.filter((a) => a !== first).map((a) => {
-    const dot = el("i"); dot.style.background = a.color; return dot;
+    return chip(a.color);
   });
-  return [badge(first, first.color), el("span", { className: "rivals" }, ...others)];
+  return [badge(first, first.color, true, first.brave), el("span", { className: "rivals" }, ...others)];
 }
 
 /** Keep the total and the three columns in agreement as ships take damage. */
@@ -99,14 +101,14 @@ export function flightTime(front: Front, from: number, to: number, speed: number
 
 export function destinations(front: Front, from: number, side: number, share: number) {
   const a = front.nodes[from], group = launch(a?.armies[side], share);
-  const routes = new Map<number, { seconds: number; late: boolean }>();
+  const routes = new Map<number, { seconds: number; late: boolean }>(), grip = gripOf(front), hurry = grip && grip.side !== side ? grip.left : Infinity;
   if (!group || front.pause > 0 || front.phase !== "map") return routes;
   for (const i of a.next) {
     const b = front.nodes[i];
     if (b.gone || (b.home && b.owner !== side)) continue;
     const time = flightTime(front, from, i, group.speed);
     // A surviving lane stays open across acts, even if the origin disappears.
-    routes.set(i, { seconds: Math.ceil(time), late: (front.act === front.acts || b.doomed) && time >= front.left });
+    routes.set(i, { seconds: Math.ceil(time), late: ((front.act === front.acts || b.doomed) && time >= front.left) || time >= hurry });
   }
   return routes;
 }

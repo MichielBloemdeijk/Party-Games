@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { play } from "../../../../core/client/audio.ts";
+import { crowded, play } from "../../../../core/client/audio.ts";
 import { software } from "../../../../core/client/device.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
@@ -297,22 +297,22 @@ export class SheepStage extends Stage {
     if (f.k !== "do") return false;
     const F = this.k.fx, mine = f.id === this.k.me, near = 0.3 + this.k.near(f.x, f.y) * 0.5;
     if (f.what === "shout" && mine) this.loud = this.k.state().timer;
-    if (f.what === "wake") { sound("plop", near * 0.7, 1.9); F.star(f.x, 1.7, f.y, 0.5, "#ffffff", 0.14); }
+    if (f.what === "wake") { sound("plop", crowded(near * 0.7), 1.9); F.star(f.x, 1.7, f.y, 0.5, "#ffffff", 0.14); }
     if (f.what === "hop") { play("dash", near + 0.2, 0.7); F.dust(f.x, f.y, 8, { color: "#cdbb7d", speed: 4 }); for (const o of this.k.state().things.values()) if (o.kind === "sheep" && Math.hypot(o.x - f.x, o.y - f.y) < 1.2) this.leap.add(o); }
     if (f.what === "revenge") { sound("ding", mine ? 1 : 0.6, 1.4); F.ring(f.x, f.y, 2.2, "#fff1a8", 0.6); F.burst(f.x, 1, f.y, 14, "#ffe37a", { speed: 4, up: 6, size: 0.22, life: 0.7, glow: 1.5 }); }
     if (f.what === "shout") { F.flash(f.x, f.y, this.k.content().sheep.main.shout, "#ffffff", 0.3); play("boo", mine ? 0.9 : near * 0.6); this.k.actor(f.id)?.hero.act("throw"); }
-    if (f.what === "chain") { sound("plop", near, 1.5); F.star(f.x, 1.5, f.y, 0.7, "#ffffff", 0.16); F.burst(f.x, 0.9, f.y, 12, "#ffffff", { speed: 4, up: 4, size: 0.24, life: 0.7 }); }
+    if (f.what === "chain") { sound("plop", crowded(near * 0.8), 1.5); F.star(f.x, 1.5, f.y, 0.7, "#ffffff", 0.16); F.burst(f.x, 0.9, f.y, 12, "#ffffff", { speed: 4, up: 4, size: 0.24, life: 0.7 }); }
     if (f.what === "seen" || f.what === "quiet" || f.what === "nobody") { if (mine) { this.told = { what: f.what, at: this.time }; if (f.what === "nobody") sound("plop", 0.8, 0.5); } return true; }
     if (f.what === "flip") { sound("whoom", near + 0.2, 1.7); sound("ding", mine ? 1 : 0.4, 1.6); F.ring(f.x, f.y, 2, "#3fd68a", 0.35); F.star(f.x, 1.3, f.y, 1.4, "#c8ffe0", 0.18); if (mine) { F.shake(0.2); this.told = { what: "flip", at: this.time }; } }
     if (f.what === "close") { this.stormy = this.time; sound("whoom", 0.8, 0.8); F.shake(0.2); }
     if (f.what === "salvo") { sound("ding", 0.8, 0.6); }
-    if (f.what === "scared") play("wall", near, 1.6);
+    if (f.what === "scared") play("wall", near * 0.7, 1.6);
     if (f.what === "shot") {
       const s = this.shots.sort((a, b) => a.t - b.t)[0];
       s.t = 1; s.m.position.set(f.x + (Math.cos(f.a) * f.n) / 2, 1, f.y + (Math.sin(f.a) * f.n) / 2); s.m.rotation.y = -f.a; s.m.scale.set(f.n, 0.05, 0.05);
       const mx = f.x + Math.cos(f.a) * 0.9, mz = f.y + Math.sin(f.a) * 0.9; F.sparks(mx, 1.15, mz, 16, "#ffd08a", { a: f.a, cone: 0.6, speed: 15, up: 2, life: 0.3 }); F.star(mx, 1.2, mz, 0.9, "#ffd86a", 0.12); F.glow(mx, 1.2, mz, 2.2, "#ffb04a", 0.16); for (let i = 0; i < 4; i++) F.smoke(mx + Math.cos(f.a) * i * 0.3, 1.2, mz + Math.sin(f.a) * i * 0.3, 2, "#f6f1e6", { a: f.a, cone: 0.8, speed: 6, up: 1.2, size: 0.5 - i * 0.08, life: 0.6 }); for (let d = 1; d < f.n; d += 0.8) F.sparks(f.x + Math.cos(f.a) * d, 1.1, f.y + Math.sin(f.a) * d, 1, "#ffe09a", { a: f.a, cone: 0.3, speed: 16, up: 1, life: 0.16 }); this.k.fx.dust(f.x - Math.cos(f.a) * 0.4, f.y - Math.sin(f.a) * 0.4, 3);
       F.burst(f.x - Math.cos(f.a) * 0.3, 0.9, f.y - Math.sin(f.a) * 0.3, 14, "#fbf6ea", { a: f.a + Math.PI, cone: 2.6, speed: 5, up: 4, size: 0.3, life: 0.7, gravity: 8, kind: "wool" });
-      F.shake(0.2 * near); play("shot", near + 0.3, 2.2);
+      F.shake(0.2 * near); play("shot", mine ? 1 : near * 0.8, 2.2);
       for (const [, o] of [...this.k.state().things].filter(([, t]) => t.kind === "sheep" && Math.hypot(t.x - f.x, t.y - f.y) < 0.8)) this.hop.add(o);
     }
     return true;
@@ -324,7 +324,7 @@ export class SheepStage extends Stage {
   private get still(): number { const s = this.k.state(), C = this.k.content().sheep.main; if (s.timer < this.loud) this.loud = 0; return s.timer - Math.max(this.loud, C.calm) - C.quiet; }
   override haunt(): [string, string] { return ["Boo!", "Scare a sheep. If it hits somebody, you are back"]; }
   override buttons(): [string, string] { return ["Boo!", "Dodge"]; }
-  override how(): [string, string] { return ["Scare the sheep near you", "Dodge"]; }
+  override how(): [string, string] { return ["Scare the sheep near you", "Dodge a shot"]; }
   override ready(p: Player, b: 0 | 1): number {
     const C = this.k.content().sheep.main;
     return b ? super.ready(p, 0) : this.k.state().timer < C.calm ? 0 : 1 - p.meter / C.shoutPause;

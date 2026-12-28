@@ -2,6 +2,7 @@ import { PERIODS, type Boards, type Period, type StatBoard } from "../shared/sta
 import { COLORS } from "./character.ts";
 import { el } from "./dom.ts";
 import { GAMES } from "./games.ts";
+import { menuSounds } from "./menu-sounds.ts";
 import { Pane } from "./pane.ts";
 import { playerCode } from "./player.ts";
 
@@ -18,6 +19,9 @@ const who = (p: { name: string; color: number }) => {
   return el("td", { className: "who" }, dot, p.name);
 };
 
+/** The first three get a medal. 0 is nobody's place. */
+const place = (n: number) => el("td", { className: n && n < 4 ? `medal m${n}` : "" }, el("em", {}, n ? String(n) : "–"));
+
 /** The leaderboards of every game, and of all games together. The button for it is in the menu and on the first page. */
 export class BoardsPane extends Pane {
   readonly button = el("button", { onclick: () => { this.toggle(); this.button.blur(); if (!this.box.hidden) void this.refresh(); } }, "Leaderboards");
@@ -33,7 +37,11 @@ export class BoardsPane extends Pane {
   /** Goes up with every question, because an old answer can arrive late. */
   private asked = 0;
   /** `game` is what it shows first. Without one that is all games. */
-  constructor(game = "") { super("boards"); this.game = game; }
+  constructor(game = "") {
+    super("boards"); this.game = game;
+    // You can close it before the server answered.
+    this.fill("Leaderboards", [], []);
+  }
 
   async refresh(): Promise<void> {
     const asked = ++this.asked;
@@ -50,29 +58,29 @@ export class BoardsPane extends Pane {
   private pick(change: () => void): void { change(); void this.refresh(); }
 
   private draw(): void {
-    const at = this.box.scrollTop, choose = (label: string, value: string, all: [string, string][], change: (v: string) => void) => {
+    const choose = (label: string, value: string, all: [string, string][], change: (v: string) => void) => {
       const s = el("select", { ariaLabel: label, onchange: () => change(s.value) }, ...all.map(([id, name]) => el("option", { value: id }, name)));
       s.value = value;
       return s;
     };
     const modes = this.data?.modes ?? [];
-    this.fill(
-      el("div", { className: "tabs" }, ...(Object.keys(TABS) as Tab[]).map((t) => el("button", { className: t === this.tab ? "on" : "", onclick: () => { this.tab = t; this.draw(); } }, TABS[t]))),
+    this.fill("Leaderboards", [
+      el("div", { className: "tabs" }, ...(Object.keys(TABS) as Tab[]).map((t) => el("button", { className: `candy small${t === this.tab ? " on" : ""}`, ariaPressed: String(t === this.tab), onclick: () => { menuSounds.press(); this.tab = t; this.draw(); } }, TABS[t]))),
       el("div", { className: "filters" },
         choose("Game", this.game, [["", "All games"], ...Object.entries(GAMES).map(([id, g]): [string, string] => [id, g.name])], (v) => this.pick(() => { this.game = v; this.mode = ""; })),
         ...(this.game && (modes.length > 1 || this.mode) ? [choose("Mode", this.mode, [["", "All modes"], ...modes.map((m): [string, string] => [m.id, m.name])], (v) => this.pick(() => { this.mode = v; }))] : []),
         choose("Period", this.period, PERIODS.map((p): [string, string] => [p, PERIOD[p]]), (v) => this.pick(() => { this.period = v as Period; }))),
-      el("div", { className: "board" }, ...(this.failed ? [el("p", {}, "The server does not answer.")] : this.data ? this[this.tab](this.data) : [])),
-    );
-    this.box.scrollTop = at;
+    ], [
+      el("div", { className: "board" }, ...(this.failed ? [el("p", { className: "nothing" }, "The server does not answer.")] : this.data ? this[this.tab](this.data) : [])),
+    ]);
   }
-  private nothing(): Node[] { return [el("p", {}, "Nothing here yet. Matches count when at least two people play against each other, until somebody wins.")]; }
+  private nothing(): Node[] { return [el("p", { className: "nothing" }, el("b", {}, "Nothing here yet"), "Matches count when at least two people play against each other, until somebody wins.")]; }
 
   private ranking({ ranking }: Boards): Node[] {
     if (!ranking.length) return this.nothing();
     return [
       el("table", {}, el("thead", {}, el("tr", {}, ...["", "Player", "Matches", "Score"].map((t) => el("th", {}, t)))), el("tbody", {}, ...ranking.map((p) =>
-        el("tr", { className: `${p.me ? "me" : ""} ${p.place ? "" : "few"}` }, el("td", {}, p.place ? String(p.place) : "–"), who(p),
+        el("tr", { className: `${p.me ? "me" : ""} ${p.place ? "" : "few"}` }, place(p.place), who(p),
           ...(p.place ? [el("td", {}, String(p.matches)), el("td", {}, el("b", {}, String(Math.round(p.score))))] : [el("td", { colSpan: 2 }, p.need)]))))),
       el("p", {}, this.game ? "The score is your chance to beat an average friend. It matters who you play against, and newer matches count more. Bots don't count."
         : "The average of your scores in all games. A game that you don't play counts a little below average."),
@@ -85,10 +93,10 @@ export class BoardsPane extends Pane {
     // An average of one match says nothing, so those come last.
     const last = (r: { few: boolean }) => Number(average(sort) && r.few), rows = [...s.rows].sort((a, b) => last(a) - last(b) || b.values[sort] - a.values[sort]);
     return [
-      el("div", { className: "chips" }, ...stats.map((b) => el("button", { className: b === s ? "on" : "", onclick: () => { this.stat = b.id; this.sort = 0; this.draw(); } }, b.name))),
+      el("div", { className: "chips" }, ...stats.map((b) => el("button", { className: `candy small${b === s ? " on" : ""}`, ariaPressed: String(b === s), onclick: () => { this.stat = b.id; this.sort = 0; this.draw(); } }, b.name))),
       el("table", {}, el("thead", {}, el("tr", {}, el("th"), el("th", {}, "Player"), ...s.columns.map((c, i) => el("th", {}, s.columns.length < 2 ? COLUMN[c]
         : el("button", { className: i === sort ? "on" : "", onclick: () => { this.sort = i; this.draw(); } }, COLUMN[c]))))),
-        el("tbody", {}, ...rows.map((r) => el("tr", { className: `${r.me ? "me" : ""} ${last(r) ? "few" : ""}` }, el("td", {}, last(r) ? "–" : String(1 + rows.filter((o) => !last(o) && o.values[sort] > r.values[sort]).length)), who(r),
+        el("tbody", {}, ...rows.map((r) => el("tr", { className: `${r.me ? "me" : ""} ${last(r) ? "few" : ""}` }, place(last(r) ? 0 : 1 + rows.filter((o) => !last(o) && o.values[sort] > r.values[sort]).length), who(r),
           ...r.values.map((v, i) => el("td", {}, i === sort ? el("b", {}, show(s.columns[i], v, s.unit)) : show(s.columns[i], v, s.unit))))))),
       el("p", {}, [s.about && `${s.about}.`, s.columns.includes("best") && "The best match only counts with normal settings."].filter(Boolean).join(" ")),
     ];
@@ -96,7 +104,7 @@ export class BoardsPane extends Pane {
 
   private awards({ awards, you }: Boards): Node[] {
     const mine = [you.nemesis && `Your nemesis: ${you.nemesis}`, you.victim && `Your favourite victim: ${you.victim}`].filter(Boolean) as string[];
-    if (!awards.length && !mine.length) return [el("p", {}, "Nobody has an award yet.")];
+    if (!awards.length && !mine.length) return [el("p", { className: "nothing" }, el("b", {}, "No awards yet"), "They come by themselves after a few matches.")];
     return [...mine.map((t) => el("p", { className: "mine" }, t)), el("ul", { className: "awards" }, ...awards.map((a) => el("li", {}, el("b", {}, a.title), el("span", {}, a.about), el("em", {}, a.who, el("small", {}, a.detail)))))];
   }
 }

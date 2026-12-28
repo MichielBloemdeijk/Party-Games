@@ -36,13 +36,17 @@ export type Report =
   | { k: "match"; game: string; tuned: boolean; result: MatchResult; tally?: Tallied }
   /** Somebody ended a match before it was decided. */
   | { k: "stopped"; game: string; mode: string; player: string }
-  | { k: "progress"; game: string; list: Progress[] };
+  | { k: "progress"; game: string; list: Progress[] }
+  /** Somebody practised or finished this kind of game, so they know it from now on. */
+  | { k: "learned"; game: string; player: string; name: string; kind: string };
 /**
  * What the front door answers. To progress and results: what somebody has now and did not have before.
  * To results also who moved up on the leaderboard. To who somebody is: how far they are in this game.
  */
 export type News = { k: "earned"; game: string; list: Progress[] } | { k: "standing"; game: string; player: string; list: Standing }
   /** Who moved up on the leaderboard of this game. `before` is 0 for somebody who was not on it yet. */
-  | { k: "ranked"; game: string; list: { player: string; place: number; before: number }[] };
+  | { k: "ranked"; game: string; list: { player: string; place: number; before: number }[] }
+  /** Which kinds of this game somebody practised, and which modes they finished. Also under the same name on another device. */
+  | { k: "knows"; game: string; player: string; kinds: string[]; modes: string[] };
 /** What somebody chose, to bring along to another device. */
 export interface SavedPlayer { name: string; skin: string; color: number; classes: Record<string, string> }

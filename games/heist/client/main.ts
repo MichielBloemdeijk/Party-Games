@@ -1,6 +1,5 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
-import { play } from "../../../core/client/audio.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "../../../core/client/help.ts";
@@ -43,7 +42,7 @@ function plan(l: LevelDef): SVGSVGElement {
     return { viewBox: `-5 -4 ${l.width + 10} ${l.height + 8}`, svg: `<rect x="-5" y="-4" width="${l.width + 10}" height="${l.height + 8}" fill="${l.outColor}"/>${rooms.map((r, i) => `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" fill="${i % 3 === 1 ? l.rugColor : l.floorColor}" stroke="${l.wallColor}" stroke-width=".9"/>`).join("")}<rect x="-4" y="${l.height / 2 - 2}" width="2.2" height="4" rx=".7" fill="#ff5a5a"/><rect x="${l.width + 1.8}" y="${l.height / 2 - 2}" width="2.2" height="4" rx=".7" fill="#4a8dff"/>` };
   });
 }
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "heist", store, points: "thousand", map: plan as never, help: () => help.toggle(true) } satisfies MenuOptions);
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "heist", store, points: "thousand", minutes: (m: Content["modes"][string]) => (m.heists * (m.quiet + m.getaway + m.chase + m.door + m.tally) + (m.heists - 1) * m.plan) / 60, map: plan as never, help: () => help.toggle(true) } satisfies MenuOptions);
 const admin = new Admin({ store, ...session.console, content: () => content! });
 controls.onKey = (code) => {
   if (code === "KeyT") admin.toggle();
@@ -95,7 +94,7 @@ room.onMessage("fx", (list: Fx[]) => {
 const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as any;
 predict.attachAll("players", { mode: "lerp", fields: ["x", "y"], snap: 4 });
 const input = (room as any).input({ type: Input });
-let mine: any = null, last = performance.now(), won = "";
+let mine: any = null, last = performance.now();
 let world: MoveWorld;
 const pos = (id: string, p: Player): Spot => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), aim: id === me && mine ? (mine.state as Mover).aim ?? p.aim : p.aim });
 
@@ -138,8 +137,6 @@ function frame(now: number): void {
   const lit = view.spots.get(me);
   if (lit) lightAt(lit);
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.inGame && p.alive && !p.seat ? pos(id, p) : null; }, 1.5);
-  if (state.phase === "results" && won !== state.winner) play("win", 1, 1);
-  won = state.phase === "results" ? state.winner : "";
   const R = c.world.main, ride = state.stage === "chase" ? self.seat || self.bumper : 0;
   const dash = self.seat ? R.kickWait * (ride ? 0.5 : 1) : R.dashCooldown;
   const wait = self.can === "junk" ? R.tossWait : self.can === "cone" ? R.coneWait : 0;

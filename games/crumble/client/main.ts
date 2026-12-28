@@ -21,6 +21,8 @@ import { Hud } from "./hud.ts";
 import { levelMap } from "./map.ts";
 import { painter } from "./painter.ts";
 import { Select } from "./select.ts";
+import { Help } from "../../../core/client/help.ts";
+import { howTo } from "./intro.ts";
 import { Touch } from "./touch.ts";
 import { View } from "./view.ts";
 
@@ -47,9 +49,13 @@ const hud = new Hud(() => { menu.open = true; }), select = new Select(pick);
 // The same screen is one tap away during a match.
 const swap = el("button", { id: "swap", type: "button", title: "Change fighter", onclick: () => { select.open = true; } }, sign("swap"));
 hud.kit.root.append(swap); view.onSave = (a, mine) => hud.saved(a, mine);
+const help = new Help("crumble");
+let explained: boolean | null = null;
+const explain = () => { if (touch.active !== explained) { explained = touch.active; help.set(rules()); } };
+const rules = (): [string, string[]][] => [["Knock them off the edge", [howTo(), touch.active ? "Left thumb walks. Right thumb aims, and shoots when you push it further." : "<b>W A S D</b> walk, <b>mouse</b> aim and shoot, <b>Space</b> dash. The buttons at the bottom name the rest."]]];
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(),
-}, { game: "crumble", store, points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, extra: [select.button] });
+}, { game: "crumble", store, points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, help: () => help.toggle(true), extra: [select.button] });
 const admin: Admin = new Admin({
   store, painter: (id, onRefresh) => painter({ content: () => content!, edit: session.console.edit }, id, onRefresh),
   ...session.console, content: () => content!,
@@ -162,6 +168,7 @@ function frame(now: number): void {
   view.update(state, content!, me, pos, aimAt, dt, state.phase === "lobby" || !self.inGame);
   hud.update(state, content!, me, view, touch.active, (k) => !menu.visible && !select.open && (touch.active ? touch.down(k) : controls.down(k)), dt);
   select.update(state, content!, me);
+  explain();
   const lit = pos(self);
   lightAt(view.toScreen(lit.x, 0.5, lit.y));
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.alive && p.fall === 0 ? { ...pos(p), hidden: view.hidden.has(id) } : null; });

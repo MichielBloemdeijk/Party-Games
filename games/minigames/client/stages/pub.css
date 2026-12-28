@@ -14,6 +14,8 @@
   .pub-board { top: calc(var(--safe-t, 12px) + 92 * var(--u, 1px)); }
   .pub-board > * { height: calc(46 * var(--u, 1px)); padding: 0 calc(12 * var(--u, 1px)); } .pub-board strong { font-size: calc(20 * var(--u, 1px)); }
 }
+/* Sideways on a phone the scores of three people come up to the middle. */
+@media (orientation: landscape) and (max-height: 519px) { .pub-board { left: calc(50% - 78 * var(--u, 1px)); } }
 @media (prefers-reduced-motion: reduce) { .pub-board.hot .time { animation: none; } }
 /* Texts above heads: one for each player, and the name only when something happens. */
 .pub-shouts { position: absolute; inset: 0; }

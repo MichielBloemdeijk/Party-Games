@@ -50,9 +50,13 @@ export function stakeOf(): Stake | null {
   if (!round || parent === window) return null;
   try { return (parent as unknown as { partyStake?: Stake | null }).partyStake ?? null; } catch { return null; }
 }
-let current: { room: Room; state: AnyState; me: string } | null = null;
+let current: { room: Room; state: AnyState; me: string; skins?: Record<string, SkinDef> } | null = null;
+/** The match itself, for the parts of the screen that are about everybody, also while you practise. */
+export const now = (): Readonly<NonNullable<typeof current>> | null => current;
 /** Before the start: you have read it, and want to begin. The match starts as soon as everybody said so. */
-export const sayReady = (): void => { current?.room.send("profile", { ready: true } satisfies Profile); };
+export const sayReady = (ready = true): void => { current?.room.send("profile", { ready } satisfies Profile); };
+/** Everybody knows this game, and you want to practise it anyway. */
+export const askPractice = (): void => { current?.room.send("practise"); };
 /** Is somebody ready to begin? Computer players always are. */
 export const isReady = (id: string): boolean => { const p = current?.state.players.get(id); return !!p && (p.bot || p.ready); };
 /** The laws of this round with who wrote them, as soon as the server told. They are in LAWS of core/shared/laws.ts. */
@@ -230,6 +234,7 @@ export class Session<S extends object, C extends object> {
       const c = JSON.parse(s.content) as C & AnyContent;
       // Outfits that people put together themselves are not in the list.
       if (c.skins) c.skins = withMixes(c.skins);
+      if (current) current.skins = c.skins;
       volume.value = quiet(laws) ? 0 : c.view.main.volume;
       speaker.volume = c.view.main.volume;
       this.modes = c.modes;
@@ -245,8 +250,8 @@ export class Session<S extends object, C extends object> {
       const before = this.phase;
       this.phase = s.phase;
       if (s.phase === "results" && before) play("win");
-      // During a countdown there is still time to read it.
-      if (s.phase === "playing" || s.phase === "lobby") this.earned.hide();
+      // The next round starts with its own title, in the same corner.
+      if (s.phase !== "results") this.earned.hide();
       if (s.phase === "results") this.popup.clear();
       on.phase?.(s.phase, before);
     }

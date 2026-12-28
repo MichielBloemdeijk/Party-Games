@@ -1,0 +1,53 @@
+/* The leaderboards and the achievements: boards.ts and list.ts, in a window of pane.ts */
+:is(#boards, #list).pane { display: flex; flex-direction: column; gap: 14px; width: min(920px, calc(100vw - 32px)); height: min(700px, calc(100vh - 32px)); height: min(700px, calc(100dvh - 32px)); max-height: none; padding: 20px 0 0; overflow: hidden; border: 4px solid var(--ink); border-radius: 28px; background: linear-gradient(180deg, #3a2796, #251868); box-shadow: inset 0 3px 0 #ffffff40, 0 9px 0 var(--ink), 0 30px 70px #0b0425b0, 0 0 0 100vmax #150a3d8c; color: #fff; font: 650 17px/1.35 system-ui, "Segoe UI", sans-serif; animation: unfold .25s ease-out backwards; }
+/* It fills most of the screen, so it never grows past its own size. */
+@keyframes unfold { from { opacity: 0; transform: scale(.94); } }
+:is(#boards, #list).pane[hidden] { display: none; }
+:is(#boards, #list) header { flex: none; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px; padding: 0 26px; }
+:is(#boards, #list) h1 { flex: 1 1 100%; margin: 0; padding: 4px 66px 4px 0; font: 400 40px/1 var(--fat); text-transform: uppercase; color: var(--cream); -webkit-text-stroke: .12em var(--ink); paint-order: stroke fill; text-shadow: 0 .07em 0 var(--ink); }
+:is(#boards, #list).pane .close.close { position: absolute; right: 22px; top: -2px; bottom: auto; width: 50px; height: 50px; min-height: 0; padding: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 76%, #fff), var(--c) 46%); color: #fff; border: 3px solid var(--ink); border-radius: 50%; } :is(#boards, #list) .close svg { width: 42%; height: 42%; fill: currentColor; }
+:is(#boards, #list) .sheet { flex: 1; min-height: 0; overflow-y: auto; padding: 2px 26px 24px; scrollbar-width: thin; scrollbar-color: #6a58c8 transparent; }
+:is(#boards, #list) .candy.small { font-size: 16px; } :is(#boards, #list) button.candy.on { --c: var(--sun); }
+:is(#boards, #list) p { margin: 12px 2px 0; color: #d9d0ff; font-size: 15px; }
+/* ---- what there is to choose */
+#boards .tabs { display: flex; flex: 1 1 330px; gap: 10px; } #boards .tabs button { flex: 1; min-height: 46px; font-size: 18px; }
+#boards .filters { display: flex; flex: 1 1 330px; min-width: 0; gap: 10px; }
+#boards select { flex: 1; min-width: 0; height: 46px; padding: 3px 34px 0 14px; appearance: none; border: 3px solid var(--ink); border-radius: 14px; color: #fff; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 14'%3E%3Cpath d='M2 2h16L10 13z' fill='%23ffd23f' stroke='%231b1240' stroke-width='2' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 18px, #4a37a8; box-shadow: inset 0 2px 0 #ffffff33, 0 4px 0 var(--ink); font: 400 17px/1 var(--fat); text-transform: uppercase; text-overflow: ellipsis; cursor: pointer; }
+#boards option { background: #35248f; font: 650 16px/1.3 system-ui, "Segoe UI", sans-serif; text-transform: none; }
+#boards .chips { display: flex; flex-wrap: wrap; gap: 12px 9px; margin: 4px 0 14px; } #boards .chips .candy { min-height: 38px; font-size: 14px; }
+/* ---- everybody on a card of their own */
+#boards table { width: 100%; border-collapse: separate; border-spacing: 0 7px; font-variant-numeric: tabular-nums; }
+#boards th { padding: 0 12px; text-align: right; color: #d9d0ff; font: 400 14px/1.1 var(--fat); text-transform: uppercase; } #boards th button { padding: 7px 10px 5px; border: 2.5px solid var(--ink); border-radius: 10px; background: #4a37a8; color: #fff; font: inherit; text-transform: inherit; box-shadow: none; } #boards th button.on { background: var(--sun); color: var(--ink); border-color: var(--ink); }
+#boards td { height: 50px; padding: 5px 12px; text-align: right; background: #1b1240a8; } #boards td:first-child { width: 58px; padding: 0 0 0 7px; border-radius: 14px 0 0 14px; } #boards td:last-child { padding-right: 18px; border-radius: 0 14px 14px 0; }
+#boards td em { display: grid; place-items: center; width: 38px; height: 38px; margin: 0 auto; font: 400 20px/1 var(--fat); font-style: normal; padding-top: 2px; } #boards .medal em { border: 3px solid var(--ink); border-radius: 50%; background: var(--sun); color: var(--ink); box-shadow: inset 0 -4px 0 #0002; } #boards .m2 em { background: #dfe6ff; } #boards .m3 em { background: #f0a878; }
+#boards th:nth-child(2), #boards td.who { text-align: left; } #boards td.who { position: relative; width: 45%; padding-left: 42px; font: 400 20px/1.05 var(--fat); overflow-wrap: anywhere; } #boards td.who i { position: absolute; left: 10px; top: calc(50% - 10px); width: 20px; height: 20px; border: 3px solid var(--ink); border-radius: 6px; }
+#boards td b { font: 400 23px/1 var(--fat); color: var(--sun); }
+#boards .me td { background: var(--cream); color: var(--ink); } #boards .me b { color: #a33c00; } #boards .few:not(.me) td { color: #c1b6ee; } #boards .few b { color: inherit; }
+#boards .mine { margin: 0 0 12px; padding: 12px 16px; border-radius: 15px; background: var(--cream); color: var(--ink); font-size: 17px; font-weight: 750; }
+#boards .nothing { max-width: 30em; margin: 9vh auto 0; text-align: center; font-size: 18px; text-wrap: balance; } #boards .nothing b { display: block; margin-bottom: 12px; font: 400 34px/1 var(--fat); text-transform: uppercase; color: var(--cream); }
+/* ---- what somebody earned */
+:is(#boards, #list) ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(265px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+:is(#boards, #list) li { position: relative; display: flex; flex-direction: column; gap: 4px; padding: 13px 16px 14px; border: 3px solid var(--ink); border-radius: 17px; background: #1b1240a8; color: #d9d0ff; font-size: 16px; line-height: 1.28; }
+:is(#boards, #list) li b { font: 400 19px/1.1 var(--fat); text-transform: uppercase; color: #fff; } :is(#boards, #list) li small { font-size: 14px; overflow-wrap: anywhere; }
+#list.pane h2 { display: flex; align-items: center; gap: 12px; margin: 24px 2px 12px; font: 400 25px/1 var(--fat); letter-spacing: 0; text-transform: uppercase; color: var(--cream); } #list.pane h2:first-child { margin-top: 2px; } #list h2 small { padding: 5px 10px 3px; border-radius: 10px; background: #ffffff24; font-size: 15px; color: #fff; }
+#list li b { padding-right: 34px; } #list li::after { content: ""; position: absolute; right: 13px; top: 11px; width: 26px; height: 26px; background: #ffffff30; clip-path: polygon(0 0, 33% 0, 50% 32%, 67% 0, 100% 0, 74% 40%, 83% 57%, 83% 80%, 66% 97%, 34% 97%, 17% 80%, 17% 57%, 26% 40%); }
+#list .got { background: linear-gradient(180deg, #ffe08a, var(--sun)); color: #3a2300; } #list .got b { color: var(--ink); } #list .got::after { background: #a34a00; }
+#list u { height: 13px; margin-top: 4px; border: 2.5px solid var(--ink); border-radius: 8px; background: #0f0a2a; overflow: hidden; } #list u i { display: block; height: 100%; background: var(--mint); }
+#boards .awards b { color: var(--sun); } #boards .awards em { margin-top: 3px; font: 400 18px/1.15 var(--fat); font-style: normal; color: #fff; } #boards .awards small { margin-left: 9px; font: 650 14px/1.2 system-ui, "Segoe UI", sans-serif; color: #d9d0ff; }
+/* ---- on phones the kinds of stats are one row that you push aside, so that there is room for the people */
+@media (max-width: 720px), (max-height: 520px) { #boards .chips { flex-wrap: nowrap; margin: 0 -14px 8px; padding: 4px 14px 13px; overflow-x: auto; scrollbar-width: none; } #boards .chips .candy { flex: none; } }
+/* ---- a phone that is held upright */
+@media (max-width: 720px) {
+  :is(#boards, #list).pane { gap: 11px; width: calc(100vw - 16px); height: calc(100vh - 16px); height: calc(100dvh - 16px); padding-top: 14px; border-radius: 24px; font-size: 16px; }
+  :is(#boards, #list) header { gap: 11px; padding: 0 14px; } :is(#boards, #list) .sheet { padding: 2px 14px 18px; } :is(#boards, #list) h1 { padding-right: 56px; font-size: min(8.4vw, 36px); } :is(#boards, #list).pane .close.close { right: 12px; top: -4px; width: 46px; height: 46px; }
+  #boards :is(.tabs, .filters) { flex: 1 1 100%; gap: 8px; } #boards .tabs button { padding-inline: .3em; font-size: 17px; } #boards select { font-size: 15px; padding-left: 11px; }
+  #boards th { padding: 0 6px; font-size: 12px; } #boards th button { padding: 7px 6px 5px; font-size: 11.5px; } #boards td { padding: 5px 6px; } #boards td:first-child { width: 44px; padding-left: 4px; } #boards td em { width: 34px; height: 34px; font-size: 18px; } #boards td:last-child { padding-right: 11px; } #boards td.who { width: 46%; padding-left: 29px; font-size: min(3.9vw, 17px); } #boards td.who i { left: 5px; top: calc(50% - 9px); width: 18px; height: 18px; } #boards td b { font-size: 20px; }
+}
+/* ---- a phone on its side */
+@media (max-height: 520px) {
+  :is(#boards, #list).pane { gap: 9px; width: calc(100vw - 24px); height: calc(100vh - 14px); height: calc(100dvh - 14px); padding-top: 10px; border-radius: 22px; font-size: 15px; }
+  :is(#boards, #list) header { gap: 9px 14px; padding: 0 16px; } :is(#boards, #list) .sheet { padding: 1px 16px 14px; } :is(#boards, #list) h1 { font-size: 26px; padding-right: 0; } :is(#boards, #list).pane .close.close { right: 12px; top: -2px; width: 42px; height: 42px; }
+  #boards h1 { flex: none; } #boards .tabs { flex: 1 1 250px; margin-right: 54px; } #boards .tabs button { min-height: 38px; font-size: 16px; } #boards .filters { flex: 1 1 100%; } #boards select { height: 38px; font-size: 15px; }
+  #boards table { border-spacing: 0 5px; } #boards td { height: 42px; } #boards td em { width: 32px; height: 32px; font-size: 17px; } #boards td.who { font-size: 18px; } #boards .nothing { margin-top: 3vh; font-size: 16px; } #boards .nothing b { font-size: 25px; margin-bottom: 8px; }
+}
+@media (min-width: 1700px) and (min-height: 850px) { :is(#boards, #list).pane { zoom: 1.35; height: min(700px, calc((100vh - 32px) / 1.35)); } }

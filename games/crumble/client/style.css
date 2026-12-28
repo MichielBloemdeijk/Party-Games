@@ -112,3 +112,9 @@ body.in-menu #swap, body.looking #swap, body.gh-titled #swap, body.gh-over #swap
 .place b { font-size: min(calc(118 * var(--u)), 15vw); line-height: .95; text-transform: uppercase; text-align: center; color: #fff; -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; transform: skewX(-9deg); text-shadow: 0 .07em 0 var(--ink); animation: slam .4s var(--slam); }
 .place span { padding: calc(5 * var(--u)) calc(24 * var(--u)) calc(8 * var(--u)); font: 900 calc(32 * var(--u))/1.05 var(--title); color: var(--ink); background: var(--c); border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); transform: skewX(-9deg); animation: slam .36s .18s var(--slam) backwards; }
 @media (max-aspect-ratio: 9/10) { .how { flex-direction: column; gap: calc(26 * var(--u)); } .how .lesson { width: min(74vw, 30vh); } .how .lesson b { font-size: calc(28 * var(--u)); } }
+
+/* The pictures behind the question mark */
+#help:has(.howto) { width: min(820px, calc(100vw - 24px)); } #help li:has(.howto) { list-style: none; margin: 0; } #help ul:has(.howto) { padding: 0; margin: 8px 0 12px; }
+.howto { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 8px; } .howto figure { margin: 0; overflow: hidden; background: #150f3a; border: 4px solid var(--ink); border-radius: 12px; } .howto svg { display: block; width: 100%; background: var(--c); } .howto figcaption { padding: 7px 4px 8px; background: #150f3a; font: 900 17px/1.05 var(--title); text-align: center; text-transform: uppercase; }
+@media (max-width: 560px) { .howto { gap: 6px; } .howto figcaption { font-size: 12px; } }
+@media (max-height: 520px) { .howto { margin: 0; } .howto svg { height: 96px; } .howto figcaption { padding: 4px; font-size: 14px; } }

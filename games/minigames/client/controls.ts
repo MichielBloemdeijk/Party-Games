@@ -1,4 +1,5 @@
 import { el } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 
 const KEYS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
@@ -13,7 +14,6 @@ const REACH = 52, DEAD = 0.16;
  */
 export class Controls {
   touching = false;
-  ready: () => boolean = () => false;
   onKey: (code: string) => void = () => {};
   private held = new Set<string>();
   private tapped = new Set<string>();
@@ -32,7 +32,6 @@ export class Controls {
     const press = (k: string) => { this.held.add(k); this.tapped.add(k); };
     addEventListener("keydown", (e) => {
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey) return;
-      if (e.code === "Enter" && !e.repeat && this.ready()) { e.preventDefault(); return; }
       const k = KEYS[e.code];
       if (!k) { if (!e.repeat) this.onKey(e.code); return; }
       if ((e.target as HTMLElement).matches?.("button") && e.code === "Enter") return;
@@ -61,14 +60,16 @@ export class Controls {
     this.root.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse") return mouse(e);
       e.preventDefault();
-      if (!this.stick && e.clientX < innerWidth * 0.6) this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+      const at = pointed(e);
+      if (!this.stick && at.x < innerWidth * 0.6) this.stick = { id: e.pointerId, ox: at.x, oy: at.y, x: 0, y: 0 };
     });
     addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") this.setTouch(true); }, true);
     addEventListener("pointermove", (e) => {
       if (e.pointerType === "mouse" && this.mouseButtons) this.readMouse(e.buttons);
       const s = this.stick;
       if (s?.id !== e.pointerId) return;
-      s.x = (e.clientX - s.ox) / REACH; s.y = (e.clientY - s.oy) / REACH;
+      const at = pointed(e);
+      s.x = (at.x - s.ox) / REACH; s.y = (at.y - s.oy) / REACH;
       // The stick comes along when the thumb goes further, so turning around stays quick.
       const d = Math.hypot(s.x, s.y);
       if (d > 1.25) { const k = (d - 1.25) * REACH; s.ox += (s.x / d) * k; s.oy += (s.y / d) * k; }

@@ -16,6 +16,8 @@ export const war = {
   won: [] as Won[], wonKey: "",
   /** Whose ship it is, for the screen when there is no war. */
   home: undefined as Home | undefined, owner: "", color: "#4cc9f0",
+  /** Everybody with a planet, for that same screen, and whether they play now. */
+  folk: [] as { name: string; color: string; here: boolean; you: boolean }[], folkKey: "",
   /** Who stands in front of the mirror: their colour and outfit. */
   you: { color: "#4cc9f0", skin: null as unknown, key: "", worn: [] as unknown },
   /** Set while you look at the war on its own screen, and nothing here has to be drawn. */

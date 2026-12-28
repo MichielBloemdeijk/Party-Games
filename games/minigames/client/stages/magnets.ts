@@ -248,7 +248,7 @@ export class MagnetStage extends Stage {
     return p.alive && p === this.k.state().players.get(this.k.me) ? p.tag === PLUS ? "YOU +" : "YOU −" : "";
   }
   override buttons(p: Player): [string, string] { return [p.tag === PLUS ? "Flip blue" : "Flip red", ""]; }
-  override how(): [string, string] { return ["Match their colour to push them away.", ""]; }
+  override how(): [string, string] { return ["Flip red or blue. Same colour pushes, other colour pulls", ""]; }
   override ready(p: Player): number { return 1 - p.meter / Math.max(0.05, this.k.content().magnets.main.flipPause); }
   override status(p?: Player): string {
     const s = this.k.state(), core = this.warn > 0 ? [...s.things.values()].find((t) => t.kind === "core") : undefined;

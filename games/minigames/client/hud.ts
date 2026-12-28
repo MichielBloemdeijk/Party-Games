@@ -11,18 +11,26 @@ import type { Content, MiniId } from "../spec.ts";
 import { Ghost } from "./ghost.ts";
 import type { View } from "./view.ts";
 
-/** What to do, in a few words that everybody gets at once. */
-const GOALS: Record<MiniId, string> = {
-  rocket: "Get rid of your rocket!", bitterbal: "Wait... then grab it!", magnets: "Be the last one on the floor!", sheep: "Scare a sheep at them!", airlock: "Hold on tight!", chairs: "Spray to race!",
-  chute: "Open as late as you dare!", blanket: "Keep yourself warm!", cheers: "Uncover your glass for the toast!", tiles: "Don't trust your floor!", behind: "Look behind you!", midnight: "Aim the rockets at them!",
-  walkies: "Pull them into a hole!", shade: "Stay out of the sun!", swapshot: "Shoot to swap places!", photo: "Follow the photographer’s cue!", lift: "Not one too many!", tooslow: "High five, or fake it!",
-};
-
-/** The one thing you have to know, in at most eight words, and the film that shows it. */
-const TIPS: Record<MiniId, [string, Demo]> = {
-  rocket: ["Touch somebody to pass it on.", "pass"], bitterbal: ["Two hands at once burn both of you.", "grab"], magnets: ["Flip when the gold arrow appears.", "push"], sheep: ["It shoots whoever it is looking at.", "scare"], airlock: ["Hold a bar when the door opens.", "hold"], chairs: ["Spray backwards to go forwards.", "race"],
-  chute: ["Late is worth more. Too late is nothing.", "chute"], blanket: ["Pull, but lie still when the door creaks.", "pull"], cheers: ["Cover your glass before somebody shares it.", "fill"], tiles: ["Others see which of your tiles are fake.", "floor"], behind: ["Everybody sees your ghost, except you.", "look"], midnight: ["Turn them away before the clock strikes.", "aim"],
-  walkies: ["Your sausage pulls the dogs of the others.", "pull"], shade: ["Any shadow will do, also a person's.", "shade"], swapshot: ["Falling? Shoot, and somebody else falls.", "swap"], photo: ["Check the cue before each flash.", "pose"], lift: ["Too many people, and it drops.", "ride"], tooslow: ["Pull back at the last moment to trick.", "five"],
+/** What to do, how in at most nine words, and the film that shows it. The start card and the practice both say this. */
+const WORDS: Record<MiniId, [goal: string, tip: string, film: Demo]> = {
+  rocket: ["Get rid of your rocket!", "Run into somebody to pass it on.", "pass"],
+  bitterbal: ["Eat the ripe snacks!", "Green ring? Hold to eat.", "grab"],
+  magnets: ["Fling them off the edge!", "Flip to their colour, and they fly away.", "push"],
+  sheep: ["Get a sheep to shoot them!", "Shout Boo! behind one with a green ring.", "scare"],
+  airlock: ["Hang on when the door opens!", "Hold on to a bar until it shuts.", "hold"],
+  chairs: ["Race your chair around!", "Hold to spray. That pushes you forwards.", "race"],
+  chute: ["Open late, land on the target!", "Open your chute when your ring turns red.", "chute"],
+  blanket: ["Keep the blanket on you!", "Pull when the ring meets your star.", "pull"],
+  cheers: ["Have a full glass at the toast!", "Fill up at a barrel. Uncover it for the toast.", "fill"],
+  tiles: ["Friends see your trap. You don't!", "A face is missing on a tile? Don't step there.", "floor"],
+  behind: ["Bring gold to the chest!", "Walk over a coin. Look back for the ghost.", "look"],
+  midnight: ["Point the rockets at them!", "Hold next to a rocket to turn it away.", "aim"],
+  walkies: ["Get their dog to pull them in!", "Throw a sausage across the hole.", "pull"],
+  shade: ["Stay out of the sun!", "Stand in the shadow of a parasol.", "shade"],
+  swapshot: ["Shoot to trade places!", "Falling? Shoot, and they fall instead.", "swap"],
+  photo: ["Do what the photographer asks!", "Be ready in the frame at the flash.", "pose"],
+  lift: ["Ride up for points!", "Step in before the bell. Too heavy? It drops!", "ride"],
+  tooslow: ["Give somebody a high five!", "Hold your hand up and run to theirs.", "five"],
 };
 
 /** These stages draw their own clock and hints. */
@@ -31,7 +39,7 @@ const OWN = new Set<MiniId>(["lift", "photo", "cheers", "tooslow"]);
 /** What the minigames say on the screen of core/client/game-hud.ts, and the texts that float up from the floor. */
 export class Hud {
   readonly kit: GameHud;
-  labels: [string, string] = ["", ""];
+  labels: [string, string] = ["", ""]; how: [string, string] = ["", ""];
   private texts: { e: HTMLElement; x: number; y: number; t: number }[] = [];
   /** How long you are a ghost already. */
   private ghost = 0;
@@ -73,17 +81,17 @@ export class Hud {
   }
   private cardOf(state: PartyState, content: Content): Card {
     const m = content.modes[state.mode], key = [state.mode, m.name, m.floorColor, m.edgeColor].join();
-    if (key !== this.cardKey) { this.cardKey = key; this.card = { interactive: true, name: m.name, icon: GAMES.minigames.rounds?.[m.game]?.icon ?? '<circle cx="12" cy="12" r="9"/>', goal: GOALS[m.game], about: m.about, tip: TIPS[m.game][0], demo: TIPS[m.game][1], colors: colorsOf(m.floorColor, m.edgeColor, m.skyColor) }; }
+    if (key !== this.cardKey) { this.cardKey = key; this.card = { name: m.name, icon: GAMES.minigames.rounds?.[m.game]?.icon ?? '<circle cx="12" cy="12" r="9"/>', goal: WORDS[m.game][0], about: m.about, tip: WORDS[m.game][1], demo: WORDS[m.game][2], colors: colorsOf(m.floorColor, m.edgeColor, m.skyColor) }; }
     return this.card!;
   }
 
-  update(state: PartyState, content: Content, me: string, view: View, touch: boolean, down: (k: "a" | "b") => boolean, ready: [number, number], dt: number, practiceTimer?: number): void {
-    const phase = practiceTimer === undefined ? state.phase : "countdown";
+  update(state: PartyState, content: Content, me: string, view: View, touch: boolean, down: (k: "a" | "b") => boolean, ready: [number, number], dt: number): void {
+    const { phase } = state;
     const self = state.players.get(me), stage = view.stage!, live = phase === "playing", haunting = !!self?.ghost && self.inGame && live;
     this.ghost = haunting ? this.ghost + dt : 0;
     const labels: [string, string] = haunting ? [content.world.main.ghostPush > 0 ? stage.haunt()[0] : "", ""] : self ? stage.buttons(self) : ["", ""];
     this.labels = labels;
-    const how = self ? stage.how(self) : labels, before = phase === "countdown";
+    const how = this.how = self ? stage.how(self) : labels, before = phase === "countdown";
     const hint = this.cursor.update(haunting ? self : undefined, view, dt);
 
     if (before) { this.why.clear(); this.none.clear(); if (this.ran) { this.ran = false; this.limitKey = ""; } } else this.ran ||= live;
@@ -101,11 +109,11 @@ export class Hud {
     this.people.length = i;
 
     const steering = live && game === "rocket" && !!self?.alive && self.tag >= LIT, actions: Action[] = [
-      { label: labels[0], key: "Space", how: before ? how[0] : undefined, ready: ready[0], down: down("a") },
-      { label: labels[1], key: "Shift", how: before ? how[1] : undefined, ready: ready[1], down: down("b") },
+      { label: labels[0], key: "Space", how: how[0], ready: ready[0], down: down("a") },
+      { label: labels[1], key: "Shift", how: how[1], ready: ready[1], down: down("b") },
     ];
     this.kit.update({
-      phase, timer: practiceTimer ?? state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
+      phase, timer: state.timer, me, touch, card: this.cardOf(state, content), people: this.people, actions, heads: view.spots, own: OWN.has(game) && !haunting, hold: view.finale.busy, tie: game === "shade" ? "cover" : undefined,
       clock: live && this.lasts(state, content) ? this.limit - state.timer : null,
       line: !live ? "" : haunting ? (this.ghost < 6 || this.cursor.aimed ? hint : "") : stage.status(self),
       badge: (id) => { const p = state.players.get(id); return p ? stage.plate(p) : ""; },

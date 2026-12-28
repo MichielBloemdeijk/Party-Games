@@ -68,6 +68,9 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   outAt(id: string): number { return this.meta.get(id)?.outAt ?? -1; }
   scoreAt(id: string): number { return this.meta.get(id)?.scoreAt ?? 0; }
 
+  /** Computer players do nothing for so many seconds. */
+  rest(seconds: number): void { for (const m of this.meta.values()) if (m.brain) { m.brain.next = seconds; m.hands = newHands(); } }
+
   /** Everybody who takes part, also those who are out. */
   all(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame); }
   /** Everybody who can still win. */

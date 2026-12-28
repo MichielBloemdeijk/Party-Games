@@ -438,7 +438,7 @@ export class AirlockStage extends Stage {
   }
   override dispose(): void { this.signs.dispose(); air.value.set(0, 0, 0, 0); this.strip.dispose(); this.beacon.dispose(); }
   override buttons(p: Player): [string, string] { return [p.tag ? "Holding" : "Hold", p.tag && p.tag !== BAR ? "Climb" : "Kick"]; }
-  override how(): [string, string] { return ["Keep it pressed to hold on. Steer to swing", "Kick, or climb over your friend"]; }
+  override how(): [string, string] { return ["Hold to grip a bar. Steer to swing", "Kick somebody, or climb over them"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / this.k.content().airlock.main.kickPause : 0.02 + p.meter * 0.98; }
   override status(p?: Player): string {
     const s = this.k.state();

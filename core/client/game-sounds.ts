@@ -2,13 +2,15 @@ import { speaker, volume } from "./audio.ts";
 
 // The sounds of the screen on top of a game: the countdown, the clock, the finish. See game-hud.ts.
 
+/** The countdown and the clock have to be heard over a fight. */
+const LOUD = 1.3;
 /** Where sound goes, or null while a law or a setting keeps the game quiet. */
 const out = (pan = 0) => (volume.value > 0 ? speaker(pan) : null);
 function note(type: OscillatorType, from: number, to: number, time: number, gain: number, at = 0, attack = 0.005, pan = 0): void {
   const s = out(pan); if (!s) return;
   const { c, to: end } = s, t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
   o.type = type; o.frequency.setValueAtTime(from, t); if (to !== from) o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + time * 0.8);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0006, t + time);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * LOUD, t + attack); g.gain.exponentialRampToValueAtTime(0.0006, t + time);
   o.connect(g).connect(end); o.start(t); o.stop(t + time + 0.02);
 }
 let hiss: AudioBuffer | null = null;
@@ -17,7 +19,7 @@ function air(from: number, to: number, time: number, gain: number, at = 0, type:
   const { c, to: end } = s, t = c.currentTime + at, b = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain();
   if (!hiss) { hiss = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = hiss.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
   b.buffer = hiss; b.loop = true; f.type = type; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + time);
-  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + attack); g.gain.exponentialRampToValueAtTime(0.0006, t + time);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain * LOUD, t + attack); g.gain.exponentialRampToValueAtTime(0.0006, t + time);
   b.connect(f).connect(g).connect(end); b.start(t, Math.random() * 0.5); b.stop(t + time + 0.02);
 }
 /** A drum: a low thump with a slap on top. */
@@ -35,6 +37,12 @@ export const sounds = {
   away(): void { air(2600, 300, 0.3, 0.4, 0, "bandpass", 0.05); },
   /** You are ready. */
   ready(): void { drum(0.5); note("triangle", 523, 523, 0.12, 0.22); note("triangle", 784, 784, 0.24, 0.22, 0.09); },
+  /** You take that back. */
+  unready(): void { note("triangle", 523, 392, 0.2, 0.18); },
+  /** Practice: you did the one thing. */
+  got(): void { drum(0.7); for (const [i, f] of [659, 784, 988, 1319].entries()) { note("triangle", f, f, 0.3, 0.2, i * 0.075); note("sine", f * 2, f * 2, 0.22, 0.07, i * 0.075); } air(5200, 8200, 0.4, 0.1, 0.22, "highpass", 0.04); },
+  /** The small window grows into the match. */
+  grow(): void { air(240, 3400, 0.55, 0.5, 0, "bandpass", 0.2); note("sine", 90, 240, 0.5, 0.3, 0, 0.1); },
   /** The best have just as many lives, so one mistake is enough now. */
   sudden(): void { drum(1.2); drum(1.2, 0.22); for (const [at, f] of [[0, 220], [0.22, 220], [0.44, 175]] as const) { brass(f, at === 0.44 ? 0.8 : 0.18, 0.22, at); brass(f * 1.5, at === 0.44 ? 0.8 : 0.18, 0.12, at); } },
   /** Three steps up to the chord on GO. */
@@ -52,8 +60,8 @@ export const sounds = {
   /** A wooden tick rising over the last ten seconds. */
   tick(left: number): void {
     const f = 620 + (10 - left) * 46;
-    note("triangle", f * 1.08, f, 0.09, 0.16, 0, 0.003);
-    note("sine", f * 2.5, f * 2.5, 0.055, 0.07, 0, 0.002);
+    note("triangle", f * 1.08, f, 0.09, 0.3, 0, 0.003);
+    note("sine", f * 2.5, f * 2.5, 0.055, 0.12, 0, 0.002);
     if (left <= 5) drum(0.48);
   },
   /** Something good happened on the board. */

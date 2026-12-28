@@ -1,0 +1,4 @@
+/* What stands under the winner besides a prize: the score in rounds, or why there is one more. game-end.ts */
+.gh-name:has(.gh-note)::after { content: ""; order: 8; flex-basis: 100%; }
+.gh-note { order: 9; max-width: 92%; margin: calc(8 * var(--u)) 0 0; padding: .28em .8em .36em; font: 900 max(14px, calc(26 * var(--u)))/1.15 var(--title); text-transform: none; text-align: center; text-wrap: balance; color: var(--ink); background: #fff; border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); transform: skewX(-6deg); animation: gh-stamp .4s .35s var(--slam) backwards; }
+#gh .gh-end.listed .gh-note { font-size: max(13px, calc(20 * var(--u))); animation: none; }
