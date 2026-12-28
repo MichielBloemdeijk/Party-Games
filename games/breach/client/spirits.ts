@@ -60,7 +60,7 @@ export class Spirits {
           el("b", {}, `You ${f.cheer ? "cheered" : "booed"} ${target?.name ?? "someone"}!`), el("small")));
       }
       const remaining = Math.min(SPIRIT_PAUSE, f.until - state.timer);
-      setText(this.root.querySelector("small")!, state.cores[self.team] > 0 && self.back <= remaining ? "" : `Ready in ${Math.ceil(remaining)}s`);
+      setText(this.root.querySelector("small")!, (state.cores[self.team] > 0 || self.lives > 0) && self.back <= remaining ? "" : `Ready in ${Math.ceil(remaining)}s`);
       return target?.alive && target.inGame ? target : undefined;
     }
     const living = [...state.players.values()].filter((p) => p.inGame && p.alive && (p.team === self.team || state.open));

@@ -25,7 +25,7 @@ html, body { background: #0b0806; }
 @keyframes crest-gone { 15% { scale: 1.7; rotate: -9deg; filter: brightness(2.4); } }
 
 /* ---- what your clan has, and what is in your bag */
-#chips { position: absolute; left: 50%; bottom: calc(var(--safe-b) - 2 * var(--u)); translate: -50% 0; display: flex; align-items: center; gap: calc(9 * var(--u)); font-family: var(--title); }
+#chips { position: absolute; left: calc(var(--safe-l) + 236 * var(--u)); bottom: calc(var(--safe-b) - 2 * var(--u)); display: flex; align-items: center; gap: calc(9 * var(--u)); font-family: var(--title); }
 .chip { position: relative; display: flex; align-items: center; gap: calc(3 * var(--u)); height: calc(40 * var(--u)); min-width: calc(82 * var(--u)); padding: 0 calc(13 * var(--u)) 0 calc(6 * var(--u)); isolation: isolate; font-size: calc(25 * var(--u)); color: #fff; }
 .chip::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #2b3a86; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(8 * var(--u)); transform: skewX(-9deg); box-shadow: inset 0 calc(-5 * var(--u)) 0 #1a2560, inset 0 calc(3 * var(--u)) 0 #6377d8, 0 calc(3 * var(--u)) 0 #0b103066; }
 .chip i, .bag i { display: block; width: calc(37 * var(--u)); height: calc(37 * var(--u)); flex: none; } .chip i { margin: calc(-7 * var(--u)) 0; } .chip svg, .bag svg, .flier svg, .arrow svg, .slice svg, .wheel .price svg { display: block; width: 100%; height: 100%; }
@@ -66,7 +66,7 @@ html, body { background: #0b0806; }
 .slice.over .in { scale: 1.12; } .slice .icon { width: calc(var(--r) * .36); height: calc(var(--r) * .36); filter: drop-shadow(0 3px 0 #0b103055); } .slice.far .icon { filter: grayscale(.8) brightness(.72); } .slice:not(.can):not(.far) .icon { filter: saturate(.7) brightness(.86); }
 .wheel .price { display: flex; gap: calc(var(--r) * .02); font-size: calc(var(--r) * .088); font-weight: 900; line-height: 1; } .wheel .price span { display: flex; align-items: center; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; } .wheel .price i { width: 1.35em; height: 1.35em; margin-right: -.1em; } .wheel .price .no { color: #ff8f80; } .wheel .price em { font-style: normal; color: #7dff8f; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
 .slice.far .price { opacity: .75; } .slice .price:has(span:nth-child(3)) { font-size: calc(var(--r) * .074); gap: 0; }
-.slice .dots { position: absolute; top: calc(var(--r) * -.035); display: flex; gap: calc(var(--r) * .014); } .slice .dots i { width: calc(var(--r) * .055); height: calc(var(--r) * .04); background: #131a44; border: 2px solid var(--ink); transform: skewX(-12deg); border-radius: 2px; } .slice .dots .on { background: #ffd23f; }
+.slice .dots { margin: calc(var(--r) * -.02) 0 calc(var(--r) * .012); display: flex; gap: calc(var(--r) * .014); } .slice .dots i { width: calc(var(--r) * .055); height: calc(var(--r) * .04); background: #131a44; border: 2px solid var(--ink); transform: skewX(-12deg); border-radius: 2px; } .slice .dots .on { background: #ffd23f; }
 .slice .have { position: absolute; left: calc(var(--r) * .12); top: calc(var(--r) * .22); font-size: calc(var(--r) * .13); color: #ffd23f; } .slice .have:empty { display: none; }
 .slice kbd { position: absolute; left: calc(var(--r) * var(--kx)); top: calc(var(--r) * var(--ky)); translate: -50% -50%; display: grid; place-items: center; width: 1.7em; height: 1.7em; font: 900 calc(13 * var(--u))/1 var(--title); color: var(--ink); background: #fff; border: .13em solid var(--ink); border-radius: .4em; } body.touch .slice kbd { display: none; }
 .slice.yes .in { animation: yes .4s var(--slam); } .slice.nope .in { animation: nope .3s; } @keyframes yes { 30% { transform: scale(1.5) rotate(-12deg); } } @keyframes nope { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
@@ -81,14 +81,18 @@ body.wheeling .gh-line, body.wheeling .gh-calls, body.wheeling .gh-feed { opacit
 .act.bomb { right: calc(var(--right) + 2px); bottom: calc(var(--bottom) + 146px); }
 .act.bomb span { font-size: 17px; }
 .act.make { left: calc(var(--edge) + 28px); bottom: calc(var(--bottom) + 146px); }
-body.touch #chips { left: var(--safe-l); bottom: auto; top: calc(var(--safe-t) + 56 * var(--u)); translate: none; display: grid; grid-template-columns: auto auto; gap: 5px 7px; }
+body.touch #chips { left: var(--safe-l); bottom: auto; top: calc(var(--safe-t) + 56 * var(--u)); display: grid; grid-template-columns: auto auto; gap: 5px 7px; }
 body.touch .chip { height: 30px; min-width: 62px; font-size: 18px; padding: 0 9px 0 4px; } body.touch .chip i { width: 28px; height: 28px; } body.touch .chip::after { font-size: 12px; top: -7px; right: -2px; }
 body.touch .bag { grid-column: 1 / -1; width: 48px; height: 46px; } body.touch .bag i { width: 48px; height: 48px; } body.touch .bag b { font-size: 17px; }
 body.touch #small { left: auto; right: var(--safe-r); bottom: auto; top: calc(var(--safe-t) + 90 * var(--u)); width: 112px; }
 body.touch .gh-feed { left: auto; right: var(--safe-r); justify-items: end; top: calc(var(--safe-t) + 190 * var(--u)); }
 @media (max-aspect-ratio: 1/1) {
   #crests { top: calc(var(--safe-t) + 96 * var(--u)); } .crest { --w: calc(98 * var(--u)); } .crest:nth-child(1) { right: calc(66 * var(--u)); } .crest:nth-child(2) { left: calc(66 * var(--u)); }
-  .crest:nth-child(3), .crest:nth-child(4) { top: calc(44 * var(--u)); } .crest:nth-child(3) { right: calc(66 * var(--u)); } .crest:nth-child(4) { left: calc(66 * var(--u)); }
+  /* Three or four clans: small, and all in one row with the clock. */
+  #crests:has(.crest:nth-child(3):not([hidden])) .crest { --w: calc(80 * var(--u)); } #crests:has(.crest:nth-child(3):not([hidden])) .crest > i { width: calc(36 * var(--u)); height: calc(36 * var(--u)); } #crests:has(.crest:nth-child(3):not([hidden])) .crest > div { height: calc(17 * var(--u)); }
+  .crest:nth-child(3) { right: calc(150 * var(--u)); } .crest:nth-child(4) { left: calc(150 * var(--u)); }
+  /* What is called out comes below the bag and the map. */
+  body.touch .gh-calls { top: calc(var(--safe-t) + 372 * var(--u)); } .gh-call b { font-size: calc(54 * var(--u)); }
   body.touch #chips { top: calc(var(--safe-t) + 190 * var(--u)); grid-template-columns: auto; } body.touch #small { top: calc(var(--safe-t) + 190 * var(--u)); } body.touch .gh-feed { top: calc(var(--safe-t) + 300 * var(--u)); }
 }
 @media (min-aspect-ratio: 1/1) {
@@ -96,7 +100,9 @@ body.touch .gh-feed { left: auto; right: var(--safe-r); justify-items: end; top:
   body.touch #crests .crest { --w: calc(92 * var(--u)); right: auto; left: auto; flex-direction: row-reverse; } body.touch #crests .crest u { transform-origin: right; }
   body.touch #crests .crest:nth-child(1) { right: calc(70 * var(--u)); } body.touch #crests .crest:nth-child(2) { right: calc(166 * var(--u)); } body.touch #crests .crest:nth-child(3) { right: calc(262 * var(--u)); } body.touch #crests .crest:nth-child(4) { right: calc(358 * var(--u)); }
   body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest { --w: calc(70 * var(--u)); } body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest:nth-child(2) { right: calc(144 * var(--u)); } body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest:nth-child(3) { right: calc(218 * var(--u)); } body.touch #crests .crest:nth-child(4) { right: calc(292 * var(--u)); }
-  body.touch .gh-feed { right: 162px; zoom: .8; } body.touch #small { width: min(112px, 74px * var(--shape, 1.5)); }
+  body.touch .gh-feed { right: 162px; zoom: .8; } body.touch #small { width: min(112px, 64px * var(--shape, 1.5)); }
+  /* Little height: a call takes the place of the hint, so that you still see yourself. */
+  body.touch .gh-calls { top: calc(var(--safe-t) + 52 * var(--u)); } body.touch .gh-call b { font-size: calc(50 * var(--u)); } body.touch #gh:has(.gh-call:not(.off)) .gh-line { opacity: 0; }
   .act.make { left: calc(var(--edge) + 132px); bottom: calc(var(--bottom) + 52px); } }
 body.wheeling #touch { opacity: 0; pointer-events: none; }
 
@@ -127,3 +133,8 @@ body.show :is(#chips, #small, #plates, #touch, #hud .gh-list, #hud .gh-acts, #hu
 /* ---- the end: you see the clan itself in its hall, so the kit only writes on it */
 #gh .gh-hero .figures, #gh .gh-rays { display: none; }
 #gh .gh-end::before { background: linear-gradient(#0b103000 55%, #0b1030b0); }
+
+/* ---- the buttons always say what they are, also when you know them */
+#gh .gh-act.known { translate: none; } #gh .gh-act.known .hint { opacity: 1; transform: none; }
+/* A screen that is not wide: the pile goes on top of the map. */
+@media (max-aspect-ratio: 31/20) { body:not(.touch) #chips { left: var(--safe-l); bottom: calc(var(--safe-b) + 226 * var(--u) / var(--shape, 1.5)); } }

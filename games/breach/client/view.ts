@@ -451,7 +451,7 @@ export class BreachView {
     this.away.x = focus.x + (this.spotted.x - focus.x) * pull; this.away.y = focus.y + (this.spotted.y - focus.y) * pull;
     if (show > 0) wide = false;
     const wideZoom = Math.max(h + 3, (w + 3) / Math.max(0.5, innerWidth / innerHeight)), zoom = (wide ? wideZoom : this.zoom * (small ? 0.86 : 1) * Math.max(1, Math.min(1.55, innerHeight / innerWidth))) * (1 + this.watch * 0.1 * (1 - show) + show * 0.02), k = show > 0 ? 1 - Math.exp(-real * 30) : 1 - Math.exp(-dt * (wide ? 4 : 9));
-    this.at.x += ((wide ? w / 2 : this.away.x) - this.at.x) * k; this.at.y += ((wide ? h / 2 : this.away.y) - this.at.y) * k; if (!party) this.at.zoom += (zoom - this.at.zoom) * (1 - Math.exp(-dt * 5));
+    this.at.x += ((wide ? w / 2 : this.away.x) - this.at.x) * k; this.at.y += ((wide ? h / 2 : this.away.y - (innerHeight > innerWidth && !party ? 1.35 * (1 - show) : 0)) - this.at.y) * k; if (!party) this.at.zoom += (zoom - this.at.zoom) * (1 - Math.exp(-dt * 5));
     this.fx.update(dt);
     const size = `${innerWidth} ${innerHeight}`; if (size !== this.sized) { this.sized = size; this.studio.resize(innerWidth, innerHeight, small); }
     this.studio.pace(real * 1000);

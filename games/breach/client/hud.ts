@@ -97,7 +97,7 @@ export class BreachHud {
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: clothesOf(content as never, p) });
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = clothesOf(content as never, p); s.points = p.kos; s.place = state.phase === "results" ? (state.winner.startsWith(TEAM_NAMES[p.team]) ? 1 : 2) : undefined; s.out = live && !p.alive && !(state.cores[p.team] > 0) && state.open;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = clothesOf(content as never, p); s.points = p.kos; s.place = state.phase === "results" ? (state.winner.startsWith(TEAM_NAMES[p.team]) ? 1 : 2) : undefined; s.out = live && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0) && state.open; s.hearts = live && state.safe < 1 ? p.lives + Number(p.alive) : undefined;
       const at = pos(p);
       if (!p.alive || state.phase === "lobby" || !sees(at.x, at.y)) { this.bar(id, null, 0, "", false); continue; }
       const up = view.toScreen(at.x, at.y, 1.62), spot = this.spots.get(id) ?? { x: 0, y: 0 }; this.spots.set(id, spot); spot.x = up.x; spot.y = up.y;
@@ -129,14 +129,15 @@ export class BreachHud {
     // ---- one thing to do at a time
     const bag = bagOf(self) / R.bag, digging = live && wall > 0, since = (k: keyof typeof this.at) => this.t - this.at[k], core = this.find(known, self.team * 16 + 1), forge = this.find(known, self.team * 16 + 3), click = touch ? "Tap" : "Click";
     let line = "";
-    if (live && !self.alive) line = state.cores[self.team] > 0 && self.inGame ? `Back in ${Math.max(1, Math.ceil(self.back))}` : "";
+    if (live && !self.alive) line = (state.cores[self.team] > 0 || self.lives > 0) && self.inGame ? `Back in ${Math.max(1, Math.ceil(self.back))}` : "";
     else if (alive && building) line = `${click} where it goes${touch ? "" : ". Right click to stop"}`;
     else if (alive && state.safe < 1 && since("cave") < 7) line = "The cave comes down. Run to the middle!";
     else if (alive && digging) line = wall <= 10 ? "The wall is about to fall!" : bag >= 1 ? "Your bag is full. Bring it home!" : !this.did.dig ? (touch ? "Push the right stick to dig" : "Hold the mouse to dig") : !this.did.bank && bag > 0.45 ? "Bring it home to use it" : !this.did.forge && this.pay ? (atForge ? (touch ? "Tap the hammer and make something" : "Press E and make something") : "You can make something. Go to the forge!") : this.vein && performance.now() < this.vein.until ? "Gems! First come, first served" : "";
     else if (alive && state.cores[self.team] > 0 && since("alarm") < 3) line = "Your core is under attack!";
     else if (alive && since("open") < 6) line = teams > 2 ? "Break their cores!" : "Break their core!";
-    else if (alive && !(state.cores[self.team] > 0) && since("core") < 6) line = "Your last chance: you hit twice as hard!";
+    else if (alive && !(state.cores[self.team] > 0) && since("core") < 6) line = "Your core is gone. Fight for your life!";
 
+    this.measure();
     this.point(0, alive && core && (bag >= 1 || (bag > 0.45 && !this.did.bank) || (state.open && since("alarm") < 3)) ? core : null, state.open ? CORE_ICON : BAG_ICON, state.open ? "Help!" : "Home", TEAM_COLORS[self.team], n);
     const foe = alive && state.open && state.safe >= 1 ? this.foe(known, state, self, pos(self)) : null;
     this.point(1, foe && since("alarm") >= 3 ? foe.at : null, CORE_ICON, "", foe ? TEAM_COLORS[foe.team] : "#fff", n);
@@ -237,7 +238,16 @@ export class BreachHud {
       const dx = s.x - cx, dy = s.y - cy, f = Math.min((dx > 0 ? W - L - cx : cx - L) / Math.max(1, Math.abs(dx)), (dy > 0 ? H - B - cy : cy - T) / Math.max(1, Math.abs(dy)));
       turn = Math.atan2(dy, dx); const out = 1 + Math.sin(this.t * 7) * 0.02; x = cx + dx * f * out; y = cy + dy * f * out;
     }
+    // Never behind a panel or a button: then it stays closer to the middle.
+    const far = small ? 34 : 62, l = Math.hypot(cx - x, cy - y) || 1;
+    for (let n = 0; n < 40 && this.panels.some((p) => x > p.left - far && x < p.right + far && y > p.top - far && y < p.bottom + far); n++) { x += (cx - x) / l * 9; y += (cy - y) / l * 9; }
     a.root.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`; a.tip.style.transform = `rotate(${turn.toFixed(3)}rad)`;
+  }
+  /** Where the panels and the buttons are. Looked up now and then, because that makes the browser do its layout. */
+  private panels: DOMRect[] = []; private panelsAt = 0;
+  private measure(): void {
+    if (this.t < this.panelsAt) return; this.panelsAt = this.t + 0.7;
+    this.panels = [...document.querySelectorAll<HTMLElement>("#small, #chips, .gh-menu, .gh-board, .gh-act, .gh-clock, .gh-line, .crest, #touch .act")].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0);
   }
   private bar(id: string, at: Spot | null, hp: number, color: string, mine: boolean): void {
     let b = this.bars.get(id);
@@ -255,14 +265,14 @@ export class BreachHud {
 
   private drawSmall({ state, content, known, sees }: Now, self: Player): void {
     const { w, h, cells } = known, P = 5, c = this.small, g = c.getContext("2d")!, now = performance.now();
-    if (c.width !== w * P) { c.width = w * P; c.height = h * P; c.style.setProperty("--shape", String(w / h)); }
+    if (c.width !== w * P) { c.width = w * P; c.height = h * P; document.documentElement.style.setProperty("--shape", String(w / h)); }
     const map = SKINS[skinOf(content)].colors.map, own = (k: string) => content.blocks[k].blockColor;
     g.fillStyle = "#141a3d"; g.fillRect(0, 0, c.width, c.height);
     const color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.FLOOR ? map.floor : k === CELL.WALL ? map.wall : k === CELL.HAZARD ? SKINS[skinOf(content)].hazard.map : k === CELL.GEM ? own("gem") : k === CELL.IRON ? own("iron") : k === CELL.CHEST ? "#ffd23f" : k === CELL.KEG ? "#ff5a3c" : k === CELL.WOOD ? own("wood") : k === CELL.UNKNOWN || k === CELL.BEDROCK ? "" : "#3a3f63");
     for (let i = 0; i < cells.length; i++) { const f = color(cells[i]); if (f) { g.fillStyle = f; g.fillRect(i % w * P, Math.floor(i / w) * P, P, P); } }
     const v = this.vein;
     if (v && now < v.until) { g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.arc((v.i % w + 0.5) * P, (Math.floor(v.i / w) + 0.5) * P, 9 + now / 50 % 18, 0, 7); g.stroke(); }
-    if (state.safe < 1) { g.fillStyle = "#ff3b2088"; const x = w * P / 2 * (1 - state.safe), y = h * P / 2 * (1 - state.safe), W = w * P, H = h * P; g.fillRect(0, 0, W, y); g.fillRect(0, H - y, W, y); g.fillRect(0, y, x, H - 2 * y); g.fillRect(W - x, y, x, H - 2 * y); }
+    if (state.safe < 1) { g.fillStyle = "#070814e0"; const x = w * P / 2 * (1 - state.safe), y = h * P / 2 * (1 - state.safe), W = w * P, H = h * P; g.fillRect(0, 0, W, y); g.fillRect(0, H - y, W, y); g.fillRect(0, y, x, H - 2 * y); g.fillRect(W - x, y, x, H - 2 * y);  g.strokeStyle = "#ff8a3a"; g.lineWidth = 4; g.strokeRect(x, y, W - 2 * x, H - 2 * y); }
     for (const p of state.players.values()) {
       if (!p.alive || !p.inGame || (p.team !== self.team && !sees(p.x, p.y))) continue;
       const r = p === self ? 8 : 6; g.fillStyle = p === self ? "#fff" : colorOf(p); g.strokeStyle = "#0b1030"; g.lineWidth = 3; g.beginPath(); g.arc(p.x * P, p.y * P, r, 0, 7); g.fill(); g.stroke();
@@ -272,7 +282,7 @@ export class BreachHud {
   // ---------------------------------------------------------------- what happens
 
   event(f: Fx, n: Pick<Now, "state" | "content" | "me" | "view" | "known">): void {
-    const { state, content, me, view, known } = n, self = state.players.get(me), say = this.say, clan = (t: number) => `${TEAM_NAMES[t]} ${say("clan")}`;
+    const { state, content, me, view, known } = n, self = state.players.get(me), R = content.world.main, say = this.say, clan = (t: number) => `${TEAM_NAMES[t]} ${say("clan")}`;
     this.look(content);
     switch (f.k) {
       case "gone": {
@@ -293,9 +303,10 @@ export class BreachHud {
       case "ko": this.kit.by(f.id, f.by); if (f.by === me && f.id !== me) this.kit.call("Got one!", { color: colorOf(self), seconds: 0.8 }); if (f.by !== f.id) this.kit.tell(f.by, f.by === me ? "you got" : "got", f.id); else this.kit.tell(f.id, "went boom!"); break;
       case "bought": { const name = goodOf(content, KINDS[f.what], f.level)?.name ?? ""; if (f.id === me) { this.did.forge = true; this.at.bought = this.t; this.kit.call(name, { small: "Made it!", color: ["#cdd5e6", "#cdd5e6", "#ffb066", "#5cf2d6"][f.level] ?? "#ffc94d", seconds: 1 }); } else this.kit.tell(f.id, `made ${name}`); break; }
       case "alarm": if (f.team === self?.team) { if (this.t - this.at.alarm > 8) again(this.kit.root, "hurt"); this.at.alarm = this.t; } break;
-      case "core": this.at.core = this.t; this.kit.call(f.team === self?.team ? say("Your core is gone!") : say("Core down!"), { small: f.team === self?.team ? "All back one last time. Hit hard!" : `${clan(f.team)} comes back one last time, in rage`, color: TEAM_COLORS[f.team], seconds: 2 }); break;
+      case "core": this.at.core = this.t; this.kit.call(f.team === self?.team ? say("Your core is gone!") : say("Core down!"), { small: f.team === self?.team ? `You come back ${R.lastLives} more times` : `${clan(f.team)} has few lives left`, color: TEAM_COLORS[f.team], seconds: 2 }); break;
       case "open": this.at.open = this.t; this.wheel.close(); this.kit.call(say("The wall falls!"), { color: "#ffd23f", seconds: 1.7 }); break;
-      case "cave": this.at.cave = this.t; this.kit.call("Last stand!", { small: "Nobody comes back now", color: "#ff5a3c", seconds: 1.8 }); break;
+      case "cave": this.at.cave = this.t; this.kit.call("Last stand!", { small: self && self.lives > 0 ? `You have ${self.lives + Number(self.alive)} lives` : "This is your last life", color: "#ff5a3c", seconds: 1.8 }); break;
+      case "crack": { const mine = f.team === self?.team; if (f.left < 1) break; this.kit.call(mine ? say("Your core cracks!") : say("Core cracked!"), { small: mine ? `${f.left} of 3 parts left` : f.by === self?.team ? "Your clan heals, and there is loot" : `${clan(f.team)}: ${f.left} of 3 parts left`, color: TEAM_COLORS[f.team], seconds: 1.3 }); break; }
       case "quake": this.kit.call(say("Earthquake!"), { small: "New tunnels", seconds: 1.2 }); break;
       case "vein": this.vein = { i: f.i, until: performance.now() + 12000 }; this.kit.call(say("Gems!"), { small: "Follow the arrow", color: "#5cf2d6", seconds: 1.2 }); break;
       case "peek": if (f.team === self?.team) this.kit.call(say("You see them!"), { seconds: 1 }); break;

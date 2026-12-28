@@ -222,7 +222,7 @@ function frame(now: number): void {
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   const following = spirits.update(state, p);
-  view.update(state, me, pos, dt, following ? pos(following) : at, lobby || now < peek || (!following && !p.alive && !(state.cores[p.team] > 0)), sees, (q) => bagOf(q) / content!.world.main.bag);
+  view.update(state, me, pos, dt, following ? pos(following) : at, lobby || now < peek || (!following && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0)), sees, (q) => bagOf(q) / content!.world.main.bag);
   // A moment after the last blow you are in the hall of the clan that won.
   if (state.phase !== "results") over = 0; else if (!over) over = now;
   view.celebrate(over && now - over > 1000 && !menu.visible ? TEAM_NAMES.findIndex((n) => !!n && state.winner.startsWith(n)) : 0, state);
@@ -241,4 +241,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { breach: { room, state, view, menu, touch, choose, held, acts, volume, me, known: () => known, content: () => content, aim: () => aimAt, mouse: (x: number, y: number) => { mouse = { x, y }; } } });
+Object.assign(window, { breach: { room, state, view, menu, fx: (f: Fx) => show(f), touch, choose, held, acts, volume, me, known: () => known, content: () => content, aim: () => aimAt, mouse: (x: number, y: number) => { mouse = { x, y }; } } });
