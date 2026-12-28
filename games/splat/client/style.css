@@ -174,5 +174,5 @@ body.finale :is(#me, #jar, #cross, #plates, #touch, #fell, #uav, #hint, #fps), b
 @media (max-width: 560px) {
   #stage .won { top: calc(var(--safe-t) + 24px); } #stage .won b, #stage .won b.long { font-size: min(calc(104 * var(--u)), 10vw); } #stage .won b.long { font-size: 7.6vw; }
   #stage .prizes { flex-direction: column; align-items: center; gap: 6px; } #stage .prizes > div { width: min(300px, 80vw); box-sizing: border-box; } #stage .label:not(.top) { display: none !important; }
-  #gh .gh-calls { top: 34%; } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 160px) !important; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 40%; } body:has(#fell:not([hidden])) #gh .gh-feed { display: none; } body.touch #gh .gh-feed > :nth-child(n+3) { display: none; } #fell .who { top: 25%; }
+  #gh .gh-calls { top: 34%; } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 160px) !important; } body.touch #gh:has(.gh-line:not([hidden])) .gh-feed { top: calc(var(--safe-t) + 204px) !important; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 40%; } body:has(#fell:not([hidden])) #gh .gh-feed { display: none; } body.touch #gh .gh-feed > :nth-child(n+3) { display: none; } #fell .who { top: 25%; }
 }
