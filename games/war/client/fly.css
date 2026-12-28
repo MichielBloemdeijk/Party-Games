@@ -8,3 +8,66 @@
 .mark .res { display: inline-flex; gap: 2px; }
 .mark .ships { display: inline-flex; align-items: center; gap: 2px; padding: 0 5px 0 3px; height: 17px; border-radius: 9px; font: 750 12px/1 var(--title); color: #0b0e1a; text-shadow: none; box-shadow: 0 0 0 1.5px #0b0e1acc; }
 .mark .ships .ico { width: 12px; height: 12px; filter: none; color: inherit; }
+.mark.flyer { z-index: 3; } .mark.flyer b { font: 750 14px/1 var(--title); letter-spacing: .02em; }
+
+/* The round buttons: fly, your ship, and back to the map */
+#pilot { position: absolute; z-index: 2; left: 14px; top: 74px; display: flex; gap: 8px; pointer-events: auto; }
+#pilot[hidden] { display: none; }
+#pilot button { width: 66px; height: 66px; min-height: 0; padding: 0; display: grid; place-content: center; justify-items: center; gap: 1px; border-radius: 50%; border: 2px solid #ffffff2e; color: #fff; background: radial-gradient(circle at 35% 25%, #4b63c9, #1d2660 70%); box-shadow: 0 5px 0 #0a0e2a, 0 10px 22px #0009, inset 0 2px 0 #ffffff33; font: 750 12px/1 var(--title); letter-spacing: .03em; transition: transform .12s, box-shadow .12s; }
+#pilot button.helm { background: radial-gradient(circle at 35% 25%, #ffd76a, #f0892c 70%); color: #2a1503; border-color: #fff3; box-shadow: 0 5px 0 #8a3c0c, 0 10px 22px #0009, inset 0 2px 0 #ffffff80; }
+#pilot button:active { transform: translateY(4px); box-shadow: 0 1px 0 #0a0e2a, inset 0 2px 0 #ffffff33; }
+#pilot .ico { width: 28px; height: 28px; }
+.going { position: fixed; z-index: 6; left: 50%; bottom: 14%; margin: 0; translate: -50% 0; padding: 10px 22px; border-radius: 30px; background: #0b0f26d9; font: 750 22px/1.1 var(--title); color: #fff; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
+.stay { position: fixed; z-index: 6; left: 14px; top: 156px; border-radius: 22px; padding: 8px 16px; min-height: 44px; background: #0b0f26e6; border: 1px solid #ffffff33; font-weight: 700; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
+.going[hidden], .stay[hidden] { display: none; }
+body.playing .stay, body.in-menu #pilot, body.playing .guest:not(.in) ~ .stay { display: none; }
+
+/* At the helm */
+#helm-pad { position: fixed; inset: 0; touch-action: none; cursor: crosshair; }
+#helm-pad[hidden], #helm[hidden], #helm [hidden] { display: none !important; }
+body.helm #sides, body.helm #tasks, body.helm #dock, body.helm #turn, body.helm #card, body.helm #panel { display: none; }
+#helm { position: fixed; inset: 0; pointer-events: none; }
+#helm button { pointer-events: auto; }
+.helm-card { position: absolute; left: 14px; top: 76px; width: 292px; padding: 12px; border-radius: 16px; background: linear-gradient(#141b45f2, #0c1130ee); border: 2px solid color-mix(in srgb, var(--own) 70%, #0c1130); box-shadow: 0 12px 34px #000a, inset 0 1px 0 #ffffff2e; animation: helm-card .34s cubic-bezier(.2, 1.35, .4, 1); transform-origin: 0 0; }
+@keyframes helm-card { from { opacity: 0; transform: translateX(-26px) scale(.9); } }
+@keyframes helm-pop { from { opacity: 0; transform: scale(.7); } }
+.helm-card header { display: flex; align-items: baseline; gap: 8px; }
+.helm-card header b { font: 750 24px/1.05 var(--title); color: var(--own); }
+.helm-card header small { margin-left: auto; font-size: 13px; color: #c5cdf0; text-align: right; }
+.helm-card .facts { display: flex; flex-wrap: wrap; gap: 5px 12px; margin-top: 7px; font-size: 13px; color: #dfe5ff; }
+.helm-card .facts:empty { display: none; }
+.helm-card .facts span { display: inline-flex; align-items: center; gap: 5px; } .helm-card .facts .ico, .helm-card .facts .sign { width: 17px; height: 17px; } .helm-card .sign svg { width: 100%; height: 100%; display: block; }
+.helm-card .ships { display: inline-flex; align-items: center; gap: 3px; padding: 1px 8px 1px 5px; border-radius: 10px; color: #0b0e1a; font: 750 13px/1.3 var(--title); }
+.helm-card p { margin: 9px 0 0; font-size: 14px; line-height: 1.3; }
+.helm-card .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+.helm-card .acts button { min-height: 44px; padding: 5px 10px; display: flex; align-items: center; gap: 7px; border-radius: 11px; font-weight: 700; font-size: 13px; text-align: left; line-height: 1.1; background: #28346e; border: 1px solid #ffffff24; color: #fff; }
+.helm-card .acts button .ico { flex: none; width: 18px; height: 18px; } .helm-card .acts button > :last-child:not(:nth-child(2)) { margin-left: auto; }
+.helm-card .acts .main { grid-column: 1 / 3; font: 750 17px/1 var(--title); background: linear-gradient(#ffe07a, #ffb52e); color: #2a1a02; border-color: #fff6; box-shadow: 0 3px 0 #a7650b; }
+.helm-card .acts button:disabled { opacity: .45; }
+.helm-right { position: absolute; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: flex-end; gap: 12px; }
+.helm-fun { display: flex; flex-direction: column; gap: 10px; }
+.helm-small { width: 50px; height: 50px; min-height: 0; padding: 0; display: grid; place-content: center; border-radius: 50%; background: #1d2660d9; border: 2px solid #ffffff2e; color: #fff; } .helm-small .ico { width: 25px; height: 25px; }
+.helm-small:active { transform: scale(.88); }
+.helm-boost { width: 96px; height: 96px; padding: 0; display: grid; place-content: center; justify-items: center; border-radius: 50%; background: radial-gradient(circle at 35% 25%, #ffb36a, #e2432c 70%); border: 3px solid #ffffff3d; color: #fff; font: 750 15px/1 var(--title); box-shadow: 0 6px 0 #7a1b12, 0 12px 26px #0009, inset 0 2px 0 #ffffff66; touch-action: none; transition: transform .1s; }
+.helm-boost .ico { width: 38px; height: 38px; }
+.helm-boost.on { transform: translateY(5px) scale(.96); box-shadow: 0 1px 0 #7a1b12, 0 0 34px #ff9a4d; }
+.helm-turn { min-height: 54px; padding: 8px 20px; border-radius: 16px; background: linear-gradient(#ffe07a, #ffb52e); color: #2a1a02; font: 750 18px/1 var(--title); border: 0; box-shadow: 0 4px 0 #a7650b; } .helm-turn.done { background: #2f9d63; color: #fff; box-shadow: 0 4px 0 #17593a; }
+.helm-stick { position: fixed; left: 0; top: 0; width: 0; height: 0; } .helm-stick::before { content: ""; position: absolute; width: 124px; height: 124px; margin: -62px; border-radius: 50%; border: 3px solid #ffffff55; background: #0b0f2655; } .helm-stick i { position: absolute; width: 56px; height: 56px; margin: -28px; border-radius: 50%; background: radial-gradient(circle at 35% 25%, #fff, #a9b6ee 75%); box-shadow: 0 4px 12px #0008; }
+.helm-say { position: absolute; left: 50%; bottom: 25%; translate: -50% 0; margin: 0; max-width: 84vw; padding: 9px 20px; border-radius: 24px; background: #0b0f26d9; font: 750 19px/1.15 var(--title); text-align: center; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); }
+.helm-hint { position: absolute; left: 50%; bottom: 13%; translate: -50% 0; display: grid; gap: 3px; justify-items: center; padding: 10px 22px; border-radius: 18px; background: #0b0f26c9; text-align: center; animation: helm-pop .4s cubic-bezier(.2, 1.5, .5, 1); } .helm-hint b { font: 750 19px/1.1 var(--title); } .helm-hint span { color: #c5cdf0; font-size: 13px; }
+.helm-dust { position: absolute; right: 18px; top: 84px; display: inline-flex; align-items: center; gap: 6px; font: 750 24px/1 var(--title); color: #ffd36b; text-shadow: 0 2px 6px #000; } .helm-dust .ico { width: 24px; height: 24px; } .helm-dust.pop { animation: helm-dust .3s; } @keyframes helm-dust { 40% { transform: scale(1.35); } }
+.helm-arrow { position: absolute; left: 0; top: 0; display: grid; justify-items: center; gap: 3px; } .helm-arrow i { width: 0; height: 0; border: 9px solid transparent; border-left: 15px solid var(--own); border-right: 0; filter: drop-shadow(0 0 3px #000); } .helm-arrow b { font: 750 12px/1 var(--title); color: var(--own); text-shadow: 0 1px 2px #000, 0 0 5px #000; }
+body.helm #pilot { left: auto; right: 18px; top: 122px; }
+body:not(.touch) .helm-boost { width: 74px; height: 74px; font-size: 12px; } body:not(.touch) .helm-boost .ico { width: 28px; height: 28px; }
+@media (max-height: 520px) and (min-width: 560px) {
+  #pilot { top: 62px; left: 10px; } #pilot button { width: 52px; height: 52px; font-size: 0; gap: 0; } .stay { top: 122px; left: 10px; }
+  .helm-card { left: 10px; top: 60px; width: 258px; padding: 9px 10px; } .helm-card header b { font-size: 20px; } .helm-card p { margin-top: 6px; font-size: 13px; } .helm-card .acts { margin-top: 7px; gap: 5px; } .helm-card .acts button { min-height: 40px; }
+  body.helm #pilot { right: 12px; top: 62px; } .helm-dust { right: 128px; top: 74px; }
+}
+@media (max-width: 560px) {
+  #pilot { left: 10px; top: 162px; } #pilot button { width: 54px; height: 54px; font-size: 0; gap: 0; } .stay { top: 224px; left: 10px; }
+  .helm-card { left: 10px; right: 10px; width: auto; top: 134px; padding: 10px 12px; }
+  body.helm #pilot { right: auto; left: 14px; top: auto; bottom: 20px; flex-direction: column; } .helm-dust { top: auto; bottom: 150px; right: 24px; }
+  .helm-right { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 240px; } .helm-turn { order: 3; }
+  .helm-say { bottom: 30%; } .helm-hint { bottom: 24%; }
+}

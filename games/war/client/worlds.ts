@@ -13,7 +13,7 @@ const GROUND: Record<Kind, Ground> = {
   green: { form: 0, sea: 0.5, colors: ["#0a3f7a", "#2aa5c9", "#f0dca0", "#6fc14f", "#2f8f55", "#8c7a5e", "#ffffff"], air: "#7cc4ff", haze: 1, clouds: 0.62, cloud: "#ffffff", caps: 1, hot: "#000000" },
   ocean: { form: 0, sea: 0.6, colors: ["#062a72", "#1597cf", "#ffeab0", "#4fcf9a", "#1f9d86", "#5c8f7c", "#f4fff8"], air: "#6fd8ff", haze: 1, clouds: 0.78, cloud: "#ffffff", caps: 0.6, hot: "#000000" },
   desert: { form: 1, sea: -1, colors: ["#7b3520", "#a34d28", "#c96f34", "#e39a4c", "#d87f45", "#f4bf74", "#ffe3ab"], air: "#ffb878", haze: 0.8, clouds: 0.22, cloud: "#ffdcae", caps: 0, hot: "#000000" },
-  ice: { form: 0, sea: 0.42, colors: ["#0f4f94", "#46b7e6", "#bfeaff", "#e8f7ff", "#a9d6f2", "#8fb7e0", "#ffffff"], air: "#bfe6ff", haze: 0.9, clouds: 0.5, cloud: "#ffffff", caps: 2, hot: "#000000" },
+  ice: { form: 0, sea: 0.42, colors: ["#0f4f94", "#46b7e6", "#9fd6f5", "#cdeafb", "#86bfe8", "#6d97cf", "#f2fbff"], air: "#a9dcff", haze: 0.9, clouds: 0.5, cloud: "#ffffff", caps: 2, hot: "#000000" },
   lava: { form: 0, sea: 0.46, colors: ["#fff2a0", "#ff6d1c", "#5a1c14", "#372631", "#4b3038", "#6d5054", "#a08a86"], air: "#ff7a3c", haze: 0.8, clouds: 0.16, cloud: "#6b4a4a", caps: 0, hot: "#ff5a18" },
   gas: { form: 3, sea: -1, colors: ["#6b3b2c", "#a9643f", "#d9965a", "#f0c184", "#c97f5a", "#fbe3b4", "#fff6de"], air: "#ffcf9a", haze: 1.1, clouds: 0, cloud: "#ffffff", caps: 0, hot: "#000000" },
   toxic: { form: 0, sea: 0.48, colors: ["#1a6a3c", "#5bf08c", "#c5ffb0", "#7b3fb5", "#4b2a86", "#a86fd8", "#ffd1ff"], air: "#c48cff", haze: 1.1, clouds: 0.5, cloud: "#d9ffc9", caps: 0, hot: "#0f5c2c" },
@@ -201,15 +201,15 @@ export class World {
           col = mix(col, vec3(.32, .34, .4), city * .5 * (1. - lava));
           float lit = max(0., dot(N, sun)) * day;
           if (cloudy > 0.) { vec3 s = normalize(p + transpose(mat3(modelMatrix)) * sun * .035); lit *= 1. - cover(s) * .62; }
-          vec3 light = vec3(1.95, 1.82, 1.62) * lit + mix(vec3(.035, .05, .11), air * .1, .35) + core.w * vec3(1., .52, .22) * max(0., dot(N, core.xyz));
+          vec3 light = vec3(1.62, 1.5, 1.32) * lit + mix(vec3(.035, .05, .11), air * .1, .35) + core.w * vec3(1., .52, .22) * max(0., dot(N, core.xyz));
           // Close to the evening the light turns warm.
           light *= mix(vec3(1.), vec3(1.25, .78, .55), smoothstep(.34, .02, abs(d0 - .06)) * .6 * min(1., haze));
           vec3 c = col * light;
           vec3 H = normalize(sun + V); float gloss = wet * (1. - step(.05, hot.r + hot.g)); c += vec3(1., .92, .78) * (pow(max(0., dot(flat_, H)), 90.) * 1.5 + pow(max(0., dot(flat_, H)), 14.) * .13) * gloss * day;
           c += hot * lava * (1.7 + .5 * sin(t * .7 + a.a * 60.)) * (col + .15) * 2.2;
           float night = smoothstep(.12, -.12, d0); c += mix(owner, vec3(1., .86, .6), .3) * city * night * 3.4 + owner * night * (1. - wet) * .012;
-          if (cloudy > 0.) { float f = cover(p) * (1. - near) * .92; c = mix(c, puff * (vec3(1.75, 1.68, 1.55) * max(0., d0 * .8 + .2) * day + vec3(.03, .045, .09)), f); }
-          float e = 1. - max(0., dot(flat_, V)); c = mix(c, air * (day * 1.25 + .03), pow(e, 3.) * .78 * min(1., haze));
+          if (cloudy > 0.) { float f = cover(p) * (1. - near) * .8; c = mix(c, puff * (vec3(1.02, .98, .92) * max(0., d0 * .85 + .15) * day + vec3(.03, .045, .09)), f); }
+          float e = 1. - max(0., dot(flat_, V)); c = mix(c, air * (day * 1.25 + .03), pow(max(e, 0.), 3.) * .78 * min(1., haze));
           c = mix(c, vec3(dot(c, vec3(.33))) * .32, dim);
           gl_FragColor = vec4(c, 1.);
           #include <tonemapping_fragment>
@@ -229,7 +229,7 @@ export class World {
           void main() { vec3 P = normalize(p), S = normalize(transpose(mat3(modelMatrix)) * sun); float f = cover(P), thick = cover(normalize(P + S * .025)), d = dot(normalize(n), sun), day = smoothstep(-.1, .16, d);
             // The side away from the sun is darker, which makes them round.
             vec3 c = puff * (vec3(1.85, 1.76, 1.6) * day * (.45 + .55 * max(0., d)) * (1. - .42 * thick * smoothstep(1., .3, f)) + vec3(.03, .045, .09)); c *= mix(vec3(1.), vec3(1.3, .72, .5), smoothstep(.3, .0, abs(d - .05)) * .7);
-            float e = 1. - max(0., dot(normalize(n), v)); c = mix(c, air * day * 1.2, pow(e, 3.) * .7); gl_FragColor = vec4(mix(c, vec3(dot(c, vec3(.33))) * .4, dim), f * near * .95 * smoothstep(.0, .2, 1. - e));
+            float e = 1. - max(0., dot(normalize(n), v)); c = mix(c, air * day * 1.2, pow(max(e, 0.), 3.) * .7); gl_FragColor = vec4(mix(c, vec3(dot(c, vec3(.33))) * .4, dim), f * near * .95 * smoothstep(.0, .2, 1. - e));
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }` }));

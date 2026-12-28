@@ -50,6 +50,11 @@ export class WarView {
   private shields: THREE.Mesh[] = [];
   private beam = makeBeam("#ffd166");
   private hole: Hole; private belts = new Belts(); private borders = new Borders(); private lanes = new Lines(); private routes = new Lines(); private traffic = new Traffic(); private rings = new Rings();
+  /** Where the lanes are, for whoever flies along them. */
+  ways: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
+  /** Everything that you can fly to and into. */
+  *places(): Generator<{ i: number; x: number; y: number; z: number; r: number }> { for (const [i, g] of this.globes.entries()) if (g.gone < 0) yield { i, x: g.x, y: g.y, z: g.z, r: R }; for (const [i, h] of this.homes.entries()) yield { i: -1 - i, x: h.x, y: h.y, z: h.z, r: R }; }
+  get holeSize(): number { return this.hole.want; }
   private laneKey = ""; private routeKey = ""; private ringKey = "";
   private units = UNIT_IDS.map((u) => { const m = new THREE.InstancedMesh(unitShape(u), new THREE.MeshLambertMaterial({ color: "#fff", flatShading: true, emissive: "#30364a" }), MAX); m.frustumCulled = false; m.count = 0; return m; });
   /** The parts of the units that are the same for everybody, once the models are here. */
@@ -311,7 +316,7 @@ export class WarView {
     };
     nodes.forEach((a, i) => { for (const j of a.next) { const b = nodes[j]; if (j < i || !b || a.gone || b.gone) continue; const same = a.owner >= 0 && a.owner === b.owner && !still; line(i, j, same ? new THREE.Color(colors[a.owner]).multiplyScalar(0.85) : pale, same ? 0.2 : 0.13, same); if (same && ties.length < 56) ties.push([i, j]); } });
     war.sides.forEach((s, i) => { for (const j of homeAt(s.seat, war.sides.length).next) if (!nodes[j].gone) { const mine = nodes[j].owner === i; line(-1 - i, j, new THREE.Color(colors[i]).multiplyScalar(mine ? 0.85 : 0.34), mine ? 0.2 : 0.12, mine); if (mine && ties.length < 56) ties.push([count + i, j]); } });
-    this.lanes.set(list); this.traffic.set(ways);
+    this.lanes.set(list); this.traffic.set(ways); this.ways = list.map(({ a, b }) => ({ a, b }));
     this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : still ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me);
   }
   private drawRoutes(all: Marks["routes"]): void {
@@ -386,7 +391,7 @@ export class WarView {
     sky.t.value = T; this.extra?.(dt, T); this.aimCamera(dt);
     const eye = this.camera.position, far = this.far, grow = this.grow;
     planetTime.value += dt; this.space.update(dt, this.camera, this.renderer.domElement.height); pixel.value = this.renderer.domElement.height / 2 / Math.tan(this.camera.fov * Math.PI / 360);
-    this.hole.update(dt, this.camera); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow);
+    this.hole.update(dt, this.camera, 1 - 0.55 * this.k); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, 1 - 0.72 * this.k);
     const close: { w: World; d: number; i: number }[] = [], busy: { i: number; owner: number }[] = [];
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) {

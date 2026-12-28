@@ -94,12 +94,14 @@ export function station(): Hull {
 }
 /** Your own little ship: a round toy with a glass dome, in which you sit yourself. */
 export function rocket(): Hull {
-  const k = new Kit(), lathe = (pts: [number, number][], n = 24) => new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)), n).rotateX(Math.PI / 2);
-  // A fat body, a nose in another colour, and a white band.
-  k.add(lathe([[0.001, -0.42], [0.2, -0.42], [0.27, -0.3], [0.32, -0.08], [0.32, 0.12], [0.285, 0.28]]), "#ffffff", "dyed").add(lathe([[0.287, 0.275], [0.295, 0.29], [0.27, 0.36], [0.255, 0.385]]), "#f6f8ff").add(lathe([[0.257, 0.38], [0.2, 0.5], [0.1, 0.6], [0.001, 0.64]]), "#ffffff", "dyed").add(new THREE.SphereGeometry(0.045, 10, 8).translate(0, 0, 0.65), "#ffd166", "glow");
+  const k = new Kit(), lathe = (pts: [number, number][], n = 36) => new THREE.LatheGeometry(pts.map(([r, z]) => new THREE.Vector2(r, z)), n).rotateX(Math.PI / 2);
+  const round = (pts: [number, number][], n = 14) => lathe(new THREE.CatmullRomCurve3(pts.map(([r, z]) => new THREE.Vector3(r, z, 0))).getPoints(n).map((p) => [Math.max(0.001, p.x), p.y] as [number, number]));
+  // A fat body, a white nose with a cap in the colour of the pilot, and a belt of plates.
+  k.add(round([[0.2, -0.42], [0.27, -0.3], [0.32, -0.08], [0.322, 0.1], [0.29, 0.27]]), "#ffffff", "dyed").add(lathe([[0.001, -0.42], [0.2, -0.42]]), DARK).add(round([[0.293, 0.262], [0.297, 0.29], [0.255, 0.4], [0.18, 0.5]]), "#f6f8ff").add(round([[0.182, 0.5], [0.13, 0.56], [0.06, 0.61], [0.001, 0.625]]), "#ffffff", "dyed")
+    .add(lathe([[0.295, 0.262], [0.301, 0.266], [0.301, 0.278], [0.295, 0.282]]), DARK).add(lathe([[0.183, 0.492], [0.189, 0.497], [0.184, 0.508]]), DARK).add(new THREE.SphereGeometry(0.045, 10, 8).translate(0, 0, 0.65), "#ffd166", "glow");
   k.add(lathe([[0.322, -0.03], [0.33, -0.02], [0.33, 0.03], [0.322, 0.04]]), "#f6f8ff").add(lathe([[0.274, -0.3], [0.285, -0.29], [0.292, -0.24], [0.286, -0.23]]), DARK);
   // The edge of the cockpit.
-  k.add(new THREE.TorusGeometry(0.205, 0.03, 8, 28).rotateX(Math.PI / 2).translate(0, 0.262, 0.02), "#e8edf8").add(new THREE.CylinderGeometry(0.19, 0.19, 0.02, 24).translate(0, 0.262, 0.02), "#2a3150");
+  k.add(new THREE.TorusGeometry(0.232, 0.03, 8, 32).rotateX(Math.PI / 2).translate(0, 0.262, 0.02), "#e8edf8").add(new THREE.CylinderGeometry(0.22, 0.22, 0.02, 28).translate(0, 0.245, 0.02), "#2a3150");
   k.wings([[0.24, 0.1], [0.5, -0.26], [0.56, -0.5], [0.46, -0.52], [0.24, -0.3]], 0.055, -0.03, "#ffffff", true, 0.16).wings([[0.4, -0.06], [0.52, -0.25], [0.575, -0.5], [0.545, -0.5], [0.44, -0.2]], 0.062, -0.028, "#f6f8ff", false, 0.16);
   k.dyed.push(paint(new THREE.BoxGeometry(0.05, 0.3, 0.2).applyMatrix4(new THREE.Matrix4().makeShear(0, 0, 0, -0.75, 0, 0)).translate(0, 0.35, -0.36), "#ffffff")); k.rest.push(paint(new THREE.BoxGeometry(0.058, 0.07, 0.2).translate(0, 0.51, -0.47), "#f6f8ff"));
   for (const s of [-1, 1]) k.tube(0.06, 0.07, 0.3, DARK, s * 0.32, -0.08, -0.32, "rest", 12).tube(0.075, 0.075, 0.04, "#ffd166", s * 0.32, -0.08, -0.2, "rest", 12).tube(0.05, 0.05, 0.02, FIRE, s * 0.32, -0.08, -0.475, "glow", 12).add(new THREE.SphereGeometry(0.03, 8, 6).translate(s * 0.56, -0.12, -0.5), s > 0 ? "#7dffa8" : "#ff6a5a", "glow").add(new THREE.SphereGeometry(0.04, 10, 8).scale(1, 1, 0.5).translate(s * 0.13, 0.0, 0.555), "#fff6d8", "glow");

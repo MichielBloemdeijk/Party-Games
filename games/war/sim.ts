@@ -9,6 +9,7 @@ import { RoundTrip } from "../../core/shared/trip.ts";
 import { STYLES, decide } from "./bots.ts";
 import { Campaign, type WarState } from "./campaign.ts";
 import { Finale, armyOf, canSplit, command, sizeOf, type Army, type FinaleState } from "./finale.ts";
+import { Helm } from "./helm.ts";
 import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
 import { Player, WarRoomState, type Front, type Fx, type Last, type Mine, type Offer, type Order, type Person, type Seen, type Stage } from "./schema.ts";
@@ -79,6 +80,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private kept = 0;
   private seconds = 0;
   private readonly ships: ShipTalk;
+  /** Who flies over the map. Never saved, and nothing in the war looks at it. */
+  private readonly helm = new Helm();
   /** What the planets of everybody in the ship still have to hear. */
   readonly courier: Courier;
   /** The war before this one, in case somebody ended it by accident. */
@@ -304,6 +307,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.courier.tick(dt);
     if (!this.war || this.state.phase !== "playing") return;
     this.seconds += dt;
+    const flown = this.helm.tick(dt, (id) => (this.isHere(id) ? Object.keys(this.people).indexOf(id) : -1));
+    if (flown) this.emit({ k: "helm", all: flown });
     this.presence(dt);
     this.slow -= dt;
     if (this.slow <= 0) { this.slow = 0.25; this.runBots(); }
@@ -580,6 +585,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       return false;
     }
     if (o.k === "sync") { this.mine(id); return true; }
+    if (o.k === "helm") return !!this.people[id] && this.helm.set(id, o.at);
     const side = war.sideOf(id), s = war.state, good = (x: unknown): [Kind, number] | null => (Array.isArray(x) && KINDS.includes(x[0]) && Number.isInteger(x[1]) && x[1] > 0 && x[1] <= 99 ? [x[0], x[1]] : null);
     if (side < 0 || !p.inGame || this.stage === "wait") return false;
     const done = (ok: boolean): boolean => { if (ok) this.changed(); return ok; };

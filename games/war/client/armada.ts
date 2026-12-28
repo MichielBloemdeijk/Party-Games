@@ -19,7 +19,7 @@ export class Flames {
   constructor(private most: number) {
     this.mesh = new THREE.InstancedMesh(FLAME(), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
       vertexShader: "varying float z; varying vec3 c, n, v; void main() { z = -position.z; c = instanceColor; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); n = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * vec3(normal.xy, 0.)); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
-      fragmentShader: "varying float z; varying vec3 c, n, v; void main() { float e = abs(dot(normalize(n), v)), a = pow(1. - z, 1.8) * pow(e, 1.4); gl_FragColor = vec4(mix(c, vec3(1.), pow(1. - z, 5.) * .75) * a * 1.7, 1.); }" }), most);
+      fragmentShader: "varying float z; varying vec3 c, n, v; void main() { float e = abs(dot(normalize(n), v)), a = pow(max(0., 1. - z), 1.8) * pow(max(e, 0.), 1.4); gl_FragColor = vec4(mix(c, vec3(1.), pow(max(0., 1. - z), 5.) * .75) * a * 1.7, 1.); }" }), most);
     this.mesh.setColorAt(0, new THREE.Color()); this.mesh.frustumCulled = false; this.mesh.count = 0; this.mesh.renderOrder = 3;
   }
   begin(): void { this.n = 0; }
@@ -47,7 +47,7 @@ export class Armada {
     this.shots = new THREE.InstancedMesh(new THREE.BoxGeometry(0.05, 0.05, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 160);
     this.bubbles = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 20, 12), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       vertexShader: "varying vec3 n, v, c; void main() { c = instanceColor; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); n = normalize(mat3(instanceMatrix) * normal); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
-      fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - max(0., dot(normalize(n), v)); gl_FragColor = vec4(c * (pow(e, 2.2) * 1.5 + .05), 1.); }" }), 30);
+      fragmentShader: "varying vec3 n, v, c; void main() { float e = 1. - max(0., dot(normalize(n), v)); gl_FragColor = vec4(c * (pow(max(e, 0.), 2.2) * 1.5 + .05), 1.); }" }), 30);
     for (const m of [this.shots, this.bubbles]) { m.setColorAt(0, new THREE.Color()); m.frustumCulled = false; m.count = 0; m.renderOrder = 3; this.obj.add(m); }
     this.obj.add(this.flames.mesh);
   }

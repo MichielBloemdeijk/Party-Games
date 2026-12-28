@@ -62,7 +62,7 @@ export function makeSuns(sun: THREE.Vector3): THREE.Mesh {
     vertexShader: "attribute vec4 at; attribute vec3 tint; varying vec2 p; varying vec3 c; varying float s; void main() { p = position.xy * 5.; c = tint; s = at.x; vec4 m = modelViewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; gl_Position = projectionMatrix * m; }",
     fragmentShader: `varying vec2 p; varying vec3 c; varying float s; uniform float t; ${NOISE}
       void main() { float r = length(p), a = atan(p.y, p.x); vec3 col = vec3(0.);
-        if (r < 1.) { vec3 q = vec3(p, sqrt(1. - r * r)); float n = fbm(q * 3.4 + s + t * .05), m = fbm(q * 9. - t * .07); col = mix(c * c, vec3(1., .98, .92), .35 + .65 * n) * (1.6 + 1.4 * m) * (.75 + .5 * q.z) * smoothstep(1., .97, r); }
+        if (r < 1.) { vec3 q = vec3(p, sqrt(1. - r * r)); float n = fbm(q * 3.4 + s + t * .05), m = fbm(q * 9. - t * .07); col = mix(c * c, vec3(1., .98, .92), .1 + .55 * n) * (.8 + 1.1 * m) * (.75 + .5 * q.z) * smoothstep(1., .97, r); }
         float ray = fbm(vec3(cos(a) * 2.5, sin(a) * 2.5, t * .06 + s)) * .8 + fbm(vec3(cos(a) * 8., sin(a) * 8., t * .1)) * .5, out_ = max(0., r - .96);
         col += c * (exp(-out_ * 3.6) * (.5 + ray * .7) + exp(-out_ * 1.05) * .16) * step(.9, r) * smoothstep(5., 3., r); col += c * smoothstep(.06, 0., abs(r - 1.)) * .6;
         gl_FragColor = vec4(col, 1.); }` }));
@@ -103,14 +103,14 @@ export class Hole {
   want = 1;
   constructor(sky: THREE.Texture) {
     if (software) { this.plain = makeHole("#ff9a4d", 3.4); this.obj.add(this.plain.obj); return; }
-    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: clock, sky: { value: sky }, k: { value: 1 } },
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: clock, sky: { value: sky }, k: { value: 1 }, soft: { value: 1 } },
       vertexShader: "varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-      fragmentShader: `varying vec3 w; uniform float t, k; uniform sampler2D sky; ${NOISE}
+      fragmentShader: `varying vec3 w; uniform float t, k, soft; uniform sampler2D sky; ${NOISE}
         const float RS = 1.25, OUT = 13.5;
         vec3 heavens(vec3 d) { return textureLod(sky, vec2(atan(d.z, d.x) * .15915494 + .5, asin(clamp(d.y, -1., 1.)) * .31830989 + .5), 0.).rgb; }
         vec4 gas(vec3 p, vec3 v) { float r = length(p.xz), f = (r - 3.3) / 6.4; if (f < 0. || f > 1.) return vec4(0.);
           float a = atan(p.z, p.x) + t * 5.2 / (r * sqrt(r)) + 9. / r, n = fbm(vec3(cos(a) * r * .55, sin(a) * r * .55, r * 1.9)), m = fbm(vec3(r * 5.2, cos(a) * 1.2, sin(a) * 1.2));
-          float heat = pow(1. - f, 1.7), body = smoothstep(.0, .07, f) * smoothstep(1., .45, f) * (.25 + 1.25 * n) * (.45 + .9 * m);
+          float heat = pow(max(0., 1. - f), 1.7), body = smoothstep(.0, .07, f) * smoothstep(1., .45, f) * (.25 + 1.25 * n) * (.45 + .9 * m);
           // What comes towards you is brighter and bluer.
           vec3 way = normalize(vec3(p.z, 0., -p.x)); float shift = 1. + .62 * dot(way, -v); shift *= shift;
           vec3 c = mix(vec3(1., .2, .035), vec3(1., .56, .18), smoothstep(.0, .5, heat)); c = mix(c, vec3(1., .9, .74), smoothstep(.45, 1., heat * shift));
@@ -122,12 +122,13 @@ export class Hole {
             if (p.y * q.y < 0.) { vec4 g = gas(mix(p, q, p.y / (p.y - q.y)), normalize(v)); sum += g.rgb * hold; hold *= 1. - g.a; if (hold < .02) break; }
             p = q; }
           float edge = smoothstep(OUT * .98, OUT * .5, far); vec3 back = in_ ? vec3(0.) : heavens(normalize(v)) + vec3(1., .62, .3) * .02 * smoothstep(.9, .2, far / OUT);
-          float glow = in_ ? 0. : exp(-max(0., far - 3.25) * .55) * .22; sum += vec3(1., .6, .28) * glow * hold * .8;
+          float glow = in_ ? 0. : exp(-max(0., far - 3.25) * .55) * .22; sum += vec3(1., .6, .28) * glow * hold * .8; sum *= soft;
           float a = max(edge, 1. - hold); gl_FragColor = vec4((sum + back * hold * edge) / max(a, .001), a); }` });
     this.card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.card.renderOrder = 0; this.card.frustumCulled = false;
     this.obj.add(this.card);
   }
-  update(dt: number, camera: THREE.Camera): void {
+  update(dt: number, camera: THREE.Camera, soft = 1): void {
+    if (this.mat) this.mat.uniforms.soft.value = soft;
     this.k += (this.want - this.k) * Math.min(1, dt * 1.5);
     if (this.plain) { this.plain.face.quaternion.copy(camera.quaternion); this.obj.scale.setScalar(this.k); return; }
     const far = camera.position.length(), r = 13.5 * this.k;
@@ -241,16 +242,16 @@ export class Rings {
   constructor() {
     const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
     this.g = new THREE.InstancedBufferGeometry(); this.g.index = flat.index; this.g.setAttribute("position", flat.getAttribute("position")); this.g.instanceCount = 0;
-    this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: clock, far: { value: 0 }, grow: { value: 1 } },
+    this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: clock, far: { value: 0 }, grow: { value: 1 }, soft: { value: 1 } },
       vertexShader: "attribute vec4 at; attribute vec4 tint; uniform float grow; varying vec2 p; varying vec4 c; void main() { p = position.xz; c = tint; vec3 q = at.xyz + position * at.w * grow; gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.); }",
-      fragmentShader: `varying vec2 p; varying vec4 c; uniform float t, far; float band(float r, float at, float w) { float x = abs(r - at); return smoothstep(w, w * .3, x) + smoothstep(w * 5., 0., x) * .22; }
+      fragmentShader: `varying vec2 p; varying vec4 c; uniform float t, far, soft; float band(float r, float at, float w) { float x = abs(r - at); return smoothstep(w, w * .3, x) + smoothstep(w * 5., 0., x) * .22; }
         void main() { float r = length(p), a = atan(p.y, p.x), w = .012 + .016 * far, v = 0.; int kind = int(c.a + .5);
           if (kind == 0) { v = band(r, .8, w) * .75 + band(r, .8, w * 1.6) * smoothstep(.9, 1., sin(a * 3. - t * .7)) * .9; }
           else if (kind == 1) { float s = .86 + .035 * sin(t * 3.4), q = abs(fract((a + t * .35) / 1.5707963) - .5); v = band(r, s, w * 1.5) * smoothstep(.36, .33, q) * (.85 + .35 * sin(t * 3.4)); v += smoothstep(.55, .86, r) * step(r, s) * .1; }
           else if (kind == 2) { float q = abs(fract((a - t * .25) / 1.0471976) - .5); v = band(r, .87, w * 1.7) * 1.25 + band(r, .95, w) * smoothstep(.2, .17, q) + smoothstep(.45, .87, r) * step(r, .87) * .16; }
           else if (kind == 3) { float q = step(.5, fract(a * 5.7295779 * .5 - t * .8)); v = (smoothstep(.02, .0, abs(r - .88) - .035)) * (.35 + .8 * q) * (.7 + .5 * sin(t * 6.)); v += smoothstep(.3, .9, r) * step(r, .9) * .2; }
           else { float q = abs(fract(a * 5.7295779) - .5); v = smoothstep(w, w * .4, abs(r - .96)) * smoothstep(.2, .14, q) * .8; }
-          if (v < .003) discard; gl_FragColor = vec4(c.rgb * v * smoothstep(1., .985, r), 1.); }` }));
+          if (v < .003) discard; gl_FragColor = vec4(c.rgb * v * soft * smoothstep(1., .985, r), 1.); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
   set(all: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[]): void {
@@ -259,5 +260,5 @@ export class Rings {
     this.g.setAttribute("at", new THREE.InstancedBufferAttribute(at, 4)); this.g.setAttribute("tint", new THREE.InstancedBufferAttribute(tint, 4)); this.g.instanceCount = all.length; this.mesh.visible = all.length > 0;
   }
   /** `far` makes the lines thicker, and `grow` makes everything bigger. */
-  look(far: number, grow: number): void { const u = (this.mesh.material as THREE.ShaderMaterial).uniforms; u.far.value = far; u.grow.value = grow; }
+  look(far: number, grow: number, soft = 1): void { const u = (this.mesh.material as THREE.ShaderMaterial).uniforms; u.soft.value = soft; u.far.value = far; u.grow.value = grow; }
 }
