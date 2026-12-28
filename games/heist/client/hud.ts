@@ -270,7 +270,7 @@ export class Hud {
     this.tallyKey = key; this.counts = [];
     const count = (n: number) => { const e = el("b", {}, "$0k"); e.dataset.n = "0"; this.counts.push({ e, to: n }); return e; };
     this.tally.replaceChildren(...[...state.cars].map((c, i) => {
-      const crew = [...state.players].filter(([, p]) => p.inGame && p.team === i + 1).sort((a, b) => b[1].take - a[1].take), e = el("div", { className: `crew${c.gone ? "" : " stayed"}` }, el("div", { className: "head" }, draw("car"), el("span", {}, "Loot"), c.gone ? count(c.total) : el("b", {}, "Left here")),
+      const crew = [...state.players].filter(([, p]) => p.inGame && p.team === i + 1).sort((a, b) => b[1].take - a[1].take), e = el("div", { className: `hs-crew${c.gone ? "" : " stayed"}` }, el("div", { className: "head" }, draw("car"), el("span", {}, "Loot"), c.gone ? count(c.total) : el("b", {}, "Left here")),
         ...crew.map(([id, p]) => { const r = el("div", { className: `hs-one${id === me ? " me" : ""}${p.end === "left" ? " out" : ""}` }, el("i", { className: "pic" }, face(colorOf(p), skinOf(content, p))), el("span", {}, id === me ? "You" : p.name, el("small", {}, p.end === "seat" ? "had a seat" : p.end === "bumper" ? "on the back" : "left behind")), el("div", {}, count(p.take), ...(sum ? [el("small", {}, `${money(p.kos)} now`)] : []))); r.style.setProperty("--p", colorOf(p)); return r; }));
       e.style.setProperty("--c", TEAM_COLORS[i + 1]); e.style.setProperty("--i", String(i)); return e;
     }));
