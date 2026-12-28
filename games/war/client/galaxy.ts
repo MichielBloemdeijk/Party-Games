@@ -74,12 +74,22 @@ export function makeSuns(sun: THREE.Vector3): THREE.Mesh {
 export class Belts {
   readonly obj = new THREE.Group();
   private rings: THREE.Object3D[] = [];
+  /** Where somebody honked, and how long ago. Stones nearby go out of the way and come back. */
+  private puff = { value: new THREE.Vector4(0, 0, 0, 9) };
+  blow(p: THREE.Vector3): void { this.puff.value.set(p.x, p.y, p.z, 0); }
+  private material(): THREE.Material {
+    const m = solid({ color: "#ffffff", roughness: 0.92, flatShading: true }).clone();
+    m.onBeforeCompile = (o) => { o.uniforms.puff = this.puff; o.vertexShader = `uniform vec4 puff;\n${o.vertexShader.replace("#include <project_vertex>", `#include <project_vertex>
+      vec3 mid = (modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xyz - puff.xyz; float near = length(mid), hit = smoothstep(17., 3., near) * exp(-puff.w * 1.3) * sin(min(1., puff.w * 4.) * 1.57) * (1. + .5 * sin(puff.w * 14.));
+      mvPosition.xyz += mat3(viewMatrix) * (mid / max(near, .01)) * hit * 2.6; gl_Position = projectionMatrix * mvPosition;`)}`; };
+    return m;
+  }
   constructor() {
-    const rnd = random(5), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
+    const rock = this.material(), rnd = random(5), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), p = new THREE.Vector3(), c = new THREE.Color();
     for (const [r0, r1, n, big, thick, speed] of software ? [[56, 66, 60, 0.6, 3, 0.004]] : [[10.6, 13.6, 230, 0.24, 0.9, 0.022], [60, 78, 420, 0.8, 7, 0.0035]]) {
       const ring = new THREE.Group();
       for (let k = 0; k < 3; k++) {
-        const mesh = new THREE.InstancedMesh(stone(k * 3 + 1, k ? 1 : 2), solid({ color: "#ffffff", roughness: 0.92, flatShading: true }), Math.floor(n / 3));
+        const mesh = new THREE.InstancedMesh(stone(k * 3 + 1, k ? 1 : 2), rock, Math.floor(n / 3));
         for (let i = 0; i < mesh.count; i++) {
           const a = rnd() * 6.283, r = r0 + (r1 - r0) * (0.5 + 0.5 * (rnd() + rnd() - 1)), w = big * (0.18 + 1.1 * rnd() ** 5) * (k ? 1 : 1.5);
           m.compose(p.set(Math.cos(a) * r, (rnd() + rnd() - 1) * thick - (r0 > 30 ? 4 : 0.6), Math.sin(a) * r), q.setFromEuler(e.set(rnd() * 6, rnd() * 6, rnd() * 6)), s.set(w * (0.8 + 0.7 * rnd()), w, w * (0.8 + 0.5 * rnd())));
@@ -92,14 +102,14 @@ export class Belts {
       ring.userData.speed = speed; this.rings.push(ring); this.obj.add(frame);
     }
   }
-  update(dt: number): void { for (const r of this.rings) r.rotation.y += dt * r.userData.speed; }
+  update(dt: number): void { this.puff.value.w += dt; for (const r of this.rings) r.rotation.y += dt * r.userData.speed; }
 }
 
 /** A black hole that bends the light of everything around it: every point of it follows the path of its own ray. */
 export class Hole {
   readonly obj = new THREE.Group();
   private mat: THREE.ShaderMaterial | null = null;
-  private card: THREE.Mesh | null = null;
+  private card: THREE.Mesh | null = null; private core: THREE.Mesh | null = null;
   private plain: ReturnType<typeof makeHole> | null = null;
   private k = 1;
   want = 1;
@@ -127,14 +137,16 @@ export class Hole {
           float glow = in_ ? 0. : exp(-max(0., far - 3.25) * .55) * .22; sum += vec3(1., .6, .28) * glow * hold * .8; sum *= soft;
           float a = max(edge, 1. - hold); gl_FragColor = vec4((sum + back * hold * edge) / max(a, .001), a); }` });
     this.card = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); this.card.renderOrder = 0; this.card.frustumCulled = false;
-    this.obj.add(this.card);
+    // After the picture of the hole comes its solid core: nothing behind it shines through, and no glow falls on it.
+    this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor })); this.core.renderOrder = 0.5;
+    this.obj.add(this.card, this.core);
   }
   update(dt: number, camera: THREE.Camera, soft = 1): void {
     if (this.mat) this.mat.uniforms.soft.value = soft;
     this.k += (this.want - this.k) * Math.min(1, dt * 1.5);
     if (this.plain) { this.plain.face.quaternion.copy(camera.quaternion); this.obj.scale.setScalar(this.k); return; }
     const far = camera.position.length(), r = 13.5 * this.k;
-    this.mat!.uniforms.k.value = this.k; this.card!.quaternion.copy(camera.quaternion); this.card!.scale.setScalar(far > r * 1.05 ? r * far / Math.sqrt(far * far - r * r) : r * 40);
+    this.core!.scale.setScalar(this.k * 3.05); this.mat!.uniforms.k.value = this.k; this.card!.quaternion.copy(camera.quaternion); this.card!.scale.setScalar(far > r * 1.05 ? r * far / Math.sqrt(far * far - r * r) : r * 40);
     if (far <= r * 1.05) this.card!.position.set(0, 0, -r * 0.5).applyQuaternion(camera.quaternion).add(camera.position).multiplyScalar(0.6); else this.card!.position.set(0, 0, 0);
   }
 }
@@ -161,15 +173,15 @@ export class Borders {
           gl_FragColor = vec4(who < 0 || who == 12 ? vec3(0.) : col[who], who == 12 ? 0. : clamp(.5 + (best - next) * .9, 0., 1.)); }` });
     const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.bake); quad.frustumCulled = false; this.scene.add(quad);
     this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: this.now.texture }, b: { value: this.old.texture }, k: { value: 1 }, t: clock, show: { value: 1 }, me: { value: new THREE.Vector3(-1, -1, -1) } },
-      vertexShader: "varying vec2 u; void main() { u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: `varying vec2 u; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me;
+      vertexShader: "varying vec2 u; varying float d; void main() { u = uv; vec4 m = modelViewMatrix * vec4(position, 1.); d = length(m.xyz); gl_Position = projectionMatrix * m; }",
+      fragmentShader: `varying vec2 u; varying float d; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me;
         vec4 ground(vec4 q) { float in_ = smoothstep(.5, .515, q.a), rim = in_ * smoothstep(.62, .5, q.a), line = in_ * smoothstep(.535, .515, q.a), mine = step(length(q.rgb - me), .02); 
           // Your own land is much stronger, and has two borders.
           float second = smoothstep(.565, .575, q.a) * smoothstep(.6, .59, q.a);
           return vec4(q.rgb * (in_ * mix(.05, .2, mine) + rim * mix(.1, .22, mine) + line * mix(.34, 1.5, mine) + second * mine * .5), 1.); }
-        void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) q = mix(ground(texture2D(b, u)), q, k); gl_FragColor = vec4(q.rgb * show, 1.); }` });
+        void main() { vec4 q = ground(texture2D(a, u)); if (k < 1.) q = mix(ground(texture2D(b, u)), q, k); gl_FragColor = vec4(q.rgb * show * smoothstep(10., 34., d), 1.); }` });
     // The map lies with north up: the texture is read from above.
-    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(Borders.HALF * 2, Borders.HALF * 2).rotateX(Math.PI / 2), this.mat);
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(Borders.HALF * 2, Borders.HALF * 2, 24, 24).rotateX(Math.PI / 2), this.mat);
     this.mesh.position.y = -2.6; this.mesh.renderOrder = -2;
   }
   /** `at`: x, z and owner of everything, with -1 for nobody. `ties`: lanes between two places of the same owner. */
@@ -199,23 +211,23 @@ export class Lines {
   readonly mesh: THREE.Mesh;
   constructor() {
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: clock, near: { value: 1 } },
-      vertexShader: "attribute vec3 way, tint; attribute vec4 q; varying vec3 c; varying vec4 k; varying float d; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); vec3 w = mat3(modelViewMatrix) * way, s = normalize(cross(w, m.xyz)); d = -m.z; m.xyz += s * q.x * q.z * clamp(d / 34., .7, 4.2); c = tint; k = q; gl_Position = projectionMatrix * m; }",
-      fragmentShader: `varying vec3 c; varying vec4 k; varying float d; uniform float t, near; void main() { float x = abs(k.x), core = smoothstep(.3, .05, x), soft = pow(max(0., 1. - x), 2.4), flow = fract(k.y * .16 - t * .9), run = k.w > .5 ? .3 + 1.5 * smoothstep(.55, 1., flow) : .8 + .5 * smoothstep(.9, 1., fract(k.y * .045 - t * .12));
-        gl_FragColor = vec4(c * (core * .95 + soft * .3) * run * smoothstep(2., 9., d), 1.); }` }));
+      vertexShader: "attribute vec3 way, tint; attribute vec4 q; attribute float fade; varying float hide; varying vec3 c; varying vec4 k; varying float d; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); vec3 w = mat3(modelViewMatrix) * way; hide = smoothstep(7., 13., length(position.xz)) * fade; vec3 s = normalize(cross(w, m.xyz)); d = -m.z; m.xyz += s * q.x * q.z * clamp(d / 34., .7, 4.2); c = tint; k = q; gl_Position = projectionMatrix * m; }",
+      fragmentShader: `varying vec3 c; varying vec4 k; varying float d, hide; uniform float t, near; void main() { float x = abs(k.x), core = smoothstep(.3, .05, x), soft = pow(max(0., 1. - x), 2.4), flow = fract(k.y * .16 - t * .9), run = k.w > .5 ? .3 + 1.5 * smoothstep(.55, 1., flow) : .8 + .5 * smoothstep(.9, 1., fract(k.y * .045 - t * .12));
+        gl_FragColor = vec4(c * (core * .95 + soft * .3) * run * hide * smoothstep(2., 9., d), 1.); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
   set(all: Line[]): void {
-    const pos: number[] = [], way: number[] = [], tint: number[] = [], q: number[] = [], p = new THREE.Vector3(), w = new THREE.Vector3(), idx: number[] = [];
+    const pos: number[] = [], way: number[] = [], tint: number[] = [], q: number[] = [], fade: number[] = [], p = new THREE.Vector3(), w = new THREE.Vector3(), idx: number[] = [];
     for (const l of all) {
-      const n = l.arc ? 28 : 6, long = l.a.distanceTo(l.b), at = (t: number, out: THREE.Vector3) => out.lerpVectors(l.a, l.b, t).setY(l.a.y + (l.b.y - l.a.y) * t + Math.sin(t * Math.PI) * (l.arc ?? 0)), base = pos.length / 3;
+      const n = l.arc ? 28 : 10, long = l.a.distanceTo(l.b), at = (t: number, out: THREE.Vector3) => out.lerpVectors(l.a, l.b, t).setY(l.a.y + (l.b.y - l.a.y) * t + Math.sin(t * Math.PI) * (l.arc ?? 0)), base = pos.length / 3;
       for (let i = 0; i <= n; i++) {
         at(i / n, p); at((i + 1) / n, w).sub(p).normalize();
-        for (const s of [1, -1]) { pos.push(p.x, p.y, p.z); way.push(w.x, w.y, w.z); tint.push(l.color.r, l.color.g, l.color.b); q.push(s, i / n * long, l.width, l.flow); }
+        for (const s of [1, -1]) { pos.push(p.x, p.y, p.z); way.push(w.x, w.y, w.z); tint.push(l.color.r, l.color.g, l.color.b); q.push(s, i / n * long, l.width, l.flow); fade.push(l.arc ? 1 : Math.min(1, i / 2, (n - i) / 2)); }
         if (i < n) { const k = base + i * 2; idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2); }
       }
     }
     const g = new THREE.BufferGeometry();
-    for (const [name, list, k] of [["position", pos, 3], ["way", way, 3], ["tint", tint, 3], ["q", q, 4]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list, k));
+    for (const [name, list, k] of [["position", pos, 3], ["way", way, 3], ["tint", tint, 3], ["q", q, 4], ["fade", fade, 1]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list, k));
     g.setIndex(idx); this.mesh.geometry.dispose(); this.mesh.geometry = g; this.mesh.visible = all.length > 0;
   }
 }

@@ -109,7 +109,7 @@ export class WarView {
     for (const [k, n] of [["position", 3], ["color", 3], ["size", 1]] as const) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(SPARKS * n), n));
     this.dots = new THREE.Points(geo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: softDot() }, k: pixel },
-      vertexShader: "attribute vec3 color; attribute float size; uniform float k; varying vec3 c; void main() { c = color; vec4 m = modelViewMatrix * vec4(position, 1.); gl_PointSize = min(600., size * k / -m.z); gl_Position = projectionMatrix * m; }",
+      vertexShader: "attribute vec3 color; attribute float size; uniform float k; varying vec3 c; void main() { c = color; vec4 m = modelViewMatrix * vec4(position, 1.); float near = smoothstep(1.5, 9., -m.z); c *= near; gl_PointSize = min(260., size * k / -m.z) * (.3 + .7 * near); gl_Position = projectionMatrix * m; }",
       fragmentShader: "uniform sampler2D map; varying vec3 c; void main() { float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(c * a + vec3(dot(c, vec3(.4))) * pow(a, 5.), 1.); }",
     }));
     this.dots.frustumCulled = false; this.dots.renderOrder = 4;
@@ -406,8 +406,10 @@ export class WarView {
     const p = this.spot(i), c = new THREE.Color(color);
     this.wave(p, c, R * 1.2); this.burst(p, c, 30, R);
   }
+  /** A honk: a ring that everybody sees, and stones that move out of the way. */
+  honk(p: THREE.Vector3, c: THREE.Color): void { this.wave(p, c, 0.5); this.wave(p, new THREE.Color("#fff0c4"), 0.1); this.belts.blow(p); }
   private wave(p: THREE.Vector3, c: THREE.Color, r: number): void {
-    const m = new THREE.Mesh(new THREE.RingGeometry(0.8, 1, 64).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
     m.position.copy(p); this.scene.add(m); this.ripples.push({ mesh: m, at: performance.now(), r });
   }
   burst(p: THREE.Vector3, c: THREE.Color, n: number, r = 0): void {

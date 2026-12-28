@@ -32,9 +32,9 @@ function whale(): { obj: THREE.Group; t: { value: number } } {
 export class Finds {
   readonly obj = new THREE.Group();
   readonly all: Find[] = [];
-  private dust: THREE.InstancedMesh; private gems: { home: THREE.Vector3; p: THREE.Vector3; got: boolean; pull: boolean }[] = [];
+  private dust: THREE.InstancedMesh; private gems: { home: THREE.Vector3; p: THREE.Vector3; row: number; got: boolean; pull: number }[] = []; private rows: number[] = [];
   private big = whale(); private old = new THREE.Group(); private pot: THREE.Mesh;
-  private key = ""; private o = new THREE.Object3D(); private a = new THREE.Vector3();
+  private key = ""; private o = new THREE.Object3D(); private a = new THREE.Vector3(); private b = new THREE.Vector3(); private c = new THREE.Vector3();
   constructor() {
     this.dust = new THREE.InstancedMesh(new THREE.OctahedronGeometry(0.2, 0).scale(1, 1.5, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffd36b").multiplyScalar(1.7) }), 150); this.dust.frustumCulled = false; this.dust.count = 0;
     const h = cruiser(), rust = new THREE.MeshStandardMaterial({ vertexColors: true, color: "#8a6a58", roughness: 0.85 });
@@ -47,28 +47,33 @@ export class Finds {
   /** New stardust, in rows over the planets and along the edge. The same for everybody. */
   lay(seed: number, places: { x: number; y: number; z: number; r: number }[]): void {
     const key = `${seed}/${places.length}`; if (key === this.key) return; this.key = key;
-    const rnd = random(seed + 17); this.gems = [];
-    const row = (n: number, f: (t: number, out: THREE.Vector3) => void) => { for (let i = 0; i < n && this.gems.length < 150; i++) { const p = new THREE.Vector3(); f(i / (n - 1), p); this.gems.push({ home: p, p: p.clone(), got: false, pull: false }); } };
+    const rnd = random(seed + 17); this.gems = []; this.rows = [];
+    const row = (n: number, f: (t: number, out: THREE.Vector3) => void) => { if (this.gems.length + n > 150) return; const k = this.rows.push(n) - 1; for (let i = 0; i < n; i++) { const p = new THREE.Vector3(); f(i / (n - 1), p); this.gems.push({ home: p, p: p.clone(), row: k, got: false, pull: -1 }); } };
     for (const o of places) if (rnd() < 0.45) { const a = rnd() * 6.283, r = o.r * 1.75; row(7, (t, p) => { const g = (t - 0.5) * 2.1; p.set(o.x + Math.cos(a) * Math.sin(g) * r, o.y + Math.cos(g) * r, o.z + Math.sin(a) * Math.sin(g) * r); }); }
     for (let k = 0; k < 7; k++) { const a = rnd() * 6.283, r = 26 + 44 * rnd(), w = (rnd() - 0.5) * 9; row(9, (t, p) => { const g = a + t * 22 / r; p.set(Math.cos(g) * (r + w * Math.sin(t * 3)), 1.3, Math.sin(g) * (r + w * Math.sin(t * 3))); }); }
   }
-  /** Gives how much stardust you caught now. */
-  update(dt: number, T: number, me: THREE.Vector3 | null): number {
+  /** How much stardust you caught now, and how many rows are complete with it. */
+  readonly caught = { n: 0, rows: 0 };
+  update(dt: number, T: number, me: THREE.Vector3 | null, eye?: THREE.Vector3): void {
+    this.caught.n = this.caught.rows = 0;
     this.obj.visible = !!me;
-    if (!me) return 0;
+    if (!me) return;
     // Everybody has the same clock, so everybody sees the whale in the same place.
     const w = (Date.now() / 1000) * 0.021, r = 70, b = this.big.obj; this.big.t.value = T;
     b.position.set(Math.cos(w) * r, 8.5 + 3 * Math.sin(w * 3), Math.sin(w) * r); b.rotation.set(0, Math.atan2(-Math.sin(w), Math.cos(w)), 0.08 * Math.sin(T * 0.4), "YXZ");
     this.pot.rotation.set(0.4, T * 0.4, 0.3); this.old.rotation.y += dt * 0.012; this.old.getObjectByName("lamp")!.visible = Math.sin(T * 4) > 0.4;
-    let n = 0, got = 0;
+    let n = 0; if (eye) this.b.subVectors(me, eye); const long = this.b.lengthSq() || 1;
     for (const g of this.gems) {
       if (g.got) continue;
-      const d = g.p.distanceTo(me);
-      if (d < 4.2) g.pull = true;
-      if (g.pull) { g.p.lerp(me, 1 - Math.exp(-dt * (6 + 10 / Math.max(0.5, d)))); if (d < 0.9) { g.got = true; got++; continue; } }
-      this.o.position.copy(g.p); this.o.position.y += Math.sin(T * 2 + g.home.x) * 0.12; this.o.rotation.y = T * 2 + g.home.z; this.o.scale.setScalar(1 + 0.15 * Math.sin(T * 5 + g.home.x * 3)); this.o.updateMatrix(); this.dust.setMatrixAt(n++, this.o.matrix);
+      // It comes to you in the space of your own ship, so that it arrives however fast you fly. From then on `p` is seen from the ship.
+      if (g.pull < 0 && g.p.distanceTo(me) < 4.4) { g.pull = 0; g.p.sub(me); }
+      let k = 1;
+      if (g.pull >= 0) { g.pull += dt / 0.24; if (g.pull >= 1) { g.got = true; this.caught.n++; if (!--this.rows[g.row]) this.caught.rows++; continue; } k = (1 - g.pull) ** 1.6; }
+      const at = this.a.copy(g.p); if (g.pull >= 0) at.multiplyScalar(k).add(me);
+      // Never between you and your own ship.
+      if (eye) { const t = Math.max(0, Math.min(1.1, this.c.subVectors(at, eye).dot(this.b) / long)); if (g.pull < 0 && this.c.addScaledVector(this.b, -t).lengthSq() < 2.25 || at.distanceToSquared(eye) < 9) continue; }
+      this.o.position.copy(at); this.o.position.y += Math.sin(T * 2 + g.home.x) * 0.12; this.o.rotation.y = T * 2 + g.home.z; this.o.scale.setScalar((0.35 + 0.65 * k) * (1 + 0.15 * Math.sin(T * 5 + g.home.x * 3))); this.o.updateMatrix(); this.dust.setMatrixAt(n++, this.o.matrix);
     }
     this.dust.count = n; this.dust.instanceMatrix.needsUpdate = true;
-    return got;
   }
 }

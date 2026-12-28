@@ -17,6 +17,8 @@ export class Pilot {
   private rate = 0; private up = 0;
   /** Goes there by itself until you steer. */
   auto: { x: number; z: number; stop: number } | null = null;
+  /** Circles this slowly while nobody steers. */
+  orbit: { x: number; z: number; r: number } | null = null; private idle = 0;
   readonly q = new THREE.Quaternion(); readonly ahead = new THREE.Vector3(0, 0, 1);
   private a = new THREE.Vector3(); private e = new THREE.Euler();
   /** Calls back when something happens that you hear. */
@@ -33,6 +35,12 @@ export class Pilot {
         if (d < this.auto.stop) this.auto = null;
       }
     }
+    this.idle = this.auto || Math.abs(turn) > 0.08 || Math.abs(go) > 0.08 || boost ? 0 : this.idle + dt;
+    const round = this.idle > 0.3 ? this.orbit : null;
+    if (round) {
+      const dx = this.p.x - round.x, dz = this.p.z - round.z, d = Math.hypot(dx, dz) || 1, way = Math.sign(this.ahead.x * dz - this.ahead.z * dx) || 1, want = round.r * FLIGHT.orbit, off = clamp((d - want) / want * 1.6, -0.9, 0.9), out = Math.atan2(dx, dz);
+      turn = clamp(-near(this.yaw, out + way * (Math.PI / 2 + off)) * 1.1, -0.75, 0.75); go = 0;
+    }
     // Along a lane everything goes faster.
     let lane = false;
     if (go > 0.3) for (const l of w.ways) {
@@ -41,7 +49,7 @@ export class Pilot {
     }
     if (lane && !this.lane) this.tell("lane");
     this.lane = lane; this.boosting = boost;
-    const most = boost ? FLIGHT.boost : FLIGHT.speed * (lane ? FLIGHT.lane : 1), want = boost ? most : Math.max(0, go) * most, k = go < -0.2 ? FLIGHT.brake : want > this.speed ? FLIGHT.go : FLIGHT.glide * (this.speed > FLIGHT.speed * 1.3 ? 2.2 : 1);
+    const most = boost ? FLIGHT.boost : FLIGHT.speed * (lane ? FLIGHT.lane : 1), want = boost ? most : round ? FLIGHT.circle : Math.max(0, go) * most, k = go < -0.2 ? FLIGHT.brake : want > this.speed ? FLIGHT.go : round ? 1.7 : FLIGHT.glide * (this.speed > FLIGHT.speed * 1.3 ? 2.2 : 1);
     this.speed += (want - this.speed) * ease(k, dt);
     const fast = clamp((this.speed - FLIGHT.speed) / (FLIGHT.boost - FLIGHT.speed), 0, 1);
     this.rate += (-turn * (FLIGHT.turn + (FLIGHT.fast - FLIGHT.turn) * fast) - this.rate) * ease(6.5, dt);
@@ -49,8 +57,8 @@ export class Pilot {
     this.ahead.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     this.v.lerp(this.a.copy(this.ahead).multiplyScalar(this.speed), ease(FLIGHT.grip, dt));
     // The edge of the map turns you around softly.
-    const far = Math.hypot(this.p.x, this.p.z);
-    if (far > FLIGHT.edge) { const home = Math.atan2(-this.p.x, -this.p.z), off = near(this.yaw, home); this.yaw += off * dt * 1.8; this.v.addScaledVector(this.a.set(-this.p.x / far, 0, -this.p.z / far), (far - FLIGHT.edge) * dt * 4); }
+    const far = Math.hypot(this.p.x, this.p.z), rim = Math.hypot(this.p.x / FLIGHT.wide, this.p.z);
+    if (rim > FLIGHT.edge) { const home = Math.atan2(-this.p.x, -this.p.z), off = near(this.yaw, home); this.yaw += off * dt * 1.8; this.v.addScaledVector(this.a.set(-this.p.x / far, 0, -this.p.z / far), (rim - FLIGHT.edge) * dt * 4); }
     // The black hole pulls, and whoever comes too close comes out somewhere else.
     if (far < 16 * w.hole && far > 0.1) { const pull = (1 - far / (16 * w.hole)) ** 2 * 40; this.v.x -= this.p.x / far * pull * dt; this.v.z -= this.p.z / far * pull * dt; }
     if (far < 2.4 * w.hole) { const a = Math.random() * 6.283; this.tell("hole"); this.place(Math.cos(a) * 62, 6, Math.sin(a) * 62, Math.atan2(-Math.cos(a), -Math.sin(a)) + 0.5); this.speed = FLIGHT.boost; this.v.copy(this.ahead).set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(FLIGHT.boost); return; }

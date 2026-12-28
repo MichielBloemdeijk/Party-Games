@@ -11,7 +11,9 @@ export const FLIGHT = {
   /** Units per second: a planet is about five wide, and the map about a hundred. */ speed: 17, boost: 46, lane: 1.55,
   /** How fast it gets going, slows down by itself, and brakes. */ go: 2.4, glide: 0.75, brake: 3.6,
   /** Turns per second in radians, normally and with the boost. How much it drifts: lower is more. */ turn: 2.5, fast: 1.55, grip: 3.4,
-  bank: 1.0, /** How close something must be before it opens up. */ near: 9.5, edge: 84,
+  bank: 1.0, /** How close something must be before it opens up. */ near: 9.5, edge: 70, /** The map is wider than it is deep. */ wide: 1.3,
+  /** A card stays, unless something else is this much closer for this long. And it never changes just after a tap. */ closer: 0.75, patience: 0.6, calm: 2,
+  /** Without hands the ship circles what is close, this far from its middle in sizes, and this fast. */ orbit: 2.45, circle: 4.5,
 } as const;
 /** What somebody does, as bits. */
 export const DOES = { boost: 1, honk: 2, wave: 4, roll: 8 } as const;

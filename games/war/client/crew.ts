@@ -6,7 +6,7 @@ import { Flames } from "./armada.ts";
 import { Swarm, rocket } from "./hulls.ts";
 
 /** Everybody who flies: a round rocket in their colour with themselves behind the glass, and a ribbon of light behind it. */
-export interface Rider { p: THREE.Vector3; q: THREE.Quaternion; speed: number; boost: boolean; wave: number; turn: number; color: THREE.Color; key: string; hex: string; skin: SkinDef; body: ModernBody | null; path: THREE.Vector3[]; since: number }
+export interface Rider { p: THREE.Vector3; q: THREE.Quaternion; speed: number; boost: boolean; wave: number; turn: number; color: THREE.Color; key: string; hex: string; skin: SkinDef; body: ModernBody | null; path: THREE.Vector3[]; since: number; /** Seconds that it still wobbles, and how much it glows because it flies next to somebody. */ wobble: number; glow: number; together: number }
 export const SIZE = 1.15;
 const MOST = 14, LONG = software ? 12 : 40;
 const FIRE = new THREE.Color("#58c0ff"), HOT = new THREE.Color("#ffb45a");
@@ -37,7 +37,7 @@ export class Crew {
   rider(id: string, hex: string, skin: SkinDef): Rider {
     let r = this.all.get(id);
     const key = JSON.stringify([hex, skin]);
-    if (!r) this.all.set(id, r = { p: new THREE.Vector3(), q: new THREE.Quaternion(), speed: 0, boost: false, wave: 0, turn: 0, color: new THREE.Color(hex), key: "", hex, skin, body: null, path: [], since: 0 });
+    if (!r) this.all.set(id, r = { p: new THREE.Vector3(), q: new THREE.Quaternion(), speed: 0, boost: false, wave: 0, turn: 0, color: new THREE.Color(hex), key: "", hex, skin, body: null, path: [], since: 0, wobble: 0, glow: 0, together: 0 });
     if (r.key !== key) {
       if (r.body) { this.obj.remove(r.body.obj); r.body.dispose(); }
       r.key = key; r.color.set(hex); r.body = new ModernBody(hex, skin);
@@ -47,22 +47,33 @@ export class Crew {
     return r;
   }
   drop(id: string): void { const r = this.all.get(id); if (!r) return; if (r.body) { this.obj.remove(r.body.obj); r.body.dispose(); } this.all.delete(id); }
-  private off = new THREE.Vector3();
+  private off = new THREE.Vector3(); private q = new THREE.Quaternion(); private tilt = new THREE.Quaternion(); private f = new THREE.Vector3(); private g = new THREE.Vector3();
+  /** Two who fly next to each other for a while share one golden trail. */
+  private pair(dt: number): void {
+    for (const r of this.all.values()) {
+      let next = false; this.f.set(0, 0, 1).applyQuaternion(r.q);
+      if (r.speed > 6) for (const o of this.all.values()) if (o !== r && o.speed > 6 && o.p.distanceToSquared(r.p) < 30 && this.g.set(0, 0, 1).applyQuaternion(o.q).dot(this.f) > 0.86) next = true;
+      r.together = next ? Math.min(3, r.together + dt) : Math.max(0, r.together - dt * 3); r.glow += ((r.together > 1.4 ? 1 : 0) - r.glow) * Math.min(1, dt * 4);
+    }
+  }
   update(dt: number, T: number): void {
     this.obj.visible = this.all.size > 0;
     if (!this.obj.visible) return;
-    this.ships.begin(); this.flames.begin();
+    this.pair(dt); this.ships.begin(); this.flames.begin();
     const { position, way, tint } = this.ribbon.geometry.attributes as Record<string, THREE.BufferAttribute>;
     let n = 0;
     for (const r of this.all.values()) {
       if (n >= MOST) break;
-      this.m.compose(r.p, r.q, this.s.setScalar(SIZE));
+      // Who waves rocks their wings, and a honk from nearby makes you wobble.
+      r.wobble = Math.max(0, r.wobble - dt); const rock = (r.wave > 0 ? Math.sin(r.wave * 13) * 0.62 * Math.min(1, r.wave) : 0) + (r.wobble > 0 ? Math.sin(r.wobble * 34) * 0.3 * r.wobble : 0);
+      this.q.copy(r.q); if (rock) this.q.multiply(this.tilt.setFromAxisAngle(this.f.set(0, 0, 1), rock));
+      this.m.compose(r.p, this.q, this.s.setScalar(SIZE));
       this.ships.put(this.m, r.color); this.domes.setMatrixAt(n, this.m);
       const wide = r.boost ? 1.35 : 1, long = 0.25 + Math.min(1, r.speed / 17) * 0.85 + (r.boost ? 1.5 : 0) + 0.12 * Math.sin(T * 47 + n), c = r.boost ? HOT : FIRE;
       this.flames.put(this.m, 0, 0, -0.5, 0.1 * wide, long, c); this.flames.put(this.m, 0.32, -0.08, -0.47, 0.05 * wide, long * 0.75, c); this.flames.put(this.m, -0.32, -0.08, -0.47, 0.05 * wide, long * 0.75, c);
       if (r.body) {
         r.wave = Math.max(0, r.wave - dt);
-        const b = r.body; b.obj.quaternion.copy(r.q); b.obj.position.copy(this.off.set(0, -0.1, 0.02).multiplyScalar(SIZE).applyQuaternion(r.q)).add(r.p); b.obj.scale.setScalar(0.44 * SIZE);
+        const b = r.body; b.obj.quaternion.copy(this.q); b.obj.position.copy(this.off.set(0, -0.1, 0.02).multiplyScalar(SIZE).applyQuaternion(this.q)).add(r.p); b.obj.scale.setScalar(0.44 * SIZE);
         b.pose({ dt, vx: 0, vy: 0, aim: Math.PI / 2 - r.turn * 0.3, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: r.wave > 0, weapon: undefined, size: 1 });
       }
       // The ribbon remembers where the ship was.
@@ -71,10 +82,10 @@ export class Crew {
       if (!r.path.length || r.path[0].distanceTo(tail) > 14) { r.path = Array.from({ length: LONG }, () => tail.clone()); r.since = 0; }
       if (r.since > 0.028) { r.since %= 0.028; const last = r.path.pop()!; r.path.unshift(last.copy(tail)); }
       r.path[0].copy(tail);
-      const power = Math.min(1, r.speed / 14) * (r.boost ? 1 : 0.7);
+      const gold = r.glow * 0.75, power = Math.min(1, r.speed / 14) * (r.boost ? 1 : 0.7);
       for (let i = 0; i < LONG; i++) {
         const p = r.path[i], q = r.path[Math.min(LONG - 1, i + 1)], o = r.path[Math.max(0, i - 1)], k = (n * LONG + i) * 2, a = Math.max(0.0002, (1 - i / (LONG - 1)) * power) * (i ? 1 : 0.6);
-        for (const s of [0, 1]) { position.setXYZ(k + s, p.x, p.y, p.z); way.setXYZ(k + s, o.x - q.x, o.y - q.y, o.z - q.z); tint.setXYZW(k + s, r.color.r, r.color.g, r.color.b, s ? a : -a); }
+        for (const s of [0, 1]) { position.setXYZ(k + s, p.x, p.y, p.z); way.setXYZ(k + s, o.x - q.x, o.y - q.y, o.z - q.z); tint.setXYZW(k + s, r.color.r + (2.2 - r.color.r) * gold, r.color.g + (1.45 - r.color.g) * gold, r.color.b + (0.4 - r.color.b) * gold, (s ? a : -a) * (1 + r.glow * 0.9)); }
       }
       n++;
     }

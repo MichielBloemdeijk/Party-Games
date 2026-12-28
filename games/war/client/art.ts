@@ -61,8 +61,12 @@ export function makePlanet(o: Look): { obj: THREE.Group; free: () => void } {
   const free = fuse(g, () => false);
   return { obj: g, free };
 }
-let bubbles: THREE.MeshBasicMaterial | undefined;
-export const makeShield = (): THREE.Mesh => new THREE.Mesh(ball(R * 1.55, 24), bubbles ??= new THREE.MeshBasicMaterial({ color: "#8fd8ff", transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
+let bubbles: THREE.ShaderMaterial | undefined;
+export const makeShield = (): THREE.Mesh => new THREE.Mesh(ball(R * 1.55, 24), bubbles ??= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: clock },
+  vertexShader: "varying vec3 n, v, p; void main() { p = position; n = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
+  // A thin bubble with a pattern of six-sided plates that light up in turn.
+  fragmentShader: `varying vec3 n, v, p; uniform float t; float hex(vec2 q) { q.x *= 1.1547; q.y += mod(floor(q.x), 2.) * .5; q = abs(fract(q) - .5); return abs(max(q.x * 1.5 + q.y, q.y * 2.) - 1.); }
+    void main() { vec3 P = normalize(p); float e = 1. - abs(dot(normalize(n), v)), line = smoothstep(.09, .0, hex(vec2(atan(P.z, P.x) * 3.2, P.y * 5.5))), run = smoothstep(.12, 0., abs(P.y - sin(t * .7) * 1.1)); gl_FragColor = vec4(vec3(.42, .78, 1.) * (pow(e, 3.) * .75 + line * (.05 + .5 * run) * (.35 + e) + .012), 1.); }` }));
 
 /** The ship of a side, which is its home on this map, with the paint of the real ship if there is any. Its people stand on top. */
 export function makeHome(color: string, [top = "#eef2fb", legs = "#2a3148"]: readonly string[] = []): { obj: THREE.Group; free: () => void } {

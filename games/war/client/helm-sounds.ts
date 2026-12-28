@@ -6,6 +6,9 @@ const TONES = {
   honk: { length: 0.55, notes: [[0, 311, 311, 0.3, 0.42], [0, 392, 392, 0.3, 0.34], [0.2, 311, 311, 0.2, 0.42], [0.2, 392, 392, 0.2, 0.34]] },
   boost: { length: 0.9, notes: [[0, 90, 260, 0.3, 0.35]], noise: [0.9, 0.3, 300, 3800] },
   dust: { length: 0.35, notes: [[0, 1568, 1570, 0.09, 0.16], [0.05, 2093, 2093, 0.1, 0.13]] },
+  stamp: { length: 0.8, notes: [[0, 120, 62, 0.12, 0.7], [0.05, 523, 523, 0.16, 0.24], [0.13, 659, 659, 0.16, 0.24], [0.21, 1046, 1048, 0.3, 0.26]], noise: [0.5, 0.05, 1600, 200] },
+  arc: { length: 1, notes: [[0, 1046, 1046, 0.1, 0.2], [0.07, 1318, 1318, 0.1, 0.2], [0.14, 1568, 1568, 0.12, 0.2], [0.21, 2093, 2096, 0.4, 0.2]] },
+  five: { length: 0.5, notes: [[0, 880, 880, 0.05, 0.3], [0.05, 1318, 1320, 0.2, 0.26]], noise: [0.9, 0.05, 3800, 700] },
   open: { length: 0.3, notes: [[0, 523, 523, 0.06, 0.2], [0.06, 784, 786, 0.09, 0.2]] },
   bump: { length: 0.3, notes: [[0, 190, 80, 0.07, 0.6]], noise: [0.35, 0.04, 1200, 300] },
   roll: { length: 0.6, notes: [[0, 330, 990, 0.2, 0.18]], noise: [0.4, 0.2, 900, 3000] },
@@ -17,9 +20,9 @@ const TONES = {
 } satisfies Record<string, Tone>;
 export type HelmTone = keyof typeof TONES;
 const ready = {} as Record<HelmTone, AudioBuffer[]>;
-export function helmTone(name: HelmTone, gain = 0.5): void {
+export function helmTone(name: HelmTone, gain = 0.5, speed = 1): void {
   if (volume.value <= 0 || gain < 0.02) return;
-  playSound(ready[name] ??= makeSounds((rate) => renderTone(TONES[name], rate), 1), gain);
+  playSound(ready[name] ??= makeSounds((rate) => renderTone(TONES[name], rate), 1), gain, speed);
 }
 
 export class Engine {

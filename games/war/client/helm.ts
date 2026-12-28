@@ -6,6 +6,7 @@ import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Campaign } from "../campaign.ts";
 import { DOES, FLIGHT, HELM, flyers, pack, type Pose } from "../helm.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
+import { planetName } from "../spec.ts";
 import { cardOf, type Act } from "./helm-card.ts";
 import { Crew, type Rider } from "./crew.ts";
 import { Finds } from "./finds.ts";
@@ -13,11 +14,12 @@ import { Engine, helmTone } from "./helm-sounds.ts";
 import { amount, icon } from "./icons.ts";
 import type { Tag } from "./labels.ts";
 import { Pilot, near, type World } from "./pilot.ts";
+import { Shouts, type Shout } from "./shouts.ts";
 import type { WarView } from "./view.ts";
 
 /** What the page knows and does for whoever flies. */
 export interface Page { view: WarView; send(o: Order): void; seen(): Seen | null; front(): Front | null; mine(): Mine; me: string; side(): number; rules(): Campaign; choosing(): boolean; color(id: string): string; skin(id: string): SkinDef; colors(): string[]; visit(at: string): void; left(): void; calm(): boolean }
-interface Other { rider: Rider; list: { t: number; p: Pose }[]; does: number; seen: number }
+interface Other { waved: number; rider: Rider; list: { t: number; p: Pose }[]; does: number; seen: number }
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 const LATE = 160;
 
@@ -48,7 +50,10 @@ export class Helm {
   private count = el("span", { className: "helm-dust", hidden: true });
   private turnButton = el("button", { className: "helm-turn", hidden: true });
   private hint = el("div", { className: "helm-hint", hidden: true });
-  private edge = el("div", { className: "helm-edge" });
+  private edge = el("div", { className: "helm-edge" }); private stamp = el("p", { className: "helm-stamp", hidden: true }); private shouts = new Shouts();
+  /** A line from the card to what it is about, and a ring around that. */
+  private link = (() => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "helm-link"); s.innerHTML = "<path/>"; return s; })();
+  private halo = new THREE.Mesh(new THREE.RingGeometry(0.985, 1.012, 96), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
   private lines: THREE.LineSegments; private specks: THREE.Vector3[] = [];
 
   constructor(private page: Page) {
@@ -60,9 +65,11 @@ export class Helm {
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
     this.lines = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.lines.frustumCulled = false; this.lines.visible = false;
     for (let i = 0; i < n; i++) this.specks.push(new THREE.Vector3(Math.random() * 40, Math.random() * 18, Math.random() * 40));
-    page.view.scene.add(this.crew.obj, this.finds.obj, this.lines);
-    const small = (label: string, name: Parameters<typeof icon>[0], f: () => void) => el("button", { className: "helm-small", ariaLabel: label, title: label, onclick: f }, icon(name));
-    this.root.append(this.edge, this.toast, this.count, this.card, this.hint, el("div", { className: "helm-right" }, this.turnButton, el("div", { className: "helm-fun" }, small("Honk", "honk", () => this.honk()), small("Wave", "wave", () => this.wave())), this.boostButton), this.base);
+    this.halo.visible = false; page.view.scene.add(this.halo, this.crew.obj, this.finds.obj, this.lines);
+    const small = (label: string, name: Parameters<typeof icon>[0], f: () => void, key: string) => el("button", { className: "helm-small", ariaLabel: label, title: label, onclick: f }, icon(name), el("kbd", {}, key));
+    $("labels").after(this.shouts.root);
+    this.card.addEventListener("pointerenter", () => { this.held = 1e12; }); this.card.addEventListener("pointerleave", () => { this.held = performance.now() + 400; }); this.card.addEventListener("pointerdown", () => { this.held = Math.max(this.held, performance.now() + FLIGHT.calm * 1000); });
+    this.root.append(this.link as unknown as HTMLElement, this.edge, this.stamp, this.toast, this.count, this.card, this.hint, el("div", { className: "helm-right" }, this.turnButton, el("div", { className: "helm-fun" }, small("Honk", "honk", () => this.honk(), "E"), small("Wave", "wave", () => this.wave(), "Q")), this.boostButton), this.base);
     $("hud").before(this.pad); $("hud").append(this.root);
     this.listen();
   }
@@ -103,15 +110,31 @@ export class Helm {
       if (e.repeat) return;
       this.keys.add(e.code);
       if (e.code === "KeyE") this.honk(); if (e.code === "KeyQ") this.wave();
-      if (e.code === "Enter") (this.card.querySelector("button:enabled") as HTMLButtonElement | null)?.click();
+      if (e.code === "Enter") ((this.card.querySelector("button.main:enabled") ?? this.card.querySelector("button:enabled")) as HTMLButtonElement | null)?.click();
       if (/^(ArrowLeft|KeyA|ArrowRight|KeyD)$/.test(e.code)) { const now = performance.now(); if (now - this.pressed < 260 && this.last === e.code) this.spin(); this.pressed = now; this.last = e.code; }
     });
     addEventListener("keyup", (e) => this.keys.delete(e.code)); addEventListener("blur", () => { this.keys.clear(); this.button = false; this.stick = null; this.base.hidden = true; });
   }
   private pressed = 0; private last = ""; private active = true;
   private spin(): void { if (this.pilot.roll < 1) return; this.pilot.spin(this.hands.turn < 0 ? -1 : 1); this.does |= DOES.roll; helmTone("roll", 0.5); this.page.view.burst(this.pilot.p, new THREE.Color(this.page.color(this.page.me)), 14); }
-  honk(): void { this.does |= DOES.honk; helmTone("honk", 0.5); this.page.view.flash(this.pilot.p, new THREE.Color("#ffe9b0"), 0.35); }
-  wave(): void { this.does |= DOES.wave; const me = this.crew.all.get(this.page.me); if (me) me.wave = 2.2; }
+  honk(): void { this.does |= DOES.honk; this.loud(this.page.me, this.pilot.p, 0.5); }
+  /** A honk of anybody: a bubble, a ring, and everything close to it wobbles. */
+  private loud(id: string, p: THREE.Vector3, gain: number): void {
+    helmTone("honk", gain); this.shout(id, "honk"); this.page.view.honk(p, new THREE.Color(this.page.color(id)));
+    for (const [k, r] of this.crew.all) if (k !== id && r.p.distanceTo(p) < 13) { r.wobble = 1; if (k === this.page.me && this.on) this.shake = 0.7; }
+  }
+  private shout(id: string, kind: Shout): void { if (!this.page.calm()) this.shouts.add(id, kind, this.page.color(id)); }
+  private waved = -1e9;
+  wave(): void { this.does |= DOES.wave; const me = this.crew.all.get(this.page.me); if (me) me.wave = 2.2; this.waved = performance.now(); this.shout(this.page.me, "wave"); helmTone("open", 0.3); this.five(); }
+  /** Two who wave close to each other clap their hands. */
+  private five(): void {
+    const now = performance.now();
+    for (const [id, o] of this.others) if (now - this.waved < 2200 && now - o.waved < 2200 && o.rider.p.distanceTo(this.pilot.p) < 10) {
+      this.waved = o.waved = -1e9; this.shout(this.page.me, "five"); this.shout(id, "five"); helmTone("five", 0.6);
+      const mid = this.a.copy(o.rider.p).lerp(this.pilot.p, 0.5); this.page.view.burst(mid, new THREE.Color("#ffd36b"), 44, 0.4); this.page.view.flash(mid, new THREE.Color("#ffe9b0"), 0.8);
+      this.say(`High five with ${this.page.seen()?.people[id]?.name ?? "a friend"}!`, 2400); return;
+    }
+  }
   private tap(x: number, y: number): void {
     let best: World["places"][number] | null = null, close = 60;
     for (const o of this.world.places) { const s = this.page.view.project(this.a.set(o.x, o.y, o.z)); if (s.z > 1) continue; const d = Math.hypot(s.x - x, s.y - y) - this.page.view.scaleAt(this.b.set(o.x, o.y, o.z)) * o.r; if (d < close) { close = d; best = o; } }
@@ -140,14 +163,14 @@ export class Helm {
     document.body.classList.add("helm"); this.pad.hidden = this.root.hidden = false;
     helmTone("boost", 0.5);
     const touch = document.body.classList.contains("touch"), seen = Number(saved("war-flown") || 0); save("war-flown", String(seen + 1));
-    if (seen < 3) { this.hint.replaceChildren(...(touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, "or use W A S D, and Shift to boost")])); this.hint.hidden = false;  }
+    if (seen < 3) { this.hint.replaceChildren(...(touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, "or use W A S D. Shift boosts, E honks, Q waves")])); this.hint.hidden = false;  }
   }
   /** Back to the map. */
   stop(): void {
     if (!this.on) return;
     this.on = false; this.page.send({ k: "helm", at: null });
     this.page.view.hand(null, 1); this.crew.drop(this.page.me); this.engine.set(false, 0, false); this.keys.clear(); this.stick = null; this.button = false;
-    document.body.classList.remove("helm"); this.pad.hidden = this.root.hidden = this.base.hidden = true; this.card.hidden = true; this.lines.visible = false;
+    document.body.classList.remove("helm"); this.pad.hidden = this.root.hidden = this.base.hidden = true; this.card.hidden = true; this.lines.visible = this.halo.visible = false;
     this.page.left();
   }
   say(text: string, ms = 3600): void { this.toast.textContent = text; this.toast.hidden = false; this.said = performance.now() + ms; this.toast.style.animation = "none"; void this.toast.offsetWidth; this.toast.style.animation = ""; }
@@ -160,12 +183,12 @@ export class Helm {
     for (const [i, p] of flyers(all)) {
       const id = ids[i]; if (!id || id === this.page.me) continue;
       let o = this.others.get(id);
-      if (!o) { o = { rider: this.crew.rider(id, this.page.color(id), this.page.skin(id)), list: [], does: 0, seen: now }; o.rider.path = []; this.others.set(id, o); if (this.on) this.say(`${seen.people[id].name} flies too`); }
+      if (!o) { o = { waved: -1e9, rider: this.crew.rider(id, this.page.color(id), this.page.skin(id)), list: [], does: 0, seen: now }; o.rider.path = []; this.others.set(id, o); if (this.on) this.say(`${seen.people[id].name} flies too`); }
       o.list.push({ t: now, p }); if (o.list.length > 8) o.list.shift(); o.seen = now;
       const fresh = p.does & ~o.does; o.does = p.does;
       const far = this.on ? o.rider.p.distanceTo(this.pilot.p) : 60, loud = this.page.calm() ? 0 : clamp(1.1 - far / 60, 0, 1);
-      if (fresh & DOES.honk) { helmTone("honk", 0.45 * loud); this.page.view.flash(o.rider.p, new THREE.Color("#ffe9b0"), 0.35); }
-      if (fresh & DOES.wave) o.rider.wave = 2.2;
+      if (fresh & DOES.honk) this.loud(id, o.rider.p, 0.45 * loud);
+      if (fresh & DOES.wave) { o.rider.wave = 2.2; o.waved = now; this.shout(id, "wave"); if (this.on) this.five(); }
       if (fresh & DOES.roll) helmTone("roll", 0.35 * loud);
     }
     const here = new Set([...flyers(all)].map(([i]) => ids[i]));
@@ -219,8 +242,11 @@ export class Helm {
       const r = this.crew.rider(me, this.page.color(me), this.page.skin(me)); r.p.copy(p.p); r.q.copy(p.q); r.speed = p.speed; r.boost = p.boosting || p.lane; r.turn = this.hands.turn;
       this.eyeAt(false, dt);
       this.engine.set(true, p.speed, p.boosting); this.streaks(dt);
-      const got = this.finds.update(dt, T, p.p);
-      if (got) { this.dust += got; helmTone("dust", 0.3); this.count.replaceChildren(el("i"), String(this.dust)); this.count.hidden = false; this.count.classList.remove("pop"); void this.count.offsetWidth; this.count.classList.add("pop"); view.burst(p.p, new THREE.Color("#ffd36b"), 5); }
+      this.finds.update(dt, T, p.p, this.eye.p); const { n: got, rows } = this.finds.caught;
+      // Every next piece sounds a bit higher, as long as you keep catching.
+      if ((this.quiet += dt) > 1.3) this.streak = 0;
+      if (rows) { this.dust += 5 * rows; helmTone("arc", 0.45); this.say("The whole row! 5 extra", 1500); view.burst(p.p, new THREE.Color("#fff0b8"), 26); }
+      if (got) { this.dust += got; this.quiet = 0; helmTone("dust", 0.3, 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19][Math.min(8, this.streak++)] / 12) * 0.8); this.count.replaceChildren(el("i"), String(this.dust)); this.count.hidden = false; this.count.classList.remove("pop"); void this.count.offsetWidth; this.count.classList.add("pop"); view.burst(p.p, new THREE.Color("#ffd36b"), 4); }
       for (const f of this.finds.all) if (f.at.distanceTo(p.p) < f.r && !this.close.has(f.id)) { this.close.add(f.id); helmTone(f.id === "whale" ? "whale" : "find", 0.6); if (!this.told.has(f.id)) { this.told.add(f.id); this.say(f.text, 5000); } if (!this.found.has(f.id)) { this.found.add(f.id); save("war-finds", JSON.stringify([...this.found])); view.burst(f.at, new THREE.Color("#ffd36b"), 30); } } else if (f.at.distanceTo(p.p) > f.r * 2.5) this.close.delete(f.id);
       if (!this.hint.hidden && view.k > 0.9 && (this.still += this.hands.go > 0 ? dt : dt * 0.2) > 1.6) this.hint.hidden = true;
       this.sent += dt;
@@ -228,7 +254,18 @@ export class Helm {
       if (this.said && performance.now() > this.said) { this.toast.hidden = true; this.said = 0; }
       this.show();
     } else this.finds.update(dt, T, null);
-    this.crew.update(dt, T);
+    this.crew.update(dt, T); this.shouts.update(dt, (id) => this.whereIs(id));
+  }
+  private streak = 0; private quiet = 9;
+  /** Where somebody is on the screen, or at which edge. */
+  private whereIs(id: string): { x: number; y: number; edge: boolean } | null {
+    const r = this.crew.all.get(id); if (!r) return null;
+    const s = this.page.view.project(this.a.copy(r.p).setY(r.p.y + 0.7)), out = this.on ? this.rim(s) : null;
+    return out ? { ...out, edge: true } : s.z > 1 ? null : { x: s.x, y: s.y - 16, edge: false };
+  }
+  private rim(s: THREE.Vector3): { x: number; y: number; dx: number; dy: number } | null {
+    const behind = s.z > 1, x = behind ? innerWidth - s.x : s.x, y = behind ? innerHeight + 200 : s.y, m = 34; if (!behind && x >= m && x <= innerWidth - m && y >= 70 && y <= innerHeight - m) return null;
+    const cx = innerWidth / 2, cy = innerHeight / 2, dx = x - cx, dy = y - cy, k = Math.min((cx - m) / Math.max(1, Math.abs(dx)), (cy - 80) / Math.max(1, Math.abs(dy))); return { x: cx + dx * k, y: cy + dy * k, dx, dy };
   }
   private close = new Set<string>(); private told = new Set<string>();
   lay(seed: number): void { this.finds.lay(seed, this.world.places); }
@@ -260,13 +297,36 @@ export class Helm {
 
   /** What is the closest thing, with a bit of patience before it changes. */
   private closest(): number | null {
-    let best: number | null = null, close: number = FLIGHT.near;
-    for (const o of this.world.places) { const d = Math.hypot(o.x - this.pilot.p.x, o.z - this.pilot.p.z) - (o.i === this.at ? 1.6 : 0); if (d < close) { close = d; best = o.i; } }
-    return best;
+    let best: number | null = null, close: number = FLIGHT.near, now = 1e9; const p = this.pilot, t = performance.now();
+    // What is in front of you counts as closer than what is behind you.
+    for (const o of this.world.places) { const x = o.x - p.p.x, z = o.z - p.p.z, d = Math.hypot(x, z), seen = d * (1.12 - 0.12 * (x * p.ahead.x + z * p.ahead.z) / Math.max(1, d)); if (o.i === this.at) now = seen; if (seen < close) { close = seen; best = o.i; } }
+    if (best === this.at) { this.other = 0; return best; }
+    if (this.at !== null && t < this.held) return this.at;
+    // The same card stays until you are really gone, or something else is much closer for a while.
+    if (this.at !== null && now < FLIGHT.near * 1.35) { if (best === null || close > now * FLIGHT.closer) { this.other = 0; return this.at; } if (!this.other) this.other = t; if (t - this.other < FLIGHT.patience * 1000) return this.at; }
+    this.other = 0; return best;
   }
+  /** Until when the card may not change, and since when something else is closer. */
+  private held = 0; private other = 0;
+  /** What the card is about. Its name is already on the card. */
+  get seen(): number | null { return this.card.hidden ? null : this.at; }
+  /** Draws the ring around what the card is about, and the line to it. */
+  private tie(): void {
+    const at = this.seen, on = at !== null; this.link.style.display = on ? "" : "none"; this.halo.visible = on; if (!on) return;
+    const { view } = this.page, e = view.camera.position, o = view.spot(at, this.a), far = o.distanceTo(e), size = 2.78, gold = this.page.mine().planet === at && this.page.choosing();
+    // The ring turns to the camera and is just as big as the edge of the planet that you see.
+    this.halo.position.copy(o); this.halo.lookAt(e); this.halo.scale.setScalar(size * far / Math.sqrt(Math.max(1, far * far - size * size))); (this.halo.material as THREE.MeshBasicMaterial).color.set(gold ? "#ffc94d" : this.card.style.getPropertyValue("--own")).multiplyScalar(1.15);
+    const s = view.project(o.clone()), b = this.card.getBoundingClientRect(), l = this.link.children[0]; this.link.style.setProperty("--own", gold ? "#ffc94d" : this.card.style.getPropertyValue("--own"));
+    const low = innerWidth < 560, x0 = low ? Math.max(b.left + 20, Math.min(b.right - 20, s.x)) : b.right, y0 = low ? b.bottom : b.top + 26, q = this.b; let best = 1e9, x1 = 0, y1 = 0;
+    for (let i = 0; i < 20 && s.z < 1; i++) { const t = i / 20 * Math.PI * 2; view.project(this.halo.localToWorld(q.set(Math.cos(t), Math.sin(t), 0))); const d = Math.hypot(q.x - x0, q.y - y0); if (q.z < 1 && d < best) { best = d; x1 = q.x; y1 = q.y; } }
+    l.setAttribute("d", best < 1e9 && best > 12 && !(x1 > b.left && x1 < b.right && y1 > b.top && y1 < b.bottom) ? `M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}` : "");
+  }
+  private mark(text: string): void { this.stamp.textContent = text; this.stamp.hidden = false; this.stamp.style.animation = "none"; void this.stamp.offsetWidth; this.stamp.style.animation = ""; clearTimeout(this.stamped); this.stamped = window.setTimeout(() => { this.stamp.hidden = true; }, 1500); }
+  private stamped = 0;
   private show(): void {
     const seen = this.page.seen(), side = this.page.side(); if (!seen) return;
     const at = this.pilot.speed > FLIGHT.boost * 0.62 ? null : this.closest(), mine = this.page.mine(), front = this.page.front(), choosing = this.page.choosing();
+    const o = at === null ? null : this.world.places.find((q) => q.i === at); this.pilot.orbit = o ? { x: o.x, z: o.z, r: o.r } : null;
     if (at !== this.at) { this.at = at; if (at !== null) helmTone("open", 0.22); }
     const look = at === null ? null : cardOf({ seen, front, mine, me: this.page.me, side, rules: this.page.rules(), choosing, at, carry: this.carry }), key = JSON.stringify([at, look]);
     if (key !== this.cardKey) {
@@ -284,10 +344,15 @@ export class Helm {
     // Your turn, so that nobody has to go back to the map to end it.
     const chosen = choosing && mine.planet >= 0, eco = seen.war.rules.economy, done = seen.go.includes(this.page.me); this.turnButton.hidden = !chosen || !eco;
     if (chosen && eco) { this.turnButton.classList.toggle("done", done); setText(this.turnButton, done ? "Turn ended" : "End turn"); this.turnButton.onclick = () => this.page.send({ k: "go" }); }
-    this.point(seen);
+    this.point(seen); this.tie();
   }
   private act(a: Act): void {
-    if (a.order) { this.page.send(a.order); helmTone("open", 0.4); if (a.order.k === "send") this.carry = -1; }
+    this.held = Math.max(this.held, performance.now() + FLIGHT.calm * 1000);
+    if (a.order) {
+      this.page.send(a.order); helmTone(a.order.k === "choose" ? "stamp" : "open", 0.5);
+      if (a.order.k === "choose") { const name = planetName(a.order.planet); this.mark(a.text === "Defend it" ? `You defend ${name}` : `You go to ${name}`); this.page.view.burst(this.page.view.spot(a.order.planet, this.a), new THREE.Color("#ffc94d"), 40, 2.6); }
+      else if (a.order.k === "escort") this.say(`A fleet goes to ${planetName(a.order.planet)}`, 1800); else if (a.order.k === "build") this.say(`${a.text.replace(/ \d+$/, "")} ordered`, 1800); if (a.order.k === "send") this.carry = -1;
+    }
     if (a.go && "carry" in a.go) { this.carry = a.go.carry; this.cardKey = ""; }
     if (a.go && "visit" in a.go) { helmTone("dock", 0.6); this.page.visit(a.go.visit); }
   }
@@ -295,12 +360,11 @@ export class Helm {
   private point(seen: Seen): void {
     for (const id of [...this.arrows.keys()]) if (!this.others.has(id)) { this.arrows.get(id)!.remove(); this.arrows.delete(id); }
     for (const [id, o] of this.others) {
-      const s = this.page.view.project(this.a.copy(o.rider.p)), behind = s.z > 1, x = behind ? innerWidth - s.x : s.x, y = behind ? innerHeight + 200 : s.y, m = 34, off = behind || x < m || x > innerWidth - m || y < 70 || y > innerHeight - m;
+      const at = this.rim(this.page.view.project(this.a.copy(o.rider.p)));
       let e = this.arrows.get(id);
       if (!e) { e = el("div", { className: "helm-arrow" }, el("i"), el("b", {}, seen.people[id].name)); e.style.setProperty("--own", this.page.color(id)); this.edge.append(e); this.arrows.set(id, e); }
-      e.hidden = !off; if (!off) continue;
-      const cx = innerWidth / 2, cy = innerHeight / 2, dx = x - cx, dy = y - cy, k = Math.min((cx - m) / Math.max(1, Math.abs(dx)), (cy - 80) / Math.max(1, Math.abs(dy)));
-      e.style.transform = `translate(${cx + dx * k}px, ${cy + dy * k}px) translate(-50%, -50%)`; (e.firstChild as HTMLElement).style.transform = `rotate(${Math.atan2(dy, dx)}rad)`;
+      e.hidden = !at; if (!at) continue;
+      e.style.transform = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`; (e.firstChild as HTMLElement).style.transform = `rotate(${Math.atan2(at.dy, at.dx)}rad)`;
     }
   }
   /** Names over everybody who flies, also for whoever looks at the map. */

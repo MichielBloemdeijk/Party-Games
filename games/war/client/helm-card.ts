@@ -18,7 +18,7 @@ export function cardOf(o: Look): Card | null {
     const x = war.sides[k]; if (!x) return null;
     const people = x.people.filter((id) => !seen.people[id].bot), acts: Act[] = [];
     if (front) return battle(o, count + k, k === side ? "Your ship" : `The ship of ${name(k)}`, k);
-    if (seen.homes && side >= 0) for (const id of k === side ? [me] : people) acts.push({ text: k === side ? "Dock at your ship" : `Visit ${seen.people[id].name}`, icon: "ship", go: { visit: id === me ? "" : id }, main: true });
+    if (seen.homes && side >= 0) { if (k === side) acts.push({ text: "Dock at your ship", icon: "ship", go: { visit: "" }, main: true }, { text: "Go to my planet", icon: "home", go: { visit: me } }); else for (const id of people) acts.push({ text: `Visit ${seen.people[id].name}`, icon: "ship", go: { visit: id }, main: true }); }
     return { title: k === side ? "Your ship" : `The ship of ${name(k)}`, owner: k === side ? "home" : "always safe", side: k, facts: [["star", `${x.stars} stars`], ["planet", `${c.owned(k).length} planets`]], fleets: fleetsAt(seen, at), text: k === side ? "" : !people.length ? "A bot lives here. It never opens the door." : seen.homes ? "" : "The door is closed now.", acts };
   }
   const p = war.planets[at]; if (!p) return null;
@@ -45,7 +45,8 @@ export function cardOf(o: Look): Card | null {
     }
     if (eco && !own && !can && !p.dark && !p.shield && !(p.owner >= 0 && war.sides[p.owner].safe)) { const cost = c.gateCost(side); acts.push({ text: "Open a gate", icon: "planet", order: { k: "gate", planet: at }, cost: [cost, "energy"], off: S.goods.energy < cost }); }
   }
-  if (own && seen.homes) acts.push({ text: "Land", icon: "home", go: { visit: me } });
+  // Your turn is over. One button takes it back.
+  if (o.choosing && seen.go.includes(me)) acts.splice(0, acts.length, { text: "Change my mind", icon: "deal", order: { k: "go" } });
   return { title: planetName(at), owner: whose(p.owner), side: p.owner, game: c.big || p.game, kind: eco ? p.kind : "", facts, fleets: fleetsAt(seen, at), text, acts };
 }
 const fleetsAt = (seen: Seen, at: number): [number, number][] => seen.war.sides.map((x, i) => [i, x.fleets.filter((f) => (f < 0 ? -1 - i : f) === at).length] as [number, number]).filter(([, n]) => n);

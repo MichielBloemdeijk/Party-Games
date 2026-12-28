@@ -81,7 +81,7 @@ export class Armada {
     for (const w of [this.big, this.little, this.small, this.stations]) w.begin();
     this.flames.begin();
     for (const c of this.crafts.values()) {
-      const boat = c.kind === "person", want = (c.slot / c.of) * Math.PI * 2 + (c.at + 60) * 1.3, r = R * grow * (c.at < 0 ? 1.75 : boat ? 1.42 : 1.86) + (boat ? 0 : far * 1.5);
+      const boat = c.kind === "person", want = (c.slot / c.of) * Math.PI * 2 + (c.at + 60) * 1.3, r = R * grow * (c.at < 0 ? 1.75 : boat ? 1.62 : 2.2) + (boat ? 0 : far * 1.5);
       let turn = (want - c.angle) % (Math.PI * 2); if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2;
       c.angle += turn * Math.min(1, dt * 1.2);
       const g = c.angle + T * (boat ? 0.42 : 0.16), old = this.x.copy(c.p);

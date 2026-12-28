@@ -74,8 +74,8 @@ void main() {
 }`;
 const CLOUDS = `precision highp float; varying vec2 u; uniform mat3 face; ${NOISE3}
 vec3 swirl(vec3 p, vec3 at, float w, float k) { float t = k * exp(-dot(p - at, p - at) / (w * w)), s = sin(t), c = cos(t); return p * c + cross(at, p) * s + at * dot(at, p) * (1. - c); }
-float cover(vec3 p) { p = swirl(p, normalize(vec3(.5, .45, .74)), .34, 5.); p = swirl(p, normalize(vec3(-.8, -.38, .46)), .42, -5.5); p = swirl(p, normalize(vec3(.3, -.5, -.8)), .36, -5.); p = swirl(p, normalize(vec3(-.45, .5, -.74)), .4, 4.6);
-  vec3 q = p * vec3(1., 1.5, 1.), w = vec3(fbm(q * 1.7, 4), fbm(q * 1.7 + 4.1, 4), fbm(q * 1.7 + 8.3, 4)); return .5 + .75 * fbm(q * 2.1 + w * 1.5, 7) + .12 * fbm(q * 13. + w * 4., 3); }
+float cover(vec3 p) { p = swirl(p, normalize(vec3(.5, .45, .74)), .4, 2.4); p = swirl(p, normalize(vec3(-.8, -.38, .46)), .46, -2.6); p = swirl(p, normalize(vec3(.3, -.5, -.8)), .4, -2.2); p = swirl(p, normalize(vec3(-.45, .5, -.74)), .42, 2.3);
+  vec3 q = p * 1.12, w = vec3(fbm(q * 1.7, 4), fbm(q * 1.7 + 4.1, 4), fbm(q * 1.7 + 8.3, 4)); return .5 + .75 * fbm(q * 2.1 + w * 1.5, 7) + .12 * fbm(q * 13. + w * 4., 3); }
 void main() { vec3 d = normalize(face * vec3(u * 2. - 1., 1.)); gl_FragColor = vec4(clamp(cover(d), 0., 1.), clamp(cover(d.zxy + 3.), 0., 1.), 0., 1.); }`;
 
 /** How a square is laid on each side of a cube, the way the graphics card reads it back. */
@@ -245,7 +245,7 @@ export class World {
       fragmentShader: `varying vec2 p; varying vec3 w; uniform float r0, r1, dim, t, near; uniform vec3 c, sun; float h1(float x) { return fract(sin(x * 91.7) * 4375.5); } float n1(float x) { float i = floor(x), f = fract(x); return mix(h1(i), h1(i + 1.), f * f * (3. - 2. * f)); } float h2(vec2 q) { return fract(sin(dot(q, vec2(12.9, 78.2))) * 43758.5); }
         void main() { float r = length(p), f = (r - r0) / (r1 - r0), a = (.2 + .8 * n1(r * 22.)) * (.55 + .6 * n1(r * 90.)) * smoothstep(0., .05, f) * smoothstep(1., .9, f) * (1. - .9 * smoothstep(.035, .015, abs(f - .6)));
           // Close by it is made of stones.
-          vec2 g = vec2(r * 70., (atan(p.y, p.x) + t * .02 / r) * 60.), i = floor(g); float stone = step(.55, h2(i)) * smoothstep(.45, .2, length(fract(g) - .5)); a = mix(a, a * (.45 + 1.3 * stone), near);
+          float turn = atan(p.y, p.x) + t * .02 / r, stone = 0.; for (int k = 0; k < 2; k++) { float z = k == 0 ? 105. : 47., row = floor(r * z), o = h1(row + float(k) * 31.); vec2 g = vec2(r * z, (turn + o * 6.) * z * 1.5), i = vec2(row, floor(g.y)); float big = h2(i + float(k) * 7.); stone = max(stone, step(k == 0 ? .5 : .82, big) * smoothstep(.12 + .36 * h2(i + 3.), .04, length(fract(g) - .5 - (vec2(h2(i + 5.), h2(i + 9.)) - .5) * .4)) * (.5 + .5 * h2(i + 11.))); } a = mix(a, a * (.62 + .9 * stone), near);
           vec3 k = normalize(w) * r; float along = dot(k, sun), off = length(k - sun * along), shade = along < 0. ? smoothstep(.94, 1.06, off) : 1.; vec3 col = c * (.05 + 1.25 * shade) * (.8 + .4 * n1(r * 31. + 7.));
           gl_FragColor = vec4(mix(col, vec3(dot(col, vec3(.33))) * .4, dim), a * .92);
           #include <tonemapping_fragment>
