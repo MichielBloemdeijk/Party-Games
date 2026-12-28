@@ -144,5 +144,5 @@ export const GOALS = {
 export type Goal = keyof typeof GOALS;
 
 /** So that people can say where they go. */
-export const PLANETS = ["Wobble", "Blob", "Grumble", "Noodle", "Fizz", "Bonk", "Mopsy", "Crumpet", "Zonk", "Tumble", "Peanut", "Gloop", "Waffle", "Snooze", "Bramble", "Hiccup", "Doodle", "Pickle", "Muffin", "Twang", "Plop", "Jelly", "Nutmeg", "Bobbin", "Squeak", "Turnip"] as const;
+export const PLANETS = ["Wobble", "Blob", "Grumble", "Noodle", "Fudge", "Bonk", "Mopsy", "Crumpet", "Zonk", "Tumble", "Peanut", "Gloop", "Waffle", "Snooze", "Bramble", "Hiccup", "Doodle", "Pickle", "Muffin", "Twang", "Plop", "Jelly", "Nutmeg", "Bobbin", "Squeak", "Turnip"] as const;
 export const planetName = (i: number): string => PLANETS[i % PLANETS.length];

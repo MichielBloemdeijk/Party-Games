@@ -11,6 +11,7 @@ import { planetName } from "../spec.ts";
 import { cardOf, type Act } from "./helm-card.ts";
 import { Crew, type Rider } from "./crew.ts";
 import { Beams } from "./beams.ts";
+import { emblem } from "./emblems.ts";
 import { Finds } from "./finds.ts";
 import { Garage } from "./garage.ts";
 import { RACE, Race, type Raced } from "./race.ts";
@@ -336,7 +337,8 @@ export class Helm {
       if (this.said && performance.now() > this.said) { this.toast.hidden = true; this.said = 0; }
       this.show();
     } else this.finds.update(dt, T, null);
-    this.race.update(dt, T, me, this.on, this.tinted.set(this.page.color(me)), view.camera.position);
+    if (this.page.seen()) this.tinted.set(this.page.color(me));
+    this.race.update(dt, T, me, this.on, this.tinted, view.camera.position);
     const has = this.holder ? this.crew.all.get(this.holder) : null; this.star.update(dt, T, (this.on && this.others.size > 0) || !!has, has?.p ?? null, has?.speed ?? 0, view.camera.position);
     const goes = this.on && this.page.choosing() && this.page.mine().planet < 0; if ((this.looked -= dt) < 0) { this.looked = 0.4; this.near = goes ? this.page.rules().reach(this.page.side()) : []; } this.beams.update(dt, T, this.on ? this.near : [], this.tinted, view, p.p);
     if (!this.on && this.dock >= 0) this.moor(dt);
@@ -430,7 +432,7 @@ export class Helm {
         const lord = look.side >= 0 ? seen.war.sides[look.side].people[0] : "", wide = look.acts.filter((a) => !a.short), rest = look.acts.filter((a) => a.short).slice(0, 5);
         this.card.replaceChildren(
           el("header", {}, ...(look.game ? [gameIcon(look.game)] : []), el("div", {}, el("b", {}, look.title), el("small", {}, look.game ? gameName(look.game) : look.owner)), ...(lord ? [el("figure", { title: look.owner }, portrait(this.page.color(lord), this.page.skin(lord)))] : [])),
-          el("div", { className: "facts" }, ...(look.kind ? [el("span", {}, icon(look.kind as never))] : []), ...look.facts.map(([i, t]) => el("span", {}, icon(i), t)), ...look.fleets.map(([k, n]) => { const e = el("i", { className: "ships" }, icon("fleet"), String(n)); e.style.background = colors[k]; return e; })),
+          el("div", { className: "facts" }, ...(look.kind ? [el("span", {}, icon(look.kind as never))] : []), ...look.facts.map(([i, t]) => el("span", {}, icon(i), t)), ...look.fleets.map(([k, n]) => { const e = el("i", { className: "ships" }, emblem(colors[k]), icon("fleet"), String(n)); e.style.background = colors[k]; return e; })),
           ...(look.text ? [el("p", {}, look.text)] : []), ...(wide.length ? [el("div", { className: "acts" }, ...wide.map(button))] : []), ...(rest.length ? [el("div", { className: `rounds${rest.length < 4 ? " few" : ""}` }, ...rest.map(round))] : []));
         if (fresh) { this.card.style.animation = "none"; void this.card.offsetWidth; this.card.style.animation = ""; }
       }

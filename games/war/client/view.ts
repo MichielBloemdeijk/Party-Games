@@ -10,6 +10,7 @@ import type { Front, Seen } from "../schema.ts";
 import { Armada, berthOf, type Trip } from "./armada.ts";
 import { R as MODEL, clock, makeBeam, makeHome, makePlanet, makeShield, softDot, unitShape, worldOf } from "./art.ts";
 import { Film } from "./film.ts";
+import { Crests } from "./emblems.ts";
 import { Fights, attack, type Target } from "./fights.ts";
 import { formation } from "./fleets.ts";
 import { Belts, Borders, Hole, Lines, RING, Rings, Traffic, makeDepths, makeSuns, pixel, type Line } from "./galaxy.ts";
@@ -51,7 +52,7 @@ export class WarView {
   private moon: World; private isle: World;
   private shields: THREE.Mesh[] = [];
   private beam = makeBeam("#ffd166");
-  private hole: Hole; private belts = new Belts(); private borders = new Borders(); private lanes = new Lines(); private routes = new Lines(); private traffic = new Traffic(); private rings = new Rings();
+  private hole: Hole; private belts = new Belts(); private borders = new Borders(); private crests = new Crests(); private lanes = new Lines(); private routes = new Lines(); private traffic = new Traffic(); private rings = new Rings();
   /** Where the lanes are, for whoever flies along them. */
   ways: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
   /** Everything that you can fly to and into. */
@@ -105,7 +106,7 @@ export class WarView {
     this.fights = new Fights(this.scene); this.scene.add(this.fights.obj);
     this.armada = new Armada((i, out) => { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; return out.set(o?.x ?? 0, o?.y ?? 0, o?.z ?? 0); }, this.fights, { flash: (p, c, big) => this.flash(p, c, big) });
     this.armada.hostile = (a, b) => a !== b && !this.allies.some((p) => p === `${a}-${b}` || p === `${b}-${a}`);
-    this.scene.add(new THREE.HemisphereLight("#9fb4ff", "#2c2350", 0.85), key, rim, warm, this.space.obj, makeDepths(this.renderer), makeSuns(SUN), this.belts.obj, this.borders.mesh, this.lanes.mesh, this.routes.mesh, this.traffic.points, this.rings.mesh, this.hole.obj, this.beam, this.armada.obj, ...this.units);
+    this.scene.add(new THREE.HemisphereLight("#9fb4ff", "#2c2350", 0.85), key, rim, warm, this.space.obj, makeDepths(this.renderer), makeSuns(SUN), this.belts.obj, this.borders.mesh, this.crests.mesh, this.lanes.mesh, this.routes.mesh, this.traffic.points, this.rings.mesh, this.hole.obj, this.beam, this.armada.obj, ...this.units);
     this.beam.visible = false; this.beam.scale.set(R / MODEL, R / MODEL * 1.6, R / MODEL);
     this.studio = new Studio(this.renderer);
     this.moon = new World("rock", 91, 1); this.studio.add(this.moon);
@@ -364,7 +365,7 @@ export class WarView {
     for (const h of this.homes) this.dropHome(h);
     for (const m of this.shields) if (m) m.visible = false;
     this.duel_ = []; this.last_ = null; this.lit = false; this.armada.stage(-99, null);
-    this.beam.visible = false; this.lanes.set([]); this.routes.set([]); this.rings.set([]); this.traffic.set([]); this.borders.clear(); this.armada.clear();
+    this.beam.visible = false; this.lanes.set([]); this.routes.set([]); this.rings.set([]); this.traffic.set([]); this.borders.clear(); this.crests.set([]); this.armada.clear();
     this.globes = []; this.homes = []; this.people = []; this.flying = null; this.routeKey = this.ringKey = this.laneKey = ""; this.front = null; this.again = null;
   }
   private drawRings(seen: Seen, front: Front | null, marks: Marks): void {
@@ -375,7 +376,7 @@ export class WarView {
       if (g.gone >= 0) return;
       if (land >= 0 && war.planets[i].region === land) add(i, RING.region, "#ffe9b8", 0.9, R * 2.5);
       if (g.owner >= 0 && !still) add(i, RING.owner, g.color, 0.95);
-      if (front?.nodes[i].doomed) add(i, RING.doomed, "#ff3d2d", 1.4, R * 2.1);
+      if (front?.nodes[i].doomed) add(i, RING.doomed, "#ffffff", 1.25, R * 2.25);
       if (marks.selected === i || marks.mine === i) add(i, RING.chosen, "#ffc94d", 1.3, R * 2.15); else if (eye === i) add(i, RING.look, "#ffffff", 1, R * 2.15); else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, this.colors[marks.side ?? -1] ?? "#dfeaff", 1, R * 2.1);
     });
     this.homes.forEach((_, k) => { if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, "#ffd166", 1.25, R * 2.3); });
@@ -394,7 +395,7 @@ export class WarView {
     nodes.forEach((a, i) => { for (const j of a.next) { const b = nodes[j]; if (j < i || !b || a.gone || b.gone) continue; const same = a.owner >= 0 && a.owner === b.owner && !still; line(i, j, same ? new THREE.Color(colors[a.owner]).multiplyScalar(0.85) : pale, same ? 0.2 : 0.13, same); if (same && ties.length < 56) ties.push([i, j]); } });
     war.sides.forEach((s, i) => { for (const j of homeAt(s.seat, war.sides.length).next) if (!nodes[j].gone) { const mine = nodes[j].owner === i; line(-1 - i, j, new THREE.Color(colors[i]).multiplyScalar(mine ? 0.85 : 0.34), mine ? 0.2 : 0.12, mine); if (mine && ties.length < 56) ties.push([count + i, j]); } });
     this.lanes.set(list); this.traffic.set(ways); this.ways = list.map(({ a, b }) => ({ a, b }));
-    this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : still ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me, this.taken >= 0 ? this.globes[this.taken] : null);
+    this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : still ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me, this.taken >= 0 ? this.globes[this.taken] : null); this.crests.set(this.homes.map((h, i) => ({ x: h.x, z: h.z, color: colors[i] })));
   }
   private drawRoutes(all: Marks["routes"]): void {
     const key = JSON.stringify(all);

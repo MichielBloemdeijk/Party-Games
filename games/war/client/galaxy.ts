@@ -275,7 +275,10 @@ export class Rings {
             v += step(abs(q), x * .95) * smoothstep(.1, .09, x) * step(0., x) * (.7 + .4 * k) * far; }
           else if (kind == 5) { float s = .86; v = band(r, s, w * 1.1) * .95 + smoothstep(.5, s, r) * step(r, s) * .1; }
           else if (kind == 2) { float k = .5 + .5 * sin(t * 4.2), q = abs(fract((a - t * .35) / 1.5707963) - .5); v = band(r, .85, w * 1.7) * (1.05 + .45 * k) + smoothstep(w * 1.6, w * .6, abs(r - .94 - .02 * k)) * smoothstep(.2, .16, q) * 1.1 + smoothstep(.42, .85, r) * step(r, .85) * (.14 + .1 * k); }
-          else if (kind == 3) { float q = step(.5, fract(a * 5.7295779 * .5 - t * .8)); v = (smoothstep(.02, .0, abs(r - .88) - .035)) * (.35 + .8 * q) * (.7 + .5 * sin(t * 6.)); v += smoothstep(.3, .9, r) * step(r, .9) * .2; }
+          else if (kind == 3) {
+            // White and black, like the tape around a hole in the road, and it is pulled in. No empire has that.
+            float q = smoothstep(.44, .5, abs(fract(a * 1.9098593 + r * 5. + t * .55) - .5) * 2.), in_ = smoothstep(.70, .72, r) * smoothstep(.93, .91, r); v = in_ * q * .62 + band(r, .955, w) * .5 + band(r, .675, w) * .5;
+            float s = fract(r * 2.2 + t * .5); v += smoothstep(.3, .68, r) * step(r, .68) * smoothstep(.9, 1., s) * .5; }
           else { float q = abs(fract(a * 5.7295779) - .5); v = smoothstep(w, w * .4, abs(r - .96)) * smoothstep(.2, .14, q) * .5; }
           if (v < .003) discard; gl_FragColor = vec4(c.rgb * v * soft * smoothstep(1., .985, r), 1.); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;

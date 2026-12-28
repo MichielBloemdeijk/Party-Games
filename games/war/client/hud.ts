@@ -5,6 +5,7 @@ import { WHY } from "../../../core/shared/ship.ts";
 import { Campaign } from "../campaign.ts";
 import { UNIT_IDS, sizeOf } from "../finale.ts";
 import { KINDS, type Building, type Kind } from "../map.ts";
+import { chip } from "./emblems.ts";
 import { FIND_ICONS, amount, eachKind, icon, type Icon } from "./icons.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
 import { BUILDINGS, FOUND, GOALS, IDEAS, LAWS, LIMITS, MINUTES_PER_TURN, TWISTS, planetName, type Goal, type Idea, type Law, type Twist } from "../spec.ts";
@@ -21,7 +22,7 @@ const GOAL = { grow: "Grow", hold: "Hold", hunter: "Hunter", brave: "Brave" } as
 
 const BUILD_ICONS = { mine: "hammer", fort: "shield", yard: "fleet", monument: "star" } as const satisfies Record<keyof typeof BUILT, Icon>;
 const WHAT = { mine: "Gives two more every turn", fort: "Hard to take when you are away", yard: "Cheaper fleets", monument: "One more star every chapter" } as const satisfies Record<keyof typeof BUILT, string>;
-const dot = (color: string) => { const i = el("i", { className: "dot" }); i.style.background = color; return i; };
+const dot = chip;
 const list = (names: string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 const signed = (n: number) => n < 0 ? String(n) : `+${n}`;
 const time = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -106,7 +107,7 @@ export class WarHud {
         case "twist": return war.chooser === side ? ["You pick a new rule", "because you are in last place"] : [`${verb(war.chooser, "picks", "pick")} a new rule`, "Whoever is last may choose"];
         case "wait": return ["The war waits", `${seen.are} ${seen.are === 1 ? "person is" : "people are"} here, and it takes ${seen.need}`];
         case "over": return [n.battle ? "The battle is over" : "The war is over", ""];
-        case "finale": return front!.pause > 0 ? [`Act ${act} of ${front!.acts}`, "Get ready"] : [`Act ${act} of ${front!.acts}  ·  ${time(n.clock)}`, doomed ? `The black hole will eat the ${doomed} red planets` : "The last act. Crowns count the most now"];
+        case "finale": return front!.pause > 0 ? [`Act ${act} of ${front!.acts}`, "Get ready"] : [`Act ${act} of ${front!.acts}  ·  ${time(n.clock)}`, doomed ? `The black hole eats the ${doomed} planets with striped rings` : "The last act. Crowns count the most now"];
       }
     })();
     const small = front || stage === "over" || stage === "chapter" ? "" : `Chapter ${turn.chapter} of ${war.rules.chapters}, turn ${turn.turn} of ${war.rules.turns}${!settled && c.big ? `  ·  Big game: ${gameName(c.big)}` : ""}`;
@@ -121,7 +122,7 @@ export class WarHud {
       // Keep Find under the finger when the clock or a fleet count changes.
       this.part("top", ["collapse"], () => [el("div", {}, this.countdown, this.atRisk), this.find]);
       setText(this.countdown, `Black hole · ${time(n.clock)}`);
-      setText(this.atRisk, risk ? `${risk.ships} ${risk.ships === 1 ? "ship" : "ships"} on ${planetName(risk.at)}` : `${danger.planets} red ${danger.planets === 1 ? "planet" : "planets"} will vanish`);
+      setText(this.atRisk, risk ? `${risk.ships} ${risk.ships === 1 ? "ship" : "ships"} on ${planetName(risk.at)}` : `${danger.planets} striped ${danger.planets === 1 ? "planet" : "planets"} will vanish`);
       this.find.hidden = !risk;
       this.find.onclick = risk ? () => this.does.findFleet(risk) : null;
     } else this.part("top", [title, sub, small, soon, side >= 0 && !front], () => [
