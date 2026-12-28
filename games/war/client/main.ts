@@ -24,6 +24,7 @@ import { badge, destinations, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { bellClock } from "./boarding.ts";
 import { Flight } from "./flight.ts";
+import { prizeVisit } from "./prize-visit.ts";
 import { Opening, shortHelp } from "./intro.ts";
 import { Bell } from "./bell.ts";
 import { emblem } from "./emblems.ts";
@@ -276,6 +277,7 @@ const setShare = (n: number) => { share = n; dirty = true; };
 const hud = new WarHud({ send, keys: () => guide.showModal(), next: () => nextFleet(1), home, select: selectFrom, findFleet, share: setShare, whole: () => { view.show(); whole = true; dirty = true; }, menu: () => { if (menu) menu.open = true; }, help: () => help?.toggle(), focus, pickFleet: (i) => { flying = i; selected = -1; dirty = true; if (i >= 0) { tone("select"); view.show([-1 - side(), ...rules().owned(side()), ...rules().reach(side())]); } }, board: (at = "") => flight.board(at), winners: () => victory.show() });
 const story = battle ? battleStory(() => session?.room.send("match", { restart: true })) : warStory(() => session?.room.send("match", { lobby: true }));
 const reveal = new Reveal(), ceremony = new Ceremony(), goal = new GoalSign();
+const visitingPrizes = prizeVisit(story, round);
 const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }));
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 /** Aboard your ship, or at the helm of your small rocket. */
@@ -632,6 +634,7 @@ function frame(now: number): void {
   const next = seen?.stage ?? "";
   if (next !== "finale" && guide.open) guide.close();
   if (next !== stage) { const before = stage; stage = next; changed(before); }
+  if (visitingPrizes(stage === "over")) return;
   if (content) flight.update(dt);
   showRound();
   // The planet and the big name stay until the game has something to show.

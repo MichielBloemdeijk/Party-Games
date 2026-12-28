@@ -2,8 +2,13 @@ import { MINDS, type MindId } from "./minds.ts";
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, halfOrMore, noneOrHalf, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
+/** What the galaxy looks and sounds like. See client/skins/. */
+export const SKIN_IDS = ["space", "pirates", "sea", "garden", "toys"] as const;
+export type SkinId = (typeof SKIN_IDS)[number];
+
 export const SPEC = {
   world: {
+    skin: fair(anyway, pick("space", SKIN_IDS, "Where you are. Only changes looks, sounds and words")),
     factions: bool(false, "Everybody picks a faction with an advantage of its own. Off = all empires are equal"),
     startEnergy: num(14, 0, 200, "Energy everybody starts with"),
     systemYield: num(1, 0, 10, "Energy per round from a normal system"),

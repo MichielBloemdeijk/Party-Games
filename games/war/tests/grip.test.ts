@@ -64,4 +64,7 @@ test("whoever held everything is first, also with fewer crowns", () => {
   const got = battlePrizes(s, ["a", "b", "c"], { winner: 0, swept: true }, (id) => "abc".indexOf(id), (g) => g);
   expect(got.find((p) => p.title === "The last one laughing")).toMatchObject({ id: "a", text: "Held every planet at the end." });
   expect(got.find((p) => p.title === "Always almost")).toMatchObject({ id: "b", text: "Had 30 crowns, but not one planet." });
+  // With one act there is no "after the first act", also not for whoever wins with the fewest crowns.
+  const one = newStory(["a", "b", "c", "d"]); one.acts = [0]; one.crowns = [[0, 0, 0, 0], [1, 9, 8, 7]];
+  expect(battlePrizes(one, one.ids, { winner: 0, swept: true }, (id) => "abcd".indexOf(id), (g) => g).filter((p) => p.text.includes("first act"))).toEqual([]);
 });

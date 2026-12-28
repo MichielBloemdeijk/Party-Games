@@ -16,6 +16,7 @@ export class PracticeSim {
   private readonly start: () => PartySim;
   private sim: PartySim;
   private landed = 0;
+  private waitForInput = false;
 
   constructor(live: PartyState, content: Content, me: string, emit: (fx: Fx) => void) {
     this.me = me;
@@ -37,14 +38,15 @@ export class PracticeSim {
       sim.toLobby();
       sim.addPlayer(me, name);
       sim.setProfile(me, { skin, color, cls });
-      sim.setBots(3);
+      sim.setBots(copy.modes[mode].game === "magnets" ? 1 : 3);
       sim.setBotLevel(botLevel);
       sim.state.mode = mode;
       sim.state.level = level;
-      // Four players trigger the small-party multiplier. A custom floor can
-      // otherwise end inside the starting spots, knocking everyone out at once.
+      // Practise one flip without bumpers or pads. Leave room even on a custom floor.
       if (sim.id === "magnets") {
         const M = copy.magnets.main;
+        this.waitForInput = true;
+        M.rings = 1;
         M.few = Math.max(M.few, (Math.max(2, M.coreSize) + sim.radius * 2) / sim.fit(M.arena));
       }
       sim.startMatch();
@@ -61,6 +63,10 @@ export class PracticeSim {
   get content(): Content { return this.sim.content; }
 
   step(command: Command, dt: number): void {
+    if (this.waitForInput) {
+      if (!command.a && !command.mx && !command.my) return;
+      this.waitForInput = false;
+    }
     this.sim.apply(this.me, command, dt);
     this.sim.tick(dt);
     const p = this.state.players.get(this.me)!;
@@ -115,8 +121,8 @@ function setUp(sim: PartySim, me: string): void {
     case "cheers": {
       const tap = things("tap").find((t) => t.n)!;
       const { x, y } = spout(tap);
-      Object.assign(p, { x, y, aim: tap.a });
-      Object.assign(bot, { x: x + Math.cos(tap.a) * 1.4, y: y + Math.sin(tap.a) * 1.4, meter: 0.8 });
+      Object.assign(p, { x: x + Math.cos(tap.a) * 1.4, y: y + Math.sin(tap.a) * 1.4, aim: tap.a + Math.PI });
+      Object.assign(bot, { x, y, meter: 0.5 });
       s.clock = Math.min(s.clock, 4);
       break;
     }
@@ -153,13 +159,13 @@ function setUp(sim: PartySim, me: string): void {
       Object.assign(p, { x: -1.3, y: 0, aim: 0 });
       Object.assign(bot, { x: 1.3, y: 0, aim: Math.PI });
       break;
-    case "magnets":
-      // Two pairs, clear of the bumpers, with room to recoil on a flip.
-      sim.all().forEach(([, q], i) => {
-        Object.assign(q, { x: i % 2 ? -1 : 1, y: (i < 2 ? 1 : -1) * s.r * 0.4,
-          aim: i % 2 ? 0 : Math.PI, vx: 0, vy: 0 });
-      });
+    case "magnets": {
+      // A clear path to the right for the first fling.
+      const x = Math.min(1, c.magnets.main.kickRange / 2), y = s.r * 0.5;
+      Object.assign(p, { x: -x, y, aim: 0, vx: 0, vy: 0 });
+      Object.assign(bot, { x, y, aim: Math.PI, vx: 0, vy: 0 });
       break;
+    }
     case "shade":
       Object.assign(bot, { x: p.x + Math.cos(p.aim) * 1.4, y: p.y + Math.sin(p.aim) * 1.4 });
       break;
