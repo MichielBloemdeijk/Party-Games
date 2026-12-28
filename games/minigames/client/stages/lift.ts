@@ -9,7 +9,7 @@ import { dice } from "../../../../core/client/nature.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { clock, patch } from "../../../../core/client/shade.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { CALL, DOWN, FIGHT, UP, WAITING, cab, deep, hall, jumpPoints, lastCall } from "../../rules/lift.ts";
+import { CALL, DOWN, FIGHT, UP, WAITING, cab, deep, edgeRider, hall, jumpPoints, lastCall, pushTarget } from "../../rules/lift.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, put, still } from "../shapes.ts";
@@ -42,6 +42,7 @@ export class LiftStage extends Stage {
   private lamps: number[] = [];
   private bulbs: THREE.Mesh[] = [];
   private finger!: THREE.Group;
+  private kick = false;
   private guilty = ""; private blamed = 9;
   private view = { x: 0, y: 0, d: 0 };
   private shouts = new Shouts(this.k);
@@ -248,10 +249,35 @@ export class LiftStage extends Stage {
   private showBoard(on: number, t: Thing): void {
     const s = this.k.state(), p = s.players.get(this.k.me), L = this.k.content().lift.main; this.board.hidden = s.phase !== "playing";
     if (this.board.hidden) return;
-    const left = Math.max(0, s.clock - (s.beat === WAITING ? lastCall(L) : 0)), extra = on - t.n, me = p?.tag === 1, name = s.players.get(this.guilty)?.name ?? "Somebody", ride = s.beat === UP || s.beat === DOWN, fight = s.beat === FIGHT;
-    setText(this.clock, ride ? (s.beat === UP ? "↑" : "↓") : fight ? "!" : String(Math.ceil(left))); setText(this.count, `${on}/${t.n}`);
-    const say = ride ? (s.beat === UP ? (me ? `+${t.v}!` : "There they go!") : this.guilty === this.k.me ? "It was you!" : this.guilty ? `Thanks, ${name}!` : "One too many!") : s.beat === CALL ? (extra > 0 ? (me ? `Jump! ${extra} too many` : `${extra} too many!`) : extra === 0 ? "Just right" : "Going up") : fight ? (me ? "Hold on! Only one goes up" : "Only one goes up") : t.target ? `Last ride: one place, +${t.v}` : extra > 0 ? `${extra} too many!` : extra === 0 ? "Full!" : `${-extra} ${extra === -1 ? "place" : "places"} · +${t.v}`;
-    setText(this.says, say); const b = this.board.classList; b.toggle("hot", fight || s.beat === CALL || (!ride && left < 2.5)); b.toggle("bad", extra > 0 || s.beat === DOWN); b.toggle("good", s.beat === UP || (!ride && extra === 0));
+    const left = Math.max(0, s.clock - (s.beat === WAITING && !t.target ? lastCall(L) : 0)), extra = on - t.n, me = p?.tag === 1, name = s.players.get(this.guilty)?.name ?? "Somebody", ride = s.beat === UP || s.beat === DOWN, fight = s.beat === FIGHT;
+    const endangered = fight ? edgeRider(s, t)?.[1] : undefined;
+    if (endangered) this.k.marks.spot(endangered.x, endangered.y, 0.89, "#ff4527", 1 - s.clock / L.buck, { width: 0.19 });
+    setText(this.clock, ride ? (s.beat === UP ? "↑" : "↓") : String(Math.ceil(left)));
+    setText(this.count, `${on}/${t.n}`);
+    let say: string;
+    if (s.beat === UP) say = me ? `+${t.v}!` : "There they go!";
+    else if (s.beat === DOWN) say = this.guilty === this.k.me ? "It was you!" : this.guilty ? `Thanks, ${name}!` : "One too many!";
+    else if (s.beat === CALL) say = extra > 0 ? (me ? `Jump! ${extra} too many` : `${extra} too many!`) : extra === 0 ? "Just right" : "Going up";
+    else if (fight) say = me && endangered === p ? "Move in!" : "Edge goes out!";
+    else if (t.target) say = `Last seat · +${t.v}`;
+    else if (extra > 0) say = `${extra} too many!`;
+    else if (extra === 0) say = `Full · +${t.v}`;
+    else say = `${-extra} ${extra === -1 ? "place" : "places"} · +${t.v}`;
+    setText(this.says, say);
+    const b = this.board.classList;
+    b.toggle("hot", fight || s.beat === CALL || (!ride && left < 2.5));
+    b.toggle("bad", fight ? endangered === p : extra > 0 || s.beat === DOWN);
+    b.toggle("good", s.beat === UP || (!ride && extra === 0));
+    this.kick = false;
+    if (p?.alive && !ride && p.stun <= 0 && p.dashCd <= 0 && (s.beat === WAITING || fight || !p.tag)) {
+      const hit = pushTarget(s, p, L.reach);
+      if (hit) {
+        this.kick = hit.bag;
+        const color = hit.bag ? "#ffcd48" : "#7afff4";
+        this.k.marks.ring(hit.q.x, hit.q.y, hit.bag ? 0.76 : 0.6, color, { width: 0.14 });
+        this.k.marks.line(p.x, p.y, hit.q.x, hit.q.y, color);
+      }
+    }
     if (!ride && left < 3.2) { const n = Math.ceil(left * (s.beat === CALL ? 2 : 1)); if (n !== this.lastTick) sound("tick", 0.6, s.beat === CALL ? 1.5 : 1.1); this.lastTick = n; }
   }
   override update(dt: number): void {
@@ -315,7 +341,15 @@ export class LiftStage extends Stage {
     }
     return true;
   }
-  override buttons(p: Player): [string, string] { const s = this.k.state(), t = this.lift(), L = this.k.content().lift.main; return s.beat === CALL && p.tag === 1 && t ? ["", `Jump +${jumpPoints(L, this.load() - t.n)}`] : s.beat === UP || s.beat === DOWN ? ["", ""] : ["Push", ""]; }
+  override plate(p: Player): string {
+    const s = this.k.state();
+    return s.phase === "playing" && s.beat === WAITING && p.tag === 1 && p === s.players.get(this.k.me) ? "IN" : "";
+  }
+  override buttons(p: Player): [string, string] {
+    const s = this.k.state(), t = this.lift(), L = this.k.content().lift.main;
+    if (s.beat === CALL && p.tag === 1 && t) return ["", `Jump +${jumpPoints(L, this.load() - t.n)}`];
+    return s.beat === UP || s.beat === DOWN || p.tag === 2 ? ["", ""] : [this.kick ? "Kick" : "Push", ""];
+  }
   override how(): [string, string] { return ["Push people, or a suitcase", "Jump off when the bell rings"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 : 1 - p.dashCd / this.k.content().lift.main.pause; }
   override score(p: Player): string { return String(Math.round(p.score)); }

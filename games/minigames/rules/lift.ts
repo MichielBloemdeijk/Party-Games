@@ -2,7 +2,7 @@ import { go, type Brain } from "../bots.ts";
 import { sizeOf, walk } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
 import type { Entry } from "../spec.ts";
-import { Mini, type Moves } from "./mini.ts";
+import { Mini, type Moves, type Seen } from "./mini.ts";
 
 // The landing goes from -hx to hx and from -hy to hy, with the shaft in the back wall. The lift sticks out of that wall, open on three sides.
 // state.beat = WAITING, CALL, UP or DOWN, state.clock = seconds left of that.
@@ -19,6 +19,31 @@ export const hall = (r: number) => ({ hx: r * 1.04, hy: r * 0.64 });
 export const cab = (t: { r: number }) => ({ hx: t.r * 1.16, hy: t.r * 0.8 });
 /** How far somebody is outside of the lift. Less than 0 is inside. */
 export function outside(t: { x: number; y: number; r: number }, x: number, y: number): number { const b = cab(t); return Math.max(Math.abs(x - t.x) - b.hx, y - t.y - b.hy); }
+
+/** Who will be thrown out right now. The warning tracks the same edge as the lift. */
+export function edgeRider(s: Seen, t: Thing): [string, Player] | undefined {
+  let nearest: [string, Player] | undefined, edge = -Infinity;
+  for (const [id, p] of s.players) {
+    if (!p.inGame || !p.alive || p.tag !== 1) continue;
+    const d = outside(t, p.x, p.y);
+    if (d > edge) { nearest = [id, p]; edge = d; }
+  }
+  return nearest;
+}
+
+/** One person or bag in front of you. Players win an exact tie. */
+export function pushTarget(s: Seen, p: Player, reach: number) {
+  let hit: { bag: true; q: Thing } | { bag: false; q: Player; id: string } | undefined;
+  const c = Math.cos(p.aim), n = Math.sin(p.aim);
+  const nearer = (q: Thing | Player) => {
+    const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
+    if (d >= reach || dx * c + dy * n <= d * 0.4) return false;
+    reach = d; return true;
+  };
+  for (const [id, q] of s.players) if (p !== q && q.inGame && q.alive && (q.tag === p.tag || s.beat === WAITING) && nearer(q)) hit = { bag: false, q, id };
+  if (s.beat === WAITING) for (const q of s.things.values()) if (q.kind === "case" && nearer(q)) hit = { bag: true, q };
+  return hit;
+}
 
 /** Leave time to board even when the host sets very short rides. */
 export const lastCall = (l: Entry<"lift">) => Math.min(l.call, l.wait * 0.4);
@@ -134,16 +159,18 @@ export class Lift extends Mini {
     const L = this.L, S = this.sim, c = Math.cos(p.aim), n = Math.sin(p.aim);
     p.dashCd = L.pause;
     p.vx += c * L.lunge * S.W.push; p.vy += n * L.lunge * S.W.push;
-    // Only the one right in front of you.
-    const front = <T extends { x: number; y: number }>(list: { o: string; q: T }[]) => list.map(({ o, q }) => { const dx = q.x - p.x, dy = q.y - p.y; return { o, q, dx, dy, d: Math.hypot(dx, dy) }; }).filter((h) => h.d < L.reach && h.dx * c + h.dy * n > h.d * 0.4).sort((x, y) => x.d - y.d)[0];
-    const hit = front(S.up().filter(([o, q]) => o !== id && (q.tag === p.tag || this.s.beat === WAITING)).map(([o, q]) => ({ o, q }))), box = this.s.beat === WAITING ? front(this.cases.map((x) => ({ o: "", q: x.t, x }))) : undefined;
-    if (box && (!hit || box.d < hit.d)) {
-      const x = this.cases.find((o) => o.t === box.q)!;
+    const hit = pushTarget(this.s, p, L.reach);
+    if (hit?.bag) {
+      const x = this.cases.find((o) => o.t === hit.q)!;
       x.vx = c * L.casePush; x.vy = n * L.casePush; x.t.owner = id; S.do("kick", id, x.t.x, x.t.y, p.aim);
-    } else if (hit) { S.shove(hit.q, hit.dx || 0.01, hit.dy, L.push); hit.q.stun = 0.35; S.emit({ k: "hit", id: hit.o, x: hit.q.x, y: hit.q.y, a: Math.atan2(hit.dy, hit.dx), power: 1.4 }); }
+    } else if (hit) {
+      const dx = hit.q.x - p.x, dy = hit.q.y - p.y;
+      S.shove(hit.q, dx || 0.01, dy, L.push); hit.q.stun = 0.35;
+      S.emit({ k: "hit", id: hit.id, x: hit.q.x, y: hit.q.y, a: Math.atan2(dy, dx), power: 1.4 });
+    }
     // Pushing the air throws you forward yourself.
     else { p.stun = L.stumble; S.shove(p, c, n, L.lunge); }
-    S.do(hit || box ? "push" : "miss", id, p.x, p.y, p.aim);
+    S.do(hit ? "push" : "miss", id, p.x, p.y, p.aim);
   }
   /** Suitcases slide, and anybody who walks into one takes it along. */
   private luggage(dt: number): void {
@@ -204,7 +231,7 @@ export class Lift extends Mini {
     if (s.clock > 0) return;
     // It bucks: out goes whoever stands closest to the edge, and the others lose their balance.
     s.clock = Math.max(0.6, L.buck * (1 - 0.12 * ++this.bucks));
-    const [id, p] = [...on].sort((a, b) => outside(t, b[1].x, b[1].y) - outside(t, a[1].x, a[1].y))[0], b = cab(t), dx = p.x - t.x, side = b.hx - Math.abs(dx) < b.hy - (p.y - t.y), way = Math.sign(dx) || 1;
+    const [id, p] = edgeRider(s, t)!, b = cab(t), dx = p.x - t.x, side = b.hx - Math.abs(dx) < b.hy - (p.y - t.y), way = Math.sign(dx) || 1;
     for (const [, q] of on) if (q !== p) { const a = this.rng() * 6.283; S.shove(q, Math.cos(a), Math.sin(a) * 0.5 + 0.4, 5); }
     p.vx = side ? way * L.throw : 0; p.vy = side ? 0 : L.throw; p.x = side ? t.x + way * (b.hx + 0.05) : p.x; p.y = side ? p.y : t.y + b.hy + 0.05; p.stun = 0.8;
     S.do("buck", id, p.x, p.y, Math.atan2(p.vy, p.vx), on.length - 1);
