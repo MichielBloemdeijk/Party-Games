@@ -65,6 +65,12 @@ there("the main menu shows every game", async () => {
   await page.goto(url);
   await start(page);
   // Somebody new first chooses a character.
+  await page.getByRole("button", { name: "Hat", exact: true }).click();
+  await page.getByRole("button", { name: "Cap", exact: true }).click();
+  expect(await page.getByRole("button", { name: "Cap", pressed: true, exact: true }).count()).toBe(1);
+  await page.getByRole("button", { name: "Paint", exact: true }).click();
+  await page.getByRole("button", { name: "Coral", exact: true }).click();
+  expect(await page.getByRole("button", { name: "Coral", pressed: true, exact: true }).count()).toBe(1);
   await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 });
   await dockReady(page);
   await page.screenshot({ path: "test-results/main-menu.png" });
@@ -87,16 +93,22 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
   try {
     page.on("pageerror", (e) => errors.push(e.message));
     // With a match to join there is one more large button.
-    await page.route("**/games", async (r) => { const now = await (await r.fetch()).json(); Object.assign(now.games.war, { phase: "playing", people: 2 }); await r.fulfill({ json: now }); });
+    await page.route("**/games", async (r) => {
+      const now = await (await r.fetch()).json();
+      Object.assign(now.games.war, { phase: "playing", people: 2 });
+      if (!touch) Object.assign(now.games.party, { phase: "playing", people: 7 });
+      await r.fulfill({ json: now });
+    });
     await page.goto(url);
     await start(page);
     await page.getByRole("button", { name: "Done" }).waitFor({ timeout: 30_000 });
     await press("Done");
     await page.getByRole("button", { name: /^Achievements \(0 of \d+\)$/ }).waitFor();
-    await page.getByRole("button", { name: /^Join War/ }).waitFor();
+    // The shortcut offers the busiest live game, even with two games running.
+    await page.getByRole("button", { name: touch ? /^Join War/ : /^Join Party/ }).waitFor();
     // Nothing fell off the screen to make room for the two buttons.
     await dockReady(page);
-    expect(await inside("#title .home nav button, #title .records button")).toEqual([]);
+    expect(await inside("#title .home nav button, #title .records button, #title .onward")).toEqual([]);
     await page.screenshot({ path: `test-results/main-menu-${width}.png` });
     await press("Leaderboards");
     for (const tab of ["Stats", "Awards", "Skill"]) await press(tab);
@@ -137,6 +149,9 @@ there("one tap in the main menu joins the live war, and the guest can still get 
     expect(await phone.locator("#help").isVisible()).toBe(false);
     await phone.getByRole("button", { name: "How to play", exact: true }).tap();
     await phone.locator("#help button").last().tap();
+    await phone.getByRole("button", { name: "Menu", exact: true }).tap();
+    // A portrait pause screen has room for the buttons alone. Resume must still take a tap.
+    await phone.getByRole("button", { name: "Resume", exact: true }).tap();
     await phone.getByRole("button", { name: "Menu", exact: true }).tap();
     await phone.getByRole("button", { name: "Players" }).tap();
     expect(await myName(phone)).toBe("Nova");
@@ -231,6 +246,10 @@ there("a sideways guest can see everyone above the ready and host controls", asy
     await page.getByRole("button", { name: "Take back host" }).tap();
     await page.getByRole("button", { name: "Start match" }).waitFor();
     await roster(12);
+    expect(await page.locator("#menu .ticket span").textContent()).not.toMatch(/\bbots?\b/i);
+    await page.getByRole("button", { name: "For the host" }).tap();
+    await page.locator("#menu .hosting").waitFor();
+    expect(await page.getByRole("button", { name: "One more bot" }).count()).toBe(0);
     expect(errors).toEqual([]);
   } finally {
     await phone.close();

@@ -15,6 +15,8 @@ const DICE = '<path fill-rule="evenodd" d="M5 1h14a4 4 0 0 1 4 4v14a4 4 0 0 1-4 
 export const icon = svg;
 
 type Part = "hat" | "face" | "shape" | "suit";
+const BODY_PAINT = ["Sky blue", "Coral", "Gold", "Mint", "Lilac", "Orange", "Pink", "Teal", "Brown", "Blue", "Lime", "Silver"];
+const HAT_PAINT = ["White", "Black", "Rose", "Orange", "Yellow", "Mint", "Green", "Sky blue", "Blue", "Purple", "Pink", "Brown"];
 const WORDS: Record<string, string> = { none: "Nothing", tophat: "Top hat", party: "Party hat", bear: "Bear hood", bunny: "Bunny hood", helmet: "Helmet", wizard: "Wizard hat", antenna: "Antenna", capsule: "Round", box: "Square", cone: "Pointy", ball: "Big", visor: "Visor", eyes: "Eyes", cyclops: "One eye", angry: "Angry", rogue: "Coat", knight: "Armour", barbarian: "Fur", mage: "Robe" };
 const word = (v: string) => WORDS[v] ?? v[0].toUpperCase() + v.slice(1), text = (s: SkinDef) => [s.shape, s.face, s.hat, s.suit, s.cape, s.metal, s.accent.toLowerCase()].join();
 /** What you can change, each with its own drawing. */
@@ -45,13 +47,16 @@ export class Wardrobe {
 
   constructor(private act: (p: Profile) => void, done: () => void) {
     this.name = el("input", { className: "name", maxLength: 14, placeholder: "Your name", ariaLabel: "Your name", spellcheck: false, autocomplete: "off" });
-    this.name.oninput = () => { if (this.name.value.trim()) act({ name: this.name.value.trim() }); };
+    // Match the room's name rules without moving the caret while somebody is typing.
+    const clean = () => this.name.value.replace(/[^\p{L}\p{N} _.-]/gu, "").trim();
+    this.name.oninput = () => { const name = clean(); if (name) act({ name }); };
+    this.name.onblur = () => { this.name.value = clean() || this.me.name; };
     this.name.onkeydown = (e) => { e.stopPropagation(); if (e.key === "Enter") this.name.blur(); };
     this.tabs = TABS.map(([id, label, art]) => el("button", { className: "tab", ariaLabel: label, onclick: () => { menuSounds.press(); this.open(id); } }, svg(art), el("b", {}, label)));
     const coat = (id: Coat, label: string) => el("button", { className: "coat", onclick: () => { menuSounds.press(); this.open("paint", id); } }, label);
     this.coats = { body: coat("body", "Body"), hat: coat("hat", "Hat and cape") }; this.brush = el("div", { className: "coats" }, this.coats.body, this.coats.hat);
     this.swipe();
-    this.root.append(el("label", { className: "player-name" }, this.name),
+    this.root.append(el("label", { className: "player-name" }, this.name, svg('<path d="M3 16L15 4l5 5L8 21l-6 1zm13-13 2-2q1-1 2 0l3 3q1 1 0 2l-2 2z"/>')),
       el("div", { className: "rack" }, el("nav", { className: "tabs" }, ...this.tabs), this.brush, this.strip),
       el("div", { className: "end" }, el("button", { className: "candy round dice", ariaLabel: "Surprise me", title: "Surprise me", onclick: () => this.dice() }, svg(DICE)), el("button", { className: "candy gold done", onclick: done }, "Done")));
   }
@@ -86,8 +91,8 @@ export class Wardrobe {
     const w = this.now!, me = this.me;
     if (this.tab === "ready") return Object.entries(this.skins).map(([id, s], i) => ({ id, label: s.name, on: id === me.skin, skin: s, act: () => { menuSounds.wear(i); this.act({ skin: id }); } }));
     if (this.tab === "paint") {
-      const pots: Card[] = this.coat === "body" ? Array.from({ length: NUM_COLORS }, (_, i) => { const by = this.taken.find((t) => t.color === i); return { id: `c${i}`, label: by ? `Colour ${i + 1}, ${by.name} has it` : `Colour ${i + 1}`, on: i === me.color, paint: COLORS[i], by, act: () => { menuSounds.paint(); this.act({ color: i }); } }; })
-        : DYES.map((c, i) => ({ id: `c${i}`, label: `Hat colour ${i + 1}`, on: c === w.accent.toLowerCase(), paint: c, act: () => { menuSounds.paint(); this.mix({ accent: c }, i); } }));
+      const pots: Card[] = this.coat === "body" ? Array.from({ length: NUM_COLORS }, (_, i) => { const by = this.taken.find((t) => t.color === i); return { id: `c${i}`, label: by ? `${BODY_PAINT[i]}, ${by.name} has it` : BODY_PAINT[i], on: i === me.color, paint: COLORS[i], by, act: () => { menuSounds.paint(); this.act({ color: i }); } }; })
+        : DYES.map((c, i) => ({ id: `c${i}`, label: `${HAT_PAINT[i]} hat and cape`, on: c === w.accent.toLowerCase(), paint: c, act: () => { menuSounds.paint(); this.mix({ accent: c }, i); } }));
       return [...pots, { id: "metal", label: "Shiny", on: w.metal, flag: true, skin: { ...w, metal: true }, act: () => this.mix({ metal: !this.now!.metal }) }];
     }
     const part = this.tab as Part, all = (SKIN_FIELDS[part].options as readonly string[]).map((v, i): Card => ({ id: v, label: word(v), on: w[part] === v, skin: { ...w, [part]: v } as SkinDef, whole: part === "suit", act: () => this.mix({ [part]: v }, i) }));
@@ -97,15 +102,18 @@ export class Wardrobe {
   /** The cards of this tab. A card stays the same thing, and only gets a new picture when that is there. */
   private fill(fresh = false): void {
     if (!this.now) return; const color = COLORS[this.me.color % COLORS.length];
-    TABS.forEach(([id], i) => this.tabs[i].classList.toggle("on", id === this.tab)); this.brush.hidden = this.tab !== "paint"; for (const c of ["body", "hat"] as const) this.coats[c].classList.toggle("on", c === this.coat);
+    const select = (b: HTMLButtonElement, on: boolean) => { b.classList.toggle("on", on); b.ariaPressed = String(on); };
+    TABS.forEach(([id], i) => select(this.tabs[i], id === this.tab));
+    this.brush.hidden = this.tab !== "paint";
+    for (const c of ["body", "hat"] as const) select(this.coats[c], c === this.coat);
     for (const card of this.list()) {
       let c = this.cards.get(card.id);
       if (!c) { const img = el("img", { alt: "", draggable: false }), b = el("button", { className: `look${card.paint ? " pot" : ""}${card.flag ? " flag" : ""}` }, img, ...(card.paint ? [] : [el("span", {}, card.label)])); if (card.paint) b.style.setProperty("--c", card.paint); this.cards.set(card.id, (c = { b, img, want: "" })); this.strip.append(b); }
-      const { b, img } = c; b.onclick = card.act; b.ariaLabel = card.label; b.classList.toggle("on", card.on); b.disabled = !!card.by; if (card.flag) b.ariaPressed = String(card.on);
+      const { b, img } = c; b.onclick = card.act; b.ariaLabel = card.label; select(b, card.on); b.disabled = !!card.by; if (card.paint) b.title = card.label;
       const who = card.by ? { color: COLORS[card.by.color], skin: card.by.skin } : card.skin ? { color, skin: card.skin } : null, want = who ? who.color + text(who.skin) : "";
       if (want !== c.want) { c.want = want; const mine = c; if (!who) img.removeAttribute("src"); else void portrait(who.color, who.skin, card.whole).then((url) => { if (url && mine.want === want) img.src = url; }); }
     }
-    if (fresh) requestAnimationFrame(() => { const on = this.strip.querySelector<HTMLElement>(".look.on"); if (on) this.strip.scrollLeft = on.offsetLeft - this.strip.clientWidth / 2 + on.offsetWidth / 2; });
+    if (fresh) requestAnimationFrame(() => this.strip.querySelector(".look.on")?.scrollIntoView({ block: "nearest", inline: "center" }));
   }
   show(me: Dressed, skins: Record<string, SkinDef>, wears: SkinDef, taken: Neighbour[] = []): void {
     if (document.activeElement !== this.name && this.name.value !== me.name) this.name.value = me.name;
