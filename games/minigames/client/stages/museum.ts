@@ -33,16 +33,16 @@ export class Dark {
 }
 
 /** The moon through the windows: beams in the air, and the shape of the panes on the floor. */
-export function moonbeams(windows: number[], back: number): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
-  const at: number[] = [], uv: number[] = [], power: number[] = [], index: number[] = [], SX = -0.36, SZ = 1.1, quad = (p: number[][], u: number, a: number, b: number) => { const n = at.length / 3; p.forEach((q, i) => { at.push(...q); uv.push(i % 3 ? 1 : 0, i > 1 ? 1 : 0); power.push(i > 1 ? b : a); }); void u; index.push(n, n + 1, n + 2, n, n + 2, n + 3); };
-  const down = (x: number, y: number, k: number) => [x + SX * y * k, y * (1 - k) + 0.075, back + SZ * y * k];
+export function moonbeams(windows: number[], back: number, o: { from?: [number, number]; low?: number; high?: number; half?: number; floor?: number; panes?: boolean } = {}): THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> {
+  const { from: [SX, SZ] = [-0.36, 1.1], low = 1.8, high = 5.2, half = 1, floor = 0.075, panes = true } = o, at: number[] = [], uv: number[] = [], power: number[] = [], index: number[] = [], quad = (p: number[][], u: number, a: number, b: number) => { const n = at.length / 3; p.forEach((q, i) => { at.push(...q); uv.push(i % 3 ? 1 : 0, i > 1 ? 1 : 0); power.push(i > 1 ? b : a); }); void u; index.push(n, n + 1, n + 2, n, n + 2, n + 3); };
+  const down = (x: number, y: number, k: number) => { const d = (y - floor) * k; return [x + SX * d, y - d, back + SZ * d]; };
   for (const x of windows) {
-    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x0 = x + (s < 0 ? -1 : 0.09), y0 = 1.8 + i * 0.9; quad([down(x0, y0, 1), down(x0 + 0.91, y0, 1), down(x0 + 0.91, y0 + 0.76, 1), down(x0, y0 + 0.76, 1)], 0, 1, 1); }
-    for (const [a, w] of [[-0.95, 0.8], [-0.4, 0.8], [0.15, 0.8]]) for (const y of [2.6, 4.2]) quad([down(x + a, y, 0.02), down(x + a + w, y, 0.02), down(x + a + w, y, 1), down(x + a, y, 1)], 1, -0.2, -0.04);
+    if (panes) for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const x0 = x + (s < 0 ? -1 : 0.09), y0 = 1.8 + i * 0.9; quad([down(x0, y0, 1), down(x0 + 0.91, y0, 1), down(x0 + 0.91, y0 + 0.76, 1), down(x0, y0 + 0.76, 1)], 0, 1, 1); }
+    for (const a of [-0.95, -0.4, 0.15].map((v) => v * half)) for (const y of [low + (high - low) * 0.25, low + (high - low) * 0.7]) quad([down(x + a, y, 0.02), down(x + a + 0.8 * half, y, 0.02), down(x + a + 0.8 * half, y, 1), down(x + a, y, 1)], 1, -0.2, -0.04);
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute("power", new THREE.Float32BufferAttribute(power, 1)); g.setIndex(index);
   const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, toneMapped: false, blending: THREE.AdditiveBlending, uniforms: { light: { value: 1 }, time: clock }, vertexShader: "attribute float power; varying float p; varying vec2 u; varying vec3 w; void main() { p = power; u = uv; w = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying float p; varying vec2 u; varying vec3 w; uniform float light, time; void main() { vec2 e = min(u, 1. - u); float a = p > 0. ? p * .3 * smoothstep(0., .06, e.x) * smoothstep(0., .06, e.y) : -p * smoothstep(0., .5, e.x) * (.75 + .25 * sin(w.x * 3. + w.y * 2. + time * .4)); gl_FragColor = vec4(vec3(.42, .6, 1.) * a * light, 1.); }" });
-  const o = new THREE.Mesh(g, m); o.renderOrder = 5; o.frustumCulled = false; o.userData.free = () => { g.dispose(); m.dispose(); }; return o;
+  const beams = new THREE.Mesh(g, m); beams.renderOrder = 5; beams.frustumCulled = false; beams.userData.free = () => { g.dispose(); m.dispose(); }; return beams;
 }
 
 /** An old painting. Its eyes are holes: whoever draws the pupils decides where it looks. */

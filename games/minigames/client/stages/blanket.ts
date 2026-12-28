@@ -13,12 +13,13 @@ import { model } from "../models.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { FOOT, HEAD, HIGH, WALL, bedroom, cat, nightView, quilt } from "./bedroom.ts";
 import { Framing, openPart } from "./frame.ts";
+import { moonbeams } from "./museum.ts";
 import { night } from "./nightsounds.ts";
 import { bake, snowman } from "./snowtown.ts";
 import { Snowfall } from "./weather.ts";
 
 /** How far from their middle a sleeper is wide, where their feet are, and how much the body goes up towards the pillow. */
-const BODY = 0.56, FEET = 1.25, RISE = 0.34;
+const BODY = 0.6, FEET = 1.25, RISE = 0.34;
 /** The bed is wide and flat: it belongs below the middle of the picture. */
 const low = (p: ReturnType<typeof openPart>): ReturnType<typeof openPart> => [p[0], p[1], -0.98, p[3]];
 const ease = (k: number) => k * k * (3 - 2 * k), clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v));
@@ -27,11 +28,11 @@ const ease = (k: number) => k * k * (3 - 2 * k), clamp = (v: number, a = 0, b = 
 export class BlanketStage extends Stage {
   override readonly fixed = true;
   // The key light is the moon. It really falls through the window.
-  override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#a9c4ff", power: 5.4, from: [0.3, 0.62, -1], sky: "#6f7fdc", ground: "#8a4a62", fill: 1.25, edge: "#a9c4ff", edgePower: 1.1, haze: undefined, stars: 0, moon: 0 }, grade: { tilt: 0.5, vignette: 0.4, bloom: 0.6 } }];
+  override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#a9c4ff", power: 8.5, from: [0.3, 0.62, -1], sky: "#5a68cc", ground: "#7a3f5e", fill: 0.72, edge: "#a9c4ff", edgePower: 1.1, haze: undefined, stars: 0, moon: 0 }, grade: { tilt: 0.5, vignette: 0.4, bloom: 0.6 } }];
   private frame = new Framing();
   private door!: THREE.Group; private guest!: THREE.Group; private spot!: THREE.SpotLight; private flood!: THREE.PointLight; private lamp!: THREE.PointLight;
   private open = 0; private lie = 0; private wind = 0; private blown = 0; private phase = "";
-  private panes: THREE.Group[] = []; private curtains: { m: THREE.Mesh; side: number }[] = []; private winX = 0; private doorX = 0; private snow!: Snowfall;
+  private panes: THREE.Group[] = []; private curtains: { m: THREE.Mesh; side: number }[] = []; private winX = 0; private doorX = 0; private snow!: Snowfall; private beams!: ReturnType<typeof moonbeams>;
   private cloth!: THREE.Mesh; private hem!: THREE.Mesh; private cols = 100; private rows = 24;
   private edge!: Float32Array; private edgeV!: Float32Array; private slide!: Float32Array; private side!: Float32Array; private L = 0; private R = 0;
   private stars!: THREE.InstancedMesh; private ice!: THREE.InstancedMesh; private hands!: THREE.InstancedMesh; private lamps!: Lamps;
@@ -58,10 +59,10 @@ export class BlanketStage extends Stage {
     // The door, who comes through it, and the light behind them that throws their shadow over the bed.
     const dx = at.door; this.guest = new THREE.Group(); model(this.guest, "guest", [], 0, 0, 0, 1.12); if (!this.guest.children.length) { put(this.guest, G.cone, mat("#b98ad0"), 0, 0.9, 0, [0.75, 1.9, 0.6]); put(this.guest, G.ball, mat("#f3c9a5"), 0, 2, 0, 0.42); } this.guest.position.set(dx, 0, WALL - 1.4); root.add(this.guest);
     this.door = new THREE.Group(); this.door.position.set(dx - 1.1, 0, WALL - 0.02); if (!model(this.door, "door", [], 0, 0, 0, [1, 0.935, 1])) put(this.door, G.box, mat("#d9cdb8"), 1.1, 1.87, 0, [2.2, 3.74, 0.14]); root.add(this.door);
-    this.spot = new THREE.SpotLight("#ffc37a", 0, 0, 0.5, 0.35, 0); this.spot.position.set(dx - 7.4, 4.3, WALL - 4.4); this.spot.target.position.set(dx, 2.2, WALL); this.spot.castShadow = !software; this.spot.shadow.mapSize.setScalar(light ? 512 : 1024); this.spot.shadow.camera.near = 2; this.spot.shadow.camera.far = 40; this.spot.shadow.bias = -0.0008; this.spot.shadow.normalBias = 0.03; this.spot.shadow.radius = 2; this.spot.shadow.autoUpdate = false;
+    this.spot = new THREE.SpotLight("#ffc37a", 0, 0, 0.5, 0.35, 0); this.spot.position.set(dx + 0.85, 3.3, WALL + 0.12); this.spot.angle = 0.85; this.spot.target.position.set(w * 0.1, HIGH, 0.4); this.spot.castShadow = !software; this.spot.shadow.mapSize.setScalar(light ? 512 : 1024); this.spot.shadow.camera.near = 0.25; this.spot.shadow.camera.far = 40; this.spot.shadow.bias = -0.0008; this.spot.shadow.normalBias = 0.03; this.spot.shadow.radius = 2; this.spot.shadow.autoUpdate = false;
     root.add(this.spot, this.spot.target);
     this.flood = new THREE.PointLight("#ffb866", 0, 26, 1); this.flood.position.set(dx + 2.6, 3.4, -0.6); root.add(this.flood);
-    this.lamp = new THREE.PointLight("#ff9a4e", 9, 13, 1.25); this.lamp.position.set(w + 1.35, 1.95, -1); root.add(this.lamp);
+    this.lamp = new THREE.PointLight("#ff9a4e", 16, 15, 1.2); this.lamp.position.set(w + 1.35, 1.95, -1); root.add(this.lamp);
     this.lamps = new Lamps(8); root.add(this.lamps.obj); this.lamps.add({ x: w + 1.55, y: 1.72, z: -1.9, color: "#ff9a4e", size: 1.7, pool: 0, power: 0.9, flicker: 0.05 });
     this.lamps.add({ x: dx, y: 0.1, z: WALL + 0.15, color: "#ffc37a", size: 1.2, pool: 1.6, power: 0 });
 
@@ -72,7 +73,7 @@ export class BlanketStage extends Stage {
     for (const s of [-1, 1]) { const g = new THREE.PlaneGeometry(1, 1, 14, 9), m = new THREE.Mesh(g, drape); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.userData.free = () => g.dispose(); m.position.set(at.window + s * (at.wide + 0.3), 4.55, WALL + 0.24); root.add(m); this.curtains.push({ m, side: s }); }
     const rod = put(root, puck(0.05, at.wide * 2 + 1.7, 0.01, 8), mat("#f2c65a", { rough: 0.3 }), at.window, 4.58, WALL + 0.24); rod.rotation.z = Math.PI / 2;
     this.snow = new Snowfall(light ? 120 : 340, [at.wide * 2 + 5, 4.6, 6.5], { wind: [-0.5, 2.8], size: 0.045, fall: 0.8 }); this.snow.at(at.window - 0.6, 0.4, WALL + 2.8); this.snow.power = 0; root.add(this.snow.obj);
-    const out = new Snowfall(light ? 60 : 160, [6, 5, 2.4], { wind: [0.3, 0], size: 0.05 }); out.at(at.window, 0.6, WALL - 1.9); root.add(out.obj);
+    const out = new Snowfall(light ? 60 : 160, [6, 5, 2.4], { wind: [0.3, 0], size: 0.05 }); out.at(at.window, 0.6, WALL - 1.9); root.add(out.obj); this.beams = moonbeams([at.window], WALL + 0.35, { from: [-0.48, 1.61], low: 1.7, high: 4.1, half: at.wide * 0.9, floor: HIGH, panes: false }); root.add(this.beams);
 
     // The quilt.
     this.cols = Math.min(150, Math.round(w * (light ? 11 : 18))); this.rows = light ? 16 : 26;
@@ -110,7 +111,7 @@ export class BlanketStage extends Stage {
     const own = a.own, s = this.k.state(), on = s.phase === "playing", cold = clamp((0.62 - p.meter) * 1.7), toward = p.tag === LEFT ? -1 : p.tag === RIGHT ? 1 : 0, up = p.tag === YELP || s.phase === "results" ? 1 : 0;
     const go = (k: string, v: number, f: number) => (own[k] = (own[k] ?? v) + (v - (own[k] ?? v)) * Math.min(1, dt * f));
     const roll = go("roll", toward, 13), sit = go("sit", up, up ? 16 : 7), tug = toward ? Math.sin(this.time * 15 + a.x) * 0.05 : 0;
-    a.own.head = [0.75 + sit * 0.75, -0.85];
+    a.own.head = [1.25 + sit * 0.5, -1.0];
     pose.aim = Math.PI / 2 + (s.phase === "results" ? 0 : -roll * 0.28 * (1 - sit)); pose.speed = 0; pose.spin = 0; pose.body = s.phase === "results" && p.place === 1 ? "cheer" : "stand";
     pose.lean = -1.12 + sit * 1.02 + (toward ? 0.1 + tug : 0); if (toward) pose.arms = "hold"; if (p.tag === YELP && p.stun > 0.1) pose.arms = "up";
     const shiver = on ? Math.sin(this.time * 58 + a.x * 9) * 0.03 * cold * cold : 0;
@@ -133,17 +134,17 @@ export class BlanketStage extends Stage {
     let m = 0, total = 0; const h = Math.min(dt, 0.04);
     for (let i = 0; i <= N; i++) {
       const x = this.L + step * i; let j = 0; while (j < at.length && at[j].x <= x) j++;
-      const p = at[Math.max(0, j - 1)], q = at[Math.min(at.length - 1, j)], f = p === q ? 0 : ease((x - p.x) / (q.x - p.x)), v = p.v + (q.v - p.v) * f, pull = p.pull * (1 - f) + q.pull * f, sag = Math.sin(f * Math.PI);
+      const p = at[Math.max(0, j - 1)], q = at[Math.min(at.length - 1, j)], f = p === q ? 0 : ease(clamp(((x - p.x) / (q.x - p.x) - 0.3) / 0.4)), v = p.v + (q.v - p.v) * f, pull = p.pull * (1 - f) + q.pull * f, sag = Math.sin(f * Math.PI);
       // Where the upper edge wants to be: at the chin of whoever has everything. Whoever sits up loses hold of it.
-      const sit = p.sit * (1 - f) + q.sit * f, long = 0.42 + v * 2.05 - sag * 0.1 - sit * Math.min(0.55, v * 0.8);
+      const sit = p.sit * (1 - f) + q.sit * f, long = 0.45 + Math.min(v, 1) * 1.42 - sag * 0.12 - sit * Math.min(0.55, v * 0.8);
       this.edgeV[i] += ((long - this.edge[i]) * 170 - this.edgeV[i] * 15) * h; this.edge[i] += this.edgeV[i] * h; this.side[i] += (pull - this.side[i]) * Math.min(1, dt * 9);
       // More cloth in one place means that the pattern is closer together there.
       this.slide[i] = m; const dense = 0.62 + 0.38 * clamp(v / mean, 0.2, 2); m += dense * step; total = m;
     }
     for (let i = 0; i <= N; i++) {
-      const x = this.L + step * i, long = this.edge[i], end = Math.min(i, N - i) * step, drop = end < 0.3 ? (1 - end / 0.3) ** 2 : 0, sd = this.side[i], bunch = clamp((long - 1.55) / 0.9), few = clamp((1.3 - long) / 0.8), wob = clamp(Math.abs(this.edgeV[i]) * 0.12);
+      const x = this.L + step * i, long = this.edge[i], end = Math.min(i, N - i) * step, drop = end < 0.3 ? (1 - end / 0.3) ** 2 : 0, sd = this.side[i], bunch = clamp((long - 1.35) / 0.5), few = clamp((1.3 - long) / 0.8), wob = clamp(Math.abs(this.edgeV[i]) * 0.12);
       let near = 9; for (const o of at) near = Math.min(near, Math.abs(x - o.x));
-      const lump = near < BODY ? Math.sqrt(1 - (near / BODY) ** 2) : 0, feet = Math.max(0, 1 - ((near - 0.17) / 0.17) ** 2), u = (this.slide[i] - total / 2 + sd * 0.12) / 3.4;
+      const lump = near < BODY ? (1 - (near / BODY) ** 4) ** 0.8 : 0, feet = Math.max(0, 1 - ((near - 0.17) / 0.17) ** 2), u = (this.slide[i] - total / 2 + sd * 0.12) / 3.4;
       let kick = 0; for (const o of this.kicks) { const X = o.x0 + (o.x1 - o.x0) * clamp(o.t / 0.16), d = (x - X) / 0.3; if (d * d < 1) kick = Math.max(kick, (1 - d * d) * clamp((0.5 - o.t) * 4)); }
       for (let r = 0; r <= M; r++) {
         const w = r / M, z = FOOT - 0.08 - w * long, d = FEET - z, n = (r * (N + 1) + i) * 3;
@@ -172,11 +173,11 @@ export class BlanketStage extends Stage {
     // The door, with light that comes in with it.
     const want = light ? 1 : creak ? 0.13 + 0.05 * Math.sin(T * 7) : 0; this.open += (want - this.open) * Math.min(1, dt * (light ? 15 : 9));
     this.door.rotation.y = -this.open * 1.9 + (creak || this.lie > 0 ? Math.sin(T * 47) * 0.012 : 0); const lit = clamp(this.open * 1.6);
-    this.spot.intensity = 9 * clamp(this.open * 5); if (this.open > 0.01) this.spot.shadow.needsUpdate = true; this.flood.intensity = 11 * lit * lit;
-    this.guest.visible = this.open > 0.05; this.guest.position.set(this.doorX + 0.25 * lit, 0, WALL - 1.5 + 0.75 * lit); this.guest.rotation.y = 0.5 + Math.sin(T * 2.2) * 0.35; this.guest.rotation.z = -0.1 * lit;
+    this.spot.intensity = 13 * clamp(this.open * 5); if (this.open > 0.01) this.spot.shadow.needsUpdate = true; this.flood.intensity = 7 * lit * lit;
+    this.guest.visible = this.open > 0.05; this.guest.position.set(this.doorX - 0.15 * lit, 0, WALL - 1.3 + 1.9 * lit); this.guest.rotation.y = 0.5 + Math.sin(T * 2.2) * 0.35; this.guest.rotation.z = -0.1 * lit;
     this.lamps.set(1, { x: this.doorX, y: 0.1, z: WALL + 0.15, color: "#ffc37a", size: 1.1, pool: 1.7, power: (creak || this.lie > 0 ? 1.2 : 0.16) * (1 - lit), flicker: creak ? 0.4 : 0.1 });
     // Moonlight goes away a little when the lamp in the corridor is on.
-    this.lamp.intensity = 9 * (1 - 0.35 * lit) * (1 + 0.04 * Math.sin(T * 9)) * (1 - 0.45 * this.blown);
+    this.lamp.intensity = 16 * (1 - 0.35 * lit) * (1 + 0.04 * Math.sin(T * 9)) * (1 - 0.45 * this.blown);
 
     // From the storm on, the window is open.
     this.blown += ((playing && s.timer > B.storm ? 1 : 0) - this.blown) * Math.min(1, dt * 4); this.wind = 0.16 + this.blown * (1.1 + 0.5 * Math.sin(T * 2.3)); this.snow.power = this.blown;

@@ -85,7 +85,7 @@ export class Behind extends Mini {
         if (f.vz > -2 && this.flying.has(g)) continue;
       }
       for (const [id, p] of S.up()) if (Math.hypot(p.x - g.x, p.y - g.y) < g.r + S.radius + 0.12) {
-        S.give(id, g.v); S.do(g.v >= B.gem ? "bigcoin" : "coin", id, g.x, g.y, 0, g.v); this.flying.delete(g); S.remove(g); break;
+        S.give(id, g.v, g.v > 1 ? `+${g.v}` : ""); S.do(g.v >= B.gem ? "bigcoin" : "coin", id, g.x, g.y, 0, g.v); this.flying.delete(g); S.remove(g); break;
       }
     }
   }

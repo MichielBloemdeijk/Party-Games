@@ -227,7 +227,7 @@ export const SPEC = {
     feel: num(4.5, 1, 20, "From how far away you feel a ghost"),
     pause: num(1.1, 0, 20, "Seconds between looking back"),
     shame: num(0.85, 0, 10, "Seconds you stand still after looking back for nothing. Longer every time, until you catch one"),
-    goldEvery: num(1, 0.1, 20, "Seconds until the next coin, for six players"),
+    goldEvery: num(0.75, 0.1, 20, "Seconds until the next coin, for six players"),
     gem: num(5, 1, 50, "What a big jewel is worth"),
     gemFirst: num(11, 0, 200), gemEvery: num(13, 1, 200),
     late: num(16, 0, 100, "This long before the end the lamps go out, and coins are worth double"),

@@ -69,7 +69,7 @@ export class Blanket extends Mini {
     q.stun = Math.max(q.stun, B.yelp * (0.75 + cold * 0.6)); q.tag = YELP; this.numb.set(other, B.feetPause * 0.7);
     if (warmth > 0) { q.meter -= warmth; p.meter = Math.min(1, p.meter + warmth); }
     mine.v += take; his.v -= take;
-    S.do("feet", id, q.x, q.y, at < 0 ? Math.PI : 0, 1); S.say(q.x, q.y, "Cold feet!", false, other);
+    S.do("feet", id, q.x, q.y, at < 0 ? Math.PI : 0, 1); S.say(q.x, q.y, "Eek!", false, other);
   }
 
   /** A ghost can make the door creak. Whoever believes it lets go. */
