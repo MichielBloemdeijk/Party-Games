@@ -32,7 +32,7 @@ const COVERS = `window.covers = (boxes) => {
   all.forEach(([p, r], n) => { for (const [q, s] of all.slice(n + 1)) if (Math.min(r.right, s.right) - Math.max(r.left, s.left) > 3 && Math.min(r.bottom, s.bottom) - Math.max(r.top, s.top) > 3) out.push(p + " covers " + q); });
   return out;
 }`;
-there.each([["a phone held upright", 390, 780, true, [2, 3, 4]], ["a phone held sideways", 780, 390, true, [4]], ["a computer", 1280, 720, false, [4]]] as const)("nothing covers anything else on %s", async (_, width, height, phone, clans) => {
+there.each([["a phone held upright", 390, 780, true, [2, 3, 4]], ["a phone held sideways", 780, 390, true, [4]], ["a computer", 1280, 720, false, [4]], ["a small computer window", 920, 510, false, [4]]] as const)("nothing covers anything else on %s", async (_, width, height, phone, clans) => {
   const context = await browser!.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone }), page = await context.newPage();
   try {
     await page.goto(`${url}/breach?as=ann`); await page.locator("#menu .big").waitFor({ timeout: 60_000 }); await page.evaluate(COVERS);

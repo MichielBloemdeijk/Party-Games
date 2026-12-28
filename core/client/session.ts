@@ -1,8 +1,10 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
+import type { SkinDef } from "../shared/common.ts";
 import type { SignedLaw } from "../shared/laws.ts";
 import { REPLACED } from "../shared/config.ts";
+import { withMixes } from "../shared/outfit.ts";
 import { ROUND_OVER, type Stake } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
@@ -103,8 +105,10 @@ function elsewhere(): void {
   notice(el("b", {}, "You are playing somewhere else"), el("button", { onclick: () => location.reload() }, "Play here"));
 }
 
+/** One person in the lobby: walks to a place on the floor, does something, or (only the host) takes everybody to another game. */
+export interface Lounge { x?: number; z?: number; /** Where they stand at this moment, for somebody who comes in later. */ now?: boolean; act?: string; go?: string }
 type AnyState = MatchState<MatchPlayer> & { botMode: string; botLevel?: string; openAdmin: boolean };
-interface AnyContent { modes: Record<string, MatchMode>; view: Record<string, { volume: number }> }
+interface AnyContent { skins?: Record<string, SkinDef>; modes: Record<string, MatchMode>; view: Record<string, { volume: number }> }
 export interface SessionEvents<C> {
   /** The content arrived, or somebody edited it. */
   content(c: C): void;
@@ -170,6 +174,9 @@ export class Session<S extends object, C extends object> {
     enter: () => this.room.send("enter"),
     leave: () => this.room.send("leave"),
     claim: () => this.room.send("claim"),
+    /** Where you stand in the lobby and what you do there, for the others to see. */
+    lobby: (m: Lounge) => this.room.send("lobby", m),
+    onLobby: (f: (id: string, m: Lounge) => void) => { this.room.onMessage("lobby", ([id, m]: [string, Lounge]) => f(id, m)); },
   };
   /** What the console needs from any game, except its store and content. */
   readonly console = {
@@ -187,6 +194,8 @@ export class Session<S extends object, C extends object> {
     if (s.content !== this.text) {
       this.text = s.content;
       const c = JSON.parse(s.content) as C & AnyContent;
+      // Outfits that people put together themselves are not in the list.
+      if (c.skins) c.skins = withMixes(c.skins);
       volume.value = quiet(laws) ? 0 : c.view.main.volume;
       speaker.volume = c.view.main.volume;
       this.modes = c.modes;

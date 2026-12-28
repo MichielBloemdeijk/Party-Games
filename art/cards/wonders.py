@@ -160,7 +160,7 @@ def monster():
     # Three eyes and a big mouth full of teeth.
     for x, y, r in ((-0.42, 1.78, 0.19), (0.42, 1.78, 0.19), (0, 1.98, 0.24)): m.ball((x, y, 0.5), r, "#ffffff", 28, glow="shine"); m.ball((x * 0.9, y - 0.02, 0.5 + r * 0.62), r * 0.5, "#e8263a", 20, glow="shine"); m.ball((x * 0.88, y - 0.02, 0.5 + r * 0.86), r * 0.26, "#1b0a20", 16)
     m.melt([(0, 1.12, 0.52, 0.56, 0.28, 0.24)], "#2a0a24", 0.03, 1800); m.ball((0.05, 0.98, 0.66), (0.24, 0.1, 0.14), "#ff5a7a", 20)
-    for i in range(7): x = (i - 3) * 0.15; m.cyl((x, 1.32 - abs(x) * 0.18, 0.72 - abs(x) * 0.28), 0.075, 0.005, 0.2, "#fffbe8", 12); 
+    for i in range(7): x = (i - 3) * 0.15; m.cyl((x, 1.32 - abs(x) * 0.18, 0.72 - abs(x) * 0.28), 0.075, 0.005, 0.2, "#fffbe8", 12);
     for i in range(6): x = (i - 2.5) * 0.15; m.cyl((x, 0.92 + abs(x) * 0.18, 0.74 - abs(x) * 0.28), 0.005, 0.07, 0.17, "#fffbe8", 12)
     for i in range(6):
         s = -1 if i < 3 else 1; k = i % 3; a = 0.35 + k * 0.5

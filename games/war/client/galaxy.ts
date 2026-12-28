@@ -178,7 +178,7 @@ export class Borders {
     this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { a: { value: this.now.texture }, b: { value: this.old.texture }, k: { value: 1 }, t: clock, show: { value: 1 }, from: { value: new THREE.Vector3() }, me: { value: new THREE.Vector3(-1, -1, -1) } },
       vertexShader: "varying vec2 u; varying float d; void main() { u = uv; vec4 m = modelViewMatrix * vec4(position, 1.); d = length(m.xyz); gl_Position = projectionMatrix * m; }",
       fragmentShader: `varying vec2 u; varying float d; uniform sampler2D a, b; uniform float k, t, show; uniform vec3 me, from;
-        vec4 ground(vec4 q) { float in_ = smoothstep(.5, .515, q.a), rim = in_ * smoothstep(.62, .5, q.a), line = in_ * smoothstep(.535, .515, q.a), mine = step(length(q.rgb - me), .02); 
+        vec4 ground(vec4 q) { float in_ = smoothstep(.5, .515, q.a), rim = in_ * smoothstep(.62, .5, q.a), line = in_ * smoothstep(.535, .515, q.a), mine = step(length(q.rgb - me), .02);
           // Your own land is much stronger, and has two borders.
           float second = smoothstep(.565, .575, q.a) * smoothstep(.6, .59, q.a);
           return vec4(q.rgb * (in_ * mix(.05, .2, mine) + rim * mix(.1, .22, mine) + line * mix(.34, 1.5, mine) + second * mine * .5), 1.); }

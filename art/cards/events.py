@@ -241,7 +241,7 @@ def council():
     for i, (c, e, an) in enumerate((("#ff9d5a", 2, False), ("#7af0b0", 1, True), ("#ff8ab8", 2, True), ("#5ad1ff", 2, False), ("#ffd84d", 1, False), ("#b98aff", 2, True))):
         a = -PI / 2 - 1.55 + i * 0.62; x, z = math.cos(a) * 2.1, math.sin(a) * 1.75; one(m, (x, 0.12, z), c, 0.92, math.atan2(-x, 0.9 - z), (0, -0.2), 0.05 if i % 2 else -0.04, an, e)
         if i in (1, 4): m.pipe([(x + 0.3, 0.65, z + 0.1), (x + 0.42, 1.45, z + 0.12)], 0.06, c, 10)
-        m.box((x * 1.0, 0.75, z - 0.32), (0.85, 1.6, 0.16), "#4a3590", 0.08) 
+        m.box((x * 1.0, 0.75, z - 0.32), (0.85, 1.6, 0.16), "#4a3590", 0.08)
     m.lamp((0, 1.1, 0.3), "#ffd8ff", 40)
     return m
 
