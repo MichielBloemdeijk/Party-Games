@@ -73,6 +73,6 @@ test("the last act shows the margin and separates rounding from a true tie", () 
   front.crowns = [7, 7];
   expect(crownRace(front, 1)).toBe("Level on crowns");
   expect(sim.tiebreak()).toBe("ships");
-  Object.assign(front, { draw: [0, 1] });
+  front.draw = [0, 1];
   expect(sim.tiebreak()).toBe("draw");
 });

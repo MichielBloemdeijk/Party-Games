@@ -15,7 +15,7 @@ export class Finale extends shared.Finale {
     if (winner < 0) return;
     const second = Math.max(...crowns.filter((_, i) => i !== winner));
     if (second !== crowns[winner]) return Math.round(10 * second) === Math.round(10 * crowns[winner]) ? "fraction" : undefined;
-    if ("draw" in this.state && this.state.draw) return "draw";
+    if (this.state.draw) return "draw";
     if (crowns.every((c, i) => i === winner || c !== crowns[winner] || this.units(i) < this.units(winner))) return "ships";
     // A saved battle from before the draw can have equal fleets and crowns.
   }
