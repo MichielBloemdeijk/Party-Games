@@ -530,7 +530,7 @@ function frame(now: number): void {
       else if (first || act && !camp.on && !view.touched && selected < 0 && !aiming) homely(o);
     }
   }
-  if (you) hud.frame(state, content, you, me, counts, hex, capitals(), holding, !camp.on && !watch && state.phase !== "lobby", dt);
+  if (you) hud.frame(state, content, you, me, counts, hex, capitals(), holding, !camp.on && !watch && state.phase !== "lobby", dt, settings);
   hud.place(labels, (i, h) => view.project(i, h));
   coach.update(turnNow(w, v, o, act), (i) => { const f = view.shipAt(i); return f ? view.spot(f.x, 0.6, f.z) : view.project(i, 0.2); }, keepOff, (i) => { const back = { ...view.goal }; view.shot({ x: X(i), z: Z(i), d: Math.max(9, back.d * 0.8) }); returning = { to: back, at: performance.now() + 3000 }; view.touched = false; });
   document.body.classList.toggle("fl-plan", state.phase === "playing" && !camp.on);
@@ -616,13 +616,13 @@ const keepOff = (): { x: number; y: number; w: number }[] => { const out: { x: n
 /** Nothing covers it, and it is not at the edge of the screen. */
 const seenWell = (i: number): boolean => { const p = view.project(i, 0.2), bar = document.getElementById("bar")!; return p.x > 60 && p.x < innerWidth - 60 && p.y > 90 && p.y < (bar.offsetHeight ? topOf(bar) : innerHeight) - 24; };
 function turnNow(w: World, v: Seen, o: number, act: boolean): Parameters<Coach["update"]>[0] {
-  const p = mine(), all = act ? fresh() : [], { sim } = lesson ?? {}, suns = !!content!.modes[state.mode]?.suns && !camp.on && !!o && state.phase === "playing";
+  const real = settings!.modes[state.mode], p = mine(), all = act ? fresh() : [], { sim } = lesson ?? {}, suns = !!content!.modes[state.mode]?.suns && !camp.on && !!o && state.phase === "playing";
   let goal = -1, best = -9, sun = -1;
   if (sim) goal = sim.won ?? sim.target;
   else if (suns && act && selected >= 0) for (const i of reach(w, selected, powerCache(w)).keys()) { const s = (v.owners[i] === o ? -5 : v.owners[i] ? 1 : 2) + (state.land[i] === LAND.GIANT ? 2 : 0) - (fire().has(i) ? 6 : 0) - (seenWell(i) ? 0 : 3); if (s > best) { best = s; goal = i; } }
   if (suns) state.suns.forEach((n, i) => { if (n && (sun < 0 || distance(i, view.near()) < distance(sun, view.near()))) sun = i; });
   const site = chosen && act ? [...sites(w, o, chosen, powerCache(w)).keys()].filter((i) => state.owners[i] === o && !v.ships[i] && !p!.moves.some((m) => m.from === i) && !(v.builds[i] & BUILD.CORE)).sort((a, b) => view.project(b).y - view.project(a).y)[0] ?? -1 : -1;
-  return { practice: !!sim, got: !!lesson?.got, planning: act, suns: suns && !menu?.visible, round: state.round, fleet: all[0] ?? -1, selected, goal, moved: !!p?.moves.some((m) => !m.fresh), canBuy: act && p!.energy >= costOf(w, o, "ship1"), bought: act && p!.energy < (self_()?.energy ?? 0), chosen: !!chosen, site, hand: act && !!p!.hand.length && !p!.card, sun, left: sun >= 0 ? state.suns[sun] : 0 };
+  return { practice: !!sim, got: !!lesson?.got, win: real?.suns ? "Most stars wins" : real?.dominion ? `${real.dominion}% wins` : "Now conquer the rest", planning: act, suns: suns && !menu?.visible, round: state.round, fleet: all[0] ?? -1, selected, goal, moved: !!p?.moves.some((m) => !m.fresh), canBuy: act && p!.energy >= costOf(w, o, "ship1"), bought: act && p!.energy < (self_()?.energy ?? 0), chosen: !!chosen, site, hand: act && !!p!.hand.length && !p!.card, sun, left: sun >= 0 ? state.suns[sun] : 0 };
 }
 const self_ = () => state.players.get(me);
 let extraKey = "";

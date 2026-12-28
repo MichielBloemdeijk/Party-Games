@@ -4,7 +4,7 @@ import { pointed } from "../../../core/client/frame.ts";
 import { save, saved } from "../../../core/client/session.ts";
 
 /** What the first turn looks like now. Places are systems. */
-export interface Lesson { /** Before the match, in the small window. */ practice: boolean; got: boolean; planning: boolean; suns: boolean; round: number; /** A fleet of yours that can still move, or -1. */ fleet: number; selected: number; /** The best place for it to go. */ goal: number; moved: boolean; canBuy: boolean; bought: boolean; chosen: boolean; site: number; hand: boolean; sun: number; left: number }
+export interface Lesson { /** Before the match, in the small window. */ practice: boolean; got: boolean; /** How somebody wins this match, in a few words. */ win: string; planning: boolean; suns: boolean; round: number; /** A fleet of yours that can still move, or -1. */ fleet: number; selected: number; /** The best place for it to go. */ goal: number; moved: boolean; canBuy: boolean; bought: boolean; chosen: boolean; site: number; hand: boolean; sun: number; left: number }
 interface Point { x: number; y: number; /** How bad it is to cover this. */ w?: number }
 
 /** Somebody who learned in practice how a fleet flies. */
@@ -31,7 +31,7 @@ export class Coach {
     const tap = document.body.classList.contains("touch") ? "Tap" : "Click";
     const push = (q: string) => { const r = document.querySelector(q)?.getBoundingClientRect(); button = true; return r && r.width ? pointed({ clientX: r.left + r.width / 2, clientY: r.top }) : null; };
     if (l.practice) {
-      if (l.got && l.planning) { this.done ||= performance.now() + 5500; const left = this.done - performance.now(); if (left > 0 && left < 3700) { text = "Yours! Most stars wins"; at = project(l.goal); } }
+      if (l.got && l.planning) { this.done ||= performance.now() + 5500; const left = this.done - performance.now(); if (left > 0 && left < 3700) { text = `Yours! ${l.win}`; at = project(l.goal); } }
       else if (!l.got && l.planning) {
         this.done = 0;
         if (l.moved) { text = "Now press Done"; at = push("#bar .end"); }

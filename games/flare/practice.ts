@@ -79,7 +79,7 @@ export class PracticeSim extends FlareSim {
 export function lessonOf(live: FlareState, content: Content, me: string, show: (f: Fx) => void, tell: (p: Plan) => void = () => {}): Lesson<PracticeSim, Fx> {
   const { name, skin, color } = live.players.get(me)!, copy = structuredClone(content), { mode } = live;
   // The other modes have more to buy, but fleets fly the same way in all of them.
-  Object.assign(copy.modes[mode], { countdown: 0, suns: true, finalRound: 0, turnTime: 0, flareEvery: 0, timeLimit: 0, winBy: "last" });
+  Object.assign(copy.modes[mode], { countdown: 0, suns: true, finalRound: 0, turnTime: 0, flareEvery: 0, timeLimit: 0, winBy: "last", dominion: 0 });
   Object.assign(copy.nova.main, { firstSun: 1e6, firstCard: 1e6 }); Object.assign(copy.film.main, P.film);
   return new Lesson<PracticeSim, Fx>(me, {
     start(emit) {
