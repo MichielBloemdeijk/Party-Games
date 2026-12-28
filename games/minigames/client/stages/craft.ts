@@ -1,0 +1,200 @@
+import * as THREE from "three";
+import { makeSounds, playSound } from "../../../../core/client/audio.ts";
+import { software, solid } from "../../../../core/client/device.ts";
+import { patch } from "../../../../core/client/shade.ts";
+import { bevel } from "../../../../core/client/surface.ts";
+import { toyMat } from "../../../../core/client/toys.ts";
+
+// Tools for the stages of the chairs, the parachutes and the dogs: many small coloured shapes in one, things that come in numbers, ropes, holes in the ground, and their sounds.
+
+const balls = [1, 2, 4, 6].map((n) => new THREE.IcosahedronGeometry(1, n)), low = new THREE.IcosahedronGeometry(1, 1), tubes = new Map<string, THREE.BufferGeometry>();
+const tube = (r2: number, sides: number) => { const k = `${r2} ${sides}`; let g = tubes.get(k); if (!g) tubes.set(k, (g = new THREE.CylinderGeometry(r2, 1, 1, sides))); return g; };
+type Turn = readonly [number, number, number];
+
+/** Collects simple coloured shapes and makes one shape out of them, that costs one draw call. */
+export class Craft {
+  private at: number[] = []; private up: number[] = []; private rgb: number[] = []; private index: number[] = [];
+  private m = new THREE.Matrix4(); private n = new THREE.Matrix3(); private v = new THREE.Vector3(); private c = new THREE.Color(); private q = new THREE.Quaternion(); private e = new THREE.Euler();
+  private base = new THREE.Matrix4(); private size = 1;
+  /** Everything after this gets moved, turned around the upright axis, and sized. */
+  from(x = 0, y = 0, z = 0, turn = 0, size = 1): this { this.size = size; this.base.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, turn, 0)), new THREE.Vector3(size, size, size)); return this; }
+  add(geo: THREE.BufferGeometry, color: THREE.ColorRepresentation, x = 0, y = 0, z = 0, turn: Turn = [0, 0, 0], sx = 1, sy = sx, sz = sx): this {
+    const p = geo.getAttribute("position"), n = geo.getAttribute("normal"), first = this.at.length / 3, i = geo.index, c = this.c.set(color);
+    this.m.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(...turn)), new THREE.Vector3(sx, sy, sz)).premultiply(this.base); this.n.getNormalMatrix(this.m);
+    for (let k = 0; k < p.count; k++) { this.v.fromBufferAttribute(p, k).applyMatrix4(this.m); this.at.push(this.v.x, this.v.y, this.v.z); this.v.fromBufferAttribute(n, k).applyMatrix3(this.n).normalize(); this.up.push(this.v.x, this.v.y, this.v.z); this.rgb.push(c.r, c.g, c.b); }
+    if (i) for (let k = 0; k < i.count; k++) this.index.push(first + i.getX(k)); else for (let k = 0; k < p.count; k++) this.index.push(first + k);
+    return this;
+  }
+  box(color: THREE.ColorRepresentation, x: number, y: number, z: number, w: number, h: number, d: number, turn?: Turn, edge = 0.04): this { return this.add(bevel(w, h, d, edge), color, x, y, z, turn); }
+  ball(color: THREE.ColorRepresentation, x: number, y: number, z: number, r: number | Turn, turn?: Turn, rough = false): this { const s = typeof r === "number" ? [r, r, r] : r; const big = Math.max(...s) * this.size; return this.add(rough ? low : balls[big > 0.45 ? 3 : big > 0.16 ? 2 : big > 0.05 ? 1 : 0], color, x, y, z, turn, s[0], s[1], s[2]); }
+  /** A pole or a cone of height h around (x, y, z). */
+  pole(color: THREE.ColorRepresentation, x: number, y: number, z: number, r: number, h: number, r2 = r, turn?: Turn, sides = 14): this { return this.add(tube(r2 / r, sides), color, x, y, z, turn, r, h, r); }
+  /** A round line past points. */
+  line(color: THREE.ColorRepresentation, points: Turn[], r: number, parts = points.length * 5, sides = 7): this { const g = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map((p) => new THREE.Vector3(...p))), parts, r, sides); this.add(g, color); g.dispose(); return this; }
+  /** The shape. `dark` makes the lower side darker, as if less light gets there. */
+  done(dark = 0.3): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry(), y = this.at.filter((_, i) => i % 3 === 1), lo = y.reduce((a, b) => Math.min(a, b), 1e9), hi = y.reduce((a, b) => Math.max(a, b), -1e9), span = Math.min(2.5, hi - lo) || 1;
+    if (dark) for (let i = 0; i < y.length; i++) { const k = (1 - dark * (1 - Math.min(1, (y[i] - lo) / span)) ** 1.5) * (1 - 0.22 * dark * Math.max(0, -this.up[i * 3 + 1]) * 2); for (let c = 0; c < 3; c++) this.rgb[i * 3 + c] *= k; }
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(this.up, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(this.rgb, 3)); g.setIndex(this.index);
+    g.computeBoundingSphere();
+    return g;
+  }
+  mesh(dark?: number, material: THREE.Material = toyMat): THREE.Mesh { const g = this.done(dark), m = new THREE.Mesh(g, material); m.castShadow = m.receiveShadow = true; m.userData.free = () => g.dispose(); return m; }
+}
+/** For parts that give light: brighter than white, so that they glow. */
+export const shine = new THREE.MeshBasicMaterial({ vertexColors: true, color: new THREE.Color().setScalar(1.7) });
+
+/** The same shape many times, each somewhere else. Call `set` for as many as you like, and `show` with how many there are. */
+export class Herd {
+  readonly mesh: THREE.InstancedMesh;
+  private o = new THREE.Object3D(); private c = new THREE.Color();
+  constructor(geo: THREE.BufferGeometry, max: number, material: THREE.Material = toyMat, own = true) {
+    this.mesh = new THREE.InstancedMesh(geo, material, max); this.mesh.count = 0; this.mesh.frustumCulled = false; this.mesh.castShadow = this.mesh.receiveShadow = true;
+    this.mesh.userData.free = () => { if (own) geo.dispose(); this.mesh.dispose(); };
+  }
+  set(i: number, x: number, y: number, z: number, turn = 0, sx = 1, sy = sx, sz = sx, tiltX = 0, tiltZ = 0): void {
+    const o = this.o; o.position.set(x, y, z); o.rotation.set(tiltX, turn, tiltZ, "YXZ"); o.scale.set(sx, sy, sz); o.updateMatrix(); this.mesh.setMatrixAt(i, o.matrix);
+  }
+  put(i: number, m: THREE.Matrix4): void { this.mesh.setMatrixAt(i, m); }
+  tint(i: number, color: THREE.ColorRepresentation): void { this.mesh.setColorAt(i, this.c.set(color)); if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
+  show(n: number): void { this.mesh.count = n; this.mesh.visible = n > 0; this.mesh.instanceMatrix.needsUpdate = true; }
+}
+
+/** People who only watch: round figures in all colours that sway, and jump when `joy` is above 0. */
+export class Crowd {
+  readonly obj = new THREE.Group();
+  joy = 0;
+  private body: Herd; private head: Herd; private at: { x: number; y: number; z: number; turn: number; s: number; k: number }[];
+  constructor(spots: readonly { x: number; y: number; z: number; turn: number; s?: number }[]) {
+    const n = spots.length, skins = ["#f6c9a0", "#d99a6c", "#8d5a3c", "#fbd9b8", "#b97a50"];
+    this.at = spots.map((p, i) => ({ ...p, s: p.s ?? 0.85 + ((i * 7) % 5) * 0.07, k: (i * 2.399) % 6.283 }));
+    this.body = new Herd(new Craft().ball("#ffffff", 0, 0.62, 0, [0.3, 0.46, 0.25]).ball("#f0f0f4", 0, 0.94, 0, [0.27, 0.16, 0.22]).pole("#4a4660", -0.12, 0.13, 0, 0.09, 0.3).pole("#4a4660", 0.12, 0.13, 0, 0.09, 0.3).ball("#ffffff", -0.33, 0.78, 0.04, [0.08, 0.24, 0.09], [0, 0, -0.4]).ball("#ffffff", 0.33, 0.78, 0.04, [0.08, 0.24, 0.09], [0, 0, 0.4]).done(0.35), n);
+    this.head = new Herd(new Craft().ball("#ffffff", 0, 1.28, 0, [0.23, 0.25, 0.23]).ball("#5a3a34", 0, 1.37, -0.05, [0.25, 0.22, 0.23]).ball("#1a1420", -0.08, 1.28, 0.215, 0.028).ball("#1a1420", 0.08, 1.28, 0.215, 0.028).done(0.1), n);
+    const wear = ["#e0524a", "#3f8fd0", "#f0b83a", "#4fae72", "#a86ad0", "#f07fae", "#f4efe4", "#30509a", "#e98a3a", "#54b8b8"];
+    this.at.forEach((_, i) => { this.body.tint(i, wear[(i * 7 + Math.floor(i / 3)) % wear.length]); this.head.tint(i, skins[(i * 3) % 5]); });
+    this.obj.add(this.body.mesh, this.head.mesh); this.update(0, 0);
+  }
+  update(time: number, dt: number): void {
+    this.joy = Math.max(0, this.joy - dt);
+    const j = Math.min(1, this.joy);
+    this.at.forEach((p, i) => {
+      const up = j * Math.abs(Math.sin(time * 9 + p.k)) * 0.45, sway = Math.sin(time * 1.7 + p.k) * 0.05, sq = 1 - (j ? 0.12 * (1 - up / 0.45) * j : 0);
+      this.body.set(i, p.x, p.y + up, p.z, p.turn, p.s, p.s * sq, p.s, 0, sway); this.head.set(i, p.x - Math.cos(p.turn) * sway * 1.2 * p.s, p.y + up - (1 - sq) * 1.1, p.z, p.turn + Math.sin(time * 0.6 + p.k * 3) * 0.5, p.s, p.s, p.s, 0, sway);
+    });
+    this.body.show(this.at.length); this.head.show(this.at.length);
+  }
+}
+
+/** A strip over the ground past points: a path, a road, a line of paint. `high` is the height of the land. */
+export function strip(points: readonly (readonly [number, number])[], wide: number | ((u: number) => number), high: (x: number, z: number) => number, material: THREE.Material, o: { closed?: boolean; parts?: number; across?: number; lift?: number } = {}): THREE.Mesh {
+  const n = o.parts ?? 80, m = o.across ?? 2, curve = new THREE.CatmullRomCurve3(points.map(([x, z]) => new THREE.Vector3(x, 0, z)), o.closed), at: number[] = [], uv: number[] = [], index: number[] = [], long = curve.getLength(), p = new THREE.Vector3(), d = new THREE.Vector3();
+  for (let i = 0; i <= n; i++) {
+    const u = i / n, w = (typeof wide === "number" ? wide : wide(u)) / 2; curve.getPointAt(u, p); curve.getTangentAt(u, d);
+    for (let k = 0; k <= m; k++) { const s = ((k / m) * 2 - 1) * w, x = p.x - d.z * s, z = p.z + d.x * s; at.push(x, high(x, z) + (o.lift ?? 0.03), z); uv.push(u * long, k / m); }
+    if (i < n) for (let k = 0; k < m; k++) { const a = i * (m + 1) + k; index.push(a, a + 1, a + m + 1, a + 1, a + m + 2, a + m + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals();
+  const mesh = new THREE.Mesh(g, material); mesh.receiveShadow = true; mesh.userData.free = () => g.dispose();
+  return mesh;
+}
+
+/** Ropes that hang, swing and go tight. All of them together cost one draw call. */
+export class Ropes {
+  readonly mesh: THREE.Mesh;
+  private p: Float32Array; private old: Float32Array; private fresh: boolean[]; private at: THREE.BufferAttribute; private up: THREE.BufferAttribute; private rgb: THREE.BufferAttribute;
+  private n: number; private max: number; private r: number; private c = new THREE.Color(); private left = 0;
+  private static S = 5;
+  constructor(max: number, parts = 10, thick = 0.035) {
+    const S = Ropes.S, g = new THREE.BufferGeometry(), index: number[] = []; this.n = parts; this.max = max; this.r = thick;
+    this.p = new Float32Array(max * parts * 3); this.old = new Float32Array(max * parts * 3); this.fresh = Array.from({ length: max }, () => true);
+    this.at = new THREE.BufferAttribute(new Float32Array(max * parts * S * 3), 3); this.up = new THREE.BufferAttribute(new Float32Array(max * parts * S * 3), 3); this.rgb = new THREE.BufferAttribute(new Float32Array(max * parts * S * 3), 3);
+    for (let r = 0; r < max; r++) for (let i = 0; i + 1 < parts; i++) for (let k = 0; k < S; k++) { const a = (r * parts + i) * S + k, b = (r * parts + i) * S + ((k + 1) % S); index.push(a, b, a + S, b, b + S, a + S); }
+    g.setAttribute("position", this.at); g.setAttribute("normal", this.up); g.setAttribute("color", this.rgb); g.setIndex(index);
+    this.mesh = new THREE.Mesh(g, solid({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide })); this.mesh.frustumCulled = false; this.mesh.castShadow = true;
+    this.mesh.userData.free = () => { g.dispose(); (this.mesh.material as THREE.Material).dispose(); };
+  }
+  color(i: number, color: THREE.ColorRepresentation): void { const c = this.c.set(color), n = this.n * Ropes.S; for (let k = 0; k < n; k++) { const e = Math.floor(k / Ropes.S) % 2 ? 1 : 0.78; this.rgb.setXYZ(i * n + k, c.r * e, c.g * e, c.b * e); } this.rgb.needsUpdate = true; }
+  hide(i: number): void { this.fresh[i] = true; const n = this.n * Ropes.S; for (let k = 0; k < n; k++) this.at.setXYZ(i * n + k, 0, -500, 0); this.at.needsUpdate = true; }
+  /** Between two places, and `long` metres. `floor` is where it comes to rest. */
+  hang(i: number, a: THREE.Vector3, b: THREE.Vector3, long: number, dt: number, floor = 0.03): void {
+    const n = this.n, p = this.p, old = this.old, o = i * n * 3, part = long / (n - 1);
+    if (this.fresh[i]) { this.fresh[i] = false; for (let k = 0; k < n; k++) { const u = k / (n - 1); for (const [j, v] of [a.x + (b.x - a.x) * u, a.y + (b.y - a.y) * u, a.z + (b.z - a.z) * u].entries()) p[o + k * 3 + j] = old[o + k * 3 + j] = v; } }
+    this.left = Math.min(0.05, dt);
+    for (; this.left > 1e-5; this.left -= 1 / 60) {
+      const h = Math.min(this.left, 1 / 60), drag = 0.965;
+      for (let k = 1; k < n - 1; k++) { const q = o + k * 3; for (let j = 0; j < 3; j++) { const v = (p[q + j] - old[q + j]) * drag; old[q + j] = p[q + j]; p[q + j] += v - (j === 1 ? 16 * h * h : 0); } if (p[q + 1] < floor) { p[q + 1] = floor; old[q] += (p[q] - old[q]) * 0.5; old[q + 2] += (p[q + 2] - old[q + 2]) * 0.5; } }
+      for (let turn = 0; turn < 7; turn++) {
+        p[o] = a.x; p[o + 1] = a.y; p[o + 2] = a.z; const e = o + (n - 1) * 3; p[e] = b.x; p[e + 1] = b.y; p[e + 2] = b.z;
+        for (let k = 0; k + 1 < n; k++) { const s = o + k * 3, t = s + 3, dx = p[t] - p[s], dy = p[t + 1] - p[s + 1], dz = p[t + 2] - p[s + 2], d = Math.hypot(dx, dy, dz) || 1e-6, w = ((d - part) / d) * 0.5; if (d < part) continue; p[s] += dx * w; p[s + 1] += dy * w; p[s + 2] += dz * w; p[t] -= dx * w; p[t + 1] -= dy * w; p[t + 2] -= dz * w; }
+      }
+      p[o] = a.x; p[o + 1] = a.y; p[o + 2] = a.z; const e = o + (n - 1) * 3; p[e] = b.x; p[e + 1] = b.y; p[e + 2] = b.z;
+    }
+    const S = Ropes.S;
+    for (let k = 0; k < n; k++) {
+      const q = o + k * 3, f = o + Math.max(0, k - 1) * 3, t = o + Math.min(n - 1, k + 1) * 3; let tx = p[t] - p[f], ty = p[t + 1] - p[f + 1], tz = p[t + 2] - p[f + 2]; const l = Math.hypot(tx, ty, tz) || 1; tx /= l; ty /= l; tz /= l;
+      // Two directions across the rope.
+      let sx = -tz, sz = tx; const sl = Math.hypot(sx, sz); if (sl < 1e-3) { sx = 1; sz = 0; } else { sx /= sl; sz /= sl; } const ux = -sz * ty, uy = sz * tx - sx * tz, uz = sx * ty;
+      for (let j = 0; j < S; j++) { const w = (j / S) * 6.283, c = Math.cos(w), s = Math.sin(w), nx = sx * c + ux * s, ny = uy * s, nz = sz * c + uz * s, at = (i * n + k) * S + j; this.at.setXYZ(at, p[q] + nx * this.r, p[q + 1] + ny * this.r, p[q + 2] + nz * this.r); this.up.setXYZ(at, nx, ny, nz); }
+    }
+    this.at.needsUpdate = this.up.needsUpdate = true;
+  }
+}
+
+const HOLES = 14;
+/** Where the ground is open: x, z and the radius. `cut` makes a material disappear there. */
+export const holes = { value: Array.from({ length: HOLES }, () => new THREE.Vector3(0, 0, -1)), n: 0, clear(): void { for (const v of this.value) v.z = -1; this.n = 0; }, add(x: number, z: number, r: number): void { if (this.n < HOLES) this.value[this.n++].set(x, z, r); } };
+/** Leaves out what is above a hole. Only for a material that is not shared with things that should stay. */
+export function cut<M extends THREE.Material>(m: M, more = 0): M {
+  return patch(m, { key: `holes${more}`, uniforms: { holes }, head: `uniform vec3 holes[${HOLES}]; varying vec2 vHole;`,
+    vertex: "vec4 h_ = vec4(transformed, 1.);\n#ifdef USE_INSTANCING\nh_ = instanceMatrix * h_;\n#endif\nvHole = (modelMatrix * h_).xz;",
+    color: `for (int i = 0; i < ${HOLES}; i++) { vec2 d_ = vHole - holes[i].xy; float a_ = atan(d_.y, d_.x); if (length(d_) < holes[i].z * (1. + .03 * sin(a_ * 5. + holes[i].x) + .02 * sin(a_ * 11.)) + ${more.toFixed(2)}) discard; }` });
+}
+/** Without a graphics card nothing can be left out of a floor. */
+export const canCut = !software;
+
+// ---------------------------------------------------------------- sounds
+type Wave = (t: number, noise: () => number) => number;
+const TAU = Math.PI * 2, tone = (f: number, t: number) => Math.sin(TAU * f * t), fade = (t: number, k: number) => Math.exp(-t * k);
+const slide = (from: number, to: number, time: number, t: number) => { const k = Math.log(to / from) / time; return Math.sin((TAU * from * (Math.exp(k * Math.min(t, time)) - 1)) / k); };
+let wet = 0, dry = 0;
+/** Noise without its high or its low part. */
+const dull = (n: () => number, k: number) => (wet += (n() - wet) * k), thin = (n: () => number, k: number) => { const v = n(); dry += (v - dry) * k; return v - dry; };
+const MAKE = {
+  /** A small dog that thinks it is a big one. */
+  woof: [0.24, (t, n) => (slide(520, 210, 0.13, t) * 0.7 + Math.sign(slide(260, 130, 0.13, t)) * 0.22 + dull(n, 0.3) * 0.5) * fade(t, 15) * Math.min(1, t * 160)],
+  growl: [0.5, (t, n) => (Math.sign(tone(74 + 9 * Math.sin(t * 40), t)) * 0.3 + dull(n, 0.2) * 0.5) * Math.sin((Math.PI * t) / 0.5)],
+  splash: [0.8, (t, n) => thin(n, 0.12) * (fade(t, 7) * Math.min(1, t * 60) + 0.35 * fade(Math.abs(t - 0.22), 14)) * 0.8 + slide(300, 70, 0.2, t) * fade(t, 12) * 0.6],
+  bite: [0.12, (t, n) => thin(n, 0.3) * fade(t, 40) * 0.8 + tone(180, t) * fade(t, 40) * 0.4],
+  /** Something heavy lands. */
+  thud: [0.6, (t, n) => slide(150, 38, 0.3, t) * fade(t, 7) + dull(n, 0.12) * fade(t, 11) * 1.6],
+  /** A mole that pops up. */
+  squeak: [0.2, (t) => slide(700, 1500, 0.1, t) * Math.sin((Math.PI * t) / 0.2) * 0.35],
+  skid: [0.4, (t, n) => thin(n, 0.2) * Math.sin((Math.PI * t) / 0.4) * 0.35],
+  /** Rubber: a balloon that somebody lands on. */
+  boing: [0.5, (t) => (tone(150 + 130 * Math.abs(Math.sin(t * 22)) * fade(t, 5), t) + 0.4 * tone(300, t)) * fade(t, 7) * 0.7],
+  /** Cloth that catches the wind. */
+  flap: [0.45, (t, n) => dull(n, 0.35) * (fade(t, 16) * 2 + 0.7 * fade(Math.abs(t - 0.16), 26)) + slide(190, 60, 0.15, t) * fade(t, 14) * 0.8],
+  /** Wind along your ears. */
+  wind: [1.2, (t, n) => dull(n, 0.16) * Math.sin((Math.PI * t) / 1.2) * 0.9],
+  goose: [0.32, (t) => { const f = 340 + 120 * Math.sin(Math.min(1, t * 9) * 2.2); return (Math.sign(tone(f, t)) * 0.3 + tone(f * 2.02, t) * 0.3) * Math.sin((Math.PI * t) / 0.32) * (0.7 + 0.3 * tone(38, t)); }],
+  coin: [0.4, (t) => (tone(t < 0.07 ? 988 : 1319, t) + 0.3 * tone(t < 0.07 ? 1976 : 2637, t)) * fade(Math.max(0, t - 0.07), 9) * 0.4],
+  /** A crowd that holds its breath, and one that cheers. */
+  ooh: [0.9, (t, n) => { let v = 0; for (const f of [210, 236, 262, 301, 338]) v += tone(f * (1 + 0.12 * Math.sin(t * 3.2)), t) + 0.4 * tone(f * 2 * (1 + 0.12 * Math.sin(t * 3.2)), t); return (v * 0.07 + dull(n, 0.2) * 0.2) * Math.sin((Math.PI * t) / 0.9); }],
+  cheer: [1.5, (t, n) => { let v = 0; for (const [i, f] of [330, 392, 440, 523, 587, 660].entries()) v += Math.sin(TAU * f * t + 5 * Math.sin(t * (7 + i))) * (0.6 + 0.4 * Math.sin(t * (11 + i * 2) + i)); return (v * 0.06 + thin(n, 0.35) * 0.32) * Math.min(1, t * 7) * fade(Math.max(0, t - 0.5), 2.6); }],
+  /** Foam out of an extinguisher. */
+  hiss: [0.3, (t, n) => thin(n, 0.45) * 0.5 * Math.sin((Math.PI * t) / 0.3)],
+  paper: [0.28, (t, n) => thin(n, 0.5) * 0.5 * Math.abs(tone(27, t)) * fade(t, 9)],
+  /** Wheels of a chair that lost its way. */
+  screech: [0.55, (t, n) => (slide(1500, 900, 0.5, t) * 0.3 + Math.sign(slide(760, 480, 0.5, t)) * 0.12 + thin(n, 0.4) * 0.2) * Math.sin((Math.PI * t) / 0.55)],
+  /** Two people who only just missed each other. */
+  whoosh: [0.4, (t, n) => dull(n, 0.12 + 0.35 * Math.sin((Math.PI * t) / 0.4)) * Math.sin((Math.PI * t) / 0.4) ** 2 * 1.3],
+  alarm: [0.9, (t) => { const f = t < 0.45 ? 880 : 660, k = t < 0.45 ? t : t - 0.45; return (Math.sign(tone(f, k)) * 0.16 + tone(f, k) * 0.3) * Math.min(1, k * 60) * Math.min(1, (0.45 - k) * 30); }],
+  bell: [1.4, (t) => (tone(1568, t) + 0.6 * tone(2093, t) + 0.35 * tone(3951, t)) * fade(t, 4) * 0.35 * (0.75 + 0.25 * tone(14, t))],
+} satisfies Record<string, [seconds: number, wave: Wave]>;
+const made = new Map<string, AudioBuffer[]>();
+export function noise(name: keyof typeof MAKE, near = 1, speed = 1): void {
+  if (near < 0.02) return;
+  let list = made.get(name);
+  if (!list?.length) { const [time, wave] = MAKE[name] as [number, Wave]; made.set(name, (list = makeSounds((rate) => { wet = dry = 0; return Float32Array.from({ length: Math.floor(rate * time) }, (_, i) => Math.max(-1, Math.min(1, wave(i / rate, () => Math.random() * 2 - 1)))); }, 2))); }
+  playSound(list, near * 0.8, speed);
+}
