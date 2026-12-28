@@ -20,7 +20,8 @@ import { findAim, whoStuck, type Aim } from "./aim.ts";
 import { Captain } from "./captain.ts";
 import { DerbyView } from "./derby.ts";
 import { asShip } from "./home.ts";
-import { KEYS, ShipHud } from "./hud.ts";
+import { ShipHud } from "./hud.ts";
+import { KEYS, OPENS } from "./keys.ts";
 import { Controls, Looker, Touch } from "./input.ts";
 import { LiftShow } from "./lift.ts";
 import { Panels, ShowView } from "./panels.ts";
@@ -143,11 +144,12 @@ tools.onMode = () => {
 tools.onPlus = (x, y) => panels.fill(x, y);
 const lift = new LiftShow(view, look, () => tools.set(""));
 panels.onLift = () => lift.watch();
-const captain = new Captain(desk, look, session.profile, (text) => hud.say(text), (on) => { if (on && controls.locked) { meant = true; controls.unlock(); } else if (!on) catchMouse(); });
-const use = () => { if (!aim) return; order(aim.order); captain.use(aim.order); };
+const captain = new Captain(desk, view, look, session.profile, (text) => hud.say(text), (on) => { if (on && controls.locked) { meant = true; controls.unlock(); } else if (!on) catchMouse(); });
+const use = () => { if (!aim) { if (view.flies && hud.aims) order({ k: "go", to: hud.aims }); return; } order(aim.order); captain.use(aim.order); };
 /** The giant glove: takes what is in front of you, or throws what you have. */
 const glove = () => { const p = state.players.get(me)!; order(p.holds || p.grip ? { k: "throw" } : { k: "glove", id: prey?.id ?? "" }); };
 controls.onUse = (b) => { if (b === 0 && aim) use(); else if (b === 2 || prey || state.players.get(me)?.holds || state.players.get(me)?.grip) glove(); };
+touch.onTap = (x, y) => view.touchAt(x, y);
 touch.onAct = (a) => { if (a === "use") use(); else glove(); };
 const key = (code: string): void => {
   if (captain.open) { if (code === "Escape" || code === "KeyE") captain.close(); return; }
@@ -155,7 +157,7 @@ const key = (code: string): void => {
   if (menu.visible) { if (code === "KeyT") admin.toggle(); return; }
   if (derby.on) { if (code === "KeyT") admin.toggle(); return; }
   if (show.picks && /^Digit[123]$/.test(code)) { order({ k: "pick", n: Number(code[5]) - 1 }); return; }
-  const mode = { Digit1: "stick", Digit2: "inside", Digit3: "plan", Digit4: "ships", Tab: "ships" }[code] as Tools["mode"] | undefined, p = state.players.get(me)!;
+  const mode = (/^(Digit|Tab)/.test(code) ? OPENS[code] : undefined) as Tools["mode"] | undefined, p = state.players.get(me)!;
   if (code === "Digit1" || code === "Digit2") { if (tools.mode === (code === "Digit1" ? "stick" : "inside") || (code === "Digit2" && tools.mode === "outside")) tools.set(""); else if (code === "Digit1") tools.openPage("stick", "stickers"); else tools.openPage("inside", "deco"); return; }
   if (code === "KeyC" && (!tools.free || tools.mode === "pop")) { tools.set(tools.free ? "" : "pop"); return; }
   if (mode) { tools.set(tools.mode === mode || (mode === "inside" && tools.mode === "outside") ? "" : mode); return; }
@@ -164,7 +166,7 @@ const key = (code: string): void => {
   if (code === "KeyV" && !p.seat && !p.on && p.ship === me) tools.set(tools.mode === "outside" ? "" : "outside");
   if (tools.free) return;
   if (code === "KeyM") panels.openMail();
-  if (code === "KeyE") use();
+  if (code === "KeyE" && !captain.sits) use();
   if (code === "KeyF") glove();
   for (const [k, letter] of Object.entries(KEYS)) if (code === `Key${letter}` && (k === "in" ? p.on : k === "out" ? !p.on && state.ships.get(p.ship)?.at : k === "claim" ? !p.seat && !p.on : k === "helm" ? captain.sits : k === "map" ? !!war.map && captain.here : k === "answer" ? p.call : k === "stand" ? p.seat : k === "land" ? p.seat && !p.on : k === "planet" ? homeAt(state, p.on)?.id !== me : p.ship !== me && !p.on)) order((k === "planet" ? { k, id: me } : { k }) as Order);
 };
@@ -199,6 +201,7 @@ function arrive(p: Player): void {
   if (controls.locked && before.split(",")[1] !== String(p.on) && homeAt(state, p.on)) { meant = true; controls.unlock(); }
   beat = 0;
   if (p.seat && p.on) { look.yaw = 0; look.pitch = -0.12; }
+  else if (p.seat && ship.pieces.get(String(p.seat))?.what !== "captain") { look.yaw = Math.PI / 2; look.pitch = 0; }
   else if (p.seat) { const s = ship.pieces.get(String(p.seat)), [fx, fy] = s ? rotate(turnOf(s), [0, 1, 0]) : [0, 1]; look.yaw = Math.abs(fx) + Math.abs(fy) > 0.1 ? Math.atan2(fy, fx) : Math.PI / 2; look.pitch = -0.12; }
   else if (p.on) { look.yaw = 0; look.pitch = -0.2; }
   else if (before.split(",")[2] === "0" || !before) { const r = [...ship.rooms.values()], cx = (r.reduce((n, q) => n + q.x, 0) / r.length) * C, cy = (r.reduce((n, q) => n + q.y, 0) / r.length) * C; look.yaw = Math.atan2(cy - p.y, cx - (p.x - ship.slot * 100)); look.pitch = 0; }
@@ -239,7 +242,7 @@ function frame(now: number): void {
     input, fields: FIELDS, smoothMs: 50, snap: 3,
     step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, { rules: content!.world.main, frozen: state.phase === "countdown" || state.phase === "lobby", deck, perks: self.perks, held: self.held !== "", home: homeAt(state, s.on) }, ctx.dt),
   });
-  const steps = predict.tick(now), source = touch.active ? touch : controls, still = busy || tools.round || tools.paper || captain.open;
+  const steps = predict.tick(now), source = touch.active ? touch : controls, still = busy || tools.round || tools.paper || captain.open || captain.leaves;
   for (let i = 0; i < steps; i++) {
     const { f, r } = still ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw), d = input.data;
     // In the seat it is the ship that turns, and on a planet the ground turns with you.
@@ -254,11 +257,13 @@ function frame(now: number): void {
   }
   if (lobby) view.orbit = { yaw: now / 9000, pitch: 0.42, far: innerWidth < innerHeight ? 24 : 15, x: 0, y: 0, z: innerWidth < innerHeight ? 0 : 1.6 };
   const lifts = lift.update(state, me, self, ship, dt, tools.free, busy);
-  if (!lobby && !tools.round) view.orbit = lifts;
+  const flies = !!self.seat && !self.on && !captain.sits && !lifts;
+  view.flies = flies && !lobby && !tools.round;
+  if (!lobby && !tools.round) view.orbit = lifts ?? (flies ? view.chase.update(ship, view.where, look, dt, innerHeight > innerWidth) : null);
 
   crates.hidden = (!self.host && !state.openAdmin) || lobby || visiting;
   help.set(rules(touch.active));
-  if (beat % 3 === 0) { aim = tools.free || busy || captain.open || self.grip || self.held ? null : captain.label(findAim(state, ship, self, at(me, self))); if (self.seat && aim?.order.k === "use" && aim.order.id === self.seat && aim.order.n === 0) aim = null; }
+  if (beat % 3 === 0) { aim = tools.free || busy || captain.open || captain.sits || view.flies || self.grip || self.held ? null : captain.label(findAim(state, ship, self, at(me, self))); if (self.seat && aim?.order.k === "use" && aim.order.id === self.seat && aim.order.n === 0) aim = null; }
   if (beat % 3 === 0) {
     prey = tools.free || busy || self.seat || self.holds || self.grip || self.held || self.tumble ? null : pick(state, me, { ...at(me, self), on: self.on, fx: self.fx, fy: self.fy, fz: self.fz }, deck, content!.glove.main.reach);
     const who = prey?.who ? state.players.get(prey.id) : null;
@@ -268,7 +273,7 @@ function frame(now: number): void {
   if (beat % 30 === 0 && self.calm !== (calm.checked || tools.free)) order({ k: "calm", on: !self.calm });
   if (self.call && now > rings) { rings = now + 1600; for (const [hz, at] of [[880, 0], [1100, 70], [880, 140], [1100, 210]]) setTimeout(() => note(hz, 0.09, "square"), at); }
   if (beat % 9 === 0) { const h = homeAt(state, self.on); sticker = tools.free || busy || (self.on && !h) ? "" : whoStuck(state, h ? asShip(state.homes.get(h.id)!) : ship, view); }
-  touch.update(!busy && !captain.open, { walks: !tools.round && !tools.paper, jump: self.seat || tools.round || tools.paper ? "" : self.held ? "Kick" : "Jump", use: !!aim, throw: tools.free ? "" : self.holds || self.grip ? "Throw" : prey ? "Grab" : "" });
+  touch.update(!busy && !captain.open, { walks: !tools.round && !tools.paper, jump: self.seat || tools.round || tools.paper ? "" : self.held ? "Kick" : "Jump", use: !!aim || (view.flies && hud.aims > 0), throw: tools.free ? "" : self.holds || self.grip ? "Throw" : prey ? "Grab" : "" });
   if (!busy) tools.update(now); else document.getElementById("tray")!.hidden = true;
   panels.update(!busy && !consoleOpen() && !show.visible);
   if (busy) document.getElementById("panel")!.hidden = true;
@@ -286,7 +291,7 @@ function frame(now: number): void {
   if (show.picks && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);
   captain.update(now, dt, !busy && !consoleOpen() && !show.visible && !tools.free);
-  hud.update(now, aim, prey, sticker, !busy && !consoleOpen() && !captain.open, touch.active, controls.locked);
+  hud.update(now, aim, prey, sticker, !busy && !consoleOpen() && !captain.open && !captain.leaves, touch.active, controls.locked);
   pics.work();
 }
 requestAnimationFrame(frame);

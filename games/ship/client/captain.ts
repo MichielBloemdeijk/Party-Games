@@ -4,13 +4,18 @@ import type { Profile } from "../../../core/shared/match.ts";
 import { Wardrobe } from "../../../core/client/wardrobe.ts";
 import { bridgeOf } from "../bridge.ts";
 import { C } from "../parts.ts";
-import { pieceOf, placed } from "../pieces.ts";
+import { pieceOf, placed, rotate, turnOf } from "../pieces.ts";
 import type { Order, Ship } from "../schema.ts";
 import type { Aim } from "./aim.ts";
 import type { Looker } from "./input.ts";
 import { note } from "./sounds.ts";
 import type { Desk } from "./tools.ts";
+import { HELM } from "./bridge.ts";
+import type { ShipView } from "./view.ts";
 import { calls, tell, war } from "./war.ts";
+
+/** How long it takes to leave through the window, in seconds. */
+const LEAVE = 2.6;
 
 /** What you do on the bridge: open the map of the war, take the helm, and change how you look at the mirror. */
 export class Captain {
@@ -23,14 +28,17 @@ export class Captain {
   private was = false;
   private bell = 0;
   private won = 0;
-  private desk: Desk; private look: Looker; private say: (text: string) => void; private onOpen: (on: boolean) => void;
+  /** Seconds since you pushed the ship off, or -1. */
+  private away = -1; private gone = false; private hum = 0;
+  private streaks = el("div", { id: "leap", hidden: true });
+  private desk: Desk; private view: ShipView; private look: Looker; private say: (text: string) => void; private onOpen: (on: boolean) => void;
 
-  constructor(desk: Desk, look: Looker, act: (p: Profile) => void, say: (text: string) => void, onOpen: (on: boolean) => void) {
-    this.desk = desk; this.look = look; this.say = say; this.onOpen = onOpen;
+  constructor(desk: Desk, view: ShipView, look: Looker, act: (p: Profile) => void, say: (text: string) => void, onOpen: (on: boolean) => void) {
+    this.desk = desk; this.view = view; this.look = look; this.say = say; this.onOpen = onOpen;
     this.wardrobe = new Wardrobe((p) => { act(p); note(p.name === undefined ? 740 : 520, 0.06, "triangle", 990); });
     this.root.append(el("h2", {}, "Who are you today?"), this.wardrobe.root, el("button", { className: "go", onclick: () => this.close() }, "Looking good"));
     this.turn.onclick = () => { this.turn.blur(); desk.order({ k: "bridge" }); this.face("holo"); };
-    $("hud").append(this.root, this.turn);
+    $("hud").append(this.root, this.turn); document.body.append(this.streaks);
   }
   private get ship(): Ship | undefined { const s = this.desk.state; return s.ships.get(s.players.get(this.desk.me)?.ship ?? ""); }
   /** Do you stand on a bridge? */
@@ -44,7 +52,34 @@ export class Captain {
   /** Turns your eyes to a piece of the bridge. */
   face(what: string): void { setTimeout(() => { const s = this.ship, p = this.desk.state.players.get(this.desk.me)!, q = s && [...s.pieces.values()].find((o) => o.what === what); if (!q) return; const x = q.x / 1000 + s!.slot * 100 - p.x, y = q.y / 1000 - p.y; this.look.yaw = Math.atan2(y, x); this.look.pitch = what === "holo" ? -0.02 : -0.05; }, 260); }
   map(): void { note(440, 0.12, "triangle", 880); if (war.map && war.framed) tell("map"); else this.say(war.map ? "The star map opens here during a war." : ["No war today. All quiet out there.", "Not a single fleet. Lovely.", "The galaxy says hello."][this.won++ % 3]); }
-  helm(): void { chime(true); if (war.map && war.framed) tell("helm"); else this.desk.order({ k: "pilot" }); }
+  /** Pushes the ship off: hands on the wheel, lamps down, engines up, and out through the glass. Only then the war takes over, or your own seat. */
+  helm(): void {
+    if (this.away >= 0) return;
+    if (!this.sits) { this.off(); return; }
+    this.away = 0; this.gone = false; this.hum = 0;
+    chime(true); note(70, LEAVE, "sawtooth", 190); note(110, LEAVE, "triangle", 520);
+  }
+  /** Are you on your way out? */
+  get leaves(): boolean { return this.away >= 0; }
+  private off(): void { if (war.map && war.framed) tell("helm"); else { this.desk.order({ k: "pilot" }); this.view.chase.swoop(); } }
+  private leave(dt: number, visible: boolean): void {
+    HELM.sits = this.sits;
+    if (this.away >= 0) {
+      this.away += dt; const k = Math.min(1, this.away / LEAVE);
+      if (!visible || (!this.gone && !this.sits)) this.away = -1;
+      else {
+        // Looks straight ahead first.
+        const s = this.ship, q = s && [...s.pieces.values()].find((o) => o.what === "captain"), [fx, fy] = q ? rotate(turnOf(q), [0, 1, 0]) : [0, 1], yaw = Math.atan2(fy, fx), t = Math.min(1, dt * 7);
+        this.look.yaw += Math.atan2(Math.sin(yaw - this.look.yaw), Math.cos(yaw - this.look.yaw)) * t; this.look.pitch += (0.02 - this.look.pitch) * t;
+        // A knock in the floor, faster and faster.
+        if ((this.hum -= dt * (3 + k * 14)) <= 0 && k < 0.95) { this.hum = 1; note(46 + k * 30, 0.14, "square", 40); }
+        if (k >= 1 && !this.gone) { this.gone = true; this.off(); }
+        if (this.away > LEAVE + (war.map && war.framed ? 1.4 : 0.15)) this.away = -1;
+      }
+    }
+    const k = this.away < 0 ? 0 : Math.min(1, this.away / LEAVE); HELM.go = k; this.view.leap = k;
+    this.streaks.hidden = k < 0.45; if (k >= 0.45) this.streaks.style.setProperty("--k", ((k - 0.45) / 0.55).toFixed(3));
+  }
   /** Something on the bridge was used. */
   use(o: Order): void {
     if (o.k !== "use") return;
@@ -62,6 +97,7 @@ export class Captain {
   /** Call every frame. */
   update(now: number, dt: number, visible: boolean): void {
     const { state, me } = this.desk, self = state.players.get(me)!, call = calls(), content = this.desk.content();
+    this.leave(dt, visible);
     if (call && !this.was) this.bell = now;
     this.was = call;
     // The bell of the ship: loud at first, and then softly once in a while.
@@ -70,7 +106,7 @@ export class Captain {
     if (!this.turn.hidden) { this.turn.style.setProperty("--c", war.map!.sides[war.map!.you]?.color ?? "#ffc94d"); if (!this.turn.firstChild) this.turn.append(el("b", {}, "Your turn"), "To the bridge"); }
     if (!this.open) return;
     const s = this.ship, q = s?.pieces.get(this.glass);
-    if (!visible || !q || self.on || !this.here) { this.close(); return; }
+    if (!visible || !q || self.on || Math.hypot(q.x / 1000 + s!.slot * 100 - self.x, q.y / 1000 - self.y) > 3.4) { this.close(); return; }
     this.wardrobe.show(self, content.skins, [...state.players.values()].filter((p) => p !== self).map((p) => p.color));
     // Turns to the mirror, and keeps it clear of the panel.
     const [mx, my, mz] = placed(q, [0, 0, 0.98]), dx = mx + s!.slot * 100 - self.x, dy = my - self.y, l = Math.hypot(dx, dy) || 1, tall = innerHeight > innerWidth, k = Math.min(1, dt * 5), aside = tall ? 0 : 0.42;

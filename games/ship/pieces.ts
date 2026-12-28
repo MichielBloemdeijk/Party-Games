@@ -71,10 +71,10 @@ export const PIECES: Record<string, PieceDef> = {
   cuckoo: { name: "Cuckoo clock", part: "cuckoo", mass: 30, solids: [[-0.2, 0, 0.32, 2.3], [0.2, 0, 0.32, 2.3]], uses: [{ x: 0, y: 0.3, z: 1.3, label: "Wind it up", does: "cuckoo" }] },
   croc: { name: "Inflatable crocodile", part: "croc", mass: 3, solids: [[0, -0.65, 0.3, 0.36], [0, -0.2, 0.42, 0.36], [0, 0.25, 0.42, 0.36], [0, 0.8, 0.3, 0.36]], uses: [{ x: 0.45, y: 0.1, z: 0.3, label: "Pump it up", does: "pump" }, { x: 0, y: -1, z: 0.25, label: "Pull the plug", does: "plug" }] },
   // The bridge. Its table, chair and mirror do their work on your own screen.
-  holo: { name: "Star map", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.42, 0.86]], uses: [{ x: 0, y: 0, z: 0.95, label: "Look at the star map", does: "map" }] },
-  captain: { name: "Captain's chair", part: "bridge", fixed: true, mass: 0, solids: [[0, -0.05, 0.3, 0.55]], uses: [{ x: 0, y: 0, z: 0.8, label: "Sit in the captain's chair", does: "helm" }] },
-  mirror: { name: "Mirror", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.24, 1.9]], uses: [{ x: 0, y: 0.1, z: 1.25, label: "Change how you look", does: "mirror" }] },
-  trophies: { name: "Trophies", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.24, 1.9]], uses: [{ x: 0, y: 0.1, z: 1.25, label: "Look at the trophies", does: "trophies" }] },
+  holo: { name: "Star map", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.58, 0.86]], uses: [{ x: 0, y: 0, z: 1.15, label: "Open the star map", does: "map" }] },
+  captain: { name: "Captain's chair", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.36, 1.4]], uses: [{ x: 0, y: 0, z: 0.8, label: "Sit in the captain's chair", does: "helm" }] },
+  mirror: { name: "Mirror", part: "bridge", fixed: true, mass: 0, solids: [[-0.24, 0, 0.18, 1.9], [0, 0, 0.18, 1.9], [0.24, 0, 0.18, 1.9]], uses: [{ x: 0, y: 0.1, z: 1.25, label: "Change how you look", does: "mirror" }] },
+  trophies: { name: "Trophies", part: "bridge", fixed: true, mass: 0, solids: [[0, -0.2, 0.36, 1.9]], uses: [{ x: 0, y: 0.1, z: 1.25, label: "Look at the trophies", does: "trophies" }] },
   // Small things that come with a room.
   button: { name: "Red button", part: "rocket", mass: 5, solids: [[0, 0, 0.22, 1]], uses: [{ x: 0, y: 0, z: 1, label: "Press it anyway", does: "boost", says: ["You are flying somewhere now. Nobody knows where."] }] },
   paint: { name: "Paint can", part: "plank", mass: 2, solids: [[0, 0, 0.15, 0.31]] },

@@ -49,7 +49,7 @@ export const PARTS = {
   cuckoo: { name: "Cuckoo clock", about: "Shouts for everybody who is not here yet", kind: "extra", rare: "strange", set: [["cuckoo", 0, -1.12]], roof: "cuckoo" },
   croc: { name: "Inflatable crocodile", about: "Slowly goes flat while you sit on it", kind: "extra", rare: "strange", set: [["croc", 0, 0]], roof: "croc" },
   // Every ship has one, see bridge.ts.
-  bridge: { name: "Bridge", about: "The heart of your ship", kind: "extra", dome: 1.1, set: [["holo", 0, -0.12], ["captain", 0, 0.92], ["mirror", 1.16, -1.16, 0, -0.875], ["trophies", -1.16, -1.16, 0, -0.125]] },
+  bridge: { name: "Bridge", about: "The heart of your ship", kind: "extra", dome: 1.1, set: [["holo", 0, -0.12], ["captain", 0, 0.92], ["mirror", 1.1, 1.1, 0, -0.625], ["trophies", -1.1, 1.1, 0, -0.375]] },
 } as const satisfies Record<string, PartDef>;
 /** Quick ways to do up a whole room. 0 is how it comes. What they look like is in client/hull.ts and client/themes.ts. */
 export const THEMES = ["As it comes", "Retro diner", "Submarine", "Castle", "Disco", "Jungle"] as const;

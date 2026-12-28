@@ -419,7 +419,7 @@ export class NearShip {
 }
 /** What gives light: its colour, how strong, how far, and in which state it is off. */
 const BOX = new THREE.Box3();
-export const SHINES: Record<string, [string, number, number, number?]> = { torch: ["#ff9a45", 0.6, 1], lamp: ["#ffd9a0", 0.7, 1.3], lava: ["#ff4f8a", 0.45, 0.8, 1], neon: ["#ff5fa2", 0.6, 1.1, 1], fairy: ["#ffd9a0", 0.4, 1.1, 1], lantern: ["#ff9a4a", 0.6, 1.1], jukebox: ["#ff8fc7", 0.35, 0.8], holo: ["#4cc9f0", 0.75, 1.5], fire: ["#ff8a3a", 0.8, 1.3], fridge: ["#dff2ff", 0.2, 0.8] };
+export const SHINES: Record<string, [string, number, number, number?]> = { torch: ["#ff9a45", 0.6, 1], lamp: ["#ffd9a0", 0.7, 1.3], lava: ["#ff4f8a", 0.45, 0.8, 1], neon: ["#ff5fa2", 0.6, 1.1, 1], fairy: ["#ffd9a0", 0.4, 1.1, 1], lantern: ["#ff9a4a", 0.6, 1.1], jukebox: ["#ff8fc7", 0.35, 0.8], holo: ["#4cc9f0", 0.3, 1.5], fire: ["#ff8a3a", 0.8, 1.3], fridge: ["#dff2ff", 0.2, 0.8] };
 /** The light of these has the colour that you give them. */
 const TINTED = new Set(["lamp", "lava", "neon", "lantern", "jukebox"]);
 /** Fire for all the tail pipes in one shape. It shoots out when the ship leaves, and shrinks back to a glow. */
