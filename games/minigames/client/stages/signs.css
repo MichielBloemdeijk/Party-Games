@@ -18,10 +18,11 @@
 #gh.m1 .gh-versus { scale: .72; }
 @media (max-aspect-ratio: 1/1) {
   .m1-last { top: calc(var(--safe-t) + 76 * var(--u)); } .m1-save { bottom: 27%; font-size: calc(38 * var(--u)); } #gh.m1 .gh-calls { inset: auto 0 27%; }
-  #gh.m1[data-phase=results] .gh-count { translate: 0 -31vh !important; }
 }
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) { .m1-last { height: calc(44 * var(--u)); font-size: calc(25 * var(--u)); } .m1-save { bottom: 6%; font-size: calc(34 * var(--u)); } .m1-save .gh-head { font-size: calc(32 * var(--u)); } }
-#gh.m1 .gh-count b.finish { font-size: min(calc(150 * var(--u)), 16.5vw); }
+/* Always in the same place, high up: the kit looks for room next to you, and that is where the others still are. */
+#gh.m1[data-phase=results] .gh-count { translate: 0 -33vh !important; }
+#gh.m1 .gh-count b.finish { font-size: min(calc(118 * var(--u)), 16.5vw); }
 /* These live outside of #gh, where `hidden` would lose from their own `display`. */
 .gh-far[hidden] { display: none !important; }
 /* Names only at the start: after that they hide faces. */
