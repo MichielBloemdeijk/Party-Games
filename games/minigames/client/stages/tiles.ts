@@ -24,7 +24,7 @@ const PLACES: [number, number][] = [[0, -5.6], [-1.9, -6.2], [1.9, -6.2], [-3.6,
 const STREET = -27;
 const W = ACROSS * TILE, SHARDS = software ? 60 : 420, HANG = 0.3;
 /** What every kind of run is called, and what it is about. */
-const RUNS: Record<number, [name: string, why: string, color: string]> = { [COUNT]: ["COUNT", "One face missing? Your trap!", "#5fd0ff"], [ASK]: ["DON'T COUNT", "Only the others know. Ask!", "#ff6fb0"], [DARK]: ["REMEMBER", "The faces go out!", "#ffc94d"] };
+const RUNS: Record<number, [name: string, why: string, color: string]> = { [COUNT]: ["COUNT", "Friends see your trap. You don't!", "#5fd0ff"], [ASK]: ["ASK A FRIEND", "Only the others know. Ask!", "#ff6fb0"], [DARK]: ["REMEMBER", "The faces go out!", "#ffc94d"] };
 const RED = new THREE.Color("#ff2f4a").multiplyScalar(2.2);
 const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
@@ -66,15 +66,18 @@ function lesson(kind: number, me: string, others: string[], many: number): strin
   const n = Math.max(1, Math.min(4, many)), at = (i: number, x: number): [number, number] => n === 1 ? [x + 52, 56] : [x + 31 + (i % 2) * 42, n < 3 ? 56 : 35 + Math.floor(i / 2) * 42], size = n === 1 ? 26 : 17, face = (i: number, x: number) => head(...at(i, x), size, others[i % Math.max(1, others.length)] ?? "#9aa3b8");
   const gap = (x: number) => { const [a, b] = at(n - 1, x); return `<circle cx="${a}" cy="${b}" r="${size}" fill="none" stroke="#fff" stroke-width="5" stroke-dasharray="9 7"/><text x="${a}" y="${b + size * 0.45}" text-anchor="middle" font-size="${size * 1.3}" font-weight="900" fill="#fff">?</text>`; };
   const arrow = (x: number) => `<path d="M${x} 56h26m-13-15 15 15-15 15" fill="none" stroke="#ffc94d" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>`, all = (k: number, x: number) => Array.from({ length: k }, (_, i) => face(i, x)).join("");
-  const body = kind === COUNT ? tile(4, all(n - 1, 4) + gap(4)) + arrow(124) + head(204, 50, 30, me, "shock") + `<path d="M204 88v18m-9-9 9 10 9-10" fill="none" stroke="#ff5a6e" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>`
+  // The same tile twice: your own face is on their screen, and not on yours.
+  const word = (x: number, text: string) => `<text x="${x}" y="134" text-anchor="middle" font-size="24" font-weight="900" fill="#fff">${text}</text>`, tall = kind === COUNT ? 142 : 114;
+  const body = kind === COUNT ? tile(4, all(n - 1, 4) + head(...at(n - 1, 4), size, me)) + word(56, "THEY SEE") + `<g transform="translate(132 0)">${tile(4, all(n - 1, 4) + gap(4))}</g>` + word(188, "YOU SEE")
     : kind === ASK ? tile(4, `<circle cx="56" cy="56" r="26" fill="none" stroke="#fff" stroke-width="6" stroke-dasharray="11 8"/><text x="56" y="70" text-anchor="middle" font-size="40" font-weight="900" fill="#fff">?</text>`) + `<path d="M132 14h86q12 0 12 12v30q0 12-12 12h-34l-16 16 2-16h-38q-12 0-12-12V26q0-12 12-12z" fill="#fff" stroke="#0b1030" stroke-width="5"/><text x="175" y="54" text-anchor="middle" font-size="36" font-weight="900" fill="#e0244f">NO!</text>` + head(210, 92, 16, others[0] ?? "#9aa3b8")
       : tile(4, all(n, 4)) + arrow(124) + `<g transform="translate(152 0)">${tile(4, "")}</g>`;
-  return `<svg viewBox="0 0 ${kind === DARK ? 264 : 244} 114" style="height:calc(${innerHeight < 500 ? 62 : 84} * var(--u));width:auto;font-family:var(--title)">${body}</svg>`;
+  return `<svg viewBox="0 0 ${kind === DARK ? 264 : 244} ${tall}" style="height:calc(${(innerHeight < 500 ? 62 : 84) * (tall / 114)} * var(--u));width:auto;font-family:var(--title)">${body}</svg>`;
 }
 
 /** A bridge of glass between two towers, high above a city at night. On every tile you see who would fall there, but never that it is you. */
 export class TileStage extends Stage {
   override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#cfd6ff", power: 2.7, from: [-0.5, 0.9, 0.12], sky: "#8d97e8", ground: "#a05a72", fill: 1.35, haze: "#3c3078", hazeFrom: 34, hazeTo: 130, edgePower: 1.6 } }];
+  override readonly together = false;
   private panes?: THREE.InstancedMesh; private pane!: THREE.InstancedBufferAttribute;
   private bars?: THREE.InstancedMesh; private neon?: THREE.InstancedMesh; private plates?: THREE.InstancedMesh;
   private coins?: THREE.InstancedMesh; private coinRow: number[][] = []; private coinAt: { x: number; z: number; r: number; row: number; col: number; /** Its larger footprint when the player approaches. */ sx: number; sz: number; sr: number }[] = [];
@@ -199,7 +202,7 @@ export class TileStage extends Stage {
         const { x, y } = middle(r, c), i = r * ACROSS + c; this.pane.setXYZW(i, 0, safeRow(r, rows) ? 0 : 1, (i * 0.377) % 1, 0);
         if (safeRow(r, rows)) continue;
         const seen = fakes(s.beat, r, c, size.a, size.v, odd).filter((t) => t !== own), most = size.v + (odd ? 1 : 0), per = Math.ceil(Math.sqrt(most)), lines = Math.ceil(most / per);
-        const rad = Math.min(most <= 2 ? 0.42 : 0.37, 0.84 / per), gap = rad * 2.2, big = Math.min(rad * 1.24, 0.92 / per);
+        const rad = Math.min(most < 2 ? 0.6 : 0.44, 0.88 / per), gap = rad * 2.1, big = Math.min(rad * 1.24, 0.92 / per);
         // A hole in the row of faces would give it away, so they always start at the same corner.
         // In the very first row you also see that somebody is missing. After that you have to count.
         if (r === 0 && !odd && seen.length < most) seen.push(-1);
@@ -394,14 +397,16 @@ export class TileStage extends Stage {
     const s = this.k.state(), g = gateOf(s), size = sizeOf(s)!, live = s.phase === "playing", T = this.k.content().tiles.main; let move = !!g && g.v < T.gate;
     this.wide.forEach((w, i) => { if (this.openedAt.has((i + 1) * 5) && w > 0) { this.wide[i] = Math.max(0, w - dt * 3); move = true; } });
     if (move || this.time < 0.5) this.bar();
-    this.sign.visible = !!g; const n = [...s.players.values()].filter((p) => p.inGame).length, runs = !!g && g.v < T.gate;
+    // Nobody has to know about the gate before somebody stands there.
+    this.sign.visible = !!g && g.r > 0; const n = [...s.players.values()].filter((p) => p.inGame).length, runs = !!g && g.v < T.gate;
     if (g) { this.sign.position.z = -g.n * TILE; const beat = runs && g.v < 3.05 ? 1 + 0.18 * Math.max(0, (g.v % 1) - 0.6) / 0.4 : 1; for (const o of this.sign.children) o.scale.setScalar(beat); this.write(runs ? String(Math.ceil(g.v)) : `${Math.round(g.r)}/${n}`, runs ? `${Math.round(g.r)}/${n}` : "", runs && g.v < 3 ? "#ffb53d" : "#ff5a7c"); }
     // The clock is about what happens next: the gate that opens, or the bridge that comes down.
     const here = me && me.meter >= (g ? g.n - 1 : 1e9), left = !live || this.crash >= 0 ? null : size.z > 0 ? size.z : runs ? g!.v : null;
     this.board.clock(left === null ? null : String(Math.ceil(left)), left === null ? 0 : Math.ceil(left), size.z > 0 && size.z < 10 || (!!left && !size.z && left < 3.01)); this.board.update(dt);
     // What the next run is about: the steel that you stand on lights up, and a drawing says it.
     const soon = s.phase === "countdown" && s.timer < 3.2, run = !(live || soon) || !me?.inGame || this.crash >= 0 ? -1 : here ? g!.n : me.meter <= 0 && s.timer < 3 ? 0 : -1, runOf = run < 0 ? -1 : run - 1;
-    for (const o of this.names) { const at = o.userData.at = (o.userData.at ?? 0) + ((o.userData.row === runOf ? 1 : 0) - (o.userData.at ?? 0)) * Math.min(1, dt * 7), k = at * (0.5 + 0.5 * Math.sin(this.time * 7)); (o.material as THREE.MeshBasicMaterial).color.setScalar(1 + at * 0.5 + k * 0.9); o.scale.set(8 * (1 + k * 0.05), 1, 1.6 * (1 + k * 0.09)); }
+    // In the practice round there is only one lesson.
+    for (const o of this.names) { o.visible = !this.k.practice() && this.down[o.userData.row] < 0 && !!me && (me.meter >= o.userData.row - 1 || !me.inGame); const at = o.userData.at = (o.userData.at ?? 0) + ((o.userData.row === runOf ? 1 : 0) - (o.userData.at ?? 0)) * Math.min(1, dt * 7), k = at * (0.5 + 0.5 * Math.sin(this.time * 7)); (o.material as THREE.MeshBasicMaterial).color.setScalar(1 + at * 0.5 + k * 0.9); o.scale.set(8 * (1 + k * 0.05), 1, 1.6 * (1 + k * 0.09)); }
     if (run >= 0 && run !== this.told) { this.told = run; const kind = kindOf(run, this.rows); this.board.show(lesson(kind, this.k.color(this.k.me), [...s.players.keys()].filter((id) => id !== this.k.me && s.players.get(id)!.inGame).map((id) => this.k.color(id)), Math.round(size.v)), RUNS[kind][1], run ? 4.6 : 5.5); }
     if (!live && !soon) { this.board.hush(); this.told = -2; }
   }
@@ -445,21 +450,21 @@ export class TileStage extends Stage {
     return true;
   }
   override buttons(p: Player): [string, string] { if (this.crash >= 0) return ["", ""]; return p.hold || learning(p) ? ["", ""] : ["Push", "Shout NO"]; }
-  override how(): [string, string] { return ["Push", "Shout NO at a tile. Or lie"]; }
+  override how(): [string, string] { return ["Push somebody", "Shout NO at a tile. Or lie"]; }
   override ready(p: Player, b: 0 | 1): number { const T = this.k.content().tiles.main; return 1 - (b ? p.barrierCd / Math.max(T.warnPause, 0.01) : p.dashCd / Math.max(T.pushPause, 0.01)); }
   override score(p: Player): string { return String(Math.round(p.score)); }
   /** Every hint is there for a while, and then it makes room for the view. */
   private hint = ""; private since = 0;
   override status(p?: Player): string { const text = this.advice(p); if (text !== this.hint) { this.hint = text; this.since = this.time; } return this.time - this.since < 5.5 ? text : ""; }
   private advice(p?: Player): string {
-    const s = this.k.state(), size = sizeOf(s), v = Math.round(size?.v ?? 1), row = p ? rowAt(p.y) : -1, g = gateOf(s);
+    const s = this.k.state(), size = sizeOf(s), row = p ? rowAt(p.y) : -1, g = gateOf(s);
     if (!p?.inGame || s.phase !== "playing" || p.hold || this.board.busy || this.crash >= 0) return "";
     if (size && size.r < Math.floor((row + 1) / 5) * 5 - 1 && size.r > 0 && row - size.r < 2.5) return "Run!";
     if (!size || p.z < 0) return "";
     const next = Math.max(0, row + (safeRow(row, size.n) ? 1 : 0));
     if (next >= size.n || g && next === g.n) return "";
     switch (kindOf(next, size.n)) {
-      case COUNT: return `Find ${v} ${v === 1 ? "face" : "faces"} on each tile`;
+      case COUNT: return "Face missing? Don't step there!";
       case DARK: return "Remember the missing faces";
       default: return "Ask your friends. Watch for lies!";
     }
