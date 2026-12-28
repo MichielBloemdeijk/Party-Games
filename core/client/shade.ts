@@ -7,8 +7,6 @@ export const clock = { value: 0 };
 export const wind = { value: new THREE.Vector3(0.8, 0.6, 1) };
 /** The light that catches the edge of characters. The light rig fills it in: which way it comes from, and its colour times its strength. */
 export const edgeLight = { from: { value: new THREE.Vector3(0.3, 0.6, -0.7) }, color: { value: new THREE.Color(0, 0, 0) } };
-/** Coloured haze that lies low, such as the light of a street. Only on materials of this kit: `y0` is where it is thickest, `y1` where it ends. */
-export const lowHaze = { color: { value: new THREE.Color(0, 0, 0) }, range: { value: new THREE.Vector3(-20, -2, 0) } };
 
 /** How dark the shadows of clouds are that drift over grass, 0..1. */
 export const cloudShade = { value: 0 };
