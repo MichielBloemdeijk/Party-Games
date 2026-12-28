@@ -221,13 +221,13 @@ export function sack(g: THREE.Group, gem: string, ore: string): void {
   mesh(g, gemShape, gem, [0.3, 0.09, 0.12], [0.1, 0.13, 0.1], glow(gem, 1), [0.5, 0.3, 0.9]); mesh(g, block, ore, [-0.24, 0.07, 0.2], [0.15, 0.13, 0.14], { metalness: 0.5, roughness: 0.4 }, [0.3, 0.7, 0.2]); mesh(g, gemShape, gem, [0.05, 0.46, 0], [0.09, 0.12, 0.09], glow(gem, 1), [0.2, 0, 0.4]);
 }
 // There are many of these, and they are small: few triangles.
-const rib = new THREE.TorusGeometry(1, 0.24, 4, 9, Math.PI).rotateX(-Math.PI / 2), bit = new THREE.SphereGeometry(1, 6, 4), stick = new THREE.CylinderGeometry(1, 1, 1, 5);
+const rib = new THREE.TorusGeometry(1, 0.24, 4, 9, Math.PI).rotateY(Math.PI / 2), bit = new THREE.SphereGeometry(1, 6, 4), stick = new THREE.CylinderGeometry(1, 1, 1, 5);
 /** What lies in the rock since long before anybody dug here: a curled shell, and the bones of something big. */
 export function shell(g: THREE.Group): void {
   for (let n = 0; n < 15; n++) { const a = n * 0.62, r = 0.05 + n * 0.0215, w = 0.035 + n * 0.0068; mesh(g, bit, "#ffffff", [Math.cos(a) * r, 0.03 + w * 0.3, Math.sin(a) * r], [w * 1.25, w, w * 0.8], { roughness: 0.8 }, [0, -a, 0]); }
 }
 export function bones(g: THREE.Group): void {
   mesh(g, stick, "#ffffff", [0, 0.05, 0], [0.045, 0.9, 0.045], { roughness: 0.8 }, [0, 0, Math.PI / 2]);
-  for (let n = 0; n < 5; n++) { const w = 0.3 - Math.abs(n - 1.6) * 0.045; mesh(g, rib, "#ffffff", [-0.3 + n * 0.14, 0.03, 0], [0.05, 0.1, w * 0.95], { roughness: 0.8 }, [0, 0, 0]); }
+  for (let n = 0; n < 5; n++) { const w = 0.3 - Math.abs(n - 1.6) * 0.045; mesh(g, rib, "#ffffff", [-0.3 + n * 0.14, 0.0, 0], [0.09, 0.13, w * 0.95], { roughness: 0.8 }, [0, 0, 0]); }
   mesh(g, bit, "#ffffff", [0.52, 0.08, 0], [0.16, 0.11, 0.12], { roughness: 0.8 }); mesh(g, bit, "#ffffff", [0.64, 0.05, 0], [0.12, 0.06, 0.075], { roughness: 0.8 }); for (const s of [-1, 1]) mesh(g, bit, "#1d1816", [0.55, 0.14, s * 0.065], [0.04, 0.045, 0.035], { roughness: 1 });
 }

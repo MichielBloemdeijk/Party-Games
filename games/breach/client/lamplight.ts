@@ -67,9 +67,9 @@ export class LampMap {
         }`,
     }));
     m.frustumCulled = false; this.scene.add(m);
-    this.haze = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, toneMapped: false, uniforms: { ...lamplight, much: { value: 0.1 } }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+    this.haze = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false, uniforms: { ...lamplight, much: { value: 0.1 } }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: "varying vec2 u; void main() { vec4 w = modelMatrix * vec4(position, 1.); u = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }",
-      fragmentShader: "varying vec2 u; uniform sampler2D lampColor; uniform vec2 mapSize; uniform float much; void main() { gl_FragColor = vec4(min(texture2D(lampColor, u / mapSize).rgb, vec3(2.)) * much, 1.); }" }));
+      fragmentShader: "varying vec2 u; uniform sampler2D lampColor; uniform vec2 mapSize; uniform float much; void main() { gl_FragColor = vec4(min(texture2D(lampColor, u / mapSize).rgb, vec3(1.3)) * much * .6, 1.); }" }));
     this.haze.renderOrder = 5; this.haze.frustumCulled = false;
     this.air.add(this.haze); this.air.visible = !software;
   }

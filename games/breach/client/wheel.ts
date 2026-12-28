@@ -71,7 +71,7 @@ export class Wheel {
       this.over = Math.max(-1, n);
       if (n === -2 || n === -1) { this.close(); return; }
       const s = this.slices[n], can = this.now[n]?.can; s.box.classList.remove("yes", "nope"); void s.box.offsetWidth; s.box.classList.add(can ? "yes" : "nope");
-      this.pick(KINDS[n]);
+      if (can || !isBuild(KINDS[n])) this.pick(KINDS[n]);
     });
     back.addEventListener("contextmenu", (e) => e.preventDefault());
   }
@@ -100,7 +100,7 @@ export class Wheel {
     if (key === this.shown) return;
     this.shown = key;
     setText(this.name, s ? s.name : say(atForge ? "Forge" : "Build"));
-    setText(this.about, s ? (s.far && !isBuild(KINDS[n]) ? say("Go to your forge") : say(ABOUT[KINDS[n]])) : atForge ? "Pick something" : say("Go to your forge for more"));
+    setText(this.about, s ? (s.far && !isBuild(KINDS[n]) ? say("Go to your forge") : !s.can && s.price.length ? "Not enough yet" : say(ABOUT[KINDS[n]])) : atForge ? "Pick something" : say("Go to your forge for more"));
     this.cost.replaceChildren(...(s?.price ?? []).map(chip));
   }
 }

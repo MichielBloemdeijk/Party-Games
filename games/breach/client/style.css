@@ -67,18 +67,19 @@ html, body { background: #0b0806; }
 .wheel .price { display: flex; gap: calc(var(--r) * .02); font-size: calc(var(--r) * .088); font-weight: 900; line-height: 1; } .wheel .price span { display: flex; align-items: center; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; } .wheel .price i { width: 1.35em; height: 1.35em; margin-right: -.1em; } .wheel .price .no { color: #ff8f80; } .wheel .price em { font-style: normal; color: #7dff8f; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
 .slice.far .price { opacity: .75; }
 .slice .dots { position: absolute; top: calc(var(--r) * -.035); display: flex; gap: calc(var(--r) * .014); } .slice .dots i { width: calc(var(--r) * .055); height: calc(var(--r) * .04); background: #131a44; border: 2px solid var(--ink); transform: skewX(-12deg); border-radius: 2px; } .slice .dots .on { background: #ffd23f; }
-.slice .have { position: absolute; right: calc(var(--r) * .06); top: calc(var(--r) * .02); font-size: calc(var(--r) * .13); color: #ffd23f; } .slice .have:empty { display: none; }
+.slice .have { position: absolute; left: calc(var(--r) * .12); top: calc(var(--r) * .22); font-size: calc(var(--r) * .13); color: #ffd23f; } .slice .have:empty { display: none; }
 .slice kbd { position: absolute; left: calc(var(--r) * var(--kx)); top: calc(var(--r) * var(--ky)); translate: -50% -50%; display: grid; place-items: center; width: 1.7em; height: 1.7em; font: 900 calc(13 * var(--u))/1 var(--title); color: var(--ink); background: #fff; border: .13em solid var(--ink); border-radius: .4em; } body.touch .slice kbd { display: none; }
 .slice.yes .in { animation: yes .4s var(--slam); } .slice.nope .in { animation: nope .3s; } @keyframes yes { 30% { transform: scale(1.5) rotate(-12deg); } } @keyframes nope { 20%, 60% { transform: translateX(-7px); } 40%, 80% { transform: translateX(7px); } }
 .hub { position: absolute; inset: 0; margin: auto; width: calc(var(--r) * .76); height: calc(var(--r) * .76); border-radius: 50%; display: grid; align-content: center; justify-items: center; gap: calc(var(--r) * .03); text-align: center; background: #2b3a86; border: calc(4 * var(--u)) solid var(--ink); box-shadow: inset 0 calc(5 * var(--u)) 0 #6377d8, inset 0 calc(-7 * var(--u)) 0 #1a2560; }
 .hub > b { font-size: calc(var(--r) * .125); line-height: 1; padding: 0 6%; } .hub > span { font-size: calc(var(--r) * .078); line-height: 1.1; font-weight: 800; color: #cfdaff; padding: 0 10%; } .hub .price.big { font-size: calc(var(--r) * .12); } .hub .price:empty { display: none; }
 /* The hammer jumps as soon as there is something to make with it. */
 #gh.ready .gh-act:nth-child(2) .round, .act.ready { animation: ready .55s infinite alternate ease-in-out; } @keyframes ready { from { transform: scale(1); } to { transform: scale(1.16) rotate(-8deg); box-shadow: 0 0 0 calc(5 * var(--u)) #ffd23f, 0 0 24px #ffb02e; } }
-body.wheeling .gh-calls, body.wheeling .gh-feed { opacity: 0; }
+body.wheeling .gh-line, body.wheeling .gh-calls, body.wheeling .gh-feed { opacity: 0; }
 
 /* ---- phones */
 .act.shoot { right: calc(var(--right) + 82px); bottom: calc(var(--bottom) + 128px); }
 .act.bomb { right: calc(var(--right) + 2px); bottom: calc(var(--bottom) + 146px); }
+.act.bomb span { font-size: 17px; }
 .act.make { left: calc(var(--edge) + 28px); bottom: calc(var(--bottom) + 146px); }
 body.touch #chips { left: var(--safe-l); bottom: auto; top: calc(var(--safe-t) + 56 * var(--u)); translate: none; display: grid; grid-template-columns: auto auto; gap: 5px 7px; }
 body.touch .chip { height: 30px; min-width: 62px; font-size: 18px; padding: 0 9px 0 4px; } body.touch .chip i { width: 28px; height: 28px; } body.touch .chip::after { font-size: 12px; top: -7px; right: -2px; }
@@ -90,6 +91,7 @@ body.touch .gh-feed { left: auto; right: var(--safe-r); justify-items: end; top:
   .crest:nth-child(3), .crest:nth-child(4) { top: calc(44 * var(--u)); } .crest:nth-child(3) { right: calc(66 * var(--u)); } .crest:nth-child(4) { left: calc(66 * var(--u)); }
   body.touch #chips { top: calc(var(--safe-t) + 190 * var(--u)); grid-template-columns: auto; } body.touch #small { top: calc(var(--safe-t) + 190 * var(--u)); } body.touch .gh-feed { top: calc(var(--safe-t) + 300 * var(--u)); }
 }
+@media (min-aspect-ratio: 1/1) { .act.make { left: calc(var(--edge) + 132px); bottom: calc(var(--bottom) + 52px); } }
 body.wheeling #touch { opacity: 0; pointer-events: none; }
 
 /* ---- knocked out: a ghost instead of a pile */

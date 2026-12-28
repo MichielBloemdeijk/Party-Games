@@ -61,16 +61,20 @@ export class Rock {
           for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), h = hash2(g + o), d = o + .15 + h * .7 - f; float l = dot(d, d); if (l < a) { b = a; a = l; to = d; id = h; } else if (l < b) b = l; }
           return vec4(sqrt(b) - sqrt(a), id.x - .5 - to.x * .55, id.y - .5 - to.y * .55, fract(id.x * 7.3 + id.y * 3.1)); }`,
       vertex: "vTint = tint; vMore = more;",
-      color: `vec3 up_ = abs(vUp); bool top_ = up_.y > .6; vec2 q = top_ ? vAt.xz : up_.x > up_.z ? vAt.zy + 7. : vAt.xy + 3.; vec4 n = texture2D(noise, q * .11), m = texture2D(noise, q * .37 + n.rg * .08);
+      color: `vec3 up_ = abs(vUp); bool top_ = up_.y > .6; vec2 q = top_ ? vAt.xz : up_.x > up_.z ? vAt.zy + 7. : vAt.xy + 3.; vec4 n = texture2D(noise, q * .11), m = texture2D(noise, q * .37 + n.rg * .08), k_ = texture2D(noise, q * 1.9);
         vec3 c = diffuseColor.rgb; float side = 1. - smoothstep(.5, .85, up_.y); vec2 bend = (m.rg - .5) * .5;
         // From above it is broken stone: big pieces with small ones between them. From the side it is laid down in layers, with a joint here and there.
         float line = vAt.y * 4.4 + n.g * 1.5 + vAt.x * .06 + vAt.z * .05, layer = floor(line), f = fract(line), shade_ = fract(sin(layer * 91.7) * 437.5), along = q.x * (.35 + shade_ * .5) + shade_ * 9. + (n.r - .5) * 1.5, joint = fract(along), gap_ = min(min(f, 1. - f) * 1.1, min(joint, 1. - joint) * 3. + step(shade_, .35));
         vec4 big = pieces(q * vec2(1.05, 1.2) + bend), few = pieces(q * 2.5 + bend * 1.4 + 5.);
-        float gap = smoothstep(.0, .13, big.x), fine = smoothstep(.0, .12, few.x), wall_ = smoothstep(.0, .12, gap_), one = fract(shade_ * 5. + floor(along) * .37);
+        float gap = smoothstep(.0, .13, big.x), fine = smoothstep(.0, .12, few.x), wall_ = smoothstep(.0, .17, gap_), one = fract(shade_ * 5. + floor(along) * .37);
         float rough_ = rockRough * mix(.55, 1., rockLayers), some_ = smoothstep(.38, .6, n.b);
         c *= mix(.8 + .42 * big.w + (few.w - .5) * .22 * some_, .72 + .5 * mix(one, shade_, .5), side);
-        c *= mix(1., mix(mix(.34, 1., gap) * mix(1., mix(.62, 1., fine), some_), mix(.42, 1., wall_), side), rough_);
-        c *= .8 + .4 * n.r; c = mix(c, c * vec3(1.12, .98, .86), smoothstep(.45, .7, n.a) * .6);
+        // The gaps are wide in one place and closed in another.
+        float torn = smoothstep(.36, .66, n.a * .55 + n.b * .45); c *= mix(1., mix(mix(mix(.86, .3, torn), 1., gap) * mix(1., mix(.62, 1., fine), some_), mix(.42, 1., wall_), side), rough_);
+        c *= .74 + .52 * n.r; c *= 1. + .5 * smoothstep(1.15, 1.7, vAt.y) * (1. - side);
+        // Bands of other stone run through the whole mountain, and something green grows in the damp ones.
+        float band = sin(vAt.x * .21 + vAt.z * .34 + n.g * 5.); c = mix(c, c * vec3(1.5, 1.08, .86), smoothstep(.25, .75, band) * (1. - side) * rockLayers);
+        float moss = smoothstep(.6, .72, n.b * .55 + m.g * .35 + k_.b * .1 - band * .06) * smoothstep(.2, .7, 1. - vMore.x) * (1. - side) * rockLayers; c = mix(c, vec3(.05, .115, .06) * (.5 + 1.1 * k_.r) * (.5 + dot(diffuseColor.rgb, vec3(1.6))), moss * .5); c = mix(c, c * vec3(1.12, .98, .86), smoothstep(.45, .7, n.a) * .6);
         // Where somebody is hitting it, it splits.
         float split = smoothstep(.02 + vMore.z * .1, .0, abs(m.r - .5)) * step(.04, vMore.z) * min(1., .35 + vMore.z); c *= 1. - .85 * split;
         // Edges are lighter, because they break and catch the light.
@@ -81,7 +85,7 @@ export class Rock {
         rockLean = (top_ ? big.yz * .5 * gap + few.yz * .3 * some_ : vec2(0.)) * rough_ + lump.yz * .8 * rockOre;
         rockH = (m.r * .035 + (gap * .05 + fine * .02 * some_) * (1. - side) + wall_ * .05 * side - split * .05 + rockOre * .05) * rough_; diffuseColor.rgb = c;`,
       rough: "roughnessFactor = mix(roughnessFactor - .06 * rockRough, .3, rockOre);",
-      normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); normal = normalize(normal + (viewMatrix * vec4(rockLean.x, 0., rockLean.y, 0.)).xyz); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = clamp(vec2(dFdx(rockH), dFdy(rockH)), -.7 * vec2(length(sx), length(sy)), .7 * vec2(length(sx), length(sy))); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
+      normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); normal = normalize(normal + (viewMatrix * vec4(rockLean.x, 0., rockLean.y, 0.)).xyz); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = clamp(vec2(dFdx(rockH), dFdy(rockH)), -.45 * vec2(length(sx), length(sy)), .45 * vec2(length(sx), length(sy))); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
       light: "totalEmissiveRadiance += rockGlow;",
     });
   }
@@ -116,7 +120,7 @@ export class Rock {
       this.deep[i] = Math.max(0, far) / 3;
       // Rock in front of somebody is low, so that you always see them.
       const above = (n: number) => y >= n && open(i - w * n) && cells[i - w * n] !== CELL.WALL;
-      this.tall[i] = (above(1) ? Math.min(0.62, s.high) : above(2) ? Math.min(0.9, s.high) : s.high + this.deep[i] * 0.22) * (0.5 + 0.5 * left(i));
+      this.tall[i] = (above(1) ? Math.min(0.62, s.high) : above(2) ? Math.min(0.9, s.high) : s.high + this.deep[i] * (0.06 + Math.floor(noise(x * 0.42 + 3, y * 0.42 + 8) * 3.4) * 0.17)) * (0.5 + 0.5 * left(i));
     }
     for (const c of this.chunks) if (all) c.stale = true; else for (const i of changed) { const x = i % w - c.x, y = Math.floor(i / w) - c.y; if (x >= -3 && y >= -3 && x < SIZE + 3 && y < SIZE + 3) { c.stale = true; break; } }
   }

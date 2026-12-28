@@ -99,7 +99,7 @@ export class BreachHud {
       const up = view.toScreen(at.x, at.y, 1.62), spot = this.spots.get(id) ?? { x: 0, y: 0 }; this.spots.set(id, spot); spot.x = up.x; spot.y = up.y;
       const hurt = live && (p.hp < R.health - 0.5 || (id === me && state.open));
       this.bar(id, hurt ? spot : null, Math.max(0, p.hp / R.health), s.color, id === me);
-      if (hurt) spot.y -= 13; this.heads.set(id, spot);
+      if (hurt) spot.y -= 13; if (spot.x > -20 && spot.x < innerWidth + 20 && spot.y > 0 && spot.y < innerHeight + 30) this.heads.set(id, spot);
     }
     this.people.length = i;
     for (const id of this.bars.keys()) if (!state.players.has(id)) { this.bars.get(id)!.root.remove(); this.bars.delete(id); }

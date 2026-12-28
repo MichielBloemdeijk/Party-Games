@@ -165,7 +165,7 @@ export class Touch {
     const { building, bow, bombs, words } = around;
     this.button("dash", words.dash, 1 - around.dashing);
     this.button("shoot", building ? "Place" : bow ? words.shoot : "");
-    this.button("bomb", building ? "Stop" : bombs ? `${words.bomb} ×${bombs}` : "");
+    this.button("bomb", building ? "Stop" : bombs ? `×${bombs}` : "");
 
     const shot = this.first(), dragged = (["shoot", "bomb"] as const).find((k) => this.drags[k]?.moved);
     const to = dragged ? this.target(dragged, this.drags[dragged]!) : null;
