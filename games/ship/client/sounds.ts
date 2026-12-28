@@ -6,7 +6,7 @@ const out = () => (volume.value > 0 ? speaker() : null);
 /** One note, that may slide to another pitch. */
 export function note(hz: number, time = 0.15, type: OscillatorType = "sine", to = hz, near = 1): void {
   const s = near < 0.05 ? null : out(); if (!s) return;
-  const { c, to: end } = s, o = c.createOscillator(), g = c.createGain(), t = c.currentTime, loud = near * (type === "sine" ? 0.16 : type === "triangle" ? 0.145 : 0.05);
+  const { c, to: end } = s, o = c.createOscillator(), g = c.createGain(), t = c.currentTime, loud = near * (type === "sine" ? 0.32 : type === "triangle" ? 0.29 : 0.1);
   o.type = type;
   o.frequency.setValueAtTime(hz, t);
   if (to !== hz) o.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + time);
@@ -32,7 +32,7 @@ export function engines(level: number): void {
     o.start();
     hum = { o, g };
   }
-  hum.g.gain.setTargetAtTime(level * 0.115, c.currentTime, 0.12);
+  hum.g.gain.setTargetAtTime(level * 0.17, c.currentTime, 0.12);
   hum.o.frequency.setTargetAtTime(44 + level * 14, c.currentTime, 0.2);
 }
 
@@ -45,7 +45,7 @@ export function rustle(time: number, from: number, to: number, loud = 0.3, q = 0
   const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), t = c.currentTime + wait;
   s.buffer = hiss; s.playbackRate.value = 0.8 + Math.random() * 0.4;
   f.type = "bandpass"; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + time);
-  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * 0.72, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0004, t + time);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(loud * 1.4, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0004, t + time);
   s.connect(f).connect(g).connect(end); s.start(t, Math.random() * 0.5, time + 0.05);
 }
 /** How loud something is at this distance. */
