@@ -398,11 +398,14 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
   // ---------------------------------------------------------------- keeping
 
   private save(id: string): void {
-    if (this.holds.get(id)?.bot === false) this.store?.write(id, () => this.state.ships.has(id) ? this.pack(id) : this.last.get(id));
+    if (this.holds.get(id)?.bot === false) this.store?.write(id, () => this.pack(id));
   }
-  /** Ships that have just left, until they are written. */
-  private last = new Map<string, SavedShip>();
-  private flush(id: string): void { if (this.store && this.holds.get(id)?.bot === false) { this.last.set(id, this.pack(id)); this.save(id); } }
+  /** A player can rejoin with a new, empty ship before this write runs. */
+  private flush(id: string): void {
+    if (!this.store || this.holds.get(id)?.bot !== false) return;
+    const departing = this.pack(id);
+    this.store.write(id, () => departing);
+  }
   private saveCrates(): void { this.store?.write("crates", () => this.loot.ledger); }
   private snap(id: string): Snap {
     const s = this.state.ships.get(id)!, who = [...s.authors];

@@ -284,6 +284,18 @@ describe("flying", () => {
   });
 });
 
+it("keeps a ship when its owner comes back before the save timer fires", () => {
+  const dir = mkdtempSync(path(tmpdir(), "ship-")), keep = keepIn(dir);
+  try {
+    const { sim } = game(keep);
+    join(sim, "p-1", "Ann");
+    expect(act(sim, "p-1", { k: "add", part: "disco", x: -1, y: 1 })).toBe(true);
+    sim.removePlayer("p-1");
+    join(sim, "p-1", "Ann");
+    expect(counted(sim.state.ships.get("p-1")!).map((p) => p.part)).toContain("disco");
+  } finally { keep.flush(); rmSync(dir, { recursive: true }); }
+});
+
 it("a ship is still there after a restart", () => {
   const dir = mkdtempSync(path(tmpdir(), "ship-"));
   try {
