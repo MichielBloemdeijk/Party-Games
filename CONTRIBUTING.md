@@ -37,6 +37,7 @@ Keep the art styles consistent, and similar between the games where possible, so
 - **Match what is there:** simple low-poly shapes, clear colours, and chunky, readable animations. No realistic textures next to cartoon characters.
 - **Pictures of the games look like the front of a box:** the game itself behind, and two or three heroes large in front. `npm run covers` makes them all again, for example after the graphics changed. It also makes the small pictures of every round and place (`rounds/<mode>.jpg` and `places/<level>.jpg` in the folder of the game) that people choose from in the lobby.
 - **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
+- **Keep it as loud as the other games:** pass `near` = 1 for what you do or what happens to you, and 0.6 or less for others, because `play` makes others softer when it is busy. Use `play("ko")` when you knock somebody out and `play("down")` when it is you. Do not make an `AudioContext` of your own: `speaker()` gives you the shared one, with the volume and the silence behind another tab.
 - **Compare before you share:** put a screenshot of your change next to the other games.
 
 ## Adding something to a game
