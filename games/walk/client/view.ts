@@ -65,6 +65,8 @@ export class View {
   private things = new Map<string, { t: Thing; o: THREE.Object3D; x: number; y: number; speed: number }>();
   private lamp = new THREE.PointLight("#ffd28a", 0, 30, 1.25);
   private blobs: THREE.InstancedMesh;
+  /** On the road around whoever the bus wants. */
+  private wanted = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), paint("#ff3b2f", 0.9));
   private ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.7, 40).rotateX(-Math.PI / 2), paint("#ffffff", 0.75));
   private beat = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), paint("#ffd166", 0.9));
   private arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -0.45), new THREE.Vector2(0.55, 0), new THREE.Vector2(0, 0.45), new THREE.Vector2(0.14, 0)])).rotateX(-Math.PI / 2), paint("#ff8a5c", 0.95));
@@ -107,7 +109,7 @@ export class View {
     this.plate = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ depthTest: false, transparent: true, uniforms: { map: { value: this.glass.texture }, red: { value: 0 }, turn: { value: 1 } }, vertexShader: "varying vec2 at; void main() { at = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
       fragmentShader: "varying vec2 at; uniform sampler2D map; uniform float red, turn; void main() { vec2 p = abs(at - 0.5) * vec2(3.3, 1.0); vec2 q = max(p - vec2(1.65 - 0.3, 0.5 - 0.3), 0.0); float d = length(q) - 0.3; if (d > 0.0) discard; vec3 c = texture2D(map, vec2(mix(at.x, 1.0 - at.x, turn), at.y)).rgb; c = c * 1.25 / (1.0 + c * 0.35); gl_FragColor = vec4(mix(mix(vec3(0.003, 0.005, 0.03), vec3(1.0, 0.25, 0.2), red), c, smoothstep(-0.035, -0.05, d)), 1.0);\n#include <colorspace_fragment>\n}" }));
     this.pane.add(this.plate);
-    this.scene.add(this.bus.obj, this.ring, this.beat, this.arrow, this.blobs, this.lamp, this.rain);
+    this.scene.add(this.bus.obj, this.wanted, this.ring, this.beat, this.arrow, this.blobs, this.lamp, this.rain);
     addEventListener("resize", () => this.resize());
     this.resize();
   }
@@ -177,6 +179,8 @@ export class View {
     this.drawBus(state, dt, now, wet, first, end); this.street.done();
     this.drawSelf(state, content, self, at, own, steps, now); this.steps.update(P, state, me, self, own, at, W, dt);
     this.drawRain(wet, state.wind, at, dt); this.drawWind(self, at, state, dt); this.drawJets(P, dt);
+    const prey = state.phase === "playing" && state.hunt > 0 ? this.actors.get(state.prey) : undefined; this.wanted.visible = !!prey && prey.gone <= 0;
+    if (prey) { P.at(prey.x, prey.y, 0.07, this.wanted.position); this.wanted.scale.setScalar(W.size * (1.05 + Math.sin(now * 7) * 0.08)); }
     this.fx.update(dt);
     this.moveCamera(state, content, self, at, real, overview, now);
     this.feel.aim(this.camera, 9);
