@@ -1,11 +1,15 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
+import { Feel } from "../../../core/client/feel.ts";
+import type { Mood } from "../../../core/client/film.ts";
+import { feet } from "../../../core/client/nature.ts";
+import { LOOKS } from "../../../core/client/light.ts";
+import { Studio, type StudioOptions } from "../../../core/client/studio.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
-import type { Content } from "../spec.ts";
+import type { Content, MiniId } from "../spec.ts";
 import { Finale } from "./finale.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { MODELS } from "./models.ts";
@@ -15,14 +19,20 @@ import type { Actor, Place, Stage } from "./stage.ts";
 import { sound } from "./sounds.ts";
 import { STAGES } from "./stages/index.ts";
 
-/** Pixels per frame when the processor does the drawing. */
-const SOFT = [960 * 540, 800 * 450, 640 * 360, 480 * 270];
+/** The light of each minigame, and what you see past the edge of its floor. The colour of the sky of a mode is mixed in. */
+const LIGHT: Record<MiniId, [Mood, StudioOptions?]> = {
+  rocket: ["night", { look: { haze: "#4d3f86", hazeFrom: 22, hazeTo: 95 } }], bitterbal: ["indoor"], magnets: ["indoor", { look: { key: "#fff0dd", sky: "#b9c8ff", ground: "#4a4a66", edge: "#9fc3ff", edgePower: 1 } }],
+  sheep: ["day"], airlock: ["space", { below: "stars" }], chairs: ["day", { look: { haze: undefined, key: "#fff3df" } }], chute: ["day", { grade: { tilt: 0.25 } }],
+  blanket: ["night", { look: { key: "#ffd9a8", power: 2.4, from: [-0.6, 1, 0.5], sky: "#8b93e0", ground: "#6a4650", haze: undefined } }], cheers: ["indoor", { below: "mist", look: { key: "#ffd9a0" } }], tiles: ["space", { below: "stars" }],
+  behind: ["night", { below: "mist" }], midnight: ["night", { below: "mist", look: { sky: "#8fa2f0", fill: 1.3 } }], walkies: ["day", { below: "clouds" }], shade: ["dusk", { below: "mist", look: { key: "#ffd79a", power: 4.2, sky: "#e8b8c8", ground: "#c98a5a" } }],
+  swapshot: ["space", { below: "stars" }], photo: ["party", { below: "mist" }], lift: ["indoor", { below: "mist" }], tooslow: ["dusk", { below: "clouds" }],
+};
 
 /** Draws players, camera and light for every minigame. The rest is up to the stage of the minigame. */
 export class View {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
-  readonly camera = new THREE.PerspectiveCamera(46, 1, 0.1, 400);
+  readonly camera = new THREE.PerspectiveCamera(46, 1, 0.5, 400);
   readonly fx = new Effects(this.scene);
   readonly finale = new Finale();
   stage: Stage | null = null;
@@ -30,64 +40,35 @@ export class View {
   private root = new THREE.Group();
   private actors = new Map<string, Actor>();
   private things = new Map<string, { t: Thing; o: THREE.Object3D | null; kind: string }>();
-  private sun = new THREE.DirectionalLight("#fff1dc", 2.6);
-  private sky = new THREE.HemisphereLight("#dfe9ff", "#5a5470", 1.35);
+  readonly studio: Studio;
+  /** Freezes the picture for a moment when something hits, and pushes the camera. */
+  readonly feel = new Feel();
   private focus = new THREE.Vector3(0, 24, 0);
   private ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.76, 36).rotateX(-Math.PI / 2), paint("#ffffff", 0.85));
   private blobs: THREE.InstancedMesh;
   private mobile = false;
-  quality = 0;
-  private gaps: number[] = [];
   private state!: PartyState;
   private content!: Content;
   private me = "";
   /** Where everybody is on screen, for names and texts. */
   readonly spots = new Map<string, { x: number; y: number }>();
   private m = new THREE.Matrix4();
-  private backdrop: THREE.CanvasTexture | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
-    this.renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
-    this.renderer.shadowMap.enabled = !software;
-    if (!software) {
-      const p = new THREE.PMREMGenerator(this.renderer), room = new RoomEnvironment();
-      this.scene.environment = p.fromScene(room, 0.04).texture;
-      this.scene.environmentIntensity = 0.35;
-      p.dispose(); room.dispose();
-    }
-    this.sun.castShadow = true;
-    this.sun.shadow.bias = -0.0005; this.sun.shadow.normalBias = 0.03;
-    Object.assign(this.sun.shadow.camera, { left: -20, right: 20, top: 20, bottom: -20, near: 1, far: 80 });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    this.studio = new Studio(this.renderer, this.scene, this.camera, "day");
     this.blobs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2), paint("#0a0e22", 0.3), 64);
     this.blobs.frustumCulled = false;
-    this.scene.add(this.sun, this.sun.target, this.sky, this.root, this.ring, this.blobs);
+    this.scene.add(this.root, this.ring, this.blobs);
     addEventListener("resize", () => this.resize());
     this.resize();
   }
 
   setMobile(on: boolean): void { this.mobile = on; this.resize(); }
-  private resize(): void {
-    const w = innerWidth, h = Math.max(1, innerHeight), q = this.quality;
-    const ratio = software ? Math.min(1, Math.sqrt(SOFT[q] / (w * h))) : Math.min(devicePixelRatio, this.mobile ? [1.75, 1.35, 1, 0.75][q] : [2, 1.5, 1, 0.75][q]);
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(w, h, false);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    const shadows = !software && !this.mobile && q < 2;
-    if (this.sun.castShadow !== shadows) this.sun.castShadow = shadows;
-    this.sun.shadow.mapSize.setScalar(q ? 1024 : 2048);
-    this.blobs.visible = !shadows;
-  }
+  private resize(): void { this.studio.resize(innerWidth, Math.max(1, innerHeight), this.mobile); }
   /** Lowers the quality when frames keep coming late. */
-  pace(ms: number): void {
-    if (ms > 1000 || document.hidden) { this.gaps = []; return; }
-    this.gaps.push(ms);
-    if (this.gaps.length < 90) return;
-    const s = this.gaps.sort((a, b) => a - b), usual = s[s.length >> 1];
-    this.gaps = [];
-    if (usual > 21 && this.quality < 3) { this.quality++; this.resize(); }
-  }
+  pace(ms: number): void { this.studio.pace(ms); }
+  get quality(): number { return this.studio.film.step; }
 
   /** Builds the stage of another minigame, and once more when the models are here. */
   private setStage(state: PartyState, content: Content): void {
@@ -101,7 +82,7 @@ export class View {
     this.things.clear();
     for (const a of this.actors.values()) this.dropActor(a);
     this.actors.clear();
-    this.setSky(mode.skyColor);
+    this.setLight(mode.game, mode.skyColor);
     this.stage = new STAGES[mode.game](this.root, {
       fx: this.fx, me: this.me, mobile: this.mobile || software,
       state: () => this.state, content: () => this.content, mode: () => this.content.modes[this.state.mode],
@@ -110,19 +91,9 @@ export class View {
     this.stage.madeFor = state.r;
     this.stage.build();
   }
-  private setSky(color: string): void {
-    const c = document.createElement("canvas");
-    c.width = 4; c.height = 256;
-    const g = c.getContext("2d")!, f = g.createLinearGradient(0, 0, 0, 256), k = new THREE.Color(color);
-    f.addColorStop(0, `#${k.clone().offsetHSL(0, 0, 0.1).getHexString()}`); f.addColorStop(0.5, color); f.addColorStop(1, `#${k.clone().offsetHSL(0, 0, -0.12).getHexString()}`);
-    g.fillStyle = f; g.fillRect(0, 0, 4, 256);
-    this.backdrop?.dispose();
-    this.backdrop = new THREE.CanvasTexture(c);
-    this.backdrop.colorSpace = THREE.SRGBColorSpace;
-    this.scene.background = this.backdrop;
-    const dark = Math.max(0, 0.42 - k.getHSL({ h: 0, s: 0, l: 0 }).l);
-    this.sun.intensity = 2.6 - dark * 1.6;
-    this.sun.color.set("#fff1dc").lerp(new THREE.Color("#b9c6ff"), Math.min(0.7, dark * 2));
+  private setLight(game: MiniId, color: string): void {
+    const [mood, o = {}] = LIGHT[game], base = { ...LOOKS[mood], ...o.look }, mix = (a: string, by: number, lift = 0) => `#${new THREE.Color(a).lerp(new THREE.Color(color).offsetHSL(0, 0, lift), by).getHexString()}`;
+    this.studio.set(mood, { ...o, look: { ...o.look, low: mix(base.low, 0.6, -0.04), mid: mix(base.mid, 0.35), horizon: mix(base.horizon, 0.4, 0.12) } });
   }
   private dropActor(a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); }
   private near(x: number, y: number): number { return Math.max(0, 1 - Math.hypot(x - this.focus.x, y - this.focus.z) / 30); }
@@ -137,13 +108,13 @@ export class View {
     this.setStage(state, content);
     const stage = this.stage!, V = content.view.main;
     this.fx.amount = V.particles;
-    const real = dt; dt = this.finale.step(state, pos, dt);
+    const real = dt; dt = this.feel.step(this.finale.step(state, pos, dt)); this.blobs.visible = !this.studio.shadows; feet.clear();
     this.drawThings(state, dt);
     this.drawPlayers(state, content, pos, dt);
     stage.update(dt);
     this.fx.update(dt);
     this.moveCamera(state, content, pos, real, overview);
-    this.renderer.render(this.scene, this.camera);
+    this.studio.render(real);
   }
 
   private drawThings(state: PartyState, dt: number): void {
@@ -197,6 +168,7 @@ export class View {
         stage.player(a, p, pose, dt);
         hero.pose(pose);
         if (id === this.me && state.phase !== "lobby") { this.ring.visible = true; this.ring.position.set(at.x, Math.max(0.03, at.z + 0.03), at.y); this.ring.scale.setScalar(size); }
+        feet.add(at.x, at.z, at.y, 0.75 * size);
         if (blobs < 64 && at.z < 3) this.blobs.setMatrixAt(blobs++, this.m.makeScale(size, 1, size).setPosition(at.x, 0.02, at.y));
       }
     }
@@ -225,28 +197,40 @@ export class View {
     play("boom", 0.55, 1);
   }
 
+  /** How far the camera must be to see all of an arena of size R, and how much closer to you than its middle it then looks. `a` is how slanted it looks, `top` and `low` how much of the picture it may fill. */
+  private fit(R: number, a: number, wide: number, top: number, low: number): { d: number; z: number } {
+    const half = Math.tan((this.camera.fov / 2) * (Math.PI / 180)), sin = Math.sin(a), cos = Math.cos(a), tall = 1.9;
+    const edge = (d: number) => (low * half * d) / (cos + low * half * sin), far = (d: number, v: number) => (tall * sin - v * cos) / ((d - v * sin - tall * cos) * half);
+    let near = 4, most = 90;
+    for (let i = 0; i < 22; i++) { const d = (near + most) / 2, t = R - edge(d); if (far(d, -R - t) > top || (R + 0.35) / ((d + t * sin) * half) > wide) near = d; else most = d; }
+    const t = R - edge(most), spare = top - far(most, -R - t);
+    // Room that is left goes half above and half below.
+    return { d: most, z: t + (spare > 0 ? (spare * 0.5 * half * most) / cos : 0) * -1 };
+  }
+
   private moveCamera(state: PartyState, content: Content, pos: (id: string, p: Player) => Place, dt: number, overview: boolean): void {
-    const V = content.view.main, self = state.players.get(this.me), aspect = this.camera.aspect, half = Math.tan((this.camera.fov / 2) * (Math.PI / 180));
-    const at = self ? pos(this.me, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null;
-    let x = 0, y = 0, h: number, tilt = V.tilt;
+    const V = content.view.main, self = state.players.get(this.me), aspect = this.camera.aspect, up = aspect < 1;
+    const at = self ? pos(this.me, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null, fov = free ? 46 : 40;
+    if (this.camera.fov !== fov) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    const half = Math.tan((fov / 2) * (Math.PI / 180)), R = state.r;
+    let x = 0, y = 0, h: number, a = Math.atan(up ? V.tilt * 0.75 : V.tilt), sharp = R * 0.8 + 3;
     if (free) { x = free.to[0]; y = free.to[2]; h = 20; }
-    else if (own && "x" in own) { x = own.x; y = own.y; h = own.height; tilt = own.tilt ?? tilt; }
+    else if (own && "x" in own) { x = own.x; y = own.y; h = own.height * 1.05; if (own.tilt) a = Math.atan(own.tilt); sharp = 9; }
     else {
-      // The whole arena when it fits, and otherwise follow yourself up to its edge.
-      const R = state.r + 0.8, all = Math.max((R * 1.13) / half, R / (half * aspect));
-      const middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1;
-      h = overview ? Math.max((R * 0.94) / half, R / (half * aspect * middle)) : Math.min(all, Math.max(V.height, (V.height * 1.02) / Math.min(1, aspect * 1.6)));
+      // The whole arena when it fits, and otherwise follow yourself up to its edge. In the lobby it stays clear of the menu.
+      const middle = overview && innerWidth > 860 ? Math.max(0.3, (innerWidth - 640) / innerWidth) : 1, all = this.fit(R, a, aspect * middle * 0.98, overview ? 0.9 : up ? 0.6 : 0.88, overview ? 0.9 : up ? 0.5 : 0.93), most = overview ? all.d : Math.max(V.height, V.height / Math.min(1, aspect * 1.45));
+      h = Math.min(all.d, most); y = all.z * (h / all.d);
       if (!overview && self) {
-        const stay = (v: number, view: number) => { const most = Math.max(0, R - view); return Math.max(-most, Math.min(most, v)); };
+        const over = 1 - h / all.d;
         if (self.ghost && state.phase === "playing") {
           // Ghosts can float past the edge. Leave room for their ring and the thumb controls.
           const follow = (v: number, span: number) => v - Math.max(-span, Math.min(span, v));
           x = follow(at.x, half * aspect * h * 0.6);
-          y = follow(at.y, half * h * 0.48);
+          y += follow(at.y, half * h * 0.5);
         } else {
-          x = stay(at.x, half * aspect * h); y = stay(at.y, half * h);
-          // The near side takes more room on screen than the far side.
-          y += R * 0.1 * Math.max(0, 1 - Math.abs(all - h) / 6);
+          // A little along with you, also when everything fits: that makes the picture live.
+          const stay = (v: number, view: number, free_: number) => { const room = Math.max(0, R + 0.6 - view); return Math.max(-room, Math.min(room, v)) + v * free_; };
+          x = stay(at.x, half * aspect * h, 0.05); y += over > 0.02 ? stay(at.y, (half * h) / Math.cos(a) * 0.86, 0.03) : at.y * 0.03;
         }
       }
     }
@@ -255,19 +239,17 @@ export class View {
     if (close && !free) { x += (this.finale.spot.x - x) * close; y += (this.finale.spot.y - y) * close; h *= 1 - 0.42 * close; }
     const k = this.focus.y === 24 ? 1 : 1 - Math.exp(-V.follow * dt), f = this.focus;
     f.x += (x - f.x) * k; f.z += (y - f.z) * k; f.y += (h - f.y) * (1 - Math.exp(-(close ? 6 : 3) * dt));
-    const shake = this.fx.trauma ** 2 * 0.7 * V.shake, t = performance.now() / 1000, a = Math.atan(tilt), sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake;
-    // On an upright phone the lowest part of the picture is under the thumbs.
-    const lift = this.mobile && aspect < 1 && !overview ? f.y * half * 0.16 : 0;
-    this.camera.position.set(f.x + sx, Math.cos(a) * f.y, f.z + sy + Math.sin(a) * f.y + lift);
-    this.camera.lookAt(f.x + sx, 0, f.z + sy + lift);
+    const shake = this.fx.trauma ** 2 * 0.7 * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake;
+    this.camera.position.set(f.x + sx, Math.cos(a) * f.y, f.z + sy + Math.sin(a) * f.y);
+    this.camera.lookAt(f.x + sx, 0, f.z + sy);
     if (free) {
       const [bx, by, bz] = free.to, [ax, ay, az] = free.from.map((v, i) => v + (free.to[i] - v) * 0.3 * close);
       // Falling is fast, so only the sideways part is smooth.
       this.camera.position.set(ax + sx, ay + sy, az); this.camera.lookAt(bx + sx, by + sy, bz);
     }
-    this.sun.position.set(f.x - 9, 26, f.z + 7);
-    this.sun.target.position.set(f.x, 0, f.z);
-    if (free) { this.sun.position.y += free.to[1]; this.sun.target.position.y = free.to[1]; }
+    this.feel.aim(this.camera, f.y);
+    this.studio.film.depth = free ? 12 : sharp * (1 - close * 0.5);
+    this.studio.look(f.x, free ? free.to[1] : 0, f.z, free ? 18 : Math.min(20, Math.max(12, R + 5)));
     this.camera.updateMatrixWorld();
     for (const [id, p] of state.players) { const a2 = this.actors.get(id), o = a2?.hero.obj.position; if (o && p.alive) { const s = this.toScreen(o.x, o.y + (a2!.own.head ? a2!.own.head[0] : 1.75) * content.world.main.size, o.z + (a2!.own.head ? a2!.own.head[1] : 0)); this.spots.set(id, s); } else this.spots.delete(id); }
   }

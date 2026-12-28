@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ModernBody, loadModels } from "../../../core/client/models.ts";
+import { rim } from "../../../core/client/shade.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 
 /** What a character is doing. `arms` replaces what the arms do, for carrying and holding on. */
@@ -16,7 +17,7 @@ export interface HeroPose {
 }
 export type Act = "throw" | "hit" | "land" | "back";
 
-const RIG = 0.7, UPPER = /^(spine|chest|upperarm|lowerarm|wrist|hand|head)/;
+const RIG = 0.8, UPPER = /^(spine|chest|upperarm|lowerarm|wrist|hand|head)/;
 type Part = "idleLow" | "idleUp" | "runLow" | "runUp" | "hold" | "wave" | "fall" | "cheer" | "throw" | "hit" | "land";
 const PARTS: Record<Part, [clip: string, half?: "up" | "low"]> = {
   idleLow: ["Idle", "low"], idleUp: ["Idle", "up"], runLow: ["Running_A", "low"], runUp: ["Running_A", "up"], hold: ["2H_Ranged_Aiming", "up"], wave: ["Cheer", "up"],
@@ -59,6 +60,8 @@ export class Hero {
     this.rig.rotation.y = Math.PI / 2;
     const found = new Set<THREE.Material>();
     this.rig.traverse((o) => { if (o instanceof THREE.SkinnedMesh) found.add(o.material as THREE.Material); });
+    this.rig.traverse((o) => { if (o instanceof THREE.Mesh && !found.has(o.material)) rim(o.material as THREE.Material, 0.8); });
+    for (const m of found) rim(m);
     this.skin = [...found].filter((m): m is THREE.MeshStandardMaterial => "emissive" in m);
     this.mixer = new THREE.AnimationMixer(this.rig);
     for (const k of Object.keys(PARTS) as Part[]) {
