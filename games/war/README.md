@@ -4,9 +4,13 @@ All games together. Everybody fights over the planets of one galaxy, and every t
 
 ## Playing
 
-Everything works by touch and with a mouse. Tap a planet to go there or to read about it, drag to move the map, and pinch or scroll to zoom. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu.
+Everything works by touch and with a mouse. Tap a planet to go there or to read about it, drag to move the map, and pinch or scroll to zoom, from the whole galaxy down to the houses on one planet. Zooming goes to where you point. Double tap a planet to fly right up to it, and again to go back. Twist with two fingers or drag with the right mouse button to turn the map. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu. The first time, three drawings tell how it works, and a new war starts with a short flight that ends at your home.
 
-Picked a planet while friends are still choosing? Tap **Your ship**. Your choice stays put and the bell brings you back with ten seconds left. If you join after a game has started, you can visit your ship or your planet until the results come in. Tap **Back to the map** to return early.
+**The bell.** The map goes dark, everybody's choice shoots out one by one, and the camera dives to the busiest planet. There you read which game it is, who fights for the planet, and which laws hold.
+
+**Aboard your ship.** You start aboard when a war begins and after each game, and the map is one tap away. Rather start on the map? Go back to it and tap **Always start on the map**. **Ship** on the map brings you back aboard. The bell always brings you to the map with ten seconds left. If you join after a game has started, you can visit your ship or your planet until the results come in. Tap **Back to the map** to return early.
+
+**At the helm.** Tap **Fly** and you fly over the map yourself, in a small rocket. Drag anywhere to steer, or hold the mouse where you want to go, or use W A S D, with Shift to boost. Tap a planet to go there by itself. Fly close to a planet and a card opens with who owns it and what you can do: go there, send a fleet, build or open a gate. At your own home you dock at your ship or go to your planet. Let go near a planet and the rocket circles there by itself. So you can play a whole turn without the map. In the last battle you take ships along from one planet and send them to the next. Everybody who flies sees the others. Honk (E), wave (Q), roll (tap Boost twice), wave at each other for a high five, fly next to a friend to stay in formation, or dock at their ship for a visit. Nobody can attack you there, and nothing that you find out there changes the war.
 
 The map plays a short tune when you pick destinations. Other players’ choices answer it. The tune comes back faster in the last ten seconds and stops just before the reveal. Tap **Music on** in your menu to turn it off on this device. You still hear the bell and the game sounds.
 
@@ -37,7 +41,16 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `story.ts`, `client/story.ts` | What everybody did, and the prizes and graphs at the end |
 | `sim.ts` | The stages of a turn, who may do what and when, saving, waiting, and asking for rounds of other games |
 | `bots.ts`, `simulate.ts` | Simulated players, and whole wars between them |
-| `client/view.ts`, `client/art.ts` | The map in 3D, in the space and with the planets of `core/client/` |
+| `helm.ts` | Where everybody flies, packed for the network, and how the small rocket flies. No part of the rules |
+| `client/view.ts` | The map in 3D: the camera and everything that comes and goes |
+| `client/worlds.ts`, `client/noise.ts`, `client/town.ts` | Planets with mountains, clouds, city lights and houses, painted on the graphics card when you come close |
+| `client/galaxy.ts`, `client/art.ts` | The sky, the black hole, borders, lanes and rings |
+| `client/hulls.ts`, `client/armada.ts` | The shapes of the ships, and how fleets fly, jump and fight |
+| `client/film.ts` | The last step of the picture: glow without flashes, and colours |
+| `client/reveal.ts`, `client/intro.ts` | The bell, and the first time: three drawings and the flight to your home |
+| `client/labels.ts`, `client/fly.css` | Names on the map that never overlap, and how flying looks |
+| `client/flight.ts`, `client/gate.ts`, `client/boarding.ts`, `client/shipmap.ts` | From the map to your ship to the helm, when you may, and the map that the ship shows |
+| `client/helm.ts`, `client/pilot.ts`, `client/crew.ts`, `client/helm-card.ts`, `client/finds.ts`, `client/shouts.ts` | At the helm: the camera and hands, how it flies, everybody else, the card, things to find, and honks and waves |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
 | `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
 | `client/hud.ts`, `client/style.css`, `client/icons.ts` | The bar, the lists, the notifications, the window of a planet and the big button |
@@ -55,9 +68,13 @@ Paths start in this folder. The parts that every game has are in [How it works](
 
 **Another game for the war:** give it `rounds` in its `game.json`: the modes, and the laws that do something there. The war finds it by itself. See [One game asks for a round of another](../../docs/how-it-works.md#one-game-asks-for-a-round-of-another).
 
-**The ship** is a game of its own that the war knows only by name (`core/shared/ship.ts`). After a chapter the war [says](../../docs/how-it-works.md#one-game-says-something-to-another) `{ k: "chapter", ranking }` to it: everybody in the war, with the best of the chapter first. The answer tells per person what their ship is like. The war waits for nothing: without an answer it goes on, tries again every few seconds, and tells the missed chapters later. The page shows the ship on top of the map, the way it shows a round, and closes it when the war goes on.
+**The ship** is a game of its own that the war knows only by name (`core/shared/ship.ts`). After a chapter the war [says](../../docs/how-it-works.md#one-game-says-something-to-another) `{ k: "chapter", ranking }` to it: everybody in the war, with the best of the chapter first. The answer tells per person what their ship is like. The war waits for nothing: without an answer it goes on, tries again every few seconds, and tells the missed chapters later. The page shows the ship on top of the map, the way it shows a round.
 
-**Home planets.** Everybody also has a planet in the ship. `core/shared/news.ts` keeps a list of what should stand on it, which is every law somebody wrote, planet they took, war and last battle they won, and their prizes. It is saved with the war and tells the ship until the ship has heard it, also after the end. When the ship knows everybody (`Seen.homes`), a tap on a home on the map offers a visit, between two chapters and while the war waits.
+**Home planets.** Everybody also has a planet in the ship. `core/shared/news.ts` keeps a list of what should stand on it, which is every law somebody wrote, planet they took, war and last battle they won, and their prizes. It is saved with the war and tells the ship until the ship has heard it, also after the end. When the ship knows everybody (`Seen.homes`), a tap on a home on the map offers a visit, between two chapters and while the war waits. From the helm you can visit somebody all the time that there is no bell.
+
+**Flying** goes through the room as one order, `helm`, with seven whole numbers about ten times a second, and everybody gets one list back. It never changes the state of the war, so a turn costs nothing extra and nothing of it is saved. `HELM` and `FLIGHT` in `helm.ts` have the numbers for how it feels.
+
+**The ship and the map** are two pages. The ship stays loaded while you are on the map, asleep, so you go in and out at once. They talk with `postMessage`: `core/shared/bridge.ts`.
 
 ## A turn
 

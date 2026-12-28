@@ -50,7 +50,9 @@ export class Flips {
     const s = this.steps[this.at];
     if (!this.words.childElementCount) {
       const high = innerHeight, tall = innerHeight > innerWidth;
-      view.inset = s.all ? { left: 0, right: 0, top: high * 0.24, bottom: high * 0.05 } : { left: 0, right: 0, top: high * (tall ? 0.36 : high < 520 ? 0.5 : 0.44), bottom: high * (tall ? 0.24 : 0.06) }; view.show(s.all ? undefined : [s.planet]);
+      const [top, low] = s.all ? [0.24, 0.05] : [tall ? 0.36 : high < 520 ? 0.5 : 0.44, tall ? 0.24 : 0.06];
+      view.walls = [{ x0: 0, y0: 0, x1: innerWidth, y1: high * top }, { x0: 0, y0: high * (1 - low), x1: innerWidth, y1: high }]; view.room = { side: 20, low: 14 };
+      if (s.all) view.show(); else view.show([s.planet]);
       this.build(s, look); dirty = true;
     }
     if (!this.hit && t > Math.min(HIT, this.long * 0.6)) {

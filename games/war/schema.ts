@@ -76,8 +76,12 @@ export type Order =
   | { k: "leader"; leader: Leader } | { k: "plan"; plan: Plan | ""; foe?: number } | { k: "event"; n: number } | { k: "vote"; yes: boolean } | { k: "befriend"; planet: number } | { k: "shuffle" }
   | { k: "goal"; goal: Goal } | { k: "length"; chapters: number } | { k: "twist"; twist: Twist } | { k: "law"; law: Law; title: string } | { k: "go" }
   | { k: "send"; from: number; to: number; share: number } | { k: "make"; planet: number; unit: Unit }
-  | { k: "partner"; id: string } | { k: "revive" };
+  | { k: "partner"; id: string } | { k: "revive" }
+  /** Where your own small ship is, see helm.ts. Null when you stop flying. */
+  | { k: "helm"; at: number[] | null };
 
 export type Fx =
   | { k: "stage"; stage: Stage } | { k: "ready"; id: string } | { k: "law"; planet: number } | { k: "built"; planet: number; side: number }
-  | { k: "fall"; planet: number; from: number; to: number } | { k: "send"; side: number; from: number; to: number } | { k: "deal"; from: number; to: number } | { k: "wonder"; planet: number; side: number; what: Wonder } | { k: "length"; chapters: number };
+  | { k: "fall"; planet: number; from: number; to: number } | { k: "send"; side: number; from: number; to: number } | { k: "deal"; from: number; to: number } | { k: "wonder"; planet: number; side: number; what: Wonder } | { k: "length"; chapters: number }
+  /** Everybody who flies, see helm.ts. The number of a person is their place in `people`. */
+  | { k: "helm"; all: number[] };

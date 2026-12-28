@@ -1,107 +1,123 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { software } from "../../../core/client/device.ts";
+import { ModernBody } from "../../../core/client/models.ts";
 import { planetTime } from "../../../core/client/planet.ts";
 import { Space } from "../../../core/client/space.ts";
-import { ModernBody } from "../../../core/client/models.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import { UNIT_IDS, type Army } from "../finale.ts";
 import { homeAt } from "../map.ts";
 import type { Front, Seen } from "../schema.ts";
-import { R, SUN, clock, cruiser, makeBeam, makeGlobe, makeHole, makeHome, makePlanet, makeShield, makeSpiral, softDot, unitShape, worldOf } from "./art.ts";
-import type { Podium } from "./podium.ts";
+import { Armada, type Trip } from "./armada.ts";
+import { R as MODEL, clock, makeBeam, makeHome, makePlanet, makeShield, softDot, unitShape, worldOf } from "./art.ts";
+import { Film } from "./film.ts";
 import { formation } from "./fleets.ts";
+import { Belts, Borders, Hole, Lines, RING, Rings, Traffic, makeDepths, makeSuns, pixel, type Line } from "./galaxy.ts";
+import { stone } from "./hulls.ts";
 import { MODELS, unitModel } from "./models.ts";
+import type { Podium } from "./podium.ts";
+import { makeTown } from "./town.ts";
+import { R, Studio, World, sky } from "./worlds.ts";
 
 /** World units per unit of the map. */
-const S = 5, MAX = 520, SPARKS = 400;
-const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-interface Spark { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; size: number; c: THREE.Color }
-interface Globe { obj: THREE.Group; key: string; free: () => void; x: number; z: number; gone: number }
+export const S = 16;
+/** Screens are wide, so the map is too. On a phone that is held upright the camera turns, and the long side goes up. */
+export const WIDE = 1.36;
+const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 7.6, FAR = 330, TILT = [0.24, 1.02, 1.22] as const;
+/** The sun is on the left and in front, so that every planet has a day and a night. */
+const SUN = new THREE.Vector3(-0.8, 0.42, 0.36).normalize();
+const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Not everything lies in one flat plane. */
+const lift = (i: number) => Math.sin(i * 2.4 + 0.6) * 2.1;
+interface Spark { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; size: number; c: THREE.Color; still?: boolean }
+interface Globe { world: World; obj: THREE.Group; top: THREE.Group; free: () => void; town: { obj: THREE.Group; free: () => void } | null; townKey: string; key: string; kind: string; x: number; y: number; z: number; gone: number; moon: World | null; owner: number; color: string }
+interface Home { isle: World | null; key: string; obj: THREE.Group; free: () => void; bodies: { body: ModernBody; x: number }[]; x: number; y: number; z: number }
+export interface Wall { x0: number; y0: number; x1: number; y1: number }
+const tall = () => innerHeight > innerWidth * 1.15;
+/** `to` is what it looks at, if that matters on the way there. */
+interface Pose { p: THREE.Vector3; q: THREE.Quaternion; fov: number; to?: THREE.Vector3 }
 /** What the page adds to what everybody sees. */
 export interface Marks { reach: Set<number>; mine: number; selected: number; targets: Set<number>;
   /** Where you and your fleets go, as lines. Homes are below zero. */
-  routes: { from: number; to: number; you: boolean }[] }
+  routes: { from: number; to: number; you: boolean }[]; side?: number; /** What the mouse is on, or -1. */ hover?: number }
 
 export class WarView {
-  readonly camera = new THREE.PerspectiveCamera(40, 1, 0.5, 400);
-  private renderer: THREE.WebGLRenderer;
-  private scene = new THREE.Scene();
-  private composer: EffectComposer | null = null;
+  readonly camera = new THREE.PerspectiveCamera(40, 1, 0.4, 2600);
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  private film: Film | null = null;
   private globes: Globe[] = [];
-  private homes: { key: string; obj: THREE.Group; free: () => void; bodies: { body: ModernBody; x: number }[]; x: number; z: number }[] = [];
-  private lanes = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.6, depthWrite: false }));
-  private laneKey = "";
-  private rings: THREE.Mesh[] = [];
-  private regions: THREE.Mesh[] = [];
+  private homes: Home[] = [];
+  private studio: Studio;
+  private moon: World; private isle: World;
   private shields: THREE.Mesh[] = [];
   private beam = makeBeam("#ffd166");
-  private hole = makeHole("#ff9a4d", 1.25);
+  private hole: Hole; private belts = new Belts(); private borders = new Borders(); private lanes = new Lines(); private routes = new Lines(); private traffic = new Traffic(); private rings = new Rings();
+  /** Where the lanes are, for whoever flies along them. */
+  ways: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
+  /** Everything that you can fly to and into. */
+  *places(): Generator<{ i: number; x: number; y: number; z: number; r: number }> { for (const [i, g] of this.globes.entries()) if (g.gone < 0) yield { i, x: g.x, y: g.y, z: g.z, r: R }; for (const [i, h] of this.homes.entries()) yield { i: -1 - i, x: h.x, y: h.y, z: h.z, r: R }; }
+  /** A planet or a home that you can't see, because something closer is in front of it. */
+  behind(i: number): boolean {
+    const e = this.camera.position, o = this.spot(i, this.toward).sub(e), d = o.length(); o.divideScalar(d);
+    for (const [j, g] of this.globes.entries()) { if (j === i || g.gone >= 0) continue; const x = g.x - e.x, y = g.y - e.y, z = g.z - e.z, along = x * o.x + y * o.y + z * o.z; if (along > 0 && along < d - 2 && x * x + y * y + z * z - along * along < R * R * 0.9) return true; }
+    return false;
+  }
+  private toward = new THREE.Vector3();
+  get holeSize(): number { return this.hole.want; }
+  private laneKey = ""; private routeKey = ""; private ringKey = "";
   private units = UNIT_IDS.map((u) => { const m = new THREE.InstancedMesh(unitShape(u), new THREE.MeshLambertMaterial({ color: "#fff", flatShading: true, emissive: "#30364a" }), MAX); m.frustumCulled = false; m.count = 0; return m; });
-  /** The ships of the fleets: painted, not painted, and the light behind them. */
-  private ships: THREE.InstancedMesh[] = [];
   /** The parts of the units that are the same for everybody, once the models are here. */
   private trims: THREE.InstancedMesh[] = [];
+  readonly armada: Armada;
   private again: (() => void) | null = null;
   private sparks: Spark[] = [];
   private dots: THREE.Points;
-  private ripples: { mesh: THREE.Mesh; at: number }[] = [];
-  private flights: { from: THREE.Vector3; to: number; at: number; n: number; of: number; color: THREE.Color; fleet: boolean }[] = [];
-  /** Fleets that stay where they are: above which planet or home, of whom, and how many. */
-  private posts: { at: number; side: number; n: number }[] = [];
+  private ripples: { mesh: THREE.Mesh; at: number; r: number }[] = [];
   private space: Space;
-  private routes = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: clock },
-    vertexShader: "attribute vec3 tint; attribute float far; varying vec3 c; varying float d; void main() { c = tint; d = far; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: "uniform float t; varying vec3 c; varying float d; void main() { gl_FragColor = vec4(c, .18 + .82 * smoothstep(.42, .5, abs(fract(d * .9 - t * .9) - .5) * 2.)); }" }));
-  private routeKey = "";
+  private people: Trip[] = [];
+  private flying: Seen["flights"] | null = null;
+  private wrecks: { mesh: THREE.InstancedMesh; at: number; spin: { p: THREE.Vector3; v: THREE.Vector3; axis: THREE.Vector3; s: number }[] }[] = [];
   private quality = 0;
   private slow = 0;
-  private look = { x: 0, z: 0, d: 48 };
-  goal = { x: 0, z: 0, d: 48 };
-  /** The part of the screen that nothing covers, in pixels from the sides. */
-  inset = { left: 0, top: 90, right: 0, bottom: 90 };
+  private look = { x: 0, z: 0, d: 170, yaw: 0 };
+  goal = { x: 0, z: 0, d: 170, yaw: 0 };
+  /** The whole map, the way it fits best. */
+  private rest = { x: 0, z: 0, d: 170, yaw: 0 };
+  /** Somebody else holds the camera, such as a ship that you fly. `k` goes from 0, the map, to 1. */
+  other: Pose | null = null;
+  k = 0; private want = 0; private pace_ = 1;
+  /** Parts of the screen that something covers. No planet may end up there. */
+  walls: Wall[] = [];
+  /** How much room a name needs next to its planet, in pixels: to both sides, and below. */
+  room = { side: 46, low: 24 };
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software, powerPreference: "high-performance" });
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    const key = new THREE.DirectionalLight("#fff0dc", 2.6), rim = new THREE.DirectionalLight("#8fb0ff", 1.1);
-    key.position.copy(SUN); rim.position.set(10, 5, -12);
-    this.scene.add(new THREE.HemisphereLight("#c4d2ff", "#3a2f5c", 1.5), key, rim, this.lanes, this.hole.obj, this.beam, ...this.units);
-    this.lanes.position.y = -0.9; this.lanes.renderOrder = 1; this.lanes.frustumCulled = false;
-    this.hole.obj.position.y = -0.5;
-    this.beam.visible = false;
-    if (!software) {
-      this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
-      this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.45, 0.88));
-      this.composer.addPass(new OutputPass());
-    }
-    this.space = new Space(this.renderer, { colors: { a: "#6a43c8", b: "#1d86b8", sun: "#ffb27a" }, seed: 12, near: 62, far: 260, clouds: 11, rocks: 90, sun: new THREE.Vector3(-0.5, -0.45, -0.75) });
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.info.autoReset = false;
+    sky.sun.value.copy(SUN);
+    const key = new THREE.DirectionalLight("#fff0dc", 3), rim = new THREE.DirectionalLight("#7ea2ff", 1.5), warm = new THREE.PointLight("#ff9a4d", 1400, 90, 1.9);
+    key.position.copy(SUN).multiplyScalar(50); rim.position.set(30, 8, -34);
+    this.space = new Space(this.renderer, { colors: { a: "#5b3cc0", b: "#1576ad", sun: "#ffb27a" }, seed: 12, near: 170, far: 760, stars: 2.6, clouds: 10, rocks: 50, sun: SUN });
     this.scene.background = this.space.background;
-    this.scene.add(this.space.obj, this.routes);
-    this.routes.frustumCulled = false; this.routes.visible = false; this.routes.renderOrder = 2;
-    const disc = new THREE.Mesh(new THREE.PlaneGeometry(76, 76).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: makeSpiral(this.renderer, "#5b6cff", "#ffb36b", software ? 512 : 1024).texture, color: new THREE.Color().setScalar(0.16), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
-    disc.position.y = -4; disc.renderOrder = -1;
-    this.scene.add(disc);
+    this.hole = new Hole(this.space.background);
+    this.armada = new Armada((i, out) => { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; return out.set(o?.x ?? 0, o?.y ?? 0, o?.z ?? 0); }, { flash: (p, c, big) => this.flash(p, c, big) });
+    this.scene.add(new THREE.HemisphereLight("#9fb4ff", "#2c2350", 0.85), key, rim, warm, this.space.obj, makeDepths(this.renderer), makeSuns(SUN), this.belts.obj, this.borders.mesh, this.lanes.mesh, this.routes.mesh, this.traffic.points, this.rings.mesh, this.hole.obj, this.beam, this.armada.obj, ...this.units);
+    this.beam.visible = false; this.beam.scale.set(R / MODEL, R / MODEL * 1.6, R / MODEL);
+    this.studio = new Studio(this.renderer);
+    this.moon = new World("rock", 91, 1); this.studio.add(this.moon);
+    this.isle = new World("desert", 7, 1); this.studio.add(this.isle);
+    if (!software) this.film = new Film(this.renderer, this.scene, this.camera);
     const geo = new THREE.BufferGeometry();
     for (const [k, n] of [["position", 3], ["color", 3], ["size", 1]] as const) geo.setAttribute(k, new THREE.BufferAttribute(new Float32Array(SPARKS * n), n));
     this.dots = new THREE.Points(geo, new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: softDot() }, k: { value: 1 } },
-      vertexShader: "attribute vec3 color; attribute float size; uniform float k; varying vec3 c; void main() { c = color; vec4 m = modelViewMatrix * vec4(position, 1.); gl_PointSize = size * k / -m.z; gl_Position = projectionMatrix * m; }",
-      fragmentShader: "uniform sampler2D map; varying vec3 c; void main() { gl_FragColor = vec4(c, texture2D(map, gl_PointCoord).a); }",
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: softDot() }, k: pixel },
+      vertexShader: "attribute vec3 color; attribute float size; uniform float k; varying vec3 c; void main() { c = color; vec4 m = modelViewMatrix * vec4(position, 1.); float near = smoothstep(1.5, 9., -m.z); c *= near; gl_PointSize = min(260., size * k / -m.z) * (.3 + .7 * near); gl_Position = projectionMatrix * m; }",
+      fragmentShader: "uniform sampler2D map; varying vec3 c; void main() { float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(c * a + vec3(dot(c, vec3(.4))) * pow(a, 5.), 1.); }",
     }));
-    this.dots.frustumCulled = false;
+    this.dots.frustumCulled = false; this.dots.renderOrder = 4;
     this.scene.add(this.dots);
     this.resize();
     addEventListener("resize", () => this.resize());
-    const { hull, rest } = cruiser(), steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.45, metalness: 0.25 });
-    const trail = new THREE.ConeGeometry(0.08, 0.7, 8, 1, true).rotateX(-Math.PI / 2).translate(0, 0, -1.05);
-    this.ships = [new THREE.InstancedMesh(hull, steel, MAX), new THREE.InstancedMesh(rest, steel, MAX), new THREE.InstancedMesh(mergeGeometries([trail.clone().translate(-0.2, 0, 0), trail.translate(0.2, 0, 0)])!, new THREE.MeshBasicMaterial({ color: "#58c8ff", transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }), MAX)];
-    for (const m of this.ships) { m.frustumCulled = false; m.count = 0; this.scene.add(m); }
     MODELS.whenReady(() => { this.useModels(); this.again?.(); });
   }
   private useModels(): void {
@@ -118,9 +134,8 @@ export class WarView {
   private resize(): void {
     const w = innerWidth, h = innerHeight, ratio = Math.min(devicePixelRatio, [2, 1.25, 1, 0.7][this.quality]) * (software ? 0.6 : 1);
     this.renderer.setPixelRatio(ratio); this.renderer.setSize(w, h, false);
-    this.composer?.setPixelRatio(ratio); this.composer?.setSize(w, h);
+    this.film?.resize(Math.round(w * ratio), Math.round(h * ratio));
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
-    (this.dots.material as THREE.ShaderMaterial).uniforms.k.value = (h * ratio) / Math.tan((this.camera.fov * Math.PI) / 360) / 2;
   }
   /** Lowers the quality in steps when the device cannot keep up. */
   pace(ms: number): void {
@@ -131,57 +146,147 @@ export class WarView {
 
   // ---------------------------------------------------------------- camera
 
-  private place(x: number, z: number, d: number): void { this.camera.position.set(x, d * 0.8, z + d * 0.6); this.camera.lookAt(x, 0, z); }
-  /** Moves the camera so that these places fit in the free part of the screen. */
-  fit(at: { x: number; z: number }[], most = 90): void {
+  private aim = new THREE.Vector3();
+  /** From far you look down on the map like on a table, and close by you look past a planet at the sky. */
+  private place(o: { x: number; z: number; d: number; yaw: number }): void {
+    const t = step(Math.log(9), Math.log(95), Math.log(o.d)), a = mix(TILT[0], tall() ? TILT[2] : TILT[1], t), c = Math.cos(a) * o.d;
+    this.aim.set(o.x, this.level * (1 - t), o.z);
+    this.camera.position.set(o.x + Math.sin(o.yaw) * c, this.aim.y + Math.sin(a) * o.d, o.z + Math.cos(o.yaw) * c); this.camera.up.set(0, 1, 0); this.camera.lookAt(this.aim);
+  }
+  private level = 0;
+  /** Moves the camera so that these places fit between the panels, as big as they can. The corners of the map are empty, so panels may be there. */
+  fit(at: { x: number; y: number; z: number }[], most = FAR): void {
     if (!at.length) return;
-    const free = { l: this.inset.left + 14, r: innerWidth - this.inset.right - 14, t: this.inset.top + 10, b: innerHeight - this.inset.bottom - 10 };
-    let x = 0, z = 0, d = 20;
-    for (const p of at) { x += p.x / at.length; z += p.z / at.length; }
-    const pts = at.flatMap((p) => [[p.x - 2, 0, p.z], [p.x + 2, 0, p.z], [p.x, 2.4, p.z], [p.x, -1, p.z + 1.6]] as [number, number, number][]), v = new THREE.Vector3();
-    for (let i = 0; i < 14; i++) {
-      this.place(x, z, d); this.camera.updateMatrixWorld();
-      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-      for (const p of pts) { v.set(...p).project(this.camera); const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight; x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy); }
-      const need = Math.max((x1 - x0) / Math.max(60, free.r - free.l), (y1 - y0) / Math.max(60, free.b - free.t)), unit = d * 2 * Math.tan((this.camera.fov * Math.PI) / 360) / innerHeight;
-      x += ((x0 + x1) / 2 - (free.l + free.r) / 2) * unit; z += ((y0 + y1) / 2 - (free.t + free.b) / 2) * unit * 1.25;
-      d = Math.min(most, Math.max(17, d * mix(1, need, 0.8)));
+    const W = innerWidth, H = innerHeight, yaw = tall() ? Math.PI / 2 : 0, fov = this.camera.fov, o = { x: 0, z: 0, d: 0, yaw }, v = new THREE.Vector3(), n = at.length, px = new Float32Array(n), py = new Float32Array(n), pr = new Float32Array(n), { side, low } = this.room;
+    let mx = 0, mz = 0; for (const p of at) { mx += p.x / n; mz += p.z / n; }
+    const measure = () => { this.place(o); this.camera.updateMatrixWorld(); at.forEach((p, i) => { v.set(p.x, p.y, p.z); pr[i] = R * 1.5 * H / (2 * Math.tan(Math.PI / 9) * this.camera.position.distanceTo(v)); v.project(this.camera); px[i] = v.z > 1 ? -9e3 : (v.x + 1) / 2 * W; py[i] = (1 - v.y) / 2 * H; }); };
+    // How much is covered when everything moves this many pixels.
+    const cost = (dx: number, dy: number, enough: number): number => {
+      let sum = 0;
+      for (let i = 0; i < n && sum < enough; i++) {
+        const w = Math.max(this.homes.includes(at[i] as Home) ? side * 1.9 : side, pr[i]), x0 = px[i] + dx - w, x1 = px[i] + dx + w, y0 = py[i] + dy - pr[i] * 1.15, y1 = py[i] + dy + pr[i] + low;
+        sum += Math.max(0, 6 - x0) + Math.max(0, x1 - W + 6) + Math.max(0, 6 - y0) + Math.max(0, y1 - H + 6);
+        for (const b of this.walls) { const a = Math.min(x1 - b.x0, b.x1 - x0), c = Math.min(y1 - b.y0, b.y1 - y0); if (a > 0 && c > 0) sum += Math.min(a, c); }
+      }
+      return sum;
+    };
+    this.camera.fov = 40; this.camera.updateProjectionMatrix();
+    let best = { ...o, d: most, x: mx, z: mz }, least = 1e9;
+    for (let d = 40; d <= most; d *= 1.045) {
+      o.x = mx; o.z = mz; o.d = d; let left = 1e9;
+      for (let turn = 0; turn < 3; turn++) {
+        measure(); let bx = 0, by = 0, low_ = 1e9;
+        const step_ = turn ? 14 : 46, reach = turn ? 3 : 6;
+        for (let i = -reach; i <= reach; i++) for (let j = -reach; j <= reach; j++) { const c = cost(i * step_, j * step_, low_) + (Math.abs(i) + Math.abs(j)) * 0.02 * step_; if (c < low_) { low_ = c; bx = i * step_; by = j * step_; } }
+        left = low_ - (Math.abs(bx) + Math.abs(by)) * 0.02;
+        const unit = d * 2 * Math.tan(Math.PI / 9) / H, sx = -bx * unit, sz = -by * unit * (tall() ? 1.06 : 1.17), c = Math.cos(yaw), k = Math.sin(yaw); o.x += sx * c + sz * k; o.z += -sx * k + sz * c;
+      }
+      measure(); left = cost(0, 0, 1e9);
+      if (left < least) { least = left; best = { ...o }; }
+      if (left < 2) break;
     }
-    this.goal = { x, z, d };
-    this.place(this.look.x, this.look.z, this.look.d);
+    this.goal = { ...best }; this.camera.fov = fov; this.camera.updateProjectionMatrix(); this.target = null;
+    this.place(this.look);
   }
   /** Everything, or only these planets and homes. Homes are below zero: -1 is the first side. */
-  show(which?: number[]): void { this.fit((which ?? [...this.globes.map((_, i) => i).filter((i) => this.globes[i].gone < 0), ...this.homes.map((_, i) => -1 - i)]).map((i) => (i < 0 ? this.homes[-1 - i] : this.globes[i])).filter(Boolean)); }
-  zoom(k: number): void { this.goal.d = Math.min(90, Math.max(13, this.goal.d * k)); }
+  show(which?: number[]): void { this.near_ = null; this.fit((which ?? [...this.globes.map((_, i) => i).filter((i) => this.globes[i].gone < 0), ...this.homes.map((_, i) => -1 - i)]).map((i) => (i < 0 ? this.homes[-1 - i] : this.globes[i])).filter(Boolean)); if (!which) this.rest = { ...this.goal }; }
+  /** The planet or home that you look at from close by, or null. */
+  private near_: number | null = null; private back = { x: 0, z: 0, d: 170, yaw: 0 };
+  get closeTo(): number | null { return this.near_; }
+  /** Goes to one planet or home, so close that it fills the screen. */
+  close(i: number, d = NEAR * 1.5): void { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; if (!o) return; if (this.near_ === null) this.back = this.goal.d > 40 ? { ...this.goal } : { ...this.rest }; this.near_ = i; this.target = null; this.goal = { x: o.x, z: o.z, d, yaw: this.goal.yaw }; }
+  /** Something from a list: a step closer, unless you are close already. */
+  visit(i: number): void { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; if (!o) return; const d = Math.min(this.goal.d, this.rest.d * 0.5); this.near_ = d < 26 ? i : null; this.back = { ...this.rest }; this.target = null; this.goal = { x: o.x, z: o.z, d, yaw: this.goal.yaw }; }
+  /** The smallest distance in pixels between two things to tap, when the camera has arrived. */
+  gap(): number {
+    this.place(this.goal); this.camera.updateMatrixWorld(); const all = [...this.places()].map((p) => this.project(new THREE.Vector3(p.x, p.y, p.z))); let least = 1e9;
+    all.forEach((a, i) => { for (let j = 0; j < i; j++) least = Math.min(least, Math.hypot(a.x - all[j].x, a.y - all[j].y)); });
+    this.place(this.look); this.camera.updateMatrixWorld(); return least;
+  }
+  /** Back to where you were before you went close. */
+  away(): void { this.near_ = null; this.target = null; this.goal = { ...this.back, yaw: this.rest.yaw }; }
+  get zoomed(): boolean { return this.goal.d < Math.max(34, this.rest.d * 0.55); }
+  /** What the wheel or the fingers pull closer. It stays the same as long as the pointer stays in the same place. */
+  private target: { i: number; x: number; y: number; at: number } | null = null;
+  /** Zooms in on the planet under the pointer, and out to the whole map. */
+  zoom(k: number, x = innerWidth / 2, y = innerHeight / 2): void {
+    const g = this.goal, now = performance.now(), d = Math.min(Math.max(this.rest.d * 1.12, 60), Math.max(NEAR, g.d * k));
+    if (k < 1) {
+      const t = this.target;
+      if (t && (Math.hypot(t.x - x, t.y - y) > 40 || now - t.at > 1500)) this.target = null;
+      if (!this.target) { const i = this.at(x, y, Math.max(70, this.laneWidth * 0.45)); if (i !== null) this.target = { i, x, y, at: now }; }
+      if (this.target) {
+        this.target.at = now; const o = this.spot(this.target.i, this.tmp), pull = Math.min(1, (1 - k) * 2.1);
+        g.x = mix(g.x, o.x, pull); g.z = mix(g.z, o.z, pull); g.d = d; if (d < 26 && this.near_ === null) { this.near_ = this.target.i; this.back = { ...this.rest }; }
+        return;
+      }
+    } else { this.target = null; if (d > 26) this.near_ = null; }
+    if (d === g.d) return;
+    const a = this.ground(x, y, g); g.d = d; const b = this.ground(x, y, g);
+    if (a && b && d > 20) { g.x += a.x - b.x; g.z += a.z - b.z; }
+    // On the way out it goes back to the middle by itself.
+    if (k > 1) { const w = Math.min(1, (k - 1) * 1.6) * step(this.rest.d * 0.3, this.rest.d * 0.95, d); g.x = mix(g.x, this.rest.x, w); g.z = mix(g.z, this.rest.z, w); g.yaw = mix(g.yaw, this.rest.yaw, w); }
+    this.keep(g); this.place(this.look);
+  }
+  private keep(g: { x: number; z: number }): void { g.x = Math.max(-EDGE * WIDE, Math.min(EDGE * WIDE, g.x)); g.z = Math.max(-EDGE, Math.min(EDGE, g.z)); }
+  /** Moves the map a bit, in pixels, so that something comes out from behind a panel. */
+  nudge(px: number, py: number): void { const g = this.goal, unit = g.d * 2 * Math.tan(Math.PI / 9) / innerHeight, sx = -px * unit, sz = -py * unit * 1.17, c = Math.cos(g.yaw), k = Math.sin(g.yaw); g.x += sx * c + sz * k; g.z += -sx * k + sz * c; this.keep(g); }
+  /** The planet or home at a place on the screen, as seen from where the camera is now. */
+  private at(x: number, y: number, slack: number): number | null { let best: number | null = null, far = slack; for (const p of this.places()) { const s = this.screen(p.i); if (s.z > 1) continue; const d = Math.hypot(s.x - x, s.y - y) - this.sizeOf(p.i); if (d < far) { far = d; best = p.i; } } return best; }
+  private nearest(x: number, z: number): Globe | Home | null { let best: Globe | Home | null = null, far = 16; for (const o of [...this.globes, ...this.homes]) { if ("gone" in o && o.gone >= 0) continue; const d = Math.hypot(o.x - x, o.z - z); if (d < far) { far = d; best = o; } } return best; }
+  turn(by: number): void { this.goal.yaw += by; }
   drag(x0: number, y0: number, x1: number, y1: number): void {
-    const a = this.ground(x0, y0), b = this.ground(x1, y1);
+    if (this.k > 0.5) return;
+    const a = this.ground(x0, y0), b = this.ground(x1, y1), most = this.look.d * 0.25;
     if (!a || !b) return;
-    const far = 20;
-    this.goal.x = this.look.x = Math.max(-far, Math.min(far, this.goal.x + a.x - b.x)); this.goal.z = this.look.z = Math.max(-far, Math.min(far, this.goal.z + a.z - b.z));
-    this.place(this.look.x, this.look.z, this.look.d);
+    const dx = Math.max(-most, Math.min(most, a.x - b.x)), dz = Math.max(-most, Math.min(most, a.z - b.z));
+    this.goal.x += dx; this.goal.z += dz; this.keep(this.goal); this.target = null;
+    this.look.x = mix(this.look.x, this.goal.x, 0.7); this.look.z = mix(this.look.z, this.goal.z, 0.7);
+    this.place(this.look);
   }
   private ray = new THREE.Raycaster();
   private floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-  private ground(x: number, y: number): THREE.Vector3 | null { this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera); return this.ray.ray.intersectPlane(this.floor, new THREE.Vector3()); }
-  /** Where something is on the screen. Homes are below zero. */
+  private ground(x: number, y: number, from = this.look): THREE.Vector3 | null { this.place(from); this.camera.updateMatrixWorld(); this.ray.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera); return this.ray.ray.intersectPlane(this.floor, new THREE.Vector3()); }
+  /** The small planet next to a home, where its people have their garden. */
+  isleOf(side: number, out = new THREE.Vector3()): THREE.Vector3 | null { const h = this.homes[side]; return h?.isle ? h.isle.obj.getWorldPosition(out) : null; }
+  /** Where something is in space. */
+  spot(i: number, out = new THREE.Vector3()): THREE.Vector3 { const g = i < 0 ? this.homes[-1 - i] : this.globes[i]; return out.set(g?.x ?? 0, g?.y ?? 0, g?.z ?? 0); }
+  /** Where something is on the screen. Homes are below zero. `up` is in sizes of a planet. */
   screen(i: number, up = 0, out = new THREE.Vector3()): THREE.Vector3 {
-    const g = i < 0 ? this.homes[-1 - i] : this.globes[i];
-    out.set(g?.x ?? 0, up, g?.z ?? 0).project(this.camera);
-    return out.set((out.x + 1) / 2 * innerWidth, (1 - out.y) / 2 * innerHeight, out.z);
+    this.spot(i, out); out.y += up * R * this.grow / MODEL;
+    return this.project(out);
   }
+  project(out: THREE.Vector3): THREE.Vector3 { out.project(this.camera); return out.set((out.x + 1) / 2 * innerWidth, (1 - out.y) / 2 * innerHeight, out.z); }
+  /** How many pixels one unit is, at this place. */
+  scaleAt(p: THREE.Vector3): number { return innerHeight / (2 * Math.tan(this.camera.fov * Math.PI / 360) * Math.max(1, this.camera.position.distanceTo(p))); }
+  /** How big a planet is on the screen. */
+  sizeOf(i: number): number { return this.scaleAt(this.spot(i, this.tmp)) * R * this.grow; }
+  private tmp = new THREE.Vector3();
   /** Approximate distance in pixels between neighbouring planets at the centre. */
   get laneWidth(): number { return S * innerHeight / (2 * Math.tan(this.camera.fov * Math.PI / 360) * this.look.d); }
+  /** How far away the camera is, from 0 to 1. */
+  get far(): number { return step(28, 150, this.k > 0.5 ? 30 : this.look.d); }
+  /** From far everything is drawn a bit too big, so that you can read it. */
+  private get grow(): number { return 1 + 0.32 * this.far; }
   /** The planet under a finger, or the closest one next to it. In the finale homes count too, after the planets. */
   pick(x: number, y: number, homes = false): number {
     let best = -1, close = 1e9;
-    const px = this.laneWidth * R / S, size = Math.max(30, px * 1.7), n = this.globes.length;
+    const n = this.globes.length;
     for (let i = 0; i < n + (homes ? this.homes.length : 0); i++) {
       if (i < n && this.globes[i].gone >= 0) continue;
-      const s = this.screen(i < n ? i : -1 - (i - n), 0.2), d = Math.hypot(s.x - x, s.y - y);
-      if (d < size && d < close) { close = d; best = i; }
+      const at = i < n ? i : -1 - (i - n), s = this.screen(at, 0), d = Math.hypot(s.x - x, s.y - y);
+      if (s.z < 1 && d < Math.max(30, this.sizeOf(at) * 1.5) && d < close) { close = d; best = i; }
     }
     return best;
   }
+  /** Hands the camera to somebody else and back, as one flight. */
+  hand(to: Pose | null, seconds = 1.1): void {
+    // From one ship to another it flies too.
+    if (to && to !== this.other && this.k > 0.01) { this.was = { p: this.camera.position.clone(), q: this.camera.quaternion.clone(), fov: this.camera.fov }; this.turned = 0; }
+    if (to) this.other = to; this.want = to ? 1 : 0; this.pace_ = 1 / Math.max(0.05, seconds); }
+  private was: Pose | null = null; private p1 = new THREE.Vector3(); private p2 = new THREE.Vector3(); private m0 = new THREE.Matrix4(); private turned = 1;
+  /** At once, for behind a closed door. */
+  jump(to: Pose): void { this.other = to; this.k = this.want = 1; this.was = null; }
 
   // ---------------------------------------------------------------- the map
 
@@ -190,230 +295,273 @@ export class WarView {
     this.again = () => this.update(seen, front, colors, skins, faces, marks);
     const { war } = seen, still = seen.stage === "wait", n = war.sides.length, eco = war.rules.economy;
     // A new war has another map.
-    if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S) > 0.01)) this.clear();
+    if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S * WIDE) > 0.01)) this.clear();
+    this.colors = colors.map((c) => new THREE.Color(c));
     war.planets.forEach((p, i) => {
-      const f = front?.nodes[i], owner = f ? f.owner : p.owner, building = f ? f.building : p.building;
-      const look = { seed: i, world: worldOf(eco ? p.kind : "", i), owner: owner >= 0 ? colors[owner] : "", grey: still, gold: war.gold === i && war.twists.includes("gold"), building, level: f ? f.level : p.level, wonder: p.wonder, laws: front ? 0 : p.laws.length, shield: !front && p.shield, dark: !front && p.dark };
-      const key = JSON.stringify([look, MODELS.ready]), old = this.globes[i];
-      if (f?.gone && old && old.gone < 0) { old.gone = 0; this.ripple(i, "#ff7a4d"); }
-      if (old?.key === key) return;
-      if (old) { this.scene.remove(old.obj); old.free(); }
-      const { obj, free: drop } = makePlanet(look), globe = makeGlobe(look), free = () => { drop(); globe.dispose(); }, g: Globe = { obj, free, key, x: p.x * S, z: p.y * S, gone: old?.gone ?? (f?.gone ? 9 : -1) };
-      obj.add(globe.obj);
-      obj.position.set(g.x, 0, g.z);
-      if (old) obj.rotation.y = old.obj.rotation.y;
-      this.globes[i] = g;
-      this.scene.add(obj);
+      const f = front?.nodes[i], owner = f ? f.owner : p.owner, building = f ? f.building : p.building, kind = worldOf(eco ? p.kind : "", i), old = this.globes[i];
+      let g = old;
+      if (old && old.kind !== kind) { this.dropGlobe(old); g = undefined as never; }
+      if (!g) {
+        const world = new World(kind, i + 1), obj = new THREE.Group(), top = new THREE.Group();
+        obj.add(world.obj); this.studio.add(world);
+        g = this.globes[i] = { world, obj, top, free: () => {}, town: null, townKey: "", key: "", kind, x: p.x * S * WIDE, y: lift(i), z: p.y * S, gone: f?.gone ? 9 : -1, moon: null, owner: -1, color: "" };
+        obj.position.set(g.x, g.y, g.z); world.obj.rotation.y = i * 1.3;
+        const l = Math.hypot(g.x, g.z); world.warm(new THREE.Vector3(-g.x / l, 0, -g.z / l), 0.5 * Math.min(1, (24 / l) ** 2));
+        if (i % 3 === 1) { g.moon = new World("rock", 91, R * (0.16 + 0.05 * (i % 4))); obj.add(g.moon.obj); }
+        world.obj.add(top); this.scene.add(obj);
+      }
+      if (f?.gone && g.gone < 0) { g.gone = 0; this.ripple(i, "#ff7a4d"); }
+      const color = owner >= 0 ? colors[owner] : "", look = { seed: i, world: kind, owner: color, grey: still, gold: war.gold === i && war.twists.includes("gold"), building, level: f ? f.level : p.level, wonder: p.wonder, laws: front ? 0 : p.laws.length, shield: !front && p.shield, dark: !front && p.dark };
+      const key = JSON.stringify([look, MODELS.ready]);
+      if (g.key === key) return;
+      g.key = key; g.owner = owner; g.color = color; g.free();
+      g.world.dress({ owner: color, grey: still, dark: look.dark, gold: look.gold });
+      const { obj, free } = makePlanet(look);
+      // The models were made for a planet of another size.
+      obj.scale.setScalar(1 / MODEL); g.top.clear(); g.top.add(obj); g.free = free;
     });
     war.sides.forEach((s, i) => {
       const at = homeAt(s.seat, n), paint = s.people.map((id) => seen.ship?.paint[id] ?? []).find((c) => c.length), key = JSON.stringify([colors[i], s.people.map((id) => [faces[id], seen.people[id]?.skin]), s.away, paint, MODELS.ready]), old = this.homes[i];
       if (old?.key === key) return;
       if (old) this.dropHome(old);
-      const { obj, free } = makeHome(colors[i], paint), x = at.x * S, z = at.y * S;
-      obj.position.set(x, 0, z);
-      const bodies = s.away ? [] : s.people.map((id, k) => { const body = new ModernBody(faces[id], skins[seen.people[id].skin] ?? Object.values(skins)[0]), dx = (k - (s.people.length - 1) / 2) * 1.15; body.obj.position.set(x + dx, 0.15, z); body.obj.scale.setScalar(0.95); this.scene.add(body.obj); return { body, x: dx }; });
-      this.homes[i] = { key, obj, free, bodies, x, z };
-      this.scene.add(obj);
+      const { obj, free } = makeHome(colors[i], paint), h: Home = { isle: null, key, obj: new THREE.Group(), free, bodies: [], x: at.x * S * WIDE, y: 0, z: at.y * S };
+      obj.scale.setScalar(R / MODEL); h.obj.add(obj); h.obj.position.set(h.x, 0, h.z);
+      h.bodies = s.away ? [] : s.people.map((id, k) => { const body = new ModernBody(faces[id], skins[seen.people[id].skin] ?? Object.values(skins)[0]), dx = (k - (s.people.length - 1) / 2) * 2.5; body.obj.position.set(dx, 0.34, 0); body.obj.scale.setScalar(2.1); h.obj.add(body.obj); return { body, x: dx }; });
+      // Everybody has a small sandy planet of their own next to their ship.
+      if (!s.away && s.people.some((id) => !seen.people[id]?.bot)) { h.isle = new World("desert", 7, R * 0.4); h.isle.obj.position.set(2.9, -0.5, 1.9); h.isle.dress({ owner: colors[i], grey: false, dark: false, gold: false }); h.obj.add(h.isle.obj); }
+      this.homes[i] = h;
+      this.scene.add(h.obj);
     });
-    this.drawLanes(seen, front, colors);
+    // Two fought above a planet and one is gone: what is left of it floats around there for a while.
+    if (front && this.front && front !== this.front) for (const [i, v] of front.nodes.entries()) { const was = Object.keys(this.front.nodes[i]?.armies ?? {}), now = v.armies; if (!v.gone && was.length > 1) { const lost = was.find((k) => !now[+k]); if (lost) this.wreck(i < war.planets.length ? i : war.planets.length - 1 - i, colors[+lost]); } }
+    this.front = front; this.allies = seen.war.pacts ?? [];
+    this.drawLanes(seen, front, colors, marks.side ?? -1);
     this.drawRoutes(front ? [] : marks.routes);
-    const flown = [...seen.flights], posts = new Map<string, { at: number; side: number; n: number }>();
-    if (!front) war.sides.forEach((s, side) => { for (const at of s.fleets) { const k = flown.findIndex((f) => f.side === side && f.from === at); if (k >= 0) { flown.splice(k, 1); continue; } const key = `${at}/${side}`; (posts.get(key) ?? posts.set(key, { at: at < 0 ? -1 - side : at, side, n: 0 }).get(key)!).n++; } });
-    this.posts = [...posts.values()];
-    // Who holds a region, for the rule that pays for that.
-    for (const m of this.regions) if (m) m.visible = false;
-    if (!front && war.twists.includes("regions")) war.planets.forEach((p, i) => { const m = (this.regions[i] ??= this.disc(R * 2.6, 0.13)); m.visible = true; m.position.set(p.x * S, -1.1, p.y * S); (m.material as THREE.MeshBasicMaterial).color.setHSL((p.region * 0.37) % 1, 0.8, 0.6); });
+    this.sail(seen);
     for (const m of this.shields) if (m) m.visible = false;
-    if (!front) war.planets.forEach((p, i) => { if (!p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.set(p.x * S, 0, p.y * S); });
-    // What you can tap.
-    for (const m of this.rings) if (m) m.visible = false;
-    war.planets.forEach((p, i) => {
-      const kind = front?.nodes[i].doomed ? "#ff4d3d" : marks.selected === i || marks.mine === i ? "#ffd166" : marks.targets.has(i) || marks.reach.has(i) ? "#ffffff" : "";
-      if (!kind) return;
-      const m = (this.rings[i] ??= this.hoop());
-      m.visible = true; m.position.set(p.x * S, -0.75, p.y * S); m.userData.strong = marks.selected === i || marks.mine === i;
-      (m.material as THREE.MeshBasicMaterial).color.set(kind).multiplyScalar(kind === "#ffffff" ? 0.9 : 1.4);
-    });
-    this.homes.forEach((h, k) => {
-      const i = war.planets.length + k;
-      if (marks.selected !== i) return;
-      const m = (this.rings[i] ??= this.hoop());
-      m.visible = true; m.position.set(h.x, -0.75, h.z); m.userData.strong = true;
-      (m.material as THREE.MeshBasicMaterial).color.set("#ffd166").multiplyScalar(1.4);
-    });
-    const host = war.host, busy = (seen.stage === "bell" || seen.stage === "play") && !front && host >= 0;
+    if (!front) war.planets.forEach((p, i) => { if (!p.shield) return; const m = (this.shields[i] ??= (() => { const s = makeShield(); this.scene.add(s); return s; })()); m.visible = true; m.position.copy(this.spot(i)); });
+    this.drawRings(seen, front, marks);
+    const host = war.host, busy = seen.stage === "play" && !front && host >= 0;
     this.beam.visible = busy;
-    if (busy) this.beam.position.set(war.planets[host].x * S, -0.5, war.planets[host].y * S);
-    this.hole.obj.scale.setScalar(front ? 1.2 + front.act * 0.28 : 1);
-    this.front = front; this.colors = colors.map((c) => new THREE.Color(c));
-    this.hosts = new Map(front ? front.nodes.map((v, i) => [i, new THREE.Vector3(v.x * S, 0, v.y * S)]) : []);
+    if (busy) this.beam.position.copy(this.spot(host));
+    const inner = Math.min(...this.globes.filter((g) => g.gone < 0).map((g) => Math.hypot(g.x, g.z)), 40);
+    this.hole.want = Math.min(front ? 1.05 + front.act * 0.18 : 1, Math.max(0.55, (inner - R * 1.6) / 12.6));
   }
   private front: Front | null = null;
+  private allies: string[] = [];
   private colors: THREE.Color[] = [];
-  private hosts = new Map<number, THREE.Vector3>();
-  private disc(r: number, a: number): THREE.Mesh { const m = new THREE.Mesh(new THREE.CircleGeometry(r, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: a, depthWrite: false })); this.scene.add(m); return m; }
-  private hoop(): THREE.Mesh { const m = new THREE.Mesh(new THREE.RingGeometry(R * 1.62, R * 1.86, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false })); this.scene.add(m); return m; }
-  private dropHome(h: WarView["homes"][number]): void { this.scene.remove(h.obj); h.free(); for (const b of h.bodies) { this.scene.remove(b.body.obj); b.body.dispose(); } }
+  private dropHome(h: Home): void { this.scene.remove(h.obj); h.free(); h.isle?.dispose(); for (const b of h.bodies) { h.obj.remove(b.body.obj); b.body.dispose(); } }
+  private dropGlobe(g: Globe): void { this.scene.remove(g.obj); this.studio.drop(g.world); g.free(); g.town?.free(); g.world.dispose(); g.moon?.dispose(); }
   clear(): void {
-    for (const g of this.globes) { this.scene.remove(g.obj); g.free(); }
+    for (const g of this.globes) this.dropGlobe(g);
     for (const h of this.homes) this.dropHome(h);
-    for (const m of [...this.rings, ...this.regions, ...this.shields]) if (m) m.visible = false;
-    this.beam.visible = this.lanes.visible = this.routes.visible = false; this.routeKey = ""; this.posts = [];
-    this.globes = []; this.homes = []; this.flights = []; this.laneKey = ""; this.front = null; this.again = null;
+    for (const m of this.shields) if (m) m.visible = false;
+    this.beam.visible = false; this.lanes.set([]); this.routes.set([]); this.rings.set([]); this.traffic.set([]); this.borders.clear(); this.armada.clear();
+    this.globes = []; this.homes = []; this.people = []; this.flying = null; this.routeKey = this.ringKey = this.laneKey = ""; this.front = null; this.again = null;
   }
-  private drawLanes(seen: Seen, front: Front | null, colors: string[]): void {
-    const { war } = seen, nodes = front?.nodes ?? war.planets.map((p) => ({ x: p.x, y: p.y, next: p.next, owner: p.owner, gone: false }));
-    const homes = front ? [] : war.sides.map((s, i) => ({ ...homeAt(s.seat, war.sides.length), i }));
-    const key = JSON.stringify([nodes.map((v) => [v.x, v.y, v.owner, v.gone, v.next.length]), colors, seen.stage === "wait"]);
-    if (key === this.laneKey) return;
-    this.laneKey = key; this.lanes.visible = true;
-    const pos: number[] = [], col: number[] = [], c = new THREE.Color(), line = (ax: number, ay: number, bx: number, by: number, hex: string, w: number) => {
-      const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, nx = -dy / l * w, ny = dx / l * w;
-      for (const [x, y] of [[ax + nx, ay + ny], [bx + nx, by + ny], [bx - nx, by - ny], [ax + nx, ay + ny], [bx - nx, by - ny], [ax - nx, ay - ny]]) { pos.push(x * S, 0, y * S); c.set(hex); col.push(c.r, c.g, c.b); }
-    };
-    nodes.forEach((a, i) => { for (const j of a.next) { const b = nodes[j]; if (j < i || !b || a.gone || b.gone) continue; const same = a.owner >= 0 && a.owner === b.owner && seen.stage !== "wait"; line(a.x, a.y, b.x, b.y, same ? colors[a.owner] : "#7d8bc4", same ? 0.035 : 0.018); } });
-    for (const h of homes) for (const j of h.next) line(h.x, h.y, nodes[j].x, nodes[j].y, colors[h.i], 0.012);
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-    this.lanes.geometry.dispose(); this.lanes.geometry = g; (this.lanes.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide;
-  }
-
-  // ---------------------------------------------------------------- what happens
-
-  /** Everybody flies from home to where they go. */
-  fly(seen: Seen, choices: Record<string, number>, sideOf: (id: string) => number, instant = false): void {
-    const at = new Map<number, string[]>();
-    for (const [id, p] of Object.entries(choices)) at.set(p, [...(at.get(p) ?? []), id]);
-    this.flights = [];
-    for (const [p, ids] of at) ids.forEach((id, n) => { const s = sideOf(id), h = this.homes[s]; if (h) this.flights.push({ from: new THREE.Vector3(h.x, 0.5, h.z), to: p, at: instant ? 1 : -0.12 * n, n, of: ids.length, color: new THREE.Color(this.colors[s]), fleet: false }); });
-    seen.flights.forEach((f, n) => { this.flights.push({ from: this.at(f.from < 0 ? -1 - f.side : f.from).setY(0.5), to: f.to < 0 ? -1 - f.side : f.to, at: instant ? 1 : -0.05 * n, n: n * 0.37 + 0.5, of: 3, color: new THREE.Color(this.colors[f.side]), fleet: true }); });
-  }
-  land(): void { this.flights = []; }
-  private at(i: number): THREE.Vector3 { const g = i < 0 ? this.homes[-1 - i] : this.globes[i], h = this.hosts.get(i); return g ? new THREE.Vector3(g.x, 0, g.z) : h ?? new THREE.Vector3(); }
-  ripple(i: number, color: string): void {
-    const p = this.at(i), c = new THREE.Color(color), m = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
-    m.position.set(p.x, 0.1, p.z); this.scene.add(m); this.ripples.push({ mesh: m, at: performance.now() });
-    this.burst(p, c, 26);
-  }
-  private burst(p: THREE.Vector3, c: THREE.Color, n: number, up = 0): void {
-    for (let i = 0; i < n && this.sparks.length < SPARKS; i++) { const a = Math.random() * 7, v = 1.5 + Math.random() * 4; this.sparks.push({ p: p.clone().add(new THREE.Vector3(0, up, 0)), v: new THREE.Vector3(Math.cos(a) * v, 2 + Math.random() * 4, Math.sin(a) * v), life: 0, max: 0.7 + Math.random() * 0.7, size: 0.3 + Math.random() * 0.4, c }); }
-  }
-  render(dt: number, podium?: Podium): void {
-    if (podium) { podium.draw(dt, this.renderer, this.scene.background); return; }
-    const now = performance.now(), T = (clock.value += dt), k = 1 - Math.exp(-dt * 5);
-    this.look.x = mix(this.look.x, this.goal.x, k); this.look.z = mix(this.look.z, this.goal.z, k); this.look.d = mix(this.look.d, this.goal.d, k);
-    this.place(this.look.x, this.look.z, this.look.d);
-    this.camera.updateMatrixWorld();
-    planetTime.value += dt; this.space.update(dt, this.camera, this.renderer.domElement.height);
-    this.hole.face.quaternion.copy(this.camera.quaternion);
+  private drawRings(seen: Seen, front: Front | null, marks: Marks): void {
+    const { war } = seen, still = seen.stage === "wait", list: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[] = [], add = (i: number, kind: number, c: THREE.ColorRepresentation, k = 1, r = R * 1.9) => list.push({ at: this.spot(i), r, color: new THREE.Color(c).multiplyScalar(k), kind });
+    // One ring says one thing: thin is where you can go, gold is what you chose, and white is what you point at.
+    const eye = marks.hover ?? -1, asked = marks.selected >= 0 ? marks.selected : eye, land = !front && war.twists.includes("regions") && war.planets[asked] ? war.planets[asked].region : -1;
     this.globes.forEach((g, i) => {
-      if (g.gone >= 0) {
-        // Into the black hole, in a spiral.
-        g.gone += dt; const e = Math.min(1, g.gone / 2.2), a = Math.atan2(g.z, g.x) + e * e * 4, r = Math.hypot(g.x, g.z) * (1 - e * e);
-        g.obj.visible = e < 1; g.obj.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); g.obj.scale.setScalar(1 - e * 0.9);
-        return;
-      }
-      g.obj.position.y = Math.sin(T * 0.9 + i * 1.7) * 0.12;
-      g.obj.rotation.y = Math.sin(T * 0.25 + i) * 0.35;
+      if (g.gone >= 0) return;
+      if (land >= 0 && war.planets[i].region === land) add(i, RING.region, "#ffe9b8", 0.9, R * 2.5);
+      if (g.owner >= 0 && !still) add(i, RING.owner, g.color, 0.95);
+      if (front?.nodes[i].doomed) add(i, RING.doomed, "#ff3d2d", 1.4, R * 2.1);
+      if (marks.selected === i || marks.mine === i) add(i, RING.chosen, "#ffc94d", 1.3, R * 2.15); else if (eye === i) add(i, RING.look, "#ffffff", 1, R * 2.15); else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, "#dfeaff", 1, R * 2.1);
     });
-    this.homes.forEach((h, i) => {
-      h.obj.position.y = Math.sin(T * 1.1 + i * 2.1) * 0.15; h.obj.rotation.y += dt * 0.2;
-      for (const b of h.bodies) { b.body.obj.position.y = h.obj.position.y + 0.15; b.body.pose({ dt, vx: 0, vy: 0, aim: Math.PI / 2 + Math.sin(T * 0.5 + i) * 0.4, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: false, weapon: undefined, size: 1 } as never); }
-    });
-    for (const m of this.rings) if (m?.visible) { const s = 1 + Math.sin(T * 4) * 0.05; m.scale.set(s, 1, s); (m.material as THREE.MeshBasicMaterial).opacity = m.userData.strong ? 0.95 : 0.5 + 0.28 * Math.sin(T * 4); }
-
-    this.drawUnits(dt, T);
-    for (const r of this.ripples) { const t = (now - r.at) / 1100; r.mesh.scale.setScalar(R + t * 5); (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t); if (t > 1) { this.scene.remove(r.mesh); r.mesh.geometry.dispose(); (r.mesh.material as THREE.Material).dispose(); } }
-    this.ripples = this.ripples.filter((r) => now - r.at < 1100);
-    const { position, color, size } = this.dots.geometry.attributes as Record<string, THREE.BufferAttribute>;
-    this.sparks = this.sparks.filter((s) => (s.life += dt) < s.max);
-    this.sparks.forEach((s, i) => { s.v.y -= dt * 6; s.p.addScaledVector(s.v, dt); const f = 1 - s.life / s.max; position.setXYZ(i, s.p.x, s.p.y, s.p.z); color.setXYZ(i, s.c.r * f * 1.5, s.c.g * f * 1.5, s.c.b * f * 1.5); size.setX(i, s.size); });
-    this.dots.geometry.setDrawRange(0, this.sparks.length);
-    position.needsUpdate = color.needsUpdate = size.needsUpdate = true;
-    if (this.composer && this.quality < 3) this.composer.render(dt); else this.renderer.render(this.scene, this.camera);
+    this.homes.forEach((_, k) => { if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, "#ffd166", 1.25, R * 2.3); });
+    const key = JSON.stringify(list.map((o) => [o.at.x, o.at.z, o.r, o.color, o.kind]));
+    if (key !== this.ringKey) { this.ringKey = key; this.rings.set(list); }
   }
-  // Armies are immutable between snapshots from the server.
-  private formations = new WeakMap<Army, number[]>();
-  private o = new THREE.Object3D();
-  private put(u: number, x: number, y: number, z: number, face: number, size: number, c: THREE.Color): void {
-    const m = this.units[u];
-    if (m.count >= MAX) return;
-    this.o.position.set(x, y, z); this.o.rotation.set(0, face, 0); this.o.scale.setScalar(size); this.o.updateMatrix();
-    m.setMatrixAt(m.count, this.o.matrix); m.setColorAt(m.count, c); m.count++;
-  }
-  /** One fleet: a big ship in the middle and two small ones behind it. */
-  private squad(x: number, y: number, z: number, face: number, c: THREE.Color): void {
-    const s = Math.sin(face), k = Math.cos(face);
-    this.sail(x, y, z, face, 0.95, c);
-    for (const q of [-1, 1]) this.sail(x + k * q * 0.72 - s * 0.62, y - 0.06, z - s * q * 0.72 - k * 0.62, face, 0.42, c);
-  }
-  private sail(x: number, y: number, z: number, face: number, size: number, c: THREE.Color): void {
-    const [hull] = this.ships, i = hull.count;
-    if (i >= MAX) return;
-    this.o.position.set(x, y, z); this.o.rotation.set(0, face, 0); this.o.scale.setScalar(size); this.o.updateMatrix();
-    for (const m of this.ships) { m.setMatrixAt(i, this.o.matrix); m.count = i + 1; }
-    hull.setColorAt(i, c);
+  private drawLanes(seen: Seen, front: Front | null, colors: string[], me: number): void {
+    const { war } = seen, count = war.planets.length, still = seen.stage === "wait", nodes = war.planets.map((p, i) => ({ next: front ? front.nodes[i].next.filter((j) => j < count) : p.next, owner: front ? front.nodes[i].owner : p.owner, gone: !!front?.nodes[i].gone }));
+    const key = JSON.stringify([nodes, colors, still, me]);
+    if (key === this.laneKey) return;
+    this.laneKey = key;
+    const list: Line[] = [], ways: { a: THREE.Vector3; b: THREE.Vector3; color: THREE.Color }[] = [], ties: [number, number][] = [], pale = new THREE.Color("#5f78c8").multiplyScalar(0.42), line = (i: number, j: number, color: THREE.Color, width: number, busy: boolean) => {
+      const a = this.spot(i), b = this.spot(j), w = b.clone().sub(a).normalize(); a.addScaledVector(w, R * 1.75); b.addScaledVector(w, -R * 1.75);
+      list.push({ a, b, color, width, flow: 0 }); if (busy) ways.push({ a, b, color });
+    };
+    nodes.forEach((a, i) => { for (const j of a.next) { const b = nodes[j]; if (j < i || !b || a.gone || b.gone) continue; const same = a.owner >= 0 && a.owner === b.owner && !still; line(i, j, same ? new THREE.Color(colors[a.owner]).multiplyScalar(0.85) : pale, same ? 0.2 : 0.13, same); if (same && ties.length < 56) ties.push([i, j]); } });
+    war.sides.forEach((s, i) => { for (const j of homeAt(s.seat, war.sides.length).next) if (!nodes[j].gone) { const mine = nodes[j].owner === i; line(-1 - i, j, new THREE.Color(colors[i]).multiplyScalar(mine ? 0.85 : 0.34), mine ? 0.2 : 0.12, mine); if (mine && ties.length < 56) ties.push([count + i, j]); } });
+    this.lanes.set(list); this.traffic.set(ways); this.ways = list.map(({ a, b }) => ({ a, b }));
+    this.borders.set(this.renderer, [...nodes.map((v, i) => ({ x: this.globes[i].x, z: this.globes[i].z, owner: v.gone ? -1 : still ? -1 : v.owner })), ...this.homes.map((h, i) => ({ x: h.x, z: h.z, owner: i, home: true }))], ties, this.colors, me);
   }
   private drawRoutes(all: Marks["routes"]): void {
     const key = JSON.stringify(all);
     if (key === this.routeKey) return;
-    this.routeKey = key; this.routes.visible = all.length > 0;
-    const pos: number[] = [], tint: number[] = [], far: number[] = [], up = new THREE.Vector3(0, 1, 0);
-    for (const r of all) {
-      const a = this.at(r.from), b = this.at(r.to), way = b.clone().sub(a), long = way.length(), c = new THREE.Color(r.you ? "#ffd166" : "#8fe3ff"), w = r.you ? 0.13 : 0.09, n = 24;
-      if (long < 0.1) continue;
-      const side = way.clone().normalize().cross(up).multiplyScalar(w), start = Math.min(0.4, R * 1.5 / long), at = (t: number) => { const q = start + (1 - start * 2) * t; return a.clone().addScaledVector(way, q).setY(0.3 + Math.sin(q * Math.PI) * (r.you ? 1.5 : 0.9)); };
-      for (let i = 0; i < n; i++) {
-        const p = at(i / n), q = at((i + 1) / n), quad = [[p, 1, i], [q, 1, i + 1], [q, -1, i + 1], [p, 1, i], [q, -1, i + 1], [p, -1, i]] as const;
-        for (const [v, s, d] of quad) { pos.push(v.x + side.x * s, v.y, v.z + side.z * s); tint.push(c.r, c.g, c.b); far.push(d / n * long * (1 - start * 2)); }
-      }
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("tint", new THREE.Float32BufferAttribute(tint, 3)); g.setAttribute("far", new THREE.Float32BufferAttribute(far, 1));
-    this.routes.geometry.dispose(); this.routes.geometry = g;
+    this.routeKey = key;
+    this.routes.set(all.filter((r) => r.from !== r.to).map((r) => { const a = this.spot(r.from), b = this.spot(r.to), w = b.clone().sub(a).normalize(); return { a: a.addScaledVector(w, R * 1.4), b: b.addScaledVector(w, -R * 1.4), color: new THREE.Color(r.you ? "#ffc94d" : "#7fe0ff"), width: r.you ? 0.5 : 0.36, flow: 1, arc: r.you ? 5 : 3 }; }));
   }
-  /** Small ships: where everybody goes, and the armies of the finale. */
+
+  // ---------------------------------------------------------------- what happens
+
+  /** Where every fleet and everybody is. */
+  private sail(seen: Seen, instant = false): void {
+    if (this.front) { this.armada.set([], true); return; }
+    const left = [...(this.flying ?? seen.flights)], all: Trip[] = [];
+    seen.war.sides.forEach((s, side) => s.fleets.forEach((at, k) => {
+      const from = at < 0 ? -1 - side : at, i = left.findIndex((f) => f.side === side && f.from === at), to = i >= 0 ? left.splice(i, 1)[0].to : at;
+      all.push({ id: `f${side}/${k}`, side, at: to < 0 ? -1 - side : to, kind: "fleet", from });
+    }));
+    this.armada.set([...all, ...this.people], instant);
+  }
+  /** Everybody flies from home to where they go. */
+  fly(seen: Seen, choices: Record<string, number>, sideOf: (id: string) => number, instant = false): void {
+    this.people = Object.entries(choices).flatMap(([id, at]) => { const s = sideOf(id); return this.homes[s] ? [{ id: `p${id}`, side: s, at, kind: "person" as const, from: -1 - s }] : []; });
+    this.flying = seen.flights;
+    this.sail(seen, instant);
+  }
+  /** For a moment that matters: the camera goes right up to a planet, and a bit to the side so that there is room for words. */
+  dive(i: number): void {
+    const o = this.globes[i]; if (!o) return;
+    const up = innerHeight > innerWidth, low = innerHeight < 521, k = up ? 3.6 : low ? 0 : 2.7, side = low ? 6 : 0, d = up ? 26 : 16, from = this.goal.yaw, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), line = new THREE.Line3(), others = [...this.places()].filter((p) => p.i !== i);
+    const spot = (yaw: number) => ({ x: o.x + Math.sin(yaw) * k + Math.cos(yaw) * side, z: o.z + Math.cos(yaw) * k - Math.sin(yaw) * side, d, yaw });
+    // Nothing big may stand between the camera and the planet, so it turns until the view is free.
+    const free = (yaw: number) => { this.place(spot(yaw)); line.set(a.copy(this.camera.position), this.spot(i, b)); return Math.min(line.closestPointToPoint(c.set(0, 0, 0), true, c).length() - 4, ...others.map((p) => { const q = new THREE.Vector3(p.x, p.y, p.z); return line.closestPointToPoint(q, true, c).distanceTo(q); })); };
+    let best = from, most = -1; for (const turn of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9, 1.3, -1.3, 1.8, -1.8]) { const f = free(from + turn); if (f > most + 0.5) { most = f; best = from + turn; } if (f > R * 2.6) break; }
+    this.place(this.look); this.near_ = null; this.target = null; this.back = { ...this.rest }; this.goal = spot(best);
+  }
+  /** How much the picture streaks. */
+  set rush(v: number) { if (this.film) this.film.look.rush = v; }
+  land(): void { this.people = []; this.flying = null; this.again?.(); }
+  ripple(i: number, color: string): void {
+    const p = this.spot(i), c = new THREE.Color(color);
+    this.wave(p, c, R * 1.2); this.burst(p, c, 30, R);
+  }
+  /** A honk: a ring that everybody sees, and stones that move out of the way. */
+  honk(p: THREE.Vector3, c: THREE.Color): void { this.wave(p, c, 0.5); this.wave(p, new THREE.Color("#ffd98a").multiplyScalar(0.6), 0.1); this.belts.blow(p); }
+  private wave(p: THREE.Vector3, c: THREE.Color, r: number): void {
+    const m = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 96).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: c, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }));
+    m.position.copy(p); this.scene.add(m); this.ripples.push({ mesh: m, at: performance.now(), r });
+  }
+  burst(p: THREE.Vector3, c: THREE.Color, n: number, r = 0): void {
+    for (let i = 0; i < n && this.sparks.length < SPARKS; i++) { const a = Math.random() * 6.28, h = Math.random() * 2 - 1, w = Math.sqrt(1 - h * h), d = new THREE.Vector3(Math.cos(a) * w, h, Math.sin(a) * w), v = 3 + Math.random() * 8; this.sparks.push({ p: p.clone().addScaledVector(d, r), v: d.multiplyScalar(v), life: 0, max: 0.7 + Math.random() * 0.8, size: 0.35 + Math.random() * 0.5, c }); }
+  }
+  /** One bright moment, for a jump or an explosion. */
+  flash(p: THREE.Vector3, c: THREE.Color, big: number): void { const k = big * (1 + this.far * 0.5); for (const [s, t] of [[3.6, 0.28], [1.7, 0.5]]) if (this.sparks.length < SPARKS) this.sparks.push({ p: p.clone(), v: new THREE.Vector3(), life: 0, max: t, size: s * k, c: c.clone().lerp(new THREE.Color("#fff"), 0.35), still: true }); }
+  /** A fleet that lost: a flash, and pieces that float around for a while. */
+  wreck(i: number, color: string): void {
+    const at = this.spot(i), c = new THREE.Color(color), n = 26, mesh = new THREE.InstancedMesh(stone(4, 0), new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.4, flatShading: true }), n), spin: (typeof this.wrecks)[number]["spin"] = [], side = Math.random() * 6.28;
+    const mid = at.clone().add(new THREE.Vector3(Math.cos(side) * R * 1.9, 0.6, Math.sin(side) * R * 1.9));
+    for (let k = 0; k < n; k++) { mesh.setColorAt(k, k % 3 ? new THREE.Color("#4a5268") : c.clone().multiplyScalar(0.7)); spin.push({ p: mid.clone(), v: new THREE.Vector3(Math.random() - 0.5, (Math.random() - 0.5) * 0.6, Math.random() - 0.5).multiplyScalar(2.4), axis: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(), s: 0.1 + 0.34 * Math.random() ** 2 }); }
+    mesh.frustumCulled = false; this.scene.add(mesh); this.wrecks.push({ mesh, at: clock.value, spin });
+    this.flash(mid, new THREE.Color("#ffb04d"), 2.4); this.burst(mid, new THREE.Color("#ffa04a"), 40);
+    if (this.wrecks.length > 5) this.dropWreck(this.wrecks.shift()!);
+  }
+  private dropWreck(w: (typeof this.wrecks)[number]): void { this.scene.remove(w.mesh); w.mesh.geometry.dispose(); (w.mesh.material as THREE.Material).dispose(); w.mesh.dispose(); }
+
+  private q0 = new THREE.Quaternion(); private p0 = new THREE.Vector3();
+  private aimCamera(dt: number): void {
+    const l = this.look, g = this.goal, k = 1 - Math.exp(-dt * 5.5);
+    // In depth it goes by steps of the same size for the eye, so that zooming never seems to rush.
+    l.d = Math.exp(mix(Math.log(l.d), Math.log(g.d), k)); l.x = mix(l.x, g.x, k); l.z = mix(l.z, g.z, k); l.yaw = mix(l.yaw, g.yaw, k);
+    const n = this.nearest(l.x, l.z); this.level = mix(this.level, n?.y ?? 0, k);
+    this.place(l);
+    this.k = this.want > this.k ? Math.min(this.want, this.k + dt * this.pace_) : Math.max(this.want, this.k - dt * this.pace_);
+    let fov = 40;
+    if (this.k > 0 && this.other) { const e = this.k * this.k * this.k * (this.k * (this.k * 6 - 15) + 10); const c = this.camera, o = this.other;
+      // On the way the picture stays on something: from the middle of the map to what the other looks at. Never on empty sky.
+      this.p1.set(0, 0, -1).applyQuaternion(c.quaternion); this.p1.multiplyScalar(this.p1.y < -0.1 ? c.position.y / -this.p1.y : 20).add(c.position);
+      if (o.to) this.p2.copy(o.to); else this.p2.set(0, 0, -14).applyQuaternion(o.q).add(o.p);
+      const early = 1 - (1 - e) * (1 - e); this.p1.lerp(this.p2, early); this.p0.copy(c.position).lerp(o.p, e); c.position.copy(this.p0);
+      this.q0.setFromRotationMatrix(this.m0.lookAt(this.p0, this.p1, THREE.Object3D.DEFAULT_UP)).slerp(o.q, e ** 5); c.quaternion.copy(this.q0); fov = mix(40, this.other.fov, e); }
+    if (this.was) { this.turned = Math.min(1, this.turned + dt * this.pace_); const e = 1 - this.turned ** 3 * (this.turned * (this.turned * 6 - 15) + 10); this.camera.position.lerp(this.was.p, e); this.camera.quaternion.slerp(this.was.q, e); fov = mix(fov, this.was.fov, e); if (this.turned >= 1) this.was = null; }
+    if (Math.abs(this.camera.fov - fov) > 0.01) { this.camera.fov = fov; this.camera.updateProjectionMatrix(); }
+    this.camera.updateMatrixWorld();
+  }
+  /** Something that moves with every picture, such as the ship that you fly. */
+  extra: ((dt: number, T: number) => void) | null = null;
+  render(dt: number, podium?: Podium): void {
+    this.renderer.info.reset();
+    if (podium) { podium.draw(dt, this.renderer, this.scene.background); return; }
+    const now = performance.now(), T = (clock.value += dt);
+    sky.t.value = T; this.extra?.(dt, T); this.aimCamera(dt);
+    const eye = this.camera.position, far = this.far, grow = this.grow;
+    planetTime.value += dt; this.space.update(dt, this.camera, this.renderer.domElement.height); pixel.value = this.renderer.domElement.height / 2 / Math.tan(this.camera.fov * Math.PI / 360);
+    this.hole.update(dt, this.camera, 0.62 - 0.2 * this.k); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, (1 - 0.72 * this.k) * mix(0.42, 1, step(12, 48, this.k > 0.5 ? 60 : this.look.d)));
+    const close: { w: World; d: number; i: number }[] = [], busy: { i: number; owner: number }[] = [];
+    this.globes.forEach((g, i) => {
+      if (g.gone >= 0) {
+        // Into the black hole, in a spiral.
+        g.gone += dt; const e = Math.min(1, g.gone / 3), a = Math.atan2(g.z, g.x) + e * e * 5, r = Math.hypot(g.x, g.z) * (1 - e * e);
+        g.obj.visible = e < 1; g.obj.position.set(Math.cos(a) * r, g.y * (1 - e), Math.sin(a) * r); g.obj.scale.set((1 - e * 0.9) * grow, (1 - e * 0.95) * grow, (1 - e * 0.9) * grow);
+        if (e < 1) g.world.update(dt, 99);
+        return;
+      }
+      const apart = Math.hypot(eye.x - g.x, eye.y - g.y, eye.z - g.z) / (R * grow);
+      g.obj.scale.setScalar(grow); g.world.obj.rotation.y += dt * 0.018; g.world.update(dt, apart);
+      g.top.scale.setScalar(mix(0.5, 1.3, step(4, 20, apart)));
+      if (apart < 14) {
+        close.push({ w: g.world, d: apart, i });
+        const key = `${g.color}`;
+        if (g.townKey !== key && !g.town) { g.townKey = key; g.town = makeTown(g.world, g.kind as never, i + 1, g.color); g.world.obj.add(g.town.obj); }
+        else if (g.townKey !== key) { g.world.obj.remove(g.town!.obj); g.town!.free(); g.town = null; }
+      }
+      if (g.town) g.town.obj.visible = apart < 16;
+      if (g.owner >= 0 && apart < 22) busy.push({ i, owner: g.owner });
+      if (g.moon) { if (this.moon.rough?.ready) g.moon.show(this.moon.rough, null); const a = T * 0.06 + i, r = R * 2.5; g.moon.obj.position.set(Math.cos(a) * r, Math.sin(a) * r * 0.25, Math.sin(a) * r); g.moon.update(dt, 99); }
+    });
+    this.studio.want(close.filter((c) => c.d < 9).sort((a, b) => a.d - b.d).map((c) => c.w)); this.studio.work();
+    for (const m of this.shields) if (m?.visible) m.scale.setScalar(R / MODEL * grow);
+    this.homes.forEach((h, i) => {
+      h.y = Math.sin(T * 0.8 + i * 2.1) * 0.3; h.obj.position.y = h.y; h.obj.children[0].rotation.y += dt * 0.12; h.obj.scale.setScalar(grow);
+      if (h.isle) { if (this.isle.rough?.ready) h.isle.show(this.isle.rough, null); h.isle.obj.rotation.y += dt * 0.05; h.isle.update(dt, Math.hypot(eye.x - h.x, eye.y, eye.z - h.z) / R < 7 ? 6 : 99); }
+      for (const b of h.bodies) b.body.pose({ dt, vx: 0, vy: 0, aim: Math.PI / 2 + Math.sin(T * 0.5 + i) * 0.4, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: false, weapon: undefined, size: 1 } as never);
+    });
+    this.armada.update(dt, T, this.colors, far, grow, busy, (a, b) => a !== b && !this.allies.some((p) => p === `${a}-${b}` || p === `${b}-${a}`));
+    this.drawUnits(dt, T);
+    for (const r of this.ripples) { const t = (now - r.at) / 1300, e = 1 - (1 - t) ** 3; r.mesh.scale.setScalar((r.r + e * 9) * grow); (r.mesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0, 1 - t) ** 2 * step(2, 14, Math.abs(r.mesh.position.distanceTo(this.camera.position) - r.mesh.scale.x)); if (t > 1) { this.scene.remove(r.mesh); r.mesh.geometry.dispose(); (r.mesh.material as THREE.Material).dispose(); } }
+    this.ripples = this.ripples.filter((r) => now - r.at < 1300);
+    for (const w of this.wrecks) { const age = T - w.at; w.spin.forEach((s, i) => { s.v.multiplyScalar(1 - Math.min(0.5, dt * 0.9)); s.p.addScaledVector(s.v, dt); w.mesh.setMatrixAt(i, this.o.matrix.compose(s.p, this.q0.setFromAxisAngle(s.axis, age * (0.3 + s.s * 2)), this.p0.setScalar(s.s * (1 + far) * step(90, 70, age)).multiply(this.flat))); }); w.mesh.instanceMatrix.needsUpdate = true; }
+    if (this.wrecks[0] && T - this.wrecks[0].at > 90) this.dropWreck(this.wrecks.shift()!);
+    const { position, color, size } = this.dots.geometry.attributes as Record<string, THREE.BufferAttribute>;
+    this.sparks = this.sparks.filter((s) => (s.life += dt) < s.max);
+    this.sparks.forEach((s, i) => { s.v.multiplyScalar(1 - Math.min(0.6, dt * 1.6)); s.p.addScaledVector(s.v, dt); const f = 1 - s.life / s.max, b = s.still ? f * f * 1.5 : f * 1.6; position.setXYZ(i, s.p.x, s.p.y, s.p.z); color.setXYZ(i, s.c.r * b, s.c.g * b, s.c.b * b); size.setX(i, s.still ? s.size * (0.55 + 0.45 * (1 - f)) : s.size * (1 + far)); });
+    this.dots.geometry.setDrawRange(0, this.sparks.length);
+    position.needsUpdate = color.needsUpdate = size.needsUpdate = true;
+    if (this.film && this.quality < 3) this.film.render(); else this.renderer.render(this.scene, this.camera);
+  }
+  private flat = new THREE.Vector3(1.6, 0.4, 1);
+  // Armies are immutable between snapshots from the server.
+  private formations = new WeakMap<Army, number[]>();
+  private o = new THREE.Object3D();
+  private put(u: number, x: number, y: number, z: number, face: number, bank: number, size: number, c: THREE.Color): void {
+    const m = this.units[u];
+    if (m.count >= MAX) return;
+    this.o.position.set(x, y, z); this.o.rotation.set(0, face, bank, "YXZ"); this.o.scale.setScalar(size); this.o.updateMatrix();
+    m.setMatrixAt(m.count, this.o.matrix); m.setColorAt(m.count, c); m.count++;
+    this.armada.flames.put(this.o.matrix, 0, 0.02, -0.32, 0.07, 0.75, this.fire);
+  }
+  private fire = new THREE.Color("#5fc0ff");
+  private along = new Map<string, number>();
+  private a = new THREE.Vector3(); private b = new THREE.Vector3();
+  /** The armies of the finale. */
   private drawUnits(dt: number, T: number): void {
     for (const m of this.units) m.count = 0;
-    for (const m of this.ships) m.count = 0;
-    for (const f of this.flights) {
-      f.at = Math.min(1, f.at + dt / 1.7);
-      const to = this.at(f.to), a = (f.n / f.of) * Math.PI * 2 + T * 0.5, goal = new THREE.Vector3(to.x + Math.cos(a) * R * 1.75, 0.5, to.z + Math.sin(a) * R * 1.75), e = Math.max(0, f.at), s = e * e * (3 - 2 * e), p = f.from.clone().lerp(goal, s);
-      p.y += Math.sin(s * Math.PI) * 2.2;
-      const face = e < 1 ? Math.atan2(goal.x - f.from.x, goal.z - f.from.z) : -a;
-      if (f.fleet) this.squad(p.x, p.y, p.z, face, f.color); else this.put(0, p.x, p.y, p.z, face, 1.7, f.color);
-    }
-    // Fleets with nothing to do fly slow rounds.
-    if (!this.front) for (const q of this.posts) {
-      const c = this.at(q.at), r = R * (q.at < 0 ? 1.9 : 1.72);
-      for (let n = 0; n < q.n; n++) { const a = T * 0.35 + (n / q.n) * Math.PI * 2 + q.side; this.squad(c.x + Math.cos(a) * r, 0.35, c.z + Math.sin(a) * r, -a, this.colors[q.side]); }
-    }
-    const f = this.front;
+    const f = this.front, big = 1.5 + this.far * 1.5, grow = this.grow;
     if (f) {
-      const group = (army: Army, x: number, z: number, side: number, limit: number, size: number, spread: (n: number, of: number) => [number, number, number]) => {
-        let ships = this.formations.get(army);
-        if (!ships) { ships = formation(army, limit); this.formations.set(army, ships); }
-        ships.forEach((u, n) => {
-          const [dx, dz, face] = spread(n, ships.length);
-          this.put(u, x + dx, 0.45 + Math.sin(T * 3 + n * 2) * 0.06, z + dz, face, size, this.colors[side]);
-        });
-      };
-      f.nodes.forEach((v) => {
+      this.armada.flames.begin();
+      const ships = (army: Army, limit: number) => { let l = this.formations.get(army); if (!l) { l = formation(army, limit); this.formations.set(army, l); } return l; }, at = (i: number, out: THREE.Vector3) => this.spot(i < this.globes.length ? i : -1 - (i - this.globes.length), out);
+      f.nodes.forEach((v, i) => {
         if (v.gone) return;
-        const sides = Object.keys(v.armies).map(Number), part = Math.PI * 2 / Math.max(1, sides.length);
-        sides.forEach((s, k) => group(v.armies[s], v.x * S, v.y * S, s, Math.max(1, Math.floor(8 / sides.length)), 1.18, (n, of) => { const a = T * (sides.length > 1 ? 0.9 : 0.3) + k * part + (n / of) * part, r = R * (sides.length > 1 ? 1.75 : 1.95); return [Math.cos(a) * r, Math.sin(a) * r, sides.length > 1 ? -a - Math.PI / 2 : -a]; }));
-        if (sides.length > 1 && Math.random() < dt * 9) this.burst(new THREE.Vector3(v.x * S + (Math.random() - 0.5) * 3, 0.4, v.y * S + (Math.random() - 0.5) * 3), new THREE.Color("#ffb04d"), 3);
+        const sides = Object.keys(v.armies).map(Number), fight = sides.length > 1, part = Math.PI * 2 / Math.max(1, sides.length), c = at(i, this.a), r = R * grow * (fight ? 1.75 : 1.95), places: [THREE.Vector3, number][] = [];
+        sides.forEach((s, k) => { const list = ships(v.armies[s], Math.max(1, Math.floor(9 / sides.length))); list.forEach((u, n) => { const a = T * (fight ? 0.45 : 0.22) + k * part + (n / list.length) * part * (fight ? 0.7 : 1), y = c.y + 0.4 + Math.sin(T * 2 + n * 2) * 0.25, x = c.x + Math.cos(a) * r, z = c.z - Math.sin(a) * r; this.put(u, x, y, z, a + Math.PI, 0.35, big, this.colors[s]); if (fight && places.length < 12) places.push([new THREE.Vector3(x, y, z), s]); }); });
+        if (fight && places.length > 1 && Math.random() < dt * 12) { const one = places[Math.floor(Math.random() * places.length)], to = places.filter((p) => p[1] !== one[1]); if (to.length) this.armada.shoot(one[0], to[Math.floor(Math.random() * to.length)][0], this.colors[one[1]]); }
+        if (fight && Math.random() < dt * 0.9) { const p = places[Math.floor(Math.random() * places.length)]?.[0]; if (p) { this.flash(p, new THREE.Color("#ffa04a"), 1.1); this.burst(p, new THREE.Color("#ffb04d"), 9); } }
       });
+      const still = new Set(this.along.keys());
       for (const m of f.moves) {
-        const a = f.nodes[m.from], b = f.nodes[m.to], x = mix(a.x, b.x, m.at) * S, z = mix(a.y, b.y, m.at) * S, face = Math.atan2(b.x - a.x, b.y - a.y), sx = Math.cos(face), sz = -Math.sin(face);
-        group(m.army, x, z, m.side, 3, 1.75, (n) => {
-          const wing = n === 0 ? 0 : n === 1 ? -1.2 : 1.2, back = n === 0 ? 0 : 1.35;
-          return [sx * wing - Math.sin(face) * back, sz * wing - Math.cos(face) * back, face];
-        });
+        // Between two messages everything goes on smoothly.
+        const key = `${m.side}/${m.from}/${m.to}`, old = this.along.get(key), t = old === undefined || Math.abs(old - m.at) > 0.4 ? m.at : old + (m.at - old) * Math.min(1, dt * 5); this.along.set(key, t); still.delete(key);
+        const a = at(m.from, this.a), b = at(m.to, this.b), face = Math.atan2(b.x - a.x, b.z - a.z), sx = Math.cos(face), sz = -Math.sin(face), x = mix(a.x, b.x, t), y = mix(a.y, b.y, t) + Math.sin(t * Math.PI) * 1.6, z = mix(a.z, b.z, t);
+        ships(m.army, 5).forEach((u, n) => { const row = Math.ceil(n / 2), wing = row * (n % 2 ? -1 : 1) * 0.95 * big * 0.62, back = row * 0.9 * big * 0.7; this.put(u, x + sx * wing - Math.sin(face) * back, y + Math.sin(T * 3 + n) * 0.12, z + sz * wing - Math.cos(face) * back, face, Math.sin(T * 1.1 + n) * 0.12, big * 1.15, this.colors[m.side]); });
       }
+      for (const k of still) this.along.delete(k);
+      this.armada.flames.end();
     }
-    this.trims.forEach((m, i) => { m.count = this.units[i].count; });
-    for (const m of this.ships) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-    for (const m of this.units) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    this.trims.forEach((m, i) => { m.count = this.units[i].count; m.visible = m.count > 0; });
+    for (const m of this.units) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 }
