@@ -1,4 +1,5 @@
 import { el, setText } from "../../../core/client/dom.ts";
+import { practising } from "../../../core/client/practice.ts";
 import { KINDS, isBuild, type Kind, type Material } from "../spec.ts";
 
 /** What the wheel shows of one thing. */
@@ -137,7 +138,7 @@ export class Wheel {
     if (bought) { setText(this.name, this.bought.name); setText(this.about, "Made it!"); this.cost.replaceChildren(); return; }
     if (short) { setText(this.name, "Still need"); setText(this.about, ""); this.cost.replaceChildren(...s.price.filter((p) => p.short).map((p) => chip({ ...p, much: p.short }))); return; }
     setText(this.name, s ? s.name : say(atForge ? "Forge" : "Build"));
-    const hint = !atForge ? say("Go to your forge for gear") : any ? "Hold to preview" : say("Dig for wood and stone");
+    const hint = !atForge ? say("Go to your forge for gear") : any ? (practising() ? "Pick the bright one" : "Hold to preview") : say("Dig for wood and stone");
     setText(this.about, s ? s.reason ? say(s.reason) : s.far ? say("Go to your forge") : say(ABOUT[KINDS[n]]) : hint);
     this.cost.replaceChildren(...(s?.price ?? []).map(chip));
   }

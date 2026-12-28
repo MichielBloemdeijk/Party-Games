@@ -141,6 +141,8 @@ export class BreachView {
   private cell(x: number, y: number): number { const k = this.known; return !k || x < 0 || y < 0 || x >= k.w || y >= k.h ? CELL.BEDROCK : k.cells[Math.floor(y) * k.w + Math.floor(x)]; }
 
   /** The map changed, or somebody edited the blocks. */
+  /** Takes away who and what lies around, for when it all begins again. */
+  sweep(): void { this.fallen.clear(); this.rubble.clear(); }
   setMap(known: Known, level: LevelDef, content: Content): void {
     this.dress(skinOf(content), content.blocks.iron.blockColor);
     this.known = known; this.rocks = { level, content }; this.left.clear(); this.burning.clear(); this.dirty = []; this.stale = this.fresh = true;
