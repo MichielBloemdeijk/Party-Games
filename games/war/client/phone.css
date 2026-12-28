@@ -29,3 +29,20 @@
   #turn .skip { padding: 6px 9px; font-size: 13px; }
   #turn .step.done + .skip { max-width: 42vw; }
 }
+
+/* Keep both tools in reach, even when the treasury grows to three digits. */
+@media (max-width: 720px), (max-height: 520px) {
+  #bar .goods { overflow-x: auto; scrollbar-width: none; }
+  #bar .goods .good { flex: none; }
+  #bar .tools { flex: none; }
+}
+@media (max-width: 360px) {
+  #bar .crest { grid-template-columns: auto; padding-right: 14px; }
+  #bar .crest .face { display: none; }
+  #bar .goods .good { padding-inline: 3px; }
+}
+@media (max-height: 520px) and (min-width: 560px) and (max-width: 760px) {
+  #bar .goods .good { padding-inline: 3px; }
+  #top:not(.collapse, .urgent) { max-width: min(44vw, calc(100vw - 380px)); padding-inline: 16px; }
+  #top:not(.collapse, .urgent) > b { overflow: hidden; text-overflow: ellipsis; }
+}
