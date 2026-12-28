@@ -50,7 +50,7 @@ Some games give ghosts a different button. Turn a rocket in Midnight, drop a cru
 
 **How long, and how many lives.** With few players everybody has more lives, so that a round takes about as long as with twelve. `limit` of a minigame is when it ends at the latest.
 
-**The last moment.** The last five seconds before the time is up are counted out loud. When a round is over everything goes slow and the camera moves in on whoever decided it, and only then you see the order. That is only on the screen, the rules know nothing about it.
+**The last moment.** In the last ten seconds the clock turns red and ticks. When a round is over everything goes slow and the camera moves in on whoever decided it, and only then the winner is there, big and in their own colour, followed by the order. That is only on the screen, the rules know nothing about it.
 
 **Bots.** They play like people: they react late, don't pay attention now and then, and don't aim or walk quite straight. How much is in `bots` of the settings, for each level. Somebody who has played a game a few times does clearly better than normal bots in most games, and hard bots are a match for them.
 
@@ -73,7 +73,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them. A stage picks its own light and sky with `mood`, or `LIGHT` in `view.ts` does it. All of it comes from [the graphics kit](../../docs/graphics.md) |
 | `client/finale.ts`, `client/party.ts` | Slow motion at the end of a round, and then everybody on blocks around the winner. A stage with a camera of its own (`from`, `to`) has no blocks |
 | `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
-| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and the texts |
+| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The three or four words on the card before the start are `GOALS` |
 
 **Why one folder?** They share how you walk, the controls, the camera, the lives and the order, and games may not import each other. As modes of one game they also share one lobby and one server, so nobody has to go to another page between two games of a minute.
 
