@@ -104,10 +104,16 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
       if (!this.started) {
         this.waited += dt;
         this.started = this.waited > WAIT || this.order.people.every((p) => s.players.has(p.id));
-        // Starting again gives everybody who is there a fair place.
-        if (this.started) this.sim.startMatch(); else s.timer = this.sim.mode.countdown;
+        if (this.started) {
+          // Give everybody a fair starting place without losing votes made while others loaded.
+          const ready = [...this.sim.state.players.values()].filter((p) => p.inGame && !p.bot && p.ready);
+          this.sim.startMatch();
+          for (const p of ready) p.ready = true;
+        }
       }
       super.step(dt);
+      // The simulation only knows about people who have arrived, so it can count down too soon.
+      if (!this.started) s.timer = this.sim.mode.countdown;
       if (!this.result || (s.phase === "results" && s.timer > dt)) return;
       wire.send({ k: "answer", to: this.from, report: { id: this.order.id, players: this.result } });
       this.result = null;

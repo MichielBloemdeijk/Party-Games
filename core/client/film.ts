@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { software } from "./device.ts";
+import { filmSamples, software } from "./device.ts";
 import { clock } from "./shade.ts";
 
 /** How a finished picture is coloured. All parts may change while it runs. */
@@ -132,7 +132,8 @@ export class Film {
       vec3 aces(vec3 v) { v = mat3(.59719, .076, .0284, .35458, .90834, .13383, .04823, .01566, .83777) * v / .6; vec3 a = v * (v + .0245786) - .000090537, b = v * (.983729 * v + .432951) + .238081; return mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * (a / b); }
       float hash(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(.06711056, .00583715)))); }
       void main() {
-        vec4 px = texture2D(map, u); vec3 c = safe(px.rgb); if (!(px.a < 2.)) px.a = 1.; float z = metres(texture2D(depth, u).r);
+        vec4 px = texture2D(map, u); vec3 c = safe(px.rgb); if (!(px.a < 2.)) px.a = 1.;
+        float z = on.x > 0. || on.z > 0. ? metres(texture2D(depth, u).r) : 0.;
         if (on.x > 0.) {
           vec2 q = u / half_ - .5, i = floor(q), f = q - i; float s = 0., w = 0.;
           for (int k = 0; k < 4; k++) { vec2 o = vec2(float(k & 1), float(k >> 1)); vec2 a = texture2D(corner, (i + o + .5) * half_).rg; float g = mix(1. - f.x, f.x, o.x) * mix(1. - f.y, f.y, o.y) / (.02 + abs(a.g - z) / z * 12.) + 1e-4; s += a.r * g; w += g; }
@@ -163,9 +164,10 @@ export class Film {
     this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix();
     if (software) return;
     const W = this.renderer.domElement.width, H = this.renderer.domElement.height;
-    if (!this.main || this.main.samples !== q.samples) {
+    const samples = filmSamples(q.samples);
+    if (!this.main || this.main.samples !== samples) {
       this.main?.depthTexture?.dispose(); this.main?.dispose();
-      this.main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples: q.samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
+      this.main = new THREE.WebGLRenderTarget(W, H, { type: THREE.HalfFloatType, samples, depthTexture: new THREE.DepthTexture(W, H, THREE.UnsignedIntType) });
     } else this.main.setSize(W, H);
     const half = (n: number, k: number) => Math.max(1, Math.round(n / k));
     for (const t of this.corner) t.setSize(half(W, 2), half(H, 2));
@@ -210,10 +212,13 @@ export class Film {
     if (software || !this.main) { r.toneMappingExposure = software && this.tone === "clear" ? 1 : g.exposure; r.render(this.scene, cam); return; }
     const q = this.steps[this.step], main = this.main, L = this.lens, auto = r.autoClear, shadows = r.shadowMap.autoUpdate, W = main.width, H = main.height;
     L.near.value = cam.near; L.far.value = cam.far; L.tan.value.set(1 / cam.projectionMatrix.elements[0], 1 / cam.projectionMatrix.elements[5]);
+    const map = main.texture, o = this.out.uniforms, on = o.on.value as THREE.Vector4;
+    on.set(q.ao ? g.ao : 0, q.bloom ? g.bloom : 0, q.blur ? g.tilt : 0, 0);
+    // The scene always tests depth. Only corner shading and focus blur need a copy of it afterwards.
+    main.resolveDepthBuffer = !!(on.x || on.z);
+    const depth = main.resolveDepthBuffer ? main.depthTexture : this.none;
     r.setRenderTarget(main); r.render(this.scene, cam);
     r.autoClear = false; r.shadowMap.autoUpdate = false;
-    const map = main.texture, depth = main.depthTexture, o = this.out.uniforms, on = o.on.value as THREE.Vector4;
-    on.set(q.ao ? g.ao : 0, q.bloom ? g.bloom : 0, q.blur ? g.tilt : 0, 0);
     if (on.x) {
       const a = this.aoMat.uniforms, b = this.aoBlur.uniforms, [one, two] = this.corner;
       a.depth.value = depth; a.count.value = q.ao; a.px.value.set(1 / one.width, 1 / one.height); this.draw(this.aoMat, one);
@@ -240,7 +245,7 @@ export class Film {
     this.draw(this.out, null);
     r.autoClear = auto; r.shadowMap.autoUpdate = shadows;
   }
-  /** The picture before the last step, with colours above 1. Null when the processor does the drawing. */
+  /** The picture before the last step, with colours above 1. Depth is current only when an effect uses it. Null when the processor does the drawing. */
   get raw(): THREE.WebGLRenderTarget | null { return this.main; }
   /** How many pixels the picture is high. */
   get height(): number { return this.renderer.domElement.height; }

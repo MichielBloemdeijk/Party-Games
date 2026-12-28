@@ -65,6 +65,7 @@ export class RaceWorld implements World {
   private rocks: ReturnType<typeof orbs>[];
   private view = new THREE.Frustum();
   private clip = new THREE.Matrix4();
+  private bounds = new THREE.Sphere();
   private hoops: { x: number; y: number; z: number; a: number; tilt: number }[] = [];
   private lit: number[] = [];
   private seat: THREE.InstancedMesh;
@@ -145,6 +146,31 @@ export class RaceWorld implements World {
   cull(camera: THREE.Camera): void {
     this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const q of this.rocks) q.show(this.view);
+    this.show(this.seat); this.show(this.shine); this.show(this.film);
+    this.show(this.boxes); this.show(this.papers);
+  }
+
+  // update rewrites these instances in course order. Pack only the visible ones
+  // at the front for drawing, keeping the whole batch's centre for sorting.
+  private show(batch: THREE.InstancedMesh): void {
+    if (!batch.boundingSphere) batch.computeBoundingSphere();
+    const matrix = this.d.matrix, sphere = batch.geometry.boundingSphere!;
+    let n = 0;
+    for (let i = 0; i < batch.count; i++) {
+      batch.getMatrixAt(i, matrix);
+      if (!this.view.intersectsSphere(this.bounds.copy(sphere).applyMatrix4(matrix))) continue;
+      if (n !== i) {
+        batch.setMatrixAt(n, matrix);
+        if (batch.instanceColor) { batch.getColorAt(i, GOLD); batch.setColorAt(n, GOLD); }
+      }
+      n++;
+    }
+    batch.count = n;
+    batch.visible = n > 0;
+    if (batch.visible) {
+      batch.instanceMatrix.needsUpdate = true;
+      if (batch.instanceColor) batch.instanceColor.needsUpdate = true;
+    }
   }
 
   /** Somebody flew through the ring that is closest to here. */
@@ -156,7 +182,8 @@ export class RaceWorld implements World {
       this.seat.setMatrixAt(i, d.matrix); this.shine.setMatrixAt(i, d.matrix); this.film.setMatrixAt(i, d.matrix);
       const beat = 0.75 + 0.25 * Math.sin(t * 4 + i); this.shine.setColorAt(i, GOLD.setRGB(1.6 * beat + l * 2, 1.05 * beat + l * 2.4, 0.4 * beat + l * 2)); this.film.setColorAt(i, GOLD.setRGB(0.7 * beat + l * 3, 0.7 * beat + l * 3, 0.7 * beat + l * 3));
     });
-    this.d.rotation.order = "XYZ"; this.seat.instanceMatrix.needsUpdate = this.shine.instanceMatrix.needsUpdate = this.film.instanceMatrix.needsUpdate = true; if (this.shine.instanceColor) this.shine.instanceColor.needsUpdate = true; if (this.film.instanceColor) this.film.instanceColor.needsUpdate = true;
+    this.d.rotation.order = "XYZ";
+    this.seat.count = this.shine.count = this.film.count = this.hoops.length;
     const time = state.phase === "playing" ? state.timer : t, open = lidOpen(time), soon = !open && time % LID.every > LID.every - 0.8;
     for (const l of this.lids) {
       const to = open || soon ? -1.9 : 0;
@@ -175,7 +202,6 @@ export class RaceWorld implements World {
     }
     if (this.size.size > state.loose.size + 30) for (const k of this.size.keys()) if (!state.loose.has(k)) this.size.delete(k);
     this.boxes.count = n; this.papers.count = m;
-    this.boxes.instanceMatrix.needsUpdate = this.papers.instanceMatrix.needsUpdate = true;
   }
   dispose(): void { free(this.obj); }
 }

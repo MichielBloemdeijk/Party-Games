@@ -2,11 +2,19 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { solid } from "../../../core/client/device.ts";
 import { luck, type Path } from "./path.ts";
+import { uploadPeople } from "./shapes.ts";
 
 const MANY = 60, GOWNS = ["#7f9fe8", "#f2a6b8", "#f6e3a8", "#a8d8b0", "#d8b0f0", "#fff4e6", "#ff9f7a"], CAPS = ["#e8506a", "#4a78d8", "#f2b33c", "#5fb07a", "#c2527e"], SKINS = ["#f0b48c", "#d99a72", "#a86f4c", "#f6c8a6", "#7c5038"];
 type V3 = [number, number, number];
 const part = (g: THREE.BufferGeometry, x: number, y: number, z: number, s: V3 = [1, 1, 1], tilt = 0, color = "#ffffff") => {
-  const q = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), n = q.attributes.position.count, a = new Float32Array(n * 3); q.deleteAttribute("uv"); for (let i = 0; i < n; i++) c.toArray(a, i * 3); q.setAttribute("color", new THREE.BufferAttribute(a, 3)); q.scale(...s); if (tilt) q.rotateX(tilt); q.translate(x, y, z); return q;
+  // Every part starts as a fresh indexed shape. Keep its shared vertices when merging the crowd.
+  const c = new THREE.Color(color), n = g.attributes.position.count, a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) c.toArray(a, i * 3);
+  g.deleteAttribute("uv");
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3));
+  g.scale(...s);
+  if (tilt) g.rotateX(tilt);
+  return g.translate(x, y, z);
 };
 const ball = (r: number, a = 12, b = 9) => new THREE.SphereGeometry(r, a, b), tube = (a: number, b: number, h: number, n = 12) => new THREE.CylinderGeometry(a, b, h, n);
 /** Wave, clap, bang on a pan, or hold out some water. */
@@ -18,6 +26,8 @@ export class Crowd {
   readonly obj = new THREE.Group();
   private gown: THREE.InstancedMesh; private skin: THREE.InstancedMesh; private cap: THREE.InstancedMesh; private face: THREE.InstancedMesh; private sleeve: THREE.InstancedMesh; private hand: THREE.InstancedMesh; private pan: THREE.InstancedMesh; private cup: THREE.InstancedMesh;
   private who: Folk[] = []; private key = ""; private o = new THREE.Object3D(); private v = new THREE.Vector3(); private arm = new THREE.Object3D(); private m = new THREE.Matrix4();
+  /** Each person's colours are fixed. Only repaint a slot when someone else takes it. */
+  private shown: Folk[] = [];
   constructor(scene: THREE.Object3D) {
     // Everybody looks along +x.
     const gown = mergeGeometries([part(new THREE.LatheGeometry([[0, 0.1], [0.36, 0.1], [0.4, 0.13], [0.34, 0.4], [0.27, 0.72], [0.21, 1.0], [0.17, 1.12], [0, 1.18]].map(([x, y]) => new THREE.Vector2(x, y)), 14), 0, 0, 0), part(new THREE.TorusGeometry(0.36, 0.05, 6, 18).rotateX(Math.PI / 2), 0, 0.16, 0, [1, 1, 1], 0, "#d8d8e0"), part(new THREE.TorusGeometry(0.16, 0.05, 6, 14).rotateX(Math.PI / 2), 0, 1.13, 0, [1, 1, 1], 0, "#d8d8e0"), ...[0.62, 0.8, 0.98].map((y) => part(ball(0.028, 6, 5), 0.3 - (y - 0.62) * 0.22, y, 0, [1, 1, 1], 0, "#8a7a8a")), ...[-1, 1].flatMap((s) => [part(ball(0.12, 10, 7), 0.16, 0.06, s * 0.15, [1.5, 0.6, 0.85], 0, "#c8a0b8"), part(ball(0.05, 7, 5), 0.3, 0.12, s * 0.15, [1, 1, 1], 0, "#ffffff")])]);
@@ -29,6 +39,9 @@ export class Crowd {
     const pan = mergeGeometries([part(tube(0.24, 0.2, 0.08, 16), 0, 0.72, 0, [1, 1, 1], Math.PI / 2, "#5a6070"), part(tube(0.2, 0.2, 0.02, 16), 0, 0.72, 0.045, [1, 1, 1], Math.PI / 2, "#8a92a6"), part(tube(0.025, 0.025, 0.3, 6), 0, 0.46, 0, [1, 1, 1], 0, "#2f3340")]), cup = mergeGeometries([part(tube(0.085, 0.06, 0.2, 10), 0, 0.6, 0, [1, 1, 1], 0, "#eaf6ff"), part(tube(0.075, 0.075, 0.02, 10), 0, 0.695, 0, [1, 1, 1], 0, "#6fc8ff")]);
     const make = (g: THREE.BufferGeometry, n: number, flat = false) => { const i = new THREE.InstancedMesh(g, flat ? new THREE.MeshLambertMaterial({ vertexColors: true, emissive: "#ffffff", emissiveIntensity: 0.05 }) : solid({ color: "#ffffff", vertexColors: true, roughness: 0.75 }), n); i.frustumCulled = false; i.receiveShadow = !flat; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.obj.add(i); return i; };
     this.gown = make(gown, MANY); this.skin = make(skin, MANY); this.cap = make(cap, MANY); this.face = make(face, MANY, true); this.sleeve = make(sleeve, MANY * 2); this.hand = make(hand, MANY * 2); this.pan = make(pan, MANY); this.cup = make(cup, MANY);
+    // Every part that moves together shares one set of poses. Colours stay separate.
+    this.skin.instanceMatrix = this.cap.instanceMatrix = this.face.instanceMatrix = this.gown.instanceMatrix;
+    this.hand.instanceMatrix = this.sleeve.instanceMatrix;
     scene.add(this.obj);
   }
   private place(P: Path, start: number, end: number, edge: number, half: number): void {
@@ -45,7 +58,7 @@ export class Crowd {
   update(P: Path, start: number, end: number, edge: number, half: number, at: number, party: boolean, now: number, eye: THREE.Vector3, light: boolean): void {
     this.obj.visible = at > start - 60; if (!this.obj.visible) return;
     this.place(P, start, end, edge, half);
-    const { o, v, arm, m } = this; let n = 0, pans = 0, cups = 0;
+    const { o, v, arm, m } = this; let n = 0, pans = 0, cups = 0, repaint = false;
     for (const w of this.who) {
       if (n >= MANY || w.x > at + (light ? 40 : 72)) break;
       if (w.x < at - 13) continue;
@@ -53,20 +66,30 @@ export class Crowd {
       const wild = party ? 1 : Math.max(0.15, 1 - Math.abs(w.x - at - 3) / 24), beat = now * (6 + w.a * 2.2) + w.t, hop = Math.max(0, Math.sin(beat)) * 0.26 * wild * (w.what === CUP ? 0.2 : 1), near = Math.max(-1.1, Math.min(1.1, Math.atan2(at + 1.5 - w.x, Math.abs(w.y))));
       o.position.set(v.x, v.y + 0.1 + hop, v.z); o.rotation.set(0, -P.turn(w.x) + (w.y > 0 ? Math.PI / 2 : -Math.PI / 2) - near * (w.y > 0 ? 1 : -1), Math.sin(beat * 0.5) * 0.1 * wild, "YXZ");
       const sq = Math.min(0, Math.sin(beat)) * 0.08 * wild; o.scale.set(w.s * (1 - sq), w.s * (1 + sq), w.s * (1 - sq)); o.updateMatrix();
-      for (const q of [this.gown, this.skin, this.cap, this.face]) q.setMatrixAt(n, o.matrix);
-      this.gown.setColorAt(n, w.gown); this.skin.setColorAt(n, w.skin); this.cap.setColorAt(n, w.cap);
+      this.gown.setMatrixAt(n, o.matrix);
+      const changed = this.shown[n] !== w;
+      if (changed) {
+        this.shown[n] = w; repaint = true;
+        this.gown.setColorAt(n, w.gown); this.skin.setColorAt(n, w.skin); this.cap.setColorAt(n, w.cap);
+      }
       for (const s of [-1, 1]) {
         // From the shoulder: x is how far forward, z how far out.
         const i = n * 2 + (s + 1) / 2, swing = Math.sin(beat + (w.what === WAVE ? s : 0)); let fore = 0.2, out = 0.5, long = 1;
         if (w.what === WAVE) { fore = 0.25; out = 0.35 + swing * 0.35 * (0.4 + wild); } else if (w.what === CLAP) { fore = 1.15; out = -0.28 + Math.abs(Math.sin(beat)) * 0.4 * (0.4 + wild); }
         else if (w.what === PAN) { fore = 1.05 - (s > 0 ? Math.max(0, swing) * 0.7 : 0); out = s < 0 ? -0.1 : -0.42 + Math.max(0, swing) * 0.5; long = s < 0 ? 0.9 : 1; } else { fore = s > 0 ? 1.4 : 2.9; out = s > 0 ? 0 : 0.25; long = s > 0 ? 1.15 : 1; }
         arm.position.set(0.02, 1.03, s * 0.17); arm.rotation.set(s * out, 0, -fore, "ZXY"); arm.scale.set(1, long, 1); arm.updateMatrix(); m.multiplyMatrices(o.matrix, arm.matrix);
-        this.sleeve.setMatrixAt(i, m); this.hand.setMatrixAt(i, m); this.sleeve.setColorAt(i, w.gown); this.hand.setColorAt(i, w.skin);
+        this.sleeve.setMatrixAt(i, m);
+        if (changed) { this.sleeve.setColorAt(i, w.gown); this.hand.setColorAt(i, w.skin); }
         if (w.what === PAN && s < 0) this.pan.setMatrixAt(pans++, m); if (w.what === CUP && s > 0) this.cup.setMatrixAt(cups++, m);
       }
       n++;
     }
+    this.shown.length = n;
     for (const q of [this.gown, this.skin, this.cap, this.face]) q.count = n; this.sleeve.count = this.hand.count = n * 2; this.pan.count = pans; this.cup.count = cups;
-    for (const q of [this.gown, this.skin, this.cap, this.face, this.sleeve, this.hand, this.pan, this.cup]) { q.visible = q.count > 0; q.instanceMatrix.needsUpdate = true; if (q.instanceColor) q.instanceColor.needsUpdate = true; }
+    for (const q of [this.gown, this.sleeve, this.pan, this.cup]) uploadPeople(q.instanceMatrix, q.count);
+    for (const q of [this.gown, this.skin, this.cap, this.face, this.sleeve, this.hand, this.pan, this.cup]) {
+      q.visible = q.count > 0;
+      if (repaint) uploadPeople(q.instanceColor, q.count);
+    }
   }
 }

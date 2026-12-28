@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { Clay, ball, calm, lathe, puffs, rod } from "./clay.ts";
-import { software, solid } from "./device.ts";
+import { cpu, software, solid } from "./device.ts";
 import { Effects } from "./effects.ts";
 import { Lamps, type Lamp } from "./light.ts";
 import { dice } from "./nature.ts";
@@ -35,6 +35,44 @@ export function ground(x: number, z: number): number {
   return d < FLAT ? 0 : Math.cos(a) * r - ROUND;
 }
 
+interface Plant { m: THREE.Matrix4; c: THREE.Color }
+
+/** Keep each side in seed order, but submit only the plants in the picture or its shadow map. */
+class Grove extends THREE.InstancedMesh {
+  private bounds: THREE.Sphere[];
+  private slots: Plant[];
+  constructor(shape: THREE.BufferGeometry, look: THREE.Material, private plants: Plant[], tinted: boolean) {
+    super(shape, look, plants.length);
+    plants.forEach((p, i) => { this.setMatrixAt(i, p.m); if (tinted) this.setColorAt(i, p.c); });
+    this.slots = plants.slice();
+    this.computeBoundingSphere(); // Keep the whole side's centre for draw order.
+    this.bounds = plants.map((p) => shape.boundingSphere!.clone().applyMatrix4(p.m));
+    this.frustumCulled = false;
+  }
+  select(view: THREE.Frustum, shadow: THREE.Frustum | null): void {
+    let count = 0, first = this.plants.length;
+    for (let i = 0; i < this.plants.length; i++) {
+      const sphere = this.bounds[i];
+      if (!view.intersectsSphere(sphere) && !(this.castShadow && shadow?.intersectsSphere(sphere))) continue;
+      const p = this.plants[i];
+      if (this.slots[count] !== p) {
+        this.slots[count] = p; this.setMatrixAt(count, p.m); if (this.instanceColor) this.setColorAt(count, p.c);
+        first = Math.min(first, count);
+      }
+      count++;
+    }
+    this.count = count; this.visible = count > 0;
+    if (first < count) {
+      this.instanceMatrix.addUpdateRange(first * 16, (count - first) * 16);
+      this.instanceMatrix.needsUpdate = true;
+      if (this.instanceColor) {
+        this.instanceColor.addUpdateRange(first * 3, (count - first) * 3);
+        this.instanceColor.needsUpdate = true;
+      }
+    }
+  }
+}
+
 /**
  * The small planet of the party: the title, the main menu and the lobby are places on it.
  * The place you are at is always on top, at the origin, so that light and camera stay the same, and the planet rolls below your feet when you go to another one.
@@ -61,7 +99,8 @@ export class PartyPlanet {
   private goal = 0;
   private space: Space;
   private balls: Planet[] = [];
-  private sides: THREE.Object3D[][] = PLACES.map(() => []);
+  private sides: Grove[][] = PLACES.map(() => []);
+  private viewArea = new THREE.Frustum(); private shadeArea = new THREE.Frustum(); private clip = new THREE.Matrix4();
   private size = "";
   private skip = 0;
   private lights = new Lamps(LAMPS); private lit = "";
@@ -126,7 +165,7 @@ export class PartyPlanet {
     const rnd = dice(7), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), q = new THREE.Quaternion(), spin = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3();
     const spots = places.map((p) => PLACES.indexOf(p) * STEP);
     const sow = (shape: THREE.BufferGeometry, count: number, size: [number, number], ok: (z: number, near: number) => boolean, shadow: boolean, tints?: string[], y = 0) => {
-      const look = calm(surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.3, rough: 0.7 })), parts: { m: THREE.Matrix4; c: THREE.Color }[][] = Array.from({ length: PLACES.length }, () => []); let k = 0;
+      const look = calm(surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.3, rough: 0.7 })), parts: Plant[][] = Array.from({ length: PLACES.length }, () => []); let k = 0;
       for (let i = 0; i < count * 30 && k < count; i++) {
         const a = rnd() * Math.PI * 2, z = (rnd() * 2 - 1) * 14.5; n.set(Math.sin(a), Math.cos(a), 0).multiplyScalar(Math.sqrt(ROUND * ROUND - z * z)).setZ(z);
         let near = 99; for (const at of spots) near = Math.min(near, Math.hypot(Math.atan2(Math.sin(a - at), Math.cos(a - at)) * Math.hypot(n.x, n.y), z));
@@ -137,8 +176,8 @@ export class PartyPlanet {
       // One mesh for every side of the planet, so that what is below the horizon costs nothing.
       parts.forEach((part, i) => {
         if (!part.length) return;
-        const all = new THREE.InstancedMesh(shape, look, part.length); part.forEach((q, j) => { all.setMatrixAt(j, q.m); if (tints) all.setColorAt(j, q.c); });
-        all.castShadow = shadow && !software; all.receiveShadow = true; all.frustumCulled = false; this.globe.add(all); this.sides[i].push(all);
+        const all = new Grove(shape, look, part, !!tints);
+        all.castShadow = shadow && !software; all.receiveShadow = true; this.globe.add(all); this.sides[i].push(all);
       });
     };
     const back = (z: number) => z < -2.5, far = (z: number) => z < 4.5, few = software ? 0.3 : 1;
@@ -152,6 +191,23 @@ export class PartyPlanet {
     const tuft = new Clay(); for (let i = 0; i < 6; i++) { const a = i * 1.1; tuft.add(rod(0.035, 0.42, 0.004, 5), "#2fa05e", Math.cos(a) * 0.07, 0.17, Math.sin(a) * 0.07, { turn: [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4], top: "#b6f07c" }); } sow(tuft.shape(), Math.round(520 * few), [0.7, 1.7], () => true, false);
     const bloom = new Clay(); bloom.add(rod(0.015, 0.3, 0.012, 5), "#2fa05e", 0, 0.14, 0); for (let i = 0; i < 5; i++) { const a = i * 1.257; bloom.add(ball(6), "#ffffff", Math.cos(a) * 0.075, 0.3, Math.sin(a) * 0.075, { size: [0.06, 0.025, 0.06], top: "#ffffff" }); } bloom.add(ball(6), "#ffce4a", 0, 0.315, 0, { size: 0.042 }); sow(bloom.shape(), Math.round(260 * few), [0.9, 1.7], () => true, false, ["#ffffff", "#ff9ecb", "#ffe07a", "#a9c4ff"]);
     const stone = new Clay(); stone.add(new THREE.IcosahedronGeometry(0.4, 1), "#8d86b5", 0, 0.12, 0, { size: [1.2, 0.8, 1], top: "#cfc9ea" }); sow(stone.shape(), Math.round(60 * few), [0.4, 1.4], far, true);
+  }
+
+  /** Work in planet coordinates so the bounds of each plant stay fixed as it turns. */
+  private cullPlants(): void {
+    this.globe.updateMatrix(); this.camera.updateMatrixWorld();
+    this.viewArea.setFromProjectionMatrix(this.clip.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse).multiply(this.globe.matrix));
+    const key = this.studio.rig.key;
+    // The light follows the camera. Include offscreen plants that can still cast a shadow.
+    if (key.castShadow) {
+      key.updateMatrixWorld(); key.shadow.updateMatrices(key);
+      const cam = key.shadow.camera;
+      this.shadeArea.setFromProjectionMatrix(this.clip.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).multiply(this.globe.matrix));
+    }
+    this.sides.forEach((side, i) => {
+      const a = this.turn - i * STEP, on = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 1.35;
+      for (const m of side) { if (on) m.select(this.viewArea, key.castShadow ? this.shadeArea : null); else m.visible = false; }
+    });
   }
 
   // ---------------------------------------------------------------- travelling
@@ -208,7 +264,6 @@ export class PartyPlanet {
       const away = Math.abs(Math.atan2(Math.sin(this.turn - PLACES.indexOf(p) * STEP), Math.cos(this.turn - PLACES.indexOf(p) * STEP)));
       s.root.visible = away < 1.35; if (s.root.visible) s.tick(dt, this.time, this.beat);
     }
-    this.sides.forEach((side, i) => { const a = this.turn - i * STEP, on = Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) < 1.35; for (const m of side) m.visible = on; });
     this.glow();
     // ---- the camera
     const v = this.view, k = 1 - Math.exp(-dt * v.ease), s = this.shot, back = 1 + Math.min(0.32, Math.abs(this.speed) * 0.085);
@@ -217,12 +272,13 @@ export class PartyPlanet {
     this.camera.fov = v.fov; this.camera.lookAt(v.to); this.camera.rotation.z += this.speed * 0.018;
     this.effects.update(dt); this.puffs.update(dt);
     before?.();
-    if (software && this.skip++ % 3) return;
+    if (cpu && this.skip++ % 3) return;
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, size = `${w} ${h} ${phone}`;
     if (size !== this.size) { this.size = size; const less = software ? 0.6 : 1; this.studio.resize(Math.round(w * less), Math.round(h * less), phone); this.camera.aspect = w / h; }
     this.camera.updateProjectionMatrix();
     this.space.update(dt, this.camera, this.studio.film.height);
     this.studio.look(v.to.x, 1, 0, Math.max(9, v.from.distanceTo(v.to) * 0.55));
+    this.cullPlants();
     this.studio.render(dt);
   }
   dispose(): void { this.studio.dispose(); this.space.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }

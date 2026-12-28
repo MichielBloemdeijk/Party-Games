@@ -36,6 +36,11 @@ export class StartCard {
   free(W: number, H: number): Free { const n = lawsNow().length * (H < 520 ? 0.2 : 0.16); return W > H ? { x: 0.6, y: 0.1 + n, w: 0.4, h: 0.66 - n } : { x: 0, y: 0.585, w: 1, h: 0.215 }; }
 
   update(f: Frame, stake: Stake | null): void {
+    // An action on the practice stage must never double as a ready vote.
+    if (f.card.interactive) {
+      if (!this.folded) { this.drop(false); this.folded = true; }
+      return;
+    }
     this.total = Math.max(this.total, f.timer);
     const laws = lawsNow(), key = [f.card.name, f.touch, innerWidth > innerHeight, Math.min(innerWidth, innerHeight) < 520, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
     if (key !== this.key) { const first = !this.key; this.key = key; this.build(f, stake, first); }

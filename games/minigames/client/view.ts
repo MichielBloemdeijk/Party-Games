@@ -124,6 +124,8 @@ export class View {
   }
 
   update(state: PartyState, content: Content, me: string, pos: (id: string, p: Player) => Place, dt: number, overview: boolean): void {
+    // Practice and the live room can reuse object ids for different things.
+    if (this.state !== state) this.stageKey = "";
     this.state = state; this.content = content; this.me = me;
     this.setStage(state, content);
     const stage = this.stage!, V = content.view.main;

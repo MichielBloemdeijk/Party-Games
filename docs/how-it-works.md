@@ -15,6 +15,7 @@
 |---|---|
 | `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons, and the floor that breaks (`floor.ts`) |
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
+| `core/server/files.ts` | Sends the built pages, code and models compressed |
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
 | `core/server/rounds.ts` | One round of a game, asked for by another game. Only the main room reads or writes its campaign and receives replies to its own round requests. |
 | `core/server/history.ts` | All players, finished matches, stats and achievements, in `saves/history.db` |

@@ -76,6 +76,22 @@ function cutOff(w: World, i: number, power: ReadonlySet<number>, know: Scouted):
   return n;
 }
 
+/** Distance to the enemy, with a penalty for heading towards unclaimed space instead. */
+function frontDistances(w: World, me: number, settle: number): Int16Array {
+  const b = w.board, front = new Int16Array(SIZE).fill(99), queue: number[] = [];
+  // Check teams and campaign pacts once per owner, only for this decision.
+  const allies: boolean[] = [];
+  for (let i = 0; i < SIZE; i++) {
+    const owner = b.owner[i];
+    if (!isOpen(b.land[i]) || (allies[owner] ??= friends(w, me, owner))) continue;
+    front[i] = owner ? 0 : Math.round(settle);
+    if (owner) queue.push(i);
+  }
+  for (let i = 0; i < SIZE; i++) if (front[i] && front[i] < 99) queue.push(i);
+  for (const i of queue) for (const j of linked(b, i)) if (front[j] > front[i] + 1) { front[j] = front[i] + 1; queue.push(j); }
+  return front;
+}
+
 /** The next thing a bot does, or null when it is done. `danger` is the direction of a flare that comes this round, or -1. */
 export function botOrder(w: World, me: number, energy: number, skill: Pick<Entry<"bots">, "blunder" | "laziness" | "mind">, rng: () => number, danger: number): Order | null {
   if (skill.laziness && rng() < skill.laziness) return null;
@@ -90,14 +106,12 @@ export function think(world: World, me: number, energy: number, m: Mind, rng: ()
   // Who is who does not change while a bot thinks, and it asks that thousands of times.
   const names: string[] = [], teams: number[] = [], w: World = { ...world, cls: (o) => (names[o] ??= world.cls(o)), team: (o) => (teams[o] ??= world.team(o)) };
   const b = w.board, rules = w.content.world.main, power = powerCache(w), mine = power(me), money = budget(w, me, mine), know = scout(w, me), { threat } = know;
-  const owned: number[] = [], fleets: number[] = [], front = new Int16Array(SIZE).fill(99), queue: number[] = [];
+  const owned: number[] = [], fleets: number[] = [];
   for (let i = 0; i < SIZE; i++) {
-    if (!isOpen(b.land[i])) continue;
-    if (b.owner[i] === me) { owned.push(i); if (b.ship[i] && !b.done[i]) fleets.push(i); }
-    else if (!friends(w, me, b.owner[i])) { front[i] = b.owner[i] ? 0 : Math.round(m.settle); if (b.owner[i]) queue.push(i); }
+    if (b.owner[i] !== me || !isOpen(b.land[i])) continue;
+    owned.push(i);
+    if (b.ship[i] && !b.done[i]) fleets.push(i);
   }
-  for (let i = 0; i < SIZE; i++) if (front[i] && front[i] < 99) queue.push(i);
-  for (const i of queue) for (const j of linked(b, i)) if (front[j] > front[i] + 1) { front[j] = front[i] + 1; queue.push(j); }
 
   const luck = () => rng() * (blunder && rng() < blunder ? 25 : loose);
   /** 1 = burns at the end of this round. Shields save a system, but no bot counts on that. */
@@ -162,6 +176,7 @@ export function think(world: World, me: number, energy: number, m: Mind, rng: ()
   const flare = (i: number, s: number) => (danger >= 0 && wedgeOf(i) === danger ? 8 / s : 0) + burns(i) * 12 * s;
 
   // ---- fleets
+  let front: Int16Array | undefined;
   let best: Order | null = null, top = 0;
   const offer = (o: Order, v: number) => { v += luck(); if (v > top) { top = v; best = o; } };
   for (const from of fleets) {
@@ -182,6 +197,7 @@ export function think(world: World, me: number, energy: number, m: Mind, rng: ()
         for (const j of linked(b, to)) if (b.owner[j] !== me && !friends(w, me, b.owner[j])) { const d = guarded(j); if (!beats(Math.max(s, b.ship[to]), d) && beats(both, d)) v = Math.max(v, prize(j)); }
         if (v) offer({ k: "move", from, to }, m.merge * v * (b.done[to] ? 0.4 : 1) - extra * m.keep - leaves);
       } else {
+        front ??= frontDistances(w, me, m.settle);
         const storm = isStorm(b.wreck[to]) ? rules.stormReward + m.land * land(to) : 0;
         offer({ k: "move", from, to }, storm + m.guard * guards(to, s, without) - leaves + m.march * (front[from] - front[to]) - 0.6 - flare(to, s) + flare(from, s));
       }

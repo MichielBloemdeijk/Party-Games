@@ -60,6 +60,26 @@ async function start(page: Page): Promise<void> {
 const dockReady = (page: Page) => page.locator("#title .home .dock").evaluate((e) => Promise.all(e.getAnimations().map((a) => a.finished)));
 const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 
+there("graphics start at Max and follow the browser into a game", async () => {
+  const page = await browser!.newPage({ viewport: { width: 320, height: 640 }, hasTouch: true });
+  try {
+    await page.addInitScript(() => { localStorage.setItem("skin", "rookie"); sessionStorage.setItem("in", "yes"); });
+    await page.goto(url);
+    await page.getByRole("button", { name: "Settings", exact: true }).tap();
+    const settings = page.getByRole("group", { name: "Graphics" });
+    const button = (name: string) => settings.getByRole("button", { name, exact: true });
+    expect(await button("Max").getAttribute("aria-pressed")).toBe("true");
+    await button("Low").tap();
+    expect(await button("Low").getAttribute("aria-pressed")).toBe("true");
+    await page.goto(url + "/minigames");
+    await page.locator("#menu .self.gear").tap();
+    expect(await button("Low").getAttribute("aria-pressed")).toBe("true");
+    await button("Max").tap();
+    expect(await page.evaluate(() => localStorage.getItem("graphics"))).toBe("max");
+    expect(await button("Reload now").isVisible()).toBe(false);
+  } finally { await page.close(); }
+}, 60_000);
+
 there("the main menu shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);

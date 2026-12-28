@@ -7,19 +7,20 @@ import { ADD, FLOOR, LIGHT, Many, SHARED, X, Z, clamp, clock, ease, grainMap, mi
 import { bakeModel, modelMaterial } from "./models.ts";
 
 /** Each kind of star is different in kind, not only in colour. */
-interface Kin { size: number; color: string; /** Towards the edge of the ball. */ edge: string; /** How bright the surface is. */ power: number; /** Dark spots, 0..1. */ spots: number; /** How deep the grains are. */ grain: number; /** How far the light reaches, and how strong. */ wide: number; halo: number; /** Arcs of fire. */ arcs: number }
+interface Kin { size: number; color: THREE.Color; /** Towards the edge of the ball. */ edge: THREE.Color; /** How bright the surface is. */ power: number; /** Dark spots, 0..1. */ spots: number; /** How deep the grains are. */ grain: number; /** How far the light reaches, and how strong. */ wide: number; halo: number; /** Arcs of fire. */ arcs: number }
 const KINDS: Record<number, Kin> = {
-  [LAND.SUN]: { size: 0.4, color: "#ffb52e", edge: "#f2560a", power: 1.08, spots: 0.25, grain: 1, wide: 2.7, halo: 1, arcs: 1 },
-  [LAND.NEBULA]: { size: 0.25, color: "#ff9fdc", edge: "#c8327f", power: 1.05, spots: 0, grain: 0.5, wide: 3.1, halo: 0.8, arcs: 0 },
-  [LAND.GIANT]: { size: 0.54, color: "#a9d2ff", edge: "#2468f2", power: 1.2, spots: 0, grain: 0.55, wide: 3.3, halo: 1.35, arcs: 2 },
-  [LAND.DWARF]: { size: 0.27, color: "#e8431c", edge: "#8c0f0c", power: 0.82, spots: 1, grain: 0.8, wide: 2.3, halo: 0.6, arcs: 0 },
+  [LAND.SUN]: { size: 0.4, color: new THREE.Color("#ffb52e"), edge: new THREE.Color("#f2560a"), power: 1.08, spots: 0.25, grain: 1, wide: 2.7, halo: 1, arcs: 1 },
+  [LAND.NEBULA]: { size: 0.25, color: new THREE.Color("#ff9fdc"), edge: new THREE.Color("#c8327f"), power: 1.05, spots: 0, grain: 0.5, wide: 3.1, halo: 0.8, arcs: 0 },
+  [LAND.GIANT]: { size: 0.54, color: new THREE.Color("#a9d2ff"), edge: new THREE.Color("#2468f2"), power: 1.2, spots: 0, grain: 0.55, wide: 3.3, halo: 1.35, arcs: 2 },
+  [LAND.DWARF]: { size: 0.27, color: new THREE.Color("#e8431c"), edge: new THREE.Color("#8c0f0c"), power: 0.82, spots: 1, grain: 0.8, wide: 2.3, halo: 0.6, arcs: 0 },
 };
 /** A sun that somebody cooled down. */
-const FROST: Kin = { size: 0.4, color: "#d6f2ff", edge: "#58b4e8", power: 1, spots: 0, grain: 0.4, wide: 2.4, halo: 0.7, arcs: 0 };
+const FROST: Kin = { size: 0.4, color: new THREE.Color("#d6f2ff"), edge: new THREE.Color("#58b4e8"), power: 1, spots: 0, grain: 0.4, wide: 2.4, halo: 0.7, arcs: 0 };
 export const starSize = (land: number): number => KINDS[land]?.size ?? 0.3;
 export const ORBITS = [0.66, 0.84, 0.99];
 /** Colours of planets: two of the ground, and whether it has stripes. */
-const WORLDS: [string, string, number][] = [["#8fa7b8", "#4c5a70", 0], ["#3f8fd0", "#58b06a", 0], ["#d8b48a", "#a0623c", 1], ["#b98ac8", "#6a4a9a", 1], ["#d8e4ea", "#86a8bc", 0], ["#c06a48", "#6e3426", 0], ["#e8c878", "#b87a3a", 1]];
+const PALETTES: [string, string, number][] = [["#8fa7b8", "#4c5a70", 0], ["#3f8fd0", "#58b06a", 0], ["#d8b48a", "#a0623c", 1], ["#b98ac8", "#6a4a9a", 1], ["#d8e4ea", "#86a8bc", 0], ["#c06a48", "#6e3426", 0], ["#e8c878", "#b87a3a", 1]];
+const WORLDS = PALETTES.map(([a, b, stripes]) => ({ a: new THREE.Color(a), b: new THREE.Color(b), stripes }));
 const PARTS: Record<Improvement, Kind> = { mine: "mine", shield: "shield", fort: "fort", gate: "gate" };
 
 interface World { i: number; radius: number; angle: number; speed: number; size: number; look: number; built: Improvement | null; born: number }
@@ -145,10 +146,10 @@ export class Stars {
           float day = smoothstep(-.15, .5, dot(n, l)), rim = pow(max(0., 1. - max(0., dot(n, v))), 2.6);
           gl_FragColor = vec4(ground * (vec3(1.5, 1.28, 1.) * day + vec3(.05, .09, .19)) + mix(vec3(.12, .24, .5), vec3(.9, .8, .7), day) * rim * .5, 1.);
         }`,
-    }), 1100, { at: 4, a: 4, b: 4 }, 0);
+    }), SIZE * ORBITS.length, { at: 4, a: 4, b: 4 }, 0);
     this.orbits = new Many(new THREE.RingGeometry(0.985, 1, 40).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       ...ADD, vertexShader: "attribute vec4 at; varying float a; void main() { a = at.y; vec3 p = position * at.w; gl_Position = projectionMatrix * viewMatrix * vec4(p.x + at.x, .02, p.z + at.z, 1.); }", fragmentShader: "varying float a; void main() { gl_FragColor = vec4(vec3(.28, .4, .62) * .3 * a, 1.); }",
-    }), 1100, { at: 4 }, 1);
+    }), SIZE * ORBITS.length, { at: 4 }, 1);
     // Clouds around young stars.
     this.gas = new Many(card, new THREE.ShaderMaterial({
       ...FLOOR, uniforms: { ...shared(), dim: this.dim },
@@ -200,7 +201,16 @@ export class Stars {
   private size(i: number): number { const s = this.last; return !this.staged || i === s.at ? 1 : 0.6 * clamp((Math.hypot(X(i) - s.x, Z(i) - s.z) - s.clear) / 1.2); }
   private far(i: number): number { return !this.staged || i === this.last.at ? 1 : mix(1, 0.1 + 0.12 * clamp(1 - (distance(i, this.last.at) - 3) / 8), this.staged); }
 
-  render(dt: number): void {
+  private view = new THREE.Frustum();
+  private clip = new THREE.Matrix4();
+  private bounds = new THREE.Sphere();
+  private visible(x: number, y: number, z: number, radius: number): boolean {
+    this.bounds.center.set(x, y, z);
+    this.bounds.radius = radius + 0.001; // Allow for rounding in the vertex shader.
+    return this.view.intersectsSphere(this.bounds);
+  }
+
+  render(dt: number, camera: THREE.PerspectiveCamera): void {
     const T = clock.value, { c, e, balls, halos, worlds, orbits, domes, fires, ghosts } = this;
     for (const m of [balls, halos, worlds, orbits, domes, fires, ghosts, ...Object.values(this.built)]) m.clear();
     if (this.set) this.last = this.set;
@@ -218,7 +228,7 @@ export class Stars {
       this.beat[i] += dt * (hot > 0.9 ? 2.5 : hot > 0.55 ? 1.25 : 0.62); const b = this.beat[i] % 1, thump = hot > 0.02 ? (Math.exp(-b * 7) + 0.6 * Math.exp(-Math.max(0, b - 0.22) * 9) * Number(b > 0.22)) * Math.min(1, hot) : 0;
       const hero = this.staged > 0 && i === this.last.at, at = this.last, y0 = hero ? at.y : 0.05;
       const r = hero ? at.r : mix(s.size * (mine ? 0.92 : 0.74), Math.max(0.62, s.size * 1.15) + 0.14 * hot, Math.min(1, hot)) * big * (1 + 0.11 * thump) * (0.94 + ((i * 13) % 7) * 0.02) * (1 - 0.35 * ash) * (1 + white * 0.4), own = (i * 0.317) % 1;
-      c.set(s === s0 && this.land[i] === LAND.SUN ? SUNS[(i * 7) % SUNS.length] : s.color); e.set(s.edge);
+      c.copy(s === s0 && this.land[i] === LAND.SUN ? SUNS[(i * 7) % SUNS.length] : s.color); e.copy(s.edge);
       if (!mine && hot < 0.02 && !hero) { const g = (c.r + c.g + c.b) / 3; c.lerp(GREY.setRGB(g * 0.95, g, g * 1.12), 0.3); e.lerp(GREY.setRGB((e.r + e.g + e.b) / 3, (e.r + e.g + e.b) / 3, (e.r + e.g + e.b) / 2.6), 0.3); }
       if (hot > 0.02) { { const k = Math.min(1, hot * 6); c.lerp(HOT, k); e.lerp(BLOOD, k); } } if (ash > 0.02) { c.lerp(COAL, ash); e.lerp(CINDER, ash); } if (white > 0.02) { c.lerp(PALE, white); e.lerp(PALE, white); }
       const power = s.power * (mine || hot > 0.02 ? 1.12 : 0.54) * lit * (1 + 0.35 * thump), wide = (s.wide + hot * (big > 1.04 && !this.staged ? 2.2 : 1)) * (ash > 0.5 ? 0.6 : 1);
@@ -228,6 +238,8 @@ export class Stars {
       halos.set("at", x, y0, z, r); halos.set("tint", c.r, c.g, c.b, hero ? glow * 0.6 : glow); halos.set("edge", e.r, e.g, e.b, hero ? 1.7 : Math.max(1.4, wide)); halos.set("look", own, (mine || big > 1.5 ? s.arcs : 0) + 3 * hot * Number(ash < 0.5), hot, this.land[i] === LAND.GIANT && !cold ? (mine ? 1 : 0.4) : hot * 0.5); halos.next();
       if (hot > 0.25 && !this.staged) for (let k = 0; k < 6; k++) { const j = AROUND[i][k]; if (j < 0 || !isOpen(this.land[j]) || !fires.room) continue; const go = clamp(hot * 1.15 - 0.22 + 0.07 * Math.sin(T * 1.3 + k * 2)); fires.set("at", x, z, X(j), Z(j)); fires.set("look", go, own + k * 0.17, (0.35 + 0.75 * hot) * Math.min(1, big) * lit, k % 2 ? 1 : -1); fires.next(); }
     }
+    // An orbit can cross the screen even when its planet is outside it.
+    this.view.setFromProjectionMatrix(this.clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     for (const p of this.planets) {
       const big = this.scale[p.i] * this.size(p.i), blow = this.struck.get(p.i), gone = blow ? T - blow.at : 0;
       if (big <= 0.01) continue;
@@ -235,12 +247,16 @@ export class Stars {
       let x = X(p.i) + Math.cos(a) * far, z = Z(p.i) + Math.sin(a) * far, y = hero ? this.last.y + this.last.r * 0.5 : 0.06;
       // A front of fire takes the planets with it.
       if (blow) { const dx = x - blow.x, dz = z - blow.z, l = Math.hypot(dx, dz) || 1, v = gone * (3.6 + (p.look % 3) * 0.9) * Math.exp(-gone * 0.4); x += (dx / l) * v; z += (dz / l) * v; y += gone * (0.9 + (p.look % 4) * 0.4) - gone * gone * 0.35; }
-      if (show > 0.02 && !blow && !hero) { orbits.set("at", X(p.i), show * Math.min(1, big) * this.far(p.i), Z(p.i), far); orbits.next(); }
+      if (show > 0.02 && !blow && !hero && this.visible(X(p.i), 0.02, Z(p.i), far)) { orbits.set("at", X(p.i), show * Math.min(1, big) * this.far(p.i), Z(p.i), far); orbits.next(); }
       const keep = blow ? clamp(1.5 - gone) : 1;
       if (p.built) { if (!hero) this.build(PARTS[p.built], p.i, x, y + 0.04, z, 1.55 * pop((T - p.born) / 0.55) * Math.min(1, big) * keep, T * 0.5 + p.i); continue; }
       const size = p.size * (hero ? 1.6 * this.last.r : 1) * Math.min(1, big) * (blow ? 1.5 * keep : mix(0.55, 1.25, show)) * (1 - this.ash[p.i] * Number(!blow)), dark = this.lit[p.i] * this.far(p.i) * mix(0.62, 1, show);
-      if (size < 0.01) continue;
-      const w = WORLDS[p.look]; worlds.set("at", x, y, z, size); c.set(w[0]).multiplyScalar(dark); worlds.set("a", c.r, c.g, c.b, Z(p.i)); c.set(w[1]).multiplyScalar(dark); worlds.set("b", c.r - w[2] * 2, c.g, c.b, X(p.i)); worlds.next();
+      if (size < 0.01 || !this.visible(x, y, z, size)) continue;
+      const { a: ground, b: detail, stripes } = WORLDS[p.look];
+      worlds.set("at", x, y, z, size);
+      worlds.set("a", ground.r * dark, ground.g * dark, ground.b * dark, Z(p.i));
+      worlds.set("b", detail.r * dark - stripes * 2, detail.g * dark, detail.b * dark, X(p.i));
+      worlds.next();
     }
     for (const k of this.cores) if (!this.staged || k.i !== this.last.at) this.build("core", k.i, X(k.i), 0.06, Z(k.i), 1.55 * pop((T - k.born) / 0.7) * this.scale[k.i] * this.size(k.i), T * 0.22);
     const st = this.station;
@@ -265,6 +281,6 @@ export class Stars {
   }
 }
 /** No two yellow stars look the same. */
-const SUNS = ["#ffc24a", "#ffe08a", "#ffa02e", "#fff0c2", "#ffd05e", "#ffb640", "#fff3d6"], GREY = new THREE.Color();
+const SUNS = ["#ffc24a", "#ffe08a", "#ffa02e", "#fff0c2", "#ffd05e", "#ffb640", "#fff3d6"].map((hex) => new THREE.Color(hex)), GREY = new THREE.Color();
 const HOT = new THREE.Color("#ff6a14"), BLOOD = new THREE.Color("#d01c08"), COAL = new THREE.Color("#4a1408"), CINDER = new THREE.Color("#1c0806"), PALE = new THREE.Color("#fff4e0");
 export { LIGHT };

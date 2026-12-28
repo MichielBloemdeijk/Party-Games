@@ -29,8 +29,32 @@ for (const name of ["Knight", "Barbarian", "Mage", "Rogue"]) {
     return accessors.length - 1;
   };
 
-  const meshes = [];
+  // The animation is baked. Leave the IK controls out of the scene and the bone texture.
+  // Node numbers change, but skin indices stay the same because the controls come last.
+  const nodes = g.nodes.filter((node) => !IK.test(node.name));
+  const index = (i) => nodes.indexOf(g.nodes[i]);
+  const remap = (ids) => ids.map(index).filter((i) => i >= 0);
+  for (const scene of g.scenes) scene.nodes = remap(scene.nodes);
   for (const node of g.nodes) {
+    if (!node.children) continue;
+    const children = remap(node.children);
+    if (IK.test(node.name) && children.length) throw Error(`${name} needs a child of ${node.name}`);
+    if (children.length) node.children = children;
+    else delete node.children;
+  }
+  for (const skin of g.skins) {
+    const joints = remap(skin.joints);
+    if (joints.some((j, k) => j !== index(skin.joints[k]))) throw Error(`${name} needs new skin indices`);
+    if (skin.skeleton !== undefined) {
+      skin.skeleton = index(skin.skeleton);
+      if (skin.skeleton < 0) throw Error(`${name} needs its skeleton root`);
+    }
+    skin.joints = joints;
+    g.accessors[skin.inverseBindMatrices].count = joints.length;
+  }
+
+  const meshes = [];
+  for (const node of nodes) {
     if (node.mesh === undefined) continue;
     if (!KEEP.test(node.name)) { delete node.mesh; delete node.skin; continue; }
     const m = g.meshes[node.mesh];
@@ -42,16 +66,17 @@ for (const name of ["Knight", "Barbarian", "Mage", "Rogue"]) {
   const animations = name !== "Knight" ? undefined : g.animations.filter((a) => CLIPS.includes(a.name)).map((a) => {
     const samplers = [], channels = [];
     for (const c of a.channels) {
-      if (IK.test(g.nodes[c.target.node].name) || c.target.path === "scale") continue;
+      const node = index(c.target.node);
+      if (node < 0 || c.target.path === "scale") continue;
       const s = a.samplers[c.sampler];
       samplers.push({ ...s, input: accessor(s.input), output: accessor(s.output) });
-      channels.push({ sampler: samplers.length - 1, target: c.target });
+      channels.push({ sampler: samplers.length - 1, target: { ...c.target, node } });
     }
     return { name: a.name, samplers, channels };
   });
   const img = g.images[0], iv = g.bufferViews[img.bufferView];
   const images = [{ mimeType: img.mimeType, bufferView: push(bin.subarray(iv.byteOffset ?? 0, (iv.byteOffset ?? 0) + iv.byteLength)) }];
-  const out = { asset: g.asset, scene: g.scene, scenes: g.scenes, nodes: g.nodes, meshes, skins, ...(animations && { animations }), materials: g.materials, textures: g.textures, samplers: g.samplers, images, accessors, bufferViews: views, buffers: [{ byteLength: size }] };
+  const out = { asset: g.asset, scene: g.scene, scenes: g.scenes, nodes, meshes, skins, ...(animations && { animations }), materials: g.materials, textures: g.textures, samplers: g.samplers, images, accessors, bufferViews: views, buffers: [{ byteLength: size }] };
   let json = Buffer.from(JSON.stringify(out));
   json = Buffer.concat([json, Buffer.alloc((4 - (json.length % 4)) % 4, 32)]);
   const head = Buffer.alloc(20), mid = Buffer.alloc(8);

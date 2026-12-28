@@ -158,6 +158,22 @@ export class Studio {
 }
 
 const NONE = (() => { const px = new Uint8Array([128, 128, 128, 255]), t = new THREE.CubeTexture(Array.from({ length: 6 }, () => new THREE.DataTexture(px, 1, 1)) as never); t.needsUpdate = true; return t; })();
+/** The surface shader only reads position. Share corners so neighbouring triangles can reuse the same height lookup. */
+function surface(detail: number): THREE.BufferGeometry {
+  const src = new THREE.IcosahedronGeometry(1, detail).getAttribute("position").array;
+  const seen = new Map<number, number>(), points: number[] = [], index: number[] = [];
+  for (let i = 0; i < src.length; i += 3) {
+    // The hash only finds a candidate. Keep every distinct position, in the original triangle order.
+    const x = src[i], y = src[i + 1], z = src[i + 2], key = (x * 31 + y) * 31 + z;
+    let j = seen.get(key);
+    if (j === undefined || !Object.is(points[j], x) || !Object.is(points[j + 1], y) || !Object.is(points[j + 2], z)) {
+      j = points.length; seen.set(key, j); points.push(x, y, z);
+    }
+    index.push(j / 3);
+  }
+  return new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(points, 3)).setIndex(index);
+}
+
 let round: THREE.BufferGeometry | null = null, finest: THREE.BufferGeometry | null = null, middle: THREE.BufferGeometry | null = null, plain: THREE.BufferGeometry | null = null, smooth: THREE.BufferGeometry | null = null;
 const TURN = "vec3 turn(vec3 q, float k) { float s = sin(k), e = cos(k); return vec3(q.x * e - q.z * s, q.y, q.x * s + q.z * e); }";
 const COVER = `${TURN} uniform mat4 modelMatrix; uniform samplerCube clouds; uniform float t, seed, cloudy; float mass(vec3 q) { vec2 k = textureCube(clouds, q).rg; return mix(k.x, k.y, .5 + .5 * sin(seed * 2.3)); } float edge(float m) { return smoothstep(.86 - cloudy * .52, 1.02 - cloudy * .4, m); }
@@ -193,7 +209,7 @@ export class World {
     // No two planets have quite the same colours.
     this.paint = list.map((c) => { const k = new THREE.Color(c); if (g.hot === "#000000") k.offsetHSL(((seed * 0.618) % 1 - 0.5) * 0.07, 0, 0); return k; });
     const air = { value: this.air };
-    round ??= new THREE.IcosahedronGeometry(1, software ? 5 : 12); plain ??= new THREE.SphereGeometry(1, 48, 32);
+    round ??= surface(software ? 5 : 12); plain ??= new THREE.SphereGeometry(1, 48, 32);
     const shared = { t: sky.t, sun: sky.sun, clouds: sky.clouds, seed: { value: seed }, cloudy: { value: g.clouds }, near: { value: 0 }, dim: { value: 0 }, air, owner };
     this.mat = new THREE.ShaderMaterial({
       uniforms: { ...shared, a0: { value: NONE }, b0: { value: NONE }, a1: { value: NONE }, b1: { value: NONE }, sharp: { value: 0 }, sea: { value: g.sea }, form: { value: g.form }, haze: { value: g.haze }, puff: { value: new THREE.Color(g.cloud) }, hot: { value: new THREE.Color(g.hot) }, gold: { value: 0 }, lift: { value: g.form === 3 ? 0 : LIFT }, core: { value: new THREE.Vector4(0, 0, 0, 0) } },
@@ -279,7 +295,12 @@ export class World {
     this.sharp = want > this.sharp ? Math.min(1, this.sharp + dt * 2.2) : Math.max(0, this.sharp - dt * 3);
     if (this.fine) { u.a1.value = this.fine.a.texture; u.b1.value = this.fine.b.texture; }
     u.sharp.value = this.fine ? this.sharp : 0;
-    if (!software) { if (near > 0) { finest ??= new THREE.IcosahedronGeometry(1, touch ? 38 : 64); middle ??= new THREE.IcosahedronGeometry(1, touch ? 22 : 34); smooth ??= new THREE.SphereGeometry(1, touch ? 80 : 128, touch ? 50 : 80); } this.body.geometry = apart < 5.5 ? finest! : near > 0 ? middle! : round!; this.halo.geometry = near > 0 ? smooth! : plain!; if (this.shell) this.shell.geometry = this.halo.geometry; }
+    if (!software) {
+      // Only build the finest mesh when the camera actually gets that close.
+      this.body.geometry = apart < 5.5 ? (finest ??= surface(touch ? 38 : 64)) : near > 0 ? (middle ??= surface(touch ? 22 : 34)) : round!;
+      this.halo.geometry = near > 0 ? (smooth ??= new THREE.SphereGeometry(1, touch ? 80 : 128, touch ? 50 : 80)) : plain!;
+      if (this.shell) this.shell.geometry = this.halo.geometry;
+    }
   }
   /** How high the ground is at a place, times the radius, or null when nothing can stand there. */
   floor(d: THREE.Vector3): number | null {

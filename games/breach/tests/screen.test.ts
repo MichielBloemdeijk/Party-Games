@@ -136,3 +136,24 @@ there("hold a forge slice to preview, slide to the middle to cancel, release on 
     await page.evaluate(() => (window as any).breach.room.send("match", { lobby: true }));
   } finally { await context.close(); }
 }, 120_000);
+
+there("cleaning up a hall leaves the material that everything shares", async () => {
+  const context = await browser!.newContext({ viewport: { width: 800, height: 450 } }), page = await context.newPage();
+  try {
+    await page.goto(`${url}/breach?as=ann`);
+    await page.locator("#menu .big").waitFor({ timeout: 60_000 });
+    await page.evaluate(() => { const room = (window as any).breach.room; room.send("match", { lobby: true }); room.send("match", { mode: "clans", botCount: 1 }); });
+    await page.getByRole("button", { name: "Start match" }).click();
+    await page.waitForFunction(() => (window as any).breach.state.phase === "playing", null, { timeout: 60_000 });
+    const [had, gone] = await page.evaluate(() => {
+      const { view, state } = (window as any).breach, all = new Set<any>(); let gone = 0;
+      view.celebrate(1, state);
+      view.feast.obj.traverse((o: any) => { if (o.material?.userData.patches?.includes("stuff")) all.add(o.material); });
+      for (const m of all) m.addEventListener("dispose", () => gone++);
+      view.celebrate(0, state);
+      return [all.size, gone];
+    });
+    expect(had).toBeGreaterThan(0); expect(gone).toBe(0);
+    await page.evaluate(() => (window as any).breach.room.send("match", { lobby: true }));
+  } finally { await context.close(); }
+}, 120_000);

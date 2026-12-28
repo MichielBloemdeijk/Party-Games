@@ -537,7 +537,13 @@ export class PaintView {
       o.position.x -= (b.vx / l) * tail; o.position.y -= (fall / l) * tail; o.position.z -= (b.vy / l) * tail; o.scale.set(s.size * 0.5 * close, s.size * 0.5 * close, tail * close + 0.01); o.updateMatrix(); this.tails.setMatrixAt(n, o.matrix); this.tails.setColorAt(n, s.color);
       n++;
     }
-    for (const m of [this.balls, this.tails]) { m.count = n; if (n) { m.instanceMatrix.needsUpdate = true; m.instanceColor!.needsUpdate = true; } }
+    // Every visible shot has just been rewritten, even if the previous frame was skipped.
+    for (const m of [this.balls, this.tails]) {
+      m.count = n;
+      if (n) for (const a of [m.instanceMatrix, m.instanceColor!]) {
+        a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true;
+      }
+    }
   }
 
   private drawGrenades(state: PaintState): void {

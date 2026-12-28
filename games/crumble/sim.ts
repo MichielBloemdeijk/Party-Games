@@ -230,24 +230,29 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   spawn(id: string): void {
     const p = this.state.players.get(id)!, m = this.meta.get(id)!;
-    const near = [...this.state.players.values()].filter((q) => q !== p && this.active(q));
-    const others = near.filter((q) => !this.sameTeam(p, q));
+    const enemies: Player[] = [], mates: Player[] = [];
+    for (const q of this.state.players.values()) {
+      if (q !== p && this.active(q)) (this.sameTeam(p, q) ? mates : enemies).push(q);
+    }
     const taken = new Set([...this.state.obstacles.values()].map((o) => this.grid.at(o.x, o.y))), rooms = this.grid.kind === "square";
     const depth = this.depths();
     let best = this.grid.tiles[0], bestScore = -Infinity;
     this.grid.tiles.forEach((t, i) => {
-      if (this.state.tiles[i] !== TILE.SOLID && this.state.tiles[i] !== TILE.CRACKED) return;
-      if (taken.has(i)) return;
-      let score = Math.min(rooms ? 18 : 9, ...others.map((o) => Math.hypot(o.x - t.x, o.y - t.y))) + this.rng() * 3;
-      score += t.neighbors.filter((n) => this.state.tiles[n] === TILE.SOLID && !taken.has(n)).length * 1.5;
+      const tile = this.tile(i);
+      if ((tile !== TILE.SOLID && tile !== TILE.CRACKED) || taken.has(i)) return;
+      let enemy = Infinity, mate = Infinity, open = 0;
+      for (const o of enemies) enemy = Math.min(enemy, Math.hypot(o.x - t.x, o.y - t.y));
+      for (const o of mates) mate = Math.min(mate, Math.hypot(o.x - t.x, o.y - t.y));
+      for (const n of t.neighbors) if (this.tile(n) === TILE.SOLID && !taken.has(n)) open++;
+      let score = Math.min(rooms ? 18 : 9, enemy) + this.rng() * 3;
+      score += open * 1.5;
       // As far from the edge as this floor allows, up to four tiles.
       score += depth[i] * 5;
-      if (near.some((o) => Math.hypot(o.x - t.x, o.y - t.y) < 1.5)) score -= 30;
+      if (Math.min(enemy, mate) < 1.5) score -= 30;
       if (rooms) {
         // Out of sight of enemies, and close to teammates.
-        for (const o of others) if (!this.walled(o.x, o.y, t.x, t.y)) score -= 12;
-        const mates = near.filter((q) => this.sameTeam(p, q));
-        if (mates.length) score -= 0.8 * Math.min(...mates.map((o) => Math.hypot(o.x - t.x, o.y - t.y)));
+        for (const o of enemies) if (!this.walled(o.x, o.y, t.x, t.y)) score -= 12;
+        if (mates.length) score -= 0.8 * mate;
       }
       if (score > bestScore) { bestScore = score; best = t; }
     });

@@ -75,12 +75,16 @@ class Boundary {
         if (next < 0 || tiles[next] === TILE.GONE) caps.setMatrixAt(caps.count++, this.m.makeRotationY(Math.PI / 2 - a).setPosition(x + dx * 0.86, 0.01, y + dz * 0.86));
       }
     });
-    caps.instanceMatrix.needsUpdate = true;
+    if (caps.count) {
+      caps.instanceMatrix.clearUpdateRanges();
+      caps.instanceMatrix.addUpdateRange(0, caps.count * 16);
+      caps.instanceMatrix.needsUpdate = true;
+    }
   }
 }
 
 /** Spectators on the two tiers of a floating grandstand. They bob in a wave around the track. */
-function stands(): THREE.Group {
+function stands() {
   const root = new THREE.Group();
   function ring(r: number, y: number, size: number, color: string, light = 0): void {
     const m = light ? new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(light) }) : solid({ color, roughness: 0.36, metalness: 0.35 });
@@ -95,12 +99,12 @@ function stands(): THREE.Group {
   ring(23, -4.58, 0.14, "#ffaf72", 1.7);
   ring(13.5, -12, 0.16, "#4eb8d9", 0.55);
   ring(14, -12, 0.44, "#282947");
-  const count = software ? 72 : 120, total = count * 2;
+  const count = software ? 72 : 120, total = count * 2, bounce = 0.44;
   const batch = (geo: THREE.BufferGeometry, n: number, move = true) => {
     const mat = new THREE.MeshLambertMaterial();
     if (move) patch(mat, {
       key: "fans", uniforms: { time: clock }, head: "uniform float time;",
-      move: "vec2 at = instanceMatrix[3].xz; transformed.y += .44 * pow(max(0., cos(atan(at.x, at.y) * 8. + time * 3.)), 3.);",
+      move: `vec2 at = instanceMatrix[3].xz; transformed.y += ${bounce} * pow(max(0., cos(atan(at.x, at.y) * 8. + time * 3.)), 3.);`,
     });
     const mesh = new THREE.InstancedMesh(geo, mat, n);
     root.add(mesh); return mesh;
@@ -123,7 +127,55 @@ function stands(): THREE.Group {
     seats.setMatrixAt(i, at(r, h - 0.73).scale(new THREE.Vector3(2 * Math.PI * r / count, 1.42, 1.55)));
     seats.setColorAt(i, color.set(i % 5 === 0 ? "#565587" : "#262558"));
   }
-  return root;
+
+  // Bound four neighbours together, including the full height of their wave.
+  const sections = Array.from({ length: total / 4 }, () => new THREE.Box3());
+  const box = new THREE.Box3(), frustum = new THREE.Frustum();
+  const batches = [heads, visors, eyes, seats, scarves].map((mesh) => {
+    const size = mesh.count / sections.length;
+    mesh.frustumCulled = false;
+    mesh.geometry.computeBoundingBox();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, m);
+      sections[Math.floor(i / size)].union(box.copy(mesh.geometry.boundingBox!).applyMatrix4(m));
+    }
+    const parts = [mesh.instanceMatrix, mesh.instanceColor].flatMap((attr) => {
+      if (!attr) return [];
+      const stride = size * attr.itemSize;
+      attr.setUsage(THREE.DynamicDrawUsage);
+      const blocks = sections.map((_, i) => attr.array.slice(i * stride, (i + 1) * stride));
+      return [{ attr, stride, blocks }];
+    });
+    return { mesh, size, parts };
+  });
+  for (const section of sections) section.max.y += bounce;
+  const packed = sections.map((_, i) => i);
+
+  // Keep the five draws. Only repack when a section enters or leaves the view.
+  function cull(camera: THREE.Camera): void {
+    root.updateMatrix();
+    frustum.setFromProjectionMatrix(m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(root.matrix));
+    let n = 0, first = sections.length, end = 0;
+    for (let i = 0; i < sections.length; i++) if (frustum.intersectsBox(sections[i])) {
+      if (packed[n] !== i) {
+        packed[n] = i;
+        first = Math.min(first, n);
+        end = n + 1;
+      }
+      n++;
+    }
+    for (const { mesh, size, parts } of batches) {
+      mesh.count = n * size;
+      mesh.visible = n > 0;
+      if (first < end) for (const { attr, stride, blocks } of parts) {
+        for (let i = first; i < end; i++) attr.array.set(blocks[packed[i]], i * stride);
+        attr.clearUpdateRanges();
+        attr.addUpdateRange(first * stride, (end - first) * stride);
+        attr.needsUpdate = true;
+      }
+    }
+  }
+  return { root, cull };
 }
 
 export class Stage {
@@ -141,7 +193,7 @@ export class Stage {
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "space", { below: "stars" });
-    this.scene.add(this.crowd);
+    this.scene.add(this.crowd.root);
     addEventListener("resize", () => this.resize());
     this.resize();
   }
@@ -150,7 +202,7 @@ export class Stage {
     const sky = new THREE.Color(l.skyColor), floor = new THREE.Color(l.floorColor);
     this.studio.set("space", { below: "stars", look: { low: l.skyColor, mid: "#" + sky.lerp(new THREE.Color("#614bb4"), 0.65).getHexString(), stars: 1.2, from: [-0.65, 1, 0.32] }, grade: { tilt: 0.32 } });
     this.floor.setColor("#" + floor.offsetHSL(0, 0.03, -0.085).getHexString());
-    this.crowd.scale.setScalar(Math.max(0.65, l.rings / 8));
+    this.crowd.root.scale.setScalar(Math.max(0.65, l.rings / 8));
   }
 
   aim(x: number, y: number, height: number, back: number, lift: number): void {
@@ -176,6 +228,7 @@ export class Stage {
     this.blob.opacity = this.studio.shadows ? 0.24 : 0.48;
     this.boundary.update(tiles);
     this.floor.cull(this.camera);
+    this.crowd.cull(this.camera);
     this.studio.render(dt);
   }
 }

@@ -1,7 +1,6 @@
 import * as THREE from "three";
-import { software } from "../../../core/client/device.ts";
+import { colourTarget, software, solid } from "../../../core/client/device.ts";
 import { makePuffs } from "../../../core/client/space.ts";
-import { solid } from "../../../core/client/device.ts";
 import { NOISE, clock, makeHole, makeSpiral, softDot } from "./art.ts";
 import { stone } from "./hulls.ts";
 
@@ -183,7 +182,7 @@ export class Borders {
   private static readonly N = 56;
   static readonly HALF = 84;
   constructor() {
-    const rt = () => new THREE.WebGLRenderTarget(software ? 256 : 1024, software ? 256 : 1024, { depthBuffer: false, type: THREE.HalfFloatType }), N = Borders.N;
+    const rt = () => new THREE.WebGLRenderTarget(software ? 256 : 1024, software ? 256 : 1024, { depthBuffer: false, type: colourTarget }), N = Borders.N;
     this.now = rt(); this.old = rt();
     this.bake = new THREE.ShaderMaterial({ depthTest: false, vertexShader: `varying vec2 u; ${QUAD}`, uniforms: { p: { value: Array.from({ length: N }, () => new THREE.Vector4(0, 0, 0, -1)) }, s: { value: Array.from({ length: N }, () => new THREE.Vector4()) }, so: { value: new Float32Array(N).fill(-1) }, col: { value: Array.from({ length: 13 }, () => new THREE.Vector3()) } },
       fragmentShader: `varying vec2 u; uniform vec4 p[${N}], s[${N}]; uniform float so[${N}]; uniform vec3 col[13]; ${NOISE}

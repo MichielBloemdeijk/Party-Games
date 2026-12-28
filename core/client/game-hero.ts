@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { software } from "./device.ts";
+import { cpu, software } from "./device.ts";
 import { el } from "./dom.ts";
 import type { Someone } from "./game-bits.ts";
 import { Confetti } from "./game-paper.ts";
@@ -99,7 +99,7 @@ export class Winner {
   /** `others` are up to two people, with the places that are written on their steps. */
   draw(first: Someone[], others: Someone[], color: string, shot: Shot, dt: number): void {
     this.t += dt;
-    if (!this.ready || (software && this.skip++ % 4)) return;
+    if (!this.ready || (cpu && this.skip++ % 4)) return;
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (!w || !h) return;
     if (!this.renderer) {
       this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !software, alpha: true });
@@ -108,7 +108,7 @@ export class Winner {
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.cut = true; this.renderer.setPixelRatio(software ? 0.7 : Math.min(w > 1000 ? 1.5 : 2, devicePixelRatio)); this.renderer.setSize(w, h, false); }
     const thick = Math.max(2.5, 4.2 * Math.min(w, h) / 720); this.line.set(thick * 2 / w, thick * 2 / h);
     this.fill.groundColor.set(color).lerp(new THREE.Color("#ffffff"), 0.35);
-    const step = software ? dt * 4 : dt, n = first.length, gap = 1.75, only = shot.only ?? 1, narrow = shot.right - shot.left < (shot.feet - shot.top) * 1.05, apart = (narrow ? 0.98 : 1.34) + (n - 1) * gap / 2, small = narrow ? 0.66 : SMALL;
+    const step = cpu ? dt * 4 : dt, n = first.length, gap = 1.75, only = shot.only ?? 1, narrow = shot.right - shot.left < (shot.feet - shot.top) * 1.05, apart = (narrow ? 0.98 : 1.34) + (n - 1) * gap / 2, small = narrow ? 0.66 : SMALL;
     if (only !== this.only) { if (this.only && only > 0) this.cut = true; this.only = only; }
 
     // ---- who is where

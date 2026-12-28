@@ -7,6 +7,7 @@ import { allGames, rounds } from "../core/server/games.ts";
 import { playerId } from "../core/server/player.ts";
 import type { GameDef } from "../core/shared/game.ts";
 import { LIVE, type LawMessage } from "../core/shared/lawbook.ts";
+import { COUNT } from "../core/shared/match.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult, Report } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
@@ -111,6 +112,28 @@ test("a round brings its own people and bots, leaves the normal room alone, and 
   expect(JSON.parse((normal.state as any).content).world.main.playerRadius).toBe(0.5);
   await until(() => !server.getRoomById(room.roomId));
 }, 30_000);
+
+test("a minigame keeps an early ready vote but waits for the other person, never the bot", async () => {
+  const { room } = await start(order({ id: "ready", game: "minigames", mode: "rocket" })), s = room.state;
+  onTestFinished(() => room.disconnect());
+  const ann = await join_(room, "ann");
+  ann.send("profile", { ready: true });
+  await until(() => s.players.get(playerId("ann")).ready);
+  room.step(1 / 60);
+  expect(room.started).toBe(false);
+  expect(s.timer).toBeGreaterThan(COUNT);
+
+  const bob = await join_(room, "bob");
+  await until(() => room.started);
+  expect(s.players.get(playerId("ann")).ready).toBe(true);
+  expect(s.timer).toBeGreaterThan(COUNT);
+  bob.send("profile", { ready: true });
+  await until(() => s.players.get(playerId("bob")).ready);
+  room.step(1 / 60);
+  expect(s.players.get("bot-x")).toMatchObject({ inGame: true, bot: true, ready: false });
+  expect(s.phase).toBe("countdown");
+  expect(s.timer).toBeLessThanOrEqual(COUNT);
+});
 
 test("a round counts for the leaderboards unless it has laws, and news for the game stays in its normal room", async () => {
   const sent: Report[] = [], send = outbox.send, normal = await server.createRoom("crumble", {}) as any, news: string[] = [];

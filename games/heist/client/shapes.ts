@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { software, solid } from "../../../core/client/device.ts";
 import { noiseUniform, patch } from "../../../core/client/shade.ts";
@@ -31,9 +30,27 @@ const soft_ = new Map<string, THREE.BufferGeometry>();
 export function soft(w: number, h: number, d: number, r = 0.08, n = phone || Math.max(w, h, d) < 0.6 ? 1 : 2): THREE.BufferGeometry {
   const key = [w, h, d, r, n].map((v) => v.toFixed(3)).join();
   let g = soft_.get(key);
-  if (!g) soft_.set(key, (g = new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2.01, h / 2.01, d / 2.01))));
+  if (!g) {
+    const round = new RoundedBoxGeometry(w, h, d, n, Math.min(r, w / 2.01, h / 2.01, d / 2.01));
+    g = round.index ? round : grid(round, 2 * n + 1);
+    soft_.set(key, g);
+  }
   return g;
 }
+
+/** RoundedBoxGeometry expands a BoxGeometry into separate triangles. Restore the original grid
+ * so adjacent triangles share vertices, keeping each face's own normals and UVs. */
+function grid(round: RoundedBoxGeometry, segments: number): THREE.BufferGeometry {
+  const { width, height, depth } = round.parameters;
+  const box = new THREE.BoxGeometry(width, height, depth, segments, segments, segments), index = box.index!;
+  if (index.count !== round.attributes.position.count) return round;
+  for (const name of ["position", "normal", "uv"]) {
+    const to = box.attributes[name] as THREE.BufferAttribute, from = round.attributes[name] as THREE.BufferAttribute;
+    for (let i = 0; i < index.count; i++) to.copyAt(index.getX(i), from, i);
+  }
+  return box;
+}
+
 const lathes = new Map<string, THREE.BufferGeometry>();
 /** A turned shape, such as a vase or a table leg: pairs of radius and height, from the bottom to the top. */
 export function turned(points: [number, number][], sides = 20): THREE.BufferGeometry {
@@ -96,7 +113,46 @@ export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Mate
   to.add(mesh);
   return mesh;
 }
-const color = new THREE.Color();
+interface Part { mesh: THREE.Mesh; stuff: Stuff; cell?: [number, number] }
+
+/** Write straight into the finished buffers. A room can have thousands of little shapes. */
+function combine(parts: Part[], vertices: number, inverse: THREE.Matrix4, hung: boolean): THREE.BufferGeometry {
+  const geo = new THREE.BufferGeometry();
+  const attribute = (name: string, size: number) => {
+    const a = new THREE.BufferAttribute(new Float32Array(vertices * size), size);
+    geo.setAttribute(name, a);
+    return a;
+  };
+  const position = attribute("position", 3), normal = attribute("normal", 3), tint = attribute("color", 3);
+  const stuff = attribute("stuff", 3), edge = attribute("edge", 1), cell = hung ? attribute("cell", 2) : null;
+  const count = parts.reduce((n, { mesh }) => n + (mesh.geometry.index?.count ?? mesh.geometry.attributes.position.count), 0);
+  const index = vertices > 65535 ? new Uint32Array(count) : new Uint16Array(count);
+  geo.setIndex(new THREE.BufferAttribute(index, 1));
+  const m = new THREE.Matrix4(), normals = new THREE.Matrix3(), v = new THREE.Vector3(), color = new THREE.Color();
+  let base = 0, next = 0;
+  for (const part of parts) {
+    const { mesh, stuff: s } = part, from = mesh.geometry, a = from.attributes, n = a.position.count;
+    m.multiplyMatrices(inverse, mesh.matrixWorld);
+    normals.getNormalMatrix(m);
+    color.set(s.color);
+    if (a.edge) edge.array.set(a.edge.array, base);
+    for (let i = 0; i < n; i++) {
+      const k = base + i;
+      v.fromBufferAttribute(a.position, i).applyMatrix4(m).toArray(position.array, 3 * k);
+      v.fromBufferAttribute(a.normal, i).applyNormalMatrix(normals).toArray(normal.array, 3 * k);
+      tint.setXYZ(k, color.r, color.g, color.b);
+      stuff.setXYZ(k, s.rough, s.metal, s.glow);
+      if (cell) cell.setXY(k, part.cell?.[0] ?? -1, part.cell?.[1] ?? -1);
+    }
+    const start = next;
+    if (from.index) for (let i = 0; i < from.index.count; i++) index[next++] = base + from.index.getX(i);
+    else for (let i = 0; i < n; i++) index[next++] = base + i;
+    // A mirrored shape would be inside out.
+    if (m.determinant() < 0) for (let i = start; i < next; i += 3) { const t = index[i]; index[i] = index[i + 1]; index[i + 1] = t; }
+    base += n;
+  }
+  return geo;
+}
 let depth: THREE.MeshDepthMaterial | null = null;
 /** A wall that went down has no shadow any more. */
 export const sunkShadow = () => (depth ??= sinks(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })));
@@ -104,32 +160,22 @@ export const sunkShadow = () => (depth ??= sinks(new THREE.MeshDepthMaterial({ d
 export function still(g: THREE.Group, o: { shadow?: boolean; hung?: boolean; bright?: boolean } = {}): THREE.Group {
   g.updateWorldMatrix(true, true);
   const where: [string, number, number, number][] = [], filled = [0, 0];
-  const inverse = g.matrixWorld.clone().invert(), parts: [THREE.BufferGeometry[], THREE.BufferGeometry[]] = [[], []], used: THREE.Mesh[] = [], free: THREE.BufferGeometry[] = [];
+  const inverse = g.matrixWorld.clone().invert(), parts: Part[][] = [[], []], free: THREE.BufferGeometry[] = [];
   g.traverse((x) => {
-    const s = x instanceof THREE.Mesh ? ((x.material as THREE.Material).userData?.stuff as Stuff | undefined) : undefined;
-    if (!s || !(x instanceof THREE.Mesh)) return;
-    const from = x.geometry as THREE.BufferGeometry, to = new THREE.BufferGeometry(), n = from.attributes.position.count, tint = new Float32Array(n * 3), stuff = new Float32Array(n * 3), edge = new Float32Array(n), cell = new Float32Array(n * 2).fill(-1);
-    to.setAttribute("position", from.attributes.position.clone()); to.setAttribute("normal", from.attributes.normal.clone());
-    if (from.attributes.edge) edge.set(from.attributes.edge.array);
-    color.set(s.color);
-    for (let i = 0; i < n; i++) { tint.set([color.r, color.g, color.b], i * 3); stuff.set([s.rough, s.metal, s.glow], i * 3); }
-    to.setAttribute("color", new THREE.BufferAttribute(tint, 3)); to.setAttribute("stuff", new THREE.BufferAttribute(stuff, 3)); to.setAttribute("edge", new THREE.BufferAttribute(edge, 1));
-    if (o.hung) { for (let q: THREE.Object3D | null = x; q; q = q.parent) if (q.userData.cell) { const [a, b] = q.userData.cell as [number, number]; for (let i = 0; i < n; i++) cell.set([a, b], i * 2); break; } to.setAttribute("cell", new THREE.BufferAttribute(cell, 2)); }
-    to.setIndex(from.index ? from.index.clone() : Array.from({ length: n }, (_, i) => i));
-    const m = inverse.clone().multiply(x.matrixWorld);
-    to.applyMatrix4(m);
-    // A mirrored shape would be inside out.
-    if (m.determinant() < 0) { const at = to.index!.array; for (let i = 0; i < at.length; i += 3) { const t = at[i]; at[i] = at[i + 1]; at[i + 1] = t; } }
-    const layer = s.clear ? 1 : 0;
-    for (let o: THREE.Object3D | null = x; o && o !== g; o = o.parent) if (o.userData.tag) { where.push([o.userData.tag as string, layer, filled[layer], n]); break; }
-    filled[layer] += n; parts[layer].push(to); used.push(x);
+    if (!(x instanceof THREE.Mesh)) return;
+    const stuff = (x.material as THREE.Material).userData?.stuff as Stuff | undefined;
+    if (!stuff) return;
+    const layer = stuff.clear ? 1 : 0, n = x.geometry.attributes.position.count;
+    const part: Part = { mesh: x, stuff };
+    if (o.hung) for (let q: THREE.Object3D | null = x; q; q = q.parent) if (q.userData.cell) { part.cell = q.userData.cell; break; }
+    for (let q: THREE.Object3D | null = x; q && q !== g; q = q.parent) if (q.userData.tag) { where.push([q.userData.tag as string, layer, filled[layer], n]); break; }
+    filled[layer] += n; parts[layer].push(part);
   });
-  for (const x of used) x.removeFromParent();
   const out: (THREE.BufferGeometry | null)[] = [null, null];
   parts.forEach((list, glass) => {
     if (!list.length) return;
-    const geo = mergeGeometries(list)!, mesh = new THREE.Mesh(geo, clay(!!glass, o.hung, o.bright));
-    for (const p of list) p.dispose();
+    const geo = combine(list, filled[glass], inverse, !!o.hung), mesh = new THREE.Mesh(geo, clay(!!glass, o.hung, o.bright));
+    for (const p of list) p.mesh.removeFromParent();
     geo.computeBoundingSphere();
     mesh.castShadow = !glass && o.shadow !== false; mesh.receiveShadow = true; mesh.layers.enable(1);
     if (o.hung && !glass && !software) mesh.customDepthMaterial = sunkShadow();
