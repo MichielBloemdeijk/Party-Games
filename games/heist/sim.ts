@@ -666,7 +666,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
       if (!c.gone) return;
       const share = c.total / this.crew[i];
       for (const [, p] of this.people()) p.take += p.seat === i + 1 ? share : p.bumper === i + 1 ? share * R.bumperShare : p.team === i + 1 && !p.seat && !p.bumper ? share * R.leftShare : 0;
-      for (const item of this.stock[i]) for (const [id, part] of item.by) { const p = s.players.get(id); if (p) p.take += item.value * part * R.carryShare; }
+      for (const item of this.stock[i]) for (const [id, part] of item.by) { const p = s.players.get(id); if (p) p.take += item.value * part * R.carryShare * (p.seat || p.bumper ? 1 : R.leftCarry); }
     });
     for (const [id, p] of s.players) {
       if (!p.inGame) continue;

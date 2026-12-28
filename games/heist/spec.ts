@@ -51,6 +51,7 @@ export const SPEC = {
     carryShare: num(0.5, 0, 2, "Extra for whoever carried something, as a part of its value. It counts when the car gets away"),
     bumpers: num(2, 0, 6, "How many people fit on a bumper"),
     bumperShare: num(0.6, 0, 1, "Part of the loot for whoever holds on to the bumper until the end"),
+    leftCarry: num(0.4, 0, 1, "Part of that extra which is left when you are left behind"),
     leftShare: num(0.3, 0, 1, "Part of the loot of your own car when you are left behind"),
     tip: num(0.3, 0, 1, "Part of the value for whoever carries something to the car of another crew. Nobody can take it away"),
     coneScore: num(4, 0, 50, "For hitting somebody on a bumper with a cone. A car gives a quarter of that"),

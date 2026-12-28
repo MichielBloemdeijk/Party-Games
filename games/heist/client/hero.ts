@@ -139,6 +139,8 @@ export class Hero {
     this.ghost.visible = true; (this.ghost.material as THREE.MeshBasicMaterial).color.set(color);
   }
 
+  /** How the animations left every bone, before play(). */
+  private clean = new Map<string, THREE.Quaternion>();
   private turnBone(name: string, axis: THREE.Vector3, by: number): void { spin(this.bones.get(name)!, w_.setFromAxisAngle(axis, by)); }
   /** Puts a hand or a foot somewhere. Arms get longer when they have to, because that is funny. */
   private reach(limb: "arm" | "leg", side: "l" | "r", to: THREE.Vector3, pole: THREE.Vector3, w: number, long = 1.5): void {
@@ -166,7 +168,7 @@ export class Hero {
       case "laugh": { const h = Math.abs(S(t * 13)); nod("chest", -0.12 + h * 0.2); nod("head", -0.32 + h * 0.18); shake("head", S(t * 3) * 0.16); if (p.right) arm("r", p.right, down, 1.2); else arm("r", at(0.2, 0.52, 0.1)); arm("l", at(0.2, 0.5, -0.08)); break; }
       case "wave": nod("head", -0.12); shake("chest", S(t * 9) * 0.12); arm("r", at(0.05, 1.25, 0.34 + S(t * 14) * 0.14), side); break;
       case "woe": nod("chest", 0.12 + S(t * 6) * 0.06); nod("head", -0.2); shake("head", S(t * 8) * 0.3); arm("l", at(0.1, 1.16, -0.33), dir(0, 0, -1)); arm("r", at(0.1, 1.16, 0.33), side); break;
-      case "knees": { const up_ = 1 - k; nod("chest", -0.3 * up_ + 0.45 * k); nod("head", -0.6 * up_ + 0.5 * k); shake("head", S(t * 11) * 0.12); leg("l", at(-0.3, 0.2, -0.17), fore); leg("r", at(-0.3, 0.2, 0.17), fore); const h = 1.34 * up_ + 0.42 * k; arm("l", at(0.12 + 0.2 * k, h, -0.42 + 0.24 * k + S(t * 25) * 0.02), dir(0, 0, -1)); arm("r", at(0.12 + 0.2 * k, h + S(t * 25) * 0.02, 0.42 - 0.24 * k), side); break; }
+      case "knees": { const up_ = 1 - k; nod("chest", -0.3 * up_ + 0.2 * k); nod("head", -0.6 * up_ - 0.12 * k); shake("head", S(t * 11) * 0.12); leg("l", at(-0.3, 0.2, -0.17), fore); leg("r", at(-0.3, 0.2, 0.17), fore); const h = 1.34 * up_ + 0.42 * k; arm("l", at(0.12 + 0.2 * k, h, -0.42 + 0.24 * k + S(t * 25) * 0.02), dir(0, 0, -1)); arm("r", at(0.12 + 0.2 * k, h + S(t * 25) * 0.02, 0.42 - 0.24 * k), side); break; }
       case "bang": { const h = S(t * 17); nod("chest", 0.12); shake("head", h * 0.12); arm("l", at(0.42 + h * 0.13, 1.02 + h * 0.1, -0.15), down); arm("r", at(0.42 - h * 0.13, 1.02 - h * 0.1, 0.15), down); break; }
       case "hang": nod("head", -0.9); shake("head", S(t * 15) * 0.12); if (p.left) arm("l", p.left, up); if (p.right) arm("r", p.right, up); leg("l", at(-0.08 + 0.12 * S(t * 23), 0.03, -0.15 + 0.1 * S(t * 11)), fore); leg("r", at(-0.08 - 0.12 * S(t * 23), 0.03, 0.15 + 0.1 * S(t * 13)), fore); break;
       case "toss": nod("chest", -0.3 + 0.7 * k); arm("l", at(-0.1 + 0.5 * k, 1.4 - 0.3 * k, -0.2), dir(0, 0, -1)); arm("r", at(-0.1 + 0.5 * k, 1.4 - 0.3 * k, 0.2), side); break;
@@ -204,7 +206,10 @@ export class Hero {
       this.weights[c] += ((want[c] ?? 0) - this.weights[c]) * Math.min(1, dt * 14);
       this.acts[c].setEffectiveWeight(this.weights[c] < 0.004 ? 0 : this.weights[c]);
     }
+    // The mixer only writes what changed, so what play() did to a bone has to be taken back first.
+    if (this.was) for (const [n, q] of this.clean) this.bones.get(n)!.quaternion.copy(q);
     this.mixer.update(dt); this.t += dt;
+    if (p.play) for (const [n, b] of this.bones) { const q = this.clean.get(n); if (q) q.copy(b.quaternion); else this.clean.set(n, b.quaternion.clone()); }
     const s = p.size * (0.4 + 0.6 * this.pop * (2 - this.pop)), squash = p.flash * 0.16;
     this.turn.rotation.y = -p.aim + (p.spin ?? 0);
     this.turn.scale.setScalar(s);

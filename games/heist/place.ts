@@ -60,7 +60,9 @@ export function buildPlace(level: LevelDef, rng: Rng, crews: number, sizes: (kin
     const p = draw(level, rng, crews, sizes);
     // And there has to be something to take without opening a lock.
     const shut = new Set(p.doors.filter((d) => d.kind !== DOOR.OPEN).flatMap((d) => [d.y * p.w + d.x, (d.flat ? d.y : d.y + 1) * p.w + (d.flat ? d.x + 1 : d.x)]));
-    const poor = p.cars.some((c) => { const f = flood(p, nodeOf(p, dock(c)), (x, y) => shut.has(Math.floor(y) * p.w + Math.floor(x))); return p.items.filter((i) => f[nodeOf(p, i)] < 9999).length < 4; }), off = unfair(p, sizes) + (poor ? 2 : 0);
+    const poor = p.cars.some((c) => { const f = flood(p, nodeOf(p, dock(c)), (x, y) => shut.has(Math.floor(y) * p.w + Math.floor(x))); return p.items.filter((i) => f[nodeOf(p, i)] < 9999).length < 4; }), seen = p.doors.every((d) => d.kind !== DOOR.VAULT || (d.flat && p.rooms[d.rooms[0]].vault));
+    // The door of the vault should face the camera, because everybody wants to see it open.
+    const off = unfair(p, sizes) + (poor ? 2 : 0) + (seen ? 0 : 0.6);
     if (off < least) { least = off; best = p; }
     if (least < 0.12) break;
   }

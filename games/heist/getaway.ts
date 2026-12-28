@@ -94,10 +94,19 @@ export class Getaway {
       sim.letGo(id, true);
       if (p.cuffs > 0) { p.cuffs = 0; p.fixed = false; }
       p.left = true;
+      // Whoever is still deep in the building runs out just in time to see them leave.
+      if (this.sim.ground.inside(p.x, p.y)) this.runOut(p);
       // Whoever stands close enough grabs the bumper without thinking.
       if (this.behind(p, 3.4) >= 0) this.cling(id, p, 3.4);
     }
     return any;
+  }
+  /** Puts somebody next to the road, a bit ahead of the nearest car that leaves. */
+  private runOut(p: Player): void {
+    const sim = this.sim, cars = sim.state.cars.map((c, i) => ({ c, i })).filter(({ c }) => c.gone).map(({ i }) => ({ i, at: this.spot(i, -7, -3.1) })).sort((a, b) => Math.hypot(a.at.x - p.x, a.at.y - p.y) - Math.hypot(b.at.x - p.x, b.at.y - p.y));
+    if (!cars.length) return;
+    const { i } = cars[0], to = this.spot(i, -7 - sim.rng() * 3, -3.1), at = sim.ground.near(to.x, to.y), c = sim.ground.place.cars[i];
+    p.x = at.x; p.y = at.y; p.vx = p.vy = 0; p.aim = Math.atan2(c.y - at.y, c.x - at.x);
   }
   /** A spot on the way of this car, `back` units behind it. */
   spot(car: number, back = 0, side = this.sim.state.cars[car].side): Spot & { a: number } { return onWay(this.sim.ground.place, this.sim.state.cars[car].s - back, side, this.cars[car].out); }

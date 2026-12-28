@@ -188,6 +188,18 @@ export function coneModel(): THREE.Group {
   put(g, G.box, mat("#ff7a2a"), 0, 0.03, 0, [0.42, 0.06, 0.42]); put(g, G.cone, mat("#ff7a2a"), 0, 0.32, 0, [0.16, 0.56, 0.16]); put(g, G.tube, mat("#ffffff"), 0, 0.3, 0, [0.105, 0.1, 0.105]);
   return still(g);
 }
+/** What the police puts across the road. Every piece flies its own way. */
+export function blockModel(): THREE.Group {
+  const all = new THREE.Group(), white = mat("#f4f2ea", { rough: 0.5 }), red = mat("#e8392f", { rough: 0.5 }), iron = mat("#2a3146", { rough: 0.5, metal: 0.4 });
+  for (const z of [-1.15, 1.15]) {
+    const g = new THREE.Group(); g.position.set(0, 0, z);
+    for (const y of [0.62, 1.02]) { put(g, soft(0.09, 0.27, 2.1, 0.03), white, 0, y, 0); for (let i = 0; i < 4; i++) put(g, G.box, red, 0, y, -0.78 + i * 0.52, [0.1, 0.27, 0.22], [0.5, 0, 0]); }
+    for (const s of [-0.8, 0.8]) { put(g, G.box, iron, -0.16, 0.6, s, [0.05, 1.24, 0.08], [0, 0, -0.26]); put(g, G.box, iron, 0.16, 0.6, s, [0.05, 1.24, 0.08], [0, 0, 0.26]); put(g, G.tube, iron, 0, 1.2, s, [0.09, 0.08, 0.09]); put(g, G.ball, mat("#ff9b2f", { glow: 3 }), 0, 1.31, s, [0.1, 0.12, 0.1]); }
+    all.add(still(g));
+  }
+  for (const [x, z] of [[-0.9, -1.9], [-0.9, 0], [-0.9, 1.9]]) { const c = coneModel(); c.position.set(x, 0.36, z); all.add(c); }
+  return all;
+}
 export function binModel(): THREE.Group {
   const g = new THREE.Group(), m = mat("#2f8f6b"), k = mat("#1f6b50");
   put(g, G.box, m, 0, 0.42, 0, [0.6, 0.72, 0.6]); put(g, G.box, k, 0, 0.82, 0, [0.72, 0.1, 0.72]); put(g, G.box, k, -0.36, 0.76, 0, [0.12, 0.09, 0.5]); put(g, G.box, mat("#f4f7f2"), 0.06, 0.88, 0, [0.26, 0.02, 0.26], [0, 0.78, 0]);
