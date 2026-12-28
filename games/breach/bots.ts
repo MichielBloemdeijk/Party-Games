@@ -17,12 +17,22 @@ export interface Brain {
 }
 export const newBrain = (rng: () => number): Brain => ({ plan: rng(), look: 0, path: [], rest: 0, nature: rng(), foe: "", miss: 0, act: 0, dist: 1, aim: 0, flee: undefined });
 
-/** What they save for, by nature. */
-const WISHES: Kind[][] = [
-  ["pick", "sword", "armour", "sword", "bow", "armour", "pick", "bomb"],
-  ["pick", "bow", "armour", "pick", "sword", "bow", "bomb", "armour"],
-  ["armour", "pick", "sword", "bomb", "armour", "sword", "bow"],
-];
+export type Type = "builder" | "rusher" | "mixed";
+/** What each type saves for. */
+const WISHES: Record<Type, Kind[]> = {
+  builder: ["pick", "armour", "sword", "bow", "armour", "sword", "bow", "armour", "sword", "pick", "bomb"],
+  rusher: ["pick", "sword", "armour", "sword", "bow", "armour", "pick", "bomb"],
+  mixed: ["pick", "sword", "armour", "bow", "sword", "armour", "pick", "bomb"],
+};
+
+const crewOf = (sim: BreachSim, team: number) => [...sim.state.players.values()].filter((o) => o.bot && o.inGame && o.team === team);
+/** Of every two bots or more, the last ones are builders and stay home. The others rush, or are mixed. A bot on its own is mixed. */
+export function typeOf(sim: BreachSim, p: Player, nature: number): Type {
+  const crew = crewOf(sim, p.team), rank = crew.indexOf(p), raiders = Math.min(crew.length - 1, Math.round(crew.length * sim.bot.raiders));
+  if (rank < 0 || crew.length < 2) return "mixed";
+  if (rank >= raiders) return "builder";
+  return (raiders > 1 ? rank % 2 === 0 : nature < 0.5) ? "rusher" : "mixed";
+}
 
 /** Plays for a bot through the same controls as people have, and only with what its clan knows of the map. */
 export function botThink(sim: BreachSim, id: string, p: Player, b: Brain, dt: number): Command {
@@ -110,39 +120,46 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   const next = (kind: Kind) => offer(sim.content, sim.state, p, kind);
   const canPay = (kind: Kind) => { const g = next(kind); return !!g && g.cost.every((much, n) => pile[n] >= much); };
 
-  // People come first: bots don't empty the pile while somebody of flesh and blood still has less.
+  // People come first: bots don't empty the pile while somebody of flesh and blood still has less, unless there is plenty for both.
   const people = [...sim.state.players.values()].filter((o) => !o.bot && o.inGame && o.team === p.team), hurry = open || sim.wallIn < 30;
-  const mayBuy = hurry || sim.rules.materials === "personal" || sim.rules.gear === "shared" || !people.length || total(p) <= Math.min(...people.map(total));
-  // Of every two bots or more, at least one stays home. It also does the building.
-  const crew = [...sim.state.players.values()].filter((o) => o.bot && o.inGame && o.team === p.team), rank = crew.indexOf(p);
-  const guard = rank < 0 ? b.nature >= sim.bot.raiders : crew.length > 1 && rank >= Math.min(crew.length - 1, Math.round(crew.length * sim.bot.raiders));
-  // Halfway through the fight the whole clan goes for their core.
-  const push = open && sim.state.timer > sim.mode.prepare + sim.mode.fight * 0.5;
-  const raider = !guard || push || sim.state.safe < 1 || !(sim.state.cores[p.team] > 0), builds = guard || crew.length === 1;
-  let walls = 0;
-  for (const c of known) if (teamOf(c) === p.team && (c & 15) < 3) walls++;
+  const free = hurry || sim.rules.materials === "personal" || !people.length, shared = sim.rules.gear === "shared";
+  const plenty = (kind: Kind) => free || !!next(kind)?.cost.every((much, n) => pile[n] >= 2 * much);
+  const mayBuy = (kind: Kind) => plenty(kind) || (!shared && total(p) <= Math.min(...people.map(total)));
+  const crew = crewOf(sim, p.team), type = typeOf(sim, p, b.nature), builder = type === "builder", guard = builder || (crew.length < 2 && b.nature >= sim.bot.raiders);
+  // Halfway through the fight the whole clan goes for their core, and builders a bit earlier.
+  const push = open && sim.state.timer > sim.mode.prepare + sim.mode.fight * (builder ? 0.35 : 0.5);
+  const raider = !guard || push || sim.state.safe < 1 || !(sim.state.cores[p.team] > 0);
+  // Builders dig and shop first, and build when the wall is about to fall. Earlier costs them too much gear in long preparations.
+  const buildTime = builder && p.pick > 1 && !open && sim.wallIn < 75;
+  let walls = 0, guns = 0;
+  for (const c of known) if (teamOf(c) === p.team && (c & 15) < 3) { walls++; if (isBuilt(c, "turret")) guns++; }
 
-  const wishes = WISHES[Math.floor(b.nature * 997) % WISHES.length], have: Partial<Record<Kind, number>> = {};
+  // Shared gear is for the whole clan, so they all save for the same next thing.
+  const wishes = WISHES[shared ? "rusher" : type], have: Partial<Record<Kind, number>> = {};
   // What they want most, and the first thing on the list that the pile can pay for now.
   let wish: Kind | undefined, buy: Kind | undefined;
   for (const k of wishes) {
     have[k] = (have[k] ?? 0) + 1;
     const level = k === "bomb" ? p.bombs : k === "pick" || k === "sword" ? p[k] - 1 : k === "bow" || k === "armour" ? p[k] : 0;
     if (level >= have[k]!) continue;
+    // Until there are two turrets, a builder keeps its iron for them.
+    if (buildTime && guns < 2 && next(k)?.cost[2]) continue;
     wish ??= k;
     if (canPay(k)) { buy = k; break; }
+    if (shared && k !== "bomb") break;
   }
   const f = forges[p.team], atForge = Math.hypot(f.x - p.x, f.y - p.y) < sim.rules.forgeReach - 0.3, homeRow = mine(6, mid), middle = mine(w / 2 - 1, teams > 2 ? h / 2 - 1 : mid);
-  if (mayBuy && buy && (!open || atForge)) {
+  const room = walls < 12, turret = canPay("turret") && plenty("turret");
+  // When it is time to build, a builder pays for two turrets before anything else.
+  if (buy && mayBuy(buy) && (!open || atForge) && !(buildTime && guns < 2 && turret)) {
     if (atForge) { b.act = KINDS.indexOf(buy) + 1; b.path = []; b.plan = 0.4; return; }
     return go(mine(6, mid - 2));
   }
 
-  // Whoever has nothing left to wish for helps with that.
-  if ((builds || (!wish && !open)) && walls < 16 && (open ? !raider : sim.wallIn < 60 || !wish)) {
-    // Cheap walls leave what the next wish needs: better gear comes first.
-    const goal = wish && next(wish), spare = (k: Kind) => canPay(k) && next(k)!.cost.every((much, n) => !much || pile[n] - much >= (goal?.cost[n] ?? 0));
-    const kind: Kind | undefined = canPay("turret") ? "turret" : spare("barricade") && sim.rng() < 0.5 ? "barricade" : spare("spikes") ? "spikes" : undefined;
+  if (type !== "rusher" && room && (builder ? buildTime : open ? !raider : sim.wallIn < 60 || !wish)) {
+    // Cheap walls leave what the next wish needs: for the mixed one better gear comes first.
+    const goal = builder && guns < 2 ? (pile[2] > 0 ? next("turret") : undefined) : wish && next(wish), spare = (k: Kind) => canPay(k) && plenty(k) && next(k)!.cost.every((much, n) => !much || pile[n] - much >= (goal?.cost[n] ?? 0));
+    const kind: Kind | undefined = turret && (guns < 2 || spare("turret")) ? "turret" : spare("barricade") && sim.rng() < 0.6 ? "barricade" : spare("spikes") ? "spikes" : undefined;
     if (kind) {
       // Counted from the back of the hall, so that all clans build in the same places. In a corner the enemy comes from two sides.
       const out = kind === "turret" ? 6 + Math.floor(sim.rng() * 2) : 7 + Math.floor(sim.rng() * 2), along = Math.floor(sim.rng() * 6), { x, y } = teams > 2 && sim.rng() < 0.5 ? spot(p.team, 2.5 + along, mid + out - 4.5) : spot(p.team, out + 0.5, mid - 2.5 + along);
@@ -160,9 +177,9 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   if (open) {
     if (!isSafe(p.x, p.y, w, h, sim.state.safe - 0.08)) return go(middle);
     if (raider) {
-      // Alone or hurt you get nowhere, so heal at home, and wait for the others there.
+      // Alone or hurt you get nowhere, so heal at home, and wait for the others there. A rusher does not wait.
       const home = Math.hypot(own.x - p.x, own.y - p.y) < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
-      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < 25 || (home && (p.hp < 85 || together.some((o) => !o.alive || (o.hp < 60 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
+      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < 25 || (home && (p.hp < 85 || type !== "rusher" && together.some((o) => !o.alive || (o.hp < 60 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
       const core = best((i) => (isBuilt(known[i], "core") && teamOf(known[i]) !== p.team ? 1 : 0));
       if (core >= 0 && sim.state.safe === 1) return go(core);
       let near = Infinity, at = -1;
@@ -182,7 +199,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   // A new vein is worth a longer way.
   const lure = sim.bare.size ? best((i) => (known[i] === CELL.GEM && sim.bare.has(i) ? 1 : 0)) : -1;
   if (lure >= 0 && cost[lure] < 60) return go(lure);
-  const g = wish && next(wish), need = MATERIALS.map((_, n) => Math.max(0.35, Math.min(3, ((g?.cost[n] ?? 0) - pile[n]) / 4 + 0.6)));
+  const g = buildTime && guns < 2 ? next("turret") : wish && next(wish), need = MATERIALS.map((_, n) => Math.max(0.35, Math.min(3, ((g?.cost[n] ?? 0) - pile[n]) / 4 + 0.6)));
   const ore = best((i) => { const block = sim.content.blocks[BLOCKS[known[i]] ?? ""]; return block ? MATERIALS.reduce((sum, m, n) => sum + block[m] * need[n], 0) * (0.8 + sim.rng() * 0.4) : 0; });
   if (ore >= 0 && cost[ore] < 9) return go(ore);
   // Nothing in sight, so look for it further from home.
