@@ -192,7 +192,7 @@ export class Tiles extends Mini {
     if (this.done >= this.over_ && this.end > now + T.goodbye) this.end = now + T.goodbye;
     if (now > T.time) this.end = Math.min(this.end, now);
     size.z = this.end < Infinity ? Math.max(0.01, this.end - now) : 0;
-    if (now > this.end && this.fallTo < this.rows) { this.fallTo = this.rows; S.do("collapse", "", 0, -this.rows * TILE * 0.7); }
+    if (now > this.end && this.fallTo < this.rows) { this.fallTo = this.rows; for (const t of [...this.s.things.values()]) if (t.kind === "no") S.remove(t); S.do("collapse", "", 0, -this.rows * TILE * 0.7); }
     if ((now > this.fallAt || now > this.end) && size.r < this.fallTo) size.r = Math.min(this.fallTo, size.r + (now > this.end ? T.breakSpeed * 3 : T.breakSpeed) * dt);
     for (let r = was; r < Math.floor(size.r); r++) S.do("break", "", 0, middle(r, 2).y, 0, r);
     for (const n of this.notes) for (const [id, p] of all) if (id !== n.owner && p.z >= 0 && rowAt(p.y) === n.row - 1) { const far = Math.abs(colAt(p.x) - n.col), fake = this.fake(p, n.row, n.col); if (fake ? far < 1 : far < 2) n.seen.set(id, fake); }
