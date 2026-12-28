@@ -28,6 +28,8 @@ export class Confetti {
     const s = unit(), far = 330 * s;
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, v = far * (i % 3 ? 1 : 0.55) * (0.85 + Math.random() * 0.3); this.bits.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, a, va: 0, w: (i % 3 ? 5 : 7) * s, c: i % 3 ? color : "#ffffff", t: 0, life: 0.8 + Math.random() * 0.4 }); }
   }
+  /** No new paper. What is in the air comes down. */
+  calm(): void { this.many = 0; }
   clear(): void { this.many = 0; if (this.bits.length) { this.bits = []; this.g.clearRect(0, 0, this.w, this.h); } }
   draw(dt: number): void {
     if (this.many) for (this.owed += dt * this.many; this.owed >= 1; this.owed--) this.piece(Math.random() * innerWidth, -20, (Math.random() - 0.5) * 80, innerHeight * 0.2, Math.floor(Math.random() * 99));

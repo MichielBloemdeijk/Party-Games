@@ -27,7 +27,7 @@ export class Ending {
     const done = f.people.filter((p) => p.place).sort((a, b) => a.place! - b.place!);
     if (f.hold || t < 0.9 || !done.length) return;
     if (this.act === 0) { this.act = 1; this.t = 0; this.win(f, done, stake); }
-    if (this.act === 1 && this.t > ALONE) { this.act = 2; this.list(f, done, stake, me); }
+    if (this.act === 1 && this.t > ALONE) { this.act = 2; this.hero!.paper.calm(); this.list(f, done, stake, me); }
     const first = done.filter((p) => p.place === 1).slice(0, 4), rest = done.filter((p) => p.place !== 1);
     // From people who share a place it is you who stands there.
     const own = (p?: Someone) => (p && me && p !== me && p.place === me.place ? me : p), second = own(rest[0]), third = rest[1]?.place === second?.place ? rest.find((p) => p !== second) : own(rest[1]);
