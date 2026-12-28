@@ -6,6 +6,7 @@ import { IDLE, Turret } from "../schema.ts";
 import { PaintSim } from "../sim.ts";
 import { castRay } from "../solids.ts";
 import { wallBetween } from "../squares.ts";
+import { explore, newRoutes, routeTo, terrainOf } from "../terrain.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
 const DT = 1 / 60;
@@ -90,6 +91,22 @@ test("bots aim like people: better at somebody who stands still than at somebody
   };
   const still = hits(false, "hard"), moving = hits(true, "hard"), beginner = hits(true, "easy");
   expect(still).toBeGreaterThan(0.6); expect(moving).toBeLessThan(still * 0.75); expect(moving).toBeGreaterThan(0.1); expect(beginner).toBeLessThan(moving);
+});
+
+test("bots price each place once per search and reconsider the route when danger moves", () => {
+  const t = terrainOf(fieldOf({ map: ".1....", mirror: false })), routes = newRoutes(t.n);
+  let visits = 0;
+  explore(t, routes, 0, (n) => {
+    if (n !== 1) return 1;
+    visits++;
+    return 10;
+  });
+  expect(visits).toBe(1);
+  expect(routeTo(routes, 2)).toEqual([6, 7, 8, 2]);
+
+  explore(t, routes, 0, () => 1);
+  expect(routeTo(routes, 2)).toEqual([1, 2]);
+  expect(routes.price[2]).toBe(3); // Two steps and a jump.
 });
 
 test("the fast check for walls gives the same answer as the slow one", () => {

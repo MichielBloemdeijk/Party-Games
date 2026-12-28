@@ -71,8 +71,8 @@ export const placeOf = (t: Terrain, p: { x: number; y: number; z: number }): num
 };
 
 /** Every place with the price of getting there, and where you come from. */
-export interface Routes { from: number; price: Float32Array; prev: Int32Array; jump: Uint8Array }
-export const newRoutes = (n: number): Routes => ({ from: -1, price: new Float32Array(n), prev: new Int32Array(n), jump: new Uint8Array(n) });
+export interface Routes { from: number; price: Float32Array; entry: Float64Array; prev: Int32Array; jump: Uint8Array }
+export const newRoutes = (n: number): Routes => ({ from: -1, price: new Float32Array(n), entry: new Float64Array(n), prev: new Int32Array(n), jump: new Uint8Array(n) });
 
 const heap: number[] = [], keys: number[] = [];
 function add(node: number, key: number): void {
@@ -105,6 +105,8 @@ function take(): number {
 export function explore(t: Terrain, r: Routes, from: number, price: (node: number) => number): void {
   r.from = from;
   r.price.fill(Infinity);
+  // Cover, teammates and strikes are the same from every direction, but can change by the next search.
+  r.entry.fill(NaN);
   r.prev.fill(-1);
   r.price[from] = 0;
   heap.length = keys.length = 0;
@@ -113,7 +115,8 @@ export function explore(t: Terrain, r: Routes, from: number, price: (node: numbe
     const key = keys[0], at = take();
     if (key > r.price[at]) continue;
     for (const l of t.field.links[at]) {
-      const cost = r.price[at] + price(l.to) + (l.jump ? 1 : 0);
+      if (Number.isNaN(r.entry[l.to])) r.entry[l.to] = price(l.to);
+      const cost = r.price[at] + r.entry[l.to] + (l.jump ? 1 : 0);
       if (cost >= r.price[l.to] - 1e-6) continue;
       r.price[l.to] = Math.fround(cost);
       r.prev[l.to] = at;
