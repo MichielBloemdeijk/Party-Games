@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { play } from "../../../core/client/audio.ts";
 import { software, solid } from "../../../core/client/device.ts";
+import { WORLD, WORLD_AT, noiseUniform, patch } from "../../../core/client/shade.ts";
 import type { Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { CLOSE, buildHand, buildMarker, kindOf, buildPod, close, closeBy, shapesOf, type Marker } from "./marker.ts";
@@ -30,7 +31,7 @@ export class Hands {
   private pod = new THREE.Mesh(new THREE.BufferGeometry(), CLOSE);
   private balls: THREE.InstancedMesh; private paint = close(solid({ color: "#fff", roughness: 0.15 }));
   private lid: THREE.Mesh; private glass = close(new THREE.MeshStandardMaterial({ color: "#ffffff", transparent: true, opacity: 0.26, roughness: 0.05, metalness: 0.1, depthWrite: false }));
-  private puff = new THREE.Group(); private puffPaint = close(new THREE.MeshBasicMaterial({ color: "#fff", toneMapped: false })); private puffAge = 9;
+  private puff = new THREE.Group(); private puffPaint = close(patch(solid({ color: "#fff", roughness: 1, transparent: true, opacity: 0.85, depthWrite: false }), { key: "puff", uniforms: { noise: noiseUniform }, head: `uniform sampler2D noise; ${WORLD}`, vertex: WORLD_AT, light: "totalEmissiveRadiance += diffuseColor.rgb * .28;", last: "float soft_ = abs(dot(normalize(vNormal), normalize(vViewPosition))) + (texture2D(noise, vAt.xy * 1.9 + vAt.z).r - .5) * .7; gl_FragColor.a *= smoothstep(.3, .95, soft_);" })); private puffAge = 9;
   private key = ""; private kind = "";
   private kick = new Spring(420, 26); private roll = new Spring(260, 18); private dip = new Spring(190, 17); private swayX = new Spring(130, 15); private swayY = new Spring(130, 15); private tilt = new Spring(90, 14);
   private raise = 0; private bob = 0; private walk = 0; private yaw = 0; private pitch = 0; private turn = 0; private fast = 0; private wasAir = 0; private fall = 0; private was = 0; private poured = 0;
@@ -40,7 +41,7 @@ export class Hands {
 
   constructor() {
     this.balls = new THREE.InstancedMesh(shapesOf.ball, this.paint, BALLS); this.lid = new THREE.Mesh(shapesOf.half, this.glass); this.lid.renderOrder = 7;
-    for (let i = 0; i < 7; i++) { const b = new THREE.Mesh(shapesOf.ball, this.puffPaint), a = i * GOLD; b.userData.way = new THREE.Vector3(Math.cos(a) * (i ? 0.5 : 0), Math.sin(a) * (i ? 0.5 : 0), 0.35 + (i % 3) * 0.3); this.puff.add(b); }
+    for (let i = 0; i < 3; i++) { const b = new THREE.Mesh(shapesOf.ball, this.puffPaint), a = i * GOLD; b.renderOrder = 8; b.userData.way = new THREE.Vector3(Math.cos(a) * 0.3, Math.sin(a) * 0.3 + 0.12, 0.25 + i * 0.42); this.puff.add(b); }
     this.gun.add(this.body, this.spin, this.right, this.left, this.pod, this.balls, this.lid, this.puff); this.obj.add(this.gun);
     for (const o of [this.body, this.spin, this.right, this.left, this.pod, this.balls, this.lid, ...this.puff.children] as THREE.Mesh[]) { o.frustumCulled = false; o.receiveShadow = !software; }
   }
@@ -100,7 +101,7 @@ export class Hands {
     const size = w?.magazine || 1, full = w?.magazine ? (t < 1 ? step(0.46, 0.72, t) : Math.min(1, self.a.ammo / size)) : 1; this.balls.count = Math.max(full > 0 ? 1 : 0, Math.round(full * BALLS)); this.lid.rotation.set(0, 0, step(0.14, 0.24, t) * (1 - step(0.8, 0.88, t)) * (t < 1 ? 1.9 : 0));
     this.fast = self.a.cd > 0 && this.fast ? Math.max(0, this.fast - dt * 0.8) : Math.max(0, this.fast - dt * 1.4); this.turn += dt * this.fast * 26; this.spin.rotation.z = this.turn;
 
-    this.puffAge += dt; const q = this.puffAge / 0.11; this.puff.visible = q < 1; if (q < 1) { const e = 1 - (1 - q) ** 2; for (const [i, b] of this.puff.children.entries()) { const d = b.userData.way as THREE.Vector3; b.position.set(d.x * e * 0.24, d.y * e * 0.24, d.z * e * 0.5); b.scale.setScalar((i ? 0.055 : 0.09) * (0.5 + e) * (1 - q * q)); } }
+    this.puffAge += dt; const q = this.puffAge / 0.15; this.puff.visible = q < 1; if (q < 1) { const e = 1 - (1 - q) ** 2; for (const [i, b] of this.puff.children.entries()) { const d = b.userData.way as THREE.Vector3; b.position.set(d.x * e * 0.24, d.y * e * 0.24, d.z * e * 0.5); const k = (0.15 - i * 0.025) * (0.55 + e * 0.75) * (1 - q ** 3); b.scale.set(k, k * 0.9, k * 1.15); } }
     this.head.dip = dip * 0.11; this.head.x = sx * 0.016 * S.bob; this.head.y = (0.5 * this.walk - sy) * 0.028 * S.bob; this.head.roll = lean * -0.09 + sx * 0.0035 * S.bob;
   }
   get tip(): THREE.Vector3 { return this.marker!.tip; }
