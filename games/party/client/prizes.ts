@@ -43,7 +43,7 @@ export class Prizes {
     let n = this.beat; while (n + 1 < this.beats.length && this.t >= this.beats[n + 1].at) n++;
     if (n !== this.beat) { this.beat = n; this.turn(this.beats[n], all, me); }
     const b = this.beats[this.beat], W = innerWidth, H = innerHeight, up = W < H, s = this.shot, T = this.triumph!, first = all[0];
-    const place = b?.place ?? 3, list = place === 0, high = H * (list ? up ? 0.4 : 0.5 : place > 1 ? 0.44 : up ? 0.47 : 0.45);
+    const place = b?.place ?? 3, list = place === 0, high = H * (list ? up ? 0.36 : 0.46 : place > 1 ? 0.44 : 0.42);
     s.only = b?.lit ? Math.max(1, place) : 9; s.cup = place < 2; s.left = 0; s.right = list && !up ? W * 0.52 : W; s.hang = list && up;
     // The cup is above the winner, so they start lower.
     s.top = H * (list ? up ? 0.13 : 0.19 : place > 1 ? 0.11 : up ? 0.19 : 0.155); s.feet = s.top + high;
@@ -78,7 +78,7 @@ export class Prizes {
   private list(all: Star[], me: string): void {
     const most = Math.max(1, all[0].points);
     const rows = all.map((p, i) => {
-      const e = el("div", { className: `gh-line-up${p.id === me ? " me" : ""}${i ? "" : " first"}` }, el("b", { className: "nr" }, String(1 + all.filter((q) => q.points > p.points || (q.points === p.points && q.won > p.won)).length)), head(p), el("div", { className: "bar" }, el("i"), el("span", {}, p.id === me ? "You" : p.name)), el("b", { className: "how" }, String(p.points)));
+      const e = el("div", { className: `gh-line-up${p.id === me ? " me" : ""}${i ? "" : " first"}` }, el("b", { className: "nr" }, String(p.place)), head(p), el("div", { className: "bar" }, el("i"), el("span", {}, p.id === me ? "You" : p.name)), el("b", { className: "how" }, String(p.points)));
       e.style.setProperty("--c", p.color); e.style.setProperty("--i", String(all.length - i)); e.style.setProperty("--w", String(Math.max(0.03, p.points / most)));
       return e;
     });

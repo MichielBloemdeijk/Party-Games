@@ -1,6 +1,6 @@
 import { Admin } from "../../../core/client/admin.ts";
 import { play, speaker, volume } from "../../../core/client/audio.ts";
-import { COLORS } from "../../../core/client/character.ts";
+import { COLORS, skinOf } from "../../../core/client/character.ts";
 import { chime } from "../../../core/client/chime.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import "../../../core/client/game-hud.css";
@@ -19,6 +19,7 @@ import { LAWS } from "../../../core/shared/laws.ts";
 import { store } from "../library.ts";
 import type { Fx, Guest, Order, PartyState, Seen, Stage as Part } from "../schema.ts";
 import { worth, type Content } from "../spec.ts";
+import { drawWheel } from "./wheel.ts";
 import { Prizes } from "./prizes.ts";
 import { Stage, type Actor } from "./stage.ts";
 
@@ -30,15 +31,17 @@ const session = watch ? null : await Session.join<PartyState, Content>("party"),
 const stage = new Stage($("game") as HTMLCanvasElement), send = (o: Order) => room.send("order", o);
 const prizes = new Prizes(); $("hud").before(prizes.root);
 const round = new RoundFrame(() => { key = ""; });
-let content: Content | null = null, seen: Seen | null = null, text = "", key = "", part: Part | "" = "", since = 0, lit = -1, ticked = -1;
+let content: Content | null = null, seen: Seen | null = null, text = "", key = "", part: Part | "" = "", since = 0, ticked = -1;
 
 const help = watch ? null : new Help("party");
 help?.set([
-  ["The idea", ["A row of short games out of the whole collection. Every place gives points, and your pillar grows with them. <b>The most points at the end wins.</b>", "The last round counts double."]],
+  ["The idea", ["Every round earns points for your pillar. <b>The highest score wins.</b>", "Last place gets a bonus with six or more players. The final counts double, including that bonus."]],
   ["Every round", ["Vote for one of three games. Every vote is a ticket for the wheel, so more votes make a better chance, but nothing is certain.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
+
+if (menu) $("hud").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: () => { menu.open = true; } }, sign("menu")));
 
 /** A collection of games as a picture: small tiles are short games, wide ones are long. */
 function collection(l: { long: string }): SVGSVGElement {
@@ -62,18 +65,22 @@ room.onMessage("fx", (all: Fx[]) => { if (!round.frame && !document.hidden) for 
 
 // ---------------------------------------------------------------- what is on the screen
 
-const color = (g: Guest) => COLORS[g.color % COLORS.length], skin = (g: Guest) => content!.skins[g.skin] ?? Object.values(content!.skins)[0];
+const color = (g: Guest) => COLORS[g.color % COLORS.length], skin = (g: Guest) => skinOf(content!, g);
 const mug = (id: string) => { const g = seen!.guests[id], f = el("i", { className: "gh-head mug", title: g.name }, face(color(g), skin(g))); f.style.setProperty("--c", color(g)); return f; };
 const name = (id: string) => el("b", { style: `color:${color(seen!.guests[id])}` } as never, seen!.guests[id].name);
 const mine = () => (seen && me in seen.guests ? seen.guests[me] : null);
 function vote(n: number): void { if (!mine() || seen!.votes[me] === n) return; chime(true); send({ k: "vote", n }); }
-const minutes = (game: string) => { const [id, mode] = game.split("/"), big = GAMES[id]?.rounds?.[mode]?.big; return big ? `Up to ${Math.ceil(big / 60)} minutes` : "About 2 minutes"; };
+function details(game: string): string {
+  const [id, mode] = game.split("/"), round = GAMES[id]?.rounds?.[mode];
+  const time = round?.big ? `Up to ${Math.ceil(round.big / 60)} min` : "";
+  return [from(game), time, seen!.writer && !round?.laws.length ? "No law" : ""].filter(Boolean).join(" · ");
+}
 const from = (game: string) => { const g = GAMES[game.split("/")[0]]; return !g || g.name === gameName(game) || g.name === "Minigames" ? "" : g.name; };
 /** Points for the first three places in this round. */
 const worths = () => [1, 2, 3].map((p) => Math.round(worth(content!.world.main.prizes, p) * seen!.times));
 
 function top(...kids: (Node | string)[]): void {
-  const s = seen!, dots = el("div", { className: "dots", ariaLabel: `Round ${s.round} of ${s.rounds}` }, ...Array.from({ length: s.rounds }, (_, i) => el("i", { className: `${i + 1 < s.round || part === "points" && i + 1 === s.round ? "done" : i + 1 === s.round ? "now" : ""}${i + 1 === s.rounds && s.rounds > 1 ? " last" : ""}` })));
+  const s = seen!, dots = el("div", { className: "dots", hidden: s.rounds > 12, ariaLabel: `Round ${s.round} of ${s.rounds}` }, ...Array.from({ length: s.rounds }, (_, i) => el("i", { className: `${i + 1 < s.round || part === "points" && i + 1 === s.round ? "done" : i + 1 === s.round ? "now" : ""}${i + 1 === s.rounds && s.rounds > 1 ? " last" : ""}` })));
   $("top").replaceChildren(el("div", { className: "count" }, el("span", {}, `Round ${s.round} of ${s.rounds}`), dots), ...kids);
 }
 const clock = el("em", { className: "clock" });
@@ -82,44 +89,72 @@ const title = (words: string, ...rest: (Node | string)[]) => el("h1", {}, words,
 /** With its own picture a sign on top of it is not needed. */
 function picture(game: string): HTMLElement { const src = roundImage(game), own = src !== GAMES[game.split("/")[0]]?.image; return el("div", { className: `picture${own ? " own" : ""}` }, el("img", { src, alt: "" }), gameIcon(game)); }
 function option(game: string, i: number): HTMLElement {
-  const s = seen!, voters = Object.keys(s.votes).filter((id) => s.votes[id] === i && s.guests[id]);
-  return el("button", { className: `option${s.votes[me] === i ? " on" : ""}`, disabled: !mine() || part !== "vote", onclick: () => vote(i) },
-    picture(game),
-    el("b", {}, gameName(game)), el("span", { className: "about" }, gameAbout(game)), el("span", {}, [from(game), minutes(game)].filter(Boolean).join(" · ")),
-    el("div", { className: "voters" }, ...voters.map((id) => mug(id))));
+  const detail = details(game);
+  return el("button", { className: "option", disabled: !mine(), onclick: () => vote(i) },
+    picture(game), el("b", {}, gameName(game)), el("span", { className: "about" }, gameAbout(game)),
+    ...(detail ? [el("span", { className: "detail" }, detail)] : []),
+    el("div", { className: "voters" }), el("strong", { className: "tickets" }));
 }
 
+/** Keep each tap target in place while other votes arrive. */
+function ballot(cards: HTMLElement, fresh: boolean): void {
+  const s = seen!;
+  if (fresh) cards.replaceChildren(...s.options.map(option));
+  for (const [i, card] of [...cards.querySelectorAll("button")].entries()) {
+    card.disabled = !mine();
+    const voters = Object.keys(s.votes).filter((id) => s.votes[id] === i && s.guests[id]);
+    card.classList.toggle("on", s.votes[me] === i);
+    card.ariaPressed = String(s.votes[me] === i);
+    const count = card.querySelector<HTMLElement>(".tickets")!, faces = card.querySelector<HTMLElement>(".voters")!;
+    count.hidden = !voters.length;
+    setText(count, String(voters.length));
+    if (faces.dataset.ids === voters.join(",")) continue;
+    faces.dataset.ids = voters.join(",");
+    faces.replaceChildren(...voters.slice(0, 5).map(mug), ...(voters.length > 5 ? [el("b", {}, `+${voters.length - 5}`)] : []));
+  }
+}
+let spin: ((progress: number) => void) | null = null;
 let built = "";
 function build(): void {
   const s = seen!, cards = $("cards"), dock = $("dock");
   // Cards come in once, and not again with every vote.
-  const now = `${s.round} ${part}`, laws = s.writer === me && !s.law; cards.className = part; dock.replaceChildren();
-  $("hud").classList.toggle("seen", now === built); $("hud").classList.toggle("choosing", part === "vote" && laws); built = now;
+  const now = `${s.round} ${part}`, fresh = now !== built, laws = part === "vote" && !!me && s.writer === me && !s.law;
+  cards.className = part;
+  // Do not replace the law buttons underneath a finger, either.
+  if (fresh || !laws) dock.replaceChildren();
+  $("hud").classList.toggle("seen", !fresh); $("hud").classList.toggle("choosing", laws); built = now;
   if (part === "vote") {
-    const chosen = Object.keys(s.votes).length;
-    top(title(s.times > 1 ? "The last one counts double" : "What do we play next?"), el("p", {}, clock, mine() ? s.votes[me] === undefined ? "Tap a game. Every vote is a ticket for the wheel." : `${chosen} of ${s.here.length} voted` : "Everybody is voting"));
-    cards.replaceChildren(...s.options.map(option));
-    if (s.boost && s.writer !== s.boost.id) dock.append(...behind());
-    if (s.writer) dock.append(s.writer === me && !s.law
-      ? el("div", { className: "laws" }, el("p", {}, s.boost?.id === me ? `You are last: ${s.boost.times === 2 ? "double points" : `points × ${s.boost.times}`}. Choose a law:` : "You are last, so you make the rules. Choose a law:"), lawCards(s.cards, s.law, (l) => { chime(true); send({ k: "law", law: l }); }))
-      : el("p", { className: "writer" }, mug(s.writer), s.writer === me ? "You wrote the law: " : name(s.writer), s.law ? s.writer === me ? el("b", {}, LAWS[s.law][0]) : " wrote a law. You will see it soon" : s.boost?.id === s.writer ? ` is last: ${s.boost.times === 2 ? "double" : `${s.boost.times} times the`} points, and chooses a law` : " is last, and chooses a law"));
+    const chosen = s.here.filter((id) => id in s.votes).length;
+    const hint = !mine() ? "Everybody is voting" : s.votes[me] === undefined ? "Tap a game to add a ticket" : `${chosen} of ${s.here.length} voted`;
+    top(title(s.times > 1 ? `Final · ×${s.times} points` : "Pick a game"), el("p", {}, clock, hint));
+    ballot(cards, fresh);
+    if (laws) {
+      if (!dock.querySelector(".laws")) dock.replaceChildren(el("div", { className: "laws" },
+        el("p", {}, s.boost?.id === me ? `Comeback ×${s.boost.times} · Pick a law` : "You’re last. Pick a law"),
+        lawCards(s.cards, s.law, (l) => { chime(true); send({ k: "law", law: l }); })));
+    } else if (s.writer) {
+      const by = s.writer === me ? "You" : name(s.writer);
+      const law = s.law ? s.writer === me ? `picked ${LAWS[s.law][0]}` : "picked a secret law" : "picks a law";
+      dock.append(el("p", { className: "writer" }, mug(s.writer), by, law, ...(s.boost ? [el("b", {}, `×${s.boost.times} bonus`)] : [])));
+    } else dock.append(...behind());
   }
   if (part === "draw") {
-    top(title("The wheel turns"));
-    cards.replaceChildren(...s.options.map(option));
+    top(title(Object.keys(s.votes).length ? "Spin the wheel!" : "No votes? Lucky dip!"));
+    if (fresh) spin = drawWheel(s, cards);
   }
   if (part === "play") {
-    top(title(`Playing: ${gameName(s.trip?.game ?? "")}`), el("p", {}, s.invited.includes(me) ? "Your round is over. Waiting for the others" : "You are in from the next round on"));
+    top(title(gameName(s.trip?.game ?? "")), el("p", {}, watch ? "Round in progress" : s.invited.includes(me) ? "Waiting for the others" : "You join next round"));
     cards.replaceChildren();
   }
   if (part === "points") {
     const best = s.order.filter((id) => s.guests[id].place === 1), g = mine();
     const played = gameName(s.options[s.won] ?? "");
-    top(title(best.length ? `${best.includes(me) && best.length === 1 ? "You" : best.map((id) => s.guests[id].name).join(" and ")} won ${s.dice ? "" : played}!` : "Nobody won"), s.dice ? el("p", {}, "That game did not answer, so luck decided") : "");
+    const winners = best.length > 2 ? `${best.length} players` : best.map((id) => id === me ? "You" : s.guests[id].name).join(" and ");
+    top(title(!best.length ? "Nobody won" : best.length > 1 ? `${winners} tied for first!` : `${winners} won${s.dice ? "" : ` ${played}`}!`), s.dice ? el("p", {}, "That game did not answer, so luck decided") : "");
     // Everybody's place in the round, with what it is worth. The points fly from here to the pillars.
     cards.replaceChildren(...Object.keys(s.guests).filter((id) => s.guests[id].place).sort((a, b) => s.guests[a].place - s.guests[b].place).map((id) => { const e = el("div", { className: `payer${id === me ? " me" : ""}` }, el("b", {}, String(s.guests[id].place)), mug(id), el("i", {}, `+${s.guests[id].gain}`)); e.dataset.id = id; e.style.setProperty("--c", color(s.guests[id])); return e; }));
     if (counting) dock.append(el("p", { className: "close" }, close()));
-    const ready = s.go.length, all = s.here.filter((id) => !s.guests[id].bot).length;
+    const people = s.here.filter((id) => !s.guests[id].bot), ready = people.filter((id) => s.go.includes(id)).length, all = people.length;
     if (g) dock.append(el("button", { className: "big", disabled: s.go.includes(me), onclick: () => { chime(true); send({ k: "go" }); } }, s.go.includes(me) ? "Ready" : s.round >= s.rounds ? "To the prizes" : "Go on", el("small", {}, all > 1 ? `${ready} of ${all}` : clock)));
   }
   if (part === "over") {
@@ -135,14 +170,15 @@ function close(): string {
   const s = seen!, i = s.order.indexOf(me), g = mine(), at = (k: number) => s.guests[s.order[k]];
   if (!g || i < 0) return `${at(0).name} leads with ${at(0).points}`;
   const d = i ? at(i - 1).points - g.points : g.points - (at(1)?.points ?? 0), p = `${d} ${d === 1 ? "point" : "points"}`;
-  return i ? d ? `${p} behind ${at(i - 1).name}` : `As many as ${at(i - 1).name}` : d ? `You lead by ${p}` : "You lead by a hair";
+  if (d) return i ? `${p} behind ${at(i - 1).name}` : `You lead by ${p}`;
+  if (i) return `Level on points with ${at(i - 1).name}`;
+  return g.won > at(1)?.won ? "You lead on wins" : "You lead on a tiebreak";
 }
-const nth = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
-/** Whoever is last can come back in this round. */
+/** Show the combined prize, including the final round multiplier. */
 function behind(): HTMLElement[] {
   const s = seen!, b = s.boost; if (!b || !s.guests[b.id]) return [];
-  const more = b.times === 2 ? "double" : `${b.times} times as many`;
-  return [el("p", { className: "behind" }, mug(b.id), b.id === me ? "You are last, so you get " : `${s.guests[b.id].name} is last and gets `, el("b", {}, `${more} points`))];
+  const who = b.id === me ? "You" : s.guests[b.id].name;
+  return [el("p", { className: "behind" }, mug(b.id), `${who} · Comeback ×${b.times}`, el("b", {}, `+${Math.round(worths()[0] * b.times)} for 1st`))];
 }
 /** After the wheel: what everybody is about to play. */
 function reveal(): void {
@@ -151,8 +187,8 @@ function reveal(): void {
   $("cards").className = "reveal";
   $("cards").replaceChildren(el("div", { className: "bill" },
     el("div", { className: "badge" }, el("i", { className: "burst" }), gameIcon(game)),
-    el("div", {}, el("small", {}, s.round >= s.rounds && s.rounds > 1 ? s.trip?.stake?.title ?? "" : "Next up"), el("h1", {}, gameName(game)), el("p", {}, gameAbout(game)), el("p", { className: "stakes" }, el("i", {}, "1st"), el("b", {}, `+${a}`), el("i", {}, "2nd"), el("b", {}, `+${b}`), el("i", {}, "3rd"), el("b", {}, `+${c}`), ...(s.times > 1 ? [el("strong", {}, "Counts double")] : [])), ...behind(),
-      ...(s.law ? [lawCard(s.law, { extra: mug(s.writer), over: [`“${s.title}”, by ${s.writer === me ? "you" : s.guests[s.writer]?.name ?? "nobody"}`] })] : []))));
+    el("div", {}, el("small", {}, s.round >= s.rounds && s.rounds > 1 ? s.trip?.stake?.title ?? "" : "Next up"), el("h1", {}, gameName(game)), el("p", {}, gameAbout(game)), el("p", { className: "stakes" }, el("i", {}, "1st"), el("b", {}, `+${a}`), el("i", {}, "2nd"), el("b", {}, `+${b}`), el("i", {}, "3rd"), el("b", {}, `+${c}`), ...(s.times > 1 ? [el("strong", {}, `×${s.times} final`)] : [])), ...behind(),
+      ...(s.law ? [lawCard(s.law, { extra: mug(s.writer), over: [`“${s.title}”, by ${s.writer === me ? "you" : s.guests[s.writer]?.name ?? "nobody"}`] })] : s.writer ? [el("p", {}, "No laws in this game")] : []))));
 }
 
 // ---------------------------------------------------------------- the points of a round fly to the pillars
@@ -161,12 +197,12 @@ interface Pay { id: string; from: number; coins: number; gain: number; sent: num
 /** Who gets paid when, the winner last. `done` is when everybody has their points, and `counting` when the new order stands. */
 let pays: Pay[] = [], done = 0, counting = false, before: string[] = [];
 const FLY = 0.55, COIN = 0.045;
-function plan(): void {
+function plan(previous: string[]): void {
   const s = seen!, was = (id: string) => s.guests[id].points - s.guests[id].gain, all = Object.keys(s.guests).filter((id) => s.guests[id].gain > 0).sort((a, b) => s.guests[b].place - s.guests[a].place), gap = Math.min(0.42, 2.8 / Math.max(1, all.length));
   let at = 0.9; counting = false;
   pays = all.map((id, i) => { if (i === all.length - 1) at += 0.35; const g = s.guests[id].gain, p = { id, from: at, coins: Math.min(14, g), gain: g, sent: 0, landed: 0 }; at += gap; return p; });
   done = Math.max(1.4, ...pays.map((p) => p.from + p.coins * COIN + FLY)) + 0.35;
-  before = [...s.order].sort((a, b) => was(b) - was(a) || s.order.indexOf(a) - s.order.indexOf(b));
+  before = [...s.order].sort((a, b) => was(b) - was(a) || previous.indexOf(a) - previous.indexOf(b));
 }
 /** How much of their points somebody has by now, 0..1. */
 const paid = (id: string): number => { if (part !== "points") return 1; const p = pays.find((q) => q.id === id); return !p ? 1 : p.landed / p.coins; };
@@ -218,10 +254,8 @@ let crowned = "";
 
 /** Their place in the party. While the points of a round still fly it is the old one, and nobody has one before the first points. */
 function rank(id: string): string {
-  const g = seen!.guests, old = part === "points" && !counting, all = Object.keys(g);
-  // With just as many points, whoever won more games is in front.
-  const sum = (q: string) => g[q].points - (old ? g[q].gain : 0) + (g[q].won - (old && g[q].place === 1 ? 1 : 0)) / 1000;
-  return all.some((q) => sum(q) >= 1) ? String(1 + all.filter((q) => sum(q) > sum(id)).length) : "";
+  const s = seen!, old = part === "points" && !counting, order = old ? before : s.order;
+  return s.round === 1 && (old || part !== "points") ? "" : String(order.indexOf(id) + 1);
 }
 interface Tag { box: HTMLElement; name: HTMLElement; points: HTMLElement; gain: HTMLElement; rank: HTMLElement; mug: HTMLElement; /** How wide the name is when it is 100 pixels high, and for which name. */ long: number; said: string }
 const tags = new Map<string, Tag>(), ruler = document.createElement("canvas").getContext("2d")!;
@@ -242,7 +276,7 @@ function tag(all: Actor[]): void {
     t.box.classList.toggle("short", short);
     t.box.style.setProperty("--c", a.color); t.box.style.width = `${width.toFixed(1)}px`; t.box.style.fontSize = `${size.toFixed(1)}px`; t.name.style.fontSize = `${fits.toFixed(1)}px`;
     t.box.style.transform = `translate(-50%, 0) translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-    const got = paid(a.id), now = Math.round(g.points - g.gain * (1 - got)), rose = part === "points" && counting ? before.indexOf(a.id) - seen!.order.indexOf(a.id) : 0;
+    const got = paid(a.id), now = Math.round(g.points - g.gain * (1 - got)), rose = part === "points" && counting && seen!.round > 1 ? before.indexOf(a.id) - seen!.order.indexOf(a.id) : 0;
     setText(t.points, String(now)); setText(t.rank, rank(a.id)); t.box.classList.toggle("first", i === 0 && now > 0);
     setText(t.gain, rose > 0 && since < done + 7 ? `+${rose}` : ""); t.gain.classList.toggle("show", rose > 0 && since < done + 7);
   }
@@ -251,24 +285,27 @@ function tag(all: Actor[]): void {
 
 // ---------------------------------------------------------------- every frame
 
-/** When the wheel jumps to which card. It gets slower, and ends at the one that was drawn. */
-const SPIN = 3.4;
-function wheel(): void {
-  const s = seen!, n = s.options.length, jumps = n * 5 + s.won, k = Math.min(1, since / SPIN), at = Math.floor((1 - (1 - k) ** 2.4) * jumps + 0.001), now = n > 1 ? at % n : 0;
-  if (now !== lit && n > 1) tick();
-  lit = now;
-  [...$("cards").children].forEach((c, i) => { c.classList.toggle("lit", i === now); c.classList.toggle("lost", k >= 1 && i !== s.won); });
-}
 let last = performance.now(), shown = false;
 function frame(at: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (at - last) / 1000)); last = at; since += dt;
   if (session) { if (!session.update(admin!, { content: (c) => { content = c; stage.film.glow = c.view.main.bloom; key = ""; } })) return; }
   else { if (!state.content || state.content === "{}") return; if (!content) { content = JSON.parse(state.content) as Content; speaker.volume = volume.value = content.view.main.volume; } }
-  if (state.party !== text) { text = state.party; seen = text ? JSON.parse(text) as Seen : null; key = ""; }
+  if (state.party !== text) {
+    const previous = seen?.order ?? [];
+    text = state.party; seen = text ? JSON.parse(text) as Seen : null; key = "";
+    if (seen?.stage === "points") {
+      if (part !== "points") plan(previous);
+      else if (before.some((id) => !seen!.guests[id]) || before.length !== seen.order.length) {
+        // A new guest took a bot's place mid-count. Settle the score without replaying the coins.
+        quiet(); counting = true; pays = []; crowned = seen.order[0];
+        before = [...seen.order];
+      }
+    }
+  }
   if ((seen?.stage ?? "") !== part) {
-    part = seen?.stage ?? ""; since = 0; lit = -1; shown = false;
-    if (part === "draw") whoosh(); else if (part === "points") { play("break"); plan(); } if (part === "over") prizes.start(Object.keys(seen!.guests).length); else prizes.clear();
+    part = seen?.stage ?? ""; since = 0; spin = null; shown = false; built = "";
+    if (part === "draw") whoosh(); else if (part === "points") play("break"); if (part === "over") prizes.start(Object.keys(seen!.guests).length); else prizes.clear();
     quiet();
   }
   menu?.update(state as never, content as never, me);
@@ -280,9 +317,16 @@ function frame(at: number): void {
   const now = `${part} ${state.players.get(me)?.host} ${shown} ${prizes.done}`;
   if (seen && key !== now + text) {
     key = now + text;
-    if (part === "draw" && shown) reveal(); else build();
+    if (part === "draw" && shown) {
+      // The room becoming ready must not restart the announcement.
+      if (!$("cards").classList.contains("reveal")) reveal();
+    } else build();
   }
-  if (part === "draw") { if (!shown) wheel(); if (since > SPIN + 1 && !shown) { shown = true; chord(); } }
+  if (part === "draw" && !shown) {
+    const duration = Math.min(3.4, content!.world.main.draw * 0.4);
+    spin?.(Math.min(1, since / duration));
+    if (since > duration + 0.8) { shown = true; spin = null; chord(); }
+  }
   if (!seen && watch) { $("top").replaceChildren(el("h1", {}, "Party"), el("p", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet")); $("cards").replaceChildren(); }
   // ---- the stage
   if (part === "points") { pay(); leads(); }
@@ -301,7 +345,7 @@ function frame(at: number): void {
   const box = $("floor").getBoundingClientRect();
   if (menu?.visible && lobby) return stage.draw(dt, [], { left: 0, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 });
   // Next to a law to choose there may be no room for anybody. Then they wait below the screen.
-  const full = part === "vote" && $("hud").classList.contains("choosing") && box.height < 120;
+  const full = !lobby && box.height < (seen?.round === 1 && part !== "points" ? 82 : 110);
   stage.draw(dt, actors, full ? { left: 0, top: innerHeight * 1.3, width: innerWidth, height: innerHeight * 0.5 } : box.height ? box : { left: 0, top: innerHeight * 0.4, width: innerWidth, height: innerHeight * 0.5 });
   $("labels").hidden = full;
   tag(actors);
