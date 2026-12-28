@@ -20,7 +20,9 @@ function letter(ch: string, low: string, high: string, plate: string, tall: numb
 }
 
 interface Piece { obj: THREE.Group; at: THREE.Vector3; turn: number; wait: number; y: number; v: number; tilt: number; tiltV: number; row: number }
-const PARTY = [["#f0304f", "#ff7d7a"], ["#f5701d", "#ffae4a"], ["#f7b412", "#ffe26b"], ["#1fae6b", "#7ce8a0"], ["#1f8fe6", "#74d2ff"]];
+/** The word on top, in colours, and the long one that it stands on. */
+const BIG = "SWARM", LONG = "CONVERGENCE";
+const BRIGHT = [["#f0304f", "#ff7d7a"], ["#f5701d", "#ffae4a"], ["#f7b412", "#ffe26b"], ["#1fae6b", "#7ce8a0"], ["#1f8fe6", "#74d2ff"]];
 /** The name of the game as solid letters that stand on the planet. `reset` lets them fall from the sky, one after the other. */
 export class Logo {
   readonly obj = new THREE.Group();
@@ -32,28 +34,28 @@ export class Logo {
   /** `round` is the radius of the planet it stands on, so that the word follows the ground. */
   constructor(round: number) {
     const row = (word: string, tall: number, y: number, gap: number, color: (i: number) => [string, string, string]) => {
-      const k = tall / 700, widths = [...word].map((c) => LETTERS[c][0] * k), kern = [...word].map((c, i) => (["PA", "AR", "RT", "TY", "GA", "AM"].includes(word[i - 1] + c) ? -0.05 * tall : 0));
+      const k = tall / 700, widths = [...word].map((c) => LETTERS[c][0] * k), kern = [...word].map((c, i) => (["WA", "AR"].includes(word[i - 1] + c) ? -0.05 * tall : 0));
       let x = -(widths.reduce((a, w, i) => a + w + kern[i], 0) + gap * (word.length - 1)) / 2;
       [...word].forEach((c, i) => {
         x += kern[i];
         const mid = x + widths[i] / 2, a = mid / (round + y), obj = letter(c, ...color(i), tall); x += widths[i] + gap;
-        this.all.push({ obj, at: new THREE.Vector3(Math.sin(a) * (round + y), Math.cos(a) * (round + y) - round, 0), turn: -a, wait: 0, y: 0, v: 0, tilt: 0, tiltV: 0, row: word === "PARTY" ? 1 : 0 });
+        this.all.push({ obj, at: new THREE.Vector3(Math.sin(a) * (round + y), Math.cos(a) * (round + y) - round, 0), turn: -a, wait: 0, y: 0, v: 0, tilt: 0, tiltV: 0, row: word === BIG ? 1 : 0 });
         this.obj.add(obj);
       });
     };
-    row("GAMES", 2.15, 0.12, 0.3, () => ["#ffdf9e", "#fffaf0", "#3a2178"]);
-    row("PARTY", 3.35, 2.62, 0.34, (i) => [PARTY[i][0], PARTY[i][1], "#241653"]);
+    row(LONG, 1.5, 1.42, 0.17, () => ["#ffdf9e", "#fffaf0", "#3a2178"]);
+    row(BIG, 2.9, 3.28, 0.3, (i) => [BRIGHT[i][0], BRIGHT[i][1], "#241653"]);
     this.reset(true);
   }
   /** Back into the sky, or on their place at once. */
   reset(done = false): void {
     this.time = 0;
-    this.all.forEach((p, i) => { p.wait = 0.25 + (i < 5 ? i * 0.1 : 0.62 + (i - 5) * 0.14); p.y = done ? 0 : 17; p.v = 0; p.tilt = done ? 0 : (i % 2 ? 0.5 : -0.5); p.tiltV = 0; });
+    this.all.forEach((p, i) => { const n = LONG.length; p.wait = 0.25 + (i < n ? i * 0.05 : 0.68 + (i - n) * 0.14); p.y = done ? 0 : 17; p.v = 0; p.tilt = done ? 0 : (i % 2 ? 0.5 : -0.5); p.tiltV = 0; });
   }
   /** Pushes the letters, for a click or the start. */
   bounce(power = 4): void { this.all.forEach((p, i) => { if (p.y <= 0) { p.v = -power * (0.7 + 0.3 * ((i * 7) % 5) / 5); p.y = 0.001; p.tiltV += (i % 2 ? 1 : -1) * power * 0.35; } }); }
   /** The top of a letter of the first word, for somebody who sits there. */
-  seat(i: number): { x: number; y: number; turn: number } { const p = this.all[5 + i], up = 3.42; return { x: p.at.x - Math.sin(p.turn) * up, y: p.at.y + Math.cos(p.turn) * up + p.y, turn: p.turn + p.tilt }; }
+  seat(i: number): { x: number; y: number; turn: number } { const p = this.all[LONG.length + i], up = 2.97; return { x: p.at.x - Math.sin(p.turn) * up, y: p.at.y + Math.cos(p.turn) * up + p.y, turn: p.turn + p.tilt }; }
   update(dt: number): void {
     this.time += dt;
     this.all.forEach((p, i) => {

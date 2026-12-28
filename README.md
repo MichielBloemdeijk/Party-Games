@@ -1,4 +1,4 @@
-# Party games
+# Swarm Convergence
 
 Games for friends on the same network. One PC runs them, and everybody else only needs a browser, also on a phone. Nothing to install for them, no accounts, and bots fill the empty places.
 
