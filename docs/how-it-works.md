@@ -48,6 +48,24 @@ Every device has a secret player code. The server makes a public id from it, and
 
 When somebody wins a match, the game reports who took part, their place, score, rounds won and falls (`core/shared/result.ts`). Everything ends up in `saves/history.db`, a SQLite file, and `/results` shows the last matches as JSON. Not counted are Practice, matches that the host stops, and people who left or sit out at the end. `npm run dev` uses `history-dev.db`, so testing does not end up between the real matches.
 
+## Looks
+
+A look is a layer on top of a game: the rules and the game's own code do not know about it. Without one, nothing is touched and the game is drawn as it was made.
+
+| File | What it does |
+| --- | --- |
+| `core/shared/looks.ts` | The names of all looks |
+| `core/client/looks/defs.ts` | How each one is drawn: a surface (what things are made of) and a finish (what happens to the whole picture) |
+| `core/client/looks/surface.ts`, `tiles.ts` | Changes how three.js draws every material: wool, clay, dirt, pen strokes, steps in the light |
+| `core/client/looks/screen.ts` | The whole picture: lines, mist, dots, grain, big pixels, glow, a shallow focus, and a sky of its own |
+| `core/client/looks/index.ts` | `Looks`, which a game uses in two lines: `looks.use("splat")` and `looks.render(scene, camera, ...)` |
+| `core/client/looks/picked.ts`, `core/server/looks.ts` | Which look was picked. The server saves it in `saves/looks.json`, and open pages follow within a few seconds |
+| `looks.html`, `core/client/looks/page.ts` | The page `/looks` |
+
+- When a picture takes too long, a look first leaves out smooth edges and dark corners, and then the blur and glow. Next to that, the games draw fewer pixels by themselves, as always. Without a graphics card every game keeps the look it was made with.
+- Small loose bits like sparks and smoke have `userData.bits` on their material, so that they get no lines around them.
+- What belongs to the old sky, like stars, goes in `hide`, because most looks bring a sky of their own.
+
 ## Playing over the internet
 
 A tunnel gives friends outside your network an address, but it also makes all of them look like the PC that runs the server. Tell the server about it with the environment variable `TUNNEL`: the address that friends open, or `1` when you don't know it yet.

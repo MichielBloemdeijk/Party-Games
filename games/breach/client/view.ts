@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { colorOf, COLORS, TEAM_COLORS } from "../../../core/client/character.ts";
 import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
+import { Looks } from "../../../core/client/looks/index.ts";
 import { BLOCKS, BUILT, CELL, teamOf } from "../cave.ts";
 import type { BreachState, Player } from "../schema.ts";
 import type { Content, LevelDef, SkinId } from "../spec.ts";
@@ -20,6 +21,7 @@ interface Flying { obj: THREE.Group; age: number }
 
 export class BreachView {
   readonly renderer: THREE.WebGLRenderer;
+  readonly looks: Looks;
   readonly fx: Effects;
   private scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(34, 1, 1, 160);
@@ -72,6 +74,7 @@ export class BreachView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
+    this.looks = new Looks(this.renderer);
     this.renderer.toneMapping = THREE.NeutralToneMapping;
     this.renderer.shadowMap.enabled = !software;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -311,7 +314,8 @@ export class BreachView {
     this.sun.target.position.set(this.at.x, 0, this.at.y);
     const s = Math.max(12, this.at.zoom), cam = this.sun.shadow.camera;
     if (Math.abs(cam.right - s) > 0.5) { Object.assign(cam, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 60 }); cam.updateProjectionMatrix(); }
-    r.render(this.scene, this.camera);
+    this.looks.use("breach");
+    if (!this.looks.render(this.scene, this.camera, { focus: new THREE.Vector3(this.at.x, 0, this.at.y), me: self?.alive && !wide ? { x: focus.x, y: 0.5, z: focus.y, aim: pos(self).aim } : null, sky: "#2a2430" })) r.render(this.scene, this.camera);
   }
   shake = 1;
 

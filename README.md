@@ -30,6 +30,10 @@ Friends on the same network open the address shown in the lobby, for example `ht
 - **You stay the same player**, also after closing the browser. If your connection drops, you stay in the match for 15 seconds and carry on where you were. After that you still get your score back, as long as the match lasts. In Flare the computer plays for you until you return.
 - **On another device**, open Play on another device under your name and type the code there. Do this too when the address of the games changes, because browsers remember you per address.
 
+## Pick how it looks
+
+Every game can be drawn in other ways, like Ink, Handmade or Torch. Open `/looks` to see each game in the three that fit it best, next to how it was made, and press Pick. It is saved for everybody. While people are in a game only its host can pick, and whoever sits at the computer that runs the games always can. The row Look in the console (T) has all eleven. With `?look=ink` behind the address only you see it, and `?look=now` shows how it was made.
+
 ## Work on it
 
 You need [Git](https://git-scm.com) and Node.js.
@@ -51,6 +55,7 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 | `npm run record` | Records the reference matches again, after a deliberate change to the rules |
 | `npm run arena crumble` | Plays thousands of matches between bots, to [test the balance](docs/balance.md) |
 | `npm run restart flare` | Builds Flare again and restarts it in a running `npm start`, while the other games play on |
+| `npm run looks` | Takes the pictures for the page `/looks` again. `npm run looks splat` or `npm run looks minigames/rocket` takes only those |
 | `npm run export` | Settings, levels and network format as JSON, [for other engines](docs/porting.md) |
 
 **Where things are:** every folder in `games/` is one game, and `core/` is what they share. Games never use each other, so you can change or even rewrite one without touching the rest.

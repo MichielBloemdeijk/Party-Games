@@ -154,6 +154,8 @@ export class ModernBody implements Body {
     this.pivot.add(this.rig);
     const mat = (c: THREE.ColorRepresentation, o: THREE.MeshStandardMaterialParameters = {}): Mat => {
       const m = solid({ color: c, roughness: 0.5, ...o });
+      // Looks draw characters differently from the world around them.
+      (m.defines ??= {}).HERO = "";
       this.mats.push(m);
       return m;
     };

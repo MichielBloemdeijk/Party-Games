@@ -1,6 +1,7 @@
 {
   "name": "Splat",
   "about": "3D paintball shooter. Splat the others before they splat you.",
+  "looks": ["print", "ink", "flat"],
   "rounds": {
     "splatrace": { "name": "Splat", "icon": "<path d=\"M12 3c2 0 2 3 4 3s4-2 5 0-2 3-2 5 4 2 4 5-4 1-6 2-1 5-4 5-2-4-4-5-6 2-7-1 3-3 3-5-3-4-1-6 4 1 5 0 1-3 3-3z\"/>", "laws": ["rink", "tiny", "huge", "coffee", "rubber", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "statues", "cold", "snitch", "pass"], "levels": ["towers", "castle", "speedball", "heights"] }
   }
