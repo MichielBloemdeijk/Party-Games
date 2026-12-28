@@ -34,7 +34,9 @@ export interface Node { x: number; y: number; next: number[]; owner: number; bui
 export interface Move { side: number; from: number; to: number; at: number; army: Army }
 export interface FinaleState { nodes: Node[]; moves: Move[]; act: number; left: number; /** Of one act. */ seconds: number; phase: "map" | "game" | "over"; acts: number; sides: number;
   /** Crowns: every planet gives its owner one every ten seconds, times the number of the act. The most crowns wins. */
-  crowns: number[]; winner: number }
+  crowns: number[]; winner: number;
+  /** Sides that had to draw lots for first place after counting crowns and units. */
+  draw?: number[] }
 
 export type SpotBuilding = "" | "mine" | "fort" | "yard" | "monument";
 /** A planet at the start of the finale. A fort protects, and a yard builds faster. */
@@ -141,7 +143,16 @@ export class Finale {
       const near = s.nodes.map((_, i) => i).filter((i) => !s.nodes[i].gone && !s.nodes[i].home).sort((a, b) => Math.hypot(s.nodes[a].x - h.x, s.nodes[a].y - h.y) - Math.hypot(s.nodes[b].x - h.x, s.nodes[b].y - h.y)).slice(0, 2);
       for (const i of near) { if (!h.next.includes(i)) h.next.push(i); if (!s.nodes[i].next.includes(id)) s.nodes[i].next.push(id); }
     });
-    if (s.act >= s.acts) return this.end([...Array(s.sides).keys()].sort((a, b) => s.crowns[b] - s.crowns[a] || this.units(b) - this.units(a) || a - b)[0]);
+    if (s.act >= s.acts) {
+      const best = Math.max(...s.crowns);
+      const leaders = s.crowns.map((_, side) => side).filter((side) => s.crowns[side] === best);
+      if (leaders.length === 1) return this.end(leaders[0]);
+      const most = Math.max(...leaders.map((side) => this.units(side)));
+      const tied = leaders.filter((side) => this.units(side) === most);
+      if (tied.length === 1) return this.end(tied[0]);
+      s.draw = tied;
+      return this.end(tied[Math.floor(this.rng() * tied.length)]);
+    }
     s.phase = "game";
   }
   /** The game between two acts. The best third gets units, and so does whoever has no planet left and ends in the top half. `order` has the sides, best first. */
