@@ -223,7 +223,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.young.clear();
     // Homes start without storms, and so do the systems around them.
     const calm = new Set(starts.flatMap((h) => [h, ...AROUND[h]]).flatMap((i) => (i < 0 ? [] : [i, ...AROUND[i]])));
-    for (let i = 0; i < SIZE; i++) if (isOpen(land[i]) && !calm.has(i) && this.rng() < level.storms) s.wrecks[i] = stormAt(land, i);
+    for (let i = 0; i < SIZE; i++) if (isOpen(land[i]) && !calm.has(i) && this.rng() < level.storms * this.tuned.world.main.stormShare) s.wrecks[i] = stormAt(land, i);
     s.round = 1;
     s.turn = s.lit = 0;
     this.aimFlare();
@@ -319,7 +319,16 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state, r = this.tuned.world.main;
     if (this.mode.suns) return;
     const flat = { land: this.land, ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks] };
-    for (const [i, kind] of spread(flat, this.young, r.stormGrow, r.stormRim, this.rng)) s.wrecks[i] = kind;
+    const room = Math.floor(this.land.filter(isOpen).length * r.stormLimit) - flat.wrecks.filter(isStorm).length;
+    if (room > 0) {
+      const growth = [...spread(flat, this.young, r.stormGrow, r.stormRim, this.rng)];
+      // Sample without replacement when the last few spaces are contested.
+      while (growth.length > room) {
+        const i = Math.floor(this.rng() * growth.length);
+        growth[i] = growth[growth.length - 1]; growth.pop();
+      }
+      for (const [i, kind] of growth) s.wrecks[i] = kind;
+    }
     this.young.clear();
     for (const i of this.old) if (s.wrecks[i] === WRECK.WRECK) { s.wrecks[i] = stormAt(this.land, i); this.young.add(i); }
     this.old.clear();

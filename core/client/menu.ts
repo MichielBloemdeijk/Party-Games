@@ -207,7 +207,7 @@ export class Menu {
   /** The floor moves on, also when the game has nothing new to tell. */
   private frame = (): void => {
     requestAnimationFrame(this.frame);
-    const l = this.lounge!; if (document.hidden || (!l.shown && !l.leaving)) return;
+    const l = this.lounge!; if (!l.shown && !l.leaving) { l.sleep(); return; } if (document.hidden) return;
     l.draw();
     if (!l.shown || !this.floating) return;
     // The names float over the heads, and make room for each other.
