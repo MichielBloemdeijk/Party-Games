@@ -32,6 +32,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | Path | What it does |
 |---|---|
 | `campaign.ts`, `map.ts` | The rules of the war, and the galaxy |
+| `deck.ts` | Everything you can pick, meet or build: technologies, leaders, plans, titles, wonders, natives, events and votes. Only names, texts and amounts |
 | `finale.ts` | The last battle |
 | `story.ts`, `client/story.ts` | What everybody did, and the prizes and graphs at the end |
 | `sim.ts` | The stages of a turn, who may do what and when, saving, waiting, and asking for rounds of other games |
@@ -39,7 +40,11 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/view.ts`, `client/art.ts` | The map in 3D, in the space and with the planets of `core/client/` |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
 | `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
-| `client/hud.ts`, `client/icons.ts` | Texts, buttons and windows, and the pictures in them |
+| `client/hud.ts`, `client/style.css`, `client/icons.ts` | The bar, the lists, the notifications, the window of a planet and the big button |
+| `client/windows.ts`, `client/windows.css` | The windows: technology, wonders, your empire, deals, fleets, events, votes, laws |
+| `client/report.ts` | What the last turn brought, in short |
+| `client/cards.ts`, `client/pictures/` | The pictures, faces and what a choice costs. A picture has the name of what it is about, and [comes from Blender](../../art/cards/README.md) |
+| `client/tips.ts` | More about something: on hover, or when you hold a finger on it |
 | `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
 
@@ -57,14 +62,22 @@ Paths start in this folder. The parts that every game has are in [How it works](
 
 Everything happens at the same time and in secret, until the bell. The big button at the bottom right says what you can still do. Do it, skip it, or tap **End turn**. When everybody has ended their turn, the bell rings. Tap the button again to change your mind.
 
-1. Tap a planet next to one of your own, or one of your own to defend it. That is where you go yourself.
-2. Send your fleets, build, learn an idea or trade. See [Resources](#resources).
-3. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
-4. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender.
-   The result shows your place, who owns your chosen planet now and the turn you just played. Scroll the standings to see the other changes.
-5. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
+1. Tap a planet next to one of your own, or one of your own to defend it. That is where you go yourself. The window shows which places win there.
+2. Pick a **plan** for the game, if you like. It is secret until the bell.
+   - **Big Mouth:** say you end in the top third. Right brings four of everything, wrong costs two.
+   - **Grudge:** end above one person and take from them, or give it to them. The leader has the most to lose.
+   - **Take Notes:** get science for everybody who ends above you.
+   - **All In:** pay energy, and win your fight for a star at once.
+   - **Day Off:** double from all your planets, but you win and defend none yourself.
+3. Send your fleets, build, learn or make a deal. See [Resources](#resources).
+4. The busiest planet decides the game, and everybody plays it. The last turn of a chapter is always a long game, without laws.
+5. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender. Whoever stayed at a planet that nobody attacked works there, and earns more with a better place.
+   The result shows your place, what you got and what happened in the galaxy.
+6. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
 
-**The map** has rings of planets around a black hole, as many in every ring as there are sides. The further in, the better connected.
+Some turns bring more. On the second and fifth turn of a chapter something happens to everybody, with a choice of two. On the third there is a **vote**, in which whoever is last counts double. On the fourth a **comet** comes down close to whoever is last, and whoever wins there gets a star. Votes start in the second chapter.
+
+**The map** has rings of planets around a black hole, as many in every ring as there are sides. The further in, the better connected. Some planets are closed until somebody owns one next to them. Two or three planets together are a sector: have them all, and every one gives one more of everything.
 
 **On the screen:** what you have and get every turn is in the bar on top. At the right are all empires, your planets and your fleets, on a big enough screen. Tap the chapter to vote on the length of the war.
 
@@ -77,17 +90,30 @@ A chapter is six turns, about twenty minutes, or eight in *every game once*. Aft
 
 ## Resources
 
-- **Energy** feeds fleets and opens gates, **minerals** pay for fleets and buildings, and **science** gives ideas that you keep. Every planet gives one of the three.
+You start with a **leader**, picked from three. Every one is good at something and bad at something else, and nobody else has the same one.
+
+- **Energy** feeds fleets and opens gates, **minerals** pay for fleets and buildings, and **science** gives technologies. Every planet gives one of the three. Whoever is last gets one more of each.
+- **Technologies:** pick one of three cards. There are three branches: Fists for battles, Machines for goods and Friends for everything else. A step opens once you know enough of the one before, and the cards of the third step also give stars. Every next one costs more.
 - **Buildings:** mine, fort, yard and monument, one per planet, three levels.
-- **Fleets** stand somewhere on the map: at home, or above a planet. Tap one in the list and then a planet, or tap a planet and then +.
-  - Together with you, a fleet gets you past the person just ahead of you. If you still lose, it is gone.
+- **Fleets** have a name and stand somewhere on the map: at home, or above a planet. Tap one in the list and then a planet, or tap a planet and then +.
+  - Together with you, a fleet makes your place count better. If you still lose, it is gone. If you win, it learns, and veterans, heroes and legends help more.
   - Alone, it takes a planet where nobody lives and nobody goes. Above somebody's planet it fights the fleets there, and that planet gives nothing this turn.
   - On your own planet it stands guard, so that only the top half can take it.
   - Everybody starts with two. From the third on, they cost energy every turn. What you save fights in the finale.
-- **Finds:** some planets have something special. Dark fuel makes gates cheaper, star steel feeds a fleet, moon spice makes the market better, thinking coral makes ideas cheaper, and old relics give a star every chapter.
-- **Wonders** cost a lot of all three, in five parts that each give stars. Whoever takes the planet takes the wonder.
-- **Deals:** give anything to anybody. The market is always open, at a bad price.
+- **Wonders** cost all three, in three parts. There are eight with a power of their own, like a wall that guards all your planets, and only one side can have each. Whoever takes the planet takes the wonder.
+- **Your palace** stands at home, in five parts. Every part gives a star every chapter, and nobody can take it.
+- **Finds:** some planets have something special. Dark fuel makes gates cheaper, star steel feeds a fleet, moon spice makes the market better, thinking coral makes technologies cheaper, and old relics give a star every chapter.
+- **Who lives there:** natives join whoever pays them or wins there. A monster needs the top third and leaves a star and loot. Pirates steal from everybody next to them, until somebody wins from the top half.
+- **Deals:** give anything to anybody. A **trade route** brings both sides goods every turn and a star every chapter, until one attacks the other. The market is always open, at a bad price.
 - **Your ship** brings one or two of something every chapter. A fast or fierce ship brings energy, a sturdy one or one full of stuff minerals, and a beautiful one science. In a pair the better ship counts.
+
+## Stars
+
+After every chapter you get stars for planets, whole sectors, wonders, monuments, your palace, friends and technologies of the third step. **Your empire** shows where yours come from. Every chapter is worth more than the one before.
+
+- **Titles:** the best at one thing, like The Brain or The Admiral. There are six, and you have to beat whoever has one.
+- **Good neighbour:** attack nobody for a whole chapter and get stars, more for every chapter in a row. You are also harder to attack. So there is a plan for whoever is bad at the games: friends, natives, trade and a palace.
+- **The leader** is worth a star to whoever takes a planet from them, and every planet above two makes your own attacks weaker.
 
 Every chapter also brings a new rule, which the side in last place picks from two. At most three count at once.
 
