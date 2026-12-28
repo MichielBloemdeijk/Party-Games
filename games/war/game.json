@@ -1,0 +1,6 @@
+{
+  "name": "War",
+  "main": true,
+  "about": "All games together: pick a planet, play for it, write laws, and end with one big battle. Start here.",
+  "looks": ["line", "print", "haze"]
+}

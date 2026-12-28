@@ -1,0 +1,234 @@
+import { describe, expect, test } from "vitest";
+import { rngFrom } from "../../../core/shared/random.ts";
+import { Campaign } from "../campaign.ts";
+import { Finale, UNIT_IDS, armyOf, sizeOf } from "../finale.ts";
+import { playWar } from "../simulate.ts";
+import { LAWS, TWISTS, type Twist, type WarRules } from "../spec.ts";
+
+const people = [["ann"], ["bob"], ["cat"], ["dan"]];
+const start = (rules: Partial<WarRules> = {}, twists: Twist[] = []) => { const c = Campaign.start(rngFrom(5), people, rules); c.state.twists = twists; return c; };
+/** Puts people somewhere without looking at the way there, and lets them end in this order. */
+function turn(c: Campaign, at: Record<string, number>, order = Object.keys(at)) {
+  c.state.choices = { ...at }; c.bell();
+  return c.settle(Object.fromEntries(order.map((id, i) => [id, i + 1])));
+}
+const rest = (c: Campaign) => { while (c.state.phase === "choose") { const n = c.state.chapter; turn(c, { ann: c.reach(0)[0] }); if (c.state.chapter !== n) break; } if (c.state.phase === "twist") c.pickTwist(c.state.chooser, c.state.offer[0]); };
+
+describe("who gets a planet", () => {
+  test("without anybody defending, the best attacker gets it, whatever their place", () => {
+    const c = start(); c.state.planets[0].owner = 3;
+    expect(turn(c, { ann: 0, bob: 0, cat: 1, dan: 2 }, ["cat", "dan", "bob", "ann"])).toContainEqual({ planet: 0, from: 3, to: 1 });
+  });
+  test("a defended planet only falls to somebody in the top half who beats the defender", () => {
+    for (const [order, owner] of [[["ann", "bob", "cat", "dan"], 0], [["bob", "ann", "cat", "dan"], 1], [["cat", "dan", "ann", "bob"], 1]] as const) {
+      const c = start(); c.state.planets[0].owner = 1;
+      turn(c, { ann: 0, bob: 0, cat: 2, dan: 3 }, [...order]);
+      expect(c.state.planets[0].owner, order.join()).toBe(owner);
+      expect(c.state.planets[0].shield).toBe(owner === 1);
+    }
+  });
+  test("equal places go to the smaller side, and never to an attacker who only draws with the defender", () => {
+    const c = start(); c.state.planets[1].owner = c.state.planets[2].owner = 0;
+    c.state.choices = { ann: 0, bob: 0 }; c.bell(); c.settle({ ann: 1, bob: 1 });
+    expect(c.state.planets[0].owner).toBe(1);
+    const d = start(); d.state.planets[0].owner = 1;
+    d.state.choices = { ann: 0, bob: 0 }; d.bell(); d.settle({ ann: 1, bob: 1 });
+    expect(d.state.planets[0].owner).toBe(1);
+  });
+  test("a fort counts when nobody is home, but not against the coalition", () => {
+    for (const twists of [[], ["coalition"]] as Twist[][]) {
+      const c = start({}, twists); c.state.planets[0].owner = 1; c.state.planets[0].building = "fort";
+      turn(c, { ann: 0, cat: 2, dan: 3 }, ["cat", "dan", "ann"]);
+      expect(c.state.planets[0].owner).toBe(twists.length ? 0 : 1);
+    }
+  });
+});
+
+test("the busiest planet hosts and is closed for one turn", () => {
+  const c = start();
+  turn(c, { ann: 0, bob: 0, cat: 0, dan: 1 });
+  expect(c.state.host).toBe(0);
+  expect(c.state.planets[0].dark).toBe(true);
+  for (let i = 0; i < 4; i++) expect(c.reach(i)).not.toContain(0);
+  turn(c, { ann: 1 });
+  expect(c.state.planets[0].dark).toBe(false);
+});
+
+test("leaving doesn't dodge an attack, but afterwards the planets are safe and earn only for the turns they were there", () => {
+  const c = start(); c.state.planets[0].owner = 1; c.state.planets[1].owner = 1;
+  c.setAway(1, true);
+  turn(c, { ann: 0 });
+  expect(c.state.planets[0].owner).toBe(0);
+  expect(c.reach(0)).not.toContain(1);
+  rest(c);
+  expect(c.state.planets[1].owner).toBe(1);
+  expect(c.state.sides[1].stars).toBe(0);
+});
+
+test("breaking a promise costs stars, and the victim gets them", () => {
+  const c = start({}, ["pacts"]); c.state.sides[0].stars = 5; c.state.planets[0].owner = 1;
+  expect(c.makePact(0, 1)).toBe(true);
+  expect(c.makePact(0, 2)).toBe(false);
+  turn(c, { ann: 0 });
+  expect([c.state.sides[0].stars, c.state.sides[1].stars, c.allied(0, 1)]).toEqual([3, 2, false]);
+});
+
+describe("the length of a war", () => {
+  test("changes when more than half want it, and not before", () => {
+    const c = start({ chapters: 6 });
+    c.voteLength(0, 10); c.voteLength(1, 10);
+    expect(c.state.rules.chapters).toBe(6);
+    c.voteLength(2, 10);
+    expect(c.state.rules.chapters).toBe(10);
+  });
+  test("can only end the chapter that is being played, or continue after the last one, when everybody agrees", () => {
+    const c = start({ chapters: 6 }); rest(c);
+    for (const i of [0, 1, 2]) c.voteLength(i, 2);
+    expect(c.state.rules.chapters).toBe(6);
+    c.voteLength(3, 2);
+    expect(c.state.rules.chapters).toBe(2);
+    for (const i of [0, 1, 2]) c.voteLength(i, 5);
+    expect(c.last).toBe(true);
+    c.voteLength(3, 5);
+    expect(c.last).toBe(false);
+  });
+  test("doesn't wait for somebody who left", () => {
+    const c = start({ chapters: 6 });
+    c.setAway(2, true); c.setAway(3, true);
+    c.voteLength(0, 3); c.voteLength(1, 3);
+    expect(c.state.rules.chapters).toBe(3);
+  });
+});
+
+test("a saved war goes on exactly the same", () => {
+  const c = start({ chapters: 8 });
+  for (let i = 0; i < 4; i++) rest(c);
+  const copy = new Campaign(rngFrom(9), JSON.parse(JSON.stringify(c.state))), same = new Campaign(rngFrom(9), c.state);
+  rest(copy); rest(same);
+  expect(copy.state).toEqual(same.state);
+});
+
+test("every war ends, for 2 to 12 sides and every length", () => {
+  const seen = new Set<string>();
+  for (let sides = 2; sides <= 12; sides++) for (const chapters of [1, 4, 12]) {
+    const r = playWar({ sides, size: sides > 6 ? 1 : 2, seed: sides * 50 + chapters, rules: { chapters, acts: 3 }, each: (c) => {
+      c.state.twists.forEach((t) => seen.add(t));
+      expect(c.state.twists.length).toBeLessThanOrEqual(3);
+      c.state.sides.forEach((_, i) => expect(c.reach(i).length).toBeGreaterThan(0));
+    } });
+    expect(r.c.state.phase).toBe("over");
+    expect(r.turns).toBe(chapters * 6);
+  }
+  expect(seen.size).toBe(Object.keys(TWISTS).length);
+}, 30_000);
+
+
+describe("resources", () => {
+  const rich = (c: Campaign, n = 30) => { for (const x of c.state.sides) x.goods = { energy: n, minerals: n, science: n }; return c; };
+  test("planets give what they are made of, and a mine gives more", () => {
+    const c = rich(start()), kind = c.state.planets[0].kind; c.state.planets[0].owner = 0;
+    expect(c.yields(0)[kind]).toBe(3);
+    expect(c.build(0, 0, "mine")).toBe(true); expect(c.build(0, 0, "mine")).toBe(true);
+    expect(c.yields(0)[kind]).toBe(7);
+    expect(c.build(1, 0, "fort")).toBe(false);
+  });
+  test("a fleet can win a fight you would have lost, and is gone when you still lose", () => {
+    for (const [fleet, order, owner, left] of [[false, ["bob", "ann", "cat"], 1, 1], [true, ["bob", "ann", "cat"], 0, 1], [true, ["bob", "cat", "ann"], 1, 0]] as const) {
+      const c = start(), at = c.reach(0)[0]; c.state.planets[at].owner = 1;
+      expect(c.choose("ann", at, fleet)).toBe(true); expect(c.choose("bob", at)).toBe(true); c.state.choices.cat = (at + 2) % 4; c.bell();
+      c.settle(Object.fromEntries(order.map((id, i) => [id, i + 1])));
+      expect([c.state.planets[at].owner, c.state.sides[0].fleets], order.join()).toEqual([owner, left]);
+    }
+  });
+  test("nobody can take more fleets along than they have, or keep more than they can feed", () => {
+    const c = Campaign.start(rngFrom(1), [["ann", "abe"], ["bob"]]);
+    expect(c.choose("ann", c.reach(0)[0], true)).toBe(true);
+    expect(c.choose("abe", c.reach(0)[0], true)).toBe(false);
+    c.state.sides[0].fleets = 6; turn(c, { ann: c.reach(0)[0] });
+    expect(c.state.sides[0].fleets).toBe(5);
+  });
+  test("a wonder goes to whoever takes the planet", () => {
+    const c = rich(start()); c.state.planets[0].owner = 1; c.state.planets[1].owner = 1;
+    expect(c.raise(1, 0)).toBe(true);
+    rich(c); expect(c.raise(1, 1)).toBe(false);
+    const before = c.income(0); turn(c, { ann: 0 });
+    expect(c.income(0) - before).toBe(3);
+  });
+  test("deals and the market never make or lose more than they say", () => {
+    const c = rich(start(), 9);
+    expect(c.give(0, 1, "energy", 4)).toBe(true); expect(c.give(0, 1, "energy", 6)).toBe(false); expect(c.give(0, 1, "energy", -3)).toBe(false);
+    expect(c.trade(0, "minerals", "science", 3)).toBe(true); expect(c.trade(0, "minerals", "science")).toBe(false);
+    expect([c.state.sides[0].goods, c.state.sides[1].goods.energy]).toEqual([{ energy: 5, minerals: 0, science: 12 }, 13]);
+  });
+  test("a ship helps a little, once a chapter", () => {
+    const c = start();
+    expect(c.shipGift(0, "energy", 99)).toBe(true); expect(c.shipGift(0, "energy", 1)).toBe(false);
+    expect(c.state.sides[0].goods.energy).toBe(5);
+  });
+});
+
+test("last place on the busiest planet writes a law, which stays, and at most two count", () => {
+  const c = start({ chapters: 40 });
+  for (let i = 0; i < 6; i++) {
+    c.state.planets[0].dark = false; turn(c, { ann: 0, bob: 0, cat: 0 }, ["bob", "ann", "cat"]);
+    if (c.state.phase === "twist") c.pickTwist(c.state.chooser, c.state.offer[0]);
+    const card = c.state.cards[1];
+    expect(c.state.writer).toBe("cat");
+    expect(c.writeLaw("ann", card, "no")).toBe(false);
+    expect(c.writeLaw("cat", card, "  My   law ")).toBe(true);
+    expect(c.state.planets[0].laws.at(-1)).toEqual({ law: card, title: "My law", by: "cat" });
+    expect(LAWS[card]).toBeDefined();
+  }
+  expect(c.state.planets[0].laws.length).toBe(2);
+});
+
+test("the war goes on with two thirds, or half after 20 minutes but not twice in a row", () => {
+  const c = Campaign.start(rngFrom(1), Array.from({ length: 10 }, (_, i) => [`p${i}`])), here = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+  expect([c.needed(0), c.needed(20)]).toEqual([7, 5]);
+  expect(c.resume(here(5), 3)).toBe(false); expect(c.resume(here(5), 20)).toBe(true);
+  expect(c.state.sides.filter((s) => s.away).length).toBe(5);
+  expect(c.resume(here(6), 60)).toBe(false); expect(c.resume(here(7), 0)).toBe(true);
+});
+
+describe("the finale", () => {
+  const war = (acts = 4) => { const c = start({ chapters: 1, acts }); while (c.state.phase === "choose") turn(c, { ann: c.reach(0)[0], bob: c.reach(1)[0] }); return Finale.from(rngFrom(2), c); };
+  test("the most stars makes the Emperor, and the finale the other winner", () => {
+    const { c, f } = playWar({ sides: 5, size: 2, seed: 3, rules: { chapters: 2 } }), s = c.state;
+    expect(Math.max(...s.sides.map((x) => x.stars))).toBe(s.sides[s.emperor].stars);
+    expect(s.standing).toBe(f.state.winner);
+    expect(f.state.crowns[s.standing]).toBe(Math.max(...f.state.crowns));
+  });
+  test("every unit beats one other and loses to the third", () => {
+    for (const [i, u] of UNIT_IDS.entries()) {
+      const wins = UNIT_IDS.map((v) => { const f = war(), n = f.state.nodes[0]; n.owner = -1; n.building = ""; n.armies = { 0: { ...armyOf(), [u]: 20 }, 1: { ...armyOf(), [v]: 20 } }; for (let t = 0; t < 400; t++) f.tick(0.25); return sizeOf(n.armies[0]) > sizeOf(n.armies[1]); });
+      expect(wins.filter(Boolean).length, `${u} ${i} ${wins}`).toBeGreaterThanOrEqual(1);
+      expect(wins.every(Boolean)).toBe(false);
+    }
+  });
+  test("a ship can't be entered or eaten, and always has somewhere to go", () => {
+    const f = war(3), s = f.state, home = s.nodes.findIndex((n) => n.home && n.owner === 1), next = s.nodes[home].next[0];
+    s.nodes[next].armies[0] = armyOf(20);
+    expect(f.send(0, next, home)).toBe(false);
+    while (s.phase !== "over") { f.tick(0.5); f.played([1, 0, 2, 3]); }
+    for (const n of s.nodes.filter((x) => x.home)) { expect(n.gone).toBe(false); expect(n.next.length).toBeGreaterThan(0); }
+    expect(s.nodes.filter((n) => !n.gone && !n.home).length).toBe(5);
+    expect(s.act).toBe(3);
+  });
+});
+
+test("the last turn of a chapter is a long game, and every short game comes along before one comes back", () => {
+  const games = Array.from({ length: 17 }, (_, i) => `g${i}`), c = Campaign.start(rngFrom(3), people, { chapters: 3, turns: 6 }, games, {}, [], ["breach", "flare"]), s = c.state, seen: string[] = [], long: string[] = [];
+  while (s.phase !== "finale") {
+    if (s.phase === "twist") { c.pickTwist(s.chooser, s.offer[0]); continue; }
+    people.flat().forEach((id, i) => c.choose(id, c.reach(c.sideOf(id))[i % 2] ?? c.reach(c.sideOf(id))[0]));
+    c.bell();
+    const kept = s.planets[s.host].game, game = c.big || kept;
+    (c.big ? long : seen).push(game);
+    c.countGame(game);
+    const host = s.host, was = c.big;
+    c.settle(Object.fromEntries(people.flat().map((id, i) => [id, i + 1])));
+    if (was) expect(s.planets[host].game).toBe(kept);
+  }
+  expect(long).toEqual(["breach", "flare", "breach"]);
+  expect(new Set(seen).size).toBe(seen.length);
+});
