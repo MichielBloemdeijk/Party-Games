@@ -49,7 +49,7 @@ function picture(C: Country, level: LevelDef, fields: Field[]): THREE.CanvasText
   cv.width = Math.round(W * px); cv.height = Math.round(D * px);
   // The big colours come from a coarse grid, that gets smooth when it is drawn large.
   const N = 5, nx = Math.ceil(W / N), ny = Math.ceil(D / N), low = document.createElement("canvas"), img = new ImageData(nx, ny), c = new THREE.Color();
-  const grass = new THREE.Color(level.grassColor), dry = new THREE.Color("#c2b45c"), deep = new THREE.Color("#5c9650"), rock = new THREE.Color("#a8968c"), sand = new THREE.Color("#ead2a0"), snow = new THREE.Color("#f6f7ff"), clay = new THREE.Color("#cf8a55"), quarry = C.depots.find((d) => d.look === "quarry");
+  const grass = new THREE.Color(level.grassColor), dry = new THREE.Color("#c2b45c"), deep = new THREE.Color("#5c9650"), rock = new THREE.Color("#a8968c"), sand = new THREE.Color("#ead2a0"), snow = new THREE.Color("#dfe5f3"), clay = new THREE.Color("#cf8a55"), quarry = C.depots.find((d) => d.look === "quarry");
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const x = (i + 0.5) * N - PAST, y = (j + 0.5) * N - PAST, h = landAt(C, x, y), sx = landAt(C, x + 3, y) - landAt(C, x - 3, y), sy = landAt(C, x, y + 3) - landAt(C, x, y - 3), steep = Math.hypot(sx, sy) / 6;
     const n = Math.sin(x * 0.031 + Math.sin(y * 0.023) * 2) * Math.cos(y * 0.037 + 1) * 0.5 + 0.5, m = Math.sin(x * 0.11 + y * 0.05) * Math.sin(y * 0.13 - x * 0.03);

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { solid, software } from "../../../core/client/device.ts";
 import type { Country } from "../country.ts";
+import { clears } from "./clear.ts";
 
 // Everything in the country that stands still is made of flat shapes with one picture on them: walls, windows, roof tiles and all signs.
 // That way a whole town costs one draw call, also with Low graphics. x is ahead, y is up and z is to the right.
@@ -48,7 +49,7 @@ export class Atlas {
     signs.slice(0, 30).forEach((rows, i) => { const c: Cell = [(i % 5) * 384, 1600 + Math.floor(i / 5) * 192, 384, 192]; this.put(`sign${i}`, c); pointer(g, l, c, rows); });
     this.map = new THREE.CanvasTexture(a); this.map.colorSpace = THREE.SRGBColorSpace; this.map.anisotropy = 8;
     this.lit = new THREE.CanvasTexture(b); this.lit.colorSpace = THREE.SRGBColorSpace; this.lit.anisotropy = 4;
-    this.look = solid({ map: this.map, emissiveMap: this.lit, emissive: "#ffffff", emissiveIntensity: 1, vertexColors: true, roughness: 0.82 });
+    this.look = clears(solid({ map: this.map, emissiveMap: this.lit, emissive: "#ffffff", emissiveIntensity: 1, vertexColors: true, roughness: 0.82 }));
   }
   /** How bright windows and lamps are. */
   set glow(k: number) { (this.look as THREE.MeshStandardMaterial).emissiveIntensity = k; }

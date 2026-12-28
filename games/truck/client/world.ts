@@ -8,6 +8,7 @@ import { Flock, type Body } from "./flock.ts";
 import { Atlas, Kit } from "./kit.ts";
 import { Land, fieldsOf, inside } from "./land.ts";
 import { Landmarks, signsOf } from "./landmarks.ts";
+import { lookAt } from "./clear.ts";
 import { plant } from "./plants.ts";
 import { furnish } from "./props.ts";
 import { Roads } from "./roads.ts";
@@ -44,6 +45,7 @@ export class World {
     this.lamps.obj.visible = on > 0.02;
   }
   update(camera: THREE.Vector3, frustum: THREE.Frustum, see: { x: number; y: number }, bodies: readonly Body[], cams: Iterable<Cam>, who: (id: string) => string, dt: number): void {
+    const h = this.C.height(see.x, see.y) + 1.8; lookAt(see.x, h, see.y, Math.hypot(camera.x - see.x, camera.y - h, camera.z - see.y) < 60);
     this.flock.update(camera, frustum, see, bodies, dt, software ? 0.62 : 1); this.marks.update(see, camera, Math.max(0, this.night), dt); this.cams.update(this.C, cams, who, dt);
   }
   /** A speed camera saw somebody. */

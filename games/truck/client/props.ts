@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { solid } from "../../../core/client/device.ts";
 import { dice } from "../../../core/client/nature.ts";
 import { YARD, type Country } from "../country.ts";
+import { clears } from "./clear.ts";
 import type { Flock, Knock } from "./flock.ts";
 import type { Field } from "./land.ts";
 import { Mold } from "./shapes.ts";
@@ -13,7 +14,7 @@ const SHAPES: Record<string, (m: Mold) => void> = {
   snowman: (m) => { ball(m, "#fbfcff", 0, 0.62, 0, 0.75, [1, 0.92, 1]); ball(m, "#fbfcff", 0, 1.6, 0, 0.55); ball(m, "#fbfcff", 0, 2.35, 0, 0.38); m.add(new THREE.ConeGeometry(0.09, 0.6, 5), "#f28a2e", [0.6, 2.35, 0], [0, 0, -1.57]); for (const z of [-0.15, 0.15]) ball(m, D, 0.34, 2.48, z, 0.06, [1, 1, 1], 5); tube(m, D, 0, 2.68, 0, 0.44, 0.07, 9); tube(m, D, 0, 2.92, 0, 0.28, 0.46, 9); tube(m, "#e4473c", 0, 2.02, 0, 0.42, 0.18, 9); for (const s of [1, -1]) box(m, "#7a5038", 0, 1.8, s * 0.85, 0.07, 0.07, 1, [s * -0.5, 0, 0]); },
   post: (m) => { box(m, "#f4f1ea", 0, 0.5, 0, 0.12, 1, 0.24); box(m, D, 0, 0.78, 0, 0.13, 0.22, 0.25); },
   cone: (m) => { box(m, "#e8532e", 0, 0.05, 0, 0.7, 0.1, 0.7); m.add(new THREE.ConeGeometry(0.28, 1, 8, 1, true), "#f0632f", [0, 0.58, 0]); tube(m, "#fff4e2", 0, 0.56, 0, 0.185, 0.24, 8, 0.12); },
-  hay: (m) => { m.add(new THREE.CylinderGeometry(1, 1, 1.5, 10, 1, true), "#e2b956", [0, 0.98, 0], [Math.PI / 2, 0, 0]); for (const z of [0.77, -0.77]) m.add(new THREE.CircleGeometry(1, 10), "#cf9f40", [0, 0.98, z * 0.975], [0, z > 0 ? 0 : Math.PI, 0]); },
+  hay: (m) => { m.add(new THREE.CylinderGeometry(1, 1, 1.5, 10, 1, true), "#e2b956", [0, 0.98, 0], [Math.PI / 2, 0, 0]); for (const z of [0.77, -0.77]) m.add(new THREE.CircleGeometry(1, 10), "#cf9f40", [0, 0.98, z * 0.975], [0, z > 0 ? 0 : Math.PI, 0]); for (const z of [0.76, -0.76]) for (const [r, c] of [[0.72, "#b9852f"], [0.55, "#d9ad4e"], [0.28, "#b9852f"]] as const) m.add(new THREE.CircleGeometry(r, 7), c, [0, 0.98, z + Math.sign(z) * (0.8 - r) * 0.03], [0, z > 0 ? 0 : Math.PI, 0]); },
   fence: (m) => { for (const x of [-1.9, 1.9]) box(m, "#efe4cf", x, 0.6, 0, 0.2, 1.25, 0.2); for (const y of [0.5, 0.95]) box(m, "#fff6e3", 0, y, 0.02, 4.1, 0.2, 0.1); },
   mailbox: (m) => { box(m, "#8a5b3c", 0, 0.55, 0, 0.14, 1.1, 0.14); box(m, "#e4473c", 0, 1.22, 0, 0.75, 0.32, 0.4); m.add(new THREE.CylinderGeometry(0.2, 0.2, 0.75, 8, 1, false, 0, Math.PI), "#e4473c", [0, 1.38, 0], [Math.PI / 2, 0, Math.PI / 2]); box(m, "#ffd23f", 0.1, 1.62, 0.23, 0.08, 0.4, 0.05); },
   bench: (m) => { for (const x of [-0.8, 0.8]) box(m, D, x, 0.25, 0, 0.12, 0.5, 0.5); box(m, "#c98544", 0, 0.52, 0, 2.1, 0.1, 0.55); box(m, "#c98544", 0, 0.95, -0.26, 2.1, 0.4, 0.09); },
@@ -37,7 +38,7 @@ const HITS: Record<string, [r: number, how: Knock, sound: string, end: number, s
 
 /** Puts them everywhere that they make sense. */
 export function furnish(C: Country, F: Flock, fields: Field[], color: (n: number) => string): void {
-  const look = solid({ vertexColors: true, roughness: 0.75 }), rnd = dice(23), R = (a: number, b: number) => a + rnd() * (b - a);
+  const look = clears(solid({ vertexColors: true, roughness: 0.75 })), rnd = dice(23), R = (a: number, b: number) => a + rnd() * (b - a);
   for (const [name, draw] of Object.entries(SHAPES)) { const m = new Mold(), h = HITS[name]; draw(m); F.kind(name, { near: m.make(), end: h[3], look, shadow: name !== "post" && name !== "gnome", size: h[4], hit: { r: h[0], how: h[1], sound: h[2] } }); }
   const put = (kind: string, x: number, y: number, a = rnd() * 6.28, size = 1, tint?: string) => F.add(kind, { x, y, h: C.height(x, y), a, size, color: tint });
   const clear = (x: number, y: number, gap = 0.5) => { const g = C.ground(x, y); return g.off > gap && g.depot < 0 && C.land(x, y) > 1 && C.boxesAt(x, y).every((b) => Math.hypot(b.x - x, b.y - y) > b.r * 0.9 + 0.8); };
@@ -77,7 +78,7 @@ export function furnish(C: Country, F: Flock, fields: Field[], color: (n: number
   }
   // Every yard has a man of air next to its entrance, in its own colour, and something of its own.
   for (const d of C.depots) {
-    for (const v of [-YARD.wide / 2 - 2.2, YARD.wide / 2 + 2.2]) { const p = C.out(d, YARD.deep / 2 - 5, v); put("dancer", p.x, p.y, d.a, 1, color(d.n)); }
+    for (const v of [-YARD.wide / 2 - 4.6, YARD.wide / 2 + 4.6]) { const p = C.out(d, YARD.deep / 2 - 15, v); put("dancer", p.x, p.y, d.a, 1, color(d.n)); }
     for (const [v0, v1] of [[-1, -1], [1, 1]]) for (let u = -YARD.deep / 2 + 3; u < YARD.deep / 2 - 10; u += 4.1) { const p = C.out(d, u, v0 * (YARD.wide / 2 + 1.4) + v1 * 0); if (C.ground(p.x, p.y).off > 1.5) put(d.look === "harbour" || d.look === "quarry" ? "fence" : "fence", p.x, p.y, d.a); }
     const own = { harbour: "crate", town: "gnome", hut: "bench", market: "crate", quarry: "cone", zoo: "flamingo", mill: "bin" }[d.look] ?? "crate";
     for (let i = 0; i < 7; i++) { const p = C.out(d, -YARD.deep / 2 + 1.5 + (i % 2) * 1.3, 2.5 + (i >> 1) * 1.3 + (i > 5 ? 26 : 0)); put(own, p.x, p.y, d.a + R(-0.4, 0.4)); }

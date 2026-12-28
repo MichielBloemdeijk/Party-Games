@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { clock } from "../../../core/client/shade.ts";
+import { software } from "../../../core/client/device.ts";
 import { YARD, type Country } from "../country.ts";
 import { ADS_MANY, type Atlas, Kit, type SignRow } from "./kit.ts";
 import type { Mover } from "./town.ts";
@@ -14,7 +15,12 @@ export function signsOf(C: Country, color: (n: number) => string): { x: number; 
   for (const [id, n] of C.nodes.entries()) {
     if (n.out.length < 3) continue;
     for (const e of n.out) {
-      const r = C.roads[e.road], way = Math.sign(e.s1 - e.s0) || 1, far = Math.min(Math.abs(e.s1 - e.s0) * 0.5, r.kind === "main" ? 48 : 36), q = C.at(r, e.s0 + way * far), dx = -q.dx * way, dy = -q.dy * way, p = C.at(r, e.s0 + way * 10), px = -p.dx * way, py = -p.dy * way, rows: (SignRow & { left: number })[] = [];
+      const r = C.roads[e.road], way = Math.sign(e.s1 - e.s0) || 1, long = Math.abs(e.s1 - e.s0), o = r.half + (r.kind === "main" ? 2.4 : 2.9);
+      let far = Math.min(long * 0.5, r.kind === "main" ? 48 : 36);
+      // Not where trucks cut the corner into a yard.
+      const tight = (s: number) => { const q = C.at(r, e.s0 + way * s), x = q.x + q.dy * way * o, y = q.y - q.dx * way * o; return C.depots.some((d) => { const c = Math.cos(d.a), n = Math.sin(d.a), dx = x - d.x, dy = y - d.y; return Math.abs(dx * c + dy * n) < YARD.deep / 2 + 7 && Math.abs(dy * c - dx * n) < YARD.wide / 2 + 20; }); };
+      while (tight(far) && far < long - 12) far += 4;
+      const q = C.at(r, e.s0 + way * far), dx = -q.dx * way, dy = -q.dy * way, p = C.at(r, e.s0 + way * 10), px = -p.dx * way, py = -p.dy * way, rows: (SignRow & { left: number })[] = [];
       for (const d of C.depots) {
         if (d.node === id) { rows.push({ name: d.name, color: color(d.n), turn: Math.atan2(px * (d.y - n.y) - py * (d.x - n.x), px * (d.x - n.x) + py * (d.y - n.y)), left: 0 }); continue; }
         const g = C.guide(p.x, p.y, Math.atan2(py, px), d.n, 34, 0), turn = Math.atan2(px * g.dy - py * g.dx, px * g.dx + py * g.dy);
@@ -23,7 +29,7 @@ export function signsOf(C: Country, color: (n: number) => string): { x: number; 
       }
       rows.sort((a, b) => a.left - b.left);
       if (!rows.length || q.bridge || q.ford) continue;
-      const big = r.kind === "main", o = r.half + (big ? 2.4 : 2.9), x = q.x - dy * o, y = q.y + dx * o;
+      const big = r.kind === "main", x = q.x - dy * o, y = q.y + dx * o;
       if (C.ground(x, y).depot >= 0 || C.ground(x, y).off < 1) continue;
       out.push({ x, y, h: C.height(x, y), a: Math.atan2(-dy, -dx), big, rows: rows.slice(0, 3).sort((a, b) => a.turn - b.turn) });
     }
@@ -53,9 +59,9 @@ export class Landmarks {
         turn.add(...w.children.slice()); w.add(turn); this.alive.push({ obj: w, step: (time) => { turn.rotation.x = time * 0.55 + t.x; } });
       } else if (t.what === "lighthouse") {
         for (let i = 0; i < 5; i++) k.tube(i % 2 ? "#ffffff" : "#e2473c", 0, 2.2 + i * 4.4, 0, 3 - i * 0.28, 4.4, { top: 2.72 - i * 0.28, sides: 12 }); k.tube("#3a3648", 0, 22.3, 0, 2.5, 0.5, { sides: 12 }); k.tube("#ffffff", 0, 23.7, 0, 1.2, 2.4, { sides: 8, cell: "white" }); k.add(new THREE.ConeGeometry(1.9, 1.8, 10), "#e2473c", [0, 25.8, 0]); k.box("#ffffff", 3.6, 1.8, 3.4, 5, 3.6, 5, { cell: "plaster-lit" }); k.add(new THREE.ConeGeometry(4.2, 2.4, 4), "#e2473c", [3.6, 4.7, 3.4], [0, Math.PI / 4, 0]);
-        const n = 14, at: number[] = [], rgb: number[] = []; for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832; for (const [r, u, x, c] of [[0.6, a, 0, 1], [9, a, 130, 0], [9, b, 130, 0], [0.6, a, 0, 1], [9, b, 130, 0], [0.6, b, 0, 1]]) { at.push(x, Math.sin(u) * r, Math.cos(u) * r); rgb.push(c, c * 0.9, c * 0.65); } }
+        const n = 14, at: number[] = [], rgb: number[] = []; for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, b = ((i + 1) / n) * 6.2832; const rings = [[0.6, 0, 1], [2, 26, 0.42], [4.8, 70, 0.12], [9, 135, 0]]; for (let q = 0; q < 3; q++) { const [r, x, c] = rings[q], [r2, x2, c2] = rings[q + 1]; for (const [R, u, X, K] of [[r, a, x, c], [r2, a, x2, c2], [r2, b, x2, c2], [r, a, x, c], [r2, b, x2, c2], [r, b, x, c]]) { at.push(X, Math.sin(u) * R, Math.cos(u) * R); rgb.push(K, K * 0.9, K * 0.65); } } }
         const g = new THREE.BufferGeometry(), m = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3));
-        const b = (this.beam = new THREE.Mesh(g, m)); b.position.set(t.x, t.h + 23.7, t.y); b.renderOrder = 5; this.obj.add(b); this.gone.push(g, m); this.alive.push({ obj: b, step: (time, _see, night) => { b.rotation.y = time * 0.7; m.opacity = 0.34 * night; b.visible = night > 0.05; } });
+        const b = (this.beam = new THREE.Mesh(g, m)); b.position.set(t.x, t.h + 23.7, t.y); b.renderOrder = 5; this.obj.add(b); this.gone.push(g, m); this.alive.push({ obj: b, step: (time, _see, night) => { b.rotation.y = time * 0.7; m.opacity = (software ? 0.22 : 0.34) * night; b.visible = night > 0.05; } });
       } else if (t.what === "church") {
         k.box("#fff0dc", -1.5, 3.4, 0, 12, 7.4, 8.4, { cell: "plaster-lit", foot: 0.2 }); for (const s of [1, -1]) { k.quad(s > 0 ? [[-8, 7, 4.8], [4.8, 7, 4.8], [4.8, 12, 0], [-8, 12, 0]] : [[4.8, 7, -4.8], [-8, 7, -4.8], [-8, 12, 0], [4.8, 12, 0]], "#5a78a6", "tiles", 0, undefined, [4, 2]); k.tri(s > 0 ? [4.5, 7, 4.2] : [-7.5, 7, -4.2], s > 0 ? [4.5, 7, -4.2] : [-7.5, 7, 4.2], [s > 0 ? 4.5 : -7.5, 11.8, 0], "#fff0dc"); }
         k.box("#fff0dc", 6, 7.5, 0, 4, 16, 4, { cell: "plaster-blank", times: [1, 3], foot: 0.2 }); k.add(new THREE.ConeGeometry(3.2, 9, 4), "#5a78a6", [6, 20, 0], [0, Math.PI / 4, 0], [1, 1, 1], "tiles"); k.box("#ffffff", 8.02, 13, 0, 0.1, 1.9, 1.9, { cell: "warm" }); k.box("#6c3b34", 8.05, 1.6, 0, 0.2, 3.4, 2); k.ball("#ffd23f", 6, 24.9, 0, 0.5); for (const z of [-2.5, 0, 2.5]) for (const s of [1, -1]) k.box("#ffffff", -1.5 + z * 1.4, 4, s * 4.24, 0.9, 3, 0.1, { cell: ["blue", "amber", "pink"][(z / 2.5) + 1] });

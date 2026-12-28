@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { software, solid } from "../../../core/client/device.ts";
 import { dice } from "../../../core/client/nature.ts";
 import { YARD, type Country } from "../country.ts";
+import { clears } from "./clear.ts";
 import type { LevelDef } from "../spec.ts";
 import type { Flock } from "./flock.ts";
 import { PAST, inside, landAt, type Crop, type Field } from "./land.ts";
@@ -44,7 +45,7 @@ const GROWS: Partial<Record<Crop, [kind: string, color: string, every: number, s
 /** Woods, trees along the road, crops, grass and flowers. */
 export function plant(C: Country, level: LevelDef, F: Flock, fields: Field[]): void {
   const up = (m: THREE.Material) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0", "1.0")); }; return m; };
-  const leaf = solid({ vertexColors: true, roughness: 0.92 }), blade = up(solid({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), rnd = dice(17), base = new THREE.Color(level.treeColor), c = new THREE.Color(), tone = (h = 0, l = 0) => c.copy(base).offsetHSL(h + (rnd() - 0.5) * 0.05, 0.02, l + (rnd() - 0.5) * 0.09).getHex(), tree = { swap: 72, end: 620, look: leaf, shadow: true, hit: { r: 0.4, how: "bend" as const, sound: "tree" } };
+  const leaf = clears(solid({ vertexColors: true, roughness: 0.92 })), blade = clears(up(solid({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }))), rnd = dice(17), base = new THREE.Color(level.treeColor), c = new THREE.Color(), tone = (h = 0, l = 0) => c.copy(base).offsetHSL(h + (rnd() - 0.5) * 0.05, 0.02, l + (rnd() - 0.5) * 0.09).getHex(), tree = { swap: 72, end: 620, look: leaf, shadow: true, hit: { r: 0.4, how: "bend" as const, sound: "tree" } };
   F.kind("round", { ...tree, near: round(false), far: round(true), size: 4 }); F.kind("pine", { ...tree, near: pine(false, false), far: pine(true, false), size: 4.6 }); F.kind("snowpine", { ...tree, near: pine(false, true), far: pine(true, true), size: 4.6 });
   F.kind("poplar", { ...tree, near: poplar(false), far: poplar(true), size: 5.5 }); F.kind("parasol", { ...tree, near: parasol(false), far: parasol(true), size: 4 }); F.kind("bush", { ...tree, near: bush(false), far: bush(true), size: 1.2, swap: 45, end: 230, hit: { r: 0.7, how: "bend", sound: "tree" } });
   F.kind("grass", { near: tuft(0.55, 0.5, software ? 3 : 6), end: 105, look: blade, size: 0.7 });

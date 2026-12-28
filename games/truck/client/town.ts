@@ -67,8 +67,11 @@ function yard(k: Kit, C: Country, d: Depot, color: string, moves: Mover[]): void
   k.box("#7a5a50", B + 0.06, 1.25, 29.5, 0.2, 2.5, 1.5); k.box("#ffffff", B + 0.2, 2.75, 29.5, 0.25, 0.2, 1.2, { cell: "warm" }); k.box(color, B + 0.9, 4.3, 18, 1.8, 0.18, 26, { cell: "awning", times: [6, 1] });
   k.box("#2a2636", B + 1.75, 7.2, 14, 0.3, 3.4, 13.4); k.quad([[B + 1.92, 5.7, 20.5], [B + 1.92, 5.7, 7.5], [B + 1.92, 8.7, 7.5], [B + 1.92, 8.7, 20.5]], "#ffffff", `yard${d.n}`);
   // The same name where you drive in, on a post.
-  for (const s of [-1, 1]) { const v = s * (L + 3.4); k.box("#3a3648", 20, 2.6, v, 0.35, 7, 0.35); }
-  const s = -(L + 3.4); k.box("#2a2636", 20, 6.4, s, 0.4, 2, 7.6); k.quad([[20.22, 5.5, s + 3.7], [20.22, 5.5, s - 3.7], [20.22, 7.3, s - 3.7], [20.22, 7.3, s + 3.7]], "#ffffff", `yard${d.n}`); k.quad([[19.78, 5.5, s - 3.7], [19.78, 5.5, s + 3.7], [19.78, 7.3, s + 3.7], [19.78, 7.3, s - 3.7]], "#ffffff", `yard${d.n}`);
+  // It stands along the road, so you read it while you come and it is never between you and your truck.
+  for (const s of [-1, 1]) {
+    const v = s * (L + 3.6), c = 15; for (const u of [c - 3.2, c + 3.2]) k.box("#3a3648", u, 2.6, v, 0.3, 7, 0.3);
+    k.box("#2a2636", c, 6.4, v, 7.6, 2, 0.4); k.quad([[c - 3.7, 5.5, v + 0.22], [c + 3.7, 5.5, v + 0.22], [c + 3.7, 7.3, v + 0.22], [c - 3.7, 7.3, v + 0.22]], "#ffffff", `yard${d.n}`); k.quad([[c + 3.7, 5.5, v - 0.22], [c - 3.7, 5.5, v - 0.22], [c - 3.7, 7.3, v - 0.22], [c + 3.7, 7.3, v - 0.22]], "#ffffff", `yard${d.n}`);
+  }
 
   const M = B - X / 2, R = 23, roof = (what: Mover["what"], up = 0) => { const p = C.out(d, M, R); moves.push({ what, x: p.x, y: p.y, h: d.h + T + up, a: d.a }); };
   if (d.look === "harbour") {
