@@ -2,9 +2,9 @@
 #hud :is(#bar, #acts, #tip, #grab, #moment, #say, #eve), #touch .act { transition: opacity .5s; }
 body[data-first="walk"] :is(#bar, #acts, #tip, #grab, #moment, #say, #eve, #touch .act), body[data-first="stick"] :is(#acts, #moment, #say, #eve) { opacity: 0; pointer-events: none; }
 /* The very first thing stands where you do it: in the middle for a keyboard, and at the thumb stick for a finger. */
-body[data-first="walk"] #hint { visibility: hidden; }
-body[data-first="walk"]:not(.touch) #teach { left: 50%; top: auto; bottom: max(5vh, 28px); translate: -50% 0; } body[data-first="walk"]:not(.touch) #teach > div { gap: 18px; padding: 10px 30px 14px 14px; font-size: 34px; } body[data-first="walk"]:not(.touch) #teach i { width: 96px; height: 96px; }
-body.touch[data-first="walk"] #teach { top: auto; bottom: calc(var(--safe-b) + 164px); }
+body[data-first="walk"] #hint, body:has(#teach .l-walk.done) #bar { visibility: hidden; }
+body:not(.touch) #teach:is([data-first="walk"] *, :has(.l-walk.done)) { left: 50%; top: auto; bottom: max(5vh, 28px); translate: -50% 0; } body:not(.touch) #teach:is([data-first="walk"] *, :has(.l-walk.done)) > div { gap: 18px; padding: 10px 30px 14px 14px; font-size: 34px; } body:not(.touch) #teach:is([data-first="walk"] *, :has(.l-walk.done)) i { width: 96px; height: 96px; }
+body.touch #teach:is([data-first="walk"] *, :has(.l-walk.done)) { top: auto; bottom: calc(var(--safe-b) + 164px); }
 body[data-first="walk"] #touch .stick.left::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 5px solid #ffd23f; animation: here 1.5s infinite ease-out; } @keyframes here { from { transform: scale(.45); opacity: 1; } to { transform: scale(1.12); opacity: 0; } }
 /* Nothing on top of the round menu and the panels. */
 body:has(#popit:not([hidden])) :is(#moment, #eve) { visibility: hidden; }

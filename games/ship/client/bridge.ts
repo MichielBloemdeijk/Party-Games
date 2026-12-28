@@ -68,7 +68,7 @@ class Hologram {
   private turn = 0;
   private show = 0;
   /** How far the light sank into the table, because you look at the mirror behind it. */
-  private fold = 0; private folds = false; private air: THREE.Mesh;
+  private fold = 0; private folds = false; private stares = 0; private air: THREE.Mesh;
   /** The planet that you look at or tapped, how big it is now, and until when a tap counts. */
   private pick = -1; private grown = 0; private kept = 0; private was = -1;
   private card = new Card();
@@ -150,7 +150,7 @@ class Hologram {
     if (this.stamp !== war.stamp) this.lay();
     time.value = a.t; alarm.value += ((calls() ? 0.55 + 0.45 * Math.sin(a.t * 3.4) : 0) - alarm.value) * Math.min(1, dt * 6);
     // Nobody can look in the mirror through a map of light, so it makes room.
-    const seen = this.ray.copy(GLASS).sub(GAZE.from), off = seen.angleTo(this.from.copy(GAZE.to).sub(GAZE.from)); this.folds = seen.length() < 3 && off < (this.folds ? 0.55 : 0.4);
+    const seen = this.ray.copy(GLASS).sub(GAZE.from), off = seen.angleTo(this.from.copy(GAZE.to).sub(GAZE.from)); this.stares = seen.length() < 3 && off < (this.folds ? 0.36 : 0.2) ? this.stares + dt : 0; this.folds = this.stares > 0.35;
     this.fold += ((this.folds ? 1 : 0) - this.fold) * Math.min(1, dt * 7); const open = 1 - this.fold; this.lean.visible = this.air.visible = open > 0.03; this.air.scale.set(open, 0.66 * open, open); this.air.position.y = 0.95 + 0.29 * open;
     // The map leans towards whoever looks at it, with its top away from them.
     const me = a.me(), far = me ? Math.hypot(me.x, me.z) : 9, near = me && far < 6 && me.y < 3, y = near ? Math.atan2(me.x, me.z) : Math.sin(a.t * 0.2) * 0.4;

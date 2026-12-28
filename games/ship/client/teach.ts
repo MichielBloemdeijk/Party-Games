@@ -57,6 +57,8 @@ export class Teach {
   constructor(desk: Desk, view: ShipView, old: boolean) {
     this.desk = desk; this.view = view;
     this.done = new Set(old ? [...LESSONS, "bridge"] : (saved("ship-learned") ?? "").split(",").filter(Boolean));
+    // Who leaves before the first step still gets to learn it the next time.
+    if (!old && !this.done.size) save("ship-learned", "new");
     document.getElementById("hud")!.append(this.box);
   }
   private get all(): boolean { return LESSONS.every((l) => this.done.has(l)); }
