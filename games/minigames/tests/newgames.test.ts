@@ -4,7 +4,7 @@ import { defaultContent } from "../library.ts";
 import { FALLING } from "../rules/swapshot.ts";
 import { photoCrown, TALL } from "../rules/photo.ts";
 import { BURNT, HOLDING, LOOSE, READY } from "../rules/bitterbal.ts";
-import { CALL, DOWN, UP, WAITING, outside } from "../rules/lift.ts";
+import { CALL, DOWN, FIGHT, UP, WAITING, outside } from "../rules/lift.ts";
 import { HAND } from "../rules/tooslow.ts";
 import { IDLE, type Command, type Fx, type Player } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -321,7 +321,35 @@ describe("One Too Many", () => {
   it("only pays one rescue when two people jump together", () => {
     const { people: [a, b], run, L } = hotel(4, 3, 1, 2.2);
     run(0.3); run(0.1, [{ b: true }, { b: true }]);
+    expect(a.score + b.score).toBe(10); run(3);
+    // Three were in it, with one place: the first jump was not enough, the second one was.
     expect(a.score + b.score).toBe(10 + 2 * L.exit + L.rescue);
+  });
+  it("pays nothing for jumping out of a lift that was fine", () => {
+    const { people: [a, b], s, run, t } = hotel(4, 2, 2, 2.2);
+    run(0.3); run(0.1, [{ b: true }]); run(3);
+    expect([a.score, b.score]).toEqual([5, 5 + t.v]);
+    expect(t.a).toBe(s.beat === WAITING ? 2 : 1);
+  });
+  it("throws people out of the last lift until one is left, and that one goes up", () => {
+    const { people, s, run, t, L, events } = hotel(5, 0, 1, 0.05);
+    t.a = L.rides; t.target = "last"; t.v = L.last;
+    for (let i = 0; i < 4; i++) put(people[i], t.x + (i - 1.5) * 0.9, t.y - 0.5);
+    run(0.1);
+    expect(s.beat).toBe(FIGHT);
+    // Nobody else can come in now.
+    put(people[4], t.x, t.y + t.r * 0.8 + 1.2); run(1, [{}, {}, {}, {}, { my: -1 }]);
+    expect(outside(t, people[4].x, people[4].y)).toBeGreaterThan(0);
+    run(L.buck * 4);
+    expect(events.filter((e) => e.k === "do" && e.what === "buck")).toHaveLength(3);
+    expect(people.map((p) => p.score - 5).sort()).toEqual([0, 0, 0, 0, L.last]);
+  });
+  it("finds somebody for the last ride when nobody gets in", () => {
+    const { people, s, run, t, L } = hotel(3, 0, 1, 0.05);
+    t.a = L.rides; t.target = "last"; t.v = L.last;
+    run(L.buck * 2 + 0.3);
+    expect(s.beat).toBe(UP);
+    expect(people.filter((p) => p.score > 5)).toHaveLength(1);
   });
   it("does not jump for a button held since before the bell", () => {
     const { s, people: [a], run } = hotel(4, 2, 1, 2.2);

@@ -82,11 +82,11 @@ export class Shouts {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const s = this.list[i], a = this.k.actor(s.id); s.t += dt;
       if (s.t > s.life || !a || s0.phase === "lobby") { s.root.remove(); this.list.splice(i, 1); continue; }
-      const o = (a.own.tip as THREE.Vector3 | null | undefined) ?? a.hero.obj.position, at = v.toScreen(o.x, o.y + (a.own.tip ? 0.05 : (a.own.head?.[0] ?? a.hero.top) + 0.35), o.z); s.x = Math.max(s.w / 2 + 6, Math.min(innerWidth - s.w / 2 - 6, at.x)); s.y = at.y - Math.min(1, s.t * 3) * 10 * u;
+      const o = (a.own.tip as THREE.Vector3 | null | undefined) ?? a.hero.obj.position, at = v.toScreen(o.x, o.y + (a.own.tip ? 0.05 : (a.own.head?.[0] ?? a.hero.top) + 0.35), o.z); s.root.hidden = at.x < -30 || at.x > innerWidth + 30 || at.y < 0 || at.y > innerHeight; s.x = Math.max(s.w / 2 + 6, Math.min(innerWidth - s.w / 2 - 6, at.x)); s.y = at.y - Math.min(1, s.t * 3) * 10 * u;
     }
     // The lowest one stays where it is, and the others step up.
     this.list.sort((a, b) => b.y - a.y);
-    for (let i = 0; i < this.list.length; i++) { const s = this.list[i]; let y = s.y; for (let j = 0; j < i; j++) { const o = this.list[j], oy = o.y - o.up, high = s.name.textContent || o.name.textContent ? row * 1.5 : row * 1.1; if (Math.abs(o.x - s.x) < (o.w + s.w) / 2 && Math.abs(oy - y) < high) y = oy - high; } s.up += (s.y - y - s.up) * Math.min(1, s.t < 0.05 ? 1 : dt * 14); }
+    for (let i = 0; i < this.list.length; i++) { const s = this.list[i]; if (s.root.hidden) continue; let y = s.y; for (let j = 0; j < i; j++) { const o = this.list[j]; if (o.root.hidden) continue; const oy = o.y - o.up, high = s.name.textContent || o.name.textContent ? row * 1.5 : row * 1.1; if (Math.abs(o.x - s.x) < (o.w + s.w) / 2 && Math.abs(oy - y) < high) y = oy - high; } s.up += (s.y - y - s.up) * Math.min(1, s.t < 0.05 ? 1 : dt * 14); }
     for (const s of this.list) {
       const pop = s.t < 0.12 ? 0.5 + s.t * 5.8 : s.t < 0.22 ? 1.2 - (s.t - 0.12) * 2 : 1;
       s.root.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y - s.up).toFixed(1)}px) translate(-50%, -100%) scale(${pop.toFixed(3)})`; s.root.style.opacity = String(Math.min(1, (s.life - s.t) * 5));

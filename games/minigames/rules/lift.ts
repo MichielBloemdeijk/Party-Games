@@ -6,10 +6,11 @@ import { Mini, type Moves } from "./mini.ts";
 
 // The landing goes from -hx to hx and from -hy to hy, with the shaft in the back wall. The lift sticks out of that wall, open on three sides.
 // state.beat = WAITING, CALL, UP or DOWN, state.clock = seconds left of that.
+// The last ride has one place and no bell: when the time is over nobody gets in any more (FIGHT), and the lift bucks until one is left. state.clock = seconds until it bucks.
 // Player: tag = 1 aboard, 2 after jumping. meter = seconds in the air. dashCd = seconds until the next push.
 // Thing "lift": x, y = its middle, r = its size, n = how many it carries, v = what this ride is worth, a = the number of this ride, from 1. target = "last" for the last one. owner = who jumped to save it, or who made it too heavy.
 // Thing "case": a suitcase, as heavy as somebody. n = 1 in the lift. owner = who touched it last.
-export const WAITING = 0, UP = 1, DOWN = 2, CALL = 3;
+export const WAITING = 0, UP = 1, DOWN = 2, CALL = 3, FIGHT = 4;
 const GRAVITY = 54;
 export const CASE = 0.55;
 
@@ -21,7 +22,10 @@ export function outside(t: { x: number; y: number; r: number }, x: number, y: nu
 
 /** Leave time to board even when the host sets very short rides. */
 export const lastCall = (l: Entry<"lift">) => Math.min(l.call, l.wait * 0.4);
-export const jumpPoints = (l: Entry<"lift">, extra: number) => l.exit + (extra === 1 ? l.rescue : 0);
+/** Jumping only pays when the lift is too heavy, and most for whoever saves it. */
+export const jumpPoints = (l: Entry<"lift">, extra: number) => (extra > 0 ? l.exit + (extra === 1 ? l.rescue : 0) : 0);
+/** How deep it is, so many seconds after the cable broke. First it hangs there, and everybody knows. */
+export const deep = (l: Entry<"lift">, t: number) => -(Math.min(1, Math.max(0, t - l.snap) / l.plunge) ** 2) * l.drop;
 
 export const liftMoves: Moves = {
   step(p, cmd, G, dt) {
@@ -34,18 +38,18 @@ export const liftMoves: Moves = {
       if (!p.meter) p.vx = p.vy = p.vz = p.z = 0;
       return;
     }
-    const shut = G.solids?.[0];
+    const shut = G.solids?.[0], fight = !!(G as { fight?: boolean }).fight;
     // Whoever is on it goes along.
-    if (p.alive && p.tag === 1 && shut) { p.dashCd = Math.max(0, p.dashCd - dt); p.mx = p.my = p.vx = p.vy = 0; return; }
+    if (p.alive && p.tag === 1 && shut && !fight) { p.dashCd = Math.max(0, p.dashCd - dt); p.mx = p.my = p.vx = p.vy = 0; return; }
     walk(p, cmd, shut ? { ...G, solids: undefined } : G, dt);
-    if (!shut || !p.alive) return;
+    if (!shut || !p.alive || p.tag === 1) return;
     // The gates are closed.
     const b = cab(shut), r = sizeOf(G.world), dx = p.x - shut.x, side = b.hx + r - Math.abs(dx), front = shut.y + b.hy + r - p.y;
     if (side <= 0 || front <= 0) return;
     if (front < side) { p.y += front; p.my = Math.max(0, p.my); p.vy = Math.max(0, p.vy); }
     else { const s = Math.sign(dx) || 1; p.x += s * side; p.mx = s * Math.max(0, s * p.mx); p.vx = s * Math.max(0, s * p.vx); }
   },
-  ground: (s) => ({ r: s.r, ...hall(s.r), edge: "wall", solids: s.beat === WAITING ? undefined : [...s.things.values()].filter((t) => t.kind === "lift") }),
+  ground: (s) => ({ r: s.r, ...hall(s.r), edge: "wall", fight: s.beat === FIGHT, solids: s.beat === WAITING ? undefined : [...s.things.values()].filter((t) => t.kind === "lift") }) as ReturnType<Moves["ground"]>,
 };
 
 interface Case { t: Thing; vx: number; vy: number; since: number }
@@ -53,13 +57,19 @@ interface Case { t: Thing; vx: number; vy: number; since: number }
 /** The lift carries so many people, and not one more. Get on, get off, or make sure that it is one too many. */
 export class Lift extends Mini {
   private get L() { return this.sim.content.lift.main; }
-  get limit() { return this.L.rides * (this.L.wait * 1.15 + this.L.ride) + this.L.first + 8; }
+  get limit() { return this.L.rides * (this.L.wait * 1.15 + this.L.ride) + this.L.first + 16; }
   private lift!: Thing;
   private cases: Case[] = [];
   private done = -1;
   private before = 0;
   /** Who got on, in that order. The last one always gets the blame. */
   private queue: string[] = [];
+  /** Points from this ride. They all come at the same moment. */
+  private owed = new Map<string, number>();
+  /** Rides that went well, and when somebody was last in the lift: that decides when points do not. */
+  private went = new Map<string, number>(); private lastIn = new Map<string, number>();
+  private fell = false;
+  private bucks = 0; private again = 0;
 
   begin(): void {
     const n = this.sim.all().length, r = (this.s.r = this.sim.fit(this.L.arena)), size = this.sim.fit(this.L.size) * (n > 8 ? 1.08 : 1);
@@ -81,19 +91,24 @@ export class Lift extends Mini {
   }
 
   /** Not when there is no time left to get on, or off. */
-  override fair(): boolean { return this.s.beat === WAITING && this.s.clock > 4.2; }
-  override movable(p: Player): boolean { return this.s.beat === WAITING || !p.tag; }
+  override fair(): boolean { return this.s.beat === WAITING && this.s.clock > 4.2 && !this.lift.target; }
+  override movable(p: Player): boolean { return this.s.beat === WAITING || this.s.beat === FIGHT || !p.tag; }
   /** Another ride, with another number of places. The last one has only one. */
   private next(riders: number): void {
     const L = this.L, n = Math.max(2, riders), t = this.lift, last = t.a + 1 >= L.rides;
     t.a++;
     let many = 1;
-    if (!last) for (let i = 0; i < 6; i++) { many = Math.max(1, Math.min(n - 1, Math.round(n * (0.2 + this.rng() * 0.5)))); if (many !== this.before) break; }
+    // In the first three rides there is at least one with far too few places. Afterwards it can be anything.
+    const tight = !this.fell && t.a <= 3;
+    if (!last) for (let i = 0; i < 6; i++) { many = Math.max(1, Math.min(n - 1, Math.round(n * (tight ? 0.18 + this.rng() * 0.2 : 0.2 + this.rng() * 0.5)))); if (many !== this.before) break; }
     this.before = t.n = many;
     t.v = last ? L.last : Math.round(2 + 8 / (many + 0.6));
     t.target = last ? "last" : ""; t.owner = "";
     this.queue = [];
     this.s.beat = WAITING; this.s.clock = L.wait * (0.85 + this.rng() * 0.3);
+    this.bucks = this.again = 0;
+    // One place. Then a suitcase is only in the way.
+    if (last) { this.s.clock = L.wait; for (const c of this.cases) this.sim.remove(c.t); this.cases = []; }
     this.sim.do("ready", "", t.x, t.y, 0, many);
   }
   private on(): [string, Player][] { return this.sim.up().filter(([, p]) => p.tag === 1); }
@@ -111,11 +126,11 @@ export class Lift extends Mini {
       Object.assign(p, { tag: 2, meter: flight, aim: angle, stun: 0, mx: 0, my: 0,
         vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, vz: GRAVITY * flight / 2 });
       if (extra === 1) t.owner = id;
-      this.sim.give(id, jumpPoints(this.L, extra));
+      this.owed.set(id, jumpPoints(this.L, extra));
       this.sim.do("jump", id, p.x, p.y, angle, on - 1);
       return;
     }
-    if (!pressed.a || p.dashCd > 0 || p.stun > 0 || (this.s.beat !== WAITING && p.tag)) return;
+    if (!pressed.a || p.dashCd > 0 || p.stun > 0 || (this.s.beat !== WAITING && this.s.beat !== FIGHT && p.tag)) return;
     const L = this.L, S = this.sim, c = Math.cos(p.aim), n = Math.sin(p.aim);
     p.dashCd = L.pause;
     p.vx += c * L.lunge * S.W.push; p.vy += n * L.lunge * S.W.push;
@@ -156,18 +171,59 @@ export class Lift extends Mini {
     }
   }
 
+  /** Points with a number above your head. */
+  private pay(id: string, n: number): void { const p = this.s.players.get(id); if (!p || !n) return; this.sim.give(id, n, ""); this.sim.do("pay", id, p.x, p.y, 0, 100 + n); }
+  private go(good: boolean): void {
+    const S = this.sim, L = this.L, s = this.s, t = this.lift, on = this.on();
+    s.beat = good ? UP : DOWN; s.clock = good ? L.ride : L.fall;
+    S.do(good ? "up" : "down", "", t.x, t.y, 0, this.load());
+    if (!good) { this.fell = true; this.blame(); }
+    for (const [id, p] of on) {
+      p.vx = p.vy = p.mx = p.my = 0; p.stun = 0; this.lastIn.set(id, s.timer);
+      if (good) { this.went.set(id, (this.went.get(id) ?? 0) + 1); this.owed.set(id, t.v); } else { p.falls++; this.owed.set(id, -Math.min(p.score, L.fine)); }
+    }
+    if (!good && L.safe) for (const [id, p] of S.up()) if (!p.tag) this.owed.set(id, (this.owed.get(id) ?? 0) + L.safe);
+    for (const [id, n] of this.owed) this.pay(id, n);
+    this.owed.clear();
+  }
+  /** The last ride. It only leaves with one, and one always leaves. */
+  private finale(): void {
+    const S = this.sim, L = this.L, s = this.s, t = this.lift, on = this.on();
+    if (s.beat === WAITING) {
+      if (s.clock > 0) return;
+      if (on.length === 1) return this.go(true);
+      if (on.length) { s.beat = FIGHT; s.clock = L.buck; S.do("fight", "", t.x, t.y, 0, on.length); return; }
+      // Nobody wants it? Then it waits a little, and takes whoever is closest.
+      if (this.again++ < 1) { s.clock = L.buck * 2; return; }
+      const [near] = S.up().sort((a, b) => Math.hypot(a[1].x - t.x, a[1].y - t.y) - Math.hypot(b[1].x - t.x, b[1].y - t.y));
+      if (near) { Object.assign(near[1], { x: t.x, y: t.y, vx: 0, vy: 0, mx: 0, my: 0, tag: 1 }); return this.go(true); }
+      this.done = s.timer; return;
+    }
+    if (on.length === 1) return this.go(true);
+    if (!on.length) { s.beat = WAITING; s.clock = L.buck * 1.5; return; }
+    if (s.clock > 0) return;
+    // It bucks: out goes whoever stands closest to the edge, and the others lose their balance.
+    s.clock = Math.max(0.6, L.buck * (1 - 0.12 * ++this.bucks));
+    const [id, p] = [...on].sort((a, b) => outside(t, b[1].x, b[1].y) - outside(t, a[1].x, a[1].y))[0], b = cab(t), dx = p.x - t.x, side = b.hx - Math.abs(dx) < b.hy - (p.y - t.y), way = Math.sign(dx) || 1;
+    for (const [, q] of on) if (q !== p) { const a = this.rng() * 6.283; S.shove(q, Math.cos(a), Math.sin(a) * 0.5 + 0.4, 5); }
+    p.vx = side ? way * L.throw : 0; p.vy = side ? 0 : L.throw; p.x = side ? t.x + way * (b.hx + 0.05) : p.x; p.y = side ? p.y : t.y + b.hy + 0.05; p.stun = 0.8;
+    S.do("buck", id, p.x, p.y, Math.atan2(p.vy, p.vx), on.length - 1);
+  }
+
   step(dt: number): void {
     const S = this.sim, L = this.L, s = this.s, t = this.lift;
     s.clock -= dt;
     this.luggage(dt);
-    if (s.beat === WAITING) {
+    if (s.beat === WAITING || s.beat === FIGHT) {
       for (const [id, p] of S.up()) {
         const on = outside(t, p.x, p.y) < 0 ? 1 : 0;
         if (on === p.tag) continue;
-        p.tag = on; this.queue = this.queue.filter((o) => o !== id); if (on) this.queue.push(id);
+        p.tag = on; if (!on) this.lastIn.set(id, s.timer); this.queue = this.queue.filter((o) => o !== id); if (on) this.queue.push(id);
         S.do(on ? "on" : "off", id, p.x, p.y, 0, this.load());
       }
-      if (s.clock > lastCall(L) || this.done >= 0) return;
+      if (this.done >= 0) return;
+      if (t.target) return this.finale();
+      if (s.clock > lastCall(L)) return;
       if (s.clock > 0) {
         s.beat = CALL;
         S.do("call", "", t.x, t.y, 0, this.load());
@@ -176,19 +232,10 @@ export class Lift extends Mini {
     }
     if (s.beat === CALL || s.beat === WAITING) {
       if (s.clock > 0) return;
-      const on = this.on(), all = this.load(), good = all <= t.n;
-      s.beat = good ? UP : DOWN; s.clock = L.ride;
-      S.do(good ? "up" : "down", "", t.x, t.y, 0, all);
-      if (!good) this.blame();
-      for (const [id, p] of on) {
-        p.vx = p.vy = p.mx = p.my = 0; p.stun = 0;
-        if (good) S.give(id, t.v); else { p.falls++; S.give(id, -Math.min(p.score, L.fine)); }
-      }
-      if (!good && L.safe) for (const [id, p] of S.up()) if (!p.tag) S.give(id, L.safe);
-      return;
+      return this.go(this.load() <= t.n);
     }
     const k = 1 - Math.max(0, s.clock) / L.ride;
-    t.z = s.beat === UP ? k * k * (3 - 2 * k) * L.climb : -(Math.min(1, Math.max(0, k - 0.18) * 1.75) ** 2) * L.drop;
+    t.z = s.beat === UP ? k * k * (3 - 2 * k) * L.climb : deep(L, L.fall - s.clock);
     for (const [, p] of this.on()) p.z = t.z;
     if (s.clock > 0) return;
     // Back over the stairs on both sides.
@@ -210,13 +257,14 @@ export class Lift extends Mini {
     const p = this.s.players.get(who);
     if (!p) return;
     // Whoever did that from the outside is proud of it.
-    if (!p.tag) this.sim.give(who, this.L.sabotage);
+    if (!p.tag) this.owed.set(who, (this.owed.get(who) ?? 0) + this.L.sabotage);
     this.sim.do("blame", who, p.x, p.y, 0, p.tag ? 1 : 0);
   }
   override over(): boolean { return this.done >= 0; }
-  override rank(_id: string, p: Player): number[] { return [p.score]; }
+  /** When it is a draw: who had the most good rides, and then who was in the lift last. */
+  override rank(id: string, p: Player): number[] { return [p.score, this.went.get(id) ?? 0, this.lastIn.get(id) ?? 0]; }
   override apart(a: Player, b: Player): boolean {
-    return a.meter > 0 || b.meter > 0 || (a.tag !== b.tag && this.s.beat !== WAITING) || super.apart(a, b);
+    return a.meter > 0 || b.meter > 0 || (a.tag !== b.tag && this.s.beat !== WAITING && this.s.beat !== FIGHT) || super.apart(a, b);
   }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
@@ -235,7 +283,7 @@ export class Lift extends Mini {
       return;
     }
     const roam = (speed: number) => { b.mood += (this.rng() - 0.5) * 1.5; b.mx = Math.cos(b.mood) * speed; b.my = Math.sin(b.mood) * speed; const h = hall(this.s.r); if (Math.abs(p.x) > h.hx - 1.5) b.mx = -Math.sign(p.x) * 0.5; if (p.y > h.hy - 1.3) b.my = -0.5; if (p.y < front + 0.5) b.my = 0.5; };
-    if (this.s.beat !== WAITING) { b.goal = ""; if (!p.tag) roam(0.4); return; }
+    if (this.s.beat !== WAITING && !(this.s.beat === FIGHT && p.tag)) { b.goal = ""; if (!p.tag) roam(0.4); return; }
     // Every ride another plan: be early, be late, or make it fall.
     if (b.goal !== `${t.a}`) { b.goal = `${t.a}`; const v = this.rng(); b.mood = v < 0.3 ? 0 : v < 0.65 - skill * 0.3 ? 1 : 2; b.wait = 0.2 + this.rng() * 1.3; b.gx = t.x + (this.rng() - 0.5) * 2 * (box.hx + 1.5); b.gy = front + 0.7 + this.rng() * 1.2; }
     const others = S.up().filter(([o]) => o !== id), out = outside(t, p.x, p.y), me = p.tag === 1, on = this.load() - (me ? 1 : 0), left = this.s.clock - lastCall(L);
@@ -243,6 +291,14 @@ export class Lift extends Mini {
     // Counting people who run around is hard.
     const coming = others.filter(([, q]) => !q.tag && outside(t, q.x, q.y) < 1.6 && q.my < -1).length, seen = on + coming * (skill > this.rng() ? 1 : 0) + (this.rng() < (1 - skill) * 0.9 ? (this.rng() < 0.5 ? 1 : -1) : 0), room = t.n - seen;
     const near = others.map(([, q]) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).filter((o) => o.d < L.reach * 0.9).sort((x, y) => x.d - y.d)[0];
+    if (t.target) {
+      // One place. Come when it is not too early, stand at the back, and throw out whoever stands next to you.
+      const foe = others.filter(([, q]) => q.tag === 1 && q.stun <= 0).map(([, q]) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) })).sort((x, y) => x.d - y.d)[0], early = L.wait * (0.25 + b.wait * 0.4);
+      if (!me && this.s.clock > early) { if (Math.hypot(b.gx - p.x, b.gy - p.y) > 0.5) go(b, p, b.gx, b.gy, 0.75); return; }
+      if (foe && p.dashCd <= 0 && foe.d < 3.2 && this.rng() < 0.12 + skill * 0.5) { go(b, p, foe.q.x, foe.q.y, 0.7); b.a = foe.d < L.reach * 0.85 && foe.q.y > p.y - 1.1; return; }
+      go(b, p, t.x + (b.gx - t.x) * 0.15, t.y - (skill > 0.4 ? 0.5 : -0.4), me && Math.hypot(p.x - t.x, p.y - t.y) < 0.7 ? 0 : 1);
+      return;
+    }
     if (me) {
       const bag = this.cases.find((c) => c.t.n && Math.hypot(c.t.x - p.x, c.t.y - p.y) < 3.4);
       // Somebody who throws everybody off can expect the same.
