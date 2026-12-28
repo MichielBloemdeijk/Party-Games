@@ -613,7 +613,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       if (this.story.acts.length < act) this.story.acts.push(this.fought);
       if (this.fought >= this.story.crowns.length * STEP) this.story.crowns.push(f.state.crowns.map(r1));
       f.tick(dt); this.fought += dt;
-      for (let i = 0; i < f.state.sides; i++) if (this.idle(i)) { const n = f.state.moves.length; command(f, i, this.rng, dt, 0.35); if (f.state.moves.length > n) { const m = f.state.moves.at(-1)!; this.emit({ k: "send", side: i, from: m.from, to: m.to }); } }
+      for (let i = 0; i < f.state.sides; i++) if (this.idle(i)) { const n = f.state.moves.length; command(f, i, this.rng, dt, 0.35); if (f.state.moves.length > n) { const m = f.state.moves.at(-1)!; this.emit({ k: "send", side: i, from: m.from, to: m.to }); for (const id of this.war!.state.sides[i].people) if (this.isBot(id)) count(this.story, id, "sent"); } }
     }
     this.shown -= dt;
     if (this.shown <= 0) this.show();
