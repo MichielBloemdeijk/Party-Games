@@ -341,8 +341,8 @@ body.touch #hud :is(#tip, #grab, #grab.alone) { bottom: 224px; } body.touch #hud
 @media (max-height: 520px) { body.touch #hud #acts { top: calc(var(--safe-t) + 88px); right: calc(var(--safe-r) + 84px); flex-direction: row; top: var(--safe-t); } body.touch #hud :is(#tip, #grab, #grab.alone) { bottom: 18px; } body.touch #hud #way { top: calc(var(--safe-t) + 4px); left: 42%; } body.touch #fly { top: calc(var(--safe-t) + 58px); } }
 @media (max-width: 480px) { #info div b { font-size: 15px !important; } .post { font-size: 17px; } }
 body.flies:not(.touch) #hud #tip { left: auto; right: var(--safe-r); translate: none; bottom: calc(var(--safe-b) + 66px); } body.flies:not(.touch) #hud #acts { left: auto; right: var(--safe-r); translate: none; bottom: calc(var(--safe-b) + 4px); } body.flies #hint { display: none; }
-#hint, body.touch #hint { bottom: auto; top: 78px; } body.flies #hud #turn { top: calc(var(--safe-t) + 60px); }
-#hud:has(> #acts:empty):not(:has(> #bar[hidden])) :is(#tip, #grab.alone) { bottom: 118px; } #hud:has(> #acts:empty):not(:has(> #bar[hidden])) #grab:not(.alone) { bottom: 178px; }
+#hint, body.touch #hint { bottom: auto; top: 78px; } #hint:not(:empty) { padding: 7px 16px 9px; border-radius: 12px; background: #141a38d9; } body.flies #hud #turn { top: calc(var(--safe-t) + 60px); }
+body:not(.touch) #hud:has(> #acts:empty):not(:has(> #bar[hidden])) :is(#tip, #grab.alone) { bottom: 118px; } body:not(.touch) #hud:has(> #acts:empty):not(:has(> #bar[hidden])) #grab:not(.alone) { bottom: 178px; }
 @media (min-height: 521px) { body.touch.flies #hud #acts { flex-direction: row; left: 50%; right: auto; translate: -50% 0; top: calc(var(--safe-t) + 106px); } }
 #hud #info .gh-menu { font-size: max(22px, calc(24 * var(--u))); }
 /* Three things to do, for who is new here. Large first, and then small in the corner. */

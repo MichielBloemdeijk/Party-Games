@@ -19,8 +19,8 @@ export function planetModel(o: Look): { obj: THREE.Group; free: () => void } | n
     const t = MODELS.get(name, dyes, off ? asleep : gold ? golden : undefined, off ? "asleep" : gold ? "gold" : "");
     if (t) for (const [geo, mat] of [[t.body, toyMat], [t.glow, glowMat]] as const) if (geo) { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(...turn); m.scale.setScalar(size); g.add(m); }
   };
-  if (o.owner) { put("hoop", o.owner, 0, 0, 0); put("flag", o.owner, 0.95, 0.92, -0.12); }
-  if (o.building) put(o.building + Math.max(1, Math.min(3, o.level)), o.owner || "#c3cbdc", -0.1, R * 1.04, 0, [0, 0, 0], 0.9 + o.level * 0.06);
+  if (o.owner && !o.building) put("flag", o.owner, 0, R * 0.98, 0, [0, 0, 0], 0.72);
+  if (o.building) put(o.building + Math.max(1, Math.min(3, o.level)), o.owner || "#c3cbdc", 0, R * 1.0, 0, [0, 0, 0], 0.66 + o.level * 0.05);
   // A wonder is a ring around the planet, that grows one part at a time.
   for (let i = 0; i < o.wonder; i++) put("wonder", [], 0, 0, 0, [0, (i / 5) * Math.PI * 2, 0]);
   for (let i = 0; i < o.laws; i++) { const a = -0.85 - i * 0.9, h = 0.5; put("law", [], Math.sin(a) * Math.cos(h) * R, Math.sin(h) * R + 0.2, Math.cos(a) * Math.cos(h) * R, [-0.35, 0.1, 0.12]); }

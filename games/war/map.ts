@@ -1,3 +1,4 @@
+import type { Guest, Wonder } from "./deck.ts";
 import type { Law } from "./spec.ts";
 
 export const KINDS = ["energy", "minerals", "science"] as const;
@@ -9,10 +10,18 @@ export type Find = typeof FINDS[number];
 export interface Planet { x: number; y: number; next: number[]; region: number; kind: Kind; owner: number; dark: boolean; shield: boolean; building: Building;
   /** Wars from before there were any have none. */
   find?: Find | "";
+  /** Nobody has been there yet, so nobody knows what is on it. */
+  hidden?: boolean;
+  /** Who lives there while nobody owns it, and whether they joined its owner by themselves. */
+  guest?: Guest | ""; friend?: boolean;
+  /** Whose it has been since the chapter began, or -1. */
+  since?: number;
+  /** The side that began here. */
+  cradle?: number;
   /** How far the building is, up to three. */
   level: number;
-  /** Finished parts of a wonder. Whoever takes the planet takes the wonder. */
-  wonder: number;
+  /** Finished parts of a wonder, and which one. Whoever takes the planet takes the wonder. */
+  wonder: number; great?: Wonder | "";
   /** The game you play when this planet is the busiest, and the laws that then count. */
   game: string; laws: { law: Law; title: string; by: string }[];
 }

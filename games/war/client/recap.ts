@@ -52,15 +52,20 @@ export function comeback(war: Pick<Seen["war"], "emperor" | "standing">, story: 
 }
 
 /** One planet that was fought about: whose it is now, whose it was, and who came for it. */
-export interface Step { planet: number; to: number; from: number; kept: boolean; mine: boolean; /** Who went there, best first. */ by: { id: string; place: number }[]; /** Two sides came just as far, and no fleet helped. */ tie?: boolean; /** Free planets that one person each went to, all at once. */ all?: Step[] }
+export interface Step { planet: number; to: number; from: number; kept: boolean; mine: boolean; /** Who went there, best first. */ by: { id: string; place: number }[]; /** Two sides came just as far, so a rule decided. */ tie?: boolean; /** Free planets that one person each went to, all at once. */ all?: Step[] }
+/** What the camera goes to: at most `most` planets that people fought about, the best ones last. All the others go together, first. */
+export function tourOf(steps: Step[], most = 3): Step[] {
+  const all = steps.flatMap((s) => s.all ?? []), fought = steps.filter((s) => !s.all), worth = (s: Step) => (s.mine ? 4 : 0) + (s === fought.at(-1) ? 3 : 0) + (s.from >= 0 && !s.kept ? 2 : 0) + Math.min(1.5, s.by.length * 0.3), best = new Set([...fought].sort((a, b) => worth(b) - worth(a)).slice(0, most)), rest = [...all, ...fought.filter((s) => !best.has(s))];
+  const tour = fought.filter((s) => best.has(s));
+  return rest.length ? [{ ...rest[0], by: [], all: rest }, ...tour] : tour;
+}
 /** Every planet that changed hands or was defended. Yours comes near the end, and the planet that everybody played for is the last one. */
 export function stepsOf({ war, last }: Pick<Seen, "war" | "last">, me: string): Step[] {
   if (!last) return [];
   const by = (i: number) => last.places.filter((p) => last.choices[p.id] === i).sort((a, b) => a.place - b.place).map(({ id, place }) => ({ id, place }));
-  const even = ({ planet, to }: { planet: number; to: number }) => { const all = by(planet), of = (id: string) => war.sides.findIndex((x) => x.people.includes(id)), own = all.find((b) => of(b.id) === to); return !!own && !last.flights.some((f) => f.to === planet) && all.some((b) => of(b.id) !== to && b.place === own.place); };
   const mine = war.sides.findIndex((s) => s.people.includes(me)), weight = (s: Step) => (s.planet === last.host ? 2 : s.mine ? 1 : 0);
   const steps: Step[] = [...last.falls.map((f) => ({ planet: f.planet, to: f.to, from: f.from, kept: false })), ...last.held.map((i) => ({ planet: i, to: war.planets[i].owner, from: war.planets[i].owner, kept: true }))]
-    .filter((s) => s.to >= 0).map((s) => ({ ...s, by: by(s.planet), tie: even(s), mine: last.choices[me] === s.planet || (mine >= 0 && (s.to === mine || s.from === mine)) }))
+    .filter((s) => s.to >= 0).map((s) => ({ ...s, by: by(s.planet), ...(last.level?.includes(s.planet) && { tie: true }), mine: last.choices[me] === s.planet || (mine >= 0 && (s.to === mine || s.from === mine)) }))
     .sort((a, b) => weight(a) - weight(b) || a.planet - b.planet);
   // The start of a war is a land grab: nobody was beaten there, so those flags fall together.
   const easy = steps.filter((s) => s.from < 0 && s.by.length < 2);

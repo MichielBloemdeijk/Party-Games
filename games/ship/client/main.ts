@@ -30,7 +30,7 @@ import { initNotes, note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
 import { Teach } from "./teach.ts";
 import { ShipView, type At } from "./view.ts";
-import { onWar, pretend, hear, seen, tell, war } from "./war.ts";
+import { pretend, hear, seen, tell, war } from "./war.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
@@ -50,11 +50,10 @@ room.onMessage("designs", (d: Panels["designs"]) => { panels.designs = d; });
 view.evening.picture = (part) => (isPart(part) ? pics.part(part) : null);
 room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
+/** Where to go at once, for who comes from the map of a war: the planet of somebody, or with "ship:" in front of it their ship. */
+const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = host || place;
 // Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.
-let wakes = true;
-onWar(() => { if (wakes && !straight) { wakes = false; setTimeout(() => { const p = state.players.get(me); if (p?.alive && !p.on) { order({ k: "bridge" }); captain.face("holo"); } }, 900); } });
-/** Somebody's planet to go to at once, for who comes from the map of a war. */
-const straight = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "";
+let wakes = !straight;
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
   for (const f of list) {
@@ -183,7 +182,8 @@ const hud = new ShipHud(desk, view, tools, () => { menu.open = true; }, use, glo
 controls.onLock = (on) => {
   // With the mouse caught nobody can click, so whatever needs a pointer closes or gets it back.
   if (on) { if (tools.free || captain.open || show.picks) { meant = true; controls.unlock(); } else if (state.phase !== "lobby") menu.open = false; return; }
-  const own = meant; meant = false;
+  // The page around this one takes the mouse away when you leave for the map. That is no reason to open the menu.
+  const own = meant || (visiting && !document.hasFocus()); meant = false;
   if (!own) requestAnimationFrame(() => { if (!controls.locked && !consoleOpen() && !document.hidden && state.phase !== "lobby" && !tools.free) menu.open = true; });
 };
 startSound(initNotes);
@@ -235,7 +235,10 @@ function frame(now: number): void {
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (p) => { if (p === "lobby") { controls.unlock(); if (tools.free) tools.set(""); } } })) return;
   const self = state.players.get(me)!, ship = state.ships.get(self.ship) ?? state.ships.get(me), lobby = state.phase === "lobby" || !self.inGame, busy = menu.visible || lobby;
   // A returning visitor may still be on a planet or aboard another ship.
-  if (visiting && (!boards || lobby)) { if (now > boards) { boards = now + 1000; order({ k: "board", ...(straight ? { home: straight } : {}) }); } }
+  if (visiting && (!boards || lobby)) {
+    // A ship that nobody opened yet is not here. Then you land on the planet next to it.
+    if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
+  }
   else menu.update(state as never, content as unknown as MenuContent, me);
   if (content) derby.settings(content);
   if (content && derby.frame(content, now, dt, busy)) {
@@ -249,6 +252,7 @@ function frame(now: number): void {
   if (!ship) return;
   deck = deckNow(ship);
   arrive(self);
+  if (wakes && war.map && self.alive && !lobby) { wakes = false; if (!self.on) { order({ k: "bridge" }); captain.face("holo"); } }
   beat++;
   mine ??= predict.reconciler(self, {
     input, fields: FIELDS, smoothMs: 50, snap: 3,
