@@ -245,6 +245,19 @@ describe("flying", () => {
       expect(p.on).toBe(0);
     });
   });
+  it("gets every one of eight parked ships to the campfire, with all their rooms", () => {
+    const names = ["ann", "bob", "cat", "dan", "eve", "fay", "gus", "hal"], fire = PLACES.findIndex((p) => /campfire/.test(p.name)) + 1;
+    for (const id of names) {
+      const { sim, run } = game();
+      for (const n of names) { join(sim, n, n); sim.order(n, { k: "home" }); }
+      sim.state.players.get(id)!.seat = 1;
+      const ship = sim.state.ships.get(id)!, rooms = ship.rooms.size;
+      expect(sim.order(id, { k: "go", to: fire })).toBe(true);
+      let left = 45; while (!ship.at && left-- > 0) run(1);
+      expect(ship.at, id).toBe(fire);
+      expect([ship.rooms.size, sim.state.wrecks.size], id).toEqual([rooms, 0]);
+    }
+  }, 60_000);
   it("only the pilot steers, and the owner can always take over", () => {
     const { sim, run } = game();
     join(sim, "ann", "Ann"); join(sim, "bob", "Bob");

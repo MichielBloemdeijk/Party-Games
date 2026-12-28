@@ -18,7 +18,7 @@ const LIST = Object.keys(ITEMS) as Item[];
 
 /** What the race knows of somebody. */
 interface Run { cut: Cut | null; mark: number; lost: number; since: number; pull: number; /** How often something bad happened to them. */ hurt: number }
-/** Space is slow outside of the course, and after this many metres a plunger brings you back. */
+/** Space is slow outside of the course, and twice this many metres away the glove brings you back at once. */
 const AWAY = 70, ROW = 17, HOOK = 1.9;
 
 export class Race implements Rules {
@@ -177,9 +177,9 @@ export class Race implements Rules {
       if (q.kind === "pipe") this.derby.host.emit({ k: "pipe", id });
       return;
     }
-    // Far away or stuck behind something, a plunger brings you back.
-    run.lost = off > AWAY ? run.lost + dt : Math.max(0, run.lost - dt * 2);
-    if (run.lost < 1.6 && off < AWAY * 2.2) return;
+    // Whoever stays beside the course is picked up by the glove, and put back on it. Far away it comes at once.
+    run.lost = off > this.rules.wide + 6 ? run.lost + dt : Math.max(0, run.lost - dt * 2);
+    if (run.lost < this.rules.back && off < AWAY * 2.2) return;
     const g = pointAt(c, at);
     Object.assign(p, { x: g.x, y: g.y, a: g.a, vx: Math.sin(g.a) * 10, vy: Math.cos(g.a) * 10 });
     run.lost = 0; f.spin = 0;

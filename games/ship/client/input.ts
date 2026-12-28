@@ -50,6 +50,7 @@ export class Controls {
   private held = new Set<string>();
   private tapped = new Set<string>();
   private canvas: HTMLElement;
+  private asked = -1e9;
   private press: { x: number; y: number; at: number; kept: boolean; moved: boolean } | null = null;
 
   constructor(canvas: HTMLElement, look: Looker, hands: Hands) {
@@ -92,6 +93,9 @@ export class Controls {
   get locked(): boolean { return document.pointerLockElement === this.canvas; }
   /** Only works during a click or key press. */
   lock(): void {
+    // One click can ask twice. The second time would let go of the mouse for a moment, as if somebody pressed Escape.
+    if (this.locked || performance.now() - this.asked < 400) return;
+    this.asked = performance.now();
     // Browsers refuse for a second after Escape. The player can then simply click again.
     try { (this.canvas.requestPointerLock() as unknown as Promise<void> | undefined)?.catch?.(() => {}); } catch { /* not supported */ }
   }

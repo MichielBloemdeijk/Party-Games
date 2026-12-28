@@ -12,6 +12,7 @@ export const RACE_FIELDS = {
   boost: num(0.6, 0, 2, "How much faster a boost is"),
   ring: num(0.45, 0, 5, "Seconds of boost for flying through a ring"),
   mud: num(0.55, 0.1, 1, "Part of the speed that is left outside of the course"),
+  back: num(4, 0.5, 30, "Seconds beside the course until the glove puts you back on it"),
   wide: num(34, 10, 100, "From the middle of the course to its edge"),
   boxes: num(4, 0.5, 60, "Seconds until a box is back"),
   auto: num(9, 1, 60, "What you picked up goes off by itself after this long, for people with one free hand"),

@@ -8,7 +8,11 @@ import { picture } from "./art.ts";
 import { plainly } from "./craft.ts";
 import { free, group } from "./kit.ts";
 import { RARE, SHAPES, modern, part, prize, toy } from "./models.ts";
-import type { Ship } from "../schema.ts";
+import { placeOf } from "../home.ts";
+import type { Home, Ship } from "../schema.ts";
+import { FarHome, colorOfHome } from "./home.ts";
+import { WIND } from "./nature.ts";
+import { placeView } from "./places.ts";
 import { FarShip } from "./ship.ts";
 import { shell } from "./hull.ts";
 import type { Keepsake } from "./postcards.ts";
@@ -63,6 +67,9 @@ export class Pictures {
     const key = `ship ${id} ${color} ${[...s.rooms.values()].map((r) => `${r.part}${r.x}${r.y}${r.color}`).join()} ${s.pieces.size} ${s.hull.join()}`;
     return this.get(key, () => { const f = new FarShip(); f.check = 0; f.update(s, color, 0, 0, true); return f.obj; });
   }
+  /** One of the places in space, and somebody's planet. */
+  place(i: number): HTMLCanvasElement { return this.get(`place ${i}`, () => { const v = placeView(i); v.see(0); return v.obj; }); }
+  home(id: string, h: Home): HTMLCanvasElement { const c = colorOfHome(h); return this.get(`home ${id} ${c} ${h.rev}`, () => { const f = new FarHome(); f.now(h, placeOf(id, h)); return f.obj; }); }
   piece(what: string): HTMLCanvasElement { return this.get(`piece ${what}`, () => pieceView({ what, out: false, color: 0, look: 0, on: true }, "#ff8a5b").obj, !!PIECES[what]?.wall); }
   /** A corner of a room in one of the looks. */
   look(theme: number, part: string): HTMLCanvasElement { return this.get(`look ${theme} ${theme ? "" : part}`, () => shell({ part: theme || part === "bridge" ? "shed" : partOf(part).dome ? "chair" : part, x: 0, y: 0, color: 0, look: 0, theme }, (x, y) => x < 0 || y > 0, "#ff8a5b", true).obj, "room"); }
@@ -88,17 +95,18 @@ export class Pictures {
     const o = q.make(), g = group(o), box = new THREE.Box3(), r = this.renderer, old = r.getRenderTarget(), color = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha();
     this.scene.add(g);
     // Light around a lamp would become a dark square here.
-    g.traverse((x) => { const m = (x as THREE.Mesh).material as THREE.Material | undefined; if (m?.blending === THREE.AdditiveBlending) x.visible = false; });
+    g.traverse((x) => { const m = (x as THREE.Mesh).material as THREE.Material | undefined; if (m?.blending === THREE.AdditiveBlending || x.renderOrder === -2) x.visible = false; });
     g.updateMatrixWorld(true);
     box.setFromObject(o);
     const mid = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length() / 2;
     this.camera.position.copy(mid).addScaledVector(q.wall === "room" ? ROOM_FRONT : q.wall ? WALL_FRONT : FRONT, size * (q.wall === "room" ? 0.86 : 1) / Math.sin((12 * Math.PI) / 180));
+    this.camera.far = size * 9; this.camera.near = size * 0.2; this.camera.updateProjectionMatrix();
     this.camera.up.copy(q.wall === true ? WALL_UP : UP);
     this.camera.lookAt(mid);
     r.setClearColor(0, 0);
     r.setRenderTarget(this.target);
     r.clear();
-    plainly(() => r.render(this.scene, this.camera));
+    const night = WIND.night.value, sun = WIND.sun.value.clone(); WIND.night.value = 1; WIND.sun.value.set(0.25, 0.62, 0.74); plainly(() => r.render(this.scene, this.camera)); WIND.night.value = night; WIND.sun.value.copy(sun);
     const px = new Uint8Array(SIZE * SIZE * 4), img = new ImageData(SIZE, SIZE);
     r.readRenderTargetPixels(this.target, 0, 0, SIZE, SIZE, px);
     r.setRenderTarget(old);

@@ -8,10 +8,10 @@ import { COLS, ROWS, cellOf } from "./art.ts";
 import { Sling, nearest, rails } from "./crane.ts";
 import type { Shade } from "./floor.ts";
 import { LAMPS, LightMap, type Lamp } from "./craft.ts";
-import { BLIND, frame, nameOn, openings, plusSign, postAt, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
+import { BLIND, frame, nameOn, openings, plusSign, postAt, property, shell, styleOf, trimmings, type Shell, wear } from "./hull.ts";
 import { Beams } from "./sky.ts";
 import { SWING, clutter } from "./clutter.ts";
-import { free, full, group, halos, level, roughly, solidMesh, unlevel, type Levels } from "./kit.ts";
+import { free, full, group, halos, level, roughly, solidMesh, unlevel, type Levels, random } from "./kit.ts";
 import { modern, packs } from "./models.ts";
 import { pieceView, pose, thingKey, thingView, type Around, type PieceView } from "./pieces.ts";
 import { Flap, SLAP, STUCK, cutOut, stickerInk, stickerMesh, type Look, type Thump } from "./stickers.ts";
@@ -44,7 +44,7 @@ export interface Hit { kind: "room" | "piece"; id: number; point: THREE.Vector3;
 
 /** The ship that you are on, with everything in it. Only what changed is built again, and never too much in one frame. */
 /** How much detail a room needs, from how far: on a computer, on a phone and without a graphics card. */
-const ROOMS: readonly Levels[] = [[[2.9, 0.014], [6, 0.03]], [[-1, 0.012], [3.4, 0.024], [6.5, 0.055]], [[-1, 0.03], [3, 0.06], [6, 0.12]]], BIG: readonly Levels[] = [[[-1, 0.01], [14, 0.03]], [[-1, 0.016], [12, 0.045]], [[-1, 0.04], [12, 0.1]]], OUTER: Levels = [[-1, 0.09]], SHELL: Levels = [[14, 0.03], [26, 0.08]];
+const ROOMS: readonly Levels[] = [[[2.9, 0.014], [6, 0.03]], [[-1, 0.012], [3.4, 0.024], [6.5, 0.055]], [[-1, 0.03], [3, 0.06], [6, 0.12]]], BIG: readonly Levels[] = [[[-1, 0.01], [14, 0.03]], [[-1, 0.016], [12, 0.045]], [[-1, 0.04], [12, 0.1]]], OUTER: Levels = [[-1, 0.09]], SHELL: Levels = [[24, 0.03], [42, 0.08]];
 export class NearShip {
   readonly obj = new THREE.Group();
   deck!: Deck;
@@ -166,6 +166,8 @@ export class NearShip {
   }
   /** Fire out of the tail pipes. */
   private jets: Jets | null = null;
+  /** The biggest flame and how hard it burns, for the light that it throws. */
+  get flame(): { at: THREE.Vector4; power: number } | null { return this.jets?.at ? { at: this.jets.at, power: this.jets.power } : null; }
 
   /** The big glove, with a whole room and everything in it. */
   readonly sling = new Sling(this.obj);
@@ -286,7 +288,7 @@ export class NearShip {
     for (const [id, e] of this.rooms) if (!ship.rooms.has(id)) { free(e.box); this.rooms.delete(id); }
     for (const [id, e] of this.pieces) if (!ship.pieces.has(id)) { e.view.dispose(); this.pieces.delete(id); }
 
-    const key = `${color}|${ship.lift}|${[...at].join(" ")}|${list.map((r) => r.theme).join("")}`, up = ship.lift ? ship.rooms.get(String(ship.lift)) : undefined;
+    const wears = wear(this.title), key = `${color}|${wears}|${ship.lift}|${[...at].join(" ")}|${list.map((r) => r.theme).join("")}`, up = ship.lift ? ship.rooms.get(String(ship.lift)) : undefined;
     if (key !== this.frameKey && !this.ground) {
       this.frameKey = key;
       this.deck = deckOf(ship); this.standing = this.deck.posts.map(([x, y]) => postAt(list, x, y));
@@ -304,7 +306,7 @@ export class NearShip {
       for (const o of openings(list)) { const g = plusSign(o.dx, o.dy), w = group(g); w.position.set(o.from.x * C, 0, o.from.y * C); w.userData.room = o; this.plus.add(w); }
     }
     for (const [id, r] of ship.rooms) {
-      const near = `${r.part},${r.x},${r.y},${r.color},${r.look},${(r as { theme?: number }).theme ?? 0},${color},${[[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, y]) => Number(has(r.x + x, r.y + y))).join("")}`;
+      const near = `${wears}${r.part},${r.x},${r.y},${r.color},${r.look},${(r as { theme?: number }).theme ?? 0},${color},${[[0, 1], [1, 0], [0, -1], [-1, 0], [1, 1], [1, -1], [-1, -1], [-1, 1]].map(([x, y]) => Number(has(r.x + x, r.y + y))).join("")}`;
       let e = this.rooms.get(id);
       if (e?.key !== near) {
         if (late()) { this.busy = true; continue; }
@@ -448,26 +450,45 @@ const BOX = new THREE.Box3();
 export const SHINES: Record<string, [string, number, number, number?]> = { torch: ["#ff9a45", 0.6, 1], lamp: ["#ffd9a0", 0.7, 1.3], lava: ["#ff4f8a", 0.45, 0.8, 1], neon: ["#ff5fa2", 0.6, 1.1, 1], fairy: ["#ffd9a0", 0.4, 1.1, 1], lantern: ["#ff9a4a", 0.6, 1.1], jukebox: ["#ff8fc7", 0.35, 0.8], holo: ["#4cc9f0", 0.3, 1.5], fire: ["#ff8a3a", 0.8, 1.3], fridge: ["#dff2ff", 0.2, 0.8] };
 /** The light of these has the colour that you give them. */
 const TINTED = new Set(["lamp", "lava", "neon", "lantern", "jukebox"]);
-/** Fire for all the tail pipes in one shape. It shoots out when the ship leaves, and shrinks back to a glow. */
 /** Even at rest the pipes keep a small flame. */
-const IDLE = 0.2;
+const IDLE = 0.16;
+const WAVES = "float fh(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); } float fn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(fh(i), fh(i + vec3(1, 0, 0)), f.x), mix(fh(i + vec3(0, 1, 0)), fh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(fh(i + vec3(0, 0, 1)), fh(i + vec3(1, 0, 1)), f.x), mix(fh(i + vec3(0, 1, 1)), fh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }";
+/** Fire for all the tail pipes in one shape: three soft cones inside each other that lick and tear at the end, sparks that fly out, and a warm glow around the pipe. */
 class Jets {
-  readonly obj: THREE.Mesh;
+  readonly obj = new THREE.Group();
+  /** The biggest flame, for the light that it throws on the ship. */
+  readonly at: THREE.Vector4 | null;
   private k = { value: 0 }; private t = { value: 0 };
   constructor(at: THREE.Vector4[]) {
-    const list = at.flatMap((p, i) => [[0.42 * p.w, 3.4 * p.w, 0], [0.24 * p.w, 2.1 * p.w, 1]].map(([r, l, hot]) => {
-      const g = new THREE.LatheGeometry([[0.72, 0], [0.98, 0.1], [1, 0.22], [0.82, 0.5], [0.45, 0.8], [0, 1]].map(([a, b]) => new THREE.Vector2(a * r, b)), 14), n = g.attributes.position.count, fire = new Float32Array(n * 4);
-      for (let q = 0; q < n; q++) fire.set([p.z, l, hot, i], q * 4);
+    this.at = at[0] ?? null;
+    const list = at.flatMap((p, i) => [[0.5, 4.4, 0], [0.36, 2.9, 0.5], [0.2, 1.7, 1]].map(([r, l, hot]) => {
+      const g = new THREE.LatheGeometry(Array.from({ length: 11 }, (_, j) => { const v = j / 10; return new THREE.Vector2(r * p.w * (0.82 + 0.3 * Math.sin(Math.min(1, v * 3.2) * 1.57)) * (1 - v ** 1.5) ** 0.85 + 0.001, v); }), 18), n = g.attributes.position.count, fire = new Float32Array(n * 4);
+      for (let q = 0; q < n; q++) fire.set([p.z, l * p.w, hot, i], q * 4);
       g.setAttribute("fire", new THREE.BufferAttribute(fire, 4));
       return g.rotateX(-Math.PI / 2).translate(p.x, p.y, 0);
     }));
-    this.obj = new THREE.Mesh(list.length ? mergeGeometries(list)! : new THREE.BufferGeometry(), new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { k: this.k, t: this.t },
-      vertexShader: "attribute vec4 fire; uniform float k, t; varying float v, hot; varying vec3 n, e; void main() { v = -position.z; hot = fire.z; vec3 p = position; float w = 1. + .1 * sin(t * 43. + v * 9. + fire.w * 2.); p.z = fire.x + position.z * fire.y * k * w; vec4 m = modelViewMatrix * vec4(p, 1.); n = normalMatrix * normal; e = -m.xyz; gl_Position = projectionMatrix * m; }",
-      fragmentShader: "uniform float k, t; varying float v, hot; varying vec3 n, e; void main() { float f = abs(dot(normalize(n), normalize(e))), rings = .75 + .35 * sin(v * 30. - t * 60.) * (1. - v); vec3 c = mix(mix(vec3(1., .75, .3), vec3(1., .25, .06), smoothstep(0., .7, v)), vec3(1., .95, .8), hot * .8); gl_FragColor = vec4(c * pow(f, 1.3) * pow(1. - v, 1.2) * rings * (.25 + k) * 1.6, 1.); }",
+    const add = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: this.k, t: this.t } };
+    const cones = new THREE.Mesh(list.length ? mergeGeometries(list)! : new THREE.BufferGeometry(), new THREE.ShaderMaterial({
+      ...add, side: THREE.DoubleSide,
+      vertexShader: `attribute vec4 fire; uniform float k, t; varying float v, hot, id; varying vec3 n, e, w; ${WAVES} void main() { v = -position.z; hot = fire.z; id = fire.w; vec3 p = position; w = vec3(position.xy * 3., v * 3.);
+        float shake = (fn(vec3(position.xy * 2.4, v * 3.4 + t * 9.) + id * 7.) - .5) * v * v * .9 * (1.2 - hot * .6); p.xy += normal.xy * shake; p.xy += vec2(sin(t * 17. + id * 2. + v * 5.), cos(t * 13. + id + v * 4.)) * v * v * .07;
+        p.z = fire.x + position.z * fire.y * k * (1. + .1 * sin(t * 31. + id * 2.) + .06 * sin(t * 57.)); vec4 m = modelViewMatrix * vec4(p, 1.); n = normalMatrix * normal; e = -m.xyz; gl_Position = projectionMatrix * m; }`,
+      fragmentShader: `uniform float k, t; varying float v, hot, id; varying vec3 n, e, w; ${WAVES} void main() { float f = abs(dot(normalize(n), normalize(e))), lick = fn(vec3(w.xy * 1.6, w.z * 1.5 + t * 11.) + id * 5.) * .6 + fn(vec3(w.xy * 4., w.z * 3. + t * 19.)) * .4;
+        float body = smoothstep(.0, .75, f) * smoothstep(v * 1.05 - .28, v * 1.05 + .22, lick + .22 - v * .1) * pow(1. - v, .8);
+        vec3 c = mix(mix(vec3(1., .55, .14), vec3(.95, .16, .05), smoothstep(.1, .85, v)), mix(vec3(1., .82, .42), vec3(.75, .88, 1.), hot * hot), hot); gl_FragColor = vec4(c * body * (.55 + .5 * hot) * (.35 + k), 1.); }`,
     }));
-    this.obj.frustumCulled = false; this.obj.visible = false; this.obj.renderOrder = 4;
+    const N = 16, g = new THREE.BufferGeometry(), P = new Float32Array(at.length * (N + 1) * 3), F = new Float32Array(at.length * (N + 1) * 4), rnd = random(5);
+    at.forEach((p, i) => { for (let j = 0; j <= N; j++) { const q = i * (N + 1) + j; P.set([p.x, p.y, p.z], q * 3); F.set(j ? [rnd() * 6.283, rnd(), 0.5 + rnd(), p.w] : [0, -1, 1, p.w], q * 4); } });
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("fire", new THREE.BufferAttribute(F, 4));
+    const bits = new THREE.Points(g, new THREE.ShaderMaterial({
+      ...add,
+      vertexShader: "attribute vec4 fire; uniform float k, t; varying vec3 c; void main() { vec3 p = position; float s = 1.; if (fire.y < 0.) { c = vec3(1., .5, .16) * (.12 + .4 * k); s = fire.w * (2.4 + 1.4 * k + .15 * sin(t * 29.)); } else { float a = fract(t * (.9 + fire.z) + fire.y), out_ = a * (.35 + fire.z * .5) * fire.w; p += vec3(cos(fire.x + t) * out_, sin(fire.x + t * 1.3) * out_, -a * (3. + fire.z * 5.) * fire.w * k); c = mix(vec3(1., .85, .5), vec3(1., .3, .08), a) * (1. - a) * smoothstep(.3, .8, k) * 1.6; s = .1 * (1.3 - a); } vec4 m = modelViewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * m; gl_PointSize = min(700., s * projectionMatrix[1][1] * 900. / max(.5, -m.z)); }",
+      fragmentShader: "varying vec3 c; void main() { float r = length(gl_PointCoord - .5) * 2.; gl_FragColor = vec4(c * pow(max(0., 1. - r), 2.2), 1.); }",
+    }));
+    for (const o of [cones, bits]) { o.frustumCulled = false; o.renderOrder = 4; o.raycast = () => {}; } this.obj.add(cones, bits); this.obj.visible = false;
   }
+  /** How hard they burn now, 0 to 1. */
+  get power(): number { return this.k.value; }
   burn(on: boolean, t: number): void { this.k.value += ((on ? 1 : IDLE) - this.k.value) * (on ? 0.09 : 0.05); this.t.value = t; this.obj.visible = this.k.value > 0.02; }
 }
 const rise = (k: number): number => k * k * (3 - 2 * k) * (ROOF - 0.75);
@@ -503,7 +524,7 @@ export class FarShip {
     this.key = key;
     this.dispose();
     // Far away nobody counts the screws.
-    roughly(FAR, () => this.build(ship, color, names, out, gold, name));
+    wear(name); roughly(FAR, () => this.build(ship, color, names, out, gold, name));
     return true;
   }
   private build(ship: Ship, color: string, names: Names, out: Piece[], gold: string[], name: string): void {

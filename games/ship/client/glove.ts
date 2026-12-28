@@ -58,6 +58,15 @@ export class GloveView {
     this.spring.quaternion.setFromUnitVectors(Y, dir);
     this.spring.scale.set(size * 1.8, Math.max(0.02, long - 1.7 * size), size * 1.8);
   }
+  /** Flat against a wall: `turn` says how the hand lies, `k` how far it is on its way, `off` how far from the wall it is and `flat` how hard it presses. */
+  palm(from: THREE.Vector3, at: THREE.Vector3, n: THREE.Vector3, turn: THREE.Matrix4, size: number, k: number, off: number, flat: number): void {
+    this.hand.quaternion.setFromRotationMatrix(turn);
+    // The middle of the palm is not where the arm holds on.
+    this.hand.scale.set(size * (1 + flat * 0.14), size * (1 + flat * 0.1), size * (1 - flat * 0.45));
+    this.hand.position.set(0, -0.3 * size, 0.55 * size * (1 - flat * 0.45)).applyQuaternion(this.hand.quaternion).add(at).addScaledVector(n, off).sub(from).multiplyScalar(k).add(from);
+    const dir = this.hand.position.clone().addScaledVector(n, 0.2 * size).sub(from), long = Math.max(0.01, dir.length()); dir.divideScalar(long);
+    this.spring.position.copy(from); this.spring.quaternion.setFromUnitVectors(Y, dir); this.spring.scale.set(size * 1.3, long, size * 1.3);
+  }
   dispose(): void { free(this.obj); }
 }
 /** Three stars that circle over somebody who was thrown. */

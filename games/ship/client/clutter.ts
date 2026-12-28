@@ -38,13 +38,18 @@ function material(): THREE.Material {
 const LEAF = ["#4f9a4c", "#66b356", "#3d8450"], BULB = ["#ff6b5e", "#ffd166", "#6fd6a0", "#59c3f0", "#ff9fd0"];
 function leafy(r: () => number, n: number, long: number): THREE.BufferGeometry {
   // A vine: leaves in pairs along a line that hangs down.
-  const at: number[] = [];
+  const at: number[] = [], stem = (a: number, t: number, L: number): [number, number, number] => { const o = 0.07 + Math.sqrt(t) * 0.15 + Math.sin(t * 5 + a) * 0.018, b = a + Math.sin(t * 3 + a * 2) * 0.22; return [Math.cos(b) * o, 0.05 + Math.sin(Math.min(1, t * 4) * 3.14) * 0.03 - t * t * L, Math.sin(b) * o]; };
   for (let v = 0; v < n; v++) {
     const a = (v / n) * Math.PI * 2 + r(), L = long * (0.55 + r() * 0.6), steps = 7;
     for (let i = 1; i <= steps; i++) {
-      const t = i / steps, x = Math.cos(a) * (0.1 + Math.sqrt(t) * 0.11), z = Math.sin(a) * (0.1 + Math.sqrt(t) * 0.11), y = 0.05 - t * t * L, w = 0.045 * (1.25 - t * 0.55);
-      for (const s of [-1, 1]) { const b = a + s * (0.9 + r() * 0.5), dx = Math.cos(b), dz = Math.sin(b), tip = [x + dx * w * 2.1, y - w * 0.9, z + dz * w * 2.1], l = [x + dx * w - dz * w * 0.6, y + w * 0.15, z + dz * w + dx * w * 0.6], q = [x + dx * w + dz * w * 0.6, y + w * 0.15, z + dz * w - dx * w * 0.6]; at.push(x, y, z, ...l, ...tip, x, y, z, ...tip, ...q); }
+      const t = i / steps, [x, y, z] = stem(a, t, L), w = 0.05 * (1.2 - t * 0.5);
+      // A leaf is folded along its middle, and its tip hangs down.
+      for (const s of [-1, 1]) {
+        const b = a + s * (0.9 + r() * 0.6), dx = Math.cos(b), dz = Math.sin(b), p = (out: number, side: number, up: number) => [x + dx * w * out - dz * w * side, y + w * up, z + dz * w * out + dx * w * side], mid = p(1.1, 0, 0.12), tip = p(2.15, 0, -0.95), l = p(0.5, 0.5, 0.24), q = p(0.5, -0.5, 0.24), l2 = p(1.4, 0.56, 0.12), q2 = p(1.4, -0.56, 0.12);
+        at.push(x, y, z, ...l, ...mid, ...l, ...l2, ...mid, ...l2, ...tip, ...mid, x, y, z, ...mid, ...q, ...q, ...mid, ...q2, ...q2, ...mid, ...tip);
+      }
     }
+    const line = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([0, 0.25, 0.5, 0.75, 1].map((t) => new THREE.Vector3(...stem(a, t, L)))), 8, 0.0055, 4).toNonIndexed(), q = line.attributes.position; for (let i = 0; i < q.count; i++) at.push(q.getX(i), q.getY(i), q.getZ(i)); line.dispose();
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.computeVertexNormals(); return g;
 }

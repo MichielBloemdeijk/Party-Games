@@ -49,7 +49,7 @@ export function weave(renderer: THREE.WebGLRenderer): void {
 // ---------------------------------------------------------------- the shader
 
 /** Seen from above: the light of all lamps and what stands on the floor, and then where the light comes from, how open it is here, and what is inside. */
-export const LAMPS = { map: { value: pixel() as THREE.Texture }, way: { value: pixel() as THREE.Texture }, at: { value: new THREE.Matrix4() }, box: { value: new THREE.Vector4(1e6, 1e6, 0, 0) }, call: { value: new THREE.Color(0, 0, 0) }, dim: { value: 1 }, /** Where it is dark because something stands there: right under it, and behind it. See floor.ts. */ foot: { value: dark() }, move: { value: dark() } };
+export const LAMPS = { map: { value: pixel() as THREE.Texture }, way: { value: pixel() as THREE.Texture }, at: { value: new THREE.Matrix4() }, box: { value: new THREE.Vector4(1e6, 1e6, 0, 0) }, call: { value: new THREE.Color(0, 0, 0) }, dim: { value: 1 }, /** Where it is dark because something stands there: right under it, and behind it. See floor.ts. */ foot: { value: dark() }, move: { value: dark() }, /** What is closer to the camera than this fades, while you make something. */ near: { value: 0 }, /** Rooms with a glass ball: where each hangs, and whether it is there. */ balls: { value: Array.from({ length: 4 }, () => new THREE.Vector4()) }, time: { value: 0 }, /** A new look rolls over a room: its middle, how far, and whether it does. */ wipe: { value: new THREE.Vector4() } };
 
 const table = (f: (k: number[]) => string, rows: number[][]) => rows.map(f).join(","), n = (v: number) => v.toFixed(4);
 /** size, how much the relief shows as light and dark, how deep it is in millimetres, how rough, how much metal, and which channels it takes. */
@@ -60,7 +60,7 @@ const KINDS: number[][] = [
 ];
 const PARS = `
 varying vec3 vShip, vShipN;
-uniform sampler2D lampMap, lampWay, lampFoot, lampMove; uniform vec4 lampBox; uniform vec3 lampCall; uniform float lampDim; uniform mat4 lampAt;
+uniform sampler2D lampMap, lampWay, lampFoot, lampMove; uniform vec4 lampBox; uniform vec3 lampCall; uniform float lampDim, lampNear, lampTime; uniform vec4 lampBalls[4], lampWipe; uniform mat4 lampAt;
 #ifdef CRAFT
 varying vec3 vRest; flat varying float vKind; uniform sampler2D craftA, craftB;
 const vec4 KA[13] = vec4[13](${table((k) => `vec4(${k.slice(5, 9).map(n)})`, KINDS)});
@@ -72,6 +72,11 @@ vec2 craftD; float craftH, craftWear; int ck;
 `;
 const COLOR = `
 #ifdef CRAFT
+  if (lampWipe.w > 0.) { vec3 wp = vShip - vec3(lampWipe.x, 1.1, lampWipe.y); if (max(abs(wp.x), abs(wp.z)) < 1.66) { float e = lampWipe.z - length(wp) - sin(atan(wp.z, wp.x) * 7.) * .05; diffuseColor.rgb = mix(vec3(.93, .87, .76), diffuseColor.rgb, smoothstep(-.02, .02, e)) + vec3(1., .72, .3) * smoothstep(.2, 0., abs(e)) * .7; } }
+  // Things in front of your nose fade, and walls, floors and ceilings stay.
+  if (lampNear > .01 && vViewPosition.z < lampNear && vShip.y > .06 && vShip.y < 2.62) {
+    vec2 wall = abs(fract(vShip.xz / 3.) - .5) * 3.; if (min(wall.x, wall.y) > .1) { vec2 dp = mod(gl_FragCoord.xy, 4.); float di = mod(dp.x * 2. + dp.y * 3. + floor(dp.x / 2.) * 5., 8.) / 8.; if (di + .06 > smoothstep(lampNear * .55, lampNear, vViewPosition.z)) discard; }
+  }
   int kw = int(vKind + .5); ck = kw % ${SIDEWAYS};
   vec3 rx = dFdx(vRest), ry = dFdy(vRest);
   bool cX = kw < ${SIDEWAYS}, cY = !cX && kw < ${SIDEWAYS * 2};
@@ -100,15 +105,13 @@ const COLOR = `
   if (ck == 0 || ck == 7 || ck == 12) diffuseColor.rgb = mix(diffuseColor.rgb, min(vec3(1.), diffuseColor.rgb * 1.35 + .04), craftWear * .5);
   if (ck == 2) diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78, .6, .4), craftWear * .6);
   if (ck == 9) {
-    // Plates with seams and rivets, and bare metal at the edges.
-    vec2 hp = (cX ? vRest.zy : cY ? vRest.xz : vRest.xy) + vec2(0., .12), cell = vec2(1., .82), hq = abs(fract(hp / cell) - .5) * cell, fw = fwidth(hp) + 1e-5; hq = cell * .5 - hq;
-    float seam = 1. - smoothstep(.006, .006 + max(fw.x, .004), hq.x) * smoothstep(.006, .006 + max(fw.y, .004), hq.y);
-    vec2 rv = abs(fract(hp / .125) - .5) * .125; float near = min(hq.x, hq.y), rivet = smoothstep(.013 + fw.x, .013 - fw.x, length(rv)) * step(.03, near) * step(near, .095) * smoothstep(12., 5., length(vViewPosition));
-    vec2 pid = floor(hp / cell); float tone = fract(sin(dot(pid, vec2(12.98, 78.2))) * 437.5);
-    diffuseColor.rgb *= (1. - .42 * seam) * (.955 + .075 * tone) * (1. + rivet * .16);
-    diffuseColor.rgb *= 1. - .16 * smoothstep(.55, .8, tA.a) - .22 * tB.a * .6;
+    // A few large plates, one per room, with a deep round seam and a row of fat rivets on both sides of it.
+    vec2 hp = (cX ? vRest.zy : cY ? vRest.xz : vRest.xy) + 1.5, hq = abs(fract(hp / 3. + .5) - .5) * 3.; if (!cY) hq.y = 9.; float fw = max(length(fwidth(hp)), 1e-5), near = min(hq.x, hq.y), along = hq.x < hq.y ? hp.y : hp.x;
+    float seam = 1. - smoothstep(.012, .03 + fw, near); float rivet = smoothstep(.03 + fw, .03 - fw, length(vec2(near - .13, (fract(along / .3) - .5) * .3))) * smoothstep(34., 14., length(vViewPosition));
+    diffuseColor.rgb *= (1. - .5 * seam) * (1. + rivet * .2) * (1. - .16 * smoothstep(.05, .03, abs(length(vec2(near - .13, (fract(along / .3) - .5) * .3)) - .04)) * step(near, .3) * smoothstep(20., 8., length(vViewPosition)));
+    diffuseColor.rgb *= 1. - .1 * smoothstep(.55, .8, tA.a) - .1 * tB.a * .6;
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.55, .57, .6), craftWear * .6);
-    craftD += vec2(dFdx(rivet), dFdy(rivet)) * .004 - vec2(dFdx(seam), dFdy(seam)) * .004;
+    craftD += vec2(dFdx(rivet), dFdy(rivet)) * .012 - vec2(dFdx(seam), dFdy(seam)) * .012;
   }
 #endif
 `;
@@ -119,6 +122,16 @@ const NORMAL = `
 `;
 const LIGHT = `
 float lampDark = 1.;
+#ifdef STANDARD
+// Soft spots from a glass ball that turns. They bend over walls, furniture and people by themselves.
+for (int i = 0; i < 4; i++) {
+  vec4 D = lampBalls[i]; if (D.w <= 0.) break; vec3 b = vShip - D.xyz; if (max(abs(b.x), abs(b.z)) > 1.56) continue;
+  float far = length(b), up = acos(clamp(b.y / far, -1., 1.)), row = up / .36, ri = floor(row), mid = (ri + .5) * .36, cnt = max(3., floor(sin(mid) * 15.)), az = (atan(b.z, b.x) + lampTime * (mod(ri, 2.) < .5 ? .2 : .26)) / 6.2832 * cnt + ri * .37, id = mod(floor(az), cnt) + ri * 2.;
+  vec2 f = vec2((fract(az) - .5) * 6.2832 / cnt * sin(up), (fract(row) - .5) * .36); float s = smoothstep(.115, .02, length(f)) * smoothstep(.05, .5, far) * (.7 + .3 * max(0., dot(normalize(vShipN), -b / far)));
+  float h = mod(id, 5.); vec3 tint = h < 1. ? vec3(1., .3, .62) : h < 2. ? vec3(1., .78, .32) : h < 3. ? vec3(.25, .75, 1.) : h < 4. ? vec3(.42, 1., .6) : vec3(.72, .42, 1.);
+  reflectedLight.directDiffuse += tint * s * (diffuseColor.rgb * 1.5 + .16);
+}
+#endif
 {
   vec3 sn = normalize(vShipN) * (gl_FrontFacing ? 1. : -1.), sp = vShip + sn * .14; vec2 lu = (sp.xz - lampBox.xy) * lampBox.zw;
   vec4 lw = texture2D(lampWay, lu); bool there = lu.x > 0. && lu.y > 0. && lu.x < 1. && lu.y < 1.;
@@ -154,7 +167,7 @@ export function dress<M extends THREE.Material>(m: M, craft = false, seam = fals
   m.userData.dressed = true;
   const defines = `${craft ? "#define CRAFT\n" : ""}${seam ? "#define SEAM\n" : ""}${lite ? "" : "#define FINE\n"}`;
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, { lampMap: LAMPS.map, lampWay: LAMPS.way, lampAt: LAMPS.at, lampBox: LAMPS.box, lampCall: LAMPS.call, lampDim: LAMPS.dim, lampFoot: LAMPS.foot, lampMove: LAMPS.move, craftA: A, craftB: B });
+    Object.assign(s.uniforms, { lampMap: LAMPS.map, lampWay: LAMPS.way, lampAt: LAMPS.at, lampBox: LAMPS.box, lampCall: LAMPS.call, lampDim: LAMPS.dim, lampFoot: LAMPS.foot, lampMove: LAMPS.move, lampNear: LAMPS.near, lampBalls: LAMPS.balls, lampTime: LAMPS.time, lampWipe: LAMPS.wipe, craftA: A, craftB: B });
     s.vertexShader = `${defines}varying vec3 vShip, vShipN; uniform mat4 lampAt;\n#ifdef CRAFT\nattribute vec4 craft; varying vec3 vRest; flat varying float vKind;\n#endif\n${s.vertexShader}`
       .replace("#include <project_vertex>", `#include <project_vertex>
         { vec4 w = vec4(transformed, 1.); vec3 wn = objectNormal;

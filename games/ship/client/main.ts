@@ -137,7 +137,7 @@ document.getElementById("menu")!.addEventListener("click", (e) => {
 const derby = new DerbyView({ view, state, me, order, help, menu: () => { menu.open = true; }, touch: () => touch.active, visiting, round: new URLSearchParams(location.search).has("round") });
 
 /** Lets go of the mouse for a panel or for building, without opening the menu. */
-let meant = false;
+let meant = false, stuck = 0;
 tools.onMode = () => {
   panels.leave();
   if (tools.mode === "mail") message.classList.remove("show");
@@ -172,13 +172,19 @@ const key = (code: string): void => {
   if (code === "KeyM") panels.openMail();
   if (code === "KeyE" && !captain.sits) use();
   if (code === "KeyF") glove();
+  if (code === `Key${KEYS.map}` && captain.answer()) return;
   for (const [k, letter] of Object.entries(KEYS)) if (code === `Key${letter}` && (k === "in" ? p.on : k === "out" ? !p.on && state.ships.get(p.ship)?.at : k === "claim" ? !p.seat && !p.on : k === "helm" ? captain.sits : k === "map" ? !!war.map && captain.here : k === "answer" ? p.call : k === "stand" ? p.seat : k === "land" ? p.seat && !p.on : k === "planet" ? homeAt(state, p.on)?.id !== me : p.ship !== me && !p.on)) order((k === "planet" ? { k, id: me } : { k }) as Order);
 };
 controls.onKey = key;
 const hud = new ShipHud(desk, view, tools, () => { menu.open = true; }, use, glove, key);
-// Escape first lets go of the mouse without telling the page, so open the menu then.
-// The page around this one takes the mouse away when you leave for the map. That is no reason to open the menu.
-controls.onLock = (on) => { if (!on && !meant && !(visiting && !document.hasFocus()) && !consoleOpen() && !document.hidden && state.phase !== "lobby") menu.open = true; meant = false; };
+// Escape first lets go of the mouse without telling the page, so open the menu then. A picture later, because the browser may also let go and take it again at once.
+controls.onLock = (on) => {
+  // With the mouse caught nobody can click, so whatever needs a pointer closes or gets it back.
+  if (on) { if (tools.free || captain.open || show.picks) { meant = true; controls.unlock(); } else if (state.phase !== "lobby") menu.open = false; return; }
+  // The page around this one takes the mouse away when you leave for the map. That is no reason to open the menu.
+  const own = meant || (visiting && !document.hasFocus()); meant = false;
+  if (!own) requestAnimationFrame(() => { if (!controls.locked && !consoleOpen() && !document.hidden && state.phase !== "lobby" && !tools.free) menu.open = true; });
+};
 startSound(initNotes);
 
 // ---------------------------------------------------------------- prediction
@@ -300,6 +306,8 @@ function frame(now: number): void {
     visitHint = 0;
     if (!tools.free) toast(walkHint());
   }
+  // Whatever happened, nobody sits in front of a menu without a mouse.
+  if (!menu.visible || !controls.locked) stuck = 0; else if ((stuck += dt) > 1.2) { stuck = 0; meant = true; controls.unlock(); }
   if (show.picks && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);
   captain.update(now, dt, !busy && !consoleOpen() && !show.visible && !tools.free);
