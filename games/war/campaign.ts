@@ -320,7 +320,7 @@ export class Campaign {
   setAway(side: number, away: boolean): void {
     this.state.sides[side].away = away;
     if (!away) this.state.sides[side].safe = false;
-    if (away) for (const id of this.state.sides[side].people) delete this.state.choices[id];
+    if (away && this.state.phase === "choose") for (const id of this.state.sides[side].people) delete this.state.choices[id];
     // Nobody has to wait for a side that left while it had to choose.
     if (away && this.state.phase === "twist" && this.state.chooser === side) this.state.chooser = this.behind();
   }

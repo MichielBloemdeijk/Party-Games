@@ -422,3 +422,44 @@ test("the wait survives a restart and half the table can keep playing after it, 
   next.run(1, undefined, []);
   expect(next.seen()).toMatchObject({ stage: "choose", war: { small: false } });
 });
+
+test("a restored round waits for people before opening and keeps the choices at the bell", () => {
+  const w = start(["ann", "bob", "cat"]);
+  w.sim.startMatch();
+  w.run(90, () => w.sim.stage === "play");
+  const next = start([]);
+  next.sim.restore(JSON.parse(JSON.stringify(w.sim.unsaved())));
+  next.run(35);
+  expect(next.asked).toHaveLength(0);
+  expect(next.sim.stage).toBe("wait");
+  next.sim.addPlayer("ann", "Ann"); next.sim.addPlayer("bob", "Bob");
+  next.run(10, () => next.sim.stage === "play");
+  expect(next.asked[0].people.map((p) => p.id)).toEqual(["ann", "bob", "cat"]);
+  expect(next.sim.war!.state.choices).toEqual(w.sim.war!.state.choices);
+});
+
+test("restoring the final seconds of a war cannot crown a winner in an empty room", () => {
+  const w = start(["ann", "bob", "cat"]);
+  w.sim.startMatch();
+  w.run(3600, () => w.sim.stage === "finale" && w.sim.front!.state.act === w.sim.front!.state.acts && w.sim.front!.state.left < 2);
+  w.sim.removePlayer("ann");
+  const next = start([]);
+  next.sim.restore(JSON.parse(JSON.stringify(w.sim.unsaved())));
+  next.run(8);
+  expect(next.sim.stage).toBe("wait");
+  expect(JSON.parse(next.sim.state.front).left).toBeCloseTo(2, 0);
+  expect(next.sim.front!.state.left).toBe(w.sim.front!.state.left);
+  next.sim.addPlayer("ann", "Ann"); next.sim.addPlayer("bob", "Bob");
+  next.run(4);
+  expect(next.sim.stage).toBe("over");
+});
+
+test("a newcomer at a full table takes the bot colour instead of wrapping to another player's", () => {
+  const { sim } = start(["ann", "bob", "cat", "dan"], { bots: 8, seed: 1 });
+  sim.startMatch();
+  sim.war!.state.sides[0].stars = 1;
+  sim.addPlayer("late", "Late");
+  sim.setProfile("late", { color: 9 });
+  sim.enter("late");
+  expect(Object.values(sim.people).map((p) => p.color).sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i));
+});

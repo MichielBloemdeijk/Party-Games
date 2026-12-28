@@ -1,3 +1,4 @@
+import { NUM_COLORS } from "../../core/shared/config.ts";
 import type { Call } from "../../core/shared/game.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult, PlayerResult } from "../../core/shared/result.ts";
@@ -22,7 +23,7 @@ import { STEP, count, newStory, prizes, withCounts, type Story } from "./story.t
 /** Everything needed to go on after a restart. Plain JSON. */
 interface Saved {
   v: 1; mode: string; level: string; war: WarState; front: FinaleState | null; people: Record<string, Person>; stage: Stage; paused: Stage; left: number; waited: number; serial: number;
-  last: Last | null; offers: Offer[]; played: number; story?: Story; go?: string[];
+  last: Last | null; offers: Offer[]; played: number; story?: Story; go?: string[]; pause?: number;
   /** What the ship still has to hear, and what it answered. */
   told?: Told[]; ship?: Harbour | null;
 }
@@ -77,6 +78,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   /** For how long somebody has not been here. */
   private gone = new Map<string, number>();
   private short = 0;
+  private waking = false;
   private waited = 0;
   private serial = 0;
   /** Before the finale goes on, to look at what changed. */
@@ -168,7 +170,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (bot in s.choices) { s.choices[id] = s.choices[bot]; delete s.choices[bot]; }
     if (s.writer === bot) s.writer = id;
     this.story.ids = swap(this.story.ids);
-    const free = !Object.entries(this.people).some(([k, q]) => k !== bot && q.color === p.color), color = free ? p.color : this.people[bot].color;
+    const free = p.color >= 0 && p.color < NUM_COLORS && !Object.entries(this.people).some(([k, q]) => k !== bot && q.color === p.color), color = free ? p.color : this.people[bot].color;
     delete this.people[bot];
     super.removePlayer(bot);
     this.people[id] = { name: p.name, color, skin: p.skin, bot: false };
@@ -196,7 +198,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.state.old = this.old ? `chapter ${this.old.war.chapter} of ${this.old.war.rules.chapters}` : "";
     this.unkept = true;
     const bots = this.state.botCount;
-    this.helm.clear(); this.seats.clear(); this.go.clear();
+    this.helm.clear(); this.seats.clear(); this.go.clear(); this.waking = false;
     super.toLobby();
     super.setBots(bots);
   }
@@ -265,7 +267,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
 
   private snapshot(): Saved {
     // Plain copies, because the war goes on while the file is written.
-    return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, go: [...this.go], told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
+    return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, go: [...this.go], pause: this.pause, told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
   }
   /** A battle ends when everybody has gone. A war waits for days. */
   stays(): boolean { return !this.battle; }
@@ -298,6 +300,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.old = null;
     for (const [id, p] of Object.entries(this.people)) if (p.bot) this.addPlayer(id, p.name, true);
     for (const [id, p] of s.players) if (!p.bot && this.people[id]) { this.dress(p, this.people[id]); p.inGame = p.alive = true; }
+    this.pause = from.pause ?? 0;
+    this.waking = true; this.short = 0;
+    if (this.front) this.show();
     this.paused = from.paused;
     this.go.clear();
     for (const id of from.go ?? []) this.go.add(id);
@@ -305,7 +310,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (from.stage === "bell" || from.stage === "play") { this.begin("bell"); return; }
     this.stage = from.stage; this.left = Math.max(5, from.left);
     // It is already in the list of results.
-    if (from.stage === "over") { this.end(); this.show(); this.publish(); return; }
+    if (from.stage === "over") { this.end(); this.publish(); return; }
     this.think();
     this.changed();
   }
@@ -390,6 +395,12 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private presence(dt: number): void {
     const war = this.war!;
     for (const id of this.crowd) if (this.isHere(id)) this.gone.delete(id); else { this.gone.set(id, (this.gone.get(id) ?? 0) + dt); count(this.story, id, "away", dt); }
+    // After a restart there may be only a fraction of a second left in a battle.
+    // Wait before the first tick, even when a round was about to open.
+    if (this.waking) {
+      this.waking = false;
+      if (this.stage !== "wait" && this.around.length < war.minimumActive) return this.waitForPeople();
+    }
     if (this.stage === "wait" || this.stage === "over" || this.stage === "play" || this.stage === "bell") return;
     war.state.sides.forEach((x, i) => {
       const away = this.idle(i) && !x.people.some((id) => this.people[id].bot || (this.gone.get(id) ?? 0) < this.rules.absent);
@@ -400,7 +411,11 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const few = this.around.length < war.minimumActive;
     this.short = few ? this.short + dt : 0;
     if (this.short < (this.around.length ? PATIENCE : 5)) return;
+    this.waitForPeople();
+  }
+  private waitForPeople(): void {
     this.short = 0; this.waited = 0; this.paused = this.stage;
+    if (this.stage === "bell") this.trip.clear();
     this.begin("wait");
   }
 
