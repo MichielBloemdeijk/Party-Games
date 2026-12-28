@@ -51,7 +51,7 @@ export function rocket(paint: THREE.Material): THREE.Group {
 /** These have a place of their own. The war and the party are made of the other games, and your ship is not a game at all: it is where you live. */
 export const OWN = ["party", "war", "ship"];
 /** Every game that you can play by itself has a machine. */
-export const MACHINES = Object.keys(GAMES).filter((id) => !OWN.includes(id));
+export const MACHINES = Object.keys(GAMES).filter((id) => !OWN.includes(id) && !GAMES[id].hidden);
 /** The roundabout with the machines. */
 interface Arcade { /** Brings a machine to the front, at once when `at`. */ turn(i: number, at?: boolean): void; /** Goes along with a finger. */ drag(angle: number): void; /** The machine that is most in front. */ nearest(): number; /** Nobody chooses any more: it goes round slowly. */ rest(): void; /** The machine below a finger, or -1. */ hit(ray: THREE.Ray): number }
 export const parts: { arcade?: Arcade; war?: { hop(): void }; ship?: { /** The ship jumps on its legs. */ hop(): void }; logo?: Logo; rocket?: THREE.Group; mirror?: { /** Turns with whoever stands on it. */ plate: THREE.Object3D; glass: THREE.Group }; tiles?: (at: { x: number; z: number; color: string; ready?: boolean }[], /** Nobody has to do anything any more. */ waiting?: boolean) => void; /** A wave of light over the floor. */ blast?: () => void; screens?: (id: string) => void } = {};

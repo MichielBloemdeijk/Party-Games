@@ -5,6 +5,8 @@ import { get } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Boards } from "../core/shared/stats.ts";
+import { tileAt } from "../core/shared/hex.ts";
+import { TILE } from "../games/crumble/schema.ts";
 import { playerId } from "../core/server/player.ts";
 import { WorkerHost } from "../core/server/worker-host.ts";
 import { afterAll, afterEach, beforeAll, expect, onTestFinished, test } from "vitest";
@@ -224,27 +226,29 @@ test("an achievement goes from the match to the file and back to everybody, once
     await until(() => s.phase === "playing" && me().alive);
     for (let i = 0; i < 900 && s.phase === "playing"; i++) {
       const d = Math.hypot(me().x, me().y) || 1;
-      // Only dash near the edge. Otherwise the fall can come when the dash is long over.
-      Object.assign(input.data, { mx: me().x / d || 1, my: me().y / d, dash: d > 10 });
+      // The dash itself has to go over the edge. Walking the last part can take too long on a busy computer, and then the fall does not count.
+      const ahead = tileAt(me().x * (1 + 2.5 / d), me().y * (1 + 2.5 / d));
+      Object.assign(input.data, { mx: me().x / d || 1, my: me().y / d, dash: ahead < 0 || s.tiles[ahead] === TILE.GONE });
       input.send();
       await wait(16);
     }
     await until(() => s.phase === "results");
-    await wait(200);
   };
   await until(() => s.phase === "lobby" && s.players.size === 2);
   host.send("match", { start: true });
   await leap();
+  await until(() => told.every((l) => l.length > 0));
   const card = [{ player: id, name: "Dash1", color: me().color, title: "Look before you leap", about: expect.any(String) }];
   expect(told).toEqual([[card], [card]]);
   // The next round, and the same thing again.
   await leap();
+  await wait(200);
   expect([told, popups]).toEqual([[[card], [card]], [["Look before you leap"], []]]);
 
   // The list shows everybody who has it, but only your own code shows how far you are.
   const list = async (code?: string) => (await (await fetch(`${url}/achievements`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) })).json()).crumble as { title: string; times: number; earned: boolean; who: string[] }[];
   const find = async (title: string, code?: string) => { const { times, earned, who } = (await list(code)).find((a) => a.title === title)!; return [times, earned, who]; };
-  expect(await find("Look before you leap", "Dash1")).toEqual([2, true, ["Dash1"]]);
+  await expect.poll(() => find("Look before you leap", "Dash1"), { timeout: 5000 }).toEqual([2, true, ["Dash1"]]);
   expect(await find("Look before you leap", "Dash2")).toEqual([0, false, ["Dash1"]]);
   expect([await find("Gravity checks out", "Dash1"), await find("Gravity checks out")]).toEqual([[2, false, []], [0, false, []]]);
 }, 60000);

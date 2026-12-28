@@ -19,12 +19,15 @@ It is not one of the games in the list: **My ship** in the main menu takes you s
 | See your ship from outside, or your planet from above | V |
 | Stand up, land, step out or in, go home | Q, L, B, O |
 | Go to your planet | N |
+| My prizes, pick a crate reward | J, or 1, 2 or 3 during a pick |
 | Open postcards on a home planet | M |
 | Take a stolen room back | K |
 | Turn, tilt, roll what you hold | R, T, G |
 | Larger, smaller, higher, lower, mirror | +, -, ], [, M |
 | Copy, remove, undo, snap | C, Del, Z, X |
 | Console, menu | T, Esc |
+
+**My prizes.** Tap the chest on your ship or home planet to see what you own, from stickers and rare parts to War trophies. The host can start the show from here. Tap to open your bags or let them open on their own. Skip show only skips your view. If a crate needs your choice, it comes back. Missed bags wait until you can see them.
 
 **Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.
 

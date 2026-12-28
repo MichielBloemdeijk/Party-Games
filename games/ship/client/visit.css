@@ -27,7 +27,7 @@ body #panel.visit { inset: 0; left: 0; top: 0; translate: none; width: auto; max
   body #panel.visit { padding-block: 12px; } #panel.visit header { min-height: 50px; margin-bottom: 20px; } #panel.visit h2 { font-size: 40px; } #hud #panel.visit .close { top: 12px; width: 48px; height: 48px; } #hud #panel.visit .candy { min-height: 46px; font-size: 17px; }
   .docks, .sights { gap: 34px 14px; } #hud :is(.berth, .sight) .pic { aspect-ratio: 1.3; margin-top: -12px; } #hud :is(.berth, .sight) { padding-bottom: 17px; gap: 4px; } .mine .globe i { width: 48px; height: 48px; }
 }
-body:has(#panel.visit:not([hidden])) #info { visibility: hidden; }
+body:has(#panel.visit:not([hidden])) :is(#info, #home-prizes) { visibility: hidden; }
 /* A pilot sees all eight places at once. */
 #panel.visit:has(.sights) { display: flex; flex-direction: column; overflow: hidden; } .sights { flex: 1; min-height: 0; grid-template-columns: repeat(4, 1fr); grid-auto-rows: minmax(0, 1fr); padding-bottom: 12px; } #hud .sight { grid-template-rows: minmax(0, 1fr) auto auto; padding-bottom: 18px; } #hud .sight .pic { aspect-ratio: auto; height: calc(100% + 26px); min-height: 0; margin: -26px 0 0; }
 @media (max-width: 560px) { .sights { grid-template-columns: 1fr 1fr; gap: 28px 14px; } }

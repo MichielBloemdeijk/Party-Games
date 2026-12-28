@@ -2,10 +2,12 @@ import { STEP, type Story } from "../story.ts";
 import type { Seen } from "../schema.ts";
 import { planetName } from "../spec.ts";
 
-/** A pick can stay private aboard. A returning player with a seat must rejoin the game. */
-export function canWaitAboard(s: Seen, me: string, clock: number): boolean {
+/** Nothing waits for you: you picked a planet, or you do not play this time. A returning player with a seat must rejoin the game. */
+export function canWaitAboard(s: Seen, me: string): boolean {
   if (!s.here.includes(me) || s.people[me].bot) return false;
-  if (s.stage === "choose") return clock < 0 && s.chosen.includes(me);
+  if (s.stage === "choose") return s.chosen.includes(me);
+  if (s.stage === "result") return !!s.last && !s.last.places.some((p) => p.id === me);
+  if (s.stage === "twist") return !s.war.sides[s.war.chooser]?.people.includes(me);
   return s.stage === "play" && !!s.round?.invited && !s.round.invited.includes(me);
 }
 
