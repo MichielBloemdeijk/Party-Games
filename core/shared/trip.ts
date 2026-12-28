@@ -1,6 +1,6 @@
 import type { SignedLaw } from "./laws.ts";
 import type { PlayerResult } from "./result.ts";
-import type { RoundModes, RoundOrder, RoundPlayer, RoundReport, Stake } from "./round.ts";
+import type { Came, RoundModes, RoundOrder, RoundPlayer, RoundReport, Stake } from "./round.ts";
 
 /** What everybody sees about the round that is coming or being played. `room` is where to go, once it is there. */
 export interface Trip<L extends string = string> { id: string; room: string; game: string; laws: L[]; seconds: number; /** What it is about. */ stake?: Stake }
@@ -12,7 +12,7 @@ export interface Trip<L extends string = string> { id: string; room: string; gam
 export class RoundTrip<L extends string = string> {
   now: Trip<L> | null = null;
   /** Who came where, once it is over. */
-  places: { id: string; place: number }[] | null = null;
+  places: Came[] | null = null;
   /** Luck decided. */
   dice = false;
   asked = false;
@@ -52,8 +52,8 @@ export class RoundTrip<L extends string = string> {
     return true;
   }
   /** Teammates share a place, but here everybody needs one of their own: whoever did most for the team comes first, and then luck decides. */
-  private rank(players: PlayerResult[]): { id: string; place: number }[] {
-    if (!players.some((p) => p.team > 0)) return players.map((p) => ({ id: p.id, place: p.place }));
+  private rank(players: PlayerResult[]): Came[] {
+    if (!players.some((p) => p.team > 0)) return players.map((p) => ({ id: p.id, place: p.place, ...(p.none && { none: true }) }));
     const luck = new Map(players.map((p) => [p.id, this.rng()]));
     return [...players].sort((a, b) => a.place - b.place || b.score - a.score || a.falls - b.falls || luck.get(a.id)! - luck.get(b.id)!).map((p, i) => ({ id: p.id, place: i + 1 }));
   }

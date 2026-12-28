@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software } from "./device.ts";
 import type { Look } from "./light.ts";
-import { CLOUDS, clock, cloudShade, noiseUniform, patch, wind } from "./shade.ts";
+import { CLOUDS, airLight, clock, cloudShade, noiseUniform, patch, wind } from "./shade.ts";
 import { bevel, surface } from "./surface.ts";
 
 /** Numbers that are always the same, so that a wood looks the same for everybody. */
@@ -234,40 +234,50 @@ export function rocks(spots: readonly TreeSpot[], color = "#9a9aa8", seed = 2, m
 let stoneMat: THREE.Material | null = null;
 const stone = () => (stoneMat ??= software ? new THREE.MeshLambertMaterial({ vertexColors: true }) : patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { key: "stone", uniforms: { noise: noiseUniform }, head: "uniform sampler2D noise; varying vec3 vP;", vertex: "vP = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;", color: "vec4 n = texture2D(noise, vP.xz * .21 + vP.y * .13), m = texture2D(noise, vP.xy * .8 + vP.z * .5); diffuseColor.rgb *= (.86 + .28 * n.r) * (.93 + .14 * m.b);" }));
 
-export interface WaterOptions { /** Colours of shallow and of deep water. */ shallow?: string; deep?: string; foam?: string; /** Metres where it is as dark as it gets. */ depth?: number; /** Which way it flows, in metres a second. */ flow?: [number, number]; /** How rough, 0..2. */ waves?: number; /** Points in the shape along each side. */ parts?: number }
+export interface WaterOptions { /** Colours of shallow and of deep water. */ shallow?: string; deep?: string; foam?: string; /** Metres where it is as dark as it gets. */ depth?: number; /** Which way it flows, in metres a second. */ flow?: [number, number]; /** How rough, 0..2. */ waves?: number; /** Points in the shape along each side. */ parts?: number; /** Lamps that shine in it, up to 6: each gives a long bright stripe. */ lamps?: { x: number; y: number; z: number; color: string }[] }
 /**
  * Water between x0, z0 and x1, z1. `deep(x, z)` says how deep it is there in metres; below 0 is land, and there it disappears.
- * It gets darker where it is deep, foams along the edge, and glints in the light. One draw call.
+ * It gets darker where it is deep, has two thin lines of foam along the edge, and is as light as the light around it. One draw call.
+ * Give the ground next to it `wet: y` (see `surface`), then its edge is wet too.
  */
 export function water(x0: number, z0: number, x1: number, z1: number, y: number, look: Look, deep: (x: number, z: number) => number, o: WaterOptions = {}): THREE.Mesh {
   const n = o.parts ?? 48, g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, n, n).rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2), p = g.getAttribute("position"), d = new Float32Array(p.count), c = (v: string) => ({ value: new THREE.Color(v) });
   for (let i = 0; i < p.count; i++) d[i] = deep(p.getX(i), p.getZ(i));
   g.setAttribute("deep", new THREE.BufferAttribute(d, 1));
-  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, fog: true, defines: software ? { SOFT: 1 } : {}, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { shallow: c(o.shallow ?? "#7fe0d2"), dark: c(o.deep ?? "#1f7fae"), foam: c(o.foam ?? "#ffffff"), sky: c(look.mid), high: c(look.top), sun: c(look.key), way: { value: new THREE.Vector3(...look.from).normalize() }, most: { value: o.depth ?? 1.2 }, flow: { value: new THREE.Vector2(...(o.flow ?? [0.25, 0.12])) }, waves: { value: o.waves ?? 1 } }]),
+  const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: true, fog: true, defines: { LAMPS: o.lamps?.length ?? 0, ...(software ? { SOFT: 1 } : {}) }, uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { shallow: c(o.shallow ?? "#7fe0d2"), dark: c(o.deep ?? "#1f7fae"), foam: c(o.foam ?? "#ffffff"), sky: c(look.mid), high: c(look.top), sun: c(look.key), way: { value: new THREE.Vector3(...look.from).normalize() }, most: { value: o.depth ?? 1.2 }, flow: { value: new THREE.Vector2(...(o.flow ?? [0.25, 0.12])) }, waves: { value: o.waves ?? 1 }, lampAt: { value: (o.lamps ?? []).map((l) => new THREE.Vector3(l.x, l.y, l.z)) }, lampColor: { value: (o.lamps ?? []).map((l) => new THREE.Color(l.color)) } }]),
     vertexShader: "attribute float deep; varying float vDeep; varying vec3 w;\n#include <fog_pars_vertex>\nvoid main() { vDeep = deep; vec4 a = modelMatrix * vec4(position, 1.); w = a.xyz; vec4 mvPosition = viewMatrix * a; gl_Position = projectionMatrix * mvPosition;\n#include <fog_vertex>\n}",
-    fragmentShader: `varying float vDeep; varying vec3 w; uniform sampler2D noise; uniform vec3 shallow, dark, foam, sky, high, sun, way; uniform float time, most, waves; uniform vec2 flow;
+    fragmentShader: `varying float vDeep; varying vec3 w; uniform sampler2D noise; uniform vec3 shallow, dark, foam, sky, high, sun, way, air;
+      #if LAMPS > 0
+      uniform vec3 lampAt[LAMPS], lampColor[LAMPS];
+      #endif
+      uniform float time, most, waves; uniform vec2 flow;
       #include <fog_pars_fragment>
       void main() {
         vec2 a = w.xz * .11 - flow * time * .11, b = w.xz * .23 + vec2(4.3, 1.7) - flow.yx * time * .2; float e = .012;
         vec4 na = texture2D(noise, a), nb = texture2D(noise, b); float d = vDeep + (na.r - .5) * .12; if (d < 0.) discard;
-        float k = smoothstep(0., most, d); vec3 c = mix(shallow, dark, k); float alpha = mix(.55, .94, smoothstep(0., most * .5, d));
+        float k = smoothstep(0., most, d); vec3 c = mix(shallow, dark, k) * air; float alpha = mix(.55, .94, smoothstep(0., most * .5, d));
         #ifndef SOFT
         vec2 g = vec2(texture2D(noise, a + vec2(e, 0.)).g - na.g, texture2D(noise, a + vec2(0., e)).g - na.g) * 1.1 + vec2(texture2D(noise, b + vec2(e, 0.)).r - nb.r, texture2D(noise, b + vec2(0., e)).r - nb.r) * 1.5;
         vec3 v = normalize(cameraPosition - w), n = normalize(vec3(-g.x * 2.2 * waves, 1., -g.y * 2.2 * waves)), r = reflect(-v, n); float f = .05 + .6 * pow(1. - max(0., dot(v, n)), 4.);
         c = mix(c, mix(sky, high, max(0., r.y)), f); c *= .9 + .25 * n.z + .2 * (n.x + n.z);
         // Light nets on the bottom where it is shallow, and glints on top.
-        float net = texture2D(noise, w.xz * .16 + (na.rg - .5) * .16 + time * .012).a, net2 = texture2D(noise, w.xz * .19 - (na.gr - .5) * .16 - time * .015).a; c += shallow * smoothstep(.52, .8, min(net, net2) + .16) * (1. - k) * .8;
-        c += sun * pow(max(0., dot(r, way)), 90.) * 2.6; alpha = max(alpha, f);
+        float net = texture2D(noise, w.xz * .16 + (na.rg - .5) * .16 + time * .012).a, net2 = texture2D(noise, w.xz * .19 - (na.gr - .5) * .16 - time * .015).a; c += shallow * air * air * smoothstep(.52, .8, min(net, net2) + .16) * (1. - k) * .8;
+        c += sun * air * pow(max(0., dot(r, way)), 90.) * 2.6; alpha = max(alpha, f);
+        // Below every lamp a stripe, that is long because only its height counts less.
+        #if LAMPS > 0
+        for (int i = 0; i < LAMPS; i++) { vec3 to = lampAt[i] - w; float far = length(to); to.y *= .3; vec3 q = vec3(r.x, r.y * .3, r.z); float s = max(0., dot(normalize(q), normalize(to))); s = pow(s, 260.) * 1.6 + pow(s, 40.) * .12; c += lampColor[i] * s * 9. / (4. + far * .5); alpha = max(alpha, min(1., s)); }
         #endif
-        // Two lines of foam that breathe along the edge.
-        float t = sin(time * .9 + na.r * 9.) * .03, line = smoothstep(.1 + t, .05 + t, d + (nb.b - .5) * .06) + .55 * smoothstep(.035, .0, abs(d - .2 - t * 1.6 + (nb.g - .5) * .12)) * smoothstep(.35, .6, nb.r + .15);
-        c = mix(c, foam * (.82 + .2 * sun), clamp(line, 0., 1.) * .92); alpha = max(alpha, clamp(line, 0., 1.) * .95);
+        #endif
+        // Two thin lines of foam that breathe along the edge, with holes that drift.
+        float t = sin(time * .9 + na.r * 9.) * .025, aa = min(.05, fwidth(vDeep)), holes = texture2D(noise, w.xz * .42 + vec2(time * .014, -time * .01)).r, small_ = texture2D(noise, w.xz * 1.3 - time * .02).b;
+        float one = smoothstep(.02 + aa, .02, abs(d - .045 - t * .5 + (small_ - .5) * .03)) * smoothstep(.36, .46, holes + (small_ - .5) * .3), two = smoothstep(.013 + aa, .013, abs(d - .17 - t * 1.7 + (nb.g - .5) * .1)) * smoothstep(.5, .6, holes * .7 + small_ * .3), line = clamp(one * .95 + two * .6, 0., 1.);
+        c = mix(c, foam * air, line); alpha = max(alpha * smoothstep(-.01, .05, d + .03), line);
         gl_FragColor = vec4(c, alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
       }` });
-  mat.uniforms.noise = noiseUniform; mat.uniforms.time = clock;
+  mat.uniforms.noise = noiseUniform; mat.uniforms.time = clock; mat.uniforms.air = airLight;
   const m = new THREE.Mesh(g, mat); m.position.y = y; m.renderOrder = 1;
   return freeing(m, g, mat);
 }

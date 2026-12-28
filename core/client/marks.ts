@@ -1,13 +1,13 @@
 import * as THREE from "three";
 import { software } from "./device.ts";
-import { clock } from "./shade.ts";
+import { clock, noiseUniform } from "./shade.ts";
 
 const MAX = 160, RING = 0, LINE = 1, SPOT = 2;
 interface MarkLook {
   /** Width of the line in metres. */ width?: number;
   /** 0..1, how strong. */ alpha?: number;
   /** Height of the floor there. */ y?: number;
-  /** 0..1: near 1 it gets wider and beats, for the last moment before something happens. */ urgent?: number;
+  /** 0..1: near 1 it gets wider and beats three times a second, for the last moment before something happens. */ urgent?: number;
 }
 /**
  * Marks on the floor that you can always read: the ring below yourself, aim lines, and places where something is going to land.
@@ -37,7 +37,7 @@ export class Marks {
           // Judged as if it is half a metre closer by: in front of grass, and still behind who stands on it.
           m.xyz *= 1. - ${software ? ".12" : ".5"} / max(1., length(m.xyz)); vec4 f = projectionMatrix * m; gl_Position.z = f.z / f.w * gl_Position.w; }`,
       fragmentShader: `varying vec2 p; varying vec4 c; varying vec4 k; varying float kind; uniform float time;
-        void main() { float w = k.z, a = 0., dark = 0.; vec3 l = c.rgb; float soft = fwidth(p.x) + fwidth(p.y), beat = kind > 1.5 ? 0. : k.w * (.5 + .5 * sin(time * 38.));
+        void main() { float w = k.z, a = 0., dark = 0.; vec3 l = c.rgb; float soft = fwidth(p.x) + fwidth(p.y), beat = kind > 1.5 ? 0. : k.w * (.5 + .5 * sin(time * 18.));
           if (kind < .5) { float d = abs(length(p) - k.x); w *= 1. + beat * .7; a = smoothstep(w + soft, w - soft, d); dark = smoothstep(w * 2.1 + .03 + soft, w, d) * .55; l *= 1. + beat; }
           else if (kind < 1.5) {
             // From -x to +x, with a head like an arrow, and bright pieces that run to where it goes.
@@ -75,4 +75,25 @@ export class Marks {
     this.n = 0;
   }
   dispose(): void { this.mesh.removeFromParent(); this.geo.dispose(); (this.mesh.material as THREE.Material).dispose(); }
+}
+
+/**
+ * Black marks that fire leaves on the floor, until you call `clear`. One draw call for all of them.
+ *
+ *     const burnt = new Scorch(root); burnt.add(x, z, 1.6);
+ */
+export class Scorch {
+  private mesh: THREE.InstancedMesh; private n = 0; private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private up = new THREE.Vector3(0, 1, 0);
+  constructor(root: THREE.Object3D, most = 24, y = 0.012) {
+    const geo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2).translate(0, y, 0), mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, uniforms: { noise: noiseUniform }, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: "varying vec2 p, w, seed; void main() { p = vec2(position.x, position.z); seed = instanceMatrix[3].xz; vec4 a = instanceMatrix * vec4(position, 1.); w = a.xz; gl_Position = projectionMatrix * modelViewMatrix * a; }",
+      // Rays of soot that all have another length, darkest in the middle, and a lighter spot where it went off.
+      fragmentShader: "uniform sampler2D noise; varying vec2 p, w, seed; void main() { float r = length(p), far = max(r, .001); vec4 n = texture2D(noise, w * .3), k = texture2D(noise, p / far * .34 + seed * .37); float ray = clamp(.62 + (k.b - .5) * 1.5 + (n.g - .5) * .5, .4, 1.), a = smoothstep(ray, ray * .35, r) * (.8 + .4 * n.r); a *= .8 + .2 * smoothstep(.05, .22, r); gl_FragColor = vec4(mix(vec3(.02, .015, .025), vec3(.09, .05, .04), smoothstep(.2, .7, r)), clamp(a, 0., 1.) * .88);\n#include <colorspace_fragment>\n}" });
+    this.mesh = new THREE.InstancedMesh(geo, mat, most); this.mesh.count = 0; this.mesh.frustumCulled = this.mesh.visible = false; this.mesh.renderOrder = 1; root.add(this.mesh);
+    this.mesh.userData.free = () => { geo.dispose(); mat.dispose(); this.mesh.dispose(); };
+  }
+  add(x: number, z: number, r: number): void { const i = this.n++ % this.mesh.instanceMatrix.count; this.mesh.setMatrixAt(i, this.m.compose(new THREE.Vector3(x, i * 0.0004, z), this.q.setFromAxisAngle(this.up, i * 2.4), new THREE.Vector3(r, 1, r))); this.mesh.instanceMatrix.needsUpdate = true; this.mesh.count = Math.min(this.n, this.mesh.instanceMatrix.count); this.mesh.visible = true; }
+  /** Takes away the marks that are more than `r` from the middle, because the floor there is gone. */
+  within(r: number): void { for (let i = 0; i < this.mesh.count; i++) { this.mesh.getMatrixAt(i, this.m); const e = this.m.elements; if (Math.hypot(e[12], e[14]) > r) this.mesh.setMatrixAt(i, this.m.makeScale(0, 0, 0)); } this.mesh.instanceMatrix.needsUpdate = true; }
+  clear(): void { this.n = this.mesh.count = 0; this.mesh.visible = false; }
 }

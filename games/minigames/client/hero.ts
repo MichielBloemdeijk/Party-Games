@@ -7,6 +7,8 @@ import type { SkinDef } from "../../../core/shared/common.ts";
 /** What a character is doing. `arms` replaces what the arms do, for carrying and holding on. */
 export interface HeroPose {
   dt: number; speed: number; aim: number; size: number; flash: number;
+  /** 0..1: lights up the outline only, in the same colour. */ edge?: number;
+  /** 0..1: black from an explosion. */ soot?: number;
   /** Colour of the flash. White if you leave it out. */
   tint?: string;
   /** stand = standing or running, fall = arms and legs in the air, sit = legs still, cheer = waving. */
@@ -73,7 +75,7 @@ export class Hero {
     this.suit = weld(this.rig, (o) => {
       const m = o.material as THREE.MeshStandardMaterial, c = m.color.getHexString();
       return o instanceof THREE.SkinnedMesh ? CLOTH : c === "0b0e1a" ? GLASS : c === "262d42" ? DARK : m.emissive?.getHexString() === "dff6ff" ? EYE : m.map || m.side === THREE.DoubleSide || c === "ffffff" ? HAT : SHELL;
-    });
+    }, { own: color });
     this.top = Math.max(1.75, (HEAD + this.suit.top) * RIG);
     this.mixer = new THREE.AnimationMixer(this.rig);
     for (const k of Object.keys(PARTS) as Part[]) {
@@ -93,6 +95,8 @@ export class Hero {
     this.acts[part].timeScale = speed;
   }
 
+  /** Shows where they are when something solid stands in front of them. */
+  seen(on: boolean): void { this.suit.through.visible = on; }
   /** Fewer corners, for small screens. */
   simple(on: boolean): void { this.suit.simple(on); }
   /** Raises the body above what it stands or sits on. */
@@ -136,7 +140,7 @@ export class Hero {
     this.rig.scale.set(RIG * (1 + squash) * wide, RIG * (1 - squash) * (1 + tall), RIG * (1 + squash) * wide);
     this.inner.rotation.z = this.gear.rotation.z = -(p.lean ?? Math.min(0.16, p.speed * 0.014) + this.surge * 0.22);
     this.inner.rotation.x = p.lean === undefined ? this.bank : 0;
-    this.suit.flash.value = p.flash; this.suit.tint.value.set(p.tint ?? "#ffffff");
+    this.suit.flash.value = p.flash; this.suit.edge.value = p.edge ?? 0; this.suit.soot.value = p.soot ?? 0; this.suit.tint.value.set(p.tint ?? "#ffffff");
   }
 
   dispose(): void { this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.suit.dispose(); this.body.dispose(); }
