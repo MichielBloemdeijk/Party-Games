@@ -187,12 +187,14 @@ export class Effects {
       f.x = x; f.y = y; f.z = z; f.vx = Math.cos(a) * s; f.vz = Math.sin(a) * s; f.vy = (o.up ?? 8) * (0.5 + Math.random() * 0.5); f.life = (o.life ?? 3) * (0.7 + Math.random() * 0.5); f.r = c.r * 1.15; f.g = c.g * 1.15; f.b = c.b * 1.15; f.size = (o.size ?? 0.2) * (0.7 + Math.random() * 0.6); f.seed = Math.random() * 99; f.floor = Math.min(this.floor, y);
     }
   }
+  private hot = new THREE.Color(); private red = new THREE.Color(0.8, 0.3, 0.14);
   /** Everything of a bang at once: light, fire, smoke, sparks, a ring on the floor and a shaking camera. `r` is how far it reaches. */
   boom(x: number, y: number, z: number, r = 2.6, color: THREE.ColorRepresentation = "#ffab3d"): void {
     this.glow(x, y + 0.3, z, r * 1.7, color, 0.14, 1.1); this.star(x, y + 0.3, z, r * 1.05, "#fff3c4", 0.13);
-    this.ring(x, z, r * 1.35, "#fff0d0", 0.42, Math.max(0.06, y - 0.7), 1.6);
-    this.smoke(x, y, z, 12, "#9a8ea2", { speed: r * 1.8, up: r * 1.5, size: r * 0.55, life: 1, alpha: 0.7, gravity: -0.8 });
-    this.smoke(x, y, z, 12, color, { speed: r * 1.7, up: r * 1.5, size: r * 0.42, life: 0.38, glow: 1.7 }); this.smoke(x, y, z, 7, "#fff1b8", { speed: r, up: r, size: r * 0.3, life: 0.2, glow: 2 });
+    this.ring(x, z, r * 1.2, "#ffd9a0", 0.32, Math.max(0.06, y - 0.7), 1.2);
+    // Dark smoke outside, red fire below it, yellow in the middle: every layer smaller and shorter than the one before.
+    this.smoke(x, y, z, 9, "#a89cac", { speed: r * 2.3, up: r * 1.6, size: r * 0.32, life: 0.8, alpha: 0.6, gravity: -0.8 });
+    this.smoke(x, y, z, 9, this.hot.set(color).multiply(this.red), { speed: r * 2.6, up: r * 1.9, size: r * 0.3, life: 0.34, glow: 1.25 }); this.smoke(x, y, z, 9, color, { speed: r * 2, up: r * 1.6, size: r * 0.24, life: 0.26, glow: 1.6 }); this.smoke(x, y, z, 5, "#fff1b8", { speed: r, up: r, size: r * 0.2, life: 0.14, glow: 2 });
     this.sparks(x, y, z, 26, "#ffc861", { speed: r * 4.6, up: r * 3.6, life: 0.7, size: 0.06 });
     this.shake(Math.min(0.6, r * 0.14));
   }
