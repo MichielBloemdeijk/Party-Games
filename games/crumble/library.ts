@@ -48,7 +48,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   skins: SKINS,
   levels: {
     disc: { name: "The Disc", theme: "meadow", floorColor: "#8ab362" },
-    donut: { name: "Donut", theme: "ice", floorColor: "#4f9ad8", centerHole: 3 },
+    donut: { name: "Donut", theme: "ice", floorColor: "#2f7cc4", centerHole: 3 },
     petals: { name: "Petals", theme: "blossom", floorColor: "#d9a066", shape: "petals", rings: 9 },
     ruins: { name: "Ruins", theme: "ruins", floorColor: "#d6a868", rings: 9, randomHoles: 0.12, randomCracks: 0.3, seed: 7 },
     duel: {
@@ -236,7 +236,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     bunker: {
-      name: "Bunker", theme: "ice", floorColor: "#5a9fd6", wallColor: "#8fb4dc", grid: "square",
+      name: "Bunker", theme: "ice", floorColor: "#3580c4", wallColor: "#8fb4dc", grid: "square",
       map: [
         "#################################",
         "#......#...............#........#",

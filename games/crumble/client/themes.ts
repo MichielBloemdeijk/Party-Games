@@ -44,8 +44,8 @@ export const THEMES: Record<ThemeId, Theme> = {
   // Thick ice under the northern lights.
   ice: {
     id: "ice", mood: "night", below: "mist", depth: 36,
-    look: { key: "#dbe4ff", power: 2.3, from: [-0.5, 0.85, 0.3], sky: "#6f97e6", ground: "#4b4a8c", fill: 1.05, shine: 0.95, edge: "#9fe8ff", edgePower: 1.5, top: "#0b1440", mid: "#1f4a86", horizon: "#58b6c8", low: "#123a6e", aurora: 1, stars: 1, moon: 0, haze: "#2c6796", hazeFrom: 34, hazeTo: 120 },
-    second: "#1f5fae", slab: "#c6d9ee", inlay: "#6ff5e6", rock: ["#cfe3f6", "#8fc4ec", "#5b93d6", "#3a58b0"], crack: "#17457c", glow: "#59f0ff", hot: 0.55, warn: "#ff3f5e",
+    look: { key: "#dbe4ff", power: 2.3, from: [-0.5, 0.85, 0.3], sky: "#6f97e6", ground: "#2a4f9a", fill: 0.95, shine: 0.95, edge: "#9fe8ff", edgePower: 1.5, top: "#0b1440", mid: "#1f4a86", horizon: "#58b6c8", low: "#0a3a78", aurora: 1, stars: 1, moon: 0, haze: "#2c6796", hazeFrom: 34, hazeTo: 120 },
+    second: "#0f3f8c", slab: "#b4cbe6", inlay: "#6ff5e6", rock: ["#cfe3f6", "#8fc4ec", "#5b93d6", "#3a58b0"], crack: "#17457c", glow: "#59f0ff", hot: 0.55, warn: "#ff3f5e",
     dust: "#e9f6ff", air: "snow", airColor: "#ffffff", sea: -13, puff: "#bfe4ff", wall: "snow", cap: "#f4fbff",
   },
   // Black stone on a sea of fire.
@@ -67,8 +67,8 @@ export const THEMES: Record<ThemeId, Theme> = {
   city: {
     id: "city", mood: "night", below: "city", depth: 60,
     look: { key: "#c9d2ff", power: 2.5, from: [-0.5, 0.9, 0.3], sky: "#8a8cf0", ground: "#7a3a86", fill: 1.45, shine: 0.85, edge: "#ff9ad8", edgePower: 1.2, top: "#0a0c2a", mid: "#2a1c58", horizon: "#b0508c", low: "#1a1440", stars: 0.7, moon: 0, haze: "#3a2468", hazeFrom: 40, hazeTo: 130 },
-    second: "#3b4470", slab: "#6b76a8", inlay: "#3df0e0", rock: ["#3b456e", "#2c3358", "#262c4e", "#1c2140"], crack: "#0b0d1c", glow: "#ff4fb0", hot: 0.2, warn: RED,
-    dust: "#aab0d8", air: "none", airColor: "#ffffff", sea: -26, puff: "#8a86d0", wall: "metal", cap: "#8b95cc",
+    second: "#2c3560", slab: "#5b679c", inlay: "#3df0e0", rock: ["#3b456e", "#2c3358", "#262c4e", "#1c2140"], crack: "#0b0d1c", glow: "#ff4fb0", hot: 0.2, warn: RED,
+    dust: "#aab0d8", air: "none", airColor: "#ffffff", sea: -26, puff: "#8a86d0", wall: "metal", cap: "#525c96",
   },
 };
 
