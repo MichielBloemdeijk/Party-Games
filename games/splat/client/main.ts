@@ -29,7 +29,7 @@ look.sensitivity = Number(saved("sensitivity")) || 1;
 view.third = saved("camera") === "third";
 view.setMobile(touch.active);
 let hud!: PaintHud;
-let content: Content | null = null, wasAlive = false;
+let content: Content | null = null, wasAlive = false, born = -1;
 
 const blots = [0, 1, 2].map(() => canvasTexture(128, (g, s) => {
   g.fillStyle = "#000";
@@ -164,8 +164,8 @@ function frame(now: number): void {
   last = now;
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (now) => { if (now === "lobby") controls.unlock(); } })) return;
   const self = state.players.get(me)!;
-  // A new life starts by looking at the middle of the field.
-  if (self.alive && !wasAlive) { look.yaw = Math.atan2(Math.sin(self.aim), Math.cos(self.aim)); look.pitch = 0; }
+  // Every new life starts by looking where the server put you: also at the start of a match, when you were alive already in the lobby.
+  if (self.alive && self.born !== born) { born = self.born; look.yaw = Math.atan2(Math.sin(self.face), Math.cos(self.face)); look.pitch = 0; }
   if (!self.alive && wasAlive) { controls.stand(); touch.stand(); }
   wasAlive = self.alive;
 

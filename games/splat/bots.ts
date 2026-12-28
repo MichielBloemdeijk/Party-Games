@@ -87,7 +87,7 @@ function pickFoe(s: Self): void {
   for (const [id, c] of b.senses.contacts) {
     if (c.gone || s.now - c.at > s.B.memory) continue;
     const d = Math.hypot(c.x - p.x, c.y - p.y), facing = Math.cos(turnTo(c.aim, Math.atan2(p.y - c.y, p.x - c.x)));
-    const score = (c.seen ? 20 : 0) - (s.now - c.at) * 2 - d * 0.5 + (c.seen ? facing * 2 + (1 - Math.min(1, c.hp / 100)) * 4 : 0) - (c.shield ? 6 : 0) + (id === b.foe ? 3 : 0);
+    const score = (c.seen ? 20 : 0) - (s.now - c.at) * 2 - d * 0.5 + (c.seen ? facing * 2 + (1 - Math.min(1, c.hp / 100)) * 4 : 0) - (c.shield ? 28 : 0) + (id === b.foe ? 3 : 0);
     if (score > most) { most = score; best = id; }
   }
   b.foe = best;
@@ -141,7 +141,7 @@ function find(s: Self, plan: Plan, known: Contact[]): boolean {
   const { b, p, S, B, t, sim, now, me } = s, rng = sim.rng, r = b.routes!, care = S.care * B.careful * (sim.mode.respawn ? 1 : 1.4);
   const enemies = known.filter((c) => fresh(s, c, 5)).map((c) => ({ c, at: placeOf(t, c), d: 0 })), views = enemies.map((e) => viewOf(t, e.at));
   const mates = sim.teams ? [...sim.state.players.values()].filter((q) => q !== p && q.alive && sim.sameTeam(p, q)) : [];
-  const strikes = [...sim.state.strikes.values()];
+  const strikes = [...sim.state.strikes.values()], prize = plan === "roam" && !p.gold ? [...sim.state.crates.values()].find((k) => !k.owner) : undefined;
   // Open ground costs more, and so does the view of somebody who was just there.
   explore(t, r, me, (n) => {
     let price = 1 + care * t.open[n] * 0.04;
@@ -168,6 +168,8 @@ function find(s: Self, plan: Plan, known: Contact[]): boolean {
       v += Math.min(1, (now - b.senses.viewed[n]) / 25) * 0.8 + b.senses.heat[n] * 0.8 - price * 0.018 - care * t.open[n] * 0.01;
       v += S.nest * (t.far[n] * 0.02 + t.z[n] * 0.12) + S.high * t.z[n] * 0.05;
       if (n === me) v -= 1;
+      // Everybody sees a golden marker coming, so it is worth going there.
+      if (prize && Math.hypot(prize.x - t.x[n], prize.y - t.y[n]) < 1.2 && Math.abs(prize.z - t.z[n]) < 0.6) v += 1.5;
     } else if (alarm) {
       const x = t.x[n] - p.x, y = t.y[n] - p.y;
       if (castRay(t.field.solids, t.x[n], t.y[n], t.z[n] + 1, Math.cos(alarm.a) * 12, Math.sin(alarm.a) * 12, 0)) v += 1.5;
@@ -265,7 +267,7 @@ function steer(s: Self, known: Contact[]): void {
   b.x = p.x; b.y = p.y;
 
   // A crate nearby is worth a few steps.
-  if (b.plan === "roam" && !p.boost) for (const k of sim.state.crates.values()) if (k.fall < 1 && Math.hypot(k.x - p.x, k.y - p.y) < 14 && Math.abs(k.z - p.z) < 0.5 && straight(s, k.x, k.y)) { c.mx = c.my = 0; go(k.x - p.x, k.y - p.y); }
+  if (b.plan === "roam") for (const k of sim.state.crates.values()) if ((k.owner ? !p.boost : !p.gold) && k.fall < 1 && Math.hypot(k.x - p.x, k.y - p.y) < 14 && Math.abs(k.z - p.z) < 0.5 && straight(s, k.x, k.y)) { c.mx = c.my = 0; go(k.x - p.x, k.y - p.y); }
 
   if (!foe) { b.leaning = 0; c.lean = 0; return; }
   const dx = foe.x - p.x, dy = foe.y - p.y, d = Math.hypot(dx, dy) || 1, ux = dx / d, uy = dy / d;
