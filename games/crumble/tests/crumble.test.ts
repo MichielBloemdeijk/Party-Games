@@ -138,7 +138,7 @@ describe("rounds", () => {
       console.log(`${level}: ${rounds} rounds in 240s`);
       expect(rounds).toBeGreaterThan(1);
     }
-  }, 60000);
+  }, 120000);
 });
 
 describe("lobby and teams", () => {

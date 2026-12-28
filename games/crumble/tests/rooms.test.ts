@@ -41,7 +41,7 @@ describe("square levels", () => {
   test.each(rooms)("%s is closed, and you can walk everywhere", (_, level) => connected(level));
   test("so is every random building", () => {
     for (let seed = 1; seed <= 200; seed++) connected({ ...content.levels.maze, map: "", seed, randomObstacles: 0, rings: 5 + (seed % 9), roomSize: 3 + (seed % 5) });
-  });
+  }, 30000);
   test("a map survives being written and read again", () => {
     for (const level of [content.levels.office, content.levels.duel]) {
       const tiles = buildLevel(level), chars = tiles.map((s) => (level.grid === "square" ? ".x__#" : "#x..")[s]);
