@@ -11,8 +11,8 @@ function canvas(): [HTMLCanvasElement, CanvasRenderingContext2D] { const c = doc
 function shapes(): Shape[] {
   if (made) return made;
   return (made = Array.from({ length: SHAPES }, (_, k) => {
-    const rnd = dice(40 + k * 7), [, g] = canvas(), M = N / 2;
-    g.fillStyle = "#000"; g.fillRect(0, 0, N, N); g.fillStyle = "#fff"; g.filter = "blur(6px)";
+    const rnd = dice(40 + k * 7), [sharp, g] = canvas(), [, soft] = canvas(), M = N / 2;
+    g.fillStyle = "#000"; g.fillRect(0, 0, N, N); g.fillStyle = "#fff";
     const blob = (x: number, y: number, r: number) => { g.beginPath(); g.arc(M + x, M + y, r, 0, 7); g.fill(); };
     blob(0, 0, N * 0.17); for (let i = 0; i < 10; i++) { const a = rnd() * 6.3, r = N * (0.08 + rnd() * 0.1); blob(Math.cos(a) * r, Math.sin(a) * r, N * (0.06 + rnd() * 0.06)); }
     const n = 9 + k * 2;
@@ -21,7 +21,8 @@ function shapes(): Shape[] {
       for (let t = 0; t <= 1; t += 0.05) blob(Math.cos(a) * far * t, Math.sin(a) * far * t, N * 0.055 * (1 - t) ** 1.4 + end * (0.35 + 0.65 * t * t));
       if (rnd() < 0.6) blob(Math.cos(a + 0.1) * (far + N * 0.07), Math.sin(a + 0.1) * (far + N * 0.07), N * (0.012 + rnd() * 0.016));
     }
-    const src = g.getImageData(0, 0, N, N).data, H = (x: number, y: number) => src[(Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))) * 4] / 255;
+    soft.filter = "blur(6px)"; soft.drawImage(sharp, 0, 0); // once, because a blur for every dot takes a third of a second
+    const src = soft.getImageData(0, 0, N, N).data, H = (x: number, y: number) => src[(Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))) * 4] / 255;
     const [mask, m] = canvas(), [shine, s] = canvas(), a = m.createImageData(N, N), b = s.createImageData(N, N), low: [number, number][] = [];
     for (let y = 0, i = 0; y < N; y++) for (let x = 0; x < N; x++, i += 4) {
       const h = H(x, y), on = Math.min(1, Math.max(0, (h - 0.42) * 9)); a.data[i + 3] = on * 255;
@@ -49,5 +50,5 @@ export function gooOn(color: string, size: number): HTMLElement {
   for (const [x, y] of shapes()[i].low) { const r = document.createElement("i"), wide = size * (0.045 + Math.random() * 0.03); r.style.cssText = `left:${x * 100}%;top:${y * 100}%;width:${wide}px;margin-left:${-wide / 2}px;--long:${size * (0.1 + Math.random() * 0.28)}px;animation-delay:${Math.random() * 0.25}s`; box.append(r); }
   box.append(lump); return box;
 }
-/** The shape alone, for a picture that something else paints on. */
-export const gooMask = (i: number): HTMLCanvasElement => shapes()[i % SHAPES].mask;
+/** Before the match, so that the first splat does not have to wait for it. */
+export const mixGoo = (): void => { shapes(); };

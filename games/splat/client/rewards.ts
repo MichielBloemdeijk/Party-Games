@@ -9,7 +9,7 @@ interface CrateMesh { obj: THREE.Group; chute: THREE.Object3D; smoke: number }
 
 /** Draws what kill streaks put into the world: crates, sentries and airstrike warnings. */
 export class RewardView {
-  private scene: THREE.Scene;
+  private scene: THREE.Object3D;
   private turrets = new Map<string, TurretMesh>();
   private crates = new Map<string, CrateMesh>();
   private strikes = new Map<string, { obj: THREE.Group; mat: THREE.MeshBasicMaterial }>();
@@ -21,7 +21,7 @@ export class RewardView {
   private wood = new THREE.MeshLambertMaterial({ color: "#c98f55" });
   private gold = new THREE.MeshLambertMaterial({ color: GOLD, emissive: GOLD, emissiveIntensity: 0.35 });
   private rope = new THREE.MeshBasicMaterial({ color: "#f4f4f4" });
-  constructor(scene: THREE.Scene) { this.scene = scene; }
+  constructor(scene: THREE.Object3D) { this.scene = scene; }
 
   private mesh(g: THREE.BufferGeometry, m: THREE.Material, at: [number, number, number], size: [number, number, number]): THREE.Mesh {
     const o = new THREE.Mesh(g, m);

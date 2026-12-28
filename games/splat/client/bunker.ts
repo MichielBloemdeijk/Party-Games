@@ -56,10 +56,12 @@ function print(g: CanvasRenderingContext2D, color: string, nr: number, len: numb
 export class Bunkers {
   private all = new Map<string, Shown>(); private leaving: Shown[] = []; private n = 0;
   private dark = solid({ color: INK, roughness: 0.6 }); private strap = solid({ color: "#f1e9d6", roughness: 0.9 }); private steel = solid({ color: "#c9d0de", roughness: 0.35, metalness: 0.5 });
-  private scene: THREE.Scene;
+  private scene: THREE.Object3D;
   /** Air that comes out: where, and which way. */
   puff: (x: number, y: number, z: number) => void = () => {};
-  constructor(scene: THREE.Scene) { this.scene = scene; }
+  /** `quiet` is for the one that nobody sees. */
+  private quiet: boolean;
+  constructor(scene: THREE.Object3D, quiet = false) { this.scene = scene; this.quiet = quiet; }
 
   private make(b: Bunker, id: string, color: string): Shown {
     const { geometry, around } = skinShape(b.tall, b.len), c = document.createElement("canvas"); c.width = W; c.height = H;
@@ -81,7 +83,7 @@ export class Bunkers {
     for (const [id, v] of this.all) if (!state.barriers.has(id)) { this.all.delete(id); gone(id); this.leaving.push(v); playTune("hiss", 0.8); }
     for (const [id, b] of state.barriers as Iterable<[string, Bunker]>) {
       const color = colorOf(state.players.get(b.owner)); let v = this.all.get(id);
-      if (!v) { this.all.set(id, (v = this.make(b, id, color))); play("dash", 0.5); }
+      if (!v) { this.all.set(id, (v = this.make(b, id, color))); if (!this.quiet) play("dash", 0.5); }
       v.age += dt; v.hit += dt;
       if (b.hp < v.hp) { v.hp = b.hp; v.hit = 0; v.side = -v.side; }
       // Air goes in with an overshoot, and it wobbles when something hits it.

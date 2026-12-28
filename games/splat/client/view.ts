@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software, solid } from "../../../core/client/device.ts";
@@ -12,6 +13,7 @@ import type { Ball, Fx, Grenade, PaintState, Player } from "../schema.ts";
 import { castRay, rayHit, topAt, pushOut } from "../solids.ts";
 import type { Content, LevelDef, WeaponDef } from "../spec.ts";
 import { FieldMesh, Splats } from "./field.ts";
+import { mixGoo } from "./goo.ts";
 import { Bunkers } from "./bunker.ts";
 import { Drops } from "./drops.ts";
 import { Hands } from "./hands.ts";
@@ -27,7 +29,7 @@ import { RewardView } from "./rewards.ts";
 
 export interface Place { x: number; y: number; z: number; aim: number; pitch: number; lean: number }
 const smooth = (t: number): number => t * t * (3 - 2 * t);
-interface Actor { lines: THREE.Mesh[]; body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group; marker: THREE.Mesh; markerKey: string; blots: THREE.Mesh[] }
+interface Actor { lines: THREE.Mesh[]; far: Far | null; away: boolean; /** Drawn this many more times with everything it has, so that nothing is new later. */ young: number; body: ModernBody; tilt: THREE.Object3D | undefined; head: THREE.Object3D | undefined; hand: THREE.Object3D | undefined; arm: THREE.Object3D | undefined; key: string; aim: number; x: number; y: number; flash: number; kick: number; alive: boolean; shield: THREE.Mesh; crown: THREE.Group; marker: THREE.Mesh; markerKey: string; blots: THREE.Mesh[] }
 interface Shot { color: THREE.Color; size: number; b: Ball; age: number; dies: number; drop: number; from: THREE.Vector3; stretch: number }
 
 const forward = (yaw: number, pitch: number) => new THREE.Vector3(Math.cos(yaw) * Math.cos(pitch), Math.sin(pitch), Math.sin(yaw) * Math.cos(pitch));
@@ -177,7 +179,17 @@ export class PaintView {
     this.mesh = new FieldMesh(this.field, l, this.work, this.mobile, new THREE.Vector3(...from));
     this.scene.add(this.mesh.obj);
     this.fresh();
-    this.spot = null;
+    this.spot = null; if (!software) this.showRare();
+  }
+  private rare: THREE.Group | null = null; private rareFor = 0;
+  /** One of everything that comes by later, below the ground. The first time that a new kind of thing is drawn takes long, and like this that is before the match. It stays, hidden, because otherwise it is forgotten again. */
+  private showRare(): void {
+    mixGoo(); this.drops.burst(0, -40, 0, 2, "#ffffff", { gravity: 0 }); this.drops.splash(0, -40, 0, 0.5, "#ffffff"); this.rareFor = 4; if (this.rare) { this.rare.visible = true; return; }
+    const g = (this.rare = new THREE.Group()), one = <T extends object>(...all: T[]) => new Map(all.map((v, i) => [String(i), v])), at = { x: 0, y: 0, z: 0, owner: "", a: 0 };
+    const state = { players: new Map(), barriers: one({ ...at, tall: 1.3, len: 2, hp: 1, maxHp: 1, life: 9 }), turrets: one({ ...at, hp: 1, life: 9, aim: 0, pitch: 0 }), crates: one({ ...at, fall: 1, life: 9 }, { ...at, owner: "?", fall: 1, life: 9 }), strikes: one({ ...at, len: 8, t: 1 }) } as unknown as PaintState;
+    new Bunkers(g, true).update(state, 1, () => {}); new RewardView(g).update(state, [], 0, 0, () => {});
+    g.add(new THREE.Mesh(this.blot, solid({ color: "#ffffff", roughness: 0.14 })));
+    g.traverse((o) => { o.frustumCulled = false; }); g.position.y = -40; this.scene.add(g);
   }
   /** Only old paint, from games before this one. */
   private fresh(): void {
@@ -236,6 +248,7 @@ export class PaintView {
     if (blocks) { const s = this.stand(); this.studio.look(s.x, 0.5, s.y, 7); }
     else if (overview || cut && !replay) this.studio.look(0, 0, 0, Math.hypot(this.field.hx, this.field.hy) * 0.9);
     else { const reach = this.mobile ? 13 : 19; this.studio.look(c.x + Math.cos(look.yaw) * reach * 0.6, Math.max(0, c.y - 1.5), c.z + Math.sin(look.yaw) * reach * 0.6, reach); }
+    if (this.rareFor > 0 && --this.rareFor === 0) this.rare!.visible = false;
     this.studio.render(dt);
   }
 
@@ -392,12 +405,12 @@ export class PaintView {
 
   private drawPlayers(state: PaintState, content: Content, hide: string, pos: (id: string, p: Player) => Place, dt: number, show: string): void {
     let row = 0;
-    for (const [id, a] of this.actors) if (!state.players.has(id)) { this.scene.remove(a.body.obj); a.body.dispose(); this.actors.delete(id); }
+    for (const [id, a] of this.actors) if (!state.players.has(id)) { this.scene.remove(a.body.obj); this.free(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
       let a = this.actors.get(id);
       if (a?.key !== key) {
-        if (a) { this.scene.remove(a.body.obj); a.body.dispose(); }
+        if (a) { this.scene.remove(a.body.obj); this.free(a); }
         const body = new ModernBody(colorOf(p), skin), shield = new THREE.Mesh(this.geo.bubble, this.bubble);
         shield.scale.set(0.75, 1.05, 0.75);
         shield.position.y = 0.85;
@@ -407,8 +420,8 @@ export class PaintView {
         body.obj.add(shield, crown);
         const marker = new THREE.Mesh(new THREE.BufferGeometry(), PARTS); marker.castShadow = !software;
         body.obj.getObjectByName("handslotr")?.add(marker);
-        standOut(body.obj, colorOf(p)); const lines = outlines(body.obj, colorOf(p));
-        a = { lines, body, marker, markerKey: "", blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
+        const far = farHead(body.obj); standOut(body.obj, colorOf(p)); const lines = outlines(body.obj, colorOf(p), far);
+        a = { lines, far, away: false, young: software ? 0 : 3, body, marker, markerKey: "", blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
         this.scene.add(body.obj);
         this.actors.set(id, a);
       }
@@ -461,19 +474,23 @@ export class PaintView {
       a.crown.visible = id === (this.blocks ? this.order[0] : state.leader);
       a.crown.rotation.y = this.time * 1.5;
       if (p.gold && Math.random() < dt * 14) this.fx.burst(at.x, at.z + 0.9, at.y, 1, "#ffcf33", { speed: 0.9, up: 1.6, size: 0.12, life: 0.7, gravity: 0 });
-      { const far = !show && !this.blocks && Math.hypot(at.x - this.camera.position.x, at.y - this.camera.position.z) > 7; for (const l of a.lines) l.visible = far; }
+      const away = !show && !this.blocks && Math.hypot(at.x - this.camera.position.x, at.y - this.camera.position.z) > (a.away ? 7.5 : 8.5);
+      if (a.young > 0) { a.young--; for (const l of a.lines) l.visible = true; if (a.far) a.far.one.visible = true; a.away = !away; }
+      else if (away !== a.away) { a.away = away; for (const l of a.lines) l.visible = away; if (a.far) { a.far.one.visible = away; for (const m of a.far.parts) m.visible = !away; } a.marker.castShadow = !software && !away; a.body.obj.traverse((o) => { if (/ArmLeft/.test(o.name)) o.castShadow = !away; }); for (const [i, m] of a.blots.entries()) m.visible = !away || i >= a.blots.length - 2; }
+      if (a.far) (a.far.one.material as THREE.MeshStandardMaterial).emissive.setScalar(a.flash * 0.9);
       a.shield.visible = p.shield > 0 && state.phase === "playing" && !show;
       if (p.slide > 0 && Math.random() < dt * 40) this.fx.smoke(at.x, at.z + 0.1, at.y, 1, "#e6dccd", { size: 0.35, alpha: 0.4, life: 0.5 });
       if (p.dashT > 0 && Math.random() < dt * 60) this.drops.burst(at.x, at.z + 0.6, at.y, 1, colorOf(p), { speed: 0.7, up: 0.7, size: 0.14, life: 0.35, gravity: 2 });
     }
   }
 
+  private free(a: Actor): void { a.body.dispose(); if (a.far) { a.far.one.geometry.dispose(); (a.far.one.material as THREE.Material).dispose(); } (a.lines[0]?.material as THREE.Material | undefined)?.dispose(); }
   private blot = blotShape();
   /** Paint that stays on somebody until they are out. */
   private smear(a: Actor, x: number, y: number, z: number, way: number, color: string): void {
     const bone = z - a.body.obj.position.y > 1.15 ? a.head : a.tilt;
     if (software || !bone) return;
-    const m = a.blots.length < 5 ? new THREE.Mesh(this.blot, solid({ color, roughness: 0.14 })) : a.blots.shift()!; a.blots.push(m);
+    const m = a.blots.length < 5 ? new THREE.Mesh(this.blot, solid({ color, roughness: 0.14 })) : a.blots.shift()!; a.blots.push(m); if (a.away) for (const [i, b] of a.blots.entries()) b.visible = i >= a.blots.length - 2;
     (m.material as THREE.MeshStandardMaterial).color.set(color);
     // On the outside, on the side where it came from.
     const back = way + Math.PI + (Math.random() - 0.5) * 1.1, r = bone === a.head ? 0.3 : 0.27, at = this.v.set(a.body.obj.position.x + Math.cos(back) * r, z + (Math.random() - 0.5) * 0.16, a.body.obj.position.z + Math.sin(back) * r);
@@ -647,16 +664,32 @@ function standOut(o: THREE.Object3D, color: string): void {
   });
 }
 
+interface Far { one: THREE.Mesh; parts: THREE.Mesh[] }
+/** A helmet is up to six things to draw. From a distance it is one, with the colours in its corners. */
+function farHead(o: THREE.Object3D): Far | null {
+  const helmet = o.getObjectByName("head")?.children.find((c) => c.type === "Group"), parts: THREE.Mesh[] = [], shapes: THREE.BufferGeometry[] = [];
+  for (const m of helmet?.children ?? []) {
+    const mat = (m as THREE.Mesh).material as THREE.MeshStandardMaterial; if (!(m instanceof THREE.Mesh) || !mat.isMeshStandardMaterial || mat.map || mat.transparent) continue;
+    const g = new THREE.BufferGeometry(), from = m.geometry as THREE.BufferGeometry, n = from.getAttribute("position").count, c = mat.color.clone(), col = new Float32Array(n * 3);
+    // What gives light is brighter than white.
+    if (mat.emissive.getHex()) c.lerp(mat.emissive, 0.5).multiplyScalar(1 + mat.emissiveIntensity); for (let i = 0; i < n; i++) c.toArray(col, i * 3);
+    g.setAttribute("position", from.getAttribute("position").clone()); g.setAttribute("normal", from.getAttribute("normal").clone()); g.setAttribute("color", new THREE.BufferAttribute(col, 3)); g.setIndex(from.index ? from.index.clone() : [...Array(n).keys()]); m.updateMatrix(); g.applyMatrix4(m.matrix); shapes.push(g); parts.push(m);
+  }
+  const all = shapes.length > 1 ? mergeGeometries(shapes) : null; for (const g of shapes) g.dispose(); if (!all) return null;
+  const mat = patch(solid({ color: "#ffffff", vertexColors: true, roughness: 0.42 }), { key: "far-head", rough: "roughnessFactor = mix(.1, .42, smoothstep(.004, .03, dot(vColor.rgb, vec3(.33))));" });
+  const one = new THREE.Mesh(all, mat); one.visible = false; one.castShadow = !software; one.frustumCulled = false; helmet!.add(one); return { one, parts };
+}
+
 /** The same shape a bit bigger, inside out: a thin dark line around somebody, as on the signs, two points wide however far away. It needs no graphics card. You see it from about seven metres. */
 const lineWide = { value: new THREE.Vector2(2 / 640, 2 / 360) };
-function outlines(o: THREE.Object3D, color: string): THREE.Mesh[] {
+function outlines(o: THREE.Object3D, color: string, far: Far | null): THREE.Mesh[] {
   const c = new THREE.Color("#0c1024").lerp(new THREE.Color(color), 0.12), m = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, fog: false, toneMapped: false }), list: THREE.Mesh[] = [], from: THREE.Mesh[] = [], seen = new Set<THREE.BufferGeometry>();
   m.onBeforeCompile = (s) => { s.uniforms.wide = lineWide; s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec2 wide;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\n{ vec3 on = normal;\n#ifdef USE_SKINNING\n mat4 sm = bindMatrixInverse * (skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y)) * bindMatrix; on = (sm * vec4(on, 0.)).xyz;\n#endif\n vec4 q = projectionMatrix * vec4(normalMatrix * on, 0.); gl_Position.xy += normalize(q.xy + 1e-5) * wide * gl_Position.w; gl_Position.z += .0004 * gl_Position.w; }"); };
   m.customProgramCacheKey = () => "outline";
-  o.traverse((x) => { if (x instanceof THREE.Mesh && x.visible && x.material !== PARTS && x.geometry.getAttribute("normal") && !(x.material as THREE.Material).transparent && !/glass|crown/i.test(x.name)) from.push(x); });
+  o.traverse((x) => { if (x instanceof THREE.Mesh && (x.visible || x === far?.one) && !far?.parts.includes(x) && x.material !== PARTS && x.geometry.getAttribute("normal") && !(x.material as THREE.Material).transparent && !/glass|crown/i.test(x.name)) from.push(x); });
   for (const x of from) {
     // The big shapes make the edge: small things on them, and a second coat over the same shape, only cost time.
-    const size = (x.geometry.index?.count ?? x.geometry.getAttribute("position").count) / 3; if (size < 200) x.castShadow = false; if (size < 700 || !(x instanceof THREE.SkinnedMesh) && size > 1700 || seen.has(x.geometry)) continue; seen.add(x.geometry);
+    const size = (x.geometry.index?.count ?? x.geometry.getAttribute("position").count) / 3; if (size < 200) x.castShadow = false; if (size < 700 || !(x instanceof THREE.SkinnedMesh) && x !== far?.one && size > 1700 || seen.has(x.geometry)) continue; seen.add(x.geometry);
     const l = x instanceof THREE.SkinnedMesh ? new THREE.SkinnedMesh(x.geometry, m) : new THREE.Mesh(x.geometry, m); if (l instanceof THREE.SkinnedMesh) l.bind((x as THREE.SkinnedMesh).skeleton, (x as THREE.SkinnedMesh).bindMatrix);
     l.position.copy(x.position); l.quaternion.copy(x.quaternion); l.scale.copy(x.scale); l.frustumCulled = false; l.castShadow = false; l.visible = false; x.parent!.add(l); list.push(l);
   }
