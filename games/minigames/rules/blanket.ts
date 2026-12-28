@@ -7,7 +7,7 @@ import { Mini, shuffled, type Moves } from "./mini.ts";
 // Player: tag = REST, LEFT or RIGHT (where you pull from) or YELP (sitting up straight, for as long as `stun` lasts),
 // meter = how warm you are, vz = how much strength you have left, both 0..1. dashCd = seconds until your feet are cold enough again.
 // Player: score = how warm in percent, and once it is over for somebody the seconds that they lasted.
-// Thing "cover": the piece of blanket of `owner`. v = how much of them it covers, 0..1. n = how many good taps in a row, up to 3, or SLIP while it slides off somebody who does nothing.
+// Thing "cover": the piece of blanket of `owner`. z = time of their last tap, v = how much of them it covers, 0..1. n = how many good taps in a row, up to 3, or SLIP while it slides off somebody who does nothing.
 // For the left one of two who pull at each other, a = who is winning: -1 is them, 1 is the other one.
 // Thing "guest": grandmother. x = where she stands along the bed, n = 1 while she walks there with a torch. Then only who is in its light is seen.
 // Thing "cat": lies on `target`, the coldest one, and keeps whoever that is warm. n = 1 while it jumps.
@@ -24,6 +24,9 @@ const step: Step = (p, cmd, G, dt) => {
   if (G.frozen) { p.tag = REST; return; }
   const s = stick(cmd);
   if (Math.abs(s.x) > 0.25) p.aim = s.x < 0 ? Math.PI : 0;
+  // At either end there is only one neighbour, for both pulling and cold feet.
+  const side = Math.cos(p.aim) < 0 ? -1 : 1;
+  if (G.people && !G.people.some((q) => q.alive && (q.x - p.x) * side > 0) && G.people.some((q) => q.alive && (q.x - p.x) * side < 0)) p.aim = side < 0 ? 0 : Math.PI;
   // After letting go you need some strength before you can pull again.
   const pull = cmd.a && p.stun <= 0 && p.vz > (p.tag === LEFT || p.tag === RIGHT ? 0 : 0.2);
   p.stun = Math.max(0, p.stun - dt); p.dashCd = Math.max(0, p.dashCd - dt);
@@ -32,7 +35,7 @@ const step: Step = (p, cmd, G, dt) => {
 };
 export const blanketMoves: Moves = {
   step,
-  ground(s, c) { Object.assign(tune, { tire: c.blanket.main.tire, rest: c.blanket.main.rest }); return { r: s.r, edge: "open" }; },
+  ground(s, c) { Object.assign(tune, { tire: c.blanket.main.tire, rest: c.blanket.main.rest }); return { r: s.r, edge: "open", people: [...s.players.values()].filter((p) => p.inGame) }; },
 };
 
 /** Everybody in one bed, and the blanket is too small. Don't get caught pulling. */
@@ -76,6 +79,7 @@ export class Blanket extends Mini {
       const R = this.B.rhythm, t = this.taps.get(id), since = this.s.timer - (t?.at ?? -9), good = Math.min(1, since / R) ** 2, tag = Math.cos(p.aim) < 0 ? LEFT : RIGHT;
       // Again and again at the right moment, to the same side: every pull is bigger than the last one.
       const row = t && t.tag === tag && since > R * 0.72 && since < R * 1.55 ? Math.min(3, t.row + 1) : 0;
+      this.covers.get(id)!.z = this.s.timer;
       this.taps.set(id, { at: this.s.timer, good, tag, row }); if (row) this.sim.do("heave", id, p.x, 0, tag === LEFT ? Math.PI : 0, row); p.vz = Math.max(0, p.vz - 0.07); this.fresh.add(id);
     }
     if (!pressed.b || p.dashCd > 0 || p.stun > 0) return;
@@ -106,7 +110,7 @@ export class Blanket extends Mini {
     this.caught.add(id);
     p.meter -= this.B.caught; p.stun = Math.max(0.9, this.s.clock); p.tag = YELP;
     const c = this.covers.get(id)!; c.v *= 0.4;
-    this.sim.do("caught", id, p.x, p.y); this.sim.say(p.x, p.y, "Caught!", false, id);
+    this.sim.do("caught", id, p.x, p.y);
   }
 
   /** The door: a creak, light, and dark again. Sometimes it opens once more right after closing, for whoever was too happy. Later she walks along the bed. */
@@ -183,7 +187,7 @@ export class Blanket extends Mini {
     // A blanket that nobody holds slides off, to both sides. Only in the dark: in the light nobody can do anything about it.
     for (let i = 0; i < n; i++) {
       const id = ids[i], p = s.players.get(id)!, held = p.tag === LEFT || p.tag === RIGHT, k = held ? 0 : (this.slack.get(id) ?? 0) + (s.beat === DARK && p.stun <= 0 ? dt : 0), c = of(i), t = this.taps.get(id); this.slack.set(id, k);
-      const slips = k > B.slack && n > 1; c.n = slips ? SLIP : held && t && now - t.at < B.rhythm * 1.6 ? t.row : 0; if (!slips) continue;
+      const slips = s.beat === DARK && p.stun <= 0 && k > B.slack && n > 1; c.n = slips ? SLIP : held && t && now - t.at < B.rhythm * 1.6 ? t.row : 0; if (!slips) continue;
       const near = [i - 1, i + 1].filter((j) => j >= 0 && j < n && of(j).v < 1), take = Math.min(c.v, B.slip * dt); c.v -= take; for (const j of near) of(j).v += take / near.length;
     }
     // Somebody comes to see whether everybody sleeps.
