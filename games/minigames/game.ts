@@ -19,5 +19,6 @@ export default defineGame({
     // The rules do this one, so that ghosts and dashes are mirrored too.
     wrong: (c) => { c.world.main.mirror = true; },
   },
+  practice: { kind: (m: { game: string }) => m.game, seconds: (c) => c.world.main.practice },
   create: (opts) => new PartySim(opts),
 });

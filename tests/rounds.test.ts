@@ -7,7 +7,7 @@ import { allGames, rounds } from "../core/server/games.ts";
 import { playerId } from "../core/server/player.ts";
 import type { GameDef } from "../core/shared/game.ts";
 import { LIVE, type LawMessage } from "../core/shared/lawbook.ts";
-import { COUNT } from "../core/shared/match.ts";
+import { COUNT, GROW } from "../core/shared/match.ts";
 import { rngFrom } from "../core/shared/random.ts";
 import type { MatchResult, Report } from "../core/shared/result.ts";
 import type { RoundOrder, RoundReport } from "../core/shared/round.ts";
@@ -132,7 +132,8 @@ test("a minigame keeps an early ready vote but waits for the other person, never
   room.step(1 / 60);
   expect(s.players.get("bot-x")).toMatchObject({ inGame: true, bot: true, ready: false });
   expect(s.phase).toBe("countdown");
-  expect(s.timer).toBeLessThanOrEqual(COUNT);
+  // Both practised, and the window grows before 3, 2, 1.
+  expect(s.timer).toBeLessThanOrEqual(COUNT + GROW);
 });
 
 test("a round counts for the leaderboards unless it has laws, and news for the game stays in its normal room", async () => {

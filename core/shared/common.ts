@@ -29,6 +29,9 @@ export const SKINS: Record<string, Partial<SkinDef>> = {
   knight: { name: "Knight", hat: "helmet", accent: "#c9d3e6", suit: "knight", cape: true },
 };
 
+/** How long practice may take, for a game where people practise first. */
+export const practiceField = (seconds: number) => fair(anyway, num(seconds, 10, 120, "At most this many seconds of practice before a match that is new for somebody"));
+
 /** What core/shared/match.ts needs to know about a mode. Games add their own fields, or leave out what they don't use. */
 export const MODE_FIELDS = {
   name: text("New mode"),

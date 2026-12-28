@@ -38,6 +38,8 @@ export const matchFields = (start: { mode: string; level: string; bots: number }
   level: t.string().default(start.level), // id in content.levels
   phase: t.string().default("lobby"), // lobby | countdown | playing | results
   timer: t.float32().default(0),
+  practice: t.uint8().default(0), // PRACTICE in match.ts
+  rehearse: t.string().default(""), // when to practise: first | always | never, or empty where nobody can choose that
   winner: t.string().default(""),
   teamWins: t.array("uint8"), // by team number
   joinUrl: t.string().default(""),

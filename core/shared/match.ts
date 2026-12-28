@@ -30,6 +30,7 @@ interface Players<P> extends Iterable<[string, P]> {
 export interface MatchState<P> {
   players: Players<P>; mode: string; level: string; phase: string; timer: number; winner: string;
   teamWins: { [team: number]: number }; botCount: number; content: string;
+  /** One of PRACTICE: whether everybody tries the game before this match. */ practice: number;
 }
 /** A player, or a whole team in team modes. */
 interface Side<P> { name: string; team: number; members: P[]; ids: string[]; kos: number }
@@ -39,6 +40,37 @@ export interface Profile { name?: string; color?: number; skin?: string; cls?: s
 const FEW = 4;
 /** How long 3, 2, 1 takes. As soon as everybody is ready, only this is left of the time before the start. */
 export const COUNT = 3.2;
+/** Where practice is, in `state.practice`. It always happens before the first round, while phase is still "countdown". */
+export const PRACTICE = {
+  /** There is none. */ none: 0,
+  /** Everybody plays for themselves in their own window. The server only counts who is ready. */ on: 1,
+  /** It is over, and the window grows into the match. */ over: 2,
+  /** Everybody here knows this game, so there is only the card. Anybody can still ask for practice. */ offer: 3,
+} as const;
+/** How long the window takes to grow into the match, before 3, 2, 1. */
+export const GROW = 1;
+/** Seconds of reading before the start when everybody knows the game. Every law and what is at stake add to it. */
+const KNOWN = 8;
+/** Seconds between practice and the start when there are laws or a stake to read, next to what those add themselves. */
+const READING = 2;
+/** News about somebody this shortly after practice began can still show that nobody needs it. */
+const JUST_NOW = 1.5;
+/** Who needs practice, and how long it may take. The room knows, because the rules have no memory of people. */
+export interface Rehearsal {
+  /** When to practise: only when somebody never played this, before every match, or not at all. */
+  when(): "first" | "always" | "never";
+  /** What kind of game this is now. Empty when there is nothing to practise. */
+  kind(): string;
+  /** At most this many seconds. */
+  seconds(): number;
+  /** Did this person practise or finish this kind of game before? */
+  knows(id: string): boolean;
+  /** This person said that they are ready, after practising. */
+  learned(id: string): void;
+  /** Is this person connected now? Somebody who is gone must not keep the others waiting. */
+  here(id: string): boolean;
+}
+
 /** Planets and other places need names that are not in here, or nobody knows who is meant. */
 export const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
 
@@ -58,6 +90,18 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   private matchOver = false;
   /** One round decides, and it always has a result: also after a draw. For rounds that another game asked for. */
   single = false;
+  /** Filled in by the room. Without it there is no practice. */
+  rehearsal?: Rehearsal;
+  /** Extra seconds to read before the start, for laws and for what is at stake. */
+  reading = 0;
+  /** People are still loading, so the time before the start stands still. */
+  waiting = false;
+  /** No round of this match has begun yet. */
+  private fresh = false;
+  /** What people said about being ready since the match was started. */
+  private said = new Map<string, boolean>();
+  /** Everybody who was there when practice began. Whoever comes in later never keeps it going. */
+  private trying = new Set<string>();
   /** How many bots there should be, if there is room. */
   private bots = 0;
   /** Called when somebody has won a match. */
@@ -123,6 +167,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     // Joining halfway through an elimination round means watching until the next one.
     if (!this.mode.respawn && this.state.phase === "playing" && this.contestants > 1) p.alive = false;
     else if (!p.alive) this.spawn(id);
+    if (this.state.practice === PRACTICE.on && !p.bot && this.knows(id)) p.ready = true;
   }
 
   /** Goes back to the menu while the match continues for the others. */
@@ -138,7 +183,11 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     if (!p || !c || typeof c !== "object") return;
     if (typeof c.name === "string" && c.name) p.name = c.name;
     if (typeof c.skin === "string" && (Object.hasOwn(this.content.skins, c.skin) || mixed(c.skin))) p.skin = c.skin;
-    if (typeof c.ready === "boolean") p.ready = c.ready;
+    if (typeof c.ready === "boolean" && !(this.state.practice === PRACTICE.over)) {
+      p.ready = c.ready;
+      if (this.state.phase === "countdown") this.said.set(id, c.ready);
+      if (c.ready && this.state.practice === PRACTICE.on) this.rehearsal?.learned(id);
+    }
     if (typeof c.cls === "string") this.setClass(id, c.cls);
     if (Number.isInteger(c.color) && c.color! >= 0 && c.color! < NUM_COLORS && c.color !== p.color) {
       const owner = [...this.state.players.values()].find((q) => q.color === c.color);
@@ -214,8 +263,10 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     }
   }
 
-  /** Resets scores and starts the first round. */
-  startMatch(): void {
+  /** Resets scores and starts the first round. With `again` it is the same start once more, so what people said about being ready still counts. */
+  startMatch(again = false): void {
+    if (!again) this.said.clear();
+    this.fresh = true;
     this.matchId++;
     this.played = 0;
     this.lasted.clear();
@@ -241,7 +292,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     const s = this.state;
     this.matchOver = false;
     s.phase = "lobby";
-    s.timer = 0;
+    s.timer = s.practice = 0;
     this.fillBots();
     this.balanceTeams();
     this.loadLevel();
@@ -260,23 +311,83 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     s.winner = "";
     s.timer = this.mode.countdown;
     s.phase = this.mode.countdown > 0 ? "countdown" : "playing";
+    this.rehearse();
     this.onBell?.("start");
+  }
+
+  // ---------------------------------------------------------------- practice
+
+  private knows(id: string): boolean { const r = this.rehearsal; return !!r && r.when() !== "always" && r.knows(id); }
+  private get humans(): [string, P][] { return [...this.state.players].filter(([, p]) => p.inGame && !p.bot); }
+  /** Decides whether this match starts with practice: only before its first round, and only when somebody needs it. */
+  private rehearse(): void {
+    const s = this.state, r = this.rehearsal, people = this.humans;
+    s.practice = PRACTICE.none;
+    const kept = this.said, votes = () => { for (const [id, p] of people) p.ready = kept.get(id) ?? p.ready; };
+    if (!r || !this.fresh || s.phase !== "countdown" || !people.length || r.when() === "never" || !r.kind()) return votes();
+    if (people.every(([id]) => this.knows(id))) {
+      s.practice = PRACTICE.offer;
+      s.timer = Math.min(s.timer, KNOWN + this.reading);
+      return votes();
+    }
+    this.practise();
+    votes();
+  }
+  private practise(): void {
+    const s = this.state;
+    s.practice = PRACTICE.on;
+    s.timer = this.rehearsal!.seconds() + COUNT;
+    this.trying = new Set(this.humans.map(([id]) => id));
+    for (const [id, p] of this.humans) p.ready = this.knows(id);
+  }
+  /** Somebody who knows the game wants to practise anyway. The others can wait or play along. */
+  askPractice(id: string): void {
+    const s = this.state, p = s.players.get(id);
+    if (s.practice !== PRACTICE.offer || !p?.inGame || s.timer <= COUNT) return;
+    this.said.clear();
+    this.practise();
+    p.ready = false;
+  }
+  /** It turned out that somebody knows this game already. */
+  knew(id: string): void {
+    const s = this.state, p = s.players.get(id);
+    if (s.practice !== PRACTICE.on || !p?.inGame || this.said.has(id) || !this.knows(id)) return;
+    p.ready = true;
+    // Nobody saw the practice yet, so do as if it never began.
+    if (s.timer > this.rehearsal!.seconds() + COUNT - JUST_NOW) this.rehearse();
+  }
+  private endPractice(): void {
+    const s = this.state;
+    this.fresh = false;
+    if (!this.reading) { s.practice = PRACTICE.over; s.timer = COUNT + GROW; return; }
+    // Practice does not show the laws in full, so now there is time to read them.
+    s.practice = PRACTICE.none;
+    s.timer = COUNT + READING + this.reading;
+    this.said.clear();
+    for (const [, p] of this.humans) p.ready = false;
   }
 
   /** Everybody who has to press a button did. Computer players always are. */
   private get everybodyReady(): boolean {
-    let people = 0;
-    for (const p of this.state.players.values()) if (p.inGame && !p.bot) { if (!p.ready) return false; people++; }
-    return people > 0;
+    let people = this.humans;
+    if (this.state.practice === PRACTICE.on) {
+      const first = people.filter(([id]) => this.trying.has(id));
+      if (first.length) people = first;
+      const here = people.filter(([id]) => this.rehearsal!.here(id));
+      if (here.length) people = here;
+    }
+    return people.length > 0 && people.every(([, p]) => p.ready);
   }
 
   protected stepPhase(dt: number): void {
     const s = this.state, mode = this.mode;
     if (s.phase === "lobby") return;
     if (s.phase === "countdown") {
+      if (this.waiting) return;
       s.timer -= dt;
-      if (s.timer > COUNT && this.everybodyReady) s.timer = COUNT;
-      if (s.timer <= 0) { s.phase = "playing"; s.timer = 0; }
+      if (s.practice === PRACTICE.on) { if (s.timer <= COUNT || this.everybodyReady) this.endPractice(); return; }
+      if (s.timer > COUNT && s.practice !== PRACTICE.over && this.everybodyReady) s.timer = COUNT;
+      if (s.timer <= 0) { s.phase = "playing"; s.timer = s.practice = 0; this.fresh = false; this.said.clear(); }
     } else if (s.phase === "playing") {
       s.timer += dt;
       for (const [id, p] of s.players) if (p.inGame && !p.bot) this.took.set(id, { name: p.name, team: this.teams ? p.team : 0, from: this.took.get(id)?.from ?? this.played, time: (this.took.get(id)?.time ?? 0) + dt, alive: p.alive });

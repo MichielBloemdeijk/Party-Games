@@ -1,4 +1,4 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** Every minigame. The name of its file in rules/ and client/stages/, and of its group of settings below. */
@@ -34,6 +34,7 @@ export const SPEC = {
     ghostPush: num(5, 0, 20, "How hard a ghost can push. 0 = not"),
     ghostRange: num(2, 0.5, 6),
     ghostCooldown: num(5, 0.5, 30),
+    practice: practiceField(40),
   },
   view: {
     height: num(21, 8, 40, "How far the camera is at most. A bigger arena does not fit in the picture then, and it follows you"),
