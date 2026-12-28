@@ -359,7 +359,7 @@ function frame(at: number): void {
   const box = $("floor").getBoundingClientRect();
   if (menu?.visible && lobby) return stage.draw(dt, [], { left: 0, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 });
   // Next to a law to choose there may be no room for anybody. Then they wait below the screen.
-  const full = !lobby && box.height < (seen?.round === 1 && part !== "points" ? 82 : 110);
+  const least = box.width < box.height * 3 && actors.length > 6 ? 190 : seen?.round === 1 && part !== "points" ? 82 : 110, full = !lobby && box.height < least;
   stage.draw(dt, actors, full ? { left: 0, top: innerHeight * 1.3, width: innerWidth, height: innerHeight * 0.5 } : box.height ? box : { left: 0, top: innerHeight * 0.4, width: innerWidth, height: innerHeight * 0.5 });
   $("labels").hidden = full;
   tag(actors);
