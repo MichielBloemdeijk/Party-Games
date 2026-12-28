@@ -14,7 +14,7 @@ import { Studio } from "../../../core/client/studio.ts";
 import { fighter } from "./actor.ts";
 import { Arena } from "./arena.ts";
 import { ModernGhost } from "./ghost.ts";
-import { Beams, Chunks, Fire, Rings, Shots } from "./juice.ts";
+import { Beams, Chunks, Fire, Impacts, Rings, Shots } from "./juice.ts";
 import { Props, type BombProp, type Prop } from "./props.ts";
 import { STAR_FALL, edgeAt, leaderOf } from "../stakes.ts";
 import { buildOf } from "./select.ts";
@@ -61,7 +61,7 @@ export class View {
   private obstacles = new Map<string, { look: Prop; key: string; x: number; y: number; age: number; hp: number; shake: number; drop: number }>();
   private focus = new THREE.Vector3(); private far = { height: 16, back: 12, yaw: 0 }; private fresh = true;
   private levelKey = ""; private tileCache: ArrayLike<number> = [];
-  private props = new Props(); private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams; private fire: Fire;
+  private props = new Props(); private chunks: Chunks; private shots: Shots; private rings: Rings; private beams: Beams; private fire: Fire; private hits: Impacts;
   private later: { t: number; go: () => void }[] = [];
   private time = 0; private thaw = 0;
   private box = new THREE.BoxGeometry(1, 1, 1);
@@ -76,7 +76,7 @@ export class View {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day", { below: "clouds" });
     this.arena = new Arena(this.scene); this.world = new World(this.scene); this.fx = new Effects(this.scene);
-    this.chunks = new Chunks(this.scene); this.shots = new Shots(this.scene); this.rings = new Rings(this.scene); this.beams = new Beams(this.scene); this.fire = new Fire(this.scene);
+    this.chunks = new Chunks(this.scene); this.shots = new Shots(this.scene); this.rings = new Rings(this.scene); this.beams = new Beams(this.scene); this.fire = new Fire(this.scene); this.hits = new Impacts(this.scene);
     this.chunks.ground = (x, z) => { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; };
     this.scene.add(this.marker, this.wallGhost, this.dashPath); for (const m of [this.marker, this.wallGhost, this.dashPath]) m.renderOrder = 4;
     this.setGhosts(null, null); this.marker.visible = false;
@@ -143,7 +143,7 @@ export class View {
     this.arena.update(this.grid, this.tileCache, dt);
     this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt);
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.later.splice(i, 1); l.go(); } }
-    this.shots.end(); this.rings.end(); this.beams.update(dt); this.fire.update(dt); this.chunks.update(dt); this.fx.update(dt);
+    this.shots.end(); this.rings.end(); this.beams.update(dt); this.fire.update(dt); this.hits.update(dt); this.chunks.update(dt); this.fx.update(dt);
     this.shoot(state, content, me, aimAt, real, overview);
     this.world.update(dt, this.focus.x, this.focus.z);
     this.studio.look(this.focus.x, 0, this.focus.z, overview ? 22 : clamp(this.far.height * 1.05, 14, 24)); this.studio.render(real);
@@ -173,7 +173,7 @@ export class View {
       const dx = aimAt.x - a.x, dy = aimAt.y - a.y, d = Math.hypot(dx, dy) || 1, r = Math.min(d, 14) * V.lookAhead; x = a.x + (dx / d) * r; z = a.y + (dy / d) * r;
       // Lean towards the others and the middle, so that the picture is full of arena and not of sky.
       let n = 1.2, ox = 0, oz = 0; for (const [id, o] of this.actors) if (o !== a && o.look.obj.visible) { const w = clamp(1.4 - Math.hypot(o.x - a.x, o.y - a.y) / 15); if (state.players.get(id)?.alive) { n += w; ox += w * o.x; oz += w * o.y; } }
-      const lean = this.near2; lean.x += (clamp((ox / n - a.x) * V.lean, -3.4, 3.4) - lean.x) * (1 - Math.exp(-2 * dt)); lean.y += (clamp((oz / n - a.y) * V.lean, -2, 2) - lean.y) * (1 - Math.exp(-2 * dt)); x += lean.x; z += lean.y;
+      const lean = this.near2; lean.x += (clamp((ox / n - a.x) * V.lean, -2.8, 2.8) - lean.x) * (1 - Math.exp(-2 * dt)); lean.y += (clamp((oz / n - a.y) * V.lean, -2, 2) - lean.y) * (1 - Math.exp(-2 * dt)); x += lean.x; z += lean.y;
     } else if (a && self?.alive) { x = a.x; z = a.y; y = -Math.min(3, 6 * self.fall ** 2); x *= 0.72; z *= 0.7; speed = 5; }
     else if (self && !self.alive) { height *= self.maxHp > 0 ? 1.12 : 1.2; back *= 1.1; speed *= 0.3; if (self.maxHp <= 0 && !self.inGame) { x *= 0.6; z *= 0.6; } }
     if (!overview && this.grid.kind === "square" && state.phase !== "results") {
@@ -368,7 +368,7 @@ export class View {
         if (actor) { actor.flash = 1; if (f.power > 0.8) actor.look.act("hit"); }
         if (near > 0) {
           const x = at.x - c * 0.35, y = at.y - s * 0.35; F.sparks(x, 0.8, y, 4 + p * 26, "#fff0b0", { a: f.a, cone: 1.3 + p, speed: 6 + p * 9, up: 3 + p * 3, life: 0.3 + p * 0.25, size: 0.04 + p * 0.03 });
-          if (f.power > 1.2) { F.star(x, 0.9, y, 0.9 + p * 1.9, "#fff2a8", 0.13 + p * 0.12); F.glow(x, 0.8, y, 1.4 + p * 3.2, color, 0.16 + p * 0.15, 1.8); F.burst(x, 0.8, y, 4 + p * 14, color, { a: f.a, cone: 1.6, speed: 6 + p * 7, up: 5, size: 0.2, glow: 1.2 }); }
+          if (f.power > 1.2) { this.hits.add(x, 0.9, y, 1 + p * 2, color, 0.17 + p * 0.13); F.glow(x, 0.8, y, 1.4 + p * 3.2, color, 0.16 + p * 0.15, 1.8); F.burst(x, 0.8, y, 4 + p * 14, color, { a: f.a, cone: 1.6, speed: 6 + p * 7, up: 5, size: 0.2, glow: 1.2 }); }
           if (f.power > 3) { F.ring(at.x, at.y, 1.5 + p * 2.2, "#ffffff", 0.3); this.arena.press(at.x, at.y, 1.5 + p * 4); F.dust(at.x, at.y, 5, { color: T.dust, a: f.a + Math.PI, cone: 2, speed: 3.5, size: 0.6 }); }
         }
         if (mine || by) { if (f.power > 1.2) feel.hit(0.025 + p * 0.1); feel.kick(c, s, (mine ? 0.1 : 0.05) + p * 0.42); if (p > 0.45) feel.punch(p * 0.6); F.shake(mine ? 0.12 + p * 0.5 : p * 0.3); }
@@ -376,7 +376,7 @@ export class View {
         play("hit", mine || by ? 1 : near * 0.6, f.power); break;
       }
       case "boom": {
-        this.fire.add(at.x, 0.5, at.y, f.r * 0.8, "#ff9a2e"); F.glow(at.x, 0.8, at.y, f.r * 2.4, "#ffb14a", 0.32, 2.2); F.star(at.x, 0.8, at.y, f.r * 1.3, "#fff3c4", 0.12); F.ring(at.x, at.y, f.r * 1.4, "#fff0d0", 0.42, 0.06, 1.6); F.sparks(at.x, 0.5, at.y, 26, "#ffc861", { speed: f.r * 4.8, up: f.r * 3.8, life: 0.7, size: 0.065, glow: 3 }); F.dust(at.x, at.y, 9, { color: T.dust, speed: f.r * 3, size: 0.8 }); this.arena.wave(at.x, at.y, f.r * 2.6, 3.4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 6.5, up: 8, spread: 0.8 }); F.shake(0.4 * near); if (near > 0.5) feel.punch(0.25 * near); play("boom", near, f.r / 2.6); break;
+        this.fire.add(at.x, 0.5, at.y, f.r * 0.8, "#ff9a2e"); F.glow(at.x, 0.8, at.y, f.r * 2.4, "#ffb14a", 0.32, 2.2); this.hits.add(at.x, 0.8, at.y, f.r * 1.35, "#ff8a1e", 0.16); F.ring(at.x, at.y, f.r * 1.4, "#fff0d0", 0.42, 0.06, 1.6); F.sparks(at.x, 0.5, at.y, 26, "#ffc861", { speed: f.r * 4.8, up: f.r * 3.8, life: 0.7, size: 0.065, glow: 3 }); F.dust(at.x, at.y, 9, { color: T.dust, speed: f.r * 3, size: 0.8 }); this.arena.wave(at.x, at.y, f.r * 2.6, 3.4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 6.5, up: 8, spread: 0.8 }); F.shake(0.4 * near); if (near > 0.5) feel.punch(0.25 * near); play("boom", near, f.r / 2.6); break;
       }
       case "chip": F.sparks(at.x, 0.7, at.y, 5, "#ffe9b8", { a: f.a + Math.PI, cone: 1.8, speed: 5, life: 0.25 }); F.burst(at.x, 0.6, at.y, 2, "#e8ecf8", { speed: 3, size: 0.1, life: 0.3 }); play("chip", near); break;
       case "wall": F.dust(at.x, at.y, 5, { color: T.dust, speed: 2.4 }); this.arena.press(at.x, at.y, 2); play("wall", near); break;
@@ -395,13 +395,13 @@ export class View {
       case "throw": actor?.look.act("throw"); play("throw", mine ? 1 : near * 0.6); break;
       case "down": {
         const color = colorOf(state.players.get(f.id)), seen = near > 0 && !this.hidden.has(f.id);
-        if (seen) { this.beams.add(at.x, at.y, color, 1.1, 0.6, -0.3); F.star(at.x, 0.9, at.y, 2.2, color, 0.22); F.glow(at.x, 0.8, at.y, 4, color, 0.35, 2); F.burst(at.x, 0.8, at.y, 24, color, { a: f.a, cone: 2.4, speed: 9, up: 6, size: 0.26, life: 0.8, glow: 1.3 }); F.smoke(at.x, 0.5, at.y, 8, "#f3edf8", { speed: 3, size: 0.9, life: 0.7 }); F.ring(at.x, at.y, 2.4, color, 0.4); }
+        if (seen) { this.beams.add(at.x, at.y, color, 1.1, 0.6, -0.3); this.hits.add(at.x, 0.9, at.y, 2.6, color, 0.26); F.glow(at.x, 0.8, at.y, 4, color, 0.35, 2); F.burst(at.x, 0.8, at.y, 24, color, { a: f.a, cone: 2.4, speed: 9, up: 6, size: 0.26, life: 0.8, glow: 1.3 }); F.smoke(at.x, 0.5, at.y, 8, "#f3edf8", { speed: 3, size: 0.9, life: 0.7 }); F.ring(at.x, at.y, 2.4, color, 0.4); }
         if (mine) { F.shake(0.6); feel.hit(0.1); } else if (f.by === me) { F.shake(0.3); feel.hit(0.07); feel.punch(0.5); }
         play("smash", mine || f.by === me ? 0.8 : near * 0.6); if (f.by === me && !mine) play("ko"); break;
       }
       case "star": F.flash(f.x, f.y, 2.4, "#ffd84a", 0.5); play("win", 0.35); break;
       case "giant": {
-        F.glow(at.x, 1, at.y, 6, "#ffc23a", 0.5, 2.6); F.star(at.x, 1, at.y, 3, "#ffe27a", 0.3); F.ring(at.x, at.y, 4.6, "#ffd84a", 0.55); F.confetti(at.x, 1, at.y, 24, { up: 9, speed: 5, colors: ["#ffd84a", "#ffffff", "#ff9a2e"] }); this.arena.wave(at.x, at.y, 6, 4);
+        F.glow(at.x, 1, at.y, 6, "#ffc23a", 0.5, 2.6); this.hits.add(at.x, 1, at.y, 3.4, "#ffb52e", 0.34); F.ring(at.x, at.y, 4.6, "#ffd84a", 0.55); F.confetti(at.x, 1, at.y, 24, { up: 9, speed: 5, colors: ["#ffd84a", "#ffffff", "#ff9a2e"] }); this.arena.wave(at.x, at.y, 6, 4);
         F.shake(0.4 * Math.max(near, mine ? 1 : 0)); if (mine) { feel.hit(0.14); feel.punch(0.9); } play("win", 0.8); play("boom", 0.6 * near, 0.6); break;
       }
       case "stomp": F.ring(at.x, at.y, 3.8, "#ffd84a", 0.4); F.dust(at.x, at.y, 14, { color: T.dust, speed: 7, size: 0.75 }); this.arena.wave(at.x, at.y, 5.5, 4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 5, up: 7, spread: 0.9 }); F.shake(0.38 * near); play("boom", 0.55 * near, 0.5); break;

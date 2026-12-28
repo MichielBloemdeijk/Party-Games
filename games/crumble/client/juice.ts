@@ -107,3 +107,17 @@ export class Fire {
   }
   update(dt: number): void { for (let i = this.list.length - 1; i >= 0; i--) { const b = this.list[i]; b.t += dt; const u = b.t / b.time; if (u >= 1) { this.list.splice(i, 1); continue; } if (u < 0) continue; this.quads.add(b.x, b.y + u * u * 0.9, b.z, b.r * (0.35 + 0.8 * (1 - (1 - u) ** 4)), u, b.seed, 0, 0, b.c); } this.quads.end(); }
 }
+
+interface Hit { x: number; y: number; z: number; r: number; t: number; time: number; seed: number; c: THREE.Color }
+/** The moment of a hit, like in a comic: uneven spikes with a white heart and a coloured edge, that open from the inside. One draw call. */
+export class Impacts {
+  private quads: Quads; private list: Hit[] = [];
+  constructor(scene: THREE.Scene) {
+    this.quads = new Quads(scene, 32, "vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; m.z += at.w * .6; gl_Position = projectionMatrix * m;",
+      `float r = length(p), u = k.x; if (r > 1.) discard; float a = (atan(p.y, p.x) / 6.2832 + .5) * 11., i = floor(a), f = abs(fract(a) - .5) * 2.; float h = fract(sin(i * 12.9 + k.y * 78.2) * 4375.5);
+       float tip = (.5 + .5 * h) * (1. - .25 * u), low = tip * .42, edge = mix(tip, low, pow(f, .62)), hole = u * u * tip * 1.05 * (.55 + .45 * h); float body = smoothstep(edge, edge - .035, r) * smoothstep(hole - .04, hole + .02, r); if (body < .01) discard;
+       float heart = smoothstep(edge * .82, edge * .62, r); vec3 l = mix(c.rgb * 1.15, vec3(1.9, 1.85, 1.7), heart); float o = body * (1. - u * u * u); gl_FragColor = vec4(l * o, o * .96);`, 7);
+  }
+  add(x: number, y: number, z: number, r: number, color: string, time = 0.2): void { if (this.list.length > 30) this.list.shift(); this.list.push({ x, y, z, r, t: 0, time, seed: Math.random() * 9, c: new THREE.Color(color) }); }
+  update(dt: number): void { for (let i = this.list.length - 1; i >= 0; i--) { const b = this.list[i], u = b.t / b.time; b.t += dt; if (u >= 1) { this.list.splice(i, 1); continue; } this.quads.add(b.x, b.y, b.z, b.r * (0.62 + 0.5 * (1 - (1 - u) ** 3)), u, b.seed, 0, 0, b.c); } this.quads.end(); }
+}
