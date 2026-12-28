@@ -4,20 +4,20 @@ import { LOOKS, type Look } from "../../../core/client/light.ts";
 import type { Studio } from "../../../core/client/studio.ts";
 
 /** One moment: its light, and how dark it is (0 to 1, for windows and lamps), how wet, how it rains, and how much it snows on the mountain. */
-interface Moment { mood: Mood; look: Partial<Look>; night: number; wet: number }
+interface Moment { mood: Mood; look: Partial<Look>; night: number; wet: number; grade?: Partial<Grade> }
 const GOLD: Moment = { mood: "dusk", night: 0.28, wet: 0, look: { hazeFrom: 130, hazeTo: 760, key: "#ffd6a0", power: 4.2, from: [-0.68, 0.46, 0.5], fill: 1.35, sky: "#b4ccfa", ground: "#8a8a72", top: "#3f74cc", mid: "#d8a0ac", horizon: "#ffd9a0", haze: "#f2c6aa", low: "#d99a86", clouds: 0.75, stars: 0, edge: "#ffd0a0" } };
 const PINK: Moment = { mood: "dusk", night: 0.62, wet: 0, look: { hazeFrom: 110, hazeTo: 680, key: "#ffb088", power: 3.6, from: [-0.78, 0.33, 0.5], fill: 1.4, sky: "#a9a4f2", ground: "#80606e", top: "#38418f", mid: "#c0669a", horizon: "#ffac72", haze: "#dd8c90", low: "#b06a82", clouds: 0.8, stars: 0.25, edge: "#ffae8c" } };
-const BLUE: Moment = { mood: "dusk", night: 0.92, wet: 0, look: { hazeFrom: 90, hazeTo: 600, key: "#c79ad8", power: 2.3, from: [-0.7, 0.45, 0.5], fill: 1.65, sky: "#8a92ee", ground: "#5e4a72", top: "#1c2664", mid: "#5f4f9c", horizon: "#e08a8c", haze: "#8a6a9e", low: "#544678", clouds: 0.7, stars: 0.7, edge: "#c8a0e0" } };
+const BLUE: Moment = { mood: "dusk", night: 0.92, wet: 0, look: { hazeFrom: 90, hazeTo: 600, key: "#d8b0c8", power: 2.4, from: [-0.7, 0.45, 0.5], fill: 1.7, sky: "#8a9cf0", ground: "#5a5070", top: "#1a2c6c", mid: "#4f569e", horizon: "#e08a8c", haze: "#7f709e", low: "#544c78", clouds: 0.7, stars: 0.7, edge: "#c8a0e0" } };
 const NIGHT: Moment = { mood: "night", night: 1, wet: 0, look: { hazeFrom: 80, hazeTo: 560, key: "#b9caff", power: 2.6, from: [-0.5, 0.72, 0.4], fill: 1.7, sky: "#7a8cec", ground: "#4c3c64", top: "#0d1544", mid: "#2b3a80", horizon: "#6d66b4", haze: "#4a4c92", low: "#2a2858", clouds: 0.35, stars: 1, moon: 1 } };
 const LATE: Moment = { mood: "night", night: 1, wet: 0, look: { ...NIGHT.look, key: "#c4d2ff", from: [0.1, 0.8, 0.5], top: "#0b1038", mid: "#27327a", horizon: "#7a5fae", haze: "#4c4690", aurora: 0.55 } };
-const STORM: Moment = { mood: "night", night: 0.88, wet: 1, look: { hazeFrom: 45, hazeTo: 340, key: "#cfdaec", power: 1.9, from: [-0.4, 0.85, 0.3], fill: 2, sky: "#94a4c4", ground: "#4a4a58", stars: 0, moon: 0, clouds: 1, top: "#2c3750", mid: "#4d5a72", horizon: "#8490a4", low: "#3c4658", haze: "#6a768c", edge: "#c4d4ea" } };
+const STORM: Moment = { mood: "night", night: 0.9, wet: 1, grade: { saturation: 0.8, contrast: 1.12, exposure: 1 }, look: { hazeFrom: 30, hazeTo: 330, key: "#bccbe4", power: 1.5, from: [-0.4, 0.85, 0.3], fill: 1.7, sky: "#8496bc", ground: "#4a4658", stars: 0, moon: 0, clouds: 1, top: "#2c3750", mid: "#4d5a72", horizon: "#8490a4", low: "#3c4658", haze: "#6a768c", edge: "#c4d4ea" } };
 const DAWN: Moment = { mood: "dusk", night: 0.45, wet: 0.25, look: { hazeFrom: 90, hazeTo: 700, key: "#ffb884", power: 3.8, from: [0.74, 0.4, 0.4], fill: 1.4, sky: "#a8c0fa", ground: "#86766e", top: "#4a78cc", mid: "#e8a0ac", horizon: "#ffd49a", haze: "#f4c0a8", low: "#d6a094", clouds: 0.6, stars: 0.1, edge: "#ffd4b0" } };
 const MORNING: Moment = { mood: "day", night: 0.12, wet: 0, look: { hazeFrom: 150, hazeTo: 900, key: "#ffe6bc", power: 4.4, from: [0.62, 0.62, 0.4], fill: 1.1, top: "#3f86dc", mid: "#8ec2f0", horizon: "#ffe6c4", haze: "#e2e2de", low: "#c4d2d4", clouds: 0.6 } };
 /** What a shift looks like while it goes on: at the start, halfway and at the end. */
 const SHIFTS: Record<string, Moment[]> = { dusk: [GOLD, PINK, BLUE], night: [NIGHT, NIGHT, LATE], storm: [STORM, STORM, STORM], rush: [DAWN, MORNING, MORNING] };
 const COLORS = ["key", "sky", "ground", "edge", "top", "mid", "horizon", "low", "haze"] as const, NUMBERS = ["power", "fill", "shine", "edgePower", "clouds", "stars", "aurora", "moon", "hazeFrom", "hazeTo"] as const;
 interface Full { look: Look; grade: Grade; night: number; wet: number }
-const full = (m: Moment): Full => ({ look: { ...LOOKS[m.mood], ...m.look }, grade: { ...GRADES[m.mood](), tilt: 0 }, night: m.night, wet: m.wet });
+const full = (m: Moment): Full => ({ look: { ...LOOKS[m.mood], ...m.look }, grade: { ...GRADES[m.mood](), tilt: 0, ...m.grade }, night: m.night, wet: m.wet });
 const A = new THREE.Color(), B = new THREE.Color();
 function between(a: Full, b: Full, k: number): Full {
   if (k <= 0) return a; if (k >= 1) return b;
@@ -40,7 +40,7 @@ export class Daylight {
   private all: Record<string, Full[]>; private now: Full; private wait = 0; private mirror = ""; private first = true;
   constructor(private studio: Studio) { this.all = Object.fromEntries(Object.entries(SHIFTS).map(([k, l]) => [k, l.map(full)])); this.now = this.all.dusk[0]; }
   static get start(): Look { return full(GOLD).look; }
-  private at(weather: string, part: number): Full { const l = this.all[weather] ?? this.all.dusk, k = Math.max(0, Math.min(0.999, part)) * (l.length - 1), i = Math.floor(k); return between(l[i], l[i + 1], k - i); }
+  private at(weather: string, part: number): Full { const l = this.all[weather] ?? this.all.dusk, k = Math.max(0, Math.min(0.999, part || 0)) * (l.length - 1), i = Math.floor(k); return between(l[i], l[i + 1], k - i); }
   /** `part` is how much of the shift is over. In the rest it is `rest`, 0 to 1, on the way to the next shift. */
   update(weather: string, part: number, next: string, rest: number, dt: number): void {
     this.wait -= dt;

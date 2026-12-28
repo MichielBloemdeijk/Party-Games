@@ -36,7 +36,7 @@ export class Flock {
     for (const [name, kind] of this.kinds) {
       const all = this.seeds.get(name)!; if (!all.length) continue;
       const mesh = (g: THREE.BufferGeometry, most: number, shadow: boolean) => { const o = new THREE.InstancedMesh(g, kind.look, Math.min(most, all.length)); o.setColorAt(0, this.c.set("#fff")); o.castShadow = shadow; o.receiveShadow = !few; o.frustumCulled = false; o.count = 0; o.name = name; this.obj.add(o); return o; };
-      const k: Kin = { kind, name, near: mesh(kind.near, 700, !!kind.shadow), far: kind.far ? mesh(kind.far, 1200, false) : null, n: all.length, at: new Float32Array(all.length * 4), m: new Float32Array(all.length * 16), rgb: new Float32Array(all.length * 3), live: new Int16Array(all.length).fill(-1), a: 0, b: 0 };
+      const k: Kin = { kind, name, near: mesh(kind.near, 700, !!kind.shadow), far: kind.far || kind.shadow ? mesh(kind.far ?? kind.near, 1200, false) : null, n: all.length, at: new Float32Array(all.length * 4), m: new Float32Array(all.length * 16), rgb: new Float32Array(all.length * 3), live: new Int16Array(all.length).fill(-1), a: 0, b: 0 };
       all.forEach((s, i) => {
         const size = s.size ?? 1; k.at.set([s.x, s.h, s.y, size], i * 4);
         M.compose(P.set(s.x, s.h, s.y), Q.setFromAxisAngle(UP, -(s.a ?? 0)), S.set(size, size * (s.tall ?? 1), size)).toArray(k.m, i * 16); this.c.set(s.color ?? "#ffffff").toArray(k.rgb, i * 3);
@@ -61,7 +61,7 @@ export class Flock {
       const seen = frustum.intersectsSphere(B);
       if (!seen && !close) continue;
       for (const { k, items, end: e } of c.lists) {
-        const end = e * far, kind = k.kind, swap = (kind.swap ?? 1e9) * far;
+        const end = e * far, kind = k.kind, swap = (kind.swap ?? (kind.shadow ? 58 : 1e9)) * far;
         if (away - c.r > end) continue;
         for (const i of items) {
           const o = i * 4, dx = k.at[o] - X, dy = k.at[o + 2] - Y, d = Math.sqrt(dx * dx + dy * dy);

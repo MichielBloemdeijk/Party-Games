@@ -67,7 +67,7 @@ function yardPicture(): [THREE.CanvasTexture, THREE.CanvasTexture] {
     both("#ffd23f", x - 2.5, 0, 0.3, 14.4); both("#ffd23f", x + 2.2, 0, 0.3, 14.4); both("#ffffff", x - 2.2, 0.4, 4.4, 0.7);
     for (let i = 0; i < 3; i++) both("#ffffff", x - 0.11, 3.6 + i * 3.5, 0.22, 1.7);
     // The number, for whoever comes out of the bay.
-    for (const p of [g, l]) { p.save(); p.translate(x, 17.4); p.scale(-1, 1); p.rotate(Math.PI); p.scale(-1, 1); p.fillStyle = "#ffffff"; p.font = "900 4.2px Party, system-ui, sans-serif"; p.textAlign = "center"; p.textBaseline = "middle"; p.fillText(String(n + 1), 0, 0); p.restore(); }
+    for (const p of [g, l]) { p.save(); p.translate(x, 17.4); p.scale(1, -1); p.fillStyle = "#ffffff"; p.font = "900 4.2px Party, system-ui, sans-serif"; p.textAlign = "center"; p.textBaseline = "middle"; p.fillText(String(n + 1), 0, 0); p.restore(); }
     if (n < 2) for (let i = 0; i < 7; i++) { g.strokeStyle = "rgba(255,210,63,.65)"; g.lineWidth = 0.3; g.beginPath(); g.moveTo(x + 2.9, 1 + i * 1.9); g.lineTo(x + 6.6, 2.7 + i * 1.9); g.stroke(); }
   }
   for (let n = 0; n < 3; n++) { const x = 10.5 + n * 8.5; g.fillStyle = "rgba(255,250,235,.12)"; g.fillRect(x - 2.4, 6.4, 4.8, 13.2); for (const s of [-2.5, 2.2]) both("#f4efe2", x + s, 6.4, 0.24, 13.2); both("#f4efe2", x - 2.5, 6.2, 5, 0.24); }

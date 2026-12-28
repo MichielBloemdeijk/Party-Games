@@ -33,7 +33,7 @@ function tuft(high: number, wide: number, blades: number, lean = 0.35, top?: str
   for (let i = 0; i < blades; i++) {
     const a = (i / blades) * 6.283 + rnd() * 0.6, x = Math.cos(a), z = Math.sin(a), h = high * (0.7 + rnd() * 0.5), r = wide * (0.2 + rnd() * 0.5), b = a + 1.57;
     for (const [px, py, pz, k] of [[x * r - Math.cos(b) * 0.09, 0, z * r - Math.sin(b) * 0.09, 0.5], [x * r + Math.cos(b) * 0.09, 0, z * r + Math.sin(b) * 0.09, 0.5], [x * (r + h * lean), h, z * (r + h * lean), 1.1]]) { at.push(px, py, pz); up.push(x * 0.25, 0.95, z * 0.25); c.set(leaf).multiplyScalar(k); rgb.push(c.r, c.g, c.b); }
-    if (top) { const y = h * 0.95, q = 0.17; for (const [px, py, pz] of [[-q, 0, 0], [q, 0, 0], [0, q * 1.7, 0]]) { at.push(x * (r + h * lean) + px, y + py, z * (r + h * lean) + pz); up.push(0, 1, 0); rgb.push(t.r, t.g, t.b); } }
+    if (top) { const y = h * 0.98, q = 0.1, w = Math.cos(b) * q, d = Math.sin(b) * q; for (const [px, py, pz] of [[-w, 0.02, -d], [w, 0.02, d], [0, 0.17, 0], [-w, 0.02, -d], [0, -0.11, 0], [w, 0.02, d]]) { at.push(x * (r + h * lean) + px, y + py, z * (r + h * lean) + pz); up.push(0, 1, 0); rgb.push(t.r, t.g, t.b); } }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3));
   return g;
@@ -44,11 +44,11 @@ const GROWS: Partial<Record<Crop, [kind: string, color: string, every: number, s
 /** Woods, trees along the road, crops, grass and flowers. */
 export function plant(C: Country, level: LevelDef, F: Flock, fields: Field[]): void {
   const up = (m: THREE.Material) => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace("#include <normal_fragment_begin>", THREE.ShaderChunk.normal_fragment_begin.replace("gl_FrontFacing ? 1.0 : - 1.0", "1.0")); }; return m; };
-  const leaf = solid({ vertexColors: true, roughness: 0.92 }), blade = up(solid({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), rnd = dice(17), base = new THREE.Color(level.treeColor), c = new THREE.Color(), tone = (h = 0, l = 0) => c.copy(base).offsetHSL(h + (rnd() - 0.5) * 0.05, 0.02, l + (rnd() - 0.5) * 0.09).getHex(), tree = { swap: 95, end: 620, look: leaf, shadow: true, hit: { r: 0.4, how: "bend" as const, sound: "tree" } };
+  const leaf = solid({ vertexColors: true, roughness: 0.92 }), blade = up(solid({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), rnd = dice(17), base = new THREE.Color(level.treeColor), c = new THREE.Color(), tone = (h = 0, l = 0) => c.copy(base).offsetHSL(h + (rnd() - 0.5) * 0.05, 0.02, l + (rnd() - 0.5) * 0.09).getHex(), tree = { swap: 72, end: 620, look: leaf, shadow: true, hit: { r: 0.4, how: "bend" as const, sound: "tree" } };
   F.kind("round", { ...tree, near: round(false), far: round(true), size: 4 }); F.kind("pine", { ...tree, near: pine(false, false), far: pine(true, false), size: 4.6 }); F.kind("snowpine", { ...tree, near: pine(false, true), far: pine(true, true), size: 4.6 });
-  F.kind("poplar", { ...tree, near: poplar(false), far: poplar(true), size: 5.5 }); F.kind("parasol", { ...tree, near: parasol(false), far: parasol(true), size: 4 }); F.kind("bush", { ...tree, near: bush(false), far: bush(true), size: 1.2, swap: 60, end: 260, hit: { r: 0.7, how: "bend", sound: "tree" } });
+  F.kind("poplar", { ...tree, near: poplar(false), far: poplar(true), size: 5.5 }); F.kind("parasol", { ...tree, near: parasol(false), far: parasol(true), size: 4 }); F.kind("bush", { ...tree, near: bush(false), far: bush(true), size: 1.2, swap: 45, end: 230, hit: { r: 0.7, how: "bend", sound: "tree" } });
   F.kind("grass", { near: tuft(0.55, 0.5, software ? 3 : 6), end: 105, look: blade, size: 0.7 });
-  for (const [k, color] of [["poppy", "#f4553d"], ["daisy", "#fff6e0"], ["bell", "#8f7bea"]]) F.kind(k, { near: tuft(0.6, 0.6, software ? 3 : 5, 0.3, color, "#7fae55"), end: 105, look: blade, size: 0.7 });
+  for (const [k, color] of [["poppy", "#f4553d"], ["daisy", "#fff6e0"], ["bell", "#8f7bea"]]) F.kind(k, { near: tuft(0.55, 0.75, software ? 4 : 7, 0.28, color, "#7fae55"), end: 105, look: blade, size: 0.7 });
   const crop = { end: 125, look: blade, hit: { r: 0.3, how: "bend" as const, sound: "tree" } };
   F.kind("straw", { ...crop, near: tuft(1, 0.9, software ? 4 : 7, 0.2), size: 1 }); F.kind("lavender", { ...crop, near: tuft(0.8, 0.8, software ? 5 : 9, 0.4), size: 0.9 }); F.kind("corn", { ...crop, near: tuft(2.3, 0.8, software ? 4 : 7, 0.18), size: 1.8 }); F.kind("tulip", { ...crop, near: tuft(0.6, 0.8, software ? 4 : 6, 0.12, "#ffffff", "#6f9a4c"), size: 0.8 });
 

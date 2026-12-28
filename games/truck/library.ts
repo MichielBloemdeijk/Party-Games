@@ -54,11 +54,11 @@ thing lighthouse 38 520
 thing windmill 326 404 60
 thing windmill 296 424 40
 thing church 214 208 80
-thing mast 372 34
+thing mast 392 46
 thing tower 566 330 0
 thing barn 446 352 100
 thing silo 470 366 100
-thing wheel 768 262 180
+thing wheel 690 262 0
 `;
 
 /** The built-in content. Each entry lists only what differs from the defaults in spec.ts. */
