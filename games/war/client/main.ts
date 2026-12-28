@@ -237,7 +237,7 @@ function drawLabels(dt: number): void {
   if (!seen) { names.clear(); return; }
   const w = seen.war, big = rules().big, all = colors(), s = side(), near = canChoose() ? new Set(rules().reach(s)) : null, count = (list: Record<string, number>, i: number) => Object.values(list).filter((x) => x === i).length, tags: Tag[] = [];
   const compact = !!front && view.laneWidth < (watch ? 116 : 90), away = view.far > 0.35;
-  const add = (i: number, t: Omit<Tag, "x" | "y" | "r">, r = ORBIT, up = 0) => { const p = view.screen(i, up); if (flight.helm.on && flight.helm.behind(i)) return; tags.push({ ...t, x: p.x, y: p.y, r: r * view.sizeOf(i), hidden: p.z > 1 || t.hidden }); };
+  const add = (i: number, t: Omit<Tag, "x" | "y" | "r">, r = ORBIT, up = 0) => { const p = view.screen(i, up); if (flight.helm.on ? flight.helm.far(i) || view.behind(i) : view.far < 0.3 && view.behind(i)) return; tags.push({ ...t, x: p.x, y: p.y, r: r * view.sizeOf(i), hidden: p.z > 1 || t.hidden }); };
   // How many fleets of each side are above a planet. From close by you can see them yourself.
   const fleets = (i: number): [number, number][] => (front || !w.rules.economy || !away ? [] : w.sides.map((x, k) => [k, x.fleets.filter((f) => (f < 0 ? -1 - k : f) === i).length] as [number, number]).filter(([, n]) => n));
   const ships = (list: [number, number][]) => list.map(([k, n]) => { const e = el("i", { className: "ships" }, icon("fleet"), String(n)); e.style.background = all[k]; return e; });

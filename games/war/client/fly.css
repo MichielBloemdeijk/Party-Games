@@ -66,7 +66,7 @@ body:not(.touch) .helm-boost { width: 74px; height: 74px; font-size: 12px; } bod
 @media (max-height: 520px) and (min-width: 560px) {
   #pilot { top: 62px; left: 10px; } #pilot button { width: 52px; height: 52px; font-size: 0; gap: 0; } .stay { top: 122px; left: 10px; }
   .helm-card { left: 10px; top: 60px; width: 258px; padding: 9px 10px; } .helm-card header b { font-size: 20px; } .helm-card p { margin-top: 6px; font-size: 13px; } .helm-card .acts { margin-top: 7px; gap: 5px; } .helm-card .acts button { min-height: 40px; }
-  body.helm #pilot { right: 12px; top: 62px; } .helm-dust { right: 128px; top: 74px; }
+  body.helm #pilot { right: 12px; top: 62px; } .helm-dust { right: 146px; top: 78px; }
 }
 @media (max-width: 560px) {
   #pilot { left: 10px; top: 162px; } #pilot button { width: 54px; height: 54px; font-size: 0; gap: 0; } .stay { top: 224px; left: 10px; }

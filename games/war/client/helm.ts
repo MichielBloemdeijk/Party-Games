@@ -308,12 +308,6 @@ export class Helm {
     const seen = this.page.seen(); if (!seen) return [];
     return [...this.others].map(([id, o]) => { const s = this.page.view.project(this.a.copy(o.rider.p).setY(o.rider.p.y + 0.9)), name = seen.people[id]?.name ?? ""; return { id: `f${id}`, key: name, cls: "flyer", rank: 80, x: s.x, y: s.y - 12, r: 0, hidden: s.z > 1, fixed: true, build: () => { const b = el("b", { className: "own" }, name); b.style.setProperty("--own", this.page.color(id)); return [b]; } }; });
   }
-  /** From the helm you read the names of what is around you, and not of what is far away or behind something else. */
-  behind(i: number): boolean {
-    const o = this.world.places.find((q) => q.i === i), e = this.page.view.camera.position; if (!o) return true;
-    const d = this.a.set(o.x, o.y, o.z).sub(e).length(); if (d > 52) return true;
-    this.a.divideScalar(d);
-    for (const q of this.world.places) { if (q.i === i || q.i < 0) continue; this.b.set(q.x, q.y, q.z).sub(e); const along = this.b.dot(this.a); if (along > 0 && along < d - 2 && this.b.lengthSq() - along * along < q.r * q.r * 0.9) return true; }
-    return false;
-  }
+  /** From the helm you only read the names of what is around you. */
+  far(i: number): boolean { return this.page.view.spot(i, this.a).distanceTo(this.page.view.camera.position) > 52; }
 }

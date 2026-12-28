@@ -54,6 +54,13 @@ export class WarView {
   ways: { a: THREE.Vector3; b: THREE.Vector3 }[] = [];
   /** Everything that you can fly to and into. */
   *places(): Generator<{ i: number; x: number; y: number; z: number; r: number }> { for (const [i, g] of this.globes.entries()) if (g.gone < 0) yield { i, x: g.x, y: g.y, z: g.z, r: R }; for (const [i, h] of this.homes.entries()) yield { i: -1 - i, x: h.x, y: h.y, z: h.z, r: R }; }
+  /** A planet or a home that you can't see, because something closer is in front of it. */
+  behind(i: number): boolean {
+    const e = this.camera.position, o = this.spot(i, this.toward).sub(e), d = o.length(); o.divideScalar(d);
+    for (const [j, g] of this.globes.entries()) { if (j === i || g.gone >= 0) continue; const x = g.x - e.x, y = g.y - e.y, z = g.z - e.z, along = x * o.x + y * o.y + z * o.z; if (along > 0 && along < d - 2 && x * x + y * y + z * z - along * along < R * R * 0.9) return true; }
+    return false;
+  }
+  private toward = new THREE.Vector3();
   get holeSize(): number { return this.hole.want; }
   private laneKey = ""; private routeKey = ""; private ringKey = "";
   private units = UNIT_IDS.map((u) => { const m = new THREE.InstancedMesh(unitShape(u), new THREE.MeshLambertMaterial({ color: "#fff", flatShading: true, emissive: "#30364a" }), MAX); m.frustumCulled = false; m.count = 0; return m; });
@@ -359,7 +366,7 @@ export class WarView {
     for (let i = 0; i < n && this.sparks.length < SPARKS; i++) { const a = Math.random() * 6.28, h = Math.random() * 2 - 1, w = Math.sqrt(1 - h * h), d = new THREE.Vector3(Math.cos(a) * w, h, Math.sin(a) * w), v = 3 + Math.random() * 8; this.sparks.push({ p: p.clone().addScaledVector(d, r), v: d.multiplyScalar(v), life: 0, max: 0.7 + Math.random() * 0.8, size: 0.35 + Math.random() * 0.5, c }); }
   }
   /** One bright moment, for a jump or an explosion. */
-  flash(p: THREE.Vector3, c: THREE.Color, big: number): void { const k = big * (1 + this.far * 1.6); for (const [s, t] of [[7, 0.32], [3.4, 0.5]]) if (this.sparks.length < SPARKS) this.sparks.push({ p: p.clone(), v: new THREE.Vector3(), life: 0, max: t, size: s * k, c: c.clone().lerp(new THREE.Color("#fff"), 0.35), still: true }); }
+  flash(p: THREE.Vector3, c: THREE.Color, big: number): void { const k = big * (1 + this.far * 0.5); for (const [s, t] of [[3.6, 0.28], [1.7, 0.5]]) if (this.sparks.length < SPARKS) this.sparks.push({ p: p.clone(), v: new THREE.Vector3(), life: 0, max: t, size: s * k, c: c.clone().lerp(new THREE.Color("#fff"), 0.35), still: true }); }
   /** A fleet that lost: a flash, and pieces that float around for a while. */
   wreck(i: number, color: string): void {
     const at = this.spot(i), c = new THREE.Color(color), n = 26, mesh = new THREE.InstancedMesh(stone(4, 0), new THREE.MeshStandardMaterial({ roughness: 0.5, metalness: 0.4, flatShading: true }), n), spin: (typeof this.wrecks)[number]["spin"] = [], side = Math.random() * 6.28;
@@ -393,7 +400,7 @@ export class WarView {
     sky.t.value = T; this.extra?.(dt, T); this.aimCamera(dt);
     const eye = this.camera.position, far = this.far, grow = this.grow;
     planetTime.value += dt; this.space.update(dt, this.camera, this.renderer.domElement.height); pixel.value = this.renderer.domElement.height / 2 / Math.tan(this.camera.fov * Math.PI / 360);
-    this.hole.update(dt, this.camera, 0.62 - 0.2 * this.k); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, 1 - 0.72 * this.k);
+    this.hole.update(dt, this.camera, 0.62 - 0.2 * this.k); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, (1 - 0.72 * this.k) * mix(0.42, 1, step(12, 48, this.k > 0.5 ? 60 : this.look.d)));
     const close: { w: World; d: number; i: number }[] = [], busy: { i: number; owner: number }[] = [];
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) {
