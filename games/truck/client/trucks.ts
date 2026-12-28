@@ -41,6 +41,7 @@ export class Trucks {
   /** Looks from here. Close by everything has all its corners. */
   camera: THREE.Camera | null = null;
   touch = false;
+  /** Where trailers stand that nobody pulls. */ readonly parked: { x: number; y: number; a: number }[] = [];
   private bodies = {} as Record<BodyName, Fleet>; private parts: Record<string, Fleet> = {};
   private under = new Fleet(chassis, MAX); private helm = new Fleet(helm, MAX, { shadow: false, low: -9, high: -8 }); private bed = new Fleet(flatbed, 60); private legs = new Fleet(legs, 60, { shadow: false }); private wheel = new Fleet(tyre, MAX * 6 + 60 * 4, { low: -9, high: -8, far: 0.7 }); private car = new Fleet(littleCar, 40); private pillow = new Fleet(cushion, MAX); private flag = new Fleet(pennant, 60, { low: -9, high: -8, shadow: false, look: { side: THREE.DoubleSide } }); private white = new Fleet((m) => m.of([0.7, 0, 0, 0]).hoop("#fffaf0", 0, 0, 0.225, 0.44, 0.055, [0, 0, 0], 18), MAX * 10, { shadow: false, low: -9, high: -8, far: 0.6 });
   private cars: { x: number; y: number; dir: number; hop: number }[] = [];
@@ -119,6 +120,7 @@ export class Trucks {
       const t = p.trailer ? state.trailers.get(p.trailer) : undefined;
       if (p.tow) this.trailer(C, s.x + s.ox, s.y + s.oy, s.tail, p.trailer || id, p.tow, s.sway, t, d, s.v, color, lit, dt, p.gear);
     }
+    this.parked.length = 0; for (const t of state.trailers.values()) if (!t.by) this.parked.push(t);
     for (const [id, t] of state.trailers) if (!t.by && seen(t.x, t.y, 12)) this.trailer(C, t.x, t.y, t.a, id, t.kind, 0, t, null, 0, "#9aa0b2", PARKED, dt);
     this.smallCars(state.cars, C, dt, seen); this.company.update(state, content, C, this.drivers, dt, seen);
     this.loads.end();

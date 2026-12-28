@@ -2,27 +2,22 @@ import * as THREE from "three";
 import { colorOf } from "../../../core/client/character.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
-import { LOOKS, type Look } from "../../../core/client/light.ts";
-import type { Mood } from "../../../core/client/film.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { countryOf, type Country } from "../country.ts";
 import { backNow, into, loop, type Step } from "../approach.ts";
 import type { Fx, Player, TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { play } from "../../../core/client/audio.ts";
 import { ChaseCamera } from "./camera.ts";
+import { Daylight } from "./daylight.ts";
+import type { Body } from "./flock.ts";
+import { Rain } from "./rain.ts";
 import { Many, glowing } from "./shapes.ts";
 import { Show } from "./show.ts";
 import { Trucks, type Spot } from "./trucks.ts";
 import { World, yardColor } from "./world.ts";
 
 export type Pos = (id: string, p: Player) => Spot;
-/** The light of each kind of shift. The country is big, so the haze begins far away. */
-const LIGHT: Record<string, { mood: Mood; look: Partial<Look> }> = {
-  dusk: { mood: "dusk", look: { hazeFrom: 150, hazeTo: 620, power: 3.7 } },
-  rush: { mood: "dusk", look: { hazeFrom: 150, hazeTo: 640, key: "#ffd9a6", power: 4, from: [0.7, 0.6, 0.2], top: "#4f74c4", mid: "#e58f8f", horizon: "#ffd9a0", haze: "#f3bb97" } },
-  night: { mood: "night", look: { hazeFrom: 90, hazeTo: 460, fill: 1.35, power: 2.3 } },
-  storm: { mood: "night", look: { hazeFrom: 50, hazeTo: 300, key: "#c9d4e6", power: 1.8, fill: 1.7, stars: 0, moon: 0, clouds: 1, top: "#2a3348", mid: "#4a566c", horizon: "#7c8698", low: "#3c4658", haze: "#68738a" } },
-};
 const M = new THREE.Matrix4(), T = new THREE.Matrix4(), Z = new THREE.Matrix4(), S = new THREE.Matrix4(), V = new THREE.Vector3(), B = new THREE.Sphere();
 
 export class View {
@@ -35,20 +30,23 @@ export class View {
   /** The bay to back into now, or -1 when there is still some driving to do. */
   backing = -1;
   private plan: { bay: number; way: Step[]; at: number; depot: number } | null = null;
-  private made = ""; private light = ""; private frustum = new THREE.Frustum(); private t = 0; private w = 0; private h = 0;
+  /** 0 is day and 1 is dark, for lamps and windows. */
+  get night(): number { return this.day.night; }
+  readonly day: Daylight; private rain = new Rain(); private turn = -1; private bodies: Body[] = [];
+  private made = ""; private frustum = new THREE.Frustum(); private t = 0; private w = 0; private h = 0;
   private arrows: Many; private bay: THREE.Mesh; private bayLook = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false });
   /** Dust, sparks, headlamps, and what flies off a truck. */
   readonly show: Show;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-    this.studio = new Studio(this.renderer, this.scene, this.camera, "dusk", { look: LIGHT.dusk.look, grade: { tilt: 0 } }); this.light = "dusk";
-    this.fx = new Effects(this.scene); this.show = new Show(this.scene, this.camera, this.fx, this.feel, this.trucks);
+    this.studio = new Studio(this.renderer, this.scene, this.camera, "dusk", { look: Daylight.start, grade: { tilt: 0 } }); this.day = new Daylight(this.studio);
+    this.fx = new Effects(this.scene); this.show = new Show(this.scene, this.camera, this.fx, this.feel, this.trucks); this.chase.parked = this.trucks.parked;
     const s = new THREE.Shape([[-1.1, -1.3], [0.1, 0], [-1.1, 1.3], [0, 1.3], [1.3, 0], [0, -1.3]].map(([x, y]) => new THREE.Vector2(x, y))), g = new THREE.ShapeGeometry(s).rotateX(-Math.PI / 2);
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count * 3).fill(1), 3));
     this.arrows = new Many(g, glowing(1.25), 16, false);
     this.bay = new THREE.Mesh(new THREE.PlaneGeometry(14, 4.4).rotateX(-Math.PI / 2), this.bayLook); this.bay.visible = false; this.bay.renderOrder = 2;
-    this.scene.add(this.trucks.obj, this.arrows.mesh, this.bay);
+    this.scene.add(this.trucks.obj, this.arrows.mesh, this.bay, this.rain.obj);
   }
 
   update(state: TruckState, content: Content, me: string, pos: Pos, gas: number, dt: number, wide: boolean): void {
@@ -57,10 +55,12 @@ export class View {
     dt = this.feel.step(dt); this.t += dt;
     if (key !== this.made) {
       this.made = key; this.world?.dispose();
-      this.country = countryOf(level); this.world = new World(this.country, level, LOOKS.dusk); this.scene.add(this.world.obj); this.chase.cut();
+      this.country = countryOf(level); this.world = new World(this.country, level, this.day.look); this.scene.add(this.world.obj); this.turn = -1; this.world.flock.onHit = (kind, x, y, h, mine) => this.bump(kind, x, y, h, mine); this.chase.cut();
     }
     const C = this.country!;
-    if (state.weather !== this.light && LIGHT[state.weather]) { this.light = state.weather; const l = LIGHT[this.light]; this.studio.set(l.mood, { look: l.look, grade: { tilt: 0 } }); }
+    const mode = content.modes[state.mode], rest = state.stage === "rest" ? 1 - state.clock / Math.max(1, mode?.rest ?? 9) : 0;
+    this.day.update(state.weather, state.stage === "shift" ? 1 - state.clock / Math.max(1, mode?.shift ?? 120) : 1, state.next, Math.max(0, Math.min(1, rest)), dt);
+    if (this.turn !== this.day.turn) { this.turn = this.day.turn; this.world!.light(this.day.look, this.day.night, this.day.wet); }
     if (this.w !== innerWidth || this.h !== innerHeight) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.touch); }
     const p = state.players.get(me), s = p?.inGame ? pos(me, p) : null;
     if (s && p && !wide) this.chase.update(this.camera, C, s, { tow: !!p.tow, gas, stun: p.stun > 0, near: VIEW.near, fov: VIEW.fov, side: 0 }, dt);
@@ -70,11 +70,32 @@ export class View {
     this.camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(M.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     const seen = (x: number, y: number, r: number) => { B.center.set(x, C.height(x, y) + 2, y); B.radius = r; return this.frustum.intersectsSphere(B) && Math.hypot(x - this.camera.position.x, y - this.camera.position.z) < 420; };
-    this.trucks.update(state, content, C, pos, dt, seen);
+    this.trucks.touch = this.touch; this.trucks.update(state, content, C, pos, dt, seen);
     this.road(C, s, p, state); this.show.update(state, content, C, pos, me, dt); this.fx.update(dt);
     const f = s ?? { x: this.camera.position.x, y: this.camera.position.z };
-    this.studio.look(f.x, C.height(f.x, f.y), f.y, 34);
+    this.beside(state, C, pos, me, f, dt);
+    // Shadows mostly in front of you, because that is where you look.
+    const ahead = s ? 14 * (1 - this.chase.above) : 0, lx = f.x + (s ? Math.cos(s.dir) * ahead : 0), ly = f.y + (s ? Math.sin(s.dir) * ahead : 0);
+    this.studio.look(lx, C.height(f.x, f.y), ly, 40);
     this.studio.render(dt);
+  }
+
+  /** Everything beside the road, the rain, and lightning. Trucks and trailers knock things over. */
+  private beside(state: TruckState, C: Country, pos: Pos, me: string, f: { x: number; y: number }, dt: number): void {
+    const B = this.bodies; B.length = 0;
+    for (const [id, p] of state.players) {
+      if (!p.inGame || p.back > 0) continue;
+      const s = pos(id, p), vx = Math.cos(s.dir) * s.v, vy = Math.sin(s.dir) * s.v, mine = id === me; B.push({ x: s.x + Math.cos(s.dir) * 2, y: s.y + Math.sin(s.dir) * 2, r: 1.5, vx, vy, mine }, { x: s.x - Math.cos(s.dir), y: s.y - Math.sin(s.dir), r: 1.5, vx, vy, mine });
+      if (p.tow) for (const back of [3, 6, 9]) B.push({ x: s.x - Math.cos(s.tail) * back, y: s.y - Math.sin(s.tail) * back, r: 1.5, vx: Math.cos(s.tail) * s.v, vy: Math.sin(s.tail) * s.v, mine });
+    }
+    this.world!.update(this.camera.position, this.frustum, f, B, state.cams, (id) => { const q = state.players.get(id); return q ? colorOf(q) : "#8d92a8"; }, dt);
+    this.rain.update(this.camera.position, this.day.wet, state.wind, C.height(f.x, f.y), dt);
+    this.studio.film.grade.exposure = this.day.exposure * (1 + this.rain.flash * 0.7);
+  }
+  private bump(kind: string, x: number, y: number, h: number, mine: boolean): void {
+    const near = Math.max(0, 1 - Math.hypot(x - this.camera.position.x, y - this.camera.position.z) / 90); if (near <= 0) return;
+    if (kind !== "tree" && kind !== "cow" && kind !== "sheep") { if (mine) this.feel.punch(0.12); play(kind === "metal" ? "wall" : kind === "wood" ? "break" : "chip", near * 0.7); } else if (kind === "tree") play("chip", near * 0.25);
+    void h;
   }
 
   /** Arrows on the road to where you have to go. In the yard they go around until your tail is in front of a bay, and then backwards into it. */
@@ -120,7 +141,7 @@ export class View {
     const h = C.height(g.x, g.y), slope = Math.atan2(C.height(g.x + g.dx * 2, g.y + g.dy * 2) - C.height(g.x - g.dx * 2, g.y - g.dy * 2), 4);
     this.arrows.put(M.makeTranslation(g.x, h + 0.17, g.y).multiply(T.makeRotationY(-Math.atan2(g.dy, g.dx))).multiply(Z.makeRotationZ(slope)).multiply(S.makeScale(1.15 * size, 1, 1.15 * size)), color);
   }
-  event(f: Fx, me: string): void { if (this.country) this.show.event(f, me, this.country); }
+  event(f: Fx, me: string): void { if (!this.country) return; if (f.k === "flash") this.world?.flash(f.x, f.y); this.show.event(f, me, this.country); }
   /** Where something in the world is on the screen, or null when it is behind you. */
   screen(x: number, y: number, up: number): { x: number; y: number; far: number } | null {
     const C = this.country; if (!C) return null;

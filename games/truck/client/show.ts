@@ -53,7 +53,7 @@ export class Show {
     for (const [id, p] of state.players) {
       const d = this.trucks.drivers.get(id); if (!p.inGame || !d || d.far > 260) continue;
       const s = d.seen, c = Math.cos(s.dir), z = Math.sin(s.dir), B = BODIES[d.kind], hot = s.burn ? 1.35 : 1;
-      put(s.x + c * 11, s.y + z * 11, 1, "#ffedbe", 0, 7.5, dark * 0.95 * hot); put(s.x + c * 21, s.y + z * 21, 1, "#ffedbe", 0, 12, dark * 0.6 * hot);
+      put(s.x + c * 11, s.y + z * 11, 1, "#ffedbe", 0, 7.5, dark * 1.5 * hot); put(s.x + c * 21, s.y + z * 21, 1, "#ffedbe", 0, 12, dark * 1 * hot);
       if (d.brake > 0.25 && Math.abs(s.v) > 0.4) { const q = p.tow ? boxAt(s, -TRAILER.back - 1) : { x: s.x - c * 2.4, y: s.y - z * 2.4 }; put(q.x, q.y, 1, "#ff2a1a", 0, 4.4, (0.25 + dark * 0.5) * d.brake); }
       if (dark > 0.5 && d.far < 120) for (const side of [1, -1]) { M.copy(d.cab).multiply(T.makeTranslation(B.lamp[0] + 0.1, B.lamp[1], B.lamp[2] * side)).multiply(T.makeRotationZ(-0.075)); this.cones.put(M, COLOR.set("#ffe9b8").multiplyScalar(0.115 * dark * hot)); }
       if (id === me && this.spot) {
