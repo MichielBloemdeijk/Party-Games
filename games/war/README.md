@@ -85,6 +85,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/galaxy.ts`, `client/art.ts` | The sky, the black hole, borders, lanes and rings |
 | `client/feast.ts`, `client/omen.ts` | What the black hole does while it eats, and the big words and the countdown in a battle |
 | `client/emblems.ts` | The emblem of every empire, for whoever finds two colours too much alike |
+| `client/crests.ts` | The same emblems, large on the map next to every home |
 | `client/hulls.ts`, `client/armada.ts` | The shapes of the ships, and how fleets fly, jump and fight |
 | `client/film.ts` | The last step of the picture: glow without flashes, and colours |
 | `client/bell.ts`, `client/intro.ts` | The bell, and the first time: three drawings and the flight to your home |
