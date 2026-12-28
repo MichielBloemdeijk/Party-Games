@@ -26,6 +26,8 @@ export class Trails {
   /** A ribbon through these places, the newest one first. It gets thinner and darker. */
   add(p: readonly V[], c: THREE.Color, wide: number, light: number, taper = 1): void {
     const N = Math.min(p.length, LONG), { at, way, tint, edge, index } = this; if (N < 2 || (this.n + N * 2) * 3 > at.length) return;
+    // Something that hardly moves leaves no band of light behind.
+    if (taper) { let long = 0; for (let i = 1; i < N; i++) long += Math.hypot(p[i].x - p[i - 1].x, p[i].y - p[i - 1].y, p[i].z - p[i - 1].z); const k = Math.min(1, long / (wide * 22)); light *= k * k; wide *= 0.5 + 0.5 * k; }
     for (let i = 0; i < N; i++) {
       const a = p[Math.max(0, i - 1)], b = p[Math.min(N - 1, i + 1)], q = p[i], u = i / (N - 1), w = Math.max(0.002, wide * (1 - u * taper * 0.85)), l = light * (taper ? (1 - u) ** 1.5 : Math.sin(u * Math.PI));
       for (const s of [-1, 1]) { const k = this.n++; at.set([q.x, q.y, q.z], k * 3); way.set([a.x - b.x, a.y - b.y, a.z - b.z], k * 3); tint.set([c.r, c.g, c.b, l], k * 4); edge.set([w * s, u], k * 2); }

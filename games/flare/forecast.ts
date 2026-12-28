@@ -1,12 +1,12 @@
 import { AROUND, SIZE } from "./map.ts";
-import { BUILD, beats, budget, defence, friends, linked, powerCache, reach, shielded, shipDef, type World } from "./rules.ts";
+import { BUILD, MAX_SHIP, beats, budget, defence, friends, linked, powerCache, reach, reasons, shielded, shipDef, total, type Why, type World } from "./rules.ts";
 import type { Hop } from "./drafts.ts";
 
 /** What your plan will do, as far as you can know it while everybody else still plans in secret. */
 
 /** go = nobody can stop it. risk = somebody else can get there too, or can defend it better. burn = it works, and then the sun swallows it. */
 export type Luck = "go" | "risk" | "burn";
-export interface Claimed { at: number; from: number; strength: number; attack: boolean; luck: Luck }
+export interface Claimed { at: number; from: number; strength: number; attack: boolean; luck: Luck; /** Why your fleet is this strong, and what it has to beat as far as you can see. */ mine: Why; wall: Why }
 export interface Forecast {
   claims: Claimed[];
   /** Your own systems that somebody can take this round. */
@@ -50,7 +50,8 @@ export function forecast(start: World, plan: World, me: number, moves: readonly 
     const from = moves.findLast((m) => m.to === i)?.from ?? AROUND[i].find((j) => j >= 0 && b.owner[j] === me) ?? i, holder = a.owner[i], s = b.ship[i] + strong;
     // Whoever lives here can still bring a fleet of their own.
     const help = holder ? linked(a, i).some((j) => a.owner[j] === holder && a.ship[j] + 1 >= s) || !beats(s, defence(start, i, before(holder)) + 1) : false;
-    claims.push({ at: i, from, strength: b.ship[i], attack: holder > 0, luck: burns ? "burn" : rival(i, s) || help ? "risk" : "go" });
+    const wall = holder ? reasons(start, i, before(holder)) : [], mine: Why = [["fleet", b.ship[i]], ...(strong ? [["card", 1]] : [])] as Why; if (holder && b.ship[i] >= MAX_SHIP && total(mine) <= total(wall)) mine.push(["max", total(wall) + 1 - total(mine)]);
+    claims.push({ at: i, from, mine, wall, strength: b.ship[i], attack: holder > 0, luck: burns ? "burn" : rival(i, s) || help ? "risk" : "go" });
   }
   return { claims, danger, burning, later, safe, now, then, income: budget(plan, me, power(me)).net };
 }

@@ -78,7 +78,7 @@ export function filmMaterial(): THREE.ShaderMaterial {
         // Rows of windows on the sides, where people live.
         if (q.x > .45 && q.y < .55 && glow < .5) { vec2 s = vec2(.026, .038), v = u / s, g = fract(v), id = floor(v); float on = step(.46, h2(id + 9.)) * step(.35, h2(vec2(floor(id.x / 9.), id.y))), a = clamp(fwidth(v.x) * 1.4, 0., 1.), pane = smoothstep(.2, .3, g.x) * smoothstep(.85, .75, g.x) * smoothstep(.3, .4, g.y) * smoothstep(.72, .62, g.y); col += mix(vec3(1., .78, .42), vec3(.6, .85, 1.), step(.72, h2(id + 2.))) * mix(pane, .16, a) * on * 1.5; }
         // Hit: black around the holes, and fire in the cracks.
-        if (hurt > .01) { vec4 b = n4(u * .9 + o.y * .3), e = n4(u * 2.6 + .4); float v = b.r * .7 + e.g * .4, edge = .9 - .27 * hurt, hole = smoothstep(edge - .05, edge + .05, v), rim2 = smoothstep(edge - .06, edge, v) * smoothstep(edge + .1, edge + .02, v); col *= 1. - .9 * hole; col += vec3(1.9, .55, .08) * (rim2 * .6 + hole * smoothstep(.5, .85, e.b)) * (.8 + .3 * sin(t * 13. + b.g * 30.)) * min(1., hurt * 1.4); }
+        if (hurt > .01) { vec4 b = n4(u * .9 + o.y * .3), e = n4(u * 2.6 + .4); float v = b.r * .7 + e.g * .4, edge = .94 - .34 * hurt, soot = smoothstep(edge - .16, edge + .02, v), crack = (1. - smoothstep(.0, .028 + fwidth(e.b), abs(e.b - .5))) * smoothstep(edge - .02, edge + .1, v); col *= 1. - .93 * soot; col += vec3(1.5, .38, .05) * crack * (.75 + .35 * sin(t * 11. + b.g * 30.)) * min(1., hurt * 1.4); }
         col = mix(col, (c.rgb * .8 + .3) * 2.7, glow); gl_FragColor = vec4(col * c.a, 1.);
       }`,
   }));

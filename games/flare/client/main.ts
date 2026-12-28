@@ -9,7 +9,7 @@ import { loadModels } from "../../../core/client/models.ts";
 import { HEX_SIZE, TILES } from "../../../core/shared/hex.ts";
 import { store } from "../library.ts";
 import { LAND, SIZE, buildGalaxy, distance } from "../map.ts";
-import { BUILD, BUILDABLES, WRECK, costOf, covered, friends, isShip, powerCache, powered, reach, sites, type Buildable, type Cells, type Order, type World } from "../rules.ts";
+import { BUILD, BUILDABLES, WRECK, costOf, covered, friends, isShip, powerCache, powered, reach, reasons, sites, type Buildable, type Cells, type Order, type Why, type World } from "../rules.ts";
 import type { CampaignOrder, Mine } from "../campaign-sim.ts";
 import type { FlareState, Fx, Plan } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -91,7 +91,7 @@ const suns = (): number[] => {
 const fire = (): Map<number, number> => { const now = suns(), k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
-  call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f, order) => hud.versus(f, state, content!, hex, order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text) => hud.toll(n, text), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
+  call: (text, small, c, seconds) => { document.body.classList.add("fl-say"); setTimeout(() => document.body.classList.remove("fl-say"), seconds * 1000 + 300); hud.game.call(text, { small, color: c, seconds }); }, versus: (f, order) => hud.versus(f, state, content!, hex, order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text) => hud.toll(n, text), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
 });
 
 let ending: Fx | null = null;
@@ -192,7 +192,10 @@ function nextShip(): void {
   view.focus(selected);
   tone("select");
 }
-let lastPick = -1;
+let lastPick = -1, /** The attack that you just ordered: its sum stays open for a moment. */ fought = -1;
+/** Why a fleet cannot win somewhere. */
+let barred: { at: number; mine: Why; wall: Why } | null = null;
+function fight(i: number): void { fought = i; setTimeout(() => { if (fought === i) { fought = -1; barred = null; dirty = true; } }, 4000); }
 /** Done with planning, or on second thought not yet. */
 function end(): void { const p = mine(); if (p && !replay.active) { clear(); send({ k: p.locked ? "open" : "end" }); } }
 function undo(): void { if (myTurn() && plan!.canUndo) { clear(); send({ k: "undo" }); } }
@@ -223,9 +226,14 @@ function click(i: number): void {
     return;
   }
   if (selected >= 0 && i !== selected) {
-    if (reach(w, selected, power).has(i)) { send({ k: "move", from: selected, to: i }); return clear(); }
+    if (reach(w, selected, power).has(i)) { send({ k: "move", from: selected, to: i }); if (v.owners[i] && v.owners[i] !== o) fight(i); return clear(); }
     if (!(v.owners[i] === o && v.ships[i])) {
-      if (v.owners[i] && !friends(w, o, v.owners[i])) { tone("no"); toast("Out of range, or too well protected"); }
+      if (v.owners[i] && !friends(w, o, v.owners[i])) {
+        tone("no");
+        // Close enough, but too strong: the sum says why.
+        if (walls(w, selected).has(i)) { barred = { at: i, mine: [["fleet", v.ships[selected]], ...(w.strong === o ? [["card", 1]] : [])] as Why, wall: reasons(w, i, power(v.owners[i])) }; fight(i); dirty = true; return; }
+        toast("Too far for this fleet");
+      }
       return clear();
     }
   }
@@ -463,11 +471,11 @@ function label(w: World, v: Seen, o: number, act: boolean, places: Known): void 
   if (!act || !outlook) return;
   // What your plan does with a sun: a snowflake where one goes out, and a pale flame where one will light up.
   const card = mine()?.card; if (card?.id === "cool" && state.suns[card.at]) labels.push({ key: `s${card.at}`, kind: "cold", at: card.at, high: 1.25 });
-  for (const c of outlook.claims) labels.push({ key: `c${c.at}`, kind: c.luck, at: c.at, high: 0.3, n: c.strength + (card?.id === "overcharge" ? 1 : 0) });
+  for (const c of outlook.claims) labels.push({ key: `c${c.at}`, kind: c.luck, at: c.at, high: 0.3, n: c.strength + (card?.id === "overcharge" ? 1 : 0), ...(c.attack && c.wall.length ? { sum: { mine: c.mine, wall: c.wall, color: hex(state.owners[c.at]), open: hover === c.at || c.at === fought } } : {}) });
   // Your systems in the fire: which ones burn, and which ones a shield saves.
   for (const i of [...outlook.burning, ...outlook.later]) if (!places.suns[i] && !outlook.claims.some((c) => c.at === i)) labels.push({ key: `f${i}`, kind: "fire", at: i, high: 0.3, hot: outlook.burning.includes(i) });
   for (const i of outlook.safe) labels.push({ key: `f${i}`, kind: "safe", at: i, high: 0.3 });
-  if (selected >= 0) for (const [i, n] of walls(w, selected)) if (n <= 5) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, n });
+  if (selected >= 0) for (const [i, n] of walls(w, selected)) if (barred?.at === i) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, sum: { mine: barred.mine, wall: barred.wall, color: hex(v.owners[i]), open: true } }); else if (n <= 5) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, n });
   if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i] && !places.suns[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.3 });
 }
 /** What the explanation may not cover: your own systems, and every fleet. */

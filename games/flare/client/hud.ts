@@ -1,5 +1,5 @@
 import { LAND, LAND_NAMES, systemName } from "../map.ts";
-import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, powered, shielded, shipDef, systemYield, type Buildable, type Improvement, type World } from "../rules.ts";
+import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, powered, shielded, shipDef, systemYield, total, type Buildable, type Improvement, type Why, type World } from "../rules.ts";
 import type { FlareState, Fx } from "../schema.ts";
 import { CARDS, type CardId, type Content, type Kind } from "../spec.ts";
 import type { Fight } from "../film.ts";
@@ -11,7 +11,7 @@ import { sign } from "../../../core/client/game-signs.ts";
 import { face } from "../../../core/client/portraits.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { save, saved } from "../../../core/client/session.ts";
-import { BUILD_SIGNS, CARD_LOOKS, DRAWN, type Drawn } from "./signs.ts";
+import { BUILD_SIGNS, CARD_LOOKS, DRAWN, REASONS, type Drawn } from "./signs.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
 const DIRS = ["right", "lower right", "lower left", "left", "upper left", "upper right"];
@@ -32,7 +32,9 @@ export interface Campaigning {
   wonder: { cost: Record<Kind, number>; can: boolean; on: boolean } | null;
 }
 /** Something that floats above the map. */
-export interface Label { key: string; kind: "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean }
+export interface Label { key: string; kind: "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean; /** The sum of an attack: yours, theirs, their colour, and whether all of it is shown. */ sum?: { mine: Why; wall: Why; color: string; open: boolean } }
+/** 2 ships + 1 shield: symbols with numbers. */
+const sum = (w: Why, defends: boolean): HTMLElement => el("u", {}, ...w.flatMap(([k, n], i) => { const r = REASONS[k]; return [...(i ? [el("i", {}, n < 0 ? "\u2212" : "+")] : []), el("span", { className: k }, r === "crown" ? sign("crown") : drawn(k === "card" && defends ? "shield" : r), String(Math.abs(n)))]; }));
 
 const FINGER = [
   `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel.</span>`,
@@ -161,11 +163,12 @@ export class FlareHud {
       used.add(l.key);
       let b = this.labels.get(l.key);
       if (!b) { b = { box: el("div"), key: "" }; root.append(b.box); this.labels.set(l.key, b); }
-      const key = `${l.kind}${l.n ?? ""}${l.hot}${l.ghost}`;
+      const v = l.sum, key = `${l.kind}${l.n ?? ""}${l.hot}${l.ghost}${v ? `${v.color}${v.open}${v.mine}|${v.wall}` : ""}`;
       if (b.key !== key) {
         b.key = key; b.box.className = `fl-mark ${l.kind}${l.hot ? " hot" : ""}${l.ghost ? " ghost" : ""}`;
         const pic: Drawn = l.kind === "sun" || l.kind === "burn" || l.kind === "fire" ? "flame" : l.kind === "cold" ? "snow" : l.kind === "go" ? "check" : l.kind === "risk" ? "ask" : "shield";
-        b.box.replaceChildren(el("div", {}, ...(l.kind === "danger" ? [sign("skull")] : [drawn(pic)]), ...(l.n === undefined ? [] : [el("b", {}, String(l.n))])));
+        b.box.replaceChildren(el("div", {}, ...(l.kind === "danger" ? [sign("skull")] : [drawn(pic)]), ...(v ? [el("b", {}, String(total(v.mine))), el("em", {}, total(v.mine) > total(v.wall) ? ">" : total(v.mine) < total(v.wall) ? "<" : "="), el("b", { className: "foe" }, String(total(v.wall)))] : l.n === undefined ? [] : [el("b", {}, String(l.n))]), ...(v?.open ? [el("div", { className: "sum" }, sum(v.mine, false), el("em", {}, "vs"), sum(v.wall, true))] : [])));
+        if (v) b.box.style.setProperty("--foe", v.color);
       }
       const p = project(l.at, l.high ?? 0), out = p.x < -30 || p.x > innerWidth + 30 || p.y < -30 || p.y > innerHeight + 30;
       if (b.box.hidden !== out) b.box.hidden = out;
@@ -228,10 +231,11 @@ export class FlareHud {
   versus(f: Fight | null, s: FlareState, c: Content, color: (o: number) => string, order: readonly number[] = []): void {
     const box = $("versus");
     if (!f) { box.classList.add("off"); return; }
-    const seat = (o: number) => s.players.get(s.seats[o - 1]), pips = (n: number, k: Drawn = "fleet") => el("u", {}, ...Array.from({ length: Math.min(4, n) }, () => drawn(k)));
-    const side = (o: number, n: number, kind: Drawn) => { const p = seat(o), e = el("div", { className: "side" }, p ? face(color(o), (c.skins[p.skin] ?? Object.values(c.skins)[0]) as never) : "", el("div", {}, el("b", {}, p?.name ?? "Nobody"), pips(n, kind))); e.style.setProperty("--c", o ? color(o) : "#8b93ad"); e.dataset.o = String(o); return e; };
-    const sides = [...f.sides].sort((a, b) => b.strength - a.strength).map((x) => side(x.by, x.strength, "fleet"));
-    if (f.holder) sides.push(side(f.holder, Math.max(1, f.wall || f.guard), f.guard ? "fleet" : "shield"));
+    const seat = (o: number) => s.players.get(s.seats[o - 1]);
+    // Everybody shows why they are this strong, and what that makes together.
+    const side = (o: number, why: Why, defends: boolean) => { const p = seat(o), e = el("div", { className: "side" }, p ? face(color(o), (c.skins[p.skin] ?? Object.values(c.skins)[0]) as never) : "", el("div", { className: "who" }, el("b", {}, p?.name ?? "Nobody"), sum(why, defends)), el("strong", {}, String(total(why)))); e.style.setProperty("--c", o ? color(o) : "#8b93ad"); e.dataset.o = String(o); return e; };
+    const sides = [...f.sides].sort((a, b) => b.strength - a.strength).map((x) => side(x.by, x.why, false));
+    if (f.holder) sides.push(side(f.holder, f.why.length ? f.why : [["fleet", f.guard]], true));
     // The names stand in the same order as the ships.
     const place = (e: HTMLElement) => { const n = order.indexOf(Number(e.dataset.o)); return n < 0 ? 9 : n; }; sides.sort((a, b) => place(a) - place(b));
     box.replaceChildren(...sides.slice(0, 3).flatMap((e, i) => (i ? [el("em", {}, "vs"), e] : [e])));
@@ -247,7 +251,8 @@ export class FlareHud {
   /** Takes away everything that was said. */
   hush(): void { document.querySelector(".gh-calls")?.replaceChildren(); }
   verdict(f: Fight, draw = false): void {
-    if (draw) { const all = f.sides.every((s) => !s.left); $("versus").append(el("strong", {}, all ? "Nobody is left" : f.sides.length > 1 ? "Both turn back" : "It turns back")); $("versus").classList.add("draw"); return; }
+    $("versus").classList.add("slam");
+    if (draw) { const all = f.sides.every((s) => !s.left); $("versus").append(el("p", {}, all ? "Nobody is left" : f.sides.length > 1 ? "Both turn back" : "It turns back")); $("versus").classList.add("draw"); return; }
     for (const e of $("versus").querySelectorAll<HTMLElement>(".side")) e.classList.add(Number(e.dataset.o) === f.winner ? "wins" : "loses");
   }
 

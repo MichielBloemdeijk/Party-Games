@@ -1,5 +1,5 @@
 import type { CardId } from "../spec.ts";
-import type { Buildable } from "../rules.ts";
+import type { Buildable, Reason } from "../rules.ts";
 
 /** Symbols that only this game has, in the style of core/client/game-signs.ts: the inside of an SVG of 24 by 24. */
 export const DRAWN = {
@@ -20,6 +20,9 @@ export const DRAWN = {
   settle: '<path d="M12 2 22 11H19V20.500H14V14.500H10V20.500H5V11H2Z"/>',
   snow: '<path d="M10.500 1.500H13.500V8.200L19.200 4.900 20.700 7.500 15 10.800V13.200L20.700 16.500 19.200 19.100 13.500 15.800V22.500H10.500V15.800L4.800 19.100 3.300 16.500 9 13.200V10.800L3.300 7.500 4.800 4.900 10.500 8.200Z"/>',
   sword: '<path d="M21.500 2.500 20.500 8 10.800 16.200 13 18.400 11.200 20.200 8.300 17.300 4.600 21.500 2.500 19.400 6.700 15.700 3.800 12.800 5.600 11 7.800 13.200 16 3.500Z"/>',
+  gas: '<path d="M7 19.500A5.200 5.200 0 0 1 5.800 9.300 6.800 6.800 0 0 1 18.600 8.600 5.500 5.500 0 0 1 17.500 19.500Z"/>',
+  max: '<path d="M12 0.800 14.500 7.200 21.200 4.500 17.500 10.600 23.500 14.200 16.700 14.800 17.300 22 12 17.200 6.700 22 7.300 14.800 0.500 14.200 6.500 10.600 2.800 4.500 9.500 7.200Z"/>',
+  pair: '<path d="M8 1.500 10.500 9 15 14V17L8 14.800 1 17V14L5.500 9ZM17 8 19 14 23 18V20.500L17 18.800 11 20.500V18.500L15.500 17Z"/>',
   galaxy: '<path d="M12 9A3 3 0 1 1 9 12C9 7.500 12.500 4 17 4 12 0.500 2.500 4 2.500 12.500 2.500 14 2.800 15.300 3.300 16.500 4 12 7 9.500 12 9ZM12 15A3 3 0 1 1 15 12C15 16.500 11.500 20 7 20 12 23.500 21.500 20 21.500 11.500 21.500 10 21.200 8.700 20.700 7.500 20 12 17 14.500 12 15Z"/>',
 } as const;
 export type Drawn = keyof typeof DRAWN;
@@ -28,3 +31,5 @@ export const BUILD_SIGNS: Record<Buildable, Drawn> = { ship1: "fleet", ship2: "f
 export const CARD_LOOKS: Record<CardId, [Drawn | "skull", string]> = {
   chest: ["chest", "#ffc53d"], volunteers: ["fleet", "#4db8ff"], overcharge: ["sword", "#ff5d4f"], bulwark: ["shield", "#38d6c4"], stoke: ["flame", "#ff7a1f"], cool: ["snow", "#8fd8ff"], settlers: ["settle", "#5fdc6a"], wormhole: ["gate", "#b57bff"], pirates: ["skull", "#8a96b8"],
 };
+/** Why somebody is as strong as they are. */
+export const REASONS: Record<Reason, Drawn | "crown"> = { fleet: "fleet", friend: "pair", crown: "crown", shield: "shield", fort: "fort", gas: "gas", weak: "close", card: "sword", max: "max" };
