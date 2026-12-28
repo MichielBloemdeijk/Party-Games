@@ -1,7 +1,7 @@
 /* Only Skip takes taps. The stick and actions still work through the hints. */
 #practice {
   --menu: calc(66 * var(--u));
-  position: fixed; top: var(--safe-t); left: calc(var(--safe-l) + var(--menu)); right: calc(var(--safe-r) + var(--menu)); margin: auto;
+  position: fixed; z-index: 5; top: var(--safe-t); left: calc(var(--safe-l) + var(--menu)); right: calc(var(--safe-r) + var(--menu)); margin: auto;
   width: fit-content; max-width: calc(100% - var(--safe-l) - var(--safe-r) - 2 * var(--menu));
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center;
   gap: .8em; padding: .4em; pointer-events: none; user-select: none;
@@ -69,3 +69,6 @@ body:has(#practice:not([hidden])) .stick:not(.live) i::after { content: "Move"; 
   #practice .timer { padding-inline: 0; }
   #practice .lesson small { -webkit-line-clamp: 1; }
 }
+
+/* The pub games have their own live clock at the same spot. */
+body:has(#practice:not([hidden])) .pub-board { display: none; }
