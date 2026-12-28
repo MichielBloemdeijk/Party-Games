@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { el, setText } from "../../../core/client/dom.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { FREE_ART, artName } from "../art.ts";
+import { COLS, ROWS, cellOf } from "./art.ts";
 import { SIZES, plainPiece, trimOf, weightOf } from "../build.ts";
 import { groupOf } from "../crates.ts";
 import { GROUND, MOST, homeAt, upright } from "../home.ts";
@@ -20,7 +21,7 @@ import { note, tick, unpeel } from "./sounds.ts";
 import { partName, type Pictures } from "./pictures.ts";
 import { pieceView, pose, type PieceView } from "./pieces.ts";
 import type { Hit } from "./ship.ts";
-import { axes, cutOut, sheet, stickerMesh } from "./stickers.ts";
+import { axes, cutOut, sheet, stickerInk, stickerMesh } from "./stickers.ts";
 import type { ShipView } from "./view.ts";
 import { spotOnMe } from "./worn.ts";
 
@@ -45,6 +46,12 @@ const swap = (v: THREE.Vector3): Vec => [v.x, v.z, v.y];
 const button = (text: string, onclick: () => void, title = "") => { const b = el("button", { onclick: () => { onclick(); b.blur(); }, title, ariaLabel: title || text }, text); return b; };
 
 /** Everything that you hold in your hand to build: stickers, new pieces and pieces that you change. */
+/** A sticker as a card that you can hold up, the same on both sides. */
+function cutout(n: number): THREE.Object3D {
+  const g = new THREE.Group();
+  for (const back of [0, 1]) { const q = new THREE.PlaneGeometry(1, 1), uv = q.attributes.uv, x = cellOf(n) % COLS, y = Math.floor(cellOf(n) / COLS); for (let i = 0; i < 4; i++) uv.setXY(i, (x + uv.getX(i)) / COLS, 1 - (y + 1 - uv.getY(i)) / ROWS); const m = new THREE.Mesh(q, stickerInk()); m.rotation.y = back * Math.PI; m.position.z = back ? -0.004 : 0.004; g.add(m); }
+  return g;
+}
 export class Tools implements Hands, Pop {
   mode: Mode = "";
   /** The sticker you hold. */
@@ -443,6 +450,9 @@ export class Tools implements Hands, Pop {
 
   update(now: number): void {
     // From outside the ship stays in the part of the screen that is free.
+    this.view.makes = !this.home && !this.self.seat && (this.mode === "stick" || this.mode === "inside");
+    const what = this.mode === "stick" && this.art ? `a${this.art}` : this.mode === "inside" && this.fresh ? `p${this.fresh.piece.what}` : "";
+    if (what !== (this.view.loft?.key ?? "")) this.view.loft = what ? { key: what, make: () => what[0] === "a" ? cutout(Number(what.slice(1))) : pieceView({ what: what.slice(1), out: false, color: 0, look: 0, on: true }, this.view.colorOfShip(this.desk.state, this.desk.me, this.ship!)).obj } : null;
     this.view.shade = this.round && this.thumbs ? this.tray.getBoundingClientRect().bottom : 0;
     const ship = this.ship;
     this.tray.hidden = !this.mode || this.paper || this.mode === "pop";
