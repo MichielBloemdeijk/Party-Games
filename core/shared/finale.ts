@@ -44,6 +44,12 @@ export interface Spot { x: number; y: number; next: number[]; owner: number; bui
 /** Where the ship of a side starts, next to which planets, and with how many fleets. Neighbours are about 1 apart. */
 export interface Home { x: number; y: number; next: number[]; fleets: number }
 
+/** Equal planet time can add up in different orders. Ignore rounding noise far below a single tick. */
+export function crownLeaders(crowns: number[]): number[] {
+  const best = Math.max(...crowns);
+  return crowns.map((_, side) => side).filter((side) => best - crowns[side] < 1e-8);
+}
+
 /** The last battle of a long game, on the same map. It runs by itself: planets build units, and you only say where they go. */
 export class Finale {
   readonly state: FinaleState;
@@ -144,8 +150,7 @@ export class Finale {
       for (const i of near) { if (!h.next.includes(i)) h.next.push(i); if (!s.nodes[i].next.includes(id)) s.nodes[i].next.push(id); }
     });
     if (s.act >= s.acts) {
-      const best = Math.max(...s.crowns);
-      const leaders = s.crowns.map((_, side) => side).filter((side) => s.crowns[side] === best);
+      const leaders = crownLeaders(s.crowns);
       if (leaders.length === 1) return this.end(leaders[0]);
       const most = Math.max(...leaders.map((side) => this.units(side)));
       const tied = leaders.filter((side) => this.units(side) === most);
