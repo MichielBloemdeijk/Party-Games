@@ -1,5 +1,17 @@
 /* The first minute aboard: one thing to do at a time, see teach.ts. First only how to walk, then the sticker, and then everything else comes in. Only the grab button is there from the sticker on, because it answers to somebody right in front of you. */
 #hud :is(#bar, #acts, #tip, #grab, #moment, #say, #eve), #touch .act { transition: opacity .5s; }
 body[data-first="walk"] :is(#bar, #acts, #tip, #grab, #moment, #say, #eve, #touch .act), body[data-first="stick"] :is(#acts, #moment, #say, #eve) { opacity: 0; pointer-events: none; }
+/* The very first thing stands where you do it: in the middle for a keyboard, and at the thumb stick for a finger. */
+body[data-first="walk"] #hint { visibility: hidden; }
+body[data-first="walk"]:not(.touch) #teach { left: 50%; top: auto; bottom: max(5vh, 28px); translate: -50% 0; } body[data-first="walk"]:not(.touch) #teach > div { gap: 18px; padding: 10px 30px 14px 14px; font-size: 34px; } body[data-first="walk"]:not(.touch) #teach i { width: 96px; height: 96px; }
+body.touch[data-first="walk"] #teach { top: auto; bottom: calc(var(--safe-b) + 164px); }
+body[data-first="walk"] #touch .stick.left::after { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 5px solid #ffd23f; animation: here 1.5s infinite ease-out; } @keyframes here { from { transform: scale(.45); opacity: 1; } to { transform: scale(1.12); opacity: 0; } }
 /* Nothing on top of the round menu and the panels. */
 body:has(#popit:not([hidden])) :is(#moment, #eve) { visibility: hidden; }
+/* Coming in through your own door, see welcome.ts: your ship, with your name in your color. */
+body.welcomes :is(#hud, #touch) { opacity: 0; pointer-events: none; } #hud, #touch { transition: opacity .4s; } body.welcomes { background: #1b1240; }
+#welcome { position: fixed; inset: auto 0 max(6vh, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 1.2vh; padding: 0 16px; text-align: center; pointer-events: none; }
+#welcome[hidden] { display: none; }
+#welcome b { max-width: 100%; font: 400 clamp(26px, min(15vmin, 118vw / var(--n)), 150px)/.9 "Party", "Arial Black", sans-serif; text-transform: uppercase; color: var(--you); -webkit-text-stroke: .1em #1b1240; paint-order: stroke fill; text-shadow: 0 .06em 0 #1b1240; overflow-wrap: anywhere; animation: welcome .5s .15s cubic-bezier(.2, 1.5, .4, 1) both; }
+#welcome p { margin: 0; font: 400 clamp(20px, 4.4vmin, 44px)/1 "Party", "Arial Black", sans-serif; text-transform: uppercase; color: #fff3d8; -webkit-text-stroke: .16em #1b1240; paint-order: stroke fill; animation: welcome .4s both; }
+@keyframes welcome { from { opacity: 0; transform: translateY(40%) scale(.7); } to { opacity: 1; transform: none; } }

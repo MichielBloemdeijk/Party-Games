@@ -506,6 +506,8 @@ export class ShipView {
       const moved = Number.isNaN(a.x) ? [0, 0] : [(q.x - a.x) / Math.max(dt, 0.001), (q.y - a.y) / Math.max(dt, 0.001)];
       a.x = q.x; a.y = q.y; a.z = q.z;
       const pose = { dt, vx: p.seat ? 0 : on ? p.vx : moved[0], vy: p.seat ? 0 : on ? p.vy : moved[1], aim: p.aim, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: p.dance, air: !p.ground && !p.seat, size: 1 };
+      // You turn around and are glad to be home, before the camera goes to your eyes.
+      if (k === me && this.greet === 1) { pose.aim = Math.atan2(this.eye.z - q.y, this.eye.x - (q.x - ship.slot * 100)); pose.cheer = true; }
       a.body.pose(pose as never);
       dressUp(a.body.obj, p.worn);
       const gun = (a.body as unknown as { gun: THREE.Object3D | null }).gun;
@@ -545,6 +547,8 @@ export class ShipView {
   }
   /** You are making something: the camera steps back, so that you see yourself do it. 0 is your own eyes, 1 is over your shoulder. */
   private back = 0;
+  /** The same step back, for a moment, when you come in: from 1 to 0. */
+  greet = 0;
   private room2 = 1; private hand2 = 1; private side2 = 1;
   makes = false;
   private shows = false;
@@ -553,7 +557,7 @@ export class ShipView {
   swat(color: string, at: THREE.Vector3, n: THREE.Vector3, half: number): void { this.swats.go(this.scene, color, at, n, half); }
   /** Steps back over your right shoulder, as far as the walls let it. */
   private shoulder(cam: THREE.PerspectiveCamera, x: number, y: number, aim: number, dt: number): void {
-    const want = this.makes ? 1 : 0; this.back += (want - this.back) * Math.min(1, dt * 7);
+    const want = this.makes ? 1 : 0; this.back = this.greet || this.back + (want - this.back) * Math.min(1, dt * 7);
     LAMPS.near.value = this.back * 0.6;
     if (this.back < 0.01) { this.shows = false; return; }
     const tall = innerHeight > innerWidth, fx = Math.cos(aim), fy = Math.sin(aim), away = tall ? 1.9 : 1.95, side = tall ? 0.34 : 1.2, up = tall ? 0.8 : 0.5, d = this.near.deck, free = (k: number, s: number, m: number): boolean => { const px = x - fx * away * k - fy * s * k, py = y - fy * away * k + fx * s * k; return !d || (!!roomAt(d, px + m, py + m) && !!roomAt(d, px - m, py + m) && !!roomAt(d, px + m, py - m) && !!roomAt(d, px - m, py - m)); }, deep = (s: number, m: number): number => { let k = 1; while (k > 0.05 && !free(k, s, m)) k -= 0.05; return k; };

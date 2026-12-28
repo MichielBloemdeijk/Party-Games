@@ -1,5 +1,6 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
+import { colorOf } from "../../../core/client/character.ts";
 import { el, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
@@ -31,6 +32,7 @@ import { initNotes, note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
 import { Teach } from "./teach.ts";
 import { ShipView, type At } from "./view.ts";
+import { Welcome } from "./welcome.ts";
 import { calls, pretend, hear, seen, tell, war } from "./war.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -199,6 +201,7 @@ const input = (room as any).input({ type: Input });
 let mine: any = null, last = performance.now(), was = "", beat = 0, rings = 0, boards = 0, steps60 = 0;
 /** From "My ship" in the main menu you walk straight into your own ship. There is no lobby in front of your own door, unless there is a race. */
 let door = joinNow && !visiting ? performance.now() + 5000 : 0, knocked = false;
+const welcome = new Welcome(view, canvas);
 /** The ship that you are on, for walking. Made again when something in it moved. */
 let deck: Deck | null = null, deckKey = "";
 function deckNow(ship: Ship | undefined): Deck | null {
@@ -239,7 +242,7 @@ function frame(now: number): void {
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (p) => { if (p === "lobby") { controls.unlock(); if (tools.free) tools.set(""); } } })) return;
   const self = state.players.get(me)!, ship = state.ships.get(self.ship) ?? state.ships.get(me), lobby = state.phase === "lobby" || !self.inGame, busy = menu.visible || lobby;
   // A returning visitor may still be on a planet or aboard another ship.
-  if (door && (now > door || (knocked && !lobby && self.ship === me) || (content?.modes[state.mode]?.derby && [...state.players.values()].some((q) => q !== self && !q.bot)))) door = 0;
+  if (door && (now > door || (knocked && !lobby && self.ship === me) || (content?.modes[state.mode]?.derby && [...state.players.values()].some((q) => q !== self && !q.bot)))) { door = 0; if (knocked && !lobby && self.ship === me && !self.on && !self.seat) welcome.start(self, colorOf(self)); }
   if (door) { if (!knocked) { knocked = true; order({ k: "board" }); } return; }
   if (visiting && (!boards || lobby)) {
     // A ship that nobody opened yet is not here. Then you land on the planet next to it.
@@ -283,7 +286,8 @@ function frame(now: number): void {
   view.flies = flies && !lobby && !tools.round;
   view.doll.open = !lifts && !lobby && tools.mode === "plan" && !show.visible;
   const doll = view.doll.update(ship, view.colorOfShip(state, self.ship, ship), dt, innerHeight > innerWidth); if (!view.doll.open && tools.mode !== "plan") view.doll.close();
-  if (!lobby && !tools.round) view.orbit = lifts ?? doll ?? (flies ? view.chase.update(ship, view.where, look, dt, innerHeight > innerWidth) : null);
+  const enters = welcome.update(dt, ship, !busy && !lifts && !self.on && !self.seat && !tools.free);
+  if (!lobby && !tools.round) view.orbit = enters ?? lifts ?? doll ?? (flies ? view.chase.update(ship, view.where, look, dt, innerHeight > innerWidth) : null);
 
   crates.hidden = (!self.host && !state.openAdmin) || lobby || visiting;
   help.set(rules(touch.active));
@@ -328,4 +332,4 @@ requestAnimationFrame(frame);
 tell("hello");
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { ship: { teach, war, hear, pretend, captain, room, state, me, view, derby, controls, look, menu, touch, tools, panels, predict, order, reconciler: () => mine, content: () => content, album: () => album } });
+Object.assign(window, { ship: { welcome, teach, war, hear, pretend, captain, room, state, me, view, derby, controls, look, menu, touch, tools, panels, predict, order, reconciler: () => mine, content: () => content, album: () => album } });

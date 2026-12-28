@@ -30,6 +30,8 @@ It is not one of the games in the list: **My ship** in the main menu takes you s
 
 The big yellow button is for whatever you look at. While you decorate, a tray with words under its buttons stays at the top on a phone, and **More** has the rest.
 
+The first time in an evening that you come in through **My ship** you see your ship from outside with your name, and then yourself inside. Any key or tap goes straight in.
+
 One small card at a time shows what there is to do: walk, stick something, and fly. Whoever is new sees only that card first. The other buttons and signs come in after the first steps and the first sticker, or by themselves after a while. The sticker card tells you which way to turn. Get close and tap the loose corner or use the yellow button. Each card gets a stamp when you finish it.
 
 **Small things happen aboard** about once a minute, for everybody who is there. A parcel knocks at the door. A sheep gets loose, and has to be caught. Tea is ready, and pours once everybody is at the table. A camera counts down, takes a real picture of whoever stands in front of it, and hangs their photos on the wall. A yellow sign says where to go. Whoever joins in gets a sticker that is not in their book yet, and nobody loses anything by letting one go by. "Moments" under World in the console says how often, and 0 is never.
