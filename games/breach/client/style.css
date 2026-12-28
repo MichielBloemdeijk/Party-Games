@@ -91,7 +91,13 @@ body.touch .gh-feed { left: auto; right: var(--safe-r); justify-items: end; top:
   .crest:nth-child(3), .crest:nth-child(4) { top: calc(44 * var(--u)); } .crest:nth-child(3) { right: calc(66 * var(--u)); } .crest:nth-child(4) { left: calc(66 * var(--u)); }
   body.touch #chips { top: calc(var(--safe-t) + 190 * var(--u)); grid-template-columns: auto; } body.touch #small { top: calc(var(--safe-t) + 190 * var(--u)); } body.touch .gh-feed { top: calc(var(--safe-t) + 300 * var(--u)); }
 }
-@media (min-aspect-ratio: 1/1) { .act.make { left: calc(var(--edge) + 132px); bottom: calc(var(--bottom) + 52px); } }
+@media (min-aspect-ratio: 1/1) {
+  /* Everybody stands at the right of the clock, so the clans go to the left of it. */
+  body.touch #crests .crest { --w: calc(92 * var(--u)); right: auto; left: auto; flex-direction: row-reverse; } body.touch #crests .crest u { transform-origin: right; }
+  body.touch #crests .crest:nth-child(1) { right: calc(70 * var(--u)); } body.touch #crests .crest:nth-child(2) { right: calc(166 * var(--u)); } body.touch #crests .crest:nth-child(3) { right: calc(262 * var(--u)); } body.touch #crests .crest:nth-child(4) { right: calc(358 * var(--u)); }
+  body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest { --w: calc(70 * var(--u)); } body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest:nth-child(2) { right: calc(144 * var(--u)); } body.touch #crests:has(.crest:nth-child(3):not([hidden])) .crest:nth-child(3) { right: calc(218 * var(--u)); } body.touch #crests .crest:nth-child(4) { right: calc(292 * var(--u)); }
+  body.touch .gh-feed { right: 162px; zoom: .8; } body.touch #small { width: min(112px, 74px * var(--shape, 1.5)); }
+  .act.make { left: calc(var(--edge) + 132px); bottom: calc(var(--bottom) + 52px); } }
 body.wheeling #touch { opacity: 0; pointer-events: none; }
 
 /* ---- knocked out: a ghost instead of a pile */

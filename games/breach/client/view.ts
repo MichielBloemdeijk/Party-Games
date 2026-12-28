@@ -138,7 +138,7 @@ export class BreachView {
   // ---------------------------------------------------------------- what happens
 
   /** A light that is gone in a moment. */
-  light(x: number, y: number, r: number, color: THREE.ColorRepresentation, power: number, life = 0.25): void { if (this.flashes.length < 24) this.flashes.push({ x, y, r, color: new THREE.Color(color), power, age: 0, life }); }
+  light(x: number, y: number, r: number, color: THREE.ColorRepresentation, power: number, life = 0.25): void { if (this.flashes.length < 24) this.flashes.push({ x, y, r, color: new THREE.Color(color), power: power * (this.look.floor.kind === "ice" ? 0.4 : 1), age: 0, life }); }
   /** The camera is pushed this way. */
   kick(x: number, y: number, much: number): void { const d = Math.hypot(x, y) || 1; this.feel.kick(x / d, y / d, much * this.shake); }
   /** The fuse of this keg burns for so many seconds. */
@@ -170,7 +170,7 @@ export class BreachView {
       dirt: `// Trodden earth with gravel in it, and puddles where it is low.
         vec2 pp = p * 3.4 + n.rg, pid = floor(pp), ph = fract(sin(vec2(dot(pid, vec2(12.9, 78.2)), dot(pid, vec2(39.3, 11.1)))) * 43758.5), pd = fract(pp) - .5 - (ph - .5) * .45; float pr = (.07 + .2 * fract(ph.x * 7.7)) * step(.58 - n.g * .3, fract(ph.y * 5.3)), dome = max(0., pr * pr - dot(pd, pd)), peb = smoothstep(0., .004, dome); c *= 1. - .35 * smoothstep(.09, .0, length(pd - vec2(-.03, .04)) - pr) * step(.01, pr); c = mix(c, c * (1.35 + ph.x) + .01, peb * stones); h = sqrt(dome) * .5 * stones + m.b * .025 + n.r * .03; wet_ = smoothstep(.62, .7, n.g * .7 + m.r * .3 + .06) * wet; c *= 1. - .62 * wet_; rough_ = mix(.95, .08, wet_); h *= 1. - wet_;`,
       ice: `// Clear ice: white cracks at two depths, and snow that was blown over it.
-        float a = abs(m.g - .5), b = abs(texture2D(noise, p * .23 + 3.1).r - .5); c *= .8 + .4 * n.r; c += vec3(.16, .24, .28) * smoothstep(.022, .0, a) * smoothstep(.4, .6, n.g + .1) + vec3(.05, .1, .13) * smoothstep(.05, .0, b); float snow = smoothstep(.55, .72, n.r * .6 + m.b * .4 + near * .22); c = mix(c, vec3(.62, .74, .84), snow * .8); rough_ = mix(.1, .95, snow); h = snow * .05;`,
+        float a = abs(m.g - .5), b = abs(texture2D(noise, p * .23 + 3.1).r - .5); c *= .8 + .4 * n.r; c += vec3(.16, .24, .28) * smoothstep(.022, .0, a) * smoothstep(.4, .6, n.g + .1) + vec3(.05, .1, .13) * smoothstep(.05, .0, b); float snow = smoothstep(.56, .8, n.r * .72 + texture2D(noise, p * .16 + 2.3).r * .28 + near * .5); c = mix(c, vec3(.62, .74, .84), snow * .8); rough_ = mix(.1, .95, snow); h = snow * .03;`,
       moon: `// Fine dust with craters of all sizes.
         vec2 cp = p * .42; vec2 id = floor(cp), f = fract(cp) - .5; float r1 = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5), rad = .12 + .3 * r1; vec2 o = vec2(fract(r1 * 17.), fract(r1 * 31.)) * .3 - .15; float d = length(f - o) / rad, bowl = smoothstep(1., .55, d) * step(.45, r1), lip = smoothstep(.25, .0, abs(d - 1.05)) * step(.45, r1); c *= 1. - .3 * bowl; c *= 1. + .35 * lip; h = lip * .09 - bowl * .08 + m.b * .03; vec4 g = texture2D(noise, p * 1.1); c *= 1. + .5 * smoothstep(.16, .1, g.a) * stones;`,
     }[F.kind];
