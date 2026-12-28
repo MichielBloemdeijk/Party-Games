@@ -57,7 +57,7 @@ export const SPEC = {
     wreckNoise: num(5, 0, 20), wreckCash: num(0.3, 0, 1, "How often there is a bag of cash in it"),
     laserNoise: num(10, 0, 20, "How far away guards hear a laser"), laserOn: num(2.3, 0, 20, "Seconds that a laser is on"), laserOff: num(1.7, 0, 20, "And off"),
   },
-  view: { shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(17, 6, 40, "How many squares you see from top to bottom") },
+  view: { shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1), zoom: num(14, 6, 40, "How many squares you see from top to bottom") },
   loot: {
     name: text("New loot"),
     shape: pick("bag", SHAPES), trick: pick("none", TRICKS),

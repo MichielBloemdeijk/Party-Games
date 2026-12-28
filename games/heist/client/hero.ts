@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { ModernBody, loadModels } from "../../../core/client/models.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
+import { lit } from "./glow.ts";
 
 /** What a character is doing. `arms` replaces what the arms do, for carrying and holding on. */
 export interface HeroPose {
@@ -60,6 +61,8 @@ export class Hero {
     const found = new Set<THREE.Material>();
     this.rig.traverse((o) => { if (o instanceof THREE.SkinnedMesh) found.add(o.material as THREE.Material); });
     this.skin = [...found].filter((m): m is THREE.MeshStandardMaterial => "emissive" in m);
+    // The light of the room falls on them too, but never so little that you lose them.
+    this.obj.traverse((o) => { o.layers.enable(1); if (o instanceof THREE.Mesh) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if ("roughness" in m) lit(m as THREE.Material, { glow: "1.", lift: 0.2 }); });
     this.mixer = new THREE.AnimationMixer(this.rig);
     for (const k of Object.keys(PARTS) as Part[]) {
       const a = (this.acts[k] = this.mixer.clipAction(clips[k]));

@@ -15,17 +15,17 @@ export const place = {
   night: { value: new THREE.Color("#5a6fb0") }, turn: { value: 0 },
   /** Police: where, how strong, and which colour is on. */
   cops: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
-  /** Around whom the walls sink into the floor, how far, and how high walls are. */
-  me: { value: new THREE.Vector3(0, 0, 0) }, high: { value: 1 },
+  /** Around whom the walls sink into the floor: x, z, on or off, and how far to the south. And how high walls are. */
+  me: { value: new THREE.Vector4(0, 0, 0, 4.4) }, high: { value: 1 },
   time: clock,
 };
 export const WALL = 2.15, SUNK = 0.62;
 
-const CUT = `float cutaway(vec3 w) { float dx = abs(w.x - me.x), dz = w.z - me.y; return me.z * smoothstep(4.6, 3., dx) * smoothstep(-.35, .35, dz) * smoothstep(4.4, 3.4, dz); }`;
+const CUT = `float cutaway(vec3 w) { float dx = abs(w.x - me.x), dz = w.z - me.y; return me.z * smoothstep(4.6, 3., dx) * smoothstep(-.35, .35, dz) * smoothstep(me.w, me.w - 1., dz); }`;
 /** Walls between you and the camera get low, with whatever hangs on them. `how`: walls get shorter, other things go down. */
 export function sinks<M extends THREE.Material>(m: M, wall = false): M {
   return patch(m, {
-    key: `sinks${wall}`, uniforms: { me: place.me, high: place.high }, head: `uniform vec3 me; uniform float high; ${CUT}`, attributes: wall ? "attribute float across;" : "",
+    key: `sinks${wall}`, uniforms: { me: place.me, high: place.high }, head: `uniform vec4 me; uniform float high; ${CUT}`, attributes: wall ? "attribute float across;" : "",
     move: `vec4 w_ = modelMatrix * vec4(transformed, 1.); float k_ = cutaway(w_.xyz)${wall ? " * across" : ""}; ${wall ? `transformed.y *= mix(high, ${(SUNK / WALL).toFixed(3)}, k_);` : `transformed.y -= (${WALL.toFixed(2)} * high - ${SUNK.toFixed(2)}) * k_ + ${WALL.toFixed(2)} * (1. - high);`}`,
   });
 }

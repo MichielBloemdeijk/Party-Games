@@ -88,5 +88,5 @@ export function policeCar(): THREE.Group {
 }
 /** The two lights on a roof, to switch on and off. */
 export function roofLights(): [THREE.Mesh, THREE.Mesh] {
-  return ["#ff2a3c", "#2f6bff"].map((c, i) => { const m = new THREE.Mesh(soft(0.24, 0.17, 0.46, 0.06), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3.2) })); m.position.set(-0.1, 1.43, i ? 0.27 : -0.27); m.layers.enable(1); return m; }) as [THREE.Mesh, THREE.Mesh];
+  return ["#ff2a3c", "#2f6bff"].map((c, i) => { const m = new THREE.Mesh(soft(0.24, 0.17, 0.46, 0.06), new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(3.2) })); m.position.set(-0.1, 1.43, i ? 0.27 : -0.27); m.layers.enable(1); return m; }) as unknown as [THREE.Mesh, THREE.Mesh];
 }

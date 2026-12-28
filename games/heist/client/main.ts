@@ -76,7 +76,7 @@ function hear(f: Fx): void {
   const t = TONE[f.k];
   if (t) tone(t[0], near * t[1]);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f); hud.event(f, state, me); hear(f); } });
+room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f, me, state); hud.event(f, state, me); hear(f); } });
 
 // ---------------------------------------------------------------- prediction
 
@@ -91,25 +91,25 @@ const pos = (id: string, p: Player): Spot => ({ x: predict.value(p, "x"), y: pre
 function build(): Ground | null {
   if (!state.place) return null;
   if (made !== state.place) { made = state.place; ground = new Ground(readPlace(state.place)); open = ""; }
-  const now = [...state.locks].map((l) => (l > 0 ? 1 : 0)).join("") + [...state.cars].map((c) => (c.gone ? 1 : 0)).join("");
-  if (now !== open) { open = now; ground!.update((n) => state.locks[n] ?? 0, (n) => !!state.cars[n]?.gone); }
+  const now = [...state.locks].map((l) => (l > 0 ? 1 : 0)).join("") + [...state.cars].map((c) => (c.gone ? 1 : 0)).join("") + state.broken.length;
+  if (now !== open) { open = now; ground!.update((n) => state.locks[n] ?? 0, (n) => !!state.cars[n]?.gone, state.broken); }
   return ground;
 }
 function moving(g: Ground, c: Content): MoveWorld {
   const lumps: Lump[] = [];
   for (const l of state.loot.values()) { const d = c.loot[l.kind]; if (d && d.people > 1 && l.state === LIE) lumps.push({ x: l.x, y: l.y, a: l.a, long: d.long / 2, wide: d.wide / 2 }); }
-  return { rules: c.world.main, frozen: state.phase === "countdown" || (state.phase === "playing" && state.stage === "plan"), solid: g.solid, lumps, wet: [...state.bits.values()].filter((b) => b.kind === "water") };
+  return { rules: c.world.main, frozen: state.phase === "countdown" || (state.phase === "playing" && (state.stage === "plan" || state.stage === "door")), solid: g.solid, lumps, wet: [...state.bits.values()].filter((b) => b.kind === "water") };
 }
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  if (!session.update(admin, { content: (c) => { content = c; view.shake = c.view.main.shake; view.zoom = c.view.main.zoom; } })) return;
+  if (!session.update(admin, { content: (c) => { content = c; view.kinds = c.loot; view.shake = c.view.main.shake; view.zoom = c.view.main.zoom; } })) return;
   const self = state.players.get(me)!, c = content!, g = build();
   if (!g) return;
   world = moving(g, c);
-  mine ??= predict.reconciler(self, { input, fields: PREDICTED, smoothMs: 60, snap: 4, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt) });
+  mine ??= predict.reconciler(self, { input, fields: PREDICTED, smoothMs: 60, snap: 4, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt * (state.slow || 1)) });
   const steps = predict.tick(now), busy = menu.visible;
   for (let i = 0; i < steps; i++) {
     const axis = busy ? { x: 0, y: 0 } : controls.axis(), d = input.data;
