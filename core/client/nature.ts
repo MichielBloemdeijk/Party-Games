@@ -42,13 +42,14 @@ function planted(geo: THREE.BufferGeometry, spots: readonly PlantSpot[], tint: b
 }
 const freeing = <T extends THREE.Object3D>(o: T, ...all: { dispose(): void }[]): T => { o.userData.free = () => { for (const a of all) a.dispose(); }; return o; };
 
-export interface GrassOptions { /** At the root, and at the tip. */ color?: string; tip?: string; /** Of a blade, in metres. */ high?: number; /** Blades in one tuft. */ blades?: number; wide?: number; seed?: number }
+export interface GrassOptions { /** At the root, and at the tip. */ color?: string; tip?: string; /** Of a blade, in metres. */ high?: number; /** Blades in one tuft. */ blades?: number; /** Three triangles for each blade, for a camera that comes really close. */ fine?: boolean; wide?: number; seed?: number }
 /** A field of grass: one tuft for each spot. It bends in the wind and lies down under `feet`. One draw call. */
 export function grass(spots: readonly PlantSpot[], o: GrassOptions = {}): THREE.Mesh {
   const rnd = dice(o.seed ?? 5), high = o.high ?? 0.3, blades = software ? 2 : o.blades ?? 6, wide = o.wide ?? 0.05, at: number[] = [], up: number[] = [], index: number[] = [];
   for (let i = 0; i < blades; i++) {
     const a = (i / blades) * 6.283 + rnd(), r = 0.02 + rnd() * 0.11, h = high * (0.6 + rnd() * 0.5), lean = h * (0.25 + rnd() * 0.45), b = a + 1.57 + (rnd() - 0.5), n = at.length / 3, x = Math.cos(a), z = Math.sin(a), sx = Math.cos(b) * wide, sz = Math.sin(b) * wide;
-    // Broad at the foot, bent over, and pointed.
+    // Broad at the foot and pointed. One triangle is enough from where people play, and close by it also bends over.
+    if (!o.fine) { for (const s of [-1, 1]) at.push(x * r + sx * s, 0, z * r + sz * s); at.push(x * (r + lean), h * 0.96, z * (r + lean)); for (let k = 0; k < 3; k++) up.push(x * 0.28, 0.94, z * 0.28); index.push(n, n + 1, n + 2); continue; }
     for (const [k, w] of [[0, 0.8], [0.5, 1]]) for (const s of [-1, 1]) at.push((x * (r + lean * k * k) + sx * s * w), h * k, z * (r + lean * k * k) + sz * s * w);
     at.push(x * (r + lean), h * 0.96, z * (r + lean));
     for (let k = 0; k < 5; k++) up.push(x * 0.28, 0.94, z * 0.28);

@@ -53,7 +53,7 @@ const town = new Town({ street: -17, lit: 0.4 }); town.house({ x: 20, z: -12, w:
 new THREE.Mesh(bevel(4, 0.2, 2), surface("wood", { color: "#b9814d" }));
 ```
 
-The patterns are `wood`, `tiles`, `bricks`, `carpet`, `metal`, `snow`, `sand`, `dirt`, `fabric`, `grass`, `plaster`, `tar` and `paint`. They are measured in metres, so do not make the shape bigger with `scale`. Use `own: true` for things that move, otherwise the pattern stays where it is. `bevel` is a box and `puck` something round, both with slanted edges that get worn. These are shared: never dispose of them. `rim(material)` gives a character a light edge.
+The patterns are `wood`, `tiles`, `bricks`, `carpet`, `metal`, `snow`, `sand`, `dirt`, `fabric`, `grass`, `plaster`, `tar`, `roofing` and `paint`. They are measured in metres, so do not make the shape bigger with `scale`. Use `own: true` for things that move, otherwise the pattern stays where it is. `bevel` is a box and `puck` something round, both with slanted edges that get worn. These are shared: never dispose of them. `rim(material)` gives a character a light edge.
 
 ## Effects and feel: `effects.ts`, `feel.ts`
 
@@ -64,6 +64,21 @@ dt = feel.step(dt); /* move everything */ feel.aim(camera);
 ```
 
 `Ribbon` is a trail behind something fast.
+
+`burst` picks what flies around: a bit of everything, or `{ kind: "stars" }` for people, `"wool"`, `"feathers"`, `"leaves"` and `"stones"`. Smoke and dust take the colour of the light around them.
+
+## On the floor: `marks.ts`
+Rings, aim lines and danger spots. They have a dark edge, they lie on top of grass and below people, and all of them are one draw call.
+```ts
+const marks = new Marks(scene);
+// every frame: say everything that is there now, and then draw
+marks.ring(x, z, 0.7, "#ffffff"); marks.line(x, z, toX, toZ, "#ff2f26", { urgent: 0.8 }); marks.spot(x, z, 2, "#ff5a3a", 0.6);
+marks.draw();
+```
+`urgent` (0 to 1) makes one beat faster and wider. In a minigame this is `this.k.marks`, and drawing is done for you.
+
+## One draw call for a character: `weld.ts`
+`weld(rig, kind)` melts body, helmet, hat, cape and eyes into one mesh with cloth, gloss and seams. Its shadow comes from a rough copy, and `simple(true)` uses fewer corners on a small screen. `lighter(geo, small)` does the same for a model that is there many times.
 
 ## Good to know
 
