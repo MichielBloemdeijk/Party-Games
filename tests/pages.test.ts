@@ -3,15 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
-import { chromium, devices, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { devices, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { allGames, tables } from "../core/server/games.ts";
+import { openBrowser } from "../scripts/browser.ts";
 
 // Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
 const PORT = 6000 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
 const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"];
-let browser: Browser | null = null, server: ChildProcess;
-for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ channel, args }).catch(() => null);
+const browser = await openBrowser(args); let server: ChildProcess;
 if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
 if (!browser) console.warn("Skipping the page tests: there is no Edge or Chrome on this PC");
 const there = test.skipIf(!browser);
@@ -545,5 +545,44 @@ there("a full phone scoreboard leaves the clock, tip and play area usable", asyn
       return items.every((item) => { const r = item.getBoundingClientRect(); return r.right <= board.left || r.top >= board.bottom; });
     });
     expect(clear).toBe(true);
+  } finally { await page.close(); }
+}, 30_000);
+
+there("match awards, badges and crown graphs on a phone keep personal prizes off the big screen", async () => {
+  const page = await browser!.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true });
+  try {
+    await page.route("**/story-test", (route) => route.fulfill({ contentType: "text/html", body: `
+      <link rel="stylesheet" href="/core/client/style.css">
+      <div id="story" hidden></div>
+      <script type="module">
+        import { StoryView } from "/core/client/story.ts";
+        const view = new StoryView({ again: "Another battle", back: "Winners", tabs: ["prizes", "battle", "numbers"] }, () => {});
+        const people = { a: { name: "Rook" }, b: { name: "Juno" } };
+        const sides = Object.keys(people).map(id => ({ people: [id], stars: 0, color: id === "a" ? "blue" : "red" }));
+        const story = { games: [], crowns: [[0, 0], [4.4, 4.3]], acts: [0] };
+        const prizes = () => [{ id: "a", icon: "👑", title: "Close call", text: "Won the battle." }];
+        view.openHome = () => document.title = "My prizes";
+        window.show = watch => { view.show(); view.update({ people, sides, story, prizes, counted: [], winners: [0], me: watch ? "" : "a", side: watch ? -1 : 0, watch }); };
+        window.show(false);
+      </script>` }));
+    await page.goto(url + "/story-test");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("My prizes").tap();
+    expect(await page.title()).toBe("My prizes");
+    await button("Achievements").tap();
+    await page.locator("#story .achievements li").first().waitFor();
+    await button("Last battle").tap();
+    const line = page.locator("#story .lines button").first();
+    await line.tap();
+    expect(await line.getAttribute("aria-pressed")).toBe("true");
+    await page.getByRole("slider").press("Home");
+    expect(await line.locator("b").textContent()).toBe("0");
+    await button("Numbers").tap();
+    expect(await page.locator("#story td.top").textContent()).toBe("4.4");
+    await page.keyboard.press("Escape");
+    expect(await page.locator("#story").isHidden()).toBe(true);
+    await page.evaluate(() => (window as any).show(true));
+    expect(await page.locator("#story article b").textContent()).toBe("Close call");
+    expect(await button("My prizes").count() + await button("Achievements").count()).toBe(0);
   } finally { await page.close(); }
 }, 30_000);

@@ -6,14 +6,15 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Room } from "@colyseus/sdk";
-import { chromium, type Browser, type Page } from "playwright-core";
+import type { Page } from "playwright-core";
 import { RECIPES, STILLS } from "./covers/recipes.ts";
+import { openBrowser } from "./browser.ts";
 
 const words = process.argv.slice(2), only = words.find((w) => w.startsWith("--only="))?.slice(7) ?? "", want = words.filter((w) => !w.startsWith("--")), ids = want.length ? want : Object.keys(RECIPES), raw = "test-results/covers", PORT = 6100 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-covers-"));
 for (const id of ids) if (!RECIPES[id]) throw new Error(`There is no recipe for ${id}. Known: ${Object.keys(RECIPES).join(", ")}`);
 mkdirSync(raw, { recursive: true });
-const args = ["--mute-audio", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])]; let browser: Browser | null = null;
-for (const channel of ["chrome", "msedge"]) browser ??= await chromium.launch({ channel, args }).catch(() => null);
+const args = ["--mute-audio", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])];
+const browser = await openBrowser(args, ["chrome", "msedge"]);
 if (!browser) throw new Error("This needs Chrome or Edge");
 // These pictures are of the matches themselves.
 writeFileSync(join(saves, "practice.json"), '{"when":"never"}');

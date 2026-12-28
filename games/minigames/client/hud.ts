@@ -15,7 +15,7 @@ import type { View } from "./view.ts";
 const WORDS: Record<MiniId, [goal: string, tip: string, film: Demo]> = {
   rocket: ["Get rid of your rocket!", "Run into somebody to pass it on.", "pass"],
   bitterbal: ["Eat the ripe snacks!", "Green ring? Hold to eat.", "grab"],
-  magnets: ["Fling them off the edge!", "Turn into their colour, and they fly away.", "push"],
+  magnets: ["Fling them off the edge!", "Flip to their colour, and they fly away.", "push"],
   sheep: ["Get a sheep to shoot them!", "Shout Boo! behind one with a green ring.", "scare"],
   airlock: ["Hang on when the door opens!", "Hold on to a bar until it shuts.", "hold"],
   chairs: ["Race your chair around!", "Hold to spray. That pushes you forwards.", "race"],

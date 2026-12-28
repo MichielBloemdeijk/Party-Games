@@ -182,10 +182,11 @@ If a match file cannot be read or the game reports an unknown format, the server
 | `core/client/laws.ts` | What you see and hear of those. `tattletale.ts` has the sentences, `law-sounds.ts` the sounds |
 | `core/shared/long.ts` | How many people it needs to go on, and voting on the length |
 | `core/shared/finale.ts` | A battle in real time with three kinds of units, on any map of places and lanes |
-| `core/shared/story.ts`, `core/client/story.ts` | What is counted during a long game, the prizes at the end, and the pages with graphs and tables. Each game adds its own prizes |
+| `core/shared/story.ts`, `core/client/story.ts`, `core/client/story.css` | The match awards and results for War and Flare. Slide across a graph to compare scores, tap a name to highlight a player, or tap a table cell for details. Games can set `StoryView.openHome` to link to the prize collection |
+| `core/client/story-achievements.ts`, `core/client/story-achievements.css` | Players can review their earned badges and progress across games. The big screen cycles only through shared results |
 | `core/shared/news.ts` | News for the home planets in the ship: laws, places, wins and prizes. It is saved, and told until the ship has heard it |
 | `core/shared/ship.ts`, `core/client/visit.ts` | Talking to the ships between chapters, and the bar with the way back from a visit |
-| `core/client/long.css` | The style of those pages |
+| `core/client/long.css` | Ship visits and news cards |
 | `core/client/long.ts` | The round in a frame on top of the map, and the big screen (`?watch`), which can join even with twelve players and never takes a seat or controls the game. With `keep`, a page that you visit goes to sleep instead of away |
 | `core/shared/bridge.ts` | What the map of a war and the ship on top of it tell each other |
 

@@ -15,6 +15,7 @@ Party games for a local network: a Node server, and browsers as clients. [How it
 - For anything bigger, use your own copy: `git worktree add ../party-<name> -b <name>`, then `npm install` and `npm run setup` there.
 - `npm run dev <id>` takes a free port and prints it. Only stop servers that you started.
 - Pages opened with `?as=ann` and `?as=bob` are different players, so you can test with several people on one computer.
+- Open a browser from a script or test with `openBrowser` from `scripts/browser.ts`, also in a script you throw away. Otherwise a game that locks the mouse moves the real cursor of whoever is using the computer.
 
 **Before you say it is done**
 - Run `npm run typecheck` and `npm test`. That includes opening every game in a real browser, with pictures in `test-results/`. Look at them after a visual change.

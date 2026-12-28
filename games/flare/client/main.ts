@@ -17,7 +17,7 @@ import type { Content, LevelDef } from "../spec.ts";
 import { forecast, options, threats, walls, type Forecast } from "../forecast.ts";
 import { DOUBT, burnReach, fireOf, targets, tuned } from "../suns.ts";
 import type { CardId } from "../spec.ts";
-import { CARDS } from "../spec.ts";
+import { CARDS, SKIN_IDS } from "../spec.ts";
 import type { Arrow } from "./arrows.ts";
 import { Coach } from "./coach.ts";
 import { MARK } from "./fields.ts";
@@ -25,7 +25,8 @@ import { Tale } from "./tale.ts";
 import { Replay, heatOf, type Known } from "./replay.ts";
 import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
-import { FlareMusic, sceneOf } from "./music.ts";
+import { FlareMusic, SPACE, sceneOf } from "./music.ts";
+import { SKINS, skinOf } from "./skins/index.ts";
 import { FlareHud, standardHelp, sunsHelp, cardText, type Label } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
 import { X, Z } from "./look.ts";
@@ -53,6 +54,9 @@ const seat = () => state.seats.indexOf(me) + 1;
 const mine = () => (plan && plan.serial === state.serial && state.phase === "playing" && state.players.get(me)?.alive ? plan : null);
 const myTurn = () => { const p = mine(); return !!p && !p.locked; };
 const NONE: number[] = Array(SIZE).fill(0);
+/** The skin of this match. `?skin=` shows another one, only for you. A campaign is always in space. */
+const wish = new URLSearchParams(location.search).get("skin");
+const skin = () => (camp.on ? null : SKINS[wish && wish in SKINS ? wish as keyof typeof SKINS : skinOf(content!)]);
 /** The numbers of this mode. */
 const numbers = (): Content => (rules ??= tuned(content!, state.mode));
 /** The galaxy before the round that was just played. The server changes it at once, but the film still has to show how that went. */
@@ -353,9 +357,17 @@ const hud = new FlareHud({ showClash: (from, to) => {
 // The help opens by itself the first time, but nobody can close it on a big screen.
 if (watch) document.getElementById("help")!.hidden = true;
 const extra = el("div");
+/** Only looks and sound. The rules stay the same. */
+const skinButtons = SKIN_IDS.map((id) => el("button", { onclick: () => room.send("content", { op: "set", group: "world", id: "main", key: "skin", value: id }) }, SKINS[id]?.name ?? "Space"));
+const skinChoice = el("div", {}, el("h2", {}, "Skin"), el("div", { className: "chips" }, ...skinButtons), el("p", { className: "note" }, "How everything looks and sounds. The rules stay the same."));
+function showSkins(): void {
+  const you = state.players.get(me), may = !!you?.host || state.openAdmin;
+  skinChoice.hidden = !!content!.modes[state.mode]?.chapters;
+  skinButtons.forEach((b, i) => { b.disabled = !may; b.classList.toggle("on", SKIN_IDS[i] === skinOf(content!)); });
+}
 const menu = session && new Menu(saved("name"), {
   ...session.actions, console: () => admin!.toggle()
-}, { game: "flare", store, points: "percent of all systems", minutes: (_, id) => (["suns", "sides"].includes(id) ? 10 : undefined), classes: "Faction", help: () => hud.help.toggle(true), extra: [extra], map: levelMap as (l: never) => SVGSVGElement });
+}, { game: "flare", store, points: "percent of all systems", minutes: (_, id) => (["suns", "sides"].includes(id) ? 10 : undefined), classes: "Faction", help: () => hud.help.toggle(true), extra: [skinChoice, extra], map: levelMap as (l: never) => SVGSVGElement });
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 
 startSound(initTones);
@@ -368,7 +380,7 @@ const musical = () => tune.on && !document.hidden && (watch || !!state.players.g
 
 // ---------------------------------------------------------------- every frame
 
-let last = performance.now(), hoverKey = "", lastClock = 0, watched = "";
+let worn: ReturnType<typeof skin> = null, last = performance.now(), hoverKey = "", lastClock = 0, watched = "";
 function frame(now: number): void {
   requestAnimationFrame(frame);
   if (!camp.round.frame) view.pace(now - last);
@@ -379,6 +391,7 @@ function frame(now: number): void {
   if (!content) return;
   if (state.land.length < SIZE || !state.seats.length) return;
   camp.read();
+  if (worn !== skin()) { worn = skin(); view.wear(worn); music.wear(worn?.music ?? SPACE); dirty = true; }
   // The other game has the screen, so it also gets the graphics card.
   if (camp.round.frame) { music.quiet(); menu?.update(state as never, menuContent(content!), me); return; }
   const self = state.players.get(me), mode = content.modes[state.mode], films = !camp.on && !!mode;
@@ -463,7 +476,7 @@ function frame(now: number): void {
     you = { owner: o, planning: act, locked: !!p?.locked, energy: p?.energy ?? self?.energy ?? 0, canUndo: !!p?.canUndo, chosen, fresh: act ? fresh().length : 0, hand: p?.hand ?? [], card: p?.card?.id ?? null, aiming, forecast: outlook, film: free || tale.active, stepping: stepped };
     hud.update(state, w, you, hex, camp.on && head && goods ? { head, goods, planning: camp.planning, score: (n) => camp.score(n), note: (n) => camp.note(n), wonder: camp.canWonder && o ? { ...camp.wonder(w), on: camp.raising } : null } : undefined);
     if (watch && state.phase === "lobby") hud.idle(state.winner || "Nobody has started yet");
-    extras();
+    extras(); showSkins();
     label(w, v, o, act, places, marks);
     // What else is at the bottom of the screen has to stay above the bar.
     const bar = document.getElementById("bar")!;

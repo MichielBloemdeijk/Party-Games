@@ -24,6 +24,7 @@ export interface Paint {
 const N = 32, cell = (i: number) => (TILES[i].r + 16) * N + TILES[i].q + 16;
 const map = () => { const t = new THREE.DataTexture(new Float32Array(N * N * 4), N, N, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
 
+const FIRE = { FRONT: "vec3(1., .5, .16)", CREST: "vec3(1., .85, .6)" }, SURF = { FRONT: "vec3(.18, .62, .68)", CREST: "vec3(.6, .95, .95)" };
 /** Who owns what, as soft light on the floor of space: one plane, and a small picture with the facts of every system. */
 export class Fields {
   readonly mesh: THREE.Mesh;
@@ -34,7 +35,7 @@ export class Fields {
 
   constructor() {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(TILES[TILES.length - 1].x * 2.4, TILES[TILES.length - 1].x * 2.4).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      ...FLOOR, uniforms: { ...shared(), ...this.u },
+      ...FLOOR, uniforms: { ...shared(), ...this.u }, defines: { ...FIRE },
       vertexShader: "varying vec2 w; void main() { w = position.xz; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }",
       fragmentShader: `varying vec2 w; uniform highp sampler2D who, what, parts; uniform float campaign, dim, low, me, wide; uniform vec4 shock, shock2; ${SHARED}
         const vec2 OFF[7] = vec2[7](vec2(0., 0.), vec2(1., 0.), vec2(0., 1.), vec2(-1., 1.), vec2(-1., 0.), vec2(0., -1.), vec2(1., -1.));
@@ -118,7 +119,7 @@ export class Fields {
           }
           if ((flags & 8) > 0) col += vec3(.75, .85, 1.) * (smoothstep(.06, .02, abs(r - .93)) * .55 + smoothstep(.95, .5, r) * .06);
           if ((flags & 16) > 0) col += vec3(1., .9, .55) * (smoothstep(.07, .02, abs(r - .93)) * step(.3, fract(ang * 1.2732 - t * .4)) * 1.6 + smoothstep(1., .1, r) * .16);
-          float s = wave(shock, w) + wave(shock2, w); col += vec3(1., .5, .16) * s * (.45 + 1.1 * fine.b) + vec3(1., .85, .6) * s * s * .4;
+          float s = wave(shock, w) + wave(shock2, w); col += FRONT * s * (.45 + 1.1 * fine.b) + CREST * s * s * .4;
           gl_FragColor = vec4(col, clamp(a, 0., .85));
         }`,
     }));
@@ -141,6 +142,8 @@ export class Fields {
     this.fresh = false; let wide = 4; for (let i = 0; i < SIZE; i++) if (isOpen(land[i])) wide = Math.max(wide, Math.hypot(TILES[i].x, TILES[i].y)); this.u.wide.value = wide;
     this.parts.needsUpdate = true;
   }
+  /** Under water the front of a burst is foam. What will burn looks the same everywhere, because it is danger. */
+  wear(water: boolean): void { const m = this.mesh.material as THREE.ShaderMaterial, d = water ? SURF : FIRE; if (m.defines.FRONT === d.FRONT) return; m.defines = { ...d }; m.needsUpdate = true; }
   /** While the camera is low, in a battle, the map is only a shimmer. */
   set low(v: number) { this.u.low.value = v; }
   /** Shows everything as it is at once, without growing. */
