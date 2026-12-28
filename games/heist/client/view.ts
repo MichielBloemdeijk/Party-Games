@@ -153,6 +153,8 @@ export class View {
     const B = this.building!, R = content.world.main, dark = state.dark > 0, live = state.phase === "playing", loud = live && (state.stage === "alarm" || state.stage === "door" || state.stage === "chase"), self = state.players.get(me), mine = self ? this.actors.get(me) : undefined, inside = !!mine && !wide && ground.inside(mine.x, mine.y);
     const near = (v: number, to: number, speed: number) => v + (to - v) * (1 - Math.exp(-dt * speed));
     this.alarm = near(this.alarm, loud ? 1 : 0, 3);
+    // Without a graphics card no material knows about the alarm, so there the lamps themselves turn red.
+    if (software) this.studio.rig.key.color.set("#fff1e2").lerp(this.c.set("#ff3a30"), this.alarm * (0.5 + 0.14 * Math.sin(this.now * 3.6)));
     light.alarm.value = this.alarm; light.mains.value = near(light.mains.value, dark ? 0 : 1, 9) * (dark || Math.random() > this.alarm * 0.02 ? 1 : 0.7); light.turn.value = this.now * 3.6;
     // What has to be clear of walls: where you are, or the car that everybody looks at.
     let clear: Clear | null = null; if (mine && !wide) { const fight = this.shot.tilt < 44, c = this.stage >= 0 ? this.carAt(this.stage) : mine; clear = { x: c.x, y: c.y, far: fight ? 7 : 3.1, wide: fight ? 4.5 : 1.5, all: false }; if (this.stage >= 0 && !(this.far && this.intro > 2)) clear = null; }
