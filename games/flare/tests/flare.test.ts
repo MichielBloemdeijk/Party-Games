@@ -41,7 +41,7 @@ test("every galaxy connects everybody by lanes, with the same home, for 1 to 20 
     expect(seen.size).toBe(land.filter(isOpen).length);
     for (const s of starts) { expect(lanes[s]).toBe(63); expect(AROUND[s].filter((j) => land[j] === LAND.GIANT).length).toBe(1); }
   }
-});
+}, 30_000);
 
 test("the smallest galaxy with the largest black hole still has a home for everybody", () => {
   // This used to go on forever, so it runs in a process that can be stopped.

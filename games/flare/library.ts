@@ -6,6 +6,8 @@ import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   world: { main: {} },
   campaign: { main: {} },
+  nova: { main: {} },
+  film: { main: {} },
   view: { main: {} },
   // The order is the strength: the first is 1, the last is 4.
   ships: {
@@ -37,6 +39,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     skirmish: { name: "Narrow Lanes", rings: 5, voids: 0.05, nebulas: 0.14, lanes: 0.35, holeSize: 0, holeColor: "#fff0c2", armColor: "#a052d8" },
   },
   modes: {
+    suns: { name: "Burning Suns", about: "Twelve rounds. The largest empire wins. Suns swell and burst, and they like big empires best.", suns: true, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },
+    sides: { name: "Burning Sides", about: "Burning Suns in two teams.", suns: true, teams: 2, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },
     conquest: { name: "Last Empire" },
     expansion: { name: "Expansion", winBy: "kos" },
     alliance: { name: "Alliances", teams: 2 },

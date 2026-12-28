@@ -133,6 +133,7 @@ export class CampaignSim extends FlareSim {
     const s = this.camp?.state;
     return s && s.host >= 0 ? { strong: (o) => s.strong.includes(o - 1), rank: (o) => s.rank[o - 1] ?? 0 } : undefined;
   }
+  protected override get shows(): boolean { return !this.camp; }
   protected override get flareEvery(): number { return this.camp ? (this.camp.has("flares") ? 3 : 0) : super.flareEvery; }
 
   // ---------------------------------------------------------------- who is here

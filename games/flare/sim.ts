@@ -1,15 +1,17 @@
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { botOrder } from "./bots.ts";
-import { addOrder, merge, type Draft, type Layers } from "./drafts.ts";
+import { addOrder, merge, type Draft, type Hop, type Layers } from "./drafts.ts";
+import { battles, parts, snap, type Film } from "./film.ts";
 import { planAhead } from "./foresight.ts";
 import { defaultContent } from "./library.ts";
 import { AROUND, SIZE, buildGalaxy, isOpen, wedgeOf } from "./map.ts";
 import { relocate, resolve, type Claim, type Edge } from "./resolve.ts";
 import { spread, stormAt } from "./storms.ts";
 import { BUILD, WRECK, budget, friends, isStorm, powerCache, reach, shielded, type Extra, type Order, type World } from "./rules.ts";
+import { burnReach, burst, burstOf, chooseCard, dealCards, fireOf, isLate, kindle, firstSun, DOUBT, reborn, settle, tuned } from "./suns.ts";
 import { MINDS } from "./minds.ts";
 import { FlareState, Player, type Fx, type Note, type Plan } from "./schema.ts";
-import type { Content } from "./spec.ts";
+import type { CardId, Content } from "./spec.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { Slot } from "../../core/shared/schema.ts";
 
@@ -17,7 +19,7 @@ const LAYERS = ["owners", "ships", "builds", "wrecks"] as const, PLANNED = [...L
 /** At least this many seconds between rounds, to see what happened. */
 const PAUSE = 1.6;
 /** What one empire is planning, with everything needed to undo and to show it. */
-export interface Planning extends Draft { locked: boolean; log: { from: number; to: number }[]; history: (Layers & { energy: number; minerals?: number; from: Map<number, number>; log: number })[]; wait: number; moves: number; /** What a bot that plans ahead has decided. */ decided?: Order[] }
+export interface Planning extends Draft { locked: boolean; log: Hop[]; history: (Layers & { energy: number; minerals?: number; card?: Draft["card"]; from: Map<number, number>; log: number })[]; wait: number; moves: number; /** What a bot that plans ahead has decided. */ decided?: Order[] }
 /** Seconds that the computer waits before it plays for somebody who left. A reload is quicker than that. */
 const AWAY_GRACE = 10;
 
@@ -48,6 +50,13 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   protected young = new Set<number>();
   protected clock = 0;
   private age = 0;
+  /** Seconds that the film of the last round takes. */
+  protected film = 0;
+  /** The settings with what the mode changes, see suns.ts. */
+  protected tuned!: Content;
+  /** The cards to choose from, by seat. They stay until you play one or get new ones. */
+  protected hands = new Map<number, CardId[]>();
+  private fire: Map<number, number> | undefined;
 
   constructor(opts: { content?: Content; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void; note?: (f: Note) => void; rng?: () => number } = {}) {
     super();
@@ -56,7 +65,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.tell = opts.tell ?? (() => {});
     this.remark = opts.note;
     this.rng = opts.rng ?? Math.random;
-    for (const k of ["land", "lanes", ...LAYERS] as const) for (let i = 0; i < SIZE; i++) this.state[k].push(0);
+    for (const k of ["land", "lanes", "suns", "calm", ...LAYERS] as const) for (let i = 0; i < SIZE; i++) this.state[k].push(0);
     this.contentChanged();
     this.toLobby();
   }
@@ -66,11 +75,13 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state;
     return this.worldOf({ owners: [...s.owners], ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0) }, [...s.owners]);
   }
-  worldOf(d: Layers, start = this.began): World {
+  override contentChanged(): void { super.contentChanged(); this.tuned = tuned(this.content, this.state.mode); }
+  worldOf(d: Layers & { card?: Draft["card"] }, start = this.began): World {
     return {
       board: { land: this.land, lanes: this.lanes, owner: d.owners, ship: d.ships, done: d.done, build: d.builds, wreck: d.wrecks },
-      content: this.content, lit: this.state.lit, start,
-      extra: this.extra(d),
+      content: this.tuned, lit: this.state.lit, start,
+      extra: this.extra(d), fire: this.fire, calm: this.state.calm,
+      ...(d.card?.id === "overcharge" ? { strong: d.card.by } : d.card?.id === "bulwark" ? { hard: new Set([d.card.by]) } : {}),
       cls: (o) => this.empire(o)?.cls ?? "", team: (o) => this.teamOf(o),
     };
   }
@@ -188,21 +199,25 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state, ids = [...s.players].filter(([, p]) => p.inGame && p.alive).map(([id]) => id);
     this.stale = false;
     for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
-    const level = this.content.levels[s.level] ?? Object.values(this.content.levels)[0];
+    this.tuned = tuned(this.content, s.mode);
+    const level = this.tuned.levels[s.level] ?? Object.values(this.tuned.levels)[0];
     const { land, lanes, starts } = buildGalaxy(level, ids.length, rngFrom(Math.floor(this.rng() * 1e9)));
     this.land = land;
     this.lanes = lanes;
     land.forEach((v, i) => { s.land[i] = v; s.lanes[i] = lanes[i]; });
-    for (const k of LAYERS) for (let i = 0; i < SIZE; i++) s[k][i] = 0;
+    for (const k of [...LAYERS, "suns", "calm"] as const) for (let i = 0; i < SIZE; i++) s[k][i] = 0;
+    this.fire = undefined;
+    this.film = 0; this.verdict = undefined;
+    this.hands.clear();
     s.seats.splice(0, s.seats.length);
     s.seats.push(...ids);
     ids.forEach((id, n) => {
       const home = starts[n], p = s.players.get(id)!;
       for (const j of [home, ...AROUND[home]]) if (j >= 0 && isOpen(land[j])) s.owners[j] = n + 1;
       s.builds[home] = BUILD.CORE;
-      s.ships[AROUND[home].find((j) => j >= 0 && isOpen(land[j]))!] = 1;
+      for (const j of AROUND[home].filter((j) => j >= 0 && isOpen(land[j])).slice(0, this.mode.suns ? Math.round(this.content.nova.main.fleets) : 1)) s.ships[j] = 1;
       // One by one, whoever moves later gets a little more to start with.
-      p.energy = Math.round(this.content.world.main.startEnergy) + (this.mode.together ? 0 : Math.min(10, n * 2));
+      p.energy = Math.round(this.tuned.world.main.startEnergy) + (this.mode.together ? 0 : Math.min(10, n * 2));
     });
     this.old.clear();
     this.young.clear();
@@ -213,7 +228,28 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     s.turn = s.lit = 0;
     this.aimFlare();
     this.tally();
+    this.heat();
     this.beginPlanning();
+  }
+
+  /** With burning suns: which ones start to swell this round, and who gets cards. */
+  protected heat(): void {
+    if (!this.mode.suns) return;
+    const s = this.state, n = this.content.nova.main, last = Math.round(this.mode.finalRound), alive = [...s.seats.keys()].filter((i) => this.empire(i + 1)?.alive), turn = s.round - Math.round(n.firstSun);
+    if (turn >= 0 && turn % Math.round(n.sunEvery) === 0 && (!last || s.round + n.fuse - 1 <= last)) {
+      const end = s.round + Math.round(n.fuse) - 1, more = Math.ceil(alive.length / n.perSun) + (isLate(end, last) ? Math.round(n.lastSuns) : 0);
+      for (let k = 0; k < more; k++) { const reach = burnReach(this.content, end, last), at = turn ? kindle(this.world, s.suns, reach, n.greed, this.rng) : firstSun(this.world, s.suns, reach, this.rng); if (at >= 0) s.suns[at] = Math.round(n.fuse); }
+    }
+    // The final round is a gamble: more suns flicker than will burst, and nobody knows which.
+    if (last && s.round === last) for (let k = 0; k < Math.round(n.doubts * Math.max(1, Math.sqrt(alive.length / 4))); k++) { const at = kindle(this.world, s.suns, 0, n.doubtGreed, this.rng); if (at >= 0) s.suns[at] = DOUBT; }
+    this.fire = fireOf(s.suns, (left) => burnReach(this.content, s.round + left - 1, last));
+    const deal = s.round - Math.round(n.firstCard);
+    if (deal < 0 || deal % Math.round(n.cardEvery)) return;
+    const size = (i: number) => s.owners.filter((o) => o === i + 1).length, order = alive.map((i) => [i, size(i)] as const).sort((x, y) => y[1] - x[1]);
+    order.forEach(([i, v]) => {
+      const behind = alive.length > 1 ? order.filter(([, w]) => w > v).length / (alive.length - 1) : 0.5, hot = [...this.fire!.keys()].some((j) => s.owners[j] === i + 1);
+      this.hands.set(i, dealCards(Math.round(n.cards), behind, n.mercy, hot, this.rng, !last || s.round + n.fuse <= last));
+    });
   }
 
   protected aimFlare(): void {
@@ -231,7 +267,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const alone = this.contestants > 1 && left.length > 0 && left.every((o) => friends(w, o, left[0]));
     // When the last ones fall together nobody is left, and that is a draw.
     const none = this.contestants > 1 && !left.length;
-    s.seats.forEach((_, n) => { const p = this.empire(n + 1); if (p) p.kos = none ? 100 : !p.alive ? 0 : alone ? 100 : Math.floor((count[n + 1] / Math.max(1, open)) * 100); });
+    s.seats.forEach((_, n) => { const p = this.empire(n + 1); if (p) p.kos = none ? 100 : !p.alive ? 0 : alone ? 100 : this.mode.suns ? count[n + 1] : Math.floor((count[n + 1] / Math.max(1, open)) * 100); });
   }
 
   /** Pays income and upkeep, and gives everybody who may plan a fresh copy of the galaxy. */
@@ -243,13 +279,13 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       const broke = p.energy < 0;
       if (broke) p.energy = 0;
       // Fleets that are cut off from the Capital wither. Without pay, all of them are lost.
-      for (let i = 0; i < SIZE; i++) if (s.owners[i] === n + 1 && s.ships[i] && (broke || !mine.has(i))) this.weaken(i, broke ? s.ships[i] : 1);
+      for (let i = 0; i < SIZE; i++) if (s.owners[i] === n + 1 && s.ships[i] && (broke || (this.tuned.world.main.wither && !mine.has(i)))) this.weaken(i, broke ? s.ships[i] : 1);
       if (broke) this.emit({ k: "broke", id: s.seats[n] });
     }
     for (let i = 0; i < SIZE; i++) if (s.wrecks[i] === WRECK.WRECK) this.old.add(i);
     s.serial++;
     this.drafts.clear();
-    this.clock = this.mode.turnTime;
+    this.clock = this.mode.turnTime > 0 ? (this.mode.suns && s.round === 1 ? Math.max(this.mode.turnTime, this.content.nova.main.firstTurn) : this.mode.turnTime) + this.film : 0;
     s.clock = Math.ceil(this.clock);
     this.age = 0;
     this.began = [...s.owners];
@@ -267,8 +303,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   protected sync(id: string): void {
     const d = this.draftOf(id), p = this.state.players.get(id);
     if (!d || !p || p.bot) return;
-    const { owners, ships, done, builds, wrecks, energy, locked, minerals } = d;
-    this.tell(id, "plan", { serial: this.state.serial, owners, ships, done, builds, wrecks, energy, minerals, locked, canUndo: this.mode.undo && !locked && d.history.length > 0 } satisfies Plan);
+    const { owners, ships, done, builds, wrecks, energy, locked, minerals, log, card } = d;
+    this.tell(id, "plan", { serial: this.state.serial, owners, ships, done, builds, wrecks, energy, minerals, locked, moves: log, hand: this.hands.get(this.state.seats.indexOf(id)) ?? [], card: card ?? null, canUndo: this.mode.undo && !locked && d.history.length > 0 } satisfies Plan);
   }
 
   private weaken(i: number, by = 1): void {
@@ -280,7 +316,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
 
   /** Storms spread, and then the wrecks of last round become storms. */
   private storms(): void {
-    const s = this.state, r = this.content.world.main;
+    const s = this.state, r = this.tuned.world.main;
+    if (this.mode.suns) return;
     const flat = { land: this.land, ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks] };
     for (const [i, kind] of spread(flat, this.young, r.stormGrow, r.stormRim, this.rng)) s.wrecks[i] = kind;
     this.young.clear();
@@ -310,23 +347,41 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       if (!p?.alive) continue;
       p.energy = d.energy;
       this.spent(n, d);
-      for (const m of d.log) this.emit({ k: "move", ...m, by: me });
+      for (const m of d.log) if (!m.fresh) this.emit({ k: "move", from: m.from, to: m.to, by: me });
       for (let i = 0; i < SIZE; i++) if (s.owners[i] === me && isStorm(s.wrecks[i]) && !d.wrecks[i]) this.emit({ k: "salvage", at: i });
       claims.push(...merge(this.began, now, d, me));
     }
-    const { gains, fallen, fx } = resolve(w, claims, this.edge());
+    const cards = [...this.drafts.values()].flatMap((d) => (d.card ? [d.card] : [])), played = (id: CardId) => cards.filter((c) => c.id === id);
+    w.hard = new Set(played("bulwark").map((c) => c.by));
+    const flights = this.shows ? [...this.drafts].flatMap(([n, d]) => d.log.map((h) => ({ by: n + 1, ...h }))) : [], before = this.shows ? { snap: snap(s), world: this.worldOf({ ...now, owners: [...now.owners], ships: [...now.ships], builds: [...now.builds] }) } : null;
+    if (before) before.world.hard = w.hard;
+    const { gains, fallen, fx, fates } = resolve(w, claims, this.edge() ?? { strong: (o) => cards.some((c) => c.id === "overcharge" && c.by === o), rank: () => 0, attack: true });
     for (const f of fx) this.emit(f);
     if (this.remark) for (const f of fx) if (f.k === "take" && this.throughGate(claims.find((c) => c.by === f.by && c.to === f.at))) this.remark({ k: "gate", at: f.at, by: f.by });
-    const loot = [...fallen].map(([o, by]) => [by, Math.floor(this.empire(o)!.energy * this.content.world.main.coreLoot)] as const);
+    const loot = [...fallen].map(([o, by]) => [by, Math.floor(this.empire(o)!.energy * this.tuned.world.main.coreLoot)] as const);
     for (const [o, n] of [...gains, ...loot]) this.empire(o)!.energy += n;
+    const falls: Film["falls"] = [];
     for (const [o, by] of fallen) {
-      const victim = this.empire(o)!;
-      victim.energy = 0;
-      const out = relocate(w, o, this.rng) < 0;
+      const victim = this.empire(o)!, at = claims.find((c) => c.by === by && s.owners[c.to] === o && s.builds[c.to] & BUILD.CORE)?.to ?? 0;
+      victim.energy = this.mode.suns ? victim.energy - Math.floor(victim.energy * this.tuned.world.main.coreLoot) : 0;
+      const to = relocate(w, o, this.rng), out = to < 0 && !this.mode.suns;
       if (out) { victim.alive = false; victim.falls++; }
-      this.emit({ k: "fall", out, id: s.seats[o - 1], by: s.seats[by - 1], at: claims.find((c) => c.by === by && s.owners[c.to] === o && s.builds[c.to] & BUILD.CORE)?.to ?? 0 });
+      this.emit({ k: "fall", out, id: s.seats[o - 1], by: s.seats[by - 1], at });
+      falls.push({ of: o, by, at, to });
     }
+    // The battles show what they were about before a sun swallows the place.
+    const fights = before ? battles(before.world, claims, fates, now.owners, (o) => played("overcharge").some((c) => c.by === o)) : [], settled: Film["settled"] = [], bursts: Film["bursts"] = [];
+    if (this.mode.suns) this.nova(w, now, cards, settled, bursts, falls);
     for (const k of LAYERS) now[k].forEach((v, i) => { if (s[k][i] !== v) s[k][i] = v; });
+    if (before) {
+      const film: Film = { round: s.round, before: before.snap, after: snap(s), fights, bursts, cards, settled, falls, flights: flights.map((f) => {
+        const claim = claims.find((c) => c.by === f.by && c.to === f.to), fate = claim && fates.get(claim), last = !!claim;
+        return { by: f.by, from: f.from, to: f.to, strength: f.n, claim: last, left: last ? fate?.left ?? 0 : f.n, won: !last || !!fate?.won, ...(f.jump ? { jump: true } : {}), ...(f.fresh ? { fresh: true } : {}) };
+      }) };
+      // As long as the longest film that anybody gets to see.
+      this.film = Math.max(...s.seats.map((id, n) => (s.players.get(id)?.bot ? 0 : parts(film, this.content, n + 1).all)), parts(film, this.content).all);
+      this.emit({ k: "film", ...film });
+    }
 
     if (this.mode.together) this.endOfRound();
     else for (let n = 0; n < s.seats.length; n++) {
@@ -337,6 +392,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.tally();
     const last = Math.round(this.mode.finalRound);
     if (last && s.round > last && this.contestants > 1) this.collapse();
+    else this.heat();
     this.next();
   }
 
@@ -350,13 +406,52 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     return m?.to === c.to && m.from === c.from && !reach(w, c.from, powerCache(w), false).has(c.to);
   }
 
+  /** Does this mode show each round as a film? A campaign has its own way. */
+  protected get shows(): boolean { return true; }
+
+  /** The rest of a round with burning suns: cards, bursts, and a new home for whoever needs one. */
+  private nova(w: World, now: Layers, cards: NonNullable<Draft["card"]>[], settled: Film["settled"], bursts: Film["bursts"], falls: Film["falls"]): void {
+    const s = this.state, n = this.content.nova.main, last = Math.round(this.mode.finalRound), suns = [...s.suns], size = (o: number) => now.owners.filter((x) => x === o).length;
+    // Smaller empires first, so that settlers never depend on who sits where.
+    for (const c of [...cards].sort((x, y) => size(x.by) - size(y.by) || x.by - y.by)) {
+      if (c.id === "settlers") for (const at of settle(w, c.by, Math.round(n.settlers), this.rng)) settled.push([at, c.by]);
+      if (c.id === "stoke" && !suns[c.at] && !s.calm[c.at] && !(now.builds[c.at] & BUILD.CORE)) suns[c.at] = Math.round(n.fuse) + 1;
+      if (c.id === "cool") { suns[c.at] = 0; s.calm[c.at] = 1; }
+      if (c.id === "pirates") {
+        const rich = s.seats.map((_, i) => i + 1).filter((o) => !friends(w, o, c.by) && this.empire(o)?.alive).sort((x, y) => size(y) - size(x))[0], got = rich ? Math.min(Math.round(n.pirates), this.empire(rich)!.energy) : 0;
+        if (rich) { this.empire(rich)!.energy -= got; this.empire(c.by)!.energy += got; c.at = -1 - rich; }
+      }
+    }
+    for (const seat of this.drafts) if (seat[1].card) this.hands.delete(seat[0]);
+    const doubts = suns.flatMap((v, i) => (v === DOUBT ? [i] : [])), yes = Math.round((doubts.length * n.doubtful) / Math.max(1, n.doubts));
+    for (let k = 0; doubts.length; k++) { const i = doubts.splice(Math.floor(this.rng() * doubts.length), 1)[0]; suns[i] = k < yes ? 1 : 0; }
+    const all = suns.flatMap((left, i) => (left === 1 ? [burstOf(w, i, burnReach(this.content, s.round, last))] : []));
+    for (const x of all) { burst(w, x); bursts.push(x); }
+    suns.forEach((left, i) => { const v = isOpen(this.land[i]) ? Math.max(0, left - 1) : 0; if (s.suns[i] !== v) s.suns[i] = v; });
+    if (all.length) this.land.forEach((v, i) => { if (s.land[i] !== v) s.land[i] = v; if (s.lanes[i] !== this.lanes[i]) s.lanes[i] = this.lanes[i]; });
+    this.fire = fireOf(s.suns, (left) => burnReach(this.content, s.round + left, last));
+    // Nobody is ever out.
+    s.seats.forEach((_, i) => {
+      if (!this.empire(i + 1)?.alive || now.builds.some((b, j) => b & BUILD.CORE && now.owners[j] === i + 1)) return;
+      const to = reborn(w, i + 1, this.rng), fall = falls.find((f) => f.of === i + 1), p = this.empire(i + 1)!;
+      p.energy = Math.max(p.energy, Math.round(n.startEnergy));
+      if (fall) fall.to = to;
+    });
+  }
+
   /** The end of the galaxy: only the largest side survives. When that is a tie, the one with the most energy. */
+  /** Who won after the last round, or "draw". */
+  private verdict: string | undefined;
+  protected override forced(): string | undefined { return this.verdict; }
   private collapse(): void {
     const s = this.state, w = this.world, alive = [...s.seats].map((_, n) => n + 1).filter((o) => this.empire(o)?.alive);
     const size = (o: number) => alive.filter((a) => friends(w, a, o)).reduce((n, a) => n + s.owners.filter((x) => x === a).length + this.empire(a)!.energy / 1e6, 0);
     const top = Math.max(...alive.map(size));
     const best = alive.filter((o) => size(o) === top), one = best.every((o) => friends(w, o, best[0]));
-    for (const o of alive) if (!one || !best.includes(o)) { this.empire(o)!.alive = false; this.empire(o)!.falls++; }
+    // With burning suns nobody is knocked out: the others keep their systems, so second place counts.
+    if (this.mode.suns) this.film += this.content.film.main.story;
+    if (this.mode.suns) this.verdict = one ? s.seats[best[0] - 1] : "draw";
+    else for (const o of alive) if (!one || !best.includes(o)) { this.empire(o)!.alive = false; this.empire(o)!.falls++; }
     this.emit({ k: "end" });
     this.tally();
   }
@@ -376,14 +471,13 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       const last = this.mode.undo ? d.history.pop() : undefined;
       if (!last) return false;
       for (const k of PLANNED) d[k] = last[k];
-      d.energy = last.energy; d.minerals = last.minerals; d.from = last.from; d.log.length = last.log;
+      d.energy = last.energy; d.card = last.card; d.minerals = last.minerals; d.from = last.from; d.log.length = last.log;
       this.tell(id, "fx", [{ k: "undo" }] satisfies Fx[]);
       this.sync(id);
       return true;
     }
-    const remember = () => d.history.push({ owners: [...d.owners], ships: [...d.ships], builds: [...d.builds], wrecks: [...d.wrecks], done: [...d.done], energy: d.energy, minerals: d.minerals, from: new Map(d.from), log: d.log.length });
-    if (!addOrder(this.worldOf(d), d, me, o, remember)) return false;
-    if (o.k === "move") d.log.push({ from: o.from, to: o.to });
+    const remember = () => d.history.push({ owners: [...d.owners], ships: [...d.ships], builds: [...d.builds], wrecks: [...d.wrecks], done: [...d.done], energy: d.energy, card: d.card, minerals: d.minerals, from: new Map(d.from), log: d.log.length });
+    if (!addOrder(this.worldOf(d), d, me, o, remember, d.log, { cards: this.hands.get(me - 1) ?? [], suns: s.suns })) return false;
     this.tell(id, "fx", [o.k === "move" ? { k: "move", from: o.from, to: o.to, by: me } : { k: "place", at: (o as { at: number }).at, by: me }] satisfies Fx[]);
     this.sync(id);
     return true;
@@ -397,6 +491,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state;
     if (this.stale) this.layout();
     this.stepPhase(dt);
+    // The results wait for the last film.
+    if (s.phase === "results" && this.film) { if ([...s.players.values()].some((q) => !q.bot)) s.timer += this.film; this.film = 0; }
     if (this.stale || s.phase !== "playing" || !this.drafts.size) return;
     for (const [id, left] of this.away) if (left > 0) this.away.set(id, left - dt);
     const skill = this.content.bots[s.botLevel] ?? Object.values(this.content.bots)[0];
@@ -407,11 +503,14 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       d.wait -= dt;
       if (d.wait > 0) continue;
       d.wait = 0.03;
+      const hand = this.hands.get(n);
+      if (hand && !d.card && !d.moves) { d.moves++; const c = chooseCard(this.worldOf(d), n + 1, hand, s.suns, burnReach(this.content, s.round + 2, Math.round(this.mode.finalRound)), this.rng); if (c) this.order(id, { k: "card", ...c }); }
       if (skill.plans > 1 && !d.decided) {
         // Planning ahead takes a while, so only one bot does it per tick.
         if (busy) continue;
         busy = true;
         const start: Draft = { owners: this.began.slice(), ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0), energy: 0, minerals: d.minerals, from: new Map() };
+        if (d.card?.id === "volunteers") start.ships = d.ships.slice();
         d.decided = planAhead({ world: (x) => this.worldOf(x), start, energyOf: (o) => this.empire(o)?.energy ?? 0, danger: s.flareIn === 1 ? s.flareDir : -1, rng: this.rng }, d, n + 1, MINDS[skill.mind], Math.round(skill.plans));
       }
       const o = ++d.moves > 70 ? null : d.decided ? d.decided.shift() ?? null : botOrder(this.worldOf(d), n + 1, d.energy, skill, this.rng, s.flareIn === 1 ? s.flareDir : -1);
@@ -423,7 +522,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       const shown = Math.max(0, Math.ceil(this.clock));
       if (shown !== s.clock) s.clock = shown;
     }
-    const watched = [...s.players.values()].some((q) => !q.bot);
-    if ([...this.drafts.values()].every((d) => d.locked) ? this.age >= (watched ? PAUSE : 0) : this.mode.turnTime > 0 && this.clock <= 0) this.finish();
+    // Nobody can press Done before their own film is over, so only people who are out may still be watching.
+    const people = [...s.players.values()].filter((q) => !q.bot), wait = !people.length ? 0 : people.some((q) => !q.alive) ? Math.max(PAUSE, this.film) : PAUSE;
+    if ([...this.drafts.values()].every((d) => d.locked) ? this.age >= wait : this.mode.turnTime > 0 && this.clock <= 0) this.finish();
   }
 }

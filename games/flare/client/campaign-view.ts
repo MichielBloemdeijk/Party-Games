@@ -1,28 +1,15 @@
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { UNIT_IDS, sizeOf, type Army } from "../../../core/shared/finale.ts";
 import { TILES } from "../../../core/shared/hex.ts";
 import type { Front } from "../campaign-sim.ts";
-import { clock, makeShip } from "./art.ts";
+import { makeShip } from "./art.ts";
+import { Many, clock } from "./look.ts";
+import { bakeModel, modelMaterial } from "./models.ts";
 
 const MAX = 500, RING = new THREE.RingGeometry(0.78, 0.9, 40).rotateX(-Math.PI / 2), DISC = new THREE.CircleGeometry(0.78, 40).rotateX(-Math.PI / 2);
 const glow = (color: THREE.ColorRepresentation, opacity = 1) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending });
 
 /** The ships of the finale are the fleets of Flare: darts, bombers and tanks are strength 1 to 3. One shape each, so that hundreds fit on a phone. */
-function shapeOf(strength: number): THREE.BufferGeometry {
-  const ship = makeShip(strength, "#ffffff"), parts: THREE.BufferGeometry[] = [], flames = new Set(ship.userData.flames as THREE.Object3D[]);
-  ship.updateMatrixWorld(true);
-  ship.traverse((m) => {
-    if (!(m instanceof THREE.Mesh) || flames.has(m)) return;
-    const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()) as THREE.BufferGeometry, c = (m.material as THREE.MeshStandardMaterial).color ?? new THREE.Color("#fff"), n = g.attributes.position.count, col = new Float32Array(n * 3);
-    for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k);
-    for (let i = 0; i < n; i++) col.set([Math.min(1, c.r), Math.min(1, c.g), Math.min(1, c.b)], i * 3);
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    parts.push(g.applyMatrix4(m.matrixWorld));
-  });
-  return mergeGeometries(parts)!;
-}
-
 interface Spot { ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; disc: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }
 
 /** What a campaign adds to the galaxy: wonders, and everything of the finale. */
@@ -32,10 +19,9 @@ export class CampaignLayer {
   private spots: Spot[] = [];
   private lanes = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: "#9fb2ff", transparent: true, opacity: 0.55 }));
   private laneKey = "";
-  private units: THREE.InstancedMesh[] | null = null;
+  private units: Many<"at" | "turn" | "tint" | "lamp">[] | null = null;
   private front: Front | null = null;
   private colors: THREE.Color[] = [];
-  private o = new THREE.Object3D();
 
   constructor() { this.obj.add(this.lanes); this.lanes.position.y = 0.12; }
 
@@ -59,7 +45,7 @@ export class CampaignLayer {
   setFront(front: Front | null, colors: string[], selected: number, targets: Set<number>): void {
     this.front = front; this.colors = colors.map((c) => new THREE.Color(c));
     this.lanes.visible = !!front;
-    if (!front) { for (const s of this.spots) s.ring.visible = s.disc.visible = false; for (const m of this.units ?? []) m.count = 0; return; }
+    if (!front) { for (const s of this.spots) s.ring.visible = s.disc.visible = false; for (const m of this.units ?? []) { m.clear(); m.done(); } return; }
     front.nodes.forEach((v, i) => {
       const s = (this.spots[i] ??= (() => { const x = { ring: new THREE.Mesh(RING, glow("#fff")), disc: new THREE.Mesh(DISC, glow("#fff", 0.16)) }; this.obj.add(x.ring, x.disc); return x; })()), t = TILES[front.tiles[i]];
       s.ring.visible = s.disc.visible = !v.gone;
@@ -79,10 +65,9 @@ export class CampaignLayer {
   }
 
   private put(u: number, x: number, z: number, y: number, face: number, side: number): void {
-    const m = this.units![u];
-    if (m.count >= MAX) return;
-    this.o.position.set(x, y, z); this.o.rotation.set(0, face, 0); this.o.scale.setScalar([0.55, 0.42, 0.46][u]); this.o.updateMatrix();
-    m.setMatrixAt(m.count, this.o.matrix); m.setColorAt(m.count, this.colors[side] ?? new THREE.Color("#fff")); m.count++;
+    const m = this.units![u], c = this.colors[side];
+    if (!m.room || !c) return;
+    m.set("at", x, y, z, [0.62, 0.46, 0.5][u]); m.set("turn", face, 0, 0, 0); m.set("tint", c.r, c.g, c.b, 1); m.set("lamp", x, -0.4, z, 0); m.next();
   }
   render(dt: number): void {
     const T = clock.value, f = this.front;
@@ -90,9 +75,9 @@ export class CampaignLayer {
     if (!f) return;
     if (!this.units) {
       // Darts, tanks and bombers, in the order of UNIT_IDS.
-      this.units = [1, 3, 2].map((s) => { const m = new THREE.InstancedMesh(shapeOf(s), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5, emissive: "#222" }), MAX); m.frustumCulled = false; m.count = 0; this.obj.add(m); return m; });
+      this.units = [1, 3, 2].map((n) => { const m = new Many(bakeModel(makeShip(n)), modelMaterial(), MAX, { at: 4, turn: 4, tint: 4, lamp: 4 }); this.obj.add(m.mesh); return m; });
     }
-    for (const m of this.units) m.count = 0;
+    for (const m of this.units) m.clear();
     for (const s of this.spots) if (s.ring.visible) { s.ring.scale.setScalar(s.ring.userData.base * (s.ring.userData.live ? 1 + Math.sin(T * 5) * 0.06 : 1)); s.disc.scale.setScalar(s.ring.userData.base); }
     const group = (army: Army, side: number, spot: (n: number, of: number) => [number, number, number]) => {
       const total = sizeOf(army), show = Math.min(10, Math.ceil(total)); let n = 0;
@@ -107,6 +92,6 @@ export class CampaignLayer {
       const a = TILES[f.tiles[m.from]], b = TILES[f.tiles[m.to]], x = a.x + (b.x - a.x) * m.at, z = a.y + (b.y - a.y) * m.at, face = Math.atan2(b.x - a.x, b.y - a.y), sx = Math.cos(face), sz = -Math.sin(face);
       group(m.army, m.side, (n) => { const row = Math.floor(n / 3), c = (n % 3) - 1; return [x + sx * c * 0.4 - Math.sin(face) * row * 0.45, z + sz * c * 0.4 - Math.cos(face) * row * 0.45, face]; });
     }
-    for (const m of this.units) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of this.units) m.done();
   }
 }
