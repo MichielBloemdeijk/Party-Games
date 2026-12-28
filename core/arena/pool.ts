@@ -12,7 +12,7 @@ export class Pool {
     this.game = game;
     this.workers = Array.from({ length: size }, () => new Worker(new URL(import.meta.url)));
   }
-  run(content: unknown, jobs: Job[]): Promise<Outcome[]> {
+  run(content: unknown, jobs: Job[], each?: (n: number, outcome: Outcome) => void): Promise<Outcome[]> {
     const out: Outcome[] = [];
     let next = 0, done = 0;
     return new Promise((ok, fail) => {
@@ -21,7 +21,7 @@ export class Pool {
         const give = () => { if (next < jobs.length) { const n = next++; w.postMessage([n, jobs[n]]); } };
         w.removeAllListeners();
         w.on("error", fail);
-        w.on("message", ([n, r]: [number, Outcome]) => { out[n] = r; if (++done === jobs.length) ok(out); else give(); });
+        w.on("message", ([n, r]: [number, Outcome]) => { out[n] = r; each?.(n, r); if (++done === jobs.length) ok(out); else give(); });
         w.postMessage([-1, { game: this.game, content }]);
         give();
       }
