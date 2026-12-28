@@ -20,7 +20,7 @@ export const FINALE = {
   /** How much faster a ship builds than a planet, normally and for a side that has no planet left. */
   ship: 1, lonely: 2,
   /** Whoever holds every planet for so many seconds ends the act, and in the last act wins the battle. */
-  grip: 15,
+  grip: 20,
   /** How much harder a side without any planet hits. It has nothing to lose. */
   brave: 1.5,
   /** The share of the crowns of its owner that you steal with every planet you take. So the leader is always the best target. */
@@ -124,6 +124,8 @@ export class Finale {
     if (side < 0 || open.some((n) => n.owner !== side)) { delete s.grip; return; }
     if (s.grip?.side !== side) s.grip = { side, left: FINALE.grip };
     s.grip.left -= dt;
+    // Whoever is about to take a planet may finish that fight. That can't last: the smaller side is always nearly gone.
+    if (s.grip.left <= 0 && open.some((n) => Object.keys(n.armies).some((i) => +i !== side && sizeOf(n.armies[+i]) > sizeOf(n.armies[side] ?? armyOf())))) s.grip.left = Math.min(0.1, s.left);
     if (s.grip.left > 0 || s.left <= 0) return;
     delete s.grip;
     // They would have earned these anyway.

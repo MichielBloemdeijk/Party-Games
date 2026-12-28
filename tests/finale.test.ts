@@ -54,14 +54,14 @@ function duel(acts = 1) {
   return { f, s: f.state, run: (seconds: number) => { for (let t = 0; t < seconds - 1e-9; t += 0.25) f.tick(0.25); } };
 }
 
-test("whoever holds every planet for fifteen seconds wins the last act, also with fewer crowns", () => {
+test("whoever holds every planet for twenty seconds wins the last act, also with fewer crowns", () => {
   const { s, run } = duel(); s.crowns = [0, 500];
-  run(14); expect([s.phase, s.grip?.side]).toEqual(["map", 0]);
+  run(19); expect([s.phase, s.grip?.side]).toEqual(["map", 0]);
   run(1); expect([s.phase, s.winner, s.swept]).toEqual(["over", 0, true]);
 });
 
 test("before the last act it only ends the act, with the crowns that were still to come", () => {
-  const { s, run } = duel(3); run(15);
+  const { s, run } = duel(3); run(20);
   // Two planets, a hundred seconds, one crown every ten seconds.
   expect([s.phase, s.winner, s.swept, s.grip]).toEqual(["game", -1, undefined, undefined]);
   expect(s.crowns[0]).toBeCloseTo(20, 1);
@@ -73,6 +73,13 @@ test("taking one planet back stops it and steals a tenth of the crowns of its ow
   expect([s.grip, s.nodes[1].owner]).toEqual([undefined, 1]);
   expect(s.crowns[1]).toBeCloseTo(10.2, 0); expect(s.crowns[0] + s.crowns[1]).toBeCloseTo(102, 0);
   run(20); expect(s.phase).toBe("map");
+});
+
+test("whoever is about to take a planet may finish that fight, but a single ship can not stretch it", () => {
+  const fight = (foes: number) => { const { s, run } = duel(); run(19); for (const n of s.nodes) n.armies = { 0: armyOf(6) }; s.nodes[1].armies[1] = armyOf(foes); run(1.5); return { s, run }; };
+  const { s, run } = fight(14); expect([s.phase, s.nodes[1].owner]).toEqual(["map", 0]);
+  run(12); expect([s.phase, s.nodes[1].owner, s.grip]).toEqual(["map", 1, undefined]);
+  expect(fight(2).s.phase).toBe("over");
 });
 
 test("ships without any planet hit harder, but not once they have one", () => {
