@@ -1,0 +1,10 @@
+/* Names on the map, and everything for flying over it yourself. */
+.mark { will-change: transform; text-shadow: 0 1px 2px #000, 0 0 6px #000, 0 0 2px #000; line-height: 1.15; transition: opacity .25s; }
+.mark .own { color: var(--own); }
+.mark.mini b, .mark.mini em, .mark.mini .res { display: none; }
+.mark.lost { opacity: 0 !important; }
+.mark.risk, .mark.escape { translate: none; }
+.mark.far { opacity: .72; }
+.mark .res { display: inline-flex; gap: 2px; }
+.mark .ships { display: inline-flex; align-items: center; gap: 2px; padding: 0 5px 0 3px; height: 17px; border-radius: 9px; font: 750 12px/1 var(--title); color: #0b0e1a; text-shadow: none; box-shadow: 0 0 0 1.5px #0b0e1acc; }
+.mark .ships .ico { width: 12px; height: 12px; filter: none; color: inherit; }

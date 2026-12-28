@@ -20,6 +20,8 @@ import { BlackHoleSound, warning, type Risk, type Warning } from "./black-hole.t
 import { badge, fleet, fleetMarks } from "./fleets.ts";
 import { WarHud, gameIcon, gameName } from "./hud.ts";
 import { FIND_ICONS, icon } from "./icons.ts";
+import "./fly.css";
+import { Labels, type Tag } from "./labels.ts";
 import { MapMusic } from "./music.ts";
 import { canWaitAboard, readyCount } from "./recap.ts";
 import { battleStory, taleOf, warStory } from "./story.ts";
@@ -133,9 +135,10 @@ canvas.addEventListener("pointermove", (e) => {
   const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
   if (other) {
     const before = Math.hypot(old.x - other.x, old.y - other.y), after = Math.hypot(e.clientX - other.x, e.clientY - other.y);
-    if (before > 10 && after > 10) view.zoom(before / after);
+    if (before > 10 && after > 10) { view.zoom(before / after, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2); let turn = Math.atan2(old.y - other.y, old.x - other.x) - Math.atan2(e.clientY - other.y, e.clientX - other.x); if (turn > Math.PI) turn -= Math.PI * 2; if (turn < -Math.PI) turn += Math.PI * 2; view.turn(turn); }
     view.drag((old.x + other.x) / 2, (old.y + other.y) / 2, (e.clientX + other.x) / 2, (e.clientY + other.y) / 2);
-  } else if (moved > 8 && from < 0) view.drag(old.x, old.y, e.clientX, e.clientY);
+  } else if (e.buttons & 2) view.turn((old.x - e.clientX) * 0.005);
+  else if (moved > 8 && from < 0) view.drag(old.x, old.y, e.clientX, e.clientY);
   fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 });
 const up = (e: PointerEvent, ok: boolean) => {
@@ -149,7 +152,7 @@ const up = (e: PointerEvent, ok: boolean) => {
 canvas.addEventListener("pointerup", (e) => up(e, true));
 canvas.addEventListener("pointercancel", (e) => up(e, false));
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
-canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0012)); }, { passive: false });
+canvas.addEventListener("wheel", (e) => { e.preventDefault(); view.zoom(Math.exp(Math.max(-120, Math.min(120, e.deltaY)) * 0.0016), e.clientX, e.clientY); }, { passive: false });
 const touching = (on: boolean) => { document.body.classList.toggle("touch", on); };
 touching(matchMedia("(pointer: coarse)").matches);
 addEventListener("pointerdown", (e) => touching(e.pointerType !== "mouse"), true);
@@ -223,51 +226,46 @@ function updateMenu(): void {
 
 // ---------------------------------------------------------------- names and numbers on the map
 
-interface Label { box: HTMLElement; key: string; half: number }
-const marks = new Map<number, Label>();
-function drawLabels(): void {
-  if (!seen) { labels.replaceChildren(); marks.clear(); return; }
-  const w = seen.war, big = rules().big, all = colors(), s = side(), near = canChoose() ? new Set(rules().reach(s)) : null, tight = small(), used = new Set<number>(), count = (list: Record<string, number>, i: number) => Object.values(list).filter((x) => x === i).length;
-  const compact = !!front && view.laneWidth < (watch ? 116 : 90);
-  const put = (i: number, key: string, build: () => (Node | string)[], cls = "", up = 0, position = i) => {
-    used.add(i);
-    let l = marks.get(i);
-    if (!l) { l = { box: el("div"), key: "", half: 0 }; labels.append(l.box); marks.set(i, l); }
-    if (l.key !== key + cls) { l.key = key + cls; l.box.className = `mark ${cls}`; l.box.replaceChildren(...build()); l.box.hidden = false; l.half = l.box.offsetWidth / 2 + 4; }
-    const at = view.screen(position, up);
-    l.box.style.transform = `translate(${Math.round(position === i && at.x > -30 && at.x < innerWidth + 30 ? Math.max(l.half, Math.min(innerWidth - l.half, at.x)) : at.x)}px, ${Math.round(at.y)}px) translate(-50%, 0)`;
-    l.box.hidden = at.z > 1;
-  };
+const names = new Labels(labels);
+const ORBIT = 1.5;
+function drawLabels(dt: number): void {
+  if (!seen) { names.clear(); return; }
+  const w = seen.war, big = rules().big, all = colors(), s = side(), near = canChoose() ? new Set(rules().reach(s)) : null, count = (list: Record<string, number>, i: number) => Object.values(list).filter((x) => x === i).length, tags: Tag[] = [];
+  const compact = !!front && view.laneWidth < (watch ? 116 : 90), away = view.far > 0.35;
+  const add = (i: number, t: Omit<Tag, "x" | "y" | "r">, r = ORBIT, up = 0) => { const p = view.screen(i, up); tags.push({ ...t, x: p.x, y: p.y, r: r * view.sizeOf(i), hidden: p.z > 1 || t.hidden }); };
+  // How many fleets of each side are above a planet. From close by you can see them yourself.
+  const fleets = (i: number): [number, number][] => (front || !w.rules.economy || !away ? [] : w.sides.map((x, k) => [k, x.fleets.filter((f) => (f < 0 ? -1 - k : f) === i).length] as [number, number]).filter(([, n]) => n));
+  const ships = (list: [number, number][]) => list.map(([k, n]) => { const e = el("i", { className: "ships" }, icon("fleet"), String(n)); e.style.background = all[k]; return e; });
   w.planets.forEach((p, i) => {
     const f = front?.nodes[i];
     if (f) {
       if (f.gone || stage === "over") return;
       const armies = Object.entries(f.armies).map(([k, a]) => ({ ...fleet(a), color: all[+k], mine: +k === s })).filter((a) => a.total);
-      return put(i, JSON.stringify([armies, compact]), () => fleetMarks(armies, compact), "fleets", -1.45);
+      if (armies.length) add(i, { id: `p${i}`, key: JSON.stringify([armies, compact]), build: () => fleetMarks(armies, compact), cls: "fleets", rank: armies.some((a) => a.mine) ? 60 : 40 }, 1.7);
+      return;
     }
-    const open = near?.has(i) ?? false, busy = (stage === "bell" || stage === "play") && w.host === i, chosen = mine.planet === i && stage === "choose", go = stage === "choose" ? 0 : count(seen!.choices, i), full = !tight || open || busy || selected === i || chosen || watch;
-    put(i, JSON.stringify([big || p.game, full, go, p.dark, chosen]), () => [...(p.dark ? [el("span", {}, "closed")] : [gameIcon(big || p.game)]), ...(w.rules.economy && !front ? [icon(p.kind), ...(p.find ? [icon(FIND_ICONS[p.find])] : [])] : []), ...(full ? [el("b", {}, planetName(i))] : []), ...(chosen ? [el("em", {}, "you go here")] : []), ...(go && stage !== "result" ? [el("em", {}, full ? `${go} ${go === 1 ? "goes" : "go"} here` : `${go}×`)] : [])], `${near && !open ? "far" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}`, -1.55);
+    const open = near?.has(i) ?? false, busy = (stage === "bell" || stage === "play") && w.host === i, chosen = mine.planet === i && stage === "choose", go = stage === "choose" ? 0 : count(seen!.choices, i), here = fleets(i), own = p.owner >= 0 ? all[p.owner] : "";
+    add(i, { id: `p${i}`, key: JSON.stringify([big || p.game, go, p.dark, chosen, own, here]), cls: `${near && !open && p.owner !== s ? "far" : ""}${busy ? " busy" : ""}${p.dark ? " dark" : ""}`, rank: (busy ? 50 : 0) + (chosen ? 50 : 0) + (selected === i ? 40 : 0) + (open ? 20 : 0) + (p.owner === s ? 12 : 0) + go, build: () => {
+      const name = el("b", { className: own ? "own" : "" }, planetName(i)); if (own) name.style.setProperty("--own", own);
+      return [...(p.dark ? [] : [gameIcon(big || p.game)]), name, el("span", { className: "res" }, ...(w.rules.economy ? [icon(p.kind), ...(p.find ? [icon(FIND_ICONS[p.find])] : [])] : [])), ...ships(here), ...(p.dark ? [el("em", {}, "closed")] : []), ...(chosen ? [el("em", {}, "you go here")] : []), ...(go && stage !== "result" ? [el("em", {}, `${go} ${go === 1 ? "goes" : "go"} here`)] : [])];
+    } });
   });
   w.sides.forEach((x, i) => {
-    const a = front?.nodes[w.planets.length + i]?.armies[i], army = a && fleet(a), name = x.people.map((id) => (id === me ? "You" : seen!.people[id].name)).join(" & ");
+    const a = front?.nodes[w.planets.length + i]?.armies[i], army = a && fleet(a), name = x.people.map((id) => (id === me ? "You" : seen!.people[id].name)).join(" & "), here = fleets(-1 - i);
     if (stage === "over" && !watch) return;
     const hide = compact && i !== s && (name.length > 6 || w.sides.length > 8);
-    put(-1 - i, JSON.stringify([name, army, all[i], hide]), () => {
-      const b = el("b", {}, name); b.style.color = all[i];
-      if (!army?.total) return hide ? [] : [b];
-      return [badge(army, all[i]), ...(hide ? [] : [b])];
-    }, "home", -2.1);
+    add(-1 - i, { id: `h${i}`, key: JSON.stringify([name, army, all[i], hide, here]), cls: "home", rank: i === s ? 45 : 10, build: () => {
+      const b = el("b", { className: "own" }, name); b.style.setProperty("--own", all[i]);
+      return [...(army?.total ? [badge(army, all[i])] : []), ...(hide && army?.total ? [] : [b]), ...ships(here)];
+    } }, 1.2);
   });
   // Point at the actual tap targets, even when a fleet badge is offset or a planet is empty.
-  const marker = (i: number, exit: boolean) => {
-    const key = w.planets.length + w.sides.length + i;
-    put(key, "", () => [exit ? "EXIT" : "!"], exit ? "escape" : "risk", 0.2, mapIndex(i));
-  };
+  const marker = (i: number, exit: boolean) => add(mapIndex(i), { id: `m${i}`, key: exit ? "exit" : "risk", build: () => [exit ? "EXIT" : "!"], cls: exit ? "escape" : "risk", rank: 100, fixed: true }, 0);
   for (const risk of danger?.fleets ?? []) {
     marker(risk.at, false);
     if (selected === risk.at) for (const i of risk.exits) marker(i, true);
   }
-  for (const [i, l] of marks) if (!used.has(i)) { l.box.remove(); marks.delete(i); }
+  names.draw(tags, dt);
 }
 
 // ---------------------------------------------------------------- every frame
@@ -350,7 +348,7 @@ function frame(now: number): void {
   if (seen && dirty) {
     dirty = false;
     const s = side(), eager = canChoose();
-    view.update(seen, front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, targets: stage === "finale" ? targets() : new Set(), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
+    view.update(seen, front, colors(), content!.skins, Object.fromEntries(Object.keys(seen.people).map((id) => [id, face(id)])), { side: s, reach: eager ? new Set(rules().reach(s)) : new Set(), mine: eager ? mine.planet : -1, selected, targets: stage === "finale" ? targets() : new Set(), routes: eager ? [...(mine.planet >= 0 ? [{ from: -1 - s, to: mine.planet, you: true }] : []), ...seen.war.sides[s].fleets.flatMap((at, k) => { const to = mine.orders[k] ?? at; return to === at ? [] : [{ from: at < 0 ? -1 - s : at, to: to < 0 ? -1 - s : to, you: false }]; })] : [] });
     if (stage === "over" && front) victory.update(seen, front, battle, me, watch, isHost(), face, content!.skins);
     hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, battle, fleet: flying, host: isHost() }, danger);
   }
@@ -360,7 +358,7 @@ function frame(now: number): void {
   aim();
   if (!victory.root.hidden && !story.open && !menu?.visible) { view.render(dt, victory.podium); return; }
   view.render(dt);
-  drawLabels();
+  drawLabels(dt);
 }
 requestAnimationFrame(frame);
 
