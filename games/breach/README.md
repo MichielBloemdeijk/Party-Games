@@ -7,7 +7,8 @@ Dwarf clans and the wall between them. All clans dig, forge and build on their o
 WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, Q bomb, 1-6 forge, 7-9 build, scroll to zoom, H how to play, T console, Esc menu.
 
 - **Everything you dig up** goes to one pile for the whole clan, and what you forge is only for you. The host can change both in the menu: shared or personal. The pile pays for gear as well as for barricades, spikes and turrets. The best stuff is near the wall and in the corners.
-- **Your own core** brings you back for as long as it stands. After that, dead is dead.
+- **Your own core** brings you back for as long as it stands. After that, you stay a ghost for the rest of the round.
+- **As a ghost** tap a name to cheer a teammate or boo a rival. Your ghost pops up over their head and you follow them for three seconds. You can send another one if you are still out. Ghosts never change the fight. Before the wall falls only your clan can see your cheers.
 - **A bit of spying**: you hear them dig right behind the wall, and a peek shows their side for a moment.
 - **The last stand**: after a while everybody comes back one last time, all cores go out, and the cave comes down from the outside to the middle. So every round ends with a fight.
 - **Four mountains**: The Old Mountain, Lava Mountain, The Great Cavern (a large open middle, so more bows) and The Honeycomb (many small caves with thin walls). Each works for 2, 3 and 4 clans.

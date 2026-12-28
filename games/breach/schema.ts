@@ -59,12 +59,14 @@ export const pileAt = (team: number, material: number) => team * MATERIALS.lengt
 export const Input = schema({
   mx: t.float32().default(0), my: t.float32().default(0), aim: t.float32().default(0), dist: t.float32().default(1),
   use: t.boolean().default(false), shoot: t.boolean().default(false), bomb: t.boolean().default(false), dash: t.boolean().default(false),
-  act: t.uint8().default(0), // place in KINDS + 1, or SYNC. Counts once, until it was 0 again
+  act: t.uint8().default(0), // place in KINDS + 1, SPIRIT + colour, or SYNC. Counts once, until it was 0 again
 }, "BreachInput");
 export interface Command { mx: number; my: number; aim: number; dist: number; use: boolean; shoot: boolean; bomb: boolean; dash: boolean; act: number }
 export const IDLE: Command = { mx: 0, my: 0, aim: 0, dist: 1, use: false, shoot: false, bomb: false, dash: false, act: 0 };
 /** Asks for the whole map. */
 export const SYNC = 255;
+/** A ghost picks the unique colour of a living player, outside the range of forge actions. */
+export const SPIRIT = 32;
 
 /** The message "cells": the whole map of a clan, or only what changed. */
 export type CellsMessage = { w: number; h: number; all: number[] } | { at: number[]; to: number[] };
@@ -83,6 +85,7 @@ export type Fx =
   | { k: "quake"; at: number[] }
   | { k: "vein"; i: number }
   | { k: "ko"; id: string; by: string; x: number; y: number }
+  | { k: "spirit"; id: string; to: string; cheer: boolean; until: number }
   | { k: "core"; team: number }
   | { k: "alarm"; team: number }
   | { k: "knock"; x: number; y: number }

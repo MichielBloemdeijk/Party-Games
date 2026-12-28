@@ -157,7 +157,7 @@ export type Order =
   | { k: "stick"; to: number; art: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; turn: number; size: number }
   | { k: "board"; home?: string } // straight in, without the menu, and maybe to the planet of somebody
   | { k: "planet"; id: string } // to the home of somebody
-  | { k: "note"; text: string; art: number } | { k: "tear"; n: number } // the mailbox where you are
+  | { k: "note"; text: string; art: number } | { k: "tear"; n: number } | { k: "readMail" } // the mailbox where you are
   | { k: "hull"; side: number; art: number }
   | { k: "undo" | "clean" | "shake" | "home" | "stand" | "land" | "out" | "in" | "throw" | "award" }
   | { k: "answer" } // the phone

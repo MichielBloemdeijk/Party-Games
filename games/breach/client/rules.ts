@@ -18,7 +18,8 @@ export function rulesOf(c: Content, state: BreachState, touch = false): HelpPart
       `<b>Listen.</b> Knocking on the wall means that somebody digs right behind it. A <b>peek</b> shows their whole side for a moment.`,
     ]],
     ["After that", [
-      `<b>Destroy ${teams > 2 ? "the other cores" : "their core"}.</b> As long as a core stands, that clan comes back after ${time(R.respawn)}. Without it, dead is dead.`,
+      `<b>Destroy ${teams > 2 ? "the other cores" : "their core"}.</b> As long as a core stands, that clan comes back after ${time(R.respawn)}. Without it, you stay a ghost.`,
+      "Knocked out? Tap a name to send your ghost. Cheer a teammate or boo a rival. Neither does damage.",
       "<b>The last clan standing</b> takes the round. There is treasure where the wall was.",
       `${touch ? "The right stick also swings your sword. Tap the button of your bow or bomb for the closest enemy it can reach, or drag it to aim: a line shows where it goes." : "The left mouse button also swings your sword, the right one shoots your bow, and Q throws a bomb."} Bombs go over rock, and blow up walls and turrets.`,
       `<b>The last stand</b> starts after ${time(m.fight)} of fighting. Whoever waits to come back does so one last time, and then all cores go out. The cave comes down from the outside to the middle, so stay out of the red.`,

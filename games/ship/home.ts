@@ -421,6 +421,7 @@ export class Homes {
       case "use": return !p.held && Number.isInteger(o.id) && Number.isInteger(o.n) && this.use(id, p, place, h, y, o.id as number, o.n as number);
       case "stand": return this.up(p, h);
       case "note": return this.write(id, p, place, h, o);
+      case "readMail": return mine && this.readMail(id, h);
       case "tear": { if (!mine || !Number.isInteger(o.n) || !h.notes[o.n as number]) return false; h.notes.splice(o.n as number, 1); this.save(id); return true; }
       case "grab": case "touch": case "go": case "land": case "out": case "claim": case "paint": return false;
     }
@@ -456,6 +457,10 @@ export class Homes {
     y.before.push(before);
     if (y.before.length > BACK) y.before.shift();
     this.changed(id);
+    return true;
+  }
+  private readMail(id: string, h: Home): boolean {
+    if (h.unread) { h.unread = false; this.save(id); }
     return true;
   }
   private write(id: string, p: Player, place: HomePlace, h: Home, o: Record<string, unknown>): boolean {
@@ -556,7 +561,7 @@ export class Homes {
       case "dance": for (const [, q] of all) if (!q.seat) q.dance = true; break;
       case "toggle": piece.on = !piece.on; v = piece.on ? 0 : 1; this.save(place.id); break;
       case "pet": if (times % 4 === 3) this.hurl(p, 3, -5, 0, h); break;
-      case "mail": if (place.id === id && h.unread) { h.unread = false; this.save(id); } break;
+      case "mail": if (place.id === id) this.readMail(id, h); break;
     }
     this.host.emit({ k: "home", on: p.on, piece: key, n, id, v, does: u.does });
     return true;

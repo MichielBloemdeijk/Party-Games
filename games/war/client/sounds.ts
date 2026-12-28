@@ -1,4 +1,4 @@
-import { makeSounds, playSound } from "../../../core/client/audio.ts";
+import { makeSounds, playSound, speaker, volume } from "../../../core/client/audio.ts";
 
 /** One sound: gliding tones with an optional layer of noise. Change a number to change the sound. */
 export interface Tone {
@@ -54,4 +54,15 @@ export function renderTone(s: Tone, rate: number): Float32Array<ArrayBuffer> {
 }
 const ready = {} as Record<ToneName, AudioBuffer[]>;
 export function initTones(): void { for (const k of Object.keys(TONES) as ToneName[]) ready[k] = makeSounds((rate) => renderTone(TONES[k], rate), 2); }
-export const tone = (name: ToneName, gain = 0.5): void => { if (ready[name]) playSound(ready[name], gain); };
+export function tone(name: ToneName, gain = 0.5): void {
+  if (!ready[name] || volume.value <= 0) return;
+  // The effects player varies the pitch. Keep the two chimes that overlap the tune in key.
+  if (name !== "bell" && name !== "choose") return playSound(ready[name], gain);
+  const s = speaker();
+  if (!s) return;
+  const source = s.c.createBufferSource(), level = s.c.createGain();
+  source.buffer = ready[name][0];
+  level.gain.value = gain * 0.85;
+  source.connect(level).connect(s.to);
+  source.start();
+}

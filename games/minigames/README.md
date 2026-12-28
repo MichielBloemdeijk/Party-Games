@@ -23,7 +23,7 @@ T console, Esc menu.
 | **Fire Extinguisher Grand Prix** (`chairs`) | Race on office chairs by spraying backwards. Half of the people go the other way around, and foam blows away whoever is behind you | Spray, and let go to refill |
 | **Let Go of Me** (`chute`) | Six jumps out of a plane. The lower you open your parachute the more it is worth, too low is nothing, and you cannot open it while somebody holds you | Open, and hold somebody |
 | **One Blanket** (`blanket`) | Everybody in one bed. Pull the blanket away from the left or the right, but lie still when the door creaks. Who gets cold is out | Pull |
-| **Cheers** (`cheers`) | Six toasts, and a full glass is worth most. Running and being pushed spills, barrels fill your glass, and saying cheers makes two glasses equal | Cheers, and push |
+| **Cheers** (`cheers`) | Fill your glass at a barrel. Keep it open for more points or cover it before somebody shares it | Cheers, Push then Cover |
 | **Your Floor, My Screen** (`tiles`) | A race over tiles that are fake for some people. You see the dots of everybody it is fake for, but never your own: listen to the others, or count who is missing | Push |
 | **Behind You** (`behind`) | A ghost follows you, and everybody can see it except you. Your heart beats when any ghost is close. Look back when it is right behind you, but not too early | Look back |
 | **Midnight** (`midnight`) | Everybody has a rocket in the snow and they all go off at the same time. Turn them towards the others, watch how they bounce, and get out of the lines | Turn |
@@ -33,6 +33,8 @@ T console, Esc menu.
 | **Group Photo** (`photo`) | Get in the frame. Pose on the floor or climb on a friend. If you are in the air at the flash you get nothing | Jump, Push then Pose |
 | **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
 | **Too Slow** (`tooslow`) | Run at somebody and give a high five, which is good for both of you. Or let go just before, and they fall over while your nose grows | Hand (keep it pressed) |
+
+**Cheers.** Get closest to a barrel to fill up. Running or getting shoved spills some. Cheers splits the contents of your glass and the nearest open glass equally. A gold rim marks that glass and the sign shows what you would get. If you start the clink, you have to wait three seconds to refill or clink again. With three seconds left, Push becomes Cover. Tap it to guarantee 85% of your glass’s value. You can still move, but you can’t spill, fill or share until the toast. Leave it open to risk the full amount. The sixth toast pays double.
 
 **Group Photo.** When two seconds remain, Push becomes Pose. Press it on the floor inside the frame to stay put for three points. Nobody can move you until the flash, but friends can still climb on you. Standing on a friend is worth five points. Being the only one at the top adds three more. The seventh photo counts double. Your album shows what you earned in each picture.
 

@@ -62,9 +62,10 @@ export class BreachHud {
     }));
 
     const alone = self.inGame && !self.alive && playing;
+    $("hud").classList.toggle("down", alone);
     const [big, small] = state.phase === "countdown" ? [String(Math.max(1, Math.ceil(t))), "Dig, forge and build. The wall falls soon enough"]
       : state.phase === "results" ? [state.winner, ""]
-      : alone ? (state.cores[self.team] > 0 ? [`Back in ${Math.max(1, Math.ceil(self.back))}`, "Your core is still standing"] : ["You are out", "No more coming back. Cheer for your clan"])
+      : alone ? [state.cores[self.team] > 0 ? `Back in ${Math.max(1, Math.ceil(self.back))}` : "You are a ghost", "Tap a name to send your ghost"]
       : playing && wall > 0 && wall <= 10 ? [String(Math.ceil(wall)), "The wall is about to fall"]
       : playing && cave <= 0 && cave > -4 ? ["Last stand!", "Everybody is back, and all cores are out"] : now < this.newsUntil ? this.news : ["", ""];
     this.once("banner", [big, small], () => $("banner").replaceChildren(state.phase === "results" ? big : say(big), el("small", {}, say(small))));
@@ -77,8 +78,9 @@ export class BreachHud {
     })));
 
     const low = self.inGame && state.phase !== "lobby";
-    $("low").hidden = $("small").hidden = !low;
-    if (low) {
+    $("small").hidden = !low;
+    $("low").hidden = !low || alone;
+    if (low && !alone) {
       const pile = pileOf(content, state, self), costs = KINDS.map((k) => offer(content, state, self, k)?.cost);
       this.once("pile", [pile, content.blocks, R.materials], () => $("pile").replaceChildren(el("small", {}, R.materials === "shared" ? say("Clan") : "Yours"), ...MATERIALS.map((m, n) => this.mat(content, m, pile[n], say(NAMES[m])))));
       ($("life").firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, self.hp / R.health).toFixed(3)})`;

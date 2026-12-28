@@ -63,6 +63,7 @@ room.onMessage("fx", (list: Fx[]) => {
       if (f.does === "put" && f.id === me) tools.placed(f.piece);
       const home = homeAt(state, f.on), h = home && state.homes.get(home.id), use = home?.can.find((q) => q.piece === f.piece && q.n === f.n), words = h?.words.get(String(f.piece))?.split("\n");
       if (f.does === "mail") { if (f.id === me) tools.set("mail"); }
+      else if (f.does === "posted" && f.id === me) toast("Postcard delivered.");
       else if (f.does === "read" && words) hud.say(`${f.id === me ? "You read" : `${state.players.get(f.id)?.name ?? "Somebody"} reads`}: "${words[0]}"${words[1] ? `. ${words[1]}` : ""}`);
       else if (f.does === "sing" && f.id !== me) hud.say(`${state.players.get(f.id)?.name ?? "Somebody"} sings. Sing along!`);
       else if (f.does === "tickle" && f.v > 1) hud.say("ACHOO!");
@@ -96,7 +97,8 @@ const rules = (on: boolean): HelpPart[] => [
     `Everybody has a small planet too. Tap <b>My planet</b>${on ? "" : " (N)"} to go there, or land on it with your ship. Nobody can ever take it.`,
     "<b>Build</b> works there too: trees, a pond, a fire and everything else. <b>From above</b> shows the whole planet.",
     "It remembers the war: a sign for every law you wrote, a flag for every planet you took, and cups and prizes. You can move them, but not throw them away.",
-    "Visit the others: sit by the fire, sing, raise your own flag, and leave a note or a sticker in the mailbox. And tickle the nose.",
+    `Tap the postcard${on ? "" : " (M)"} to see what they won. Quote a card or leave a sticker in the mailbox. Everyone can read it.`,
+    "Sit by the fire, sing, raise your own flag, and tickle the nose.",
   ]],
   ["Out there", [
     "Fly hard into a ship to knock a room off, then fly close to it to pull it in. Is it yours? Catch it first, or go aboard, stand in it and take it back. After half an hour it comes home by itself. Land, or keep building, and nobody can take anything.", "Pick a place from the seat, or fly there yourself. Step out and look around: every small planet hides something, and it is more fun together: the campfire, the car wash, the museum of everybody who wrote a law.", "Bags and crates give new stickers and parts. Whoever finds a part has it in gold, and later everybody can build it."]],
@@ -126,7 +128,12 @@ const derby = new DerbyView({ view, state, me, order, help, menu: () => { menu.o
 
 /** Lets go of the mouse for a panel or for building, without opening the menu. */
 let meant = false;
-tools.onMode = () => { panels.leave(); if (tools.free) { if (controls.locked) { meant = true; controls.unlock(); } } else if (!touch.active && !menu.visible) controls.lock(); };
+tools.onMode = () => {
+  panels.leave();
+  if (tools.mode === "mail") message.classList.remove("show");
+  if (tools.free) { if (controls.locked) { meant = true; controls.unlock(); } }
+  else if (!touch.active && !menu.visible) controls.lock();
+};
 tools.onPlus = (x, y) => panels.fill(x, y);
 const lift = new LiftShow(view, look, () => tools.set(""));
 panels.onLift = () => lift.watch();
@@ -146,6 +153,7 @@ const key = (code: string): void => {
   if (code === "KeyT") { controls.unlock(); admin.toggle(); }
   if (code === "KeyV" && !p.seat && !p.on && p.ship === me) tools.set(tools.mode === "outside" ? "" : "outside");
   if (tools.free) return;
+  if (code === "KeyM") panels.openMail();
   if (code === "KeyE") use();
   if (code === "KeyF") glove();
   for (const [k, letter] of Object.entries(KEYS)) if (code === `Key${letter}` && (k === "in" ? p.on : k === "out" ? !p.on && state.ships.get(p.ship)?.at : k === "claim" ? !p.seat && !p.on : k === "answer" ? p.call : k === "stand" ? p.seat : k === "land" ? p.seat && !p.on : k === "planet" ? homeAt(state, p.on)?.id !== me : p.ship !== me && !p.on)) order((k === "planet" ? { k, id: me } : { k }) as Order);
@@ -178,6 +186,7 @@ function arrive(p: Player): void {
   const now = `${p.alive}${p.ship},${p.on},${p.seat}`, ship = state.ships.get(p.ship), before = was;
   if (now === was || !ship || !p.alive) return;
   was = now;
+  if (controls.locked && before.split(",")[1] !== String(p.on) && homeAt(state, p.on)) { meant = true; controls.unlock(); }
   beat = 0;
   if (p.seat && p.on) { look.yaw = 0; look.pitch = -0.12; }
   else if (p.seat) { const s = ship.pieces.get(String(p.seat)), [fx, fy] = s ? rotate(turnOf(s), [0, 1, 0]) : [0, 1]; look.yaw = Math.abs(fx) + Math.abs(fy) > 0.1 ? Math.atan2(fy, fx) : Math.PI / 2; look.pitch = -0.12; }
@@ -243,7 +252,7 @@ function frame(now: number): void {
   if (beat % 9 === 0) { const h = homeAt(state, self.on); sticker = tools.free || busy || (self.on && !h) ? "" : whoStuck(state, h ? asShip(state.homes.get(h.id)!) : ship, view); }
   touch.update(!busy, { walks: !tools.round && !tools.paper, jump: self.seat || tools.round || tools.paper ? "" : self.held ? "Kick" : "Jump", use: !!aim, throw: tools.free ? "" : self.holds || self.grip ? "Throw" : prey ? "Grab" : "" });
   if (!busy) tools.update(now); else document.getElementById("tray")!.hidden = true;
-  panels.update();
+  panels.update(!busy && !consoleOpen() && !show.visible);
   if (busy) document.getElementById("panel")!.hidden = true;
   show.update(now);
   if (visiting && show.visible) {

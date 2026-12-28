@@ -53,6 +53,83 @@ describe("Swap Shot", () => {
   });
 });
 
+describe("Cheers", () => {
+  function bar() {
+    const g = round("cheers", 3);
+    const [a, b, c] = g.people, tap = [...g.s.things.values()].find((t) => t.kind === "tap")!;
+    tap.x = 0; tap.y = 0;
+    put(a, 1.1, 0); put(b, 1.1, 1); put(c, 1.1, 2.2);
+    a.meter = 0.8; b.meter = 0.1; c.meter = 0.5;
+    g.s.clock = 2;
+    return { ...g, a, b, c, tap };
+  }
+  it("passes the barrel and the next clink to open glasses, then pays the covered glass once", () => {
+    const { run, a, b, c, tap, sim } = bar();
+    a.barrierCd = 1;
+    run(DT, [{ b: true }]);
+    expect(tap.owner).toBe("f1");
+    run(DT, [{ a: true }, { a: true }]);
+    expect(b.meter).toBeCloseTo(0.3);
+    expect(c.meter).toBeCloseTo(0.3);
+    sim.shove(a, 1, 0, 12);
+    run(1, [{ mx: 1 }]);
+    expect([a.meter, a.score]).toEqual([0.8, 0]);
+    run(1.1);
+    expect([a.score, a.hold]).toEqual([68, ""]);
+    expect(a.meter).toBeCloseTo(0.44, 1);
+  });
+  it("needs a fresh press after Push changes to Cover", () => {
+    const { run, a, s, sim } = bar();
+    s.clock = sim.content.cheers.main.coverTime + 0.1;
+    run(0.3, [{ b: true }]);
+    expect(a.hold).toBe("");
+    run(DT); run(DT, [{ b: true }]);
+    expect(a.hold).toBe("covered");
+  });
+  it("passes the tap to the next player only when you actually clink", () => {
+    const { run, a, b, tap, s } = bar();
+    s.clock = 6;
+    put(b, 4, 0);
+    run(DT, [{ a: true }]);
+    expect(tap.owner).toBe("f0");
+    put(b, 1.1, 1);
+    run(DT); run(DT, [{ a: true }]);
+    expect(tap.owner).toBe("f1");
+    expect(b.meter).toBeGreaterThan(a.meter);
+    run(a.dashCd + 0.1);
+    expect(tap.owner).toBe("f0");
+  });
+  it("shares with the nearest open glass even when a fuller one is within reach", () => {
+    const { run, a, b, c, tap } = bar();
+    tap.x = 5;
+    put(a, -1.6, 0); put(b, 0, 0); put(c, 1, 0);
+    run(DT, [{}, { a: true }]);
+    expect([a.meter, b.meter, c.meter]).toEqual([0.8, 0.3, 0.3]);
+  });
+  it("lets a late ghost bump a covered player without spilling the secured glass", () => {
+    const { sim, s, run, a } = bar();
+    run(DT, [{ b: true }]);
+    sim.addPlayer("late", "Late"); sim.enter("late");
+    const ghost = s.players.get("late")!;
+    expect(ghost.ghost).toBe(true);
+    sim.apply("late", { ...IDLE, a: true }, DT);
+    expect(a.vx).toBeGreaterThan(0);
+    run(2.1);
+    expect([a.score, ghost.score]).toEqual([68, 0]);
+  });
+  it("doubles both offers on the last toast and stops taking orders", () => {
+    const { run, a, b, c, s, sim } = bar();
+    s.beat = sim.content.cheers.main.toasts - 1;
+    s.clock = 0.05;
+    run(0.1, [{ b: true }]);
+    expect([a.score, c.score]).toEqual([136, 100]);
+    const after = [a.meter, b.meter, c.meter];
+    run(0.4, [{ a: true }, { b: true }]);
+    expect([a.meter, b.meter, c.meter]).toEqual(after);
+    expect(a.score).toBe(136);
+  });
+});
+
 describe("Group Photo", () => {
   function studio() {
     const g = round("photo", 2);

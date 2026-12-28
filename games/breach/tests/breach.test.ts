@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, built, freeWay, passable, teamOf } from "../cave.ts";
 import { rulesOf } from "../client/rules.ts";
 import { defaultContent } from "../library.ts";
-import { IDLE, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
+import { IDLE, SPIRIT, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
 import { offer } from "../forge.ts";
 import { BreachSim } from "../sim.ts";
 import { GEAR, KINDS, MATERIALS, goodOf, type Kind } from "../spec.ts";
@@ -271,4 +271,56 @@ test("a shot gets as far as the first thing that stops it", () => {
   expect(freeWay(1, 1, 0, 9, wall)).toBeCloseTo(4, 0);
   expect(freeWay(1, 1, 0, 3, wall)).toBe(3);
   expect(freeWay(1, 1, Math.PI, 9, wall)).toBe(9);
+});
+
+test("only knocked out players can send a ghost, and never through the wall", () => {
+  const { sim, ann, bob, fx, run, open } = match();
+  const boo = { act: SPIRIT + bob.color };
+  const sent = () => fx.filter((f) => f.k === "spirit");
+  run(DT, boo); run(DT);
+  expect(sent()).toHaveLength(0);
+  sim.hurt("ann", 500, "bob");
+  run(DT, boo); run(DT);
+  expect(sent()).toHaveLength(0);
+  open();
+  run(DT, boo); run(DT); run(DT, boo);
+  expect(sent()).toMatchObject([{ k: "spirit", id: "ann", to: "bob", cheer: false }]);
+  expect([bob.hp, bob.kos, ann.alive]).toEqual([sim.rules.health, 1, false]);
+  run(3.1); run(DT, boo);
+  expect(sent()).toHaveLength(2);
+  run(5); run(DT, boo);
+  expect(ann.alive).toBe(true);
+  expect(sent()).toHaveLength(2);
+});
+
+test("a cheer reaches only the sender's clan before the wall falls", () => {
+  const { sim, ann, bob, told, run, fx } = match();
+  bob.team = ann.team;
+  sim.hurt("ann", 500, "");
+  run(DT, { act: SPIRIT + bob.color });
+  const cheers = told.filter(([, type, data]) => type === "fx" && data[0].k === "spirit");
+  expect(cheers.map(([id]) => id)).toEqual(["ann", "bob"]);
+  expect(cheers[0][2][0]).toMatchObject({ k: "spirit", id: "ann", to: "bob", cheer: true });
+  expect(fx.some((f) => f.k === "spirit")).toBe(false);
+});
+
+test("a vanished target does not waste the ghost of a player whose core is gone", () => {
+  const { sim, fx, bob, open } = match();
+  open();
+  sim.hurt("ann", 500, "bob");
+  sim.state.cores[1] = 0;
+  sim.apply("ann", { ...IDLE, act: SPIRIT + 11 }, DT);
+  sim.apply("ann", { ...IDLE, act: SPIRIT + bob.color }, DT);
+  expect(fx.filter((f) => f.k === "spirit")).toMatchObject([{ id: "ann", to: "bob", cheer: false }]);
+  expect(sim.active(sim.state.players.get("ann")!)).toBe(false);
+});
+
+test("a knocked out bot sends just one ghost while it waits", () => {
+  const { sim, fx, open, run } = match();
+  sim.setBots(1);
+  open();
+  const id = [...sim.state.players].find(([, p]) => p.bot)![0];
+  sim.hurt(id, 500, "ann");
+  run(6);
+  expect(fx.filter((f) => f.k === "spirit" && f.id === id)).toHaveLength(1);
 });

@@ -7,8 +7,8 @@ import { defaultContent } from "./library.ts";
 import { RADIUS, stepPlayer, type MoveWorld } from "./move.ts";
 import { crack, lode, schedule, type Happening } from "./events.ts";
 import { addTo, offer, pileOf } from "./forge.ts";
-import { Arrow, Bomb, BreachState, Player, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "./schema.ts";
-import { GEAR, KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind } from "./spec.ts";
+import { Arrow, Bomb, BreachState, Player, SPIRIT, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "./schema.ts";
+import { BOT_SPIRIT_DELAY, SPIRIT_PAUSE, GEAR, KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind } from "./spec.ts";
 
 interface Meta extends MatchMeta {
   swing: number; bow: number; throw: number; sting: number;
@@ -16,7 +16,7 @@ interface Meta extends MatchMeta {
   calm: number;
   /** Who pushed them last, and for how long that still counts when they end up in a hazard. */
   pusher: string; pushed: number;
-  act: number;
+  act: number; spiritAt: number;
   /** Which clan's map this player has, 0 = none yet. */
   has: number;
   brain: Brain;
@@ -65,7 +65,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
   setBotLevel(id: string): void { if (Object.hasOwn(this.content.bots, id)) this.state.botLevel = id; }
   protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
   protected newMeta(cls: string, _bot: boolean): Meta {
-    return { respawnIn: 0, nextClass: cls, swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0, act: 0, has: 0, brain: newBrain(this.rng) };
+    return { respawnIn: 0, nextClass: cls, swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0, act: 0, spiritAt: 0, has: 0, brain: newBrain(this.rng) };
   }
   /** Lets go of the gear of somebody who leaves, and gives it back when they return in the same round. */
   private left = new Map<string, Partial<Player>>();
@@ -109,7 +109,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.alarmed.fill(0);
     for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
     for (const p of s.players.values()) { p.pick = p.sword = 1; p.bow = p.armour = 0; p.bombs = this.rules.startBombs; p.back = 0; p.wood = p.stone = p.iron = p.gem = 0; }
-    for (const m of this.meta.values()) { m.has = 0; m.brain = newBrain(this.rng); }
+    for (const m of this.meta.values()) { m.spiritAt = 0; m.has = 0; m.brain = newBrain(this.rng); }
     this.known = [];
     for (const t of this.clans()) this.known[t] = Uint8Array.from(this.cells, (_, i) => this.seen(t, i));
     this.dirty.clear();
@@ -202,6 +202,22 @@ export class BreachSim extends Match<Player, Content, Meta> {
     Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, alive: true });
     Object.assign(m, { swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0 });
   }
+  /** A visit only sends a picture and sound. No knockback, damage or credit. */
+  private spirit(id: string, p: Player, m: Meta, color: number): void {
+    const s = this.state;
+    if (p.alive || !p.inGame || s.phase !== "playing" || s.timer < m.spiritAt) return;
+    const target = [...s.players].find(([, q]) => q.color === color);
+    if (!target || (!s.open && target[1].team !== p.team)) return;
+    if (!target[1].alive || !target[1].inGame) {
+      if (!p.bot) this.tell(id, "toast", "Already out. Pick another name.");
+      return;
+    }
+    const [to, q] = target, cheer = p.team === q.team;
+    const f: Fx = { k: "spirit", id, to, cheer, until: s.timer + SPIRIT_PAUSE };
+    if (s.open) this.emit(f);
+    else this.toTeam(p.team, f);
+    m.spiritAt = p.bot ? Infinity : f.until;
+  }
   private worldFor(p: Player): MoveWorld {
     return { rules: this.rules, frozen: this.state.phase === "lobby" || this.state.phase === "countdown", solid: (x, y) => !passable(this.at(x, y), p.team), hazard: (x, y) => this.at(x, y) === CELL.HAZARD };
   }
@@ -212,6 +228,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     if (cmd.act !== m.act) {
       m.act = cmd.act;
       if (cmd.act === SYNC) m.has = 0;
+      else if (cmd.act >= SPIRIT) this.spirit(id, p, m, cmd.act - SPIRIT);
       else if (KINDS[cmd.act - 1] && p.alive && p.inGame && this.state.phase === "playing") this.buy(id, p, KINDS[cmd.act - 1], p.x + Math.cos(cmd.aim) * cmd.dist, p.y + Math.sin(cmd.aim) * cmd.dist);
     }
     stepPlayer(p, cmd, this.worldFor(p), dt);
@@ -293,6 +310,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     p.alive = false;
     p.falls++;
     p.back = this.rules.respawn;
+    m.spiritAt = this.state.timer + (p.bot ? BOT_SPIRIT_DELAY : 0);
     const from = this.state.players.get(by);
     if (from && !this.sameTeam(from, p)) from.kos++;
     this.show({ k: "ko", id, by, x: p.x, y: p.y }, p.x, p.y);
@@ -388,7 +406,14 @@ export class BreachSim extends Match<Player, Content, Meta> {
     for (const [id, p] of s.players) {
       const m = this.meta.get(id)!;
       if (!p.inGame) continue;
-      if (!p.alive) { if (s.cores[p.team] > 0 && (p.back -= dt) <= 0) this.spawn(id); continue; }
+      if (!p.alive) {
+        if (s.cores[p.team] > 0 && (p.back -= dt) <= 0) this.spawn(id);
+        else if (p.bot && s.botMode !== "still" && s.timer >= m.spiritAt) {
+          const choices = [...s.players.values()].filter((q) => q.alive && q.inGame && (s.open || q.team === p.team));
+          if (choices.length) this.spirit(id, p, m, choices[(p.color + p.falls) % choices.length].color);
+        }
+        continue;
+      }
       m.calm += dt;
       m.sting -= dt;
       m.pushed -= dt;

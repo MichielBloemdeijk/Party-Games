@@ -108,3 +108,55 @@ body.touch #strip.folded { justify-content: center; pointer-events: none; }
   #strip button { flex: 1 1 0; font-size: 8px; }
   #strip:not(.folded) .fold { position: absolute; left: 0; bottom: 54px; width: 38px; height: 32px; }
 }
+
+/* Knocked out. Send a ghost instead of buying things you cannot use. */
+#hud.down:has(.sent) #banner small, #hud.down #info div, #hud.down #feed, #hud.down #scores { display: none; }
+#hud.down #banner { top: 76px; font-size: 30px; }
+#hud.down #banner small { font-size: 15px; }
+#spirits {
+  position: absolute; left: 50%; translate: -50% 0; bottom: max(14px, env(safe-area-inset-bottom));
+  width: min(840px, calc(100vw - 24px)); display: flex; gap: 10px; justify-content: center;
+}
+.cheer { --tint: #8cf6d2; --ink: #143937; }
+.boo { --tint: #d3b2ff; --ink: #392550; }
+#spirits > div {
+  padding: 8px 11px; display: flex; align-items: center; flex: 1; min-width: 0; gap: 10px;
+  background: #171322f5; color: var(--tint); border: 2px solid var(--tint); border-radius: 17px;
+  box-shadow: 0 4px 0 #120e1c66; font-size: 17px; font-weight: 750;
+}
+#spirits strong { display: grid; justify-items: center; line-height: 1.1; }
+#spirits svg { width: 64px; display: block; margin-top: -19px; filter: drop-shadow(0 2px 0 #0004); }
+#spirits .names { flex: 1; display: grid; grid-template-columns: repeat(auto-fit,minmax(68px,1fr)); gap: 5px; }
+#spirits button {
+  pointer-events: auto; min-height: 44px; padding: 4px 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: var(--ink); color: white; border: 1px solid color-mix(in srgb, var(--tint) 48%, transparent);
+  font-size: 15px; font-weight: 750; border-radius: 9px;
+}
+#spirits button:is(:hover, :focus-visible, :active) { background: var(--tint); color: var(--ink); }
+#spirits .sent { max-width: 440px; justify-content: center; padding: 12px; }
+#spirits .sent b { overflow-wrap: anywhere; }
+#spirits .sent small { white-space: nowrap; color: white; margin-left: auto; }
+.spirit { position: absolute; left: 0; top: 0; display: flex; align-items: center; flex-direction: column; transform: translate(-50%,-100%); animation: visit 2.1s both; }
+.spirit svg { width: 55px; margin-bottom: -4px; z-index: 1; }
+.spirit b { background: var(--ink); color: white; border: 1px solid var(--tint); border-radius: 9px; padding: 4px 8px; font-size: 13px; white-space: nowrap; }
+@keyframes visit {
+  0% { transform: translate(-50%,-155%) scale(.3) rotate(-18deg); opacity: 0; }
+  13% { transform: translate(-50%,-94%) scale(1.12) rotate(6deg); opacity: 1; }
+  24%, 75% { transform: translate(-50%,-100%); opacity: 1; }
+  100% { transform: translate(-50%,-150%) scale(.7); opacity: 0; }
+}
+@media (max-width: 680px) and (orientation: portrait) {
+  #hud.down #banner { top: 23%; }
+  #spirits .names { grid-template-columns: repeat(auto-fit,minmax(62px,1fr)); }
+  #spirits { flex-direction: column; bottom: max(18px, env(safe-area-inset-bottom)); gap: 14px; }
+}
+@media (max-height: 520px) {
+  #hud.down #banner { top: 53px; font-size: 23px; }
+  #hud.down #banner small { font-size: 13px; }
+  #spirits { bottom: max(6px, env(safe-area-inset-bottom)); gap: 6px; }
+  #spirits > div { padding: 5px 8px; gap: 6px; font-size: 15px; }
+  #spirits svg { width: 54px; }
+  #spirits .names { grid-template-columns: repeat(auto-fit,minmax(66px,1fr)); gap: 4px; }
+  #spirits button { font-size: 14px; }
+  .spirit svg { width: 38px; }
+}

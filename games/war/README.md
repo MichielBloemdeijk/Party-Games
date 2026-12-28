@@ -6,6 +6,10 @@ All games together. Everybody fights over the planets of one galaxy, and every t
 
 Everything works by touch and with a mouse. Tap a planet to go there or to read about it, drag to move the map, and pinch or scroll to zoom. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu.
 
+Picked a planet while friends are still choosing? Tap **Your ship**. Your choice stays put and the bell brings you back with ten seconds left. If you join after a game has started, you can visit your ship or your planet until the results come in. Tap **Back to the map** to return early.
+
+The map plays a short tune when you pick destinations. Other players’ choices answer it. The tune comes back faster in the last ten seconds and stops just before the reveal. Tap **Music on** in your menu to turn it off on this device. You still hear the bell and the game sounds.
+
 - **Start:** pick a length under Mode, and Everybody alone or In pairs under Level. In pairs, pick each other in the menu. Bots fill up the war.
 - **It is saved after every step.** Close it whenever you like, also in the middle of a turn. Whoever opens the page later has their own planets back, on any device with the same code. Whoever plays another game sees a yellow strip while the war waits for them.
 - **Somebody new** takes over a bot, and can join at any time as long as there is one. If a game has already called its players, you can look around the map and vote on the length until that game ends. If you were called and lost your connection, you go straight back into the game.
@@ -26,6 +30,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `bots.ts`, `simulate.ts` | Simulated players, and whole wars between them |
 | `client/view.ts`, `client/art.ts` | The map in 3D |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
+| `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
 | `client/hud.ts` | Texts, buttons and windows |
 | `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |

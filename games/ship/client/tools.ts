@@ -91,7 +91,7 @@ export class Tools implements Hands {
 
   set(mode: Mode): void {
     const p = this.self, home = this.home;
-    if (mode && ((p.on && !home) || p.seat) && mode !== "plan" && mode !== "ships") { this.desk.tell(p.seat ? "Stand up first." : "Go back to your ship first."); return; }
+    if (mode && ((p.on && !home) || (p.seat && !(home && mode === "mail"))) && mode !== "plan" && mode !== "ships") { this.desk.tell(p.seat ? "Stand up first." : "Go back to your ship first."); return; }
     if ((mode === "inside" || mode === "outside") && !this.own) { this.desk.tell(`You can only build on your own ${home ? "planet" : "ship"}. Stickers work everywhere.`); return; }
     this.let();
     this.mode = mode;
