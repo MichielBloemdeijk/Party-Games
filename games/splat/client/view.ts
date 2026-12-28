@@ -481,7 +481,7 @@ export class PaintView {
         const turn = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1).applyQuaternion(now), to), parent = a.hand.parent!.getWorldQuaternion(new THREE.Quaternion()).invert();
         a.hand.quaternion.slerp(parent.multiply(turn).multiply(now), p.zoom);
       }
-      if (w?.look === "bow") this.archer(a, w, colorOf(p), ahead, at.pitch, p.zoom, dt, !p.a.reload && state.phase !== "results" && stands < 0); else if (a.bow) a.bow.obj.visible = false;
+      if (w?.look === "bow") this.archer(a, w, colorOf(p), ahead, at.pitch, p.zoom, dt, !p.a.reload && state.phase !== "results" && stands < 0); else if (a.bow?.obj.visible) { a.bow.obj.visible = false; a.marker.visible = true; }
       a.body.obj.scale.y = up;
       a.crown.visible = id === (this.blocks ? this.order[0] : state.leader);
       a.crown.rotation.y = this.time * 1.5;
