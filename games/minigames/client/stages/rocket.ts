@@ -5,13 +5,15 @@ import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { FLYING, LIT, TAPED } from "../../rules/rocket.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, mat, put } from "../shapes.ts";
+import { G, mat, paint, put } from "../shapes.ts";
 import { model } from "../models.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor } from "../stage.ts";
 import { Scorch } from "../../../../core/client/marks.ts";
 import { Roof, chimney } from "./roof.ts";
 
+const PARTY = ["#ff5a6a", "#ffd23e", "#5fe0ff", "#b98cff", "#7dff9a"];
+const DOWN = new THREE.Vector3(0, -1, 0);
 const OFF = { x: 0, y: -99, z: 0, color: "#000000", power: 0 };
 /** From this many seconds on the fuse, everybody can see that it is almost over. */
 const LAST = 3;
@@ -24,7 +26,7 @@ export class RocketStage extends Stage {
   private roof!: Roof;
   private bulbs = 0;
   private puff = 0;
-  private beep = 0;
+  private beep = 0; private show = 0;
 
   build(): void {
     this.roof = new Roof(this.root, this.k.state().r, this.k.mobile, this.k.mode().floorColor, this.k.content().rocket.main);
@@ -33,7 +35,18 @@ export class RocketStage extends Stage {
     for (let i = 1; i < 12; i++) this.roof.lights.add(OFF);
   }
 
-  override thing(t: Thing): THREE.Object3D | null { return t.kind === "chimney" ? chimney(t.n, t.y < 0 ? 0.68 : 1) : null; }
+  override thing(t: Thing): THREE.Object3D | null { return t.kind === "chimney" ? chimney(t.n, t.y < 0 ? 0.68 : 1) : t.kind === "lamp" ? this.lamp() : null; }
+  /** A searchlight: a beam from the dark, and a bright spot that runs after somebody. */
+  private lamp(): THREE.Object3D {
+    const g = new THREE.Group(), geo = new THREE.CylinderGeometry(0.12, 1, 1, 30, 1, true).translate(0, -0.5, 0), mt = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, vertexShader: "varying float h; void main() { h = uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "varying float h; void main() { gl_FragColor = vec4(vec3(1., .93, .66) * (.05 + .16 * h), 1.); }" }), beam = new THREE.Mesh(geo, mt), spot = new THREE.Mesh(G.spot, paint("#fff2b8", 0.42, true));
+    beam.renderOrder = 6; beam.frustumCulled = false; spot.position.y = 0.03; spot.renderOrder = 2; g.add(beam, spot); g.userData = { beam, spot, free: () => { geo.dispose(); mt.dispose(); } }; return g;
+  }
+  override moveThing(t: Thing, o: THREE.Object3D): void {
+    if (t.kind !== "lamp") return;
+    const { beam, spot } = o.userData as Record<string, THREE.Mesh>, late = 1 - Math.min(1, t.v / Math.max(0.1, this.k.content().rocket.main.pause)), size = 1.55 - late * 0.45, side = t.x < 0 ? -1 : 1, up = new THREE.Vector3(side * 6 - t.x * 0.4, 9, -7);
+    beam.position.copy(up); beam.quaternion.setFromUnitVectors(DOWN, up.clone().negate().normalize()); beam.scale.set(size, up.length(), size); spot.scale.setScalar(size);
+    const close = t.target === this.k.me || late > 0.6; this.k.marks.ring(t.x, t.y, size, late > 0.6 && Math.sin(this.time * 34) > 0 ? "#ff5a3a" : "#ffe27a", { width: 0.12, alpha: close ? 1 : 0.7, urgent: late });
+  }
 
   /** The rocket, with its fuse on the outside, that gets shorter. Its nose points up. */
   private rocket(): THREE.Group {
@@ -91,6 +104,13 @@ export class RocketStage extends Stage {
     this.shown = 0;
     this.roof.onBreak ??= (r) => this.burnt.within(r + 0.2);
     this.roof.update(dt);
+    // Afterwards all rockets that are left go up behind the winner.
+    if (this.k.state().phase === "results" && (this.show -= dt) < 0) {
+      this.show = this.k.mobile ? 0.4 : 0.22; const side = Math.random() < 0.5 ? -1 : 1, x = side * (2.5 + Math.random() * 6), z = -3 - Math.random() * 5, y = 2 + Math.random() * 1.7, c = PARTY[Math.floor(Math.random() * PARTY.length)], F = this.k.fx;
+      // Big pieces: behind the winner the picture is blurred.
+      for (let i = 1; i < 7; i++) F.smoke(x, y * (i / 7), z, 1, "#d6cde2", { speed: 0.3, up: 1, size: 0.4, life: 0.6, alpha: 0.5 });
+      F.burst(x, y, z, 30, c, { speed: 6, up: 2, size: 0.5, life: 1, gravity: 4, glow: 1.6 }); F.glow(x, y, z, 2.6, c, 0.28); F.star(x, y, z, 1.6, c, 0.16); play("boom", 0.16, 1.7);
+    }
     const s = this.k.state(), F = this.k.fx, on = s.phase === "playing" || s.phase === "results"; this.roof.crack(on ? s.r : this.madeFor, dt, F);
     if (this.roof.next && s.phase === "playing") this.k.marks.ring(0, 0, this.roof.next + 0.2, "#ff5a2a", { width: 0.12, urgent: 1 });
     // Somebody is cooking, everywhere.
@@ -105,13 +125,19 @@ export class RocketStage extends Stage {
     if (f.k !== "do") return false;
     const near = f.id === this.k.me ? 1 : this.k.near(f.x, f.y) * 0.6;
     if (f.what === "tape") { play("throw", near); this.k.fx.burst(f.x, 1, f.y, 10, "#e6dfd2", { speed: 4, size: 0.18 }); this.k.fx.star(f.x, 1.2, f.y, 0.8, "#ffe27a", 0.15); if (f.id === this.k.me) { this.k.fx.shake(0.2); navigator.vibrate?.(60); } }
+    if (f.what === "slam") { sound("whoom", near, 1.5); play("smash", near * 0.5, 1.6); this.k.fx.star(f.x, 1.1, f.y, 1.2, "#ff8a4a", 0.15); this.k.fx.ring(f.x, f.y, 1.9, "#ffb04a", 0.35); this.k.fx.dust(f.x, f.y, 8, { color: "#b9a8c4", a: f.a, cone: 1, speed: 8, size: 0.6, life: 0.5 }); this.k.fx.sparks(f.x, 1.1, f.y, 14, "#ffd08a", { a: f.a, cone: 1.2, speed: 10, up: 4, life: 0.35 }); if (near > 0.5) this.k.fx.shake(0.3); }
+    if (f.what === "slip") { sound("whistle", near * 0.7, 1.9); this.k.fx.ring(f.x, f.y, 1.7, "#7fe0ff", 0.35); this.k.fx.star(f.x, 1.1, f.y, 0.9, "#c8f4ff", 0.14); }
     if (f.what === "crack") { sound("whoom", 0.7, 0.6); this.k.fx.shake(0.25); }
     if (f.what === "fall") { play("smash", 0.8); this.k.fx.shake(0.55); navigator.vibrate?.(60); }
     if (f.what === "light") play("wall", near);
     if (f.what === "joust") { sound("ding", 1, 0.75); sound("whoom", 0.9, 1.2); this.k.fx.shake(0.25); }
+    if (f.what === "search") { sound("whistle", 0.3, 1.4); sound("tick", 0.7, 0.7); }
+    if (f.what === "everybody") { sound("ding", 1, 0.6); sound("whoom", 1, 0.8); this.k.fx.shake(0.35); }
+    if (f.what === "revenge") { sound("ding", f.id === this.k.me ? 1 : 0.6, 1.4); this.k.fx.ring(f.x, f.y, 2.2, "#fff1a8", 0.6); this.k.fx.burst(f.x, 1, f.y, 14, "#ffe37a", { speed: 4, up: 6, size: 0.22, life: 0.7, glow: 1.5 }); }
     if (f.what === "fly") { play("dash", 1, 2); play("shot", near * 0.5); this.k.fx.dust(f.x, f.y, 6, { color: "#b9a8c4", a: f.a + Math.PI, cone: 1.4, speed: 6, size: 0.6, life: 0.5 }); }
     return true;
   }
+  override haunt(): [string, string, number?] { return ["Boo!", "Push somebody just before the bang, and you are back", this.k.content().world.main.ghostRange]; }
   override buttons(p: Player): [string, string] { return !p.alive || p.tag >= LIT ? ["", ""] : ["Dash", p.tag === TAPED ? "Launch" : ""]; }
   override how(): [string, string] { return ["Dash", "Launch your rocket"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 : super.ready(p, b); }
@@ -120,6 +146,9 @@ export class RocketStage extends Stage {
     // Two left, and both have one.
     const up = [...this.k.state().players.values()].filter((q) => q.inGame && q.alive);
     if (up.length === 2 && up.every((q) => q.tag)) return p.tag === TAPED ? "Duel! Launch and hit first!" : "Steer into them!";
-    return p.tag === TAPED ? "Touch somebody, or launch yourself at them!" : p.tag ? "Steer into somebody!" : "";
+    const s = this.k.state(), c = this.k.content().rocket.main;
+    if (p.tag === TAPED && c.time - s.timer < c.finale) return "Everybody has one! Launch and hit!";
+    if (!p.tag) for (const t of s.things.values()) if (t.kind === "lamp") return t.target === this.k.me ? "The light wants you! Run!" : "Stay out of the light";
+    return p.tag === TAPED ? "Dash into somebody, or launch yourself at them!" : p.tag ? "Steer into somebody!" : "";
   }
 }
