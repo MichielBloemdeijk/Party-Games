@@ -7,7 +7,7 @@ import type { Command } from "./schema.ts";
 export interface Mover {
   x: number; y: number; vx: number; vy: number; mx: number; my: number; aim: number;
   dashT: number; dashX: number; dashY: number; dashCd: number;
-  air: number; fall: number; alive: boolean; ghost: boolean;
+  air: number; fall: number; alive: boolean; ghost: boolean; giant: number;
 }
 
 export interface MoveWorld<W extends Solid = Solid> {
@@ -34,8 +34,11 @@ export function* solids<B, O>(s: { barriers: { values(): Iterable<B> }; obstacle
 export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef, world: MoveWorld<W>, dt: number): void {
   if (!p.alive) { if (p.ghost) stepGhost(p, cmd, world.rules, world.grid.reach, dt); return; }
   const R = world.rules;
-  const speed = C.moveSpeed * R.speedScale;
+  const speed = C.moveSpeed * R.speedScale * (p.giant > 0 ? R.giantSpeed : 1);
 
+  p.dashCd = Math.max(0, p.dashCd - dt);
+  // Just over the edge, a dash still brings you back.
+  if (p.fall > 0 && p.fall < R.edgeSave && cmd.dash && p.dashCd <= 0 && !world.frozen) p.fall = p.air = 0;
   if (p.fall > 0) {
     p.fall += dt;
     const drag = Math.exp(-3 * dt);
@@ -46,7 +49,6 @@ export function stepPlayer<W extends Solid>(p: Mover, cmd: Command, C: ClassDef,
   }
 
   p.aim = cmd.aim;
-  p.dashCd = Math.max(0, p.dashCd - dt);
   if (world.frozen) return;
 
   let ix = cmd.mx, iy = cmd.my;

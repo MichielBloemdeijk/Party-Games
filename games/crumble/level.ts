@@ -57,6 +57,15 @@ function building(level: LevelDef): number[] {
   });
 }
 
+const small = new WeakMap<LevelDef, LevelDef>();
+/** The level as it is played with this many people: some have a smaller map for a small group. */
+export function sized(level: LevelDef, few: boolean): LevelDef {
+  if (!few || !level.smallMap.trim()) return level;
+  let s = small.get(level); if (!s) small.set(level, (s = { ...level, map: level.smallMap, smallMap: "" })); return s;
+}
+/** Below this many people, a level with a small map uses it. */
+export const FEW = 8;
+
 /** The starting state of every tile. */
 export function buildLevel(level: LevelDef): number[] {
   const map = readMap(level), legend = LEGEND[level.grid];
