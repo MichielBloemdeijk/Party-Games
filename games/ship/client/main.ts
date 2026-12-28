@@ -6,7 +6,7 @@ import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, roundOver, save, saved, startSound, visiting } from "../../../core/client/session.ts";
-import { deckOf, type Deck } from "../deck.ts";
+import { deckOf, outlook, type Deck } from "../deck.ts";
 import { pick, type Prey } from "../glove.ts";
 import { homeAt } from "../home.ts";
 import { store } from "../library.ts";
@@ -37,7 +37,7 @@ banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
-const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
+const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "ships") tools.set("ships"); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
 const desk: Desk = { state, me, order, content: () => content!, album: () => album, tell: toast, may: (part) => mayUse(state, me, part, content!.world.main) };
 
 const look = new Looker(), view = new ShipView(canvas), pics = new Pictures(view.renderer), tools = new Tools(view, look, desk, pics), panels = new Panels(desk, tools, pics), show = new ShowView(desk, pics);
@@ -217,7 +217,7 @@ function arrive(p: Player): void {
   else if (p.seat && ship.pieces.get(String(p.seat))?.what !== "captain") { look.yaw = Math.PI / 2; look.pitch = 0; }
   else if (p.seat) { const s = ship.pieces.get(String(p.seat)), [fx, fy] = s ? rotate(turnOf(s), [0, 1, 0]) : [0, 1]; look.yaw = Math.abs(fx) + Math.abs(fy) > 0.1 ? Math.atan2(fy, fx) : Math.PI / 2; look.pitch = -0.12; }
   else if (p.on) { look.yaw = 0; look.pitch = -0.2; }
-  else if (before.split(",")[2] === "0" || !before) { const r = [...ship.rooms.values()], cx = (r.reduce((n, q) => n + q.x, 0) / r.length) * C, cy = (r.reduce((n, q) => n + q.y, 0) / r.length) * C; look.yaw = Math.atan2(cy - p.y, cx - (p.x - ship.slot * 100)); look.pitch = 0; }
+  else if (before.split(",")[2] === "0" || !before) { const d = deckOf(ship); look.yaw = outlook(d, p.x - d.ox, p.y, [...state.players.values()].filter((q) => q !== p && q.alive && !q.on && q.ship === p.ship).map((q) => [q.x - d.ox, q.y] as const)); look.pitch = 0; }
 }
 
 /** While the war shows its own map over this page, nothing has to be drawn. It is all still here when you come back. */

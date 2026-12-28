@@ -102,6 +102,8 @@ export class Captain {
   /** The table opens a map during the war and takes you to the owner’s planet between wars. */
   label(aim: Aim | null): Aim | null {
     const self = this.desk.state.players.get(this.desk.me)!;
+    // The big screen says who is here tonight, and brings you to them.
+    if (!war.map && this.here && this.look.pitch > 0.24) { const s = this.ship!, q = [...s.pieces.values()].find((o) => o.what === "captain"), [fx, fy] = q ? rotate(turnOf(q), [0, 1, 0]) : [0, 1]; if (Math.cos(this.look.yaw - Math.atan2(fy, fx)) > 0.8) return { label: "Visit somebody", order: { k: "ships" } as unknown as Order }; }
     if (self.on || !aim || aim.order.k !== "use" || this.ship?.pieces.get(String(aim.order.id))?.what !== "holo") return aim;
     if (war.map) return calls() ? { ...aim, label: "Your turn! Open the star map" } : aim;
     const id = self.ship, home = this.desk.state.homes.get(id);
