@@ -1,0 +1,44 @@
+#game { cursor: default; }
+/* The kit's board and buttons say less than the panels of a race. */
+.gh-board, .gh-acts { display: none; }
+.race-hud { --ink: #0b1030; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; font-family: var(--title); font-weight: 900; color: #fff; }
+.race-hud.on { opacity: 1; }
+.race-hud:not(.racing) > :not(.race-lights, .race-note, .race-table) { opacity: 0; }
+.race-hud.tabled .race-note { opacity: 0 !important; }
+.race-place { position: absolute; left: calc(var(--safe-l) + 60 * var(--u)); top: calc(var(--safe-t) - 8 * var(--u)); display: flex; align-items: baseline; -webkit-text-stroke: .14em var(--ink); paint-order: stroke fill; }
+.race-place b { font-size: calc(92 * var(--u)); line-height: 1; font-style: italic; }
+.race-place span { font-size: calc(26 * var(--u)); margin-left: .1em; }
+.race-lap { position: absolute; left: 50%; top: var(--safe-t); translate: -50% 0; font-size: calc(30 * var(--u)); padding: .1em .7em .16em; background: #10143bdd; border: calc(3 * var(--u)) solid var(--ink); border-radius: .4em; }
+.race-map { position: absolute; right: var(--safe-r); top: var(--safe-t); width: calc(230 * var(--u)); }
+.race-tower { position: absolute; left: var(--safe-l); top: calc(var(--safe-t) + 96 * var(--u)); width: calc(210 * var(--u)); height: calc(var(--count, 8) * 31 * var(--u)); font-size: calc(17 * var(--u)); }
+.race-tower > div { position: absolute; left: 0; right: 0; height: calc(28 * var(--u)); translate: 0 calc(var(--n) * 31 * var(--u)); transition: translate .35s cubic-bezier(.3, 1.3, .5, 1); display: flex; align-items: center; gap: .4em; padding-right: .5em; background: linear-gradient(90deg, #10143bee, #10143b99); border-left: calc(5 * var(--u)) solid var(--c); border-radius: .25em; }
+.race-tower > .mine { background: #fff; color: var(--ink); }
+.race-tower b { width: 1.5em; text-align: right; } .race-tower span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .race-tower em { font-style: normal; font-variant-numeric: tabular-nums; opacity: .85; font-size: .88em; }
+.race-tower .gh-head { font-size: calc(17 * var(--u)); }
+.race-slot { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 58 * var(--u)); translate: -50% 0; width: calc(74 * var(--u)); height: calc(74 * var(--u)); border-radius: calc(18 * var(--u)); border: calc(4 * var(--u)) solid var(--ink); background: #10143baa; display: grid; place-items: center; }
+.race-slot i { font-size: calc(46 * var(--u)); line-height: 0; color: #ffd23d; } .race-slot svg { width: 1em; height: 1em; } .race-slot span { position: absolute; bottom: calc(100% + 4 * var(--u)); font-size: calc(17 * var(--u)); white-space: nowrap; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; }
+.race-slot.got { background: #7a3df0; } .race-slot.rolling { opacity: .8; } .race-slot[data-item="cone"] i { color: #ff8a3a; } .race-slot[data-item="toy"] i { color: #ff5a78; } .race-slot[data-item="bag"] i { color: #9fe4ff; } .race-slot[data-item="safety"] i { color: #fff; } .race-slot[data-item="juice"] i { color: #5dffb0; }
+.race-dash { position: absolute; left: 50%; bottom: var(--safe-b); translate: -50% 0; display: flex; align-items: center; gap: calc(12 * var(--u)); }
+.race-speed { width: calc(120 * var(--u)); text-align: right; -webkit-text-stroke: .14em var(--ink); paint-order: stroke fill; } .race-speed b { font-size: calc(44 * var(--u)); line-height: 1; font-variant-numeric: tabular-nums; font-style: italic; } .race-speed span { font-size: calc(15 * var(--u)); }
+.race-battery { position: relative; width: calc(330 * var(--u)); height: calc(30 * var(--u)); border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); background: #10143bdd; overflow: hidden; box-shadow: 0 0 0 calc(4 * var(--u)) var(--spark, transparent); }
+.race-battery i { display: block; height: 100%; background: linear-gradient(#8dffd6, #1fd79a); } .race-battery.boosting i { background: linear-gradient(#c9f6ff, #34c8ff); } .race-battery.surge i { background: linear-gradient(#ffc4f8, #ff3df0); } .race-battery.low i { background: #ff5a4f; }
+.race-battery span { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(25% - 3px), #0b103088 calc(25% - 3px) 25%); }
+.race-lights { position: absolute; left: 50%; top: 17%; translate: -50% 0; display: flex; gap: calc(12 * var(--u)); padding: calc(12 * var(--u)); background: #0e1230; border: calc(4 * var(--u)) solid var(--ink); border-radius: calc(16 * var(--u)); opacity: 0; transition: opacity .25s; }
+.race-lights.on { opacity: 1; } .race-lights i { width: calc(52 * var(--u)); height: calc(52 * var(--u)); border-radius: 50%; background: #38162a; box-shadow: inset 0 4px 8px #0008; } .race-lights i.lit { background: radial-gradient(circle at 38% 32%, #ffb3b3, #ff2038 58%); box-shadow: 0 0 calc(26 * var(--u)) #ff2038; } .race-lights.go i { background: radial-gradient(circle at 38% 32%, #d0ffd9, #20e070 58%); box-shadow: 0 0 calc(26 * var(--u)) #20e070; }
+.race-note { position: absolute; left: 50%; top: calc(var(--safe-t) + 60 * var(--u)); translate: -50% 0; font-size: calc(24 * var(--u)); padding: .15em .8em .2em; color: var(--ink); background: #fff; border-radius: .4em; opacity: 0; transition: opacity .15s; white-space: nowrap; } .race-note.on { opacity: 1; }
+.race-table { position: absolute; left: 50%; top: 50%; translate: -50% -50%; min-width: calc(420 * var(--u)); display: none; padding: calc(14 * var(--u)) calc(18 * var(--u)); background: #10143bf2; border: calc(5 * var(--u)) solid var(--ink); border-radius: calc(20 * var(--u)); } .tabled .race-table { display: grid; gap: calc(4 * var(--u)); }
+.race-table h2 { margin: 0 0 .2em; font-size: calc(28 * var(--u)); text-align: center; } .race-table > div { display: flex; align-items: center; gap: .6em; font-size: calc(21 * var(--u)); padding: 0 .5em; border-left: calc(6 * var(--u)) solid var(--c); background: #ffffff12; border-radius: .3em; } .race-table b { width: 1.4em; } .race-table span { flex: 1; } .race-table em { font-style: normal; color: #5dffb0; } .race-table strong { width: 2em; text-align: right; }
+
+.act.race-drift, .act.race-boost, .act.race-item { border: 4px solid var(--ink, #0b1030); }
+.act.race-drift { width: 104px; height: 104px; right: calc(var(--right) + 2px); bottom: calc(var(--bottom) + 4px); background: #ffb02e; }
+.act.race-boost { width: 88px; height: 88px; right: calc(var(--right) + 112px); bottom: calc(var(--bottom) + 0px); background: conic-gradient(#3ce6b0 var(--ready, 100%), #4b5a97 0) border-box; }
+.act.race-item { width: 78px; height: 78px; right: calc(var(--right) + 18px); bottom: calc(var(--bottom) + 118px); background: #b07bff; } .act.race-item.wait { background: #4b5a97; }
+.stick.brake { background: #ff3b3b66; }
+body.touch .race-dash { bottom: auto; top: calc(var(--safe-t) + 46px); } body.touch .race-battery { width: 170px; height: 18px; } body.touch .race-speed { width: 74px; } body.touch .race-slot { bottom: auto; top: calc(var(--safe-t) + 78px); width: 54px; height: 54px; } body.touch .race-slot i { font-size: 34px; } body.touch .race-slot span { bottom: auto; top: 100%; }
+body.touch .race-note { top: calc(var(--safe-t) + 136px); }
+@media (max-width: 940px), (max-height: 530px), (max-aspect-ratio: 1/1) {
+  .race-lap { font-size: 18px; } .race-place b { font-size: 52px; } .race-place span { font-size: 16px; } .race-note { font-size: 16px; } .race-table > div { font-size: 15px; } .race-table { min-width: 290px; } .race-table h2 { font-size: 19px; }
+  .race-tower { top: calc(var(--safe-t) + 54px); width: 118px; font-size: 12px; height: auto; } .race-tower > div { height: 20px; translate: 0 calc(var(--n) * 22px); } .race-tower span { display: none; } .race-tower em { margin-left: auto; } .race-tower .gh-head { font-size: 12px; } .race-map { width: 128px; }
+}
+@media (max-height: 530px) { .race-tower > div:nth-child(n) { visibility: visible; } .race-lights { top: 30%; } }
+@media (max-aspect-ratio: 1/1) { .race-lap { top: calc(var(--safe-t) + 2px); left: 52%; } .race-tower { top: calc(var(--safe-t) + 70px); } .race-lights { top: 24%; } .race-lights i { width: 34px; height: 34px; } }
