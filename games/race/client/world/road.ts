@@ -113,7 +113,7 @@ export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THR
         const j = (i + 1) % p.n; if (p.hole[i] || p.hole[j]) continue;
         const h = p.half[i], h2 = p.half[j], own = p.ground === "road" ? main : rgb(look.ground[p.ground as "sand"] ?? look.road), m: [number, number] = [number ? 0 : line.lat[i], wear[i]], m2: [number, number] = [number ? 0 : line.lat[j], wear[j]], parts = number ? 2 : 4;
         for (let k = 0; k < parts; k++) { const a = (k / parts) * 2 - 1, b = ((k + 1) / parts) * 2 - 1; let c = own; if (software && !number) { const d = Math.abs((a + b) / 2 * h - line.lat[i]), w = 1 - 0.34 * Math.max(0, 1 - d / 4) * wear[i]; c = [own[0] * w, own[1] * w, own[2] * w]; } strip(i, j, a * h, b * h, a * h2, b * h2, number ? 3 : 0, c, m, m2); }
-        if (software && !number && i % 5 < 2) strip(i, j, -0.12, 0.12, -0.12, 0.12, 0, rgb(look.line), m, m2, 0.02, 0.02);
+        if (software && !number && look.style !== 2 && i % 5 < 2) strip(i, j, -0.12, 0.12, -0.12, 0.12, 0, rgb(look.line), m, m2, 0.02, 0.02);
         const bent = Math.abs(p.bend[i]) > 0.004 || Math.abs(p.bend[(i + 7) % p.n]) > 0.006 || Math.abs(p.bend[(i + p.n - 7) % p.n]) > 0.006;
         for (const side of [-1, 1] as const) {
           const wide = side > 0 ? p.right : p.left, ground = GROUNDS[side > 0 ? p.rightGround[i] : p.leftGround[i]], gc = rgb(look.ground[ground as "sand"] ?? look.road), k = Math.min(KERB, wide[i]), k2 = Math.min(KERB, wide[j]), up1 = bent && !number ? 0.07 : 0;

@@ -74,7 +74,7 @@ export class Yard {
   }
   /** A board on two legs beside the road, that looks at who comes. */
   sign(s: number, side: number, cell: Cell, o: { w?: number; h?: number; up?: number; glow?: number; off?: number; p?: Path; turn?: number; pole?: string } = {}): void {
-    const p = o.p ?? this.main, w = this.at(s, side * (this.wall(s, side, p) + (o.off ?? 1.6)), 0, p), W = o.w ?? 4, H = o.h ?? W / 4, up = o.up ?? 2, k = this.kit, foot = Math.min(0, Math.max(-9, this.ground(w.x, w.z, w.y) - w.y)); if (this.blocks(w.x, w.z, w.y, p, W * 0.4 + 0.5)) return; k.put(w.x, w.y, w.z, w.turn + (o.turn ?? 0));
+    const p = o.p ?? this.main, w = this.at(s, side * (this.wall(s, side, p) + (o.off ?? 1.6)), 0, p), W = o.w ?? 4, H = o.h ?? W / 4, up = o.up ?? 2, k = this.kit, foot = Math.min(0, Math.max(-9, this.ground(w.x, w.z, w.y) - w.y)); if (this.blocks(w.x, w.z, w.y, p, W * 0.4 + 0.5) || (W > 2 && this.taken.some((q) => Math.hypot(q.x - w.x, q.z - w.z) < q.r + W * 0.5 + 1))) return; k.put(w.x, w.y, w.z, w.turn + (o.turn ?? 0));
     for (const z of W > 2 ? [-W * 0.35, W * 0.35] : [0]) k.box(0.08, foot, z, 0.13, up + H - foot, 0.13, { color: o.pole ?? "#30365c" });
     k.box(0.02, up - 0.08, 0, 0.1, H + 0.16, W + 0.16, { color: "#1b2040", foot: 1 }); k.quad([-0.05, up, -W / 2], [-0.05, up, W / 2], [-0.05, up + H, W / 2], [-0.05, up + H, -W / 2], { color: "#ffffff", cell, glow: o.glow ?? 0.35 });
   }

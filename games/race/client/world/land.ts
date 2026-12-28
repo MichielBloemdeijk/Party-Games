@@ -33,7 +33,7 @@ function landMaterial(style: 0 | 1 | 2): THREE.Material {
 }
 
 export function landOf(o: LandOptions): THREE.Mesh[] {
-  const { xs, zs } = o, X = xs.length, Z = zs.length, h = new Float64Array(X * Z), out: THREE.Mesh[] = [], PART = 14, at = (i: number, k: number) => h[Math.max(0, Math.min(X - 1, i)) + Math.max(0, Math.min(Z - 1, k)) * X];
+  const { xs, zs } = o, X = xs.length, Z = zs.length, h = new Float64Array(X * Z), out: THREE.Mesh[] = [], PART = 27, at = (i: number, k: number) => h[Math.max(0, Math.min(X - 1, i)) + Math.max(0, Math.min(Z - 1, k)) * X];
   for (let k = 0; k < Z; k++) for (let i = 0; i < X; i++) h[i + k * X] = o.high(xs[i], zs[k]);
   const none = (i: number, k: number) => i < 0 || k < 0 || i >= X - 1 || k >= Z - 1 || !!o.hole?.((xs[i] + xs[i + 1]) / 2, (zs[k] + zs[k + 1]) / 2);
   for (let K = 0; K < Z - 1; K += PART) for (let I = 0; I < X - 1; I += PART) {

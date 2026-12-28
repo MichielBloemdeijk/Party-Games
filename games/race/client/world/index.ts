@@ -38,7 +38,7 @@ export class World {
 
   /** The arch at the line, with the five lights that tell when to go. */
   private gate(place: Place): THREE.InstancedMesh {
-    const y = this.yard, s = 13, q = y.at(s, 0), k = y.kit, c = paper().cells, dusk = place.mood === "dusk"; y.arch(s, c.start, { high: 9.4, tall: 2.5, glow: 1.3, color: dusk ? "#5a3a34" : "#2a3058", lamp: dusk ? "#ffd08a" : "#fff0d0" });
+    const y = this.yard, s = 13, q = y.at(s, 0), k = y.kit, c = paper().cells, dusk = place.mood === "dusk"; y.arch(s, c.start, { high: 9.4, tall: 2.5, glow: dusk ? 0.35 : 0.75, color: dusk ? "#5a3a34" : "#2a3058", lamp: dusk ? "#ffd08a" : "#fff0d0" });
     k.put(q.x, q.y, q.z, q.turn); k.box(-0.7, 7, 0, 0.7, 2.1, 10.2, { color: "#12152c", foot: 1 }, { under: true }); for (const e of [-4, 4]) k.box(-0.3, 9, e, 0.3, 0.6, 0.3, { color: "#12152c" }); for (let i = 0; i < 5; i++) k.box(-1.15, 8.75, (i - 2) * 1.95, 0.5, 0.14, 1.6, { color: "#262b4c", foot: 1 });
     const m = new THREE.InstancedMesh(new THREE.CircleGeometry(0.72, 24), new THREE.MeshBasicMaterial(), 5), o = new THREE.Object3D(); for (let i = 0; i < 5; i++) { const [x, h, z] = k.world(-1.08, 8.02, (i - 2) * 1.95); o.position.set(x, h, z); o.rotation.y = -q.turn - Math.PI / 2; o.updateMatrix(); m.setMatrixAt(i, o.matrix); m.setColorAt(i, this.color.set("#2a1520")); } m.computeBoundingSphere(); this.obj.add(m); return m;
   }

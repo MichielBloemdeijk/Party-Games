@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { software } from "../../../../core/client/device.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
 import { water } from "../../../../core/client/nature.ts";
 import { skyline } from "../../../../core/client/sky.ts";
@@ -24,6 +25,16 @@ export function groundOf(t: Track): (x: number, z: number) => number {
   return (x, z) => { if (hole(x, z)) return WATER; let most = 0; for (const [a, b, wide, down] of low) { const f = Math.hypot(a - x, b - z) - wide; if (f < 20) most = Math.max(most, down * Math.min(1, (20 - f) / 8)); } return STREET - most; };
 }
 
+/** The windows of the town are drawn by a shader. The light version of the graphics has none, so there the walls get a small picture with windows. */
+let panes: THREE.MeshLambertMaterial | null = null;
+function lights(m: THREE.Mesh): THREE.Mesh {
+  if (!software) return m;
+  const draw = (wall: string, glass: (n: number) => string) => { const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d")!; g.fillStyle = wall; g.fillRect(0, 0, 128, 128); for (let i = 0; i < 16; i++) { g.fillStyle = glass(i); g.fillRect((i & 3) * 32 + 9, (i >> 2) * 32 + 8, 14, 18); } const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }, on = (n: number) => (n * 7) % 16 < 7;
+  panes ??= new THREE.MeshLambertMaterial({ vertexColors: true, map: draw("#ffffff", (n) => (on(n) ? "#ffd58a" : "#5a628c")), emissive: "#ffffff", emissiveMap: draw("#000000", (n) => (on(n) ? "#d8963c" : "#000000")) });
+  const w = m.geometry.getAttribute("wall"), k = m.geometry.getAttribute("kind"), uv = new Float32Array(w.count * 2); for (let i = 0; i < w.count; i++) if (k.getX(i) < 0.5) { const s = Math.round(k.getY(i)); uv[i * 2] = w.getX(i) / 7.2 + s / 4; uv[i * 2 + 1] = w.getY(i) / 7.6 + (s % 5) / 4; } else uv[i * 2] = uv[i * 2 + 1] = 0.01;
+  m.geometry.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); (m.material as THREE.Material).dispose(); m.material = panes; return m;
+}
+
 export function build(y: Yard): void {
   const { kit: k, rnd, main } = y, c = paper().cells, P = paper().sponsors;
   // Lamps along the road: warm in the streets, cold on the bridge, and none in the tunnel, which has its own.
@@ -40,19 +51,19 @@ export function build(y: Yard): void {
   bridge(y); tunnel(y, T0, T1); market(y);
 
   // The town: lots on a grid, high at the back, shops and lower houses along the road.
-  const towns = Array.from({ length: 6 }, (_, i) => new Town({ street: STREET, seed: 11 + i, lit: 0.4, haze: "#6a4a3c", walls: ["#5c6aa8", "#7a63a8", "#4a7fa8", "#8a6aa0", "#a86f78", "#5f8f96", "#9a7a62"], roofs: ["#4a4f86", "#6b4a78", "#3f6a80"] })), town = (x: number) => towns[Math.max(0, Math.min(5, Math.floor((x + 330) / 140)))];
+  const towns = Array.from({ length: 15 }, (_, i) => new Town({ street: STREET, seed: 11 + i, lit: 0.4, haze: "#6a4a3c", walls: ["#5c6aa8", "#7a63a8", "#4a7fa8", "#8a6aa0", "#a86f78", "#5f8f96", "#9a7a62"], roofs: ["#4a4f86", "#6b4a78", "#3f6a80"] })), town = (x: number, z: number) => towns[Math.max(0, Math.min(4, Math.floor((x + 372) / 186))) + 5 * Math.max(0, Math.min(2, Math.floor((z + 8) / 150)))];
   for (let x = -372; x < 560; x += 19) for (let z = -8; z < 440; z += 19) {
     const px = x + (rnd() - 0.5) * 3, pz = z + (rnd() - 0.5) * 3, free = y.free(px, pz); if (free < 11.5 || pz < 20 || free > 105 || (px > CANAL[0] - 13 && px < CANAL[1] + 13 && pz > 164)) continue;
     // Nothing on stands, and room for the docks.
     if ((pz < 44 && px > -145 && px < 75) || (px > 340 && px < 440 && pz > 150 && pz < 270 && free < 40) || (px > -240 && px < -180 && pz > 262) || (Math.abs(px + 155) < 22 && pz > 74 && pz < 148)) continue;
     if (y.taken.some((q) => Math.hypot(q.x - px, q.z - pz) < q.r + 8.5)) continue;
     const near = free < 26, w = 12.5 + rnd() * 3.5, d = 12.5 + rnd() * 3.5, tall = near ? 7 + rnd() ** 2 * 15 : 13 + rnd() ** 1.7 * 42; if (!near && rnd() < 0.18) continue;
-    town(px).house({ x: px, z: pz, w, d, top: STREET + 3.2 + Math.round(tall / 1.9) * 1.9, roof: tall > 13 ? "flat" : undefined });
+    town(px, pz).house({ x: px, z: pz, w, d, top: STREET + 3.2 + Math.round(tall / 1.9) * 1.9, roof: tall > 13 ? "flat" : undefined });
     if (near && rnd() < 0.5) { const h = 4 + rnd() * 3, side = rnd() < 0.5 ? 1 : -1, cell = [c.noodles, c.hotel, c.arcade, c.fish, c.ferry][Math.floor(rnd() * 5)], color = [PINK, CYAN, "#ffcf6a", "#8dff9a"][Math.floor(rnd() * 4)]; k.put(px, STREET, pz + side * (d / 2 + 0.3), side > 0 ? 0 : Math.PI); k.box(0, h - 0.1, -0.1, 5.8, 1.6, 0.25, { color }); k.board(0, h, 0.04, 5.6, 1.4, cell, 1.5); y.light.add(px, h, pz + side * (d / 2 + 2), color, 1.1, 13); }
   }
   // Towers that you see from everywhere, with a red lamp on top.
-  for (const [x, z, h, w] of [[60, 120, 74, 20], [28, 98, 58, 16], [96, 96, 66, 17], [250, 160, 86, 22], [286, 190, 60, 17], [395, 210, 52, 15], [-55, 190, 64, 18], [510, 60, 70, 20], [-300, 330, 70, 22], [40, 330, 80, 22], [200, 360, 66, 20], [-120, 360, 58, 20]] as const) { const t = town(x); if (y.free(x, z) < w * 0.75) continue; t.walls(x, z, w, w, STREET, h * 0.72, "#4f5d9c"); t.top(x, z, w, w, h * 0.72, "#30375f"); t.walls(x, z, w * 0.7, w * 0.7, h * 0.72, h, "#5f6db0"); t.top(x, z, w * 0.7, w * 0.7, h, "#30375f"); k.put(x, h, z); k.pole(0, 0, 0, 0.3, 9, { color: "#4a5488" }, 5, 0.1); y.glows.push({ x, y: h + 9, z, color: "#ff3048", size: 5, power: 0.8, floor: -400 }); for (const e of [-1, 1]) for (const f of [-1, 1]) k.box((e * w) / 2, -h * 0.28, (f * w) / 2, 0.35, 0.35, 0.35, { color: CYAN, glow: 2 }); for (const [a, b, u, v] of [[0, w / 2 + 0.1, w, 0.2], [0, -w / 2 - 0.1, w, 0.2], [w / 2 + 0.1, 0, 0.2, w], [-w / 2 - 0.1, 0, 0.2, w]]) k.box(a, -h * 0.28 - 0.25, b, u, 0.3, v, { color: [CYAN, PINK, "#ffd23d"][Math.floor(x + 400) % 3], glow: 2.2, foot: 1 }); }
-  for (const t of towns) y.extra.push(t.mesh(false));
+  for (const [x, z, h, w] of [[60, 120, 74, 20], [28, 98, 58, 16], [96, 96, 66, 17], [250, 160, 86, 22], [286, 190, 60, 17], [395, 210, 52, 15], [-55, 190, 64, 18], [510, 60, 70, 20], [-300, 330, 70, 22], [40, 330, 80, 22], [200, 360, 66, 20], [-120, 360, 58, 20]] as const) { const t = town(x, z); if (y.free(x, z) < w * 0.75) continue; t.walls(x, z, w, w, STREET, h * 0.72, "#4f5d9c"); t.top(x, z, w, w, h * 0.72, "#30375f"); t.walls(x, z, w * 0.7, w * 0.7, h * 0.72, h, "#5f6db0"); t.top(x, z, w * 0.7, w * 0.7, h, "#30375f"); k.put(x, h, z); k.pole(0, 0, 0, 0.3, 9, { color: "#4a5488" }, 5, 0.1); y.glows.push({ x, y: h + 9, z, color: "#ff3048", size: 5, power: 0.8, floor: -400 }); for (const e of [-1, 1]) for (const f of [-1, 1]) k.box((e * w) / 2, -h * 0.28, (f * w) / 2, 0.35, 0.35, 0.35, { color: CYAN, glow: 2 }); for (const [a, b, u, v] of [[0, w / 2 + 0.1, w, 0.2], [0, -w / 2 - 0.1, w, 0.2], [w / 2 + 0.1, 0, 0.2, w], [-w / 2 - 0.1, 0, 0.2, w]]) k.box(a, -h * 0.28 - 0.25, b, u, 0.3, v, { color: [CYAN, PINK, "#ffd23d"][Math.floor(x + 400) % 3], glow: 2.2, foot: 1 }); }
+  for (const t of towns) { const m = t.mesh(false); if (m.geometry.getAttribute("position").count) y.extra.push(lights(m)); }
 
   // The quay: palms, lanterns, boats, a ferry, and cranes with containers.
   for (let x = -250; x < 310; x += 15.5) if (Math.abs(x - 32) > 14) palm(k, rnd, x + rnd() * 2, STREET, -14.6 - (x > 170 ? 0 : rnd() * 0.8));
@@ -112,7 +123,7 @@ function tunnel(y: Yard, from: number, to: number): void {
   front(from, 1, c.hotel, "#3df0ff"); front(to, -1, c.heist, "#ff5fc8");
   const mid = y.at((from + to) / 2, 0), hotel = new Town({ street: 6, seed: 5, lit: 0.62, haze: "#50406a" }); const len = to - from - 3;
   // The hill of buildings above it. They stand on the roof of the tunnel.
-  for (let i = 0; i < 6; i++) { const s = from + 10 + (i * len) / 6, q = y.at(s, 0), top = 24 + ((i * 7) % 5) * 5; hotel.walls(q.x, q.z, 19.5, 26, 9.6, top, ["#6a5aa8", "#4a7fa8", "#a86f78"][i % 3]); hotel.top(q.x, q.z, 20, 26.5, top, "#39406e"); hotel.box(q.x, top + 0.3, q.z, 20.2, 0.6, 26.6, "#a9b2dc"); } y.extra.push(hotel.mesh(false));
+  for (let i = 0; i < 6; i++) { const s = from + 17 + (i * (len - 8)) / 6, q = y.at(s, 0), top = 24 + ((i * 7) % 5) * 5; hotel.walls(q.x, q.z, 19.5, 26, 6.5, top, ["#6a5aa8", "#4a7fa8", "#a86f78"][i % 3]); hotel.top(q.x, q.z, 20, 26.5, top, "#39406e"); hotel.box(q.x, top + 0.3, q.z, 20.2, 0.6, 26.6, "#a9b2dc"); } y.extra.push(lights(hotel.mesh(false)));
 }
 
 /** An alley between stalls: awnings, crates with fish and ice, and bulbs above your head. */

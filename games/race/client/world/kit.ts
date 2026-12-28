@@ -13,7 +13,7 @@ interface Lit { x: number; y: number; z: number; c: RGB; reach: number }
 /** How a piece looks: a colour, how much it gives light itself, and how dark its foot is. */
 export interface Paint { color: string; /** 1 is a lit window, 2 and more glows. */ glow?: number; foot?: number; /** Part of the picture with boards. */ cell?: Cell }
 
-const CELL = 110, seen = new Map<string, RGB>(), tmp = new THREE.Color();
+const CELL = 150, THIN = 0.36, FAR = 230, seen = new Map<string, RGB>(), tmp = new THREE.Color();
 export const rgb = (c: string): RGB => { let v = seen.get(c); if (!v) { tmp.set(c); seen.set(c, (v = [tmp.r, tmp.g, tmp.b])); } return v; };
 
 /** The lamps of a place. Everything that is built can ask how much light there is. */
@@ -60,18 +60,21 @@ export const kitMaterial = (): THREE.Material => (one ??= lamplit(solid({ vertex
 
 /** Builds shapes. `put` says where, and everything after it is measured from there: x along, y up, z to the right. */
 export class Kit {
-  private bags = new Map<number, Bag>(); private bag = new Bag();
+  private bags = new Map<number, [Bag, Bag]>(); private bag = new Bag(); private big = this.bag; private fine: Bag | null = null;
   private ox = 0; private oy = 0; private oz = 0; private c = 1; private s = 0; private k = 1;
   readonly light: Light;
   /** Everything into one shape, for things that move. */
   private single: boolean;
+  /** Do thin things throw a shadow? Only where there is sun. */ thinShadow = false;
   constructor(light = new Light(), single = false) { this.light = light; this.single = single; }
 
   put(x: number, y: number, z: number, turn = 0, size = 1): this {
     this.ox = x; this.oy = y; this.oz = z; this.c = Math.cos(turn); this.s = Math.sin(turn); this.k = size;
-    if (!this.single) { const key = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL); let b = this.bags.get(key); if (!b) this.bags.set(key, (b = new Bag())); this.bag = b; }
+    if (!this.single) { const key = Math.floor(x / CELL) * 4096 + Math.floor(z / CELL); let b = this.bags.get(key); if (!b) this.bags.set(key, (b = [new Bag(), new Bag()])); this.bag = this.big = b[0]; this.fine = b[1]; }
     return this;
   }
+  /** Thin things go into a shape of their own that is left out from FAR away, where they are smaller than a dot on the screen. */
+  private thin(size: number): void { this.bag = this.fine && size * this.k < THIN ? this.fine : this.big; }
   /** Where a place of this frame is in the world. */
   world(x: number, y: number, z: number): V3 { const { c, s, k } = this; return [this.ox + (x * c - z * s) * k, this.oy + y * k, this.oz + (x * s + z * c) * k]; }
   private p(x: number, y: number, z: number, nx: number, ny: number, nz: number, col: RGB, dark: number, u: number, v: number, glow: number): number {
@@ -87,21 +90,23 @@ export class Kit {
   }
   /** A box that stands on y. `tip` makes the top smaller, 0 is a point. Only with `under` it has a bottom. */
   box(x: number, y: number, z: number, w: number, h: number, d: number, q: Paint, o: { tip?: number; tipX?: number; under?: boolean; top?: Paint } = {}): void {
-    const X = w / 2, Z = d / 2, t = o.tip ?? 1, tx = o.tipX ?? t, a: V3[] = [[x - X, y, z + Z], [x + X, y, z + Z], [x + X, y, z - Z], [x - X, y, z - Z]], b: V3[] = [[x - X * tx, y + h, z + Z * t], [x + X * tx, y + h, z + Z * t], [x + X * tx, y + h, z - Z * t], [x - X * tx, y + h, z - Z * t]], side = q.foot === undefined ? { ...q, foot: 0.72 } : q;
+    const X = w / 2, Z = d / 2, t = o.tip ?? 1, tx = o.tipX ?? t, a: V3[] = [[x - X, y, z + Z], [x + X, y, z + Z], [x + X, y, z - Z], [x - X, y, z - Z]], b: V3[] = [[x - X * tx, y + h, z + Z * t], [x + X * tx, y + h, z + Z * t], [x + X * tx, y + h, z - Z * t], [x - X * tx, y + h, z - Z * t]], side = q.foot === undefined ? { ...q, foot: 0.72 } : q; this.thin(q.glow ? 9 : [w, h, d].sort((m, n) => m - n)[1]);
     for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; this.quad(a[i], a[j], b[j], b[i], side); }
     if (t > 0.01 || tx > 0.01) this.quad(b[0], b[1], b[2], b[3], o.top ?? { ...q, foot: 1 });
     if (o.under) this.quad(a[3], a[2], a[1], a[0], q);
+    this.bag = this.big;
   }
   /** A beam from one place to another. */
   beam(a: V3, b: V3, thick: number, q: Paint, high = thick): void {
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(d[0], d[1], d[2]) || 1, f = [d[0] / l, d[1] / l, d[2] / l], flat = Math.hypot(f[0], f[2]);
     const r = flat > 0.01 ? [-f[2] / flat, 0, f[0] / flat] : [0, 0, 1], u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]], T = thick / 2, H = high / 2, e = (p: V3, i: number, j: number): V3 => [p[0] + r[0] * T * i + u[0] * H * j, p[1] + r[1] * T * i + u[1] * H * j, p[2] + r[2] * T * i + u[2] * H * j];
-    const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+    const ring = [[-1, -1], [1, -1], [1, 1], [-1, 1]]; this.thin(q.glow ? 9 : Math.max(thick, high));
     for (let i = 0; i < 4; i++) { const [m, n] = ring[i], [o, p] = ring[(i + 1) % 4]; this.quad(e(b, m, n), e(a, m, n), e(a, o, p), e(b, o, p), q); }
+    this.bag = this.big;
   }
   /** Something round: a row of [radius, height] from low to high. */
   round(x: number, y: number, z: number, line: readonly (readonly [number, number])[], sides: number, q: Paint | ((ring: number, side: number) => Paint), o: { smooth?: boolean; sweep?: number; from?: number } = {}): void {
-    const from = o.from ?? 0, sweep = o.sweep ?? Math.PI * 2;
+    const from = o.from ?? 0, sweep = o.sweep ?? Math.PI * 2; this.thin(typeof q !== "function" && !q.glow ? 2 * Math.max(...line.map((v) => v[0])) : 9);
     for (let j = 0; j + 1 < line.length; j++) {
       const [r0, y0] = line[j], [r1, y1] = line[j + 1], l = Math.hypot(r1 - r0, y1 - y0) || 1, ny = (r0 - r1) / l, nr = (y1 - y0) / l;
       for (let i = 0; i < sides; i++) {
@@ -110,13 +115,14 @@ export class Kit {
         this.bag.index.push(i0, i0 + 1, i0 + 2, i0, i0 + 2, i0 + 3);
       }
     }
+    this.bag = this.big;
   }
   pole(x: number, y: number, z: number, r: number, h: number, q: Paint, sides = 6, r2 = r): void { this.round(x, y, z, [[r, 0], [r2, h]], sides, q); }
   /** A ball of a few flat sides, for leaves, balloons and lamps. */
   ball(x: number, y: number, z: number, r: number, q: Paint, high = 1, detail = 1, under = 0.62): void {
-    const g = ball(detail), col = rgb(q.color), glow = q.glow ?? 0, [u, v] = paper().blank, first = this.bag.n;
+    const g = ball(detail), col = rgb(q.color), glow = q.glow ?? 0, [u, v] = paper().blank; this.thin(q.glow ? r * 3 : r * 1.2); const first = this.bag.n;
     for (let i = 0; i < g.at.length; i += 3) { const [a, b, c] = [g.at[i], g.at[i + 1], g.at[i + 2]]; this.p(x + a * r, y + b * r * high, z + c * r, a, b, c, col, under + (1 - under) * (b * 0.5 + 0.5), u, v, glow); }
-    for (const i of g.index) this.bag.index.push(first + i);
+    for (const i of g.index) this.bag.index.push(first + i); this.bag = this.big;
   }
   /** A board with a picture that looks towards +z. */
   board(x: number, y: number, z: number, w: number, h: number, cell: Cell, glow = 0, color = "#ffffff"): void { this.quad([x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z], { color, cell, glow }); }
@@ -127,10 +133,16 @@ export class Kit {
     const i = this.p(...a, nx / l, ny / l, nz / l, col, q.foot ?? 1, u, v, q.glow ?? 0); this.p(...b, nx / l, ny / l, nz / l, col, q.foot ?? 1, u, v, q.glow ?? 0); this.p(...c, nx / l, ny / l, nz / l, col, 1, u, v, q.glow ?? 0); this.bag.index.push(i, i + 1, i + 2);
   }
 
+  /** The one shape of a thing that moves. */
+  whole(shadow = true): THREE.Mesh { return this.meshes(shadow)[0] as THREE.Mesh; }
   /** The shapes, one for each piece of the world. */
-  meshes(shadow = true): THREE.Mesh[] {
-    const out: THREE.Mesh[] = [];
-    for (const b of this.single ? [this.bag] : this.bags.values()) { if (!b.n) continue; const m = new THREE.Mesh(b.shape(this.light), kitMaterial()); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = this.single; out.push(m); }
+  meshes(shadow = true): THREE.Object3D[] {
+    const out: THREE.Object3D[] = [], make = (b: Bag) => { const m = new THREE.Mesh(b.shape(this.light), kitMaterial()); m.castShadow = shadow; m.receiveShadow = true; m.matrixAutoUpdate = this.single; return m; };
+    if (this.single) { if (this.bag.n) out.push(make(this.bag)); return out; }
+    for (const [big, fine] of this.bags.values()) {
+      if (big.n) out.push(make(big)); if (!fine.n) continue;
+      const m = make(fine); m.castShadow = shadow && this.thinShadow; const at = m.geometry.boundingSphere!.center.clone(), l = new THREE.LOD(); m.geometry.translate(-at.x, -at.y, -at.z); m.matrixAutoUpdate = l.matrixAutoUpdate = false; l.position.copy(at); l.addLevel(m, 0).addLevel(new THREE.Object3D(), FAR, 0.06); out.push(l);
+    }
     this.bags.clear(); return out;
   }
 }
