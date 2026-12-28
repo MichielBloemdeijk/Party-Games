@@ -52,10 +52,10 @@ export class RocketStage extends Stage {
     const lineOf = (x0: number, z0: number, x1: number, z1: number, h: number, kinds: Cloth["kind"][]) => {
       for (const [x, z] of [[x0, z0], [x1, z1]]) { solid(puck(0.05, h, 0.02, 8), wood, x, LOW + h / 2, z); solid(bevel(0.5, 0.06, 0.08, 0.02), wood, x, LOW + h - 0.1, z, Math.atan2(x1 - x0, z1 - z0)); }
       const n = kinds.length, turn = -Math.atan2(z1 - z0, x1 - x0), long = Math.hypot(x1 - x0, z1 - z0); solid(puck(0.012, long, 0.002, 5), mat("#e8e2f0"), (x0 + x1) / 2, LOW + h - 0.08, (z0 + z1) / 2).rotation.set(0, turn, Math.PI / 2);
-      kinds.forEach((kind, i) => { const t = (i + 0.7) / (n + 0.4), w = kind === "sheet" ? 0.92 : 0.6; cloth.push({ x: x0 + (x1 - x0) * t, y: LOW + h - 0.08, z: z0 + (z1 - z0) * t, w, h: kind === "sheet" ? 1.15 : kind === "trousers" ? 0.95 : 0.72, color: colors[Math.floor(rnd() * colors.length)], turn, kind }); });
+      kinds.forEach((kind, i) => { const t = (i + 0.7) / (n + 0.4), w = kind === "sheet" ? 0.92 : 0.6; cloth.push({ x: x0 + (x1 - x0) * t, y: LOW + h - 0.08, z: z0 + (z1 - z0) * t, w, h: kind === "sheet" ? 1.15 : kind === "trousers" ? 0.95 : 0.72, color: colors[(i * 2 + (x0 > 0 ? 1 : 0)) % colors.length], turn, kind }); });
     };
     lineOf(-wide + 0.7, -c + 1.6, -c + 1.9, -wide + 0.6, 2.7, ["sheet", "shirt", "trousers", "shirt"]);
-    lineOf(wide - 3.3, 7.9, wide - 0.5, 3.2, 1.8, ["shirt", "sheet", "trousers", "shirt"]);
+    lineOf(wide - 3.6, 8.3, wide - 0.4, 5.6, 1.9, ["shirt", "sheet", "trousers", "shirt"]);
 
     // A water tank on legs, behind on the right.
     const tx = c - 0.1, tz = -c + 0.1;
@@ -162,7 +162,7 @@ export class RocketStage extends Stage {
       if (Math.random() < dt * (12 + hurry * 40)) F.sparks(bx, 0.45, by, 1, blink ? "#fff2b0" : "#ffb03b", { speed: 3, up: 3, life: 0.35 });
     }
     // What burns gives light.
-    const n = this.shown++; if (n < 16) this.lights.set(this.bulbs + n, { x: bx, y: p.tag === FLYING ? 0.95 : 0.5, z: by, color: hurry > 0.7 && blink ? "#ff5a3a" : "#ffa040", size: 1 + hurry * 0.7, pool: 2 + hurry * 1.6, power: 0.5 + hurry * 0.7, flicker: 0.4 });
+    const n = this.shown++; if (n < 16) this.lights.set(this.bulbs + n, { x: bx, y: p.tag === FLYING ? 0.95 : 0.5, z: by, color: hurry > 0.7 && blink ? "#ff5a3a" : "#ffa040", size: 1 + hurry * 0.7, pool: 2 + hurry * 1.6, power: 0.35 + hurry * 0.5, flicker: 0.4 });
     if (a.id === this.k.me && p.tag === TAPED && this.k.state().phase === "playing" && (this.beep -= dt) < 0) { this.beep = 0.12 + left * 0.75; play("chip", 0.5 + hurry * 0.4); }
   }
 
