@@ -23,6 +23,8 @@ const BEAT = 0.52;
 const BIG = 1.3, SMALL = 0.86, STEPS = [0, 1.15, 0.72, 0.44], METAL = [["#ffd21f", "#b87400"], ["#ffd21f", "#b87400"], ["#cfdcf5", "#4d6296"], ["#e8894a", "#8a3410"]];
 /** From the feet to the highest hat, for somebody of size 1 who jumps. */
 const TALL = 2.42;
+/** How high the head is attached. */
+const NECK = 1.25;
 
 const drawn = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture => {
   const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d")!);
@@ -119,7 +121,9 @@ export class Winner {
     // ---- the camera
     const star = only > 1 ? others.find((p) => p.place === only) ?? others.at(-1) : undefined, f = star && this.figures.get(star.id), v = this.view;
     const base = f ? f.high : STEPS[1], tall = f ? TALL * 1.04 * f.size : TALL * BIG, wide = f ? 1.7 * f.size : others.length ? apart * 2 + (narrow ? 0.72 : 1.05) : n * gap + 0.2, middle = f ? f.root.position.x : 0;
-    const want = Math.min((shot.feet - shot.top) / tall, (shot.right - shot.left) / wide), k = this.cut ? 1 : 1 - Math.exp(-dt * 8); this.cut = false;
+    const best = shot.cup && !f && n > 0 ? this.figures.get(first[0].id) : undefined;
+    // With a cup on a high hat the winner is a bit smaller, so that the cup stays in the picture.
+    const want = Math.min((shot.feet - shot.top) / tall, (shot.right - shot.left) / wide, best ? (shot.feet - 6) / ((NECK + best.hat) * BIG + 1.35) : Infinity), k = this.cut ? 1 : 1 - Math.exp(-dt * 8); this.cut = false;
     // In the middle between the feet and the highest hat, so that it stays there from every side.
     v.scale += (want - v.scale) * k; v.x += (middle - v.x) * k; v.y += (base + tall / 2 - v.y) * k; v.sx += ((shot.left + shot.right) / 2 - v.sx) * k; v.sy += ((shot.hang ? shot.top + want * tall / 2 : shot.feet - want * tall / 2) - v.sy) * k;
     this.turned += step;
