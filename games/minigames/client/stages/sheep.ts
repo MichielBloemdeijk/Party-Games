@@ -3,7 +3,7 @@ import { play } from "../../../../core/client/audio.ts";
 import { software } from "../../../../core/client/device.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { LOOKS } from "../../../../core/client/light.ts";
-import { dice, feet, flowers, grass, land, rocks, scatter, trees, water, type PlantSpot, type TreeSpot } from "../../../../core/client/nature.ts";
+import { dice, feet, fence as paling, flowers, grass, land, rocks, scatter, trees, water, type PlantSpot, type TreeSpot } from "../../../../core/client/nature.ts";
 import { cloudShade } from "../../../../core/client/shade.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
@@ -27,7 +27,7 @@ export class SheepStage extends Stage {
   private high = (_x: number, _z: number) => 0;
 
   build(): void {
-    const m = this.k.mode(), root = this.root, r = this.k.state().r, rnd = dice(7), light = this.k.mobile, part = software ? 0.08 : light ? 0.4 : 1, E = r + 1.5;
+    const m = this.k.mode(), root = this.root, r = this.k.state().r, rnd = dice(7), light = this.k.mobile, part = software ? 0 : light ? 0.28 : 1, E = r + 1.5;
     // The green of the mode, a little warmer and less loud, because players have to be the brightest thing here.
     const tone = (light: number, warm: number) => `#${new THREE.Color(m.floorColor).offsetHSL(-warm, -0.13, light).getHexString()}`;
     cloudShade.value = 0.28;
@@ -49,6 +49,7 @@ export class SheepStage extends Stage {
     if (part > 0.2) for (const [x0, z0, x1, z1, kind] of fields) if (kind !== "earth") for (let z = z0 + 0.5; z < z1; z += kind === "wheat" ? 0.55 : 1.1) for (let x = x0 + 0.4; x < x1; x += light ? 1 : 0.55) wheat.push({ x: x + (rnd() - 0.5) * 0.3, z, y: high(x, z), s: 0.9 + rnd() * 0.4 });
     if (wheat.length) root.add(grass(wheat, { color: "#b98a35", tip: "#f3d57a", high: 0.75, wide: 0.12, seed: 5 }));
 
+    root.add(paling([[-20, -36], [-34, -36], [-34, -25], [-20, -25]], { high }), paling([[17.5, -23], [17.5, -34.5], [32.5, -34.5]], { high }), paling([[-18.5, -32.5], [-3.5, -32.5], [-3.5, -44]], { high }));
     // The path from the gate down to the farm.
     const way: [number, number][] = [[-r * 0.4, -r * 0.93], [-r * 0.55, -E - 1.2], [-8, -E - 5], [-7, -E - 9], [-10, -E - 13], [-16, -E - 15], [-30, -E - 13], [-60, -E - 17]], curve = new THREE.CatmullRomCurve3(way.map(([x, z]) => new THREE.Vector3(x, 0, z)));
     root.add(this.path(curve, 1.5, surface("dirt", { color: "#c29a68", second: "#a9804f" })));
@@ -59,9 +60,9 @@ export class SheepStage extends Stage {
     root.add(grass(scatter(Math.round(5200 * part), -r, -r, r, r, (x, z, k) => (Math.hypot(x, z) < r - 0.1 && !onPath(x, z, 0.8) ? 0.7 + k() * 0.5 : 0), 3), { color: tone(-0.1, 0.02), tip: tone(0.06, 0.05), high: 0.17, wide: 0.026, blades: 7 }));
     const long = scatter(Math.round(19000 * part), -24, -27, 24, 17, (x, z, k) => { const d = Math.hypot(x, z); return d < r + 0.25 || onPath(x, z, 1) || field(x, z) || pond(x, z) > -0.06 || river(x, z) > 0.2 || (z < -E - 8 && k() < 0.4) ? 0 : 0.7 + k() * 0.8 - Math.max(0, 0.3 - (d - r) * 0.6); }, 5);
     for (const p of long) p.y = high(p.x, p.z);
-    root.add(grass(long, { color: tone(-0.21, 0), tip: tone(0.03, 0.03), high: 0.38, seed: 2 }));
+    root.add(grass(long, { color: tone(-0.16, 0.01), tip: tone(0.03, 0.03), high: 0.38, seed: 2 }));
     const tint = ["#ffffff", "#ffd84a", "#ff8fb4", "#b9a0ff", "#ff6a55"], patch = (x: number, z: number) => Math.sin(x * 0.7 + 2) * Math.cos(z * 0.8) > 0.05;
-    const bloom = scatter(Math.round(900 * Math.max(0.3, part)), -20, -17, 20, 17, (x, z, k) => { const d = Math.hypot(x, z); return (d < r - 0.4 ? k() < 0.12 : d > r + 0.5 && patch(x, z)) && !onPath(x, z, 1) && pond(x, z) < -0.1 ? 0.8 + k() * 0.5 : 0; }, 9);
+    const bloom = scatter(Math.round(900 * Math.max(0.12, part)), -20, -17, 20, 17, (x, z, k) => { const d = Math.hypot(x, z); return (d < r - 0.4 ? k() < 0.12 : d > r + 0.5 && patch(x, z)) && !onPath(x, z, 1) && pond(x, z) < -0.1 ? 0.8 + k() * 0.5 : 0; }, 9);
     bloom.forEach((p, i) => { p.y = high(p.x, p.z); p.color = tint[(i + Math.floor(p.x * 0.4 + p.z * 0.2) * 3) % 5 < 0 ? 0 : Math.abs(i + Math.floor(p.x * 0.4) * 3) % 5]; });
     root.add(flowers(bloom, 0.34));
 
@@ -212,7 +213,7 @@ export class SheepStage extends Stage {
     if (f.what === "shot") {
       const s = this.shots.sort((a, b) => a.t - b.t)[0];
       s.t = 1; s.m.position.set(f.x + (Math.cos(f.a) * f.n) / 2, 1, f.y + (Math.sin(f.a) * f.n) / 2); s.m.rotation.y = -f.a; s.m.scale.set(f.n, 0.12, 0.3);
-      F.burst(f.x + Math.cos(f.a), 1.1, f.y + Math.sin(f.a), 14, "#ffd08a", { a: f.a, cone: 0.7, speed: 12, up: 2, size: 0.22, life: 0.3 });
+      const mx = f.x + Math.cos(f.a) * 0.9, mz = f.y + Math.sin(f.a) * 0.9; F.sparks(mx, 1.15, mz, 16, "#ffd08a", { a: f.a, cone: 0.6, speed: 15, up: 2, life: 0.3 }); F.star(mx, 1.2, mz, 0.9, "#ffd86a", 0.12); F.glow(mx, 1.2, mz, 2.2, "#ffb04a", 0.16); F.smoke(mx, 1.2, mz, 6, "#f2efe8", { a: f.a, cone: 1, speed: 4, up: 1.2, size: 0.6, life: 0.8 }); this.k.fx.dust(f.x - Math.cos(f.a) * 0.4, f.y - Math.sin(f.a) * 0.4, 3);
       F.burst(f.x, 1, f.y, 8, "#ffffff", { speed: 3, up: 4, size: 0.24, life: 0.8, gravity: 3 });
       F.shake(0.2 * near); play("shot", near + 0.3, 2.2);
       for (const [, o] of [...this.k.state().things].filter(([, t]) => t.kind === "sheep" && Math.hypot(t.x - f.x, t.y - f.y) < 0.8)) this.hop.add(o);
