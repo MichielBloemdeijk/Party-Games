@@ -12,26 +12,39 @@ export function studio(scene: THREE.Scene): void {
 export const still = { vx: 0, vy: 0, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: false, size: 1, bare: true };
 
 const SIZE = 144, done = new Map<string, Promise<string>>();
-let tools: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null, queue: Promise<unknown> = Promise.resolve();
+let tools: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null, queue: Promise<unknown> = Promise.resolve(), before: ModernBody | null = null;
+/** Waits until everything is really drawn, without stopping the page. Gives up after a few seconds. */
+async function drawn(gl: WebGL2RenderingContext): Promise<void> {
+  const sign = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!sign) return;
+  gl.flush();
+  for (let i = 0; i < 200 && gl.getSyncParameter(sign, gl.SYNC_STATUS) === gl.UNSIGNALED; i++) await new Promise((r) => setTimeout(r, software ? 30 : 4));
+  gl.deleteSync(sign);
+}
 /** A picture of the head and shoulders of somebody, as an address for an image. The same person is only drawn once. */
 export function portrait(color: string, skin: SkinDef): Promise<string> {
   const key = color + JSON.stringify(skin), old = done.get(key);
   if (old) return old;
   const made = queue.then(loadModels).then(async () => {
-    // One at a time, so that the page stays smooth.
-    await new Promise((r) => setTimeout(r, 4));
+    // One at a time, so that the page stays smooth. Without a graphics card every picture costs a lot, so there is more time in between.
+    await new Promise((r) => setTimeout(r, software ? 60 : 4));
     if (!tools) {
-      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
-      renderer.setSize(SIZE, SIZE, false); renderer.toneMapping = THREE.NeutralToneMapping;
+      const renderer = new THREE.WebGLRenderer({ antialias: !software, alpha: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
+      renderer.setSize(SIZE, SIZE, false); renderer.debug.checkShaderErrors = !software; renderer.toneMapping = THREE.NeutralToneMapping;
       studio(scene); camera.position.set(0.5, 1.6, 3.6); camera.lookAt(0, 1.16, 0);
       tools = { renderer, scene, camera };
+      // Somebody with a cape uses every program there is. Made now, while the page is still loading, nobody waits for them in the dressing room.
+      before = new ModernBody(color, { ...skin, cape: true }); before.pose({ ...still, dt: 0.1, aim: 1.35 }); scene.add(before.obj); await renderer.compileAsync(scene, camera); renderer.render(scene, camera); scene.remove(before.obj);
     }
     const body = new ModernBody(color, skin);
     tools.scene.add(body.obj);
     for (let i = 0; i < 8; i++) body.pose({ ...still, dt: 0.1, aim: 1.35 });
+    // Both of these wait in the background. Asking for the picture at once would stop the page for seconds on a slow computer.
+    await tools.renderer.compileAsync(tools.scene, tools.camera);
     tools.renderer.render(tools.scene, tools.camera);
-    const url = tools.renderer.domElement.toDataURL("image/png");
-    tools.scene.remove(body.obj); body.dispose();
+    await drawn(tools.renderer.getContext() as WebGL2RenderingContext);
+    const { domElement } = tools.renderer, blob = await new Promise<Blob | null>((r) => domElement.toBlob(r)), url = blob ? URL.createObjectURL(blob) : "";
+    // The last body stays until there is a new one. With it the graphics card keeps its programs, or it makes the same ones again for every picture.
+    tools.scene.remove(body.obj); before?.dispose(); before = body;
     return url;
   }).catch((e) => { console.warn("No portrait", e); done.delete(key); return ""; });
   done.set(key, made); queue = made;
