@@ -56,8 +56,10 @@ export class RoundFrame {
   visiting = "";
   /** Where you want to be in there, when that game knows places. It finds this in its address as "at". */
   at = "";
-  /** With this a page that you visited goes to sleep instead of away, so the next visit starts at once. It also comes and goes softly. */
+  /** With this a page that you visited goes to sleep instead of away, so the next visit starts at once. */
   keep = false;
+  /** Decides when a page that you visit comes into view, and when it goes. Each calls `now` at a moment that nobody sees the change. */
+  gate: { come(now: () => void): void; go(now: () => void): void } | null = null;
   /** The page that you visit or visited, awake or asleep. */
   guest: HTMLIFrameElement | null = null;
   private guestKey = "";
@@ -97,8 +99,8 @@ export class RoundFrame {
     document.body.append(f);
   }
   private arrive(): void {
-    const f = this.guest!; this.since = performance.now();
-    f.classList.add("in"); f.contentWindow?.focus();
+    const f = this.guest!, now = () => { if (this.frame !== f) return; this.since = performance.now(); f.classList.add("in"); f.contentWindow?.focus(); };
+    if (this.gate) this.gate.come(now); else now();
   }
   private dismiss(): void { this.guest?.remove(); this.guest = null; this.guestKey = ""; }
   /** Shows this round, or nothing. Call it as often as you like. */
@@ -111,7 +113,10 @@ export class RoundFrame {
     if (old && old !== guest) old.remove();
     if (old && old === guest) {
       if (!this.keep || (on && small)) this.dismiss();
-      else { old.id = ""; old.classList.remove("in"); setTimeout(() => { if (this.guest === old && this.frame !== old && old.contentWindow) sleep(old.contentWindow); }, 500); }
+      else {
+        const away = () => { if (this.frame === old) return; old.id = ""; old.classList.remove("in"); setTimeout(() => { if (this.guest === old && this.frame !== old && old.contentWindow) sleep(old.contentWindow); }, 500); };
+        if (this.gate && !on) this.gate.go(away); else away();
+      }
     }
     document.body.classList.toggle("playing", !!want);
     if (on) {
@@ -125,7 +130,7 @@ export class RoundFrame {
       if (!ready) this.invite(this.visiting, this.at);
       const f = this.frame = this.guest!; f.id = "round"; this.since = performance.now();
       if (f.contentWindow) wake(f.contentWindow);
-      if (ready && this.loaded) setTimeout(() => { if (this.frame === f) this.arrive(); }, this.keep ? 380 : 0);
+      if (ready && this.loaded) setTimeout(() => { if (this.frame === f) this.arrive(); }, this.keep && !this.gate ? 380 : 0);
       f.focus();
     }
     this.changed();
