@@ -111,7 +111,12 @@ describe("rounds", () => {
   test("last one standing wins, and the next round starts", () => {
     const g = setup("a", "b"); g.sim.setMode("laststanding");
     expect(g.sim.state.phase).toBe("countdown"); g.run(4.5); expect(g.sim.state.phase).toBe("playing");
-    g.put("b", 60, 0); g.run(0.2);
+    g.put("a", 0, 3); g.put("b", 17.2, 0); g.run(0.15);
+    expect(g.p("b").fall).toBeGreaterThan(0); expect(g.sim.state.phase).toBe("playing");
+    g.run(0.5, { b: { mx: -1, dash: true } });
+    expect(g.p("b").fall).toBe(0); expect(g.p("b").falls).toBe(0); expect(g.sim.state.phase).toBe("playing");
+    g.put("b", 60, 0); g.run(0.5);
+    expect(g.p("b").falls).toBe(1);
     expect(g.sim.state.phase).toBe("results"); expect(g.p("a").wins).toBe(1);
     g.run(3.1); expect(g.sim.state.phase).toBe("countdown"); expect(g.p("b").alive).toBe(true);
   });
@@ -148,7 +153,7 @@ describe("lobby and teams", () => {
     expect(g.sim.state.phase).toBe("lobby");
     g.put("a", 0, 7); const x = g.p("a").x; g.run(0.5, { a: { mx: 1, a: true } }); expect(g.p("a").x).toBe(x);
     g.sim.startMatch();
-    for (let i = 0; i < 3; i++) { g.run(4.5); g.put("b", 60, 0); g.run(0.2); expect(g.sim.state.phase).toBe("results"); if (i < 2) g.run(3); }
+    for (let i = 0; i < 3; i++) { g.run(4.5); g.put("b", 60, 0); g.run(0.5); expect(g.sim.state.phase).toBe("results"); if (i < 2) g.run(3); }
     g.run(6.2);
     expect(g.sim.state.phase).toBe("lobby"); expect(g.sim.state.winner).toBe("a wins the match!"); expect(g.p("b").alive).toBe(true);
   });
@@ -167,7 +172,7 @@ describe("lobby and teams", () => {
     const c = g.sim.addPlayer("c", "c"); g.run(1);
     expect(c.inGame).toBe(false); expect(c.alive).toBe(false); expect(g.sim.state.phase).toBe("playing");
     g.sim.enter("c"); expect(c.alive).toBe(false);
-    g.put("b", 60, 0); g.run(0.2); expect(g.p("a").wins).toBe(1); g.run(3.1); expect(c.alive).toBe(true);
+    g.put("b", 60, 0); g.run(0.5); expect(g.p("a").wins).toBe(1); g.run(3.1); expect(c.alive).toBe(true);
   });
   test("teammates can't hurt each other unless the mode allows it", () => {
     const g = setup("a", "b", "c", "d"); g.sim.toLobby(); g.sim.setMode("teamstanding");
@@ -177,8 +182,8 @@ describe("lobby and teams", () => {
     g.sim.hurt("c", 1, 0, 1, 10, "a", "gun"); expect(g.p("c").dmg).toBe(10);
     g.sim.content.modes.teamstanding.friendlyFire = true;
     g.sim.hurt("b", 1, 0, 1, 10, "a", "gun"); expect(g.p("b").dmg).toBe(10);
-    g.put("c", 60, 0); g.run(0.2); expect(g.sim.state.phase).toBe("playing");
-    g.put("d", 60, 0); g.run(0.2);
+    g.put("c", 60, 0); g.run(0.5); expect(g.sim.state.phase).toBe("playing");
+    g.put("d", 60, 0); g.run(0.5);
     expect(g.sim.state.winner).toBe("Red team wins the round"); expect(g.sim.state.teamWins[1]).toBe(1);
   });
   test("bots even out the teams and give up their colour", () => {
