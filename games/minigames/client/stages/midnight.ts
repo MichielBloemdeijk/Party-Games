@@ -314,8 +314,8 @@ export class MidnightStage extends Stage {
     return true;
   }
   override haunt(): [string, string] { return ["Nudge", this.k.state().beat === SHOW ? "Happy new year!" : "Turn a rocket at somebody"]; }
-  override buttons(): [string, string] { return ["Turn", "Snowball"]; }
-  override how(): [string, string] { return ["Hold: aim a rocket away from you", "Snowball: push and turn"]; }
+  override buttons(): [string, string] { return ["Hold: turn", "Snowball"]; }
+  override how(): [string, string] { return ["Hold to turn a rocket near you", "Throw a snowball: it pushes and turns"]; }
   override ready(p: Player, b: 0 | 1): number {
     const s = this.k.state(), M = this.k.content().midnight.main;
     if (b) return 1 - p.dashCd / M.ballPause;

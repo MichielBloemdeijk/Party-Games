@@ -399,8 +399,8 @@ export class TooSlowStage extends Stage {
     }
     return true;
   }
-  override buttons(p: Player): [string, string] { if (this.k.state().beat && spotOf(this.k.state(), this.k.me)?.z !== 0) return ["", ""]; return [p.tag === HAND ? this.inReach ? "Let go?" : "Hold" : "Hand up", ""]; }
-  override how(): [string, string] { return ["Hold for a high five. Let go to trick", ""]; }
+  override buttons(p: Player): [string, string] { if (this.k.state().beat && spotOf(this.k.state(), this.k.me)?.z !== 0) return ["", ""]; return [p.tag === HAND ? this.inReach ? "Let go?" : "Hold" : "Hold: hand up", ""]; }
+  override how(): [string, string] { return ["Hold your hand up for a high five. Let go to trick", ""]; }
   override ready(p: Player): number { const t = this.k.content().tooslow.main; return 1 - Math.max(p.dashCd / t.pause, p.stun / Math.max(t.fall, 0.01)); }
   override score(p: Player): string { return String(Math.round(p.score)); }
 }
