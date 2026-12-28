@@ -1,5 +1,5 @@
 import { floorAt, tallness, turretSolid } from "./move.ts";
-import { Crate, Strike, Turret, type Player } from "./schema.ts";
+import { Crate, Strike, Turret, type PaintState, type Player } from "./schema.ts";
 import { cellAt, findPath, nodeAt, nodeSpot } from "./level.ts";
 import type { PaintSim } from "./sim.ts";
 import { castRay, pushOut } from "./solids.ts";
@@ -13,6 +13,12 @@ type Settings = Entry<"streaks">;
 /** What you get at which streak, lowest first. */
 export const ladder = (S: Settings): { at: number; reward: Reward }[] =>
   (Object.keys(REWARD_NAMES) as Reward[]).map((reward) => ({ at: S[`${reward}At`], reward })).filter((r) => r.at > 0).sort((a, b) => a.at - b.at);
+/** Time is up, but nobody is ahead: they go on until somebody is, for a while. */
+export function overtime(s: PaintState, mode: Entry<"modes"> | undefined): boolean {
+  if (s.phase !== "playing" || mode?.winBy !== "kos" || !(mode.timeLimit > 0) || s.timer < mode.timeLimit || s.timer >= mode.timeLimit + mode.overtime) return false;
+  const points = new Map<string | number, number>(); for (const [id, p] of s.players) if (p.inGame) { const side = mode.teams > 1 ? p.team : id; points.set(side, (points.get(side) ?? 0) + p.kos); }
+  const all = [...points.values()], best = Math.max(...all); return all.filter((n) => n === best).length > 1;
+}
 /** These shoot for you, so what they hit scores points but does not make your streak longer. */
 const HELPERS = new Set(["sentry", "strike", "rain"]);
 const SLOPE = /[<>^v]/;

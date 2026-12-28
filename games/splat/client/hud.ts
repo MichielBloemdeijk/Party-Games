@@ -3,7 +3,7 @@ import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { eyeOf, tallness } from "../move.ts";
 import type { Fx, PaintState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { HELD, REWARD_NAMES, ladder, magazineOf, type Reward } from "../streaks.ts";
+import { HELD, REWARD_NAMES, ladder, magazineOf, overtime, type Reward } from "../streaks.ts";
 import type { NukeStage } from "./nuke.ts";
 import { playTune } from "./sounds.ts";
 import type { PaintView, Place } from "./view.ts";
@@ -49,7 +49,7 @@ export class PaintHud {
   private sides = el("div", { id: "sides", hidden: true });
   private fell = el("div", { id: "fell", hidden: true });
   private keys: Record<string, string> = {};
-  private crowned = false;
+  private crowned = false; private extra = false;
   // ---- one at a time in the middle. Whoever was just splatted first sees by whom.
   private show: GameHud["call"] = () => {};
   private queue: { text: string; o: NonNullable<Parameters<GameHud["call"]>[1]>; rank: number; till: number }[] = []; private free = 0; private rank = 0;
@@ -277,7 +277,7 @@ export class PaintHud {
       const s = this.seen.get(id) && p.alive && p.inGame && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame && !this.stage ? view.toScreen(head.x, head.y, top + 0.3) : null;
       // An enemy only gets a name when you point at them, or when they wear the crown: that keeps the picture clear.
       const close = Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z) < 15;
-      if (s && (mate || (near && close) || id === me || id === state.leader)) this.heads.set(id, s); else this.heads.delete(id);
+      if (s && s.x > -6 && s.x < innerWidth + 6 && (mate || (near && close) || id === me || id === state.leader)) this.heads.set(id, { x: Math.min(innerWidth - 24, Math.max(24, s.x)), y: s.y }); else this.heads.delete(id);
       const b = this.bars.get(id);
       if (!b) continue;
       if (this.now > b.until || !p.alive) { b.root.remove(); this.bars.delete(id); continue; }
@@ -297,10 +297,11 @@ export class PaintHud {
       { label: live && C?.barrierMax ? "Bunker" : "", key: "E", how: before && C?.barrierMax ? "Bunker" : "", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), sign: "cover", down: down("barrier") },
       ...HELD.map((r, i): Action => ({ label: live && self.held & (1 << i) ? REWARD_NAMES[r] : "", key: TAKE[i], how: "", sign: SIGN[r] as Sign, down: down(`use${i + 1}`) })),
     ];
+    const extra = overtime(state, mode as Content["modes"][string]); if (extra && !this.extra) { this.say("Next splat wins!", { small: "Time is up, and it is a tie", color: "#ffc94d", seconds: 2 }, 3); playTune("warning"); } this.extra = extra;
     this.kit.update({
       phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content), actions, heads: this.heads,
       clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
-      line: playing && !this.stage && self?.inGame && state.timer < 5 ? this.card(state, content).goal : "",
+      line: !playing || this.stage || !self?.inGame ? "" : extra ? "A tie! The next splat wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : "",
       winner: teams.count && state.phase === "results" ? this.team(state) : undefined,
     }, dt);
 

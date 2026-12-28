@@ -9,7 +9,7 @@ import type { Noise } from "./senses.ts";
 import { castRay, pushOut, rayHit } from "./solids.ts";
 import { styleOf, type Style } from "./tactics.ts";
 import { REACH, solidsNear, squareOf, wallBetween } from "./squares.ts";
-import { NUKE_SHOW, Rewards, magazineOf } from "./streaks.ts";
+import { NUKE_SHOW, Rewards, magazineOf, overtime } from "./streaks.ts";
 import type { ClassDef, Content, WeaponDef } from "./spec.ts";
 import { Slot } from "../../core/shared/schema.ts";
 
@@ -398,7 +398,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     // Leave time to watch the nuke.
     if (phase === "playing" && this.state.phase === "results" && this.state.nukeBy) this.state.timer = Math.max(this.state.timer, NUKE_SHOW);
   }
-  protected override forced(): string | undefined { return this.rewards.forced(); }
+  protected override forced(): string | undefined { return this.rewards.forced() ?? (overtime(this.state, this.mode) ? "" : undefined); }
 
   /** The synced position of a paintball stays at its start, so the current one is kept here. */
   private flight = new Map<string, { x: number; y: number; z: number; vz: number }>();

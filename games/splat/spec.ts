@@ -148,6 +148,7 @@ export const SPEC = {
     friendlyFire: bool(false, "Teammates can hurt each other"),
     koTarget: num(15, 1, 100, "Splats needed when winning by kos"),
     timeLimit: num(0, 0, 900, "0 = no limit. Most splats wins"),
+    overtime: num(60, 0, 600, "Seconds to go on when time is up and nobody is ahead. The next splat wins. 0 = a draw"),
     oneHit: bool(false, "Real paintball: one hit and you are out"),
     streaks: bool(false, "Rewards for splats in one life"),
     respawnDelay: num(0, 0, 30, "Seconds until you come back. 0 = the usual time from World"),

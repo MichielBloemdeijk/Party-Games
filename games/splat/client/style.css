@@ -127,7 +127,7 @@ body.touch #hint, body.touch #jar { display: none; }
 body.touch #me { left: 48%; margin-left: -100px; bottom: calc(var(--safe-b) - 4px); } body.touch #me .bar { width: 84px; } body.touch #me .lead { margin-bottom: 5px; }
 body.touch #gh .gh-feed { top: calc(var(--safe-t) + 58px); } body.touch #fps { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 56px); }
 /* With two sides the score is about them, so next to it only your own place. */
-#gh:has(.gh-count .go) .gh-line { opacity: 0; } body.finale .gh-menu { opacity: 0; }
+body.finale .gh-menu { opacity: 0; }
 @media (max-width: 699px), (max-height: 519px) { body.sides #gh .gh-row:not(.me) { display: none; } body.sides #gh .gh-row.me { transform: none !important; } }
 @media (max-width: 560px) { body.touch #me { left: var(--safe-l); margin-left: 0; top: calc(var(--safe-t) + 88 * var(--u)); bottom: auto; } body.touch #me .bar { width: 108px; } body.touch #me .lead { grid-row: 2; margin: 7px 0 0 -2px; } body.touch .act.reload { display: none; } body.touch #gh .gh-clock { left: auto; right: var(--safe-r); translate: 0 0; top: calc(var(--safe-t) + 92 * var(--u)); } body.touch #gh #sides { left: auto; right: var(--safe-r); translate: 0 0; gap: 8px; top: calc(var(--safe-t) + 152 * var(--u)); } body.touch #gh .gh-line, body.touch #uav { top: calc(var(--safe-t) + 210 * var(--u)); } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 252 * var(--u)); } #fell .cards { flex-wrap: wrap; justify-content: center; } #fell .who { top: 24%; } }
 

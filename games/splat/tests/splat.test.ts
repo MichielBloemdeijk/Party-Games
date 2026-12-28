@@ -27,6 +27,16 @@ function setup(rows: string[], ...ids: string[]) {
 const FLAT = Array<string>(5).fill("..........");
 const lane = (row: string) => ["..........", "..........", row, "..........", ".........."];
 
+describe("time is up", () => {
+  const late = (a: number, b: number) => { const g = setup(FLAT, "a", "b"); g.sim.setMode("splatrace"); g.sim.startMatch(); while (g.sim.state.phase !== "playing") g.sim.tick(DT); g.p("a").kos = a; g.p("b").kos = b; g.sim.state.timer = g.sim.content.modes.splatrace.timeLimit - DT; g.run(0.1); return g; };
+  test("whoever is ahead wins", () => { expect(late(3, 2).sim.state.winner).toBe("a wins the match!"); });
+  test("after a tie the next splat wins", () => {
+    const g = late(2, 2); expect(g.sim.state.phase).toBe("playing"); g.run(3); expect(g.sim.state.phase).toBe("playing");
+    g.p("b").kos++; g.run(0.1); expect(g.sim.state.winner).toBe("b wins the match!");
+  });
+  test("but it does not go on for ever", () => { const g = late(0, 0); g.run(g.sim.content.modes.splatrace.overtime + 0.2); expect(g.sim.state.winner).toBe("Draw"); });
+});
+
 describe("shapes", () => {
   test("lines hit boxes, barrels and slopes from the right side", () => {
     const box = makeSolid({ w: 2, d: 2, z1: 2 }), ramp = makeSolid({ kind: "ramp", w: 2, d: 2, z1: 2 }), can = makeSolid({ kind: "can", w: 2, z1: 2 });
