@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { describe, expect, test } from "vitest";
+import { think } from "../bots.ts";
+import { MINDS } from "../minds.ts";
 import { defaultContent } from "../library.ts";
 import { AROUND, LAND, SIZE, buildGalaxy, isOpen, wedgeOf } from "../map.ts";
 import { BUILD, WRECK, budget, costOf, defence, powerCache, reach, type Order } from "../rules.ts";
@@ -54,6 +56,19 @@ test("the smallest galaxy with the largest black hole still has a home for every
 }, 20_000);
 
 describe("planning", () => {
+  test("a fleet moving through its own systems heads towards the enemy when alliances change", () => {
+    const { sim, put } = duel("conquest", true);
+    // One lane with Ann in the middle and a defended system at each end.
+    sim.lanes.fill(0);
+    for (let q = -2; q < 2; q++) { sim.lanes[at(q)] |= 1; sim.lanes[at(q + 1)] |= 8; }
+    put(2, at(-2), { ship: 2 }); put(3, at(2), { ship: 2 });
+    put(1, at(-1)); put(1, at(0), { ship: 1 }); put(1, at(1));
+    const w = sim.world;
+    for (const ally of [2, 3]) {
+      w.team = (owner) => owner === 1 || owner === ally ? 1 : 2;
+      expect(think(w, 1, 0, MINDS.quick, rngFrom(1), -1)).toEqual(move(at(0), at(ally === 2 ? 1 : -1)));
+    }
+  });
   test("stays secret until everybody is done, and can be undone", () => {
     const { sim, s, put, go, all, ann } = duel();
     put(1, at(-4), { ship: 1 }); go();
