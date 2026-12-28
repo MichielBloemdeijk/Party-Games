@@ -16,14 +16,19 @@ export const FLIGHT = {
   /** Without hands the ship circles what is close, this far from its middle in sizes, and this fast. */ orbit: 2.45, circle: 4.5,
 } as const;
 /** What somebody does, as bits. */
-export const DOES = { boost: 1, honk: 2, wave: 4, roll: 8 } as const;
+export const DOES = { boost: 1, honk: 2, wave: 4, roll: 8, /** Has the star that everybody wants. */ star: 16 } as const;
+/** Tails and horns, bought with stardust that you caught. Only for the eye and the ear. */
+export const TRAILS = [{ name: "Plain", price: 0 }, { name: "Rainbow", price: 60 }, { name: "Stars", price: 150 }, { name: "Fire", price: 300 }] as const;
+export const HORNS = [{ name: "Horn", price: 0 }, { name: "Duck", price: 40 }, { name: "Trumpet", price: 100 }, { name: "Steamboat", price: 200 }] as const;
+/** Which tail and horn somebody has, in the bits after DOES. */
+export const style = (trail: number, horn: number): number => (trail & 3) << 5 | (horn & 3) << 7, trailOf = (does: number): number => does >> 5 & 3, hornOf = (does: number): number => does >> 7 & 3;
 /** x, y, z, yaw, pitch, bank and DOES. */
 export type Flyer = [number, number, number, number, number, number, number];
 export interface Pose { x: number; y: number; z: number; yaw: number; pitch: number; bank: number; does: number }
 
 const whole = (v: number, most: number) => Math.max(-most, Math.min(most, Math.round(v))), part = (a: number) => Math.round((a / (Math.PI * 2)) * HELM.turn), angle = (n: number) => (n / HELM.turn) * Math.PI * 2;
-const LIMIT = [4000, 1500, 4000, 255, 127, 127, 15];
-export const pack = (p: Pose): Flyer => [whole(p.x * HELM.fine, LIMIT[0]), whole(p.y * HELM.fine, LIMIT[1]), whole(p.z * HELM.fine, LIMIT[2]), ((part(p.yaw) % HELM.turn) + HELM.turn) % HELM.turn, whole(part(p.pitch), 127), whole(part(Math.atan2(Math.sin(p.bank), Math.cos(p.bank))), 127), p.does & 15];
+const LIMIT = [4000, 1500, 4000, 255, 127, 127, 511];
+export const pack = (p: Pose): Flyer => [whole(p.x * HELM.fine, LIMIT[0]), whole(p.y * HELM.fine, LIMIT[1]), whole(p.z * HELM.fine, LIMIT[2]), ((part(p.yaw) % HELM.turn) + HELM.turn) % HELM.turn, whole(part(p.pitch), 127), whole(part(Math.atan2(Math.sin(p.bank), Math.cos(p.bank))), 127), p.does & 511];
 export const unpack = (f: readonly number[]): Pose => ({ x: f[0] / HELM.fine, y: f[1] / HELM.fine, z: f[2] / HELM.fine, yaw: angle(f[3]), pitch: angle(f[4]), bank: angle(f[5]), does: f[6] });
 /** Anybody can send anything, so only seven sensible numbers go on to the others. */
 export const good = (v: unknown): v is Flyer => Array.isArray(v) && v.length === 7 && v.every((n, i) => Number.isInteger(n) && Math.abs(n) <= LIMIT[i]) && v[3] >= 0 && v[6] >= 0;

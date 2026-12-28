@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { DOES, HELM, Helm, flyers, good, pack, unpack } from "../helm.ts";
+import { DOES, HELM, Helm, flyers, good, pack, unpack, hornOf, style, trailOf } from "../helm.ts";
 
 const pose = { x: 12.3, y: -1.5, z: -48.25, yaw: 4, pitch: -0.3, bank: 0.8, does: DOES.boost };
 
@@ -11,7 +11,7 @@ test("a place survives the trip over the network", () => {
 });
 test("nonsense goes nowhere", () => {
   const helm = new Helm();
-  for (const v of [undefined, "x", {}, [], [1, 2, 3], [0, 0, 0, 0, 0, 0, 99], [NaN, 0, 0, 0, 0, 0, 0], [1e9, 0, 0, 0, 0, 0, 0], [0.5, 0, 0, 0, 0, 0, 0], [0, 0, 0, -1, 0, 0, 0], Array(500).fill(0)]) expect(helm.set("a", v)).toBe(false);
+  for (const v of [undefined, "x", {}, [], [1, 2, 3], [0, 0, 0, 0, 0, 0, 512], [NaN, 0, 0, 0, 0, 0, 0], [1e9, 0, 0, 0, 0, 0, 0], [0.5, 0, 0, 0, 0, 0, 0], [0, 0, 0, -1, 0, 0, 0], Array(500).fill(0)]) expect(helm.set("a", v)).toBe(false);
   expect(helm.tick(1, () => 0)).toBeNull();
 });
 test("everybody gets one list, ten times a second, and only while somebody flies", () => {
@@ -31,4 +31,10 @@ test("a honk between two lists is not lost", () => {
   helm.set("a", pack(pose)); helm.tick(1, () => 0);
   helm.set("a", pack({ ...pose, does: DOES.honk })); helm.set("a", pack({ ...pose, does: 0 }));
   expect([...flyers(helm.tick(1, () => 0)!)][0][1].does & DOES.honk).toBe(DOES.honk);
+});
+
+test("carries the tail and the horn next to what somebody does", () => {
+  const p = unpack(pack({ ...pose, does: DOES.star | DOES.honk | style(3, 2) }));
+  expect([trailOf(p.does), hornOf(p.does), p.does & DOES.star, p.does & DOES.honk, p.does & DOES.boost]).toEqual([3, 2, DOES.star, DOES.honk, 0]);
+  expect(good([...pack(pose).slice(0, 6), 512])).toBe(false);
 });

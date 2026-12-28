@@ -52,6 +52,9 @@ export class Finds {
     for (const o of places) if (rnd() < 0.45) { const a = rnd() * 6.283, r = o.r * 1.75; row(7, (t, p) => { const g = (t - 0.5) * 2.1; p.set(o.x + Math.cos(a) * Math.sin(g) * r, o.y + Math.cos(g) * r, o.z + Math.sin(a) * Math.sin(g) * r); }); }
     for (let k = 0; k < 7; k++) { const a = rnd() * 6.283, r = 26 + 44 * rnd(), w = (rnd() - 0.5) * 9; row(9, (t, p) => { const g = a + t * 22 / r; p.set(Math.cos(g) * (r + w * Math.sin(t * 3)), 1.3, Math.sin(g) * (r + w * Math.sin(t * 3))); }); }
   }
+  get whale(): THREE.Object3D { return this.big.obj; }
+  /** How much the back of the whale is up there, the same as in its shader. */
+  back(z: number): number { return Math.sin(z * 0.38 - this.big.t.value * 1.25) * (0.12 + 0.01225 * (z - 4) ** 2); }
   /** How much stardust you caught now, and how many rows are complete with it. */
   readonly caught = { n: 0, rows: 0 };
   update(dt: number, T: number, me: THREE.Vector3 | null, eye?: THREE.Vector3): void {
