@@ -12,10 +12,10 @@ import express from "express";
 import type { Overview } from "../shared/game.ts";
 import { PERIODS } from "../shared/stats.ts";
 import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
-import { ROOT, pick } from "./games.ts";
+import { ROOT, pick, tables } from "./games.ts";
 import { History } from "./history.ts";
 import { playerId } from "./player.ts";
-import { WorkerHost } from "./worker-host.ts";
+import { WorkerHost, passOn } from "./worker-host.ts";
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { serve: { type: "boolean" }, open: { type: "string" } } });
 const serving = !!options.serve, games = pick(positionals);
@@ -57,9 +57,13 @@ async function choosePort(): Promise<number> {
 
 const port = await choosePort();
 process.env.JOIN_URL = publicUrl(port);
+// Workers need the whole list for voting. GAMES names only the worker's own game.
+process.env.HOSTED_GAMES = games.join(",");
 // Matches from development must not end up between the real ones.
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
-const hosts = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.report(r))]));
+const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.report(r), (m) => pass(m))]));
+// A table runs in the process of its game.
+const pass = passOn({ get: (id) => hosts.get(tables[id] ?? id) });
 
 /** /play/flare/matchmake/… belongs to Flare, which knows it as /matchmake/… */
 function route(url = ""): { host: WorkerHost; path: string } | null {

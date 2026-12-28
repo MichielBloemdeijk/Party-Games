@@ -105,8 +105,9 @@ export function sense(sim: PaintSim, id: string, p: Player, s: Senses, B: Entry<
   if (now - s.pinged >= sim.content.streaks.main.uavEvery && [...sim.state.players.values()].some((q) => q.uav > 0 && sim.sameTeam(p, q))) {
     s.pinged = now;
     for (const [oid, c] of s.contacts) {
-      const o = sim.state.players.get(oid)!;
-      if (!c.seen) Object.assign(c, { x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, tall: 1.6, at: now, gone: false });
+      const o = sim.state.players.get(oid);
+      // Gone home in the meantime.
+      if (o && !c.seen) Object.assign(c, { x: o.x, y: o.y, z: o.z, vx: 0, vy: 0, tall: 1.6, at: now, gone: false });
     }
   }
   for (const n of sim.noises) if (n.n > s.heard) { s.heard = n.n; hear(sim, id, p, s, t, n); }

@@ -1,0 +1,52 @@
+/* The laws of a round, on top of any game. See laws.ts */
+#law-ink { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+#laws { position: fixed; z-index: 2; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); translate: -50% 0; width: max-content; max-width: calc(100vw - 20px); display: flex; justify-content: center; gap: 12px; pointer-events: none; transition: opacity .4s, transform .4s; }
+#laws.gone { opacity: 0; transform: translateY(30px); }
+.law-card { flex: 0 1 380px; min-width: 0; padding: 12px 18px 13px; border-radius: 6px; background: #f6ecd2; color: #2b2114; border: 3px double #a5864b; box-shadow: 0 8px 26px #0008; text-align: center; animation: law-in .45s backwards; }
+.law-card:nth-child(1) { rotate: -1.2deg; } .law-card:nth-child(2) { rotate: 1deg; animation-delay: .25s; }
+.law-card small { display: block; font-size: 12px; font-weight: 700; color: #8a6a2c; }
+.law-card h2 { margin: 1px 0 4px; font: 800 24px/1.1 Georgia, "Times New Roman", serif; overflow-wrap: anywhere; }
+.law-card p { margin: 0; font-size: 16px; line-height: 1.3; } .law-card em { display: block; margin-top: 5px; font: italic 15px Georgia, "Times New Roman", serif; }
+@keyframes law-in { from { opacity: 0; scale: 1.5; } }
+#law-line { position: fixed; z-index: 3; left: 50%; top: 27%; translate: -50% 0; width: max-content; max-width: calc(100vw - 24px); padding: 7px 16px; border-radius: 9px; background: var(--bg); font-size: 19px; font-weight: 750; text-align: center; pointer-events: none; }
+#law-line.big { font-size: 27px; color: var(--accent); }
+#law-line[hidden], #judge[hidden], #judge-panel[hidden] { display: none; }
+body.in-menu #law-line, body.in-menu #judge, body.in-menu #law-ink { display: none; }
+/* Musical Statues */
+#law-ink { transition: box-shadow .15s; } body.stopped #law-ink { box-shadow: inset 0 0 0 10px #7ee0ff, inset 0 0 90px #7ee0ffaa; }
+#statues { --cue: #87ffc1; position: fixed; z-index: 3; left: 50%; top: 16%; translate: -50% 0; display: flex; align-items: center; gap: 10px; padding: 6px 16px; max-width: min(78vw, 420px); border: 2px solid #131931; border-radius: 14px; box-shadow: 0 4px #131931; background: var(--cue); color: #131931; overflow: hidden; pointer-events: none; white-space: nowrap; }
+#statues[hidden], body.in-menu #statues, #statues span:empty, body:not(.stopped) #statues i { display: none; }
+#statues b { font-size: clamp(22px, 4vmin, 32px); line-height: 1.1; font-weight: 900; }
+#statues span { font-size: clamp(14px, 2.4vmin, 18px); font-weight: 750; text-overflow: ellipsis; overflow: hidden; }
+#statues::before { content: ""; flex: none; border: 9px solid transparent; border-left: 14px solid currentColor; border-right: 0; }
+body.stopped #statues { --cue: #87e4ff; padding-bottom: 10px; }
+body.stopped #statues::before { width: 5px; height: 17px; border: solid currentColor; border-width: 0 5px; box-sizing: content-box; }
+#statues i { position: absolute; inset: auto 0 0; height: 5px; background: #136596; transform-origin: left; }
+/* Pass It On */
+#law-pass { position: fixed; inset: 0; z-index: 30; display: grid; align-content: center; justify-items: center; gap: 1.6vmin; padding: 14px 24px; background: #f2581b; color: #fff; text-align: center; touch-action: none; }
+#law-pass b { font-size: clamp(38px, 11vmin, 92px); font-weight: 900; line-height: 1; letter-spacing: -.02em; } #law-pass p { margin: 0; max-width: 30em; font-size: clamp(18px, 4.2vmin, 32px); font-weight: 700; line-height: 1.25; } #law-pass small { font-size: clamp(14px, 3vmin, 21px); font-weight: 600; }
+#law-pass .arrow { width: 34vmin; animation: law-left .7s infinite alternate ease-in-out; } #law-pass i { font: 900 clamp(34px, 11vmin, 90px)/1 system-ui, sans-serif; }
+@keyframes law-left { from { translate: 5vmin; } to { translate: -7vmin; } }
+/* Tattletale */
+#law-tale { position: fixed; z-index: 3; left: 50%; bottom: 24%; translate: -50% 0; width: max-content; max-width: min(440px, calc(100vw - 40px)); padding: 11px 18px; border-radius: 18px 18px 18px 3px; background: #fff; color: #1c2030; font-size: 19px; font-weight: 700; line-height: 1.25; text-align: center; box-shadow: 0 6px 22px #0007; pointer-events: none; animation: law-in .25s backwards; }
+/* Silent Movie */
+body.silent #game { filter: grayscale(1) sepia(.22) contrast(1.22) brightness(1.04); } body.silent #plates, body.silent #hud, body.silent #touch { filter: grayscale(1); }
+#film { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 48%, #0009 88%, #000d); animation: law-flicker .43s steps(3) infinite; }
+#film::before, #film::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1.5px; background: #fff7; animation: law-scratch 2.3s steps(1) infinite; } #film::after { background: #0008; animation-duration: 3.1s; animation-direction: reverse; }
+@keyframes law-flicker { 0% { opacity: .93; } 50% { opacity: 1; } 100% { opacity: .84; } }
+@keyframes law-scratch { 0% { left: 21%; } 13% { left: 22%; } 18% { left: -9%; } 47% { left: 73%; } 55% { left: 72.4%; } 60% { left: -9%; } 82% { left: 44%; } 86% { left: -9%; } }
+body.silent .law-card, body.silent #law-line { background: #0b0a09; color: #f3ead6; border: 3px double #d9cdb0; outline: 2px solid #0b0a09; font-family: Georgia, "Times New Roman", serif; }
+body.silent .law-card small { color: #b9ab8c; } body.silent #law-line.card { padding: 13px 24px; border-radius: 3px; font-size: 23px; font-weight: 500; }
+#judge { position: fixed; z-index: 4; left: max(12px, env(safe-area-inset-left)); top: 61%; min-height: 52px; padding: 8px 16px; border-radius: 26px; background: #0b0a09; color: #f3ead6; border: 2px solid #d9cdb0; font-size: 16px; }
+#judge small, #judge-panel .key { margin-left: 8px; padding: 1px 6px; border-radius: 5px; background: #3a352b; color: #f3ead6; font-size: 12px; } #judge:disabled, #judge-panel button:disabled { opacity: .4; }
+body.touch #judge { top: 62px; } body.silent.touch #feed { margin-top: 62px; } @media (max-width: 620px) { body.touch #judge { top: 112px; } body.silent.touch #feed { margin-top: 104px; } }
+#judge-panel { position: fixed; z-index: 5; left: 50%; top: 50%; translate: -50% -50%; width: min(640px, calc(100vw - 16px)); max-height: calc(100vh - 12px); overflow-y: auto; padding: 12px 14px 14px; background: #0b0a09f2; color: #f3ead6; border: 3px double #d9cdb0; border-radius: 6px; text-align: center; }
+#judge-panel h2 { margin: 0; font: 700 23px Georgia, "Times New Roman", serif; } #judge-panel p { margin: 2px 0 10px; color: #c9bc9d; }
+#judge-panel div { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+#judge-panel div button { display: flex; align-items: center; gap: 9px; min-height: 56px; padding: 6px 12px; font-size: 17px; font-weight: 700; background: #26221b; color: #fff; border: 1px solid #6b6250; border-radius: 9px; min-width: 0; } #judge-panel div span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#judge-panel div i { flex: none; width: 18px; height: 18px; border-radius: 50%; } #judge-panel .key { margin-left: auto; } #judge-panel .nobody { width: 100%; min-height: 46px; margin-top: 9px; background: none; color: #f3ead6; border: 1px solid #6b6250; border-radius: 9px; font-size: 15px; }
+#law-cream { position: fixed; inset: 0; z-index: 2; pointer-events: none; overflow: hidden; display: grid; place-items: center; animation: law-cream 4.2s forwards; } #law-cream svg { width: min(125vmin, 100vw + 60px); overflow: visible; animation: law-splat .3s backwards, law-slide 3.4s .5s ease-in forwards; } #law-cream .drip { transform-box: fill-box; transform-origin: top; animation: law-drip 2.4s .25s ease-out backwards; }
+@keyframes law-cream { 0%, 66% { opacity: 1; } 100% { opacity: 0; } } @keyframes law-splat { 0% { scale: .1; } 70% { scale: 1.12; } } @keyframes law-slide { to { transform: translateY(24vh); } } @keyframes law-drip { from { transform: scaleY(.2); } }
+@media (max-width: 620px) { #law-tale { bottom: 40%; } #laws { flex-direction: column; align-items: center; gap: 7px; width: min(400px, calc(100vw - 20px)); } .law-card { flex: none; width: 100%; padding: 8px 14px 9px; } .law-card h2 { font-size: 20px; } .law-card p { font-size: 15px; } #law-line.big { font-size: 22px; } #judge-panel div { grid-template-columns: repeat(2, 1fr); } #judge-panel div button { min-height: 50px; } }
+@media (max-height: 520px) { #laws { bottom: 6px; } .law-card { flex-basis: 330px; padding: 6px 12px 7px; } .law-card h2 { font-size: 18px; } .law-card p { font-size: 14px; } .law-card em { margin-top: 2px; font-size: 13px; } .law-card small { display: none; } #law-line.big { font-size: 22px; } #judge-panel { padding: 7px 10px 8px; } #judge-panel p { margin-bottom: 5px; } #judge-panel div button { min-height: 48px; } #judge-panel .nobody { min-height: 38px; margin-top: 6px; } }
+@media (prefers-reduced-motion: reduce) { #film { animation: none; } #film::before, #film::after { display: none; } }

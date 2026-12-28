@@ -5,6 +5,9 @@ import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 /** The built-in content. Each entry lists only what differs from the defaults in spec.ts. */
 export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   world: { main: {} },
+  campaign: { main: {} },
+  nova: { main: {} },
+  film: { main: {} },
   view: { main: {} },
   // The order is the strength: the first is 1, the last is 4.
   ships: {
@@ -15,7 +18,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   classes: {
     nomads: { name: "Nomads", about: "Fleets fly 1 lane further", rangeBonus: 1 },
-    miners: { name: "Guild", about: "Mining worlds cost 30% less", industryDiscount: 0.3 },
+    miners: { name: "Guild", about: "Mining worlds cost 15% less", industryDiscount: 0.15 },
     wardens: { name: "Wardens", about: "Shields protect 1 stronger", shieldBonus: 1 },
     raiders: { name: "Raiders", about: "3 energy for every enemy system taken", raidEnergy: 3 },
     sunborn: { name: "Voidborn", about: "2 extra energy from systems lit by a flare", flareEnergy: 2 },
@@ -36,11 +39,15 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     skirmish: { name: "Narrow Lanes", rings: 5, voids: 0.05, nebulas: 0.14, lanes: 0.35, holeSize: 0, holeColor: "#fff0c2", armColor: "#a052d8" },
   },
   modes: {
+    suns: { name: "Burning Suns", about: "Twelve rounds. The largest empire wins. Suns swell and burst, and they like big empires best.", suns: true, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },
+    sides: { name: "Burning Sides", about: "Burning Suns in two teams.", suns: true, teams: 2, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },
     conquest: { name: "Last Empire" },
     expansion: { name: "Expansion", winBy: "kos" },
     alliance: { name: "Alliances", teams: 2 },
     blitz: { name: "Blitz", winBy: "kos", koTarget: 40, turnTime: 25, timeLimit: 900 },
     flares: { name: "Black Hole Flares", flareEvery: 4 },
+    evening: { name: "Campaign: One Evening", about: "Flare with all the other games in it: whoever plays well fights stronger. You move every fleet yourself, so it takes more thinking than War. Four chapters, about two and a half hours.", chapters: 4, finalRound: 0, turnTime: 90, winBy: "last", resultsTime: 15 },
+    campaign: { name: "Campaign", about: "The same with twelve chapters, for a few days. It is saved after every step, so stop whenever you like.", chapters: 12, acts: 6, finalRound: 0, turnTime: 90, winBy: "last", resultsTime: 15 },
     classic: { name: "One by One", together: false, turnTime: 60 },
   },
 };

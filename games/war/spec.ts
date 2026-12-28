@@ -1,0 +1,163 @@
+import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { bool, num, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
+import type { Building, Kind, Find } from "./map.ts";
+export { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
+export type { Idea } from "./deck.ts";
+
+/** What can be tuned in the console. The rules themselves are further down. */
+export const SPEC = {
+  world: {
+    choose: num(60, 5, 600, "Seconds to choose a planet. Nobody sees this clock, only the bell at the end"),
+    think: num(60, 0, 600, "Seconds more when there are resources to spend"),
+    bell: num(10, 3, 30, "Seconds of bell. It also rings as soon as everybody has chosen"),
+    reveal: num(7, 2, 30, "Seconds to see who goes where, before the game"),
+    round: num(180, 10, 900, "Seconds of a game between two turns"),
+    shortRound: num(120, 10, 900, "Seconds of a game in the finale"),
+    prize: num(0.5, 0, 5, "Stars for whoever wins a game between two turns"),
+    result: num(26, 2, 60, "Seconds to see what the game changed on the map, and to read it. Everybody can agree to go on earlier"),
+    chapter: num(150, 2, 600, "Seconds after a chapter, long enough to open the crates in your ship and look around. Everybody can agree to go on earlier"),
+    twist: num(40, 5, 300, "Seconds for the last side to pick the new rule"),
+    act: num(150, 20, 600, "Seconds of an act of the finale"),
+    absent: num(20, 3, 300, "Seconds after losing the connection before you count as away"),
+  },
+  view: { bloom: num(0.36, 0, 2, "How strongly bright things glow"), volume: num(0.5, 0, 1) },
+  classes: { name: text("Commander") },
+  skins: SKIN_FIELDS,
+  levels: { name: text("New sides"), pairs: bool(false, "Two people win and lose together") },
+  modes: {
+    ...(({ friendlyFire: _f, koTarget: _k, timeLimit: _t, teams: _n, ...rest }) => rest)(MODE_FIELDS),
+    respawn: bool(true),
+    // A war has one winner by itself, see WarSim.forced().
+    koTarget: num(100, 1, 100), timeLimit: num(0, 0, 0), teams: num(0, 0, 0),
+    winsNeeded: num(1, 1, 1), countdown: num(0, 0, 0), resultsTime: num(1800, 1, 7200, "Seconds that the prizes and graphs stay at the end, if the host does not start something new"),
+    about: text("", "Shown in the menu", true),
+    chapters: num(4, 1, 40, "Chapters. The players can change it during the war"),
+    turns: num(6, 2, 8, "Turns in a chapter"),
+    economy: bool(true, "Resources, buildings, fleets and ideas"),
+    acts: num(4, 1, 8, "Acts of the finale"),
+  },
+} as const satisfies Record<string, Record<string, Field>>;
+/** Seconds left for the two reminders and the final ticks, if a fleet still needs to leave. */
+export const HOLE_ALERT = { repeat: 10, urgent: 5, ticks: 3 };
+
+/** What you can set for a battle without a war around it. */
+const BATTLE = {
+  acts: num(3, 1, 8, "Acts of the battle. The black hole eats a part of the map after every act but the last"),
+  act: num(90, 20, 600, "Seconds of an act"),
+  minigames: bool(false, "Everybody plays a game between two acts, for crowns and ships"),
+  fleets: num(2, 0, 12, "Fleets that everybody starts with, of four ships each"),
+  buildings: num(1, 0, 3, "Level of the forts and shipyards. With 1 they are only in the middle, where nobody lives yet"),
+};
+export const BATTLE_SPEC = { ...SPEC, modes: { ...(({ chapters: _c, turns: _t, economy: _e, acts: _a, ...rest }) => rest)(SPEC.modes), ...BATTLE } };
+export type Battle = EntryOf<typeof BATTLE>;
+export type Group = keyof typeof SPEC;
+export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;
+export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>> } & { skins: Record<string, SkinDef> };
+export type LevelDef = Entry<"levels">;
+export const SINGLES: readonly Group[] = ["world", "view"];
+
+export type Goods = Record<Kind, number>;
+/** The numbers that decide how a war feels. */
+export interface WarRules {
+  /** How many chapters the war has. The players can change this during the war, see Campaign.voteLength. */
+  chapters: number;
+  /** Turns in a chapter. After the last one everybody gets stars and there are crates, and it is a good moment for a break. */
+  turns: number;
+  /** Resources, buildings, fleets and ideas. Without, only the planets themselves count. */
+  economy: boolean;
+  /** Whether every new chapter brings a new rule. */
+  twists: boolean;
+  /** How many of those rules count at once. With more, the oldest one makes room. */
+  maxTwists: number;
+  /** How much more every chapter is worth than the one before. */
+  growth: number;
+  star: { planet: number; region: number; gold: number; goal: number; monument: number; wonder: number; traitor: number; rebels: number;
+    /** For every title you hold at the end of a chapter. */
+    title: number;
+    /** Every chapter: for a trade route, for a planet whose natives joined by themselves, and for a technology of the third step. */
+    route: number; friend: number; /** For a planet that was theirs since the chapter began. */ kept: number; /** For a side that attacked nobody the whole chapter, and what every such chapter in a row before it adds. */ peace: number; peaceMore: number; /** For every part of a palace. */ palace: number; masterpiece: number;
+    /** At once: for taking a planet from the leader, for the comet, for a monster, and for a plan that needs a win. */
+    bounty: number; comet: number; monster: number; allin: number };
+  /** What a home, a planet and a mine give every turn, and how much of each a side can keep. Also per planet of a sector that is all yours, of everything for natives that joined you, for a trade route and for whoever is last. */
+  gives: { home: number; planet: number; mine: number; store: number; sector: number; natives: number; route: number; aid: number };
+  /** Minerals for a fleet and for each level of a building, energy for a gate, all three for a part of a wonder. Every fleet after the second costs `upkeep` energy per turn. A monument costs more than other buildings, and at the market you pay `market` for one of something else. Also science for the first idea and what each next one adds. */
+  cost: { fleet: number; building: number; gate: number; upkeep: number; idea: number; ideaMore: number; ideaPlanet: number; wonder: number; monument: number; market: number;
+    /** Energy for natives and for a trade route, and science for three other cards. */
+    natives: number; route: number; shuffle: number; /** Of all three, for the first part of a palace and what every next one adds. */ palace: number; palaceMore: number };
+  maxIdeas: number; maxLevel: number; maxPalace: number; maxWonder: number; maxFleets: number;
+  /** How many places better one fleet makes you, every one after that, and every rank of the best one. `learn` is what a fleet must have done for each rank. */
+  escort: { first: number; more: number; rank: number; learn: number[] };
+  /** Winning or losing a bet on yourself, a grudge, what notes give when you beat your usual place and when you don't, a day off and what the top half gets on top, and what all in costs. */
+  plans: { boast: number; shame: number; feud: number; feudLeader: number; notes: number; scribble: number; rest: number; tan: number; allin: number };
+  /** How many places better you count at a planet where you tried before, and what a failed attack teaches: this much science. */
+  claim: number; lesson: number;
+  /** Every planet above `free` makes attacks this many places worse. */
+  stretch: { free: number; each: number };
+  /** For staying at a planet of your own that nobody attacks: this much of what it makes, and one more for everybody who ends below you. */
+  work: { least: number; most: number };
+  /** Of what a planet makes for whoever gets there first, and of everything for beating a monster or pirates. */
+  loot: { look: number; monster: number; pirates: number };
+  /** Which turns of a chapter bring an event for everybody, a vote and a comet. A vote and the bounty on the leader start in chapter two. */
+  turnsOf: { event: number[]; vote: number[]; comet: number[] };
+  /** What the things you can find on planets do. */
+  finds: { fuel: number; coral: number; spice: number; relic: number };
+  /** How many places better you must end to attack somebody who attacked nobody in this chapter. */
+  calm: number;
+  /** How many acts the finale has, of two and a half minutes each with a game in between. */
+  acts: number;
+  /** The most that a ship may bring in every chapter. */
+  shipGift: number;
+}
+export const defaultRules = (): WarRules => ({
+  chapters: 4, turns: 6, economy: true, twists: true, maxTwists: 3, growth: 0.3,
+  star: { planet: 1, region: 2, gold: 2, goal: 2, monument: 1, wonder: 3, traitor: 2, rebels: 3, title: 2, route: 1, friend: 2, kept: 1, peace: 3, peaceMore: 2, palace: 1, masterpiece: 2, bounty: 1, comet: 1, monster: 1, allin: 1 },
+  gives: { home: 2, planet: 2, mine: 2, store: 30, sector: 1, natives: 1, route: 1, aid: 2 },
+  cost: { fleet: 5, building: 6, gate: 4, upkeep: 1, idea: 4, ideaMore: 4, ideaPlanet: 1, wonder: 5, monument: 8, market: 3, natives: 5, route: 3, shuffle: 2, palace: 3, palaceMore: 2 },
+  maxIdeas: 18, maxLevel: 3, maxWonder: 3, maxPalace: 5, maxFleets: 8, escort: { first: 1.5, more: 0.5, rank: 0.34, learn: [1, 3, 6] },
+  plans: { boast: 4, shame: 2, feud: 4, feudLeader: 7, notes: 8, scribble: 2, rest: 2, tan: 2, allin: 4 }, claim: 1, lesson: 2, stretch: { free: 2, each: 1.25 }, calm: 1, work: { least: 3, most: 8 }, loot: { look: 2, monster: 4, pirates: 3 }, turnsOf: { event: [2, 5], vote: [3], comet: [4, 7] }, finds: { fuel: 2, coral: 3, spice: 1, relic: 1 }, acts: 4, shipGift: 2,
+});
+/** What you can pick when you start a war. */
+export const LENGTHS: Record<string, { name: string; rules: Partial<WarRules> }> = {
+  short: { name: "Quick war", rules: { chapters: 2, economy: false, acts: 3 } },
+  every: { name: "Every game once", rules: { chapters: 3, turns: 8, acts: 3 } },
+  evening: { name: "One evening", rules: { chapters: 4 } },
+  campaign: { name: "Long war", rules: { chapters: 12, acts: 6 } },
+};
+export const LIMITS = { chapters: [1, 40], turns: [2, 8] } as const;
+/** Roughly how long one turn takes, with choosing, one game and the results. */
+export const MINUTES_PER_TURN = 3;
+
+export const TWISTS = {
+  regions: "Whoever holds a whole sector gets extra stars.",
+  pacts: "Two sides can promise not to attack each other. Breaking it costs stars, which the victim gets.",
+  goals: "Every side picks a secret goal for this chapter.",
+  boom: "One kind of planet gives twice as much.",
+  coalition: "Everybody can reach the planets of the leader, and they are easier to take.",
+  gold: "One planet is worth extra stars this chapter.",
+} as const;
+export type Twist = keyof typeof TWISTS;
+
+export const BUILDINGS: Record<Exclude<Building, "">, string> = {
+  mine: "The planet gives two more every turn, for every level.",
+  fort: "When nobody defends it, only somebody in the top half can take it. It also shoots down one fleet that comes alone, and is strong in the finale.",
+  yard: "Your fleets cost one mineral less for every yard. In the finale this planet builds faster, for every level.",
+  monument: "One more star every chapter, for every level.",
+};
+export const FOUND: Record<Find, [name: string, about: string]> = {
+  fuel: ["Dark fuel", "Your gates cost two energy less."],
+  steel: ["Star steel", "One more of your fleets needs no energy."],
+  spice: ["Moon spice", "The market asks one less from you."],
+  coral: ["Thinking coral", "Technologies cost three science less."],
+  relic: ["Old relics", "One more star every chapter."],
+};
+export const GOALS = {
+  grow: "Have at least two planets more than at the start of the chapter.",
+  hold: "Lose no planet in this chapter, and have at least two.",
+  hunter: "Take a planet from the leader.",
+  brave: "Win a planet that somebody was defending.",
+} as const;
+export type Goal = keyof typeof GOALS;
+
+/** So that people can say where they go. */
+export const PLANETS = ["Wobble", "Blob", "Grumble", "Noodle", "Fudge", "Bonk", "Mopsy", "Crumpet", "Zonk", "Tumble", "Peanut", "Gloop", "Waffle", "Snooze", "Bramble", "Hiccup", "Doodle", "Pickle", "Muffin", "Twang", "Plop", "Jelly", "Nutmeg", "Bobbin", "Squeak", "Turnip"] as const;
+export const planetName = (i: number): string => PLANETS[i % PLANETS.length];

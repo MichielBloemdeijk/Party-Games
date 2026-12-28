@@ -1,24 +1,74 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
+import type { SkinDef } from "../shared/common.ts";
+import type { SignedLaw } from "../shared/laws.ts";
 import { REPLACED } from "../shared/config.ts";
+import { withMixes } from "../shared/outfit.ts";
+import { ROUND_OVER, type Stake } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
 import type { Admin } from "./admin.ts";
-import { initAudio, play, unlockAudio, volume } from "./audio.ts";
+import type { Camera } from "three";
+import { initAudio, play, speaker, unlockAudio, volume } from "./audio.ts";
 import { teams } from "./character.ts";
-import { overview } from "./games.ts";
+import { raise } from "./curtain.ts";
+import { GAMES, overview } from "./games.ts";
 import { $, el, toast } from "./dom.ts";
 import { EarnedCard, EarnedPopup } from "./earned.ts";
+import { LawScreen, quiet, type Where } from "./laws.ts";
 import { playerCode, save, saved } from "./player.ts";
 
 export { save, saved };
 
+/** This page shows one round inside the page of another game. See core/shared/round.ts. */
+const round = new URLSearchParams(location.search).get("round");
+/** This page is open inside the page of another game, as a place to visit. Your own room, but the other game has the menu. */
+export const visiting = !round && parent !== window && new URLSearchParams(location.search).has("visit");
+if (round || visiting) document.body.classList.add("round");
+/** Another room of the same game, like the battle of the war. A round or a visit never has one. */
+export const table = round || visiting ? "" : new URLSearchParams(location.search).get("table") ?? "";
+/** The name of the room that this page is for. */
+export const roomOf = (game: string): string => (table ? `${game}-${table}` : game);
+/** The laws of this round that only change what you see and how you steer. The others are in the settings. */
+const laws = (round && new URLSearchParams(location.search).get("laws") || "").split(",");
+if (laws.includes("dark")) document.body.classList.add("dark");
+/** While the lights are out, only this place on the screen has light. */
+export function lightAt(at: { x: number; y: number }): void {
+  if (!laws.includes("dark")) return;
+  document.body.style.setProperty("--light", `${Math.round(at.x)}px ${Math.round(at.y)}px`);
+}
+/** Multiply sideways steering with this: -1 while left and right are swapped. */
+export const mirror = laws.includes("wrong") ? -1 : 1;
+let screen: LawScreen | null = null;
+/** Shows the laws of this round on top of the picture. Call it every frame after drawing, with the camera, where everybody is, and how high their heads are. */
+export const showLaws = (camera: Camera, where: Where, tall?: number): void => { screen?.look(camera, where, tall); };
+/** For the game that asks for rounds: what the round on top of this page is about. */
+export const giveStake = (s: Stake | null | undefined): void => { (window as { partyStake?: Stake | null }).partyStake = s ?? null; };
+/** For the game that is played: what this round is about, or null. The page around this one knows. */
+export function stakeOf(): Stake | null {
+  if (!round || parent === window) return null;
+  try { return (parent as unknown as { partyStake?: Stake | null }).partyStake ?? null; } catch { return null; }
+}
+let current: { room: Room; state: AnyState; me: string } | null = null;
+/** Before the start: you have read it, and want to begin. The match starts as soon as everybody said so. */
+export const sayReady = (): void => { current?.room.send("profile", { ready: true } satisfies Profile); };
+/** Is somebody ready to begin? Computer players always are. */
+export const isReady = (id: string): boolean => { const p = current?.state.players.get(id); return !!p && (p.bot || p.ready); };
+/** The laws of this round with who wrote them, as soon as the server told. They are in LAWS of core/shared/laws.ts. */
+export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
+/** The page around this one takes over again. */
+export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
+
 async function connect(game: string): Promise<Room> {
-  const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color");
+  const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color"), tint = new URLSearchParams(location.search).get("tint");
   for (;;) {
-    try { return await client.join(game, { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined }); }
+    const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined, tint: tint ? Number(tint) : undefined };
+    try { return await (round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
     catch (e) {
+      // It is over already.
+      if (round && /not found|locked/i.test(String(e))) { roundOver(); return new Promise(() => {}); }
       console.warn("Could not join", e);
+      raise();
       $("banner").textContent = /full|locked/i.test(String(e)) ? "The game is full, waiting for a spot…" : "Looking for the game…";
       await new Promise((r) => setTimeout(r, 1000));
     }
@@ -27,6 +77,7 @@ async function connect(game: string): Promise<Room> {
 
 /** Covers everything, also the menu. */
 function notice(...text: (string | Node)[]): void {
+  raise();
   document.querySelector(".notice")?.remove();
   document.body.append(el("div", { className: "notice", role: "alert" }, ...text));
 }
@@ -38,13 +89,26 @@ async function comeBack(game: string): Promise<void> {
     if ((await overview())?.games[game]) return location.reload();
   }
 }
+/** Another game needs you back: shows it on top of this one. */
+function listen(game: string, me: string): void {
+  const strip = el("a", { className: "call" });
+  setInterval(async () => {
+    const games = document.hidden ? null : (await overview())?.games, id = Object.keys(games ?? {}).find((g) => g !== game && games![g].call?.who.includes(me));
+    if (!id) return strip.remove();
+    strip.href = GAMES[id].href;
+    strip.replaceChildren(el("b", {}, GAMES[id].name), ` ${games![id].call!.text}`);
+    if (!strip.isConnected) document.body.append(strip);
+  }, 3000);
+}
 /** The same person opened this game in another tab or on another device. */
 function elsewhere(): void {
   notice(el("b", {}, "You are playing somewhere else"), el("button", { onclick: () => location.reload() }, "Play here"));
 }
 
+/** One person in the lobby: walks to a place on the floor, does something, or (only the host) takes everybody to another game. */
+export interface Lounge { x?: number; z?: number; /** Where they stand at this moment, for somebody who comes in later. */ now?: boolean; act?: string; go?: string }
 type AnyState = MatchState<MatchPlayer> & { botMode: string; botLevel?: string; openAdmin: boolean };
-interface AnyContent { modes: Record<string, MatchMode>; view: Record<string, { volume: number }> }
+interface AnyContent { skins?: Record<string, SkinDef>; modes: Record<string, MatchMode>; view: Record<string, { volume: number }> }
 export interface SessionEvents<C> {
   /** The content arrived, or somebody edited it. */
   content(c: C): void;
@@ -71,9 +135,13 @@ export class Session<S extends object, C extends object> {
     const room = await connect(game);
     // Coming back by ourselves is simpler than resuming the old connection, and also works after a restart of the server.
     room.reconnection.enabled = false;
-    room.onLeave((code) => { if (code === REPLACED) elsewhere(); else void comeBack(game); });
+    let over = false;
+    if (round) room.onMessage("over", () => { over = true; roundOver(); });
+    room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game)); });
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     $("banner").textContent = "";
+    // The main menu offers to go on here.
+    if (!round && !visiting) { save("last", roomOf(game)); listen(roomOf(game), me); }
     return new Session<S, C>(game, room, me);
   }
 
@@ -82,6 +150,8 @@ export class Session<S extends object, C extends object> {
     this.room = room;
     this.state = room.state as unknown as S;
     this.me = me;
+    current = { room, state: this.any, me };
+    if (laws.some((l) => l)) screen = new LawScreen(room, me, laws);
     room.onMessage("toast", (t: string) => toast(t));
     room.onMessage("popup", (title: string) => this.popup.show(title));
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
@@ -104,6 +174,9 @@ export class Session<S extends object, C extends object> {
     enter: () => this.room.send("enter"),
     leave: () => this.room.send("leave"),
     claim: () => this.room.send("claim"),
+    /** Where you stand in the lobby and what you do there, for the others to see. */
+    lobby: (m: Lounge) => this.room.send("lobby", m),
+    onLobby: (f: (id: string, m: Lounge) => void) => { this.room.onMessage("lobby", ([id, m]: [string, Lounge]) => f(id, m)); },
   };
   /** What the console needs from any game, except its store and content. */
   readonly console = {
@@ -121,10 +194,14 @@ export class Session<S extends object, C extends object> {
     if (s.content !== this.text) {
       this.text = s.content;
       const c = JSON.parse(s.content) as C & AnyContent;
-      volume.value = c.view.main.volume;
+      // Outfits that people put together themselves are not in the list.
+      if (c.skins) c.skins = withMixes(c.skins);
+      volume.value = quiet(laws) ? 0 : c.view.main.volume;
+      speaker.volume = c.view.main.volume;
       this.modes = c.modes;
       on.content(c);
       admin.refresh();
+      raise();
     }
     const match = [s.mode, s.level, s.botCount, s.botMode, s.botLevel, s.openAdmin, this.isHost()].join();
     if (match !== this.match) { this.match = match; admin.refresh(); }

@@ -1,0 +1,119 @@
+import { ServerError, matchMaker, type AuthContext, type Client } from "@colyseus/core";
+import type { Game, GameDef } from "../shared/game.ts";
+import { LawBook } from "../shared/lawbook.ts";
+import type { PlayerResult } from "../shared/result.ts";
+import type { RoundOrder } from "../shared/round.ts";
+import type { GameStats } from "../shared/stats.ts";
+import type { GameMessage } from "../shared/talk.ts";
+import { rounds } from "./games.ts";
+import { playerId } from "./player.ts";
+import { askers, createRoom, ears, outbox } from "./room.ts";
+
+/** How long a round waits for people whose browser is still loading. */
+const WAIT = 14;
+/** Seconds before the start: to read what you are going to do, and more for every law and for what is at stake. It starts earlier when everybody is ready. */
+const CARD = 9, READ = 2;
+/** Half of the seconds that the end of a round is shown. */
+const END = 4.75;
+
+/** To the other games. In one process, as in tests, they are right here. */
+export const wire = { send: (m: GameMessage): void => { void receive(m); } };
+
+export async function receive(m: GameMessage): Promise<void> {
+  if (m.k === "answer") return askers.get(m.to)?.(m.report);
+  if (m.k === "heard") return ears.get(m.to)?.onHeard?.(m.from, m.id, m.answer);
+  if (m.k === "say") {
+    let answer: unknown = null;
+    try { answer = ears.get(m.to)?.onSay?.(m.from, m.id, m.what) ?? null; }
+    catch (e) { console.warn(`${m.to} could not answer ${m.from}`, e); }
+    return wire.send({ k: "heard", from: m.to, to: m.from, id: m.id, answer });
+  }
+  const { from: to, order } = m, { id } = order;
+  try { wire.send({ k: "answer", to, report: { id, room: (await matchMaker.createRoom(`${order.game}-round`, { order, from: to })).roomId } }); }
+  catch (e) { console.warn(`Could not start a round of ${order.game}`, e); wire.send({ k: "answer", to, report: { id, failed: true } }); }
+}
+
+/** Makes a game ready for one round: with its laws, its length and its bots. The book keeps the laws while it is played. */
+export function setUpRound<C, F>(game: string, def: GameDef<C, F>, sim: Game<C>, order: RoundOrder): LawBook {
+  const content = sim.content as any, mode = content.modes[order.mode];
+  if (!mode) throw new Error(`${game} has no mode called ${order.mode}`);
+  sim.single = true;
+  sim.setBots(0);
+  Object.assign(mode, rounds[game]?.[order.mode]?.set, { timeLimit: order.seconds, countdown: Math.max(CARD, mode.countdown) + READ * Math.min(3, order.laws.length + (order.stake ? 1 : 0)), resultsTime: END });
+  for (const law of order.laws) def.laws?.[law]?.(content);
+  const book = new LawBook(sim as Game<any>, order);
+  sim.contentChanged();
+  sim.state.botMode = "fight";
+  sim.setMode(order.mode);
+  if (order.level) sim.setLevel(order.level);
+  sim.startMatch();
+  for (const b of order.bots) { sim.addPlayer(b.id, b.name, true); sim.setProfile(b.id, b); }
+  return book;
+}
+
+/** A room that plays one round for another game, says who came where, and closes. */
+export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: string, stats?: GameStats) {
+  return class RoundRoom extends createRoom(game, def, saveFile, {}, stats) {
+    order!: RoundOrder;
+    book!: LawBook;
+    from = "";
+    waited = 0;
+    started = false;
+    result: PlayerResult[] | null = null;
+
+    onCreate(options?: { order: RoundOrder; from: string }) {
+      super.onCreate();
+      this.order = options!.order;
+      this.from = options!.from;
+      this.book = setUpRound(game, def, this.sim, this.order);
+      this.book.send = (m) => this.broadcast("law", m);
+      // A page asks what the laws are, or points at somebody who made a sound.
+      this.onMessage("law", (c, m) => { if (typeof m?.point === "string") this.book.point(this.idOf(c), m.point); else c.send("law", { news: this.book.news }); });
+      this.sim.onResult = (r) => {
+        this.result = r.players;
+        // With a law it is no normal match. Without one, the tally looks at the settings of the round, as in any other match.
+        const tally = this.tally.result(r, this.sim), tuned = this.order.laws.length > 0;
+        outbox.send({ k: "match", game, tuned, result: r, tally: tuned ? { ...tally, fair: 0 } : tally });
+      };
+    }
+    /** Not the room that people see from outside, and news for people in this game is not for here. */
+    override announce() {}
+    /** A temporary round must never load or replace a campaign in the main room. */
+    override goOn() {}
+    override writeMatch(_match: object) {}
+    override save() {}
+    /** Nobody can change anything here. */
+    override pickHost() {}
+    override setHost() {}
+    override mayAdmin(_c: Client) { return false; }
+
+    override onAuth(c: Client, options: any, context: AuthContext) {
+      if (options?.watch === true || !this.order.people.some((p) => p.id === playerId(String(options?.uid ?? "")))) throw new ServerError(4003, "You are not in this round");
+      return super.onAuth(c, options, context);
+    }
+    override onJoin(client: Client, options: any) {
+      const id = playerId(String(options.uid)), { name, color, skin } = this.order.people.find((p) => p.id === id)!;
+      super.onJoin(client, { ...options, name, color, skin });
+      // Reconnecting to a player we kept is different from arriving halfway through an elimination game.
+      if (!this.state.players.get(id)?.inGame) this.sim.enter(id);
+    }
+
+    override step(dt: number) {
+      const s = this.state;
+      this.empty = 0;
+      if (!this.started) {
+        this.waited += dt;
+        this.started = this.waited > WAIT || this.order.people.every((p) => s.players.has(p.id));
+        // Starting again gives everybody who is there a fair place.
+        if (this.started) this.sim.startMatch(); else s.timer = this.sim.mode.countdown;
+      }
+      super.step(dt);
+      if (!this.result || (s.phase === "results" && s.timer > dt)) return;
+      wire.send({ k: "answer", to: this.from, report: { id: this.order.id, players: this.result } });
+      this.result = null;
+      this.broadcast("over");
+      this.setFixedTimestep(() => {}, 1);
+      setTimeout(() => void this.disconnect(), 1500);
+    }
+  };
+}

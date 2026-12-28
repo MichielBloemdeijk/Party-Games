@@ -9,7 +9,7 @@ interface CrateMesh { obj: THREE.Group; chute: THREE.Object3D; smoke: number }
 
 /** Draws what kill streaks put into the world: crates, sentries and airstrike warnings. */
 export class RewardView {
-  private scene: THREE.Scene;
+  private scene: THREE.Object3D;
   private turrets = new Map<string, TurretMesh>();
   private crates = new Map<string, CrateMesh>();
   private strikes = new Map<string, { obj: THREE.Group; mat: THREE.MeshBasicMaterial }>();
@@ -21,7 +21,7 @@ export class RewardView {
   private wood = new THREE.MeshLambertMaterial({ color: "#c98f55" });
   private gold = new THREE.MeshLambertMaterial({ color: GOLD, emissive: GOLD, emissiveIntensity: 0.35 });
   private rope = new THREE.MeshBasicMaterial({ color: "#f4f4f4" });
-  constructor(scene: THREE.Scene) { this.scene = scene; }
+  constructor(scene: THREE.Object3D) { this.scene = scene; }
 
   private mesh(g: THREE.BufferGeometry, m: THREE.Material, at: [number, number, number], size: [number, number, number]): THREE.Mesh {
     const o = new THREE.Mesh(g, m);
@@ -35,6 +35,15 @@ export class RewardView {
     g.add(this.mesh(this.geo.tube, this.gold, [0, 0, 0], [0.22, 0.12, 0.22]));
     for (let i = 0; i < 5; i++) { const a = (i / 5) * Math.PI * 2; g.add(this.mesh(this.geo.box, this.gold, [Math.cos(a) * 0.18, 0.12, Math.sin(a) * 0.18], [0.07, 0.17, 0.07])); }
     return g;
+  }
+  private light: THREE.Mesh | null = null;
+  /** A soft column of light that you see over every wall. */
+  private beam(): THREE.Object3D {
+    if (!this.light) {
+      const c = document.createElement("canvas"); c.width = 4; c.height = 64; const g = c.getContext("2d")!, a = g.createLinearGradient(0, 0, 0, 64); a.addColorStop(0, "#ffd65a00"); a.addColorStop(0.7, "#ffd65a70"); a.addColorStop(1, "#fff2b0d0"); g.fillStyle = a; g.fillRect(0, 0, 4, 64);
+      this.light = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.6, 16, 20, 1, true).translate(0, 8, 0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+    }
+    return this.light.clone();
   }
   /** The gun of a sentry just went off. */
   shot(x: number, y: number): void {
@@ -71,10 +80,12 @@ export class RewardView {
 
     for (const [id, c] of state.crates) {
       let v = this.crates.get(id);
-      const color = colorOf(state.players.get(c.owner));
+      // Without an owner it is the golden marker that lands in the middle: a gold crate in a beam of light.
+      const prize = !c.owner, color = prize ? GOLD : colorOf(state.players.get(c.owner));
       if (!v) {
         const obj = new THREE.Group(), chute = new THREE.Group();
-        obj.add(this.mesh(this.geo.box, this.wood, [0, 0.4, 0], [0.8, 0.8, 0.8]), this.mesh(this.geo.box, this.gold, [0, 0.4, 0], [0.84, 0.16, 0.84]), this.mesh(this.geo.box, this.gold, [0, 0.4, 0], [0.16, 0.84, 0.84]));
+        if (prize) obj.add(this.beam(), this.mesh(this.geo.box, this.gold, [0, 0.4, 0], [0.82, 0.8, 0.82]), this.mesh(this.geo.box, this.dark, [0, 0.4, 0], [0.86, 0.14, 0.86]), this.mesh(this.geo.box, this.dark, [0, 0.4, 0], [0.14, 0.86, 0.86]));
+        else obj.add(this.mesh(this.geo.box, this.wood, [0, 0.4, 0], [0.8, 0.8, 0.8]), this.mesh(this.geo.box, this.gold, [0, 0.4, 0], [0.84, 0.16, 0.84]), this.mesh(this.geo.box, this.gold, [0, 0.4, 0], [0.16, 0.84, 0.84]));
         chute.add(this.mesh(this.geo.chute, new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }), [0, 2.4, 0], [1.4, 0.9, 1.4]));
         for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const r = this.mesh(this.geo.tube, this.rope, [x * 0.65, 1.6, z * 0.65], [0.015, 1.75, 0.015]); r.rotation.set(z * 0.42, 0, -x * 0.42); chute.add(r); }
         obj.add(chute);

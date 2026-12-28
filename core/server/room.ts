@@ -1,15 +1,17 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+import { constants, copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { CloseCode, Room, ServerError, type AuthContext, type Client } from "@colyseus/core";
 import { MAX_PLAYERS, TICK_RATE } from "../shared/config.ts";
 import type { Achievements, Earned, Progress } from "../shared/achievements.ts";
 import type { GameStats } from "../shared/stats.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
-import type { GameDef, GameInfo } from "../shared/game.ts";
+import type { Game, GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
 import { REPLACED } from "../shared/config.ts";
 import type { News, Report } from "../shared/result.ts";
+import type { RoundOrder, RoundReport } from "../shared/round.ts";
 import { isThisPc } from "./address.ts";
+import { rounds } from "./games.ts";
 import { isPlayerId, playerId } from "./player.ts";
 import { Tally } from "./tally.ts";
 import { Watcher } from "./watcher.ts";
@@ -20,6 +22,15 @@ export const live = new Map<string, () => GameInfo>();
 export const modesOf = new Map<string, () => Record<string, string>>();
 /** Where results and players go. Without a front door, as in tests, nowhere. */
 export const outbox = { send: (_r: Report): void => {} };
+/** Where a game asks for a round of another game. Filled in by app.ts. */
+export const ask = { send: (_from: string, _order: RoundOrder): void => {} };
+/** The games that ask for rounds, and how they hear about them. */
+export const askers = new Map<string, (r: RoundReport) => void>();
+
+/** Where a game says something to another game, also filled in by app.ts, and the games that can hear it. */
+export const mouth = { say: (_from: string, _to: string, _id: string, _what: unknown): void => {} };
+export const ears = new Map<string, Pick<Game<unknown>, "onSay" | "onHeard">>();
+
 const listeners = new Map<string, (n: News) => void>();
 /** The answer of the front door: somebody earned something, or moved up on the leaderboard. */
 export const hear = (n: News): void => listeners.get(n.game)?.(n);
@@ -48,7 +59,7 @@ const cleanName = (n: unknown) => (typeof n === "string" ? n.replace(/[^\p{L}\p{
 const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
 
 export interface MatchSettings { mode?: string; level?: string; botCount?: number; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean }
-interface JoinOptions extends Profile { uid?: string }
+interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big screen. */ watch?: boolean; /** The colour of the page that somebody visits from. */ tint?: number }
 /** What a player gets back when they return to the same match later than that. */
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
 
@@ -72,7 +83,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     popped = new Set<string>();
     /** Seconds since what people do many times was saved. */
     unsaved = 0;
-    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => { this.fx.push(f); this.watch(f as { k: string }); }, note: (f) => this.watch(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data) });
+    sim = def.create({ content: readSaved(def.store, saveFile), emit: (f) => { this.fx.push(f); this.watch(f as { k: string }); }, note: (f) => this.watch(f), tell: (id, type, data) => this.clients?.find((c) => this.idOf(c) === id)?.send(type, data), ask: (order) => ask.send(game, order), say: (to, id, what) => mouth.say(game, to, id, what), rounds });
     state = this.sim.state as any;
     hostId = "";
     /** The host who just left. */
@@ -94,14 +105,13 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
     onCreate() {
       this.state.joinUrl = process.env.JOIN_URL ?? "";
-      live.set(game, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "" }));
-      modesOf.set(game, () => Object.fromEntries(Object.entries((this.sim.content as { modes: Record<string, { name?: string }> }).modes).map(([id, m]) => [id, m.name ?? id])));
+      this.announce();
       this.sim.onResult = (result) => {
         this.decided = this.sim.matchId;
         outbox.send({ k: "match", game, tuned: Object.keys(def.store.diffContent(this.sim.content)).length > 0, result, tally: this.tally.result(result, this.sim) });
         this.watcher.result(result, this.sim);
       };
-      this.sim.onRound = (now) => {
+      this.sim.onBell = (now) => {
         if (now === "start") { this.tally.start(this.sim); this.shown = []; return this.progress(this.watcher.start(this.sim)); }
         const list = this.watcher.end();
         if (this.shown.length) this.broadcast("earned", this.shown);
@@ -115,39 +125,44 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         this.popped.add(`${p.player} ${p.id}`);
         this.clients.find((c) => this.idOf(c) === p.player)?.send("popup", p.title);
       };
-      listeners.set(game, (n) => {
-        if (n.k === "standing") return this.watcher.know(n.player, n.list);
-        if (n.k === "ranked") {
-          for (const { player, place, before } of n.list) this.clients.find((c) => this.idOf(c) === player)?.send("toast", before ? `You went up from ${nth(before)} to ${nth(place)} on the leaderboard` : `You are ${nth(place)} on the leaderboard now`);
-          return;
-        }
-        // What somebody saw as a popup comes back too, and is on the card already.
-        const list = n.list.filter((p) => !this.popped.delete(`${p.player} ${p.id}`));
-        if (list.length) this.broadcast("earned", list.map((p) => this.card(p)));
-      });
       this.sim.setBots(def.bots);
       this.sim.toLobby();
+      if (this.sim.restore) this.goOn();
       this.setFixedTimestep((ctx: { dt: number }) => this.step(ctx.dt), TICK_RATE);
 
       // Without this, Colyseus closes the connection with the name of the message as the reason. A long name does not fit, and that ended the whole game.
       this.onMessage("*", (c) => c.leave(CloseCode.WITH_ERROR, "Unknown message"));
       // Tells somebody which player they are.
       this.onMessage("hello", (c) => c.send("you", this.idOf(c)));
-      this.onMessage("profile", (c, p: Profile) => {
+      // A display has a connection, but never a player. Only the current seat can change the game.
+      const fromPlayer = <T>(name: string, handler: (c: Client, value: T) => void) => {
+        this.onMessage(name, (c, value: T) => { if (this.ids.has(c.sessionId)) handler(c, value); });
+      };
+      fromPlayer("profile", (c, p: Profile) => {
         if (!p || typeof p !== "object") return;
         this.sim.setProfile(this.idOf(c), { ...p, name: p.name === undefined ? undefined : cleanName(p.name) });
         this.report(this.idOf(c), p.color);
       });
-      this.onMessage("enter", (c) => { if (!this.state.players.get(this.idOf(c))?.inGame) this.sim.enter(this.idOf(c)); });
-      this.onMessage("claim", (c) => {
+      fromPlayer("enter", (c) => { if (!this.state.players.get(this.idOf(c))?.inGame) this.sim.enter(this.idOf(c)); });
+      fromPlayer("claim", (c) => {
         if (!this.owns(c) || this.idOf(c) === this.hostId) return;
         const old = this.clients.find((o) => this.idOf(o) === this.hostId);
         this.setHost(this.idOf(c));
         old?.send("toast", `${this.state.players.get(this.idOf(c))?.name} is the host again`);
       });
-      this.onMessage("order", (c, o) => { this.sim.order?.(this.idOf(c), o); });
-      this.onMessage("leave", (c) => this.sim.leaveMatch(this.idOf(c)));
-      this.onMessage("content", (c, op: ContentOp) => {
+      fromPlayer("order", (c, o) => { this.sim.order?.(this.idOf(c), o); });
+      // What people do while they wait: only for the eyes, so the rules never hear of it.
+      const lately = new WeakMap<Client, { t: number; n: number }>();
+      fromPlayer("lobby", (c, m: { x?: unknown; z?: unknown; now?: unknown; act?: unknown; go?: unknown }) => {
+        const now = Date.now(), l = lately.get(c) ?? { t: now, n: 0 };
+        if (now - l.t > 1000) { l.t = now; l.n = 0; }
+        lately.set(c, l);
+        if (!m || typeof m !== "object" || ++l.n > 12) return;
+        const far = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-9, Math.min(9, v)) : undefined), word = (v: unknown) => (typeof v === "string" && /^[a-z-]{1,24}$/.test(v) ? v : undefined);
+        this.broadcast("lobby", [this.idOf(c), { x: far(m.x), z: far(m.z), now: m.now === true || undefined, act: word(m.act), go: this.idOf(c) === this.hostId ? word(m.go) : undefined }], { except: c });
+      });
+      fromPlayer("leave", (c) => this.sim.leaveMatch(this.idOf(c)));
+      fromPlayer("content", (c, op: ContentOp) => {
         if (!this.mayAdmin(c)) return;
         const error = def.store.applyOp(this.sim.content, op);
         if (error) return c.send("toast", error);
@@ -158,7 +173,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (op.group === "levels" && op.id === this.state.level && !cosmetic) this.sim.setLevel(op.id);
         this.save();
       });
-      this.onMessage("match", (c, m: MatchSettings) => {
+      fromPlayer("match", (c, m: MatchSettings) => {
         if (!this.mayAdmin(c) || !m || typeof m !== "object") return;
         const { matchId } = this.sim, { mode } = this.state, people = [...this.sim.state.players.values()].filter((p) => p.inGame && !p.bot).length;
         const busy = this.state.phase !== "lobby" && this.decided !== matchId && (this.sim.mode as { winBy: string }).winBy !== "none" && this.sim.played > JUST_BEGUN && people > 1 && isPlayerId(this.idOf(c));
@@ -174,6 +189,23 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       });
     }
 
+    announce() {
+      if (this.sim.onRound) askers.set(game, (r) => this.sim.onRound!(r));
+      ears.set(game, this.sim);
+      live.set(game, () => ({ people: this.ids.size, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "", host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() }));
+      modesOf.set(game, () => Object.fromEntries(Object.entries((this.sim.content as { modes: Record<string, { name?: string }> }).modes).map(([id, m]) => [id, m.name ?? id])));
+      listeners.set(game, (n) => {
+        if (n.k === "standing") return this.watcher.know(n.player, n.list);
+        if (n.k === "ranked") {
+          for (const { player, place, before } of n.list) this.clients.find((c) => this.idOf(c) === player)?.send("toast", before ? `You went up from ${nth(before)} to ${nth(place)} on the leaderboard` : `You are ${nth(place)} on the leaderboard now`);
+          return;
+        }
+        // What somebody saw as a popup comes back too, and is on the card already.
+        const list = n.list.filter((p) => !this.popped.delete(`${p.player} ${p.id}`));
+        if (list.length) this.broadcast("earned", list.map((p) => this.card(p)));
+      });
+    }
+
     progress(list: Progress[]) { if (list.length) outbox.send({ k: "progress", game, list }); }
     card({ player, name, color, title, about }: Progress): Earned { return { player, name, color: this.state.players.get(player)?.color ?? color, title, about }; }
     /** Looks for achievements and stats. The first match starts before the simulation is ready, and nobody is there yet. */
@@ -184,11 +216,12 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
     onAuth(c: Client, options: JoinOptions | undefined, context: AuthContext) {
       const here = new Set([...this.ids.values(), ...this.away.keys()]);
-      if (here.size >= MAX_PLAYERS && !here.has(codeOf(options) ? playerId(codeOf(options)) : c.sessionId)) throw new ServerError(4003, "This game is full");
+      if (options?.watch !== true && here.size >= MAX_PLAYERS && !here.has(codeOf(options) ? playerId(codeOf(options)) : c.sessionId)) throw new ServerError(4003, "This game is full");
       return { local: isThisPc(Array.isArray(context.ip) ? context.ip[0] : context.ip) };
     }
 
     onJoin(client: Client, options: JoinOptions = {}) {
+      if (options.watch === true) return;
       const code = codeOf(options), id = code ? playerId(code) : client.sessionId;
       // The same person in a second tab, or back before the old connection was given up: the newest one counts.
       const old = this.clients.find((c) => c !== client && this.ids.get(c.sessionId) === id);
@@ -199,7 +232,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       let p = this.state.players.get(id);
       if (!p) {
         p = this.sim.addPlayer(id, cleanName(options.name));
-        this.sim.setProfile(id, { color: options.color, skin: options.skin, cls: options.cls });
+        // On a visit people keep the colour of the page they come from. It is not the one they chose, so it is not remembered.
+        this.sim.setProfile(id, { color: options.tint ?? options.color, skin: options.skin, cls: options.cls });
         const before = this.remembered.get(id);
         if (before?.match === this.sim.matchId) {
           Object.assign(p, { wins: before.wins, kos: before.kos, falls: before.falls, team: before.team });
@@ -290,9 +324,11 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         else { this.away.set(id, left - dt); rest(id); }
       }
       // Bots do not keep a match going on their own, so the next person starts in the lobby.
-      this.empty = this.clients.length ? 0 : this.empty + dt;
-      if (this.empty > 20 && this.state.phase !== "lobby") this.sim.toLobby();
+      this.empty = this.ids.size ? 0 : this.empty + dt;
+      if (this.empty > 20 && !(this.sim.restore && (this.sim.stays?.() ?? true)) && this.state.phase !== "lobby") this.sim.toLobby();
       this.sim.tick(dt);
+      const unsaved = this.sim.unsaved?.();
+      if (unsaved) this.writeMatch(unsaved);
       this.unsaved += dt;
       if (this.state.phase === "lobby") this.progress(this.watcher.stop());
       else if (this.unsaved >= SAVE_EVERY && !def.quiet) { this.unsaved = 0; this.progress(this.watcher.soFar()); }
@@ -300,6 +336,33 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         this.broadcast("fx", this.fx);
         this.fx = [];
       }
+    }
+
+    /** The match itself, for games that go on for days. */
+    matchFile = join(dirname(saveFile), game, "match.json");
+    private canWriteMatch = true;
+    goOn() {
+      if (!existsSync(this.matchFile)) return;
+      try {
+        const saved = JSON.parse(readFileSync(this.matchFile, "utf8"));
+        if (this.sim.restore!(saved) !== false) return;
+        console.warn("Unknown match format", this.matchFile);
+      } catch (e) { console.warn(`Could not go on with ${this.matchFile}`, e); }
+      // A new lobby can write on its very first tick. Preserve the original bytes before allowing that.
+      const copy = `${this.matchFile}.unreadable-${Date.now()}`;
+      try {
+        copyFileSync(this.matchFile, copy, constants.COPYFILE_EXCL);
+        console.warn("Kept the original match at", copy);
+      } catch (e) {
+        this.canWriteMatch = false;
+        console.warn(`Could not back up ${this.matchFile}. Match saving disabled for this room.`, e);
+      }
+    }
+    writeMatch(match: object) {
+      if (!this.canWriteMatch) return;
+      // Written next to it first, so that a crash halfway cannot break the old one.
+      try { mkdirSync(dirname(this.matchFile), { recursive: true }); writeFileSync(`${this.matchFile}.new`, JSON.stringify(match)); renameSync(`${this.matchFile}.new`, this.matchFile); }
+      catch (e) { console.warn(`Could not save ${this.matchFile}`, e); }
     }
 
     save() {

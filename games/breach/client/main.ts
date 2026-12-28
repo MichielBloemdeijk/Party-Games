@@ -1,23 +1,27 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
 import { volume } from "../../../core/client/audio.ts";
-import { COLORS, TEAM_COLORS, colorOf } from "../../../core/client/character.ts";
-import { el, setText, toast } from "../../../core/client/dom.ts";
+import { COLORS, TEAM_COLORS, colorOf, skinOf as clothesOf } from "../../../core/client/character.ts";
+import { TEAM_NAMES } from "../../../core/shared/config.ts";
+import { el, setText } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
-import { Session, saved, startSound } from "../../../core/client/session.ts";
+import { Session, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { BLOCKS, CELL, buildCave, freeWay, passable, teamOf } from "../cave.ts";
+import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
+import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
-import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
-import { IDLE, Input, PREDICTED, SYNC, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
-import { KINDS, MATERIALS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
+import { stepPlayer, swingBlock, type Mover, type MoveWorld } from "../move.ts";
+import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
+import { KINDS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
 import { BreachHud } from "./hud.ts";
+import { impact } from "./impact.ts";
 import { rulesOf } from "./rules.ts";
 import { SKINS, SKIN_CHOICES, dress, say as sayIn, skinOf } from "./skins.ts";
 import { initTones, setTones, tone } from "./sounds.ts";
+import { Spirits } from "./spirits.ts";
 import { Touch } from "./touch.ts";
 import { BreachView, type Known } from "./view.ts";
 
@@ -25,7 +29,8 @@ const canvas = document.getElementById("game") as HTMLCanvasElement, banner = do
 banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<BreachState, Content>("breach"), { room, state, me } = session;
-const view = new BreachView(canvas);
+const view = new BreachView(canvas); let thud = 0;
+view.thud = (near) => { const t = performance.now(); if (t > thud) { thud = t + 90; tone("knock", 0.25 + near * 0.45); } };
 /** The settings as the skin of this match shows them, and as they are. The numbers are the same. */
 let content: Content | null = null, raw: Content | null = null, known: Known | null = null, last = performance.now();
 const self = () => state.players.get(me)!;
@@ -38,59 +43,24 @@ const STOPS = {
   shoot: (x: number, y: number) => !passable(cellAt(x, y), self().team),
   bomb: (x: number, y: number) => ([CELL.WALL, CELL.BEDROCK] as number[]).includes(cellAt(x, y)),
 };
-const nearMe = (x: number, y: number) => { const p = self(); return p ? Math.max(0, 1 - Math.hypot(p.x - x, p.y - y) / 18) : 0; };
-
-const say = (text: string) => (content ? sayIn(skinOf(content), text) : text), colors = () => SKINS[skinOf(content!)].colors;
+const say = (text: string) => (content ? sayIn(skinOf(content), text) : text);
 
 // ---------------------------------------------------------------- what the server tells
 
-// The server only knows the words of the dwarves. The core has just shown this one.
-room.onMessage("toast", (t: string) => { const now = say(t); if (now !== t) toast(now); });
 room.onMessage("cells", (m: CellsMessage) => {
   if ("all" in m) { known = { w: m.w, h: m.h, cells: Uint8Array.from(m.all) }; if (content) view.setMap(known, levelOf(), content); }
   else if (known) { m.at.forEach((i, n) => { known!.cells[i] = m.to[n]; }); view.changed(m.at); }
 });
 let peek = 0;
+/** The last knockout. When the match ends right after it, everybody gets to see it again from close by. */
+let blow: { x: number; y: number; at: number } | null = null;
 function show(f: Fx): void {
-  const place = "i" in f && known ? { x: f.i % known.w + 0.5, y: Math.floor(f.i / known.w) + 0.5 } : "x" in f ? f : { x: 0, y: 0 }, near = nearMe(place.x, place.y);
-  const colorAt = (c: number) => content!.blocks[BLOCKS[c] ?? ""]?.blockColor ?? "#8a5c33";
-  switch (f.k) {
-    case "chip": view.chip(f.i, f.left); view.fx.burst(place.x, 0.8, place.y, 4, colorAt(cellAt(place.x, place.y)), { speed: 2, up: 3, size: 0.11 }); tone("dig", 0.5 * near); break;
-    case "gone": {
-      view.fx.burst(place.x, 0.5, place.y, 14, colorAt(f.was), { speed: 3, up: 4, size: 0.2 });
-      tone("gone", 0.5 * near);
-      const loot = content!.blocks[BLOCKS[f.was] ?? ""], got = loot ? MATERIALS.filter((m) => loot[m]).map((m) => `+${loot[m]} ${say(m === "gem" && loot[m] > 1 ? "gems" : m)}`).join(" ") : "";
-      if (got && f.id === me) { hud.float(view, place.x, place.y, got, loot.blockColor); tone("loot", 0.35); }
-      break;
-    }
-    case "built": view.fx.burst(place.x, 0.2, place.y, 8, colors().dust, { speed: 2.5, up: 2 }); tone("built", 0.7 * near); break;
-    case "bought": tone("bought", f.id === me ? 0.7 : 0.25); break;
-    case "hit": view.hit(f.id); view.fx.burst(f.x, 0.6, f.y, 6, "#ff5a4a", { speed: 3, up: 3, size: 0.12 }); tone("hit", 0.7 * near); if (f.id === me) view.fx.shake(0.28); break;
-    case "clink": view.fx.burst(f.x, 0.6, f.y, 3, colors().spark, { speed: 3, up: 3, size: 0.07, life: 0.25 }); tone("clink", 0.4 * near); break;
-    case "twang": tone("twang", 0.45 * near); break;
-    case "boom": view.fx.flash(f.x, f.y, f.r, colors().boom[0], 0.3); view.fx.burst(f.x, 0.4, f.y, 40, colors().boom[1], { speed: 9, up: 7, size: 0.24 }); view.fx.shake(0.55 * near); tone("boom", near); break;
-    case "burn": view.fx.burst(f.x, 0.3, f.y, 9, SKINS[skinOf(content!)].hazard.hot, { speed: 2, up: 5, size: 0.14 }); view.hit(f.id); tone("burn", 0.8 * near); if (f.id === me) view.fx.shake(0.2); break;
-    case "quake":
-      view.fx.shake(1); tone("quake", 1); hud.announce("Earthquake!", "New tunnels have opened");
-      if (known) for (const i of f.at) view.fx.burst(i % known.w + 0.5, 0.6, Math.floor(i / known.w) + 0.5, 8, colors().dust, { speed: 2.5, up: 5, size: 0.3, life: 0.9 });
-      break;
-    case "vein": hud.vein = { i: f.i, until: performance.now() + 12000 }; tone("vein", 0.8); hud.announce("Gems!", "A new vein has appeared. Look at your map"); break;
-    case "ko": view.fx.burst(f.x, 0.5, f.y, 26, colorOf(state.players.get(f.id)), { speed: 5, up: 6, size: 0.2 }); tone("ko", 0.8 * near); break;
-    case "alarm": tone("alarm", f.team === self()?.team ? 0.8 : 0.3); break;
-    case "core": view.fx.shake(0.8); tone("core", 1); break;
-    case "knock": view.fx.burst(f.x, 1.5, f.y, 5, colors().knock, { speed: 1.5, up: 2, size: 0.12 }); tone("knock", Math.max(0.12, near) * 0.9); break;
-    case "peek": peek = performance.now() + (Object.values(content!.goods).find((g) => g.kind === "peek")?.power ?? 5) * 1000; tone("peek", 0.7); break;
-    case "open": {
-      view.fx.shake(1);
-      tone("open", 1);
-      const dust = (x: number, y: number) => view.fx.burst(x, 0.8, y, 14, colors().rubble, { speed: 5, up: 7, size: 0.36, life: 0.9 });
-      if (known) for (let y = 0; y < known.h; y++) dust(known.w / 2, y + 0.5);
-      if (known && teamsNow() > 2) for (let x = 0; x < known.w; x++) dust(x + 0.5, known.h / 2);
-      break;
-    }
-    case "cave": view.fx.shake(0.8); tone("cave", 1); toast(say("The cave is coming down. To the middle!")); break;
-  }
-  hud.event(f, state, content!);
+  if (f.k === "ko") blow = { x: f.x, y: f.y, at: performance.now() };
+  if (f.k === "spirit") spirits.event(f, state, me);
+  if (f.k === "peek") peek = performance.now() + (Object.values(content!.goods).find((g) => g.kind === "peek")?.power ?? 5) * 1000;
+  if (!known) return;
+  impact(f, { view, state, content: content!, known, me });
+  hud.event(f, { state, content: content!, me, view, known });
 }
 room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) show(f); });
 
@@ -101,6 +71,7 @@ const held = new Set<string>(), tapped = new Set<string>(), touch = new Touch(),
 let mouse = { x: innerWidth / 2, y: innerHeight / 2 }, building: Build | null = null, aimAt = { x: 0, y: 0 };
 /** Orders for the forge that still have to be sent. Each takes one step, with an empty one after it. */
 const acts: { act: number; at?: { x: number; y: number } }[] = [];
+const spirits = new Spirits((color) => acts.push({ act: SPIRIT + color }));
 const press = (k: string) => { held.add(k); tapped.add(k); };
 
 /** Asks to put what you are building on the block at this point. */
@@ -108,9 +79,10 @@ function place(at: { x: number; y: number }): void { if (building && live()) act
 touch.onTap = (x, y) => place(view.pointAt(x, y));
 touch.onPlace = () => place(aimAt);
 touch.onStop = () => { building = null; };
+touch.onMake = () => { if (live() && self().alive && state.phase === "playing") hud.wheel.toggle(); };
 function choose(k: Kind): void {
-  if (!live() || state.phase !== "playing") return;
-  if (isBuild(k)) { building = building === k ? null : k; return; }
+  if (!live() || !self().alive || state.phase !== "playing") return;
+  if (isBuild(k)) { building = building === k ? null : k; hud.wheel.close(); return; }
   building = null;
   acts.push({ act: KINDS.indexOf(k) + 1 });
 }
@@ -120,7 +92,8 @@ addEventListener("keydown", (e) => {
   if (k) { e.preventDefault(); if (!e.repeat) press(k); return; }
   if (e.repeat) return;
   if (e.code === "KeyT") admin.toggle();
-  if (e.code === "Escape") { if (building) building = null; else menu.open = !menu.open; }
+  if (e.code === "KeyE" || e.code === "Tab") { e.preventDefault(); touch.onMake(); }
+  if (e.code === "Escape") { if (hud.wheel.open) hud.wheel.close(); else if (building) building = null; else menu.open = !menu.open; }
   if (e.code.startsWith("Digit")) { const g = KINDS[Number(e.code.slice(5)) - 1]; if (g) choose(g); }
 });
 addEventListener("keyup", (e) => { held.delete(KEYS[e.code]); });
@@ -151,7 +124,22 @@ const levelMap = (l: LevelDef, c: Content): SVGSVGElement => drawing(JSON.string
   const cave = buildCave(l, rngFrom(3), teamsNow()), color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.WALL ? map.wall : k === CELL.FLOOR ? map.floor : k === CELL.HAZARD ? hazard.map : k === CELL.IRON || k === CELL.GEM || k === CELL.STONE || k === CELL.WOOD ? c.blocks[BLOCKS[k]].blockColor : "");
   return { viewBox: `0 0 ${cave.w} ${cave.h}`, svg: `<rect width="${cave.w}" height="${cave.h}" fill="${map.rock ?? l.floorColor}"/>` + [...cave.cells].map((k, i) => (color(k) ? `<rect x="${i % cave.w}" y="${Math.floor(i / cave.w)}" width="1.05" height="1.05" fill="${color(k)}"/>` : "")).join("") };
 });
+// The menu itself plays how the game goes, so the text does not open by itself.
+save("breach-help", "seen");
 const help = new Help("breach");
+/** The three plays, in the window with the explanation. The text comes out when you ask for it. */
+const PLAYS = ["Dig and carry it home", "Make better gear", "Break their core"], cards = [0, 1, 2].map(() => { const c = el("canvas", {}), b = el("b", {}); return { c, b, root: el("div", { className: "card" }, el("i", {}), c, b) }; });
+const helpBox = document.getElementById("help")!, plays = el("div", { className: "plays" }, ...cards.map((c) => c.root)), more = el("button", { className: "more", onclick: () => { const on = helpBox.classList.toggle("all"); more.textContent = on ? "Less" : "More"; } }, "More");
+let helped = false;
+/** The play in the menu, and the three in the explanation, with your own character. */
+function playStory(p: Player, now: number): void {
+  if (!plays.isConnected) helpBox.prepend(plays, more);
+  const open = !helpBox.hidden; if (!open && !menu.visible) { helped = false; return; }
+  const c = clothesOf(content as never, p), who = { coat: colorOf(p), own: COLORS[p.color % COLORS.length], hat: c.hat, accent: c.accent, foe: p.team === 1 ? 2 : 1, gem: content!.blocks.gem.blockColor };
+  const part = view.story(open ? cards.map((k) => k.c) : [portrait], who, now, open !== helped); helped = open;
+  cards.forEach((k, n) => { setText(k.b, say(PLAYS[n])); k.root.classList.toggle("on", n === part); });
+  setText(caption, `${part + 1}. ${say(PLAYS[part])}`);
+}
 /** Settings that change how a clan works together. Like all settings of the match, only the host can change them. */
 interface Choice { title: string; note: () => string; now: () => unknown; options: [string, unknown][]; set: (v: unknown) => void }
 const main = (key: string) => (value: unknown) => room.send("content", { op: "set", group: "world", id: "main", key, value });
@@ -171,12 +159,15 @@ function showChoices(may: boolean): void {
     buttons.forEach((b, i) => { b.disabled = !may; b.classList.toggle("on", c.options[i][1] === now); });
   }
 }
-const hud = new BreachHud(() => { menu.open = true; }, help.button(), choose);
-const menuOptions: MenuOptions = { game: "breach", store, points: "knockouts", classes: "Clan member", styles: ["modern"], map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note]), help.button()] };
-const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle(), style: () => {} }, menuOptions);
+const hud = new BreachHud(() => { menu.open = true; }, choose);
+const menuOptions: MenuOptions = { game: "breach", store, points: "knockouts", classes: "Clan member", map: levelMap as never, mapNeeds: (c: Content) => [c.blocks, teamsNow(), skinOf(c)], extra: [...choices.flatMap(({ title, note, buttons }) => [title, el("div", { className: "chips" }, ...buttons), note])], help: () => help.toggle(true) };
+const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, menuOptions);
 // In place of the character of the other games.
 const portrait = el("canvas", { className: "portrait" });
-document.querySelector("#menu .you")!.prepend(portrait);
+const caption = el("b", {}), show3 = el("button", { className: "story", onclick: () => help.toggle(true) }, portrait, caption);
+// Upright it comes first, because the rest of that column is far down.
+const tall = matchMedia("(max-width: 1000px) and (min-height: 521px)"), putStory = (): void => { document.querySelector(tall.matches ? "#menu .mid, #menu .stage" : "#menu .you")!.prepend(show3); };
+tall.addEventListener("change", putStory); putStory();
 const admin = new Admin({ store, ...session.console, content: () => raw! });
 
 // ---------------------------------------------------------------- prediction
@@ -186,11 +177,15 @@ predict.attachAll("players", { mode: "lerp", fields: ["x", "y"], snap: 3 });
 const input = (room as any).input({ type: Input });
 const world: MoveWorld = {
   get rules() { return content!.world.main; },
-  get frozen() { return state.phase === "countdown" || state.phase === "lobby"; },
-  solid: (x, y) => !passable(cellAt(x, y), self().team),
+  get frozen() { return state.phase === "countdown" || state.phase === "lobby" || heldByWall(state, prepare(), content!.world.main); },
+  get self() { return self(); }, get team() { return self().team; }, others: () => state.players.values() as never,
+  solid: (x, y) => !passable(cellAt(x, y), self().team) || (free && fallen(x, y, known!.w, known!.h, state.safe)),
   hazard: (x, y) => cellAt(x, y) === CELL.HAZARD,
 };
-let mine: any = null, asked = 0, lastAct = 0, ticked = 0;
+/** Do you stand in the part of the cave that is still there? */
+let free = false;
+const prepare = () => (content!.modes[state.mode] ?? Object.values(content!.modes)[0]).prepare;
+let mine: any = null, asked = 0, lastAct = 0, tremor = 0;
 function pos(p: Player): { x: number; y: number; aim: number } {
   const x = predict.value(p, "x"), y = predict.value(p, "y");
   return { x, y, aim: p === self() && p.alive && live() ? Math.atan2(aimAt.y - y, aimAt.x - x) : p.aim };
@@ -198,23 +193,44 @@ function pos(p: Player): { x: number; y: number; aim: number } {
 const atForge = () => {
   const p = self();
   if (!known) return false;
-  const f = known.cells.indexOf(p.team * 16 + 3);
+  const f = known.cells.indexOf(built(p.team, "forge"));
   return f >= 0 && Math.hypot(f % known.w + 0.5 - p.x, Math.floor(f / known.w) + 0.5 - p.y) <= content!.world.main.forgeReach;
 };
 
+let over = 0, final = 0, watched = "", watchUntil = 0, downAt = 0;
+const FINAL = 1250, SETTLE = 750;
+/** Whom you look at while you wait: somebody of your clan, rather in a fight. Your own place comes back in time for you. */
+function company(p: Player, now: number): Player | undefined {
+  if (p.alive || !p.inGame || state.phase !== "playing") { downAt = 0; watched = ""; return undefined; }
+  downAt ||= now;
+  if (now - downAt < 1000 || ((state.cores[p.team] > 0 || p.lives > 0) && p.back < 0.9)) return undefined;
+  const good = (q: Player) => q.inGame && q.alive && (q.team === p.team || state.open);
+  let best = state.players.get(watched);
+  if (!best || !good(best) || now > watchUntil) {
+    let low = Infinity; best = undefined;
+    for (const [id, q] of state.players) {
+      if (!good(q)) continue;
+      let foe = 9; for (const o of state.players.values()) if (o.inGame && o.alive && o.team !== q.team) foe = Math.min(foe, Math.hypot(o.x - q.x, o.y - q.y));
+      const cost = Math.hypot(q.x - p.x, q.y - p.y) + foe * 3 + (q.team === p.team ? 0 : 25); if (cost < low) { low = cost; best = q; watched = id; }
+    }
+    watchUntil = now + 3500;
+  }
+  return best;
+}
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
   last = now;
-  if (!session.update(admin, { content: (c) => { raw = c; content = dress(c); document.body.dataset.skin = skinOf(c); setTones(skinOf(c)); menuOptions.classes = say("Clan member"); view.zoom ||= c.view.main.zoom; view.shake = c.view.main.shake; if (known) view.setMap(known, levelOf(), content); }, phase: () => { building = null; } })) return;
+  if (!session.update(admin, { content: (c) => { raw = c; content = dress(c); document.body.dataset.skin = skinOf(c); setTones(skinOf(c)); menuOptions.classes = say("Clan member"); view.zoom ||= c.view.main.zoom; view.shake = c.view.main.shake; if (known) view.setMap(known, levelOf(), content); }, phase: () => { building = null; hud.reset(); } })) return;
   const p = self();
   mine ??= predict.reconciler(p, { input, fields: PREDICTED, step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, world, ctx.dt), smoothMs: 50, snap: 3 });
 
   const steps = predict.tick(now), on = live() && p.alive;
   for (let i = 0; i < steps; i++) {
+    free = state.safe < 1 && !!known && isSafe(mine.state.x, mine.state.y, known.w, known.h, state.safe);
     const s = mine.state as Mover, { x, y } = touch.active ? touch.axis() : { x: Number(down("right")) - Number(down("left")), y: Number(down("down")) - Number(down("up")) }, n = Math.max(1, Math.hypot(x, y)), d: Command = input.data;
     Object.assign(d, IDLE);
-    if (on) Object.assign(d, { mx: Math.fround(x / n), my: Math.fround(y / n), use: !building && down("use"), shoot: down("shoot"), bomb: down("bomb"), dash: down("dash") });
+    if (on) Object.assign(d, { mx: Math.fround(x / n * mirror), my: Math.fround(y / n), use: !building && down("use"), shoot: down("shoot"), bomb: down("bomb"), dash: down("dash") });
     // The map may have been sent before this page was listening.
     if (!known && now - asked > 500 && !lastAct) { asked = now; acts.unshift({ act: SYNC }); }
     const order = lastAct ? undefined : acts.shift(), to = order?.at ?? aimAt;
@@ -227,28 +243,44 @@ function frame(now: number): void {
 
   help.set(rulesOf(content!, state, touch.active));
   showChoices(p.host || state.openAdmin);
-  menu.update(state as never, content as unknown as MenuContent, me, "modern");
+  menu.update(state as never, content as unknown as MenuContent, me);
   document.getElementById("plates")!.hidden = menu.visible;
   if (!known) return;
   const at = pos(p), lobby = state.phase === "lobby" || !p.inGame;
   const R = content!.world.main, enemies = [...state.players.values()].filter((e) => e.inGame && e.alive && e.team !== p.team).map(pos).filter((e) => sees(e.x, e.y)).map((e) => ({ x: e.x - at.x, y: e.y - at.y }));
   const reaches = (what: "shoot" | "bomb", far: number) => enemies.filter((e) => { const d = Math.hypot(e.x, e.y); return d <= far && freeWay(at.x, at.y, Math.atan2(e.y, e.x), d, STOPS[what]) >= d; });
   const targets = { shoot: reaches("shoot", R.arrowRange), bomb: reaches("bomb", R.bombThrow) };
-  const to = touch.update({ enemies, targets, flying: R.arrowRange, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on);
+  const to = touch.update({ enemies, targets, flying: R.arrowRange, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on && state.phase !== "results");
+  touch.makes(say("Forge"));
   aimAt = touch.active ? { x: at.x + to.x, y: at.y + to.y } : view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
-  if (menu.visible) view.portrait(portrait, colorOf(p), COLORS[p.color % COLORS.length], now);
-  view.setGhost(building && on ? { ...c, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null);
+  playStory(p, now);
+  view.setGhost(building && on ? { ...c, what: building, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null, TEAM_COLORS[p.team]);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
+  const pick = on && state.phase === "playing" && !world.frozen && !building && !hud.wheel.open && !shot && !down("shoot") && !enemies.some((e) => Math.hypot(e.x, e.y) < 2);
+  view.setMark(pick ? swingBlock(pos(p), p.team, R.swingReach, known.cells, known.w) : -1);
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
-  view.update(state, me, pos, dt, at, lobby || now < peek || (!p.alive && !(state.cores[p.team] > 0)), sees);
-  if (!lobby || menu.visible) hud.update(state, content!, me, known, view, pos, building, atForge(), sees, now);
-  // The last seconds before the wall falls
-  const left = Math.ceil((content!.modes[state.mode]?.prepare ?? 0) - state.timer);
-  if (state.phase === "playing" && !state.open && left !== ticked) { ticked = left; if (left <= 10 && left > 0) tone("tick", 0.6); }
+  const visited = spirits.update(state, p), following = visited ?? company(p, now), home = !p.alive && !following && downAt && now - downAt > 1000 ? view.coreAt(p.team) : null;
+  view.glide = !p.alive;
+  view.update(state, me, pos, dt, following ? pos(following) : home ?? at, lobby || now < peek, sees, (q) => bagOf(q) / content!.world.main.bag);
+  // A moment after the last blow you are in the hall of the clan that won.
+  if (state.phase !== "results") over = final = 0; else if (!over) { over = now; if (blow && now - blow.at < 900) { final = now + FINAL + SETTLE; view.last(blow.x, blow.y, FINAL / 1000); } }
+  view.celebrate(over && now > Math.max(over, final) + 900 && !menu.visible ? TEAM_NAMES.findIndex((n) => !!n && state.winner.startsWith(n)) : 0, state);
+  document.body.classList.toggle("final", now < final);
+  spirits.place(state, view, pos);
+  hud.update({ state, content: content!, me, known, view, pos, sees, building, atForge: atForge(), touch: touch.active, down, final: now < final }, dt);
+  lightAt(view.toScreen(at.x, at.y, 0.5));
+  // Not through the wall, and not where your clan has never been.
+  showLaws(view.camera, (id) => { const q = state.players.get(id), o = q?.alive ? pos(q) : null; return o && (q!.team === p.team || sees(o.x, o.y)) ? o : null; }, 1.1);
+  // The last seconds before the wall falls: it groans, more and more often.
+  const left = state.phase === "playing" && !state.open ? (content!.modes[state.mode]?.prepare ?? 0) - state.timer : 99;
+  view.strain = Math.max(0, Math.min(1, 1 - left / 12));
+  // The clock of the server comes in steps, and a camera needs a smooth one.
+  const t = state.phase === "playing" ? state.timer - prepare() : -99, mineT = view.since + dt; view.since = Math.abs(mineT - t) < 0.3 ? mineT + (t - mineT) * 0.08 : t;
+  if (view.strain > 0 && now > tremor) { tremor = now + 1900 - view.strain * 1350; view.fx.shake(0.18 + view.strain * 0.4); tone("rumble", 0.35 + view.strain * 0.5); }
 }
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { breach: { room, state, view, menu, touch, choose, held, acts, volume, me, known: () => known, content: () => content, aim: () => aimAt, mouse: (x: number, y: number) => { mouse = { x, y }; } } });
+Object.assign(window, { breach: { room, state, view, menu, fx: (f: Fx) => show(f), touch, choose, held, acts, volume, me, known: () => known, content: () => content, aim: () => aimAt, mouse: (x: number, y: number) => { mouse = { x, y }; } } });

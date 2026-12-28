@@ -1,11 +1,6 @@
 import type * as THREE from "three";
 
-/** Each player picks their own look. It never affects the game itself. */
-export const STYLES = { modern: "Modern", retro: "Retro" } as const;
-export type Style = keyof typeof STYLES;
-export const isStyle = (s: string): s is Style => s in STYLES;
-
-/** What a character is doing right now. Looks turn this into animation. */
+/** What a character is doing right now. The models turn this into animation. */
 export interface Pose {
   dt: number; vx: number; vy: number; aim: number;
   dashing: boolean; dashDir: number;
@@ -17,6 +12,8 @@ export interface Pose {
   flash: number; kick: number;
   reloading: boolean; cheer: boolean;
   weapon?: GunLook;
+  /** Empty hands. */
+  bare?: boolean;
   /** Radius relative to the default player. */
   size: number;
 }

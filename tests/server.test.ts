@@ -2,7 +2,7 @@ import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { History } from "../core/server/history.ts";
 import { playerId } from "../core/server/player.ts";
 import { hear, outbox } from "../core/server/room.ts";
@@ -30,9 +30,9 @@ test("two clients join, move, and see live edits", async () => {
   b.send("match", { start: true }); b.send("content", { op: "set", group: "weapons", id: "blaster", key: "damage", value: 99 });
   b.send("profile", { skin: "viking", color: 9, name: "Bob" });
   await wait(150);
-  expect([seen.phase, JSON.parse(seen.content).weapons.blaster.damage]).toEqual(["lobby", 3]);
+  expect([seen.phase, JSON.parse(seen.content).weapons.blaster.damage]).toEqual(["lobby", crumble.store.defaultContent().weapons.blaster.damage]);
   expect([seen.players.get(b.sessionId).skin, seen.players.get(b.sessionId).color, seen.players.get(b.sessionId).name]).toEqual(["viking", 9, "Bob"]);
-  a.send("match", { start: true }); await wait(150);
+  a.send("match", { mode: "practice", start: true }); await wait(150);
   expect(seen.phase).toBe("playing");
 
   const before = seen.players.get(a.sessionId).x, y0 = seen.players.get(a.sessionId).y;
@@ -158,6 +158,35 @@ test("in a game with a secret, falls wait until the round is over or stopped, al
   expect(count("gravity")).toBe(1);
 }, 20_000);
 
+test("a big screen can watch a full party without taking a seat or becoming host", async () => {
+  const room = await server.createRoom("party", {});
+  const info = async () => (await server.http.get("/info")).data.party;
+  const join = async (options: object) => {
+    const client = await server.connectTo(room, options);
+    client.onMessage("*", () => {});
+    return client;
+  };
+  const host = await join({ uid: "first" });
+  for (let n = 1; n < 12; n++) await join({ uid: `guest${n}` });
+  const tv = await join({ watch: true });
+  await expect.poll(info).toMatchObject({ people: 12, host: playerId("first") });
+  await expect(join({ uid: "extra" })).rejects.toThrow("full");
+  // Even with shared settings a display is never a participant.
+  host.send("match", { openAdmin: true });
+  await expect.poll(info).toMatchObject({ openAdmin: true });
+  tv.send("claim"); tv.send("match", { start: true }); tv.send("enter");
+  await wait(120);
+  expect(await info()).toMatchObject({ people: 12, host: playerId("first"), phase: "lobby" });
+  expect((room.state as any).players.has(tv.sessionId)).toBe(false);
+  host.send("match", { start: true });
+  await expect.poll(() => (tv.state as any).phase).toBe("playing");
+  for (const c of [...room.clients]) if (c.sessionId !== tv.sessionId) c.leave();
+  await expect.poll(info).toMatchObject({ people: 0, host: "" });
+  (room as any).empty = 21;
+  await expect.poll(info).toMatchObject({ phase: "lobby" });
+  await tv.leave();
+}, 30_000);
+
 test("both games run side by side, each with its own lobby and host", async () => {
   const crumble = await server.createRoom("crumble", {}), splat = await server.createRoom("splat", {});
   const join = async (room: typeof crumble, uid: string) => {
@@ -211,7 +240,7 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   const room = await server.createRoom("flare", {}), plans: Record<string, any[]> = { ann: [], bob: [], back: [] };
   const listen = (c: any, who: string) => { for (const m of ["fx", "toast"]) c.onMessage(m, () => {}); c.onMessage("plan", (p: any) => plans[who].push(p)); return c; };
   const ann = listen(await server.connectTo(room, { name: "Ann", uid: "ann-1" }), "ann"), bob = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "bob");
-  ann.send("match", { botCount: 0 }); ann.send("match", { start: true });
+  ann.send("match", { mode: "conquest", botCount: 0 }); ann.send("match", { start: true });
   await wait(250);
   const s = room.state as any, seat = () => [...s.seats].indexOf(playerId("bob-1"));
   expect([s.phase, s.seats.length, plans.ann.length > 0]).toEqual(["playing", 2, true]);
@@ -238,7 +267,7 @@ test("you hear it when you go up on the leaderboard, and a match that the host s
   sim.setBots(0); sim.setMode("korace"); sim.content.modes.korace.countdown = 0;
   // Another test made this gun far too strong, so nothing would count.
   host.send("content", { op: "reset", group: "weapons", id: "blaster" }); await wait(60);
-  const win = async (who: string) => { sim.toLobby(); sim.startMatch(); await wait(60); state.players.get(playerId(who)).kos = 10; await wait(60); expect(state.phase).toBe("results"); };
+  const win = async (who: string) => { sim.toLobby(); sim.startMatch(); await wait(60); state.players.get(playerId(who)).kos = sim.mode.koTarget; await wait(60); expect(state.phase).toBe("results"); };
   for (let i = 0; i < 4; i++) await win("bob");
   expect(told).toEqual({ ann: [], bob: [] });
   // Stopping after somebody won is no problem, and neither is stopping right after the start.
@@ -252,4 +281,17 @@ test("you hear it when you go up on the leaderboard, and a match that the host s
   expect(stopped).toEqual([]);
   host.send("match", { mode: "laststanding" }); await wait(60);
   expect(stopped).toEqual([{ k: "stopped", game: "crumble", mode: "korace", player: playerId(host === people[0] ? "ann" : "bob") }]);
+});
+
+test.each([["war", "{broken"], ["flare", '{"now":{"v":2}}']])("a failed %s restore preserves the original before any new save", async (game, raw) => {
+  const dir = join(process.env.SAVE_DIR!, game), file = join(dir, "match.json");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, raw);
+  const room = await server.createRoom(game, {}) as any;
+  room.writeMatch({ now: null });
+  const copies = readdirSync(dir).filter((name) => name.startsWith("match.json.unreadable-"));
+  expect(copies).toHaveLength(1);
+  expect(readFileSync(join(dir, copies[0]), "utf8")).toBe(raw);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ now: null });
+  await room.disconnect();
 });

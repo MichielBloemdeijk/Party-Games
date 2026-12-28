@@ -4,31 +4,92 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 
 ## Playing
 
-The rules are under How to play (H) in the game. Click a fleet and then a marked system. 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, V another look, T console, Esc menu. Drag to move the view and scroll or pinch to zoom.
+A match is **Burning Suns**: twelve rounds, about ten minutes. Everybody plans in secret, and then it all happens at once, as a short film.
 
-There are two looks. Everybody picks their own in the menu, and they show the same things:
+1. **Send your fleets.** Click a fleet and then a marked star. You take every star you land on. Before you move, a bolt shows energy per round, a question mark warns that a rival can match you, and a flame warns that the destination will burn this round. A red shield shows the defence you can beat now. Twin blue rings show where fleets can join, with their new strength. A thick arrow shows the order: white for a free star, red inside for an attack, and dashed when two of your fleets join. Your fleet stays where it is until everybody moves, and a pale copy stands where it will be. The mark there tells what will happen, with the strength you get: a tick when it is yours, a question mark when somebody else can get there too. A skull on your own star means that an enemy can take it.
+2. **Buy something.** A fleet, a mine for more energy, or a shield that protects everything around it.
+3. **Watch the suns.** A swelling sun has a flame with a number, and a burning line around everything that it takes along. Every round there is more fire inside that line. Your stars that will burn have a small flame, and the ones that a shield saves have a blue shield. Then it bursts, and all that is left there is coals. Get out, or put a shield there.
+4. **Pick a card**, every second round. They are better when you are behind. A sun that somebody cools down never swells again: it stays white, with frost on it.
 
-- **Galaxy**: glowing stars, traffic on the lanes, and planets that circle around.
-- **Clear**: a quiet background, solid colours for the empires, larger fleets and improvements that stay in place. White marks below a fleet count its strength. They turn grey when it has moved, and the ring of a fleet that can still move glows.
+**The final round is a gamble.** More suns start to flicker, with a question mark. Half of them burst, and nobody knows which.
 
-**Phones and tablets.** Tap a fleet and then a marked system. Drag with one finger to move the view, pinch to zoom, and tap an empty place to cancel. Next fleet and Whole galaxy have their own buttons, and tapping something to build tells what it does.
+After round 12 the largest empire wins. Tied leaders compare energy. If that is equal too, they draw. Then the whole match plays once more in a few seconds, with a line for everybody and the moment that decided it. The first match shows you what to do, step by step, and its first round is longer.
 
-## The rules, and why
+Your fleet attacks with its strength plus any card bonus. The strongest nearby fleet, Capital or shield protects the defender, with bonuses for nebulas and cards. Defence wins ties. Strength 4 breaks through even a stronger defence. The board shows the first three and you. Tap it to see everybody.
+
+Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The galaxy button shows the whole map. The fleet button jumps to your next fleet and counts how many still have a move. The menu is in the corner. The keys are optional: 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, H how to play.
+
+## Burning suns, and why
+
+- **Suns prefer the largest empires** (`greed`), burst every second round, and reach twice as far in the last third. So a big lead is never safe. The place and the moment are known three rounds ahead, so it is a plan and not bad luck.
+- **The first sun swells in free space**, close to as many empires as possible. Everybody sees what a burst does, and nobody is punished for a good first turn.
+- **The last round still matters** (`doubts` and `doubtful`). Without the flickering suns the leader at the start of the last round won 63% with four empires, and with them less than 60%. They pick any empire, large or small: when they prefer the largest, leading with nine empires is worth very little: 28% instead of 46%.
+- **Nobody is ever out.** A Capital can't burn. Whoever loses it gets another one, with a fleet. Every star counts for your place.
+- There is no upkeep, there are no storms, and there are only three things to buy. The other modes have the full game.
+- All these numbers are under Nova in the console. `npx tsx games/flare/training/suns.ts` plays matches of computer players and says how often the leader at each moment also wins:
+
+| Empires | After 1/3 | After 1/2 | After 2/3 | After 5/6 | Start of the last round |
+|---|---|---|---|---|---|
+| 2 | 54% | 59% | 57% | 70% | 75% |
+| 4 | 33% | 38% | 44% | 55% | 57% |
+| 8 | 19% | 24% | 33% | 41% | 48% |
+
+These are 120 matches each. With two people a lead just before the last round is still worth a lot.
+
+Flare in a War is also Burning Suns, in ten rounds.
+
+## The film
+
+- After every round the screen plays what happened: all orders, all flights, the battles that matter most, the cards that change a sun, and the bursts. That is 5 to 20 seconds, and everybody can skip it. The lengths are under Film in the console.
+- A battle has a stage of its own, above the star they fight for. `choreo.ts` says where every ship is at every moment, from the real sizes of the ships. A test checks that two sides never touch and that both stay in the picture, also on an upright phone.
+- There are seven kinds of battles, from a duel to a siege, so that two in a row never look the same. The title names the star at stake, then says who took it, who held it or who turned back. Each side shows its role and strength. Large fights show up to three sides, including you if you fought and whoever won.
+- Small ships shoot tracers, middle ones bolts and big ones beams. When nobody wins, both turn back.
+- Fire looks like nothing else: every empire has a colour and a pattern of its own, and none is orange.
+- What burns is on the map for the rest of the match.
+
+## The other modes, and why
 
 - Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between systems.
 - Systems connected to your Capital earn energy. Each planet has room for one improvement, which then orbits the star: mining world, shield world, fortress world or hypergate.
 - The balance follows Antiyoy, and every difference needs a good reason. Fleets of strength 1 to 4 cost 10 to 40 and have an upkeep of 2, 6, 18 and 36, mining worlds only grow outwards from the Capital, and an empire that cannot pay loses all its fleets. Whoever loses their Capital loses all energy and gets a new Capital elsewhere, as long as they have two connected systems.
 - Shields and fortresses protect your systems up to 2 lanes away, cost 10 and 20, and are destroyed when captured. That is cheaper and wider than towers in Antiyoy, because a system has about 3 lanes and not 6 neighbours. With the original numbers, bots that built them won less.
 - Storms work like the trees in Antiyoy: they make a system worthless, spread to empty systems, and pay a little when a fleet clears them. Wrecks become storms after a round. The odds are in the settings under World.
-- Factions are off. Turn them on in the console under World.
+- Factions are off. Turn them on in the console under World. The Guild pays 15% less for mines. The separate campaign idea still saves a quarter.
 - Hypergates are expensive, and lead to every other gate, also those of enemies. Capturing one opens the network.
 - In the mode Black Hole Flares, the black hole flares every few rounds in a direction that is announced beforehand. Fleets there lose strength unless a shield covers them.
-- After the final round (60, a setting of the mode) only the largest empire survives.
+- In Last Empire, only the largest empire survives after the final round (60, a setting of the mode).
 - If somebody leaves, the computer plays for them after 10 seconds. When they come back, they get their empire and plan back.
 
 ## Everybody at once
 
-All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system, equally strong ones go back damaged, and protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system. Tied leaders go back with one less strength, down to a minimum of 1. Protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+
+## The campaign
+
+The mode Campaign: One Evening is Flare with the other games in it: four chapters, meant for about two and a half hours. The mode Campaign has twelve, for a few days. People can vote for more or fewer chapters while they play. The other modes don't change.
+
+1. **Plan.** In secret, as always.
+2. **Play.** Every second round there is a game first. The most contested sector picks it, and the laws of that sector count.
+3. **Resolve.** All fleets move at once. The best third in the game fights one stronger this round, attacking and defending, and between equally strong fleets the finishing order decides.
+4. **Law.** Whoever came last writes a law for that sector. A sector has at most two.
+
+- Nobody is ever out: a Capital and the systems next to it can't be taken. Without the second part, simulated empires could end with 2 systems.
+- Yellow stars and blue giants give energy for fleets, red dwarfs minerals for improvements, and nebulas science for ideas.
+- After a chapter there are stars for systems, for more than half of a sector (double for all of it), for wonders and for secret goals. Later chapters are worth more. Whoever is last picks a rule for the next one.
+- Chapter 2 opens science, ideas, deals and the market, and chapter 3 wonders.
+- At the end there are two winners: most stars, and the finale. That is a battle in real time over the same galaxy, in acts, while the black hole eats it. The finale compares crowns, then surviving units. If both are tied, the game draws lots among those still tied.
+- It needs two thirds of the people. After a 20-minute wait half can resume and keep playing. If they pause again, two thirds must return before the next restart. The computer plays for whoever is missing. Everything is saved after every step, so the server can stop in between, also for a night. If the host stops a campaign by accident, Go on with it in the menu brings it back.
+- After a chapter there is time to visit your ship and open the crates that it got. A ship with the right parts gives a little back: at most `shipGift` (2) of energy, minerals or science.
+- Everybody also has a planet in the ship. Laws, sectors you won, finished wonders, wins and prizes from every campaign stand there. During a break a tap on a name or a Capital brings you to the planet of that person, when the ship is running.
+- Every second chapter ends with a big game of a few minutes, such as Breach, and without laws.
+- At the end everybody gets a prize, and there are graphs of the stars, systems, crowns and every game. They stay for half an hour, or until the host starts something new.
+- `/flare?watch` shows the map without buttons, for a big screen.
+
+The games come from whichever other games are running and have `rounds` in their `game.json`, so start more than Flare alone: `npm run dev flare crumble splat`.
+
+**The balance.** `npx tsx games/flare/training/campaign.ts 10 40` plays 40 campaigns with ten computer players who are not equally good at the games. One run of 40 says little, because the outcome varies a lot (8 to 28%), so use several seeds. Over 200 campaigns with a game every second round, the best of them became Emperor in 20%, where chance is 10%, and whoever led halfway won 49%. With a game every round the first number was 25%, every third round 16%. 
+
+Whoever has the most stars should not also win the last battle too often. That was so in 33 to 39% of the campaigns, and the last four had no chance. The reason was not only that the largest empire started with more: neighbours in a crowded corner had to share the same places. Now every Capital has two places of its own (`lastPlaces`), and everybody has at least three fleets (`lastFleets`). Over 400 campaigns with ten empires the same one wins both in 17%, and by place in stars the chances to win the last battle are 17, 18, 15, 11, 12, 8, 6, 6, 3 and 4%. With seven empires it is also 17%, over 300 campaigns. `lastPlaces=3` makes it 24%. `npm run playthrough 8 campaign` plays them with the real games, restarts and people who walk away, and says what goes wrong. Add settings to try them, such as `every=3`.
 
 ## Where things are
 
@@ -39,12 +100,18 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 | `map.ts` | Makes the galaxies and their lanes. They are different in every match |
 | `rules.ts` | Reach, protection, supplies and prices, shared by server, bots and screen |
 | `resolve.ts` | What happens when all plans are carried out |
+| `suns.ts` | Which suns swell, what a burst does, and what the cards do |
+| `film.ts` | What happened in a round, packed for the screen that plays it back |
+| `forecast.ts` | What a plan will do as far as you can know, shown before you confirm |
 | `storms.ts` | How storms spread |
 | `sim.ts`, `drafts.ts` | Planning, rounds, flares and winning, and what an empire may do in its plan |
 | `bots.ts`, `minds.ts` | How bots choose their orders, and the numbers that decide what they care about |
 | `foresight.ts` | How Expert bots compare plans by guessing what their neighbours do |
-| `training/` | Bots playing each other without a screen, for [ratings and training](#training-the-bots) |
-| `client/` | Models and the two looks (`art.ts`), stars, planets and lanes (`systems.ts`), borders (`board.ts`), camera and effects (`view.ts`), panels and sounds |
+| `campaign.ts`, `campaign-sim.ts` | The rules of the campaign, and how its rounds follow each other, with saving and waiting |
+| `campaign-story.ts` | What is counted for the graphs, and the prizes that only the campaign has |
+| `campaign-bots.ts`, `campaign-finale.ts` | What bots do with laws, ideas, deals and wonders, and how the galaxy becomes the map of the finale |
+| `training/` | Bots playing each other without a screen, for [ratings and training](#training-the-bots). `campaign.ts` plays whole campaigns |
+| `client/` | Suns and planets (`stars.ts`), ships (`fleets.ts`), borders and marks (`fields.ts`), shots and explosions (`effects.ts`), the camera (`view.ts`), the film of a round (`replay.ts`), how a battle is played (`choreo.ts`), the fire of a burst (`wall.ts`), the light behind ships (`trails.ts`), the match once more (`tale.ts`), the board (`ranks.ts`), the first turn (`coach.ts`), buttons and cards (`hud.ts`) and sounds. The `campaign` files are what a campaign adds |
 
 ## Training the bots
 

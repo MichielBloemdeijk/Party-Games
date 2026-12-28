@@ -27,13 +27,29 @@ async function join_(game: string, uid = ""): Promise<{ room: Room; closed: () =
   return { room, closed: () => closed };
 }
 
+const games = ["crumble", "flare", "party"];
 const open: Room[] = [];
 afterEach(() => { for (const room of open.splice(0)) void room.leave().catch(() => {}); });
 beforeAll(async () => {
-  server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", "crumble", "flare"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "inherit" });
-  await until(async () => (await running()).length === 2);
+  server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts", ...games], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "inherit" });
+  await until(async () => (await running()).length === games.length);
 }, 40000);
 afterAll(async () => { const gone = new Promise((r) => server.once("exit", r)); server.kill(); await gone; await wait(500); for (const dir of [saves, `node_modules/.vite/${PORT}`]) rmSync(dir, { recursive: true, force: true }); });
+
+test("the vote only offers rounds from games started at the front door", async () => {
+  const { room } = await join_("party"), s = room.state as any;
+  await until(() => s.players?.get(room.sessionId)?.host);
+  const deal = async (level: string) => {
+    room.send("match", { lobby: true, level });
+    await until(() => s.phase === "lobby" && s.level === level && !s.party);
+    room.send("match", { start: true });
+    await until(() => s.party && JSON.parse(s.party).stage === "vote");
+    return JSON.parse(s.party).options.sort();
+  };
+  expect(await deal("short")).toEqual(["crumble/korace", "crumble/shootout"]);
+  expect(await deal("long")).toEqual(["flare/conquest"]);
+  room.send("match", { lobby: true });
+}, 40000);
 
 test("one game restarts while people play on in another", async () => {
   const crumble = await join_("crumble"), flare = await join_("flare");
@@ -44,7 +60,7 @@ test("one game restarts while people play on in another", async () => {
   expect((await fetch(`${url}/restart/flare`, { method: "POST" })).status).toBe(403);
   expect((await fetch(`${url}/restart/flare`, { method: "POST", headers: { "x-party-games": "1" } })).status).toBe(204);
   await until(flare.closed);
-  expect(await running()).toEqual(["crumble", "flare"]);
+  expect(await running()).toEqual(games);
   expect(crumble.closed()).toBe(false);
 
   crumble.room.send("match", { start: true });
@@ -55,7 +71,7 @@ test("one game restarts while people play on in another", async () => {
 
 // Windows always ends a process by force.
 test.skipIf(process.platform === "win32")("a game that hangs is ended when it has to restart or stop", async () => {
-  const host = new WorkerHost("crumble", () => {}), pid = () => (host as any).child.pid as number;
+  const host = new WorkerHost("crumble", () => {}, () => {}), pid = () => (host as any).child.pid as number;
   const gone = (id: number) => { try { process.kill(id, 0); return false; } catch { return true; } };
   onTestFinished(() => host.kill());
   await host.start();
@@ -135,7 +151,7 @@ test("changing the rules of a game restarts only that game", async () => {
   await wait(300);
   utimesSync(file, new Date(), new Date());
   await until(flare.closed);
-  await until(async () => (await running()).length === 2);
+  await until(async () => (await running()).length === games.length);
   expect(crumble.closed()).toBe(false);
 }, 40000);
 

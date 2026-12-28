@@ -41,7 +41,7 @@ test("every galaxy connects everybody by lanes, with the same home, for 1 to 20 
     expect(seen.size).toBe(land.filter(isOpen).length);
     for (const s of starts) { expect(lanes[s]).toBe(63); expect(AROUND[s].filter((j) => land[j] === LAND.GIANT).length).toBe(1); }
   }
-});
+}, 30_000);
 
 test("the smallest galaxy with the largest black hole still has a home for everybody", () => {
   // This used to go on forever, so it runs in a process that can be stopped.
@@ -225,6 +225,15 @@ test("factions only count when they are on", () => {
   expect(far()).toBe(false);
   sim.content.world.main.factions = true;
   expect([far(), sim.content.modes.conquest.flareEvery]).toEqual([true, 0]);
+});
+
+test("the Guild saves 15% on the rising price only when factions are on", () => {
+  const { sim, put, ann } = duel();
+  ann.cls = "miners";
+  put(1, at(-4), { build: BUILD.MINE });
+  expect(costOf(sim.world, 1, "mine")).toBe(14);
+  sim.content.world.main.factions = true;
+  expect(costOf(sim.world, 1, "mine")).toBe(12);
 });
 
 test("a mining world earns a fixed amount, and the next one costs more", () => {

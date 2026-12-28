@@ -1,3 +1,4 @@
+import { mixed } from "./outfit.ts";
 import { MAX_PLAYERS, NUM_COLORS, TEAM_NAMES } from "./config.ts";
 import type { Gone, MatchResult } from "./result.ts";
 import type { Slot } from "./schema.ts";
@@ -18,6 +19,8 @@ export interface MatchContent {
 export interface MatchPlayer {
   name: string; cls: string; color: number; skin: string; team: number; host: boolean; owner: boolean; ready: boolean; inGame: boolean; bot: boolean; alive: boolean;
   a: Slot; b: Slot; dashCd: number; barrierCd: number; wins: number; kos: number; falls: number;
+  /** Only in some games: how many lives are left, and once it is over the place that the game itself gave. */
+  lives?: number; place?: number;
 }
 export interface MatchMeta { respawnIn: number; nextClass: string }
 interface Players<P> extends Iterable<[string, P]> {
@@ -34,7 +37,10 @@ export interface Profile { name?: string; color?: number; skin?: string; cls?: s
 
 /** Most modes have at most this many teams. Only modes with more use the other ones. */
 const FEW = 4;
-const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
+/** How long 3, 2, 1 takes. As soon as everybody is ready, only this is left of the time before the start. */
+export const COUNT = 3.2;
+/** Planets and other places need names that are not in here, or nobody knows who is meant. */
+export const BOT_NAMES = ["Pip", "Moss", "Bolt", "Juno", "Rook", "Tank", "Fizz", "Olive", "Dash", "Nib", "Echo"];
 
 /**
  * Everything around the fight, shared by all games: players, classes, teams, bots, lobby, rounds and winning.
@@ -50,12 +56,14 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   protected nextId = 1;
   protected contestants = 0;
   private matchOver = false;
+  /** One round decides, and it always has a result: also after a draw. For rounds that another game asked for. */
+  single = false;
   /** How many bots there should be, if there is room. */
   private bots = 0;
   /** Called when somebody has won a match. */
   onResult?: (r: MatchResult) => void;
   /** Called when a round starts, and when it is over. A round that is stopped has no end. The end of a match comes after its result. */
-  onRound?: (now: "start" | "end") => void;
+  onBell?: (now: "start" | "end") => void;
   /** Seconds that this match was played, without countdowns and results. */
   played = 0;
   /** Everybody who took part, also when they left since, by the same clock. */
@@ -129,7 +137,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     const p = this.state.players.get(id);
     if (!p || !c || typeof c !== "object") return;
     if (typeof c.name === "string" && c.name) p.name = c.name;
-    if (typeof c.skin === "string" && Object.hasOwn(this.content.skins, c.skin)) p.skin = c.skin;
+    if (typeof c.skin === "string" && (Object.hasOwn(this.content.skins, c.skin) || mixed(c.skin))) p.skin = c.skin;
     if (typeof c.ready === "boolean") p.ready = c.ready;
     if (typeof c.cls === "string") this.setClass(id, c.cls);
     if (Number.isInteger(c.color) && c.color! >= 0 && c.color! < NUM_COLORS && c.color !== p.color) {
@@ -246,13 +254,20 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     this.loadLevel();
     const s = this.state;
     if (this.mode.winBy === "kos") for (const p of s.players.values()) p.kos = 0;
-    for (const p of s.players.values()) p.alive = false;
+    for (const p of s.players.values()) p.alive = p.ready = false;
     for (const [id, p] of s.players) if (p.inGame) this.spawn(id);
     this.contestants = this.sides().length;
     s.winner = "";
     s.timer = this.mode.countdown;
     s.phase = this.mode.countdown > 0 ? "countdown" : "playing";
-    this.onRound?.("start");
+    this.onBell?.("start");
+  }
+
+  /** Everybody who has to press a button did. Computer players always are. */
+  private get everybodyReady(): boolean {
+    let people = 0;
+    for (const p of this.state.players.values()) if (p.inGame && !p.bot) { if (!p.ready) return false; people++; }
+    return people > 0;
   }
 
   protected stepPhase(dt: number): void {
@@ -260,12 +275,13 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     if (s.phase === "lobby") return;
     if (s.phase === "countdown") {
       s.timer -= dt;
+      if (s.timer > COUNT && this.everybodyReady) s.timer = COUNT;
       if (s.timer <= 0) { s.phase = "playing"; s.timer = 0; }
     } else if (s.phase === "playing") {
       s.timer += dt;
       for (const [id, p] of s.players) if (p.inGame && !p.bot) this.took.set(id, { name: p.name, team: this.teams ? p.team : 0, from: this.took.get(id)?.from ?? this.played, time: (this.took.get(id)?.time ?? 0) + dt, alive: p.alive });
       this.played += dt;
-      for (const [id, p] of s.players) if (p.inGame && this.active(p)) this.lasted.set(id, this.played);
+      for (const [id, p] of s.players) if (p.inGame && (this.active(p) || (p.lives ?? 0) > 0)) this.lasted.set(id, this.played);
       const winner = this.findWinner(mode);
       if (winner !== undefined) this.endRound(winner);
     } else {
@@ -314,20 +330,21 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
       const wins = winner.team ? ++s.teamWins[winner.team] : winner.members[0].wins;
       this.matchOver = wins >= this.mode.winsNeeded;
     }
+    if (this.single) this.matchOver = true;
     s.winner = !winner ? "Draw" : `${winner.name} wins the ${this.matchOver ? "match!" : "round"}`;
     s.phase = "results";
     s.timer = this.mode.resultsTime * (this.matchOver ? 2 : 1);
     if (this.matchOver) this.onResult?.(this.result());
-    this.onRound?.("end");
+    this.onBell?.("end");
   }
 
-  /** Who came where: by rounds won, then by score, then by who stayed in longest. */
-  private result(): MatchResult {
-    const s = this.state, stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
-    const sides = this.sides().map((side) => ({ side, rank: [side.team ? s.teamWins[side.team] : side.members[0].wins, side.kos, stayed(side)] }));
+  /** Who came where: by rounds won, then by score, then by who stayed in longest. In a single round staying in counts for more than score. A game that gave everybody a place itself is always right, because that is what people saw. */
+  protected result(): MatchResult {
+    const s = this.state, own = !this.teams && (this.single || this.mode.winsNeeded <= 1) && [...s.players.values()].every((p) => !p.inGame || !!p.place), stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
+    const sides = this.sides().map((side) => ({ side, rank: [side.team ? s.teamWins[side.team] : side.members[0].wins, ...(this.single ? [stayed(side), side.kos] : [side.kos, stayed(side)])] }));
     const better = (a: number[], b: number[]) => { const i = a.findIndex((v, n) => v !== b[n]); return i >= 0 && a[i] > b[i]; };
     const players = sides.flatMap(({ side, rank }) => side.members.map((p, n) => ({
-      id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,
+      id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: own ? p.place! : 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,
       ...(this.took.has(side.ids[n]) ? { came: this.took.get(side.ids[n])!.from / this.played } : {}),
     })));
     const forGood = !this.mode.respawn && this.mode.winsNeeded <= 1;

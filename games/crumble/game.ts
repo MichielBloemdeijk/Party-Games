@@ -9,6 +9,14 @@ export default defineGame({
   input: Input,
   sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], dist: [0, 60] },
   idle: { mx: 0, my: 0, aim: 0, dist: 1, a: false, b: false, barrier: false, dash: false, reload: false },
-  cosmetic: /^(name|floorColor|skyColor)$/,
+  cosmetic: /^(name|theme|floorColor|wallColor)$/,
+  laws: {
+    rink: (c) => { for (const k of Object.values(c.classes)) k.moveAccel = 9; },
+    tiny: (c) => { c.world.main.playerRadius *= 0.6; },
+    huge: (c) => { c.world.main.playerRadius *= 1.6; },
+    coffee: (c) => { c.world.main.speedScale *= 1.5; c.world.main.cooldownScale *= 0.7; },
+    // Modes with health hardly push at all, so there it takes more to notice.
+    rubber: (c) => { for (const m of Object.values(c.modes)) m.knockScale *= m.knockScale < 0.5 ? 6 : 2; },
+  },
   create: (opts) => new Sim(opts),
 });

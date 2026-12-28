@@ -1,7 +1,7 @@
 import { defineGame } from "../../core/shared/game.ts";
 import { store } from "./library.ts";
 import { Input } from "./schema.ts";
-import { FlareSim } from "./sim.ts";
+import { CampaignSim } from "./campaign-sim.ts";
 
 /** The space strategy game. The name of this folder is the name of its room and its page. */
 export default defineGame({
@@ -10,5 +10,5 @@ export default defineGame({
   sanitize: { aim: [-7, 7] },
   idle: {},
   cosmetic: /^(name|\w+Color)$/,
-  create: (opts) => new FlareSim(opts),
+  create: (opts) => new CampaignSim(opts),
 });

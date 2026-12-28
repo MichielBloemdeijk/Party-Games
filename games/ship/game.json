@@ -1,0 +1,8 @@
+{
+  "name": "Ship",
+  "about": "Build a ship of junk, stick stickers in it, and fly around with your friends",
+  "rounds": {
+    "race": {"name": "Toilet Race", "about": "Race around the planets on a flying toilet", "laws": [], "big": 170, "levels": ["violet", "deep"], "icon": "<path d=\"M5 2.5h5.500V11H20a7.500 7.500 0 0 1-5 7.100V21.500H7.500V18A9 9 0 0 1 5 12Z\"/>"},
+    "scrap": {"name": "Scrapyard", "about": "Ram the others until they fall apart", "laws": [], "big": 172, "levels": ["violet", "deep"], "icon": "<path d=\"M2 9.500 8.500 8 7 4.500l4.500 2.700L14 2l1.200 5.600L21 5.500l-3 5 4 3.500-5.200.4L18 20l-5-3.300L9.500 22l-.7-5.700L3 18l3-4.500Z\"/>"}
+  }
+}

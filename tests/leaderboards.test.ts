@@ -88,7 +88,7 @@ test("settings may differ a little", () => {
   store.applyOp(own, { op: "clone", group: "modes", id: "korace", newId: "ours", name: "Ours" });
   expect(compare(store, normal, own, "ours")).toEqual({ odd: [], exact: false });
   store.applyOp(own, { op: "set", group: "modes", id: "ours", key: "koTarget", value: 2 });
-  expect(compare(store, normal, own, "ours").odd.map((o) => [o.id, o.key, o.normal])).toEqual([["ours", "koTarget", 10]]);
+  expect(compare(store, normal, own, "ours").odd.map((o) => [o.id, o.key, o.normal])).toEqual([["ours", "koTarget", normal.modes.korace.koTarget]]);
 });
 
 // ---------------------------------------------------------------- stats
@@ -107,7 +107,7 @@ test.each(games)("the stats of $id are complete", async ({ id: game, def, stats 
   const warn = vi.spyOn(console, "warn"), tally = new Tally(stats, def.store);
   const sim = def.create({ content: def.store.defaultContent(), rng: rngFrom(4), emit: (f: any) => sim && tally.see(f, sim), note: (f) => sim && tally.see(f, sim), tell: () => {} });
   let r: Tallied | undefined;
-  sim.onRound = (now) => { if (now === "start") tally.start(sim); };
+  sim.onBell = (now) => { if (now === "start") tally.start(sim); };
   sim.onResult = (result) => { r = tally.result(result, sim); };
   sim.setBots(4); sim.setMode((await import(`../games/${game}/port.ts`)).default.reference.mode); sim.toLobby(); sim.startMatch();
   for (let i = 0; i < 60 * 60 * 20 && !r; i++) sim.tick(1 / 60);
@@ -150,7 +150,7 @@ test("a match knows who came late and who left", () => {
   sim.setMode("korace"); sim.startMatch();
   const run = (s: number) => { for (let i = 0; i < s * 60; i++) sim.tick(1 / 60); };
   run(3); sim.removePlayer(bob); run(3); sim.addPlayer(dan, "Dan"); sim.enter(dan); run(2); sim.leaveMatch(cat); run(2);
-  sim.state.players.get(ann).kos = 10; run(0.1);
+  sim.state.players.get(ann).kos = sim.mode.koTarget; run(0.1);
   const [r] = results, near = (n: number) => expect.closeTo(n, 1);
   expect(r.players.map((p) => [p.id, p.came])).toEqual([[ann, 0], [dan, near(0.6)]]);
   expect(r.left).toEqual([{ id: bob, name: "Other", team: 0, came: 0, stayed: near(0.3), out: false }, { id: cat, name: "Other", team: 0, came: 0, stayed: near(0.8), out: false }]);

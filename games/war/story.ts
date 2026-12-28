@@ -1,0 +1,61 @@
+import type { FinaleState } from "./finale.ts";
+import { STEP, gameAwards, handOut, some, times, type Prize, type Story as AnyStory } from "../../core/shared/story.ts";
+
+export { STEP, count, sumsOf, type Prize } from "../../core/shared/story.ts";
+
+/** What somebody did in a war, counted. */
+export interface Counts { laws: number; taken: number; lost: number; broken: number; gave: number; traded: number; sent: number; falls: number; /** Seconds. */ away: number; slow: number; picks: number; learned: number; wonders: number; beaten: number }
+/** What a war looked like, for the graphs at the end. */
+export interface Story extends AnyStory<keyof Counts> {
+  /** Planets of every side: at the start, and after every turn. */
+  planets: number[][];
+}
+const none = (): Counts => ({ laws: 0, taken: 0, lost: 0, broken: 0, gave: 0, traded: 0, sent: 0, falls: 0, away: 0, slow: 0, picks: 0, learned: 0, wonders: 0, beaten: 0 });
+export const newStory = (ids: string[]): Story => ({ ids: [...ids], counts: ids.map(none), games: [], planets: [], stars: [], crowns: [], acts: [], hoard: [] });
+
+/** Saved before some things were counted: those begin at zero. */
+export const withCounts = (s: Story): Story => ({ ...s, counts: s.counts.map((c) => ({ ...none(), ...c })) });
+
+/** Prizes for everybody after a war. */
+export function prizes(s: Story, who: string[], hoardOf: (id: string) => number, nameOf: (game: string) => string): Prize[] {
+  const c = (id: string) => s.counts[s.ids.indexOf(id)], usual = gameAwards(s);
+  return handOut(s, who, [
+    ["🐍", "Snake", (id) => c(id).broken, 1, (v) => `Broke ${some(v, "promise")}. Remember this next time.`],
+    usual.loser,
+    usual.second,
+    ["🥷", "Burglar", (id) => c(id).taken, 2, (v) => `Took ${some(v, "planet")} that belonged to somebody else.`],
+    ["🚪", "Open house", (id) => c(id).lost, 2, (v) => `Lost ${some(v, "planet")}. The door was open.`],
+    ["⚖️", "The lawmaker", (id) => c(id).laws, 2, (v) => `Wrote ${some(v, "law")}. Everybody else had to live with them.`],
+    ["🕳️", "Gravity always wins", (id) => c(id).falls, 5, (v) => `Fell ${times(v)}.`],
+    usual.winner,
+    usual.wild,
+    ["🚽", "Where were you?", (id) => c(id).away, 120, (v) => `Was gone for ${some(Math.round(v / 60), "minute")}.`],
+    ["🐌", "Everybody waited", (id) => (c(id).picks ? c(id).slow / c(id).picks : 0), 12, (v) => `Needed ${Math.round(v)} seconds to choose a planet, on average.`],
+    ["🗿", "Wonder of the world", (id) => c(id).wonders, 1, (v) => `Built ${some(v, "wonder")}. Somebody will dust ${v === 1 ? "it" : "them"}, right?`],
+    ["👾", "Monster hunter", (id) => c(id).beaten, 1, (v) => `Beat ${some(v, "monster")}. It only wanted a hug.`],
+    ["🤓", "The nerd", (id) => c(id).learned, 4, (v) => `Invented ${some(v, "thing")}. Two of them are useful.`],
+    ["🎅", "Santa", (id) => c(id).gave, 2, (v) => `Gave away ${some(v, "resource")} for nothing.`],
+    ["🐉", "The dragon", hoardOf, 15, (v) => `Was still sitting on ${some(v, "resource")} at the end.`],
+    ["🛒", "Market stall", (id) => c(id).traded, 3, (v) => `Went to the market ${times(v)}.`],
+    ["🪰", "Never sits still", (id) => c(id).sent, 15, (v) => `Sent ships ${times(v)} in the last battle.`],
+    ["🕊️", "Pacifist", (id) => (c(id).taken ? 0 : 1), 1, () => "Never took a planet from anybody."],
+    usual.average,
+  ], nameOf);
+}
+
+/** Prizes after a battle without a war. `sideOf` says for which side somebody fought. */
+export function battlePrizes(s: Story, who: string[], f: Pick<FinaleState, "winner">, sideOf: (id: string) => number, nameOf: (game: string) => string): Prize[] {
+  const usual = gameAwards(s), sent = (id: string) => s.counts[s.ids.indexOf(id)]?.sent ?? 0, end = s.crowns.at(-1) ?? [], turn = s.crowns[Math.floor((s.acts[1] ?? 0) / STEP)] ?? end;
+  // How many sides were ahead: 0 is the best place.
+  const rank = (at: number[], id: string) => at.filter((v) => v > (at[sideOf(id)] ?? 0)).length, last = end.length - 1;
+  return handOut(s, who, [
+    ["👑", "The last one laughing", (id) => (sideOf(id) === f.winner ? 1 : 0), 1, (_v, id) => `Won the battle with ${some(Math.round(end[sideOf(id)] ?? 0), "crown")}.`],
+    ["🚀", "From the back", (id) => rank(turn, id) - rank(end, id), 2, (v) => `Overtook ${some(v, "other")} after the first act.`],
+    ["🎈", "Peaked too early", (id) => rank(end, id) - rank(turn, id), 2, (v) => `Lost ${some(v, "place")} after the first act.`],
+    ["🥈", "Always almost", (id) => (rank(end, id) === 1 ? 1 : 0), 1, (_v, id) => `Only ${some(Math.max(1, Math.round((end[f.winner] ?? 0) - (end[sideOf(id)] ?? 0))), "crown")} short.`],
+    ["🪰", "Never sits still", sent, 15, (v) => `Sent ships ${times(v)}.`],
+    ["🛋️", "Trusted the process", (id) => (sent(id) < 4 ? 4 - sent(id) : 0), 1, (_v, id) => (sent(id) ? `Sent ships only ${times(sent(id))}.` : "Sent no ships at all, and just watched.")],
+    ["🕳️", "Black hole snack", (id) => (last > 1 && rank(end, id) === last ? 1 : 0), 1, () => "Finished last. The black hole says thanks."],
+    usual.winner, usual.loser, usual.average,
+  ], nameOf);
+}

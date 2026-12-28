@@ -1,7 +1,20 @@
+import { CELL, isBuilt, teamOf } from "./cave.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
 
 export const RADIUS = 0.33;
+/** First straight ahead, then either side, as wide as the dwarf. The pick and the local preview use the same reach. */
+export function swingBlock(p: { x: number; y: number; aim: number }, team: number, reach: number, cells: Uint8Array, w: number): number {
+  const ax = Math.cos(p.aim), ay = Math.sin(p.aim);
+  for (const side of [0, RADIUS * 0.9, -RADIUS * 0.9]) for (let d = 0.1; d <= reach; d += 0.1) {
+    const x = Math.floor(p.x + ax * d - ay * side), y = Math.floor(p.y + ay * d + ax * side), i = y * w + x, c = cells[i];
+    if (x < 0 || x >= w || i < 0 || i >= cells.length) return -1;
+    // Only bombs can break a bridge.
+    if (c !== CELL.FLOOR && c !== CELL.HAZARD && !isBuilt(c, "bridge") && teamOf(c) !== team) return i;
+  }
+  return -1;
+}
+
 /** The part of a player that movement touches. */
 export interface Mover {
   x: number; y: number; vx: number; vy: number; mx: number; my: number; aim: number;
@@ -14,6 +27,10 @@ export interface MoveWorld {
   solid(x: number, y: number): boolean;
   /** Is this a hazard, that you can only wade through? */
   hazard(x: number, y: number): boolean;
+  /** Everybody else who stands here. Nobody can stand in an enemy. */
+  others?: () => Iterable<{ x: number; y: number; alive: boolean; inGame: boolean; team: number }>;
+  /** The one who moves, and their clan. */
+  self?: unknown; team?: number;
 }
 
 /** One fixed step. The server and the client's prediction both run exactly this, so it must depend only on its arguments. */
@@ -22,11 +39,10 @@ export function stepPlayer(p: Mover, cmd: Command, world: MoveWorld, dt: number)
   const R = world.rules;
   p.aim = cmd.aim;
   p.dashCd = Math.max(0, p.dashCd - dt);
-  if (world.frozen) return;
-  let ix = cmd.mx, iy = cmd.my;
+  let ix = world.frozen ? 0 : cmd.mx, iy = world.frozen ? 0 : cmd.my;
   const len = Math.hypot(ix, iy);
   if (len > 1) { ix /= len; iy /= len; }
-  if (cmd.dash && p.dashCd <= 0 && p.dashT <= 0) {
+  if (cmd.dash && !world.frozen && p.dashCd <= 0 && p.dashT <= 0) {
     p.dashX = len > 0.1 ? cmd.mx / len : Math.cos(cmd.aim);
     p.dashY = len > 0.1 ? cmd.my / len : Math.sin(cmd.aim);
     p.dashT = R.dashTime;
@@ -46,7 +62,23 @@ export function stepPlayer(p: Mover, cmd: Command, world: MoveWorld, dt: number)
   const drag = Math.exp(-7 * dt);
   p.vx *= drag; p.vy *= drag;
   if (Math.abs(p.vx) + Math.abs(p.vy) < 0.01) p.vx = p.vy = 0;
+  if (p.dashT <= 0) apart(p, world, dt);
   collide(p, world);
+}
+
+/** Pushes them out of whoever they stand in. A dash goes through everybody. */
+function apart(p: Mover, world: MoveWorld, dt: number): void {
+  if (!world.others) return;
+  const R = world.rules, wide = R.bodyWidth;
+  let x = 0, y = 0;
+  for (const o of world.others()) {
+    if (o === world.self || !o.alive || !o.inGame) continue;
+    const dx = p.x - o.x, dy = p.y - o.y, d = Math.hypot(dx, dy);
+    if (d >= wide || d < 1e-6) continue;
+    const much = Math.min(wide - d, (o.team === world.team ? R.pushFriend : R.pushFoe) * dt);
+    x += dx / d * much; y += dy / d * much;
+  }
+  p.x += x; p.y += y;
 }
 
 /** Pushes a circle out of the blocks around it. Sides go before corners, so that nobody gets stuck on the seams. */

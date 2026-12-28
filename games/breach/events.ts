@@ -7,7 +7,7 @@ export interface Happening { at: number; what: "quake" | "vein" }
 /** Everything at another moment every round, in turns, and never so late that you can't use it. */
 export function schedule(events: Rules["events"], prepare: number, rng: () => number): Happening[] {
   if (events === "off" || prepare < 30) return [];
-  const kinds = events === "both" ? ["quake", "vein"] as const : [events], n = kinds.length * Math.max(1, Math.round(prepare / 90)), slot = prepare * 0.6 / n, first = rng() < 0.5 ? 0 : 1;
+  const kinds = events === "both" ? ["quake", "vein"] as const : [events], n = kinds.length * Math.max(1, Math.round(prepare / 75)), slot = prepare * 0.6 / n, first = rng() < 0.5 ? 0 : 1;
   return Array.from({ length: n }, (_, i) => ({ at: prepare * 0.2 + slot * (i + rng() * 0.9), what: kinds[(i + first) % kinds.length] }));
 }
 
@@ -52,3 +52,8 @@ export function lode(cave: Cave, cells: Uint8Array, rng: () => number): [number,
   }
   return [];
 }
+
+/** The wall falls: does everybody stand still and look? The controls of all players and bots stop for this moment. */
+export const heldByWall = (s: { phase: string; timer: number }, prepare: number, R: Rules): boolean => s.phase === "playing" && s.timer > prepare - R.wallBefore && s.timer < prepare + R.wallAfter;
+/** Can nobody be hurt, because the wall has only just come down? */
+export const calm = (s: { phase: string; timer: number }, prepare: number, R: Rules): boolean => s.phase === "playing" && s.timer > prepare - R.wallBefore && s.timer < prepare + R.wallCalm;

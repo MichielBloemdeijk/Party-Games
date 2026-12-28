@@ -39,7 +39,7 @@ test.each(games)("no achievement of $id breaks in a match between bots, and bots
   sim = def.create({ content: def.store.defaultContent(), rng: rngFrom(5), emit: see, note: see, tell: () => {} });
   let over = false;
   sim.onResult = (r: any) => { over = true; watcher.result(r, sim); };
-  sim.onRound = (now: string) => { if (now === "start") watcher.start(sim); else given.push(...watcher.end()); };
+  sim.onBell = (now: string) => { if (now === "start") watcher.start(sim); else given.push(...watcher.end()); };
   sim.setBots(6);
   sim.setMode(Object.entries(sim.content.modes).find(([, m]: any) => m.winBy !== "none")![0]);
   sim.toLobby(); sim.startMatch();
@@ -55,7 +55,7 @@ function match(list: Achievements) {
   const given: string[][] = [];
   sim.onResult = (r: any) => watcher.result(r, sim);
   const give = (list: Progress[]) => { given.push(list.map((p) => `${p.name} ${p.id} ${p.times}`).sort()); };
-  sim.onRound = (now: string) => { if (now === "end") return give(watcher.end()); const left = watcher.start(sim); if (left.length) give(left); };
+  sim.onBell = (now: string) => { if (now === "end") return give(watcher.end()); const left = watcher.start(sim); if (left.length) give(left); };
   sim.setBots(0);
   sim.addPlayer(ann, "Ann"); sim.addPlayer(bob, "Bob"); sim.addPlayer("bot1", "Pip", true);
   for (const m of Object.values(sim.content.modes) as any[]) m.countdown = 0;
@@ -209,9 +209,9 @@ test("achievements across all games come from the results", () => {
   vi.useFakeTimers({ now: new Date("2026-12-27T20:00:00") });
   onTestFinished(() => { vi.useRealTimers(); });
   const { h, play } = evening();
-  // Every game once. One that is gone does not help.
+  // Every game once, each on another day, because ten matches in one evening are an achievement too. One that is gone does not help.
   expect(play("gone", ["ann", "bob"])).toEqual([]);
-  expect(allGames.map((g) => play(g, ["ann", "bob"])).flat()).toEqual(["ann: World tour", "bob: World tour"]);
+  expect(allGames.map((g) => { vi.advanceTimersByTime(864e5); return play(g, ["ann", "bob"]); }).flat()).toEqual(["ann: World tour", "bob: World tour"]);
   expect(play(allGames[0], ["ann", "bob"])).toEqual([]);
   // Below all of at least three bots.
   expect([play("crumble", [2, "cat"]), play("crumble", [2, "cat", 1]), play("crumble", [3, "cat"])]).toEqual([[], [], ["cat: Humbled by toasters"]]);

@@ -19,12 +19,15 @@ export const Player = schema({
   zoom: t.float64().default(0), // 0 .. 1 looking down the gun
   lean: t.float64().default(0), // how far the head is to the right, in units
   air: t.float64().default(0), // time since standing on something
+  slide: t.float64().default(0), // seconds left of a slide. Below 0: how long until the next one
   dashT: t.float64().default(0),
   dashX: t.float64().default(0),
   dashY: t.float64().default(0),
   hp: t.float32().default(100),
   maxHp: t.float32().default(100),
   shield: t.float32().default(0),
+  born: t.uint8().default(0), // goes up with every life
+  face: t.float32().default(0), // the way to look at the start of that life. `aim` can be overtaken by what a player sent just before
   // Kill streaks, see streaks.ts
   streak: t.uint16().default(0),
   held: t.uint8().default(0), // rewards to use, one bit each
@@ -32,9 +35,13 @@ export const Player = schema({
   boost: t.boolean().default(false), // picked up a Paint Drop
   extra: t.uint8().default(0), // grenades that need no waiting
   gold: t.boolean().default(false),
+  // For the end of the match
+  painted: t.uint16().default(0), // marks on the place
+  far: t.uint16().default(0), // the longest splat, in units
+  own: t.uint16().default(0), // paint from your own grenades
 }, "PaintPlayer");
 export type Player = SchemaType<typeof Player>;
-export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
+export const PREDICTED = ["x", "y", "z", "vx", "vy", "vz", "mx", "my", "aim", "pitch", "duck", "zoom", "lean", "air", "slide", "dashT", "dashX", "dashY", "dashCd", "alive"] as const;
 
 /** Only the start is synced; both sides compute the same curve from it. */
 export const Ball = schema({
@@ -54,7 +61,7 @@ export type Bunker = SchemaType<typeof Bunker>;
 
 /** Lies still after `fall` seconds, for `life` seconds. */
 export const Crate = schema({
-  x: t.float32(), y: t.float32(), z: t.float32(), fall: t.float32(), life: t.float32(), owner: t.string(),
+  x: t.float32(), y: t.float32(), z: t.float32(), fall: t.float32(), life: t.float32(), owner: t.string(), // nobody owns the golden marker
 }, "Crate");
 export type Crate = SchemaType<typeof Crate>;
 export const Turret = schema({
@@ -76,6 +83,7 @@ export const PaintState = schema({
   crates: t.map(Crate),
   turrets: t.map(Turret),
   strikes: t.map(Strike),
+  leader: t.string().default(""), // who wears the crown
   nukeBy: t.string().default(""), // who called it
   nukeT: t.float32().default(0), // seconds since then
   botLevel: t.string().default("medium"), // an entry of the bots settings
@@ -105,6 +113,7 @@ export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: fals
 export type Fx =
   | { k: "shot"; id: string; w: string }
   | { k: "splat"; x: number; y: number; z: number; nx: number; ny: number; nz: number; by: string; s: number }
+  | { k: "blocked"; id: string; by: string }
   | { k: "hit"; x: number; y: number; z: number; a: number; id: string; by: string; damage: number; head: boolean }
   | { k: "out"; x: number; y: number; z: number; id: string; by: string; w: string }
   | { k: "boom"; x: number; y: number; z: number; r: number; by: string }
@@ -117,6 +126,8 @@ export type Fx =
   | { k: "streak"; id: string; n: number; left: number }
   | { k: "shutdown"; id: string; n: number; bonus: number }
   | { k: "earned" | "called"; id: string; r: Reward }
+  | { k: "prize"; x: number; y: number; z: number } // a golden marker is on its way
+  | { k: "crown"; id: string; from: string } // the crown was splatted
   | { k: "denied"; id: string }
   | { k: "pickup"; id: string; x: number; y: number; z: number; by: string }
   | { k: "nuke"; id: string };

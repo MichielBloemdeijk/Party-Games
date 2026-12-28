@@ -33,8 +33,9 @@ GitHub does not run the checks, so say in the pull request that they passed on y
 
 Keep the art styles consistent, and similar between the games where possible, so that they feel like one collection. A game may have its own mood, like the space of Flare, but should clearly belong with the others.
 
-- **Start from what is shared:** the characters and guns in `core/client/models.ts`, the colours and menus in `core/client/style.css`, and the sounds in `core/client/audio.ts`.
+- **Start from what is shared:** the characters and guns in `core/client/models.ts`, the way to make models in `art/models`, the colours and menus in `core/client/style.css`, the light, nature, surfaces and effects of [the graphics kit](docs/graphics.md), and the sounds in `core/client/audio.ts`.
 - **Match what is there:** simple low-poly shapes, clear colours, and chunky, readable animations. No realistic textures next to cartoon characters.
+- **Pictures of the games look like the front of a box:** the game itself behind, and two or three heroes large in front. `npm run covers` makes them all again, for example after the graphics changed. It also makes the small pictures of every round and place (`rounds/<mode>.jpg` and `places/<level>.jpg` in the folder of the game) that people choose from in the lobby.
 - **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
 - **Compare before you share:** put a screenshot of your change next to the other games.
 
@@ -56,11 +57,11 @@ Keep the art styles consistent, and similar between the games where possible, so
 
 ## Adding a game
 
-Make a folder in `games/`. Its name becomes the address of the page and the name of the room. The server, the first page and the build find it by themselves, so nothing else needs to change. Lobby, hosting, bots, console, saving and networking come from the core.
+Make a folder in `games/`. Its name becomes the address of the page and the name of the room. The server, the main menu and the build find it by themselves, so nothing else needs to change. Lobby, hosting, bots, console, saving and networking come from the core.
 
 Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for examples. A game needs:
 
-1. `game.json` with its name and description, and a picture called `cover.jpg`.
+1. `game.json` with its name and description, and a picture called `cover.jpg`. Add the game to `scripts/covers/recipes.ts` and run `npm run covers <folder>` to make one like the others.
 2. `spec.ts` (settings), `library.ts` (built-in content), `schema.ts` (what is synced) and `sim.ts` (rules).
 3. `game.ts`, which hands those to the server with `defineGame`.
 4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it, and `Help` in `core/client/help.ts` explains the game to whoever opens it for the first time. Everything must also work by touch, on an Android phone held sideways or upright: see `client/touch.ts` in Crumble for thumb controls, or Flare for tapping.

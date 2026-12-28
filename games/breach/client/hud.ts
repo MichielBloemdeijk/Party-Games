@@ -1,174 +1,350 @@
-import { colorOf, TEAM_COLORS } from "../../../core/client/character.ts";
+import { COLORS as PLAYER_COLORS, colorOf, skinOf as clothesOf, TEAM_COLORS } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
+import { GAMES } from "../../../core/client/games.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
-import { CELL, teamOf } from "../cave.ts";
-import { offer, pileOf } from "../forge.ts";
-import { type BreachState, type Fx, type Player } from "../schema.ts";
+import { CELL, built, isBuilt, teamOf } from "../cave.ts";
+import { offer, pay, pileOf } from "../forge.ts";
+import { BAG, bagOf, type BreachState, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind, type Material } from "../spec.ts";
+import { BAG_ICON, BOW, CORE_ICON, HAMMER, goodIcon, materialIcon } from "./icons.ts";
+import { Faces, type Person } from "./faces.ts";
+import { Pointers } from "./pointers.ts";
 import { SKINS, say as say_, skinOf } from "./skins.ts";
-import { Strip } from "./strip.ts";
+import { tone } from "./sounds.ts";
 import type { BreachView, Known } from "./view.ts";
+import { Wheel, type Slice } from "./wheel.ts";
 
-const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
-const NAMES: Record<Material, string> = { wood: "wood", stone: "stone", iron: "iron", gem: "gems" };
+/** Everything the screen needs to know of this moment. */
+export interface Now {
+  state: BreachState; content: Content; me: string; known: Known; view: BreachView;
+  pos: (p: Player) => { x: number; y: number }; sees: (x: number, y: number) => boolean;
+  building: Build | null; atForge: boolean;
+  /** The match is over, but you are still looking at the last blow. */
+  final: boolean; touch: boolean; down: (k: string) => boolean;
+}
+type Spot = { x: number; y: number };
+interface Bar { root: HTMLElement; now: HTMLElement; late: HTMLElement; hp: number; was: number; at: number }
+/** Something that flies from the mountain to its place on the screen. */
+interface Flier { e: HTMLElement; x: number; y: number; to: HTMLElement; t: number; wait: number; bend: number }
+
+const again = (e: HTMLElement, name: string) => { e.classList.remove(name); void e.offsetWidth; e.classList.add(name); };
+const COLORS: Record<string, [string, string, string]> = { dwarves: ["#e2752a", "#8a3412", "#ffd23f"], penguins: ["#2f9fe0", "#17518f", "#ffb84a"], astronauts: ["#7a4be0", "#3a2190", "#7feaff"] };
 
 export class BreachHud {
-  /** The words of the skin. */
-  private say = (text: string): string => text;
-  private help = el("div");
-  private key: Record<string, string> = {};
-  private plates = new Map<string, { box: HTMLElement; name: HTMLElement; bar: HTMLElement }>();
-  private small = $("small") as HTMLCanvasElement;
-  private smallAt = 0;
-  private pick: (k: Kind) => void;
-  /** Takes the place of the big buttons on touch screens, which have no room for them. */
-  private strip: Strip;
+  readonly kit: GameHud;
+  readonly wheel: Wheel;
+  private people: Someone[] = [];
+  private heads = new Map<string, Spot>(); private spots = new Map<string, Spot>();
+  private crests = [1, 2, 3, 4].map((team) => { const fill = el("u"), icon = el("i", { innerHTML: CORE_ICON }), root = el("div", { className: "crest", hidden: true }, icon, el("div", {}, fill)); root.style.setProperty("--c", TEAM_COLORS[team]); $("crests").append(root); return { root, fill, key: "", hp: -1 }; });
+  private chips = new Map<Material, { root: HTMLElement; much: HTMLElement; icon: HTMLElement; had: number; key: string }>();
+  private bag = { root: el("div", { className: "bag" }), fill: el("u"), text: el("b"), key: "" };
+  private pointers = new Pointers();
+  private bars = new Map<string, Bar>();
+  private fliers: Flier[] = [];
+  private small = $("small") as HTMLCanvasElement; private smallAt = 0; private wasAlive = false; private backAt = -99;
+  private slices: Slice[] | null = null; private slicesAt = 0; private pay = false;
+  /** The best thing you can make right now, and until when the screen says so. */
+  private best = null as { kind: Kind; name: string; icon: string } | null; private offered = ""; private offerUntil = -1;
+  private card: Card | null = null; private cardKey = "";
+  private icons = { key: "", of: {} as Record<Material, string> };
+  private say = (t: string): string => t;
+  private faces: Faces | null = null; private folk: Person[] = []; private folkAt = 0;
+  private t = 0;
+  /** When what happened, in seconds of this page. */
+  private at = { alarm: -99, core: -99, full: -99, bought: -99, cave: -99, open: -99, vein: -99 };
+  /** Where a vein just appeared. */
+  vein: { i: number; until: number } | null = null;
+  /** What you did already, so that the hints for it stay away. */
+  private did = { dig: false, bank: false, forge: false };
+  private refusal = { text: "", until: -1 };
 
-  constructor(onMenu: () => void, how: Node, pick: (k: Kind) => void) {
-    this.pick = pick;
-    this.strip = new Strip(pick);
-    $("info").append(el("button", { onclick: onMenu }, "Menu (Esc)"), " ", how, this.help);
-    // An iPhone has no full screen for pages.
-    if (document.fullscreenEnabled) $("info").append(el("button", { className: "full", title: "Full screen", onclick: () => { if (document.fullscreenElement) void document.exitFullscreen(); else document.documentElement.requestFullscreen().catch(() => {}); } }, "Full screen"));
-  }
-  private once(id: string, key: unknown, build: () => void): void {
-    const k = JSON.stringify(key);
-    if (this.key[id] !== k) { this.key[id] = k; build(); }
+  constructor(onMenu: () => void, pick: (k: Kind) => void) {
+    this.kit = new GameHud({ menu: onMenu });
+    const chips = $("chips");
+    this.bag.root.append(el("i", { innerHTML: BAG_ICON }), el("div", {}, this.bag.fill), this.bag.text);
+    chips.append(this.bag.root);
+    for (const m of MATERIALS) { const much = el("b", {}, "0"), icon = el("i"), root = el("div", { className: "chip" }, icon, much); chips.append(root); this.chips.set(m, { root, much, icon, had: 0, key: "" }); }
+    this.wheel = new Wheel($("round"), pick, () => {}, (n) => { tone("clink", 0.35); this.short(n); });
   }
 
-  /** `known` is the map as your clan knows it. */
-  update(state: BreachState, content: Content, me: string, known: Known, view: BreachView, pos: (p: Player) => { x: number; y: number }, building: Build | null, atForge: boolean, sees: (x: number, y: number) => boolean, now: number): void {
-    const self = state.players.get(me)!, mode = content.modes[state.mode], R = content.world.main, playing = state.phase === "playing", t = state.timer, teams = Math.floor(mode.teams);
-    const skin = skinOf(content), say = (this.say = (text) => say_(skin, text));
-    this.once("skin", skin, () => {
-      this.help.innerHTML = say("<kbd>WASD</kbd> walk · <kbd>Space</kbd> dash<br><kbd>Left mouse</kbd> dig and fight<br><kbd>Right mouse</kbd> bow · <kbd>Q</kbd> bomb<br><kbd>1-6</kbd> forge · <kbd>7-9</kbd> build");
-      this.key = { skin: this.key.skin };
+  private look(content: Content): void {
+    const skin = skinOf(content), key = [skin, ...MATERIALS.map((m) => content.blocks[m]?.blockColor)].join();
+    if (key === this.icons.key) return;
+    this.icons.key = key;
+    this.say = (t) => say_(skin, t);
+    for (const m of MATERIALS) { this.icons.of[m] = materialIcon(m, content.blocks[m].blockColor, skin); this.chips.get(m)!.icon.innerHTML = this.icons.of[m]; }
+  }
+
+  /** What the wheel shows, and whether something new can be made right now. */
+  private offers(n: Now): void {
+    const { state, content, me, atForge } = n, self = state.players.get(me)!, pile = pileOf(content, state, self), skin = skinOf(content);
+    this.pay = false; this.best = null;
+    this.slices = KINDS.map((k): Slice => {
+      const next = offer(content, state, self, k), had = isGear(k) ? self[k] : 0, good = goodOf(content, k, isGear(k) ? had + 1 : 1) ?? (isGear(k) ? goodOf(content, k, had) : undefined), paid = next && pay(pile, next.cost, content.world.main.swap);
+      const price = paid ?? next?.cost, reason = !next ? "Best gear" : k === "peek" && state.open ? "Wall is down" : k === "bomb" && self.bombs >= 9 ? "Bombs full" : "";
+      const far = !isBuild(k) && !atForge;
+      if (paid && isGear(k)) { this.pay = true; if (!this.best) this.best = { kind: k, name: good!.name, icon: goodIcon(k, had + 1, skin) }; }
+      return { icon: goodIcon(k, isGear(k) ? (next ? had + 1 : had) : 1, skin), name: good?.name ?? k, level: isGear(k) ? had : 0, have: k === "bomb" ? self.bombs : 0, reason,
+        price: price ? MATERIALS.flatMap((m, i) => (price[i] ? [{ material: m, icon: this.icons.of[m], much: price[i], short: Math.max(0, price[i] - pile[i]) }] : [])) : [],
+        can: !!paid && !far && !reason, far };
     });
-    const wall = mode.prepare - t, cave = wall + mode.fight, left = !playing ? 0 : wall > 0 ? wall : cave > 0 ? cave : 0;
-    this.once("clock", [playing, Math.ceil(left), wall > 0, cave > 0], () => $("clock").replaceChildren(!playing ? "" : left ? clock(Math.ceil(left)) : "Run!", el("small", {}, !playing ? "" : say(wall > 0 ? "until the wall falls" : cave > 0 ? "until the cave comes down" : "to the middle"))));
-    $("clock").hidden = !playing;
-    $("clock").classList.toggle("hurry", playing && left < 15);
-    const clans = document.querySelectorAll<HTMLElement>("#top .clan");
-    // Two on each side of the clock, or one when there are only two clans.
-    $("top").classList.toggle("many", teams > 2);
-    (teams > 2 ? [1, 2, 3, 4] : [1, 0, 2, 0]).forEach((team, n) => this.once(`core${n}`, [team, teams, Math.ceil(state.cores[team]), R.coreHealth, state.open, self.team], () => {
-      const c = clans[n], bar = el("u"), hidden = team !== self.team && !state.open;
-      c.hidden = !team || team > teams;
-      if (c.hidden) return;
-      c.style.color = TEAM_COLORS[team];
-      c.classList.toggle("dead", !(state.cores[team] > 0));
-      bar.style.transform = `scaleX(${hidden ? 1 : Math.max(0, state.cores[team] / R.coreHealth)})`;
-      c.replaceChildren(team === self.team ? say("Your core") : `${TEAM_NAMES[team]} ${say("core")}`, bar);
-    }));
+    // Something new can be made: say so for a moment, with a picture, and not again for the same thing.
+    const best = this.best as { name: string; icon: string } | null, key = best ? best.name : "";
+    if (key !== this.offered) { this.offered = key; if (best) { this.offerUntil = this.t + 6; this.kit.root.style.setProperty("--pic", `url("data:image/svg+xml,${encodeURIComponent(best.icon.includes("xmlns") ? best.icon : best.icon.replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"'))}")`); } }
+  }
 
-    const alone = self.inGame && !self.alive && playing;
-    const [big, small] = state.phase === "countdown" ? [String(Math.max(1, Math.ceil(t))), "Dig, forge and build. The wall falls soon enough"]
-      : state.phase === "results" ? [state.winner, ""]
-      : alone ? (state.cores[self.team] > 0 ? [`Back in ${Math.max(1, Math.ceil(self.back))}`, "Your core is still standing"] : ["You are out", "No more coming back. Cheer for your clan"])
-      : playing && wall > 0 && wall <= 10 ? [String(Math.ceil(wall)), "The wall is about to fall"]
-      : playing && cave <= 0 && cave > -4 ? ["Last stand!", "Everybody is back, and all cores are out"] : now < this.newsUntil ? this.news : ["", ""];
-    this.once("banner", [big, small], () => $("banner").replaceChildren(state.phase === "results" ? big : say(big), el("small", {}, say(small))));
+  update(n: Now, dt: number): void {
+    const { state, content, me, known, view, pos, sees, building, atForge, touch } = n;
+    this.t += dt; this.look(content); this.meet(n);
+    const self = state.players.get(me)!, mode = content.modes[state.mode] ?? Object.values(content.modes)[0], R = content.world.main, live = state.phase === "playing", say = this.say, teams = Math.floor(mode.teams);
+    const wall = mode.prepare - state.timer, cave = wall + mode.fight, playing = live && self.inGame, alive = playing && self.alive;
 
-    const rows = [...state.players.values()].filter((p) => p.inGame).sort((a, b) => a.team - b.team || b.kos - a.kos);
-    this.once("scores", [rows.map((p) => [p.name, p.kos, p.team, p.wins, p.alive, p.color, p === self]), teamOf(0)], () => $("scores").replaceChildren(...rows.map((p) => {
-      const dot = el("i");
-      dot.style.background = colorOf(p);
-      return el("div", { className: p.alive ? "" : "out" }, dot, el("span", {}, p.name + (p === self ? " (you)" : "") + " ★".repeat(Math.min(5, p.wins))), el("span", {}, String(p.kos)));
-    })));
-
-    const low = self.inGame && state.phase !== "lobby";
-    $("low").hidden = $("small").hidden = !low;
-    if (low) {
-      const pile = pileOf(content, state, self), costs = KINDS.map((k) => offer(content, state, self, k)?.cost);
-      this.once("pile", [pile, content.blocks, R.materials], () => $("pile").replaceChildren(el("small", {}, R.materials === "shared" ? say("Clan") : "Yours"), ...MATERIALS.map((m, n) => this.mat(content, m, pile[n], say(NAMES[m])))));
-      ($("life").firstElementChild as HTMLElement).style.transform = `scaleX(${Math.max(0, self.hp / R.health).toFixed(3)})`;
-      $("life").classList.toggle("low", self.hp < R.health * 0.35);
-      setText($("life").lastElementChild!, String(Math.ceil(self.hp)));
-      this.strip.update(playing ? { pile, atForge, colors: MATERIALS.map((m) => content.blocks[m].blockColor), words: say(atForge ? "Forge and build" : "Build"), items: KINDS.map((kind, n) => ({ kind, cost: costs[n], on: building === kind, ...this.offered(content, self, kind, costs[n], pile, atForge, state.open) })) } : null);
-      this.once("goods", [pile, self.pick, self.sword, self.bow, self.armour, self.bombs, building, atForge, state.open, content.goods, costs], () => $("goods").replaceChildren(...KINDS.flatMap((k, n) => {
-        const b = this.good(content, self, k, n, costs[n], pile, building, atForge, state.open);
-        return n === 6 ? [el("div", { className: "gap" }), b] : [b];
-      })));
-    } else this.strip.update(null);
-
-    const seen = new Set<string>();
+    // ---- people
+    let i = 0;
+    this.heads.clear();
     for (const [id, p] of state.players) {
+      if (!p.inGame) continue;
+      const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: clothesOf(content as never, p) });
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = clothesOf(content as never, p); s.points = p.kos; s.place = state.phase === "results" ? (state.winner.startsWith(TEAM_NAMES[p.team]) ? 1 : 2) : undefined; s.out = live && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0) && state.open; s.hearts = live && state.open && (state.safe < 1 || !(state.cores[p.team] > 0)) ? p.lives + Number(p.alive) : undefined;
       const at = pos(p);
-      if (!p.alive || !p.inGame || state.phase === "lobby" || !sees(at.x, at.y)) continue;
-      seen.add(id);
-      let e = this.plates.get(id);
-      if (!e) { const name = el("span"), bar = el("u"), box = el("div", { className: "plate" }, name, el("i", {}, bar)); e = { box, name, bar }; this.plates.set(id, e); $("plates").append(box); }
-      const s = view.toScreen(at.x, at.y, 1.35);
-      setText(e.name, p.name);
-      e.name.style.color = e.bar.style.background = colorOf(p);
-      e.bar.style.transform = `scaleX(${Math.max(0, p.hp / R.health).toFixed(3)})`;
-      e.box.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`;
+      if (!p.alive || state.phase === "lobby" || !sees(at.x, at.y)) { this.bar(id, false, 0, "", false); continue; }
+      const up = view.toScreen(at.x, at.y, 1.8), spot = this.spots.get(id) ?? { x: 0, y: 0 }; this.spots.set(id, spot); spot.x = up.x; spot.y = up.y;
+      const hurt = live && (p.hp < R.health - 0.5 || (id === me && state.open));
+      if (hurt) spot.y -= 13;
+      const visible = spot.x > -20 && spot.x < innerWidth + 20 && spot.y > 0 && spot.y < innerHeight + 30 && (p.team === self.team || view.since > 1.9);
+      this.bar(id, visible && hurt, Math.max(0, p.hp / R.health), s.color, id === me);
+      if (visible) this.heads.set(id, spot);
     }
-    for (const [id, e] of this.plates) if (!seen.has(id)) { e.box.remove(); this.plates.delete(id); }
-    if (low && now - this.smallAt > 150) { this.smallAt = now; this.drawSmall(state, content, known, self, sees); }
+    this.people.length = i;
+    // Friends who stand in each other: their names go on top of each other, and yours stays where it is.
+    const tags = [...this.heads].sort((a, b) => b[1].y - a[1].y);
+    tags.forEach(([id, a], n) => { if (id === me) return; for (let k = 0; k < tags.length; k++) { const b = tags[k][1]; if ((k < n || tags[k][0] === me) && a !== b && Math.abs(a.x - b.x) < 58 && Math.abs(a.y - b.y) < 19) a.y = b.y - 19; } });
+    // A health bar moves with its name. Otherwise one blow can hide another player's remaining health.
+    for (const [id, at] of tags) {
+      const bar = this.bars.get(id);
+      if (bar && !bar.root.hidden) bar.root.style.translate = `calc(${at.x.toFixed(1)}px - 50%) calc(${(at.y + 13).toFixed(1)}px - 50%)`;
+    }
+    for (const id of this.bars.keys()) if (!state.players.has(id)) { this.bars.get(id)!.root.remove(); this.bars.delete(id); }
+
+    // ---- the wheel, and what your clan has
+    if (alive && (this.wheel.open || this.t > this.slicesAt)) { this.slicesAt = this.t + 0.2; this.offers(n); }
+    this.wheel.update(alive ? this.slices : null, say, atForge);
+    const low = playing;
+    $("chips").hidden = $("small").hidden = !low;
+    if (low) this.pile(n, self);
+    if (low && this.t - this.smallAt > 0.15) { this.smallAt = this.t; this.drawSmall(n, self); }
+
+    $("hud").classList.toggle("down", live && self.inGame && !self.alive);
+    // ---- the clans
+    this.crests.forEach((c, k) => {
+      const team = k + 1, shown = live && team <= teams && state.safe >= 1, hp = !shown ? -1 : team !== self.team && !state.open ? 1 : Math.max(0, state.cores[team] / R.coreHealth);
+      if (c.root.hidden === shown) c.root.hidden = !shown;
+      if (!shown || hp === c.hp) { c.hp = hp; return; }
+      if (c.hp > hp && c.hp >= 0) again(c.root, hp > 0 ? "hit" : "gone");
+      c.hp = hp; c.root.classList.toggle("dead", hp <= 0); c.root.classList.toggle("own", team === self.team); c.fill.style.transform = `scaleX(${hp.toFixed(3)})`;
+    });
+
+    // ---- one thing to do at a time
+    const bag = bagOf(self) / R.bag, digging = live && wall > 0, since = (k: keyof typeof this.at) => this.t - this.at[k], core = this.find(known, built(self.team, "core")), forge = this.find(known, built(self.team, "forge")), click = touch ? "Tap" : "Click";
+    const alarm = state.open && !!core && state.cores[self.team] > 0 && since("alarm") < 3;
+    const home = digging && (bag >= 1 || (bag > 0.45 && !this.did.bank));
+    const makeNow = digging && this.pay && (!this.did.forge || this.t < this.offerUntil);
+    const vein = digging && this.vein && performance.now() < this.vein.until ? this.vein : null;
+    let line = "", pic = false;
+    if (live && !self.alive) line = (state.cores[self.team] > 0 || self.lives > 0) && self.inGame ? `Back in ${Math.max(1, Math.ceil(self.back))}` : "";
+    else if (alive && this.t < this.refusal.until) line = this.refusal.text;
+    else if (alive && building) line = `${click} where it goes${touch ? "" : ". Right click to stop"}`;
+    else if (alive && state.safe < 1 && since("cave") < 7) line = "The cave comes down. Run to the middle!";
+    else if (alive && digging) {
+      if (wall <= 10) line = "The wall is about to fall!";
+      else if (home) line = bag >= 1 ? "Bag full! Bring it home" : "Bring your haul home";
+      else if (makeNow && this.best) {
+        pic = true;
+        line = atForge ? (touch ? "Tap the hammer to make gear" : "Press E to make gear") : "Go to your forge";
+      } else if (!this.did.dig) line = touch ? "At rock, push the right stick" : "Walk to rock and hold left click";
+      else if (vein) line = "Gems! First come, first served";
+      else if (!this.did.bank) line = bag ? "Take supplies to your forge" : "Dig for wood and stone";
+    }
+    else if (alive && alarm) line = "Your core is under attack!";
+    else if (alive && since("open") < 6) line = teams > 2 ? "Break their cores!" : "Break their core!";
+    else if (alive && !(state.cores[self.team] > 0) && since("core") < 6) line = "Your core is gone. Fight for your life!";
+
+    const here = pos(self), mid = view.toScreen(here.x, here.y, 0.7), block = Math.hypot(view.toScreen(here.x + 1, here.y, 0.7).x - mid.x, 0), free = alive && !this.wheel.open;
+    this.pointers.root.hidden = !playing || !!document.querySelector("#menu:not([hidden])");
+    this.pointers.begin(free ? mid : null, block, dt, state.open);
+    const to = (k: number, at: Spot | null, icon: string, word: string, color: string, big = 0): void => this.pointers.point(k, at && free ? view.toScreen(at.x, at.y, at === core ? 1.5 : 1.2) : null, icon, word, color, big);
+    const foe = alive && state.open && state.safe >= 1 ? this.foe(known, state, self, here) : null, fresh = view.since - R.wallAfter - 0.4;
+    // Right after the wall you see it large in the middle, and then it flies to the edge.
+    const big = fresh > 0 && fresh < 2.6 ? 1 - Math.max(0, (fresh - 2) / 0.6) ** 2 * (3 - 2 * Math.max(0, (fresh - 2) / 0.6)) : 0;
+    const back = home ? forge ?? core : alarm ? core : null, crafting = !home && makeNow && !atForge ? forge : null;
+    to(0, back, alarm ? CORE_ICON : BAG_ICON, alarm ? "Help!" : "Home", TEAM_COLORS[self.team]);
+    to(1, foe && !alarm && fresh > 0 ? foe.at : null, CORE_ICON, "", foe ? TEAM_COLORS[foe.team] : "#fff", big);
+    to(2, crafting, `<svg viewBox="0 0 24 24" fill="#12183e">${HAMMER}</svg>`, say("Forge"), "#ffc94d");
+    to(3, vein && !home && !crafting ? { x: vein.i % known.w + 0.5, y: Math.floor(vein.i / known.w) + 0.5 } : null, this.icons.of.gem, say("Gems!"), "#5cf2d6");
+    // Match the route to the arrow. A full bag never sounds a false alarm in a fight.
+    if (self.alive !== this.wasAlive) { this.wasAlive = self.alive; if (self.alive) this.backAt = this.t; }
+    const attack = foe && fresh > 0 && (fresh < 11 || this.t - this.backAt < 5) ? foe.at : null;
+    view.trail(free ? back ?? crafting ?? attack : null, here, back ? TEAM_COLORS[self.team] : crafting ? "#ffc94d" : foe ? TEAM_COLORS[foe.team] : "#ffffff");
+
+    const before = state.phase === "countdown", make = say("Forge"), actions: Action[] = [
+      { label: "Dash", key: "Space", ready: 1 - self.dashCd / R.dashCooldown, down: n.down("dash"), how: before ? "Dash" : undefined },
+      { label: before || playing ? make : "", key: "E", sign: HAMMER, how: before ? say("Forge and build") : undefined, down: this.wheel.open },
+      { label: before ? "Dig and fight" : self.bow ? say("Bow") : "", key: before ? "Mouse" : "Right mouse", sign: before ? "hit" : BOW, down: n.down("shoot"), how: before ? "Dig and fight" : undefined },
+      { label: !before && self.bombs ? `${say("Bomb")} ×${self.bombs}` : "", key: "Q", sign: "bomb", down: n.down("bomb") },
+    ];
+    this.kit.update({
+      phase: n.final ? "playing" : state.phase, timer: state.timer, me, touch, card: this.cardOf(content), people: state.phase === "results" ? [...this.people].sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0)) : this.people, actions, heads: this.heads,
+      clock: !live ? null : wall > 0 ? wall : cave > 0 ? cave : null, line: say(line),
+      winner: state.winner.replace(/ wins the .*/, "").replace(/team$/, "clan").replace("Draw", ""),
+    }, dt);
+    this.kit.root.classList.toggle("gear-offer", pic && !!line);
+    this.kit.root.classList.toggle("ready", this.pay && atForge && !this.wheel.open && alive);
+    if (touch) for (const [k, word, s] of [["dash", "Dash", "dash"], ["shoot", "Bow", BOW], ["bomb", "Bomb", "bomb"], ["make", make, HAMMER]] as const) { const b = document.querySelector<HTMLElement>(`#touch .act.${k}`); if (b) { this.kit.dress(b, word, s as never); if (k === "make") b.classList.toggle("ready", this.pay && atForge && alive); } }
+    document.body.classList.toggle("placing", !!building); document.body.classList.toggle("show", view.show > 0.2);
+    this.fly(dt);
   }
-  private mat(content: Content, m: Material, n: number, word = "", short = false): HTMLElement {
-    const i = el("i");
-    i.style.background = content.blocks[m].blockColor;
-    return el("span", { className: "mat" + (short ? " no" : ""), title: this.say(NAMES[m]) }, i, String(n), ...(word ? [el("span", {}, word)] : []));
+  /** Everybody looks in the lists and in the lobby like they do in the cave. */
+  private meet({ state, content, view }: Now): void {
+    if (this.t < this.folkAt) return; this.folkAt = this.t + 0.25;
+    this.faces ??= new Faces((...a) => view.mug(...a)); this.folk = [];
+    for (const [id, p] of state.players) this.folk.push({ id, color: colorOf(p), own: PLAYER_COLORS[p.color % PLAYER_COLORS.length], skin: clothesOf(content as never, p), happy: p.ready && !p.host && !p.bot });
+    this.faces.set(this.folk, skinOf(content)); if (state.phase === "lobby") this.faces.lobby(this.folk);
   }
-  /** The next one to make, or the one you have when there is no better one. */
-  private offered(content: Content, self: Player, k: Kind, cost: number[] | undefined, pile: number[], atForge: boolean, open: boolean): { name: string; paid: boolean; can: boolean } {
-    const g = goodOf(content, k, isGear(k) ? self[k] + 1 : 1) ?? (isGear(k) ? goodOf(content, k, self[k]) : undefined), paid = !!cost && cost.every((much, i) => pile[i] >= much);
-    return { name: g?.name ?? k, paid, can: paid && (isBuild(k) || atForge) && !(k === "peek" && open) };
+  private cardOf(content: Content): Card {
+    const skin = skinOf(content);
+    if (skin !== this.cardKey) { this.cardKey = skin; const say = this.say; this.card = { name: "Breach", icon: GAMES.breach?.rounds?.quick?.icon ?? HAMMER, goal: say("Dig, forge, then fight!"), about: say("Soon the wall falls. Break their core to stop them coming back."), colors: COLORS[skin] }; }
+    return this.card!;
   }
-  private good(content: Content, self: Player, k: Kind, n: number, cost: number[] | undefined, pile: number[], building: Build | null, atForge: boolean, open: boolean): HTMLElement {
-    const { name, can } = this.offered(content, self, k, cost, pile, atForge, open);
-    const b = el("button", { className: (can ? "" : "no") + (building === k ? " on" : ""), title: !cost ? "The best there is" : isBuild(k) || atForge ? "" : this.say("Go to your forge first") },
-      el("kbd", {}, String(n + 1)), el("b", {}, name, k === "bomb" && self.bombs ? ` ×${self.bombs}` : ""),
-      ...(cost ? MATERIALS.flatMap((m, i) => (cost[i] ? [this.mat(content, m, cost[i], "", pile[i] < cost[i])] : [])) : ["✓ best"]));
-    b.onclick = () => { b.blur(); this.pick(k); };
-    return b;
+
+  // ---------------------------------------------------------------- the pile and the bag
+
+  private pile(n: Now, self: Player): void {
+    const { state, content } = n, pile = pileOf(content, state, self), R = content.world.main;
+    MATERIALS.forEach((m, k) => {
+      const c = this.chips.get(m)!, key = `${pile[k]} ${self[BAG[k]]}`;
+      if (key === c.key) return;
+      if (pile[k] !== c.had && c.key) again(c.root, pile[k] > c.had ? "more" : "less");
+      c.key = key; c.had = pile[k]; setText(c.much, String(pile[k]));
+      c.root.dataset.bag = self[BAG[k]] ? `+${self[BAG[k]]}` : "";
+    });
+    const has = bagOf(self), key = `${has} ${R.bag}`;
+    if (key === this.bag.key) return;
+    this.bag.key = key; this.bag.fill.style.transform = `scaleY(${Math.min(1, has / R.bag).toFixed(3)})`; setText(this.bag.text, has >= R.bag ? "Full" : String(has));
+    this.bag.root.classList.toggle("full", has >= R.bag); if (has) again(this.bag.root, "more");
   }
-  private drawSmall(state: BreachState, content: Content, known: Known, self: Player, sees: (x: number, y: number) => boolean): void {
-    const { w, h, cells } = known, P = 4, c = this.small, g = c.getContext("2d")!;
-    if (c.width !== w * P) { c.width = w * P; c.height = h * P; }
-    const level = content.levels[state.level] ?? Object.values(content.levels)[0], look = SKINS[skinOf(content)].colors, map = look.map;
-    const colors: Record<number, string> = { [CELL.FLOOR]: map.floor, [CELL.DIRT]: map.rock ?? level.floorColor, [CELL.STONE]: map.stone ?? content.blocks.stone.blockColor, [CELL.WOOD]: content.blocks.wood.blockColor, [CELL.IRON]: map.iron ?? content.blocks.iron.blockColor, [CELL.GEM]: content.blocks.gem.blockColor, [CELL.CHEST]: content.blocks.chest.blockColor, [CELL.WALL]: map.wall, [CELL.BEDROCK]: look.bedrock, [CELL.UNKNOWN]: look.unknown, [CELL.HAZARD]: SKINS[skinOf(content)].hazard.map };
-    cells.forEach((k, i) => { g.fillStyle = teamOf(k) ? TEAM_COLORS[teamOf(k)] : colors[k]; g.fillRect(i % w * P, Math.floor(i / w) * P, P, P); });
-    this.mark(g, w, P);
-    if (state.safe < 1) { g.strokeStyle = "#ff4b30"; g.lineWidth = 2; g.strokeRect(w * P / 2 * (1 - state.safe), h * P / 2 * (1 - state.safe), w * P * state.safe, h * P * state.safe); }
+  /** What you just got flies to your bag, or from your bag to the pile. */
+  private send(from: Spot, m: Material, much: number, to: HTMLElement, wait: number): void {
+    if (this.fliers.length > 26) return;
+    const e = el("div", { className: "flier" }, el("i", { innerHTML: this.icons.of[m] }), ...(much > 1 ? [el("b", {}, `+${much}`)] : []));
+    $("plates").append(e);
+    this.fliers.push({ e, x: from.x, y: from.y, to, t: 0, wait, bend: (Math.random() - 0.5) * 160 });
+  }
+  private fly(dt: number): void {
+    if (!this.fliers.length) return;
+    this.fliers = this.fliers.filter((f) => {
+      f.t += dt;
+      const t = f.t - f.wait;
+      if (t < 0) { f.e.style.opacity = "0"; return true; }
+      const pop = 0.32, r = f.to.getBoundingClientRect(), k = Math.max(0, Math.min(1, (t - pop) / 0.42)), e = k * k * (3 - 2 * k), up = Math.min(1, t / pop), x0 = f.x, y0 = f.y - 46 * (1 - (1 - up) ** 3);
+      if (k >= 1) { f.e.remove(); again(f.to, "more"); return false; }
+      const x = x0 + (r.left + r.width / 2 - x0) * e + Math.sin(e * Math.PI) * f.bend, y = y0 + (r.top + r.height / 2 - y0) * e;
+      f.e.style.opacity = "1"; f.e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) scale(${((up < 1 ? 0.3 + 0.9 * up : 1.2) * (1 - e * 0.45)).toFixed(3)})`;
+      return true;
+    });
+  }
+
+  // ---------------------------------------------------------------- arrows and bars
+
+  private cells = new Map<string, number>();
+  /** The middle of a building on the map as you know it. The core takes two by two. */
+  private find(known: Known, k: number): Spot | null {
+    const key = `${k} ${known.w}`, was = this.cells.get(key);
+    const i = was !== undefined && known.cells[was] === k ? was : known.cells.indexOf(k);
+    if (i < 0) { this.cells.delete(key); return null; }
+    this.cells.set(key, i);
+    const two = isBuilt(k, "core") ? 1 : 0.5;
+    return { x: i % known.w + two, y: Math.floor(i / known.w) + two };
+  }
+  private foe(known: Known, state: BreachState, self: Player, from: Spot): { at: Spot; team: number } | null {
+    let best: { at: Spot; team: number } | null = null, near = Infinity;
+    for (let team = 1; team <= 4; team++) {
+      if (team === self.team || !(state.cores[team] > 0)) continue;
+      const at = this.find(known, built(team, "core")), d = at ? Math.hypot(at.x - from.x, at.y - from.y) : Infinity;
+      if (at && d < near) { near = d; best = { at, team }; }
+    }
+    return best;
+  }
+  private bar(id: string, visible: boolean, hp: number, color: string, mine: boolean): void {
+    let b = this.bars.get(id);
+    if (!visible) { if (b && !b.root.hidden) b.root.hidden = true; return; }
+    if (!b) { const now = el("u"), late = el("s"); b = { root: el("div", { className: "hp" }, late, now), now, late, hp: 1, was: 1, at: 0 }; $("plates").append(b.root); this.bars.set(id, b); }
+    if (b.root.hidden) b.root.hidden = false;
+    if (Math.abs(hp - b.hp) > 0.001) { if (hp < b.hp - 0.01) { b.at = this.t + 0.35; again(b.root, "hit"); } b.hp = hp; b.now.style.transform = `scaleX(${hp.toFixed(3)})`; b.root.classList.toggle("low", hp < 0.35); }
+    if (b.was < hp) b.was = hp; else if (b.was > hp && this.t > b.at) { b.was = Math.max(hp, b.was - 0.03); b.late.style.transform = `scaleX(${b.was.toFixed(3)})`; }
+    if (b.root.dataset.c !== color) { b.root.dataset.c = color; b.root.style.setProperty("--c", color); b.root.classList.toggle("mine", mine); }
+
+  }
+
+  // ---------------------------------------------------------------- the small map
+
+  private drawSmall({ state, content, known, sees }: Now, self: Player): void {
+    const { w, h, cells } = known, P = 5, c = this.small, g = c.getContext("2d")!, now = performance.now();
+    if (c.width !== w * P) { c.width = w * P; c.height = h * P; document.documentElement.style.setProperty("--shape", String(w / h)); }
+    const map = SKINS[skinOf(content)].colors.map, own = (k: string) => content.blocks[k].blockColor;
+    g.fillStyle = "#141a3d"; g.fillRect(0, 0, c.width, c.height);
+    const color = (k: number) => (teamOf(k) ? TEAM_COLORS[teamOf(k)] : k === CELL.FLOOR ? map.floor : k === CELL.WALL ? map.wall : k === CELL.HAZARD ? SKINS[skinOf(content)].hazard.map : k === CELL.GEM ? own("gem") : k === CELL.IRON ? own("iron") : k === CELL.CHEST ? "#ffd23f" : k === CELL.KEG ? "#ff5a3c" : k === CELL.WOOD ? own("wood") : k === CELL.UNKNOWN || k === CELL.BEDROCK ? "" : "#3a3f63");
+    for (let i = 0; i < cells.length; i++) { const f = color(cells[i]); if (f) { g.fillStyle = f; g.fillRect(i % w * P, Math.floor(i / w) * P, P, P); } }
+    const v = this.vein;
+    if (v && now < v.until) { g.strokeStyle = "#fff"; g.lineWidth = 4; g.beginPath(); g.arc((v.i % w + 0.5) * P, (Math.floor(v.i / w) + 0.5) * P, 9 + now / 50 % 18, 0, 7); g.stroke(); }
+    if (state.safe < 1) { g.fillStyle = "#070814e0"; const x = w * P / 2 * (1 - state.safe), y = h * P / 2 * (1 - state.safe), W = w * P, H = h * P; g.fillRect(0, 0, W, y); g.fillRect(0, H - y, W, y); g.fillRect(0, y, x, H - 2 * y); g.fillRect(W - x, y, x, H - 2 * y);  g.strokeStyle = "#ff8a3a"; g.lineWidth = 4; g.strokeRect(x, y, W - 2 * x, H - 2 * y); }
     for (const p of state.players.values()) {
       if (!p.alive || !p.inGame || (p.team !== self.team && !sees(p.x, p.y))) continue;
-      g.fillStyle = "#000"; g.fillRect(p.x * P - 4, p.y * P - 4, 8, 8);
-      g.fillStyle = p === self ? "#fff" : colorOf(p); g.fillRect(p.x * P - 3, p.y * P - 3, 6, 6);
+      const r = p === self ? 8 : 6; g.fillStyle = p === self ? "#fff" : colorOf(p); g.strokeStyle = "#0b1030"; g.lineWidth = 3; g.beginPath(); g.arc(p.x * P, p.y * P, r, 0, 7); g.fill(); g.stroke();
     }
   }
 
-  private news = ["", ""];
-  private newsUntil = 0;
-  announce(big: string, small: string): void { this.news = [big, small]; this.newsUntil = performance.now() + 4000; }
-  /** Where a vein just appeared, for the small map. */
-  vein: { i: number; until: number } | null = null;
-  private mark(g: CanvasRenderingContext2D, w: number, P: number): void {
-    const v = this.vein, now = performance.now();
-    if (!v || now > v.until) return;
-    g.strokeStyle = "#fff"; g.lineWidth = 3;
-    g.beginPath(); g.arc((v.i % w + 0.5) * P, (Math.floor(v.i / w) + 0.5) * P, 8 + now / 60 % 14, 0, 7); g.stroke();
+  // ---------------------------------------------------------------- what happens
+
+  event(f: Fx, n: Pick<Now, "state" | "content" | "me" | "view" | "known">): void {
+    const { state, content, me, view, known } = n, self = state.players.get(me), R = content.world.main, say = this.say, clan = (t: number) => `${TEAM_NAMES[t]} ${say("clan")}`;
+    this.look(content);
+    switch (f.k) {
+      case "gone": {
+        if (f.id !== me) break;
+        this.did.dig = true;
+        const from = view.toScreen(f.i % known.w + 0.5, Math.floor(f.i / known.w) + 0.5, 0.9);
+        f.got.forEach((much, k) => { if (much) this.send({ ...from }, MATERIALS[k], much, this.bag.root, k * 0.05); });
+        break;
+      }
+      case "bank": {
+        if (f.id !== me || !self) break;
+        this.did.bank = true;
+        const from = view.toScreen(self.x, self.y, 1); let w = 0;
+        f.got.forEach((much, k) => { for (let j = 0; j < Math.min(5, Math.ceil(much / 4)); j++) this.send({ x: from.x + (Math.random() - 0.5) * 50, y: from.y + (Math.random() - 0.5) * 30 }, MATERIALS[k], 1, this.chips.get(MATERIALS[k])!.root, (w++) * 0.045); });
+        break;
+      }
+      case "no": if (f.id !== me) break; tone("clink", 0.35); this.wheel.no(f.what); this.short(f.what);
+        this.refusal = { text: ({ best: "Already at the top level", full: "No room for more bombs", open: "Wall is down", looking: "Already looking", pay: "Gather more materials", forge: "Go to your forge", far: "Move closer", room: "Pick an empty space", taken: "Somebody is there" })[f.why], until: this.t + 1.6 };
+        // Too far away: the arrow shows where the forge is.
+        if (f.why === "forge" && this.best) this.offerUntil = this.t + 4; break;
+      case "full": if (f.id === me && this.t - this.at.full > 6 && (view.since < -3 || view.since > 3)) { this.at.full = this.t; this.kit.call("Bag full!", { small: "Bring it home", seconds: 1 }); } break;
+      case "ko": this.kit.by(f.id, f.by); if (f.by === me && f.id !== me) this.kit.call("Got one!", { color: colorOf(self), seconds: 0.8 }); if (f.by !== f.id) this.kit.tell(f.by, f.by === me ? "you got" : "got", f.id); else this.kit.tell(f.id, "went boom!"); break;
+      case "bought": { const name = goodOf(content, KINDS[f.what], f.level)?.name ?? ""; if (f.id === me) { this.wheel.made(name); this.refusal.until = -1; this.did.forge = true; this.at.bought = this.t; this.kit.call(name, { small: "Made it!", color: ["#cdd5e6", "#cdd5e6", "#ffb066", "#5cf2d6"][f.level] ?? "#ffc94d", seconds: 1 }); } else this.kit.tell(f.id, `made ${name}`); break; }
+      case "alarm": if (f.team === self?.team) { if (this.t - this.at.alarm > 8) again(this.kit.root, "hurt"); this.at.alarm = this.t; } break;
+      case "core": this.at.core = this.t; this.kit.call(f.team === self?.team ? say("Your core is gone!") : say("Core down!"), { small: f.team === self?.team ? `You come back ${R.lastLives} more times` : `${clan(f.team)} has few lives left`, color: TEAM_COLORS[f.team], seconds: 2 }); break;
+      case "open": this.at.open = this.t; this.wheel.close(); this.kit.call(say("The wall falls!"), { color: "#ffd23f", seconds: 1.7 }); break;
+      case "cave": this.at.cave = this.t;
+        // The news comes a moment before the number of lives does.
+        setTimeout(() => { const n = self ? self.lives + Number(self.alive) : 0; this.kit.call("Last stand!", { small: n > 1 ? `You have ${n} lives` : n ? "This is your last life" : "", color: "#ff5a3c", seconds: 1.8 }); }, 120); break;
+      case "crack": { const mine = f.team === self?.team; if (f.left < 1) break; this.kit.call(mine ? say("Your core cracks!") : say("Core cracked!"), { small: mine ? `${f.left} of 3 parts left` : f.by === self?.team ? "Your clan heals, and there is loot" : `${clan(f.team)}: ${f.left} of 3 parts left`, color: TEAM_COLORS[f.team], seconds: 1.3 }); break; }
+      case "quake": this.kit.call(say("Earthquake!"), { small: "New tunnels", seconds: 1.2 }); break;
+      case "vein": this.vein = { i: f.i, until: performance.now() + 12000 }; this.kit.call(say("Gems!"), { small: "Follow the arrow", color: "#5cf2d6", seconds: 1.2 }); break;
+      case "peek": if (f.team === self?.team) this.kit.call(say("You see them!"), { seconds: 1 }); break;
+    }
   }
-  float(view: BreachView, x: number, y: number, text: string, color: string): void {
-    const at = view.toScreen(x, y, 1), e = el("div", { className: "float" }, text), from = `translate(${at.x}px, ${at.y}px) translate(-50%, -50%)`;
-    e.style.color = color;
-    $("plates").append(e);
-    e.animate([{ transform: from, opacity: 1 }, { transform: `${from} translateY(-44px)`, opacity: 0 }], { duration: 1000, easing: "ease-out" }).onfinish = () => e.remove();
-  }
-  private add(...parts: (string | Node)[]): void {
-    const line = el("div", {}, ...parts);
-    $("feed").append(line);
-    while ($("feed").children.length > 6) $("feed").firstChild!.remove();
-    setTimeout(() => line.remove(), 6000);
-  }
-  event(f: Fx, state: BreachState, content: Content): void {
-    const name = (id: string) => { const p = state.players.get(id), b = el("b", {}, p?.name ?? this.say("The cave")); b.style.color = colorOf(p); return b; };
-    const clan = (t: number) => { const b = el("b", {}, `${TEAM_NAMES[t]} ${this.say("clan")}`); b.style.color = TEAM_COLORS[t]; return b; };
-    if (f.k === "ko") this.add(name(f.by), f.by === f.id ? " blew themselves up" : " took down ", ...(f.by === f.id ? [] : [name(f.id)]));
-    if (f.k === "core") this.add(this.say("The core of the "), clan(f.team), " is gone. No more coming back!");
-    if (f.k === "alarm") this.add(this.say("The core of the "), clan(f.team), " is under attack");
-    if (f.k === "bought") this.add(name(f.id), ` made: ${goodOf(content, KINDS[f.what], f.level)?.name ?? "something"}${isGear(KINDS[f.what]) && content.world.main.gear === "shared" ? ", for everybody" : ""}`);
-  }
+  /** What is missing for this shakes in the pile. */
+  private short(n: number): void { this.slices?.[n]?.price.forEach((p) => { if (p.short) again(this.chips.get(p.material)!.root, "lack"); }); }
+  /** Somebody else's round: forget what was going on. */
+  reset(): void { for (const f of this.fliers) f.e.remove(); this.fliers = []; this.vein = null; this.refusal.until = -1; this.offered = ""; this.slicesAt = 0; this.cells.clear(); this.wheel.close(); for (const k of Object.keys(this.at) as (keyof typeof this.at)[]) this.at[k] = -99; }
 }

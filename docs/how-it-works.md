@@ -16,6 +16,7 @@
 | `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons, and the floor that breaks (`floor.ts`) |
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
+| `core/server/rounds.ts` | One round of a game, asked for by another game. Only the main room reads or writes its campaign and receives replies to its own round requests. |
 | `core/server/history.ts` | All players, finished matches, stats and achievements, in `saves/history.db` |
 | `core/server/tally.ts`, `core/shared/fair.ts` | Counts what people do in a match, and whether its settings were normal enough |
 | `core/server/ranking.ts`, `boards.ts`, `core/client/boards.ts` | How strong everybody is, all leaderboards and awards, and their window |
@@ -23,7 +24,9 @@
 | `core/server/across.ts`, `core/client/list.ts` | Achievements across all games, and the list in the menu |
 | `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
-| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), and the first page (`chooser.ts`) |
+| `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the title and main menu (`title.ts`), the lobby and pause menu (`menu.ts`), and the planet that both take place on (`party-planet.ts`) |
+| `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
+| `core/client/studio.ts` and what it uses | Light, sky, film, nature, surfaces and effects for every game: [the graphics kit](graphics.md) |
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
 
@@ -31,7 +34,8 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 
 | Path in `games/<id>/` | What it does |
 |---|---|
-| `game.json`, `cover.jpg` | Name, description and picture for the first page |
+| `game.json`, `cover.jpg` | Name, description and picture for the main menu. `main` puts it on top |
+| `rounds/`, `places/` | A small picture of every mode and level, for the wall of pictures in the lobby. `npm run covers` makes them. Without one, the front of the box or a drawing of the level is shown |
 | `game.ts` | Tells the server what to run |
 | `spec.ts` | Every setting that exists, with its default, limits and help text |
 | `library.ts` | The built-in weapons, classes, levels, modes and so on |
@@ -46,6 +50,28 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | `index.html`, `client/` | The page |
 | `tests/` | Its tests |
 | `README.md` | How to play it, and what is special about it |
+
+## Two rooms for one game
+
+A game can have more rooms that are always open, with their own rules and settings. War has one for only its last battle. Put each under `tables` in `game.ts`, as another `GameDef`, and its name and description under the same key in `tables` in `game.json`, with a picture called `<key>.jpg`. The room is called `<game>-<key>`, runs in the process of its game and saves under that name. The page is the same with `?table=<key>` in the address: `table` and `roomOf` in `core/client/session.ts` say which room it is for.
+
+## The main menu
+
+`/` is the main menu. Somebody new first chooses a name, a colour and an outfit. **War** and **Party** open the lobby of that game: whoever comes first is the host, and everybody else joins. The party (`games/party`) plays rounds out of all games in a row. Any game with `rounds` in its `game.json` takes part by itself. **One game** has every other game by itself, and **My look** is the dressing room. **Leaderboards** and **Achievements** show all games together here. The same buttons in the lobby and the Players page of the pause menu show just that game. Going to a game is a normal link, and `curtain.ts` covers the loading with a short flight and a tip.
+
+The page checks `/games` every two seconds. When a match is going on, **Continue** goes back to where you were, and **Join** to a match of others. That adds `#join` to the address. The menu of the game removes it on the first update and asks to enter once, only if the match is still counting down or playing.
+
+The title, the main menu, the dressing room and the lobby are places on one small planet. `party-planet.ts` is the planet with its light and camera, `places.ts` furnishes the places and says from where you see them, `title-scene.ts` is the title and the main menu, and `actor.ts` is somebody who walks, waves and dances. `clay.ts` makes the rounded shapes. A page builds only the places it needs.
+
+`menu.ts` is the lobby before a match and the pause menu during one. Behind it, `lounge.ts` shows everybody on the planet. Where people walk and what they do goes over the network as `lobby` messages, which the server only checks and passes on (`core/server/room.ts`). It is no part of the match. While the lobby covers the game, the game draws only now and then. `picker.ts` is the wall of pictures where the host chooses game, round and place. What only the host needs is behind one small button.
+
+**From page to page** you fly in your own rocket. `flight.js` is a small script in the head of every page (the build puts it there), so the next page starts with exactly the picture that the last one ended with. `curtain.ts` starts it and takes it away when the page is ready. Its pictures (`core/client/flight/`) are made of the planet itself by `npm run covers -- --only=flight`.
+
+**The dressing room** has two halves: `wardrobe.ts` is the row of pictures at the bottom, and `dressing.ts` is what you can touch in the room, such as the pots of paint.
+
+`steer.ts` lets the arrow keys and a controller move between buttons. `qr.ts` makes the code that friends scan.
+
+People can put an outfit together from the parts of all skins. It travels as a short text (`core/shared/outfit.ts`), and the server refuses what does not exist. You can only change your character in the main menu and the lobby. **Start over** and **End match for everyone** ask once whether you are sure.
 
 ## Players and results
 
@@ -63,12 +89,12 @@ When somebody wins a match, the game reports who took part, their place, score, 
 - **Bots earn nothing**, and neither do people without a player code. Winning only counts for people who were there from the start of the match.
 - **Changed settings are fine**, except the ones that an achievement names in `spoiledBy`: then that one can't be earned until the next match.
 - **Across all games** there are a few too (`core/server/across.ts`). The front door gets those from the stored results after every match, so older matches count.
-- **The list in the menu** shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
+- **The list** is behind Achievements in the main menu, and in the lobby and pause menu of every game. It shows who has what to everybody. How far you are is only for you, so the page asks with your secret code.
 - **The key is what is saved.** The name and the text can change, the key can't. When people have to do something else, use a new key.
 
 ## Leaderboards
 
-"Leaderboards" in the menu shows three things, for one game (and mode) or all of them, and for all time, this month or tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
+**Leaderboards** in the main menu, and in the lobby and pause menu of every game, shows three things, for one game (and mode) or all of them, and for all time, this month or tonight. An evening ends at 6:00. The front door calculates everything from the stored matches (`core/server/boards.ts`), so when a number in `RULES` (`core/server/ranking.ts`) changes, all old matches follow.
 
 **Which matches count:** at least two people played against each other until somebody won, and the settings were close enough to normal. Bots are no opponents.
 
@@ -84,7 +110,7 @@ When somebody wins a match, the game reports who took part, their place, score, 
 
 **Awards** are the funny titles, such as Carried, Moral victory and Rage quit. They are in `core/server/boards.ts` and work for every game.
 
-**Changed settings** are fine as long as matches stay comparable (`core/shared/fair.ts`). Numbers may be between half and double the normal value, and anything else has to be normal. Maps, bots, looks and the camera are always free. A setting in `spec.ts` can have a rule of its own, such as `fair(anyway, bool(...))`. The menu says it above "Start match" when a match won't count. Records ("best match") need normal settings.
+**Changed settings** are fine as long as matches stay comparable (`core/shared/fair.ts`). Numbers may be between half and double the normal value, and anything else has to be normal. Maps, bots, looks and the camera are always free. A setting in `spec.ts` can have a rule of its own, such as `fair(anyway, bool(...))`. The menu says it above the players when a match won't count. Records ("best match") need normal settings.
 
 A mode that people made themselves is compared with the built-in mode that looks most like it.
 
@@ -107,3 +133,42 @@ On Windows, first `set TUNNEL=https://games.example.com` and then `npm start`. T
 Everything in the console (T) comes from two files: `spec.ts` says which settings exist, and `library.ts` has the built-in content. Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.
 
 Two copies of the same game in the same folder save to the same file, so don't edit in both. Give one of them another place with the environment variable `SAVE_DIR`.
+
+## One game asks for a round of another
+
+A game that is about the other games can ask for one round of them, without importing them: `ask()` starts it, and `onRound()` hears where it is and in the end who came where (`core/shared/round.ts`). The front door passes this on, because every game has its own process.
+
+Only games started together offer rounds to each other. For example, with `npm run dev party crumble`, the vote offers only Crumble rounds. With Party alone, luck decides the places.
+
+- The round gets a room of its own that closes afterwards. Whoever plays that game already does not notice, and the settings that the round changes are gone again.
+- There is always an order, also after a draw or when the time is up. It starts when everybody has arrived, or after 14 seconds without the rest. A game that is not running answers `failed`.
+- A round without laws counts for the leaderboards, just like a match in the normal room. Nobody earns achievements in it.
+- `rounds` in `game.json` says which modes can be asked for, with their icon, on which levels, and which laws do something there. Most laws change settings (`laws` in `game.ts`). Three belong to the page: `wrong` swaps left and right, `dark` puts the lights out, and with `bob` everybody gets the same skin. A game may also do `wrong` in its own rules, as Minigames does.
+- Eight laws are played by the core on top of any game: `loud`, `cuffs`, `silent`, `swap`, `statues`, `cold`, `snitch` and `pass`. `LawBook` (`core/shared/lawbook.ts`, all numbers in `RULES`) sits around `apply()` and `tick()` of the game, and only when such a law counts. It pushes, swaps and freezes people, says who is judge or leader, and sends the page the message `law`. A game helps with an optional `law` (`LawHooks`): how hard to push, who may be moved right now, and what has to move along. Without it a law works as far as it can. The page shows them with one line per frame, `showLaws(camera, where)`.
+- Musical Statues sends the players who must freeze and the round time when the music returns in `LawNews.freeze`. If the room still has your player when you reconnect, you keep your place and see the current signal. When `law.free` turns true again, you get the usual grace period to stop. Bots can steer while exempt too.
+- `written` in the order says who wrote which law, with its title. The page shows that during the countdown, which is a little longer then.
+- `stake` in the order is optional and says what the round is about: "Battle for Grumble", and what the winner gets. The game shows it before the start, during the round and at the end. See [what is at stake](screen.md#what-is-at-stake).
+- The browser shows the round in a frame inside the page that asked (`/crumble?round=<room>&laws=dark`), so sound and full screen stay on. The page gets the message `party-round-over` when it can take over again. A game can also open the normal room of another one like that, with `?visit` (`visiting` in `core/client/session.ts`).
+
+Such a game can also go on for days: `unsaved()` and `restore()` keep the match itself in `saves/<game>/match.json`, and `call()` shows people in other games that they are needed. `stays()` says whether the match goes on when nobody is there. What such games share is in `core/`:
+
+If a match file cannot be read or the game reports an unknown format, the server first keeps a copy beside it as `match.json.unreadable-<timestamp>`. If the copy fails, that room stops writing match saves until restart. Check the server log for the filename.
+
+| Path | What it has |
+|---|---|
+| `core/shared/trip.ts` | Asking for a round, and an order when no answer comes |
+| `core/shared/laws.ts` | The laws, and which ones do something in a game |
+| `core/shared/lawbook.ts` | The laws that are played on top of any game: chains, swapping, the judge and so on |
+| `core/client/laws.ts` | What you see and hear of those. `tattletale.ts` has the sentences, `law-sounds.ts` the sounds |
+| `core/shared/long.ts` | How many people it needs to go on, and voting on the length |
+| `core/shared/finale.ts` | A battle in real time with three kinds of units, on any map of places and lanes |
+| `core/shared/story.ts`, `core/client/story.ts` | What is counted during a long game, the prizes at the end, and the pages with graphs and tables. Each game adds its own prizes |
+| `core/shared/news.ts` | News for the home planets in the ship: laws, places, wins and prizes. It is saved, and told until the ship has heard it |
+| `core/shared/ship.ts`, `core/client/visit.ts` | Talking to the ships between chapters, and the bar with the way back from a visit |
+| `core/client/long.css` | The style of those pages |
+| `core/client/long.ts` | The round in a frame on top of the map, and the big screen (`?watch`), which can join even with twelve players and never takes a seat or controls the game. With `keep`, a page that you visit goes to sleep instead of away |
+| `core/shared/bridge.ts` | What the map of a war and the ship on top of it tell each other |
+
+## One game says something to another
+
+Anything else goes with `say(to, id, what)`: the other game hears it in `onSay()`, and what that returns comes back in `onHeard()` with the same id (`core/shared/talk.ts`). The answer is `null` when the other game is not running or does not listen, so always make your game work without one. What the two say to each other is described in their own README, because neither may import the other.

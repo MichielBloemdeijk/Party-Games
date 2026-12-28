@@ -10,5 +10,12 @@ export default defineGame({
   sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], pitch: [-1.6, 1.6], lean: [-1, 1], use: [0, 3] },
   idle: IDLE,
   cosmetic: /^(name|\w+Color)$/,
+  laws: {
+    rink: (c) => { for (const k of Object.values(c.classes)) k.moveAccel = 9; },
+    tiny: (c) => { c.world.main.playerRadius *= 0.6; },
+    huge: (c) => { c.world.main.playerRadius *= 1.5; },
+    coffee: (c) => { c.world.main.speedScale *= 1.5; c.world.main.cooldownScale *= 0.7; },
+    rubber: (c) => { c.world.main.knockScale *= 4; },
+  },
   create: (opts) => new PaintSim(opts),
 });

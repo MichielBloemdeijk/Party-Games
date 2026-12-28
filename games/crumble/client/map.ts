@@ -1,3 +1,4 @@
+import { themeOf } from "./themes.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { HEX_SIZE } from "../../../core/shared/hex.ts";
 import { SQUARE_SIZE, gridOf } from "../grid.ts";
@@ -23,7 +24,9 @@ export function levelMap(level: LevelDef, content: Content): SVGSVGElement {
       const d = "M" + pts.map(([x, y]) => `${(t.x + x).toFixed(2)} ${(t.y + y).toFixed(2)}`).join("L") + "Z";
       if (tiles[i] === TILE.WALL) walls += d; else if (tiles[i] === TILE.CRACKED) cracked += d; else solid += d;
     });
-    return { viewBox: `${-r} ${-r} ${r * 2} ${r * 2}`, svg: `<path d="${solid}" fill="${level.floorColor}"/><path d="${cracked}" fill="${level.floorColor}" opacity=".5"/><path d="${walls}" fill="${level.wallColor}"/>`
+    // Dark floors get lit seams, as they have in the game. Otherwise you do not see them on a dark menu.
+    const [red, green, blue] = [1, 3, 5].map((k) => parseInt(level.floorColor.slice(k, k + 2), 16)), edge = red * 0.3 + green * 0.6 + blue * 0.1 < 110 ? ` stroke="${themeOf(level).id === "lava" ? "#ff7a1e" : themeOf(level).inlay}" stroke-width=".2"` : "";
+    return { viewBox: `${-r} ${-r} ${r * 2} ${r * 2}`, svg: `<path d="${solid}" fill="${level.floorColor}"${edge}/><path d="${cracked}" fill="${level.floorColor}" opacity=".5"/><path d="${walls}" fill="${level.wallColor}"/>`
       + [...buildObstacles(level, obstacles)].map(([i, id]) => `<circle cx="${places[i].x}" cy="${places[i].y.toFixed(2)}" r="${obstacles[id].size}" fill="${obstacles[id].color}" stroke="#141824" stroke-width=".35"/>`).join("") };
   });
 }

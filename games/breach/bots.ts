@@ -1,6 +1,6 @@
 import { BLOCKS, CELL, isBuilt, isSafe, passable, teamOf } from "./cave.ts";
-import { offer, pileOf } from "./forge.ts";
-import { IDLE, type Command, type Player } from "./schema.ts";
+import { offer, pay, pileOf } from "./forge.ts";
+import { IDLE, bagOf, type Command, type Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
 import { GEAR, KINDS, MATERIALS, type Kind } from "./spec.ts";
 
@@ -118,7 +118,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   /** The closest block that `ok` likes, where being liked less counts as further away. */
   const best = (ok: (i: number) => number): number => { let at = -1, low = Infinity; for (let i = 0; i < known.length; i++) { const like = ok(i); if (like > 0 && cost[i] / like < low) { low = cost[i] / like; at = i; } } return at; };
   const next = (kind: Kind) => offer(sim.content, sim.state, p, kind);
-  const canPay = (kind: Kind) => { const g = next(kind); return !!g && g.cost.every((much, n) => pile[n] >= much); };
+  const canPay = (kind: Kind) => { const g = next(kind); return !!g && !!pay(pile, g.cost, sim.rules.swap); };
 
   // People come first: bots don't empty the pile while somebody of flesh and blood still has less, unless there is plenty for both.
   const people = [...sim.state.players.values()].filter((o) => !o.bot && o.inGame && o.team === p.team), hurry = open || sim.wallIn < 30;
@@ -177,9 +177,9 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   if (open) {
     if (!isSafe(p.x, p.y, w, h, sim.state.safe - 0.08)) return go(middle);
     if (raider) {
-      // Alone or hurt you get nowhere, so heal at home, and wait for the others there. A rusher does not wait.
-      const home = Math.hypot(own.x - p.x, own.y - p.y) < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
-      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < 25 || (home && (p.hp < 85 || type !== "rusher" && together.some((o) => !o.alive || (o.hp < 60 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
+      // Alone or hurt you get nowhere, so heal at home, and wait for the others there.
+      const full = sim.rules.health, home = Math.hypot(own.x - p.x, own.y - p.y) < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
+      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < full * 0.22 || (home && (p.hp < full * 0.7 || type !== "rusher" && together.some((o) => (!o.alive && o.back > 2.5) || (o.hp < full * 0.45 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
       const core = best((i) => (isBuilt(known[i], "core") && teamOf(known[i]) !== p.team ? 1 : 0));
       if (core >= 0 && sim.state.safe === 1) return go(core);
       let near = Infinity, at = -1;
@@ -192,6 +192,11 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     return go(at);
   }
   if (sim.wallIn < 6) return go(raider ? (teams > 2 && b.nature * 100 % 1 < 0.5 ? mine(mid + 4, lh - 2) : mine(lw - 2, teams > 2 ? mid + 4 : Math.floor(p.y))) : homeRow);
+
+  // A full bag goes home first, and so does a half full one when it is almost time.
+  if (bagOf(p) >= sim.rules.bag * (sim.wallIn < 25 ? 0.3 : 0.85)) return go(mine(6, mid - 1));
+  // What somebody else could not carry is easy to take.
+  if (bagOf(p) < sim.rules.bag * 0.6) { let near = 7, at = -1; for (const q of sim.state.sacks.values()) { const i = cell(q.x, q.y), far = cost[i]; if (known[i] === CELL.FLOOR && far < near) { near = far; at = i; } } if (at >= 0) return go(at); }
 
   // Dig for what the next wish needs.
   if (b.path.length && !passable(known[b.path.at(-1)!], p.team)) return;
@@ -217,6 +222,7 @@ function reachable(sim: BreachSim, p: Player, known: Uint8Array): { cost: Float6
   const { w } = sim.cave, n = known.length, cost = new Float64Array(n).fill(Infinity), from = new Int32Array(n).fill(-1), dig = sim.rules.swingTime * sim.rules.speed / Math.max(0.1, sim.power("pick", p.pick));
   const price = (c: number): number => {
     if (c === CELL.HAZARD) return 10;
+    if (c === CELL.KEG) return 60;
     if (passable(c, p.team)) return isBuilt(c, "spikes") && teamOf(c) !== p.team ? 5 : 1;
     if (c === CELL.WALL || c === CELL.BEDROCK || c === CELL.UNKNOWN || isBuilt(c, "forge") || (isBuilt(c, "core") && teamOf(c) === p.team)) return Infinity;
     return 1 + dig * (sim.content.blocks[BLOCKS[c] ?? ""]?.health ?? 10);

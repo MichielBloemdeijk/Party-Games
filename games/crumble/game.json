@@ -1,4 +1,8 @@
 {
   "name": "Crumble",
-  "about": "Top-down brawl on a floor that breaks. Knock the others off."
+  "about": "Top-down brawl on a floor that breaks. Knock the others off.",
+  "rounds": {
+    "korace": { "name": "KO Race", "about": "Knock them off a floor that breaks", "icon": "<path d=\"M12 2l5 3v6l-5 3-5-3V5z\"/><path d=\"M4 14l4 2.3v4.5L4 23l-4-2.2v-4.5zM20 13l4 2.3v4.5L20 22l-4-2.2v-4.5z\" opacity=\".65\"/>", "laws": ["rink", "tiny", "huge", "coffee", "rubber", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "statues", "cold", "snitch", "pass"], "levels": ["disc", "donut", "petals", "ruins"] },
+    "shootout": { "name": "Shootout", "about": "Shoot from behind cover. The floor stays whole", "icon": "<path fill-rule=\"evenodd\" d=\"M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zm0 3a6 6 0 1 1 0 12 6 6 0 0 1 0-12z\"/><path d=\"M11 0h2v8h-2zM11 16h2v8h-2zM0 11h8v2H0zM16 11h8v2h-8z\"/>", "laws": ["rink", "tiny", "huge", "coffee", "rubber", "wrong", "dark", "bob", "loud", "cuffs", "silent", "swap", "statues", "cold", "snitch", "pass"], "levels": ["office", "arena"] }
+  }
 }
