@@ -117,6 +117,7 @@ export class Cars {
       for (const [b, side] of [[BONE.armL, 1], [BONE.armR, -1]] as const) B[b].rotation.set(0, 0, c.cheer * (1.95 + beat * 0.2 * side) + c.steer * side * 0.22);
       c.mesh.updateMatrixWorld(true); c.root.updateMatrixWorld(true);
 
+      c.mesh.visible = !software || o.mine || far > 3.4;
       if (far < 150) this.lamps(o, c, content, braking, far);
       if (p.bag > 0 || p.ghost > 0) { const fade = p.bag > 0 ? 1 + (p.bag < 1.6 ? Math.sin(p.bag * 14) * 0.06 : 0) : Math.min(1, p.ghost * 2), puff = 1 + 0.03 * Math.sin(T * 5 + c.seed); this.m.makeScale(2.75 * fade * puff, 1.6 * fade, 1.75 * fade * puff).setPosition(0, 0.55, 0).premultiply(c.root.matrixWorld); if (bags < 14) { this.bags.setMatrixAt(bags, this.m); this.bags.setColorAt(bags++, this.c.set(p.bag > 0 ? "#6fd0ff" : "#c9b8ff")); } }
     });
