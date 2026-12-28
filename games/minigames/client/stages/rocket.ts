@@ -48,7 +48,7 @@ export class RocketStage extends Stage {
     for (const t of this.k.state().things.values()) if (t.kind === "chimney") { const d = Math.hypot(t.x - a.x, t.y - a.y), to = Math.cos(a.aim) * (t.x - a.x) + Math.sin(a.aim) * (t.y - a.y); if (d < 1.7 && to > 0) pose.lean = Math.min(0.02, -0.12 + (d - 1.2) * 0.3); }
     if (p.tag && !own.rocket) { own.rocket = this.rocket(); a.hero.gear.add(own.rocket); }
     if (!own.rocket) return;
-    own.rocket.visible = p.tag > 0;
+    own.rocket.visible = p.tag > 0; own.smoky = p.tag >= LIT;
     if (!p.tag) { own.rocket.userData.ride = 0; return; }
     const t = [...this.k.state().things.values()].find((o) => o.kind === "rocket" && o.owner === a.id), left = t ? t.v / Math.max(0.1, t.a) : 0, sec = t?.v ?? 0, F = this.k.fx, u = own.rocket.userData, r = u.r as THREE.Group;
     const hurry = p.tag === TAPED ? Math.max(0, 1 - sec / LAST) : 1, beat = 0.5 + 0.5 * Math.sin(this.time * (5 + (p.tag === TAPED ? 1 - left : 1) * 9 + hurry * 22)), blink = beat > 0.5;

@@ -25,8 +25,8 @@ import { STAGES } from "./stages/index.ts";
 const LIGHT: Partial<Record<MiniId, [Mood, StudioOptions?]>> = {
   bitterbal: ["indoor"], magnets: ["indoor", { look: { key: "#fff6ea", sky: "#c2cdf6", ground: "#5a5a78", edge: "#9fc3ff", edgePower: 1 } }],
   airlock: ["space", { below: "stars" }], chairs: ["day", { look: { haze: undefined, key: "#fff6e6", power: 3.4 } }], chute: ["day", { look: { haze: undefined }, grade: { tilt: 0 } }],
-  blanket: ["night", { look: { key: "#ffe6c8", power: 2.4, from: [-0.6, 1, 0.5], sky: "#a4a8ec", ground: "#6a5058", fill: 1.4, haze: undefined } }], cheers: ["indoor", { below: "mist" }], tiles: ["space", { below: "stars" }],
-  behind: ["night", { below: "mist", look: { key: "#d5deff", fill: 1.3 } }], midnight: ["night", { below: "mist", look: { key: "#e0e4ff", sky: "#a3aef0", fill: 1.35 } }], walkies: ["day", { below: "clouds" }],
+  blanket: ["night", { look: { key: "#ffe6c8", power: 2.4, from: [-0.6, 1, 0.5], sky: "#a4a8ec", ground: "#6a5058", fill: 1.4, haze: undefined } }], cheers: ["indoor", { below: "mist", look: { horizon: "#7a3c22", mid: "#5a2a1c", low: "#241010", haze: "#4a241a", hazeFrom: 24, hazeTo: 80 } }], tiles: ["space", { below: "stars" }],
+  behind: ["night", { below: "mist", look: { key: "#d5deff", fill: 1.3, horizon: "#3d5a78", low: "#141c38" } }], midnight: ["night", { below: "mist", look: { key: "#e0e4ff", sky: "#a3aef0", fill: 1.35 } }], walkies: ["day", { below: "clouds" }],
   // The shadows on the floor are the game here, so the real ones stay right below everybody.
   shade: ["day", { look: { key: "#ffe9c4", from: [0.02, 1, 0.05], ground: "#c9a078", horizon: "#ffe2b8", low: "#f0b878", haze: "#ffd9a8" } }],
   swapshot: ["space", { below: "stars" }], photo: ["party", { below: "mist" }], lift: ["indoor", { below: "mist" }], tooslow: ["day", { look: { key: "#ffe3b8", from: [-0.7, 0.75, -0.1], horizon: "#ffe6cc", haze: "#dfe6e6" } }],
@@ -140,7 +140,7 @@ export class View {
 
   /** Dust below running feet, and a ribbon behind whoever goes really fast. */
   private trail(a: Actor, at: Place, dt: number): void {
-    const own = a.own, fast = a.speed > 8.5 && at.z < 4;
+    const own = a.own, fast = a.speed > 8.5 && at.z < 4 && !own.smoky;
     // Only when they start, turn or stop, and now and then on a fast run.
     const was = own.was ?? 0, vx = Math.cos(a.aim), vz = Math.sin(a.aim), turned = own.vx === undefined ? 0 : 1 - (vx * own.vx + vz * own.vz); own.rest = (own.rest ?? 0) - dt;
     if (dt > 0 && at.z < 0.6) {
