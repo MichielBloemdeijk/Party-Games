@@ -52,8 +52,8 @@ export class Walkies extends Mini {
     // Twelve dogs need more room than six.
     this.s.r = this.sim.fit(this.W.arena) * (1 + 0.15 * Math.max(0, Math.min(1, (this.sim.all().length - 5) / 3)));
     this.s.clock = this.s.r; this.s.beat = 0;
-    // One small hole, or two with many people, so that not everybody plays around the same one.
-    const a = this.rng() * 7, n = this.sim.all().length > 6 ? 2 : 1; for (let i = 0; i < n; i++) this.sim.add("hole", { x: Math.cos(a + i * Math.PI) * this.s.r * 0.42, y: Math.sin(a + i * Math.PI) * this.s.r * 0.42, r: this.W.hole * 0.7, n: 1, a: this.rng() * 6 });
+    // One small hole in the middle, so that nobody can just stay there. With many people a second one further away.
+    const a = this.rng() * 7, n = this.sim.all().length > 6 ? 2 : 1; for (let i = 0; i < n; i++) this.sim.add("hole", { x: Math.cos(a) * this.s.r * (i ? 0.55 : 0.08), y: Math.sin(a) * this.s.r * (i ? 0.55 : 0.08), r: this.W.hole * 0.7, n: 1, a: this.rng() * 6 });
     this.nextHole = this.W.holeFirst; this.nextFeast = this.W.feastFirst;
   }
   override spot(n: number, of: number) { const a = (n / Math.max(1, of)) * Math.PI * 2 + 0.4; return { x: Math.cos(a) * this.s.r * 0.66, y: Math.sin(a) * this.s.r * 0.66 }; }

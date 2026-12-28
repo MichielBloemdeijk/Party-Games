@@ -183,7 +183,7 @@ export class WalkiesStage extends Stage {
     if (t.kind === "feast") {
       const F = this.feast!, k = t.n ? 1 : Math.min(1, 1.15 - t.z / 16), eaten = [...this.k.state().things.values()].some((d) => d.kind === "dog" && d.n === EAT);
       u.s.rotation.set(t.n ? (eaten ? Math.sin(this.time * 38) * 0.12 : 0) : this.time * 4, t.a + (t.n ? 0 : this.time * 2), 0); u.t = t.n ? (u.t ?? 0) + dt : 0; const sq = t.n ? 1 + Math.exp(-u.t * 5) * Math.cos(u.t * 26) * 0.35 : 1.1; u.s.scale.set(2.7 / Math.sqrt(sq), 2.7 * sq, 2.7 / Math.sqrt(sq)); if (t.n && t.v < 1.5) u.s.visible = Math.sin(this.time * 24) > -0.4;
-      F.ring.visible = true; F.ring.position.set(t.x, 0.05, t.y); F.ring.scale.setScalar(t.n ? 1.25 + Math.sin(this.time * 6) * 0.08 : 2.6 - 1.4 * k); F.mark.visible = !!t.n; F.mark.position.set(t.x, 2.1 + Math.sin(this.time * 4) * 0.12, t.y);
+      F.ring.visible = true; F.ring.position.set(t.x, 0.05, t.y); F.ring.scale.setScalar(t.n ? 1.25 + Math.sin(this.time * 6) * 0.08 : 2.6 - 1.4 * k); F.mark.visible = !!t.n && this.k.state().phase === "playing"; F.mark.position.set(t.x, 2.1 + Math.sin(this.time * 4) * 0.12, t.y);
       this.fed = 0.1; if (t.n && Math.random() < dt * 5) this.k.fx.smoke(t.x + (Math.random() - 0.5) * 1.4, 0.9, t.y, 1, "#fff8ec", { speed: 0.1, up: 1.1, size: 0.4, life: 1.1, alpha: 0.4 });
       return;
     }
@@ -235,6 +235,7 @@ export class WalkiesStage extends Stage {
       const own = id === this.k.me, set = own ? this.mine : this.ropes, k = own ? 0 : i, by = this.thrower(d.obj.userData.t), tight = d.mood === "pull" || d.mood === "leap" || d.mood === "alert"; if (own) this.ropes.hide(i);
       // While it pulls, the lead has the colour of whoever threw the sausage.
       const col = by && tight ? this.k.color(by) : d.color; if (d.obj.userData.lead !== col + own) { d.obj.userData.lead = col + own; set.color(k, col); }
+      if (from.distanceTo(d.ring) > 5.6) { set.hide(k); continue; }
       set.hang(k, from, d.ring, tight ? from.distanceTo(d.ring) * 1.005 : 2.15, dt, 0.05);
     }
     this.leads.length = 0; this.bits.update(dt); this.shore(dt); this.hint(dt);
@@ -337,7 +338,7 @@ export class WalkiesStage extends Stage {
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const wide = innerWidth / innerHeight, s = this.k.state(), W = s.phase === "results" ? [...s.players.values()].find((p) => p.place === 1 && p.alive) : undefined; if (W) { const k = wide < 1 ? 1.9 : 1.35; return { from: [W.x * 0.9 + 0.6, 3.1 * k, W.y + 6.4 * k], to: [W.x, 0.7, W.y] }; } if (overview) return null; const R = Math.max(3.6, this.now || s.r); if (wide < 1.2) return s.beat ? { x: (self ? at.x : 0) * 0.3, y: (self ? at.y : 0) * 0.3, height: (R * 2.9) / Math.max(0.42, wide) / 1.5 + 3, tilt: 0.8 } : null;
     const a = Math.atan(1.12), d = Math.max((R * Math.cos(a)) / 0.325 + R * Math.sin(a), (R + 0.9) / (0.364 * Math.min(1.78, wide)) + R * 0.2);
-    return { x: (self ? at.x : 0) * 0.55, y: -0.3 + (self ? at.y : 0) * 0.52, height: (d / 1.05) * 0.68, tilt: 1.12 };
+    return { x: (self ? at.x : 0) * 0.55, y: -0.3 + (self ? at.y : 0) * 0.52, height: (d / 1.05) * 0.62, tilt: 1.12 };
   }
   override haunt(): [string, string] { return ["Crumb", "Lure the dogs"]; }
   override buttons(): [string, string] { return ["Sausage", "Hold tight"]; }

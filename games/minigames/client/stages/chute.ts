@@ -309,7 +309,7 @@ export class ChuteStage extends Stage {
   /** How much this jump was worth, counting up over your head. */
   override plate(p: Player): string {
     if (p.tag < LANDED) return ""; let id = ""; for (const [k, q] of this.k.state().players) if (q === p) id = k;
-    const t = this.down.get(id); if (t === undefined || t < 0.15) return ""; const won = p.score - (this.before.get(id) ?? p.score); return won > 0.5 ? `+${Math.round(won * smooth(0.15, 1, t))}` : p.tag === CRASHED ? "+0" : "";
+    const t = this.down.get(id); if (t === undefined || t < 0.15) return ""; const won = p.score - (this.before.get(id) ?? p.score); return won > 0.5 ? `+${Math.round(won * smooth(0.15, 1, t))}` : "";
   }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override status(p?: Player): string {
