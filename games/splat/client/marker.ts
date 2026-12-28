@@ -123,9 +123,9 @@ export function buildHand(side: number, glove: string, suit: string, arm: [numbe
   p.add(BALL, "cloth", dark, side * 0.05, -0.005, -0.045, 0, 0, 0, 0.058, 0.108, 0.07).add(bevel(0.03, 0.15, 0.1, 0.014), "plastic", glove, side * 0.092, 0.0, -0.035, 0, side * 0.25).add(bevel(0.034, 0.05, 0.05, 0.012), "plastic", pad, side * 0.096, 0.01, -0.035, 0, side * 0.25);
   p.add(new THREE.CapsuleGeometry(0.029, 0.075, 6, 12), "cloth", dark, side * -0.055, 0.075, -0.012, 1.15, 0, side * 0.25).add(BALL, "plastic", glove, side * -0.066, 0.088, 0.03, 0, 0, 0, 0.026, 0.02, 0.032);
   // The arm goes from the wrist towards `arm`.
-  const from = new THREE.Vector3(side * 0.045, -0.03, -0.09), to = new THREE.Vector3(...arm), way = to.clone().sub(from), l = way.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()), e = new THREE.Euler().setFromQuaternion(q), at = (k: number) => from.clone().addScaledVector(way, k);
+  const from = new THREE.Vector3(side * 0.045, -0.03, -0.09), to = new THREE.Vector3(...arm), way = to.clone().sub(from), l = way.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.clone().normalize()), e = new THREE.Euler().setFromQuaternion(q), near = Math.min(1, 0.8 / l), at = (k: number) => from.clone().addScaledVector(way, k * near);
   const ring = (k: number, r: number, h: number, feel_: Feel, c: string, r2 = r) => { const o = at(k); p.add(puck(r, h, Math.min(0.02, h * 0.3), 18, r2), feel_, c, o.x, o.y, o.z, e.x, e.y, e.z); };
-  ring(0.06, 0.056, 0.1, "cloth", dark); ring(0.17, 0.078, 0.075, "plastic", glove, 0.07); ring(0.6, 0.125, l * 0.8, "cloth", suit, 0.074); ring(0.27, 0.088, 0.022, "cloth", "#ffffff", 0.086); ring(0.42, 0.108, 0.03, "cloth", pad);
+  ring(0.06, 0.056, 0.1, "cloth", dark); ring(0.17, 0.078, 0.075, "plastic", glove, 0.07); ring((0.2 + 1 / near) / 2, 0.125 + (1 / near - 1) * 0.04, l * (1 - 0.2 * near), "cloth", suit, 0.074); ring(0.27, 0.088, 0.022, "cloth", "#ffffff", 0.086); ring(0.42, 0.108, 0.03, "cloth", pad);
   for (let i = 0; i < 3; i++) { const o = at(0.34 + i * 0.14); p.add(new THREE.TorusGeometry(0.094 + i * 0.013, 0.012, 6, 18), "cloth", suit, o.x, o.y, o.z, e.x + FLAT, e.y, e.z); }
   return p.geometry();
 }

@@ -36,6 +36,8 @@ export class PaintHud {
   private tick = 0; private frames = 0; private since = performance.now(); private now = 0;
   private killer = ""; private outAt = 0;
   private combo = 0; private comboAt = -9;
+  /** Who got you last, and how many splats the one in front still needs. */
+  private grudge = ""; private near = 99;
   private crouchKey = "Ctrl";
   private cross = $("cross"); private goggles = $("goggles");
   // You: your head, your health and the way to the next reward.
@@ -250,6 +252,7 @@ export class PaintHud {
       winner: teams.count && state.phase === "results" ? this.team(state) : undefined,
     }, dt);
 
+    this.closing(state, content, me);
     const show = !!self?.alive && playing && !this.stage.match(/cloud|winner/);
     if (this.cross.hidden === show) this.cross.hidden = this.me.hidden = this.jar.hidden = !show;
     if (!self) return;
@@ -275,6 +278,16 @@ export class PaintHud {
     setText(this.jar.lastElementChild!, s.reload > 0 ? "Reload" : w?.magazine && s.ammo <= size * 0.25 && !touch ? "Press R" : w?.name ?? "");
   }
   private set(e: HTMLElement, k: string, v: string): void { if (e.style.getPropertyValue(k) !== v) e.style.setProperty(k, v); }
+  /** Everybody hears it when the end is near. */
+  private closing(state: PaintState, content: Content, me: string): void {
+    const mode = content.modes[state.mode]; if (state.phase !== "playing" || mode?.winBy !== "kos" || !mode.koTarget) { this.near = 99; return; }
+    let best = 0, who = "";
+    for (const [id, p] of state.players) { if (!p.inGame) continue; let n = p.kos; if (teams.count) { n = 0; for (const q of state.players.values()) if (q.inGame && q.team === p.team) n += q.kos; } if (n > best) { best = n; who = id; } }
+    const left = mode.koTarget - best, was = this.near; this.near = left;
+    if (left >= was || left < 1 || was === 99 || !(left === 3 || left === 1) || mode.koTarget < 6 || state.nukeBy) return;
+    const p = state.players.get(who)!, mine = teams.count ? p.team === state.players.get(me)?.team : who === me, name = teams.count ? (mine ? "Your team needs" : "They need") : mine ? "You need" : `${p.name} needs`;
+    this.kit.call(left === 1 ? "Last splat!" : "Almost!", { small: `${name} ${left} more`, color: mine ? "#ffc94d" : "#ff6b5e", seconds: 1.8 }); playTune("warning");
+  }
   private team(state: PaintState): string { const t = /^(\w+)/.exec(state.winner)?.[1] ?? ""; return state.winner === "Draw" ? "Nobody" : `Team ${t}`; }
 
   event(f: Fx, state: PaintState, me: string, yaw: number, splat: HTMLCanvasElement[], respawns: boolean): void {
@@ -310,14 +323,15 @@ export class PaintHud {
     }
     if (f.k !== "out") return;
     const by = state.players.get(f.by), self = f.id === f.by || !by;
-    if (own) { this.killer = self ? "" : f.by; this.combo = 0; }
+    if (own) { if (!self) this.grudge = f.by; this.killer = self ? "" : f.by; this.combo = 0; }
     if (!respawns) kit.by(f.id, f.by);
     if (f.by === me && !own) {
       this.combo = this.now - this.comboAt < QUICK ? this.combo + 1 : 1; this.comboAt = this.now;
       again(this.cross, "kill");
       const who = state.players.get(f.id);
-      kit.call(COMBO[Math.min(this.combo, COMBO.length - 1)], { small: who?.name ?? "", color: this.combo > 1 ? "#ffc94d" : colorOf(who), seconds: this.combo > 1 ? 1.5 : 0.9 });
-      if (this.combo > 1) playTune("reward", 0.6);
+      const back = this.grudge === f.id && this.combo === 1; if (back) this.grudge = "";
+      kit.call(back ? "Revenge!" : COMBO[Math.min(this.combo, COMBO.length - 1)], { small: who?.name ?? "", color: this.combo > 1 ? "#ffc94d" : colorOf(who), seconds: this.combo > 1 || back ? 1.5 : 0.9 });
+      if (this.combo > 1 || back) playTune("reward", 0.6);
     } else if (respawns) kit.tell(self ? f.id : f.by, self ? "splatted themselves" : own ? "got you!" : "got", self || own ? "" : f.id);
   }
 }

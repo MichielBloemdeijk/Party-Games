@@ -58,7 +58,7 @@ export class Hands {
     const m = (this.marker = buildMarker(w, color, self.gold)), suit = `#${new THREE.Color(color).lerp(new THREE.Color("#1f2540"), 0.12).getHexString()}`;
     this.body.geometry = m.geometry; this.spin.visible = !!m.spin; if (m.spin) this.spin.geometry = m.spin; this.spin.position.set(0, 0.13, 0);
     this.right.geometry = buildHand(1, color, suit, [0.2, -0.36, -0.72]); this.right.position.set(0, -0.08, -0.02); this.right.rotation.x = 0.22;
-    this.left.geometry = buildHand(-1, color, suit, [0.5, -0.62, -0.75]);
+    this.left.geometry = buildHand(-1, color, suit, [0.78, -0.98, -1.2]);
     this.pod.geometry = buildPod(color);
     this.paint.color.set(color); this.puffPaint.color.set(color).lerp(new THREE.Color("#fff"), 0.25);
     this.lid.position.copy(m.hopper); this.lid.scale.set(m.round, m.round * 0.85, m.round * 1.32);
@@ -96,7 +96,7 @@ export class Hands {
 
     const L = this.left, F = m.front, H = m.hopper; L.position.set(F.x, F.y, F.z); L.rotation.set(0.12, 0, 0);
     if (away) { L.position.lerp(this.o.position.set(H.x + 0.12 + (1 - over) * 0.25, over > 0 ? H.y + 0.24 * over - (1 - over) * 0.75 : -0.7, H.z + 0.05 - (1 - over) * 0.2), away); L.rotation.set(0.12 - over * 0.3, -over * 0.3, pour * 0.45 + over * 0.1); }
-    this.pod.visible = away > 0 && over > 0.02; this.pod.position.copy(L.position).add(this.o.position.set(0, 0.12, 0).applyEuler(L.rotation)); this.pod.rotation.copy(L.rotation); this.pod.rotation.z += pour * 1.35;
+    this.pod.visible = away > 0 && over > 0.02; this.pod.position.copy(L.position).add(this.o.position.set(0, 0.12, 0).applyEuler(L.rotation)); this.pod.rotation.copy(L.rotation); this.pod.rotation.z += pour * 2;
     const size = w?.magazine || 1, full = w?.magazine ? (t < 1 ? step(0.46, 0.72, t) : Math.min(1, self.a.ammo / size)) : 1; this.balls.count = Math.max(full > 0 ? 1 : 0, Math.round(full * BALLS)); this.lid.rotation.set(0, 0, step(0.14, 0.24, t) * (1 - step(0.8, 0.88, t)) * (t < 1 ? 1.9 : 0));
     this.fast = self.a.cd > 0 && this.fast ? Math.max(0, this.fast - dt * 0.8) : Math.max(0, this.fast - dt * 1.4); this.turn += dt * this.fast * 26; this.spin.rotation.z = this.turn;
 
