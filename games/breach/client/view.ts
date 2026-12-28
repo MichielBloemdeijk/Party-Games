@@ -16,7 +16,7 @@ import { LampMap, lampLit, lamplight } from "./lamplight.ts";
 import { LOOKS } from "./looks/index.ts";
 import { Character, block as cutStone, many, melt, mesh, sack, small, some, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
 import { Rock, type Stone } from "./rock.ts";
-import { Rubble } from "./rubble.ts";
+import { Rubble, brokenStone } from "./rubble.ts";
 import { SKINS, skinOf } from "./skins.ts";
 
 const BUILDINGS = Object.keys(BUILT) as Building[], HIGH = 1.16;
@@ -73,7 +73,7 @@ export class BreachView {
     this.renderer.shadowMap.autoUpdate = true;
     this.studio = new Studio(this.renderer, this.scene, this.camera, "indoor", {});
     this.fx = new Effects(this.scene);
-    this.rubble = new Rubble(many((g) => { mesh(g, cutStone, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.95 }); }), stuff(0.2));
+    this.rubble = new Rubble(many((g) => { mesh(g, cutStone, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.95 }); }), software ? stuff(0.2) : brokenStone(stuff(0.2), this.wall.hot, this.wall.heat));
     this.rubble.solid = (x, y) => { const c = this.cell(x, y); return c > 0 && c !== CELL.HAZARD && c < 16; };
     this.rubble.landed = (x, y, size) => { if (Math.random() < 0.5) this.fx.dust(x, y, 2, { color: SKINS[this.skin!].colors.dust, y: 0.1, alpha: 0.3 }); if (size > 0.18) this.fx.shake(0.03); };
     this.scene.add(this.hazard.obj, this.rock.obj, this.wall.obj, this.decor.obj, this.rubble.obj, this.lamps.air);
@@ -368,7 +368,7 @@ export class BreachView {
     this.doom.visible = bad;
     if (bad) { this.doom.position.set(w / 2, 0.06, h / 2); this.doom.scale.set(w, 1, h); this.doom.material.uniforms.safe.value.set(w / 2, h / 2, w / 2 * a, h / 2 * a);
       for (let n = 0; n < 2; n++) if (Math.random() < dt * 16) { const x = this.at.x + (Math.random() - 0.5) * reach * 2, y = this.at.y + (Math.random() - 0.5) * reach * 1.6; if (x > 0 && y > 0 && x < w && y < h && (Math.abs(x - w / 2) > w / 2 * a || Math.abs(y - h / 2) > h / 2 * a)) { this.rubble.throw(x, 5, y, 2, SKINS[this.skin!].colors.falling, { speed: 0.7, up: -6, size: 0.42, life: 2 }); this.fx.dust(x, y, 1, { color: SKINS[this.skin!].colors.dust, alpha: 0.35 }); } } }
-    this.rubble.update(dt);
+    this.wall.hot.value = Math.max(0, this.wall.hot.value - dt * 0.42); this.rubble.update(dt);
 
     // The camera looks at the wall when it is about to fall.
     const far = this.wall.standing ? this.wall.near(focus.x, focus.y, this.spotted) : 0, look = !wide && this.strain > 0.62 && far < 16 ? 1 : 0; this.watch += ((this.strain > 0 || this.wall.standing ? look : 0) - this.watch) * (1 - Math.exp(-dt * (look ? 2.2 : 1.1)));

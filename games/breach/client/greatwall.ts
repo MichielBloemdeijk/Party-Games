@@ -17,6 +17,9 @@ export class GreatWall {
   private look: Look | null = null; private tint = new THREE.Color(); private cool = new THREE.Color();
   /** 0..1: how close it is to falling. */
   strain = 0;
+  /** 1..0 after the fall: how hot the pieces still are. */
+  readonly hot = { value: 0 };
+  get heat(): { value: THREE.Color } { return this.light; }
 
   constructor() {
     this.material = stuff(0.35);
@@ -77,9 +80,9 @@ export class GreatWall {
       for (let row = 0; row < rows; row++) for (const side of [-1, 1]) for (const along of [-0.5, 0.5]) {
         const h = 2.1 / rows, out = side * 0.45, v = side * (1.2 + some(r++) * 3.4) * (0.5 + row * 0.35), w = (some(r++) - 0.5) * 2.4, x = s.across ? along : out, y = s.across ? out : along;
         c.set(base).offsetHSL((some(r++) - 0.5) * 0.03, 0, (some(r++) - 0.5) * 0.12);
-        rubble.stand(s.x + x, h * (row + 0.5), s.y + y, s.across ? 0.95 : 0.86, h * 0.96, s.across ? 0.86 : 0.95, c, d * 0.035 + (rows - 1 - row) * 0.05 + some(r++) * 0.12, s.across ? w : v, s.across ? v : w, 3.2);
+        rubble.stand(s.x + x, h * (row + 0.5), s.y + y, s.across ? 0.95 : 0.86, h * 0.96, s.across ? 0.86 : 0.95, c, d * 0.06 + (rows - 1 - row) * 0.09 + some(r++) * 0.12, s.across ? w : v, s.across ? v : w, 3.2);
       }
     }
-    this.pieces = []; this.obj.visible = false; this.strain = this.crack.value = 0;
+    this.pieces = []; this.obj.visible = false; this.strain = this.crack.value = 0; this.hot.value = 1;
   }
 }

@@ -1,7 +1,20 @@
 import * as THREE from "three";
 import { small, some } from "./looks/shapes.ts";
 import { software } from "../../../core/client/device.ts";
+import { noiseUniform, patch } from "../../../core/client/shade.ts";
 
+/** Rough stone, with cracks that are still hot when it comes out of the wall. */
+export function brokenStone(m: THREE.MeshStandardMaterial, hot: { value: number }, light: { value: THREE.Color }): THREE.MeshStandardMaterial {
+  return patch(m, { key: "rubble", uniforms: { noise: noiseUniform, hot, hotLight: light }, head: "uniform sampler2D noise; uniform float hot; uniform vec3 hotLight; varying vec3 vBit; varying vec3 vFace; varying float vBig; float bitCrack;",
+    vertex: `vBit = position; vFace = normal; vBig = 1.;
+#ifdef USE_INSTANCING
+      vec3 big_ = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz)); vBit = position * big_ + vec3(float(gl_InstanceID) * .37, float(gl_InstanceID) * .61, 0.); vBig = smoothstep(.35, .6, big_.x);
+#endif
+`,
+    color: `vec3 u_ = abs(vFace); vec2 q = u_.y > .6 ? vBit.xz : u_.x > u_.z ? vBit.zy : vBit.xy; vec4 n = texture2D(noise, q * .21), b = texture2D(noise, q * .55 + n.rg * .12), k = texture2D(noise, q * 1.7);
+      diffuseColor.rgb *= (.62 + .55 * n.r) * (.8 + .4 * k.b); float line = abs(b.r - .5); bitCrack = smoothstep(.055, .012, line) * vBig; diffuseColor.rgb *= 1. - .7 * smoothstep(.07, .01, line) * vBig;`,
+    light: "totalEmissiveRadiance += hotLight * bitCrack * hot * 5.;" }) as THREE.MeshStandardMaterial;
+}
 const MAX = software ? 60 : small ? 200 : 420;
 export interface Throw {
   speed?: number; up?: number; size?: number; life?: number;

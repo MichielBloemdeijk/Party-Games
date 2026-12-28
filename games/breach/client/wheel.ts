@@ -34,8 +34,8 @@ export class Wheel {
   private slices = KINDS.map((k, n) => {
     const icon = el("i", { className: "icon" }), price = el("span", { className: "price" }), dots = el("span", { className: "dots" }), key = el("kbd", {}, String(n + 1)), have = el("b", { className: "have" });
     const box = el("div", { className: `slice ${isBuild(k) ? "build" : "wear"}` }, el("div", { className: "in" }, icon, have, dots, price), key), a = PLACE[n] * Math.PI / 180;
-    box.style.setProperty("--x", (Math.sin(a) * 0.715).toFixed(4)); box.style.setProperty("--y", (-Math.cos(a) * 0.715).toFixed(4));
-    box.style.setProperty("--kx", (Math.sin(a) * 0.955).toFixed(4)); box.style.setProperty("--ky", (-Math.cos(a) * 0.955).toFixed(4));
+    box.style.setProperty("--x", (Math.sin(a) * (isBuild(k) ? 0.69 : 0.715)).toFixed(4)); box.style.setProperty("--y", (-Math.cos(a) * (isBuild(k) ? 0.67 : 0.715)).toFixed(4));
+    box.style.setProperty("--kx", (Math.sin(a) * 1.03).toFixed(4)); box.style.setProperty("--ky", (-Math.cos(a) * 1.03).toFixed(4));
     return { box, icon, price, dots, have, path: document.createElementNS("http://www.w3.org/2000/svg", "path"), key: "" };
   });
   private name = el("b"); private about = el("span"); private cost = el("div", { className: "price big" }); private hub = el("div", { className: "hub" }, this.name, this.about, this.cost);
