@@ -8,9 +8,9 @@ import { loadModels } from "./models.ts";
 import { LANE, PartyPlanet, round, type Place } from "./party-planet.ts";
 import { MACHINE, SHOTS, furnish, parts } from "./places.ts";
 
-const HOME: Place[] = ["sign", "party", "war", "arcade", "mirror"];
+const HOME: Place[] = ["sign", "party", "war", "arcade", "ship", "mirror"];
 /** Where you stand at every place, and which way you look: from the left (-1) to the right. */
-const STAND: Record<Place, [x: number, y: number, z: number, face: number]> = { sign: [0, -0.09, 1.7, 0], party: [-1.75, 0.34, 1.7, 0.18], war: [-1.12, 0.27, -2.2, 1.0], arcade: [-1.55, 0.26, 1.75, 0.35], mirror: [0, 0.43, 0.35, 0], lobby: [0, 0.26, 1, 0] };
+const STAND: Record<Place, [x: number, y: number, z: number, face: number]> = { sign: [0, -0.09, 1.7, 0], party: [-1.75, 0.34, 1.7, 0.18], war: [-1.12, 0.27, -2.2, 1.0], arcade: [-1.55, 0.26, 1.75, 0.35], ship: [-1.9, 0.26, 1.9, 0.3], mirror: [0, 0.43, 0.35, 0], lobby: [0, 0.26, 1, 0] };
 const wide = (s: Partial<SkinDef>) => ({ ...Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def])), ...s }) as SkinDef;
 /** Next to letters as high as a house everybody is a bit bigger. */
 const BIG = 1.32;
@@ -96,6 +96,7 @@ export class TitleScene {
     if (f) { f.a.poke(9); f.a.do(f.seat < 0 ? "jump" : "sit"); menuSounds.boing(); f.wait = 1.5; return; }
     if (this.hero && hit(this.hero)) { this.hero.poke(8); this.hero.do("jump"); menuSounds.boing(); return; }
     if (this.world.place === "war" && this.ray.ray.distanceToPoint(new THREE.Vector3(0.2, 2.35, -1.4)) < 1.5) { parts.war!.hop(); menuSounds.boing(); return; }
+    if (this.world.place === "ship" && this.ray.ray.distanceToPoint(new THREE.Vector3(1, 2.2, -1)) < 1.9) { parts.ship!.hop(); menuSounds.boing(); return; }
     if (this.world.place === "sign" && this.ray.intersectObject(parts.logo!.obj, true).length) { parts.logo!.bounce(3); menuSounds.thump(6); }
   }
 
@@ -110,7 +111,7 @@ export class TitleScene {
         // They run in front of everything that stands there, and walk to their own spot when the planet has nearly stopped.
         const [x, y, z] = STAND[w.place], near = w.left < 0.16, k = 1 - Math.exp(-dt * (near ? 6 : 9)), at = h.obj.position, lane = w.site("sign").root.visible && w.off("sign") < 0.5 ? 3.5 : LANE;
         at.x += (x - at.x) * k * 0.6; at.z += ((near ? z : Math.max(z, lane)) - at.z) * k; const low = near ? y : w.footing(at.x, at.z); at.y += (low - at.y) * (1 - Math.exp(-dt * 16));
-        if (!w.moving && this.busy > 0.35) { this.busy = 0; h.roll = 0; this.stand(); h.poke(7); h.do(w.place === "mirror" ? "look" : w.place === "war" ? "lean" : "wave"); if (w.place === "war") parts.war!.hop(); w.puffs.add(h.obj.position.x, h.obj.position.y, h.obj.position.z, 6, 0.8); this.arrive?.(); this.arrive = null; }
+        if (!w.moving && this.busy > 0.35) { this.busy = 0; h.roll = 0; this.stand(); h.poke(7); h.do(w.place === "mirror" ? "look" : w.place === "war" ? "lean" : "wave"); if (w.place === "war") parts.war!.hop(); if (w.place === "ship") parts.ship!.hop(); w.puffs.add(h.obj.position.x, h.obj.position.y, h.obj.position.z, 6, 0.8); this.arrive?.(); this.arrive = null; }
       } else if (!h.doing && Math.random() < dt * 0.22) h.do(w.place === "war" ? "lean" : w.place === "party" ? "dance" : w.place === "mirror" ? "look" : (["look", "wave", "jump"] as const)[Math.floor(Math.random() * 3)]);
       if (w.place === "mirror") this.room.update(dt, beat, false);
       h.update(dt, beat);
