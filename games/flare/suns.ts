@@ -54,11 +54,11 @@ export function fireOf(suns: ArrayLike<number>, reach: (left: number) => number)
   return out;
 }
 
-/** Suns that may swell: not a Capital, and not close to another one that swells already. */
+/** Suns that may swell: not a Capital, not one that somebody cooled down, and not close to another one that swells already. */
 export function lightable(w: World, suns: ArrayLike<number>, gap = 2): number[] {
   const out: number[] = [], hot: number[] = [], b = w.board;
   for (let i = 0; i < SIZE; i++) if (suns[i]) hot.push(i);
-  for (let i = 0; i < SIZE; i++) if (isOpen(b.land[i]) && !(b.build[i] & BUILD.CORE) && !hot.some((j) => distance(i, j) <= gap)) out.push(i);
+  for (let i = 0; i < SIZE; i++) if (isOpen(b.land[i]) && !w.calm?.[i] && !(b.build[i] & BUILD.CORE) && !hot.some((j) => distance(i, j) <= gap)) out.push(i);
   return out;
 }
 /** Picks a sun that starts to swell. Big empires heat them up, so it is usually theirs. */

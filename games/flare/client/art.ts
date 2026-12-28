@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { clock } from "./look.ts";
+import { software } from "../../../core/client/device.ts";
+import { SHARED, VEIL, clock, shared } from "./look.ts";
 
 /**
  * All models are made in code and then baked into one shape each, see models.ts. `ink` says what the colour of an empire does:
@@ -131,31 +132,39 @@ float noise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f)
   return mix(mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y), mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y), f.z); }
 float fbm(vec3 p) { float v = 0., a = .5; for (int i = 0; i < 5; i++) { v += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return v; }`;
 
-/** The black hole: a dark ball, a ring of bent light that always faces the camera, and a disc of hot gas. */
-export function makeHole(color: string, radius: number): { obj: THREE.Group; face: THREE.Object3D } {
-  const g = new THREE.Group(), c = new THREE.Color(color), R = radius * 2.5;
-  const disc = new THREE.Mesh(new THREE.RingGeometry(radius * 0.95, R, 96, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: clock, c: { value: c }, r0: { value: radius * 0.95 }, r1: { value: R } },
-    vertexShader: "varying vec2 p; void main() { p = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: `varying vec2 p; uniform float t, r0, r1; uniform vec3 c; ${NOISE}
-      void main() { float r = length(p), f = (r - r0) / (r1 - r0), a = atan(p.y, p.x) + t * (.9 - f * .5) + f * 5.;
-        float n = fbm(vec3(cos(a) * 2.2, sin(a) * 2.2, f * 7.)), hot = pow(max(0., 1. - f), 2.2); float glow = (.35 + n * 1.3) * hot * smoothstep(0., .06, f);
-        gl_FragColor = vec4(mix(c, vec3(1., .95, .88), hot * .75) * glow * 1.5 * (1. + .45 * p.x / r1), min(1., glow * 1.6) * smoothstep(1., .6, f)); }`,
+/**
+ * The black hole. Every pixel follows its own ray of light, which bends on its way past the hole. That is why you see the far side of
+ * the disc above and below it. `radius` is the size of the dark part, and the disc is about 2.7 times as wide.
+ */
+export function makeHole(color: string, radius: number): { obj: THREE.Mesh; radius: number } {
+  const size = radius / 2.45, m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    ...VEIL, defines: { STEPS: software ? 20 : 40, PACE: software ? "0.24" : "0.125" }, uniforms: { ...shared(), c: { value: new THREE.Color(color) }, size: { value: size }, light: { value: 1 } },
+    vertexShader: "uniform float size; varying vec3 w; void main() { vec3 at = modelMatrix[3].xyz, V = normalize(cameraPosition - at), R = normalize(cross(vec3(0., 1., 0.), V)), U = cross(V, R); w = at + (R * position.x + U * position.y) * size * 8.6; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }",
+    fragmentShader: `varying vec3 w; uniform vec3 c; uniform float size, light; ${SHARED}
+      void main() {
+        vec3 at = vec3(0., .05, 0.), o = (cameraPosition - at) / size, d = normalize(w - cameraPosition), col = vec3(0.); float left = 1.;
+        // Start close to the hole. Before that the light goes straight on.
+        float b = dot(o, d), k = b * b - dot(o, o) + 81.; if (k < 0.) discard; vec3 p = o + d * max(0., -b - sqrt(k)), l = cross(p, d); float h = dot(l, l); bool fell = false;
+        for (int i = 0; i < STEPS; i++) {
+          float r = length(p); if (r < 1.) { fell = true; break; } if (r > 9.2 && dot(p, d) > 0.) break;
+          float s = PACE * r; d += -1.5 * h * p / pow(r, 5.) * s; vec3 q = p + d * s;
+          if (p.y * q.y < 0.) {
+            vec3 x = mix(p, q, p.y / (p.y - q.y)); float e = length(x.xz), f = (e - 2.7) / 4.6;
+            if (f > 0. && f < 1.) {
+              float a = atan(x.z, x.x) / 6.2831853 + t * .012, a2 = a + .5 * log(e) - t * .01;
+              float n = n4(vec2(a2 * 2., e * .11)).r * .6 + n4(vec2(a2 * 5., e * .34)).b * .75, band = .7 + .3 * n4(vec2(e * .21, .3)).g, thick = smoothstep(0., .05, f) * pow(1. - f, 1.7) * smoothstep(.16, .85, n * band + (1. - f) * .34);
+              // The side that comes towards you is brighter.
+              float to = dot(normalize(vec3(-x.z, 0., x.x)), -d) / sqrt(e), beam = pow(1. + 1.1 * to, 3.); vec3 heat = mix(c * vec3(.9, .5, .35), mix(c, vec3(1., .96, .9), .6), smoothstep(.75, .0, f));
+              col += left * heat * thick * beam * (.95 + 1.3 * exp(-f * 8.)); left *= 1. - min(.94, thick * 1.2);
+            }
+          }
+          p = q; if (left < .03) break;
+        }
+        float a = fell ? 1. : 1. - left; gl_FragColor = vec4(col * light, a);
+      }`,
   }));
-  disc.position.y = 0.12;
-  const face = new THREE.Group();
-  // Light that is bent around the ball: sharp at its edge, brightest on top, and gone before it reaches the bottom.
-  face.add(new THREE.Mesh(new THREE.PlaneGeometry(radius * 4.4, radius * 4.4), new THREE.ShaderMaterial({
-    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: clock, c: { value: c } },
-    vertexShader: "varying vec2 p; void main() { p = (uv - .5) * 4.4; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-    fragmentShader: `varying vec2 p; uniform float t; uniform vec3 c; ${NOISE}
-      void main() { float r = length(p), out1 = max(0., r - 1.), high = smoothstep(-.75, .7, p.y / max(.01, r)), a = atan(p.y, p.x);
-        float n = .7 + .6 * noise(vec3(cos(a) * 3., sin(a) * 3., t * .35)), edge = smoothstep(.985, 1.02, r);
-        float glow = edge * (exp(-out1 * 26.) * (.25 + 1.5 * high) + exp(-out1 * 5.) * .75 * high * n) * smoothstep(2.2, 1.5, r);
-        gl_FragColor = vec4(mix(c, vec3(1., .93, .82), exp(-out1 * 12.)) * glow, 1.); }`,
-  })));
-  g.add(disc, face, new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 28), new THREE.MeshBasicMaterial({ color: "#000" })));
-  return { obj: g, face };
+  m.frustumCulled = false; m.renderOrder = 2;
+  return { obj: m, radius };
 }
 
 let dot: THREE.Texture | null = null;

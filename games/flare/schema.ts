@@ -27,6 +27,8 @@ export const FlareState = schema({
   wrecks: t.array("uint8"),
   /** Rounds until this sun bursts, including this one. 0 = calm. */
   suns: t.array("uint8"),
+  /** 1 for a sun that somebody cooled down. It never swells again. */
+  calm: t.array("uint8"),
   /** The seat that is planning. Only used when people move one by one. */
   turn: t.uint8().default(0),
   /** Goes up whenever planning starts. */

@@ -37,12 +37,47 @@ function makeNoise(): THREE.DataTexture {
 }
 let noise: THREE.DataTexture | null = null;
 export const noiseMap = { get value() { return (noise ??= makeNoise()); } };
+/**
+ * The skin of a sun, made once: red is small grains with dark seams, green is big cells, blue is dark spots, alpha is slow light and shade.
+ * It repeats, so it can be laid around a ball from three sides.
+ */
+function makeGrain(): THREE.DataTexture {
+  const n = software ? 128 : 256, data = new Uint8Array(n * n * 4);
+  let s = 77;
+  const rnd = () => { s = (s + 0x6d2b79f5) | 0; let v = Math.imul(s ^ (s >>> 15), 1 | s); v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v; return ((v ^ (v >>> 14)) >>> 0) / 4294967296; };
+  const cells = (k: number) => {
+    const px = Float32Array.from({ length: k * k }, rnd), py = Float32Array.from({ length: k * k }, rnd), lit = Float32Array.from({ length: k * k }, rnd);
+    return (x: number, y: number): [seam: number, near: number, lit: number] => {
+      const u = (x / n) * k, v = (y / n) * k, i = Math.floor(u), j = Math.floor(v); let a = 9, b = 9, l = 0;
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) { const c = ((j + dj + k) % k) * k + ((i + di + k) % k), d = Math.hypot(i + di + px[c] - u, j + dj + py[c] - v); if (d < a) { b = a; a = d; l = lit[c]; } else if (d < b) b = d; }
+      return [clamp((b - a) * 1.5), a, l];
+    };
+  };
+  const small = cells(19), big = cells(6), dark = cells(4), cloud = noiseMap.value.image.data as Uint8Array, size = noiseMap.value.image.width, soft = (x: number, y: number, c: number) => cloud[((Math.floor((y / n) * size) % size) * size + (Math.floor((x / n) * size) % size)) * 4 + c] / 255;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const w = (soft(x, y, 0) - 0.5) * n * 0.07, h = (soft(x, y, 1) - 0.5) * n * 0.07, wrap = (v: number) => ((v % n) + n) % n, X = wrap(x + w), Y = wrap(y + h), [seam, , lit] = small(X, Y), [wide, , glow] = big(X, Y), [, far, has] = dark(wrap(x + w * 1.6), wrap(y + h * 1.6));
+    data.set([clamp(seam ** 0.75 * (0.7 + 0.5 * lit)) * 255, clamp(wide ** 0.8 * (0.6 + 0.5 * glow)) * 255, has > 0.45 ? clamp(1.25 - far * 4.4) * 255 : 0, soft(x, y, 1) * 255], (y * n + x) * 4);
+  }
+  const t = new THREE.DataTexture(data, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+let grain: THREE.DataTexture | null = null;
+export const grainMap = { get value() { return (grain ??= makeGrain()); } };
 /** Uniforms and functions that most shaders use. `n4(p)` is the noise at a place. */
 export const SHARED = "uniform float t; uniform sampler2D nz; vec4 n4(vec2 p) { return texture2D(nz, p); } float h1(float n) { return fract(sin(n * 91.345) * 47453.545); }";
 export const shared = () => ({ t: clock, nz: noiseMap });
+/** The screen in pixels of the page, and how big a sign of "1 pixel on a big screen" is here. */
+export const screen = { value: new THREE.Vector3(1920, 1080, 1) };
+export const setScreen = (w: number, h: number): void => { screen.value.set(w, h, clamp(Math.min(w / 1180, h / 1080), 0.62, 2.2)); };
+/** Turns a direction into how a ship has to look: around, and up. */
+export const aim = (x: number, y: number, z: number): [face: number, pitch: number] => [Math.atan2(x, z), Math.asin(clamp(y, -1, 1))];
 export const ADD = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;
 /** Colour and coverage are separate: with alpha 0 it only adds light. */
 export const VEIL = { transparent: true, depthWrite: false, premultipliedAlpha: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor } as const;
+
+/** The floor of space: drawn first, before everything solid, so that nothing that stands on it is ever cut in two. */
+export const FLOOR = { ...VEIL, transparent: false, depthTest: false } as const;
 
 /** A shape that is drawn many times. Fill it with `put`, once per frame or when something changes. */
 export class Many<K extends string> {

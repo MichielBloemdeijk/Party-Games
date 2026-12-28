@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
-import { SHARED, VEIL, shared } from "./look.ts";
+import { FLOOR, SHARED, shared } from "./look.ts";
 
 /**
  * The nebula below the map. It is one plane, but it looks into the depth: every layer lies deeper than the one before,
@@ -11,7 +11,7 @@ export class Deep {
   private u = { warm: { value: new THREE.Color("#ff7a2e") }, cold: { value: new THREE.Color("#1b6f8c") }, mid: { value: new THREE.Color("#8a2f86") }, size: { value: 20 }, flash: { value: new THREE.Vector4(0, 0, 0, 0) } };
   constructor() {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
-      ...VEIL, uniforms: { ...shared(), ...this.u }, defines: { LAYERS: software ? 2 : 5 },
+      ...FLOOR, uniforms: { ...shared(), ...this.u }, defines: { LAYERS: software ? 2 : 5 },
       vertexShader: "varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
       fragmentShader: `varying vec3 w; uniform vec3 warm, cold, mid; uniform float size; uniform vec4 flash; ${SHARED}
         void main() {

@@ -62,7 +62,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.emit = opts.emit ?? (() => {});
     this.tell = opts.tell ?? (() => {});
     this.rng = opts.rng ?? Math.random;
-    for (const k of ["land", "lanes", "suns", ...LAYERS] as const) for (let i = 0; i < SIZE; i++) this.state[k].push(0);
+    for (const k of ["land", "lanes", "suns", "calm", ...LAYERS] as const) for (let i = 0; i < SIZE; i++) this.state[k].push(0);
     this.contentChanged();
     this.toLobby();
   }
@@ -77,7 +77,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     return {
       board: { land: this.land, lanes: this.lanes, owner: d.owners, ship: d.ships, done: d.done, build: d.builds, wreck: d.wrecks },
       content: this.tuned, lit: this.state.lit, start,
-      extra: this.extra(d), fire: this.fire,
+      extra: this.extra(d), fire: this.fire, calm: this.state.calm,
       ...(d.card?.id === "overcharge" ? { strong: d.card.by } : d.card?.id === "bulwark" ? { hard: new Set([d.card.by]) } : {}),
       cls: (o) => this.empire(o)?.cls ?? "", team: (o) => this.teamOf(o),
     };
@@ -202,7 +202,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.land = land;
     this.lanes = lanes;
     land.forEach((v, i) => { s.land[i] = v; s.lanes[i] = lanes[i]; });
-    for (const k of [...LAYERS, "suns"] as const) for (let i = 0; i < SIZE; i++) s[k][i] = 0;
+    for (const k of [...LAYERS, "suns", "calm"] as const) for (let i = 0; i < SIZE; i++) s[k][i] = 0;
     this.fire = undefined;
     this.film = 0; this.verdict = undefined;
     this.hands.clear();
@@ -398,8 +398,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     // Smaller empires first, so that settlers never depend on who sits where.
     for (const c of [...cards].sort((x, y) => size(x.by) - size(y.by) || x.by - y.by)) {
       if (c.id === "settlers") for (const at of settle(w, c.by, Math.round(n.settlers), this.rng)) settled.push([at, c.by]);
-      if (c.id === "stoke" && !suns[c.at] && !(now.builds[c.at] & BUILD.CORE)) suns[c.at] = Math.round(n.fuse) + 1;
-      if (c.id === "cool") suns[c.at] = 0;
+      if (c.id === "stoke" && !suns[c.at] && !s.calm[c.at] && !(now.builds[c.at] & BUILD.CORE)) suns[c.at] = Math.round(n.fuse) + 1;
+      if (c.id === "cool") { suns[c.at] = 0; s.calm[c.at] = 1; }
       if (c.id === "pirates") {
         const rich = s.seats.map((_, i) => i + 1).filter((o) => !friends(w, o, c.by) && this.empire(o)?.alive).sort((x, y) => size(y) - size(x))[0], got = rich ? Math.min(Math.round(n.pirates), this.empire(rich)!.energy) : 0;
         if (rich) { this.empire(rich)!.energy -= got; this.empire(c.by)!.energy += got; c.at = -1 - rich; }

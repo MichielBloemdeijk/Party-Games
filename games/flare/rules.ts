@@ -49,6 +49,8 @@ export interface World {
   extra?: Extra;
   /** Systems that burn when a sun bursts, and in how many rounds. 1 = at the end of this one. */
   fire?: ReadonlyMap<number, number>;
+  /** Suns that somebody cooled down. They never swell again. */
+  calm?: ArrayLike<number>;
   /** Owners whose fleets fight one stronger, and whose systems are one stronger. */
   strong?: number; hard?: ReadonlySet<number>;
 }

@@ -52,8 +52,11 @@ export function battles(w: World, claims: readonly Claim[], fates: ReadonlyMap<C
   return out.sort((x, y) => y.score - x.score || x.at - y.at);
 }
 
+/** The cards that change a sun. The film shows them just before suns burst. */
+export const sunCards = (f: Pick<Film, "cards">): Played[] => f.cards.filter((c) => c.id === "cool" || c.id === "stoke");
+
 /** Seconds of each part. Everybody gets the same length, also when their camera goes somewhere else. */
-export function parts(f: Pick<Film, "fights" | "bursts">, c: Content): { reveal: number; fly: number; fights: number; fight: number; burst: number; end: number; all: number } {
-  const t = c.film.main, fights = Math.min(f.fights.length, Math.round(t.fights)), burst = f.bursts.length ? t.burst : 0;
-  return { reveal: t.reveal, fly: t.fly, fights, fight: t.fight, burst, end: t.end, all: t.reveal + t.fly + fights * t.fight + burst + t.end };
+export function parts(f: Pick<Film, "fights" | "bursts" | "cards">, c: Content): { reveal: number; fly: number; fights: number; fight: number; card: number; burst: number; end: number; all: number } {
+  const t = c.film.main, fights = Math.min(f.fights.length, Math.round(t.fights)), burst = f.bursts.length ? t.burst : 0, card = sunCards(f).length ? t.card : 0;
+  return { reveal: t.reveal, fly: t.fly, fights, fight: t.fight, card, burst, end: t.end, all: t.reveal + t.fly + fights * t.fight + card + burst + t.end };
 }

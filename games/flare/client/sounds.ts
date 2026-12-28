@@ -29,6 +29,8 @@ export const TONES = {
   bell: { length: 2.4, notes: [[0, 523, 520, 0.7, 0.5], [0, 1318, 1312, 0.5, 0.25], [0, 2093, 2080, 0.3, 0.12], [0.5, 523, 520, 0.8, 0.5], [0.5, 1318, 1312, 0.5, 0.25]] },
   law: { length: 0.8, notes: [[0, 90, 60, 0.12, 1], [0.22, 90, 60, 0.12, 1]], noise: [0.9, 0.03, 2500, 400] },
   deal: { length: 0.5, notes: [[0, 880, 890, 0.06, 0.25], [0.07, 1175, 1180, 0.1, 0.25]] },
+  /** One system lost. It is played higher every time. */
+  count: { length: 0.3, notes: [[0, 392, 370, 0.09, 0.5], [0.01, 784, 740, 0.06, 0.25]], noise: [0.3, 0.02, 3000, 800] },
   tick: { length: 0.08, notes: [[0, 990, 980, 0.02, 0.25]] },
   no: { length: 0.2, notes: [[0, 180, 140, 0.07, 0.4]] },
 } satisfies Record<string, Tone>;
@@ -60,4 +62,4 @@ export function renderTone(s: Tone, rate: number): Float32Array<ArrayBuffer> {
 }
 const ready = {} as Record<ToneName, AudioBuffer[]>;
 export function initTones(): void { for (const k of Object.keys(TONES) as ToneName[]) ready[k] = makeSounds((rate) => renderTone(TONES[k], rate), 2); }
-export const tone = (name: ToneName, gain = 0.5): void => { if (ready[name]) playSound(ready[name], gain); };
+export const tone = (name: ToneName, gain = 0.5, speed = 1): void => { if (ready[name]) playSound(ready[name], gain, speed); };

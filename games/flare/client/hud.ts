@@ -32,7 +32,7 @@ export interface Campaigning {
   wonder: { cost: Record<Kind, number>; can: boolean; on: boolean } | null;
 }
 /** Something that floats above the map. */
-export interface Label { key: string; kind: "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "hint"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean }
+export interface Label { key: string; kind: "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean }
 
 const FINGER = [
   `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel.</span>`,
@@ -161,11 +161,11 @@ export class FlareHud {
       used.add(l.key);
       let b = this.labels.get(l.key);
       if (!b) { b = { box: el("div"), key: "" }; root.append(b.box); this.labels.set(l.key, b); }
-      const key = `${l.kind}${l.n ?? ""}${l.hot}`;
+      const key = `${l.kind}${l.n ?? ""}${l.hot}${l.ghost}`;
       if (b.key !== key) {
-        b.key = key; b.box.className = `fl-mark ${l.kind}${l.hot ? " hot" : ""}`;
-        const pic: Drawn = l.kind === "sun" || l.kind === "burn" ? "flame" : l.kind === "go" ? "check" : l.kind === "risk" ? "ask" : "shield";
-        b.box.replaceChildren(el("div", {}, ...(l.kind === "danger" ? [sign("skull")] : l.kind === "hint" ? [el("em")] : [drawn(pic)]), ...(l.n === undefined ? [] : [el("b", {}, String(l.n))])));
+        b.key = key; b.box.className = `fl-mark ${l.kind}${l.hot ? " hot" : ""}${l.ghost ? " ghost" : ""}`;
+        const pic: Drawn = l.kind === "sun" || l.kind === "burn" || l.kind === "fire" ? "flame" : l.kind === "cold" ? "snow" : l.kind === "go" ? "check" : l.kind === "risk" ? "ask" : "shield";
+        b.box.replaceChildren(el("div", {}, ...(l.kind === "danger" ? [sign("skull")] : [drawn(pic)]), ...(l.n === undefined ? [] : [el("b", {}, String(l.n))])));
       }
       const p = project(l.at, l.high ?? 0), out = p.x < -30 || p.x > innerWidth + 30 || p.y < -30 || p.y > innerHeight + 30;
       if (b.box.hidden !== out) b.box.hidden = out;
@@ -190,11 +190,11 @@ export class FlareHud {
     const active = you.planning, money = budget(w, me, powered(w, me)), all: readonly Buildable[] = mode.suns ? ["ship1", "mine", "shield"] as Buildable[] : BUILDABLES, costs = all.map((b) => costOf(w, me, b)), left = you.energy + money.net, f = you.forecast;
     this.part("bar", [active, you, money, costs, w.content.ships, camp?.goods, camp?.wonder, s.mode], () => {
       const goods = camp?.goods, amount = (icon: string, k: Kind) => el("div", {}, icon, el("b", {}, String(goods!.purse[k])), el("small", {}, signed(goods!.yields[k])));
-      const gain = f ? f.then - f.now : 0;
+      const gain = f ? f.then - f.now + f.burning.filter((i) => w.start[i] === me).length : 0, loss = f ? f.burning.filter((i) => w.start[i] === me).length : 0;
       const wallet = goods ? el("div", { className: "wallet goods" + (left < 0 ? " low" : ""), title: `${money.income} energy earned, ${money.upkeep} upkeep` }, amount("⚡", "energy"), amount("💎", "minerals"), ...(goods.science ? [amount("🧪", "science")] : []), ...(left < 0 ? [el("small", { className: "bad" }, "You will lose all fleets!")] : []))
         : el("div", { className: "wallet" + (left < 0 ? " low" : "") },
           el("div", { className: "energy", title: `${money.income} energy earned, ${money.upkeep} upkeep` }, drawn("bolt"), el("b", {}, String(you.energy)), el("small", {}, signed(money.net))),
-          ...(f ? [el("div", { className: "stars", title: "Systems now, and after this round if nobody stops you" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []))] : []),
+          ...(f ? [el("div", { className: "stars", title: "Systems now, and after this round if nobody stops you" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later", title: loss ? "These burn at the end of this round" : "These burn later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : []))] : []),
           ...(left < 0 ? [el("small", { className: "bad" }, "You will lose all fleets!")] : []));
       const r = w.content.world.main, area = r.shieldReach > 1 ? `your systems up to ${r.shieldReach} lanes away` : "the systems next to it";
       const items = all.map((b, i) => {
@@ -235,7 +235,15 @@ export class FlareHud {
     box.replaceChildren(...sides.slice(0, 3).flatMap((e, i) => (i ? [el("em", {}, "vs"), e] : [e])));
     box.hidden = false; box.className = ""; void box.offsetWidth; box.className = `in n${sides.length}`;
   }
-  verdict(f: Fight): void {
+  /** How many of your systems a burst takes, while it happens, and then a few words about it. */
+  toll(n: number, text: string): void {
+    const box = $("toll"), key = n < 0 ? "" : `${n}|${text}`;
+    if (this.keys.toll === key) return;
+    this.keys.toll = key; box.hidden = !key || !n && !text;
+    box.replaceChildren(...(n > 0 ? [el("b", {}, drawn("sun"), signed(-n))] : []), ...(text ? [el("span", {}, text)] : []));
+  }
+  verdict(f: Fight, draw = false): void {
+    if (draw) { const all = f.sides.every((s) => !s.left); $("versus").append(el("strong", {}, all ? "Nobody is left" : f.sides.length > 1 ? "Both turn back" : "It turns back")); $("versus").classList.add("draw"); return; }
     for (const e of $("versus").querySelectorAll<HTMLElement>(".side")) e.classList.add(Number(e.dataset.o) === f.winner ? "wins" : "loses");
   }
 

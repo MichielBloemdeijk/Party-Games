@@ -25,6 +25,7 @@ import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
 import { FlareHud, HELP, HELP_SUNS, cardText, type Label } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
+import { X, Z } from "./look.ts";
 import { FlareView, type Seen, type Shot } from "./view.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
@@ -48,10 +49,11 @@ const NONE: number[] = Array(SIZE).fill(0);
 /** The numbers of this mode. */
 const numbers = (): Content => (rules ??= tuned(content!, state.mode));
 /** The galaxy before the round that was just played. The server changes it at once, but the film still has to show how that went. */
-let known: Known = { land: [], lanes: [], suns: [] }, knownSerial = -1, waitFilm = 0;
-const remember = (): void => { known = { land: [...state.land], lanes: [...state.lanes], suns: [...state.suns] }; knownSerial = state.serial; };
+let known: Known = { land: [], lanes: [], suns: [], calm: [] }, knownSerial = -1, waitFilm = 0;
+const fromState = (): Known => ({ land: [...state.land], lanes: [...state.lanes], suns: [...state.suns], calm: [...state.calm] });
+const remember = (): void => { known = fromState(); knownSerial = state.serial; };
 /** What everybody knows, or the moment that the film shows. */
-const now_ = (): Known => (replay.active ? replay : known.land.length ? known : { land: [...state.land], lanes: [...state.lanes], suns: [...state.suns] });
+const now_ = (): Known => (replay.active ? replay : known.land.length ? known : fromState());
 /** What you see: your own plan, or else what everybody knows. */
 const seen = (): Seen => replay.active ? replay.seen : camp.finale ? finale() : mine() ?? { owners: state.owners as unknown as Cells, ships: state.ships as unknown as Cells, builds: state.builds as unknown as Cells, wrecks: state.wrecks as unknown as Cells, done: NONE };
 /** In the finale only the places that everybody fights for still have buildings. */
@@ -69,7 +71,7 @@ const colors = new Map<string, THREE.Color>();
 const color = (o: number) => { const h = hex(o); let c = colors.get(h); if (!c) colors.set(h, (c = new THREE.Color(h))); return c; };
 const world = (): World => { const v = seen(); return {
   board: { land: state.land as unknown as Cells, lanes: state.lanes as unknown as Cells, owner: v.owners, ship: v.ships, done: v.done, build: v.builds, wreck: v.wrecks },
-  content: numbers(), fire: fire(), strong: mine()?.card?.id === "overcharge" ? seat() : undefined, hard: mine()?.card?.id === "bulwark" ? new Set([seat()]) : undefined, lit: state.lit, start: state.owners as unknown as Cells,
+  content: numbers(), fire: fire(), calm: state.calm as unknown as number[], strong: mine()?.card?.id === "overcharge" ? seat() : undefined, hard: mine()?.card?.id === "bulwark" ? new Set([seat()]) : undefined, lit: state.lit, start: state.owners as unknown as Cells,
   extra: camp.extra(),
   cls: (o) => state.players.get(state.seats[o - 1])?.cls ?? "", team: (o) => (camp.on ? camp.team(o) : teams.count ? state.players.get(state.seats[o - 1])?.team ?? 0 : 0),
 }; };
@@ -77,10 +79,17 @@ const world = (): World => { const v = seen(); return {
 /** Which systems burn in how many rounds. */
 const reachOf = (left: number) => burnReach(content!, state.round + left - 1, Math.round(content!.modes[state.mode]?.finalRound ?? 0));
 let fireKey = "", fireNow = new Map<number, number>();
-const fire = (): Map<number, number> => { const k = `${state.serial}${[...state.suns].join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(state.suns as unknown as number[], reachOf); } return fireNow; };
+/** The suns as they will be after the card in your plan: you see at once what it does. */
+const suns = (): number[] => {
+  const out = [...state.suns], c = mine()?.card;
+  if (c?.id === "cool") out[c.at] = 0;
+  if (c?.id === "stoke" && !out[c.at]) out[c.at] = Math.round(content!.nova.main.fuse) + 1;
+  return out;
+};
+const fire = (): Map<number, number> => { const now = suns(), k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
-  call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f) => hud.versus(f, state, content!, hex), verdict: (f) => hud.verdict(f), home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
+  call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f) => hud.versus(f, state, content!, hex), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text) => hud.toll(n, text), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
 });
 
 let ending: Fx | null = null;
@@ -330,6 +339,7 @@ function frame(now: number): void {
   const wasFilm = replay.active;
   replay.render(dt);
   if (wasFilm && !replay.active && myTurn()) { tone("turn", 0.7); if (state.round > 1) dirty = true; }
+  const match = `${state.seats.join()}${state.level}${state.phase === "lobby" || state.phase === "countdown"}`; if (match !== scarsOf) { scarsOf = match; scars.clear(); holes.clear(); dirty = true; }
   const tk = `${state.serial}`;
   if (tk !== turnKey) { turnKey = tk; clear(); against = null; stepped = false; }
   if (myTurn() && mode.turnTime && !replay.active && camp.on && state.clock <= 5 && state.clock !== lastClock) tone("tick", 0.5);
@@ -349,7 +359,7 @@ function frame(now: number): void {
       if (camp.raising) { const x = camp.wonder(w); if (x.can) for (const i of x.sites) marks.set(i, MARK.BUILD); else camp.raising = false; }
       if (selected >= 0 && (v.owners[selected] !== o || !v.ships[selected] || v.done[selected])) selected = -1;
       const to = chosen ? sites(w, o, chosen, power).keys() : selected >= 0 ? reach(w, selected, power).keys() : [];
-      for (const i of to) marks.set(i, v.owners[i] && !friends(w, o, v.owners[i]) ? MARK.ATTACK : chosen ? MARK.BUILD : MARK.MOVE);
+      for (const i of to) marks.set(i, v.owners[i] && !friends(w, o, v.owners[i]) ? MARK.ATTACK : chosen ? MARK.BUILD : v.owners[i] === o ? MARK.OWN : MARK.MOVE);
       if (aiming) for (const i of aims(aiming)) marks.set(i, MARK.CARD);
       focus = !!chosen || !!aiming || selected >= 0;
     }
@@ -366,14 +376,17 @@ function frame(now: number): void {
     const start: World = { ...w, board: { ...w.board, owner: state.owners as unknown as Cells, ship: state.ships as unknown as Cells, build: state.builds as unknown as Cells, wreck: state.wrecks as unknown as Cells, done: NONE }, strong: undefined, hard: undefined };
     const p = mine();
     outlook = p && !free && !camp.on ? forecast(start, w, o, p.moves, (against ??= threats(start))) : null;
-    const fires = free ? replay.fire() : camp.on ? undefined : fire(), places = now_(), embers = new Set<number>(), hot = free ? replay.heat : heat;
+    const fires = free ? replay.fire() : camp.on ? undefined : fire(), places = { ...now_(), ...(free || camp.on || late ? {} : { suns: suns() }) }, embers = new Set<number>(), hot = free ? replay.heat : heat;
     for (let i = 0; i < SIZE; i++) { if (v.wrecks[i] === WRECK.EMBER) embers.add(i); hot[i] = heatOf(places.suns[i] ?? 0, Math.round(content!.nova.main.fuse)); }
     arrows.length = 0;
     if (free) arrows.push(...replay.arrows);
-    else if (p && !camp.on || p && camp.planning) for (const m of p!.moves) if (m.from !== m.to) arrows.push({ from: m.from, to: m.to, owner: o, on: 1, attack: state.owners[m.to] > 0 && state.owners[m.to] !== o, jump: m.jump });
-    const from = new Map<number, number>(); if (p && !free) for (const m of p.moves) if (planned.has(m.to)) from.set(m.to, m.from);
-    if (free || !late || waitFilm > 0.5) view.update({ land: camp.on ? state.land as unknown as number[] : places.land, lanes: camp.on ? state.lanes as unknown as number[] : places.lanes, seen: v, level: numbers().levels[state.level] ?? Object.values(numbers().levels)[0], me: act ? o : 0, from, arrows, heat: hot,
-      paint: { ...(camp.on && !camp.finale ? { sectors: camp.sectors(), host: camp.host } : {}), color, dead, planned, marks, hover: over, selected, focus, spot: free ? replay.spotlight : [], fire: fires, embers, warn: state.phase !== "lobby" && !camp.finale && state.flareIn && state.flareIn <= 2 ? state.flareDir : -1, lit: state.lit - 1 } });
+    else if (p && !camp.on || p && camp.planning) for (const m of p!.moves) if (m.from !== m.to) arrows.push({ from: m.from, to: m.to, owner: o, on: 1, attack: state.owners[m.to] > 0 && state.owners[m.to] !== o, jump: m.jump, join: state.owners[m.to] === o });
+    // A fleet stays where it is until the round is played. Taking the orders back one by one, from the last to the first, shows where everybody stands now.
+    const parked = Array.from(v.ships as unknown as ArrayLike<number>), ghosts = new Map<number, { n: number; from: number }>(), goals = new Map<number, number>();
+    if (p && !free) { for (const m of p.moves.toReversed()) if (m.from !== m.to) { parked[m.to] -= m.n; if (!m.fresh && !m.jump) { parked[m.from] += m.n; if (!goals.has(m.from)) goals.set(m.from, m.to); } } for (const m of p.moves) if (m.from !== m.to && v.ships[m.to] && parked[m.to] <= 0) ghosts.set(m.to, { n: v.ships[m.to], from: m.from }); }
+    if (free || !late || waitFilm > 0.5) view.update({ land: camp.on ? state.land as unknown as number[] : places.land, lanes: camp.on ? state.lanes as unknown as number[] : places.lanes, seen: v, level: numbers().levels[state.level] ?? Object.values(numbers().levels)[0], me: act ? o : 0, parked, ghosts, goals, arrows, heat: hot,
+      frost: free ? replay.frost : cold(), scars: holes,
+      paint: { ...(camp.on && !camp.finale ? { sectors: camp.sectors(), host: camp.host } : {}), color, dead, planned, marks, hover: over, selected, focus, spot: free ? replay.spotlight : [], fire: fires, embers, scars, warn: state.phase !== "lobby" && !camp.finale && state.flareIn && state.flareIn <= 2 ? state.flareDir : -1, lit: state.lit - 1 } });
     counts.length = 0; for (let i = 0; i < SIZE; i++) counts[free ? v.owners[i] : state.owners[i]] = (counts[free ? v.owners[i] : state.owners[i]] ?? 0) + 1;
     camp.update(w, [...state.seats].map((_, n) => hex(n + 1)), act);
     const head = camp.head(), goods = camp.goods;
@@ -407,6 +420,10 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 let holding = false, ended = false, modeKey = "", rememberKey = "", against: Map<number, number>[] | null = null, stepped = false, outlook: Forecast | null = null;
 let you: Parameters<FlareHud["update"]>[2] | null = null;
+/** Suns that are cold, and the one that you cool down with your plan. */
+const cold = (): Set<number> => { const out = new Set<number>(); if (camp.on) return out; for (let i = 0; i < SIZE; i++) if (state.calm[i]) out.add(i); const c = mine()?.card; if (c?.id === "cool") out.add(c.at); return out; };
+/** What burnt in this match. The screen remembers it, because the rules do not need to. */
+const scars = new Set<number>(), holes = new Set<number>(); let scarsOf = "";
 const heat = new Float32Array(SIZE), arrows: Arrow[] = [], counts: number[] = [], labels: Label[] = [];
 /** Your own empire, with room around it to go somewhere. */
 function homeShot(o: number): Shot | null {
@@ -425,11 +442,16 @@ function capitals(): ReadonlyMap<string, { x: number; y: number }> {
 function label(w: World, v: Seen, o: number, act: boolean, places: Known): void {
   labels.length = 0;
   if (camp.on || state.phase === "lobby" || state.phase === "results" && !replay.active) return;
-  if (!replay.active || replay.part === "reveal") places.suns.forEach((n, i) => { if (n && places.land[i]) labels.push({ key: `s${i}`, kind: "sun", at: i, high: 1.25, n, hot: n === 1 }); });
+  if (!replay.active || replay.part === "reveal") places.suns.forEach((n, i) => { if (n && places.land[i]) labels.push({ key: `s${i}`, kind: "sun", at: i, high: 1.25, n, hot: n === 1, ghost: !replay.active && !state.suns[i] }); });
   if (!act || !outlook) return;
-  for (const c of outlook.claims) labels.push({ key: `c${c.at}`, kind: c.luck, at: c.at, high: 0.1 });
+  // What your plan does with a sun: a snowflake where one goes out, and a pale flame where one will light up.
+  const card = mine()?.card; if (card?.id === "cool" && state.suns[card.at]) labels.push({ key: `s${card.at}`, kind: "cold", at: card.at, high: 1.25 });
+  for (const c of outlook.claims) labels.push({ key: `c${c.at}`, kind: c.luck, at: c.at, high: 0.3, n: c.strength + (card?.id === "overcharge" ? 1 : 0) });
+  // Your systems in the fire: which ones burn, and which ones a shield saves.
+  for (const i of [...outlook.burning, ...outlook.later]) if (!outlook.claims.some((c) => c.at === i)) labels.push({ key: `f${i}`, kind: "fire", at: i, high: 0.3, hot: outlook.burning.includes(i) });
+  for (const i of outlook.safe) labels.push({ key: `f${i}`, kind: "safe", at: i, high: 0.3 });
   if (selected >= 0) for (const [i, n] of walls(w, selected)) if (n <= 5) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, n });
-  if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.1 });
+  if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.3 });
 }
 function lesson(w: World, v: Seen, o: number, act: boolean): Parameters<Coach["update"]>[0] {
   const p = mine(), all = act ? fresh() : [], suns = !!content!.modes[state.mode]?.suns && !camp.on && !!o && state.phase === "playing";
@@ -457,4 +479,4 @@ function menuContent(c: Content): MenuContent {
 }
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { flare: { room, state, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan, camp, send, replay, hud, card } });
+Object.assign(window, { flare: { room, state, view, menu, click, choose, end, undo, seat, world, distance, powered, fresh, seen, plan: () => plan, camp, send, replay, hud, card, where: (i: number) => [X(i), Z(i)] } });

@@ -13,6 +13,8 @@ export interface Forecast {
   danger: number[];
   /** Your own systems that burn at the end of this round. */
   burning: number[];
+  /** Your own systems that burn in a later round, and the ones that a shield or your Capital saves from any fire. */
+  later: number[]; safe: number[];
   /** Systems now, and after this round when nobody gets in your way. */
   now: number; then: number;
   /** Energy that comes in at the start of the next round. */
@@ -34,7 +36,7 @@ export function threats(start: World): Map<number, number>[] {
 
 /** `start` is the galaxy as everybody knows it, and `plan` the same one after your orders. */
 export function forecast(start: World, plan: World, me: number, moves: readonly Hop[], against: readonly (Map<number, number> | undefined)[]): Forecast {
-  const a = start.board, b = plan.board, power = powerCache(plan), before = powerCache(start), claims: Claimed[] = [], danger: number[] = [], burning: number[] = [], strong = plan.strong === me ? 1 : 0;
+  const a = start.board, b = plan.board, power = powerCache(plan), before = powerCache(start), claims: Claimed[] = [], danger: number[] = [], burning: number[] = [], later: number[] = [], safe: number[] = [], strong = plan.strong === me ? 1 : 0;
   let now = 0, then = 0;
   /** Can somebody who is not a friend get here with at least this strength? */
   const rival = (i: number, most: number) => against.some((m, o) => m && o !== me && !friends(start, me, o) && (m.get(i) ?? 0) >= most);
@@ -43,13 +45,14 @@ export function forecast(start: World, plan: World, me: number, moves: readonly 
     if (b.owner[i] !== me) continue;
     const burns = plan.fire?.get(i) === 1 && !(b.build[i] & BUILD.CORE) && !shielded(plan, i, power(me));
     if (!burns) then++; else burning.push(i);
+    if (!burns && plan.fire?.has(i)) (b.build[i] & BUILD.CORE || shielded(plan, i, power(me)) ? safe : later).push(i);
     if (a.owner[i] === me) { if (against.some((m, o) => m && o !== me && !friends(start, me, o) && m.has(i) && beats(m.get(i)!, defence(plan, i, power(me))))) danger.push(i); continue; }
     const from = moves.findLast((m) => m.to === i)?.from ?? AROUND[i].find((j) => j >= 0 && b.owner[j] === me) ?? i, holder = a.owner[i], s = b.ship[i] + strong;
     // Whoever lives here can still bring a fleet of their own.
     const help = holder ? linked(a, i).some((j) => a.owner[j] === holder && a.ship[j] + 1 >= s) || !beats(s, defence(start, i, before(holder)) + 1) : false;
     claims.push({ at: i, from, strength: b.ship[i], attack: holder > 0, luck: burns ? "burn" : rival(i, s) || help ? "risk" : "go" });
   }
-  return { claims, danger, burning, now, then, income: budget(plan, me, power(me)).net };
+  return { claims, danger, burning, later, safe, now, then, income: budget(plan, me, power(me)).net };
 }
 /** Systems of others that this fleet could fly to if it were stronger, and how strong it has to be. */
 export function walls(w: World, from: number): Map<number, number> {
