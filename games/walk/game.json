@@ -1,7 +1,6 @@
 {
   "name": "Who Pressed STOP?!",
   "about": "Fight for the wheel of the last night bus and swing everybody through it. And hold on, because somebody always presses STOP.",
-  "hidden": true,
   "rounds": {
     "ride": {
       "name": "Who Pressed STOP?!",
