@@ -2,10 +2,12 @@ import * as THREE from "three";
 import { LID, PIPE, RING, courseOf, lidOpen, type Course } from "../course.ts";
 import type { ShipState } from "../schema.ts";
 import type { World } from "./derby.ts";
-import { ball, box, clear, cyl, free, fuse, glow, group, mat, melt, mesh, random, ring, rock, sign } from "./kit.ts";
+import { software } from "../../../core/client/device.ts";
+import { ball, box, clear, cyl, fab, free, fuse, glow, group, mat, melt, mesh, random, ring, sign } from "./kit.ts";
 import { part } from "./models.ts";
+import { lump, orbs, planetMat, road, type Road } from "./track.ts";
 
-const GROUND = -7, WIDE = 34;
+const GROUND = -7, WIDE = 34, GOLD = new THREE.Color();
 const PLANETS = ["#e8896b", "#7fb069", "#6fa8dc", "#e8c547", "#c08bd6", "#f2a7bf", "#64c2b0", "#d9a066"];
 
 /** One shape many times, so that a whole course is only a few things to draw. */
@@ -59,37 +61,33 @@ export class RaceWorld implements World {
   private water: THREE.Mesh;
   private d = new THREE.Object3D();
   private size = new Map<string, number>();
+  private way: Road;
+  private hoops: { x: number; y: number; z: number; a: number; tilt: number }[] = [];
+  private lit: number[] = [];
+  private seat: THREE.InstancedMesh;
+  private shine: THREE.InstancedMesh;
+  private film: THREE.InstancedMesh;
 
   constructor(state: ShipState) {
     const c = (this.course = courseOf(state.course)), rng = random(state.course + 3), start = c.line[0];
-    // Toilet paper: soft white, a dotted line between the sheets and an arrow on every one.
-    const paper = picture(256, 256, (g) => {
-      g.fillStyle = "#ffffff58"; g.fillRect(0, 0, 256, 256);
-      for (let i = 0; i < 90; i++) { g.fillStyle = "#ffffff18"; g.beginPath(); g.arc(rng() * 256, rng() * 256, 5, 0, 7); g.fill(); }
-      g.fillStyle = "#ffffffd0"; g.fillRect(0, 0, 7, 256); g.fillRect(249, 0, 7, 256);
-      g.strokeStyle = "#ffffff"; g.lineWidth = 4; g.setLineDash([9, 9]); g.beginPath(); g.moveTo(0, 2); g.lineTo(256, 2); g.stroke();
-      g.setLineDash([]); g.lineWidth = 15; g.lineJoin = g.lineCap = "round"; g.strokeStyle = "#ffffffd0"; g.beginPath(); g.moveTo(98, 152); g.lineTo(128, 118); g.lineTo(158, 152); g.stroke();
-    });
-    this.obj.add(strip(c.line, 6, WIDE, paper, 60, 0.6, GROUND, "#dfe6ff"));
+    this.way = road(c.line, 6, WIDE, GROUND); this.obj.add(this.way.obj);
 
     // Planets lie half under the course, so nothing hides behind them.
-    const planets = c.rocks.slice(0, c.planets), craters: Parameters<typeof many>[2] = [], belts: Parameters<typeof many>[2] = [];
-    planets.forEach((p) => {
-      const R = p.r * 1.155;
-      for (let i = 0; i < 7; i++) { const a = rng() * 6.283, l = Math.acos(0.25 + rng() * 0.7), s = Math.sin(l) * R * 0.99, k = R * (0.1 + rng() * 0.13); craters.push({ x: p.x + Math.sin(a) * s, y: p.y + Math.cos(a) * s, z: -p.r * 0.57 + Math.cos(l) * R * 0.99, a, tilt: l - Math.PI / 2, size: [k, k, k * 0.16] }); }
-      if (rng() < 0.4) belts.push({ x: p.x, y: p.y, z: -p.r * 0.57 - 2, tilt: Math.PI / 2 + 0.16, size: p.r * 1.5, color: PLANETS[Math.floor(rng() * PLANETS.length)] });
-    });
+    const planets = c.rocks.slice(0, c.planets), belts: Parameters<typeof many>[2] = [], skin = planetMat();
+    planets.forEach((p) => { if (rng() < 0.4) belts.push({ x: p.x, y: p.y, z: -p.r * 0.57 - 2, tilt: Math.PI / 2 + 0.16, size: p.r * 1.5, color: PLANETS[Math.floor(rng() * PLANETS.length)] }); });
     this.obj.add(
-      many(ball(1, 32), mat("#ffffff", { roughness: 0.95 }), planets.map((p, i) => ({ x: p.x, y: p.y, z: -p.r * 0.57, size: p.r * 1.155, color: PLANETS[(i * 3 + state.course) % PLANETS.length] }))),
-      many(ball(1, 11), new THREE.MeshLambertMaterial({ color: "#5b4a5e", transparent: true, opacity: 0.3, depthWrite: false }), craters),
-      many(new THREE.TorusGeometry(1, 0.07, 5, 40).scale(1, 1, 0.25), mat("#ffffff", { roughness: 0.8 }), belts),
-      many(rock(1, 1), mat("#ffffff", { roughness: 1, flatShading: true }), c.rocks.slice(c.planets).map((p) => ({ x: p.x, y: p.y, z: -0.5, a: rng() * 6, tilt: rng() * 6, size: p.r * 1.08, color: ["#8d8296", "#a3958f", "#7a7f99"][Math.floor(rng() * 3)] }))),
+      orbs(ball(1, software ? 32 : 60), skin, planets.map((p, i) => ({ x: p.x, y: p.y, z: -p.r * 0.57, size: p.r * 1.155, color: PLANETS[(i * 3 + state.course) % PLANETS.length], make: i * 4 + ((i + state.course) % 3), a: rng() * 6, tilt: rng() * 2 - 1 }))),
+      many(new THREE.TorusGeometry(1, 0.07, 10, 72).scale(1, 1, 0.3), fab("#ffffff", "felt"), belts),
+      orbs(lump(state.course), skin, c.rocks.slice(c.planets).map((p, i) => ({ x: p.x, y: p.y, z: -0.5, a: rng() * 6, tilt: rng() * 6, size: p.r * 1.02, color: ["#a598b4", "#b8a294", "#8f97bd"][Math.floor(rng() * 3)], make: i * 4 }))),
     );
     // Rings to fly through: the seats of very large toilets.
     // They lean towards the camera, or some of them would only be a line.
     const rings = c.rings.map((r) => { const n = new THREE.Vector3(Math.sin(r.a) * 0.75, 0.857, Math.cos(r.a) * 0.75 - 0.515).normalize(); return { x: r.x, y: r.y, z: 1, a: Math.atan2(n.x, n.z), tilt: -Math.asin(n.y) }; });
-    const seat = many(new THREE.TorusGeometry(RING + 1, 1.25, 10, 36), mat("#ffffff", { roughness: 0.25 }), rings), shine = many(new THREE.TorusGeometry(RING - 0.5, 0.28, 6, 36), glow("#ffd166", 1.5), rings);
-    this.obj.add(seat, shine);
+    // One that somebody flies through lights up, and jumps.
+    this.hoops = rings; this.lit = rings.map(() => 0);
+    this.seat = many(new THREE.TorusGeometry(RING + 1, 1.25, 14, 48), fab("#ffffff", "china"), rings); this.shine = many(new THREE.TorusGeometry(RING - 0.5, 0.34, 8, 48), new THREE.MeshBasicMaterial(), rings.map((r) => ({ ...r, color: "#ffffff" })));
+    this.film = many(new THREE.CircleGeometry(RING - 0.5, 40), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: picture(128, 128, (g) => { const q = g.createRadialGradient(64, 64, 8, 64, 64, 64); q.addColorStop(0, "#000000"); q.addColorStop(0.6, "#1a1408"); q.addColorStop(1, "#8a6a38"); g.fillStyle = q; g.fillRect(0, 0, 128, 128); }) }), rings.map((r) => ({ ...r, color: "#ffffff" })));
+    this.obj.add(this.seat, this.shine, this.film);
 
     this.boxes = new THREE.InstancedMesh(box(3.4, 3.4, 3.4, 0.5), new THREE.MeshStandardMaterial({ roughness: 0.35, map: picture(128, 128, (g) => {
       g.fillStyle = "#ffd166"; g.fillRect(0, 0, 128, 128); g.strokeStyle = "#ff8fb3"; g.lineWidth = 14; g.strokeRect(5, 5, 118, 118);
@@ -140,7 +138,16 @@ export class RaceWorld implements World {
     this.obj.add(line, big, this.water, mesh(ring(T.r + 9, 0.5, 60), glow("#ffd166", 1.3), [T.x, GROUND + 1.5, T.y], [Math.PI / 2, 0, 0]));
   }
 
+  /** Somebody flew through the ring that is closest to here. */
+  through(x: number, y: number): void { let best = -1, d = 30; this.hoops.forEach((r, i) => { const l = Math.hypot(r.x - x, r.y - y); if (l < d) { d = l; best = i; } }); if (best >= 0) this.lit[best] = 1; }
   update(state: ShipState, t: number, dt: number): void {
+    this.way.time.value = t; this.way.go.value += ((state.phase === "playing" ? 1 : 0.45) - this.way.go.value) * Math.min(1, dt * 3);
+    this.hoops.forEach((r, i) => {
+      const l = (this.lit[i] = Math.max(0, this.lit[i] - dt * 1.4)), d = this.d, k = 1 + Math.sin(l * 9) * l * 0.16; d.rotation.order = "YXZ"; d.position.set(r.x, r.z, r.y); d.rotation.set(r.tilt, r.a, 0); d.scale.setScalar(k); d.updateMatrix();
+      this.seat.setMatrixAt(i, d.matrix); this.shine.setMatrixAt(i, d.matrix); this.film.setMatrixAt(i, d.matrix);
+      const beat = 0.75 + 0.25 * Math.sin(t * 4 + i); this.shine.setColorAt(i, GOLD.setRGB(1.6 * beat + l * 2, 1.05 * beat + l * 2.4, 0.4 * beat + l * 2)); this.film.setColorAt(i, GOLD.setRGB(0.7 * beat + l * 3, 0.7 * beat + l * 3, 0.7 * beat + l * 3));
+    });
+    this.d.rotation.order = "XYZ"; this.seat.instanceMatrix.needsUpdate = this.shine.instanceMatrix.needsUpdate = this.film.instanceMatrix.needsUpdate = true; if (this.shine.instanceColor) this.shine.instanceColor.needsUpdate = true; if (this.film.instanceColor) this.film.instanceColor.needsUpdate = true;
     const time = state.phase === "playing" ? state.timer : t, open = lidOpen(time), soon = !open && time % LID.every > LID.every - 0.8;
     for (const l of this.lids) {
       const to = open || soon ? -1.9 : 0;
