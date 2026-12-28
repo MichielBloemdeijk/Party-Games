@@ -41,8 +41,8 @@ function whole(set: Set): ReturnType<typeof begin> {
   expect(g.result, `${what} never ends`).toBeDefined();
   const places = g.result!.players.map((p) => p.place);
   expect(places, what).toHaveLength(set.n ?? 6);
-  // In the minigames there is one winner, and further down people may share a place: 1 2 2 4.
-  if (set.id === "minigames") { const all = [...places].sort((a, b) => a - b); expect(all.filter((p) => p === 1), what).toHaveLength(1); expect(all.every((p, i) => p === i + 1 || (i > 0 && p === all[i - 1])), `${what}: ${all.join(" ")}`).toBe(true); }
+  // In the minigames people may share a place, also the first one: 1 1 3 4.
+  if (set.id === "minigames") { const all = [...places].sort((a, b) => a - b); expect(all.every((p, i) => p === i + 1 || (i > 0 && p === all[i - 1])), `${what}: ${all.join(" ")}`).toBe(true); }
   else expect(places.every((p) => p >= 1 && p <= places.length), what).toBe(true);
   return g;
 }

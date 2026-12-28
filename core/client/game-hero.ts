@@ -15,7 +15,7 @@ export interface Shot {
   hang?: boolean;
   cup?: boolean;
 }
-interface Figure { body: ModernBody; root: THREE.Group; step: THREE.Mesh | null; key: string; born: number; size: number; high: number; line: THREE.Material }
+interface Figure { body: ModernBody; root: THREE.Group; step: THREE.Mesh | null; key: string; born: number; size: number; high: number; /** Their head, and how high the hat is above the neck, for size 1. */ head: THREE.Object3D; hat: number; line: THREE.Material }
 
 /** Seconds of one jump. */
 const BEAT = 0.52;
@@ -23,6 +23,8 @@ const BEAT = 0.52;
 const BIG = 1.3, SMALL = 0.86, STEPS = [0, 1.15, 0.72, 0.44], METAL = [["#ffd21f", "#b87400"], ["#ffd21f", "#b87400"], ["#cfdcf5", "#4d6296"], ["#e8894a", "#8a3410"]];
 /** From the feet to the highest hat, for somebody of size 1 who jumps. */
 const TALL = 2.42;
+/** How high the head is attached. */
+const NECK = 1.25;
 
 const drawn = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void): THREE.CanvasTexture => {
   const c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d")!);
@@ -119,7 +121,9 @@ export class Winner {
     // ---- the camera
     const star = only > 1 ? others.find((p) => p.place === only) ?? others.at(-1) : undefined, f = star && this.figures.get(star.id), v = this.view;
     const base = f ? f.high : STEPS[1], tall = f ? TALL * 1.04 * f.size : TALL * BIG, wide = f ? 1.7 * f.size : others.length ? apart * 2 + (narrow ? 0.72 : 1.05) : n * gap + 0.2, middle = f ? f.root.position.x : 0;
-    const want = Math.min((shot.feet - shot.top) / tall, (shot.right - shot.left) / wide), k = this.cut ? 1 : 1 - Math.exp(-dt * 8); this.cut = false;
+    const best = shot.cup && !f && n > 0 ? this.figures.get(first[0].id) : undefined;
+    // With a cup on a high hat the winner is a bit smaller, so that the cup stays in the picture.
+    const want = Math.min((shot.feet - shot.top) / tall, (shot.right - shot.left) / wide, best ? (shot.feet - 6) / ((NECK + best.hat) * BIG + 1.35) : Infinity), k = this.cut ? 1 : 1 - Math.exp(-dt * 8); this.cut = false;
     // In the middle between the feet and the highest hat, so that it stays there from every side.
     v.scale += (want - v.scale) * k; v.x += (middle - v.x) * k; v.y += (base + tall / 2 - v.y) * k; v.sx += ((shot.left + shot.right) / 2 - v.sx) * k; v.sy += ((shot.hang ? shot.top + want * tall / 2 : shot.feet - want * tall / 2) - v.sy) * k;
     this.turned += step;
@@ -158,7 +162,7 @@ export class Winner {
       inkLine(this.cup, this.line); this.scene.add(this.cup);
     }
     const t = this.t - f.born, down = Math.max(0, 1 - t / 0.45), o = f.body.obj;
-    this.cup.position.set(f.root.position.x + Math.sin(o.rotation.z) * -2.4, o.position.y + 1.98 * o.scale.y + down * down * 3, 0.05); this.cup.rotation.set(0, t * 1.6, o.rotation.z); this.cup.scale.setScalar(1.05);
+    f.root.updateMatrixWorld(true); f.head.getWorldPosition(this.cup.position); this.cup.position.y += (f.hat + 0.05) * o.scale.y + down * down * 3; this.cup.rotation.set(0, t * 1.6, o.rotation.z); this.cup.scale.setScalar(1.05);
   }
 
   private figure(p: Someone, place: number, wide: number, size: number): Figure {
@@ -167,8 +171,9 @@ export class Winner {
     if (old) this.drop(p.id);
     const root = new THREE.Group(), body = new ModernBody(p.color, p.skin), high = STEPS[place], step = wide ? this.block(place, wide > 1 ? wide * 1.75 : place === 1 ? 1.6 : 1.12) : null, under = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 1.1).rotateX(-Math.PI / 2), this.blob);
     under.position.y = high + 0.012; root.add(under, body.obj); if (step) root.add(step);
-    this.scene.add(root);
-    const f: Figure = { body, key, root, step, born: this.t, size, high, line: inkLine(body.obj, this.line) };
+    this.scene.add(root); root.updateMatrixWorld(true);
+    const head = body.obj.getObjectByName("head")!, neck = head.getWorldPosition(this.at).y;
+    const f: Figure = { body, key, root, step, born: this.t, size, high, head, hat: new THREE.Box3().setFromObject(head).max.y - neck, line: inkLine(body.obj, this.line) };
     this.figures.set(p.id, f);
     return f;
   }
@@ -209,11 +214,11 @@ export class Triumph {
   private x = -1; private y = -1;
   constructor() { this.root.append(this.rays, this.winner.canvas, this.paper.canvas); }
   /** Before anybody won: a dark room. */
-  dark(): void { this.paper.clear(); this.root.classList.add("dark"); this.winner.begin(); this.x = -1; }
+  dark(): void { this.paper.clear(); this.root.classList.remove("in", "lit"); this.root.classList.add("dark"); this.winner.begin(); this.x = -1; }
   /** `more` for the end of a whole party. */
   begin(color: string, more = false, fresh = true): void {
     const [a, b] = behind(color);
-    this.root.classList.remove("dark"); this.root.style.setProperty("--glow", a); this.root.style.setProperty("--deep", b); this.x = -1;
+    this.root.classList.remove("dark", "lit"); this.root.style.setProperty("--glow", a); this.root.style.setProperty("--deep", b); this.x = -1;
     if (fresh) this.winner.begin();
     this.root.classList.remove("in"); void this.root.offsetWidth; this.root.classList.add("in");
     this.paper.throw([color, "#ffffff", "#ffd34d", color, "#ff5a8a", "#4cc9f0"], software ? 40 : more ? 220 : 150, software ? 5 : more ? 34 : 20);

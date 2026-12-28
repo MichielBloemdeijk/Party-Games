@@ -19,6 +19,7 @@ import { LAWS } from "../../../core/shared/laws.ts";
 import { store } from "../library.ts";
 import type { Fx, Guest, Order, PartyState, Seen, Stage as Part } from "../schema.ts";
 import { worth, type Content } from "../spec.ts";
+import { Prizes } from "./prizes.ts";
 import { Stage, type Actor } from "./stage.ts";
 
 const watch = new URLSearchParams(location.search).has("watch");
@@ -27,6 +28,7 @@ startSound();
 await loadModels();
 const session = watch ? null : await Session.join<PartyState, Content>("party"), room = session?.room ?? await joinToWatch("party"), me = session?.me ?? "", state = room.state as unknown as PartyState;
 const stage = new Stage($("game") as HTMLCanvasElement), send = (o: Order) => room.send("order", o);
+const prizes = new Prizes(); $("hud").before(prizes.root);
 const round = new RoundFrame(() => { key = ""; });
 let content: Content | null = null, seen: Seen | null = null, text = "", key = "", part: Part | "" = "", since = 0, lit = -1, ticked = -1;
 
@@ -68,7 +70,7 @@ function vote(n: number): void { if (!mine() || seen!.votes[me] === n) return; c
 const minutes = (game: string) => { const [id, mode] = game.split("/"), big = GAMES[id]?.rounds?.[mode]?.big; return big ? `Up to ${Math.ceil(big / 60)} minutes` : "About 2 minutes"; };
 const from = (game: string) => { const g = GAMES[game.split("/")[0]]; return !g || g.name === gameName(game) || g.name === "Minigames" ? "" : g.name; };
 /** Points for the first three places in this round. */
-const prizes = () => [1, 2, 3].map((p) => Math.round(worth(content!.world.main.prizes, p) * seen!.times));
+const worths = () => [1, 2, 3].map((p) => Math.round(worth(content!.world.main.prizes, p) * seen!.times));
 
 function top(...kids: (Node | string)[]): void {
   const s = seen!, dots = el("div", { className: "dots", ariaLabel: `Round ${s.round} of ${s.rounds}` }, ...Array.from({ length: s.rounds }, (_, i) => el("i", { className: `${i + 1 < s.round || part === "points" && i + 1 === s.round ? "done" : i + 1 === s.round ? "now" : ""}${i + 1 === s.rounds && s.rounds > 1 ? " last" : ""}` })));
@@ -118,9 +120,9 @@ function build(): void {
     if (g) dock.append(el("button", { className: "big", disabled: s.go.includes(me), onclick: () => { chime(true); send({ k: "go" }); } }, s.go.includes(me) ? "Ready" : s.round >= s.rounds ? "To the prizes" : "Go on", el("small", {}, all > 1 ? `${ready} of ${all}` : clock)));
   }
   if (part === "over") {
-    const [first] = s.order, w = s.guests[first];
-    $("top").replaceChildren(el("div", { className: "count" }, el("span", {}, `After ${s.rounds} ${s.rounds === 1 ? "round" : "rounds"}`)), title(first === me ? "You win the party!" : `${w.name} wins the party!`), el("p", {}, `${w.points} points and ${w.won} ${w.won === 1 ? "game" : "games"} won`));
-    cards.replaceChildren();
+    $("top").replaceChildren(); cards.replaceChildren();
+    // First everybody sees who won.
+    if (!prizes.done) return;
     if (state.players.get(me)?.host) dock.append(el("button", { className: "big", onclick: () => { chime(true); room.send("match", { restart: true }); } }, "Another party"), el("button", { onclick: () => { chime(false); room.send("match", { lobby: true }); } }, "Back to the lobby"));
     else if (mine()) dock.append(el("p", {}, "The host can start another party"));
   }
@@ -135,7 +137,7 @@ function close(): string {
 const nth = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
 /** After the wheel: what everybody is about to play. */
 function reveal(): void {
-  const s = seen!, game = s.options[s.won], [a, b, c] = prizes();
+  const s = seen!, game = s.options[s.won], [a, b, c] = worths();
   top();
   $("cards").className = "reveal";
   $("cards").replaceChildren(el("div", { className: "bill" },
@@ -169,12 +171,9 @@ function pay(): void {
   counting = true; key = ""; crowned = seen!.order[0];
   const s = seen!, up = before.some((id, i) => s.order[i] !== id);
   if (up) sounds.pass();
-  const lead = s.order[0], you = lead === me;
   // In the first round nobody was in front yet.
-  if (s.round === 1) shout(you ? "You lead!" : `${s.guests[lead].name} leads!`, lead); else if (before[0] !== lead) shout(`${you ? "You take" : `${s.guests[lead].name} takes`} the lead!`, lead);
-  // The most exciting overtaking is close by: you, or otherwise the new number one.
-  const rose = (id: string) => before.indexOf(id) - s.order.indexOf(id), who = rose(me) > 0 ? me : before[0] !== lead ? lead : "";
-  if (who) stage.watch(who, s.order[s.order.indexOf(who) + 1] ?? who);
+  const lead = s.order[0], you = lead === me, new1 = s.round === 1 || before[0] !== lead;
+  if (new1 && s.guests[lead].points) { crowned = ""; star = { id: lead, at: done + (up ? 0.95 : 0.3), said: false, who: s.round > 1 && s.guests[before[0]] ? [lead, before[0]] : [lead, s.order[1] ?? lead], words: [you ? "You" : s.guests[lead].name, s.round > 1 ? you ? "take the lead!" : "takes the lead!" : you ? "lead!" : "leads!"] }; }
 }
 function coin(id: string, k: number): void {
   const a = $("cards").querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect(), b = stage.label(id);
@@ -184,40 +183,59 @@ function coin(id: string, k: number): void {
   if (k === 0) $("cards").querySelector(`[data-id="${CSS.escape(id)}"]`)?.classList.add("paying");
   e.animate([{ transform: `translate(${x}px, ${y}px) scale(.4)` }, { transform: `translate(${(x + tx) / 2 + out}px, ${Math.min(y, ty) + Math.abs(ty - y) * 0.3}px) scale(1.25) rotate(140deg)`, offset: 0.45 }, { transform: `translate(${tx}px, ${ty}px) scale(.6) rotate(320deg)` }], { duration: FLY * 1000, easing: "cubic-bezier(.4, 0, .9, .6)" }).finished.finally(() => e.remove());
 }
-/** Big words that become the crown of whoever they are about. */
-function shout(words: string, id: string): void {
-  const e = el("div", { className: "shout gh-call" }, el("b", {}, words)); e.style.setProperty("--c", color(seen!.guests[id])); e.style.setProperty("--n", String(words.length));
-  document.querySelector(".shout")?.remove(); $("hud").append(e); sounds.fanfare(); crowned = "";
-  setTimeout(() => {
-    const at = stage.label(id), r = e.getBoundingClientRect();
-    if (!e.isConnected || !at) { crowned = id; e.remove(); return; }
-    const crown = el("i", { className: "coin crown" }, sign("crown")), x = innerWidth / 2, y = r.top + r.height / 2;
-    e.classList.add("off"); $("labels").append(crown); setTimeout(() => e.remove(), 200);
-    crown.animate([{ transform: `translate(${x}px, ${y}px) scale(.6)` }, { transform: `translate(${x}px, ${y}px) scale(3.4) rotate(-12deg)`, offset: 0.3 }, { transform: `translate(${at.x}px, ${at.y - at.scale * 2.3}px) scale(1.3)` }], { duration: 750, easing: "cubic-bezier(.5, 0, .7, 1)" }).finished.finally(() => { crown.remove(); crowned = id; stage.bump(id); sounds.stamp(); });
-  }, 1200);
+/** Somebody new leads. That gets a shot of its own: only them and whoever they passed, big words above their heads, and the crown that comes down. */
+interface Lead { id: string; who: string[]; /** Seconds into the part. */ at: number; words: [string, string]; said: boolean }
+let star: Lead | null = null;
+const STAY = 2.7;
+function leads(): void {
+  const hud = $("hud");
+  if (!star) return;
+  const t = since - star.at;
+  if (t >= 0 && !star.said) {
+    star.said = true; hud.classList.add("shot"); sounds.fanfare();
+    // The words get the upper part, and no head comes into that.
+    const e = el("div", { className: "lead" }, el("b", {}, star.words[0]), el("em", {}, star.words[1])); e.style.setProperty("--c", color(seen!.guests[star.id])); e.style.setProperty("--n", String(star.words[0].length)); hud.append(e);
+    const top = innerHeight * (innerWidth < innerHeight ? 0.33 : 0.35); stage.frame(star.who, { left: innerWidth * 0.06, top, width: innerWidth * 0.88, height: innerHeight - top });
+  }
+  if (t > 0.75 && crowned !== star.id) crowned = star.id;
+  if (t > 0.75 + Stage.fall && star.words[0]) { star.words[0] = ""; stage.bump(star.id); sounds.stamp(); }
+  if (t > STAY) quiet();
 }
+function quiet(): void { if (star) crowned = star.id; star = null; stage.frame([]); $("hud").classList.remove("shot"); $("hud").querySelector(".lead")?.remove(); }
 /** Whose crown has landed. The new number one waits for it. */
 let crowned = "";
 
 // ---------------------------------------------------------------- names below the pillars
 
-const tags = new Map<string, { box: HTMLElement; name: HTMLElement; points: HTMLElement; gain: HTMLElement; rank: HTMLElement }>();
+/** Their place in the party. While the points of a round still fly it is the old one, and nobody has one before the first points. */
+function rank(id: string): string {
+  const g = seen!.guests, old = part === "points" && !counting, all = Object.keys(g);
+  // With just as many points, whoever won more games is in front.
+  const sum = (q: string) => g[q].points - (old ? g[q].gain : 0) + (g[q].won - (old && g[q].place === 1 ? 1 : 0)) / 1000;
+  return all.some((q) => sum(q) >= 1) ? String(1 + all.filter((q) => sum(q) > sum(id)).length) : "";
+}
+interface Tag { box: HTMLElement; name: HTMLElement; points: HTMLElement; gain: HTMLElement; rank: HTMLElement; mug: HTMLElement; /** How wide the name is when it is 100 pixels high, and for which name. */ long: number; said: string }
+const tags = new Map<string, Tag>(), ruler = document.createElement("canvas").getContext("2d")!;
 function tag(all: Actor[]): void {
   const left = new Set(tags.keys());
   for (const [i, a] of all.entries()) {
     left.delete(a.id);
     let t = tags.get(a.id);
-    if (!t) { t = { box: el("div", { className: "tag" }), name: el("b"), points: el("span"), gain: el("i"), rank: el("em") }; t.box.append(t.rank, t.name, t.points, t.gain); tags.set(a.id, t); $("labels").append(t.box); }
-    const g = seen?.guests[a.id], at = stage.label(a.id);
-    if (!g || !at) { t.box.hidden = true; continue; }
-    t.box.hidden = false;
-    t.box.classList.toggle("me", a.id === me); t.box.classList.toggle("away", a.away); t.box.classList.toggle("flat", stage.crowded || (part === "over" && i > 2));
-    t.box.style.setProperty("--c", a.color); t.box.style.width = `${Math.min(150, at.scale * 1.5)}px`; t.box.style.fontSize = `${Math.max(10, Math.min(16, at.scale * 0.23))}px`;
+    if (!t) { t = { box: el("div", { className: "tag" }), name: el("b"), points: el("span"), gain: el("i"), rank: el("em"), mug: mug(a.id), long: 0, said: "" }; t.box.append(t.rank, t.name, t.mug, t.points, t.gain); tags.set(a.id, t); $("labels").append(t.box); }
+    const g = seen?.guests[a.id], at = stage.label(a.id), hide = !g || !at || (!!star?.said && !star.who.includes(a.id));
+    if (t.box.hidden !== hide) t.box.hidden = hide;
+    if (hide || !g || !at) continue;
+    t.box.classList.toggle("me", a.id === me); t.box.classList.toggle("away", a.away);
+    const width = Math.min(star?.said ? 400 : 150, at.scale * 1.5), called = a.id === me ? "You" : g.name;
+    if (t.said !== called) { t.said = called; setText(t.name, called); ruler.font = `900 100px ${getComputedStyle(document.documentElement).getPropertyValue("--title") || "sans-serif"}`; t.long = ruler.measureText(called).width; }
+    // The name is as large as fits. When that is too small to read, there is a head next to the number.
+    const size = Math.max(10, Math.min(star?.said ? 40 : 17, width * 0.17)), fits = Math.min(size, (width - size * 0.9) / t.long * 100), short = fits < Math.min(9.5, size * 0.75);
+    t.box.classList.toggle("short", short);
+    t.box.style.setProperty("--c", a.color); t.box.style.width = `${width.toFixed(1)}px`; t.box.style.fontSize = `${size.toFixed(1)}px`; t.name.style.fontSize = `${fits.toFixed(1)}px`;
     t.box.style.transform = `translate(-50%, 0) translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
-    setText(t.name, g.name);
     const got = paid(a.id), now = Math.round(g.points - g.gain * (1 - got)), rose = part === "points" && counting ? before.indexOf(a.id) - seen!.order.indexOf(a.id) : 0;
-    setText(t.points, String(now)); setText(t.rank, part === "over" || Object.values(seen!.guests).some((q) => q.points) ? String(part === "over" || (part === "points" && !counting) ? i + 1 : 1 + seen!.order.findIndex((q) => seen!.guests[q].points === g.points)) : ""); t.box.classList.toggle("first", i === 0 && now > 0);
-    setText(t.gain, rose > 0 && since < done + 5 ? `+${rose}` : ""); t.gain.classList.toggle("show", rose > 0 && since < done + 5);
+    setText(t.points, String(now)); setText(t.rank, rank(a.id)); t.box.classList.toggle("first", i === 0 && now > 0);
+    setText(t.gain, rose > 0 && since < done + 7 ? `+${rose}` : ""); t.gain.classList.toggle("show", rose > 0 && since < done + 7);
   }
   for (const id of left) { tags.get(id)!.box.remove(); tags.delete(id); }
 }
@@ -241,7 +259,8 @@ function frame(at: number): void {
   if (state.party !== text) { text = state.party; seen = text ? JSON.parse(text) as Seen : null; key = ""; }
   if ((seen?.stage ?? "") !== part) {
     part = seen?.stage ?? ""; since = 0; lit = -1; shown = false;
-    if (part === "draw") whoosh(); else if (part === "points") { play("break"); plan(); } else if (part === "over") sounds.fanfare();
+    if (part === "draw") whoosh(); else if (part === "points") { play("break"); plan(); } if (part === "over") prizes.start(Object.keys(seen!.guests).length); else prizes.clear();
+    quiet();
   }
   menu?.update(state as never, content as never, me);
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
@@ -249,7 +268,7 @@ function frame(at: number): void {
   round.show(!watch && part === "play" && seen!.invited.includes(me) ? seen!.trip : null);
   if (round.frame) return;
   if (state.clock !== ticked) { ticked = state.clock; setText(clock, state.clock >= 0 ? String(state.clock) : ""); if (part === "vote" && ticked > 0 && ticked <= 5 && seen!.votes[me] === undefined) tick(ticked === 1); }
-  const now = `${part} ${state.players.get(me)?.host} ${shown}`;
+  const now = `${part} ${state.players.get(me)?.host} ${shown} ${prizes.done}`;
   if (seen && key !== now + text) {
     key = now + text;
     if (part === "draw" && shown) reveal(); else build();
@@ -257,19 +276,24 @@ function frame(at: number): void {
   if (part === "draw") { if (!shown) wheel(); if (since > SPIN + 1 && !shown) { shown = true; chord(); } }
   if (!seen && watch) { $("top").replaceChildren(el("h1", {}, "Party"), el("p", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet")); $("cards").replaceChildren(); }
   // ---- the stage
-  if (part === "points") pay();
+  if (part === "points") { pay(); leads(); }
+  if (prizes.on) {
+    // The ceremony covers everything, so the stage does not have to be drawn.
+    $("labels").hidden = true; document.body.classList.toggle("done", prizes.done);
+    if (seen) prizes.draw(dt, seen.order.map((id, i) => { const g = seen!.guests[id]; return { id, name: g.name, color: color(g), skin: skin(g), points: g.points, won: g.won, place: i + 1 }; }), me);
+    return;
+  }
   const lobby = !seen, guests = seen?.guests ?? {};
   const most = Math.max(12, ...Object.values(guests).map((g) => g.points)), order = !seen ? [] : part === "points" && !counting ? before : seen.order, leader = seen && order.length && guests[order[0]].points - (part === "points" && !counting ? guests[order[0]].gain : 0) > 0 ? order[0] : "";
   const actors: Actor[] = lobby ? [] : order.map((id) => { const g = guests[id]; return {
     id, color: color(g), skin: skin(g), high: (g.points - g.gain * (1 - paid(id))) / most, first: id === leader && (part !== "points" || !counting || id === crowned), away: !seen!.here.includes(id),
-    happy: part === "over" ? seen!.order.indexOf(id) < 3 : part === "points" && g.place === 1,
+    happy: part === "points" && (star?.said ? id === star.id : g.place === 1),
   }; });
-  stage.party = part === "over";
   const box = $("floor").getBoundingClientRect();
-  if (menu?.visible && lobby) return stage.draw(dt, [], { left: 0, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 }, false);
+  if (menu?.visible && lobby) return stage.draw(dt, [], { left: 0, top: innerHeight * 0.3, width: innerWidth, height: innerHeight * 0.6 });
   // Next to a law to choose there may be no room for anybody. Then they wait below the screen.
   const full = part === "vote" && $("hud").classList.contains("choosing") && box.height < 120;
-  stage.draw(dt, actors, full ? { left: 0, top: innerHeight * 1.3, width: innerWidth, height: innerHeight * 0.5 } : box.height ? box : { left: 0, top: innerHeight * 0.4, width: innerWidth, height: innerHeight * 0.5 }, part === "over");
+  stage.draw(dt, actors, full ? { left: 0, top: innerHeight * 1.3, width: innerWidth, height: innerHeight * 0.5 } : box.height ? box : { left: 0, top: innerHeight * 0.4, width: innerWidth, height: innerHeight * 0.5 });
   $("labels").hidden = full;
   tag(actors);
 }

@@ -1,8 +1,10 @@
 import "./reveal.css";
 import { el } from "../../../core/client/dom.ts";
+import { prizePicture } from "../../../core/client/game-bits.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
 import type { Seen } from "../schema.ts";
+import { paintOf } from "../worlds.ts";
 import { planetName, type Goods } from "../spec.ts";
 
 import { icon, eachKind, type Icon } from "./icons.ts";
@@ -111,6 +113,8 @@ export class Reveal {
     this.row.style.setProperty("--n", String(all.length));
   }
   private dots(): HTMLElement { return el("p", { className: "rv-count" }, ...this.parts.map((_, i) => el("i", { className: i < this.at ? "done" : i === this.at ? "now" : "" }))); }
+  /** The name of a planet always has its picture in front, because it could be somebody. */
+  private name(i: number, after = "!"): HTMLElement { return el("span", { className: "rv-name" }, prizePicture(paintOf(this.seen!.war, i)), `${planetName(i)}${after}`); }
   private build(s: Step, look: Look): void {
     const { war } = this.seen!;
     if (s.all) {
@@ -119,13 +123,13 @@ export class Reveal {
       this.words.append(this.dots(), el("h2", {}, "All over the map"), el("h1", {}, own ? el("b", {}, "You") : `${n}`, own ? ` ${own.kept ? "hold" : "take"} ${planetName(own.planet)}!` : kept ? ` ${n === 1 ? "planet holds" : "planets hold"}!` : ` new ${n === 1 ? "flag" : "flags"}!`)); this.words.style.setProperty("--c", look.color(own?.to ?? s.to));
       return;
     }
-    const spot = el("div", { className: "rv-spot" }), of = (k: number) => s.by.find((b) => this.sideOf(b.id) === k)?.id ?? war.sides[k].people[0], foe = s.by.find((b) => this.sideOf(b.id) !== s.to), planet = planetName(s.planet), you = look.name(s.to) === "You", mine = s.by.find((b) => b.id === this.me);
+    const spot = el("div", { className: "rv-spot" }), of = (k: number) => s.by.find((b) => this.sideOf(b.id) === k)?.id ?? war.sides[k].people[0], foe = s.by.find((b) => this.sideOf(b.id) !== s.to), you = look.name(s.to) === "You", mine = s.by.find((b) => b.id === this.me);
     this.flags.append(spot);
     if (s.kept) spot.append(this.flag(s.to, of(s.to), look, "stays"), ...(foe ? [this.flag(this.sideOf(foe.id), foe.id, look, "bounces")] : []));
     else spot.append(...(s.from >= 0 ? [this.flag(s.from, of(s.from), look, "falls")] : []), this.flag(s.to, of(s.to), look, "lands"));
     spot.append(el("i", { className: "rv-ring" }));
     const verb = s.kept ? (you ? "hold" : "holds") : you ? "take" : "takes", note = s.tie ? (s.kept ? "Just as far, so it stays" : "Just as far, so the smaller side gets it") : mine && !you ? `You were ${nth(mine.place)}` : !s.by.length ? "With a fleet" : s.from >= 0 && !s.kept ? `From ${look.name(s.from) === "You" ? "you" : look.name(s.from)}` : "";
-    this.words.append(this.dots(), el("h2", {}, planet), el("h1", {}, el("b", {}, look.name(s.to)), ` ${verb} `, planet, "!"), ...(note ? [el("p", { className: "rv-note" }, note)] : []));
+    this.words.append(this.dots(), el("h2", {}, this.name(s.planet, "")), el("h1", {}, el("b", {}, look.name(s.to)), ` ${verb} `, this.name(s.planet)), ...(note ? [el("p", { className: "rv-note" }, note)] : []));
     this.words.style.setProperty("--c", look.color(s.to));
   }
   /** Your own home, with what the round gave you. */

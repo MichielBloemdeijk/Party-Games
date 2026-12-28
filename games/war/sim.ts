@@ -15,6 +15,7 @@ import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
 import { Player, WarRoomState, type Front, type Fx, type Last, type Mine, type Offer, type Order, type Person, type Seen, type Stage } from "./schema.ts";
 import { WONDERS } from "./deck.ts";
+import { paintOf } from "./worlds.ts";
 import { LAWS, TITLES, planetName, type Battle, type Content, type Law } from "./spec.ts";
 import { STEP, count, newStory, prizes, withCounts, type Story } from "./story.ts";
 
@@ -36,8 +37,6 @@ export function mapArmy(a: Army): Army {
 /** Seconds with too few people before the war waits. */
 const PATIENCE = 15;
 
-/** What a planet looks like from afar, for the screen of a round. */
-const PLANET: Record<Kind, [string, string]> = { energy: ["#ffa03c", "#c4482a"], minerals: ["#a9c4e8", "#5a6ea8"], science: ["#5fd08a", "#2579c9"] };
 const stars = (n: number): string => `${n === 0.5 ? "½" : n} ${n > 1 ? "stars" : "star"}`;
 
 /** The war as a game: who may do what and when. The rules of the war itself are in campaign.ts and finale.ts. */
@@ -430,11 +429,11 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     const ahead = (i: number) => Object.fromEntries(at(i).map((id) => [id, war.bonus(sideAt(id), i)] as const).filter(([, n]) => n)), limit = (id: string, i: number) => war.limit(sideAt(id), i, count, war.walled(i));
     const goals: Record<string, Goal> = {}, first = prize ? `Play for the win: ${stars(prize)}` : "Just have fun";
     for (const [id, i] of Object.entries(s.choices)) {
-      const planet = nameOf(i), Planet = planet[0].toUpperCase() + planet.slice(1), mine = sideAt(id), home = owner(i), p = s.planets[i], look = PLANET[p.kind];
+      const planet = nameOf(i), Planet = planet[0].toUpperCase() + planet.slice(1), mine = sideAt(id), home = owner(i), p = s.planets[i], look = paintOf(s, i);
       if (rests(id)) { goals[id] = { title: "Your day off", about: `Nothing to win or lose for you on ${planet}. ${first}`, planet: look }; continue; }
       const here = at(i), others = here.filter((q) => sideAt(q) !== mine), mates = here.filter((q) => q !== id && sideAt(q) === mine), guards = others.filter((q) => sideAt(q) === home), foes = [...guards, ...others.filter((q) => !guards.includes(q))];
       const even = home === mine ? [] : others.filter((q) => sideAt(q) !== home && (size(id) - size(q) || mine - sideAt(q)) < 0), names = foes.length > 2 ? `${foes.length} others` : foes.map(named).join(" and ");
-      const ties = Object.fromEntries(others.map((q) => [q, home === mine || sideAt(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: just as many planets, so the first side in the list gets it"]));
+      const ties = Object.fromEntries(others.map((q) => [q, home === mine || sideAt(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: first in the list gets it"]));
       const rest = { ...(even.length ? { even } : {}), ...(others.length ? { ties } : {}), planet: look, foes, ahead: ahead(i), ...(mates.length ? { mates } : {}) };
       if (home === mine) {
         goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}`, holds: true, tops: Object.fromEntries(others.map((q) => [q, limit(q, i)])), won: `${Planet} stays yours!`, lost: `You lose ${planet}` }
@@ -452,7 +451,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     // When not everybody needs the same place, or with two guards, only the map can tell.
     const limits = new Set(raid.map((id) => limit(id, i))), top = [...limits][0] ?? 1e3;
     return {
-      title: `Battle for ${planet}`, planet: PLANET[s.planets[i].kind], prize: guards.length < 2 && limits.size === 1 ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, ahead: ahead(i), goals, ...(prize ? { spoils: `+${stars(prize)}` } : {}),
+      title: `Battle for ${planet}`, planet: paintOf(s, i), prize: guards.length < 2 && limits.size === 1 ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, ahead: ahead(i), goals, ...(prize ? { spoils: `+${stars(prize)}` } : {}),
       ...(guards.length ? { holder: guards[0] } : {}), ...(top < 1e3 ? { top } : {}),
     };
   }
