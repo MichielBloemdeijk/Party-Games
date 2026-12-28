@@ -165,7 +165,7 @@ export class Chute extends Mini {
         const by = this.held.get(id), q = by && s.timer - by.at < 2.2 ? s.players.get(by.by) : undefined;
         p.tag = CRASHED; p.hold = ""; S.do("crash", id, p.x, p.y);
         this.ride(id, p); this.settle(id, p);
-        if (q && q.tag !== CRASHED) S.give(by!.by, C.mean * (this.last() ? 2 : 1), "Bye bye!");
+        if (q && q.tag !== CRASHED) S.give(by!.by, C.mean * (this.last() ? 2 : 1), "");
       } else { p.tag = LANDED; p.hold = ""; S.do("land", id, p.x, p.y); this.score(id, p); this.settle(id, p); }
     }
     // Parachutes are wide and bounce off each other, and people who fall keep an arm's length between them. Except for whoever holds on to a leg.

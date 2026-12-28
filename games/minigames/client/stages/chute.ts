@@ -28,7 +28,7 @@ export class ChuteStage extends Stage {
   override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffe9bd", power: 3.9, from: [-0.6, 0.8, 0.42], sky: "#a9ccff", ground: "#8a9a62", fill: 1, top: "#2f7fdc", mid: "#6ab6f2", horizon: "#d2e9f2", low: "#bcdcea", haze: "#c3e0ee", hazeFrom: 95, hazeTo: 390, clouds: 0.9 }, grade: { tilt: 0 } }];
   private land!: Country; private plane = new THREE.Group(); private props: THREE.Mesh[] = []; private lamps: THREE.MeshBasicMaterial[] = []; private master!: Hero; private masterLimbs!: Limbs;
   private deck!: Clouds; private target = new THREE.Group(); private faces: THREE.Mesh[] = []; private wheels!: THREE.Mesh;
-  private body!: Herd; private wings!: Herd; private lines!: Herd; private scarf!: Scarves; private holes!: Herd; private tears!: Herd; private tiny = new THREE.Group(); private high = 150; private steered = 0; private holds: [Actor, Actor][] = [];
+  private body!: Herd; private wings!: Herd; private lines!: Herd; private scarf!: Scarves; private holes!: Herd; private tears!: Herd; private tiny = new THREE.Group(); private high = 150; private steered = 0; private photo = 0; private holds: [Actor, Actor][] = [];
   private view = { tip: 0.4, long: 8, side: 0, look: 0, on: false };
   private outer!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private inner!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private shade!: Herd;
   private bits = new Bits(80); private on = -9; private limbs = new Map<string, Limbs>(); private seats = new Map<string, { x: number; y: number; wait: number; run: number }>();
@@ -144,7 +144,8 @@ export class ChuteStage extends Stage {
     const held = p.tag === FALLING && [...S.players.values()].some((q) => q.tag === HOLDING && q.hold === a.id);
     pose.speed = 0; pose.lean = 0; pose.aim = front;
     // How far forward the body tips, and to the side: 0 is upright, 1.5 lies flat on its belly.
-    let tip = 0, side = 0, yaw = 0, how = "", x = a.x, y = a.z, z = a.y;
+    // For the photo everybody is at once where they belong, together with the cut of the camera.
+    const posed = S.phase === "results" && p.tag >= LANDED; let tip = 0, side = 0, yaw = 0, how = "", x = posed ? p.x : a.x, y = posed ? 0 : a.z, z = posed ? p.y : a.y;
     const seat = this.seat(a, p), u = on - seat.wait, v = u - seat.run;
     if (S.phase === "playing" && (waiting || (v < DIVE && p.tag !== CRASHED && a.z > 8))) {
       const P = this.fly(on, away);
@@ -281,13 +282,13 @@ export class ChuteStage extends Stage {
       E.on = false;
       if (s.phase === "results") {
         // Everybody in a row for the photo, and whoever won in the middle.
-        const all = [...s.players.values()].filter((p) => p.inGame), w = all.find((p) => p.place === 1); if (w) { const far = up ? 9.6 : Math.min(8.4, 5.2 + all.length * 0.4); return { from: [w.x + 0.5, 2.5, w.y + far], to: [w.x, up ? 1.7 : 1.35, w.y] }; }
+        const all = [...s.players.values()].filter((p) => p.inGame), w = all.find((p) => p.place === 1); if (w) { const far = (up ? 9.6 : Math.min(8.4, 5.2 + all.length * 0.4)) * (1 + 0.35 * smooth(1.9, 0.9, (this.photo += dt))); return { from: [w.x + 0.5, 2.5, w.y + far], to: [w.x, up ? 1.7 : 1.35, w.y] }; }
       }
       const a = this.time * 0.05; return { from: [Math.sin(a) * 6, 24, 46], to: [Math.sin(a) * 6 + (innerWidth > 860 ? 6 : 0), 6, -14] };
     }
     const me = this.k.actor(this.k.me), p = (me?.own.at as THREE.Vector3 | undefined) ?? spot.set(at.x, at.z, at.y), on = this.on, z = p.y, tx = target?.x ?? 0, ty = target?.y ?? 0;
     let from: [number, number, number], to: [number, number, number];
-    const calm = self.tag === LANDED || self.tag === CRASHED || !self.alive; this.done = calm ? this.done + dt : 0;
+    const calm = self.tag === LANDED || self.tag === CRASHED || !self.alive; this.done = calm ? this.done + dt : 0; this.photo = 0;
     if (calm) {
       // You are down. Close and low, with everybody on the target, and room above for whoever still comes.
       let air = 0; for (const q of s.players.values()) if (q.inGame && (q.tag === OPEN || q.tag === FALLING) && q.z > 1.5) air = 1; this.air += (air - this.air) * 0.05;
@@ -295,9 +296,9 @@ export class ChuteStage extends Stage {
     } else {
       // In the plane you see everybody's face. After that you always hang at the same height in the picture: below the clock and above the buttons.
       const V = this.view, open = self.tag === OPEN, tan = 0.4245, flat = !up && innerHeight < 520, top = up ? 0.36 : flat ? 0.43 : 0.38, over = Math.atan((1 - 2 * top) * tan), below = up ? 0.09 : 0.19;
-      const held = self.tag === HOLDING || [...s.players.values()].some((q) => q.tag === HOLDING && q.hold === this.k.me), long = (7.4 + (open ? 3.6 : 0) + (held ? 1.2 : 0)) * wide, need = Math.max(0, ty - p.z + 5) * smooth(34, 12, z); let tip = 0.2 + 0.26 * smooth(1, 12, z) + 0.6 * smooth(8, 60, z);
-      // Steep enough to see where you come down as well.
-      for (let i = 0; i < 4; i++) { const az = Math.max(Math.cos(tip) * long, need), gap = Math.atan2(z + 0.9 + Math.sin(tip) * long, az) - below - over - tip; if (gap > 0) tip = Math.min(1.34, tip + gap); }
+      const held = self.tag === HOLDING || [...s.players.values()].some((q) => q.tag === HOLDING && q.hold === this.k.me), long = (7.4 + (open ? 3.6 : 0) + (held ? 1.2 : 0)) * wide, need = Math.max(0, ty - p.z + 7) * smooth(34, 12, z), front = Math.max(0, Math.min(12, ty - p.z + 1)) * smooth(34, 12, z); let tip = 0.2 + 0.26 * smooth(1, 12, z) + 0.6 * smooth(8, 60, z);
+      // Steep enough to see where you come down as well, and the target when that is on this side of you.
+      for (let i = 0; i < 4; i++) { const az = Math.max(Math.cos(tip) * long, need), gap = Math.atan2(z + 0.9 + Math.sin(tip) * long, Math.max(2, az - front)) - below - over - tip; if (gap > 0) tip = Math.min(1.34, tip + gap); }
       // While somebody hangs on a leg you can't open anyway, so then you see who it is.
       if (held) tip += (Math.min(tip, 0.62) - tip) * smooth(16, 26, z);
       const look = Math.max(-1, Math.min(1, (tx - p.x) * 0.12)) * (up ? 0.9 : 2.4) * smooth(40, 14, z), soft = V.on ? 0.085 : 1; V.on = true; V.tip += (tip - V.tip) * soft; V.long += (long - V.long) * soft; V.side += ((held ? 3.4 : 0) - V.side) * soft; V.look += (look - V.look) * soft;
