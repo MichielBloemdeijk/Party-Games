@@ -98,7 +98,7 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
     case "alarm": tone("alarm", f.team === self?.team ? 0.8 : 0.25); break;
     case "core": {
       fx.shake(0.9); view.punch(0.5); tone("core", 1);
-      const i = known.cells.indexOf(f.team * 16 + 1), at = i >= 0 ? { x: i % known.w + 1, y: Math.floor(i / known.w) + 1 } : view.coreAt(f.team);
+      const at = view.coreAt(f.team);
       if (at) { const col = TEAM_COLORS[f.team]; fx.boom(at.x, 0.9, at.y, 3.2, col); fx.burst(at.x, 1, at.y, 50, col, { speed: 9, up: 11, size: 0.26, life: 1.3, glow: 1.8 }); view.light(at.x, at.y, 14, col, 7, 1); for (let n = 0; n < 3; n++) fx.ring(at.x, at.y, 3 + n * 1.6, col, 0.5 + n * 0.2, 0.06, 1.8); }
       break;
     }

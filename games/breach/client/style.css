@@ -92,8 +92,8 @@ html, body { background: #0b0806; }
 body.wheeling :is(.gh-line, .gh-calls, .gh-feed, .gh-board) { opacity: 0; } body.wheeling .gh-board { pointer-events: none !important; }
 
 /* ---- phones */
-.act.shoot { right: calc(var(--right) + 82px); bottom: calc(var(--bottom) + 128px); }
-.act.bomb { right: calc(var(--right) + 28px); bottom: calc(var(--bottom) + 156px); }
+.act.shoot { right: calc(var(--right) + 82px); bottom: calc(var(--bottom) + 138px); }
+.act.bomb { right: calc(var(--right) + 2px); bottom: calc(var(--bottom) + 146px); }
 .act.bomb span { font-size: 17px; }
 .act.make { left: calc(var(--edge) + 28px); bottom: calc(var(--bottom) + 156px); }
 body.touch #chips { left: var(--safe-l); bottom: auto; top: calc(var(--safe-t) + 56 * var(--u)); display: grid; grid-template-columns: auto auto; gap: 5px 7px; }
@@ -108,7 +108,8 @@ body.touch .gh-feed { left: auto; right: var(--safe-r); justify-items: end; top:
   .crest:nth-child(3) { right: calc(150 * var(--u)); } .crest:nth-child(4) { left: calc(150 * var(--u)); }
   /* What is called out comes below the bag and the map. */
   body.touch.show .gh-calls { top: calc(var(--safe-t) + 372 * var(--u)); } body.touch:not(.show) .gh-calls { top: calc(var(--safe-t) + 146 * var(--u)); } .gh-call b { font-size: calc(47 * var(--u)); } body.touch:not(.show) .gh-call b { font-size: calc(38 * var(--u)); } body.touch .gh-call span { font-size: calc(20 * var(--u)); } body.touch #gh:has(.gh-call:not(.off)) .gh-line { opacity: 0; }
-  .gh-line { top: calc(var(--safe-t) + 160 * var(--u)); }
+  .act.bomb { bottom: calc(var(--bottom) + 156px); } .act.shoot { bottom: calc(var(--bottom) + 156px); }
+  #gh .gh-line { top: calc(var(--safe-t) + 160 * var(--u)); }
   .wheel { left: 50%; top: calc(100% - var(--size) / 2 - 14px); }
   body.touch #chips { top: calc(var(--safe-t) + 206 * var(--u)); grid-template-columns: auto; } body.touch #small { top: calc(var(--safe-t) + 206 * var(--u)); } body.touch .gh-feed { top: calc(var(--safe-t) + 316 * var(--u)); }
 }

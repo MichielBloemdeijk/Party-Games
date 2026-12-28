@@ -3,7 +3,7 @@ import { $, el, setText } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
-import { CELL, teamOf } from "../cave.ts";
+import { CELL, built, isBuilt, teamOf } from "../cave.ts";
 import { offer, pay, pileOf } from "../forge.ts";
 import { BAG, bagOf, type BreachState, type Fx, type Player } from "../schema.ts";
 import { KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind, type Material } from "../spec.ts";
@@ -127,7 +127,7 @@ export class BreachHud {
     $("hud").classList.toggle("down", live && self.inGame && !self.alive);
     // ---- the clans
     this.crests.forEach((c, k) => {
-      const team = k + 1, shown = live && team <= teams, hp = !shown ? -1 : team !== self.team && !state.open ? 1 : Math.max(0, state.cores[team] / R.coreHealth);
+      const team = k + 1, shown = live && team <= teams && state.safe >= 1, hp = !shown ? -1 : team !== self.team && !state.open ? 1 : Math.max(0, state.cores[team] / R.coreHealth);
       if (c.root.hidden === shown) c.root.hidden = !shown;
       if (!shown || hp === c.hp) { c.hp = hp; return; }
       if (c.hp > hp && c.hp >= 0) again(c.root, hp > 0 ? "hit" : "gone");
@@ -135,7 +135,7 @@ export class BreachHud {
     });
 
     // ---- one thing to do at a time
-    const bag = bagOf(self) / R.bag, digging = live && wall > 0, since = (k: keyof typeof this.at) => this.t - this.at[k], core = this.find(known, self.team * 16 + 1), forge = this.find(known, self.team * 16 + 3), click = touch ? "Tap" : "Click";
+    const bag = bagOf(self) / R.bag, digging = live && wall > 0, since = (k: keyof typeof this.at) => this.t - this.at[k], core = this.find(known, built(self.team, "core")), forge = this.find(known, built(self.team, "forge")), click = touch ? "Tap" : "Click";
     let line = "", pic = false;
     if (live && !self.alive) line = (state.cores[self.team] > 0 || self.lives > 0) && self.inGame ? `Back in ${Math.max(1, Math.ceil(self.back))}` : "";
     else if (alive && building) line = `${click} where it goes${touch ? "" : ". Right click to stop"}`;
@@ -236,14 +236,14 @@ export class BreachHud {
     const i = was !== undefined && known.cells[was] === k ? was : known.cells.indexOf(k);
     if (i < 0) { this.cells.delete(key); return null; }
     this.cells.set(key, i);
-    const two = (k & 15) === 1 ? 1 : 0.5;
+    const two = isBuilt(k, "core") ? 1 : 0.5;
     return { x: i % known.w + two, y: Math.floor(i / known.w) + two };
   }
   private foe(known: Known, state: BreachState, self: Player, from: Spot): { at: Spot; team: number } | null {
     let best: { at: Spot; team: number } | null = null, near = Infinity;
     for (let team = 1; team <= 4; team++) {
       if (team === self.team || !(state.cores[team] > 0)) continue;
-      const at = this.find(known, team * 16 + 1), d = at ? Math.hypot(at.x - from.x, at.y - from.y) : Infinity;
+      const at = this.find(known, built(team, "core")), d = at ? Math.hypot(at.x - from.x, at.y - from.y) : Infinity;
       if (at && d < near) { near = d; best = { at, team }; }
     }
     return best;

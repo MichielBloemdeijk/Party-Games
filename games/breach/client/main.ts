@@ -10,7 +10,7 @@ import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/m
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, lightAt, mirror, save, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { BLOCKS, CELL, buildCave, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
+import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
 import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
 import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
@@ -193,7 +193,7 @@ function pos(p: Player): { x: number; y: number; aim: number } {
 const atForge = () => {
   const p = self();
   if (!known) return false;
-  const f = known.cells.indexOf(p.team * 16 + 3);
+  const f = known.cells.indexOf(built(p.team, "forge"));
   return f >= 0 && Math.hypot(f % known.w + 0.5 - p.x, Math.floor(f / known.w) + 0.5 - p.y) <= content!.world.main.forgeReach;
 };
 
@@ -250,7 +250,7 @@ function frame(now: number): void {
   const R = content!.world.main, enemies = [...state.players.values()].filter((e) => e.inGame && e.alive && e.team !== p.team).map(pos).filter((e) => sees(e.x, e.y)).map((e) => ({ x: e.x - at.x, y: e.y - at.y }));
   const reaches = (what: "shoot" | "bomb", far: number) => enemies.filter((e) => { const d = Math.hypot(e.x, e.y); return d <= far && freeWay(at.x, at.y, Math.atan2(e.y, e.x), d, STOPS[what]) >= d; });
   const targets = { shoot: reaches("shoot", R.arrowRange), bomb: reaches("bomb", R.bombThrow) };
-  const to = touch.update({ enemies, targets, flying: R.arrowRange, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on);
+  const to = touch.update({ enemies, targets, flying: R.arrowRange, building: !!building, reach: R.buildReach, bow: p.bow > 0, bombs: p.bombs, throwing: R.bombThrow, dashing: p.dashCd / R.dashCooldown, words: { dash: "Dash", shoot: say("Bow"), bomb: say("Bomb") } }, on && state.phase !== "results");
   touch.makes(say("Forge"));
   aimAt = touch.active ? { x: at.x + to.x, y: at.y + to.y } : view.pointAt(mouse.x, mouse.y);
   if (!p.alive) building = null;
