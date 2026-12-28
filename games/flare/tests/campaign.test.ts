@@ -76,6 +76,16 @@ describe("the rules of the board in a campaign", () => {
 });
 
 describe("a round", () => {
+  it("helps the half with the fewest stars, but only from the second chapter", () => {
+    const { sim, camp } = begin(["ann", "bob", "cas"], { set: { aid: 10 } }), c = sim.camp!, w = {} as World, got = () => [0, 1, 2, 3].map((i) => c.yields(w, i, new Set()));
+    [9, 2, 5, 1].forEach((stars, i) => { camp().empires[i].stars = stars; });
+    expect(got().every((g) => g.minerals === 0 && g.science === 0)).toBe(true);
+    camp().chapter = 2;
+    expect(got().map((g) => g.minerals)).toEqual([0, 10, 0, 10]); expect(got().map((g) => g.science)).toEqual([0, 5, 0, 5]);
+    // Nobody is behind when everybody has the same.
+    for (const e of camp().empires) e.stars = 4;
+    expect(got().some((g) => g.minerals > 0)).toBe(false);
+  });
   it("has a game every second time, and the best third fights stronger", () => {
     const { sim, asked, camp } = begin(["ann", "bob", "cas"], { rounds: true });
     round(sim, "ann", "bob", "cas");
