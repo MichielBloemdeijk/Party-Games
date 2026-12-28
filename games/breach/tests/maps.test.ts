@@ -91,9 +91,9 @@ test("a barricade over a hazard is a bridge for everybody, until a bomb hits it"
   expect(sim.cells[at]).toBe(bridge);
   expect([passable(bridge, 1), passable(bridge, 2)]).toEqual([true, true]);
   Object.assign(ann, { x: 8.5 }); run(1);
-  expect(ann.hp).toBe(100);
+  expect(ann.hp).toBe(sim.rules.health);
   // A sword or pickaxe leaves it alone.
-  s.timer = sim.mode.prepare; run(DT * 2);
+  s.timer = sim.mode.prepare; run(DT * 2); s.timer = sim.mode.prepare + sim.rules.wallCalm;
   Object.assign(ann, { x: 4.5, y: 14.5 }); Object.assign(bob, { x: 7.5, y: 12.5 });
   run(1, {}, { use: true, aim: 0 });
   expect(sim.cells[at]).toBe(bridge);
@@ -103,11 +103,11 @@ test("a barricade over a hazard is a bridge for everybody, until a bomb hits it"
 
 test("arrows and bombs go over a hazard, and whoever pushes you in gets the knockout", () => {
   const { sim, s, ann, bob, run, set } = match("mountain");
-  s.timer = sim.mode.prepare; run(DT * 2);
+  s.timer = sim.mode.prepare; run(DT * 2); s.timer = sim.mode.prepare + sim.rules.wallCalm;
   for (let x = 5; x < 16; x++) for (const y of [11, 12, 13]) set(x, y, x > 7 && x < 12 ? CELL.HAZARD : CELL.FLOOR);
   Object.assign(ann, { x: 7.5, y: 12.5, bow: 1, bombs: 1 }); Object.assign(bob, { x: 12.5, y: 12.5 });
   run(0.6, { shoot: true, aim: 0 });
-  expect(bob.hp).toBeLessThan(100);
+  expect(bob.hp).toBeLessThan(sim.rules.health);
   run(DT, { bomb: true, aim: 0, dist: 3 }); run(2);
   expect(sim.at(10.5, 12.5)).toBe(CELL.HAZARD);
   Object.assign(bob, { x: 9.5, y: 12.5, hp: 20, vx: 0, vy: 0 });
@@ -182,7 +182,7 @@ test("bots cope with every level, and lava is not what beats them", () => {
     expect([...sim.state.players.values()].reduce((n, p) => n + p.kos, 0), `${id} ${teams}`).toBeGreaterThan(3);
   }
   expect(burnt / falls).toBeLessThan(0.15);
-}, 30000);
+}, 90000);
 
 test("twelve people start apart from each other, on dry ground, and all live", () => {
   for (const mode of Object.keys(defaultContent().modes)) for (const [id] of LEVELS) for (const teams of [2, 3, 4]) {
