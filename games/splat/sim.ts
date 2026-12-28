@@ -6,7 +6,7 @@ import { fieldOf, type Field, type Spot } from "./level.ts";
 import { BALL_R, GRENADE_R, bodyOf, bunkerSolid, eyeOf, floorAt, placedSolids, stepPlayer, tallness, type BunkerSolid, type MoveWorld } from "./move.ts";
 import { Ball, Bunker, Grenade, PaintState, Player, type Command, type Fx } from "./schema.ts";
 import type { Noise } from "./senses.ts";
-import { castRay, pushOut, rayHit } from "./solids.ts";
+import { castRay, pushOut, passes, rayHit } from "./solids.ts";
 import { styleOf, type Style } from "./tactics.ts";
 import { REACH, solidsNear, squareOf, wallBetween } from "./squares.ts";
 import { NUKE_SHOW, Rewards, magazineOf, overtime } from "./streaks.ts";
@@ -434,6 +434,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     let found: { id: string; t: number } | null = null;
     for (const [id, p] of this.state.players) {
       if (id === owner || !p.alive || !this.canHurt(owner, p)) continue;
+      if (passes(o.x - p.x, o.y - p.y, dx, dy, this.rules.playerRadius + Math.abs(p.lean) + pad + 1e-6)) continue;
       for (const part of bodyOf(p, this.rules.playerRadius)) {
         const hit = rayHit(part, o.x, o.y, o.z, dx, dy, dz, pad);
         if (hit && hit.t < (found?.t ?? before)) found = { id, t: hit.t };
