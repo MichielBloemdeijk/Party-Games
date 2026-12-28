@@ -37,7 +37,7 @@ The server pings each browser every 3 seconds. It waits for four missed replies 
 
 A restart or failed recovery sends the player through the usual fresh join once the game appears in the list and responds on a fresh socket. A newer tab takes priority over an old connection trying to return.
 
-The window of the server says when somebody lost the connection and why, whether they came back, and when they left.
+The window of the server says when somebody lost the connection and why, whether they came back, and when they left. After more than 4 seconds without news, the browser tells the server how that looked from its side (`core/client/trouble.ts`): whether the page kept running, so the network was silent, or the page or the whole computer stood still.
 
 ## The parts of a game
 
