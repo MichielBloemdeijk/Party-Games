@@ -4,6 +4,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software } from "../../../core/client/device.ts";
 import { Effects, Ribbon } from "../../../core/client/effects.ts";
 import { Feel } from "../../../core/client/feel.ts";
+import { Marks } from "../../../core/client/marks.ts";
 import type { Mood } from "../../../core/client/film.ts";
 import { feet, thin } from "../../../core/client/nature.ts";
 import { LOOKS } from "../../../core/client/light.ts";
@@ -36,6 +37,7 @@ export class View {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(46, 1, 0.5, 400);
   readonly fx = new Effects(this.scene);
+  readonly marks = new Marks(this.scene);
   readonly finale = new Finale();
   stage: Stage | null = null;
   private stageKey = "";
@@ -46,7 +48,6 @@ export class View {
   /** Freezes the picture for a moment when something hits, and pushes the camera. */
   readonly feel = new Feel();
   private focus = new THREE.Vector3(0, 24, 0);
-  private ring = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.76, 36).rotateX(-Math.PI / 2), paint("#ffffff", 0.85));
   private blobs: THREE.InstancedMesh;
   private mobile = false;
   private state!: PartyState;
@@ -61,7 +62,7 @@ export class View {
     this.studio = new Studio(this.renderer, this.scene, this.camera, "day");
     this.blobs = new THREE.InstancedMesh(new THREE.CircleGeometry(0.55, 20).rotateX(-Math.PI / 2), paint("#0a0e22", 0.3), 64);
     this.blobs.frustumCulled = false;
-    this.scene.add(this.root, this.ring, this.blobs);
+    this.scene.add(this.root, this.blobs);
     addEventListener("resize", () => this.resize());
     this.resize();
   }
@@ -87,7 +88,7 @@ export class View {
     this.actors.clear();
     this.dust = `#${new THREE.Color(mode.floorColor).lerp(new THREE.Color("#f4ead8"), 0.6).getHexString()}`;
     this.stage = new STAGES[mode.game](this.root, {
-      fx: this.fx, me: this.me, mobile: this.mobile || software,
+      fx: this.fx, marks: this.marks, me: this.me, mobile: this.mobile || software,
       state: () => this.state, content: () => this.content, mode: () => this.content.modes[this.state.mode],
       actor: (id) => this.actors.get(id), color: (id) => colorOf(this.state.players.get(id)), near: (x, y) => this.near(x, y),
     });
@@ -120,7 +121,7 @@ export class View {
     this.cheer(state, dt);
     this.fx.update(dt);
     this.moveCamera(state, content, pos, real, overview);
-    this.studio.render(real);
+    this.marks.draw(); this.studio.render(real);
   }
 
   /** Dust below running feet, and a ribbon behind whoever goes really fast. */
@@ -163,7 +164,6 @@ export class View {
   private drawPlayers(state: PartyState, content: Content, pos: (id: string, p: Player) => Place, dt: number): void {
     const stage = this.stage!, size = content.world.main.size;
     let blobs = 0;
-    this.ring.visible = false;
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.dropActor(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       const skin = skinOf(content, p), key = colorOf(p) + JSON.stringify(skin);
@@ -194,7 +194,7 @@ export class View {
         stage.player(a, p, pose, dt);
         hero.pose(pose);
         if (state.phase !== "lobby") this.trail(a, at, dt);
-        if (id === this.me && state.phase !== "lobby") { this.ring.visible = true; this.ring.position.set(at.x, Math.max(0.03, at.z + 0.03), at.y); this.ring.scale.setScalar(size); }
+        if (id === this.me && state.phase !== "lobby") this.marks.ring(at.x, at.y, 0.7 * size, "#ffffff", { y: Math.max(0, at.z), width: 0.12 });
         feet.add(at.x, at.z, at.y, 0.75 * size);
         if (blobs < 64 && at.z < 3) this.blobs.setMatrixAt(blobs++, this.m.makeScale(size, 1, size).setPosition(at.x, 0.02, at.y));
       }

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { software, solid, type Solid } from "./device.ts";
 import { CLOUDS, WORLD, WORLD_AT, clock, cloudShade, noiseUniform, patch } from "./shade.ts";
 
-export type Surface = "wood" | "tiles" | "bricks" | "carpet" | "metal" | "snow" | "sand" | "dirt" | "fabric" | "grass" | "plaster" | "tar" | "paint";
+export type Surface = "wood" | "tiles" | "bricks" | "carpet" | "metal" | "snow" | "sand" | "dirt" | "fabric" | "grass" | "plaster" | "tar" | "roofing" | "paint";
 export interface SurfaceOptions {
   /** The main colour. */ color: string;
   /** A second colour: the other tiles, the pattern of a carpet, the dry spots of grass. */ second?: string;
@@ -50,11 +50,19 @@ const CODE: Record<Surface, string> = {
   // A flat roof: strips of tar paper with gravel in it, patches, and puddles that reflect.
   tar: `float row = floor(q.y / size + (nz(q * .05).r - .5) * .04); vec4 n = nz(q * .06), m = nz(q * .45), k = nz(q * 3.3); float f = fract(q.y / size) * size, seam_ = smoothstep(.05, .02, f) + smoothstep(size - .02, size, f), t = rnd(vec2(row, floor(q.x / (size * 4.) + rnd(vec2(row, 1.)))));
     c = mix(color, second, t * .6 + (n.g - .5) * .6); c *= .8 + .4 * mix(.5, k.b, fade * .9); c = mix(c, c * 1.35, smoothstep(.8, .95, rnd(floor(q * 19.))) * fade * .5); c = mix(c, seam, clamp(seam_, 0., 1.) * .7); float wet = smoothstep(.66, .74, n.r + (m.r - .5) * .16) * wear; c *= 1. - .42 * wet; h = (k.b * .012 * fade + smoothstep(.02, .1, f) * .012) * (1. - wet); r = -.62 * wet;`,
+  // Sheets of roofing felt that lie over each other, with patches that somebody glued on, tar along the seams, and puddles that reflect.
+  roofing: `float row = floor(q.y / size), f = fract(q.y / size) * size, long_ = size * 3.4, x = q.x + rnd(vec2(row, 1.)) * long_, g = fract(x / long_) * long_, t = rnd(vec2(row, floor(x / long_))); vec4 n = nz(q * .05 + .3), m = nz(q * .31), k = nz(q * 2.3);
+    float w = (m.b - .5) * .03, lap = min(f + w, g + w), high = smoothstep(.0, .02, lap) * smoothstep(.075, .03, lap), low = smoothstep(.0, -.012, lap - .012) + smoothstep(size - .035, size - .005, f - w) * .8 + smoothstep(long_ - .035, long_ - .005, g - w) * .8;
+    c = mix(color, second, t * .75 + (n.g - .5) * .5); c *= .84 + .3 * n.r; c *= 1. + (k.b - .5) * .3 * fade; c = mix(c, c * vec3(1.22, 1.08, .94), smoothstep(.5, .75, m.g) * .5);
+    vec2 pz = vec2(3.3, 2.9), pi_ = floor(q / pz), pf = (fract(q / pz) - .5) * pz - (vec2(rnd(pi_ + 5.), rnd(pi_ + 9.)) - .5) * 1.1, pb = abs(pf) - (.3 + .35 * vec2(rnd(pi_ + 2.), rnd(pi_ + 3.))); float pd = length(max(pb, 0.)) + min(max(pb.x, pb.y), 0.) + w, some = step(.62, rnd(pi_));
+    c = mix(c, seam * 1.25, some * smoothstep(.05, .03, abs(pd)) * .8); c = mix(c, c * (rnd(pi_ + 7.) > .5 ? 1.25 : .8), some * smoothstep(.0, -.02, pd));
+    c = mix(c, c * 1.3 + .015, high * .8); c = mix(c, seam, clamp(low, 0., 1.) * .85);
+    float wet = smoothstep(.6, .635, n.g * .72 + m.r * .28) * wear; c *= 1. - .5 * wet; h = (high * .01 + some * smoothstep(.0, -.02, pd) * .012 + k.b * .005 * fade) * (1. - wet); r = -.78 * wet;`,
 };
 const DEFAULT: Record<Surface, { size: number; rough: number; metal?: number; second: number }> = {
   wood: { size: 0.42, rough: 0.62, second: -0.07 }, tiles: { size: 1.1, rough: 0.7, second: -0.035 }, bricks: { size: 0.5, rough: 0.85, second: -0.09 }, carpet: { size: 1.6, rough: 0.95, second: 0.09 },
   metal: { size: 1.5, rough: 0.5, metal: 0.45, second: -0.05 }, snow: { size: 1, rough: 0.8, second: -0.09 }, sand: { size: 0.7, rough: 0.9, second: -0.08 }, dirt: { size: 1, rough: 0.92, second: -0.1 },
-  fabric: { size: 0.07, rough: 0.92, second: -0.05 }, grass: { size: 1, rough: 0.95, second: -0.06 }, plaster: { size: 1, rough: 0.85, second: -0.06 }, paint: { size: 1, rough: 0.55, second: -0.06 }, tar: { size: 1.3, rough: 0.88, second: -0.04 },
+  fabric: { size: 0.07, rough: 0.92, second: -0.05 }, grass: { size: 1, rough: 0.95, second: -0.06 }, roofing: { size: 1.25, rough: 0.9, second: 0.035 }, plaster: { size: 1, rough: 0.85, second: -0.06 }, paint: { size: 1, rough: 0.55, second: -0.06 }, tar: { size: 1.3, rough: 0.88, second: -0.04 },
 };
 
 const cache = new Map<string, Solid>();
@@ -77,11 +85,11 @@ export function surface(kind: Surface, o: SurfaceOptions): Solid {
       vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }`,
     bend: "vEdge = edge;",
     vertex: o.own ? "vec3 k_ = vec3(length(modelMatrix[0].xyz), length(modelMatrix[1].xyz), length(modelMatrix[2].xyz)); vAt = transformed * k_; vUp = objectNormal;" : WORLD_AT,
-    color: `vec3 up_ = abs(vUp); vec2 q0 = up_.y > .55 ? vAt.xz : up_.x > up_.z ? vAt.zy : vAt.xy, q = mat2(set.z, set.w, -set.w, set.z) * q0; vec3 color = sColor, second = sSecond, seam = sSeam; float size = set.x, wear = set.y, h = 0., r = 0., fade = 1. - smoothstep(.012, .05, length(fwidth(q))); vec3 c = color;
+    color: `vec3 up_ = abs(vUp); vec2 q0 = up_.y > .55 ? vAt.xz : up_.x > up_.z ? vAt.zy : vAt.xy, q = mat2(set.z, set.w, -set.w, set.z) * q0; vec3 color = sColor, second = sSecond, seam = sSeam; float size = set.x, wear = set.y, h = 0., r = 0., fade = 1. - smoothstep(.008, .036, length(fwidth(q))); vec3 c = color;
       ${CODE[kind]}
       c = mix(c, c * 1.3 + .035, vEdge * wear * (.45 + .55 * nz(q * .7).g)); surfH = h * relief; surfR = r; diffuseColor.rgb *= c * cloudy(vAt.xz);`,
     rough: "roughnessFactor = clamp(roughnessFactor + surfR, .08, 1.);",
-    normal: `vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(surfH), dFdy(surfH)) * 1.6; vec3 g = sign(det) * (dh.x * a + dh.y * b); normal = normalize(max(abs(det), 1e-9) * normal - g);`,
+    normal: `vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(surfH), dFdy(surfH)) * .9; vec3 g = sign(det) * (dh.x * a + dh.y * b); normal = normalize(max(abs(det), 1e-9) * normal - g);`,
   });
   cache.set(key, m);
   return m;

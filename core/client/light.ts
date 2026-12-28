@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { software } from "./device.ts";
 import type { Mood } from "./film.ts";
-import { clock, edgeLight } from "./shade.ts";
+import { airLight, clock, edgeLight } from "./shade.ts";
 
 /** All colours of one kind of light, so that lamp, air and sky belong together. Change a copy for your own scene: `{ ...LOOKS.dusk, haze: "#ff9a6b" }`. */
 export interface Look {
@@ -49,7 +49,7 @@ export class Rig {
   look: Look;
   private scene: THREE.Scene; private renderer: THREE.WebGLRenderer;
   private env: THREE.WebGLRenderTarget | null = null;
-  private reach = 0; private way = new THREE.Vector3(); private x = new THREE.Vector3(); private y = new THREE.Vector3(); private at = new THREE.Vector3();
+  private reach = 0; private way = new THREE.Vector3(); private x = new THREE.Vector3(); private y = new THREE.Vector3(); private at = new THREE.Vector3(); private tint = new THREE.Color();
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, look: Look = LOOKS.day, reach = 16) {
     this.renderer = renderer; this.scene = scene; this.look = look;
@@ -66,6 +66,8 @@ export class Rig {
     this.back.color.set(look.edge); this.back.intensity = look.edgePower * 0.35; this.back.position.set(-this.way.x, 0.45, -this.way.z || -0.6).multiplyScalar(10);
     edgeLight.from.value.set(-this.way.x * 0.7, 0.75, -Math.abs(this.way.z) - 0.5).normalize();
     edgeLight.color.value.set(look.edge).multiplyScalar(look.edgePower);
+    // Half from the key light and half from the sky, against a sunny day.
+    airLight.value.set(look.key).multiplyScalar(look.power * 0.17).add(this.tint.set(look.sky).multiplyScalar(look.fill * 0.34)); const most = Math.max(airLight.value.r, airLight.value.g, airLight.value.b); if (most > 1) airLight.value.multiplyScalar(1 / most);
     this.y.set(0, 1, 0); this.x.crossVectors(this.y, this.way).normalize(); this.y.crossVectors(this.way, this.x).normalize();
     if (look.haze) { const f = this.scene.fog as THREE.Fog | null; if (f instanceof THREE.Fog) { f.color.set(look.haze); f.near = look.hazeFrom ?? 30; f.far = look.hazeTo ?? 150; } else this.scene.fog = new THREE.Fog(look.haze, look.hazeFrom ?? 30, look.hazeTo ?? 150); } else this.scene.fog = null;
     if (reflections && !software) this.reflect();

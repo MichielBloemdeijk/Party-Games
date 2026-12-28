@@ -1,6 +1,7 @@
 import type * as THREE from "three";
 import type { Effects } from "../../../core/client/effects.ts";
 import type { Mood } from "../../../core/client/film.ts";
+import type { Marks } from "../../../core/client/marks.ts";
 import type { StudioOptions } from "../../../core/client/studio.ts";
 import type { Fx, PartyState, Player, Thing } from "../schema.ts";
 import type { Content, Entry } from "../spec.ts";
@@ -13,7 +14,10 @@ export interface Place { x: number; y: number; z: number; aim: number }
 export type Shot = { x: number; y: number; height: number; tilt?: number } | { from: [number, number, number]; to: [number, number, number] };
 /** What a stage can use of the page around it. */
 export interface Stagehand {
-  fx: Effects; me: string; mobile: boolean;
+  fx: Effects;
+  /** Rings, aim lines and places where something lands. Set them every frame. */
+  marks: Marks;
+  me: string; mobile: boolean;
   state(): PartyState; content(): Content; mode(): Entry<"modes">;
   actor(id: string): Actor | undefined;
   color(id: string): string;
