@@ -440,7 +440,7 @@ export class View {
       const best = [...state.players].find(([, p]) => p.place === 1), w = best ? this.actors.get(best[0]) : null, x = w?.x ?? at.x, y = w?.y ?? at.y, t = this.won;
       if (t < CUT || !this.home) {
         // From the front, as low as a knee: a face, a ribbon, and the lights of the bus behind it.
-        const k = Math.min(1, t / 6), late = near01((t - CUT) / 0.8); P.at(x + (tall ? 4.6 : 3.5) + k * 0.8 + late * 2.2, y * 0.8 + 0.75 - k * 0.6, 0.55 + late * 0.8, eye); P.at(x - 1.4, y * 0.85, (tall ? 1.35 : 1.42) + late * 0.15, look); fov = tall ? 60 : 47;
+        const k = Math.min(1, t / 6), late = near01((t - CUT) / 0.8); const to = x + (tall ? 4.6 : 3.5) + k * 0.8 + late * 2.2, room = this.home ? Math.min(to, end + 3.7) : to; P.at(room, y * 0.8 + 0.75 - k * 0.6, 0.55 + late * 0.8, eye); P.at(x - 1.4, y * 0.85, (tall ? 1.35 : 1.42) + late * 0.15, look); fov = (tall ? 60 : 47) + Math.min(14, (to - room) * 7);
         quick = t < 0.02 || this.fresh ? 60 : 12; if (t < 0.12) { this.eye.copy(eye); this.look.copy(look); this.zoom = fov; }
       } else if (t < TURN - 0.05) {
         // Over the shoulder at the counter.

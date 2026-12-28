@@ -15,7 +15,7 @@ export class Finale {
   private ribbon: THREE.Mesh; private posts = new THREE.Group(); readonly chips = new THREE.Group(); private cook = new THREE.Group(); private cookHead = new THREE.Group(); private cookArms: THREE.Group[] = []; private v = new THREE.Vector3(); private side = new THREE.Vector3();
   constructor(scene: THREE.Object3D) {
     const n = PARTS + 1, g = new THREE.BufferGeometry(), uv = new Float32Array(n * 4 * 2), idx: number[] = [];
-    for (let h = 0; h < 2; h++) for (let i = 0; i < n; i++) { const a = (h * n + i) * 2; uv.set([(h * PARTS + i) / PARTS * 2.2, 0, (h * PARTS + i) / PARTS * 2.2, 1], a * 2); if (i) idx.push(a - 2, a, a - 1, a - 1, a, a + 1); }
+    for (let h = 0; h < 2; h++) for (let i = 0; i < n; i++) { const a = (h * n + i) * 2; const u = (h ? -1 : 1) * i / PARTS * 2.2; uv.set([u, 0, u, 1], a * 2); if (i) idx.push(a - 2, a, a - 1, a - 1, a, a + 1); }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 4 * 3), 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
     const map = drawn(256, (c, s) => { c.fillStyle = "#e8402f"; c.fillRect(0, 0, s, s); c.fillStyle = "#fff6e0"; c.fillRect(0, s * 0.08, s, s * 0.07); c.fillRect(0, s * 0.85, s, s * 0.07); c.save(); c.scale(1, 3.6); c.font = "900 46px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("HOME", s / 2, s / 7.2); c.restore(); }); map.wrapS = THREE.RepeatWrapping;
     this.ribbon = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.25 })); this.ribbon.frustumCulled = false; this.ribbon.castShadow = true;
@@ -56,10 +56,10 @@ export class Finale {
     if (t < TURN) { const k = Math.min(1, (t - CUT) / (COUNTER - CUT)); return { x: end - 0.2 + 3.76 * smooth(k), y: 1.4, aim: 0, speed: k < 1 ? 3 : 0, cheer: false }; }
     const k = smooth((t - TURN) / 0.4); return { x: end + 3.52 - k * 0.9, y: 1.4, aim: Math.PI * k, speed: 0, cheer: t > TURN + 0.35 };
   }
-  /** Everybody else, who was on the bus and gets off for this: around the winner, never in front. */
+  /** Everybody else, who was on the bus and gets off for this: around the winner, never in front, and in a bow around the camera. */
   friend(i: number, n: number, t: number, x: number, y: number, end: number, home: boolean): Role {
     const s = i % 2 ? 1 : -1, r = Math.floor(i / 2), late = smooth((t - (home ? SLAM + 0.35 : CUT) - i * 0.05) / 1.15); void n;
-    if (home) return { x: end + 3.3 - (r % 2) * 0.75 - (1 - late) * 7, y: 1.4 + s * (1.5 + r * 1.02), aim: late < 1 ? 0 : Math.PI - s * 0.35, speed: late > 0 && late < 1 ? 3.4 : 0, cheer: late >= 1 };
+    if (home) return { x: end + 3.3 - (r % 2) * 0.75 - (1 - late) * 7, y: 1.4 + s * (1.5 + r * 1.02) - (s < 0 ? 2.6 * smooth((1 - late) * 3.4) : 0), aim: late < 1 ? 0 : Math.PI - s * 0.35, speed: late > 0 && late < 1 ? 3.4 : 0, cheer: late >= 1 };
     return { x: x - 1.1 - (r % 2) * 0.8 - (1 - late) * 3, y: y + s * (1.35 + r * 0.95), aim: s * -0.3, speed: late > 0 && late < 1 ? 2.4 : 0, cheer: late >= 1 };
   }
 }
