@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { SkinDef } from "../shared/common.ts";
+import { SKIN_FIELDS, type SkinDef } from "../shared/common.ts";
 import { software } from "./device.ts";
 import { ModernBody, loadModels } from "./models.ts";
 
@@ -11,6 +11,7 @@ export function studio(scene: THREE.Scene): void {
 }
 export const still = { vx: 0, vy: 0, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: false, size: 1, bare: true };
 
+const PLAIN = Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def])) as unknown as SkinDef;
 const SIZE = 144, done = new Map<string, Promise<string>>();
 let tools: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null, queue: Promise<unknown> = Promise.resolve(), before: ModernBody | null = null;
 /** Waits until everything is really drawn, without stopping the page. Gives up after a few seconds. */
@@ -20,6 +21,25 @@ async function drawn(gl: WebGL2RenderingContext): Promise<void> {
   for (let i = 0; i < 200 && gl.getSyncParameter(sign, gl.SYNC_STATUS) === gl.UNSIGNALED; i++) await new Promise((r) => setTimeout(r, software ? 30 : 4));
   gl.deleteSync(sign);
 }
+async function warm(color: string, skin: SkinDef): Promise<NonNullable<typeof tools>> {
+  if (tools) return tools;
+  const renderer = new THREE.WebGLRenderer({ antialias: !software, alpha: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
+  renderer.setSize(SIZE, SIZE, false); renderer.debug.checkShaderErrors = !software; renderer.toneMapping = THREE.NeutralToneMapping;
+  studio(scene); camera.position.set(0.5, 1.6, 3.6); camera.lookAt(0, 1.16, 0);
+  tools = { renderer, scene, camera };
+  // Somebody with a cape uses every program there is. Made now, while the page is still loading, nobody waits for them in the dressing room.
+  before = new ModernBody(color, { ...skin, cape: true }); before.pose({ ...still, dt: 0.1, aim: 1.35 }); scene.add(before.obj); await renderer.compileAsync(scene, camera); renderer.render(scene, camera); scene.remove(before.obj);
+  return tools;
+}
+/** Any other picture, in the same queue and with the same renderer. `make` builds it when it is its turn. */
+export function snapshot(w: number, h: number, make: () => { scene: THREE.Scene; camera: THREE.Camera; done(): void }): Promise<Blob | null> {
+  const made = queue.then(loadModels).then(async () => {
+    const { renderer } = await warm("#4cc9f0", PLAIN), { scene, camera, done } = make();
+    try { renderer.setSize(w, h, false); await renderer.compileAsync(scene, camera); renderer.render(scene, camera); await drawn(renderer.getContext() as WebGL2RenderingContext); return await new Promise<Blob | null>((r) => renderer.domElement.toBlob(r, "image/webp", 0.86)); }
+    finally { renderer.setSize(SIZE, SIZE, false); done(); }
+  }).catch((e) => { console.warn("No picture", e); return null; });
+  queue = made; return made;
+}
 /** A picture of the head and shoulders of somebody, as an address for an image. The same person is only drawn once. */
 export function portrait(color: string, skin: SkinDef): Promise<string> {
   const key = color + JSON.stringify(skin), old = done.get(key);
@@ -27,14 +47,7 @@ export function portrait(color: string, skin: SkinDef): Promise<string> {
   const made = queue.then(loadModels).then(async () => {
     // One at a time, so that the page stays smooth. Without a graphics card every picture costs a lot, so there is more time in between.
     await new Promise((r) => setTimeout(r, software ? 60 : 4));
-    if (!tools) {
-      const renderer = new THREE.WebGLRenderer({ antialias: !software, alpha: true, preserveDrawingBuffer: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(22, 1, 0.1, 20);
-      renderer.setSize(SIZE, SIZE, false); renderer.debug.checkShaderErrors = !software; renderer.toneMapping = THREE.NeutralToneMapping;
-      studio(scene); camera.position.set(0.5, 1.6, 3.6); camera.lookAt(0, 1.16, 0);
-      tools = { renderer, scene, camera };
-      // Somebody with a cape uses every program there is. Made now, while the page is still loading, nobody waits for them in the dressing room.
-      before = new ModernBody(color, { ...skin, cape: true }); before.pose({ ...still, dt: 0.1, aim: 1.35 }); scene.add(before.obj); await renderer.compileAsync(scene, camera); renderer.render(scene, camera); scene.remove(before.obj);
-    }
+    const tools = await warm(color, skin);
     const body = new ModernBody(color, skin);
     tools.scene.add(body.obj);
     for (let i = 0; i < 8; i++) body.pose({ ...still, dt: 0.1, aim: 1.35 });

@@ -26,7 +26,7 @@ const session = { get: (k: string) => { try { return sessionStorage.getItem(k) ?
 
 type Page = "title" | "home" | "you" | "free";
 interface Choice { id: Place; name: string; say: string; color: string; art: string; act(): void }
-const enter = (id: string, live = false) => { menuSounds.launch(); go(GAMES[id].href + (live ? "#join" : ""), GAMES[id].name); };
+const enter = (id: string, live = false) => { menuSounds.launch(); go(GAMES[id].href + (live ? "#join" : ""), GAMES[id].name, GAMES[id].image); };
 /** The four big ways to go. The planet has a place for each. */
 const CHOICES: Choice[] = [
   { id: "party", name: "Party", say: "A round of every game. One winner.", color: "#ff4f86", act: () => enterIf("party"),
@@ -48,7 +48,7 @@ const wardrobe = new Wardrobe((p) => {
   for (const k of ["name", "color", "skin"] as const) if (p[k] !== undefined) { Object.assign(me, { [k]: p[k] }); save(k, String(p[k])); }
   dress();
 }, () => { for (const k of ["name", "color", "skin"] as const) save(k, String(me[k])); if (newHere) chosen = CHOICES[0]; newHere = false; menuSounds.ready(); show("home"); });
-function dress(): void { const s = wears(me.skin)!; wardrobe.show(me, skins, s); scene?.wear(COLORS[me.color], s); void portrait(COLORS[me.color], s).then((url) => { if (wears(me.skin) === s) pilot(COLORS[me.color], url); }); }
+function dress(): void { const s = wears(me.skin)!; wardrobe.show(me, skins, s); scene?.wear(COLORS[me.color], s); pilot(COLORS[me.color], s); }
 
 // ---------------------------------------------------------------- what lies over it
 let now: Overview | null = null, page: Page | "" = "", chosen = back ? first : CHOICES[0], full = false;

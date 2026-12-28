@@ -1,14 +1,14 @@
 import { TEAM_NAMES } from "../shared/config.ts";
 import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { TEAM_COLORS, colorOf, skinOf } from "./character.ts";
-import { go, home, pilot } from "./curtain.ts";
+import { go, home, pilot, world } from "./curtain.ts";
 import { software } from "./device.ts";
 import { GAMES, joinNow, stillOf } from "./games.ts";
 import { accelerationHint } from "./hint.ts";
 import { invite, invited, uninvite } from "./invite.ts";
 import { Lounge, type Someone } from "./lounge.ts";
 import { menuSounds, tune, wake } from "./menu-sounds.ts";
-import { face, portrait } from "./portraits.ts";
+import { face } from "./portraits.ts";
 import { Picker, type Choice } from "./picker.ts";
 import { saved, save, type Lounge as Said } from "./session.ts";
 import { steer } from "./steer.ts";
@@ -120,6 +120,7 @@ export class Menu {
   constructor(name: string, act: MenuActions, opts: MenuOptions) {
     this.act = act;
     this.opts = opts;
+    world(GAMES[opts.game].image);
     this.wardrobe = new Wardrobe((p) => act.profile(p), () => { menuSounds.ready(); this.turn(""); });
     this.picker = new Picker({ mode: (id) => act.match({ mode: id }), level: (id) => act.match({ level: id }), travel: (id) => this.travel(id), done: () => this.turn("") });
     void name;
@@ -138,7 +139,7 @@ export class Menu {
       el("div", { className: "dress" }, this.wardrobe.root),
     );
     act.onLobby?.((id, m) => {
-      if (m.go && GAMES[m.go]) { menuSounds.launch(); setTimeout(() => go(GAMES[m.go!].href, GAMES[m.go!].name), 500); return; }
+      if (m.go && GAMES[m.go]) { menuSounds.launch(); setTimeout(() => go(GAMES[m.go!].href, GAMES[m.go!].name, GAMES[m.go!].image), 500); return; }
       this.lounge?.heard(id, m);
     });
     for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => wake());
@@ -174,7 +175,7 @@ export class Menu {
     } }, this.sure === label ? "Sure? Press again" : label);
   }
   /** Everybody goes to another game, the host first. */
-  private travel(id: string): void { menuSounds.launch(); try { sessionStorage.setItem("pick", id); } catch { /* private browsing */ } this.act.lobby?.({ go: id }); setTimeout(() => go(GAMES[id].href, GAMES[id].name), 120); }
+  private travel(id: string): void { menuSounds.launch(); try { sessionStorage.setItem("pick", id); } catch { /* private browsing */ } this.act.lobby?.({ go: id }); setTimeout(() => go(GAMES[id].href, GAMES[id].name, GAMES[id].image), 120); }
 
   /** The floor moves on, also when the game has nothing new to tell. */
   private frame = (): void => {
@@ -303,7 +304,7 @@ export class Menu {
       const [say, main] = !lobby ? ["A match is going on", big("Join match", () => act.enter())]
         : self.host ? [guests.length ? `${ready} of ${guests.length} ${guests.length === 1 ? "friend" : "friends"} ready` : "", big("Start match", () => act.match({ start: true }))]
         : [`Waiting for ${host?.name ?? "the host"}`, big(self.ready ? "Ready" : "I'm ready", () => act.profile({ ready: !self.ready }), self.ready)];
-      const suit = skinOf(content, self), color = colorOf(self); void portrait(color, suit).then((url) => pilot(color, url));
+      const suit = skinOf(content, self), color = colorOf(self); pilot(color, suit);
       return [el("button", { className: "self", ariaLabel: "Change character", title: "Change character", onclick: press(() => this.turn("dress")) }, face(colorOf(self), skinOf(content, self)), el("b", {}, "My look")),
         ...(settings ? [el("button", { className: "self gear", onclick: press(() => this.turn("settings")) }, icon(many ? EMOTE_ICONS.cheer : GEAR), el("b", {}, many ? content.classes[self.cls]?.name ?? "Class" : "Settings"))] : []),
         ...(this.lounge ? [el("div", { className: "emotes" }, ...EMOTES.map((e, i) => el("button", { className: "emote", ariaLabel: e, title: `${e[0].toUpperCase()}${e.slice(1)} (${i + 1})`, onclick: () => this.lounge!.emote(e) }, icon(EMOTE_ICONS[e]))))] : []),
