@@ -120,7 +120,7 @@ export class WalkiesStage extends Stage {
     root.add(this.ducks.mesh, this.bird.mesh, this.wing.mesh, this.pack.obj, this.ropes.mesh, this.mine.mesh, this.bits.herd.mesh);
     // Dogs on the bank who would love to join.
     for (const [i, a] of [-2.35, -0.72, -1.78].entries()) { const d = new Dog(i + 1, 1.25, i * 3), s = spot(a, B + 1.05); d.obj.position.set(s.x, s.y! + 0.06, s.z); d.obj.rotation.y = -Math.atan2(-s.z, -s.x); d.color = ["#ff6f91", "#5ad1c8", "#ffd23e"][i]; d.mood = "sit"; root.add(d.obj); this.strangers.push({ d, to: 2 + i * 2.7 }); }
-    const ring_ = new THREE.Mesh(G.flat, paint("#ffffff", 0.9)), mark = sprite(1.5); mark.material = sign("2", "#ff9a2e"); ring_.visible = mark.visible = false; root.add(ring_, mark); this.feast = { ring: ring_, mark };
+    const ring_ = new THREE.Mesh(G.flat, paint("#ffffff", 0.9)), mark = sprite(1.5); mark.material = sign("+2", "#ff9a2e"); ring_.visible = mark.visible = false; root.add(ring_, mark); this.feast = { ring: ring_, mark };
     const flat = (r: number, col: string) => { const g = new THREE.RingGeometry(r, 1, 40).rotateX(-Math.PI / 2), o = new THREE.Mesh(g, paint(col, 0.95)); o.userData.free = () => g.dispose(); o.visible = false; root.add(o); return o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; };
     const bang = sprite(1.1); bang.material = sign("!", "#ff4a36"); bang.visible = false; root.add(bang); this.cue = { ring: flat(0.86, "#ffffff"), under: flat(0.8, "#ffffff"), mark: bang, t: -1, seen: 0 };
   }
@@ -312,11 +312,12 @@ export class WalkiesStage extends Stage {
 
   override event(f: Fx): boolean {
     const F = this.k.fx;
-    if (f.k === "out") { this.crowd.joy = 1.4; noise("ooh", 0.35, 1); return false; }
     if (f.k === "hit") {
       // Where they touch, small, and never more than two.
       const a = this.k.actor(f.id); if (a) { a.flash = Math.min(1, f.power * 0.4); if (f.power > 1.4) a.hero.act("hit"); } const i = this.time - this.stars[0] > 0.25 ? 0 : this.time - this.stars[1] > 0.25 ? 1 : -1; if (i >= 0) { this.stars[i] = this.time; F.star(f.x, 0.85, f.y, 0.4, "#fff0b0", 0.2); } play("wall", this.k.near(f.x, f.y) * 0.3, 1.2); return true;
     }
+    if (f.k === "out") { this.crowd.joy = 1.4; noise("ooh", 0.35, 1); const c = this.k.color(f.id), own = f.id === this.k.me; this.bits.throw(f.x, 0.7, f.y, 9, c, { speed: 4, up: 5, size: 0.11, life: 0.7 }); F.ring(f.x, f.y, 2, c, 0.4); play("fall", own ? 1 : this.k.near(f.x, f.y) * 0.7); if (f.by === this.k.me) play("ko"); return true; }
+    if (f.k === "back") { this.bits.throw(f.x, 0.4, f.y, 8, "#ffffff", { speed: 3, up: 3, size: 0.09, life: 0.5 }); F.ring(f.x, f.y, 1.6, "#ffffff", 0.35); play("wall", f.id === this.k.me ? 1 : this.k.near(f.x, f.y) * 0.4); return true; }
     if (f.k !== "do") return false;
     const mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.4;
     if (f.what === "throw") { play("throw", near); this.k.actor(f.id)?.hero.act("throw"); }
@@ -336,9 +337,9 @@ export class WalkiesStage extends Stage {
   }
   /** Lower than usual, so that you see the park behind the pond. */
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
-    const wide = innerWidth / innerHeight, s = this.k.state(), W = s.phase === "results" ? [...s.players.values()].find((p) => p.place === 1 && p.alive) : undefined; if (W) { const k = wide < 1 ? 1.9 : 1.35; return { from: [W.x * 0.9 + 0.6, 3.1 * k, W.y + 6.4 * k], to: [W.x, 0.7, W.y] }; } if (overview) return null; const R = Math.max(3.6, this.now || s.r); if (wide < 1.2) return s.beat ? { x: (self ? at.x : 0) * 0.3, y: (self ? at.y : 0) * 0.3, height: (R * 2.9) / Math.max(0.42, wide) / 1.5 + 3, tilt: 0.8 } : null;
+    const wide = innerWidth / innerHeight, s = this.k.state(), W = s.phase === "results" ? [...s.players.values()].find((p) => p.place === 1 && p.alive) : undefined; if (W) { const k = wide < 1 ? 1.9 : 1.35; return { from: [W.x * 0.9 + 0.6, 4 * k, W.y + 6.4 * k], to: [W.x, 0.7, W.y] }; } if (overview) return null; const R = Math.max(3.6, this.now || s.r); if (wide < 1.2) return s.beat ? { x: (self ? at.x : 0) * 0.3, y: (self ? at.y : 0) * 0.3, height: (R * 2.9) / Math.max(0.42, wide) / 1.5 + 3, tilt: 0.8 } : null;
     const a = Math.atan(1.12), d = Math.max((R * Math.cos(a)) / 0.325 + R * Math.sin(a), (R + 0.9) / (0.364 * Math.min(1.78, wide)) + R * 0.2);
-    return { x: (self ? at.x : 0) * 0.55, y: -0.3 + (self ? at.y : 0) * 0.52, height: (d / 1.05) * 0.62, tilt: 1.12 };
+    const by = !self || !self.alive ? 0.12 : s.beat ? 0.3 : 0.54; return { x: at.x * by, y: -0.3 + at.y * by, height: (d / 1.05) * (self?.alive && !s.beat ? 0.62 : 0.72), tilt: 1.12 };
   }
   override haunt(): [string, string] { return ["Crumb", "Lure the dogs"]; }
   override buttons(): [string, string] { return ["Sausage", "Hold tight"]; }

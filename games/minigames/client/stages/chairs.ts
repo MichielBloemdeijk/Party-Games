@@ -235,7 +235,7 @@ export class ChairStage extends Stage {
         const b = this.k.actor(id); if (!b) continue; const v = nearest(c, b.x, b.y).u, far = gap(u, v) * way * c.long; if (far < 0 || far > 34) continue;
         for (const [i, d] of DOORS.entries()) { const mine = gap(u, d.u) * way * c.long, theirs = gap(d.u, v) * way * c.long; if (mine > -0.5 && mine < 15 && theirs > -0.5 && theirs < 17) this.warn = i; }
         const dx = b.x - cam.x, dz = b.y - cam.z, k = Math.max(Math.abs(dx) / w, dz < 0 ? -dz / cam.up : dz / cam.low); if (k < 1.06 || n >= 6) continue;
-        const z = (0.75 + 0.5 * Math.max(0, 1 - far / 34)) * (1 + Math.sin(t * 12) * 0.12); this.coming.set(n, cam.x + (dx / k) * 0.97, 0.9, cam.z + (dz / k) * 0.97, -Math.atan2(dz, dx), z, 1, z); this.coming.tint(n++, this.k.color(id));
+        const z = (1.25 + 0.8 * Math.max(0, 1 - far / 34)) * (1 + Math.sin(t * 12) * 0.12); this.coming.set(n, cam.x + (dx / k) * 0.88, 0.9, cam.z + (dz / k) * 0.88, -Math.atan2(dz, dx), z, 1, z); this.coming.tint(n++, this.k.color(id));
       }
     }
     this.coming.show(n); this.doors.update(dt, t, s.players.values(), this.warn);
