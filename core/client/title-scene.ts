@@ -13,6 +13,8 @@ const STAND: Record<Place, [x: number, y: number, z: number, face: number]> = { 
 const wide = (s: Partial<SkinDef>) => ({ ...Object.fromEntries(Object.entries(SKIN_FIELDS).map(([k, f]) => [k, f.def])), ...s }) as SkinDef;
 /** Next to letters as high as a house everybody is a bit bigger. */
 const BIG = 1.32;
+/** On an upright phone you stand close by in front of the name, where there is room. */
+const CLOSE = 3.1, tall = () => innerHeight > innerWidth, NEAR: [number, number, number, number] = [0, round(0, 10.7), 10.7, 0];
 /** A phone or a small tablet gets a lighter picture. */
 export const handheld = (): boolean => matchMedia("(pointer: coarse)").matches && Math.min(innerWidth, innerHeight) < 700;
 
@@ -71,8 +73,8 @@ export class TitleScene {
     if (!way || jump) { this.stand(); if (!w.moving) { this.arrive?.(); this.arrive = null; } if (jump) w.cut(); return; }
     menuSounds.roll(); this.busy = 0.01; w.ease = 3.2;
   }
-  private stand(): void { if (!this.hero) return; const [x, y, z, face] = STAND[this.world.place]; this.hero.obj.position.set(x, y, z); this.hero.face = face; this.hero.goal = null; }
-  aim(): void { this.world.shot = innerHeight > innerWidth ? SHOTS[this.world.place].tall : SHOTS[this.world.place].wide; }
+  private stand(): void { if (!this.hero) return; const [x, y, z, face] = this.world.place === "sign" && tall() ? NEAR : STAND[this.world.place]; this.hero.obj.position.set(x, y, z); this.hero.face = face; this.hero.goal = null; }
+  aim(): void { if (this.world.place === "sign") this.stand(); this.world.shot = innerHeight > innerWidth ? SHOTS[this.world.place].tall : SHOTS[this.world.place].wide; }
   private tap(x: number, y: number): void {
     this.ray.setFromCamera(new THREE.Vector2(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), this.world.camera);
     const hit = (a: Actor) => { const p = a.obj.getWorldPosition(new THREE.Vector3()); p.y += 0.8; return this.ray.ray.distanceToPoint(p) < 0.75; };
@@ -86,7 +88,7 @@ export class TitleScene {
     const now = performance.now() / 1000, dt = Math.min(0.05, this.last ? now - this.last : 0.016), w = this.world, h = this.hero; this.last = now;
     const beat = tune.beat() ?? w.beat;
     if (h) {
-      h.obj.scale.setScalar(h.obj.scale.x + ((w.place === "sign" ? BIG : 1) - h.obj.scale.x) * (1 - Math.exp(-dt * 6)));
+      h.obj.scale.setScalar(h.obj.scale.x + ((w.place === "sign" ? (tall() ? CLOSE : BIG) : 1) - h.obj.scale.x) * (1 - Math.exp(-dt * 6)));
       if (this.busy) {
         // The ground comes by below your feet.
         this.busy += dt; h.roll = w.moving ? Math.sign(w.speed || 1) * Math.min(4.6, 2 + Math.abs(w.speed) * 3) : 0;

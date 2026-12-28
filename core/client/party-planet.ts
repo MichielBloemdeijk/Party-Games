@@ -106,7 +106,10 @@ export class PartyPlanet {
       n.multiplyScalar(r); v.setXYZ(i, n.x, n.y, n.z);
     }
     g.setAttribute("color", new THREE.BufferAttribute(rgb, 3)); g.computeVertexNormals();
-    const m = new THREE.Mesh(g, surface("grass", { color: "#ffffff", own: true, vertexColors: true, size: 1 })); m.receiveShadow = true; this.globe.add(m);
+    const ground = surface("grass", { color: "#ffffff", own: true, vertexColors: true, size: 1 }), before = ground.onBeforeCompile, key = ground.customProgramCacheKey();
+    // Where a ball gets steep, the pattern is laid on from another side. Without this, that shows as a thin line of dark dots.
+    if (!software && !key.endsWith("-ball")) { ground.onBeforeCompile = (sh, r) => { before.call(ground, sh, r); sh.fragmentShader = sh.fragmentShader.replace("normal = normalize(max(abs(det), 1e-9) * normal - g);", "if (length(g) < abs(det)) normal = normalize(max(abs(det), 1e-9) * normal - g);"); }; ground.customProgramCacheKey = () => `${key}-ball`; }
+    const m = new THREE.Mesh(g, ground); m.receiveShadow = true; this.globe.add(m);
     // Its air, as a soft edge against the dark.
     if (software) return;
     const air = new THREE.Mesh(new THREE.SphereGeometry(ROUND * 1.075, 64, 40), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending,
