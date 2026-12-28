@@ -1,18 +1,32 @@
-import { LAND, LAND_NAMES, PLANETS, systemName } from "../map.ts";
-import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, powered, shielded, shipDef, systemYield, type Buildable, type Improvement, type World } from "../rules.ts";
+import { LAND, LAND_NAMES, systemName } from "../map.ts";
+import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, powered, shielded, shipDef, systemYield, total, type Buildable, type Improvement, type Why, type World } from "../rules.ts";
 import type { FlareState, Fx } from "../schema.ts";
-import type { Kind } from "../spec.ts";
+import { CARDS, type CardId, type Content, type Kind } from "../spec.ts";
+import type { Fight } from "../film.ts";
+import type { Forecast, Luck } from "../forecast.ts";
 import { el } from "../../../core/client/dom.ts";
+import { colorOf, teams } from "../../../core/client/character.ts";
+import { GameHud, type Frame, type Someone } from "../../../core/client/game-hud.ts";
+import { Ranks } from "./ranks.ts";
+import { DOUBT } from "../suns.ts";
+import { unit } from "../../../core/client/game-bits.ts";
+import { sign } from "../../../core/client/game-signs.ts";
+import { face } from "../../../core/client/portraits.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
+import { save, saved } from "../../../core/client/session.ts";
+import { BUILD_SIGNS, CARD_LOOKS, DRAWN, REASONS, type Drawn } from "./signs.ts";
 
 const $ = (id: string) => document.getElementById(id)!;
 const DIRS = ["right", "lower right", "lower left", "left", "upper left", "upper right"];
-const NAMES: Record<Improvement, string> = { mine: "Mining world", shield: "Shield world", fort: "Fortress world", gate: "Hypergate" }, ICONS: Record<Improvement, string> = { mine: "◆", shield: "◎", fort: "⬢", gate: "❂" };
+const NAMES: Record<Improvement, string> = { mine: "Mine", shield: "Shield", fort: "Fortress", gate: "Gate" };
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
+const drawn = (k: Drawn, cls = "") => sign(DRAWN[k], cls);
+/** Text of a card, with the numbers of today in it. */
+export const cardText = (id: CardId, c: Content): string => CARDS[id].text.replace(/\{(\w+)\}/g, (_, k) => String(Math.round(c.nova.main[k as "chest"])));
 
-export interface HudActions { menu(): void; choose(what: Buildable, note: string): void; undo(): void; end(): void; find(id: string): void; next(): void; overview(): void; wonder(): void }
+export interface HudActions { /** Holds up the cards again. */ cards(): void; menu(): void; choose(what: Buildable, note: string): void; undo(): void; end(): void; find(id: string): void; next(): void; overview(): void; wonder(): void; card(id: CardId): void; skip(): void }
 /** What you are doing. `energy` is what your plan leaves. */
-export interface You { owner: number; planning: boolean; locked: boolean; energy: number; canUndo: boolean; chosen: Buildable | null; fresh: number }
+export interface You { owner: number; planning: boolean; locked: boolean; energy: number; canUndo: boolean; chosen: Buildable | null; fresh: number; hand: readonly CardId[]; card: CardId | null; aiming: CardId | null; forecast: Forecast | null; film: boolean; stepping: boolean }
 
 /** What a campaign shows in other places than the other modes. */
 export interface Campaigning {
@@ -20,16 +34,46 @@ export interface Campaigning {
   score(seat: number): string; note(seat: number): string;
   wonder: { cost: Record<Kind, number>; can: boolean; on: boolean } | null;
 }
+/** Something that floats above the map. */
+export interface Label { key: string; kind: "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean; /** Also when it is out of view, at the edge of the screen. */ edge?: boolean; /** The sum of an attack: yours, theirs, their colour, and whether all of it is shown. */ sum?: { mine: Why; wall: Why; color: string; open: boolean } }
+/** 2 ships + 1 shield: symbols with numbers. */
+const sum = (w: Why, defends: boolean): HTMLElement => el("u", {}, ...w.flatMap(([k, n], i) => { const r = REASONS[k]; return [...(i ? [el("i", {}, n < 0 ? "\u2212" : "+")] : []), el("span", { className: k }, r === "crown" ? sign("crown") : drawn(k === "card" && defends ? "shield" : r), String(Math.abs(n)))]; }));
 
+const FINGER = [
+  `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel.</span>`,
+];
+/** For the short modes with burning suns. */
+export const HELP_SUNS: HelpPart[] = [
+  ["How to play", [
+    `<span class="finger">Tap</span><span class="key">Click</span> one of your fleets, and then a star that lights up. Every star you own gives energy.`,
+    "Spend energy on new fleets, mines and shields. Then press Done.",
+    "Everybody plans in secret. When all are done, it all happens at once, and you see it as a film.",
+    "Who has the most stars after the last round wins.",
+  ]],
+  ["Fights", [
+    "The strongest fleet wins. A tie sends both back, and both lose 1.",
+    "Two of your fleets in the same place become one stronger fleet, up to 4.",
+    "Your fleets also protect the stars next to them. A shield does that too.",
+    "If you take somebody's Capital, you also take half of their energy. They get a new Capital somewhere else.",
+  ]],
+  ["Suns that burst", [
+    "The number above a swollen sun says how many rounds are left. Then it bursts, and burns everything inside the glowing line.",
+    "Only a shield or a Capital survives that. The burnt stars are free again, and give 3 energy to whoever takes them.",
+    "Suns like big empires best. In the last third of the game they burst twice as wide.",
+    "In the final round more suns start to flicker, with a question mark. Only half of them burst, and nobody knows which.",
+    "Every few rounds you can play one card. Small empires get better ones.",
+  ]],
+  ["Controls", FINGER],
+];
 export const HELP: HelpPart[] = [
   ["How to play", [
-    "Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between them.",
+    "Every light is a star system. Fleets, supplies and protection only travel along the lanes between them.",
     "Systems connected to your Capital earn energy each round. Fleets, shields and gates cost upkeep.",
-    "Click or tap a fleet, then a marked system. Fleets cross your own space and can enter one new system.",
+    `<span class="finger">Tap</span><span class="key">Click</span> a fleet, then a marked system. Fleets cross your own space and can enter one new system.`,
     "Fly two fleets together to join them, to at most strength 4.",
-    "Each planet has room for one improvement. Mining worlds earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mining world. Shield and fortress worlds protect their own system and the ones around it.",
+    "Each planet has room for one improvement. Mines earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mine. Shields and fortresses protect their own system and the ones around it.",
     "Capture a Capital and that empire loses all its energy. Its Capital moves to a random system. An empire without two connected systems is out.",
-    "Hypergates are expensive, but fleets fly from your gate to any other gate in one step. Whoever captures a gate can use the network too, so protect them.",
+    "Gates are expensive, but fleets fly from your gate to any other gate in one step. Whoever captures a gate can use the network too, so protect them.",
   ]],
   ["Everybody moves at once", [
     "You plan in secret. When everybody is done, all plans happen at the same moment, so being fast does not help.",
@@ -41,22 +85,29 @@ export const HELP: HelpPart[] = [
     "If your energy runs out, you lose all your fleets. Strong ones cost much more upkeep than weak ones.",
     "Fleets without a connection to your Capital lose 1 strength each round.",
     "Storms make a system worthless, and spread to empty systems. Fly a fleet in to clear one, for a little energy. Wrecks turn into storms after a round.",
-    "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress world covers them. Afterwards those systems earn extra for a round.",
+    "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress covers them. Afterwards those systems earn extra for a round.",
     "After the final round only the largest empire survives.",
   ]],
-  ["Controls", [
-    `<span class="finger">Drag to move the view, and pinch to zoom. Tap a system to see what is there. Tap an empty place to cancel.</span><span class="key">Drag to move the view, scroll or pinch to zoom, C whole galaxy. 1 to 8 build, Z undo, Space next fleet, Enter done, right mouse button or X cancel.</span>`,
-  ]],
+  ["Controls", FINGER],
 ];
+const ICON = '<path d="M12 1.500 14.600 9.400 22.500 12 14.600 14.600 12 22.500 9.400 14.600 1.500 12 9.400 9.400Z"/>';
 
 export class FlareHud {
   private keys: Record<string, string> = {};
   private act: HudActions;
-  readonly help = new Help("flare");
+  readonly help: Help;
+  readonly game: GameHud;
+  private labels = new Map<string, { box: HTMLElement; key: string }>();
   constructor(act: HudActions) {
     this.act = act;
-    $("info").append(el("button", { onclick: act.menu }, "Menu", el("span", { className: "key" }, " (Esc)")), this.help.button(), el("button", { className: "finger", onclick: act.overview }, "Whole galaxy"));
-    this.help.set(HELP);
+    // The first turn explains itself, so the rules wait until somebody asks for them.
+    if (!saved("flare-help")) save("flare-help", "seen");
+    this.help = new Help("flare");
+    const help = this.help.button(); help.className = "gh-menu ask"; help.title = "How to play (H)"; help.replaceChildren("?");
+    $("info").append(el("button", { className: "gh-menu", title: "Menu (Esc)", onclick: act.menu }, sign("menu")), help, el("button", { className: "finger gh-menu", title: "Whole galaxy", onclick: act.overview }, drawn("galaxy")));
+    this.help.set(HELP_SUNS);
+    this.game = new GameHud({ menu: act.menu });
+    $("skip").append(drawn("skip"), el("b", {}, "Skip")); $("skip").onclick = () => { act.skip(); $("skip").blur(); };
   }
   explain(parts: HelpPart[]): void { this.help.set(parts); }
 
@@ -67,78 +118,195 @@ export class FlareHud {
     $(id).replaceChildren(...build());
   }
 
-  update(s: FlareState, w: World, you: You, color: (o: number) => string, camp?: Campaigning): void {
-    const mode = w.content.modes[s.mode], playing = s.phase === "playing", together = !!mode?.together, me = you.owner, self = me ? s.players.get(s.seats[me - 1]) : undefined, now = s.players.get(s.seats[s.turn]);
-    const waiting = [...s.seats].map((id) => s.players.get(id)).filter((p) => p?.alive && !p.locked).map((p) => p!.name);
-    const title = s.phase === "results" ? s.winner : s.phase === "countdown" ? String(Math.max(1, Math.ceil(s.timer))) : you.planning ? "Plan your round" : !together ? `${now?.name ?? "…"} is planning`
-      : !waiting.length ? "Here we go" : `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}`;
-    const last = Math.round(mode?.finalRound ?? 0), final = last > 0 && s.round >= last;
-    const flare = final ? "Final round: only the largest empire survives" : !s.flareIn ? "" : s.flareIn === 1 ? `Flare after this round: ${DIRS[s.flareDir]}` : `Flare in ${s.flareIn} rounds: ${DIRS[s.flareDir]}`;
-    const clock = playing && mode?.turnTime ? `${s.clock}s` : "", lead = together ? me : s.turn + 1;
-    if (camp) this.campaignTurn(s, camp, title, flare, you);
-    else this.part("turn", [title, flare, clock, s.round, lead, last], () => {
-      const b = el("b", {}, title);
-      if (playing && lead) b.style.color = color(lead);
-      return [b, el("span", {}, [`Round ${s.round}${last ? ` of ${last}` : ""}`, clock].filter(Boolean).join(" · ")), el("small", { className: s.flareIn === 1 || final ? "soon" : "" }, flare)];
-    });
-    $("turn").classList.toggle("mine", you.planning);
-    $("turn").classList.toggle("hurry", !!camp?.head.hurry || you.planning && !!mode?.turnTime && s.clock <= 10);
+  // ---------------------------------------------------------------- every frame, outside a campaign
 
+  /** Everything that the screen kit draws. `counts` is how many systems every seat has in the picture. */
+  frame(s: FlareState, c: Content, you: You, me: string, counts: readonly number[], color: (o: number) => string, capitals: ReadonlyMap<string, { x: number; y: number }>, hold: boolean, on: boolean, dt: number): void {
+    const root = $("gh"), mode = c.modes[s.mode], playing = s.phase === "playing";
+    root.hidden = !on;
+    document.body.classList.toggle("fl-kit", on);
+    if (!on) { $("track").hidden = true; return; }
+    const last = Math.round(mode?.finalRound ?? 0), seats = [...s.seats], people: Someone[] = [];
+    // A team shares its systems, and its place.
+    const size = seats.map((id, n) => (s.players.get(id)?.alive ? counts[n + 1] ?? 0 : 0)), side = seats.map((id, n) => (teams.count ? s.players.get(id)?.team ?? 0 : n)), all = new Map<number, number>();
+    side.forEach((t, n) => all.set(t, (all.get(t) ?? 0) + size[n]));
+    seats.forEach((id, n) => {
+      const p = s.players.get(id);
+      if (p) people.push({ id, name: p.name, color: color(n + 1), skin: (c.skins[p.skin] ?? Object.values(c.skins)[0]) as never, points: size[n], text: String(size[n]), out: !p.alive, ...(s.phase === "results" ? { place: 1 + [...all.values()].filter((v) => v > all.get(side[n])!).length } : {}) });
+    });
+    const waiting = seats.filter((id) => { const p = s.players.get(id); return p?.alive && !p.locked && !p.bot && id !== me; }).map((id) => s.players.get(id)!.name);
+    const line = !playing || you.film ? "" : you.locked && waiting.length ? `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}` : !mode.together && !you.planning ? `${s.players.get(seats[s.turn])?.name ?? "Somebody"} is planning` : "";
+    const f: Frame = {
+      phase: hold && s.phase === "results" ? "playing" : s.phase, timer: s.timer, me, touch: document.body.classList.contains("touch"),
+      card: { name: "Flare", icon: ICON, goal: mode?.suns ? "Rule the most stars" : "Conquer the galaxy", about: mode?.suns ? "Everybody plans in secret, and then it all happens at once. Get out before a sun bursts!" : "Everybody plans in secret, and then it all happens at once.", colors: ["#7a1f3d", "#1c0f33", "#ffb03b"] },
+      people, actions: s.phase === "countdown" ? [{ label: "Fly", key: "Click", how: "Pick a fleet, then a star", sign: "launch" }, { label: "Done", key: "Enter", how: "Done? All plans happen at once", sign: "star" }] : [],
+      clock: playing && mode?.turnTime && you.planning ? s.clock : null, line, heads: you.film || !playing ? new Map() : capitals, hold, winner: teams.count && s.phase === "results" ? s.winner.replace(/ wins?!?$/, "") : undefined,
+    };
+    this.game.update(f, dt);
+    if (!this.ranks.root.isConnected) $("gh").append(this.ranks.root);
+    this.ranks.update(people, me, f.phase === "playing", dt);
+    this.track(s, c, last, playing, you.film ? s.round - 1 : Math.min(last, s.round));
+  }
+  private ranks = new Ranks();
+  /** All rounds as dots, with a flame where a sun will burst. */
+  private track(s: FlareState, c: Content, last: number, on: boolean, round: number): void {
+    const box = $("track"); box.hidden = !on || last < 2 || last > 30;
+    if (box.hidden) return;
+    const hot = new Set<number>(); for (const v of s.suns) if (v && v !== DOUBT) hot.add(s.round + v - 1);
+    const late = Math.floor((last * 2) / 3), suns = c.modes[s.mode].suns;
+    this.part("track", [round, last, [...hot]], () => Array.from({ length: last }, (_, k) => {
+      const r = k + 1, e = el("i", { className: [r < round ? "past" : r === round ? "now" : "", suns && r > late ? "late" : "", hot.has(r) ? "hot" : "", r === last ? "end" : ""].join(" ").trim() });
+      if (r === last) e.append(sign("crown")); else if (hot.has(r)) e.append(drawn("flame"));
+      if (r === round) e.append(el("b", {}, String(r)));
+      return e;
+    }));
+  }
+
+  // ---------------------------------------------------------------- labels above the map
+
+  place(all: readonly Label[], project: (i: number, high: number) => { x: number; y: number }): void {
+    const root = $("marks"), used = new Set<string>();
+    for (const l of all) {
+      used.add(l.key);
+      let b = this.labels.get(l.key);
+      if (!b) { b = { box: el("div"), key: "" }; root.append(b.box); this.labels.set(l.key, b); }
+      const v = l.sum, key = `${l.kind}${l.n ?? ""}${l.hot}${l.ghost}${v ? `${v.color}${v.open}${v.mine}|${v.wall}` : ""}`;
+      if (b.key !== key) {
+        b.key = key; b.box.className = `fl-mark ${l.kind}${l.hot ? " hot" : ""}${l.ghost ? " ghost" : ""}`;
+        const pic: Drawn = l.kind === "sun" || l.kind === "burn" || l.kind === "fire" ? "flame" : l.kind === "cold" ? "snow" : l.kind === "go" ? "check" : l.kind === "risk" ? "ask" : "shield";
+        b.box.replaceChildren(el("div", {}, ...(l.kind === "danger" ? [sign("skull")] : [drawn(pic)]), ...(v ? [el("b", {}, String(total(v.mine))), el("em", {}, total(v.mine) > total(v.wall) ? ">" : total(v.mine) < total(v.wall) ? "<" : "="), el("b", { className: "foe" }, String(total(v.wall)))] : l.n === undefined ? [] : [el("b", {}, l.n === DOUBT ? "?" : String(l.n))]), ...(v?.open ? [el("div", { className: "sum" }, sum(v.mine, false), el("em", {}, "vs"), sum(v.wall, true))] : [])));
+        if (v) b.box.style.setProperty("--foe", v.color);
+      }
+      const p = project(l.at, l.high ?? 0), u = unit();
+      if (l.edge) { const low = innerHeight - (parseFloat(document.body.style.getPropertyValue("--bar")) || 0) - 34, x = Math.max(44, Math.min(innerWidth - 44, p.x)), y = Math.max(innerWidth < innerHeight ? 176 : 118, Math.min(low, p.y)), away = Math.hypot(p.x - x, p.y - y) > 30; b.box.classList.toggle("edge", away); if (away) { b.box.style.setProperty("--turn", `${Math.atan2(p.y - y, p.x - x).toFixed(2)}rad`); p.x = x; p.y = y; } }
+      else if (v) { p.x = Math.max(100 * u, Math.min(innerWidth - 150 * u, p.x)); p.y = Math.min(p.y, innerHeight - (parseFloat(document.body.style.getPropertyValue("--bar")) || 0) - 30 * u); }
+      const out = p.x < -30 || p.x > innerWidth + 30 || p.y < -30 || p.y > innerHeight + 30;
+      if (b.box.hidden !== out) b.box.hidden = out;
+      if (!out) b.box.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+    }
+    for (const [k, b] of this.labels) if (!used.has(k)) { b.box.remove(); this.labels.delete(k); }
+  }
+
+  // ---------------------------------------------------------------- your orders
+
+  update(s: FlareState, w: World, you: You, color: (o: number) => string, camp?: Campaigning): void {
+    const mode = w.content.modes[s.mode], me = you.owner, self = me ? s.players.get(s.seats[me - 1]) : undefined, playing = s.phase === "playing";
+    if (camp) this.campaign(s, w, camp, you, color); else { $("turn").hidden = $("scores").hidden = true; }
+    $("turn").hidden = $("scores").hidden = !camp;
+    $("skip").hidden = !you.film;
+    document.body.classList.toggle("fl-film", you.film);
+    $("bar").hidden = !self?.alive || !playing || you.film || (!!camp && !camp.planning);
+    const showHand = you.planning && !camp && you.hand.length > 0 && !you.card;
+    this.hand(showHand, you, w);
+    if (!self?.alive || !playing) return;
+    if (me) { document.body.style.setProperty("--mine", color(me)); }
+    const active = you.planning, money = budget(w, me, powered(w, me)), all: readonly Buildable[] = mode.suns ? ["ship1", "mine", "shield"] as Buildable[] : BUILDABLES, costs = all.map((b) => costOf(w, me, b)), left = you.energy + money.net, f = you.forecast;
+    this.part("bar", [active, you, money, costs, w.content.ships, camp?.goods, camp?.wonder, s.mode], () => {
+      const goods = camp?.goods, amount = (icon: string, k: Kind) => el("div", {}, icon, el("b", {}, String(goods!.purse[k])), el("small", {}, signed(goods!.yields[k])));
+      const gain = f ? f.then - f.now + f.burning.filter((i) => w.start[i] === me).length : 0, loss = f ? f.burning.filter((i) => w.start[i] === me).length : 0;
+      const wallet = goods ? el("div", { className: "wallet goods" + (left < 0 ? " low" : ""), title: `${money.income} energy earned, ${money.upkeep} upkeep` }, amount("⚡", "energy"), amount("💎", "minerals"), ...(goods.science ? [amount("🧪", "science")] : []), ...(left < 0 ? [el("small", { className: "bad" }, "You will lose all fleets!")] : []))
+        : el("div", { className: "wallet" + (left < 0 ? " low" : "") },
+          el("div", { className: "energy", title: `${money.income} energy earned, ${money.upkeep} upkeep` }, drawn("bolt"), el("b", {}, String(you.energy)), el("small", {}, signed(money.net))),
+          ...(f ? [el("div", { className: "stars", title: "Systems now, and after this round if nobody stops you" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later", title: loss ? "These burn at the end of this round" : "These burn later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : []))] : []),
+          ...(left < 0 ? [el("small", { className: "bad" }, "You will lose all fleets!")] : []));
+      const r = w.content.world.main, area = mode.suns ? "all stars around it" : r.shieldReach > 1 ? `your systems up to ${r.shieldReach} lanes away` : "the systems next to it";
+      const items = all.map((b, i) => {
+        const strength = isShip(b) ? Number(b[4]) : 0, def = strength ? shipDef(w.content, strength) : null;
+        const note = mode.suns && strength ? "A new fleet. On top of an old one it makes that one stronger" : def ? `Strength ${strength}, range ${def.range}, upkeep ${def.upkeep}` : b === "mine" ? camp ? "Gives more of what its star gives. Needs a lane to your Capital or another mine" : `${r.mineYield} energy every round. Goes next to your Capital or another mine` : b === "shield" ? `Protects ${area} with ${r.shieldDefence}${mode.suns ? ", also when a sun bursts" : `, upkeep ${r.shieldUpkeep}`}` : b === "fort" ? `Protects ${area} with ${r.fortDefence}, upkeep ${r.fortUpkeep}. Can replace a shield` : `Fleets jump to any other gate, also those of enemies, and they to yours. Supplies jump between your own. Upkeep ${r.gateUpkeep}`;
+        return el("button", { className: `item ${b}` + (b === you.chosen ? " on" : ""), disabled: !active || (camp && !strength ? camp.goods.purse.minerals : you.energy) < costs[i], title: `${note} (${i + 1})`, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.choose(b, note); } },
+          el("em", {}, drawn(BUILD_SIGNS[b]), ...(strength > 1 ? [el("i", { className: "n" }, String(strength))] : [])), el("b", {}, mode.suns && strength ? "Fleet" : def?.name ?? NAMES[b as Improvement]), el("span", {}, ...(camp ? [`${costs[i]}${strength ? "⚡" : "💎"}`] : [drawn("bolt"), String(costs[i])])), ...(mode.suns && !camp ? [el("i", { className: "gives" }, ...(strength ? [drawn("fleet"), "+1"] : b === "mine" ? [drawn("bolt"), signed(r.mineYield)] : [drawn("shield"), `+${r.shieldDefence}`, drawn("flame")]))] : []));
+      });
+      if (camp?.wonder) { const x = camp.wonder; items.push(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, title: "One part of a wonder. Every part gives stars after each chapter, to whoever has that system", onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, sign("crown")), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`))); }
+      const button = (kids: (Node | string)[], className: string, disabled: boolean, go: () => void, title = "") => el("button", { className, disabled, title, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); go(); } }, ...kids);
+      return [wallet, el("div", { className: `items n${items.length}` }, ...items), el("div", { className: "acts" },
+        button([drawn("undo")], "undo", !active || !you.canUndo, this.act.undo, "Undo (Z)"),
+        you.locked ? button([drawn("close"), el("b", {}, "Wait!")], "end wait", !playing, this.act.end, "Change your plan (Enter)") : button([drawn("check"), el("b", {}, "Done")], "end" + (active && !you.fresh && !showHand ? " on" : ""), !active, this.act.end, "Done (Enter)"))];
+    });
+  }
+  /** Three cards in a fan. They step aside while you do something on the map. */
+  private hand(on: boolean, you: You, w: World): void {
+    const box = $("hand"); box.hidden = !on;
+    box.classList.toggle("aside", on && (you.stepping || !!you.aiming)); box.classList.toggle("aiming", !!you.aiming);
+    if (!on) { this.keys.hand = ""; return; }
+    this.part("hand", [you.hand, you.aiming], () => [el("h3", {}, you.aiming ? "Pick a place" : "Pick a card"), ...you.hand.map((id, i) => {
+      const [pic, c] = CARD_LOOKS[id], e = el("button", { className: "fl-card" + (you.aiming === id ? " on" : ""), onclick: (x) => { (x.currentTarget as HTMLElement).blur(); if (box.classList.contains("aside") && !box.classList.contains("aiming")) this.act.cards(); else this.act.card(id); } },
+        el("em", {}, pic === "skull" ? sign("skull") : drawn(pic)), el("b", {}, CARDS[id].name), el("span", {}, cardText(id, w.content)));
+      e.style.setProperty("--c", c); e.style.setProperty("--k", String(i - (you.hand.length - 1) / 2)); e.style.setProperty("--i", String(i));
+      return e;
+    })]);
+  }
+
+  // ---------------------------------------------------------------- the film
+
+  versus(f: Fight | null, s: FlareState, c: Content, color: (o: number) => string, order: readonly number[] = []): void {
+    const box = $("versus");
+    if (!f) { box.classList.add("off"); return; }
+    const seat = (o: number) => s.players.get(s.seats[o - 1]);
+    // Everybody shows why they are this strong, and what that makes together.
+    const side = (o: number, why: Why, defends: boolean) => { const p = seat(o), e = el("div", { className: "side" }, p ? face(color(o), (c.skins[p.skin] ?? Object.values(c.skins)[0]) as never) : "", el("div", { className: "who" }, el("b", {}, p?.name ?? "Nobody"), sum(why, defends)), el("strong", {}, String(total(why)))); e.style.setProperty("--c", o ? color(o) : "#8b93ad"); e.dataset.o = String(o); return e; };
+    const sides = [...f.sides].sort((a, b) => b.strength - a.strength).map((x) => side(x.by, x.why, false));
+    if (f.holder) sides.push(side(f.holder, f.why.length ? f.why : [["fleet", f.guard]], true));
+    // The names stand in the same order as the ships.
+    const place = (e: HTMLElement) => { const n = order.indexOf(Number(e.dataset.o)); return n < 0 ? 9 : n; }; sides.sort((a, b) => place(a) - place(b));
+    box.replaceChildren(...sides.slice(0, 3).flatMap((e, i) => (i ? [el("em", {}, "vs"), e] : [e])));
+    box.hidden = false; box.className = ""; void box.offsetWidth; box.className = `in n${sides.length}`;
+  }
+  /** How many of your systems a burst takes, while it happens, and then a few words about it. */
+  toll(n: number, text: string, others: { color: string; skin: unknown; n: number }[] = []): void {
+    const box = $("toll"), key = n < 0 ? "" : `${n}|${text}|${others.map((o) => o.color + o.n)}`;
+    if (this.keys.toll === key) return;
+    this.keys.toll = key; box.hidden = !key || !n && !text && !others.length;
+    box.replaceChildren(...(n > 0 ? [el("b", {}, drawn("sun"), signed(-n))] : []), ...(text ? [el("span", {}, text)] : []), ...(others.length ? [el("div", { className: "others" }, ...others.map((o) => { const e = el("i", {}, face(o.color, o.skin as never), el("em", {}, signed(-o.n))); e.style.setProperty("--c", o.color); return e; }))] : []));
+  }
+  /** Takes away everything that was said. */
+  hush(): void { document.querySelector(".gh-calls")?.replaceChildren(); }
+  verdict(f: Fight, draw = false): void {
+    $("versus").classList.add("slam");
+    if (draw) { const all = f.sides.every((s) => !s.left); $("versus").append(el("p", {}, all ? "Nobody is left" : f.sides.length > 1 ? "Both turn back" : "It turns back")); $("versus").classList.add("draw"); return; }
+    for (const e of $("versus").querySelectorAll<HTMLElement>(".side")) e.classList.add(Number(e.dataset.o) === f.winner ? "wins" : "loses");
+  }
+
+  // ---------------------------------------------------------------- what is where
+
+  /** On a big screen while nobody plays. */
+  idle(text: string): void { $("turn").hidden = false; this.part("turn", ["idle", text], () => [el("b", {}, "Flare"), el("span", {}, text)]); }
+  private campaign(s: FlareState, w: World, camp: Campaigning, you: You, color: (o: number) => string): void {
+    const together = !!w.content.modes[s.mode]?.together, me = you.owner, { title, sub, small } = camp.head, waiting = [...s.seats].map((id) => s.players.get(id)).filter((p) => p?.alive && !p.locked).map((p) => p!.name);
+    const plan = s.phase === "results" ? s.winner : s.phase === "countdown" ? String(Math.max(1, Math.ceil(s.timer))) : you.planning ? "Plan your round" : !waiting.length ? "Here we go" : `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}`;
+    const text = s.phase === "playing" ? title || plan : plan, clock = s.phase === "playing" && camp.planning ? `${s.clock}s` : "", flare = !s.flareIn ? "" : s.flareIn === 1 ? `Flare after this round: ${DIRS[s.flareDir]}` : `Flare in ${s.flareIn} rounds: ${DIRS[s.flareDir]}`, soon = camp.planning && !!flare;
+    this.part("turn", [text, sub, small, clock, flare, soon, s.flareIn === 1, you.planning], () => [el("b", {}, text), el("span", {}, [small, clock].filter(Boolean).join(" · ")), el("small", { className: soon && s.flareIn === 1 ? "soon" : "" }, soon ? flare : sub)]);
+    $("turn").classList.toggle("mine", you.planning); $("turn").classList.toggle("hurry", camp.head.hurry);
     const rows = [...s.seats].map((id, n) => ({ id, n, p: s.players.get(id) })).filter((r) => r.p);
-    this.part("scores", rows.map((r) => [r.p!.name, r.p!.kos, r.p!.alive, r.p!.locked, !together && r.n === s.turn, color(r.n + 1), camp?.score(r.n), camp?.note(r.n), camp?.planning]), () => rows.map(({ id, n, p }) => {
-      const dot = el("i"), row = el("button", { className: [p!.alive ? "" : "out", !together && n === s.turn ? "now" : "", n === me - 1 ? "me" : ""].join(" "), title: "Show this empire", onclick: () => this.act.find(id) }, dot, el("span", {}, p!.name), el("span", { className: "ok" }, camp?.note(n) || (p!.alive && p!.locked && (!camp || camp.planning) ? "✓" : "")), el("span", {}, camp ? camp.score(n) : p!.alive ? `${p!.kos}%` : "fallen"));
+    this.part("scores", rows.map((r) => [r.p!.name, r.p!.alive, r.p!.locked, !together && r.n === s.turn, color(r.n + 1), camp.score(r.n), camp.note(r.n), camp.planning]), () => rows.map(({ id, n, p }) => {
+      const dot = el("i"), row = el("button", { className: [p!.alive ? "" : "out", n === me - 1 ? "me" : ""].join(" "), title: "Show this empire", onclick: () => this.act.find(id) }, dot, el("span", {}, p!.name), el("span", { className: "ok" }, camp.note(n) || (p!.alive && p!.locked && camp.planning ? "✓" : "")), el("span", {}, camp.score(n)));
       dot.style.background = color(n + 1);
       return row;
     }));
-
-    $("bar").hidden = !self?.alive || s.phase === "lobby" || (!!camp && !camp.planning);
-    if (!self?.alive) return;
-    const active = you.planning, money = budget(w, me, powered(w, me)), costs = BUILDABLES.map((b) => costOf(w, me, b)), left = you.energy + money.net;
-    this.part("bar", [active, you, money, costs, together, w.content.ships, camp?.goods, camp?.wonder], () => {
-      const goods = camp?.goods, amount = (icon: string, k: Kind) => el("div", {}, icon, el("b", {}, String(goods!.purse[k])), el("small", {}, signed(goods!.yields[k])));
-      const wallet = goods ? el("div", { className: "wallet goods" + (left < 0 ? " low" : ""), title: `${money.income} energy earned, ${money.upkeep} upkeep` }, amount("⚡", "energy"), amount("💎", "minerals"), ...(goods.science ? [amount("🧪", "science")] : []), ...(left < 0 ? [el("small", { className: "bad" }, "You will lose all fleets!")] : [])) : el("div", { className: "wallet" + (left < 0 ? " low" : "") }, el("b", {}, `${you.energy}`), el("span", {}, `${signed(money.net)} next round`), el("small", {}, left < 0 ? "You will lose all your fleets!" : `${money.income} earned, ${money.upkeep} upkeep`));
-      const r = w.content.world.main;
-      const area = r.shieldReach > 1 ? `your systems up to ${r.shieldReach} lanes away` : "linked systems";
-      const items = BUILDABLES.map((b, i) => {
-        const strength = isShip(b) ? Number(b[4]) : 0, def = strength ? shipDef(w.content, strength) : null;
-        const note = def ? `Strength ${strength}, range ${def.range}, upkeep ${def.upkeep}` : b === "mine" ? camp ? "Gives more of what its star gives. Needs a lane to your Capital or another mining world" : `Earns ${r.mineYield} per round. Needs a lane to your Capital or another mining world` : b === "shield" ? `Protects ${area} with ${r.shieldDefence} against fleets, upkeep ${r.shieldUpkeep}` : b === "fort" ? `Protects ${area} with ${r.fortDefence}, upkeep ${r.fortUpkeep}. Can replace a shield world` : `Fleets jump to any other gate, also those of enemies, and they to yours. Supplies jump between your own. Upkeep ${r.gateUpkeep}`;
-        return el("button", { className: "item" + (b === you.chosen ? " on" : ""), disabled: !active || (camp && !strength ? camp.goods.purse.minerals : you.energy) < costs[i], title: `${note} (${i + 1})`, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.choose(b, note); } },
-          el("em", {}, strength ? "▲".repeat(strength) : ICONS[b as Improvement]), el("b", {}, def?.name ?? NAMES[b as Improvement]), el("span", {}, camp ? `${costs[i]}${strength ? "⚡" : "💎"}` : String(costs[i])));
-      });
-      if (camp?.wonder) { const x = camp.wonder; items.push(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, title: "One part of a wonder. Every part gives stars after each chapter, to whoever has that system", onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, "♛"), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`))); }
-      const button = (label: string, className: string, disabled: boolean, go: () => void) => el("button", { className, disabled, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); go(); } }, label);
-      return [wallet, el("div", { className: "items" }, ...items), el("div", { className: "acts" }, button("Next fleet", "finger", !active || !you.fresh, this.act.next), button("Undo", "", !active || !you.canUndo, this.act.undo),
-        you.locked ? button("Change plan", "", !playing, this.act.end) : button(active && you.fresh ? `Done (${you.fresh} left)` : "Done", "end" + (active && !you.fresh ? " on" : ""), !active, this.act.end))];
-    });
-  }
-
-  /** On a big screen while nobody plays. */
-  idle(text: string): void { this.part("turn", ["idle", text], () => [el("b", {}, "Flare"), el("span", {}, text)]); }
-  private campaignTurn(s: FlareState, camp: Campaigning, plan: string, flare: string, you: You): void {
-    const { title, sub, small } = camp.head, text = s.phase === "playing" ? title || plan : plan, clock = s.phase === "playing" && camp.planning ? `${s.clock}s` : "", soon = camp.planning && !!flare;
-    this.part("turn", [text, sub, small, clock, flare, soon, s.flareIn === 1, you.planning], () => [el("b", {}, text), el("span", {}, [small, clock].filter(Boolean).join(" · ")), el("small", { className: soon && s.flareIn === 1 ? "soon" : "" }, soon ? flare : sub)]);
   }
 
   /** What is in the system under the mouse. `more` is what a campaign adds. */
-  tip(s: FlareState, w: World, i: number, x: number, y: number, more: string[] = []): void {
+  tip(s: FlareState, w: World, i: number, frost: ReadonlySet<number>, more: string[] = []): void {
     const box = $("tip");
-    box.hidden = i < 0;
+    if (box.hidden !== i < 0) box.hidden = i < 0;
     if (i < 0) return;
-    const b = w.board, o = b.owner[i], power = powered(w, o), p = o ? s.players.get(s.seats[o - 1]) : undefined, land = b.land[i], n = PLANETS[land], free = freePlanets(b, i);
-    const lines = [p ? `Belongs to ${p.name}` : "Unclaimed", `${LAND_NAMES[land]}, ${n} ${n === 1 ? "planet" : "planets"}${free < n ? ` (${free} free)` : ""}`, b.ship[i] ? `${shipDef(w.content, b.ship[i]).name}, strength ${b.ship[i]}` : "",
-      [b.build[i] & BUILD.CORE ? "Capital" : "", ...(Object.keys(BIT) as Improvement[]).map((k) => (b.build[i] & BIT[k] ? NAMES[k] : ""))].filter(Boolean).join(", "), isStorm(b.wreck[i]) ? `Storm: earns nothing. ${w.content.world.main.stormReward} energy for clearing it` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", land === LAND.NEBULA ? "Easier to defend" : "",
-      o && !power.has(i) ? "Cut off from its Capital" : `${systemYield(w, i)} energy per round`, o ? `Protection ${defence(w, i, power)}${s.flareIn && shielded(w, i, power) ? ", safe from flares" : ""}` : "", ...more].filter(Boolean);
-    this.part("tip", [i, lines], () => [el("b", {}, systemName(i)), ...lines.map((l) => el("div", {}, l))]);
-    box.style.left = `${Math.min(innerWidth - 230, x + 18)}px`;
-    // Not over the buttons, and not under a finger.
-    const space = $("bar").hidden ? innerHeight : $("bar").getBoundingClientRect().top, h = box.offsetHeight;
-    box.style.top = `${y + 18 + h < space && !document.body.classList.contains("touch") ? y + 18 : Math.max(8, Math.min(space, y - 18) - h)}px`;
+    const b = w.board, o = b.owner[i], power = powered(w, o), p = o ? s.players.get(s.seats[o - 1]) : undefined, land = b.land[i], free = freePlanets(b, i), suns = !!w.content.modes[s.mode]?.suns, burn = w.fire?.get(i) ?? 0, storm = isStorm(b.wreck[i]);
+    const facts: [Drawn | "crown", string][] = [["bolt", o && !power.has(i) ? "0" : `+${systemYield(w, i)}`], ...(o ? [["shield", String(defence(w, i, power))] as [Drawn, string]] : []), ...(b.ship[i] ? [["fleet", String(b.ship[i])] as [Drawn, string]] : []), ...(burn ? [["flame", burn === DOUBT ? "?" : String(burn)] as [Drawn, string]] : [])];
+    if (suns) {
+      if (b.build[i] & BUILD.CORE) facts.unshift(["crown", ""]);
+      if (storm) facts.push(["chest", `+${w.content.world.main.stormReward}`]);
+      if (frost.has(i)) facts.push(["snow", ""]);
+    }
+    const lines = suns ? [] : [p ? p.name : "Free", [b.build[i] & BUILD.CORE ? "Capital" : "", ...(Object.keys(BIT) as Improvement[]).map((k) => (b.build[i] & BIT[k] ? NAMES[k] : ""))].filter(Boolean).join(", "),
+      storm ? `Storm: earns nothing. ${w.content.world.main.stormReward} energy for clearing it` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", o && free ? `Room for ${free} more` : "", land === LAND.NEBULA ? "Easier to defend" : "",
+      o && !power.has(i) ? "Cut off from its Capital" : "", o && s.flareIn && shielded(w, i, power) ? "Safe from flares" : "", ...more].filter(Boolean);
+    this.part("tip", [i, lines, facts], () => [...(suns ? [] : [el("b", {}, systemName(i)), el("small", {}, LAND_NAMES[land])]), el("div", { className: "facts" }, ...facts.map(([k, v]) => el("span", { className: k }, k === "crown" ? sign("crown") : drawn(k), v))), ...lines.map((l) => el("div", {}, l))]);
+    if (p) box.style.setProperty("--c", colorOf(p as never)); else box.style.removeProperty("--c");
   }
 
   event(f: Fx, s: FlareState): void {
-    const text = f.k === "fall" ? `${s.players.get(f.by)?.name ?? "Somebody"} captured the Capital of ${s.players.get(f.id)?.name ?? "an empire"}${f.out ? ", which is now gone" : ""}` : f.k === "broke" ? `${s.players.get(f.id)?.name ?? "Somebody"} ran out of energy and lost all fleets` : f.k === "flare" ? "The black hole flares!" : f.k === "end" ? "The black hole swallows the galaxy" : "";
+    const name = (id: string) => s.players.get(id)?.name ?? "Somebody";
     if (f.k === "clash") return this.clash(systemName(f.at));
-    this.say(text);
+    this.say(f.k === "fall" ? `${name(f.by)} captured the Capital of ${name(f.id)}${f.out ? ", which is now gone" : ""}` : f.k === "broke" ? `${name(f.id)} ran out of energy and lost all fleets` : f.k === "flare" ? "The black hole flares!" : f.k === "end" ? "The black hole swallows the galaxy" : "");
   }
   /** Many fleets can meet in one round, and that is one line. */
   private clash(at: string): void {
@@ -146,7 +314,7 @@ export class FlareHud {
     if (names.length < 2) this.say(`Clash at ${at}`);
     const line = $("feed").lastElementChild as HTMLElement, more = names.length - 3;
     line.dataset.clash = names.join();
-    line.textContent = `Clash at ${names.length < 2 ? at : more > 0 ? `${names.slice(0, 3).join(", ")} and ${more} more` : `${names.slice(0, -1).join(", ")} and ${at}`}`;
+    line.textContent = (`Clash at ${names.length < 2 ? at : more > 0 ? `${names.slice(0, 3).join(", ")} and ${more} more` : `${names.slice(0, -1).join(", ")} and ${at}`}`);
   }
   say(text: string): void {
     if (!text) return;
@@ -156,3 +324,4 @@ export class FlareHud {
     setTimeout(() => line.remove(), 5000);
   }
 }
+export type { Luck };

@@ -1,4 +1,7 @@
 import { schema, t, type SchemaType } from "@colyseus/schema";
+import type { Film } from "./film.ts";
+import type { Hop } from "./drafts.ts";
+import type { CardId } from "./spec.ts";
 import { matchFields, playerFields } from "../../core/shared/schema.ts";
 
 export const Player = schema({
@@ -10,7 +13,7 @@ export const Player = schema({
 export type Player = SchemaType<typeof Player>;
 
 export const FlareState = schema({
-  ...matchFields({ mode: "conquest", level: "ember", bots: 3 }),
+  ...matchFields({ mode: "suns", level: "ember", bots: 3 }),
   botMode: t.string().default("fight"),
   players: t.map(Player),
   /** Player ids in the order of their turns. */
@@ -22,6 +25,10 @@ export const FlareState = schema({
   builds: t.array("uint8"),
   /** See WRECK in rules.ts. */
   wrecks: t.array("uint8"),
+  /** Rounds until this sun bursts, including this one. 0 = calm. */
+  suns: t.array("uint8"),
+  /** 1 for a sun that somebody cooled down. It never swells again. */
+  calm: t.array("uint8"),
   /** The seat that is planning. Only used when people move one by one. */
   turn: t.uint8().default(0),
   /** Goes up whenever planning starts. */
@@ -57,6 +64,8 @@ export type Fx =
   | { k: "undo" }
   | { k: "end" }
   | { k: "flare"; dir: number }
+  /** Everything that happened in a round, to play it back. */
+  | ({ k: "film" } & Film)
   // Only in a campaign. Seats here, not owners.
   | { k: "stage"; stage: string } | { k: "law"; sector: number } | { k: "length"; chapters: number } | { k: "wonder"; at: number; by: number; n: number }
   | { k: "deal"; from: number; to: number; pact?: boolean } | { k: "betray"; from: number; to: number };
@@ -68,4 +77,10 @@ export type Note = { k: "gate"; at: number; by: number };
 export interface Plan {
   serial: number; locked: boolean; canUndo: boolean; energy: number; /** Only in a campaign. */ minerals?: number;
   owners: number[]; ships: number[]; done: number[]; builds: number[]; wrecks: number[];
+  /** Everything that flew, in order. New fleets that go straight into another system count too. */
+  moves: Hop[];
+  /** The cards to choose from, and the one that you play. */
+  hand: CardId[]; card: Played | null;
 }
+/** A card on the table. `at` is what it points at, or -1. */
+export interface Played { id: CardId; at: number; by: number }
