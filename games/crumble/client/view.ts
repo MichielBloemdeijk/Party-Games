@@ -117,6 +117,15 @@ export class View {
   private onFloor(x: number, z: number): boolean { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; }
   private near(x: number, y: number): number { return Math.max(0, 1 - Math.hypot(x - this.focus.x, y - this.focus.z) / 24); }
   private drop(v: { obj: THREE.Object3D; dispose(): void }): void { this.scene.remove(v.obj); v.dispose(); }
+  /** Everything that was flying or standing around goes at once, because the next picture is of another game: practice, or the match after it. */
+  wipe(): void {
+    for (const v of this.bullets.values()) if (v.rocket) this.scene.remove(v.rocket);
+    for (const v of this.bombs.values()) this.drop(v);
+    for (const v of [...this.walls.values(), ...this.obstacles.values()]) this.drop(v.look);
+    for (const a of this.actors.values()) this.undress(a);
+    this.bullets.clear(); this.bombs.clear(); this.walls.clear(); this.obstacles.clear(); this.actors.clear(); this.saving.clear();
+    this.later = []; this.landing = null; this.fresh = true; this.wide = 1; this.pull.x = this.pull.y = 0; this.lean.t = 9; this.rim.t = 0; this.fx.trauma = 0; this.finish = 9; this.wasPlaying = false;
+  }
   private after(t: number, go: () => void): void { this.later.push({ t, go }); }
 
   /** Shows where a dragged bomb would land. */
