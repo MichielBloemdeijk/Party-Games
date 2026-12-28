@@ -16,7 +16,7 @@ After the last round the lights go off for the prizes: third, second, and then t
 Everything is a tap or a click. On a keyboard, 1 to 3 vote and Esc opens the menu. `/party?watch` shows the stage on a big screen.
 
 - **Late?** You take over from the bot with the fewest points. Without bots you start with as many points as the last one has.
-- **Gone for a moment?** Your points stay, and you go on where you were.
+- **Gone for a moment?** Your points stay until the prizes start. Come back before then to keep your place in the final standings.
 - **Which games:** all, only the short ones, or only the long ones. With all, there is a long one to vote for in every third round.
 
 ## Where things are
