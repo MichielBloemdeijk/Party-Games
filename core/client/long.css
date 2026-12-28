@@ -2,7 +2,11 @@
 
 /* The way back from a visit to your ship, on top of the map: visit.ts */
 body.aboard { --visit: calc(48px + env(safe-area-inset-top)); }
-body.aboard #round { top: var(--visit); height: calc(100% - var(--visit)); }
+/* A page that stays loaded between two visits. It comes closer when you go in, and falls back when you leave. */
+.guest { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; z-index: 7; background: #141824; opacity: 0; visibility: hidden; transform: scale(.82); pointer-events: none; transition: opacity .4s, transform .5s cubic-bezier(.5, 0, .3, 1), visibility 0s .5s; }
+.guest.in { opacity: 1; visibility: visible; transform: none; pointer-events: auto; transition: opacity .45s, transform .6s cubic-bezier(.2, .8, .2, 1), visibility 0s; }
+@media (prefers-reduced-motion: reduce) { .guest, .guest.in { transform: none; } }
+body.aboard #round, .guest { top: var(--visit, 48px); height: calc(100% - var(--visit, 48px)); }
 #visit { position: fixed; z-index: 9; inset: 0 0 auto; height: var(--visit); box-sizing: border-box; padding: env(safe-area-inset-top) 6px 0 14px; display: flex; align-items: center; justify-content: center; gap: 14px; background: #161b29; border-bottom: 1px solid var(--line); white-space: nowrap; }
 #visit[hidden] { display: none; }
 #visit span { color: var(--dim); font-size: 13px; } #visit b { color: var(--text); font-variant-numeric: tabular-nums; }
