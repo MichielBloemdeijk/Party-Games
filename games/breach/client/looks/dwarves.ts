@@ -8,13 +8,13 @@ const HAIR = ["#e8762c", "#f1c453", "#8a4a24", "#efe9dd", "#c4552a", "#3f2c26", 
 
 export const dwarves: Look = {
   cut: { sharp: 1, ledge: 0.075, layers: 1, rough: 1, worn: "#ffdcae" },
-  ore: { iron: [0.42, 0.05], gem: [0.34, 1], wood: [0, 0], chest: [0, 0], stone: [0.62, 0] },
+  ore: { iron: [0.36, 0], gem: [0.12, 0.12], wood: [0, 0], chest: [0, 0], stone: [0.62, 0] },
   shapes: {
     keg: () => many(keg),
     log: () => many((g) => { mesh(g, trunk, "#ffffff", [0, 0, 0], [0.5, 0.5, 1], { ...rough, vertexColors: true }); for (const s of [-1, 1]) mesh(g, box, "#2a1a10", [s * 0.09, 0.13, s * 0.507], [0.05, 0.62, 0.02], rough, [0, 0, -s * 0.6]); mesh(g, stick, "#d8c4ae", [0.24, 0.4, 0.14], [0.1, 0.3, 0.1], rough, [0.5, 0, -0.5]); }),
     nugget: () => many((g) => { mesh(g, block, "#ffffff", [0, 0, 0], [1, 0.8, 0.9], { metalness: 0.55, roughness: 0.35 }, [0.3, 0.5, 0.2]); mesh(g, block, "#ffffff", [0.42, -0.1, 0.24], [0.6, 0.5, 0.6], { metalness: 0.55, roughness: 0.35 }, [0.9, 0.2, 0.6]); mesh(g, block, "#ffd9b8", [-0.34, 0.12, -0.2], [0.5, 0.5, 0.5], { metalness: 0.55, roughness: 0.3 }, [0.2, 0.9, 0.3]); }),
     crystal: () => many((g) => {
-      const c = (at: Three, w: number, h: number, turn: Three) => { const m = mesh(g, crystal, "#ffffff", at, [w, h, w], { roughness: 0.12, metalness: 0.1, emissive: "#ffffff", emissiveIntensity: 0.5 }, turn); return m; };
+      const c = (at: Three, w: number, h: number, turn: Three) => { const m = mesh(g, crystal, "#ffffff", at, [w, h, w], { roughness: 0.12, metalness: 0.1, emissive: "#ffffff", emissiveIntensity: 0.1, vertexColors: true }, turn); return m; };
       c([0, 0, 0], 0.34, 1.05, [0, 0.3, 0]); c([0.2, -0.05, 0.12], 0.22, 0.72, [0.5, 0, -0.55]); c([-0.22, -0.05, 0.05], 0.24, 0.62, [0.1, 1, 0.6]); c([0.02, -0.05, -0.2], 0.18, 0.5, [-0.7, 0, 0.1]); c([-0.08, -0.05, 0.24], 0.15, 0.42, [0.8, 0, 0.3]);
     }),
     chest: () => many((g) => {
@@ -32,7 +32,7 @@ export const dwarves: Look = {
       const trunk = (much: number, out: number, up: number, thick: number, n: number) => { const long = [0.82, 1.08, 1.34][Math.floor(some(i * 3 + n) * 3)], slide = (some(i * 5 + n) - 0.5) * 0.14; put("log", shade(color, much), x - out * Math.cos(turn) + slide * Math.sin(turn), up, y + out * Math.sin(turn) + slide * Math.cos(turn), thick, thick, long, 0, turn + (some(i + n * 9) - 0.5) * 0.16, some(i * 7 + n) * TAU); };
       trunk(0.4, 0.24, high * 0.5, 0.4 + A * 0.12, 1); trunk(0.3, -0.22, high * 0.48, 0.44 + B * 0.1, 2); trunk(0.48, (A - 0.5) * 0.16, high * 0.5 + 0.35, 0.34 + B * 0.1, 3);
     } else if (kind === "iron") {
-      const c = shade(color, 1.1);
+      const c = shade(color, 0.8).lerp(GREY, 0.3);
       put("nugget", c, x + (A - 0.5) * 0.4, high * 0.97, y + (B - 0.5) * 0.4, 0.3, 0.3, 0.3, A * 3, B * 6);
       put("nugget", c, x - (A - 0.5) * 0.6, high * 0.95, y - (B - 0.5) * 0.5, 0.18, 0.18, 0.18, B * 3, A * 6);
       for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.44), w = (A - 0.5) * 0.5; put("nugget", c, a + (n % 2 ? w : 0), high * 0.55, b + (n % 2 ? 0 : w), 0.28, 0.28, 0.28, A * 6, B * 6); put("nugget", c, a - (n % 2 ? w : 0), high * 0.25, b - (n % 2 ? 0 : w), 0.18, 0.18, 0.18, B * 6, A * 6); }
@@ -44,7 +44,7 @@ export const dwarves: Look = {
     else if (kind === "keg") put("keg", WHITE, x, 0.02, y, 1.02, 1.02, 1.02, 0, some(i) * 6);
     void rock;
   },
-  shine: { keg: { color: "#ff5a30", r: 2.1, power: 0.55, flicker: 0.12 }, gem: { color: "", r: 3.1, power: 1.15, flicker: 0.12 }, chest: { color: "#ffc04a", r: 1.8, power: 0.7, flicker: 0.1 } },
+  shine: { keg: { color: "#ff5a30", r: 2.1, power: 0.55, flicker: 0.12 }, gem: { color: "", r: 2.5, power: 0.55, flicker: 0.2 }, chest: { color: "#ffc04a", r: 1.8, power: 0.7, flicker: 0.1 } },
 
   character(coat, own) {
     const body = new THREE.Group(), arm = new THREE.Group(), other = new THREE.Group(), head = new THREE.Group(), bag = new THREE.Group(), pick = new THREE.Group(), sword = new THREE.Group(), bow = new THREE.Group(), feet = [new THREE.Group(), new THREE.Group()];
@@ -70,12 +70,12 @@ export const dwarves: Look = {
     mesh(head, drop, hair, [0.17, 0.05, 0], [0.36, 0.56, 0.46], rough, [0, 0, 0.5]); mesh(head, drop, hair2, [0.24, 0.0, 0], [0.2, 0.5, 0.22], rough, [0, 0, 0.55]); mesh(head, hoop, own, [0.4, -0.2, 0], [0.055, 0.13, 0.06], { roughness: 0.4, metalness: 0.4 });
     mesh(head, ball, hair2, [-0.1, 0.03, 0], [0.13, 0.16, 0.19], rough);
     // The helmet: steel, a band in the colour of the clan and a lamp that gives light.
-    const cap = new THREE.Group(); cap.position.set(-0.045, 0.02, 0); cap.rotation.z = 0.3; head.add(cap);
-    const shell = mesh(cap, dome, coat, [-0.01, 0.16, 0], [0.245, 0.27, 0.25], { metalness: 0.35, roughness: 0.42 }), brim = mesh(cap, hoop, IRON, [-0.01, 0.17, 0], [0.238, 0.15, 0.243], metal), ridge = mesh(cap, slab, IRON, [-0.02, 0.32, 0], [0.4, 0.23, 0.07], metal);
-    for (let n = 0; n < 6; n++) { const a = n / 6 * TAU + 0.5; mesh(cap, bead, GOLD, [-0.01 + Math.cos(a) * 0.262, 0.18, Math.sin(a) * 0.267], [0.022, 0.022, 0.022], shiny); }
-    mesh(cap, can, IRON, [0.235, 0.3, 0], [0.085, 0.09, 0.085], metal, [0, 0, -Math.PI / 2]); mesh(cap, can, LAMP, [0.285, 0.3, 0], [0.066, 0.02, 0.066], glow("#ffd98a", 3), [0, 0, -Math.PI / 2]);
-    const horns = [-1, 1].flatMap((s) => [mesh(cap, cone, "#f3e6c9", [0, 0.33, s * 0.31], [0.06, 0.2, 0.06], { roughness: 0.5 }, [s * 1.05, 0, 0]), mesh(cap, cone, "#fff6df", [0, 0.44, s * 0.38], [0.04, 0.17, 0.04], { roughness: 0.5 }, [s * 0.25, 0, 0]), mesh(cap, can, GOLD, [0, 0.29, s * 0.245], [0.07, 0.05, 0.07], shiny, [s * 1.05, 0, 0])]);
-    const crown = [0, 1, 2].map((n) => mesh(cap, gemShape, "#4affd0", [0.14 - n * 0.14, 0.43 - Math.abs(n - 1) * 0.03, 0], [0.045, 0.06, 0.045], glow("#26e8b6", 1.2)));
+    const helmet = new THREE.Group(); helmet.position.set(-0.045, 0.02, 0); helmet.rotation.z = 0.3; head.add(helmet);
+    const shell = mesh(helmet, dome, coat, [-0.01, 0.16, 0], [0.245, 0.27, 0.25], { metalness: 0.35, roughness: 0.42 }), brim = mesh(helmet, hoop, IRON, [-0.01, 0.17, 0], [0.238, 0.15, 0.243], metal), ridge = mesh(helmet, slab, IRON, [-0.02, 0.32, 0], [0.4, 0.23, 0.07], metal);
+    for (let n = 0; n < 6; n++) { const a = n / 6 * TAU + 0.5; mesh(helmet, bead, GOLD, [-0.01 + Math.cos(a) * 0.262, 0.18, Math.sin(a) * 0.267], [0.022, 0.022, 0.022], shiny); }
+    mesh(helmet, can, IRON, [0.235, 0.3, 0], [0.085, 0.09, 0.085], metal, [0, 0, -Math.PI / 2]); mesh(helmet, can, LAMP, [0.285, 0.3, 0], [0.066, 0.02, 0.066], glow("#ffd98a", 3), [0, 0, -Math.PI / 2]);
+    const horns = [-1, 1].flatMap((s) => [mesh(helmet, cone, "#f3e6c9", [0, 0.33, s * 0.31], [0.06, 0.2, 0.06], { roughness: 0.5 }, [s * 1.05, 0, 0]), mesh(helmet, cone, "#fff6df", [0, 0.44, s * 0.38], [0.04, 0.17, 0.04], { roughness: 0.5 }, [s * 0.25, 0, 0]), mesh(helmet, can, GOLD, [0, 0.29, s * 0.245], [0.07, 0.05, 0.07], shiny, [s * 1.05, 0, 0])]);
+    const crown = [0, 1, 2].map((n) => mesh(helmet, gemShape, "#4affd0", [0.14 - n * 0.14, 0.43 - Math.abs(n - 1) * 0.03, 0], [0.045, 0.06, 0.045], glow("#26e8b6", 1.2)));
     // Arms with big gloves. The right one holds the tool.
     const limb = (to: THREE.Group) => { mesh(to, ball, coat, [0.05, 0, 0], [0.13, 0.1, 0.1], { roughness: 0.85 }); mesh(to, can, dark, [0.16, 0, 0], [0.075, 0.1, 0.075], { roughness: 0.85 }, [0, 0, Math.PI / 2]); mesh(to, can, "#7b5233", [0.21, 0, 0], [0.088, 0.05, 0.088], rough, [0, 0, Math.PI / 2]); mesh(to, slab, "#8d5f3a", [0.28, 0, 0], [0.15, 0.14, 0.15], rough); };
     arm.position.set(0.02, 0.48, 0.27); limb(arm); other.position.set(0.02, 0.47, -0.27); body.add(other); limb(other);
@@ -92,7 +92,7 @@ export const dwarves: Look = {
     bag.position.set(-0.27, 0.42, -0.02); body.add(bag); mesh(bag, ball, "#a77c4a", [-0.03, 0, 0], [0.17, 0.2, 0.21], rough); mesh(bag, hoop, "#6b4526", [-0.04, 0.17, 0], [0.09, 0.12, 0.11], rough); mesh(bag, block, "#7e5a34", [-0.17, -0.05, 0.02], [0.06, 0.13, 0.17], rough);
     mesh(bag, gemShape, "#5cf2d6", [-0.04, 0.21, 0.04], [0.055, 0.07, 0.055], glow("#26e8b6", 0.9)); mesh(bag, block, "#ff9a5c", [-0.06, 0.2, -0.05], [0.08, 0.08, 0.08], metal, [0.4, 0.4, 0]);
     return {
-      body, arm, feet, pick, sword, bow, head, other, bag, sway: 0.13, hop: 0.09,
+      body, arm, feet, pick, sword, bow, head, other, bag, cap: helmet, sway: 0.13, hop: 0.09,
       wear(p) {
         const M = ["#a98a6a", "#9aa3b2", "#dfe7f2", GOLD], set = (m: THREE.Mesh, c: string) => (m.material as THREE.MeshStandardMaterial).color.set(c);
         for (const m of point) set(m, M[p.pick]); studs.visible = p.pick > 2; rings.visible = p.pick > 1;
@@ -157,16 +157,20 @@ export const dwarves: Look = {
     frame(g) { for (const s of [-1, 1]) { mesh(g, slab, "#7a5130", [0, 0.6, s * 0.44], [0.17, 1.2, 0.15], rough); mesh(g, slab, DARK, [0, 0.05, s * 0.44], [0.26, 0.1, 0.2], rough); mesh(g, slab, "#6a4527", [0, 1.02, s * 0.34], [0.1, 0.34, 0.09], rough, [s * 0.75, 0, 0]); } mesh(g, slab, "#8c5e37", [0, 1.24, 0], [0.2, 0.17, 1.28], rough); for (const s of [-1, 1]) mesh(g, can, IRON, [0, 1.24, s * 0.44], [0.13, 0.05, 0.13], metal, [0, 0, 0]);
       mesh(g, box, "#2b2320", [0.13, 1.1, 0.26], [0.02, 0.2, 0.02]); mesh(g, can, IRON, [0.13, 1.03, 0.26], [0.07, 0.04, 0.07], metal); mesh(g, bead, LAMP, [0.13, 0.95, 0.26], [0.062, 0.075, 0.062], glow("#ffb648", 3)); mesh(g, can, IRON, [0.13, 0.87, 0.26], [0.07, 0.03, 0.07], metal); },
     lamp: { color: "#ffab4a", r: 4.4, power: 1.25, flicker: 0.1, dx: 0.13, dy: 0.2, up: 1 },
-    plant(g) { for (const [x, z, h, r] of [[0, 0, 0.3, 0.15], [0.17, 0.08, 0.2, 0.1], [-0.13, 0.12, 0.15, 0.085], [0.04, -0.15, 0.12, 0.06]] as const) { mesh(g, stick, "#d5e8e0", [x, h / 2, z], [0.03, h, 0.03], glow("#2a8f8a", 0.3)); mesh(g, cap, "#4fd8d0", [x, h - 0.02, z], [r, r * 0.8, r], glow("#1fb5c4", 1)); mesh(g, bit, "#e8fffb", [x + r * 0.4, h + r * 0.5, z + r * 0.3], [r * 0.2, r * 0.12, r * 0.2], glow("#9ff", 0.8)); } },
-    plantLight: { color: "#35d6d8", r: 1.7, power: 0.7, flicker: 0.08 },
+    // Pale violet, and not brighter than anybody who walks there: a stem, a lighter underside and spots.
+    plant(g) { for (const [x, z, h, r] of [[0, 0, 0.34, 0.17], [0.19, 0.09, 0.22, 0.12], [-0.15, 0.13, 0.16, 0.095], [0.04, -0.17, 0.13, 0.07]] as const) {
+      mesh(g, can, "#cfc3b4", [x, h / 2, z], [r * 0.3, h, r * 0.3], rough); mesh(g, can, "#cdb6d8", [x, h - r * 0.04, z], [r * 0.86, r * 0.16, r * 0.86], glow("#7a55a8", 0.1)); mesh(g, cap, "#75698a", [x, h, z], [r, r * 0.62, r], glow("#4a3a68", 0.08));
+      for (const [a, up] of [[0.7, 0.45], [2.1, 0.5], [3.6, 0.42], [5.1, 0.55]]) mesh(g, bit, "#d9d0de", [x + Math.cos(a) * r * 0.66, h + r * up * 0.78, z + Math.sin(a) * r * 0.66], [r * 0.17, r * 0.12, r * 0.17], glow("#9a7cc4", 0.1));
+    } },
+    plantLight: { color: "#8a62c8", r: 1.5, power: 0.24, flicker: 0.08 },
     stone(g) { mesh(g, block, "#ffffff", [0, 0.09, 0], [0.26, 0.2, 0.22], rough, [0.2, 0.5, 0.1]); mesh(g, block, "#d9d4cf", [0.2, 0.05, 0.1], [0.14, 0.11, 0.12], rough, [0.5, 0.2, 0.3]); mesh(g, block, "#eae5e0", [-0.1, 0.035, 0.19], [0.09, 0.08, 0.08], rough, [0.1, 1, 0.3]); },
     rail: ["#6a4a2e", "#9aa0ad"],
   },
   floor: { second: "#7d6a58", stones: 1, wet: 0.5, kind: "dirt" },
 };
-const WHITE = new THREE.Color("#ffffff");
+const WHITE = new THREE.Color("#ffffff"), GREY = new THREE.Color("#5d4a44");
 /** A crystal that stands on its foot, and a big cut gem. */
-const crystal = (() => { const g = new THREE.CylinderGeometry(0.62, 0.8, 0.7, 6).translate(0, 0.35, 0).toNonIndexed(), t = new THREE.ConeGeometry(0.62, 0.32, 6).translate(0, 0.86, 0).toNonIndexed(), all = new THREE.BufferGeometry(); const a = [...g.attributes.position.array, ...t.attributes.position.array]; all.setAttribute("position", new THREE.Float32BufferAttribute(a, 3)); all.computeVertexNormals(); return all; })();
+const crystal = (() => { const g = new THREE.CylinderGeometry(0.62, 0.8, 0.7, 6).translate(0, 0.35, 0).toNonIndexed(), t = new THREE.ConeGeometry(0.62, 0.32, 6).translate(0, 0.86, 0).toNonIndexed(), all = new THREE.BufferGeometry(); const a = [...g.attributes.position.array, ...t.attributes.position.array]; all.setAttribute("position", new THREE.Float32BufferAttribute(a, 3)); all.setAttribute("color", new THREE.Float32BufferAttribute(Array.from({ length: a.length / 3 }, (_, i) => { const y = a[i * 3 + 1], v = y < 0.1 ? 0.16 : y < 0.75 ? 0.62 : 1; return [v, v, v]; }).flat(), 3)); all.computeVertexNormals(); return all; })();
 const facet = new THREE.OctahedronGeometry(1, 1);
 /** Half a disc that points along x: the blade of an axe. */
 const half = new THREE.CylinderGeometry(1, 0.94, 2, 18, 1, false, Math.PI * 0.16, Math.PI * 0.68).rotateX(Math.PI / 2).translate(0, 0, 0);

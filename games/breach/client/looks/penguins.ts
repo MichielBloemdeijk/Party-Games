@@ -83,7 +83,7 @@ function character(coat: string, own: string): Rig {
 
 export const penguins: Look = {
   cut: { sharp: 0.15, ledge: 0.035, layers: 0.35, rough: 0.45, worn: "#ffffff" },
-  ore: { iron: [0, 0], gem: [0.25, 0.7], wood: [0, 0], chest: [0, 0], stone: [0.75, 0.1] },
+  ore: { iron: [0, 0], gem: [0.12, 0.12], wood: [0, 0], chest: [0, 0], stone: [0.75, 0.1] },
   shapes: {
     keg: () => many(keg),
     ice: () => many((g) => { for (const [x, z, h, w, a, b] of [[0, 0, 0.95, 0.34, 0.05, 0.05], [0.26, 0.1, 0.62, 0.25, 0.2, -0.4], [-0.25, 0.08, 0.7, 0.27, 0.1, 0.35], [0.02, -0.26, 0.6, 0.24, -0.4, 0]]) mesh(g, cut, "#ffffff", [x, h * 0.35, z], [w, h, w], { roughness: 0.06, metalness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }, [a, x * 5 + z * 3, b]); }),
@@ -173,7 +173,7 @@ export const penguins: Look = {
     frame(g) { for (const s of [-1, 1]) { mesh(g, stick, "#a97c50", [0, 0.6, s * 0.45], [1.1, 1.25, 1.1], { vertexColors: true }); mesh(g, slab, "#f4faff", [0, 0.06, s * 0.45], [0.4, 0.18, 0.3], { roughness: 1 }); } mesh(g, stick, "#b98d62", [0, 1.2, 0], [1, 1.3, 1], { vertexColors: true }, [Math.PI / 2, 0, 0]); for (let k = 0; k < 6; k++) mesh(g, cone, "#c8f0ff", [0, 1.02 - (k % 2) * 0.05, -0.4 + k * 0.15], [0.035, 0.2 + (k % 3) * 0.06, 0.035], { roughness: 0.05, ...glow("#58c4f2", 0.4) }, [Math.PI, 0, 0]); mesh(g, cut, "#ffe0a0", [0.13, 0.95, 0.24], [0.13, 0.17, 0.13], glow("#ffb648", 2.8)); mesh(g, slab, "#2c3b52", [0.13, 1.06, 0.24], [0.18, 0.05, 0.18]); },
     lamp: { color: "#ffbd6a", r: 4, power: 1, flicker: 0.05, dx: 0.13, dy: 0.2, up: 1 },
     plant(g) { for (const [x, z, h, a] of [[0, 0, 0.5, 0], [0.13, 0.08, 0.34, -0.35], [-0.12, 0.06, 0.38, 0.3], [0.03, -0.13, 0.26, 0.1]]) mesh(g, gemShape, "#bff0ff", [x, h * 0.42, z], [0.075, h * 0.6, 0.075], { roughness: 0.04, ...glow("#3fb8ef", 0.8) }, [0, a, a]); },
-    plantLight: { color: "#5fd0ff", r: 1.5, power: 0.5 },
+    plantLight: { color: "#5fd0ff", r: 1.4, power: 0.22 },
     stone(g) { mesh(g, slab, "#ffffff", [0, 0.07, 0], [0.32, 0.2, 0.28], { roughness: 1 }, [0, 0.5, 0]); mesh(g, slab, "#ffffff", [0.22, 0.05, 0.1], [0.18, 0.13, 0.16], { roughness: 1 }, [0, 0.2, 0]); },
     rail: ["#8a6a48", "#9fc4da"],
   },

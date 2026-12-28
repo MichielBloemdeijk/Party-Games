@@ -145,6 +145,8 @@ export type Worn = Record<Gear, number>;
 export interface Rig {
   body: THREE.Group; arm: THREE.Group; feet: THREE.Object3D[];
   pick: THREE.Object3D; sword: THREE.Object3D; bow: THREE.Object3D;
+  /** What flies off when somebody is knocked out. A hat sits on it. */
+  cap?: THREE.Object3D;
   head?: THREE.Object3D; other?: THREE.Object3D; bag?: THREE.Object3D;
   /** Shows the levels of the gear. */
   wear(p: Worn): void;
@@ -152,11 +154,14 @@ export interface Rig {
   sway: number; hop: number;
 }
 const ease = (k: number) => 1 - (1 - k) ** 3, soft = (k: number) => k * k * (3 - 2 * k), TINY = 0.0001;
-export interface Pose { fighting: boolean; /** How full the bag is. */ bag: number; dashing: boolean; happy?: boolean }
+export interface Pose {
+  /** There is rock right in front of them. */
+  wall?: boolean; fighting: boolean; /** How full the bag is. */ bag: number; dashing: boolean; happy?: boolean }
 export class Character {
   readonly obj = new THREE.Group();
   private make: () => Rig; private rig!: Rig; private skin: THREE.SkinnedMesh | null = null; private material: THREE.MeshStandardMaterial;
   private key = ""; private swings = -1; private swinging = 9; private walked = 0; private flash = 0; private age = 0; private pace = 0; private squash = 0; private lag = 0; private turned = NaN; private full = 0; private side = 1; private lean = 0;
+  private shoulder = 0;
   x = NaN; y = 0;
 
   /** How they are when something hits them: a tint on the skin and a bright edge, in the colour of who did it. */
@@ -167,16 +172,17 @@ export class Character {
     this.make = make;
     this.material = patch(stuff(1.1, 0.4), { key: "struck", uniforms: this.struck, head: "uniform vec3 hurtColor; uniform float hurt;", end: "float rim_ = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6); outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.15, .62, .5) + vec3(.1, .02, 0.), min(.7, hurt)) + hurtColor * rim_ * hurt * .8;" });
   }
-  /** Shows them in this colour through whatever they are behind. Only for yourself, or you see everybody. */
+  private seen = { value: new THREE.Color() };
+  /** The edge of their body, with a few dots in it, through whatever they are behind. Only for yourself, or you see everybody. */
   outline(color: THREE.ColorRepresentation, much: number): void {
     if (software || !this.skin) return;
     if (!this.behind) {
       // Custom blending keeps it among the solid things, so that it can come between the mountain and the body.
-      const m = new THREE.MeshBasicMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false, blending: THREE.CustomBlending, opacity: 0.42 });
+      const m = patch(new THREE.MeshStandardMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false, blending: THREE.CustomBlending, opacity: 0.001 }), { key: "behind", uniforms: { seen: this.seen }, head: "uniform vec3 seen;", end: "float edge_ = pow(1. - saturate(abs(dot(normal, normalize(vViewPosition)))), 1.7); vec2 g_ = mod(gl_FragCoord.xy, 6.) - 3.; diffuseColor.a = opacity * max(min(1., edge_ * 1.25), .5 * step(dot(g_, g_), 2.6)); outgoingLight = seen;" });
       // Drawn after the mountain and before the body itself, so that only the mountain can be in front of it.
       const b = this.behind = new THREE.SkinnedMesh(this.skin.geometry, m); b.frustumCulled = false; b.renderOrder = 1; this.skin.renderOrder = 2; b.bind(this.skin.skeleton, this.skin.bindMatrix); this.obj.add(b);
     }
-    const m = this.behind.material as THREE.MeshBasicMaterial; m.color.set(color); m.opacity += (much - m.opacity) * 0.15; this.behind.visible = m.opacity > 0.03;
+    const m = this.behind.material as THREE.MeshStandardMaterial; this.seen.value.set(color); m.opacity += (much - m.opacity) * 0.15; this.behind.visible = m.opacity > 0.03;
   }
   /** Another look means that everything is melted together again. */
   private build(p: Worn): void {
@@ -186,7 +192,7 @@ export class Character {
     R.wear(p); R.body.add(R.arm, R.bow); this.obj.add(R.body, ...R.feet);
     this.obj.position.set(0, 0, 0); this.obj.rotation.set(0, 0, 0); this.obj.scale.setScalar(1);
     for (const o of [R.pick, R.sword, R.bow]) o.visible = true;
-    const bones = [this.obj, R.body, R.arm, R.pick, R.sword, R.bow, ...R.feet, ...[R.head, R.other, R.bag].filter((o) => !!o)] as THREE.Object3D[], shape = bake(this.obj, bones);
+    const bones = [this.obj, R.body, R.arm, R.pick, R.sword, R.bow, ...R.feet, ...[R.head, R.other, R.bag, R.cap].filter((o) => !!o)] as THREE.Object3D[], shape = bake(this.obj, bones);
     // The small shapes did their work. Only the bones stay.
     this.obj.traverse((o) => { if (o instanceof THREE.Mesh) { (o.material as THREE.Material).dispose(); if (!bones.includes(o)) o.visible = false; else o.geometry = NOTHING; } });
     const dead: THREE.Object3D[] = []; this.obj.traverse((o) => { if (o instanceof THREE.Mesh && !bones.includes(o)) dead.push(o); }); for (const o of dead) o.removeFromParent();
@@ -200,6 +206,10 @@ export class Character {
   hit(color: THREE.ColorRepresentation = "#ffd9a0", dx = 0, dy = 0): void { this.flash = 0.2; this.squash = 0.8; this.struck.hurtColor.value.set(color); if (dx || dy) { this.shoved = 1; this.shoveX = dx; this.shoveY = dy; } }
   /** Nothing in their hands, for a picture. */
   empty(): void { const R = this.rig; for (const o of [R.pick, R.sword, R.bow]) o.scale.setScalar(TINY); R.arm.rotation.z = -1.3; if (R.other) R.other.rotation.z = -1.3; }
+  /** Knocked out: they let go of everything, and lose their helmet. From here on somebody else moves them. */
+  limp(): void { const R = this.rig; for (const o of [R.pick, R.sword, R.bow, R.bag, R.cap]) o?.scale.setScalar(TINY); this.struck.hurt.value = 0; if (this.behind) this.behind.visible = false; this.obj.scale.setScalar(this.size); this.obj.rotation.set(0, -this.turned, 0); R.body.rotation.set(0, 0, 0); R.body.position.set(0, 0, 0); if (R.head) R.head.rotation.set(0, 0, 0.2); }
+  /** Arms and legs that go everywhere, and lie still in the end. */
+  flail(t: number): void { const R = this.rig, k = Math.max(0, 1 - t / 1.1), w = Math.sin(t * 27) * k; R.arm.rotation.set(0.5 * k, 0.4, 1.2 + w * 1.1); R.other?.rotation.set(-0.5 * k, -0.4, 1.2 - w * 1.1); R.feet.forEach((f, i) => { f.position.x = 0.03 + (i ? w : -w) * 0.2; f.position.y = 0.08 + (1 - k) * 0.03; }); }
   /** Is there already, without popping up. */
   grown(): void { this.age = 5; }
   /** Pops up out of nothing, for somebody who comes back. */
@@ -231,6 +241,8 @@ export class Character {
     R.arm.rotation.set(0, 0, 0);
     if (chop) { R.arm.rotation.z = -0.62 + lift * 2.35; R.arm.rotation.y = 0.28 + twist * 0.1 * busy; }
     else { R.arm.rotation.y = 0.25 + this.side * twist * 1.45 * busy + (1 - busy) * -0.2; R.arm.rotation.z = -0.1 + (1 - busy) * 0.45 + lift * 0.15; }
+    // In front of a wall the pickaxe rests on the shoulder, or its head would be in the rock.
+    this.shoulder += ((o.wall && !busy && !o.fighting ? 1 : 0) - this.shoulder) * (1 - Math.exp(-dt * 14)); R.arm.rotation.z += this.shoulder * 1.15; R.arm.rotation.y -= this.shoulder * 0.5;
     R.sword.rotation.z = o.fighting && busy ? -1.25 : -0.35;
     if (o.happy) { R.arm.rotation.z = 1.9 + Math.sin(this.age * 11) * 0.35; R.arm.rotation.y = 0; }
     if (R.other) R.other.rotation.z = o.happy ? 1.9 + Math.sin(this.age * 11 + 2) * 0.35 : chop && busy ? -0.5 + lift * 1.9 : -0.5 - walk * 0.75;

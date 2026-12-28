@@ -159,8 +159,11 @@ export class Touch {
     for (const [k, s] of [["walk", this.walk], ["aim", this.aim]] as const) {
       const { base, knob } = this.sticks[k], p = this.lean(s) ?? { x: 0, y: 0 };
       base.classList.toggle("live", !!s);
-      base.style.translate = s ? `${s.ox - base.offsetLeft - base.offsetWidth / 2}px ${s.oy - base.offsetTop - base.offsetHeight / 2}px` : "";
-      knob.style.translate = `${p.x * REACH}px ${p.y * REACH}px`;
+      // It comes to your thumb, but never over the buttons.
+      let dx = s ? s.ox - base.offsetLeft - base.offsetWidth / 2 : 0, dy = s ? s.oy - base.offsetTop - base.offsetHeight / 2 : 0;
+      if (innerWidth < innerHeight) dy = Math.max(-12, dy); else dx = k === "walk" ? Math.min(4, dx) : Math.max(-4, dx);
+      base.style.translate = s ? `${dx}px ${dy}px` : "";
+      knob.style.translate = `${p.x * REACH * 0.56}px ${p.y * REACH * 0.56}px`;
     }
     const { building, bow, bombs, words } = around;
     this.button("dash", words.dash, 1 - around.dashing);

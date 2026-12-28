@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CELL } from "../cave.ts";
+import { software } from "../../../core/client/device.ts";
 import { stuff } from "./bake.ts";
 import { many, mesh, glow as shine, slab, can, small, some, type Look } from "./looks/shapes.ts";
 import type { LampMap } from "./lamplight.ts";
@@ -23,7 +24,8 @@ export class Decor {
   /** Where you are. A beam that you stand behind lets you through to the eye. */
   private you = { value: new THREE.Vector2(-99, -99) };
   private material = patch(stuff(0.25), { key: "decor", uniforms: { you: this.you }, head: "uniform vec2 you;", color: `vec2 b_ = vAt.xz - you; float hide_ = smoothstep(1.05, .55, abs(b_.x)) * smoothstep(-.1, .15, b_.y) * smoothstep(1.9, 1.3, b_.y) * smoothstep(.35, .6, vAt.y);
-    if (hide_ > .05 && fract(dot(floor(gl_FragCoord.xy), vec2(.5, .25)) + .125) < hide_ * .8) discard;` });
+    diffuseColor.a *= 1. - hide_ * .82;` });
+  constructor() { this.material.transparent = !software; }
   /** The railway of each clan, with the cart on it. */
   private tracks = new Map<number, Track>(); private cells: Uint8Array = new Uint8Array(0); private w = 1;
 
@@ -36,7 +38,7 @@ export class Decor {
       mesh(g, slab, "#4b4038", [0, 0.05, 0], [0.3, 0.12, 0.3], { roughness: 0.9 }); mesh(g, can, "#5c4a3a", [0, 0.55, 0], [0.045, 1.1, 0.045], { roughness: 0.8 }); mesh(g, slab, "#3a3f4b", [0, 1.36, 0], [0.24, 0.07, 0.24], { metalness: 0.6, roughness: 0.4 }); mesh(g, slab, "#3a3f4b", [0, 1.1, 0], [0.2, 0.05, 0.2], { metalness: 0.6, roughness: 0.4 });
       mesh(g, slab, "#fff0cc", [0, 1.23, 0], [0.15, 0.2, 0.15], shine(D.lamp.color, 2.6)); for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) mesh(g, can, "#3a3f4b", [x * 0.085, 1.23, z * 0.085], [0.012, 0.24, 0.012], { metalness: 0.6, roughness: 0.4 });
     } };
-    for (const k of Object.keys(MOST) as What[]) { const f = make[k]; if (!f) continue; const m = new THREE.InstancedMesh(many(f), this.material, MOST[k]); m.setColorAt(0, this.rock); m.castShadow = k !== "stone" && k !== "plant"; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.meshes.set(k, m); this.obj.add(m); }
+    for (const k of Object.keys(MOST) as What[]) { const f = make[k]; if (!f) continue; const m = new THREE.InstancedMesh(many(f), this.material, MOST[k]); m.setColorAt(0, this.rock); m.castShadow = k !== "stone" && k !== "plant"; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; m.renderOrder = -1; this.meshes.set(k, m); this.obj.add(m); }
     this.lampColor.set(D.lamp.color); this.plantColor.set(D.plantLight.color);
   }
   /** The tunnels changed. What was there stays, the rest grows. */
@@ -77,7 +79,7 @@ export class Decor {
       let low = here, high = here; while (free(low - 1) && here - low < 4) low--; while (free(high + 1) && high - here < 4) high++;
       along(R, t.s, t.at);
       const c = Math.cos(t.at.a), d = Math.sin(t.at.a);
-      for (const p of people) { const x = t.at.x - p.x, y = t.at.y - p.y, far = Math.hypot(x, y); if (far > 0.82) continue; const side = x * c + y * d >= 0 ? 1 : -1; t.v += side * (0.82 - far) * 60 * dt; if (far < 0.62) t.s += side * (0.62 - far) * Math.min(1, dt * 14); }
+      for (const p of people) { const x = t.at.x - p.x, y = t.at.y - p.y, far = Math.hypot(x, y); if (far > 1.02) continue; const side = x * c + y * d >= 0 ? 1 : -1; t.v += side * (1.02 - far) * 60 * dt; if (far < 0.92) { t.s += side * (0.92 - far); if (t.v * side < 0) t.v = 0; } }
       t.v = Math.max(-6, Math.min(6, t.v)) * Math.exp(-1.1 * dt); t.s += t.v * dt;
       const a = low + (free(low - 1) ? 0 : 0.5), b = Math.max(a, high + 1 - (free(high + 1) ? 0 : 0.75));
       if (t.s < a) { t.s = a; t.v = Math.abs(t.v) * 0.3; } else if (t.s > b) { t.s = b; t.v = -Math.abs(t.v) * 0.3; }

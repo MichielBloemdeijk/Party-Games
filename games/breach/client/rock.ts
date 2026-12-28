@@ -44,6 +44,8 @@ export class Rock {
   private tall = new Float32Array(0); private deep = new Float32Array(0);
   private cut: Cut = { sharp: 1, ledge: 0.06, layers: 1, rough: 1, worn: "#ffffff" };
   private look = { worn: { value: new THREE.Color() }, layers: { value: 1 }, rough: { value: 1 } };
+  /** Where you are: the rock between you and the eye sinks a little. */
+  readonly you = { value: new THREE.Vector3(-99, -99, 0) };
   /** The last blocks that were struck: where, how much they still shake, and how much their ore flashes. */
   private knocks = { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }; private knocked = 0;
   // Used again for every piece.
@@ -54,15 +56,15 @@ export class Rock {
     const m = this.material = solid({ vertexColors: true, roughness: 0.92, flatShading: true }) as THREE.MeshStandardMaterial;
     lampLit(m, 0.18);
     patch(m, {
-      key: "rock", uniforms: { noise: noiseUniform, time: clock, rockWorn: this.look.worn, rockLayers: this.look.layers, rockRough: this.look.rough, knocks: this.knocks },
+      key: "rock", uniforms: { noise: noiseUniform, time: clock, rockWorn: this.look.worn, rockLayers: this.look.layers, rockRough: this.look.rough, knocks: this.knocks, you: this.you },
       attributes: "attribute vec3 tint; attribute vec4 more;",
-      head: `varying vec3 vTint; varying vec4 vMore; uniform sampler2D noise; uniform vec3 rockWorn; uniform vec4 knocks[6]; uniform float rockLayers, rockRough, time; float rockH, rockOre; float rockUp, rockSmooth; vec2 rockLean; vec3 rockGlow;
+      head: `varying vec3 vTint; varying vec4 vMore; uniform sampler2D noise; uniform vec3 rockWorn; uniform vec4 knocks[6]; uniform vec3 you; uniform float rockLayers, rockRough, time; float rockH, rockOre; float rockUp, rockSmooth; vec2 rockLean; vec3 rockGlow;
         vec2 hash2(vec2 p) { vec3 a = fract(p.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
         /** Broken stone: how far it is to the gap, which way this piece leans, and a number of its own. */
         vec4 pieces(vec2 p) { vec2 g = floor(p), f = p - g, to = vec2(0.), id = vec2(0.); float a = 9., b = 9.;
           for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), h = hash2(g + o), d = o + .15 + h * .7 - f; float l = dot(d, d); if (l < a) { b = a; a = l; to = d; id = h; } else if (l < b) b = l; }
           return vec4(sqrt(b) - sqrt(a), id.x - .5 - to.x * .55, id.y - .5 - to.y * .55, fract(id.x * 7.3 + id.y * 3.1)); }`,
-      move: software ? "" : `for (int i = 0; i < 6; i++) { float k = knocks[i].z; if (k > .01) { vec2 d = transformed.xz - knocks[i].xy; float in_k = 1. - smoothstep(.35, .95, max(abs(d.x), abs(d.y))); transformed.xz += vec2(sin(k * 41. + d.y * 9.), cos(k * 37. + d.x * 9.)) * k * k * .075 * in_k - d * .07 * k * in_k; transformed.y -= k * .05 * in_k; } }`,
+      move: software ? "" : `vec2 y_ = transformed.xz - you.xy; float sink_ = you.z * (1. - smoothstep(.75, 1.5, abs(y_.x))) * smoothstep(.3, .62, y_.y) * (1. - smoothstep(1.7, 2.5, y_.y)); transformed.y = mix(transformed.y, min(transformed.y, .2 + .12 * transformed.y), sink_); for (int i = 0; i < 6; i++) { float k = knocks[i].z; if (k > .01) { vec2 d = transformed.xz - knocks[i].xy; float in_k = 1. - smoothstep(.35, .95, max(abs(d.x), abs(d.y))); transformed.xz += vec2(sin(k * 41. + d.y * 9.), cos(k * 37. + d.x * 9.)) * k * k * .075 * in_k - d * .07 * k * in_k; transformed.y -= k * .05 * in_k; } }`,
       vertex: "vTint = tint; vMore = more;",
       color: `vec3 up_ = abs(vUp); bool top_ = up_.y > .6; vec2 q = top_ ? vAt.xz : up_.x > up_.z ? vAt.zy + 7. : vAt.xy + 3.; vec4 n = texture2D(noise, q * .11), m = texture2D(noise, q * .37 + n.rg * .08), k_ = texture2D(noise, q * 1.9);
         vec3 c = diffuseColor.rgb; float side = 1. - smoothstep(.5, .85, up_.y); vec2 bend = (m.rg - .5) * .5;

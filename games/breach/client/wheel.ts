@@ -34,16 +34,24 @@ export class Wheel {
   private slices = KINDS.map((k, n) => {
     const icon = el("i", { className: "icon" }), price = el("span", { className: "price" }), dots = el("span", { className: "dots" }), key = el("kbd", {}, String(n + 1)), have = el("b", { className: "have" });
     const box = el("div", { className: `slice ${isBuild(k) ? "build" : "wear"}` }, el("div", { className: "in" }, icon, have, dots, price), key), a = PLACE[n] * Math.PI / 180;
-    box.style.setProperty("--x", (Math.sin(a) * (isBuild(k) ? 0.69 : 0.715)).toFixed(4)); box.style.setProperty("--y", (-Math.cos(a) * (isBuild(k) ? 0.67 : 0.715) - (n === 0 ? 0.055 : 0)).toFixed(4));
+    box.style.setProperty("--x", (Math.sin(a) * 0.71).toFixed(4)); box.style.setProperty("--y", (-Math.cos(a) * 0.71).toFixed(4));
     box.style.setProperty("--kx", (Math.sin(a) * 1.03).toFixed(4)); box.style.setProperty("--ky", (-Math.cos(a) * 1.03).toFixed(4));
     return { box, icon, price, dots, have, path: document.createElementNS("http://www.w3.org/2000/svg", "path"), key: "" };
   });
   private name = el("b"); private about = el("span"); private cost = el("div", { className: "price big" }); private hub = el("div", { className: "hub" }, this.name, this.about, this.cost);
   private over = -1; private shown = "";
   private now: Slice[] = [];
+  /** What you asked for and cannot have: the middle shows for a moment what is missing. */
+  private lack = { n: -1, until: 0 };
+  /** Shakes the slice of this thing and shows what is missing, in the wheel itself. */
+  no(n: number): void {
+    const s = this.slices[n]; if (!s) return;
+    s.box.classList.remove("yes", "nope"); s.path.classList.remove("nope"); void s.box.offsetWidth; s.box.classList.add("nope"); s.path.classList.add("nope");
+    if (this.now[n]?.price.some((p) => !p.paid)) { this.lack.n = n; this.lack.until = performance.now() + 1500; }
+  }
 
   /** `pick` takes the place of a thing in KINDS. */
-  constructor(into: HTMLElement, private pick: (k: Kind) => void, private closed: () => void) {
+  constructor(into: HTMLElement, private pick: (k: Kind) => void, private closed: () => void, private denied: (n: number) => void) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     svg.setAttribute("viewBox", "-106 -106 212 212");
     this.slices.forEach((s, n) => {
@@ -70,8 +78,8 @@ export class Wheel {
       const n = e.button === 0 ? at(e) : -2;
       this.over = Math.max(-1, n);
       if (n === -2 || n === -1) { this.close(); return; }
-      const s = this.slices[n], can = this.now[n]?.can; s.box.classList.remove("yes", "nope"); void s.box.offsetWidth; s.box.classList.add(can ? "yes" : "nope");
-      if (can || !isBuild(KINDS[n])) this.pick(KINDS[n]);
+      const s = this.slices[n]; if (!this.now[n]?.can) { this.no(n); this.denied(n); return; }
+      this.lack.until = 0; s.box.classList.remove("yes", "nope"); void s.box.offsetWidth; s.box.classList.add("yes"); this.pick(KINDS[n]);
     });
     back.addEventListener("contextmenu", (e) => e.preventDefault());
   }
@@ -96,9 +104,11 @@ export class Wheel {
       for (const o of [e.box, e.path]) { o.classList.toggle("can", s.can); o.classList.toggle("far", s.far); o.classList.toggle("over", over); }
       if (over) e.path.parentNode!.append(e.path);
     });
-    const n = this.over, s = slices[n], key = s ? `${n} ${s.name} ${s.can} ${s.price.map((p) => [p.much, p.paid])}` : `none ${atForge}`;
+    const lacks = performance.now() < this.lack.until, n = lacks ? this.lack.n : this.over, s = slices[n], short = lacks && !!s?.price.some((p) => !p.paid), key = short ? `lack ${n} ${s.price.map((p) => p.much)}` : s ? `${n} ${s.name} ${s.can} ${s.price.map((p) => [p.much, p.paid])}` : `none ${atForge}`;
     if (key === this.shown) return;
     this.shown = key;
+    this.hub.classList.toggle("lack", short);
+    if (short) { setText(this.name, say("You need")); setText(this.about, ""); this.cost.replaceChildren(...s.price.filter((p) => !p.paid).map(chip)); return; }
     setText(this.name, s ? s.name : say(atForge ? "Forge" : "Build"));
     setText(this.about, s ? (s.far && !isBuild(KINDS[n]) ? say("Go to your forge") : !s.can && s.price.length ? "Not enough yet" : say(ABOUT[KINDS[n]])) : atForge ? "Pick something" : say("Go to your forge for more"));
     this.cost.replaceChildren(...(s?.price ?? []).map(chip));

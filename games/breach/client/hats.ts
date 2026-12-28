@@ -8,7 +8,7 @@ export function wear(rig: Rig, hat: string, color: string): Rig {
   // Without a neck the head is a part of the body, and the arms don't count.
   if (rig.head) box.setFromObject(head); else for (const m of head.children) if (m instanceof THREE.Mesh) box.expandByObject(m);
   const o = head.getWorldPosition(new THREE.Vector3()), top = box.max.y - o.y, dark = "#20222e", soft = { roughness: 0.7 };
-  on.position.set(-0.05, top - 0.05, 0); on.rotation.z = 0.12; head.add(on);
+  on.position.set(-0.05, top - 0.05, 0); on.rotation.z = 0.12; head.add(on); if (rig.cap) { head.updateMatrixWorld(true); rig.cap.attach(on); }
   const both = (f: (s: number) => void) => { f(-1); f(1); };
   if (hat === "cap") { mesh(on, ball, color, [0, -0.02, 0], [0.19, 0.13, 0.19], soft); mesh(on, slab, color, [0.21, 0.0, 0], [0.2, 0.035, 0.26], soft, [0, 0, -0.12]); mesh(on, bead, "#ffffff", [0, 0.11, 0], [0.03, 0.03, 0.03]); }
   else if (hat === "tophat") { mesh(on, can, color, [0, 0.03, 0], [0.24, 0.035, 0.24], soft); mesh(on, can, color, [0, 0.2, 0], [0.155, 0.32, 0.155], soft); mesh(on, can, "#d9433b", [0, 0.09, 0], [0.16, 0.06, 0.16], soft); }

@@ -3,7 +3,7 @@ import { Admin } from "../../../core/client/admin.ts";
 import { volume } from "../../../core/client/audio.ts";
 import { COLORS, TEAM_COLORS, colorOf, skinOf as clothesOf } from "../../../core/client/character.ts";
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
-import { el, setText, toast } from "../../../core/client/dom.ts";
+import { el, setText } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuContent, type MenuOptions } from "../../../core/client/menu.ts";
@@ -47,14 +47,15 @@ const say = (text: string) => (content ? sayIn(skinOf(content), text) : text);
 
 // ---------------------------------------------------------------- what the server tells
 
-// The server only knows the words of the dwarves. The core has just shown this one.
-room.onMessage("toast", (t: string) => { const now = say(t); if (now !== t) toast(now); });
 room.onMessage("cells", (m: CellsMessage) => {
   if ("all" in m) { known = { w: m.w, h: m.h, cells: Uint8Array.from(m.all) }; if (content) view.setMap(known, levelOf(), content); }
   else if (known) { m.at.forEach((i, n) => { known!.cells[i] = m.to[n]; }); view.changed(m.at); }
 });
 let peek = 0;
+/** The last knockout. When the match ends right after it, everybody gets to see it again from close by. */
+let blow: { x: number; y: number; at: number } | null = null;
 function show(f: Fx): void {
+  if (f.k === "ko") blow = { x: f.x, y: f.y, at: performance.now() };
   if (f.k === "spirit") spirits.event(f, state, me);
   if (f.k === "peek") peek = performance.now() + (Object.values(content!.goods).find((g) => g.kind === "peek")?.power ?? 5) * 1000;
   if (!known) return;
@@ -196,7 +197,26 @@ const atForge = () => {
   return f >= 0 && Math.hypot(f % known.w + 0.5 - p.x, Math.floor(f / known.w) + 0.5 - p.y) <= content!.world.main.forgeReach;
 };
 
-let over = 0;
+let over = 0, final = 0, watched = "", watchUntil = 0, downAt = 0;
+const FINAL = 1250, SETTLE = 750;
+/** Whom you look at while you wait: somebody of your clan, rather in a fight. Your own place comes back in time for you. */
+function company(p: Player, now: number): Player | undefined {
+  if (p.alive || !p.inGame || state.phase !== "playing") { downAt = 0; watched = ""; return undefined; }
+  downAt ||= now;
+  if (now - downAt < 1000 || ((state.cores[p.team] > 0 || p.lives > 0) && p.back < 0.9)) return undefined;
+  const good = (q: Player) => q.inGame && q.alive && (q.team === p.team || state.open);
+  let best = state.players.get(watched);
+  if (!best || !good(best) || now > watchUntil) {
+    let low = Infinity; best = undefined;
+    for (const [id, q] of state.players) {
+      if (!good(q)) continue;
+      let foe = 9; for (const o of state.players.values()) if (o.inGame && o.alive && o.team !== q.team) foe = Math.min(foe, Math.hypot(o.x - q.x, o.y - q.y));
+      const cost = Math.hypot(q.x - p.x, q.y - p.y) + foe * 3 + (q.team === p.team ? 0 : 25); if (cost < low) { low = cost; best = q; watched = id; }
+    }
+    watchUntil = now + 3500;
+  }
+  return best;
+}
 function frame(now: number): void {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, Math.max(0.0001, (now - last) / 1000));
@@ -239,13 +259,15 @@ function frame(now: number): void {
   view.setGhost(building && on ? { ...c, what: building, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null, TEAM_COLORS[p.team]);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
-  const following = spirits.update(state, p);
-  view.update(state, me, pos, dt, following ? pos(following) : at, lobby || now < peek || (!following && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0)), sees, (q) => bagOf(q) / content!.world.main.bag);
+  const visited = spirits.update(state, p), following = visited ?? company(p, now), home = !p.alive && !following && downAt && now - downAt > 1000 ? view.coreAt(p.team) : null;
+  view.glide = !p.alive;
+  view.update(state, me, pos, dt, following ? pos(following) : home ?? at, lobby || now < peek, sees, (q) => bagOf(q) / content!.world.main.bag);
   // A moment after the last blow you are in the hall of the clan that won.
-  if (state.phase !== "results") over = 0; else if (!over) over = now;
-  view.celebrate(over && now - over > 1000 && !menu.visible ? TEAM_NAMES.findIndex((n) => !!n && state.winner.startsWith(n)) : 0, state);
+  if (state.phase !== "results") over = final = 0; else if (!over) { over = now; if (blow && now - blow.at < 900) { final = now + FINAL + SETTLE; view.last(blow.x, blow.y, FINAL / 1000); } }
+  view.celebrate(over && now > Math.max(over, final) + 900 && !menu.visible ? TEAM_NAMES.findIndex((n) => !!n && state.winner.startsWith(n)) : 0, state);
+  document.body.classList.toggle("final", now < final);
   spirits.place(state, view, pos);
-  hud.update({ state, content: content!, me, known, view, pos, sees, building, atForge: atForge(), touch: touch.active, down }, dt);
+  hud.update({ state, content: content!, me, known, view, pos, sees, building, atForge: atForge(), touch: touch.active, down, final: now < final }, dt);
   lightAt(view.toScreen(at.x, at.y, 0.5));
   // Not through the wall, and not where your clan has never been.
   showLaws(view.camera, (id) => { const q = state.players.get(id), o = q?.alive ? pos(q) : null; return o && (q!.team === p.team || sees(o.x, o.y)) ? o : null; }, 1.1);

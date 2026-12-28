@@ -76,7 +76,7 @@ function character(coat: string, own: string): Rig {
 
 export const astronauts: Look = {
   cut: { sharp: 0.7, ledge: 0.05, layers: 0.55, rough: 0.9, worn: "#c9c2ff" },
-  ore: { iron: [0.5, 0.9], gem: [0.4, 1], wood: [0, 0], chest: [0, 0], stone: [0.45, 0.25] },
+  ore: { iron: [0.4, 0.3], gem: [0.14, 0.15], wood: [0, 0], chest: [0, 0], stone: [0.45, 0.25] },
   shapes: {
     keg: () => many(keg),
     pipes: () => many((g) => { mesh(g, pipe, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.4, metalness: 0.5 }); }),
@@ -170,7 +170,7 @@ export const astronauts: Look = {
     frame(g) { for (const s of [-1, 1]) { mesh(g, cut, "#8a94ab", [0, 0.6, s * 0.45], [0.14, 1.2, 0.12], { metalness: 0.5, roughness: 0.4 }); mesh(g, slab, "#3b4256", [0, 0.05, s * 0.45], [0.3, 0.1, 0.22]); mesh(g, box, "#ffb52e", [0.075, 0.45, s * 0.45], [0.01, 0.2, 0.09]); } mesh(g, cut, "#a7b1c6", [0, 1.24, 0], [0.16, 0.12, 1.12], { metalness: 0.5, roughness: 0.4 }); mesh(g, can, "#3b4256", [0.02, 1.15, 0.0], [0.05, 0.6, 0.05], {}, [Math.PI / 2, 0, 0]); mesh(g, box, "#eafcff", [0.02, 1.11, 0], [0.07, 0.04, 0.5], glow("#a8f0ff", 2.6)); },
     lamp: { color: "#a4ecff", r: 4.2, power: 1.05, flicker: 0.04, up: 1.05 },
     plant(g) { for (const [x, z, h] of [[0, 0, 0.42], [0.14, 0.1, 0.26], [-0.13, 0.08, 0.3]]) { mesh(g, can, "#8a5ad8", [x, h / 2, z], [0.025, h, 0.025], glow("#5a2ab8", 0.6)); mesh(g, ball, "#d79aff", [x, h, z], [0.075, 0.09, 0.075], glow("#a84cff", 1.4)); } },
-    plantLight: { color: "#b070ff", r: 1.6, power: 0.6, flicker: 0.1 },
+    plantLight: { color: "#b070ff", r: 1.5, power: 0.26, flicker: 0.1 },
     stone(g) { mesh(g, chunk, "#ffffff", [0, 0.09, 0], [0.16, 0.13, 0.15], {}, [0.3, 0.5, 0]); mesh(g, chunk, "#ffffff", [0.2, 0.05, 0.1], [0.09, 0.08, 0.08], {}, [1, 0.5, 0]); },
     rail: ["#3b4256", "#a7b1c6"],
   },
