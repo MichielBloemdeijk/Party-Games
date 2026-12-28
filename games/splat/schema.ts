@@ -113,6 +113,7 @@ export const IDLE: Command = { mx: 0, my: 0, aim: 0, pitch: 0, a: false, b: fals
 export type Fx =
   | { k: "shot"; id: string; w: string }
   | { k: "splat"; x: number; y: number; z: number; nx: number; ny: number; nz: number; by: string; s: number }
+  | { k: "blocked"; id: string; by: string }
   | { k: "hit"; x: number; y: number; z: number; a: number; id: string; by: string; damage: number; head: boolean }
   | { k: "out"; x: number; y: number; z: number; id: string; by: string; w: string }
   | { k: "boom"; x: number; y: number; z: number; r: number; by: string }

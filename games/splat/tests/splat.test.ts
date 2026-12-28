@@ -143,6 +143,41 @@ describe("paint", () => {
     expect(g.p("a").kos).toBe(1); expect(g.p("b").falls).toBe(1); expect(g.p("b").alive).toBe(false);
     g.run(3); expect(g.p("b").alive).toBe(true); expect(g.p("b").hp).toBe(100);
   });
+  test("a shield stops a shot and tells the shooter why", () => {
+    const g = setup(FLAT, "a", "b"); g.put("a", -4, 0); g.put("b", 4, 0);
+    g.p("b").shield = 1;
+    g.run(DT, { a: { a: true, pitch: -0.04 } }); g.run(0.4);
+    expect(g.fx).toContainEqual({ k: "blocked", id: "b", by: "a" });
+    expect(g.p("b").hp).toBe(100); expect(g.fx.some((f) => f.k === "hit")).toBe(false);
+  });
+  test("a dash keeps your shield until contact and both sides can hit head on", () => {
+    const g = setup(FLAT, "a", "b"); g.put("a", -2, 0); g.put("b", 2, 0);
+    g.p("a").shield = g.p("b").shield = 1;
+    const charge = { a: { mx: 1, dash: true }, b: { mx: -1, dash: true } };
+    g.run(DT, charge); expect(g.p("a").shield).toBeGreaterThan(0);
+    g.run(0.2, charge);
+    for (const id of ["a", "b"]) {
+      expect(g.p(id).shield).toBe(0);
+      expect(g.p(id).hp).toBe(100 - g.sim.classOf(g.p(id)).dashDamage);
+    }
+  });
+  test("choosing a class mid-fight cannot refresh ammo, grenades, reload or abilities", () => {
+    const g = setup(FLAT, "a", "b"); g.sim.setMode("splatrace");
+    while (g.sim.state.phase !== "playing") g.sim.tick(DT);
+    const a = g.p("a"); g.put("a", -5, 0); g.put("b", 5, 0);
+    g.run(DT, { a: { a: true, b: true, dash: true, barrier: true } });
+    const waits = () => [a.a.cd, a.b.cd, a.dashCd, a.barrierCd], before = waits();
+    expect(before.every((t) => t > 0)).toBe(true);
+    g.sim.setProfile("a", { cls: "allrounder" });
+    expect(a.a.ammo).toBe(19); expect(waits()).toEqual(before);
+    g.sim.setClass("a", "gunner");
+    expect(a.a.ammo).toBe(57); expect(waits()).toEqual(before);
+    g.run(DT, { a: { reload: true } });
+    const reload = a.a.reload; expect(reload).toBeGreaterThan(0);
+    g.sim.setClass("a", "sniper"); g.sim.setClass("a", "allrounder");
+    expect(a.a.reload).toBe(reload); expect(a.b.cd).toBeGreaterThan(0);
+    g.sim.spawn("a"); expect(a.a.ammo).toBe(20); expect(a.a.reload).toBe(0);
+  });
   test("a block stops paint and gets a mark, a crouched player is hidden behind it", () => {
     const g = setup(lane("....1....."), "a", "b"); g.put("a", -6, 0); g.put("b", 1, 0);
     g.run(0.8, { a: { a: true, pitch: -0.05 }, b: { duck: true } });
