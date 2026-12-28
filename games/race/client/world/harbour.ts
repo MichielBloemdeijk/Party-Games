@@ -22,7 +22,7 @@ const hole = (x: number, z: number) => z < QUAY || inCanal(x, z);
 /** The street, and lower where a banked road next to it goes down. */
 export function groundOf(t: Track): (x: number, z: number) => number {
   const low: [number, number, number, number][] = []; for (const p of t.paths) for (let i = 0; i < p.n; i += 2) { const wide = p.half[i] + Math.max(p.left[i], p.right[i]), down = STREET + 0.12 - (p.z[i] - Math.abs(p.tilt[i]) * wide); if (down > 0) low.push([p.x[i], p.y[i], wide, down]); }
-  return (x, z) => { if (hole(x, z)) return WATER; let most = 0; for (const [a, b, wide, down] of low) { const f = Math.hypot(a - x, b - z) - wide; if (f < 20) most = Math.max(most, down * Math.min(1, (20 - f) / 8)); } return STREET - most; };
+  return (x, z) => { if (hole(x, z)) return WATER; let most = 0; for (const [a, b, wide, down] of low) { const f = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)) - wide; if (f < 20) most = Math.max(most, down * Math.min(1, (20 - f) / 8)); } return STREET - most; };
 }
 
 /** The windows of the town are drawn by a shader. The light version of the graphics has none, so there the walls get a small picture with windows. */

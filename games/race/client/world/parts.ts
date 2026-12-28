@@ -28,7 +28,7 @@ export class Yard {
   /** Metres from the middle to the wall. */
   wall(s: number, side: number, p = this.main): number { const i = nearest(p, s); return p.half[i] + (side > 0 ? p.right[i] : p.left[i]); }
   /** Metres from here to the nearest wall of any road. Below 0 is on it. */
-  free(x: number, z: number): number { let least = Infinity; for (const p of this.t.paths) for (let i = 0; i < p.n; i += 2) { const d = Math.hypot(p.x[i] - x, p.y[i] - z) - p.half[i] - Math.max(p.left[i], p.right[i]); if (d < least) least = d; } return least; }
+  free(x: number, z: number): number { let least = Infinity; for (const p of this.t.paths) for (let i = 0; i < p.n; i += 2) { const a = p.x[i] - x, b = p.y[i] - z, d = Math.sqrt(a * a + b * b) - p.half[i] - Math.max(p.left[i], p.right[i]); if (d < least) least = d; } return least; }
 
   /** Does this stand in the way of somebody on another road than `p`, for example where a shortcut leaves? */
   blocks(x: number, z: number, y: number, p: Path, room = 0.8): boolean { for (const q of this.t.paths) if (q !== p) for (let i = 0; i < q.n; i++) if (Math.abs(q.z[i] - y) < 5 && Math.hypot(q.x[i] - x, q.y[i] - z) < q.half[i] + Math.max(q.left[i], q.right[i]) + room) return true; return false; }

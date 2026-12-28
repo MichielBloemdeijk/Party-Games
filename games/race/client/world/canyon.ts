@@ -28,9 +28,9 @@ export function shapeOf(t: Track): (x: number, z: number) => number {
   const ends = [MINE.from, MINE.to].map((s) => { const w = spot(cut, s), way = s === MINE.from ? 1 : -1; return { x: w.x, z: w.y, c: Math.cos(w.a) * way, s: Math.sin(w.a) * way }; });
   return (x, z) => {
     let sum = 0, w = 0, free = Infinity, top = Infinity, lap = Infinity;
-    for (const [a, b, h, wide, n] of at) { const d = Math.hypot(a - x, b - z), f = d - wide, k = 1 / (Math.max(3, d) ** 3); sum += h * k; w += k; if (f < free) free = f; if (!n && f < 12.8) lap = Math.min(lap, h - 0.6 + Math.max(0, f - 9) * 2); if (f < 17) top = Math.min(top, h - 0.6 + Math.max(0, f - 12.8) * 0.9); }
+    for (const [a, b, h, wide, n] of at) { const d = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)), f = d - wide, e = d > 3 ? d : 3, k = 1 / (e * e * e); sum += h * k; w += k; if (f < free) free = f; if (!n && f < 12.8) lap = Math.min(lap, h - 0.6 + Math.max(0, f - 9) * 2); if (f < 17) top = Math.min(top, h - 0.6 + Math.max(0, f - 12.8) * 0.9); }
     const room = ease(12, 60, free); let y = sum / w - 0.8 + room * (3 + 5 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 2.5 * Math.sin(x * 0.06 + z * 0.045)) + ease(70, 220, free) * 9;
-    let over = -Infinity; for (const [a, b, h] of under) { const d = Math.hypot(a - x, b - z); if (d < 15) over = Math.max(over, h + 6.4 + 1.4 - Math.max(0, d - 8) * 0.35); }
+    let over = -Infinity; for (const [a, b, h] of under) { const d = Math.sqrt((a - x) * (a - x) + (b - z) * (b - z)); if (d < 15) over = Math.max(over, h + 6.4 + 1.4 - Math.max(0, d - 8) * 0.35); }
     if (top < y) y = top;
     if (over > y && !ends.some((e) => { const a = (x - e.x) * e.c + (z - e.z) * e.s; return a < 0 && a > -24 && Math.abs((z - e.z) * e.c - (x - e.x) * e.s) < 24; })) y = Math.min(over, lap);
     const river = Math.min(lineTo(x, z, RIVER.slice(2)), Math.max(0, Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r), lineTo(x, z, [[90, 200], [104, 250]])); return LOW - 2.6 + (Math.max(y, Math.min(top, LOW + 0.5)) - LOW + 2.6) * ease(6, 19, river + Math.sin(x * 0.11 + z * 0.09) * 1.8);
