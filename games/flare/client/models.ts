@@ -96,7 +96,7 @@ export function bodyMaterial(skin: Skin): THREE.ShaderMaterial {
     fragmentShader: `varying vec3 n, w, o; varying vec4 k, c, s; uniform vec3 key; ${SHARED}
       void main() {
         vec3 N = normalize(n), V = normalize(cameraPosition - w); if (dot(N, V) < 0.) N = -N;
-        float team = step(.5, k.a) * step(k.a, 1.5) * s.w, glow = step(1.5, k.a) * step(k.a, 2.5) * s.w, fire = step(2.5, k.a), top = max(0., dot(N, key)), rim = pow(1. - max(0., dot(N, V)), 3.);
+        float team = step(.5, k.a) * step(k.a, 1.5) * s.w, glow = step(1.5, k.a) * step(k.a, 2.5) * s.w, fire = clamp(k.a * 2. - 5., 0., 1.), top = max(0., dot(N, key)), rim = pow(1. - max(0., dot(N, V)), 3.);
         vec3 paint = mix(k.rgb, c.rgb * (.35 + .65 * k.rgb), team); paint *= .86 + .28 * n4(o.xz * .6 + o.y * .4).g;
         // Nobody has it yet: a little greyer.
         paint = mix(vec3(dot(paint, vec3(.3, .5, .2))), paint, .62 + .38 * s.w);
