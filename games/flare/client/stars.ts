@@ -147,8 +147,8 @@ export class Stars {
       const beat = hot > 0.02 ? 1 + Math.max(0, Math.sin(T * (2 + 4 * hot) + i)) ** 6 * 0.1 * hot : 1, r = mix(s[0] * (this.owners[i] ? 0.84 : 0.68), Math.max(0.62, s[0] * 1.15) + 0.14 * hot, Math.min(1, hot)) * big * beat * (0.94 + ((i * 13) % 7) * 0.02) * (1 - 0.3 * ash);
       c.set(this.land[i] === LAND.SUN ? SUNS[(i * 7) % SUNS.length] : s[1]); if (hot > 0.02) c.lerp(HOT, Math.min(0.85, hot)); if (ash > 0.02) c.lerp(COAL, ash);
       balls.set("at", x, 0.05, z, r); balls.set("tint", c.r, c.g, c.b, (this.owners[i] || hot > 0.02 ? 1.15 : 0.6) * lit);
-      const wide = Math.max(1.05 * s[3], r * 2.6) * (1 + hot * 0.45);
-      halos.set("tint", c.r, c.g, c.b, ((this.owners[i] ? 0.85 : 0.3) + 0.8 * hot) * Math.min(1.3, big) * lit * (1 - 0.6 * ash));
+      const wide = Math.max(1.05 * s[3], r * 2.6) * (1 + hot * (big > 1.04 ? 0.45 : 0.15));
+      halos.set("tint", c.r, c.g, c.b, ((this.owners[i] ? 0.85 : 0.3) + (big > 1.04 ? 0.8 : 0.42) * hot) * Math.min(1.3, big) * lit * (1 - 0.6 * ash));
       c.set(s[2]); if (hot > 0.02) c.lerp(BLOOD, Math.min(1, hot)); if (ash > 0.02) c.lerp(COAL, ash * 0.85);
       balls.set("edge", c.r, c.g, c.b, hot); balls.next();
       halos.set("at", x, 0.05, z, wide); halos.set("look", r / wide, (i * 0.317) % 1, hot, 0); halos.next();

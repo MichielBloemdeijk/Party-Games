@@ -209,7 +209,7 @@ export class FlareView {
       const dx = m.goX - m.x, dz = m.goZ - m.z, d = Math.hypot(dx, dz), going = d > 0.25, want = going ? Math.atan2(dx, dz) : m.goFace, turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face));
       m.x += dx * k; m.z += dz * k; m.y += (m.goY + Math.sin(T * 1.2 + m.seed) * 0.04 - m.y) * k;
       m.face += turn * (1 - Math.exp(-dt * 8)); m.bank += (clamp(-turn * 0.8, -0.9, 0.9) - m.bank) * k;
-      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
+      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = 1.16 * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
       list.push(m);
     }
     for (const f of this.flying) list.push(f);

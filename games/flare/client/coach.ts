@@ -12,13 +12,13 @@ export class Coach {
   private keep(n: number): void { this.stage = n; save("flare-coach", String(n)); }
   /** `project` says where a system is on the screen. */
   update(l: Lesson, project: (i: number) => { x: number; y: number }): void {
-    let text = "", at: { x: number; y: number } | null = null, cls = "";
+    let text = "", at: { x: number; y: number } | null = null, cls = "", under = false;
     const button = (q: string) => { const r = document.querySelector(q)?.getBoundingClientRect(); return r && r.width ? { x: r.left + r.width / 2, y: r.top } : null; };
     if (l.suns && !l.hand && this.stage < 1) {
       if (l.planning) {
         this.began = true;
         if (l.chosen && !l.bought && l.site >= 0) { text = "Put it here"; at = project(l.site); }
-        else if (!l.moved && l.selected >= 0 && l.goal >= 0) { text = "Fly to a star that lights up"; at = project(l.goal); }
+        else if (!l.moved && l.selected >= 0 && l.goal >= 0) { text = "Fly to a star that lights up"; at = project(l.goal); under = at.y > project(l.selected).y - 20 && at.y < innerHeight - 260; }
         else if (!l.moved && l.fleet >= 0) { text = "This is your fleet. Tap it!"; at = project(l.fleet); }
         else if (!l.bought && l.canBuy) { text = "Buy a new fleet"; at = button("#bar .item.ship1"); }
         else if (l.fleet >= 0 && l.selected < 0) { text = "You have more fleets"; at = project(l.fleet); }
@@ -32,7 +32,7 @@ export class Coach {
     this.box.hidden = !text || !at;
     if (!text || !at) return;
     if (text !== this.text) { this.text = text; this.box.lastElementChild!.textContent = text; this.box.className = cls; this.box.style.animation = "none"; void this.box.offsetWidth; this.box.style.animation = ""; }
-    const w = this.box.offsetWidth / 2 + 8, x = Math.max(w, Math.min(innerWidth - w, at.x)), low = at.y < 130;
+    const w = this.box.offsetWidth / 2 + 8, x = Math.max(w, Math.min(innerWidth - w, at.x)), low = at.y < 130 || under;
     this.box.classList.toggle("below", low);
     this.box.style.setProperty("--dx", `${(at.x - x).toFixed(0)}px`);
     this.box.style.transform = `translate(${x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;

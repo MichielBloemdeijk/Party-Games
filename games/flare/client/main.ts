@@ -83,6 +83,7 @@ const replay: Replay = new Replay({
   call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f) => hud.versus(f, state, content!, hex), verdict: (f) => hud.verdict(f),
 });
 
+let ending: Fx | null = null;
 room.onMessage("plan", (p: Plan) => { plan = p; dirty = true; });
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
@@ -91,7 +92,9 @@ room.onMessage("fx", (list: Fx[]) => {
   if (film && film.k === "film") {
     // Everything that happened is in the film, so nothing has to flash on the map before it.
     if (known.land.length && !document.hidden) { clear(); replay.start(film, known); }
-    list = list.filter((f) => f.k === "end" || f.k === "broke");
+    // The end of everything waits for the film, and suns that burst are an end by themselves.
+    ending = list.find((f) => f.k === "end" && !content!.modes[state.mode]?.suns) ?? null;
+    list = list.filter((f) => f.k === "broke");
     if (replay.active) { remember(); dirty = true; }
   }
   const now = performance.now(), reveal = list.some((f) => f.k === "move" && f.by !== seat());
@@ -316,10 +319,13 @@ function frame(now: number): void {
   if (camp.round.frame) { menu?.update(state as never, menuContent(content!), me); return; }
   const self = state.players.get(me), mode = content.modes[state.mode], films = !camp.on && !!mode;
   if (modeKey !== state.mode) { modeKey = state.mode; rules = null; dirty = true; }
+  if (state.phase === "results" && !holding && !camp.on && !ended) { ended = true; view.speed = 2.2; view.overview(); } else if (state.phase !== "results") ended = false;
+  if (ending && !replay.active) { hud.say(camp.heard(ending)); view.event(ending, color, content!); hud.event(ending, state); tone("fall", 1); ending = null; }
   if (replay.active && (state.phase === "lobby" || state.phase === "countdown" || camp.on)) replay.skip();
   // A new round, but its film is still on the way. Keep showing the old one for a moment.
   const late = films && state.phase !== "lobby" && state.phase !== "countdown" && state.round > 1 && knownSerial >= 0 && knownSerial !== state.serial && !replay.active;
   waitFilm = late ? waitFilm + dt : 0;
+  holding = replay.active || late && waitFilm <= 0.5;
   if (!replay.active && (!late || waitFilm > 0.5)) { const k = `${state.serial}${state.phase}`; if (k !== rememberKey || knownSerial !== state.serial) { rememberKey = k; remember(); dirty = true; } }
   const wasFilm = replay.active;
   replay.render(dt);
@@ -387,7 +393,7 @@ function frame(now: number): void {
       else if (first) homely(o);
     }
   }
-  if (you) hud.frame(state, content, you, me, counts, hex, capitals(), replay.active, !camp.on && !watch && state.phase !== "lobby", dt);
+  if (you) hud.frame(state, content, you, me, counts, hex, capitals(), holding, !camp.on && !watch && state.phase !== "lobby", dt);
   hud.place(labels, (i, h) => view.project(i, h));
   coach.update(lesson(w, v, o, act), (i) => { const f = view.shipAt(i); return f && i === selected || f && !act ? view.spot(f.x, 0.9, f.z) : view.project(i, 0.9); });
   hud.tip(state, w, menu?.visible || camp.hud.panel ? -1 : over, mouse.x, mouse.y, over >= 0 && camp.on ? camp.tip(w, over) : []);
@@ -396,13 +402,13 @@ function frame(now: number): void {
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);
-let modeKey = "", rememberKey = "", against: Map<number, number>[] | null = null, stepped = false, outlook: Forecast | null = null;
+let holding = false, ended = false, modeKey = "", rememberKey = "", against: Map<number, number>[] | null = null, stepped = false, outlook: Forecast | null = null;
 let you: Parameters<FlareHud["update"]>[2] | null = null;
 const heat = new Float32Array(SIZE), arrows: Arrow[] = [], counts: number[] = [], labels: Label[] = [];
 /** Your own empire, with room around it to go somewhere. */
 function homely(o: number): void {
   const own: number[] = []; for (let i = 0; i < SIZE; i++) if (state.owners[i] === o) own.push(i);
-  if (own.length) view.shot(view.frame(own, 7.5));
+  if (own.length) view.shot(view.frame(own, view.camera.aspect < 0.8 ? 3.6 : 5.6));
 }
 const heads = new Map<string, { x: number; y: number }>();
 /** Names float above the Capitals. */
@@ -414,7 +420,7 @@ function capitals(): ReadonlyMap<string, { x: number; y: number }> {
 /** Everything with a symbol above the map. */
 function label(w: World, v: Seen, o: number, act: boolean, places: Known): void {
   labels.length = 0;
-  if (camp.on || state.phase === "lobby") return;
+  if (camp.on || state.phase === "lobby" || state.phase === "results" && !replay.active) return;
   if (!replay.active || replay.part === "reveal") places.suns.forEach((n, i) => { if (n && places.land[i]) labels.push({ key: `s${i}`, kind: "sun", at: i, high: 1.25, n, hot: n === 1 }); });
   if (!act || !outlook) return;
   for (const c of outlook.claims) labels.push({ key: `c${c.at}`, kind: c.luck, at: c.at, high: 0.1 });

@@ -101,7 +101,7 @@ export class Replay {
     if (a.k === "fight") this.openFight(a.fight);
     if (a.k === "burst") {
       const own = f.bursts.map((b) => ({ b, v: b.burnt.filter((i) => seen.owners[i] === me).length * 10 + b.burnt.filter((i) => seen.owners[i]).length - Math.hypot(X(b.at) - this.home.x, Z(b.at) - this.home.z) * 0.05 })).sort((x, y) => y.v - x.v)[0].b;
-      view.speed = 3.6; view.shot({ x: X(own.at), z: Z(own.at) + 0.3, y: 0.3, d: 5.5 + own.reach * 2.6, steep: 0.4, turn: 0.22 });
+      view.speed = 3.6; view.shot({ x: X(own.at), z: Z(own.at) + 0.3, y: 0.3, d: (5.5 + own.reach * 2.6) * clamp(1.1 / view.camera.aspect, 1, 1.6), steep: 0.4, turn: 0.22 });
       this.waves = f.bursts.map((b) => ({ at: b.at, reach: b.reach, hit: new Set() }));
       tone("charge", 0.8);
     }
@@ -174,7 +174,7 @@ export class Replay {
     // From the side of the attack, so that both are in the picture, and never through the black hole.
     const back = 5, side = (v: number) => Math.atan2(Math.sin(v), Math.cos(v)), clear = (v: number) => { let near = 99; for (let k = 0.3; k <= 1; k += 0.1) near = Math.min(near, Math.hypot(x + Math.sin(v) * back * k, z + Math.cos(v) * back * k)); return near - view.holeSize * 1.6; };
     const ways = [0.5, 0.35, 0.65, 0.2, 0.8].flatMap((k) => [first + Math.PI * k, first - Math.PI * k]).map(side), good = ways.map((v, n) => ({ v, cost: Math.abs(v) * 0.5 + Math.floor(n / 2) * 0.25 + Math.max(0, 1 - clear(v)) * 5 })).sort((p, q) => p.cost - q.cost)[0].v;
-    view.shot({ x, z, y: 0.75, d: 4 + Math.min(1.4, (this.fighters.length - 2) * 0.6), steep: 0.27, turn: good });
+    view.shot({ x, z, y: 0.75, d: (4 + Math.min(1.4, (this.fighters.length - 2) * 0.6)) * clamp(1.25 / view.camera.aspect, 1, 1.9), steep: 0.27, turn: good });
     this.s.versus(g); this.s.tone("jump", 0.5);
     this.s.dirty();
   }

@@ -66,9 +66,9 @@ export class Fields {
           if ((flags & 64) > 0) { float s = smoothstep(.35, .65, sin((w.x - w.y) * 7. - t * 3.) * .5 + .5) * smoothstep(1.02, .7, r); col += c * .2 * s; }
           // Heat of a sun that will burst: the edge of what burns is a line that you can't miss.
           if (heat > .015) {
-            float crack = pow(n4(w * .23 + soft.rg * .2 + vec2(0., t * .012)).b, 2.6), lick = n4(w * .11 - vec2(t * .02, t * .031)).r, beat = .8 + .2 * sin(t * 5. - r), rim = smoothstep(.11, .0, abs(heat - .3)) ;
-            float k = smoothstep(.12, .75, heat); col = mix(col, col * .45, k * .8);
-            col += vec3(1., .3, .05) * (k * (.07 + .22 * lick * beat) + crack * k * .75 * heat) + vec3(1., .62, .2) * crack * crack * k * heat + vec3(1., .42, .1) * rim * (.35 + .65 * step(.5, fract((w.x + w.y) * .9 - t * .5))) * (.35 + heat); a = max(a, k * .3);
+            float crack = pow(n4(w * .23 + soft.rg * .2 + vec2(0., t * .012)).b, 2.6), lick = n4(w * .11 - vec2(t * .02, t * .031)).r, beat = .8 + .2 * sin(t * 5. - r), rim = smoothstep(.085, .0, abs(heat - .22));
+            float k = smoothstep(.12, .75, heat) * mix(.16, .62, smoothstep(.5, .95, heat)); col = mix(col, col * .5, k * .5);
+            col += vec3(1., .3, .05) * (k * (.07 + .22 * lick * beat) + crack * k * .75 * heat) + vec3(1., .62, .2) * crack * crack * k * heat + vec3(1., .42, .1) * rim * (.35 + .65 * step(.5, fract((w.x + w.y) * .9 - t * .5))) * (.55 + heat); a = max(a, k * .3);
           }
           if (burnt > .02) { float k = smoothstep(.1, .7, burnt), crack = pow(n4(w * .3 + soft.gr * .3).b, 5.); col = mix(col, col * .25 + vec3(.012, .007, .008), k * .75) + vec3(1., .3, .06) * crack * k * (.5 + .3 * sin(t * 1.3 + w.x)); a = max(a, k * .55); }
           if (campaign > .5) {

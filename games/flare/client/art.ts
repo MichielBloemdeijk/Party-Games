@@ -144,7 +144,16 @@ export function makeHole(color: string, radius: number): { obj: THREE.Group; fac
   }));
   disc.position.y = 0.12;
   const face = new THREE.Group();
-  face.add(new THREE.Mesh(new THREE.TorusGeometry(radius * 1.06, radius * 0.045, 12, 72), new THREE.MeshBasicMaterial({ color: c.clone().lerp(new THREE.Color("#fff"), 0.6).multiplyScalar(1.2) })));
+  // Light that is bent around the ball: sharp at its edge, brightest on top, and gone before it reaches the bottom.
+  face.add(new THREE.Mesh(new THREE.PlaneGeometry(radius * 4.4, radius * 4.4), new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: clock, c: { value: c } },
+    vertexShader: "varying vec2 p; void main() { p = (uv - .5) * 4.4; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+    fragmentShader: `varying vec2 p; uniform float t; uniform vec3 c; ${NOISE}
+      void main() { float r = length(p), out1 = max(0., r - 1.), high = smoothstep(-.75, .7, p.y / max(.01, r)), a = atan(p.y, p.x);
+        float n = .7 + .6 * noise(vec3(cos(a) * 3., sin(a) * 3., t * .35)), edge = smoothstep(.985, 1.02, r);
+        float glow = edge * (exp(-out1 * 26.) * (.25 + 1.5 * high) + exp(-out1 * 5.) * .75 * high * n) * smoothstep(2.2, 1.5, r);
+        gl_FragColor = vec4(mix(c, vec3(1., .93, .82), exp(-out1 * 12.)) * glow, 1.); }`,
+  })));
   g.add(disc, face, new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 28), new THREE.MeshBasicMaterial({ color: "#000" })));
   return { obj: g, face };
 }

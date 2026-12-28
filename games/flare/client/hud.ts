@@ -130,7 +130,7 @@ export class FlareHud {
     const waiting = seats.filter((id) => { const p = s.players.get(id); return p?.alive && !p.locked && !p.bot && id !== me; }).map((id) => s.players.get(id)!.name);
     const line = !playing || you.film ? "" : you.locked && waiting.length ? `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}` : !mode.together && !you.planning ? `${s.players.get(seats[s.turn])?.name ?? "Somebody"} is planning` : "";
     const f: Frame = {
-      phase: s.phase, timer: s.timer, me, touch: document.body.classList.contains("touch"),
+      phase: hold && s.phase === "results" ? "playing" : s.phase, timer: s.timer, me, touch: document.body.classList.contains("touch"),
       card: { name: "Flare", icon: ICON, goal: mode?.suns ? "Rule the most stars" : "Conquer the galaxy", about: mode?.suns ? "Everybody plans in secret, and then it all happens at once. Get out before a sun bursts!" : "Everybody plans in secret, and then it all happens at once.", colors: ["#7a1f3d", "#1c0f33", "#ffb03b"] },
       people, actions: s.phase === "countdown" ? [{ label: "Fly", key: "Click", how: "Pick a fleet, then a star", sign: "launch" }, { label: "Done", key: "Enter", how: "Done? All plans happen at once", sign: "star" }] : [],
       clock: playing && mode?.turnTime && you.planning ? s.clock : null, line, heads: you.film || !playing ? new Map() : capitals, hold, winner: teams.count && s.phase === "results" ? s.winner.replace(/ wins?!?$/, "") : undefined,

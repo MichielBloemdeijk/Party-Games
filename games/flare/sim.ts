@@ -204,7 +204,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     land.forEach((v, i) => { s.land[i] = v; s.lanes[i] = lanes[i]; });
     for (const k of [...LAYERS, "suns"] as const) for (let i = 0; i < SIZE; i++) s[k][i] = 0;
     this.fire = undefined;
-    this.film = 0;
+    this.film = 0; this.verdict = undefined;
     this.hands.clear();
     s.seats.splice(0, s.seats.length);
     s.seats.push(...ids);
@@ -262,7 +262,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const alone = this.contestants > 1 && left.length > 0 && left.every((o) => friends(w, o, left[0]));
     // When the last ones fall together nobody is left, and that is a draw.
     const none = this.contestants > 1 && !left.length;
-    s.seats.forEach((_, n) => { const p = this.empire(n + 1); if (p) p.kos = none ? 100 : !p.alive ? 0 : alone ? 100 : Math.floor((count[n + 1] / Math.max(1, open)) * 100); });
+    s.seats.forEach((_, n) => { const p = this.empire(n + 1); if (p) p.kos = none ? 100 : !p.alive ? 0 : alone ? 100 : this.mode.suns ? count[n + 1] : Math.floor((count[n + 1] / Math.max(1, open)) * 100); });
   }
 
   /** Pays income and upkeep, and gives everybody who may plan a fresh copy of the galaxy. */
@@ -421,12 +421,17 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   }
 
   /** The end of the galaxy: only the largest side survives. When that is a tie, the one with the most energy. */
+  /** Who won after the last round, or "draw". */
+  private verdict: string | undefined;
+  protected override forced(): string | undefined { return this.verdict; }
   private collapse(): void {
     const s = this.state, w = this.world, alive = [...s.seats].map((_, n) => n + 1).filter((o) => this.empire(o)?.alive);
     const size = (o: number) => alive.filter((a) => friends(w, a, o)).reduce((n, a) => n + s.owners.filter((x) => x === a).length + this.empire(a)!.energy / 1e6, 0);
     const top = Math.max(...alive.map(size));
     const best = alive.filter((o) => size(o) === top), one = best.every((o) => friends(w, o, best[0]));
-    for (const o of alive) if (!one || !best.includes(o)) { this.empire(o)!.alive = false; this.empire(o)!.falls++; }
+    // With burning suns nobody is knocked out: the others keep their systems, so second place counts.
+    if (this.mode.suns) this.verdict = one ? s.seats[best[0] - 1] : "draw";
+    else for (const o of alive) if (!one || !best.includes(o)) { this.empire(o)!.alive = false; this.empire(o)!.falls++; }
     this.emit({ k: "end" });
     this.tally();
   }
@@ -466,6 +471,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     const s = this.state;
     if (this.stale) this.layout();
     this.stepPhase(dt);
+    // The results wait for the last film.
+    if (s.phase === "results" && this.film) { if ([...s.players.values()].some((q) => !q.bot)) s.timer += this.film; this.film = 0; }
     if (this.stale || s.phase !== "playing" || !this.drafts.size) return;
     for (const [id, left] of this.away) if (left > 0) this.away.set(id, left - dt);
     const skill = this.content.bots[s.botLevel] ?? Object.values(this.content.bots)[0];
@@ -495,7 +502,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
       const shown = Math.max(0, Math.ceil(this.clock));
       if (shown !== s.clock) s.clock = shown;
     }
-    const watched = [...s.players.values()].some((q) => !q.bot);
-    if ([...this.drafts.values()].every((d) => d.locked) ? this.age >= (watched ? Math.max(PAUSE, this.film) : 0) : this.mode.turnTime > 0 && this.clock <= 0) this.finish();
+    // Nobody can press Done before their own film is over, so only people who are out may still be watching.
+    const people = [...s.players.values()].filter((q) => !q.bot), wait = !people.length ? 0 : people.some((q) => !q.alive) ? Math.max(PAUSE, this.film) : PAUSE;
+    if ([...this.drafts.values()].every((d) => d.locked) ? this.age >= wait : this.mode.turnTime > 0 && this.clock <= 0) this.finish();
   }
 }

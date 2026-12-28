@@ -1,0 +1,89 @@
+import { expect, test } from "vitest";
+import { unpack, type Film } from "../film.ts";
+import { forecast, threats } from "../forecast.ts";
+import { AROUND, LAND, SIZE, distance, isOpen } from "../map.ts";
+import { BUILD, WRECK } from "../rules.ts";
+import type { Fx } from "../schema.ts";
+import { FlareSim } from "../sim.ts";
+import { burst, burstOf, fireOf } from "../suns.ts";
+import { rngFrom } from "../../../core/shared/random.ts";
+
+const DT = 1 / 30, MIDDLE = SIZE >> 1;
+/** A match of bots only, played until the end. */
+function match(seed: number, bots: number, mode = "suns") {
+  const films: Film[] = [], sim = new FlareSim({ rng: rngFrom(seed), emit: (f: Fx) => { if (f.k === "film") films.push(f); } });
+  sim.setBots(bots); sim.setMode(mode); sim.startMatch();
+  const s = sim.state;
+  for (let i = 0; i < 40_000 && s.phase !== "results"; i++) {
+    const n = films.length; sim.tick(DT);
+    if (films.length > n && s.phase === "playing") expect(films.at(-1)!.after.owners).toBe(Array.from(s.owners, (v) => v.toString(36)).join(""));
+  }
+  return { sim, s, films };
+}
+/** Ann in the middle of open space, and Bob far away. */
+function open() {
+  const sim = new FlareSim({ rng: rngFrom(4), emit: () => {} });
+  sim.setBots(0); sim.addPlayer("ann", "ann"); sim.addPlayer("bob", "bob"); sim.setMode("suns"); sim.startMatch();
+  for (let i = 0; i < 400 && sim.state.phase !== "playing"; i++) sim.tick(DT);
+  const s = sim.state; sim.land.fill(LAND.SUN); sim.lanes.fill(63);
+  for (let i = 0; i < SIZE; i++) for (const k of ["owners", "ships", "builds", "wrecks"] as const) s[k][i] = 0;
+  for (let i = 0; i < SIZE; i++) s.suns[i] = 0;
+  return { sim, s };
+}
+
+test("a match with burning suns lasts twelve rounds, has bursts, and nobody is knocked out", () => {
+  const { s, films, sim } = match(7, 4), people = [...s.players.values()];
+  expect(s.phase).toBe("results");
+  expect(films.length).toBe(Math.round(sim.mode.finalRound));
+  expect(films.reduce((n, f) => n + f.bursts.length, 0)).toBeGreaterThan(1);
+  expect(people.every((p) => p.alive)).toBe(true);
+  // Second place counts: everybody's score is the number of systems they have.
+  s.seats.forEach((id, n) => expect(s.players.get(id)!.kos).toBe([...s.owners].filter((o, i) => o === n + 1 && isOpen(sim.land[i])).length));
+  if (s.winner !== "Draw") { const top = people.reduce((a, b) => (b.kos > a.kos ? b : a)); expect(people.find((p) => p.wins)!.kos).toBe(top.kos); }
+});
+
+test("the same match gives the same films", () => {
+  expect(JSON.stringify(match(3, 3).films)).toBe(JSON.stringify(match(3, 3).films));
+});
+
+test("teams win together", () => {
+  const { s } = match(11, 4, "sides");
+  expect(s.phase).toBe("results");
+  const won = [...s.players.values()].filter((p) => p.wins);
+  expect(s.winner === "Draw" ? won.length === 0 : new Set(won.map((p) => p.team)).size === 1).toBe(true);
+});
+
+test("a burst takes everything within reach, except a Capital and what a shield covers", () => {
+  const { sim, s } = open(), [a, b, c] = AROUND[MIDDLE], far = AROUND[AROUND[MIDDLE][3]][3];
+  s.owners[MIDDLE] = 1; s.owners[a] = 1; s.ships[a] = 3; s.owners[b] = 2; s.builds[b] = BUILD.CORE; s.owners[c] = 1; s.owners[far] = 1; s.ships[far] = 1;
+  const w = (sim as any).world, x = burstOf(w, MIDDLE, 1);
+  expect(x.burnt).toContain(a); expect(x.burnt).toContain(c); expect(x.safe).toContain(b); expect([...x.burnt, ...x.safe]).not.toContain(far);
+  burst(w, x);
+  const { owner, ship, wreck } = w.board;
+  expect([owner[a], ship[a], wreck[a]]).toEqual([0, 0, WRECK.EMBER]);
+  expect([owner[b], owner[far], ship[far]]).toEqual([2, 1, 1]);
+  expect(isOpen(w.board.land[MIDDLE])).toBe(false);
+});
+
+test("everything that will burn is on the map before it happens", () => {
+  const suns = Array(SIZE).fill(0); suns[MIDDLE] = 2;
+  const fire = fireOf(suns, () => 1);
+  for (let i = 0; i < SIZE; i++) if (distance(i, MIDDLE) <= 1) expect(fire.get(i)).toBe(2); else expect(fire.has(i)).toBe(false);
+});
+
+test("the forecast knows a sure move, a race, and a move into the fire", () => {
+  const { sim, s } = open(), to = AROUND[MIDDLE][0], beyond = AROUND[to][0];
+  s.owners[MIDDLE] = 1; s.ships[MIDDLE] = 1; s.builds[MIDDLE] = BUILD.CORE;
+  const plan = () => { const w = (sim as any).world, b = w.board, owner = [...b.owner], ship = [...b.ship]; owner[to] = 1; ship[to] = ship[MIDDLE]; ship[MIDDLE] = 0; return { ...w, start: [...b.owner], board: { ...b, owner, ship } }; };
+  const look = (fire?: Map<number, number>) => { const w = (sim as any).world, start = { ...w, start: [...w.board.owner], fire }; return forecast(start, { ...plan(), fire }, 1, [{ from: MIDDLE, to, n: 1 } as never], threats(start)); };
+  let f = look(); expect(f.claims.map((c) => [c.at, c.luck])).toEqual([[to, "go"]]); expect([f.now, f.then]).toEqual([1, 2]);
+  s.owners[beyond] = 2; s.ships[beyond] = 1;
+  f = look(); expect(f.claims[0].luck).toBe("risk");
+  f = look(new Map([[to, 1]])); expect(f.claims[0].luck).toBe("burn"); expect(f.then).toBe(1);
+});
+
+test("a film tells who had what before and after", () => {
+  const { films } = match(5, 2);
+  for (const f of films) for (const x of f.flights) { expect(unpack(f.before.owners).length).toBe(SIZE); expect(x.by).toBeGreaterThan(0); expect(x.strength).toBeGreaterThan(0); }
+  for (let i = 1; i < films.length; i++) expect(films[i].before.owners).toBe(films[i - 1].after.owners);
+});

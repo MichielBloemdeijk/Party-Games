@@ -40,7 +40,7 @@ export class Fleets {
     // A soft pool of light below, so that a fleet stands out from its star.
     this.spots = new Many(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       ...VEIL, uniforms: shared(), vertexShader: "attribute vec4 at, tint; varying vec2 p; varying vec4 c; void main() { p = position.xz; c = tint; gl_Position = projectionMatrix * viewMatrix * vec4(position * at.w + at.xyz, 1.); }",
-      fragmentShader: "varying vec2 p; varying vec4 c; void main() { float r = length(p), k = exp(-r * r * 4.) * smoothstep(1., .7, r); gl_FragColor = vec4(c.rgb * k * .28 * c.a, k * .55); }",
+      fragmentShader: "varying vec2 p; varying vec4 c; void main() { float r = length(p), k = exp(-r * r * 3.) * smoothstep(1., .7, r); gl_FragColor = vec4(c.rgb * k * .22 * c.a, k * .72); }",
     }), 300, { at: 4, tint: 4 }, 2);
     this.obj.add(this.spots.mesh, ...this.ships.map((m) => m.mesh), this.flames.mesh, this.pips.mesh);
   }
