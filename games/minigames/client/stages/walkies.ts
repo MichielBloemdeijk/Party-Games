@@ -26,7 +26,7 @@ interface Shaft { t: Thing; mole: number; up: number; laugh: number; home: boole
 /** A lawn in the middle of a park pond, late on an afternoon in autumn. Moles are digging it up. */
 export class WalkiesStage extends Stage {
   override readonly fixed = true;
-  override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffd49a", power: 4.3, from: [-0.74, 0.62, -0.3], sky: "#c6d2ff", ground: "#a27a4a", fill: 1.05, edge: "#ffd890", edgePower: 1.1, top: "#5f9fd8", mid: "#a9cfe6", horizon: "#ffe7bd", haze: "#f6dcae", hazeFrom: 24, hazeTo: 105 } }];
+  override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffd49a", power: 4.3, from: [-0.74, 0.62, -0.3], sky: "#c6d2ff", ground: "#a27a4a", fill: 1.05, edge: "#ffd890", edgePower: 1.1, top: "#5f9fd8", mid: "#a9cfe6", horizon: "#ffe7bd", haze: "#f6dcae", hazeFrom: 44, hazeTo: 118 } }];
   private pack = new Pack(); private own!: Pack;
   private dogs = new Map<string, Dog>();
   private strangers: { d: Dog; to: number }[] = [];
@@ -34,7 +34,7 @@ export class WalkiesStage extends Stage {
   /** What falls apart at the end: the wall, its stones, and how far the ground goes now. */
   private quay!: THREE.Mesh; private stones!: Herd; private now = 0; private crumble = 0; private count = 0;
   /** Around your own dog: the ring that closes until you should dig in. */
-  private cue!: { ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; under: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; mark: THREE.Sprite; t: number; seen: number }; private stars = [-9, -9];
+  private cue!: { ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; under: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; mark: THREE.Sprite }; private stars = [-9, -9];
   private rope = new Map<string, number>();
   private shafts = new Map<Thing, Shaft>();
   private pit!: Herd; private soil!: Herd; private cone!: Herd; private mole!: Herd[]; private warn!: Herd; private bottom!: Herd;
@@ -129,7 +129,7 @@ export class WalkiesStage extends Stage {
     for (const [i, a] of [-2.35, -0.72, -1.78].entries()) { const d = new Dog(i + 1, 1.25, i * 3), s = spot(a, B + 1.05); d.obj.position.set(s.x, s.y! + 0.06, s.z); d.obj.rotation.y = -Math.atan2(-s.z, -s.x); d.color = ["#ff6f91", "#5ad1c8", "#ffd23e"][i]; d.mood = "sit"; root.add(d.obj); this.strangers.push({ d, to: 2 + i * 2.7 }); }
     const ring_ = new THREE.Mesh(G.flat, paint("#ffffff", 0.9)), mark = sprite(0.95); mark.material = sign("+2", "#ff9a2e"); ring_.visible = mark.visible = false; root.add(ring_, mark); this.feast = { ring: ring_, mark };
     const flat = (r: number, col: string) => { const g = new THREE.RingGeometry(r, 1, 40).rotateX(-Math.PI / 2), o = new THREE.Mesh(g, paint(col, 0.95)); o.userData.free = () => g.dispose(); o.visible = false; root.add(o); return o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; };
-    const bang = sprite(1.1); bang.material = sign("!", "#ff4a36"); bang.visible = false; root.add(bang); this.cue = { ring: flat(0.86, "#ffffff"), under: flat(0.8, "#ffffff"), mark: bang, t: -1, seen: 0 };
+    const bang = sprite(1.1); bang.material = sign("!", "#ff4a36"); bang.visible = false; root.add(bang); this.cue = { ring: flat(0.86, "#ffffff"), under: flat(0.8, "#ffffff"), mark: bang };
   }
 
   /** The stones around the edge, wherever that is right now. */
@@ -262,14 +262,14 @@ export class WalkiesStage extends Stage {
       const l3 = this.hand.distanceTo(this.neck); if (l3 > 6.5) { this.ropes.hide(i); continue; }
       this.ropes.hang(i, this.hand, this.neck, tight ? l3 * 1.004 : Math.max(l3 * 1.02, 2), dt, 0.05, tight ? 0.022 : 0);
     }
-    this.leads.length = 0; this.bits.update(dt); this.shore(dt); this.hint(dt);
+    this.leads.length = 0; this.bits.update(dt); this.shore(dt); this.hint();
     // Holes: first a heap that moves, then a hole with a mole in it.
     holes.clear(); let i = 0, cones = 0, w = 0; const moles = this.moles; moles.fill(0);
     for (const [th, h] of this.shafts) {
       if (s.things.size && ![...s.things.values()].includes(th)) { this.shafts.delete(th); continue; }
       if (i >= 14) break;
       const open = !!th.n; h.up = open ? Math.min(1, h.up + dt * 5) : 0;
-      const r = open ? th.r * (0.4 + 0.6 * h.up) : 0.001, x = th.x, z = th.y, grow = open ? 1 : Math.max(0.15, 1 - th.v / 2.4);
+      const r = open ? th.r * (0.4 + 0.6 * h.up) : 0.001, x = th.x, z = th.y, grow = open ? 1 : Math.max(0.15, 1 - th.v / this.k.content().walkies.main.dig);
       if (open) holes.add(x, z, r);
       this.pit.set(i, x, canCut ? 0.03 : -9, z, th.a, r, 3.2, r); this.bottom.set(i, x, canCut ? -3.1 : 0.04, z, 0, r, 1, r);
       const wob = open ? 1 : grow * 0.55 * (1 + Math.sin(t * 30) * 0.06); this.soil.set(i, x, 0, z, th.a, open ? r : th.r * wob, open ? 1 : 1 + grow, open ? r : th.r * wob);
@@ -293,13 +293,45 @@ export class WalkiesStage extends Stage {
     if (s.beat && s.phase === "playing" && (this.crumble -= dt) < 0) { this.crumble = 0.13; const a = Math.random() * 6.283, x = Math.cos(a) * (this.now + 0.1), z = Math.sin(a) * (this.now + 0.1); this.bits.throw(x, 0, z, 3, Math.random() < 0.5 ? "#d9cbb2" : "#8a5c38", { speed: 1.2, up: 2.5, size: 0.2, life: 0.8 }); this.k.fx.dust(x, z, 1, { color: "#d8c49a" }); if (Math.random() < 0.4) { this.k.fx.ring(x, z, 0.9, "#ffffff", 0.5, LEVEL + 0.06); noise("splash", 0.1, 1.5); } }
   }
   private stonesAt = 1; private moles = [0, 0, 0];
-  /** Your own dog: a ring under it, and when it smells something a ring that closes. That is when you should dig in. */
-  private hint(dt: number): void {
-    const c = this.cue, d = this.dogs.get(this.k.me), p = this.k.state().players.get(this.k.me), t = d?.obj.userData.t as Thing | undefined, on = !!d && !!p?.alive && this.k.state().phase === "playing"; c.under.visible = on; c.ring.visible = c.mark.visible = false; if (!on || !t) { c.t = -1; return; }
-    const o = d.obj.position, W = this.k.content().walkies.main; c.under.position.set(o.x, 0.04, o.z); c.under.scale.setScalar(0.72); c.under.material.color.set(this.k.color(this.k.me)); c.under.material.opacity = 0.7; c.under.visible = o.y < 0.15;
-    if (c.t >= 0) c.t += dt; if (t.n !== ALERT && t.n !== PULL) c.t = -1; if (c.t < 0) return;
-    const left = W.warn - c.t; c.mark.visible = c.t < 0.7; c.mark.position.set(o.x, 2.2 + Math.max(0, 0.15 - c.t) * 3, o.z); c.mark.scale.setScalar(1.1 + Math.max(0, 0.2 - c.t) * 3);
-    if (left > -W.catch) { c.ring.visible = true; c.ring.position.set(o.x, 0.07, o.z); c.ring.scale.setScalar(0.8 + Math.max(0, left) * 4.2); c.ring.material.color.set(Math.abs(left) < W.catch ? "#7dff8a" : "#ffffff"); }
+  /** Mark the throw before it leaves your hand. Once a dog takes the bait, show the chase. */
+  private hint(): void {
+    const s = this.k.state(), c = this.cue, d = this.dogs.get(this.k.me), p = s.players.get(this.k.me), a = this.k.actor(this.k.me);
+    const t = d?.obj.userData.t as Thing | undefined;
+    c.under.visible = c.ring.visible = c.mark.visible = false;
+    if (!d || !a || !t || !p?.alive || s.phase !== "playing") return;
+    const o = d.obj.position, W = this.k.content().walkies.main, marks = this.k.marks, mine = this.k.color(this.k.me);
+    c.under.position.set(o.x, 0.04, o.z); c.under.scale.setScalar(0.72); c.under.material.color.set(mine); c.under.material.opacity = 0.7; c.under.visible = o.y < 0.15;
+    if (s.beat) {
+      // Draw the part of the crumbling rim that is about to catch up with you.
+      const distance = this.now - Math.hypot(a.x, a.y);
+      if (distance < 2) {
+        const angle = Math.atan2(a.y, a.x), r = Math.max(0.5, this.now - 0.3), danger = smooth(2, 0.4, distance);
+        for (let i = -3; i <= 3; i++) {
+          const arc = angle + i * 0.7 / r;
+          marks.line(Math.cos(arc) * r, Math.sin(arc) * r, Math.cos(arc) * (r - 0.8), Math.sin(arc) * (r - 0.8), "#ff5330", { y: 0.15, width: 0.18, urgent: danger, alpha: danger });
+        }
+      }
+    }
+    if (p.stun <= 0 && p.dashCd < 0.4) {
+      const dx = Math.cos(a.aim), dz = Math.sin(a.aim), x = a.x + dx * W.far, z = a.y + dz * W.far;
+      const alpha = smooth(0.4, 0, p.dashCd);
+      marks.line(a.x + dx * 0.75, a.y + dz * 0.75, x, z, "#fff8d0", { width: 0.12, alpha: alpha * 0.72 });
+      marks.spot(x, z, 0.5, mine, 0.5, { width: 0.14, alpha });
+    }
+    for (const [id, dog] of this.dogs) {
+      const q = dog.obj.userData.t as Thing, bait = q.target && s.things.get(q.target);
+      if (!bait || (id !== this.k.me && bait.owner !== this.k.me)) continue;
+      const at = dog.obj.position;
+      marks.line(at.x, at.z, bait.x, bait.y, id === this.k.me ? "#ff7039" : mine, { width: 0.17, urgent: q.n === PULL ? 0.65 : 0 });
+    }
+    // Read the same deadline as the dog. A late bark or a slow frame must not restart the ring.
+    const left = t.r - s.timer;
+    if (!t.target || (t.n !== ALERT && t.n !== PULL) || left < -W.catch) return;
+    const ready = Math.abs(left) < W.catch;
+    c.mark.visible = true; c.mark.position.set(o.x, 2.2 + Math.max(0, left - W.warn + 0.15) * 3, o.z);
+    c.mark.scale.setScalar(ready ? 1.4 : 1.1);
+    c.ring.visible = true; c.ring.position.set(o.x, 0.07, o.z); c.ring.scale.setScalar(0.8 + Math.max(0, left) * 4.2);
+    c.ring.material.color.set(ready ? "#7dff8a" : "#ffffff");
   }
   /** Whoever runs through the leaves takes them along. */
   private leaves(dt: number, R: number): void {
@@ -345,7 +377,7 @@ export class WalkiesStage extends Stage {
     if (f.k !== "do") return false;
     const mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.4;
     if (f.what === "throw") { play("throw", near); this.k.actor(f.id)?.hero.act("throw"); }
-    if (f.what === "bark") { const d = this.dogs.get(f.id); d?.woof(); noise("woof", near * 0.9, 1.25 - (d?.kind === 1 ? 0.35 : d?.kind === 0 ? 0 : -0.15)); if (mine) { F.shake(0.12); navigator.vibrate?.(30); this.cue.t = 0; this.cue.seen++; } }
+    if (f.what === "bark") { const d = this.dogs.get(f.id); d?.woof(); noise("woof", near * 0.9, 1.25 - (d?.kind === 1 ? 0.35 : d?.kind === 0 ? 0 : -0.15)); if (mine) { F.shake(0.12); navigator.vibrate?.(30); } }
     if (f.what === "bonk") { noise("boing", near * 0.6 + 0.15, 1.5); if (f.id) { const a = this.k.actor(f.id); a?.hero.act("hit"); F.star(f.x, f.n / 10, f.y, 0.4); } }
     if (f.what === "leap") { noise("whoosh", near * 0.5, 1.3); F.dust(f.x, f.y, 4, { color: "#c8a878" }); }
     if (f.what === "good") { noise("skid", near * 0.8, 1); noise("coin", mine ? 0.8 : 0.15, 1.2); F.ring(f.x, f.y, 1.5, "#7dff8a", 0.35); F.dust(f.x, f.y, 5, { color: "#c8a878" }); if (mine) F.shake(0.15); }
@@ -362,9 +394,15 @@ export class WalkiesStage extends Stage {
   }
   /** Lower than usual, so that you see the park behind the pond. */
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
-    const wide = innerWidth / innerHeight, s = this.k.state(), W = s.phase === "results" ? [...s.players.values()].find((p) => p.place === 1 && p.alive) : undefined; if (W) { const k = wide < 1 ? 1.9 : 1.35; return { from: [W.x * 0.9 + 0.6, 4 * k, W.y + 6.4 * k], to: [W.x, 0.7, W.y] }; } if (overview) return null; const R = Math.max(3.6, this.now || s.r); if (wide < 1.2) return s.beat ? { x: (self ? at.x : 0) * 0.3, y: (self ? at.y : 0) * 0.3, height: (R * 2.9) / Math.max(0.42, wide) / 1.5 + 3, tilt: 0.8 } : null;
+    const wide = innerWidth / innerHeight, s = this.k.state(), W = s.phase === "results" ? [...s.players.values()].find((p) => p.place === 1 && p.alive) : undefined; if (W) { const k = wide < 1 ? 1.9 : 1.35; return { from: [W.x * 0.9 + 0.6, 4 * k, W.y + 6.4 * k], to: [W.x, 0.7, W.y] }; } if (overview) return null; const R = Math.max(3.6, this.now || s.r); if (wide < 1.2) {
+      // Keep the dog and the landing spot close enough to read, even with twelve players.
+      const height = Math.min(42, Math.max(16, 1.35 * R / Math.max(0.4, wide) + 3));
+      const follow = Math.max(0.12, 1 - height * wide * 0.15 / R);
+      return { x: at.x * follow, y: at.y * 0.55 + 1, height, tilt: 0.63 };
+    }
     const a = Math.atan(1.12), d = Math.max((R * Math.cos(a)) / 0.325 + R * Math.sin(a), (R + 0.9) / (0.364 * Math.min(1.78, wide)) + R * 0.2);
-    const by = !self || !self.alive ? 0.12 : s.beat ? 0.3 : 0.54; return { x: at.x * by, y: -0.3 + at.y * by, height: (d / 1.05) * (self?.alive && !s.beat ? 0.62 : 0.72), tilt: 1.12 };
+    const by = !self || !self.alive ? 0.12 : s.beat ? 0.3 : 0.54;
+    return { x: at.x * by, y: at.y * Math.max(by, at.y > 0 ? 0.7 : 0.46), height: Math.max(12, (d / 1.05) * (self?.alive && !s.beat ? 0.65 : 0.72)), tilt: 1.12 };
   }
   override haunt(): [string, string] { return ["Crumb", "Lure the dogs"]; }
   override buttons(): [string, string] { return ["Sausage", "Hold tight"]; }
@@ -375,7 +413,11 @@ export class WalkiesStage extends Stage {
     const s = this.k.state(), W = this.k.content().walkies.main;
     if (s.phase !== "playing") return "";
     let dog = 0, feast = false; for (const t of s.things.values()) { if (t.kind === "dog" && t.owner === this.k.me) dog = t.n; if (t.kind === "feast") feast = true; }
-    if (p?.alive && (dog === ALERT || dog === PULL)) return this.cue.seen < 4 ? "Hold when the ring closes!" : "Hold tight!";
+    if (p?.alive && p.tag !== DUG && (dog === ALERT || dog === PULL)) {
+      if (this.cue.ring.visible) return "Hold on green!";
+      if (dog === PULL) return "Pull back or hold tight!";
+    }
+    if (s.beat && p?.alive && this.now - Math.hypot(p.x, p.y) < 1.4) return "Move inland!";
     if (s.beat) return s.timer < W.final + 3.5 ? "Nobody comes back now!" : p?.alive ? "Every fall is a point for you" : "";
     return feast ? `The big sausage: ${W.feastWorth} points!` : p?.alive && s.timer < 6 ? "Lure a dog across a hole" : W.final - s.timer < 5 ? "Almost the final!" : "";
   }

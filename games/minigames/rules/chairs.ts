@@ -18,7 +18,7 @@ export const wayOf = (tag: number) => (tag % 4 === COUNTER ? -1 : 1);
 export const placeOf = (tag: number) => Math.floor(tag / 4);
 
 const at: Near = { u: 0, off: 0, dx: 1, dy: 0, w: 1 };
-const tune = { thrust: 14, drag: 0.9, burn: 2, refill: 2, turn: 7, feet: 3, cough: 0.3, puff: 0.1, foamDrag: 2, foamTurn: 0.4, turbo: 1.5, spin: 9, foams: [] as Round[], open: false };
+const tune = { thrust: 14, drag: 0.9, burn: 2, refill: 2, turn: 7, gripTurn: 2.6, feet: 3, cough: 0.3, puff: 0.1, foamDrag: 2, foamTurn: 0.4, turbo: 1.5, spin: 9, foams: [] as Round[], open: false };
 /** Are the doors of the short cut open? Everybody can count along: they open and close with the clock. */
 export const cutOpen = (timer: number, beat: number, open: number, every: number): boolean => beat >= ALARM || (timer + every - 3.5) % every < open;
 const side: Side = { m: 0, off: 0, dx: 1, dy: 0 };
@@ -60,6 +60,12 @@ const step: Step = (p, cmd, G, dt) => {
   else if (p.meter <= 0 && (p.meter += (dt / tune.refill) * 0.5) > 0) p.meter = tune.puff;
   // Shuffling with your feet, for when it is empty.
   const most = tune.feet * (W.speed / 5.4) * p.pace, v = p.vx * s.x + p.vy * s.y;
+  // Feet down in a turn: take off the sideways speed, but keep rolling in the direction you chose.
+  if (free && !turbo && !cmd.a && s.far > 0.1) {
+    const brake = 1 - Math.exp(-tune.gripTurn * s.far * (wet ? tune.foamTurn : 1) * W.grip * dt);
+    const along = Math.max(0, v) / (s.far * s.far);
+    p.vx -= (p.vx - s.x * along) * brake; p.vy -= (p.vy - s.y * along) * brake;
+  }
   if (free && s.far > 0.1 && v < most) { p.vx += s.x * 9 * dt; p.vy += s.y * 9 * dt; }
   const k = Math.exp(-tune.drag * (wet ? tune.foamDrag : 1) * (0.4 + 0.6 * W.grip) * dt);
   p.vx *= k; p.vy *= k;
@@ -76,7 +82,7 @@ export const chairMoves: Moves = {
     const C = c.chairs.main;
     // Everybody asks for this in every tick, and what lies around stays the same within one.
     if (seen.things !== s.things || seen.timer !== s.timer || seen.size !== s.things.size) { seen.things = s.things; seen.timer = s.timer; seen.size = s.things.size; solids = []; tune.foams.length = 0; for (const t of s.things.values()) if (t.kind === "plant") solids.push(t); else if (t.kind === "foam") tune.foams.push({ x: t.x, y: t.y, r: t.r }); }
-    Object.assign(tune, { thrust: C.thrust, drag: C.drag * (s.beat >= ALARM ? C.wetDrag : 1), burn: C.burn, refill: C.refill, turn: C.turn * (s.beat >= ALARM ? C.wetTurn : 1), feet: C.feet, cough: C.cough, puff: C.puff, foamDrag: C.foamDrag, foamTurn: C.foamTurn, turbo: C.turbo, spin: C.spin, open: cutOpen(s.timer, s.beat, C.cutOpen, C.cutEvery) });
+    Object.assign(tune, { thrust: C.thrust, drag: C.drag * (s.beat >= ALARM ? C.wetDrag : 1), burn: C.burn, refill: C.refill, turn: C.turn * (s.beat >= ALARM ? C.wetTurn : 1), feet: C.feet, gripTurn: C.gripTurn, cough: C.cough, puff: C.puff, foamDrag: C.foamDrag, foamTurn: C.foamTurn, turbo: C.turbo, spin: C.spin, open: cutOpen(s.timer, s.beat, C.cutOpen, C.cutEvery) });
     return { r: s.r, edge: "open", solids };
   },
 };
@@ -116,11 +122,11 @@ export class Chairs extends Mini {
     for (const [i, u] of [0.375, 0.925].entries()) for (let k = 0; k < 4; k++) { const q = nearest(c, this.plants[i * 3 + 2].x, this.plants[i * 3 + 2].y), off = Math.sign(q.off) * (0.12 + this.rng() * 0.62); this.jams.push({ t: S.add("stack", { ...on(u + ((k - 1.5) * 1.9 + Math.sign(k - 1.5) * 0.9) / c.long, off), r: 0.4, n: 0, a: this.rng() * 6 }), wait: 0.4 + k * 0.7 + i * 0.35, from: this.plants[i * 3 + 2] }); }
   }
   override spot(n: number, of: number) {
-    // Everybody has the same distance to go. The two sides start back to back.
+    // The two sides start back to back across the line.
     const way = n % 2 ? -1 : 1, k = Math.floor(n / 2), row = Math.floor(k / 3), lanes = Math.min(3, Math.ceil(of / 2) - row * 3), p = spotOn(this.course, (way * (1.4 + row * 1.7)) / this.course.long, lanes > 1 ? ((k % 3) / (lanes - 1) - 0.5) * 3.4 : 0);
     return { x: p.x, y: p.y, aim: Math.atan2(p.dy * way, p.dx * way) };
   }
-  override ready(): void { this.sim.all().forEach(([id, p], i) => { p.tag = i % 2 ? COUNTER : CLOCK; p.meter = 1; this.at.set(id, { u: nearest(this.course, p.x, p.y).u, far: 0 }); }); }
+  override ready(): void { this.sim.all().forEach(([id, p], i) => { p.tag = i % 2 ? COUNTER : CLOCK; p.meter = 1; const u = nearest(this.course, p.x, p.y).u; this.at.set(id, { u, far: gap(0, u) * wayOf(p.tag) }); }); }
   override comeback() { const p = spotOn(this.course, this.rng()); return { x: p.x, y: p.y }; }
   override blocks() { return this.plants; }
   override get push(): number { return this.C.drag * this.sim.W.push; }
@@ -149,6 +155,7 @@ export class Chairs extends Mini {
   }
   private pour(id: string, x: number, y: number): void {
     const C = this.C;
+    if (!C.foamMost) return;
     while (this.foams.length >= C.foamMost) this.sim.remove(this.foams.shift()!.t);
     this.foams.push({ t: this.sim.add("foam", { x, y, r: 0.3, owner: id, a: this.rng() * 6 }), x, y, r: 0.3, left: C.foamLasts });
   }
@@ -168,7 +175,7 @@ export class Chairs extends Mini {
     const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 1, fa = (va.x * dx + va.y * dy) / d, fb = -(vb.x * dx + vb.y * dy) / d;
     if (fa + fb < this.C.crash || a.stun > 0 || b.stun > 0) return;
     const wins = (p: Player, f: number) => (p.dashCd > 0 ? 100 : 0) + f, first = wins(a, fa) >= wins(b, fb), [w, idl, l] = first ? [a, idb, b] as const : [b, ida, a] as const, far = Math.abs(wins(a, fa) - wins(b, fb));
-    l.stun = this.C.crashStun; if (far < 1.5) w.stun = this.C.crashStun * 0.7;
+    l.stun = this.C.crashStun; if (far < 1.5) w.stun = l.stun = this.C.crashStun * 0.7;
     this.sim.do("crash", idl, (a.x + b.x) / 2, (a.y + b.y) / 2, Math.atan2(l.y - w.y, l.x - w.x), Math.min(9, Math.round((fa + fb) / 2)));
   }
 
@@ -205,21 +212,28 @@ export class Chairs extends Mini {
       h.t.n = 1; S.do("jam", "", h.from.x, h.from.y, Math.atan2(h.t.y - h.from.y, h.t.x - h.from.x), Math.round(Math.hypot(h.t.x - h.from.x, h.t.y - h.from.y) * 10));
     }
     this.meet(up, now); this.pull(up, lead, dt);
+    const crossings: { id: string; p: Player; time: number }[] = [];
     for (const [id, p] of up) {
       this.was.set(id, { x: p.vx, y: p.vy });
       const a = this.at.get(id); if (!a || p.hold) continue;
       const u = nearest(c, p.x, p.y).u, lap = Math.floor(a.far), q = inCut(c, p.x, p.y, side), into = !!q && Math.abs(q.off) < c.cut.w && q.m > c.cut.a && q.m < c.cut.b;
       if (into !== !!a.cut) { a.cut = into; S.do(into ? "in" : "outof", id, p.x, p.y); }
-      a.far += gap(a.u, u) * wayOf(p.tag); a.u = u; p.score = Math.max(0, a.far);
+      const advance = gap(a.u, u) * wayOf(p.tag);
+      a.far += advance; a.u = u; p.score = Math.max(0, a.far);
       if (a.far >= this.s.clock) {
-        if (!this.finished.size) { const q = spotOn(c, 0); S.add("flag", { x: q.x, y: q.y, v: now + C.after }); }
-        this.finished.set(id, now); this.first = Math.min(this.first, now); p.hold = "done"; p.score = this.s.clock + 0.0001 * (50 - this.finished.size); p.tag += 4 * this.finished.size; p.vz = now; p.meter = 1; p.stun = 0;
-        S.do("finish", id, p.x, p.y, now - this.first, this.finished.size);
+        // A photo finish: compare when each chair crossed the stripe within this step.
+        crossings.push({ id, p, time: now - dt * (a.far - this.s.clock) / advance });
       } else if (Math.floor(a.far) > lap && lap >= 0) {
         S.do("lap", id, p.x, p.y, 0, Math.floor(a.far));
         if (Math.floor(a.far) >= this.s.clock - 1) { if (this.s.beat < ALARM) { this.s.beat = ALARM; S.do("alarm", id, p.x, p.y); } }
         else if (this.s.beat < JAM) { this.s.beat = JAM; S.do("jams", id, p.x, p.y); }
       }
+    }
+    for (const { id, p, time } of crossings.sort((a, b) => a.time - b.time)) {
+      if (!this.finished.size) { const q = spotOn(c, 0); this.first = time; S.add("flag", { x: q.x, y: q.y, v: time + C.after }); }
+      this.finished.set(id, time);
+      p.hold = "done"; p.score = this.s.clock + 0.0001 * (50 - this.finished.size); p.tag += 4 * this.finished.size; p.vz = time; p.meter = 1; p.stun = p.dashCd = 0;
+      S.do("finish", id, p.x, p.y, time - this.first, this.finished.size);
     }
   }
   /** Whoever is behind gets help, and right behind somebody else there is less wind. The one in front refills slower. */
@@ -252,7 +266,7 @@ export class Chairs extends Mini {
     }
   }
   override over(): boolean { const n = this.sim.all().length; return this.finished.size >= n || this.s.timer > this.first + this.C.after; }
-  override rank(id: string, p: Player): number[] { const f = this.finished.get(id); return [f === undefined ? 0 : 1e6 - f, p.score]; }
+  override rank(id: string, p: Player): number[] { const f = this.finished.get(id); return f === undefined ? [0, p.score] : [1, -f]; }
 
   /** Where to steer for the short cut, or null: not now, or not at all. */
   private through(id: string, p: Player, u: number, way: number, v: number, skill: number): { x: number; y: number } | null {
