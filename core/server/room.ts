@@ -7,7 +7,7 @@ import type { GameStats } from "../shared/stats.ts";
 import type { ContentOp, Store } from "../shared/store.ts";
 import type { Game, GameDef, GameInfo } from "../shared/game.ts";
 import type { Profile } from "../shared/match.ts";
-import { REPLACED } from "../shared/config.ts";
+import { REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import type { News, Report } from "../shared/result.ts";
 import type { RoundOrder, RoundReport } from "../shared/round.ts";
 import { isThisPc } from "./address.ts";
@@ -96,6 +96,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     away = new Map<string, number>();
     remembered = new Map<string, Remembered>();
     silent = new Map<string, number>();
+    /** Session ids waiting for their socket to come back, still in the game with idle controls. */
+    resuming = new Set<string>();
     saveTimer?: NodeJS.Timeout;
 
     inputs = this.defineInput(def.input as any, {
@@ -224,8 +226,12 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       if (options.watch === true) return;
       const code = codeOf(options), id = code ? playerId(code) : client.sessionId;
       // The same person in a second tab, or back before the old connection was given up: the newest one counts.
-      const old = this.clients.find((c) => c !== client && this.ids.get(c.sessionId) === id);
-      if (old) { this.ids.delete(old.sessionId); this.silent.delete(old.sessionId); old.leave(REPLACED); }
+      for (const [session, player] of this.ids) if (player === id) {
+        this.ids.delete(session);
+        this.silent.delete(session);
+        this.resuming.delete(session);
+        this.clients.find((c) => c.sessionId === session)?.leave(REPLACED);
+      }
       this.ids.set(client.sessionId, id);
       this.away.delete(id);
 
@@ -248,7 +254,22 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.report(id, options.color);
     }
 
+    onDrop(client: Client, code?: number) {
+      // A broken socket or the browser's offline event. Closing a tab normally sends no status.
+      if (code !== CloseCode.ABNORMAL_CLOSURE && code !== CloseCode.MAY_TRY_RECONNECT) return;
+      if (!this.ids.has(client.sessionId)) return;
+      this.resuming.add(client.sessionId);
+      // Colyseus calls onLeave if the reservation expires. A normal departure never holds a seat.
+      void this.allowReconnection(client, RESUME_SECONDS).catch(() => {});
+    }
+
+    onReconnect(client: Client) {
+      // A newer tab may have claimed this player while the socket was down.
+      if (!this.resuming.delete(client.sessionId)) client.leave(REPLACED);
+    }
+
     onLeave(client: Client) {
+      this.resuming.delete(client.sessionId);
       const id = this.ids.get(client.sessionId);
       this.ids.delete(client.sessionId);
       this.silent.delete(client.sessionId);
@@ -282,6 +303,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
     /** The host keeps the role until they leave. Then it goes to somebody on the server's PC, or else to whoever has been here longest. */
     pickHost(leaving = "") {
       const here = this.clients.filter((c) => this.ids.has(c.sessionId) && this.idOf(c) !== leaving && this.state.players.has(this.idOf(c)));
+      for (const session of this.resuming) if (this.ids.get(session) === this.hostId) return;
       if (here.some((c) => this.idOf(c) === this.hostId)) return;
       const host = here.find((c) => this.owns(c)) ?? here[0];
       this.applyHost(host ? this.idOf(host) : "");
@@ -319,6 +341,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         this.silent.set(sessionId, quiet);
         if (quiet > TICK_RATE / 4) rest(id);
       }
+      for (const session of this.resuming) rest(this.ids.get(session)!);
       for (const [id, left] of this.away) {
         if (left <= dt || this.state.phase === "lobby") this.drop(id);
         else { this.away.set(id, left - dt); rest(id); }

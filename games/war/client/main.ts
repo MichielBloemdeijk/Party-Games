@@ -94,6 +94,7 @@ room.onMessage("fx", (all: Fx[]) => {
 });
 room.onStateChange(() => { dirty = true; });
 send({ k: "sync" });
+session?.onResume(() => send({ k: "sync" }));
 
 // ---------------------------------------------------------------- one round of another game, on top of the map
 

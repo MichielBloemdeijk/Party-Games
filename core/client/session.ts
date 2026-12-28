@@ -3,7 +3,7 @@ import type { Earned } from "../shared/achievements.ts";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import type { SkinDef } from "../shared/common.ts";
 import type { SignedLaw } from "../shared/laws.ts";
-import { REPLACED } from "../shared/config.ts";
+import { REPLACED, RESUME_SECONDS } from "../shared/config.ts";
 import { withMixes } from "../shared/outfit.ts";
 import { ROUND_OVER, type Stake } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
@@ -59,8 +59,8 @@ export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
 /** The page around this one takes over again. */
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 
-async function connect(game: string): Promise<Room> {
-  const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color"), tint = new URLSearchParams(location.search).get("tint");
+async function connect(game: string, client: Client): Promise<Room> {
+  const color = saved("color"), tint = new URLSearchParams(location.search).get("tint");
   for (;;) {
     const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined, tint: tint ? Number(tint) : undefined };
     try { return await (round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
@@ -82,11 +82,12 @@ function notice(...text: (string | Node)[]): void {
   document.body.append(el("div", { className: "notice", role: "alert" }, ...text));
 }
 /** Lost the connection. Waits until the game answers again, because reloading without a network shows an error page that stays. */
-async function comeBack(game: string): Promise<void> {
+async function comeBack(game: string, client: Client): Promise<void> {
   notice(el("b", {}, "Reconnecting…"));
   for (;;) {
-    await new Promise((r) => setTimeout(r, 1000));
-    if ((await overview())?.games[game]) return location.reload();
+    // The game list can arrive on an old HTTP connection while new sockets still fail.
+    if ((await overview())?.games[game] && await client.getLatency().then(() => true, () => false)) return location.reload();
+    await new Promise((r) => setTimeout(r, 500));
   }
 }
 /** Another game needs you back: shows it on top of this one. */
@@ -132,12 +133,13 @@ export class Session<S extends object, C extends object> {
   /** Waits until there is a place in the game. The name of a game is the name of its folder. */
   static async join<S extends object, C extends object>(game: string): Promise<Session<S, C>> {
     // Name, skin and colour are the same in all games. Classes differ, so each game remembers its own.
-    const room = await connect(game);
-    // Coming back by ourselves is simpler than resuming the old connection, and also works after a restart of the server.
+    const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`);
+    const room = await connect(game, client);
+    // Until we know our player id, a lost hello needs a fresh join.
     room.reconnection.enabled = false;
     let over = false;
     if (round) room.onMessage("over", () => { over = true; roundOver(); });
-    room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game)); });
+    room.onLeave((code) => { if (over) return; if (code === REPLACED) elsewhere(); else void comeBack(roomOf(game), client); });
     const me = await new Promise<string>((done) => { room.onMessage("you", done); room.send("hello"); });
     $("banner").textContent = "";
     // The main menu offers to go on here.
@@ -151,11 +153,41 @@ export class Session<S extends object, C extends object> {
     this.state = room.state as unknown as S;
     this.me = me;
     current = { room, state: this.any, me };
-    if (laws.some((l) => l)) screen = new LawScreen(room, me, laws);
+    // Retry an interrupted socket in place. Never queue old orders for the next connection.
+    Object.assign(room.reconnection, { enabled: true, minUptime: 0, maxRetries: 8, delay: 75, maxDelay: 1000, maxEnqueuedMessages: 0 });
+    let warning: number, deadline: number;
+    const stop = () => { clearTimeout(warning); clearTimeout(deadline); };
+    room.onLeave(stop);
+    room.onDrop(() => {
+      if (this.recovering) return;
+      this.recovering = true;
+      warning = window.setTimeout(() => notice(el("b", {}, "Reconnecting…")), 400);
+      // A socket stuck opening never consumes a retry. Fall back to a fresh join.
+      deadline = window.setTimeout(() => {
+        if (room.reconnection.isReconnecting) void room.leave();
+        else room.connection.close(1000); // Joined, but the snapshot never arrived.
+      }, RESUME_SECONDS * 1000);
+    });
+    room.onReconnect(() => room.onStateChange.once(() => {
+      if (!this.recovering) return;
+      stop();
+      this.recovering = false;
+      document.querySelector(".notice")?.remove();
+      for (const refresh of this.refreshers) refresh();
+    }));
+    if (laws.some((l) => l)) {
+      screen = new LawScreen(room, me, laws);
+      this.onResume(() => room.send("law", {}));
+    }
     room.onMessage("toast", (t: string) => toast(t));
     room.onMessage("popup", (title: string) => this.popup.show(title));
     room.onMessage("earned", (list: Earned[]) => this.earned.show(list, me));
   }
+
+  private recovering = false;
+  private refreshers: (() => void)[] = [];
+  /** Request private information again after the room's fresh snapshot. */
+  onResume(refresh: () => void): void { this.refreshers.push(refresh); }
 
   private get any() { return this.state as unknown as AnyState; }
   isHost = (): boolean => !!this.any.players.get(this.me)?.host;
@@ -190,7 +222,7 @@ export class Session<S extends object, C extends object> {
   /** Call every frame, before drawing. Returns false as long as the game has not arrived yet. */
   update(admin: Admin, on: SessionEvents<C>): boolean {
     const s = this.any;
-    if (!s.players?.get(this.me) || !s.content || s.content === "{}") return false;
+    if (this.recovering || !s.players?.get(this.me) || !s.content || s.content === "{}") return false;
     if (s.content !== this.text) {
       this.text = s.content;
       const c = JSON.parse(s.content) as C & AnyContent;

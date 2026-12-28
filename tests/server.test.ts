@@ -3,6 +3,7 @@ import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { REPLACED } from "../core/shared/config.ts";
 import { History } from "../core/server/history.ts";
 import { playerId } from "../core/server/player.ts";
 import { hear, outbox } from "../core/server/room.ts";
@@ -68,6 +69,28 @@ test("a message that the game does not know only ends the connection of who sent
     await wait(150);
   }
   expect([codes.length, room.clients.length, (room.state as any).players.has(friend.sessionId)]).toEqual([4, 1, true]);
+});
+
+test("a new tab keeps the seat even if the old socket comes back", async () => {
+  const room = await server.createRoom("crumble", {});
+  const join = async () => {
+    const client = await server.connectTo(room, { name: "Ann", uid: "ann" });
+    client.onMessage("*", () => {});
+    return client;
+  };
+  const old = await join();
+  Object.assign(old.reconnection, { minUptime: 0, minDelay: 600 });
+  const gone = new Promise<number>((resolve) => old.onLeave(resolve));
+  const dropped = new Promise<void>((resolve) => old.onDrop(() => resolve()));
+  (room.clients[0].ref as any).terminate();
+  await dropped;
+  const fresh = await join();
+  expect(await gone).toBe(REPLACED);
+  fresh.send("profile", { name: "Still here" });
+  await expect.poll(() => (room.state as any).players.get(playerId("ann"))?.name).toBe("Still here");
+  expect(room.clients).toHaveLength(1);
+  expect(room.clients[0].sessionId).toBe(fresh.sessionId);
+  await fresh.leave();
 });
 
 test("a phone that catches up after a bad moment stays, somebody who sends far too much does not", async () => {
