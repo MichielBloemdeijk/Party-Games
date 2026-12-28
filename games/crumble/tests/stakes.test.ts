@@ -98,6 +98,16 @@ describe("a push", () => {
     expect(hit).toMatchObject({ by: "a", id: "b", power: w.knock * w.racePower });
     expect(g.p("b").dmg).toBeCloseTo(w.damage * (1 + content.world.main.fewPeople * 6));
   });
+  test("bombs cool down while playing a fighter without bombs", () => {
+    const g = match("a", "b"); g.put("a", -5, 0); g.put("b", 6, 3);
+    g.run(DT, { a: { b: true } }); expect(seen(g.fx, "throw")).toBe(1);
+    g.sim.setClass("a", "sniper"); g.run(1);
+    g.sim.setClass("a", "allrounder"); g.run(DT, { a: { b: true } });
+    expect(seen(g.fx, "throw")).toBe(1);
+    g.sim.setClass("a", "sniper"); g.run(5);
+    g.sim.setClass("a", "allrounder"); g.run(DT, { a: { b: true } });
+    expect(seen(g.fx, "throw")).toBe(2);
+  });
   test("a last-second dash turns towards land even when still steering outwards", () => {
     const g = match("a", "b"); g.put("b", 0, 3); g.put("a", 17.4, 0); g.run(0.39);
     const a = g.p("a"); expect(a.fall).toBeGreaterThan(0.28);

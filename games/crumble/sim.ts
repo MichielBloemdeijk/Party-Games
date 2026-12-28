@@ -305,10 +305,11 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   private stepSlot(id: string, p: Player, slot: Slot, weapon: string, pressed: boolean, cmd: Command, dt: number): void {
     if (slot.weapon !== weapon) this.load(slot, weapon); // the class was edited live
+    // A weapon the new fighter lacks still cools down on the bench.
+    slot.cd = Math.max(0, slot.cd - dt);
     const w = this.content.weapons[weapon];
     if (!w) return;
     const scale = this.rules.cooldownScale;
-    slot.cd = Math.max(0, slot.cd - dt);
     if (w.magazine > 0) {
       if (slot.ammo > w.magazine) slot.ammo = w.magazine;
       if (slot.reload > 0) {
