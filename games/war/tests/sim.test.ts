@@ -313,3 +313,21 @@ test("in a war without resources a ship brings nothing, but it is still there to
   w.run(4000, () => w.sim.stage === "chapter"); w.run(0.3);
   expect(w.seen().ship!.gifts).toEqual([null, null, null]);
 });
+
+test("the round prize does not move the coalition target after the bell", () => {
+  const order = ["ann", "bob", "cat", "dan"], { sim, run, asked } = start(order);
+  sim.startMatch();
+  run(5, () => sim.stage === "choose", []);
+  const war = sim.war!, s = war.state;
+  s.twists = ["coalition"];
+  s.planets[0].owner = war.sideOf("dan");
+  s.planets[0].building = "fort";
+  s.choices = { ann: 1, bob: 2, cat: 0, dan: 3 };
+  expect(war.leader()).toBe(war.sideOf("dan"));
+  run(30, () => sim.stage === "play", []);
+  expect(asked[0].stake!.goals!.cat.top).toBeUndefined();
+  sim.onRound({ id: asked[0].id, players: order.map((id, i) => ({ id, name: id, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0 })) });
+  sim.tick(0.05);
+  expect(s.planets[0].owner).toBe(war.sideOf("cat"));
+  expect(s.sides[war.sideOf("ann")].stars).toBe(sim.rules.prize);
+});
