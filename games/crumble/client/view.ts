@@ -586,11 +586,11 @@ export class View {
       // Bullets bounce off a giant.
       case "shrug": if (near > 0) { F.star(at.x - Math.cos(f.a) * 0.9, 1.5, at.y - Math.sin(f.a) * 0.9, 0.26, "#ffe27a", 0.08); F.sparks(at.x - Math.cos(f.a) * 0.9, 1.4, at.y - Math.sin(f.a) * 0.9, 4, "#ffe27a", { a: f.a + Math.PI, cone: 1.6, speed: 7, up: 4, life: 0.25, size: 0.05 }); play("chip", near * 0.8); } break;
       case "boom": {
-        this.fire.add(at.x, 0.5, at.y, f.r * 0.8, "#ff9a2e"); F.glow(at.x, 0.8, at.y, f.r * 2.4, "#ffb14a", 0.32, 2.2); this.hits.add(at.x, 0.8, at.y, f.r * 1.35, "#ff8a1e", 0.16); F.ring(at.x, at.y, f.r * 1.4, "#fff0d0", 0.42, 0.06, 1.6); F.sparks(at.x, 0.5, at.y, 26, "#ffc861", { speed: f.r * 4.8, up: f.r * 3.8, life: 0.7, size: 0.065, glow: 3 }); F.dust(at.x, at.y, 9, { color: T.dust, speed: f.r * 3, size: 0.8 }); this.arena.wave(at.x, at.y, f.r * 2.6, 3.4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 6.5, up: 8, spread: 0.8 }); F.shake(0.4 * near); if (near > 0.5) feel.punch(0.25 * near); play("boom", near, f.r / 2.6); break;
+        this.fire.add(at.x, 0.5, at.y, f.r * 0.8, "#ff9a2e"); F.glow(at.x, 0.8, at.y, f.r * 2.4, "#ffb14a", 0.32, 2.2); this.hits.add(at.x, 0.8, at.y, f.r * 1.35, "#ff8a1e", 0.16); F.ring(at.x, at.y, f.r * 1.4, "#fff0d0", 0.42, 0.06, 1.6); F.sparks(at.x, 0.5, at.y, 26, "#ffc861", { speed: f.r * 4.8, up: f.r * 3.8, life: 0.7, size: 0.065, glow: 3 }); F.dust(at.x, at.y, 9, { color: T.dust, speed: f.r * 3, size: 0.8 }); this.arena.wave(at.x, at.y, f.r * 2.6, 3.4); this.chunks.add(at.x, 0.2, at.y, 7, T.rock[1], { size: 0.3, speed: 6.5, up: 8, spread: 0.8 }); F.shake(0.4 * near); if (near > 0.5) feel.punch(0.25 * near); play("boom", near * 0.85, f.r / 2.6); break;
       }
-      case "chip": F.sparks(at.x, 0.7, at.y, 5, "#ffe9b8", { a: f.a + Math.PI, cone: 1.8, speed: 5, life: 0.25 }); F.burst(at.x, 0.6, at.y, 2, "#e8ecf8", { speed: 3, size: 0.1, life: 0.3 }); play("chip", near); break;
+      case "chip": F.sparks(at.x, 0.7, at.y, 5, "#ffe9b8", { a: f.a + Math.PI, cone: 1.8, speed: 5, life: 0.25 }); F.burst(at.x, 0.6, at.y, 2, "#e8ecf8", { speed: 3, size: 0.1, life: 0.3 }); play("chip", near * 0.8); break;
       case "wall": F.dust(at.x, at.y, 5, { color: T.dust, speed: 2.4 }); this.arena.press(at.x, at.y, 2); play("wall", near); break;
-      case "break": F.glow(at.x, 0.7, at.y, 2.2, "#cfe4ff", 0.2); this.chunks.add(at.x, 0.4, at.y, 8, "#5a6190", { size: 0.24, speed: 5, up: 6, spread: 0.9 }); F.sparks(at.x, 0.7, at.y, 14, "#cfe4ff", { speed: 7, up: 5 }); play("break", near); break;
+      case "break": F.glow(at.x, 0.7, at.y, 2.2, "#cfe4ff", 0.2); this.chunks.add(at.x, 0.4, at.y, 8, "#5a6190", { size: 0.24, speed: 5, up: 6, spread: 0.9 }); F.sparks(at.x, 0.7, at.y, 14, "#cfe4ff", { speed: 7, up: 5 }); play("break", near * 0.8); break;
       case "smash": {
         const o = content.obstacles[f.kind], h = o?.height ?? 1, wood = o?.look === "crate"; this.chunks.add(at.x, h * 0.3, at.y, wood ? 11 : 9, o?.color ?? "#cfd6ea", { size: wood ? 0.3 : 0.36, long: wood ? 3 : undefined, speed: 6, up: 8, spread: 0.6 });
         F.smoke(at.x, h * 0.4, at.y, 6, wood ? "#e2c79c" : T.dust, { speed: 2.4, up: 1.4, size: 0.9, life: 0.7 }); F.burst(at.x, h * 0.5, at.y, 10, o?.color ?? "#cfd6ea", { speed: 6, up: 6, size: 0.18, life: 0.6 }); this.arena.press(at.x, at.y, 2.5); F.shake(0.2 * near); play("smash", near); break;
@@ -607,7 +607,7 @@ export class View {
         const color = colorOf(state.players.get(f.id)), seen = near > 0 && !this.hidden.has(f.id);
         if (seen) { this.beams.add(at.x, at.y, color, 1.1, 0.6, -0.3); this.hits.add(at.x, 0.9, at.y, 2.6, color, 0.26); F.glow(at.x, 0.8, at.y, 4, color, 0.35, 2); F.burst(at.x, 0.8, at.y, 24, color, { a: f.a, cone: 2.4, speed: 9, up: 6, size: 0.26, life: 0.8, glow: 1.3 }); F.smoke(at.x, 0.5, at.y, 8, "#f3edf8", { speed: 3, size: 0.9, life: 0.7 }); F.ring(at.x, at.y, 2.4, color, 0.4); }
         if (mine) { F.shake(0.6); feel.hit(0.1); } else if (f.by === me) { F.shake(0.3); feel.hit(0.07); feel.punch(0.5); }
-        play("smash", mine || f.by === me ? 0.8 : near * 0.6); if (f.by === me && !mine) play("ko"); break;
+        play("smash", mine || f.by === me ? 0.8 : near * 0.6); if (mine) play("down"); else if (f.by === me) play("ko"); break;
       }
       case "star": F.flash(f.x, f.y, 2.4, "#ffd84a", 0.5); play("win", 0.35); break;
       case "giant": {
@@ -618,7 +618,7 @@ export class View {
       case "bonus": if (mine) play("ko", 0.7); break;
       case "fall": {
         const by = f.by === me && !mine; if (actor?.drop) actor.drop.by = f.by === f.id ? "" : f.by; this.lastFall = { x: at.x, y: at.y, at: this.time };
-        play("fall", mine ? 1 : Math.max(near, by ? 0.7 : 0) * 0.8);
+        play("fall", mine ? 1 : Math.max(near, by ? 0.7 : 0) * 0.8); if (mine) play("down");
         if (by) {
           this.toward(at.x, at.y, 0.3);
           this.beams.add(at.x, at.y, colorOf(state.players.get(f.id)), 1.25, 0.68, -8);

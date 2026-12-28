@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { BlackHoleSound, warning } from "../client/black-hole.ts";
+import { BlackHoleSound, meal, mealText, warning } from "../client/black-hole.ts";
 import { launch } from "../client/fleets.ts";
 import { mapArmy } from "../sim.ts";
 import { armyOf, Finale, FINALE } from "../finale.ts";
@@ -94,4 +94,17 @@ test("map rounding preserves which units set the launch speed and how many leave
   for (const army of [armyOf(3.96, 2), armyOf(4, 1.99), armyOf(5, 0.02), armyOf(4.49, 1.03)]) {
     for (const share of [0.5, 1]) expect(launch(mapArmy(army), share)).toEqual(launch(army, share));
   }
+});
+
+test("what the black hole ate is told to everybody, first what you lost yourself", () => {
+  const { front, a, b } = battle(), copy = () => JSON.parse(JSON.stringify(front)), before = copy(), name = (k: number) => ["You", "Pip"][k];
+  b.armies[1] = armyOf(3); const full = copy();
+  a.gone = b.gone = true; a.armies = {}; b.armies = {}; const after = copy();
+  expect(meal(full, after, 0)).toEqual({ planets: 2, yours: 0, ships: 7, worst: { side: 1, ships: 6 } });
+  expect(meal(full, after, 1)).toEqual({ planets: 2, yours: 2, ships: 6, worst: { side: 0, ships: 7 } });
+  expect(meal(after, after, 0)).toBeNull(); expect(meal(null, after, 0)).toBeNull(); expect(meal(before, full, 0)).toBeNull();
+  expect(mealText(meal(full, after, 0)!, name)).toBe("You lost 7 ships");
+  expect(mealText(meal(full, after, 1)!, name)).toBe("You lost 2 planets and 6 ships");
+  expect(mealText(meal(full, after, -1)!, (k) => ["Jo", "Pip"][k])).toBe("Jo lost 7 ships");
+  expect(mealText({ planets: 1, yours: 0, ships: 0, worst: null }, name)).toBe("Nobody was there");
 });

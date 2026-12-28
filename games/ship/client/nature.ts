@@ -140,6 +140,8 @@ export interface Spot { at: THREE.Vector3; r: number }
 /** Grass and flowers all over a planet, except where something stands. */
 /** Where the camera is. Grass on the other side of a planet, or far away, is not drawn. */
 export const VIEWER = new THREE.Vector3();
+/** Which of 24 parts of a ball this is on: the side of a cube that it is closest to, and a quarter of that. */
+const pieceOf = (v: THREE.Vector3): number => { const [x, y, z] = [Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)], a = x > y && x > z ? [v.x, v.y, v.z] : y > z ? [v.y, v.z, v.x] : [v.z, v.x, v.y], side = x > y && x > z ? 0 : y > z ? 1 : 2; return side * 8 + (a[0] > 0 ? 4 : 0) + (a[1] > 0 ? 2 : 0) + (a[2] > 0 ? 1 : 0); };
 export class Meadow {
   readonly obj = new THREE.Group();
   private all: { m: THREE.InstancedMesh; base: THREE.Matrix4[]; at: THREE.Vector3[]; own: number[]; mid: THREE.Vector3; wide: number }[] = [];
@@ -150,19 +152,22 @@ export class Meadow {
     const deeper = this.obj.updateMatrixWorld.bind(this.obj); this.obj.updateMatrixWorld = (force) => { deeper(force); this.see(); };
     const area = (place.r / 10) ** 2 * thick, q = new THREE.Quaternion(), spin = new THREE.Quaternion(), size = new THREE.Vector3();
     const plant = (geo: THREE.BufferGeometry, m: THREE.Material, n: number, where: (i: number) => THREE.Vector3, tall: (i: number) => [number, number], tint?: (i: number) => THREE.Color) => {
-      // In eight parts, so that the parts behind the hill cost nothing.
-      const parts: { m: THREE.Matrix4[]; at: THREE.Vector3[]; own: number[]; c: THREE.Color[] }[] = Array.from({ length: 8 }, () => ({ m: [], at: [], own: [], c: [] }));
+      // In many parts, so that the parts behind the hill and behind your back cost nothing: four on every side of a cube, and for a few flowers eight in all.
+      const fine = n > 1000, parts: { m: THREE.Matrix4[]; at: THREE.Vector3[]; own: number[]; c: THREE.Color[] }[] = Array.from({ length: fine ? 24 : 8 }, () => ({ m: [], at: [], own: [], c: [] }));
       for (let i = 0; i < n; i++) {
-        const v = where(i), [w, h] = tall(i), edge = bare ? THREE.MathUtils.clamp((v.angleTo(bare.at) * place.r - bare.r) / 0.9, 0, 1) : 1, k = 0.45 + 0.55 * edge, e = parts[(v.x > 0 ? 1 : 0) + (v.y > 0 ? 2 : 0) + (v.z > 0 ? 4 : 0)];
+        const v = where(i), [w, h] = tall(i), edge = bare ? THREE.MathUtils.clamp((v.angleTo(bare.at) * place.r - bare.r) / 0.9, 0, 1) : 1, k = 0.45 + 0.55 * edge, e = parts[fine ? pieceOf(v) : (v.x > 0 ? 1 : 0) + (v.y > 0 ? 2 : 0) + (v.z > 0 ? 4 : 0)];
         q.setFromUnitVectors(UP, v).multiply(spin.setFromAxisAngle(UP, rnd() * 6.283));
         e.m.push(new THREE.Matrix4().compose(v.clone().multiplyScalar(heightOf(place, v.x, v.z, v.y) - 0.015), q, size.set(w, h * k, w))); e.at.push(v); e.own.push(edge > 0.02 ? 0 : 1);
         if (tint) e.c.push(tint(i));
       }
-      parts.forEach((e, i) => {
+      parts.forEach((e) => {
         if (!e.m.length) return;
         const o = new THREE.InstancedMesh(geo, m, e.m.length); e.c.forEach((c, k) => o.setColorAt(k, c));
-        o.frustumCulled = false; o.receiveShadow = true; o.raycast = () => {};
-        this.all.push({ m: o, base: e.m, at: e.at, own: e.own, mid: new THREE.Vector3(i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1).normalize(), wide: 0.955 }); this.obj.add(o);
+        o.receiveShadow = true; o.raycast = () => {};
+        const mid = e.at.reduce((a, v) => a.add(v), new THREE.Vector3()).normalize(), wide = Math.max(...e.at.map((v) => v.angleTo(mid))), inner = Math.cos(wide), spot = new THREE.Vector3();
+        // The ball around this part, with some room for grass that waves.
+        o.boundingSphere = new THREE.Sphere(mid.clone().multiplyScalar(place.r * inner), 0); for (const m of e.m) o.boundingSphere.radius = Math.max(o.boundingSphere.radius, spot.setFromMatrixPosition(m).distanceTo(o.boundingSphere.center) + 0.5);
+        this.all.push({ m: o, base: e.m, at: e.at, own: e.own, mid, wide }); this.obj.add(o);
       });
     };
     const n = Math.round((lite ? 3800 : 16500) * area), low = new THREE.Color(color).multiplyScalar(1.05);
