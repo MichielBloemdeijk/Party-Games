@@ -75,3 +75,35 @@ test("players and results are kept", () => {
   h.add({ k: "match", game: "crumble", tuned: false, result: { mode: "korace", level: "disc", seconds: 1, teams: false, players: [{ id, name: null as never, place: 1, ...entry }] } });
   expect(h.matches()).toHaveLength(1);
 });
+
+test("a round reports exactly the order that people saw, also when somebody was just coming back when time was up", async () => {
+  const def = await load("minigames");
+  for (const mode of ["rocket", "behind", "magnets"]) {
+    const content = def.store.defaultContent(), reports: MatchResult[] = [];
+    Object.assign(content.modes[mode], { countdown: 0, timeLimit: 6 }); content.world.main.sudden = 0;
+    const sim = def.create({ content, rng: rngFrom(4), emit: () => {}, tell: () => {} }) as any;
+    sim.onResult = (r: MatchResult) => reports.push(r); sim.single = true;
+    sim.setBots(6); sim.setMode(mode); sim.toLobby(); sim.startMatch();
+    const all = [...sim.state.players] as [string, any][], [id, late] = all[2];
+    for (let i = 0; i < 60 * 5; i++) sim.tick(1 / 60);
+    // One is really out, and one only waits for their next life.
+    for (const [, p] of all) if (p !== late && p.alive) p.lives = 1;
+    all[0][1].alive = true; all[0][1].lives = 1; sim.out(all[0][0]);
+    late.alive = true; late.lives = 4; sim.out(id); sim.meta.get(id).respawnIn = 9;
+    for (let i = 0; i < 60 * 3 && !reports.length; i++) sim.tick(1 / 60);
+    expect(late.alive).toBe(false);
+    expect(reports[0].players.map((p) => [p.id, p.place]), mode).toEqual([...sim.state.players].map(([k, p]: any) => [k, p.place]).sort((a, b) => a[1] - b[1]));
+    expect(reports[0].players[0].id, mode).toBe(id);
+  }
+});
+
+test("a match starts as soon as everybody is ready, and not before", async () => {
+  const def = await load("minigames"), sim = create(def) as any;
+  sim.setBots(3); sim.toLobby(); sim.addPlayer("ann", "Ann"); sim.addPlayer("bob", "Bob"); sim.startMatch();
+  const run = (s: number) => { for (let i = 0; i < s * 60; i++) sim.tick(1 / 60); };
+  run(1); sim.setProfile("ann", { ready: true }); run(1);
+  expect([sim.state.phase, sim.state.timer > 5]).toEqual(["countdown", true]);
+  sim.setProfile("bob", { ready: true }); run(0.1);
+  expect(sim.state.timer).toBeLessThan(3.3); run(3.2);
+  expect(sim.state.phase).toBe("playing");
+});

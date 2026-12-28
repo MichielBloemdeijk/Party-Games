@@ -50,7 +50,7 @@ export class Reveal {
     const s = this.steps[this.at];
     if (!this.words.childElementCount) {
       const high = innerHeight, tall = innerHeight > innerWidth;
-      view.inset = { left: 0, right: 0, top: high * (tall ? 0.36 : 0.44), bottom: high * (tall ? 0.24 : 0.06) }; view.show(s.all ? undefined : [s.planet]);
+      view.inset = s.all ? { left: 0, right: 0, top: high * 0.24, bottom: high * 0.05 } : { left: 0, right: 0, top: high * (tall ? 0.36 : high < 520 ? 0.5 : 0.44), bottom: high * (tall ? 0.24 : 0.06) }; view.show(s.all ? undefined : [s.planet]);
       this.build(s, look); dirty = true;
     }
     if (!this.hit && t > Math.min(HIT, this.long * 0.6)) {
@@ -82,7 +82,7 @@ export class Reveal {
     spot.append(el("i", { className: "rv-ring" }));
     const verb = s.kept ? (you ? "keep" : "keeps") : you ? "take" : "takes", winner = s.by.find((b) => side(b.id) === s.to)?.id;
     this.words.append(dots, el("h2", {}, planet), el("h1", {}, el("b", {}, look.name(s.to)), ` ${verb} `, planet, "!"),
-      el("div", { className: "rv-by" }, ...(s.by.length ? s.by.slice(0, 6).map((b) => { const e = el("span", { className: b.id === winner ? "best" : "" }, look.head(b.id) ?? "", el("b", {}, nth(b.place))); e.style.setProperty("--c", look.color(side(b.id))); return e; }) : [el("span", { className: "best" }, el("b", {}, "with a fleet"))])));
+      el("div", { className: "rv-by" }, ...(s.by.length ? s.by.slice(0, 6).map((b) => { const e = el("span", { className: b.id === winner ? "best" : "" }, look.head(b.id) ?? "", el("b", {}, nth(b.place))); e.style.setProperty("--c", look.color(side(b.id))); return e; }) : [el("span", { className: "best" }, el("b", {}, "with a fleet"))])), ...(s.tie ? [el("p", { className: "rv-tie" }, s.kept ? "Just as far, so it stays" : "Just as far, so the smaller side gets it")] : []));
     this.words.style.setProperty("--c", look.color(s.to));
   }
 }
