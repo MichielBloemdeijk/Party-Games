@@ -428,3 +428,5 @@ body:not(.touch):not(.flies) #hud #acts { left: calc(50% + 62px); translate: non
 body:not(.touch):not(.flies) #hud :is(#tip, #grab.alone) { bottom: 128px; } body:not(.touch):not(.flies) #hud #grab:not(.alone) { bottom: 186px; }
 @media (orientation: portrait) { body.touch #hud#hud > #say { top: calc(var(--safe-t) + 54px); left: 12px; translate: none; max-width: calc(100vw - 130px); font-size: 18px; } }
 @media (max-height: 520px) { body.touch #hud#hud > #say { top: calc(var(--safe-t) + 54px); left: 12px; translate: none; max-width: 38vw; font-size: 17px; } }
+body.touch:has(#say:not([hidden]):not(:empty)) #teach:not(.big) { top: calc(var(--safe-t) + 124px); }
+@media (max-height: 520px) { body.touch:has(#tray:not([hidden])) #info > div { visibility: hidden; } }
