@@ -5,7 +5,7 @@ import { Help } from "../../../core/client/help.ts";
 import { Menu, type MenuOptions } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Practice } from "../../../core/client/practice.ts";
-import { Session, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
+import { Session, lightAt, mirror, saved, showLaws, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
 import { countryOf } from "../country.ts";
 import { gripOf, stepRig, type DriveWorld, type Rig } from "../drive.ts";
@@ -113,6 +113,8 @@ function frame(now: number): void {
   view.update(on, c, me, pos, gas, dt, wide);
   hud.step = lesson ? stepOf(lesson.sim, me, view.backing >= 0) : "";
   hud.update(on, c, country(), me, view, pos, controls, to?.depot ?? -1, dt);
+  // With the lights out you see your truck and a bit of road, and who is parking looks behind it.
+  if (self.inGame) { const s = pos(me, self), far = view.backing >= 0 ? -8 : 9, at = view.screen(s.x + Math.cos(s.dir) * far, s.y + Math.sin(s.dir) * far, 1); if (at) lightAt(at); }
   engine.update(self.inGame ? pos(me, self).v : 0, gas, self.burn, on.phase === "playing" && self.inGame, dt);
   showLaws(view.camera, (id) => { const p = on.players.get(id); if (!p?.inGame) return null; const s = pos(id, p); return { x: s.x, y: s.y, aim: s.dir }; }, 1.5);
 }

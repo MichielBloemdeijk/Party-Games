@@ -1,3 +1,4 @@
+import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import type { MatchResult } from "../../core/shared/result.ts";
 import { Slot } from "../../core/shared/schema.ts";
@@ -51,6 +52,8 @@ export class TruckSim extends Match<Player, Content, Meta> {
   readonly contacts = new Contacts(this);
   readonly traffic = new Traffic(this);
   readonly wayside = new Wayside(this);
+  /** Nobody can push a truck around, but some laws have to know when it is over, and when nobody is driving. */
+  readonly law: LawHooks = { push: () => 0, left: () => (this.state.shift < this.mode.shifts ? Infinity : this.state.clock), calm: () => !this.frozen };
   /** Seconds since the start of this match. */
   now = 0;
   private over = false;
