@@ -75,3 +75,6 @@ body:not(.touch) .helm-boost { width: 74px; height: 74px; font-size: 12px; } bod
   .helm-right { flex-wrap: wrap-reverse; justify-content: flex-end; max-width: 240px; } .helm-turn { order: 3; }
   .helm-say { top: 258px; } .helm-hint { top: 258px; bottom: auto; width: 270px; } #helm:has(.helm-card:not([hidden])) .helm-hint { display: none !important; }
 }
+
+/* The menu of the war, on the bar above the ship. */
+#visit .visit-menu { width: 44px; min-height: 40px; padding: 0; display: inline-grid; place-content: center; gap: 4px; flex: none; } .visit-menu i { width: 18px; height: 2px; border-radius: 1px; background: currentColor; }

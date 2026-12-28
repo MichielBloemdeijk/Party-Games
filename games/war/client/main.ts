@@ -95,6 +95,8 @@ const aboardReady = el("button", { className: "main aboard-ready", hidden: true,
   if (stage === "chapter" && round.visiting) send({ k: "go" });
 } });
 $("visit").append(aboardReady);
+// The menu of the war is one tap away from the ship too. It needs the map below it.
+$("visit").append(el("button", { className: "visit-menu", title: "Menu", ariaLabel: "Menu", onclick: () => { round.leave(); if (menu) menu.open = true; } }, el("i"), el("i"), el("i")));
 
 // ---------------------------------------------------------------- taps
 
