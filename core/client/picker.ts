@@ -6,7 +6,9 @@ import { icon } from "./wardrobe.ts";
 
 export type Step = "game" | "round" | "place";
 export interface Choice { id: string; name: string; about: string; /** A picture of it, or something to draw when there is none. */ image?: string; draw?: () => Node; /** Inside of a small drawing. */ sign?: string }
-export interface Picked { game: string; mode: string; level: string; modes: Choice[]; levels: Choice[]; /** Whether everybody can go to another game. */ travel: boolean }
+interface Selection { game: string; mode: string; level: string; /** Whether everybody can go to another game. */ travel: boolean }
+interface Choices { modes: Choice[]; levels: Choice[] }
+export type Picked = Selection & Choices;
 const HEAD: Record<Step, string> = { game: "Game", round: "Round", place: "Place" };
 const CHECK = '<path d="M9.300 20.500L1.800 13l3.500-3.500 4 4L18.700 4l3.500 3.500z"/>';
 
@@ -16,6 +18,7 @@ const CHECK = '<path d="M9.300 20.500L1.800 13l3.500-3.500 4 4L18.700 4l3.500 3.
  */
 export class Picker {
   readonly root = el("div", { className: "picker" });
+  private content?: object;
   private step: Step = "round"; private now!: Picked; private other = ""; private fresh = true; private key = "";
   private tabs = el("div", { className: "steps" }); private wall = el("div", { className: "wall" }); private bar = el("div", { className: "tell" });
   private act: { mode(id: string): void; level(id: string): void; travel(game: string): void; done(): void };
@@ -24,7 +27,16 @@ export class Picker {
   /** Starts at the first thing that there is to choose. */
   open(): void { this.other = ""; this.key = ""; this.fresh = true; }
 
-  show(p: Picked): void {
+  // Session replaces the content object on every edit. Between edits only the selection can change from outside.
+  update(content: object, selection: Selection, choices: () => Choices): void {
+    const p = this.now;
+    if (!this.fresh && content === this.content && p.game === selection.game &&
+      p.mode === selection.mode && p.level === selection.level && p.travel === selection.travel) return;
+    this.content = content;
+    this.show({ ...selection, ...choices() });
+  }
+
+  private show(p: Picked): void {
     this.now = p; if (this.fresh) { this.fresh = false; this.step = p.modes.length > 1 ? "round" : p.levels.length > 1 ? "place" : "game"; }
     const steps = (["game", "round", "place"] as const).filter((s) => (s === "game" ? p.travel : s === "round" ? p.modes.length > 1 : p.levels.length > 1)); if (!steps.length) steps.push("place");
     if (!steps.includes(this.step)) this.step = steps[0];

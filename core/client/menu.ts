@@ -368,9 +368,9 @@ export class Menu {
       el("button", { className: "candy", title: "Every number of the game (T)", onclick: press(() => { this.turn(""); act.console(); }) }, "More settings"))]));
     if (canEdit && this.page === "match") {
       const signs = GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined;
-      this.picker.show({ game: this.opts.game, mode: state.mode, level: state.level, travel: lobby && self.host && !this.opts.back,
+      this.picker.update(content, { game: this.opts.game, mode: state.mode, level: state.level, travel: lobby && self.host && !this.opts.back }, () => ({
         modes: Object.entries(content.modes).map(([id, m]): Choice => ({ id, name: m.name, about: describeMode(m, points), image: stillOf(this.opts.game, "rounds", id) ?? GAMES[this.opts.game].image, sign: signs?.[id]?.icon })),
-        levels: Object.entries(content.levels).map(([id, l]): Choice => ({ id, name: l.name, about: (l as { about?: string }).about ?? "", image: stillOf(this.opts.game, "places", id), draw: () => levelMap(l) })) });
+        levels: Object.entries(content.levels).map(([id, l]): Choice => ({ id, name: l.name, about: (l as { about?: string }).about ?? "", image: stillOf(this.opts.game, "places", id), draw: () => levelMap(l) })) }));
     }
     // Everybody came along to this game: whoever chose it goes on choosing.
     if (lobby && self.host && this.lounge) { let pick = ""; try { pick = sessionStorage.getItem("pick") ?? ""; if (pick) sessionStorage.removeItem("pick"); } catch { /* private browsing */ } if (pick === this.opts.game && (Object.keys(content.modes).length > 1 || Object.keys(content.levels).length > 1)) this.turn("match"); }
