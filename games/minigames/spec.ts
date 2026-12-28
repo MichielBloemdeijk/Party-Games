@@ -422,6 +422,7 @@ export const SPEC = {
   tiles: {
     time: num(90, 20, 300, "Everything comes down after this, also when nobody is there yet"),
     rows: num(20, 5, 200, "Every five rows are one run, with a gate in between"),
+    footing: num(0.68, 0.55, 0.85, "How much of a panel you have to avoid. Smaller leaves more room to cut a corner"),
     fake: num(0.34, 0.05, 0.9, "For which part of the people a tile is fake"),
     fall: num(0.85, 0.2, 10, "Seconds until a balloon brings you back after falling"),
     land: num(0.6, 0.1, 5, "Seconds that takes"),
@@ -674,6 +675,7 @@ export const SPEC = {
     pot: num(10, 0, 100, "Alone: this is shared by everybody in the picture"),
     small: num(0.36, 0.2, 1, "Alone: how much smaller the picture is"),
     wild: num(2, 0.5, 5, "Alone and Hide: how much harder a push is"),
+    tie: num(0.04, 0, 0.5, "Middle: how close two distances can be and still share a place"),
     middle: num(6, 0, 50, "Middle: points for who is closest. Everybody after that gets two less"),
     hide: num(5, 0, 50, "Hide: points for who is not in the picture"),
     free: num(1.75, 0.5, 6, "Hide: how much room there is next to the picture, on both sides"),

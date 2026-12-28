@@ -39,8 +39,16 @@ export function judge(players: Iterable<[string, Player]>, f: Thing, P: Entry<"p
     for (const [id] of inside) points.set(id, Math.max(1, Math.round(P.pot / inside.length)));
     if (inside.length === 1) top = inside[0][0];
   } else {
-    inside.sort(([, a], [, b]) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x)).forEach(([id], i) => points.set(id, Math.max(1, P.middle - i * 2)));
-    top = inside[0]?.[0] ?? "";
+    // Rank by distance, keeping a dead heat together even across the centre line.
+    const distance = (p: Player) => Math.abs(p.x - f.x);
+    inside.sort(([, a], [, b]) => distance(a) - distance(b));
+    let rank = 0;
+    for (const [i, [id, p]] of inside.entries()) {
+      if (distance(p) - distance(inside[rank][1]) > P.tie) rank = i;
+      points.set(id, Math.max(1, P.middle - rank * 2));
+      if (!i) top = id;
+      else if (!rank) top = "";
+    }
   }
   if (f.n) for (const [id, n] of points) points.set(id, n * 2);
   return { points, top };
