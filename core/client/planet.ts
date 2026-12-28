@@ -56,7 +56,7 @@ export class Planet {
             col = mix(col, vec3(.95), smoothstep(.8, .9, abs(k.y) + (h - .5) * .35) * step(.6, cloudy));
             glow = wet * step(.01, hot.r + hot.g) * (.7 + .5 * noise(q * 14. + t * .2));
           }
-          float day = dot(N, sun), lit = smoothstep(-.12, .75, day), edge = 1. - max(0., dot(normalize(n), v));
+          float day = dot(N, sun), lit = smoothstep(-.12, .75, day), edge = clamp(1. - dot(normalize(n), v), 0., 1.);
           vec3 light = mix(vec3(.92, .88, .82), vec3(1.18, 1.1, .98), shine) * lit + vec3(.05, .065, .12);
           col *= light;
           if (wet > 0. && hot.r + hot.g < .01) col += vec3(1., .93, .8) * pow(max(0., dot(reflect(-sun, normalize(n)), v)), 34.) * .7 * wet * shine;

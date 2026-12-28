@@ -13,7 +13,7 @@ export interface Box { left: number; top: number; width: number; height: number 
 interface Pillar { group: THREE.Group; shaft: THREE.Mesh; cap: THREE.Group; body: ModernBody; key: string; born: number; high: number; x: number; z: number; ring: THREE.MeshStandardMaterial; crown: THREE.Mesh; /** Where they walk to another place from, and how far along they are. */ from: number; to: number; walk: number; /** Just got a point: 1, and then less. */ bump: number }
 
 /** In metres: between two people, the lowest and highest pillar, and how much a second row is behind and above the first. */
-const GAP = 1.62, LOW = 0.35, HIGH = 2.5, BACK = 1.7, STEP = 2.45, ROWS = 0.75;
+const GAP = 1.62, LOW = 0.35, HIGH = 3.3, BACK = 1.7, STEP = 2.45, ROWS = 0.75;
 const shaftGeo = new THREE.CylinderGeometry(0.56, 0.62, 1, 40).translate(0, -0.5, 0), capGeo = new THREE.CylinderGeometry(0.68, 0.64, 0.14, 48), ringGeo = new THREE.TorusGeometry(0.655, 0.035, 12, 56).rotateX(Math.PI / 2);
 const steel = solid({ color: "#3a4468", roughness: 0.45, metalness: 0.45 }), dark = solid({ color: "#232a45", roughness: 0.6, metalness: 0.35 }), plate = solid({ color: "#59658a", roughness: 0.5, metalness: 0.4 }), gold = solid({ color: "#ffc34d", roughness: 0.28, metalness: 0.55, side: THREE.DoubleSide });
 /** A crown: a band whose upper edge goes up and down. */
@@ -146,6 +146,13 @@ export class Stage {
     this.camera.setViewOffset(innerWidth, innerHeight, -v.x, -v.y, innerWidth, innerHeight);
     const sway = Math.sin(this.time * 0.14) * 0.05;
     this.camera.position.set(Math.sin(sway) * v.far, v.aim + v.far * 0.13, Math.cos(sway) * v.far); this.camera.lookAt(0, v.aim, (front - back) / 2);
+    // Close to the two who change places, and then back to everybody.
+    const [one, two] = this.pair.map((id) => this.pillars.get(id));
+    this.zoom = Math.max(0, this.zoom - dt); this.near += ((this.zoom > 0 && one && two ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 5));
+    if (this.near > 0.004 && one && two) {
+      const n = this.near * 0.62, x = (one.x + two.x) / 2, y = (one.high + two.high) / 2 + 0.7, p = this.camera.position, z = (one.z + two.z) / 2;
+      p.set(p.x + (x - p.x) * n, p.y + (y - p.y) * n, p.z + (z - p.z) * n);
+    }
     this.camera.updateMatrixWorld();
     // ---- everything else
     this.space.update(dt, this.camera, this.film.height);
@@ -163,6 +170,9 @@ export class Stage {
     this.film.render(dt);
   }
 
+  private zoom = 0; private near = 0; private pair: [string, string] = ["", ""];
+  /** Goes closer to two people who change places, for a moment. */
+  watch(a: string, b: string): void { this.pair = [a, b]; this.zoom = 1.5; }
   /** A point lands on somebody. */
   bump(id: string): void { const p = this.pillars.get(id); if (p) p.bump = 1; }
   private spot = new THREE.Vector3();
