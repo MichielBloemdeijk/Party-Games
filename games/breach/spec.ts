@@ -39,7 +39,7 @@ export const SPEC = {
     bag: num(24, 1, 999, "How much you can carry before you have to bring it home"),
     bankReach: num(3.4, 1, 50, "How close to your core or forge you put it down"),
     fury: num(2, 1, 5, "How much harder a clan hits when its core is gone and that of the others still stands"),
-    lastLives: num(2, 0, 9, "How often they still come back after their core broke"),
+    lastLives: num(3, 0, 9, "How often they still come back after their core broke"),
     respawn: num(6, 0, 60, "Seconds until you are back, as long as your core stands"),
     coreHealth: num(18, 1, 2000),
     crackHeal: num(35, 0, 1000, "Health for the whole clan that breaks off a third of a core"),

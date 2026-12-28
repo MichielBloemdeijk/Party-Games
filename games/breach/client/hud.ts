@@ -299,7 +299,7 @@ export class BreachHud {
         f.got.forEach((much, k) => { for (let j = 0; j < Math.min(5, Math.ceil(much / 4)); j++) this.send({ x: from.x + (Math.random() - 0.5) * 50, y: from.y + (Math.random() - 0.5) * 30 }, MATERIALS[k], 1, this.chips.get(MATERIALS[k])!.root, (w++) * 0.045); });
         break;
       }
-      case "full": if (f.id === me && this.t - this.at.full > 6) { this.at.full = this.t; this.kit.call("Bag full!", { small: "Bring it home", seconds: 1 }); } break;
+      case "full": if (f.id === me && this.t - this.at.full > 6 && (view.since < -3 || view.since > 3)) { this.at.full = this.t; this.kit.call("Bag full!", { small: "Bring it home", seconds: 1 }); } break;
       case "ko": this.kit.by(f.id, f.by); if (f.by === me && f.id !== me) this.kit.call("Got one!", { color: colorOf(self), seconds: 0.8 }); if (f.by !== f.id) this.kit.tell(f.by, f.by === me ? "you got" : "got", f.id); else this.kit.tell(f.id, "went boom!"); break;
       case "bought": { const name = goodOf(content, KINDS[f.what], f.level)?.name ?? ""; if (f.id === me) { this.did.forge = true; this.at.bought = this.t; this.kit.call(name, { small: "Made it!", color: ["#cdd5e6", "#cdd5e6", "#ffb066", "#5cf2d6"][f.level] ?? "#ffc94d", seconds: 1 }); } else this.kit.tell(f.id, `made ${name}`); break; }
       case "alarm": if (f.team === self?.team) { if (this.t - this.at.alarm > 8) again(this.kit.root, "hurt"); this.at.alarm = this.t; } break;
