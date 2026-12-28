@@ -164,7 +164,7 @@ test("a larger empire that loses its Capital keeps its land and shields, but no 
 });
 
 test("upkeep rises steeply, and without energy all fleets are lost and become storms", () => {
-  expect(Object.values(defaultContent().ships).map((d) => d.upkeep)).toEqual([2, 6, 18, 36]);
+  expect(Object.values(defaultContent().ships).map((d) => d.upkeep)).toEqual([2, 6, 14, 24]);
   const { sim, s, fx, put, go, end, ann } = duel();
   put(1, at(-4), { ship: 4 }); put(1, at(-3), { ship: 1 }); put(2, at(4), { ship: 1 }); go();
   sim.draftOf("ann")!.energy = 5; end();
