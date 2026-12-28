@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <title>Minigames</title>
+  <link rel="icon" href="data:," />
+  <link rel="stylesheet" href="/core/client/style.css" />
+  <link rel="stylesheet" href="/games/minigames/client/style.css" />
+</head>
+<body>
+  <canvas id="game"></canvas>
+  <div id="plates"></div>
+  <div id="touch" hidden></div>
+  <div id="hud">
+    <div id="info"></div>
+    <div id="banner"></div>
+    <div id="intro" hidden></div>
+    <div id="scores"></div>
+    <div id="feed"></div>
+    <div id="keys"></div>
+    <div id="order" hidden></div>
+  </div>
+  <div id="menu" hidden></div>
+  <div id="toast" role="status"></div>
+  <aside id="admin" hidden></aside>
+  <script type="module" src="/games/minigames/client/main.ts"></script>
+</body>
+</html>

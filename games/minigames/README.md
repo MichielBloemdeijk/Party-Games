@@ -1,0 +1,75 @@
+# Minigames
+
+Short games of about a minute, for 3 to 12 people and bots. Everybody plays for themselves, and every minigame ends with a complete order from first to last, without shared places. Every minigame is a **mode**: the host picks one in the menu, and everybody stays in the same lobby. A link with `?play=rocket` picks one right away.
+
+## Playing
+
+One stick and at most two buttons. The screen says what the buttons do right now.
+
+| | Move | First button | Second button |
+|---|---|---|---|
+| Phone | Left thumb, anywhere on the left | Big button | Small button |
+| Computer | WASD or the arrows | Space, or click | Shift, or right click |
+
+T console, Esc menu.
+
+| Minigame | In one line | Buttons |
+|---|---|---|
+| **Rocket Night** (`rocket`) | There is a lit rocket on somebody's back. Touch somebody to pass it on | Dash, Launch your rocket |
+| **The Last Bitterbal** (`bitterbal`) | The longer it lies there, the more it is worth. With two hands on one plate, both burn. The last one, in the middle, is worth twice as much | Grab, Shove |
+| **Magnets** (`magnets`) | The same pushes, different pulls. Flip next to somebody to sling them away, and wait a moment between two flips. All of that on a floor that gets smaller. The big magnet in the middle flips by itself, after a warning | Flip |
+| **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. After a while they also shoot by themselves | Boo!, Dodge |
+| **Airlock** (`airlock`) | The door opens again and again, and there are fewer bars every time. Hold on to one, or to somebody who does. Resting between two waves gives your grip back | Hold (keep it pressed), Kick |
+| **Fire Extinguisher Grand Prix** (`chairs`) | Race on office chairs by spraying backwards. Half of the people go the other way around, and foam blows away whoever is behind you | Spray, and let go to refill |
+| **Let Go of Me** (`chute`) | Six jumps out of a plane. The lower you open your parachute the more it is worth, too low is nothing, and you cannot open it while somebody holds you | Open, and hold somebody |
+| **One Blanket** (`blanket`) | Everybody in one bed. Pull the blanket away from the left or the right, but lie still when the door creaks. Who gets cold is out | Pull |
+| **Cheers** (`cheers`) | Six toasts, and a full glass is worth most. Running and being pushed spills, barrels fill your glass, and saying cheers makes two glasses equal | Cheers, and push |
+| **Your Floor, My Screen** (`tiles`) | A race over tiles that are fake for some people. You see the dots of everybody it is fake for, but never your own: listen to the others, or count who is missing | Push |
+| **Behind You** (`behind`) | A ghost follows you, and everybody can see it except you. Your heart beats when any ghost is close. Look back when it is right behind you, but not too early | Look back |
+| **Midnight** (`midnight`) | Everybody has a rocket in the snow and they all go off at the same time. Turn them towards the others, watch how they bounce, and get out of the lines | Turn |
+| **Walkies** (`walkies`) | Everybody walks a dog. Throw a sausage to the other side of a hole, and the dogs of the others pull their people in | Sausage |
+| **Shade** (`shade`) | The sun is much too hot. Hide in the shadow of a parasol, and when those are gone in the shadow of somebody else. The sun keeps turning, and pushing makes you hot | Push |
+| **Swap Shot** (`swapshot`) | Your gun swaps you with whoever you hit. The floor breaks below your feet, and whoever falls has a moment to shoot somebody, who falls instead | Swap |
+| **Group Photo** (`photo`) | Seven photos, and the highest head in the picture gets most. There is one small box, and there are many friends to stand on. Whoever is in the air during the flash is blurry | Jump, Push |
+| **One Too Many** (`lift`) | The lift says how many people it carries. With that many or fewer it goes up, with points for everybody on it. With one more it falls. Push people off, or on | Push |
+| **Too Slow** (`tooslow`) | Run at somebody and give a high five, which is good for both of you. Or let go just before, and they fall over while your nose grows | Hand (keep it pressed) |
+
+Who is out floats around as a ghost with one button. Most of the time it is a boo that pushes the others a little, and in some games it is something better: turn a rocket in Midnight, drop a crumb for the dogs in Walkies, make the floor creak in One Blanket, scare a sheep, bring a small cloud in Shade, or crack a tile in Swap Shot. `haunt` in the rules says what it does. Between two times a ghost has to wait (`world.main.ghostCooldown`).
+
+**How long, and how many lives.** With few players everybody has more lives, so that a round takes about as long as with twelve. `limit` of a minigame is when it ends at the latest.
+
+**The last moment.** The last five seconds before the time is up are counted out loud. When a round is over everything goes slow and the camera moves in on whoever decided it, and only then you see the order. That is only on the screen, the rules know nothing about it.
+
+**Bots.** They play like people: they react late, don't pay attention now and then, and don't aim or walk quite straight. How much is in `bots` of the settings, for each level. Somebody who has played a game a few times does clearly better than normal bots in most games, and hard bots are a match for them.
+
+**The order.** First whoever is still in, then who went out last. In games with points it is the points, then who had them first. What is still equal is decided by luck, because the winner of a round has to be clear. The result of a match has it as `place`.
+
+## Where things are
+
+Paths start in this folder. The parts that every game has are in [How it works](../../docs/how-it-works.md#the-parts-of-a-game). Besides those:
+
+| Path | What it does |
+|---|---|
+| `rules/mini.ts` | What a minigame can decide: where people start, what the buttons do, who is out, and how its bots think |
+| `rules/<id>.ts` | The rules of one minigame |
+| `sim.ts` | What they share: walking, bumping, lives, ghosts, the end and the order |
+| `move.ts` | Walking and dashing, the same on the server and in the browser |
+| `bots.ts` | Helpers for bots, and what makes them human (`human`) |
+| `arena.ts` | Plays rounds without a screen, to compare tricks and levels. `PEOPLE` are three kinds of players, to see if the bots are too good |
+| `client/stages/<id>.ts` | How one minigame looks. It only reads the state, so it can be replaced without touching the rules |
+| `client/models.ts` | The models in the arenas, made by `art/models/minigames.py` ([how](../../art/models/README.md)). A stage draws simple shapes until they are here |
+| `client/view.ts`, `client/hero.ts` | Camera, light and characters, for all of them |
+| `client/finale.ts` | Slow motion at the end of a round |
+| `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
+| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and the texts |
+
+**Why one folder?** They share how you walk, the controls, the camera, the lives and the order, and games may not import each other. As modes of one game they also share one lobby and one server, so nobody has to go to another page between two games of a minute.
+
+## Adding a minigame
+
+1. Add its id to `GAMES` in `spec.ts`, with a group of settings, and to `library.ts`, with a mode.
+2. Write `rules/<id>.ts` and add it to `rules/index.ts`. Start from the smallest one that looks like it.
+3. Write `client/stages/<id>.ts` and add it to `client/stages/index.ts`.
+4. Add it to `rounds` in `game.json`, with a name, an icon and the laws that do something in it. Then planets in the [War](../war/README.md) can have it. What a law changes is in `game.ts`. Laws like Handcuffs and Trading Places move people around: say in your rules with `push`, `fair()`, `movable()` and `moved()` (`rules/mini.ts`) when they may, and leave the law out when it would only be unfair.
+
+The tests in `tests/minigames.test.ts` then check it by themselves: it ends in time with a complete order for 1 to 12 players, also when nobody does anything and under every law, and none of the simple tricks in `arena.ts` (standing still, running away, mashing a button) wins too often. `npm run arena minigames mode=<id>` compares more.

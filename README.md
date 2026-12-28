@@ -2,10 +2,10 @@
 
 Games for friends on the same network. One PC runs them, and everybody else only needs a browser, also on a phone. Nothing to install for them, no accounts, and bots fill the empty places.
 
-| [Crumble](games/crumble/README.md) | [Splat](games/splat/README.md) | [Flare](games/flare/README.md) | [Breach](games/breach/README.md) |
-|---|---|---|---|
-| <img src="games/crumble/cover.jpg" alt="Crumble" width="200"> | <img src="games/splat/cover.jpg" alt="Splat" width="200"> | <img src="games/flare/cover.jpg" alt="Flare" width="200"> | <img src="games/breach/cover.jpg" alt="Breach" width="200"> |
-| Top-down brawl on a floor that falls apart | 3D paintball shooter with kill streaks | Conquer a galaxy, with everybody moving at once | Dig, forge and build, until the wall between the clans falls |
+| [Crumble](games/crumble/README.md) | [Splat](games/splat/README.md) | [Flare](games/flare/README.md) | [Breach](games/breach/README.md) | [Minigames](games/minigames/README.md) |
+|---|---|---|---|---|
+| <img src="games/crumble/cover.jpg" alt="Crumble" width="200"> | <img src="games/splat/cover.jpg" alt="Splat" width="200"> | <img src="games/flare/cover.jpg" alt="Flare" width="200"> | <img src="games/breach/cover.jpg" alt="Breach" width="200"> | <img src="games/minigames/cover.jpg" alt="Minigames" width="200"> |
+| Top-down brawl on a floor that falls apart | 3D paintball shooter with kill streaks | Conquer a galaxy, with everybody moving at once | Dig, forge and build, until the wall between the clans falls | Short games of about a minute, everybody for themselves |
 
 **Works on:** Windows and Android, in Chrome or Edge. A Windows PC runs the games. Every game can be played with touch controls. Other systems may work too, but nobody tests them for now.
 
@@ -64,7 +64,7 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 |---|---|
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Make a change, share it, work together, or add a game |
 | [docs/how-it-works.md](docs/how-it-works.md) | See how the parts fit together and which file does what |
-| [Crumble](games/crumble/README.md), [Splat](games/splat/README.md), [Flare](games/flare/README.md), [Breach](games/breach/README.md) | Learn the controls and code of one game |
+| [Crumble](games/crumble/README.md), [Splat](games/splat/README.md), [Flare](games/flare/README.md), [Breach](games/breach/README.md), [Minigames](games/minigames/README.md) | Learn the controls and code of one game |
 | [docs/balance.md](docs/balance.md) | Find out what is too strong or too weak |
 | [docs/porting.md](docs/porting.md) | Make a version in Godot, Unreal or another engine |
 | [AGENTS.md](AGENTS.md) | Let an AI agent work on it. Most of them read this by themselves |

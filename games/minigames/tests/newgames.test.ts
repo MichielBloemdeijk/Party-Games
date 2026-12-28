@@ -1,0 +1,137 @@
+import { describe, expect, it } from "vitest";
+import { rngFrom } from "../../../core/shared/random.ts";
+import { defaultContent } from "../library.ts";
+import { FALLING } from "../rules/swapshot.ts";
+import { TALL } from "../rules/photo.ts";
+import { DOWN, UP } from "../rules/lift.ts";
+import { HAND } from "../rules/tooslow.ts";
+import { IDLE, type Command, type Player } from "../schema.ts";
+import { PartySim } from "../sim.ts";
+
+const DT = 1 / 60;
+/** A round that has just started, with people who only do what the test says. */
+function round(mode: string, n: number, change?: (c: ReturnType<typeof defaultContent>) => void) {
+  const content = defaultContent();
+  for (const m of Object.values(content.modes)) m.countdown = 0;
+  change?.(content);
+  const sim = new PartySim({ content, rng: rngFrom(5) });
+  sim.toLobby(); sim.setMode(mode); sim.setBots(0);
+  for (let i = 0; i < n; i++) sim.addPlayer(`f${i}`, `F${i}`);
+  sim.startMatch();
+  const people = [...sim.state.players.values()] as Player[];
+  const run = (seconds: number, cmds: Partial<Command>[] = []) => { for (let t = 0; t < seconds; t += DT) { people.forEach((_, i) => sim.apply(`f${i}`, { ...IDLE, ...cmds[i] }, DT)); sim.tick(DT); } };
+  run(0.1);
+  return { sim, s: sim.state, people, run };
+}
+const put = (p: Player, x: number, y: number, aim = 0) => Object.assign(p, { x, y, vx: 0, vy: 0, mx: 0, my: 0, aim });
+
+describe("Swap Shot", () => {
+  it("whoever falls and hits somebody stands where they stood, and they fall", () => {
+    const { people: [a, b, c], run } = round("swapshot", 3);
+    put(b, 0, 0); put(c, 0, -5); put(a, 12, 0, Math.PI);
+    run(0.05);
+    expect(a.tag).toBe(FALLING);
+    a.aim = Math.PI; a.dashCd = 0;
+    run(DT, [{ a: true }]);
+    expect([a.tag, b.tag]).toEqual([0, FALLING]);
+    expect(a.x).toBeCloseTo(0, 0); expect(b.x).toBeCloseTo(12, 0);
+    run(2);
+    expect(b.lives).toBeLessThan(c.lives);
+    expect(a.score).toBe(1);
+  });
+  it("passing a fall on gives less time every time, so that it ends", () => {
+    const { people: [a, b], run } = round("swapshot", 2);
+    put(a, 12, 0, Math.PI); put(b, 0, 0);
+    run(0.05);
+    let swaps = 0;
+    while (a.alive && b.alive && swaps < 99) {
+      const up = a.tag === FALLING ? 0 : 1, p = [a, b][up], q = [a, b][1 - up];
+      p.aim = Math.atan2(q.y - p.y, q.x - p.x); p.dashCd = 0;
+      run(DT, up ? [{}, { a: true }] : [{ a: true }]); run(DT * 4); swaps++;
+    }
+    expect(swaps).toBeGreaterThan(3); expect(swaps).toBeLessThan(30);
+  });
+});
+
+describe("Group Photo", () => {
+  it("you can stand on somebody, ride along, and the highest head gets most", () => {
+    const { s, people: [a, b], run } = round("photo", 2), frame = [...s.things.values()].find((t) => t.kind === "frame")!;
+    [...s.things.values()].find((t) => t.kind === "box")!.x = 50;
+    put(a, frame.x - 1, 0); put(b, frame.x - 1, 0); b.z = 2;
+    run(0.6);
+    expect(b.z).toBeCloseTo(TALL, 2);
+    expect(b.hold).toBe("f0");
+    run(0.5, [{ mx: 1 }]);
+    expect(Math.abs(a.x - b.x)).toBeLessThan(0.15);
+    expect(a.x).toBeGreaterThan(frame.x - 0.7);
+    s.clock = 0.05; frame.x = a.x;
+    run(0.2);
+    expect(b.score).toBeGreaterThan(a.score);
+    expect(a.score).toBeGreaterThan(0);
+  });
+  it("in the air you are blurry, and outside the picture you are nobody", () => {
+    const { s, people: [a, b], run } = round("photo", 2), frame = [...s.things.values()].find((t) => t.kind === "frame")!;
+    put(a, frame.x, 0); a.z = 3; put(b, frame.x > 0 ? -s.r + 1 : s.r - 1, 0);
+    s.clock = 0.02;
+    run(0.1);
+    expect([a.score, b.score]).toEqual([0, 0]);
+  });
+});
+
+describe("One Too Many", () => {
+  const ride = (on: number) => {
+    const g = round("lift", 5), lift = [...g.s.things.values()].find((t) => t.kind === "lift")!;
+    lift.n = 2;
+    g.people.forEach((p, i) => { p.score = 5; put(p, i < on ? (i - 1) * 1.1 : g.s.r * 0.9 * Math.cos(i), i < on ? 0 : g.s.r * 0.9 * Math.sin(i)); });
+    g.s.clock = 0.05; g.run(0.2);
+    return g;
+  };
+  it("goes up with just enough people, and gives them points", () => {
+    const { s, people } = ride(2);
+    expect(s.beat).toBe(UP);
+    expect(people[0].score).toBeGreaterThan(5); expect(people[4].score).toBe(5);
+  });
+  it("falls with one too many", () => {
+    const { s, people, run } = ride(3);
+    expect(s.beat).toBe(DOWN);
+    expect(people[0].score).toBeLessThan(5); expect(people[4].score).toBeGreaterThanOrEqual(5);
+    run(2.5);
+    for (const p of people) expect(p.z).toBe(0);
+    expect(Math.hypot(people[0].x, people[0].y)).toBeGreaterThan(3);
+  });
+});
+
+describe("Too Slow", () => {
+  it("two hands are a high five, and only once in a while", () => {
+    const { people: [a, b], run } = round("tooslow", 2);
+    put(a, -1.4, 0, 0); put(b, 1.4, 0, Math.PI);
+    run(0.4, [{ a: true, mx: 1 }, { a: true, mx: -1 }]);
+    expect([a.score, b.score]).toEqual([2, 2]);
+    run(0.4, [{ a: true, mx: 1 }, { a: true, mx: -1 }]);
+    expect(a.score).toBe(2);
+  });
+  it("pulling back just in time makes the other one fall", () => {
+    const { people: [a, b], run } = round("tooslow", 2);
+    a.score = b.score = 5;
+    put(a, 0, 0, 0); put(b, 3.4, 0, Math.PI);
+    run(0.4, [{ a: true }, { a: true }]);
+    expect(b.tag).toBe(HAND);
+    b.x = 1.8;
+    run(0.2, [{ a: false }, { a: true, mx: -1 }]);
+    expect(a.score).toBeGreaterThan(5); expect(b.score).toBeLessThan(5);
+    expect(b.stun).toBeGreaterThan(0.5); expect(a.meter).toBeGreaterThan(0);
+  });
+});
+
+it("ghosts have something to do in the games where people wait", () => {
+  for (const [mode, kind] of [["walkies", "sausage"], ["shade", "cloud"]] as const) {
+    const { s, people, run } = round(mode, 4);
+    Object.assign(people[0], { alive: false, lives: 0, ghost: true, barrierCd: 0 });
+    run(DT * 2, [{ a: true }]);
+    expect([...s.things.values()].filter((t) => t.kind === kind && t.owner === "f0").length, mode).toBe(1);
+  }
+  const { s, people, run } = round("midnight", 4), rocket = [...s.things.values()].find((t) => t.kind === "rocket")!, was = rocket.a;
+  Object.assign(people[0], { alive: false, lives: 0, ghost: true, barrierCd: 0, x: rocket.x, y: rocket.y });
+  run(DT, [{ a: true }]);
+  expect(rocket.a).not.toBe(was);
+});
