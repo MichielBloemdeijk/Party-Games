@@ -22,6 +22,7 @@ export const SPEC = {
     mirror: bool(false, "Left is right and right is left, for people and not for bots"),
     respawn: num(1.6, 0.2, 6, "Seconds before you are back after losing a life"),
     shield: num(1.8, 0, 6, "Seconds in which nothing can happen to you after that"),
+    sudden: num(10, 0, 60, "Time is up and the best have just as many lives: they play on for this many seconds, with one life each. 0 = whoever is lucky wins"),
     ghostSpeed: num(5.5, 1, 15, "Whoever is out floats around as a ghost"),
     ghostPush: num(5, 0, 20, "How hard a ghost can push. 0 = not"),
     ghostRange: num(2, 0.5, 6),

@@ -18,6 +18,24 @@ it("mirrors a command from the network without losing the rest", () => {
 
 it("every minigame can be a round of the war", () => { expect(Object.keys(info.rounds).sort()).toEqual([...modes].sort()); });
 
+it("the best with just as many lives play on with one life each, and the others keep their order", () => {
+  const c = defaultContent(), said: string[] = [];
+  Object.assign(c.modes.midnight, { countdown: 0, timeLimit: 5 });
+  const sim = game.create({ content: c, rng: () => 0.5, emit: (f: { k: string; what?: string }) => { if (f.k === "do") said.push(f.what!); }, tell: () => {} } as never) as unknown as import("../sim.ts").PartySim;
+  sim.setBots(0); sim.setMode("midnight"); sim.toLobby();
+  for (const id of ["a", "b", "c", "d"]) sim.addPlayer(id, id);
+  sim.startMatch(); sim.tick(1 / 60);
+  const p = (id: string) => sim.state.players.get(id)!;
+  p("a").lives = p("b").lives = 3; p("c").lives = 2; p("d").lives = 1;
+  sim.state.things.clear(); sim.state.timer = 5;
+  sim.tick(1 / 60);
+  expect([sim.state.phase, p("a").lives, p("b").lives, p("c").lives, p("d").lives]).toEqual(["playing", 1, 1, 0, 0]);
+  expect(said).toContain("sudden");
+  sim.out("b");
+  for (let i = 0; i < 9; i++) sim.tick(1 / 60);
+  expect(["a", "b", "c", "d"].map((id) => p(id).place)).toEqual([1, 2, 3, 4]);
+}, 20_000);
+
 describe.each(modes)("%s", (mode) => {
   it("ends in time with a complete order under every law, and under all of them", () => {
     // The laws that everybody sees have more tests of their own in tests/laws.test.ts, also two at a time.
@@ -54,7 +72,8 @@ describe.each(modes)("%s", (mode) => {
     Object.assign(short.modes[mode], { countdown: 0, timeLimit: 8 });
     const r = playMatch(short, mode, "normal", 3, clever(4));
     expect([...r.places].sort((a, b) => a - b)).toEqual([1, 2, 3, 4]);
-    expect(r.seconds).toBeLessThan(16);
+    // When the best have just as many lives, they play on for a moment.
+    expect(r.seconds).toBeLessThan(8 + short.world.main.sudden + 1);
   });
 
   it("cannot be won with a simple trick", () => {
