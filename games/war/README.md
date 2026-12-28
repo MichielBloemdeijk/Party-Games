@@ -77,7 +77,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/recap.ts`, `client/reveal.ts` | What a round changed, one planet at a time on the map |
 | `client/cards.ts`, `client/pictures/` | The pictures, faces and what a choice costs. A picture has the name of what it is about, and [comes from Blender](../../art/cards/README.md) |
 | `client/tips.ts` | More about something: on hover, or when you hold a finger on it |
-| `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |
+| `client/fleets.ts` | Fleet symbols, counts, formations and flight times in the last battle |
 | `client/main.ts` | Taps, the camera, and the other game on top of the map |
 
 - The rules keep their state as plain JSON, so a war can be saved and go on days later.
@@ -164,3 +164,7 @@ The Emperor has the most stars when the last chapter ends. The other winner, who
 The map comes alive. Planets build darts, tanks and bombers, which beat each other in a circle, and you send them along the lanes. Every planet gives crowns all the time, more in every act. Between two acts everybody plays a game for units and crowns, and the black hole eats the outside of the map until five planets are left. The most crowns wins the battle. If tied, the larger fleet wins. If fleet sizes match too, the game draws lots among those tied. Your ship can't be taken or eaten, so nobody is ever out.
 
 The number in a player’s colour counts their whole fleet. The shape shows the most common ship. Darts beat bombers, bombers beat tanks and tanks beat darts. On a crowded map you see your fleet or the largest one there. Each coloured dot marks another fleet. Tap a planet to see the numbers for each player, or zoom in to separate the fleets. Tap your own ship or planet to change what it builds. The highlighted button shows what comes next.
+
+Tap your fleet to light up the lanes. **Send half** takes half of each kind, rounded down. If that leaves every ship behind, choose **Send all**. The buttons show how many ships will leave. Tap a flight time to launch. The slowest ship sets the pace, so leaving a lone tank behind can get the rest there sooner. Red means the battle could end or the target could disappear before you arrive.
+
+In the last act the clock shows how far ahead or behind you are. Tap a side in the standings to see where its fleets and planets are now.
