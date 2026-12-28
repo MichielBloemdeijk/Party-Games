@@ -4,13 +4,13 @@ import { software } from "../../../../core/client/device.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { clock, edgeLight } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
-import { HEAD, HIGH, JUMP, LUMPS, WARN, shadowLength, shadowOf } from "../../rules/shade.ts";
+import { HEAD, HIGH, JUMP, LUMPS, WARN, mad, shadowLength, shadowOf } from "../../rules/shade.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, mat, paint, put } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { PEOPLE, Prints, ROUND, beach, canopy, cloth, sea, sunny } from "./beach.ts";
+import { PEOPLE, Prints, ROUND, beach, canopy, cloth, roof, sea, sunny } from "./beach.ts";
 import { Afloat, Sun, gulls, rope, seaside } from "./seaside.ts";
 
 /** Colours of the parasols: two each. */
@@ -81,7 +81,7 @@ export class ShadeStage extends Stage {
     // The front of the arena sits low in the picture. What is left is for the sea.
     const low = up ? 0.55 : 0.9, wide = (R + 0.5) / (half * aspect), high = (d: number, z: number) => (z * cos) / ((d - z * sin) * half);
     let h = Math.max(wide * 0.98 - 1, R * 1.9); for (let i = 0; i < 40 && high(h, -R) - high(h, R) < -(low + (up ? 0.4 : 0.52)); i++) h *= 1.02;
-    const most = up ? Math.min(h, 27) : h, over = 1 - most / h; let z = 0; for (let i = 0; i < 12; i++) z += (high(most, R - z) - low) * most * half * 0.8;
+    const most = up ? Math.min(h, 34) : h, over = 1 - most / h; let z = 0; for (let i = 0; i < 12; i++) z += (high(most, R - z) - low) * most * half * 0.8;
     const room = Math.max(0, R + 0.8 - half * aspect * most), x = self ? Math.max(-room, Math.min(room, at.x)) + at.x * 0.04 : 0;
     if (over > 0.02 && self) z += (at.y - z) * Math.min(1, over * 1.6) - most * 0.05;
     return { x, y: z + (over > 0.02 ? 0 : at.y * 0.03), height: most / 1.05, tilt };
@@ -92,7 +92,8 @@ export class ShadeStage extends Stage {
   override thing(t: Thing): THREE.Object3D {
     if (t.kind === "cloud") return this.cloud(t);
     if (t.kind === "ice") return this.ice();
-    const pair = CLOTHS[this.count++ % CLOTHS.length], g = new THREE.Group(), top = new THREE.Group(), o = new THREE.Group(), geo = canopy(pair[0], pair[1]), sheet = new THREE.Mesh(geo, cloth());
+    const pair = CLOTHS[this.count++ % CLOTHS.length], g = new THREE.Group(), top = new THREE.Group(), o = new THREE.Group(), geo = canopy(pair[0], pair[1]), sheet = new THREE.Mesh(geo, roof());
+    sheet.renderOrder = 4;
     sheet.castShadow = sheet.receiveShadow = true; sheet.scale.set(t.r, 1.5, t.r); top.add(sheet); put(top, G.ball, mat(pair[0]), 0, 0.68, 0, 0.09, false);
     for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, rib = put(top, G.tube, mat("#fff6ea"), Math.cos(a) * t.r * 0.5, 0.24, Math.sin(a) * t.r * 0.5, [0.018, t.r * 1.05, 0.018], false); rib.rotation.set(0, -a, -Math.PI / 2 - 0.36, "YXZ"); }
     const pole = put(g, G.tube, mat("#fff6ea"), 0, TOP / 2 + 0.2, 0, [0.055, TOP + 0.5, 0.055]); put(g, G.half, mat("#e9b874", { rough: 1 }), 0, -0.02, 0, [0.42, 0.16, 0.42], false);
@@ -148,7 +149,7 @@ export class ShadeStage extends Stage {
       if (hot < 0.85) F.burst(a.x + s * 0.3, 1.7, a.y, 1, "#8fe3ff", { speed: 1.6, up: 2.4, size: 0.15, life: 0.45, gravity: 12 });
     }
     // What a relief.
-    if (p.tag && !own.cool && (own.was ?? 0) > 0.45) { F.smoke(a.x, 1.2, a.y, 7, "#e8fbff", { speed: 1.6, up: 1.8, size: 0.55, life: 0.8, alpha: 0.6 }); if (a.id === this.k.me) sound("sizzle", 0.8, 1.7); }
+    if (p.tag && !own.cool && (own.was ?? 0) > 0.45) { F.smoke(a.x, 1.6, a.y, 4, "#e8fbff", { speed: 1.4, up: 2.4, size: 0.38, life: 0.7, alpha: 0.45 }); if (a.id === this.k.me) sound("sizzle", 0.8, 1.7); }
     own.cool = !!p.tag; own.was = hot;
   }
   /** Everybody gets red. The pose sets the glow of the skin first, so this comes after. */
@@ -162,7 +163,7 @@ export class ShadeStage extends Stage {
 
   override update(dt: number): void {
     super.update(dt);
-    const s = this.k.state(), S = this.k.content().shade.main, R = s.r, on = s.phase !== "lobby", live = s.phase === "playing", F = this.k.fx, T = this.time, me = s.players.get(this.k.me), left = S.time - s.timer;
+    const s = this.k.state(), S = this.k.content().shade.main, R = s.r, on = s.phase !== "lobby", live = s.phase === "playing", F = this.k.fx, T = this.time, me = s.players.get(this.k.me);
     this.place(this.turn < 0 || Math.abs(s.clock - this.turn) > 1.2 ? s.clock : this.turn + (s.clock - this.turn) * (1 - Math.exp(-24 * dt)));
     this.afloat.update(clock.value);
     // Shadows on the sand.
@@ -182,12 +183,12 @@ export class ShadeStage extends Stage {
     const next = sunny.next.value, want = live && s.beat === WARN ? 1 : 0; next.w += (want - next.w) * Math.min(1, dt * (want ? 9 : 5)); next.x = Math.cos(this.nextAim); next.y = Math.sin(this.nextAim); next.z = long * HIGH;
     if (this.flat) this.drawFlat(n, k, long, S.wide);
     // The sun itself: over the sea, closer and closer.
-    const late = Math.min(1, s.timer / S.time), noon = live && left < S.noon ? 1 : 0, mad = on ? Math.min(1, late * 0.45 + noon * 0.4 + (s.beat === WARN ? 0.35 : 0) + (s.beat === JUMP ? 0.5 : 0)) : 0; this.mad += (mad - this.mad) * Math.min(1, dt * 6);
-    const sun = this.sun, up = innerWidth < innerHeight, wide = up ? Math.min(R + 2, 5.2) : R + 3.6, deep = up ? R + 3.5 : R + 1.6; sun.mad = this.mad; sun.puff = s.beat === WARN && live ? 1 : 0;
-    sun.obj.position.set(-Math.cos(this.turn) * wide, 2.5 + Math.sin(T * 1.3) * 0.15 + (s.beat === JUMP ? 0.6 : 0), -Math.sin(this.turn) * deep - 1.2 + late * 0.5); sun.obj.scale.setScalar((1.3 + late * 0.55 + noon * 0.25) * (up ? 0.85 : 1) * (sun.puff ? 1 + 0.09 * Math.sin(T * 26) : 1)); sun.update(dt, this.view);
+    const late = Math.min(1, s.timer / S.time), noon = live && mad(s, S) ? 1 : 0, wild = on ? Math.min(1, late * 0.45 + noon * 0.4 + (s.beat === WARN ? 0.35 : 0) + (s.beat === JUMP ? 0.5 : 0)) : 0; this.mad += (wild - this.mad) * Math.min(1, dt * 6);
+    const sun = this.sun, up = innerWidth < innerHeight, wide = up ? Math.min(R + 2, 5.2) : R + 3.6, deep = up ? R + 3.5 : R * 0.42; sun.mad = this.mad; sun.puff = s.beat === WARN && live ? 1 : 0;
+    sun.obj.position.set(-Math.cos(this.turn) * wide, 2.5 + Math.sin(T * 1.3) * 0.15 + (s.beat === JUMP ? 0.6 : 0), -Math.sin(this.turn) * deep - (up ? 1.2 : R * 0.55) + late * 0.5); sun.obj.scale.setScalar((1.3 + late * 0.55 + noon * 0.25) * (up ? 0.85 : 1) * (sun.puff ? 1 + 0.09 * Math.sin(T * 26) : 1)); sun.update(dt, this.view);
     if (live && s.beat === JUMP && !software) { const o = sun.obj.position; F.burst(o.x, o.y, o.z, 2, Math.random() < 0.5 ? "#ffb52e" : "#ff6a1e", { speed: 1.5, up: 1, size: 0.6, life: 0.55, gravity: 0, glow: 1.6 }); }
     // Gulls, on wide circles.
-    for (let i = 0; i < this.birds.count; i++) { const w = T * (0.11 + i * 0.013) * (i % 2 ? 1 : -1) + i * 2.4, r = R + 1 + (i % 4) * 3.2, x = Math.cos(w) * r * 1.5, z = -5 + Math.sin(w) * r * 0.9 - (i % 3) * 2, h = 5.4 + (i % 3) * 1.1 + Math.sin(T * 0.6 + i) * 0.5, f = Math.atan2(Math.cos(w) * 0.9, -Math.sin(w) * 1.5) + (i % 2 ? 0 : Math.PI); this.q.setFromEuler(this.e.set(i % 2 ? 0.35 : -0.35, -f, 0, "YXZ")); this.birds.setMatrixAt(i, this.m.compose(this.v.set(x, h, z), this.q, this.w.setScalar(1.05))); }
+    for (let i = 0; i < this.birds.count; i++) { const w = T * (0.11 + i * 0.013) * (i % 2 ? 1 : -1) + i * 2.4, r = R + 1 + (i % 4) * 3.2, x = Math.cos(w) * r * 1.5, z = -8.5 + Math.sin(w) * r * 0.7 - (i % 3) * 2, h = 5.4 + (i % 3) * 1.1 + Math.sin(T * 0.6 + i) * 0.5, f = Math.atan2(Math.cos(w) * 0.9, -Math.sin(w) * 1.5) + (i % 2 ? 0 : Math.PI); this.q.setFromEuler(this.e.set(i % 2 ? 0.35 : -0.35, -f, 0, "YXZ")); this.birds.setMatrixAt(i, this.m.compose(this.v.set(x, h, z), this.q, this.w.setScalar(1.05))); }
     this.birds.instanceMatrix.needsUpdate = true;
     // Parasols that the wind has taken.
     this.flying = this.flying.filter((f) => { f.t += dt; f.vy += dt * 1.5; f.o.position.x += f.vx * dt; f.o.position.z += f.vz * dt; f.o.position.y += f.vy * dt; f.o.rotation.x += dt * 4.3; f.o.rotation.z += dt * 3.1; if (f.t < 2.6) return true; (f.o.userData.free as () => void)?.(); f.o.removeFromParent(); return false; });
@@ -209,7 +210,7 @@ export class ShadeStage extends Stage {
       // Two shoes that still smoke.
       const g = new THREE.Group(), c = mat(this.k.color(f.id)); for (const x of [-0.17, 0.17]) { put(g, G.ball, c, x, 0.12, 0.08, [0.13, 0.12, 0.22]); put(g, G.box, mat("#2a2e3a"), x, 0.03, 0.05, [0.24, 0.06, 0.46], false); } put(g, G.spot, paint("#2a1c1c", 0.6), 0, 0.02, 0, 0.7, false);
       g.position.set(f.x, 0, f.y); g.rotation.y = f.a; this.root.add(g); this.shoes.push({ o: g, t: 7 }); sound("sizzle", f.id === this.k.me ? 1.2 : 0.7, 0.6); play("smash", f.id === this.k.me ? 0.9 : 0.4);
-      F.burst(f.x, 1, f.y, 26, "#ff8a2a", { speed: 4, up: 6, size: 0.4, life: 0.6, glow: 1.8 }); F.smoke(f.x, 1, f.y, 14, "#4a3a3c", { speed: 2, up: 3.5, size: 0.9, life: 1.2, alpha: 0.75 }); F.glow(f.x, 1, f.y, 3.4, "#ff9a3a", 0.3); return false; }
+      F.burst(f.x, 1, f.y, 18, "#ff8a2a", { speed: 4, up: 6, size: 0.3, life: 0.5, glow: 1.8 }); F.smoke(f.x, 1.2, f.y, 8, "#5a4a4c", { speed: 1.6, up: 4, size: 0.6, life: 0.9, alpha: 0.5 }); F.glow(f.x, 1, f.y, 3.4, "#ff9a3a", 0.3); return false; }
     if (f.k !== "do") return false;
     const near = f.id === this.k.me ? 1 : this.k.near(f.x, f.y) * 0.5, mine = f.id === this.k.me;
     if (f.what === "push" || f.what === "miss") { this.k.actor(f.id)?.hero.act("throw"); play(f.what === "push" ? "hit" : "dash", near); F.dust(f.x, f.y, 3, { color: "#f6d79c", a: f.a + Math.PI, cone: 1, speed: 3 }); if (f.what === "push") F.star(f.x + Math.cos(f.a) * 0.8, 1, f.y + Math.sin(f.a) * 0.8, 1); }
@@ -237,6 +238,6 @@ export class ShadeStage extends Stage {
     const s = this.k.state(), S = this.k.content().shade.main;
     if (!p?.alive || s.phase !== "playing") return "";
     if (s.beat === WARN) return "The sun jumps! Run!";
-    return !p.tag && p.meter > 0.65 ? "You are burning!" : s.timer < 5 ? "Your own shadow doesn't count" : S.time - s.timer < S.noon ? "The sun goes mad!" : [...s.things.values()].some((t) => t.kind === "ice") ? "Ice cream cools you down" : "";
+    return !p.tag && p.meter > 0.65 ? "You are burning!" : s.timer < 5 ? "Your own shadow doesn't count" : mad(s, S) ? "The sun goes mad!" : [...s.things.values()].some((t) => t.kind === "ice") ? "Ice cream cools you down" : "";
   }
 }

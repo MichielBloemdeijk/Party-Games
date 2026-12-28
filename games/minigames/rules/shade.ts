@@ -19,6 +19,12 @@ type Spot = { x: number; y: number };
 export const EAST = 0.5, WEST = Math.PI - 0.5, HIGH = 1.36;
 /** How long the shadow of a person is. The sun climbs, so it gets shorter. The picture makes its light from the same number, so what you see is what counts. */
 export const shadowLength = (s: Pick<Seen, "timer">, S: Tune) => S.long + (S.short - S.long) * Math.min(1, s.timer / S.time);
+/** The sun goes mad in the last seconds, and when only two are left. */
+export function mad(s: Pick<Seen, "timer" | "players">, S: Tune): boolean {
+  if (S.time - s.timer < S.noon) return true;
+  let many = 0, up = 0; for (const p of s.players.values()) if (p.inGame) { many++; if (p.alive) up++; }
+  return many > 2 && up <= 2;
+}
 /** The middle of the shadow of a parasol: as wide as the cloth, and further away when the sun is low. */
 export const shadowOf = (t: Spot, clock: number, long: number): Spot => ({ x: t.x + Math.cos(clock) * long * HIGH, y: t.y + Math.sin(clock) * long * HIGH });
 /** How wide a head is, compared to the body below it. */
@@ -58,7 +64,7 @@ export class Shade extends Mini {
     // They stand a little away from where their shadows fall, so that those are in the middle.
     const off = shadowOf({ x: 0, y: 0 }, this.s.clock, S.long);
     for (let i = 0; i < n; i++) {
-      const a = ((i + this.rng() * 0.4) / n) * 6.283, d = this.s.r * (0.34 + this.rng() * 0.26), x = Math.cos(a) * d - off.x * 0.35, y = Math.sin(a) * d - off.y * 0.35, k = Math.min(1, (this.s.r - 1) / Math.hypot(x, y));
+      const a = ((i + this.rng() * 0.4) / n) * 6.283, d = this.s.r * (0.3 + this.rng() * 0.22), x = Math.cos(a) * d * 1.15, y = Math.sin(a) * d - off.y * 0.95, k = Math.min(1, (this.s.r - 1) / Math.hypot(x, y));
       this.sim.add("parasol", { x: x * k, y: y * k, r: S.size });
     }
   }
@@ -112,7 +118,9 @@ export class Shade extends Mini {
     const S = this.S, s = this.s, now = s.timer;
     if (s.beat === CALM) {
       s.clock += this.drift * S.turn * dt;
-      if (s.clock > WEST - 0.1) this.drift = -1; else if (s.clock < EAST + 0.1) this.drift = 1;
+      // It stays on its own side until it jumps.
+      const side = s.clock - (EAST + WEST) / 2; if (Math.abs(side) > (WEST - EAST) / 2 - 0.1) this.drift = -Math.sign(side); else if (Math.abs(side) < 0.4) this.drift = Math.sign(side) || 1;
+      if (mad(s, S)) this.nextJump = Math.min(this.nextJump, now + S.madEvery);
       if (now < this.nextJump || S.time - now < S.jumpWarn + S.jumpTime) return;
       const right = s.clock < (EAST + WEST) / 2, most = right ? WEST - s.clock : s.clock - EAST;
       this.from = s.clock; this.to = s.clock + (right ? 1 : -1) * most * (0.75 + this.rng() * 0.25);
@@ -123,7 +131,7 @@ export class Shade extends Mini {
     else {
       s.beat = CALM; s.clock = this.to; this.drift = this.to > (EAST + WEST) / 2 ? -1 : 1;
       // More and more often, and in the last seconds all the time.
-      const late = now / S.time; this.nextJump = now + (S.time - now < S.noon ? 0.4 : S.jumpEvery * (1 - 0.5 * late) * (0.85 + this.rng() * 0.3));
+      const late = now / S.time; this.nextJump = now + (mad(s, S) ? S.madEvery : S.jumpEvery * (1 - 0.5 * late) * (0.85 + this.rng() * 0.3));
     }
   }
   private parasolsGo(dt: number): void {
@@ -175,7 +183,7 @@ export class Shade extends Mini {
   step(dt: number): void {
     const S = this.S, sim = this.sim, s = this.s, now = s.timer;
     this.sun(dt); this.parasolsGo(dt); this.ice(dt); this.sky(dt);
-    const hurry = 1 + (now / S.time) * S.hotter + (S.time - now < S.noon ? S.noonHeat : 0);
+    const hurry = 1 + (now / S.time) * S.hotter + (mad(s, S) ? S.noonHeat : 0);
     for (const [id, p] of sim.up()) {
       const cool = this.dark(p.x, p.y, id);
       p.tag = cool ? 1 : 0;
