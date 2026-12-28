@@ -548,6 +548,6 @@ export class GameHud {
     if (lives && !me.out) { const d = (next.hearts ?? 0) - (me.hearts ?? 0); return d > 0 ? `${d === 1 ? "1 life" : `${d} lives`} from ${win}` : `So close to ${win}!`; }
     if (lives) { const d = stay(next) - stay(me); return d < 0.1 ? `So close to ${win}!` : d < 12 ? `${d < 1.5 ? "1 second" : `${Math.round(d)} seconds`} from ${win}` : ""; }
     const d = Math.round((next.points ?? 0) - (me.points ?? 0));
-    return d <= 0 ? `So close to ${win}!` : `${d} ${d === 1 ? "point" : "points"} from ${win}`;
+    return d <= 0 ? me.points || me.text ? `So close to ${win}!` : "" : `${d} ${d === 1 ? "point" : "points"} from ${win}`;
   }
 }
