@@ -7,25 +7,34 @@ import { dice } from "../../../../core/client/nature.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { CART, CLOUDS, CRASHED, FALLING, FAST, GOLD, HOLDING, kindOf, LANDED, OPEN, WAITING, WIND, windOf } from "../../rules/chute.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
-import type { HeroPose } from "../hero.ts";
+import { Hero, type HeroPose } from "../hero.ts";
 import { mat, paint, put, G } from "../shapes.ts";
 import { model } from "../models.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { Country } from "./country.ts";
-import { Clouds, Craft, Herd, noise, shine } from "./craft.ts";
+import { Bits, Clouds, Craft, Herd, noise, shine } from "./craft.ts";
+import { Limbs } from "./limbs.ts";
 
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** Seconds after the green light in which the plane still waits, and how many it takes to get from the edge to where you really are. */
+const LEAVE = 0.5, DIVE = 0.95, EDGE = 3.72;
+/** The floor of the plane, and the ramp behind it. */
+const deckAt = (z: number) => (z < 1.3 ? 0 : -0.02 - 0.162 * (z - 1.3));
+const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), roll = new THREE.Quaternion(), pitch = new THREE.Quaternion(), spot = new THREE.Vector3(), away = new THREE.Vector3(), line = new THREE.Vector3();
 /** Out of a plane, through the clouds, and down to a fair in a meadow. */
 export class ChuteStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffe9bd", power: 3.9, from: [-0.6, 0.8, 0.42], sky: "#a9ccff", ground: "#8a9a62", fill: 1, top: "#2f7fdc", mid: "#6ab6f2", horizon: "#d2e9f2", low: "#bcdcea", haze: "#c3e0ee", hazeFrom: 95, hazeTo: 390, clouds: 0.9 }, grade: { tilt: 0 } }];
-  private land!: Country; private plane = new THREE.Group(); private props: THREE.Mesh[] = []; private lamp!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private land!: Country; private plane = new THREE.Group(); private props: THREE.Mesh[] = []; private lamps: THREE.MeshBasicMaterial[] = []; private master!: Hero; private masterLimbs!: Limbs;
   private deck!: Clouds; private target = new THREE.Group(); private faces: THREE.Mesh[] = []; private wheels!: THREE.Mesh;
   private body!: Herd; private wings!: Herd; private lines!: Herd; private scarf!: Scarves; private holes!: Herd; private pits: { x: number; z: number }[] = [];
   private outer!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private inner!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private shade!: Herd;
+  private bits = new Bits(80); private on = -9; private limbs = new Map<string, Limbs>(); private seats = new Map<string, { x: number; y: number; wait: number; run: number }>();
+  /** Points at the start of this jump, and seconds since somebody came down. */
+  private before = new Map<string, number>(); private down = new Map<string, number>();
   private eye = { x: 0, y: 0, z: 0, tx: 0, ty: 0, tz: 0, on: false };
-  private beep = 0; private wind = 0; private done = 0; private jump = -1; private best = ""; private wagon: Thing | null = null;
+  private beep = 0; private air = 0; private wind = 0; private done = 0; private jump = -1; private best = ""; private wagon: Thing | null = null;
   /** How high everybody opened in this jump, for whoever dared most. */
   private opened = new Map<string, number>();
 
@@ -49,12 +58,13 @@ export class ChuteStage extends Stage {
     // Air that rushes past
     this.lines = new Herd(new THREE.BoxGeometry(0.022, 2.4, 0.022), 90, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.42, depthWrite: false, fog: false })); this.lines.mesh.castShadow = false; root.add(this.lines.mesh);
     this.scarf = new Scarves(32); root.add(this.scarf.mesh);
-    const hole = new Craft().ball("#4a3020", 0, 0.03, 0, [0.72, 0.05, 0.72]); for (let i = 0; i < 13; i++) { const a = (i / 13) * 6.283, s = 0.2 + (i % 3) * 0.06; hole.ball(i % 3 ? "#7a5236" : "#5e9a3a", Math.cos(a) * 0.82, 0.05, Math.sin(a) * 0.82, [s * 1.2, s, s * 1.2], [i, 0, 0], true); } this.holes = new Herd(hole.done(0.4), 16); root.add(this.holes.mesh);
+    const hole = new Craft().ball("#4a3020", 0, 0.03, 0, [0.72, 0.05, 0.72]); for (let i = 0; i < 13; i++) { const a = (i / 13) * 6.283, s = 0.2 + (i % 3) * 0.06; hole.ball(i % 3 ? "#7a5236" : "#5e9a3a", Math.cos(a) * 0.82, 0.05, Math.sin(a) * 0.82, [s * 1.2, s, s * 1.2], [i, 0, 0], true); } this.holes = new Herd(hole.done(0.4), 16); root.add(this.holes.mesh, this.bits.herd.mesh);
   }
   private build_plane(H: number): void {
     const c = new Craft(), R = 3.7, inside = (g: THREE.BufferGeometry) => { const i = g.index!, n = g.getAttribute("normal"); for (let k = 0; k < i.count; k += 3) { const a = i.getX(k + 1); i.setX(k + 1, i.getX(k + 2)); i.setX(k + 2, a); } for (let k = 0; k < n.count; k++) n.setXYZ(k, -n.getX(k), -n.getY(k), -n.getZ(k)); return g; }, tube = (a: number, b: number, l: number) => new THREE.CylinderGeometry(a, b, l, 40, 1, true).rotateX(Math.PI / 2);
-    c.add(tube(R, R, 11), "#f6f2e8", 0, 2.1, -4).add(tube(R + 0.02, R + 0.02, 0.7), "#ff6a3c", 0, 2.1, 0.3).add(tube(R + 0.02, R + 0.02, 0.5), "#ffc83c", 0, 2.1, -0.4).add(new THREE.SphereGeometry(R, 36, 20), "#f6f2e8", 0, 2.1, -9.4, [0, 0, 0], 1, 1, 1.4);
-    c.add(inside(tube(R - 0.2, R - 0.2, 11)), "#7f94a8", 0, 2.1, -4).add(new THREE.RingGeometry(R - 0.2, R, 40), "#ffffff", 0, 2.1, 1.5).add(new THREE.CircleGeometry(R, 32), "#5a7088", 0, 2.1, -8.8);
+    c.add(tube(R, R, 11), "#f6f2e8", 0, 2.1, -4).add(tube(R + 0.02, R + 0.02, 0.7), "#ff6a3c", 0, 2.1, 0.3).add(tube(R + 0.02, R + 0.02, 0.5), "#ffc83c", 0, 2.1, -0.4).add(new THREE.SphereGeometry(R, 36, 20, Math.PI, Math.PI), "#f6f2e8", 0, 2.1, -9.4, [0, 0, 0], 1, 1, 1.4);
+    c.add(inside(tube(R - 0.2, R - 0.2, 11)), "#7f94a8", 0, 2.1, -4).add(new THREE.RingGeometry(R - 0.2, R, 40), "#ffffff", 0, 2.1, 1.5).add(new THREE.CircleGeometry(R, 32), "#6d8399", 0, 2.1, -8.8);
+    this.cabin(c);
     for (let i = 0; i < 6; i++) c.add(inside(tube(R - 0.34, R - 0.34, 0.22)), "#b8c8d4", 0, 2.1, 1.1 - i * 1.6).add(new THREE.RingGeometry(R - 0.36, R - 0.2, 36), "#d4e0ea", 0, 2.1, 1.22 - i * 1.6);
     // Floor, ramp, benches, bags on strings
     c.box("#6f7f90", 0, -0.12, -3.6, 6.2, 0.22, 10.6).box("#8696a6", 0, -0.32, 2.6, 5.6, 0.18, 2.6, [0.16, 0, 0]); for (let i = 0; i < 9; i++) c.box(i % 2 ? "#20243a" : "#ffd23e", -2.6 + i * 0.65, 0.01, 1.4, 0.65, 0.03, 0.4, undefined, 0.005); for (let i = 0; i < 5; i++) c.box("#a4b2c0", 0, -0.18 - i * 0.075, 1.75 + i * 0.46, 5.2, 0.05, 0.1, [0.16, 0, 0]);
@@ -65,13 +75,24 @@ export class ChuteStage extends Stage {
     this.plane.add(c.mesh(0.2)); this.plane.position.y = H; this.root.add(this.plane);
     const blade = new THREE.CircleGeometry(1.9, 32), bm = new THREE.MeshBasicMaterial({ color: "#e8f2fa", transparent: true, opacity: 0.32, side: THREE.DoubleSide, depthWrite: false }); for (const x of [-12, -6.8, 6.8, 12]) { const o = new THREE.Mesh(blade, bm), b = new THREE.Mesh(G.box, mat("#3a4256")); b.scale.set(3.7, 0.22, 0.06); o.add(b); o.position.set(x, 5.1, -9); this.plane.add(o); this.props.push(o); }
     this.plane.userData.free = () => { blade.dispose(); bm.dispose(); };
-    this.lamp = new THREE.Mesh(new THREE.SphereGeometry(0.26, 16, 12), new THREE.MeshBasicMaterial({ color: "#ff3a2a" })); this.lamp.position.set(0, 5.05, 1.35); this.lamp.userData.free = () => { this.lamp.geometry.dispose(); this.lamp.material.dispose(); }; this.plane.add(this.lamp);
+    for (let i = 0; i < 3; i++) { const m = new THREE.MeshBasicMaterial({ color: "#ff3a2a" }), o = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 12), m); o.position.set((i - 1) * 0.62, 5.02, 1.42); o.userData.free = () => { o.geometry.dispose(); m.dispose(); }; this.lamps.push(m); this.plane.add(o); }
+    // Whoever says when you may go. He stays.
+    this.master = new Hero("#ff8a2a", Object.values(this.k.content().skins)[0]); this.master.obj.position.set(-2.78, 0, 1.05); this.plane.add(this.master.obj); this.masterLimbs = new Limbs(this.master);
+  }
+  /** What stands behind everybody: the door of the pilots, crates in a net, and cloth on the walls. */
+  private cabin(c: Craft): void {
+    const z = -8.7; c.box("#93a8ba", 0, 1.55, z, 1.9, 3.3, 0.14, undefined, 0.2).box("#e8eef2", 0, 1.5, z + 0.06, 1.5, 2.9, 0.14, undefined, 0.16).pole("#4a5a6c", 0, 2.15, z + 0.12, 0.42, 0.1, 0.42, [Math.PI / 2, 0, 0], 28).pole("#bfe6ff", 0, 2.15, z + 0.16, 0.33, 0.06, 0.33, [Math.PI / 2, 0, 0], 28).ball("#ffd23e", 0.52, 1.35, z + 0.2, 0.09).box("#ff6a3c", 0, 0.3, z + 0.15, 1.3, 0.22, 0.03).box("#20304a", 0, 3.65, z + 0.05, 2.6, 0.5, 0.12, undefined, 0.08); for (let i = 0; i < 5; i++) c.ball(i % 2 ? "#ffd23e" : "#7affa8", -0.9 + i * 0.45, 3.65, z + 0.14, 0.09);
+    const crate = (x: number, y: number, q: number, w: number, h: number, col: string) => { c.box(col, x, y + h / 2, q, w, h, w, undefined, 0.07); for (const e of [-1, 1]) c.box("#5a4636", x + e * w * 0.38, y + h / 2, q + w / 2 + 0.01, w * 0.12, h, 0.04).box("#5a4636", x, y + h / 2 + e * h * 0.42, q + w / 2 + 0.02, w, h * 0.12, 0.04); };
+    crate(-1.95, 0, -7.9, 1.15, 1.05, "#c89058"); crate(-2.05, 1.05, -7.95, 0.85, 0.8, "#a8b45c"); crate(1.95, 0, -7.9, 1.2, 1.15, "#6fa0b8"); crate(2, 1.15, -7.95, 0.8, 0.7, "#d8a05c");
+    for (const e of [-1, 1]) { for (let i = 0; i < 6; i++) c.line("#f4e6c0", [[e * (1.25 + i * 0.27), 0.02, -7.22], [e * (1.25 + i * 0.27), 1.1, -7.2], [e * (1.4 + i * 0.2), 2.1, -7.5]], 0.022, 6, 4); for (let i = 0; i < 5; i++) c.line("#f4e6c0", [[e * 1.25, 0.2 + i * 0.4, -7.19], [e * 1.9, 0.18 + i * 0.4, -7.17], [e * 2.6, 0.2 + i * 0.4, -7.19]], 0.022, 6, 4); }
+    // Round windows with daylight in them.
+    for (const e of [-1, 1]) for (let i = 0; i < 4; i++) c.pole("#d4e0ea", e * 3.36, 2.6, -0.6 - i * 2, 0.46, 0.12, 0.46, [0, 0, Math.PI / 2 - e * 0.14], 24).pole("#c9ecff", e * 3.3, 2.6, -0.6 - i * 2, 0.35, 0.16, 0.35, [0, 0, Math.PI / 2 - e * 0.14], 24);
   }
   /** Three faces: red and white cloth, the same on a wagon behind a cow, and gold. */
   private build_target(size: number): void {
     const face = (cols: string[], high: number) => { const c = new Craft(), r = [1, 0.79, 0.58, 0.36, 0.14]; r.forEach((q, i) => c.pole(cols[i % cols.length], 0, high + i * 0.012, 0, q * size, 0.09, q * size, undefined, 48)); for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.283; c.ball(i % 2 ? "#ffffff" : cols[1 % cols.length], Math.cos(a) * size, high + 0.05, Math.sin(a) * size, 0.13); } return c; };
     this.faces = [face(["#ffffff", "#ff4a3c", "#ffffff", "#ff4a3c", "#ffd23e"], 0.06).mesh(0), face(["#ffffff", "#3f9bff", "#ffffff", "#3f9bff", "#ffd23e"], 0.06).mesh(0), face(["#ffd23e", "#ff8a1e", "#ffe88a", "#ff8a1e", "#ffffff"], 0.06).mesh(0, shine)];
-    const w = new Craft(); w.box("#a8683c", 0, -0.02, 0, size * 1.75, 0.1, size * 1.1).line("#c89058", [[size, 0.2, 0], [size + 0.8, 0.5, 0], [size + 1.4, 0.95, 0]], 0.05); for (const s of [-1, 1]) for (const x of [-1, 1]) w.pole("#c04a38", x * size * 0.66, 0.42, s * size * 0.93, 0.42, 0.14, 0.42, [Math.PI / 2, 0, 0]).pole("#ffd23e", x * size * 0.66, 0.42, s * size * 0.94, 0.15, 0.18, 0.15, [Math.PI / 2, 0, 0]); this.wheels = w.mesh(0.2);
+    const w = new Craft(); w.box("#a8683c", 0, -0.02, 0, size * 1.75, 0.1, size * 1.1).line("#c89058", [[size, 0.2, 0], [size + 0.8, 0.5, 0], [size + 1.4, 0.95, 0]], 0.05); for (const s of [-1, 1]) for (const x of [-1, 1]) { const wx = x * size * 0.66, wz = s * size * 0.93; w.add(new THREE.TorusGeometry(0.4, 0.075, 10, 32), "#4a3036", wx, 0.44, wz).add(new THREE.TorusGeometry(0.33, 0.05, 8, 28), "#ff7a4a", wx, 0.44, wz).pole("#ffd23e", wx, 0.44, wz, 0.12, 0.26, 0.12, [Math.PI / 2, 0, 0], 24); for (let i = 0; i < 4; i++) w.box("#ffe0b0", wx, 0.44, wz, 0.66, 0.06, 0.07, [0, 0, (i * Math.PI) / 4], 0.01); } this.wheels = w.mesh(0.2);
     this.target.add(...this.faces, this.wheels); this.root.add(this.target);
   }
 
@@ -88,44 +109,118 @@ export class ChuteStage extends Stage {
     if (t.kind === "balloon") { const u = o.userData; u.hit = Math.max(0, (u.hit ?? 0) - dt * 1.8); const w = Math.sin(u.hit * 16) * 0.2 * u.hit; u.o.scale.set(1 + w, 1 - w, 1 + w); o.rotation.y = this.time * 0.15; }
   }
 
+  /** Where the plane is, `on` seconds after the green light. */
+  private fly(on: number, to: THREE.Vector3): THREE.Vector3 { const g = Math.max(0, on - LEAVE); return to.set(0, this.k.content().chute.main.high + g * g * 3, -g * g * 13); }
+  /** Who stands where in the plane, and when they start to run. You always stand in front. */
+  private seat(a: Actor, p: Player): { x: number; y: number; wait: number; run: number } {
+    let s = this.seats.get(a.id); if (!s) this.seats.set(a.id, (s = { x: 0, y: 0, wait: 0, run: 0 }));
+    if (p.tag !== WAITING) return s;
+    let x = p.x, y = p.y; const all = this.k.state().players, me = all.get(this.k.me);
+    // Trade places with whoever stands in the middle of the front row. Only in the picture, the rules don't care.
+    if (me?.tag === WAITING && me.y < 0.5) { let who = "", best = 9; for (const [id, q] of all) if (q.inGame && q.tag === WAITING && q.y > 0.5 && Math.abs(q.x) < best) { best = Math.abs(q.x); who = id; } if (a.id === this.k.me) { const q = all.get(who); if (q) { x = q.x; y = q.y; } } else if (a.id === who) { x = me.x; y = me.y; } }
+    const row = Math.round((0.6 - y) / 1.35), way = EDGE - y; s.x = x * 0.86; s.y = y; s.wait = 0.02 + row * 0.12 + Math.abs(x) * 0.055 + (x > 0 ? 0.035 : 0); s.run = way < 1.2 ? Math.sqrt(way / 30) : 0.2 + (way - 1.2) / 12;
+    return s;
+  }
   override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
-    const own = a.own, color = this.k.color(a.id), S = this.k.state();
+    const own = a.own, color = this.k.color(a.id), S = this.k.state(), size = pose.size;
     if (!own.chute) {
       own.chute = canopy(color); own.cloth = own.chute.children[0].material; this.root.add(own.chute); own.grown = 0; own.speed = 0; own.pack = new THREE.Group(); a.hero.gear.add(own.pack);
       if (!model(own.pack, "pack", color, -0.38, 0.95, 0)) put(own.pack, G.box, mat(color), -0.36, 0.95, 0, [0.28, 0.5, 0.42]);
-      put(own.pack, G.box, mat("#2a3048"), 0.27, 1.52, 0, [0.1, 0.02, 0.02]).visible = false; own.n = 0; for (const id of S.players.keys()) { if (id === a.id) break; own.n++; }
+      own.n = 0; for (const id of S.players.keys()) { if (id === a.id) break; own.n++; }
+      own.at = new THREE.Vector3(a.x, a.z, a.y); own.mid = new THREE.Vector3(); own.tip = own.dtip = own.yaw = own.roll = own.droll = own.knee = 0; own.see = 1; own.how = ""; this.limbs.set(a.id, new Limbs(a.hero));
     }
-    const open = p.tag === OPEN || (p.tag === LANDED && a.z > 0.5), calm = p.tag === LANDED || p.tag === CRASHED;
+    const n = own.n, t = this.time, on = this.on, waiting = p.tag === WAITING, open = p.tag === OPEN || (p.tag === LANDED && a.z > 0.5), calm = p.tag === LANDED || p.tag === CRASHED, stuck = p.tag === CRASHED && a.z < 0.1, front = Math.PI / 2 - Math.max(-0.7, Math.min(0.7, p.mx * 0.1));
+    if (this.down.has(a.id)) this.down.set(a.id, this.down.get(a.id)! + dt);
     // It pops open, wider than it should be, and swings back.
     if (dt > 0) { own.speed += ((open ? 1 : 0) - own.grown) * (open ? 210 : 90) * dt; own.speed *= Math.exp(-(open ? 9 : 14) * dt); own.grown = Math.max(0, own.grown + own.speed * dt); }
+    const held = p.tag === FALLING && [...S.players.values()].some((q) => q.tag === HOLDING && q.hold === a.id);
+    pose.speed = 0; pose.lean = 0; pose.aim = front;
+    // How far forward the body tips, and to the side: 0 is upright, 1.5 lies flat on its belly.
+    let tip = 0, side = 0, yaw = 0, how = "", x = a.x, y = a.z, z = a.y;
+    const seat = this.seat(a, p), u = on - seat.wait, v = u - seat.run;
+    if (S.phase === "playing" && (waiting || (v < DIVE && p.tag !== CRASHED && a.z > 8))) {
+      const P = this.fly(on, away);
+      if (u < 0) { x = seat.x; z = P.z + seat.y; y = P.y; const low = smooth(-0.4, -0.05, u); own.low = low; how = "ready"; pose.lean = 0.35 * low; pose.aim = front + Math.sin(t * 0.7 + n * 3) * 0.2 * (1 - low); y -= 0.14 * low * size; }
+      else if (v < 0) { const s = u < 0.2 ? 30 * u * u : 1.2 + 12 * (u - 0.2); z = seat.y + s; x = seat.x * (1 - 0.12 * (s / (EDGE - seat.y))); y = P.y + deckAt(z); z += P.z; pose.speed = 9; pose.lean = 0.42; pose.aim = Math.PI / 2; how = "run"; }
+      else {
+        // Off the edge, head first, and then to where the rules say that you are.
+        this.fly(seat.wait + seat.run, P); const k = smooth(0.1, 0.8, v), q = smooth(0.2, DIVE, v), ey = P.y + deckAt(EDGE) + 3.2 * v - 9.5 * v * v, ez = P.z + EDGE + 6.5 * v; x = seat.x * 0.88 + (a.x - seat.x * 0.88) * q; z = ez + (a.y - ez) * q; y = ey + (a.z - ey) * k; tip = v < 0.42 ? 2.35 : 1.3; yaw = v < 0.3 ? 0 : Math.PI; pose.body = "fall"; how = v < 0.62 ? "dive" : "sky";
+        if (!own.gone) { own.gone = true; own.dtip = 7; this.k.fx.smoke(x, y + 0.2, z + 0.4, 3, "#ffffff", { speed: 3, up: 1, size: 0.7, life: 0.5, alpha: 0.22 }); noise("whoosh", a.id === this.k.me ? 0.7 : 0.18, 1 + n * 0.06); }
+      }
+    } else if (p.tag === FALLING) {
+      pose.body = "fall"; how = held ? "victim" : "sky"; tip = held ? 0.6 : 1.28 - p.my * 0.035 + Math.sin(t * 2.6 + n) * 0.07; yaw = Math.PI; side = -p.mx * (held ? 0.05 : 0.085) + Math.sin(t * 1.9 + n * 2) * 0.07; if (held) side += Math.sin(t * 15) * 0.16;
+      if (p.stun > 0) { how = "tuck"; own.tumble = (own.tumble ?? 0) + dt * 12; pose.spin = Math.sin(own.tumble * 0.4) * 0.6; } else own.tumble = 0;
+    } else if (p.tag === HOLDING) { how = "hold"; pose.body = "fall"; tip = 0.35 + Math.sin(t * 6 + n) * 0.12; side = Math.sin(t * 4.4 + n) * 0.22; yaw = Math.PI; pose.aim = Math.PI / 2; if (Math.random() < dt * 7) this.bits.throw(a.x, a.z + 1.5, a.y + 0.3, 1, "#ffe27a", { speed: 2.5, up: 3, size: 0.09, life: 0.5 }); }
+    else if (open) { how = "hang"; pose.body = "fall"; const wide = smooth(0, 3, a.z); tip = (Math.sin(t * 1.7 + n) * 0.06 - p.my * 0.035) * wide; side = (-p.mx * 0.05 + Math.sin(t * 1.4 + n * 2) * 0.08) * wide; pose.spin = Math.sin(t * 1.3 + n) * 0.12; }
+    if (waiting) own.gone = false;
+    if (own.how === "sky" && how === "hang") { own.dtip = -9; own.droll = (n % 2 ? 1 : -1) * 3; }
+    if (how !== own.how && p.tag === LANDED && a.z <= 0.5 && own.how === "hang") own.knee = 1;
+    own.how = how; own.knee = Math.max(0, own.knee - dt * 2.4);
+    if (dt > 0) { const h = Math.min(dt, 0.04), k = how === "hang" ? 42 : 120, d = how === "hang" ? 4.2 : 13; own.dtip += ((tip - own.tip) * k - own.dtip * d) * h; own.tip += own.dtip * h; own.yaw += (yaw - own.yaw) * (1 - Math.exp(-h * (how === "hang" ? 3.6 : 9))); own.droll += ((side - own.roll) * k - own.droll * d) * h; own.roll += own.droll * h; if (calm || how === "ready" || how === "run") { own.tip *= 1 - Math.min(1, dt * 16); own.yaw *= 1 - Math.min(1, dt * 16); own.roll *= 1 - Math.min(1, dt * 16); } }
+    if (stuck) { pose.body = "stand"; pose.speed = Math.sin(t * 1.7 + n) > -0.4 ? 8 : 0; pose.lean = Math.sin(t * 9) * 0.08; pose.arms = "up"; pose.aim = Math.PI / 2; }
+    if (p.tag === LANDED && a.z < 0.1 && S.phase === "playing") { pose.body = own.knee > 0.45 ? "stand" : "cheer"; pose.aim = Math.PI / 2; y -= smooth(0.2, 1, own.knee) * 0.2 * size; }
+    if (calm && !stuck && this.wagon && Math.hypot(a.x - this.wagon.x, a.y - this.wagon.y) < this.wagon.r) y += 0.8;
+    // Turn around the middle of the body, not around the feet.
+    const o = a.hero.obj, turn = own.tip + (own.tumble ?? 0), mid = 0.82 * size; own.at.set(x, y, z);
+    if (stuck) { o.rotation.set(0, 0, Math.PI); o.position.set(x, 1.12 * size, z); }
+    else { o.quaternion.copy(roll.setFromAxisAngle(Z, own.roll)).multiply(roll.setFromAxisAngle(Y, own.yaw)).multiply(pitch.setFromAxisAngle(X, turn)); o.position.set(0, -mid, 0).applyQuaternion(o.quaternion); o.position.x += x; o.position.y += y + mid; o.position.z += z; }
+    // The parachute hangs on the pack on your back.
     const g = own.grown, c = own.chute as THREE.Group; c.visible = g > 0.04 && !(calm && !open && g < 0.1); own.pack.visible = !open;
-    if (a.id === this.k.me) { const see = open && a.z > 13; own.cloth.transparent = see || own.cloth.opacity < 0.98; own.cloth.opacity += ((see ? 0.42 : 1) - own.cloth.opacity) * Math.min(1, dt * 5); }
     const heavy = p.tag === OPEN && p.pace > 1 ? 0.78 : 1; own.heavy = (own.heavy ?? 1) + (heavy - (own.heavy ?? 1)) * Math.min(1, dt * 8);
-    c.position.set(a.x, a.z + 1.15 * pose.size, a.y); c.scale.set((0.12 + g * 0.88) * own.heavy, 1.25 - g * 0.25, (0.12 + g * 0.88) * own.heavy); own.bank = (own.bank ?? 0) + (p.mx * 0.055 - (own.bank ?? 0)) * Math.min(1, dt * 5); own.dip = (own.dip ?? 0) + (p.my * 0.05 - (own.dip ?? 0)) * Math.min(1, dt * 5); c.rotation.set(-own.dip + Math.sin(this.time * 1.7 + own.n) * 0.05, own.n, -own.bank + Math.sin(this.time * 1.4 + own.n * 2) * 0.06, "ZXY");
-    pose.speed = 0; const front = Math.PI / 2 - Math.max(-0.8, Math.min(0.8, p.mx * 0.12));
-    if (p.tag === WAITING) { pose.aim = front + Math.sin(this.time * 0.7 + own.n * 3) * 0.2; if (S.phase === "playing") a.hero.obj.position.y += Math.sin(this.time * 9 + own.n) * 0.015; }
-    const held = [...S.players.values()].some((q) => q.tag === HOLDING && q.hold === a.id);
-    if (p.tag === FALLING) { pose.body = "fall"; pose.aim = front; pose.lean = -0.62 * smooth(4, 20, a.z) - 0.1 + p.my * 0.05 + Math.sin(this.time * 3 + own.n) * 0.08; pose.spin = held ? Math.sin(this.time * 17) * 0.4 : Math.sin(this.time * 5 + own.n * 3) * 0.12; if (p.stun > 0) { own.tumble = (own.tumble ?? 0) + dt * 13; pose.spin = own.tumble; pose.lean = own.tumble * 0.7; } }
-    if (p.tag === HOLDING) { pose.arms = "up"; pose.lean = 0.2; pose.body = "fall"; pose.aim = own.n % 2 ? -0.6 : Math.PI + 0.6; pose.spin = Math.sin(this.time * 11 + own.n) * 0.3; if (Math.random() < dt * 9) this.k.fx.burst(a.x, a.z + 1.6, a.y + 0.4, 1, "#ffe27a", { speed: 2.5, up: 3, size: 0.16 }); }
-    if (open) { pose.body = "fall"; pose.lean = -0.12 + p.my * 0.02; pose.arms = "up"; pose.aim = front; pose.spin = Math.sin(this.time * 1.6 + own.n) * 0.14; }
-    // Head first in the grass, with kicking legs.
-    const stuck = p.tag === CRASHED && a.z < 0.1;
-    a.hero.obj.rotation.z = stuck ? Math.PI : 0;
-    if (stuck) { pose.body = "stand"; pose.speed = Math.sin(this.time * 1.7 + own.n) > -0.4 ? 8 : 0; pose.lean = Math.sin(this.time * 9) * 0.08; pose.arms = "up"; pose.aim = Math.PI / 2; a.hero.obj.position.y = 1.12 * pose.size; }
-    if (p.tag === LANDED && a.z < 0.1 && S.phase === "playing") { pose.body = "cheer"; pose.aim = Math.PI / 2; }
-    if (calm && !stuck && this.wagon && Math.hypot(a.x - this.wagon.x, a.y - this.wagon.y) < this.wagon.r) a.hero.obj.position.y += 0.8;
-    const flying = p.tag === FALLING || p.tag === HOLDING;
-    this.scarf.set(own.n % 16, color, a.x, a.z + (flying ? 1.25 : 1.2) * pose.size, a.y - 0.12 - (flying ? 0.6 * smooth(4, 20, a.z) : 0), flying ? 1 : open ? 0.35 : 0, stuck ? 0 : 1);
+    c.position.copy(spot.set(0, 1.02 * size, -0.2 * size).applyQuaternion(o.quaternion)).add(o.position); own.mid.set(-own.roll * 2.2, 3.1, own.tip * 2.2 * Math.cos(own.yaw)).add(c.position);
+    c.scale.set((0.12 + g * 0.88) * own.heavy, 1.25 - g * 0.25, (0.12 + g * 0.88) * own.heavy); c.quaternion.copy(roll.setFromAxisAngle(Z, own.roll * 0.8)).multiply(roll.setFromAxisAngle(Y, own.yaw)).multiply(pitch.setFromAxisAngle(X, Math.max(-0.7, Math.min(0.7, own.tip * 0.8))));
+    // Names stay off people who are much higher or lower than you, or behind cloth.
+    const self = S.players.get(this.k.me), far = a.id !== this.k.me && S.phase === "playing" && !waiting && self && !calm && Math.abs(a.z - (this.k.actor(this.k.me)?.z ?? 0)) > 16;
+    if (far || own.hidden) { const e = this.eye, d = Math.hypot(e.y - e.ty, e.z - e.tz) || 1; own.head = [((e.z - e.tz) / d) * 900, (-(e.y - e.ty) / d) * 900]; } else { spot.set(0, 1.85, 0).applyQuaternion(o.quaternion); own.head = tip > 0.5 ? [Math.max(spot.y, 0.6) + 0.5, spot.z] : [1.85, 0]; }
+    const flying = p.tag === FALLING || p.tag === HOLDING, neck = spot.set(0, 1.22 * size, -0.12).applyQuaternion(o.quaternion).add(o.position);
+    this.scarf.set(n % 16, color, neck.x, neck.y, neck.z, how === "ready" || how === "run" ? 0 : flying ? 1 : open ? 0.35 : 0, stuck ? 0 : 1);
   }
-  override away(a: Actor): void { if (a.own.chute) { a.own.chute.visible = false; this.scarf.set((a.own.n ?? 0) % 16, "#fff", 0, 0, 0, 0, 0); } }
+  /** Arms and legs, after the animation. */
+  private bodies(t: number): void {
+    for (const [id, l] of this.limbs) {
+      const a = this.k.actor(id); if (!a) { this.limbs.delete(id); continue; }
+      l.fresh(); if (!a.hero.obj.visible) continue;
+      const own = a.own, n = own.n, how = own.how as string, w = Math.sin(t * 21 + n), v = Math.sin(t * 17 + n * 2);
+      if (how === "ready") { const k = own.low ?? 0; if (k > 0.02) for (const s of [1, -1] as const) { l.leg(s, [0.25, -0.75, 0.65], [0.05, -0.8, -0.6], k * 0.8); l.arm(s, [0.5, -0.5, -0.7], [0.3, -0.6, 0.5], k * 0.8); } }
+      if (how === "dive") for (const s of [1, -1] as const) { l.arm(s, [0.4, 1, 0.25], [0.12, 1, 0.3]); l.leg(s, [0.14, -1, -0.1], [0.05, -1, -0.25 + w * 0.08]); }
+      if (how === "sky") { l.nod("head", -0.4 + v * 0.05); l.nod("chest", -0.12); for (const s of [1, -1] as const) { const e = s > 0 ? w : v; l.arm(s, [1, 0.12 + e * 0.08, -0.25], [0.8, 0.62 + e * 0.12, -0.4 - e * 0.1]); l.leg(s, [0.95, -0.72, 0.05 + e * 0.06], [0.75, -0.55, -0.62 + e * 0.14]); } }
+      if (how === "tuck") { l.nod("head", 0.4); for (const s of [1, -1] as const) { l.leg(s, [0.2, -0.1, 1], [0.05, -0.9, -0.35]); l.arm(s, [0.4, -0.55, 0.75], [-0.5, -0.4, 0.6]); } }
+      if (how === "victim") { const e = Math.sin(t * 19), f = Math.cos(t * 19); l.nod("head", 0.35); l.leg(1, [0.2, -1, 0.1], [0.05, -1, 0]); l.leg(-1, [0.35, -0.8, e * 0.7], [0.15, -0.7, f * 0.6 - 0.2]); l.arm(1, [0.9, 0.3 + e * 0.5, 0.3], [0.5, 0.8 + f * 0.4, 0.4]); l.arm(-1, [0.9, 0.3 - e * 0.5, 0.3], [0.5, 0.8 - f * 0.4, 0.4]); }
+      if (how === "hold") { l.nod("head", -0.35); const e = Math.sin(t * 8 + n); for (const s of [1, -1] as const) { l.arm(s, [0.3, 1, 0.3], [-0.45, 0.85, 0.35]); l.leg(s, [0.22, -1, s * e * 0.35 - 0.15], [0.05, -0.8, -0.55 + s * e * 0.2]); } }
+      if (how === "hang") { const e = Math.sin(t * 2.2 + n) * 0.12; l.nod("head", 0.12); for (const s of [1, -1] as const) { l.arm(s, [0.62, 0.78, 0.05], [0.12, 1, 0.02]); l.leg(s, [0.16, -1, 0.22 + s * e], [0.04, -1, -0.28 + s * e * 1.6]); } }
+      if (own.knee > 0.02) for (const s of [1, -1] as const) { l.leg(s, [0.35, -0.65, 0.8], [0.05, -0.85, -0.6], own.knee); l.arm(s, [0.9, -0.1, 0.4], [0.7, 0.3, 0.4], own.knee); }
+    }
+  }
+  /** Cloth between the camera and you, or between the camera and the target, becomes glass with an edge. */
+  private see(): void {
+    const e = this.eye, me = this.k.actor(this.k.me), T = this.target.position; if (!me?.own.at) return;
+    const low = me.z < 45, hides = (m: THREE.Vector3, x: number, y: number, z: number, r: number) => { line.set(x - e.x, y - e.y, z - e.z); const l2 = line.lengthSq(), k = (line.x * (m.x - e.x) + line.y * (m.y - e.y) + line.z * (m.z - e.z)) / l2; if (k < 0.02 || k > 0.97) return false; return Math.hypot(e.x + line.x * k - m.x, e.y + line.y * k - m.y, e.z + line.z * k - m.z) < r; };
+    for (const id of this.k.state().players.keys()) {
+      const a = this.k.actor(id), c = a?.own.chute as THREE.Group | undefined; if (!a || !c) continue;
+      let to = 1; const mine = id === this.k.me, at = me.own.at as THREE.Vector3; a.own.hidden = false;
+      if (c.visible) {
+        if (hides(a.own.mid, at.x, at.y + 1, at.z, mine ? 1.9 : 3.1)) to = mine ? 0.32 : 0.13;
+        if (low && hides(a.own.mid, T.x, 0.2, T.z, mine ? 2.6 : 3.4)) to = Math.min(to, mine ? 0.3 : 0.13);
+        if (!mine && Math.hypot(a.own.mid.x - e.x, a.own.mid.y - e.y, a.own.mid.z - e.z) < 7) to = 0.13;
+      }
+      // Somebody whose head is behind the cloth of another needs no name there.
+      if (!mine && a.z > 0.5) for (const o of this.k.state().players.keys()) { const b = o === id ? undefined : this.k.actor(o); if (b?.own.chute?.visible && hides(b.own.mid, a.own.at.x, a.own.at.y + 1.6, a.own.at.z, 2.2)) { a.own.hidden = true; break; } }
+      const now = (a.own.see += (to - a.own.see) * 0.22), cloth = a.own.cloth as THREE.Material, glass = now < 0.97; if (cloth.transparent !== glass) { cloth.transparent = glass; cloth.depthWrite = !glass; cloth.needsUpdate = true; } cloth.opacity = glass ? now : 1; c.children[0].castShadow = !glass; c.children[1].visible = now > 0.6; c.children[2].visible = now < 0.6;
+    }
+  }
+  override away(a: Actor): void { if (a.own.chute) { a.own.chute.visible = false; a.own.head = undefined; this.scarf.set((a.own.n ?? 0) % 16, "#fff", 0, 0, 0, 0, 0); } }
+  override dispose(): void { this.master.dispose(); super.dispose(); }
 
   override update(dt: number): void {
     super.update(dt);
-    const s = this.k.state(), C = this.k.content().chute.main, self = s.players.get(this.k.me), a = this.k.actor(this.k.me), playing = s.phase === "playing", gone = playing ? Math.max(0, s.clock - C.wait) : 0, t = this.time, F = this.k.fx, kind = kindOf(s.beat);
-    if (s.beat !== this.jump) { this.jump = s.beat; this.opened.clear(); this.best = ""; this.pits = []; }
-    this.plane.position.set(Math.sin(t * 0.7) * 0.05, C.high + Math.sin(t * 1.5) * 0.06 + gone * gone * 2, -gone * gone * 9); this.plane.rotation.set(-Math.min(0.2, gone * 0.12), 0, Math.sin(t * 0.9) * 0.012); this.plane.visible = gone < 3.2;
+    const s = this.k.state(), C = this.k.content().chute.main, self = s.players.get(this.k.me), a = this.k.actor(this.k.me), playing = s.phase === "playing", raw = playing ? s.clock - C.wait : -1, t = this.time, F = this.k.fx, kind = kindOf(s.beat);
+    if (s.beat !== this.jump) { this.jump = s.beat; this.opened.clear(); this.best = ""; this.pits = []; this.down.clear(); for (const [id, p] of s.players) this.before.set(id, p.score); }
+    this.on = Math.abs(this.on - raw) > 0.2 ? raw : this.on + dt + (raw - this.on - dt) * 0.1; const gone = Math.max(0, this.on);
+    this.fly(this.on, this.plane.position); this.plane.position.x = Math.sin(t * 0.7) * 0.05; this.plane.position.y += Math.sin(t * 1.5) * 0.06; this.plane.rotation.set(-Math.min(0.2, Math.max(0, gone - LEAVE) * 0.14), 0, Math.sin(t * 0.9) * 0.012); this.plane.visible = gone < 3.6;
+    if (this.plane.visible) { const wave = gone > 0; this.master.pose({ dt, speed: 0, aim: wave ? 0.9 : 0.15 + Math.sin(t * 0.8) * 0.12, size: 1.06, flash: 0, body: "stand" }); this.masterLimbs.fresh(); if (wave) { const w = Math.sin(t * 15) * 0.3; this.masterLimbs.arm(1, [0.9, 0.5, 0.6], [0.5 + w, 0.9, 0.7]); this.masterLimbs.nod("chest", 0.2); } else { const n = Math.max(0, -this.on), up = n < 0.5 ? 1.5 : 0.4 + 0.5 * Math.max(0, Math.cos(n * 6.283)); this.masterLimbs.arm(-1, [0.5, up, 0.5], [0.15, 1, 0.35]); this.masterLimbs.arm(1, [0.7, -0.8, 0.1], [-0.6, -0.3, 0.5]); } }
     for (const [i, o] of this.props.entries()) o.children[0].rotation.z = t * 38 + i;
-    this.lamp.material.color.set(gone > 0 ? "#5aff8a" : Math.sin(t * 9) > 0 ? "#ff3a2a" : "#a01c14");
+    this.lamps.forEach((m, i) => m.color.set(gone > 0 ? "#5aff8a" : -this.on < 1.6 - i * 0.5 ? "#ff4a30" : "#5a2a2c"));
+    this.bits.update(dt); this.bodies(t); this.see();
     this.deck.mesh.visible = kind === CLOUDS;
     // Things in the air
     let n = 0, w = 0, target: Thing | undefined; for (const o of s.things.values()) { if (o.kind === "target") target = o; if (o.kind !== "goose" || n > 7) continue; const f = Math.sin(t * 9 + n * 1.3) * 0.75, y = o.z - Math.sin(t * 9 + n * 1.3) * 0.12; this.body.set(n, o.x, y, o.y, -o.a, 1.35); for (const side of [0, 1]) this.wings.set(w++, o.x, y + 0.1, o.y, -o.a, 1.35, 1.35, side ? 1.35 : -1.35, side ? -f : f, 0); n++; } this.body.show(n); this.wings.show(w);
@@ -136,7 +231,7 @@ export class ChuteStage extends Stage {
       this.land.update(t, dt, target.n === CART ? { x: target.x + Math.cos(target.a) * (target.r + 2.1), z: target.y + Math.sin(target.a) * (target.r + 2.1), a: target.a } : null, s.r);
     } else this.land.update(t, dt, null, s.r);
     // Where everybody comes down
-    n = 0; for (const [id, p] of s.players) { const b = this.k.actor(id); if (!b || !p.alive || !p.inGame || n > 31 || p.tag === WAITING || b.z < 0.4) continue; const q = 0.55 + b.z * 0.012; this.shade.set(n++, b.x, 0.16, b.y, 0, q); } this.shade.show(n);
+    n = 0; for (const [id, p] of s.players) { const b = this.k.actor(id); if (!b || !p.alive || !p.inGame || n > 31 || p.tag === WAITING || b.z < 0.4 || b.own.at.y > C.high - 3) continue; const q = 0.55 + b.z * 0.012; this.shade.set(n++, b.own.at.x, 0.16, b.own.at.z, 0, q); } this.shade.show(n);
     const falling = !!self && !!a && playing && (self.tag === FALLING || self.tag === HOLDING), flying = falling || (!!self && self.tag === OPEN && playing);
     this.outer.visible = falling && kind !== CLOUDS; this.inner.visible = flying && kind !== CLOUDS;
     if (a && flying) {
@@ -152,20 +247,33 @@ export class ChuteStage extends Stage {
     if (falling && a && a.z < 30 && speed > 12) F.shake(dt * 0.9);
   }
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
-    const s = this.k.state(), C = this.k.content().chute.main, up = innerHeight > innerWidth, wide = up ? 1.38 : 1, E = this.eye, dt = 1 / 60, target = [...s.things.values()].find((t) => t.kind === "target");
-    if (overview || !self) { E.on = false; if (s.phase === "results") { const w = [...s.players.values()].find((p) => p.place === 1 && p.alive); if (w) return { from: [w.x + 0.6, w.z + 2.4, w.y + 8.5 * wide], to: [w.x, w.z + 1.5, w.y] }; } const a = this.time * 0.05; return { from: [Math.sin(a) * 6, 24, 46], to: [Math.sin(a) * 6 + (innerWidth > 860 ? 6 : 0), 6, -14] }; }
-    let from: [number, number, number], to: [number, number, number]; const on = s.clock - C.wait, z = at.z;
+    const s = this.k.state(), C = this.k.content().chute.main, up = innerHeight > innerWidth, wide = up ? 1.42 : 1, E = this.eye, dt = 1 / 60, target = [...s.things.values()].find((t) => t.kind === "target");
+    if (overview || !self) {
+      E.on = false;
+      if (s.phase === "results") {
+        // Whoever won, with the two who stand closest.
+        const all = [...s.players.values()].filter((p) => p.alive && p.inGame), w = all.find((p) => p.place === 1);
+        if (w) { const near = all.filter((p) => p !== w).sort((a, b) => Math.hypot(a.x - w.x, a.y - w.y) - Math.hypot(b.x - w.x, b.y - w.y)).slice(0, 2).filter((p) => Math.hypot(p.x - w.x, p.y - w.y) < 7), xs = [w, ...near].map((p) => p.x), cx = (Math.min(...xs) + Math.max(...xs)) / 2, front = Math.max(w.y, ...near.map((p) => p.y)), far = 5.6 + (Math.max(...xs) - Math.min(...xs)) * 0.75, x = w.x + (cx - w.x) * (up ? 0.5 : 0.8), h = w.tag === LANDED && this.wagon ? 0.7 : 0; return { from: [x + 0.4, 2.3 + h, front + far * wide], to: [x, 1.05 + h, w.y] }; }
+      }
+      const a = this.time * 0.05; return { from: [Math.sin(a) * 6, 24, 46], to: [Math.sin(a) * 6 + (innerWidth > 860 ? 6 : 0), 6, -14] };
+    }
+    const me = this.k.actor(this.k.me), p = (me?.own.at as THREE.Vector3 | undefined) ?? spot.set(at.x, at.z, at.y), on = this.on, z = p.y, tx = target?.x ?? 0, ty = target?.y ?? 0;
+    let from: [number, number, number], to: [number, number, number];
     const calm = self.tag === LANDED || self.tag === CRASHED || !self.alive; this.done = calm ? this.done + dt : 0;
-    if (calm && this.done > 1.5) {
-      // You are down. Look how the others do.
-      const tx = target?.x ?? 0, ty = target?.y ?? 0, x = (at.x + tx) / 2; from = [x * 0.8, 6.4, Math.max(at.y, ty) + 13.5 * wide]; to = [x * 0.8, 5.4, ty - 4];
+    if (calm) {
+      // You are down. Close and low, with everybody on the target, and room above for whoever still comes.
+      let air = 0; for (const q of s.players.values()) if (q.inGame && (q.tag === OPEN || q.tag === FALLING) && q.z > 1.5) air = 1; this.air += (air - this.air) * 0.05;
+      const gap = Math.hypot(p.x - tx, p.z - ty), k = Math.max(0.35, Math.min(0.62, 3 / (gap + 0.1))), x = p.x + (tx - p.x) * k, y = Math.max(p.z, ty + 0.8), far = 6.6 + Math.min(4, Math.abs(p.x - tx) * 0.5) + this.air * 2.6; from = [x + 0.5, 2.5 + this.air * 0.7, y + far * wide]; to = [x, 1.5 + this.air * 1.5, y - 2];
     } else {
-      // The place below you has to be in the picture as long as you fall, and faces and the fair when you land.
-      const open = self.tag === OPEN, tip = (0.2 + 0.52 * smooth(1.5, 11, z) + (open ? 0.2 : 0.4) * smooth(9, 34, z)) * (1 - 0.22 * smooth(C.high * 0.85, C.high, z)), out = smooth(-0.1, 1.1, on), k = self.tag === WAITING && on < 0 ? 0 : out, long = (9.8 + (open ? 3 : 0)) * wide, ay = 1.2 + Math.sin(tip) * long, az = Math.cos(tip) * long, look = [1.5 - (up ? 4.4 : 2.2) * smooth(3, 20, z), (up ? 1.4 : 0.3) * smooth(3, 20, z)];
-      const px = s.phase === "playing" ? at.x * 0.35 : 0; from = [px + (at.x - px) * k, z + 3 + (ay - 3) * k, 11.2 * wide + (at.y + az - 11.2 * wide) * k]; to = [px + (at.x - px) * k, z + 1.75 + (look[0] - 1.75) * k, -3 + (at.y + look[1] + 3) * k]; from[1] = Math.max(2.6, from[1]);
+      // In the plane you see everybody's face. Then along with your own fall, close to the edge of what fits: you above, and where you come down below, but never behind the buttons.
+      const open = self.tag === OPEN, low = smooth(14, 1, z), long = (7.2 + (open ? 3.8 : 0)) * wide, most = up ? (open ? 0.2 : 0.25) : 0.2, below = up ? -0.02 - low * 0.05 : 0.15 - low * 0.05;
+      let tip = 0.2 + 0.26 * smooth(1, 12, z) + 0.6 * smooth(8, 60, z); const need = Math.max(0, ty - p.z + 5) * smooth(34, 12, z); let az = Math.max(Math.cos(tip) * long, need), ay = 1 + Math.sin(tip) * long;
+      for (let i = 0; i < 3; i++) { const ground = Math.atan2(z + ay, az), gap = ground - below - most - tip; if (gap > 0) { tip = Math.min(1.32, tip + gap); az = Math.max(Math.cos(tip) * long, need); ay = 1 + Math.sin(tip) * long; } }
+      const ground = Math.atan2(z + ay, az), pitch = Math.max(tip - 0.1, ground - below), x = p.x + Math.max(-2.5, Math.min(2.5, (tx - p.x) * 0.3)) * smooth(40, 14, z), H = C.high, k = self.tag === WAITING && on < 0 ? 0 : smooth(0.35, 1.5, on), near = 9.6 * wide, px = p.x * 0.3;
+      from = [px + (x - px) * k, H + 2.5 + (z + ay - H - 2.5) * k, near + (p.z + az - near) * k]; const f = 10, q = [x, z + ay - Math.sin(pitch) * f, p.z + az - Math.cos(pitch) * f], w = [px, H + 1.5, -2]; to = [w[0] + (q[0] - w[0]) * k, w[1] + (q[1] - w[1]) * k, w[2] + (q[2] - w[2]) * k]; from[1] = Math.max(2.3, from[1]);
     }
     // Along with your own fall at once, and everything else smoothly.
-    const free = !calm && self.tag !== WAITING, q = E.on && Math.abs(from[1] - E.y) < 45 ? 0.13 : 1, was = E.on ? E.y : from[1]; E.on = true;
+    const free = !calm && self.tag !== WAITING, cut = !E.on || Math.abs(from[1] - E.y) > 45, q = cut ? 1 : calm ? 0.09 : 0.13, was = E.on ? E.y : from[1]; E.on = true;
     E.x += (from[0] - E.x) * q; E.z += (from[2] - E.z) * q; E.y = free ? from[1] : was + (from[1] - was) * q; E.tx += (to[0] - E.tx) * q; E.tz += (to[2] - E.tz) * q; E.ty = free ? to[1] : E.ty + (to[1] - E.ty) * q;
     return { from: [E.x, E.y, E.z], to: [E.tx, E.ty, E.tz] };
   }
@@ -173,12 +281,14 @@ export class ChuteStage extends Stage {
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
     const F = this.k.fx, mine = f.id === this.k.me, me = this.k.actor(this.k.me), near = mine ? 1 : me ? 0.5 * Math.max(0, 1 - Math.abs((this.k.actor(f.id)?.z ?? 0) - me.z) / 40) + 0.08 : 0.35, col = this.k.color(f.id);
-    if (f.what === "jump") { play("throw", 0.8, 2); noise("whoosh", 0.8, 0.7); if (kindOf(this.k.state().beat) === FAST) play("dash", 0.7, 2); }
-    if (f.what === "open") { this.opened.set(f.id, f.n); noise("flap", near, 1); play("wall", near * 0.6, 1); F.burst(f.x, f.n + 2.4, f.y, 10, "#ffffff", { speed: 5, up: 3, size: 0.2, life: 0.5 }); if (mine) F.shake(0.4); }
+    if (f.what === "land") this.down.set(f.id, 0);
+    if (f.what === "crash") this.down.set(f.id, 0);
+    if (f.what === "jump") { sound("whoom", 0.5); noise("cheer", 0.35, 1.25); play("throw", 0.8, 2); noise("whoosh", 0.8, 0.7); if (kindOf(this.k.state().beat) === FAST) play("dash", 0.7, 2); }
+    if (f.what === "open") { this.opened.set(f.id, f.n); noise("flap", near, 1); play("wall", near * 0.6, 1); this.bits.throw(f.x, f.n + 2.4, f.y, 8, "#ffffff", { speed: 5, up: 3, size: 0.1, life: 0.4 }); if (mine) F.shake(0.4); }
     if (f.what === "grab") { play("chip", near + 0.2, 1.4); noise("boing", near, 1.3); }
     if (f.what === "stuck") { play("boo", near, 1); if (mine) F.shake(0.3); }
-    if (f.what === "ring") { noise("coin", near + 0.15); F.burst(f.x, f.n, f.y, 22, "#ffd23e", { speed: 8, up: 4, size: 0.26, life: 0.6 }); F.star(f.x, f.n, f.y, 1.4, "#fff3b0", 0.25); if (mine) F.shake(0.12); }
-    if (f.what === "goose") { noise("goose", near + 0.2); F.burst(f.x, f.n + 0.8, f.y, 24, "#ffffff", { speed: 5, up: 4, size: 0.24, life: 1.1, gravity: 3 }); if (mine) { F.shake(0.5); navigator.vibrate?.(80); } }
+    if (f.what === "ring") { noise("coin", near + 0.15); this.bits.throw(f.x, f.n, f.y, 14, "#ffd23e", { speed: 7, up: 4, size: 0.12, life: 0.5 }); F.ring(f.x, f.y, 3, "#ffe27a", 0.3, f.n); if (mine) F.shake(0.12); }
+    if (f.what === "goose") { noise("goose", near + 0.2); this.bits.throw(f.x, f.n + 0.8, f.y, 22, "#ffffff", { speed: 4, up: 4, size: 0.17, life: 1.2, gravity: 3, flat: 0.25 }); if (mine) { F.shake(0.5); navigator.vibrate?.(80); } }
     if (f.what === "boing") { noise("boing", near + 0.1, 0.7); for (const t of this.k.state().things.values()) if (t.kind === "balloon") F.ring(f.x, f.y, 2.6, "#ffffff", 0.35, f.n); this.root.traverse((o) => { if (o.userData.o && o.userData.hit !== undefined) o.userData.hit = 1; }); if (mine) F.shake(0.35); }
     if (f.what === "land") { noise("thud", near * 0.6, 1.4); F.dust(f.x, f.y, 6, { color: "#cfe0a0", speed: 3 }); }
     if (f.what === "bull" || f.what === "on") { const b = f.what === "bull"; this.land.crowd.joy = b ? 2.4 : 1.2; noise("cheer", b ? 0.7 : 0.4); if (b) { F.confetti(f.x, 1, f.y, 44, { up: 9, speed: 5 }); F.ring(f.x, f.y, 3.4, "#ffd23e", 0.5); if (mine) play("win", 0.7); } }
@@ -189,13 +299,18 @@ export class ChuteStage extends Stage {
     }
     if (f.what === "crash") {
       this.pits.push({ x: f.x, z: f.y }); this.land.crowd.joy = 0.6; noise("ooh", 0.5); sound("plop", near + 0.3); play("smash", near + 0.2, 2); play("boom", near * 0.7); F.ring(f.x, f.y, 3, "#e8d8a8", 0.4);
-      F.burst(f.x, 0.3, f.y, 30, "#7a5236", { speed: 7, up: 10, size: 0.34, life: 1 }); F.burst(f.x, 0.3, f.y, 14, "#6fae3c", { speed: 6, up: 8, size: 0.26, life: 1 }); F.burst(f.x, 0.3, f.y, 10, col, { speed: 5, up: 7, size: 0.2, life: 0.9 }); F.dust(f.x, f.y, 8, { color: "#d8c49a", speed: 5, size: 0.8 }); if (mine) { F.shake(1); navigator.vibrate?.(200); }
+      this.bits.throw(f.x, 0.3, f.y, 22, "#7a5236", { speed: 6, up: 9, size: 0.16, life: 0.9 }); this.bits.throw(f.x, 0.3, f.y, 10, "#6fae3c", { speed: 5, up: 7, size: 0.13, life: 1 }); this.bits.throw(f.x, 0.3, f.y, 8, col, { speed: 5, up: 7, size: 0.12, life: 0.9 }); F.dust(f.x, f.y, 8, { color: "#d8c49a", speed: 5, size: 0.8 }); if (mine) { F.shake(1); navigator.vibrate?.(200); }
     }
     return true;
   }
   override buttons(p: Player): [string, string] { return p.tag >= OPEN ? ["", ""] : [p.tag === HOLDING ? "Let go" : "Open", "Grab"]; }
   override how(): [string, string] { return ["Open your parachute", "Keep it pressed to hold somebody"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / Math.max(0.1, this.k.content().chute.main.grabPause) : p.tag === WAITING ? 0.5 : 1; }
+  /** How much this jump was worth, counting up over your head. */
+  override plate(p: Player): string {
+    if (p.tag < LANDED) return ""; let id = ""; for (const [k, q] of this.k.state().players) if (q === p) id = k;
+    const t = this.down.get(id); if (t === undefined || t < 0.15) return ""; const won = p.score - (this.before.get(id) ?? p.score); return won > 0.5 ? `+${Math.round(won * smooth(0.15, 1, t))}` : p.tag === CRASHED ? "+0" : "";
+  }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override status(p?: Player): string {
     if (!p) return "";
@@ -206,14 +321,19 @@ export class ChuteStage extends Stage {
   }
 }
 
-/** A round parachute with lines, that hangs above its own middle. */
+/** A round parachute. Its middle is between your shoulders: two straps go up past your ears, and from there all lines spread out. */
 function canopy(color: string): THREE.Group {
-  const c = new Craft(), N = 12, at: number[] = [], rgb: number[] = [], index: number[] = [], a = new THREE.Color(color), b = new THREE.Color("#fffaf0"), S = 6, V = 8;
-  for (let i = 0; i < N; i++) for (let u = 0; u <= S; u++) for (let v = 0; v <= V; v++) { const f = u / S, q = ((i + f) / N) * 6.283, e = v / V, w = 0.07 + e * 1.5, bulge = 1 + 0.07 * Math.sin(f * Math.PI) * e, r = Math.sin(Math.min(1.75, w)) * 2.15 * bulge, y = 2.35 + Math.cos(w) * 1.55 * bulge + (v === V ? 0.16 * Math.sin(f * Math.PI) : 0); at.push(Math.cos(q) * r, y, Math.sin(q) * r); (i % 2 ? b : a).toArray(rgb, rgb.length); if (u < S && v < V) { const k = at.length / 3 - 1; index.push(k, k + V + 1, k + 1, k + 1, k + V + 1, k + V + 2); } }
+  const c = new Craft(), N = 12, at: number[] = [], rgb: number[] = [], index: number[] = [], a = new THREE.Color(color), b = new THREE.Color("#fffaf0"), S = 6, V = 8, HIGH = 2.55;
+  for (let i = 0; i < N; i++) for (let u = 0; u <= S; u++) for (let v = 0; v <= V; v++) { const f = u / S, q = ((i + f) / N) * 6.283, e = v / V, w = 0.07 + e * 1.5, bulge = 1 + 0.07 * Math.sin(f * Math.PI) * e, r = Math.sin(Math.min(1.75, w)) * 2.15 * bulge, y = HIGH + Math.cos(w) * 1.55 * bulge + (v === V ? 0.16 * Math.sin(f * Math.PI) : 0); at.push(Math.cos(q) * r, y, Math.sin(q) * r); (i % 2 ? b : a).toArray(rgb, rgb.length); if (u < S && v < V) { const k = at.length / 3 - 1; index.push(k, k + V + 1, k + 1, k + 1, k + V + 1, k + V + 2); } }
   const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3)); g.setIndex(index); g.computeVertexNormals();
   const m = solid({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.65, emissive: color, emissiveIntensity: 0.12 }), o = new THREE.Mesh(g, m); o.castShadow = true; o.userData.free = () => { g.dispose(); m.dispose(); };
-  for (let i = 0; i < N; i++) { const q = (i / N) * 6.283, r = Math.sin(1.57) * 2.15, s = Math.cos(q) > 0 ? 0.24 : -0.24; c.line("#fffaf0", [[s, 0.1, 0], [s + (Math.cos(q) * r - s) * 0.5, 1.2, Math.sin(q) * r * 0.5], [Math.cos(q) * r, 2.37, Math.sin(q) * r]], 0.018); }
-  const l = c.mesh(0); l.castShadow = false; const out = new THREE.Group(); out.add(o, l); return out;
+  const knot = (s: number): [number, number, number] => [s * 0.62, 1.12, 0.05];
+  for (const s of [-1, 1]) c.line("#3a4258", [[s * 0.2, -0.08, 0.02], [s * 0.42, 0.42, 0], knot(s)], 0.036, 8, 6).ball("#ffd23e", ...knot(s), 0.075);
+  for (let i = 0; i < N; i++) { const q = ((i + 0.5) / N) * 6.283, s = Math.cos(q) > 0 ? 1 : -1; c.line("#fffaf0", [knot(s), [Math.cos(q) * 2.14, HIGH + 0.08, Math.sin(q) * 2.14]], 0.014, 1, 4); }
+  const l = c.mesh(0); l.castShadow = false;
+  // What is left of it when it would hide something.
+  const edge = new THREE.TorusGeometry(2.14, 0.045, 6, 48).rotateX(Math.PI / 2), em = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8 }), rim = new THREE.Mesh(edge, em); rim.position.y = HIGH + 0.1; rim.visible = false; rim.userData.free = () => { edge.dispose(); em.dispose(); };
+  const out = new THREE.Group(); out.add(o, l, rim); return out;
 }
 /** Two loose ends of cloth for everybody, which flap in the air that rushes past. One draw call. */
 class Scarves {

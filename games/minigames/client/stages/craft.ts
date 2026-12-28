@@ -250,3 +250,16 @@ export function noise(name: keyof typeof MAKE, near = 1, speed = 1): void {
   if (!list?.length) { const [time, wave] = MAKE[name] as [number, Wave]; made.set(name, (list = makeSounds((rate) => { wet = dry = 0; return Float32Array.from({ length: Math.floor(rate * time) }, (_, i) => Math.max(-1, Math.min(1, wave(i / rate, () => Math.random() * 2 - 1)))); }, 2))); }
   playSound(list, near * 0.8, speed);
 }
+
+/** Clods, feathers and drops that fly and fall: round ones, because the ones of the particles are hard pieces when they come close to the camera. */
+export class Bits {
+  readonly herd: Herd; private all: { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; t: number; life: number; g: number; squash: number }[] = []; private next = 0;
+  constructor(private max = 72) { this.herd = new Herd(new Craft().ball("#ffffff", 0, 0, 0, 1, undefined, true).done(0.15), max); this.herd.mesh.castShadow = false; for (let i = 0; i < max; i++) { this.all.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, s: 0, t: 1, life: 1, g: 18, squash: 1 }); this.herd.tint(i, "#ffffff"); } }
+  throw(x: number, y: number, z: number, count: number, color: THREE.ColorRepresentation, o: { speed?: number; up?: number; size?: number; life?: number; gravity?: number; flat?: number } = {}): void {
+    for (let i = 0; i < (phone ? Math.ceil(count * 0.6) : count); i++) { const b = this.all[this.next], a = Math.random() * 6.283, v = (o.speed ?? 5) * (0.25 + 0.75 * Math.random()); Object.assign(b, { x: x + Math.cos(a) * 0.15, y, z: z + Math.sin(a) * 0.15, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: (o.up ?? 5) * (0.4 + 0.6 * Math.random()), s: (o.size ?? 0.2) * (0.5 + 0.6 * Math.random()), t: 0, life: (o.life ?? 0.9) * (0.7 + 0.5 * Math.random()), g: o.gravity ?? 18, squash: o.flat ?? 0.85 }); this.herd.tint(this.next, color); this.next = (this.next + 1) % this.max; }
+  }
+  update(dt: number): void {
+    let n = 0; for (const [i, b] of this.all.entries()) { const on = b.t < b.life; if (on) { n = i + 1; b.t += dt; b.vy -= b.g * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt; } const s = on ? b.s * Math.min(1, (b.life - b.t) / (b.life * 0.35), b.t * 20 + 0.3) : 0; this.herd.set(i, b.x, b.y, b.z, i + b.t * 5, s, s * b.squash, s, b.t * 6, 0); }
+    this.herd.show(n);
+  }
+}
