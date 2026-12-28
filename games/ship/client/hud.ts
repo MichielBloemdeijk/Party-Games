@@ -60,7 +60,7 @@ export class ShipHud {
   private desk: Desk; private view: ShipView; private tools: Tools;
 
   constructor(desk: Desk, view: ShipView, tools: Tools, menu: () => void, use: () => void, glove: () => void, act: (code: string) => void) {
-    this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => this.say(t));
+    this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => { if (!document.querySelector("body.first-hint, #turn:not([hidden])")) this.say(t); });
     $("info").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: menu }, sign("menu")), el("div", {}, this.name));
     for (const q of this.posts) { $("plates").append(q.e); q.e.addEventListener("pointerdown", (v) => { v.stopPropagation(); q.tap(); }); }
     this.tip.after(this.grab);
@@ -100,7 +100,7 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     if (p.held) this.said = { text: `${state.players.get(p.held)?.name ?? "Somebody"} has you! ${touch ? "Tap Kick" : "Press Space"} ${WRIGGLE} times to get out`, until: now + 100 };
     setText($("say"), now < this.said.until ? this.said.text : !free ? sticker : "");
     $("say").hidden = !$("say").textContent;
-    setText($("hint"), touch || locked || free || p.seat ? "" : "Click to look around");
+    setText($("hint"), touch || locked || free || p.seat || says ? "" : "Click to look around");
     this.way.hidden = !pilot || free;
     const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
     // The table itself already offers the map, and the fewer buttons there are, the more you see of it.
