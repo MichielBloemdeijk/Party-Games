@@ -150,6 +150,9 @@ there("one tap in the main menu joins the live war, and the guest can still get 
     await phone.getByRole("button", { name: "How to play", exact: true }).tap();
     await phone.locator("#help button").last().tap();
     await phone.getByRole("button", { name: "Menu", exact: true }).tap();
+    // A portrait pause screen has room for the buttons alone. Resume must still take a tap.
+    await phone.getByRole("button", { name: "Resume", exact: true }).tap();
+    await phone.getByRole("button", { name: "Menu", exact: true }).tap();
     await phone.getByRole("button", { name: "Players" }).tap();
     expect(await myName(phone)).toBe("Nova");
     await phone.locator("#menu .back").tap();
