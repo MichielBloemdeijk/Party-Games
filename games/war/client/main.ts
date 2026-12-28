@@ -407,7 +407,7 @@ function frame(now: number): void {
     const key = `${seen.war.sides.map((x) => x.people[0]).join()}/${seen.war.planets.map((x) => x.game).join()}`;
     if (key !== opened) { opened = key; save("war-opening", key); if (mine.planet < 0) opening.start(side(), rules().reach(side())); }
   }
-  opening.update(dt);
+  if (stage !== "choose") opening.stop(); else opening.update(dt);
   reveal.update(dt, !round.visiting && !flight.moving);
   if (seen && dirty) {
     dirty = false;
