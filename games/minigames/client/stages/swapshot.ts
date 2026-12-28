@@ -63,7 +63,7 @@ export class SwapShotStage extends Stage {
     for (const [x, y, z, s, k, l] of [[-1.75, -7, -1.05, 5.6, 0, 0.12], [1.8, -8.5, -0.75, 6.4, 1, -0.1], [-1.55, -11, 0.75, 4.8, 2, 0.06], [1.62, -10, 0.9, 4.4, 3, -0.12], [-0.55, -12, -2.5, 6.2, 3, 0.05], [0.85, -10.5, -2.75, 5.2, 0, -0.05], [-2.9, -9, -2.2, 7, 1, 0.1], [3, -9.5, -2.3, 6.5, 2, -0.08], [0.1, -14, 0.2, 4.6, 1, 0.1], [-3.3, -13, 0.3, 6, 0, 0.1], [3.2, -13, 0.4, 5.5, 3, -0.1], [2.1, -6.6, -1.9, 2.4, 2, -0.15], [-2.2, -6, -2.05, 2.6, 3, 0.18]]) shroom(x * r, y, z * r, s, k, l);
     root.add(still(far));
     // Puffy clouds at the feet of the mushrooms.
-    const puffs = new THREE.InstancedMesh(own(new THREE.IcosahedronGeometry(1, software ? 1 : 3)), own(patch(solid({ color: "#b7a4ea", roughness: 1, emissive: "#6a5ad0", emissiveIntensity: 0.25 }), { key: "swap-cloud", uniforms: { swapTime: clock }, head: "uniform float swapTime;", move: "vec3 w = instanceMatrix[3].xyz; transformed += normal * (.12 * sin(position.x * 5. + w.x + swapTime * .5) * sin(position.y * 6. + w.z) + .1 * sin(position.z * 7. + swapTime * .4)); transformed.x += sin(swapTime * .12 + w.z) * .4;" })), light ? 70 : 170); puffs.frustumCulled = false; free.push(() => puffs.dispose());
+    const puffs = new THREE.InstancedMesh(own(new THREE.IcosahedronGeometry(1, software ? 1 : 2)), own(patch(solid({ color: "#ab98ea", roughness: 1, emissive: "#6a5ad0", emissiveIntensity: 0.25 }), { key: "swap-cloud", uniforms: { swapTime: clock }, head: "uniform float swapTime; varying float vPuff;", color: "diffuseColor.rgb *= mix(vec3(.3, .26, .62), vec3(1.08), smoothstep(.1, .95, vPuff));", move: "vPuff = normal.y; vec3 w = instanceMatrix[3].xyz; transformed += normal * (.12 * sin(position.x * 5. + w.x + swapTime * .5) * sin(position.y * 6. + w.z) + .1 * sin(position.z * 7. + swapTime * .4)); transformed.x += sin(swapTime * .12 + w.z) * .4;" })), light ? 70 : 170); puffs.frustumCulled = false; free.push(() => puffs.dispose());
     const o = new THREE.Object3D(), rnd = (i: number, k: number) => Math.abs(Math.sin(i * 127.1 + k * 311.7) * 43758.5) % 1; for (let i = 0; i < puffs.count; i++) { const a = rnd(i, 1) * 6.283, d = r * (0.2 + rnd(i, 2) * (i % 3 ? 3.4 : 6.5)), s = 1.8 + rnd(i, 3) * 3.6; o.position.set(Math.cos(a) * d, CLOUDS - 0.8 + rnd(i, 4) * 2.4, Math.sin(a) * d - r * 0.6); o.scale.set(s * 1.5, s * 0.72, s * 1.15); o.rotation.y = a; o.updateMatrix(); puffs.setMatrixAt(i, o.matrix); } root.add(puffs);
     // Islands with what is left of the temple. The two at the back carry the crystals.
     const sand = mat("#f2c795"), sun = mat("#ffe3b5"), leaf = surface("grass", { color: "#58c08a", second: "#2f9f8a" }), under = own(rock(4)), brick = solid({ color: "#a8749c", roughness: 0.9, flatShading: true }); own(brick);
@@ -130,7 +130,7 @@ export class SwapShotStage extends Stage {
 
   override update(dt: number): void {
     super.update(dt); this.lastDt = dt;
-    const s = this.k.state(), W = this.k.content().swapshot.main, F = this.k.fx, playing = s.phase === "playing", broken = this.broken; broken.clear();
+    const s = this.k.state(), W = this.k.content().swapshot.main, playing = s.phase === "playing", broken = this.broken; broken.clear();
     for (const t of s.things.values()) if (t.kind === "tile") broken.set(numberOf(t), t);
     // Who stands where, so that a tile shows how tired it is.
     if (playing) for (const p of s.players.values()) if (p.alive && p.inGame && p.tag !== FALLING) { const k = this.spotOf.get(tileAt(p.x, p.y)); if (k !== undefined && !broken.has(this.at[k])) this.wear[k] = Math.min(0.55, this.wear[k] + (dt / (W.stand * (1 - Math.min(1, s.timer / W.time) * 0.55))) * 0.55); }
@@ -164,7 +164,7 @@ export class SwapShotStage extends Stage {
     // The whale goes around, and comes up now and then.
     this.whaleAt.value = this.time; const w = this.time * 0.085 + 2.2, wr = s.r * 1.75 + 4, wx = Math.cos(w) * wr, wz = Math.sin(w) * wr * 0.8 - 3; this.whale.position.set(wx, -10.5 + Math.sin(this.time * 0.33) * 2.4, wz); this.whale.rotation.set(0, -w - Math.PI / 2, Math.cos(this.time * 0.33) * 0.16, "YXZ");
     this.arcs.end(); this.arcs.begin(); this.bolts.end(); this.bolts.begin();
-    this.rings.mesh.count = this.ringN; this.ringN = 0; this.rings.mesh.instanceMatrix.needsUpdate = this.rings.look.needsUpdate = this.rings.tint.needsUpdate = true; void F;
+    this.rings.mesh.count = this.ringN; this.ringN = 0; this.rings.mesh.instanceMatrix.needsUpdate = this.rings.look.needsUpdate = this.rings.tint.needsUpdate = true;
   }
   private drop(to: Many, list: Bit[], dt: number, size: number): void {
     let any = false; const o = to.o;
@@ -195,7 +195,7 @@ export class SwapShotStage extends Stage {
     if (f.what === "drop") { play("break", 0.12 + this.k.near(f.x, f.y) * 0.3); F.dust(f.x, f.y, 4, { color: "#f6d3b0", speed: 2.4, size: 0.6 }); F.burst(f.x, -0.2, f.y, 5, "#ffb36b", { speed: 3, up: 2, size: 0.2, gravity: 14 }); }
     if (f.what === "fall") { if (mine) { sound("whoom", 1, 1.1); play("boo", 0.5); F.shake(0.2); navigator.vibrate?.(80); } else play("boo", near * 0.4); }
     if (f.what === "deal") { sound("doors", 0.8, 1.3); sound("creak", 0.4, 1.6); }
-    if (f.what === "trade") { const o = [...this.k.state().players].find(([, q]) => Math.hypot(q.x - f.x, q.y - f.y) < 0.8); void o; const last = this.traded; if (last && last.t === this.time) { this.flights.set(f.id, { ax: last.x, ay: last.y, t: 0, side: 1 }); this.flights.set(last.id, { ax: f.x, ay: f.y, t: 0, side: 1 }); this.shots.push({ ax: last.x, ay: last.y, bx: f.x, by: f.y, t: 0, hit: true }); this.traded = null; } else this.traded = { id: f.id, x: f.x, y: f.y, t: this.time }; F.flash(f.x, f.y, 1.8, PINK, 0.35, 0.8); if (mine) { F.shake(0.4); navigator.vibrate?.(90); } }
+    if (f.what === "trade") { const last = this.traded; if (last && last.t === this.time) { this.flights.set(f.id, { ax: last.x, ay: last.y, t: 0, side: 1 }); this.flights.set(last.id, { ax: f.x, ay: f.y, t: 0, side: 1 }); this.shots.push({ ax: last.x, ay: last.y, bx: f.x, by: f.y, t: 0, hit: true }); this.traded = null; } else this.traded = { id: f.id, x: f.x, y: f.y, t: this.time }; F.flash(f.x, f.y, 1.8, PINK, 0.35, 0.8); if (mine) { F.shake(0.4); navigator.vibrate?.(90); } }
     if (f.what === "traded") { this.flash = 1; this.traded = null; sound("zip", 1, 0.7); sound("whoom", 0.9, 1.5); play("boom", 0.5, 1); F.shake(0.3); }
     return true;
   }

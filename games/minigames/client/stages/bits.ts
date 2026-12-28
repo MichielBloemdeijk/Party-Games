@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { software } from "../../../../core/client/device.ts";
-import { clock } from "../../../../core/client/shade.ts";
+import { clock, patch } from "../../../../core/client/shade.ts";
 
 // Parts that Magnets, Airlock and Swap Shot share.
 
@@ -114,5 +114,43 @@ export class Eye {
     const tight = o.tight ?? 0; this.near += (tight - this.near) * (this.fresh ? 1 : Math.min(1, dt * 7)); x += (at.x - x) * this.near * 0.7; z += (at.y - z) * this.near * 0.7; D *= 1 - 0.34 * this.near;
     const k = this.fresh ? 1 : 1 - Math.exp(-6 * dt); this.fresh = false; this.x += (x - this.x) * k; this.z += (z - this.z) * k; this.y += (D - this.y) * k;
     return { from: [this.x, this.y * up, this.z + this.y * back], to: [this.x, 0, this.z] };
+  }
+}
+
+// ---------------------------------------------------------------- people who watch
+
+/** Colours and shapes in one shape, so a whole crowd is one draw. Only what is pure white takes the colour of who wears it. */
+function together(parts: [THREE.BufferGeometry, string, number, number, number, number, number, number, number?][]): THREE.BufferGeometry {
+  const at: number[] = [], up: number[] = [], rgb: number[] = [], own: number[] = [], index: number[] = [], o = new THREE.Object3D(), v = new THREE.Vector3(), m = new THREE.Matrix3(), c = new THREE.Color();
+  for (const [g, color, x, y, z, a, b, d, turn = 0] of parts) {
+    o.position.set(x, y, z); o.scale.set(a, b, d); o.rotation.set(0, 0, turn); o.updateMatrix(); m.getNormalMatrix(o.matrix); c.set(color); const from = at.length / 3, p = g.getAttribute("position"), n = g.getAttribute("normal");
+    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrix); at.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(m).normalize(); up.push(v.x, v.y, v.z); rgb.push(c.r, c.g, c.b); own.push(color === "#ffffff" ? 0 : 1); }
+    if (g.index) for (let i = 0; i < g.index.count; i++) index.push(from + g.index.getX(i)); else for (let i = 0; i < p.count; i++) index.push(from + i);
+  }
+  for (const g of new Set(parts.map((q) => q[0]))) g.dispose();
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(up, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3)); g.setAttribute("own", new THREE.Float32BufferAttribute(own, 1)); g.setIndex(index); return g;
+}
+
+export interface Seat { x: number; y: number; z: number; color: string }
+/** A crowd that looks at the middle, waves its arms, and jumps when something happens. `bolt` = screws with a face, `crew` = people in space suits. */
+export class Crowd {
+  readonly many: Many; private joy = 0; private away: number[] = [];
+  constructor(private seats: Seat[], kind: "bolt" | "crew", private size = 1) {
+    const ball = new THREE.SphereGeometry(1, kind === "bolt" ? 8 : 14, kind === "bolt" ? 6 : 10), rod = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true), hex = new THREE.CylinderGeometry(1, 1, 1, 6), arm = new THREE.CapsuleGeometry(1, 3, 1, 5), white = "#ffffff", dark = "#1a1730", steel = "#c9cede";
+    const geo = kind === "bolt"
+      ? together([[rod, steel, 0, 0.38, 0, 0.2, 0.76, 0.2], ...[0.14, 0.3, 0.46, 0.62].map((y) => [hex, "#8b90ad", 0, y, 0, 0.25, 0.05, 0.25] as [THREE.BufferGeometry, string, number, number, number, number, number, number]), [hex, white, 0, 0.98, 0, 0.44, 0.5, 0.44], [ball, "#fdfdfd", -0.15, 1.02, 0.36, 0.13, 0.16, 0.08], [ball, "#fdfdfd", 0.15, 1.02, 0.36, 0.13, 0.16, 0.08], [ball, dark, -0.14, 1.02, 0.43, 0.06, 0.09, 0.03], [ball, dark, 0.14, 1.02, 0.43, 0.06, 0.09, 0.03], [arm, steel, -0.36, 0.72, 0, 0.06, 0.09, 0.06, 0.75], [arm, steel, 0.36, 0.72, 0, 0.06, 0.09, 0.06, -0.75]])
+      : together([[ball, white, 0, 0.42, 0, 0.32, 0.44, 0.27], [ball, "#fff6e6", 0, 1.08, 0, 0.36, 0.36, 0.36], [ball, dark, 0, 1.08, 0.14, 0.29, 0.22, 0.25], [ball, "#8ff0ff", -0.09, 1.1, 0.37, 0.035, 0.07, 0.03], [ball, "#8ff0ff", 0.09, 1.1, 0.37, 0.035, 0.07, 0.03], [ball, white, -0.36, 1.08, 0, 0.07, 0.13, 0.13], [ball, white, 0.36, 1.08, 0, 0.07, 0.13, 0.13], [arm, white, -0.4, 0.62, 0.05, 0.09, 0.1, 0.09, 0.85], [arm, white, 0.4, 0.62, 0.05, 0.09, 0.1, 0.09, -0.85]]);
+    for (const g of [ball, rod, hex, arm]) g.dispose();
+    this.many = new Many(geo, patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.5 }), { key: "mini-crowd", attributes: "attribute float own;", vertex: "vColor.rgb = mix(vColor.rgb, color.rgb, own);" }), seats.length, kind === "crew", true);
+    const c = new THREE.Color(); seats.forEach((q, i) => { this.many.mesh.setColorAt(i, c.set(q.color)); this.away.push(Math.atan2(-q.x, -q.z)); });
+  }
+  cheer(k = 1): void { this.joy = Math.max(this.joy, k); }
+  update(dt: number, time: number): void {
+    this.joy = Math.max(0, this.joy - dt * 0.7); const o = this.many.o, s = this.size, k = Math.min(1, this.joy * 1.6);
+    for (let i = 0; i < this.seats.length; i++) {
+      const q = this.seats[i], t = time * (8 + (i % 5) * 0.7) + i * 1.9, hop = Math.abs(Math.sin(t * 0.5)) * 0.55 * k, land = 1 - Math.max(0, 1 - hop * 6) * 0.18 * k, sway = Math.sin(time * 1.7 + i * 2.1);
+      o.position.set(q.x, q.y + hop * s, q.z); o.rotation.set(0, this.away[i] + sway * 0.18, sway * 0.05 + Math.sin(t) * 0.14 * k); o.scale.set(s * (2 - land), s * (land + sway * 0.015), s * (2 - land)); this.many.set(i);
+    }
+    this.many.show();
   }
 }

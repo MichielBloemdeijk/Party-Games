@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
-import { software, solid } from "../../../../core/client/device.ts";
+import { solid } from "../../../../core/client/device.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
 import { clock, noiseUniform, patch } from "../../../../core/client/shade.ts";
@@ -13,7 +13,7 @@ import { model } from "../models.ts";
 import { G, drawn, mat, paint, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { Many, decal } from "./bits.ts";
+import { Crowd, Many, decal } from "./bits.ts";
 
 const CREAM = "#efe4d0", ORANGE = "#f0762b", SLATE = "#52688a", TEAL = "#2f8f94", DARK = "#2b3550", STEEL = "#aebbd0", YELLOW = "#ffc531";
 /** How high the door is, and the walls at the sides. */
@@ -39,7 +39,7 @@ export class AirlockStage extends Stage {
   private screens: { ctx: CanvasRenderingContext2D; map: THREE.CanvasTexture; said: string }[] = [];
   private streaks!: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
   private paper!: Many; private bits: { x: number; y: number; z: number; v: number; s: number }[] = [];
-  private crew!: Many; private crewHeads!: Many; private crewAt: [number, number, number][] = [];
+  private crew!: Crowd; private crewAt: [number, number, number][] = [];
   private grips = decal(16, `float r = length(p), a = atan(p.x, -p.y) / 6.2832 + .5, edge = smoothstep(.99, .95, r); float ring = line(r - .84, .1), on = step(a, k.x); vec3 g = mix(vec3(1., .16, .1), mix(vec3(1., .75, .15), vec3(.3, 1., .55), smoothstep(.45, .75, k.x)), smoothstep(.15, .4, k.x));
     float low = k.x < .3 ? .6 + .4 * sin(time * 22.) : 1.; o = vec4(mix(vec3(.05, .07, .13), g * (1.1 + low * .5), on), ring * edge * mix(.55, 1., on) * c.a);`);
   private shown = 0;
@@ -47,7 +47,7 @@ export class AirlockStage extends Stage {
   private spot!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private last = false;
   private planet!: THREE.Group; private ship!: THREE.Object3D;
   private cam = new THREE.Vector2(); private seen = false;
-  private beat = -1; private count = -1; private hush = 0;
+  private count = -1; private hush = 0;
 
   build(): void {
     const root = this.root, X = this.k.state().r, Y = X * DEEP, free: (() => void)[] = [], own = <T extends { dispose(): void }>(g: T) => { free.push(() => g.dispose()); return g; };
@@ -141,14 +141,13 @@ export class AirlockStage extends Stage {
     // Papers, cups and screws.
     const sheet = own(new THREE.BoxGeometry(0.34, 0.015, 0.26)); this.paper = new Many(sheet, own(solid({ color: "#ffffff", roughness: 0.7 })), this.k.mobile ? 16 : 34); this.paper.mesh.receiveShadow = false; const tones = ["#fff6e0", "#fff6e0", "#ffd27a", "#8fd8ff", "#ff9a7a"].map((c) => new THREE.Color(c)); for (let i = 0; i < this.paper.mesh.count; i++) { this.paper.mesh.setColorAt(i, tones[i % 5]); this.bits.push({ x: 0, y: 0, z: 0, v: 0, s: i }); this.lay(this.bits[i], i); } root.add(this.paper.mesh);
     // The crew behind the glass.
-    const suit = own(new THREE.CapsuleGeometry(0.27, 0.42, 4, 12)); this.crew = new Many(suit, own(solid({ color: "#ffffff", roughness: 0.6 })), this.crewAt.length); this.crewHeads = new Many(G.ball, own(solid({ color: "#f1c7a0", roughness: 0.6 })), this.crewAt.length); this.crewAt.forEach((_, i) => this.crew.mesh.setColorAt(i, new THREE.Color([ORANGE, "#f4efe2", TEAL][i % 3]))); root.add(this.crew.mesh, this.crewHeads.mesh);
+    this.crew = new Crowd(this.crewAt.map(([x, y, z], i) => ({ x, y, z, color: [ORANGE, "#f4efe2", TEAL, "#ffc93c"][i % 4] })), "crew", 1.35); root.add(this.crew.many.mesh);
     // Light on the last bar.
     const beam = own(new THREE.CylinderGeometry(0.25, 1.5, 7, 40, 1, true)); this.spot = new THREE.Mesh(beam, own(new THREE.MeshBasicMaterial({ color: "#ffe9a8", transparent: true, opacity: 0.16, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending }))); this.spot.position.y = 3.5; this.spot.visible = false; root.add(this.spot);
     const lamps = new Lamps(24); lamps.obj.userData.free = () => lamps.dispose(); for (const s of [-1, 1]) { for (let i = 0; i < 3; i++) lamps.add({ x: s * (X - 0.4), y: WALL, z: (i - 1) * Y * 0.75, color: "#a8dcff", size: 0, pool: 3.4, power: 0.16 }); for (let i = 0; i < 4; i++) lamps.add({ x: s * (W + 2), y: WALL + 0.6, z: front + (i + 0.55) * (long / 4), color: i % 2 ? "#ffb25a" : "#5ee6d0", size: 1.6, pool: 2.2, floor: WALL - 0.4, power: 0.4 }); } root.add(lamps.obj);
     root.add(this.grips.mesh);
     root.userData.free = () => free.forEach((f) => f());
     floor.userData.free = () => free.splice(0).forEach((f) => f());
-    this.strip.userData.keep = this.beacon.userData.keep = true;
   }
   private lay(j: AirlockStage["bits"][number], i: number): void { const X = this.k.state().r, h = (k: number) => Math.abs(Math.sin(i * 57.3 + k * 91.7 + Math.floor(this.time) * 3.3) * 43758.5) % 1; j.x = (h(1) * 2 - 1) * X * 0.96; j.z = (h(2) * 2 - 1) * X * DEEP * 0.95; j.y = 0.03; j.v = 0; }
 
@@ -157,7 +156,7 @@ export class AirlockStage extends Stage {
     const g = new THREE.Group(), pole = new THREE.Group(), post = new THREE.Group(), light = new THREE.MeshStandardMaterial({ color: "#7dffb0", emissive: "#3dff8a", emissiveIntensity: 1.6 });
     put(post, puck(0.5, 0.14, 0.05, 28), mat(DARK, { metal: 0.3 }), 0, 0.07, 0); put(post, puck(0.36, 0.2, 0.06, 24), mat(STEEL, { metal: 0.6, rough: 0.25 }), 0, 0.16, 0); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(post, puck(0.06, 0.08, 0.02, 6), mat(STEEL, { metal: 0.6, rough: 0.25 }), Math.cos(a) * 0.42, 0.17, Math.sin(a) * 0.42); } still(post);
     for (let i = 0; i < 5; i++) put(pole, puck(0.13, 0.27, 0.025, 18), mat(i % 2 ? "#f8efdd" : ORANGE, { rough: 0.4 }), 0, 0.36 + i * 0.27, 0); put(pole, puck(0.19, 0.1, 0.04, 18), mat(STEEL, { metal: 0.6, rough: 0.25 }), 0, 1.6, 0); still(pole);
-    const bulb = put(pole, G.ball, light, 0, 1.76, 0, 0.17, false), ring = new THREE.Mesh(G.flat, paint("#7dffb0", 0.8)); ring.position.y = 0.05; ring.scale.setScalar(0.85); void bulb;
+    put(pole, G.ball, light, 0, 1.76, 0, 0.17, false); const ring = new THREE.Mesh(G.flat, paint("#7dffb0", 0.8)); ring.position.y = 0.05; ring.scale.setScalar(0.85);
     g.add(post, pole, ring); Object.assign(g.userData, { ring, pole, light, free: () => { light.dispose(); ring.material.dispose(); } });
     return g;
   }
@@ -195,7 +194,7 @@ export class AirlockStage extends Stage {
   }
 
   override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
-    const s = this.k.state(), windy = s.beat === OPEN, own = a.own, obj = a.hero.obj, A = this.k.content().airlock.main;
+    const s = this.k.state(), windy = s.beat === OPEN, own = a.own, obj = a.hero.obj;
     own.air = (own.air ?? 0) + ((windy && p.tag ? 1 : 0) - (own.air ?? 0)) * Math.min(1, dt * 9); own.kick = Math.max(0, (own.kick ?? 0) - dt * 3.4);
     if (p.tag && windy) {
       // Stretched out like a flag, with the hands on what they hold.
@@ -211,7 +210,6 @@ export class AirlockStage extends Stage {
     }
     if (own.kick > 0) { pose.lean = (pose.lean ?? 0) - Math.sin(own.kick * Math.PI) * 0.8; pose.body = p.tag && windy ? "stand" : "fall"; }
     const i = this.shown; if (i < 16 && (p.tag || p.meter < 0.985)) { this.shown++; this.grips.mesh.setMatrixAt(i, this.m.makeScale(0.82, 1, 0.82).setPosition(a.x, 0.05, a.y)); this.grips.look.setXYZW(i, p.meter, 0, 0, 0); this.grips.tint.setXYZW(i, 1, 1, 1, 1); }
-    void A;
   }
 
   private write(text: string, color: string): void {
@@ -243,12 +241,11 @@ export class AirlockStage extends Stage {
       if (this.wind > 0.1) { b.v += dt * this.wind * (12 + (i % 7) * 2.6); b.z -= b.v * dt; b.y += (0.4 + (i % 5) * 0.55 - b.y) * Math.min(1, dt * 2.5); b.s += dt * 9; } else if (b.z > -Y) { b.v *= Math.exp(-4 * dt); b.z -= b.v * dt; b.y = Math.max(0.03, b.y - dt * 1.6); if (b.y > 0.05) b.s += dt * 3; } else b.z -= b.v * dt;
       o.position.set(b.x, b.y, b.z); o.rotation.set(b.y > 0.05 ? b.s : 0, b.s * 0.6 + i, b.y > 0.05 ? b.s * 0.7 : 0); o.scale.setScalar(b.z < -Y - 24 ? 0 : 1); this.paper.set(i);
     }); this.paper.show();
-    this.crewAt.forEach(([x, y, z], i) => { const h = this.alarm > 0.3 || this.hush > 0 ? Math.abs(Math.sin(this.time * 7 + i * 1.7)) * 0.22 : Math.sin(this.time * 1.6 + i) * 0.03, o = this.crew.o; o.rotation.set(0, 0, Math.sin(this.time * 2 + i * 2) * 0.05); o.scale.setScalar(1.25); o.position.set(x, y + 0.6 + h, z); this.crew.set(i); const q = this.crewHeads.o; q.rotation.set(0, 0, 0); q.scale.setScalar(0.31); q.position.set(x - Math.sign(x) * 0.02, y + 1.42 + h, z); this.crewHeads.set(i); }); this.crew.show(); this.crewHeads.show(); this.hush = Math.max(0, this.hush - dt);
+    if (this.alarm > 0.3 || this.hush > 0) this.crew.cheer(this.hush > 0 ? 1 : 0.35); this.crew.update(dt, this.time); this.hush = Math.max(0, this.hush - dt);
     this.grips.mesh.count = this.shown; this.shown = 0; this.grips.mesh.instanceMatrix.needsUpdate = this.grips.look.needsUpdate = this.grips.tint.needsUpdate = true;
     const bars = [...s.things.values()].filter((t) => t.kind === "bar"); this.spot.visible = this.last && bars.length === 1; if (this.spot.visible) { this.spot.position.set(bars[0].x, 3.5, bars[0].y); this.spot.material.opacity = 0.17 + 0.03 * Math.sin(this.time * 5); }
     if (!playing) this.last = false;
     const t = this.time * 0.02; this.ship.position.set(((t * 40) % 90) - 45, -13 - Math.sin(t) * 2, -Y - 46); this.ship.scale.setScalar(1.3);
-    if (this.beat !== s.beat) this.beat = s.beat;
   }
 
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
@@ -307,5 +304,4 @@ function floorArt(g: CanvasRenderingContext2D, s: number, k: number): void {
   g.font = "900 0.135px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#e9dcc2"; g.save(); g.translate(0.5, h * 0.52); g.fillText("EXIT", 0, 0); g.restore();
   g.lineWidth = 0.005; g.strokeStyle = "#e9dcc2"; for (const x of [0.2, 0.8]) { g.beginPath(); g.arc(x, h * 0.52, 0.07, 0, 7); g.stroke(); g.beginPath(); g.arc(x, h * 0.52, 0.058, 0, 7); g.stroke(); }
   g.globalAlpha = 1; g.save(); g.beginPath(); g.rect(0, 0, 1, 0.072); g.clip(); for (let i = -2; i < 30; i++) { g.fillStyle = i % 2 ? YELLOW : "#232a3f"; g.beginPath(); g.moveTo(i * 0.04, 0); g.lineTo(i * 0.04 + 0.04, 0); g.lineTo(i * 0.04 + 0.112, 0.072); g.lineTo(i * 0.04 + 0.072, 0.072); g.fill(); } g.restore();
-  void software;
 }

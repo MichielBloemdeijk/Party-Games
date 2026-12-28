@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { rngFrom } from "../../../core/shared/random.ts";
+import { defaultContent } from "../library.ts";
+import { BAR, CLOSED, OPEN, SOMEBODY } from "../rules/airlock.ts";
+import { MINUS, PLUS, ringAt } from "../rules/magnets.ts";
+import { TRADE } from "../rules/swapshot.ts";
+import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
+import { PartySim } from "../sim.ts";
+
+const DT = 1 / 60;
+/** A round that has just started, with people who only do what the test says. */
+function round(mode: string, n: number) {
+  const content = defaultContent(), events: Fx[] = [];
+  for (const m of Object.values(content.modes)) m.countdown = 0;
+  const sim = new PartySim({ content, rng: rngFrom(5), emit: (e) => events.push(e) });
+  sim.toLobby(); sim.setMode(mode); sim.setBots(0);
+  for (let i = 0; i < n; i++) sim.addPlayer(`f${i}`, `F${i}`);
+  sim.startMatch();
+  const people = [...sim.state.players.values()] as Player[];
+  const run = (seconds: number, cmds: Partial<Command>[] = []) => { for (let t = 0; t < seconds; t += DT) { people.forEach((_, i) => sim.apply(`f${i}`, { ...IDLE, ...cmds[i] }, DT)); sim.tick(DT); } };
+  run(0.1);
+  for (const p of people) p.shield = 0;
+  return { content, s: sim.state, people, run, events, kind: (k: string) => [...sim.state.things.values()].filter((t) => t.kind === k) as Thing[] };
+}
+const put = (p: Player, x: number, y: number, more: Partial<Player> = {}) => Object.assign(p, { x, y, vx: 0, vy: 0, mx: 0, my: 0, ...more });
+const speed = (p: Player) => Math.hypot(p.vx, p.vy);
+
+describe("Magnets", () => {
+  /** Two people close to each other, and one of them turns into the same colour. */
+  const flip = (core: number, waited: number) => {
+    const { people: [a, b], run, kind } = round("magnets", 2);
+    kind("core")[0].v = 99; put(a, 3, 0); put(b, 3, 3); run(waited);
+    kind("core")[0].v = core; put(a, 3.5, 0, { tag: PLUS }); put(b, 4.7, 0, { tag: MINUS });
+    run(DT, [{ a: true }]);
+    return speed(b);
+  };
+  it("a flip after a long wait slings much further than a quick one", () => {
+    const { people: [a, b], run, kind } = round("magnets", 2);
+    kind("core")[0].v = 99; put(a, 3, 0); put(b, -3, 0); run(3.6); run(DT, [{ a: true }]); run(0.5);
+    kind("core")[0].v = 99; put(a, 3.5, 0, { tag: PLUS }); put(b, 4.7, 0, { tag: MINUS }); run(DT, [{ a: true }]);
+    expect(flip(99, 3.6)).toBeGreaterThan(speed(b) * 2);
+  });
+  it("nobody slings far while the big magnet gets ready", () => { expect(flip(0.8, 3.6)).toBeLessThan(flip(99, 3.6) * 0.5); });
+  it("the big magnet blows away who is the same, and pulls in who is not", () => {
+    const { people: [a, b], run, kind } = round("magnets", 2), core = kind("core")[0], next = 3 - core.n;
+    put(a, 4, 0, { tag: next }); put(b, -4, 0, { tag: core.n }); core.v = DT / 2; run(DT);
+    expect(core.n).toBe(next); expect(a.vx).toBeGreaterThan(5); expect(b.vx).toBeGreaterThan(2);
+  });
+  it("the floor falls away ring by ring", () => {
+    const { s, content, run, kind, events, people } = round("magnets", 2), M = content.magnets.main, full = kind("field")[0].r;
+    people.forEach((p) => put(p, 2.2, 0)); s.clock = DT / 2; run(DT);
+    expect(s.beat).toBe(1); expect(s.r).toBeCloseTo(ringAt(full, 1, M)); expect(s.r).toBeLessThan(full);
+    expect(events.some((e) => e.k === "do" && e.what === "ring")).toBe(true);
+  });
+});
+
+describe("Airlock", () => {
+  const open = (n: number) => { const g = round("airlock", n); g.s.beat = CLOSED; g.s.clock = 9; return g; };
+  const go = (s: { beat: number; clock: number }) => { s.beat = OPEN; s.clock = 2.5; };
+  it("whoever holds a bar stays, and whoever holds nothing is out of the door", () => {
+    const { s, people: [a, b], run, kind } = open(2), bar = kind("bar")[0], was = b.lives;
+    put(a, bar.x, bar.y + 0.7); put(b, 0, 2); run(0.2, [{ a: true }]);
+    expect(a.tag).toBe(BAR); go(s); run(2, [{ a: true }]);
+    expect(a.tag).toBe(BAR); expect(b.lives).toBe(was - 1);
+  });
+  it("you can hold somebody who holds a bar, and climb over them to take their place", () => {
+    const { s, people: [a, b], run, kind } = open(2), bar = kind("bar")[0];
+    put(a, bar.x, bar.y + 0.7); run(0.2, [{ a: true }]);
+    put(b, a.x, a.y + 0.8); run(0.2, [{ a: true }, { a: true }]);
+    expect([a.tag, b.tag]).toEqual([BAR, SOMEBODY]);
+    go(s); run(0.5, [{ a: true }, { a: true }]); b.dashCd = 0; run(DT, [{ a: true }, { a: true, b: true }]);
+    expect([a.tag, b.tag]).toEqual([SOMEBODY, BAR]);
+  });
+});
+
+describe("Swap Shot", () => {
+  it("after the warning everybody stands where somebody else stood", () => {
+    const { s, people, run } = round("swapshot", 4), at: [number, number][] = [[-3, 0], [3, 0], [0, -3], [0, 3]];
+    s.beat = 0; s.clock = DT / 2; run(DT * 2); expect(s.beat).toBe(TRADE);
+    people.forEach((p, i) => put(p, ...at[i])); s.clock = DT / 2; run(DT);
+    expect(s.beat).toBe(0);
+    people.forEach((p, i) => { expect(Math.hypot(p.x - at[i][0], p.y - at[i][1])).toBeGreaterThan(2); expect(at.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < 0.6)).toBe(true); });
+  });
+});
