@@ -2,11 +2,11 @@ import { go, stayIn, type Brain } from "../bots.ts";
 import { walk, type Ground, type Step } from "../move.ts";
 import { IDLE, type Command, type Player, type Thing } from "../schema.ts";
 import type { Entry } from "../spec.ts";
-import { Mini, type Moves } from "./mini.ts";
+import { Mini, type Moves, type Seen } from "./mini.ts";
 
 // Player: tag = what you are doing (REACHING, HOLDING, BURNT, TAKEN), meter = seconds left of that, or until the next bite. hold = the ball it is about.
 // Thing "mat": a beer mat on which balls are served. a = 1 for the golden one in the middle, that only gets the last one.
-// Thing "ball": n = FLYING, HOT, READY, LOOSE or HELD, v = what is left to eat, a = what it was worth at most, owner = who has it, target = "last" for the last one. While FLYING, v = seconds until it lands.
+// Thing "ball": n = FLYING, HOT, READY, LOOSE or HELD, v = what is left to eat, a = when it cools while HOT, otherwise what it was worth at most, owner = who has it, target = "last" for the last one. While FLYING, v = seconds until it lands.
 // A ball ripens in three steps that you can see: small, golden and ripe. A ball without a mat is a crumb of whoever leads, or a treat from the cook for whoever is last.
 // Thing "hand": the guest at the table. n = 1 while it is coming for the spot at (x, y), v = seconds until it is there. target = who it took.
 // state.beat = 1 once the last one is served.
@@ -19,6 +19,17 @@ export const BALL = 0.55;
 /** What a ball on a mat is worth in each of its three steps. */
 export const worthOf = (B: Entry<"bitterbal">, step: number) => [B.young, B.golden, B.most][step];
 export const stepOf = (B: Entry<"bitterbal">, v: number) => (v >= B.most ? 2 : v >= B.golden ? 1 : 0);
+
+/** Which snack a press will reach, including one that would burn you. */
+export function grabTarget(s: Seen, p: Player, radius: number, reach: number): string {
+  let nearest = "", most = BALL + radius + reach;
+  for (const [id, t] of s.things) {
+    if (t.kind !== "ball" || t.n < HOT || t.n > LOOSE || t.z > 1.2) continue;
+    const d = Math.hypot(t.x - p.x, t.y - p.y);
+    if (d < most) { nearest = id; most = d; }
+  }
+  return nearest;
+}
 
 type Table = Ground & { B: Entry<"bitterbal">; };
 const step: Step = (p, cmd, G, dt) => {
@@ -68,11 +79,6 @@ export class Bitterbal extends Mini {
   override movable(p: Player): boolean { return p.tag !== TAKEN; }
 
   private find(id: string): Ball | undefined { return this.balls.find((b) => b.id === id); }
-  private near(p: Player): Ball | undefined {
-    let best: Ball | undefined, most = BALL + this.sim.radius + this.B.reach;
-    for (const b of this.balls) { if (b.t.n < HOT || b.t.n > LOOSE || b.t.z > 1.2) continue; const d = Math.hypot(b.t.x - p.x, b.t.y - p.y); if (d < most) { most = d; best = b; } }
-    return best;
-  }
   private serve(m: Mat): void {
     const S = this.sim, last = m.t.a > 0;
     // Things have ids of their own, so ask which one this got.
@@ -117,7 +123,7 @@ export class Bitterbal extends Mini {
       return;
     }
     if (!pressed.a || p.tag || p.stun > 0) return;
-    const b = this.near(p);
+    const b = this.find(grabTarget(this.s, p, S.radius, B.reach));
     // A hand in the air takes time too, so timing is better than hammering.
     if (!b) { p.tag = REACHING; p.meter = B.miss; p.hold = ""; return void S.do("miss", id, p.x, p.y); }
     // What rolls around is for whoever is there first.
@@ -175,8 +181,8 @@ export class Bitterbal extends Mini {
       if (t.n === FLYING) {
         if ((t.v -= dt) > 0) continue;
         if (!b.mat) { t.v = t.a; b.vz = 5; t.n = LOOSE; S.do("land", "", t.x, t.y); continue; }
-        t.n = HOT; b.wait = B.hot * (last ? 1.8 : 0.8 + this.rng() * 0.6); t.v = last ? B.lastWorth : B.young; t.a = last ? B.lastWorth : B.most; S.do("land", "", t.x, t.y, 0, last ? 1 : 0);
-      } else if (t.n === HOT) { if ((b.wait -= dt) <= 0) { t.n = READY; S.do("cool", "", t.x, t.y, 0, last ? 1 : 0); } }
+        t.n = HOT; b.wait = B.hot * (last ? 1.8 : 0.8 + this.rng() * 0.6); t.v = last ? B.lastWorth : B.young; t.a = now + b.wait; S.do("land", "", t.x, t.y, 0, last ? 1 : 0);
+      } else if (t.n === HOT) { if ((b.wait -= dt) <= 0) { t.n = READY; t.a = last ? B.lastWorth : B.most; S.do("cool", "", t.x, t.y, 0, last ? 1 : 0); } }
       else if (t.n === READY) {
         if (last) continue;
         b.age += dt; const step = b.age > B.toGolden + B.toRipe ? 2 : b.age > B.toGolden ? 1 : 0;

@@ -12,8 +12,10 @@ import { Mini, type Moves, type Seen } from "./mini.ts";
 // Thing "table": in the way. Thing "wet": beer on the floor. r = size, v = seconds left, owner = who spilled it.
 /** The size of the yard. The rules, the prediction and the picture all use this. */
 export const yard = (r: number) => ({ hx: r * 1.24, hy: r * 0.76 });
-/** Where to stand for beer, and how close to that. */
-export function spout(t: { x: number; y: number; r: number; a: number }): { x: number; y: number; r: number } { const d = t.r + 0.62, big = t.r > 1.2 ? 1.35 : 1; return { x: t.x + Math.cos(t.a) * d, y: t.y + Math.sin(t.a) * d, r: big }; }
+/** The big barrel and its tap must line up with the one in the garden. */
+export const giant = (r: number) => ({ x: 0, y: -yard(r).hy - 1.35, a: Math.PI / 2, r: 1.5 });
+/** Even the giant has a normal tap. A wider reach serves the middle seats on a small map. */
+export function spout(t: { x: number; y: number; r: number; a: number }): { x: number; y: number; r: number } { const d = t.r + 0.62; return { x: t.x + Math.cos(t.a) * d, y: t.y + Math.sin(t.a) * d, r: 1 }; }
 export const toasting = (s: { clock: number }) => s.clock < 0;
 /** How long a toast takes. The last one is a party. */
 export const toastTime = (C: Entry<"cheers">, beat: number) => C.party * (beat >= C.toasts ? 1.5 : 1);
@@ -34,6 +36,7 @@ export const cheersMoves: Moves = {
   ground: (s, c) => ({ r: s.r, ...yard(s.r), edge: "wall", C: c.cheers.main, toast: toasting(s), solids: [...s.things.values()].filter((t) => t.kind === "table" || t.kind === "tap") }) as Omit<Ground, "world" | "frozen">,
 };
 
+export const sharedFill = (C: Entry<"cheers">, a: number, b: number) => ((a + b) / 2) * (1 - C.slosh);
 export const toastPoints = (C: Entry<"cheers">, meter: number, last: boolean, share = 1, best = false) => (Math.round(C.full * meter * share) + (best ? C.best : 0)) * (last ? 2 : 1);
 
 /** Whose glass you would hit. The preview and the clink pick the same one, even in a crowd. */
@@ -80,10 +83,14 @@ export class Cheers extends Mini {
   override comeback() { const { hx, hy } = yard(this.s.r); return { x: (this.rng() - 0.5) * hx, y: (this.rng() - 0.5) * hy }; }
   /** Other barrels are open now. For the last toast there is only one, and it is as big as a house. */
   private open(): void {
-    const last = this.s.beat + 1 >= this.C.toasts, many = Math.max(1, Math.round(this.sim.all().length / this.C.perTap)), shut = this.taps.filter((t) => !t.n);
+    const last = this.s.beat + 1 >= this.C.toasts, many = Math.max(1, Math.round(this.sim.all().length / this.C.perTap)), shut = this.taps.filter((t) => !t.n), previous = this.taps.filter((t) => t.n);
     for (const t of this.taps) { t.n = 0; t.owner = ""; }
-    if (last) { const t = this.sim.add("tap", { x: 0, y: -yard(this.s.r).hy - 0.35, a: Math.PI / 2, r: 1.5, n: 1, target: "last" }); this.taps.push(t); return void this.sim.do("tap", "", t.x, t.y, 0, 1); }
-    for (let i = 0; i < many && shut.length; i++) { const t = shut.splice(Math.floor(this.rng() * shut.length), 1)[0]; t.n = 1; this.sim.do("tap", "", t.x, t.y); }
+    if (last) { const t = this.sim.add("tap", { ...giant(this.s.r), n: 1, target: "last" }); this.taps.push(t); return void this.sim.do("tap", "", t.x, t.y, 0, 1); }
+    // Open the unused taps first. A large party needs some from the previous round too.
+    for (let i = 0; i < Math.min(many, this.taps.length); i++) {
+      const pool = shut.length ? shut : previous, [t] = pool.splice(Math.floor(this.rng() * pool.length), 1);
+      t.n = 1; this.sim.do("tap", "", t.x, t.y);
+    }
   }
   private spill(id: string, p: Player, amount: number): void {
     const less = Math.min(p.meter, amount);
@@ -132,12 +139,12 @@ export class Cheers extends Mini {
       S.do("blocked", other, x, y, Math.atan2(dy, dx));
       return;
     }
-    const half = ((p.meter + q.meter) / 2) * (1 - C.slosh), won = Math.round((half - p.meter) * 100), n = won + 100;
+    const half = sharedFill(C, p.meter, q.meter), mine = Math.round((half - p.meter) * 100), theirs = Math.round((half - q.meter) * 100);
     p.meter = q.meter = half;
     q.shield = C.again;
     S.shove(q, dx, dy, C.push); q.stun = Math.max(q.stun, 0.3); S.shove(p, -dx, -dy, 3);
-    // How much more the first one has now, with 100 on top because it can be less. And who it was with.
-    S.do("cheers", id, x, y, Math.atan2(dy, dx), n); S.do("shared", other, q.x, q.y, 0, n);
+    // The change for each glass includes the spill. Add 100 so a loss is positive too.
+    S.do("cheers", id, x, y, Math.atan2(dy, dx), 100 + mine); S.do("shared", other, q.x, q.y, 0, 100 + theirs);
   }
 
   step(dt: number): void {
@@ -163,7 +170,7 @@ export class Cheers extends Mini {
       const at = spout(t); let closest = C.tapRange * at.r, owner = "";
       if (t.n) for (const [id, p] of all) {
         // Whoever waves a glass about does not get it filled.
-        if (p.stun > 0 || p.hold || p.dashCd > C.cheersPause * 0.4) continue;
+        if (p.stun > 0 || p.hold || p.dashCd > 0) continue;
         const d = Math.hypot(p.x - at.x, p.y - at.y);
         if (d < closest) { closest = d; owner = id; }
       }
@@ -187,13 +194,16 @@ export class Cheers extends Mini {
   private toast(): void {
     const S = this.sim, C = this.C, W = S.W, last = ++this.s.beat >= C.toasts, all = S.up(), decay = W.decay * Math.max(0.15, W.grip);
     this.s.clock = -toastTime(C, this.s.beat); this.paid = false; this.lunge.clear();
-    const best = all.filter(([, p]) => !p.hold && p.meter > 0.1).sort((a, b) => b[1].meter - a[1].meter)[0]?.[0];
-    for (const [id, p] of all) p.tag = Math.min(255, toastPoints(C, p.meter, last, p.hold ? C.covered : 1, id === best));
+    // A clink can leave two identical glasses. Joining first is no advantage.
+    const most = Math.max(0, ...all.map(([, p]) => p.hold ? 0 : p.meter));
+    const fullest = (p: Player) => !p.hold && most > 0.1 && p.meter === most;
+    const best = all.filter(([, p]) => fullest(p));
+    for (const [, p] of all) p.tag = Math.min(255, toastPoints(C, p.meter, last, p.hold ? C.covered : 1, fullest(p)));
     // Whoever is on the left stays on the left.
     [...all].sort((a, b) => a[1].x - b[1].x).forEach(([, p], i) => { const at = horseshoe(i, all.length); Object.assign(p, { vx: (at.x - p.x) * decay, vy: (at.y - p.y) * decay, mx: 0, my: 0, stun: 0, aim: at.aim, shield: 0 }); });
     for (const t of this.taps) t.owner = "";
     for (const w of [...this.wet]) this.dry(w);
-    S.do("toast", best ?? "", 0, 0, 0, this.s.beat);
+    S.do("toast", best.length === 1 ? best[0][0] : "", 0, 0, 0, this.s.beat);
   }
   private paid = true;
   private drinking(dt: number): void {
