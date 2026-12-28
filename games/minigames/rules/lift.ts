@@ -260,7 +260,7 @@ export class Lift extends Mini {
     const need = Math.max(0, out) / S.W.speed + 0.25;
     if (left < need + 0.45 || (room >= 1 && (b.mood !== 1 ? left < L.wait * 0.7 : left < need + b.wait))) { go(b, p, mid.x, mid.y); return; }
     // Full. A suitcase on top of that, and it falls.
-    const bag = b.mood === 2 && room < 1 && left > 0.7 ? this.cases.filter((c) => !c.t.n).map((c) => ({ c, d: Math.hypot(c.t.x - p.x, c.t.y - p.y) })).sort((x, y) => x.d - y.d)[0] : undefined;
+    const bag = b.mood > 0 && room < 1 && left > 0.7 ? this.cases.filter((c) => !c.t.n).map((c) => ({ c, d: Math.hypot(c.t.x - p.x, c.t.y - p.y) })).sort((x, y) => x.d - y.d)[0] : undefined;
     if (bag && bag.d < 8) {
       const o = bag.c.t, dx = t.x - o.x, dy = t.y - o.y, d = Math.hypot(dx, dy) || 1, bx = o.x - (dx / d) * 1.05, by = o.y - (dy / d) * 1.05, behind = Math.hypot(bx - p.x, by - p.y) < 0.75;
       go(b, p, behind ? o.x : bx, behind ? o.y : by); if (behind && p.dashCd <= 0 && d < L.casePush / 3.2 + box.hy) b.a = true;

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { play } from "../../../../core/client/audio.ts";
 import { solid } from "../../../../core/client/device.ts";
 import { $, el, setText } from "../../../../core/client/dom.ts";
@@ -10,7 +11,7 @@ import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { CALL, DOWN, UP, WAITING, cab, hall, jumpPoints, lastCall } from "../../rules/lift.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, mat, put, still } from "../shapes.ts";
+import { G, drawn, mat, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { brass, pubSound, shape, turned } from "./pub.ts";
@@ -54,7 +55,7 @@ export class LiftStage extends Stage {
     const r = this.k.state().r, t = this.lift()!, { hx, hy } = hall(r), box = cab(t), root = this.root, things = new THREE.Group(), rnd = dice(12), W = 17.5, L = (this.lights = new Lamps(64));
     root.add(L.obj); this.own.push(L); root.userData.free = () => this.own.forEach((o) => o.dispose());
     const add: Add = (geo, mt, x, y, z, turn = 0, to = things) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.rotation.y = turn; o.castShadow = o.receiveShadow = true; to.add(o); return o; };
-    const oak = surface("wood", { color: "#7a4a2e", size: 0.34, rough: 0.42 }), dark = surface("wood", { color: "#4a2a22", size: 0.3, rough: 0.45 }), brick = surface("bricks", { color: "#7d4a48", second: "#5a3640" }), red = surface("carpet", { color: "#a8283a", second: "#d99a4a", size: 1.5 }), plank = surface("wood", { color: "#9a6238", size: 0.38, rough: 0.4 });
+    const oak = surface("wood", { color: "#7a4a2e", size: 0.34, rough: 0.42 }), dark = surface("wood", { color: "#4a2a22", size: 0.3, rough: 0.45 }), brick = surface("bricks", { color: "#7d4a48", second: "#5a3640" }), red = surface("carpet", { color: "#7a2038", second: "#a8553f", size: 1.1 }), plank = surface("wood", { color: "#9a6238", size: 0.38, rough: 0.4 });
 
     // The landing: a floor of planks with a big carpet, cut off in front, with a hole where the lift is.
     const X0 = box.hx + 0.12, front = hy + 0.5, holeY = t.y + box.hy + 0.12;
@@ -62,6 +63,10 @@ export class LiftStage extends Stage {
     add(bevel(X0 * 2, 0.5, front - holeY, 0.06), plank, 0, -0.25, (front + holeY) / 2, 0, root);
     for (const s of [-1, 1]) { const o = add(bevel(hx - X0 - 0.35, 0.05, hy * 2 - 0.5, 0.02), red, s * (X0 + 0.2 + (hx - X0 - 0.35) / 2), 0.0, 0, 0, root); o.castShadow = false; }
     { const o = add(bevel(X0 * 2 + 0.44, 0.05, hy - holeY - 0.35, 0.02), red, 0, 0.0, (hy + holeY + 0.1) / 2, 0, root); o.castShadow = false; }
+    // A woven border along the carpet, and a crest in front of the lift.
+    { const gold = surface("carpet", { color: "#c9923e", second: "#8a4a2a", size: 0.5 }), ink = surface("carpet", { color: "#24304a", second: "#3a4a6a", size: 0.5 }), strip = (w: number, d: number, x: number, z: number, m: THREE.Material, y: number) => { const o = add(bevel(w, 0.02, d, 0.008), m, x, y, z); o.castShadow = false; };
+      for (const [m, off, w, y] of [[ink, 0.42, 0.5, 0.026], [gold, 0.72, 0.12, 0.03], [gold, 0.12, 0.12, 0.03]] as const) { const ex = hx - 0.2 - off, ez = hy - 0.3 - off; strip(ex * 2 + w, w, 0, ez, m, y); for (const s of [-1, 1]) { strip(w, ez * 2, s * ex, 0, m, y - 0.002); } }
+      const crest = drawn(512, (c, q) => { const h = q / 2; c.clearRect(0, 0, q, q); c.fillStyle = "#24304a"; c.beginPath(); c.ellipse(h, h, h * 0.98, h * 0.98, 0, 0, 7); c.fill(); c.strokeStyle = "#e0ac52"; c.lineWidth = q * 0.02; for (const k of [0.92, 0.8]) { c.beginPath(); c.arc(h, h, h * k, 0, 7); c.stroke(); } c.fillStyle = "#e0ac52"; c.textAlign = "center"; c.textBaseline = "middle"; const T = "GRAND HOTEL  ★  THE LEANING TOWER  ★  "; c.font = `900 ${q * 0.05}px Georgia, serif`; for (let i = 0; i < T.length; i++) { c.save(); c.translate(h, h); c.rotate((i / T.length) * 6.2832); c.fillText(T[i], 0, -h * 0.86); c.restore(); } c.save(); c.translate(h, h); c.rotate(0.09); for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) c.fillRect((x - 1) * q * 0.1 - q * 0.035, (y - 2.2) * q * 0.115, q * 0.07, q * 0.075); c.lineWidth = q * 0.02; c.strokeRect(-q * 0.17, -q * 0.29, q * 0.34, q * 0.6); c.beginPath(); c.moveTo(-q * 0.21, -q * 0.29); c.lineTo(0, -q * 0.37); c.lineTo(q * 0.21, -q * 0.29); c.fill(); c.restore(); }), cm = solid({ map: crest, transparent: true, roughness: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), D = Math.min(3.4, hy - holeY - 1), o = new THREE.Mesh(new THREE.PlaneGeometry(D, D).rotateX(-Math.PI / 2), cm); o.position.set(0, 0.04, (hy - 0.9 + holeY) / 2 + 0.1); o.receiveShadow = true; o.renderOrder = 1; root.add(o); this.own.push(crest, cm, o.geometry); }
     for (const s of [-1, 1]) add(bevel(0.16, 0.09, box.hy * 2 + 0.2, 0.03), brass, s * X0, 0.02, t.y, 0, root); add(bevel(X0 * 2 + 0.16, 0.09, 0.16, 0.03), brass, 0, 0.02, holeY, 0, root);
     add(bevel(W * 2, 1.5, 0.5, 0.08), brick, 0, -1.25, front - 0.25); for (let i = 0; i < 18; i++) add(bevel(0.3, 0.5, 0.7, 0.05), oak, -W + 1 + i * 2, -0.75, front + 0.1);
 
@@ -110,11 +115,11 @@ export class LiftStage extends Stage {
     root.add(still(things));
 
     this.makeCar(t, box);
-    this.finger = new THREE.Group(); const am = mat("#ff4b3e", { glow: 1.2 }); put(this.finger, G.cone, am, 0, 0, 0, [0.42, 0.62, 0.42], false).rotation.x = Math.PI; put(this.finger, puck(0.17, 0.55, 0.04, 16), am, 0, 0.55, 0, 1, false); this.finger.visible = false; root.add(this.finger);
+    this.finger = new THREE.Group(); const am = mat("#ff2a18", { glow: 0.35 }); put(this.finger, G.cone, am, 0, 0, 0, [0.42, 0.62, 0.42], false).rotation.x = Math.PI; put(this.finger, puck(0.17, 0.55, 0.04, 16), am, 0, 0.55, 0, 1, false); this.finger.visible = false; root.add(this.finger);
     // Bulbs along the shaft that run up, or turn red.
     for (let i = 0; i < 12; i++) { const s = i % 2 ? 1 : -1, y = 0.7 + (i >> 1) * 0.75, o = put(root, shape("liftbulb", () => new THREE.SphereGeometry(0.11, 12, 8)), mat("#ffdf9a", { glow: 1.6 }), s * (X0 + 0.16), y, Z + 0.4, 1, false); this.bulbs.push(o); }
     for (const s of [-1, 1]) this.lamps.push(L.add({ x: s * X0, y: 2.6, z: Z + 1, color: "#ffdf9a", size: 2.2, pool: 3.4, power: 0.5, floor: 0 }));
-    L.add({ x: 0, y: -99, z: hy * 0.4, color: "#ffcf90", size: 0, pool: r * 1.15, power: 0.12, floor: 0.02 });
+    L.add({ x: 0, y: -99, z: hy * 0.4, color: "#ffcf90", size: 0, pool: r * 1.1, power: 0.07, floor: 0.02 });
   }
 
   /** Somebody in a room. */
@@ -163,8 +168,8 @@ export class LiftStage extends Stage {
     // Gates that fold open.
     for (const [x, z, w, turn] of [[0, box.hy - 0.05, box.hx * 2 - 0.2, 0], [-box.hx + 0.06, 0, box.hy * 2 - 0.3, Math.PI / 2], [box.hx - 0.06, 0, box.hy * 2 - 0.3, Math.PI / 2]]) { const g = new THREE.Group(), n = Math.round(w / 0.42), m = mat("#d9a23c", { metal: 0.6, rough: 0.3 }); for (let i = 0; i <= n; i++) { const q = -w / 2 + (i / n) * w; put(g, bevel(0.05, 1.05, 0.05, 0.012), m, q, 0.52, 0); if (i < n) for (const e of [-1, 1]) { const b = put(g, bevel(0.035, Math.hypot(0.9, w / n), 0.03, 0.008), m, q + w / n / 2, 0.52, 0); b.rotation.z = e * Math.atan2(w / n, 0.9); } } put(g, bevel(w, 0.07, 0.07, 0.02), m, 0, 1.06, 0); const o = new THREE.Group(); o.add(still(g)); o.position.set(x, 0, z); o.rotation.y = turn; car.add(o); this.gates.push(o); this.own.push({ dispose: () => g.userData.free?.() }); }
     // Cables, and what is left of them when they snap.
-    const wire = mat("#aab2c8", { metal: 0.7, rough: 0.35 }); this.cable = put(this.root, shape("cables", () => { const g = new THREE.CylinderGeometry(0.075, 0.075, 1, 10); g.translate(0, 0.5, 0); return g; }), wire, 0, 0, t.y); this.rest = new THREE.Group(); this.rest.position.set(0, 5 * HIGH - 1.9, t.y); for (let i = 0; i < 6; i++) put(this.rest, puck(0.07 - i * 0.006, 1.2, 0.01, 8), wire, Math.sin(i) * 0.12, -0.6 - i * 1.1, 0).rotation.z = Math.cos(i * 1.7) * 0.2; this.rest.visible = false; this.root.add(this.rest);
-    A(bevel(1.2, 0.3, 0.6, 0.06), mat("#3a3f55", { metal: 0.5 }), 0, 4.42, 0, car); A(bevel(0.16, 0.16, box.hy * 2, 0.03), gold, 0, 4.24, 0, car);
+    const wire = mat("#aab2c8", { metal: 0.7, rough: 0.35 }); this.cable = put(this.root, shape("cables", () => { const g = [-1.95, 1.95].map((x) => new THREE.CylinderGeometry(0.07, 0.07, 1, 10).translate(x, 0.5, 0)); return mergeGeometries(g); }), wire, 0, 0, t.y); this.rest = new THREE.Group(); this.rest.position.set(0, 5 * HIGH - 1.9, t.y); for (const e of [-1.95, 1.95]) for (let i = 0; i < 6; i++) put(this.rest, puck(0.07 - i * 0.006, 1.2, 0.01, 8), wire, e + Math.sin(i) * 0.12, -0.6 - i * 1.1, 0).rotation.z = Math.cos(i * 1.7) * 0.2; this.rest.visible = false; this.root.add(this.rest);
+    for (const x of [-1.95, 1.95]) { A(bevel(0.5, 0.3, 0.5, 0.06), mat("#3a3f55", { metal: 0.5 }), x, 4.42, 0, car); A(bevel(0.14, 0.14, box.hy * 2, 0.03), gold, x, 4.24, 0, car); }
   }
   /** The floor of the lift says for how many it is, and which places are gone. */
   private drawDeck(n: number, on: number): void {
@@ -243,7 +248,7 @@ export class LiftStage extends Stage {
       case "jump": sound("leap", near + 0.1); a?.hero.act("dash"); F.dust(f.x, f.y, 5, { color: "#e8dcc8" }); if (f.n === t.n) { sound("ding", 0.8, 1.5); F.ring(f.x, f.y, 2.2, "#7dffaa", 0.5); } break;
       case "up": pubSound("motor", 0.9); sound("ding", 0.8, 1.2); F.confetti(t.x, 2, t.y, 26, { up: 9, speed: 3.5 }); break;
       case "down": pubSound("snap", 1); sound("whistle", 0.8, 1.1); F.sparks(t.x, 5, t.y, 34, "#ffd07a", { speed: 9, up: 6 }); F.smoke(t.x, 5, t.y, 6, "#d8ccd0", { speed: 3, up: 2, size: 1, alpha: 0.6 }); feel?.hit?.(0.14); F.shake(0.5); navigator.vibrate?.(120);
-        setTimeout(() => { if (this.k.state().beat !== DOWN) return; pubSound("crash", 1); F.shake(0.9); feel?.punch?.(0.8); F.boom(t.x, D + 0.6, t.y, 3.4, "#e8d8c0"); F.smoke(t.x, D + 0.5, t.y, 18, "#cfc4cc", { speed: 7, up: 2.5, size: 1.8, alpha: 0.6 }); F.confetti(t.x, D + 1, t.y, 60, { up: 11, speed: 6, colors: ["#ffffff", "#f4ead8", "#ffffff"] }); }, (0.18 + 1 / 1.75) * this.k.content().lift.main.ride * 1000); break;
+        setTimeout(() => { if (this.k.state().beat !== DOWN) return; pubSound("crash", 1); F.shake(0.9); feel?.punch?.(0.8); F.star(t.x, D + 1.6, t.y + 1, 3, "#ffe7a8"); F.burst(t.x, D + 1, t.y + 1, 26, "#c98a4a", { speed: 8, up: 8, size: 0.24 }); F.smoke(t.x, D + 0.5, t.y, 18, "#cfc4cc", { speed: 7, up: 2.5, size: 1.8, alpha: 0.6 }); F.confetti(t.x, D + 1, t.y, 60, { up: 11, speed: 6, colors: ["#ffffff", "#f4ead8", "#ffffff"] }); }, (0.18 + 1 / 1.75) * this.k.content().lift.main.ride * 1000); break;
       case "blame": this.guilty = f.id; this.blamed = 0; sound("haha", 0.8, 0.9); break;
       default: return false;
     }
@@ -256,9 +261,9 @@ export class LiftStage extends Stage {
   override textAt(x: number, y: number): [number, number, number] { const t = this.lift(), s = this.k.state(); return [x, 2.3 + (t && (s.beat === UP || s.beat === DOWN) && Math.abs(x - t.x) < cab(t).hx && y - t.y < cab(t).hy ? t.z : 0), y]; }
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const s = this.k.state(), t = this.lift(), r = s.r, { hx, hy } = hall(r), aspect = innerWidth / Math.max(1, innerHeight), half = Math.tan((23 * Math.PI) / 180), tall = aspect < 1;
-    const need = Math.max((hx + 0.9) / (half * aspect) - hy * 0.35, 15.5), d = Math.min(need, tall ? 19 : 99), room = Math.max(0, hx + 0.7 - d * half * aspect), x = overview || !self ? 0 : Math.max(-room, Math.min(room, at.x)) + (room ? 0 : at.x * 0.05);
-    const ride = t && (s.beat === UP || s.beat === DOWN) ? t.z : 0, y = ride * (self?.tag === 1 || ride < 0 || overview ? 1 : 0.55), k = Math.min(1, Math.abs(ride) / 6), v = this.view; v.x += ((ride ? x * (1 - k) : x) - v.x) * 0.16; v.y += (y - v.y) * (ride < 0 ? 0.5 : 0.3);
-    return { from: [v.x, v.y + (tall ? 0.66 : 0.6) * d * (1 - k * 0.45) + 0.8, 0.4 + d * 0.86 - k * d * 0.12], to: [v.x, v.y + 1.1 + k * 0.7, -hy * 0.24 - k * hy * 0.4] };
+    const need = Math.max((hx + 0.9) / (half * aspect) - hy * 0.35, 15.5), d = Math.min(need, tall ? 24 : 99), room = Math.max(0, (hx + 0.4 - d * half * aspect) * 0.92), x = overview || !self ? 0 : Math.max(-room, Math.min(room, at.x)) + (room ? 0 : at.x * 0.05);
+    const ride = t && (s.beat === UP || s.beat === DOWN) ? t.z : 0, y = ride * (self?.tag === 1 || ride < 0 || overview ? 1 : 0.55), k = Math.min(1, Math.abs(ride) / 6), v = this.view; v.x += ((ride ? x * (1 - k) : x) - v.x) * 0.16; v.y += (y - v.y) * (ride < 0 ? 0.55 : 0.5);
+    return { from: [v.x, v.y + (tall ? 0.66 : 0.6) * d * (1 - k * 0.45) + 0.8, 0.4 + d * 0.86 - k * d * 0.12], to: [v.x, v.y + 1.1 + k * 1.1, -hy * 0.24 - k * hy * 0.4] };
   }
   override dispose(): void { this.board.remove(); }
 }

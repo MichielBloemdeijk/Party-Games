@@ -219,7 +219,7 @@ export class Bitterbal extends Mini {
     const f = this.flight.get(id)!, B = this.B;
     f.t += dt; p.meter = Math.max(0, B.air - f.t);
     const u = Math.min(1, f.t / B.air), up = Math.min(1, u / 0.45), side = Math.max(0, Math.min(1, (u - 0.35) / 0.3)), k = side * side * (3 - 2 * side), down = Math.max(0, (u - 0.68) / 0.32);
-    p.x = f.x0 + (f.x1 - f.x0) * k; p.y = f.y0 + (f.y1 - f.y0) * k; p.z = 7 * (up * (2 - up)) * (1 - down * down);
+    p.x = f.x0 + (f.x1 - f.x0) * k; p.y = f.y0 + (f.y1 - f.y0) * k; p.z = 4.8 * (up * (2 - up)) * (1 - down * down);
     if (u < 1) return;
     Object.assign(p, { tag: 0, z: 0, meter: 0, stun: 0.5, shield: 0.8 }); this.flight.delete(id);
     this.sim.do("splat", id, p.x, p.y);

@@ -65,7 +65,7 @@ export function crust(): { m: THREE.Material; heat: { value: number }; gold: { v
     color: `float a = crumb(vMine * 7.), b = crumb(vMine * 15. + 3.); float hi = 1. - smoothstep(0., .5, a), lo = smoothstep(.35, .75, a);
       vec3 base = mix(vec3(.60, .25, .055), vec3(.95, .55, .14), hi * .7 + (1. - smoothstep(0., .4, b)) * .35); base = mix(base, vec3(.28, .1, .025), lo * .8); base = mix(base, vec3(1., .6, .1) * (.5 + hi * .6), gold * .8); diffuseColor.rgb = base;`,
     normal: "float ca = crumb(vMine * 7.) * .09; vec3 dx = dFdx(vViewPosition), dy = dFdy(vViewPosition); vec3 r1 = cross(dy, normal), r2 = cross(normal, dx); float de = dot(dx, r1); normal = normalize(abs(de) * normal - sign(de) * (dFdx(ca) * r1 + dFdy(ca) * r2) * -1.);",
-    light: "float cr = smoothstep(.25, .7, crumb(vMine * 7.)); totalEmissiveRadiance += vec3(1., .22, .03) * heat * (.25 + cr * 2.2) + vec3(1., .42, .04) * gold * .3;",
+    light: "float cr = smoothstep(.25, .7, crumb(vMine * 7.)); totalEmissiveRadiance += vec3(1., .17, .01) * heat * (.12 + cr * 1.25) + vec3(1., .42, .04) * gold * .3;",
   });
   return { m, heat, gold };
 }
@@ -75,8 +75,8 @@ export function stand(at: Place | null, o: { wide: number; deep: number; pitch: 
   const aspect = innerWidth / Math.max(1, innerHeight), half = Math.tan((23 * Math.PI) / 180), tall = aspect < 1;
   const pitch = o.pitch * (tall ? 1.22 : 1), sin = Math.sin(pitch), cos = Math.cos(pitch), z0 = o.z ?? 0;
   // Far enough for the width at the front, and for the depth.
-  const need = Math.max((o.wide / (half * aspect)) + o.deep * cos * 0.45, (o.deep * sin) / half * 0.98 + o.deep * cos * 0.6), most = tall ? (o.near ?? 17) + 4 : need, d = Math.min(need, most), follow = 1 - d / need;
-  const lim = (v: number, room: number) => Math.max(-room, Math.min(room, v)), x = at ? lim(at.x, Math.max(0, o.wide - d * half * aspect * 0.9)) * (follow > 0.02 ? 1 : 0) + at.x * 0.05 : 0, z = z0 + (at ? at.y * (0.05 + follow * 0.7) : 0), up = o.up ?? 0;
+  const need = Math.max((o.wide / (half * aspect)) + o.deep * cos * 0.45, (o.deep * sin) / half * 0.98 + o.deep * cos * 0.6), most = tall ? (o.near ?? 17) + 10 : need, d = Math.min(need, most), follow = 1 - d / need;
+  const lim = (v: number, room: number) => Math.max(-room, Math.min(room, v)), x = at ? lim(at.x, Math.max(0, (o.wide - d * half * aspect) * 0.92)) * (follow > 0.02 ? 1 : 0) + at.x * 0.05 : 0, z = z0 + (at ? at.y * (0.05 + follow * 0.55) : 0), up = o.up ?? 0;
   return { from: [x, up + sin * d, z + cos * d], to: [x, up, z] };
 }
 

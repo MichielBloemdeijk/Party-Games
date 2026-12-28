@@ -33,6 +33,14 @@ export class BitterbalStage extends Stage {
   private target!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private at = new THREE.Vector3(0, 9, -20);
   private slam = 0;
+  private face?: THREE.Group;
+  private eyes: THREE.Group[] = [];
+  private brows: THREE.Mesh[] = [];
+  private mouth!: THREE.Mesh;
+  private tongue!: THREE.Mesh;
+  private gaze = new THREE.Vector3();
+  private blink = 2;
+  private chew = 0;
   private own: { dispose(): void }[] = [];
   private shoulder = new THREE.Vector3();
 
@@ -94,11 +102,11 @@ export class BitterbalStage extends Stage {
     add(turned("pot", [[0.01, 0], [1.3, 0], [1.42, 0.12], [1.5, 0.8], [1.5, 2.1], [1.4, 2.35], [1.55, 2.5], [1.55, 2.75], [1.4, 2.82], [1.28, 2.7], [1.28, 2.2]], 40), surface("paint", { color: "#e9dcc4", second: "#b9a583", wear: 1, own: true, rough: 0.3 }), 0, 0, 0, 0, pot);
     add(puck(1.52, 0.5, 0.04, 40), mat("#3b5f9a", { rough: 0.3 }), 0, 1.35, 0, 0, pot); { const o = add(turned("mustard", [[0.01, 0.42], [0.35, 0.36], [0.8, 0.12], [1.28, 0.05], [1.3, 0]], 32), surface("paint", { color: "#d9a013", second: "#9a6a08", wear: 1, own: true, rough: 0.35 }), 0, 2.4, 0, 0, pot); o.castShadow = false; }
     { const o = add(puck(0.16, 3.6, 0.06, 12, 0.12), surface("wood", { color: "#c08a52", own: true, size: 0.3 }), 0.6, 3.6, -0.1, 0, pot); o.rotation.z = -0.5; }
-    pint(root, -r - 3.6, T, 0.4, 1.75, 6.2, 0.78); pint(root, r + 3.4, T, 3.6, 1.7, 5.4, 0.42, false, "#e8b43a"); pint(root, r * 0.62, T, back + 2.2, 1.6, 6, 0.86); pint(root, -r - 6.6, T, -5.4, 1.7, 6.2, 0.6, false, "#c4541a"); pint(root, r + 7.4, T, -4.4, 1.8, 6.4, 0.9);
+    pint(root, -r - 3.6, T, 0.4, 1.75, 6.2, 0.78); pint(root, r + 3.4, T, 3.6, 1.7, 5.4, 0.42, false, "#e8b43a"); pint(root, -r - 6.6, T, -5.4, 1.7, 6.2, 0.6, false, "#c4541a"); pint(root, r + 7.4, T, -4.4, 1.8, 6.4, 0.9);
     const dish = new THREE.Group(); dish.position.set(-r - 3.2, T, 6); things.add(dish); add(turned("dish", [[0.01, 0.1], [1.1, 0.12], [1.7, 0.6], [1.85, 0.62], [1.8, 0.45], [1.2, 0], [0.01, 0]], 36), mat("#c9503c", { rough: 0.3 }), 0, 0, 0, 0, dish);
     for (let i = 0; i < 11; i++) { const a = i * 2.4, q = 0.3 + (i % 3) * 0.35, o = add(G.ball, mat(i % 3 ? "#6f8a2e" : "#3d2a3a", { rough: 0.25 }), Math.cos(a) * q, 0.42 + (i > 7 ? 0.35 : 0), Math.sin(a) * q, a, dish); o.scale.set(0.36, 0.3, 0.3); }
     for (const [x, z, s, c] of [[r + 1.9, 6.1, 0.62, "#d9a23c"], [r + 2.9, 6.7, 0.75, "#c9ced8"], [r + 2.2, 7.1, 0.5, "#b87333"]] as const) add(puck(s, 0.16, 0.04, 32), mat(c, { metal: 0.8, rough: 0.3 }), x, T + 0.08, z);
-    { const b = new THREE.Group(); b.position.set(-r * 0.2, T, back + 1.7); b.rotation.y = 0.2; things.add(b); add(bevel(3.2, 0.8, 1.9, 0.06), mat("#c23a2c"), 0, 0.4, 0, 0, b); add(bevel(2.6, 0.02, 1.4, 0.005), mat("#f4e2b8"), 0, 0.81, 0, 0, b); for (let i = 0; i < 4; i++) { add(bevel(2.2, 0.11, 0.11, 0.02), mat("#e8cf9a"), 2.4 + rnd(), 0.06 + (i > 2 ? 0.1 : 0), -0.6 + i * 0.5, rnd() * 0.9 - 0.4, b); } }
+    { const b = new THREE.Group(); b.position.set(r - 0.4, T, back + 3); b.rotation.y = -0.25; things.add(b); add(bevel(3.2, 0.8, 1.9, 0.06), mat("#c23a2c"), 0, 0.4, 0, 0, b); add(bevel(2.6, 0.02, 1.4, 0.005), mat("#f4e2b8"), 0, 0.81, 0, 0, b); for (let i = 0; i < 4; i++) { add(bevel(2.2, 0.11, 0.11, 0.02), mat("#e8cf9a"), 2.4 + rnd(), 0.06 + (i > 2 ? 0.1 : 0), -0.6 + i * 0.5, rnd() * 0.9 - 0.4, b); } }
     // Crumbs, everywhere outside of the tray and a few on it.
     const bits = new THREE.InstancedMesh(G.low, mat("#c98a3e", { rough: 0.95 }), light ? 60 : 150), o3 = new THREE.Object3D(); for (let i = 0; i < bits.count; i++) { const a = rnd() * 6.3, inside = i % 4 === 0, q = inside ? Math.sqrt(rnd()) * r * 0.95 : r + 0.8 + rnd() * rnd() * 6, s = 0.035 + rnd() * rnd() * (inside ? 0.06 : 0.16); o3.position.set(Math.cos(a) * q, (inside ? 0 : T) + s * 0.5, Math.sin(a) * q); o3.rotation.set(rnd() * 6, rnd() * 6, 0); o3.scale.set(s, s * 0.7, s * 1.3); o3.updateMatrix(); bits.setMatrixAt(i, o3.matrix); } bits.castShadow = bits.receiveShadow = true; bits.userData.free = () => bits.dispose(); root.add(bits);
 
@@ -131,16 +139,26 @@ export class BitterbalStage extends Stage {
     for (let i = 0; i < 16; i++) L.add({ x: -46 + i * 6.2, y: 15.5 + Math.sin(i * 1.7) * 0.9, z: Z - 3, color: ["#ffb347", "#ff7a4a", "#ffd27a"][i % 3], size: 2.6, pool: 0, power: 0.8, flicker: 0.12 });
     // Warm light on the table, and a little candle.
     L.add({ x: 0, y: -99, z: -1, color: "#ffb968", size: 0, pool: r * 1.6, power: 0.09, floor: 0.02 }); L.add({ x: -r - 5, y: -99, z: 4, color: "#ffa850", size: 0, pool: 8, power: 0.3, floor: -0.42 }); L.add({ x: r + 5, y: -99, z: -4, color: "#ffa850", size: 0, pool: 8, power: 0.35, floor: -0.42 });
-    const cx = -r * 0.05 + 4, cz = back + 1.4; add(turned("cup", [[0.01, 0], [0.9, 0], [1, 0.2], [1.1, 1.6], [1, 1.6], [0.9, 0.3], [0.01, 0.3]], 28), mat("#b8322a", { clear: 0.65, rough: 0.1 }), cx, -0.42, cz); add(puck(0.75, 0.9, 0.1, 20), mat("#ffe9c0", { glow: 0.8 }), cx, 0.35, cz); L.add({ x: cx, y: 1.7, z: cz, color: "#ffab45", size: 3.4, pool: 5.5, power: 0.9, floor: -0.42, flicker: 0.35 });
+    const cx = -r * 0.05 - 1.4, cz = back + 2; add(turned("cup", [[0.01, 0], [0.9, 0], [1, 0.2], [1.1, 1.6], [1, 1.6], [0.9, 0.3], [0.01, 0.3]], 28), mat("#b8322a", { clear: 0.65, rough: 0.1 }), cx, -0.42, cz); add(puck(0.75, 0.9, 0.1, 20), mat("#ffe9c0", { glow: 0.8 }), cx, 0.35, cz); L.add({ x: cx, y: 1.7, z: cz, color: "#ffab45", size: 3.4, pool: 5.5, power: 0.9, floor: -0.42, flicker: 0.35 });
   }
 
   /** The guest: a big jumper behind the table, one arm at rest, and one that comes for the food. */
   private guest(back: number): void {
     const wool = surface("fabric", { color: "#a8372c", second: "#7d2420", size: 0.62, relief: 3, own: true }), skin = surface("paint", { color: "#e8a882", second: "#d98a68", wear: 1, own: true, rough: 0.5 }), root = this.root;
     const body = new THREE.Group(), bit = (geo: THREE.BufferGeometry, mt: THREE.Material, x: number, y: number, z: number, s: [number, number, number], to: THREE.Object3D = body) => { const o = new THREE.Mesh(geo, mt); o.position.set(x, y, z); o.scale.set(...s); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
-    bit(G.ball, wool, 3, 5, back - 7, [10.5, 13, 6]); this.shoulder.set(-3.5, 11, back - 5.5);
-    // The arm that rests on the table.
-    const rest = bit(new THREE.CapsuleGeometry(2, 7, 8, 20), wool, 13.5, 1.9, back + 1.2, [1, 1, 1]); this.own.push(rest.geometry); rest.rotation.set(Math.PI / 2, 0, 0.75);
+    // Head and shoulders above the edge of the table, as large as a house.
+    const X = 3.1, still_ = new THREE.Group(), hair = surface("fabric", { color: "#c2662a", second: "#8f4418", size: 0.5, relief: 3, own: true }), pink = surface("paint", { color: "#e88a72", second: "#d8705a", wear: 0.6, own: true, rough: 0.45 }); this.shoulder.set(-4.6, 12, back - 5.5);
+    bit(G.ball, wool, X, -3.2, back - 6.2, [9, 5.6, 4]);
+    const face = (this.face = new THREE.Group()); face.position.set(X, 1, back - 2.4); face.scale.setScalar(0.72); root.add(face); face.add(still_);
+    bit(G.ball, skin, 0, 0, 0, [4.5, 5.2, 4.1], still_); for (const s of [-1, 1]) { bit(G.ball, skin, s * 4.5, 0.2, -0.4, [0.8, 1.35, 0.9], still_); bit(G.ball, pink, s * 2.35, -0.75, 2.75, [1.35, 1.15, 0.9], still_); bit(G.ball, hair, s * 4, 1.6, -0.7, [1, 1.7, 1.8], still_); }
+    bit(G.ball, pink, 0, -0.45, 4.35, [1.05, 0.95, 1.05], still_); for (const s of [-1, 1]) { const o = bit(new THREE.CapsuleGeometry(0.62, 1.5, 6, 14), hair, s * 1.05, -1.6, 4, [1, 1, 0.8], still_); this.own.push(o.geometry); o.rotation.z = s * 1.18; }
+    // A flat cap.
+    const tweed = surface("fabric", { color: "#4a5a52", second: "#33403c", size: 0.4, relief: 2, own: true }); bit(G.ball, tweed, 0, 3.75, -0.5, [4.75, 2.2, 4.5], still_); bit(G.ball, tweed, 0, 3.2, 3.2, [3.3, 0.5, 2], still_).rotation.x = 0.3; still(still_); this.own.push({ dispose: () => still_.userData.free?.() });
+    this.mouth = bit(G.ball, mat("#4a1016", { rough: 0.4 }), 0, -2.75, 3.15, [1.2, 0.3, 0.9], face); this.tongue = bit(G.ball, mat("#e8707a", { rough: 0.25 }), 0.3, -2.9, 3.55, [0.62, 0.34, 0.7], face);
+    for (const s of [-1, 1]) { const e = new THREE.Group(); e.position.set(s * 1.5, 1.15, 3.1); face.add(e); this.eyes.push(e); bit(G.ball, mat("#fffaf0", { rough: 0.15 }), 0, 0, 0, [1.02, 1.12, 0.95], e); const look = new THREE.Group(); e.add(look); bit(G.ball, mat("#3f7ab0", { rough: 0.2 }), 0, 0, 0.7, [0.5, 0.5, 0.3], look); bit(G.ball, mat("#100c14", { rough: 0.1 }), 0, 0, 0.86, [0.29, 0.29, 0.18], look); bit(G.ball, mat("#ffffff", { glow: 1 }), 0.14, 0.17, 1, [0.1, 0.1, 0.06], look); const lid = bit(G.ball, skin, 0, 0, 0, [1.12, 1.22, 1.06], e); lid.name = "lid"; const brow = bit(new THREE.CapsuleGeometry(0.3, 1.15, 6, 12), hair, s * 1.55, 2.75, 3.55, [1, 1, 1], face); this.own.push(brow.geometry); this.brows.push(brow); }
+    // Eight fingers on the edge of the table.
+    for (const s of [-1, 1]) for (let i = 0; i < 4; i++) { const o = bit(new THREE.CapsuleGeometry(0.4, 1.2, 6, 14), skin, X + s * (4.1 + i * 0.86), 0.15 - (i === 3 ? 0.08 : 0), back + 0.75 - (i === 0 || i === 3 ? 0.25 : 0), [1, 1, 1]); this.own.push(o.geometry); o.rotation.x = Math.PI / 2 + 0.12; bit(G.ball, mat("#ffd9c4", { rough: 0.25 }), o.position.x, 0.34, o.position.z + 0.75, [0.26, 0.12, 0.3]); }
+    still(body); this.own.push({ dispose: () => body.userData.free?.() });
     root.add(body);
     const g = (this.hand = new THREE.Group()), cap = (l: number, w: number) => { const o = new THREE.CapsuleGeometry(w, l, 6, 14); this.own.push(o); return o; }; root.add(g);
     // Seen from above: the back of a hand, with fingers that hang down.
@@ -183,7 +201,7 @@ export class BitterbalStage extends Stage {
     if (t.n === FLYING) {
       const k = 1 - Math.max(0, Math.min(1, t.v / B.fly)), f = this.fryer; o.position.set(f.x + (t.x - f.x) * k, 0, f.z + (t.y - f.z) * k); y = f.y * (1 - k) + SIZE * k + Math.sin(k * Math.PI) * 5.4;
       u.dark.position.set(t.x - o.position.x, 0.08, t.y - o.position.z); u.dark.scale.setScalar(1.3 - k * 0.6); u.dark.material.opacity = 0.12 + k * 0.3; u.ball.rotation.x += dt * 9; u.ball.rotation.z += dt * 6; u.skin.heat.value = 1;
-      if ((u.steam -= dt) < 0) { u.steam = 0.035; F.sparks(o.position.x, y, o.position.z, 1, "#ffb14a", { speed: 1.5, up: 1 }); F.smoke(o.position.x, y, o.position.z, 1, "#f2dcc0", { speed: 0.4, up: 0.4, size: 0.5, alpha: 0.35 }); }
+      if ((u.steam -= dt) < 0) { u.steam = 0.05; F.sparks(o.position.x, y, o.position.z, 1, "#ffb14a", { speed: 1.5, up: 1 }); F.smoke(o.position.x, y, o.position.z, 1, "#f2dcc0", { speed: 0.4, up: 0.4, size: 0.32, alpha: 0.22 }); }
     } else {
       u.dark.position.set(0, 0.075, 0); u.dark.scale.setScalar(0.72);
       const part = last ? 0.55 : Math.min(1, (t.v - 1) / Math.max(1, B.most - 1)), hot = t.n === HOT;
@@ -191,7 +209,7 @@ export class BitterbalStage extends Stage {
       else size = SIZE * (last ? 0.62 : 0.5) + SIZE * (last ? 0.6 : 0.55) * Math.min(1, t.v / (last ? B.lastWorth : B.most));
       u.skin.heat.value += ((hot ? 0.75 + Math.sin(this.time * 9) * 0.2 : t.n === 3 && part > 0.97 ? 0.2 + 0.15 * Math.sin(this.time * 14) : 0) - u.skin.heat.value) * Math.min(1, dt * 5); u.skin.gold.value += ((last ? 1 : part * part * 0.85) - u.skin.gold.value) * Math.min(1, dt * 6);
       y = size * 0.92;
-      if ((u.steam -= dt) < 0 && t.n !== HELD) { u.steam = hot ? 0.09 : 0.3; F.smoke(o.position.x, size * 1.7, o.position.z, 1, hot ? "#ffe2c4" : "#e8dccb", { speed: 0.3, up: 1.5, size: hot ? 0.7 : 0.5, alpha: hot ? 0.42 : 0.2 }); }
+      if ((u.steam -= dt) < 0 && t.n !== HELD) { u.steam = hot ? 0.12 : 0.34; F.smoke(o.position.x, size * 1.7, o.position.z, 1, hot ? "#ffe2c4" : "#e8dccb", { speed: 0.3, up: 1.5, size: hot ? 0.55 : 0.42, alpha: hot ? 0.26 : 0.15 }); }
       if (t.n === LOOSE) { const v = Math.hypot(t.x - (o.userData.px ?? t.x), t.y - (o.userData.py ?? t.y)); u.ball.rotation.x += v * 1.6; u.ball.rotation.z += v * 0.9; o.userData.px = t.x; o.userData.py = t.y; u.ring.material.opacity = 0.75; u.ring.material.color.set("#ffffff"); u.ring.scale.setScalar(1 + 0.12 * Math.sin(this.time * 12)); u.ring.position.y = 0.09 - o.position.y; u.dark.position.y = 0.075 - o.position.y; }
       if (t.n === HELD) {
         // In both hands, in front of the chest, and bigger than a head.
@@ -216,7 +234,7 @@ export class BitterbalStage extends Stage {
 
   override update(dt: number): void {
     super.update(dt);
-    const s = this.k.state(), h = [...s.things.values()].find((t) => t.kind === "hand"), B = this.k.content().bitterbal.main, F = this.k.fx;
+    const s = this.k.state(), h = this.guestFace(dt), B = this.k.content().bitterbal.main, F = this.k.fx;
     // Fat that never stops.
     this.kick = Math.max(0, this.kick - dt * 2.6); if (this.basket) { this.basket.position.y = 3.9 + Math.sin(this.kick * Math.PI) * 1.2 + Math.sin(this.time * 31) * 0.02; this.basket.rotation.z = -Math.sin(this.kick * Math.PI) * 0.35; }
     if ((this.bubble -= dt) < 0) { this.bubble = 0.13; const f = this.fryer, x = f.x + (Math.random() - 0.5) * 3.6, z = f.z + (Math.random() - 0.5) * 2; F.smoke(x, 3.9, z, 1, "#f0dcc4", { speed: 0.4, up: 2.4, size: 1.1, alpha: 0.24 }); if (Math.random() < 0.5) F.burst(x, 3.6, z, 1, "#ffc04a", { speed: 1.4, up: 4, size: 0.12, life: 0.5 }); }
@@ -236,6 +254,19 @@ export class BitterbalStage extends Stage {
     const wrist = new THREE.Vector3(0, 3.6, -2.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), g.rotation.y).add(g.position), way = this.shoulder.clone().sub(wrist), long = way.length(); this.arm.position.copy(wrist); this.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), way.normalize()); this.arm.scale.set(1, long, 1);
   }
 
+  /** It looks at the best one on the table, and its mouth waters. Gives the hand. */
+  private guestFace(dt: number): Thing | undefined {
+    let h: Thing | undefined, best: Thing | undefined, most = 0;
+    for (const t of this.k.state().things.values()) if (t.kind === "hand") h = t; else if (t.kind === "ball" && t.n > FLYING) { const v = t.v + (t.target ? 30 : 0) + (t.n === HELD ? 1 : 0); if (v > most) { most = v; best = t; } }
+    if (!this.face || !h) return h;
+    const want = h.n ? h : best, F = this.face, wants = h.n === 1 ? 1 : 0; this.chew = Math.max(0, this.chew - dt); this.blink -= dt; if (this.blink < -0.12) this.blink = 1.5 + Math.random() * 3.5;
+    const tx = want ? want.x - F.position.x : 0, ty = want ? want.y - F.position.z : 9, k = Math.min(1, dt * 6), yaw = Math.max(-0.7, Math.min(0.7, Math.atan2(tx, ty))), pitch = 0.42 - Math.min(0.24, ty * 0.012); this.gaze.x += (yaw - this.gaze.x) * k; this.gaze.y += (pitch - this.gaze.y) * k; this.gaze.z += (wants - this.gaze.z) * k;
+    F.rotation.set(0.1 + this.gaze.z * 0.1 + (this.chew > 0 ? Math.sin(this.time * 18) * 0.02 : 0), this.gaze.x * 0.45, Math.sin(this.time * 0.8) * 0.03); F.position.y = 0.75 + Math.sin(this.time * 1.3) * 0.1 + this.gaze.z * 1.5 + (this.chew > 0 ? 1.3 * Math.min(1, this.chew * 3) : 0);
+    this.eyes.forEach((e, i) => { e.children[1].rotation.set(this.gaze.y, this.gaze.x * 0.75, 0); const lid = e.children[2], shut = this.blink < 0 ? 0 : this.chew > 0 ? 0.55 : 1; lid.rotation.x = -1.15 * shut - this.gaze.z * 0.35; lid.position.z = shut ? -0.42 : 0.05; this.brows[i].rotation.z = (i ? 1 : -1) * (1.42 - this.gaze.z * 0.25); this.brows[i].position.y = 2.7 + this.gaze.z * 0.5; });
+    const open = this.chew > 0 ? 0.3 + 0.35 * Math.abs(Math.sin(this.time * 9)) : 0.26 + this.gaze.z * 0.85; this.mouth.scale.y = open; this.mouth.position.y = -2.6 - open * 0.6; this.tongue.position.set(Math.sin(this.time * 2.2) * 0.8 * this.gaze.z, -2.75 - open * 0.75, 3.45); this.tongue.visible = this.gaze.z > 0.3 && this.chew <= 0;
+    return h;
+  }
+
   override event(f: Fx): boolean {
     const near = "x" in f ? this.k.near(f.x, f.y) : 0, mine = "id" in f && f.id === this.k.me, F = this.k.fx, feel = (window as any).minigames?.view?.feel;
     if (f.k !== "do") return false;
@@ -249,12 +280,12 @@ export class BitterbalStage extends Stage {
       case "bite": pubSound("crunch", loud, 0.9 + Math.random() * 0.25); { const c = Math.cos(a?.aim ?? 0) * 0.7, z = Math.sin(a?.aim ?? 0) * 0.7; F.burst(f.x + c, 1.25, f.y + z, 7, "#c9802e", { speed: 3, up: 3, size: 0.13 }); F.burst(f.x + c, 1.25, f.y + z, 3, "#ffe3ad", { speed: 2, up: 2, size: 0.15 }); } break;
       case "ate": sound("haha", loud * 0.6, 1.2); F.star(f.x, 1.7, f.y, 1.6, "#ffd23e"); F.ring(f.x, f.y, 1.6, this.k.color(f.id), 0.4); break;
       case "burn": sound("sizzle", loud, 1.2); F.smoke(f.x, 1, f.y, 12, "#ffd9bd", { speed: 2.5, up: 3, size: 0.7, alpha: 0.6 }); F.sparks(f.x, 1, f.y, 14, "#ff7a2a", { speed: 6, up: 5 }); a?.hero.act("hit"); if (mine) { F.shake(0.35); navigator.vibrate?.(90); } break;
-      case "clash": F.boom(f.x, 0.8, f.y, 1.6, "#ff8a3a"); play("smash", near, 1); feel?.hit?.(0.06 * near); break;
+      case "clash": F.star(f.x, 1, f.y, 2.2, "#ffb14a"); F.ring(f.x, f.y, 2, "#ff8a3a", 0.35); F.smoke(f.x, 0.9, f.y, 5, "#ffe6cc", { speed: 3, up: 1, size: 0.6, alpha: 0.4 }); play("smash", near, 1); feel?.hit?.(0.06 * near); break;
       case "knock": play("chip", near, 1); F.burst(f.x, 1.1, f.y, 14, "#d9943a", { speed: 6, up: 6, size: 0.17 }); F.star(f.x, 1.3, f.y, 1.7, "#fff0b0"); feel?.hit?.(mine ? 0.09 : 0.05 * near); if (mine) { F.shake(0.35); navigator.vibrate?.(60); } break;
       case "tackle": if (mine) { play("ko"); } break;
       case "bounce": sound("plop", near * 0.3, 1.8); F.dust(f.x, f.y, 2, { color: "#e8c890", size: 0.3 }); break;
       case "guest": pubSound("hmm", 0.9, 1); break;
-      case "gobble": case "snap": case "snatch": pubSound("thud", near, 1); F.shake(0.35 * near + 0.1); F.dust(f.x, f.y, 12, { color: "#f0d9b0", speed: 6, size: 0.7 }); F.ring(f.x, f.y, 2.6, "#ffffff", 0.35); if (f.what === "gobble") { pubSound("crunch", near, 0.55); F.burst(f.x, 0.8, f.y, 16, "#d9943a", { speed: 5, up: 6, size: 0.2 }); } if (f.what === "snatch") { sound("whistle", near, 1.5); if (mine) navigator.vibrate?.(200); } break;
+      case "gobble": case "snap": case "snatch": pubSound("thud", near, 1); F.shake(0.35 * near + 0.1); F.dust(f.x, f.y, 12, { color: "#f0d9b0", speed: 6, size: 0.7 }); F.ring(f.x, f.y, 2.6, "#ffffff", 0.35); if (f.what === "gobble") { this.chew = 2.2; pubSound("crunch", near, 0.55); F.burst(f.x, 0.8, f.y, 16, "#d9943a", { speed: 5, up: 6, size: 0.2 }); } if (f.what === "snatch") { sound("whistle", near, 1.5); if (mine) navigator.vibrate?.(200); } break;
       case "splat": sound("plop", near, 0.8); F.dust(f.x, f.y, 9, { color: "#f0d9b0", speed: 5, size: 0.6 }); F.star(f.x, 0.8, f.y, 1.5); break;
       default: return false;
     }
@@ -272,7 +303,7 @@ export class BitterbalStage extends Stage {
   override textAt(x: number, y: number): [number, number, number] { return [x, 2.5, y]; }
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const r = this.k.state().r;
-    return stand(overview || !self ? null : at, { wide: r + 1.2, deep: r + 1.1, pitch: 0.72, z: overview ? 0 : -0.1, near: 15 });
+    return stand(overview || !self ? null : at, { wide: r + 1.2, deep: r + 2.3, pitch: 0.6, z: overview ? -1.5 : -1.6, near: 15 });
   }
 }
 let sleeve: THREE.BufferGeometry | undefined;

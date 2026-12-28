@@ -51,7 +51,7 @@ export class Cheers extends Mini {
     for (let i = 0; i < tables; i++) { const a = turn + (i * 6.283) / tables; S.add("table", { x: Math.cos(a) * r * 0.46, y: Math.sin(a) * r * 0.46, r: 0.85, a: i }); }
     // Barrels at the back and the sides, so that nobody disappears behind one.
     const many = 5;
-    for (let i = 0; i < many; i++) { const a = Math.PI + 0.12 + (i / (many - 1)) * (Math.PI - 0.24); this.taps.push(S.add("tap", { x: Math.cos(a) * r * 0.93, y: Math.sin(a) * r * 0.93, r: 0.95, a: a + Math.PI })); }
+    for (let i = 0; i < many; i++) { const a = Math.PI - 0.16 + (i / (many - 1)) * (Math.PI + 0.32); this.taps.push(S.add("tap", { x: Math.cos(a) * r * 0.93, y: Math.sin(a) * r * 0.93, r: 0.95, a: a + Math.PI })); }
     this.open();
     this.s.clock = C.first;
   }
