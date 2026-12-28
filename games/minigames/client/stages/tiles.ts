@@ -9,17 +9,22 @@ import { skyline } from "../../../../core/client/sky.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { Town, Traffic, streets } from "../../../../core/client/town.ts";
-import { ACROSS, fakes, middle, rowAt, safeRow, sizeOf, TILE, wild } from "../../rules/tiles.ts";
+import { ACROSS, aimed, ASK, colAt, COUNT, DARK, fakes, gateOf, kindOf, middle, rowAt, safeRow, sizeOf, TILE, wild } from "../../rules/tiles.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { drawn, G, mat, put, sign, sprite, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { CROWD, Fans, noise, type Fan } from "./fans.ts";
+import { Board } from "./show.ts";
 
+/** Where number 1, 2, 3 and so on stand at the end, seen from the finish. */
+const PLACES: [number, number][] = [[0, -5.6], [-1.9, -6.2], [1.9, -6.2], [-3.6, -6.5], [3.6, -6.5], [-1, -7.9], [1, -7.9], [-2.8, -8], [2.8, -8], [-4.7, -8], [4.7, -8], [0, -9.4]];
 /** How far down the street is. */
 const STREET = -27;
 const W = ACROSS * TILE, SHARDS = software ? 60 : 220, HANG = 0.3;
+/** What every kind of run is called, and what it is about. */
+const RUNS: Record<number, [name: string, why: string, color: string]> = { [COUNT]: ["COUNT", "A face is missing? That tile is YOURS", "#5fd0ff"], [ASK]: ["DON'T COUNT", "Only the others know. Ask them!", "#ff6fb0"], [DARK]: ["REMEMBER", "The faces go out when the gate opens", "#ffc94d"] };
 const smooth = (t: number) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 
 /** Glass that you can see the street through. `pane` = how cracked it is, how much it is there, and a number to make it different. */
@@ -54,7 +59,10 @@ export class TileStage extends Stage {
   override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#cfd6ff", power: 2.7, from: [-0.5, 0.9, 0.12], sky: "#8d97e8", ground: "#a05a72", fill: 1.35, haze: "#3c3078", hazeFrom: 34, hazeTo: 130, edgePower: 1.6 } }];
   private panes?: THREE.InstancedMesh; private pane!: THREE.InstancedBufferAttribute;
   private bars?: THREE.InstancedMesh; private neon?: THREE.InstancedMesh; private plates?: THREE.InstancedMesh;
-  private coins?: THREE.InstancedMesh; private coinAt: { x: number; z: number; r: number; row: number; col: number }[] = [];
+  private coins?: THREE.InstancedMesh; private coinAt: { x: number; z: number; r: number; row: number; col: number; /** Where it is when it stands up at the far edge, and how big. */ sx: number; sy: number; sr: number }[] = [];
+  /** For every tile how far its faces stand up, and for every row how much they are lit. */
+  private stand: number[] = []; private lit: number[] = [];
+  private gates!: THREE.InstancedMesh; private wide: number[] = []; private openedAt = new Map<number, number>(); private sign = new THREE.Group(); private signText = ""; private board!: Board; private told = -2; private finish = new THREE.Group();
   private shards!: THREE.InstancedMesh; private bits: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; s: number; t: number }[] = []; private nextBit = 0;
   private more = new THREE.Group(); private far = new THREE.Group();
   private made = ""; private rows = 0;
@@ -71,7 +79,18 @@ export class TileStage extends Stage {
     const shard = new THREE.BufferGeometry(); shard.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, 0, 0.4, 0.55, 0, 0.3, -0.05, 0, -0.6, -0.5, 0.06, 0.4, 0.55, 0.06, 0.3, -0.05, 0.06, -0.6], 3)); shard.setIndex([0, 2, 1, 3, 4, 5, 0, 1, 4, 0, 4, 3, 1, 2, 5, 1, 5, 4, 2, 0, 3, 2, 3, 5]); const flat = shard.toNonIndexed(); shard.dispose(); flat.computeVertexNormals();
     const m = new THREE.MeshStandardMaterial({ color: "#bfe6ff", emissive: "#5fa8e8", emissiveIntensity: 0.55, roughness: 0.1, transparent: true, opacity: 0.82, side: THREE.DoubleSide });
     this.shards = new THREE.InstancedMesh(flat, m, SHARDS); this.shards.frustumCulled = false; this.shards.count = 0; this.shards.userData.free = () => { flat.dispose(); m.dispose(); this.shards.dispose(); }; this.root.add(this.shards);
+    this.board = new Board("flag", "66%"); this.root.add(this.sign);
+    const map = drawn(256, () => {}), sm = new THREE.MeshBasicMaterial({ map, transparent: true, toneMapped: false, depthTest: false }), sg = new THREE.PlaneGeometry(1.7, 1.7);
+    for (const x of [-1, 1]) { const o = new THREE.Mesh(sg, sm); o.position.set(x * (W / 2 + 1.1), 1.95, 0); o.rotation.x = -0.45; o.renderOrder = 6; this.sign.add(o); }
+    this.sign.userData.free = () => { map.dispose(); sm.dispose(); sg.dispose(); }; this.sign.userData.map = map;
     this.lay();
+  }
+  /** What the gate says: how long it is still closed, and who is there. */
+  private write(big: string, small: string, color: string): void {
+    const key = big + small + color; if (key === this.signText) return; this.signText = key;
+    const map = this.sign.userData.map as THREE.CanvasTexture, g = (map.image as HTMLCanvasElement).getContext("2d")!, s = 256;
+    g.clearRect(0, 0, s, s); g.fillStyle = "#140f33"; g.strokeStyle = color; g.lineWidth = 14; g.beginPath(); g.roundRect(12, 12, s - 24, s - 24, 46); g.fill(); g.stroke();
+    g.fillStyle = "#ffffff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `900 ${big.length > 2 ? 92 : 138}px system-ui, sans-serif`; g.fillText(big, s / 2, small ? s * 0.42 : s * 0.52); g.fillStyle = color; g.font = "900 46px system-ui, sans-serif"; g.fillText(small, s / 2, s * 0.79); map.needsUpdate = true;
   }
 
   // ---------------------------------------------------------------- the city
@@ -119,8 +138,8 @@ export class TileStage extends Stage {
     const pad = drawn(512, (g, s) => { g.clearRect(0, 0, s, s); g.strokeStyle = "#ffe9a8"; g.lineWidth = s * 0.035; g.beginPath(); g.arc(s / 2, s / 2, s * 0.44, 0, 7); g.stroke(); g.fillStyle = "#ffe9a8"; g.font = `900 ${s * 0.5}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("1", s / 2, s * 0.53); });
     const padM = new THREE.MeshBasicMaterial({ map: pad, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), padO = new THREE.Mesh(G.plane, padM); padO.position.set(0, 0.02, end - 5.6); padO.scale.set(6.4, 1, 6.4); far.add(padO); this.trash.push(pad, padM);
     const board = drawn(1024, (g, s) => { g.fillStyle = "#1a1140"; g.fillRect(0, 0, s, s); g.fillStyle = "#ffd95e"; g.font = `900 ${s * 0.2}px system-ui, sans-serif`; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 10; g.fillText("FINISH", s / 2, s * 0.11); g.strokeStyle = "#ff6fae"; g.lineWidth = 12; g.strokeRect(12, 12, s - 24, s * 0.2 - 12); });
-    board.repeat.set(1, 0.215); board.offset.set(0, 0.785); const boardM = new THREE.MeshBasicMaterial({ map: board, color: new THREE.Color(1.5, 1.5, 1.5) }), boardG = new THREE.PlaneGeometry(8.6, 1.85), boardO = new THREE.Mesh(boardG, boardM); boardO.position.set(0, 4.35, end - 1.03); far.add(boardO); this.trash.push(board, boardM, boardG);
-    solid_(bevel(9, 2.1, 0.4, 0.08), dark, 0, 4.35, end - 1.3); for (const s of [-1, 1]) { solid_(bevel(0.42, 4.6, 0.42, 0.06), dark, s * 4.2, 2.2, end - 1.3); solid_(bevel(0.1, 4.2, 0.1, 0.02), mat("#ff6fae", { glow: 2.2 }), s * 3.95, 2.2, end - 1.05); this.lamps.add({ x: s * 3.9, y: 2, z: end - 0.9, color: "#ff5fa8", size: 2, pool: 4, power: 0.7 }); }
+    board.repeat.set(1, 0.215); board.offset.set(0, 0.785); const boardM = new THREE.MeshBasicMaterial({ map: board, color: new THREE.Color(1.5, 1.5, 1.5) }), boardG = new THREE.PlaneGeometry(8.6, 1.85), boardO = new THREE.Mesh(boardG, boardM); boardO.position.set(0, 0, 0.27); this.finish = new THREE.Group(); this.finish.position.set(0, 3.2, end - 1.3); this.finish.add(boardO, new THREE.Mesh(bevel(9, 2.1, 0.4, 0.08), dark)); far.add(this.finish); this.trash.push(board, boardM, boardG);
+    for (const s of [-1, 1]) { solid_(bevel(0.42, 3.6, 0.42, 0.06), dark, s * 4.2, 1.7, end - 1.3); solid_(bevel(0.1, 3.2, 0.1, 0.02), mat("#ff6fae", { glow: 2.2 }), s * 3.95, 1.7, end - 1.05); this.lamps.add({ x: s * 3.9, y: 2, z: end - 0.9, color: "#ff5fa8", size: 2, pool: 4, power: 0.7 }); }
     const spots: Fan[] = []; for (let row = 0; row < 3; row++) { solid_(bevel(15, 0.55 * (row + 1), 1.3, 0.05), stone, 0, 0.275 * (row + 1), end - 11.4 - row * 1.3); for (let i = 0; i < 15; i++) spots.push({ x: (i - 7) * 0.96 + (rnd() - 0.5) * 0.3, y: 0.55 * (row + 1), z: end - 11.4 - row * 1.3, turn: (rnd() - 0.5) * 0.4, size: 0.95 + rnd() * 0.2, color: CROWD[Math.floor(rnd() * CROWD.length)], ...(rnd() < 0.3 ? { foam: ["#ffd95e", "#ff8fb8", "#8fe0ff"][i % 3] } : {}) }); }
     this.fans = new Fans(spots); far.add(this.fans.obj);
     this.cannons = [[-6.6, end - 3], [6.6, end - 3]]; for (const [x, z] of this.cannons) { const o = solid_(puck(0.34, 1.3, 0.05, 16, 0.26), mat("#ff5f86"), x, 0.75, z); o.rotation.z = x > 0 ? 0.4 : -0.4; solid_(bevel(0.8, 0.3, 0.8, 0.05), dark, x, 0.15, z); }
@@ -145,7 +164,7 @@ export class TileStage extends Stage {
     const again = this.rows === size.n; this.made = key; this.clear(!again);
     const rows = (this.rows = size.n), end = -rows * TILE;
     if (!again) this.city(end);
-    this.down = Array.from({ length: rows }, () => -1); this.open.clear();
+    this.down = Array.from({ length: rows }, () => -1); this.open.clear(); this.stand = Array.from({ length: rows * ACROSS }, () => 0); this.lit = this.down.map(() => 1); this.openedAt.clear(); this.told = -2;
     const inst = (geo: THREE.BufferGeometry, m: THREE.Material, n: number, free = false) => { const o = new THREE.InstancedMesh(geo, m, n); o.frustumCulled = false; o.receiveShadow = true; o.userData.free = () => { o.dispose(); if (free) { geo.dispose(); m.dispose(); } }; this.more.add(o); return o; };
     const paneG = bevel(TILE * 0.92, 0.14, TILE * 0.92, 0.03).clone(); this.pane = new THREE.InstancedBufferAttribute(new Float32Array(rows * ACROSS * 3), 3); paneG.setAttribute("pane", this.pane);
     this.panes = inst(paneG, glass(), rows * ACROSS, true); this.panes.renderOrder = 1;
@@ -159,26 +178,37 @@ export class TileStage extends Stage {
       for (let c = 0; c < ACROSS; c++) {
         const { x, y } = middle(r, c), i = r * ACROSS + c; this.pane.setXYZ(i, 0, safeRow(r, rows) ? 0 : 1, (i * 0.377) % 1);
         if (safeRow(r, rows)) continue;
-        const seen = fakes(s.beat, r, c, size.a, size.v, odd).filter((t) => t !== own), most = size.v + (odd ? 1 : 0), per = most <= 2 ? 2 : most <= 4 ? 2 : 3, lines = Math.ceil(most / per), rad = most <= 2 ? 0.42 : most <= 4 ? 0.37 : 0.29, gap = rad * 2.2;
+        const seen = fakes(s.beat, r, c, size.a, size.v, odd).filter((t) => t !== own), most = size.v + (odd ? 1 : 0), per = most <= 2 ? 2 : most <= 4 ? 2 : 3, lines = Math.ceil(most / per), rad = most <= 2 ? 0.42 : most <= 4 ? 0.37 : 0.29, gap = rad * 2.2, big = Math.min(rad * 1.3, 1.98 / (per * 2.1));
         // A hole in the row of faces would give it away, so they always start at the same corner.
-        seen.forEach((t, k) => { this.coinAt.push({ x: x + ((k % per) - (per - 1) / 2) * gap, z: y + (Math.floor(k / per) - (lines - 1) / 2) * gap, r: rad, row: r, col: c }); tint.push(colors.get(t) ?? "#9aa3b8"); });
+        seen.forEach((t, k) => { this.coinAt.push({ x: x + ((k % per) - (per - 1) / 2) * gap, z: y + (Math.floor(k / per) - (lines - 1) / 2) * gap, r: rad, row: r, col: c, sx: x + ((k % per) - (per - 1) / 2) * big * 2.1, sy: 0.06 + big + (lines - 1 - Math.floor(k / per)) * big * 2.1, sr: big }); tint.push(colors.get(t) ?? "#9aa3b8"); });
       }
     }
     const n = Math.max(1, this.coinAt.length), g = G.spot.clone(), at = new THREE.InstancedBufferAttribute(new Float32Array(n * 3), 3); tint.forEach((t, i) => { this.c.set(t).toArray(at.array as Float32Array, i * 3); }); g.setAttribute("tint", at);
     this.coins = inst(g, coin(), n, true); this.coins.count = this.coinAt.length; this.coins.renderOrder = 2;
     for (let r = 0; r < rows; r++) this.row(r);
-    // How far it still is, painted on the safe rows.
+    // What the next run is about and how far it still is, painted on the safe rows.
     for (let r = 4; r < rows - 1; r += 5) {
-      const map = drawn(512, (c, s2) => { c.clearRect(0, 0, s2, s2); c.fillStyle = "#eafff4"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `900 ${s2 * 0.2}px system-ui, sans-serif`; c.fillText(wild(r + 1, rows) && !wild(r - 1, rows) ? "?  DON'T COUNT  ?" : `${rows - 1 - r} TO GO`, s2 / 2, s2 * 0.12, s2 * 0.94); }); map.repeat.set(1, 0.24); map.offset.set(0, 0.76);
-      const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: 0.85, polygonOffset: true, polygonOffsetFactor: -2 }), o = new THREE.Mesh(G.plane, m), { y } = middle(r, 2); o.scale.set(6.4, 1, 1.5); o.position.set(0, 0.012, y); o.userData.row = r; o.userData.free = () => { map.dispose(); m.dispose(); }; this.more.add(o);
+      const [name, , color] = RUNS[kindOf(r + 1, rows)], map = drawn(1024, (c, s2) => { c.clearRect(0, 0, s2, s2); c.textAlign = "center"; c.textBaseline = "middle"; c.fillStyle = "#0f2f33"; c.beginPath(); c.roundRect(4, 4, s2 - 8, s2 * 0.2 - 8, 60); c.fill(); c.fillStyle = color; c.font = `900 ${s2 * 0.125}px system-ui, sans-serif`; c.fillText(name, s2 / 2, s2 * 0.107, s2 * 0.92); }); map.repeat.set(1, 0.2); map.offset.set(0, 0.8);
+      const m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: 0.92, polygonOffset: true, polygonOffsetFactor: -2 }), o = new THREE.Mesh(G.plane, m), { y } = middle(r, 2); o.scale.set(8, 1, 1.6); o.position.set(0, 0.012, y); o.userData.row = r; o.userData.free = () => { map.dispose(); m.dispose(); }; this.more.add(o);
     }
+    // The gates: a post at both sides, and three beams of light that slide away.
+    const n5 = Math.max(1, Math.ceil(rows / 5) - 1); this.gates = inst(G.box, new THREE.MeshBasicMaterial({ color: "#ffffff" }), n5 * 6); this.gates.receiveShadow = false; this.wide = Array.from({ length: n5 }, () => 1);
+    const posts = inst(bevel(0.36, 1.9, 0.36, 0.05), surface("metal", { color: "#39406e" }), n5 * 2); posts.castShadow = true;
+    for (let i = 0; i < n5; i++) for (const k of [0, 1]) { this.o.position.set((k ? 1 : -1) * (W / 2 + 0.42), 0.55, -(i + 1) * 5 * TILE); this.o.rotation.set(0, 0, 0); this.o.scale.setScalar(1); this.o.updateMatrix(); posts.setMatrixAt(i * 2 + k, this.o.matrix); }
+    this.bar();
+  }
+  /** The beams of all gates, as wide as they are now. */
+  private bar(): void {
+    const g = gateOf(this.k.state()), v = g?.v ?? 9;
+    this.wide.forEach((w, i) => { const now = !!g && g.n === (i + 1) * 5, color = w < 0.99 ? "#5dffa0" : now && v <= 3 ? "#ffb53d" : "#ff3d64"; for (let b = 0; b < 3; b++) for (const k of [0, 1]) { const long = (W / 2) * w, x = (k ? 1 : -1) * (W / 2 - long / 2); this.o.position.set(x, 0.3 + b * 0.36, -(i + 1) * 5 * TILE); this.o.rotation.set(0, 0, 0); this.o.scale.set(w < 0.02 ? 0 : long, 0.075, 0.075); this.o.updateMatrix(); const n = i * 6 + b * 2 + k; this.gates.setMatrixAt(n, this.o.matrix); this.gates.setColorAt(n, this.c.set(color).multiplyScalar(1.7)); } });
+    this.gates.instanceMatrix.needsUpdate = true; if (this.gates.instanceColor) this.gates.instanceColor.needsUpdate = true;
   }
   private clear(all: boolean): void {
     const empty = (g: THREE.Group) => { for (const o of [...g.children]) { o.traverse((c) => c.userData.free?.()); o.removeFromParent(); } };
     empty(this.more); if (!all) return;
     empty(this.far); this.ship.clear(); this.beams = []; for (const t of this.trash) t.dispose(); this.trash = [];
   }
-  override dispose(): void { this.clear(true); }
+  override dispose(): void { this.clear(true); this.board.dispose(); this.sign.userData.free(); }
 
   /** Puts everything of one row where it belongs: in place, shaking, or on its way down. */
   private row(r: number): void {
@@ -196,7 +226,11 @@ export class TileStage extends Stage {
     const B = ACROSS + 2; set(this.bars!, r * B, 0, -0.13, -TILE / 2, W + 0.24, 0.2, 0.13, false);
     for (let i = 0; i <= ACROSS; i++) set(this.bars!, r * B + 1 + i, (i - ACROSS / 2) * TILE, -0.13, 0, i % ACROSS ? 0.12 : 0.22, i % ACROSS ? 0.18 : 0.3, TILE, safe && i % ACROSS > 0);
     for (const k of [0, 1]) set(this.neon!, r * 2 + k, (k ? 1 : -1) * (W / 2 + 0.13), 0.02, 0, 0.07, 0.07, TILE * 0.9);
-    this.coinAt.forEach((d, i) => { if (d.row !== r) return; const h = this.open.get(r * ACROSS + d.col), k = h && h.t > HANG ? smooth((h.t - h.end + 0.4) / 0.4) : 1; set(this.coins!, i, d.x, 0.015, d.z - z0, d.r * k, 1, d.r * k, k <= 0); });
+const on = this.lit[r];
+    this.coinAt.forEach((d, i) => {
+      if (d.row !== r) return; const up = smooth(this.stand[r * ACROSS + d.col]), h = this.open.get(r * ACROSS + d.col), k = (h && h.t > HANG ? smooth((h.t - h.end + 0.4) / 0.4) : 1) * on, size = d.r + (d.sr - d.r) * up;
+      o.position.set(d.x + (d.sx - d.x) * up, 0.015 + (d.sy - 0.015) * up, (d.z - z0) + (-TILE * 0.43 - (d.z - z0)) * up); o.rotation.set(up * 0.92, 0, 0); o.scale.set(size * k, 1, size * k); if (k <= 0.01 || hid) o.scale.setScalar(0); o.updateMatrix(); this.coins!.setMatrixAt(i, m.multiplyMatrices(base, o.matrix)); this.coins!.instanceMatrix.needsUpdate = true;
+    });
     for (const p of this.more.children) if (p.userData.row === r && t >= 0) p.visible = false;
   }
   private shatter(x: number, z: number, n: number, v = 1): void {
@@ -225,7 +259,16 @@ export class TileStage extends Stage {
       else { pose.body = "fall"; pose.spin = late * 7; pose.lean = late * 2.2; a.hero.obj.position.set(a.own.fx ?? a.x, -13 * late * late - 2 * late, a.own.fy ?? a.y); }
       a.own.deep = a.hero.obj.position.y;
     } else { a.own.air = 0; a.own.deep = 0; a.own.fx = a.x; a.own.fy = a.y; }
-    if (p.hold) { pose.body = "cheer"; pose.aim = Math.PI / 2; }
+    if (p.hold) { pose.body = "cheer"; pose.aim = Math.PI / 2; if (p.hold === "late") { pose.body = "stand"; pose.arms = "up"; } }
+    // Names of who falls or is far away only hide the bridge.
+    const mine = a.id === this.k.me, eye = this.k.actor(this.k.me), s = this.k.state();
+    a.own.head = !mine && s.phase !== "results" && (p.z < 0 || (eye && Math.hypot(a.x - eye.x, a.y - eye.y) > 13)) ? [-999, 0] : undefined;
+    // The last picture: everybody stands around the winner, behind the gate.
+    if (s.phase === "results") {
+      const n = Math.min(11, Math.max(0, p.place - 1)), t = (a.own.over = (a.own.over ?? 0) + pose.dt), k = Math.min(1, Math.max(0, t - 0.2 - n * 0.03) / 0.45), e = smooth(k), o = a.hero.obj.position, end = -this.rows * TILE, [x, z] = PLACES[n], [fx, fz] = (a.own.from ??= [o.x, o.z]);
+      const q = ((t / (n ? 0.5 + n * 0.03 : 0.62)) % 1), up = k < 1 ? Math.sin(k * Math.PI) * 2 : 4 * q * (1 - q) * (n ? 0.14 : 0.7);
+      o.set(fx + (x - fx) * e, Math.max(0, up), fz + (end + z - fz) * e); pose.body = k < 1 ? "fall" : n ? "stand" : "cheer"; pose.arms = n ? "up" : undefined; pose.speed = 0; pose.lean = 0; pose.spin = 0; pose.aim = Math.PI / 2 + Math.atan2(x, 9);
+    } else { a.own.over = 0; a.own.from = undefined; }
   }
   override update(dt: number): void {
     super.update(dt);
@@ -237,7 +280,7 @@ export class TileStage extends Stage {
     for (const t of s.things.values()) if (t.kind === "hole") { const r = rowAt(t.y), c = Math.round(t.x / TILE + 2), i = r * ACROSS + c, h = this.open.get(i); if (!h || h.t > h.end) this.open.set(i, { t: Math.max(0, pause - t.v), end: pause, burst: false }); }
     for (const [i, h] of this.open) {
       h.t += dt; const r = Math.floor(i / ACROSS), { x, y } = middle(r, i % ACROSS);
-      if (!h.burst && h.t > HANG) { h.burst = true; if (this.down[r] < 0) { this.shatter(x, y, this.k.mobile ? 14 : 26); const near = this.k.near(x, y); noise("shatter", near * 0.8); this.k.fx.burst(x, 0, y, 8, "#e8f8ff", { speed: 5, up: 4, size: 0.12, life: 0.6, glow: 1.6 }); } }
+      if (!h.burst && h.t > HANG) { h.burst = true; if (this.down[r] < 0) { this.shatter(x, y, this.k.mobile ? 14 : 26); const near = this.k.near(x, y); noise("shatter", near * 0.8); this.k.fx.sparks(x, 0, y, 12, "#dff4ff", { speed: 5, up: 4, life: 0.5, size: 0.05 }); } }
       if (h.t < HANG || h.t > h.end - 0.45 || h.burst) this.dirty.add(r);
       if (h.t > h.end) this.open.delete(i);
     }
@@ -248,36 +291,70 @@ export class TileStage extends Stage {
       if (this.down[r] >= 0 && this.down[r] < 2.4) { this.down[r] += dt; this.dirty.add(r); }
       if (r === gone && size.r > 0 && s.phase === "playing") this.dirty.add(r);
     }
+    const me = s.players.get(this.k.me), live = s.phase === "playing", here = me && me.inGame && live && me.z >= 0 && !me.hold ? rowAt(me.y) + 1 : -9, mine = me ? Math.max(0, Math.min(ACROSS - 1, colAt(me.x))) : -1, T_ = this.k.content().tiles.main;
+    // The faces of the tile in front of you stand up, so that your own head does not hide them. In the dark run they are only there now and then.
+    for (const t of s.things.values()) if (t.kind === "gate" && t.a && !this.openedAt.has(t.n)) this.openedAt.set(t.n, this.time);
+    for (let r = 0; r < this.rows; r++) {
+      let on = 1; if (kindOf(r, this.rows) === DARK) { const at = this.openedAt.get(Math.floor(r / 5) * 5), t = at === undefined ? 0 : this.time - at - T_.dark; if (t > 0 && live && me?.inGame) on = t % T_.every > T_.every - T_.glimpse ? 1 : 0; }
+      for (let c = 0, i = r * ACROSS; c < ACROSS; c++, i++) { const up = r === here && c === mine && on > 0 ? 1 : 0, a = this.stand[i]; if (a !== up) { this.stand[i] = up > a ? Math.min(1, a + dt * 7) : Math.max(0, a - dt * 9); this.dirty.add(r); } }
+      const b = this.lit[r]; if (b !== on) { this.lit[r] = on > b ? Math.min(1, b + dt * 9) : Math.max(0, b - dt * 5); this.dirty.add(r); }
+    }
     for (const r of this.dirty) this.row(r);
+    this.gate(dt, me);
+    // Where your NO is going to land.
+    if (me && live && me.inGame && me.barrierCd <= 0) { const to = aimed(s, this.k.me); if (to) { const m = middle(to.row, to.col); this.k.marks.ring(m.x, m.y, TILE * 0.43, this.k.color(this.k.me), { alpha: to.who ? 1 : 0.75, width: 0.07 }); } }
     // Pieces of glass, all the way down to the street.
     let n = 0; const o = this.o;
     for (const b of this.bits) { if (!b || b.t <= 0) continue; b.t -= dt; b.v.y -= 19 * dt; b.p.addScaledVector(b.v, dt); b.r.x += b.w.x * dt; b.r.y += b.w.y * dt; b.r.z += b.w.z * dt; o.position.copy(b.p); o.rotation.copy(b.r); o.scale.setScalar(b.s); o.updateMatrix(); this.shards.setMatrixAt(n++, o.matrix); }
     this.shards.count = n; if (n) this.shards.instanceMatrix.needsUpdate = true; this.shards.visible = n > 0;
+    // At the end the sign goes up, to make room for the winner.
+    this.finish.position.y += ((s.phase === "results" || (size.z > 0 && size.z < 0.02) ? (innerHeight > innerWidth ? 7 : 5.7) : 3.2) - this.finish.position.y) * Math.min(1, dt * 7);
     // The city lives.
     this.traffic?.update(dt); this.fans?.update(dt);
     const T = this.time, end = -this.rows * TILE; this.ship.position.set(-9 + Math.sin(T * 0.05) * 9, 8.4 + Math.sin(T * 0.4) * 0.4, end - 26); this.ship.rotation.set(0, Math.sin(T * 0.05 + 1.2) * 0.12, Math.sin(T * 0.5) * 0.03);
     this.beams.forEach((b, i) => { b.rotation.set(-0.5 + Math.sin(T * 0.31 + i * 2) * 0.25, 0, Math.sin(T * 0.43 + i * 2.6) * 0.5); });
     this.crosses = this.crosses.filter((c) => { if ((c.t -= dt) > 0) return true; c.s.visible = this.down[c.s.userData.row] < 0; return false; });
-    this.done = s.players.get(this.k.me)?.hold ? this.done + dt : 0;
+    this.done = me?.hold === "done" ? this.done + dt : 0;
     if (this.party > 0) { this.party -= dt; for (const [x, z] of this.cannons) if (Math.random() < dt * 9) this.k.fx.confetti(x, 1.6, z, 14, { speed: 8, up: 11 }); }
+  }
+  /** The gate that everybody waits for, the time, and the words that say what comes next. */
+  private gate(dt: number, me: Player | undefined): void {
+    const s = this.k.state(), g = gateOf(s), size = sizeOf(s)!, live = s.phase === "playing", T = this.k.content().tiles.main; let move = !!g && g.v < T.gate;
+    this.wide.forEach((w, i) => { if (this.openedAt.has((i + 1) * 5) && w > 0) { this.wide[i] = Math.max(0, w - dt * 3); move = true; } });
+    if (move || this.time < 0.5) this.bar();
+    this.sign.visible = !!g; const n = [...s.players.values()].filter((p) => p.inGame).length, runs = !!g && g.v < T.gate;
+    if (g) { this.sign.position.z = -g.n * TILE; const beat = runs && g.v < 3 ? 1 + 0.18 * Math.max(0, (g.v % 1) - 0.6) / 0.4 : 1; for (const o of this.sign.children) o.scale.setScalar(beat); this.write(runs ? String(Math.ceil(g.v)) : `${Math.round(g.r)}/${n}`, runs ? `${Math.round(g.r)}/${n}` : "", runs && g.v < 3 ? "#ffb53d" : "#ff5a7c"); }
+    // The clock is about what happens next: the gate that opens, or the bridge that comes down.
+    const here = me && me.meter >= (g ? g.n - 1 : 1e9), left = !live ? null : size.z > 0 ? size.z : runs ? g!.v : null;
+    this.board.clock(left === null ? null : String(Math.ceil(left)), left === null ? 0 : Math.ceil(left), size.z > 0 && size.z < 10 || (!!left && !size.z && left < 3.01)); this.board.update(dt);
+    if (live && me?.inGame) {
+      const run = here ? g!.n : me.meter < 0 && s.timer < 4 ? 0 : -1;
+      if (run >= 0 && run !== this.told) { this.told = run; const [big, small, color] = RUNS[kindOf(run, this.rows)]; this.board.call(`${big}!`, small, color, 2.3); }
+    } else if (!live) { this.board.hush(); if (s.phase === "countdown") this.told = -2; }
   }
   override camera(at: Place, _self: Player | undefined, overview: boolean): Shot {
     // At the very end everybody looks at the winner.
-    const s = this.k.state(), over = s.phase === "results"; if (over) at = [...s.players.values()].find((p) => p.place === 1 && p.alive) ?? at;
-    const up = innerHeight > innerWidth, y = overview && !over ? 1 : at.y, me = this.k.actor(this.k.me), deep = !overview && !over ? Math.min(0, me?.own.deep ?? 0) : 0;
+    const s = this.k.state(), over = s.phase === "results", up = innerHeight > innerWidth, y = overview ? 1 : at.y, me = this.k.actor(this.k.me), deep = !overview && !over ? Math.min(0, me?.own.deep ?? 0) : 0, end = -this.rows * TILE;
     // Look after yourself when you fall.
-    this.low += (Math.max(-9, deep * 0.6) - this.low) * 0.14;
-    const x = at.x * (up ? 0.36 : 0.4), end = -this.rows * TILE;
-    if (over) return { from: [x * 0.5 + 2.6, 4.6, Math.max(y, end - 8) + 11.5], to: [x * 0.6, 1.5, Math.min(y, end - 2) - 1] };
-    // First everybody cheers for you. Then you look back at the others, who are still out there.
-    if (this.done > 0 && this.done < 2) return { from: [x * 1.25, 2.9, end + 4.2], to: [x * 2.1, 1.25, end - 3] };
-    if (this.done) return { from: [x * 0.4, up ? 3.9 : 3.3, end - 9.6], to: [x * 0.3, 0.3, end + 7] };
-    return up ? { from: [x, 15.6, y + 11.2], to: [x, this.low, y - 6.4 - this.low * 0.3] } : { from: [x, 7.9, y + 9.7], to: [x, this.low, y - 5.6 - this.low * 0.5] };
+    this.low += (Math.max(-6, deep * 0.45) - this.low) * 0.14;
+    if (over) return up ? { from: [0, 6.4, end + 14.5], to: [0, 0.4, end - 6.5] } : { from: [Math.sin(this.time * 0.3) * 0.7, 2.9, end + 3.6], to: [0, 1.7, end - 6.5] };
+    // Everything came down, and everybody is on the other side.
+    if (_self?.hold && this.finish.position.y > 3.6) return { from: [0, up ? 7 : 4.6, end + (up ? 14 : 6)], to: [0, 0.8, end - 6] };
+    // First everybody cheers for you, in front of the gate. Then you see the others, who are still out there.
+    if (this.done > 0 && this.done < 2.1) return { from: [at.x * 0.6, up ? 2.7 : 2.2, end + (up ? 9.4 : 6.4)], to: [at.x * 0.85, up ? 1.7 : 1.9, end - 2] };
+    if (this.done) return up ? { from: [7, 20, end + 1], to: [0, 0, end + 7] } : { from: [10.6, 8.2, end + 1.8], to: [0.6, 0, end + 6.4] };
+    const x = at.x * (up ? 0.12 : 0.4);
+    return up ? { from: [x, 22.5, y + 16.5], to: [x, this.low, y - 0.6 - this.low * 0.3] } : { from: [x, 10.4, y + 8.8], to: [x, this.low, y - 3.7 - this.low * 0.5] };
   }
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
-    const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.45;
-    if (f.what === "push") { play("dash", near, 0.8); this.k.actor(f.id)?.hero.act("throw"); }
+    const F = this.k.fx, me = this.k.state().players.get(this.k.me), mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.45;
+    if (f.what === "push") { play("dash", near, 0.8); this.k.actor(f.id)?.hero.act("throw"); const c = Math.cos(f.a), d = Math.sin(f.a); F.smoke(f.x + c * 0.7, 0.7, f.y + d * 0.7, 3, "#ffffff", { a: f.a, cone: 0.7, speed: 3, up: 0.6, size: 0.26, life: 0.3, alpha: 0.6 }); }
+    if (f.what === "tick") sound("tick", 0.8, f.n === 1 ? 1.5 : 1.1);
+    if (f.what === "gate") { play("dash", 0.8, 0.6); sound("ding", 0.6, 1.4); const r = f.n - 1, mine_ = me?.inGame && me.meter >= r; if (mine_) { this.board.call("GO!", f.n + 5 >= this.rows ? "Last run. Then it all comes down" : "", "#7dffb0", 0.8); } for (const x of [-1, 1]) F.sparks(x * W * 0.45, 0.8, f.y, 8, "#8dffb8", { speed: 4, up: 3, life: 0.4 }); }
+    if (f.what === "there" && mine) { sound("ding", 0.7); F.ring(f.x, f.y, 1.5, "#8dffb8", 0.4); }
+    if (f.what === "fooled" && mine) { play("win", 0.35, 1.3); }
+    if (f.what === "collapse") { noise("groan", 1, 0.7); noise("ooh", 0.8); F.shake(0.5); this.board.call("IT ALL FALLS!", "", "#ff7a6b", 1.4); }
     if (f.what === "no") { sound("honk", mine ? 0.5 : near * 0.8, 1.5); this.k.actor(f.id)?.hero.act("throw"); }
     if (f.what === "fall" || f.what === "drop") {
       noise("crack", near * 1.3); setTimeout(() => sound("whistle", near, 1.1), 380);
@@ -289,23 +366,22 @@ export class TileStage extends Stage {
     if (f.what === "finish") {
       play(mine ? "win" : "ko", mine ? 1 : 0.5); this.fans?.cheer(1); noise("roar", mine ? 1 : 0.5);
       if (f.n === 1) { this.party = 2.2; play("boom", 0.5); } for (const [x, z] of this.cannons) F.confetti(x, 1.6, z, f.n === 1 ? 50 : 20, { speed: 9, up: 12 });
-      for (const c of [this.k.color(f.id), "#ffffff"]) F.burst(f.x, 1.4, f.y, 12, c, { speed: 6, up: 8, size: 0.2, life: 1.1 });
     }
     return true;
   }
   override buttons(p: Player): [string, string] { return p.hold ? ["", ""] : ["Push", "Shout NO"]; }
   override how(): [string, string] { return ["Push", "Shout NO at a tile. Or lie"]; }
   override ready(p: Player, b: 0 | 1): number { const T = this.k.content().tiles.main; return 1 - (b ? p.barrierCd / T.warnPause : p.dashCd / T.pushPause); }
-  override score(p: Player): string { return p.hold ? "there" : String(Math.round(p.score)); }
+  override score(p: Player): string { return String(Math.round(p.score)); }
   /** Every hint is there for a while, and then it makes room for the view. */
   private hint = ""; private since = 0;
   override status(p?: Player): string { const text = this.advice(p); if (text !== this.hint) { this.hint = text; this.since = this.time; } return this.time - this.since < 5.5 ? text : ""; }
   private advice(p?: Player): string {
-    const s = this.k.state(), size = sizeOf(s), v = Math.round(size?.v ?? 1), row = p ? rowAt(p.y) : -1;
+    const s = this.k.state(), size = sizeOf(s), v = Math.round(size?.v ?? 1), row = p ? rowAt(p.y) : -1, g = gateOf(s);
     if (!p || s.phase !== "playing" || p.hold) return "";
-    if (size && size.r > 0 && row - size.r < 2.5) return "Run! It breaks behind you";
-    if (wild(row + 1, this.rows)) return "Don't count. Ask the others!";
-    if (row < 9) return v === 1 ? "No face on it? Then it's YOUR trap" : `Always ${v} faces. Only ${v - 1}? It's YOUR trap`;
+    if (size && size.r < Math.floor((row + 1) / 5) * 5 - 1 && size.r > 0 && row - size.r < 2.5) return "Run! It breaks behind you";
+    if (g && row === g.n - 1) return g.v > 3 ? "Look ahead. Where can you go?" : "";
+    if (kindOf(row + 1, this.rows) === COUNT && !safeRow(row + 1, this.rows)) return v === 1 ? "No face on it? Then it's YOUR trap" : `Always ${v} faces. Only ${v - 1}? It's YOUR trap`;
     return "";
   }
 }
