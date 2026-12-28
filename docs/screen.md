@@ -55,6 +55,8 @@ The card stays for nine seconds, and two more for every law and for a stake. Eve
 
 ## The order
 
+During play each `.gh-row` has the player’s `data-id` and current `data-place`. Use these when watching a round from another page. On phones the board keeps your own row in the corner whatever your place is, and hides some other rows.
+
 There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. The ending has room for two or three winners. Don't toss a coin: nobody can see why they lost.
 
 ## What is at stake

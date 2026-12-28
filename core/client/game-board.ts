@@ -31,6 +31,7 @@ export class Board {
   private row(p: Someone): Row {
     const rank = el("i", { className: "rank" }), name = el("span", { className: "name" }), value = el("b", { className: "value" }), hearts = el("span", { className: "hearts" }), pic = el("i", { className: "pic" }, face(p.color, p.skin)), tie = el("small", { className: "tie" }), box = el("div", {}, rank, pic, el("div", { className: "what" }, name, el("div", {}, value, hearts, tie)));
     const root = el("div", { className: "gh-row" }, box);
+    root.dataset.id = p.id;
     root.style.setProperty("--c", p.color); this.root.append(root);
     const r: Row = { root, box, rank, tie, name, value, hearts, most: 0, had: -1, points: 0, text: "", out: !!p.out, outAt: 0, x: -1, y: -1, key: "", place: 0, moving: 0 };
     r.root.classList.toggle("out", r.out);
@@ -99,6 +100,8 @@ export class Board {
     const near = (a?: Someone, b?: Someone) => !!a && !!b && lives && !a.out && !b.out && a.hearts === b.hearts && Math.round(a.points ?? 0) !== Math.round(b.points ?? 0);
     sorted.forEach((p, i) => {
       const r = this.rows.get(p.id)!, mine = p.id === f.me, place = same || (!lives && !(p.points ?? 0) && !mine) ? 0 : places[i];
+      // A game watching this round needs the real place even when a phone pins the player to one corner.
+      if (r.root.dataset.place !== String(places[i])) r.root.dataset.place = String(places[i]);
       let x = 0, top = 0, show = true, h = high;
       if (!small) { h = mine ? high * 1.26 : high; top = y; y += h; }
       else if (mine) h = own;
