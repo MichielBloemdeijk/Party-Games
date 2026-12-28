@@ -151,4 +151,4 @@ body.show :is(#chips, #small, #plates, #touch, #hud .gh-list, #hud .gh-acts, #hu
 /* Lives: small enough for four next to each other, and on a phone one heart with a number in it. */
 #gh .gh-row.me .hearts svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
 #gh .gh-board.small .hearts { counter-reset: lives; display: grid; place-items: center; width: calc(17 * var(--u)); height: calc(17 * var(--u)); } #gh .gh-board.small .hearts svg { grid-area: 1 / 1; width: calc(18 * var(--u)); height: calc(18 * var(--u)); } #gh .gh-board.small .hearts svg:not(.lost) { counter-increment: lives; z-index: 1; }
-#gh .gh-board.small .hearts::after { content: counter(lives); grid-area: 1 / 1; z-index: 2; font: 800 calc(11 * var(--u))/1 var(--title); color: #fff; } #gh .gh-board.small .gh-row.out .hearts { display: none; }
+#gh .gh-board.small .hearts:has(svg)::after { content: counter(lives); grid-area: 1 / 1; z-index: 2; font: 800 calc(11 * var(--u))/1 var(--title); color: #fff; } #gh .gh-board.small .gh-row.out .hearts { display: none; }
