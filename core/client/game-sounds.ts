@@ -52,8 +52,8 @@ export const sounds = {
   /** A wooden tick rising over the last ten seconds. */
   tick(left: number): void {
     const f = 620 + (10 - left) * 46;
-    note("triangle", f * 1.08, f, 0.09, 0.16, 0, 0.003);
-    note("sine", f * 2.5, f * 2.5, 0.055, 0.07, 0, 0.002);
+    note("triangle", f * 1.08, f, 0.09, 0.3, 0, 0.003);
+    note("sine", f * 2.5, f * 2.5, 0.055, 0.12, 0, 0.002);
     if (left <= 5) drum(0.48);
   },
   /** Something good happened on the board. */
