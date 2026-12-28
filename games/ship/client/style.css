@@ -14,7 +14,7 @@
 
 #cross { position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; border: 1.5px solid #fff; box-shadow: 0 0 3px #000, inset 0 0 2px #000; }
 #say, #hint, #fly { position: absolute; left: 50%; translate: -50% 0; max-width: calc(100vw - 32px); text-align: center; text-wrap: balance; text-shadow: 0 1px 3px #000, 0 0 2px #000; font-weight: 600; }
-#say { top: calc(50% + 26px); font-size: 16px; }
+#say { top: 17%; font-size: 16px; }
 #say:not(:empty) { padding: 6px 12px; border-radius: 10px; background: #161b29d9; text-shadow: none; }
 #hint { bottom: 206px; color: var(--dim); }
 #fly { top: 64px; font-size: 16px; }
@@ -406,3 +406,25 @@ body #panel.visit { width: min(1080px, calc(100vw - 24px)); max-height: calc(100
 body:has(#panel.visit:not([hidden])) :is(#way, #turn, #bar, #tip, #acts, #hint, #say, #plates, #teach, #touch, #grab) { visibility: hidden; }
 #tray .stats:empty { display: none; } #tray .stats { background: #fff6e2; color: #1b2550; border: 3px solid var(--ink); font: 800 16px/1 var(--title); padding: 7px 14px 9px; }
 #tray .stats.scale { display: inline-flex; align-items: center; gap: 9px; } #tray .stats.scale::before { content: ""; width: 46px; height: 26px; rotate: var(--tip); transition: rotate .4s var(--spring); background: radial-gradient(circle at 8px 19px, #e2524a 0 6px, #0000 7px), radial-gradient(circle at 38px 19px, #3f82d8 0 6px, #0000 7px), linear-gradient(var(--ink), var(--ink)) 4px 8px/38px 4px no-repeat, linear-gradient(var(--ink), var(--ink)) 21px 2px/4px 24px no-repeat; }
+
+/* The small things that happen aboard: a sign above them, and the photo that comes out of the camera. */
+#moment { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 7px; padding: 7px 16px 9px 11px; background: #ffc93c; color: #1b2550; border: 3px solid var(--ink); border-radius: 12px; box-shadow: inset 0 -5px 0 #e09a1f, 0 4px 0 #0005; font: 800 21px/1 var(--title); white-space: nowrap; pointer-events: none; will-change: transform; }
+#moment[hidden] { display: none; }
+#moment b { animation: moment-b .5s cubic-bezier(.3, 1.8, .5, 1); }
+#moment::after { content: ""; position: absolute; left: 50%; bottom: -13px; margin-left: -11px; border: 11px solid #0000; border-top-color: var(--ink); border-bottom: 0; }
+#moment[data-side="l"]::after { left: -14px; bottom: 50%; margin: 0 0 -11px; border: 11px solid #0000; border-right-color: var(--ink); border-left: 0; } #moment[data-side="r"]::after { left: auto; right: -14px; bottom: 50%; margin: 0 0 -11px; border: 11px solid #0000; border-left-color: var(--ink); border-right: 0; }
+#moment span { display: grid; font-size: 25px; } #moment > i { position: absolute; left: 6px; right: 6px; bottom: 1px; height: 3px; border-radius: 3px; background: linear-gradient(#7a4a00, #7a4a00) left / calc(var(--k) * 100%) 100% no-repeat; opacity: .55; } #moment s { display: none; }
+#moment.count { font-size: 46px; padding: 6px 22px 10px 14px; background: #ff5a4d; color: #fff6e2; box-shadow: inset 0 -6px 0 #c0322c, 0 4px 0 #0005; } #moment.count span { font-size: 38px; }
+@keyframes moment-b { from { transform: scale(.4) rotate(-9deg); } }
+#flash { position: fixed; inset: 0; background: #fff; opacity: 0; pointer-events: none; z-index: 6; } #flash.on { animation: flash .7s ease-out; } @keyframes flash { from { opacity: .95; } to { opacity: 0; } }
+.polaroid { position: fixed; z-index: 5; right: calc(var(--safe-r, 0px) + 26px); bottom: 118px; width: min(300px, 46vw); padding: 11px 11px 9px; background: #fbf7ec; border-radius: 4px; box-shadow: 0 10px 26px #0008, inset 0 0 0 1px #0001; transform: rotate(4deg); animation: polaroid .8s cubic-bezier(.2, 1.4, .4, 1); pointer-events: none; }
+.polaroid canvas { display: block; width: 100%; animation: develop 2.4s ease-out; } .polaroid b { display: block; margin-top: 9px; text-align: center; font: 700 19px/1.1 var(--title); color: #2b3050; overflow: hidden; text-overflow: ellipsis; }
+.polaroid.off { transition: transform .6s ease-in, opacity .6s; transform: translateY(-60vh) rotate(-14deg) scale(.4); opacity: 0; }
+@keyframes polaroid { from { transform: translateY(120%) rotate(-16deg); } } @keyframes develop { from { filter: brightness(2.1) saturate(.1) sepia(.7); } to { filter: none; } }
+@media (orientation: portrait) { .polaroid { right: 50%; margin-right: max(-150px, -23vw); bottom: 300px; } }
+@media (max-height: 480px) { .polaroid { width: 200px; bottom: 90px; right: 120px; } #moment { font-size: 17px; } }
+/* What you can always do stands next to you, so that the middle of the picture stays free. */
+body:not(.touch):not(.flies) #hud #acts { left: calc(50% + 62px); translate: none; bottom: 34px; justify-content: flex-start; max-width: calc(50vw - 80px); }
+body:not(.touch):not(.flies) #hud :is(#tip, #grab.alone) { bottom: 128px; } body:not(.touch):not(.flies) #hud #grab:not(.alone) { bottom: 186px; }
+@media (orientation: portrait) { body.touch #hud#hud > #say { top: calc(var(--safe-t) + 54px); left: 12px; translate: none; max-width: calc(100vw - 130px); font-size: 18px; } }
+@media (max-height: 520px) { body.touch #hud#hud > #say { top: calc(var(--safe-t) + 54px); left: 12px; translate: none; max-width: 38vw; font-size: 17px; } }

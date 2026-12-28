@@ -68,6 +68,9 @@ export type Sticker = SchemaType<typeof Sticker>;
 export const Thing = schema({ kind: t.string(), x: t.float32(), y: t.float32(), z: t.float32(), by: t.string().default("") }, "Thing");
 export type Thing = SchemaType<typeof Thing>;
 
+/** A small thing that happens aboard, see moments.ts. `k` is empty when there is none, `left` are seconds and `n` how many people are at it. */
+export const Moment = schema({ k: t.string().default(""), x: t.float32().default(0), y: t.float32().default(0), z: t.float32().default(0), a: t.float32().default(0), left: t.uint8().default(0), n: t.uint8().default(0) }, "Moment");
+
 /** The ship of one person. Its rooms lie `slot` times GAP away in x, so everybody has their own place on the ground. */
 export const Ship = schema({
   slot: t.uint8().default(0), color: t.uint8().default(0),
@@ -82,6 +85,7 @@ export const Ship = schema({
   at: t.uint8().default(0), // has landed there, plus one
   lift: t.uint16().default(0), liftX: t.int8().default(0), liftY: t.int8().default(0), liftS: t.uint8().default(0), // the room that hangs in the glove, where it goes, and how long that takes in tenths of a second
   foam: t.uint8().default(0), // seconds, after the car wash
+  fun: t.ref(Moment),
   hook: t.string().default(""), // only for a loose room: the ship that pulls it in
 }, "Ship");
 export type Ship = SchemaType<typeof Ship>;
@@ -206,6 +210,7 @@ export type Fx =
   | { k: "built" | "folded"; ship: string; x: number; y: number }
   | { k: "put"; ship: string; id: number }
   | { k: "shaken"; ship: string }
+  | { k: "moment"; ship: string; what: string; does: "done" | "gone"; x: number; y: number; who: string }
   | { k: "came"; id: string; ship: string }
   | { k: "throw"; id: string }
   | { k: "glove"; id: string; to: string }

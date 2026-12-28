@@ -15,7 +15,7 @@ const TAU = Math.PI * 2;
 /** Turns something that is drawn upright, looking to +z, onto the wall that it hangs on. */
 const wall = (...o: THREE.Object3D[]): THREE.Group => { const g = group(...o); g.quaternion.set(0, Math.SQRT1_2, Math.SQRT1_2, 0); return g; };
 const WOOD = "#a06a3a", BRASS = "#d8a54a";
-const rope = (pts: P3[], r: number, m: THREE.Material, n = 24, round = 5) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n, r, round), m);
+export const rope = (pts: P3[], r: number, m: THREE.Material, n = 24, round = 5) => mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((p) => new THREE.Vector3(...p))), n, r, round), m);
 /** Moves like something on a string: it swings when you come by, and slowly stops. */
 function swinging(o: THREE.Object3D, soft = 1): (dt: number, a: Around) => void {
   let x = Math.random() * 0.06, z = 0, vx = 0, vz = 0; const was = new THREE.Vector3(9, 9, 9), base = o.rotation.clone(), phase = Math.random() * 9;

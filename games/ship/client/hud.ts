@@ -16,6 +16,7 @@ import { colorOfHome } from "./home.ts";
 import { KEYS } from "./keys.ts";
 import type { Desk, Tools } from "./tools.ts";
 import type { ShipView } from "./view.ts";
+import { MomentSign } from "./moments.ts";
 import { war } from "./war.ts";
 
 const title = (name: string) => name.replace(/^the /, "").replace(/^./, (c) => c.toUpperCase());
@@ -57,10 +58,11 @@ export class ShipHud {
   private where = "";
   private said = { text: "", until: 0 };
   private taught = 0;
+  private moment = new MomentSign($("hud"));
   private desk: Desk; private view: ShipView; private tools: Tools;
 
   constructor(desk: Desk, view: ShipView, tools: Tools, menu: () => void, use: () => void, glove: () => void, act: (code: string) => void) {
-    this.desk = desk; this.view = view; this.tools = tools;
+    this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => this.say(t));
     $("info").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: menu }, sign("menu")), el("div", {}, this.name));
     for (const q of this.posts) { $("plates").append(q.e); q.e.addEventListener("pointerdown", (v) => { v.stopPropagation(); q.tap(); }); }
     this.tip.after(this.grab);
@@ -81,6 +83,8 @@ export class ShipHud {
     const { state, me } = this.desk, p = state.players.get(me)!, ship = state.ships.get(p.ship), free = this.tools.free, show = visible && !!ship;
     for (const e of [this.bar, $("cross"), this.tip, this.grab, this.acts, this.goes, this.way, $("say")]) e.hidden = !show;
     this.plate(show);
+    if (this.view.moments.what === "photo" && ship?.fun.n && ship.fun.left < 5) this.said.until = 0;
+    this.moment.update(this.view.moments, ship?.fun, this.view.camera, (v) => this.view.near.obj.localToWorld(v), show && !p.on && !p.seat && !this.view.orbit && !this.tools.paper && (this.desk.me === p.ship || state.ships.has(p.ship)));
     if (!show || !ship) return;
     const owner = state.players.get(p.ship), sits = !p.on && ship.pieces.get(String(p.seat))?.what === "captain", pilot = !!p.seat && !p.on && !sits, home = homeAt(state, p.on);
     setText(this.name, home ? (home.id === me ? "Your planet" : title(home.name)) : p.on ? `On ${placeAt(state, p.on)?.name ?? "a planet"}` : p.ship === me ? "Your ship" : `The ship of ${owner?.name ?? (this.desk.state.names.get(p.ship) || "somebody")}`);

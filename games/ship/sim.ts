@@ -4,8 +4,8 @@ import { BAG_ART, FACES, FOUND_ART, FREE_ART, START_ART, photoOf, printOf } from
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { FIRST_SHIP, adrift, connected, ensureBridge, entry, looseOf, furnish, isInside, newRoom, plainPiece, planOf, readPiece, readPlan, refit, shake, trimOf, weightOf, whyNot, enginesOf, type Plan, type Square, type Trim } from "./build.ts";
 import { Loot, newLedger, newPerson, type Ledger, type LootHost, type Person } from "./crates.ts";
-import { GAP, SIDES, deckOf, isFree, roomAt, spots, type Deck } from "./deck.ts";
-import { Crane, Glove } from "./glove.ts";
+import { GAP, SIDES, deckOf, foyer, isFree, roomAt, spots, type Deck } from "./deck.ts";
+import { Crane, Glove, wayOut } from "./glove.ts";
 import { Derby } from "./derby.ts";
 import { Homes, homeAt, placeAt } from "./home.ts";
 import { Thief, newStolen, type Stolen } from "./thief.ts";
@@ -24,6 +24,7 @@ import { Out, PERKS, Piece, Player, Room, Ship, ShipState, Show, Thing, Worn, ty
 import type { Content } from "./spec.ts";
 import { clean, plain, readSticker, stick, type StickerData } from "./stickers.ts";
 import { roll, rollOf, wake, type Roll } from "./things.ts";
+import { Moments } from "./moments.ts";
 import { Toys } from "./toys.ts";
 
 interface PlayerMeta extends MatchMeta {
@@ -64,7 +65,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
   readonly crane: Crane;
   readonly outings: Outings;
   readonly thief: Thief;
-  readonly toys: Toys;
+  readonly toys: Toys; readonly moments: Moments;
   /** The race and the scrapyard. */
   readonly derby: Derby;
   readonly homes: Homes;
@@ -93,7 +94,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     this.glove = new Glove({
       state: this.state, get rules() { return sim.content.glove.main; }, deck: (id) => this.deck(id), ship: (id) => this.state.ships.get(id), say: (id, text) => this.say(id, text), emit: this.emit,
       take: (id, p, t) => this.hold(id, p, t), drop: (p, speed) => this.drop(p, p.ship, speed),
-      settle: (p, d) => { const [x, y] = this.spot(p, d, p.x - d.ox, p.y); Object.assign(p, { x: Math.fround(x + d.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0 }); },
+      settle: (p, d) => { const [x, y] = this.spot(p, d, p.x - d.ox, p.y, true); Object.assign(p, { x: Math.fround(x + d.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0 }); },
     });
     this.thief = new Thief({
       state: this.state, rng: this.rng, get rules() { return sim.rules; }, get steal() { return sim.content.steal.main; }, uid: () => String(this.uid++), say: (id, text) => this.say(id, text), emit: this.emit, deck: (id) => this.deck(id),
@@ -110,6 +111,17 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
       dye: (id, color, seconds) => { this.state.players.get(id)!.paint = color + 1; this.meta.get(id)!.washed = seconds; },
       known: () => [...new Set([...Object.keys(this.loot.ledger.people), ...this.loot.ledger.waiting.flat()])],
       nameOf: (id) => this.state.players.get(id)?.name || this.state.names.get(id) || this.loot.ledger.names?.[id] || (this.store?.read(id) as { name?: string } | null)?.name || "",
+    });
+    this.moments = new Moments({
+      state: this.state, rng: this.rng, get rules() { return sim.rules; }, deck: (id) => this.deck(id), say: (id, text) => this.say(id, text), emit: this.emit,
+      has: (id, art) => this.person(id).album.includes(art), made: (id, art) => this.made(id, art),
+      hang: (id, art, room, dx, dy, side) => {
+        const by = "the-camera", out = (C / 2 - 0.06) * 1000, s = this.state.ships.get(id)!; this.state.names.set(by, "The camera");
+        // Its last six stay, so that it never pushes out what a friend made.
+        const old = [...s.stickers].filter(([, q]) => s.authors[q.by] === by).map(([k]) => k).sort((a, b) => Number(a) - Number(b)); for (const k of old.slice(0, Math.max(0, old.length - 5))) s.stickers.delete(k);
+        const got = stick(s, id, by, { to: room, art, size: 40, turn: (Math.floor(this.rng() * 13) + 250) & 255, x: Math.round(dx * out + dy * side * 1000), y: Math.round(dy * out + dx * side * 1000), z: 2230, nx: -dx * 127, ny: -dy * 127, nz: 0 }, String(this.uid++), this.rules);
+        if (got) { this.save(id); this.emit({ k: "stick", ship: id, id: by, s: got }); }
+      },
     });
     this.homes = new Homes({
       state: this.state, rng: this.rng, store: this.store, get rules() { return sim.rules; }, get time() { return sim.time; }, say: (id, text) => this.say(id, text), emit: this.emit, owns: (id, art) => this.owns(id, art),
@@ -228,16 +240,18 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     if (!d) return;
     this.glove.free(id);
     if (p.holds) this.drop(p, p.ship);
-    const [x, y] = this.spot(p, d, ...entry(this.state.ships.get(ship)!));
+    const at = entry(this.state.ships.get(ship)!), hall = p.bot ? null : foyer(d, ...at), [x, y] = this.spot(p, d, ...(hall ? [hall[0], hall[1]] as const : at));
     const rooms = [...d.rooms.values()].map(([, q]) => q), cx = (rooms.reduce((n, q) => n + q.x, 0) / rooms.length) * C - x, cy = (rooms.reduce((n, q) => n + q.y, 0) / rooms.length) * C - y;
-    Object.assign(p, { ship, on: 0, seat: 0, x: Math.fround(x + d.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0, ground: true, aim: Math.atan2(cy, cx), pitch: 0, dance: false, tumble: false });
+    Object.assign(p, { ship, on: 0, seat: 0, x: Math.fround(x + d.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0, ground: true, aim: hall && x === hall[0] && y === hall[1] ? hall[2] : Math.atan2(cy, cx), pitch: 0, dance: false, tumble: false });
     const m = this.meta.get(id);
     if (m) m.go = false, m.lean = 0;
   }
   /** The free place closest to a point, a step away from everybody. */
-  private spot(p: Player, d: Deck, x: number, y: number): [number, number] {
+  private spot(p: Player, d: Deck, x: number, y: number, open = false): [number, number] {
     const others = [...this.state.players.values()].filter((q) => q !== p && q.alive && !q.on && Math.abs(q.x - d.ox) < GAP / 2), all = [...spots(d), ...spots(d, 0.33)];
     const far = ([a, b]: [number, number]) => Math.hypot(a - x, b - y) + (others.some((q) => Math.hypot(q.x - d.ox - a, q.y - b) < 1.2) ? 100 : 0);
+    // After a throw also a place that you can walk away from.
+    if (open) { const s = all.sort((a, b) => far(a) - far(b)).find(([a, b]) => wayOut(d, { x: a + d.ox, y: b, z: 0 })); if (s) return s; }
     return all.reduce((best, s) => (far(s) < far(best) ? s : best), all[0] ?? [x, y]);
   }
 
@@ -984,6 +998,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     this.glove.tick(dt);
     this.thief.tick(dt);
     this.toys.tick(dt);
+    this.moments.tick(dt);
     this.crane.tick(dt);
     this.outings.tick(dt);
     this.homes.tick(dt);
