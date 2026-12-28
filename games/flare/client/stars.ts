@@ -244,7 +244,7 @@ export class Stars {
       if (hot > 0.02) { { const k = Math.min(1, hot * 6); c.lerp(HOT, k); e.lerp(BLOOD, k); } } if (ash > 0.02) { c.lerp(COAL, ash); e.lerp(CINDER, ash); } if (white > 0.02) { c.lerp(PALE, white); e.lerp(PALE, white); }
       const power = s.power * (mine || hot > 0.02 ? 1.12 : 0.54) * lit * (1 + 0.35 * thump), wide = (s.wide + hot * (big > 1.04 && !this.staged ? 2.2 : 1)) * (ash > 0.5 ? 0.6 : 1);
       if (hero) this.glow.copy(c).lerp(PALE, 0.25);
-      if (this.skin) this.body(i, x, y0, z, r * (hero ? 1 : 1.35 * (s0.size < 0.3 ? mix(SMALL, 1, Math.min(1, hot)) : 1)), hot, ash, cold, mix(0.45, 1, Math.min(1, lit)) * (1 + white * 1.5), hero);
+      if (this.skin) this.body(i, x, y0, z, r * (hero ? 1 : 1.35 * (s0.size < 0.3 ? mix(SMALL, 1, Math.min(1, hot)) : 1)), hot, ash, cold, mix(0.45, 1, Math.min(1, lit)) * (1 + white * 1.5 * (1 - Math.min(1, hot))), hero);
       else { balls.set("at", x, y0, z, r); balls.set("tint", c.r, c.g, c.b, hero ? power * 0.86 : power); balls.set("edge", e.r, e.g, e.b, hot); balls.set("kin", hero ? own - 1 : own, s.spots, s.grain, cold); balls.next(); }
       const glow = s.halo * ((mine ? 1 : 0.28) + 0.7 * hot + (big > 1.04 && hot > 0.1 ? 0.5 : 0)) * Math.min(1.2, big) * lit * (1 - 0.7 * ash) * (1 + 0.5 * thump) * (this.skin ? 0.55 * Math.min(1, hot * 2 + white) : 1);
       halos.set("at", x, y0, z, r); halos.set("tint", c.r, c.g, c.b, hero ? glow * 0.6 : glow); halos.set("edge", e.r, e.g, e.b, hero ? 1.7 : Math.max(1.4, wide)); halos.set("look", own, (mine || big > 1.5 ? s.arcs : 0) + 3 * hot * Number(ash < 0.5), hot, this.land[i] === LAND.GIANT && !cold ? (mine ? 1 : 0.4) : hot * 0.5); halos.next();
