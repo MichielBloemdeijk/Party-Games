@@ -170,8 +170,8 @@ export class Roof {
 }
 
 /** Four chimneys, each with its own height, pots and wear. Nothing sticks out further than people can walk, so that heads stay out of it. Two materials in all, whatever its colours are. */
-export function chimney(n: number): THREE.Group {
-  const g = new THREE.Group(), kind = n % 4, high = [1.3, 1.62, 1.12, 1.45][kind], walls = surface("bricks", { color: "#ffffff", second: "#c2b4b4", seam: "#4a3a44", wear: 1, vertexColors: true }), clay = surface("plaster", { color: "#ffffff", second: "#a8928c", wear: 1, vertexColors: true });
+export function chimney(n: number, tall = 1): THREE.Group {
+  const g = new THREE.Group(), kind = n % 4, high = [1.3, 1.62, 1.12, 1.45][kind] * tall, walls = surface("bricks", { color: "#ffffff", second: "#c2b4b4", seam: "#4a3a44", wear: 1, vertexColors: true }), clay = surface("plaster", { color: "#ffffff", second: "#a8928c", wear: 1, vertexColors: true });
   const red = ["#a9604e", "#96554a", "#b06a50", "#9a5f58"][kind], lid = ["#b89072", "#a5836c", "#c09a74", "#a98a78"][kind], pots = ["#a9583e", "#8c4a3c", "#b5633f", "#9a5040"][kind], steel = "#b4bacb", dark = "#3a3d52", part = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, m = clay) => put(g, dyed(geo, color), m, x, y, z);
   part(bevel(1.14, 0.2, 1.14, 0.03), lid, 0, 0.1, 0); part(bevel(1.02, high, 1.02, 0.02), red, 0, high / 2, 0, walls); if (kind % 2) part(bevel(1.1, 0.13, 1.1, 0.02), red, 0, high - 0.12, 0, walls);
   part(bevel(1.2, 0.13, 1.2, 0.05), lid, 0, high + 0.06, 0); part(bevel(0.96, 0.08, 0.96, 0.04), lid, 0, high + 0.15, 0);

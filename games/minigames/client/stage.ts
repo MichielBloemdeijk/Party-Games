@@ -36,6 +36,8 @@ export abstract class Stage {
   /** True when build() makes shapes for one size of the arena. It is built again when that changes. */
   readonly fixed: boolean = false;
   madeFor = 0;
+  /** False when it is part of the game that you can not see where people are, or whose they are: then nobody shows through walls or has a ring below them. */
+  readonly outlines: boolean = true;
   /** The light and the sky around it. The view mixes in the sky colour of the mode. Without it, `LIGHT` in view.ts decides. */
   readonly mood: [Mood, StudioOptions?] | null = null;
   constructor(root: THREE.Group, k: Stagehand) { this.root = root; this.k = k; }

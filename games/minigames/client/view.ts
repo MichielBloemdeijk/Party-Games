@@ -21,6 +21,8 @@ import type { Actor, Place, Stage } from "./stage.ts";
 import { sound } from "./sounds.ts";
 import { STAGES } from "./stages/index.ts";
 
+/** Seconds that somebody flies through the air before they are only a twinkle. */
+const GONE = 1.45;
 /** The light of minigames whose stage has no `mood` of its own, and what you see past the edge of the floor. */
 const LIGHT: Partial<Record<MiniId, [Mood, StudioOptions?]>> = {
   bitterbal: ["indoor"], magnets: ["indoor", { look: { key: "#fff6ea", sky: "#c2cdf6", ground: "#5a5a78", edge: "#9fc3ff", edgePower: 1 } }],
@@ -200,17 +202,20 @@ export class View {
         a.hero.simple(this.mobile || this.quality > 2); this.root.add(a.hero.obj);
         this.actors.set(id, a);
       }
-      const at = pos(id, p), hero = a.hero;
-      if (p.alive && !a.alive) { a.x = at.x; a.y = at.y; a.gone = null; hero.act("back"); }
-      a.alive = p.alive;
+      const at = this.apart(a, pos(id, p), dt, size), hero = a.hero;
+      if (!p.alive || (a.own.late = (a.own.late ?? 0) - dt) < 0) a.own.late = 0;
+      if (p.alive && !a.alive && !a.own.late) { a.x = at.x; a.y = at.y; a.gone = null; hero.act("back"); }
+      if (!a.own.late) a.alive = p.alive;
       const speed = Math.hypot(at.x - a.x, at.y - a.y) / Math.max(dt, 1e-3);
       a.speed += (Math.min(20, speed) - a.speed) * Math.min(1, dt * 14);
       a.x = at.x; a.y = at.y; a.z = at.z;
       const turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.aim += turn * Math.min(1, dt * 16);
       a.flash = Math.max(0, a.flash - dt * 5);
-      const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: Math.max(a.flash, p.shield > 0 ? 0.14 + 0.14 * Math.sin(performance.now() / 60) : 0), body: "stand" };
+      const pose: HeroPose = { dt, speed: a.speed, aim: a.aim, size, flash: a.flash, edge: p.shield > 0 ? 0.5 + 0.5 * Math.sin(performance.now() / 55) : 0, body: "stand" };
       hero.obj.visible = (p.inGame && p.alive) || !!a.gone;
+      // On a small screen only for yourself and for whoever has something that matters.
+      hero.seen(p.alive && !a.gone && at.z > -0.2 && stage.outlines && !software && (id === this.me || p.tag > 0 || !(this.mobile || this.quality > 1)));
       if (!p.alive || !p.inGame) { stage.away(a); if (a.own.ribbon) { a.own.hot = 0; a.own.ribbon.strength = 0; a.own.ribbon.cut(); } }
       if (a.gone) this.leave(a, a.gone, pose, dt);
       else if (p.alive) {
@@ -221,9 +226,12 @@ export class View {
         // Hello, this is you.
         if (id === this.me && this.intro > 0.5 && state.phase === "countdown") { pose.aim = Math.PI / 2 - this.side + Math.sin(performance.now() / 700) * 0.25; pose.arms = "up"; }
         stage.player(a, p, pose, dt);
+        // What they carry is a part of them, so nobody shows through their own bag.
+        if (a.own.bags !== hero.gear.children.length) { a.own.bags = hero.gear.children.length; hero.gear.traverse((o) => { o.renderOrder = Math.max(2, o.renderOrder); }); }
         hero.pose(pose);
         if (state.phase !== "lobby") this.trail(a, at, dt);
         if (id === this.me && state.phase !== "lobby") this.marks.ring(at.x, at.y, 0.7 * size, "#ffffff", { y: Math.max(0, at.z), width: 0.12 });
+        else if (state.phase === "playing" && stage.outlines && at.z < 0.6) this.marks.ring(at.x, at.y, 0.6 * size, colorOf(p), { y: Math.max(0, at.z), width: 0.055, alpha: 0.6 });
         feet.add(at.x, at.z, at.y, 0.75 * size);
         if (blobs < 64 && at.z < 3) this.blobs.setMatrixAt(blobs++, this.m.makeScale(size, 1, size).setPosition(at.x, 0.02, at.y));
       }
@@ -232,25 +240,39 @@ export class View {
     this.blobs.instanceMatrix.needsUpdate = true;
   }
 
+  /** People who stand on each other are a heap that nobody can read, so in the picture they make a little room. You stay where you are. */
+  private apart(a: Actor, at: Place, dt: number, size: number): Place {
+    const own = a.own, most = 1.2 * size; let x = 0, y = 0;
+    if (a.id !== this.me && a.alive && this.stage!.outlines && this.state.phase === "playing") for (const b of this.actors.values()) {
+      if (b === a || !b.alive || Math.abs(b.z - at.z) > 1) continue;
+      const dx = at.x - (b.own.realX ?? b.x), dy = at.y - (b.own.realY ?? b.y), d = Math.hypot(dx, dy); if (d >= most || d < 0.05) continue;
+      const k = ((most - d) / d) * (b.id === this.me ? 0.7 : 0.4); x += dx * k; y += dy * k;
+    }
+    const l = Math.hypot(x, y), k = 1 - Math.exp(-9 * dt), s = l > 0.32 * size ? (0.32 * size) / l : 1;
+    own.realX = at.x; own.realY = at.y; own.offX = (own.offX ?? 0) + (x * s - (own.offX ?? 0)) * k; own.offY = (own.offY ?? 0) + (y * s - (own.offY ?? 0)) * k;
+    if (Math.abs(own.offX) + Math.abs(own.offY) < 0.002) return at;
+    const to: Place = (own.at ??= {}); to.x = at.x + own.offX; to.y = at.y + own.offY; to.z = at.z; to.aim = at.aim; return to;
+  }
   /** How somebody who is out leaves the picture. */
   private leave(a: Actor, g: NonNullable<Actor["gone"]>, pose: HeroPose, dt: number): void {
-    const o = a.hero.obj, was = g.t;
+    const o = a.hero.obj, was = g.t, F = this.fx;
     g.t += dt;
     pose.body = "fall"; pose.aim = g.a; pose.spin = g.t * 9; pose.lean = g.t * 5;
     if (g.how === "up") {
-      o.position.x += Math.cos(g.a) * 5 * dt; o.position.z += Math.sin(g.a) * 5 * dt; o.position.y += (4 + g.t * 15) * dt;
-      this.fx.burst(o.position.x, o.position.y, o.position.z, 2, "#ffb03b", { speed: 1.5, up: -2, size: 0.3, life: 0.5 });
-      if (was < 0.75 && g.t >= 0.75) this.firework(o.position, colorOf(this.state.players.get(a.id)));
+      // Black and spinning in a high arc over the edge, with a trail of smoke, and far away a little twinkle.
+      const w = (a.own.way ??= this.camera.aspect > 1 ? { x: Math.sign(o.position.x + Math.cos(g.a) * 2 || 1), z: -0.3 } : { x: o.position.x * 0.04, z: -1 }), l = Math.hypot(w.x, w.z) || 1;
+      o.position.x += (w.x / l) * 8 * dt; o.position.z += (w.z / l) * 8 * dt; o.position.y = 0.1 + 11 * g.t - 9.5 * g.t * g.t; pose.soot = 1; pose.aim = Math.atan2(w.z, w.x); pose.spin = 0; pose.lean = -g.t * 8; pose.tint = "#ff7a2a"; pose.flash = Math.max(0, 0.7 - g.t * 2.5);
+      if ((a.own.trail = (a.own.trail ?? 0) - dt) < 0) { a.own.trail = 0.022; F.smoke(o.position.x, o.position.y + 0.6, o.position.z, 1, g.t < 0.2 ? "#ff9a3b" : "#6d6275", { speed: 0.3, up: 0.3, size: 0.75 - g.t * 0.2, life: 0.9, alpha: 0.85, glow: g.t < 0.2 ? 1.6 : 1 }); }
+      if (was < GONE && g.t >= GONE) this.twinkle(o.position, colorOf(this.state.players.get(a.id)));
     } else if (g.how === "down") { o.position.x += Math.cos(g.a) * 4 * dt; o.position.z += Math.sin(g.a) * 4 * dt; o.position.y -= g.t * 28 * dt; }
     else if (g.how === "away") { o.position.x += Math.cos(g.a) * 24 * dt; o.position.z += Math.sin(g.a) * 24 * dt; o.position.y += (2 - g.t) * 3 * dt; }
     else { o.scale.setScalar(Math.max(0.01, 1 - g.t * 3)); }
     a.hero.pose(pose);
-    if (g.t > (g.how === "poof" ? 0.32 : g.how === "up" ? 0.78 : 1.2)) { a.gone = null; o.scale.setScalar(1); o.visible = false; }
+    if (g.t > (g.how === "poof" ? 0.32 : g.how === "up" ? GONE : 1.2)) { a.gone = null; a.own.way = null; o.scale.setScalar(1); o.visible = false; }
   }
-  private firework(p: THREE.Vector3, color: string): void {
-    for (const c of [color, "#ffffff", color]) this.fx.burst(p.x, p.y, p.z, 24, c, { speed: 9, up: 5, size: 0.24, life: 1, gravity: 9, kind: "stars" });
-    this.fx.flash(p.x, p.z, 3, color, 0.4, p.y);
-    play("boom", 0.55, 1);
+  private twinkle(p: THREE.Vector3, color: string): void {
+    this.fx.star(p.x, p.y, p.z, 1.5, "#ffffff", 0.16); this.fx.glow(p.x, p.y, p.z, 2.4, color, 0.5, 1.8); this.fx.burst(p.x, p.y, p.z, 10, color, { speed: 5, up: 3, size: 0.24, life: 0.8, gravity: 5, kind: "stars" });
+    sound("ding", 0.5, 1.6);
   }
 
   /** How far the camera must be to see all of an arena of size R, and how much closer to you than its middle it then looks. `a` is how slanted it looks, `top` and `low` how much of the picture it may fill. */
@@ -351,7 +373,8 @@ export class View {
     if (f.k === "do" && f.what === "hurry") { sound("tick", 0.9, 1 + (5 - f.n) * 0.1); return; }
     const near = this.near(f.x, f.y), mine = "id" in f && f.id === this.me, F = this.fx, a = "id" in f ? this.actors.get(f.id) : undefined;
     if (f.k === "out" && a) {
-      a.gone = { how: f.how, t: 0, a: f.a };
+      // The news is here before the state that says so, and until then they are not back yet.
+      a.gone = { how: f.how, t: 0, a: f.a }; a.own.late = 0.4; a.own.way = null;
       a.alive = false;
       a.hero.obj.position.set(f.x, 0.1, f.y);
       a.hero.obj.scale.setScalar(1);

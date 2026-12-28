@@ -5,17 +5,23 @@ import { airLight, clock, noiseUniform } from "./shade.ts";
 const MAX = 420, SOFT = software ? 160 : 900, FLAKES = software ? 90 : 420, BALLS = 20;
 /** What flies away: "mix" is scraps of cloth, soft puffs and glowing dots, and the others are what they say. */
 export type Bits = "mix" | "stars" | "wool" | "feathers" | "leaves" | "stones";
-const SCRAP = 0, STAR3 = 1, STONE = 2;
+const SCRAP = 0, STAR3 = 1, STONE = 2, FEATHER = 3;
 interface Bit { shape: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; long: number; gravity: number; drag: number; r: number; g: number; b: number; turn: number; spin: number; floor: number; down: number }
 /** What a soft particle looks like. They all go in one draw call. */
-const SMOKE = 0, GLOW = 1, STAR = 2, SPARK = 3, RING = 4;
-interface Puff { kind: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; from: number; to: number; r: number; g: number; b: number; a: number; drag: number; gravity: number; seed: number; floor: number; /** How much a puff stretches along its way. Below 0 it lies flat on the floor. */ long: number }
+const SMOKE = 0, GLOW = 1, STAR = 2, SPARK = 3, RING = 4, WOOL = 5;
+interface Puff { kind: number; /** Seconds before it is there. */ wait: number; x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; from: number; to: number; r: number; g: number; b: number; a: number; drag: number; gravity: number; seed: number; floor: number; /** How much a puff stretches along its way. Below 0 it lies flat on the floor. */ long: number }
 interface Flake { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; r: number; g: number; b: number; size: number; seed: number; floor: number }
 type Way = { /** Aims the spray, together with `cone`. Leave it out for all directions. */ a?: number; cone?: number; speed?: number; up?: number; size?: number; life?: number; gravity?: number };
 
 const WHITE = new THREE.Color("#ffffff");
 /** A piece of cloth, bent a little. */
 function scrap(): THREE.BufferGeometry { const g = new THREE.PlaneGeometry(1.3, 1.3, 2, 2), p = g.getAttribute("position"); for (let i = 0; i < p.count; i++) p.setZ(i, (p.getX(i) ** 2 - p.getY(i) * 0.4 * p.getX(i)) * 0.7); g.computeVertexNormals(); return g; }
+/** A long leaf with a sharp end, that bends along its middle. Its edge is thin, so it catches light on one side. */
+function feather(): THREE.BufferGeometry {
+  const at: number[] = [], col: number[] = [], index: number[] = [], n = 7;
+  for (let i = 0; i <= n; i++) { const u = i / n, y = u * 2 - 1, w = 0.4 * Math.sin(Math.PI * Math.min(1, u * 0.92 + 0.08)) ** 0.75 * (1 - 0.25 * u), bend = 0.42 * (1 - y * y); for (const k of [-1, 0, 1]) { at.push(k * w * (i === n ? 0 : 1), y, bend - Math.abs(k) * w * 0.45); const c = k ? 1 : 0.78; col.push(c, c, c); } if (i) for (const k of [0, 1]) { const a = (i - 1) * 3 + k, b = i * 3 + k; index.push(a, a + 1, b, b, a + 1, b + 1); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(at, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(index); g.computeVertexNormals(); return g;
+}
 /** A fat little star with five points. */
 function star(): THREE.BufferGeometry {
   const at: number[] = [], P = (i: number): [number, number, number] => { const a = (i * Math.PI) / 5, r = i % 2 ? 0.52 : 1; return [Math.sin(a) * r, Math.cos(a) * r, 0]; };
@@ -42,14 +48,14 @@ export class Effects {
   private balls: { x: number; y: number; z: number; r: number; t: number; time: number; c: THREE.Color }[] = []; private ballMesh: THREE.InstancedMesh; private ballAlpha: THREE.InstancedBufferAttribute;
   private m = new THREE.Matrix4(); private q = new THREE.Quaternion(); private e = new THREE.Euler(); private p = new THREE.Vector3(); private s = new THREE.Vector3();
   private c = new THREE.Color(); private d = new THREE.Color();
-  private count = [0, 0, 0]; private next = 0; private nextPuff = 0; private nextFlake = 0;
+  private count = [0, 0, 0, 0]; private next = 0; private nextPuff = 0; private nextFlake = 0;
   private scene: THREE.Scene;
 
   constructor(scene: THREE.Scene) {
     this.scene = scene;
     // The shader gives solid bits a light and a dark side, and scraps of cloth a lining and a hem.
     const lit = (o: THREE.MeshBasicMaterialParameters = {}) => { const m = new THREE.MeshBasicMaterial(o); m.onBeforeCompile = (s) => {
-      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vN;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvN = normalize(mat3(instanceMatrix) * normal);");
+      s.vertexShader = s.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vN;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvN = normalize(mat3(instanceMatrix) * normal);\n// Nothing flies into the eye of the camera.\ntransformed *= smoothstep(1., 3.2, -(modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).z);");
       s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vN;").replace("#include <opaque_fragment>", "outgoingLight *= .62 + .5 * clamp(dot(normalize(vN) * (gl_FrontFacing ? 1. : -1.), vec3(-.4, .8, .45)), -.4, 1.);\n#include <opaque_fragment>");
     }; return m; };
     const cloth = lit({ side: THREE.DoubleSide }), plain = cloth.onBeforeCompile;
@@ -59,7 +65,7 @@ export class Effects {
       s.fragmentShader = s.fragmentShader.replace("varying vec3 vN;", "varying vec3 vN; varying vec2 vC;").replace("outgoingLight *= .62", "outgoingLight = mix(outgoingLight, outgoingLight * vec3(.5, .46, .6) + .02, gl_FrontFacing ? step(.78, vC.y) : 1.); outgoingLight *= .62");
     };
     cloth.defines = { USE_UV: "" };
-    this.solids = [new THREE.InstancedMesh(scrap(), cloth, MAX), new THREE.InstancedMesh(star(), lit(), software ? 60 : 240), new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.62, 0), lit(), software ? 60 : 240)];
+    this.solids = [new THREE.InstancedMesh(scrap(), cloth, MAX), new THREE.InstancedMesh(star(), lit(), software ? 60 : 240), new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.62, 0), lit(), software ? 60 : 240), new THREE.InstancedMesh(feather(), lit({ side: THREE.DoubleSide, vertexColors: true }), software ? 60 : 240)];
     this.flakeMesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 0.6), lit({ side: THREE.DoubleSide }), FLAKES);
     for (const m of [...this.solids, this.flakeMesh]) { m.frustumCulled = false; m.setColorAt(0, this.c.set("#fff")); m.count = 0; scene.add(m); }
 
@@ -82,7 +88,9 @@ export class Effects {
               m.xy += g * at.w; } }
           gl_Position = projectionMatrix * m;
           // Judged as if it is closer by, so that the floor never cuts it off in a straight line.
-          if (kind != ${RING} && kind != ${SPARK}) { m.z = min(-.3, m.z + at.w * (kind == ${SMOKE} ? .7 : 1.1)); vec4 f = projectionMatrix * m; gl_Position.z = f.z / f.w * gl_Position.w; } }`,
+          if (kind != ${RING} && kind != ${SPARK} && kind != ${STAR}) { m.z = min(-.3, m.z + at.w * (kind == ${SMOKE} || kind == ${WOOL} ? .7 : 1.1)); vec4 f = projectionMatrix * m; gl_Position.z = f.z / f.w * gl_Position.w; }
+          // The star of a hit is in front of everything: it is only there for a moment. And clouds make way for the camera.
+          if (kind == ${STAR}) gl_Position.z = -gl_Position.w * .98; if (kind == ${SMOKE} || kind == ${WOOL}) c.a *= smoothstep(.4, 2.6, -(viewMatrix * vec4(at.xyz, 1.)).z); }`,
       fragmentShader: `uniform sampler2D noise; uniform float time; varying vec2 p, w; varying vec4 c, k;
         void main() { int kind = int(k.x + .5); float r = length(p), a = 0.; vec3 l = c.rgb; float hide = 0.;
           if (kind == ${SMOKE}) {
@@ -97,7 +105,15 @@ export class Effects {
             l = mix(l, l * vec3(.62, .2, .12), smoothstep(.15, .8, k.z) * step(1.2, max(c.r, c.g)));
             a *= c.a; hide = a;
           } else if (kind == ${GLOW}) { a = pow(max(0., 1. - r), 2.2) * c.a; hide = 0.; }
-          else if (kind == ${STAR}) { float t = atan(p.y, p.x), points = .34 + .66 * pow(abs(cos(t * 2.5)), 5.) * (.75 + .25 * cos(t * 5. + k.y * 9.)); float e = r / points; a = smoothstep(1., .8, e) * c.a; l = mix(l, vec3(1.) * max(l.r, max(l.g, l.b)), smoothstep(.75, .3, e)); hide = a; }
+          else if (kind == ${WOOL}) {
+            // Five soft tufts that hang together, every one with a curl.
+            float in_ = 0., lit = 0.; for (int i = 0; i < 5; i++) { float t = float(i) * 1.257 + k.y, s = i == 0 ? .5 : .36 + .1 * sin(k.y * 7. + t * 3.); vec2 o = i == 0 ? vec2(0.) : vec2(cos(t), sin(t)) * .5, q = (w - o) / s; float e = length(q); if (e < 1.) { float h = sqrt(1. - e * e), curl = sin(atan(q.y, q.x) + e * 7. + t) * smoothstep(.1, .4, e) * smoothstep(1., .7, e), v = .74 + .34 * dot(vec3(q, h), vec3(-.35, .75, .55)) - .1 * curl; lit = max(lit, v * smoothstep(1., .82, e)); } in_ = max(in_, smoothstep(1., .72, e)); }
+            a = in_ * c.a; l *= max(.55, lit); hide = a;
+          }
+          else if (kind == ${STAR}) {
+            // Nine to eleven thin points, none as long as the next one.
+            float n = 9. + floor(fract(k.y * 3.7) * 3.), t = (atan(p.y, p.x) / 6.2832 + .5) * n + k.y, id = mod(floor(t), n), f = abs(fract(t) - .5) * 2., far = .5 + .5 * fract(sin(id * 12.99 + k.y) * 437.5), points = .26 + (far - .26) * pow(1. - f, 1.9); float e = r / points; a = smoothstep(1., .8, e) * c.a; l = mix(l, vec3(1.) * max(l.r, max(l.g, l.b)), smoothstep(.75, .3, e)); hide = a;
+          }
           else if (kind == ${SPARK}) { float e = abs(p.y); a = (smoothstep(1., .2, e)) * smoothstep(-1., .9, p.x) * smoothstep(1., .85, p.x) * c.a; l = mix(l, vec3(1.) * max(l.r, l.g), smoothstep(.45, 0., e) * .7); hide = 0.; }
           else { float w = mix(.34, .05, k.z), e = abs(r - (1. - w)) / w; a = smoothstep(1., 0., e) * step(r, 1.) * c.a; a *= r < 1. - w ? .55 + .45 * smoothstep(1., 0., e) : 1.; hide = a * .5; }
           gl_FragColor = vec4(l * a, hide);
@@ -131,9 +147,9 @@ export class Effects {
       const some = Math.random(), big = 0.4 + 1.6 * some ** 2.4, c = this.c.copy(base).offsetHSL((Math.random() - 0.5) * 0.03, 0, (Math.random() - 0.5) * 0.16);
       if (kind === "stars") { this.bit(STAR3, x, y, z, o, Math.min(0.26, size * 0.62) * big, glow * 1.1); continue; }
       if (kind === "stones") { this.bit(STONE, x, y, z, o, size * 0.6 * big, glow); continue; }
-      if (kind === "leaves") { const b = this.bit(SCRAP, x, y, z, o, Math.min(0.12, size * 0.5) * big, glow); b.long = 1.9; b.gravity *= 0.35; b.drag = 2.4; continue; }
-      if (kind === "feathers" || (kind === "wool" && i % 3 === 2)) { const b = this.bit(SCRAP, x, y, z, o, Math.min(0.085, size * 0.4) * (0.6 + big * 0.5), 1.05); b.long = 2.6; b.gravity *= 0.22; b.drag = 3; b.life = b.max = life * 2; b.spin *= 0.4; continue; }
-      if (kind === "wool") { const p = this.send(this.puff(SMOKE, x + (Math.random() - 0.5) * size, y, z + (Math.random() - 0.5) * size, life * (1 + Math.random()), size * 0.5 * big, size * 0.75 * big, c, 1), { ...o, gravity: (o.gravity ?? 14) * 0.3 }, 6, 4); p.drag = 2.6; p.long = 0; p.floor = this.floor; continue; }
+      if (kind === "leaves") { const b = this.bit(SCRAP, x, y, z, o, Math.min(0.12, size * 0.5) * big, glow); b.long = 1.9; b.shape = FEATHER; b.gravity *= 0.35; b.drag = 2.4; continue; }
+      if (kind === "feathers" || (kind === "wool" && i % 3 === 2)) { const b = this.bit(FEATHER, x, y, z, o, Math.min(0.15, size * 0.7) * (0.6 + big * 0.4), 1.05); b.long = 1.5; b.gravity *= 0.22; b.drag = 3; b.life = b.max = life * 2; b.spin *= 0.4; continue; }
+      if (kind === "wool") { const p = this.send(this.puff(WOOL, x + (Math.random() - 0.5) * size, y, z + (Math.random() - 0.5) * size, life * (1 + Math.random()), size * 0.5 * big, size * 0.75 * big, c, 1), { ...o, gravity: (o.gravity ?? 14) * 0.3 }, 6, 4); p.drag = 2.6; p.long = 0; p.floor = this.floor; continue; }
       const what = i % 10;
       if (!float && what < 4) this.bit(SCRAP, x, y, z, o, Math.min(0.1, 0.03 + size * 0.24) * big, 1);
       else if (what < (float ? 5 : 7)) {
@@ -147,7 +163,7 @@ export class Effects {
 
   private puff(kind: number, x: number, y: number, z: number, life: number, from: number, to: number, color: THREE.ColorRepresentation, a: number, power = 1): Puff {
     const p = (this.puffs[this.nextPuff++ % SOFT] ??= {} as Puff), c = this.c.set(color);
-    p.kind = kind; p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.life = p.max = life; p.from = from; p.to = to; p.r = c.r * power; p.g = c.g * power; p.b = c.b * power; p.a = a; p.drag = 0; p.gravity = 0; p.seed = Math.random() * 6.283; p.floor = -1e3; p.long = 0;
+    p.kind = kind; p.wait = 0; p.x = x; p.y = y; p.z = z; p.vx = p.vy = p.vz = 0; p.life = p.max = life; p.from = from; p.to = to; p.r = c.r * power; p.g = c.g * power; p.b = c.b * power; p.a = a; p.drag = 0; p.gravity = 0; p.seed = Math.random() * 6.283; p.floor = -1e3; p.long = 0;
     return p;
   }
   private send(p: Puff, o: Way, speed: number, up: number): Puff {
@@ -155,11 +171,11 @@ export class Effects {
     p.vx = Math.cos(a) * s; p.vz = Math.sin(a) * s; p.vy = (o.up ?? up) * (0.4 + Math.random() * 0.6); p.gravity = o.gravity ?? 0;
     return p;
   }
-  /** Soft clouds that grow and fall apart. `gravity` below 0 makes them rise. */
-  smoke(x: number, y: number, z: number, count: number, color: THREE.ColorRepresentation = "#d9d6e2", o: Way & { alpha?: number; glow?: number } = {}): void {
+  /** Soft clouds that grow and fall apart. `gravity` below 0 makes them rise, and `wait` is how many seconds it takes before they come. */
+  smoke(x: number, y: number, z: number, count: number, color: THREE.ColorRepresentation = "#d9d6e2", o: Way & { alpha?: number; glow?: number; wait?: number } = {}): void {
     for (let i = 0; i < count * Math.min(1, this.amount); i++) {
       const s = (o.size ?? 0.6) * (0.65 + Math.random() * 0.7), life = (o.life ?? 0.9) * (0.7 + Math.random() * 0.5);
-      this.send(this.puff(SMOKE, x + (Math.random() - 0.5) * s * 0.5, y, z + (Math.random() - 0.5) * s * 0.5, life, s * 0.45, s * 1.25, (o.glow ?? 1) > 1 ? color : this.d.set(color).multiply(airLight.value), o.alpha ?? 0.85, o.glow ?? 1), o, 1.5, 0.9).drag = 2.6;
+      const p = this.send(this.puff(SMOKE, x + (Math.random() - 0.5) * s * 0.5, y, z + (Math.random() - 0.5) * s * 0.5, life, s * 0.45, s * 1.25, (o.glow ?? 1) > 1 ? color : this.d.set(color).multiply(airLight.value), o.alpha ?? 0.85, o.glow ?? 1), o, 1.5, 0.9); p.drag = 2.6; p.wait = o.wait ?? 0;
     }
   }
   /** Dust from the floor, for feet that start, turn, stop, land or dash: a few low puffs that are gone at once. `a` is the way they go. */
@@ -187,14 +203,15 @@ export class Effects {
       f.x = x; f.y = y; f.z = z; f.vx = Math.cos(a) * s; f.vz = Math.sin(a) * s; f.vy = (o.up ?? 8) * (0.5 + Math.random() * 0.5); f.life = (o.life ?? 3) * (0.7 + Math.random() * 0.5); f.r = c.r * 1.15; f.g = c.g * 1.15; f.b = c.b * 1.15; f.size = (o.size ?? 0.2) * (0.7 + Math.random() * 0.6); f.seed = Math.random() * 99; f.floor = Math.min(this.floor, y);
     }
   }
-  private hot = new THREE.Color(); private red = new THREE.Color(0.8, 0.3, 0.14);
-  /** Everything of a bang at once: light, fire, smoke, sparks, a ring on the floor and a shaking camera. `r` is how far it reaches. */
+  /**
+   * Everything of a bang, one after the other, so that you see each part: a star for two frames, a white core, yellow and then orange
+   * fire, dark smoke that stays, sparks, a ring on the floor and a shaking camera. `r` is how far it reaches.
+   */
   boom(x: number, y: number, z: number, r = 2.6, color: THREE.ColorRepresentation = "#ffab3d"): void {
-    this.glow(x, y + 0.3, z, r * 1.7, color, 0.14, 1.1); this.star(x, y + 0.3, z, r * 1.05, "#fff3c4", 0.13);
-    this.ring(x, z, r * 1.2, "#ffd9a0", 0.32, Math.max(0.06, y - 0.7), 1.2);
-    // Dark smoke outside, red fire below it, yellow in the middle: every layer smaller and shorter than the one before.
-    this.smoke(x, y, z, 9, "#a89cac", { speed: r * 2.3, up: r * 1.6, size: r * 0.32, life: 0.8, alpha: 0.6, gravity: -0.8 });
-    this.smoke(x, y, z, 9, this.hot.set(color).multiply(this.red), { speed: r * 2.6, up: r * 1.9, size: r * 0.3, life: 0.34, glow: 1.25 }); this.smoke(x, y, z, 9, color, { speed: r * 2, up: r * 1.6, size: r * 0.24, life: 0.26, glow: 1.6 }); this.smoke(x, y, z, 5, "#fff1b8", { speed: r, up: r, size: r * 0.2, life: 0.14, glow: 2 });
+    // Smoke is behind the fire, because what comes first is drawn first.
+    this.smoke(x, y, z, 10, "#5d5365", { speed: r * 1.5, up: r * 1.35, size: r * 0.42, life: 1.15, alpha: 0.82, gravity: -0.9, wait: 0.15 }); this.smoke(x, y, z, 5, "#8d8194", { speed: r * 2.4, up: r * 0.3, size: r * 0.3, life: 0.7, alpha: 0.6, wait: 0.1 });
+    this.smoke(x, y, z, 10, "#ff6a1f", { speed: r * 2.5, up: r * 1.8, size: r * 0.36, life: 0.36, glow: 1.5, wait: 0.085 }); this.smoke(x, y, z, 9, "#ffc02e", { speed: r * 2, up: r * 1.5, size: r * 0.32, life: 0.24, glow: 2, wait: 0.05 }); this.smoke(x, y, z, 5, "#fff6d8", { speed: r * 0.8, up: r * 0.8, size: r * 0.34, life: 0.11, glow: 2.6, wait: 0.02 });
+    this.glow(x, y + 0.3, z, r * 1.6, color, 0.22, 1); this.ring(x, z, r * 1.25, "#ffd9a0", 0.34, Math.max(0.06, y - 0.7), 1.1); this.star(x, y + 0.35, z, r * 1.25, "#fff3c4", 0.045);
     this.sparks(x, y, z, 26, "#ffc861", { speed: r * 4.6, up: r * 3.6, life: 0.7, size: 0.06 });
     this.shake(Math.min(0.6, r * 0.14));
   }
@@ -215,7 +232,7 @@ export class Effects {
     this.trauma = Math.max(0, this.trauma - dt * 1.8);
     const { m, q, e, p, s } = this;
     // Only the living ones are drawn, because on some devices invisible ones cost just as much.
-    let live = 0; const n3 = this.count; n3[0] = n3[1] = n3[2] = 0;
+    let live = 0; const n3 = this.count; n3.fill(0);
     for (const b of this.bits) {
       if (!b || b.life <= 0 || (b.life -= dt) <= 0) continue;
       const mesh = this.solids[b.shape], air = Math.exp(-b.drag * dt); if (n3[b.shape] >= mesh.instanceMatrix.count) continue;
@@ -225,20 +242,21 @@ export class Effects {
         if (b.y < b.floor + 0.03 && b.vy < 0) { b.y = b.floor + 0.03; if (b.down++ || b.vy > -1.5) b.down = 2; b.vy *= -0.35; b.vx *= 0.5; b.vz *= 0.5; b.spin *= 0.6; }
       }
       const k = Math.min(1, (b.life / b.max) * 3) * b.size, w = b.turn, flat = b.down === 2;
-      mesh.setMatrixAt(n3[b.shape], m.compose(p.set(b.x, b.y, b.z), q.setFromEuler(flat && b.shape !== STONE ? e.set(-1.5, 0, w) : e.set(w, w * 0.7, w * 0.3)), b.shape === SCRAP ? s.set(k, k * b.long, k) : s.setScalar(k)));
+      mesh.setMatrixAt(n3[b.shape], m.compose(p.set(b.x, b.y, b.z), q.setFromEuler(flat && b.shape !== STONE ? e.set(-1.5, 0, w) : e.set(w, w * 0.7, w * 0.3)), b.shape === SCRAP || b.shape === FEATHER ? s.set(k, k * b.long, k) : s.setScalar(k)));
       mesh.instanceColor!.setXYZ(n3[b.shape]++, b.r, b.g, b.b);
     }
-    for (let i = 0; i < 3; i++) this.show(this.solids[i], n3[i]);
+    for (let i = 0; i < n3.length; i++) this.show(this.solids[i], n3[i]);
 
     const d = this.buf.array as Float32Array; let n = 0;
     for (const b of this.puffs) {
+      if (b.life > 0 && b.wait > 0) { b.wait -= dt; continue; }
       if (b.life <= 0 || (b.life -= dt) <= 0) continue;
       const slow = Math.exp(-b.drag * dt), u = 1 - b.life / b.max, o = n++ * 16;
       b.vx *= slow; b.vz *= slow; b.vy = b.vy * slow - b.gravity * dt; b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
       if (b.y < b.floor + 0.03 && b.vy < 0) { b.y = b.floor + 0.03; b.vy *= -0.45; }
       const grow = 1 - (1 - u) ** 3;
       d[o] = b.x; d[o + 1] = b.y; d[o + 2] = b.z; d[o + 3] = b.from + (b.to - b.from) * grow;
-      d[o + 4] = b.r; d[o + 5] = b.g; d[o + 6] = b.b; d[o + 7] = b.a * (b.kind === SMOKE ? Math.min(1, u * 12 + 0.3) * (1 - u ** 3) : b.kind === STAR ? Math.min(1, (1 - u) * 3) : b.kind === SPARK ? Math.min(1, (1 - u) * 2) : (1 - u) ** 1.4);
+      d[o + 4] = b.r; d[o + 5] = b.g; d[o + 6] = b.b; d[o + 7] = b.a * (b.kind === SMOKE ? Math.min(1, u * 12 + 0.3) * (1 - u ** 3) : b.kind === WOOL ? Math.min(1, (1 - u) * 5) : b.kind === STAR ? 1 : b.kind === SPARK ? Math.min(1, (1 - u) * 2) : (1 - u) ** 1.4);
       d[o + 8] = b.kind; d[o + 9] = b.seed; d[o + 10] = u; d[o + 11] = b.seed + u * 0.7;
       d[o + 12] = b.vx * 0.045; d[o + 13] = b.vy * 0.045; d[o + 14] = b.vz * 0.045; d[o + 15] = b.kind === SMOKE ? (b.long < 0 ? b.long : b.long * 1.6) : 0;
     }
