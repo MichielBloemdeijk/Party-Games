@@ -297,7 +297,7 @@ export class SwapShotStage extends Stage {
   override dispose(): void { this.signs.dispose(); }
   override haunt(): [string, string] { return ["Crack", "Crack the tile below you"]; }
   override buttons(): [string, string] { return ["Swap", ""]; }
-  override how(): [string, string] { return ["Swap places. Hold to aim while falling", ""]; }
+  override how(): [string, string] { return ["Shoot to swap places. Falling? Hold to aim", ""]; }
   override ready(p: Player): number { return this.loaded(p); }
   override plate(p: Player): string { return p.tag === FALLING ? (p === this.k.state().players.get(this.k.me) ? (Math.ceil(p.meter * 10) / 10).toFixed(1) + "s" : "!!!") : ""; }
   override status(p?: Player): string {

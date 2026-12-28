@@ -116,6 +116,7 @@ function frame(now: number): void {
   menu.update(state as never, content! as never, me);
   const shown = practice?.state ?? state, settings = practice?.content ?? content!, at = practice ? localPos : pos;
   const player = shown.players.get(me)!;
+  view.practice = !!practice;
   view.update(shown, settings, me, at, dt, state.phase === "lobby" || !self.inGame);
   const s = view.stage!, ready: [number, number] = player.ghost ? [1 - player.barrierCd / Math.max(0.1, settings.world.main.ghostCooldown), 1] : [s.ready(player, 0), s.ready(player, 1)];
   hud.update(shown, settings, me, view, controls.touching, (k) => !busy && controls.down(k), ready, dt, practice ? state.timer : undefined);
@@ -124,7 +125,7 @@ function frame(now: number): void {
     const extra = [stake?.goals?.[me]?.title ?? stake?.title, ...lawsNow().map((law) => law.title)].filter(Boolean).join(" · ");
     let count = 0, total = 0;
     for (const p of state.players.values()) if (p.inGame && !p.bot) { total++; if (p.ready) count++; }
-    panel.update({ title: mode.name, ...PRACTICE_TIPS[mode.game], extra, labels: hud.labels, touch: controls.touching,
+    panel.update({ title: mode.name, ...PRACTICE_TIPS[mode.game], extra, how: hud.how, touch: controls.touching,
       seconds: state.timer - COUNT, ready: self.ready, count, total });
   }
   const lit = at(me, player);

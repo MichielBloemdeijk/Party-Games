@@ -171,7 +171,7 @@ export class RocketStage extends Stage {
   }
   override haunt(): [string, string, number?] { return ["Boo!", "Push somebody just before the bang, and you are back", this.k.content().world.main.ghostRange]; }
   override buttons(p: Player): [string, string] { return !p.alive || p.tag >= LIT ? ["", ""] : ["Dash", p.tag === TAPED ? "Launch" : ""]; }
-  override how(): [string, string] { return ["Dash", "Launch your rocket"]; }
+  override how(): [string, string] { return ["Dash away, or into somebody", "Launch your rocket"]; }
   override ready(p: Player, b: 0 | 1): number { return b ? 1 : super.ready(p, b); }
   override status(p?: Player): string {
     if (!p?.alive) return "";

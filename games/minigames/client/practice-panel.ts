@@ -4,7 +4,8 @@ import "./practice-panel.css";
 
 interface PracticeInfo {
   title: string; goal: string; try: string; extra?: string;
-  labels: [string, string]; touch: boolean;
+  /** What the two buttons do. */
+  how: [string, string]; touch: boolean;
   seconds: number; ready: boolean; count: number; total: number;
 }
 
@@ -48,7 +49,7 @@ export class PracticePanel {
     if (this.skip.disabled !== info.ready) this.skip.disabled = info.ready;
     show(this.enter, !info.touch && !info.ready);
     show(this.keys, !info.touch);
-    const [a, b] = info.labels;
+    const [a, b] = info.how;
     setText(this.first.lastElementChild!, a);
     setText(this.second.lastElementChild!, b);
     show(this.first, !!a);

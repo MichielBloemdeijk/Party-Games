@@ -31,7 +31,7 @@ const OWN = new Set<MiniId>(["lift", "photo", "cheers", "tooslow"]);
 /** What the minigames say on the screen of core/client/game-hud.ts, and the texts that float up from the floor. */
 export class Hud {
   readonly kit: GameHud;
-  labels: [string, string] = ["", ""];
+  labels: [string, string] = ["", ""]; how: [string, string] = ["", ""];
   private texts: { e: HTMLElement; x: number; y: number; t: number }[] = [];
   /** How long you are a ghost already. */
   private ghost = 0;
@@ -83,7 +83,7 @@ export class Hud {
     this.ghost = haunting ? this.ghost + dt : 0;
     const labels: [string, string] = haunting ? [content.world.main.ghostPush > 0 ? stage.haunt()[0] : "", ""] : self ? stage.buttons(self) : ["", ""];
     this.labels = labels;
-    const how = self ? stage.how(self) : labels, before = phase === "countdown";
+    const how = this.how = self ? stage.how(self) : labels, before = phase === "countdown";
     const hint = this.cursor.update(haunting ? self : undefined, view, dt);
 
     if (before) { this.why.clear(); this.none.clear(); if (this.ran) { this.ran = false; this.limitKey = ""; } } else this.ran ||= live;

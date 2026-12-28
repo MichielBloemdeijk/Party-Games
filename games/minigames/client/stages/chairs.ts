@@ -24,6 +24,7 @@ const BACK = -17.4, LEFT = -29.5, RIGHT = 27.5, FRONT = 21;
 export class ChairStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["indoor", { look: { key: "#ffe2b8", power: 2.5, from: [-0.42, 1, 0.22], sky: "#93a4ee", ground: "#7a5a66", fill: 1.05, edge: "#9fd0ff", edgePower: 1.2, top: "#0d1440", mid: "#2b3178", horizon: "#8a5fb0", low: "#1a1c44", stars: 0.9, moon: 1 } }];
+  override readonly together = false;
   private arrow!: THREE.Group;
   private foam!: Herd; private paper!: Litter; private crowd!: Crowd; private lamps!: Lamps;
   private track: { i: number; x: number; z: number }[] = [];
@@ -357,8 +358,8 @@ export class ChairStage extends Stage {
     }
     return true;
   }
-  override buttons(): [string, string] { return ["Spray", ""]; }
-  override how(): [string, string] { return ["Release to refill and turn tighter", ""]; }
+  override buttons(): [string, string] { return ["Hold: spray", ""]; }
+  override how(): [string, string] { return ["Hold to spray: that drives you. Let go to refill and turn tighter", ""]; }
   override ready(p: Player): number { return p.dashCd > 0 ? 1 : p.meter > 0 ? p.meter : 0.05 + 0.05 * Math.sin(this.time * 45); }
   override plate(p: Player): string { return this.dry > 0.25 && this.dry < 1.6 && this.told <= 3 && p === this.k.state().players.get(this.k.me) ? "Let go!" : placeOf(p.tag) && this.time - (this.came.get(this.idOf(p)) ?? -9) > 1.6 && this.k.state().phase !== "results" ? nth(placeOf(p.tag)) : ""; }
   /** When somebody came in. Until the big number is gone, the small one waits. */
