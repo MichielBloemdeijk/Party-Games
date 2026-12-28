@@ -212,13 +212,13 @@ function hot(): THREE.Group {
     const seam = (e0: number, e1: number, m: Ink) => g.add(part(skin((u, v) => at(a0 + w * mix(-0.09, 0.09, v), mix(e0, e1, u), 1.004), Math.ceil((e1 - e0) * 3), 2), m));
     seam(0.8, 1.55, fire); seam(-1.2, 0.8, soft("#7a2606"));
   }
-  // Five faces: however it stands, one of them looks nearly straight at you.
+  // Five faces, for the cameras of the films. The first looks straight at you on the map.
   around(5, (a) => {
     const over = (x0: number, x1: number, low: (x: number) => number, high: (x: number) => number, n: number) => g.add(part(skin((u, v) => { const x = mix(x0, x1, u); return at(a + x, mix(low(x), high(x), v), 1.03); }, n, 3), fire));
     const tooth = (x: number, from: number, to: number) => Math.min(1, Math.max(0, Math.min(x - from, to - x) * 40)), lip = (x: number) => -0.12 + x * x * 1.0;
     pair((s) => over(s * 0.07, s * 0.37, (x) => 0.36 + Math.abs(x) * 0.1, (x) => 0.4 + 0.36 * Math.max(0, Math.sin(((Math.abs(x) - 0.07) / 0.3) * Math.PI)) * (1.2 - Math.abs(x)), 6));
     over(-0.49, 0.49, (x) => lip(x) + 0.1 * tooth(Math.abs(x), -1, 0.07), (x) => lip(x) + 0.36 * (1 - (x / 0.49) ** 2) - 0.12 * tooth(Math.abs(x), 0.15, 0.26), 22);
-  }, TAU / 20);
+  });
   g.add(stick([[0, 0.76, 0], [0.02, 0.9, 0], [0.08, 0.95, 0.02]], 0.12, 0.07, moss, 3, 7), stick([[0.07, 0.93, 0.02], [0.18, 0.98, 0.05], [0.27, 0.9, 0.0], [0.33, 0.93, -0.06]], 0.022, 0.018, cream, 6, 4));
   orb(g, [0.34, 0.93, -0.07], 0.06, fire, 6);
   return g;

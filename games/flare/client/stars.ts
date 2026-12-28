@@ -288,11 +288,11 @@ export class Stars {
     for (const m of this.every()) m.done();
   }
   private every(): { clear(): void; done(): void }[] { return [this.balls, this.halos, this.worlds, this.orbits, this.domes, this.fires, this.ghosts, ...Object.values(this.built), ...(this.bodies ? [this.spots!, ...Object.values(this.bodies)] : [])]; }
-  /** One place of a skin. What is going to burst grows up out of what was there. */
+  /** One place of a skin. What is going to burst grows up out of what was there, and always has its front to the player. */
   private body(i: number, x: number, y: number, z: number, r: number, hot: number, ash: number, cold: number, light: number, hero: boolean): void {
     const q = this.color(this.owners[i]), mine = Number(this.owners[i] > 0), up = ease(hot * 2.4) * (1 - cold), roll = hero ? this.roll.value.w * 0.35 : 0;
-    const add = (m: Many<"at" | "turn" | "tint" | "state">, size: number) => { if (size < 0.01 || !m.room) return; m.set("at", x, y, z, size); m.set("turn", i * 1.9 + roll, 0, 0, 0); m.set("tint", mine ? q.r : 1, mine ? q.g : 1, mine ? q.b : 1, light); m.set("state", hot, ash, cold, mine); m.next(); };
-    add(this.bodies![PLACE[this.land[i]]], r * (1 - 0.7 * up)); add(this.bodies!.hot, r * up);
+    const add = (m: Many<"at" | "turn" | "tint" | "state">, size: number, turn: number) => { if (size < 0.01 || !m.room) return; m.set("at", x, y, z, size); m.set("turn", turn + roll, 0, 0, 0); m.set("tint", mine ? q.r : 1, mine ? q.g : 1, mine ? q.b : 1, light); m.set("state", hot, ash, cold, mine); m.next(); };
+    add(this.bodies![PLACE[this.land[i]]], r * (1 - 0.7 * up), i * 1.9); add(this.bodies!.hot, r * up, 0);
   }
   private build(kind: Kind, i: number, x: number, y: number, z: number, size: number, turn: number): void {
     const m = this.built[kind], c = this.color(this.owners[i]);
