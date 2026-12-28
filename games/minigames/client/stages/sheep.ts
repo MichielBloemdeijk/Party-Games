@@ -82,7 +82,8 @@ export class SheepStage extends Stage {
     if (this.posts.build(root)) { this.rails.build(root); this.posts.spread(r + 0.15); this.rails.spread(r + 0.15, (o) => { o.scale.z = wide; }); }
     else for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, b = ((i + 0.5) / n) * Math.PI * 2, R = r + 0.15; put(fence, G.box, mat("#f4eee0"), Math.cos(a) * R, 0.35, Math.sin(a) * R, [0.16, 0.95, 0.16]).rotation.y = -a; for (const h of [0.3, 0.6]) put(fence, G.box, mat("#e6dfcd"), Math.cos(b) * R, h, Math.sin(b) * R, [0.07, 0.12, wide]).rotation.y = -b; }
     root.add(still(fence));
-    this.farm(at);
+    // The farm is too far away for the shadows of the light, so it does not try.
+    const before = root.children.length; this.farm(at); for (const o of root.children.slice(before)) o.traverse((c) => { c.castShadow = false; });
     root.add(skyline("hills", LOOKS.day, { near: 85, far: 150, layers: 4, high: 13, foot: -9 }));
 
     // Butterflies.
