@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
-import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
+import { takerOf, type RoundModes, type RoundOrder } from "../../../core/shared/round.ts";
 import type { MatchResult } from "../../../core/shared/result.ts";
 import { defaultContent } from "../library.ts";
 import type { Seen } from "../schema.ts";
@@ -85,6 +85,11 @@ describe("a party", () => {
     expect(orders[1].laws).toEqual([cards[0]]);
     expect(orders[1].written![0]).toMatchObject({ law: cards[0], by: "bob", name: "bob" });
   });
+  it("says what every round is about", () => {
+    const { sim, orders, to } = party({ wins: ["ann", "bob"] }); sim.startMatch(); to("play"); to("vote"); to("play");
+    expect(orders[0].stake).toMatchObject({ prize: "gets 10 points", about: "The winner gets 10 points" });
+    expect(orders[1].stake!.about).toMatch(/^ann leads/);
+  });
   it("keeps the points of somebody who leaves and comes back", () => {
     const { sim, to, seen } = party({ people: ["ann", "bob", "cat"] }); sim.startMatch();
     to("points"); sim.removePlayer("ann"); sim.tick(0);
@@ -107,3 +112,13 @@ describe("a party", () => {
   });
 });
 it("knows what a place is worth", () => { expect([1, 2, 3, 9].map((p) => worth("10,8,1", p))).toEqual([10, 8, 1, 1]); expect(worth("", 1)).toBe(0); });
+it("knows who gets what a round is about", () => {
+  const row = (...ids: string[]) => ids.map((id, i) => ({ id, place: i + 1 })), all = { title: "Battle", prize: "takes it" }, some = { ...all, wants: ["bob", "cat"], holder: "ann", keeps: "keeps it" };
+  expect(takerOf(all, row("ann", "bob"))).toEqual({ id: "ann", kept: false });
+  expect(takerOf(some, row("dan", "cat", "ann", "bob"))).toEqual({ id: "cat", kept: false });
+  expect(takerOf(some, row("ann", "cat"))).toEqual({ id: "ann", kept: true });
+  expect(takerOf({ ...some, top: 1 }, row("dan", "cat", "ann"))).toEqual({ id: "ann", kept: true });
+  expect(takerOf({ ...some, ahead: { bob: 2.5 } }, row("dan", "cat", "bob", "ann"))).toEqual({ id: "bob", kept: false });
+  expect(takerOf({ ...some, ahead: { bob: 1 } }, row("dan", "cat", "bob", "ann"))).toBeNull();
+  expect(takerOf(all, [])).toBeNull();
+});

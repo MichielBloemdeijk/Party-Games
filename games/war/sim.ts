@@ -1,7 +1,7 @@
 import type { Call } from "../../core/shared/game.ts";
 import { Match, type MatchMeta, type Profile } from "../../core/shared/match.ts";
 import type { MatchResult, PlayerResult } from "../../core/shared/result.ts";
-import type { RoundModes, RoundOrder, RoundReport } from "../../core/shared/round.ts";
+import type { RoundModes, RoundOrder, RoundReport, Stake } from "../../core/shared/round.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { ShipTalk, type Harbour, type Told } from "../../core/shared/ship.ts";
 import { Courier, type Post } from "../../core/shared/news.ts";
@@ -406,7 +406,28 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     // Between two acts, whatever was played least.
     const fresh = s.games.filter((g) => g !== this.last?.game), some = fresh.length ? fresh : s.games, least = Math.min(...some.map((g) => war.timesPlayed(g))), all = some.filter((g) => war.timesPlayed(g) === least), game = big || (planet?.game ?? all[Math.floor(this.rng() * all.length)]);
     const written = planet && !big ? planet.laws.map((l) => ({ ...l, name: this.people[l.by]?.name ?? "" })) : [], seconds = this.trip.modeOf(game)?.big ?? (finale ? this.rules.shortRound : this.rules.round);
-    this.trip.plan(`w${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, written.map((l) => l.law), seconds, written);
+    this.trip.plan(`w${this.matchId}-${++this.serial}-${Math.floor(this.rng() * 1e6)}`, game, written.map((l) => l.law), seconds, written, finale ? { title: `Act ${this.front!.state.act} is over`, prize: "gets the most crowns", about: "The best third gets crowns", color: "#ffc94d" } : this.stake());
+  }
+  private escort(side: number, planet: number): number { const { sides, rules } = this.war!.state, n = sides[side].orders.filter((to) => to === planet).length; return n ? rules.escort.first + (n - 1) * rules.escort.more : 0; }
+  /** What the round is about: the busiest planet for everybody, and for each person the planet that they chose. */
+  private stake(): Stake {
+    const war = this.war!, s = war.state;
+    const at = (i: number) => Object.keys(s.choices).filter((id) => s.choices[id] === i), named = (id: string) => this.people[id]?.name ?? "somebody", owner = (i: number) => s.planets[i].owner;
+    const own: Record<string, string> = {};
+    for (const [id, i] of Object.entries(s.choices)) {
+      const planet = planetName(i), mine = war.sideOf(id), home = owner(i), others = at(i).filter((q) => war.sideOf(q) !== mine), guards = others.filter((q) => war.sideOf(q) === home), foe = others[0];
+      own[id] = home === mine ? (foe ? `You defend ${planet} against ${named(foe)}${others.length > 1 ? ` and ${others.length - 1} more` : ""}` : `Nobody attacks you on ${planet}`)
+        : guards.length ? `Beat ${named(guards[0])} to take ${planet}` : foe ? `Beat ${others.length > 1 ? `${others.length} others` : named(foe)} to get ${planet}` : home >= 0 ? `Nobody defends ${planet}. Take it!` : `Nobody else wants ${planet}`;
+    }
+    const i = s.host, planet = planetName(i), here = at(i), guards = here.filter((id) => war.sideOf(id) === owner(i)), raid = here.filter((id) => war.sideOf(id) !== owner(i)), p = s.planets[i];
+    // The same sums as in Campaign.settle. With two guards or with raiders it is less simple, and then only the map tells.
+    const from = owner(i), half = Math.ceil(Object.keys(s.choices).length / 2), posted = from >= 0 && s.sides[from].orders.includes(i), free = war.has("coalition") && from === war.leader();
+    const plain = guards.length < 2 && !raid.some((id) => war.knows(war.sideOf(id), "raiders"));
+    const ahead = Object.fromEntries(here.map((id) => [id, this.escort(war.sideOf(id), i) + (guards.includes(id) && war.knows(from, "guards") ? 1 : 0)] as const).filter(([, n]) => n));
+    return {
+      title: `Battle for ${planet}`, prize: plain && raid.length ? `takes ${planet}` : "", keeps: `keeps ${planet}`, wants: raid, own, ahead,
+      ...(guards.length ? { holder: guards[0] } : {}), ...(!free && (guards.length || p.building === "fort" || posted) ? { top: half } : {}),
+    };
   }
   /** Asks for the round. Not too early, because it only waits a few seconds for people whose browser is slow. */
   private askRound(): void {
