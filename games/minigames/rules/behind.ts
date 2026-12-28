@@ -40,7 +40,7 @@ export class Behind extends Mini {
   private stones: Thing[] = [];
   /** How often somebody looked back for nothing since the last time it helped. */
   private missed = new Map<string, number>();
-  private speed = new Map<Thing, { rest: number; mood: number; v: number }>();
+  private speed = new Map<Thing, { rest: number; mood: number; v: number; warning: number }>();
   private flying = new Map<Thing, { vx: number; vy: number; vz: number }>();
   /** Coins that somebody dropped do not lie there for ever. */
   private loose = new Map<Thing, number>();
@@ -61,7 +61,7 @@ export class Behind extends Mini {
   override spot(n: number, of: number) { const a = (n / Math.max(1, of)) * Math.PI * 2 + 0.4, { hx, hy } = this.size; return { x: Math.cos(a) * hx * 0.74, y: Math.sin(a) * hy * 0.72 }; }
   override comeback() { return this.free(3); }
   override ready(): void {
-    for (const [id, p] of this.sim.all()) { p.lives = 200; p.barrierCd = 3; const g = this.sim.add("ghost", { owner: id, r: 0.5, n: 0 }); this.place(g, p, 7); this.speed.set(g, { rest: this.B.quiet + this.rng() * 3, mood: 0, v: 0 }); this.bag.set(id, 0); this.missed.set(id, -1); }
+    for (const [id, p] of this.sim.all()) { p.lives = 200; p.barrierCd = 3; const g = this.sim.add("ghost", { owner: id, r: 0.5, n: 0 }); this.place(g, p, 7); this.speed.set(g, { rest: this.B.quiet + this.rng() * 3, mood: 0, v: 0, warning: this.B.warning }); this.bag.set(id, 0); this.missed.set(id, -1); }
     this.box = this.sim.add("chest", { ...chest(this.s.r), r: 0.7, a: -Math.PI / 2 });
     for (let i = 0; i < this.sim.all().length + 3; i++) this.coin();
   }
@@ -150,10 +150,11 @@ export class Behind extends Mini {
     if (!pressed.a || p.dashCd > 0 || p.stun > 0) return;
     const g = this.mine(id), close = g && !g.n && Math.hypot(g.x - p.x, g.y - p.y) < B.look, call = [...this.kind("call")].map(([, c]) => c).find((c) => c.target === id), who = call && this.s.players.get(call.owner);
     p.dashCd = B.pause;
-    if (close) {
+    // A warning lets you surprise a lurking ghost before the lantern feels its chase.
+    if (close && (g.v || call)) {
       // Caught it. Now it needs a while before it dares to come back.
       g.n = 1; g.v = 0; p.aim = Math.atan2(g.y - p.y, g.x - p.x); this.missed.set(id, 0);
-      const m = this.speed.get(g)!; m.rest = B.rest * (0.7 + this.rng() * 0.8) * this.calm; m.mood = 0;
+      const m = this.speed.get(g)!; m.rest = B.rest * (0.7 + this.rng() * 0.8) * this.calm; m.mood = 0; m.warning = B.warning;
       S.do("gotcha", id, g.x, g.y, p.aim); S.say(p.x, p.y, "Gotcha!", true, id);
       // It drops what it wanted to steal with. You still have to go and get that.
       if (B.catchGold) { const { hx, hy } = this.size, x = Math.max(0.6 - hx, Math.min(hx - 0.6, g.x)), y = Math.max(0.6 - hy, Math.min(hy - 0.6, g.y)), c = S.add("gold", { x, y, z: 1, v: B.catchGold * (this.late ? 2 : 1), r: 0.3 }), a = Math.atan2(y - p.y, x - p.x); this.loose.set(c, B.loose); this.flying.set(c, { vx: Math.cos(a) * 3.4, vy: Math.sin(a) * 3.4, vz: 5 }); }
@@ -212,8 +213,21 @@ export class Behind extends Mini {
       if (!p || p.lives <= 0) { S.remove(g); this.speed.delete(g); continue; }
       const dx = p.x - g.x, dy = p.y - g.y, d = Math.hypot(dx, dy) || 0.01;
       if (g.n || !p.alive || p.shield > 0) {
-        if (p.alive && (d > 7 || (d > 4.5 && this.wall(g)))) g.n = 0;
-        const k = d < 9 ? B.speed * 1.5 : 0; g.x -= (dx / d) * k * dt; g.y -= (dy / d) * k * dt; g.a = Math.atan2(-dy, -dx); g.v = 0; this.wall(g);
+        // A ghost driven into a wall slides along it. Otherwise a corner can trap it forever.
+        const wall = this.wall(g), { hx, hy } = this.size;
+        if (p.alive && (d > 7 || (d > Math.min(4.5, hx * 0.9) && wall))) g.n = 0;
+        if (g.n && wall) {
+          const by = B.speed * 1.5 * dt;
+          if (g.x >= hx && g.y < hy) g.y += by;
+          else if (g.y >= hy && g.x > -hx) g.x -= by;
+          else if (g.x <= -hx && g.y > -hy) g.y -= by;
+          else g.x += by;
+          this.wall(g); continue;
+        }
+        // The player can catch it just as their positions coincide.
+        const by = d < 9 ? B.speed * 1.5 * dt : 0;
+        g.a = dx || dy ? Math.atan2(-dy, -dx) : p.aim;
+        g.x += Math.cos(g.a) * by; g.y += Math.sin(g.a) * by; g.v = 0; this.wall(g);
         if (!p.alive || p.shield > 0) m.rest = Math.max(m.rest, 0.8);
         continue;
       }
@@ -233,14 +247,16 @@ export class Behind extends Mini {
       if ((m.mood -= dt) <= 0) { m.mood = 0.5 + this.rng() * 1.1; m.v = this.rng() < 0.25 && d > B.look ? 0.25 : 0.85 + this.rng() * 0.5; }
       // Close by it goes on its toes: that is when you can still turn around.
       const v = B.speed * (1 + now * B.faster) * (d < B.look ? 1 : lost) * m.v * S.W.speed / 5.4 * (d < B.look ? B.toes : 1);
-      g.x += (dx / d) * v * dt; g.y += (dy / d) * v * dt;
-      if (d < B.touch) {
+      const advance = Math.min(1, v * dt / d); g.x += dx * advance; g.y += dy * advance;
+      // Even at a wall, let the lantern warn the player before a ghost can strike.
+      if (d < B.look) m.warning = Math.max(0, m.warning - dt);
+      if (d < B.touch && !m.warning) {
         const gold = Math.min(Math.ceil((this.bag.get(g.owner) ?? 0) * B.lose), 24), warned = [...this.kind("call")].some(([, c]) => c.target === g.owner);
         S.do("caught", g.owner, p.x, p.y, g.a, gold);
         S.say(p.x, p.y, warned ? "Told you!" : gold ? `-${gold}` : "Boo!", false, g.owner);
         if (gold) { this.put(g.owner, -gold); this.spill(p.x, p.y, gold); }
         S.out(g.owner, "", "poof");
-        m.rest = B.rest * this.calm + 1;
+        m.rest = B.rest * this.calm + 1; m.warning = B.warning;
       }
     }
     // Only your own, and only when it really comes: whoever learns to feel it can trust it.

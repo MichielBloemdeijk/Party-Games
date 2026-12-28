@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
-import { DARK, REST, RIGHT, SLIP, YELP } from "../rules/blanket.ts";
+import { DARK, LEFT, REST, SLIP, YELP } from "../rules/blanket.ts";
 import { TURN, bagOf, chest, hall, rope } from "../rules/behind.ts";
 import { COUNTING, FLYING, SHOW, SLIM, path, plan } from "../rules/midnight.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
@@ -27,6 +27,12 @@ const put = (p: Player, x: number, y: number, aim = 0) => Object.assign(p, { x, 
 describe("One Blanket", () => {
   /** The people from left to right. */
   const bed = (n: number) => { const r = round("blanket", n), order = [...r.people].sort((a, b) => a.x - b.x), press = (p: Player, cmd: Partial<Command>) => r.people.map((q) => (q === p ? cmd : {})); return { ...r, order, press, cover: (p: Player) => r.things("cover").find((t) => t.owner === r.of(p))! }; };
+  it("both ends of the bed pull inwards even with the stick pointing out", () => {
+    const { order: [a, b, c], run, cover, people } = bed(3), start = cover(b).v;
+    run(0.2, people.map((p) => p === b ? {} : { a: true, mx: p === a ? -1 : 1 }));
+    expect(cover(a).v).toBeGreaterThan(start); expect(cover(c).v).toBeGreaterThan(start);
+    expect(cover(b).v).toBeLessThan(start - 0.1);
+  });
   it("cold feet make your neighbour sit up, and take warmth and blanket", () => {
     const { s, order: [a, b, c], run, press, cover, events } = bed(3);
     s.beat = DARK; s.clock = 9; a.meter = 0.4; a.dashCd = 0; a.aim = 0; b.meter = 0.9;
@@ -43,7 +49,7 @@ describe("One Blanket", () => {
     const { s, order: [a, b], run, press } = bed(2);
     s.beat = DARK; s.clock = 9; a.dashCd = 0; run(DT, press(a, { b: true })); run(0.1, press(b, { a: true }));
     expect(b.tag).toBe(YELP);
-    run(2.5, press(b, { a: true, mx: 1 })); expect(b.tag).toBe(RIGHT);
+    run(2.5, press(b, { a: true, mx: 1 })); expect(b.tag).toBe(LEFT);
   });
   it("when two pull at each other, tapping in the rhythm beats hammering", () => {
     const { s, order: [a, b], run, press, cover } = bed(2); s.beat = DARK; s.clock = 99; a.dashCd = b.dashCd = 99; const every = (t: number, n: number) => t % n < DT * 2;
@@ -55,7 +61,7 @@ describe("One Blanket", () => {
     const good = pull(0.38), wild = pull(0.12); expect(good.row).toBe(3); expect(wild.row).toBe(0); expect(good.got).toBeGreaterThan(wild.got);
   });
   it("a blanket that nobody holds slides to the neighbours", () => {
-    const { sim, s, people, order: [a, b, c], run, press, cover } = bed(3), B = sim.content.blanket.main; B.cold = 0; s.beat = DARK; s.clock = 99; const had = cover(b).v, left = cover(a).v, right = cover(c).v;
+    const { sim, s, people, order: [a, b, c], run, press, cover } = bed(3), B = sim.content.blanket.main; B.cold = B.heave = B.pull = 0; s.beat = DARK; s.clock = 99; const had = cover(b).v, left = cover(a).v, right = cover(c).v;
     // The other two touch theirs once in a while, so only the middle one lets go.
     const wait = (sec: number) => { for (let t = 0; t < sec; t += 0.5) { run(DT, r3([a, c])); run(0.5 - DT); } }, r3 = (who: Player[]) => people.map((p) => (who.includes(p) ? { a: true } : {}));
     wait(B.slack - 1); expect(cover(b).n).not.toBe(SLIP); const before = cover(b).v; wait(2.5); expect(cover(b).n).toBe(SLIP); expect(cover(b).v).toBeLessThan(before); expect(cover(a).v + cover(b).v + cover(c).v).toBeCloseTo(left + had + right, 1);
@@ -82,6 +88,22 @@ function alone(mode: string, n: number, seed: number) {
 }
 
 describe("Behind You", () => {
+  it("a blind look cannot farm a sleeping ghost trapped against a wall", () => {
+    const { s, people: [a], run, things } = round("behind", 2), g = things("ghost").find((t) => t.owner === "f0")!;
+    const { hx } = hall(s.r); put(a, hx - 0.45, 0); a.shield = 0; g.x = hx; g.y = 0;
+    run(DT, [{ a: true }]); expect(g.n).toBe(0);
+    run(1.3); g.v = 1; g.x = hx; g.y = 0;
+    run(DT, [{ a: true }]); expect(g.n).toBe(1);
+    run(1); expect(g.n).toBe(0); expect(Math.hypot(g.x - a.x, g.y - a.y)).toBeGreaterThan(3);
+  });
+  it("a ghost right beside you must warn you before it can take your bag", () => {
+    const { sim, people: [a], run, things } = round("behind", 2), g = things("ghost").find((t) => t.owner === "f0")!;
+    put(a, -2, 2.6); a.shield = 0;
+    for (let i = 0; i < 1200 && !g.v; i++) { g.x = a.x; g.y = a.y; run(DT); }
+    expect(a.meter).toBeCloseTo(1); run(sim.content.behind.main.warning * 0.8);
+    expect(a.alive).toBe(true); run(DT, [{ a: true }]); expect(g.n).toBe(1);
+    run(1.6); expect(g.n).toBe(0);
+  });
   it("a warning is worth something for both, when the ghost is there", () => {
     const { sim, s, people: [a, b], run, things } = round("behind", 2), B = sim.content.behind.main;
     a.shield = b.shield = a.barrierCd = 0; put(a, -2, 2.6); put(b, 1.5, 2.6, 0); const g = things("ghost").find((t) => t.owner === "f1")!; g.x = 3; g.y = 2.6;
@@ -135,6 +157,14 @@ describe("Behind You", () => {
 });
 
 describe("Midnight", () => {
+  it("the final dodge window stops turning by hand and by snowball", () => {
+    const { sim, s, people: [a, b], run, things } = round("midnight", 2), [r] = things("rocket");
+    for (const [id, t] of [...s.things]) if (t.kind === "rocket" && t !== r) s.things.delete(id);
+    put(a, -1.6, 0); put(b, 0, 6);
+    Object.assign(r, { x: 0, y: 0, a: Math.PI / 2 });
+    s.clock = sim.content.midnight.main.lock;
+    run(0.35, [{ a: true, b: true }]); expect(r.a).toBeCloseTo(Math.PI / 2); expect(a.hold).toBe("");
+  });
   it("a snowball pushes somebody", () => {
     const { s, people: [a, b], run, things } = round("midnight", 2);
     for (const [id, t] of [...s.things]) if (t.kind === "rocket") s.things.delete(id);
