@@ -1,17 +1,6 @@
 import * as THREE from "three";
-import { solid } from "../../../../core/client/device.ts";
-import { ball, box, can, cone, dome, glow, hoop, join, mesh, simple, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
+import { ball, block as cut, box, can, cone, dome, glow, hoop, join, many, mesh, moves, slab, some, type Lit, type Look, type Rig } from "./shapes.ts";
 
-/** A rough lump. Corners that belong together move together, so that it has no holes. */
-const moon = (() => {
-  const g = new THREE.BoxGeometry(1, 1, 1, 2, 2, 2).toNonIndexed(), p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    const at = [p.getX(i), p.getY(i), p.getZ(i)], n = at[0] * 7 + at[1] * 13 + at[2] * 29, edge = at.filter((v) => Math.abs(v) > 0.4).length;
-    p.setXYZ(i, ...(at.map((v, k) => (Math.abs(v) > 0.4 ? v * (edge > 1 ? 0.95 : 1.04) : v) + (some(n + k * 5) - 0.5) * 0.09) as Three));
-  }
-  g.computeVertexNormals();
-  return g;
-})();
 const chunk = new THREE.IcosahedronGeometry(1, 0), prism = new THREE.CylinderGeometry(0.8, 1, 1, 6), tip = new THREE.ConeGeometry(0.8, 1, 6);
 const crystal = join([prism, "#ffffff", [0, 0.3, 0], [0.12, 0.6, 0.12]], [tip, "#ffffff", [0, 0.7, 0], [0.12, 0.2, 0.12]]);
 /** A piece of pipe along x with a rim on both ends, and dark inside. */
@@ -27,11 +16,13 @@ const DRILL = ["#8e96a6", "#c9d1dd", "#7fe2ff", "#c56bff"], BLASTER = ["#c9d1dd"
 
 function character(coat: string, own: string): Rig {
   const body = new THREE.Group(), arm = new THREE.Group(), pick = new THREE.Group(), sword = new THREE.Group(), bow = new THREE.Group(), feet: THREE.Mesh[] = [], plates: Lit[] = [], fins: Lit[] = [];
-  const middle = mesh(body, ball, coat, [0, 0.38, 0], [0.26, 0.29, 0.29]), white = "#eef1f7";
+  const white = "#eef1f7";
+  mesh(body, ball, coat, [0, 0.38, 0], [0.26, 0.29, 0.29]);
   mesh(body, can, white, [0, 0.27, 0], [0.27, 0.06, 0.3]);
   // Tank on the back, helmet with a dark window, and a stripe over it
-  mesh(body, box, white, [-0.29, 0.46, 0], [0.2, 0.42, 0.42]);
-  mesh(body, box, own, [-0.4, 0.5, 0], [0.03, 0.1, 0.26], glow(own, 0.7));
+  const other = new THREE.Group(), bag = new THREE.Group(); body.add(other, bag); bag.position.set(-0.29, 0.46, 0);
+  mesh(bag, slab, white, [0, 0, 0], [0.2, 0.42, 0.42]); mesh(bag, box, own, [-0.1, 0.04, 0], [0.03, 0.1, 0.26], glow(own, 0.7)); mesh(bag, chunk, "#b4ff3a", [-0.01, 0.24, 0.07], [0.07, 0.07, 0.07], glow("#7fe000", 1)); mesh(bag, chunk, "#c56bff", [0.0, 0.23, -0.07], [0.06, 0.08, 0.06], glow("#8a2ce0", 1));
+  mesh(body, can, "#3b3f4c", [0.2, 1.03, 0], [0.075, 0.1, 0.075], {}, [0, 0, -Math.PI / 2]); mesh(body, can, "#eafcff", [0.26, 1.03, 0], [0.058, 0.02, 0.058], glow("#c8f4ff", 3), [0, 0, -Math.PI / 2]);
   mesh(body, hoop, white, [0, 0.61, 0], [0.18, 0.2, 0.19]);
   mesh(body, ball, coat, [0, 0.82, 0], [0.265, 0.255, 0.265], { roughness: 0.35 });
   mesh(body, ball, "#141c38", [0.085, 0.82, 0], [0.205, 0.17, 0.205], { roughness: 0.08, metalness: 0.3 });
@@ -44,7 +35,7 @@ function character(coat: string, own: string): Rig {
     fins.push(mesh(body, can, white, [-0.03, 1.06, s * 0.16], [0.016, 0.24, 0.016], {}, [s * 0.4, 0, 0]), mesh(body, ball, "#ffffff", [-0.03, 1.18, s * 0.21], [0.05, 0.05, 0.05]));
   }
   plates.push(mesh(body, box, "#ffffff", [0.23, 0.42, 0], [0.08, 0.22, 0.3], { roughness: 0.3 }));
-  mesh(body, ball, coat, [0.05, 0.42, -0.33], [0.14, 0.08, 0.08], {}, [0, 0, -0.5]);
+  other.position.set(0.02, 0.5, -0.28); mesh(other, ball, coat, [0.09, -0.02, 0], [0.15, 0.085, 0.085]); mesh(other, ball, white, [0.22, 0, 0], [0.085, 0.085, 0.085]);
   arm.position.set(0.02, 0.5, 0.28);
   mesh(arm, ball, coat, [0.09, -0.02, 0], [0.15, 0.085, 0.085]);
   mesh(arm, ball, white, [0.22, 0, 0], [0.075, 0.075, 0.075]);
@@ -67,7 +58,7 @@ function character(coat: string, own: string): Rig {
   bow.position.set(-0.45, 0.5, 0);
   bow.rotation.set(0, Math.PI / 2, 0.7);
   return {
-    body, arm, feet, pick, sword, bow, coat: middle, sway: 0.06, hop: 0.13,
+    body, arm, feet, pick, sword, bow, other, bag, sway: 0.06, hop: 0.13,
     wear(p) {
       for (const b of bits) b.material.color.set(DRILL[p.pick]);
       wrench.visible = p.sword < 2;
@@ -84,42 +75,33 @@ function character(coat: string, own: string): Rig {
 }
 
 export const astronauts: Look = {
+  cut: { sharp: 0.7, ledge: 0.05, layers: 0.55, rough: 0.9, worn: "#c9c2ff" },
+  ore: { iron: [0.5, 0.9], gem: [0.4, 1], wood: [0, 0], chest: [0, 0], stone: [0.45, 0.25] },
   shapes: {
-    rock: { geo: moon, material: () => solid({ roughness: 0.95, flatShading: true }) },
-    shield: { geo: box, material: () => new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.42, depthWrite: false }), flat: true },
-    posts: { geo: box, material: () => solid({ roughness: 0.5 }) },
-    lights: { geo: box, material: () => new THREE.MeshBasicMaterial(), flat: true },
-    pipes: { geo: pipe, material: () => solid({ vertexColors: true, roughness: 0.45, metalness: 0.2 }) },
-    gears: { geo: gear, material: () => solid({ vertexColors: true, roughness: 0.4, metalness: 0.3 }) },
-    ice: { geo: chunk, material: () => solid({ roughness: 0.45, flatShading: true, emissive: "#2f8fb0", emissiveIntensity: 0.25 }) },
-    uranium: { geo: chunk, material: () => solid({ roughness: 0.4, flatShading: true, emissive: "#5fae00", emissiveIntensity: 0.9 }) },
-    crystals: { geo: crystal, material: () => solid({ vertexColors: true, roughness: 0.12, flatShading: true, emissive: "#7a22c8", emissiveIntensity: 0.7 }) },
-    crates: { geo: crate, material: () => solid({ vertexColors: true, roughness: 0.6 }) },
+    pipes: () => many((g) => { mesh(g, pipe, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.4, metalness: 0.5 }); }),
+    gears: () => many((g) => { mesh(g, gear, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.35, metalness: 0.6 }); }),
+    ice: () => many((g) => { mesh(g, chunk, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }); mesh(g, chunk, "#ffffff", [0.7, -0.3, 0.5], [0.5, 0.5, 0.5], { roughness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }); }),
+    uranium: () => many((g) => { mesh(g, chunk, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.3, emissive: "#ffffff", emissiveIntensity: 0.75 }); mesh(g, chunk, "#ffffff", [-0.8, -0.2, 0.6], [0.45, 0.45, 0.45], { roughness: 0.3, emissive: "#ffffff", emissiveIntensity: 0.6 }); }),
+    crystals: () => many((g) => { for (const [x, z, k] of [[0, 0, 1.15], [0.2, 0.1, 0.75], [-0.19, 0.12, 0.8], [0.03, -0.2, 0.65], [-0.04, 0.24, 0.5]]) mesh(g, crystal, "#ffffff", [x, -0.05, z], [k * 1.2, k, k * 1.2], { vertexColors: true, roughness: 0.1, emissive: "#ffffff", emissiveIntensity: 0.6 }, [z * 2.4, x * 9, -x * 2.4]); }),
+    crates: () => many((g) => { mesh(g, crate, "#ffffff", [0, 0, 0], [0.9, 0.9, 0.9], { vertexColors: true, roughness: 0.5 }); }),
   },
-  whole: [],
-  block({ i, x, y, high, kind, rock, color, shade }, put) {
-    const r = (n: number) => some(i * 3 + n), stone = (much: number) => put("rock", rock, x, high * much / 2, y, 1.04, high * much, 1.04, 0, Math.floor(r(1) * 4) * Math.PI / 2, 0);
-    if (kind === "wall") {
-      put("shield", rock, x, high / 2, y, 1, high, 1);
-      // A field between pylons
-      put("posts", shade("#46506a", 1), x, high * 0.52, y, 0.24, high * 1.04, 0.24);
-      put("lights", shade("#e4fdff", 1), x, high * 1.06, y, 0.3, 0.09, 0.3);
-    } else if (kind === "wood") {
-      stone(0.4);
-      for (let n = 0; n < 3; n++) put("pipes", shade(n === 1 ? "#cfd6e2" : color), x + (r(n) - 0.5) * 0.1, high * (n === 2 ? 0.86 : 0.55), y + (n === 2 ? 0 : n ? 0.24 : -0.24), 1, 1, 1, 0, (n === 2 ? 1.1 : 0) + (r(n + 2) - 0.5) * 0.5, 0);
-      put("gears", shade("#ffd34a"), x + 0.27, high * 0.62, y + 0.36, 1, 1, 1, 1.2, 0, r(5) * 3);
+  block({ i, x, y, high, kind, color, open, shade }, put) {
+    const r = (n: number) => some(i * 3 + n), side = (n: number, out: number): [number, number] => [x + [out, 0, -out, 0][n], y + [0, out, 0, -out][n]];
+    if (kind === "wood") {
+      for (let n = 0; n < 3; n++) put("pipes", shade(n === 1 ? "#cfd6e2" : color), x + (r(n) - 0.5) * 0.1, high * (n === 2 ? 1.02 : 0.8), y + (n === 2 ? 0 : n ? 0.24 : -0.24), 1.1, 1.1, 1.1, 0, (n === 2 ? 1.1 : 0) + (r(n + 2) - 0.5) * 0.5, 0);
+      for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.44); put("pipes", shade(color), a, high * 0.5, b, 1, 1, 1, 0, n % 2 ? 0 : Math.PI / 2, 0.2); put("gears", shade("#ffd34a"), a + (n % 2 ? 0.24 : 0), high * 0.24, b + (n % 2 ? 0 : 0.24), 1, 1, 1, n % 2 ? 1.4 : 0, 0, n % 2 ? 0 : 1.4); }
     } else if (kind === "stone") {
-      stone(0.3);
-      for (let n = 0; n < 5; n++) { const a = n * 1.57 + r(8), d = n === 4 ? 0 : 0.28, s = 0.27 + r(n) * 0.07; put("ice", shade(color).offsetHSL(0, 0, (r(n + 3) - 0.6) * 0.1), x + Math.cos(a) * d, high * (n === 4 ? 0.72 : 0.42), y + Math.sin(a) * d, s, s * high, s, r(n) * 3, r(n + 1) * 3, 0); }
+      put("ice", shade(color), x + (r(1) - 0.5) * 0.3, high * 0.96, y + (r(2) - 0.5) * 0.3, 0.24, 0.26, 0.24, r(3) * 3, r(4) * 3);
+      for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.42); put("ice", shade(color), a, high * 0.45, b, 0.22, 0.22, 0.22, r(n) * 3, r(n + 2) * 3); }
     } else if (kind === "iron") {
-      stone(0.95);
-      for (let n = 0; n < (simple ? 4 : 6); n++) { const s = 0.1 + r(n) * 0.08, front = n > 3; put("uranium", shade(color), x - 0.25 + (n % 2) * 0.5 + (r(n + 2) - 0.5) * 0.2, high * (front ? 0.5 + r(n) * 0.2 : 0.97), front ? y + 0.5 : y - 0.25 + ((n >> 1) % 2) * 0.45, s, s, s, r(n) * 3, r(n + 1) * 6, 0); }
+      put("uranium", shade(color), x + (r(1) - 0.5) * 0.3, high * 0.98, y + (r(2) - 0.5) * 0.3, 0.2, 0.2, 0.2, r(3) * 3, r(4) * 3);
+      for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.43); put("uranium", shade(color), a, high * 0.5, b, 0.19, 0.19, 0.19, r(n) * 3, r(n + 2) * 3); }
     } else if (kind === "gem") {
-      stone(0.6);
-      for (let n = 0; n < 5; n++) { const a = n * 1.57 + r(4), d = n === 4 ? 0 : 0.22, s = n === 4 ? 1.05 : 0.6 + r(n) * 0.3; put("crystals", shade(color).offsetHSL(0, 0, (r(n) - 0.5) * 0.12), x + Math.cos(a) * d, high * 0.5, y + Math.sin(a) * d, s * 1.1, s, s * 1.1, Math.sin(a) * d * 2.2, 0, -Math.cos(a) * d * 2.2); }
-    } else if (kind === "chest") put("crates", shade("#ffffff"), x, 0, y, 1, high / 0.85, 1, 0, (r(1) - 0.5) * 0.4, 0);
-    else stone(1);
+      put("crystals", shade(color), x, high * 0.86, y, 1, 0.95, 1, 0, r(1) * 6);
+      for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.34); put("crystals", shade(color), a, high * 0.36, b, 0.75, 0.7, 0.75, n === 1 ? 1.1 : n === 3 ? -1.1 : 0, 0, n === 0 ? -1.1 : n === 2 ? 1.1 : 0); }
+    } else if (kind === "chest") put("crates", shade("#ffffff", 1), x, high * 0.42, y, 1, 1, 1, 0, (r(1) - 0.5) * 0.4, 0);
   },
+  shine: { gem: { color: "", r: 3, power: 1.1, flicker: 0.1 }, iron: { color: "", r: 2, power: 0.55, flicker: 0.12 }, chest: { color: "#ffb060", r: 1.6, power: 0.4 }, stone: { color: "", r: 1.2, power: 0.2 } },
   character,
   furnish(what, g, color, i) {
     const steel = "#c9d1dd", dark = "#3b3f4c";
@@ -132,19 +114,19 @@ export const astronauts: Look = {
       mesh(g, box, dark, [0, 0.05, 0], [0.74, 0.04, 0.74]);
       const sparks: Lit[] = [];
       for (const x of [-0.25, 0.25]) for (const z of [-0.25, 0.25]) { mesh(g, can, steel, [x, 0.15, z], [0.05, 0.2, 0.05]); mesh(g, ball, "#ffe45a", [x, 0.29, z], [0.08, 0.08, 0.08], glow("#ffd000", 1.3)); }
-      for (const [x, z, turn] of [[0, -0.25, 0], [0, 0.25, 0], [-0.25, 0, 1], [0.25, 0, 1]]) sparks.push(mesh(g, box, "#fff7c0", [x, 0.29, z], [0.5, 0.025, 0.025], glow("#fff08a", 1.6), [0, turn * Math.PI / 2, 0]));
+      for (const [x, z, turn] of [[0, -0.25, 0], [0, 0.25, 0], [-0.25, 0, 1], [0.25, 0, 1]]) sparks.push(moves(mesh(g, box, "#fff7c0", [x, 0.29, z], [0.5, 0.025, 0.025], glow("#fff08a", 1.6), [0, turn * Math.PI / 2, 0])));
       return (now) => sparks.forEach((s, n) => { s.visible = some(Math.floor(now * 9) + n * 7 + i) > 0.5; });
     } else if (what === "turret") {
       mesh(g, can, color, [0, 0.03, 0], [0.47, 0.06, 0.47]);
       mesh(g, can, dark, [0, 0.12, 0], [0.38, 0.16, 0.38]);
       mesh(g, can, steel, [0, 0.33, 0], [0.17, 0.4, 0.17]);
-      const head = new THREE.Group();
+      const head = moves(new THREE.Group());
       head.position.y = 0.66;
       g.add(head);
       mesh(head, ball, color, [0, 0, 0], [0.33, 0.27, 0.33], { roughness: 0.35 });
       for (const s of [-1, 1]) { mesh(head, can, steel, [s * 0.16, 0.03, 0.42], [0.075, 0.5, 0.075], {}, [Math.PI / 2, 0, 0]); mesh(head, ball, "#ff5a8a", [s * 0.16, 0.03, 0.67], [0.085, 0.085, 0.06], glow("#ff2f6e", 1.4)); }
       mesh(head, box, dark, [0, 0.27, -0.04], [0.1, 0.06, 0.26]);
-      return (now) => { head.rotation.y = Math.sin(now * 0.8 + i) * 0.9; };
+      return (now) => { if (!head.userData.busy) head.rotation.y = Math.sin(now * 0.8 + i) * 0.9; };
     } else if (what === "forge") {
       // A printer that is always busy
       mesh(g, box, dark, [0, 0.16, 0], [0.96, 0.32, 0.86]);
@@ -152,13 +134,13 @@ export const astronauts: Look = {
       mesh(g, box, "#8ff0ff", [0, 0.33, 0], [0.7, 0.03, 0.6], glow("#3fd8ff", 1.2));
       for (const x of [-0.42, 0.42]) mesh(g, box, steel, [x, 0.72, -0.3], [0.1, 0.84, 0.12]);
       mesh(g, box, color, [0, 1.12, -0.3], [0.98, 0.14, 0.2]);
-      const print = mesh(g, can, "#ffb52e", [0, 0.4, 0], [0.17, 0.2, 0.17]), rail = mesh(g, box, steel, [0, 0.8, 0], [0.82, 0.05, 0.08]), nozzle = mesh(g, cone, dark, [0, 0.72, 0], [0.08, 0.16, 0.08], {}, [Math.PI, 0, 0]);
+      const print = moves(mesh(g, can, "#ffb52e", [0, 0.4, 0], [0.17, 0.2, 0.17])), rail = moves(mesh(g, box, steel, [0, 0.8, 0], [0.82, 0.05, 0.08])), nozzle = moves(mesh(g, cone, dark, [0, 0.72, 0], [0.08, 0.16, 0.08], {}, [Math.PI, 0, 0]));
       return (now) => { const k = (now * 0.12 + some(i)) % 1; nozzle.position.x = Math.sin(now * 5) * 0.16; print.scale.y = 0.05 + k * 0.32; print.position.y = 0.35 + print.scale.y / 2; rail.position.y = 0.6 + k * 0.32; nozzle.position.y = rail.position.y - 0.09; };
     } else {
       // The rocket that brings the crew back, on its pad
       mesh(g, can, dark, [0.5, 0.06, 0.5], [0.97, 0.12, 0.97]);
       mesh(g, hoop, color, [0.5, 0.13, 0.5], [0.82, 0.2, 0.82], glow(color, 0.4));
-      const rocket = new THREE.Group();
+      const rocket = moves(new THREE.Group());
       rocket.position.set(0.5, 0.2, 0.5);
       g.add(rocket);
       mesh(rocket, can, dark, [0, 0.08, 0], [0.24, 0.16, 0.24]);
@@ -168,23 +150,28 @@ export const astronauts: Look = {
       mesh(rocket, can, "#ffb52e", [0, 0.68, 0.33], [0.18, 0.06, 0.18], {}, [Math.PI / 2, 0, 0]);
       mesh(rocket, can, "#1a2a52", [0, 0.68, 0.36], [0.13, 0.05, 0.13], { roughness: 0.1 }, [Math.PI / 2, 0, 0]);
       for (let n = 0; n < 4; n++) { const a = n * Math.PI / 2 + Math.PI / 4; mesh(rocket, box, color, [Math.cos(a) * 0.46, 0.32, Math.sin(a) * 0.46], [0.4, 0.5, 0.09], glow(color, 0.3), [0, -a, -0.4]); }
-      const flame = mesh(rocket, cone, "#ffb52e", [0, -0.02, 0], [0.16, 0.2, 0.16], glow("#ff8a1a", 1.6), [Math.PI, 0, 0]);
+      const flame = moves(mesh(rocket, cone, "#ffb52e", [0, -0.02, 0], [0.16, 0.2, 0.16], glow("#ff8a1a", 1.6), [Math.PI, 0, 0]));
       return (now) => { rocket.position.y = 0.24 + Math.sin(now * 2) * 0.04; flame.scale.y = 0.2 + Math.sin(now * 23) * 0.05; };
     }
   },
   arrow(g, color) { mesh(g, ball, color, [0, 0, 0], [0.3, 0.075, 0.075], glow(color, 1.1)); mesh(g, ball, "#ffffff", [0.08, 0.02, 0], [0.18, 0.05, 0.05], glow("#ffffff", 1)); },
   bomb(g) { mesh(g, ball, "#1a1030", [0, 0, 0], [0.16, 0.16, 0.16], { roughness: 0.2 }); mesh(g, hoop, "#c98aff", [0, 0, 0], [0.24, 0.12, 0.24], glow("#a04cff", 1.6), [0.5, 0, 0.3]); mesh(g, ball, "#e9d0ff", [0, 0.09, 0.09], [0.05, 0.05, 0.05], glow("#d9a8ff", 1.5)); },
-  grain: 16,
-  floor(g, w, h, P) {
-    const W = w * P, H = h * P, any = Math.random;
-    for (let i = 0; i < w * h * 5; i++) { g.fillStyle = i % 2 ? "#00000022" : "#ffffff10"; g.fillRect(any() * W, any() * H, 1 + any() * 3, 1 + any() * 2); }
-    // Flat craters, lit from the same side as everything else
-    for (let i = 0; i < w * h / 11; i++) {
-      const x = any() * W, y = any() * H, r = P * (0.15 + any() ** 2 * 0.75);
-      g.fillStyle = "#0000002e"; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-      g.strokeStyle = "#ffffff1c"; g.lineWidth = Math.max(1, r * 0.16); g.beginPath(); g.arc(x, y, r, -0.6, 2.4); g.stroke();
-    }
+  lights: { forge: { color: "#6fe4ff", r: 6, power: 1.8, flicker: 0.05, dy: 0.4 }, core: { r: 6, power: 1.4, flicker: 0.05, dx: 0.5, dy: 0.5 }, turret: { r: 1.6, power: 0.35 }, spikes: { color: "#ffe060", r: 1.8, power: 0.5, flicker: 0.4 } },
+  wall(g, n) {
+    // Two rows of armour plates with energy between them.
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) { const z = -0.5 + k; mesh(g, cut, k ^ (n & 1) ? "#59647f" : "#4c566f", [s * 0.62, 1.05, z], [0.5, 1.9, 0.96], { metalness: 0.5, roughness: 0.45 }); mesh(g, cut, "#7e8aa6", [s * 0.84, 0.55, z], [0.14, 0.62, 0.74], { metalness: 0.5, roughness: 0.4 }); mesh(g, box, "#8df1ff", [s * 0.9, 1.25, z], [0.06, 0.1, 0.72], glow("#38dcff", 1.8)); mesh(g, box, "#ffb52e", [s * 0.9, 1.6, z], [0.06, 0.16, 0.8], { roughness: 0.5 }); }
+    mesh(g, box, "#8df1ff", [0, 1.0, 0], [0.5, 1.85, 1.98], glow("#38dcff", 1.1)); mesh(g, slab, "#353c50", [0, 0.1, 0], [2, 0.26, 2], { metalness: 0.4, roughness: 0.6 }); mesh(g, slab, "#6c7894", [0, 2.06, 0], [1.75, 0.2, 1.96], { metalness: 0.5, roughness: 0.4 });
+    if (n % 2 === 0) { mesh(g, cut, "#343b4f", [0, 1.15, 0], [1.98, 2.3, 0.36], { metalness: 0.5, roughness: 0.4 }); for (const s of [-1, 1]) { mesh(g, can, "#ffb52e", [s * 0.8, 2.36, 0], [0.1, 0.1, 0.1]); mesh(g, dome, "#ff5a4a", [s * 0.8, 2.4, 0], [0.1, 0.14, 0.1], glow("#ff2f1f", 2.4)); } }
   },
+  wallLight: { color: "#62e2ff", r: 4.4, power: 1.1, flicker: 0.1 },
+  decor: {
+    frame(g) { for (const s of [-1, 1]) { mesh(g, cut, "#8a94ab", [0, 0.6, s * 0.45], [0.14, 1.2, 0.12], { metalness: 0.5, roughness: 0.4 }); mesh(g, slab, "#3b4256", [0, 0.05, s * 0.45], [0.3, 0.1, 0.22]); mesh(g, box, "#ffb52e", [0.075, 0.45, s * 0.45], [0.01, 0.2, 0.09]); } mesh(g, cut, "#a7b1c6", [0, 1.24, 0], [0.16, 0.12, 1.12], { metalness: 0.5, roughness: 0.4 }); mesh(g, can, "#3b4256", [0.02, 1.15, 0.0], [0.05, 0.6, 0.05], {}, [Math.PI / 2, 0, 0]); mesh(g, box, "#eafcff", [0.02, 1.11, 0], [0.07, 0.04, 0.5], glow("#a8f0ff", 2.6)); },
+    lamp: { color: "#a4ecff", r: 4.2, power: 1.05, flicker: 0.04, up: 1.05 },
+    plant(g) { for (const [x, z, h] of [[0, 0, 0.42], [0.14, 0.1, 0.26], [-0.13, 0.08, 0.3]]) { mesh(g, can, "#8a5ad8", [x, h / 2, z], [0.025, h, 0.025], glow("#5a2ab8", 0.6)); mesh(g, ball, "#d79aff", [x, h, z], [0.075, 0.09, 0.075], glow("#a84cff", 1.4)); } },
+    plantLight: { color: "#b070ff", r: 1.6, power: 0.6, flicker: 0.1 },
+    stone(g) { mesh(g, chunk, "#ffffff", [0, 0.09, 0], [0.16, 0.13, 0.15], {}, [0.3, 0.5, 0]); mesh(g, chunk, "#ffffff", [0.2, 0.05, 0.1], [0.09, 0.08, 0.08], {}, [1, 0.5, 0]); },
+  },
+  floor: { second: "#5b5470", stones: 0.7, wet: 0, kind: "moon" },
   /** Nothing but stars. */
   around(w, h) {
     const g = new THREE.Group(), at = new Float32Array(900 * 3);

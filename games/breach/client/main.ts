@@ -83,7 +83,7 @@ function show(f: Fx): void {
     case "knock": view.fx.burst(f.x, 1.5, f.y, 5, colors().knock, { speed: 1.5, up: 2, size: 0.12 }); tone("knock", Math.max(0.12, near) * 0.9); break;
     case "peek": peek = performance.now() + (Object.values(content!.goods).find((g) => g.kind === "peek")?.power ?? 5) * 1000; tone("peek", 0.7); break;
     case "open": {
-      view.fx.shake(1);
+      view.fx.shake(1); view.fall();
       tone("open", 1);
       const dust = (x: number, y: number) => view.fx.burst(x, 0.8, y, 14, colors().rubble, { speed: 5, up: 7, size: 0.36, life: 0.9 });
       if (known) for (let y = 0; y < known.h; y++) dust(known.w / 2, y + 0.5);
@@ -242,17 +242,18 @@ function frame(now: number): void {
   if (!p.alive) building = null;
   const c = { x: Math.floor(aimAt.x) + 0.5, y: Math.floor(aimAt.y) + 0.5 };
   if (menu.visible) view.portrait(portrait, colorOf(p), COLORS[p.color % COLORS.length], now);
-  view.setGhost(building && on ? { ...c, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null);
+  view.setGhost(building && on ? { ...c, what: building, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null, TEAM_COLORS[p.team]);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   const following = spirits.update(state, p);
-  view.update(state, me, pos, dt, following ? pos(following) : at, lobby || now < peek || (!following && !p.alive && !(state.cores[p.team] > 0)), sees);
+  view.update(state, me, pos, dt, following ? pos(following) : at, lobby || now < peek || (!following && !p.alive && !(state.cores[p.team] > 0)), sees, () => 0);
   spirits.place(state, view, pos);
   if (!lobby || menu.visible) hud.update(state, content!, me, known, view, pos, building, atForge(), sees, now);
   lightAt(view.toScreen(at.x, at.y, 0.5));
   // Not through the wall, and not where your clan has never been.
   showLaws(view.camera, (id) => { const q = state.players.get(id), o = q?.alive ? pos(q) : null; return o && (q!.team === p.team || sees(o.x, o.y)) ? o : null; }, 1.1);
   // The last seconds before the wall falls
+  view.strain = state.phase === "playing" && !state.open ? Math.max(0, Math.min(1, 1 - ((content!.modes[state.mode]?.prepare ?? 0) - state.timer) / 11)) : 0;
   const left = Math.ceil((content!.modes[state.mode]?.prepare ?? 0) - state.timer);
   if (state.phase === "playing" && !state.open && left !== ticked) { ticked = left; if (left <= 10 && left > 0) tone("tick", 0.6); }
 }

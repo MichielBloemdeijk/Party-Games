@@ -2,355 +2,412 @@ import * as THREE from "three";
 import { colorOf, COLORS, TEAM_COLORS } from "../../../core/client/character.ts";
 import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
+import { Feel } from "../../../core/client/feel.ts";
+import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
+import { Studio } from "../../../core/client/studio.ts";
 import { BLOCKS, BUILT, CELL, teamOf } from "../cave.ts";
 import type { BreachState, Player } from "../schema.ts";
-import type { Content, LevelDef, SkinId } from "../spec.ts";
+import type { Build, Content, LevelDef, SkinId } from "../spec.ts";
+import { plain, stuff } from "./bake.ts";
+import { Decor } from "./decor.ts";
+import { GreatWall } from "./greatwall.ts";
 import { Hazard, bridge } from "./hazard.ts";
+import { LampMap, lampLit, lamplight } from "./lamplight.ts";
 import { LOOKS } from "./looks/index.ts";
-import { Character, box, small, some, trash, type Block, type Building, type Look, type Put } from "./looks/shapes.ts";
+import { Character, block as cutStone, box, many, melt, mesh, small, some, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
+import { Rock, type Stone } from "./rock.ts";
+import { Rubble } from "./rubble.ts";
 import { SKINS, skinOf } from "./skins.ts";
 
-const HIGH = 0.8;
-/** How much is drawn without a graphics card, from good to fast. */
-const SOFT_PIXELS = [960 * 540, 800 * 450, 640 * 360];
-const BUILDINGS = Object.keys(BUILT) as Building[];
+const BUILDINGS = Object.keys(BUILT) as Building[], HIGH = 1.16;
 export interface Known { w: number; h: number; cells: Uint8Array }
-
-interface Flying { obj: THREE.Group; age: number }
+type Pos = { x: number; y: number; aim: number };
+interface Flying { obj: THREE.Group; age: number; x: number; y: number }
+interface Thing { c: number; obj: THREE.Group; x: number; y: number; move: ((now: number) => void) | void; light: Shine | null; tint: THREE.Color; born: number }
+/** A light that is gone in a moment. */
+interface Flash { x: number; y: number; r: number; color: THREE.Color; power: number; age: number; life: number }
+const WHITE = new THREE.Color("#ffffff");
 
 export class BreachView {
   readonly renderer: THREE.WebGLRenderer;
   readonly fx: Effects;
+  readonly rubble: Rubble; readonly feel = new Feel();
   private scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(34, 1, 1, 160);
-  private sun = new THREE.DirectionalLight();
-  private lamp = new THREE.PointLight("#ffffff", 0, 8, 1.4);
-  private sky = new THREE.HemisphereLight();
+  private studio: Studio;
+  readonly lamps = new LampMap();
+  private rock = new Rock(); private wall = new GreatWall(); private decor = new Decor();
+  private soft = software ? new THREE.PointLight("#ffd9a0", 0, 11, 1.1) : null;
   private skin: SkinId | null = null;
   private look!: Look;
-  /** What the blocks are made of, by the names in the look. */
+  /** What sticks out of the rock, by the names in the look. */
   private layers = new Map<string, THREE.InstancedMesh>();
-  private floor: THREE.Mesh | null = null;
-  private hazard = new Hazard();
+  private floor: THREE.Mesh | null = null; private floorKey = "";
+  private hazard = new Hazard(); private hot = new THREE.Color();
   private planks = SKINS.dwarves.bridge.planks;
   private around: THREE.Group | null = null;
-  private things = new Map<number, { c: number; obj: THREE.Group; move: ((now: number) => void) | void }>();
-  private bodies = new Map<string, { look: string; body: Character }>();
+  private things = new Map<number, Thing>();
+  private bodies = new Map<string, { look: string; body: Character; lamp: THREE.Color; x: number; y: number }>();
   private flying = new Map<string, Flying>();
-  private ghost: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private ring: THREE.Mesh;
-  private way: THREE.Mesh;
-  private spot: THREE.Mesh;
-  private doom: THREE.Mesh[] = [];
+  private ghosts = new Map<string, THREE.Mesh>(); private ghost: THREE.Mesh | null = null; private ghostLook = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false }); private plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private mark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private way: THREE.Mesh; private spot: THREE.Mesh;
+  private doom: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private left = new Map<number, number>();
-  private stale = true;
-  private at = { x: 10, y: 10, zoom: 15 };
+  private stale = true; private fresh = true; private dirty: number[] = [];
+  private shining: { x: number; y: number; r: number; color: THREE.Color; power: number; flicker: number }[] = [];
+  private pools: number[] = [];
+  private flashes: Flash[] = [];
+  private at = { x: 10, y: 10, zoom: 15 }; 
   private known: Known | null = null;
   private now = 0;
   private rocks: { level: LevelDef; content: Content } | null = null;
+  private stones: Record<string, Stone> = {}; private solidMap: Uint8Array<ArrayBuffer> = new Uint8Array(0);
+  /** 0..1: how close the wall is to falling, and how much the camera looks at it. */
+  strain = 0; private watch = 0; private spotted = { x: 0, y: 0 };
   zoom = 0;
-  private quality = 0;
-  private pace = { frames: 0, time: -4, before: 0 };
-  /** Draws less when this device can't keep up, and goes back if that didn't help. */
-  private keepUp(dt: number): void {
-    const p = this.pace;
-    if (p.before < 0) return;
-    // The first seconds are always slow.
-    p.time += dt;
-    if (p.time < 0) return;
-    p.frames++;
-    if (p.time < 2) return;
-    const each = p.time / p.frames;
-    if (p.before && each > p.before * 0.92) { this.quality--; p.before = -1; }
-    else if (each > 1 / 45 && this.quality < 2) { this.quality++; p.before = each; }
-    p.frames = p.time = 0;
-  }
-  private ratio(): number {
-    if (software) return Math.min(1, Math.sqrt(SOFT_PIXELS[this.quality] / Math.max(1, innerWidth * innerHeight)));
-    return Math.min([small ? 1.5 : 2, small ? 1.25 : 1.5, 1][this.quality], devicePixelRatio);
-  }
+  shake = 1;
 
   constructor(canvas: HTMLCanvasElement) {
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
-    this.renderer.toneMapping = THREE.NeutralToneMapping;
-    this.renderer.shadowMap.enabled = !software;
-    this.sun.shadow.mapSize.set(2048, 2048);
-    this.sun.shadow.bias = -0.0008;
-    this.scene.add(this.sky, this.sun, this.sun.target, this.lamp);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+    this.renderer.shadowMap.autoUpdate = true;
+    this.studio = new Studio(this.renderer, this.scene, this.camera, "indoor", {});
     this.fx = new Effects(this.scene);
-    this.scene.add(this.hazard.obj);
-    this.ghost = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.45, depthWrite: false }));
-    this.ghost.visible = false;
-    this.scene.add(this.ghost);
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.8, depthWrite: false }));
-    this.scene.add(this.ring);
-    // Over everything, because a bomb goes over rock.
-    const aim = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.55, depthWrite: false, depthTest: false });
+    this.rubble = new Rubble(many((g) => { mesh(g, cutStone, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.95 }); }), stuff(0.2));
+    this.rubble.solid = (x, y) => { const c = this.cell(x, y); return c > 0 && c !== CELL.HAZARD && c < 16; };
+    this.rubble.landed = (x, y, size) => { if (Math.random() < 0.5) this.fx.dust(x, y, 2, { color: SKINS[this.skin!].colors.dust, y: 0.1, alpha: 0.3 }); if (size > 0.18) this.fx.shake(0.03); };
+    this.scene.add(this.hazard.obj, this.rock.obj, this.wall.obj, this.decor.obj, this.rubble.obj, this.lamps.air);
+    if (this.soft) this.scene.add(this.soft);
+    const flat = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...o });
+    this.plate = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.72, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), flat({ opacity: 0.9, depthTest: false })); this.plate.renderOrder = 8; this.plate.visible = false;
+    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.51, 40).rotateX(-Math.PI / 2), flat({ opacity: 0.8 }));
+    this.mark = new THREE.Mesh(new THREE.RingGeometry(0.52, 0.62, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), flat({ opacity: 0.5, depthTest: false })); this.mark.renderOrder = 7; this.mark.visible = false;
+    const aim = flat({ color: "#ffffff", opacity: 0.55, depthTest: false });
     this.way = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2).translate(0.5, 0, 0), aim);
     this.spot = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), aim);
-    this.way.visible = this.spot.visible = false;
-    this.way.renderOrder = this.spot.renderOrder = 9;
-    this.scene.add(this.way, this.spot);
-    for (let i = 0; i < 4; i++) {
-      const m = new THREE.Mesh(box, new THREE.MeshBasicMaterial({ color: "#ff2d12", transparent: true, opacity: 0.3, depthWrite: false }));
-      m.visible = false;
-      this.doom.push(m);
-      this.scene.add(m);
-    }
+    this.way.visible = this.spot.visible = false; this.way.renderOrder = this.spot.renderOrder = 9;
+    // The part of the mountain that is coming down: red stripes that run towards the middle, over everything.
+    this.doom = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, depthTest: false, uniforms: { safe: { value: new THREE.Vector4() }, time: clock },
+      vertexShader: "varying vec2 p; void main() { vec4 w = modelMatrix * vec4(position, 1.); p = w.xz; gl_Position = projectionMatrix * viewMatrix * w; }",
+      fragmentShader: `varying vec2 p; uniform vec4 safe; uniform float time; void main() { vec2 d2 = abs(p - safe.xy) - safe.zw; float d = max(d2.x, d2.y); if (d < 0.) discard;
+        float edge = smoothstep(.5, 0., d), stripe = smoothstep(.42, .5, abs(fract((p.x + p.y) * .28 - time * .35) - .5)); vec3 c = mix(vec3(.5, .03, .01), vec3(1., .32, .06), edge); gl_FragColor = vec4(c, .2 + .1 * stripe * smoothstep(6., 0., d) + .6 * edge * (.75 + .25 * sin(time * 7.))); }`,
+    }));
+    this.doom.renderOrder = 6; this.doom.visible = false; this.doom.frustumCulled = false;
+    this.scene.add(this.plate, this.ring, this.mark, this.way, this.spot, this.doom);
+    for (const m of [this.mark, this.plate]) m.position.y = 0.05;
   }
+  private cell(x: number, y: number): number { const k = this.known; return !k || x < 0 || y < 0 || x >= k.w || y >= k.h ? CELL.BEDROCK : k.cells[Math.floor(y) * k.w + Math.floor(x)]; }
 
   /** The map changed, or somebody edited the blocks. */
   setMap(known: Known, level: LevelDef, content: Content): void {
     this.dress(skinOf(content));
-    this.known = known;
-    this.rocks = { level, content };
-    this.left.clear();
-    this.stale = true;
+    this.known = known; this.rocks = { level, content }; this.left.clear(); this.dirty = []; this.stale = this.fresh = true;
+    const { colors } = SKINS[this.skin!], look = this.look, rock = new THREE.Color(level.rockColor), no = new THREE.Color("#000000");
+    this.stones = {};
+    for (const kind of [...BLOCKS.slice(1), "keg", "unknown", "edge"]) {
+      const own = content.blocks[kind]?.blockColor, [ore, glow] = look.ore[kind] ?? [0, 0], c = kind === "unknown" ? new THREE.Color(colors.unknown) : kind === "edge" ? new THREE.Color(colors.bedrock) : kind === "stone" && !ore ? new THREE.Color(own) : rock.clone();
+      this.stones[kind] = { color: c, tint: own ? new THREE.Color(own) : no, ore, glow, high: kind === "edge" ? 1.32 : kind === "unknown" ? 1.1 : kind === "stone" ? HIGH + 0.06 : kind === "wood" ? 0.7 : kind === "chest" ? 0.62 : HIGH };
+    }
   }
   /** Throws away everything that was made for another skin. */
   private dress(skin: SkinId): void {
     if (skin === this.skin) return;
-    this.skin = skin;
-    this.look = LOOKS[skin];
+    this.skin = skin; this.look = LOOKS[skin];
     for (const m of this.layers.values()) this.drop(m);
     this.layers.clear();
-    for (const m of [...this.things.values(), ...this.flying.values()]) trash(m.obj);
-    for (const d of this.bodies.values()) trash(d.body.obj);
-    this.things.clear(); this.flying.clear(); this.bodies.clear();
+    for (const t of this.things.values()) trash(t.obj);
+    for (const f of this.flying.values()) trash(f.obj);
+    for (const d of this.bodies.values()) d.body.dispose();
+    for (const g of this.ghosts.values()) { g.geometry.dispose(); g.removeFromParent(); }
+    this.things.clear(); this.flying.clear(); this.bodies.clear(); this.ghosts.clear(); this.ghost = null; this.rubble.clear();
     this.layFloor(null, 0, 0);
-    if (this.model) { trash(this.model.obj); this.model = null; }
-    const { colors, light, hazard, bridge } = SKINS[skin];
-    this.hazard.restyle(hazard);
+    if (this.model) { this.model.body.dispose(); this.model = null; }
+    const { colors, hazard, bridge, light } = SKINS[skin];
+    this.rock.style(this.look.cut); this.decor.dress(this.look);
+    this.hazard.restyle(hazard); this.hot.set(hazard.hot).lerp(new THREE.Color(hazard.flow), 0.6);
     this.planks = bridge.planks;
-    this.scene.background = new THREE.Color(colors.background);
     this.stage.background = new THREE.Color(colors.stage);
-    this.sky.color.set(light.sky); this.sky.groundColor.set(light.ground); this.sky.intensity = light.much;
-    this.sun.color.set(light.sun); this.sun.intensity = light.bright;
-    this.lamp.color.set(light.lamp); this.lamp.intensity = light.glow;
+    this.studio.set("indoor", { look: light.look, grade: light.grade });
+    this.lamps.dust = light.dust;
   }
-  private drop(m: THREE.InstancedMesh): void {
-    this.scene.remove(m);
-    for (const one of [m.material].flat()) { (one as THREE.MeshStandardMaterial).map?.dispose(); one.dispose(); }
-    m.dispose();
+  private drop(m: THREE.InstancedMesh): void { m.removeFromParent(); m.geometry.dispose(); m.dispose(); }
+  changed(at: number[]): void { for (const i of at) { this.left.delete(i); this.dirty.push(i); } this.stale = true; }
+  chip(i: number, left: number): void { this.left.set(i, left); this.dirty.push(i); this.stale = true; }
+
+  // ---------------------------------------------------------------- what happens
+
+  /** A light that is gone in a moment. */
+  light(x: number, y: number, r: number, color: THREE.ColorRepresentation, power: number, life = 0.25): void { if (this.flashes.length < 24) this.flashes.push({ x, y, r, color: new THREE.Color(color), power, age: 0, life }); }
+  /** The camera is pushed this way. */
+  kick(x: number, y: number, much: number): void { const d = Math.hypot(x, y) || 1; this.feel.kick(x / d, y / d, much * this.shake); }
+  punch(much: number): void { this.feel.punch(much * this.shake); }
+  hit(id: string): void { this.bodies.get(id)?.body.hit(); }
+  /** The wall between the clans comes down. */
+  fall(): void {
+    const at = this.at; this.wall.fall(this.rubble, at); this.watch = 1; this.punch(0.4);
   }
-  changed(at: number[]): void { for (const i of at) this.left.delete(i); this.stale = true; }
-  chip(i: number, left: number): void { this.left.set(i, left); this.stale = true; }
+  get wallStands(): boolean { return this.wall.standing; }
+
+  // ---------------------------------------------------------------- the mountain
 
   private layFloor(level: LevelDef | null, w: number, h: number): void {
     const key = level ? `${w} ${h} ${level.floorColor}` : "";
-    if (this.floor?.name === key) return;
-    if (this.floor) { (this.floor.material as THREE.MeshStandardMaterial).map?.dispose(); this.floor.geometry.dispose(); trash(this.floor); this.floor = null; }
+    if (this.floorKey === key) return;
+    this.floorKey = key;
+    if (this.floor) { this.floor.geometry.dispose(); trash(this.floor); this.floor = null; }
     if (this.around) { trash(this.around); this.around = null; }
     if (!level) return;
-    const c = document.createElement("canvas"), g = c.getContext("2d")!, P = this.look.grain;
-    c.width = w * P; c.height = h * P;
-    g.fillStyle = level.floorColor;
-    g.fillRect(0, 0, c.width, c.height);
-    this.look.floor(g, w, h, P);
-    const map = new THREE.CanvasTexture(c);
-    map.colorSpace = THREE.SRGBColorSpace;
-    if (P <= 8) map.magFilter = THREE.NearestFilter;
-    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(w, h).rotateX(-Math.PI / 2), solid({ map, roughness: 1 }));
-    this.floor.position.set(w / 2, 0, h / 2);
-    this.floor.receiveShadow = true;
-    this.floor.name = key;
+    const F = this.look.floor, m = solid({ color: software ? level.floorColor : "#ffffff", roughness: 0.95 });
+    lampLit(m, 0.5);
+    const more = {
+      dirt: `// Trodden earth with gravel in it, and puddles where it is low.
+        vec4 g = texture2D(noise, p * .9 + n.gr * .05); float peb = smoothstep(.2, .12, g.a) * step(.44, n.g + m.b * .16); c = mix(c, c * (1.5 + g.r) + .012, peb * stones); h = peb * .05 * stones + m.b * .025 + n.r * .03; wet_ = smoothstep(.62, .7, n.g * .7 + m.r * .3 + .06) * wet; c *= 1. - .62 * wet_; rough_ = mix(.95, .08, wet_); h *= 1. - wet_;`,
+      ice: `// Clear ice: white cracks at two depths, and snow that was blown over it.
+        float a = abs(m.g - .5), b = abs(texture2D(noise, p * .23 + 3.1).r - .5); c *= .8 + .4 * n.r; c += vec3(.16, .24, .28) * smoothstep(.022, .0, a) * smoothstep(.4, .6, n.g + .1) + vec3(.05, .1, .13) * smoothstep(.05, .0, b); float snow = smoothstep(.55, .72, n.r * .6 + m.b * .4 + near * .22); c = mix(c, vec3(.62, .74, .84), snow * .8); rough_ = mix(.1, .95, snow); h = snow * .05;`,
+      moon: `// Fine dust with craters of all sizes.
+        vec2 cp = p * .42; vec2 id = floor(cp), f = fract(cp) - .5; float r1 = fract(sin(dot(id, vec2(12.9, 78.2))) * 43758.5), rad = .12 + .3 * r1; vec2 o = vec2(fract(r1 * 17.), fract(r1 * 31.)) * .3 - .15; float d = length(f - o) / rad, bowl = smoothstep(1., .55, d) * step(.45, r1), lip = smoothstep(.25, .0, abs(d - 1.05)) * step(.45, r1); c *= 1. - .3 * bowl; c *= 1. + .35 * lip; h = lip * .09 - bowl * .08 + m.b * .03; vec4 g = texture2D(noise, p * 1.1); c *= 1. + .5 * smoothstep(.16, .1, g.a) * stones;`,
+    }[F.kind];
+    patch(m, {
+      key: `floor-${F.kind}`, uniforms: { noise: noiseUniform, base: { value: new THREE.Color(level.floorColor) }, second: { value: new THREE.Color(F.second) }, stones: { value: F.stones }, wet: { value: F.wet } },
+      head: "uniform sampler2D noise; uniform vec3 base, second; uniform float stones, wet; float floorH, floorRough;",
+      color: `vec2 p = vAt.xz; vec4 n = texture2D(noise, p * .07), m = texture2D(noise, p * .31 + n.rg * .1); float near = smoothstep(.0, .55, texture2D(rockMap, p / mapSize).r), h = 0., wet_ = 0., rough_ = .95;
+        vec3 c = mix(base, mix(base, second, .5), smoothstep(.35, .7, n.r * .6 + m.g * .4)); c *= .76 + .48 * m.r;
+        ${more}
+        // Dust and dark where the floor meets the rock.
+        c *= 1. - .5 * near; diffuseColor.rgb = c; floorH = h; floorRough = rough_;`,
+      rough: "roughnessFactor = floorRough;",
+      normal: "vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dFdx(floorH) * a + dFdy(floorH) * b));",
+    });
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(w + 24, h + 24).rotateX(-Math.PI / 2), m);
+    this.floor.position.set(w / 2, 0, h / 2); this.floor.receiveShadow = true;
     this.around = this.look.around?.(w, h) ?? null;
     this.scene.add(this.floor, ...(this.around ? [this.around] : []));
   }
 
   private rebuild(): void {
-    this.stale = false;
-    const { w, h, cells } = this.known!, { level, content } = this.rocks!, { colors } = SKINS[this.skin!], m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3();
+    const { w, h, cells } = this.known!, { level, content } = this.rocks!, m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), p = new THREE.Vector3(), s = new THREE.Vector3(), fresh = this.fresh;
+    this.stale = this.fresh = false;
     this.layFloor(level, w, h);
     this.hazard.set(this.known!);
-    const open = (i: number) => cells[i] === CELL.FLOOR || cells[i] === CELL.HAZARD || (cells[i] >= 16 && cells[i] < CELL.UNKNOWN), used = new Map<string, number>();
+    const open = (i: number) => cells[i] === CELL.FLOOR || cells[i] === CELL.HAZARD || (cells[i] >= 16 && cells[i] < CELL.UNKNOWN);
+    // What the light and the floor need to know.
+    if (this.solidMap.length !== w * h) this.solidMap = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) this.solidMap[i] = open(i) ? 0 : cells[i] === CELL.WALL ? 235 : 255;
+    this.lamps.setRock(this.solidMap, w, h, small ? 4 : 5);
+    this.rock.size(w, h);
+    const kindOf = (k: number) => BLOCKS[k] ?? (k === CELL.UNKNOWN ? "unknown" : k === CELL.WALL ? "edge" : k === 10 ? "keg" : "edge");
+    this.rock.set(cells, (i) => this.left.get(i) ?? 1, (i) => this.stones[kindOf(cells[i])] ?? this.stones.dirt, fresh ? null : this.dirty);
+    this.dirty = [];
+    if (fresh) { this.wall.set(this.look, cells, w, h); this.strain = 0; }
+
+    const used = new Map<string, number>(), other = new THREE.Color();
     const put: Put = (shape, color, x, up, y, sx, sy, sz, rx = 0, ry = 0, rz = 0) => {
       const n = used.get(shape) ?? 0, r = this.layer(shape, n);
-      r.setMatrixAt(n, m.compose(p.set(x, up, y), rx || ry || rz ? q.setFromEuler(e.set(rx, ry, rz)) : q.identity(), s.set(sx, sy, sz)));
-      r.setColorAt(n, color);
-      used.set(shape, n + 1);
+      r.setMatrixAt(n, m.compose(p.set(x, up, y), rx || ry || rz ? q.setFromEuler(e.set(rx, ry, rz)) : q.identity(), s.set(sx, sy, sz))); r.setColorAt(n, color); used.set(shape, n + 1);
     };
-    const rock = new THREE.Color(), other = new THREE.Color();
+    this.shining = []; this.pools = [];
     for (let i = 0; i < cells.length; i++) {
       const k = cells[i], x = i % w, y = Math.floor(i / w);
-      if (open(i)) continue;
-      const near = [-w - 1, -w, -w + 1, -1, 1, w - 1, w, w + 1].some((d) => open(i + d)), left = this.left.get(i) ?? 1, wall = k === CELL.WALL;
-      const kind: string = BLOCKS[k] ?? (wall ? "wall" : k === CELL.UNKNOWN ? "unknown" : "edge"), own = content.blocks[kind]?.blockColor, dim = near ? 1 : colors.deep[kind === "dirt" ? 0 : 1];
-      const high = (k === CELL.UNKNOWN ? 0.75 : wall ? 1.5 : HIGH + some(i) * 0.12) * (0.45 + 0.55 * left);
-      if (own) rock.set(this.look.whole.includes(kind) ? own : level.rockColor).offsetHSL(0, 0, (some(i + 7) - 0.5) * 0.06).multiplyScalar(dim);
-      else rock.set(wall ? colors.wall[(x + y) % 2 ? 0 : 1] : kind === "edge" ? colors.bedrock : colors.unknown);
-      this.look.block({ i, x: x + 0.5, y: y + 0.5, high, kind, rock, color: own ?? "", near, shade: (c, much = dim) => other.set(c).multiplyScalar(much) } satisfies Block, put);
+      if (k === CELL.HAZARD && (x + y) % 2 === 0) this.pools.push(i);
+      if (k < CELL.STONE || k === CELL.WALL || k === CELL.BEDROCK || k === CELL.HAZARD || k > 10) continue;
+      const kind = kindOf(k), own = content.blocks[kind]?.blockColor ?? "#ffffff", left = this.left.get(i) ?? 1, sides: [boolean, boolean, boolean, boolean] = [x + 1 < w && open(i + 1), y + 1 < h && open(i + w), x > 0 && open(i - 1), y > 0 && open(i - w)], near = sides.includes(true);
+      const front = y > 0 && sides[3], high = (front ? Math.min(0.62, this.stones[kind].high) : this.stones[kind].high) * (0.5 + 0.5 * left);
+      this.look.block({ i, x: x + 0.5, y: y + 0.5, high, kind, rock: this.stones.dirt.color, color: own, open: sides, shade: (c, much = near ? 1 : 0.55) => other.set(c).multiplyScalar(much) } satisfies Block, put);
+      const L = this.look.shine[kind];
+      if (L) this.shining.push({ x: x + 0.5, y: y + (sides[1] ? 1 : 0.5), r: L.r * (near ? 1 : 0.65), color: new THREE.Color(L.color || own), power: L.power * (near ? 1 : 0.6), flicker: L.flicker ?? 0 });
     }
-    for (const [name, r] of this.layers) { r.count = used.get(name) ?? 0; r.instanceMatrix.needsUpdate = true; if (r.instanceColor) r.instanceColor.needsUpdate = true; }
+    for (const [name, r] of this.layers) { r.count = used.get(name) ?? 0; r.visible = r.count > 0; r.instanceMatrix.needsUpdate = true; if (r.instanceColor) r.instanceColor.needsUpdate = true; }
     for (const [i, t] of this.things) if (cells[i] !== t.c) { trash(t.obj); this.things.delete(i); }
-    cells.forEach((k, i) => { if (teamOf(k) && !this.things.has(i)) this.things.set(i, { c: k, ...this.furnish(k, i) }); });
+    for (let i = 0; i < cells.length; i++) if (teamOf(cells[i]) && !this.things.has(i)) this.things.set(i, this.furnish(cells[i], i, fresh));
+    this.decor.set(cells, w, h, level.rockColor, this.now, fresh);
   }
   /** The mesh of this shape, with room for one more than `n`. It grows when it is full. */
   private layer(name: string, n: number): THREE.InstancedMesh {
     const old = this.layers.get(name);
     if (old && n < old.instanceMatrix.count) return old;
-    const shape = this.look.shapes[name], size = old ? n * 2 : 256, r = new THREE.InstancedMesh(shape.geo, old?.material ?? shape.material(), size);
-    r.setColorAt(0, new THREE.Color());
-    if (old) { r.instanceMatrix.array.set(old.instanceMatrix.array); r.instanceColor!.array.set(old.instanceColor!.array); this.scene.remove(old); old.dispose(); }
-    r.castShadow = r.receiveShadow = !shape.flat;
-    r.frustumCulled = false;
-    this.layers.set(name, r);
-    this.scene.add(r);
+    const r = new THREE.InstancedMesh(old?.geometry ?? this.look.shapes[name](), plain(), old ? n * 2 : 128);
+    r.setColorAt(0, WHITE);
+    if (old) { r.instanceMatrix.array.set(old.instanceMatrix.array); r.instanceColor!.array.set(old.instanceColor!.array); old.removeFromParent(); old.dispose(); }
+    r.castShadow = r.receiveShadow = true; r.frustumCulled = false;
+    this.layers.set(name, r); this.scene.add(r);
     return r;
   }
 
-  private furnish(k: number, i: number): { obj: THREE.Group; move: ((now: number) => void) | void } {
-    const { w, cells } = this.known!, obj = new THREE.Group(), color = TEAM_COLORS[teamOf(k)], what = BUILDINGS.find((b) => BUILT[b] === (k & 15))!;
-    obj.position.set(i % w + 0.5, 0, Math.floor(i / w) + 0.5);
-    this.scene.add(obj);
-    if (what === "bridge") { bridge(obj, color, this.planks, cells, i, w); return { obj, move: undefined }; }
+  private furnish(k: number, i: number, fresh: boolean): Thing {
+    const { w, cells } = this.known!, obj = new THREE.Group(), color = TEAM_COLORS[teamOf(k)], what = BUILDINGS.find((b) => BUILT[b] === (k & 15))!, L = this.look.lights[what], x = i % w + 0.5, y = Math.floor(i / w) + 0.5;
+    const t: Thing = { c: k, obj, x, y, move: undefined, light: L ? { ...L, color: L.color ?? color } : null, tint: new THREE.Color(L?.color ?? color), born: fresh ? -9 : this.now };
+    obj.position.set(x, 0, y); this.scene.add(obj);
+    if (what === "bridge") bridge(obj, color, this.planks, cells, i, w);
     // The core covers two by two blocks, and the first of them draws it.
-    if (what === "core" && (cells[i - 1] === k || cells[i - w] === k)) return { obj, move: undefined };
-    return { obj, move: this.look.furnish(what, obj, color, i) };
+    else if (what === "core" && (cells[i - 1] === k || cells[i - w] === k)) { t.light = null; return t; }
+    else t.move = this.look.furnish(what, obj, color, i);
+    melt(obj, plain());
+    return t;
   }
 
+  // ---------------------------------------------------------------- pointing
+
+  private ray = new THREE.Raycaster(); private plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.35); private v3 = new THREE.Vector3(); private v2 = new THREE.Vector2();
   /** Where on the floor the mouse points. */
   pointAt(px: number, py: number): { x: number; y: number } {
-    const ray = new THREE.Raycaster(), out = new THREE.Vector3();
-    ray.setFromCamera(new THREE.Vector2(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2), this.camera);
-    ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.3), out);
-    return { x: out.x, y: out.z };
+    this.ray.setFromCamera(this.v2.set(px / innerWidth * 2 - 1, 1 - py / innerHeight * 2), this.camera);
+    this.ray.ray.intersectPlane(this.plane, this.v3);
+    return { x: this.v3.x, y: this.v3.z };
   }
   toScreen(x: number, y: number, up: number): { x: number; y: number } {
-    const v = new THREE.Vector3(x, up, y).project(this.camera);
+    const v = this.v3.set(x, up, y).project(this.camera);
     return { x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight };
   }
   /** Shows where something would be built. */
-  setGhost(at: { x: number; y: number; ok: boolean } | null): void {
-    this.ghost.visible = !!at;
+  setGhost(at: { x: number; y: number; ok: boolean; what: Build } | null, color = "#ffffff"): void {
+    this.plate.visible = !!at;
+    if (this.ghost) this.ghost.visible = false;
     if (!at) return;
-    this.ghost.position.set(Math.floor(at.x) + 0.5, 0.4, Math.floor(at.y) + 0.5);
-    this.ghost.scale.set(0.96, 0.8, 0.96);
-    this.ghost.material.color.set(at.ok ? "#7dff8a" : "#ff5a4a");
+    const key = `${at.what} ${color}`; let g = this.ghosts.get(key);
+    if (!g) { g = new THREE.Mesh(many((o) => { this.look.furnish(at.what as Building, o, color, 1); }), this.ghostLook); g.renderOrder = 8; this.ghosts.set(key, g); this.scene.add(g); }
+    this.ghost = g; g.visible = true; g.position.set(Math.floor(at.x) + 0.5, 0.02 + Math.abs(Math.sin(this.now * 4)) * 0.05, Math.floor(at.y) + 0.5);
+    this.ghostLook.color.set(at.ok ? "#c8ffcf" : "#ff6a5a"); this.plate.position.set(g.position.x, 0.05, g.position.z); this.plate.scale.setScalar(1 + Math.sin(this.now * 8) * 0.04);
+    this.plate.material.color.set(at.ok ? "#7dff8a" : "#ff4a3a");
   }
+  /** Marks the block that a swing would hit. */
+  setMark(at: { x: number; y: number } | null, color = "#ffffff"): void { this.mark.visible = !!at; if (at) { this.mark.position.set(at.x, 1.05, at.y); this.mark.material.color.set(color); this.mark.scale.setScalar(1.04 + Math.sin(this.now * 6) * 0.03); } }
   /** A line that shows where a shot goes, with a circle for how wide a bomb blows up. */
   setAim(from: { x: number; y: number }, shot: { angle: number; far: number; wide: number } | null): void {
-    this.way.visible = !!shot;
-    this.spot.visible = !!shot?.wide;
+    this.way.visible = !!shot; this.spot.visible = !!shot?.wide;
     if (!shot) return;
-    this.way.position.set(from.x, 0.3, from.y);
-    this.way.rotation.y = -shot.angle;
-    this.way.scale.x = Math.max(0.01, shot.far);
-    this.spot.position.set(from.x + Math.cos(shot.angle) * shot.far, 0.3, from.y + Math.sin(shot.angle) * shot.far);
-    this.spot.scale.setScalar(shot.wide || 1);
+    this.way.position.set(from.x, 0.3, from.y); this.way.rotation.y = -shot.angle; this.way.scale.x = Math.max(0.01, shot.far);
+    this.spot.position.set(from.x + Math.cos(shot.angle) * shot.far, 0.3, from.y + Math.sin(shot.angle) * shot.far); this.spot.scale.setScalar(shot.wide || 1);
   }
-  hit(id: string): void { this.bodies.get(id)?.body.hit(); }
 
-  update(state: BreachState, me: string, pos: (p: Player) => { x: number; y: number; aim: number }, dt: number, focus: { x: number; y: number }, wide: boolean, sees: (x: number, y: number) => boolean): void {
+  // ---------------------------------------------------------------- every frame
+
+  private tmp = new THREE.Color(); private drip = 0; private away: { x: number; y: number } = { x: 0, y: 0 };
+  /** `bag` says how full somebody's bag is, 0..1. */
+  update(state: BreachState, me: string, pos: (p: Player) => Pos, dt: number, focus: { x: number; y: number }, wide: boolean, sees: (x: number, y: number) => boolean, bag: (p: Player) => number): void {
     if (!this.known || !this.rocks) return;
-    this.now += dt;
+    const real = dt; dt = this.feel.step(dt); this.now += dt;
     if (this.stale) this.rebuild();
-    const { w, h } = this.known, self = state.players.get(me);
+    this.rock.work(focus.x, focus.y, this.now < 0.5 ? 99 : small || software ? 1 : 3);
+    const { w, h } = this.known, self = state.players.get(me), now = this.now, L = this.lamps, reach = this.at.zoom * Math.max(1, innerWidth / innerHeight) * 0.62;
+    const near = (x: number, y: number, r = 4) => Math.abs(x - this.at.x) < reach + r && Math.abs(y - this.at.y) < reach + r;
     this.ring.visible = !!self?.alive && self.inGame && !wide;
-    this.ring.position.set(focus.x, 0.03, focus.y);
+    this.ring.position.set(focus.x, 0.04, focus.y); if (self) this.ring.material.color.set(TEAM_COLORS[self.team] ?? "#ffffff");
+    L.begin();
 
+    const won = state.phase === "roundEnd" || state.phase === "matchEnd";
     for (const [id, p] of state.players) {
-      const at = pos(p), shown = p.alive && p.inGame && sees(at.x, at.y), look = `${colorOf(p)} ${COLORS[p.color % COLORS.length]}`;
+      const at = pos(p), shown = p.alive && p.inGame && sees(at.x, at.y) && near(at.x, at.y, 3), look = `${colorOf(p)} ${COLORS[p.color % COLORS.length]}`;
       let d = this.bodies.get(id);
-      if (!shown || d?.look !== look) { if (d) { trash(d.body.obj); this.bodies.delete(id); d = undefined; } if (!shown) continue; }
-      if (!d) { d = { look, body: new Character(this.look.character(...look.split(" ") as [string, string])) }; this.scene.add(d.body.obj); this.bodies.set(id, d); }
+      if (!shown || d?.look !== look) { if (d && (d.look !== look || !p.alive || !p.inGame || !sees(at.x, at.y))) { d.body.dispose(); this.bodies.delete(id); d = undefined; } else if (d) d.body.obj.visible = false; if (!shown) continue; }
+      if (!d) { const [coat, own] = look.split(" "); d = { look, body: new Character(() => this.look.character(coat, own)), lamp: new THREE.Color("#ffe0ae").lerp(this.tmp.set(coat), 0.12), x: at.x, y: at.y }; this.scene.add(d.body.obj); this.bodies.set(id, d); }
+      d.body.obj.visible = true;
       let foe = false;
-      for (const o of state.players.values()) if (o.alive && o.inGame && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 3.2 && sees(o.x, o.y)) foe = true;
-      d.body.update(p, at.x, at.y, at.aim, foe, dt);
+      for (const o of state.players.values()) if (o.alive && o.inGame && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 3.4 && sees(o.x, o.y)) foe = true;
+      d.body.update(p, at.x, at.y, at.aim, { fighting: foe, bag: bag(p), dashing: p.dashT > 0, happy: won && state.winner !== "" && p.alive && state.phase !== "playing" }, dt);
+      // Everybody carries their own light, and that is what you see coming.
+      const mine = id === me;
+      L.add(at.x + Math.cos(at.aim) * 0.25, at.y + Math.sin(at.aim) * 0.25, mine ? 8.5 : 6.5, d.lamp, mine ? 2.1 : 1.5, 0.82, at.aim);
+      if (p.dashT > 0 && Math.random() < dt * 40) this.fx.dust(at.x, at.y, 1, { color: SKINS[this.skin!].colors.dust, y: 0.15, alpha: 0.35 });
+      else if (Math.hypot(at.x - d.x, at.y - d.y) > 0.75) { d.x = at.x; d.y = at.y; this.fx.dust(at.x - Math.cos(at.aim) * 0.2, at.y - Math.sin(at.aim) * 0.2, 1, { color: SKINS[this.skin!].colors.dust, y: 0.08, alpha: 0.18 }); }
     }
-    for (const [id, d] of this.bodies) if (!state.players.has(id)) { trash(d.body.obj); this.bodies.delete(id); }
+    for (const [id, d] of this.bodies) if (!state.players.has(id)) { d.body.dispose(); this.bodies.delete(id); }
+    if (this.soft) { this.soft.position.set(focus.x, 1.8, focus.y); this.soft.intensity = 14; }
 
     for (const [id, a] of state.arrows) {
-      const f = this.fly(id, (g) => { this.look.arrow(g, TEAM_COLORS[a.team]); g.rotation.y = -Math.atan2(a.vy, a.vx); }, dt);
-      const x = a.x + a.vx * f.age, y = a.y + a.vy * f.age;
-      f.obj.position.set(x, 0.5, y);
-      f.obj.visible = sees(x, y);
+      const f = this.fly(id, (g) => { this.look.arrow(g, TEAM_COLORS[a.team]); g.rotation.y = -Math.atan2(a.vy, a.vx); }, dt), x = a.x + a.vx * f.age, y = a.y + a.vy * f.age;
+      f.obj.position.set(x, 0.62, y); f.obj.visible = sees(x, y);
+      if (f.obj.visible) L.add(x, y, 1.8, this.tmp.set(TEAM_COLORS[a.team]), 0.9);
     }
     for (const [id, b] of state.bombs) {
-      const f = this.fly(id, (g) => this.look.bomb(g), dt);
-      const k = Math.min(1, f.age / b.fly), x = b.x + (b.tx - b.x) * k, y = b.y + (b.ty - b.y) * k;
-      f.obj.position.set(x, 0.18 + Math.sin(k * Math.PI) * 1.4, y);
-      f.obj.scale.setScalar(k < 1 ? 1 : 1 + 0.25 * Math.abs(Math.sin((f.age - b.fly) * 14)));
+      const f = this.fly(id, (g) => this.look.bomb(g), dt), k = Math.min(1, f.age / b.fly), x = b.x + (b.tx - b.x) * k, y = b.y + (b.ty - b.y) * k, up = 0.14 + Math.sin(k * Math.PI) * 1.6;
+      f.obj.position.set(x, up, y); f.obj.rotation.set(k < 1 ? f.age * 9 : 0, 0, k < 1 ? f.age * 6 : 0);
+      const burn = Math.max(0, f.age - b.fly), beat = Math.abs(Math.sin(burn * (8 + burn * 14))); f.obj.scale.setScalar(k < 1 ? 1.15 : 1.15 + 0.3 * beat);
       f.obj.visible = sees(x, y);
+      if (f.obj.visible) { L.add(x, y, 3.2, this.tmp.set("#ff9a3a"), 0.9 + beat * 1.1); if (Math.random() < dt * 45) this.fx.sparks(x, up + 0.35, y, 1, "#ffd27a", { speed: 1.2, up: 1.6, size: 0.05, life: 0.3 }); }
     }
     for (const [id, f] of this.flying) if (!state.arrows.has(id) && !state.bombs.has(id)) { trash(f.obj); this.flying.delete(id); }
-    for (const t of this.things.values()) t.move?.(this.now);
+
+    for (const t of this.things.values()) {
+      t.obj.visible = near(t.x, t.y, 3); if (!t.obj.visible) continue;
+      t.move?.(now);
+      const k = Math.min(1, (now - t.born) / 0.35); t.obj.scale.setScalar(k < 1 ? Math.max(0.01, 1 + 2.2 * (k - 1) ** 3 + 1.2 * (k - 1) ** 2) : 1);
+      if (t.light) L.add(t.x + (t.light.dx ?? 0), t.y + (t.light.dy ?? 0), t.light.r, t.tint, t.light.power * k * (1 - (t.light.flicker ?? 0) * (0.5 + 0.3 * Math.sin(now * 11 + t.x) + 0.2 * Math.sin(now * 23 + t.y))));
+      if ((t.c & 15) === BUILT.forge && Math.random() < dt * 5) { if (Math.random() < 0.6) this.fx.sparks(t.x, 0.5, t.y + 0.4, 2, "#ffb04a", { speed: 1.4, up: 3, size: 0.05, life: 0.7 }); else this.fx.smoke(t.x, 1.65, t.y - 0.2, 1, "#6a625c", { speed: 0.2, up: 0.9, size: 0.45, life: 1.6, alpha: 0.28 }); }
+    }
+    for (const g of this.shining) if (near(g.x, g.y)) L.add(g.x, g.y, g.r, g.color, g.power * (1 - g.flicker * (0.5 + 0.5 * Math.sin(now * 1.9 + g.x * 3 + g.y * 5))));
+    const cold = SKINS[this.skin!].hazard.sparks < 0.5;
+    for (const i of this.pools) { const x = i % w + 0.5, y = Math.floor(i / w) + 0.5; if (near(x, y)) L.add(x, y, cold ? 2 : 3, this.hot, (cold ? 0.22 : 0.62) + 0.1 * Math.sin(now * 1.3 + x * 2 + y)); }
+    this.decor.update(now, L, this.at, reach);
+    this.wall.update(now, this.strain, L, this.at, reach);
+    for (let n = this.flashes.length - 1; n >= 0; n--) { const f = this.flashes[n]; f.age += dt; if (f.age >= f.life) { this.flashes.splice(n, 1); continue; } L.add(f.x, f.y, f.r, f.color, f.power * (1 - f.age / f.life) ** 1.6); }
+    if (this.strain > 0 && this.wall.standing) this.crumble(dt);
+    // Water that drips from the roof, somewhere close.
+    if ((this.drip -= dt) < 0 && !software) { this.drip = 0.25 + Math.random() * 0.5; const x = this.at.x + (Math.random() - 0.5) * reach * 1.6, y = this.at.y + (Math.random() - 0.5) * reach * 1.2; if (this.cell(x, y) === CELL.FLOOR) { if (this.skin !== "astronauts") { this.fx.sparks(x, 2.6, y, 1, "#bfe6ff", { speed: 0, up: -1, size: 0.05, life: 0.42 }); this.fx.ring(x, y, 0.28, "#bfe6ff", 0.5, 0.03, 0.35); } else this.fx.smoke(x, 0.4, y, 1, "#a9a0d8", { speed: 0.15, up: 0.1, size: 0.3, life: 2, alpha: 0.1 }); } }
 
     this.hazard.update(dt, this.fx, focus);
-    // The part of the cave that is coming down
-    const a = state.safe, bad = a < 1, x0 = w / 2 * (1 - a), x1 = w - x0, y0 = h / 2 * (1 - a), y1 = h - y0;
-    ([[x0 / 2, h / 2, x0, h], [(x1 + w) / 2, h / 2, w - x1, h], [w / 2, y0 / 2, x1 - x0, y0], [w / 2, (y1 + h) / 2, x1 - x0, h - y1]] as const).forEach(([x, y, sx, sy], i) => {
-      const m = this.doom[i];
-      m.visible = bad && sx > 0.01 && sy > 0.01;
-      m.position.set(x, 0.5, y);
-      m.scale.set(Math.max(0.01, sx), 1, Math.max(0.01, sy));
-      (m.material as THREE.MeshBasicMaterial).opacity = 0.26 + Math.sin(this.now * 5) * 0.06;
-    });
-    if (bad && Math.random() < dt * 25) {
-      const x = Math.random() * w, y = Math.random() * h;
-      if (x < x0 || x > x1 || y < y0 || y > y1) this.fx.burst(x, 3, y, 5, SKINS[this.skin!].colors.falling, { speed: 1, up: 0, size: 0.4, life: 0.9 });
-    }
+    const a = state.safe, bad = a < 1;
+    this.doom.visible = bad;
+    if (bad) { this.doom.position.set(w / 2, 0.06, h / 2); this.doom.scale.set(w, 1, h); this.doom.material.uniforms.safe.value.set(w / 2, h / 2, w / 2 * a, h / 2 * a);
+      for (let n = 0; n < 2; n++) if (Math.random() < dt * 16) { const x = this.at.x + (Math.random() - 0.5) * reach * 2, y = this.at.y + (Math.random() - 0.5) * reach * 1.6; if (x > 0 && y > 0 && x < w && y < h && (Math.abs(x - w / 2) > w / 2 * a || Math.abs(y - h / 2) > h / 2 * a)) { this.rubble.throw(x, 5, y, 2, SKINS[this.skin!].colors.falling, { speed: 0.7, up: -6, size: 0.42, life: 2 }); this.fx.dust(x, y, 1, { color: SKINS[this.skin!].colors.dust, alpha: 0.35 }); } } }
+    this.rubble.update(dt);
 
-    const wideZoom = Math.max(h + 3, (w + 3) / Math.max(0.5, innerWidth / innerHeight)), zoom = wide ? wideZoom : this.zoom * (small ? 0.8 : 1) * Math.max(1, Math.min(1.7, innerHeight / innerWidth)), k = 1 - Math.exp(-dt * (wide ? 4 : 9));
-    this.at.x += ((wide ? w / 2 : focus.x) - this.at.x) * k;
-    this.at.y += ((wide ? h / 2 : focus.y) - this.at.y) * k;
-    this.at.zoom += (zoom - this.at.zoom) * (1 - Math.exp(-dt * 5));
+    // The camera looks at the wall when it is about to fall.
+    const far = this.wall.standing ? this.wall.near(focus.x, focus.y, this.spotted) : 0, look = !wide && this.strain > 0.62 && far < 16 ? 1 : 0; this.watch += ((this.strain > 0 || this.wall.standing ? look : 0) - this.watch) * (1 - Math.exp(-dt * (look ? 2.2 : 1.1)));
+    const pull = Math.min(0.55, 5 / Math.max(5, far + 1)) * this.watch;
+    this.away.x = focus.x + (this.spotted.x - focus.x) * pull; this.away.y = focus.y + (this.spotted.y - focus.y) * pull;
+    const wideZoom = Math.max(h + 3, (w + 3) / Math.max(0.5, innerWidth / innerHeight)), zoom = (wide ? wideZoom : this.zoom * (small ? 0.86 : 1) * Math.max(1, Math.min(1.55, innerHeight / innerWidth))) * (1 + this.watch * 0.16), k = 1 - Math.exp(-dt * (wide ? 4 : 9));
+    this.at.x += ((wide ? w / 2 : this.away.x) - this.at.x) * k; this.at.y += ((wide ? h / 2 : this.away.y) - this.at.y) * k; this.at.zoom += (zoom - this.at.zoom) * (1 - Math.exp(-dt * 5));
     this.fx.update(dt);
-    this.keepUp(dt);
-    const width = innerWidth, height = innerHeight, r = this.renderer;
-    if (r.getPixelRatio() !== this.ratio()) r.setPixelRatio(this.ratio());
-    this.sun.castShadow = !software && !small && this.quality < 1;
-    if (r.domElement.width !== Math.floor(width * r.getPixelRatio()) || r.domElement.height !== Math.floor(height * r.getPixelRatio())) r.setSize(width, height, false);
-    this.camera.aspect = width / height;
-    this.camera.updateProjectionMatrix();
-    const far = this.at.zoom / 2 / Math.tan(this.camera.fov / 2 * Math.PI / 180), shake = this.fx.trauma ** 2 * 0.5 * this.shake, jx = Math.sin(this.now * 71) * shake, jy = Math.cos(this.now * 57) * shake;
-    this.camera.position.set(this.at.x + jx, far * 0.87, this.at.y + far * 0.49 + jy);
-    this.camera.lookAt(this.at.x + jx, 0, this.at.y + jy);
-    this.lamp.position.set(focus.x, 1.7, focus.y);
-    this.sun.position.set(this.at.x - 9, 20, this.at.y + 7);
-    this.sun.target.position.set(this.at.x, 0, this.at.y);
-    const s = Math.max(12, this.at.zoom), cam = this.sun.shadow.camera;
-    if (Math.abs(cam.right - s) > 0.5) { Object.assign(cam, { left: -s, right: s, top: s, bottom: -s, near: 1, far: 60 }); cam.updateProjectionMatrix(); }
-    r.render(this.scene, this.camera);
+    const size = `${innerWidth} ${innerHeight}`; if (size !== this.sized) { this.sized = size; this.studio.resize(innerWidth, innerHeight, small); }
+    this.studio.pace(real * 1000);
+    const back = this.at.zoom / 2 / Math.tan(this.camera.fov / 2 * Math.PI / 180), sh = this.fx.trauma ** 2 * 0.42 * this.shake, jx = (Math.sin(now * 71) + Math.sin(now * 113) * 0.5) * sh, jy = (Math.cos(now * 57) + Math.sin(now * 97) * 0.5) * sh, flat = wide ? 0.95 : 0.845;
+    this.camera.position.set(this.at.x + jx, back * flat, this.at.y + back * Math.sqrt(1 - flat * flat) + jy + 0.2);
+    this.camera.lookAt(this.at.x + jx, 0.2, this.at.y + jy + 0.2);
+    this.feel.aim(this.camera, back); this.camera.updateMatrixWorld();
+    L.draw(this.renderer);
+    this.studio.look(this.at.x, 0.5, this.at.y, Math.max(9, this.at.zoom * 0.95));
+    this.studio.render(real);
   }
-  shake = 1;
+  private sized = "";
+  /** Dust and small stones from the wall, with every shake more. */
+  private crumble(dt: number): void {
+    const s = this.strain, at = this.at, C = SKINS[this.skin!].colors;
+    if (Math.random() < dt * (3 + s * 26)) { const p = this.spotted, a = (Math.random() - 0.5) * 12, x = p.x + (Math.random() < 0.5 ? -1 : 1), y = p.y + a; if (Math.abs(p.x - at.x) < 16) { this.fx.dust(x, y, 1, { color: C.dust, y: 1.4 * Math.random(), alpha: 0.35 }); if (Math.random() < 0.6) this.rubble.throw(x, 1.5 + Math.random() * 0.6, y, 1 + Math.floor(s * 2), C.rubble, { speed: 1.4, up: 1, size: 0.09 + s * 0.08, life: 1.6, a: x < p.x ? Math.PI : 0, cone: 1.6 }); } }
+  }
 
   // ---------------------------------------------------------------- the menu
 
   private stage = new THREE.Scene();
   private lens = new THREE.PerspectiveCamera(30, 1.7, 0.1, 20);
   private skipped = 0;
-  private model: { look: string; obj: THREE.Group; body: Character } | null = null;
+  private model: { look: string; body: Character } | null = null;
   /** Draws somebody of this clan for the menu, with one level of gear after another. Call before `update`, which draws over it. */
   portrait(to: HTMLCanvasElement, coat: string, own: string, now: number): void {
-    const look = `${coat} ${own}`, r = this.renderer, size = r.getSize(new THREE.Vector2()), W = 272, H = 160, n = r.getPixelRatio(), t = now / 1000;
+    const look = `${coat} ${own}`, r = this.renderer, size = r.getSize(this.v2), W = 272, H = 160, n = r.getPixelRatio(), t = now / 1000;
     // Without graphics acceleration, every fourth frame is enough.
     if (!this.skin || size.x < W || size.y < H || (software && this.skipped++ % 4)) return;
     if (!this.stage.children.length) {
-      const sun = new THREE.DirectionalLight("#fff3dd", 2.6);
-      sun.position.set(3, 5, 4);
-      this.stage.add(new THREE.HemisphereLight("#dfe8ff", "#5a4f58", 1.6), sun);
-      this.lens.position.set(0, 1.9, 3.3);
-      this.lens.lookAt(0, 0.74, 0);
+      const sun = new THREE.DirectionalLight("#fff3dd", 3), back = new THREE.DirectionalLight("#8fb4ff", 1.6);
+      sun.position.set(3, 5, 4); back.position.set(-3, 3, -4);
+      this.stage.add(new THREE.HemisphereLight("#dfe8ff", "#5a4f58", 1.3), sun, back);
+      this.lens.position.set(0, 1.7, 3.5); this.lens.lookAt(0, 0.68, 0);
     }
-    if (this.model?.look !== look) {
-      if (this.model) trash(this.model.obj);
-      const body = new Character(this.look.character(coat, own)), obj = new THREE.Group().add(body.obj);
-      this.model = { look, obj, body };
-      this.stage.add(obj);
-    }
+    if (this.model?.look !== look) { this.model?.body.dispose(); this.model = { look, body: new Character(() => this.look.character(coat, own)) }; this.stage.add(this.model.body.obj); }
     const level = 1 + Math.floor(t / 3) % 3, fights = Math.floor(t / 9) % 2 > 0;
-    this.model.body.update({ pick: level, sword: level, bow: level, armour: level, swings: Math.floor(t / 1.5) % 256 }, 0, 0, 1.1 + Math.sin(t / 1.5) * 0.7, fights, 1 / 60);
-    r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true);
+    this.model.body.update({ pick: level, sword: level, bow: level, armour: level, swings: Math.floor(t / 1.5) % 256 }, 0, 0, 1.1 + Math.sin(t / 1.5) * 0.7, { fighting: fights, bag: 0.7, dashing: false }, 1 / 60);
+    const power = lamplight.lampPower.value; lamplight.lampPower.value = 0;
+    r.setRenderTarget(null); r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true);
     r.render(this.stage, this.lens);
-    r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y);
+    r.setScissorTest(false); r.setViewport(0, 0, size.x, size.y); lamplight.lampPower.value = power;
     if (to.width !== W * n) { to.width = W * n; to.height = H * n; }
     to.getContext("2d")!.drawImage(r.domElement, 0, r.domElement.height - H * n, W * n, H * n, 0, 0, W * n, H * n);
   }
 
   private fly(id: string, make: (g: THREE.Group) => void, dt: number): Flying {
     let f = this.flying.get(id);
-    if (!f) { f = { obj: new THREE.Group(), age: 0 }; make(f.obj); this.scene.add(f.obj); this.flying.set(id, f); } else f.age += dt;
+    if (!f) { f = { obj: new THREE.Group(), age: 0, x: 0, y: 0 }; make(f.obj); melt(f.obj, plain()); this.scene.add(f.obj); this.flying.set(id, f); } else f.age += dt;
     return f;
   }
 }
+void box; void some;
