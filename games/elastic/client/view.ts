@@ -1,7 +1,10 @@
 import * as THREE from "three";
 import { play } from "../../../core/client/audio.ts";
 import { colorOf, skinOf } from "../../../core/client/character.ts";
-import { Effects } from "../../../core/client/effects.ts";
+import { Effects, Ribbon } from "../../../core/client/effects.ts";
+import type { Free } from "../../../core/client/game-hud.ts";
+import { Marks } from "../../../core/client/marks.ts";
+import { CLOTH, DARK, EYE, GLASS, HAT, SHELL, weld, type Welded } from "../../../core/client/weld.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { HEX_FLOOR, TILE } from "../../../core/shared/floor.ts";
 import { hanging, holds, knotOf, matesOf, tied, type Point } from "../group.ts";
@@ -10,46 +13,48 @@ import type { Content } from "../spec.ts";
 import { BandsView, DANGLE } from "./bands.ts";
 import { Stage } from "./stage.ts";
 
-interface Actor { body: ModernBody; spot: THREE.Mesh; key: string; aim: number; flash: number; x: number; y: number; alive: boolean; /** How far below the floor. */ low: number }
+interface Actor { body: ModernBody; suit: Welded; ribbon: Ribbon; speed: number; spot: THREE.Mesh; key: string; aim: number; flash: number; x: number; y: number; alive: boolean; /** How far below the floor. */ low: number }
 export type Pos = (p: Player) => Point & { aim: number };
 
 /** Decides what is where on the screen. It only reads the state of the game and never changes it. */
 export class View {
   readonly stage: Stage;
   readonly fx: Effects;
-  private bands: BandsView;
+  readonly bands: BandsView;
   private actors = new Map<string, Actor>();
   private focus = new THREE.Vector3();
   private levelKey = "";
   private floorColor = "#8fa8c8";
-  private spot = new THREE.PlaneGeometry(1.9, 1.9).rotateX(-Math.PI / 2);
-  private selfRing = new THREE.Mesh(new THREE.RingGeometry(0.62, 0.74, 36).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.75, depthWrite: false }));
+  private spot = new THREE.CircleGeometry(0.52, 18).rotateX(-Math.PI / 2);
+  private marks: Marks;
+  private intro = new THREE.Vector3();
+  free: Free | null = null;
 
   constructor(canvas: HTMLCanvasElement) {
     this.stage = new Stage(canvas);
     this.fx = new Effects(this.stage.scene);
     this.bands = new BandsView(this.stage.scene);
-    this.stage.scene.add(this.selfRing);
+    this.marks = new Marks(this.stage.scene);
     this.stage.floor.onDrop = (x, y) => this.fx.burst(x, -0.4, y, 5, this.floorColor, { speed: 3, up: 1, size: 0.22 });
   }
 
   /** `overview` shows the whole level, for the menu. */
   update(state: ElasticState, content: Content, me: string, pos: Pos, heading: Point, dt: number, overview: boolean): void {
-    const level = content.levels[state.level], key = `${level?.floorColor}|${level?.skyColor}`;
+    const level = content.levels[state.level], key = `${level?.floorColor}|${level?.skyColor}|${level?.rings}`;
     if (level && key !== this.levelKey) { this.levelKey = key; this.floorColor = level.floorColor; this.stage.level(level); }
     this.fx.amount = content.view.main.particles;
     this.stage.floor.update(HEX_FLOOR, state.tiles as unknown as ArrayLike<number>, dt);
     this.drawPlayers(state, content, me, pos, dt);
-    this.bands.update(state, overview ? undefined : content.modes[state.mode], pos);
+    this.bands.update(state, overview ? undefined : content.modes[state.mode], pos, me);
     this.fx.update(dt);
     this.moveCamera(state, content, me, pos, heading, dt, overview);
-    this.stage.render(dt);
+    this.stage.render(dt, state.tiles);
   }
 
   private moveCamera(state: ElasticState, content: Content, me: string, pos: Pos, heading: Point, dt: number, overview: boolean): void {
     const V = content.view.main, self = state.players.get(me), aspect = innerWidth / Math.max(1, innerHeight);
     // On upright phones, move back so that the view is still wide enough.
-    let x = 0, y = 0, height = V.height * Math.min(1.7, Math.max(1, 1.05 / aspect));
+    let x = 0, y = 0, height = V.height * Math.min(1.55, Math.max(0.82, 0.73 / aspect));
     if (overview) {
       // Fit the whole level between the menu panels.
       let r = 4;
@@ -60,19 +65,31 @@ export class View {
       const p = pos(self), mates = matesOf<Player>(state.players as never, me, content.modes[state.mode]?.groupSize ?? 2).map(([, q]) => q).filter(tied);
       if (mates.length) { const c = knotOf(mates.map(pos)); x = p.x + (c.x - p.x) * V.partner; y = p.y + (c.y - p.y) * V.partner; }
       else { x = p.x + heading.x * 5 * V.lookAhead; y = p.y + heading.y * 5 * V.lookAhead; }
+      // Look a little further into the arena near the rim, without losing either end of the band.
+      const centre = Math.max(0.72, 1 - 4 / Math.max(1, Math.hypot(x, y)));
+      x *= 1 - (1 - centre) * Math.min(1, aspect * 0.7);
+      y *= 1 - (1 - centre) * 0.55;
+      if (state.phase === "countdown" && this.free) { x = p.x; y = p.y; }
     } else if (self && !self.alive) height *= 1.25;
     else { x = this.focus.x; y = this.focus.z; }
     const k = 1 - Math.exp(-V.follow * (overview ? 0.35 : self?.alive ? 1 : 0.25) * dt);
     this.focus.x += (x - this.focus.x) * k;
     this.focus.z += (y - this.focus.z) * k;
     this.focus.y += (height - this.focus.y) * k;
+    // A close-up of your own character alongside the card, easing out in time for GO.
+    const intro = this.intro, free = state.phase === "countdown" && !overview ? this.free : null;
+    if (free) intro.set(free.x + free.w / 2 - 0.5, free.y + free.h / 2 - 0.5, Math.min(1, free.h / 0.37));
+    else intro.multiplyScalar(Math.exp(-dt * 6));
+    const { camera } = this.stage;
+    if (intro.z > 0.001) camera.setViewOffset(innerWidth, innerHeight, -innerWidth * intro.x, -innerHeight * intro.y, innerWidth, innerHeight);
+    else if (camera.view?.enabled) camera.clearViewOffset();
     const shake = this.fx.trauma ** 2 * 0.8 * V.shake, t = performance.now() / 1000;
-    this.stage.aim(this.focus.x + Math.sin(t * 61) * shake, this.focus.z + Math.cos(t * 53) * shake, this.focus.y, V.tilt * (this.focus.y / V.height));
+    this.stage.aim(this.focus.x + Math.sin(t * 61) * shake, this.focus.z + Math.cos(t * 53) * shake, this.focus.y * (1 - 0.85 * intro.z), V.tilt * (this.focus.y / V.height) * (1 - 0.56 * intro.z), intro.z);
   }
 
-  private drop(a: Actor): void { this.stage.scene.remove(a.body.obj); a.body.dispose(); }
+  private drop(a: Actor): void { this.stage.scene.remove(a.body.obj); a.ribbon.dispose(); a.suit.dispose(); a.body.dispose(); }
   private drawPlayers(state: ElasticState, content: Content, me: string, pos: Pos, dt: number): void {
-    this.selfRing.visible = false;
+    const mine = state.players.get(me)?.team;
     for (const [id, a] of this.actors) if (!state.players.has(id)) { this.drop(a); this.actors.delete(id); }
     for (const [id, p] of state.players) {
       let a = this.actors.get(id);
@@ -80,33 +97,54 @@ export class View {
       if (a?.key !== key) {
         if (a) this.drop(a);
         const body = new ModernBody(colorOf(p), skin), spot = new THREE.Mesh(this.spot, this.stage.blob);
-        spot.position.set(0.12, 0.025, -0.08);
+        const suit = weld(body.obj, (part) => {
+          const material = part.material as THREE.MeshStandardMaterial, c = material.color.getHexString();
+          if (part instanceof THREE.SkinnedMesh) return CLOTH;
+          if (material.emissive?.getHexString() === "dff6ff") return EYE;
+          if (c === "0b0e1a") return GLASS;
+          if (c === "262d42") return DARK;
+          return material.map || material.side === THREE.DoubleSide || c === "ffffff" ? HAT : SHELL;
+        }, { own: colorOf(p) });
+        const ribbon = new Ribbon(colorOf(p), 0.56, 14);
+        ribbon.strength = 0;
+        this.stage.scene.add(ribbon.obj);
+        spot.position.set(0, 0.025, 0);
         body.obj.add(spot);
-        a = { body, spot, key, aim: a?.aim ?? p.aim, flash: 0, x: a?.x ?? p.x, y: a?.y ?? p.y, alive: a?.alive ?? false, low: a?.low ?? 0 };
+        a = { body, suit, ribbon, speed: 0, spot, key, aim: a?.aim ?? p.aim, flash: 0, x: a?.x ?? p.x, y: a?.y ?? p.y, alive: a?.alive ?? false, low: a?.low ?? 0 };
         this.stage.scene.add(body.obj);
         this.actors.set(id, a);
       }
       const { body } = a, spawned = p.alive && !a.alive;
       body.obj.visible = a.alive = p.alive;
-      if (!p.alive) continue;
+      if (!p.alive) { a.speed = a.ribbon.strength = 0; continue; }
       const at = pos(p);
       if (spawned) { body.act("spawn"); a.x = at.x; a.y = at.y; a.low = 0; }
       const vx = (at.x - a.x) / Math.max(dt, 1e-3), vy = (at.y - a.y) / Math.max(dt, 1e-3), turn = Math.atan2(Math.sin(at.aim - a.aim), Math.cos(at.aim - a.aim));
       a.x = at.x; a.y = at.y;
       a.aim += id === me ? turn : turn * Math.min(1, dt * 18);
-      a.flash = Math.max(p.shield > 0 ? 0.35 + 0.25 * Math.sin(performance.now() / 70) : 0, a.flash - dt * 6);
+      a.flash = Math.max(0, a.flash - dt * 6);
 
       const size = content.world.main.playerRadius / 0.5, yanked = p.yankT > 0, low = hanging(p);
       a.low = Math.max(0, a.low + ((low ? DANGLE : 0) - a.low) * Math.min(1, dt * 14) - (low ? 0 : dt * 0.5));
       body.obj.position.set(at.x, p.fall > 0 ? 0 : -a.low, at.y);
       a.spot.visible = p.fall === 0 && a.low < 0.2;
-      body.pose({ dt, vx, vy, aim: a.aim, dashing: yanked, dashDir: Math.atan2(p.yankY, p.yankX), fall: p.fall, flash: a.flash, kick: 0, size, reloading: false, cheer: state.phase === "results" });
-      // The shared body always holds a gun, and nobody has one here.
-      const { gun } = body as unknown as { gun?: THREE.Object3D };
-      if (gun) gun.visible = false;
-      if (yanked && Math.random() < dt * 70) this.fx.burst(at.x, 0.5, at.y, 1, colorOf(p), { speed: 0.5, up: 0.5, size: 0.4, life: 0.35, gravity: 0 });
-      if (id === me && holds(p)) { this.selfRing.visible = true; this.selfRing.position.set(at.x, 0.03, at.y); this.selfRing.scale.setScalar(size); }
+      a.spot.scale.setScalar(size);
+      a.suit.simple(innerWidth < 920 && !this.free);
+      a.suit.through.visible = low;
+      a.suit.flash.value = a.flash;
+      a.suit.edge.value = p.shield > 0 ? 0.65 + 0.25 * Math.cos(p.shield * 10) : 0;
+      body.pose({ dt, vx, vy, aim: this.free ? Math.PI / 2 : a.aim, bare: true, air: low, dashing: yanked, dashDir: Math.atan2(p.yankY, p.yankX), fall: p.fall, flash: a.flash, kick: 0, size: size * 1.13, reloading: false, cheer: state.phase === "results" });
+      if (yanked && !a.speed) a.ribbon.cut();
+      a.speed = yanked ? 1 : Math.max(0, a.speed - dt * 5);
+      a.ribbon.strength = a.speed;
+      if (a.speed) a.ribbon.add(a.x, 0.62, a.y);
+      if (low && p.team === mine) {
+        this.marks.spot(a.x, a.y, 1.12, "#ff362b", p.hang / (content.modes[state.mode]?.hangTime ?? 3), { width: 0.16 });
+      } else if (holds(p) && p.team === mine) {
+        this.marks.ring(at.x, at.y, 0.79 * size, id === me ? "#fff" : colorOf(p), { width: id === me ? 0.17 : 0.1 });
+      }
     }
+    this.marks.draw();
   }
 
   /** Particles, shake and sound for something that just happened. */
@@ -117,15 +155,18 @@ export class View {
       case "hit":
         if (a) { a.flash = 1; if (f.power > 0.8) a.body.act("hit"); }
         F.burst(at.x, 0.7, at.y, 4 + f.power * 3, colorOf(state.players.get(f.id)), { a: f.a, cone: 1.6, speed: 5 + f.power * 2 });
+        F.star(at.x, 1, at.y, 1.15);
         if (mine) F.shake(Math.min(0.7, 0.12 + f.power * 0.09));
         else if (f.by === me) F.shake(Math.min(0.35, f.power * 0.06));
         play("hit", mine || f.by === me ? 1 : near * 0.6, f.power);
         break;
       case "yank":
         a?.body.act("throw");
+        F.ring(at.x, at.y, 1.65, colorOf(state.players.get(f.id)), 0.29);
         for (const to of f.to) {
           const b = this.actors.get(to);
           // Lines along the band, towards the one who pulls.
+          if (b && b.low > 0.25) F.confetti(at.x, 1, at.y, 15);
           if (b) for (let i = 1; i < 8; i++) F.burst(b.x + ((at.x - b.x) * i) / 8, 0.6, b.y + ((at.y - b.y) * i) / 8, 1, "#ffffff", { a: Math.atan2(at.y - b.y, at.x - b.x), cone: 0.3, speed: 6, up: 0.8, life: 0.25, size: 0.16 });
         }
         play("dash", mine || f.to.includes(me) ? 1 : near * 0.6);

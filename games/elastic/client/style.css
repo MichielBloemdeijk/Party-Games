@@ -1,18 +1,41 @@
-/* You don't aim, so there is no crosshair. */
 #game { cursor: default; }
-.plate b { font-size: 20px; color: #ff5a4a; }
+.act.yank { width: 106px; height: 106px; right: calc(var(--right) + 8px); bottom: calc(var(--bottom) + 12px); border: 4px solid var(--ink); box-shadow: inset 0 4px 0 #fff6, inset 0 -7px 0 #0002; }
+.act.yank > span { font: 900 18px/1 var(--title) !important; }
+.gh-tag:not(.mine) b:not(:empty) { font-size: 1em; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 7em; background: var(--c); color: #fff; -webkit-text-stroke: .18em var(--ink); }
+#gh.rescue .gh-line::before { background: #ff714e; box-shadow: inset 0 -4px 0 #d14447; }
+#gh.draw .gh-name > em { display: none; }
 
-/* One stick and one big button */
-.act.yank { width: 118px; height: 118px; font-size: 24px; right: calc(var(--right) + 8px); bottom: calc(var(--bottom) + 12px); }
-body.touch #info .how::after { content: "How to play"; }
+/* The kit's individual ranking would show the same score two or three times. */
+.gh-board, #gh:not([data-phase=playing]) .bands { display: none; }
+.bands { position: absolute; top: var(--safe-t); right: var(--safe-r); display: grid; gap: calc(5 * var(--u)); }
+.bands > div { display: flex; align-items: center; position: relative; font-size: calc(26 * var(--u)); height: 1.5em; padding: 0 .4em 0 .16em; }
+.bands > div::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: skewX(-8deg); background: #15193be6; border: .105em solid var(--ink); border-radius: .24em; box-shadow: inset -.26em 0 var(--team), 0 .1em #10143544; }
+.bands > .mine::before { background: #fff; }
+.bands > .mine { color: var(--ink); }
+.bands .gh-head { font-size: .9em; margin: -.25em 0 0 -.28em; }
+.bands span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 900; width: min(10em, 12vw); font-size: .56em; margin: 0 .5em; }
+.bands b { margin-left: auto; min-width: 1.4em; text-align: center; }
+@media (max-width: 940px), (max-height: 530px), (max-aspect-ratio: 1/1) {
+  .bands span { display: none; }
+  .bands > div { font-size: 19px; }
+  .bands .gh-head { font-size: .8em; }
+}
+@media (max-aspect-ratio: 1/1) {
+  .bands { grid-template-columns: repeat(3, auto); gap: 5px 9px; }
+  .bands > div { font-size: min(5vw, 18px); }
+  .gh-clock { margin-top: 6px; }
+}
 
-/* Up to six groups: the scores, the messages and the big text each have their own place. */
-#scores { max-width: 330px; }
-#scores span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-body.touch #scores span:nth-child(2) { font-size: 0; }
-body.touch #scores span:nth-child(2)::after { content: attr(data-team); font-size: 12px; }
-body.touch #banner { top: 54px; }
-@media (orientation: portrait) { body.touch #banner { top: 154px; } }
-
-/* The clock is often over a light floor. */
-#banner small { color: #fff; text-shadow: 0 1px 4px #000c; }
+/* Keep the countdown beside the close-up, and leave room for the larger final seconds. */
+body.gh-titled .gh-count { inset: auto var(--safe-r) var(--safe-b) auto; width: 18vw; height: 22vh; translate: none !important; }
+body.gh-titled .gh-count b { font-size: calc(105 * var(--u)); }
+body.gh-titled .gh-count i { width: calc(146 * var(--u)); }
+#gh .gh-clock.last { scale: 1.28; }
+#gh .gh-clock.late ~ .gh-line { margin-top: calc(9 * var(--u)); }
+@media (max-aspect-ratio: 1/1) {
+  body.gh-titled .gh-count { bottom: 16%; }
+  #gh .gh-feed { top: calc(var(--safe-t) + 205 * var(--u)); }
+  #gh .gh-line { margin-top: calc(8 * var(--u)); }
+  #gh .gh-clock.late ~ .gh-line { margin-top: calc(19 * var(--u)); }
+  .bands:has(> div:nth-child(4):last-child) { grid-template-columns: repeat(2, auto); }
+}

@@ -1,158 +1,181 @@
 import * as THREE from "three";
-import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { software } from "../../../core/client/device.ts";
+import { software, solid } from "../../../core/client/device.ts";
 import { Floor, crackTexture, tileBlock } from "../../../core/client/floor.ts";
-import { HEX_FLOOR } from "../../../core/shared/floor.ts";
+import { clock, noiseUniform, patch, WORLD, WORLD_AT } from "../../../core/client/shade.ts";
+import { Studio } from "../../../core/client/studio.ts";
+import { HEX_FLOOR, TILE } from "../../../core/shared/floor.ts";
 import { HEX_SIZE } from "../../../core/shared/hex.ts";
 import type { LevelDef } from "../spec.ts";
 
-/** A round picture that changes colour from the middle to the edge. */
-export function radial(stops: [number, string][], size = 256): THREE.CanvasTexture {
+/** Paint on the rubber sports floor. Project onto the tops so the lines break up with the tiles. */
+function court(): THREE.Material {
+  const tile = solid({ vertexColors: true, roughness: 0.62, metalness: 0.08 });
+  if (software) return tile;
   const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const g = c.getContext("2d")!, f = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
-  for (const [at, color] of stops) f.addColorStop(at, color);
-  g.fillStyle = f;
-  g.fillRect(0, 0, size, size);
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  c.width = c.height = 1536;
+  const g = c.getContext("2d")!;
+  g.translate(768, 768);
+  g.scale(30, 30);
+  function circle(x: number, radius: number, width: number, color: string): void {
+    g.beginPath(); g.arc(x, 0, radius, 0, 2 * Math.PI);
+    g.strokeStyle = color; g.lineWidth = width; g.stroke();
+  }
+  const chalk = "#e6ffff78";
+  for (const r of [4, 10.5, 16, 22]) {
+    circle(0, r, 0.12, chalk);
+    g.setLineDash([0.38, 0.42]);
+    circle(0, r - 0.33, 0.15, "#d5ffff50");
+    g.setLineDash([]);
+  }
+  g.save();
+  g.rotate(-0.3);
+  for (const x of [-0.95, 0.95]) circle(x, 1.4, 0.56, x < 0 ? "#fcfaff99" : "#ffd063bc");
+  g.restore();
+  for (let i = 0; i < 12; i++) {
+    g.rotate(Math.PI / 6);
+    g.fillStyle = "#1824683d";
+    g.beginPath(); g.moveTo(4.1, -0.5); g.lineTo(26, -3); g.lineTo(26, 3); g.lineTo(4.1, 0.5); g.fill();
+    g.strokeStyle = chalk; g.lineWidth = 0.19;
+    for (const x of [8.9, 9.5, 14.5, 15.1]) { g.beginPath(); g.moveTo(x, -0.55); g.lineTo(x - 0.32, 0); g.lineTo(x, 0.55); g.stroke(); }
+  }
+  const ink = new THREE.CanvasTexture(c);
+  ink.colorSpace = THREE.SRGBColorSpace;
+  return patch(tile, {
+    key: "court", uniforms: { ink: { value: ink }, grain: noiseUniform },
+    head: WORLD + "uniform sampler2D ink, grain; varying float height;",
+    vertex: WORLD_AT + "height = position.y;",
+    color: `
+      vec4 paint = texture2D(ink, vAt.xz / 51.2 + .5);
+      vec2 n = texture2D(grain, vAt.xz * .38).rg;
+      diffuseColor.rgb *= .83 + .23 * n.x + .12 * n.y;
+      if (vUp.y > .97) diffuseColor.rgb = mix(diffuseColor.rgb, paint.rgb, paint.a * .67);
+      else if (height < .43) diffuseColor.rgb *= vec3(.16, .21, .45);
+    `,
+    end: "if (height < .16 && height > .04) outgoingLight += vec3(.08, .68, 1.3);",
+  });
 }
 
-/** Pixels per frame at each quality step when the processor does the drawing. */
-const SOFT_PIXELS = [1280 * 720, 1024 * 576, 800 * 450, 640 * 360];
+/** A level has holes and the edge moves. A short gold cap marks each exposed side, including around new holes. */
+class Boundary {
+  private caps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.99, 0.045, 0.12), new THREE.MeshBasicMaterial({ color: new THREE.Color("#ffca4c").multiplyScalar(1.55) }), HEX_FLOOR.tiles.length * 6);
+  private last = new Uint8Array(HEX_FLOOR.tiles.length).fill(255);
+  private m = new THREE.Matrix4();
 
-/** Everything around the players: the floor, light, sky and camera. It draws less by itself on a device that can't keep up. */
+  constructor(scene: THREE.Scene) { this.caps.frustumCulled = false; scene.add(this.caps); }
+
+  update(tiles: ArrayLike<number>): void {
+    if (!this.last.some((v, i) => tiles[i] !== v)) return;
+    this.last.set(tiles);
+    const { caps } = this;
+    caps.count = 0;
+    HEX_FLOOR.tiles.forEach(({ x, y }, i) => {
+      if (tiles[i] >= TILE.FALLING) return;
+      for (let j = 0; j < 6; j++) {
+        const a = j * Math.PI / 3, dx = Math.cos(a), dz = Math.sin(a), next = HEX_FLOOR.at(x + 2 * dx, y + 2 * dz);
+        if (next < 0 || tiles[next] === TILE.GONE) caps.setMatrixAt(caps.count++, this.m.makeRotationY(Math.PI / 2 - a).setPosition(x + dx * 0.86, 0.01, y + dz * 0.86));
+      }
+    });
+    caps.instanceMatrix.needsUpdate = true;
+  }
+}
+
+/** Spectators on the two tiers of a floating grandstand. They bob in a wave around the track. */
+function stands(): THREE.Group {
+  const root = new THREE.Group();
+  function ring(r: number, y: number, size: number, color: string, light = 0): void {
+    const m = light ? new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(light) }) : solid({ color, roughness: 0.36, metalness: 0.35 });
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(r, size, 8, 128), m);
+    rim.rotation.x = Math.PI / 2; rim.position.y = y;
+    root.add(rim);
+  }
+  ring(19, -6.4, 0.52, "#383662");
+  ring(18.64, -6.07, 0.1, "#62eeff", 1.7);
+  ring(19.24, -5.95, 0.06, "#ff98cf", 1.6);
+  ring(23, -5.1, 0.55, "#393960");
+  ring(23, -4.58, 0.14, "#ffaf72", 1.7);
+  ring(13.5, -12, 0.16, "#4eb8d9", 0.55);
+  ring(14, -12, 0.44, "#282947");
+  const count = software ? 72 : 120, total = count * 2;
+  const batch = (geo: THREE.BufferGeometry, n: number, move = true) => {
+    const mat = new THREE.MeshLambertMaterial();
+    if (move) patch(mat, {
+      key: "fans", uniforms: { time: clock }, head: "uniform float time;",
+      move: "vec2 at = instanceMatrix[3].xz; transformed.y += .44 * pow(max(0., cos(atan(at.x, at.y) * 8. + time * 3.)), 3.);",
+    });
+    const mesh = new THREE.InstancedMesh(geo, mat, n);
+    root.add(mesh); return mesh;
+  };
+  const heads = batch(new THREE.SphereGeometry(0.46, 9, 7), total), visors = batch(new THREE.SphereGeometry(0.34, 8, 5).scale(1, 0.65, 0.65), total);
+  const eyes = batch(new THREE.SphereGeometry(0.055, 5, 4).scale(1, 1.65, 1), total * 2);
+  const seats = batch(new THREE.BoxGeometry(1, 1, 1), total, false);
+  const scarves = batch(new THREE.CylinderGeometry(0.33, 0.41, 0.28, 8), total);
+  const color = new THREE.Color(), m = new THREE.Matrix4(), colors = ["#ae679a", "#5889d8", "#fcc867", "#8482d2", "#66cfc9", "#ed7764"];
+  for (let i = 0; i < total; i++) {
+    const tier = i < count ? 0 : 1, a = (i + tier * 0.5) * 2 * Math.PI / count, r = 20.25 + 1.38 * tier, h = -6.25 + 0.8 * tier;
+    const at = (d: number, y: number, shift = 0) => m.makeRotationY(a).setPosition(Math.sin(a) * d + Math.cos(a) * shift, y, Math.cos(a) * d - Math.sin(a) * shift);
+    heads.setMatrixAt(i, at(r, h + 0.64));
+    heads.setColorAt(i, color.set(colors[(i * 13 + Math.floor(i * 5.34)) % colors.length]));
+    visors.setMatrixAt(i, at(r - 0.29, h + 0.78));
+    visors.setColorAt(i, color.set("#161735"));
+    for (let j = 0; j < 2; j++) eyes.setMatrixAt(i * 2 + j, at(r - 0.49, h + 0.82, j ? -0.115 : 0.115));
+    scarves.setMatrixAt(i, at(r, h + 0.19));
+    scarves.setColorAt(i, color.set(i % 3 ? "#344073" : "#ffd66c"));
+    seats.setMatrixAt(i, at(r, h - 0.73).scale(new THREE.Vector3(2 * Math.PI * r / count, 1.42, 1.55)));
+    seats.setColorAt(i, color.set(i % 5 === 0 ? "#565587" : "#262558"));
+  }
+  return root;
+}
+
 export class Stage {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(48, 1, 0.1, 200);
-  readonly floor = new Floor(this.scene, { tile: tileBlock(6, HEX_SIZE), material: new THREE.MeshLambertMaterial({ vertexColors: true }), crack: crackTexture(), contrast: 0.03, grid: 0 }, HEX_FLOOR);
-  /** Soft spots under the characters, for when real shadows are off. */
-  readonly blob = new THREE.MeshBasicMaterial({ map: radial([[0, "rgba(10,14,34,.6)"], [0.45, "rgba(10,14,34,.4)"], [1, "rgba(10,14,34,0)"]], 64), transparent: true, depthWrite: false, fog: false, visible: false });
+  readonly floor = new Floor(this.scene, { tile: tileBlock(6, HEX_SIZE), material: court(), crack: crackTexture(), contrast: 0.022, grid: 0 }, HEX_FLOOR);
+  readonly blob = new THREE.MeshBasicMaterial({ color: "#161136", transparent: true, depthWrite: false });
+  private boundary = new Boundary(this.scene);
+  private crowd = stands();
   private renderer: THREE.WebGLRenderer;
-  private sun = new THREE.DirectionalLight("#fff1dc", 2.5);
-  private glow = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: radial([[0, "#ffffff"], [0.35, "#8a8a8a"], [1, "#000000"]]), blending: THREE.AdditiveBlending, transparent: true, opacity: 0.4, depthWrite: false, fog: false }));
-  private rocks = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 0.7, 1.2, 6), new THREE.MeshLambertMaterial({ flatShading: true }), software ? 24 : 46);
-  /** Fills the picture behind everything. Drawn after the solid things, so covered pixels cost nothing. */
-  private sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
-    uniforms: { map: { value: null as THREE.Texture | null } }, depthWrite: false,
-    vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.99999, 1.0); }",
-    fragmentShader: "uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = texture2D(map, vUv); }",
-  }));
-  private time = 0;
-  private height = 20;
-  private m = new THREE.Matrix4();
+  private studio: Studio;
   private mobile = false;
-  /** 0 is best, 3 is fastest. */
-  private quality = 0;
-  private gaps: number[] = [];
-  private span = 0;
-  private refresh = 1000;
+  private projected = new THREE.Vector3();
 
   constructor(canvas: HTMLCanvasElement) {
-    const { scene, sun, glow, rocks, sky } = this, renderer = this.renderer = new THREE.WebGLRenderer({ canvas, antialias: !software });
-    renderer.shadowMap.enabled = true;
-    renderer.toneMapping = software ? THREE.NoToneMapping : THREE.NeutralToneMapping;
-    renderer.toneMappingExposure = 1.05;
-    if (!software) {
-      const pmrem = new THREE.PMREMGenerator(renderer), room = new RoomEnvironment();
-      scene.environment = pmrem.fromScene(room, 0.04).texture;
-      scene.environmentIntensity = 0.35;
-      pmrem.dispose();
-      room.dispose();
-    }
-    sun.castShadow = true;
-    sun.shadow.bias = -0.0005;
-    sun.shadow.normalBias = 0.03;
-    sun.shadow.radius = 3;
-    Object.assign(sun.shadow.camera, { left: -28, right: 28, top: 28, bottom: -28, near: 1, far: 80 });
-    sun.position.set(-9, 26, 7);
-    glow.scale.setScalar(66);
-    glow.position.y = -9;
-    glow.visible = !software;
-    rocks.renderOrder = 10;
-    rocks.frustumCulled = sky.frustumCulled = false;
-    sky.renderOrder = 20;
-    scene.add(sky, new THREE.HemisphereLight("#d5e4ff", "#3d4270", 0.95), sun, sun.target, glow, rocks);
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false });
+    this.studio = new Studio(this.renderer, this.scene, this.camera, "space", { below: "stars" });
+    this.scene.add(this.crowd);
     addEventListener("resize", () => this.resize());
     this.resize();
   }
 
   level(l: LevelDef): void {
-    const sky = new THREE.Color(l.skyColor), floor = new THREE.Color(l.floorColor), { map } = this.sky.material.uniforms, mix = (k: number) => `#${sky.clone().lerp(floor, k).getHexString()}`;
-    map.value?.dispose();
-    const picture = map.value = radial([[0, mix(0.42)], [0.55, mix(0.14)], [1, mix(0)]]);
-    // Copied to the screen as it is, so it needs no colour conversion.
-    picture.colorSpace = THREE.NoColorSpace;
-    picture.generateMipmaps = false;
-    picture.minFilter = THREE.LinearFilter;
-    this.scene.fog = new THREE.Fog(sky.clone().lerp(floor, 0.12));
-    // Light adds a lot of white, so start from a deeper tone to end up at the chosen colour.
-    this.floor.setColor(`#${floor.clone().offsetHSL(0, 0.14, -0.1).getHexString()}`);
-    this.glow.material.color.copy(floor);
-    this.rocks.material.color.copy(floor).lerp(sky, 0.55);
+    const sky = new THREE.Color(l.skyColor), floor = new THREE.Color(l.floorColor);
+    this.studio.set("space", { below: "stars", look: { low: l.skyColor, mid: "#" + sky.lerp(new THREE.Color("#614bb4"), 0.65).getHexString(), stars: 1.2, from: [-0.65, 1, 0.32] }, grade: { tilt: 0.32 } });
+    this.floor.setColor("#" + floor.offsetHSL(0, 0.03, -0.085).getHexString());
+    this.crowd.scale.setScalar(Math.max(0.65, l.rings / 8));
   }
 
-  /** Looks at a point on the floor from this high up, and this far to the south. */
-  aim(x: number, y: number, height: number, back: number): void {
-    this.height = height;
+  aim(x: number, y: number, height: number, back: number, lift: number): void {
     this.camera.position.set(x, height, y + back);
-    this.camera.lookAt(x, 0, y);
+    this.camera.lookAt(x, lift, y);
     this.camera.updateMatrixWorld();
-    this.glow.position.x = x * 0.5;
-    this.glow.position.z = y * 0.5;
+    this.studio.look(x, 0, y, Math.max(12, height * 0.83));
   }
   toScreen(x: number, h: number, y: number): { x: number; y: number } {
-    const v = new THREE.Vector3(x, h, y).project(this.camera);
+    const v = this.projected.set(x, h, y).project(this.camera);
     return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
   }
 
-  /** Lighter rendering for phones. */
   setMobile(on: boolean): void { this.mobile = on; this.resize(); }
   private resize(): void {
-    const { renderer, sun, mobile, quality } = this, size = mobile ? 1024 : 2048;
-    let ratio = Math.min(mobile ? 1.5 : 2, devicePixelRatio) * [1, 0.8, 0.8, 0.6][quality];
-    // Without graphics acceleration every pixel counts, so draw a fixed number and stretch the picture.
-    if (software) ratio = Math.min(ratio, Math.sqrt(SOFT_PIXELS[quality] / (innerWidth * Math.max(1, innerHeight))));
-    renderer.setPixelRatio(ratio);
-    sun.castShadow = !software && quality < 2;
-    this.blob.visible = !sun.castShadow;
-    renderer.setSize(innerWidth, innerHeight, false);
+    this.studio.resize(innerWidth, innerHeight, this.mobile);
     this.camera.aspect = innerWidth / Math.max(1, innerHeight);
     this.camera.updateProjectionMatrix();
-    if (sun.shadow.mapSize.x === size) return;
-    sun.shadow.mapSize.setScalar(size);
-    sun.shadow.map?.dispose();
-    sun.shadow.map = null;
   }
+  pace(ms: number): void { this.studio.pace(ms); }
 
-  /** Call every frame with the milliseconds since the last one. Lowers the quality when frames keep coming late. */
-  pace(ms: number): void {
-    // A very long gap means the tab was hidden or something else blocked the browser.
-    if (ms > 1000 || document.hidden) { this.gaps = []; this.span = 0; return; }
-    this.gaps.push(ms);
-    this.span += ms;
-    // Judge after 120 frames, or sooner when they are so slow that waiting for 120 would take long.
-    if (this.gaps.length < 120 && (this.span < 1500 || this.gaps.length < 5)) return;
-    const s = this.gaps.sort((a, b) => a - b), usual = s[s.length >> 1];
-    // The faster frames show how quickly this screen can refresh.
-    this.refresh = Math.min(this.refresh, Math.max(4, s[s.length >> 2]));
-    this.gaps = [];
-    this.span = 0;
-    if (this.quality < 3 && (usual > 19 || (!software && usual > 9 && usual > this.refresh * 1.45))) { this.quality++; this.resize(); }
-  }
-
-  render(dt: number): void {
-    this.time += dt;
-    for (let i = 0; i < this.rocks.count; i++) {
-      const a = i * 2.4 + this.time * 0.012 * (1 + (i % 3)), r = 17 + ((i * 7.7) % 17), s = 0.4 + ((i * 3.1) % 1.3);
-      this.m.makeRotationFromEuler(new THREE.Euler(Math.sin(this.time * 0.2 + i) * 0.3, i + this.time * 0.05, 0)).scale(new THREE.Vector3(s, s, s)).setPosition(Math.cos(a) * r, -6 - ((i * 5.3) % 9) + Math.sin(this.time * 0.5 + i) * 0.5, Math.sin(a) * r);
-      this.rocks.setMatrixAt(i, this.m);
-    }
-    this.rocks.instanceMatrix.needsUpdate = true;
-    const fog = this.scene.fog as THREE.Fog | null;
-    if (fog) { fog.near = this.height + 14; fog.far = this.height + 45; }
+  render(dt: number, tiles: ArrayLike<number>): void {
+    this.blob.opacity = this.studio.shadows ? 0.24 : 0.48;
+    this.boundary.update(tiles);
     this.floor.cull(this.camera);
-    this.renderer.render(this.scene, this.camera);
+    this.studio.render(dt);
   }
 }
