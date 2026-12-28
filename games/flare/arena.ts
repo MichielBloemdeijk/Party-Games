@@ -16,7 +16,7 @@ export default defineArena<Content>({
     content.world.main.factions = true;
     const r = play({
       content, level, mode, seed,
-      fighters: fighters.map((f) => { const b = content.bots[f.skill]; return { name: f.skill, cls: f.class, mind: MINDS[b.mind], plans: Math.round(b.plans), blunder: b.blunder, laziness: b.laziness }; }),
+      fighters: fighters.map((f) => { const b = content.bots[f.skill]; return { name: f.skill, cls: f.class, mind: MINDS[b.mind], plans: Math.round(b.plans), bold: true, blunder: b.blunder, laziness: b.laziness }; }),
     });
     return {
       place: r.place, seconds: r.rounds * seconds,
