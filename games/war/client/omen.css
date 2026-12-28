@@ -30,4 +30,4 @@ body.eating #card { opacity: 0; translate: 0 16px; pointer-events: none; } body.
 .in-hole { position: fixed; inset: 0; isolation: isolate; overflow: hidden; pointer-events: none; }
 .in-hole.small { z-index: 4; } .omen.grip.small span { margin-left: 62px; } .omen.grip.small em { margin-left: 62px; }
 /* The words say the same, and more. */
-body:has(.omen.grip:not([hidden])) #toast { opacity: 0; }
+#hud:has(.omen.grip:not([hidden])) .dispatch { display: none; }

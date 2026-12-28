@@ -39,13 +39,18 @@ export class Omen {
   }
   /** Somebody holds every planet: who, what to do about it, and how long that still takes. Null takes it away. True for every new second. */
   grip(g: Grip | null, say: { title: string; task: string; extra: string; color: string } | null, most: number, at: { x: number; y: number; r: number }): boolean {
-    if (!g || !say) { if (this.held >= 0) { this.held = -1; this.placed = ""; this.hold.hidden = this.ring.hidden = this.edge.hidden = this.digit.hidden = true; this.digit.classList.remove("grip"); this.count_ = -1; } return false; }
+    if (!g || !say) { if (this.held >= 0) { this.held = -1; this.placed = ""; this.settle = 0; this.layer.style.visibility = ""; this.hold.hidden = this.ring.hidden = this.edge.hidden = this.digit.hidden = true; this.digit.classList.remove("grip"); this.count_ = -1; } return false; }
     if (this.held !== g.side) { this.held = g.side; this.words.hidden = true; this.next = null; for (const e of [this.hold, this.ring, this.edge, this.digit]) e.style.setProperty("--c", say.color); this.holder.replaceChildren(emblem(say.color), say.title); this.hold.hidden = this.ring.hidden = this.edge.hidden = false; }
     // On a small map the number would sit on the planets, so there it stands next to the words.
     const small = at.r < 14, view = `${g.side} ${innerWidth} ${innerHeight} ${small}`, moved = view !== this.placed, now = performance.now(); this.placed = view;
     setText(this.task, say.task); setText(this.extra, say.extra); this.hold.classList.toggle("near", g.left <= 5);
-    // The map may still be moving to its new place, so look once more a little later.
-    if (moved || (this.settle && now > this.settle)) { this.hold.classList.toggle("small", small); this.layer.classList.toggle("small", small); this.put(this.hold); const t = this.task.getBoundingClientRect(); this.beside.x = t.left - 32; this.beside.y = t.top + t.height / 2; this.settle = moved ? now + 700 : 0; }
+    // The map makes room for the card of your ship first, so the words come when it is still. Then they stay where they are.
+    if (moved) { this.settle = now + 520; this.hold.style.visibility = this.layer.style.visibility = "hidden"; }
+    if (this.settle && now > this.settle) {
+      this.settle = 0; this.hold.classList.toggle("small", small); this.layer.classList.toggle("small", small); this.put(this.hold);
+      this.beside.x = this.hold.offsetLeft - this.hold.offsetWidth / 2 + this.task.offsetLeft - 32; this.beside.y = this.hold.offsetTop + this.task.offsetTop + this.task.offsetHeight / 2;
+      this.hold.style.visibility = this.layer.style.visibility = ""; this.hold.style.animation = "none"; void this.hold.offsetWidth; this.hold.style.animation = "";
+    }
     // Also when somebody looks at another part of the map the number stays on the screen.
     const r = small ? 27 : Math.max(34, at.r * 1.4), p = small ? this.beside : { x: Math.min(innerWidth - r - 8, Math.max(r + 8, at.x)), y: Math.min(innerHeight - r - 8, Math.max(r + 60, at.y)), r: Math.max(24, at.r) }, k = Math.max(0, Math.min(1, g.left / most)).toFixed(3), fresh = this.count(Math.max(1, Math.ceil(g.left)), p);
     if (fresh) this.digit.classList.add("grip");

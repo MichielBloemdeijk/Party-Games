@@ -85,6 +85,8 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/galaxy.ts`, `client/art.ts` | The sky, the black hole, borders, lanes and rings |
 | `client/feast.ts`, `client/omen.ts` | What the black hole does while it eats, and the big words and the countdown in a battle |
 | `client/emblems.ts` | The emblem of every empire, for whoever finds two colours too much alike |
+| `client/grip.ts` | Who holds every planet, how long that still takes, and what you can take back |
+| `client/spoils.ts` | Crowns that fly to whoever takes a planet |
 | `client/crests.ts` | The same emblems, large on the map next to every home |
 | `client/hulls.ts`, `client/armada.ts` | The shapes of the ships, and how fleets fly, jump and fight |
 | `client/film.ts` | The last step of the picture: glow without flashes, and colours |
@@ -194,6 +196,8 @@ The Emperor has the most stars when the last chapter ends. The other winner, who
 The map comes alive. Planets build darts, tanks and bombers, which beat each other in a circle, and you send them along the lanes. Every planet gives crowns all the time, more in every act. Between two acts everybody plays a game for units and crowns, and the black hole eats the outside of the map until five planets are left. The most crowns wins the battle. If tied, the larger fleet wins. If fleet sizes match too, the game draws lots among those tied. Your ship can't be taken or eaten, so nobody is ever out.
 
 **No waiting for a battle that is decided.** Whoever holds every planet for 15 seconds ends the act at once, and still gets the crowns of the time that was left. In the last act they win the battle. Take one planet back in time and it goes on. Coming back is possible too: without any planet your ships hit half as hard again, and with every planet you take from somebody you steal a tenth of their crowns. So the leader is always the best target. The numbers are `grip`, `brave` and `loot` in `core/shared/finale.ts`.
+
+Everybody sees it happen: the name of whoever holds everything, in their colour, and a number that counts down in the hole, or next to the words on a small screen. If you have no planet, your ship is chosen for you with all its ships, so one tap on a planet is enough. The planets that you can take back pulse. Ships of a side without planets burn. When a planet is taken, crowns fly to the new owner. The words look for the place on the map where they cover the least, and never your own ship.
 
 The number in a player’s colour counts their whole fleet. The shape shows the most common ship. Darts beat bombers, bombers beat tanks and tanks beat darts. On a crowded map you see your fleet or the largest one there. Each coloured dot marks another fleet. Tap a planet to see the numbers for each player, or zoom in to separate the fleets. Tap your own ship or planet to change what it builds. The highlighted button shows what comes next.
 
