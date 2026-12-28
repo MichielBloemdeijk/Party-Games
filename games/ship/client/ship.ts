@@ -11,7 +11,7 @@ import { LAMPS, LightMap, type Lamp } from "./craft.ts";
 import { BLIND, frame, nameOn, openings, plusSign, postAt, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
 import { Beams } from "./sky.ts";
 import { SWING, clutter } from "./clutter.ts";
-import { free, group, halos, roughly, solidMesh } from "./kit.ts";
+import { free, full, group, halos, level, roughly, solidMesh, unlevel, type Levels } from "./kit.ts";
 import { modern, packs } from "./models.ts";
 import { pieceView, pose, thingKey, thingView, type Around, type PieceView } from "./pieces.ts";
 import { Flap, SLAP, STUCK, cutOut, stickerInk, stickerMesh, type Look, type Thump } from "./stickers.ts";
@@ -43,6 +43,8 @@ interface PieceEntry { skin?: THREE.BufferGeometry[]; key: string; at: string; v
 export interface Hit { kind: "room" | "piece"; id: number; point: THREE.Vector3; n: THREE.Vector3; far: number; /** It moves, so nothing sticks to it. */ loose?: boolean }
 
 /** The ship that you are on, with everything in it. Only what changed is built again, and never too much in one frame. */
+/** How much detail a room needs, from how far: on a computer, on a phone and without a graphics card. */
+const ROOMS: readonly Levels[] = [[[2.9, 0.014], [6, 0.03]], [[-1, 0.012], [3.4, 0.024], [6.5, 0.055]], [[-1, 0.03], [3, 0.06], [6, 0.12]]], BIG: readonly Levels[] = [[[-1, 0.01], [14, 0.03]], [[-1, 0.016], [12, 0.045]], [[-1, 0.04], [12, 0.1]]], OUTER: Levels = [[-1, 0.09]], SHELL: Levels = [[14, 0.03], [26, 0.08]];
 export class NearShip {
   readonly obj = new THREE.Group();
   deck!: Deck;
@@ -82,7 +84,7 @@ export class NearShip {
   private standing: [number, number][] = [];
   private besideKey = "";
   private solids(id: string): THREE.BufferGeometry[] {
-    const e = this.rooms.get(id)!, own = [...e.view.still, ...e.view.glass].map((m) => m.geometry);
+    const e = this.rooms.get(id)!, own = [...e.view.still, ...e.view.glass].map(full);
     if (this.ground) return own;
     if (this.besideKey !== this.frameKey) { for (const l of this.beside.values()) for (const g of l) g.dispose(); this.beside.clear(); this.besideKey = this.frameKey; }
     let list = this.beside.get(id);
@@ -106,7 +108,7 @@ export class NearShip {
   }
   /** The shape of a piece for stickers. A piece that is one loose model counts as it stands. */
   private faces(e: PieceEntry): THREE.BufferGeometry[] {
-    if (e.view.still.length) return e.view.still.map((m) => m.geometry);
+    if (e.view.still.length) return e.view.still.map(full);
     if (e.skin) return e.skin;
     e.skin = []; e.view.obj.updateWorldMatrix(true, true); const inv = e.view.obj.matrixWorld.clone().invert();
     e.view.live.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m.material as THREE.Material).transparent || !m.geometry.attributes.normal) return; const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(), q = new THREE.BufferGeometry(); for (const k of ["position", "normal"]) { const a = g.attributes[k], f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); q.setAttribute(k, new THREE.BufferAttribute(f, 3)); } g.dispose(); e.skin!.push(q.applyMatrix4(inv.clone().multiply(m.matrixWorld))); });
@@ -154,7 +156,7 @@ export class NearShip {
       const l = SHINES[p.what], x = p.x / 1000, z = p.y / 1000, k = p.size / 100;
       if (l && !(l[3] && !p.on)) lamps.push({ x, z, color: (p.color && TINTED.has(p.what) && PAINT[p.color]) || l[0], power: l[1] * Math.min(2, k), reach: l[2] });
     }
-    const hangs = rooms.map((r) => `${r.part}${r.x},${r.y},${r.theme}`).join(); if (hangs !== this.hung && !this.ground) { this.hung = hangs; if (this.clutter) { this.clutter.geometry.dispose(); this.clutter.removeFromParent(); } this.clutter = clutter(rooms); if (this.clutter) this.obj.add(this.clutter); }
+    const hangs = rooms.map((r) => `${r.part}${r.x},${r.y},${r.theme}`).join(); if (hangs !== this.hung && !this.ground) { this.hung = hangs; if (this.clutter) { unlevel(this.clutter); this.clutter.geometry.dispose(); this.clutter.removeFromParent(); } this.clutter = clutter(rooms); if (this.clutter) this.obj.add(this.clutter); }
     // The lamps shine around themselves.
     if (this.halo) free(this.halo);
     const glows = rooms.flatMap((r) => { const x = r.x * C, z = r.y * C, color = styleOf(r).lamp; return r.part === "bridge" ? [] : partOf(r.part).dome ? Array.from({ length: 10 }, (_, i) => ({ at: [x + Math.cos(i * 0.6283) * 1.27, H - 0.06, z + Math.sin(i * 0.6283) * 1.27] as [number, number, number], size: 0.42, color })) : [{ at: [x, H - 0.47, z] as [number, number, number], size: 1.05, color }]; });
@@ -239,7 +241,7 @@ export class NearShip {
     this.obj.updateMatrixWorld(true);
     const back = this.obj.matrixWorld.clone().invert(), at = new THREE.Matrix4(), sets = new Map<THREE.Material, THREE.BufferGeometry[][]>();
     for (const e of list) for (const m of [...e.view.still, ...(e.marks ? [e.marks] : [])]) {
-      const k = m.material as THREE.Material, g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+      const k = m.material as THREE.Material, g = full(m).index ? full(m).toNonIndexed() : full(m).clone();
       // Glass has to be drawn from far to near, so it stays loose.
       if (k.transparent && m !== e.marks) { g.dispose(); continue; }
       g.applyMatrix4(at.multiplyMatrices(back, m.matrixWorld));
@@ -249,10 +251,19 @@ export class NearShip {
     }
     for (const [mat, two] of sets) two.forEach((all, out) => { if (!all.length) return; const m = mat === stickerInk() ? stickerMesh(merge(all)) : solidMesh({ geo: merge(all), mat }); if (!out && !this.ground) m.castShadow = false; this.whole.push(m); this.obj.add(m); });
   }
+  /** Rooms further away, and the outside while you are in, get by with fewer triangles. One new shape at a time, because it takes a moment. */
+  detail(eye: THREE.Vector3, inside: boolean, light: 0 | 1 | 2): void {
+    const at = this.obj.worldToLocal(this.toward2.copy(eye)), room = ROOMS[light], big = BIG[light], mid = Math.hypot(at.x, at.y, at.z);
+    for (const e of this.rooms.values()) { const p = e.box.position, d = Math.hypot(at.x - p.x, at.y - 1.3, at.z - p.z); for (const m of e.view.still) if (level(m, d, room)) return; }
+    for (const m of this.frame.children as THREE.Mesh[]) if (m.isMesh && !(m.material as THREE.Material).transparent && level(m, inside ? 0 : mid, m.userData.outer ? (inside ? OUTER : SHELL) : big)) return;
+    for (const m of this.whole) if (m.material !== stickerInk() && level(m, inside ? 0 : mid, big)) return;
+    if (this.clutter && level(this.clutter, inside ? 0 : mid, big)) return;
+  }
+  private toward2 = new THREE.Vector3();
   private loosen(): void {
     this.quiet = 0;
     if (!this.whole.length) return;
-    for (const m of this.whole) { m.removeFromParent(); m.geometry.dispose(); }
+    for (const m of this.whole) { unlevel(m); m.removeFromParent(); m.geometry.dispose(); }
     this.whole = [];
     for (const e of this.pieces.values()) for (const m of [...e.view.still, ...(e.marks ? [e.marks] : [])]) m.visible = true;
   }
@@ -289,7 +300,7 @@ export class NearShip {
       } else this.frame.add(...frame(list, this.deck.posts, color));
       for (const m of this.frame.children) m.userData.timber = true;
       const trim = trimmings(up ? list.filter((r) => r !== up) : list, color);
-      this.jets = new Jets(trim.jets); this.frame.add(...trim.still, this.jets.obj); this.shady = !this.outside;
+      this.jets = new Jets(trim.jets); for (const m of trim.still) m.userData.outer = true; this.frame.add(...trim.still, this.jets.obj); this.shady = !this.outside;
       for (const o of openings(list)) { const g = plusSign(o.dx, o.dy), w = group(g); w.position.set(o.from.x * C, 0, o.from.y * C); w.userData.room = o; this.plus.add(w); }
     }
     for (const [id, r] of ship.rooms) {

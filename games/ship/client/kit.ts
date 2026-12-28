@@ -154,11 +154,39 @@ export function shadows(o: THREE.Object3D, on: boolean): void {
   o.userData.shades = on;
   o.traverse((q) => { if (!(q as THREE.Mesh).isMesh) return; q.userData.casts ??= q.castShadow; q.castShadow = on && (q.userData.casts as boolean); });
 }
+/** The same shape with fewer triangles: points closer together than `cell` metres become one, and triangles that are nothing after that go. */
+export function coarse(g: THREE.BufferGeometry, cell: number): THREE.BufferGeometry {
+  const P = g.attributes.position, ix = g.index, n = ix ? ix.count : P.count, at = new Map<number, number>(), keep: number[] = [], to: number[] = [], W = 1 << 17;
+  const spot = (i: number): number => { const k = (Math.round(P.getX(i) / cell) + W / 2) * W * W + (Math.round(P.getY(i) / cell) + W / 2) * W + Math.round(P.getZ(i) / cell) + W / 2; let r = at.get(k); if (r === undefined) at.set(k, (r = i)); return r; };
+  for (let i = 0; i + 2 < n; i += 3) { const a = ix ? ix.getX(i) : i, b = ix ? ix.getX(i + 1) : i + 1, c = ix ? ix.getX(i + 2) : i + 2, x = spot(a), y = spot(b), z = spot(c); if (x !== y && y !== z && x !== z) { keep.push(a, b, c); to.push(x, y, z); } }
+  const out = new THREE.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) { const s = a.itemSize, from = name === "position" ? to : keep, v = new (a.array.constructor as Float32ArrayConstructor)(keep.length * s); for (let i = 0; i < from.length; i++) for (let j = 0; j < s; j++) v[i * s + j] = a.array[from[i] * s + j]; out.setAttribute(name, new THREE.BufferAttribute(v, s, a.normalized)); }
+  return out;
+}
+/** From how far away, and how big a detail you still see there. */
+export type Levels = readonly (readonly [number, number])[];
+export const SPACE: Levels = [[17, 0.07], [30, 0.17], [60, 0.4], [110, 0.9]], FLEET: Levels = [[-1, 0.03], [11, 0.06], [22, 0.15], [50, 0.4]];
+/** The shape with everything on it, whatever is drawn now. */
+export const full = (m: THREE.Mesh): THREE.BufferGeometry => (m.userData.levels as { full: THREE.BufferGeometry } | undefined)?.full ?? m.geometry;
+interface Level { full: THREE.BufferGeometry; made: Map<number, THREE.BufferGeometry>; cell: number }
+export function unlevel(m: THREE.Mesh): void { const l = m.userData.levels as Level | undefined; if (l) { for (const g of l.made.values()) g.dispose(); m.geometry = l.full; delete m.userData.levels; } }
+const count = (g: THREE.BufferGeometry) => (g.index ? g.index.count : g.attributes.position.count) / 3;
+/** Gives a shape in the distance fewer triangles, and all of them when you come close. Returns true when it had to make one, so that the rest can wait. */
+export function level(m: THREE.Mesh, far: number, table: Levels): boolean {
+  const l = (m.userData.levels ??= { full: m.geometry, made: new Map(), cell: 0 }) as Level;
+  if (l.full.userData.keep || (l.full.userData.many ??= count(l.full)) < 700) return false;
+  let cell = 0; for (const [d, c] of table) if (far > (c <= l.cell ? d * 0.92 : d)) cell = c;
+  if (cell === l.cell) return false;
+  const fresh = cell > 0 && !l.made.has(cell);
+  if (fresh) l.made.set(cell, coarse(l.full, cell));
+  l.cell = cell; m.geometry = cell ? l.made.get(cell)! : l.full;
+  return fresh;
+}
 /** Frees the shapes of something that is not needed any more. Shapes that others still use are marked with `keep`. */
 export function free(o: THREE.Object3D): void {
   o.removeFromParent();
   o.traverse((q) => {
-    const m = q as THREE.Mesh;
+    const m = q as THREE.Mesh; unlevel(m);
     if (!m.geometry || m.geometry.userData.keep) return;
     m.geometry.dispose();
     const k = m.material as THREE.MeshBasicMaterial;

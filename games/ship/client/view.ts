@@ -22,7 +22,7 @@ import { FloorShade, type Shade } from "./floor.ts";
 import { calls, war } from "./war.ts";
 import { MomentsView } from "./moments.ts";
 import { GloveView, stars } from "./glove.ts";
-import { FIRE, cyl, dot, free, fuse, group, mesh, random, ring, seal, shadows } from "./kit.ts";
+import { FIRE, cyl, dot, free, fuse, group, level, mesh, random, ring, seal, shadows, FLEET, SPACE } from "./kit.ts";
 import { packs } from "./models.ts";
 import { thingKey, thingView } from "./pieces.ts";
 import { HomesView } from "./home.ts";
@@ -175,13 +175,14 @@ export class ShipView {
       this.listed = 1.5; this.small.length = 0;
       const add = (o: THREE.Object3D) => { const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry || (m as unknown as THREE.InstancedMesh).isInstancedMesh) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); this.small.push({ m, r: m.geometry.boundingSphere!.radius }); };
       for (const p of this.places) p.obj.traverse(add);
-      for (const f of this.far.values()) f.obj.traverse(add);
+      for (const f of this.far.values()) f.obj.traverse((o) => { o.userData.ship = true; add(o); });
       this.homes.obj.traverse(add);
     }
     const e = this.camera.position, k = 0.0065 * Math.tan((this.camera.fov * Math.PI) / 360) * [1, 1.4, 2, 3][this.quality];
     // A sixth of them every frame.
-    this.turn = (this.turn + 1) % 6;
-    for (let i = this.turn; i < this.small.length; i += 6) { const { m, r } = this.small[i], w = m.matrixWorld.elements, d = Math.hypot(w[12] - e.x, w[13] - e.y, w[14] - e.z), size = r * Math.hypot(w[0], w[1], w[2]); m.layers.mask = d > 12 && size < d * k * 2 ? 0 : 1; }
+    this.turn = (this.turn + 1) % 6; let made = false; const glance = (this.orbit || this.atHome ? 1 : 1.6) * (this.mobile ? 1.5 : 1);
+    for (let i = this.turn; i < this.small.length; i += 6) { const { m, r } = this.small[i], w = m.matrixWorld.elements, d = Math.hypot(w[12] - e.x, w[13] - e.y, w[14] - e.z), size = r * Math.hypot(w[0], w[1], w[2]); m.layers.mask = d > 12 && size < d * k * 2 ? 0 : 1; if (!made && m.layers.mask) made = level(m, (d - r * 0.6) * glance, m.userData.ship ? FLEET : SPACE); }
+    if (!made) this.near.detail(e, !this.orbit && !this.atHome, software ? 2 : this.mobile ? 1 : 0);
   }
   /** Call every frame with the milliseconds since the last one. Lowers the quality when this device cannot keep up. */
   pace(ms: number): void {
@@ -292,10 +293,12 @@ export class ShipView {
     if (!place && !this.orbit) this.shade2(self, ship, mine, me, dt);
     this.thin(dt); VIEWER.copy(this.camera.position);
     if (!place) this.moments.shoot(this.renderer, this.scene, (on) => { const a = this.actors.get(me); if (a) a.obj.visible = on || !!this.orbit || this.back > 0.12; this.hand.visible = !on; });
+    // Inside nearly everything that throws a shadow stands still, so those need not be new for every picture.
+    this.renderer.shadowMap.autoUpdate = false; this.renderer.shadowMap.needsUpdate = ++this.drawn % ((place || this.orbit ? 1 : 3) + (this.mobile ? 1 : 0)) === 0;
     if (this.doll.open && this.orbit) {
       const cam = this.camera, r = this.renderer; cam.updateMatrixWorld(); const others = [...this.places.map((p) => p.obj), this.homes.obj, ...[...this.far.values()].map((f) => f.obj)]; for (const o of others) o.visible = false; this.doll.cut(cam); r.render(this.scene, cam); for (const o of others) o.visible = true;
       // What comes down from the sky is whole, and in front of everything.
-      cam.updateProjectionMatrix(); if (this.doll.sky.children.length) { const back = this.scene.background; this.scene.background = null; r.autoClear = false; r.shadowMap.autoUpdate = false; r.clearDepth(); cam.layers.set(1); r.render(this.scene, cam); this.scene.background = back; cam.layers.set(0); r.autoClear = true; r.shadowMap.autoUpdate = true; }
+      cam.updateProjectionMatrix(); if (this.doll.sky.children.length) { const back = this.scene.background; this.scene.background = null; r.autoClear = false; r.clearDepth(); cam.layers.set(1); r.render(this.scene, cam); this.scene.background = back; cam.layers.set(0); r.autoClear = true; }
     } else this.renderer.render(this.scene, this.camera); seal(this.renderer);
     this.cost += (performance.now() - start - this.cost) * 0.05;
   }
@@ -420,7 +423,7 @@ export class ShipView {
 
   private readonly floor = new FloorShade();
   private spots: Shade[] = [];
-  private settles = 0;
+  private settles = 0; private drawn = 0;
   readonly moments = new MomentsView((p, n, c, how) => this.spray(p, n, c, how as never));
   /** The shadows on the floors of the ship. */
   private shade2(self: Player, ship: Ship, mine: At, me: string, dt: number): void {
