@@ -99,6 +99,8 @@ export class Menu {
   private parts: Record<string, { box: HTMLElement; key: string }> = {};
   private act: MenuActions;
   private joining = joinNow;
+  private seat = 0;
+  private built = false;
   private opts: MenuOptions;
   private wardrobe: Wardrobe;
   private title: HTMLElement;
@@ -131,16 +133,10 @@ export class Menu {
       part("go", "footer"),
       el("div", { className: "dress" }, this.wardrobe.root),
     );
-    // One round inside the page of another game: that page has the lobby.
-    if (!document.body.classList.contains("round")) {
-      try { this.lounge = new Lounge(); } catch (e) { console.warn("No lobby in 3D", e); }
-      if (this.lounge) { document.body.append(this.lounge.canvas); this.lounge.say = (m) => act.lobby?.(m); this.frame(); }
-    }
     act.onLobby?.((id, m) => {
       if (m.go && GAMES[m.go]) { menuSounds.launch(); setTimeout(() => go(GAMES[m.go!].href, GAMES[m.go!].name), 500); return; }
       this.lounge?.heard(id, m);
     });
-    document.body.classList.toggle("flat", !this.lounge);
     for (const type of ["pointerdown", "keydown"]) addEventListener(type, () => wake());
     addEventListener("keydown", (e) => { if (e.key === "Escape" && this.visible && (this.page || invited())) { e.stopImmediatePropagation(); if (uninvite()) menuSounds.back(); else back(); } }, true);
     const over = () => (this.page === "dress" ? ".dress" : this.page === "match" ? ".match" : this.page === "settings" ? ".you" : "");
@@ -193,15 +189,28 @@ export class Menu {
     }
   };
 
+  /** Makes the lobby, as soon as somebody gets to see it. Who joins a match that is going on never pays for it. */
+  private build(): void {
+    this.built = true;
+    // One round inside the page of another game: that page has the lobby.
+    if (!document.body.classList.contains("round")) {
+      try { this.lounge = new Lounge(); } catch (e) { console.warn("No lobby in 3D", e); }
+      if (this.lounge) { document.body.append(this.lounge.canvas); this.lounge.say = (m) => this.act.lobby?.(m); this.frame(); }
+    }
+    document.body.classList.toggle("flat", !this.lounge);
+  }
+
   update(state: MenuState, content: MenuContent, me: string): void {
     const self = state.players.get(me)!, lobby = state.phase === "lobby";
     if (this.joining) {
       this.joining = false;
       history.replaceState(history.state, "", location.pathname + location.search);
-      if (!self.inGame && (state.phase === "playing" || state.phase === "countdown")) this.act.enter();
+      if (!self.inGame && (state.phase === "playing" || state.phase === "countdown")) { this.act.enter(); this.seat = performance.now() + 8000; }
     }
     if (lobby && this.shown) { this.shown = false; this.turn(""); }
-    const pause = !lobby && self.inGame, show = !pause || this.open;
+    if (lobby || self.inGame) this.seat = 0;
+    // Your seat is on its way: no lobby in between. If it does not come, there is the lobby after all.
+    const pause = !lobby && (self.inGame || performance.now() < this.seat), show = !pause || this.open;
     if (show !== this.visible) {
       this.visible = show;
       this.root.hidden = !show;
@@ -211,6 +220,7 @@ export class Menu {
       if (!show) { document.body.classList.remove("in-lobby"); this.turn(""); (document.activeElement as HTMLElement | null)?.blur?.(); }
     }
     const place = show && !pause;
+    if (place && !this.built) this.build();
     if (this.lounge && this.lounge.shown !== place) {
       if (!place && this.phase === "lobby") menuSounds.launch();
       this.lounge.show(place);
