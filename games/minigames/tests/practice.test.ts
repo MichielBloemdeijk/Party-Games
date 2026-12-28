@@ -51,7 +51,8 @@ function good(play: ReturnType<typeof lessonOf>) {
   const brain = newBrain(), hands = newHands(), rng = rngFrom(3), sim = play.sim, mode = sim.state.mode;
   return (time: number): Command => {
     const p = sim.state.players.get(me)!;
-    if (mode === "magnets") return { ...IDLE, a: time > 2.6 && time < 2.7 };
+    // Up to the closest one of the other colour, and then the same colour.
+    if (mode === "magnets") { const q = [...sim.state.players.values()].filter((o) => o.bot && o.alive).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0], x = q.x - p.x, y = q.y - p.y, d = Math.hypot(x, y); return { mx: x / d, my: y / d, a: q.tag !== p.tag && d < 2.2, b: false }; }
     if (mode === "blanket") return { mx: 1, my: 0, a: Math.round(time * 60) % 22 < 4, b: false };
     if (mode === "chute") { const t = [...sim.state.things.values()].find((o) => o.kind === "target")!, x = t.x - p.x, y = t.y - p.y, d = Math.max(1, Math.hypot(x, y)); return { mx: x / d, my: y / d, a: p.z < openingHeight(sim.content.chute.main, 0) + 2, b: false }; }
     return human(hands, brain, { skill: 1, reaction: 0.1, delay: 0.1, slip: 0, wobble: 0 }, dt, rng, () => { if (p.alive) sim.mini.bot(me, p, brain, 1); });

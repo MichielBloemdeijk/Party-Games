@@ -9,7 +9,6 @@ import { JUMP } from "./rules/photo.ts";
 import { TAPED } from "./rules/rocket.ts";
 import { shadowLength, shadowOf } from "./rules/shade.ts";
 import { CALM } from "./rules/sheep.ts";
-import { gateOf, middle } from "./rules/tiles.ts";
 import type { Command, Fx, PartyState, Player } from "./schema.ts";
 import { PartySim } from "./sim.ts";
 import type { Content, MiniId } from "./spec.ts";
@@ -34,7 +33,7 @@ const GOT: Record<MiniId, Did> = {
   bitterbal: ({ me }, fx) => doing(fx, "bite", me),
   magnets: ({ me }, fx) => doing(fx, "flip", me) && fx.some((f) => f.k === "do" && f.what === "sling" && f.id !== me),
   sheep: ({ me }, fx) => doing(fx, "shot", me),
-  airlock: ({ p }, fx) => doing(fx, "close") && p.alive && p.tag === BAR,
+  airlock: ({ p, was }, fx) => doing(fx, "close") && p.alive && (p.tag === BAR || was.tag === BAR),
   chairs: (t) => t.far > 14,
   chute: ({ p }) => p.tag === LANDED && p.score > 0,
   blanket: ({ me }, fx) => fx.some((f) => f.k === "do" && f.what === "heave" && f.id === me && f.n > 1),
@@ -69,7 +68,9 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
   copy.modes[mode].countdown = 0;
   // Start in free fall, with time to steer before the red warning ring.
   if (id === "chute") { const C = copy.chute.main; C.wait = 0; C.high = Math.min(C.high, openingHeight(C, 0) + C.fall * (3.5 + C.openWarn)); }
-  if (id === "behind") copy.behind.main.quiet = 4;
+  if (id === "behind") copy.behind.main.quiet = 7;
+  // The door shuts sooner, so that you know sooner whether you did it.
+  if (id === "airlock") copy.airlock.main.open = Math.min(copy.airlock.main.open, 2.6);
   let rng = rngFrom(42), t: Try | null = null, time = 0;
   const count = FAR[id];
   return new Lesson<PartySim, Fx>(me, {
@@ -106,7 +107,7 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
       const t1 = t!, { p, was } = t1;
       if (Math.hypot(cmd.mx, cmd.my) > 0.3 || cmd.a || cmd.b) t1.last = sim.time;
       if (count) t1.far += count(t1, sim.time - time, fx, cmd);
-      const did = sim.time - t1.last < 4 && GOT[id](t1, fx);
+      const did = sim.time - t1.last < 8 && GOT[id](t1, fx);
       was.x = p.x; was.y = p.y; was.meter = p.meter; was.tag = p.tag; time = sim.time;
       return did;
     },
@@ -141,7 +142,7 @@ function setUp(sim: PartySim, me: string): void {
     }
     case "magnets":
       // One of the other colour, between you and the edge. The rest is out of reach.
-      put(p, r * 0.22, r * 0.3, { x: r, y: r * 0.3 }); put(bot, r * 0.7, r * 0.3, p);
+      put(p, r * 0.02, r * 0.52, { x: r, y: r * 0.52 }); put(bot, r * 0.7, r * 0.4, p);
       put(bots[1], -r * 0.6, -r * 0.5, mid); put(bots[2], -r * 0.65, r * 0.35, mid);
       break;
     case "sheep": {
@@ -155,7 +156,7 @@ function setUp(sim: PartySim, me: string): void {
       put(p, bar.x, bar.y + 3, bar);
       // Nobody else on yours.
       bots.forEach((q, i) => put(q, bar.x + (i === 1 ? -4 : 4), bar.y + (i === 2 ? -2.6 : 0), mid));
-      s.clock = LOOK + 1.5;
+      s.clock = LOOK + 0.5;
       break;
     }
     case "chute":
@@ -171,15 +172,6 @@ function setUp(sim: PartySim, me: string): void {
       // They stay on the other side, at the other barrel.
       bots.forEach((q, i) => put(q, -Math.sign(tap.x || 1) * r * (0.35 + i * 0.28), r * (0.45 - i * 0.3), mid));
       s.clock = LOOK + 5;
-      break;
-    }
-    case "tiles": {
-      // The first stretch is protected. Both buttons work from the first steel row.
-      const gate = gateOf(s);
-      if (gate) {
-        for (const [, q] of sim.up()) { q.y = middle(4, 2).y; q.meter = 4; }
-        gate.v = LOOK;
-      }
       break;
     }
     case "behind": {
@@ -199,10 +191,11 @@ function setUp(sim: PartySim, me: string): void {
     }
     case "walkies": {
       // Your sausage lands on this side of the hole, and their dog is on the other side.
-      const h = things("hole")[0], W = c.walkies.main, near = h.x - h.r - 0.9 - W.far;
-      put(p, Math.max(-r * 0.8, near), h.y, h); put(bot, h.x + h.r + 3.4, h.y, h);
-      put(bots[1], r * 0.2, -r * 0.68, mid); put(bots[2], r * 0.2, r * 0.68, mid);
-      for (const d of things("dog")) { const q = s.players.get(d.owner); if (q) Object.assign(d, { x: q.x - 1.1, y: q.y + (q === p ? 0.4 : 0), a: Math.PI }); }
+      const h = things("hole")[0], near = h.r + 0.9 + c.walkies.main.far;
+      Object.assign(h, { x: 0, y: -r * 0.15 });
+      put(p, 0, Math.min(r * 0.8, h.y + near), h); put(bot, 0, h.y - h.r - 3.2, h);
+      put(bots[1], -r * 0.7, -r * 0.1, mid); put(bots[2], r * 0.7, -r * 0.1, mid);
+      for (const d of things("dog")) { const q = s.players.get(d.owner); if (q) Object.assign(d, { x: q.x + (q === bot ? 0 : 1), y: q.y + (q === bot ? 1.2 : 0.4), a: Math.PI / 2 }); }
       break;
     }
     case "shade": {
