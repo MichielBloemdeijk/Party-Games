@@ -212,6 +212,27 @@ describe("the driver hunts", () => {
     expect(sim.last).toBe(true); sim.state.bus = ann.x; run(DT);
     expect([ann.alive, ann.cards]).toEqual([true, 2]);
     run(0.6); expect(sim.state.busV).toBeGreaterThan(W.pace * 0.5);
+    run(0.6, { ann: { my: -1 } });
+    expect(ann.safe).toBeGreaterThan(0);
+    expect(ann.down).toBe(0);
+    expect(ann.v).toBeGreaterThan(0);
+  });
+  it("only linked forward steps in the last street give a burst, even with a full groove", () => {
+    const kick = (last: boolean, gap: number, groove: number, my = -1) => {
+      const { sim, ann } = pair();
+      ann.x = sim.finish - sim.mode.stretch + (last ? 1 : -1);
+      ann.stride = sim.W.beat; ann.missed = gap * sim.W.beat; ann.groove = groove;
+      sim.apply("ann", { ...IDLE, a: true, my }, DT);
+      return ann.vx;
+    };
+    expect(kick(true, 1, 1)).toBeCloseTo(content.world.main.surge);
+    expect(kick(true, 1, 5)).toBeCloseTo(content.world.main.surge);
+    expect(kick(false, 1, 1)).toBe(0);
+    expect(kick(true, 1, 0)).toBe(0);
+    expect(kick(true, 0.1, 1)).toBe(0);
+    expect(kick(true, 2, 1)).toBe(0);
+    expect(kick(true, 1, 1, 0)).toBe(0);
+    expect(kick(true, 1, 1, -0.5)).toBe(0);
   });
 });
 

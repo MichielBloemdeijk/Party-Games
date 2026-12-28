@@ -7,7 +7,7 @@ import { Feel } from "../../../core/client/feel.ts";
 import type { Look } from "../../../core/client/light.ts";
 import { feet } from "../../../core/client/nature.ts";
 import { Studio } from "../../../core/client/studio.ts";
-import { offBeat } from "../move.ts";
+import { BEAT, offBeat, type Mover } from "../move.ts";
 import { SPLIT, choices, finish, parts, spot, within } from "../road.ts";
 import { CAR, CROW, FAN, type Fx, type Player, type Thing, type WalkState } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -69,8 +69,24 @@ export class View {
   private lamp = new THREE.PointLight("#ffd28a", 0, 30, 1.25);
   private blobs: THREE.InstancedMesh;
   /** On the road around whoever the bus wants. */
-  private wanted = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), paint("#ff3b2f", 0.9));
+  private wanted = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({
+    transparent: true, depthWrite: false, map: drawn(256, (g) => {
+      g.translate(128, 128);
+      for (let i = 0; i < 12; i++) {
+        g.rotate(Math.PI / 6);
+        g.beginPath(); g.arc(0, 0, 100, -0.23, 0.23);
+        g.strokeStyle = "#681f37"; g.lineWidth = 19; g.stroke();
+        g.strokeStyle = i % 3 ? "#ff4439" : "#ffd15a"; g.lineWidth = 12; g.stroke();
+        if (i % 3 === 0) {
+          g.beginPath(); g.moveTo(112, 0); g.lineTo(126, -12); g.lineTo(126, 12); g.closePath();
+          g.fillStyle = "#ff4439"; g.fill();
+        }
+      }
+    }),
+  }));
   private ring = new THREE.Mesh(new THREE.RingGeometry(0.6, 0.7, 40).rotateX(-Math.PI / 2), paint("#ffffff", 0.75));
+  stepNow = false;
+  private sinceStep = 0;
   private beat = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 48).rotateX(-Math.PI / 2), paint("#ffd166", 0.9));
   private arrow = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, -0.45), new THREE.Vector2(0.55, 0), new THREE.Vector2(0, 0.45), new THREE.Vector2(0.14, 0)])).rotateX(-Math.PI / 2), paint("#ff8a5c", 0.95));
   private rain: THREE.LineSegments; private drops: Float32Array;
@@ -117,7 +133,13 @@ export class View {
     this.resize();
   }
 
-  setMobile(on: boolean): void { this.mobile = on; this.resize(); }
+  setMobile(on: boolean): void {
+    this.mobile = on;
+    // Keep the rear view at its displayed size on small screens.
+    const small = software || on;
+    this.glass.setSize(small ? 396 : 640, small ? 120 : 194);
+    this.resize();
+  }
   get light(): boolean { return this.mobile || software || this.quality > 1; }
   private resize(): void {
     const w = innerWidth, h = Math.max(1, innerHeight);
@@ -148,7 +170,7 @@ export class View {
   /** From the road to the screen. */
   onScreen(x: number, y: number, h: number) { return this.toScreen(this.land.path.at(x, y, h, this.v)); }
 
-  update(state: WalkState, content: Content, me: string, pos: (id: string, p: Player) => Place, own: { stride: number; tilt: number; groove: number } | null, steps: boolean, dt: number, overview: boolean): void {
+  update(state: WalkState, content: Content, me: string, pos: (id: string, p: Player) => Place, own: Mover | null, steps: boolean, dt: number, overview: boolean): void {
     this.state = state; this.content = content; this.me = me;
     const W = content.world.main, V = content.view.main, L = content.levels[state.level] ?? Object.values(content.levels)[0], mode = content.modes[state.mode] ?? Object.values(content.modes)[0], now = performance.now() / 1000;
     const self = state.players.get(me), at = self?.inGame && (self.alive || self.form) ? pos(me, self) : { x: state.bus + 14, y: 0, z: 0, aim: 0 };
@@ -167,16 +189,23 @@ export class View {
     this.honk += dt; this.doors += dt;
     dt = this.feel.step(dt);
     // The closer the bus, the bigger it gets in the mirror.
+    // Keep an eye on the driver when he is close, even during the race to the counter.
+    const gap = at.x - state.bus;
+    if (gap < 6 || state.hunt > 0) this.shot.left = 0;
+    const clear = gap >= (this.last ? 6 : 8);
+    this.last = false;
+    if (state.phase === "playing" && self?.alive && clear && !state.hunt) {
+      for (const p of state.players.values()) if (p.inGame && p.alive && p.x > end - 62) this.last = true;
+    }
     this.shot.left = Math.max(0, this.shot.left - real); this.face = Math.max(0, this.face - real); this.shot.big += ((this.face > 0 ? 2.9 : this.last ? 1.7 : this.shot.left > 0 ? 1.15 : 0) - this.shot.big) * Math.min(1, real * 9);
-    { const M = content.modes[state.mode] ?? Object.values(content.modes)[0], goal = finish(state.route, content.world.main, M); this.last = false; if (state.phase === "playing" && self?.alive) for (const p of state.players.values()) if (p.inGame && p.alive && p.x > goal - 62) this.last = true; }
-    const threat = self?.alive && state.phase === "playing" ? near01((15 - (at.x - state.bus)) / 11) : 0; this.threat += (threat - this.threat) * Math.min(1, real * 3); this.placeMirror();
+    const threat = self?.alive && state.phase === "playing" ? near01((15 - gap) / 11) : 0; this.threat += (threat - this.threat) * Math.min(1, real * 3); this.placeMirror();
     this.air.update(L, late, wet, dark, V.fog, this.camera.position, real);
     this.studio.rig.set(this.air.look as Look, false); this.studio.sky.set(this.air.look as Look);
     const G = this.studio.film.grade, night = AIR.night.value; G.bloom = 0.34 + night * 0.26; G.glowFrom = 1.35 - night * 0.3; G.exposure = 1.04 + night * 0.12; G.vignette = 0.2 + night * 0.12;
     this.blobs.visible = !this.studio.shadows;
 
     this.street.update(P, W, X, this.air.time, state.phase, dt, (n) => tone("tink", n * 0.5));
-    this.crowd_.update(P, start, start + mode.stretch, W.half + W.verge, W.half, X, state.phase === "results", now, this.camera.position);
+    this.crowd_.update(P, start, start + mode.stretch, W.half + W.verge, W.half, X, state.phase === "results", now, this.camera.position, this.light);
     this.beams.clear(); feet.clear(); this.end(P, state, end, W, first, at.x, now);
     this.drawThings(state, dt, now, dark);
     this.drawPlayers(state, content, pos, dt, now, steps);
@@ -185,7 +214,15 @@ export class View {
     this.drawSelf(state, content, self, at, own, steps, now); this.steps.update(P, state, me, self, own, at, W, dt);
     this.drawRain(wet, state.wind, at, dt); this.drawWind(self, at, state, dt); this.drawJets(P, dt);
     const prey = state.phase === "playing" && state.hunt > 0 ? this.actors.get(state.prey) : undefined; this.wanted.visible = !!prey && prey.gone <= 0;
-    if (prey) { P.at(prey.x, prey.y, 0.07, this.wanted.position); this.wanted.scale.setScalar(W.size * (1.05 + Math.sin(now * 7) * 0.08)); }
+    if (prey) {
+      // The target closes in as the horn sounds, then spins on the chase.
+      const horn = content.bus.main.honk, winding = near01(state.hunt / horn);
+      const turn = winding * Math.PI + Math.max(0, state.hunt - horn) * 1.8;
+      P.at(prey.x, prey.y, 0.07, this.wanted.position);
+      this.wanted.rotation.set(0, -P.turn(prey.x), Math.atan(P.h(prey.x + 0.5) - P.h(prey.x - 0.5)), "YZX");
+      this.wanted.rotateY(turn);
+      this.wanted.scale.setScalar(W.size * (1.08 + 0.4 * (1 - winding) + Math.sin(now * 7) * 0.06));
+    }
     this.fx.update(dt);
     this.moveCamera(state, content, self, at, real, overview, now);
     this.feel.aim(this.camera, 9);
@@ -212,7 +249,7 @@ export class View {
     this.mirrorOn = on;
     if (!on) return;
     if ((this.wait -= dt) <= 0) {
-      this.wait = this.light ? 0.12 : 0.05;
+      this.wait = this.light ? (hunt || at.x - state.bus < 6 ? 0.075 : 0.12) : 0.05;
       const P = this.land.path, shadow = this.renderer.shadowMap.autoUpdate;
       // The driver himself, or somebody from the front, or what is behind you. In the last street it is who walks in front.
       const face = this.face > 0; let lead: Actor | undefined; if (this.last && !face) for (const [id, p] of state.players) if (p.inGame && p.alive) { const a = this.actors.get(id); if (a && (!lead || a.x > lead.x)) lead = a; }
@@ -220,7 +257,11 @@ export class View {
       if (face) { P.at(state.bus + 1.5, this.busY - 0.1, 2.5, this.mirror.position); this.mirror.lookAt(P.at(state.bus - 1.1, this.busY - 0.42, 2.34, this.w)); }
       else if (lead) { P.at(lead.x + 5, lead.y * 0.4 + 0.5, 0.75, this.mirror.position); this.mirror.lookAt(P.at(lead.x - 2, lead.y * 0.6, 1.25, this.w)); }
       else if (who) { P.at(who.x + 4.6, who.y * 0.7 + 0.7, 1.9, this.mirror.position); this.mirror.lookAt(P.at(who.x - 0.8, who.y * 0.9, 0.95, this.w)); }
-      else { P.at(at.x + 0.6, at.y * 0.8, 2.5, this.mirror.position); this.mirror.lookAt(P.at(at.x - 9, at.y * 0.3, 1.1, this.w)); }
+      else {
+        const room = Math.max(0, 5 - (at.x - state.bus)), focus = near01(room / 3);
+        P.at(at.x + 0.6 + room, lerp(at.y * 0.8, this.busY, focus), 2.5, this.mirror.position);
+        this.mirror.lookAt(P.at(lerp(at.x - 9, state.bus, focus), lerp(at.y * 0.3, this.busY, focus), lerp(1.1, 1.85, focus), this.w));
+      }
       this.renderer.shadowMap.autoUpdate = false;
       this.renderer.setRenderTarget(this.glass); this.renderer.render(this.scene, this.mirror); this.renderer.setRenderTarget(null);
       this.renderer.shadowMap.autoUpdate = shadow;
@@ -309,6 +350,7 @@ export class View {
       if (flying) a.crow ??= this.add(new Crow(colorOf(p))); if (driving) a.car ??= this.add(new Car(colorOf(p)));
       if (a.crow) a.crow.obj.visible = flying && a.gone <= 0; if (a.car) a.car.obj.visible = driving;
       o.visible = (p.inGame && p.alive) || !!role || a.gone > 0 || driving || fan;
+      hero.simple(!role && id !== this.me && Math.abs(at.x - this.far) > (this.light ? 7 : 20));
       const heading = P.turn(at.x) + a.aim, pose: HeroPose = { dt, speed: a.speed, aim: heading, size, flash: Math.max(a.flash, p.alive && p.safe > 0.9 && Math.sin(now * 20) > 0.4 ? 0.35 : 0), body: "stand" };
       P.at(at.x, at.y, at.z, this.v);
       if (a.gone > 0) {
@@ -363,6 +405,7 @@ export class View {
       if (state.things.has(p.by)) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.12; }
       else if (p.by) { pose.body = "sit"; pose.arms = "hold"; pose.speed = 0; pose.lean = 0.35; }
       if (p.eat > 0) pose.eat = true;
+      if (!p.by && !p.down && !p.arm && W.surge > 0 && p.groove >= 2 && P.kind(at.x) === "last") pose.lean = 0.13 * near01(p.vx / W.surge);
       hero.pose(pose); hero.seen(id === this.me && p.down <= 0);
       if (p.eat > 0 && this.kebab.count < 4) { hero.mouth(this.w); const k = (0.75 + Math.min(1, p.eat / 6) * 0.4) * size; this.m.makeRotationZ(-0.35).premultiply(TURN_.makeRotationY(-pose.aim)).scale(this.w2.setScalar(k)).setPosition(this.w.x + Math.cos(pose.aim) * 0.06, this.w.y - 0.16 * size, this.w.z + Math.sin(pose.aim) * 0.06); this.kebab.setMatrixAt(this.kebab.count++, this.m); this.kebab.instanceMatrix.needsUpdate = true; }
       if (!over && !p.by) if (!this.busY || at.y * this.busY > 0 || P.split(at.x) < 0.3) this.beams.add(P, state.bus, at.x, at.y, this.busY, (0.4 + night * 0.6) * (1 - P.dark(at.x) * 0.3), (hero.phase < 0.5 ? 1 : -1) * hero.open * 1.6, pose.arms === "up" || pose.body === "cheer" ? 1 : 0, size * (1 - a.low * 0.7));
@@ -405,8 +448,9 @@ export class View {
   private dropActor(a: Actor): void { a.hero.obj.removeFromParent(); a.hero.dispose(); a.crow?.obj.removeFromParent(); a.car?.obj.removeFromParent(); a.hose?.removeFromParent(); }
 
   /** The ring under your feet, the beat, and which way to step when you lean over. */
-  private drawSelf(state: WalkState, content: Content, self: Player | undefined, at: Place, own: { stride: number; tilt: number; groove: number } | null, steps: boolean, now: number): void {
+  private drawSelf(state: WalkState, content: Content, self: Player | undefined, at: Place, own: Mover | null, steps: boolean, now: number): void {
     const W = content.world.main, P = this.land.path, on = !!self?.inGame && self.alive && state.phase !== "lobby" && state.phase !== "results", turn = -P.turn(at.x), tiltUp = Math.atan2(P.h(at.x + 0.5) - P.h(at.x - 0.5), 1);
+    this.stepNow = false;
     this.ring.visible = on; this.beat.visible = on && steps && self!.down <= 0 && state.phase === "playing" && !self!.by; this.arrow.visible = false;
     if (self?.inGame && !self.alive && self.form === CROW) { this.ring.visible = true; P.at(at.x + 1, at.y, 0.06, this.ring.position); this.ring.scale.setScalar(0.8); return; }
     if (!on || !own) return;
@@ -415,11 +459,24 @@ export class View {
     // Green between the others, red when you break the wind for everybody.
     (this.ring.material as THREE.MeshBasicMaterial).color.set(self!.lead > 8 ? "#ff8a5c" : self!.near > 1 ? "#8dffb0" : "#ffffff");
     if (this.beat.visible) {
-      // Shrinks to the ring under your feet. That is the moment.
-      const off = offBeat(own.stride, W), k = off < 0 ? -off * 2 : 1 - off * 2;
-      set(this.beat, at.x, at.y, 0.065); this.beat.scale.setScalar(W.size * (0.68 + k * 1.15));
-      const m = this.beat.material as THREE.MeshBasicMaterial; m.opacity = Math.abs(off) < 0.17 ? 1 : 0.4 * (1 - k * 0.6); m.color.set(Math.abs(off) < 0.17 ? "#fff2b8" : "#ffd166");
+      // One contraction per beat. Hold at the foot ring throughout the timing window.
+      const off = offBeat(own.stride, W), open = Math.abs(off) < BEAT;
+      const k = open ? 0 : ((off < 0 ? -off : 1 - off) - BEAT) / (1 - 2 * BEAT);
+      this.stepNow = open && own.missed > W.beat * 0.6;
+      set(this.beat, at.x, at.y, 0.065);
+      this.beat.scale.setScalar(this.ring.scale.x * 0.75 + W.size * k);
+      const m = this.beat.material;
+      m.opacity = this.stepNow ? 1 : open ? 0 : 0.68 * (1 - k * k);
+      m.color.set(this.stepNow ? "#fff6bf" : "#ffc541");
+      if (own.groove && own.missed < this.sinceStep && own.missed < W.beat * 0.3) {
+        const rush = W.surge > 0 && own.groove >= 2 && own.vx > 0.4 * W.surge && P.kind(at.x) === "last";
+        P.at(at.x - 0.25, at.y, 0.16, this.v);
+        this.fx.burst(this.v.x, this.v.y, this.v.z, rush ? 12 : 5, "#ffda48", {
+          a: Math.PI + P.turn(at.x), cone: rush ? 0.65 : 2, speed: rush ? 5 : 2, up: 1.8, size: 0.13, life: 0.32,
+        });
+      }
     }
+    this.sinceStep = own.missed;
     if (this.teach) { const a = this.arrow, u = (now * 0.9) % 1; a.visible = true; set(a, at.x + 1.5 + u * 1.5, at.y, 0.1); a.scale.setScalar(1.9); (a.material as THREE.MeshBasicMaterial).color.set("#ffd34d"); (a.material as THREE.MeshBasicMaterial).opacity = Math.sin(u * Math.PI); } else (this.arrow.material as THREE.MeshBasicMaterial).opacity = 0.95;
     if (Math.abs(own.tilt) > 0.33 && self!.down <= 0) {
       const s = Math.sign(own.tilt), a = this.arrow; a.visible = true;

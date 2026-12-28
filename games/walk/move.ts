@@ -90,7 +90,11 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
     if (tap && G.steps) {
       const good = Math.abs(offBeat(p.stride, W)) < BEAT;
       // Twice on the same beat is once.
-      if (good && p.missed > W.beat * 0.6) { p.groove = Math.min(5, p.groove + 1); p.missed = 0; } else if (!good) p.groove = Math.max(0, p.groove - 2);
+      if (good && p.missed > W.beat * 0.6) {
+        // On the last street, link two beats to kick off. Pushes do not advance the beat.
+        if (s.kind === "last" && ahead >= 0.8 && p.groove > 0 && p.missed < W.beat * 1.5) p.vx += W.surge * ahead;
+        p.groove = Math.min(5, p.groove + 1); p.missed = 0;
+      } else if (!good) p.groove = Math.max(0, p.groove - 2);
     }
     if (p.missed > W.beat * 4 && p.groove > 0) { p.groove--; p.missed = W.beat * 2.4; }
   }

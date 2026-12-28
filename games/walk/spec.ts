@@ -23,6 +23,7 @@ export const SPEC = {
     wind: num(14, 4, 200, "Metres in front of the others where walking costs twice as much"),
     groove: num(0.075, 0, 0.18, "What every good step saves. It counts up to five"),
     beat: num(2.5, 1, 8, "Metres between two steps on the beat"),
+    surge: num(1.25, 0, 3, "Extra forward speed from linking two steps on the last street"),
     wobble: num(1, 0, 3, "How much tired legs sway"),
     down: num(1.7, 0.3, 6, "Seconds on the ground after a fall"),
     push: num(1, 0, 4, "Multiplies all pushes"),
@@ -67,6 +68,7 @@ export const SPEC = {
     hearts: num(1, 0, 5, "How many extra hearts you can have"),
     rescue: num(9, 0, 60, "You only get one for saving somebody with the bus this close"),
     ease: num(1.4, 0, 10, "Seconds of mercy in the last stretch, where the bus does not stop any more"),
+    tumble: num(0.18, 0, 1, "Seconds on the ground after the bus knocks you over in the last street"),
     last: num(1.75, 1, 4, "Speed at the snack bar, compared to the start"),
   },
   view: {

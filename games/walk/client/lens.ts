@@ -21,13 +21,15 @@ export function behind(gap: number, far: number, high: number, fov: number, feet
     const need = KNEE + (far * top) / g; h = Math.min(most, Math.max(h, need));
     back = clamp(((h - KNEE) * g) / top, 1.3, far);
   }
-  const wide = fov + clamp(1 - back / far, 0, 1) * 11, look = Math.atan2(h, back) - Math.atan(feet * Math.tan((wide * Math.PI) / 360));
+  // Make room for the thumb buttons, then lower the feet as the bus roof enters the frame.
+  const frame = Math.max(feet, 0.5 - clamp(g - 6, 0, 3) * 0.05);
+  const wide = fov + clamp(1 - back / far, 0, 1) * 11, look = Math.atan2(h, back) - Math.atan(frame * Math.tan((wide * Math.PI) / 360));
   return { back, high: h, down: look, fov: wide };
 }
 export const VIEW = {
   /** The highest a camera can be below the bricks of the tunnel. */ vault: 6.4,
   /** `race` goes to 1 in the last street, where everything is lower, closer and wider. */
   walk(aspect: number, race: number, v: { back: number; height: number } = { back: 8.4, height: 4.9 }): { back: number; high: number; fov: number; feet: number } {
-    const tall = aspect < 1; return { back: v.back + (tall ? 1.6 : 0) - race * 1.2, high: v.height + (tall ? 1.1 : 0) - race * 0.8, fov: (tall ? 66 : 50) + race * 8, feet: tall ? 0.5 : 0.74 - race * 0.06 };
+    const tall = aspect < 1; return { back: v.back + (tall ? 1.6 : 0) - race * 1.2, high: v.height + (tall ? 1.1 : 0) - race * 0.8, fov: (tall ? 66 : 50) + race * 8, feet: tall ? 0.35 : 0.63 - race * 0.06 };
   },
 };

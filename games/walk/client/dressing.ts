@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { clock, patch } from "../../../core/client/shade.ts";
 import { Town } from "../../../core/client/town.ts";
 import { AIR } from "./air.ts";
 import { cow } from "./props.ts";
@@ -212,9 +213,37 @@ function station(D: Piece, spot: Spot, here: (x: number) => boolean): void {
 const WHITE = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.7, 1.75, 1.85) }), WARM = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.5, 1.05, 0.55) });
 
 const o_ = (D: Piece) => { const g = D.fixed!; return g; };
+/** A single strip of pennants for each string of bulbs. Their top edge stays on the cable. */
+const CLOTH = patch(new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), {
+  key: "walk-flags", uniforms: { time: clock }, head: "uniform float time;", attributes: "attribute float drop;",
+  move: `float wind = sin(position.z * 1.4 - time * 3.2 + drop * 3.) + .3 * sin(time * 7. + position.x * 2.);
+    transformed.x += drop * (.16 + .22 * wind);
+    transformed.y += drop * .06 * wind * wind;`,
+});
+const FLAGS = ["#ff5257", "#ffcb46", "#44ded6", "#fff5d0", "#ff7fa1"].map((c) => new THREE.Color(c));
+function flags(D: Piece, x: number, cable: THREE.CatmullRomCurve3): void {
+  const pos: number[] = [], rgb: number[] = [], drop: number[] = [], indices: number[] = [];
+  for (let k = 1; k < 13; k++) {
+    const color = FLAGS[(k + Math.floor(x)) % FLAGS.length], base = drop.length;
+    for (const h of [0, 0.32, 1]) for (const side of [-1, 1]) {
+      const t = (k + side * (1 - h) * 0.36) / 13, p = cable.getPoint(t), shade = side < 0 ? 1 : 0.76;
+      pos.push(p.x, p.y - h * 0.96, p.z);
+      rgb.push(color.r * shade, color.g * shade, color.b * shade); drop.push(h);
+    }
+    indices.push(base, base + 1, base + 2, base + 1, base + 3, base + 2, base + 2, base + 3, base + 4);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(rgb, 3));
+  geo.setAttribute("drop", new THREE.Float32BufferAttribute(drop, 1));
+  geo.setIndex(indices);
+  const mesh = new THREE.Mesh(geo, CLOTH); mesh.userData.own = true; D.g.add(mesh);
+}
+
 /** Houses with their lights on, and the snack bar at the end. */
 function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   const { g, P, x0, x1, at, W, stretch } = D, edge = W.half + W.verge, end = at + stretch, mid = (x0 + x1) / 2;
+  const ball = D.light ? G.low : G.ball;
   const town = new Town({ street: 0, lit: 0.62, walls: ["#a8604c", "#8c4c44", "#c9a27c", "#b8785c", "#7a4a50", "#d3b896"], roofs: ["#5b3c46", "#474660", "#7a4038"], seed: Math.round(x0 + 700) }), wall = new THREE.Group();
   let n = 0;
   // Narrow houses shoulder to shoulder, each a bit different, like in every old street.
@@ -230,14 +259,14 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
       put(o, G.soft, paint, 0, 2.5, -s * 0.04, [w - 0.36, 0.52, 0.22]); put(o, G.box, dark, 0, 2.79, -s * 0.08, [w - 0.24, 0.07, 0.34]); put(o, G.box, paint, 0, 0.3, -s * 0.02, [w - 0.44, 0.6, 0.14]);
       for (let i = 0; i < 4; i++) put(o, G.box, dark, (i - 1.5) * (w - 1) / 4, 0.32, -s * 0.095, [(w - 1.6) / 4, 0.34, 0.02], false);
       for (const q of [-1, 1]) put(o, G.soft, paint, q * (w / 2 - 0.26), 1.3, -s * 0.04, [0.26, 2.6, 0.24]);
-      put(o, G.soft, paint, d, 1.06, -s * 0.07, [0.98, 2.12, 0.12]); put(o, G.box, GLOW, d, 1.45, -s * 0.14, [0.62, 0.95, 0.02], false); put(o, G.box, dark, d, 1.45, -s * 0.15, [0.05, 0.95, 0.02], false); put(o, G.ball, mat("#ffcf4a"), d - side * 0.38, 0.98, -s * 0.16, 0.05); put(o, G.box, mat("#8d8794"), d, 0.06, -s * 0.3, [1.2, 0.12, 0.5]);
+      put(o, G.soft, paint, d, 1.06, -s * 0.07, [0.98, 2.12, 0.12]); put(o, G.box, GLOW, d, 1.45, -s * 0.14, [0.62, 0.95, 0.02], false); put(o, G.box, dark, d, 1.45, -s * 0.15, [0.05, 0.95, 0.02], false); put(o, ball, mat("#ffcf4a"), d - side * 0.38, 0.98, -s * 0.16, 0.05); put(o, G.box, mat("#8d8794"), d, 0.06, -s * 0.3, [1.2, 0.12, 0.5]);
       const name = put(o, NAMES[sort], SHOP, -side * 0.4, 2.51, -s * 0.156, [2.5, 0.42, 1], false); name.rotation.y = s > 0 ? Math.PI : 0;
       for (let i = 0; i <= 3; i++) put(o, G.box, dark, (i / 3 - 0.5) * (w - 0.7), 1.45, 0, [0.07, 1.9, 0.1]);
       for (let i = 0; i < many; i++) {
         const q = ((i + 0.5) / many - 0.5) * wide, m = mat(GOODS[sort][i % 3]), h = 0.3 + luck(i, x) * 0.16;
         if (sort === 0) { put(o, G.tube, m, q, 1.32 + h * 0.6, 0, [0.09, h * 1.2, 0.09]); put(o, G.tube, m, q, 1.4 + h * 1.3, 0, [0.035, 0.2, 0.035]); }
-        else if (sort === 1) put(o, G.ball, m, q, 1.42, 0, [0.24, 0.13, 0.14]);
-        else if (sort === 2) { put(o, G.tube, dark, q, 1.4, 0, [0.03, 0.2, 0.03]); put(o, G.ball, m, q, 1.62, 0, [0.2, 0.16, 0.14]); }
+        else if (sort === 1) put(o, ball, m, q, 1.42, 0, [0.24, 0.13, 0.14]);
+        else if (sort === 2) { put(o, G.tube, dark, q, 1.4, 0, [0.03, 0.2, 0.03]); put(o, ball, m, q, 1.62, 0, [0.2, 0.16, 0.14]); }
         else put(o, G.box, m, q, 1.32 + h, 0, [0.4, h * 2, 0.1]);
         if (i % 2) put(o, G.box, m, q, 0.72 + h * 0.4, 0, [0.42, h * 0.8, 0.12]);
       }
@@ -245,13 +274,33 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
     x += w;
   }
   // Over the shop windows an awning, and now and then a sign that sticks out
-  for (const s of [-1, 1]) for (let x = x0; x < x1;) { const w = 4.6 + luck(x * 3, s) * 3.2, c = x + w / 2; if (c > at + 6 && c < end + 2 && x + w <= x1 + 1 && luck(x, s + 21) < 0.6) { const o = spot(c, s * (edge + 1.25 + luck(x, s + 3) * 1.1), 0), k = Math.floor(luck(x, s + 22) * AWNINGS.length), many = Math.max(5, Math.round((w - 0.9) / 0.62)); for (let i = 0; i < many; i++) { const q = ((i + 0.5) / many - 0.5) * (w - 0.8), m = mat(i % 2 ? "#fff3e0" : AWNINGS[k]); put(o, G.box, m, q, 2.72, 0, [(w - 0.8) / many, 0.07, 1.5]).rotation.x = s * -0.42 * -1 * -1; put(o, G.ball, m, q, 2.4, s * -0.7, [(w - 0.8) / many / 2, 0.17, 0.05]); } if (luck(x, s + 23) < 0.5) { put(o, G.box, mat("#2c2434"), w / 2 - 0.5, 4.1, 0.1 * s, [0.06, 0.06, 1.3]); put(o, G.coin, mat(AWNINGS[(k + 1) % 5]), w / 2 - 0.5, 3.6, -0.35 * s, [0.42, 0.12, 0.42]).rotation.z = Math.PI / 2; } } x += w; }
+  for (const s of [-1, 1]) for (let x = x0; x < x1;) { const w = 4.6 + luck(x * 3, s) * 3.2, c = x + w / 2; if (c > at + 6 && c < end + 2 && x + w <= x1 + 1 && luck(x, s + 21) < 0.6) { const o = spot(c, s * (edge + 1.25 + luck(x, s + 3) * 1.1), 0), k = Math.floor(luck(x, s + 22) * AWNINGS.length), many = Math.max(5, Math.round((w - 0.9) / 0.62)); for (let i = 0; i < many; i++) { const q = ((i + 0.5) / many - 0.5) * (w - 0.8), m = mat(i % 2 ? "#fff3e0" : AWNINGS[k]); put(o, G.box, m, q, 2.72, 0, [(w - 0.8) / many, 0.07, 1.5]).rotation.x = s * -0.42 * -1 * -1; put(o, ball, m, q, 2.4, s * -0.7, [(w - 0.8) / many / 2, 0.17, 0.05]); } if (luck(x, s + 23) < 0.5) { put(o, G.box, mat("#2c2434"), w / 2 - 0.5, 4.1, 0.1 * s, [0.06, 0.06, 1.3]); put(o, G.coin, mat(AWNINGS[(k + 1) % 5]), w / 2 - 0.5, 3.6, -0.35 * s, [0.42, 0.12, 0.42]).rotation.z = Math.PI / 2; } } x += w; }
   if (n) { P.at(mid, 0, -0.04, wall.position); wall.rotation.y = -P.turn(mid); const m = town.mesh(true); m.receiveShadow = false; wall.add(m); wall.userData.free = m.userData.free; g.add(wall); }
+  // A pair of striped beacons marks the turn into the village.
+  const gate = at + 10;
+  if (here(gate)) {
+    const posts = edge + 0.45;
+    for (const side of [-1, 1]) {
+      const o = spot(gate, side * posts, 0);
+      put(o, G.box, mat("#332337"), 0, 3.35, 0, [0.46, 6.7, 0.46]);
+      for (let j = 0; j < 11; j++) put(o, G.box, j % 2 ? mat("#e73850") : WARM, 0, 0.5 + j * 0.56, 0, [0.53, 0.55, 0.53]);
+      put(o, G.low, BULBS[0], 0, 6.9, 0, 0.39);
+      put(o, G.box, mat("#431f37"), 0, 3.25, 0, [0.67, 1.5, 2.8]);
+      for (let j = -1; j <= 1; j++) for (const s of [-1, 1]) {
+        put(o, G.box, BULBS[0], -0.36, 3.25 + 0.27 * s, side * j * 0.78, [0.08, 0.81, 0.3], false).rotation.x = side * s * 0.72;
+      }
+    }
+    const cord = new THREE.CatmullRomCurve3([-1, -0.5, 0, 0.5, 1].map((t) => P.at(gate, t * posts, 5.85 + t * t * 0.75)));
+    put(o_(D), new THREE.TubeGeometry(cord, 20, 0.035, 4), mat("#241f30"), 0, 0, 0, 1, false).userData.own = true;
+    flags(D, gate, cord);
+  }
   // Little lamps on one long cable over the road, more of them the closer you get
   for (let x = Math.ceil(x0 / 10) * 10; x < x1; x += x > end - 70 ? 10 : 20) if (x > at + 20 && x < end - 3) {
     const wide = edge + 2.2, hang = (y: number) => 8.2 - (1 - (y / wide) ** 2) * 1.2, line = Array.from({ length: 15 }, (_, k) => { const y = (k / 14 - 0.5) * 2 * wide; return P.at(x + Math.sin(k * 0.9 + x) * 0.05, y, hang(y)); });
-    const cable = put(o_(D), new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 26, 0.022, 4), mat("#241f30"), 0, 0, 0, 1, false); cable.userData.own = true;
-    for (let k = 0; k < 13; k++) { const y = ((k + 0.5) / 13 - 0.5) * 2 * wide, o = spot(x + Math.sin(((y / wide + 1) * 7) * 0.9 + x) * 0.05, y, hang(y)); put(o, G.tube, mat("#241f30"), 0, -0.06, 0, [0.035, 0.09, 0.035], false); put(o, G.ball, BULBS[(k + Math.round(x / 10)) % 4], 0, -0.18, 0, [0.095, 0.12, 0.095], false); }
+    const cord = new THREE.CatmullRomCurve3(line);
+    if (x % 20 === 0) flags(D, x, cord);
+    const cable = put(o_(D), new THREE.TubeGeometry(cord, 26, 0.022, 4), mat("#241f30"), 0, 0, 0, 1, false); cable.userData.own = true;
+    for (let k = 0; k < 13; k++) { const y = ((k + 0.5) / 13 - 0.5) * 2 * wide, o = spot(x + Math.sin(((y / wide + 1) * 7) * 0.9 + x) * 0.05, y, hang(y)); put(o, G.tube, mat("#241f30"), 0, -0.06, 0, [0.035, 0.09, 0.035], false); put(o, ball, BULBS[(k + Math.round(x / 10)) % 4], 0, -0.18, 0, [0.095, 0.12, 0.095], false); }
   }
   for (let x = x0 + 4; x < x1; x += 7) if (x > at + 8 && x < end - 4) for (const s of [-1, 1]) if (luck(x, s + 8) < 0.7) { const o = spot(x, s * (edge - 0.2)), k = luck(x, s + 9); if (k < 0.45) { put(o, G.soft, mat("#7a5440"), 0, 0.25, 0, [1.3, 0.5, 0.5]); for (let i = 0; i < 5; i++) put(o, G.low, mat(["#e8506a", "#ffd76a", "#c86ae0"][i % 3]), i * 0.26 - 0.52, 0.62, 0, 0.17); } else if (k < 0.75) { for (const q of [-0.45, 0.45]) put(o, G.ring, mat("#2c2a38"), q, 0.36, 0, [0.34, 0.4, 0.34]).rotation.x = Math.PI / 2; put(o, G.box, mat(k < 0.6 ? "#d9584f" : "#4a8ad0"), 0, 0.62, 0, [0.8, 0.07, 0.05]); put(o, G.box, mat("#2c2a38"), -0.3, 0.9, 0, [0.3, 0.07, 0.14]); } else { put(o, G.coin, mat("#5a6a78"), 0, 0.55, 0, [0.33, 1.1, 0.33]); } }
   if (!here(end - 0.01)) return;
