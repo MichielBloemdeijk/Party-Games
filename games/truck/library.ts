@@ -85,7 +85,14 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     leak: { name: "Leaky soup pot", says: "Every hoot leaves soup behind you", soup: true, price: 50 },
     pillow: { name: "Big pillow", says: "Bumps hurt your load half as much", soft: 0.5, price: 70 },
   },
-  classes: { truck: { name: "Truck" } },
+  // They all drive the same. Only their faces are different.
+  classes: {
+    snout: { name: "Snout", about: "A long nose and a mouth full of chrome. Looks angry. Is not." },
+    brick: { name: "Brick", about: "As tall as a house, and just as fast in the wind." },
+    bubble: { name: "Bubble", about: "Everything is round. It has never been angry in its life." },
+    tusk: { name: "Tusk", about: "Made for the mountain. The mountain was not asked." },
+    loaf: { name: "Loaf", about: "Somebody lives in it. The stove is on." },
+  },
   skins: SKINS,
   bots: {
     medium: { name: "Normal", skill: 0.6, speed: 0.95, mean: 0.55, think: 0.5 },
