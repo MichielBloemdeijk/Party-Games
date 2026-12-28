@@ -36,6 +36,7 @@ export interface HeroPose {
 }
 export type Act = "throw" | "hit" | "land" | "back";
 
+const SPARE = new THREE.Vector3();
 const RIG = 0.66, UPPER = /^(spine|chest|upperarm|lowerarm|wrist|hand|head)/;
 /** Longer legs than the model has, or nobody can walk with them. In the size of the model. */
 const THIGH = 0.36, SHIN = 0.29, ANKLE = 0.15, HIPS = 0.62;
@@ -97,7 +98,7 @@ export class Hero {
   private acts = {} as Record<Part, THREE.AnimationAction>;
   private weights = {} as Record<Part, number>;
   private once: { part: Part; left: number } | null = null;
-  private pop = 1; private high = 0;
+  private pop = 1;
   private bones = {} as Record<BoneName, THREE.Object3D>;
   private all: THREE.Object3D[] = [];
   /** What the animations left behind, because they do not write again what did not change. */
@@ -155,10 +156,6 @@ export class Hero {
     this.acts[part].time = from;
     this.acts[part].timeScale = speed;
   }
-  /** Raises the body above what it stands or sits on. */
-  lift(h: number): void { this.high = h; }
-  /** Where somebody else can put an arm: 0 is left, 1 is right. */
-  shoulder(side: number, to: THREE.Vector3): THREE.Vector3 { return to.setFromMatrixPosition(this.bones[side ? "upperarmr" : "upperarml"].matrixWorld); }
 
   pose(p: HeroPose): void {
     const dt = p.dt, want: Partial<Record<Part, number>> = {}, b = this.bones, O = this.own;
@@ -187,7 +184,7 @@ export class Hero {
     this.rig.scale.set(RIG * (1 + squash), RIG * (1 - squash), RIG * (1 + squash));
     const lean = -(p.lean ?? 0), roll = p.roll ?? 0, low = p.lying ?? 0;
     this.inner.rotation.set(roll, 0, lean); this.gear.rotation.set(roll, 0, lean);
-    this.inner.position.set(0, this.high + low * 0.24, 0);
+    this.inner.position.set(0, low * 0.24, 0);
 
     // A body without muscles: every joint swings on its own, and stops when it lies still.
     this.loose += ((p.limp ?? 0) - this.loose) * Math.min(1, dt * 12);
@@ -293,7 +290,8 @@ export class Hero {
     }
   }
   /** Whatever is in the hand to eat follows the hand. */
-  mouth(to: THREE.Vector3): THREE.Vector3 { return to.setFromMatrixPosition(this.bones.wristl.matrixWorld); }
+  /** Where the top of the head is, and how it is turned: for a cap. */
+  crown(o: THREE.Object3D, up: number): void { const h = this.bones.head; h.updateWorldMatrix(true, false); h.matrixWorld.decompose(o.position, o.quaternion, SPARE); o.position.add(SPARE.set(0, up, 0).applyQuaternion(o.quaternion)); }
 
   dispose(): void { this.foot?.removeFromParent(); this.mixer.stopAllAction(); this.mixer.uncacheRoot(this.rig); this.suit.dispose(); this.body.dispose(); }
 }
