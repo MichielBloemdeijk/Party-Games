@@ -398,7 +398,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     // As long as the nuke takes to watch, instead of the usual time for the end.
     if (phase === "playing" && this.state.phase === "results" && this.state.nukeBy) this.state.timer = NUKE_SHOW;
   }
-  protected override forced(): string | undefined { return this.rewards.forced() ?? (overtime(this.state, this.mode) ? "" : undefined); }
+  protected override forced(): string | undefined { return this.rewards.forced() ?? (overtime(this.state, this.mode, this.single) ? "" : undefined); }
 
   /** The synced position of a paintball stays at its start, so the current one is kept here. */
   private flight = new Map<string, { x: number; y: number; z: number; vz: number }>();
