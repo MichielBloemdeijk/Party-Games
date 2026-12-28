@@ -146,7 +146,9 @@ test("nobody comes, or somebody stays away: it starts anyway and there is an ord
   await until(() => room.started);
   s.phase = "playing"; s.timer = 60;
   await until(() => heard.length > 1);
-  expect((heard[1] as any).players.map((p: any) => [p.id, p.place])).toEqual(expect.arrayContaining([[playerId("bob"), 1], ["bot-x", 1]]));
+  const players = (heard[1] as { players: MatchResult["players"] }).players;
+  expect(players).toHaveLength(2);
+  expect(players.map((p) => [p.id, p.place])).toEqual(expect.arrayContaining([[playerId("bob"), 1], ["bot-x", 1]]));
 }, 30_000);
 
 test("a game that is not there says so", async () => {

@@ -9,7 +9,7 @@ WASD or the arrows move, the mouse aims, left mouse shoots, right mouse or Q use
 The number above somebody is how hurt they are. Below 60% a hit makes them stumble, from there on it is a real shove, and from about 120% they fly off.
 
 - **The first match of an evening** starts with a moment to choose a fighter, and three pictures that show how it works. It goes on as soon as everybody is ready. After that only the name of the place shows.
-- **KO Race:** most knockouts after two minutes. Whoever is alone in front wears the crown, and pushing the crown off counts double.
+- **KO Race:** most knockouts after two minutes. Whoever is alone in front wears the crown, and pushing the crown off counts double. Fewer falls break a tie. In Party and War, players still tied for first share the win.
 - **The end:** after a minute the edge starts to fall, ring by ring, until only a small island is left. A tile glows orange before it goes. In the last half minute every knockout counts twice and everybody flies further. The match always goes on until the clock is at zero.
 - **The giant star:** now and then a beam shows where a star comes down. Whoever takes it is a giant for seven seconds. Bullets and dashes do nothing to them. They lift both fists and slam: the spot on the floor shows where, so get out of it.
 - **Last One Standing:** no second chance, and here the edge falls from the start of the round. Whoever is out haunts the others as a ghost.

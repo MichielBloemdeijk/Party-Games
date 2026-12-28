@@ -167,8 +167,15 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
   protected override forced(): string | undefined {
     const m = this.mode;
     if (m.winBy !== "kos" || m.finale <= 0 || m.timeLimit <= 0 || this.teams || this.state.timer < m.timeLimit) return undefined;
-    let best = "", score = -Infinity;
-    for (const [id, p] of this.state.players) { const v = p.kos * 1000 - p.falls; if (p.inGame && v > score) { best = id; score = v; } }
+    let best = "", score = -Infinity, tied = false;
+    for (const [id, p] of this.state.players) {
+      if (!p.inGame) continue;
+      const v = p.kos * 1000 - p.falls;
+      if (v > score) { best = id; score = v; tied = false; }
+      else if (v === score) tied = true;
+    }
+    // A round of Party or War can share first place. Joining first earns no extra points.
+    if (this.single && tied) return undefined;
     return best || undefined;
   }
 
