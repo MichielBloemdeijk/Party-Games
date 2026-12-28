@@ -12,7 +12,7 @@ import { stakeOf } from "./session.ts";
 // The screen on top of a game, the same in every game: docs/screen.md tells how to use it.
 export type { Action, Card, Frame, Free, Someone } from "./game-bits.ts";
 
-interface Tag { root: HTMLElement; badge: HTMLElement; name: HTMLElement; w: number; text: string; said: string; /** Their head at the edge of the screen, for when they are outside of it. */ far: HTMLElement | null; up: number; seen: number; big: boolean; hearts: number; points: number; fresh: number }
+interface Tag { id: string; root: HTMLElement; badge: HTMLElement; name: HTMLElement; w: number; text: string; said: string; /** Their head at the edge of the screen, for when they are outside of it. */ far: HTMLElement | null; up: number; seen: number; big: boolean; hearts: number; points: number; fresh: number }
 
 /** Everything on top of the picture: who is winning, the clock, your buttons, the card before the start and the party at the end. */
 export class GameHud {
@@ -255,8 +255,8 @@ export class GameHud {
 
   private readonly edges: number[] = [];
   /** Somebody who can still win but is outside the picture: their head at the edge, with an arrow towards them. */
-  private edge(t: Tag, p: Someone, at: { x: number; y: number; behind?: boolean } | undefined, W: number, H: number, u: number): void {
-    const box = this.safe, m = 24 * u, top = box.y * H + m, low = (box.y + box.h) * H - m, off = at && !at.behind && (at.x < -4 || at.x > W + 4 || at.y < box.y * H * 0.4 || at.y > H + 30 * u);
+  private edge(t: Tag, p: Someone, at: { x: number; y: number; behind?: boolean } | undefined, W: number, H: number, u: number, box: Free): void {
+    const m = 24 * u, top = box.y * H + m, low = (box.y + box.h) * H - m, off = at && !at.behind && (at.x < -4 || at.x > W + 4 || at.y < box.y * H * 0.4 || at.y > H + 30 * u);
     if (!off) { if (t.far && !t.far.hidden) t.far.hidden = true; return; }
     if (!t.far) { t.far = head(p); t.far.classList.add("gh-far"); this.tagsIn.append(t.far); }
     const x = clamp(at.x, m, W - m); let y = clamp(at.y, top, low);
@@ -267,9 +267,11 @@ export class GameHud {
     t.far.hidden = pile || y > low + 40 * u; t.far.style.translate = `${(x - 12.5 * u).toFixed(1)}px ${(y - 12.5 * u).toFixed(1)}px`; t.far.style.setProperty("--way", `${Math.atan2(at.y - y, at.x - x).toFixed(2)}rad`);
   }
   private readonly taken: number[] = [];
+  private readonly visible: Tag[] = [];
   private names(f: Frame, live: boolean, dt: number, u: number, W: number, H: number): void {
     if (this.tags.size > f.people.length) for (const [id, t] of this.tags) if (!f.people.some((p) => p.id === id)) { t.root.remove(); t.far?.remove(); this.tags.delete(id); }
-    const taken = this.taken, early = !live || this.t < 4, h = (early ? 20 : 15) * u, near = 58 * u; taken.length = this.edges.length = 0;
+    const visible = this.visible, box = this.safe, early = !live || this.t < 4;
+    visible.length = this.edges.length = 0;
     // You first, then whoever is in front.
     for (let pass = 0; pass < 2; pass++) for (const p of f.people) {
       const mine = p.id === f.me;
@@ -277,13 +279,13 @@ export class GameHud {
       let t = this.tags.get(p.id);
       if (!t) {
         const badge = el("b"), name = el("span");
-        t = { root: el("div", { className: `plate gh-tag${mine ? " mine" : ""}` }, badge, name), badge, name, w: 0, text: "", said: "", far: null, up: 0, seen: 1, big: false, hearts: -1, points: 0, fresh: 0 };
+        t = { id: p.id, root: el("div", { className: `plate gh-tag${mine ? " mine" : ""}` }, badge, name), badge, name, w: 0, text: "", said: "", far: null, up: 0, seen: 1, big: false, hearts: -1, points: 0, fresh: 0 };
         t.root.style.setProperty("--c", p.color);
         (mine ? this.mine : this.tagsIn).append(t.root); this.tags.set(p.id, t);
       }
       const at = f.phase === "lobby" || (f.phase === "results" && this.t > 1) ? undefined : f.heads.get(p.id), badge = live && f.badge ? f.badge(p.id) : "";
       // Nobody needs the name of somebody they can't see. You are always somewhere.
-      this.edge(t, p, live && !mine && !p.out ? f.heads.get(p.id) : undefined, W, H, u);
+      this.edge(t, p, live && !mine && !p.out ? at : undefined, W, H, u, box);
       if (!at || (!mine && (at.x < 4 || at.x > W - 4 || at.y < 0 || at.y > H))) { if (t.root.style.display !== "none") t.root.style.display = "none"; continue; }
       if (t.root.style.display) t.root.style.display = "";
       if (t.root.dataset.c !== p.color) { t.root.dataset.c = p.color; t.root.style.setProperty("--c", p.color); }
@@ -291,21 +293,30 @@ export class GameHud {
       if (badge) t.root.style.setProperty("--spot-x", `${at.x.toFixed(1)}px`);
       const text = mine ? (f.phase === "countdown" ? "You" : "") : p.name;
       if (t.big !== early) { t.big = early; t.root.classList.toggle("big", early); t.w = 0; }
-      if (text !== t.text || !t.w) { t.text = text; setText(t.name, text); const w = t.root.offsetWidth; t.w = w && w + 4; }
+      if (text !== t.text) { t.text = text; setText(t.name, text); t.w = 0; }
       // Something happened to them, so for a moment it matters who it is.
       const had = p.hearts ?? -1, got = p.points ?? 0;
       if (had !== t.hearts || Math.abs(got - t.points) > 0.9) { if (live && this.t > 0.5) t.fresh = 1.6; t.hearts = had; t.points = got; }
       t.fresh = Math.max(0, t.fresh - dt);
+      visible.push(t);
+    }
+
+    // Measure changed names and badges together so the browser lays them all out in one go.
+    for (const t of visible) if (!t.w) { const w = t.root.offsetWidth; t.w = w && w + 4; }
+
+    const taken = this.taken, h = (early ? 20 : 15) * u, near = 58 * u, k = 1 - Math.exp(-14 * dt);
+    taken.length = 0;
+    for (const t of visible) {
+      const mine = t.id === f.me, at = f.heads.get(t.id)!, badge = t.said;
       // In a crowd names only hide faces. Alone they step aside upwards, and wait when there is no room.
       let up = 0, free = true;
-      if (live && !mine && !early && !badge && !t.fresh) for (const q of f.people) { const o = q.id === p.id ? undefined : f.heads.get(q.id); if (o && Math.abs(o.x - at.x) < near && Math.abs(o.y - at.y) < near) { free = false; break; } }
+      if (live && !mine && !early && !badge && !t.fresh) for (const q of f.people) { const o = q.id === t.id ? undefined : f.heads.get(q.id); if (o && Math.abs(o.x - at.x) < near && Math.abs(o.y - at.y) < near) { free = false; break; } }
       if (free) for (; up < 3; up++) {
         const x = at.x, y = at.y - up * h; free = true;
         for (let i = 0; i < taken.length; i += 3) if (Math.abs(taken[i] - x) < (taken[i + 2] + t.w) / 2 && Math.abs(taken[i + 1] - y) < h * 0.94) { free = false; break; }
         if (free) break;
       }
       if (free) taken.push(at.x, at.y - up * h, t.w); else up = 0;
-      const k = 1 - Math.exp(-14 * dt);
       t.up += (up * h - t.up) * k; t.seen += ((free || badge || mine ? 1 : 0) - t.seen) * k;
       const x = clamp(at.x, t.w / 2 + 2 + (mine && this.open && f.phase === "countdown" ? this.open.x * W : 0), W - t.w / 2 - 2), y = mine ? clamp(at.y, 34 * u + (this.open && f.phase === "countdown" ? this.open.y * H : 0), H - 8 * u) : at.y - t.up;
       t.root.style.transform = `translate(${x.toFixed(1)}px, ${(y - 3 * u).toFixed(1)}px) translate(-50%, -100%)`;
