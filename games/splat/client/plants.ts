@@ -59,7 +59,7 @@ const cache = new Map<string, THREE.BufferGeometry>();
 /** A trunk that stands on roots, gets thinner, leans a little and has stubs of broken branches. `r` is how thick it is at the height of your chest. */
 export function trunkShape(r: number, high: number, seed: number): THREE.BufferGeometry {
   const key = [r, high, seed].join(); let g = cache.get(key); if (g) return g;
-  const rnd = dice(seed * 7 + 3), at: number[] = [], uv: number[] = [], index: number[] = [], A = software ? 9 : 26, roots = 5 + (seed % 2), turn = rnd() * 6, bx = (rnd() - 0.5) * 0.3, bz = (rnd() - 0.5) * 0.3;
+  const rnd = dice(seed * 7 + 3), at: number[] = [], uv: number[] = [], index: number[] = [], A = software ? 9 : 20, roots = 5 + (seed % 2), turn = rnd() * 6, bx = (rnd() - 0.5) * 0.3, bz = (rnd() - 0.5) * 0.3;
   const ys = [-0.05, 0.05, 0.14, 0.26, 0.42, 0.65, 1, 1.5, 2.1, 2.8, 3.6, 4.5, high * 0.8, high];
   ys.forEach((y, j) => { const u = Math.max(0, y) / high, lean = u * u; for (let i = 0; i <= A; i++) { const a = (i / A) * Math.PI * 2, foot = Math.exp(-Math.max(0, y) * 4.2), lobe = Math.max(0, Math.cos(a * roots + turn + Math.sin(a * 2) * 0.5)) ** 1.6, R = r * (1 - 0.42 * u) * (1 + 0.035 * Math.sin(a * 3 + y * 1.3 + seed) + 0.025 * Math.sin(a * 5 - y * 2.1)) + foot * (0.05 + 0.34 * lobe) * r; at.push(Math.cos(a) * R + bx * lean, y, Math.sin(a) * R + bz * lean); uv.push((i / A) * 2.55, y); if (i < A && j + 1 < ys.length) { const k = j * (A + 1) + i; index.push(k, k + A + 1, k + 1, k + 1, k + A + 1, k + A + 2); } } });
   // Broken branches.
@@ -113,8 +113,10 @@ function crown(seed: number, fine: number): THREE.BufferGeometry {
   // The tip.
   for (let i = 0; i < 3; i++) spray(0, high * 0.9, 0, i * 2.1, 0.32, 0.4, 2.4, 0, 1.1);
   // A dark heart, so that you do not look through it.
-  const k = at.length / 3, S = 8; for (let j = 0; j < 5; j++) for (let i = 0; i <= S; i++) { const t = j / 4, a = (i / S) * 6.283, r = (j ? 0.4 : 0.05) * (1 - t) ** 0.8 * (i % 2 ? 1 : 0.7), y = 0.5 + t * (high * 0.9 - 0.4) - (i % 2 ? 0.15 : 0); at.push(Math.cos(a) * r, y, Math.sin(a) * r); up.push(Math.cos(a), 0.2, Math.sin(a)); uv.push(0.5, 0.05); col.push(0.72, 0.66, 0.6); if (i < S && j < 4) { const q = k + j * (S + 1) + i; index.push(q, q + S + 1, q + 1, q + 1, q + S + 1, q + S + 2); } }
-  const g = new THREE.BufferGeometry(); for (const [name, a, n] of [["position", at, 3], ["normal", up, 3], ["uv", uv, 2], ["color", col, 3]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n)); g.setIndex(index); return g;
+  const k = at.length / 3, S = 8; for (let j = 0; j < 5; j++) for (let i = 0; i <= S; i++) { const t = j / 4, a = (i / S) * 6.283, r = (j ? 0.4 : 0.05) * (1 - t) ** 0.8 * (i % 2 ? 1 : 0.7), y = 0.5 + t * (high * 0.9 - 0.4) - (i % 2 ? 0.15 : 0); at.push(Math.cos(a) * r, y, Math.sin(a) * r); up.push(Math.cos(a), 0.2, Math.sin(a)); uv.push(0.5, 0.05); col.push(1.9, 1.9, 1.7); if (i < S && j < 4) { const q = k + j * (S + 1) + i; index.push(q, q + S + 1, q + 1, q + 1, q + S + 1, q + S + 2); } }
+  const g = new THREE.BufferGeometry(); for (const [name, a, n] of [["position", at, 3], ["normal", up, 3], ["uv", uv, 2], ["color", col, 3]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(a, n));
+  // Every second pair of triangles comes first, so that the first half of them is a thinner tree of the same shape.
+  const pairs = Array.from({ length: index.length / 6 }, (_, i) => index.slice(i * 6, i * 6 + 6)); g.setIndex([...pairs.filter((_, i) => i % 2 === 0), ...pairs.filter((_, i) => i % 2)].flat()); return g;
 }
 /** Branches for many pines, in two shapes. */
 export function pines(spots: readonly PineSpot[], dark: string, light: string, fine = 1, shadows = true): THREE.Group {
@@ -122,6 +124,8 @@ export function pines(spots: readonly PineSpot[], dark: string, light: string, f
   for (let k = 0; k < 2; k++) {
     const mine = spots.filter((_, i) => i % 2 === k); if (!mine.length) continue;
     const g = crown(k + 1, fine), o = new THREE.InstancedMesh(g, spiky, mine.length); o.castShadow = shadows; o.receiveShadow = true;
+    // Half of the needles make the same shadow.
+    const half = Math.floor(g.index!.count / 12) * 6; o.onBeforeShadow = () => g.setDrawRange(0, half); o.onAfterShadow = () => g.setDrawRange(0, Infinity);
     mine.forEach((s, i) => { d.position.set(s.x, (s.y ?? 0) * s.size, s.z); d.rotation.set(0, s.turn, 0); d.scale.set(s.size, s.size * (0.92 + ((i * 7) % 5) * 0.05), s.size); d.updateMatrix(); o.setMatrixAt(i, d.matrix); o.setColorAt(i, c.copy(a).lerp(b, 0.42 + (((i * 13) % 9) / 9) * 0.3)); });
     o.userData.free = () => { g.dispose(); o.dispose(); }; group.add(o);
   }

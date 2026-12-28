@@ -73,6 +73,8 @@ export class PaintView {
   /** The end of a match: seconds since the last splat, below 0 while it still goes on, and who stands on the blocks, the best first. */
   ending = -1; order: string[] = [];
   private podium = new Podium(this.scene);
+  /** Did a splat end it? Then everybody sees that one again. */
+  again = false; get justSplatted(): boolean { return !!this.last && this.time - this.last.at < 0.5; }
   /** The last splat, for the picture at the end. */
   last: { by: string; id: string; x: number; y: number; z: number; at: number } | null = null;
   private toss = 0;
@@ -206,7 +208,7 @@ export class PaintView {
     this.stepNuke(state, content);
     this.fx.amount = V.particles * (this.studio.film.step > 1 || this.mobile ? 0.5 : 1);
 
-    const blocks = this.blocks, over = this.ending >= 0 && !this.stage, replay = over && !!this.last && this.time - this.ending - this.last.at < 0.6;
+    const blocks = this.blocks, replay = this.ending >= 0 && !this.stage && this.again && !!this.last;
     this.replay = replay;
     if (blocks) { const s = this.stand(); this.podium.place(s.x, s.y, s.yaw); this.party(state, dt); } else this.podium.obj.visible = false;
     this.slow = replay && this.ending < SLOW ? 0.16 : 1;
@@ -225,7 +227,7 @@ export class PaintView {
 
     this.drops.amount = this.fx.amount; this.drops.update(this.stage === "blast" ? dt * 0.4 : dt * this.slow, this.landed);
     const hands = first && !this.scoped, c = this.camera.position;
-    this.hands.obj.visible = hands && state.phase !== "results";
+    this.hands.obj.visible = hands && (state.phase !== "results" || !this.stage);
     // The marker has a lens of its own, see `closeBy`. Without a graphics card there is no such thing, so there it grows to the same size.
     if (software) { const k = Math.tan((this.camera.fov * Math.PI) / 360) / Math.tan((26 * Math.PI) / 180); this.hands.obj.scale.set(k, k, 1); }
     if (hands && self) this.hands.update(self, content, colorOf(self), look, this.aiming, dt);
@@ -259,11 +261,11 @@ export class PaintView {
     for (const s of this.field.open) for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2, dx = Math.cos(a), dy = Math.sin(a), ray = (x: number, y: number, z: number, w: number, d: number) => castRay(this.field.solids, x, y, z, dx * d, dy * d, 0, w)?.t ?? 1;
       if (Math.abs(s.x - dx * 6) > this.field.hx || Math.abs(s.y - dy * 6) > this.field.hy || ray(s.x - dx * 6, s.y - dy * 6, 1, 0.7, 7.5) < 1) continue;
-      const score = ray(s.x, s.y, 1.2, 0, 34) * 26 - (dx * from[0] + dy * from[2]) * 7 + Math.min(0, Math.abs(s.x) - 4) - Math.abs(s.x + dx * 8) * 0.2 - Math.abs(s.y + dy * 8) * 0.3;
+      const score = ray(s.x, s.y, 1.2, 0, 34) * 26 - (dx * from[0] + dy * from[2]) * 7 + ray(s.x - dx * 11, s.y - dy * 11, 1.7, 0.6, 11) * (innerWidth < innerHeight ? 30 : 6) + Math.min(0, Math.abs(s.x) - 4) - Math.abs(s.x + dx * 8) * 0.2 - Math.abs(s.y + dy * 8) * 0.3;
       if (score < most) continue;
       // Everybody has to be in the picture, so nothing may stand in front of the others.
-      let hidden = 0; const cx = s.x - dx * 4.3, cy = s.y - dy * 4.3;
-      for (const side of [-3, -2, -1, 1, 2, 3]) { const back = 0.9 + Math.abs(side) * 0.55, x = s.x + dx * back - dy * side * 1.15, y = s.y + dy * back + dx * side * 1.15; if (Math.abs(x) > this.field.hx - 0.5 || Math.abs(y) > this.field.hy - 0.5 || (castRay(this.field.solids, cx, cy, 0.7, x - cx, y - cy, 0, 0.3)?.t ?? 1) < 1) hidden += 4 - Math.abs(side); }
+      let hidden = 0; const cx = s.x - dx * 6.5, cy = s.y - dy * 6.5;
+      for (const side of [-3.4, -2.6, -1.5, 1.5, 2.6, 3.4]) { const back = 0.9 + Math.abs(side) * 0.45, x = s.x + dx * back - dy * side, y = s.y + dy * back + dx * side; if (Math.abs(x) > this.field.hx - 0.5 || Math.abs(y) > this.field.hy - 0.5 || (castRay(this.field.solids, cx, cy, 0.7, x - cx, y - cy, 0, 0.3)?.t ?? 1) < 1) hidden += 4 - Math.abs(side); }
       if (score - hidden * 30 > most) { most = score - hidden * 30; best = { x: s.x, y: s.y, yaw: a }; }
     }
     // They have been at it already: fresh paint around them.
@@ -281,23 +283,29 @@ export class PaintView {
     this.eyeSet = false;
     return 42;
   }
-  private replay = false;
+  private replay = false; private replayAt: { of: object; a: number; far: number } | null = null;
   /** Is the last splat on screen, slowly? */
   get replaying(): boolean { return this.replay && !this.blocks; }
   /** The last splat, slowly: whoever was hit close by, and the one who did it behind that. */
   private replayCamera(state: PaintState, pos: (id: string, p: Player) => Place): number {
     const cam = this.camera, f = this.last!, by = state.players.get(f.by), w = by ? pos(f.by, by) : null, self = !w || f.by === f.id, a = self ? this.time * 0.1 : Math.atan2(f.y - w!.y, f.x - w!.x), t = Math.min(1, this.ending / 2);
-    let far = 0, best = 0; const D = 4.3 * Math.max(1, 1.3 / cam.aspect);
-    // Beside the line between the two, on the side with the most room.
-    for (const side of [0.5, -0.5, 0.9, -0.9, 0]) { const q = a + side, free = castRay(this.solids, f.x, f.y, f.z + 0.3, Math.cos(q) * D, Math.sin(q) * D, 0.5, 0.15)?.t ?? 1; if (free > far + 0.05) { far = free; best = q; } }
+    const D = 4.3 * Math.max(1, 1.3 / cam.aspect);
+    // Beside the line between the two: where there is room, and where you see both of them. It stays there.
+    if (this.replayAt?.of !== f) {
+      let most = -1; for (const side of [0.45, -0.45, 0.75, -0.75, 1.1, -1.1, 0.15, 1.8, -1.8]) {
+        const q = a + side, far = castRay(this.solids, f.x, f.y, f.z + 0.3, Math.cos(q) * D, Math.sin(q) * D, 0.6, 0.2)?.t ?? 1, x = f.x + Math.cos(q) * D * far * 0.95, y = f.y + Math.sin(q) * D * far * 0.95, both = !self && !castRay(this.solids, x, y, f.z + 0.95, w!.x - x, w!.y - y, w!.z + 0.4 - f.z, 0.02), good = Math.min(far, 0.9) + (both ? 0.35 : 0) - Math.abs(side) * 0.05;
+        if (good > most) { most = good; this.replayAt = { of: f, a: q, far }; }
+      }
+    }
+    const { a: best, far } = this.replayAt!;
     const k = D * far * 0.95 * (1 - t * 0.12); cam.up.copy(UP); cam.position.set(f.x + Math.cos(best) * k, f.z + 0.95, f.y + Math.sin(best) * k);
     const to = self ? 0 : Math.min(0.3, 2 / Math.max(2, Math.hypot(w!.x - f.x, w!.y - f.y))); cam.lookAt(f.x + (self ? 0 : (w!.x - f.x) * to), f.z + 0.25 + (self ? 0 : (w!.z - f.z) * to * 0.6), f.y + (self ? 0 : (w!.y - f.y) * to));
     this.eyeSet = false; return 52 - t * 5;
   }
   /** The blocks from the front, slowly closer. */
   private blocksCamera(): number {
-    const cam = this.camera, s = this.stand(), t = this.ending - BLOCKS_AT, wide = cam.aspect > 1.15, far = (wide ? innerHeight < 520 ? 7.4 : 6.7 : 10.6) - Math.min(1, t / 6) * 0.8, a = s.yaw + Math.sin(t * 0.3 - 0.4) * 0.12;
-    cam.up.copy(UP); cam.position.set(s.x - Math.cos(a) * far, 1.75, s.y - Math.sin(a) * far); cam.lookAt(s.x, wide ? innerHeight < 520 ? 1.85 : 1.62 : 1.7, s.y); this.eyeSet = false; return 44;
+    const cam = this.camera, s = this.stand(), t = this.ending - BLOCKS_AT, wide = cam.aspect > 1.15, want = (wide ? innerHeight < 520 ? 7.4 : 6.7 : 10.6) - Math.min(1, t / 6) * 0.8, back = castRay(this.solids, s.x, s.y, 1.7, -Math.cos(s.yaw) * 12, -Math.sin(s.yaw) * 12, 0, 0.5)?.t ?? 1, far = Math.max(4.6, Math.min(want, back * 12 - 0.4)), a = s.yaw + Math.sin(t * 0.3 - 0.4) * 0.12;
+    cam.up.copy(UP); cam.position.set(s.x - Math.cos(a) * far, 1.75, s.y - Math.sin(a) * far); cam.lookAt(s.x, wide ? innerHeight < 520 ? 1.85 : 1.62 : 1.7, s.y); this.eyeSet = false; return (Math.atan((Math.tan((22 * Math.PI) / 180) * want) / far) * 360) / Math.PI;
   }
   /** Everybody next to the blocks throws paint over the best three. */
   private party(state: PaintState, dt: number): void {
@@ -465,7 +473,7 @@ export class PaintView {
   private smear(a: Actor, x: number, y: number, z: number, way: number, color: string): void {
     const bone = z - a.body.obj.position.y > 1.15 ? a.head : a.tilt;
     if (software || !bone) return;
-    const m = a.blots.length < 7 ? new THREE.Mesh(this.blot, solid({ color, roughness: 0.14 })) : a.blots.shift()!; a.blots.push(m);
+    const m = a.blots.length < 5 ? new THREE.Mesh(this.blot, solid({ color, roughness: 0.14 })) : a.blots.shift()!; a.blots.push(m);
     (m.material as THREE.MeshStandardMaterial).color.set(color);
     // On the outside, on the side where it came from.
     const back = way + Math.PI + (Math.random() - 0.5) * 1.1, r = bone === a.head ? 0.3 : 0.27, at = this.v.set(a.body.obj.position.x + Math.cos(back) * r, z + (Math.random() - 0.5) * 0.16, a.body.obj.position.z + Math.sin(back) * r);
@@ -642,12 +650,13 @@ function standOut(o: THREE.Object3D, color: string): void {
 /** The same shape a bit bigger, inside out: a thin line around somebody, two points wide however far away. It needs no graphics card. You see it from about seven metres. */
 const lineWide = { value: new THREE.Vector2(2 / 640, 2 / 360) };
 function outlines(o: THREE.Object3D, color: string): THREE.Mesh[] {
-  const c = new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.3), m = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, fog: false, toneMapped: false }), list: THREE.Mesh[] = [], from: THREE.Mesh[] = [];
+  const c = new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.3), m = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, fog: false, toneMapped: false }), list: THREE.Mesh[] = [], from: THREE.Mesh[] = [], seen = new Set<THREE.BufferGeometry>();
   m.onBeforeCompile = (s) => { s.uniforms.wide = lineWide; s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec2 wide;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\n{ vec3 on = normal;\n#ifdef USE_SKINNING\n mat4 sm = bindMatrixInverse * (skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y)) * bindMatrix; on = (sm * vec4(on, 0.)).xyz;\n#endif\n vec4 q = projectionMatrix * vec4(normalMatrix * on, 0.); gl_Position.xy += normalize(q.xy + 1e-5) * wide * gl_Position.w; gl_Position.z += .0004 * gl_Position.w; }"); };
   m.customProgramCacheKey = () => "outline";
   o.traverse((x) => { if (x instanceof THREE.Mesh && x.visible && x.material !== PARTS && x.geometry.getAttribute("normal") && !(x.material as THREE.Material).transparent && !/glass|crown/i.test(x.name)) from.push(x); });
   for (const x of from) {
-    if (x.geometry.getAttribute("position").count < 40) continue;
+    // The big shapes make the edge: small things on them, and a second coat over the same shape, only cost time.
+    const size = (x.geometry.index?.count ?? x.geometry.getAttribute("position").count) / 3; if (size < 200) x.castShadow = false; if (size < 700 || !(x instanceof THREE.SkinnedMesh) && size > 1700 || seen.has(x.geometry)) continue; seen.add(x.geometry);
     const l = x instanceof THREE.SkinnedMesh ? new THREE.SkinnedMesh(x.geometry, m) : new THREE.Mesh(x.geometry, m); if (l instanceof THREE.SkinnedMesh) l.bind((x as THREE.SkinnedMesh).skeleton, (x as THREE.SkinnedMesh).bindMatrix);
     l.position.copy(x.position); l.quaternion.copy(x.quaternion); l.scale.copy(x.scale); l.frustumCulled = false; l.castShadow = false; l.visible = false; x.parent!.add(l); list.push(l);
   }

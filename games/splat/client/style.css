@@ -128,12 +128,6 @@ body.touch #me { left: 48%; margin-left: -100px; bottom: calc(var(--safe-b) - 4p
 body.touch #gh .gh-feed { top: calc(var(--safe-t) + 58px); } body.touch #fps { top: calc(var(--safe-t) + 8px); left: calc(var(--safe-l) + 56px); }
 /* With two sides the score is about them, so next to it only your own place. */
 #gh:has(.gh-count .go) .gh-line { opacity: 0; } body.finale .gh-menu { opacity: 0; }
-@media (max-height: 519px) { #stage .won b { font-size: calc(74 * var(--u)); } #stage .won span { font-size: calc(19 * var(--u)); } }
-@media (max-width: 560px) {
-  #stage .won { top: calc(var(--safe-t) + 24px); } #stage .won b, #stage .won b.long { font-size: min(calc(104 * var(--u)), 12vw); } #stage .won b.long { font-size: 9vw; }
-  #stage .prizes { flex-direction: column; align-items: center; gap: 6px; } #stage .prizes > div { width: min(300px, 80vw); box-sizing: border-box; } #stage .label:not(.top) { display: none !important; }
-  #gh .gh-calls { top: 33%; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 40%; } body:has(#fell:not([hidden])) #gh .gh-feed { display: none; } body.touch #gh .gh-feed > :nth-child(n+3) { display: none; } #fell .who { top: 25%; }
-}
 @media (max-width: 699px), (max-height: 519px) { body.sides #gh .gh-row:not(.me) { display: none; } body.sides #gh .gh-row.me { transform: none !important; } }
 @media (max-width: 560px) { body.touch #me { left: var(--safe-l); margin-left: 0; top: calc(var(--safe-t) + 88 * var(--u)); bottom: auto; } body.touch #me .bar { width: 108px; } body.touch #me .lead { grid-row: 2; margin: 7px 0 0 -2px; } body.touch .act.reload { display: none; } body.touch #gh .gh-clock { left: auto; right: var(--safe-r); translate: 0 0; top: calc(var(--safe-t) + 92 * var(--u)); } body.touch #gh #sides { left: auto; right: var(--safe-r); translate: 0 0; gap: 8px; top: calc(var(--safe-t) + 152 * var(--u)); } body.touch #gh .gh-line, body.touch #uav { top: calc(var(--safe-t) + 210 * var(--u)); } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 252 * var(--u)); } #fell .cards { flex-wrap: wrap; justify-content: center; } #fell .who { top: 24%; } }
 
@@ -152,7 +146,7 @@ body.film :is(#me, #jar, #cross, #plates, #goggles, #hint, #touch, #fell, #uav, 
 /* Just before the start they make room for your health and your paint, which come in when it begins. */
 body.soon #gh .gh-how, #gh[data-phase="playing"] .gh-how { opacity: 0; translate: 0 40%; }
 #me:not([hidden]) { animation: enter-left .4s .1s var(--slam) backwards; } #jar:not([hidden]) { animation: enter-right .4s .1s var(--slam) backwards; } @keyframes enter-left { from { translate: -120% 0; } } @keyframes enter-right { from { translate: 140% 0; } }
-#gh .gh-count:has(.go) { padding-bottom: 34vh; } #gh .gh-count b.go { font-size: calc(120 * var(--u)); animation: go .5s forwards; } #gh .gh-count i.go { width: calc(150 * var(--u)); animation-duration: .34s; } @keyframes go { 0% { scale: .3; } 25% { scale: 1.1; } 40%, 70% { scale: 1; opacity: 1; } 100% { scale: 1.25; opacity: 0; } }
+#gh .gh-count:has(.go), #gh[data-phase="playing"] .gh-count { padding-bottom: 36vh; } #gh[data-phase="playing"] .gh-count b:not(.go) { font-size: calc(110 * var(--u)); opacity: .85; } #gh .gh-count b.go { font-size: calc(120 * var(--u)); animation: go .5s forwards; } #gh .gh-count i.go { width: calc(150 * var(--u)); animation-duration: .34s; } @keyframes go { 0% { scale: .3; } 25% { scale: 1.1; } 40%, 70% { scale: 1; opacity: 1; } 100% { scale: 1.25; opacity: 0; } }
 #gh .gh-calls { inset: 19% 0 auto; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 31%; }
 
 /* ---- the end: first the last splat, then the blocks */
@@ -175,3 +169,10 @@ body.finale :is(#me, #jar, #cross, #plates, #touch, #fell, #uav, #hint, #fps), b
 .howto .tube { animation: h-tube 2.2s infinite; } @keyframes h-tube { 0% { transform: translate(168px, 60px); } 22%, 66% { transform: translate(118px, 30px) rotate(-128deg); } 90%, 100% { transform: translate(168px, 60px); } } .howto .level { animation: h-level 2.2s infinite; } @keyframes h-level { 0%, 28% { transform: translateY(14px) scaleY(.5); } 66%, 100% { transform: translateY(-14px) scaleY(1.45); } } .howto .pour { opacity: 0; animation: h-pour 2.2s infinite; } @keyframes h-pour { 0%, 26% { transform: none; opacity: 0; } 28% { opacity: 1; } 42% { transform: translate(-6px, 34px); opacity: 1; } 43%, 100% { transform: translate(-6px, 34px); opacity: 0; } }
 @media (max-width: 560px) { .howto figcaption { font-size: 12px; } .howto b { font-size: 15px; } .howto { gap: 7px; } }
 #menu .settings summary { cursor: pointer; padding: 9px 12px; margin-top: 8px; background: #ffffff14; border-radius: 5px; font-weight: 700; } #menu .settings button { width: 100%; margin-top: 8px; }
+/* ---- the end on a phone */
+@media (max-height: 519px) { #stage .won b { font-size: calc(74 * var(--u)); } #stage .won span { display: none; } }
+@media (max-width: 560px) {
+  #stage .won { top: calc(var(--safe-t) + 24px); } #stage .won b, #stage .won b.long { font-size: min(calc(104 * var(--u)), 10vw); } #stage .won b.long { font-size: 7.6vw; }
+  #stage .prizes { flex-direction: column; align-items: center; gap: 6px; } #stage .prizes > div { width: min(300px, 80vw); box-sizing: border-box; } #stage .label:not(.top) { display: none !important; }
+  #gh .gh-calls { top: 34%; } body.touch #gh .gh-feed { top: calc(var(--safe-t) + 160px) !important; } body:has(#fell:not([hidden])) #gh .gh-calls { top: 40%; } body:has(#fell:not([hidden])) #gh .gh-feed { display: none; } body.touch #gh .gh-feed > :nth-child(n+3) { display: none; } #fell .who { top: 25%; }
+}

@@ -48,7 +48,7 @@ export class Hands {
   /** Makes the picture of the hands as wide as it should be on this screen. */
   /** Upright there is less room at the side, so the marker comes to the middle. */
   private slim = 1; private lift = 0;
-  view(aspect: number, near: number, far: number): void { this.slim = Math.max(0.42, Math.min(1, aspect / 1.4)); this.lift = aspect < 0.8 ? 0.085 : 0; const f = Math.tan(((aspect < 1 ? 64 : 52) * Math.PI) / 360) * 0.02, c = closeBy.value; c.makePerspective(-f * aspect, f * aspect, f, -f, 0.02, Math.max(near, Math.min(20, far))); }
+  view(aspect: number, near: number, far: number): void { this.slim = Math.max(0.42, Math.min(1, aspect / 1.4)); this.lift = aspect < 0.8 ? 0.05 : 0; const f = Math.tan(((aspect < 1 ? 64 : 52) * Math.PI) / 360) * 0.02, c = closeBy.value; c.makePerspective(-f * aspect, f * aspect, f, -f, 0.02, Math.max(near, Math.min(20, far))); }
 
   private dress(self: Player, content: Content, color: string): void {
     const w = content.weapons[self.a.weapon], key = `${kindOf(w)}${w?.color}${color}${self.gold}`;
@@ -91,7 +91,7 @@ export class Hands {
     if (t < 1 && this.was >= 1) { this.poured = 0; play("chip", 0.5); } if (t < 1 && t > 0.44 && !this.poured) { this.poured = 1; play("wall", 0.35); } if (t >= 1 && this.was < 1 && this.was > 0.8) { this.dip.push(-0.5); this.kick.push(0.8); play("chip", 0.7); } this.was = t;
 
     const G = this.gun, mix = (hip: number, sight: number) => hip + (sight - hip) * z, tall = this.kind === "launcher" || this.kind === "minigun" ? 0.02 : 0;
-    const big = SCALE * (0.6 + 0.4 * this.slim); G.scale.setScalar(big);
+    const big = SCALE * (this.lift ? 0.56 : 0.6 + 0.4 * this.slim); G.scale.setScalar(big);
     G.position.set(mix(0.158 * this.slim, 0) + x * near + sx * 0.012 * near * S.bob + lean * 0.04 - busy * 0.03, mix(-0.135 - tall + this.lift, -m.sight * big) + y * near - sy * 0.014 * near * S.bob + breath * near + dip * 0.05 - up * 0.3 + busy * 0.035, mix(-0.36, -0.3) + kick * mix(0.052, 0.03) + up * 0.05);
     G.rotation.set(-kick * mix(0.13, 0.035) - y * 0.6 * near + dip * 0.12 + up * 0.9 - busy * 0.12, Math.PI + mix(0.075, 0) + x * 0.9 * near + busy * 0.28, roll * 0.05 + lean - busy * 0.42 + sx * 0.02 * near - Math.sin(z * Math.PI) * 0.12, "YXZ");
 

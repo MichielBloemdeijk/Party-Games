@@ -72,7 +72,7 @@ export class PaintHud {
   private finale(state: PaintState, content: Content, me: string, view: PaintView, dt: number): void {
     if (state.phase !== "results") { if (this.ending >= 0) { this.ending = -1; this.order = []; this.stagePanel.hidden = true; document.body.classList.remove("finale", "blocks"); } return; }
     const mode = content.modes[state.mode];
-    if (this.ending < 0) { this.ending = 0; this.grand = state.timer > (mode?.resultsTime ?? 3) * 1.5 && !state.nukeBy; this.queue = []; $("alarm").replaceChildren(); this.goggles.replaceChildren(); document.body.classList.add("finale"); }
+    if (this.ending < 0) { view.again = view.justSplatted; this.ending = view.again ? 0 : SLOW; this.grand = state.timer > (mode?.resultsTime ?? 3) * 1.5 && !state.nukeBy; this.queue = []; $("alarm").replaceChildren(); this.goggles.replaceChildren(); document.body.classList.add("finale"); }
     const was = this.ending; this.ending += dt;
     if (!this.grand || this.ending < BLOCKS_AT || was >= BLOCKS_AT) return;
     const list = this.count12(state, content).slice().sort((a, b) => a.place! - b.place! || (b.points ?? 0) - (a.points ?? 0)), first = list[0], win = teams.count ? this.team(state) : first?.name ?? "";
@@ -89,7 +89,7 @@ export class PaintHud {
   private labels: HTMLElement[] = [];
   private placeLabels(view: PaintView): void {
     if (this.stagePanel.hidden) return;
-    this.labels.forEach((e, i) => { const at = view.head(this.order[i]), s = at && view.toScreen(at.x, at.y, at.z + (i < 3 ? 0.42 : 0.3)); e.style.display = s ? "" : "none"; if (s) e.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`; });
+    this.labels.forEach((e, i) => { const at = view.head(this.order[i]), s = at && view.toScreen(at.x, at.y, at.z + (i < 3 ? 0.42 : 0.3)); e.style.display = s ? "" : "none"; if (s) e.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y - (i < 3 ? 0 : ((i - 3) >> 1) * 19)).toFixed(1)}px) translate(-50%, -100%)`; });
   }
 
 

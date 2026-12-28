@@ -4,6 +4,7 @@ import { colorOf } from "../../../core/client/character.ts";
 import { play } from "../../../core/client/audio.ts";
 import type { Bunker, PaintState } from "../schema.ts";
 import { bunkerSolid, type BunkerSolid } from "../move.ts";
+import { fuse } from "../../../core/client/fuse.ts";
 import { bevel, puck } from "./bits.ts";
 import { goo } from "./goo.ts";
 import { playTune } from "./sounds.ts";
@@ -64,14 +65,14 @@ export class Bunkers {
     const { geometry, around } = skinShape(b.tall, b.len), c = document.createElement("canvas"); c.width = W; c.height = H;
     const g = c.getContext("2d")!; print(g, color, (this.n++ % 9) + 1, b.len, around);
     const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.wrapS = THREE.RepeatWrapping; map.anisotropy = 4;
-    const mat = solid({ map, roughness: 0.34 }), skin = new THREE.Mesh(geometry, mat), obj = new THREE.Group(), e = b.len / 2; skin.castShadow = skin.receiveShadow = true; obj.add(skin);
-    const add = (shape: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(shape, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); obj.add(o); };
+    const mat = solid({ map, roughness: 0.34 }), skin = new THREE.Mesh(geometry, mat), obj = new THREE.Group(), e = b.len / 2; skin.castShadow = skin.receiveShadow = true; const loose = new THREE.Group();
+    const add = (shape: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(shape, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); loose.add(o); };
     if (!software) {
       // The valve, low on one end, and a strap with a peg on both sides.
       add(puck(0.05, 0.05, 0.012, 14), this.dark, 0.1, b.tall * 0.17, e + 0.015, Math.PI / 2); add(puck(0.028, 0.06, 0.008, 10), this.steel, 0.1, b.tall * 0.17, e + 0.04, Math.PI / 2);
       for (const s of [-1, 1]) for (const z of [-0.3, 0.3]) { const x = s * 0.29, far = s * 0.52, h = b.tall * 0.335, dx = far - x, l = Math.hypot(dx, h); add(bevel(0.012, l, 0.045, 0.004), this.strap, (x + far) / 2, h / 2, z * b.len, 0, 0, Math.atan2(-dx, h)); add(puck(0.022, 0.12, 0.006, 8), this.steel, far, 0.04, z * b.len, 0, 0, s * 0.3); }
     }
-    obj.position.set(b.x, b.z, b.y); obj.rotation.y = -b.a; this.scene.add(obj);
+    fuse(loose, () => false); obj.add(skin, loose); obj.position.set(b.x, b.z, b.y); obj.rotation.y = -b.a; this.scene.add(obj);
     return { obj, skin, map, g, mats: [mat], age: 0, shape: bunkerSolid(b, id), hp: b.hp, hit: 9, side: 1, gone: 0, color, around, tall: b.tall, len: b.len };
   }
   private free(v: Shown): void { this.scene.remove(v.obj); v.obj.traverse((o) => { if (o instanceof THREE.Mesh) o.geometry.dispose(); }); v.map.dispose(); for (const m of v.mats) m.dispose(); }
