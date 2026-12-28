@@ -30,9 +30,9 @@ test("two clients join, move, and see live edits", async () => {
   b.send("match", { start: true }); b.send("content", { op: "set", group: "weapons", id: "blaster", key: "damage", value: 99 });
   b.send("profile", { skin: "viking", color: 9, name: "Bob" });
   await wait(150);
-  expect([seen.phase, JSON.parse(seen.content).weapons.blaster.damage]).toEqual(["lobby", 3]);
+  expect([seen.phase, JSON.parse(seen.content).weapons.blaster.damage]).toEqual(["lobby", crumble.store.defaultContent().weapons.blaster.damage]);
   expect([seen.players.get(b.sessionId).skin, seen.players.get(b.sessionId).color, seen.players.get(b.sessionId).name]).toEqual(["viking", 9, "Bob"]);
-  a.send("match", { start: true }); await wait(150);
+  a.send("match", { mode: "practice", start: true }); await wait(150);
   expect(seen.phase).toBe("playing");
 
   const before = seen.players.get(a.sessionId).x, y0 = seen.players.get(a.sessionId).y;
@@ -211,7 +211,7 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   const room = await server.createRoom("flare", {}), plans: Record<string, any[]> = { ann: [], bob: [], back: [] };
   const listen = (c: any, who: string) => { for (const m of ["fx", "toast"]) c.onMessage(m, () => {}); c.onMessage("plan", (p: any) => plans[who].push(p)); return c; };
   const ann = listen(await server.connectTo(room, { name: "Ann", uid: "ann-1" }), "ann"), bob = listen(await server.connectTo(room, { name: "Bob", uid: "bob-1" }), "bob");
-  ann.send("match", { botCount: 0 }); ann.send("match", { start: true });
+  ann.send("match", { mode: "conquest", botCount: 0 }); ann.send("match", { start: true });
   await wait(250);
   const s = room.state as any, seat = () => [...s.seats].indexOf(playerId("bob-1"));
   expect([s.phase, s.seats.length, plans.ann.length > 0]).toEqual(["playing", 2, true]);
@@ -238,7 +238,7 @@ test("you hear it when you go up on the leaderboard, and a match that the host s
   sim.setBots(0); sim.setMode("korace"); sim.content.modes.korace.countdown = 0;
   // Another test made this gun far too strong, so nothing would count.
   host.send("content", { op: "reset", group: "weapons", id: "blaster" }); await wait(60);
-  const win = async (who: string) => { sim.toLobby(); sim.startMatch(); await wait(60); state.players.get(playerId(who)).kos = 10; await wait(60); expect(state.phase).toBe("results"); };
+  const win = async (who: string) => { sim.toLobby(); sim.startMatch(); await wait(60); state.players.get(playerId(who)).kos = sim.mode.koTarget; await wait(60); expect(state.phase).toBe("results"); };
   for (let i = 0; i < 4; i++) await win("bob");
   expect(told).toEqual({ ann: [], bob: [] });
   // Stopping after somebody won is no problem, and neither is stopping right after the start.
