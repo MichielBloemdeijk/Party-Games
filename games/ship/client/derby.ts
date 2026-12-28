@@ -20,6 +20,7 @@ import { part as model } from "./models.ts";
 import { RaceWorld } from "./race.ts";
 import { ScrapWorld, part } from "./scrap.ts";
 import { FarShip } from "./ship.ts";
+import { Stage } from "./stage.ts";
 import { engines, note, tune } from "./sounds.ts";
 import type { ShipView } from "./view.ts";
 
@@ -89,6 +90,8 @@ export class DerbyView {
   private home = el("div", { className: "home", hidden: true });
   private end = el("div", { className: "end", hidden: true });
   private endKey = "";
+  /** After the end the best three stand on a stage. `over` counts the seconds since. */
+  private stage: Stage | null = null; private over = 0;
 
   constructor(needs: Needs) {
     this.n = needs;
@@ -197,8 +200,12 @@ export class DerbyView {
     if (this.was.phase !== state.phase) this.phase(state.phase);
     view.sky(content.levels[state.level] ?? Object.values(content.levels)[0]);
     this.world!.update(state, this.t, dt);
+    const was = this.staged; this.over = state.phase === "results" ? this.over + dt : 0;
+    if (this.staged !== was) { this.fresh = true; if (this.staged) { if (!this.stage) { this.stage = new Stage(); this.scene.add(this.stage.obj); } this.stage.start(); tune([392, 523, 659, 784, 0, 659, 784, 1047], 0.13); } }
+    if (this.stage) this.stage.obj.visible = this.staged; this.world!.obj.visible = this.under.visible = !this.staged;
+    if (this.staged) this.stage!.update(dt);
     this.ships(content, dt); this.shades();
-    this.look(dt, lobby);
+    if (this.staged) this.stage!.aim(this.camera, dt); else this.look(dt, lobby);
     this.fx.update(dt);
     this.sound();
     this.root.hidden = busy;
@@ -209,6 +216,7 @@ export class DerbyView {
     if (this.self) { const f = this.flyers.get(me); if (f) lightAt(this.toScreen(f.x, 0, f.y)); }
     return true;
   }
+  private get staged(): boolean { return this.over > 1.1; }
   private phase(to: string): void {
     const s = this.n.state, loan = s.loaners.has(this.n.me);
     this.was = { phase: to, count: 99, place: 0, on: 0, has: "", pest: false, burn: 0 };
@@ -250,10 +258,10 @@ export class DerbyView {
         this.flyers.set(id, f);
       }
       // What is left of the ship, seen from its middle.
-      const key = `${p.lost.length}${p.pest}${state.loaners.has(id)}${whole.rooms.size}`;
+      const over = this.staged, key = `${over}${p.lost.length}${p.pest}${state.loaners.has(id)}${whole.rooms.size}`;
       if (key !== f.key) {
-        const seat = seatRoom(whole), lost = new Set([...p.lost].map(String)), left = [...whole.rooms].filter(([k]) => (p.pest ? k === seat : !lost.has(k))), mid = middle(left.map(([, r]) => r)), first = !f.key;
-        f.ship = p.pest || lost.size ? part(whole, (k) => left.some(([q]) => q === k)) : whole;
+        const seat = seatRoom(whole), lost = new Set(over ? [] : [...p.lost].map(String)), left = [...whole.rooms].filter(([k]) => (p.pest && !over ? k === seat : !lost.has(k))), mid = middle(left.map(([, r]) => r)), first = !f.key;
+        f.ship = (p.pest && !over) || lost.size ? part(whole, (k) => left.some(([q]) => q === k)) : whole;
         if (!first) { const dx = mid[0] - f.mid[0], dy = mid[1] - f.mid[1], c = Math.cos(f.a), s = Math.sin(f.a); f.x += dx * c + dy * s; f.y += -dx * s + dy * c; }
         f.key = key; f.mid = mid; f.far.check = 0;
         f.far.obj.position.set(-mid[0], -1.6, -mid[1]);
@@ -269,7 +277,11 @@ export class DerbyView {
       if (Math.hypot(ex, ey) > 22) { f.x = p.x; f.y = p.y; f.a = p.a; } else { f.x += ex * k; f.y += ey * k; f.a += da * k; }
       f.roll += (Math.max(-0.4, Math.min(0.4, da * 6)) - f.roll) * Math.min(1, dt * 6);
       if (p.done && state.derby === "race") f.gone += dt; else { f.gone = 0; f.from = [f.x, f.y]; }
-      if (f.lift) {
+      if (over) {
+        // On the stage, whole again and washed. The others clap from far away.
+        let n = 0; for (const [q, o] of state.pilots) if (o.place < p.place || (o.place === p.place && q < id)) n++; const up = n < 3; f.obj.visible = up; f.lift = null; if (f.glove) f.glove.obj.visible = false; if (f.rope) f.rope.visible = false; for (const e of Object.values(f.extra)) if (e) e.visible = false;
+        if (up) { f.obj.scale.setScalar(this.stage!.spot(n, f.reach, f.obj.position)); f.hull.rotation.set(-0.16, Math.PI + 0.55 + Math.sin(this.t * 0.8 + n * 2) * 0.35, 0); f.far.obj.rotation.z = 0; }
+      } else if (f.lift) {
         // Up, over, and down on the road again, in the hand of the glove.
         const l = f.lift, u = Math.min(1, (l.t += dt) / LIFT), k = u * u * (3 - 2 * u), up = Math.sin(u * Math.PI) * 17, x = l.x + (f.x - l.x) * k, y = l.y + (f.y - l.y) * k; f.obj.position.set(x, up, y); f.obj.scale.setScalar(1); f.obj.visible = true; f.hull.rotation.set(0, l.a + Math.atan2(Math.sin(f.a - l.a), Math.cos(f.a - l.a)) * k, 0);
         if (!f.glove) { f.glove = new GloveView(this.color(id)); this.scene.add(f.glove.obj); f.glove.shoot(null); }
@@ -287,16 +299,16 @@ export class DerbyView {
         f.hull.rotation.set(0, f.a, 0);
         f.far.obj.rotation.z = f.roll;
       }
-      f.circle.scale.setScalar(f.reach);
+      f.circle.scale.setScalar(f.reach); f.circle.visible = !over;
       const boost = (p.on & ON.boost) !== 0;
-      f.flame.visible = p.burn && !p.done;
+      f.flame.visible = p.burn && !p.done && !over;
       f.flame.scale.set(boost ? 1.8 : 0.7, 1, (boost ? 2.1 : 0.7) * (0.85 + Math.sin(this.t * 50 + f.x) * 0.15));
       if (boost && Math.random() < dt * 40) this.fx.burst(f.x - Math.sin(f.a) * f.reach, 0, f.y - Math.cos(f.a) * f.reach, 1, "#ffd166", { speed: 5, size: 1.1, life: 0.6, gravity: 0, up: 1 });
       f.body.obj.position.copy(f.seat);
-      f.body.obj.visible = !p.done || p.pest;
-      f.body.pose({ dt, vx: 0, vy: 0, aim: p.pest ? 0 : 0, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: state.phase === "results" && p.place === 1, size: 1 } as Parameters<ModernBody["pose"]>[0]);
+      f.body.obj.visible = !p.done || p.pest || over;
+      f.body.pose({ dt, vx: 0, vy: 0, aim: p.pest ? 0 : 0, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: state.phase === "results" && p.place <= (over ? 3 : 1), size: 1 } as Parameters<ModernBody["pose"]>[0]);
       f.body.obj.rotation.y = 0;
-      this.extras(id, f, p);
+      if (!over) this.extras(id, f, p);
       if (f.far.update(f.ship, this.color(id), this.t, dt, may, state.names)) may = false;
     }
   }
@@ -517,7 +529,7 @@ export class DerbyView {
     this.plan.innerHTML = `<svg viewBox="0 0 ${w * 10} ${h * 10}" width="${w * 15}" height="${h * 15}">${all.map(([k, r]) => { const x = (w - 1 - (r.x - x0)) * 10 + 0.8, y = (h - 1 - (r.y - y0)) * 10 + 0.8; return `<rect x="${x}" y="${y}" width="8.4" height="8.4" rx="2" fill="${lost.has(k) ? "none" : k === seat ? "#ffffff" : c}" stroke="${lost.has(k) ? "#ffffff40" : "none"}" stroke-width="1"/>`; }).join("")}</svg><u style="width:${100 - p.worn}%"></u>`;
   }
   private results(over: boolean, race: boolean): void {
-    this.end.hidden = !over;
+    over &&= this.staged; this.end.hidden = !over; this.top.hidden = over;
     if (!over) { this.endKey = ""; return; }
     const { state, me, order } = this.n, rows = [...state.pilots].sort((a, b) => a[1].place - b[1].place), votes = rows.filter(([, q]) => q.again).length, self = state.players.get(me), host = !!self?.host || state.openAdmin;
     const key = `${rows.map(([id, q]) => `${id}${q.place}${q.prize}`).join()}|${votes}|${host}|${this.self?.again}`;
