@@ -1,3 +1,5 @@
+import type { Profile } from "./match.ts";
+
 /**
  * What the page of a war and the ship that is open on top of it tell each other. They are two pages in one browser, so this goes with
  * `postMessage` and never over the network. Neither needs the other: a ship without a war shows its own screen saver.
@@ -17,8 +19,17 @@ export interface WarMap {
 }
 /** From the war to the ship, every time something changes. */
 export type ToShip = { bridge: "war"; map: WarMap };
-/** From the ship to the war: I am here, open the map, or let me fly over it. */
-export type ToWar = { bridge: "ship"; k: "hello" | "map" | "helm" };
-const from = (v: unknown, who: string): boolean => typeof v === "object" && v !== null && (v as { bridge?: unknown }).bridge === who;
+/** The ship can open the map, take the helm or share a change of appearance. */
+export type ToWar = { bridge: "ship"; k: "hello" | "map" | "helm" }
+  | { bridge: "ship"; k: "mirror"; profile: Pick<Profile, "name" | "skin" | "color"> };
+const from = (v: unknown, who: string): v is Record<string, unknown> => typeof v === "object" && v !== null && (v as { bridge?: unknown }).bridge === who;
 export const toShip = (v: unknown): v is ToShip => from(v, "war");
-export const toWar = (v: unknown): v is ToWar => from(v, "ship");
+export function toWar(v: unknown): v is ToWar {
+  if (!from(v, "ship")) return false;
+  if (v.k === "hello" || v.k === "map" || v.k === "helm") return true;
+  const p = v.profile;
+  if (v.k !== "mirror" || !p || typeof p !== "object" || Array.isArray(p)) return false;
+  const fields = Object.entries(p);
+  return fields.length > 0 && fields.every(([key, value]) => key === "color" ? Number.isInteger(value)
+    : (key === "name" || key === "skin") && typeof value === "string");
+}
