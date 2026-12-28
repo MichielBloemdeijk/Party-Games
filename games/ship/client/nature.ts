@@ -222,7 +222,7 @@ export function air(r: number, tint: THREE.Color, seed: number, clouds: boolean)
       vec3 o = cameraPosition - mid, d = normalize(w - cameraPosition); float far = length(o), in_ = smoothstep(r * 2.05, r * 1.5, far), b = length(o - d * dot(o, d)), s = max(0., dot(d, sun));
       vec3 up = o / far; float e = dot(d, up), low = -sqrt(max(0., 1. - r * r / (far * far))), h = clamp((e - low) / (1. - low), 0., 1.);
       vec3 sky = mix(vec3(.7, .88, .97), vec3(.16, .42, .86), smoothstep(0., .5, h)); sky = mix(sky, vec3(.09, .17, .5), smoothstep(.4, 1., h)); sky = mix(sky, sky * (.6 + tint * .9), .3); sky = mix(sky, vec3(1., .82, .58), pow(s, 5.) * .6); sky += vec3(1., .9, .7) * (pow(s, 60.) * .5 + smoothstep(.9975, .9985, s) * 3.);
-      float wisp = smoothstep(.5, .85, nf(d * vec3(3.2, 9., 3.2) + t * .012)) * smoothstep(.05, .4, h) * .38; sky = mix(sky, vec3(1.), wisp);
+      float wisp = in_ <= 0. ? 0. : smoothstep(.5, .85, nf(d * vec3(3.2, 9., 3.2) + t * .012)) * smoothstep(.05, .4, h) * .38; sky = mix(sky, vec3(1.), wisp);
       float a = mix(.97, .5, smoothstep(.12, .95, h)) + pow(s, 40.) * .4 + wisp * .4;
       float edge = pow(clamp(1. - (b - r) / (r * .62), 0., 1.), 3.2) * .85; vec3 rim = mix(vec3(.45, .75, 1.), tint * 1.3, .25) * (.55 + .6 * dot(normalize(o - d * dot(o, d)), sun));
       gl_FragColor = vec4(mix(max(rim, 0.), sky, in_), clamp(mix(edge, a, in_), 0., 1.));
@@ -230,7 +230,7 @@ export function air(r: number, tint: THREE.Color, seed: number, clouds: boolean)
       #include <colorspace_fragment>
     }`,
   }));
-  shell.renderOrder = -2; shell.raycast = () => {}; shell.frustumCulled = false; g.add(shell);
+  shell.renderOrder = -2; shell.raycast = () => {}; g.add(shell);
   if (!clouds) return g;
   const list: THREE.BufferGeometry[] = []; let s = seed * 53.7 + 9; const rnd = () => { s = (s * 16807 + 11.7) % 2147483; return (s % 1000) / 1000; };
   for (let i = 0; i < 9; i++) {

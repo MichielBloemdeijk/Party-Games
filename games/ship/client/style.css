@@ -337,3 +337,12 @@ body.touch #tray { bottom: auto; top: calc(56px + env(safe-area-inset-top)); gap
 @media (max-height: 460px) { body.touch #bar { top: 8px; } body.touch #tray { top: 6px; } body.touch #tray p { display: none; } #popit .what { bottom: 12px; } }
 @media (prefers-reduced-motion: reduce) { #popit *, #tray { animation: none !important; } }
 #hud:has(> #popit:not([hidden])) ~ #toast, body.touch #hud:has(> #popit:not([hidden])) ~ #toast { top: 10px; bottom: auto; }
+/* The buttons around the picture: the same enamel as the round menu. */
+#info { padding: 0; border: 0; background: none; box-shadow: none; display: flex; align-items: center; gap: 10px; }
+#info div { margin: 0; } #info div b { display: block; text-shadow: none; padding: 6px 13px 7px; border-radius: 13px; background: #fff6e2; color: #22305a; font: 700 15px/1.1 var(--title); box-shadow: 0 3px 0 #b9a77e, 0 6px 14px #0005; } #info div b:empty { display: none; }
+#hud #info button, #hud :is(#acts, #goes) button, #hud :is(#way, #tip, #grab) { border: 0; border-radius: 22px; min-height: 42px; padding: 0 18px; background: #2c4687; color: #fff6e2; font: 700 15px/1 var(--title); text-shadow: 0 1px 2px #0006; box-shadow: inset 0 0 0 2px #ffe3a83c, inset 0 -4px 0 #0003, 0 5px 14px #0006; transition: transform .16s cubic-bezier(.2, 1.8, .4, 1); }
+#hud #info button:hover, #hud :is(#acts, #goes) button:hover, #hud :is(#way, #tip, #grab):hover { transform: translateY(-2px) scale(1.04); } #hud #info button:active, #hud :is(#acts, #goes) button:active, #hud :is(#way, #tip, #grab):active { transform: scale(.94); }
+#hud #tip { background: #ffd23f; color: #22305a; text-shadow: none; box-shadow: inset 0 0 0 2px #fff8, inset 0 -4px 0 #b9861f66, 0 5px 14px #0006; }
+body.touch #hud #info button { font-size: 0; } body.touch #hud #info button::after { font: 700 15px/1 var(--title); }
+@media (orientation: landscape) and (max-height: 460px) { body.touch #tray .row { flex-wrap: nowrap; } body.touch #hud #tray .r { width: 40px; height: 40px; } }
+@media (max-width: 420px) { body.touch #tray .row { max-width: 268px; } body.touch #hud #tray .r { width: 46px; height: 46px; } }

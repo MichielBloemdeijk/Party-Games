@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { SIDES, deckOf, postsOf, type Deck } from "../deck.ts";
-import { C, H } from "../parts.ts";
+import { C, H, partOf } from "../parts.ts";
 import { PAINT, ROOF, blocksOf, isSeat, roams } from "../pieces.ts";
 import type { Fx, Piece, Room, Ship } from "../schema.ts";
 import { COLS, ROWS, cellOf } from "./art.ts";
@@ -9,7 +9,7 @@ import { Sling, nearest, rails } from "./crane.ts";
 import { LAMPS, LightMap, type Foot, type Lamp } from "./craft.ts";
 import { BLIND, frame, openings, plusSign, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
 import { Beams } from "./sky.ts";
-import { free, group, solidMesh } from "./kit.ts";
+import { free, group, halos, solidMesh } from "./kit.ts";
 import { modern, packs } from "./models.ts";
 import { pieceView, pose, thingKey, thingView, type Around, type PieceView } from "./pieces.ts";
 import { Flap, SLAP, STUCK, cutOut, stickerInk, stickerMesh, type Look } from "./stickers.ts";
@@ -71,6 +71,7 @@ export class NearShip {
 
   readonly beams = new Beams();
   private lamps = new LightMap();
+  private halo: THREE.Points | null = null;
   private lampKey = "";
   private lampWait = 0;
   /** Works out the light again when a room or a lamp changed, and never while something moves. */
@@ -88,6 +89,10 @@ export class NearShip {
       if (l && !(l[3] && !p.on)) lamps.push({ x, z, color: (p.color && TINTED.has(p.what) && PAINT[p.color]) || l[0], power: l[1] * Math.min(2, k), reach: l[2] });
       for (const b of blocksOf(p)) if (b.low < 0.4) feet.push({ x: b.x, z: b.y, r: b.r + 0.05, k: 0.85 });
     }
+    // The lamps shine around themselves.
+    if (this.halo) free(this.halo);
+    const glows = rooms.flatMap((r) => { const x = r.x * C, z = r.y * C, color = styleOf(r).lamp; return r.part === "bridge" ? [] : partOf(r.part).dome ? Array.from({ length: 10 }, (_, i) => ({ at: [x + Math.cos(i * 0.6283) * 1.27, H - 0.06, z + Math.sin(i * 0.6283) * 1.27] as [number, number, number], size: 0.42, color })) : [{ at: [x, H - 0.47, z] as [number, number, number], size: 1.5, color }]; });
+    this.halo = glows.length && !this.ground ? halos(glows, 0.8) : null; if (this.halo) this.obj.add(this.halo);
     this.lamps.build(rooms, C, lamps, feet);
     this.beams.build(rooms, (p) => BLIND.has(p));
   }

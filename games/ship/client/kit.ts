@@ -492,3 +492,16 @@ export const MODELS: Record<string, (c?: string) => THREE.Group> = {
     mesh(box(0.34, 0.03, 0.4, 0.01), "#8f9bb3", [0.62, 0.42, 0], [0, 0, 0.2]), mesh(box(0.26, 0.012, 0.34), "#ffffff", [0.62, 0.445, 0], [0, 0, 0.2]), mesh(box(0.14, 0.03, 0.14, 0.01), glow("#80ed99", 0.8), [0.42, 0.83, 0.12]), ...[-1, 1].map((x) => mesh(box(0.36, 0.03, 0.02), "#a9b4c6", [x * 0.2, 0.3, 0.335])),
   ),
 };
+
+/** Soft glows around lamps, all of them in one drawing. */
+export function halos(list: readonly { at: [number, number, number]; size: number; color: THREE.ColorRepresentation }[], strong = 1): THREE.Points {
+  const g = new THREE.BufferGeometry(), c = new THREE.Color();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(list.flatMap((l) => l.at), 3)); g.setAttribute("size", new THREE.Float32BufferAttribute(list.map((l) => l.size), 1));
+  g.setAttribute("tint", new THREE.Float32BufferAttribute(list.flatMap((l) => { c.set(l.color); return [c.r, c.g, c.b]; }), 3));
+  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { k: { value: strong * (software ? 0.5 : 1) }, high: { value: 720 } },
+    vertexShader: "attribute float size; attribute vec3 tint; uniform float high; varying vec3 c; void main() { c = tint; vec4 p = modelViewMatrix * vec4(position, 1.); p.xyz *= 1. - min(.5, .16 / max(.2, length(p.xyz))); gl_Position = projectionMatrix * p; gl_PointSize = min(high * .6, size * high * .5 * projectionMatrix[1][1] / gl_Position.w); }",
+    fragmentShader: "uniform float k; varying vec3 c; void main() { float d = length(gl_PointCoord - .5) * 2.; if (d > 1.) discard; float a = 1. - d; gl_FragColor = vec4(c * k * (a * a * a * .55 + smoothstep(.3, .0, d) * .5), 1.);\n#include <colorspace_fragment>\n}" });
+  const o = new THREE.Points(g, m), size = new THREE.Vector2(); o.raycast = () => {}; o.renderOrder = 6;
+  o.onBeforeRender = (r) => { const t = r.getRenderTarget(); m.uniforms.high.value = t ? t.height : r.getDrawingBufferSize(size).y; };
+  return o;
+}

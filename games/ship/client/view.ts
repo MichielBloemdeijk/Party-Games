@@ -137,6 +137,23 @@ export class ShipView {
     this.camera.aspect = innerWidth / Math.max(1, innerHeight);
     this.sun.castShadow = !software && this.quality < 2;
   }
+  /** Things in the distance that would be a few pixels big are not drawn at all. */
+  private small: { m: THREE.Mesh; r: number }[] = [];
+  private listed = 0;
+  private turn = 0;
+  private thin(dt: number): void {
+    if ((this.listed -= dt) <= 0) {
+      this.listed = 1.5; this.small.length = 0;
+      const add = (o: THREE.Object3D) => { const m = o as THREE.Mesh; if (!m.isMesh || !m.geometry || (m as unknown as THREE.InstancedMesh).isInstancedMesh) return; if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere(); this.small.push({ m, r: m.geometry.boundingSphere!.radius }); };
+      for (const p of this.places) p.obj.traverse(add);
+      for (const f of this.far.values()) f.obj.traverse(add);
+      this.homes.obj.traverse(add);
+    }
+    const e = this.camera.position, k = 0.0065 * Math.tan((this.camera.fov * Math.PI) / 360) * [1, 1.4, 2, 3][this.quality];
+    // A sixth of them every frame.
+    this.turn = (this.turn + 1) % 6;
+    for (let i = this.turn; i < this.small.length; i += 6) { const { m, r } = this.small[i], w = m.matrixWorld.elements, d = Math.hypot(w[12] - e.x, w[13] - e.y, w[14] - e.z), size = r * Math.hypot(w[0], w[1], w[2]); m.layers.mask = d > 12 && size < d * k * 2 ? 0 : 1; }
+  }
   /** Call every frame with the milliseconds since the last one. Lowers the quality when this device cannot keep up. */
   pace(ms: number): void {
     if (ms > 1000 || document.hidden) { this.gaps = []; return; }
@@ -183,18 +200,20 @@ export class ShipView {
       put(p.obj, PLACES[i].x, PLACES[i].y, -PLACES[i].r * 0.55 + 1, 0);
       p.tick(dt, this.time, place === PLACES[i] ? new THREE.Vector3(mine.x, mine.z, mine.y) : null, state);
     });
-    this.suds.update(state, this.time, (k) => (k === id ? this.near.obj : this.far.get(k)?.obj), this.scene);
+    this.suds.update(state, this.time, (k) => (k === id && this.near.obj.visible ? this.near.obj : this.far.get(k)?.obj), this.scene);
     this.near.names = state.names;
     let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, x: ax, y: ay, eye: this.eye, put, spray: (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), last: () => this.last(state) });
-    for (const [k, f] of this.far) if (!state.ships.has(k) || k === id) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
+    for (const [k, f] of this.far) if (!state.ships.has(k) || (k === id && !(place && !this.orbit))) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
     for (const [k, s] of state.ships) {
-      if (k === id) continue;
+      // From a planet your own ship is just one of the ships up there.
+      if (k === id && !(place && !this.orbit)) continue;
       let f = this.far.get(k);
       if (!f) { this.far.set(k, (f = new FarShip())); this.scene.add(f.obj); }
       const q = this.flown(k, s, dt);
       put(f.obj, q.x, q.y, 0, q.a);
       if (f.update(s, this.colorOfShip(state, k, s), this.time, dt, may, state.names)) may = false;
     }
+    this.near.obj.visible = !this.far.has(id) || !this.far.get(id)!.obj.children.length;
     for (const [k, w] of this.wrecks) if (!state.wrecks.has(k)) { w.far.dispose(); w.far.obj.removeFromParent(); w.rope.removeFromParent(); this.wrecks.delete(k); this.soft.delete(k); }
     for (const [k, s] of state.wrecks) {
       let w = this.wrecks.get(k);
@@ -236,7 +255,7 @@ export class ShipView {
     engines(ship.burn && !place && !this.orbit ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.fx.update(dt);
     drawMirrors(this.renderer, this.scene.environment);
-    VIEWER.copy(this.camera.position); this.renderer.render(this.scene, this.camera);
+    this.thin(dt); VIEWER.copy(this.camera.position); this.renderer.render(this.scene, this.camera);
     this.cost += (performance.now() - start - this.cost) * 0.05;
   }
   /** Whose face is on the cake. Until somebody came last, it is the owner of the ship. */

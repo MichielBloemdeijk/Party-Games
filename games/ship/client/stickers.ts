@@ -77,7 +77,7 @@ function vinyl(m: THREE.Material): THREE.Material {
     s.fragmentShader = s.fragmentShader.replace("#include <map_pars_fragment>", `#include <map_pars_fragment>
       varying vec2 vOwn; flat varying vec2 vSeed; uniform float stuckTime; float vinylH = 0.;
       const vec2 CELLS = vec2(${COLS}., ${ROWS}.);
-      float paperAt(vec2 d) { vec2 q = vOwn + d; return max(abs(q.x), abs(q.y)) < .985 ? texture2D(map, vMapUv + d * .5 / CELLS).a : 0.; }
+      float paperAt(vec2 d) { vec2 q = vOwn + d; float e = max(abs(q.x), abs(q.y)); return e < .985 ? texture2D(map, vMapUv + d * .5 / CELLS).a * smoothstep(.985, .95, e) : 0.; }
       float crease(vec2 q, float a, float o) { float d = dot(q, vec2(cos(a), sin(a))) - o + .06 * sin(q.x * 7. + q.y * 5. + a * 9.); return exp(-abs(d) * 26.); }`)
       .replace("#include <map_fragment>", `
       if (vSeed.x < .5) {
@@ -86,7 +86,7 @@ function vinyl(m: THREE.Material): THREE.Material {
         if (stuckTime < vSeed.y) discard;
         float sd = (vSeed.x - 1.) * 98., an = 1.5708 * floor(mod(sd, 4.)) + .55 + .5 * fract(sd * .37);
         vec2 dir = vec2(cos(an), sin(an)); float loose = smoothstep(.62, 1.22, dot(vOwn, dir));
-        vec4 T = max(abs(vOwn.x), abs(vOwn.y)) < .985 ? texture2D(map, vMapUv) : vec4(1., 1., 1., 0.);
+        vec4 T = max(abs(vOwn.x), abs(vOwn.y)) < .985 ? texture2D(map, vMapUv) : vec4(1., 1., 1., 0.); T.a *= smoothstep(.985, .95, max(abs(vOwn.x), abs(vOwn.y)));
         vec2 fall = vec2(-.018, .034) * (1. + 2.6 * loose); float wide = .02 + .06 * loose;
         float sh = (paperAt(fall) * 2. + paperAt(fall + vec2(wide, 0.)) + paperAt(fall - vec2(wide, 0.)) + paperAt(fall + vec2(0., wide)) + paperAt(fall - vec2(0., wide))) / 6.;
         float rim = paperAt(vec2(.022, -.03)) - paperAt(vec2(-.022, .03));

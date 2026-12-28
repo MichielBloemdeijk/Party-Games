@@ -585,8 +585,8 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
         if (p.ship !== id || p.on) this.board(id, id);
         const own = this.state.ships.get(id)!, r = bridgeOf(own), at = this.deck(id)!;
         if (!r) return false;
-        const b = turnOfBow(r, [...own.rooms.values()]) * Math.PI * 2, [x, y] = this.spot(p, at, r.x * C + Math.sin(b) * 1.18, r.y * C - Math.cos(b) * 1.18);
-        Object.assign(p, { seat: 0, x: Math.fround(x + at.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0, ground: true, aim: b + Math.PI / 2, pitch: 0.12, tumble: false, dance: false });
+        const b = turnOfBow(r, [...own.rooms.values()]) * Math.PI * 2, [x, y] = this.spot(p, at, r.x * C + Math.sin(b) * 1.36, r.y * C - Math.cos(b) * 1.36);
+        Object.assign(p, { seat: 0, x: Math.fround(x + at.ox), y: Math.fround(y), z: 0, vx: 0, vy: 0, vz: 0, ground: true, aim: b + Math.PI / 2, pitch: 0.16, tumble: false, dance: false });
         return true;
       }
       case "visit": {

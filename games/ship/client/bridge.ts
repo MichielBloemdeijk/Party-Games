@@ -3,7 +3,7 @@ import { software } from "../../../core/client/device.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { dressUp, type WornLook } from "./worn.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
-import { ball, box, cone, cyl, fuse, glow, group, melt, mesh, random, ring } from "./kit.ts";
+import { ball, box, cone, cyl, fuse, glow, group, halos, melt, mesh, random, ring } from "./kit.ts";
 import { board, of, pad, screw, stitches } from "./hull.ts";
 import type { Around, Build, Live } from "./pieces.ts";
 import { calls, spots, war, type Spot } from "./war.ts";
@@ -295,12 +295,12 @@ export function mirror({ still, live, c }: Build): Live {
   still.add(mesh(box(0.8, 0.05, 0.08, 0.02), wood, [0, 0.13, 0]));
   const pts = lens.getSpacedPoints(26), bulbs: THREE.Mesh[] = [];
   for (const [i, p] of pts.entries()) if (p.y > 0.1 && i % 2) { const b = mesh(ball(0.032, 10), glow("#ffe2b0", 1.4), [p.x * 1.08, p.y + 0.24 + (p.y - 0.75) * 0.05, 0.075 - p.y * 0.05]); bulbs.push(b); still.add(mesh(cyl(0.026, 0.026, 0.03, 8), brass, [b.position.x, b.position.y, b.position.z - 0.028], [Math.PI / 2, 0, 0]), b); }
+  live.add(halos(bulbs.map((b) => ({ at: [b.position.x, b.position.y, b.position.z + 0.02], size: 0.34, color: "#ffc987" })), 0.8));
   // You, in another small room behind the glass.
   const w = software ? 96 : 256, target = new THREE.WebGLRenderTarget(w, Math.round(w * 2.26), { samples: software ? 0 : 4 }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1 / 2.26, 0.1, 20);
-  scene.background = new THREE.Color("#33466f");
-  const key = new THREE.DirectionalLight("#ffe6c4", 1.7), fill = new THREE.DirectionalLight("#7fa0ff", 1.1); key.position.set(2, 3, 4); fill.position.set(-4, 2, -3);
-  scene.add(key, fill, new THREE.HemisphereLight("#cfe0ff", "#6a5040", 0.8), mesh(new THREE.CircleGeometry(1.6, 30), new THREE.MeshLambertMaterial({ color: "#6b4a34" }), [0, 0, 0], [-Math.PI / 2, 0, 0]));
-  for (let i = 0; i < 5; i++) scene.add(mesh(new THREE.PlaneGeometry(0.05, 3), new THREE.MeshBasicMaterial({ color: "#2a3a60" }), [i * 0.8 - 1.6, 1.5, -1.4]));
+  scene.background = dressing();
+  const key = new THREE.DirectionalLight("#ffdcae", 1.9), fill = new THREE.DirectionalLight("#7fa0ff", 0.7), edge = new THREE.DirectionalLight("#ffb46a", 2.2); key.position.set(2.5, 3.5, 3); fill.position.set(-4, 1, 2); edge.position.set(-2.5, 3, -4);
+  scene.add(key, fill, edge, new THREE.HemisphereLight("#cfd8ff", "#7a4a2c", 0.45));
   const pane = new THREE.Mesh(new THREE.ShapeGeometry(lens, 16), new THREE.ShaderMaterial({ uniforms: { map: { value: target.texture }, t: time },
     vertexShader: "varying vec2 u; void main() { u = vec2((position.x + .34) / .68, position.y / 1.54); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
     fragmentShader: "uniform sampler2D map; uniform float t; varying vec2 u; void main() { vec3 c = texture2D(map, vec2(1. - u.x, u.y)).rgb; float s = u.x + u.y * .6; c += .09 * smoothstep(.1, .0, abs(s - .55)) + .05 * smoothstep(.04, .0, abs(s - .75)); gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}" }));
@@ -325,6 +325,22 @@ export function mirror({ still, live, c }: Build): Live {
     },
     react: (_n, _v, a) => { a.note(880, 0.1, "triangle", 1320); },
   };
+}
+/** The room behind you in the mirror, painted: felt, boards, a lamp and a round window. */
+let room: THREE.Texture | null = null;
+function dressing(): THREE.Texture {
+  if (room) return room;
+  const c = document.createElement("canvas"), W = (c.width = 256), Y = (c.height = 578), g = c.getContext("2d")!, r = random(4);
+  const fill = (x0: number, y0: number, r0: number, r1: number, a: string, b: string) => { const f = g.createRadialGradient(x0, y0, r0, x0, y0, r1); f.addColorStop(0, a); f.addColorStop(1, b); g.fillStyle = f; g.fillRect(0, 0, W, Y); };
+  g.fillStyle = "#33508c"; g.fillRect(0, 0, W, 350); for (let i = 0; i < 2600; i++) { g.fillStyle = r() < 0.5 ? "#ffffff0c" : "#0000001c"; g.fillRect(r() * W, r() * 350, 2, 1 + r() * 3); }
+  // The window, with a planet in it.
+  g.save(); g.beginPath(); g.arc(196, 150, 50, 0, 7); g.clip(); g.fillStyle = "#1a1238"; g.fillRect(140, 90, 120, 120); for (let i = 0; i < 40; i++) { g.fillStyle = "#fff"; g.globalAlpha = r(); g.fillRect(146 + r() * 100, 100 + r() * 100, 1.6, 1.6); } g.globalAlpha = 1; g.fillStyle = "#58b98a"; g.beginPath(); g.arc(214, 172, 25, 0, 7); g.fill(); g.fillStyle = "#1a1238a0"; g.beginPath(); g.arc(224, 180, 27, 0, 7); g.fill(); g.restore();
+  g.lineWidth = 11; g.strokeStyle = "#b9822e"; g.beginPath(); g.arc(196, 150, 54, 0, 7); g.stroke(); g.lineWidth = 3; g.strokeStyle = "#ffdf96"; g.beginPath(); g.arc(194, 148, 56, 2.6, 5.2); g.stroke();
+  for (let i = 0; i < 8; i++) { g.fillStyle = ["#7a4a2a", "#84512f", "#734527"][i % 3]; g.fillRect(i * 32, 350, 31, 130); g.fillStyle = "#3a2010"; g.fillRect(i * 32 + 31, 350, 1.5, 130); }
+  g.fillStyle = "#c98a42"; g.fillRect(0, 342, W, 11); g.fillStyle = "#5a3219"; g.fillRect(0, 353, W, 3);
+  g.fillStyle = "#a9683a"; g.fillRect(0, 480, W, 98); for (let i = -4; i < 8; i++) { g.strokeStyle = "#5c341c"; g.lineWidth = 2; g.beginPath(); g.moveTo(128 + i * 26, 480); g.lineTo(128 + i * 62, 578); g.stroke(); }
+  fill(70, 60, 0, 300, "#ffcf8a90", "#ffcf8a00"); fill(128, 270, 150, 420, "#0a081800", "#0a0818d0");
+  room = new THREE.CanvasTexture(c); room.colorSpace = THREE.SRGBColorSpace; return room;
 }
 interface Look { target: THREE.WebGLRenderTarget; scene: THREE.Scene; cam: THREE.PerspectiveCamera; ready: boolean }
 const looks = new Set<Look>(), fresh = new Set<Look>();
