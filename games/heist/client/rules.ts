@@ -16,14 +16,15 @@ export function rulesOf(c: Content, state: HeistState, touch = false): HelpPart[
       "<b>The red telephone</b> sends the guards to the richest other crew. <b>The fuse box</b> turns off the cameras and the lasers. The goose is angry with everybody.",
       "<b>Red beams</b> go on and off. Walk through while they are off, or everybody hears it. Dash into a <b>desk</b> and it breaks, which is loud, and sometimes there is money in it.",
       "<b>The star</b> marks the one big thing that every crew wants. You see who drags it, and you can grab hold of it too.",
-      "<b>The other crews</b> are not your friends. Take things from their car, or bring them something: a part of the value is yours at once.",
+      `<b>Steal</b> at another car. Stay close for ${R.stealTime}s. Their crew gets a warning and the horn alerts guards. Give fresh loot for a ${part(R.tip)} tip. No tips on stolen goods.`,
     ]],
     ["One seat too few", [
       `At the <b>alarm</b>, or sooner with too much noise, you have <b>${Math.round(m.getaway)} seconds</b> to get in a car. Every car has one seat less than its crew, and any car will do.`,
       "All seats taken? <b>Pull</b> somebody out: press fast, and quicker together. Whoever is pulled can <b>hold tight</b>, and everybody in a seat can <b>kick</b>.",
       "A <b>belt</b> gets looser all the time, so sitting down early is risky. Whoever brings loot during the alarm gets a tight belt.",
       `Too late? <b>Hold on to a bumper</b> and stay away from the bins, for ${part(R.bumperShare)} of the loot. Or stay behind as a guard, and throw traffic cones at everybody.`,
-      "On the road: <b>steer</b> around the bins, and <b>throw</b> things at the police.",
+      "On the road, <b>steer</b> around the bins and <b>throw</b> things at the police. Past the roadblock, you are safe!",
+      ...(R.shortcut ? [`On foot on an empty road? ${touch ? "Tap <b>Shortcut</b>" : "Press <b>Q</b>"} once to get ahead of the richest car still in town.`] : []),
       "A car without anybody in it stays, with all of its loot.",
     ]],
     ["Money", [

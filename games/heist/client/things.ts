@@ -203,6 +203,8 @@ export function blockModel(): THREE.Group {
 export function binModel(): THREE.Group {
   const g = new THREE.Group(), m = mat("#2f8f6b"), k = mat("#1f6b50");
   put(g, G.box, m, 0, 0.42, 0, [0.6, 0.72, 0.6]); put(g, G.box, k, 0, 0.82, 0, [0.72, 0.1, 0.72]); put(g, G.box, k, -0.36, 0.76, 0, [0.12, 0.09, 0.5]); put(g, G.box, mat("#f4f7f2"), 0.06, 0.88, 0, [0.26, 0.02, 0.26], [0, 0.78, 0]);
+  // Reflective tape makes bins readable against the dark road as the headlights hit.
+  put(g, G.box, mat("#ffb528", { glow: 1.2 }), 0, 0.61, 0, [0.62, 0.12, 0.62]);
   for (const s of [-1, 1]) put(g, G.tube, mat("#1b1920"), -0.24, 0.12, s * 0.3, [0.12, 0.08, 0.12], [H, 0, 0]);
   return still(g);
 }

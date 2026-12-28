@@ -78,6 +78,7 @@ export class View {
   private cut = true;
   /** Something worth a closer look: the vault that opens. */
   private see = { x: 0, y: 0, t: 0 };
+  private exitShot = false;
   private intro = 9; private before = "";
   private now = 0; private alarm = 0;
   private m = new THREE.Matrix4(); private v = new THREE.Vector3(); private c = new THREE.Color(); private haze = new THREE.Color("#0a0d1c");
@@ -155,7 +156,7 @@ export class View {
     this.alarm = near(this.alarm, loud ? 1 : 0, 3);
     // Without a graphics card no material knows about the alarm, so there the lamps themselves turn red.
     if (software) this.studio.rig.key.color.set("#fff1e2").lerp(this.c.set("#ff3a30"), this.alarm * (0.5 + 0.14 * Math.sin(this.now * 3.6)));
-    light.alarm.value = this.alarm; light.mains.value = near(light.mains.value, dark ? 0 : 1, 9) * (dark || Math.random() > this.alarm * 0.02 ? 1 : 0.7); light.turn.value = this.now * 3.6;
+    light.alarm.value = this.alarm; light.mains.value = near(light.mains.value, dark ? 0 : 1 - this.alarm * (0.09 + 0.09 * Math.sin(this.now * 4.8)), 9); light.turn.value = this.now * 3.6;
     // What has to be clear of walls: where you are, or the car that everybody looks at.
     let clear: Clear | null = null; if (mine && !wide) { const fight = this.shot.tilt < 44, c = this.stage >= 0 ? this.carAt(this.stage) : mine; clear = { x: c.x, y: c.y, far: fight ? 7 : 3.1, wide: fight ? 4.5 : 1.5, all: false }; if (this.stage >= 0 && !(this.far && this.intro > 2)) clear = null; }
     for (const g of B.street.green) g.visible = this.stage < 0;
@@ -179,6 +180,10 @@ export class View {
     this.rays.step(dt); this.glints.step(dt); this.puffs.step(dt); puddle.uniforms.now.value = this.now;
     if (Math.random() < dt * 14 && B.street.drains.length) { const d = B.street.drains[Math.floor(Math.random() * B.street.drains.length)]; this.puffs.add(d.x, 0.1, d.y, { up: 1.5, vx: 0.3, size: 1.1, life: 2.6, alpha: 0.3, wide: 0.5 }); }
     this.move(state, ground, mine, self, dt, real, wide);
+    // Project with this frame's camera. The car can move a long way between frames.
+    if (!this.fin && !(live && state.stage === "door")) {
+      for (const [id, a] of this.actors) if (a.hero.obj.visible) this.spots.set(id, this.toScreen(a.x, a.y, a.hero.obj.position.y + 1.72));
+    }
   }
 
   // ---------------------------------------------------------------- everything that moves
@@ -192,7 +197,17 @@ export class View {
       const k = Math.abs(c.s - r.s) > 5 ? 1 : 1 - Math.exp(-18 * dt), alarm = state.stage === "alarm" && state.phase === "playing";
       r.s += (c.s - r.s) * k; r.tilt += ((c.side - r.side) * 6 - r.tilt) * Math.min(1, dt * 8); r.side += (c.side - r.side) * k;
       const at = this.carAt(i), o = r.car.obj; o.visible = !this.fin || this.order.includes(i);
-      o.position.set(at.x, 0, at.y); o.rotation.y = -at.a;
+      // Follow the same arc for wheels, loot, passengers and everybody on the bumper.
+      const distance = r.s - r.out - BLOCK, flight = !this.fin && c.gone ? Math.max(0, Math.min(1, (distance + 1.8) / 8)) : 0;
+      const height = 6.4 * flight * (1 - flight);
+      if (o.position.y > 0 && !height && !this.fin) {
+        r.car.bump(4); this.fx.dust(at.x, at.y, 9); this.fx.sparks(at.x, 0.14, at.y, 10, "#ffd27a", { speed: 4, up: 2 });
+      }
+      o.position.set(at.x, height, at.y); o.rotation.set(0, -at.a, Math.sin(flight * 2 * Math.PI) * 0.24);
+      const street = this.building!.street;
+      street.beams[i].set(at.x, at.y, Math.cos(at.a), Math.sin(at.a));
+      const pulse = 0.62 + 0.33 * Math.sin(this.now * 6.8 + i);
+      street.power.setComponent(i, (c.gone ? 1 : c.beep > 0 ? pulse : this.alarm * pulse) / (1 + height));
       // Who sits where. Whoever is being pulled out sits next to that door.
       r.jerk = Math.max(0, r.jerk - dt * 2.4);
       let lead: Player | null = null; for (const p of state.players.values()) if (p.pulls === i + 1 && p.row === 0) lead = p;
@@ -347,7 +362,8 @@ export class View {
         if (p.left && p.stun <= 0) pose.face = "grit";
       }
       a.cuffs.visible = p.cuffs > 0; a.cap.visible = p.left;
-      const y = a.h - (p.cuffs > 0 ? 0.22 : 0) + Math.sin(Math.min(1, a.hop) * Math.PI) * 0.5;
+      const ride = p.seat || p.bumper, lift = ride ? this.rides[ride - 1]?.car.obj.position.y ?? 0 : 0;
+      const y = lift + a.h - (p.cuffs > 0 ? 0.22 : 0) + Math.sin(Math.min(1, a.hop) * Math.PI) * 0.5;
       hero.obj.position.set(at.x, y, at.y); hero.pose(pose);
       // Behind a wall you still see where you are, and where your crew is.
       hero.shine(scene || this.fin || p.seat || (id !== me && p.team !== mates) ? null : id === me ? "#ffffff" : TEAM_COLORS[p.team] ?? null);
@@ -357,7 +373,6 @@ export class View {
       if (p.safe > 0 && rings < 24) { this.rings.setMatrixAt(rings, this.m.makeScale(0.62 + p.safe * 0.16, 1, 0.62 + p.safe * 0.16).setPosition(at.x, 0.04, at.y)); this.rings.setColorAt(rings++, this.c.set("#dff6ff")); }
       if (id === me && ringed) { this.me.visible = true; this.me.position.set(at.x, 0.036, at.y); this.me.scale.setScalar(0.66 + Math.sin(this.now * 5) * 0.03); }
       if (blobs < 80) this.blobs.setMatrixAt(blobs++, this.m.makeScale(0.46, 1, 0.46).setPosition(at.x, p.seat ? -1 : 0.024, at.y));
-      if (!scene && !this.fin) this.spots.set(id, this.toScreen(at.x, at.y, y + 1.72));
     }
     for (const t of this.things.values()) if (blobs < 80 && t.h > 0.05) { const d = content.loot[t.kind], r = d ? Math.max(d.long, d.wide) * 0.52 : 0.4; this.blobs.setMatrixAt(blobs++, this.m.makeScale(r, 1, r).setPosition(t.x, 0.022, t.y)); }
     this.blobs.count = blobs; this.blobs.instanceMatrix.needsUpdate = true;
@@ -419,9 +434,9 @@ export class View {
       const k = Math.hypot(at.x - c.x, at.y - c.y) > 26 ? 1 : 1 - Math.exp(-dt * 5);
       c.x += (at.x - c.x) * k; c.y += (at.y - c.y) * k; c.a += turn(c.a, at.a) * k;
       c.obj.visible = true; c.obj.position.set(c.x, Math.abs(Math.sin(this.now * 14 + i)) * 0.03, c.y); c.obj.rotation.y = -c.a;
-      const t = (this.now * 2.1 + i * 0.06) % 1, blue = t < 0.5, flash = (t * 4) % 1 < 0.72 ? 1 : 0.15;
+      const wave = Math.sin(this.now * 8 + i * 1.7), blue = wave > 0, flash = 0.35 + 0.65 * Math.abs(wave);
       c.red.visible = !blue && flash > 0.5; c.blue.visible = blue && flash > 0.5;
-      const v = light.cops.value[i], s = 0.62 * Math.max(0.2, 1 - left / Math.max(10, mode.getaway)); v.set(Math.max(-3, Math.min(P.w + 3, c.x)), Math.max(-3, Math.min(P.h + 3, c.y)), flash * (0.35 + s * 1.15), blue ? 1 : 0);
+      const v = light.cops.value[i], s = 0.62 * Math.max(0.2, 1 - left / Math.max(10, mode.getaway)); v.set(Math.max(-3, Math.min(P.w + 3, c.x)), Math.max(-3, Math.min(P.h + 3, c.y)), flash * (0.35 + s * 1.15), 0.5 + wave * 0.5);
       this.fx.glow(c.x, 1.5, c.y, 2.6 * flash, blue ? "#2f6bff" : "#ff2a3c", 0.03, 1.4);
     });
   }
@@ -438,6 +453,7 @@ export class View {
         const kinds = Object.keys(this.kinds), team = Number(f.id) - 1; this.rides[team]?.kinds.push(kinds[f.a] ?? "bag"); this.rides[team]?.car.bump(3);
         e.sparks(f.x, 1, f.y, 8 + Math.min(16, f.n / 2), "#ffd84a", { speed: 4, up: 6 }); e.ring(f.x, f.y, 1.8, "#ffd84a", 0.45); e.glow(f.x, 1, f.y, 1.1, "#ffc83d", 0.3, 0.5); this.glints.add(f.x, 1.2, f.y, 2.6); if (team + 1 === state.players.get(me)?.team) F.punch(Math.min(0.5, 0.12 + f.n / 120)); break;
       }
+      case "shortcut": if (mine) this.cut = true; e.dust(f.x, f.y, 9); e.ring(f.x, f.y, 1.7, "#ffd34d", 0.45); break;
       case "grab": e.dust(f.x, f.y, 3); break;
       case "drop": e.dust(f.x, f.y, 5); break;
       case "catch": this.smack(f.x, 1.1, f.y, 0.6); break;
@@ -481,7 +497,7 @@ export class View {
       case "belt": if (a) a.joy = 0.6; e.ring(f.x, f.y, 1.4, "#5dff9a", 0.4); e.sparks(f.x, 1.2, f.y, 8, "#5dff9a", { speed: 2.5, up: 4 }); break;
       case "junk": { const r = this.rides[f.n - 1]; if (a) a.toss = 1; if (r) { const o = r.car.obj, k = -o.rotation.y, x = o.position.x - Math.cos(k) * 3.4, y = o.position.z - Math.sin(k) * 3.4; e.burst(x, 1.4, y, 12, ["#ffd84a", "#ff7a5a", "#8fdcff", "#c79a63"][Math.floor(this.now * 7) % 4], { speed: 5, up: 4, size: 0.24, life: 0.8, a: k + Math.PI, cone: 1 } as never); e.sparks(x - Math.cos(k) * 1.6, 0.6, y - Math.sin(k) * 1.6, 14, "#ffd27a", { speed: 5, up: 4 }); r.car.bump(3); } break; }
       case "spill": this.rides[Number(f.id) - 1]?.car.bump(8); e.burst(f.x, 0.8, f.y, 12, "#ffd84a", { speed: 4, up: 6, size: 0.16 }); this.glints.add(f.x, 0.8, f.y, 2.2); break;
-      case "block": this.breakBlock(f.x, f.y, f.a); e.burst(f.x, 0.8, f.y, 30, "#ff8a3a", { speed: 9, up: 7, size: 0.24, a: f.a, cone: 1.6 } as never); e.sparks(f.x, 0.6, f.y, 30, "#ffd27a", { speed: 8, up: 5 }); e.dust(f.x, f.y, 10); e.shake(0.5); break;
+      case "block": this.breakBlock(f.x, f.y, f.a); e.burst(f.x, 0.8, f.y, 30, "#ff8a3a", { speed: 9, up: 7, size: 0.24, a: f.a, cone: 1.6 } as never); e.sparks(f.x, 0.6, f.y, 30, "#ffd27a", { speed: 8, up: 5 }); e.dust(f.x, f.y, 10); e.shake(0.5 * close); break;
       case "prize": if (f.n) { e.confetti(f.x, 1.4, f.y, 40, { speed: 6, up: 8 } as never); e.ring(f.x, f.y, 4, "#ffd45a", 0.7, 0.06, 0.6); this.glints.add(f.x, 1.6, f.y, 3); } else { e.sparks(f.x, 1.2, f.y, 24, "#ffd45a", { speed: 5, up: 6 }); e.ring(f.x, f.y, 3, "#ffd45a", 0.6); } break;
       case "alarm": e.shake(0.8); F.hit(0.12); break;
       case "shut": e.shake(0.3); for (const r of this.rides) r.car.bump(4); break;
@@ -529,13 +545,26 @@ export class View {
     // How much is in the picture: the whole building, or you.
     const all = Math.max((P.h - 6) * 0.86 / (1 - this.below), Math.min(56, (P.w - 4) / shape)), team = Math.max(0, (self?.team || 1) - 1), own = this.carAt(self?.seat ? self.seat - 1 : team);
     let to: Shot = { x: P.w / 2, y: P.h / 2 + 0.6 + all * this.below * 0.56, zoom: all, tilt: 57, yaw: 0 }, speed = 3.4;
-    this.stage = -1; this.studio.film.depth = 9;
+    let lift = 0;
+    const leaving = this.exitShot;
+    this.exitShot = false; this.stage = -1; this.studio.film.depth = 9;
     if (!wide && a && live) {
       const near = state.stage === "alarm" && Math.hypot(own.x - a.x, own.y - a.y) < 6.5 && !ground.inside(a.x, a.y), last = near && state.slow < 1;
       to = { x: a.x, y: a.y - 0.4, zoom: this.zoom * (small ? 0.86 : 1) * upright * (state.stage === "chase" ? 1.15 : 1), tilt: 51, yaw: 0 }; speed = 8;
       // In the car: close by, looking at the road ahead.
       const ride = state.stage === "chase" ? self?.seat || self?.bumper || 0 : 0;
-      if (ride) { const c = this.carAt(ride - 1); to = { x: c.x + Math.cos(c.a) * 2.2, y: c.y + Math.sin(c.a) * 1.6 - 0.4, zoom: this.zoom * 0.88 * upright, tilt: 44, yaw: Math.cos(c.a) * -0.12 }; speed = 5; }
+      if (ride && self) {
+        const c = this.carAt(ride - 1), r = this.rides[ride - 1], distance = r.s - r.out;
+        const ahead = self.bumper ? -0.5 : 1.75;
+        to = { x: c.x + Math.cos(c.a) * ahead, y: c.y + Math.sin(c.a) * ahead - 0.4, zoom: this.zoom * 0.88 * upright, tilt: 48, yaw: Math.cos(c.a) * -0.1 }; speed = 8;
+        // Cut to the far side of the barrier, facing back towards the building.
+        if (distance > 1) {
+          this.exitShot = true; this.cut = !leaving; lift = 0.28 + r.car.obj.position.y * 0.8;
+          const yaw = Math.PI / 2 - c.a + 0.42 + Math.min(0.34, distance * 0.015);
+          to = { x: c.x, y: c.y, zoom: (shape < 1 ? 10 : 6.2) + (self.bumper ? 1.2 : 0), tilt: 20, yaw };
+          speed = 17; this.studio.film.depth = 5;
+        }
+      } else if (leaving) this.cut = true;
       // Somebody is being pulled out of the car you are at: nothing else matters now.
       const at = self?.seat || self?.pulls || (near ? team + 1 : 0), fight = state.stage === "alarm" && at ? state.cars[at - 1] : undefined;
       if (fight?.who && fight.tug > 0.04) {
@@ -551,7 +580,7 @@ export class View {
         // Somewhere in the building, all alone.
         if (this.far && t > 2) { if (t - real <= 2) this.cut = true; const x = lost[0]; if (x) { to = { x: x.x, y: x.y, zoom: (5.2 - (t - 2) * 0.5) * upright, tilt: 34, yaw: 0.2 }; const q = light.spot.value; q.set(x.x, x.y, 1, 2.6); } }
       }
-      const h = to.zoom / 2, w = h * shape; if (this.stage < 0) { to.x = w * 2 > P.w + 2 ? P.w / 2 : Math.max(w - 1.5, Math.min(P.w + 1.5 - w, to.x)); to.y = Math.max(h - (state.stage === "quiet" ? 1.5 : 4.5), Math.min(P.h + 1.5 - h, to.y)); }
+      const h = to.zoom / 2, w = h * shape; if (this.stage < 0 && !ride) { to.x = w * 2 > P.w + 2 ? P.w / 2 : Math.max(w - 1.5, Math.min(P.w + 1.5 - w, to.x)); to.y = Math.max(h - (state.stage === "quiet" ? 1.5 : 4.5), Math.min(P.h + 1.5 - h, to.y)); }
     } else if (wide && a && (state.phase === "countdown" || state.stage === "plan") && self?.inGame) {
       // First your crew and its car, and at last down to where you stand. With more time all of the building in between.
       const t = this.intro, first = state.phase === "countdown", left = first ? state.timer : state.clock, c = this.carAt(team), prize = [...state.loot.values()].find((l) => l.prize);
@@ -576,8 +605,8 @@ export class View {
     if (cam.aspect !== W / D) { cam.aspect = W / D; }
     const fog = this.scene.fog; if (fog instanceof THREE.Fog) { fog.near = far + 12; fog.far = far + 74; }
     cam.far = Math.max(90, far * 2.2 + 40); // On an upright phone the low camera stands so far back that it is inside a house on the other side of the street. What is behind the pavement is left out.
-    cam.near = Math.max(0.5, far * 0.12, state.stage === "door" && this.stage >= 0 && !this.fin ? far - 7.5 : 0); cam.updateProjectionMatrix();
-    cam.up.set(0, 1, 0); cam.position.set(s.x + jx + Math.sin(s.yaw) * Math.cos(el) * far, 0.5 + Math.sin(el) * far, s.y + jy + Math.cos(s.yaw) * Math.cos(el) * far); cam.lookAt(s.x + jx, 0.5 - this.low, s.y + jy);
+    cam.near = Math.max(0.5, far * 0.12, (this.exitShot || state.stage === "door" && this.stage >= 0) && !this.fin ? far - 7.5 : 0); cam.updateProjectionMatrix();
+    cam.up.set(0, 1, 0); cam.position.set(s.x + jx + Math.sin(s.yaw) * Math.cos(el) * far, 0.5 + lift + Math.sin(el) * far, s.y + jy + Math.cos(s.yaw) * Math.cos(el) * far); cam.lookAt(s.x + jx, 0.5 + lift - this.low, s.y + jy);
     this.feel.aim(cam, far);
     cam.updateMatrixWorld();
     const studio = this.studio; if (this.w !== W || this.h !== D) { this.w = W; this.h = D; studio.resize(W, D, small); this.mirror.resize(Math.min(960, W * 0.5), Math.min(540, D * 0.5)); }

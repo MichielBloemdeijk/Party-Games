@@ -103,8 +103,8 @@ export class Finale {
     this.t += dt; this.run.value = (this.run.value + dt * RUN) % 1000;
     this.parts.forEach((g, i) => { const x = i * STEP - (this.run.value % LONG); g.position.x = ((x + LONG / 2) % LONG + LONG) % LONG - LONG / 2; });
     const c = this.chaser(); this.police.position.set(c.x - this.at.x, Math.abs(Math.sin(now * 14)) * 0.03, c.y - this.at.y);
-    const t = (now * 2.1) % 1, blue = t < 0.5, flash = (t * 4) % 1 < 0.72; this.red.visible = !blue && flash; this.blue.visible = blue && flash;
-    cops.forEach((v, i) => v.set(c.x, c.y, i || !this.caught ? 0 : flash ? 0.9 : 0.2, blue ? 1 : 0));
+    const wave = Math.sin(now * 8), blue = wave > 0, flash = Math.abs(wave) > 0.22; this.red.visible = !blue && flash; this.blue.visible = blue && flash;
+    cops.forEach((v, i) => v.set(c.x, c.y, i || !this.caught ? 0 : 0.3 + Math.abs(wave) * 0.6, 0.5 + wave * 0.5));
   }
   dispose(): void { this.free.forEach((f) => f()); drop(this.obj); }
 }

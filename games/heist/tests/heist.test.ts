@@ -402,3 +402,67 @@ test("no simple trick beats a crew that does everything", () => {
     expect(wins, how).toBeLessThanOrEqual(1);
   }
 }, 60_000);
+
+test("the advertised theft takes the best portable item once, sounds the alarm and cannot earn another tip", () => {
+  const g = game(), [[a, p], [b, q]] = g.crew(2), d = g.sim.ground.dock(0), c = g.s.cars[0];
+  g.clear();
+  for (const [k] of g.s.players) g.put(k, g.sim.ground.dock(0, 3.5));
+  for (const [kind, value] of [["safe", 60], ["bag", 7], ["crown", 20]] as const) {
+    const id = g.sim.addLoot(kind, d.x, d.y, 0, value);
+    g.s.loot.get(id)!.prize = kind === "crown";
+    g.sim.stow(0, id);
+  }
+  expect(c.haul).toBe(20);
+  g.put(a, d); g.put(b, d);
+  g.run(DT, () => ({ a: true }));
+  g.run(g.sim.rules.stealTime);
+  expect([c.total, c.haul, g.s.got]).toEqual([67, 7, 0]);
+  expect(g.s.heat).toBeGreaterThan(0);
+  expect(g.s.loot.get(p.hold)?.prize).toBe(true);
+  expect(q.hold).toBe("");
+  expect(g.sim.offer(a, p).what).toBe("drop");
+  g.press(a, { a: true });
+  expect(p.take).toBe(0);
+});
+
+test("a guard can cut in front of a distant getaway car only once", () => {
+  const g = game(4), [[a, p]] = g.crew(1), [[b, q]] = g.crew(2);
+  g.clear(); g.sim.alarm();
+  g.put(a, g.sim.ground.dock(0)); g.press(a, { a: true });
+  const from = g.sim.ground.dock(1);
+  g.put(b, from); g.s.clock = 0.01; g.run(g.sim.mode.door + 0.2);
+  expect([p.seat, q.left, q.shortcut]).toEqual([1, true, true]);
+  const ahead = g.sim.getaway.spot(0, -g.sim.rules.shortcut, -2.6);
+  g.press(b, { c: true });
+  expect(Math.hypot(q.x - ahead.x, q.y - ahead.y)).toBeLessThan(1);
+  expect(g.sim.ground.clear(q.x, q.y, 0.3)).toBe(true);
+  g.put(b, from); g.run(0.2); g.press(b, { c: true });
+  expect(q.shortcut).toBe(false);
+  expect(g.saw("shortcut")).toBe(1);
+});
+
+test("a bumper beats staying behind even after more arrests, but a seat beats both", () => {
+  const g = game(3);
+  g.p(0).end = "left"; g.p(1).end = "bumper"; g.p(2).end = "seat";
+  g.p(1).falls = 2; g.p(2).falls = 3;
+  expect(g.sim.ranking().map(([, p]) => p.end)).toEqual(["seat", "bumper", "left"]);
+});
+
+test("an idle passenger leaves the wheel to the driver, and the bumper is safe after the jump", () => {
+  const g = game(6), [[a], [b], [c, rider]] = g.crew(1);
+  g.clear(); g.sim.alarm();
+  for (const id of [a, b]) { g.put(id, g.sim.ground.dock(0)); g.press(id, { a: true }); }
+  g.put(c, g.sim.getaway.spot(0, 2.5));
+  g.s.bins.forEach((_, i) => { g.s.bins[i] = 1; });
+  g.s.clock = 0.01; g.run(g.sim.mode.door + 0.1);
+  const car = g.s.cars[0], road = g.sim.getaway.spot(0).a;
+  expect(rider.bumper).toBe(1);
+  g.run(0.3, (id) => id === a ? { mx: -Math.sin(road), my: Math.cos(road) } : {});
+  expect(car.side).toBeLessThan(-0.9);
+  while (g.s.stage === "chase" && !car.escaped) g.run(DT);
+  expect(car.escaped).toBe(true);
+  rider.lean = car.side + 1;
+  g.press(a, { b: true });
+  expect(rider.bumper).toBe(1);
+  expect(g.saw("kick")).toBe(0);
+});

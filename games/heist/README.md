@@ -23,9 +23,9 @@ T console, H how to play, Esc menu.
 
 The last moment goes in slow motion, the doors slam shut, and everybody sees who was left behind.
 
-**The cars leave.** They drive around the building with the police behind them. From a seat you steer around the bins and throw things at the police. When the police gets you, loot falls out. Whoever has no seat can hold on to a bumper, or stays behind, throws traffic cones and picks up what falls on the road. It ends with a jump over the road block and all cars on the bridge. A car without anybody in it stays, with all its loot.
+**The cars leave.** They drive around the building with the police behind them. From a seat you steer around the bins and throw things at the police. Everyone steering shares the wheel. The arrows on the phone stick turn with the road. When the police gets you, loot falls out. Whoever has no seat can hold on to a bumper, or stays behind, throws traffic cones and picks up what falls on the road. When the road is empty, the whistle turns into **Shortcut** (Q). Use it once to cut ahead of the richest car still in town. You can try for the bumper or throw a cone. Once your car jumps the roadblock, even people on the bumper are safe. The cars meet on the bridge. A car without anybody in it stays, with all its loot.
 
-**The money.** What is in a car is shared by its crew. A seat pays the full part, a bumper 60% and staying behind 30%. Whoever carried something gets half of its value on top when that car gets away, and 40% of that when left behind. Your own money adds up over the robberies, and the richest thief wins.
+**The money.** What is in a car is shared by its crew. A seat pays the full part, a bumper 60% and staying behind 30%. Whoever carried something gets half of its value on top when that car gets away, and 40% of that when left behind. Your own money adds up over the robberies, and the richest thief wins. Ties go to the biggest take in the last robbery, then a seat, then a bumper, then the fewest arrests.
 
 | Mode | |
 |---|---|
@@ -39,7 +39,7 @@ Nobody has a fixed role, so a crew can split up as it likes.
 - **Carry.** Big things take two or three people. One can drag them, very slowly. Everybody who holds on pulls in their own direction, also people of another crew. With as many hands as the others, it goes into your car.
 - **Open.** Picking a lock is quiet, and faster together. Three dashes are quicker and loud. The vault takes longest.
 - **Look out.** A guard needs a moment to be sure of what he sees. A whistle sends him to where you are. A dash, something thrown or the goose makes him see stars.
-- **Cheat.** Take things out of the car of another crew. The red telephone sends the guards to the richest one. Or give them something: 30% of its value is yours at once, and nobody can take that away.
+- **Cheat.** At another car, check the price and the time. Tap **Steal** and stay close. You take the most valuable thing you can carry alone, or the most valuable heavy item if that is all they have. The crew gets a warning as soon as you start. Finish and the horn brings guards and raises the noise bar. You can also give fresh loot to another crew for a 30% tip. Stolen goods pay no tip. The red telephone sends the guards to the richest crew.
 - **Mind the beams.** Lasers go on and off, first of all in front of the vault. Breaking one is loud and wakes up every guard nearby.
 - **Run through things.** A dash goes right through a desk or a table. That is quick and loud, and sometimes there is money in it. Large rooms have one big thing in the middle, such as a sphinx, a fountain or a pool table. It breaks as a whole, and everybody hears that.
 - **Turn off the lights.** The fuse box stops the cameras and the lasers for a while, and guards see less.

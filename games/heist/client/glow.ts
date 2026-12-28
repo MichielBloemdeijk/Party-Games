@@ -39,7 +39,7 @@ export function lit<M extends THREE.Material>(m: M, o: { glow?: string; lift?: n
     head: `varying vec3 lmAt, lmUp; const float EDGE_ = ${EDGE}.; uniform sampler2D lmLamps, lmBeacons; uniform vec2 lmScale; uniform float lmMains, lmAlarm, lmTurn; uniform vec3 lmNight; uniform vec4 lmCops[3], lmSpot;
       // The police, and the lamp on a scene.
       vec3 lmMore(vec3 at, vec3 up, float in_) { vec3 c = vec3(0.);
-        for (int i = 0; i < 3; i++) { vec4 p = lmCops[i]; if (p.z <= 0.) continue; vec2 q = at.xz - p.xy; float f = p.z / (1. + dot(q, q) * .04) * (1. - in_ * .72); f *= .55 + .45 * dot(normalize(vec3(-q.x, 3., -q.y)), up); c += (p.w > .5 ? vec3(.12, .32, 1.9) : vec3(1.8, .1, .16)) * f; }
+        for (int i = 0; i < 3; i++) { vec4 p = lmCops[i]; if (p.z <= 0.) continue; vec2 q = at.xz - p.xy; float f = p.z / (1. + dot(q, q) * .04) * (1. - in_ * .72); f *= .55 + .45 * dot(normalize(vec3(-q.x, 3., -q.y)), up); c += mix(vec3(1.8, .1, .16), vec3(.12, .32, 1.9), p.w) * f; }
         if (lmSpot.z > 0.) { vec2 q = at.xz - lmSpot.xy; float r = length(q) / lmSpot.w; c += vec3(.95, .74, .54) * lmSpot.z * smoothstep(1.25, .35, r) * (.5 + .5 * dot(normalize(vec3(-q.x * .4 - 1.2, 2.6, -q.y * .4 + 1.6)), up)); }
         return c; }
       vec3 lmLight(vec3 at, vec3 up) {
