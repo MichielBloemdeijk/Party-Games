@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { play } from "../../../../core/client/audio.ts";
+import { crowded, play } from "../../../../core/client/audio.ts";
 import { software, solid } from "../../../../core/client/device.ts";
 import type { Mood } from "../../../../core/client/film.ts";
 import { Lamps } from "../../../../core/client/light.ts";
@@ -251,11 +251,11 @@ export class SwapShotStage extends Stage {
     const mine = f.id === this.k.me, near = mine ? 1 : this.k.near(f.x, f.y) * 0.45;
     if (f.what === "shot") { this.lastShot = f; const bx = f.x + Math.cos(f.a) * f.n, by = f.y + Math.sin(f.a) * f.n; this.shots.push({ ax: f.x + Math.cos(f.a) * 0.7, ay: f.y + Math.sin(f.a) * 0.7, bx, by, t: 0, hit: false, c: new THREE.Color(this.k.color(f.id)).multiplyScalar(1.35) }); const a = this.k.actor(f.id); if (a) { a.own.kick = 1; } const tone = this.k.color(f.id); F.glow(f.x + Math.cos(f.a), 0.95, f.y + Math.sin(f.a), 1.1, tone, 0.12, 1.8);
       // A shot that hits nobody goes out at the end of its reach.
-      if (f.n >= this.k.content().swapshot.main.range) setTimeout(() => { F.smoke(bx, 0.95, by, 3, "#e9f2ff", { speed: 0.8, up: 0.9, size: 0.42, life: 0.5, alpha: 0.6 }); F.sparks(bx, 0.95, by, 5, tone, { speed: 3, up: 2, life: 0.3, size: 0.05 }); }, 110); play("throw", near); sound("zip", near * 0.5, 1.7); }
+      if (f.n >= this.k.content().swapshot.main.range) setTimeout(() => { F.smoke(bx, 0.95, by, 3, "#e9f2ff", { speed: 0.8, up: 0.9, size: 0.42, life: 0.5, alpha: 0.6 }); F.sparks(bx, 0.95, by, 5, tone, { speed: 3, up: 2, life: 0.3, size: 0.05 }); }, 110); play("throw", near); sound("zip", crowded(near * 0.5), 1.7); }
     if (f.what === "swap") {
       // f.id is who was hit, and stood at the place where the shooter is now.
       const l = this.lastShot, by = l && l.k === "do" ? l.id : ""; if (l && by) { this.go(by, l.x, l.y, f.x, f.y, 1); this.go(f.id, f.x, f.y, l.x, l.y, -1); for (const [x, y, who] of [[f.x, f.y, by], [l.x, l.y, f.id]] as const) { const c = this.k.color(who); F.ring(x, y, 1.35, c, 0.32, 0.1, 1.5); F.sparks(x, 0.9, y, 7, c, { speed: 5, up: 4, life: 0.35, size: 0.055 }); } }
-      const me = mine || by === this.k.me; sound("zip", me ? 1 : near); play("dash", me ? 0.9 : near * 0.5, 1.6); if (mine) { F.shake(f.n ? 0.5 : 0.3); navigator.vibrate?.(f.n ? 160 : 60); if (f.n) sound("haha", 0.9); if (by) this.thief = { id: by, t: 1.6 }; } else if (me && f.n) { this.saved = 1; sound("leap", 1, 1.2); sound("whoom", 0.8, 1.6); F.shake(0.35); navigator.vibrate?.(40); }
+      const me = mine || by === this.k.me; sound("zip", me ? 0.75 : crowded(near)); play("dash", me ? 0.9 : near * 0.5, 1.6); if (mine) { F.shake(f.n ? 0.5 : 0.3); navigator.vibrate?.(f.n ? 160 : 60); if (f.n) sound("haha", 0.9); if (by) this.thief = { id: by, t: 1.6 }; } else if (me && f.n) { this.saved = 1; sound("leap", 1, 1.2); sound("whoom", 0.8, 1.6); F.shake(0.35); navigator.vibrate?.(40); }
     }
     if (f.what === "save") { this.pending = f.id; const long = f.a || f.n; this.save = { a: f.id, b: "", x: f.x, y: f.y, t: 0, long }; }
     if (f.what === "saved" && this.save && this.pending) {

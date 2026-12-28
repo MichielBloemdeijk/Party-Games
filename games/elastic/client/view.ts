@@ -171,7 +171,7 @@ export class View {
         }
         play("dash", mine || f.to.includes(me) ? 1 : near * 0.6);
         break;
-      case "fall": if (mine) F.shake(0.4); play("fall", mine ? 1 : near); break;
+      case "fall": if (mine) { F.shake(0.4); play("down"); } play("fall", mine ? 1 : near); break;
       case "out": if (f.by && state.players.get(f.by)?.team === state.players.get(me)?.team) play("ko"); break;
     }
   }

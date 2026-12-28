@@ -73,3 +73,42 @@ export function stepsOf({ war, last }: Pick<Seen, "war" | "last">, me: string): 
   const easy = steps.filter((s) => s.from < 0 && s.by.length < 2);
   return easy.length < 3 ? steps : [{ ...easy[0], all: easy, by: [] }, ...steps.filter((s) => !easy.includes(s))];
 }
+
+/** Everybody in order, the way the scores of the game count it: the winners share the first place. */
+export function standings({ sides, emperor, standing }: Pick<Seen["war"], "sides" | "emperor" | "standing">, crowns: number[], battle: boolean): { side: number; place: number; score: number; crowns: number }[] {
+  const first = new Set(battle ? [standing] : [emperor, standing]), points = (i: number) => (battle ? crowns[i] ?? 0 : sides[i].stars), rest = sides.map((_, i) => i).filter((i) => !first.has(i));
+  const row = (side: number, place: number) => ({ side, place, score: points(side), crowns: crowns[side] ?? 0 });
+  return [...[...first].map((i) => row(i, 1)), ...rest.sort((a, b) => points(b) - points(a)).map((i) => row(i, 1 + first.size + rest.filter((j) => points(j) > points(i)).length))];
+}
+
+const tenth = (v: number) => Math.round(v * 10) / 10;
+/** When the winner of the battle got ahead for good, as something you can say. Only what the graph really shows. */
+export function turning(story: Pick<Story, "crowns" | "acts">, side: number): string {
+  const rows = story.crowns, ahead = (r: number[]) => r.every((v, i) => i === side || v < r[side]);
+  if (rows.length < 4 || !ahead(rows.at(-1)!)) return "";
+  const back = rows.findLastIndex((r) => !ahead(r)), at = back * STEP;
+  // At the very start everybody has the same.
+  if (back <= 1) return "ahead from start to finish";
+  if (back >= rows.length - 4) return `took the lead in the last ${(rows.length - 1 - back) * STEP} seconds`;
+  const act = story.acts.findLastIndex((a) => a <= at + 0.01) + 1;
+  return act > 0 && act === story.acts.length ? "took the lead in the last act" : act > 0 ? `in front since act ${act}` : "";
+}
+
+/** One stretch of the story, told as a race: the score of every side at every moment, and what those moments are called. */
+export interface Leg { kind: "star" | "crown"; rows: number[][]; parts: { at: number; text: string }[] }
+export function legsOf(story: Pick<Story, "stars" | "crowns" | "acts" | "games">, battle: boolean): Leg[] {
+  const turns = story.games.filter((g) => g.turn > 0), last = story.acts.length - 1;
+  const stars: Leg = { kind: "star", rows: story.stars, parts: turns.flatMap((g, i) => (g.chapter !== turns[i - 1]?.chapter ? [{ at: i, text: `Chapter ${g.chapter}` }] : [])) };
+  const crowns: Leg = { kind: "crown", rows: story.crowns, parts: story.acts.map((at, i) => ({ at: at / STEP, text: `${battle ? "" : "Last battle: "}${i && i === last ? "last act" : `act ${i + 1}`}` })) };
+  return [...(battle ? [] : [stars]), crowns].filter((l) => l.rows.length > 3);
+}
+/** The scores somewhere between two moments. */
+export const between = (rows: number[][], at: number): number[] => { const i = Math.max(0, Math.min(rows.length - 1, Math.floor(at))), a = rows[i], b = rows[i + 1] ?? a, k = Math.min(1, at - i); return a.map((v, s) => v + (b[s] - v) * k); };
+
+/** How far somebody was behind the next one, or why they lost with the same score. */
+export function behindBy(rows: ReturnType<typeof standings>, side: number, battle: boolean, name: (side: number) => string): string {
+  const me = rows.find((r) => r.side === side), next = me && rows.findLast((r) => r.place < me.place);
+  if (!me || !next || me.place === 1) return "";
+  const d = tenth(next.score - me.score), what = battle ? "crown" : "star";
+  return d > 0 ? `${d} ${what}${d === 1 ? "" : "s"} behind ${name(next.side)}` : d < 0 ? (battle ? `More crowns than ${name(next.side)}, but no planets` : "") : `As many ${what}s as ${name(next.side)}`;
+}

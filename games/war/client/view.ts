@@ -4,19 +4,22 @@ import { ModernBody } from "../../../core/client/models.ts";
 import { planetTime } from "../../../core/client/planet.ts";
 import { Space } from "../../../core/client/space.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
-import { UNIT_IDS, type Army } from "../finale.ts";
+import { FINALE, UNIT_IDS, type Army } from "../finale.ts";
 import { homeAt } from "../map.ts";
 import type { Front, Seen } from "../schema.ts";
+import { HOLE_MEAL } from "../spec.ts";
 import { Armada, berthOf, type Trip, uploadActive } from "./armada.ts";
 import { R as MODEL, clock, makeBeam, makeHome, makePlanet, makeShield, softDot, unitShape } from "./art.ts";
 import { worldOf } from "../worlds.ts";
 import { Film } from "./film.ts";
-import { Crests } from "./emblems.ts";
+import { Crests } from "./crests.ts";
+import { clear } from "./emblems.ts";
+import { Jolt, Stream, road } from "./feast.ts";
 import { Fights, attack, type Target } from "./fights.ts";
+import { brave } from "./grip.ts";
 import { flightTime, formation, launch } from "./fleets.ts";
 import { Belts, Borders, Hole, Lines, RING, Rings, Traffic, makeDepths, makeSuns, pixel, type Line } from "./galaxy.ts";
 import { MODELS, unitModel } from "./models.ts";
-import type { Podium } from "./podium.ts";
 import { makeTown, type Town } from "./town.ts";
 import { PLOT } from "./landmark.ts";
 import { R, Studio, World, sky } from "./worlds.ts";
@@ -25,14 +28,17 @@ import { R, Studio, World, sky } from "./worlds.ts";
 export const S = 16;
 /** Screens are wide, so the map is too. On a phone that is held upright the camera turns, and the long side goes up. */
 export const WIDE = 1.36;
-const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 7.6, FAR = 330, TILT = [0.24, 1.02, 1.22] as const;
+const MAX = 420, SPARKS = 500, EDGE = 62, NEAR = 7.6, FAR = 330, TILT = [0.24, 1.02, 1.22] as const, TURNS = [0, 0.1, -0.1, 0.2, -0.2, 0.3, -0.3, 0.4, -0.4, 0.5, -0.5, 0.6, -0.6];
 /** The sun is on the left and in front, so that every planet has a day and a night. */
 const SUN = new THREE.Vector3(-0.8, 0.42, 0.36).normalize();
+/** Everything that you choose or order. */
+const ORDER = "#f6fbff";
+const EMBER = new THREE.Color("#ff8a4a"), HOT = new THREE.Color("#ff7a2c");
 const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** Not everything lies in one flat plane. */
 const lift = (i: number) => Math.sin(i * 2.4 + 0.6) * 2.1;
 interface Spark { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; size: number; c: THREE.Color; still?: boolean }
-interface Globe { world: World; obj: THREE.Group; top: THREE.Group; free: () => void; town: Town | null; townKey: string; /** What stands on it, and how it looks from far. */ building: string; level: number; sign: THREE.Object3D | null; key: string; kind: string; x: number; y: number; z: number; gone: number; moon: World | null; moonSize: number; /** Signs and rings that are only for who looks closer. */ more: THREE.Group; detail: number; shade: number; owner: number; color: string }
+interface Globe { world: World; obj: THREE.Group; top: THREE.Group; free: () => void; town: Town | null; townKey: string; /** What stands on it, and how it looks from far. */ building: string; level: number; sign: THREE.Object3D | null; key: string; kind: string; x: number; y: number; z: number; /** Seconds since the black hole took it, below zero as long as it is there. */ gone: number; /** How long its last trip takes. */ fall: number; moon: World | null; moonSize: number; /** Signs and rings that are only for who looks closer. */ more: THREE.Group; detail: number; shade: number; owner: number; color: string }
 interface Home { isle: World | null; key: string; obj: THREE.Group; free: () => void; bodies: { body: ModernBody; x: number }[]; x: number; y: number; z: number }
 export interface Wall { x0: number; y0: number; x1: number; y1: number }
 const tall = () => innerHeight > innerWidth * 1.15;
@@ -69,6 +75,8 @@ export class WarView {
   }
   private toward = new THREE.Vector3();
   get holeSize(): number { return this.hole.want; }
+  /** The middle of the black hole on the screen, and how wide its dark part is, in pixels. */
+  holeSpot(): { x: number; y: number; r: number } { const p = this.project(this.tmp.set(0, 0, 0)); return { x: p.x, y: p.y, r: 3.05 * this.hole.want * innerHeight / 2 / Math.tan(this.camera.fov * Math.PI / 360) / Math.max(1, this.camera.position.length()) }; }
   private laneKey = ""; private routeKey = ""; private ringKey = "";
   private units = UNIT_IDS.map((u) => { const m = new THREE.InstancedMesh(unitShape(u), new THREE.MeshLambertMaterial({ color: "#fff", flatShading: true, emissive: "#30364a" }), MAX); m.frustumCulled = false; m.count = 0; return m; });
   /** The parts of the units that are the same for everybody, once the models are here. */
@@ -108,7 +116,7 @@ export class WarView {
     this.fights = new Fights(this.scene); this.scene.add(this.fights.obj);
     this.armada = new Armada((i, out) => { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; return out.set(o?.x ?? 0, o?.y ?? 0, o?.z ?? 0); }, this.fights, { flash: (p, c, big) => this.flash(p, c, big) });
     this.armada.hostile = (a, b) => a !== b && !this.allies.some((p) => p === `${a}-${b}` || p === `${b}-${a}`);
-    this.scene.add(new THREE.HemisphereLight("#9fb4ff", "#2c2350", 0.85), key, rim, warm, this.space.obj, makeDepths(this.renderer), makeSuns(SUN), this.belts.obj, this.borders.mesh, this.crests.mesh, this.lanes.mesh, this.routes.mesh, this.traffic.points, this.rings.mesh, this.hole.obj, this.beam, this.armada.obj, ...this.units);
+    this.scene.add(new THREE.HemisphereLight("#9fb4ff", "#2c2350", 0.85), key, rim, warm, this.space.obj, makeDepths(this.renderer), makeSuns(SUN), this.belts.obj, this.borders.mesh, this.crests.mesh, this.lanes.mesh, this.routes.mesh, this.traffic.points, this.stream.points, this.rings.mesh, this.hole.obj, this.beam, this.armada.obj, ...this.units);
     this.beam.visible = false; this.beam.scale.set(R / MODEL, R / MODEL * 1.6, R / MODEL);
     this.studio = new Studio(this.renderer);
     this.moon = new World("rock", 91, 1); this.studio.add(this.moon);
@@ -161,10 +169,12 @@ export class WarView {
     this.camera.position.set(o.x + Math.sin(o.yaw) * c, this.aim.y + Math.sin(a) * o.d, o.z + Math.cos(o.yaw) * c); this.camera.up.set(0, 1, 0); this.camera.lookAt(this.aim);
   }
   private level = 0;
+  /** How far the whole map is turned. */
+  swing = 0;
   /** Moves the camera so that these places fit between the panels, as big as they can. The corners of the map are empty, so panels may be there. */
   fit(at: { x: number; y: number; z: number }[], most = this.front && tall() ? FAR * 1.8 : FAR): void {
     if (!at.length) return;
-    const W = innerWidth, H = innerHeight, yaw = tall() ? Math.PI / 2 : 0, fov = this.camera.fov, o = { x: 0, z: 0, d: 0, yaw }, v = new THREE.Vector3(), n = at.length, px = new Float32Array(n), py = new Float32Array(n), pr = new Float32Array(n), { side, low } = this.room;
+    const W = innerWidth, H = innerHeight, yaw = (tall() ? Math.PI / 2 : 0) + this.swing, fov = this.camera.fov, o = { x: 0, z: 0, d: 0, yaw }, v = new THREE.Vector3(), n = at.length, px = new Float32Array(n), py = new Float32Array(n), pr = new Float32Array(n), { side, low } = this.room;
     let mx = 0, mz = 0; for (const p of at) { mx += p.x / n; mz += p.z / n; }
     const measure = () => { this.place(o); this.camera.updateMatrixWorld(); at.forEach((p, i) => { v.set(p.x, p.y, p.z); pr[i] = R * 1.5 * H / (2 * Math.tan(Math.PI / 9) * this.camera.position.distanceTo(v)); v.project(this.camera); px[i] = v.z > 1 ? -9e3 : (v.x + 1) / 2 * W; py[i] = (1 - v.y) / 2 * H; }); };
     // How much is covered when everything moves this many pixels.
@@ -206,6 +216,12 @@ export class WarView {
   watch(i: number): void { const o = this.globes[i], w = innerWidth / innerHeight; if (!o) return; this.near_ = null; this.target = null; this.back = { ...this.rest }; const d = Math.min(38, 22 * Math.max(1, 1.25 / w)), at = (yaw: number) => ({ x: o.x - Math.sin(yaw) * 0.6, z: o.z - Math.cos(yaw) * 0.6, d, yaw }); this.goal = at(this.free(i, at, this.rest.yaw)); }
   /** Something from a list: a step closer, unless you are close already. */
   visit(i: number): void { const o = i < 0 ? this.homes[-1 - i] : this.globes[i]; if (!o) return; const d = Math.min(this.goal.d, this.rest.d * 0.5); this.near_ = d < 26 ? i : null; this.back = { ...this.rest }; this.target = null; this.goal = { x: o.x, z: o.z, d, yaw: this.goal.yaw }; }
+  /** Turns the map so that everything on it gets as big as it can be. Homes stand in a ring, and on a wide screen two of them would be behind the panels. */
+  widest(): void {
+    let best = 0, most = 0;
+    for (const turn of TURNS) { this.swing = turn; this.show(); const gap = this.gap() * (turn ? 1 : 1.04); if (gap > most) { most = gap; best = turn; } }
+    this.swing = best;
+  }
   /** The smallest distance in pixels between two things to tap, when the camera has arrived. */
   gap(): number {
     this.place(this.goal); this.camera.updateMatrixWorld(); const all = [...this.places()].map((p) => this.project(new THREE.Vector3(p.x, p.y, p.z))); let least = 1e9;
@@ -305,8 +321,9 @@ export class WarView {
     // A new war has another map. One of the same size looks the same, but its homes are somewhere else, and what the black hole ate is back.
     if (this.globes.length !== war.planets.length || this.homes.length !== n || this.globes.some((g, i) => Math.abs(g.x - war.planets[i].x * S * WIDE) > 0.01 || (g.gone >= 0 && !front?.nodes[i].gone))
       || this.homes.some((h, i) => { const at = homeAt(war.sides[i].seat, n); return Math.hypot(h.x - at.x * S * WIDE, h.z - at.y * S) > 0.01; })) this.clear();
-    this.again = () => this.update(seen, front, colors, skins, faces, marks);
-    this.colors = colors.map((c) => new THREE.Color(c));
+    const given = colors; this.again = () => this.update(seen, front, given, skins, faces, marks);
+    colors = colors.map(clear); this.colors = colors.map((c) => new THREE.Color(c));
+    let meal = 0;
     war.planets.forEach((p, i) => {
       const f = front?.nodes[i], owner = f ? f.owner : p.owner, building = f ? f.building : p.building, kind = worldOf(eco ? p.kind : "", i), old = this.globes[i];
       let g = old;
@@ -314,13 +331,13 @@ export class WarView {
       if (!g) {
         const world = new World(kind, i + 1), obj = new THREE.Group(), top = new THREE.Group();
         obj.add(world.obj); this.studio.add(world);
-        g = this.globes[i] = { world, obj, top, free: () => {}, town: null, townKey: "", building: "", level: 0, sign: null, key: "", kind, x: p.x * S * WIDE, y: lift(i), z: p.y * S, gone: f?.gone ? 9 : -1, moon: null, moonSize: 0, more: new THREE.Group(), detail: 0, shade: 0, owner: -1, color: "" };
+        g = this.globes[i] = { world, obj, top, free: () => {}, town: null, townKey: "", building: "", level: 0, sign: null, key: "", kind, x: p.x * S * WIDE, y: lift(i), z: p.y * S, gone: f?.gone ? 9 : -1, fall: 0, moon: null, moonSize: 0, more: new THREE.Group(), detail: 0, shade: 0, owner: -1, color: "" };
         obj.position.set(g.x, g.y, g.z); world.obj.rotation.y = i * 1.3;
         const l = Math.hypot(g.x, g.z); world.warm(new THREE.Vector3(-g.x / l, 0, -g.z / l), 0.5 * Math.min(1, (24 / l) ** 2));
         if (i % 3 === 1) { g.moonSize = R * (0.16 + 0.05 * (i % 4)); g.moon = new World("rock", 91, g.moonSize); obj.add(g.moon.obj); }
         world.obj.add(top); this.scene.add(obj);
       }
-      if (f?.gone && g.gone < 0) { g.gone = 0; this.ripple(i, "#ff7a4d"); }
+      if (f?.gone && g.gone < 0 && !this.later) { g.gone = 0; g.fall = HOLE_MEAL.first + meal++ * HOLE_MEAL.next; g.obj.matrixAutoUpdate = false; this.jolt.bump(0.25); this.burst(this.spot(i), EMBER, 26, R); }
       const color = owner >= 0 ? colors[owner] : "", look = { seed: i, world: kind, owner: color, grey: still, gold: war.gold === i && war.twists.includes("gold"), building, level: f ? f.level : p.level, wonder: p.wonder, laws: front ? 0 : p.laws.length, shield: !front && p.shield, dark: !front && p.dark };
       const key = JSON.stringify([look, MODELS.ready]);
       if (g.key === key) return;
@@ -351,7 +368,7 @@ export class WarView {
         this.durations.set(m, group ? flightTime(front, m.from, m.to, group.speed) : Infinity);
       }
     }
-    this.front = front; this.allies = seen.war.pacts ?? [];
+    this.front = front; this.brave = war.sides.map((_, k) => brave(front, k)); this.allies = seen.war.pacts ?? [];
     this.drawLanes(seen, front, colors, marks.side ?? -1);
     const mapIndex = (i: number) => i < war.planets.length ? i : war.planets.length - 1 - i;
     this.drawRoutes(front ? [...marks.targets].map((i) => ({ from: mapIndex(marks.selected), to: mapIndex(i), you: true })) : marks.routes);
@@ -368,6 +385,8 @@ export class WarView {
   }
   private front: Front | null = null;
   private allies: string[] = [];
+  /** Sides without any planet hit harder, so their ships burn. */
+  private brave: boolean[] = [];
   private colors: THREE.Color[] = [];
   private dropHome(h: Home): void { this.scene.remove(h.obj); h.free(); h.isle?.dispose(); for (const b of h.bodies) { h.obj.remove(b.body.obj); b.body.dispose(); } }
   private dropGlobe(g: Globe): void { this.scene.remove(g.obj); this.studio.drop(g.world); g.free(); g.town?.free(); g.world.dispose(); g.moon?.dispose(); }
@@ -381,18 +400,18 @@ export class WarView {
   }
   private drawRings(seen: Seen, front: Front | null, marks: Marks): void {
     const { war } = seen, still = seen.stage === "wait", list: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[] = [], add = (i: number, kind: number, c: THREE.ColorRepresentation, k = 1, r = R * 1.9) => list.push({ at: this.spot(i), r, color: new THREE.Color(c).multiplyScalar(k), kind });
-    // One ring says one thing: thin is where you can go, gold is what you chose, and white is what you point at.
+    // One ring says one thing: thin is where you can go, and white is what you chose or point at. White, because no empire has that colour.
     const eye = marks.hover ?? -1, asked = marks.selected >= 0 ? marks.selected : eye, land = !front && war.twists.includes("regions") && war.planets[asked] ? war.planets[asked].region : -1;
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) return;
       if (land >= 0 && war.planets[i].region === land) add(i, RING.region, "#ffe9b8", 0.9, R * 2.5);
       if (g.owner >= 0 && !still) add(i, RING.owner, g.color, 0.95);
       if (front?.nodes[i].doomed) add(i, RING.doomed, "#ffffff", 1.25, R * 2.25);
-      if (marks.mine === i || (front && marks.selected === i)) add(i, RING.chosen, "#ffc94d", 1.3, R * 2.15);
+      if (marks.mine === i || (front && marks.selected === i)) add(i, RING.chosen, ORDER, 1.15, R * 2.15);
       else if (marks.selected === i || eye === i) add(i, RING.look, "#ccfaff", 1.3, R * 2.15);
       else if (marks.targets.has(i) || marks.reach.has(i)) add(i, RING.reach, this.colors[marks.side ?? -1] ?? "#dfeaff", 1, R * 2.35);
     });
-    this.homes.forEach((_, k) => { if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, "#ffd166", 1.25, R * 2.3); });
+    this.homes.forEach((_, k) => { if (this.brave[k]) add(-1 - k, RING.brave, HOT, 1, R * 2.9); if (marks.selected === this.globes.length + k) add(-1 - k, RING.chosen, ORDER, 1.15, R * 2.3); });
     const key = JSON.stringify(list.map((o) => [o.at.x, o.at.z, o.r, o.color, o.kind]));
     if (key !== this.ringKey) { this.ringKey = key; this.rings.set(list); }
   }
@@ -415,7 +434,7 @@ export class WarView {
     const key = JSON.stringify(all);
     if (key === this.routeKey) return;
     this.routeKey = key;
-    this.routes.set(all.filter((r) => r.from !== r.to).map((r) => { const a = this.spot(r.from), b = this.spot(r.to), w = b.clone().sub(a).normalize(); return { a: a.addScaledVector(w, R * 1.4), b: b.addScaledVector(w, -R * 1.4), color: new THREE.Color(r.you ? "#ffc94d" : "#7fe0ff"), width: r.you ? 0.5 : 0.36, flow: 1, arc: r.you ? 5 : 3 }; }));
+    this.routes.set(all.filter((r) => r.from !== r.to).map((r) => { const a = this.spot(r.from), b = this.spot(r.to), w = b.clone().sub(a).normalize(); return { a: a.addScaledVector(w, R * 1.4), b: b.addScaledVector(w, -R * 1.4), color: new THREE.Color(r.you ? ORDER : "#7fe0ff"), width: r.you ? 0.5 : 0.36, flow: 1, arc: r.you ? 5 : 3 }; }));
   }
 
   // ---------------------------------------------------------------- what happens
@@ -471,6 +490,29 @@ export class WarView {
   /** How much the picture streaks. */
   set rush(v: number) { if (this.film) this.film.look.rush = v; }
   land(): void { this.people = []; this.flying = null; this.again?.(); }
+  private stream = new Stream(pixel, R); private jolt = new Jolt(); private fall = { x: 0, z: 0 }; private pull = 0;
+  /** The hole waits with its meal, because something else is on the screen: the game between two acts. */
+  later = false;
+  /** The black hole is busy with a planet. */
+  get eating(): boolean { return this.globes.some((g) => g.gone >= 0 && g.gone < g.fall + HOLE_MEAL.tremble); }
+  /** Called for every planet that is gone for good. */
+  swallowed: (() => void) | null = null;
+  /** Another one is down: the hole swells, and everything shakes. */
+  private gulp(): void { this.hole.swell(0.16); this.jolt.bump(0.8); this.wave(this.p0.set(0, 0, 0), EMBER, 4); this.flash(this.p0, EMBER, 4); this.swallowed?.(); }
+  /** One of the last seconds: the hole beats like a heart. */
+  beat(): void { this.hole.swell(0.1); }
+  /** The battle is over: light runs over the whole map. */
+  finish(): void { this.hole.swell(0.45); this.jolt.bump(1.1); this.p0.set(0, 0, 0); this.flash(this.p0, EMBER, 9); for (const r of [3, 9, 16]) this.wave(this.p0, r === 9 ? EMBER : new THREE.Color("#ffe2ae"), r); }
+  /** Somebody held everything until the end: their colour runs from planet to planet. */
+  triumph(side: number): void { this.globes.forEach((g, i) => { if (g.gone < 0) setTimeout(() => this.ripple(i, `#${this.colors[side]?.getHexString() ?? "ffffff"}`), i * 70); }); }
+  private feast(dt: number): void {
+    const f = this.front, eats = this.eating, left = f && f.phase === "map" && f.pause <= 0 && f.act < f.acts && f.left < FINALE.warning ? 1 - f.left / FINALE.warning : -1, to = eats ? 1 : left < 0 ? 0 : 0.3 + 0.7 * left * left;
+    this.pull += (to - this.pull) * Math.min(1, dt * (to ? 2 : 5));
+    if (f && left >= 0) this.stream.from(this.globes.filter((g, i) => g.gone < 0 && f.nodes[i].doomed));
+    this.stream.update(this.pull);
+    // Nobody can give orders now. Whoever moves the map or looks at something keeps the camera.
+    this.jolt.update(dt, eats && !!f && f.pause > 0 && this.k === 0 && Math.abs(this.goal.d - this.rest.d) < 1 && Math.hypot(this.goal.x - this.rest.x, this.goal.z - this.rest.z) < 1);
+  }
   ripple(i: number, color: string): void {
     const p = this.spot(i), c = new THREE.Color(color);
     this.wave(p, c, R * 1.2); this.burst(p, c, 30, R);
@@ -490,12 +532,13 @@ export class WarView {
   wreck(i: number, color: string): void { const o = this.spot(i), l = Math.hypot(o.x, o.z) || 1, r = R * this.grow * 2.35 + 1.2, a = (Math.random() - 0.5) * 0.9, c = Math.cos(a), k = Math.sin(a), x = (o.x * c - o.z * k) / l, z = (o.x * k + o.z * c) / l; this.fights.boom(this.p0.set(o.x + x * r, o.y + 0.5, o.z + z * r), this.front ? 0.6 : 1 + this.far * 0.9, new THREE.Color(color), new THREE.Vector3(-z, 0.05, x).normalize()); }
 
   private q0 = new THREE.Quaternion(); private p0 = new THREE.Vector3();
+  private leaned = { x: 0, z: 0, d: 0, yaw: 0 };
   private aimCamera(dt: number): void {
     const l = this.look, g = this.goal, k = 1 - Math.exp(-dt * (this.lit ? 8 : 5.5));
     // In depth it goes by steps of the same size for the eye, so that zooming never seems to rush.
     l.d = Math.exp(mix(Math.log(l.d), Math.log(g.d), k)); l.x = mix(l.x, g.x, k); l.z = mix(l.z, g.z, k); l.yaw = mix(l.yaw, g.yaw, k);
     const n = this.nearest(l.x, l.z); this.level = mix(this.level, n?.y ?? 0, k);
-    this.place(l);
+    if (this.jolt.still) this.place(l); else { const o = this.leaned, e = this.jolt.lean * HOLE_MEAL.lean; o.x = l.x * (1 - e * 2); o.z = l.z * (1 - e * 2); o.d = l.d * (1 - e); o.yaw = l.yaw; this.place(o); this.jolt.shake(this.camera.position, o.d); }
     this.k = this.want > this.k ? Math.min(this.want, this.k + dt * this.pace_) : Math.max(this.want, this.k - dt * this.pace_);
     let fov = 40;
     if (this.k > 0 && this.other) { const e = this.k * this.k * this.k * (this.k * (this.k * 6 - 15) + 10); const c = this.camera, o = this.other;
@@ -515,21 +558,23 @@ export class WarView {
   private inWay(p: THREE.Vector3): number { const e = this.camera.position, f = this.ahead.set(0, 0, -1).applyQuaternion(this.camera.quaternion), t = Math.min(9, Math.max(0, f.dot(this.tmp.subVectors(p, e)))), d = this.tmp.copy(e).addScaledVector(f, t).distanceTo(p); return this.k > 0.5 ? step(2.2, 4.4, d) : step(1.6, 3.2, d); }
   /** Something that moves with every picture, such as the ship that you fly. */
   extra: ((dt: number, T: number) => void) | null = null;
-  render(dt: number, podium?: Podium): void {
+  render(dt: number): void {
     this.renderer.info.reset();
-    if (podium) { podium.draw(dt, this.renderer, this.scene.background); return; }
     const now = performance.now(), T = (clock.value += dt);
-    sky.t.value = T; this.extra?.(dt, T); this.aimCamera(dt);
+    sky.t.value = T; this.extra?.(dt, T); this.feast(dt); this.aimCamera(dt);
     const eye = this.camera.position, far = this.far, grow = this.grow;
     planetTime.value += dt; this.space.update(dt, this.camera, this.renderer.domElement.height); pixel.value = this.renderer.domElement.height / 2 / Math.tan(this.camera.fov * Math.PI / 360);
-    this.hole.update(dt, this.camera, 0.62 - 0.2 * this.k); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, (1 - 0.72 * this.k) * mix(0.42, 1, step(12, 48, this.k > 0.5 ? 60 : this.look.d)));
+    this.hole.update(dt, this.camera, 0.62 - 0.2 * this.k + 0.3 * this.pull); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, (1 - 0.72 * this.k) * mix(0.42, 1, step(12, 48, this.k > 0.5 ? 60 : this.look.d)));
     const close: { w: World; d: number; i: number }[] = [], busy: { i: number; owner: number }[] = [];
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) {
-        // Into the black hole, in a spiral.
-        g.gone += dt; const e = Math.min(1, g.gone / 3), a = Math.atan2(g.z, g.x) + e * e * 5, r = Math.hypot(g.x, g.z) * (1 - e * e);
-        g.obj.visible = e < 1; g.obj.position.set(Math.cos(a) * r, g.y * (1 - e), Math.sin(a) * r); g.obj.scale.set((1 - e * 0.9) * grow, (1 - e * 0.95) * grow, (1 - e * 0.9) * grow);
-        if (e < 1) g.world.update(dt, 99);
+        // It trembles, and then it is torn off in a spiral. The closer it gets, the longer it is.
+        const was = g.gone; g.gone += dt; const e = Math.min(1, Math.max(0, g.gone - HOLE_MEAL.tremble) / (g.fall || 1)), e2 = e * e, fear = Math.min(1, g.gone / HOLE_MEAL.tremble) * (1 - e) * 0.16; g.obj.visible = e < 1;
+        if (e < 1) {
+          road(g.x, g.z, e, this.fall); const { x, z } = this.fall, l = Math.hypot(x, z) || 1, c = x / l, k = z / l, long = 1 + e2 * 2.4, size = grow * (1 - e2 * e * 0.8), thin = size / Math.sqrt(long), dl = size * long - thin;
+          g.obj.matrix.set(thin + dl * c * c, 0, dl * c * k, x + Math.sin(g.gone * 71 + i) * fear, 0, thin, 0, g.y * (1 - e), dl * c * k, 0, thin + dl * k * k, z + Math.sin(g.gone * 83 + i) * fear, 0, 0, 0, 1);
+          g.world.update(dt, 99);
+        } else if (was < g.fall + HOLE_MEAL.tremble && was < 8) { this.gulp(); }
         return;
       }
       const apart = Math.hypot(eye.x - g.x, eye.y - g.y, eye.z - g.z) / (R * grow);
@@ -572,12 +617,12 @@ export class WarView {
   // Armies are immutable between snapshots from the server.
   private formations = new WeakMap<Army, number[]>();
   private o = new THREE.Object3D();
-  private put(u: number, x: number, y: number, z: number, face: number, bank: number, size: number, c: THREE.Color, dive = 0): void {
+  private put(u: number, x: number, y: number, z: number, face: number, bank: number, size: number, c: THREE.Color, dive = 0, hot = false): void {
     const m = this.units[u];
     if (m.count >= MAX) return;
     this.o.position.set(x, y, z); this.o.rotation.set(dive, face, bank, "YXZ"); this.o.scale.setScalar(size); this.o.updateMatrix();
     m.setMatrixAt(m.count, this.o.matrix); m.setColorAt(m.count, c); m.count++;
-    this.armada.flames.put(this.o.matrix, 0, 0.02, -0.32, 0.07, 0.75, this.fire);
+    if (hot) this.armada.flames.put(this.o.matrix, 0, 0.02, -0.3, 0.13, 1.5, HOT); else this.armada.flames.put(this.o.matrix, 0, 0.02, -0.32, 0.07, 0.75, this.fire);
   }
   private fire = new THREE.Color("#5fc0ff");
   private travel = 0;
@@ -586,20 +631,20 @@ export class WarView {
   /** The armies of the finale. */
   private drawUnits(dt: number, T: number): void {
     for (const m of this.units) m.count = 0;
-    const f = this.front, big = 1.5 + this.far * 1.5, grow = this.grow;
+    const f = this.front, big = 1.5 + this.far * 1.95, grow = this.grow;
     if (f) {
       this.armada.flames.begin();
       const ships = (army: Army, limit: number) => { let l = this.formations.get(army); if (!l) { l = formation(army, limit); this.formations.set(army, l); } return l; }, at = (i: number, out: THREE.Vector3) => this.spot(i < this.globes.length ? i : -1 - (i - this.globes.length), out);
       f.nodes.forEach((v, i) => {
         if (v.gone) return;
         const sides = Object.keys(v.armies).map(Number), fight = sides.length > 1, part = Math.PI * 2 / Math.max(1, sides.length), c = at(i, this.a), r = R * grow * 1.95;
-        if (!fight) { sides.forEach((s, k) => { const list = ships(v.armies[s], 9); list.forEach((u, n) => { const a = T * 0.22 + k * part + (n / list.length) * part; this.put(u, c.x + Math.cos(a) * r, c.y + 0.4 + Math.sin(T * 2 + n * 2) * 0.25, c.z - Math.sin(a) * r, a + Math.PI, 0.35, big, this.colors[s]); }); }); return; }
+        if (!fight) { sides.forEach((s, k) => { const list = ships(v.armies[s], 9); list.forEach((u, n) => { const a = T * 0.22 + k * part + (n / list.length) * part; this.put(u, c.x + Math.cos(a) * r, c.y + 0.4 + Math.sin(T * 2 + n * 2) * 0.25, c.z - Math.sin(a) * r, a + Math.PI, 0.35, big, this.colors[s], 0, this.brave[s]); }); }); return; }
         // Every side has its own corner, on the outer side of the planet. From there they dive at the others in pairs.
         const l = Math.hypot(c.x, c.z) || 1, ox = c.x / l, oz = c.z / l, rr = R * grow * 2.3 + big, half = 2.5 * (1 + this.far * 0.6), px = c.x + ox * rr, pz = c.z + oz * rr;
         const corner = (k: number, out: THREE.Vector3) => { const a = (k / sides.length) * Math.PI * 2, x = Math.cos(a) * half, z = sides.length > 2 ? Math.sin(a) * half : 0; return out.set(px - oz * x + ox * z, c.y + 0.6, pz + ox * x + oz * z); };
         sides.forEach((s, k) => {
           const list = ships(v.armies[s], Math.max(2, Math.floor(10 / sides.length))), to = (k + 1 + (Math.floor(T / 6) % (sides.length - 1))) % sides.length; corner(k, this.b); corner(to, this.p1);
-          list.forEach((u, n) => { const g = this.run; attack(n + k, this.b, this.p1, T + k * 1.3, big, g); this.put(u, g.p.x, g.p.y, g.p.z, Math.atan2(g.way.x, g.way.z), g.bank, big, this.colors[s], -Math.asin(g.way.y)); const mark = (this.marks[`${i}/${s}/${n}`] ??= { p: new THREE.Vector3(), way: new THREE.Vector3(), size: 1, round: 0 }); mark.p.copy(g.p); mark.way.copy(g.way); mark.size = big * 0.46; mark.gone = false; mark.round = this.round; if (g.fires && Math.random() < dt * 7) { const other = this.marks[`${i}/${sides[to]}/${Math.floor(Math.random() * 3)}`]; if (other && !other.gone) this.fights.shoot(g.p, other, this.colors[s], 1); } });
+          list.forEach((u, n) => { const g = this.run; attack(n + k, this.b, this.p1, T + k * 1.3, big, g); this.put(u, g.p.x, g.p.y, g.p.z, Math.atan2(g.way.x, g.way.z), g.bank, big, this.colors[s], -Math.asin(g.way.y), this.brave[s]); const mark = (this.marks[`${i}/${s}/${n}`] ??= { p: new THREE.Vector3(), way: new THREE.Vector3(), size: 1, round: 0 }); mark.p.copy(g.p); mark.way.copy(g.way); mark.size = big * 0.46; mark.gone = false; mark.round = this.round; if (g.fires && Math.random() < dt * 7) { const other = this.marks[`${i}/${sides[to]}/${Math.floor(Math.random() * 3)}`]; if (other && !other.gone) this.fights.shoot(g.p, other, this.colors[s], 1); } });
         });
         if (Math.random() < dt * 0.55) { const s = sides[Math.floor(Math.random() * sides.length)], one = this.marks[`${i}/${s}/0`]; if (one && !one.gone) this.fights.boom(one.p, 0.55 + this.far * 0.5, this.colors[s]); }
       });
@@ -611,7 +656,7 @@ export class WarView {
       for (const m of f.moves) {
         const t = Math.min(1, m.at + this.travel / this.durations.get(m)!);
         const a = at(m.from, this.a), b = at(m.to, this.b), face = Math.atan2(b.x - a.x, b.z - a.z), sx = Math.cos(face), sz = -Math.sin(face), x = mix(a.x, b.x, t), y = mix(a.y, b.y, t) + Math.sin(t * Math.PI) * 1.6, z = mix(a.z, b.z, t);
-        ships(m.army, 5).forEach((u, n) => { const row = Math.ceil(n / 2), wing = row * (n % 2 ? -1 : 1) * 0.95 * big * 0.62, back = row * 0.9 * big * 0.7; this.put(u, x + sx * wing - Math.sin(face) * back, y + Math.sin(T * 3 + n) * 0.12, z + sz * wing - Math.cos(face) * back, face, Math.sin(T * 1.1 + n) * 0.12, big * 1.15, this.colors[m.side]); });
+        ships(m.army, 5).forEach((u, n) => { const row = Math.ceil(n / 2), wing = row * (n % 2 ? -1 : 1) * 0.95 * big * 0.62, back = row * 0.9 * big * 0.7; this.put(u, x + sx * wing - Math.sin(face) * back, y + Math.sin(T * 3 + n) * 0.12, z + sz * wing - Math.cos(face) * back, face, Math.sin(T * 1.1 + n) * 0.12, big * 1.15, this.colors[m.side], 0, this.brave[m.side]); });
       }
       this.armada.flames.end();
     }

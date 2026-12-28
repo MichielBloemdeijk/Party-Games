@@ -517,7 +517,8 @@ test("a restored round waits for people before opening and keeps the choices at 
 test("restoring the final seconds of a war cannot crown a winner in an empty room", () => {
   const w = start(["ann", "bob", "cat"]);
   w.sim.startMatch();
-  w.run(3600, () => w.sim.stage === "finale" && w.sim.front!.state.act === w.sim.front!.state.acts && w.sim.front!.state.left < 2);
+  // Straight to the last seconds, because whoever holds every planet can end it before those.
+  w.run(3600, () => { const f = w.sim.front?.state; if (w.sim.stage !== "finale" || f!.act !== f!.acts || f!.phase !== "map" || (w.sim as any).pause > 0) return false; f!.left = 1.95; return true; });
   w.sim.removePlayer("ann");
   const next = start([]);
   next.sim.restore(JSON.parse(JSON.stringify(w.sim.unsaved())));
