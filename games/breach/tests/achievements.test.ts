@@ -23,7 +23,7 @@ function match(seed = 4) {
   const p = (id: string) => s.state.players.get(id)!, cell = (x: number, y: number) => Math.floor(y) * s.cave.w + Math.floor(x);
   const put = (x: number, y: number, c: number) => (s as any).set(cell(x, y), c);
   const run = (seconds: number, id = "ann", c: Partial<Command> = {}) => { for (let t = 0; t < seconds - 1e-9; t += DT) { s.apply(id, { ...IDLE, ...c }, DT); s.tick(DT); } };
-  const open = () => { s.state.timer = s.mode.prepare; run(DT * 2); };
+  const open = () => { s.state.timer = s.mode.prepare; run(DT * 2); s.state.timer = s.mode.prepare + s.rules.wallCalm; run(DT); };
   /** Somebody stands in lava, and has almost had it. */
   const burn = (id: string) => { Object.assign(p(id), { x: 8.5, y: 12.5, hp: 1 }); put(8, 12, CELL.HAZARD); run(0.2); };
   const earned = (id: string) => got.filter((g) => g.startsWith(`${id} `)).map((g) => g.split(" ")[1]);
@@ -62,6 +62,14 @@ test("taking out 2 while you are the last one, without a core", () => {
   const m = match();
   for (const foe of ["bob", "dan"]) { m.sim.loadLevel(); m.p("cat").alive = false; m.sim.state.cores[1] = 0; m.sim.hurt(foe, 999, "ann"); }
   expect(m.earned("alone")).toEqual([]);
+});
+
+test("lava cannot drain health or give an achievement during the wall truce", () => {
+  const { sim, p, burn, earned } = match();
+  sim.state.timer = sim.mode.prepare;
+  burn("bob");
+  expect(p("bob").hp).toBeGreaterThan(0);
+  expect(earned("lava")).toEqual([]);
 });
 
 test("lava finishes whoever you pushed, or whoever walks in alone", () => {
