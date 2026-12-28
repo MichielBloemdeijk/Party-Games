@@ -7,6 +7,8 @@ import type { Rules } from "./spec.ts";
 export interface Person { album: number[]; gold: string[]; small: string[]; stack: Bag[]; perks: number; box: number }
 /** What stays of everybody together. */
 export interface Ledger {
+  /** Stars for the next party, see evening.ts. */
+  eve?: number;
   session: number; found: Record<string, { by: string; session: number }>; shared: string[];
   /** `owed` are bags and `kept` crates that somebody still has to open. */
   people: Record<string, { crates: number; owed: number; kept?: Crate[] }>;
@@ -144,7 +146,9 @@ export class Loot {
     return this.ranking.filter((id) => this.cratesOf(id) < 2 || this.cratesOf(id) === least);
   }
   /** What is still in the crates of a kind. */
-  left(group: Group): PartId[] { return PART_IDS.filter((p) => groupOf(p, this.host.rules) === group && !this.ledger.found[p]); }
+  left(group: Group): PartId[] { return PART_IDS.filter((p) => groupOf(p, this.host.rules) === group && !this.ledger.found[p] && !this.ledger.shared.includes(p)); }
+  /** One of those for everybody, at the end of a party. */
+  gift(): PartId | undefined { const all = [...this.left("strange"), ...this.left("handy")], part = all[Math.floor(this.host.rng() * all.length)]; if (part) { this.ledger.shared.push(part); this.sync(); } return part; }
 
   /** Goes on with crate `n` of this session. Whoever is not here keeps theirs, and the show goes on with the next one. */
   private next(n: number): boolean {

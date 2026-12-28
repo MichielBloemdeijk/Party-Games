@@ -71,6 +71,9 @@ export type Thing = SchemaType<typeof Thing>;
 /** A small thing that happens aboard, see moments.ts. `k` is empty when there is none, `left` are seconds and `n` how many people are at it. */
 export const Moment = schema({ k: t.string().default(""), x: t.float32().default(0), y: t.float32().default(0), z: t.float32().default(0), a: t.float32().default(0), left: t.uint8().default(0), n: t.uint8().default(0) }, "Moment");
 
+/** What everybody aboard any ship works on together, see evening.ts: `n` of `of` stars, and `left` are the seconds of the party. */
+export const Eve = schema({ n: t.uint8().default(0), of: t.uint8().default(0), left: t.uint8().default(0) }, "Eve");
+
 /** The ship of one person. Its rooms lie `slot` times GAP away in x, so everybody has their own place on the ground. */
 export const Ship = schema({
   slot: t.uint8().default(0), color: t.uint8().default(0),
@@ -144,6 +147,7 @@ export const ShipState = schema({
   show: t.ref(Show),
   last: t.string().default(""), // who came last in the newest chapter
   out: t.ref(Out),
+  eve: t.ref(Eve),
   // The race and the scrapyard, see derby.ts.
   derby: t.string().default(""), // which one, or ""
   course: t.uint8().default(0), // which course of the race
@@ -210,6 +214,7 @@ export type Fx =
   | { k: "built" | "folded"; ship: string; x: number; y: number }
   | { k: "put"; ship: string; id: number }
   | { k: "shaken"; ship: string }
+  | { k: "party"; does: "star" | "start" | "gift"; n: number; what: string }
   | { k: "moment"; ship: string; what: string; does: "done" | "gone"; x: number; y: number; who: string }
   | { k: "came"; id: string; ship: string }
   | { k: "throw"; id: string }

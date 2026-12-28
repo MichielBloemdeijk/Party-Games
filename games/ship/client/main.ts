@@ -11,7 +11,7 @@ import { pick, type Prey } from "../glove.ts";
 import { homeAt } from "../home.ts";
 import { store } from "../library.ts";
 import { stepPlayer, type Mover } from "../move.ts";
-import { C } from "../parts.ts";
+import { C, isPart } from "../parts.ts";
 import { pieceOf, rotate, turnOf } from "../pieces.ts";
 import { PLACES } from "../places.ts";
 import { Input, type Command, type Fx, type Order, type Player, type Prize, type Ship, type ShipState } from "../schema.ts";
@@ -47,6 +47,7 @@ view.setMobile(touch.active);
 
 room.onMessage("album", (a: Album) => { album = a; });
 room.onMessage("designs", (d: Panels["designs"]) => { panels.designs = d; });
+view.evening.picture = (part) => (isPart(part) ? pics.part(part) : null);
 room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
 // Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.

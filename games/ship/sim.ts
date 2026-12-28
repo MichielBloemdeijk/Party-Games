@@ -20,10 +20,11 @@ import type { MatchResult } from "../../core/shared/result.ts";
 import { about, type About } from "./perks.ts";
 import { PLACES } from "./places.ts";
 import type { Keep } from "./saves.ts";
-import { Out, PERKS, Piece, Player, Room, Ship, ShipState, Show, Thing, Worn, type Command, type Fx, type Placing } from "./schema.ts";
+import { Eve, Out, PERKS, Piece, Player, Room, Ship, ShipState, Show, Thing, Worn, type Command, type Fx, type Placing } from "./schema.ts";
 import type { Content } from "./spec.ts";
 import { clean, plain, readSticker, stick, type StickerData } from "./stickers.ts";
 import { roll, rollOf, wake, type Roll } from "./things.ts";
+import { Evening } from "./evening.ts";
 import { Moments } from "./moments.ts";
 import { Toys } from "./toys.ts";
 
@@ -65,7 +66,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
   readonly crane: Crane;
   readonly outings: Outings;
   readonly thief: Thief;
-  readonly toys: Toys; readonly moments: Moments;
+  readonly toys: Toys; readonly moments: Moments; readonly evening: Evening;
   /** The race and the scrapyard. */
   readonly derby: Derby;
   readonly homes: Homes;
@@ -88,7 +89,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     // A round of the war only looks at the ships, and changes nothing about them.
     this.store = keep && { read: keep.read, write: (id, make) => { if (!this.single) keep.write(id, make); } };
     this.state.show = new Show();
-    this.state.out = new Out();
+    this.state.out = new Out(); this.state.eve = new Eve();
     this.loot = new Loot(this);
     const sim = this;
     this.glove = new Glove({
@@ -112,7 +113,13 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
       known: () => [...new Set([...Object.keys(this.loot.ledger.people), ...this.loot.ledger.waiting.flat()])],
       nameOf: (id) => this.state.players.get(id)?.name || this.state.names.get(id) || this.loot.ledger.names?.[id] || (this.store?.read(id) as { name?: string } | null)?.name || "",
     });
+    this.evening = new Evening({
+      state: this.state, get rules() { return sim.rules; }, emit: this.emit, say: (id, text) => this.say(id, text), photo: () => this.moments.camera(), here: () => this.here(),
+      gift: () => { const part = this.loot.gift(); if (part) this.saveCrates(); return part; }, save: (n) => { this.loot.ledger.eve = n; this.saveCrates(); },
+      sticker: (id) => { const p = this.person(id), left = BAG_ART.filter((a) => !p.album.includes(a)), art = left[Math.floor(this.rng() * left.length)]; if (art) this.made(id, art); },
+    });
     this.moments = new Moments({
+      star: () => this.evening.star(), get party() { return sim.evening.party; },
       state: this.state, rng: this.rng, get rules() { return sim.rules; }, deck: (id) => this.deck(id), say: (id, text) => this.say(id, text), emit: this.emit,
       has: (id, art) => this.person(id).album.includes(art), made: (id, art) => this.made(id, art),
       hang: (id, art, room, dx, dy, side) => {
@@ -132,7 +139,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     if (isObject(stolen)) this.thief.ledger = { ...newStolen(), ...(stolen as Partial<Stolen>) };
     const saved = this.store?.read("crates");
     if (isObject(saved)) this.loot.ledger = { ...newLedger(), ...(saved as Partial<Ledger>) };
-    this.toys.last(this.loot.ledger.last);
+    this.toys.last(this.loot.ledger.last); this.evening.load(this.loot.ledger.eve);
     const fair = this.store?.read("places");
     if (isObject(fair)) this.outings.kept = { ...newFair(), ...(fair as Partial<Fair>) };
     this.outings.sync();
@@ -998,7 +1005,7 @@ export class ShipSim extends Match<Player, Content, PlayerMeta> implements LootH
     this.glove.tick(dt);
     this.thief.tick(dt);
     this.toys.tick(dt);
-    this.moments.tick(dt);
+    this.moments.tick(dt); this.evening.tick(dt);
     this.crane.tick(dt);
     this.outings.tick(dt);
     this.homes.tick(dt);

@@ -20,6 +20,8 @@ export interface MomentHost {
   deck(id: string): Deck | null; say(id: string, text: string): void; emit(fx: Fx): void;
   has(id: string, art: number): boolean; made(id: string, art: number): boolean;
   /** Hangs a picture on this wall. */
+  /** People caught one. */
+  star(): void; readonly party: boolean;
   hang(ship: string, art: number, room: number, dx: number, dy: number, side: number): void;
 }
 interface Run { wait: number; bag: MomentKind[]; left: number; held: number; sheep: Player | null; way: number; turn: number; stuck: number }
@@ -36,7 +38,7 @@ export class Moments {
       let r = this.runs.get(id);
       if (!people.length || rules.moments <= 0) { if (ship.fun.k) this.end(ship); if (r) this.runs.delete(id); continue; }
       if (!r) this.runs.set(id, (r = { wait: rules.moments * SOON, bag: [], left: 0, held: 0, sheep: null, way: 0, turn: 0, stuck: 0 }));
-      if (!ship.fun.k) { if (!ship.lift && (r.wait -= dt) <= 0) this.start(id, ship, r, people.map(([, p]) => p)); continue; }
+      if (!ship.fun.k) { if (!ship.lift && !this.host.party && (r.wait -= dt) <= 0) this.start(id, ship, r, people.map(([, p]) => p)); continue; }
       this.run(id, ship, r, crew, dt);
     }
     for (const id of this.runs.keys()) if (!state.ships.has(id)) this.runs.delete(id);
@@ -57,6 +59,8 @@ export class Moments {
     if (k === "sheep") r.sheep = Object.assign(new Player(), { alive: true, ship: id, x: Math.fround(x + d.ox), y: Math.fround(y), ground: true });
     return true;
   }
+  /** The camera comes to every ship with people in it, and whatever was going on there stops. */
+  camera(): void { for (const [id, ship] of this.host.state.ships) { const people = [...this.host.state.players.values()].filter((p) => p.alive && p.ship === id && !p.on && !p.bot), r = this.runs.get(id); if (people.length && r && !ship.lift) this.start(id, ship, r, people, "photo"); } }
   private end(ship: Ship): void { ship.fun.k = ""; }
 
   private run(id: string, ship: Ship, r: Run, crew: [string, Player][], dt: number): void {
@@ -87,6 +91,7 @@ export class Moments {
   private done(id: string, ship: Ship, k: MomentKind, who: [string, Player][], name: string, all = who): void {
     const { rng } = this.host, fun = ship.fun;
     if (k === "photo") this.photo(id, ship, all.map(([, p]) => p));
+    this.host.star();
     this.host.emit({ k: "moment", ship: id, what: k, does: "done", x: fun.x, y: fun.y, who: all.map(([p]) => p).join() });
     for (const [p] of who) {
       const left = BAG_ART.filter((a) => !this.host.has(p, a)), art = left[Math.floor(rng() * left.length)];

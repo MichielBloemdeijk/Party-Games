@@ -31,6 +31,8 @@ export const SPEC = {
     guestStickers: num(30, 0, 500, "How many of those can come from guests"),
     ring: num(12, 3, 60, "Seconds that a phone rings"),
     moments: num(60, 0, 3600, "Seconds between the small things that happen in a ship: a parcel, a loose sheep, tea, a photo. 0 is never"),
+    party: num(5, 0, 12, "So many of those that people catch together make a party. 0 is never"),
+    partyLasts: num(42, 10, 200, "Seconds that a party lasts"),
     washed: num(120, 5, 3600, "Seconds in the colour of somebody else, after the washing machine"),
     start: pick("common", ["common", "first"], "Which parts everybody has: all but the rare ones, or only the first eight, so the rest comes out of crates"),
     shareNow: bool(false, "Everybody may use a found part at once, for the last day"),

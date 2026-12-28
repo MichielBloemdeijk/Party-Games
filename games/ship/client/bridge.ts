@@ -3,9 +3,10 @@ import { software } from "../../../core/client/device.ts";
 import { ModernBody } from "../../../core/client/models.ts";
 import { dressUp, type WornLook } from "./worn.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
-import { ball, box, cone, cyl, fuse, glow, group, halos, melt, mesh, random, ring } from "./kit.ts";
+import { ball, box, cone, cyl, fuse, glow, group, halos, melt, mesh, random, ring, sign } from "./kit.ts";
 import { board, of, pad, screw, stitches } from "./hull.ts";
 import type { Around, Build, Live } from "./pieces.ts";
+import { eve, stars, wish } from "./evening.ts";
 import { calls, spots, war, type Spot } from "./war.ts";
 
 // What stands on the bridge: the round table with the map of the war above it, the big screen, the chair, the mirror and the trophies.
@@ -263,7 +264,7 @@ function screen(still: THREE.Group): { obj: THREE.Object3D; update(t: number): v
   glass.position.z = -R;
   const obj = group(glass); obj.position.set(...at); obj.rotation.x = tilt;
   let stamp = "";
-  return { obj, update: (t) => { const key = `${war.stamp}|${war.owner}|${war.color}|${war.map ? 0 : Math.floor(t / 7)}`; if (key === stamp) return; stamp = key; const g = canvas.getContext("2d")!; g.setTransform(k, 0, 0, k, 0, 0); paint(g, Math.floor(t / 7)); map.needsUpdate = true; } };
+  return { obj, update: (t) => { const key = `${war.stamp}|${war.owner}|${war.color}|${eve.stamp}|${eve.left > 0 ? Math.floor(t * 2.1) : war.map ? 0 : Math.floor(t / 7)}`; if (key === stamp) return; stamp = key; const g = canvas.getContext("2d")!; g.setTransform(k, 0, 0, k, 0, 0); if (eve.left > 0) feast(g, Math.floor(t * 2.1)); else paint(g, Math.floor(t / 7)); map.needsUpdate = true; } };
 }
 const mix = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
 function sky(g: CanvasRenderingContext2D, a = "#0c1838", b = "#050916"): void {
@@ -286,7 +287,12 @@ function paint(g: CanvasRenderingContext2D, n: number): void {
     for (let i = 0; i < 1500; i++) { const d = Math.pow(r(), 0.7), a = Math.floor(r() * 2) * Math.PI + d * 5 + (r() - 0.5) * 0.9; g.globalAlpha = 0.25 + r() * 0.6; g.fillStyle = ["#ffd9a0", "#9fd4ff", "#e0b0ff", "#ffffff"][Math.floor(r() * 4)]; g.beginPath(); g.arc(Math.cos(a) * d * 330, Math.sin(a) * d * 330, 1 + r() * 2.4, 0, 7); g.fill(); }
     g.globalAlpha = 1; const f = g.createRadialGradient(0, 0, 0, 0, 0, 110); f.addColorStop(0, "#fff3d8"); f.addColorStop(0.3, "#ffd9a088"); f.addColorStop(1, "#ffd9a000"); g.fillStyle = f; g.fillRect(-120, -120, 240, 240); g.restore();
     const line = ["No war today. Enjoy the view.", "All quiet out there.", "Kettle is on. Engines are off.", "Nothing on the radar but stars."][n % 4];
-    g.fillStyle = war.color; g.fillRect(64, 150, 12, 176); g.fillStyle = "#ffffff"; g.font = `800 92px ${FONT}`; g.fillText("ALL IS WELL", 104, 232, 620); g.fillStyle = "#bcd0f5"; g.font = `600 44px ${FONT}`; g.fillText(line, 106, 304, 620);
+    const up = eve.of ? 78 : 0; g.fillStyle = war.color; g.fillRect(64, 150 - up, 12, 176); g.fillStyle = "#ffffff"; g.font = `800 92px ${FONT}`; g.fillText("ALL IS WELL", 104, 232 - up, 620); g.fillStyle = "#bcd0f5"; g.font = `600 44px ${FONT}`; g.fillText(line, 106, 304 - up, 620);
+    if (eve.of) {
+      const s = Math.min(96, 600 / (eve.of + 1.4)); g.fillStyle = "#081027c8"; g.beginPath(); g.roundRect(52, 296, s * 1.16 * (eve.of + 1) + 60, 224, 30); g.fill();
+      g.fillStyle = "#ffc94d"; g.font = `800 34px ${FONT}`; g.fillText("TOGETHER", 78, 344); stars(g, 78, 362, s); g.fillStyle = "#ffffff"; g.font = `700 32px ${FONT}`; g.fillText(wish(), 78, 500, s * 1.16 * (eve.of + 1) + 10);
+      g.fillStyle = "#c9d8f8"; g.textAlign = "right"; g.font = `700 30px ${FONT}`; g.fillText(war.owner ? `The ship of ${war.owner}` : "Your ship", W - 54, 510, 460); return;
+    }
     g.fillStyle = "#8fa5d6"; g.font = `700 32px ${FONT}`; g.fillText(war.owner ? `The ship of ${war.owner}` : "Your ship", 66, 500, 700);
     return;
   }
@@ -311,6 +317,14 @@ function paint(g: CanvasRenderingContext2D, n: number): void {
   g.fillStyle = m.busy ? "#ffc94d" : "#22305c"; g.beginPath(); g.roundRect(left, y, 370, HI - 58 - y, 14); g.fill();
   g.fillStyle = m.busy ? "#241603" : "#dfe8ff"; g.font = `800 ${m.busy ? 38 : 30}px ${FONT}`; const room = HI - 58 - y; if (m.busy) { g.fillText("YOUR TURN", left + 18, y + Math.min(44, room * 0.5), 336); g.font = `700 25px ${FONT}`; g.fillText(m.line, left + 18, y + Math.min(76, room * 0.86), 336); } else g.fillText(m.line, left + 18, y + room * 0.6, 336);
   if (me) { g.fillStyle = me.color; g.fillRect(left - 34, 60, 8, HI - 120); }
+  if (eve.of) stars(g, 26, 24, 34);
+}
+/** While there is a party: rays that turn, a big word, and what to do. */
+function feast(g: CanvasRenderingContext2D, n: number): void {
+  const cols = ["#ff5fa2", "#4cc9f0", "#ffd166", "#80ed99", "#c77dff"], x = W / 2, y = HI * 0.5; Object.assign(g, { textBaseline: "alphabetic", textAlign: "center", lineJoin: "round" }); g.setLineDash([]);
+  g.fillStyle = "#1a1440"; g.fillRect(0, 0, W, HI); for (let i = 0; i < 20; i++) { g.fillStyle = `${cols[(i + n) % 5]}${i % 2 ? "66" : "b0"}`; g.beginPath(); g.moveTo(x, y); g.arc(x, y, 900, (i / 20) * 6.2832 + n * 0.05, ((i + 1) / 20) * 6.2832 + n * 0.05); g.fill(); }
+  g.save(); g.translate(x, y - 6); g.rotate(n % 2 ? 0.03 : -0.03); g.scale(n % 2 ? 1.04 : 1, n % 2 ? 1.04 : 1); g.font = `800 230px ${FONT}`; g.lineWidth = 40; g.strokeStyle = "#241046"; g.strokeText("PARTY!", 0, 50, 1050); g.fillStyle = "#fff6e2"; g.fillText("PARTY!", 0, 50, 1050); g.restore();
+  g.font = `800 48px ${FONT}`; g.lineWidth = 16; g.strokeStyle = "#241046"; const line = "First a photo of everybody, then a present"; g.strokeText(line, x, HI - 62, 1100); g.fillStyle = "#ffd166"; g.fillText(line, x, HI - 62, 1100);
 }
 
 // ---------------------------------------------------------------- the chair of the captain
@@ -455,13 +469,21 @@ export function trophies({ still, live, c }: Build): Live {
         key = war.wonKey; for (const o of [...shelf.children]) { o.traverse((q) => { const m = q as THREE.Mesh; if (m.isMesh && !m.geometry.userData.keep) m.geometry.dispose(); }); o.removeFromParent(); }
         const spot = (i: number): V3 => [((i % 4) - 1.5) * 0.2, [0.638, 1.138, 1.598][Math.floor(i / 4)], i % 4 === 0 || i % 4 === 3 ? -0.08 : 0.02];
         war.won.slice(-12).reverse().forEach((w, i) => { const g = medal(w, i); g.position.set(...spot(i)); shelf.add(g); });
-        if (!war.won.length) for (const i of [1, 6, 8]) { const p = group(mesh(board(0.17, 0.12, 0.006, 0.003, 0.008), of("#fff4d6", "card"), [0, 0.07, 0], [-0.25, 0, 0]), mesh(box(0.12, 0.008, 0.004), "#7a6a58", [0, 0.085, 0.006], [-0.25, 0, 0]), mesh(box(0.08, 0.008, 0.004), "#7a6a58", [0, 0.06, 0.012], [-0.25, 0, 0])); fuse(p); p.position.set(...spot(i)); shelf.add(p); }
+        // What you do not have yet stands there as a shape of felt, with a card that says how to get it.
+        const have = new Set(war.won.map((w) => (KINDS.some((q) => q[0] === w.what) ? w.what : "prize"))), n = Math.min(12, war.won.length), free = [1, 6, 8, 3, 4, 10, 2, 7, 0, 5, 9, 11].filter((i) => i >= n);
+        KINDS.filter(([what]) => !have.has(what)).forEach(([what, ...words], k) => {
+          const i = free[k]; if (i === undefined) return; const g = medal({ what }, 0), p = spot(i); g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.material = GHOST(); }); g.userData.spin = false; g.position.set(p[0], p[1], p[2] - 0.05);
+          const card = sign(0.17, 0.085, words, "#4a3420", "#fff4d6"); card.position.set(p[0], p[1] + 0.068, p[2] + 0.06); card.rotation.x = -0.32; shelf.add(g, card);
+        });
       }
       shelf.children.forEach((o, i) => { if (o.userData.spin) o.rotation.y = Math.sin(a.t * 0.8 + i) * 0.5; });
     },
     react: (_n, _v, a) => { for (const [i, hz] of [523, 659, 784, 1047].entries()) setTimeout(() => a.note(hz, 0.16, "triangle"), i * 80); a.spray([0, 1.4, 0.3], 40, "#ffd166", { speed: 2.4, size: 0.07, life: 0.8, up: 2, gravity: 4 }); },
   };
 }
+/** What can stand there, and how you get it. */
+const KINDS: [string, string, string][] = [["cup", "Win", "a war"], ["rocketcup", "Win the", "last battle"], ["colony", "Take", "a planet"], ["sign", "Pass", "a law"], ["prize", "Win a", "prize"]];
+let ghost: THREE.Material | null = null; const GHOST = (): THREE.Material => (ghost ??= of("#4c1c28", "felt"));
 /** Something small on a shelf for something that you won. */
 function medal(w: { what: string }, i: number): THREE.Group {
   const gold = of("#ffc62e", "metal"), silver = of("#dfe5ee", "metal"), wood = of("#5e3b22", "wood"), g = new THREE.Group(), foot = () => mesh(box(0.13, 0.04, 0.13, 0.015), wood, [0, 0.02, 0]);

@@ -19,6 +19,7 @@ import { calls, tell, war } from "./war.ts";
 const LEAVE = 2.6;
 
 /** What you do on the bridge: open the map of the war, take the helm, and change how you look at the mirror. */
+const EMPTY = ["An empty place for a big cup. Win a war!", "A rocket on a stand. Win the last battle of a war!", "A small planet. Take one in a war!", "A scroll. Get your law through!", "A medal. Win something in the shop of a war!"];
 export class Captain {
   /** Are you at the mirror? */
   open = false;
@@ -89,7 +90,7 @@ export class Captain {
     const q = this.ship?.pieces.get(String(o.id)), does = q && pieceOf(q.what).uses?.[o.n]?.does;
     if (does === "map") this.map();
     else if (does === "mirror") { this.glass = String(o.id); this.open = true; this.root.hidden = false; this.onOpen(true); }
-    else if (does === "trophies") { const list = war.won, w = list[list.length - 1 - (this.won++ % Math.max(1, list.length))], [a, b] = w?.text.split("\n") ?? []; this.say(w ? `${a || pieceOf(w.what).name}${b ? `. ${b}` : ""}` : "Nothing here yet. Win a war!"); }
+    else if (does === "trophies") { const list = war.won, w = list[list.length - 1 - (this.won++ % Math.max(1, list.length))], [a, b] = w?.text.split("\n") ?? []; this.say(w ? `${a || pieceOf(w.what).name}${b ? `. ${b}` : ""}` : EMPTY[this.won++ % EMPTY.length]); }
   }
   close(): void { if (!this.open) return; this.open = false; this.root.hidden = true; this.onOpen(false); chime(true); }
   /** Another name for what you look at, while the war waits for you. */

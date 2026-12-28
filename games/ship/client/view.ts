@@ -21,6 +21,7 @@ import { Doll } from "./doll.ts";
 import { heightAt, highOf, levelOf, overOthers } from "./depth.ts";
 import { FloorShade, type Shade } from "./floor.ts";
 import { calls, war } from "./war.ts";
+import { EveningView } from "./evening.ts";
 import { MomentsView } from "./moments.ts";
 import { Swat } from "./swat.ts";
 import { GloveView, stars } from "./glove.ts";
@@ -143,7 +144,7 @@ export class ShipView {
     this.camera.add(this.hand);
     this.hand.position.set(0.3, -0.26, -0.55);
     this.scene.add(this.camera, this.space, this.near.obj, this.homes.obj, this.hemi, this.rim, this.sun, this.sun.target, this.party);
-    this.near.obj.add(this.moments.obj);
+    this.near.obj.add(this.moments.obj, this.evening.obj);
     this.fx = new Effects(this.scene);
     this.doll = new Doll(this.near); this.scene.add(this.doll.sky); for (const l of [this.hemi, this.rim, this.sun]) l.layers.enable(1);
     this.doll.dust = (x, z) => { for (let i = 0; i < 16; i++) { const a = i * 0.3927; this.fx.smoke(x + Math.cos(a) * 1.5, 0.15, z + Math.sin(a) * 1.5, 2, "#fff0d6", { a, cone: 0.5, speed: 2.4, up: 0.5, size: 0.42, life: 0.7, alpha: 0.5, glow: 0.4 }); } };
@@ -298,7 +299,8 @@ export class ShipView {
     this.heaven.update(dt, this.camera, this.scene, -aa);
     LAMPS.time.value = this.time; const roll = LAMPS.wipe.value; if (roll.w > 0) { roll.z += dt * (2.2 + roll.z * 3); if (roll.z > 3.1) roll.w = 0; }
     { const B = LAMPS.balls.value; let n = 0; if (!place) for (const r of ship.rooms.values()) if (n < 4 && (r.part === "disco" || r.theme === 4)) B[n++].set(r.x * C, 2.32, r.y * C, 1); if (n < 4) B[n].w = 0; }
-    LAMPS.dim.value = 1 - 0.72 * Math.min(1, this.leap * 2.4);
+    this.evening.update(state, ship, place || this.flies || !this.near.deck ? null : { x: self.x - this.near.deck.ox, y: self.y }, dt, war.away);
+    LAMPS.dim.value = (1 - 0.72 * Math.min(1, this.leap * 2.4)) * (1 - 0.76 * this.evening.on); if (this.evening.on) { const k = 1 - 0.5 * this.evening.on; this.scene.environmentIntensity *= k; this.hemi.intensity *= k; this.sun.intensity *= k; }
     if (this.leap > 0) engines((this.boost = 0.6 + this.leap * 2.6)); else engines(ship.burn && !place && (!this.orbit || this.flies) ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.moments.obj.visible = !place; this.moments.update(ship, place || this.orbit ? null : this.eye, dt);
     this.fx.update(dt);
@@ -455,6 +457,7 @@ export class ShipView {
   private readonly floor = new FloorShade();
   private spots: Shade[] = [];
   private settles = 0; private drawn = 0;
+  readonly evening = new EveningView((p, n, c, how) => this.spray(p, n, c, how as never));
   readonly moments = new MomentsView((p, n, c, how) => this.spray(p, n, c, how as never));
   /** The shadows on the floors of the ship. */
   private shade2(self: Player, ship: Ship, mine: At, me: string, dt: number): void {
@@ -645,6 +648,7 @@ export class ShipView {
     const self = state.players.get(me)!, here = "ship" in f && f.ship === this.near.owner && (!self.on || !!this.orbit);
     if (f.k === "touch") { if (self.on === f.on) { this.places[f.on - 1]?.react(f.n, f.v); if (f.on < FIRST_PLACE) note(f.on === 5 ? 90 : f.on === 1 ? 400 : 620, 0.3, f.on === 5 ? "square" : "triangle", f.on === 5 ? 300 : 330); } return; }
     if (f.k === "home") { this.homes.event(f, self.on); return; }
+    if (f.k === "party") { this.evening.event(f); return; }
     if (f.k === "moment") { if (here && !self.on) this.moments.event(f, state, me); return; }
     if (f.k === "wear") { const a = this.actors.get(f.id); if (f.id === me || a) slap(f.id === me ? 0 : 2, 0.2); if (a) this.fx.burst(a.obj.position.x, a.obj.position.y + 1.2, a.obj.position.z, 6, "#ffffff", { speed: 1.4, size: 0.05, life: 0.4 }); return; }
     if (f.k === "came") { if (f.id !== me && (here || (this.atHome && state.players.get(f.id)?.on === self.on))) { note(520, 0.1); note(780, 0.16); } return; }
