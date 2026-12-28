@@ -8,7 +8,7 @@ import { Mini, type Moves } from "./mini.ts";
 // score = laps so far, hold = "done" after the finish.
 // state.clock = how many laps, state.beat = 1 once somebody is in the last lap: the fire alarm goes off.
 // Thing "tank": a full extinguisher to pick up, n = 1 when it is there. Thing "plant": in the way, n = what it is.
-// Thing "stack": paper, n = 1 until somebody drives into it. Thing "foam": slippery and slow, r = size, v = seconds until it is gone, owner = who sprayed it.
+// Thing "stack": paper, n = 1 until somebody drives into it. Thing "foam": slippery and slow, r = size, owner = who sprayed it.
 export const CLOCK = 1, COUNTER = 2;
 export const wayOf = (tag: number) => (tag === COUNTER ? -1 : 1);
 
@@ -27,7 +27,7 @@ const step: Step = (p, cmd, G, dt) => {
   p.stun = Math.max(0, p.stun - dt); p.dashCd = Math.max(0, p.dashCd - dt);
   if (G.frozen) return;
   const s = stick(cmd), W = G.world, turbo = p.dashCd > 0, free = p.stun <= 0; let wet = false;
-  if (!turbo) for (const f of tune.foams) if ((p.x - f.x) ** 2 + (p.y - f.y) ** 2 < f.r * f.r) { wet = true; break; }
+  const px = p.x, py = p.y; if (!turbo) for (const f of tune.foams) if ((px - f.x) ** 2 + (py - f.y) ** 2 < f.r * f.r) { wet = true; break; }
   if (free && s.far > 0.1) { const off = Math.atan2(Math.sin(Math.atan2(s.y, s.x) - p.aim), Math.cos(Math.atan2(s.y, s.x) - p.aim)), most = tune.turn * (wet ? tune.foamTurn : 1) * dt; p.aim += Math.max(-most, Math.min(most, off)); }
   if (free && (turbo || (cmd.a && p.meter > 0))) {
     if (!turbo) p.meter = Math.max(0, p.meter - dt / tune.burn);
@@ -43,11 +43,13 @@ const step: Step = (p, cmd, G, dt) => {
   // Straight into something: you spin around, and that takes a moment.
   if (free && !turbo && (hard > tune.spin || (hit && before - Math.hypot(p.vx, p.vy) > tune.spin * 0.45))) p.stun = 0.5;
 };
+const seen = { things: null as unknown, timer: -1, size: -1 }; let solids: Thing[] = [];
 export const chairMoves: Moves = {
   step,
   ground(s, c) {
-    const C = c.chairs.main, solids: Thing[] = []; tune.foams.length = 0;
-    for (const t of s.things.values()) if (t.kind === "plant") solids.push(t); else if (t.kind === "foam") tune.foams.push(t);
+    const C = c.chairs.main;
+    // Everybody asks for this in every tick, and what lies around stays the same within one.
+    if (seen.things !== s.things || seen.timer !== s.timer || seen.size !== s.things.size) { seen.things = s.things; seen.timer = s.timer; seen.size = s.things.size; solids = []; tune.foams.length = 0; for (const t of s.things.values()) if (t.kind === "plant") solids.push(t); else if (t.kind === "foam") tune.foams.push({ x: t.x, y: t.y, r: t.r }); }
     Object.assign(tune, { thrust: C.thrust, drag: C.drag * (s.beat ? C.wetDrag : 1), burn: C.burn, refill: C.refill, turn: C.turn * (s.beat ? C.wetTurn : 1), feet: C.feet, foamDrag: C.foamDrag, foamTurn: C.foamTurn, turbo: C.turbo, spin: C.spin });
     return { r: s.r, edge: "open", solids };
   },
@@ -63,7 +65,8 @@ export class Chairs extends Mini {
   private tanks: { t: Thing; wait: number }[] = [];
   private stacks: { t: Thing; wait: number }[] = [];
   private plants: Thing[] = [];
-  private foams: Thing[] = [];
+  /** `left` = seconds until it is gone. Only what you see is in the state, because that goes to everybody. */
+  private foams: { t: Thing; x: number; y: number; r: number; left: number }[] = [];
   private spray = new Map<string, number>();
   /** How fast everybody went before the bumps of this tick. */
   private was = new Map<string, { x: number; y: number }>();
@@ -104,8 +107,8 @@ export class Chairs extends Mini {
     this.spray.set(id, C.foamEvery);
     const x = p.x + bx * 1.35 + (this.rng() - 0.5) * 0.5, y = p.y + by * 1.35 + (this.rng() - 0.5) * 0.5, n = nearest(this.course, x, y);
     if (Math.abs(n.off) > n.w - 0.2) return;
-    while (this.foams.length >= C.foamMost) this.sim.remove(this.foams.shift()!);
-    this.foams.push(this.sim.add("foam", { x, y, r: 0.3, v: C.foamLasts, owner: id, a: this.rng() * 6 }));
+    while (this.foams.length >= C.foamMost) this.sim.remove(this.foams.shift()!.t);
+    this.foams.push({ t: this.sim.add("foam", { x, y, r: 0.3, owner: id, a: this.rng() * 6 }), x, y, r: 0.3, left: C.foamLasts });
   }
 
   /** Who comes in fastest has right of way. */
@@ -120,12 +123,13 @@ export class Chairs extends Mini {
   }
 
   step(dt: number): void {
-    const S = this.sim, C = this.C, c = this.course, now = this.s.timer, up = S.up();
-    for (const f of [...this.foams]) {
-      f.v -= dt; f.r = f.v < 0.7 ? Math.max(0.1, f.r - dt * 1.2) : Math.min(C.foamSize, f.r + dt * 2.2);
+    const S = this.sim, C = this.C, c = this.course, now = this.s.timer, up = S.up(), where = up.map(([, p]) => ({ x: p.x, y: p.y }));
+    for (let k = this.foams.length - 1; k >= 0; k--) {
+      const f = this.foams[k], r = (f.left -= dt) < 0.7 ? Math.max(0.1, f.r - dt * 1.2) : Math.min(C.foamSize, f.r + dt * 2.2);
+      if (r !== f.r) f.t.r = f.r = r;
       // Wheels wipe it off the floor.
-      for (const [id, p] of up) if ((p.x - f.x) ** 2 + (p.y - f.y) ** 2 < f.r * f.r) { if (f.v > C.foamLasts - 0.5 && f.owner === id) continue; f.v -= dt * 5; }
-      if (f.v <= 0) { S.remove(f); this.foams.splice(this.foams.indexOf(f), 1); }
+      for (let i = 0; i < up.length; i++) if ((where[i].x - f.x) ** 2 + (where[i].y - f.y) ** 2 < r * r && !(f.left > C.foamLasts - 0.5 && f.t.owner === up[i][0])) f.left -= dt * 5;
+      if (f.left <= 0) { S.remove(f.t); this.foams.splice(k, 1); }
     }
     const lead = Math.max(0, ...up.map(([, p]) => p.score)), last = Math.min(lead, ...up.map(([, p]) => p.score));
     for (const h of this.tanks) {
@@ -173,19 +177,22 @@ export class Chairs extends Mini {
   override over(): boolean { const n = this.sim.all().length; return this.finished.size >= Math.max(1, n - 1) || this.s.timer > this.first + this.C.after; }
   override rank(id: string, p: Player): number[] { const f = this.finished.get(id); return [f === undefined ? 0 : 1e6 - f, p.score]; }
 
+  /** Where along the course something lies. It never moves, so that is only looked up once. */
+  private lies(t: Thing): { u: number; off: number } { let n = this.lie.get(t); if (!n) this.lie.set(t, (n = nearest(this.course, t.x, t.y))); return n; }
+  private lie = new WeakMap<Thing, { u: number; off: number }>();
   bot(id: string, p: Player, b: Brain, skill: number): void {
     const c = this.course, way = wayOf(p.tag), here = nearest(c, p.x, p.y), v = Math.hypot(p.vx, p.vy), long = c.long;
     // Everybody keeps to their own right, unless something is there.
     if (this.rng() < 0.12) b.gx = (this.rng() - 0.25) * way * 0.8;
     const u = here.u + (way * (2.4 + v * 0.4)) / long, to = spotOn(c, u); let lane = b.gx * to.w * 0.6, most = to.w * 0.72;
-    const ahead = (x: number, y: number, far: number) => { const n = nearest(c, x, y), d = gap(here.u, n.u) * way * long; return d > 0 && d < far ? n.off : null; };
+    const ahead = (n: { u: number; off: number }, far: number) => { const d = gap(here.u, n.u) * way * long; return d > 0 && d < far ? n.off : null; };
     if (this.rng() < 0.4 + skill * 0.6) {
-      const dodge = (x: number, y: number, far: number, room: number) => { const off = ahead(x, y, far); if (off !== null && Math.abs(off - lane) < room) lane = off + (off > lane || (off === lane && off > 0) ? -room : room); };
-      for (const f of this.foams) if (this.rng() < skill) dodge(f.x, f.y, 4, 1.2);
-      for (const { t } of this.stacks) if (t.n) dodge(t.x, t.y, 5, 1.2);
-      for (const o of this.plants) dodge(o.x, o.y, 6, 1.7);
-      if (p.dashCd <= 0) for (const [o, q] of this.sim.up()) if (o !== id && q.tag !== p.tag) dodge(q.x, q.y, 6.5, 1.5);
-      if (p.dashCd <= 0) for (const { t } of this.tanks) { const off = t.n ? ahead(t.x, t.y, 7) : null; if (off !== null && this.rng() < 0.4 + skill * 0.5) { lane = off; most = to.w; break; } }
+      const dodge = (n: { u: number; off: number }, far: number, room: number) => { const off = ahead(n, far); if (off !== null && Math.abs(off - lane) < room) lane = off + (off > lane || (off === lane && off > 0) ? -room : room); };
+      for (const f of this.foams) if (this.rng() < skill) dodge(this.lies(f.t), 4, 1.2);
+      for (const { t } of this.stacks) if (t.n) dodge(this.lies(t), 5, 1.2);
+      for (const o of this.plants) dodge(this.lies(o), 6, 1.7);
+      if (p.dashCd <= 0) for (const [o, q] of this.sim.up()) if (o !== id && q.tag !== p.tag) dodge(nearest(c, q.x, q.y), 6.5, 1.5);
+      if (p.dashCd <= 0) for (const { t } of this.tanks) { const off = t.n ? ahead(this.lies(t), 7) : null; if (off !== null && this.rng() < 0.4 + skill * 0.5) { lane = off; most = to.w; break; } }
     }
     lane = Math.max(-most, Math.min(most, lane));
     const tx = to.x - to.dy * lane - p.x, ty = to.y + to.dx * lane - p.y, l = Math.hypot(tx, ty) || 1, k = 0.35 + skill * 0.45;

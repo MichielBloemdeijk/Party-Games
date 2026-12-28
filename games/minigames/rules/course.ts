@@ -47,7 +47,12 @@ export function spotOn(c: Course, u: number, off = 0): { x: number; y: number; d
 export interface Near { /** Where along the line, 0..1. */ u: number; /** How far to the right of it. */ off: number; dx: number; dy: number; w: number }
 /** The place on the line that is closest to (x, y). */
 export function nearest(c: Course, x: number, y: number, to: Near = { u: 0, off: 0, dx: 1, dy: 0, w: 1 }): Near {
-  let best = 0, far = 1e9; for (let i = 0; i < POINTS; i++) { const p = c.at[i], d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < far) { far = d; best = i; } }
+  // First roughly, then exactly. Two parts of the line are never close enough to mix up.
+  let best = 0, far = 1e9;
+  for (let k = 0, first = 0; k < POINTS / 6 + 11; k++) {
+    if (k === POINTS / 6) first = best + POINTS - 5;
+    const i = k < POINTS / 6 ? k * 6 : (first + k - POINTS / 6) % POINTS, p = c.at[i], d = (p.x - x) ** 2 + (p.y - y) ** 2; if (d < far) { far = d; best = i; }
+  }
   const p = c.at[best], next = (x - p.x) * p.dx + (y - p.y) * p.dy >= 0, i = next ? best : (best + POINTS - 1) % POINTS, a = c.at[i], b = c.at[(i + 1) % POINTS], ex = b.x - a.x, ey = b.y - a.y, f = Math.max(0, Math.min(1, ((x - a.x) * ex + (y - a.y) * ey) / (ex * ex + ey * ey)));
   const dx = a.dx + (b.dx - a.dx) * f, dy = a.dy + (b.dy - a.dy) * f, l = Math.hypot(dx, dy), mx = a.x + ex * f, my = a.y + ey * f;
   to.u = ((i + f) / POINTS) % 1; to.dx = dx / l; to.dy = dy / l; to.off = (x - mx) * -to.dy + (y - my) * to.dx; to.w = a.w + (b.w - a.w) * f;

@@ -11,7 +11,7 @@ const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math
 /** Where the river runs. */
 const river = (x: number) => -58 + 17 * Math.sin(x * 0.021 + 0.6) + 6 * Math.sin(x * 0.057);
 const wet = (x: number, z: number) => smooth(8.5, 5, Math.abs(z - river(x)) / Math.sqrt(1 + (17 * 0.021 * Math.cos(x * 0.021 + 0.6) + 6 * 0.057 * Math.cos(x * 0.057)) ** 2));
-export const height = (x: number, z: number) => { const d = Math.hypot(x, z), roll = Math.sin(x * 0.031 + 1) * Math.cos(z * 0.027) + 0.5 * Math.sin(x * 0.07 + z * 0.05); return roll * 2.2 * smooth(48, 90, d) * (1 - wet(x, z)) + smooth(130, 300, d) * (26 + 16 * Math.sin(x * 0.02 + 2) * Math.cos(z * 0.017)) - wet(x, z) * 1.7; };
+export const height = (x: number, z: number) => { const d = Math.hypot(x, z), roll = Math.sin(x * 0.031 + 1) * Math.cos(z * 0.027) + 0.5 * Math.sin(x * 0.07 + z * 0.05); return (roll + 1.5) * 1.9 * smooth(48, 90, d) * (1 - wet(x, z)) + smooth(130, 300, d) * (26 + 16 * Math.sin(x * 0.02 + 2) * Math.cos(z * 0.017)) - wet(x, z) * 1.7; };
 
 /** The land as you see it from a plane: fields in every colour, hedges, a river, a village, and a meadow with a target in the middle. */
 export class Country {
