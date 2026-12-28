@@ -39,7 +39,7 @@ export const SPEC = {
     seat: num(1.4, 0.5, 4, "How close you must be to take the wheel"),
     belt: num(0.8, 0, 5, "Seconds that nobody can pull out a new driver"),
     pull: num(1.6, 0.1, 5, "Seconds of pulling to get somebody out of the seat"),
-    behind: num(0.9, 0, 3, "Somebody without points pulls this much faster than the leader"),
+    behind: num(1.4, 0, 3, "Somebody without points pulls this much faster than the leader"),
     load: num(1, 0.1, 6, "Seconds of driving straight ahead for the hardest swing"),
     least: num(0.3, 0, 1, "The wheel must be this full to swing at all"),
     start: num(0.45, 0, 1, "How full it is when you sit down"),
