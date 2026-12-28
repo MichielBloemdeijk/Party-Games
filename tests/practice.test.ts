@@ -16,8 +16,10 @@ import minigames from "../games/minigames/game.ts";
 const LIMIT = 40, dt = 1 / 60;
 
 describe("the rules of the start", () => {
-  function table(knows: Record<string, boolean>, when: ReturnType<Rehearsal["when"]> = "first") {
-    const sim = minigames.create({ content: minigames.store.defaultContent(), rng: rngFrom(3), emit: () => {}, tell: () => {} }), learned: string[] = [], gone = new Set<string>();
+  function table(knows: Record<string, boolean>, when: ReturnType<Rehearsal["when"]> = "first", countdown = 9) {
+    const content = minigames.store.defaultContent();
+    for (const m of Object.values(content.modes)) m.countdown = countdown;
+    const sim = minigames.create({ content, rng: rngFrom(3), emit: () => {}, tell: () => {} }), learned: string[] = [], gone = new Set<string>();
     sim.setBots(2); sim.toLobby();
     const know: Record<string, boolean> = { ...knows };
     for (const id of Object.keys(knows)) sim.addPlayer(id, id);
@@ -66,6 +68,14 @@ describe("the rules of the start", () => {
     expect(quick.s.timer).toBeLessThanOrEqual(COUNT);
     quick.sim.askPractice("ann");
     expect(quick.s.practice).toBe(PRACTICE.offer);
+  });
+
+  test("also a game with a short countdown shows the card long enough to ask for practice", () => {
+    const t = table({ ann: true }, "first", 3);
+    expect(t.s.practice).toBe(PRACTICE.offer);
+    expect(t.s.timer).toBeGreaterThan(COUNT + 2);
+    t.sim.askPractice("ann");
+    expect(t.s.practice).toBe(PRACTICE.on);
   });
 
   test("somebody who does nothing keeps the others waiting until the limit, and not longer", () => {

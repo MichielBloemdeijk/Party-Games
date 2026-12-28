@@ -51,6 +51,8 @@ export const PRACTICE = {
 export const GROW = 1;
 /** Seconds of reading before the start when everybody knows the game. Every law and what is at stake add to it. */
 const KNOWN = 8;
+/** The least of that, for a game with a short countdown of its own: time to read the card and to ask for practice after all. */
+const BRIEF = 6;
 /** Seconds between practice and the start when there are laws or a stake to read, next to what those add themselves. */
 const READING = 2;
 /** News about somebody this shortly after practice began can still show that nobody needs it. */
@@ -327,7 +329,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     if (!r || !this.fresh || s.phase !== "countdown" || !people.length || r.when() === "never" || !r.kind()) return votes();
     if (people.every(([id]) => this.knows(id))) {
       s.practice = PRACTICE.offer;
-      s.timer = Math.min(s.timer, KNOWN + this.reading);
+      s.timer = Math.min(Math.max(s.timer, BRIEF + this.reading), KNOWN + this.reading);
       return votes();
     }
     this.practise();

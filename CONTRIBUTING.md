@@ -79,7 +79,7 @@ Before a match that is new for somebody, everybody can try the game in a small w
 **What to add**
 
 1. In `spec.ts`: `practice: practiceField(60)` in `world`. That is how long it may take: 40 seconds for a minigame, 60 for a big game.
-2. In `game.ts`: `practice: { kind, seconds }`. `kind` gives a name to what people learn. Modes that play the same get the same name, so nobody has to do it twice. An empty name means no practice.
+2. In `game.ts`: `practice: { kind, seconds }`. `kind` gives a name to what people learn. Modes that play the same get the same name, so nobody has to do it twice. An empty name means no practice. The mode needs a `countdown` above 0, because practice is in front of it.
 3. `practice.ts`, without graphics: `lessonOf(live, content, me, show)` gives a `Lesson` (`core/shared/practice.ts`) with three functions.
    - `start` makes a new simulation with a copy of the settings and its own `rngFrom`. Put yourself, three easy bots and the first target in place here.
    - `over` says when to begin again, for example half a second after you fell.
