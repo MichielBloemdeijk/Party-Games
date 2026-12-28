@@ -421,10 +421,12 @@ function drawLabels(dt: number): void {
     } }, 1.2);
   });
   // Point at the actual tap targets, even when a fleet badge is offset or a planet is empty.
-  const marker = (i: number, exit: boolean) => add(mapIndex(i), { id: `m${i}`, key: exit ? "exit" : "risk", build: () => [exit ? "EXIT" : "!"], cls: exit ? "escape" : "risk", rank: 100, fixed: true }, 0);
   const escape = danger?.fleets.find((f) => f.at === selected && f.exits.length);
   for (const risk of danger?.fleets ?? []) {
-    if (escape || !arrivals.has(risk.at) || flight.helm.on) marker(risk.at, false);
+    // A neighbouring endangered fleet may already have a numbered route on it.
+    if (!arrivals.has(risk.at) || flight.helm.on) add(mapIndex(risk.at), {
+      id: `m${risk.at}`, key: "risk", build: () => ["!"], cls: "risk", rank: 100, fixed: true,
+    }, 0);
   }
   if (!flight.helm.on) {
     let index = 0;
