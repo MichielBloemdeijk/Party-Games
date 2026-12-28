@@ -133,7 +133,8 @@ float lampDark = 1.;
     lampDark = mix(1., (1. - .78 * under) * (1. - .5 * behind), inn); shut *= 1. - .3 * under;
     #ifdef STANDARD
       irradiance *= mix(1., .3 * shut, inn); radiance *= mix(1., .5 * mix(.4, 1., shut), inn);
-      vec3 lit = lm.rgb * lampDim;
+      // Right under a lamp the light bends off, or felt would burn out to one flat colour.
+      vec3 lit = lm.rgb; float strong = max(lit.r, max(lit.g, lit.b)); lit *= lampDim / (1. + max(0., strong - .7) * .75);
       IncidentLight lampLight; lampLight.color = lit * 3.4 * inn * mix(.35, 1., shut); lampLight.direction = normalize((viewMatrix * vec4((vec4(L, 0.) * lampAt).xyz, 0.)).xyz); lampLight.visible = true;
       RE_Direct(lampLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight);
       irradiance += (lit * (.62 + .3 * max(0., -sn.y) + .15 * sn.y) + lampCall * 1.4) * inn * shut;
