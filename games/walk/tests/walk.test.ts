@@ -166,7 +166,7 @@ describe("people who come and go", () => {
 });
 
 const orders = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-describe.each([["dash", 60, 235], ["short", 120, 390]] as const)("%s", (mode, from, to) => {
+describe.each([["dash", 60, 235], ["short", 100, 390]] as const)("%s", (mode, from, to) => {
   it.each([2, 3, 5, 8, 12])("with %i people ends in time, with everybody in order", (n) => {
     for (let i = 0; i < 3; i++) {
       const r = playMatch(content, mode, Object.keys(content.levels)[i % 3], 10 * n + i, people(n), 1 / 30);

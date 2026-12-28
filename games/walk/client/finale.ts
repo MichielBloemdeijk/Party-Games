@@ -2,8 +2,8 @@ import * as THREE from "three";
 import type { Path } from "./path.ts";
 import { G, drawn, mat, put, still } from "./shapes.ts";
 
-/** Seconds after somebody won: until when it is slow, when they reach the counter, when both hands come down, when the chips are there, and when everybody looks at you. */
-export const SLOW = 1.5, CUT = 1.75, COUNTER = 2.95, SLAM = 3.1, CHIPS = 3.6, TURN = 4.15, DONE = 5.9;
+/** Seconds after somebody won: how far before the line the last run begins and how fast that is, until when it is slow, when they reach the counter, when both hands come down, when the chips are there, and when everybody looks at you. */
+export const RUN = 3.1, PACE = 1.4, HIT = (RUN - 0.34) / PACE, SLOW = 3, CUT = 3.25, COUNTER = 4.45, SLAM = 4.6, CHIPS = 5.1, TURN = 5.65, DONE = 7.4;
 const smooth = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
 const PARTS = 28;
 /** Where somebody stands at the end, seen from the road. */
@@ -12,12 +12,12 @@ export interface Role { x: number; y: number; aim: number; speed: number; cheer:
 /** The end of the walk: a ribbon that breaks across somebody's chest, and then the counter, with everybody around it. */
 export class Finale {
   readonly obj = new THREE.Group();
-  private ribbon: THREE.Mesh; private posts = new THREE.Group(); readonly chips = new THREE.Group(); private cook = new THREE.Group(); private cookHead = new THREE.Group(); private cookArms: THREE.Group[] = []; private v = new THREE.Vector3(); private side = new THREE.Vector3();
+  private map!: THREE.CanvasTexture; private ribbon: THREE.Mesh; private posts = new THREE.Group(); readonly chips = new THREE.Group(); private cook = new THREE.Group(); private cookHead = new THREE.Group(); private cookArms: THREE.Group[] = []; private v = new THREE.Vector3(); private side = new THREE.Vector3();
   constructor(scene: THREE.Object3D) {
     const n = PARTS + 1, g = new THREE.BufferGeometry(), uv = new Float32Array(n * 4 * 2), idx: number[] = [];
     for (let h = 0; h < 2; h++) for (let i = 0; i < n; i++) { const a = (h * n + i) * 2; const u = (h ? -1 : 1) * i / PARTS * 2.2; uv.set([u, 0, u, 1], a * 2); if (i) idx.push(a - 2, a, a - 1, a - 1, a, a + 1); }
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 4 * 3), 3)); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
-    const map = drawn(256, (c, s) => { c.fillStyle = "#e8402f"; c.fillRect(0, 0, s, s); c.fillStyle = "#fff6e0"; c.fillRect(0, s * 0.08, s, s * 0.07); c.fillRect(0, s * 0.85, s, s * 0.07); c.save(); c.scale(1, 3.6); c.font = "900 46px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("HOME", s / 2, s / 7.2); c.restore(); }); map.wrapS = THREE.RepeatWrapping;
+    const map = drawn(256, (c, s) => { c.fillStyle = "#e8402f"; c.fillRect(0, 0, s, s); c.fillStyle = "#fff6e0"; c.fillRect(0, s * 0.08, s, s * 0.07); c.fillRect(0, s * 0.85, s, s * 0.07); c.save(); c.scale(1, 3.6); c.font = "900 46px system-ui, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("HOME", s / 2, s / 7.2); c.restore(); }); map.wrapS = THREE.RepeatWrapping; this.map = map;
     this.ribbon = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, emissive: "#ffffff", emissiveMap: map, emissiveIntensity: 0.25 })); this.ribbon.frustumCulled = false; this.ribbon.castShadow = true;
     for (const s of [-1, 1]) { put(this.posts, G.tube, mat("#f6f0e2"), 0, 0.75, s, [0.07, 1.5, 0.07]); put(this.posts, G.ball, mat("#ffcf4a", { glow: 0.4 }), 0, 1.56, s, 0.13); put(this.posts, G.coin, mat("#3a3044"), 0, 0.06, s, [0.4, 0.12, 0.4]); }
     // A paper cone full of chips, and it steams.
@@ -34,14 +34,16 @@ export class Finale {
     this.obj.add(this.ribbon, this.posts, this.chips, this.cook); scene.add(this.obj);
   }
   /** `hit` is who runs through it, and `t` how long ago, or -1. */
-  update(P: Path, end: number, half: number, at: number, hit: { x: number; y: number } | null, t: number, now: number): void {
-    const near = Math.abs(end - at) < 130 && t < 3.4; this.ribbon.visible = near; this.posts.visible = Math.abs(end - at) < 130; if (!this.posts.visible) return;
+  update(P: Path, end: number, half: number, at: number, hit: { x: number; y: number } | null, t: number, now: number, eye: number): void {
+    // Everybody reads it from their own side.
+    this.map.repeat.x = eye < end ? -1 : 1;
+    const near = Math.abs(end - at) < 130 && t < CUT; this.ribbon.visible = near; this.posts.visible = Math.abs(end - at) < 130; if (!this.posts.visible) return;
     P.at(end, 0, 0, this.posts.position); this.posts.rotation.y = -P.turn(end); this.posts.children.forEach((o) => { o.position.z = Math.sign(o.position.z) * (half + 0.28); });
     // He salts the chips. When somebody hits the counter he jumps, and then he hands them over.
     const jump = t > SLAM && t < SLAM + 0.5 ? Math.sin((t - SLAM) / 0.5 * Math.PI) * 0.22 : 0, give = smooth((t - CHIPS + 0.3) / 0.25) * (1 - smooth((t - CHIPS - 0.35) / 0.4)); P.at(end + 5.75, 1.4, jump + Math.sin(now * 2.3) * 0.015, this.cook.position); this.cook.rotation.y = -P.turn(end) + Math.PI;
     this.cookHead.rotation.set(0, Math.sin(now * 0.7) * 0.25 * (t > CUT ? 0 : 1), t > CUT ? -0.12 : -0.3 + Math.sin(now * 2.3) * 0.05); this.cookArms.forEach((a, i) => { a.rotation.set(0, 0, 1.25 + (i ? Math.sin(now * 17) * 0.12 * (t > SLAM ? 0 : 1) : 0) + give * 0.35); a.rotation.x = i ? 0.28 : -0.28; });
     if (!near) return;
-    const pos = this.ribbon.geometry.attributes.position as THREE.BufferAttribute, n = PARTS + 1, wide = half + 0.28, mid = hit ? Math.max(-wide + 0.6, Math.min(wide - 0.6, hit.y)) : 0, go = t < 0 ? 0 : t;
+    const pos = this.ribbon.geometry.attributes.position as THREE.BufferAttribute, n = PARTS + 1, wide = half + 0.28, mid = hit ? Math.max(-wide + 0.6, Math.min(wide - 0.6, hit.y)) : 0, go = hit ? Math.max(0, (t - HIT) * 0.55) : 0;
     for (let h = 0; h < 2; h++) for (let i = 0; i < n; i++) {
       // From a post to the middle. After the break the loose end flies along with the chest and then falls.
       const s = h ? -1 : 1, u = i / PARTS, k = u * u, fly = smooth(go / 0.5), pull = hit && go > 0 ? Math.max(0, hit.x - end + 0.34) : 0, fall = Math.max(0, go - 0.35), y = (s * wide) + (mid - s * wide) * u * (1 - 0.32 * smooth((go - 0.1) / 0.9)) + (go ? s * k * 0.16 * fly : 0);
@@ -52,7 +54,8 @@ export class Finale {
   }
   /** Where the winner is: through the ribbon, at the counter, and around with the chips. */
   winner(t: number, x: number, y: number, end: number, home: boolean): Role {
-    if (t < CUT || !home) return { x: x + Math.min(t, SLOW) * 0.75, y, aim: 0, speed: t < SLOW ? 2.2 : 0, cheer: t > 0.35 };
+    if (t < CUT && home) return { x: end - RUN + Math.min(t, SLOW) * PACE, y: y * 0.6, aim: 0, speed: 3.6, cheer: t > HIT - 0.12 };
+    if (!home) return { x: x + Math.min(t, SLOW) * 0.75, y, aim: 0, speed: t < SLOW ? 2.2 : 0, cheer: t > 0.35 };
     if (t < TURN) { const k = Math.min(1, (t - CUT) / (COUNTER - CUT)); return { x: end - 0.2 + 3.76 * smooth(k), y: 1.4, aim: 0, speed: k < 1 ? 3 : 0, cheer: false }; }
     const k = smooth((t - TURN) / 0.4); return { x: end + 3.52 - k * 0.9, y: 1.4, aim: Math.PI * k, speed: 0, cheer: t > TURN + 0.35 };
   }

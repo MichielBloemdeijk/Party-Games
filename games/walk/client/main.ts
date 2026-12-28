@@ -131,6 +131,7 @@ function frame(now: number): void {
   document.body.classList.toggle("mirror", view.mirrorOn);
   if (self.inGame) { listen(self, dt); const at = pos(me, self); lightAt(view.onScreen(at.x, at.y, at.z + 0.8)); }
   const ready = self.alive ? [1, 1 - self.dashCd / W.pushCooldown, 1] : [1 - self.dashCd / 11, 1 - self.barrierCd / 8, 1 - self.cd2 / 6];
+  view.teach = hud.up;
   hud.update(state, content!, me, view, controls.touching, p, (k) => !busy && controls.down(k), ready as [number, number, number], dt);
   controls.show(!busy && self.inGame && state.phase !== "results" && state.phase !== "lobby", hud.labels, ready as [number, number, number]);
 }

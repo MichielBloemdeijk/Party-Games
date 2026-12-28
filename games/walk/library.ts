@@ -2,7 +2,7 @@ import { SKINS } from "../../core/shared/common.ts";
 import { createStore } from "../../core/shared/store.ts";
 import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 
-const walk = { winBy: "last", winsNeeded: 1, countdown: 5, resultsTime: 6 } as const;
+const walk = { winBy: "last", winsNeeded: 1, countdown: 5, resultsTime: 10 } as const;
 
 /** Built-in content. Anything left out uses the default from spec.ts. */
 export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {

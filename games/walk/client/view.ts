@@ -14,7 +14,7 @@ import type { Content } from "../spec.ts";
 import { AIR, Air } from "./air.ts";
 import { Bus } from "./bus.ts";
 import { Crowd } from "./crowd.ts";
-import { CHIPS, COUNTER, CUT, DONE, Finale, SLAM, SLOW, TURN, type Role } from "./finale.ts";
+import { CHIPS, COUNTER, CUT, DONE, Finale, HIT, SLAM, SLOW, TURN, type Role } from "./finale.ts";
 import { Hero, type HeroPose } from "./hero.ts";
 import { Land } from "./land.ts";
 import { VIEW, behind } from "./lens.ts";
@@ -81,7 +81,7 @@ export class View {
   /** A picture from the front, in the mirror: who, how long still, and how big. */
   private shot = { id: "", left: 0, big: 0 };
   /** The driver looks at you from the mirror, for a moment after he honked for you: how long still, and since when he may again. */
-  private face = 0; private faced = -99; private hunted = false; private won = -1; private puffs = 0; private crowd = 0;
+  private face = 0; private faced = -99; private hunted = false; private won = -1; private hissed = false; private puffs = 0; private crowd = 0;
   private jets: { x: number; y: number; way: number; left: number }[] = [];
   private streaks: THREE.LineSegments; private lines = new Float32Array(26 * 6);
   private state!: WalkState; private content!: Content; private me = "";
@@ -139,6 +139,7 @@ export class View {
   pace(ms: number): void { this.studio.pace(ms); }
 
   /** The winner first gets a moment in slow motion. */
+  get homing(): boolean { return this.won >= 0 && this.home; } /** An arrow on the road, for whoever does not know yet how to walk. */ teach = false;
   get busy(): boolean { return this.won >= 0 && this.won < (this.home ? DONE : 3.3); }
   toScreen(p: THREE.Vector3): { x: number; y: number; behind: boolean } {
     const v = this.w.copy(p).project(this.camera);
@@ -154,11 +155,11 @@ export class View {
     this.fx.amount = V.particles;
     const road = `${state.seed} ${state.level}`;
     if (road !== this.road) { this.road = road; this.fresh = true; for (const v of this.things.values()) { release(v.o); v.o.removeFromParent(); } this.things.clear(); }
-    if (state.phase === "results") { if (this.won < 0) { this.won = this.beats = 0; this.feel.hit(0.2); this.busAt = state.bus; } } else this.won = -1;
+    if (state.phase === "results") { if (this.won < 0) { this.won = this.beats = 0; this.feel.hit(0.2); this.busAt = state.bus; } } else { this.won = -1; this.hissed = false; }
     const end = finish(state.route, W, mode), best = this.won >= 0 ? [...state.players].find(([, p]) => p.place === 1) : undefined, first = best ? pos(best[0], best[1]) : null, real = dt;
-    if (first && this.won === 0) this.home = Math.abs(end - first.x) < 95;
-    if (this.won >= 0) { this.won += dt; dt *= this.won < SLOW ? 0.2 : 1; }
-    const X = first ? (this.home && this.won > CUT ? end : first.x) : at.x; this.far = X;
+    if (first && this.won === 0) this.home = Math.abs(end - first.x) < 125;
+    if (this.won >= 0) { this.won += dt; dt *= this.won < SLOW ? 0.38 : 1; }
+    const X = first ? (this.home ? end : first.x) : at.x; this.far = X;
     this.land.update(state.seed, state.route, L, W, mode.stretch, first ? (this.home ? Math.max(first.x, end - 60) : first.x) : at.x, this.light, (part) => choices(L, state.seed, part), dt);
     const P = this.land.path, here = spot(state.route, W, X), dark = P.dark(X + 2, 7), start = (parts(state.route).length - 1) * W.part, soon = { ...here, u: here.u + 8 }, wet = within(soon, "storm", W) || within(soon, "rain", W) ? 1 : 0;
     // The sun is down halfway, and comes up again in the last stretch, right behind the snack bar.
@@ -231,7 +232,7 @@ export class View {
   private drawBus(state: WalkState, dt: number, now: number, rain: number, first: Place | null, end: number): void {
     const o = this.bus.obj, P = this.land.path, night = AIR.night.value;
     // In the last picture it fills the background, and then it waits outside.
-    if (first) { const to = this.won < CUT || !this.home ? first.x - 4.6 : end - 15; this.busAt = this.won > CUT && this.home ? to : this.busAt + (to - this.busAt) * Math.min(1, this.won * 0.2 + dt * 4); }
+    if (first) { this.busAt = !this.home ? this.busAt + (first.x - 4.6 - this.busAt) * Math.min(1, this.won * 0.2 + dt * 4) : this.won > CUT ? end - 15 : end - 16 + 7.8 * (1 - (1 - near01(this.won / 1.2)) ** 2); }
     const bus = first ? this.busAt : state.bus; const b = spot(state.route, this.content!.world.main, bus), LP = this.content!.world.main.part; if (b.kind === "fork" && state.side) this.lane = state.side; const by = b.kind === "fork" ? this.lane * 1.95 * ease01((b.u - SPLIT[0] * LP + 9) / 9) * ease01((SPLIT[1] * LP + 11 - b.u) / 9) : 0; this.busY = by;
     P.at(bus, by, 0, o.position); o.rotation.set(0, -P.turn(bus - 3), Math.atan2(P.h(bus) - P.h(bus - 7), 7), "YZX");
     this.bus.passengers([...state.players.values()].filter((p) => p.inGame && !p.alive).map((p) => colorOf(p)));
@@ -258,7 +259,7 @@ export class View {
       const k = Math.hypot(t.x - v.x, t.y - v.y) > 4 ? 1 : 1 - Math.exp(-20 * dt), x = v.x, y = v.y;
       v.x += (t.x - v.x) * k; v.y += (t.y - v.y) * k;
       v.speed += (Math.min(9, Math.hypot(v.x - x, v.y - y) / Math.max(dt, 1e-3)) - v.speed) * Math.min(1, dt * 8);
-      v.o.visible = Math.abs(t.x - this.far) < 110;
+      v.o.visible = Math.abs(t.x - this.far) < 110 && !(this.won >= 0 && (!this.home || t.x > this.far - 22));
       if (!v.o.visible) continue;
       const float = t.kind === "water" || t.kind === "food" ? 0.12 + Math.sin(now * 2.4 + t.x) * 0.07 : 0, off = Math.abs(v.y) > 6 ? P.land(v.x, v.y) : 0;
       P.at(v.x, v.y, t.z + float + off, v.o.position);
@@ -381,12 +382,13 @@ export class View {
     c.rotation.set(0, this.won * 0.8, 0);
   }
   private end(P: Path, state: WalkState, end: number, W: Content["world"]["main"], first: Place | null, at: number, now: number): void {
-    const t = this.won, hit = first && Math.abs(first.x - end) < 6 ? { x: first.x + Math.min(t, SLOW) * 0.75, y: first.y } : null; if (!first) this.finale.chips.visible = false;
-    this.finale.update(P, end, W.half, first ? first.x : at, hit, hit ? t * (t < SLOW ? 0.5 : 1) : -1, now); void state;
+    const t = this.won, run = first && this.home ? this.finale.winner(Math.min(t, SLOW), first.x, first.y, end, true) : null, hit = run ? { x: run.x, y: run.y } : null; if (!first) this.finale.chips.visible = false;
+    this.finale.update(P, end, W.half, first ? first.x : at, hit, t, now, this.camera.position.distanceToSquared(P.at(end - 40, 0, 0, this.v)) < this.camera.position.distanceToSquared(P.at(end + 40, 0, 0, this.w)) ? end - 1 : end + 1); void state;
     if (Math.abs(X_(first, at) - end) < 45 && Math.random() < 0.12) { P.at(end + 7.7, -5 + Math.floor(Math.random() * 4) * 1.25, 1.6, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 1, "#fff0dc", { speed: 0.2, up: 0.9, size: 0.4, life: 1.2, alpha: 0.22 }); }
     if (t < 0) return;
     const beat = (n: number, when: number) => { if (this.beats < n && t >= when) { this.beats = n; return true; } return false; };
-    if (beat(1, 0) && first) { for (const s of [-1.2, 0, 1.2]) { P.at(first.x + 0.6, first.y + s, 1.6, this.v); this.fx.burst(this.v.x, this.v.y, this.v.z, 16, s ? "#ffd34d" : "#ff5a4f", { speed: 5, up: 5, size: 0.17, life: 1.3 }); } tone("horn", 0.5); }
+    if (this.home && !this.hissed && t > 1.1) { this.hissed = true; this.doors = -0.9; tone("hiss", 1); P.at(end - 8.4, 1.7, 0.5, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 8, "#e6e9f6", { speed: 2.2, up: 0.5, size: 0.7, life: 1, alpha: 0.45 }); }
+    if (beat(1, this.home ? HIT : 0) && first) { const x = this.home ? end : first.x + 0.6, y0 = run ? run.y : first.y; this.fx.shake(0.35); for (const s of [-1.2, 0, 1.2]) { P.at(x, y0 + s, 1.6, this.v); this.fx.burst(this.v.x, this.v.y, this.v.z, 16, s ? "#ffd34d" : "#ff5a4f", { speed: 5, up: 5, size: 0.17, life: 1.3 }); } tone("horn", 0.5); }
     if (this.home && beat(2, SLAM)) { P.at(end + 4.4, 1.4, 1.25, this.v); this.fx.shake(0.5); this.fx.star(this.v.x, this.v.y, this.v.z, 0.7); this.fx.burst(this.v.x, this.v.y, this.v.z, 10, "#ffcf4a", { speed: 3, up: 4, size: 0.09, life: 0.6 }); tone("thud", 1); tone("card", 0.5); }
     if (this.home && beat(3, CHIPS)) { P.at(end + 3.9, 1.4, 1.7, this.v); this.fx.smoke(this.v.x, this.v.y, this.v.z, 3, "#fff4e6", { speed: 0.3, up: 0.9, size: 0.2, life: 1, alpha: 0.28 }); tone("news", 0.8); tone("eat", 0.7); }
     if (beat(4, this.home ? TURN + 0.35 : 2)) for (let i = 0; i < 6; i++) { P.at((this.home ? end + 2.2 : first!.x), (i - 2.5) * 1.3, 2.6, this.v); this.fx.burst(this.v.x, this.v.y, this.v.z, 9, ["#ffd34d", "#ff5a8c", "#8ae0ff"][i % 3], { speed: 4, up: 6, size: 0.15, life: 1.6 }); }
@@ -418,6 +420,7 @@ export class View {
       set(this.beat, at.x, at.y, 0.065); this.beat.scale.setScalar(W.size * (0.68 + k * 1.15));
       const m = this.beat.material as THREE.MeshBasicMaterial; m.opacity = Math.abs(off) < 0.17 ? 1 : 0.4 * (1 - k * 0.6); m.color.set(Math.abs(off) < 0.17 ? "#fff2b8" : "#ffd166");
     }
+    if (this.teach) { const a = this.arrow, u = (now * 0.9) % 1; a.visible = true; set(a, at.x + 1.5 + u * 1.5, at.y, 0.1); a.scale.setScalar(1.9); (a.material as THREE.MeshBasicMaterial).color.set("#ffd34d"); (a.material as THREE.MeshBasicMaterial).opacity = Math.sin(u * Math.PI); } else (this.arrow.material as THREE.MeshBasicMaterial).opacity = 0.95;
     if (Math.abs(own.tilt) > 0.33 && self!.down <= 0) {
       const s = Math.sign(own.tilt), a = this.arrow; a.visible = true;
       set(a, at.x + 0.1, at.y + s * (0.95 + Math.sin(now * 14) * 0.1), 0.1); a.rotateY(s > 0 ? -Math.PI / 2 : Math.PI / 2); a.scale.setScalar(1 + (Math.abs(own.tilt) - 0.33) * 0.9);
@@ -464,8 +467,9 @@ export class View {
       const best = [...state.players].find(([, p]) => p.place === 1), w = best ? this.actors.get(best[0]) : null, x = w?.x ?? at.x, y = w?.y ?? at.y, t = this.won;
       if (t < CUT || !this.home) {
         // From the front, as low as a knee: a face, a ribbon, and the lights of the bus behind it.
-        const k = Math.min(1, t / 6), late = near01((t - CUT) / 0.8); const to = x + (tall ? 4.6 : 3.5) + k * 0.8 + late * 2.2, room = this.home ? Math.min(to, end + 3.7) : to; P.at(room, y * 0.8 + 0.75 - k * 0.6, 0.55 + late * 0.8, eye); P.at(x - 1.4, y * 0.85, (tall ? 1.35 : 1.42) + late * 0.15, look); fov = (tall ? 60 : 47) + Math.min(14, (to - room) * 7);
-        quick = t < 0.02 || this.fresh ? 60 : 12; if (t < 0.12) { this.eye.copy(eye); this.look.copy(look); this.zoom = fov; }
+        if (this.home) { const k = ease01(t / 2.4); P.at(end + (tall ? 4.4 : 3.5) - k * 0.2, 0.9 - k * 0.5 + y * 0.3, 0.62 + k * 0.25, eye); P.at(end - 1.6, y * 0.4, tall ? 1.5 : 1.36, look); fov = tall ? 62 : 50 - k * 5; quick = 60; if (t < 0.12) { this.eye.copy(eye); this.look.copy(look); this.zoom = fov; } }
+        else { const k = Math.min(1, t / 6), late = near01((t - CUT) / 0.8); const to = x + (tall ? 4.6 : 3.5) + k * 0.8 + late * 2.2, room = this.home ? Math.min(to, end + 3.7) : to; P.at(room, y * 0.8 + 0.75 - k * 0.6, 0.55 + late * 0.8, eye); P.at(x - 1.4, y * 0.85, (tall ? 1.35 : 1.42) + late * 0.15, look); fov = (tall ? 60 : 47) + Math.min(14, (to - room) * 7);
+        quick = t < 0.02 || this.fresh ? 60 : 12; if (t < 0.12) { this.eye.copy(eye); this.look.copy(look); this.zoom = fov; } }
       } else if (t < TURN - 0.05) {
         // Over the shoulder at the counter.
         P.at(end + 1.5 + (t - CUT) * 0.2, tall ? -0.6 : -0.9, 1.8, eye); P.at(end + 4.5, 1.45, 1.35, look); fov = tall ? 62 : 48; quick = 8; if (t < CUT + 0.12) { this.eye.copy(eye); this.look.copy(look); this.zoom = fov; }
@@ -533,6 +537,8 @@ export class View {
       case "hole": t("hole"); puff(5, "#8b8594"); if (mine) F.shake(0.35); break;
       case "bump": t("push", 0.4); break;
       case "bark": t("bark", 0.8); break; case "bite": t("bite"); puff(5, "#a8692e"); break; case "shoo": t(f.n ? "loose" : "yelp", 0.7); break;
+      case "fly": t("caw"); t("lift"); puff(12, "#2b2833", { gravity: 1.5, speed: 2.4 }, 1.6); break;
+      case "blind": tone("caw", 1); tone("hiss", 0.8); puff(22, "#2b2833", { gravity: 2, speed: 4 }, 2.3); if (this.near(f.x) > 0.4) F.shake(0.3); break;
       case "caw": case "drop": t("caw"); puff(4, "#2b2833", { gravity: 2 }, 2.4); break; case "peel": t("caw", 0.8); break;
       case "horn": if (!f.id) this.honk = 0; tone("horn", f.n === 2 ? 1 : loud * 0.8); break;
       case "crash": puff(20, f.id ? "#ffffff" : "#5a3346", { speed: 7, up: 7, size: 0.3 }); t(f.id ? "thud" : "piano"); if (!f.id) tone("piano", 0.9); if (mine) F.shake(0.8); break;
