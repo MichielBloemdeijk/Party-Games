@@ -6,7 +6,7 @@ import type { RaceSim } from "./sim.ts";
 export default defineStats<RaceSim, Fx>({
   ko: { name: "Hits", out: "Times hit", on: { hit: (f) => f.by !== f.id && f } },
   list: {
-    wins: { name: "Races won", on: { finish: (f) => f.n === 1 && f.id } },
+    firsts: { name: "Races won", about: "A Grand Prix has three of them", on: { finish: (f) => f.n === 1 && f.id } },
     podiums: { name: "Podiums", about: "First, second or third", on: { finish: (f) => f.n <= 3 && f.id } },
     records: { name: "Fastest laps", about: "Races in which you had the fastest lap of all", on: { points: (_f, sim) => sim.state.recordBy } },
     passes: { name: "Overtakes", on: { pass: (f) => f.id } },
