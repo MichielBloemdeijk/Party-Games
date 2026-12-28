@@ -64,6 +64,8 @@ export class Effects {
     }
   }
   flash(kind: 0 | 1 | 2 | 3 | 4, x: number, y: number, z: number, c: THREE.Color, size: number, long: number): void { if (this.flashes.length < 210) this.flashes.push({ x, y, z, at: clock.value, long, size, r: c.r, g: c.g, b: c.b, kind }); }
+  /** No smoke of somewhere else in the next picture. */
+  clear(): void { this.flashes.length = 0; }
   ring(x: number, z: number, c: THREE.Color, size: number, long = 0.8, y = 0.06): void { if (this.flashes.length < 210) this.flashes.push({ x, y, z, at: clock.value, long, size, r: c.r, g: c.g, b: c.b, kind: 9 }); }
   /** A shot that flies, and does something when it lands. */
   shot(x: number, y: number, z: number, tx: number, ty: number, tz: number, c: THREE.Color, wide: number, land: () => void = () => {}, speed = 9, tail = 0.32): void {

@@ -185,7 +185,7 @@ export class Replay {
     this.from = parties.map((p) => p.from);
     const s = (this.set = stage(parties, aspect)), grow = star / starSize(this.land[g.at]);
     this.ox = x + Math.sin(this.way) * 2.7; this.oy = star + (s.tall ? 0.9 : 0.42); this.oz = z + Math.cos(this.way) * 2.7;
-    view.stars.set = { at: g.at, grow, x, z, clear: 5.2 };
+    view.effects.clear(); view.stars.set = { at: g.at, grow, x, z, clear: 5.2 };
     this.players = s.actors.map((a) => ({ a, seen: false, q: pose(s, a, -1), f: { x: 0, y: -9, z: 0, face: 0, bank: 0, pitch: 0, strength: 1, owner: parties[a.side].by, size: a.size, burn: 1, stretch: 0, lampX: x, lampZ: z, lampY: this.oy - 1.4, marks: 0, seed: a.n + a.side * 3.1, only: a.kind } }));
     view.speed = 5.5; this.look(0, true);
     // From one battle to the next it is a cut, and only the first one is a flight down from the map.
