@@ -24,7 +24,7 @@ const air = { value: new THREE.Vector4() }, room = { value: new THREE.Vector2(7.
 /** Red light that turns around when the alarm goes, and the light of the planet when the door is open. */
 const lit = <M extends THREE.Material>(m: M): M => patch(m, { key: "airlock-light", uniforms: { air, room, airTime: clock },
   head: "uniform vec4 air; uniform vec2 room; uniform float airTime; varying vec3 vAir;", vertex: "vAir = (modelMatrix * vec4(transformed, 1.)).xyz;",
-  color: "diffuseColor.rgb *= 1. - .34 * air.x;",
+  color: "diffuseColor.rgb *= 1. - .5 * air.x;",
   light: `float beam = 0.; for (int i = 0; i < 2; i++) { vec2 d = vAir.xz - vec2((float(i) * 2. - 1.) * room.x, -room.y); float a = atan(d.y, d.x) + (float(i) * 2. - 1.) * airTime * 4.2; beam += pow(.5 + .5 * cos(a), 9.) / (1. + length(d) * .09); }
     totalEmissiveRadiance += (vec3(1., .05, .03) * (.16 + beam * 1.5) * air.x + vec3(.16, .5, 1.) * air.y * exp(-(vAir.z + room.y) * .3) * .75) * (diffuseColor.rgb * .8 + .2);` });
 
@@ -96,7 +96,7 @@ export class AirlockStage extends Stage {
     const hazard = own(solid({ color: "#ffffff", roughness: 0.5, metalness: 0.2 })); lit(patch(hazard, { key: "airlock-hazard", head: "varying vec3 vLocal;", vertex: "vLocal = position;", color: "float w = step(.5, fract((vLocal.x + vLocal.y + vLocal.z) * .85)); diffuseColor.rgb = mix(vec3(.055, .06, .1), vec3(1., .52, .035), w);" }));
     put(hull, bevel(X * 2 + 0.8, 0.24, 0.9, 0.06), hazard, 0, -0.1, front - 0.75); put(hull, bevel(X * 2 + 3, 0.7, 2.6, 0.12), dark, 0, -0.5, front - 2.6); for (let i = -3; i <= 3; i++) put(hull, puck(0.13, 0.12, 0.03, 12), mat(i % 2 ? "#ff5a3a" : "#7fe0ff", { glow: 2 }), i * X * 0.3, -0.1, front - 3.6, 1, false);
     const solar = mat("#2a4fb8", { metal: 0.5, rough: 0.25 });
-    for (const s of [-1, 1]) { const g = new THREE.Group(); g.position.set(s * (X * 1.02 + 3), -4.4, front - 17); g.rotation.set(0.35, s * -0.35, s * 0.12); hull.add(g); put(g, G.tube, steel, 0, 0, 0, [0.22, 15, 0.22], false).rotation.z = Math.PI / 2; for (const k of [-1, 1]) for (let i = 0; i < 3; i++) put(g, bevel(2.1, 0.08, 4.4, 0.03), solar, s * (i * 2.25 - 1), 0, k * 2.6, 1, false); put(g, puck(0.8, 1.6, 0.2, 20), cream, 0, 0, 0, 1, false); }
+    for (const s of [-1, 1]) { const g = new THREE.Group(); g.position.set(s * (X * 1.1 + 5), -6.4, front - 19); g.rotation.set(0.35, s * -0.35, s * 0.12); hull.add(g); put(g, G.tube, steel, 0, 0, 0, [0.22, 15, 0.22], false).rotation.z = Math.PI / 2; for (const k of [-1, 1]) for (let i = 0; i < 3; i++) put(g, bevel(2.1, 0.08, 4.4, 0.03), solar, s * (i * 2.25 - 1), 0, k * 2.6, 1, false); }
     root.add(still(hull));
 
     // The two halves of the door.
@@ -122,21 +122,21 @@ export class AirlockStage extends Stage {
       vec4 tri(vec3 p, vec3 k) { return texture2D(noise, p.yz) * k.x + texture2D(noise, p.zx) * k.y + texture2D(noise, p.xy) * k.z; }
       void main() { vec3 N = normalize(n), V = normalize(cameraPosition - w), k = pow(abs(q), vec3(4.)); k /= k.x + k.y + k.z; float c = cos(time * .006), s = sin(time * .006); vec3 p = vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c);
         vec4 a = tri(p * 1.1, k), b = tri(p * 3.7 + .3, k), d = tri(p * 11., k); float land = a.r * .62 + b.g * .28 + d.r * .1, h = smoothstep(.5, .54, land);
-        vec3 sea = mix(vec3(.01, .1, .3), vec3(.02, .42, .55), smoothstep(.36, .5, land)), soil = mix(vec3(.12, .42, .16), mix(vec3(.75, .5, .22), vec3(.9, .85, .75), smoothstep(.62, .75, land)), smoothstep(.53, .64, land + (d.g - .5) * .12)); vec3 col = mix(sea, soil, h);
-        vec3 u = p * 1.6 + vec3(time * .0018, 0., b.r * .16); float cl = tri(u, k).b * .6 + tri(u * 2.9, k).r * .3 + d.b * .12, cloud = smoothstep(.5, .68, cl), shade = tri(u + sun * .03, k).b * .6 + .4 * .5; col = mix(col, vec3(1.) * (.8 + (cl - shade) * 1.2), cloud * .92);
-        float day = dot(N, sun), li = smoothstep(-.12, .4, day); vec3 H = normalize(sun + V); float gl = pow(max(0., dot(N, H)), 60.) * (1. - h) * (1. - cloud); col = col * (li * 1.25 + .02) + vec3(1., .8, .5) * gl * .9;
-        float e = 1. - max(0., dot(N, V)); col += vec3(.18, .55, 1.) * pow(e, 2.6) * 1.9 * smoothstep(-.3, .3, day); col += vec3(1., .72, .3) * step(.76, d.a) * h * (1. - li) * .5; gl_FragColor = vec4(col, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })));
+        vec3 sea = mix(vec3(.01, .1, .3), vec3(.02, .42, .55), smoothstep(.36, .5, land)), soil = mix(vec3(.05, .32, .1), mix(vec3(.62, .34, .1), vec3(.8, .7, .55), smoothstep(.62, .75, land)), smoothstep(.53, .64, land + (d.g - .5) * .12)); vec3 col = mix(sea, soil, h);
+        vec3 u = p * 1.6 + vec3(time * .0018, 0., b.r * .16); float cl = tri(u, k).b * .6 + tri(u * 2.9, k).r * .3 + d.b * .12, cloud = smoothstep(.54, .7, cl), shade = tri(u + sun * .03, k).b * .6 + .4 * .5; col = mix(col, vec3(.95, .93, 1.) * (.62 + (cl - shade) * 1.6), cloud * .8);
+        float day = dot(N, sun), li = smoothstep(-.12, .4, day); vec3 H = normalize(sun + V); float gl = pow(max(0., dot(N, H)), 60.) * (1. - h) * (1. - cloud); col = col * (li * .95 + .02) + vec3(1., .8, .5) * gl * .35;
+        float e = 1. - max(0., dot(N, V)); col += vec3(.18, .55, 1.) * pow(e, 3.2) * 1.5 * smoothstep(-.3, .3, day); col += vec3(1., .72, .3) * step(.76, d.a) * h * (1. - li) * .5; gl_FragColor = vec4(col, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` })));
     const halo = new THREE.Mesh(sphere, own(new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, uniforms: { sun }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, vertexShader: vert, fragmentShader: "varying vec3 n, w, q; uniform vec3 sun; void main() { vec3 V = normalize(cameraPosition - w); float e = max(0., dot(-normalize(n), V)); float k = pow(smoothstep(0., .42, e), 2.4); gl_FragColor = vec4(vec3(.2, .55, 1.) * k * 1.3 * smoothstep(-.4, .5, dot(normalize(n), sun)), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }))); halo.scale.setScalar(1.075);
     this.planet.add(ball, halo); root.add(this.planet);
     const boat = this.ship = new THREE.Group(); put(boat, G.ball, mat("#f4efe2"), 0, 0, 0, [1.6, 0.4, 0.5], false); put(boat, G.box, mat(ORANGE), -0.7, 0.1, 0, [0.8, 0.12, 2.2], false); put(boat, G.ball, mat("#7fe6ff", { glow: 3 }), -1.7, 0, 0, 0.32, false); still(boat); root.add(boat);
 
     // Air that you can see.
-    const count = this.k.mobile ? 90 : 220, sg = new THREE.InstancedBufferGeometry(), at = new Float32Array(count * 4); for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) at[i * 4 + c] = Math.abs(Math.sin(i * 12.9898 + c * 78.233) * 43758.5453) % 1;
-    sg.setAttribute("position", new THREE.Float32BufferAttribute([-1, 0, 0, 1, 0, 0, 1, 0, 1, -1, 0, 1], 3)); sg.setIndex([0, 2, 1, 0, 3, 2]); sg.setAttribute("seed", new THREE.InstancedBufferAttribute(at, 4)); sg.instanceCount = count;
+    const count = this.k.mobile ? 70 : 150, sg = new THREE.InstancedBufferGeometry(), at = new Float32Array(count * 4); for (let i = 0; i < count; i++) for (let c = 0; c < 4; c++) at[i * 4 + c] = Math.abs(Math.sin(i * 12.9898 + c * 78.233) * 43758.5453) % 1;
+    const strip: number[] = [], order: number[] = []; for (let i = 0; i <= 8; i++) { strip.push(-1, 0, i / 8, 1, 0, i / 8); if (i < 8) { const o = i * 2; order.push(o, o + 1, o + 2, o + 1, o + 3, o + 2); } } sg.setAttribute("position", new THREE.Float32BufferAttribute(strip, 3)); sg.setIndex(order); sg.setAttribute("seed", new THREE.InstancedBufferAttribute(at, 4)); sg.instanceCount = count;
     this.streaks = new THREE.Mesh(sg, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { t: { value: 0 }, power: { value: 0 }, room }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
-      vertexShader: `attribute vec4 seed; uniform float t, power; uniform vec2 room; varying vec2 u; varying float a; vec3 at(float k) { float z = mix(room.y + 1.5, -room.y - 16., k), o = max(0., -z - room.y) * .06; return vec3((seed.x * 2. - 1.) * (room.x * .98 + o * 7.) + sin(z * .5 + seed.w * 20.) * .25, .15 + seed.y * 3.1 + sin(z * .4 + seed.z * 20.) * .2 + (seed.y - .4) * o * 5., z); }
-        void main() { float k = fract(seed.z + t * (.7 + seed.w * .6)), k2 = k * k * .55 + k * .45, l = (.03 + .07 * seed.w) * (.6 + k); u = position.xz; a = power * smoothstep(0., .12, k) * smoothstep(1., .7, k) * (.35 + .65 * seed.w); vec4 A = viewMatrix * vec4(at(k2), 1.), B = viewMatrix * vec4(at(k2 + l), 1.); vec2 d = normalize(B.xy - A.xy + .0001); vec4 m = mix(A, B, position.z); m.xy += vec2(-d.y, d.x) * position.x * (.018 + .03 * seed.x * seed.w); gl_Position = projectionMatrix * m; }`,
-      fragmentShader: "varying vec2 u; varying float a; void main() { float k = (1. - u.x * u.x) * smoothstep(0., .8, u.y) * smoothstep(1., .92, u.y) * a; gl_FragColor = vec4(vec3(.82, .94, 1.) * k * .95, k * .5);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+      vertexShader: `attribute vec4 seed; uniform float t, power; uniform vec2 room; varying vec2 u; varying float a; vec3 at(float k) { float z = mix(room.y + 1.5, -room.y - 16., k), o = max(0., -z - room.y) * .06; return vec3((seed.x * 2. - 1.) * (room.x * mix(.98, .72, smoothstep(room.y, -room.y, z)) + o * 7.) + sin(z * .55 + seed.w * 20. + t * 2.) * .5, .15 + seed.y * 3.1 + sin(z * .6 + seed.z * 20. + t * 3.) * .35 + (seed.y - .4) * o * 5., z); }
+        void main() { float k = fract(seed.z + t * (.7 + seed.w * .6)), k2 = k * k * .55 + k * .45, l = (.07 + .2 * seed.w * seed.w) * (.5 + k); u = position.xz; a = power * smoothstep(0., .12, k) * smoothstep(1., .7, k) * (.75 - .4 * seed.w); vec4 A = viewMatrix * vec4(at(k2 + l * position.z), 1.), B = viewMatrix * vec4(at(k2 + l * position.z + .02), 1.); vec2 d = normalize(B.xy - A.xy + .0001); vec4 m = A; m.xy += vec2(-d.y, d.x) * position.x * (.014 + .05 * seed.w * seed.w * seed.y); gl_Position = projectionMatrix * m; }`,
+      fragmentShader: "varying vec2 u; varying float a; void main() { float k = (1. - u.x * u.x) * smoothstep(0., .75, u.y) * smoothstep(1., .85, u.y) * a; gl_FragColor = vec4(vec3(.82, .94, 1.) * k * .95, k * .5);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
     this.streaks.frustumCulled = false; this.streaks.renderOrder = 7; free.push(() => { sg.dispose(); this.streaks.material.dispose(); }); root.add(this.streaks);
     // Papers, cups and screws.
     const sheet = own(new THREE.BoxGeometry(0.34, 0.015, 0.26)); this.paper = new Many(sheet, own(solid({ color: "#ffffff", roughness: 0.7 })), this.k.mobile ? 16 : 34); this.paper.mesh.receiveShadow = false; const tones = ["#fff6e0", "#fff6e0", "#ffd27a", "#8fd8ff", "#ff9a7a"].map((c) => new THREE.Color(c)); for (let i = 0; i < this.paper.mesh.count; i++) { this.paper.mesh.setColorAt(i, tones[i % 5]); this.bits.push({ x: 0, y: 0, z: 0, v: 0, s: i }); this.lay(this.bits[i], i); } root.add(this.paper.mesh);
@@ -224,7 +224,7 @@ export class AirlockStage extends Stage {
   override update(dt: number): void {
     super.update(dt);
     const s = this.k.state(), X = s.r, Y = X * DEEP, windy = s.beat === OPEN, warn = s.beat === WARNING, F = this.k.fx, go = Math.min(1, dt * (windy ? 7 : 8)), playing = s.phase === "playing";
-    this.open += ((windy ? 1 : 0) - this.open) * go; this.wind += ((windy ? 1 : 0) - this.wind) * Math.min(1, dt * 5); this.alarm += ((s.beat === CLOSED ? 0 : warn ? 1 : 0.62) - this.alarm) * Math.min(1, dt * 7);
+    this.open += ((windy ? 1 : 0) - this.open) * go; this.wind += ((windy ? 1 : 0) - this.wind) * Math.min(1, dt * 5); this.alarm += ((s.beat === CLOSED ? 0 : warn ? 1 : 0.42) - this.alarm) * Math.min(1, dt * 7);
     const crack = warn && s.clock < 0.35 ? 0.05 + Math.sin(this.time * 50) * 0.012 : 0;
     this.doors.forEach((d, i) => { d.position.x = (i ? 1 : -1) * (this.open * (X + 0.4) + crack * 2); d.visible = this.open < 0.985; }); this.wheel.position.x = this.open * (X + 2) + crack * 2; this.wheel.visible = this.open < 0.8;
     this.turn += dt * (warn ? 9 * Math.min(1, (this.k.content().airlock.main.warning - s.clock) * 1.4) : 0); this.wheel.rotation.z = -this.turn;
@@ -253,7 +253,7 @@ export class AirlockStage extends Stage {
 
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     if (overview) { this.seen = false; this.place(0, 11, 14); return null; }
-    const X = this.k.state().r, Y = X * DEEP, aspect = innerWidth / Math.max(1, innerHeight), tall = aspect < 1.05, half = 0.4245, want = tall ? Math.min(X + 0.6, 4.4) : X + 1.3, far = Math.max(want / (half * aspect), tall ? 0 : Y * 3.02), up = tall ? 0.72 : 0.6, back = Math.sqrt(1 - up * up);
+    const X = this.k.state().r, Y = X * DEEP, aspect = innerWidth / Math.max(1, innerHeight), tall = aspect < 1.05, half = 0.4245, want = tall ? Math.min(X + 0.6, 4.4) : X + 1.3, far = Math.max(want / (half * aspect), tall ? 0 : Y * 2.95), up = tall ? 0.7 : 0.53, back = Math.sqrt(1 - up * up);
     const side = tall ? Math.max(-(X - want + 0.8), Math.min(X - want + 0.8, self ? at.x : 0)) : (self ? at.x : 0) * 0.13, k = this.seen ? 0.09 : 1; this.seen = true;
     this.cam.x += (side - this.cam.x) * k; const tz = tall ? -Y * 0.1 : -Y * 0.24, x = this.cam.x, from: [number, number, number] = [x * (tall ? 1 : 0.6), 0.5 + far * up, tz + far * back];
     this.place(from[0], from[1], from[2]);
@@ -261,7 +261,7 @@ export class AirlockStage extends Stage {
   }
   /** The edge of the planet goes right through the open door, wherever you look from. */
   private place(x: number, y: number, z: number): void {
-    const door = -room.value.y - 1, down = Math.atan2(y - HIGH * 0.66, z - door), R = 95, D = 150, a = down + Math.asin(R / D); this.planet.position.set(x + 24, y - Math.sin(a) * D, z - Math.cos(a) * D); this.planet.scale.setScalar(R);
+    const door = -room.value.y - 1, down = Math.atan2(y - HIGH * 0.74, z - door), R = 95, D = 150, a = down + Math.asin(R / D); this.planet.position.set(x + 24, y - Math.sin(a) * D, z - Math.cos(a) * D); this.planet.scale.setScalar(R);
   }
 
   override event(f: Fx): boolean {
@@ -269,7 +269,7 @@ export class AirlockStage extends Stage {
     if (f.k !== "do") return false;
     const F = this.k.fx, mine = f.id === this.k.me, near = mine ? 1 : 0.2 + this.k.near(f.x, f.y) * 0.4, X = this.k.state().r, Y = X * DEEP;
     if (f.what === "warn") { sound("doors", 1, 0.7); play("wall", 0.8, 0.8); }
-    if (f.what === "open") { play("dash", 1, 2.6); play("fall", 0.7); sound("whoom", 1, 1.2); F.shake(0.6); for (let i = 0; i < 16; i++) F.smoke((i / 7.5 - 1) * X, 0.3 + (i % 4) * 0.8, -Y + 0.5, 2, "#eef8ff", { a: -Math.PI / 2, cone: 0.9, speed: 11, up: 1, size: 1.5, life: 0.8, alpha: 0.6 }); }
+    if (f.what === "open") { play("dash", 1, 2.6); play("fall", 0.7); sound("whoom", 1, 1.2); F.shake(0.6); for (let i = 0; i < 16; i++) F.smoke((i / 7.5 - 1) * X, 0.3 + (i % 4) * 0.8, -Y + 0.5, 1, "#eef8ff", { a: -Math.PI / 2, cone: 0.9, speed: 13, up: 1, size: 0.9, life: 0.6, alpha: 0.4 }); }
     if (f.what === "close") { play("boom", 0.8, 1.2); sound("doors", 1, 0.6); F.shake(0.45); for (let i = 0; i < 8; i++) F.dust((i / 3.5 - 1) * X * 0.8, -Y + 0.2, 2, { a: Math.PI / 2, cone: 1, speed: 4, size: 0.7 }); }
     if (f.what === "grab") { play("chip", near, 1.3); sound("slap", near * 0.6, 1.3); F.star(f.x, 1, f.y, 0.6, "#ffffff"); }
     if (f.what === "climb") { sound("leap", near, 1); play("throw", near); F.ring(f.x, f.y, 1.3, "#ffffff", 0.3); if (mine) F.shake(0.2); }

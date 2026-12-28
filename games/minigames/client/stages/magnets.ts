@@ -11,8 +11,8 @@ import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
-import { Stage, type Actor } from "../stage.ts";
-import { Bolts, Many, decal } from "./bits.ts";
+import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
+import { Bolts, Eye, Many, decal } from "./bits.ts";
 
 const RED = "#ff3048", BLUE = "#2583ff", side = (n: number) => (n === PLUS ? RED : BLUE), red = new THREE.Color(RED), blue = new THREE.Color(BLUE), tone = (n: number) => (n === PLUS ? red : blue);
 const COPPER = "#d97b3f", GOLD = "#ffc24a", CREAM = "#f6e3bb", NIGHT = "#2b2f63", STEEL = "#cfd6ea";
@@ -41,7 +41,7 @@ export class MagnetStage extends Stage {
     // The force around somebody: only its edge can be seen, with waves that run over it.
     this.shells = new THREE.InstancedMesh(shell, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: clock }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: "attribute vec4 tint; varying vec3 n, v, q; varying vec4 c; void main() { vec4 m = viewMatrix * instanceMatrix * vec4(position, 1.); n = normalize(mat3(viewMatrix) * mat3(instanceMatrix) * normal); v = normalize(-m.xyz); q = position; c = tint; gl_Position = projectionMatrix * m; }",
-      fragmentShader: "varying vec3 n, v, q; varying vec4 c; uniform float time; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))), w = .5 + .5 * sin(q.y * 9. - time * 7.); gl_FragColor = vec4(c.rgb * (pow(e, 2.6) * 1.15 + pow(e, 1.2) * w * .12) * c.a, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }), MAX);
+      fragmentShader: "varying vec3 n, v, q; varying vec4 c; uniform float time; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))), w = .5 + .5 * sin(q.y * 9. - time * 7.); gl_FragColor = vec4(c.rgb * (pow(e, 3.4) * .85 + pow(e, 2.2) * w * .1) * c.a, 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }), MAX);
     this.shells.frustumCulled = false; this.shells.renderOrder = 5; this.shells.count = 0; const s = this.shells; s.userData.free = () => { shell.dispose(); (s.material as THREE.Material).dispose(); s.dispose(); };
     this.lamps = new Lamps(40); this.lamps.obj.userData.free = () => this.lamps.dispose();
     this.root.add(this.filings.mesh, this.marks.mesh, this.shells, this.bolts.obj, this.lamps.obj);
@@ -103,7 +103,7 @@ export class MagnetStage extends Stage {
   }
 
   override update(dt: number): void {
-    super.update(dt);
+    super.update(dt); this.lastDt = dt;
     const s = this.k.state(), M = this.k.content().magnets.main, all: { p: Player; a: Actor }[] = [];
     for (const [id, p] of s.players) { const a = this.k.actor(id); if (a && p.alive && p.inGame && p.shield <= 0) all.push({ p, a }); }
     this.marks.mesh.count = this.shells.count = this.shown; this.shown = 0;
@@ -120,6 +120,12 @@ export class MagnetStage extends Stage {
     if (this.field) this.field.update(dt, s.beat, s.clock < M.ringWarn && s.phase === "playing" && s.beat < M.rings ? 1 - s.clock / M.ringWarn : 0, this.bolts, this.time);
     if (this.core) this.core.spark(this.bolts, this.time, this.warn);
     this.bolts.end(); this.bolts.begin();
+  }
+
+  private eye = new Eye(); private lastDt = 0.016;
+  override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
+    if (overview) return this.eye.rest(); void self;
+    return this.eye.at(this.k.state().r + 0.5, at, this.lastDt, { up: 0.73, top: 0.86, low: 0.97, tall: 1.9, wide: 0.9 });
   }
 
   override event(f: Fx): boolean {
@@ -146,8 +152,8 @@ export class MagnetStage extends Stage {
     }
     if (f.what === "core") {
       const c = side(f.n), R = this.k.state().r;
-      for (const [r, t] of [[R * 0.7, 0.35], [R * 1.05, 0.5], [R * 1.4, 0.65]]) F.ring(0, 0, r, c, t, 0.12, 2.4);
-      F.flash(0, 0, 3.6, c, 0.35, 1); F.glow(0, 1.6, 0, 6, c, 0.4, 2.2); F.sparks(0, 1.4, 0, 40, c, { speed: 13, up: 7, life: 0.7, size: 0.07 });
+      for (const [r, t] of [[R * 0.7, 0.35], [R * 1.05, 0.5], [R * 1.4, 0.65]]) F.ring(0, 0, r, c, t, 0.12, 1.3);
+      F.flash(0, 0, 2.6, c, 0.25, 0.7); F.glow(0, 1.6, 0, 6, c, 0.4, 2.2); F.sparks(0, 1.4, 0, 40, c, { speed: 13, up: 7, life: 0.7, size: 0.07 });
       this.core?.pop(); this.field?.kick(); zap(1, 0.6); play("boom", 0.7, 1.4); F.shake(0.45);
     }
     if (f.what === "bump") {
@@ -224,7 +230,7 @@ class Field {
     // The table of the machine around the hole.
     const table = new THREE.Mesh(own(new THREE.RingGeometry(P - 0.05, 46, 72, 1).rotateX(-Math.PI / 2)), deep); table.position.y = TABLE; table.receiveShadow = true; this.obj.add(table);
     const lip = (r0: number, r1: number, y0: number, y1: number, m: THREE.Material) => { const e = 0.07, g = own(new THREE.LatheGeometry([[r1, y0], [r1, y1 - e], [r1 - e, y1], [r0 + e, y1], [r0, y1 - e], [r0, y0]].map(([a, b]) => new THREE.Vector2(a, b)), 96)); add(g, m, 0, 0, 0); };
-    lip(P - 0.1, P + 0.5, TABLE - 1.2, TABLE + 0.32, gold); lip(P + 1.15, P + 1.3, TABLE, TABLE + 0.42, chrome); lip(P + 2.75, P + 2.9, TABLE, TABLE + 0.42, chrome); lip(P + 1.3, P + 2.75, TABLE - 1, TABLE + 0.04, mat("#1d1c44", { rough: 0.35 }));
+    lip(P - 0.1, P + 0.5, TABLE - 1.2, TABLE + 0.32, surface("metal", { color: "#d98a2e", second: "#c2701f", size: 1.1, wear: 1, rough: 0.4, metal: 0.4 })); lip(P - 0.16, P + 0.02, TABLE - 1.3, TABLE - 0.95, chrome); lip(P + 1.15, P + 1.3, TABLE, TABLE + 0.42, chrome); lip(P + 2.75, P + 2.9, TABLE, TABLE + 0.42, chrome); lip(P + 1.3, P + 2.75, TABLE - 1, TABLE + 0.04, mat("#1d1c44", { rough: 0.35 }));
     // Neon in the table.
     for (const [r, c] of [[P + 3.5, RED], [P + 3.9, BLUE], [P + 8.2, "#c04bff"]] as const) { const g = own(new THREE.TorusGeometry(r, 0.055, 6, 96).rotateX(Math.PI / 2)); add(g, mat(c, { glow: 2.4 }), 0, TABLE + 0.08, 0).castShadow = false; }
 
@@ -234,7 +240,6 @@ class Field {
       const g = new THREE.Group(), l = P + 5.4; g.position.set(x * l, TABLE, z * l); g.rotation.y = turn; g.scale.setScalar(k * 1.5); things.add(g);
       const bend = own(new THREE.TorusGeometry(1.35, 0.52, 14, 20, Math.PI / 2)); add(bend, rose, 0, 1.2, 0, g).rotation.z = 0; add(bend, azure, 0, 1.2, 0, g).rotation.z = Math.PI / 2;
       add(puck(0.52, 1.5, 0.04, 20), rose, 1.35, 0.62, 0, g); add(puck(0.52, 1.5, 0.04, 20), azure, -1.35, 0.62, 0, g); add(puck(1.0, 0.3, 0.06, 24), chrome, 1.35, 0.1, 0, g); add(puck(1.0, 0.3, 0.06, 24), chrome, -1.35, 0.1, 0, g);
-      add(own(new THREE.BoxGeometry(0.16, 0.5, 1.12)), cream, 0.98 + 0.3, 2.15 - 0.25, 0, g).visible = false;
     }
     // Coils with a silver ring on top, that spark at each other.
     for (const [x, z, h] of [[-0.42, -1.12, 4.4], [0.42, -1.12, 4.4], [-1.22, -0.1, 3.8], [1.22, -0.1, 3.8], [-0.98, 0.98, 2.6], [0.98, 0.98, 2.6]]) {
@@ -316,7 +321,7 @@ function art(g: CanvasRenderingContext2D, s: number): void {
   g.fillStyle = "#363d7a"; g.beginPath(); for (let i = 0; i < 32; i++) { const a = (i / 32) * Math.PI * 2, r = (i % 2 ? 0.218 : i % 4 ? 0.285 : 0.33) * c; g.lineTo(c + Math.cos(a) * r, c + Math.sin(a) * r); } g.fill();
   ring(0.2, 0.004, "#f0d9a4");
   // Red and blue lightning, turn by turn.
-  for (let i = 0; i < 8; i++) { g.save(); g.translate(c, c); g.rotate(((i + 0.5) / 8) * Math.PI * 2); g.translate(0, -0.53 * c); g.scale(c, c); g.beginPath(); for (const [x, y] of [[-0.02, -0.12], [0.06, -0.12], [0.025, -0.03], [0.07, -0.03], [-0.03, 0.13], [-0.005, 0.015], [-0.055, 0.015]]) g.lineTo(x, y); g.closePath(); g.lineJoin = "round"; g.lineWidth = 0.026; g.strokeStyle = "#f0d9a4"; g.stroke(); g.fillStyle = i % 2 ? "#d8445a" : "#3f7fe0"; g.fill(); g.restore(); }
+  for (let i = 0; i < 8; i++) { g.save(); g.translate(c, c); g.rotate(((i + 0.5) / 8) * Math.PI * 2); g.translate(0, -0.53 * c); g.scale(c, c); g.beginPath(); for (const [x, y] of [[-0.02, -0.12], [0.06, -0.12], [0.025, -0.03], [0.07, -0.03], [-0.03, 0.13], [-0.005, 0.015], [-0.055, 0.015]]) g.lineTo(x, y); g.closePath(); g.lineJoin = "round"; g.lineWidth = 0.026; g.strokeStyle = "#f0d9a4"; g.stroke(); g.fillStyle = i % 2 ? "#e8a23c" : "#8b5fd0"; g.fill(); g.restore(); }
   ring(0.7, 0.006, "#f0d9a4"); ring(0.725, 0.002, "#f0d9a4");
   // Arrows to the outside with a light in them, and dots.
   for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2; g.save(); g.translate(c, c); g.rotate(a); g.translate(0, -0.79 * c); g.scale(c, c); if (i % 3 === 0) { g.fillStyle = "#e8a23c"; g.beginPath(); g.moveTo(0, -0.05); g.lineTo(0.04, 0.02); g.lineTo(-0.04, 0.02); g.fill(); } else { g.fillStyle = "#6c77c4"; g.beginPath(); g.arc(0, 0, 0.016, 0, 7); g.fill(); } g.restore(); }
