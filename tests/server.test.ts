@@ -2,7 +2,7 @@ import { boot, type ColyseusTestServer } from "@colyseus/testing";
 import { afterAll, beforeAll, expect, onTestFinished, test } from "vitest";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { rmSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { History } from "../core/server/history.ts";
 import { playerId } from "../core/server/player.ts";
 import { hear, outbox } from "../core/server/room.ts";
@@ -281,4 +281,17 @@ test("you hear it when you go up on the leaderboard, and a match that the host s
   expect(stopped).toEqual([]);
   host.send("match", { mode: "laststanding" }); await wait(60);
   expect(stopped).toEqual([{ k: "stopped", game: "crumble", mode: "korace", player: playerId(host === people[0] ? "ann" : "bob") }]);
+});
+
+test.each([["war", "{broken"], ["flare", '{"now":{"v":2}}']])("a failed %s restore preserves the original before any new save", async (game, raw) => {
+  const dir = join(process.env.SAVE_DIR!, game), file = join(dir, "match.json");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, raw);
+  const room = await server.createRoom(game, {}) as any;
+  room.writeMatch({ now: null });
+  const copies = readdirSync(dir).filter((name) => name.startsWith("match.json.unreadable-"));
+  expect(copies).toHaveLength(1);
+  expect(readFileSync(join(dir, copies[0]), "utf8")).toBe(raw);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({ now: null });
+  await room.disconnect();
 });

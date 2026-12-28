@@ -277,8 +277,10 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.unkept = false; this.kept = 0;
     return { now: this.war ? this.snapshot() : null, old: this.old, post: this.courier.post };
   }
-  restore(saved: unknown): void {
+  restore(saved: unknown): void | false {
+    if (!saved || typeof saved !== "object" || !("now" in saved || "old" in saved || "post" in saved)) return false;
     const { now, old, post } = (saved ?? {}) as { now?: Saved | null; old?: Saved | null; post?: Post };
+    if ((now != null && now.v !== 1) || (old != null && old.v !== 1)) return false;
     this.courier.restore(post);
     this.old = old?.v === 1 ? old : null;
     if (now?.v === 1) this.goOn(now); else this.toLobby();
