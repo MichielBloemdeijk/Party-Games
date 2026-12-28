@@ -337,7 +337,7 @@ export class BreachView {
     for (const [id, b] of state.sacks) {
       const f = this.fly(id, (g) => sack(g, this.rocks!.content.blocks.gem.blockColor, this.rocks!.content.blocks.iron.blockColor), dt), up = Math.min(1, f.age / 0.35);
       f.obj.position.set(b.x, Math.sin(up * Math.PI) * 0.7 + Math.abs(Math.sin(now * 2.4 + b.x)) * 0.1 * up, b.y); f.obj.rotation.y = now * 0.7 + b.x; f.obj.scale.setScalar(0.4 + 0.75 * up); f.obj.visible = sees(b.x, b.y) && near(b.x, b.y, 2);
-      if (f.obj.visible) { L.add(b.x, b.y, 2.4, this.tmp.set("#5cf2d6"), 0.8 + 0.25 * Math.sin(now * 4)); if (Math.random() < dt * 5) this.fx.star(b.x + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, b.y + (Math.random() - 0.5) * 0.4, 0.3, "#c8fff4", 0.35); }
+      if (f.obj.visible) { L.add(b.x, b.y, 2.4, this.tmp.set("#5cf2d6"), 0.8 + 0.25 * Math.sin(now * 4)); if (Math.random() < dt * 2.5) this.fx.star(b.x + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, b.y + (Math.random() - 0.5) * 0.4, 0.16, "#c8fff4", 0.35); }
     }
     for (const [i, u] of this.burning) {
       if (now > u) { this.burning.delete(i); continue; }
@@ -409,11 +409,11 @@ export class BreachView {
       const sun = new THREE.DirectionalLight("#fff3dd", 3), back = new THREE.DirectionalLight("#8fb4ff", 1.6);
       sun.position.set(3, 5, 4); back.position.set(-3, 3, -4);
       this.stage.add(new THREE.HemisphereLight("#dfe8ff", "#5a4f58", 1.3), sun, back);
-      this.lens.position.set(0, 1.7, 3.5); this.lens.lookAt(0, 0.68, 0);
+      this.lens.position.set(0, 1.9, 4.6); this.lens.lookAt(0, 0.86, 0);
     }
     if (this.model?.look !== look) { this.model?.body.dispose(); this.model = { look, body: new Character(() => this.look.character(coat, own)) }; this.stage.add(this.model.body.obj); }
     const level = 1 + Math.floor(t / 3) % 3, fights = Math.floor(t / 9) % 2 > 0;
-    this.model.body.update({ pick: level, sword: level, bow: level, armour: level, swings: Math.floor(t / 1.5) % 256 }, 0, 0, 1.1 + Math.sin(t / 1.5) * 0.7, { fighting: fights, bag: 0.7, dashing: false }, 1 / 60);
+    this.model.body.update({ pick: level, sword: level, bow: level, armour: level, swings: Math.floor(t / 1.5) % 256 }, 0, 0, 1.1 + Math.sin(t / 1.5) * 0.7, { fighting: fights, bag: 0.7, dashing: false }, software ? 1 / 12 : 1 / 60);
     const power = lamplight.lampPower.value; lamplight.lampPower.value = 0;
     r.setRenderTarget(null); r.setViewport(0, 0, W, H); r.setScissor(0, 0, W, H); r.setScissorTest(true);
     r.render(this.stage, this.lens);

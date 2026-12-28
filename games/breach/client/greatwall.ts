@@ -68,7 +68,7 @@ export class GreatWall {
     for (const s of this.pieces) {
       if (Math.abs(s.x - at.x) > reach + 6 || Math.abs(s.y - at.y) > reach + 6) continue;
       if (s.n % 2 === 0) { const f = 1 - (L.flicker ?? 0) * (0.5 + 0.5 * Math.sin(now * 9 + s.y * 3 + s.x)); for (const d of [-1.5, 1.5]) lamps.add(s.x + (s.across ? 0 : d), s.y + (s.across ? d : 0), L.r, this.tint, L.power * f); }
-      if (strain > 0.05) { const f = strain ** 2 * (2.6 + Math.sin(now * 23 + s.x + s.y * 5) * 0.8); for (const d of [-1.3, 1.3]) lamps.add(s.x + (s.across ? 0 : d), s.y + (s.across ? d : 0), 3 + strain * 4, this.light.value, f); }
+      if (strain > 0.05) { const f = strain ** 2 * (1.3 + Math.sin(now * 23 + s.x + s.y * 5) * 0.4); for (const d of [-1.3, 1.3]) lamps.add(s.x + (s.across ? 0 : d), s.y + (s.across ? d : 0), 3 + strain * 4, this.light.value, f); }
     }
   }
   /** It comes down, first where you are. */
