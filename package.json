@@ -14,6 +14,7 @@
     "bots": "node games/flare/training/run.ts",
     "export": "tsx scripts/export.ts",
     "arena": "tsx scripts/arena.ts",
+    "covers": "tsx scripts/covers.ts",
     "playthrough": "tsx scripts/playthrough.ts"
   },
   "dependencies": {
