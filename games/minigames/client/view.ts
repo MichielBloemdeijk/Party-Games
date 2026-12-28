@@ -140,7 +140,7 @@ export class View {
 
   /** Dust below running feet, and a ribbon behind whoever goes really fast. */
   private trail(a: Actor, at: Place, dt: number): void {
-    const own = a.own, fast = a.speed > 8.5 && at.z < 4 && !own.smoky;
+    const own = a.own, fast = a.speed > 8.5 && at.z < 4 && !own.smoky && this.state.phase !== "results";
     // Only when they start, turn or stop, and now and then on a fast run.
     const was = own.was ?? 0, vx = Math.cos(a.aim), vz = Math.sin(a.aim), turned = own.vx === undefined ? 0 : 1 - (vx * own.vx + vz * own.vz); own.rest = (own.rest ?? 0) - dt;
     if (dt > 0 && at.z < 0.6) {
@@ -148,8 +148,8 @@ export class View {
       if (own.rest < 0 && (go || stop || bend || (a.speed > 8 && own.step > 1.6))) { own.rest = 0.16; own.step = 0; this.fx.dust(at.x - vx * (stop ? -0.3 : 0.25), at.y - vz * (stop ? -0.3 : 0.25), go || stop || bend ? 4 : 2, { color: this.dust, a: a.aim + (stop ? 0 : Math.PI), cone: 1.3, y: at.z, size: 0.26, speed: 2.6 }); if (bend || go) { own.vx = vx; own.vz = vz; } }
       own.was = a.speed; const k = Math.min(1, dt * 6); own.vx = (own.vx ?? vx) + (vx - (own.vx ?? vx)) * k; own.vz = (own.vz ?? vz) + (vz - (own.vz ?? vz)) * k;
     }
-    if (fast && !own.ribbon) { own.ribbon = new Ribbon(colorOf(this.state.players.get(a.id)), 0.55, 16, 1.1); this.root.add(own.ribbon.obj); own.ribbon.obj.userData.free = () => own.ribbon.dispose(); }
-    if (own.ribbon) { own.hot = fast ? 1 : Math.max(0, own.hot - dt * 5); own.ribbon.strength = own.hot; if (own.hot) own.ribbon.add(at.x, at.z + 0.55 * this.content.world.main.size, at.y); else own.ribbon.cut(); }
+    if (fast && !own.ribbon) { own.ribbon = new Ribbon(colorOf(this.state.players.get(a.id)), 0.5, 15, 1.05); this.root.add(own.ribbon.obj); own.ribbon.obj.userData.free = () => own.ribbon.dispose(); }
+    if (own.ribbon) { own.hot = fast ? 1 : Math.max(0, own.hot - dt * 7); own.ribbon.strength = own.hot; if (own.hot) own.ribbon.add(at.x, at.z + 0.42 * this.content.world.main.size, at.y); else own.ribbon.cut(); }
   }
   /** Colour of what people kick up. */
   private dust = "#e6dcc8";

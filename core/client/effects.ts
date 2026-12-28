@@ -109,7 +109,7 @@ export class Effects {
 
     this.ballMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 24, 16), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
       vertexShader: "attribute float alpha; varying vec3 n, v, c; varying float a; void main() { vec4 m = modelViewMatrix * instanceMatrix * vec4(position, 1.); n = normalize(mat3(viewMatrix) * normal); v = normalize(-m.xyz); c = instanceColor; a = alpha; gl_Position = projectionMatrix * m; }",
-      fragmentShader: "varying vec3 n, v, c; varying float a; void main() { float e = 1. - abs(dot(normalize(n), normalize(v))); gl_FragColor = vec4(c * 1.35, a * (.1 + .9 * pow(e, 1.6)));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }), BALLS);
+      fragmentShader: "varying vec3 n, v, c; varying float a; void main() { float e = max(0., 1. - abs(dot(normalize(n), normalize(v)))); gl_FragColor = vec4(c * 1.35, a * (.1 + .9 * pow(e, 1.6)));\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }), BALLS);
     this.ballAlpha = new THREE.InstancedBufferAttribute(new Float32Array(BALLS), 1); this.ballMesh.geometry.setAttribute("alpha", this.ballAlpha);
     this.ballMesh.setColorAt(0, this.c); this.ballMesh.count = 0; this.ballMesh.frustumCulled = false; this.ballMesh.renderOrder = 6; scene.add(this.ballMesh);
   }
@@ -267,31 +267,37 @@ export class Effects {
   private show(mesh: THREE.InstancedMesh, n: number): void { mesh.count = n; mesh.visible = n > 0; if (n) mesh.instanceMatrix.needsUpdate = mesh.instanceColor!.needsUpdate = true; }
 }
 
-/** A ribbon behind something fast. Call `add` every frame with where it is, and `cut` when it jumps to another place. */
+/** Every streak of a ribbon: how far to the side and up, how wide, and how long, in parts of the whole. */
+const STREAKS = [[0, 0, 1, 1], [0.62, 0.5, 0.5, 0.62], [-0.55, 0.95, 0.42, 0.8]];
+/**
+ * Thin streaks behind something fast. They start soft, are round and widest just behind it, and end in a point.
+ * Call `add` every frame with where it is, and `cut` when it jumps to another place. `width` is how wide all streaks are together.
+ */
 export class Ribbon {
   readonly obj: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
   private width: number; private n: number; private line: Float32Array; private at: THREE.BufferAttribute; private side: THREE.BufferAttribute; private fresh = true; private last = 0;
   constructor(color: THREE.ColorRepresentation, width = 0.35, points = 22, power = 1.6) {
     this.width = width; this.n = points; this.line = new Float32Array(points * 3);
-    const g = new THREE.BufferGeometry(), index: number[] = [], u = new Float32Array(points * 4);
-    this.at = new THREE.BufferAttribute(new Float32Array(points * 6), 3); this.side = new THREE.BufferAttribute(new Float32Array(points * 6), 3);
-    for (let i = 0; i < points; i++) { u.set([i / (points - 1), -1, i / (points - 1), 1], i * 4); if (i) index.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2 - 1, i * 2 + 1, i * 2); }
-    g.setAttribute("position", this.at); g.setAttribute("way", this.side); g.setAttribute("uv", new THREE.BufferAttribute(u, 2)); g.setIndex(index);
-    this.obj = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { c: { value: new THREE.Color(color).multiplyScalar(power) }, w: { value: width } },
-      vertexShader: "attribute vec3 way; uniform float w; varying vec2 u; void main() { u = uv; vec4 m = viewMatrix * vec4(position, 1.); vec3 d = mat3(viewMatrix) * way; vec2 n = length(d.xy) > .0001 ? normalize(vec2(-d.y, d.x)) : vec2(0.); m.xy += n * uv.y * w * (1. - uv.x * .85); gl_Position = projectionMatrix * m; }",
-      fragmentShader: "varying vec2 u; uniform vec3 c; void main() { float a = pow(1. - u.x, 1.4) * smoothstep(1., .55, abs(u.y)); gl_FragColor = vec4(mix(c, vec3(1.) * max(c.r, c.g), smoothstep(.4, 0., abs(u.y)) * (1. - u.x) * .6) * a, a * .5);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
+    const g = new THREE.BufferGeometry(), index: number[] = [], all = points * STREAKS.length * 2, u = new Float32Array(all * 2), off = new Float32Array(all * 4);
+    this.at = new THREE.BufferAttribute(new Float32Array(all * 3), 3); this.side = new THREE.BufferAttribute(new Float32Array(all * 3), 3); this.at.setUsage(THREE.DynamicDrawUsage); this.side.setUsage(THREE.DynamicDrawUsage);
+    STREAKS.forEach((s, j) => { for (let i = 0; i < points; i++) for (const k of [0, 1]) { const o = (j * points + i) * 2 + k; u[o * 2] = i / (points - 1); u[o * 2 + 1] = k * 2 - 1; off.set(s, o * 4); if (i && k) index.push(o - 3, o - 2, o - 1, o - 2, o, o - 1); } });
+    g.setAttribute("position", this.at); g.setAttribute("way", this.side); g.setAttribute("uv", new THREE.BufferAttribute(u, 2)); g.setAttribute("off", new THREE.BufferAttribute(off, 4)); g.setIndex(index);
+    this.obj = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { c: { value: new THREE.Color(color).multiplyScalar(power) }, w: { value: width }, k: { value: 1 } },
+      // The width goes to nothing at both ends, so that it never ends in a straight line.
+      vertexShader: "attribute vec3 way; attribute vec4 off; uniform float w; varying vec2 u; void main() { float x = min(1., uv.x / off.w), l = length(way.xz); u = vec2(x, uv.y); vec3 a = position; if (l > .0001) a.xz += vec2(-way.z, way.x) / l * off.x * w; a.y += off.y * w; vec4 m = viewMatrix * vec4(a, 1.); vec2 d = (mat3(viewMatrix) * way).xy; float e = length(d); m.xy += (e > .0001 ? vec2(-d.y, d.x) / e : vec2(0.)) * uv.y * w * .42 * off.z * smoothstep(0., .22, x) * (1. - x); gl_Position = projectionMatrix * m; }",
+      fragmentShader: "varying vec2 u; uniform vec3 c; uniform float k; void main() { float x = clamp(u.x, 0., 1.), y = min(1., abs(u.y)), a = smoothstep(.02, .17, x) * (1. - x) * smoothstep(1., .5, y) * k; gl_FragColor = vec4(mix(c, vec3(max(c.r, max(c.g, c.b))), smoothstep(.45, 0., y) * (1. - x) * .5) * a, a * .6);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}" }));
     this.obj.frustumCulled = false; this.obj.renderOrder = 6;
   }
   cut(): void { this.fresh = true; }
-  /** 1 is as wide as you made it, 0 is gone. */
-  set strength(k: number) { this.obj.visible = k > 0.01; this.obj.material.uniforms.w.value = this.width * k; }
+  /** 1 is all of it, 0 is gone. */
+  set strength(k: number) { this.obj.visible = k > 0.01; this.obj.material.uniforms.k.value = k; }
   add(x: number, y: number, z: number): void {
-    const l = this.line, n = this.n;
+    const l = this.line, n = this.n, at = this.at.array as Float32Array, way = this.side.array as Float32Array;
     if (this.fresh) { for (let i = 0; i < n; i++) { l[i * 3] = x; l[i * 3 + 1] = y; l[i * 3 + 2] = z; } this.fresh = false; }
     // Sixty points a second, whatever the speed of the screen is.
     if (clock.value - this.last > 0.0155) { this.last = clock.value; l.copyWithin(3, 0, n * 3 - 3); }
     l[0] = x; l[1] = y; l[2] = z;
-    for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1) * 3, b = Math.min(n - 1, i + 1) * 3, o = i * 3; for (let k = 0; k < 2; k++) { this.at.setXYZ(i * 2 + k, l[o], l[o + 1], l[o + 2]); this.side.setXYZ(i * 2 + k, l[a] - l[b], l[a + 1] - l[b + 1], l[a + 2] - l[b + 2]); } }
+    for (let i = 0; i < n; i++) { const a = Math.max(0, i - 1) * 3, b = Math.min(n - 1, i + 1) * 3; for (let j = 0; j < STREAKS.length; j++) for (let k = 0; k < 2; k++) for (let c = 0, o = ((j * n + i) * 2 + k) * 3; c < 3; c++) { at[o + c] = l[i * 3 + c]; way[o + c] = l[a + c] - l[b + c]; } }
     this.at.needsUpdate = this.side.needsUpdate = true;
   }
   dispose(): void { this.obj.removeFromParent(); this.obj.geometry.dispose(); this.obj.material.dispose(); }

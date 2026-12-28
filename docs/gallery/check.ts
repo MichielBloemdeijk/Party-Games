@@ -1,0 +1,45 @@
+// Looks for broken pixels: colours that are not a number, which glow and blur turn into black holes. `tests/film.test.ts` opens this page.
+import * as THREE from "three";
+import { Effects, Ribbon } from "../../core/client/effects.ts";
+import { LOOKS, Lamps } from "../../core/client/light.ts";
+import { Marks } from "../../core/client/marks.ts";
+import { flowers, grass, scatter, trees, water } from "../../core/client/nature.ts";
+import { rim } from "../../core/client/shade.ts";
+import { Studio } from "../../core/client/studio.ts";
+import { bevel, puck, surface } from "../../core/client/surface.ts";
+
+const W = 400, H = 225, renderer = new THREE.WebGLRenderer({ canvas: document.querySelector("canvas")!, preserveDrawingBuffer: true }), scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(40, W / H, 0.1, 400);
+const studio = new Studio(renderer, scene, camera, "night", { below: "clouds" }), fx = new Effects(scene), marks = new Marks(scene), lamps = new Lamps(4), film = studio.film;
+studio.resize(W, H);
+const put = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
+put(puck(9, 1, 0.1, 48), surface("roofing", { color: "#6b5a70", wear: 1 }), 0, -0.5, 0); put(bevel(2, 1, 2), surface("bricks", { color: "#a9604e" }), -4, 0.5, -2);
+for (let i = 0; i < 5; i++) put(new THREE.SphereGeometry(0.5, 24, 16), rim(new THREE.MeshStandardMaterial({ color: ["#ff6b6b", "#4cc9f0", "#ffd166", "#80ed99", "#c77dff"][i], roughness: 0.4 })), i * 1.4 - 1, 0.5, -3);
+scene.add(grass(scatter(900, 3, 0, 8, 5, () => 1)), flowers(scatter(60, 3, 0, 8, 5, () => 1)), trees("round", [{ x: 5, z: -5 }]), water(-8, 1, -3, 6, 0.05, LOOKS.night, (x, z) => 1 - Math.hypot(x + 5.5, z - 3.5) * 0.5), lamps.obj);
+lamps.add({ x: 1, y: 2, z: 1, color: "#ffb45e", size: 1.6, pool: 4 });
+// They run through a white cloud of light, because there a hole shows best.
+const lines = ["#ff4d6d", "#ffffff", "#4cc9f0"].map((c) => { const r = new Ribbon(c, 0.5, 15, 3); scene.add(r.obj); return r; });
+
+/** Draws half a second of everything at once, and counts the pixels that are not a number. */
+async function flight(frames = 36): Promise<{ bad: number; frames: number }> {
+  let bad = 0; const raw = film.raw!, buf = new Uint16Array(raw.width * raw.height * 4);
+  for (let f = 0; f < frames; f++) {
+    await new Promise((r) => setTimeout(r));
+    const t = f / 60, a = f * 0.11;
+    if (f % 15 === 0) { fx.floor = 0; fx.boom(1, 0.7, 1, 2); fx.flash(-1, 1, 2, "#ffffff"); fx.star(2, 1, 1, 1.4); fx.ring(0, 1, 2); fx.confetti(0, 1, 2, 20); for (const kind of ["mix", "stars", "wool", "feathers", "leaves", "stones"] as const) fx.burst(-2, 1, 2, 12, "#ffffff", { kind }); fx.dust(2, 2, 4); }
+    lines.forEach((r, i) => { r.strength = f % 20 < 16 ? 1 : 0.4; r.add(Math.cos(a + i * 2) * (2 + i), 0.5, 1 + Math.sin(a + i * 2) * 2); });
+    marks.ring(0, 0, 1, "#ff3b30", { urgent: 1 }); marks.line(-3, 0, 3, 1, "#ff3b30", { urgent: 1 }); marks.spot(2, 3, 1, "#ff3b30", 0.5); marks.draw();
+    fx.update(1 / 60); camera.position.set(Math.sin(t) * 3, 5, 9 - t * 3); camera.lookAt(0, 0.5, 0); camera.updateMatrixWorld(); studio.look(0, 0, 0, 12); studio.render(1 / 60);
+    renderer.readRenderTargetPixels(raw, 0, 0, raw.width, raw.height, buf);
+    for (let i = 0; i < buf.length; i++) if ((buf[i] & 0x7c00) === 0x7c00) { bad++; break; }
+  }
+  return { bad, frames };
+}
+/** How dark the picture gets around one broken pixel on a white wall. Without a guard that is a big black hole. */
+function hole(): number {
+  scene.clear(); scene.background = new THREE.Color("#ffffff").multiplyScalar(3); const g = new THREE.PlaneGeometry(0.06, 0.06), m = new THREE.ShaderMaterial({ uniforms: { k: { value: -1 } }, vertexShader: "void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }", fragmentShader: "uniform float k; void main() { gl_FragColor = vec4(vec3(sqrt(k)), 1.); }" });
+  put(g, m, 0, 0, 0); camera.position.set(0, 0, 9); camera.lookAt(0, 0, 0); camera.updateMatrixWorld(); film.render(0);
+  const gl = renderer.getContext(), w = renderer.domElement.width, h = renderer.domElement.height, px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  let dark = 0; for (let i = 0; i < px.length; i += 4) if (px[i] < 200) dark++;
+  return dark / (w * h);
+}
+Object.assign(window, { check: { ...await flight(), hole: hole() } });
