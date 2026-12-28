@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
 import { devices, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { allGames, tables } from "../core/server/games.ts";
+import { allGames, openGames, tables } from "../core/server/games.ts";
 import { openBrowser } from "../scripts/browser.ts";
 
 // Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
@@ -129,7 +129,7 @@ there("the main menu shows every game", async () => {
   await page.getByRole("button", { name: "Next game" }).click({ timeout: 30_000 });
   await page.getByRole("button", { name: "All games" }).click();
   // The war and the party have a button of their own.
-  const single = allGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
+  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
   await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
   expect((await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort()).toEqual(single.map(pageOf).sort());
   expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);

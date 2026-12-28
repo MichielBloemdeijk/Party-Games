@@ -41,7 +41,7 @@ export class Picker {
     const steps = (["game", "round", "place"] as const).filter((s) => (s === "game" ? p.travel : s === "round" ? p.modes.length > 1 : p.levels.length > 1)); if (!steps.length) steps.push("place");
     if (!steps.includes(this.step)) this.step = steps[0];
     const key = JSON.stringify([p, this.step, this.other]); if (key === this.key) return; this.key = key;
-    const games: Choice[] = Object.entries(GAMES).map(([id, g]) => ({ id, name: g.name, about: g.about, image: g.image })), all = this.step === "game" ? games : this.step === "round" ? p.modes : p.levels, on = this.step === "game" ? this.other || p.game : this.step === "round" ? p.mode : p.level;
+    const games: Choice[] = Object.entries(GAMES).filter(([id, g]) => !g.hidden || id === p.game).map(([id, g]) => ({ id, name: g.name, about: g.about, image: g.image })), all = this.step === "game" ? games : this.step === "round" ? p.modes : p.levels, on = this.step === "game" ? this.other || p.game : this.step === "round" ? p.mode : p.level;
     const of = { game: games.find((g) => g.id === p.game), round: p.modes.find((m) => m.id === p.mode), place: p.levels.find((l) => l.id === p.level) };
     this.tabs.replaceChildren(...steps.map((s) => el("button", { ariaPressed: String(s === this.step), className: "pick-step" + (s === this.step ? " on" : ""), onclick: () => { menuSounds.press(); this.step = s; this.other = ""; this.show(this.now); } }, this.picture(of[s]), el("span", {}, this.labels[s] ?? HEAD[s]), el("b", {}, of[s]?.name ?? ""))));
     const had = this.wall.contains(document.activeElement);
