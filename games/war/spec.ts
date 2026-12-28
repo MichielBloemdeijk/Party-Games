@@ -1,4 +1,4 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { bool, num, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 import type { Building, Kind, Find } from "./map.ts";
 export { LAWS, TITLES, type Law } from "../../core/shared/laws.ts";
@@ -21,6 +21,7 @@ export const SPEC = {
     twist: num(40, 5, 300, "Seconds for the last side to pick the new rule"),
     act: num(150, 20, 600, "Seconds of an act of the finale"),
     absent: num(20, 3, 300, "Seconds after losing the connection before you count as away"),
+    practice: practiceField(60),
   },
   view: { bloom: num(0.36, 0, 2, "How strongly bright things glow"), volume: num(0.5, 0, 1) },
   classes: { name: text("Commander") },
@@ -46,6 +47,7 @@ export const HOLE_MEAL = { tremble: 0.45, first: 1.7, next: 0.32, lean: 0.24, sh
 
 /** What you can set for a battle without a war around it. */
 const BATTLE = {
+  countdown: num(12, 1, 30, "Seconds to look at the map before it begins. Everybody can agree to begin earlier"),
   acts: num(3, 1, 8, "Acts of the battle. The black hole eats a part of the map after every act but the last"),
   act: num(90, 20, 600, "Seconds of an act"),
   minigames: bool(false, "Everybody plays a game between two acts, for crowns and ships"),
@@ -54,6 +56,14 @@ const BATTLE = {
 };
 export const BATTLE_SPEC = { ...SPEC, modes: { ...(({ chapters: _c, turns: _t, economy: _e, acts: _a, ...rest }) => rest)(SPEC.modes), ...BATTLE } };
 export type Battle = EntryOf<typeof BATTLE>;
+/** What the last battle is about, in a few words. */
+export const BATTLE_GOAL = "Take planets for crowns";
+/**
+ * Practice of the last battle: a small map for two. `near`: how far the planets in front of the ships are from the black hole. `middle`, `aside`: where the four in the middle are.
+ * `ships`: how many everybody has. `guard`: how few are on the planet next to you, and `others`: on the one next to the bot. `keen`: how often the bot looks for something to do,
+ * per second, once you took your first planet. `act`: seconds until it begins again.
+ */
+export const PRACTICE_MAP = { near: 2.15, middle: 0.95, aside: 1.2, ships: 10, guard: 2, others: 3, keen: 0.12, act: 600 };
 export type Group = keyof typeof SPEC;
 export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;
 export type Content = { [G in Exclude<Group, "skins">]: Record<string, Entry<G>> } & { skins: Record<string, SkinDef> };

@@ -45,6 +45,8 @@ Everything that you choose or order is white: the fleet, its lanes and the fligh
 
 **Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away.
 
+**Practice.** Before your first battle there is a small map with your ship and one weak planet next to it. Tap your ship and then that planet. Once you took it you got it, and from then on the other side plays too. After that there is 3, 2, 1, and the real battle begins. At the end of a whole war practice comes right before the last battle, only when somebody in that war never did it, and the war stands still meanwhile. Whoever knows the battle gets the card with **Practise first** on it instead, and time to look at the map (`countdown` of a battle, 12 seconds in a war).
+
 It has a room, settings and a big screen (`/war?table=battle&watch`) of its own, so a war of days waits while you play. A battle is not saved, and stops when everybody has gone. It uses the same rules as the end of a war, with `battle: true` in `sim.ts` and its modes in `library.ts`.
 
 ### Last Battle controls
@@ -78,6 +80,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `campaign.ts`, `map.ts` | The rules of the war, and the galaxy |
 | `deck.ts` | Everything you can pick, meet or build: technologies, leaders, plans, titles, wonders, natives, events and votes. Only names, texts and amounts |
 | `finale.ts` | The last battle |
+| `practice.ts`, `client/coach.ts` | Practice before the last battle, and what to tap now |
 | `story.ts`, `client/story.ts` | What everybody did, and the prizes and graphs at the end |
 | `sim.ts` | The stages of a turn, who may do what and when, saving, waiting, and asking for rounds of other games |
 | `bots.ts`, `simulate.ts` | Simulated players, and whole wars between them |

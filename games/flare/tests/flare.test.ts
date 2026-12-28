@@ -18,7 +18,7 @@ function duel(mode = "conquest", cat = false) {
   const fx: Fx[] = [], sim = new FlareSim({ rng: rngFrom(4), emit: (f) => fx.push(f) }), ids = ["ann", "bob", ...(cat ? ["cat"] : [])];
   sim.setBots(0);
   for (const id of ids) sim.addPlayer(id, id);
-  sim.setMode(mode);
+  sim.setMode(mode); sim.content.modes[mode].countdown = 0;
   for (const id of ids) sim.setClass(id, "miners");
   sim.startMatch(); sim.tick(DT);
   const s = sim.state;

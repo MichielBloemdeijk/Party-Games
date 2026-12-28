@@ -216,6 +216,8 @@ export class Borders {
   set(renderer: THREE.WebGLRenderer, at: { x: number; z: number; owner: number; home?: boolean }[], ties: [number, number][], colors: THREE.Color[], me: number, from: { x: number; z: number } | null = null): void {
     const key = JSON.stringify([at.map((p) => [Math.round(p.x), p.owner]), colors, me]);
     if (key === this.key) return;
+    // On another map nothing of the one before it fades away.
+    const whole = !this.key;
     this.key = key; (this.mat.uniforms.from.value as THREE.Vector3).set(from?.x ?? 0, from?.z ?? 0, from ? 1 : 0);
     const u = this.bake.uniforms, N = Borders.N;
     for (let i = 0; i < N; i++) {
@@ -226,7 +228,7 @@ export class Borders {
     colors.forEach((c, i) => (u.col.value as THREE.Vector3[])[i]?.set(c.r, c.g, c.b));
     [this.now, this.old] = [this.old, this.now];
     const old = renderer.getRenderTarget(); renderer.setRenderTarget(this.now); renderer.render(this.scene, new THREE.Camera()); renderer.setRenderTarget(old);
-    this.mat.uniforms.a.value = this.now.texture; this.mat.uniforms.b.value = this.old.texture; this.mat.uniforms.k.value = 0;
+    this.mat.uniforms.a.value = this.now.texture; this.mat.uniforms.b.value = this.old.texture; this.mat.uniforms.k.value = whole ? 1 : 0;
     if (colors[me]) (this.mat.uniforms.me.value as THREE.Vector3).set(colors[me].r, colors[me].g, colors[me].b); else (this.mat.uniforms.me.value as THREE.Vector3).set(-1, -1, -1);
   }
   clear(): void { this.key = ""; this.mat.uniforms.show.value = 0; }

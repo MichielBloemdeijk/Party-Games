@@ -138,9 +138,9 @@ export class FlareView {
     const wide = (x1 - x0 + room) / Math.max(0.5, this.camera.aspect), high = (z1 - z0 + room) * 0.92;
     return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, d: clamp(Math.max(wide, high) * 1.5, 9, this.size * 3.2) };
   }
-  /** The same, but with all of it between what is at the top of the screen and the buttons. */
-  home(tiles: readonly number[], room: number): Shot {
-    const s = this.frame(tiles, room), H = innerHeight, tall = this.camera.aspect < 0.8, bar = this.covered || (tall ? 176 : clamp(H * 0.15, 84, 165)), top = tall ? 150 : clamp(H * 0.13, 58, 140), up = tall ? Math.max(0, bar - 90) / 2 : bar * 0.42;
+  /** The same, but with all of it between what is at the top of the screen and the buttons. `bare`: there is nothing at the top, or at the sides. */
+  home(tiles: readonly number[], room: number, bare = false): Shot {
+    const s = this.frame(tiles, room), H = innerHeight, tall = this.camera.aspect < 0.8, bar = this.covered || (bare ? 0 : tall ? 176 : clamp(H * 0.15, 84, 165)), top = bare ? clamp(H * 0.11, 44, 80) : tall ? 150 : clamp(H * 0.13, 58, 140), up = tall ? Math.max(0, bar - 90) / 2 : bar * 0.42;
     let z0 = 99, z1 = -99, side = 0; for (const i of tiles) { z0 = Math.min(z0, Z(i) - 0.9); z1 = Math.max(z1, Z(i) + 1.1); side = Math.max(side, Math.abs(X(i) - s.x) + 1); }
     const tan = Math.tan((this.camera.fov * Math.PI) / 360), most = this.size * 3.2;
     s.d = Math.max(9, s.d * 0.7); s.steep = undefined;
@@ -148,7 +148,7 @@ export class FlareView {
       const D = s.d * 1.2, e = this.steepFor(s.d) * Math.PI * 0.5, y = (z: number) => { const q = z - s.z - Math.cos(e) * D, deep = Math.sin(e) ** 2 * D - Math.cos(e) * q; return ((1 + (Math.sin(e) * Math.cos(e) * D + Math.sin(e) * q) / deep / tan) / 2) * H - up; };
       // First in the middle of what is free, and then further away until it fits.
       for (let k = 0; k < 5; k++) s.z += (((y(z0) + y(z1)) / 2 - (top + H - bar) / 2) / H) * D * 0.8;
-      if (y(z0) >= top && y(z1) <= H - bar - 6 && side / (D * tan * this.camera.aspect) < (tall ? 0.94 : 0.62)) break;
+      if (y(z0) >= top && y(z1) <= H - bar - 6 && side / (D * tan * this.camera.aspect) < (tall || bare ? 0.94 : 0.62)) break;
     }
     return s;
   }
@@ -193,7 +193,8 @@ export class FlareView {
       if (isOpen(land[i])) this.size = Math.max(this.size, Math.hypot(X(i), Z(i)) + 0.6);
     }
     this.skyKey = look;
-    this.deep.set(this.size, level.holeColor, level.armColor);
+    // The tiny galaxy of practice lies in the clouds of a large one.
+    this.deep.set(this.size < 6 ? 13 : this.size, level.holeColor, level.armColor);
     if (this.hole) this.scene.remove(this.hole.obj);
     const size = Math.max(0.5, hole * 0.72);
     this.hole = { obj: (this.skin ? makeMiddle(this.skin, size) : makeHole(level.holeColor, size * 0.92)).obj, size }; this.hole.obj.position.y = 0.05; this.scene.add(this.hole.obj);

@@ -1,4 +1,4 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { bool, color, num, pick, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 import { DERBIES, RACE_FIELDS, SCRAP_FIELDS } from "./derbySpec.ts";
 
@@ -35,6 +35,7 @@ export const SPEC = {
     partyLasts: num(42, 10, 200, "Seconds that a party lasts"),
     washed: num(120, 5, 3600, "Seconds in the colour of somebody else, after the washing machine"),
     start: pick("common", ["common", "first"], "Which parts everybody has: all but the rare ones, or only the first eight, so the rest comes out of crates"),
+    practice: practiceField(60),
     shareNow: bool(false, "Everybody may use a found part at once, for the last day"),
   },
   glove: {
@@ -84,6 +85,18 @@ export const SPEC = {
     countdown: num(0, 0, 10),
   },
 } as const satisfies Record<string, Record<string, Field>>;
+
+/** The small piece of a race or a scrapyard where people practise before a match, see practice.ts. Metres and seconds. */
+export const PRACTICE = {
+  /** You wait so far before the first ring, so far beside the middle of the road, with the others so far behind you. When you missed it by so much, you try again. */
+  race: { before: 52, side: 13, behind: 24, missed: 26 },
+  /** So far from you to the first rival, and closer than `near` it is time for a run-up. Pushed away further than `stray`, they fly back. Hits count from the speed `from`, and the button works when you are as close as `touch`. A room of theirs can take `weak`, and yours take `tough` times as much as in a match. */
+  scrap: { apart: 34, near: 30, stray: 5, from: 3, touch: 0.8, weak: 8, tough: 3 },
+  /** How well the others fly, from 0 to 1. */
+  skill: 0.15,
+  /** Until everything begins again, when somebody won or lost. */
+  again: 1.6,
+} as const;
 
 export type Group = keyof typeof SPEC;
 export type Entry<G extends Group> = EntryOf<(typeof SPEC)[G]>;
