@@ -7,7 +7,7 @@ import type { SkinDef } from "../../../core/shared/common.ts";
 import { UNIT_IDS, type Army } from "../finale.ts";
 import { homeAt } from "../map.ts";
 import type { Front, Seen } from "../schema.ts";
-import { Armada, berthOf, type Trip } from "./armada.ts";
+import { Armada, berthOf, type Trip, uploadActive } from "./armada.ts";
 import { R as MODEL, clock, makeBeam, makeHome, makePlanet, makeShield, softDot, unitShape } from "./art.ts";
 import { worldOf } from "../worlds.ts";
 import { Film } from "./film.ts";
@@ -564,7 +564,7 @@ export class WarView {
     this.sparks = this.sparks.filter((s) => (s.life += dt) < s.max);
     this.sparks.forEach((s, i) => { s.v.multiplyScalar(1 - Math.min(0.6, dt * 1.6)); s.p.addScaledVector(s.v, dt); const f = 1 - s.life / s.max, b = s.still ? f * f * 1.5 : f * 1.6; position.setXYZ(i, s.p.x, s.p.y, s.p.z); color.setXYZ(i, s.c.r * b, s.c.g * b, s.c.b * b); size.setX(i, s.still ? s.size * (0.55 + 0.45 * (1 - f)) : s.size * (1 + far)); });
     this.dots.geometry.setDrawRange(0, this.sparks.length);
-    position.needsUpdate = color.needsUpdate = size.needsUpdate = true;
+    uploadActive(position, this.sparks.length); uploadActive(color, this.sparks.length); uploadActive(size, this.sparks.length);
     if (this.film && this.quality < 3) this.film.render(); else this.renderer.render(this.scene, this.camera);
   }
   private run = { p: new THREE.Vector3(), way: new THREE.Vector3(), bank: 0, fires: false }; private marks: Record<string, Target & { round: number }> = {}; private round = 0;
@@ -615,6 +615,9 @@ export class WarView {
       this.armada.flames.end();
     }
     this.trims.forEach((m, i) => { m.count = this.units[i].count; m.visible = m.count > 0; });
-    for (const m of this.units) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of this.units) {
+      m.visible = m.count > 0;
+      uploadActive(m.instanceMatrix, m.count); uploadActive(m.instanceColor, m.count);
+    }
   }
 }
