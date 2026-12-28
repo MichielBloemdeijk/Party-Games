@@ -43,6 +43,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `client/hud.ts`, `client/style.css`, `client/icons.ts` | The bar, the lists, the notifications, the window of a planet and the big button |
 | `client/windows.ts`, `client/windows.css` | The windows: technology, wonders, your empire, deals, fleets, events, votes, laws |
 | `client/report.ts` | What the last turn brought, in short |
+| `client/recap.ts`, `client/flips.ts` | What a round changed, one planet at a time on the map |
 | `client/cards.ts`, `client/pictures/` | The pictures, faces and what a choice costs. A picture has the name of what it is about, and [comes from Blender](../../art/cards/README.md) |
 | `client/tips.ts` | More about something: on hover, or when you hold a finger on it |
 | `client/fleets.ts` | Fleet symbols, counts and formations in the last battle |

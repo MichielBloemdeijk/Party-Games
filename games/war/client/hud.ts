@@ -37,6 +37,8 @@ export interface Context extends Pick<Now, "seen" | "me" | "side" | "colors" | "
 /** Everything on top of the map. Each part is only built again when something it shows has changed. */
 export class WarHud {
   panel: PanelId = "";
+  /** The map still shows what the round changed: no window opens before that is done. */
+  hold = false;
   private parts: Record<string, { box: HTMLElement; key: string }> = {};
   private does: Does;
   /** What you are busy with in the windows. */
@@ -164,7 +166,7 @@ export class WarHud {
     const open = this.panel;
     if (open && ((open === "law" && !writer) || (open === "twist" && !chooser) || (open === "goal" && !goal) || (open === "leader" && !!S?.leader) || (open === "event" && !(busy && (S.event || S.outcome))) || (open === "vote" && !(busy && war.motion)) || (["ideas", "trade", "wonders", "fleets"].includes(open) && !choosing) || (open === "empire" && !windows) || (open === "length" && (side < 0 || !!front)))) this.panel = "";
     const first = queue.find((q) => q.must && !this.shown.has(q.key));
-    if (first && !this.panel) { this.shown.add(first.key); this.panel = first.id; tone("card", 0.6); }
+    if (first && !this.panel && !this.hold) { this.shown.add(first.key); this.panel = first.id; tone("card", 0.6); }
     const note = (picture: HTMLElement, text: string, go: () => void, className = "") => tip(b([picture, el("span", {}, text)], go, `note-button ${className}`), text), round = (name: string) => art(name, "round");
     this.part("tasks", [queue, offers, side, n.watch, learn, rival, war.comet, stage, S?.leader], () => n.watch ? [] : [
       ...queue.map((q) => note(round(q.picture), q.text, () => { tone("card", 0.4); this.panel = q.id; }, q.must ? "must" : "")),

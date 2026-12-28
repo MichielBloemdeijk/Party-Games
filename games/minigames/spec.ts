@@ -28,8 +28,8 @@ export const SPEC = {
     ghostCooldown: num(5, 0.5, 30),
   },
   view: {
-    height: num(23, 8, 40, "Camera height, when the arena does not fit in the picture"),
-    tilt: num(0.62, 0.1, 1.5, "How slanted the camera looks"),
+    height: num(21, 8, 40, "How far the camera is at most. A bigger arena does not fit in the picture then, and it follows you"),
+    tilt: num(1, 0.1, 1.5, "How slanted the camera looks"),
     follow: num(7, 1, 20),
     shake: num(1, 0, 4),
     particles: num(1, 0, 3),

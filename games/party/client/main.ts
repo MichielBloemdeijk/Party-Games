@@ -3,6 +3,9 @@ import { play, speaker, volume } from "../../../core/client/audio.ts";
 import { COLORS } from "../../../core/client/character.ts";
 import { chime } from "../../../core/client/chime.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
+import "../../../core/client/game-hud.css";
+import { sign } from "../../../core/client/game-signs.ts";
+import { sounds } from "../../../core/client/game-sounds.ts";
 import { Help } from "../../../core/client/help.ts";
 import { chord, tick, whoosh } from "../../../core/client/law-sounds.ts";
 import { RoundFrame, gameIcon, gameName, joinToWatch } from "../../../core/client/long.ts";
@@ -10,7 +13,7 @@ import { GAMES } from "../../../core/client/games.ts";
 import { Menu } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { face } from "../../../core/client/portraits.ts";
-import { Session, saved, startSound } from "../../../core/client/session.ts";
+import { Session, giveStake, saved, startSound } from "../../../core/client/session.ts";
 import { LAWS, type Law } from "../../../core/shared/laws.ts";
 import { store } from "../library.ts";
 import type { Fx, Guest, Order, PartyState, Seen, Stage as Part } from "../schema.ts";
@@ -57,7 +60,7 @@ room.onMessage("fx", (all: Fx[]) => { if (!round.frame && !document.hidden) for 
 // ---------------------------------------------------------------- what is on the screen
 
 const color = (g: Guest) => COLORS[g.color % COLORS.length], skin = (g: Guest) => content!.skins[g.skin] ?? Object.values(content!.skins)[0];
-const mug = (id: string, className = "mug") => { const g = seen!.guests[id], f = face(color(g), skin(g), className); f.title = g.name; f.style.setProperty("--c", color(g)); return f; };
+const mug = (id: string) => { const g = seen!.guests[id], f = el("i", { className: "gh-head mug", title: g.name }, face(color(g), skin(g))); f.style.setProperty("--c", color(g)); return f; };
 const name = (id: string) => el("b", { style: `color:${color(seen!.guests[id])}` } as never, seen!.guests[id].name);
 const mine = () => (seen && me in seen.guests ? seen.guests[me] : null);
 function vote(n: number): void { if (!mine() || seen!.votes[me] === n) return; chime(true); send({ k: "vote", n }); }
@@ -103,8 +106,11 @@ function build(): void {
   }
   if (part === "points") {
     const best = s.order.filter((id) => s.guests[id].place === 1), g = mine();
-    top(title(best.length ? `${best.map((id) => s.guests[id].name).join(" and ")} won` : "Nobody won"), el("p", {}, s.dice ? "That game did not answer, so luck decided" : s.times > 1 ? "This round counted double" : g?.place ? `You came ${nth(g.place)}: +${g.gain}` : ""));
-    cards.replaceChildren();
+    const played = gameName(s.options[s.won] ?? "");
+    top(title(best.length ? `${best.includes(me) && best.length === 1 ? "You" : best.map((id) => s.guests[id].name).join(" and ")} won ${s.dice ? "" : played}!` : "Nobody won"), s.dice ? el("p", {}, "That game did not answer, so luck decided") : "");
+    // Everybody's place in the round, with what it is worth. The points fly from here to the pillars.
+    cards.replaceChildren(...Object.keys(s.guests).filter((id) => s.guests[id].place).sort((a, b) => s.guests[a].place - s.guests[b].place).map((id) => { const e = el("div", { className: `payer${id === me ? " me" : ""}` }, el("b", {}, String(s.guests[id].place)), mug(id), el("i", {}, `+${s.guests[id].gain}`)); e.dataset.id = id; e.style.setProperty("--c", color(s.guests[id])); return e; }));
+    if (counting) dock.append(el("p", { className: "close" }, close()));
     const ready = s.go.length, all = s.here.filter((id) => !s.guests[id].bot).length;
     if (g) dock.append(el("button", { className: "big", disabled: s.go.includes(me), onclick: () => { chime(true); send({ k: "go" }); } }, s.go.includes(me) ? "Ready" : s.round >= s.rounds ? "To the prizes" : "Go on", el("small", {}, all > 1 ? `${ready} of ${all}` : clock)));
   }
@@ -116,6 +122,13 @@ function build(): void {
     else if (mine()) dock.append(el("p", {}, "The host can start another party"));
   }
 }
+/** How far you are behind, or in front: what makes somebody want another round. */
+function close(): string {
+  const s = seen!, i = s.order.indexOf(me), g = mine(), at = (k: number) => s.guests[s.order[k]];
+  if (!g || i < 0) return `${at(0).name} leads with ${at(0).points}`;
+  const d = i ? at(i - 1).points - g.points : g.points - (at(1)?.points ?? 0), p = `${d} ${d === 1 ? "point" : "points"}`;
+  return i ? d ? `${p} behind ${at(i - 1).name}` : `As many as ${at(i - 1).name}` : d ? `You lead by ${p}` : "You lead by a hair";
+}
 const nth = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"}`;
 /** After the wheel: what everybody is about to play. */
 function reveal(): void {
@@ -123,20 +136,60 @@ function reveal(): void {
   top();
   $("cards").className = "reveal";
   $("cards").replaceChildren(el("div", { className: "bill" },
-    el("img", { src: GAMES[game.split("/")[0]]?.image ?? "", alt: "" }),
-    el("div", {}, gameIcon(game), el("h1", {}, gameName(game)), el("p", { className: "stakes" }, el("i", {}, "1st"), el("b", {}, `+${a}`), el("i", {}, "2nd"), el("b", {}, `+${b}`), el("i", {}, "3rd"), el("b", {}, `+${c}`), ...(s.times > 1 ? [el("strong", {}, "Counts double")] : [])),
+    el("div", { className: "badge" }, el("i", { className: "burst" }), gameIcon(game)),
+    el("div", {}, el("small", {}, s.round >= s.rounds && s.rounds > 1 ? s.trip?.stake?.title ?? "" : "Next up"), el("h1", {}, gameName(game)), el("p", {}, s.trip?.stake?.about ?? ""), el("p", { className: "stakes" }, el("i", {}, "1st"), el("b", {}, `+${a}`), el("i", {}, "2nd"), el("b", {}, `+${b}`), el("i", {}, "3rd"), el("b", {}, `+${c}`), ...(s.times > 1 ? [el("strong", {}, "Counts double")] : [])),
       ...(s.law ? [el("div", { className: "decree" }, mug(s.writer), el("div", {}, el("small", {}, s.title, ", by ", name(s.writer)), el("b", {}, LAWS[s.law][0]), el("span", {}, LAWS[s.law][1])))] : []))));
+}
+
+// ---------------------------------------------------------------- the points of a round fly to the pillars
+
+interface Pay { id: string; from: number; coins: number; gain: number; sent: number; landed: number }
+/** Who gets paid when, the winner last. `done` is when everybody has their points, and `counting` when the new order stands. */
+let pays: Pay[] = [], done = 0, counting = false, before: string[] = [];
+const FLY = 0.55, COIN = 0.045;
+function plan(): void {
+  const s = seen!, was = (id: string) => s.guests[id].points - s.guests[id].gain, all = Object.keys(s.guests).filter((id) => s.guests[id].gain > 0).sort((a, b) => s.guests[b].place - s.guests[a].place), gap = Math.min(0.42, 2.8 / Math.max(1, all.length));
+  let at = 0.9; counting = false;
+  pays = all.map((id, i) => { if (i === all.length - 1) at += 0.35; const g = s.guests[id].gain, p = { id, from: at, coins: Math.min(14, g), gain: g, sent: 0, landed: 0 }; at += gap; return p; });
+  done = Math.max(1.4, ...pays.map((p) => p.from + p.coins * COIN + FLY)) + 0.35;
+  before = [...s.order].sort((a, b) => was(b) - was(a) || s.order.indexOf(a) - s.order.indexOf(b));
+}
+/** How much of their points somebody has by now, 0..1. */
+const paid = (id: string): number => { if (part !== "points") return 1; const p = pays.find((q) => q.id === id); return !p ? 1 : p.landed / p.coins; };
+function pay(): void {
+  for (const p of pays) {
+    while (p.sent < p.coins && since >= p.from + p.sent * COIN) { if (!document.hidden) coin(p.id, p.sent); p.sent++; }
+    const landed = Math.max(0, Math.min(p.coins, Math.floor((since - p.from - FLY) / COIN) + 1));
+    if (landed > p.landed) { sounds.coin(p.landed); stage.bump(p.id); p.landed = landed; }
+  }
+  if (counting || since < done) return;
+  counting = true; key = "";
+  const s = seen!, up = before.some((id, i) => s.order[i] !== id);
+  if (up) sounds.pass();
+  if (before[0] !== s.order[0] || s.round === 1) shout(`${s.order[0] === me ? "You take" : `${s.guests[s.order[0]].name} takes`} the lead!`, color(s.guests[s.order[0]]));
+}
+function coin(id: string, k: number): void {
+  const a = $("cards").querySelector<HTMLElement>(`[data-id="${CSS.escape(id)}"]`)?.getBoundingClientRect(), b = stage.label(id);
+  if (!a || !b) return;
+  const e = el("i", { className: "coin" }, sign("star")), x = a.left + a.width / 2, y = a.bottom - 6, tx = b.x + (Math.random() - 0.5) * b.scale * 0.5, ty = b.y - b.scale * 1.5, out = (k % 2 ? 1 : -1) * (20 + Math.random() * 50);
+  $("labels").append(e);
+  if (k === 0) $("cards").querySelector(`[data-id="${CSS.escape(id)}"]`)?.classList.add("paying");
+  e.animate([{ transform: `translate(${x}px, ${y}px) scale(.4)` }, { transform: `translate(${(x + tx) / 2 + out}px, ${Math.min(y, ty) + Math.abs(ty - y) * 0.3}px) scale(1.25) rotate(140deg)`, offset: 0.45 }, { transform: `translate(${tx}px, ${ty}px) scale(.6) rotate(320deg)` }], { duration: FLY * 1000, easing: "cubic-bezier(.4, 0, .9, .6)" }).finished.finally(() => e.remove());
+}
+function shout(words: string, c: string): void {
+  const e = el("div", { className: "shout gh-call" }, el("b", {}, words)); e.style.setProperty("--c", c);
+  document.querySelector(".shout")?.remove(); $("hud").append(e); sounds.fanfare(); setTimeout(() => e.remove(), 2600);
 }
 
 // ---------------------------------------------------------------- names below the pillars
 
-const tags = new Map<string, { box: HTMLElement; name: HTMLElement; points: HTMLElement; gain: HTMLElement }>();
-function tag(all: Actor[], counted: number): void {
+const tags = new Map<string, { box: HTMLElement; name: HTMLElement; points: HTMLElement; gain: HTMLElement; rank: HTMLElement }>();
+function tag(all: Actor[]): void {
   const left = new Set(tags.keys());
   for (const [i, a] of all.entries()) {
     left.delete(a.id);
     let t = tags.get(a.id);
-    if (!t) { t = { box: el("div", { className: "tag" }), name: el("b"), points: el("span"), gain: el("i") }; t.box.append(t.name, t.points, t.gain); tags.set(a.id, t); $("labels").append(t.box); }
+    if (!t) { t = { box: el("div", { className: "tag" }), name: el("b"), points: el("span"), gain: el("i"), rank: el("em") }; t.box.append(t.rank, t.name, t.points, t.gain); tags.set(a.id, t); $("labels").append(t.box); }
     const g = seen?.guests[a.id], at = stage.label(a.id);
     if (!g || !at) { t.box.hidden = true; continue; }
     t.box.hidden = false;
@@ -144,8 +197,9 @@ function tag(all: Actor[], counted: number): void {
     t.box.style.setProperty("--c", a.color); t.box.style.width = `${Math.min(150, at.scale * 1.5)}px`; t.box.style.fontSize = `${Math.max(10, Math.min(16, at.scale * 0.23))}px`;
     t.box.style.transform = `translate(-50%, 0) translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
     setText(t.name, g.name);
-    setText(t.points, part === "over" ? `${nth(i + 1)} · ${g.points}` : String(Math.round(part === "points" ? g.points - g.gain * (1 - counted) : g.points)));
-    setText(t.gain, part === "points" && g.gain ? `+${g.gain}` : ""); t.gain.classList.toggle("show", part === "points" && since > 0.7 && since < 4.5);
+    const got = paid(a.id), now = Math.round(g.points - g.gain * (1 - got)), rose = part === "points" && counting ? before.indexOf(a.id) - seen!.order.indexOf(a.id) : 0;
+    setText(t.points, String(now)); setText(t.rank, part === "over" || Object.values(seen!.guests).some((q) => q.points) ? String(i + 1) : ""); t.box.classList.toggle("first", i === 0 && now > 0);
+    setText(t.gain, rose > 0 && since < done + 5 ? `+${rose}` : ""); t.gain.classList.toggle("show", rose > 0 && since < done + 5);
   }
   for (const id of left) { tags.get(id)!.box.remove(); tags.delete(id); }
 }
@@ -169,10 +223,11 @@ function frame(at: number): void {
   if (state.party !== text) { text = state.party; seen = text ? JSON.parse(text) as Seen : null; key = ""; }
   if ((seen?.stage ?? "") !== part) {
     part = seen?.stage ?? ""; since = 0; lit = -1; shown = false;
-    if (part === "draw") whoosh(); else if (part === "points") play("break"); else if (part === "over") play("win");
+    if (part === "draw") whoosh(); else if (part === "points") { play("break"); plan(); } else if (part === "over") sounds.fanfare();
   }
   menu?.update(state as never, content as never, me);
   document.body.classList.toggle("party", !!seen); document.body.dataset.part = part;
+  giveStake(seen?.trip?.stake);
   round.show(!watch && part === "play" && seen!.invited.includes(me) ? seen!.trip : null);
   if (round.frame) return;
   if (state.clock !== ticked) { ticked = state.clock; setText(clock, state.clock >= 0 ? String(state.clock) : ""); if (part === "vote" && ticked > 0 && ticked <= 5 && seen!.votes[me] === undefined) tick(ticked === 1); }
@@ -184,10 +239,11 @@ function frame(at: number): void {
   if (part === "draw") { if (!shown) wheel(); if (since > SPIN + 1 && !shown) { shown = true; chord(); } }
   if (!seen && watch) { $("top").replaceChildren(el("h1", {}, "Party"), el("p", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet")); $("cards").replaceChildren(); }
   // ---- the stage
-  const counted = Math.max(0, Math.min(1, (since - 0.9) / 1.4)), lobby = !seen, guests = seen?.guests ?? {};
-  const most = Math.max(24, ...Object.values(guests).map((g) => g.points)), order = part === "over" ? seen!.order : Object.keys(guests), leader = seen && seen.guests[seen.order[0]].points > 0 && (part !== "points" || counted >= 1) ? seen.order[0] : "";
+  if (part === "points") pay();
+  const lobby = !seen, guests = seen?.guests ?? {};
+  const most = Math.max(12, ...Object.values(guests).map((g) => g.points)), order = !seen ? [] : part === "points" && !counting ? before : seen.order, leader = seen && order.length && guests[order[0]].points - (part === "points" && !counting ? guests[order[0]].gain : 0) > 0 ? order[0] : "";
   const actors: Actor[] = lobby ? [] : order.map((id) => { const g = guests[id]; return {
-    id, color: color(g), skin: skin(g), high: (part === "points" ? g.points - g.gain * (1 - counted) : g.points) / most, first: id === leader, away: !seen!.here.includes(id),
+    id, color: color(g), skin: skin(g), high: (g.points - g.gain * (1 - paid(id))) / most, first: id === leader, away: !seen!.here.includes(id),
     happy: part === "over" ? seen!.order.indexOf(id) < 3 : part === "points" && g.place === 1,
   }; });
   stage.party = part === "over";
@@ -196,7 +252,7 @@ function frame(at: number): void {
   stage.draw(dt, actors, box.height ? box : { left: 0, top: innerHeight * 0.4, width: innerWidth, height: innerHeight * 0.5 }, part === "over");
   // Next to a law to choose there may be no room for anybody.
   $("labels").hidden = box.height > 0 && box.height < 120;
-  tag(actors, counted);
+  tag(actors);
 }
 requestAnimationFrame(frame);
 

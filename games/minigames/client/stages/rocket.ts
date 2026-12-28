@@ -1,104 +1,104 @@
 import * as THREE from "three";
 import { play } from "../../../../core/client/audio.ts";
+import type { Mood } from "../../../../core/client/film.ts";
+import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { FLYING, LIT, TAPED } from "../../rules/rocket.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, mat, paint, put, roundFloor, shade, still } from "../shapes.ts";
+import { G, mat, put } from "../shapes.ts";
 import { model } from "../models.ts";
 import { Stage, type Actor } from "../stage.ts";
+import { Roof, chimney } from "./roof.ts";
 
-/** A flat roof at night, above the lights of a town. */
+const OFF = { x: 0, y: -99, z: 0, color: "#000000", power: 0 };
+/** From this many seconds on the fuse, everybody can see that it is almost over. */
+const LAST = 3;
+
+/** Rocket Night: the roof of a tower (roof.ts), and people with a lit rocket on their back, or below them. */
 export class RocketStage extends Stage {
-  private roof!: THREE.Group;
+  override readonly fixed = true;
+  // The floor is cool and purple, so the light on the edge of people is warm.
+  override readonly mood: [Mood, StudioOptions] = ["night", { look: { key: "#e6dcff", power: 2.7, sky: "#9c98d2", ground: "#8a5450", fill: 1.2, edge: "#ffb27a", edgePower: 1.6, haze: "#5a3f7c", hazeFrom: 22, hazeTo: 95 } }];
+  private roof!: Roof;
+  private bulbs = 0;
+  private puff = 0;
   private beep = 0;
 
   build(): void {
-    const m = this.k.mode(), root = this.root;
-    this.roof = roundFloor(m.floorColor, m.edgeColor, (g, s) => {
-      g.strokeStyle = shade(m.floorColor, -0.05); g.lineWidth = 5;
-      const w = s / 11;
-      for (let y = 0; y < 12; y++) for (let x = -1; x < 12; x++) g.strokeRect(x * w + (y % 2) * w / 2, y * w, w, w);
-    }, 3);
-    put(this.roof, G.rim, mat(shade(m.edgeColor, 0.12)), 0, 0.1, 0, [1.01, 7, 1.01]);
-    root.add(this.roof);
-    const town = new THREE.Group(), n = this.k.mobile ? 40 : 80;
-    for (let i = 0; i < n; i++) {
-      const a = i * 2.4, r = 15 + (i % 13) * 2.4, h = 3 + ((i * 7) % 6), w = 2 + ((i * 5) % 3);
-      put(town, G.box, mat(i % 2 ? "#2b2a52" : "#353164"), Math.cos(a) * r, h / 2 - 17, Math.sin(a) * r, [w, h, w], false);
-      for (let k = 0; k < 3; k++) if ((i + k) % 2) put(town, G.box, mat(k % 2 ? "#ffd98a" : "#ffb765", { glow: 0.8 }), Math.cos(a) * r + (k - 1) * 0.6, h - 16.96, Math.sin(a) * r + ((i + k) % 3) * 0.5 - 0.5, [0.32, 0.08, 0.32], false);
-    }
-    root.add(still(town));
+    this.roof = new Roof(this.root, this.k.state().r, this.k.mobile, this.k.mode().floorColor);
+    this.bulbs = this.roof.lights.add(OFF);
+    for (let i = 1; i < 12; i++) this.roof.lights.add(OFF);
   }
 
-  override thing(t: Thing): THREE.Object3D | null {
-    if (t.kind !== "chimney") return null;
-    const g = new THREE.Group();
-    if (model(g, t.n % 2 ? "chimney2" : "chimney1", [], 0, 0, 0, 1.04, (t.n % 4) * Math.PI / 2)) return g;
-    put(g, G.box, mat("#b8604d"), 0, 0.7, 0, [1.25, 1.4, 1.25]);
-    put(g, G.box, mat("#e8dcc8"), 0, 1.45, 0, [1.5, 0.2, 1.5]);
-    for (const s of t.n % 2 ? [-0.3, 0.3] : [0]) put(g, G.tube, mat("#8c4638"), s, 1.75, 0, [0.22, 0.45, 0.22]);
-    return still(g);
-  }
+  override thing(t: Thing): THREE.Object3D | null { return t.kind === "chimney" ? chimney(t.n) : null; }
 
+  /** The rocket, with its fuse on the outside, that gets shorter. Its nose points up. */
   private rocket(): THREE.Group {
-    const g = new THREE.Group(), r = new THREE.Group();
-    g.userData.rocket = r; g.add(r);
-    if (model(r, "taped", [], 0, 0, 0, 1.08)) { r.position.set(-0.42, 1.02, 0); model(g, "tape", [], 0, 0.88, 0); return g; }
-    put(r, G.tube, mat("#e8413c"), 0, 0, 0, [0.2, 0.95, 0.2]);
-    put(r, G.tube, mat("#fff3dc"), 0, 0.12, 0, [0.208, 0.16, 0.208]);
-    put(r, G.tube, mat("#fff3dc"), 0, -0.2, 0, [0.208, 0.16, 0.208]);
-    put(r, G.cone, mat("#ffd23e"), 0, 0.68, 0, [0.29, 0.42, 0.29]);
-    put(r, G.tube, mat("#c99b62"), 0.05, -0.5, 0.16, [0.035, 1.5, 0.035]);
-    r.position.set(-0.42, 1.02, 0);
-    put(g, G.ring, mat("#d8dde6"), 0, 0.92, 0, [0.4, 0.5, 0.36]);
+    const g = new THREE.Group(), r = new THREE.Group(), string = put(r, G.tube, mat("#fff0cf"), -0.27, 0.42, 0, [0.04, 1, 0.04]), end = put(r, G.ball, mat("#ffd070", { glow: 4 }), -0.27, 0, 0, 0.085, false);
+    g.add(r);
+    if (model(r, "taped", [], 0, 0, 0, 1.08)) model(g, "tape", [], 0, 0.88, 0);
+    else { put(r, G.tube, mat("#e8413c"), 0, 0, 0, [0.2, 0.95, 0.2]); for (const y of [0.12, -0.2]) put(r, G.tube, mat("#fff3dc"), 0, y, 0, [0.208, 0.16, 0.208]); put(r, G.cone, mat("#ffd23e"), 0, 0.68, 0, [0.29, 0.42, 0.29]); put(r, G.tube, mat("#c99b62"), 0.05, -0.5, 0.16, [0.035, 1.5, 0.035]); put(g, G.ring, mat("#d8dde6"), 0, 0.92, 0, [0.4, 0.5, 0.36]); }
+    g.userData = { r, string, end, tape: g.children[1], ride: 0 };
     return g;
   }
 
   override player(a: Actor, p: Player, pose: HeroPose, dt: number): void {
     const own = a.own;
-    if (p.tag && !own.rocket) {
-      own.rocket = this.rocket();
-      own.mark = new THREE.Mesh(G.flat, paint("#ff4b3e", 0.9));
-      a.hero.gear.add(own.rocket); this.root.add(own.mark);
-    }
+    // Heads don't go into a chimney: whoever is close to one stands up straight.
+    for (const t of this.k.state().things.values()) if (t.kind === "chimney") { const d = Math.hypot(t.x - a.x, t.y - a.y), to = Math.cos(a.aim) * (t.x - a.x) + Math.sin(a.aim) * (t.y - a.y); if (d < 1.7 && to > 0) pose.lean = Math.min(0.02, -0.12 + (d - 1.2) * 0.3); }
+    if (p.tag && !own.rocket) { own.rocket = this.rocket(); a.hero.gear.add(own.rocket); }
     if (!own.rocket) return;
-    own.rocket.visible = p.tag > 0; own.mark.visible = p.tag > 0;
-    if (!p.tag) return;
-    const t = [...this.k.state().things.values()].find((o) => o.kind === "rocket" && o.owner === a.id), left = t ? t.v / Math.max(0.1, t.a) : 0, F = this.k.fx, r = own.rocket.userData.rocket as THREE.Group;
-    const hurry = p.tag === TAPED ? 1 - left : 1, blink = Math.sin(this.time * (6 + hurry * 26)) > 0;
-    own.mark.position.set(a.x, 0.05, a.y);
-    own.mark.scale.setScalar(1.05 + hurry * 0.25 + (blink ? 0.1 : 0));
-    own.mark.material.opacity = blink ? 0.95 : 0.45;
-    r.rotation.z = p.tag === TAPED ? 0.12 : -1.2;
-    r.position.set(p.tag === TAPED ? -0.42 : -0.3, p.tag === TAPED ? 1.02 : 1.3, 0);
-    const bx = a.x - Math.cos(a.aim) * 0.55, by = a.y - Math.sin(a.aim) * 0.55;
+    own.rocket.visible = p.tag > 0; own.smoky = p.tag >= LIT;
+    if (!p.tag) { own.rocket.userData.ride = 0; return; }
+    const t = [...this.k.state().things.values()].find((o) => o.kind === "rocket" && o.owner === a.id), left = t ? t.v / Math.max(0.1, t.a) : 0, sec = t?.v ?? 0, F = this.k.fx, u = own.rocket.userData, r = u.r as THREE.Group;
+    const hurry = p.tag === TAPED ? Math.max(0, 1 - sec / LAST) : 1, beat = 0.5 + 0.5 * Math.sin(this.time * (5 + (p.tag === TAPED ? 1 - left : 1) * 9 + hurry * 22)), blink = beat > 0.5;
+    this.k.marks.ring(a.x, a.y, 1.02 + (1 - left) * 0.12 + beat * 0.06, hurry > 0 && blink ? "#ffd23e" : "#ff3b30", { y: a.z, width: 0.13 + hurry * 0.05, alpha: 0.7 + 0.3 * beat, urgent: hurry });
+    // From the back to between the legs, like a broom.
+    u.ride += ((p.tag === TAPED ? 0 : 1) - u.ride) * Math.min(1, dt * 13); const k = u.ride, m = (x: number, y: number) => x + (y - x) * k;
+    r.position.set(m(-0.7, 0.16), m(0.94, 0.52), 0); r.rotation.z = m(0.3, -1.45); r.scale.setScalar(m(1, 1.22) * (1 + hurry * beat * 0.07)); u.tape.visible = k < 0.5;
+    const long = p.tag === TAPED ? 0.08 + left * 0.92 : 0; u.string.visible = u.end.visible = long > 0; u.string.scale.y = long; u.string.position.y = 0.5 - long / 2; u.end.position.y = 0.5 - long; u.end.scale.setScalar(0.07 + beat * 0.05);
+    const c = Math.cos(a.aim), s = Math.sin(a.aim), y = a.hero.obj.position.y;
     if (p.tag === FLYING) {
-      pose.body = "fall"; pose.lean = 1.25;
-      a.hero.obj.position.y = 0.55;
-      F.burst(bx, 0.9, by, 3, "#ffb03b", { a: a.aim + Math.PI, cone: 0.7, speed: 9, up: 1, size: 0.34, life: 0.3, gravity: 2 });
-      F.burst(bx, 0.9, by, 1, "#8d879c", { a: a.aim + Math.PI, cone: 0.9, speed: 4, up: 2, size: 0.5, life: 0.7, gravity: -2 });
+      pose.body = "sit"; pose.arms = "hold"; pose.lean = 0.3 + Math.sin(this.time * 30) * 0.03;
+      a.hero.obj.position.y = 0.42 + Math.sin(this.time * 17) * 0.05; a.hero.lift(0.2);
+      const bx = a.x - c * 0.75, by = a.y - s * 0.75;
+      F.sparks(bx, 0.9, by, 2, "#ffc04a", { a: a.aim + Math.PI, cone: 0.7, speed: 10, up: 1.5, life: 0.35 });
+      F.glow(bx - c * 0.2, 0.92, by - s * 0.2, 0.8, "#ff9a3b", 0.07, 1.6); F.smoke(bx, 0.9, by, 1, "#ffab4a", { a: a.aim + Math.PI, cone: 0.4, speed: 5, up: 0.3, size: 0.42, life: 0.2, glow: 1.9 });
+      F.smoke(bx - c * 0.5, 0.85, by - s * 0.5, 1, "#d6cde2", { a: a.aim + Math.PI, cone: 0.7, speed: 2.4, up: 0.7, size: 0.62, life: 0.9, alpha: 0.75 });
     } else if (p.tag === LIT) {
-      pose.lean = 0.5; pose.arms = "up"; pose.spin = Math.sin(this.time * 60) * 0.12;
-      F.burst(bx, 0.5, by, 2, "#ffd23e", { a: a.aim + Math.PI, cone: 1.2, speed: 6, up: 3, size: 0.22, life: 0.3 });
+      pose.body = "sit"; pose.arms = "hold"; pose.lean = -0.12; pose.spin = Math.sin(this.time * 60) * 0.07; a.hero.obj.position.y = 0.12 + Math.abs(Math.sin(this.time * 47)) * 0.07; a.hero.lift(0.2 * k);
+      const bx = a.x - c * 0.7, by = a.y - s * 0.7;
+      F.sparks(bx, 0.6, by, 2, "#ffd23e", { a: a.aim + Math.PI, cone: 1.2, speed: 6, up: 3, life: 0.35 });
+      if (Math.random() < dt * 40) F.smoke(bx, 0.4, by, 1, "#d8d0e4", { a: a.aim + Math.PI, cone: 1.6, speed: 2.5, up: 0.4, size: 0.5, life: 0.6, alpha: 0.8 });
     } else {
-      pose.arms = "up";
-      if (Math.random() < dt * (12 + hurry * 40)) F.burst(bx, 0.45, by, 1, blink ? "#fff2b0" : "#ffb03b", { speed: 3, up: 3, size: 0.13, life: 0.35 });
+      a.hero.lift(0); pose.arms = "up"; pose.tint = "#ff2a10"; if (hurry) pose.flash = Math.max(pose.flash, beat * 0.32 * hurry);
+      const fx = a.x - c * (0.98 - long * 0.12), fz = a.y - s * (0.98 - long * 0.12), fy = y + 1.4 - long * 0.95; if (Math.random() < dt * (14 + hurry * 40)) F.sparks(fx, fy, fz, 1, blink ? "#fff2b0" : "#ffb03b", { speed: 3, up: 3, life: 0.35 });
     }
-    if (a.id === this.k.me && p.tag === TAPED && this.k.state().phase === "playing" && (this.beep -= dt) < 0) { this.beep = 0.12 + left * 0.75; play("chip", 0.5 + hurry * 0.4); }
+    // What burns gives light.
+    const n = this.shown++; if (n < 12) this.roof.lights.set(this.bulbs + n, { x: a.x - c * 0.7, y: y + (p.tag === FLYING ? 0.6 : 0.5), z: a.y - s * 0.7, color: hurry > 0.3 && blink ? "#ff5a3a" : "#ffa040", size: 0.75 + hurry * 0.4, pool: 2 + hurry * 1.2, power: 0.35 + hurry * 0.3, flicker: 0.4 });
+    if (a.id === this.k.me && p.tag === TAPED && this.k.state().phase === "playing" && (this.beep -= dt) < 0) { this.beep = sec < LAST ? 0.09 + (sec / LAST) * 0.2 : 0.3 + left * 0.6; play("chip", 0.5 + hurry * 0.45); }
   }
+  override threats(): { x: number; y: number; color: string }[] { return [...this.k.state().players].flatMap(([id, p]) => { const a = p.alive && p.tag && id !== this.k.me ? this.k.actor(id) : null; return a ? [{ x: a.x, y: a.y, color: "#ff3b30" }] : []; }); }
+  override away(a: Actor): void { if (a.own.rocket) a.own.rocket.visible = false; a.hero.lift(0); }
 
-  override away(a: Actor): void { if (a.own.mark) a.own.mark.visible = false; }
+  private shown = 0;
   override update(dt: number): void {
     super.update(dt);
-    const r = this.k.state().r;
-    this.roof.scale.set(r, 1, r);
+    for (let i = this.shown; i < 12; i++) this.roof.lights.set(this.bulbs + i, OFF);
+    this.shown = 0;
+    this.roof.update(dt);
+    // Somebody is cooking, everywhere.
+    if ((this.puff -= dt) < 0 && this.roof.smoke.length) {
+      this.puff = this.k.mobile ? 0.3 : 0.12; const [x, y, z] = this.roof.smoke[Math.floor(Math.random() * this.roof.smoke.length)]; this.k.fx.smoke(x, y, z, 1, "#a89cc0", { speed: 0.3, up: 1.1, size: 1.1, life: 3, alpha: 0.4 });
+      const near = [...this.k.state().things.values()].filter((t) => t.kind === "chimney" && t.n % 2 === 0), t = near[Math.floor(Math.random() * near.length)]; if (t) this.k.fx.smoke(t.x, 1.95, t.y, 1, "#cfc4d8", { speed: 0.2, up: 0.9, size: 0.34, life: 1.6, alpha: 0.35 });
+    }
   }
   override event(f: Fx): boolean {
     if (f.k !== "do") return false;
     const near = f.id === this.k.me ? 1 : this.k.near(f.x, f.y) * 0.6;
-    if (f.what === "tape") { play("throw", near); this.k.fx.burst(f.x, 1, f.y, 8, "#d8dde6", { speed: 4, size: 0.14 }); if (f.id === this.k.me) { this.k.fx.shake(0.2); navigator.vibrate?.(60); } }
+    if (f.what === "tape") { play("throw", near); this.k.fx.burst(f.x, 1, f.y, 10, "#e6dfd2", { speed: 4, size: 0.18 }); this.k.fx.star(f.x, 1.2, f.y, 0.8, "#ffe27a", 0.15); if (f.id === this.k.me) { this.k.fx.shake(0.2); navigator.vibrate?.(60); } }
     if (f.what === "light") play("wall", near);
-    if (f.what === "fly") { play("dash", 1, 2); play("shot", near * 0.5); }
+    if (f.what === "fly") { play("dash", 1, 2); play("shot", near * 0.5); this.k.fx.dust(f.x, f.y, 6, { color: "#b9a8c4", a: f.a + Math.PI, cone: 1.4, speed: 6, size: 0.6, life: 0.5 }); }
     return true;
   }
   override buttons(p: Player): [string, string] { return !p.alive || p.tag >= LIT ? ["", ""] : ["Dash", p.tag === TAPED ? "Launch" : ""]; }
