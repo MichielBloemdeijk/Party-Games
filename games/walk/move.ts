@@ -1,4 +1,4 @@
-import { HANDLE, STOP, type BusState, type Command } from "./schema.ts";
+import { HANDLE, LIT, STOP, type BusState, type Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
 
 /** The part of a player that movement touches. */
@@ -13,6 +13,8 @@ export interface Ground extends Rules {
   wheels: ArrayLike<{ driver: string; at: number; way: number; power: number }>;
   /** When somebody pressed STOP, or Infinity. */
   stopAt: number;
+  /** The buttons that are lit. */
+  lit: readonly Spot[];
   /** The sides are gone. */
   open: boolean; frozen: boolean;
   /** Does somebody else hold this pole? */
@@ -48,8 +50,9 @@ export function swingAt(G: Ground, t: number, x: number): number {
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 const toward = (v: number, to: number, by: number) => (v < to ? Math.min(to, v + by) : Math.max(to, v - by));
 
-/** The nearest pole that is free, from 1. 0 is none. */
+/** The nearest pole that is free, from 1. 0 is none, also next to a red button: there the same key presses STOP. */
 export function poleNear(p: { x: number; y: number }, G: Ground): number {
+  if (G.lit.some(([x, y]) => Math.hypot(p.x - x, p.y - y) < G.W.reach + 0.1)) return 0;
   let best = 0, near = G.W.reach;
   G.poles.forEach(([x, y], i) => { const d = Math.hypot(p.x - x, p.y - y); if (d < near && !G.taken(i + 1)) { near = d; best = i + 1; } });
   return best;
@@ -137,7 +140,7 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
 export function groundOf(s: BusState, R: Rules, id: string): Ground {
   return {
     ...R, long: s.long, wide: s.wide, poles: polesOf(s.poles), seats: [...s.wheels].map((_, i) => seatAt(i, s.long)), wheels: s.wheels as never,
-    stopAt: s.what === STOP ? s.since : Infinity, open: s.stage > 0, frozen: s.phase !== "playing" || s.pause > 0,
+    stopAt: s.what === STOP ? s.since : Infinity, open: s.stage > 0, lit: s.what === LIT ? [s.lit, s.lit2].filter((b) => b >= 0).map((b) => buttonAt(b, s.long, s.wide, s.wheels.length)) : [], frozen: s.phase !== "playing" || s.pause > 0,
     taken: (n) => { for (const [k, q] of s.players) if (k !== id && q.held === n && q.inGame) return true; return false; },
   };
 }

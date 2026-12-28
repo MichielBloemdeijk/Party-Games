@@ -20,7 +20,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     coast: { name: "Sea Road", moments: "road,bridge,road,hill", plants: "coast", skyColor: "#4a4a86", glowColor: "#ff8a78", sunColor: "#ffc6a0", grassColor: "#8b8a5c", roadColor: "#66606c", treeColor: "#54684f" },
   },
   modes: {
-    night: { name: "Three Rides", about: "Three rides, and the last two have a twist. All points count. About four minutes.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 215, rides: 3, pause: 7.5, twists: "ice,wheels,poles,open", winsNeeded: 1, countdown: 5, resultsTime: 7 },
+    night: { name: "Three Rides", about: "Three rides, and the last two have a twist. All points count. About four minutes.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 200, rides: 3, pause: 7.5, twists: "ice,wheels,poles,open", winsNeeded: 1, countdown: 5, resultsTime: 7 },
     ride: { name: "One Ride", about: "A single ride of 70 seconds.", respawn: true, winBy: "kos", koTarget: 100, timeLimit: 70, rides: 1, winsNeeded: 1, countdown: 5, resultsTime: 7 },
   },
   skins: SKINS,
