@@ -9,7 +9,7 @@ import { allGames, openGames, tables } from "../core/server/games.ts";
 import { openBrowser } from "../scripts/browser.ts";
 
 // Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
-const PORT = 6000 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
+const PORT = 6001 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
 const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"];
 const browser = await openBrowser(args); let server: ChildProcess;
 if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
@@ -128,8 +128,8 @@ there("the main menu shows every game", async () => {
   // One machine at a time, and a small button for all of them at once.
   await page.getByRole("button", { name: "Next game" }).click({ timeout: 30_000 });
   await page.getByRole("button", { name: "All games" }).click();
-  // The war and the party have a button of their own.
-  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
+  // The war, the party and your ship have a button of their own.
+  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id));
   await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
   expect((await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort()).toEqual(single.map(pageOf).sort());
   expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
@@ -215,6 +215,22 @@ there("the back button of a phone closes what lies over the main menu, and only 
   } finally { await device.close(); }
 }, 120_000);
 
+there("My ship in the main menu walks everybody straight into their own ship", async () => {
+  const people = await Promise.all([[1280, 720, false], [390, 780, true]].map(([width, height, touch]) => browser!.newContext({ viewport: { width: width as number, height: height as number }, hasTouch: !!touch, isMobile: !!touch })));
+  try {
+    for (const [i, device] of people.entries()) {
+      const page = await device.newPage(), errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await dockReady(page);
+      expect(await page.locator(".home nav button").evaluateAll((all) => all.filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }).length)).toBe(0);
+      await page.locator(".tile", { hasText: "My ship" }).click(); await page.screenshot({ path: `test-results/main-menu-ship-${i}.png` });
+      await page.waitForURL("**/ship#join", { waitUntil: "commit", timeout: 30_000 });
+      // The badge says "Your ship" only aboard your own, also when somebody else is already in theirs.
+      await page.getByText("Your ship", { exact: true }).first().waitFor({ timeout: 60_000 });
+      expect(await page.locator("#menu").isVisible()).toBe(false); expect(errors).toEqual([]);
+    }
+  } finally { await Promise.all(people.map((p) => p.close())); }
+}, 150_000);
+
 there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   try {
@@ -252,14 +268,15 @@ there("one tap in the main menu joins the live war, and the guest can still get 
 
 there("the host changes the bots, and finds every setting on top of everything else", async () => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .host .bots .out").count();
-  await page.getByRole("button", { name: "For the host" }).click();
-  const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
-  await page.getByRole("button", { name: "More settings" }).click();
-  /** What is really there in the middle and in the corners of the console. */
-  await expect.poll(() => page.evaluate(() => { const box = document.querySelector("#admin")!, r = box.getBoundingClientRect(); return r.width > 100 && [[0.5, 0.5], [0.06, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([x, y]) => box.contains(document.elementFromPoint(r.left + r.width * x, Math.min(innerHeight - 4, r.top + r.height * y)))); })).toBe(true);
-  await page.screenshot({ path: "test-results/console.png" });
-  expect(errors).toEqual([]);
-  await device.close();
+  try {
+    await page.getByRole("button", { name: "For the host" }).click();
+    const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
+    await page.getByRole("button", { name: "More settings" }).click();
+    /** What is really there in the middle and in the corners of the console. */
+    await expect.poll(() => page.evaluate(() => { const box = document.querySelector("#admin")!, r = box.getBoundingClientRect(); return r.width > 100 && [[0.5, 0.5], [0.06, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([x, y]) => box.contains(document.elementFromPoint(r.left + r.width * x, Math.min(innerHeight - 4, r.top + r.height * y)))); }), { timeout: 10_000 }).toBe(true);
+    await page.screenshot({ path: "test-results/console.png" });
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
 }, 60_000);
 
 there("the flight to another page goes on where it was", async () => {
