@@ -175,15 +175,20 @@ export const toys: Skin = {
   hot() {
     // A balloon on its side, so that you see the knot and the string.
     const curve = new THREE.SplineCurve(([[-0.72, 0.05], [-0.62, 0.2], [-0.42, 0.45], [-0.14, 0.66], [0.16, 0.74], [0.42, 0.66], [0.64, 0.42], [0.76, 0.18], [0.79, 0]] as const).map(([y, r]) => new THREE.Vector2(y, r))), line = curve.getPoints(18).map(({ x, y }): [number, number] => [x, y]);
-    const wide = (y: number) => { const i = Math.max(1, line.findIndex(([v]) => v >= y)), [a, b] = [line[i - 1], line[i]]; return a[1] + (b[1] - a[1]) * (y - a[0]) / (b[0] - a[0]); };
-    // A gleam: a round spot of light that follows the rubber. Where it is, how long and how wide, and how far it bends.
-    const gleam = (y: number, a: number, long: number, broad: number, bend = 0) => {
-      const n = 20, rings = 4, at: number[] = [], spot = (k: number, i: number) => { const f = (i / n) * PI * 2, v = Math.cos(f) * k, h = y + v * long, b = a + Math.sin(f) * k * broad + v * v * bend, r = wide(h) + 0.014; return [Math.sin(b) * r, h, Math.cos(b) * r]; };
+    // How far the rubber is from the middle, for how steep you look at it from there.
+    const polar = line.map(([y, r]) => [Math.atan2(y, r), Math.hypot(y, r)]), reach = (up: number) => { const i = Math.min(polar.length - 1, Math.max(1, polar.findIndex(([a]) => a >= up))), [a, b] = [polar[i - 1], polar[i]]; return a[1] + (b[1] - a[1]) * (up - a[0]) / (b[0] - a[0]); };
+    // A gleam: a round spot of light that follows the rubber. Which way it looks and how steep, seen from above, its size, and how far it bends.
+    const lean = new THREE.Euler(1.05, 0, 0), back = new THREE.Matrix4().makeRotationFromEuler(lean).invert();
+    const gleam = (turn: number, steep: number, wide: number, high: number, bend = 0) => {
+      const n = 20, rings = 4, at: number[] = [], v = new THREE.Vector3(), c = new THREE.Vector3(Math.sin(turn) * Math.cos(steep), Math.sin(steep), Math.cos(turn) * Math.cos(steep)), side = new THREE.Vector3(Math.cos(turn), 0, -Math.sin(turn)), up = c.clone().cross(side);
+      const spot = (k: number, i: number) => { const f = (i / n) * PI * 2, x = Math.sin(f) * k; v.copy(c).addScaledVector(side, x * wide).addScaledVector(up, Math.cos(f) * k * high - x * x * bend).normalize().applyMatrix4(back); return v.multiplyScalar(reach(Math.asin(v.y)) + 0.014).toArray(); };
       for (let k = 0; k < rings; k++) for (let i = 0; i < n; i++) at.push(...spot(k / rings, i), ...spot((k + 1) / rings, i), ...spot((k + 1) / rings, i + 1), ...(k ? [...spot(k / rings, i), ...spot((k + 1) / rings, i + 1), ...spot(k / rings, i + 1)] : []));
       const m = new THREE.BufferGeometry(); m.setAttribute("position", new THREE.BufferAttribute(new Float32Array(at), 3)); m.computeVertexNormals(); return part(m, shine);
     };
-    const g = group(part(turned(line, 32), rubber), part(turned([[-0.86, 0.13], [-0.8, 0.08], [-0.74, 0.05], [-0.68, 0.08]], 12), knot), gleam(0.2, PI - 0.42, 0.3, 0.13, 0.14), gleam(-0.2, PI - 0.4, 0.055, 0.075), gleam(0.36, PI + 0.42, 0.09, 0.07));
-    g.rotation.set(1.05, 0, 0); g.position.set(0, 0.06, 0.04);
+    const g = group(part(turned(line, 32), rubber), part(turned([[-0.86, 0.13], [-0.8, 0.08], [-0.74, 0.05], [-0.68, 0.08]], 12), knot),
+      // On three sides, so that one is in sight wherever you stand.
+      ...[0.5, 0.5 + PI * 2 / 3, 0.5 + PI * 4 / 3].flatMap((a) => [gleam(a, 0.82, 0.3, 0.13, 0.12), gleam(a + 0.5, 0.52, 0.07, 0.07)]));
+    g.rotation.copy(lean); g.position.set(0, 0.06, 0.04);
     return group(g, ...Array.from({ length: 5 }, (_, i) => part(box(0.02, 0.02, 0.07), string, Math.sin(i * 1.5) * 0.05, -0.42 - i * 0.01, -0.68 - i * 0.04, [0, Math.cos(i * 1.5), 0])));
   },
   building(kind) {
