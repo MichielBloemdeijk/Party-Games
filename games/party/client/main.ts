@@ -39,7 +39,7 @@ help?.set([
   ["Every round", ["Vote for one of three games. Every vote is a ticket for the wheel, so more votes make a better chance, but nothing is certain.", "Whoever is last also chooses a law, which changes the next round for everybody."]],
 ]);
 const admin = session && new Admin({ store, behaviour: false, ...session.console, content: () => content! });
-const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", pickerLabels: { round: "Length", place: "Games" }, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
+const menu = session && new Menu(saved("name"), { ...session.actions, console: () => admin!.toggle() }, { store, game: "party", points: "points", pickerLabels: { round: "Length", place: "Games" }, facts: ({ rounds }: { rounds: number }) => [`${rounds} ${rounds === 1 ? "round" : "rounds"}`, `~${minutes(rounds)} min`], modeMap: course, help: () => help?.toggle(true), map: collection as (l: never) => SVGSVGElement });
 
 if (menu) $("hud").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: () => { menu.open = true; } }, sign("menu")));
 
@@ -49,6 +49,18 @@ function collection(l: { long: string }): SVGSVGElement {
   box.setAttribute("viewBox", "0 0 100 60");
   const small = (y: number, k: number) => [0, 1, 2, 3].map((i) => tile(11 + i * 20, y, 17, C[(i + k) % 8])).join(""), wide = (y: number, k: number) => [0, 1].map((i) => tile(11 + i * 40, y, 37, C[(i * 3 + k) % 8])).join("");
   box.innerHTML = l.long === "none" ? small(12, 0) + small(32, 4) : l.long === "only" ? wide(12, 1) + wide(32, 2) : small(12, 0) + wide(32, 2);
+  return box;
+}
+/** With the vote, the wheel and the points a round takes about four minutes. In steps of five, because nobody can say it better. */
+const minutes = (rounds: number): number => Math.max(5, Math.round((rounds * 4) / 5) * 5);
+/** A party as a picture: one tile for every round, and the last one is gold because it counts double. */
+function course({ rounds }: { rounds: number }): SVGSVGElement {
+  const box = document.createElementNS("http://www.w3.org/2000/svg", "svg"), rows = Math.max(1, Math.round(Math.sqrt(rounds / 2.6))), cols = Math.ceil(rounds / rows), step = Math.min(24, 96 / cols), size = step * 0.86, high = rows * step + 4;
+  box.setAttribute("viewBox", `0 0 100 ${high}`);
+  box.innerHTML = Array.from({ length: rounds }, (_, i) => {
+    const row = Math.floor(i / cols), many = Math.min(cols, rounds - row * cols), last = i === rounds - 1, x = 50 + (i % cols - many / 2) * step + (step - size) / 2, y = high / 2 + (row - rows / 2) * step + (step - size) / 2;
+    return `<rect x="${x}" y="${y}" width="${size}" height="${size}" rx="${size * 0.2}" fill="${last ? "#ffd23f" : COLORS[(i * 3) % 8]}" stroke="#1b1240" stroke-width="${size * 0.09}"/>${last ? `<path transform="translate(${x + size / 2} ${y + size / 2}) scale(${size / 30})" d="M0-11l3.300 6.900 7.500 1-5.500 5.200 1.400 7.500L0 6l-6.700 3.600 1.400-7.500-5.500-5.200 7.500-1z" fill="#fff" stroke="#1b1240" stroke-width="2.4" stroke-linejoin="round" paint-order="stroke"/>` : ""}`;
+  }).join("");
   return box;
 }
 // Bigger buttons for fingers.
