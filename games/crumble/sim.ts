@@ -64,8 +64,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       get frozen() { return sim.state.phase === "countdown" || sim.state.phase === "lobby"; },
       solid: (x, y) => sim.solidAt(x, y),
       get grid() { return sim.grid; },
-      // Only used for walls, and those never change.
-      get tiles() { return sim.base; },
+      // Air dashes need the live floor. Room walls never change.
+      get tiles() { return sim.grid.kind === "hex" ? sim.state.tiles : sim.base; },
       walls: () => solids(sim.state),
       onDashWall: (w) => { if (w instanceof Barrier) sim.breakWall(w); else sim.wear(w as Obstacle, "dash", 1, sim.moving); },
     };
@@ -125,6 +125,25 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
 
   // ---------------------------------------------------------------- players
 
+  /** A fighter change must not grant a free reload, bomb or dash during a fight. */
+  override setClass(id: string, cls: string): void {
+    const p = this.state.players.get(id);
+    if (!p?.inGame || this.state.phase !== "playing" || this.mode.winBy !== "kos") return super.setClass(id, cls);
+    if (cls === p.cls || !Object.hasOwn(this.content.classes, cls)) return;
+    const { dashCd, barrierCd } = p;
+    const keep = (slot: Slot) => {
+      const { cd, reload, ammo } = slot, capacity = this.content.weapons[slot.weapon]?.magazine;
+      return () => {
+        slot.cd = cd; slot.reload = reload;
+        if (capacity) slot.ammo = Math.floor(slot.ammo * ammo / capacity);
+      };
+    };
+    const primary = keep(p.a), secondary = keep(p.b);
+    super.setClass(id, cls);
+    primary(); secondary();
+    p.dashCd = dashCd; p.barrierCd = barrierCd;
+  }
+
   protected newPlayer(): Player {
     const p = new Player();
     p.a = new Slot();
@@ -177,8 +196,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       if (v > score) { best = id; score = v; tied = false; }
       else if (v === score) tied = true;
     }
-    // A round of Party or War can share first place. Joining first earns no extra points.
-    if (this.single && tied) return undefined;
+    // The usual draw rule shares first place in Party or War, and replays a standalone round.
+    if (tied) return undefined;
     return best || undefined;
   }
 
@@ -267,8 +286,8 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
     this.moving = id;
     stepPlayer(p, cmd, C, this.world, dt);
     if (p.ghost && (cmd.a || cmd.dash) && p.dashCd <= 0 && this.state.phase === "playing") this.boo(id, p);
-    if (!canAct) return;
     if (!wasDashing && p.dashT > 0) this.emit({ k: "dash", id, a: Math.atan2(p.dashY, p.dashX) });
+    if (!canAct) return;
     // A giant has fists instead of a gun.
     if (p.giant > 0) {
       const m = this.meta.get(id)!;
@@ -502,7 +521,10 @@ export class Sim extends Match<Player, Content, PlayerMeta> {
       for (const [id, p] of this.state.players) {
         if (id === b.owner || !this.active(p) || !this.canHurt(b.owner, p) || Math.hypot(p.x - m.x, p.y - m.y) > r + this.rules.playerRadius) continue;
         if (w.blastRadius > 0) this.explode(px, py, w, b.owner);
-        else this.hurt(id, b.vx, b.vy, w.knock, w.damage, b.owner, "gun", w.healthDamage);
+        else {
+          const push = this.mode.winBy === "kos" && !this.mode.health ? w.knock * w.racePower : w.knock;
+          this.hurt(id, b.vx, b.vy, push, w.damage, b.owner, "gun", w.healthDamage);
+        }
         return false;
       }
     }

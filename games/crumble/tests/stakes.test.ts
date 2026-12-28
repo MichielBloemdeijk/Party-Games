@@ -55,6 +55,10 @@ describe("the giant star", () => {
 });
 
 describe("the crown and the last seconds", () => {
+  test("an exact tie at the bell never rewards joining first", () => {
+    const g = match("a", "b"); g.sim.state.timer = race.timeLimit - DT / 2;
+    g.run(DT); expect(g.sim.state.winner).toBe("Draw"); expect(g.p("a").wins).toBe(0);
+  });
   test("the crown is for whoever is alone in front", () => {
     const g = match("a", "b", "c"), s = g.sim.state; expect(leaderOf(s, race)).toBe("");
     g.p("a").kos = 1; expect(leaderOf(s, race)).toBe(""); g.p("a").kos = 3; expect(leaderOf(s, race)).toBe("a");
@@ -87,6 +91,37 @@ describe("the edge", () => {
 });
 
 describe("a push", () => {
+  test("KO Race uses the weapon’s direct-hit multiplier, without changing damage", () => {
+    const g = match("a", "b"); g.put("a", 0, 0); g.put("b", 3, 0);
+    g.sim.setClass("a", "sniper"); g.run(0.1, { a: { a: true } });
+    const w = content.weapons.sniper, hit = g.fx.find((f) => f.k === "hit");
+    expect(hit).toMatchObject({ by: "a", id: "b", power: w.knock * w.racePower });
+    expect(g.p("b").dmg).toBeCloseTo(w.damage * (1 + content.world.main.fewPeople * 6));
+  });
+  test("a last-second dash turns towards land even when still steering outwards", () => {
+    const g = match("a", "b"); g.put("b", 0, 3); g.put("a", 17.4, 0); g.run(0.39);
+    const a = g.p("a"); expect(a.fall).toBeGreaterThan(0.28);
+    g.run(DT, { a: { mx: 1, dash: true } });
+    expect(a.dashX).toBeLessThan(0); expect(seen(g.fx, "dash")).toBe(1);
+    g.run(0.45);
+    expect(a.fall).toBe(0); expect(a.falls).toBe(0); expect(a.mx).toBe(0);
+    expect(g.sim.solidAt(a.x, a.y)).toBe(true);
+    expect(Math.hypot(a.x - 17.4, a.y)).toBeLessThanOrEqual(4.001);
+  });
+  test("a dash on the ground can still miss, and a spent dash cannot rescue you", () => {
+    const g = match("a", "b"); g.put("b", 0, 3); g.put("a", 16, 0);
+    g.run(0.3, { a: { mx: 1, dash: true } }); expect(g.p("a").fall).toBeGreaterThan(0);
+    g.run(0.5, { a: { mx: -1, dash: true } }); expect(g.p("a").falls).toBe(1);
+  });
+  test("swapping fighters preserves the magazine share and ability timers", () => {
+    const g = match("a", "b"), p = g.p("a");
+    p.a.ammo = 6; p.a.cd = 0.1; p.b.cd = 3; p.dashCd = 1; p.barrierCd = 2;
+    g.sim.setClass("a", "allrounder"); expect(p.a.ammo).toBe(6);
+    g.sim.setClass("a", "sniper"); expect(p.a.ammo).toBe(2);
+    g.sim.setClass("a", "gunner");
+    expect(p.a.ammo).toBe(30); expect(p.a.cd).toBeCloseTo(0.1);
+    expect(p.dashCd).toBe(1); expect(p.barrierCd).toBe(2); expect(p.b.cd).toBe(3);
+  });
   test("is a stumble for somebody fresh, and a launch for somebody who took a lot", () => {
     const more = content.world.main.damageToKnock, blaster = content.weapons.blaster.knock;
     expect(blaster * shoved(0, more)).toBeLessThan(0.8); expect(content.weapons.rocket.knock * shoved(60, more)).toBeGreaterThan(3); expect(content.weapons.rocket.knock * shoved(120, more)).toBeGreaterThan(7);
@@ -119,7 +154,10 @@ describe("the rhythm of a match", () => {
         }
         expect(t).toBeLessThan(race.timeLimit + 0.1);
       }
-      expect(falls, level).toBeGreaterThan(25); expect(sim.state.winner).toMatch(/wins the match/);
+      expect(falls, level).toBeGreaterThan(25);
+      const [first, second] = [...sim.state.players.values()].sort((a, b) => b.kos - a.kos || a.falls - b.falls);
+      const tied = first.kos === second.kos && first.falls === second.falls;
+      expect(sim.state.winner).toBe(tied ? "Draw" : `${first.name} wins the match!`);
     }
     const life = lives.reduce((a, l) => a + l.life, 0) / lives.length, fresh = lives.filter((l) => l.dmg < 20).length / lives.length, gap = seconds / lives.length;
     console.log(`KO Race with 8: a life lasts ${life.toFixed(1)} s, a knockout every ${gap.toFixed(1)} s, ${(fresh * 100).toFixed(0)}% below 20% damage`);

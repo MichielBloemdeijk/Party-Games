@@ -20,13 +20,14 @@ import { outline, outlineFor } from "./outline.ts";
 import { Rooms } from "./rooms.ts";
 import { Props, type BombProp, type Prop } from "./props.ts";
 import { STAR_FALL, doomTimes, leaderOf } from "../stakes.ts";
+import { rescueLanding } from "../move.ts";
 import { buildOf } from "./select.ts";
 import { THEMES, themeOf, type Theme } from "./themes.ts";
 import { World } from "./world.ts";
 
 interface Ghost { ok: boolean; ready: boolean }
 export type WallGhost = Ghost & { x: number; y: number; a: number; len: number };
-export type DashGhost = Ghost & { from: { x: number; y: number }; to: { x: number; y: number } };
+export type DashGhost = Ghost & { to: { x: number; y: number } };
 
 /** Somebody on their way down: the picture goes on after the rules are done with them. */
 interface Drop { t: number; x: number; y: number; vx: number; vy: number; dir: number; by: string; gone: boolean; saved: boolean }
@@ -63,7 +64,7 @@ export class View {
   private grid: Grid = gridOf(undefined);
   private actors = new Map<string, Actor>();
   private bullets = new Map<string, { b: Bullet; age: number; rocket: THREE.Object3D | null; puff: number }>();
-  private bombs = new Map<string, { look: BombProp; ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial> }>();
+  private bombs = new Map<string, BombProp>();
   private walls = new Map<string, { look: Prop; age: number; hp: number; shake: number }>();
   private obstacles = new Map<string, { look: Prop; key: string; x: number; y: number; age: number; hp: number; shake: number; drop: number }>();
   private focus = new THREE.Vector3(); private far = { height: 16, back: 12, yaw: 0 }; private fresh = true;
@@ -75,8 +76,11 @@ export class View {
   private ringGeo = new THREE.RingGeometry(0.94, 1, 64).rotateX(-Math.PI / 2);
   private marker = new THREE.Mesh(this.ringGeo, new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.9, depthWrite: false }));
   private wallGhost = new THREE.Mesh(this.box, new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }));
-  private dashMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
-  private dashPath = new THREE.Mesh(this.box, this.dashMat);
+  readonly steer = new THREE.Vector2();
+  private dashPath: DashGhost | null = null;
+  private landing: { x: number; y: number } | null = null;
+  get canSave(): boolean { return !!this.landing; }
+  private saving = new Set<string>();
   private ray = new THREE.Raycaster(); private aimPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.5); private hitPoint = new THREE.Vector3(); private v = new THREE.Vector3(); private v2 = new THREE.Vector2();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -88,8 +92,8 @@ export class View {
     this.chunks = new Chunks(this.scene); this.shots = new Shots(this.scene); this.rings = new Rings(this.scene); this.beams = new Beams(this.scene); this.fire = new Fire(this.scene); this.hits = new Impacts(this.scene); this.bubbles = new Bubbles(this.scene); this.marks = new Marks(this.scene); this.heard = new Heard(this.scene);
     // Smoke and light never cover a person.
     const soft = (this.fx as unknown as { softMesh?: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> }).softMesh; if (soft) behindPeople(soft.material);
-    this.chunks.ground = (x, z) => { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; };
-    this.scene.add(this.marker, this.wallGhost, this.dashPath); for (const m of [this.marker, this.wallGhost, this.dashPath]) m.renderOrder = 4;
+    this.chunks.ground = (x, z) => this.onFloor(x, z);
+    this.scene.add(this.marker, this.wallGhost); for (const m of [this.marker, this.wallGhost]) m.renderOrder = 4;
     this.setGhosts(null, null); this.marker.visible = false;
     this.arena.onDrop = (x, y) => {
       const seen = this.near(x, y) > 0.2; if (!seen) return;
@@ -110,9 +114,9 @@ export class View {
   /** Call every frame with the milliseconds since the last one. Lowers the quality when frames keep coming late. */
   pace(ms: number): void { this.studio.pace(ms); const q = this.studio.film.step + (this.mobile ? 1 : 0); if (q !== this.quality) { this.quality = q; this.world.fine(q); this.arena.fine(q < 4); } }
   quality = 0;
+  private onFloor(x: number, z: number): boolean { const i = this.grid.at(x, z); return i >= 0 && this.tileCache[i] !== TILE.GONE; }
   private near(x: number, y: number): number { return Math.max(0, 1 - Math.hypot(x - this.focus.x, y - this.focus.z) / 24); }
   private drop(v: { obj: THREE.Object3D; dispose(): void }): void { this.scene.remove(v.obj); v.dispose(); }
-  private dropRing(r: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>): void { this.scene.remove(r); r.material.dispose(); }
   private after(t: number, go: () => void): void { this.later.push({ t, go }); }
 
   /** Shows where a dragged bomb would land. */
@@ -123,8 +127,43 @@ export class View {
     const paint = (m: THREE.MeshBasicMaterial, g: Ghost) => { m.color.set(g.ok ? "#ffffff" : "#ff3b3b"); m.opacity = g.ready ? 0.7 : 0.35; };
     this.wallGhost.visible = !!wall;
     if (wall) { paint(this.wallGhost.material, wall); this.wallGhost.position.set(wall.x, 0.575, wall.y); this.wallGhost.rotation.y = -wall.a; this.wallGhost.scale.set(0.4, 1.15, wall.len); }
-    this.dashPath.visible = !!dash;
-    if (dash) { const { from, to } = dash, dx = to.x - from.x, dy = to.y - from.y; paint(this.dashMat, dash); this.dashPath.position.set(from.x + dx / 2, 0.06, from.y + dy / 2); this.dashPath.rotation.y = -Math.atan2(dy, dx); this.dashPath.scale.set(Math.max(0.01, Math.hypot(dx, dy)), 0.04, 0.3); }
+    this.dashPath = dash;
+  }
+
+  /** Keep the route home visible for the whole rescue window. */
+  private guide(state: GameState, content: Content, me: string, aimAt: { x: number; y: number }): void {
+    this.landing = null;
+    const a = this.actors.get(me), p = state.players.get(me);
+    if (!a || !p?.alive || state.phase !== "playing") return;
+    const C = content.classes[p.cls], R = content.world.main;
+    if (p.air > 0 && p.dashCd <= 0 && p.fall < R.edgeSave && C && this.grid.kind === "hex") {
+      const angle = this.steer.lengthSq() > 0.01 ? this.steer.angle() : Math.atan2(aimAt.y - p.y, aimAt.x - p.x);
+      this.landing = rescueLanding(p.x, p.y, Math.cos(angle), Math.sin(angle), C.dashTime * C.dashSpeed, this.grid, this.tileCache);
+    }
+    const dash = this.dashPath, target = this.landing ?? dash?.to;
+    if (target) {
+      const color = this.landing ? "#5affde" : dash?.ok ? "#ffffff" : "#ff3629", alpha = this.landing || dash?.ready ? 1 : 0.4;
+      this.marks.line(a.x, a.y, target.x, target.y, color, { width: 0.32, alpha, y: 0.12 });
+      this.marks.ring(target.x, target.y, 0.56, color, { width: 0.16, alpha, y: 0.12 });
+      return;
+    }
+    if (p.fall > 0 || p.dashT > 0) return;
+    // A red landing ring warns before a blind keyboard dash. A deliberate leap is still possible.
+    if (!this.mobile && p.dashCd <= 0 && C && this.grid.kind === "hex") {
+      const angle = this.steer.lengthSq() > 0.01 ? this.steer.angle() : a.aim, reach = C.dashTime * C.dashSpeed;
+      const tx = a.x + Math.cos(angle) * reach, ty = a.y + Math.sin(angle) * reach;
+      const tile = this.grid.at(tx, ty);
+      if (tile < 0 || this.tileCache[tile] >= TILE.FALLING) this.marks.ring(tx, ty, 0.54, "#ff3629", { width: 0.18, y: 0.12 });
+    }
+    if (p.giant <= 0) {
+      const x = Math.cos(a.aim), y = Math.sin(a.aim);
+      this.marks.line(a.x + x, a.y + y, a.x + x * 2.45, a.y + y * 2.45, "#ffffff", { width: 0.22, alpha: 0.92, y: 0.15 });
+    }
+    // Even when the star drops outside the camera, let everybody race for it.
+    if (state.star) {
+      const dx = state.starX - a.x, dy = state.starY - a.y, d = Math.hypot(dx, dy);
+      if (d > 5) this.marks.line(a.x + dx / d * 2, a.y + dy / d * 2, a.x + dx / d * 4, a.y + dy / d * 4, "#ffbf14", { width: 0.38, y: 0.16 });
+    }
   }
 
   /** The point on the play field under the cursor. */
@@ -179,7 +218,7 @@ export class View {
     else if (this.podium) { this.platform(false); this.stageKey = ""; }
     this.lookAround(state, content, me, pos, dt); this.edge(state, content, me);
     this.arena.update(this.grid, this.tileCache, dt);
-    this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt); this.props.draw(this.focus.x, this.focus.z, state.phase === "lobby" ? 99 : 26); this.rooms.update(dt); { const a = this.actors.get(me), p = state.players.get(me); this.heard.update(dt, a?.x ?? 0, a?.y ?? 0, !!p?.alive); }
+    this.drawPlayers(state, content, me, pos, dt, still); this.drawBullets(state, content, dt); this.drawBombs(state, content); this.guide(state, content, me, aimAt); this.drawStakes(state, content, dt); this.drawWalls(state, dt); this.drawObstacles(state, content, dt); this.props.draw(this.focus.x, this.focus.z, state.phase === "lobby" ? 99 : 26); this.rooms.update(dt); { const a = this.actors.get(me), p = state.players.get(me); this.heard.update(dt, a?.x ?? 0, a?.y ?? 0, !!p?.alive); }
     for (let i = this.later.length - 1; i >= 0; i--) { const l = this.later[i]; if ((l.t -= dt) <= 0) { this.later.splice(i, 1); l.go(); } }
     this.shots.end(); this.rings.end(); this.bubbles.end(); this.marks.draw(); this.beams.update(dt); this.fire.update(dt); this.hits.update(dt); this.chunks.update(dt); this.fx.update(dt);
     this.shoot(state, content, me, aimAt, real, overview);
@@ -232,6 +271,10 @@ export class View {
     else if (state.phase === "results") {
       // The winner, from close by.
       const best = this.winnerOf(state) ?? (a?.look.obj.visible ? a : undefined); if (best) { x = best.x; z = best.y; } height *= 0.52; back *= 0.72; y = 0.6; yaw = Math.sin(this.time * 0.35) * 0.35; speed = 3;
+    } else if (a && this.landing) {
+      // Frame both ends of a rescue instead of zooming into the void.
+      x = (a.x + this.landing.x) / 2; z = (a.y + this.landing.y) / 2;
+      wide = 1.15; speed = 13;
     } else if (a?.drop && !self?.ghost) {
       // You see yourself go over the edge, and then who is still there.
       const d = a.drop, by = d.by ? this.actors.get(d.by) : undefined, back2 = smooth((d.t - 0.5) / 0.35), hx = by && !by.drop ? by.x : d.x * 0.5, hz = by && !by.drop ? by.y : d.y * 0.5;
@@ -245,6 +288,12 @@ export class View {
       // All of it together never takes you far from the middle.
       const P = this.pull, k = 1 - Math.exp(-3 * dt), most = tall ? 1.5 : 3.2; P.x += (clamp(x - a.x + (ox / n) * V.lean * 2, -most, most) - P.x) * k; P.y += (clamp(z - a.y + (oz / n) * V.lean * 2, -1.9, 1.9) - P.y) * k; x = a.x + P.x; z = a.y + P.y;
       wide = 1 + clamp((far - 6) / 8) * 0.26 + clamp((crowd - 4) / 6) * 0.09; if (a.grow > 0.3) wide += 0.08;
+      // Show more of the far edge in a crowd, but keep the fighters large in a duel.
+      if (this.grid.kind === "hex") {
+        const busy = clamp((crowd - 4) / 6);
+        height *= 1 - busy * 0.07; back *= 1 + busy * 0.25;
+        if (self.dashT > 0 || Math.hypot(self.vx, self.vy) > 10) speed = Math.max(speed, 16);
+      }
     } else if (a && self?.ghost) {
       // A ghost stays over what is left of the island.
       const r = Math.hypot(a.x, a.y) || 1, most = this.size.r * 0.75, k = Math.min(1, most / r); x = a.x * k * 0.8; z = a.y * k * 0.8; wide = 1.2; speed = 4;
@@ -259,7 +308,13 @@ export class View {
     if (state.phase === "countdown") { const s = smooth((state.timer - 0.35) / 2.5); height += (this.size.r * 0.62 - height) * s; back += (this.size.r * 1.75 - back) * s; const off = s * (aspect < 1 ? 0.2 : 1); x *= 1 - off; z *= 1 - off; yaw = -0.75 * s; y = -1.5 * s; speed = 14; }
     if (this.fresh || party !== this.wasParty) { this.fresh = false; this.wasParty = party; F.set(x, y, z); Object.assign(G, { height, back, yaw }); }
     const k = 1 - Math.exp(-speed * dt), slow = 1 - Math.exp(-Math.min(speed, 6) * dt); F.x += (x - F.x) * k; F.z += (z - F.z) * k; F.y += (y - F.y) * k; G.height += (height - G.height) * slow; G.back += (back - G.back) * slow; G.yaw += Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)) * slow;
-    const shake = this.fx.trauma ** 2 * 0.7 * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake, C = this.camera;
+    // A respawn across the map or another player's KO should never pan you off screen.
+    if (!overview && state.phase === "playing" && a && self?.alive && this.grid.kind === "hex") {
+      const span = Math.hypot(G.height, G.back);
+      const side = span * Math.min(0.24, aspect * 0.17), depth = span * 0.17;
+      F.x = clamp(F.x, a.x - side, a.x + side); F.z = clamp(F.z, a.y - depth, a.y + depth);
+    }
+    const shake = this.fx.trauma ** 2 * (this.landing ? 0.12 : 0.48) * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake, C = this.camera;
     // Upright, thumbs cover the lower half: the picture moves up.
     const up = party ? (tall ? 0.235 : 0.02) : tall && !overview && state.phase === "playing" ? 0.09 : 0, left = party && !tall ? 0.03 : 0, shift = `${up} ${left} ${innerWidth} ${innerHeight}`;
     if (shift !== this.shifted) { this.shifted = shift; if (up || left) C.setViewOffset(innerWidth, innerHeight, innerWidth * left, innerHeight * up, innerWidth, innerHeight); else C.clearViewOffset(); }
@@ -293,7 +348,7 @@ export class View {
   }
 
   private drawPlayers(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number; aim: number }, dt: number, still: boolean): void {
-    for (const [id, a] of this.actors) if (!state.players.has(id)) { this.undress(a); this.actors.delete(id); }
+    for (const [id, a] of this.actors) if (!state.players.has(id)) { this.undress(a); this.actors.delete(id); this.saving.delete(id); }
     const R = content.world.main, unit = R.playerRadius / 0.5, size = unit * BIG, F = this.fx, live = state.phase === "playing";
     for (const [id, p] of state.players) {
       let a = this.actors.get(id);
@@ -308,7 +363,8 @@ export class View {
       const spawned = p.alive && !a.alive; a.alive = p.alive; a.star = Math.max(0, a.star - dt);
       if (spawned || p.ghost && !a.drop) { if (a.drop) a.drop = null; }
       else if (p.alive && p.fall > 0 && !a.drop) { const v = Math.hypot(a.vx, a.vy) || 1, k = Math.min(v, 9) / v; a.drop = { t: 0, x: a.x, y: a.y, vx: a.vx * k, vy: a.vy * k, dir: Math.random() < 0.5 ? -1 : 1, by: "", gone: false, saved: false }; }
-      else if (p.alive && p.fall === 0 && a.drop) { this.saved(a, id === me); a.drop = null; }
+      else if (p.alive && p.fall === 0 && a.drop) { this.saving.add(id); a.drop = null; }
+      if (!live || !p.alive || spawned || p.fall > 0) this.saving.delete(id);
       const shown = (p.alive || p.ghost || !!(a.drop && !a.drop.gone)) && !this.hidden.has(id); a.look.obj.visible = shown;
       if (a.drop) { this.fall(a, p, id, me, pos, dt, size * buildOf(C), content, shown); continue; }
       if (!p.alive && !p.ghost) { a.ribbon.strength = 0; a.ribbon.cut(); continue; }
@@ -316,6 +372,9 @@ export class View {
       if (spawned) { a.look.act("spawn"); a.x = at.x; a.y = at.y; a.grow = a.pop = 0; a.ribbon.cut(); if (live && shown) { this.beams.add(at.x, at.y, color, 0.8, 0.5, -0.2); F.ring(at.x, at.y, 1.7, color, 0.45); F.dust(at.x, at.y, 6, { color: this.theme.dust, speed: 3 }); this.arena.press(at.x, at.y, 3); } }
       // After a freeze everybody catches up, instead of jumping.
       const catchUp = still || this.finishing ? 1 - Math.exp(-dt * 38) : this.thaw > 0 ? 1 - Math.exp(-dt * 38) : 1, nx = a.x + (at.x - a.x) * catchUp, ny = a.y + (at.y - a.y) * catchUp, vx = (nx - a.x) / Math.max(dt, 1e-3), vy = (ny - a.y) / Math.max(dt, 1e-3), v = Math.hypot(vx, vy);
+      if (this.saving.has(id) && p.dashT <= 0 && p.air <= 0 && this.onFloor(p.x, p.y)) {
+        this.saving.delete(id); this.saved({ x: nx, y: ny }, id === me);
+      }
       a.x = nx; a.y = ny; a.vx += (vx - a.vx) * 0.6; a.vy += (vy - a.vy) * 0.6;
       let turn = at.aim - a.aim; turn = Math.atan2(Math.sin(turn), Math.cos(turn)); a.aim += id === me ? turn : turn * Math.min(1, dt * 18);
       a.flash = Math.max(0, a.flash - dt * 7); a.kick += (0 - a.kick) * Math.min(1, dt * 16);
@@ -349,9 +408,9 @@ export class View {
     if (p.slam > 0 && shown) this.marks.spot(a.x, a.y, R.slamReach, "#ff4a2a", 1 - p.slam / Math.max(0.05, R.slamWindup), { y: floor, width: 0.16 });
   }
   /** A dash brought them back. */
-  private saved(a: Actor, mine: boolean): void {
+  private saved(a: { x: number; y: number }, mine: boolean): void {
     const n = this.near(a.x, a.y); if (n <= 0) return;
-    this.fx.ring(a.x, a.y, 2, "#ffffff", 0.35); this.fx.sparks(a.x, 0.6, a.y, 14, "#d8fbff", { speed: 6, up: 5, life: 0.4 }); if (mine) { this.feel.punch(0.35); play("dash", 1); } this.onSave(a, mine);
+    this.arena.wave(a.x, a.y, 3.5, 2); this.fx.ring(a.x, a.y, 2, "#51ffdf", 0.35); this.fx.sparks(a.x, 0.6, a.y, 14, "#d8fbff", { speed: 6, up: 5, life: 0.4 }); if (mine) { this.feel.punch(0.35); play("dash", 1); } this.onSave(a, mine);
   }
   /** Somebody saved themselves at the last moment. */
   onSave: (a: { x: number; y: number }, mine: boolean) => void = () => {};
@@ -362,7 +421,7 @@ export class View {
     // As long as a dash can still save them, they are where the rules say. After that they fly on by themselves.
     if (p.alive && p.fall < content.world.main.edgeSave) { const at = pos(p), k = 1 - Math.exp(-dt * 30); D.x += (at.x - D.x) * k; D.y += (at.y - D.y) * k; } else { const slow = Math.exp(-D.t * 2.2); D.x += D.vx * slow * dt; D.y += D.vy * slow * dt; }
     a.x = D.x; a.y = D.y;
-    const down = Math.max(0, D.t - 0.38), h = 0.75 * Math.sin(Math.min(1, D.t / 0.22) * Math.PI / 2) - 23 * down * down, turn = Math.PI / 2 - a.aim, tilt = Math.min(1, D.t * 6), end = Math.max(-19, this.theme.sea);
+    const down = Math.max(0, D.t - Math.max(0.38, Math.min(content.world.main.edgeSave, content.world.main.fallTime))), h = 0.75 * Math.sin(Math.min(1, D.t / 0.22) * Math.PI / 2) - 23 * down * down, turn = Math.PI / 2 - a.aim, tilt = Math.min(1, D.t * 6), end = Math.max(-19, this.theme.sea);
     a.aim += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 14); a.flash = Math.max(0, a.flash - dt * 7);
     if (a.mood) { a.mood.panic = Math.min(1, a.mood.panic + dt * 12); a.mood.raise = 0; a.mood.fists = 0; a.mood.crown = a.crown; }
     a.look.pose({ dt, vx: 0, vy: 0, aim: a.aim, dashing: false, dashDir: 0, fall: 0, air: true, flash: a.flash, kick: 0, size: size * (1 + a.grow * 0.8), reloading: false, cheer: false, weapon: content.weapons[p.a?.weapon ?? ""] });
@@ -412,20 +471,19 @@ export class View {
   }
 
   private drawBombs(state: GameState, content: Content): void {
-    for (const [id, v] of this.bombs) if (!state.bombs.get(id)) { this.drop(v.look); this.dropRing(v.ring); this.bombs.delete(id); }
+    for (const [id, v] of this.bombs) if (!state.bombs.get(id)) { this.drop(v); this.bombs.delete(id); }
     for (const [id, b] of state.bombs as Iterable<[string, Bomb]>) {
       let v = this.bombs.get(id);
       const w = content.weapons[b.weapon];
       if (!v) {
-        const color = colorOf(state.players.get(b.owner));
-        v = { look: this.props.bomb(color, w), ring: new THREE.Mesh(this.ringGeo as THREE.BufferGeometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false })) };
-        this.scene.add(v.look.obj, v.ring);
-        this.bombs.set(id, v);
+        v = this.props.bomb(colorOf(state.players.get(b.owner)), w);
+        this.scene.add(v.obj); this.bombs.set(id, v);
       }
-      v.look.obj.position.set(b.x, 0, b.y);
-      v.look.set(b.z + BOMB_R, b.fuse);
-      v.ring.position.set(b.x, 0.07, b.y);
-      v.ring.scale.setScalar(w?.blastRadius ?? 1);
+      v.obj.position.set(b.x, 0, b.y);
+      v.set(b.z + BOMB_R, b.fuse);
+      // One shared draw call for every fuse. The fill catches the rim at detonation.
+      const fill = 1 - b.fuse / Math.max(0.01, w?.fuse ?? 1);
+      if (w?.blastRadius) this.marks.spot(b.x, b.y, w.blastRadius, fill > 0.65 ? "#ff3021" : "#ff8e27", fill, { width: 0.14, y: 0.08, alpha: 0.85 });
     }
   }
 
@@ -545,7 +603,11 @@ export class View {
       case "fall": {
         const by = f.by === me && !mine; if (actor?.drop) actor.drop.by = f.by === f.id ? "" : f.by; this.lastFall = { x: at.x, y: at.y, at: this.time };
         play("fall", mine ? 1 : Math.max(near, by ? 0.7 : 0) * 0.8);
-        if (by) { this.toward(at.x, at.y, 0.3); } break;
+        if (by) {
+          this.toward(at.x, at.y, 0.3);
+          this.beams.add(at.x, at.y, colorOf(state.players.get(f.id)), 1.25, 0.68, -8);
+          F.sparks(at.x, 0.6, at.y, 20, "#ffde64", { speed: 5, up: 9, life: 0.5 });
+        } break;
       }
     }
   }
