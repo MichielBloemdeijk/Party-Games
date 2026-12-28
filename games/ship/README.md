@@ -2,6 +2,8 @@
 
 Everybody has a ship of their own. Build it, put stickers on it, walk through it with your friends, and fly somewhere together while you wait for the next game. There is no end and nobody loses.
 
+It is not one of the games in the list: **My ship** in the main menu takes you straight inside. The two races, Toilet Race and Scrapyard, come by in a party and in the war, and the host can start them from the menu aboard.
+
 ## Playing
 
 | | Keys |

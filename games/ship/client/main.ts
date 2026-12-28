@@ -6,6 +6,7 @@ import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, roundOver, save, saved, startSound, visiting } from "../../../core/client/session.ts";
+import { joinNow } from "../../../core/client/games.ts";
 import { deckOf, type Deck } from "../deck.ts";
 import { pick, type Prey } from "../glove.ts";
 import { homeAt } from "../home.ts";
@@ -195,6 +196,8 @@ const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as 
 predict.attachAll("players", { mode: "lerp", fields: ["x", "y", "z"], snap: 3 });
 const input = (room as any).input({ type: Input });
 let mine: any = null, last = performance.now(), was = "", beat = 0, rings = 0, boards = 0, steps60 = 0;
+/** From "My ship" in the main menu you walk straight into your own ship. There is no lobby in front of your own door, unless there is a race. */
+let door = joinNow && !visiting ? performance.now() + 5000 : 0, knocked = false;
 /** The ship that you are on, for walking. Made again when something in it moved. */
 let deck: Deck | null = null, deckKey = "";
 function deckNow(ship: Ship | undefined): Deck | null {
@@ -235,6 +238,8 @@ function frame(now: number): void {
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (p) => { if (p === "lobby") { controls.unlock(); if (tools.free) tools.set(""); } } })) return;
   const self = state.players.get(me)!, ship = state.ships.get(self.ship) ?? state.ships.get(me), lobby = state.phase === "lobby" || !self.inGame, busy = menu.visible || lobby;
   // A returning visitor may still be on a planet or aboard another ship.
+  if (door && (now > door || (knocked && !lobby && self.ship === me) || (content?.modes[state.mode]?.derby && [...state.players.values()].some((q) => q !== self && !q.bot)))) door = 0;
+  if (door) { if (!knocked) { knocked = true; order({ k: "board" }); } return; }
   if (visiting && (!boards || lobby)) {
     // A ship that nobody opened yet is not here. Then you land on the planet next to it.
     if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
