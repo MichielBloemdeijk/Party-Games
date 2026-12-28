@@ -4,6 +4,7 @@ import { colorOf, skinOf } from "../../../core/client/character.ts";
 import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
 import { ModernBody } from "../../../core/client/models.ts";
+import { patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
 import { fieldOf, type Field } from "../level.ts";
 import { TALL, bodyOf, bunkerSolid, eyeOf, placedSolids, tallness, type BunkerSolid } from "../move.ts";
@@ -350,6 +351,7 @@ export class PaintView {
         body.obj.add(shield, crown);
         const marker = new THREE.Mesh(new THREE.BufferGeometry(), PARTS); marker.castShadow = !software;
         body.obj.getObjectByName("handslotr")?.add(marker);
+        standOut(body.obj, colorOf(p));
         a = { body, marker, markerKey: "", blots: [], tilt: body.obj.getObjectByName("chest"), head: body.obj.getObjectByName("head"), hand: body.obj.getObjectByName("handslotr"), arm: body.obj.getObjectByName("upperarmr"), key, aim: p.aim, x: p.x, y: p.y, flash: 0, kick: 0, alive: false, shield, crown };
         this.scene.add(body.obj);
         this.actors.set(id, a);
@@ -443,17 +445,17 @@ export class PaintView {
           if (hit) { dies = t + hit.t * 0.05; break; }
           z += dz; vz -= drop * 0.05;
         }
-        s = { color: new THREE.Color(colorOf(state.players.get(b.owner))), size: 0.085 * (w?.size ?? 1), b, age: 0, dies, drop, from: this.muzzle(b.owner, me, b, new THREE.Vector3(b.vx, b.vz, b.vy).divideScalar(speed)).sub(start), stretch: Math.min(3.2, 1 + speed / 40) };
+        s = { color: new THREE.Color(colorOf(state.players.get(b.owner))), size: 0.08 * (w?.size ?? 1), b, age: 0, dies, drop, from: this.muzzle(b.owner, me, b, new THREE.Vector3(b.vx, b.vz, b.vy).divideScalar(speed)).sub(start), stretch: Math.min(3.2, 1 + speed / 40) };
         this.shots.set(id, s);
       } else s.age += dt;
       const t = s.age, fade = Math.max(0, 1 - t / 0.14);
       if (t >= s.dies || n >= BALLS) continue;
-      const fall = b.vz - s.drop * t, l = Math.hypot(b.vx, fall, b.vy) || 1, wob = 1 + Math.sin(t * 70) * 0.12;
+      const fall = b.vz - s.drop * t, l = Math.hypot(b.vx, fall, b.vy) || 1, wob = (1 + Math.sin(t * 70) * 0.12) * Math.min(1, 0.4 + t * 9);
       o.position.set(b.x + b.vx * t, b.z + b.vz * t - (s.drop * t * t) / 2, b.y + b.vy * t).addScaledVector(s.from, fade);
       this.v.set(o.position.x + b.vx, o.position.y + fall, o.position.z + b.vy); o.lookAt(this.v);
       o.scale.set(s.size * wob, s.size / wob, s.size * s.stretch); o.updateMatrix(); this.balls.setMatrixAt(n, o.matrix); this.balls.setColorAt(n, s.color);
       // A thin tail of paint: this is what your eye follows.
-      const tail = Math.min(1.5, l * 0.022, l * t * 0.6);
+      const tail = Math.min(1.5, l * 0.022, l * Math.max(0, t - 0.03) * 0.5);
       o.position.x -= (b.vx / l) * tail; o.position.y -= (fall / l) * tail; o.position.z -= (b.vy / l) * tail; o.scale.set(s.size * 0.5, s.size * 0.5, tail + 0.01); o.updateMatrix(); this.tails.setMatrixAt(n, o.matrix); this.tails.setColorAt(n, s.color);
       n++;
     }
@@ -594,6 +596,18 @@ export class PaintView {
     const a = Math.random() * 6.283, up = Math.random() * 1.7 - 1.1, dx = Math.cos(a) * reach, dy = Math.sin(a) * reach, hit = castRay(this.solids, x, y, z, dx, dy, up * reach);
     if (hit && hit.t > 0) this.mark(x + dx * hit.t, y + dy * hit.t, z + up * reach * hit.t, hit.nx, hit.ny, hit.nz, (0.5 + Math.random() * 0.6) * size, color);
   }
+}
+
+/** Everybody has an edge of light in their own colour, and the further away, the brighter: you never lose somebody against a wall. */
+function standOut(o: THREE.Object3D, color: string): void {
+  const own = { value: new THREE.Color(color) };
+  o.traverse((x) => {
+    const m = (x as THREE.Mesh).material as THREE.Material | undefined;
+    if (!m || m === PARTS || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+    (m as THREE.MeshStandardMaterial).fog = false;
+    patch(m, { key: "seen", uniforms: { ownColor: own }, head: "uniform vec3 ownColor;",
+      end: `float far_ = smoothstep(5., 20., length(vViewPosition)), re = pow(1. - saturate(dot(normal, normalize(vViewPosition))), mix(2.8, 1.3, far_)); outgoingLight += ownColor * far_ * .28 + mix(ownColor, vec3(1.), .45) * re * (.3 + far_ * .9);` });
+  });
 }
 
 /** A lump of paint with drops around it, that lies on somebody. */

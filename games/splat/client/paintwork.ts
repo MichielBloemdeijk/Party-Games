@@ -47,21 +47,28 @@ export function paintable<M extends Lit | THREE.Material>(m: M): M {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader.replace("void main() {", "attribute vec2 paint; varying vec2 vPaint; varying vec3 vPaintAt;\nvoid main() {")
       .replace("#include <fog_vertex>", "#include <fog_vertex>\nvPaint = paint; vPaintAt = (modelMatrix * vec4(transformed, 1.)).xyz;");
-    s.fragmentShader = s.fragmentShader.replace("void main() {", `uniform sampler2D paintMap, paintNoise; uniform vec4 flood; varying vec2 vPaint; varying vec3 vPaintAt; float pOn = 0., pH = 0.; vec3 pC;\nvoid main() {`)
+    s.fragmentShader = s.fragmentShader.replace("void main() {", `uniform sampler2D paintMap, paintNoise; uniform vec4 flood; varying vec2 vPaint; varying vec3 vPaintAt; float pOn = 0., pH = 0.; vec3 pC;
+      // Between the points of the picture it curves, so that an edge stays round when you stand right in front of it.
+      vec4 paintAt(vec2 uv) {
+        vec2 size = vec2(textureSize(paintMap, 0)), t = uv * size - .5, i = floor(t), f = t - i;
+        if (max(fwidth(t.x), fwidth(t.y)) > .8) return texture2D(paintMap, uv);
+        vec2 f2 = f * f, f3 = f2 * f, w0 = (1. - f) * (1. - f) * (1. - f) / 6., w1 = (4. - 6. * f2 + 3. * f3) / 6., w3 = f3 / 6., w2 = 1. - w0 - w1 - w3, a = w0 + w1, b = w2 + w3, p = (i - .5 + w1 / a) / size, q = (i + 1.5 + w3 / b) / size;
+        return a.y * (a.x * textureLod(paintMap, p, 0.) + b.x * textureLod(paintMap, vec2(q.x, p.y), 0.)) + b.y * (a.x * textureLod(paintMap, vec2(p.x, q.y), 0.) + b.x * textureLod(paintMap, q, 0.));
+      }\nvoid main() {`)
       .replace("#include <alphatest_fragment>", `{
-        vec4 k = texture2D(paintMap, vPaint); vec3 w = vPaintAt; vec4 n = texture2D(paintNoise, w.xz * .9 + w.y * .7), big = texture2D(paintNoise, w.xz * .11 + w.y * .13);
+        vec4 k = paintAt(vPaint); vec3 w = vPaintAt; vec4 n = texture2D(paintNoise, w.xz * .9 + w.y * .7), big = texture2D(paintNoise, w.xz * .11 + w.y * .13);
         float a = k.a + (n.b - .5) * .3 * smoothstep(.05, .4, k.a) * (1. - smoothstep(.7, .95, k.a)); pC = k.rgb * k.rgb / max(k.a * k.a, .001);
         // The wave of a nuke: everything within its reach.
         float reach = flood.w - length(w.xz) + (big.r - .5) * 9. + (n.r - .5) * 1.5 - w.y * .5, all = smoothstep(0., .5, reach) * step(.001, flood.w); a = max(a, all); pC = mix(pC, flood.rgb * (.9 + .2 * big.g), all);
         float px = clamp(fwidth(a) * .75, .015, .3); pOn = smoothstep(.46 - px, .46 + px, a);
         // Thick at the edge, where it stopped flowing, with soft bumps in the middle.
-        pH = smoothstep(.42, .62, a) * .02 + (big.g * .02 + n.r * .004) * pOn;
+        pH = smoothstep(.4, .74, a) * .03 + (big.g * .05 + n.g * .006) * pOn;
         diffuseColor.rgb = mix(diffuseColor.rgb, pC * (.86 + .2 * smoothstep(.45, .75, a)), pOn); diffuseColor.a = max(diffuseColor.a, pOn);
       }\n#include <alphatest_fragment>`)
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - pOn; roughnessFactor = mix(roughnessFactor, .17, pOn);")
+      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor *= 1. - pOn; roughnessFactor = mix(roughnessFactor, .11, pOn);")
       .replace("#include <emissivemap_fragment>", `{
         vec3 flat_ = normalize(mix(normal, nonPerturbedNormal, pOn * .85)), sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), A = cross(sy, flat_), B = cross(flat_, sx); float det = dot(sx, A); vec2 dh = vec2(dFdx(pH), dFdy(pH)) * 1.5;
-        normal = normalize(max(abs(det), 1e-9) * flat_ - sign(det) * (dh.x * A + dh.y * B)); totalEmissiveRadiance += pC * pOn * .1;
+        normal = normalize(max(abs(det), 1e-9) * flat_ - sign(det) * (dh.x * A + dh.y * B)); float rim_ = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); totalEmissiveRadiance += pOn * (pC * .13 + rim_ * (pC * .3 + .1));
       }\n#include <emissivemap_fragment>`);
   };
   m.customProgramCacheKey = () => `${key}|paint`;
@@ -133,7 +140,7 @@ export class Paintwork {
     while (!fits(M)) M *= 1.02;
     this.metres = M; this.wipe = true;
     if (software) return;
-    const size = Math.min(phone ? 1024 : 2048, this.renderer.capabilities.maxTextureSize);
+    const size = Math.min(phone ? 1024 : 3072, this.renderer.capabilities.maxTextureSize);
     if (!this.target || this.size !== size) {
       this.target?.dispose(); this.size = size;
       const t = this.target = new THREE.WebGLRenderTarget(size, size, { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, anisotropy: phone ? 2 : 4 });

@@ -282,7 +282,7 @@ export class PaintHud {
     if (f.k === "hit" && f.by === me && f.id !== me) {
       this.cross.classList.toggle("head", f.head); again(this.cross, "hit");
       let b = this.bars.get(f.id);
-      if (!b) { b = { root: el("div", { className: "hp" }), until: 0 }; b.root.style.setProperty("--c", colorOf(state.players.get(f.id))); $("plates").append(b.root); this.bars.set(f.id, b); }
+      if (!b) { b = { root: el("div", { className: "hp" }), until: 0 }; b.root.style.display = "none"; b.root.style.setProperty("--c", colorOf(state.players.get(f.id))); $("plates").append(b.root); this.bars.set(f.id, b); }
       b.until = this.now + 2.2; again(b.root, "hit");
     }
     if (f.k === "hit" && f.id === me) {

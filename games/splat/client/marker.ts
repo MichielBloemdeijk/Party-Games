@@ -102,8 +102,11 @@ export function buildMarker(w: WeaponDef | undefined, paint: string, gold = fals
       hopper.set(-0.17, 0.33, -0.02); round = 0.1; neck(hopper, 0.24); sight = 0.44; sights(sight, 0, 0.42, 0.32); front.set(0, -0.02, 0.4); tip.set(0, 0.17, 0.75); break;
     }
     default: {
-      grip(); tank(-0.04, -0.27, 0.075, 0.36, 0.08); p.add(bevel(0.12, 0.16, 0.6, 0.045), "plastic", main, 0, 0.13, 0.14).add(bevel(0.128, 0.055, 0.36, 0.014), "plastic", deep, 0, 0.115, 0.12).add(bevel(0.05, 0.04, 0.5, 0.012), "metal", dark, 0, 0.215, 0.15).add(bevel(0.1, 0.1, 0.05, 0.02), "metal", dark, 0, 0.13, -0.175);
-      for (let i = 0; i < 4; i++) for (const s of [-1, 1]) p.add(bevel(0.012, 0.055, 0.02, 0.004), "rubber", BLACK, s * 0.064, 0.15, 0.27 + i * 0.038, 0.35); p.add(bevel(0.1, 0.045, 0.24, 0.015), "metal", dark, 0, 0.045, 0.3);
+      grip(); tank(-0.04, -0.27, 0.075, 0.36, 0.08); p.add(bevel(0.122, 0.12, 0.6, 0.04), "gloss", main, 0, 0.155, 0.14).add(bevel(0.112, 0.085, 0.52, 0.02), "plastic", "#343d63", 0, 0.075, 0.12).add(bevel(0.129, 0.018, 0.56, 0.006), "gloss", "#ffffff", 0, 0.115, 0.14);
+      // Stripes in the colour of the paint, a window on the side and a plate with screws.
+      for (let i = 0; i < 3; i++) p.add(bevel(0.127, 0.07, 0.026, 0.006), "gloss", i === 1 ? "#ffffff" : paint, 0, 0.162, 0.3 - i * 0.036, -0.5);
+      p.add(bevel(0.128, 0.05, 0.13, 0.012), "metal", dark, 0, 0.165, 0.02).add(bevel(0.132, 0.026, 0.1, 0.008), "gloss", paint, 0, 0.165, 0.02).add(bevel(0.12, 0.05, 0.1, 0.012), "plastic", deep, 0, 0.075, -0.06).add(bevel(0.05, 0.04, 0.5, 0.012), "metal", dark, 0, 0.215, 0.15).add(puck(0.05, 0.06, 0.016, 18), "metal", STEEL, 0, 0.15, -0.18, FLAT).add(puck(0.036, 0.03, 0.01, 18), "plastic", dark, 0, 0.15, -0.215, FLAT);
+      for (let i = 0; i < 4; i++) for (const s of [-1, 1]) p.add(bevel(0.012, 0.055, 0.02, 0.004), "rubber", BLACK, s * 0.06, 0.075, 0.17 + i * 0.04, 0.35); p.add(bevel(0.1, 0.045, 0.24, 0.015), "metal", dark, 0, 0.045, 0.3);
       barrel(0.14, 0.42, 0.9, 0.034); p.add(puck(0.036, 0.2, 0.018, 14), "rubber", BLACK, 0, -0.055, 0.4, 0.12).tube([[0.0, -0.06, -0.1], [0.05, -0.1, 0.06], [0.05, -0.03, 0.22], [0.0, 0.03, 0.28]], 0.012, "metal", STEEL);
       neck(hopper, 0.2); sights(sight, -0.08, 0.4, 0.23); bolts([[0.062, 0.18, 0.02], [0.062, 0.08, -0.1], [0.062, 0.18, 0.4]]); tip.set(0, 0.14, 0.93);
     }

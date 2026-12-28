@@ -89,7 +89,7 @@ export class Hands {
 
     const G = this.gun, mix = (hip: number, sight: number) => hip + (sight - hip) * z, tall = this.kind === "launcher" || this.kind === "minigun" ? 0.02 : 0;
     G.scale.setScalar(SCALE);
-    G.position.set(mix(0.17, 0) + x * near + sx * 0.012 * near * S.bob + lean * 0.04 - busy * 0.03, mix(-0.152 - tall, -m.sight * SCALE) + y * near - sy * 0.014 * near * S.bob + breath * near + dip * 0.05 - up * 0.3 + busy * 0.035, mix(-0.36, -0.3) + kick * mix(0.052, 0.03) + up * 0.05);
+    G.position.set(mix(0.158, 0) + x * near + sx * 0.012 * near * S.bob + lean * 0.04 - busy * 0.03, mix(-0.135 - tall, -m.sight * SCALE) + y * near - sy * 0.014 * near * S.bob + breath * near + dip * 0.05 - up * 0.3 + busy * 0.035, mix(-0.36, -0.3) + kick * mix(0.052, 0.03) + up * 0.05);
     G.rotation.set(-kick * mix(0.13, 0.035) - y * 0.6 * near + dip * 0.12 + up * 0.9 - busy * 0.12, Math.PI + mix(0.075, 0) + x * 0.9 * near + busy * 0.28, roll * 0.05 + lean - busy * 0.42 + sx * 0.02 * near - Math.sin(z * Math.PI) * 0.12, "YXZ");
 
     const L = this.left, F = m.front, H = m.hopper; L.position.set(F.x, F.y, F.z); L.rotation.set(0.12, 0, 0);

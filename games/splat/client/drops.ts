@@ -23,7 +23,7 @@ export class Drops {
     for (let i = Math.max(1, Math.round(n * this.amount)); i > 0 && this.n < MOST; i--) {
       const k = this.n++, w = a + (Math.random() - 0.5) * cone, s = speed * (0.25 + Math.random() * 0.9), D = this.d, j = k * 10;
       D[j] = x; D[j + 1] = y; D[j + 2] = z; D[j + 3] = Math.cos(w) * s; D[j + 4] = up * (0.1 + Math.random() * 0.95); D[j + 5] = Math.sin(w) * s;
-      D[j + 6] = size * (0.35 + Math.random() * Math.random() * 1.1); D[j + 7] = 0; D[j + 8] = life * (0.7 + Math.random() * 0.8); D[j + 9] = gravity;
+      D[j + 6] = Math.min(0.17, size * (0.25 + Math.random() * Math.random() * 0.9)); D[j + 7] = 0; D[j + 8] = life * (0.7 + Math.random() * 0.8); D[j + 9] = gravity;
       this.c.toArray(this.colors, k * 3);
     }
   }
