@@ -163,12 +163,12 @@ export const played = { count: 0 };
 export type Sound = "shot" | "hit" | "boom" | "dash" | "wall" | "break" | "smash" | "chip" | "fall" | "throw" | "boo" | "win" | "ko" | "down" | "earned";
 /** How much noise others made just now. It halves in a quarter of a second. */
 let crowd = 0, heard = 0;
-/** The busier it is, the softer the things that happen to others. What you do yourself, at 1, always sounds the same. */
-function crowded(near: number): number {
-  if (near >= 0.9) return near;
-  const now = ctx!.currentTime;
+/** The busier it is, the softer the things that happen to others. What you do yourself, at 1, always sounds the same. `play` does this already. */
+export function crowded(near: number): number {
+  if (near >= 0.9 || !ctx) return near;
+  const now = ctx.currentTime;
   crowd = crowd * 0.5 ** ((now - heard) / 0.25) + near; heard = now;
-  return near / Math.sqrt(Math.max(1, crowd));
+  return near / Math.max(1, crowd) ** 0.7;
 }
 /** `near` is 0..1, `power` scales heavier hits and shots. */
 export function play(sound: Sound, near = 1, power = 1, weapon?: GunLook): void {
