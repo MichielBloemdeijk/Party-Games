@@ -16,7 +16,6 @@ import { Fights, attack, type Target } from "./fights.ts";
 import { flightTime, formation, launch } from "./fleets.ts";
 import { Belts, Borders, Hole, Lines, RING, Rings, Traffic, makeDepths, makeSuns, pixel, type Line } from "./galaxy.ts";
 import { MODELS, unitModel } from "./models.ts";
-import type { Podium } from "./podium.ts";
 import { makeTown, type Town } from "./town.ts";
 import { PLOT } from "./landmark.ts";
 import { R, Studio, World, sky } from "./worlds.ts";
@@ -515,9 +514,8 @@ export class WarView {
   private inWay(p: THREE.Vector3): number { const e = this.camera.position, f = this.ahead.set(0, 0, -1).applyQuaternion(this.camera.quaternion), t = Math.min(9, Math.max(0, f.dot(this.tmp.subVectors(p, e)))), d = this.tmp.copy(e).addScaledVector(f, t).distanceTo(p); return this.k > 0.5 ? step(2.2, 4.4, d) : step(1.6, 3.2, d); }
   /** Something that moves with every picture, such as the ship that you fly. */
   extra: ((dt: number, T: number) => void) | null = null;
-  render(dt: number, podium?: Podium): void {
+  render(dt: number): void {
     this.renderer.info.reset();
-    if (podium) { podium.draw(dt, this.renderer, this.scene.background); return; }
     const now = performance.now(), T = (clock.value += dt);
     sky.t.value = T; this.extra?.(dt, T); this.aimCamera(dt);
     const eye = this.camera.position, far = this.far, grow = this.grow;

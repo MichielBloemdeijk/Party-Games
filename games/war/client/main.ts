@@ -313,7 +313,7 @@ addEventListener("keydown", (e) => {
   touching(false);
   if (stage === "over") {
     if (!e.repeat && !victory.root.hidden) {
-      const shortcut = code === "KeyN" && e.shiftKey ? "Shift+N" : code === "KeyP" ? "P" : code === "KeyC" ? "C" : "";
+      const shortcut = code === "KeyN" && e.shiftKey ? "Shift+N" : code === "KeyP" ? "P" : code === "KeyC" ? "C" : code === "KeyS" || code === "Space" || code === "Enter" ? "S" : "";
       if (shortcut) victory.root.querySelector<HTMLButtonElement>(`footer [aria-keyshortcuts="${shortcut}"]`)?.click();
     }
     return;
@@ -516,6 +516,8 @@ function fold(): void {
   if (head && !front && lens.parentElement !== head) head.append(lens);
   const close = view.closeTo !== null && view.closeTo === selected; lens.classList.toggle("on", close); lens.title = lens.ariaLabel = close ? "Back to the map" : "Look from close by";
 }
+/** Somebody's head in a window of their colour. */
+const headOf = (id: string): HTMLElement => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; };
 let last = performance.now();
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -561,7 +563,7 @@ function frame(now: number): void {
   if (state.clock !== lastTick) { lastTick = state.clock; dirty = true; if (stage === "choose" && lastTick === content!.world.main.warn && mine.planet < 0 && side() >= 0) { tone("bell", 0.4); buzz(40); } if (near() >= 0 && stage === "choose" && !round.frame) { tone(rang ? "tick" : "bell", 0.5); rang = true; if (mine.planet < 0 && side() >= 0) buzz(40); } else if (near() < 0) rang = false; }
   document.body.classList.toggle("war", !!seen); document.body.classList.toggle("fight", stage === "finale");
   if (session) { updateMenu(); menu!.update(state as never, content as never, me); }
-  music.update(stage === "choose", near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over");
+  music.update(stage === "choose", near(), musicOn && !document.hidden && !round.frame && !menu?.visible && !story.open, stage === "over" && victory.won);
   if (dirty) {
     danger = warning(stage === "finale" ? front : null, state.clock, watch ? -1 : side());
     const cue = holeSound.update(front, state.clock, danger);
@@ -585,7 +587,7 @@ function frame(now: number): void {
   if (seen && (stage === "play" || stage === "bell") && dirty) reveal.note(seen);
   if (seen && reveal.running) {
     reveal.wait = flight.moving || !!round.frame;
-    if (reveal.update(view, { color: (k) => colors()[k], name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), head: (id) => { const e = el("i", { className: "gh-head" }, portrait(face(id), content!.skins[seen!.people[id]?.skin ?? ""])); e.style.setProperty("--c", face(id)); return e; } }, dt)) { dirty = true; fitKey = ""; }
+    if (reveal.update(view, { color: (k) => colors()[k], name: (k) => (k === side() ? "You" : seen!.war.sides[k].people.map((id) => seen!.people[id].name).join(" and ")), head: headOf }, dt)) { dirty = true; fitKey = ""; }
   }
   if (ceremony.on) { ceremony.update(dt); if (!ceremony.on) dirty = true; }
   hud.hold = reveal.running || ceremony.on || opening.on || !!rulesBox?.matches(".short:not([hidden])");
@@ -598,11 +600,11 @@ function frame(now: number): void {
     hud.update({ seen, front, mine, me, side: s, clock: state.clock, colors: colors(), selected, share, watch, warn: content!.world.main.warn ?? 20, bell: content!.world.main.bell, battle, fleet: flying, host: isHost() }, danger);
     fold();
   }
-  if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: state.clock, colors: colors(), selected, share, watch, warn: 20, bell: 10, battle, fleet: flying, host: isHost() }), isHost());
+  if (seen && (stage === "over" || story.open)) story.update(taleOf({ seen, front, mine, me, side: side(), clock: state.clock, colors: colors(), selected, share, watch, warn: 20, bell: 10, battle, fleet: flying, host: isHost() }, headOf), isHost());
   else if (!seen && story.open) { story.open = false; $("story").hidden = true; document.body.classList.remove("story"); }
   if (!seen && watch) $("top").replaceChildren(el("b", {}, battle ? "Last Battle" : "War"), el("span", {}, state.winner ? `Last time: ${state.winner}` : "Nobody has started yet"));
   aim();
-  if (!victory.root.hidden && !story.open && !menu?.visible) { view.render(dt, victory.podium); return; }
+  if (!victory.root.hidden && !story.open && !menu?.visible) { victory.frame(dt); if (!victory.covers) view.render(dt); return; }
   view.render(dt);
   drawLabels(dt);
 }

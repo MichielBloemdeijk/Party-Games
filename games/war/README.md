@@ -30,7 +30,7 @@ The map plays a short tune when you pick destinations. Other players’ choices 
 - **It is saved after every step.** Close it whenever you like, also in the middle of a turn. Whoever opens the page later has their own planets back, on any device with the same code. Whoever plays another game sees a yellow strip while the war waits for them.
 - **Somebody new** takes over a bot, and can join at any time as long as there is one. If a game has already called its players, you can look around the map and vote on the length until that game ends. You inherit the bot’s finish and rewards for that round. If you were called and lost your connection, you go straight back into the game.
 - **Stopped by accident?** The menu has "Go on with it" for the war before this one, until the next one starts.
-- **Afterwards** the two winners take the stage. Tap the stars or crowns to see the full graph. If one side won both, both scores are on the same podium. After ten seconds the prizes open. **Winners** takes you back, and **Map** shows the final positions. The prizes, graphs and tables stay until the host starts a new war.
+- **Afterwards** you see the whole race once more, from the first turn or act to the last. Then the winners take the stage, and then everybody in order, with your own place on top and what decided it. One tap, **Skip** or S goes to the next step. If nobody touches anything the prizes open after a while. **Winners** takes you back, and **Map** shows the final positions. The prizes, graphs and tables stay until the host starts again. With fewer than five people the bots get prizes too.
 - **A big screen for everybody:** open `/war?watch`. It shows the map without buttons, and does not count as a player.
 
 **The black hole.** In both versions of the battle, the last 25 seconds show which of your fleets are on planets with striped rings. The alarm sounds when you have ships to move. Tap **Find** to zoom in, choose **Send half** or **Send all**, then tap an **EXIT**. These destinations survive this act, but rivals can still fight you there. Your own ship is always safe. Ships already in flight are only lost to the black hole if their destination disappears.
@@ -59,7 +59,7 @@ Press **K** for the in-game guide. The battle keeps running while you read. Keyc
 | Arrows, + and minus, Z and X | Pan, zoom and rotate |
 | V | Fly or return to the map. In flight, use the numbered actions or Enter for the main action. |
 | H or Esc | Rules or cancel. Esc opens the menu when nothing is selected. |
-| C, P, Shift + N on the podium | Map, prizes or another battle as host |
+| S, C, P, Shift + N at the end | Next step, map, prizes, or another battle as host |
 
 The desktop bar shows how many crowns you earn in ten seconds. A full base stops building until ships leave. A bot with no planets and a full home fleet attacks the weakest reachable defence before time runs out.
 
