@@ -72,7 +72,7 @@ export const OUTPOSTS: PlaceDef[] = [
   },
   {
     name: "the campfire", hello: "A campfire. In space this can't burn. Don't tell it.", x: 8, y: 205, r: 8, ground: "#5d6b4a", seed: 47, look: FIRE,
-    solids: [{ at: FIRE, r: 0.75, h: 0.8 }, ...LOGS.map((at) => ({ at, r: 0.6, h: 0.34 }))],
+    solids: [{ at: FIRE, r: 0.8, h: 1.5, hot: true }, ...LOGS.map((at) => ({ at, r: 0.6, h: 0.34 }))],
     uses: [
       { at: FIRE, up: 0.2, label: "Throw a plank on it", does: "wood", says: talk("WHOOSH. That was a bit much.", "There goes the bench.", "WHOOSH. Who still has eyebrows?") },
       { at: FIRE, up: 1.5, label: "Roast a marshmallow", does: "marshmallow", says: [] },

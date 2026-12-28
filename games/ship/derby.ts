@@ -4,7 +4,8 @@ import { ON, Pilot, type DerbyFx } from "./derbySchema.ts";
 import type { DerbyKind, RACE_FIELDS, SCRAP_FIELDS } from "./derbySpec.ts";
 import { flyBot, newMind, type Mind } from "./derbyBots.ts";
 import { C, PART_IDS, partOf } from "./parts.ts";
-import { isSeat } from "./pieces.ts";
+import { counted } from "./bridge.ts";
+import { isFixed, isSeat } from "./pieces.ts";
 import { perks, type Perks } from "./perks.ts";
 import { Race } from "./race.ts";
 import { Scrap } from "./scrap.ts";
@@ -86,7 +87,7 @@ export const out = (p: { x: number; y: number; a: number }, x: number, y: number
 
 /** How a ship flies here, by its engines, weight, size and balance. Every advantage costs something, so no ship is simply the best. */
 export function frameOf(s: Ship, content: Content, matters: number): Frame {
-  const t = trimOf(s, content.flight.main), heavy = weightOf(s) / 830, wide = s.rooms.size / 6.5, push = t.engines ? t.push * (1 + 0.13 * (t.engines - 1)) : 0.72, k = (v: number, lo: number, hi: number) => limit(v, lo, hi) ** matters;
+  const t = trimOf(s, content.flight.main), heavy = weightOf(s) / 830, wide = counted(s).length / 6.5, push = t.engines ? t.push * (1 + 0.13 * (t.engines - 1)) : 0.72, k = (v: number, lo: number, hi: number) => limit(v, lo, hi) ** matters;
   return { top: k(1 + 0.05 * (push - 1.03) + 0.095 * (heavy - 1) + 0.03 * (wide - 1), 0.93, 1.09), pull: k(push / 1.03, 0.75, 1.3), turn: k(heavy ** -0.2 * wide ** -0.3, 0.75, 1.5), grip: k(heavy ** -0.5, 0.6, 1.8), mass: limit(heavy, 0.4, 2) ** 0.8, lean: t.lean * matters };
 }
 export const TALENTS = {
@@ -101,8 +102,8 @@ export function talentOf(s: Ship): Talent {
 }
 /** Somebody who never built anything has the ship that everybody starts with. */
 export function untouched(s: Ship): boolean {
-  return s.rooms.size === FIRST_SHIP.length && s.stickers.size === 0 && s.pieces.size === FIRST_SHIP.reduce((n, q) => n + partOf(q.part).set.length + (partOf(q.part).roof ? 1 : 0), 0)
-    && [...s.rooms.values()].every((r) => !r.color && !r.look && FIRST_SHIP.some((q) => q.part === r.part && q.x === r.x && q.y === r.y));
+  return counted(s).length === FIRST_SHIP.length && s.stickers.size === 0 && [...s.pieces.values()].filter((p) => !isFixed(p.what)).length === FIRST_SHIP.reduce((n, q) => n + partOf(q.part).set.length + (partOf(q.part).roof ? 1 : 0), 0)
+    && counted(s).every((r) => !r.color && !r.look && FIRST_SHIP.some((q) => q.part === r.part && q.x === r.x && q.y === r.y));
 }
 
 /** Everything that the race and the scrapyard share: whose ship flies, how it steers, what bumps into what, and who came where. */

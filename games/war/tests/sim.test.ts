@@ -122,6 +122,19 @@ test("after every step it can go on somewhere else, with everybody and everythin
   expect(steps).toBeGreaterThan(60);
 });
 
+test("a phone that loses the connection for a moment does not lose its turn", () => {
+  const { sim, run } = start(["ann"], { mode: "evening", bots: 3 }), left = () => (sim as unknown as { left: number }).left;
+  sim.startMatch();
+  run(6, undefined, []);
+  expect([sim.stage, left() > sim.rules.bell]).toEqual(["choose", true]);
+  sim.removePlayer("ann");
+  run(3, undefined, []);
+  expect([sim.stage, left() > sim.rules.bell]).toEqual(["choose", true]);
+  sim.addPlayer("ann", "ann");
+  run(20, undefined, []);
+  expect([sim.stage, left() > sim.rules.bell, "ann" in sim.war!.state.choices]).toEqual(["choose", true, false]);
+});
+
 test("a round that nobody answers, or that cannot start, never stops the war", () => {
   for (const rounds of ["silent", "none"] as const) {
     const w = start(["ann", "bob", "cat"], { rounds });
@@ -299,4 +312,22 @@ test("in a war without resources a ship brings nothing, but it is still there to
   w.sim.startMatch();
   w.run(4000, () => w.sim.stage === "chapter"); w.run(0.3);
   expect(w.seen().ship!.gifts).toEqual([null, null, null]);
+});
+
+test("the round prize does not move the coalition target after the bell", () => {
+  const order = ["ann", "bob", "cat", "dan"], { sim, run, asked } = start(order);
+  sim.startMatch();
+  run(5, () => sim.stage === "choose", []);
+  const war = sim.war!, s = war.state;
+  s.twists = ["coalition"];
+  s.planets[0].owner = war.sideOf("dan");
+  s.planets[0].building = "fort";
+  s.choices = { ann: 1, bob: 2, cat: 0, dan: 3 };
+  expect(war.leader()).toBe(war.sideOf("dan"));
+  run(30, () => sim.stage === "play", []);
+  expect(asked[0].stake!.goals!.cat.top).toBeUndefined();
+  sim.onRound({ id: asked[0].id, players: order.map((id, i) => ({ id, name: id, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0 })) });
+  sim.tick(0.05);
+  expect(s.planets[0].owner).toBe(war.sideOf("cat"));
+  expect(s.sides[war.sideOf("ann")].stars).toBe(sim.rules.prize);
 });

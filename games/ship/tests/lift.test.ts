@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { counted } from "../bridge.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { roomAt } from "../deck.ts";
 import { LIFT, hang } from "../glove.ts";
@@ -68,7 +69,7 @@ describe("the glove that takes a whole room", () => {
     expect(g.sim.order("ann", move(-1, 0, 2, -2))).toBe(false);
     expect(g.sim.order("ann", move(-1, 0, -3, 0))).toBe(false);
     for (const bad of [move(2, 2, 2, 1), { k: "move" }, { k: "move", x: "a", y: 0, toX: 1, toY: 1 }, move(-1, 0, -1, 0)]) expect(g.sim.order("ann", bad)).toBe(false);
-    expect([g.own.lift, g.own.rooms.size]).toEqual([0, 6]);
+    expect([g.own.lift, counted(g.own).length]).toEqual([0, 6]);
     // Nobody moves the rooms of somebody else.
     g.sim.order("bob", move(-1, 0, -1, -1));
     expect(g.own.lift).toBe(0);

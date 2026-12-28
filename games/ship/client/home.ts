@@ -1,14 +1,17 @@
 import * as THREE from "three";
 import { colorOf } from "../../../core/client/character.ts";
 import type { Homes as Berths } from "../flight.ts";
-import { GROUND, berths, homeAt, placeOf, type HomePlace } from "../home.ts";
+import { GROUND, HOME, HOMES as MANY, berths, homeAt, placeOf, type HomePlace } from "../home.ts";
 import type { Fx, Home, Ship, ShipState } from "../schema.ts";
-import { groundOf } from "./garden.ts";
-import { free, fuse, group, random } from "./kit.ts";
+import { highOfHome } from "./depth.ts";
+import { BARE, groundOf } from "./garden.ts";
+import { dot, free, fuse, group, random, roughly } from "./kit.ts";
+import { Meadow, WIND, air, meadow } from "./nature.ts";
 import { modern } from "./models.ts";
+import { PIECES } from "../pieces.ts";
 import { pieceView, pose, type Around } from "./pieces.ts";
 import { NearShip, join } from "./ship.ts";
-import { note, tune } from "./sounds.ts";
+import { note, plop, tune } from "./sounds.ts";
 
 /** The tools and the picture know ships. For them a home is a ship with one room: the ground. */
 const ships = new WeakMap<Home, Ship>();
@@ -20,26 +23,34 @@ export function asShip(h: Home, gold: Iterable<string> = []): Ship {
   }
   return s;
 }
+const TINT = new THREE.Color(), WHITE = new THREE.Color("#ffffff");
 export const colorOfHome = (h: Home): string => colorOf({ color: h.color, team: 0 });
 /** What still can be seen from far away. */
 const LARGE = ["hut", "cup", "rocketcup", "flagpole", "pine", "tree", "palm", "cactus", "nose", "mushroom"], MOST = 10;
 
 /** Somebody's planet from far away: the ground and a few large things. */
-class FarHome {
+export class FarHome {
   readonly obj = new THREE.Group();
   private key = "";
   private check = Math.random() * 0.6;
-  update(h: Home, place: HomePlace, dt: number, may: boolean): boolean {
+  private stuff: THREE.Group | null = null;
+  /** From very far away only the planet itself is drawn. */
+  /** Is this one drawn, or is it only a light with a name? */
+  drawn = false;
+  see(eye: THREE.Vector3): void { if (this.stuff) this.stuff.visible = this.obj.position.distanceToSquared(eye) < 110 ** 2; }
+  update(h: Home, place: HomePlace, dt: number, may: boolean): boolean { return roughly(0.45, () => this.make(h, place, dt, may)); }
+  /** Builds it at once, for a picture. */
+  now(h: Home, place: HomePlace): void { this.check = 0; roughly(0.45, () => this.make(h, place, 0, true)); }
+  private make(h: Home, place: HomePlace, dt: number, may: boolean): boolean {
     if (!may || (this.check -= dt) > 0) return false;
     this.check = 1;
     const large = [...h.pieces.values()].filter((q) => LARGE.includes(q.what)).sort((a, b) => LARGE.indexOf(a.what) - LARGE.indexOf(b.what)).slice(0, MOST), key = `${h.rev},${h.color},${h.seed},${large.map((p) => modern(p.what)).join()}`;
     if (key === this.key) return false;
     this.key = key;
     this.dispose();
-    const c = colorOfHome(h), g = group(), ground = groundOf(place, c, 4, random(1));
+    const c = colorOfHome(h), g = group(), { ball } = groundOf(place, c, 6, random(1));
     for (const p of large) { const v = pieceView(p, c); pose(v.obj, p); g.add(v.obj); }
-    fuse(ground);
-    this.obj.add(...ground.children, ...join(g));
+    this.obj.add(ball, air(place.r, meadow(c), h.seed, false), (this.stuff = group(...join(g)))); for (const m of this.stuff.children) m.userData.stems = true;
     return true;
   }
   dispose(): void { for (const o of [...this.obj.children]) free(o); }
@@ -50,6 +61,7 @@ export interface Frame {
   /** The home that you walk on, or 0. */ on: number;
   /** The middle of the picture, in space. */ x: number; y: number;
   eye: THREE.Vector3 | null;
+  /** Where your ship flies to, by its number. */ goes: number;
   put(o: THREE.Object3D, x: number, y: number, z: number, a: number): void;
   spray(at: THREE.Vector3, n: number, color: string, how: object): void;
   last: Around["last"];
@@ -63,10 +75,18 @@ export class HomesView {
   private home: Home | null = null;
   private far = new Map<string, FarHome>();
   private place: HomePlace | null = null;
+  private meadow: Meadow | null = null;
+  private trimmed = "";
+  private readonly lights: THREE.Points;
+  private readonly close: { id: string; d: number }[] = [];
   constructor() {
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MANY * 3), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(MANY * 3), 3)); g.setDrawRange(0, 0);
+    this.lights = new THREE.Points(g, new THREE.PointsMaterial({ size: 15, sizeAttenuation: false, vertexColors: true, transparent: true, depthWrite: false, map: dot(), blending: THREE.AdditiveBlending })); this.lights.frustumCulled = false; this.lights.renderOrder = 1;
+    this.obj.add(this.lights);
     this.near = new NearShip((color) => {
-      const g = groundOf(this.place!, color, 13, random(this.home!.seed + 3));
-      return { obj: g, still: fuse(g), glass: [], does: [] };
+      const p = this.place!, rnd = random(this.home!.seed + 3), { ball, more } = groundOf(p, color, 20, rnd), still = [ball, ...fuse(more)], look = new THREE.Vector3(p.look[0], p.look[2], p.look[1]);
+      this.meadow = new Meadow(p, meadow(color), ["#ffffff", "#ffd95a", "#ff9fc4", "#ff8a5c", "#c3a0ff"], rnd, { at: look, r: BARE }); this.trimmed = "";
+      return { obj: group(ball, more, this.meadow.obj, air(p.r, meadow(color), this.home!.seed, true)), still, glass: [], does: [], skin: [] };
     });
     this.obj.add(this.near.obj);
   }
@@ -81,23 +101,37 @@ export class HomesView {
     this.near.obj.visible = !!h;
     if (h) {
       this.place = placeOf(id, h);
-      f.put(this.near.obj, this.place.x, this.place.y, -this.place.r * 0.55 + 1, 0);
+      f.put(this.near.obj, this.place.x, this.place.y, highOfHome(h.slot) - this.place.r * 0.55 + 1, 0);
       this.near.obj.updateMatrixWorld(true);
       const around: Omit<Around, "me" | "spray"> = { t: f.t, engines: false, note, home: h, last: f.last };
       this.near.update(asShip(h, state.ships.get(id)?.gold), id, colorOfHome(h), around, f.on ? f.eye : null, f.spray, f.dt, false, f.builds);
       if (this.near.busy) may = false;
+      WIND.time.value = f.t; if (f.eye && f.on) WIND.foot.value.copy(f.eye).sub(this.near.obj.position).multiplyScalar(1 - 1.5 / Math.max(3, f.eye.distanceTo(this.near.obj.position))).add(this.near.obj.position); else WIND.foot.value.setScalar(1e5);
+      const key = `${h.rev},${h.pieces.size}`;
+      if (this.meadow && key !== this.trimmed) { this.trimmed = key; this.meadow.trim([...h.pieces.values()].map((q) => ({ at: new THREE.Vector3(q.x, q.z, q.y).normalize(), r: q.what === "pond" ? 2.3 : Math.max(0.3, ...(PIECES[q.what]?.solids ?? []).map(([x, y, r]) => Math.hypot(x, y) + r)) * (q.size / 100) }))); }
     }
     for (const [k, v] of this.far) if (!state.homes.has(k)) { v.dispose(); v.obj.removeFromParent(); this.far.delete(k); }
+    this.choose(f, id);
+    let n = 0; const P = this.lights.geometry.attributes.position, K = this.lights.geometry.attributes.color;
     for (const [k, q] of state.homes) {
       let v = this.far.get(k);
       if (!v) { this.far.set(k, (v = new FarHome())); this.obj.add(v.obj); }
       const p = placeOf(k, q);
-      f.put(v.obj, p.x, p.y, -p.r * 0.55 + 1, 0);
+      f.put(v.obj, p.x, p.y, highOfHome(q.slot) - p.r * 0.55 + 1, 0);
+      if (!v.drawn) { v.obj.visible = false; if (n < MANY) { TINT.set(colorOfHome(q)).lerp(WHITE, 0.35); P.setXYZ(n, v.obj.position.x, v.obj.position.y, v.obj.position.z); K.setXYZ(n++, TINT.r, TINT.g, TINT.b); } continue; }
       // The far one stays until the near one has its ground.
-      v.obj.visible = k !== id || !this.near.ready;
+      v.obj.visible = k !== id || !this.near.ready; if (f.eye) v.see(f.eye);
       if (v.update(q, p, f.dt, may)) may = false;
     }
+    this.lights.geometry.setDrawRange(0, n); P.needsUpdate = K.needsUpdate = true;
     return may;
+  }
+  /** Space is not a shelf: only the planets of people who are here are drawn, and the ones that are close or where you go. The others are lights. */
+  private choose(f: Frame, id: string): void {
+    const { state } = f, near = this.close; near.length = 0;
+    for (const [k, h] of state.homes) { const v = this.far.get(k); if (!v) continue; const x = v.obj.position.x, z = v.obj.position.z; v.drawn = k === id || state.players.get(k)?.alive === true || f.goes === HOME + h.slot; if (!v.drawn) near.push({ id: k, d: Math.hypot(x, z) }); }
+    near.sort((a, b) => a.d - b.d);
+    for (let i = 0; i < Math.min(2, near.length); i++) if (near[i].d < 120) this.far.get(near[i].id)!.drawn = true;
   }
   private map: Berths = new Map();
   private asked = 0;
@@ -108,13 +142,17 @@ export class HomesView {
     const p = this.home && [...this.home.pieces.values()].find((q) => q.what === "campfire");
     return p ? new THREE.Vector3(p.x, p.z, p.y).multiplyScalar(0.001 * (1 + 0.9 / 10)) : null;
   }
+  /** All other planets, and how large they are. */
+  balls(state: ShipState, add: (o: THREE.Object3D, r: number) => void): void { for (const [k, v] of this.far) { const h = state.homes.get(k); if (h) add(v.obj, placeOf(k, h).r); } }
+  seen(id: string): boolean { return !!this.far.get(id)?.obj.visible; }
+  each(f: (id: string, o: THREE.Object3D) => void): void { for (const [k, v] of this.far) f(k, v.obj); }
   /** Above somebody's planet, for its name. */
   above(id: string): THREE.Vector3 | null { const o = this.far.get(id)?.obj; return o ? new THREE.Vector3(0, 15, 0).add(o.position) : null; }
   event(f: Extract<Fx, { k: "home" }>, on: number): void {
     if (f.on !== on) return;
     const o = this.near.pieceObject(String(f.piece));
-    if (f.does === "put") { note(240, 0.1, "square", 180); if (o) this.burst?.(o.getWorldPosition(new THREE.Vector3())); }
-    else if (f.does === "stick") note(520, 0.07, "triangle", 780);
+    if (f.does === "put") { plop(0, 1); if (o) this.burst?.(o.getWorldPosition(new THREE.Vector3())); }
+    else if (f.does === "stick") return;
     else if (f.does === "posted") tune([659, 880], 0.08);
     else this.near.react(f);
   }

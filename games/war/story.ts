@@ -4,14 +4,17 @@ import { STEP, gameAwards, handOut, some, times, type Prize, type Story as AnySt
 export { STEP, count, sumsOf, type Prize } from "../../core/shared/story.ts";
 
 /** What somebody did in a war, counted. */
-export interface Counts { laws: number; taken: number; lost: number; broken: number; gave: number; traded: number; sent: number; falls: number; /** Seconds. */ away: number; slow: number; picks: number }
+export interface Counts { laws: number; taken: number; lost: number; broken: number; gave: number; traded: number; sent: number; falls: number; /** Seconds. */ away: number; slow: number; picks: number; learned: number; wonders: number; beaten: number }
 /** What a war looked like, for the graphs at the end. */
 export interface Story extends AnyStory<keyof Counts> {
   /** Planets of every side: at the start, and after every turn. */
   planets: number[][];
 }
-const none = (): Counts => ({ laws: 0, taken: 0, lost: 0, broken: 0, gave: 0, traded: 0, sent: 0, falls: 0, away: 0, slow: 0, picks: 0 });
+const none = (): Counts => ({ laws: 0, taken: 0, lost: 0, broken: 0, gave: 0, traded: 0, sent: 0, falls: 0, away: 0, slow: 0, picks: 0, learned: 0, wonders: 0, beaten: 0 });
 export const newStory = (ids: string[]): Story => ({ ids: [...ids], counts: ids.map(none), games: [], planets: [], stars: [], crowns: [], acts: [], hoard: [] });
+
+/** Saved before some things were counted: those begin at zero. */
+export const withCounts = (s: Story): Story => ({ ...s, counts: s.counts.map((c) => ({ ...none(), ...c })) });
 
 /** Prizes for everybody after a war. */
 export function prizes(s: Story, who: string[], hoardOf: (id: string) => number, nameOf: (game: string) => string): Prize[] {
@@ -28,6 +31,9 @@ export function prizes(s: Story, who: string[], hoardOf: (id: string) => number,
     usual.wild,
     ["🚽", "Where were you?", (id) => c(id).away, 120, (v) => `Was gone for ${some(Math.round(v / 60), "minute")}.`],
     ["🐌", "Everybody waited", (id) => (c(id).picks ? c(id).slow / c(id).picks : 0), 12, (v) => `Needed ${Math.round(v)} seconds to choose a planet, on average.`],
+    ["🗿", "Wonder of the world", (id) => c(id).wonders, 1, (v) => `Built ${some(v, "wonder")}. Somebody will dust ${v === 1 ? "it" : "them"}, right?`],
+    ["👾", "Monster hunter", (id) => c(id).beaten, 1, (v) => `Beat ${some(v, "monster")}. It only wanted a hug.`],
+    ["🤓", "The nerd", (id) => c(id).learned, 4, (v) => `Invented ${some(v, "thing")}. Two of them are useful.`],
     ["🎅", "Santa", (id) => c(id).gave, 2, (v) => `Gave away ${some(v, "resource")} for nothing.`],
     ["🐉", "The dragon", hoardOf, 15, (v) => `Was still sitting on ${some(v, "resource")} at the end.`],
     ["🛒", "Market stall", (id) => c(id).traded, 3, (v) => `Went to the market ${times(v)}.`],

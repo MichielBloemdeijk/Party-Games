@@ -89,6 +89,19 @@ export function spots(d: Deck, r = 0.36): [number, number][] {
   return out;
 }
 
+/** Where somebody comes in: close to this place, and with the longest clear view into the ship instead of a nose against the wheel. */
+export function foyer(d: Deck, x: number, y: number): [x: number, y: number, aim: number] | null {
+  const long = (px: number, py: number, a: number): number => { let l = 0; while (l < 7 && isFree(d, px + Math.cos(a) * (l + 0.3), py + Math.sin(a) * (l + 0.3), 0.2)) l += 0.3; return l; };
+  const all: { at: [number, number, number]; k: number }[] = [], rooms = [...d.rooms.values()].map(([, r]) => r);
+  for (const [px, py] of spots(d, 0.42)) {
+    const off = Math.hypot(px - x, py - y);
+    if (off > 2.2) continue;
+    for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8, k = long(px, py, a) + 0.6 * (Math.min(3, long(px, py, a - 0.45)) + Math.min(3, long(px, py, a + 0.45))) - off * 0.6; all.push({ at: [px, py, a], k }); }
+  }
+  // Never in a pocket behind the furniture.
+  return all.sort((a, b) => b.k - a.k).find((q) => reach(rooms, d.blocks, [q.at[0], q.at[1]], 0.34, 3).size === rooms.length)?.at ?? null;
+}
+
 const STEP = 0.06, WIDE = 4096;
 /** Which rooms can be reached from this place, by somebody with this radius? The first step is at most `near0` times STEP away. */
 export function reach<R extends Square>(rooms: R[], blocks: readonly Block[], from: readonly [number, number], r: number, near0 = 20): Set<R> {

@@ -3,7 +3,8 @@ import { tmpdir } from "node:os";
 import { join as path } from "node:path";
 import { describe, expect, it } from "vitest";
 import { rngFrom as seeded } from "../../../core/shared/random.ts";
-import { enginesOf, entry, furnish, newRoom, refit, shake, trimOf, weightOf } from "../build.ts";
+import { counted } from "../bridge.ts";
+import { enginesOf, entry, furnish, newRoom, refit, shake, trimOf, weightOf, looseOf } from "../build.ts";
 import { deckOf, isFree, reach } from "../deck.ts";
 import { C, PART_IDS, partOf } from "../parts.ts";
 import { perks, TOTAL } from "../perks.ts";
@@ -66,9 +67,9 @@ describe("a ship", () => {
     expect(order({ k: "remove", x: 0, y: 0 })).toBe(false);
     // The crate hangs on to the shed and the sheep. Without those it is gone too.
     order({ k: "remove", x: 0, y: 1 });
-    expect(ship.rooms.size).toBe(6);
+    expect(counted(ship).length).toBe(6);
     order({ k: "remove", x: 1, y: 0 });
-    expect(ship.rooms.size).toBe(4);
+    expect(counted(ship).length).toBe(4);
     for (const p of sim.state.players.values()) if (p.ship === "ann") expect(isFree(deckOf(ship), p.x - sim.deck("ann")!.ox, p.y, 0.3)).toBe(true);
   });
   it("never lets you walk through a wall or a post", () => {
@@ -126,13 +127,13 @@ describe("free building", () => {
     for (let i = 0; i < 5; i++) order(piece("rocket", 0, -4900, 300 + i));
     let put = 0;
     for (let i = 0; i < 90; i++) if (order(piece("block", ((i % 9) - 4) * 350, 0, 2920))) put++;
-    expect(ship.pieces.size).toBeLessThanOrEqual(sim.rules.pieces);
+    expect(looseOf(ship)).toBeLessThanOrEqual(sim.rules.pieces);
     expect(put).toBeGreaterThan(20);
     expect(enginesOf(ship).length).toBe(3);
     expect(weightOf(ship)).toBeLessThanOrEqual(sim.rules.weight);
     expect(order({ k: "load", n: 0 })).toBe(false);
     expect(order({ k: "load", n: 1 })).toBe(true);
-    expect(ship.pieces.size).toBe(18);
+    expect(looseOf(ship)).toBe(18);
     expect([...sim.state.players.values()].filter((p) => p.ship === "ann")).toHaveLength(1);
   });
   it("only pulls a little when it is built crooked", () => {
@@ -244,6 +245,19 @@ describe("flying", () => {
       expect(p.on).toBe(0);
     });
   });
+  it("gets every one of eight parked ships to the campfire, with all their rooms", () => {
+    const names = ["ann", "bob", "cat", "dan", "eve", "fay", "gus", "hal"], fire = PLACES.findIndex((p) => /campfire/.test(p.name)) + 1;
+    for (const id of names) {
+      const { sim, run } = game();
+      for (const n of names) { join(sim, n, n); sim.order(n, { k: "home" }); }
+      sim.state.players.get(id)!.seat = 1;
+      const ship = sim.state.ships.get(id)!, rooms = ship.rooms.size;
+      expect(sim.order(id, { k: "go", to: fire })).toBe(true);
+      let left = 45; while (!ship.at && left-- > 0) run(1);
+      expect(ship.at, id).toBe(fire);
+      expect([ship.rooms.size, sim.state.wrecks.size], id).toEqual([rooms, 0]);
+    }
+  }, 60_000);
   it("only the pilot steers, and the owner can always take over", () => {
     const { sim, run } = game();
     join(sim, "ann", "Ann"); join(sim, "bob", "Bob");
@@ -286,7 +300,7 @@ it("a ship is still there after a restart", () => {
     const ship = sim.state.ships.get("p-1")!, s = [...ship.stickers.values()][0];
     expect([...ship.pieces.values()].filter((p) => p.what === "eye").map((p) => [p.color, p.look])).toEqual([[5, 2]]);
     expect(act(sim, "p-1", { k: "load", n: 2 })).toBe(true);
-    expect([...ship.rooms.values()].map((p) => p.part)).toEqual(["bathtub", "rocket", "plank", "shed", "sheep", "crate", "disco"]);
+    expect(counted(ship).map((p) => p.part)).toEqual(["bathtub", "rocket", "plank", "shed", "sheep", "crate", "disco"]);
     expect([ship.stickers.size, [...ship.authors][s.by], sim.state.names.get("p-2"), [...ship.hull][1]]).toEqual([1, "p-2", "Bob", 3]);
   } finally { rmSync(dir, { recursive: true }); }
 });

@@ -27,7 +27,7 @@ afterAll(async () => {
 
 /** Everything on the screen that is wrong for a thumb: what overlaps, what sticks out and what belongs to a keyboard. */
 const faults = (page: Page) => page.evaluate(() => {
-  const all = [...document.querySelectorAll<HTMLElement>("#info button, #bar button, #acts button, #goes button, #way, #tip, .act, .stick, .plate")].map((e) => ({ name: e.textContent || e.className, round: e.matches(".act, .stick"), r: e.getBoundingClientRect(), seen: getComputedStyle(e).visibility !== "hidden" })).filter(({ r, seen }) => r.width > 0 && seen), out: string[] = [];
+  const all = [...document.querySelectorAll<HTMLElement>("#info button, #bar button, #acts button, .sight, #way, #tip, .act, .stick, .plate, .post")].map((e) => ({ name: e.textContent || e.className, round: e.matches(".act, .stick"), r: e.getBoundingClientRect(), seen: getComputedStyle(e).visibility !== "hidden" })).filter(({ r, seen }) => r.width > 0 && seen), out: string[] = [];
   for (const { name, r } of all) if (r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1) out.push(`${name} sticks out`);
   all.forEach((a, i) => { for (const b of all.slice(i + 1)) {
     const over = a.round && b.round ? Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8 : a.r.left < b.r.right - 2 && b.r.left < a.r.right - 2 && a.r.top < b.r.bottom - 2 && b.r.top < a.r.bottom - 2;
@@ -103,4 +103,26 @@ there("a phone gets buttons for thumbs from the start", async () => {
   }
   expect(errors).toEqual([]);
   await device.close(); await other.close();
-}, 120_000);
+}, 240_000);
+
+there("the menu never comes back by itself after you join, however often you do it", async () => {
+  const device = await browser!.newContext({ viewport: { width: 640, height: 400 } }), page = await device.newPage(), errors: string[] = [], menu = page.locator("#menu");
+  page.on("pageerror", (e) => errors.push(e.message));
+  for (const c of browser!.contexts()) if (c !== device) await c.close();
+  await page.goto(`${url}/ship?as=joins`);
+  await page.locator("#menu .big").waitFor({ timeout: 60_000 });
+  if (await page.locator("#help").isVisible()) await page.locator("#help button").last().click();
+  const wrong: string[] = [];
+  for (let i = 0; i < 20; i++) {
+    const at = (await page.locator("#menu .big").boundingBox())!; await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    // It goes away, and it stays away.
+    await menu.waitFor({ state: "hidden", timeout: 8000 }).catch(() => wrong.push(`round ${i + 1}: still open`));
+    await page.waitForTimeout(500);
+    if (await menu.isVisible()) wrong.push(`round ${i + 1}: open again`);
+    // Back into the menu, and wait until the browser really let go of the mouse.
+    await page.waitForFunction(() => { if (document.pointerLockElement) { document.exitPointerLock(); return false; } const menu = (window as any).ship.menu; if (!menu.open) { menu.open = true; return false; } return !!document.querySelector<HTMLElement>("#menu .big")?.offsetWidth; }, null, { polling: 120, timeout: 10_000 });
+  }
+  expect(wrong).toEqual([]);
+  expect(errors).toEqual([]);
+  await device.close();
+}, 240_000);

@@ -17,16 +17,27 @@ def around(n, r=0, turn=0):
     return [((i + turn) / n * 2 * PI, math.cos((i + turn) / n * 2 * PI) * r, math.sin((i + turn) / n * 2 * PI) * r) for i in range(n)]
 
 
+def soft(pts, k=3):
+    """The same line with rounder corners, k points for every one."""
+    out = []
+    for i in range(len(pts) - 1):
+        p = [pts[max(0, min(len(pts) - 1, j))] for j in (i - 1, i, i + 1, i + 2)]
+        for s in range(k):
+            t = s / k
+            out.append(tuple(max(0, 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3)) if q == 0 else 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t ** 3) for q, (a, b, c, d) in enumerate(zip(*p))))
+    return out + [pts[-1]]
+
+
 # ---------------------------------------------------------------- seats
 
 def bathtub():
     m = Model("bathtub", dark=0.5)
     with m.at(size=(0.86, 1, 1.06)):
-        m.lathe((0, 0.08, 0), [(0, 0), (0.27, 0), (0.33, 0.03), (0.42, 0.16), (0.475, 0.4), (0.52, 0.45), (0.545, 0.48), (0.54, 0.525), (0.5, 0.54), (0.46, 0.52), (0.445, 0.46), (0.42, 0.35)], WHITE, 32, keep=True)
-        m.lathe((0, 0.44, 0), [(0.435, 0), (0.3, 0.004), (0, 0.004)], None, 32, bands=[WATER, "#8fdcff"], keep=True)
-        m.ring((0, 0.27, 0), 0.455, 0.034, A, 32, 6, tall=1.5)
+        m.lathe((0, 0.08, 0), [(0, 0), (0.27, 0)] + soft([(0.27, 0), (0.33, 0.03), (0.42, 0.16), (0.475, 0.4), (0.52, 0.45), (0.545, 0.48), (0.54, 0.525), (0.5, 0.54), (0.46, 0.52), (0.445, 0.46), (0.42, 0.35)], 2)[1:], WHITE, 60, keep=True)
+        m.lathe((0, 0.44, 0), [(0.435, 0), (0.3, 0.004), (0, 0.004)], None, 60, bands=[WATER, "#8fdcff"], keep=True)
+        m.ring((0, 0.27, 0), 0.455, 0.034, A, 60, 8, tall=1.5)
     for i in range(14):
-        a = i * 2.4; r = 0.05 + (i % 5) * 0.024; m.ball((0.02 + math.cos(a) * 0.028 * i ** 0.75, 0.45 + r * 0.25, 0.2 + math.sin(a) * 0.022 * i ** 0.75), r, "#ffffff", 11)
+        a = i * 2.4; r = 0.05 + (i % 5) * 0.024; m.ball((0.02 + math.cos(a) * 0.028 * i ** 0.75, 0.45 + r * 0.25, 0.2 + math.sin(a) * 0.022 * i ** 0.75), r, "#ffffff", 15)
     for s in (-1, 1):
         for z in (-1, 1):
             m.pipe([(s * 0.2, 0.2, z * 0.26), (s * 0.29, 0.13, z * 0.36), (s * 0.27, 0.05, z * 0.35)], [0.05, 0.045, 0.03], GOLD, 7); m.ball((s * 0.275, 0.045, z * 0.355), (0.06, 0.045, 0.065), GOLD, 8)
@@ -106,13 +117,14 @@ def fishtank():
 def rocket():
     m = Model("rocket", ground=False, dark=0.5)
     line = [(0, -0.42), (0.17, -0.42), (0.22, -0.38), (0.285, -0.2), (0.3, 0.02), (0.285, 0.2), (0.25, 0.4), (0.17, 0.58), (0.09, 0.68), (0.045, 0.715), (0, 0.725)]
-    m.lathe((0, 0.36, 0.0), line, None, 24, FRONT, bands=[DARK, DARK, WHITE, WHITE, WHITE, WHITE, A, A, A, A])
-    for z, r in ((0.2, 0.293), (-0.2, 0.292)): m.ring((0, 0.36, z), r, 0.02, A if z < 0 else GOLD, 24, 5, FRONT)
+    line = line[:3] + soft(line[2:], 3)[1:]
+    m.lathe((0, 0.36, 0.0), line, None, 44, FRONT, bands=[DARK, DARK] + [WHITE] * 12 + [A] * 12)
+    for z, r in ((0.2, 0.289), (-0.2, 0.289)): m.ring((0, 0.36, z), r, 0.02, A if z < 0 else GOLD, 44, 7, FRONT)
     m.lathe((0, 0.36, -0.55), [(0.17, 0.0), (0.235, 0.0), (0.24, 0.02), (0.16, 0.17), (0, 0.17), (0, 0.13), (0.12, 0.12)], None, 18, FRONT, bands=[DARK, DARK, "#4a546c", DARK, BLACK, "#ff8a3c"], keep=True)
     # Round windows
     for s in (-1, 1):
-        m.ring((s * 0.295, 0.42, 0.05), 0.075, 0.022, GOLD, 14, 5, SIDE); m.ball((s * 0.285, 0.42, 0.05), (0.03, 0.07, 0.07), "#8fdcff", 10)
-    m.ring((0, 0.655, 0.05), 0.075, 0.022, GOLD, 16, 6); m.ball((0, 0.645, 0.05), (0.07, 0.03, 0.07), "#8fdcff", 12)
+        m.ring((s * 0.295, 0.42, 0.05), 0.075, 0.022, GOLD, 24, 7, SIDE); m.ball((s * 0.285, 0.42, 0.05), (0.03, 0.07, 0.07), "#8fdcff", 10)
+    m.ring((0, 0.655, 0.05), 0.075, 0.022, GOLD, 26, 7); m.ball((0, 0.645, 0.05), (0.07, 0.03, 0.07), "#8fdcff", 12)
     for i in range(4):
         a = i * PI / 2 + PI / 4
         with m.at((0, 0.36, 0), (0, 0, -a)): m.slab((0, 0.26, -0.2), [(-0.22, 0), (0.14, 0), (0.3, 0.16), (0.34, 0.24), (0.28, 0.26), (0.12, 0.2), (-0.1, 0.06)], 0.05, A, 0.018, (0, PI / 2, 0))
@@ -250,10 +262,14 @@ def shed():
         for s in (-1, 1): m.box((s * 0.42, 0.4, -0.33 + i * 0.165), (0.06, 0.74, 0.155), c, 0.018, seg=1)
         if i in (0, 4): m.box((x, 0.4, 0.4), (0.165, 0.74, 0.06), c, 0.018, seg=1)
     for s in (-1, 1): m.box((s * 0.43, 0.4, 0.42), (0.07, 0.76, 0.07), WHITE, 0.02, seg=1); m.box((s * 0.43, 0.4, -0.42), (0.07, 0.76, 0.07), WHITE, 0.02, seg=1)
-    # The roof is a row of boards
+    # The roof
     for s in (-1, 1):
-        for i in range(4):
-            t = (i + 0.5) / 4; m.box((s * (0.02 + t * 0.55), 1.155 - t * 0.42, 0), (0.2, 0.05, 1.04), A if i % 2 == 0 else A(0.86), 0.02, (0, 0, -s * 0.72), 1)
+        m.box((s * 0.29, 0.925, 0), (0.7, 0.03, 0.98), BROWN, 0.01, (0, 0, -s * 0.72), 1)
+        # Shingles, each a bit crooked
+        for i in range(6):
+            for j in range(9):
+                t, k = (i + 0.5) / 6, (i * 7 + j * 5 + (s > 0) * 3) % 5
+                m.box((s * (0.02 + t * 0.56), 1.16 - t * 0.42, (j - 4) * 0.116 + (0.027 if i % 2 else -0.027)), (0.15, 0.02, 0.107), A(0.5 + k * 0.1), 0.006, (0, (k - 2) * 0.035, -s * (0.64 + k * 0.012)), 1)
     m.box((0, 1.165, 0), (0.12, 0.07, 1.07), A(0.75), 0.03)
     # A dark inside with two eyes, behind a door that is a bit open
     m.box((0, 0.36, 0.385), (0.42, 0.6, 0.04), "#141826", 0, seg=1)
@@ -786,4 +802,4 @@ def lootbag():
 
 main([bathtub, wheel, chair, toilet, fishtank, rocket, fan, blades, bottle, plank, crate, trampoline, anchor, plunger, balloon, shed, sheep, blower, piano, coop, phonebox, booth, cannon, gnome, washer, copier,
       button, cap, paint_can, bench, winch, trough, lamp, table, stool, plant, horn, antenna, t_duck, t_roll, t_bottle, t_wrench, t_plunger, t_egg, t_cone, t_trophy, t_cactus, t_globe, t_crab, t_boot, t_cheese, t_skull,
-      chest, lid, sofa, telescope, mushroom, lootbox, lootbag])
+      chest, lid, sofa, telescope, mushroom, lootbox, lootbag], color_bytes=1)
