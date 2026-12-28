@@ -103,6 +103,24 @@ describe("a party", () => {
     to("vote"); sim.addPlayer("ann", "ann"); sim.tick(0);
     expect(seen().here).toContain("ann"); expect(seen().guests.ann.points).toBe(10);
   });
+  it("counts a leaver once and reports when a late guest joined", () => {
+    const { sim, run, to, results, seen } = party({ people: ["ann", "bob", "cat"], mode: "short", wins: ["ann", "bob", "cat"] });
+    sim.startMatch();
+    for (let i = 0; i < 3; i++) { to("points"); to("vote"); }
+    sim.addPlayer("dan", "dan"); sim.enter("dan");
+    to("points"); sim.removePlayer("ann");
+    run(60, () => results.length > 0);
+    const { players, left } = results[0];
+    expect(left?.map((p) => p.id)).toEqual(["ann"]);
+    expect(players.map((p) => p.id)).toEqual(["bob", "cat", "dan"]);
+    expect(players.map((p) => p.place)).toEqual([1, 2, 3]);
+    expect(players[0].came).toBe(0);
+    expect(players[2].came).toBeGreaterThan(0.5);
+    expect(seen().order).toEqual(players.map((p) => p.id));
+    expect(sim.state.winner).toBe("bob wins the party!");
+    sim.addPlayer("ann", "ann"); sim.enter("ann"); sim.tick(0);
+    expect(seen().order).toEqual(["bob", "cat", "dan"]);
+  });
   it("gives somebody new the place of a bot, or as many points as the last one has", () => {
     const { sim, to, seen } = party({ bots: 1, wins: ["ann", "bob"] }); sim.startMatch(); to("points");
     sim.addPlayer("cat", "cat"); sim.enter("cat"); sim.tick(0);

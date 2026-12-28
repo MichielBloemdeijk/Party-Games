@@ -104,7 +104,7 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
     const p = this.state.players.get(id);
     if (!p || !this.on || p.bot) return;
     p.alive = true; this.stale = true;
-    if (this.guests[id]) return;
+    if (this.guests[id] || this.stage === "over") return;
     const all = this.ranking, bot = all.findLast((b) => this.guests[b].bot), least = this.guests[all.at(-1) ?? ""]?.points ?? 0;
     const free = !Object.entries(this.guests).some(([k, g]) => k !== bot && g.color === p.color);
     this.guests[id] = { name: p.name, color: p.color, skin: p.skin, bot: false, points: least, won: 0, place: 0, gain: 0 };
@@ -153,13 +153,17 @@ export class PartySim extends Match<Player, Content, MatchMeta> {
   /** Over once the last points are given: the best who is here gets the trophy, and result() has the real order. */
   protected override forced(): string | undefined { return this.stage === "over" ? this.ranking.find((id) => this.state.players.get(id)?.inGame) : ""; }
   protected override result(): MatchResult {
-    const r = super.result();
-    return { ...r, players: this.ranking.map((id, i) => ({ id, name: this.guests[id].name, bot: this.guests[id].bot, team: 0, place: i + 1, score: this.guests[id].points, wins: this.guests[id].won, falls: 0 })) };
+    const r = super.result(), order = this.ranking;
+    // Keep the arrival time and the separate list of leavers from the match.
+    const finishers = r.players.filter((p) => this.guests[p.id]).sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+    return { ...r, players: finishers.map((p, i) => ({ ...p, place: i + 1, score: this.guests[p.id].points, wins: this.guests[p.id].won })) };
   }
 
   // ---------------------------------------------------------------- one round
 
   private begin(stage: Stage, seconds: number): void {
+    // A seat is kept for a returning guest until the prizes start.
+    if (stage === "over") for (const id of Object.keys(this.guests)) if (!this.isHere(id)) delete this.guests[id];
     this.stage = stage; this.left = seconds;
     this.go.clear();
     this.emit({ k: "stage", stage });
