@@ -76,7 +76,7 @@ export class TooSlow extends Mini {
   /** The finale: everybody who still has to come, two by two, and the circles that are there now. */
   private turns: [string, string][] | null = null; private turn = 0; private many = 0;
   private spots: { t: Thing; a: string; b: string; age: number; from: [number, number, number, number] }[] = [];
-  private lanes = 1;
+  private lanes = 1; private extra = false;
   private get long(): number { return this.T.hop + this.T.turn; }
 
   begin(): void { this.s.r = this.sim.fit(this.T.arena); }
@@ -209,10 +209,10 @@ export class TooSlow extends Mini {
     const S = this.sim, T = this.T, s = this.s, now = s.timer, all = S.up();
     for (const [, p] of all) p.barrierCd = p.tag === HAND ? Math.min(1, p.barrierCd + dt / T.grow) : p.tag === PULLED ? p.barrierCd : 0;
     if (!this.turns) {
-      const lanes = all.length > 8 ? 2 : 1, list = turnsOf(all.length), rounds = Math.ceil(list.length / lanes);
-      if (list.length && now > this.stop - rounds * this.long - 0.1) {
+      const lanes = all.length > 8 ? 2 : 1, rounds = Math.ceil(Math.max(3, Math.ceil(all.length / 2)) / lanes);
+      if (all.length >= 2 && now > this.stop - rounds * this.long - 0.1) {
         const order = [...all].sort((x, y) => y[1].score - x[1].score);
-        this.lanes = lanes; this.turns = list.map(([i, j]) => [order[i][0], order[j][0]]); this.many = rounds; this.duels.clear(); s.beat = 1; S.do("double", "", 0, 0);
+        this.lanes = lanes; this.turns = turnsOf(order.length).map(([i, j]) => [order[i][0], order[j][0]]); this.many = rounds; this.duels.clear(); s.beat = 1; S.do("double", "", 0, 0);
       }
     }
     const more = s.beat ? 2 : 1;
@@ -264,9 +264,12 @@ export class TooSlow extends Mini {
   /** Whoever flies through the ring doesn't take everybody along. */
   override apart(a: Player, b: Player): boolean { return a.stun > 0.3 || b.stun > 0.3; }
   override over(): boolean { return !!this.turns && !this.turns.length && this.spots.every((q) => q.t.v <= DONE); }
-  /** Two people are first: they go into the circle once more, just the two of them. */
+  /** The tied leaders get one extra set of duels, then the usual tie rules apply. */
   override again(): boolean {
-    const all = this.sim.all().sort((x, y) => y[1].score - x[1].score), first = all.filter(([, p]) => p.score === all[0][1].score); if (first.length < 2 || !this.turns) return false;
+    if (this.extra || !this.over()) return false;
+    const all = this.sim.up().sort((x, y) => y[1].score - x[1].score), first = all.filter(([, p]) => p.score === all[0][1].score);
+    if (first.length < 2) return false;
+    this.extra = true;
     this.lanes = first.length > 8 ? 2 : 1;
     this.turns = turnsOf(first.length, true).map(([i, j]) => [first[i][0], first[j][0]]);
     this.turn = 0; this.many = Math.ceil(this.turns.length / this.lanes); return true;

@@ -412,6 +412,16 @@ describe("One Too Many", () => {
 });
 
 describe("Too Slow", () => {
+  it("plays one extra set of duels when everyone stays tied", () => {
+    const { run, people, s, events, sim } = round("tooslow", 8), T = sim.content.tooslow.main;
+    for (const p of people) p.score = 3;
+    s.timer = T.time - 4 * (T.hop + T.turn) - 0.3;
+    run(8 * (T.hop + T.turn) + 1);
+    expect(events.filter((e) => e.k === "do" && e.what === "turn")).toHaveLength(8);
+    expect(events.filter((e) => e.k === "do" && e.what === "sudden")).toHaveLength(1);
+    expect(s.phase).toBe("results");
+    expect(people.map((p) => p.place)).toEqual(Array(8).fill(1));
+  });
   it.each([3, 9, 11])("gives all %i players a turn, never in two circles at once", (n) => {
     const { s, people, run, sim } = round("tooslow", n), T = sim.content.tooslow.main, seen = new Set<string>();
     s.timer = T.time - 3 * (T.hop + T.turn);
