@@ -5,7 +5,7 @@ import { human, newBrain, newHands, type Brain, type Hands } from "./bots.ts";
 import { defaultContent } from "./library.ts";
 import { sizeOf, type Ground } from "./move.ts";
 import { MINIS } from "./rules/index.ts";
-import type { Mini } from "./rules/mini.ts";
+import { inReach, type Mini } from "./rules/mini.ts";
 import { IDLE, PartyState, Player, Thing, mirrored, type Command, type Fx } from "./schema.ts";
 import type { Content } from "./spec.ts";
 
@@ -184,11 +184,13 @@ export class PartySim extends Match<Player, Content, PlayerMeta> {
   }
   /** A ghost pushes everybody around it. */
   boo(id: string, p: Player): void {
-    this.emit({ k: "boo", id, x: p.x, y: p.y });
-    for (const [, q] of this.up()) {
-      const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
-      if (d < this.W.ghostRange && q.shield <= 0) this.shove(q, dx || 0.01, dy, this.W.ghostPush);
+    const targets: string[] = [];
+    for (const [other, q] of this.state.players) {
+      if (!inReach(p, q, this.W.ghostRange)) continue;
+      this.shove(q, q.x - p.x || 0.01, q.y - p.y, this.W.ghostPush);
+      targets.push(other);
     }
+    this.emit({ k: "boo", id, x: p.x, y: p.y, targets });
   }
 
   /** The ground of this step. Making it once is enough for everybody. */

@@ -105,7 +105,9 @@ export class BlanketStage extends Stage {
     pos.needsUpdate = uv.needsUpdate = true;
     this.cloth.geometry.computeVertexNormals();
   }
-  override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
+  override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
+    // The bed camera only follows sleepers. A ghost can fly around the whole room.
+    if (!overview && self?.ghost && this.k.state().phase === "playing") return null;
     const w = this.k.state().r + 1.2, wide = innerWidth / innerHeight, left = [...this.k.state().players.values()].filter((p) => p.alive && p.inGame).length, need = overview ? w : Math.max(3.4, (left * WIDE) / 2 + 1.4);
     // As close as possible with everybody in the picture. On an upright phone only your own part of the bed fits.
     const d = Math.min(wide < 1 ? 15 : 13.5, Math.max(8.2, need / (0.5 * wide))), seen = d * 0.44 * wide, x = self?.alive && seen < need ? Math.max(seen - need, Math.min(need - seen, at.x)) : 0;
@@ -125,7 +127,7 @@ export class BlanketStage extends Stage {
     if (f.what === "caught") { play("boo", f.id === this.k.me ? 1 : 0.4, 1); this.k.fx.burst(f.x, 1.6, -1.2, 10, "#ffe08a", { speed: 3, up: 4, size: 0.18 }); if (f.id === this.k.me) { this.k.fx.shake(0.5); navigator.vibrate?.(150); } }
     return true;
   }
-  override haunt(): [string, string] { return ["Creak", "Make them believe that somebody comes"]; }
+  override haunt(): [string, string] { return ["Creak", "Fake a creak at the door"]; }
   override buttons(): [string, string] { return ["Pull", ""]; }
   override how(): [string, string] { return ["Keep it pressed to pull the blanket away from the left or the right", ""]; }
   override ready(p: Player): number { return p.vz; }

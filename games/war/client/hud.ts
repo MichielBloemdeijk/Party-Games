@@ -68,7 +68,7 @@ export class WarHud {
           : side < 0 || n.watch ? ["Everybody picks a planet", waiting.length ? `Waiting for ${list(waiting.map(of))}` : ""]
           : n.mine.planet < 0 ? ["Where do you go?", c.big ? `A big one this turn: ${gameName(c.big)}. Tap a planet with a white ring` : "Tap a planet with a white ring"] : [`You go to ${planetName(n.mine.planet)}`, waiting.length ? `Waiting for ${list(waiting.map(of))}` : "Everybody is ready"];
         case "bell": return front ? [`Act ${act} is over`, `Next: ${gameName(seen.round?.game ?? "")}`] : [`Everybody plays ${gameName(seen.round?.game ?? "")}`, c.big ? "The last turn of a chapter is a big one" : `because ${planetName(host)} is the busiest planet`];
-        case "play": return [gameName(seen.round?.game ?? ""), n.watch || side < 0 ? "Everybody is playing now" : "Loading the game…"];
+        case "play": return [gameName(seen.round?.game ?? ""), n.watch || side < 0 ? "Everybody is playing now" : seen.round?.invited?.includes(me) ? "Loading the game…" : "You’re in the war. You play after this game."];
         case "result": return [seen.last?.dice ? "Luck decided" : `${gameName(seen.last?.game ?? "")} is over`, "This is what changed"];
         case "chapter": return [war.phase === "finale" ? "The war is almost over" : `Chapter ${war.chapter - 1} is over`, war.phase === "finale" ? "Now one last battle" : "Stars for everybody. A good moment for a break"];
         case "twist": return war.chooser === side ? ["You pick a new rule", "because you are in last place"] : [`${verb(war.chooser, "picks", "pick")} a new rule`, "Whoever is last may choose"];

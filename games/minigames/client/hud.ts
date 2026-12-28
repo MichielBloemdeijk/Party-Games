@@ -2,6 +2,7 @@ import { colorOf } from "../../../core/client/character.ts";
 import { $, el, setText } from "../../../core/client/dom.ts";
 import type { Fx, PartyState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
+import { Ghost } from "./ghost.ts";
 import type { View } from "./view.ts";
 
 const mark = (p: Player) => { const i = el("i"); i.style.background = colorOf(p); return i; };
@@ -25,6 +26,14 @@ export class Hud {
   private hurry = { n: 0, t: 0 };
   /** How long you are a ghost already. */
   private ghost = 0;
+  private cursor = new Ghost();
+
+  private feed(line: HTMLElement, ms: number): void {
+    const feed = $("feed");
+    feed.prepend(line);
+    while (feed.children.length > 5) feed.lastChild!.remove();
+    setTimeout(() => line.remove(), ms);
+  }
 
   event(f: Fx, state: PartyState, me: string): void {
     if (f.k === "do" && f.what === "hurry") this.hurry = { n: f.n, t: 0.95 };
@@ -33,19 +42,21 @@ export class Hud {
       $("plates").append(e);
       this.texts.push({ e, x: f.x, y: f.y, t: 0 });
     }
+    if (f.k === "boo") {
+      this.cursor.event(f, state, me);
+      if (f.targets.includes(me)) this.feed(el("div", { className: "push" }, state.players.get(f.id)?.name ?? "A ghost", " pushed you!"), 1500);
+    }
     if (f.k === "out" && f.left === 0) {
       const p = state.players.get(f.id), by = state.players.get(f.by);
       if (!p) return;
       const line = by ? el("div", {}, by.name, " ▸ ", p.name) : el("div", {}, `${p.name} is out`);
-      $("feed").prepend(line);
-      while ($("feed").children.length > 5) $("feed").lastChild!.remove();
-      setTimeout(() => line.remove(), 5000);
+      this.feed(line, 5000);
     }
   }
 
   update(state: PartyState, content: Content, me: string, view: View, touch: boolean, dt: number): void {
     this.hurry.t -= dt;
-    const self = state.players.get(me), mode = content.modes[state.mode], stage = view.stage!, live = state.phase === "playing", left = self?.ghost && live;
+    const self = state.players.get(me), mode = content.modes[state.mode], stage = view.stage!, live = state.phase === "playing", left = self?.ghost && self.inGame && live;
     this.ghost = left ? this.ghost + dt : 0;
     const labels: [string, string] = left ? [content.world.main.ghostPush > 0 ? stage.haunt()[0] : "", ""] : self ? stage.buttons(self) : ["", ""];
 
@@ -59,7 +70,10 @@ export class Hud {
     ]);
 
     const big = intro ? String(Math.max(1, Math.ceil(state.timer))) : state.phase === "results" ? view.finale.busy ? "" : (self?.place === 1 ? "You win!" : self?.place ? `You are ${nth(self.place)}` : state.winner) : live && state.timer < 0.8 ? "Go!" : this.hurry.t > 0 ? String(this.hurry.n) : left && this.ghost < 3.5 ? "You are a ghost" : "";
-    const sub = live ? (left ? stage.haunt()[1] : stage.status(self)) : "";
+    const hint = this.cursor.update(left ? self : undefined, view, dt);
+    $("banner").classList.toggle("haunting", !!left && this.hurry.t <= 0);
+    $("banner").classList.toggle("aimed", this.cursor.aimed);
+    const sub = live ? (left ? hint : stage.status(self)) : "";
     this.once("banner", big + sub, () => [big, el("small", {}, sub)]);
 
     // The final order

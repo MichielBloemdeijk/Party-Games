@@ -34,7 +34,9 @@ T console, Esc menu.
 | **One Too Many** (`lift`) | The lift says how many people it carries. With that many or fewer it goes up, with points for everybody on it. With one more it falls. Push people off, or on | Push |
 | **Too Slow** (`tooslow`) | Run at somebody and give a high five, which is good for both of you. Or let go just before, and they fall over while your nose grows | Hand (keep it pressed) |
 
-Who is out floats around as a ghost with one button. Most of the time it is a boo that pushes the others a little, and in some games it is something better: turn a rocket in Midnight, drop a crumb for the dogs in Walkies, make the floor creak in One Blanket, scare a sheep, bring a small cloud in Shade, or crack a tile in Swap Shot. `haunt` in the rules says what it does. Between two times a ghost has to wait (`world.main.ghostCooldown`).
+**Out of lives?** You can still play. Steer the little ghost in your colour with the stick or movement keys. Only you see it. In Rocket Night, float up to somebody. When your ring turns gold, press **Boo!** to push them away. You see who you pushed, and they see who did it. Watch the countdown for your next push. Joining a running match also lets you play as a ghost.
+
+Some games give ghosts a different button. Turn a rocket in Midnight, drop a crumb for the dogs in Walkies, make the floor creak in One Blanket, scare a sheep, bring a small cloud in Shade, or crack a tile in Swap Shot. `haunt` in the rules decides what happens. `world.main.ghostCooldown` sets the wait between actions.
 
 **How long, and how many lives.** With few players everybody has more lives, so that a round takes about as long as with twelve. `limit` of a minigame is when it ends at the latest.
 

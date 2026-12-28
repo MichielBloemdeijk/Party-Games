@@ -42,11 +42,41 @@ const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 there("the first page shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
+  await page.getByRole("button", { name: "All games" }).click();
   await page.locator("#chooser a").nth(allGames.length - 1).waitFor({ timeout: 30_000 });
   expect(await page.locator("#chooser a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).toEqual([...allGames].sort((a, b) => Number(b === "war") - Number(a === "war")).map((id) => `/${id}`));
   expect(await page.locator("#chooser img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
   await page.close();
 }, 60_000);
+
+there("one tap joins the live war, and the guest can still get help and sit out", async () => {
+  const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
+  try {
+    const { page, errors } = await visit(host, "/war?as=host");
+    await page.locator("#help button").last().click();
+    const phone = await guest.newPage();
+    phone.on("pageerror", (e) => errors.push(e.message));
+    await phone.goto(url + "/?as=guest");
+    await phone.getByRole("button", { name: "Open lobby" }).waitFor();
+    await phone.getByLabel("Your name").fill("Nova");
+    await page.getByRole("button", { name: "Start match" }).click();
+    await phone.getByRole("button", { name: "Join match" }).tap();
+    // A guest may inherit a bot's choice. Only a seated player gets the length vote.
+    await phone.getByRole("button", { name: "Length", exact: true }).waitFor();
+    expect(phone.url()).toBe(url + "/war?as=guest");
+    expect(await phone.locator("#help").isVisible()).toBe(false);
+    await phone.getByRole("button", { name: "?", exact: true }).tap();
+    await phone.locator("#help button").last().tap();
+    await phone.getByRole("button", { name: "Menu", exact: true }).tap();
+    expect(await myName(phone)).toBe("Nova");
+    await phone.getByRole("button", { name: "Sit out" }).tap();
+    await phone.getByRole("button", { name: "Join match" }).waitFor();
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+    await page.getByRole("button", { name: "End match for everyone" }).click();
+    await page.getByRole("button", { name: "Start match" }).waitFor();
+    expect(errors).toEqual([]);
+  } finally { await guest.close(); await host.close(); }
+}, 90_000);
 
 there.each(allGames)("%s opens, starts a match and draws it without errors", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${id}`);
@@ -134,3 +164,30 @@ there("a lost connection comes back by itself", async () => {
   expect(await myName(page)).toBe(name);
   await device.close();
 }, 120_000);
+
+there("the Looks page shows defaults before anyone picks and remembers the original across devices", async () => {
+  const phone = await browser!.newPage({ viewport: { width: 780, height: 390 }, hasTouch: true, isMobile: true });
+  const guest = await browser!.newPage();
+  try {
+    await phone.goto(url);
+    await phone.getByRole("button", { name: "Looks" }).tap();
+    await phone.locator("#war .look.on").waitFor();
+    const row = phone.locator("#war .row4");
+    expect(await row.locator(".on img").getAttribute("src")).toBe("/looks/war-print.webp");
+    expect(await row.evaluate((e) => e.getBoundingClientRect().bottom <= innerHeight)).toBe(true);
+    await guest.goto(url + "/war");
+    await guest.locator("#menu .big").waitFor();
+    if (await guest.locator("#help").isVisible()) await guest.locator("#help button").last().click();
+    await guest.locator("#menu button.console").click();
+    const consoleLook = guest.locator('#admin select[aria-label="Look"]');
+    expect(await consoleLook.inputValue()).toBe("print");
+    const original = row.locator(".look").filter({ hasText: "As it was made" });
+    await original.getByRole("button", { name: "Pick", exact: true }).tap();
+    await original.getByRole("button", { name: "Picked" }).waitFor();
+    await expect.poll(() => consoleLook.inputValue(), { timeout: 10_000 }).toBe("");
+    await guest.goto(url + "/looks");
+    await guest.locator("#war .look.on").waitFor();
+    expect(await guest.locator("#war .look.on img").getAttribute("src")).toBe("/looks/war-now.webp");
+    expect(await guest.locator("#breach .look.on img").getAttribute("src")).toBe("/looks/breach-torch.webp");
+  } finally { await phone.close(); await guest.close(); }
+}, 60_000);

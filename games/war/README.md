@@ -8,7 +8,7 @@ Everything works by touch and with a mouse. Tap a planet to go there or to read 
 
 - **Start:** pick a length under Mode, and Everybody alone or In pairs under Level. In pairs, pick each other in the menu. Bots fill up the war.
 - **It is saved after every step.** Close it whenever you like, also in the middle of a turn. Whoever opens the page later has their own planets back, on any device with the same code. Whoever plays another game sees a yellow strip while the war waits for them.
-- **Somebody new** takes over a bot, and can join at any time as long as there is one.
+- **Somebody new** takes over a bot, and can join at any time as long as there is one. If a game has already called its players, you can look around the map and vote on the length until that game ends. If you were called and lost your connection, you go straight back into the game.
 - **Stopped by accident?** The menu has "Go on with it" for the war before this one, until the next one starts.
 - **Afterwards** everybody gets a prize, and there are graphs and tables of the stars, planets, last battle and every game. They stay until the host starts a new war.
 - **A big screen for everybody:** open `/war?watch`. It shows the map without buttons, and does not count as a player.

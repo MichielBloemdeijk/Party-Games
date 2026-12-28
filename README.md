@@ -33,7 +33,9 @@ Friends on the same network open the address shown in the lobby, for example `ht
 
 ## Pick how it looks
 
-Every game can be drawn in other ways, like Ink, Handmade or Torch. Open `/looks` to see each game in the three that fit it best, next to how it was made, and press Pick. It is saved for everybody. While people are in a game only its host can pick, and whoever sits at the computer that runs the games always can. The row Look in the console (T) has all eleven. With `?look=ink` behind the address only you see it, and `?look=now` shows how it was made.
+Each game and minigame starts with its own look. Open **Looks** on the first page to compare three styles and the original. Gold shows what's in use. Tap **Pick** to change it for everyone, or **Use default** to go back. Choose **As it was made** to keep the original colours and light. Browsers without graphics acceleration always use the original.
+
+While people are in a game only its host can pick, and whoever sits at the computer that runs the games always can. The row Look in the console (T) has all eleven styles. Add `?look=ink` or `?look=now` to the address to try Ink or the original just for yourself.
 
 ## Work on it
 

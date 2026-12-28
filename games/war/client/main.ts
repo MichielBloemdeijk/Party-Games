@@ -64,7 +64,7 @@ function showRound(): void {
   // The map takes over again when the war goes on.
   if (!breather() || side() < 0) round.visiting = "";
   if (!breather() && stage !== "finale" && seen && selected >= seen.war.planets.length) { selected = -1; dirty = true; }
-  round.show(!watch && stage === "play" && seen!.here.includes(me) && side() >= 0 ? seen!.round : null);
+  round.show(!watch && stage === "play" && seen!.here.includes(me) && seen!.round?.invited?.includes(me) ? seen!.round : null);
 }
 const visit = new VisitBar(round, "war");
 
@@ -206,7 +206,8 @@ function changed(before: Stage | ""): void {
 }
 /** What the camera shows: on a small screen only where you can go, until everybody has chosen. */
 function aim(): void {
-  if (!seen || stage === "over") return;
+  // The menu hides the HUD. Its zero-sized dock would put the map above the screen.
+  if (!seen || stage === "over" || menu?.visible) return;
   const s = side(), close = small() && canChoose() && !whole, key = JSON.stringify([close, innerWidth, innerHeight, stage, front?.act, close ? [...rules().reach(s)] : 0, seen.war.planets.length]);
   if (key === fitKey) return;
   fitKey = key;

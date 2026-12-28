@@ -42,6 +42,12 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 | `tests/` | Its tests |
 | `README.md` | How to play it, and what is special about it |
 
+## The first page
+
+Guests can edit their name and tap **Join match** to go straight into a live game. A War with people playing comes first, then the busiest live game, then a room with people in it. When nobody is there, War comes first if it is running. **Open lobby** leaves starting the match to the host.
+
+The page checks `/games` every two seconds. **Join match** adds `#join` to the address. The menu removes it on the first update and asks to enter once, only if the match is still counting down or playing. Help stays available during play. **All games** opens the normal game links for anyone who wants to set up first.
+
 ## Players and results
 
 Every device has a secret player code. The server makes a public id from it, and that id is the key of the player in the state of every game (`core/server/player.ts`).
@@ -50,11 +56,13 @@ When somebody wins a match, the game reports who took part, their place, score, 
 
 ## Looks
 
-A look is a layer on top of a game: the rules and the game's own code do not know about it. Without one, nothing is touched and the game is drawn as it was made.
+A look changes how a game is drawn. The first entry in `looks` in each `game.json` is the default. Minigames put the list on each round. Changing the order keeps existing picks and has no effect on the rules.
+
+The browser checks a private `?look=` preview first, then the host's pick, then the default. Copied modes inherit the original mode's pick or default until someone picks for the copy. The server saves only explicit choices in `looks.json`. The value `"now"` keeps **As it was made**. Older versions removed that entry, so a missing key uses the new default.
 
 | File | What it does |
 | --- | --- |
-| `core/shared/looks.ts` | The names of all looks |
+| `core/shared/looks.ts` | The names of all looks, defaults and how to apply saved choices |
 | `core/client/looks/defs.ts` | How each one is drawn: a surface (what things are made of) and a finish (what happens to the whole picture) |
 | `core/client/looks/surface.ts`, `tiles.ts` | Changes how three.js draws every material: wool, clay, dirt, pen strokes, steps in the light |
 | `core/client/looks/screen.ts` | The whole picture: lines, mist, dots, grain, big pixels, glow, a shallow focus, and a sky of its own |

@@ -1,3 +1,4 @@
+import { joinNow } from "./games.ts";
 import { el } from "./dom.ts";
 import { save, saved } from "./session.ts";
 
@@ -15,7 +16,10 @@ export class Help {
   constructor(game: string) {
     document.body.append(this.box);
     // Not in a round of the war or on a visit: there is a clock, and it would cover the game.
-    if (!document.body.classList.contains("round") && !saved(`${game}-help`)) { save(`${game}-help`, "seen"); this.toggle(true); }
+    if (!document.body.classList.contains("round") && !saved(`${game}-help`)) {
+      save(`${game}-help`, "seen");
+      if (!joinNow) this.toggle(true);
+    }
     // Before the keys of the game itself, so that Escape only closes this window.
     addEventListener("keydown", (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches?.("input, textarea, select")) return;

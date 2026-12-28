@@ -1,7 +1,7 @@
 import { NUM_COLORS, TEAM_NAMES } from "../shared/config.ts";
 import type { MatchContent, MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
 import { COLORS, TEAM_COLORS, colorOf, skinOf } from "./character.ts";
-import { GAMES, count, overview } from "./games.ts";
+import { GAMES, count, joinNow, overview } from "./games.ts";
 import type { Overview } from "../shared/game.ts";
 import { becomePlayer, playerCode } from "./player.ts";
 import { accelerationHint } from "./hint.ts";
@@ -83,6 +83,7 @@ export class Menu {
   private preview: Preview;
   private parts: Record<string, { box: HTMLElement; key: string }> = {};
   private act: MenuActions;
+  private joining = joinNow;
 
   private opts: MenuOptions;
   private games: Overview | null = null;
@@ -116,6 +117,11 @@ export class Menu {
 
   update(state: MenuState, content: MenuContent, me: string, style: Style): void {
     const self = state.players.get(me)!, lobby = state.phase === "lobby";
+    if (this.joining) {
+      this.joining = false;
+      history.replaceState(history.state, "", location.pathname + location.search);
+      if (!self.inGame && (state.phase === "playing" || state.phase === "countdown")) this.act.enter();
+    }
     if (lobby) this.open = false;
     const show = lobby || !self.inGame || this.open;
     if (show !== this.visible) {
