@@ -26,6 +26,8 @@ export async function joinToWatch(game: string): Promise<Room> {
 const roundOf = (game: string) => { const [id, mode] = game.split("/"); return GAMES[id]?.rounds?.[mode]; };
 /** The name of a round like "crumble/korace". */
 export const gameName = (game: string): string => roundOf(game)?.name ?? "A surprise";
+/** What you do in it, in one line. */
+export const gameAbout = (game: string): string => roundOf(game)?.about ?? GAMES[game.split("/")[0]]?.about ?? "";
 export const gameIcon = (game: string): HTMLElement => el("i", { className: "sign", innerHTML: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${roundOf(game)?.icon ?? '<circle cx="12" cy="12" r="9"/>'}</svg>` });
 
 /** One round of another game, or the normal room of one to visit, on top of this page. */

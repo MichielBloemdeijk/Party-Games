@@ -1,0 +1,168 @@
+import { describe, expect, it } from "vitest";
+import { compare } from "../../../core/shared/fair.ts";
+import { rngFrom } from "../../../core/shared/random.ts";
+import type { RoundModes, RoundOrder } from "../../../core/shared/round.ts";
+import type { MatchResult } from "../../../core/shared/result.ts";
+import { defaultContent, store } from "../library.ts";
+import type { Seen } from "../schema.ts";
+import { PartySim } from "../sim.ts";
+import { worth } from "../spec.ts";
+
+const mode = (name: string, laws: string[], big?: number) => ({ name, laws, big });
+const MODES: Record<string, RoundModes> = {
+  a: { one: mode("One", ["dark", "tiny", "bob"]), two: mode("Two", ["dark", "tiny", "bob"]), three: mode("Three", ["dark", "tiny", "bob", "loud"]) },
+  b: { four: mode("Four", ["dark"]), five: mode("Five", ["dark", "tiny", "huge", "bob"]), long: mode("Long", [], 300) },
+};
+/** A party in which other games answer as they should: the first of `wins` that takes part comes first, and so on. */
+function party(o: { people?: string[]; bots?: number; mode?: string; level?: string; wins?: string[]; seed?: number } = {}) {
+  const orders: RoundOrder[] = [], results: MatchResult[] = [], late: (() => void)[] = [], { people = ["ann", "bob"], wins = ["ann"] } = o;
+  const sim = new PartySim({ content: defaultContent(), rng: rngFrom(o.seed ?? 1), rounds: MODES, ask: (order) => {
+    orders.push(order);
+    late.push(() => {
+      sim.onRound({ id: order.id, room: "r1" });
+      const all = [...order.people, ...order.bots].sort((x, y) => (wins.indexOf(x.id) + 1 || 99) - (wins.indexOf(y.id) + 1 || 99));
+      late.push(() => sim.onRound({ id: order.id, players: all.map((p, i) => ({ id: p.id, name: p.name, bot: false, team: 0, place: i + 1, score: 0, wins: 0, falls: 0 })) }));
+    });
+  } });
+  sim.onResult = (r) => results.push(r);
+  sim.setBots(o.bots ?? 0);
+  for (const p of people) { sim.addPlayer(p, p); sim.setProfile(p, { name: p }); }
+  if (o.mode) sim.setMode(o.mode);
+  if (o.level) sim.setLevel(o.level);
+  const seen = () => JSON.parse(sim.state.party) as Seen;
+  const run = (seconds: number, until: () => boolean = () => false) => { for (let i = 0; i < seconds * 20 && !until(); i++) { sim.tick(0.05); if (i % 20 === 19) late.shift()?.(); } };
+  const to = (stage: string) => { run(300, () => sim.stage === stage); expect(sim.stage).toBe(stage); sim.tick(0); };
+  return { sim, orders, results, seen, run, to };
+}
+
+describe("a party", () => {
+  it("plays all its rounds, counts the last one double and names the best", () => {
+    const { sim, orders, results, run } = party({ people: ["ann", "bob", "cat"], mode: "short", wins: ["bob", "cat", "ann"] });
+    sim.startMatch();
+    run(2000, () => results.length > 0);
+    expect(orders.length).toBe(4);
+    expect(results[0].players.map((p) => [p.name, p.place, p.score, p.wins])).toEqual([["bob", 1, 50, 4], ["cat", 2, 40, 0], ["ann", 3, 30, 0]]);
+    expect(sim.state.winner).toBe("bob wins the party!");
+  });
+  it("never offers the game of the round before, and gives every game a turn", () => {
+    const { sim, orders, results, run } = party({ mode: "night", bots: 2 });
+    sim.startMatch();
+    run(6000, () => results.length > 0);
+    const games = orders.map((o) => `${o.game}/${o.mode}`);
+    expect(games.length).toBe(20);
+    games.forEach((g, i) => { if (i) expect(g).not.toBe(games[i - 1]); });
+    expect(new Set(games).size).toBe(6);
+  });
+  it("only plays the kind of games that was asked for", () => {
+    for (const [level, big] of [["short", false], ["long", true]] as const) {
+      const { sim, orders, results, run } = party({ level, mode: "short" });
+      sim.startMatch(); run(2500, () => results.length > 0);
+      expect(orders.every((o) => (o.mode === "long") === big)).toBe(true);
+    }
+  });
+  it("draws one of the votes, so what everybody wants always wins", () => {
+    for (let seed = 1; seed < 12; seed++) {
+      const { sim, to, seen } = party({ seed }); sim.startMatch();
+      expect([sim.order("ann", { k: "vote", n: 1 }), sim.order("bob", { k: "vote", n: 1 }), sim.order("bob", { k: "vote", n: 9 })]).toEqual([true, true, false]);
+      to("draw");
+      expect(seen().won).toBe(1);
+    }
+  });
+  it("goes on as soon as everybody has voted, and also when nobody does", () => {
+    const { sim, run, to } = party(); sim.startMatch();
+    sim.order("ann", { k: "vote", n: 0 }); run(3); expect(sim.stage).toBe("vote");
+    sim.order("bob", { k: "vote", n: 0 }); run(2); expect(sim.stage).toBe("draw");
+    to("vote"); to("draw");
+  });
+  it("lets whoever is last choose a law, from the second round on", () => {
+    const { sim, orders, to, seen } = party({ wins: ["ann", "bob"] }); sim.startMatch(); sim.tick(0);
+    expect(seen().writer).toBe("");
+    to("points"); to("vote");
+    const { writer, cards } = seen();
+    expect(writer).toBe("bob"); expect(cards.length).toBeGreaterThan(0);
+    expect(sim.order("ann", { k: "law", law: cards[0] })).toBe(false);
+    expect(sim.order("bob", { k: "law", law: cards[0] })).toBe(true);
+    to("play");
+    expect(orders[1].laws).toEqual([cards[0]]);
+    expect(orders[1].written![0]).toMatchObject({ law: cards[0], by: "bob", name: "bob" });
+  });
+  it("keeps the points of somebody who leaves and comes back", () => {
+    const { sim, to, seen } = party({ people: ["ann", "bob", "cat"] }); sim.startMatch();
+    to("points"); sim.removePlayer("ann"); sim.tick(0);
+    expect(seen().here).not.toContain("ann"); expect(seen().order[0]).toBe("ann");
+    to("vote"); sim.addPlayer("ann", "ann"); sim.tick(0);
+    expect(seen().here).toContain("ann"); expect(seen().guests.ann.points).toBe(10);
+  });
+  it("gives somebody new the place of a bot, or as many points as the last one has", () => {
+    const { sim, to, seen } = party({ bots: 1, wins: ["ann", "bob"] }); sim.startMatch(); to("points");
+    sim.addPlayer("cat", "cat"); sim.enter("cat"); sim.tick(0);
+    expect(Object.keys(seen().guests).sort()).toEqual(["ann", "bob", "cat"]); expect(seen().guests.cat.points).toBe(6);
+    sim.addPlayer("dan", "dan"); sim.enter("dan"); sim.tick(0);
+    expect(seen().guests.dan.points).toBe(6);
+  });
+  it("lets luck decide when no other game is running", () => {
+    const sim = new PartySim({ rng: rngFrom(3) }), results: MatchResult[] = []; sim.onResult = (r) => results.push(r);
+    sim.setBots(4); sim.startMatch();
+    for (let i = 0; i < 20 * 900 && !results.length; i++) sim.tick(0.05);
+    expect(results[0].players.length).toBe(4);
+  });
+});
+describe("coming back", () => {
+  const many = (n: number) => Array.from({ length: n }, (_, i) => `p${i}`);
+  it("gives whoever is last double points in the next round, half of that in a smaller group and nothing in a small one", () => {
+    for (const [n, times] of [[8, 2], [7, 1.5], [6, 1.5], [5, 1]] as const) {
+      const people = many(n), { sim, to, seen } = party({ people, wins: people }); sim.startMatch(); sim.tick(0);
+      expect(seen().boost).toBeNull();
+      to("points"); to("vote");
+      const last = people.at(-1)!, before = seen().guests[last].points;
+      expect(seen().boost).toEqual(times > 1 ? { id: last, times } : null);
+      to("points");
+      expect(seen().guests[last].points - before).toBe(Math.round(worth("10,8,6,5,4,3,2,1", n) * times));
+      expect(seen().guests.p0.gain).toBe(10);
+    }
+  });
+  it("lets somebody who is behind come back now and then, while the best still wins most parties", () => {
+    // Two who are good, four in the middle and two beginners. How well somebody does in a round is that and luck.
+    const people = many(8), skill = [0.6, 0.6, 0, 0, 0, 0, -0.6, -0.6], parties = 200, rng = rngFrom(5), bell = () => Math.sqrt(-2 * Math.log(1 - rng())) * Math.cos(2 * Math.PI * rng());
+    const outcome = (behind: number) => {
+      const content = defaultContent(); Object.assign(content.world.main, { behind, vote: 3, draw: 4, points: 3 });
+      let back = 0, good = 0;
+      for (let i = 0; i < parties; i++) {
+        let order: RoundOrder | null = null, half = "", done: MatchResult | null = null;
+        const sim = new PartySim({ content, rng, rounds: MODES, ask: (o) => { order = o; } }); sim.onResult = (r) => { done = r; }; sim.setBots(0);
+        for (const p of people) sim.addPlayer(p, p);
+        sim.startMatch();
+        for (let t = 0; t < 9999 && !done; t++) {
+          sim.tick(0.25);
+          if (order) { const o: RoundOrder = order, at = new Map(people.map((p, k) => [p, skill[k] + bell()])); order = null; sim.onRound({ id: o.id, room: "r" }); sim.onRound({ id: o.id, players: [...people].sort((a, b) => at.get(b)! - at.get(a)!).map((id, k) => ({ id, name: id, bot: false, team: 0, place: k + 1, score: 0, wins: 0, falls: 0 })) }); }
+          if (!half && sim.round === 5) half = sim.ranking.at(-1)!;
+        }
+        const places = done!.players.map((p) => p.id); if (places.indexOf(half) < 3) back++; if (people.indexOf(places[0]) < 2) good++;
+      }
+      return { back: back / parties, good: good / parties };
+    };
+    const without = outcome(0), now = outcome(1);
+    expect(now.back).toBeGreaterThan(without.back + 0.04); expect(now.back).toBeGreaterThan(0.08); expect(now.back).toBeLessThan(0.25);
+    expect(now.good).toBeGreaterThan(0.6);
+  });
+});
+it("leaves out games that are not fair enough yet, until somebody wants them back", () => {
+  const rounds: Record<string, RoundModes> = { minigames: { cheers: mode("Cheers", []), rocket: mode("Rocket", []) }, ship: { scrap: mode("Scrapyard", [], 170), race: mode("Race", [], 170) } };
+  const offered = (skip?: string) => {
+    const content = defaultContent(), all = new Set<string>(); if (skip !== undefined) content.world.main.skip = skip;
+    const sim = new PartySim({ content, rng: rngFrom(2), rounds }); sim.setBots(3); sim.setMode("night"); sim.startMatch();
+    for (let i = 0; i < 20 * 900; i++) { sim.tick(0.05); for (const g of sim.options) all.add(g); }
+    return [...all].sort();
+  };
+  expect(offered()).toEqual(["minigames/rocket", "ship/race"]);
+  expect(offered("")).toEqual(["minigames/cheers", "minigames/rocket", "ship/race", "ship/scrap"]);
+});
+it("knows what a place is worth", () => { expect([1, 2, 3, 9].map((p) => worth("10,8,1", p))).toEqual([10, 8, 1, 1]); expect(worth("", 1)).toBe(0); });
+
+it("waiting shorter or longer does not keep a party off the leaderboards, more points for the last round does", () => {
+  const c = store.defaultContent(), odd = () => compare(store, store.defaultContent(), c, Object.keys(c.modes)[0]).odd.map((o) => o.key);
+  Object.assign(c.world.main, { vote: 3, draw: 30, points: 120 });
+  expect(odd()).toEqual([]);
+  c.world.main.final = 5;
+  expect(odd()).toEqual(["final"]);
+});

@@ -41,7 +41,7 @@ function entry(title: string, note: string, act: () => void, className = ""): En
   return { ...parts, root: el("button", { className: `entry ${className}`, onclick: () => { chime(true); act(); } }, parts.title, parts.note, parts.tag) };
 }
 const enter = (id: string, live = false) => go(GAMES[id].href + (live ? "#join" : ""), GAMES[id].name);
-const onward = entry("Continue", "", () => {}, "main"), war = entry("War", "Conquer the galaxy from your own ship", () => enter("war")), party = entry("Party", "Rounds from every game, one winner", () => enter("minigames"));
+const onward = entry("Continue", "", () => {}, "main"), war = entry("War", "Conquer the galaxy from your own ship", () => enter("war")), party = entry("Party", "Rounds from every game, one winner", () => enter("party"));
 onward.root.hidden = true;
 const small = (label: string, page: Page) => el("button", { className: "small", onclick: () => { chime(true); show(page); } }, label);
 const boards = new BoardsPane(), earnable = new AchievementList();
@@ -49,7 +49,9 @@ for (const b of [boards.button, earnable.button]) { b.classList.add("small"); b.
 const share = el("div", { className: "share" });
 
 const statuses: Record<string, HTMLElement> = {};
-const cards = Object.keys(GAMES).map((id) => el("a", { href: GAMES[id].href, onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); enter(id); } }, el("img", { src: GAMES[id].image, alt: "" }), el("b", {}, GAMES[id].name), el("span", {}, GAMES[id].about), (statuses[id] = el("i"))));
+/** The war and the party are made of the other games, so they have buttons of their own. */
+const single = Object.keys(GAMES).filter((id) => id !== "war" && id !== "party");
+const cards = single.map((id) => el("a", { href: GAMES[id].href, onclick: (e: MouseEvent) => { if (e.ctrlKey || e.metaKey) return; e.preventDefault(); enter(id); } }, el("img", { src: GAMES[id].image, alt: "" }), el("b", {}, GAMES[id].name), el("span", {}, GAMES[id].about), (statuses[id] = el("i"))));
 
 const code = el("input", { value: playerCode, maxLength: 14, ariaLabel: "Player code", spellcheck: false, autocomplete: "off" }), said = el("p", { className: "note" });
 const use = async () => { said.textContent = await becomePlayer(code.value); };
@@ -95,16 +97,16 @@ function news(now: Overview | null): void {
     setText(e.note, about);
   };
   tell("war", war, "Conquer the galaxy from your own ship");
-  tell("minigames", party, "Rounds from every game, one winner");
+  tell("party", party, "Rounds from every game, one winner");
   // Where you were, as long as it goes on. Otherwise the busiest game that others play.
-  const last = saved("last"), on = live(games[last]) && GAMES[last] ? last : ["war", "minigames"].find((id) => live(games[id]) && games[id].people) ?? "";
+  const last = saved("last"), on = live(games[last]) && GAMES[last] ? last : ["war", "party"].find((id) => live(games[id]) && games[id].people) ?? "";
   onward.root.hidden = !on;
   if (on) {
     setText(onward.title, on === last ? "Continue" : "Join"); setText(onward.note, `${GAMES[on].name} · ${games[on].mode}`);
     setText(onward.tag, games[on].people ? `${count(games[on].people)} playing now` : "Waiting for you"); onward.tag.classList.toggle("busy", !!games[on].people);
     onward.root.onclick = () => { chime(true); enter(on, true); };
   }
-  for (const id of Object.keys(GAMES)) { const g = games[id]; setText(statuses[id], !now ? "" : !g ? "Not running" : g.people ? `${count(g.people)}${live(g) ? " playing" : " in the lobby"}` : ""); }
+  for (const id of single) { const g = games[id]; setText(statuses[id], !now ? "" : !g ? "Not running" : g.people ? `${count(g.people)}${live(g) ? " playing" : " in the lobby"}` : ""); }
   if (now?.joinUrl && now.joinUrl !== address) {
     address = now.joinUrl;
     const url = el("strong", {}, address.replace(/^https?:\/\//, ""));

@@ -5,6 +5,8 @@ import type { RoundModes } from "../shared/round.ts";
 const folder = (path: string) => path.split("/").at(-2)!;
 const infos = import.meta.glob<{ name: string; about: string; /** The game that all others are part of. It comes first. */ main?: boolean; rounds?: RoundModes; /** More rooms of the same game. See GameDef in core/shared/game.ts. */ tables?: Record<string, { name: string; about: string }> }>("../../games/*/game.json", { eager: true, import: "default" });
 const covers = import.meta.glob<string>("../../games/*/*.jpg", { eager: true, import: "default", query: "?url" });
+/** Pictures of the rounds that look different from the game they are in: rounds/<mode>.jpg. */
+const rounds = import.meta.glob<string>("../../games/*/rounds/*.jpg", { eager: true, import: "default", query: "?url" });
 type GameCard = Omit<(typeof infos)[string], "tables"> & { href: string; image: string; /** It is another room of the game before it. */ table?: boolean };
 function address(id: string, table = ""): string {
   const q = new URLSearchParams(location.search);
@@ -18,6 +20,9 @@ export const GAMES: Record<string, GameCard> = Object.fromEntries(Object.entries
   // The picture of a table has its name.
   return [[id, { ...info, href: address(id), image: image("cover") }], ...Object.entries(tables).map(([t, about]) => [`${id}-${t}`, { ...info, main: false, rounds: undefined, table: true, ...about, href: address(id, t), image: image(t) }])] as [string, GameCard][];
 }));
+
+/** The picture of a round like "crumble/korace". */
+export const roundImage = (game: string): string => { const [id, mode] = game.split("/"); return rounds[`../../games/${id}/rounds/${mode}.jpg`] ?? GAMES[id]?.image ?? ""; };
 
 /** What is going on in every game right now, or null when the server does not answer. */
 export async function overview(): Promise<Overview | null> {
