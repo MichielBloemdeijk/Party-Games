@@ -118,7 +118,7 @@ export const SPEC = {
     price: num(80, 0, 1000),
     horn: num(0, 0, 20, "How hard your hoot pushes everybody close to you"), soup: bool(false, "Your hoot leaves soup behind you"), soft: num(1, 0, 2, "Multiplies what bumps do to your load"),
   },
-  classes: { name: text("Truck") },
+  classes: { name: text("Truck"), about: text("") },
   skins: SKIN_FIELDS,
   levels: {
     name: text("New country"),
