@@ -36,7 +36,7 @@ export class Jobs {
   }
   newShift(): void {
     const { state: s, mode } = this.sim;
-    this.goldT = mode.goldAt && (s.shift > 1 || mode.shifts <= 1) ? mode.goldAt : 0;
+    this.goldT = mode.goldAt && (s.shift > 1 || mode.shifts <= 1) ? Math.min(mode.goldAt, this.sim.long * 0.4) : 0;
     s.goldIn = 0;
   }
 
@@ -178,7 +178,7 @@ export class Jobs {
     if (!p || !t || t.by || p.trailer) return;
     if (t.stand >= 0) { this.wait[t.home][t.stand] = 2.5; t.stand = -1; if (trailer !== s.gold) this.want[t.to] = Math.max(sim.rules.wantLeast, this.want[t.to] - sim.rules.wantDrop); }
     this.loose.delete(trailer);
-    this.take(p, id, trailer, t, Math.max(sim.rules.calm - (sim.mode.shift - s.clock), sim.loadDef(t.kind).trick === "gold" ? sim.rules.guard / 2 : sim.rules.guard));
+    this.take(p, id, trailer, t, Math.max(sim.rules.calm - (sim.long - s.clock), sim.loadDef(t.kind).trick === "gold" ? sim.rules.guard / 2 : sim.rules.guard));
     sim.fx("hitch", id, p, t.pay);
   }
   private take(p: Player, id: string, trailer: string, t: Trailer, safe: number): void {

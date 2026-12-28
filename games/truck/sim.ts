@@ -115,7 +115,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
     for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, goose: 0, guest: 0, tow: "", trailer: "", tale: new Tale() });
     for (const [id, m] of this.meta) { m.task = null; m.brain = newBrain(); m.grudge = ""; m.quiet = 0; m.began = !!s.players.get(id)?.inGame; }
     s.spills.clear(); s.gold = ""; s.goldIn = 0; s.wind = 0; s.shop.clear();
-    s.shift = 1; s.stage = "shift"; s.clock = this.mode.shift; this.days = this.mode.order.split(/\s+/).flatMap((w) => { const all = w.split("|").filter((x) => WEATHERS.includes(x)); return all.length ? [all[Math.floor(this.rng() * all.length)] as Weather] : []; });
+    s.shift = 1; s.stage = "shift"; s.clock = this.long; this.days = this.mode.order.split(/\s+/).flatMap((w) => { const all = w.split("|").filter((x) => WEATHERS.includes(x)); return all.length ? [all[Math.floor(this.rng() * all.length)] as Weather] : []; });
     s.weather = this.weatherOf(1); s.next = this.weatherOf(2);
     this.jobs.reset();
     this.traffic.reset();
@@ -253,6 +253,8 @@ export class TruckSim extends Match<Player, Content, Meta> {
     // Gusts that you can feel coming.
     s.wind = Math.sin(this.gust * 0.7) * Math.max(0, Math.sin(this.gust * 0.23 + 1)) * 1.1;
   }
+  /** Seconds of a shift. As a round in Party or War it gets no more than it is given. */
+  get long(): number { const { shift, timeLimit } = this.mode; return this.single && timeLimit > 0 ? Math.min(shift, timeLimit) : shift; }
   private stages(dt: number): void {
     const s = this.state, mode = this.mode;
     s.clock -= dt;
@@ -267,7 +269,7 @@ export class TruckSim extends Match<Player, Content, Meta> {
       for (const [id, p] of s.players) { p.picked = 0; p.v = p.u = p.yaw = 0; this.meta.get(id)!.task = null; p.tug = 0; p.thief = ""; }
     } else {
       for (const p of s.players.values()) { if (p.picked && s.shop[p.picked - 1]) { p.kos = Math.max(0, p.kos - this.priceOf(p.picked)); p.gear = s.shop[p.picked - 1]; } p.earned = 0; p.tank = 1; p.safe = 2; }
-      s.shift++; s.stage = "shift"; s.clock = mode.shift; s.weather = this.weatherOf(s.shift); s.next = this.weatherOf(s.shift + 1);
+      s.shift++; s.stage = "shift"; s.clock = this.long; s.weather = this.weatherOf(s.shift); s.next = this.weatherOf(s.shift + 1);
       this.jobs.newShift(); this.traffic.fill(); this.wayside.newShift();
     }
     this.fx("stage", s.stage, { x: 0, y: 0 }, s.shift);
