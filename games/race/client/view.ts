@@ -45,7 +45,7 @@ export class View {
     if (innerWidth !== this.w || innerHeight !== this.h) { this.w = innerWidth; this.h = innerHeight; this.camera.aspect = this.w / Math.max(1, this.h); this.camera.updateProjectionMatrix(); this.studio.resize(this.w, this.h, this.phone); }
     this.time += dt;
     this.world?.update(state, dt); this.things?.update(state, dt);
-    this.cars.update(list, state, content, dt);
+    this.cars.update(list, state, content, dt, this.camera, this.track);
     const o = list.find((q) => q.id === this.target) ?? list[0];
     if (tour || !o) this.chase.tour(this.camera, this.track, this.time, content); else this.chase.update(this.camera, o, content, dt, this.show.fx.trauma);
     this.show.update(list, content, this.camera, dt);
