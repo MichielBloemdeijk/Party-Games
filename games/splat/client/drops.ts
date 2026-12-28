@@ -56,7 +56,7 @@ export class Drops {
   /** Marks that still have to land: when, where, which way, how big and which colour. */
   private marks: { at: number; p: THREE.Vector3; n: THREE.Vector3; size: number; color: string }[] = [];
   private work: Paintwork; private c = new THREE.Color();
-  private dirty = false;
+  private sent = 0;
 
   constructor(scene: THREE.Scene, work: Paintwork) {
     this.work = work;
@@ -105,7 +105,6 @@ export class Drops {
       const off = 0.02 * Math.min(1, size * 8) * (2 + Math.random() * 6), o = thread ? 0 : off; this.from.set([x + (vx / (s + 0.1)) * o, y + (Math.random() - 0.4) * o, z + (vz / (s + 0.1)) * o, now + (thread ? 0 : Math.random() * 0.05)], j); this.speed.set([vx, vy, vz, g], j); this.kind.set([Math.min(0.13, r), Math.max(0.05, last), thread ? 0.75 + Math.random() * 0.25 : Math.random() * 0.35 * Math.min(1, speed / 6), Math.random()], j); this.c.toArray(this.tint, k * 3);
       this.ends[k] = now + last; this.top = Math.max(this.top, k + 1);
     }
-    this.dirty = true;
   }
   /** A ring of paint that jumps up from the ground, `size` wide. */
   splash(x: number, y: number, z: number, size: number, color: string, time = 0.36): void {
@@ -119,9 +118,22 @@ export class Drops {
   /** `mark` puts paint where drops landed. */
   update(dt: number, mark: (p: THREE.Vector3, n: THREE.Vector3, size: number, color: string) => void = (p, n, size, color) => this.work.splat(p, n, size, color, 0)): void {
     const now = (this.now.value += dt);
-    if (this.dirty) { this.dirty = false; this.send(this.geo, ["from", "speed", "kind", "tint"]); }
     while (this.top && this.ends[this.top - 1] < now) this.top--;
-    if (!this.top) this.next = 0;
+    if (!this.top) this.next = this.sent = 0;
+    // The shader moves existing drops. Upload only new arrivals, in two pieces if the ring wraps.
+    if (this.next > this.sent) {
+      const count = Math.min(MOST, this.next - this.sent), start = count === MOST ? 0 : this.sent % MOST;
+      const first = Math.min(count, MOST - start);
+      for (const key of ["from", "speed", "kind", "tint"]) {
+        const a = this.geo.getAttribute(key) as THREE.InstancedBufferAttribute;
+        // Keep pending ranges from skipped frames unless we started over or replaced every slot.
+        if (!this.sent || count === MOST) a.clearUpdateRanges();
+        a.addUpdateRange(start * a.itemSize, first * a.itemSize);
+        if (count > first) a.addUpdateRange(0, (count - first) * a.itemSize);
+        a.needsUpdate = true;
+      }
+      this.sent = this.next;
+    }
     this.geo.instanceCount = this.top; this.mesh.visible = this.top > 0; this.crowns.visible = this.crownEnd > now; if (!this.crowns.visible) this.crown = 0;
     let most = 10;
     for (let i = this.marks.length - 1; i >= 0 && most; i--) { const m = this.marks[i]; if (m.at > now) continue; mark(m.p, m.n, m.size, m.color); this.marks[i] = this.marks[this.marks.length - 1]; this.marks.pop(); most--; }
