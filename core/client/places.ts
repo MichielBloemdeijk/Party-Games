@@ -113,7 +113,7 @@ const BUILD: Record<Place, Build> = {
     c.add(lathe([[1.7, 0], [1.75, 0.6], [1.55, 1.5], [1.0, 2.15], [0.001, 2.4]], 36), "#cdd3ee", -2.9, 0.1, -3.1, { top: "#ffffff" }); c.add(hoop(1.72, 0.1), "#ff5f57", -2.9, 0.85, -3.1, { turn: [Math.PI / 2, 0, 0] });
     c.add(bevel(0.9, 1.3, 0.3, 0.1), INK, -2.3, 0.78, -1.62, { turn: [0, 0.35, 0], top: "#4a3a8c" }); for (let i = 0; i < 3; i++) c.add(ball(14), "#8ff0ff", -3.95 + i * 0.52, 1.35 + (i === 1 ? 0.1 : 0), -1.75 + (i - 1) * 0.14, { size: [0.17, 0.17, 0.08], glow: 1.5 });
     // Crates and shells.
-    for (const [x, y, z, r, q] of [[3.1, 0.24, 0.9, 0.4, 0.85], [3.7, 0.24, 0.1, -0.2, 0.75], [3.35, 1.07, 0.5, 0.9, 0.6]]) { c.add(bevel(q, q, q, 0.06), "#a5672e", x, y + q / 2, z, { turn: [0, r, 0], top: "#e2a45c" }); }
+    for (const [x, y, z, r, q] of [[3.2, 0.24, 0.35, 0.4, 0.85], [3.85, 0.24, -0.45, -0.2, 0.75], [3.5, 1.07, -0.05, 0.9, 0.6]]) { c.add(bevel(q, q, q, 0.06), "#a5672e", x, y + q / 2, z, { turn: [0, r, 0], top: "#e2a45c" }); }
     s.root.add(c.bake());
     const dish = new Clay(); dish.add(lathe([[0.001, 0], [0.5, 0.08], [0.85, 0.32], [0.95, 0.5], [0.9, 0.53], [0.79, 0.38], [0.46, 0.15], [0.001, 0.07]], 32), "#e9ecfb", 0, 0, 0, { top: "#ffffff" }); dish.add(rod(0.03, 0.7, 0.02, 8), "#ff5f57", 0, 0.4, 0); dish.add(ball(10), "#ff7b6b", 0, 0.78, 0, { size: 0.09, glow: 2.4 }); const d = dish.bake(); d.position.set(-2.9, 2.55, -3.1); s.root.add(d);
     const map = new THREE.Group(); map.position.set(0.2, 2.35, -1.4); s.root.add(map);
@@ -182,7 +182,7 @@ const BUILD: Record<Place, Build> = {
     for (const q of [-0.7, 0.7]) more.add(rod(0.05, 2.1, 0.05, 8), "#8a4f22", 2.75 + q * 0.82, 1.1, -0.95 + q * 0.56);
     [["#ff5f5f", 1.9, 1.35], ["#57b6ff", 2.35, 1.05], ["#ffd23f", 2.6, 1.5]].forEach(([col, x, z]) => { more.add(lathe([[0.2, 0], [0.24, 0.36], [0.25, 0.38]], 22, false), "#b8bfd8", x as number, 0.24, z as number, { metal: true, top: "#ffffff" }); more.add(puck(0.22, 0.05, 0.02), col as string, x as number, 0.6, z as number, { top: col as string }); more.add(lathe([[0.05, 0], [0.09, 0.1], [0.05, 0.2]], 10), col as string, (x as number) + 0.2, 0.36, (z as number) + 0.14, { top: col as string }); });
     s.root.add(more.bake());
-    toys("ship").whenReady(() => { const t = new Clay(); t.toy("ship", "sofa", ["#ff7a9a"], -2.55, 0.22, 1.0, { turn: [0, 0.95, 0], size: 0.85 }); t.toy("ship", "plant", [], 3.35, 0.05, 0.4, { size: 1.2 }); s.root.add(t.bake()); });
+    toys("ship").whenReady(() => { const t = new Clay(); t.toy("ship", "sofa", ["#ff7a9a"], -3.05, 0.22, 0.15, { turn: [0, 1.0, 0], size: 0.85 }); t.toy("ship", "plant", [], 3.35, 0.05, 0.4, { size: 1.2 }); s.root.add(t.bake()); });
     const spot = w.beam("#fff0d0", 5.6, 1.35, 0.34); spot.position.set(0, 5.8, 0.4); s.root.add(spot);
     s.lamps.push({ x: 0, y: 3, z: 0.6, color: "#fff0cf", size: 0, pool: 2.4, floor: 0.27, power: 0.9 }, { x: -1.2, y: 1.9, z: -1.5, color: WARM, size: 1.4, pool: 0, power: 0.4 }, { x: 1.2, y: 1.9, z: -1.5, color: WARM, size: 1.4, pool: 0, power: 0.4 }, { x: 2.7, y: 2.5, z: -0.3, color: WARM, size: 0, pool: 1.8, floor: 0.25, power: 0.5 }, { x: -2.6, y: 2, z: 0.4, color: "#ff9ac0", size: 0, pool: 1.9, floor: 0.25, power: 0.5 });
   },

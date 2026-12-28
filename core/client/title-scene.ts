@@ -4,7 +4,7 @@ import { Actor, type Doing } from "./actor.ts";
 import { COLORS } from "./character.ts";
 import { menuSounds, tune } from "./menu-sounds.ts";
 import { loadModels } from "./models.ts";
-import { PartyPlanet, round, type Place } from "./party-planet.ts";
+import { LANE, PartyPlanet, round, type Place } from "./party-planet.ts";
 import { SHOTS, furnish, parts } from "./places.ts";
 
 const HOME: Place[] = ["sign", "party", "war", "arcade", "mirror"];
@@ -35,7 +35,7 @@ export class TitleScene {
     const w = (this.world = new PartyPlanet(canvas, HOME, start)); furnish(w, HOME); this.aim(); w.cut();
     this.ready = loadModels().then(() => { this.people(); });
     const logo = parts.logo!;
-    logo.onLand = (x, y, last) => { menuSounds.thump(this.thumps++ % 10, last); if (w.place !== "sign") return; w.effects.dust(x, 0.4, last ? 10 : 5, { y: y + 0.1, color: "#ffe9c4", size: 0.7 }); w.effects.shake(last ? 0.42 : 0.16); this.friends.forEach((f) => { if (Math.abs(f.a.obj.position.x - x) < 3) f.a.poke(6); }); };
+    logo.onLand = (x, y, last) => { menuSounds.thump(this.thumps++ % 10, last); if (w.place !== "sign") return; w.puffs.add(x, y, 0.3, last ? 12 : 7, last ? 2.2 : 1.7, "#ffe9c4"); w.effects.shake(last ? 0.42 : 0.16); this.friends.forEach((f) => { if (Math.abs(f.a.obj.position.x - x) < 3) f.a.poke(6); }); };
     let from: number | null = null;
     canvas.addEventListener("pointerdown", (e) => { from = e.clientX; this.tap(e.clientX, e.clientY); });
     addEventListener("pointermove", (e) => { if (from === null) return; this.spin += (e.clientX - from) * 0.013; from = e.clientX; });
@@ -92,8 +92,10 @@ export class TitleScene {
       if (this.busy) {
         // The ground comes by below your feet.
         this.busy += dt; h.roll = w.moving ? Math.sign(w.speed || 1) * Math.min(4.6, 2 + Math.abs(w.speed) * 3) : 0;
-        const [x, y, z] = STAND[w.place], k = 1 - Math.exp(-dt * 5); h.obj.position.x += (x - h.obj.position.x) * k; h.obj.position.z += (z - h.obj.position.z) * k; h.obj.position.y += (y + Math.min(0.5, Math.abs(w.speed) * 0.2) - h.obj.position.y) * k;
-        if (!w.moving && this.busy > 0.35) { this.busy = 0; h.roll = 0; this.stand(); h.poke(7); h.do(w.place === "mirror" ? "look" : "wave"); w.effects.dust(h.obj.position.x, h.obj.position.z, 5, { y: h.obj.position.y }); this.arrive?.(); this.arrive = null; }
+        // They run in front of everything that stands there, and walk to their own spot when the planet has nearly stopped.
+        const [x, y, z] = STAND[w.place], near = w.left < 0.16, k = 1 - Math.exp(-dt * (near ? 6 : 9)), at = h.obj.position, lane = w.site("sign").root.visible && w.off("sign") < 0.5 ? 3.5 : LANE;
+        at.x += (x - at.x) * k * 0.6; at.z += ((near ? z : Math.max(z, lane)) - at.z) * k; const low = near ? y : w.footing(at.x, at.z); at.y += (low - at.y) * (1 - Math.exp(-dt * 16));
+        if (!w.moving && this.busy > 0.35) { this.busy = 0; h.roll = 0; this.stand(); h.poke(7); h.do(w.place === "mirror" ? "look" : "wave"); w.puffs.add(h.obj.position.x, h.obj.position.y, h.obj.position.z, 6, 0.8); this.arrive?.(); this.arrive = null; }
       } else if (!h.doing && Math.random() < dt * 0.22) h.do(w.place === "party" ? "dance" : w.place === "mirror" ? "look" : (["look", "wave", "jump"] as const)[Math.floor(Math.random() * 3)]);
       if (w.place === "mirror") { h.face = this.spin; parts.mirror!.plate.rotation.y = this.spin; }
       h.update(dt, beat);

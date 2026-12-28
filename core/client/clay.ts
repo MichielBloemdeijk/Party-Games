@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { surface } from "./surface.ts";
-import { solid } from "./device.ts";
+import { software, solid } from "./device.ts";
 import { toys, type Dyes } from "./toys.ts";
 
 export interface Put {
@@ -10,7 +10,17 @@ export interface Put {
   /** Gives light, this many times as bright as white. */ glow?: number;
   /** Shines like polished metal. */ metal?: boolean;
 }
-const paint = () => surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.35, rough: 0.5 });
+/**
+ * Where something round gets steep, the pattern of a surface is laid on from another side. Seen at a low angle that gives a line of black and white dots.
+ * This leaves the bumps out wherever they would be steeper than the thing itself. For every surface in the menus.
+ */
+export function calm<T extends THREE.Material>(m: T): T {
+  if (software || m.userData.calm) return m;
+  m.userData.calm = true; const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (sh, r) => { before.call(m, sh, r); sh.fragmentShader = sh.fragmentShader.replace("normal = normalize(max(abs(det), 1e-9) * normal - g);", "if (length(g) < abs(det)) normal = normalize(max(abs(det), 1e-9) * normal - g);"); };
+  m.customProgramCacheKey = () => `${key}-calm`; return m;
+}
+const paint = () => calm(surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.35, rough: 0.5 }));
 let shiny: THREE.Material | null = null, bright: THREE.Material | null = null;
 const metal = () => (shiny ??= solid({ vertexColors: true, roughness: 0.28, metalness: 0.72 }));
 const light = () => (bright ??= new THREE.MeshBasicMaterial({ vertexColors: true }));

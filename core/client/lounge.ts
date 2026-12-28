@@ -71,7 +71,7 @@ export class Lounge {
       if (!b) {
         const a = new Actor(p.color, p.skin); b = { ...p, a, key: "", told: false, mood: 1 + Math.random() * 5, gone: 0, bumped: 0 }; this.all.set(p.id, b); this.world.scene.add(a.obj); fresh = true;
         const [x, z] = this.slot(p, people); a.obj.position.set(x, FLOOR, z); a.face = -x * 0.05; a.fall((first ? 5 : 9) + i * (first ? 1.1 : 0));
-        a.onLand = (hard) => { menuSounds.land(hard); this.world.effects.dust(a.obj.position.x, a.obj.position.z, software ? 3 : 8, { y: FLOOR, color: software ? "#a58fd0" : "#ffe9ff" }); this.world.effects.ring(a.obj.position.x, a.obj.position.z, 1.2, a.color, 0.4, FLOOR + 0.05); this.push(b!, 1.5); setTimeout(() => { if (!a.doing) a.do("wave"); }, 350 + Math.random() * 300); };
+        a.onLand = (hard) => { menuSounds.land(hard); this.world.puffs.add(a.obj.position.x, FLOOR, a.obj.position.z, 8, 0.8 + hard * 0.6); this.world.effects.ring(a.obj.position.x, a.obj.position.z, 1.2, a.color, 0.4, FLOOR + 0.05); this.push(b!, 1.5); setTimeout(() => { if (!a.doing) a.do("wave"); }, 350 + Math.random() * 300); };
       } else if (b.team !== p.team && teams) { b.told = false; }
       if (b.a.wear(p.color, p.skin) && b.key) b.a.poke(6); b.key = "worn";
       if (p.ready && !b.ready) { b.a.do("jump"); this.world.effects.confetti(b.a.obj.position.x, 1.7, b.a.obj.position.z, 16, { colors: [p.color, "#8dffb0", "#ffffff"], speed: 3, up: 4 }); menuSounds.ready(); b.mood = 1; }
@@ -79,7 +79,7 @@ export class Lounge {
       if (!b.told && (order !== this.order || was !== p.team) && !b.a.falling) { const [x, z] = this.slot(p, people); if (Math.hypot(x - b.a.obj.position.x, z - b.a.obj.position.z) > 0.3) b.a.goal = { x, z }; }
     });
     if (order !== this.order) { this.order = order; this.aim(); }
-    for (const [id, b] of this.all) if (!seen.has(id)) { const at = b.a.obj.position; this.world.effects.smoke(at.x, 0.9, at.z, 8, "#ffffff", { speed: 1.5, size: 0.7 }); this.world.effects.star(at.x, 1.1, at.z, 1.3); menuSounds.unready(); b.a.dispose(); this.all.delete(id); }
+    for (const [id, b] of this.all) if (!seen.has(id)) { const at = b.a.obj.position; this.world.puffs.add(at.x, 0.9, at.z, 12, 1.2, b.color); this.world.effects.star(at.x, 1.1, at.z, 1.3); menuSounds.unready(); b.a.dispose(); this.all.delete(id); }
     // Somebody new does not know where the others went.
     if (fresh) { const m = this.me; if (m?.told) this.say({ x: m.a.obj.position.x, z: m.a.obj.position.z, now: true }); }
   }

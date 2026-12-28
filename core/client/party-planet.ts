@@ -1,10 +1,11 @@
 import * as THREE from "three";
-import { Clay, ball, lathe, puffs, rod } from "./clay.ts";
+import { Clay, ball, calm, lathe, puffs, rod } from "./clay.ts";
 import { software, solid } from "./device.ts";
 import { Effects } from "./effects.ts";
 import { Lamps, type Lamp } from "./light.ts";
 import { dice } from "./nature.ts";
 import { Planet, planetTime } from "./planet.ts";
+import { Puffs } from "./puffs.ts";
 import { Space } from "./space.ts";
 import { Studio } from "./studio.ts";
 import { surface } from "./surface.ts";
@@ -24,6 +25,10 @@ const LAMPS = 26;
 
 /** Height of the round ground, where nothing made it flat. */
 export const round = (x: number, z: number): number => Math.sqrt(ROUND * ROUND - x * x - z * z) - ROUND;
+/** Low hills all over it, -0.7 to 0.7. */
+const hilly = (n: THREE.Vector3): number => 0.5 * Math.sin(n.x * 5 + 1) * Math.sin(n.z * 6 + n.y * 3) + 0.24 * Math.sin(n.x * 11 + n.z * 9) * Math.sin(n.y * 12);
+/** Where people walk around the planet: z of the path. Nothing stands there. */
+export const LANE = 1.9;
 /** Height of the ground at a place with a floor, as seen from the middle of that place. */
 export function ground(x: number, z: number): number {
   const d = Math.hypot(x, z), a = Math.min(1.2, d / ROUND), k = THREE.MathUtils.smoothstep(d, FLAT, SLOPE), r = THREE.MathUtils.lerp(ROUND / Math.cos(a), ROUND, k);
@@ -41,6 +46,7 @@ export class PartyPlanet {
   readonly studio: Studio;
   readonly effects: Effects;
   readonly globe = new THREE.Group();
+  readonly puffs = new Puffs();
   readonly sites: Partial<Record<Place, Site>> = {};
   /** The colour of the player, on the rocket. */
   readonly paint = solid({ color: "#4cc9f0", roughness: 0.32, metalness: 0.1 });
@@ -67,7 +73,7 @@ export class PartyPlanet {
     this.studio.sky.obj.visible = false;
     this.space = new Space(this.renderer, { colors: { a: "#3f49e8", b: "#c93fd0", sun: "#ffa36b" }, seed: 12, near: 40, far: 300, clouds: 10, rocks: 50, sun: new THREE.Vector3(0.7, 0.05, -0.8) });
     this.scene.background = this.space.background; this.scene.backgroundIntensity = 1.2;
-    this.scene.add(this.space.obj, this.globe); this.effects = new Effects(this.scene);
+    this.scene.add(this.space.obj, this.globe); this.effects = new Effects(this.scene); this.scene.add(this.puffs.obj);
     const sun = new THREE.Vector3(-0.5, 0.55, 0.6);
     if (!software) {
       const giant = new Planet("gas", 26, 5, sun), ice = new Planet("ice", 7, 3, sun), moon = new Planet("toxic", 4, 4, sun);
@@ -94,21 +100,19 @@ export class PartyPlanet {
     const low = new THREE.Color("#177f78"), high = new THREE.Color("#5cba58"), path = new THREE.Color("#f3cf8e"), ups = places.filter((p) => p !== "sign").map((p) => { const a = PLACES.indexOf(p) * STEP; return new THREE.Vector3(Math.sin(a), Math.cos(a), 0); });
     for (let i = 0; i < v.count; i++) {
       n.fromBufferAttribute(v, i).normalize();
-      const hills = 0.5 * Math.sin(n.x * 5 + 1) * Math.sin(n.z * 6 + n.y * 3) + 0.24 * Math.sin(n.x * 11 + n.z * 9) * Math.sin(n.y * 12);
+      const hills = hilly(n);
       let r = ROUND + hills * 0.45, near = 0;
       for (const up of ups) {
         const a = Math.acos(Math.min(1, n.dot(up))), d = a * ROUND; if (d > SLOPE + 0.6) continue;
         const k = THREE.MathUtils.smoothstep(d, FLAT, SLOPE); near = 1 - k; r = THREE.MathUtils.lerp(ROUND / Math.cos(a), r, k);
       }
       // A path runs around the planet, from one place to the next.
-      const way = Math.abs(n.z * ROUND + Math.sin(Math.atan2(n.x, n.y) * 12) * 0.35 - 0.4), on = (1 - THREE.MathUtils.smoothstep(way, 1.0, 1.35)) * (1 - near * 0.6);
+      const way = Math.abs(n.z * ROUND + Math.sin(Math.atan2(n.x, n.y) * 12) * 0.35 - LANE + 0.2), on = (1 - THREE.MathUtils.smoothstep(way, 1.0, 1.35)) * (1 - near * 0.6);
       c.copy(low).lerp(high, THREE.MathUtils.clamp(0.55 + hills * 0.9 + near * 0.2, 0, 1)).lerp(path, on * 0.9).toArray(rgb, i * 3);
       n.multiplyScalar(r); v.setXYZ(i, n.x, n.y, n.z);
     }
     g.setAttribute("color", new THREE.BufferAttribute(rgb, 3)); g.computeVertexNormals();
-    const ground = surface("grass", { color: "#ffffff", own: true, vertexColors: true, size: 1 }), before = ground.onBeforeCompile, key = ground.customProgramCacheKey();
-    // Where a ball gets steep, the pattern is laid on from another side. Without this, that shows as a thin line of dark dots.
-    if (!software && !key.endsWith("-ball")) { ground.onBeforeCompile = (sh, r) => { before.call(ground, sh, r); sh.fragmentShader = sh.fragmentShader.replace("normal = normalize(max(abs(det), 1e-9) * normal - g);", "if (length(g) < abs(det)) normal = normalize(max(abs(det), 1e-9) * normal - g);"); }; ground.customProgramCacheKey = () => `${key}-ball`; }
+    const ground = calm(surface("grass", { color: "#ffffff", own: true, vertexColors: true, size: 1 }));
     const m = new THREE.Mesh(g, ground); m.receiveShadow = true; this.globe.add(m);
     // Its air, as a soft edge against the dark.
     if (software) return;
@@ -122,11 +126,11 @@ export class PartyPlanet {
     const rnd = dice(7), up = new THREE.Vector3(0, 1, 0), n = new THREE.Vector3(), q = new THREE.Quaternion(), spin = new THREE.Quaternion(), m = new THREE.Matrix4(), s = new THREE.Vector3();
     const spots = places.map((p) => PLACES.indexOf(p) * STEP);
     const sow = (shape: THREE.BufferGeometry, count: number, size: [number, number], ok: (z: number, near: number) => boolean, shadow: boolean, tints?: string[], y = 0) => {
-      const look = surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.3, rough: 0.7 }), parts: { m: THREE.Matrix4; c: THREE.Color }[][] = Array.from({ length: PLACES.length }, () => []); let k = 0;
+      const look = calm(surface("paint", { color: "#ffffff", own: true, vertexColors: true, wear: 0.3, rough: 0.7 })), parts: { m: THREE.Matrix4; c: THREE.Color }[][] = Array.from({ length: PLACES.length }, () => []); let k = 0;
       for (let i = 0; i < count * 30 && k < count; i++) {
         const a = rnd() * Math.PI * 2, z = (rnd() * 2 - 1) * 14.5; n.set(Math.sin(a), Math.cos(a), 0).multiplyScalar(Math.sqrt(ROUND * ROUND - z * z)).setZ(z);
         let near = 99; for (const at of spots) near = Math.min(near, Math.hypot(Math.atan2(Math.sin(a - at), Math.cos(a - at)) * Math.hypot(n.x, n.y), z));
-        const way = Math.abs(z - 0.4); if (near < FLAT + 0.9 || way < 1.7 || !ok(z, near)) continue;
+        const way = Math.abs(z - LANE); if (near < FLAT + 0.9 || way < 1.8 || !ok(z, near)) continue;
         const r = ROUND - 0.12 + y; n.setLength(r); q.setFromUnitVectors(up, s.copy(n).normalize()); spin.setFromAxisAngle(up, rnd() * 6.3);
         const w = size[0] + (size[1] - size[0]) * rnd(); m.compose(n, q.clone().multiply(spin), s.set(w, w * (0.85 + 0.3 * rnd()), w)); parts[(Math.round(a / STEP) + PLACES.length) % PLACES.length].push({ m: m.clone(), c: new THREE.Color(tints?.[Math.floor(rnd() * tints.length)] ?? "#ffffff") }); k++;
       }
@@ -151,6 +155,15 @@ export class PartyPlanet {
   }
 
   // ---------------------------------------------------------------- travelling
+  /** Height of whatever is below somebody who stands in the world, also while the planet rolls: hills, slopes, and the floors of the places. */
+  footing(x: number, z: number): number {
+    const n = TMP.set(x, ROUND, z).normalize().applyAxisAngle(AXIS, -this.turn); let r = ROUND + hilly(n) * 0.45, up = 0;
+    for (const p of PLACES) {
+      if (!this.sites[p] || p === "sign") continue; const a = PLACES.indexOf(p) * STEP, off = Math.acos(Math.min(1, n.x * Math.sin(a) + n.y * Math.cos(a))), d = off * ROUND; if (d > SLOPE) continue;
+      r = THREE.MathUtils.lerp(ROUND / Math.cos(off), r, THREE.MathUtils.smoothstep(d, FLAT, SLOPE)); up = 0.28 * (1 - THREE.MathUtils.smoothstep(d, 4.2, 4.6));
+    }
+    return Math.sqrt(Math.max(0, r * r - x * x - z * z)) - ROUND + up;
+  }
   /** Goes to another place, over the shorter side. Returns which way: 1 is to the right. */
   go(place: Place, jump = false): number {
     const want = PLACES.indexOf(place) * STEP, d = Math.atan2(Math.sin(want - this.goal), Math.cos(want - this.goal));
@@ -158,6 +171,9 @@ export class PartyPlanet {
     if (jump) { this.turn = this.goal; this.speed = 0; }
     return Math.sign(d);
   }
+  /** How far it still has to roll, and how far a place is from the top. In radians. */
+  get left(): number { return Math.abs(this.goal - this.turn); }
+  off(p: Place): number { const a = this.turn - PLACES.indexOf(p) * STEP; return Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); }
   get moving(): boolean { return Math.abs(this.goal - this.turn) > 0.06; }
   /** Cuts to the shot at once. */
   cut(): void { this.view.from.set(...this.shot.from); this.view.to.set(...this.shot.to); this.view.fov = this.shot.fov; }
@@ -199,7 +215,7 @@ export class PartyPlanet {
     v.from.lerp(TMP.set(...s.from), k); v.to.lerp(TMP.set(...s.to), k); v.fov += (s.fov - v.fov) * k;
     this.camera.position.copy(v.to).lerp(v.from, back); this.camera.position.x += Math.sin(this.time * 0.23) * 0.02 * v.from.z; this.camera.position.y += Math.sin(this.time * 0.31) * 0.008 * v.from.z;
     this.camera.fov = v.fov; this.camera.lookAt(v.to); this.camera.rotation.z += this.speed * 0.018;
-    this.effects.update(dt);
+    this.effects.update(dt); this.puffs.update(dt);
     before?.();
     if (software && this.skip++ % 3) return;
     const w = this.canvas.clientWidth || innerWidth, h = this.canvas.clientHeight || innerHeight, size = `${w} ${h} ${phone}`;
@@ -211,4 +227,4 @@ export class PartyPlanet {
   }
   dispose(): void { this.studio.dispose(); this.space.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
-const TMP = new THREE.Vector3();
+const TMP = new THREE.Vector3(), AXIS = new THREE.Vector3(0, 0, 1);
