@@ -55,6 +55,8 @@ The card stays for nine seconds, and two more for every law and for a stake. Eve
 
 ## The order
 
+During play each `.gh-row` has the player’s `data-id` and current `data-place`. Use these when watching a round from another page. On phones the board keeps your own row in the corner whatever your place is, and hides some other rows.
+
 There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, or if they are still just as good after that, they share the place, also the first one. The ending has room for two or three winners. Don't toss a coin: nobody can see why they lost.
 
 ## What is at stake
@@ -63,7 +65,7 @@ When another game asked for the round it can say what it is about, with `stake` 
 
 Whoever asks can fill in:
 
-- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, and the ending as a strip: "5th lost to 1st, you lose Noodle". `tied` is what it says when they shared the place, `ties` who gets it then, by rival, and `behind` how many points you are behind each of them, so that "you pass Juno" is only there when it is true. `{foe}` in a text becomes a name. `duelOf()` decides how it ended.
+- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, and the ending as a strip: "5th lost to 1st, you lose Noodle". `top` is the last place that still works, and `tops` says that per foe when it differs. `tied` is what it says when they shared the place, `ties` who gets it then, by rival, and `behind` how many points you are behind each of them, so that "you pass Juno" is only there when it is true. `{foe}` in a text becomes a name. `duelOf()` decides how it ended.
 - `spoils`: what the winner of the round always gets, like "+10 points". It is stamped below their name.
 - `planet`: the two colours of what they play for. It is drawn wherever its name is, because a name like Mopsy could be somebody. `pays`: what every place gets. `payOf()` shares it between people with the same place.
 - `title` and `prize` ("Battle for Grumble", "takes Grumble") for everybody without a goal of their own, with who can win it (`wants`) and who has it (`holder`, `keeps`). `takerOf()` decides who gets it.

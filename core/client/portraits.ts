@@ -11,7 +11,7 @@ export function studio(scene: THREE.Scene): void {
 }
 export const still = { vx: 0, vy: 0, dashing: false, dashDir: 0, fall: 0, flash: 0, kick: 0, reloading: false, cheer: false, size: 1, bare: true };
 
-const SIZE = 144, done = new Map<string, Promise<string>>();
+const SIZE = 256, done = new Map<string, Promise<string>>();
 let tools: { renderer: THREE.WebGLRenderer; scene: THREE.Scene; camera: THREE.PerspectiveCamera } | null = null, queue: Promise<unknown> = Promise.resolve();
 /** A picture of the head and shoulders of somebody, as an address for an image. The same person is only drawn once. */
 export function portrait(color: string, skin: SkinDef): Promise<string> {

@@ -11,8 +11,8 @@ const read = (z: number, y = 0.1): Use => ({ x: 0, y, z, label: "Read it out lou
 
 /** `home` means that you can put it on your planet, `war` that it came out of a war: then you can move it, but not throw it away. */
 export const GARDEN = {
-  tree: { name: "Tree", home: true, mass: 1, solids: [[0, 0, 0.3, 3]], uses: [show(1.1, "Shake the tree", "An apple. On your head.", "A bird looks at you. It is not impressed.", "Somebody's sock.", "That was the last apple.")] },
-  pine: { name: "Pine", home: true, mass: 1, solids: [[0, 0, 0.35, 3]] },
+  tree: { name: "Tree", home: true, mass: 1, solids: [[0, 0, 0.7, 3]], uses: [show(1.1, "Shake the tree", "An apple. On your head.", "A bird looks at you. It is not impressed.", "Somebody's sock.", "That was the last apple.")] },
+  pine: { name: "Pine", home: true, mass: 1, solids: [[0, 0, 0.6, 3]] },
   palm: { name: "Palm", home: true, mass: 1, solids: [[0, 0, 0.25, 3]], uses: [show(1.1, "Shake the palm", "A coconut. That could have been your head.", "The coconut was the best part of it.", "It shakes you back.")] },
   bush: { name: "Bush", home: true, mass: 1, solids: [[0, 0, 0.45, 0.7]] },
   cactus: { name: "Cactus", home: true, mass: 1, solids: [[0, 0, 0.35, 1.7]], uses: [show(1, "Hug the cactus", "That was a mistake.", "Again? Really?", "It likes you. It has its own way to show it.")] },
@@ -22,7 +22,7 @@ export const GARDEN = {
   fence: { name: "Fence", home: true, mass: 1, solids: row(4, 0.42, 0.14, 0.8) },
   pond: { name: "Pond", home: true, mass: 1, solids: [], uses: [{ x: 0, y: 0, z: 0.3, label: "Jump in", does: "splash", says: ["Everybody is wet now.", "The duck would like you to stop.", "Splash!"] }] },
   campfire: {
-    name: "Campfire", home: true, mass: 1, solids: [[0, 0, 0.55, 0.8]],
+    name: "Campfire", home: true, mass: 1, solids: [[0, 0, 0.62, 1.4]],
     uses: [{ x: 0, y: 0, z: 0.35, label: "Sit by the fire", does: "warm" }, { x: 0, y: 0, z: 1.3, label: "Sing along", does: "sing", says: ["You sing. The fire sings along.", "That note does not exist.", "Somewhere a dog starts to howl."] }],
   },
   gardenbench: { name: "Garden bench", home: true, mass: 1, solids: row(3, 0.5, 0.3, 0.9), uses: [{ x: 0, y: 0.1, z: 0.6, label: "Sit down", does: "rest" }] },

@@ -42,7 +42,7 @@ function height(ship: Ship, r: Room): number {
 /** How far the fingers come down over the edge of the roof. A head inside still sees out below them. */
 const OVER = 0.85;
 /** The hand, with the middle of the roof at 0. Fingers hang on the side of +z and the thumb on the other. `high` is where the palm starts. */
-class Hand {
+export class Hand {
   readonly obj = new THREE.Group();
   private fingers: THREE.Group; private thumb: THREE.Group;
   constructor(color: string, high: number) {

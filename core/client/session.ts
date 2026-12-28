@@ -58,9 +58,9 @@ export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 
 async function connect(game: string): Promise<Room> {
-  const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color");
+  const client = new Client(`${location.origin.replace(/^http/, "ws")}/play/${game}`), color = saved("color"), tint = new URLSearchParams(location.search).get("tint");
   for (;;) {
-    const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined };
+    const me = { uid: playerCode, name: saved("name"), cls: saved(`${game}-class`), skin: saved("skin"), color: color ? Number(color) : undefined, tint: tint ? Number(tint) : undefined };
     try { return await (round ? client.joinById(round, me) : client.join(roomOf(game), me)); }
     catch (e) {
       // It is over already.

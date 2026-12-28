@@ -1,6 +1,7 @@
-import { adrift, connected, enginesOf, newRoom, plainPiece, weightOf } from "./build.ts";
+import { adrift, connected, enginesOf, looseOf, newRoom, plainPiece, weightOf } from "./build.ts";
 import { GRID, SIDES, roomAt, type Deck } from "./deck.ts";
 import { C, partOf } from "./parts.ts";
+import { counted, isBridge } from "./bridge.ts";
 import { isSeat } from "./pieces.ts";
 import { PLACES } from "./places.ts";
 import { Piece, Ship, Sticker, type Fx, type Placing, type Player, type Room, type ShipState } from "./schema.ts";
@@ -11,7 +12,7 @@ import { authorOf, plain, type StickerData } from "./stickers.ts";
 // The owner never really loses it. The room is only lent, with everything in it kept in a box here, and it always comes home.
 
 /** A room with everything in it, and where it was. Stickers are on number 0, the room itself, or on a piece from 1. */
-export interface Box { part: string; color: number; look: number; x: number; y: number; pieces: (Placing & { auto: number; on: boolean })[]; stickers: (StickerData & { who: string })[] }
+export interface Box { part: string; color: number; look: number; theme?: number; x: number; y: number; pieces: (Placing & { auto: number; on: boolean })[]; stickers: (StickerData & { who: string })[] }
 /** `thief` is "" while the room floats in space or waits for a place at home. */
 export interface Loan { id: number; owner: string; name: string; bot: boolean; thief: string; left: number; box: Box }
 export interface Stolen { next: number; session: number; age: number; by: Record<string, number>; of: Record<string, number>; loans: Loan[] }
@@ -41,7 +42,7 @@ const toSpace = (s: Ship, x: number, y: number): [number, number] => { const c =
 /** Puts what is in a box on a ship, at a square of its floor plan. */
 function unpack(s: Ship, box: Box, x: number, y: number, uid: () => string): Room {
   const room = newRoom({ part: box.part, x, y }), ids = [uid()], dx = (x - box.x) * C * 1000, dy = (y - box.y) * C * 1000;
-  room.color = box.color; room.look = box.look;
+  room.color = box.color; room.look = box.look; room.theme = box.theme ?? 0;
   s.rooms.set(ids[0], room);
   for (const q of box.pieces) { const p = Object.assign(new Piece(), q), id = uid(); p.x += dx; p.y += dy; ids.push(id); s.pieces.set(id, p); }
   for (const { who, ...q } of box.stickers) if (ids[q.to]) s.stickers.set(uid(), Object.assign(new Sticker(), q, { to: Number(ids[q.to]), by: authorOf(s, who) }));
@@ -91,18 +92,18 @@ export class Thief {
     if (!this.crew(into).length) return "Nobody is aboard there. That would be too easy.";
     if ((this.ledger.of[into] ?? 0) >= S.perShip) return `${owner.name} has lost enough for now.`;
     if ((this.ledger.by[from] ?? 0) >= S.perThief) return "You have stolen enough for now.";
-    if (a.rooms.size >= R.rooms) return "Your ship is full. Fold up a room first.";
+    if (counted(a).length >= R.rooms) return "Your ship is full. Fold up a room first.";
     return "";
   }
   /** Is there still place on this ship for a room like that? */
   private fits(a: Ship, r: Room): boolean {
     const R = this.host.rules, def = partOf(r.part);
-    return a.rooms.size < R.rooms && a.pieces.size + def.set.length < R.pieces && weightOf(a) + 60 < R.weight && (def.kind !== "engine" || enginesOf(a).length < R.engines);
+    return !isBridge(r) && counted(a).length < R.rooms && looseOf(a) + def.set.length < R.pieces && weightOf(a) + 60 < R.weight && (def.kind !== "engine" || enginesOf(a).length < R.engines);
   }
   /** Takes a room out of a ship, unless the ship needs it. */
   private cut(id: string, key: string): Box | null {
     const s = this.host.state.ships.get(id)!, r = s.rooms.get(key)!, seat = seatOf(s), at = `${r.x},${r.y}`, rest = [...s.rooms.values()].filter((q) => q !== r);
-    if (r.loan || !seat || squareOf(seat) === at || rest.length < this.host.steal.rest) return null;
+    if (r.loan || isBridge(r) || !seat || squareOf(seat) === at || rest.filter((q) => !isBridge(q)).length < this.host.steal.rest) return null;
     const home = rest.find((q) => `${q.x},${q.y}` === squareOf(seat));
     if (!home || connected(rest, home).length < rest.length) return null;
     const stickers = [...s.stickers].sort((a, b) => Number(a[0]) - Number(b[0])).map(([, q]) => ({ ...plain(q), who: s.authors[q.by] ?? id })), took: [string, Piece][] = [];
@@ -116,7 +117,7 @@ export class Thief {
     });
     if (!ok) return null;
     const ids = [key, ...took.map(([k]) => k)];
-    return { part: r.part, color: r.color, look: r.look, x: r.x, y: r.y, pieces: took.map(([, p]) => ({ ...plainPiece(p), auto: p.auto, on: p.on })), stickers: stickers.flatMap((q) => { const to = ids.indexOf(String(q.to)); return to < 0 ? [] : [{ ...q, to }]; }) };
+    return { part: r.part, color: r.color, look: r.look, ...(r.theme ? { theme: r.theme } : {}), x: r.x, y: r.y, pieces: took.map(([, p]) => ({ ...plainPiece(p), auto: p.auto, on: p.on })), stickers: stickers.flatMap((q) => { const to = ids.indexOf(String(q.to)); return to < 0 ? [] : [{ ...q, to }]; }) };
   }
   private float(from: string, into: string, box: Box): void {
     const { state, steal: S } = this.host, owner = state.players.get(into)!, b = state.ships.get(into)!, a = state.ships.get(from)!, w = new Ship();
@@ -165,7 +166,7 @@ export class Thief {
       w.hook = "";
       if ((f.left -= dt) <= 0) { this.sink(key); this.home(f.loan, "drifted back by itself"); continue; }
       if (f.free) continue;
-      const near = [...state.ships].filter(([id, s]) => far(s) < S.hook && !s.at && this.crew(id).some(([, p]) => p.seat && !p.bot) && (id === f.loan.owner || !this.barred(id, s, f.loan))).sort((p, q) => far(p[1]) - far(q[1]))[0];
+      const near = [...state.ships].filter(([id, s]) => far(s) < S.hook && !s.at && this.crew(id).some(([, p]) => p.seat && !p.bot && isSeat(s.pieces.get(String(p.seat))?.what ?? "")) && (id === f.loan.owner || !this.barred(id, s, f.loan))).sort((p, q) => far(p[1]) - far(q[1]))[0];
       if (near) { w.hook = near[0]; this.host.emit({ k: "hook", id: key, ship: near[0] }); }
     }
     if ((this.beat += dt) < 0.5) return;
@@ -201,7 +202,7 @@ export class Thief {
   /** Puts a room on a ship, on the free square closest to `at` where it fits. */
   private build(id: string, l: Loan, at: [number, number]): boolean {
     const s = this.host.state.ships.get(id)!, mine = id === l.owner, taken = new Set([...s.rooms.values()].map((r) => `${r.x},${r.y}`)), free = new Map<string, [number, number]>();
-    if (s.rooms.size >= this.host.rules.rooms) return false;
+    if (counted(s).length >= this.host.rules.rooms) return false;
     for (const r of s.rooms.values()) for (const [dx, dy] of SIDES) { const x = r.x + dx, y = r.y + dy; if (Math.abs(x) <= GRID && Math.abs(y) <= GRID && !taken.has(`${x},${y}`)) free.set(`${x},${y}`, [x, y]); }
     for (const [x, y] of [...free.values()].sort((p, q) => Math.hypot(p[0] - at[0], p[1] - at[1]) - Math.hypot(q[0] - at[0], q[1] - at[1]))) {
       const n = l.box.pieces.length;
