@@ -80,6 +80,36 @@ there("graphics start at Max and follow the browser into a game", async () => {
   } finally { await page.close(); }
 }, 60_000);
 
+there("Low graphics keeps the same room and controls through repeated network drops", async () => {
+  const page = await browser!.newPage();
+  try {
+    await page.addInitScript(() => localStorage.setItem("graphics", "low"));
+    await page.goto(url + "/splat?as=slow");
+    await page.waitForFunction(() => (window as any).splat?.state.players?.size);
+    const result = await page.evaluate(async () => {
+      const { room, state } = (window as any).splat;
+      const session = room.sessionId;
+      for (const name of ["Back", "Back again"]) {
+        const snapshot = new Promise<void>((resolve) => room.onReconnect.once(() => room.onStateChange.once(() => resolve())));
+        window.dispatchEvent(new Event("offline"));
+        await snapshot;
+        const changed = new Promise<void>((resolve) => {
+          const seen = () => {
+            if (![...state.players.values()].some((p) => p.name === name)) return;
+            room.onStateChange.remove(seen);
+            resolve();
+          };
+          room.onStateChange(seen);
+        });
+        room.send("profile", { name });
+        await changed;
+      }
+      return room.sessionId === session && state === room.state && !document.querySelector(".notice");
+    });
+    expect(result).toBe(true);
+  } finally { await page.close(); }
+}, 45_000);
+
 there("the main menu shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
@@ -479,6 +509,19 @@ there("you stay the same player after closing the tab, in a second tab, and on a
   await expect.poll(() => myName(phone)).toBe("Nomad");
   expect(await phone.locator("#menu .who:not(.bot)").count()).toBe(1);
   await device.close(); await other.close();
+}, 180_000);
+
+there("the picture of the lobby is gone during a match, and comes back after it", async () => {
+  const device = await browser!.newContext({ viewport: { width: 640, height: 360 } }), { page, errors } = await visit(device, "/crumble");
+  const lobby = () => page.locator("canvas.lounge").evaluate((e) => ({ wide: (e as HTMLCanvasElement).width, seen: getComputedStyle(e).visibility }));
+  await expect.poll(async () => (await lobby()).wide, { timeout: 30_000 }).toBeGreaterThan(100);
+  const before = await lobby();
+  await page.getByRole("button", { name: "Start match" }).click();
+  await expect.poll(lobby, { timeout: 60_000 }).toEqual({ wide: 2, seen: "hidden" });
+  await page.evaluate(() => (window as any).crumble.room.send("match", { lobby: true }));
+  await expect.poll(lobby, { timeout: 30_000 }).toEqual(before);
+  expect(errors).toEqual([]);
+  await device.close();
 }, 180_000);
 
 there("a lost connection comes back by itself", async () => {

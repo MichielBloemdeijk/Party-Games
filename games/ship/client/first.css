@@ -1,0 +1,5 @@
+/* The first minute aboard: one thing to do at a time, see teach.ts. First only how to walk, then the sticker, and then everything else comes in. Only the grab button is there from the sticker on, because it answers to somebody right in front of you. */
+#hud :is(#bar, #acts, #tip, #grab, #moment, #say, #eve), #touch .act { transition: opacity .5s; }
+body[data-first="walk"] :is(#bar, #acts, #tip, #grab, #moment, #say, #eve, #touch .act), body[data-first="stick"] :is(#acts, #moment, #say, #eve) { opacity: 0; pointer-events: none; }
+/* Nothing on top of the round menu and the panels. */
+body:has(#popit:not([hidden])) :is(#moment, #eve) { visibility: hidden; }

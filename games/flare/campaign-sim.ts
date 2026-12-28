@@ -270,6 +270,7 @@ export class CampaignSim extends FlareSim {
   stays(): boolean { return this.busy; }
   private goOn(from: Saved): void {
     const s = this.state;
+    if (s.breakthroughs.length) s.breakthroughs.clear();
     for (const [id, p] of [...s.players]) if (p.bot) super.removePlayer(id);
     s.mode = from.mode; s.level = from.level; s.phase = "playing"; s.timer = 0; s.winner = "";
     this.matchId++; this.nextId = Math.max(this.nextId, 1000);

@@ -4,12 +4,12 @@ import { CARDS, type CardId, type Content } from "./spec.ts";
 
 /** The modes with burning suns: which sun swells, what a burst does, and which cards you get. */
 
-/** The settings of a mode. With burning suns fleets have no upkeep and there are no storms, so that there is little to explain. */
+/** The settings of a mode. Burning Suns changes purchase prices and storms. Short matches use lighter fleet upkeep. */
 export function tuned(c: Content, mode: string): Content {
   if (!c.modes[mode]?.suns) return c;
   const n = c.nova.main;
-  const world = { ...c.world.main, startEnergy: n.startEnergy, systemYield: n.systemYield, giantYield: n.giantYield, mineCost: n.mineCost, mineRise: n.mineRise, mineYield: n.mineYield, shieldCost: n.shieldCost, shieldUpkeep: 0, coreLoot: n.coreLoot, stormReward: n.ember, stormShare: 0, stormGrow: 0, stormRim: 0, fleetRise: n.fleetRise, wither: false };
-  return { ...c, world: { main: world }, ships: Object.fromEntries(Object.entries(c.ships).map(([id, d], i) => [id, { ...d, cost: n.fleetCost * (i + 1), upkeep: 0 }])),
+  const world = { ...c.world.main, startEnergy: n.startEnergy, systemYield: n.systemYield, giantYield: n.giantYield, mineCost: n.mineCost, mineRise: n.mineRise, mineYield: n.mineYield, shieldCost: n.shieldCost, coreLoot: n.coreLoot, stormReward: n.ember, stormShare: 0, stormGrow: 0, stormRim: 0, fleetRise: n.fleetRise, wither: false };
+  return { ...c, world: { main: world }, ships: Object.fromEntries(Object.entries(c.ships).map(([id, d], i) => [id, { ...d, cost: n.fleetCost * (i + 1), upkeep: Math.ceil(d.upkeep * n.upkeepScale) }])),
     levels: Object.fromEntries(Object.entries(c.levels).map(([id, l]) => [id, { ...l, rings: Math.max(4, l.rings + n.rings), voids: l.voids * n.voids, storms: 0 }])) };
 }
 

@@ -30,13 +30,13 @@ It is not one of the games in the list: **My ship** in the main menu takes you s
 
 The big yellow button is for whatever you look at. While you decorate, a tray with words under its buttons stays at the top on a phone, and **More** has the rest.
 
-One small card at a time shows what there is to do: walk, stick something, and fly. The sticker card tells you which way to turn. Get close and tap the loose corner or use the yellow button. Each card gets a stamp when you finish it.
+One small card at a time shows what there is to do: walk, stick something, and fly. Whoever is new sees only that card first. The other buttons and signs come in after the first steps and the first sticker, or by themselves after a while. The sticker card tells you which way to turn. Get close and tap the loose corner or use the yellow button. Each card gets a stamp when you finish it.
 
 **Small things happen aboard** about once a minute, for everybody who is there. A parcel knocks at the door. A sheep gets loose, and has to be caught. Tea is ready, and pours once everybody is at the table. A camera counts down, takes a real picture of whoever stands in front of it, and hangs their photos on the wall. A yellow sign says where to go. Whoever joins in gets a sticker that is not in their book yet, and nobody loses anything by letting one go by. "Moments" under World in the console says how often, and 0 is never.
 
 **Five stars make a party.** Everything that somebody catches is a star for everybody, on any ship. The big screen on the bridge counts them. With five, the lamps go down, balls of mirrors come out of the ceiling and music starts. A camera takes a photo of everybody, and at the end there is a new room that all may use from then on, or a sticker when all rooms are found. Then it starts again. The stars are still there the next evening. "Party" under World says how many it takes, and 0 is never.
 
-**The bridge** is the heart of the ship, and every ship has one. Older ships get theirs by themselves, on the best free square. A round table shows the war in light: planets in the colour of who has them, lanes, fleets and where they go. The big screen above the window says which chapter it is and who has what. Use the table to open the star map. Sit in the captain's chair to take the helm. When it is your turn, the lamps turn gold, a chime sounds, and a button brings you to the bridge from any room. Between wars the table shows a little model of the ship owner's planet, down to the trees and the flag. Aim at the globe and tap the yellow button to go there. The screen says when there is new mail.
+**The bridge** is the heart of the ship, and every ship has one. Older ships get theirs by themselves, on the best free square. A round table shows the war in light: planets in the colour of who has them, lanes, fleets and where they go. The big screen above the window shows the map, which chapter it is and who has what, and two small screens at the captain's chair show the same. Without a war it shows who is here tonight, with an arrow around whoever plays right now. Look up at it and tap the yellow button to visit somebody. Use the table to open the star map. Sit in the captain's chair to take the helm. When it is your turn, the lamps turn gold, a chime sounds, and a button brings you to the bridge from any room. Between wars the table shows a little model of the ship owner's planet, down to the trees and the flag. Aim at the globe and tap the yellow button to go there. The screen says when there is new mail.
 
 Look in the mirror to change your character. The war follows changes to your name, colour and outfit. Cups, planets and laws from wars fill the cabinet by themselves. What you do not have yet stands there as a dark shape, with a card that says how to get it. The bridge can move in the floor plan, but it can't go away, and it keeps one side free for its window.
 
@@ -48,7 +48,7 @@ Look in the mirror to change your character. The war follows changes to your nam
 
 **Decorating.** Fairy lights, bunting, posters, rugs, plants, plush toys, lamps and a neon sign with your own short text. They look for the wall, the floor or the ceiling themselves, and land with a bounce. "This room" has six looks as pictures: as it comes, retro diner, submarine, castle, disco and jungle. One tap changes the walls, the floor, the ceiling, the posts and the beams, and the new look rolls over the room from the middle. It also paints and covers single things.
 
-**Visiting.** "Visit" shows the ships of everybody as little models next to each other, with who is aboard. Tap one to go there.
+**Visiting.** "Visit" is a button on the screen, a part of the round menu, and what the big screen does between wars. It shows the ships of everybody as little models next to each other, with who is aboard. Tap one to go there.
 
 **Stickers** go on everything, also on ships of others. They come in sets: space, food, animals, faces, letters, warning signs, medals and more. The wheel counts the ones you have in each set. A padlock marks the ones you can still find in bags. They follow the surface, wrinkle where you slap them, and curl at the edges. Two fingers turn and stretch one before it goes down, and new ones go on top. The peel tool takes one off again. You can also put them on yourself and on others, but not on somebody with "Leave me and my ship alone" on. Look at a sticker or a thing to see who put it there. One button takes away all stickers from guests.
 
@@ -95,6 +95,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | File | What it does |
 | --- | --- |
 | `bridge.ts` | Where the bridge goes, which side its window looks, and what belongs to it. `client/bridge.ts` draws the table, the screen, the chair, the mirror and the cabinet. `client/orrery.ts` builds the little globe. `client/captain.ts` is what you do there, and `client/war.ts` talks with the page of the war ([messages](../../core/shared/bridge.ts)) |
+| `client/teach.ts`, `client/first.css` | The cards for whoever is new, and what stays away until they are done |
 | `deco.ts`, `client/deco.ts` | The decorations. `client/themes.ts` has the looks for a room |
 | `parts.ts`, `pieces.ts`, `things.ts` | What there is: the rooms with their furniture, all pieces, and the loose things you can throw |
 | `toys.ts`, `client/toys.ts` | What the castle, the fridge, the cuckoo clock and the crocodile do to people |

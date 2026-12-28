@@ -57,10 +57,13 @@ export class Lounge {
   start(): boolean { if (this.dressing || !this.shown) return false; menuSounds.launch(); this.say({ act: "launch" }); this.launch(); return true; }
   /** The match has started, and the floor fades away over it. */
   get leaving(): boolean { return performance.now() < this.until; }
+  private asleep = false;
+  /** Nobody sees it any more: a picture as large as the screen would lie over the whole match, and take its memory. */
+  sleep(): void { if (this.asleep || this.shown) return; this.asleep = true; this.canvas.style.visibility = "hidden"; this.world.shrink(); }
   /** Shows the planet instead of the game, which then hardly has to draw. */
   show(on: boolean): void {
     if (on === this.shown) return;
-    this.shown = on; this.canvas.classList.toggle("bye", !on); this.canvas.style.pointerEvents = on ? "" : "none"; this.keys.clear();
+    this.shown = on; if (on) { this.asleep = false; this.canvas.style.visibility = ""; } this.canvas.classList.toggle("bye", !on); this.canvas.style.pointerEvents = on ? "" : "none"; this.keys.clear();
     if (on) this.free = rest(document.getElementById("game") as HTMLCanvasElement | null); else { this.free?.(); this.free = null; if (!this.dressing) this.launch(); this.until = performance.now() + Math.max(500, 1150 - (performance.now() - this.off)); }
   }
   /** The match begins: everybody goes down, and shoots off like a rocket. */

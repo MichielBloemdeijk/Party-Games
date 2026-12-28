@@ -7,7 +7,7 @@ import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, roundOver, save, saved, startSound, visiting } from "../../../core/client/session.ts";
 import { joinNow } from "../../../core/client/games.ts";
-import { deckOf, type Deck } from "../deck.ts";
+import { deckOf, outlook, type Deck } from "../deck.ts";
 import { pick, type Prey } from "../glove.ts";
 import { homeAt } from "../home.ts";
 import { store } from "../library.ts";
@@ -38,7 +38,7 @@ banner.textContent = "Loading…";
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
-const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
+const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "ships") tools.set("ships"); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
 const desk: Desk = { state, me, order, content: () => content!, album: () => album, tell: toast, may: (part) => mayUse(state, me, part, content!.world.main) };
 
 const look = new Looker(), view = new ShipView(canvas), pics = new Pictures(view.renderer), tools = new Tools(view, look, desk, pics), panels = new Panels(desk, tools, pics), show = new ShowView(desk, pics);
@@ -51,6 +51,7 @@ room.onMessage("designs", (d: Panels["designs"]) => { panels.designs = d; });
 view.evening.picture = (part) => (isPart(part) ? pics.part(part) : null);
 room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
+session.onResume(() => order({ k: "mine" }));
 /** Where to go at once, for who comes from the map of a war: the planet of somebody, or with "ship:" in front of it their ship. */
 const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = host || place;
 // Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.
@@ -219,7 +220,7 @@ function arrive(p: Player): void {
   else if (p.seat && ship.pieces.get(String(p.seat))?.what !== "captain") { look.yaw = Math.PI / 2; look.pitch = 0; }
   else if (p.seat) { const s = ship.pieces.get(String(p.seat)), [fx, fy] = s ? rotate(turnOf(s), [0, 1, 0]) : [0, 1]; look.yaw = Math.abs(fx) + Math.abs(fy) > 0.1 ? Math.atan2(fy, fx) : Math.PI / 2; look.pitch = -0.12; }
   else if (p.on) { look.yaw = 0; look.pitch = -0.2; }
-  else if (before.split(",")[2] === "0" || !before) { const r = [...ship.rooms.values()], cx = (r.reduce((n, q) => n + q.x, 0) / r.length) * C, cy = (r.reduce((n, q) => n + q.y, 0) / r.length) * C; look.yaw = Math.atan2(cy - p.y, cx - (p.x - ship.slot * 100)); look.pitch = 0; }
+  else if (before.split(",")[2] === "0" || !before) { const d = deckOf(ship); look.yaw = outlook(d, p.x - d.ox, p.y, [...state.players.values()].filter((q) => q !== p && q.alive && !q.on && q.ship === p.ship).map((q) => [q.x - d.ox, q.y] as const)); look.pitch = 0; }
 }
 
 /** While the war shows its own map over this page, nothing has to be drawn. It is all still here when you come back. */
@@ -312,6 +313,8 @@ function frame(now: number): void {
     visitHint = 0;
     if (!tools.free) toast(walkHint());
   }
+  // The first thing you read aboard is how to walk. Everything else waits for that.
+  document.body.classList.toggle("first-hint", visiting && (visitHint > 0 || (message.classList.contains("show") && message.textContent === walkHint())));
   // Whatever happened, nobody sits in front of a menu without a mouse.
   if (!menu.visible || !controls.locked) stuck = 0; else if ((stuck += dt) > 1.2) { stuck = 0; meant = true; controls.unlock(); }
   if (show.picks && controls.locked) { meant = true; controls.unlock(); }

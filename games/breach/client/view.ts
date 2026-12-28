@@ -435,7 +435,7 @@ export class BreachView {
     this.queue.shift()?.();
     if (this.stale) this.rebuild();
     this.rock.settle(dt);
-    this.rock.work(focus.x, focus.y, this.now < 0.5 ? 99 : small || software ? 1 : 3);
+    this.rock.work(focus.x, focus.y, this.now < 0.5 ? 99 : small || software ? 1 : 3, this.now < 0.5 ? Infinity : 2);
     const { w, h } = this.known, self = state.players.get(me), now = this.now, L = this.lamps, reach = this.at.zoom * Math.max(1, innerWidth / innerHeight) * 0.62;
     const near = (x: number, y: number, r = 4) => Math.abs(x - this.at.x) < reach + r && Math.abs(y - this.at.y) < reach + r;
     const { world, modes } = this.rocks.content, R = world.main;

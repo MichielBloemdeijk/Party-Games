@@ -15,6 +15,7 @@
 |---|---|
 | `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons, and the floor that breaks (`floor.ts`) |
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
+| `core/server/files.ts` | Sends the built pages, code and models compressed |
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
 | `core/server/rounds.ts` | One round of a game, asked for by another game. Only the main room reads or writes its campaign and receives replies to its own round requests. |
 | `core/server/history.ts` | All players, finished matches, stats and achievements, in `saves/history.db` |
@@ -29,6 +30,14 @@
 | `core/client/studio.ts` and what it uses | Light, sky, film, nature, surfaces and effects for every game: [the graphics kit](graphics.md) |
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
+
+## When the connection drops
+
+The server pings each browser every 3 seconds. It waits for four missed replies before closing a silent socket. During a short disconnect, the server holds the player’s seat for up to 8 seconds and applies idle controls. The browser retries in the same page. Once it receives a fresh snapshot, it resumes input and asks again for private data such as orders and team maps through `session.onResume`.
+
+A restart or failed recovery sends the player through the usual fresh join once the game appears in the list and responds on a fresh socket. A newer tab takes priority over an old connection trying to return.
+
+The window of the server says when somebody lost the connection and why, whether they came back, and when they left. After more than 4 seconds without news, the browser tells the server how that looked from its side (`core/client/trouble.ts`): whether the page kept running, so the network was silent, or the page or the whole computer stood still.
 
 ## The parts of a game
 
