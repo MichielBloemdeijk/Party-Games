@@ -90,6 +90,8 @@ export class Fields {
           gl_FragColor = vec4(col, clamp(a, 0., .85));
         }`,
     }));
+    // Outside the map there is no sector, so no border either.
+    (this.parts.image.data as Float32Array).fill(-1);
     this.mesh.position.y = 0; this.mesh.renderOrder = -5; this.mesh.frustumCulled = false;
   }
 

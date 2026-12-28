@@ -25,7 +25,7 @@ import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
 import { FlareHud, HELP, HELP_SUNS, cardText, type Label } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
-import { FlareView, type Seen } from "./view.ts";
+import { FlareView, type Seen, type Shot } from "./view.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { el, toast } from "../../../core/client/dom.ts";
@@ -136,8 +136,8 @@ const levelMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () =
 
 // ---------------------------------------------------------------- orders
 
-let aiming: CardId | null = null;
-function clear(): void { selected = -1; chosen = null; aiming = null; camp.raising = false; dirty = true; }
+let aiming: CardId | null = null, before: Shot | null = null;
+function clear(): void { if (before) { view.shot(before); before = null; } selected = -1; chosen = null; aiming = null; camp.raising = false; dirty = true; }
 /** What you have for this. In a campaign everything except fleets costs minerals. */
 const purse = (b: Buildable) => (camp.on && !isShip(b) ? plan!.minerals ?? 0 : plan!.energy);
 function wonder(): void {
@@ -164,7 +164,7 @@ function card(id: CardId): void {
   if (!("at" in CARDS[id])) { tone("card", 0.6); hud.game.call(`${CARDS[id].name}!`, { small: cardText(id, content!), seconds: 1.4 }); return send({ k: "card", id, at: -1 }); }
   if (!aims(id).length) { tone("no"); return toast("There is no place for this card now"); }
   aiming = id; tone("select");
-  if (id === "stoke" || id === "cool" || id === "wormhole") view.overview();
+  if (id === "stoke" || id === "cool" || id === "wormhole") { before = { ...view.goal }; view.overview(); }
 }
 const aims = (id: CardId) => targets(world(), seat(), id, state.suns as unknown as number[]);
 const fresh = () => { const o = seat(), v = seen(), out: number[] = []; for (let i = 0; i < SIZE; i++) if (v.owners[i] === o && v.ships[i] && !v.done[i]) out.push(i); return out; };
@@ -284,7 +284,7 @@ addEventListener("keydown", (e) => {
 });
 
 const SHORT: Buildable[] = ["ship1", "mine", "shield"], coach = new Coach();
-const hud = new FlareHud({ wonder, card, skip: () => replay.skip(), menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose: (b, note) => {
+const hud = new FlareHud({ wonder, card, cards: () => { clear(); stepped = false; }, skip: () => replay.skip(), menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose: (b, note) => {
   choose(b);
   // There is no mouse to point with, so say what it does.
   if (chosen && document.body.classList.contains("touch")) toast(note);
@@ -385,6 +385,9 @@ function frame(now: number): void {
     // What else is at the bottom of the screen has to stay above the bar.
     const bar = document.getElementById("bar")!;
     document.body.style.setProperty("--bar", `${bar.hidden ? 0 : innerHeight - bar.getBoundingClientRect().top}px`);
+    // The map moves up to where nothing covers it.
+    const cards = document.getElementById("hand")!, high = act && !cards.hidden && !cards.classList.contains("aside") ? innerHeight - cards.getBoundingClientRect().top + 30 : bar.hidden || camp.finale ? 0 : innerHeight - bar.getBoundingClientRect().top;
+    view.covered = free ? 0 : Math.min(innerHeight * 0.62, high);
     // Start a match close to your own Capital.
     const home = state.phase === "lobby" || !o ? "" : `${state.seats.join()}${state.level}${state.round < 2}`;
     if (home !== homeFor) {

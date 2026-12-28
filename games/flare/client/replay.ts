@@ -156,7 +156,7 @@ export class Replay {
   private spot(g: Fight): [number, number] { return g.between >= 0 ? [(X(g.at) + X(g.between)) / 2, (Z(g.at) + Z(g.between)) / 2] : [X(g.at), Z(g.at)]; }
   private openFight(g: Fight): void {
     const { view } = this.s, [x, z] = this.spot(g), f = this.film!;
-    this.fight = g; this.done = false; this.nextShot = this.t + 0.55; this.fighters = [];
+    this.fight = g; this.done = false; this.nextShot = this.t + 0.3; this.fighters = [];
     this.spin = (g.at + f.round) % 2 ? 1 : -1;
     g.sides.forEach((s, n) => {
       const m = this.movers.find((y) => !y.gone && y.flight.by === s.by && y.flight.from === s.from && y.fight === g);
@@ -190,13 +190,23 @@ export class Replay {
       f.x = mix(f.x, gx, k * 0.9); f.z = mix(f.z, gz, k * 0.9); f.y = mix(f.y, gy, k); f.burn = mix(f.burn, 0.9, k); f.stretch = mix(f.stretch, 0, k); f.pitch = 0; f.size = mix(f.size, this.done && w.left ? 1 : 1.35, k); f.lampX = cx; f.lampZ = cz;
     });
     if (!this.done && this.t > this.nextShot && u < 0.6) {
-      this.nextShot = this.t + 0.07 + Math.random() * 0.09;
+      this.nextShot = this.t + 0.1 + Math.random() * 0.08;
       const guns = this.fighters.filter((w) => !w.dead), w = guns[Math.floor(Math.random() * (guns.length + (g.guard || g.between >= 0 ? 0 : 1)))];
       const foes = guns.filter((x) => x.by !== w?.by), foe = foes[Math.floor(Math.random() * foes.length)], c = this.s.color(w ? w.by : g.holder), near = () => (Math.random() - 0.5) * 0.4;
       // Without a fleet the planets shoot back.
-      const x0 = w ? w.f.x + near() * 0.5 : X(g.at) + near(), y0 = w ? w.f.y : 0.35, z0 = w ? w.f.z + near() * 0.5 : Z(g.at) + near(), tx = (foe ? foe.f.x : X(g.at)) + near(), ty = foe ? foe.f.y + near() * 0.4 : 0.3, tz = (foe ? foe.f.z : Z(g.at)) + near();
-      const shield = g.shield && (!foe || foe.by === g.holder);
-      e.shot(x0, y0, z0, tx, ty, tz, c, 0.055 + 0.012 * (w?.f.strength ?? 1), () => { if (shield) e.flash(2, X(g.at), 0.35, Z(g.at), this.s.color(g.holder), 1.05, 0.45); else if (Math.random() < 0.5) e.flash(2, tx, ty, tz, c, 0.42, 0.3); e.burst(tx, ty, tz, FIRE, 5, 1.3, 0.7); view.jolt(0.12); });
+      const x0 = w ? w.f.x + near() * 0.8 : X(g.at) + near(), y0 = w ? w.f.y : 0.35, z0 = w ? w.f.z + near() * 0.8 : Z(g.at) + near(), tx = (foe ? foe.f.x : X(g.at)) + near(), ty = foe ? foe.f.y + near() * 0.4 : 0.3, tz = (foe ? foe.f.z : Z(g.at)) + near();
+      const shield = g.shield && (!foe || foe.by === g.holder), l = Math.hypot(tx - x0, tz - z0) || 1, sx = (tz - z0) / l, sz = -(tx - x0) / l, two = 1 + Math.min(2, w?.f.strength ?? 1);
+      e.flash(0, x0, y0, z0, c, 0.5, 0.16);
+      // A salvo: shots next to each other.
+      for (let q = 0; q < two; q++) {
+        const o = (q - (two - 1) / 2) * 0.13, last = q === 0;
+        e.shot(x0 + sx * o, y0, z0 + sz * o, tx + sx * o, ty, tz + sz * o, c, 0.1 + 0.015 * (w?.f.strength ?? 1), () => {
+          e.burst(tx + sx * o, ty, tz + sz * o, FIRE, 6, 1.5, 0.9);
+          if (!last) return;
+          if (shield) e.flash(2, X(g.at), 0.35, Z(g.at), this.s.color(g.holder), 1.15, 0.45); else { e.flash(2, tx, ty, tz, c, 0.6, 0.32); e.flash(0, tx, ty, tz, FIRE, 0.7, 0.2); }
+          view.jolt(0.14);
+        });
+      }
       if (Math.random() < 0.7) tone("laser", 0.12 + Math.random() * 0.08);
     }
     if (!this.done && u > 0.62) this.decide(g);

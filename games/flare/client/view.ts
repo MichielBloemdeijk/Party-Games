@@ -54,6 +54,8 @@ export class FlareView {
   private shake = 0;
   private look = { x: 0, y: 0.2, z: 0, d: 40, steep: 0.6, turn: 0 };
   goal: { x: number; y?: number; z: number; d: number; steep?: number; turn?: number } = { x: 0, z: 0, d: 30 };
+  /** How many pixels at the bottom of the screen are behind buttons. */
+  covered = 0; private up = 0;
   /** How fast the camera follows. A film flies slower than a finger. */
   speed = 7;
   size = 7;
@@ -141,6 +143,8 @@ export class FlareView {
     if (f.k === "flare") { this.wave = { at: clock.value, dir: f.dir }; shake(0.6); }
   }
   private wave = { at: -99, dir: 0 };
+  /** Fleets that only watch a battle are smaller, so that you see who fights. */
+  private calm = 1;
 
   private setLand(p: Picture): void {
     const { land, level } = p, look = level.armColor + level.holeColor;
@@ -209,7 +213,7 @@ export class FlareView {
       const dx = m.goX - m.x, dz = m.goZ - m.z, d = Math.hypot(dx, dz), going = d > 0.25, want = going ? Math.atan2(dx, dz) : m.goFace, turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face));
       m.x += dx * k; m.z += dz * k; m.y += (m.goY + Math.sin(T * 1.2 + m.seed) * 0.04 - m.y) * k;
       m.face += turn * (1 - Math.exp(-dt * 8)); m.bank += (clamp(-turn * 0.8, -0.9, 0.9) - m.bank) * k;
-      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; m.size = 1.16 * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
+      m.burn += ((going ? 1.6 : m.marks === 3 ? 0.65 : 0.35) - m.burn) * k; this.calm = mix(this.calm, p.paint.spot?.length ? 0.62 : 1, k / Math.max(1, this.ships.size)); m.size = 1.16 * this.calm * ease((T - m.born) / 0.3) * (1 + 0.12 * Math.max(0, 1 - (T - m.born) * 2.5));
       list.push(m);
     }
     for (const f of this.flying) list.push(f);
@@ -227,6 +231,8 @@ export class FlareView {
     const j = this.shake * this.shake * 0.35, D = l.d * 1.2, e = l.steep * Math.PI * 0.5, back = Math.cos(e) * D;
     this.camera.position.set(l.x + Math.sin(l.turn) * back + Math.sin(T * 71) * j, l.y - 0.2 + Math.sin(e) * D + Math.sin(T * 83) * j, l.z + Math.cos(l.turn) * back + Math.sin(T * 97) * j);
     this.camera.lookAt(l.x, l.y, l.z);
+    this.up = mix(this.up, this.covered * 0.42, 1 - Math.exp(-dt * 6));
+    if (this.up > 0.5) this.camera.setViewOffset(innerWidth, innerHeight, 0, this.up, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     this.space.update(dt, this.camera, this.film.height);
     this.film.grade.bloom = content.view.main.bloom * 2.1; this.film.focus = D; this.film.depth = Math.max(5, D * 0.55);
     this.film.render(dt);

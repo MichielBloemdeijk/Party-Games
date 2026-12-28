@@ -21,7 +21,7 @@ export function measure(matches: number, players: number, tweak: (n: Record<stri
       if (s.round !== round) { round = s.round; last = size(); leaders.push(last.indexOf(Math.max(...last))); }
       sim.tick(0.05);
     }
-    const end = size(), won = [...s.seats].findIndex((id) => s.players.get(id)?.alive), sorted = [...end].sort((x, y) => y - x);
+    const end = size(), won = [...s.seats].findIndex((id) => s.players.get(id)?.wins), sorted = [...end].sort((x, y) => y - x);
     who.rounds += leaders.length; who.margin += (sorted[0] - sorted[1]) / Math.max(1, sorted[0]); who.top += sorted[0]; who.low += sorted.at(-1)!;
     who.ships += [...s.ships].reduce((n, v) => n + v, 0) / players; who.energy += [...s.players.values()].reduce((n, p) => n + p.energy, 0) / players;
     who.leads += leaders.filter((x, i) => i && x !== leaders[i - 1]).length; who.last += leaders.at(-1) === won ? 0 : 1;

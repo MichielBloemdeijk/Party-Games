@@ -56,7 +56,9 @@ body:not(.touch) .finger { display: none; }
 .fl-card em { align-self: center; font-style: normal; font-size: calc(58 * var(--u)); line-height: 1; color: #fff; filter: drop-shadow(0 calc(3 * var(--u)) 0 #0b103055); } .fl-card em svg { stroke: var(--ink); stroke-width: 2.200; paint-order: stroke; stroke-linejoin: round; overflow: visible; }
 .fl-card b { margin-top: calc(9 * var(--u)); font: 900 calc(20 * var(--u))/1 var(--title); } .fl-card span { align-self: center; font: 700 max(12.5px, calc(15.5 * var(--u)))/1.15 var(--title); color: #45406e; }
 #hud .fl-card:hover { filter: none; transform: translateY(calc(-14 * var(--u))) scale(1.05); z-index: 2; } #hud .fl-card.on { transform: translateY(calc(-26 * var(--u))) scale(1.08); z-index: 3; background: #fff3d6; border-color: var(--ink); box-shadow: 0 0 calc(30 * var(--u)) var(--c), inset 0 0 0 calc(4 * var(--u)) #fff; }
-#hand.aside { transform: translateY(calc(142 * var(--u))); z-index: -1; } #hand.aside h3 { opacity: 0; } #hand.aside:hover { transform: none; }
+/* While you do something on the map the cards lie small in the corner. A tap brings them back. */
+#hand.aside { left: var(--safe-l); translate: 0 0; transform-origin: 0 100%; transform: scale(.52); } #hand.aside h3 { opacity: 0; }
+#hand.aiming { transform: scale(.8); } #hand.aiming .fl-card:not(.on) { display: none; } #hud #hand.aiming .fl-card.on { transform: rotate(-4deg); }
 
 /* ---------------------------------------------------------------- the film */
 #versus { position: absolute; left: 50%; bottom: calc(var(--safe-b) + 14 * var(--u)); translate: -50% 0; display: flex; align-items: center; font-family: var(--title); transition: opacity .2s, transform .2s; } #versus.off { opacity: 0; transform: translateY(40%); }
@@ -85,8 +87,8 @@ body.fl-film::after { content: ""; position: fixed; inset: 0; pointer-events: no
 #tip > b { font: 900 19px/1.1 var(--title); color: #fff; } #tip small { display: block; font-size: 13px; color: #a79fd6; } #tip .facts { display: flex; gap: 12px; margin: 4px 0 2px; font: 900 18px/1 var(--title); } #tip .facts span { display: flex; align-items: center; gap: 4px; } #tip .bolt .gh-sign { color: var(--bolt); } #tip .shield .gh-sign { color: #8fd8ff; } #tip .flame { color: #ff9a4d; }
 body:has(#hand:not([hidden]):not(.aside)) #toast { bottom: calc(var(--bar, 0px) + 236px); }
 #toast { bottom: calc(var(--bar, 0px) + 18px); z-index: 4; font: 800 17px/1.2 var(--title); color: var(--ink); background: #ffe08a; border: 3px solid var(--ink); border-radius: 10px; text-align: center; max-width: 86vw; }
-body.touch body:has(#hand:not([hidden]):not(.aside)) #toast { bottom: calc(var(--bar, 0px) + 236px); }
-#toast { bottom: calc(var(--bar, 0px) + 14px); }
+body.touch #toast { bottom: calc(var(--bar, 0px) + 14px); }
+body.touch:has(#hand:not([hidden]):not(.aside)) #toast { bottom: calc(var(--bar, 0px) + 206px); }
 
 /* ---------------------------------------------------------------- a campaign has a title and a list of its own */
 #turn { position: absolute; top: 12px; left: 50%; translate: -50% 0; min-width: 250px; padding: 8px 22px 10px; text-align: center; font-family: var(--title); background: var(--box); border: 3px solid var(--ink); border-radius: 12px; box-shadow: inset 0 -5px 0 var(--box-low), inset 0 3px 0 var(--box-high); }
@@ -102,7 +104,7 @@ body.touch body:has(#hand:not([hidden]):not(.aside)) #toast { bottom: calc(var(-
   .wallet { padding: 6px 16px; } .wallet b { font-size: 22px; } .wallet .energy b { font-size: 30px; } .wallet .gh-sign { font-size: 18px; } .wallet .energy .gh-sign { font-size: 23px; } .wallet small { font-size: 17px; }
   .items { grid-column: 1 / 3; grid-row: 2; } #bar .item { flex: 1 1 0; width: auto; min-height: 84px; } .items.n8, .items.n9 { flex-wrap: wrap; } .items.n8 .item.item, .items.n9 .item.item { flex: 1 0 21%; min-height: 66px; width: auto; } .items.n8 em, .items.n9 em { font-size: 25px; } .item em { font-size: 36px; } .item > b { font-size: 15px; } .item > span { font-size: 19px; } .items.n8 .item > b, .items.n9 .item > b { font-size: 12.5px; }
   .acts { grid-column: 2; grid-row: 1; } #bar .acts .undo { width: 60px; font-size: 27px; } #bar .acts .end { flex: 1; flex-direction: row; gap: 10px; min-height: 56px; font-size: 30px; } #bar .end b { font-size: 25px; }
-  #hand { bottom: calc(var(--bar, 170px) + 18px); } #hud .fl-card { width: 116px; height: 168px; grid-template-rows: 78px auto 1fr; padding: 7px; } .fl-card::before { height: 78px; } .fl-card em { font-size: 48px; } .fl-card b { font-size: 17px; margin-top: 7px; } .fl-card span { font-size: 13.5px; } #hand h3 { top: -36px; font-size: 24px; } #hand.aside { transform: translateY(118px); }
+  #hand { bottom: calc(var(--bar, 170px) + 18px); } #hud .fl-card { width: 116px; height: 168px; grid-template-rows: 78px auto 1fr; padding: 7px; } .fl-card::before { height: 78px; } .fl-card em { font-size: 48px; } .fl-card b { font-size: 17px; margin-top: 7px; } .fl-card span { font-size: 13.5px; } #hand h3 { top: -36px; font-size: 24px; }
   #versus { bottom: calc(var(--safe-b) + 66px); } #versus .side { min-width: 0; padding: 5px 18px 8px 9px; gap: 6px; } #versus img { width: 46px; height: 46px; } #versus b { font-size: 19px; } #versus u { font-size: 18px; } #versus em { font-size: 28px; }
   #turn { min-width: 0; width: calc(100vw - 16px); top: 6px; padding: 5px 8px 8px; } #turn b { font-size: 19px; }
   #hud #info { top: 92px; left: 8px; flex-direction: column; align-items: flex-start; } #hud #scores { top: 92px; right: 8px; min-width: 0; font-size: 13px; } #hud #feed { top: 210px; width: 100%; }
@@ -110,7 +112,7 @@ body.touch body:has(#hand:not([hidden]):not(.aside)) #toast { bottom: calc(var(-
 @media (max-height: 520px) {
   #track { top: calc(var(--safe-t) + 46 * var(--u)); } .gh-line { top: calc(var(--safe-t) + 78 * var(--u)); }
   #bar { bottom: max(6px, env(safe-area-inset-bottom)); gap: 7px; } .wallet { padding: 3px 14px; } #bar .item { width: 74px; min-height: 64px; padding: 3px 0 6px; } .item em { font-size: 27px; } .items.n8 .item.item, .items.n9 .item.item { width: 50px; } .items.n8 .item > b, .items.n9 .item > b { display: none; } .item > b { font-size: 13px; } .item > span { font-size: 17px; } #bar .acts .undo { width: 50px; font-size: 24px; } #bar .acts .end { width: 92px; font-size: 27px; } #bar .end b { font-size: 21px; }
-  #hand { bottom: calc(var(--bar, 80px) + 12px); } #hud .fl-card { width: 118px; height: 138px; grid-template-rows: 56px auto 1fr; padding: 6px; } .fl-card::before { height: 58px; } .fl-card em { font-size: 40px; } .fl-card b { font-size: 16px; margin-top: 6px; } .fl-card span { font-size: 13px; } #hand h3 { top: -30px; font-size: 21px; } #hand.aside { transform: translateY(98px); }
+  #hand { bottom: calc(var(--bar, 80px) + 12px); } #hud .fl-card { width: 118px; height: 138px; grid-template-rows: 56px auto 1fr; padding: 6px; } .fl-card::before { height: 58px; } .fl-card em { font-size: 40px; } .fl-card b { font-size: 16px; margin-top: 6px; } .fl-card span { font-size: 13px; } #hand h3 { top: -30px; font-size: 21px; }
   #versus .side { min-width: 0; padding: 4px 16px 7px 8px; } #versus img { width: 44px; height: 44px; margin-top: -14px; } #versus b { font-size: 18px; } #versus u { font-size: 16px; }
   #turn b { font-size: 16px; } #turn { padding: 4px 14px 7px; } #hud #scores { font-size: 12px; } #scores button { padding: 1px 6px; }
   body.touch #hud #info { flex-direction: column; align-items: flex-start; }

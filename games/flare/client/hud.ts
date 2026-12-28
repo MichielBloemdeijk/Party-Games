@@ -21,7 +21,7 @@ const drawn = (k: Drawn, cls = "") => sign(DRAWN[k], cls);
 /** Text of a card, with the numbers of today in it. */
 export const cardText = (id: CardId, c: Content): string => CARDS[id].text.replace(/\{(\w+)\}/g, (_, k) => String(Math.round(c.nova.main[k as "chest"])));
 
-export interface HudActions { menu(): void; choose(what: Buildable, note: string): void; undo(): void; end(): void; find(id: string): void; next(): void; overview(): void; wonder(): void; card(id: CardId): void; skip(): void }
+export interface HudActions { /** Holds up the cards again. */ cards(): void; menu(): void; choose(what: Buildable, note: string): void; undo(): void; end(): void; find(id: string): void; next(): void; overview(): void; wonder(): void; card(id: CardId): void; skip(): void }
 /** What you are doing. `energy` is what your plan leaves. */
 export interface You { owner: number; planning: boolean; locked: boolean; energy: number; canUndo: boolean; chosen: Buildable | null; fresh: number; hand: readonly CardId[]; card: CardId | null; aiming: CardId | null; forecast: Forecast | null; film: boolean; stepping: boolean }
 
@@ -213,10 +213,10 @@ export class FlareHud {
   /** Three cards in a fan. They step aside while you do something on the map. */
   private hand(on: boolean, you: You, w: World): void {
     const box = $("hand"); box.hidden = !on;
-    box.classList.toggle("aside", on && (you.stepping || !!you.aiming));
+    box.classList.toggle("aside", on && (you.stepping || !!you.aiming)); box.classList.toggle("aiming", !!you.aiming);
     if (!on) { this.keys.hand = ""; return; }
     this.part("hand", [you.hand, you.aiming], () => [el("h3", {}, you.aiming ? "Pick a place" : "Pick a card"), ...you.hand.map((id, i) => {
-      const [pic, c] = CARD_LOOKS[id], e = el("button", { className: "fl-card" + (you.aiming === id ? " on" : ""), onclick: (x) => { (x.currentTarget as HTMLElement).blur(); this.act.card(id); } },
+      const [pic, c] = CARD_LOOKS[id], e = el("button", { className: "fl-card" + (you.aiming === id ? " on" : ""), onclick: (x) => { (x.currentTarget as HTMLElement).blur(); if (box.classList.contains("aside") && !box.classList.contains("aiming")) this.act.cards(); else this.act.card(id); } },
         el("em", {}, pic === "skull" ? sign("skull") : drawn(pic)), el("b", {}, CARDS[id].name), el("span", {}, cardText(id, w.content)));
       e.style.setProperty("--c", c); e.style.setProperty("--k", String(i - (you.hand.length - 1) / 2)); e.style.setProperty("--i", String(i));
       return e;
