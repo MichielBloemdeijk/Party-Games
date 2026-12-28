@@ -1,6 +1,9 @@
 import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, halfOrMore, longEnough, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
+/** Keep a tied Party or War round inside the time the parent game waits for a result. */
+export const ROUND_OVERTIME = 10;
+
 // Distances are in units (a player is about 1.6 tall). Times are in seconds.
 export const SPEC = {
   world: {
