@@ -56,6 +56,8 @@ export class RoundFrame {
   visiting = "";
   /** Where you want to be in there, when that game knows places. It finds this in its address as "at". */
   at = "";
+  /** The colour you have on this page, so that you look the same on the page that you visit. */
+  tint: () => number | undefined = () => undefined;
   /** With this a page that you visited goes to sleep instead of away, so the next visit starts at once. */
   keep = false;
   /** Decides when another page comes into view, and when it goes. Each calls `now` at a moment that nobody sees the change. `round` is a game, and not a visit. */
@@ -88,7 +90,8 @@ export class RoundFrame {
   }
   private invite(game: string, at: string): void {
     this.dismiss();
-    const f = this.guest = this.make(`/${game}?visit=1${at ? `&at=${encodeURIComponent(at)}` : ""}`, GAMES[game]?.name ?? "");
+    const tint = this.tint();
+    const f = this.guest = this.make(`/${game}?visit=1${at ? `&at=${encodeURIComponent(at)}` : ""}${tint === undefined ? "" : `&tint=${tint}`}`, GAMES[game]?.name ?? "");
     this.guestKey = `${game} ${at}`; this.loaded = false;
     f.className = this.keep ? "guest" : "";
     f.onload = () => {
