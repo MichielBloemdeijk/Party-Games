@@ -14,6 +14,8 @@ WASD move, Space jump, Ctrl crouch (hold or press to switch, or C instead: see t
 
 **Hits.** The number by the sights adds up damage in a burst. Red means a helmet hit and gold means a splat. A coloured arrow shows which way the paint came from as you turn. The yellow ring fills as you reload.
 
+**The first time.** Splat Race is the round you start with. Practice is right behind it on the game card. If you are stuck behind something the game tells you how to jump, and with somebody far away how to aim, until you have done it once.
+
 **Spawn protection.** The blue bar runs down while you are safe. Shooting or dashing into a rival ends protection early. If you hit a protected rival you see "Shield" at your sights.
 
 **Sliding.** Crouch while you run and you slide: fast and low for a moment, and still able to shoot. Jump out of it to keep your speed.
