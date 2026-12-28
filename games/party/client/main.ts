@@ -241,7 +241,7 @@ function frame(at: number): void {
   // ---- the stage
   if (part === "points") pay();
   const lobby = !seen, guests = seen?.guests ?? {};
-  const most = Math.max(24, ...Object.values(guests).map((g) => g.points)), order = !seen ? [] : part === "points" && !counting ? before : seen.order, leader = seen && order.length && guests[order[0]].points - (part === "points" && !counting ? guests[order[0]].gain : 0) > 0 ? order[0] : "";
+  const most = Math.max(12, ...Object.values(guests).map((g) => g.points)), order = !seen ? [] : part === "points" && !counting ? before : seen.order, leader = seen && order.length && guests[order[0]].points - (part === "points" && !counting ? guests[order[0]].gain : 0) > 0 ? order[0] : "";
   const actors: Actor[] = lobby ? [] : order.map((id) => { const g = guests[id]; return {
     id, color: color(g), skin: skin(g), high: (g.points - g.gain * (1 - paid(id))) / most, first: id === leader, away: !seen!.here.includes(id),
     happy: part === "over" ? seen!.order.indexOf(id) < 3 : part === "points" && g.place === 1,

@@ -8,6 +8,9 @@ export const wind = { value: new THREE.Vector3(0.8, 0.6, 1) };
 /** The light that catches the edge of characters. The light rig fills it in: which way it comes from, and its colour times its strength. */
 export const edgeLight = { from: { value: new THREE.Vector3(0.3, 0.6, -0.7) }, color: { value: new THREE.Color(0, 0, 0) } };
 
+/** How light and in which colour the air is, for smoke and dust, which have no light of their own. White in the sun, and blue and darker at night. The light rig fills it in. */
+export const airLight = { value: new THREE.Color(1, 1, 1) };
+
 /** How dark the shadows of clouds are that drift over grass, 0..1. */
 export const cloudShade = { value: 0 };
 /** GLSL for that: a number to multiply a colour with. Needs `noise`, `time` and `clouds`. */
