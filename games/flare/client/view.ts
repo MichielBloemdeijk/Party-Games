@@ -177,7 +177,7 @@ export class FlareView {
     this.fields.update(land, owners, paint, p.me);
     this.stars.update(land, owners, s.builds, paint.color);
     this.stars.burnt = paint.embers ?? this.stars.burnt; this.stars.frost = p.frost; this.stars.scars = p.scars;
-    for (let i = 0; i < SIZE; i++) { this.stars.heat[i] = p.heat[i] ?? 0; this.stars.bright[i] = !paint.spot?.length || paint.spot.some((j) => distance(i, j) < 2) ? 1 : 0.34; }
+    for (let i = 0; i < SIZE; i++) { this.stars.heat[i] = p.heat[i] ?? 0; this.stars.bright[i] = !paint.spot?.length || paint.spot.some((j) => distance(i, j) < 2) ? (p.me && !owners[i] && !paint.marks.has(i) && !paint.fire?.has(i) ? 0.62 : 1) : 0.34; }
     this.arrows.setLanes((add) => { for (let i = 0; i < SIZE; i++) for (let k = 0; k < 3; k++) if ((p.lanes[i] >> k) & 1) { const j = AROUND[i][k]; if (j >= 0) add(i, j, owners[i] && owners[i] === owners[j] && !paint.dead.has(i) ? paint.color(owners[i]) : null); } });
 
     const old = new Map(this.ships); this.ships.clear();
@@ -210,7 +210,7 @@ export class FlareView {
   render(dt: number, content: Content): void {
     const T = (clock.value += dt), p = this.picture;
     if (!p) return;
-    this.stars.render(dt); const staged = this.stars.staged; this.fields.low = 1 - 0.8 * staged; this.fields.render(dt); this.arrows.obj.visible = staged < 0.5;
+    this.stars.render(dt); const staged = this.stars.staged; this.fields.low = 1 - 0.86 * staged; this.fields.render(dt); this.arrows.obj.visible = staged < 0.5; if (this.hole) this.hole.obj.renderOrder = staged > 0.5 ? 6 : 2;
     const k = 1 - Math.exp(-dt * 9), list = this.list; list.length = 0;
     for (const m of this.ships.values()) {
       const dx = m.goX - m.x, dz = m.goZ - m.z, d = Math.hypot(dx, dz), going = d > 0.25, want = going ? Math.atan2(dx, dz) : m.goFace, turn = Math.atan2(Math.sin(want - m.face), Math.cos(want - m.face));

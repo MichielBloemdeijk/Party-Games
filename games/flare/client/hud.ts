@@ -40,7 +40,7 @@ const FINGER = [
 /** For the short modes with burning suns. */
 export const HELP_SUNS: HelpPart[] = [
   ["How to play", [
-    "Click or tap one of your fleets, and then a system that lights up. Every system you own gives energy.",
+    `<span class="finger">Tap</span><span class="key">Click</span> one of your fleets, and then a star that lights up. Every star you own gives energy.`,
     "Spend energy on new fleets, mines and shields. Then press Done.",
     "Everybody plans in secret. When all are done, it all happens at once, and you see it as a film.",
     "Who has the most systems after the last round wins.",
@@ -63,7 +63,7 @@ export const HELP: HelpPart[] = [
   ["How to play", [
     "Every light is a star system. Fleets, supplies and protection only travel along the lanes between them.",
     "Systems connected to your Capital earn energy each round. Fleets, shields and gates cost upkeep.",
-    "Click or tap a fleet, then a marked system. Fleets cross your own space and can enter one new system.",
+    `<span class="finger">Tap</span><span class="key">Click</span> a fleet, then a marked system. Fleets cross your own space and can enter one new system.`,
     "Fly two fleets together to join them, to at most strength 4.",
     "Each planet has room for one improvement. Mines earn energy, and each one makes the next more expensive. They need a lane to your Capital or to another mine. Shields and fortresses protect their own system and the ones around it.",
     "Capture a Capital and that empire loses all its energy. Its Capital moves to a random system. An empire without two connected systems is out.",
@@ -201,7 +201,7 @@ export class FlareHud {
         const strength = isShip(b) ? Number(b[4]) : 0, def = strength ? shipDef(w.content, strength) : null;
         const note = mode.suns && strength ? "A new fleet. On top of an old one it makes that one stronger" : def ? `Strength ${strength}, range ${def.range}, upkeep ${def.upkeep}` : b === "mine" ? camp ? "Gives more of what its star gives. Needs a lane to your Capital or another mine" : `${r.mineYield} energy every round. Goes next to your Capital or another mine` : b === "shield" ? `Protects ${area} with ${r.shieldDefence}${mode.suns ? ", also when a sun bursts" : `, upkeep ${r.shieldUpkeep}`}` : b === "fort" ? `Protects ${area} with ${r.fortDefence}, upkeep ${r.fortUpkeep}. Can replace a shield` : `Fleets jump to any other gate, also those of enemies, and they to yours. Supplies jump between your own. Upkeep ${r.gateUpkeep}`;
         return el("button", { className: `item ${b}` + (b === you.chosen ? " on" : ""), disabled: !active || (camp && !strength ? camp.goods.purse.minerals : you.energy) < costs[i], title: `${note} (${i + 1})`, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.choose(b, note); } },
-          el("em", {}, drawn(BUILD_SIGNS[b]), ...(strength > 1 ? [el("i", { className: "n" }, String(strength))] : [])), el("b", {}, mode.suns && strength ? "Fleet" : def?.name ?? NAMES[b as Improvement]), el("span", {}, ...(camp ? [`${costs[i]}${strength ? "⚡" : "💎"}`] : [drawn("bolt"), String(costs[i])])));
+          el("em", {}, drawn(BUILD_SIGNS[b]), ...(strength > 1 ? [el("i", { className: "n" }, String(strength))] : [])), el("b", {}, mode.suns && strength ? "Fleet" : def?.name ?? NAMES[b as Improvement]), el("span", {}, ...(camp ? [`${costs[i]}${strength ? "⚡" : "💎"}`] : [drawn("bolt"), String(costs[i])])), ...(mode.suns && !camp ? [el("i", { className: "gives" }, ...(strength ? [drawn("fleet"), "+1"] : b === "mine" ? [drawn("bolt"), signed(r.mineYield)] : [drawn("shield"), `+${r.shieldDefence}`, drawn("flame")]))] : []));
       });
       if (camp?.wonder) { const x = camp.wonder; items.push(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, title: "One part of a wonder. Every part gives stars after each chapter, to whoever has that system", onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, sign("crown")), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`))); }
       const button = (kids: (Node | string)[], className: string, disabled: boolean, go: () => void, title = "") => el("button", { className, disabled, title, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); go(); } }, ...kids);
@@ -225,13 +225,15 @@ export class FlareHud {
 
   // ---------------------------------------------------------------- the film
 
-  versus(f: Fight | null, s: FlareState, c: Content, color: (o: number) => string): void {
+  versus(f: Fight | null, s: FlareState, c: Content, color: (o: number) => string, order: readonly number[] = []): void {
     const box = $("versus");
     if (!f) { box.classList.add("off"); return; }
     const seat = (o: number) => s.players.get(s.seats[o - 1]), pips = (n: number, k: Drawn = "fleet") => el("u", {}, ...Array.from({ length: Math.min(4, n) }, () => drawn(k)));
     const side = (o: number, n: number, kind: Drawn) => { const p = seat(o), e = el("div", { className: "side" }, p ? face(color(o), (c.skins[p.skin] ?? Object.values(c.skins)[0]) as never) : "", el("div", {}, el("b", {}, p?.name ?? "Nobody"), pips(n, kind))); e.style.setProperty("--c", o ? color(o) : "#8b93ad"); e.dataset.o = String(o); return e; };
     const sides = [...f.sides].sort((a, b) => b.strength - a.strength).map((x) => side(x.by, x.strength, "fleet"));
     if (f.holder) sides.push(side(f.holder, Math.max(1, f.wall || f.guard), f.guard ? "fleet" : "shield"));
+    // The names stand in the same order as the ships.
+    const place = (e: HTMLElement) => { const n = order.indexOf(Number(e.dataset.o)); return n < 0 ? 9 : n; }; sides.sort((a, b) => place(a) - place(b));
     box.replaceChildren(...sides.slice(0, 3).flatMap((e, i) => (i ? [el("em", {}, "vs"), e] : [e])));
     box.hidden = false; box.className = ""; void box.offsetWidth; box.className = `in n${sides.length}`;
   }
@@ -242,6 +244,8 @@ export class FlareHud {
     this.keys.toll = key; box.hidden = !key || !n && !text;
     box.replaceChildren(...(n > 0 ? [el("b", {}, drawn("sun"), signed(-n))] : []), ...(text ? [el("span", {}, text)] : []));
   }
+  /** Takes away everything that was said. */
+  hush(): void { document.querySelector(".gh-calls")?.replaceChildren(); }
   verdict(f: Fight, draw = false): void {
     if (draw) { const all = f.sides.every((s) => !s.left); $("versus").append(el("strong", {}, all ? "Nobody is left" : f.sides.length > 1 ? "Both turn back" : "It turns back")); $("versus").classList.add("draw"); return; }
     for (const e of $("versus").querySelectorAll<HTMLElement>(".side")) e.classList.add(Number(e.dataset.o) === f.winner ? "wins" : "loses");
@@ -266,21 +270,22 @@ export class FlareHud {
   }
 
   /** What is in the system under the mouse. `more` is what a campaign adds. */
-  tip(s: FlareState, w: World, i: number, x: number, y: number, more: string[] = []): void {
+  tip(s: FlareState, w: World, i: number, frost: ReadonlySet<number>, more: string[] = []): void {
     const box = $("tip");
     if (box.hidden !== i < 0) box.hidden = i < 0;
     if (i < 0) return;
     const b = w.board, o = b.owner[i], power = powered(w, o), p = o ? s.players.get(s.seats[o - 1]) : undefined, land = b.land[i], free = freePlanets(b, i), suns = !!w.content.modes[s.mode]?.suns, burn = w.fire?.get(i) ?? 0, storm = isStorm(b.wreck[i]);
-    const facts: [Drawn, string][] = [["bolt", o && !power.has(i) ? "0" : `${systemYield(w, i)}`], ...(o ? [["shield", String(defence(w, i, power))] as [Drawn, string]] : []), ...(burn ? [["flame", burn === 1 ? "now" : `${burn} rounds`] as [Drawn, string]] : [])];
-    const lines = [p ? p.name : "Free", ...(b.ship[i] ? [`Fleet of ${b.ship[i]}`] : []), [b.build[i] & BUILD.CORE ? "Capital" : "", ...(Object.keys(BIT) as Improvement[]).map((k) => (b.build[i] & BIT[k] ? NAMES[k] : ""))].filter(Boolean).join(", "),
-      storm && suns ? `Burnt. ${w.content.world.main.stormReward} energy for whoever takes it` : storm ? `Storm: earns nothing. ${w.content.world.main.stormReward} energy for clearing it` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", o && free ? `Room for ${free} more` : "", land === LAND.NEBULA ? "Easier to defend" : "",
-      o && !power.has(i) ? "Cut off from its Capital" : "", !suns && o && s.flareIn && shielded(w, i, power) ? "Safe from flares" : "", ...more].filter(Boolean);
-    this.part("tip", [i, lines, facts], () => [el("b", {}, systemName(i)), el("small", {}, LAND_NAMES[land]), el("div", { className: "facts" }, ...facts.map(([k, v]) => el("span", { className: k }, drawn(k), v))), ...lines.map((l) => el("div", {}, l))]);
+    const facts: [Drawn | "crown", string][] = [["bolt", o && !power.has(i) ? "0" : `+${systemYield(w, i)}`], ...(o ? [["shield", String(defence(w, i, power))] as [Drawn, string]] : []), ...(b.ship[i] ? [["fleet", String(b.ship[i])] as [Drawn, string]] : []), ...(burn ? [["flame", String(burn)] as [Drawn, string]] : [])];
+    if (suns) {
+      if (b.build[i] & BUILD.CORE) facts.unshift(["crown", ""]);
+      if (storm) facts.push(["chest", `+${w.content.world.main.stormReward}`]);
+      if (frost.has(i)) facts.push(["snow", ""]);
+    }
+    const lines = suns ? [] : [p ? p.name : "Free", [b.build[i] & BUILD.CORE ? "Capital" : "", ...(Object.keys(BIT) as Improvement[]).map((k) => (b.build[i] & BIT[k] ? NAMES[k] : ""))].filter(Boolean).join(", "),
+      storm ? `Storm: earns nothing. ${w.content.world.main.stormReward} energy for clearing it` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", o && free ? `Room for ${free} more` : "", land === LAND.NEBULA ? "Easier to defend" : "",
+      o && !power.has(i) ? "Cut off from its Capital" : "", o && s.flareIn && shielded(w, i, power) ? "Safe from flares" : "", ...more].filter(Boolean);
+    this.part("tip", [i, lines, facts], () => [...(suns ? [] : [el("b", {}, systemName(i)), el("small", {}, LAND_NAMES[land])]), el("div", { className: "facts" }, ...facts.map(([k, v]) => el("span", { className: k }, k === "crown" ? sign("crown") : drawn(k), v))), ...lines.map((l) => el("div", {}, l))]);
     if (p) box.style.setProperty("--c", colorOf(p as never)); else box.style.removeProperty("--c");
-    box.style.left = `${Math.max(8, Math.min(innerWidth - box.offsetWidth - 8, x + 22))}px`;
-    // Not over the buttons, and not under a finger.
-    const space = $("bar").hidden ? innerHeight : $("bar").getBoundingClientRect().top, h = box.offsetHeight;
-    box.style.top = `${y + 22 + h < space && !document.body.classList.contains("touch") ? y + 22 : Math.max(8, Math.min(space, y - 26) - h)}px`;
   }
 
   event(f: Fx, s: FlareState): void {

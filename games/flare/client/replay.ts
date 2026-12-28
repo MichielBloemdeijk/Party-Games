@@ -17,7 +17,7 @@ export interface Known { land: number[]; lanes: number[]; suns: number[]; /** Su
 export interface Stage {
   view: FlareView; color(o: number): THREE.Color; content(): Content; me(): number; name(o: number): string; reach(left: number): number; tone(name: ToneName, gain: number, speed?: number): void; dirty(): void;
   /** A word in the middle of the screen. */ call(text: string, small: string, color: string, seconds: number): void;
-  /** Who fights whom, below the picture. Null takes it away. */ versus(f: Fight | null): void;
+  /** Who fights whom, below the picture. Null takes it away. */ versus(f: Fight | null, /** Who is on the left, and so on. */ order?: readonly number[]): void;
   verdict(f: Fight, draw: boolean): void;
   /** What a burst costs you, one by one. Below 0 takes it away. */ toll(lost: number, text: string): void;
   /** These systems burnt, and a sun is gone. */ burnt(at: number, tiles: readonly number[]): void;
@@ -189,7 +189,7 @@ export class Replay {
     this.players = s.actors.map((a) => ({ a, seen: false, q: pose(s, a, -1), f: { x: 0, y: -9, z: 0, face: 0, bank: 0, pitch: 0, strength: 1, owner: parties[a.side].by, size: a.size, burn: 1, stretch: 0, lampX: x, lampZ: z, lampY: this.oy - 1.4, marks: 0, seed: a.n + a.side * 3.1, only: a.kind } }));
     view.speed = 5.5; this.look(0, true);
     // From one battle to the next it is a cut, and only the first one is a flight down from the map.
-    if (view.stars.staged > 0.6) { view.shot({ ...view.goal, d: view.goal.d * 1.22, turn: view.goal.turn! - this.spin * 0.16 }, true); this.look(0, true); } this.s.versus(g); this.s.tone("jump", 0.5); this.s.dirty();
+    if (view.stars.staged > 0.6) { view.shot({ ...view.goal, d: view.goal.d * 1.22, turn: view.goal.turn! - this.spin * 0.16 }, true); this.look(0, true); } this.s.versus(g, parties.map((p) => p.by)); this.s.tone("jump", 0.5); this.s.dirty();
   }
   /** Points the camera at the battle. */
   private look(T: number, first = false): void {
@@ -328,7 +328,7 @@ export class Replay {
     return b > w.end ? r + (b - w.end) * 2.6 : r;
   }
   private nova(a: Act, dt: number): void {
-    const { view, tone } = this.s, e = view.effects, f = this.film!, u = this.t - a.from, long = a.to - a.from, squeeze = long * 0.32, go = this.stageOf, { seen } = this, me = this.s.me();
+    const { view, tone } = this.s, e = view.effects, f = this.film!, u = this.t - a.from, long = a.to - a.from, squeeze = long * 0.35, go = this.stageOf, { seen } = this, me = this.s.me();
     if (u < squeeze) {
       const k = u / squeeze;
       if (go === "calm") { this.stageOf = "shrink"; this.s.dirty(); }

@@ -5,7 +5,7 @@ import { AROUND, LAND, SIZE, distance, isOpen } from "../map.ts";
 import { BUILD, WRECK } from "../rules.ts";
 import type { Fx } from "../schema.ts";
 import { FlareSim } from "../sim.ts";
-import { burst, burstOf, fireOf } from "../suns.ts";
+import { burst, burstOf, fireOf, lightable } from "../suns.ts";
 import game from "../game.json" with { type: "json" };
 import { rngFrom } from "../../../core/shared/random.ts";
 
@@ -66,6 +66,12 @@ test("a burst takes everything within reach, except a Capital and what a shield 
   expect(isOpen(w.board.land[MIDDLE])).toBe(false);
 });
 
+test("a sun that somebody cooled down never swells again", () => {
+  const { sim, s } = open();
+  s.suns[MIDDLE] = 2; expect(lightable((sim as any).world, Array(SIZE).fill(0))).toContain(MIDDLE);
+  s.suns[MIDDLE] = 0; s.calm[MIDDLE] = 1;
+  expect(lightable((sim as any).world, Array(SIZE).fill(0))).not.toContain(MIDDLE);
+});
 test("everything that will burn is on the map before it happens", () => {
   const suns = Array(SIZE).fill(0); suns[MIDDLE] = 2;
   const fire = fireOf(suns, () => 1);

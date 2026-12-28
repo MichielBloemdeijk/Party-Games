@@ -95,7 +95,7 @@ export const SPEC = {
     rebirth: num(2, 1, 4, "Strength of the fleet of an empire that starts again"),
   },
   /** Seconds of the film between two rounds. */
-  film: { reveal: num(0.9, 0.2, 5, "Everybody's plans"), fly: num(1.5, 0.3, 6), fight: num(3.4, 0.5, 10, "The camera at a battle"), fights: num(2, 0, 6, "How many battles the camera visits"), card: num(1.1, 0, 4, "A sun that somebody lights or cools"), burst: num(4.7, 1, 12, "A sun that bursts"), end: num(0.9, 0, 5) },
+  film: { reveal: num(0.9, 0.2, 5, "Everybody's plans"), fly: num(1.5, 0.3, 6), fight: num(3.4, 0.5, 10, "The camera at a battle"), fights: num(2, 0, 6, "How many battles the camera visits"), card: num(1.1, 0, 4, "A sun that somebody lights or cools"), burst: num(4.3, 1, 12, "A sun that bursts"), end: num(0.9, 0, 5) },
   view: { bloom: num(0.36, 0, 2, "How strongly bright things glow"), shake: num(1, 0, 4, "Screen shake"), volume: num(0.5, 0, 1) },
   ships: {
     name: text("Fleet"),

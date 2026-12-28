@@ -29,9 +29,11 @@ import { X, Z } from "./look.ts";
 import { FlareView, type Seen, type Shot } from "./view.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { drawing } from "../../../core/client/drawing.ts";
-import { el, toast } from "../../../core/client/dom.ts";
+import { el, toast as say } from "../../../core/client/dom.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
 
+/** A line of words. It says what went wrong, or what something does the first time, and never stays when a film starts. */
+const toast = (text: string): void => { if (!replay.active) say(text); };
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
 await loadModels();
@@ -89,10 +91,12 @@ const suns = (): number[] => {
 const fire = (): Map<number, number> => { const now = suns(), k = `${state.serial}${now.join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(now, reachOf); } return fireNow; };
 const replay: Replay = new Replay({
   view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
-  call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f) => hud.versus(f, state, content!, hex), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text) => hud.toll(n, text), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
+  call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f, order) => hud.versus(f, state, content!, hex, order), verdict: (f, draw) => hud.verdict(f, draw), toll: (n, text) => hud.toll(n, text), burnt: (at, tiles) => { holes.add(at); for (const i of tiles) scars.add(i); dirty = true; }, home: () => (view.touched || !seat() ? { ...view.goal } : homeShot(seat()) ?? { ...view.goal }),
 });
 
 let ending: Fx | null = null;
+/** Nothing that was said about your plan is still there when it is played. */
+const hush = (): void => { document.getElementById("toast")!.classList.remove("show"); hud.hush(); };
 room.onMessage("plan", (p: Plan) => { plan = p; dirty = true; });
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
@@ -100,7 +104,7 @@ room.onMessage("fx", (list: Fx[]) => {
   const film = list.find((f) => f.k === "film");
   if (film && film.k === "film") {
     // Everything that happened is in the film, so nothing has to flash on the map before it.
-    if (known.land.length && !document.hidden) { clear(); replay.start(film, known); }
+    if (known.land.length && !document.hidden) { clear(); hush(); replay.start(film, known); }
     // The end of everything waits for the film, and suns that burst are an end by themselves.
     ending = list.find((f) => f.k === "end" && !content!.modes[state.mode]?.suns) ?? null;
     list = list.filter((f) => f.k === "broke");
@@ -295,8 +299,8 @@ addEventListener("keydown", (e) => {
 const SHORT: Buildable[] = ["ship1", "mine", "shield"], coach = new Coach();
 const hud = new FlareHud({ wonder, card, cards: () => { clear(); stepped = false; }, skip: () => replay.skip(), menu: () => { if (menu) menu.open = true; }, undo, end, next: nextShip, overview: () => view.overview(), choose: (b, note) => {
   choose(b);
-  // There is no mouse to point with, so say what it does.
-  if (chosen && document.body.classList.contains("touch")) toast(note);
+  // In words only once in a match. After that the button shows it with symbols.
+  if (chosen && !told.has(b)) { told.add(b); toast(note); }
 }, find: (id) => {
   const o = state.seats.indexOf(id) + 1;
   for (let i = 0; i < SIZE; i++) if (state.owners[i] === o && state.builds[i] & BUILD.CORE) return view.focus(i);
@@ -339,7 +343,7 @@ function frame(now: number): void {
   const wasFilm = replay.active;
   replay.render(dt);
   if (wasFilm && !replay.active && myTurn()) { tone("turn", 0.7); if (state.round > 1) dirty = true; }
-  const match = `${state.seats.join()}${state.level}${state.phase === "lobby" || state.phase === "countdown"}`; if (match !== scarsOf) { scarsOf = match; scars.clear(); holes.clear(); dirty = true; }
+  const match = `${state.seats.join()}${state.level}${state.phase === "lobby" || state.phase === "countdown"}`; if (match !== scarsOf) { scarsOf = match; scars.clear(); holes.clear(); told.clear(); dirty = true; }
   const tk = `${state.serial}`;
   if (tk !== turnKey) { turnKey = tk; clear(); against = null; stepped = false; }
   if (myTurn() && mode.turnTime && !replay.active && camp.on && state.clock <= 5 && state.clock !== lastClock) tone("tick", 0.5);
@@ -402,7 +406,7 @@ function frame(now: number): void {
     const cards = document.getElementById("hand")!, high = act && !cards.hidden && !cards.classList.contains("aside") ? innerHeight - cards.getBoundingClientRect().top + 30 : bar.hidden || camp.finale ? 0 : innerHeight - bar.getBoundingClientRect().top;
     view.covered = replay.active ? innerHeight * (view.camera.aspect < 0.8 ? 0.24 : 0.12) : free ? 0 : Math.min(innerHeight * 0.62, high);
     // Start a match close to your own Capital.
-    const home = state.phase === "lobby" || !o ? "" : `${state.seats.join()}${state.level}${state.round < 2}`;
+    const home = state.phase === "lobby" || !o ? "" : `${state.seats.join()}${state.level}${state.round < 2}${state.phase === "playing"}${innerWidth > innerHeight}`;
     if (home !== homeFor) {
       const first = state.round < 2; homeFor = home;
       if (!home) view.overview();
@@ -411,10 +415,11 @@ function frame(now: number): void {
   }
   if (you) hud.frame(state, content, you, me, counts, hex, capitals(), holding, !camp.on && !watch && state.phase !== "lobby", dt);
   hud.place(labels, (i, h) => view.project(i, h));
-  coach.update(lesson(w, v, o, act), (i) => { const f = view.shipAt(i); return f && i === selected || f && !act ? view.spot(f.x, 0.9, f.z) : view.project(i, 0.9); });
-  hud.tip(state, w, menu?.visible || camp.hud.panel ? -1 : over, mouse.x, mouse.y, over >= 0 && camp.on ? camp.tip(w, over) : []);
+  coach.update(lesson(w, v, o, act), (i) => { const f = view.shipAt(i); return f ? view.spot(f.x, 0.6, f.z) : view.project(i, 0.2); }, keepOff);
+  hud.tip(state, w, menu?.visible || camp.hud.panel || selected >= 0 || chosen || aiming || camp.raising || state.phase !== "playing" ? -1 : over, cold(), over >= 0 && camp.on ? camp.tip(w, over) : []);
   camp.render(dt);
   menu?.update(state as never, menuContent(content!), me);
+  view.stars.pointer = over; view.stars.near = free && view.stars.staged < 0.1 && view.goal.d < 12 ? 1 : 0;
   view.render(dt, content!);
 }
 requestAnimationFrame(frame);
@@ -422,6 +427,8 @@ let holding = false, ended = false, modeKey = "", rememberKey = "", against: Map
 let you: Parameters<FlareHud["update"]>[2] | null = null;
 /** Suns that are cold, and the one that you cool down with your plan. */
 const cold = (): Set<number> => { const out = new Set<number>(); if (camp.on) return out; for (let i = 0; i < SIZE; i++) if (state.calm[i]) out.add(i); const c = mine()?.card; if (c?.id === "cool") out.add(c.at); return out; };
+/** What was explained in this match. */
+const told = new Set<Buildable>();
 /** What burnt in this match. The screen remembers it, because the rules do not need to. */
 const scars = new Set<number>(), holes = new Set<number>(); let scarsOf = "";
 const heat = new Float32Array(SIZE), arrows: Arrow[] = [], counts: number[] = [], labels: Label[] = [];
@@ -453,12 +460,14 @@ function label(w: World, v: Seen, o: number, act: boolean, places: Known): void 
   if (selected >= 0) for (const [i, n] of walls(w, selected)) if (n <= 5) labels.push({ key: `w${i}`, kind: "wall", at: i, high: 0.1, n });
   if (selected < 0 && !chosen) for (const i of outlook.danger) if (!v.ships[i]) labels.push({ key: `d${i}`, kind: "danger", at: i, high: 0.3 });
 }
+/** What the explanation may not cover: your own systems, and every fleet. */
+const keepOff = (): { x: number; y: number }[] => { const out: { x: number; y: number }[] = [], o = seat(); for (let i = 0; i < SIZE; i++) if (state.owners[i] === o || view.shipAt(i)) { const p = view.project(i, 0.2); if (p.x > 0 && p.x < innerWidth && p.y > 0 && p.y < innerHeight) out.push(p); } return out; };
 function lesson(w: World, v: Seen, o: number, act: boolean): Parameters<Coach["update"]>[0] {
   const p = mine(), all = act ? fresh() : [], suns = !!content!.modes[state.mode]?.suns && !camp.on && !!o && state.phase === "playing";
   let goal = -1, best = -9, sun = -1;
   if (suns && act && selected >= 0) for (const i of reach(w, selected, powerCache(w)).keys()) { const s = (v.owners[i] === o ? -5 : v.owners[i] ? 1 : 2) + (state.land[i] === LAND.GIANT ? 2 : 0) - (fire().has(i) ? 6 : 0); if (s > best) { best = s; goal = i; } }
   if (suns) state.suns.forEach((n, i) => { if (n && (sun < 0 || distance(i, view.near()) < distance(sun, view.near()))) sun = i; });
-  const site = chosen && act ? [...sites(w, o, chosen, powerCache(w)).keys()].find((i) => state.owners[i] === o) ?? -1 : -1;
+  const site = chosen && act ? [...sites(w, o, chosen, powerCache(w)).keys()].filter((i) => state.owners[i] === o && !v.ships[i] && !p!.moves.some((m) => m.from === i) && !(v.builds[i] & BUILD.CORE)).sort((a, b) => view.project(b).y - view.project(a).y)[0] ?? -1 : -1;
   return { planning: act, suns: suns && !menu?.visible, round: state.round, fleet: all[0] ?? -1, selected, goal, moved: !!p?.moves.some((m) => !m.fresh), canBuy: act && p!.energy >= costOf(w, o, "ship1"), bought: act && p!.energy < (self_()?.energy ?? 0), chosen: !!chosen, site, hand: act && !!p!.hand.length && !p!.card, sun, left: sun >= 0 ? state.suns[sun] : 0 };
 }
 const self_ = () => state.players.get(me);
