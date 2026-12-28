@@ -76,11 +76,13 @@ body.in-lobby.flat #game { filter: blur(7px) brightness(.7); }
 #menu .stepper { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 4px; } #menu .stepper > b { min-width: 1.4em; text-align: center; font: 400 46px/1 var(--fat); text-shadow: 0 4px 0 var(--ink); } #menu .arrow:disabled { opacity: .35; } #menu .stepper .candy { margin-left: 4px; }
 
 /* ---- paused */
-#menu.pause { display: grid; grid-template: "head head" auto "nav page" minmax(0, 1fr) / 330px minmax(0, 620px); gap: 18px 34px; padding: 5vh 5vw; background: linear-gradient(90deg, #150a3df2, #150a3db3 50%, #150a3d66); }
-#menu.pause header { display: flex; } #menu.pause :is(.join, .back, .last, .go, .now, .desk) { display: none; } #menu .pause { grid-area: nav; display: flex; flex-direction: column; gap: 14px; padding: 4px 6px 16px 4px; overflow-y: auto; scrollbar-width: none; animation: slide .3s backwards; }
+#menu.pause { display: grid; grid-template: "head head" auto "nav page" minmax(0, 1fr) / 380px minmax(0, 1fr); gap: 18px 60px; padding: 5vh 5vw; background: linear-gradient(90deg, #150a3df2, #150a3db3 50%, #150a3d66); }
+#menu.pause header { display: flex; } #menu.pause :is(.join, .back, .last, .go, .desk), #menu.pause:not([data-page=""]) .now { display: none; } #menu.pause .now { grid-area: page; display: block; justify-self: end; align-self: center; margin: 0; } #menu.pause .ticket { width: clamp(240px, 26vw, 520px); padding-bottom: 26px; transform: rotate(3deg); animation: deal .5s cubic-bezier(.2, 1.5, .5, 1) backwards; } #menu.pause .ticket .art { height: clamp(150px, 16.6vw, 330px); } #menu.pause .ticket b { font-size: clamp(24px, 2.7vw, 52px); } #menu.pause .ticket span { font-size: clamp(15px, 1.2vw, 22px); }
+@keyframes deal { from { opacity: 0; transform: translateX(40vw) rotate(24deg); } }
+#menu .pause { grid-area: nav; display: flex; flex-direction: column; gap: 14px; padding: 4px 6px 16px 4px; overflow-y: auto; scrollbar-width: none; animation: slide .3s backwards; }
 @keyframes slide { from { opacity: 0; transform: translateX(-60px); } 60% { opacity: 1; transform: translateX(8px); } }
-#menu .pause .candy { flex: none; width: 100%; } #menu .pause .big { min-height: 66px; } #menu .pause hr { width: 100%; margin: 0; border: 0; }
-#menu.pause section { grid-area: page; display: none; align-self: start; max-height: 100%; overflow-y: auto; padding: 20px; animation: pop .3s backwards; } #menu.pause .mid { background: #1d1450d9; border: 3px solid var(--ink); border-radius: 22px; }
+#menu .pause .candy { flex: none; width: 100%; } #menu .pause .candy { min-height: 56px; font-size: 21px; } #menu .pause .big { min-height: 84px; font-size: 34px; } #menu .pause hr { width: 100%; margin: 0; border: 0; }
+#menu.pause section { grid-area: page; display: none; align-self: start; width: 100%; max-width: 760px; max-height: 100%; overflow-y: auto; padding: 20px; animation: pop .3s backwards; } #menu.pause .mid { background: #1d1450d9; border: 3px solid var(--ink); border-radius: 22px; }
 #menu.pause[data-page="settings"] .you, #menu.pause[data-page="players"] .mid, #menu.pause[data-page="match"] .match { display: block; }
 #menu.pause .list, #menu.pause .teams { display: flex; flex-flow: column; flex-wrap: nowrap; } #menu.pause .who { height: 42px; } #menu.pause .who b { flex: 1; font-size: 18px; }
 
@@ -88,7 +90,7 @@ body.in-lobby.flat #game { filter: blur(7px) brightness(.7); }
 @media (max-width: 899px) and (min-height: 521px) {
   #menu.lobby { grid-template: "head" auto "mid" minmax(0, 1fr) "now" auto "go" auto / minmax(0, 1fr); }
   #menu.lobby header { flex-wrap: wrap; gap: 8px 10px; padding: max(12px, env(safe-area-inset-top)) 12px 0; } #menu h1 { font-size: 30px; } #menu h1.long { font-size: 21px; line-height: 1; text-wrap: balance; } #menu header .back { margin: 0; } #menu header h1 { align-self: center; flex: 1; min-width: 0; } #menu .candy.round { width: 44px; height: 44px; } #menu .desk { order: 1; gap: 8px; margin: 0; } #menu .join { order: 2; margin: 0 auto 0 0; } #menu .last { order: 3; font-size: 13px; }
-  #menu .desk { flex-wrap: wrap; justify-content: flex-end; max-width: 100%; }
+  #menu .desk { justify-content: flex-end; max-width: 100%; } #menu .desk .candy.small { width: 104px; min-height: 40px; padding: 5px 7px; font-size: 11px; line-height: 1.05; white-space: normal; }
   #menu .mid { padding: 10px 12px; } #menu .list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; } #menu .who { height: 28px; padding: 0 7px; gap: 5px; } #menu .who b { font-size: 12px !important; flex: 1; } #menu .who span:not(.ready) { font-size: 10px; } #menu .who i { width: 10px; height: 10px; } #menu .who .check { width: 17px; height: 17px; } #menu .crown { width: 14px; height: 14px; }
   #menu:not(.floating) .who .crown ~ span, #menu.lobby:not(.floating) .who.bot span { display: none; } #menu .teams { gap: 10px; } #menu:not(.floating) .team { flex: 1; min-width: 0; } #menu .team .list { grid-template-columns: 1fr 1fr; margin-top: 11px; } #menu.floating .team .candy { min-width: 150px; font-size: 14px; min-height: 40px; }
   #menu .now { margin: 0 12px 12px; } #menu .ticket { width: 100%; grid-template: "art name em" 1fr "art where em" 1fr / 92px minmax(0, 1fr) auto; gap: 2px 12px; padding: 0 12px 0 0; border-radius: 19px; transform: none; text-align: left; align-items: center; } #menu .ticket .art { grid-area: art; height: 66px; margin: 0; border: 0; border-right: 4px solid var(--ink); } #menu .ticket .art i { width: 30px; height: 30px; right: 3px; bottom: 3px; padding: 3px; border-width: 2px; border-radius: 9px; } #menu .ticket b { grid-area: name; align-self: end; padding: 0; font-size: 17px; text-wrap: balance; } #menu .ticket span { grid-area: where; align-self: start; padding: 0; font-size: 13px; } #menu .ticket em { grid-area: em; margin: 0; padding: 9px 12px 7px; font-size: 13px; }
@@ -113,3 +115,14 @@ body.in-lobby.flat #game { filter: blur(7px) brightness(.7); }
 body.touch #menu .you button { min-height: 44px; }
 /* One round inside the page of another game: that page has the menu */
 body.round #menu :is(.join, .now, .self:not(.gear), .desk, .emotes, header .back) { display: none; }
+
+/* ---- a television or a large screen is seen from the sofa */
+@media (min-width: 1700px) and (min-height: 850px) {
+  .ward .looks, .ward .paint, #menu .join, #title .corner, #menu .desk, #menu .pause, #menu.pause section { zoom: 1.28; } .ward .looks { zoom: 1.2; } .ward .partrow { zoom: 1.2; } #menu .emotes, #menu .self { zoom: 1.2; }
+  #menu .modes span { font-size: 18px; } #menu h2 { font-size: 24px; } #menu .ticket span { font-size: 18px; } #menu .ticket em { font-size: 18px; } #menu .start p { font-size: 21px; } #menu.floating .who { height: 42px; padding: 0 16px 0 12px; border-radius: 15px; } #menu.floating .who b { font-size: 21px; }
+  #menu.pause { grid-template-columns: 490px minmax(0, 1fr); }
+}
+@media (min-width: 2500px) and (min-height: 1250px) {
+  .ward .looks, .ward .paint, #menu .join, #menu .desk, #menu .pause, #menu.pause section, #menu .go { zoom: 1.75; } .ward .partrow { zoom: 1.6; } #menu .emotes, #menu .self { zoom: 1; }
+  #menu .modes span, #menu .ticket span, #menu .ticket em { font-size: 25px; } #menu h2 { font-size: 34px; } #menu.floating .who b { font-size: 28px; } #menu.floating .who { height: 54px; } #menu.pause { grid-template-columns: 670px minmax(0, 1fr); }
+}

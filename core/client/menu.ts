@@ -296,12 +296,11 @@ export class Menu {
 
     // ---- what you play: a card for everybody, and a wall of cards for whoever chooses
     this.part("now", [pause, canEdit, state.mode, state.level, state.botCount, mode, level, this.opts.mapNeeds?.(content as never)], () => {
-      if (pause) return [];
       const sign = (GAMES[this.opts.game].rounds as Record<string, { icon?: string }> | undefined)?.[state.mode]?.icon, small = el("i");
       // The front of the box, with a small sign on it: that of the round when there is one, and otherwise the map.
       if (sign && Object.keys(content.modes).length > 6) small.innerHTML = `<svg viewBox="0 0 24 24">${sign}</svg>`; else if (level) small.append(levelMap(level));
       const inner = [el("div", { className: "art" }, el("img", { src: GAMES[this.opts.game].image, alt: "" }), small), el("b", {}, mode?.name ?? ""), el("span", {}, `${level?.name ?? ""}${state.botCount ? `, ${state.botCount}\u00a0${state.botCount === 1 ? "bot" : "bots"}` : ""}`)];
-      return [canEdit ? el("button", { className: "ticket", onclick: press(() => this.turn("match")) }, ...inner, el("em", {}, "Change")) : el("div", { className: "ticket" }, ...inner)];
+      return [canEdit && !pause ? el("button", { className: "ticket", onclick: press(() => this.turn("match")) }, ...inner, el("em", {}, "Change")) : el("div", { className: "ticket" }, ...inner)];
     });
     this.part("rules", [canEdit, self.host, lobby, state.mode, state.level, state.botCount, state.botLevel, content.bots, content.modes, content.levels, this.opts.mapNeeds?.(content as never)], () => {
       if (!canEdit) return [];

@@ -12,6 +12,8 @@ export type HelpPart = [title: string, items: readonly string[]];
 export class Help {
   private box = el("div", { id: "help", hidden: true });
   private key = "";
+  private page = 0;
+  private pages: HTMLElement[] = [];
 
   constructor(game: string) {
     document.body.append(this.box);
@@ -24,10 +26,17 @@ export class Help {
     addEventListener("keydown", (e) => {
       if (e.repeat || e.ctrlKey || e.metaKey || (e.target as HTMLElement).matches?.("input, textarea, select")) return;
       if (e.code === "KeyH") this.toggle();
+      else if (!this.box.hidden && (e.code === "ArrowRight" || e.code === "ArrowLeft") && this.pages.length > 1) { this.turn(this.page + (e.code === "ArrowRight" ? 1 : -1)); e.stopImmediatePropagation(); }
       else if (e.code === "Escape" && !this.box.hidden) { this.toggle(false); e.stopImmediatePropagation(); }
     }, true);
   }
-  toggle(on = this.box.hidden): void { this.box.hidden = !on; }
+  toggle(on = this.box.hidden): void { if (on && this.box.hidden) this.turn(0); this.box.hidden = !on; }
+  /** Goes to one of the cards. */
+  private turn(n: number): void {
+    this.page = Math.max(0, Math.min(this.pages.length - 1, n)); this.pages.forEach((p, i) => { p.hidden = i !== this.page; });
+    this.box.querySelectorAll<HTMLElement>(".turn button").forEach((b, i) => { b.classList.toggle("on", i === this.page); });
+    const next = this.box.querySelector<HTMLButtonElement>(".next"); if (next) next.hidden = this.page === this.pages.length - 1;
+  }
   /** A button that opens it, for the menu or the screen. */
   button(): HTMLButtonElement {
     return el("button", { onclick: (e: Event) => { this.toggle(); (e.currentTarget as HTMLElement).blur(); } }, "How to play", el("span", { className: "key" }, " (H)"));
@@ -36,6 +45,11 @@ export class Help {
     const key = JSON.stringify(parts);
     if (key === this.key) return;
     this.key = key;
-    this.box.replaceChildren(...parts.flatMap(([title, items]) => [el("h2", {}, title), el("ul", {}, ...items.map((t) => el("li", { innerHTML: t })))]), el("button", { className: "close", onclick: () => this.toggle(false) }, "Got it"));
+    this.pages = parts.map(([title, items]) => el("div", { className: "page" }, el("h2", {}, title), el("ul", {}, ...items.map((t) => el("li", { innerHTML: t })))));
+    const many = this.pages.length > 1;
+    this.box.replaceChildren(...this.pages, el("div", { className: "foot" },
+      ...(many ? [el("div", { className: "turn" }, ...parts.map(([title], i) => el("button", { ariaLabel: title, title, onclick: () => this.turn(i) }))), el("button", { className: "candy next", onclick: () => this.turn(this.page + 1) }, "Next")] : []),
+      el("button", { className: "candy gold close", onclick: () => this.toggle(false) }, "Got it")));
+    this.turn(this.page);
   }
 }
