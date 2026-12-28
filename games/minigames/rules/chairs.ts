@@ -1,19 +1,23 @@
 import type { Brain } from "../bots.ts";
 import { collide, float, sizeOf, stick, type Round, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
-import { course, gap, nearest, spotOn, type Near } from "./course.ts";
+import { course, DOORS, gap, nearest, spotOn, stand, type Near } from "./course.ts";
 import { Mini, type Moves } from "./mini.ts";
 
 // Player: tag = which way around (CLOCK or COUNTER), meter = how full the extinguisher is, 0..1, dashCd = seconds of turbo that are left,
-// score = laps so far, hold = "done" after the finish.
+// score = laps so far, vz = how much harder it blows because you are behind somebody.
+// After the finish: hold = "done", tag has 4 times their place added, vz = at what time. Then you sit next to the line, and spray at whoever still has to come.
 // state.clock = how many laps, state.beat = 1 once somebody is in the last lap: the fire alarm goes off.
 // Thing "tank": a full extinguisher to pick up, n = 1 when it is there. Thing "plant": in the way, n = what it is.
+// Thing "flag": somebody finished, v = when it is over for the others.
 // Thing "stack": paper, n = 1 until somebody drives into it. Thing "foam": slippery and slow, r = size, owner = who sprayed it.
 export const CLOCK = 1, COUNTER = 2;
-export const wayOf = (tag: number) => (tag === COUNTER ? -1 : 1);
+export const wayOf = (tag: number) => (tag % 4 === COUNTER ? -1 : 1);
+/** Which place somebody finished in, 0 = not yet. It is in the tag, because the browser has to know it to predict where you go. */
+export const placeOf = (tag: number) => Math.floor(tag / 4);
 
 const at: Near = { u: 0, off: 0, dx: 1, dy: 0, w: 1 };
-const tune = { thrust: 14, drag: 0.9, burn: 2, refill: 2, turn: 7, feet: 3, foamDrag: 2, foamTurn: 0.4, turbo: 1.5, spin: 9, foams: [] as Round[] };
+const tune = { thrust: 14, drag: 0.9, burn: 2, refill: 2, turn: 7, feet: 3, cough: 0.3, puff: 0.1, foamDrag: 2, foamTurn: 0.4, turbo: 1.5, spin: 9, foams: [] as Round[] };
 /** Bounces off the low walls on both sides. Returns how hard. */
 function walls(p: { x: number; y: number; vx: number; vy: number }, r: number, size: number, bounce: number): number {
   const n = nearest(course(r), p.x, p.y, at), most = n.w - size; if (Math.abs(n.off) <= most) return 0;
@@ -26,13 +30,21 @@ const step: Step = (p, cmd, G, dt) => {
   if (!p.alive) { if (p.ghost) float(p, cmd, G, dt); return; }
   p.stun = Math.max(0, p.stun - dt); p.dashCd = Math.max(0, p.dashCd - dt);
   if (G.frozen) return;
+  const done = placeOf(p.tag);
+  if (done) {
+    const q = stand(course(G.r), done), k = 1 - Math.exp(-4 * dt), s = stick(cmd); p.x += (q.x - p.x) * k; p.y += (q.y - p.y) * k; p.vx = p.vy = p.stun = p.dashCd = 0;
+    const to = s.far > 0.1 ? Math.atan2(s.y, s.x) : -Math.PI / 2, off = Math.atan2(Math.sin(to - p.aim), Math.cos(to - p.aim)), most = tune.turn * dt; if (s.far > 0.1 || !cmd.a) p.aim += Math.max(-most, Math.min(most, off));
+    p.meter = cmd.a ? Math.max(0, p.meter - dt / tune.burn) : Math.min(1, Math.max(0, p.meter) + dt / tune.refill); return;
+  }
   const s = stick(cmd), W = G.world, turbo = p.dashCd > 0, free = p.stun <= 0; let wet = false;
   const px = p.x, py = p.y; if (!turbo) for (const f of tune.foams) if ((px - f.x) ** 2 + (py - f.y) ** 2 < f.r * f.r) { wet = true; break; }
   if (free && s.far > 0.1) { const off = Math.atan2(Math.sin(Math.atan2(s.y, s.x) - p.aim), Math.cos(Math.atan2(s.y, s.x) - p.aim)), most = tune.turn * (wet ? tune.foamTurn : 1) * dt; p.aim += Math.max(-most, Math.min(most, off)); }
   if (free && (turbo || (cmd.a && p.meter > 0))) {
-    if (!turbo) p.meter = Math.max(0, p.meter - dt / tune.burn);
-    const k = tune.thrust * (turbo ? tune.turbo : 1) * dt; p.vx += Math.cos(p.aim) * k; p.vy += Math.sin(p.aim) * k;
-  } else if (!cmd.a) p.meter = Math.min(1, p.meter + dt / tune.refill);
+    if (!turbo && (p.meter -= dt / tune.burn) <= 0) p.meter = -tune.cough;
+    const k = tune.thrust * (turbo ? tune.turbo : 1) * (1 + p.vz) * dt; p.vx += Math.cos(p.aim) * k; p.vy += Math.sin(p.aim) * k;
+  } else if (!cmd.a) p.meter = Math.min(1, Math.max(0, p.meter) + dt / tune.refill);
+  // Still pressing on an empty one: now and then it coughs.
+  else if (p.meter <= 0 && (p.meter += (dt / tune.refill) * 0.5) > 0) p.meter = tune.puff;
   // Shuffling with your feet, for when it is empty.
   const most = tune.feet * (W.speed / 5.4) * p.pace, v = p.vx * s.x + p.vy * s.y;
   if (free && s.far > 0.1 && v < most) { p.vx += s.x * 9 * dt; p.vy += s.y * 9 * dt; }
@@ -50,7 +62,7 @@ export const chairMoves: Moves = {
     const C = c.chairs.main;
     // Everybody asks for this in every tick, and what lies around stays the same within one.
     if (seen.things !== s.things || seen.timer !== s.timer || seen.size !== s.things.size) { seen.things = s.things; seen.timer = s.timer; seen.size = s.things.size; solids = []; tune.foams.length = 0; for (const t of s.things.values()) if (t.kind === "plant") solids.push(t); else if (t.kind === "foam") tune.foams.push({ x: t.x, y: t.y, r: t.r }); }
-    Object.assign(tune, { thrust: C.thrust, drag: C.drag * (s.beat ? C.wetDrag : 1), burn: C.burn, refill: C.refill, turn: C.turn * (s.beat ? C.wetTurn : 1), feet: C.feet, foamDrag: C.foamDrag, foamTurn: C.foamTurn, turbo: C.turbo, spin: C.spin });
+    Object.assign(tune, { thrust: C.thrust, drag: C.drag * (s.beat ? C.wetDrag : 1), burn: C.burn, refill: C.refill, turn: C.turn * (s.beat ? C.wetTurn : 1), feet: C.feet, cough: C.cough, puff: C.puff, foamDrag: C.foamDrag, foamTurn: C.foamTurn, turbo: C.turbo, spin: C.spin });
     return { r: s.r, edge: "open", solids };
   },
 };
@@ -77,10 +89,10 @@ export class Chairs extends Mini {
   begin(): void {
     const S = this.sim; this.s.r = S.fit(this.C.office);
     const c = this.course; this.s.clock = this.C.laps + (S.all().length < 3 ? 1 : 0);
-    const on = (u: number, off: number) => { const p = spotOn(c, u, 0); return { x: p.x - p.dy * off * p.w, y: p.y + p.dx * off * p.w }; };
+    const on = (u: number, off: number, room = 0) => { const p = spotOn(c, u, 0); off *= 1 - room / p.w; return { x: p.x - p.dy * off * p.w, y: p.y + p.dx * off * p.w }; };
     // On the middle line, where you meet the others.
     for (const u of [0.12, 0.31, 0.43, 0.57, 0.69, 0.88]) this.tanks.push({ t: S.add("tank", { ...on(u, (this.rng() - 0.5) * 0.3), n: 1, r: 0.55 }), wait: 0 });
-    for (const [i, u] of [0.075, 0.17, 0.375, 0.625, 0.84, 0.925].entries()) this.plants.push(S.add("plant", { ...on(u + (this.rng() - 0.5) * 0.02, (i % 2 ? 1 : -1) * (0.42 + this.rng() * 0.2)), r: 0.5, n: i % 3, a: this.rng() * 6 }));
+    for (const [i, u] of [0.075, 0.17, 0.375, 0.625, 0.84, 0.925].entries()) this.plants.push(S.add("plant", { ...on(u + (this.rng() - 0.5) * 0.02, i % 2 ? 1 : -1, 0.55), r: 0.5, n: i % 3, a: this.rng() * 6 }));
     for (const u of [0.15, 0.27, 0.345, 0.46, 0.54, 0.655, 0.74, 0.86]) this.stacks.push({ t: S.add("stack", { ...on(u + (this.rng() - 0.5) * 0.02, (this.rng() < 0.5 ? 1 : -1) * (0.25 + this.rng() * 0.5)), r: 0.4, n: 1, a: this.rng() * 6 }), wait: 0 });
   }
   override spot(n: number, of: number) {
@@ -96,6 +108,7 @@ export class Chairs extends Mini {
   override act(id: string, p: Player, cmd: Command, _pressed: { a: boolean; b: boolean }, dt: number): void {
     if (p.stun > 0 || (p.dashCd <= 0 && (!cmd.a || p.meter <= 0))) return;
     // The foam blows away whoever is behind you, and stays on the floor.
+    if (p.hold) return this.fromTheSide(id, p, dt);
     const C = this.C, bx = -Math.cos(p.aim), by = -Math.sin(p.aim), left = (this.spray.get(id) ?? 0) - dt;
     for (const [o, q] of this.sim.up()) {
       if (o === id) continue;
@@ -103,12 +116,23 @@ export class Chairs extends Mini {
       if (d < C.foam && (dx * bx + dy * by) / d > 0.8) { const k = C.foamPush * this.sim.W.push * (1 - (d / C.foam) * 0.6) * dt; q.vx += bx * k; q.vy += by * k; }
     }
     this.spray.set(id, left);
-    if (left > 0 || p.hold) return;
-    this.spray.set(id, C.foamEvery);
-    const x = p.x + bx * 1.35 + (this.rng() - 0.5) * 0.5, y = p.y + by * 1.35 + (this.rng() - 0.5) * 0.5, n = nearest(this.course, x, y);
-    if (Math.abs(n.off) > n.w - 0.2) return;
+    if (left > 0) return;
+    this.spray.set(id, C.foamEvery); this.puddle(id, p.x + bx * 1.35 + (this.rng() - 0.5) * 0.5, p.y + by * 1.35 + (this.rng() - 0.5) * 0.5);
+  }
+  /** Foam on the track, and never through the wall. */
+  private puddle(id: string, x: number, y: number): void {
+    const C = this.C, n = nearest(this.course, x, y), most = n.w - C.foamSize * 0.85; if (Math.abs(n.off) > n.w + 0.6) return;
+    if (Math.abs(n.off) > most) { const by = Math.sign(n.off) * (Math.abs(n.off) - most); x += n.dy * by; y -= n.dx * by; }
     while (this.foams.length >= C.foamMost) this.sim.remove(this.foams.shift()!.t);
     this.foams.push({ t: this.sim.add("foam", { x, y, r: 0.3, owner: id, a: this.rng() * 6 }), x, y, r: 0.3, left: C.foamLasts });
+  }
+
+  /** Whoever is in already, makes it hard for the others. */
+  private fromTheSide(id: string, p: Player, dt: number): void {
+    const C = this.C, bx = Math.cos(p.aim), by = Math.sin(p.aim), left = (this.spray.get(id) ?? 0) - dt;
+    for (const [o, q] of this.sim.up()) { if (o === id || q.hold) continue; const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy) || 0.01; if (d < C.side && (dx * bx + dy * by) / d > 0.86) { const k = C.foamPush * 0.5 * this.sim.W.push * dt; q.vx += bx * k; q.vy += by * k; } }
+    this.spray.set(id, left); if (left > 0) return;
+    this.spray.set(id, C.foamEvery * 1.8); const far = 2 + this.rng() * (C.side - 2.6); this.puddle(id, p.x + bx * far, p.y + by * far);
   }
 
   /** Who comes in fastest has right of way. */
@@ -148,21 +172,39 @@ export class Chairs extends Mini {
       const p = got[1]; h.t.n = 0; h.wait = 9; S.do("papers", got[0], h.t.x, h.t.y, Math.atan2(p.vy, p.vx), Math.round(Math.hypot(p.vx, p.vy)));
       if (p.dashCd <= 0) { p.vx *= C.paper; p.vy *= C.paper; }
     }
-    this.meet(up, now);
+    this.meet(up, now); this.pull(up, lead, dt);
     for (const [id, p] of up) {
       this.was.set(id, { x: p.vx, y: p.vy });
       const a = this.at.get(id); if (!a || p.hold) continue;
       const u = nearest(c, p.x, p.y).u, lap = Math.floor(a.far);
       a.far += gap(a.u, u) * wayOf(p.tag); a.u = u; p.score = Math.max(0, a.far);
       if (a.far >= this.s.clock) {
-        p.hold = "done"; p.score = this.s.clock; this.finished.set(id, now); this.first = Math.min(this.first, now);
-        S.do("finish", id, p.x, p.y, 0, this.finished.size);
+        if (!this.finished.size) { const q = spotOn(c, 0); S.add("flag", { x: q.x, y: q.y, v: now + C.after }); }
+        this.finished.set(id, now); this.first = Math.min(this.first, now); p.hold = "done"; p.score = this.s.clock; p.tag += 4 * this.finished.size; p.vz = now; p.meter = 1; p.stun = 0;
+        S.do("finish", id, p.x, p.y, now - this.first, this.finished.size);
       } else if (Math.floor(a.far) > lap && lap >= 0) {
         S.do("lap", id, p.x, p.y, 0, Math.floor(a.far));
         if (Math.floor(a.far) === this.s.clock - 1 && !this.s.beat) { this.s.beat = 1; S.do("alarm", id, p.x, p.y); }
       }
     }
   }
+  /** Whoever is behind gets help, and right behind somebody else there is less wind. The one in front refills slower. */
+  private pull(up: [string, Player][], lead: number, dt: number): void {
+    const C = this.C, long = this.course.long;
+    for (const [id, p] of up) {
+      if (p.hold) continue;
+      const v = Math.hypot(p.vx, p.vy); let slip = 0;
+      if (v > 4) for (const [o, q] of up) { if (o === id || q.tag !== p.tag || q.hold) continue; const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy); if (d < C.slipFar && d > 0.6 && (dx * p.vx + dy * p.vy) / d / v > 0.9) { slip = 1; break; } }
+      const want = Math.min(1, ((lead - p.score) * long) / C.behindFar) * C.behind + slip * C.slip; p.vz += (want - p.vz) * Math.min(1, dt * 5);
+      if (p.score >= lead && up.length > 1 && p.meter > 0 && p.meter < 1 && this.idle.get(id) !== undefined && p.meter > this.idle.get(id)!) p.meter = Math.max(this.idle.get(id)!, p.meter - (dt / C.refill) * (1 - 1 / C.leadRefill));
+      this.idle.set(id, p.meter);
+    }
+  }
+  /** Computer players: for how many decisions they did not get anywhere. */
+  private stuck = new Map<string, number>();
+  private idle = new Map<string, number>();
+  /** Is this in a doorway? */
+  private door(x: number, y: number): boolean { const u = nearest(this.course, x, y).u; return DOORS.some((d) => Math.abs(gap(u, d.u)) * this.course.long < 3); }
   /** Passing somebody who comes the other way, as close as you dare, fills your extinguisher. */
   private meet(up: [string, Player][], now: number): void {
     const C = this.C;
@@ -170,21 +212,28 @@ export class Chairs extends Mini {
       const [ida, a] = up[i], [idb, b] = up[j]; if (a.tag === b.tag || a.hold || b.hold) continue;
       const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy), key = ida < idb ? `${ida} ${idb}` : `${idb} ${ida}`; let pair = this.pairs.get(key); if (!pair) this.pairs.set(key, (pair = { near: false, hit: -9 }));
       const fast = Math.hypot(b.vx - a.vx, b.vy - a.vy), closer = (b.vx - a.vx) * dx + (b.vy - a.vy) * dy < 0;
-      if (pair.near && !closer && d < C.close && fast > C.closeSpeed && now - pair.hit > 0.4) for (const [id, p] of [[ida, a], [idb, b]] as const) { p.meter = Math.min(1, p.meter + C.closeFill); this.sim.do("close", id, p.x, p.y); this.sim.say(p.x, p.y, "Close!", true, id); }
+      if (pair.near && !closer && d < C.close && fast > C.closeSpeed && now - pair.hit > 0.4) { const tight = this.door((a.x + b.x) / 2, (a.y + b.y) / 2); for (const [id, p] of [[ida, a], [idb, b]] as const) { p.meter = tight ? 1 : Math.min(1, Math.max(0, p.meter) + C.closeFill); if (tight) p.dashCd = Math.max(p.dashCd, C.doorBoost); this.sim.do("close", id, p.x, p.y, 0, tight ? 1 : 0); this.sim.say(p.x, p.y, tight ? "Tight!" : "Close!", true, id); } }
       pair.near = closer;
     }
   }
-  override over(): boolean { const n = this.sim.all().length; return this.finished.size >= Math.max(1, n - 1) || this.s.timer > this.first + this.C.after; }
+  override over(): boolean { const n = this.sim.all().length; return this.finished.size >= n || this.s.timer > this.first + this.C.after; }
   override rank(id: string, p: Player): number[] { const f = this.finished.get(id); return [f === undefined ? 0 : 1e6 - f, p.score]; }
 
   /** Where along the course something lies. It never moves, so that is only looked up once. */
   private lies(t: Thing): { u: number; off: number } { let n = this.lie.get(t); if (!n) this.lie.set(t, (n = nearest(this.course, t.x, t.y))); return n; }
   private lie = new WeakMap<Thing, { u: number; off: number }>();
   bot(id: string, p: Player, b: Brain, skill: number): void {
+    if (p.hold) {
+      // Wait for somebody to come by.
+      const next = this.sim.up().filter(([, q]) => !q.hold && Math.hypot(q.x - p.x, q.y - p.y) < this.C.side + 1.5).sort(([, x], [, y]) => Math.hypot(x.x - p.x, x.y - p.y) - Math.hypot(y.x - p.x, y.y - p.y))[0]?.[1];
+      b.mx = next ? next.x + next.vx * 0.2 - p.x : 0; b.my = next ? next.y + next.vy * 0.2 - p.y : 0; const l = Math.hypot(b.mx, b.my) || 1; b.mx /= l; b.my /= l; b.a = !!next && this.rng() < 0.75; return;
+    }
     const c = this.course, way = wayOf(p.tag), here = nearest(c, p.x, p.y), v = Math.hypot(p.vx, p.vy), long = c.long;
     // Everybody keeps to their own right, unless something is there.
     if (this.rng() < 0.12) b.gx = (this.rng() - 0.25) * way * 0.8;
-    const u = here.u + (way * (2.4 + v * 0.4)) / long, to = spotOn(c, u); let lane = b.gx * to.w * 0.6, most = to.w * 0.72;
+    const u = here.u + (way * (2.4 + v * 0.4)) / long, to = spotOn(c, u); const e = spotOn(c, here.u + (way * 4) / long), f = spotOn(c, here.u + (way * 13) / long), bend = Math.max(-1, Math.min(1, (e.dx * f.dy - e.dy * f.dx) * 1.5)) * way;
+    // Through the inside of the bend, as far as they know how.
+    let lane = (b.gx * 0.6 * (1 - skill * 0.6) + bend * skill * 0.62) * to.w, most = to.w * 0.72;
     const ahead = (n: { u: number; off: number }, far: number) => { const d = gap(here.u, n.u) * way * long; return d > 0 && d < far ? n.off : null; };
     if (this.rng() < 0.4 + skill * 0.6) {
       const dodge = (n: { u: number; off: number }, far: number, room: number) => { const off = ahead(n, far); if (off !== null && Math.abs(off - lane) < room) lane = off + (off > lane || (off === lane && off > 0) ? -room : room); };
@@ -196,8 +245,10 @@ export class Chairs extends Mini {
     }
     lane = Math.max(-most, Math.min(most, lane));
     const tx = to.x - to.dy * lane - p.x, ty = to.y + to.dx * lane - p.y, l = Math.hypot(tx, ty) || 1, k = 0.35 + skill * 0.45;
+    // Stuck behind something? Then back to the middle first.
+    const slow = v < 0.8 && this.s.timer > 1.5 ? (this.stuck.get(id) ?? 0) + 1 : Math.max(0, (this.stuck.get(id) ?? 0) - 1); this.stuck.set(id, slow > 6 ? 14 : slow);
     // Steer against the drift.
-    const mx = (tx / l) * (6 + v) - p.vx * k, my = (ty / l) * (6 + v) - p.vy * k, m = Math.hypot(mx, my) || 1;
+    const free = slow > 6 ? Math.sign(here.off) * 9 : 0, mx = (tx / l) * (6 + v) - p.vx * k + here.dy * free, my = (ty / l) * (6 + v) - p.vy * k - here.dx * free, m = Math.hypot(mx, my) || 1;
     b.mx = mx / m; b.my = my / m;
     const off = Math.abs(Math.atan2(Math.sin(Math.atan2(b.my, b.mx) - p.aim), Math.cos(Math.atan2(b.my, b.mx) - p.aim)));
     if (p.meter < 0.04) b.mood = 1; else if (p.meter > 0.45 + skill * 0.2) b.mood = 0;

@@ -335,7 +335,7 @@ export class WalkiesStage extends Stage {
   }
   /** Lower than usual, so that you see the park behind the pond. */
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
-    const wide = innerWidth / innerHeight, s = this.k.state(), W = s.phase === "results" ? [...s.players.values()].find((p) => p.place === 1 && p.alive) : undefined; if (W) { const k = wide < 1 ? 1.5 : 1; return { from: [W.x * 0.9 + 0.6, 2.7, W.y + 6.2 * k], to: [W.x, 0.95, W.y] }; } if (overview) return null; const R = Math.max(3.6, this.now || s.r); if (wide < 1.2) return s.beat ? { x: (self ? at.x : 0) * 0.3, y: (self ? at.y : 0) * 0.3, height: (R * 2.9) / Math.max(0.42, wide) / 1.5 + 3, tilt: 0.8 } : null;
+    const wide = innerWidth / innerHeight, s = this.k.state(), W = s.phase === "results" ? [...s.players.values()].find((p) => p.place === 1 && p.alive) : undefined; if (W) { const k = wide < 1 ? 1.9 : 1.35; return { from: [W.x * 0.9 + 0.6, 3.1 * k, W.y + 6.4 * k], to: [W.x, 0.7, W.y] }; } if (overview) return null; const R = Math.max(3.6, this.now || s.r); if (wide < 1.2) return s.beat ? { x: (self ? at.x : 0) * 0.3, y: (self ? at.y : 0) * 0.3, height: (R * 2.9) / Math.max(0.42, wide) / 1.5 + 3, tilt: 0.8 } : null;
     const a = Math.atan(1.12), d = Math.max((R * Math.cos(a)) / 0.325 + R * Math.sin(a), (R + 0.9) / (0.364 * Math.min(1.78, wide)) + R * 0.2);
     return { x: (self ? at.x : 0) * 0.55, y: -0.3 + (self ? at.y : 0) * 0.52, height: (d / 1.05) * 0.68, tilt: 1.12 };
   }

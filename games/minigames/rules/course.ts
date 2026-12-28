@@ -60,3 +60,6 @@ export function nearest(c: Course, x: number, y: number, to: Near = { u: 0, off:
 }
 /** From a to b along the line, -0.5..0.5. */
 export const gap = (a: number, b: number) => ((b - a + 1.5) % 1) - 0.5;
+
+/** Where the n-th (1..) to finish parks: next to the line, over the wall, in a row that grows on both sides. */
+export function stand(c: Course, n: number): { x: number; y: number } { const k = Math.floor(n / 2) * (n % 2 ? -1 : 1); return spotOn(c, (k * 1.3) / c.long, spotOn(c, 0).w + 1.2); }

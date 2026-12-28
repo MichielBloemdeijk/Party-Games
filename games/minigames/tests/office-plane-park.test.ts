@@ -52,6 +52,33 @@ describe("Fire Extinguisher Grand Prix", () => {
   });
 });
 
+describe("The finish of the Grand Prix", () => {
+  function race(n: number) {
+    const g = round("chairs", n), c = course(g.s.r);
+    /** Puts somebody just before the end of a lap, and lets them roll over the line until they are in. */
+    const bring = (i: number) => { const p = g.people[i]; for (let k = 0; k < 40 && !p.hold; k++) for (const d of [0.3, 0.6, 0.9, 0.01]) { if (p.hold) break; const q = spotOn(c, d * (p.tag === 2 ? -1 : 1)); Object.assign(p, { x: q.x, y: q.y, vx: 0, vy: 0, stun: 0 }); g.run(DT); } };
+    return { ...g, c, bring };
+  }
+  it("the others get a while to come in as well, and it ends when everybody is there", () => {
+    const { s, bring, people, things, content, run } = race(3);
+    bring(0); expect(people[0].hold).toBe("done"); expect(things("flag").length).toBe(1);
+    const left = things("flag")[0].v - s.timer; expect(left).toBeGreaterThan(content.chairs.main.after - 1); expect(s.phase).toBe("playing");
+    bring(1); expect(s.phase).toBe("playing"); bring(2); run(0.1); expect(s.phase).toBe("results");
+    expect(people.map((p) => p.place)).toEqual([1, 2, 3]);
+  });
+  it("whoever is in sits next to the line, and can spray at the others", () => {
+    const { bring, people: [a, b], run, c, things } = race(2), line = spotOn(c, 0);
+    bring(0); run(2.5); expect(Math.abs(nearest(c, a.x, a.y).off)).toBeGreaterThan(line.w + 0.5);
+    Object.assign(b, { x: line.x, y: line.y, vx: 0, vy: 0 }); run(0.5, [{ a: true }]);
+    expect(b.y).toBeLessThan(line.y - 0.2); expect(things("foam").length).toBeGreaterThan(0);
+  });
+  it("an empty extinguisher coughs when you keep pressing, and whoever is behind blows harder", () => {
+    const { people: [a, b], run } = race(2); let puffs = 0, was = 0;
+    for (let t = 0; t < 12; t += DT) { run(DT, [{ a: true }]); if (a.meter > 0 && was <= 0 && t > 1) puffs++; was = a.meter; }
+    expect(puffs).toBeGreaterThan(1); expect(b.vz).toBeGreaterThan(0.1);
+  });
+});
+
 describe("Let Go of Me", () => {
   function fall(n: number) {
     const g = round("chute", n);
