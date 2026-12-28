@@ -54,7 +54,7 @@ Flare in a War is also Burning Suns, in ten rounds.
 - The balance follows Antiyoy, and every difference needs a good reason. Fleets of strength 1 to 4 cost 10 to 40 and have an upkeep of 2, 6, 18 and 36, mining worlds only grow outwards from the Capital, and an empire that cannot pay loses all its fleets. Whoever loses their Capital loses all energy and gets a new Capital elsewhere, as long as they have two connected systems.
 - Shields and fortresses protect your systems up to 2 lanes away, cost 10 and 20, and are destroyed when captured. That is cheaper and wider than towers in Antiyoy, because a system has about 3 lanes and not 6 neighbours. With the original numbers, bots that built them won less.
 - Storms work like the trees in Antiyoy: they make a system worthless, spread to empty systems, and pay a little when a fleet clears them. Wrecks become storms after a round. The odds are in the settings under World.
-- Factions are off. Turn them on in the console under World.
+- Factions are off. Turn them on in the console under World. The Guild pays 15% less for mines. The separate campaign idea still saves a quarter.
 - Hypergates are expensive, and lead to every other gate, also those of enemies. Capturing one opens the network.
 - In the mode Black Hole Flares, the black hole flares every few rounds in a direction that is announced beforehand. Fleets there lose strength unless a shield covers them.
 - In Last Empire, only the largest empire survives after the final round (60, a setting of the mode).

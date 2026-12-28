@@ -18,7 +18,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
   classes: {
     nomads: { name: "Nomads", about: "Fleets fly 1 lane further", rangeBonus: 1 },
-    miners: { name: "Guild", about: "Mining worlds cost 30% less", industryDiscount: 0.3 },
+    miners: { name: "Guild", about: "Mining worlds cost 15% less", industryDiscount: 0.15 },
     wardens: { name: "Wardens", about: "Shields protect 1 stronger", shieldBonus: 1 },
     raiders: { name: "Raiders", about: "3 energy for every enemy system taken", raidEnergy: 3 },
     sunborn: { name: "Voidborn", about: "2 extra energy from systems lit by a flare", flareEnergy: 2 },
