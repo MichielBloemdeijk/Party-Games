@@ -12,6 +12,7 @@ export const SPEC = {
     reveal: num(7, 2, 30, "Seconds to see who goes where, before the game"),
     round: num(180, 10, 900, "Seconds of a game between two turns"),
     shortRound: num(120, 10, 900, "Seconds of a game in the finale"),
+    prize: num(0.5, 0, 5, "Stars for whoever wins a game between two turns"),
     result: num(14, 2, 60, "Seconds to see what the game changed on the map"),
     chapter: num(150, 2, 600, "Seconds after a chapter, long enough to open the crates in your ship and look around. Everybody can agree to go on earlier"),
     twist: num(40, 5, 300, "Seconds for the last side to pick the new rule"),
@@ -144,5 +145,5 @@ export const GOALS = {
 export type Goal = keyof typeof GOALS;
 
 /** So that people can say where they go. */
-export const PLANETS = ["Wobble", "Blob", "Grumble", "Noodle", "Fizz", "Bonk", "Mopsy", "Crumpet", "Zonk", "Tumble", "Peanut", "Gloop", "Waffle", "Snooze", "Bramble", "Hiccup", "Doodle", "Pickle", "Muffin", "Twang", "Plop", "Jelly", "Nutmeg", "Bobbin", "Squeak", "Turnip"] as const;
+export const PLANETS = ["Wobble", "Blob", "Grumble", "Noodle", "Kazoo", "Bonk", "Mopsy", "Crumpet", "Zonk", "Tumble", "Peanut", "Gloop", "Waffle", "Snooze", "Bramble", "Hiccup", "Doodle", "Pickle", "Muffin", "Twang", "Plop", "Jelly", "Nutmeg", "Bobbin", "Squeak", "Turnip"] as const;
 export const planetName = (i: number): string => PLANETS[i % PLANETS.length];

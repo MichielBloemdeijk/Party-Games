@@ -8,7 +8,7 @@ const hud = new GameHud({ menu: () => menu.toggle() });
 // Every frame. Reuse the objects, so that nothing is made anew.
 hud.update({
   phase: state.phase, timer: state.timer, me, touch,
-  card: { name: "Armed Sheep", icon: ICON, goal: "Scare a sheep at them!", about: "One or two short sentences.", colors: ["#1f8fd0", "#0d5f98", "#ff8a3c"] },
+  card: { name: "Armed Sheep", icon: ICON, goal: "Scare a sheep at them!", tip: "It shoots whoever it is looking at.", demo: "scare", about: "", colors: ["#1f8fd0", "#0d5f98", "#ff8a3c"] },
   people, actions, heads,
   clock: secondsLeft, line: "The door opens!",
 }, dt);
@@ -16,18 +16,22 @@ hud.update({
 
 The page needs a `#hud` and a `#plates` (names go in there, below everything else). Both can be given to the constructor as `into` and `tags`.
 
+What is where: `game-hud.ts` is the only file that games import. `game-card.ts` is the card before the start, `game-board.ts` the board, `game-end.ts` the ending with `game-hero.ts` for the winner on the stand, and `game-bits.ts` what they share.
+
 ## What a frame says
 
 | Field | What it is |
 |---|---|
 | `phase`, `timer` | Of the match: `countdown` shows the card and counts, `playing` the board, `results` the ending |
-| `people` | `id`, `name`, `color`, `skin`, and `hearts` or `points`. `text` is what the board shows instead of the number, such as "3/4". `out` when somebody can't win any more, `place` once it is over |
+| `card` | `goal` is three or four words. `tip` is the one thing people have to know, in at most eight words; without it the first sentence of `about` is there. `demo` picks a small film from `game-demos.ts` that shows what you do, and without it the first button picks one |
+| `people` | `id`, `name`, `color`, `skin`, and `hearts` or `points`. `text` is what the board shows instead of the number, such as "3/4". `out` when somebody can't win any more, `place` once it is over, and `why` when something decided it that nobody can see, like "Got there first". People may share a place |
+| `tie` | Only with hearts: the symbol of what `points` count, because those decide between people with as many hearts. Without it: how many they knocked out |
 | `actions` | The buttons, with one word each and their `key`. `ready` from 0 to 1 is the sweep while it cools down, `down` that it is pressed. The key hint fades once somebody used it. `how` is what the card says |
 | `heads` | Where the top of every head is on the screen. The kit keeps names apart. You are an arrow in your own colour |
 | `clock` | Seconds left, or null. The last ten are red, and tick |
 | `line` | What is going on, in a few words |
 | `badge` | A word above somebody's head |
-| `own` | The game has a panel of its own at the top in the middle, so there is no clock and no line |
+| `own` | The game has a panel of its own at the top in the middle, so there is no clock and no line. Give that panel the class `gh-own`, and it stands in the right place on every screen. With `side` it is at the left |
 | `hold` | Wait with the ending, for a replay or slow motion |
 | `winner` | Who won, when that is not a person: "Red" |
 
@@ -35,21 +39,39 @@ Things that happen are calls:
 
 - `hud.call("Double!", { small: "Everything counts twice", color })` is a word in the middle.
 - `hud.by(victim, killer)` says who did it. Somebody who is out, the last two against each other and "You lead!" come by themselves.
+- `hud.sudden()` says that the best play on with one heart each.
 - `hud.tell(id, "pushed you!", other)` is a line at the side with a portrait.
 - `hud.dress(button, "Push")` puts the symbol and the word in a touch button of your own.
 
-`core/client/game-signs.ts` has the symbols. Without a `sign`, the word on the button picks one, so look there before drawing a new one. `core/client/game-sounds.ts` has the sounds.
+`hud.free` is the part of the picture that nothing covers while a card is up, in parts of the screen from 0 to 1, or null. Point your camera there. The minigames show you from close by before the start, and then pull back (`compose` in `games/minigames/client/view.ts`).
+
+`core/client/game-signs.ts` has the symbols, also one for every law. `law-cards.ts` draws a law, the same before a round, in the party and in the war. Without a `sign`, the word on the button picks one, so look there before drawing a new one. `core/client/game-sounds.ts` has the sounds.
+
+## The start
+
+The card stays for nine seconds, and two more for every law and for a stake. Everybody can press or tap to say that they are ready, and when all people have, the count begins at once. Bots are always ready. The kit does this with `sayReady()` and `isReady()` of `core/client/session.ts`, so a game only has to set the `countdown` of its mode to about nine. With a short countdown there is no row of heads.
+
+## The order
+
+There is one order everywhere: whoever the game gives `place` in a single round, that is what the result says and what the war and the party use. When time is up and the best have just as many hearts, let them play on for a moment instead of picking one. If that can't be, let them share the place.
 
 ## What is at stake
 
 When another game asked for the round it can say what it is about, with `stake` in `RoundOrder` (`core/shared/round.ts`). The kit shows it on the card, small during the game, and at the end: "Moss takes Grumble!". A game that uses the kit does nothing for this. A round without a stake just leaves it out.
 
-Whoever asks fills in `title` ("Battle for Grumble") and `prize` ("takes Grumble"), and if needed who can win it (`wants`), who has it already (`holder`, `keeps`) and what it means for one person (`own`). `takerOf()` decides who gets it, so give it what your own rules use, or leave `prize` empty when only your rules can tell. The page that asked passes the stake on with `giveStake()` in `core/client/session.ts`.
+Whoever asks can fill in:
+
+- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, and the ending as a strip: "5th lost to 1st, you lose Noodle". `duelOf()` decides how it ended.
+- `spoils`: what the winner of the round always gets, like "+10 points". It is stamped below their name.
+- `title` and `prize` ("Battle for Grumble", "takes Grumble") for everybody without a goal of their own, with who can win it (`wants`) and who has it (`holder`, `keeps`). `takerOf()` decides who gets it.
+
+Both functions use the numbers in the stake, so give them what your own rules use, or leave `prize` empty when only your rules can tell. The page that asked passes the stake on with `giveStake()` in `core/client/session.ts`.
 
 ## Making it fit
 
 - Everything is sized in `--u`, which is 1px on a screen 720 high and grows along: `calc(20 * var(--u))`.
-- On a phone the board is a row of small portraits. Keep the bottom corners free for thumbs, and the top right for the board.
+- On a phone the board shows the best three and you. The rest comes after a tap. Keep the bottom corners free for thumbs, and the top right for the board.
 - `body` has the class `gh-titled` while the card is there and `gh-over` during the ending. Hide panels of your own then.
+- Your own arrow is above everything. When your head comes close to the top, the line goes down and the clock lets you see through it.
 - The look: `--title` for letters, slanted shapes (`skewX(-9deg)`), a thick dark outline, bright flat colours with a darker edge below, and short motion that goes too far and comes back.
 - Look at it at 390x780, 780x390 and 1920x1080, with twelve people.

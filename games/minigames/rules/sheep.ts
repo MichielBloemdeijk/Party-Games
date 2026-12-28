@@ -22,7 +22,7 @@ export class Sheep extends Revenge {
   private bales: Thing[] = [];
   /** Where each sheep strolls to, and when it panics by itself. */
   private minds = new Map<Thing, { x: number; y: number; stroll: number; vx: number; vy: number }>();
-  private panic = 0; private more = 0;
+  private panic = 0; private more = 0; private full = 0; private salvo = 0; private stormy = -1;
   /** When everybody shouted for the last time, and when somebody who does not is shot at again. */
   private loud = new Map<string, number>(); private next = new Map<string, number>();
   private quiet(id: string): boolean { return this.s.timer - (this.loud.get(id) ?? this.C.calm) > this.C.quiet; }
@@ -33,7 +33,7 @@ export class Sheep extends Revenge {
     const off = this.rng() * 7, bales = Math.max(3, Math.round(this.s.r / 2.4));
     for (let i = 0; i < bales; i++) { const a = off + (i / bales) * Math.PI * 2, r = this.s.r * (i % 2 ? 0.36 : 0.62); this.bales.push(S.add("bale", { x: Math.cos(a) * r, y: Math.sin(a) * r, r: 0.8, a: this.rng() * 3 })); }
     for (let i = 0; i < Math.round(3 + n * this.C.perPlayer); i++) { const a = this.rng() * 7, r = this.s.r * 0.75 * Math.sqrt(this.rng()); this.join(Math.cos(a) * r, Math.sin(a) * r, this.rng() * 7); }
-    this.panic = this.C.panicFrom; this.more = this.C.more;
+    this.panic = this.C.panicFrom; this.more = this.C.more; this.full = this.s.r;
   }
   private join(x: number, y: number, a: number, speed = 0): void {
     const t = this.sim.add("sheep", { x, y, a, r: 0.62, n: EATS });
@@ -107,14 +107,26 @@ export class Sheep extends Revenge {
       else if (t.n === EMPTY && t.v <= 0) t.n = CALM;
       else if (t.n === EATS) t.target = "";
     }
+    const many = S.all().length;
+    if (this.stormy < 0 && (storm || (many > 3 && S.left().length <= many / 2))) { this.stormy = this.s.timer; this.salvo = this.stormy + 1.5; S.do("close", "", 0, 0); }
+    if (this.stormy >= 0) this.storm();
     // Later on they get nervous, and shoot without any help.
-    if (this.s.timer > this.panic) {
+    else if (this.s.timer > this.panic) {
       const ready = this.flock.filter((t) => t.n === CALM && t.target);
       if (ready.length) this.scare(ready[Math.floor(this.rng() * ready.length)], "");
       const late = (this.s.timer - C.panicFrom) / Math.max(1, C.time - C.panicFrom);
       // With two people left it is a storm.
       this.panic = this.s.timer + C.panicPause * (storm || (S.all().length > 2 && S.left().length <= 2) ? 0.22 : Math.max(0.12, 1 - late * 1.1)) * (6 / Math.max(4, this.flock.length));
     }
+  }
+  /** The fence closes in with everything in it, and all sheep raise their guns together. */
+  private storm(): void {
+    const C = this.C, r = this.full * (1 - (1 - C.least) * Math.min(1, (this.s.timer - this.stormy) / C.closing)), most = r - 1.9;
+    this.s.r = r;
+    for (const b of this.bales) { const d = Math.hypot(b.x, b.y); if (d > most) { b.x *= most / d; b.y *= most / d; } }
+    if (this.s.timer < this.salvo) return;
+    this.salvo = this.s.timer + C.salvo; this.sim.do("salvo", "", 0, 0);
+    for (const t of this.flock) if (t.n === CALM) { this.scare(t, ""); t.v = C.salvoAim + this.rng() * 0.3; }
   }
   /** Looks at whoever is closest in front of it, and turns along with them. What happens behind its back it does not see. */
   private stare(t: Thing, all: [string, Player][], dt: number): void {

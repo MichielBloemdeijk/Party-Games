@@ -146,6 +146,13 @@ export class Stage {
     this.camera.setViewOffset(innerWidth, innerHeight, -v.x, -v.y, innerWidth, innerHeight);
     const sway = Math.sin(this.time * 0.14) * 0.05;
     this.camera.position.set(Math.sin(sway) * v.far, v.aim + v.far * 0.13, Math.cos(sway) * v.far); this.camera.lookAt(0, v.aim, (front - back) / 2);
+    // Close to the two who change places, and then back to everybody.
+    const [one, two] = this.pair.map((id) => this.pillars.get(id));
+    this.zoom = Math.max(0, this.zoom - dt); this.near += ((this.zoom > 0 && one && two ? 1 : 0) - this.near) * (1 - Math.exp(-dt * 5));
+    if (this.near > 0.004 && one && two) {
+      const n = this.near * 0.62, x = (one.x + two.x) / 2, y = (one.high + two.high) / 2 + 0.7, p = this.camera.position, z = (one.z + two.z) / 2;
+      p.set(p.x + (x - p.x) * n, p.y + (y - p.y) * n, p.z + (z - p.z) * n);
+    }
     this.camera.updateMatrixWorld();
     // ---- everything else
     this.space.update(dt, this.camera, this.film.height);
@@ -163,6 +170,9 @@ export class Stage {
     this.film.render(dt);
   }
 
+  private zoom = 0; private near = 0; private pair: [string, string] = ["", ""];
+  /** Goes closer to two people who change places, for a moment. */
+  watch(a: string, b: string): void { this.pair = [a, b]; this.zoom = 1.5; }
   /** A point lands on somebody. */
   bump(id: string): void { const p = this.pillars.get(id); if (p) p.bump = 1; }
   private spot = new THREE.Vector3();

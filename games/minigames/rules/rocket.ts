@@ -36,6 +36,9 @@ export const rocketMoves: Moves = {
   },
 };
 
+/** How big the roof is after `n` rings broke off, for the rules and for the picture. */
+export const roofLeft = (full: number, n: number, R: { cracks: number; least: number }): number => full * (1 - (1 - R.least) * (n / Math.max(1, R.cracks)));
+
 /** Pass on the lit rocket on your back, or fly into somebody with it. Every rocket takes exactly one life. */
 export class Rocket extends Revenge {
   private get R() { return this.sim.content.rocket.main; }
@@ -53,6 +56,8 @@ export class Rocket extends Revenge {
   private still = new Map<string, number>();
   /** Who got a rocket that was about to go. */
   private late = new Set<string>();
+  /** The size of the roof at the start, how many rings broke off, when the last one did, and how many people were left then. */
+  private full = 0; private broken = 0; private cracked = 0; private left = 0;
 
   override movable(p: Player): boolean { return p.tag < LIT; }
   begin(): void {
@@ -62,7 +67,7 @@ export class Rocket extends Revenge {
       const a = off + (i / n) * Math.PI * 2, r = this.s.r * 0.45;
       this.chimneys.push(this.sim.add("chimney", { x: Math.cos(a) * r, y: Math.sin(a) * r, r: 0.75, n: i }));
     }
-    this.wait = this.R.pause + 0.3;
+    this.wait = this.R.pause + 0.3; this.full = this.s.r;
   }
   spot(n: number, of: number) {
     const a = (n / of) * Math.PI * 2 + 0.4, r = this.s.r * 0.8;
@@ -71,6 +76,14 @@ export class Rocket extends Revenge {
   ready(): void { this.sim.giveLives(3, 2, 2); }
   override blocks() { return this.chimneys; }
 
+  /** The roof gets smaller in rings. Its size goes down slowly while the ring shakes, so that everybody on it is pushed off it in time. */
+  private crack(dt: number): void {
+    const R = this.R, to = roofLeft(this.full, this.broken, R), left = this.sim.left().length;
+    if (this.s.r > to) { this.s.r = Math.max(to, this.s.r - ((this.full * (1 - R.least)) / Math.max(1, R.cracks) / R.crackTime) * dt); if (this.s.r === to) { this.sim.do("fall", "", 0, 0); this.cracked = this.s.timer; } return; }
+    this.left ||= left;
+    if (this.broken < R.cracks && (left < this.left || this.s.timer - this.cracked > R.crackEvery)) { this.broken++; this.sim.do("crack", "", 0, 0); }
+    this.left = left;
+  }
   private rockets(): Thing[] { return [...this.kind("rocket")].map(([, t]) => t); }
   private of(id: string): Thing | undefined { return this.rockets().find((t) => t.owner === id); }
 
@@ -102,7 +115,7 @@ export class Rocket extends Revenge {
     if ((joust && up.length < 2) || up.length < 1) return;
     const many = this.many(up.length), late = Math.min(1, this.s.timer / this.R.time);
     // As many bangs as there are lives to lose, spread over the time that is left. The first rockets take their time, and the last ones do not.
-    const bangs = Math.max(1, Math.ceil((left.reduce((n, [, p]) => n + p.lives, 0) - 1) / many)), fuse = all ? this.R.joust : Math.max(this.R.fuseMin, Math.min(this.R.fuseMax, ((this.R.time - this.s.timer) / bangs - this.R.pause - 1) * (1.2 - 0.45 * late)));
+    const bangs = Math.max(1, Math.ceil((left.reduce((n, [, p]) => n + p.lives, 0) - 1) / many)), fuse = all ? this.R.joust : Math.max(this.R.fuseMin, Math.min(this.R.fuseMax, ((this.R.time - this.s.timer) / bangs - this.R.pause - 1) * (1.2 - 0.45 * late) * (1 - this.broken * this.R.quicker)));
     if (joust) { S.do("joust", "", 0, 0); S.say(0, 0, "DUEL!"); }
     else if (all) { S.do("everybody", "", 0, 0); S.say(0, 0, "Rockets for everybody!"); }
     // Whoever is closest to a searchlight has it.
@@ -146,6 +159,7 @@ export class Rocket extends Revenge {
 
   step(dt: number): void {
     const S = this.sim, all = this.rockets();
+    this.crack(dt);
     for (const [id, p] of S.up()) this.still.set(id, p.tag || Math.hypot(p.mx, p.my) > 0.25 ? 0 : (this.still.get(id) ?? 0) + dt);
     if (!all.length) {
       if (this.wait > 0 && this.wait <= this.R.pause && ![...this.kind("lamp")].length) this.search();
