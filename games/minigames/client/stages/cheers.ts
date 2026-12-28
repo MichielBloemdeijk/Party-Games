@@ -310,6 +310,8 @@ export class CheersStage extends Stage {
   override textAt(x: number, y: number): [number, number, number] { return [x, 2.6, y]; }
   override score(p: Player): string { return String(Math.round(p.score)); }
   private closing = new Closing();
+  /** Everybody has a glass in front of them, and their colour would shine through it in spots. */
+  override readonly outlines = false;
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const { hx, hy } = yard(this.k.state().r), a = stand(overview || !self ? null : at, { wide: hx + 1.9, deep: hy + 0.6, pitch: 0.6, z: -0.5, near: 7 }) as { from: [number, number, number]; to: [number, number, number] }, k = this.close;
     if (k < 0.004) return this.closing.shot(this.k.state(), a, overview);

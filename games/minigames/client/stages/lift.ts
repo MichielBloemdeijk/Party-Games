@@ -256,7 +256,7 @@ export class LiftStage extends Stage {
   }
   override update(dt: number): void {
     super.update(dt); this.blamed += dt; if (this.blamed > 2.9) this.finger.visible = false;
-    const now = this.since, LL = this.k.content().lift.main, end = LL.snap + LL.plunge; this.shouts.update(dt, now > 0.12 && now < LL.fall, now > 0 || this.k.state().beat === UP); this.dizzy.flush(); this.fall(now, end, dt);
+    const now = this.since, LL = this.k.content().lift.main, end = LL.snap + LL.plunge; this.outlines = now < 0 && this.k.state().beat !== UP; this.shouts.update(dt, now > 0.12 && now < LL.fall, now > 0 || this.k.state().beat === UP); this.dizzy.flush(); this.fall(now, end, dt);
     const s = this.k.state(), t = this.lift(); if (!t || !this.car) return;
     const on = this.load(), extra = on - t.n, F = this.k.fx, ride = s.beat === UP || s.beat === DOWN; this.showBoard(on, t); this.drawDeck(t.n, on); this.drawDial(t.n);
     // It leans to the side where they stand, and hangs lower the more there are.
@@ -321,6 +321,8 @@ export class LiftStage extends Stage {
   override score(p: Player): string { return String(Math.round(p.score)); }
   override textAt(x: number, y: number): [number, number, number] { const t = this.lift(), s = this.k.state(); return [x, 2.3 + (t && (s.beat === UP || s.beat === DOWN) && Math.abs(x - t.x) < cab(t).hx && y - t.y < cab(t).hy ? t.z : 0), y]; }
   private closing = new Closing();
+  /** Off during a ride: then the bars are in front of everybody, all the time. */
+  override outlines: boolean = true;
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const s = this.k.state(), t = this.lift(), r = s.r, { hx, hy } = hall(r), aspect = innerWidth / Math.max(1, innerHeight), half = Math.tan((23 * Math.PI) / 180), tall = aspect < 1;
     const need = Math.max((hx + 0.9) / (half * aspect) - hy * 0.35, 14), d = Math.min(need, tall ? 24 : 99), room = Math.max(0, (hx + 0.4 - d * half * aspect) * 0.92), seen = d * half * aspect * 0.78, x = overview || !self ? 0 : room ? Math.max(-room, Math.min(room, Math.max(at.x - seen, Math.min(at.x + seen, at.x * 0.5)))) : at.x * 0.05;
