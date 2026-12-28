@@ -366,7 +366,7 @@ export class PhotoStage extends Stage {
   }
 
   override event(f: Fx): boolean {
-    const F = this.k.fx, mine = "id" in f && f.id === this.k.me, near = mine ? 1 : 0.4, a = "id" in f ? this.k.actor(f.id) : undefined;
+    const F = this.k.fx, mine = "id" in f && f.id === this.k.me, near = mine ? 1 : 0.55, a = "id" in f ? this.k.actor(f.id) : undefined;
     if (f.k === "hit") {
       if (f.power < 1.2) { if (mine) play("hit", 0.15); return true; }
       if (a) { a.flash = 0.6; a.hero.act("hit"); } const z = (a?.own.deep ?? 0) as number; if (this.k.state().clock > 0.5) { F.smoke(f.x - Math.cos(f.a) * 0.4, f.y + 0.8, z + 0.2, 3, "#fff6e8", { a: f.a, cone: 0.5, speed: 5, up: 0.8, size: 0.3, life: 0.35, alpha: 0.75 }); F.star(f.x - Math.cos(f.a) * 0.45, f.y + 1, z + 0.5, 0.9, "#ffe27a", 0.16); } play("hit", near, 1); if (mine) { F.shake(0.25); navigator.vibrate?.(60); } return true;
