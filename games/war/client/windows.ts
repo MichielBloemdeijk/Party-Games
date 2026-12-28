@@ -26,7 +26,7 @@ export const memory = (): Memory => ({ deal: { to: -1, give: ["energy", 2], want
 
 const b = (label: Kid | Kid[], onclick: () => void, className = "", disabled = false) => el("button", { className, onclick, disabled }, ...(Array.isArray(label) ? label : [label]));
 const title = (x: Context, text: string, sub: Kid[] = [], shut = true): HTMLElement => el("header", { className: "window-head" }, el("div", {}, el("h2", {}, text), ...(sub.length ? [el("p", {}, ...sub)] : [])), ...(shut ? [tip(b(icon("close"), () => x.close(), "x"), "Close")] : []));
-const meter = (n: number) => { const e = el("i", { className: "meter" }); e.style.setProperty("--done", `${Math.round(n * 100)}%`); return e; };
+const meter = (n: number) => { const e = el("i", { className: "xp" }); e.style.setProperty("--done", `${Math.round(n * 100)}%`); return e; };
 /** A window with a picture on top. */
 const scene = (picture: string, text: string) => el("div", { className: "scene low" }, art(picture), el("h2", {}, text));
 /** Whole numbers that add up to the whole sum, so that nobody has to count halves. */
