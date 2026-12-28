@@ -14,7 +14,7 @@ import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
 import { ROOT, pick } from "./games.ts";
 import { History } from "./history.ts";
 import { playerId } from "./player.ts";
-import { WorkerHost } from "./worker-host.ts";
+import { WorkerHost, passOn } from "./worker-host.ts";
 
 const { values: options, positionals } = parseArgs({ allowPositionals: true, options: { serve: { type: "boolean" }, open: { type: "string" } } });
 const serving = !!options.serve, games = pick(positionals);
@@ -58,7 +58,8 @@ const port = await choosePort();
 process.env.JOIN_URL = publicUrl(port);
 // Matches from development must not end up between the real ones.
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
-const hosts = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.add(r))]));
+const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.add(r), (m) => pass(m))]));
+const pass = passOn(hosts);
 
 /** /play/flare/matchmake/… belongs to Flare, which knows it as /matchmake/… */
 function route(url = ""): { host: WorkerHost; path: string } | null {

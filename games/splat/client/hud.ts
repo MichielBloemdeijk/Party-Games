@@ -16,6 +16,8 @@ const KEYS = ["LMB", "Q", "E", "Shift", "Ctrl", "Z", "X", "G"];
 
 export class PaintHud {
   private plates = new Map<string, { root: HTMLElement; seen: boolean }>();
+  /** Behind a wall. */
+  hides(id: string): boolean { return !this.plates.get(id)?.seen; }
   private slots = KEYS.map((key) => {
     const name = el("b"), sub = el("span", {}, key), fill = el("u"), root = el("div", { className: "slot" }, name, sub, fill);
     $("slots").append(root);

@@ -2,13 +2,18 @@
 import { matchMaker } from "@colyseus/core";
 import app, { gameIds } from "./app.ts";
 import { outbox } from "./room.ts";
+import { receive, wire } from "./rounds.ts";
+import { isMessage } from "../shared/talk.ts";
 
 // Never stay behind when the front door is gone.
 process.on("disconnect", () => process.exit());
 outbox.send = (r) => { process.send?.(r); };
+// The front door knows where the other games are.
+wire.send = (m) => { process.send?.(m); };
+process.on("message", (m) => { if (isMessage(m)) void receive(m); });
 // Only this PC can reach the game directly. Everybody else comes through the front door.
 await app.listen(Number(process.env.WORKER_PORT), "127.0.0.1");
-// One permanent room per game, so everybody who opens its page ends up together. Nobody can make another one.
-matchMaker.controller.exposedMethods = ["join"];
+// One permanent room per game, so everybody who opens its page ends up together. Nobody can make another one. A round for the war has a room of its own, which people join by its id.
+matchMaker.controller.exposedMethods = ["join", "joinById"];
 for (const id of gameIds) await matchMaker.createRoom(id, {});
 process.send?.("ready");

@@ -1,3 +1,4 @@
+import type { LawHooks } from "../../core/shared/lawbook.ts";
 import { Match, type MatchMeta } from "../../core/shared/match.ts";
 import { Slot } from "../../core/shared/schema.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
@@ -79,6 +80,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.left.delete(id);
     return p;
   }
+  readonly law: LawHooks = { push: () => 7 };
   /** Still in the round? Whoever is down comes back as long as the core stands. */
   active(p: Player): boolean { return p.inGame && (p.alive || this.state.cores[p.team] > 0); }
 

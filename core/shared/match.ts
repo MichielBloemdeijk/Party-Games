@@ -48,6 +48,8 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   protected nextId = 1;
   protected contestants = 0;
   private matchOver = false;
+  /** One round decides, and it always has a result: also after a draw. For rounds that another game asked for. */
+  single = false;
   /** How many bots there should be, if there is room. */
   private bots = 0;
   /** Called when somebody has won a match. */
@@ -305,16 +307,17 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
       const wins = winner.team ? ++s.teamWins[winner.team] : winner.members[0].wins;
       this.matchOver = wins >= this.mode.winsNeeded;
     }
+    if (this.single) this.matchOver = true;
     s.winner = !winner ? "Draw" : `${winner.name} wins the ${this.matchOver ? "match!" : "round"}`;
     s.phase = "results";
     s.timer = this.mode.resultsTime * (this.matchOver ? 2 : 1);
     if (this.matchOver) this.onResult?.(this.result());
   }
 
-  /** Who came where: by rounds won, then by score, then by who stayed in longest. */
-  private result(): MatchResult {
+  /** Who came where: by rounds won, then by score, then by who stayed in longest. In a single round staying in counts for more than score. */
+  protected result(): MatchResult {
     const s = this.state, stayed = (side: Side<P>) => (this.mode.respawn ? 0 : Math.max(...side.ids.map((id) => this.lasted.get(id) ?? 0)));
-    const sides = this.sides().map((side) => ({ side, rank: [side.team ? s.teamWins[side.team] : side.members[0].wins, side.kos, stayed(side)] }));
+    const sides = this.sides().map((side) => ({ side, rank: [side.team ? s.teamWins[side.team] : side.members[0].wins, ...(this.single ? [stayed(side), side.kos] : [side.kos, stayed(side)])] }));
     const better = (a: number[], b: number[]) => { const i = a.findIndex((v, n) => v !== b[n]); return i >= 0 && a[i] > b[i]; };
     const players = sides.flatMap(({ side, rank }) => side.members.map((p, n) => ({
       id: side.ids[n], name: p.name, bot: p.bot, team: side.team, place: 1 + sides.filter((o) => better(o.rank, rank)).length, score: p.kos, wins: p.wins, falls: p.falls,

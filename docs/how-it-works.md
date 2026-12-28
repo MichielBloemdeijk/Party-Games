@@ -16,6 +16,7 @@
 | `core/shared/` | Lobby, teams and rounds (`match.ts`), the settings system (`store.ts`, `fields.ts`), common player fields (`schema.ts`), hexagons |
 | `core/server/index.ts` | The front door: one address for everything, with every game in its own process behind it |
 | `core/server/room.ts` | Networking, rejoining, hosts, permissions and saving |
+| `core/server/rounds.ts` | One round of a game, asked for by another game |
 | `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
 | `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
@@ -27,7 +28,7 @@ Lobby, hosting, bots, console, saving, rejoining and networking all come from th
 
 | Path in `games/<id>/` | What it does |
 |---|---|
-| `game.json`, `cover.jpg` | Name, description and picture for the first page |
+| `game.json`, `cover.jpg` | Name, description and picture for the first page. `main` puts it on top |
 | `game.ts` | Tells the server what to run |
 | `spec.ts` | Every setting that exists, with its default, limits and help text |
 | `library.ts` | The built-in weapons, classes, levels, modes and so on |
@@ -66,3 +67,18 @@ On Windows, first `set TUNNEL=https://games.example.com` and then `npm start`. T
 Everything in the console (T) comes from two files: `spec.ts` says which settings exist, and `library.ts` has the built-in content. Console edits are saved in `saves/`, one file per game, as differences from the built-in library. Delete a file to go back to the originals.
 
 Two copies of the same game in the same folder save to the same file, so don't edit in both. Give one of them another place with the environment variable `SAVE_DIR`.
+
+## One game asks for a round of another
+
+A game that is about the other games can ask for one round of them, without importing them: `ask()` starts it, and `onRound()` hears where it is and in the end who came where (`core/shared/round.ts`). The front door passes this on, because every game has its own process.
+
+- The round gets a room of its own that closes afterwards. Whoever plays that game already does not notice, and the settings that the round changes are gone again.
+- There is always an order, also after a draw or when the time is up. It starts when everybody has arrived, or after 14 seconds without the rest. A game that is not running answers `failed`.
+- `rounds` in `game.json` says which modes can be asked for, with their icon, on which levels, and which laws do something there. Most laws change settings (`laws` in `game.ts`). Three belong to the page: `wrong` swaps left and right, `dark` puts the lights out, and with `bob` everybody gets the same skin. A game may also do `wrong` in its own rules, as Minigames does.
+- Eight laws are played by the core on top of any game: `loud`, `cuffs`, `silent`, `swap`, `statues`, `cold`, `snitch` and `pass`. `LawBook` (`core/shared/lawbook.ts`, all numbers in `RULES`) sits around `apply()` and `tick()` of the game, and only when such a law counts. It pushes, swaps and freezes people, says who is judge or leader, and sends the page the message `law`. A game helps with an optional `law` (`LawHooks`): how hard to push, who may be moved right now, and what has to move along. Without it a law works as far as it can. The page shows them with one line per frame, `showLaws(camera, where)`.
+- `written` in the order says who wrote which law, with its title. The page shows that during the countdown, which is a little longer then.
+- The browser shows the round in a frame inside the page that asked (`/crumble?round=<room>&laws=dark`), so sound and full screen stay on. The page gets the message `party-round-over` when it can take over again. A game can also open the normal room of another one like that, with `?visit` (`visiting` in `core/client/session.ts`).
+
+## One game says something to another
+
+Anything else goes with `say(to, id, what)`: the other game hears it in `onSay()`, and what that returns comes back in `onHeard()` with the same id (`core/shared/talk.ts`). The answer is `null` when the other game is not running or does not listen, so always make your game work without one. What the two say to each other is described in their own README, because neither may import the other.

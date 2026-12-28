@@ -54,7 +54,7 @@ test("one game restarts while people play on in another", async () => {
 
 // Windows always ends a process by force.
 test.skipIf(process.platform === "win32")("a game that hangs is ended when it has to restart or stop", async () => {
-  const host = new WorkerHost("crumble", () => {}), pid = () => (host as any).child.pid as number;
+  const host = new WorkerHost("crumble", () => {}, () => {}), pid = () => (host as any).child.pid as number;
   const gone = (id: number) => { try { process.kill(id, 0); return false; } catch { return true; } };
   onTestFinished(() => host.kill());
   await host.start();
