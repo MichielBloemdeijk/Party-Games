@@ -39,7 +39,7 @@ export class Glow {
         if (kind < .5) { float r = length(p); a = pow(max(0., 1. - r), 2.4) * k.x; l = mix(l, vec3(max(l.r, max(l.g, l.b))), smoothstep(.45, 0., r) * .6); }
         else if (kind < 1.5) { float e = abs(p.y); a = smoothstep(1., .15, e) * mix(k.y, k.x, t) * k.w; }
         else { float e = abs(p.y), n = texture2D(noise, vec2(t * .5 + time * 2.6 + k.y, p.y * .16 + k.y)).r, body = smoothstep(1., 0., e / (.25 + .75 * t)) * smoothstep(0., .75, t + (n - .5) * .7); a = body * k.x; l = mix(l, vec3(max(l.r, max(l.g, l.b)) * 1.15), smoothstep(.45, .05, e) * smoothstep(.35, 1., t) * .85); }
-        gl_FragColor = vec4(l * a, a * c.a);
+        ${software ? "a *= .6;" : ""} gl_FragColor = vec4(l * a, a * c.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }), 6);
@@ -49,7 +49,7 @@ export class Glow {
     fragmentShader: `varying vec2 p; varying vec4 c; varying float kind, k;
       void main() { float a; if (kind < .5) { vec2 q = max(abs(p) - vec2(.42, .3), 0.) / vec2(.58, .7); a = 1. - smoothstep(0., 1., length(q)); a *= a; }
         else { float t = p.x * .5 + .5, w = .22 + .78 * t; a = smoothstep(1., 0., abs(p.y) / w) * smoothstep(0., .16, t) * pow(max(0., 1. - t), 1.4) * 1.9; }
-        a *= k; gl_FragColor = vec4(c.rgb * a, a * c.a);
+        a *= k; ${software ? "a *= mix(.45, 1., c.a);" : ""} gl_FragColor = vec4(c.rgb * a, a * c.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }), 1);

@@ -49,7 +49,7 @@ export class Chase {
     // Shaking is a few slow waves on top of each other. Fast ones make people sick, and you see them as blur.
     const k = V.shake * (shake ** 2 * 0.22 + this.kick * 0.006 + Math.max(0, fast - 0.85) * 0.006), T = this.t, wx = (Math.sin(T * 41) + Math.sin(T * 27 + 1)) * 0.5 * k, wy = (Math.sin(T * 36 + 2) + Math.sin(T * 23)) * 0.5 * k;
     const yaw = this.yaw + this.orbit, back = this.back + (1 - start) * 7, c = Math.cos(yaw), s = Math.sin(yaw);
-    let x = o.x - c * back - s * wx, y = o.y - s * back + c * wx, high = V.height * (tall ? 1.12 : 1) * (1 - done * 0.4) + (1 - start) * 4.5; const base = this.high;
+    let x = o.x - c * back - s * wx, y = o.y - s * back + c * wx, high = V.height * (tall ? 1.12 : 1) * (1 + done * 0.12) + (1 - start) * 4.5; const base = this.high;
     // Never through a wall, and never through a hill.
     if (path) [x, y, high] = this.inside(path, x, y, p.s - Math.cos(this.orbit) * back, base, high);
     camera.position.set(x, base + high + this.dip + wy, y);

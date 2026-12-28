@@ -39,6 +39,7 @@ interface Car extends Shown {
 /** All cars with their drivers. One draw call for each. */
 export class Cars {
   readonly obj = new THREE.Group(); readonly glow: Glow;
+  /** So many frames it draws a bubble that nobody sees. */ warm = 4;
   private cars = new Map<string, Car>(); private material = carMaterial(paint());
   private bags: THREE.InstancedMesh; private time = 0;
   private m = new THREE.Matrix4(); private f = new THREE.Vector3(); private s = new THREE.Vector3(); private p = new THREE.Vector3(); private c = new THREE.Color();
@@ -114,7 +115,8 @@ export class Cars {
       const done = p.time > 0 || state.phase === "results"; c.cheer += ((done ? 1 : 0) - c.cheer) * k(5); c.look += (Math.max(-0.7, Math.min(0.7, p.steer * 0.42 + slip * 0.55)) - c.look) * k(7);
       const beat = Math.sin(T * 9 + c.seed); B[BONE.torso].rotation.set(-lean * 1.6 + c.look * 0.14, 0, c.speedUp * 0.0022 + c.cheer * beat * 0.04); B[BONE.head].rotation.set(c.look * 0.16 - lean, -c.look + (p.spin > 0 ? Math.sin(T * 26) * 0.3 : 0), dive * -2 + (p.boosting ? 0.1 : 0) + c.rough * bump * 0.05, "YXZ");
       B[BONE.head].position.y = B[BONE.head].userData.y ??= B[BONE.head].position.y; B[BONE.head].position.y += Math.max(-0.05, Math.min(0.06, -c.heave.v * 0.02));
-      for (const [b, side] of [[BONE.armL, 1], [BONE.armR, -1]] as const) B[b].rotation.set(0, 0, c.cheer * (1.95 + beat * 0.2 * side) + c.steer * side * 0.22);
+      // Arms wide after the finish, because straight up they are behind the big head.
+      for (const [b, side] of [[BONE.armL, 1], [BONE.armR, -1]] as const) { B[b].rotation.set(-side * c.cheer * (0.72 + beat * 0.22), 0, c.cheer * 1.5 + c.steer * side * 0.22 * (1 - c.cheer)); B[b].scale.setScalar(1 + c.cheer * 0.35); }
       c.mesh.updateMatrixWorld(true); c.root.updateMatrixWorld(true);
 
       c.mesh.visible = !software || o.mine || far > 3.4;
@@ -122,6 +124,7 @@ export class Cars {
       if (p.bag > 0 || p.ghost > 0) { const fade = p.bag > 0 ? 1 + (p.bag < 1.6 ? Math.sin(p.bag * 14) * 0.06 : 0) : Math.min(1, p.ghost * 2), puff = 1 + 0.03 * Math.sin(T * 5 + c.seed); this.m.makeScale(2.75 * fade * puff, 1.6 * fade, 1.75 * fade * puff).setPosition(0, 0.55, 0).premultiply(c.root.matrixWorld); if (bags < 14) { this.bags.setMatrixAt(bags, this.m); this.bags.setColorAt(bags++, this.c.set(p.bag > 0 ? "#6fd0ff" : "#c9b8ff")); } }
     });
     for (const [id, c] of this.cars) if (!seen.has(id)) { this.drop(c); this.cars.delete(id); }
+    if (!bags && this.warm > 0) { this.warm--; this.bags.setMatrixAt(bags++, this.m.makeScale(0.001, 0.001, 0.001).setPosition(0, -900, 0)); }
     this.bags.count = bags; this.bags.visible = bags > 0; this.bags.instanceMatrix.needsUpdate = this.bags.instanceColor!.needsUpdate = true;
   }
 

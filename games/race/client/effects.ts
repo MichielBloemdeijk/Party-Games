@@ -22,7 +22,11 @@ interface Streak { x: number; y: number; z: number; long: number; k: number }
 export class Show {
   readonly fx: Effects; private cars: Cars; private marks: Marks; private trails = new Map<string, Trail>(); private wind: Streak[] = []; private t = 0; private p = new THREE.Vector3(); private q = new THREE.Vector3(); private out = { s: 0, lat: 0 }; private blow = 0; private seed = 1;
   constructor(scene: THREE.Scene, cars: Cars) { this.cars = cars; this.marks = new Marks(scene); this.fx = new Effects(scene); }
-  clear(): void { this.marks.clear(); this.trails.clear(); this.wind.length = 0; }
+  /** For another track. It also shows one of everything far below the ground, so that the graphics card has made it all before the race begins. */
+  clear(): void {
+    this.marks.clear(); this.trails.clear(); this.wind.length = 0; const F = this.fx, y = -900;
+    F.burst(0, y, 0, 10, "#ffffff"); F.burst(0, y, 0, 2, "#ffffff", { kind: "stars" }); F.burst(0, y, 0, 2, "#ffffff", { kind: "stones" }); F.confetti(0, y, 0, 2, { life: 0.3 }); F.flash(0, 0, 0.1, "#ffffff", 0.2, y); this.cars.glow.dot(0, y, 0, 0.1, "#ffffff"); this.cars.glow.spot(0, y, 0, this.p.set(0.1, 0, 0), this.q.set(0, 0, 0.1), "#ffffff", 0.01); this.cars.warm = 4;
+  }
   private chance(): number { this.seed = (this.seed * 16807) % 2147483647; return this.seed / 2147483647; }
 
   update(list: readonly Seen[], content: Content, camera: THREE.Camera, dt: number, track: Track): void {
@@ -43,7 +47,7 @@ export class Show {
         if (!on) break; const a = at(R.x - 0.1, 0.1, side * R.z), slide = c.slide;
         if (dirt && v > 7) { if (this.chance() < 0.75) F.smoke(a.x, a.y + 0.1, a.z, 1, dirt, { a: behind, cone: 1, speed: v * 0.14, up: 2.6, size: 0.55, life: 0.45, alpha: 0.7, gravity: 3 }); }
         // Smoke hangs behind the car and is pulled along a bit. At 50 metres per second it would be a row of loose balls otherwise.
-        else if (slide > 0.22 && v > 9) for (let j = 0; j < (mine && !software ? 2 : 1); j++) { const d = this.chance() * v * 0.03, w = (this.chance() - 0.5) * 0.5; F.smoke(a.x - (o.vx / v) * d + sx * w, a.y + 0.05 + this.chance() * 0.2, a.z - (o.vy / v) * d + sz * w, 1, n > 1 ? mixed(SPARKS[n]) : "#dfe7ff", { a: behind + Math.PI, cone: 0.5, speed: v * 0.42, up: 0.7, size: 0.3 + slide * 0.34 + this.chance() * 0.2, life: 0.5 + slide * 0.25, alpha: 0.1 + slide * 0.17 }); }
+        else if (slide > 0.22 && v > 9) for (let j = 0; j < (mine && !software ? 2 : 1); j++) { const d = this.chance() * v * 0.03, w = (this.chance() - 0.5) * 0.5; F.smoke(a.x - (o.vx / v) * d + sx * w, a.y + 0.05 + this.chance() * 0.2, a.z - (o.vy / v) * d + sz * w, 1, n > 1 ? mixed(SPARKS[n]) : "#dfe7ff", { a: behind + Math.PI, cone: 0.5, speed: v * 0.42, up: 0.7, size: 0.3 + slide * 0.34 + this.chance() * 0.2, life: 0.5 + slide * 0.25, alpha: (0.1 + slide * 0.17) * (software ? 0.6 : 1) }); }
         if (n && this.chance() < 0.4 + n * 0.2) F.sparks(a.x, a.y, a.z, 1, SPARKS[n], { a: behind + side * 0.35, cone: 0.7, speed: 6 + n * 2.5, up: 2 + n * 0.8, size: 0.032 + n * 0.007, life: 0.28 + n * 0.05, glow: 2 + n * 0.4 });
       }
       if (n) for (const side of [-1, 1]) {
@@ -103,11 +107,11 @@ export class Show {
     const mine = f.id === me, F = this.fx, z = o.z + 0.6, shake = (k: number) => { if (mine) F.shake(k); }, back = Math.atan2(-o.vy, -o.vx);
     if (f.k === "wall") {
       const side = Math.sign(o.p.lat) || 1, x = o.x - Math.sin(o.aim) * side, y = o.y + Math.cos(o.aim) * side; F.sparks(x, z - 0.2, y, 8 + f.p * 22, "#ffcf7a", { a: back, cone: 1.5, speed: 6 + o.speed * 0.2, up: 4 }); F.smoke(x, z, y, 2 + Math.round(f.p * 4), "#d9dbe8", { size: 0.7, speed: 2, alpha: 0.4 });
-      if (f.p > 0.45) { F.star(x, z + 0.2, y, 0.7 + f.p * 0.6); F.burst(x, z, y, 4 + f.p * 6, colorOf(state.players.get(f.id)), { a: back, cone: 2, speed: 8, size: 0.2 }); } shake(0.18 + f.p * 0.5);
+      if (f.p > 0.45) { F.star(x + Math.cos(o.aim), z + 0.2, y + Math.sin(o.aim), 0.45 + f.p * 0.4); F.burst(x, z, y, 4 + f.p * 6, colorOf(state.players.get(f.id)), { a: back, cone: 2, speed: 8, size: 0.2 }); } shake(0.18 + f.p * 0.5);
     } else if (f.k === "bump") { const b = get(f.by); if (b) { const x = (o.x + b.x) / 2, y = (o.y + b.y) / 2; F.sparks(x, z, y, 8 + f.p * 12, "#fff0b8", { speed: 7 }); if (f.p > 0.3) F.star(x, z + 0.3, y, 0.5 + f.p * 0.6); } if (mine || f.by === me) F.shake(0.15 + f.p * 0.35); }
     else if (f.k === "land") { F.dust(o.x, o.y, 8, { y: o.z, speed: 4, size: 0.5, life: 0.5 }); if (f.p > 0.3) F.sparks(o.x, o.z + 0.1, o.y, 10 + f.p * 14, "#ffb45a", { a: back, cone: 0.9, speed: 4 + o.speed * 0.25, up: 3 }); shake(0.12 + f.p * 0.3); }
     else if (f.k === "drift" && f.n) { const a = SPARKS[f.n]; F.ring(o.x, o.y, 1.8 + f.n * 0.7, a, 0.35, o.z + 0.12, 1.6); F.sparks(o.x - Math.cos(o.aim) * 1.8, o.z + 0.3, o.y - Math.sin(o.aim) * 1.8, 8 + f.n * 7, a, { a: back, cone: 1, speed: 9 + f.n * 2, up: 3 }); F.glow(o.x - Math.cos(o.aim) * 2, o.z + 0.4, o.y - Math.sin(o.aim) * 2, 1.4 + f.n * 0.5, a, 0.25); }
-    else if (f.k === "hit") { F.boom(o.x, z, o.y, 2.1); F.burst(o.x, z, o.y, 12, colorOf(state.players.get(f.id))); shake(0.55); }
+    else if (f.k === "hit") { F.boom(o.x + o.vx * 0.07, z, o.y + o.vy * 0.07, 1.9); F.burst(o.x, z, o.y, 12, colorOf(state.players.get(f.id))); shake(0.55); }
     else if (f.k === "saved") { F.ring(o.x, o.y, 3.4, "#bfe9ff", 0.4, o.z + 0.3); F.flash(o.x, o.y, 2.6, "#8fd8ff", 0.35, z); F.burst(o.x, z, o.y, 8, "#bfe9ff", { gravity: 4 }); }
     else if (f.k === "box") F.confetti(o.x, z + 0.6, o.y, 10);
     else if (f.k === "finish") { F.confetti(o.x, z + 2, o.y, 60, { speed: 7 }); }

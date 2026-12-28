@@ -123,6 +123,8 @@ export class Shaper {
   /** Two versions in one shape: close by, and far away or in the shadow. */
   static join(near: Shaper, far: Shaper): { geo: THREE.BufferGeometry; near: [number, number]; far: [number, number] } {
     const g = new THREE.BufferGeometry(), shift = near.at.length / 3, f = (k: string, a: number[], b: number[], n: number) => g.setAttribute(k, new THREE.Float32BufferAttribute([...a, ...b], n));
+    // Without the full graphics nothing shines by itself, so lamps and paint are painted brighter.
+    if (software) for (const s of [near, far]) for (let i = 0; i < s.rgb.length / 3; i++) { const k = 1 + s.stuff[i * 4 + 2] * 2.4 + s.stuff[i * 4 + 3] * 0.2; for (let j = 0; j < 3; j++) s.rgb[i * 3 + j] *= k; }
     f("position", near.at, far.at, 3); f("normal", near.nor, far.nor, 3); f("color", near.rgb, far.rgb, 3); f("uv", near.uv, far.uv, 2);
     g.setAttribute("stuff", new THREE.Uint8BufferAttribute(new Uint8Array([...near.stuff, ...far.stuff].map((v) => Math.round(Math.min(1, v) * 255))), 4, true));
     const bones = [...near.bones, ...far.bones]; g.setAttribute("skinIndex", new THREE.Uint8BufferAttribute(new Uint8Array(bones), 4)); g.setAttribute("skinWeight", new THREE.Uint8BufferAttribute(new Uint8Array(bones.length).map((_, i) => (i % 4 ? 0 : 255)), 4, true));
