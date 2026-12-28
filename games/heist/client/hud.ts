@@ -61,7 +61,7 @@ export class Hud {
   /** What you carry, and for how long. */
   private held = ""; private heldFor = 0; private content: Content | null = null;
   private rows: Row[] = [];
-  private over: { root: HTMLElement; key: string }[] = [];
+  private over: { root: HTMLElement; key: string; up: number }[] = [];
   private tags: Tag[] = [];
   private texts: { e: HTMLElement; x: number; y: number; t: number; n: number }[] = [];
   private helps = new Map<string, { e: HTMLElement; t: number }>();
@@ -175,7 +175,7 @@ export class Hud {
     this.loot(state, content, me, live && state.stage === "tally", mode.heists > 1, dt);
     this.busy(state, view, live);
     this.things(state, content, ground, self, view, live, wide, touch);
-    this.seats(state, content, view, late && !wide && state.stage === "alarm");
+    this.seats(state, content, view, late && !wide && state.stage === "alarm", self);
 
     this.texts = this.texts.filter((x) => {
       x.t += dt;
@@ -208,11 +208,14 @@ export class Hud {
     (r.seats ?? r.root).replaceChildren(...Array.from({ length: many }, (_, n) => { const p = sit[n]?.[1], e = el("i", { className: p ? "taken" : "" }, p ? face(colorOf(p), skinOf(content, p)) : draw("seat")); if (p) e.style.setProperty("--p", colorOf(p)); return e; }));
   }
   /** Above every car while the alarm rings: who sits there, and how tight is the belt? */
-  private seats(state: HeistState, content: Content, view: View, on: boolean): void {
+  private seats(state: HeistState, content: Content, view: View, on: boolean, self?: Player): void {
     state.cars.forEach((c, i) => {
       let o = this.over[i];
-      if (!o) { const root = el("div", { className: "hs-over" }); root.style.setProperty("--c", TEAM_COLORS[i + 1]); document.getElementById("plates")!.append(root); this.over.push((o = { root, key: "" })); }
-      const at = view.carAt(i), s = on ? view.toScreen(at.x, at.y, 3) : null, seen = !!s && s.x > -40 && s.x < innerWidth + 40 && s.y > 0 && s.y < innerHeight + 60;
+      if (!o) { const root = el("div", { className: "hs-over" }); root.style.setProperty("--c", TEAM_COLORS[i + 1]); document.getElementById("plates")!.append(root); this.over.push((o = { root, key: "", up: 3 })); }
+      const at = view.carAt(i);
+      // Whoever stands behind the car stays in sight: then the seats hang higher.
+      const hides = !!self && !self.seat && self.y < at.y - 0.3 && self.y > at.y - 3 && Math.abs(self.x - at.x) < 2.2; o.up += ((hides ? 4.9 : 3) - o.up) * 0.15;
+      const s = on ? view.toScreen(at.x, at.y, o.up) : null, seen = !!s && s.x > -40 && s.x < innerWidth + 40 && s.y > 0 && s.y < innerHeight + 60;
       if (o.root.hidden === seen) o.root.hidden = !seen;
       if (!seen || !s) return;
       this.chairs(o, state, content, i, c.seats);
