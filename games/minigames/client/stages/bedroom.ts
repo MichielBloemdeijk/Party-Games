@@ -1,13 +1,15 @@
 import * as THREE from "three";
-import { software } from "../../../../core/client/device.ts";
 import { dice } from "../../../../core/client/nature.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
 import { G, drawn, mat, put } from "../shapes.ts";
 import { model } from "../models.ts";
+import { soft } from "./quilt.ts";
 import { bake } from "./snowtown.ts";
 
 /** Everything in a child's bedroom at night, seen from the foot of the bed. The wall behind stands at WALL. */
 export const WALL = -3.7, HIGH = 0.82, HEAD = -2.05, FOOT = 2.15;
+/** The door is in the middle, on a step behind the bed: UP is how high. TALL is how high the door itself is, and BACK where the hall behind it ends. */
+export const UP = 1, TALL = 3.5, BACK = WALL - 3.3;
 const mesh = (to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number, shadow = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = shadow; o.receiveShadow = true; to.add(o); return o; };
 
 /** A wall with holes in it, so that light really falls through a door and a window. Holes: x0, x1, y0, y1. */
@@ -33,37 +35,19 @@ export function nightView(x: number, wide: number): THREE.Mesh {
     for (let i = 0; i < 7; i++) { const w = 74 + rnd() * 34, x = i * 78 - 20, y = s * (0.72 + rnd() * 0.08); c.fillStyle = "#34407c"; c.fillRect(x, y, w, s); c.fillStyle = "#d5def8"; c.beginPath(); c.moveTo(x - 9, y + 4); c.lineTo(x + w / 2, y - 42); c.lineTo(x + w + 9, y + 4); c.fill(); c.fillStyle = "#34407c"; c.beginPath(); c.moveTo(x + 5, y + 8); c.lineTo(x + w / 2, y - 26); c.lineTo(x + w - 5, y + 8); c.fill(); c.fillStyle = "#ffcf6a"; if (i % 2) c.fillRect(x + w / 2 - 8, y + 14, 16, 20); }
     c.fillStyle = "#dfe6fb"; c.beginPath(); c.moveTo(0, s); c.lineTo(0, s * 0.93); c.bezierCurveTo(s * 0.3, s * 0.86, s * 0.6, s, s, s * 0.9); c.lineTo(s, s); c.fill();
   });
-  const o = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.15, 1.15, 1.15) })); o.position.set(x, 1.5, WALL - 3.4);
+  const o = new THREE.Mesh(new THREE.PlaneGeometry(wide, wide), new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.15, 1.15, 1.15) })); o.position.set(x + 1.2, 1.7, WALL - 3.6);
   o.userData.free = () => { map.dispose(); o.geometry.dispose(); (o.material as THREE.Material).dispose(); };
   return o;
 }
 
-/** Patches with prints, sewn together: the picture, and how thick it is there. It repeats after 4 patches. */
-export function quilt(): { map: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
-  const N = 4, base = ["#d9493f", "#f5e3c0", "#2f8f8c", "#f0b03f", "#3b5fa8", "#f5e3c0", "#e07a9a", "#6aa86a"], print = ["#ffd9b0", "#d9493f", "#c9f0e2", "#fff3d0", "#ffd46a", "#3b5fa8", "#fff0e6", "#f5e3c0"], order = [0, 1, 2, 3, 5, 4, 7, 6, 3, 6, 1, 0, 2, 5, 4, 7];
-  const star = (c: CanvasRenderingContext2D, x: number, y: number, r: number) => { c.beginPath(); for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2 - Math.PI / 2, q = i % 2 ? r * 0.45 : r; c.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } c.fill(); };
-  const map = drawn(1024, (c, s) => {
-    const p = s / N;
-    order.forEach((k, n) => {
-      const x = (n % N) * p, y = Math.floor(n / N) * p; c.save(); c.beginPath(); c.rect(x, y, p, p); c.clip(); c.fillStyle = base[k]; c.fillRect(x, y, p, p); c.fillStyle = c.strokeStyle = print[k];
-      if (k % 4 === 0) for (let i = 0; i < 5; i++) for (let j = 0; j < 5; j++) { c.beginPath(); c.arc(x + (i + 0.5 + (j % 2) * 0.5) * p / 5, y + (j + 0.5) * p / 5, 11, 0, 7); c.fill(); }
-      if (k === 1) { c.lineWidth = 9; for (let i = 0; i < 6; i++) { c.globalAlpha = 0.75; c.beginPath(); c.moveTo(x + (i + 0.5) * p / 6, y); c.lineTo(x + (i + 0.5) * p / 6, y + p); c.moveTo(x, y + (i + 0.5) * p / 6); c.lineTo(x + p, y + (i + 0.5) * p / 6); c.stroke(); } }
-      if (k === 2 || k === 7) { star(c, x + p / 2, y + p / 2, p * 0.33); if (k === 7) { c.fillStyle = base[7]; star(c, x + p / 2, y + p / 2, p * 0.2); } }
-      if (k === 3) { c.lineWidth = 15; for (let i = -1; i < 9; i++) { c.beginPath(); c.moveTo(x + i * p / 4 - p, y + p); c.lineTo(x + i * p / 4, y); c.stroke(); } }
-      if (k === 5) for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) star(c, x + (i + 0.5) * p / 3, y + (j + 0.5) * p / 3, 20);
-      if (k === 6) { const h = (X: number, Y: number, r: number) => { c.beginPath(); c.moveTo(X, Y + r); c.bezierCurveTo(X - r * 1.7, Y - r * 0.2, X - r * 0.8, Y - r * 1.4, X, Y - r * 0.45); c.bezierCurveTo(X + r * 0.8, Y - r * 1.4, X + r * 1.7, Y - r * 0.2, X, Y + r); c.fill(); }; h(x + p / 2, y + p / 2, p * 0.28); }
-      c.restore();
-      // Darker towards the seams, and white stitches next to them.
-      const g = c.createRadialGradient(x + p / 2, y + p / 2, p * 0.3, x + p / 2, y + p / 2, p * 0.74); g.addColorStop(0, "rgba(30,10,50,0)"); g.addColorStop(1, "rgba(30,10,50,.42)"); c.fillStyle = g; c.fillRect(x, y, p, p);
-      c.strokeStyle = "#fff6e2"; c.lineWidth = 5; c.setLineDash([15, 11]); c.strokeRect(x + 13, y + 13, p - 26, p - 26); c.setLineDash([]);
-    });
-  });
-  const bump = drawn(software ? 64 : 512, (c, s) => {
-    const p = s / N; c.fillStyle = "#000"; c.fillRect(0, 0, s, s);
-    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) for (let k = 0; k < 12; k++) { const d = p * 0.46 * (1 - k / 12), v = Math.round(255 * Math.sin((k / 11) * Math.PI / 2)); c.fillStyle = `rgb(${v},${v},${v})`; c.beginPath(); c.roundRect((i + 0.5) * p - d, (j + 0.5) * p - d, d * 2, d * 2, d * 0.5); c.fill(); }
-  });
-  for (const t of [map, bump]) t.wrapS = t.wrapT = THREE.RepeatWrapping; bump.colorSpace = THREE.NoColorSpace;
-  return { map, bump };
+/** The sheet: fine cotton, with creases that somebody slept into it. */
+function sheet(wide: number, deep: number): THREE.Mesh {
+  const nx = Math.min(180, Math.round(wide * 12)), g = new THREE.PlaneGeometry(wide, deep, nx, 40).rotateX(-Math.PI / 2), P = g.getAttribute("position");
+  for (let i = 0; i < P.count; i++) {
+    const x = P.getX(i), z = P.getZ(i), fold = (a: number, w: number) => { const v = Math.abs(Math.sin(a)); return Math.exp(-((v / w) ** 2)); }, n = soft(x * 0.13 + 5, z * 0.13 + 5, 9), edge = Math.min(1, Math.min(wide / 2 - Math.abs(x), deep / 2 - Math.abs(z)) / 0.12);
+    P.setY(i, (fold(x * 1.9 + z * 1.3 + n * 5, 0.13) * 0.028 * n + fold(x * 0.7 - z * 2.3 + n * 6, 0.1) * 0.022 * (1 - n) + n * 0.03) * edge);
+  }
+  g.computeVertexNormals(); const m = new THREE.Mesh(g, mat("#d3daf2", { rough: 0.95 })); m.receiveShadow = true; m.userData.once = true; return m;
 }
 
 /** A teddy that sits. Looks at +z. */
@@ -94,37 +78,60 @@ function bakeCat(g: THREE.Group, body: THREE.Group, head: THREE.Group, tail: THR
   return g as ReturnType<typeof cat>;
 }
 
-/** The room itself. `w` is half the width of the bed. Returns where the door and the window are. */
-export function bedroom(room: THREE.Group, w: number): { door: number; window: number; wide: number } {
-  const door = -w - 2.5, win = w * 0.42 + 0.3, half = 1.9, X = w + 17, paper = surface("plaster", { color: "#6673ae", second: "#5c68a2", wear: 0.3 }), trim = surface("paint", { color: "#e8e2f2" }), oak = surface("wood", { color: "#b77a4a", size: 0.34 }), rnd = dice(6);
-  wallWith(room, -X, X, 8, 0.4, paper, [[door - 1.1, door + 1.1, 0, 3.75], [win - half, win + half, 1.55, 4.25]]);
-  for (const [a, b] of [[-X, door - 1.28], [door + 1.28, X]]) { mesh(room, bevel(b - a, 0.42, 0.12, 0.04), trim, (a + b) / 2, 0.21, WALL + 0.05); mesh(room, bevel(b - a, 0.09, 0.07, 0.02), trim, (a + b) / 2, 1.42, WALL + 0.03); mesh(room, new THREE.BoxGeometry(b - a, 1, 0.05), surface("plaster", { color: "#a89cc8", second: "#9c90bc", wear: 0.3 }), (a + b) / 2, 0.92, WALL + 0.02).userData.once = true; }
+/** The hall behind the door, where the light is on. It makes its own light, so it is warm from far away. */
+function hallway(to: THREE.Object3D): () => void {
+  const map = drawn(512, (c, s) => {
+    c.fillStyle = "#e8a65c"; c.fillRect(0, 0, s, s); for (let i = 0; i < 12; i++) { c.fillStyle = i % 2 ? "#dd9650" : "#f0b56c"; c.fillRect(i * s / 12, 0, s / 12, s * 0.7); c.fillStyle = "rgba(190,90,50,.55)"; for (let k = 0; k < 6; k++) { const x = (i + 0.5) * s / 12, y = (k + (i % 2) * 0.5) * s * 0.12 + 14; c.beginPath(); c.arc(x, y, 6, 0, 7); c.arc(x - 7, y + 8, 4, 0, 7); c.arc(x + 7, y + 8, 4, 0, 7); c.fill(); } }
+    c.fillStyle = "#8f4f34"; c.fillRect(0, s * 0.68, s, s * 0.32); c.fillStyle = "#b06a44"; c.fillRect(0, s * 0.67, s, 10); for (let i = 0; i < 6; i++) { c.strokeStyle = "#6a3626"; c.lineWidth = 6; c.strokeRect(i * s / 6 + 12, s * 0.73, s / 6 - 24, s * 0.2); }
+    // The light of the lamp on the wall, and darker corners.
+    const g = c.createRadialGradient(s * 0.72, s * 0.3, 10, s * 0.6, s * 0.4, s * 0.75); g.addColorStop(0, "rgba(255,240,190,.95)"); g.addColorStop(0.3, "rgba(255,205,120,.35)"); g.addColorStop(1, "rgba(70,20,40,.62)"); c.fillStyle = g; c.fillRect(0, 0, s, s);
+  }), paper = new THREE.MeshBasicMaterial({ map, color: new THREE.Color(1.5, 1.4, 1.25) }), z = BACK, W = 3.8;
+  const back = new THREE.Mesh(new THREE.PlaneGeometry(W, 4.6), paper); back.position.set(0, UP + 2.3, z + 0.02); to.add(back);
+  for (const s of [-1, 1]) { const w = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 4.6), paper); w.rotation.y = -s * Math.PI / 2; w.position.set(s * W / 2, UP + 2.3, z + 1.6); to.add(w); }
+  // A box around it, so that no moonlight gets in.
+  for (const [x, y, w, h, d] of [[0, UP + 4.65, W + 0.4, 0.1, 3.3], [-W / 2 - 0.1, UP + 2, 0.1, 6, 3.3], [W / 2 + 0.1, UP + 2, 0.1, 6, 3.3]]) mesh(to, new THREE.BoxGeometry(w, h, d), mat("#3a2436"), x, y, z + 1.62).userData.once = true;
+  mesh(to, new THREE.BoxGeometry(W + 0.4, 6, 0.1), mat("#3a2436"), 0, UP + 2, z - 0.06).userData.once = true;
+  const lit = (c: string, k = 0.75) => mat(c, { glow: k });
+  mesh(to, new THREE.BoxGeometry(W, 0.1, 3.3), lit("#9a5634", 0.55), 0, UP - 0.05, z + 1.65, false).userData.once = true; mesh(to, new THREE.BoxGeometry(1.3, 0.03, 3.2), lit("#b83f4a", 0.6), 0, UP + 0.02, z + 1.65, false).userData.once = true;
+  // A lamp, a portrait of her cat, and stairs that go up.
+  put(to, G.ball, mat("#fff0c0", { glow: 2.6 }), 0.95, UP + 3, z + 0.3, [0.2, 0.24, 0.16], false); put(to, G.tube, lit("#d8a040"), 0.95, UP + 2.68, z + 0.2, [0.06, 0.28, 0.06], false);
+  for (const [w, h, c, d] of [[0.9, 1.1, "#c98a3a", 0.05], [0.7, 0.9, "#5a7a8a", 0.07]] as const) mesh(to, bevel(w, h, d, 0.02), lit(c), -0.05, UP + 2.6, z + 0.06, false); put(to, G.ball, lit("#f09a48", 0.9), -0.05, UP + 2.45, z + 0.1, [0.2, 0.22, 0.03], false); for (const s of [-1, 1]) put(to, G.cone, lit("#f09a48", 0.9), -0.05 + s * 0.12, UP + 2.68, z + 0.1, [0.07, 0.16, 0.03], false);
+  for (let i = 0; i < 6; i++) { mesh(to, bevel(1, 0.2, 0.36, 0.02), lit(i % 2 ? "#a5603a" : "#b56c42", 0.6), -1.4, UP + 0.1 + i * 0.3, z + 2.1 - i * 0.34, false); put(to, G.tube, lit("#f0dcc0", 0.6), -0.92, UP + 0.6 + i * 0.3, z + 2.1 - i * 0.34, [0.035, 0.8, 0.035], false); } const rail = put(to, G.tube, lit("#8a4a2c", 0.6), -0.92, UP + 1.78, z + 1.25, [0.06, 2.4, 0.06], false); rail.rotation.x = -0.85;
+  return () => { map.dispose(); paper.dispose(); back.geometry.dispose(); };
+}
+
+/** The room itself. `w` is half the width of the bed. Returns where the window is. */
+export function bedroom(room: THREE.Group, w: number): { window: number; wide: number } {
+  const win = Math.max(4, w * 0.55 + 0.6), half = 1.75, X = w + 17, paper = surface("plaster", { color: "#6673ae", second: "#5c68a2", wear: 0.3 }), trim = surface("paint", { color: "#e8e2f2" }), oak = surface("wood", { color: "#b77a4a", size: 0.34 }), rnd = dice(6);
+  wallWith(room, -X, X, 12, 0.4, paper, [[-1.1, 1.1, UP, UP + TALL], [win - half, win + half, 1.75, 4.5]]);
+  for (const [a, b] of [[-X, -1.28], [1.28, X]]) { mesh(room, bevel(b - a, 0.42, 0.12, 0.04), trim, (a + b) / 2, 0.21, WALL + 0.05); mesh(room, bevel(b - a, 0.09, 0.07, 0.02), trim, (a + b) / 2, 1.52, WALL + 0.03); mesh(room, new THREE.BoxGeometry(b - a, 1.1, 0.05), surface("plaster", { color: "#a89cc8", second: "#9c90bc", wear: 0.3 }), (a + b) / 2, 0.97, WALL + 0.02).userData.once = true; }
   // Stars and a moon on the paper.
-  for (let i = 0; i < 70; i++) { const x = -w - 7 + rnd() * (w * 2 + 14), y = 1.75 + rnd() * 3.6; if ((x > door - 1.4 && x < door + 1.4 && y < 4.1) || (x > win - half - 0.5 && x < win + half + 0.5)) continue; const s = put(room, starShape(), mat(i % 4 ? "#8d9ad6" : "#e8cf8c"), x, y, WALL + 0.012, 0.1 + rnd() * 0.09, false); s.rotation.z = rnd() * 0.8; }
+  for (let i = 0; i < 120; i++) { const x = -w - 7 + rnd() * (w * 2 + 14), y = 1.75 + rnd() * 6; if ((Math.abs(x) < 1.6 && y < UP + TALL + 0.5) || (x > win - half - 0.5 && x < win + half + 0.5 && y < 5)) continue; const s = put(room, starShape(), mat(i % 4 ? "#8d9ad6" : "#e8cf8c"), x, y, WALL + 0.012, 0.1 + rnd() * 0.09, false); s.rotation.z = rnd() * 0.8; }
   // Frames of the door and the window.
-  for (const s of [-1, 1]) mesh(room, bevel(0.22, 3.95, 0.56, 0.05), trim, door + s * 1.21, 1.97, WALL - 0.1); mesh(room, bevel(2.86, 0.26, 0.6, 0.06), trim, door, 3.9, WALL - 0.08);
-  for (const s of [-1, 1]) { mesh(room, bevel(0.2, 2.95, 0.5, 0.05), trim, win + s * (half + 0.02), 2.9, WALL - 0.12); mesh(room, bevel(half * 2 + 0.6, 0.18, s < 0 ? 0.8 : 0.5, 0.05), trim, win, s < 0 ? 1.5 : 4.32, WALL + (s < 0 ? 0.05 : -0.1)); }
-  // The corridor behind the door.
-  mesh(room, new THREE.BoxGeometry(5, 5, 0.2), mat("#ffcf8a", { glow: 0.9 }), door + 0.6, 2.4, WALL - 3.6, false).userData.once = true;
+  for (const s of [-1, 1]) mesh(room, bevel(0.24, TALL + 0.2, 0.56, 0.05), trim, s * 1.22, UP + TALL / 2, WALL - 0.1); mesh(room, bevel(2.95, 0.3, 0.62, 0.06), trim, 0, UP + TALL + 0.14, WALL - 0.08); mesh(room, bevel(3.2, 0.12, 0.7, 0.04), trim, 0, UP + TALL + 0.34, WALL - 0.06);
+  for (const s of [-1, 1]) { mesh(room, bevel(0.2, 2.95, 0.5, 0.05), trim, win + s * (half + 0.02), 3.12, WALL - 0.12); mesh(room, bevel(half * 2 + 0.6, 0.18, s < 0 ? 0.8 : 0.5, 0.05), trim, win, s < 0 ? 1.7 : 4.56, WALL + (s < 0 ? 0.05 : -0.1)); }
+  // Behind the bed a step as wide as the bed, with a runner on it: from the door she can walk along everybody.
+  mesh(room, new THREE.BoxGeometry(w * 2 + 1.7, UP, HEAD - 0.36 - WALL), surface("wood", { color: "#7d5546", size: 0.4 }), 0, UP / 2, (WALL + HEAD - 0.36) / 2).userData.once = true; mesh(room, new THREE.BoxGeometry(w * 2 + 1.5, 0.03, 0.8), surface("carpet", { color: "#a83a52", second: "#e8b46a", size: 0.7 }), 0, UP + 0.015, (WALL + HEAD - 0.3) / 2, false).userData.once = true;
+  const free = hallway(room);
 
   // The bed.
-  mesh(room, bevel(w * 2 + 0.7, 0.42, FOOT - HEAD + 0.3, 0.06), oak, 0, 0.36, 0.05); mesh(room, bevel(w * 2 + 0.3, 0.42, FOOT - HEAD, 0.13), surface("fabric", { color: "#cfd6ee", second: "#bcc6e6", size: 0.05 }), 0, HIGH - 0.21, 0.05);
+  mesh(room, bevel(w * 2 + 0.7, 0.42, FOOT - HEAD + 0.3, 0.06), oak, 0, 0.36, 0.05); mesh(room, bevel(w * 2 + 0.3, 0.42, FOOT - HEAD, 0.13), mat("#c9d1ec", { rough: 0.95 }), 0, HIGH - 0.22, 0.05); const top = sheet(w * 2 + 0.24, FOOT - HEAD - 0.06); top.position.set(0, HIGH - 0.014, 0.05); room.add(top);
   const back = oak, slats = Math.round((w * 2) / 0.62); mesh(room, bevel(w * 2 + 0.9, 0.2, 0.3, 0.07), back, 0, 2.02, HEAD - 0.12); mesh(room, bevel(w * 2 + 0.7, 0.16, 0.2, 0.05), back, 0, 1.05, HEAD - 0.12);
   for (let i = 0; i <= slats; i++) mesh(room, bevel(0.34, 1.25, 0.09, 0.03), surface("wood", { color: "#c98d5a", size: 0.4 }), -w + (i / slats) * w * 2, 1.4, HEAD - 0.12);
-  mesh(room, bevel(w * 2 + 0.8, 0.5, 0.2, 0.07), back, 0, 0.72, FOOT + 0.12);
-  for (const s of [-1, 1]) for (const z of [HEAD - 0.12, FOOT + 0.12]) { const up = z < 0 ? 2.35 : 1.15; mesh(room, puck(0.17, up, 0.04, 14), back, s * (w + 0.42), up / 2, z); put(room, G.ball, mat("#f2c65a", { rough: 0.3 }), s * (w + 0.42), up + 0.14, z, 0.19); }
+  mesh(room, bevel(w * 2 + 0.8, 0.5, 0.16, 0.07), back, 0, 0.55, FOOT + 0.1);
+  for (const s of [-1, 1]) for (const z of [HEAD - 0.12, FOOT + 0.12]) { const up = z < 0 ? 2.35 : 0.95; mesh(room, puck(0.17, up, 0.04, 14), back, s * (w + 0.42), up / 2, z); put(room, G.ball, mat("#f2c65a", { rough: 0.3 }), s * (w + 0.42), up + 0.14, z, 0.19); }
 
   // Next to it: drawers with a night lamp, a shelf, and all the toys.
   model(room, "nightstand", [], w + 1.55, 0, -1.9);
   mesh(room, puck(0.29, 0.58, 0.02, 20, 0.5), mat("#ffa45a", { glow: 1.5 }), w + 1.55, 1.7, -1.95, false);
-  const sx0 = door + 1.75, sx1 = win - half - 0.55, sw = Math.max(1.5, Math.min(3.4, sx1 - sx0)), sx = (sx0 + sx1) / 2;
-  mesh(room, bevel(sw, 0.1, 0.5, 0.03), oak, sx, 2.75, WALL + 0.28); const books = ["#d9493f", "#f0b03f", "#2f8f8c", "#e07a9a", "#5f7fd0", "#6aa86a"];
-  for (let i = 0; i < Math.floor(sw * 3.2); i++) { const h = 0.36 + rnd() * 0.16; mesh(room, bevel(0.1, h, 0.32, 0.015), mat(books[i % 6]), sx - sw / 2 + 0.15 + i * 0.125, 2.8 + h / 2, WALL + 0.26).rotation.z = i % 7 === 6 ? 0.16 : 0; }
-  teddy(room, sx + sw / 2 - 0.32, 2.8, WALL + 0.32, 0.5, 0.2, "#d8b48a");
+  const sw = 2.3, sx = -3.35;
+  mesh(room, bevel(sw, 0.1, 0.5, 0.03), oak, sx, 3.1, WALL + 0.28); const books = ["#d9493f", "#f0b03f", "#2f8f8c", "#e07a9a", "#5f7fd0", "#6aa86a"];
+  for (let i = 0; i < Math.floor(sw * 3.2); i++) { const h = 0.36 + rnd() * 0.16; mesh(room, bevel(0.1, h, 0.32, 0.015), mat(books[i % 6]), sx - sw / 2 + 0.15 + i * 0.125, 3.15 + h / 2, WALL + 0.26).rotation.z = i % 7 === 6 ? 0.16 : 0; }
+  teddy(room, sx + sw / 2 - 0.32, 3.15, WALL + 0.32, 0.55, 0.2, "#d8b48a");
   // Drawings on the wall
   const art = drawn(256, (c, s) => { c.fillStyle = "#fff8e8"; c.fillRect(0, 0, s, s); c.fillStyle = "#6cc3f0"; c.fillRect(10, 10, s - 20, 90); c.fillStyle = "#6fbf5f"; c.fillRect(10, 180, s - 20, 66); c.fillStyle = "#ffc93a"; c.beginPath(); c.arc(205, 50, 26, 0, 7); c.fill(); c.fillStyle = "#e85a4a"; c.fillRect(60, 110, 90, 84); c.beginPath(); c.moveTo(48, 112); c.lineTo(105, 62); c.lineTo(162, 112); c.fillStyle = "#8a4a3a"; c.fill(); c.fillStyle = "#fff"; c.fillRect(76, 128, 24, 24); c.fillStyle = "#3a5fa8"; c.fillRect(116, 142, 24, 52); });
-  const paperMat = new THREE.MeshStandardMaterial({ map: art, roughness: 0.9 }); for (const [x, y, t] of [[door + 1.9, 2.05, 0.06], [win + half + 0.95, 2.6, -0.08], [win + half + 2, 2.3, 0.05]]) { const p = put(room, G.box, paperMat, x, y, WALL + 0.03, [0.62, 0.62, 0.02], false); p.rotation.z = t; }
-  room.userData.art = () => { art.dispose(); paperMat.dispose(); };
+  const paperMat = new THREE.MeshStandardMaterial({ map: art, roughness: 0.9 }); for (const [x, y, t] of [[-2.1, 4.3, 0.06], [-3, 4.6, -0.07], [win + half + 1.1, 2.9, -0.08], [win + half + 2.1, 2.5, 0.05], [2, 4.95, 0.05]]) { const p = put(room, G.box, paperMat, x, y, WALL + 0.03, [0.62, 0.62, 0.02], false); p.rotation.z = t; }
+  room.userData.art = () => { art.dispose(); paperMat.dispose(); free(); };
   teddy(room, w + 2.6, 0, -0.2, 1.15, -0.75); teddy(room, -w - 1.35, 0, -0.9, 0.7, 0.7, "#8f7fc0");
   // A chest full of toys
   const cx = w + 3.6; mesh(room, bevel(1.7, 0.85, 1, 0.05), surface("wood", { color: "#5f9ea0", size: 0.3 }), cx, 0.45, -2.8); const lid = mesh(room, bevel(1.76, 0.12, 1.04, 0.05), surface("wood", { color: "#4f8a90", size: 0.3 }), cx, 1.3, -3.25); lid.rotation.x = -1.15; for (let i = 0; i < 7; i++) put(room, i % 3 ? G.ball : G.box, mat(books[i % 6]), cx - 0.6 + i * 0.2, 0.92 + (i % 2) * 0.1, -2.75 + (i % 3) * 0.15, i % 3 ? 0.2 : 0.26).rotation.set(i, i, 0);
@@ -135,5 +142,5 @@ export function bedroom(room: THREE.Group, w: number): { door: number; window: n
   const n = Math.max(2, Math.round((w * 2 - 1.6) / 1.3)); for (let i = 0; i < n; i++) model(room, "slippers", ["#e86a6a", "#6aa8e8", "#7fd08a", "#f0c050"][i % 4], (i - (n - 1) / 2) * 1.3 + (rnd() - 0.5) * 0.3, 0.05, 2.95 + rnd() * 0.35, 1, (rnd() - 0.5) * 0.9 + Math.PI);
   // A rug, and a railway on it.
   const rug = mesh(room, puck(1, 0.05, 0.02, 56), surface("carpet", { color: "#b8466a", second: "#f0c07a", size: 0.9 }), 0, 0.03, 4.3, false); rug.scale.set(Math.min(w + 1.2, 5.4), 1, 2.1);
-  return { door, window: win, wide: half };
+  return { window: win, wide: half };
 }

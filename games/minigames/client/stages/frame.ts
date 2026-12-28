@@ -56,6 +56,20 @@ export class Framing {
     }
     return this.go([x, Math.sin(pitch) * d, z + Math.cos(pitch) * d], [x, 0, z], calm);
   }
+  private spots = ""; private far = 10; private mid: [number, number] = [0, 0];
+  /** Looks from the front, `pitch` radians down, from the nearest place where all these points [x, up, z] are in their part of the picture. */
+  around(points: [number, number, number][], pitch: number, part: Part, calm = 5, most = 60): Shot {
+    const aspect = innerWidth / Math.max(1, innerHeight), key = [...points.flat(), pitch, ...part, aspect].map((v) => v.toFixed(2)).join(), s = Math.sin(pitch), c = Math.cos(pitch), mx = (Math.min(...points.map((p) => p[0])) + Math.max(...points.map((p) => p[0]))) / 2;
+    if (key !== this.spots) {
+      this.spots = key; const [l, rt, bo, to] = part;
+      // `up` moves the picture along its own height.
+      const seen = (d: number, x0: number, up: number) => { let a = 9, b = -9, e = 9, f = -9; for (const [x, y, z] of points) { const v0 = y * c - z * s - up, deep = d - z * c - y * s, u = (x - x0) / (deep * FOV * aspect), v = v0 / (deep * FOV); a = Math.min(a, u); b = Math.max(b, u); e = Math.min(e, v); f = Math.max(f, v); } return [a, b, e, f]; };
+      const place = (d: number) => { let x = mx, up = 0; for (let i = 0; i < 9; i++) { const [a, b, e, f] = seen(d, x, up); x += ((a + b) / 2 - (l + rt) / 2) * d * FOV * aspect * 0.9; up += ((e + f) / 2 - (bo + to) / 2) * d * FOV * 0.9; } return { x, up, e: seen(d, x, up) }; };
+      let near = 4, far = most; for (let i = 0; i < 18; i++) { const d = (near + far) / 2, { e } = place(d); if (e[1] - e[0] > rt - l || e[3] - e[2] > to - bo) near = d; else far = d; }
+      const p = place(far); this.far = far; this.mid = [p.x, p.up];
+    }
+    const [x, up] = this.mid, d = this.far; return this.go([x, up * c + s * d, -up * s + c * d], [x, up * c, -up * s], calm);
+  }
   /** Moves softly to any other place. */
   go(from: [number, number, number], to: [number, number, number], calm = 3): Shot {
     this.a.set(...from); this.b.set(...to);
