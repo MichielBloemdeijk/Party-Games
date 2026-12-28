@@ -46,6 +46,8 @@ body:has(#gh[data-phase="practice"]) #laws { display: none; }
 #practice .how > div::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #1c2760; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(9 * var(--u)); transform: skewX(-4deg); box-shadow: inset 0 calc(-5 * var(--u)) 0 #121a45, inset 0 calc(2 * var(--u)) 0 #43549f; }
 #practice .how > div > :first-child { justify-self: center; } #practice .how .gh-key { font-size: calc(15 * var(--u)); } #practice .how .gh-wasd .gh-key { font-size: calc(12 * var(--u)); }
 #practice .how > div:has(.gh-thumb):has(kbd) { grid-template-columns: calc(82 * var(--u)) 1fr auto; } #practice .how kbd ~ .gh-thumb { width: calc(38 * var(--u)); height: calc(38 * var(--u)); font-size: calc(20 * var(--u)); margin-right: calc(-4 * var(--u)); color: var(--ink); }
+#practice .how.lots { grid-template-columns: 1fr 1fr; } #practice .how.lots > div:first-child { grid-column: 1 / -1; }
+#practice .how.lots > div:not(:first-child) { grid-template-columns: 1fr; gap: calc(3 * var(--u)); justify-items: center; align-content: center; text-align: center; padding: calc(7 * var(--u)) calc(4 * var(--u)); min-height: calc(58 * var(--u)); font-size: max(12px, calc(16 * var(--u))); } #practice .how.lots kbd ~ .gh-thumb { display: none; } #practice .how.lots .gh-key { white-space: nowrap; font-size: calc(13 * var(--u)); }
 #practice .laws { font-size: max(13px, calc(16 * var(--u))); line-height: 1.15; color: #aaffc6; text-shadow: 0 1px 2px var(--ink); } #practice .laws:empty { display: none; }
 
 /* Who is ready. */

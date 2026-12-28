@@ -15,7 +15,8 @@ import { lawsNow, now, sayReady, stakeOf } from "./session.ts";
 const CLOSE = 0.15, OPEN = 0.24;
 type Stage = "off" | "opening" | "on" | "closing" | "growing";
 type Shape = "wide" | "tall" | "flat";
-interface Taught { readonly got: boolean; step(command: any, dt: number): void }
+interface Spot { x: number; y: number; z?: number }
+interface Taught { readonly got: boolean; readonly sim: { state: { players: { forEach(f: (p: any, id: string) => void): void } } }; step(command: any, dt: number): void }
 
 const key = (name: string) => el("kbd", { className: "gh-key" }, name);
 const typing = (t: EventTarget | null) => t instanceof HTMLElement && t.matches("textarea, select, input:not([type=range]):not([type=checkbox]):not([type=color])");
@@ -182,6 +183,8 @@ class Around {
     const longest = Math.max(7, ...card.name.split(" ").map((w) => w.length)); this.title.style.setProperty("--fit", String(Math.min(1, 10.5 / longest, 21 / card.name.length)));
     const move = touch ? el("i", { className: "gh-stick" }, el("i")) : el("i", { className: "gh-wasd" }, ...["W", "A", "S", "D"].map(key));
     this.how.replaceChildren(el("div", {}, move, el("span", {}, "Move")), ...acts.map((a, i) => el("div", {}, touch ? el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || ""))) : key(a.key), el("span", {}, a.how ?? a.label), ...(touch ? [] : [el("i", { className: `gh-thumb ${i ? "two" : "one"}` }, sign(a.sign ?? signFor(a.label || a.how || "")))]))));
+    // A shooter has more keys than fit below each other.
+    this.how.classList.toggle("lots", acts.length > 3);
     this.root.classList.toggle("touched", touch);
   }
   private ready(me: string): void {
@@ -226,12 +229,14 @@ export const showPractice = (f: Frame): void => around?.show(f);
  *     const lesson = practice.update();
  *     // for every step: with a lesson its game gets the input, and the match gets nothing
  *     if (lesson) practice.step(command, 1 / TICK_RATE);
- *     // and then draw lesson.sim instead of the match
+ *     // and then draw lesson.sim instead of the match, with everybody at practice.at(id, p)
  */
 export class Practice<L extends Taught> {
   private lesson: L | null = null;
   private readonly make: () => L;
   private readonly done: () => void;
+  /** Where everybody was one step ago, and how much time went by since then. */
+  private was = new Map<string, Spot>(); private last = 0; private rest = 0; private length = 1 / 60;
   /** `done` cleans up when the lesson is thrown away. */
   constructor(make: () => L, done: () => void = () => {}) { this.make = make; this.done = done; around ??= new Around(); }
   /** The lesson that is going on, or null. */
@@ -240,8 +245,21 @@ export class Practice<L extends Taught> {
     if (!this.lesson && wanted) { if (a.stage !== "off") a.close(); this.lesson = this.make(); a.open(this.lesson); }
     if (this.lesson && !a.step(wanted)) { this.lesson = null; this.done(); if (a.stage === "closing") a.grow(); }
     else a.growing();
+    const t = performance.now(); this.rest = Math.min(this.length, this.rest + (t - this.last) / 1000); this.last = t;
     return this.lesson;
   }
   /** Nothing moves until the curtain opens, so that nobody misses the beginning. */
-  step(command: object, dt: number): void { if (around!.stage === "on" || around!.stage === "closing") this.lesson?.step(command, dt); }
+  step(command: object, dt: number): void {
+    if (!this.lesson || (around!.stage !== "on" && around!.stage !== "closing")) return;
+    this.length = dt; this.rest = Math.max(0, this.rest - dt);
+    this.was.clear(); this.lesson.sim.state.players.forEach((p: Spot, id) => this.was.set(id, { x: p.x, y: p.y, z: p.z }));
+    this.lesson.step(command, dt);
+  }
+  /** Where to draw somebody of the lesson. Many screens are faster than the rules, so this is somewhere between the last two steps. */
+  at(id: string, p: Spot): { x: number; y: number; z: number } {
+    const w = this.was.get(id), z = p.z ?? 0, k = clamp(this.rest / this.length, 0, 1);
+    // Somebody who was put somewhere else does not fly there.
+    if (!w || Math.hypot(p.x - w.x, p.y - w.y, z - (w.z ?? 0)) > 2) return { x: p.x, y: p.y, z };
+    return { x: w.x + (p.x - w.x) * k, y: w.y + (p.y - w.y) * k, z: (w.z ?? 0) + (z - (w.z ?? 0)) * k };
+  }
 }
