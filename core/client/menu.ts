@@ -93,8 +93,8 @@ const EMOTE_ICONS: Record<Emote, string> = {
 };
 const CROWN = '<path d="M2 6.500l5.500 4L12 3l4.500 7.500 5.500-4L19.800 20H4.200z"/>', CHECK = '<path d="M9.300 20.500L1.800 13l3.500-3.500 4 4L18.700 4l3.500 3.500z"/>', GEAR = '<path fill-rule="evenodd" d="M10 1h4l.700 3 2.100.900L19.500 3.300l2.700 2.700-1.600 2.700.900 2.100 3 .700v4l-3 .700-.900 2.100 1.600 2.700-2.700 2.700-2.700-1.600-2.100.900L14 23.500h-4l-.700-3-2.100-.900-2.700 1.600-2.700-2.700 1.600-2.700-.900-2.100L0 14v-4l3-.700.900-2.100L2.300 4.500 5 1.800l2.700 1.600L9.300 4zM12 8a4 4 0 1 0 0 8a4 4 0 1 0 0-8z"/>';
 const badge = (d: string, className: string) => { const s = icon(d); s.setAttribute("class", className); return s; };
-/** These have music of their own. */
-const OWN_MUSIC = ["war", "flare"];
+/** These have music of their own in the lobby. */
+const OWN_MUSIC = ["war"];
 
 /**
  * The lobby before a match, and the pause menu during one. The lobby is a floor on the planet of the title where everybody
@@ -207,7 +207,7 @@ export class Menu {
   /** The floor moves on, also when the game has nothing new to tell. */
   private frame = (): void => {
     requestAnimationFrame(this.frame);
-    const l = this.lounge!; if (document.hidden || (!l.shown && !l.leaving)) return;
+    const l = this.lounge!; if (!l.shown && !l.leaving) { l.sleep(); return; } if (document.hidden) return;
     l.draw();
     if (!l.shown || !this.floating) return;
     // The names float over the heads, and make room for each other.
@@ -280,7 +280,7 @@ export class Menu {
       el("div", { className: "kinds" }, ...Object.entries(content.classes).map(([id, c], i) => el("button", { className: "kind" + (id === self.cls ? " on" : ""), onclick: () => { menuSounds.wear(i); act.profile({ cls: id }); } }, el("b", {}, c.name), el("span", {}, describeClass(c, content)))))]));
 
     // ---- everybody
-    this.part("join", [state.joinUrl], () => (state.joinUrl ? [invite(state.joinUrl)] : []));
+    this.part("join", [state.joinUrl], () => (state.joinUrl ? [invite(state.joinUrl + GAMES[this.opts.game].path)] : []));
     this.part("last", [lobby, state.winner], () => (lobby && state.winner ? [badge(CROWN, "crown"), `${state.winner}`] : []));
     const order = [...players].sort((a, b) => Number(a.bot) - Number(b.bot));
     if (!pause && this.lounge) this.lounge.sync(order.map((p): Someone => ({ id: ids.get(p)!, name: p.name, host: p.host, color: colorOf(p), skin: skinOf(content, p), team: p.team, bot: p.bot, me: p === self, ready: lobby && p.ready && !p.host && !p.bot })), teamCount);

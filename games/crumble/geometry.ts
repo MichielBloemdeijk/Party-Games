@@ -5,15 +5,18 @@ export interface Round { x: number; y: number; r: number }
 /** Anything that stands in the way. */
 export type Solid = Wall | Round;
 
-/** Circle against a barrier or obstacle: the push-out normal and depth, or null. */
+/** Circle against a barrier or obstacle: the push-out normal and depth, or null. Most are far away, so that is checked first. */
 export function circleHitsWall(x: number, y: number, r: number, w: Solid): { nx: number; ny: number; depth: number } | null {
   if (w.r !== undefined) {
-    const dx = x - w.x, dy = y - w.y, d = Math.hypot(dx, dy), depth = r + w.r - d;
+    const dx = x - w.x, dy = y - w.y, most = r + w.r + 1e-6;
+    if (dx * dx + dy * dy > most * most) return null;
+    const d = Math.hypot(dx, dy), depth = r + w.r - d;
     return depth <= 0 ? null : d > 1e-9 ? { nx: dx / d, ny: dy / d, depth } : { nx: 1, ny: 0, depth };
   }
-  const c = Math.cos(w.a), s = Math.sin(w.a);
   const L = w.len / 2;
-  const dx = x - w.x, dy = y - w.y;
+  const dx = x - w.x, dy = y - w.y, most = r + T + L + 1e-6;
+  if (dx * dx + dy * dy > most * most) return null;
+  const c = Math.cos(w.a), s = Math.sin(w.a);
   const u = dx * c + dy * s, v = -dx * s + dy * c;
   const cu = Math.max(-T, Math.min(T, u)), cv = Math.max(-L, Math.min(L, v));
   let nu = u - cu, nv = v - cv;

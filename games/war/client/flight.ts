@@ -1,3 +1,4 @@
+import { tagged } from "./commands.ts";
 import * as THREE from "three";
 import { $, el } from "../../../core/client/dom.ts";
 import type { RoundFrame } from "../../../core/client/long.ts";
@@ -141,9 +142,9 @@ export class Flight {
     this.tell(); this.buttons(s, may, clock);
   }
   private buttons(s: Seen, may: boolean, clock: number): void {
-    const fly = mayFly(s, this.w.me, clock, this.w.chosen()), on = this.helm.on, key = [fly, may, on].join();
+    const fly = mayFly(s, this.w.me, clock, this.w.chosen()), on = this.helm.on, key = [fly, may, on, s.stage === "finale"].join();
     if (key === this.barKey) return; this.barKey = key;
-    const b = (name: "helm" | "ship" | "map", text: string, f: () => void) => { const e = el("button", { className: name, onclick: f }, icon(name as never), el("span", {}, text)); return e; };
+    const b = (name: "helm" | "ship" | "map", text: string, f: () => void) => { const e = el("button", { className: name, onclick: f }, icon(name as never), el("span", {}, text)); return s.stage === "finale" && name !== "ship" ? tagged(e, "V") : e; };
     this.bar.hidden = !fly && !may;
     this.bar.replaceChildren(...(on ? [b("map", "Map", () => { this.w.tone("select"); this.helm.stop(); })] : fly ? [b("helm", "Fly", () => this.fly())] : []), ...(may ? [b("ship", "Ship", () => { save("war-start", ""); this.board(); })] : []));
   }

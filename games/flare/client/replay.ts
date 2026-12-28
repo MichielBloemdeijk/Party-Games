@@ -86,11 +86,11 @@ export class Replay {
     if (a.k === "fly") {
       const fights = f.fights, shown = this.acts.flatMap((x) => (x.k === "fight" ? [x.fight] : []));
       for (const x of f.flights) if (x.from !== x.to) {
-        const own = view.shipAt(x.from), size = 1, fight = x.claim ? fights.find((g) => g.sides.some((y) => y.by === x.by && y.from === x.from) && (g.at === x.to || g.between === x.to)) ?? null : null, col = Math.atan2(X(x.to) - X(x.from), Z(x.to) - Z(x.from)), wait = Math.random() * 0.12;
-        const start = own && !x.jump ? { x: own.x, y: own.y, z: own.z } : { x: X(x.from) + 0.1, y: 0.62, z: Z(x.from) + 0.6 }, stop = fight ? 0.52 : 1, end = { x: X(x.to) + 0.1, z: Z(x.to) + 0.6 };
+        const own = view.shipAt(x.from), off = view.berth(x.strength), size = off.size / 1.16, fight = x.claim ? fights.find((g) => g.sides.some((y) => y.by === x.by && y.from === x.from) && (g.at === x.to || g.between === x.to)) ?? null : null, col = Math.atan2(X(x.to) - X(x.from), Z(x.to) - Z(x.from)), wait = Math.random() * 0.12;
+        const start = own && !x.jump ? { x: own.x, y: own.y, z: own.z } : { x: X(x.from) + off.x, y: off.y, z: Z(x.from) + off.z }, stop = fight ? 0.52 : 1, end = { x: X(x.to) + off.x, z: Z(x.to) + off.z };
         if (this.launched.has(x)) continue;
         this.launched.add(x);
-        const m: Mover = { f: { x: start.x, y: start.y, z: start.z, face: own?.face ?? col, bank: 0, pitch: 0, strength: x.strength, owner: x.by, size, burn: 0.4, stretch: 0, lampX: X(x.from), lampZ: Z(x.from), marks: 2, seed: x.from * 1.7 }, flight: x, ...start, tx: mix(start.x, end.x, stop), ty: 0.62, tz: mix(start.z, end.z, stop), from: this.t + 0.12 + wait, long: (this.acts[1].to - this.acts[1].from) * 0.78 - wait, fight: fight && shown.includes(fight) ? fight : null, gone: false, bow: (x.from % 2 ? 1 : -1) * 0.12 };
+        const m: Mover = { f: { x: start.x, y: start.y, z: start.z, face: own?.face ?? col, bank: 0, pitch: 0, strength: x.strength, owner: x.by, size, burn: 0.4, stretch: 0, lampX: X(x.from), lampZ: Z(x.from), marks: 2, seed: x.from * 1.7 }, flight: x, ...start, tx: mix(start.x, end.x, stop), ty: off.y, tz: mix(start.z, end.z, stop), from: this.t + 0.12 + wait, long: (this.acts[1].to - this.acts[1].from) * 0.78 - wait, fight: fight && shown.includes(fight) ? fight : null, gone: false, bow: (x.from % 2 ? 1 : -1) * 0.12 };
         if (x.jump) { m.x = m.tx; m.z = m.tz; m.f.size = 0; }
         this.movers.push(m);
         if (!x.fresh && !x.jump) seen.ships[x.from] = 0;
@@ -158,7 +158,7 @@ export class Replay {
       f.x = x; f.z = z; f.y = mix(m.y, m.ty, e) + Math.sin(e * Math.PI) * 0.35; f.pitch = Math.cos(e * Math.PI) * 0.18 * Number(moving);
       f.burn = 0.4 + clamp(v * 0.22, 0, 1.6); f.stretch = clamp((v - 4) * 0.07, 0, 0.9); f.marks = v > 3 ? 1 : 2;
       f.lampX = u < 0.5 ? X(m.flight.from) : X(m.flight.to); f.lampZ = u < 0.5 ? Z(m.flight.from) : Z(m.flight.to);
-      if (m.flight.jump && u > 0.1) { if (!f.size) { view.effects.flash(3, m.tx, 0.62, m.tz, this.s.color(f.owner), 3, 0.7); view.effects.ring(m.tx, m.tz, this.s.color(f.owner), 2, 0.8); this.s.tone("jump", 0.6); } f.size = ease((u - 0.1) * 5); }
+      if (m.flight.jump && u > 0.1) { if (!f.size) { view.effects.flash(3, m.tx, m.ty, m.tz, this.s.color(f.owner), 3, 0.7); view.effects.ring(m.tx, m.tz, this.s.color(f.owner), 2, 0.8); this.s.tone("jump", 0.6); } f.size = ease((u - 0.1) * 5) * view.berth(f.strength).size / 1.16; }
       if (u >= 1 && !m.fight) this.arrive(m);
     }
   }
@@ -277,7 +277,7 @@ export class Replay {
   /** Whoever is left goes back to the map. */
   private rest(g: Fight): void {
     const { seen } = this, { view } = this.s; view.stars.station = null; seen.ships[g.at] = 0;
-    const back = (i: number, by: number, n: number) => { if (i < 0 || n <= 0 || seen.owners[i] !== by || seen.ships[i]) return; seen.ships[i] = n; view.settle(i, { x: X(i) + 0.1, y: 1.1, z: Z(i) + 0.6, face: 0, bank: 0, pitch: 0, strength: n, owner: by, size: 0, burn: 1, stretch: 0, lampX: X(i), lampZ: Z(i), marks: 0, seed: i }); };
+    const back = (i: number, by: number, n: number) => { if (i < 0 || n <= 0 || seen.owners[i] !== by || seen.ships[i]) return; seen.ships[i] = n; const at = view.berth(n); view.settle(i, { x: X(i) + at.x, y: at.y + 0.48, z: Z(i) + at.z, face: 0, bank: 0, pitch: 0, strength: n, owner: by, size: 0, burn: 1, stretch: 0, lampX: X(i), lampZ: Z(i), marks: 0, seed: i }); };
     for (const s of g.sides) back(s.by === g.winner ? g.at : s.from, s.by, s.left);
     if (g.winner === g.holder) back(g.at, g.holder, g.guard);
     this.s.dirty();
@@ -378,7 +378,7 @@ export class Replay {
         if (!isOpen(this.land[i]) || view.stars.struck.has(i)) continue;
         const dx = X0 - x0, dz = Z0 - z0, l = Math.hypot(dx, dz) || 1;
         view.stars.struck.set(i, { at: clock.value, x: x0, z: z0 }); e.flash(0, X0, 0.3, Z0, WHITE, 1.7, 0.3); e.flash(1, X0, 0.4, Z0, FIRE, 0.8, 1); e.flash(4, X0, 0.8, Z0, FIRE, 1, 1.5);
-        if (seen.ships[i]) { const s = seen.ships[i], ship = view.shipAt(i), kind = Math.min(4, s); this.wreck({ x: ship?.x ?? X0, y: ship?.y ?? 0.6, z: ship?.z ?? Z0 + 0.6, face: ship?.face ?? 0, bank: 0, pitch: 0, strength: s, owner: who, size: 0.75, burn: 0, stretch: 0, lampX: x0, lampZ: z0, marks: 0, seed: i }, kind, (dx / l) * 3.2, (dz / l) * 3.2); e.boom(X0 + 0.1, 0.6, Z0 + 0.6, c, 0.8 + s * 0.15); }
+        if (seen.ships[i]) { const s = seen.ships[i], ship = view.shipAt(i), kind = Math.min(4, s); this.wreck({ x: ship?.x ?? X0, y: ship?.y ?? 0.6, z: ship?.z ?? Z0 + 0.6, face: ship?.face ?? 0, bank: 0, pitch: 0, strength: s, owner: who, size: 0.75, burn: 0, stretch: 0, lampX: x0, lampZ: z0, marks: 0, seed: i }, kind, (dx / l) * 3.2, (dz / l) * 3.2); const at = view.berth(s); e.boom(X0 + at.x, 0.6, Z0 + at.z, c, 0.8 + s * 0.15); }
         else if (seen.builds[i]) e.boom(X0, 0.4, Z0, c, 0.7);
         for (let q = 0; q < 12; q++) { const v = 2 + Math.random() * 4; e.spark(X0 + (Math.random() - 0.5), 0.3, Z0 + (Math.random() - 0.5), FIRE, (dx / l) * v + (Math.random() - 0.5) * 2, Math.random() * 2, (dz / l) * v + (Math.random() - 0.5) * 2, 0.7 + Math.random() * 0.8, 0.13, 1.6); }
         if (who === me) { this.lost++; mine = true; }

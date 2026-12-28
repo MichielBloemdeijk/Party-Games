@@ -53,6 +53,8 @@ export interface World {
   calm?: ArrayLike<number>;
   /** Owners whose fleets fight one stronger, and whose systems are one stronger. */
   strong?: number; hard?: ReadonlySet<number>;
+  /** An owner wins an otherwise equal Dreadnought clash here. From -1 means any approach to a shared target. */
+  breakthroughs?: readonly { from: number; to: number; by: number }[];
 }
 export type Improvement = "mine" | "shield" | "fort" | "gate";
 export type Buildable = "ship1" | "ship2" | "ship3" | "ship4" | Improvement;
@@ -67,13 +69,13 @@ const EQUAL: Omit<Perks, "upkeepDiscount" | "coreBonus"> = { rangeBonus: 0, indu
 export const faction = (w: World, owner: number) => (w.extra && owner ? w.extra.perks(owner) : w.content.world.main.factions ? w.content.classes[w.cls(owner)] ?? Object.values(w.content.classes)[0] : EQUAL);
 export const friends = (w: World, a: number, b: number) => a === b || (a > 0 && b > 0 && w.team(a) > 0 && w.team(a) === w.team(b));
 /** The systems at the other end of the hyperspace lanes. */
-export const linked = (b: Board, i: number): readonly number[] => (LINKS[i * 64 + b.lanes[i]] ??= AROUND[i].filter((_, k) => (b.lanes[i] >> k) & 1));
-const LINKS: (readonly number[] | undefined)[] = [];
+export const linked = (b: Board, i: number): readonly number[] => LINKS[i * 64 + b.lanes[i]] ?? NONE;
+const LINKS: (readonly number[])[] = Array.from({ length: SIZE * 64 }, (_, n) => AROUND[n >> 6].filter((_, k) => (n >> k) & 1)), NONE: readonly number[] = [];
+/** How many improvements there are in a system, for every mix of bits. */
+const USED = Array.from({ length: 32 }, (_, v) => Object.values(BIT).filter((bit) => v & bit).length);
 /** Planets without an improvement. */
 export function freePlanets(b: Board, i: number): number {
-  let used = 0;
-  for (const bit of Object.values(BIT)) if (b.build[i] & bit) used++;
-  return PLANETS[b.land[i]] - used;
+  return PLANETS[b.land[i]] - USED[b.build[i] & 31];
 }
 
 /** Every system connected to the Capital of its owner by lanes. Hypergates carry supplies to each other. */
@@ -150,11 +152,19 @@ export function shielded(w: World, i: number, power: Set<number>): boolean {
   return covered(w, i).some((j) => b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j));
 }
 
-/** Supplied systems per owner, computed once per position. */
-export type Power = (owner: number) => Set<number>;
+/** Supplied systems per owner, computed once per position. `walls` is for `against`. */
+export type Power = ((owner: number) => Set<number>) & { walls: Float64Array };
 export function powerCache(w: World): Power {
   const all = new Map<number, Set<number>>();
-  return (o) => { let p = all.get(o); if (!p) all.set(o, (p = powered(w, o))); return p; };
+  return Object.assign((o: number) => { let p = all.get(o); if (!p) all.set(o, (p = powered(w, o))); return p; }, { walls: new Float64Array(SIZE).fill(-1) });
+}
+/**
+ * The defence of a system that is not yours, computed once per position. Your own fleets can move in the meantime, because
+ * they never protect somebody else. For your own systems, or when others change too, ask `defence`.
+ */
+export function against(w: World, i: number, power: Power): number {
+  const old = power.walls[i];
+  return old >= 0 ? old : (power.walls[i] = defence(w, i, power(w.board.owner[i])));
 }
 
 /** Everywhere a fleet can go, as a map from system to the one it comes from. Without `gates` it only follows lanes. */
@@ -175,7 +185,7 @@ export function reach(w: World, from: number, power: Power, gates = true): Map<n
         // Only what you held when the round began is safe to fly through. You can pass allies, but not stop there.
         if (friends(w, me, w.start[j])) queue.push(j);
         if (o === me && (!b.ship[j] || b.ship[j] + s <= MAX_SHIP)) out.set(j, i);
-      } else if (!closed(w, j) && beats(hit, defence(w, j, power(o)))) { steps.set(j, n); out.set(j, i); }
+      } else if (!closed(w, j) && beats(hit, against(w, j, power))) { steps.set(j, n); out.set(j, i); }
     }
   }
   return out;
@@ -207,9 +217,14 @@ export function sites(w: World, owner: number, what: Buildable, power: Power): M
     if (!s) { if (w.start[i] === owner && !b.wreck[i] && fits(b, i, what as Improvement) && (what !== "mine" || canMine(b, i))) out.set(i, i); continue; }
     if (b.ship[i] + s <= MAX_SHIP) out.set(i, i);
     if (w.start[i] !== owner) continue;
-    for (const j of linked(b, i)) if (!out.has(j) && !friends(w, owner, b.owner[j]) && !closed(w, j) && beats(s + (w.strong === owner ? 1 : 0), defence(w, j, power(b.owner[j])))) out.set(j, i);
+    for (const j of linked(b, i)) if (!out.has(j) && !friends(w, owner, b.owner[j]) && !closed(w, j) && beats(s + (w.strong === owner ? 1 : 0), against(w, j, power))) out.set(j, i);
   }
   return out;
+}
+
+/** Joining replaces the two separate bills. Apply the same campaign discount as the treasury. */
+export function fleetUpkeep(w: World, owner: number, strength: number): number {
+  return strength ? shipDef(w.content, strength).upkeep * (1 - (w.extra?.perks(owner).upkeepDiscount ?? 0)) : 0;
 }
 
 export interface Budget { income: number; upkeep: number; net: number }
@@ -227,11 +242,11 @@ export function systemYield(w: World, i: number): number {
 export function budget(w: World, owner: number, power: Set<number>): Budget {
   const b = w.board, r = w.content.world.main;
   let income = 0, upkeep = 0;
-  const pay = 1 - (w.extra?.perks(owner).upkeepDiscount ?? 0);
   for (let i = 0; i < SIZE; i++) {
     if (b.owner[i] !== owner) continue;
     if (power.has(i)) income += systemYield(w, i);
-    if (b.ship[i]) upkeep += shipDef(w.content, b.ship[i]).upkeep * pay;
+    if (b.ship[i]) upkeep += fleetUpkeep(w, owner, b.ship[i]);
+    if (b.build[i] & BUILD.MINE) upkeep += r.mineUpkeep;
     if (b.build[i] & BUILD.SHIELD) upkeep += r.shieldUpkeep;
     if (b.build[i] & BUILD.FORT) upkeep += r.fortUpkeep;
     if (b.build[i] & BUILD.GATE) upkeep += r.gateUpkeep;

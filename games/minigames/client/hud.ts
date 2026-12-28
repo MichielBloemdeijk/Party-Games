@@ -13,14 +13,14 @@ import type { View } from "./view.ts";
 
 /** What to do, in a few words that everybody gets at once. */
 const GOALS: Record<MiniId, string> = {
-  rocket: "Get rid of your rocket!", bitterbal: "Wait... then grab it!", magnets: "Sling them into the shredder!", sheep: "Scare a sheep at them!", airlock: "Hold on tight!", chairs: "Spray to race!",
+  rocket: "Get rid of your rocket!", bitterbal: "Wait... then grab it!", magnets: "Be the last one on the floor!", sheep: "Scare a sheep at them!", airlock: "Hold on tight!", chairs: "Spray to race!",
   chute: "Open as late as you dare!", blanket: "Keep yourself warm!", cheers: "Uncover your glass for the toast!", tiles: "Don't trust your floor!", behind: "Look behind you!", midnight: "Aim the rockets at them!",
   walkies: "Pull them into a hole!", shade: "Stay out of the sun!", swapshot: "Shoot to swap places!", photo: "Follow the photographer’s cue!", lift: "Not one too many!", tooslow: "High five, or fake it!",
 };
 
 /** The one thing you have to know, in at most eight words, and the film that shows it. */
 const TIPS: Record<MiniId, [string, Demo]> = {
-  rocket: ["Touch somebody to pass it on.", "pass"], bitterbal: ["Two hands at once burn both of you.", "grab"], magnets: ["Flip, and the same push becomes a pull.", "push"], sheep: ["It shoots whoever it is looking at.", "scare"], airlock: ["Hold a bar when the door opens.", "hold"], chairs: ["Spray backwards to go forwards.", "race"],
+  rocket: ["Touch somebody to pass it on.", "pass"], bitterbal: ["Two hands at once burn both of you.", "grab"], magnets: ["Flip when the gold arrow appears.", "push"], sheep: ["It shoots whoever it is looking at.", "scare"], airlock: ["Hold a bar when the door opens.", "hold"], chairs: ["Spray backwards to go forwards.", "race"],
   chute: ["Late is worth more. Too late is nothing.", "chute"], blanket: ["Pull, but lie still when the door creaks.", "pull"], cheers: ["Cover your glass before somebody shares it.", "fill"], tiles: ["Others see which of your tiles are fake.", "floor"], behind: ["Everybody sees your ghost, except you.", "look"], midnight: ["Turn them away before the clock strikes.", "aim"],
   walkies: ["Your sausage pulls the dogs of the others.", "pull"], shade: ["Any shadow will do, also a person's.", "shade"], swapshot: ["Falling? Shoot, and somebody else falls.", "swap"], photo: ["Check the cue before each flash.", "pose"], lift: ["Too many people, and it drops.", "ride"], tooslow: ["Pull back at the last moment to trick.", "five"],
 };

@@ -268,17 +268,21 @@ export class CheersStage extends Stage {
       say = !told ? (this.last ? "Cheers ×2!" : "Cheers!") : p.tag ? `+${p.tag}` : p.hold ? "Uncover next time!" : "Empty glass!";
       good = told && p.tag > 0; bad = told && !p.tag;
     } else if (p.alive) {
-      let pouring = false, near = false;
+      let pouring = false, near = false, crowded = false, taken = false;
       for (const o of s.things.values()) if (o.kind === "tap" && o.n) {
         const at = spout(o);
-        if (o.owner === this.k.me) pouring = true;
-        if (Math.hypot(at.x - p.x, at.y - p.y) < at.r * C.tapRange) near = true;
+        const d = Math.hypot(at.x - p.x, at.y - p.y);
+        if (o.owner === this.k.me) { pouring = true; crowded = o.v > 1; }
+        else if (o.owner && d < C.reach) taken = true;
+        if (d < at.r * C.tapRange) near = true;
       }
       if (hot && p.hold) { say = "Hand off!"; bad = true; }
       else if (pouring && p.meter > 0.94) { say = hot ? "Full! Move!" : "Full! Cover!"; bad = true; }
+      else if (pouring && crowded) say = "Crowded! Slow fill";
       else if (pouring) { say = last ? "Filling ×2" : "Filling"; good = true; }
       else if (near && p.hold) say = "Uncover to fill";
       else if (near && p.dashCd > 0) say = "Wait to fill";
+      else if (taken && !p.hold && p.stun <= 0 && p.dashCd <= 0) say = "Run into them!";
       else if (!last && p.meter < C.least && !hot) say = near ? "Step closer" : "Find a tap";
       if (this.target) {
         const q = this.target, gain = sharedFill(C, q.meter, p.meter) - p.meter;
@@ -329,6 +333,11 @@ export class CheersStage extends Stage {
       case "cheers": pubSound("clink", near + 0.15, 0.9 + Math.random() * 0.2); pubSound("splash", near * 0.5); D.splash(f.x, 1.6, f.y, 14, BEER, { speed: 4, up: 4.5, size: 0.11 }); D.splash(f.x, 1.6, f.y, 10, FOAM, { speed: 3.5, up: 4.5, size: 0.11 }); F.star(f.x, 1.6, f.y + 0.3, 0.9, "#fff0b0", 0.12); F.ring(f.x, f.y, 1.7, "#ffe27a", 0.35); feel()?.hit(mine ? 0.09 : 0.04 * near); F.shake(mine ? 0.3 : 0.08 * near);
         if (f.n !== 100) this.shouts.say(f.id, `${f.n > 100 ? "+" : ""}${f.n - 100}%`, f.n > 100 ? "good" : "bad"); break;
       case "shared": if (m) m.up = 0.7; if (f.n !== 100) this.shouts.say(f.id, `${f.n > 100 ? "+" : ""}${f.n - 100}%`, f.n > 100 ? "good" : "bad"); break;
+      case "shoulder":
+        this.shouts.say(f.id, "Shoved!", "bad", 0.7);
+        D.splash(f.x, 1, f.y, 10, FOAM, { a: f.a, cone: 1, speed: 4, up: 3, size: 0.1 });
+        pubSound("thud", near, 1.2);
+        break;
       case "blocked": sound("lid", near + 0.2, 0.7); play("smash", near * 0.7); pubSound("splash", near); D.splash(f.x, 1.4, f.y, 22, BEER, { a: f.a + Math.PI, cone: 2, speed: 6, up: 4, size: 0.1 }); F.star(at.x, at.y + 1.1, at.z + 0.3, 0.6, "#8affd8", 0.12); this.shouts.say(f.id, "Hand on it!", "good", 0.9); feel()?.hit(0.08 * near); if (mine) F.shake(0.3); break;
       case "miss": pubSound("splash", near * 0.7, 1.2); D.splash(at.x, at.y + 1, at.z, 8, BEER, { speed: 3, up: 3, size: 0.1 }); break;
       case "slip": pubSound("slip", near + 0.1); pubSound("splash", near * 0.7); D.splash(f.x, 0.5, f.y, 12, BEER, { a: f.a, cone: 2.6, speed: 5.5, up: 3.4, size: 0.1 }); D.splash(at.x, 1.2, at.z, 9, FOAM, { speed: 3, up: 5, size: 0.11 }); if (mine) { F.shake(0.35); navigator.vibrate?.(70); } break;

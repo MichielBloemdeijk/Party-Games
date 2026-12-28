@@ -25,7 +25,7 @@ import { axes, cutOut, sheet, stickerInk, stickerMesh } from "./stickers.ts";
 import type { ShipView } from "./view.ts";
 import { spotOnMe } from "./worn.ts";
 
-export type Mode = "" | "pop" | "stick" | "inside" | "outside" | "plan" | "ships" | "mail";
+export type Mode = "" | "pop" | "stick" | "inside" | "outside" | "plan" | "ships" | "mail" | "prizes";
 /** How long your next sticker waits after a slap, so that you see the one that lands. */
 const REST = 0.62, EYE = new THREE.PerspectiveCamera();
 export interface Album { album: number[]; gold: string[]; small: string[] }
@@ -99,7 +99,7 @@ export class Tools implements Hands, Pop {
   get builds(): boolean { return this.mode === "inside" || this.mode === "outside"; }
   private get self() { return this.desk.state.players.get(this.desk.me)!; }
   /** A panel over the whole picture, with nothing to walk on. */
-  get paper(): boolean { return this.mode === "plan" || this.mode === "ships" || this.mode === "mail"; }
+  get paper(): boolean { return this.mode === "plan" || this.mode === "ships" || this.mode === "mail" || this.mode === "prizes"; }
   /** The planet that you walk on. */
   private get home() { return homeAt(this.desk.state, this.self.on); }
   /** What you build on and stick things to: the ship where you are, or a planet. */
@@ -110,7 +110,7 @@ export class Tools implements Hands, Pop {
 
   set(mode: Mode): void {
     const p = this.self, home = this.home;
-    if (mode && ((p.on && !home) || (p.seat && !(home && mode === "mail"))) && mode !== "plan" && mode !== "ships" && mode !== "pop") { this.desk.tell(p.seat ? "Stand up first." : "Go back to your ship first."); return; }
+    if (mode && ((p.on && !home) || (p.seat && !(home && mode === "mail"))) && mode !== "plan" && mode !== "ships" && mode !== "pop" && mode !== "prizes") { this.desk.tell(p.seat ? "Stand up first." : "Go back to your ship first."); return; }
     if ((mode === "inside" || mode === "outside") && !this.own) { this.desk.tell(`You can only build on your own ${home ? "planet" : "ship"}. Stickers work everywhere.`); return; }
     // The doll's house is always your own ship.
     if (mode === "plan" && (p.on || p.ship !== this.desk.me)) this.desk.order({ k: "home" });

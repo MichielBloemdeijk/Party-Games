@@ -1,3 +1,4 @@
+import { explain } from "./tooltips.ts";
 import { $, el } from "../../../core/client/dom.ts";
 import type { HelpPart } from "../../../core/client/help.ts";
 import { gameIcon, gameName } from "../../../core/client/long.ts";
@@ -131,7 +132,7 @@ export class CampaignHud {
         }
         case "result": {
           const l = seen.last; if (!l) return [];
-          return [el("div", { className: "places" }, ...l.places.slice(0, 20).map((x) => el("div", { className: x.seat === seat ? "me" : "" }, el("b", {}, place(x.place)), who(x.seat), ...(l.strong.includes(x.seat) ? [el("em", { title: "Fights one stronger" }, "▲+1")] : [])))),
+          return [el("div", { className: "places" }, ...l.places.slice(0, 20).map((x) => el("div", { className: x.seat === seat ? "me" : "" }, el("b", {}, place(x.place)), who(x.seat), ...(l.strong.includes(x.seat) ? [explain(el("em", {}, "▲+1"), { name: "Fights one stronger" })] : [])))),
             el("p", {}, me && l.strong.includes(seat) ? el("b", { className: "good" }, "All your fleets and systems are one stronger this round.") : "▲ These empires fight one stronger this round."),
             ...(s.writer >= 0 && s.writer !== seat ? [el("p", { className: "note" }, `${name(s.writer)} came last and may write a law for ${s.sectors[s.writes].name}.`)] : []), ...(me ? [go] : [])];
         }

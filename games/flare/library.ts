@@ -13,8 +13,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   ships: {
     scout: { name: "Scout", cost: 10, upkeep: 2 },
     corvette: { name: "Corvette", cost: 20, upkeep: 6 },
-    cruiser: { name: "Cruiser", cost: 30, upkeep: 18 },
-    dreadnought: { name: "Dreadnought", cost: 40, upkeep: 36 },
+    cruiser: { name: "Cruiser", cost: 30, upkeep: 14 },
+    dreadnought: { name: "Dreadnought", cost: 40, upkeep: 24 },
   },
   classes: {
     nomads: { name: "Nomads", about: "Fleets fly 1 lane further", rangeBonus: 1 },
@@ -36,7 +36,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     maelstrom: { name: "Maelstrom", shape: "spiral", rings: 7, giants: 0.18, voids: 0.04, lanes: 0.6, holeColor: "#7fd4ff", armColor: "#1f7fd0" },
     beltway: { name: "Twin Rings", shape: "rings", rings: 7, voids: 0.05, holeColor: "#ff6b4a", armColor: "#c23a5c" },
     shoals: { name: "The Shoals", shape: "clusters", rings: 7, nebulas: 0.14, giants: 0.16, lanes: 0.65, holeColor: "#c6a2ff", armColor: "#17a08a" },
-    skirmish: { name: "Narrow Lanes", rings: 5, voids: 0.05, nebulas: 0.14, lanes: 0.35, holeSize: 0, holeColor: "#fff0c2", armColor: "#a052d8" },
+    skirmish: { name: "Narrow Lanes", rings: 5, voids: 0.05, nebulas: 0.14, lanes: 0.45, detours: true, holeSize: 0, holeColor: "#fff0c2", armColor: "#a052d8" },
   },
   modes: {
     suns: { name: "Burning Suns", about: "Twelve rounds. The largest empire wins. Suns swell and burst, and they like big empires best.", suns: true, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },

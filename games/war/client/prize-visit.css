@@ -1,0 +1,5 @@
+body.prize-visit { --back-height: calc(48px + env(safe-area-inset-top)); }
+body.prize-visit #round { top: var(--back-height); height: calc(100% - var(--back-height)); }
+.prize-back { position: fixed; inset: 0 0 auto; z-index: 10; height: var(--back-height); box-sizing: border-box;
+  padding-top: env(safe-area-inset-top); display: grid; place-items: center; background: #141832; }
+.prize-back button { min-height: 42px; font: 750 17px/1 var(--title); border-radius: 20px; padding: 6px 22px; }

@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { defineRoom, defineServer } from "@colyseus/core";
+import { WebSocketTransport } from "@colyseus/ws-transport";
 import { Encoder } from "@colyseus/schema";
 import type { Achievements } from "../shared/achievements.ts";
 import type { GameDef } from "../shared/game.ts";
 import type { GameStats, StatInfo } from "../shared/stats.ts";
 import { ROOT, pick } from "./games.ts";
-import { ask, createRoom, live, modesOf, mouth } from "./room.ts";
+import { PING, ask, createRoom, live, modesOf, mouth } from "./room.ts";
 import { createRoundRoom, wire } from "./rounds.ts";
 
 // Everybody gets the whole content library when they join.
@@ -42,6 +43,8 @@ export const gameInfo = () => Object.fromEntries([...live].map(([id, info]) => [
 export default defineServer({
   rooms,
   greet: false,
+  // Give slow devices room to catch up. Four unanswered pings allow 12 to 15 seconds of silence.
+  transport: new WebSocketTransport({ pingInterval: PING.every, pingMaxRetries: PING.missed }),
   express: (app) => {
     // Otherwise error pages show where the files are.
     app.set("env", "production");
