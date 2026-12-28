@@ -196,7 +196,8 @@ there("you stay the same player after closing the tab, in a second tab, and on a
   const [game] = allGames, device = await browser!.newContext(), { page: first } = await visit(device, `/${game}`);
   await first.getByRole("button", { name: "Change character" }).click();
   await first.getByLabel("Your name").fill("Nomad");
-  await expect.poll(() => myName(first)).toBe("Nomad");
+  // Without a graphics card the dressing room can stop the page for a few seconds when it opens.
+  await expect.poll(() => myName(first), { timeout: 10_000 }).toBe("Nomad");
   const { page: second } = await visit(device, `/${game}`);
   await first.locator(".notice", { hasText: "somewhere else" }).waitFor();
   expect(await myName(second)).toBe("Nomad");
@@ -204,7 +205,8 @@ there("you stay the same player after closing the tab, in a second tab, and on a
 
   // Another device has its own player, until somebody types the code there.
   const other = await browser!.newContext(), { page: phone } = await visit(other, `/${game}`);
-  expect(await second.locator("#menu .who:not(.bot)").count()).toBe(2);
+  // The other page hears of it a moment later.
+  await expect.poll(() => second.locator("#menu .who:not(.bot)").count(), { timeout: 10_000 }).toBe(2);
   await second.goto(url); await phone.goto(url);
   await start(second); await start(phone);
   await second.getByRole("button", { name: "Settings" }).click();
