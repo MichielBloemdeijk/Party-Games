@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { software } from "../../../core/client/device.ts";
 import { bevel, puck } from "../../../core/client/surface.ts";
 import { buttonAt, buttonsFor, seatAt } from "../move.ts";
@@ -82,11 +83,11 @@ export class Bus {
     for (const w of long > 15 ? [-hx + 1.7, -hx * 0.28, hx - 0.6] : [-hx + 1.7, hx - 0.6]) for (const s of [-1, 1]) { const o = new THREE.Group(); put(o, puck(0.52, 0.36, 0.1, 28).clone().rotateX(Math.PI / 2), dark); put(o, T, cream, 0, 0, s * 0.165, [0.31, 0.05, 0.31]).rotation.x = Math.PI / 2; for (let i = 0; i < 5; i++) put(o, S, chrome, Math.cos(i * 1.257) * 0.15, Math.sin(i * 1.257) * 0.15, s * 0.2, 0.04, false); still(o); o.position.set(w, 0.52, s * (hy - 0.05)); this.obj.add(o); this.wheels.push(o); }
     // Red buttons on a post, like the ones on every bus. They are small until one lights up.
     for (let i = 0; i < buttonsFor(wheels); i++) {
-      const [x, y] = buttonAt(i, long, wide, wheels), g = new THREE.Group(), box = new THREE.Group(), glow = new THREE.MeshStandardMaterial({ color: "#8a2f2c", emissive: "#ff2a1c", emissiveIntensity: 0, roughness: 0.3 });
+      const [x, y] = buttonAt(i, long, wide, wheels), g = new THREE.Group(), box = new THREE.Group(), glow = new THREE.MeshStandardMaterial({ color: "#8a2f2c", emissive: "#ff1408", emissiveIntensity: 0, roughness: 0.3 });
       rod(g, chrome, [0, 0, 0], [0, 0.8, 0], 0.07); put(g, G.coin, chrome, 0, 0.04, 0, [0.2, 0.06, 0.2]); put(box, G.coin, pole, 0, 0, 0, [0.42, 0.2, 0.42]); put(box, G.coin, cream, 0, 0.09, 0, [0.38, 0.06, 0.38]);
       const top = put(box, new THREE.SphereGeometry(0.31, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), glow, 0, 0.11, 0, [1, 0.75, 1]); box.position.y = 0.84; g.add(box);
       const ring = put(g, new THREE.RingGeometry(1.12, 1.32, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: "#ff4a30", transparent: true, opacity: 0, depthWrite: false }), 0, 0.055, 0, 1, false);
-      const beam = put(g, new THREE.CylinderGeometry(0.36, 0.2, 5, 20, 1, true).translate(0, 2.5, 0), new THREE.MeshBasicMaterial({ color: "#ff6a44", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: BEAM }), 0, 1.1, 0, 1, false);
+      const beam = put(g, new THREE.CylinderGeometry(0.5, 0.42, 5, 20, 1, true).translate(0, 2.5, 0), new THREE.MeshBasicMaterial({ color: "#ff5a34", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: BEAM }), 0, 1.1, 0, 1, false);
       g.position.set(x, 0, y); D.add(g); this.buttons.push({ group: g, box, top, glow, ring, beam, push: 0, up: 0 });
     }
     // The wheel, and a worn seat behind it. The second one looks out of the back.
@@ -98,24 +99,25 @@ export class Bus {
       w.position.set(x + dir * 0.5, 0.94, y); w.rotation.order = "ZYX"; w.rotation.z = dir * 0.85; D.add(w);
       const charge = new Meter(D, 1.06, 0.2, 0.45), pull = new Meter(D, 1.4, 0.2, 0), empty = put(D, new THREE.CylinderGeometry(0.7, 0.55, 5, 24, 1, true).translate(0, 2.5, 0), new THREE.MeshBasicMaterial({ color: "#ffe28a", transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, map: BEAM }), x, 0.3, y, 1, false);
       charge.obj.position.set(x, 0.06, y); pull.obj.position.set(x, 0.07, y);
-      const arrow = put(D, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ARROW, transparent: true, opacity: 0, depthWrite: false }), 0, 0.06, 0, 1, false);
+      const arrow = put(D, lanes(wheels > 1 ? 3 : 4, (wheels > 1 ? 0.46 : 0.8) * long), new THREE.MeshBasicMaterial({ map: ARROW, transparent: true, opacity: 0, depthWrite: false }), 0, 0.06, 0, 1, false);
       this.places.push({ wheel: w, charge, pull, arrow, empty, dir, at: wheels > 1 ? dir * long * 0.24 : 0 });
     }
     this.ice = put(D, new THREE.PlaneGeometry(long - 0.1, wide - 0.1).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: "#bfe6ff", roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.62, depthWrite: false }), 0, 0.045, 0, 1, false); this.ice.receiveShadow = true; this.ice.visible = false;
     // An arrow on the floor, as soon as the bell rings.
     this.arrow = put(D, new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: ARROW, transparent: true, opacity: 0, depthWrite: false, color: new THREE.Color(1.6, 1.3, 0.7) }), 0, 0.06, 0, 1, false);
     still(f, true);
-    this.makeDriver(hx + 0.42, wide * 0.24);
+    this.makeDriver(hx + 0.62, wide * -0.32);
     if (!software) { this.light.position.set(hx + NOSE, 1.2, 0); this.light.target.position.set(hx + 16, 0, 0); this.obj.add(this.light, this.light.target); }
   }
-  /** A cap, a moustache, and no patience left. */
+  /** A moustache, no cap, and no patience left. */
   private makeDriver(x: number, z: number): void {
     const d = this.driver, h = this.head, blue = mat("#2c3f78"), skin = mat("#e6a681"), dark = mat("#2a1f28"), b = new THREE.Group();
     put(b, G.plush, blue, 0, 0.1, 0, [0.5, 0.78, 0.8]); put(b, G.plush, mat("#f4f1ea"), 0.2, 0.3, 0, [0.16, 0.3, 0.24], false); put(b, B, mat("#cf3f36"), 0.29, 0.2, 0, [0.03, 0.3, 0.09], false); put(b, G.plush, dark, -0.3, 0.1, 0, [0.16, 1.1, 0.7]);
     for (const s of [-1, 1]) { rod(b, blue, [0.02, 0.34, s * 0.4], [0.28, 0.08, s * 0.44], 0.095); rod(b, blue, [0.28, 0.08, s * 0.44], [0.53, 0.26, s * 0.27], 0.085); put(b, S, skin, 0.58, 0.29, s * 0.25, 0.1, false); } still(b); d.add(b);
     const f = new THREE.Group(); put(f, S, skin, 0, 0, 0, [0.31, 0.34, 0.31]); put(f, S, skin, 0.31, -0.04, 0, [0.12, 0.1, 0.11], false);
     for (const s of [-1, 1]) { put(f, S, skin, 0, -0.02, s * 0.31, [0.08, 0.11, 0.06], false); put(f, S, mat("#ffffff"), 0.24, 0.05, s * 0.115, [0.06, 0.085, 0.08], false); put(f, S, dark, 0.292, 0.045, s * 0.115, [0.018, 0.042, 0.04], false); put(f, G.plush, dark, 0.3, -0.13, s * 0.1, [0.1, 0.1, 0.24], false).rotation.x = s * 0.35; }
-    put(f, G.coin, blue, -0.02, 0.26, 0, [0.35, 0.15, 0.35]); put(f, G.coin, blue, -0.03, 0.35, 0, [0.4, 0.08, 0.4]); put(f, G.coin, dark, 0.25, 0.205, 0, [0.2, 0.04, 0.26], false); put(f, S, mat("#ffd36a", { glow: 0.4 }), 0.33, 0.285, 0, 0.045, false); still(f); h.add(f);
+// Somebody has his cap, so there is only a bald head, and what is left around it.
+    for (let k = 0; k < 7; k++) { const a = Math.PI * 0.5 + (k / 6) * Math.PI; put(f, S, mat("#8a8494"), Math.cos(a) * 0.27, 0.03 + Math.sin(k * 2.1) * 0.02, Math.sin(a) * 0.29, [0.1, 0.12, 0.1], false); } for (const z of [-0.05, 0.04]) rod(f, mat("#8a8494"), [0, 0.32, z], [-0.1, 0.45, z * 2.4], 0.012); still(f); h.add(f);
     this.jaw = put(h, S, mat("#5a1420"), 0.27, -0.22, 0, [0.07, 0.02, 0.1], false); for (const s of [-1, 1]) this.brows.push(put(h, G.plush, dark, 0.27, 0.145, s * 0.115, [0.05, 0.045, 0.15], false));
     h.position.set(0.06, 0.7, 0); d.add(h); d.position.set(x, 0.28, z); d.scale.setScalar(1.12); this.deck.add(d);
   }
@@ -132,7 +134,7 @@ export class Bus {
     this.buttons.forEach((b, i) => {
       const lit = m.lit.includes(i), hit = m.pressed === i, beat = 0.5 + 0.5 * Math.sin(now * 9);
       b.push = ease(b.push, hit ? 1 : 0, 30, dt); b.up = ease(b.up, lit || hit ? 1 : 0, 12, dt); b.top.scale.y = 0.75 - b.push * 0.5;
-      b.glow.emissiveIntensity = hit ? 3.2 : lit ? 1.7 + beat * 0.9 : 0; b.glow.color.set(lit || hit ? "#c0301f" : "#8a2f2c"); b.box.scale.setScalar(0.72 + b.up * (0.5 + (lit ? beat * 0.12 : 0)));
+      b.glow.emissiveIntensity = hit ? 1.5 : lit ? 0.6 + beat * 0.55 : 0; b.glow.color.set(lit || hit ? "#e01b10" : "#8a2f2c"); b.box.scale.setScalar(0.72 + b.up * (0.5 + (lit ? beat * 0.12 : 0)));
       (b.ring.material as THREE.MeshBasicMaterial).opacity = b.up * (lit ? 0.6 + beat * 0.35 : 0.3); b.ring.scale.setScalar(0.6 + b.up * 0.4);
       const l = b.beam.material as THREE.MeshBasicMaterial; l.opacity = ease(l.opacity, lit ? 0.75 : 0, 14, dt); b.beam.visible = l.opacity > 0.01;
     });
@@ -143,8 +145,8 @@ export class Bus {
       p.charge.obj.visible = !!q.color; if (q.color) p.charge.set(Math.max(0.02, q.charge), q.safe ? "#8fc4ff" : q.charge > 0.97 ? "#ff4030" : q.charge > 0.5 ? "#ff9a3c" : "#6dff7a", q.charge > 0.97 ? 1.3 + Math.sin(now * 20) * 0.35 : 1.25);
       p.pull.obj.visible = q.pull > 0.02; if (p.pull.obj.visible) p.pull.set(q.pull, q.puller, 1.7);
       const e = p.empty.material as THREE.MeshBasicMaterial; e.opacity = ease(e.opacity, q.color ? 0 : 0.55 + Math.sin(now * 8) * 0.2, 10, dt); p.empty.visible = e.opacity > 0.02;
-      const a = p.arrow.material as THREE.MeshBasicMaterial, on = Math.abs(q.lean) > 0.05; a.opacity = ease(a.opacity, on ? 0.8 : 0, 20, dt); p.arrow.visible = a.opacity > 0.02;
-      if (on) { const w = Math.sign(q.lean); a.color.set(q.color || "#ffd98a").multiplyScalar(1.4); p.arrow.rotation.y = -w * Math.PI / 2; p.arrow.position.set(p.at, 0.062, w * ((now * 3) % 0.7)); p.arrow.scale.set(wide * 0.62, 1, (m.seats.length > 1 ? 0.4 : 0.6) * long); }
+      const a = p.arrow.material as THREE.MeshBasicMaterial, on = Math.abs(q.lean) > 0.05 && !m.alarm && !F; a.opacity = ease(a.opacity, on ? 0.8 : 0, on ? 20 : 34, dt); p.arrow.visible = a.opacity > 0.02;
+      if (on) { const w = Math.sign(q.lean); a.color.set(q.color || "#ffd98a").multiplyScalar(1.4); p.arrow.rotation.y = -w * Math.PI / 2; p.arrow.position.set(p.at, 0.062, w * ((now * 3) % 0.7)); p.arrow.scale.set(wide * 0.5, 1, 1); }
     });
     this.rings.forEach((r, i) => { const c = r.material as THREE.MeshBasicMaterial, who = m.holders[i], beat = Math.sin(now * 22) * 0.5 + 0.5; c.color.set(who || (m.alarm ? "#6dff7a" : "#ffe9b0")); c.opacity = who ? 0.95 : m.alarm ? 0.6 + beat * 0.4 : 0.35; r.scale.setScalar(who ? 1.12 : m.alarm ? 1.2 + beat * 0.25 : 1); });
     const a = this.arrow.material as THREE.MeshBasicMaterial; a.opacity = ease(a.opacity, F > 0 ? 0.85 : 0, 18, dt); this.arrow.visible = a.opacity > 0.02; this.arrow.position.set((now * 3) % 0.8, 0.06, 0); this.arrow.scale.set(4.4, 1, 2.6);
@@ -164,4 +166,6 @@ export class Bus {
   }
 }
 const BEAM = drawn(64, (g, s) => { const l = g.createLinearGradient(0, 0, 0, s); l.addColorStop(0, "#0000"); l.addColorStop(1, "#ffffffcc"); g.fillStyle = l; g.fillRect(0, 0, s, s); });
+/** Arrows next to each other over this many metres. */
+function lanes(n: number, long: number): THREE.BufferGeometry { return mergeGeometries(Array.from({ length: n }, (_, i) => new THREE.PlaneGeometry(1, 1.5).rotateX(-Math.PI / 2).translate(0, 0, ((i + 0.5) / n - 0.5) * long)))!; }
 const ARROW = drawn(256, (g, s) => { g.fillStyle = "#fff"; for (let i = 0; i < 3; i++) { const x = s * (0.08 + i * 0.29); g.globalAlpha = 0.35 + i * 0.3; g.beginPath(); g.moveTo(x, s * 0.12); g.lineTo(x + s * 0.13, s * 0.12); g.lineTo(x + s * 0.32, s * 0.5); g.lineTo(x + s * 0.13, s * 0.88); g.lineTo(x, s * 0.88); g.lineTo(x + s * 0.19, s * 0.5); g.closePath(); g.fill(); } });

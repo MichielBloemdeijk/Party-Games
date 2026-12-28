@@ -9,8 +9,8 @@
 #shout.new { animation: slam .26s var(--slam); } @keyframes slam { from { scale: 2.1; opacity: 0; } }
 
 /* What the button gives */
-.worth { position: absolute; left: 0; top: 0; font: 900 calc(38 * var(--u) * var(--k, 1))/1 var(--title); color: #ffd34d; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; pointer-events: none; }
-.worth.new { animation: grow .22s; } @keyframes grow { from { scale: 1.6; color: #fff; } }
+.worth { position: absolute; left: 0; top: 0; display: grid; justify-items: center; font: 900 calc(34 * var(--u))/1 var(--title); color: #ffd34d; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; pointer-events: none; }
+.worth small { font-size: .62em; color: #fff; } .worth.new { animation: grow .22s; } @keyframes grow { from { scale: 1.6; color: #fff; } }
 .pop { position: absolute; translate: -50% -50%; font: 900 calc(24 * var(--u))/1 var(--title); -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; pointer-events: none; white-space: nowrap; animation: rise .9s cubic-bezier(.15, .8, .4, 1) forwards; }
 .pop.big { font-size: calc(42 * var(--u)); z-index: 2; } @keyframes rise { 0% { scale: .3; } 18% { scale: 1.25; } 30% { scale: 1; } 75% { opacity: 1; } 100% { margin-top: calc(-64 * var(--u)); opacity: 0; } }
 #grip { position: absolute; left: 0; top: 0; width: calc(62 * var(--u)); height: calc(10 * var(--u)); border: calc(2.5 * var(--u)) solid var(--ink); border-radius: 9px; background: #1c2760; overflow: hidden; } #grip i { display: block; height: 100%; background: #6fd0ff; } #grip.low i { background: #ff5a4f; } #grip.low { animation: shake .1s infinite alternate; } @keyframes shake { from { margin-left: -2px; } to { margin-left: 2px; } }
@@ -29,12 +29,19 @@ body.gh-over #yell, body.gh-over #tip, body.gh-over #shout, body.gh-over .worth,
 body.touch .act { font: 900 12.5px/1 var(--title); text-align: center; }
 body.can-stop #touch .act.one, body.can-stop .gh-act:first-child .round { outline: 5px solid #fff; background: #ff4030; color: #fff; }
 body.touch #tip { bottom: calc(var(--safe-b) + 4 * var(--u)); max-width: 40vw; }
-@media (max-aspect-ratio: 1/1) { #shout { top: calc(var(--safe-t) + 130 * var(--u)); } body.touch #tip { bottom: auto; max-width: 88vw; top: calc(var(--safe-t) + 200 * var(--u)); } }
+/* Upright: who did it takes the place of the clock, and below that is what you can do. The bus starts under them */
+@media (max-aspect-ratio: 1/1) {
+  #ride { left: 50%; }
+  #shout { top: calc(var(--safe-t) + 88 * var(--u)); } body.shouting #gh .gh-clock { visibility: hidden; }
+  #tip, body.touch #tip { bottom: auto; max-width: 92vw; top: calc(var(--safe-t) + 142 * var(--u)); } body.shouting #tip:not(.bad), body:has(#tip.bad:not([hidden])) #yell { display: none; }
+  #gh .gh-feed { top: calc(var(--safe-t) + 186 * var(--u)); }
+  #ride { top: 27%; }
+}
 /* A phone on its side is low: the words go above and below the bus, never on it */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) { #shout { top: calc(var(--safe-t) + 3 * var(--u)); left: 42%; font-size: calc(31 * var(--u)); } #gh .gh-calls { top: 74%; scale: .72; } #yell { font-size: 11px; } #gh .gh-feed { top: calc(var(--safe-t) + 52px); scale: .8; transform-origin: 0 0; } }
 
 /* Between two rides: who did what, and what is different now */
-#ride { position: absolute; left: 50%; top: 44%; translate: -50% -50%; min-width: min(80vw, calc(430 * var(--u))); max-width: 92vw; padding: calc(14 * var(--u)) calc(30 * var(--u)) calc(16 * var(--u)); display: grid; justify-items: center; gap: calc(5 * var(--u)); isolation: isolate; text-align: center; color: #fff; font: 800 max(14px, calc(21 * var(--u)))/1.2 var(--title); pointer-events: none; }
+#ride { position: absolute; left: 62%; top: 44%; translate: -50% -50%; min-width: min(74vw, calc(400 * var(--u))); max-width: 92vw; padding: calc(14 * var(--u)) calc(30 * var(--u)) calc(16 * var(--u)); display: grid; justify-items: center; gap: calc(5 * var(--u)); isolation: isolate; text-align: center; color: #fff; font: 800 max(14px, calc(21 * var(--u)))/1.2 var(--title); pointer-events: none; }
 #ride::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #3a1f5c; border: calc(4 * var(--u)) solid var(--ink); border-bottom-width: calc(9 * var(--u)); border-radius: calc(10 * var(--u)); transform: skewX(-5deg); }
 #ride[hidden] { display: none; } #ride.new { animation: gh-pop .34s var(--slam); }
 #ride p { margin: 0; } #ride small { font-size: 1em; color: #ffd34d; } #ride span { opacity: .85; font-size: .92em; }
