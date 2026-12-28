@@ -148,6 +148,16 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         old?.send("toast", `${this.state.players.get(this.idOf(c))?.name} is the host again`);
       });
       this.onMessage("order", (c, o) => { this.sim.order?.(this.idOf(c), o); });
+      // What people do while they wait: only for the eyes, so the rules never hear of it.
+      const lately = new WeakMap<Client, { t: number; n: number }>();
+      this.onMessage("lobby", (c, m: { x?: unknown; z?: unknown; now?: unknown; act?: unknown; go?: unknown }) => {
+        const now = Date.now(), l = lately.get(c) ?? { t: now, n: 0 };
+        if (now - l.t > 1000) { l.t = now; l.n = 0; }
+        lately.set(c, l);
+        if (!m || typeof m !== "object" || ++l.n > 12) return;
+        const far = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-9, Math.min(9, v)) : undefined), word = (v: unknown) => (typeof v === "string" && /^[a-z-]{1,24}$/.test(v) ? v : undefined);
+        this.broadcast("lobby", [this.idOf(c), { x: far(m.x), z: far(m.z), now: m.now === true || undefined, act: word(m.act), go: this.idOf(c) === this.hostId ? word(m.go) : undefined }], { except: c });
+      });
       this.onMessage("leave", (c) => this.sim.leaveMatch(this.idOf(c)));
       this.onMessage("content", (c, op: ContentOp) => {
         if (!this.mayAdmin(c)) return;

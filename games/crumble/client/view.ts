@@ -171,17 +171,6 @@ export class View {
     const R = this.row, w = R.w + 1.4, d = R.rows * 2 + 0.6, G = new THREE.Group(), base = new THREE.Mesh(new THREE.BoxGeometry(w, 1.6, d), new THREE.MeshStandardMaterial({ color: "#2b2f66", roughness: 0.5, metalness: 0.3 })), top = new THREE.Mesh(new THREE.BoxGeometry(w - 0.2, 0.1, d - 0.2), new THREE.MeshStandardMaterial({ color: "#4a53a8", roughness: 0.35, metalness: 0.4 })), line = new THREE.Mesh(new THREE.BoxGeometry(w + 0.06, 0.07, d + 0.06), new THREE.MeshStandardMaterial({ color: "#101428", emissive: this.theme.id === "city" ? "#3df0ff" : "#ffd84a", emissiveIntensity: 1.6 }));
     base.position.y = 0.8; line.position.y = 1.56; top.position.y = 1.7; for (const m of [base, top, line]) m.receiveShadow = true; base.castShadow = true; G.add(base, top, line); G.position.set(0, 0, R.z - R.rows + 0.9); this.scene.add(G); this.podium = G;
   }
-  /** How large somebody is on the screen, next to what is normal in the lobby. */
-  sizeAt(x: number, y: number): number { const a = this.toScreen(x, 0, y).y, b = this.toScreen(x, 1, y).y; return Math.abs(a - b) / 95; }
-  /** A picture of the whole level, for the lobby. Made between two frames. */
-  snap(): string {
-    const C = this.camera, r = this.size.r, was = C.position.clone(), turn = C.quaternion.clone(), view = C.view ? { ...C.view } : null, aspect = C.aspect, hidden = [...this.actors.values()].filter((a) => a.look.obj.visible), fov = C.fov;
-    for (const a of hidden) a.look.obj.visible = false; C.clearViewOffset(); C.aspect = innerWidth / Math.max(1, innerHeight); C.fov = 2 * Math.atan(0.364 * Math.max(1, 1.5 / C.aspect)) * 57.3; C.updateProjectionMatrix(); C.position.set(r * 0.5, r * 1.25, r * 1.85); C.lookAt(0, -r * 0.12, 0); C.updateMatrixWorld();
-    this.studio.look(0, 0, 0, 24); this.studio.render(0.001); const c = document.createElement("canvas"), W = innerWidth, H = innerHeight, w = Math.min(W, H * 1.6), h = w / 1.6; c.width = 480; c.height = 300; const D = this.renderer.domElement, q = D.width / W;
-    c.getContext("2d")!.drawImage(D, ((W - w) / 2) * q, ((H - h) / 2) * q, w * q, h * q, 0, 0, 480, 300);
-    for (const a of hidden) a.look.obj.visible = true; C.position.copy(was); C.quaternion.copy(turn); C.aspect = aspect; C.fov = fov; if (view?.enabled) C.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height); C.updateProjectionMatrix(); C.updateMatrixWorld(); return c.toDataURL("image/jpeg", 0.88);
-  }
-
   update(state: GameState, content: Content, me: string, pos: (p: Player) => { x: number; y: number; aim: number }, aimAt: { x: number; y: number }, real: number, overview = false): void {
     this.ending(state, real);
     const V = content.view.main, dt = this.feel.step(real) * (this.finishing ? 0.16 : 1), still = dt < real * 0.5; this.time += dt; this.thaw = still ? 0.12 : Math.max(0, this.thaw - real);

@@ -1,0 +1,59 @@
+/**
+ * Goes through a menu with the arrow keys or a controller: the focus moves to the nearest button on that side.
+ * Enter or A presses it, and Escape or B goes back. A mouse or a finger never notices.
+ */
+const OK = "button:not(:disabled), a[href], input, select, summary, [tabindex]:not([tabindex='-1'])";
+export interface Steering { /** Where the buttons are, or null while there is no menu. */ root(): HTMLElement | null; /** The button that is chosen when nothing is. */ first?(): HTMLElement | null; back(): void; /** Does something itself with this direction, and then nothing else happens. */ way?(way: Way): boolean }
+export type Way = "up" | "down" | "left" | "right";
+
+const shown = (e: HTMLElement): boolean => { const b = e.getBoundingClientRect(); return b.width > 2 && b.height > 2 && getComputedStyle(e).visibility !== "hidden" && getComputedStyle(e).pointerEvents !== "none"; };
+export function steer(s: Steering): void {
+  const move = (way: Way): boolean => {
+    if (s.way?.(way)) { document.body.classList.add("steered"); return true; }
+    const root = s.root(); if (!root) return false;
+    const now = document.activeElement as HTMLElement | null, all = [...root.querySelectorAll<HTMLElement>(OK)].filter(shown);
+    if (!all.length) return false;
+    let best: HTMLElement | null = null;
+    if (!now || !root.contains(now) || now === root || !shown(now)) best = s.first?.() ?? all[0];
+    else {
+      const a = now.getBoundingClientRect(), x = a.left + a.width / 2, y = a.top + a.height / 2; let least = 1e9;
+      for (const e of all) {
+        if (e === now) continue;
+        const b = e.getBoundingClientRect(), dx = b.left + b.width / 2 - x, dy = b.top + b.height / 2 - y, [on, off] = way === "left" ? [-dx, dy] : way === "right" ? [dx, dy] : way === "up" ? [-dy, dx] : [dy, dx];
+        if (on < 6) continue;
+        // Sideways it has to be on the same height, or the eye does not follow.
+        const over = way === "left" || way === "right" ? Math.max(0, Math.max(a.top, b.top) - Math.min(a.bottom, b.bottom)) : Math.max(0, Math.max(a.left, b.left) - Math.min(a.right, b.right)), far = on + Math.abs(off) * 0.6 + over * 4;
+        if (far < least) { least = far; best = e; }
+      }
+    }
+    if (!best) return true;
+    document.body.classList.add("steered");
+    best.focus({ preventScroll: true }); best.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" });
+    return true;
+  };
+  const typing = () => (document.activeElement as HTMLElement | null)?.matches?.("input:not([type=range]):not([type=checkbox]), textarea, select") ?? false;
+  addEventListener("keydown", (e) => {
+    const way = ({ ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" } as Record<string, Way>)[e.key];
+    if (!way || e.ctrlKey || e.metaKey || e.altKey || !s.root()) return;
+    if (typing() && (way === "left" || way === "right")) return;
+    if ((document.activeElement as HTMLInputElement | null)?.type === "range" && (way === "left" || way === "right")) return;
+    if (move(way)) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+  addEventListener("pointermove", (e) => { if (e.movementX || e.movementY) document.body.classList.remove("steered"); }, { passive: true });
+
+  // ---- a controller
+  let old: boolean[] = [], held: Way | null = null, again = 0;
+  const poll = () => {
+    requestAnimationFrame(poll);
+    const pad = navigator.getGamepads?.().find((p) => p?.connected); if (!pad || document.hidden || !document.hasFocus()) return;
+    const b = pad.buttons.map((q) => q.pressed), before = old, hit = (i: number) => b[i] && !before[i], [x = 0, y = 0] = pad.axes, now = performance.now(); old = b;
+    if (!s.root()) { held = null; return; }
+    const way: Way | null = b[12] || y < -0.6 ? "up" : b[13] || y > 0.6 ? "down" : b[14] || x < -0.6 ? "left" : b[15] || x > 0.6 ? "right" : null;
+    if (way && (way !== held || now > again)) { move(way); again = now + (way === held ? 130 : 380); }
+    held = way;
+    if (!before.length) return;
+    if (hit(0) || hit(9)) { dispatchEvent(new Event("pad")); const f = document.activeElement as HTMLElement | null, r = s.root(); if (f && r?.contains(f) && f.matches(OK)) f.click(); else s.first?.()?.focus(); }
+    if (hit(1)) s.back();
+  };
+  poll();
+}
