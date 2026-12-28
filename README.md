@@ -69,7 +69,7 @@ Open the address it shows, usually http://localhost:5173. Pages update when you 
 In this order, because each step uses the one before. The groundwork is there: lasting players, and the result of every finished match.
 
 1. **Party mode.** A main game with single rounds of the other games in between. Needs a way to start a game from outside with a mode, time limit and players, to get the places back, and to move everybody to the next page. Starts small, with rounds of Crumble and Splat.
-2. **Leaderboards**, per game and mode, from the stored results. Matches with changed settings are marked, so they can be left out.
+2. **Leaderboards**: done. Skill, stats and awards, per game and for all games together, see [how it works](docs/how-it-works.md#leaderboards).
 3. **Achievements**: done. Every game has its own, and there are a few across all games. The list is in the menu.
 4. **More games.** The shared player still has two weapons, a dash and a barrier. Those become optional with the first game that is not about shooting.
 5. **Better graphics with Godot or Unreal, and Blender.** The server stays, and only the screen is made again, see [docs/porting.md](docs/porting.md). This is also when real apps for Windows and Android come in. Until then the browser is enough. First a small test that joins a Flare lobby, which can be done at any time.
