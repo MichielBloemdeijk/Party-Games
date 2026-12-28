@@ -14,7 +14,7 @@ import { G, drawn, mat, paint, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { Crowd, Many, PLATES, Leaving, bake, decal } from "./bits.ts";
-import { Limbs } from "./limbs.ts";
+import { Limbs } from "./grips.ts";
 
 /** How high the hands are. */
 const GRIP = 1.22;
