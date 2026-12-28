@@ -128,7 +128,11 @@ export function placeView(i: number): PlaceView {
   const busy = i < FIRST_PLACE - 1 ? [] : [p.look, ...p.uses.map((u) => u.at)].map((d, j) => ({ d: v3(d), near: j ? 1.9 : 7 }));
   for (let k = 0; k < 60; k++) { const s = 0.12 + rnd() * 0.34, d = any(); if (!busy.some((q) => q.d.angleTo(d) * p.r < q.near)) put(mesh(rock(s, 2), mat(green ? (k % 2 ? "#a8aebb" : "#8b8f9f") : shade(k % 2 ? 1.15 : 0.7), { roughness: 0.9 }), [0, s * 0.2, 0], [k, k * 2, 0], [1, 0.7, 0.9]), d); }
   const does = (outing(i) ?? FILL[i])({ put, obj });
+  // Once the rocks are part of the ground, their empty holders still cost a transform
+  // every frame. Keep holders with signs, glass or slots for lost rooms.
+  const holders = [...ground.children];
   fuse(ground); grass?.trim(busyAt);
+  for (const w of holders) if (!w.children.length) ground.remove(w);
   let near = true;
   return { obj, ...does, tick: (dt, t, you, state) => { if (round) round.rotation.y = t * 0.045; does.tick(dt, t, you, state); }, see: (far) => { const on = far < p.r + 75; if (on !== near) { near = on; for (const o of obj.children) if (!always.has(o)) o.visible = on; } } };
 }
