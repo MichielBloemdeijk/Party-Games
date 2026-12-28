@@ -305,7 +305,20 @@ export class ChairStage extends Stage {
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const s = this.k.state(), wide = innerWidth / innerHeight, up = wide < 1, c = course(s.r), s0 = spotOn(c, 0), V = this.view;
     // From between the desks: everybody on the red carpet, and behind them the line, the crowd and the sign.
-    if (s.phase === "results") { const row = s0.y + s0.w + 1.2, x = s0.x + (up && self && placeOf(self.tag) ? Math.max(-5, Math.min(5, stand(c, placeOf(self.tag)).x - s0.x)) * 0.42 : 0); return { from: [x + (up ? 0.4 : 1.2), up ? 5.2 : 3.3, row + (up ? 13.5 : 9.4)], to: [x, up ? 1.5 : 1.45, row - 1] }; }
+    if (s.phase === "results") {
+      // The finale moves the camera up to 30% closer. Keep both you and the winner in that shot.
+      const row = s0.y + s0.w + 1.2;
+      let left = s0.x, right = s0.x, front = row;
+      for (const p of s.players.values()) {
+        const seat = placeOf(p.tag);
+        if (!seat || (wide < 1.4 && p !== self && seat !== 1)) continue;
+        const q = stand(c, seat);
+        left = Math.min(left, q.x); right = Math.max(right, q.x); front = Math.max(front, q.y);
+      }
+      const x = (left + right) / 2, half = (right - left) / 2 + 1;
+      const far = Math.max(up ? 13.5 : 9.4, half / (0.7 * Math.tan(23 * Math.PI / 180) * wide) + 1);
+      return { from: [x + 0.4, up ? 5.2 : 3.3, front + far], to: [x, 1.45, row] };
+    }
     if (overview || !self?.inGame) return null;
     // Before the start you see both ways.
     if (s.phase === "countdown") return { x: s0.x, y: s0.y + (up ? 2 : 0.6), height: up ? 26 : 17.5, tilt: up ? 0.7 : 0.95 };
