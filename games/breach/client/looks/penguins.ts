@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { solid } from "../../../../core/client/device.ts";
-import { ball, bead, box, can, cone, dome, glow, hoop, join, mesh, simple, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
+import { ball, bead, block as cut, box, can, cone, dome, gemShape, glow, hoop, keg, join, many, melt, mesh, moves, simple, slab, some, type Lit, type Look, type Rig, type Three } from "./shapes.ts";
+import { plain } from "../bake.ts";
 
 // Rounding costs nine times the triangles.
 const soft = simple ? box : new RoundedBoxGeometry(1, 1, 1, 1, 0.13);
@@ -34,7 +34,7 @@ const PICK = ["#a97c50", "#c9b08e", "#5fcdf7", "#ff8fd0"], SLING = ["#a97c50", "
 
 function character(coat: string, own: string): Rig {
   const body = new THREE.Group(), arm = new THREE.Group(), pick = new THREE.Group(), sword = new THREE.Group(), bow = new THREE.Group(), feet: THREE.Mesh[] = [], plates: Lit[] = [], pearls: Lit[] = [], crest: Lit[] = [];
-  const back = mesh(body, ball, coat, [-0.02, 0.42, 0], [0.29, 0.36, 0.32]);
+  mesh(body, ball, coat, [-0.02, 0.42, 0], [0.29, 0.36, 0.32]);
   mesh(body, ball, "#f8fbff", [0.07, 0.37, 0], [0.245, 0.3, 0.26]);
   mesh(body, ball, DARK, [0.02, 0.83, 0], [0.205, 0.2, 0.21]);
   mesh(body, cone, BEAK, [0.27, 0.79, 0], [0.075, 0.2, 0.09], {}, [0, 0, -Math.PI / 2]);
@@ -51,7 +51,12 @@ function character(coat: string, own: string): Rig {
   mesh(body, ball, "#ffffff", [-0.02, 1.13, 0], [0.075, 0.075, 0.075]);
   plates.push(mesh(body, hoop, "#ffffff", [0, 0.9, 0], [0.185, 0.2, 0.19], { roughness: 0.3 }), mesh(body, hoop, "#ffffff", [0.01, 0.36, 0], [0.27, 0.42, 0.285], { roughness: 0.3 }));
   for (const a of [-0.8, 0, 0.8]) pearls.push(mesh(body, ball, "#fffafd", [0.01 + Math.cos(a) * 0.33, 0.37, Math.sin(a) * 0.34], [0.05, 0.05, 0.05], { roughness: 0.15 }));
-  mesh(body, ball, coat, [-0.02, 0.44, -0.33], [0.1, 0.24, 0.055], {}, [0.45, 0, 0]);
+  const other = new THREE.Group(), bag = new THREE.Group(); body.add(other, bag);
+  other.position.set(0.0, 0.52, -0.28); mesh(other, ball, coat, [0.13, -0.02, 0], [0.19, 0.09, 0.06]);
+  // A net with what it caught
+  bag.position.set(-0.3, 0.42, 0); mesh(bag, ball, "#5f8fa8", [0, 0, 0], [0.16, 0.2, 0.2], { roughness: 0.9 }); mesh(bag, hoop, "#a97c50", [-0.01, 0.17, 0], [0.1, 0.12, 0.12]); mesh(bag, ball, "#fffafd", [-0.02, 0.21, 0.05], [0.06, 0.06, 0.06], { roughness: 0.15 }); mesh(bag, cone, "#ff7a4d", [-0.02, 0.27, -0.05], [0.09, 0.16, 0.03], {}, [0, 0, Math.PI]);
+  // Goggles with a lamp, because it is dark under the ice
+  mesh(body, hoop, "#2c3b52", [0.02, 0.93, 0], [0.215, 0.18, 0.22], { roughness: 0.5 }); mesh(body, can, "#cfd8e4", [0.24, 0.98, 0], [0.075, 0.08, 0.075], { metalness: 0.7, roughness: 0.3 }, [0, 0, -Math.PI / 2]); mesh(body, can, "#fff0c8", [0.29, 0.98, 0], [0.058, 0.02, 0.058], glow("#ffe0a0", 3), [0, 0, -Math.PI / 2]);
   arm.position.set(0.02, 0.52, 0.29);
   mesh(arm, ball, coat, [0.11, -0.02, 0], [0.18, 0.09, 0.06]);
   for (const tool of [pick, sword]) { tool.position.set(0.24, 0, 0); arm.add(tool); }
@@ -64,7 +69,7 @@ function character(coat: string, own: string): Rig {
   bow.position.set(-0.33, 0.55, 0);
   bow.rotation.set(0, Math.PI / 2, 0.5);
   return {
-    body, arm, feet, pick, sword, bow, coat: back, sway: 0.17, hop: 0.04,
+    body, arm, feet, pick, sword, bow, other, bag, sway: 0.17, hop: 0.04,
     wear(p) {
       for (const h of heads) h.material.color.set(PICK[p.pick]);
       catches.forEach((c, n) => { c.visible = n === Math.max(1, p.sword) - 1; });
@@ -77,33 +82,33 @@ function character(coat: string, own: string): Rig {
 }
 
 export const penguins: Look = {
+  cut: { sharp: 0.15, ledge: 0.035, layers: 0.35, rough: 0.45, worn: "#ffffff" },
+  ore: { iron: [0, 0], gem: [0.12, 0.12], wood: [0, 0], chest: [0, 0], stone: [0.75, 0.1] },
   shapes: {
-    snow: { geo: soft, material: () => solid({ roughness: 0.95 }) },
-    glacier: { geo: box, material: () => solid({ roughness: 0.18, emissive: "#1b5f92", emissiveIntensity: 0.35 }) },
-    ice: { geo: soft, material: () => solid({ roughness: 0.08, emissive: "#0f6fae", emissiveIntensity: 0.35 }) },
-    sticks: { geo: stick, material: () => solid({ vertexColors: true, roughness: 0.95 }) },
-    fish: { geo: fish, material: () => solid({ vertexColors: true, roughness: 0.35 }) },
-    shells: { geo: shell, material: () => solid({ vertexColors: true, roughness: 0.3 }) },
-    chests: { geo: chest, material: () => solid({ vertexColors: true, roughness: 0.6 }) },
+    keg: () => many(keg),
+    ice: () => many((g) => { for (const [x, z, h, w, a, b] of [[0, 0, 0.95, 0.34, 0.05, 0.05], [0.26, 0.1, 0.62, 0.25, 0.2, -0.4], [-0.25, 0.08, 0.7, 0.27, 0.1, 0.35], [0.02, -0.26, 0.6, 0.24, -0.4, 0]]) mesh(g, cut, "#ffffff", [x, h * 0.35, z], [w, h, w], { roughness: 0.06, metalness: 0.15, emissive: "#ffffff", emissiveIntensity: 0.12 }, [a, x * 5 + z * 3, b]); }),
+    sticks: () => many((g) => { mesh(g, stick, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.95 }); }),
+    fish: () => many((g) => { mesh(g, fish, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.3 }); }),
+    shells: () => many((g) => { mesh(g, shell, "#ffffff", [0, 0, 0], [1, 1, 1], { vertexColors: true, roughness: 0.25 }); mesh(g, ball, "#fffafd", [0, 0.23, 0.06], [0.16, 0.16, 0.16], { roughness: 0.1, ...glow("#ffb8e4", 0.9) }); }),
+    chests: () => many((g) => { mesh(g, chest, "#ffffff", [0, 0, 0], [0.92, 0.9, 0.92], { vertexColors: true, roughness: 0.55 }); }),
   },
-  whole: [],
-  block({ i, x, y, high, kind, rock, color, shade }, put) {
-    const r = (n: number) => some(i * 3 + n), snow = (much: number) => put("snow", rock, x, high * much / 2, y, 1.06, high * much, 1.06), white = shade("#ffffff").clone();
-    if (kind === "wall") { put("glacier", rock, x, high / 2, y, 1, high, 1); put("snow", shade("#ffffff", 1), x, high, y, 1.04, 0.16, 1.04); }
-    else if (kind === "wood") {
-      snow(0.4);
-      for (let n = 0; n < 4; n++) put("sticks", shade(color).offsetHSL(0, -0.08, (r(n) - 0.4) * 0.16), x + (n - 1.5) * 0.12, high * (0.45 + n * 0.14), y + (n % 2 ? 0.1 : -0.12), 1, 0.98, 1, 0, (n % 2 ? 0.75 : -0.7) + r(n) * 0.5, Math.PI / 2 + (r(n + 4) - 0.5) * 0.3);
+  block({ i, x, y, high, kind, color, open, shade }, put) {
+    const r = (n: number) => some(i * 3 + n), white = shade("#ffffff", 1).clone(), side = (n: number, out: number): [number, number] => [x + [out, 0, -out, 0][n], y + [0, out, 0, -out][n]];
+    if (kind === "wood") {
+      for (let n = 0; n < 4; n++) put("sticks", shade(color).offsetHSL(0, -0.08, (r(n) - 0.4) * 0.16), x + (n - 1.5) * 0.14, high * (0.72 + n * 0.1), y + (n % 2 ? 0.1 : -0.12), 1.1, 1.05, 1.1, 0, (n % 2 ? 0.75 : -0.7) + r(n) * 0.5, Math.PI / 2 + (r(n + 4) - 0.5) * 0.3);
+      for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.46); put("sticks", shade(color), a, high * 0.45, b, 1, 0.8, 1, (r(n) - 0.5) * 0.8, 0, Math.PI / 2 - 0.3, ); }
     } else if (kind === "stone") {
-      const s = 0.5, up = high / 0.95;
-      for (let n = 0; n < 4; n++) put("ice", shade(color).offsetHSL(0, 0, (r(n) - 0.5) * 0.12), x - 0.25 + (n % 2) * 0.5, 0.23 * up, y - 0.25 + (n >> 1) * 0.5, s, s * up * 0.95, s, 0, (r(n) - 0.5) * 0.5, 0);
-      for (let n = 0; n < (simple ? 1 : 3); n++) put("ice", shade(color).offsetHSL(0, 0, 0.05 + r(n + 5) * 0.1), x + Math.cos(n * 2.1 + r(9) * 6) * 0.23, 0.66 * up, y + Math.sin(n * 2.1 + r(9) * 6) * 0.23, 0.42, 0.42 * up, 0.42, (r(n + 6) - 0.5) * 0.7, r(n + 7) * 3, (r(n + 8) - 0.5) * 0.7);
+      put("ice", shade(color), x, high * 0.82, y, 0.9, 0.62, 0.9, 0, r(1) * 6);
+      for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.38); put("ice", shade(color), a, high * 0.12, b, 0.62, 0.72, 0.62, 0, r(n) * 6); }
     } else if (kind === "iron") {
-      snow(0.82);
-      for (let n = 0; n < 2; n++) put("fish", shade(color), x + (r(n) - 0.5) * 0.12, high * 0.82 + 0.07, y - 0.2 + n * 0.42, 1, 1, 1.15, n ? -1.1 : -1.3, (r(n + 2) - 0.5) * 0.7 + (n ? Math.PI : 0), 0);
-    } else if (kind === "gem") { snow(0.75); put("shells", white, x, high * 0.75 - 0.02, y + 0.06, 1.15, 1.15, 1.15, 0, (r(1) - 0.5) * 0.7, 0); }
-    else if (kind === "chest") put("chests", white, x, 0, y, 1, high / 0.85, 1, 0, (r(1) - 0.5) * 0.3, 0);
-    else put("snow", rock, x, high / 2, y, 1.06, high, 1.06);
+      for (let n = 0; n < 2; n++) put("fish", shade(color), x + (r(n) - 0.5) * 0.12, high + 0.02, y - 0.2 + n * 0.42, 1.05, 1.05, 1.3, n ? -1.1 : -1.3, (r(n + 2) - 0.5) * 0.7 + (n ? Math.PI : 0), 0);
+      if (open[1]) put("fish", shade(color), x, high * 0.5, y + 0.47, 1, 1, 1.2, 0, r(3) > 0.5 ? 0.2 : Math.PI - 0.2, 0.2);
+      for (const n of [0, 2]) if (open[n]) { const [a, b] = side(n, 0.47); put("fish", shade(color), a, high * 0.5, b, 1, 1, 1.2, 0, Math.PI / 2 + 0.2, 0.2); }
+    } else if (kind === "gem") put("shells", white, x, high - 0.12, y + 0.06, 1.25, 1.25, 1.25, 0, (r(1) - 0.5) * 0.7, 0);
+    else if (kind === "chest") put("chests", white, x, high * 0.62, y, 1, 1, 1, 0, (r(1) - 0.5) * 0.3, 0);
+    else if (kind === "keg") put("keg", white, x, 0.02, y, 1.02, 1.02, 1.02, 0, some(i) * 6);
   },
+  shine: { keg: { color: "#ff5a30", r: 2.1, power: 0.55, flicker: 0.12 }, gem: { color: "#ff9ad8", r: 2.6, power: 1, flicker: 0.1 }, chest: { color: "#ffc04a", r: 1.6, power: 0.6 }, stone: { color: "#5fcdf7", r: 1.4, power: 0.28 } },
   character,
   furnish(what, g, color, i) {
     const wood = "#a97c50", stickAt = (at: Three, size: Three, turn: Three) => mesh(g, stick, wood, at, size, { vertexColors: true }, turn);
@@ -138,7 +143,7 @@ export const penguins: Look = {
       // The egg of the colony, on a nest
       mesh(g, can, "#dfeaf2", [0.5, 0.06, 0.5], [0.98, 0.12, 0.98]);
       for (let n = 0; n < 12; n++) { const a = n * Math.PI / 6; stickAt([0.5 + Math.cos(a) * 0.68, 0.2 + (n % 2) * 0.09, 0.5 + Math.sin(a) * 0.68], [0.9, 0.62, 0.9], [Math.PI / 2, 0, a + (n % 2 ? 0.25 : -0.2)]); }
-      const egg = new THREE.Group();
+      const egg = moves(new THREE.Group());
       egg.position.set(0.5, 0.86, 0.5);
       g.add(egg);
       mesh(egg, ball, color, [0, 0, 0], [0.54, 0.62, 0.54], { roughness: 0.3, ...glow(color, 0.35) });
@@ -154,20 +159,25 @@ export const penguins: Look = {
     for (let n = 0; n < 14; n++) { const up = 1 - (n + 0.5) / 7, a = n * 2.4, d = Math.sqrt(1 - up * up); mesh(g, cone, "#e08a1a", [Math.cos(a) * d * 0.22, up * 0.21, Math.sin(a) * d * 0.22], [0.025, 0.1, 0.025], {}, [0, -a, -Math.acos(up)]).rotation.order = "YXZ"; }
     for (const s of [-1, 1]) { mesh(g, ball, "#ffffff", [s * 0.09, 0.08, 0.16], [0.06, 0.06, 0.04]); mesh(g, ball, "#10131c", [s * 0.09, 0.08, 0.195], [0.03, 0.035, 0.02]); }
   },
-  grain: 16,
-  floor(g, w, h, P) {
-    const W = w * P, H = h * P, any = Math.random;
-    // Drifts of snow under clear ice, and cracks in it
-    for (let i = 0; i < w * h / 3; i++) { g.fillStyle = i % 3 ? "#ffffff0b" : "#00203014"; g.beginPath(); g.ellipse(any() * W, any() * H, P * (0.4 + any() * 1.6), P * (0.2 + any() * 0.6), any() * 3, 0, 7); g.fill(); }
-    g.lineCap = "round";
-    for (let i = 0; i < w * h / 9; i++) {
-      let x = any() * W, y = any() * H, a = any() * 7;
-      g.strokeStyle = i % 2 ? "#cfeeff38" : "#cfeeff1c"; g.lineWidth = 1 + any();
-      g.beginPath(); g.moveTo(x, y);
-      for (let n = 0; n < 4; n++) { a += (any() - 0.5) * 1.3; x += Math.cos(a) * P * 0.7; y += Math.sin(a) * P * 0.7; g.lineTo(x, y); }
-      g.stroke();
-    }
+  lights: { forge: { color: "#ffa24a", r: 6, power: 2, flicker: 0.12, dy: 0.7 }, core: { r: 5.6, power: 1.3, flicker: 0.05, dx: 0.5, dy: 0.5 }, turret: { r: 1.4, power: 0.2 } },
+  wall(g, n) {
+    // A glacier: big blue blocks that lean on each other, with snow on top and light deep inside.
+    let r = n * 7 + 2;
+    for (let k = 0; k < 7; k++) { const z = -0.85 + k * 0.28, h = 1.7 + some(r++) * 0.75, c = new THREE.Color("#7cc6ea").offsetHSL((some(r++) - 0.5) * 0.03, 0, (some(r++) - 0.5) * 0.12); const at = (some(r++) - 0.5) * 0.3, wide = 1.62 + some(r++) * 0.2; for (const s of [-1, 1]) for (const up of [0.25, 0.75]) mesh(g, cut, `#${c.getHexString()}`, [at + s * wide / 4, h * up, z], [wide / 2, h / 2, 0.42], { roughness: 0.1, metalness: 0.1, emissive: "#1d6fa8", emissiveIntensity: 0.18 }, [(some(r++) - 0.5) * 0.1, (some(r++) - 0.5) * 0.24, (some(r++) - 0.5) * 0.12]); for (const s of [-1, 1]) mesh(g, slab, "#ffffff", [s * 0.38, h + 0.05, z], [0.78, 0.2, 0.44], { roughness: 1 }); }
+    mesh(g, slab, "#f2f9ff", [0, 0.06, 0], [2.1, 0.24, 2.1], { roughness: 1 });
+    for (const s of [-1, 1]) for (let k = 0; k < 5; k++) mesh(g, cone, "#c8f0ff", [s * 0.88, 1.5 - some(r) * 0.3, -0.8 + k * 0.4], [0.055, 0.35 + some(r++) * 0.35, 0.055], { roughness: 0.05, ...glow("#58c4f2", 0.4) }, [Math.PI, 0, 0]);
+    if (n % 2 === 0) for (const s of [-1, 1]) { mesh(g, can, "#7a5636", [s * 1.08, 0.7, 0], [0.04, 1.4, 0.04]); mesh(g, slab, "#2c3b52", [s * 1.08, 1.4, 0], [0.24, 0.05, 0.24]); mesh(g, cut, "#ffe0a0", [s * 1.08, 1.25, 0], [0.16, 0.22, 0.16], glow("#ffb648", 2.6)); }
   },
+  wallLight: { color: "#ffc27a", r: 4.4, power: 1.2, flicker: 0.08 },
+  decor: {
+    frame(g) { for (const s of [-1, 1]) { mesh(g, stick, "#a97c50", [0, 0.6, s * 0.45], [1.1, 1.25, 1.1], { vertexColors: true }); mesh(g, slab, "#f4faff", [0, 0.06, s * 0.45], [0.4, 0.18, 0.3], { roughness: 1 }); } mesh(g, stick, "#b98d62", [0, 1.2, 0], [1, 1.3, 1], { vertexColors: true }, [Math.PI / 2, 0, 0]); for (let k = 0; k < 6; k++) mesh(g, cone, "#c8f0ff", [0, 1.02 - (k % 2) * 0.05, -0.4 + k * 0.15], [0.035, 0.2 + (k % 3) * 0.06, 0.035], { roughness: 0.05, ...glow("#58c4f2", 0.4) }, [Math.PI, 0, 0]); mesh(g, cut, "#ffe0a0", [0.13, 0.95, 0.24], [0.13, 0.17, 0.13], glow("#ffb648", 2.8)); mesh(g, slab, "#2c3b52", [0.13, 1.06, 0.24], [0.18, 0.05, 0.18]); },
+    lamp: { color: "#ffbd6a", r: 4, power: 1, flicker: 0.05, dx: 0.13, dy: 0.2, up: 1 },
+    plant(g) { for (const [x, z, h, a] of [[0, 0, 0.5, 0], [0.13, 0.08, 0.34, -0.35], [-0.12, 0.06, 0.38, 0.3], [0.03, -0.13, 0.26, 0.1]]) mesh(g, gemShape, "#bff0ff", [x, h * 0.42, z], [0.075, h * 0.6, 0.075], { roughness: 0.04, ...glow("#3fb8ef", 0.8) }, [0, a, a]); },
+    plantLight: { color: "#5fd0ff", r: 1.4, power: 0.22 },
+    stone(g) { mesh(g, slab, "#ffffff", [0, 0.07, 0], [0.32, 0.2, 0.28], { roughness: 1 }, [0, 0.5, 0]); mesh(g, slab, "#ffffff", [0.22, 0.05, 0.1], [0.18, 0.13, 0.16], { roughness: 1 }, [0, 0.2, 0]); },
+    rail: ["#8a6a48", "#9fc4da"],
+  },
+  floor: { second: "#6fa4c0", stones: 0.2, wet: 1, kind: "ice" },
   /** The sea, with a few floes. */
   around(w, h) {
     const g = new THREE.Group();
@@ -177,6 +187,8 @@ export const penguins: Look = {
       const side = n % 4, along = some(n) * 1.3 - 0.15, off = 2 + some(n + 50) * 12, s = 0.5 + some(n + 9) * 1.3;
       mesh(g, soft, "#e6f3fb", [side < 2 ? along * w : side === 2 ? -off : w + off, -1.05, side > 1 ? along * h : side ? h + off : -off], [s * 1.5, 0.3, s], {}, [0, some(n + 3) * 6, 0]);
     }
+    // One draw instead of forty, and no shadow: nobody walks there.
+    melt(g, plain()); g.traverse((o) => { o.castShadow = false; });
     return g;
   },
 };

@@ -1,7 +1,7 @@
 import type { LevelDef } from "./spec.ts";
 
 /** What a block of the map can be. Buildings are 16 times the team, plus one of BUILT. */
-export const CELL = { FLOOR: 0, DIRT: 1, STONE: 2, WOOD: 3, IRON: 4, GEM: 5, CHEST: 6, WALL: 7, BEDROCK: 8, HAZARD: 9, UNKNOWN: 255 } as const;
+export const CELL = { FLOOR: 0, DIRT: 1, STONE: 2, WOOD: 3, IRON: 4, GEM: 5, CHEST: 6, WALL: 7, BEDROCK: 8, HAZARD: 9, KEG: 10, UNKNOWN: 255 } as const;
 /** The entry in content.blocks of each kind of rock. */
 export const BLOCKS = ["", "dirt", "stone", "wood", "iron", "gem", "chest"] as const;
 export const BUILT = { barricade: 0, spikes: 1, turret: 2, forge: 3, core: 4, bridge: 5 } as const;
@@ -76,6 +76,15 @@ export function buildCave(level: LevelDef, rng: () => number, teams = 2): Cave {
   for (let i = 0; i < much(level.gems); i++) vein(CELL.GEM, i % 2 && !corners ? [between(lw * 0.35, lw - 1), edge()] : out(0.8), 3);
   for (let i = 0; i < much(level.caves); i++) vein(CELL.FLOOR, out(0.45, 0.95), 14);
   carve(level, own, { lw, lh, last, mid, corners }, { rng, between, vein, out, much });
+  // Kegs of powder that somebody forgot, never close to home.
+  for (let i = 0; i < much(level.kegs); i++) { const [x, y] = out(0.36, 0.98), a = Math.floor(x), b = Math.floor(y); if (own[b * lw + a] === CELL.DIRT && (a > 11 || b > mid + 5 || b < mid - 5)) put(a, b, CELL.KEG); }
+  // Every land has enough of the ordinary things, and some of it right next to the hall, so nobody starts with a search.
+  const plain: [number, number, number][] = [[CELL.STONE, 26, 6], [CELL.WOOD, 18, 5], [CELL.IRON, 10, 4]];
+  for (const [n, [c]] of plain.slice(0, 2).entries()) vein(c, [between(9.5, 11.5), mid + (n ? 1 : -1) * between(1, 3)], 5);
+  for (const [c, least, size] of plain) for (let tries = 0; tries < 30 && own.reduce((n, o) => n + Number(o === c), 0) < least; tries++) {
+    const [x, y] = [between(c === CELL.IRON ? lw * 0.4 : 9, lw - 1), row()];
+    if (own[Math.round(y) * lw + Math.round(x)] === CELL.DIRT) vein(c, [x, y], size);
+  }
   // Home: an open hall with the core at the back and the forge in the corner.
   for (let y = mid - 3; y <= mid + 3; y++) for (let x = 2; x <= 8; x++) if (Math.abs(y - mid) < 3 || (x > 2 && x < 8)) put(x, y, CELL.FLOOR);
 
@@ -158,3 +167,5 @@ function carve(level: LevelDef, own: Uint8Array, { lw, lh, last, mid, corners }:
 
 /** Is this place still standing when only this part of the cave is left? */
 export const isSafe = (x: number, y: number, w: number, h: number, safe: number): boolean => Math.abs(x - w / 2) <= safe * w / 2 && Math.abs(y - h / 2) <= safe * h / 2;
+/** Is all of this block in the part that came down? Nobody can walk back into it. */
+export const fallen = (x: number, y: number, w: number, h: number, safe: number): boolean => Math.abs(Math.floor(x) + 0.5 - w / 2) - 0.5 > safe * w / 2 || Math.abs(Math.floor(y) + 0.5 - h / 2) - 0.5 > safe * h / 2;
