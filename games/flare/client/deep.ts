@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { software } from "../../../core/client/device.ts";
 import { FLOOR, SHARED, shared } from "./look.ts";
+import type { Skin } from "./skins/skin.ts";
 
 /**
  * The nebula below the map. It is one plane, but it looks into the depth: every layer lies deeper than the one before,
@@ -9,11 +10,13 @@ import { FLOOR, SHARED, shared } from "./look.ts";
 export class Deep {
   readonly mesh: THREE.Mesh;
   private u = { warm: { value: new THREE.Color("#ff7a2e") }, cold: { value: new THREE.Color("#1b6f8c") }, mid: { value: new THREE.Color("#8a2f86") }, size: { value: 20 }, flash: { value: new THREE.Vector4(0, 0, 0, 0) } };
-  constructor() {
+  constructor(skin: Skin | null = null) {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
       ...FLOOR, uniforms: { ...shared(), ...this.u }, defines: { LAYERS: software ? 2 : 5 },
       vertexShader: "varying vec3 w; void main() { vec4 p = modelMatrix * vec4(position, 1.); w = p.xyz; gl_Position = projectionMatrix * viewMatrix * p; }",
-      fragmentShader: `varying vec3 w; uniform vec3 warm, cold, mid; uniform float size; uniform vec4 flash; ${SHARED}
+      fragmentShader: skin ? `varying vec3 w; uniform vec3 warm; uniform float size; uniform vec4 flash; ${SHARED} ${skin.ground}
+        void main() { vec3 d = normalize(w - cameraPosition); vec3 col = max(vec3(0.), ground(w.xz, d.xz / max(.16, -d.y), length(w.xz) / size)); col += vec3(1., .45, .15) * flash.z * exp(-length(w.xz - flash.xy) / max(1., flash.w)) * .5;
+          float edge = smoothstep(3.6, 1.7, length(w.xz) / size) * smoothstep(.015, .17, -d.y); gl_FragColor = vec4(col * edge, edge); }` : `varying vec3 w; uniform vec3 warm, cold, mid; uniform float size; uniform vec4 flash; ${SHARED}
         void main() {
           vec3 d = normalize(w - cameraPosition); vec2 slope = d.xz / max(.16, -d.y); vec3 col = vec3(0.); float left = 1.;
           for (int i = 0; i < LAYERS; i++) {

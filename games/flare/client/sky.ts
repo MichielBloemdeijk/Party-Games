@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { colourTarget, software } from "../../../core/client/device.ts";
-import { ADD, clock } from "./look.ts";
+import { ADD, SHARED, clock, shared } from "./look.ts";
+import type { Skin } from "./skins/skin.ts";
 
 const NOISE = `
 float hash(vec3 p) { p = fract(p * .3183099 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -17,13 +18,13 @@ export class Sky {
   readonly obj = new THREE.Group();
   readonly background: THREE.Texture;
   private stars: THREE.Points;
-  constructor(renderer: THREE.WebGLRenderer) {
+  constructor(renderer: THREE.WebGLRenderer, skin: Skin | null = null) {
     const size = software ? 256 : renderer.capabilities.maxTextureSize >= 8192 && matchMedia("(pointer: fine)").matches ? 1024 : 640;
     const target = new THREE.WebGLCubeRenderTarget(size, { type: colourTarget, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     const ball = new THREE.Mesh(new THREE.BoxGeometry(10, 10, 10), new THREE.ShaderMaterial({
-      side: THREE.BackSide, depthTest: false, toneMapped: false, defines: { OCTAVES: software ? 4 : 7 },
+      side: THREE.BackSide, depthTest: false, toneMapped: false, uniforms: shared(), defines: { OCTAVES: software ? 4 : 7 },
       vertexShader: "varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
-      fragmentShader: `varying vec3 way; ${NOISE}
+      fragmentShader: skin ? `varying vec3 way; ${SHARED} ${NOISE} ${skin.sky} void main() { gl_FragColor = vec4(max(sky(normalize(way)), 0.), 1.); }` : `varying vec3 way; ${NOISE}
         void main() {
           vec3 d = normalize(way), s = d + 5.3;
           vec3 warp = vec3(fbm(s * 1.5), fbm(s * 1.5 + 5.2), fbm(s * 1.5 + 9.7)) - .5, w2 = vec3(fbm(s * 3.1 + warp * 2.), fbm(s * 3.1 + warp * 2. + 8.3), 0.) - .5;
@@ -65,7 +66,7 @@ export class Sky {
       vertexShader: "attribute vec3 tint; attribute vec2 size; uniform float t, k; varying vec4 c; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); float s = size.x * k * 6. / -m.z; c = vec4(tint, min(1., s / 2.) * (.75 + .25 * sin(t * (1. + size.x) + size.y))); gl_PointSize = max(2., s); gl_Position = projectionMatrix * m; }",
       fragmentShader: "varying vec4 c; void main() { vec2 p = gl_PointCoord * 2. - 1.; float r = length(p), core = smoothstep(.22, 0., r), glow = exp(-r * 5.) * .5, ray = max(0., 1. - abs(p.x) * 16.) * max(0., 1. - abs(p.y)) + max(0., 1. - abs(p.y) * 16.) * max(0., 1. - abs(p.x)); gl_FragColor = vec4(c.rgb * (core + glow + ray * ray * .5) * smoothstep(1., .7, r) * 1.6, c.a); }",
     }));
-    this.stars.frustumCulled = false; this.stars.renderOrder = -8; this.obj.add(this.stars);
+    this.stars.frustumCulled = false; this.stars.renderOrder = -8; if (!skin) this.obj.add(this.stars);
   }
   private k = { value: 1 };
   /** `height` is how many pixels the picture is high. */

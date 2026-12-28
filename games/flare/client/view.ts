@@ -6,7 +6,8 @@ import { AROUND, LAND, SIZE, distance, isOpen } from "../map.ts";
 import { BUILD, WRECK, isStorm, type Cells } from "../rules.ts";
 import type { Fx } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
-import { makeHole, makeWreck, stormMaterial } from "./art.ts";
+import type { Skin } from "./skins/skin.ts";
+import { makeHole, makeMiddle, makeWreck, stormMaterial } from "./art.ts";
 import { Arrows, type Arrow } from "./arrows.ts";
 import { Deep } from "./deep.ts";
 import { Effects, FIRE, WHITE } from "./effects.ts";
@@ -39,8 +40,8 @@ export class FlareView {
   readonly scene = new THREE.Scene();
   readonly renderer: THREE.WebGLRenderer;
   readonly film: Film;
-  readonly deep = new Deep(); readonly fields = new Fields(); readonly stars = new Stars(); readonly arrows = new Arrows(); readonly effects = new Effects(); readonly wall = new Wall(); readonly trails = new Trails();
-  private fleets = new Fleets();
+  deep: Deep; readonly fields = new Fields(); stars: Stars; readonly arrows = new Arrows(); readonly effects = new Effects(); readonly wall = new Wall(); readonly trails = new Trails();
+  private fleets: Fleets;
   private space: Sky;
   private hole: { obj: THREE.Mesh; size: number } | null = null;
   private storms = new Many(new THREE.CircleGeometry(0.95, 24).rotateX(-Math.PI / 2), stormMaterial(), 200, { at: 4 }, 3);
@@ -67,17 +68,27 @@ export class FlareView {
   /** A battle has a camera of its own: where it is, what it looks at, and how far it leans. */
   eye: { x: number; y: number; z: number; tx: number; ty: number; tz: number; roll: number } | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, private skin: Skin | null = null) {
+    this.deep = new Deep(skin); this.stars = new Stars(skin); this.fleets = new Fleets(skin);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
     const grade = { ...GRADES.space(), ao: 0, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0, exposure: 1.08, saturation: 1.1, contrast: 1.07 };
     this.film = new Film(this.renderer, this.scene, this.camera, grade, "clear");
-    this.space = new Sky(this.renderer);
+    this.space = new Sky(this.renderer, skin);
     this.scene.background = this.space.background; this.scene.backgroundIntensity = 1.1;
     // Only what a campaign adds uses real lights.
     const key = new THREE.DirectionalLight("#dfe8ff", 2.4); key.position.set(-8, 16, 10);
     this.scene.add(new THREE.HemisphereLight("#a9bcff", "#2b2146", 1.3), key, this.space.obj, this.deep.mesh, this.fields.mesh, this.arrows.obj, this.stars.obj, this.storms.mesh, this.wrecks.mesh, this.fleets.obj, this.wall.obj, this.effects.obj, this.trails.obj);
     this.resize();
     addEventListener("resize", () => this.resize());
+  }
+  /** Puts everything in another skin. The map is drawn again with the next picture. */
+  wear(skin: Skin | null): void {
+    if (skin === this.skin) return;
+    this.skin = skin;
+    this.scene.remove(this.space.obj, this.deep.mesh, this.stars.obj, this.fleets.obj); if (this.hole) { this.scene.remove(this.hole.obj); this.hole = null; }
+    this.space = new Sky(this.renderer, skin); this.deep = new Deep(skin); this.stars = new Stars(skin); this.fleets = new Fleets(skin);
+    this.scene.background = this.space.background; this.scene.add(this.space.obj, this.deep.mesh, this.stars.obj, this.fleets.obj);
+    this.skyKey = ""; this.was = [];
   }
   get holeSize(): number { return this.hole?.size ?? 0; }
   get phone(): boolean { return Math.min(innerWidth, innerHeight) < 520; }
@@ -183,7 +194,7 @@ export class FlareView {
     this.deep.set(this.size, level.holeColor, level.armColor);
     if (this.hole) this.scene.remove(this.hole.obj);
     const size = Math.max(0.5, hole * 0.72);
-    this.hole = { obj: makeHole(level.holeColor, size * 0.92).obj, size }; this.hole.obj.position.y = 0.05; this.scene.add(this.hole.obj);
+    this.hole = { obj: (this.skin ? makeMiddle(this.skin, size) : makeHole(level.holeColor, size * 0.92)).obj, size }; this.hole.obj.position.y = 0.05; this.scene.add(this.hole.obj);
     this.ships.clear(); this.fields.skip();
     this.overview();
   }

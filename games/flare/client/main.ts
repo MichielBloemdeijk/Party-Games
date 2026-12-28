@@ -25,7 +25,8 @@ import { Tale } from "./tale.ts";
 import { Replay, heatOf, type Known } from "./replay.ts";
 import { CampaignScreen } from "./campaign.ts";
 import { CAMPAIGN_HELP } from "./campaign-hud.ts";
-import { FlareMusic, sceneOf } from "./music.ts";
+import { FlareMusic, SPACE, sceneOf } from "./music.ts";
+import { SKINS, skinOf } from "./skins/index.ts";
 import { FlareHud, standardHelp, sunsHelp, cardText, type Label } from "./hud.ts";
 import { initTones, tone } from "./sounds.ts";
 import { X, Z } from "./look.ts";
@@ -53,6 +54,9 @@ const seat = () => state.seats.indexOf(me) + 1;
 const mine = () => (plan && plan.serial === state.serial && state.phase === "playing" && state.players.get(me)?.alive ? plan : null);
 const myTurn = () => { const p = mine(); return !!p && !p.locked; };
 const NONE: number[] = Array(SIZE).fill(0);
+/** The skin of this match. `?skin=` shows another one, only for you. A campaign is always in space. */
+const wish = new URLSearchParams(location.search).get("skin");
+const skin = () => (camp.on ? null : SKINS[wish && wish in SKINS ? wish as keyof typeof SKINS : skinOf(content!)]);
 /** The numbers of this mode. */
 const numbers = (): Content => (rules ??= tuned(content!, state.mode));
 /** The galaxy before the round that was just played. The server changes it at once, but the film still has to show how that went. */
@@ -368,7 +372,7 @@ const musical = () => tune.on && !document.hidden && (watch || !!state.players.g
 
 // ---------------------------------------------------------------- every frame
 
-let last = performance.now(), hoverKey = "", lastClock = 0, watched = "";
+let worn: ReturnType<typeof skin> = null, last = performance.now(), hoverKey = "", lastClock = 0, watched = "";
 function frame(now: number): void {
   requestAnimationFrame(frame);
   if (!camp.round.frame) view.pace(now - last);
@@ -379,6 +383,7 @@ function frame(now: number): void {
   if (!content) return;
   if (state.land.length < SIZE || !state.seats.length) return;
   camp.read();
+  if (worn !== skin()) { worn = skin(); view.wear(worn); music.wear(worn?.music ?? SPACE); dirty = true; }
   // The other game has the screen, so it also gets the graphics card.
   if (camp.round.frame) { music.quiet(); menu?.update(state as never, menuContent(content!), me); return; }
   const self = state.players.get(me), mode = content.modes[state.mode], films = !camp.on && !!mode;

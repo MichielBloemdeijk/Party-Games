@@ -1,5 +1,6 @@
 import { audioState, speaker, volume } from "../../../core/client/audio.ts";
 
+// Every skin plays the same tune with its own scale, height, instruments and patterns.
 // One theme that travels through the whole match. The beat goes on from planning to film and back, and only the instruments change.
 
 export type PieceId = "voyage" | "danger" | "end";
@@ -12,11 +13,14 @@ export interface Note { at: number; pitch: number; duration: number; voice: Voic
 export interface Score { notes: Note[]; length: number; doors: number[] }
 
 /** The seven steps of a scale, in half steps from the keynote. */
-const SCALES = { dorian: [0, 2, 3, 5, 7, 9, 10], minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11] };
-type Scale = keyof typeof SCALES;
+const SCALES = {
+  dorian: [0, 2, 3, 5, 7, 9, 10], minor: [0, 2, 3, 5, 7, 8, 10], major: [0, 2, 4, 5, 7, 9, 11], lydian: [0, 2, 4, 6, 7, 9, 11],
+  mixolydian: [0, 2, 4, 5, 7, 9, 10], harmonic: [0, 2, 3, 5, 7, 8, 11],
+};
+export type Scale = keyof typeof SCALES;
 
 // Melodies as [beat, step of the scale, beats it lasts], in bars of four beats. Step 7 is the keynote an octave up.
-type Line = [at: number, step: number, long: number][];
+export type Line = [at: number, step: number, long: number][];
 /** What you recognise: two leaps up into the open, one after the other, and a slow fall back. */
 export const HOOK: Line = [[0, 0, 1.5], [1.5, 4, 0.5], [2, 8, 1.5], [3.5, 7, 0.5], [4, 6, 1], [5, 4, 1], [6, 5, 2]];
 const THEME: Line = [...HOOK,
@@ -32,8 +36,19 @@ const FORM: { line: Line; roots: number[] }[] = [
 ];
 
 /** How a piece keeps time. Patterns are for one bar: [beat, which note of the chord, beats it lasts]. */
-interface Way { bpm: number; scale: Scale; star: Line; bass: Line; pulse: Line; drum: number[] }
-const WAYS: Record<Exclude<PieceId, "end">, Way> = {
+export interface Way { bpm: number; scale: Scale; star: Line; bass: Line; pulse: Line; drum: number[] }
+/** How one skin plays the tune. */
+export interface Style {
+  /** The keynote of every voice, in half steps. 57 is the A below the middle C. */
+  lead: number; star: number; pad: number; bass: number;
+  /** Where the second half of a beat falls: 0.5 is straight, 0.66 dances. */ swing: number;
+  /** The chords under the four parts of the form, as steps of the scale. Without these they are those of space. */ roots?: number[][];
+  ways: Record<Exclude<PieceId, "end">, Way>;
+  ending: Scale;
+  band: Record<Voice, Sound>;
+  /** Seconds between echoes, how much comes back, and how loud. */ echo: { time: number; again: number; loud: number };
+}
+const WAYS: Style["ways"] = {
   voyage: {
     bpm: 84, scale: "dorian", star: [[0.5, 0, 0.5], [1, 1, 0.5], [1.5, 2, 0.5], [2.5, 1, 0.5], [3, 2, 0.5], [3.5, 3, 0.5]],
     bass: [[0, 0, 3.8]], pulse: [[0, 0, 0.45], [1, 0, 0.45], [1.5, 0, 0.45], [2, 1, 0.45], [3, 0, 0.45], [3.5, 0, 0.45]], drum: [0, 2],
@@ -44,31 +59,33 @@ const WAYS: Record<Exclude<PieceId, "end">, Way> = {
     bass: [[0, 0, 1.4], [1.5, 0, 0.9], [2.5, 0, 0.5], [3, 1, 0.9]], pulse: [0, 0.5, 1, 1.5, 2, 2.5, 3, 3.5].map((b): Line[number] => [b, b === 3 ? 1 : 0, 0.4]), drum: [0, 1.5, 2, 3],
   },
 };
-const LEAD = 57, STAR = 69, PAD = 57, BASS = 45;
 
 const pitchOf = (scale: Scale, step: number) => 12 * Math.floor(step / 7) + SCALES[scale][((step % 7) + 7) % 7];
 /** Steps from the keynote: itself, the fifth, and the third and the fifth above that. The higher chords start below, so that they all stay close together. */
 const low = (root: number) => (root > 3 ? root - 7 : root), inChord = (root: number, n: number) => low(root) + [0, 4, 9, 11][n];
 
 /** Writes out one piece. It starts and ends on the beat, so it can go round. */
-export function score(id: PieceId): Score {
+export function score(id: PieceId, style: Style = SPACE): Score {
+  const { lead: LEAD, star: STAR, pad: PAD, bass: BASS, swing, ending } = style;
   const notes: Note[] = [], doors: number[] = [];
-  const write = (beat: number) => (voice: Voice, at: number, pitch: number, long: number, loud = 1, first?: boolean) => { notes.push({ at: at * beat, pitch, duration: long * beat, voice, loud, ...(first ? { first } : {}) }); };
+  const late = (b: number) => { const f = b % 1; return b - f + (f < 0.5 ? f * 2 * swing : swing + (f - 0.5) * 2 * (1 - swing)); };
+  const write = (beat: number) => (voice: Voice, at: number, pitch: number, long: number, loud = 1, first?: boolean) => { notes.push({ at: late(at) * beat, pitch, duration: (late(at + long) - late(at)) * beat, voice, loud, ...(first ? { first } : {}) }); };
   const done = (length: number): Score => ({ notes: notes.sort((a, b) => a.at - b.at), length, doors });
   if (id === "end") {
     // The same two leaps in major. The second one gets to the top and stays there.
     const beat = 60 / 92, add = write(beat);
-    for (const [at, step, long] of [[0, 0, 1.5], [1.5, 4, 0.5], [2, 8, 1], [3, 9, 1], [4, 11, 4]] as Line) add("lead", at, LEAD + pitchOf("major", step), long);
+    for (const [at, step, long] of [[0, 0, 1.5], [1.5, 4, 0.5], [2, 8, 1], [3, 9, 1], [4, 11, 4]] as Line) add("lead", at, LEAD + pitchOf(ending, step), long);
     for (const [at, root, long] of [[0, 0, 2], [2, 4, 2], [4, 0, 4]] as Line) {
-      add("bass", at, BASS + pitchOf("major", inChord(root, 0)), long);
-      for (const n of [0, 1, 2]) add("pad", at, PAD + pitchOf("major", inChord(root, n)), long);
+      add("bass", at, BASS + pitchOf(ending, inChord(root, 0)), long);
+      for (const n of [0, 1, 2]) add("pad", at, PAD + pitchOf(ending, inChord(root, n)), long);
     }
-    for (let i = 0; i < 6; i++) add("star", 4.5 + i * 0.5, STAR + pitchOf("major", inChord(0, i % 4)), 0.5);
+    for (let i = 0; i < 6; i++) add("star", 4.5 + i * 0.5, STAR + pitchOf(ending, inChord(0, i % 4)), 0.5);
     return done(8 * beat);
   }
-  const way = WAYS[id], beat = 60 / way.bpm, add = write(beat);
+  const way = style.ways[id], beat = 60 / way.bpm, add = write(beat);
   let bar = 0;
-  for (const { line, roots } of FORM) {
+  for (const [part, { line, roots: usual }] of FORM.entries()) {
+    const roots = style.roots?.[part] ?? usual;
     const from = bar * 4;
     doors.push(from * beat);
     line.forEach(([at, step, long]) => add("lead", from + at, LEAD + pitchOf(way.scale, step), long, 1, at % 16 === 0));
@@ -86,7 +103,7 @@ export function score(id: PieceId): Score {
 }
 
 /** One instrument: how loud each overtone is, how loud all of it is, and how it starts and dies out. */
-interface Sound { tones: number[]; gain: number; attack: number; /** Stays loud until the end, like a horn. Otherwise it dies out, like a string. */ hold?: boolean; /** Glides down this much, for a drum. */ drop?: number }
+export interface Sound { tones: number[]; gain: number; attack: number; /** Stays loud until the end, like a horn. Otherwise it dies out, like a string. */ hold?: boolean; /** Glides down this much, for a drum. */ drop?: number }
 const BAND: Record<Voice, Sound> = {
   lead: { tones: [1, 0.45, 0.3, 0.12, 0.05], gain: 0.062, attack: 0.06, hold: true },
   star: { tones: [1, 0, 0.12, 0, 0.04], gain: 0.02, attack: 0.004 },
@@ -95,8 +112,7 @@ const BAND: Record<Voice, Sound> = {
   pulse: { tones: [1, 0.8, 0.5, 0.3, 0.15], gain: 0.05, attack: 0.006 },
   drum: { tones: [1, 0.15], gain: 0.12, attack: 0.004, drop: 3 },
 };
-/** Seconds between echoes, how much comes back, and how loud. */
-const ECHO = { time: 0.36, again: 0.4, loud: 0.3 };
+export const SPACE: Style = { lead: 57, star: 69, pad: 57, bass: 45, swing: 0.5, ways: WAYS, ending: "major", band: BAND, echo: { time: 0.36, again: 0.4, loud: 0.3 } };
 
 const waves = new WeakMap<Sound, PeriodicWave>();
 /** All overtones in one wave, so that a note needs only one oscillator. */
@@ -105,8 +121,8 @@ function waveOf(c: BaseAudioContext, s: Sound): PeriodicWave {
   if (!w) waves.set(s, w = c.createPeriodicWave(new Float32Array(s.tones.length + 1), new Float32Array([0, ...s.tones])));
   return w;
 }
-export function strike(out: AudioNode, at: number, n: Note): void {
-  const c = out.context, s = BAND[n.voice], o = c.createOscillator(), g = c.createGain(), hz = 440 * 2 ** ((n.pitch - 69) / 12), end = at + n.duration, peak = s.gain * n.loud, attack = Math.min(s.attack, n.duration * 0.4);
+export function strike(out: AudioNode, at: number, n: Note, style: Style = SPACE): void {
+  const c = out.context, s = style.band[n.voice], o = c.createOscillator(), g = c.createGain(), hz = 440 * 2 ** ((n.pitch - 69) / 12), end = at + n.duration, peak = s.gain * n.loud, attack = Math.min(s.attack, n.duration * 0.4);
   o.setPeriodicWave(waveOf(c, s));
   o.frequency.setValueAtTime(hz * (s.drop ?? 1), at);
   if (s.drop) o.frequency.exponentialRampToValueAtTime(hz, at + 0.07);
@@ -119,7 +135,7 @@ export function strike(out: AudioNode, at: number, n: Note): void {
   o.start(at); o.stop(end);
 }
 /** Everything goes through one fader, with an echo as wide as space. */
-export function mixer(c: BaseAudioContext, to: AudioNode): { out: GainNode; fader: GainNode; nodes: AudioNode[] } {
+export function mixer(c: BaseAudioContext, to: AudioNode, { echo: ECHO }: Style = SPACE): { out: GainNode; fader: GainNode; nodes: AudioNode[] } {
   const fader = c.createGain(), out = c.createGain(), delay = c.createDelay(1), back = c.createGain(), wet = c.createGain();
   delay.delayTime.value = ECHO.time; back.gain.value = ECHO.again; wet.gain.value = ECHO.loud;
   out.connect(fader).connect(to);
@@ -161,6 +177,9 @@ export class FlareMusic {
   private id: PieceId | null = null;
   private piece: Score | null = null;
   private readonly pieces = new Map<PieceId, Score>();
+  /** What plays now: another skin starts the piece again. */
+  private style: Style = SPACE;
+  wear(style: Style): void { if (style === this.style) return; this.quiet(0.12); this.style = style; this.pieces.clear(); this.id = null; }
   private mix: ReturnType<typeof mixer> | null = null;
   private start = 0;
   private index = 0;
@@ -184,7 +203,7 @@ export class FlareMusic {
       this.quiet(0.12);
       this.id = id; this.index = 0;
       let piece = this.pieces.get(id);
-      if (!piece) this.pieces.set(id, piece = score(id));
+      if (!piece) this.pieces.set(id, piece = score(id, this.style));
       this.piece = piece;
     }
     if (!this.piece) return;
@@ -195,7 +214,7 @@ export class FlareMusic {
     if (!this.mix) {
       // Go on with the next part, and not somewhere in the middle of a bar.
       const was = notes[this.index]?.at ?? length, door = this.index ? doors.find((d) => d >= was) ?? 0 : 0;
-      this.mix = mixer(s.c, s.to);
+      this.mix = mixer(s.c, s.to, this.style);
       this.start = now + WAIT[id] - door; this.index = notes.findIndex((n) => n.at >= door); this.singing = false;
     }
     for (;;) {
@@ -205,7 +224,7 @@ export class FlareMusic {
       this.index++;
       const on = plays(n.voice, scene);
       if (n.voice === "lead" && id !== "end") { this.singing = on && (this.singing || !!n.first); if (!this.singing) continue; }
-      if (on && at >= now - 0.03) strike(this.mix.out, Math.max(at, now), n);
+      if (on && at >= now - 0.03) strike(this.mix.out, Math.max(at, now), n, this.style);
     }
   }
 }

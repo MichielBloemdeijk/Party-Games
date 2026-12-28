@@ -4,7 +4,8 @@ import { AROUND, LAND, PLANETS, SIZE, distance, isOpen } from "../map.ts";
 import { BIT, BUILD, type Cells, type Improvement } from "../rules.ts";
 import { makeBuilding, type Kind } from "./art.ts";
 import { ADD, FLOOR, LIGHT, Many, SHARED, X, Z, clamp, clock, ease, grainMap, mix, pop, shared } from "./look.ts";
-import { bakeModel, modelMaterial } from "./models.ts";
+import { bakeModel, bodyMaterial, modelMaterial } from "./models.ts";
+import type { Place, Skin } from "./skins/skin.ts";
 
 /** Each kind of star is different in kind, not only in colour. */
 interface Kin { size: number; color: THREE.Color; /** Towards the edge of the ball. */ edge: THREE.Color; /** How bright the surface is. */ power: number; /** Dark spots, 0..1. */ spots: number; /** How deep the grains are. */ grain: number; /** How far the light reaches, and how strong. */ wide: number; halo: number; /** Arcs of fire. */ arcs: number }
@@ -21,6 +22,7 @@ export const ORBITS = [0.66, 0.84, 0.99];
 /** Colours of planets: two of the ground, and whether it has stripes. */
 const PALETTES: [string, string, number][] = [["#8fa7b8", "#4c5a70", 0], ["#3f8fd0", "#58b06a", 0], ["#d8b48a", "#a0623c", 1], ["#b98ac8", "#6a4a9a", 1], ["#d8e4ea", "#86a8bc", 0], ["#c06a48", "#6e3426", 0], ["#e8c878", "#b87a3a", 1]];
 const WORLDS = PALETTES.map(([a, b, stripes]) => ({ a: new THREE.Color(a), b: new THREE.Color(b), stripes }));
+const PLACE: Record<number, Place> = { [LAND.SUN]: "sun", [LAND.NEBULA]: "nebula", [LAND.GIANT]: "giant", [LAND.DWARF]: "dwarf" };
 const PARTS: Record<Improvement, Kind> = { mine: "mine", shield: "shield", fort: "fort", gate: "gate" };
 
 interface World { i: number; radius: number; angle: number; speed: number; size: number; look: number; built: Improvement | null; born: number }
@@ -64,7 +66,9 @@ export class Stars {
   /** The light of the star below a battle. */ readonly glow = new THREE.Color();
   private c = new THREE.Color(); private e = new THREE.Color();
 
-  constructor() {
+  /** In a skin a place is a model instead of a ball of fire. */
+  private bodies: Record<Place | "hot", Many<"at" | "turn" | "tint" | "state">> | null = null; private spots: Many<"at" | "turn" | "tint" | "lamp"> | null = null;
+  constructor(private skin: Skin | null = null) {
     const card = new THREE.PlaneGeometry(2, 2);
     // A star is one flat card that looks at the camera, and every pixel works out where it hits the ball. So it is perfectly round from any distance.
     const FACE = "vec3 V = cameraPosition - at.xyz; float D = length(V); V /= D; vec3 R = normalize(cross(vec3(0., 1., 0.), V)), U = cross(V, R);";
@@ -166,8 +170,13 @@ export class Stars {
           float foot = smoothstep(.16, 0., n.y), sweep = pow(.5 + .5 * sin(n.y * 5. - t * 1.6), 8.);
           gl_FragColor = vec4((c.rgb * .8 + .2) * (rim * .75 + cell * .06 + foot * .7 + sweep * .05) * min(c.a, 1.4) + vec3(.35, .75, 1.) * war * (rim * 2.2 + cell * (.5 + .5 * n4(q * .1 + t * .2).r) + foot), 1.); }`,
     }), 160, { at: 4, tint: 4 }, 4);
-    this.built = Object.fromEntries((["core", "mine", "shield", "fort", "gate"] as Kind[]).map((k) => [k, new Many(bakeModel(makeBuilding(k).obj), modelMaterial(), k === "core" ? 24 : 200, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0)])) as never;
+    this.built = Object.fromEntries((["core", "mine", "shield", "fort", "gate"] as Kind[]).map((k) => [k, new Many(bakeModel(skin ? skin.building(k) : makeBuilding(k).obj), modelMaterial(skin), k === "core" ? 24 : 200, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0)])) as never;
     this.obj.add(this.orbits.mesh, this.ghosts.mesh, this.balls.mesh, this.worlds.mesh, this.gas.mesh, this.halos.mesh, this.fires.mesh, this.domes.mesh, ...Object.values(this.built).map((m) => m.mesh));
+    if (skin) {
+      this.bodies = Object.fromEntries((["sun", "nebula", "giant", "dwarf", "hot"] as const).map((k) => [k, new Many(bakeModel(k === "hot" ? skin.hot() : skin.place(k)), bodyMaterial(skin), k === "hot" ? 60 : SIZE, { at: 4, turn: 4, tint: 4, state: 4 }, 0)])) as never;
+      this.spots = new Many(bakeModel(skin.spot()), modelMaterial(skin), SIZE * ORBITS.length, { at: 4, turn: 4, tint: 4, lamp: 4 }, 0);
+      this.obj.add(this.spots.mesh, ...(Object.values(this.bodies!) as Many<"at">[]).map((m) => m.mesh));
+    }
   }
   private dim = { value: 1 };
 
@@ -188,7 +197,7 @@ export class Stars {
         const radius = ORBITS[p] + (land[i] === LAND.GIANT ? 0.14 : 0), built = kinds[p] ?? null;
         this.planets.push({ i, radius, angle: (i * 2.4 + p * 2.1) % 6.28, speed: 0.16 / radius, size: 0.06 + ((i * 7 + p * 5) % 5) * 0.012, look: (i * 3 + p) % WORLDS.length, built, born: built ? birth(`${i}${built}`) : -9 });
       }
-      if (land[i] === LAND.NEBULA) for (let k = 0; k < (software ? 1 : 3); k++) {
+      if (land[i] === LAND.NEBULA && !this.skin) for (let k = 0; k < (software ? 1 : 3); k++) {
         const a = i * 1.7 + k * 2.3; this.c.set(["#ff5fb0", "#8a5cff", "#38c6c0"][(i + k) % 3]);
         this.gas.set("at", X(i) + Math.cos(a) * 0.35 * k, 0.1 + 0.12 * k, Z(i) + Math.sin(a) * 0.35 * k, 1.15 - k * 0.12); this.gas.set("tint", this.c.r, this.c.g, this.c.b, (i * 0.37 + k * 0.29) % 1); this.gas.next();
       }
@@ -212,7 +221,7 @@ export class Stars {
 
   render(dt: number, camera: THREE.PerspectiveCamera): void {
     const T = clock.value, { c, e, balls, halos, worlds, orbits, domes, fires, ghosts } = this;
-    for (const m of [balls, halos, worlds, orbits, domes, fires, ghosts, ...Object.values(this.built)]) m.clear();
+    for (const m of this.every()) m.clear();
     if (this.set) this.last = this.set;
     this.staged = Number(!!this.set); { const s = this.last; this.roll.value.set(s.ax, 0, s.az, (T - s.since) * s.spin + 1); } this.dim.value = 1 - 0.75 * this.staged;
     for (let i = 0; i < SIZE; i++) {
@@ -233,8 +242,9 @@ export class Stars {
       if (hot > 0.02) { { const k = Math.min(1, hot * 6); c.lerp(HOT, k); e.lerp(BLOOD, k); } } if (ash > 0.02) { c.lerp(COAL, ash); e.lerp(CINDER, ash); } if (white > 0.02) { c.lerp(PALE, white); e.lerp(PALE, white); }
       const power = s.power * (mine || hot > 0.02 ? 1.12 : 0.54) * lit * (1 + 0.35 * thump), wide = (s.wide + hot * (big > 1.04 && !this.staged ? 2.2 : 1)) * (ash > 0.5 ? 0.6 : 1);
       if (hero) this.glow.copy(c).lerp(PALE, 0.25);
-      balls.set("at", x, y0, z, r); balls.set("tint", c.r, c.g, c.b, hero ? power * 0.86 : power); balls.set("edge", e.r, e.g, e.b, hot); balls.set("kin", hero ? own - 1 : own, s.spots, s.grain, cold); balls.next();
-      const glow = s.halo * ((mine ? 1 : 0.28) + 0.7 * hot + (big > 1.04 && hot > 0.1 ? 0.5 : 0)) * Math.min(1.2, big) * lit * (1 - 0.7 * ash) * (1 + 0.5 * thump);
+      if (this.skin) this.body(i, x, y0, z, r * (hero ? 1 : 1.35), hot, ash, cold, mix(0.45, 1, Math.min(1, lit)) * (1 + white * 1.5), hero);
+      else { balls.set("at", x, y0, z, r); balls.set("tint", c.r, c.g, c.b, hero ? power * 0.86 : power); balls.set("edge", e.r, e.g, e.b, hot); balls.set("kin", hero ? own - 1 : own, s.spots, s.grain, cold); balls.next(); }
+      const glow = s.halo * ((mine ? 1 : 0.28) + 0.7 * hot + (big > 1.04 && hot > 0.1 ? 0.5 : 0)) * Math.min(1.2, big) * lit * (1 - 0.7 * ash) * (1 + 0.5 * thump) * (this.skin ? 0.55 * Math.min(1, hot * 2 + white) : 1);
       halos.set("at", x, y0, z, r); halos.set("tint", c.r, c.g, c.b, hero ? glow * 0.6 : glow); halos.set("edge", e.r, e.g, e.b, hero ? 1.7 : Math.max(1.4, wide)); halos.set("look", own, (mine || big > 1.5 ? s.arcs : 0) + 3 * hot * Number(ash < 0.5), hot, this.land[i] === LAND.GIANT && !cold ? (mine ? 1 : 0.4) : hot * 0.5); halos.next();
       if (hot > 0.25 && !this.staged) for (let k = 0; k < 6; k++) { const j = AROUND[i][k]; if (j < 0 || !isOpen(this.land[j]) || !fires.room) continue; const go = clamp(hot * 1.15 - 0.22 + 0.07 * Math.sin(T * 1.3 + k * 2)); fires.set("at", x, z, X(j), Z(j)); fires.set("look", go, own + k * 0.17, (0.35 + 0.75 * hot) * Math.min(1, big) * lit, k % 2 ? 1 : -1); fires.next(); }
     }
@@ -253,6 +263,7 @@ export class Stars {
       const size = p.size * (hero ? 1.6 * this.last.r : 1) * Math.min(1, big) * (blow ? 1.5 * keep : mix(0.55, 1.25, show)) * (1 - this.ash[p.i] * Number(!blow)), dark = this.lit[p.i] * this.far(p.i) * mix(0.62, 1, show);
       if (size < 0.01 || !this.visible(x, y, z, size)) continue;
       const { a: ground, b: detail, stripes } = WORLDS[p.look];
+      if (this.spots) { const m = this.spots; m.set("at", x, y, z, size * 1.3); m.set("turn", p.angle * 3, 0, 0, 0); m.set("tint", 1, 1, 1, Math.min(1, dark)); m.set("lamp", X(p.i), 0.1, Z(p.i), 1); m.next(); continue; }
       worlds.set("at", x, y, z, size);
       worlds.set("a", ground.r * dark, ground.g * dark, ground.b * dark, Z(p.i));
       worlds.set("b", detail.r * dark - stripes * 2, detail.g * dark, detail.b * dark, X(p.i));
@@ -272,7 +283,14 @@ export class Stars {
     for (const [i, at] of this.held) { const war = clamp(1 - (T - at) / 1.6); if (war <= 0) { this.held.delete(i); continue; } if (domes.room && !this.shields.some((d) => d.i === i)) { const q = this.color(this.owners[i]); domes.set("at", X(i), -0.02, Z(i), 0.98 * ease((T - at) * 9)); domes.set("tint", q.r, q.g, q.b, 2 + 1.6 * war); domes.next(); } }
     for (const [i, b] of this.struck) if (T - b.at > 1.6) this.struck.delete(i);
     for (const i of this.scars) if (ghosts.room) { ghosts.set("at", X(i), 0.02, Z(i), 1.75 * this.size(i)); ghosts.set("tint", (i * 0.37) % 1); ghosts.next(); }
-    for (const m of [balls, halos, worlds, orbits, domes, fires, ghosts, ...Object.values(this.built)]) m.done();
+    for (const m of this.every()) m.done();
+  }
+  private every(): { clear(): void; done(): void }[] { return [this.balls, this.halos, this.worlds, this.orbits, this.domes, this.fires, this.ghosts, ...Object.values(this.built), ...(this.bodies ? [this.spots!, ...Object.values(this.bodies)] : [])]; }
+  /** One place of a skin. What is going to burst grows up out of what was there. */
+  private body(i: number, x: number, y: number, z: number, r: number, hot: number, ash: number, cold: number, light: number, hero: boolean): void {
+    const q = this.color(this.owners[i]), mine = Number(this.owners[i] > 0), up = ease(hot * 2.4) * (1 - cold), roll = hero ? this.roll.value.w * 0.35 : 0;
+    const add = (m: Many<"at" | "turn" | "tint" | "state">, size: number) => { if (size < 0.01 || !m.room) return; m.set("at", x, y, z, size); m.set("turn", i * 1.9 + roll, 0, 0, 0); m.set("tint", mine ? q.r : 1, mine ? q.g : 1, mine ? q.b : 1, light); m.set("state", hot, ash, cold, mine); m.next(); };
+    add(this.bodies![PLACE[this.land[i]]], r * (1 - 0.7 * up)); add(this.bodies!.hot, r * up);
   }
   private build(kind: Kind, i: number, x: number, y: number, z: number, size: number, turn: number): void {
     const m = this.built[kind], c = this.color(this.owners[i]);
