@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { FALLING } from "../rules/swapshot.ts";
-import { ALONE, CLIMB, judge, JUMP, MIDDLE, TALL } from "../rules/photo.ts";
+import { ALBUM, ALONE, CLIMB, HIDE, JUMP, judge, MIDDLE, TALL } from "../rules/photo.ts";
 import { CALL, DOWN, UP, WAITING } from "../rules/lift.ts";
 import { ACROSS, aimed, fakes, gateOf, middle, rowAt, safeRow, sizeOf, wild } from "../rules/tiles.ts";
 import { HAND, rival } from "../rules/tooslow.ts";
@@ -192,6 +192,19 @@ describe("Group Photo", () => {
     run(0.1);
     expect([a.score, b.score, c.score]).toEqual([P.middle - 2, P.middle, P.middle - 4]);
     expect(frame.owner).toBe("f1");
+  });
+  it("gives points to who is not there when everybody has to hide", () => {
+    const { s, people: [a, b], run, P } = studio(HIDE);
+    a.x = 0; b.x = s.r - 0.6; s.clock = 0.05;
+    run(0.1);
+    expect([a.score, b.score]).toEqual([0, P.hide]);
+  });
+  it("ends with the album, and only then with the results", () => {
+    const { s, run, P } = studio(CLIMB); s.beat = P.photos - 1; s.clock = 0.05;
+    run(P.look + 0.2);
+    expect(s.clock).toBeLessThanOrEqual(ALBUM); expect(s.phase).toBe("playing");
+    run(P.album + 0.2);
+    expect(s.phase).toBe("results");
   });
   it("a push throws somebody out of the picture", () => {
     const { s, people: [a, b], run, frame } = studio(ALONE);

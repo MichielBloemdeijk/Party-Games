@@ -8,14 +8,16 @@ import { Lamps } from "../../../../core/client/light.ts";
 import { clock, patch } from "../../../../core/client/shade.ts";
 import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { bevel, puck, surface } from "../../../../core/client/surface.ts";
-import { ALONE, CLIMB, inFrame, judge, JUMP, MIDDLE } from "../../rules/photo.ts";
+import { ALBUM, ALONE, CLIMB, HIDE, inFrame, judge, JUMP, MIDDLE, TALL } from "../../rules/photo.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
 import { drawn, G, mat, paint, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { noise } from "./fans.ts";
+import { headOf, wear, type Mood as Look } from "./life.ts";
 import { HOLIDAYS, worn } from "./sets.ts";
+import { Album, caption, type Print } from "./album.ts";
 import { Board } from "./show.ts";
 
 /** The floor of the studio, below the stage. */
@@ -26,13 +28,16 @@ const WISHES: Record<number, { shout: string; means: string; color: string; sign
   [JUMP]: { shout: "Jump!", means: "Be in the air at the flash", color: "#6fdcff", sign: "jump" },
   [ALONE]: { shout: "Just me!", means: "Everybody inside shares the points. Push!", color: "#ff8f7a", sign: "push" },
   [MIDDLE]: { shout: "Middle!", means: "Closest to the middle gets the most", color: "#a8f07a", sign: "aim" },
+  [HIDE]: { shout: "Hide!", means: "Get out of the picture. Push others in!", color: "#d9a8ff", sign: "boo" },
 };
-const TITLES = ["Best day ever", "Nobody was ready", "Granny will love this", "One for the wall", "We look normal", "Smile, they said", "Friends, still", "Take that back"];
-
+/** The row of people is three deep, so that nobody goes through anybody. The rules know nothing about that. */
+const LANES = [0.72, 0, -0.72];
+/** From the click: how many frames there are to get into a pose, and until when everybody stands still. */
+const POSED = 3, FROZEN = 0.45;
 /** A photo studio, with a photographer who doesn't wait and a new holiday on the wall for every picture. The pictures are real. */
 export class PhotoStage extends Stage {
   override readonly fixed = true;
-  override readonly mood: [Mood, StudioOptions] = ["indoor", { look: { key: "#fff1dc", power: 3, from: [-0.42, 0.72, 0.72], sky: "#cfc4ff", ground: "#d08a5a", fill: 1.35, haze: "#3a2a52", hazeFrom: 26, hazeTo: 60, edgePower: 1.2 } }];
+  override readonly mood: [Mood, StudioOptions] = ["indoor", { look: { key: "#fff1dc", power: 3, from: [-0.42, 0.72, 0.72], sky: "#cfc4ff", ground: "#d08a5a", fill: 1.35, haze: "#3a2a52", hazeFrom: 50, hazeTo: 95, edgePower: 1.2 } }];
   private board!: Board; private lamps!: Lamps; private trash: { dispose(): void }[] = [];
   private corners = new THREE.Group(); private dim: THREE.Mesh[] = []; private glow!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private spot!: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
   private man = new THREE.Group(); private arm = new THREE.Group(); private bulb!: THREE.Mesh; private boxes: THREE.MeshBasicMaterial[] = [];
@@ -42,18 +47,20 @@ export class PhotoStage extends Stage {
   /** Which holiday hangs there, which one comes next, and how far the cloth has come down. */
   private place = -1; private next = -1; private down = 0; private start = 0;
   private prints: { o: THREE.Mesh; t: number; free(): void }[] = [];
-  private album = el("div"); private big: HTMLElement | null = null; private shots: { url: HTMLCanvasElement; title: string }[] = [];
+  private book: Album | null = null; private big: HTMLElement | null = null; private shots: Print[] = []; private said = new Set<string>(); private seen = new Map<string, number>();
+  /** The click: frames since then, seconds since then, and who gets rabbit ears from whom. */
+  private click: { n: number; frames: number; t: number; ears: string } | null = null; private ears = new THREE.Group(); private wide = 9; private told = new Map<string, number>(); private keep: HTMLElement | null = null;
   private white = el("div"); private blink = 0; private kick = 0;
-  private points = new Map<string, number>(); private top = ""; private ask = 0; private wish = -1;
-  private eye = { x: 0, d: 12 }; private high = 4.8; private lens = new THREE.PerspectiveCamera(FOV); private pending = 0; private line = new THREE.Group(); private neon!: THREE.Mesh;
+  private points = new Map<string, number>(); private top = ""; private ask = 0; private wish = -1; private first = true; private red = false; private quiet = 0;
+  private eye = { x: 0, d: 12 }; private high = 4.8; private lens = new THREE.PerspectiveCamera(FOV); private line = new THREE.Group(); private neon!: THREE.Mesh;
 
   private frame(): Thing | undefined { for (const t of this.k.state().things.values()) if (t.kind === "frame") return t; return undefined; }
 
   build(): void {
-    this.board = new Board("photo", "12%");
+    this.board = new Board("photo", innerHeight > innerWidth ? "19%" : "12%", true);
     const root = this.root, R = this.k.state().r, g = new THREE.Group(), W = R * 2 + 1.9, H = 8.3, light = this.k.mobile || software; this.start = Math.abs(Math.round((this.frame()?.x ?? 0) * 100)) % HOLIDAYS.length;
     // ---- the studio
-    put(g, G.plane, surface("wood", { color: "#8a5f46", size: 0.5 }), 0, LOW, 2, [60, 1, 34], false); put(g, bevel(60, 14, 0.3, 0.05), surface("bricks", { color: "#7d5a72", second: "#6d4e68" }), 0, 6.4, BACK - 2.6, 1, false); put(g, bevel(60, 0.5, 0.36, 0.05), surface("paint", { color: "#4e3a5e" }), 0, LOW + 0.24, BACK - 2.4, 1, false);
+    put(g, G.plane, surface("wood", { color: "#8a5f46", size: 0.5 }), 0, LOW, 14, [70, 1, 58], false); put(g, bevel(60, 40, 0.3, 0.05), surface("bricks", { color: "#7d5a72", second: "#6d4e68" }), 0, 19.4, BACK - 2.6, 1, false); put(g, bevel(60, 0.5, 0.36, 0.05), surface("paint", { color: "#4e3a5e" }), 0, LOW + 0.24, BACK - 2.4, 1, false);
     put(g, bevel(W + 1.2, 0.14, 5.4, 0.05), surface("wood", { color: "#c08a5c", size: 0.4 }), 0, -0.09, 0.05); put(g, bevel(W + 0.9, 0.85, 5.1, 0.04), surface("wood", { color: "#8a5546", size: 0.6, turn: Math.PI / 2 }), 0, -0.55, 0.05);
     for (let i = 0; i < Math.floor(W); i++) put(g, G.ball, mat("#ffdf9a", { glow: 1.7 }), (i - Math.floor(W) / 2 + 0.5) * ((W + 0.6) / Math.floor(W)), -0.45, 2.63, 0.1, false);
     // A cloth on a roll. It comes all the way to the floor, and goes on under your feet.
@@ -94,8 +101,9 @@ export class PhotoStage extends Stage {
     this.photographer();
     const k = new THREE.Group(), gold = mat("#ffd23e", { metal: 0.3, glow: 0.35 }); put(k, puck(0.33, 0.2, 0.03, 20, 0.38), gold); for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283; put(k, G.cone, gold, Math.cos(a) * 0.32, 0.22, Math.sin(a) * 0.32, [0.12, 0.3, 0.12]); put(k, G.ball, mat("#ff5f7a", { glow: 0.6 }), Math.cos(a) * 0.33, 0.4, Math.sin(a) * 0.33, 0.06); } this.crown = still(k) as THREE.Group; root.add(this.crown);
     this.white.style.cssText = "position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:3";
-    this.album.style.cssText = "position:fixed;pointer-events:none;z-index:4;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));display:none";
-    document.body.append(this.white, this.album);
+    document.body.append(this.white);
+    // Two fingers behind the head of somebody who does not know.
+    const glove = mat("#fffaf0"); for (const q of [-1, 1]) { const o = put(this.ears, new THREE.CapsuleGeometry(0.075, 0.36, 4, 10), glove, q * 0.12, 0.28, 0); o.rotation.z = -q * 0.3; } put(this.ears, G.ball, glove, 0, 0, 0, [0.19, 0.17, 0.13]); put(this.ears, new THREE.CapsuleGeometry(0.09, 0.5, 4, 8), mat("#2f4fa8"), 0, -0.38, -0.02); this.ears.visible = false; root.add(this.ears);
     this.hang(this.start); this.down = 1;
   }
   private sag(k: number): number { return 5.75 - (1 - k * k) * 0.45; }
@@ -109,7 +117,7 @@ export class PhotoStage extends Stage {
     put(this.arm, new THREE.CapsuleGeometry(0.11, 0.55, 4, 10), w, 0, 0.35, 0); put(this.arm, G.ball, skin, 0, 0.75, 0, 0.13); put(this.arm, puck(0.035, 0.7, 0.01, 8), dark, 0, 1.05, 0); put(this.arm, puck(0.2, 0.06, 0.02, 20, 0.34), brass, 0, 1.4, 0); this.bulb = put(this.arm, G.ball, mat("#fff2c0", { glow: 1.4 }), 0, 1.5, 0, [0.2, 0.1, 0.2], false); this.arm.position.set(-0.42, 1.05, 0); this.arm.rotation.z = 0.5; 
     const b = new THREE.Group(); b.add(still(body), this.arm); b.position.set(0.75, 0, 0.75); b.rotation.y = 0.25; m.userData.body = b; m.add(still(cam), b); m.position.set(0, LOW + 0.3, 3.7); m.scale.setScalar(0.88); this.root.add(m);
   }
-  override dispose(): void { this.board.dispose(); this.white.remove(); this.album.remove(); this.big?.remove(); for (const p of this.prints) p.free(); for (const t of this.trash) t.dispose(); }
+  override dispose(): void { this.board.dispose(); this.white.remove(); this.book?.dispose(); this.big?.remove(); this.keep?.remove(); for (const p of this.prints) p.free(); for (const t of this.trash) t.dispose(); }
 
   /** Paints another holiday. */
   private hang(n: number): void {
@@ -123,35 +131,72 @@ export class PhotoStage extends Stage {
     return still(g);
   }
 
+  /** Which of the three rows somebody stands in. You are in front when there is room, and whoever you stand on decides for you. */
+  private lane(a: Actor, p: Player, dt: number): void {
+    const s = this.k.state(), under = s.players.get(p.hold), own = a.own; let z: number;
+    if (under) { const u = this.k.actor(p.hold); z = (u?.own.deep ?? 0) + 0.1; }
+    else {
+      if ((own.think = (own.think ?? 0) - dt) < 0 && this.k.state().clock > 0) {
+        own.think = 0.12; const like = a.id === this.k.me ? 0 : p.tag % 3; let best = own.lane ?? like, low = 1e9;
+        for (let i = 0; i < 3; i++) {
+          let cost = (i === (own.lane ?? like) ? 0 : 0.5) + (i === like ? 0 : 0.2);
+          for (const [id, q] of s.players) { const o = id !== a.id && q.inGame && q.alive && !s.players.has(q.hold) ? this.k.actor(id) : undefined; if (o && (o.own.lane ?? q.tag % 3) === i && Math.abs(q.z - p.z) < 1.3) cost += Math.max(0, 1.5 - Math.abs(q.x - p.x)) * 2; }
+          if (cost < low) { low = cost; best = i; }
+        }
+        own.lane = best;
+      }
+      z = LANES[own.lane ?? 1];
+    }
+    own.deep = own.deep === undefined ? z : own.deep + (z - own.deep) * Math.min(1, dt * 9); a.hero.obj.position.z += own.deep;
+  }
   override player(a: Actor, p: Player, pose: HeroPose): void {
-    const s = this.k.state(), f = this.frame(), live = s.phase === "playing", look = s.clock < 0 && live, soon = s.clock < 1.1 && live && f && inFrame(p, f), down = Math.PI / 2;
-    a.own.head = p.meter && !look ? [0.35, 0.4] : undefined;
-    // Everybody smiles at the camera, and turns a little when walking.
+    const s = this.k.state(), f = this.frame(), live = s.phase === "playing", look = s.clock < 0 && live, down = Math.PI / 2, own = a.own, over = s.phase === "results", click = this.click; if (!f) return;
+    this.lane(a, p, pose.dt);
+    const near = live && !look && s.clock < 1.1, inside = inFrame(p, f), air = !p.hold, eye = s.players.get(this.k.me), mine = a.id === this.k.me;
+    // Names only of who stands close to you, and nobody's while they fall or during a photo.
+    own.head = look || over || p.stun > 0 || (!mine && (air || !eye || (Math.hypot(p.x - eye.x, p.z - eye.z) > 2.4))) ? [-999, 0] : p.meter ? [0.35, 0.4] : undefined;
+    // Everybody looks at the camera, and turns a little when walking.
     pose.aim = Math.abs(p.mx) > 0.8 && !look ? (p.mx > 0 ? 0.45 : Math.PI - 0.45) : down;
-    if (!p.hold && p.stun <= 0) { pose.body = f?.v === JUMP || look ? "cheer" : "fall"; if (look || f?.v === JUMP) pose.spin = Math.sin(a.x * 3 + p.tag) * 0.35; }
-    else if (look || soon) { if (p.meter) pose.arms = "up"; else pose.body = "cheer"; }
-    if (p.stun > 0) { pose.lean = 0.7 * (p.vx * Math.cos(pose.aim) >= 0 ? 1 : -1); pose.body = "fall"; }
-    // Whoever carries others has a hard time.
-    if (p.meter && !look) pose.spin = Math.sin(this.time * 19 + a.x) * 0.07 * Math.min(4, p.meter);
-    pose.flash = Math.max(pose.flash, Math.min(0.55, p.meter * 0.18)) * (look ? 0.4 : 1);
+    let face: Look | null = null; const turn = Math.sin(a.x * 3 + p.tag);
+    if (air && p.stun <= 0) { pose.body = "fall"; if (f.v === JUMP) pose.body = "cheer"; }
+    else if (look || (near && inside && f.v !== HIDE)) { if (p.meter) pose.arms = "up"; else pose.body = "cheer"; }
+    if (p.stun > 0) { pose.lean = 0.7 * (p.vx * Math.cos(pose.aim) >= 0 ? 1 : -1); pose.body = "fall"; face = "shock"; }
+    if (p.meter && !look) { pose.spin = Math.sin(this.time * 19 + a.x) * 0.07 * Math.min(4, p.meter); face = p.meter > 1 || near ? "squeeze" : null; }
+    if (look) {
+      // What everybody looks like in the picture depends on what happened to them.
+      if (p.stun > 0) { face = "panic"; pose.lean = 0.9 * Math.sign(p.vx || 1); pose.spin = turn; }
+      else if (!inside) { const to = f.x > p.x ? 1 : -1; face = "laugh"; pose.body = "stand"; if (Math.abs(p.x - f.x) < f.r + 1.3 && f.v !== HIDE) { pose.aim = to > 0 ? 0.5 : Math.PI - 0.5; pose.lean = 0.55; pose.arms = "up"; } else if (f.v === HIDE) pose.arms = "up"; else face = "sad"; }
+      else if (f.v === HIDE) { face = p.tag % 2 ? "shock" : "panic"; pose.body = p.tag % 3 ? "stand" : "fall"; pose.arms = "up"; pose.aim = down + turn * 0.7; }
+      else if (f.v === JUMP) { if (air) { face = (["laugh", "happy", "cool", "laugh"] as const)[p.tag % 4]; pose.body = p.tag % 2 ? "cheer" : "fall"; pose.spin = turn * 0.5; pose.lean = p.tag % 3 ? 0 : -0.4; } else { face = "shock"; pose.body = "stand"; } }
+      else if (f.v === CLIMB) { if (air) { face = "panic"; pose.lean = 0.5 * Math.sign(p.mx || turn); } else if (p.meter) face = "squeeze"; else if (a.id === f.owner) face = "cool"; else face = s.players.has(p.hold) ? "happy" : "sad"; }
+      else if (a.id === f.owner) face = f.v === ALONE ? "cool" : "happy";
+      else { face = f.v === ALONE ? "squeeze" : "laugh"; pose.body = "stand"; pose.arms = "up"; pose.aim = p.x < f.x ? 0.7 : Math.PI - 0.7; pose.lean = 0.3; }
+      if (click) pose.dt = click.frames < POSED ? 0.3 : click.t < FROZEN ? 0.0005 : pose.dt;
+    }
+    pose.flash = look ? 0 : Math.max(pose.flash, Math.min(0.2, p.meter * 0.07));
+    if (over) face = p.place === 1 ? "laugh" : null;
+    wear(a, p, this.k.content(), face);
   }
 
   override update(dt: number): void {
     super.update(dt); this.board.update(dt);
     const s = this.k.state(), f = this.frame(), P = this.k.content().photo.main, me = s.players.get(this.k.me), size = this.k.content().world.main.size;
     if (!f) return;
-    const live = s.phase === "playing", left = s.clock, look = live && left < 0, near = live && left < 3 && !look, w = WISHES[f.v] ?? WISHES[CLIMB];
+    const live = s.phase === "playing", left = s.clock, look = live && left < 0, album = live && left <= ALBUM, near = live && left < 3 && !look, w = WISHES[f.v] ?? WISHES[CLIMB];
     // What it would be worth right now. Ten times in a second is enough.
     if (live && !look && (this.ask -= dt) < 0) { this.ask = 0.1; const j = judge(s.players, f, P, size); this.points = j.points; this.top = j.top; }
     this.board.clock(live && !look ? (left <= 3 ? (Math.ceil(left * 10) / 10).toFixed(1) : `${Math.ceil(left)}`) : null, Math.ceil(left), near);
-    this.board.say(live && !look && me?.inGame ? this.hint(me, f, w.means) : "");
-    if (live && !look && this.wish !== s.beat) { this.wish = s.beat; if (s.beat === 0) this.shout(f); }
+    this.board.say(live && !look && me?.inGame ? this.hint(me, f, dt) : "");
+    // The word of the click can be here before the clock is.
+    if (this.click) { const c = this.click; if (look) c.frames++; c.t += dt; if (c.t > 0.6 && (!look || c.n)) { if (c.n) this.bright(false); this.click = null; } }
+    if (live && !look && this.wish !== s.beat) { this.wish = s.beat; }
+    if (live && s.beat === 0 && this.first && s.timer > 1.15) { this.first = false; this.shout(f); }
 
     // The frame, and the dark outside of it
     const e = Math.min(1, dt * 8), cx = this.corners.userData, r = (cx.r ??= f.r) as number; cx.r += (f.r - r) * e; cx.x = (cx.x ?? f.x) + (f.x - (cx.x ?? f.x)) * e; const x = cx.x as number, R = s.r + 6, beat = near ? Math.max(0, (left % 1) - 0.7) : 0;
     for (const c of this.corners.children) { const d = c.userData; c.position.set(x + d.x * cx.r * (1 + beat * 0.12), d.y ? this.high : 0.12, 0.95); c.scale.setScalar(1 + beat); }
-    this.corners.visible = this.glow.visible = live && !look; const [l, m, t] = this.dim; for (const o of this.dim) o.visible = live && !look; l.position.set((x - cx.r - R) / 2, 4, 0.9); l.scale.set(Math.max(0.01, x - cx.r + R), 8, 0.02); m.position.set((x + cx.r + R) / 2, 4, 0.9); m.scale.set(Math.max(0.01, R - x - cx.r), 8, 0.02); t.position.set(x, this.high / 2 + 4, 0.9); t.scale.set(cx.r * 2, 8 - this.high, 0.02);
-    this.glow.position.x = x; this.glow.position.z = 0.1; this.glow.scale.set(cx.r * 2, 1, 2.4); this.glow.material.color.set(w.color); this.glow.material.opacity = near ? 0.4 + 0.2 * Math.sin(this.time * 14) : 0.28;
+    this.corners.visible = this.glow.visible = live && !look; const hide = f.v === HIDE; if (this.red !== hide) { this.red = hide; const m = mat(hide ? "#ff6a7a" : WHITE, { glow: 1.1 }); this.corners.traverse((o) => { if (o instanceof THREE.Mesh) o.material = m; }); } const [l, m, t] = this.dim; for (const o of this.dim) o.visible = live && !look && !hide; l.position.set((x - cx.r - R) / 2, 4, 0.9); l.scale.set(Math.max(0.01, x - cx.r + R), 8, 0.02); m.position.set((x + cx.r + R) / 2, 4, 0.9); m.scale.set(Math.max(0.01, R - x - cx.r), 8, 0.02); t.position.set(x, this.high / 2 + 4, 0.9); t.scale.set(cx.r * 2, 8 - this.high, 0.02);
+    this.glow.position.x = x; this.glow.position.z = 0.1; this.glow.scale.set(cx.r * 2, 1, 2.4); this.glow.material.color.set(hide ? "#ff4f64" : w.color); this.glow.material.opacity = near ? 0.4 + 0.2 * Math.sin(this.time * 14) : 0.28;
     this.spot.visible = live && !look && f.v === MIDDLE; this.spot.position.set(x, this.high / 2, -0.8); this.spot.scale.set(0.16, this.high, 0.03); this.spot.material.opacity = 0.35 + 0.15 * Math.sin(this.time * 7);
 
     // The photographer runs along, dives behind the camera, and holds up the light.
@@ -165,88 +210,103 @@ export class PhotoStage extends Stage {
     for (const [i, c] of this.cards.entries()) { c.t += dt; const k = Math.min(1, Math.max(0, c.t - 0.35 - i * 0.12) * 3.2); c.o.visible = this.next < 0 && k > 0; c.o.rotation.x = -1.5 * (1 - k) ** 2 + Math.sin(k * Math.PI) * 0.12 * k; c.o.rotation.z = Math.sin(this.time * 1.3 + i * 2) * 0.012; }
     this.prints.forEach((p, i) => { p.t += dt; const k = Math.min(1, p.t * 2.4); p.o.scale.setScalar(k * (2 - k)); p.o.rotation.z = Math.sin(this.time * 1.1 + i * 1.9) * 0.05 + Math.sin(p.t * 7) * 0.4 * Math.exp(-p.t * 2.2); });
 
-    const best = this.k.actor(look ? f.owner : this.top); this.crown.visible = live && !!best?.alive && (f.v !== ALONE || look || this.top !== ""); if (best) { this.crown.position.set(best.x, best.z + 2.32 * size + Math.sin(this.time * 4) * 0.05, best.y); this.crown.rotation.y = this.time * 1.5; }
-    // At the end you get all of them.
-    if (s.phase === "lobby" || s.phase === "countdown") { if (this.prints.length || this.shots.length) { for (const p of this.prints) { p.free(); p.o.removeFromParent(); } this.prints = []; this.shots = []; this.album.replaceChildren(); } this.wish = -1; }
-    this.showAlbum(s.phase === "results");
-    if (!look && this.big && s.phase === "playing") this.putAway();
+    const best = this.k.actor(look ? f.owner : this.top); this.crown.visible = live && !!best?.alive && (look ? f.owner : this.top) !== ""; if (best) { this.crown.position.set(best.x, best.z + 2.36 * size + Math.sin(this.time * 4) * 0.05, best.y + (best.own.deep ?? 0)); this.crown.rotation.y = this.time * 1.5; }
+    // Rabbit ears, only for the picture.
+    const poor = look && this.click?.ears ? this.k.actor(this.click.ears) : undefined; this.ears.visible = !!poor && !album; if (poor) { const h = headOf(poor), v = this.at; if (h) { h.getWorldPosition(v); this.ears.position.set(v.x + 0.12, v.y + 0.86 * size, v.z - 0.3); this.ears.rotation.z = -0.12; } }
+    // Whoever is not in the picture sees on the floor where it is.
+    if (live && !look && me?.inGame && me.alive && !me.ghost) { const out = !inFrame(me, f), z = (this.k.actor(this.k.me)?.own.deep ?? 0) as number, y = Math.max(0, z);
+      if (f.v !== HIDE ? out : !out) { const to = f.v === HIDE ? (me.x < f.x ? f.x - f.r - 0.6 : f.x + f.r + 0.6) : me.x < f.x ? f.x - f.r + 0.6 : f.x + f.r - 0.6, d = Math.sign(to - me.x), far = Math.abs(to - me.x); if (far > 1.2) this.k.marks.line(me.x + d * 0.8, y + 0.15, me.x + d * Math.min(far, 4.5), y + 0.15, w.color, { width: 0.42, urgent: 0.7, y: 0.05 }); } }
+    if (s.phase === "lobby" || s.phase === "countdown") { if (this.prints.length || this.shots.length) { for (const p of this.prints) { p.free(); p.o.removeFromParent(); } this.prints = []; this.shots = []; this.seen.clear(); this.said.clear(); } this.wish = -1; this.first = true; }
+    // At the end everybody looks at all of them, and the best one stays next to who won.
+    if (album && !this.book && this.shots.length) { this.putAway(); this.book = new Album(this.shots, this.shy(), P.album, (x) => sound(x, 0.5)); } else if (!album && this.book) { this.book.dispose(); this.book = null; }
+    this.book?.update(dt); this.winner(s.phase === "results");
+    if (!look && this.big && live) this.putAway();
   }
-  private hint(p: Player, f: Thing, means: string): string {
+  private bright(on: boolean): void { this.white.style.transition = on ? "none" : "opacity .28s"; this.white.style.opacity = on ? "1" : "0"; }
+  private at = new THREE.Vector3();
+  /** Who was in the fewest pictures, if that is really few. */
+  private shy(): { name: string; color: string } | null {
+    let who = "", low = 1e9, all = 0; for (const [id, p] of this.k.state().players) if (p.inGame && !p.ghost) { const n = this.seen.get(id) ?? 0; all++; if (n < low) { low = n; who = id; } }
+    const p = this.k.state().players.get(who); return p && all > 2 && low < this.shots.length - 2 ? { name: p.name, color: this.k.color(who) } : null;
+  }
+  /** Every line helps you once, for a few seconds. After that you know it. */
+  private hint(p: Player, f: Thing, dt: number): string {
     if (p.ghost) return "";
-    if (!inFrame(p, f)) return p.x < f.x ? "Get in the picture  ▶" : "◀  Get in the picture";
-    const s = this.k.state(), n = this.points.get(this.k.me) ?? 0;
-    if (s.clock < 2.6 && f.v === CLIMB && !p.hold) return "Land before the flash!";
-    if (s.clock < 2.6 && f.v === JUMP) return s.clock > 0.45 ? "Wait for it..." : "Now!";
-    if (f.v === ALONE && s.clock < 4) { let many = 0; for (const q of s.players.values()) if (q.alive && q.inGame && inFrame(q, f)) many++; return many > 1 ? `${many} people inside. ${n} each!` : "Just you. Keep them out!"; }
-    return s.beat < 4 || s.clock > 5 ? means : "";
+    const s = this.k.state(), inside = inFrame(p, f), say = (key: string, line: string, long = 4) => { const n = this.told.get(key) ?? 0; if (n > long) return ""; this.told.set(key, n + dt); return line; };
+    if (f.v === HIDE) return inside ? say("hide", "Get out of the picture!") : "";
+    if (!inside) return say("in", p.x < f.x ? "Get in the picture  ▶" : "◀  Get in the picture");
+    if (s.clock < 2.6 && f.v === CLIMB && !p.hold) return say("land", "Land before the flash!");
+    if (s.clock < 2.6 && f.v === JUMP) return s.clock > 0.45 ? say("wait", "Wait for it...") : say("now", "Now!", 2);
+    if (f.v === ALONE && s.clock < 4) { let many = 0; for (const q of s.players.values()) if (q.alive && q.inGame && inFrame(q, f)) many++; return many > 1 ? say("many", `${many} people inside. Push!`) : ""; }
+    return "";
   }
   /** Says what the next picture has to be. */
-  private shout(f: Thing): void { const w = WISHES[f.v] ?? WISHES[CLIMB]; this.board.call(w.shout, f.n ? "Last one. Double points!" : w.means, w.color, 1.9, w.sign); sound("whistle", 0.25, 1.3); }
+  private shout(f: Thing): void { this.quiet = this.time + 2.1; const w = WISHES[f.v] ?? WISHES[CLIMB]; this.board.call(w.shout, f.n ? "Last one. Double points!" : w.means, w.color, 1.9, w.sign); sound("whistle", 0.25, 1.3); }
 
   // ---------------------------------------------------------------- real pictures
 
-  /** The part of the screen inside the frame, right after it was drawn. Then it is printed, with what everybody got. */
+  /** The part of the screen inside the frame, right after it was drawn. The points are not in it: those are only for the first look. */
   private snap(n: number): void {
     const game = document.getElementById("game") as HTMLCanvasElement | null, f = this.frame(); if (!game || !f) return;
     const cam = this.lens, s = this.k.state(), size = this.k.content().world.main.size, v = new THREE.Vector3(), at = (x: number, y: number) => { v.set(x, y, 0).project(cam); return [(v.x * 0.5 + 0.5) * innerWidth, (0.5 - v.y * 0.5) * innerHeight] as const; };
-    let top_ = 2.4; for (const q of s.players.values()) if (q.alive && q.inGame && inFrame(q, f)) top_ = Math.max(top_, q.z + 2.1 * size);
-    const r = f.r + 0.35, [l0, t0] = at(f.x - r, Math.max(top_ + 0.5, r * 1.35)), [r0, b0] = at(f.x + r, -0.5), l = Math.max(0, l0), t = Math.max(0, t0), w = Math.min(innerWidth, r0) - l, h = Math.min(innerHeight, b0) - t; if (w < 20 || h < 20) return;
-    const people = [...s.players].filter(([, p]) => p.alive && p.inGame).map(([id, p]) => { const [x, y] = at(p.x, p.z + 1.95 * size); return { id, x: (x - l) / w, y: (y - t) / h, n: this.points.get(id) ?? 0 }; }).filter((q) => q.n > 0 && q.x > 0 && q.x < 1);
-    const last = !!f.n, wish = f.v, top = f.owner;
+    let high = 2.4; for (const q of s.players.values()) if (q.alive && q.inGame && inFrame(q, f)) high = Math.max(high, q.z + 2.1 * size);
+    const r = f.r + 0.35, [l0, t0] = at(f.x - r, Math.max(high + (f.owner ? 1 : 0.6), r * (f.v === HIDE ? 0.95 : 1.35))), [r0, b0] = at(f.x + r, f.v === HIDE ? -0.45 : -0.65), l = Math.max(0, l0), t = Math.max(0, t0), w = Math.min(innerWidth, r0) - l, h = Math.min(innerHeight, b0) - t; if (w < 20 || h < 20) return;
+    const inside = [...s.players].filter(([, p]) => p.alive && p.inGame && inFrame(p, f)).sort(([, a], [, b]) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x)); for (const [id] of inside) this.seen.set(id, (this.seen.get(id) ?? 0) + 1);
+    const people = inside.map(([id, p]) => { const [x, y] = at(p.x, p.z + 1.95 * size); return { id, x: (x - l) / w, y: (y - t) / h, n: this.points.get(id) ?? 0 }; }).filter((q) => q.n > 0 && q.x > 0 && q.x < 1);
+    const last = !!f.n, wish = f.v, top = f.owner, name = (test: (p: Player) => boolean) => inside.filter(([, p]) => test(p)).map(([, p]) => p.name), tall = Math.round((high - 2.1 * size) / (TALL * size));
+    const about = { wish, n, top: s.players.get(top)?.name ?? "", inside: name(() => true), air: name((p) => !p.hold), floor: name((p) => !!p.hold), low: name((p) => p.meter > 0 && !s.players.has(p.hold)), tall: inside.length ? tall : 0 };
     queueMicrotask(() => {
       this.man.visible = this.line.visible = true;
-      const sx = game.width / innerWidth, W = 640, H = Math.round((W * h) / w), c = document.createElement("canvas"), edge = 26, foot = 92; c.width = W + edge * 2; c.height = H + edge + foot; const g = c.getContext("2d")!;
-      g.fillStyle = "#fffaf0"; g.fillRect(0, 0, c.width, c.height); g.filter = "brightness(1.12) contrast(1.1) saturate(1.12)"; g.drawImage(game, l * sx, t * sx, w * sx, h * sx, edge, edge, W, H); g.filter = "none";
+      const sx = game.width / innerWidth, W = 720, H = Math.round((W * h) / w), c = document.createElement("canvas"), edge = 26, foot = 96; c.width = W + edge * 2; c.height = H + edge + foot; const g = c.getContext("2d")!;
+      g.fillStyle = "#fffaf0"; g.fillRect(0, 0, c.width, c.height); g.filter = "brightness(1.14) contrast(1.14) saturate(1.14)"; g.drawImage(game, l * sx, t * sx, w * sx, h * sx, edge, edge, W, H); g.filter = "none";
       const k = g.createRadialGradient(edge + W / 2, edge + H * 0.5, H * 0.35, edge + W / 2, edge + H * 0.5, W * 0.75); k.addColorStop(0, "#fff6d818"); k.addColorStop(1, "#2a103c70"); g.fillStyle = k; g.fillRect(edge, edge, W, H);
-      g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle"; const px = 46;
-      for (const q of people) { const x = edge + Math.max(0.07, Math.min(0.93, q.x)) * W, y = edge + Math.max(0.07, q.y) * H, m = q.id === this.k.me; g.font = `900 ${q.id === top ? px * 1.45 : px}px system-ui, sans-serif`; g.lineWidth = 11; g.strokeStyle = "#0b1030"; g.strokeText(`+${q.n}`, x, y); g.fillStyle = q.id === top ? "#ffcf4d" : m ? "#7dff8f" : WHITE; g.fillText(`+${q.n}`, x, y); }
-      const who = s.players.get(top)?.name, title = top === this.k.me ? "Look at me!" : who && n % 2 ? `${who}, of course` : people.length ? TITLES[(n * 3 + Math.round(Math.abs(f.x) * 10)) % TITLES.length] : wish === JUMP ? "Nobody jumped" : "Where is everybody?";
-      g.fillStyle = "#3a2a4c"; g.font = `800 42px "Segoe Print", "Bradley Hand", "Comic Sans MS", ${"system-ui"}, sans-serif`; g.fillText(title, c.width / 2, edge + H + foot * 0.52, W);
+      g.lineJoin = "round"; g.textAlign = "center"; g.textBaseline = "middle"; const title = caption(about, this.said);
+      g.fillStyle = "#3a2a4c"; g.font = `800 45px "Segoe Print", "Bradley Hand", "Comic Sans MS", ${"system-ui"}, sans-serif`; g.fillText(title, c.width / 2, edge + H + foot * 0.52, W);
       if (last) { g.save(); g.translate(edge + W - 78, edge + 62); g.rotate(0.2); g.fillStyle = "#ff4f64"; g.beginPath(); for (let i = 0; i < 24; i++) { const a = (i / 24) * 6.2832, q = i % 2 ? 50 : 66; g.lineTo(Math.cos(a) * q, Math.sin(a) * q); } g.fill(); g.fillStyle = WHITE; g.font = "900 46px system-ui, sans-serif"; g.fillText("x2", 0, 2); g.restore(); }
-      this.shots.push({ url: c, title }); this.present(c);
+      this.shots.push({ pic: c, wish, tall: wish === CLIMB ? about.tall : 0, late: wish === JUMP && about.air.length ? about.floor[0] ?? "" : "", caught: wish === HIDE ? about.inside[0] ?? "" : "", people: inside.length });
+      this.present(c, people.map((q) => ({ x: (edge + Math.max(0.07, Math.min(0.93, q.x)) * W) / c.width, y: (edge + Math.max(0.07, q.y) * H) / c.height, text: `+${q.n}`, color: q.id === top ? "#ffcf4d" : q.id === this.k.me ? "#7dff8f" : WHITE, big: q.id === top })));
     });
   }
-  /** First everybody sees it, big. Then it goes to the line. */
-  private present(c: HTMLCanvasElement): void {
-    this.big?.remove(); const b = (this.big = el("div")), up = innerHeight > innerWidth, tall = c.height / c.width, w = Math.min(innerWidth * (up ? 0.88 : 0.5), (innerHeight * (up ? 0.55 : 0.74)) / tall), turn = ((this.shots.length * 37) % 9) - 4;
-    b.style.cssText = `position:fixed;z-index:4;left:50%;top:${up ? 44 : 50}%;width:${w}px;pointer-events:none;translate:-50% -50%;rotate:${turn}deg`; c.style.cssText = "display:block;width:100%;border-radius:6px;box-shadow:0 14px 50px #0b0618b0, 0 2px 0 #00000030"; b.append(c); document.body.append(b);
-    b.animate([{ transform: "translateY(75vh) rotate(26deg) scale(.5)" }, { transform: "translateY(-3vh) rotate(-4deg) scale(1.05)", offset: 0.7 }, { transform: "none" }], { duration: 480, easing: "cubic-bezier(.2, .8, .3, 1)", delay: 180, fill: "backwards" }); setTimeout(() => sound("zip", 0.4), 180);
+  /** First everybody sees it, big, with the points. Then it goes to the line. */
+  private present(c: HTMLCanvasElement, points: { x: number; y: number; text: string; color: string; big: boolean }[]): void {
+    this.big?.remove(); const b = (this.big = el("div")), up = innerHeight > innerWidth, tall = c.height / c.width, w = Math.min(innerWidth * (up ? 0.9 : 0.6), (innerHeight * (up ? 0.55 : 0.76)) / tall), turn = ((this.shots.length * 37) % 7) - 3;
+    b.style.cssText = `position:fixed;z-index:4;left:${up ? 50 : 46}%;top:${up ? 44 : 52}%;width:${w}px;pointer-events:none;translate:-50% -50%;rotate:${turn}deg`; c.style.cssText = "display:block;width:100%;border-radius:6px;box-shadow:0 14px 50px #0b0618b0, 0 2px 0 #00000030"; b.append(c); document.body.append(b);
+    for (const [i, q] of points.entries()) { const o = el("b", {}, q.text), s = Math.max(q.big ? 28 : 21, (w / 772) * (q.big ? 66 : 46)); o.style.cssText = `position:absolute;left:${q.x * 100}%;top:${q.y * 100}%;translate:-50% -50%;font:900 ${s}px/1 var(--title);color:${q.color};-webkit-text-stroke:${s * 0.24}px #0b1030;paint-order:stroke fill`; b.append(o); o.animate([{ transform: "scale(0)" }, { transform: "scale(1.35)", offset: 0.6 }, { transform: "none" }], { duration: 260, delay: 780 + i * 45, fill: "backwards" }); }
+    b.animate([{ transform: "translateY(75vh) rotate(26deg) scale(.5)" }, { transform: "translateY(-3vh) rotate(-4deg) scale(1.05)", offset: 0.7 }, { transform: "none" }], { duration: 420, easing: "cubic-bezier(.2, .8, .3, 1)", delay: 380, fill: "backwards" }); setTimeout(() => sound("zip", 0.4), 380);
   }
   private putAway(): void {
-    const b = this.big; if (!b) return; this.big = null; const c = b.firstChild as HTMLCanvasElement, n = this.prints.length;
+    const b = this.big; if (!b) return; this.big = null; const c = b.firstChild as HTMLCanvasElement; for (const o of [...b.children].slice(1)) o.remove(); const n = this.prints.length;
     const a = b.animate([{ transform: "none", opacity: 1 }, { transform: "translateY(-34vh) scale(.16)", opacity: 0.9 }], { duration: 330, easing: "cubic-bezier(.5, 0, .9, .6)" }); a.onfinish = () => b.remove();
     // And there it hangs.
     const P = this.k.content().photo.main, map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; const h = 1.45, w = (h * c.width) / c.height, g = new THREE.PlaneGeometry(w, h).translate(0, -h / 2 + 0.06, 0), m = solid({ map, roughness: 0.6, side: THREE.DoubleSide }), o = new THREE.Mesh(g, m), k = P.photos > 1 ? (n / (P.photos - 1)) * 2 - 1 : 0; o.position.set(k * (this.k.state().r - 0.6), this.sag(k * 0.9), BACK + 0.5); o.castShadow = true;
     put(o, bevel(0.1, 0.26, 0.09, 0.02), mat(["#ff8f7a", "#7fd6ff", "#ffd36a"][n % 3]), 0, 0.02, 0.03, 1, false); this.line.add(o); this.prints.push({ o, t: 0, free: () => { map.dispose(); g.dispose(); m.dispose(); } });
   }
-  private albumFor = "";
-  private showAlbum(on: boolean): void {
-    this.album.style.display = on && this.shots.length ? "block" : "none"; if (!on) { this.albumFor = ""; return; }
-    if (this.big) { this.big.remove(); this.big = null; }
-    const up = innerHeight > innerWidth, n = this.shots.length, key = `${n}${innerWidth}`; if (!n || key === this.albumFor) return; this.albumFor = key;
-    // A hand full of pictures, in the corner below the order of this round. Or above it, when that is long.
-    let many = 0; for (const p of this.k.state().players.values()) if (p.inGame) many++;
-    const w = up ? Math.min(96, innerWidth / 4.6) : Math.min(innerWidth * 0.115, innerHeight * 0.205) * (many > 6 ? 0.75 : 1), room = up ? innerWidth * 0.94 : innerWidth * 0.47, from = up ? innerWidth * 0.03 : innerWidth * 0.52, step = Math.min(w * 0.92, (room - w) / Math.max(1, n - 1)), high = many > 6 && !up;
-    this.album.style.inset = high ? "8px 0 auto" : "auto 0 calc(12px + env(safe-area-inset-bottom))";
-    this.album.replaceChildren(...this.shots.map((q, i) => { const d = el("div"), slim = Math.min(1, (0.86 * q.url.width) / q.url.height), k = n > 1 ? (i / (n - 1)) * 2 - 1 : 0; d.style.cssText = `position:absolute;${high ? "top" : "bottom"}:${(high ? k * k : 1 - k * k) * w * 0.12}px;left:${from + (room - w - step * (n - 1)) / 2 + i * step + (w * (1 - slim)) / 2}px;width:${w * slim}px;rotate:${(high ? -1 : 1) * k * 7 + ((i * 37) % 5) - 2}deg`; q.url.style.boxShadow = "0 6px 18px #0b061890"; d.append(q.url); d.animate([{ transform: "translateY(60vh) rotate(40deg)" }, { transform: "translateY(-14px)", offset: 0.75 }, { transform: "none" }], { duration: 520, delay: 1300 + i * 130, fill: "backwards", easing: "cubic-bezier(.2, .8, .3, 1)" }); return d; }));
+  /** One picture stays in view with the order of this round: on the side of the winner, never on top of the names. */
+  private winner(on: boolean): void {
+    if (!on) { this.keep?.remove(); this.keep = null; return; }
+    this.big?.remove(); this.big = null; if (this.keep || !this.shots.length) return;
+    const up = innerHeight > innerWidth, best = [...this.shots].sort((a, b) => b.tall + b.people * 0.3 - a.tall - a.people * 0.3)[0], b = (this.keep = el("div")), slim = Math.min(1, best.pic.width / best.pic.height); b.append(best.pic); best.pic.style.cssText = "display:block;width:100%;border-radius:5px;box-shadow:0 10px 30px #0b061890";
+    b.style.cssText = `position:fixed;z-index:4;pointer-events:none;left:${up ? 4 : 1.8}%;top:${up ? 12 : 17}%;width:${(up ? 31 : 15.5) * (0.6 + 0.4 * slim)}%;rotate:-6deg`; document.body.append(b);
+    b.animate([{ transform: "translateX(-60vw) rotate(-40deg)" }, { transform: "translateX(8px)", offset: 0.75 }, { transform: "none" }], { duration: 560, delay: 1500, fill: "backwards", easing: "cubic-bezier(.2, .8, .3, 1)" });
   }
 
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot {
-    const s = this.k.state(), f = this.frame(), up = innerHeight > innerWidth, R = s.r, aspect = innerWidth / innerHeight, fx = f?.x ?? 0, fr = f?.r ?? 3, size = this.k.content().world.main.size;
+    const s = this.k.state(), f = this.frame(), up = innerHeight > innerWidth, R = s.r, aspect = innerWidth / innerHeight, fx = f?.x ?? 0, fr = f?.r ?? 3, size = this.k.content().world.main.size, live = s.phase === "playing";
     // The higher they climb, the higher the picture.
     let head = 0; if (f) for (const q of s.players.values()) if (q.alive && q.inGame && Math.abs(q.x - f.x) < f.r + 1) head = Math.max(head, q.z + 2 * size); this.high += (Math.max(4.4, Math.min(7.6, head + 0.6)) - this.high) * 0.05;
-    const tall = this.high + (up ? 2.1 : 2.75), d = overview ? 14 : up ? Math.min(22, Math.max(tall / 2 / HALF, (fr + 0.55) / HALF / aspect)) : Math.max(tall / 2 / HALF, (fr + 2.6) / HALF / aspect), see = HALF * aspect * d;
-    let x = 0;
-    if (!overview) {
-      const room = Math.max(0, see * (up ? 1 : 0.62) - fr - 0.45); x = fx - Math.max(-room, Math.min(room, fx));
-      if (s.clock > 1.3 && self?.inGame) { const reach = see * (up ? 0.77 : 0.72); x = Math.max(at.x - reach, Math.min(at.x + reach, x)); }
-      const most = Math.max(0, R + 2.4 - see); if (!up) x = Math.max(-most, Math.min(most, x));
-    }
+    // The part of the screen without the scores and the buttons. What matters has to be in there.
+    const from_ = up ? -0.96 : -0.94, to_ = up ? 0.96 : 0.72, part = (to_ - from_) / 2, mid = (to_ + from_) / 2;
+    // First the whole stage, so that you see where to go. Then closer, with you and the frame both in view.
+    const P = this.k.content().photo.main, hide = f?.v === HIDE, wideNow = overview || s.phase === "countdown" || (hide && !up && live) || (live && s.clock > (s.beat ? P.every - 1.3 : P.first - 2.2));
+    let lo = fx - fr - 0.5, hi = fx + fr + 0.5; if (wideNow) { lo = -R - 0.3; hi = R + 0.3; } else if (hide && self?.inGame) { lo = at.x < fx ? -R - 0.3 : Math.min(fx, at.x) - 1; hi = at.x < fx ? Math.max(fx, at.x) + 1 : R + 0.3; } else if (self?.inGame && live && s.clock > 0) { lo = Math.min(lo, at.x - 1.2); hi = Math.max(hi, at.x + 1.2); }
+    const tall = this.high + (up ? 2.1 : 2.75), d = Math.max(tall / 2 / HALF, Math.min(60, (hi - lo) / 2 / part / HALF / aspect)), see = HALF * aspect * d;
+    const x = (lo + hi) / 2 - mid * see;
     // On a phone held upright there is a lot of wall. That is where the prints hang.
-    this.line.position.set(up ? fx * 0.6 : 0, up ? 3.9 : 0, 0); this.line.scale.setScalar(1); this.neon.position.x = this.eye.x; this.neon.visible = up;
-    const e = this.eye; e.x += (x - e.x) * 0.07; e.d += (d - e.d) * 0.08; const y = HALF * e.d - (up ? 3.7 : 1.65), from: [number, number, number] = [e.x * 0.98, y + 0.95, e.d], to: [number, number, number] = [e.x, y, 0];
+    this.line.position.set(up ? fx * 0.6 : 0, up ? 3.9 : 0, 0); this.neon.position.x = this.eye.x; this.neon.visible = up; this.neon.scale.setScalar(Math.max(1.5, this.eye.d * 0.085)); this.neon.position.y = Math.max(10.4, this.eye.d * 0.4); const m = this.neon.material as THREE.MeshBasicMaterial; m.opacity += ((up && this.time < this.quiet ? 0.12 : 1) - m.opacity) * 0.15;
+    // Nothing moves while everybody stands still for the picture.
+    const e = this.eye, still_ = live && s.clock < 0; if (!still_) { e.x += (x - e.x) * 0.075; e.d += (d - e.d) * 0.075; } const y = HALF * e.d * (up ? 0.4 : 1) - (up ? 0 : 1.65), from: [number, number, number] = [e.x * 0.98, y + 0.95, e.d], to: [number, number, number] = [e.x, y, 0];
     const c = this.lens; if (c.aspect !== aspect) { c.aspect = aspect; c.updateProjectionMatrix(); } c.position.set(...from); c.lookAt(...to); c.updateMatrixWorld();
-    if (this.pending && s.clock < 0 && this.pending === s.beat) { const n = this.pending; this.pending = 0; this.man.visible = this.line.visible = false; this.snap(n); }
+    if (this.click && this.click.n && this.click.frames >= POSED) { const n = this.click.n; this.click.n = 0; this.man.visible = this.line.visible = false; this.snap(n); this.bright(false); }
     return { from, to };
   }
 
@@ -254,21 +314,21 @@ export class PhotoStage extends Stage {
     const F = this.k.fx, mine = "id" in f && f.id === this.k.me, near = mine ? 1 : 0.4, a = "id" in f ? this.k.actor(f.id) : undefined;
     if (f.k === "hit") {
       if (f.power < 1.2) { if (mine) play("hit", 0.15); return true; }
-      if (a) { a.flash = 0.6; a.hero.act("hit"); } F.burst(f.x, f.y + 0.8, 0.5, 8, WHITE, { speed: 5, size: 0.2 }); F.burst(f.x, f.y + 0.8, 0.5, 5, "#ffcf5a", { speed: 6, up: 4 }); play("hit", near, 1); if (mine) { F.shake(0.25); navigator.vibrate?.(60); } return true;
+      if (a) { a.flash = 0.6; a.hero.act("hit"); } const z = (a?.own.deep ?? 0) as number; if (this.k.state().clock > 0.5) { F.smoke(f.x - Math.cos(f.a) * 0.4, f.y + 0.8, z + 0.2, 3, "#fff6e8", { a: f.a, cone: 0.5, speed: 5, up: 0.8, size: 0.3, life: 0.35, alpha: 0.75 }); F.star(f.x - Math.cos(f.a) * 0.45, f.y + 1, z + 0.5, 0.9, "#ffe27a", 0.16); } play("hit", near, 1); if (mine) { F.shake(0.25); navigator.vibrate?.(60); } return true;
     }
     if (f.k !== "do") return false;
     if (f.what === "push" || f.what === "miss") { a?.hero.act("throw"); play(f.what === "push" ? "dash" : "throw", near); }
-    if (f.what === "step") { play("chip", near * 0.6); noise("boing", near * 0.35, 1.2 + Math.min(1, f.y * 0.15)); F.burst(f.x, f.y, 0.4, 5, "#ffe27a", { speed: 2.4, up: 2, size: 0.13 }); }
+    if (f.what === "step") { play("chip", near * 0.6); noise("boing", near * 0.35, 1.2 + Math.min(1, f.y * 0.15)); if (this.k.state().clock > 0.5) F.smoke(f.x, f.y + 0.05, (a?.own.deep ?? 0) + 0.3, 3, "#fff6e8", { speed: 1.8, up: 0.4, size: 0.2, life: 0.3, alpha: 0.6 }); }
     if (f.what === "tick") { sound("tick", 1, f.n === 1 ? 1.4 : 1); if (f.n === 1) noise("charge", 0.8); }
-    if (f.what === "aim" && this.k.state().phase === "playing" && this.k.state().beat > 0) { this.next = (this.start + this.k.state().beat) % HOLIDAYS.length; const q = this.frame(); if (q) { sound("zip", 0.3, 1.3); setTimeout(() => { const now = this.frame(); if (now && this.k.state().phase === "playing") this.shout(now); }, 60); } }
+    if (f.what === "aim" && this.k.state().phase === "playing" && this.k.state().beat > 0) { this.next = (this.start + this.k.state().beat) % HOLIDAYS.length; const q = this.frame(); if (q) { sound("zip", 0.3, 1.3); setTimeout(() => { const now = this.frame(); if (now && this.k.state().phase === "playing") this.shout(now); }, 120); } }
     if (f.what === "flash") {
-      const j = this.frame(); if (j) { this.pending = f.n; }
-      sound("shutter", 1); this.blink = 1; this.kick = 1; this.board.hush();
-      // First the picture, then the light.
-      requestAnimationFrame(() => requestAnimationFrame(() => { this.white.style.transition = "none"; this.white.style.opacity = "0.95"; requestAnimationFrame(() => { this.white.style.transition = "opacity .5s"; this.white.style.opacity = "0"; }); }));
+      // Everybody jumps into their pose behind the white, then the picture is taken, and then they stand still for a moment.
+      const s = this.k.state(), j = this.frame(), near_ = [...s.players].filter(([, p]) => j && p.alive && p.inGame && p.hold && !p.meter && inFrame(p, j) && [...s.players.values()].some((q) => q !== p && q.alive && q.inGame && Math.abs(q.x - p.x) < 1.6 && Math.abs(q.z - p.z) < 0.5));
+      this.click = { n: f.n, frames: 0, t: 0, ears: j?.v !== HIDE && near_.length ? near_[(f.n * 5) % near_.length][0] : "" };
+      sound("shutter", 1); this.blink = 1; this.kick = 1; this.board.hush(); this.bright(true);
       navigator.vibrate?.(40);
     }
-    if (f.what === "top") { setTimeout(() => { play(mine ? "win" : "wall", mine ? 0.8 : 0.4); for (const c of ["#ffd23e", WHITE, "#ff6b6b"]) F.burst(f.x, f.y + 1.6, 0.5, 9, c, { speed: 5, up: 7, size: 0.2, life: 0.9 }); }, 250); }
+    if (f.what === "top") setTimeout(() => play(mine ? "win" : "wall", mine ? 0.8 : 0.4), 700);
     return true;
   }
   override buttons(p: Player): [string, string] { return this.k.state().clock < 0 || p.ghost ? ["", ""] : ["Jump", "Push"]; }
@@ -276,7 +336,7 @@ export class PhotoStage extends Stage {
   override ready(p: Player, b: 0 | 1): number { return b ? 1 - p.dashCd / this.k.content().photo.main.pause : 1; }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override plate(p: Player): string {
-    const s = this.k.state(), f = this.frame(); if (s.phase !== "playing" || s.clock < 0 || !f || !inFrame(p, f)) return "";
+    const s = this.k.state(), f = this.frame(); if (s.phase !== "playing" || s.clock < 0 || !f || (f.v !== HIDE && !inFrame(p, f))) return "";
     for (const [id, q] of s.players) if (q === p) { const n = this.points.get(id) ?? 0; return n ? `+${n}` : ""; }
     return "";
   }

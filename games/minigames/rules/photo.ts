@@ -5,7 +5,7 @@ import type { Entry } from "../spec.ts";
 import { Mini, type Moves } from "./mini.ts";
 
 // Seen from the side: x is left and right, z is height, and y is always 0. state.r = half the width.
-// state.beat = how many photos there are, state.clock = seconds until the next one, or below 0 while everybody looks at the last one.
+// state.beat = how many photos there are, state.clock = seconds until the next one, or below 0 while everybody looks at the last one, and from ALBUM down while they look at all of them.
 // Player: tag = your number, from 1, hold = whom you stand on ("floor" or "box" too, "" in the air), dashCd = seconds until the next push, meter = how many stand on you.
 // Thing "frame": what is in the picture, x and r. v = what the photographer wants, one of WISHES. n = 1 when it counts double. owner = who was the best at the flash.
 // Thing "box": something to climb on, z = how high it is.
@@ -13,7 +13,9 @@ import { Mini, type Moves } from "./mini.ts";
 export const TALL = 1.32;
 const GRAVITY = 27;
 /** What the photographer can want. */
-export const CLIMB = 0, JUMP = 1, ALONE = 2, MIDDLE = 3;
+export const CLIMB = 0, JUMP = 1, ALONE = 2, MIDDLE = 3, HIDE = 4;
+/** The clock starts here when all photos are taken and the album opens. */
+export const ALBUM = -50;
 
 export const inFrame = (p: Pick<Player, "x">, f: Pick<Thing, "x" | "r">) => Math.abs(p.x - f.x) < f.r;
 
@@ -30,6 +32,9 @@ export function judge(players: Iterable<[string, Player]>, f: Thing, P: Entry<"p
     for (const [id, p] of inside) if (f.v === JUMP ? !p.hold : p.hold) points.set(id, (f.v === JUMP ? P.air : Math.round(P.low + (p.z / (TALL * size)) * P.head)) + (id === top ? P.top : 0));
     // Whoever carries a tower earned something as well: everybody above counts for everybody below.
     if (f.v === CLIMB) for (const [, p] of inside) for (let on = standing.get(p.hold), k = 0; on && k < 12; on = standing.get(on.hold), k++) for (const [id, q] of inside) if (q === on) points.set(id, points.get(id)! + P.carry);
+  } else if (f.v === HIDE) {
+    // The only picture that you don't want to be in.
+    for (const id of points.keys()) if (!inside.some(([o]) => o === id)) points.set(id, P.hide);
   } else if (f.v === ALONE) {
     for (const [id] of inside) points.set(id, Math.max(1, Math.round(P.pot / inside.length)));
     if (inside.length === 1) top = inside[0][0];
@@ -77,10 +82,10 @@ export const photoMoves: Moves = {
   ground: (s) => ({ r: s.r, edge: "open", still: s.clock < 0, people: [...s.players.values()].filter((p) => p.inGame), solids: [...s.things.values()].filter((t) => t.kind === "box").map((t) => ({ x: t.x, y: t.z, r: t.r })) }),
 };
 
-/** A photographer who wants something else in every picture: climb, jump, be alone, or be in the middle. */
+/** A photographer who wants something else in every picture: climb, jump, be alone, be in the middle, or not be there at all. */
 export class Photo extends Mini {
   private get P() { return this.sim.content.photo.main; }
-  get limit() { return this.P.first + this.P.every * this.P.photos + this.P.look * this.P.photos + 2; }
+  get limit() { return this.P.first + this.P.every * this.P.photos + this.P.look * this.P.photos + this.P.album + 2; }
   private frame!: Thing;
   private box!: Thing;
   private done = -1;
@@ -93,9 +98,9 @@ export class Photo extends Mini {
     this.box = this.sim.add("box", { r: 0.7, z: 0.85 });
     // It starts and ends with a tower. In between everything comes by before anything comes back.
     while (this.wishes.length < Math.max(0, this.P.photos - 2)) {
-      const three = [JUMP, ALONE, MIDDLE]; for (let i = 2; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [three[i], three[j]] = [three[j], three[i]]; }
-      if (three[0] === this.wishes.at(-1)) three.push(three.shift()!);
-      this.wishes.push(...three);
+      const all = [JUMP, ALONE, MIDDLE, HIDE]; for (let i = all.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [all[i], all[j]] = [all[j], all[i]]; }
+      if (all[0] === this.wishes.at(-1)) all.push(all.shift()!);
+      this.wishes.push(...all);
     }
     this.wishes = [CLIMB, ...this.wishes.slice(0, Math.max(0, this.P.photos - 2)), CLIMB];
     this.s.clock = this.P.first; this.aim();
@@ -111,9 +116,9 @@ export class Photo extends Mini {
   /** Where the next picture is, and what it has to be. Everybody can see that, and run. */
   private aim(): void {
     const f = this.frame, wish = this.wishes[Math.min(this.s.beat, this.wishes.length - 1)], last = this.s.beat >= this.P.photos - 1, was = f.x;
-    f.owner = ""; f.v = wish; f.n = last ? 1 : 0; f.r = this.wide * (wish === ALONE ? this.P.small : 1);
+    f.owner = ""; f.v = wish; f.n = last ? 1 : 0; f.r = wish === HIDE ? this.s.r - this.P.free * Math.max(1, this.s.r / this.P.stage) : this.wide * (wish === ALONE ? this.P.small : 1);
     const most = this.s.r - f.r;
-    for (let i = 0; i < 12; i++) { f.x = last ? 0 : (this.rng() * 2 - 1) * most; if (Math.abs(f.x - was) > most * 0.5) break; }
+    for (let i = 0; i < 12; i++) { f.x = last || wish === HIDE ? 0 : (this.rng() * 2 - 1) * most; if (Math.abs(f.x - was) > most * 0.5) break; }
     this.slide = wish === MIDDLE ? (this.rng() < 0.5 ? -1 : 1) : 0;
     this.box.x = Math.max(1 - this.s.r, Math.min(this.s.r - 1, f.x + (this.rng() * 2 - 1) * f.r * 0.7));
     this.sim.do("aim", "", f.x, 0, 0, wish);
@@ -126,7 +131,7 @@ export class Photo extends Mini {
     for (const [o, q] of S.up()) {
       const dx = (q.x - p.x) * side;
       if (o === id || dx < -0.2 || dx > P.reach || Math.abs(q.z - p.z) > 1.1) continue;
-      q.vx += side * P.push * S.W.push * (this.frame.v === ALONE ? P.wild : 1); q.vz = 3; q.z += 0.02; q.stun = 0.35; hit = true;
+      q.vx += side * P.push * S.W.push * (this.frame.v === ALONE || this.frame.v === HIDE ? P.wild : 1); q.vz = 3; q.z += 0.02; q.stun = 0.35; hit = true;
       S.emit({ k: "hit", id: o, x: q.x, y: q.z, a: side < 0 ? Math.PI : 0, power: 1.5 });
     }
     S.do(hit ? "push" : "miss", id, p.x, p.z, p.aim);
@@ -139,7 +144,9 @@ export class Photo extends Mini {
     if (s.clock < 0) {
       s.clock -= dt;
       if (s.clock < -P.look) {
-        if (s.beat >= P.photos) { this.done = s.timer; s.clock = 9; } else { s.clock = P.every; this.aim(); }
+        if (s.clock <= ALBUM ? s.clock < ALBUM - P.album : s.beat >= P.photos && P.album <= 0) this.done = s.timer;
+        else if (s.clock <= ALBUM) return;
+        else if (s.beat >= P.photos) { s.clock = ALBUM; S.do("album", "", 0, 0); } else { s.clock = P.every; this.aim(); }
       }
       return;
     }
@@ -182,6 +189,15 @@ export class Photo extends Mini {
     const air = p.hold === "", others = S.up().filter(([o]) => o !== id).map(([o, q]) => ({ o, q, dx: q.x - p.x, d: Math.abs(q.x - p.x) }));
     const near = others.filter(({ q, d }) => d < P.reach && Math.abs(q.z - p.z) < 1).sort((x, y) => x.d - y.d)[0];
     const shove = (way: number) => { b.mx = Math.sign(way) * 0.5; b.b = true; b.a = false; };
+    if (F.v === HIDE) {
+      // Out of the picture, on the side that is closest or that looks empty. And whoever stands more to the middle has to go in.
+      if (!b.wait) { const at = p.x + (this.rng() - 0.5) * 6 * (1.2 - skill); b.wait = at < F.x ? -1 : 1; }
+      const side = b.wait < 0 ? -1 : 1, spot = F.x + side * (s.r - 0.6 - (p.tag % 3) * 0.35), dx = spot - p.x, out = Math.abs(p.x - F.x) > F.r;
+      b.mx = Math.max(-1, Math.min(1, dx * 2));
+      if (near && p.dashCd <= 0 && near.dx * side < 0 && Math.abs(near.q.x - F.x) > F.r - 1.2 && this.rng() < (s.clock < 2.5 ? 0.05 + skill * 0.2 : 0.03)) shove(near.dx);
+      else if (!air && !out && near && near.dx * dx > 0 && this.rng() < 0.05 + skill * 0.1) b.a = true;
+      return;
+    }
     if (F.v !== CLIMB) {
       // Everybody has their own place in the picture. Or wants the one in the middle.
       const spot = F.v === JUMP ? F.x + Math.sin(p.tag * 2.4) * F.r * 0.6 : F.x + Math.sin(p.tag * 2.4) * F.r * (1 - skill) * 0.5, dx = spot - p.x;
