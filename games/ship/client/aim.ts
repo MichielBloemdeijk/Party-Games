@@ -34,9 +34,9 @@ export function findAim(state: ShipState, ship: Ship, p: Player, at: At): Aim | 
     pieceOf(q.what).uses?.forEach((w, n) => {
       const [x, y, z] = placed(q, [w.x, w.y, w.z]);
       if (w.does === "map") {
-        // The light above the table counts as something solid, so you never look through it at the chair. When it is your turn it comes before everything.
+        // The light above the table counts as something solid, so you never look through it at the chair. When it is your turn it comes before everything that you see behind it, but next to the chair you can still sit down.
         const d = [x - px, y - at.y, z - eye], l = Math.hypot(...d), along = d[0] * see[0] + d[1] * see[1] + d[2] * see[2], by = Math.sqrt(Math.max(0, l * l - along * along));
-        if (l < REACH + 0.4 && along > 0 && by < (calls() ? 1.1 : 0.62)) test(d[0], d[1], d[2], w.label, { k: "use", id: Number(id), n }, -9);
+        if (l < REACH + 0.4 && along > by * 0.7 && by < (calls() ? 1.1 : 0.62)) test(d[0], d[1], d[2], w.label, { k: "use", id: Number(id), n }, -9);
         return;
       }
       if (Math.hypot(x - px, y - at.y) < REACH + q.size * 0.003) test(x - px, y - at.y, z - eye, w.label, { k: "use", id: Number(id), n });
