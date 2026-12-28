@@ -225,6 +225,14 @@ describe("three on one band", () => {
     expect(matesOf(players, "b", 3).map(([id]) => id)).toEqual(["a", "c"]); expect(matesOf(players, "d", 3).map(([id]) => id)).toEqual(["e", "f"]);
     expect(matesOf(players, "g", 3)).toEqual([]); expect(matesOf(players, "b", 2).map(([id]) => id)).toEqual(["a"]);
   });
+  test("other teams and spectators take no places on a band", () => {
+    const players = new Map("abcdefghi".split("").map((id) => [id, { team: id === "b" ? 2 : 1, inGame: id !== "e" }]));
+    const mates = (id: string) => matesOf(players, id, 3).map(([other]) => other);
+    expect(mates("a")).toEqual(["c", "d"]);
+    expect(mates("g")).toEqual(["f", "h"]);
+    expect(mates("e")).toEqual([]);
+    expect(mates("i")).toEqual([]);
+  });
   test("two have one band, three have half a band each to the knot", () => {
     const { mode } = setup(), at = (p: { x: number; y: number }) => p, two = strandsOf([{ x: 0, y: 0 }, { x: 4, y: 0 }], at), three = strandsOf([{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 0, y: 6 }], at);
     expect(two).toHaveLength(1); expect(tension(two[0], mode)).toBe(0);

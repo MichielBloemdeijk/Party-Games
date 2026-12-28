@@ -11,7 +11,15 @@ interface Body { alive: boolean; fall: number; hang: number }
 export function matesOf<P extends Member>(players: Members<P>, id: string, size: number): [string, P][] {
   const p = players.get(id);
   if (!p?.inGame || !p.team) return [];
-  const team = [...players].filter(([, q]) => q.inGame && q.team === p.team), at = team.findIndex(([q]) => q === id), from = at - (at % size);
+  const team: [string, P][] = [];
+  let from = -1;
+  for (const entry of players) {
+    const [other, q] = entry;
+    if (!q.inGame || q.team !== p.team) continue;
+    if (other === id) from = team.length - (team.length % size);
+    team.push(entry);
+    if (from >= 0 && team.length >= from + size) break;
+  }
   return team.slice(from, from + size).filter(([q]) => q !== id);
 }
 

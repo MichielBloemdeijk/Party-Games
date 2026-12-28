@@ -69,7 +69,13 @@ export class ElasticSim extends Match<Player, Content, PlayerMeta> {
   /** How many people one band ties together. */
   get groupSize(): number { return Math.floor(this.mode.groupSize); }
   private get inGame(): Player[] { return [...this.state.players.values()].filter((p) => p.inGame); }
-  private get people(): number { return this.inGame.filter((p) => !p.bot).length; }
+  private get people(): number {
+    let count = 0;
+    for (const p of this.state.players.values()) if (p.inGame && !p.bot) count++;
+    return count;
+  }
+  /** Every Elastic mode has at least two teams, so a hit check never needs to count them. */
+  override sameTeam(a: Player, b: Player): boolean { return a.team === b.team; }
   /** How many groups there are now. More people than the host expected still get a place. */
   override get teams(): number {
     const { mode, groupSize } = this, bots = Math.min(Math.floor(mode.botGroups), Math.ceil(this.wanted / groupSize));
