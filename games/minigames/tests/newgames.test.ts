@@ -117,7 +117,7 @@ describe("The Last Bitterbal", () => {
     expect(t.owner).toBe("");
   });
   it("is over as soon as the last one is eaten", () => {
-    const { s, people: [a], run, sim } = round("bitterbal", 3, (c) => { c.bitterbal.main.time = 20; }), B = sim.content.bitterbal.main;
+    const { s, people: [a], run, sim } = round("bitterbal", 3, (c) => { c.bitterbal.main.time = 35; }), B = sim.content.bitterbal.main;
     run(B.time - B.last + B.fly + B.hot * 1.8 + 0.3);
     const last = [...s.things.values()].find((o) => o.target === "last")!;
     put(a, last.x + 1, last.y); a.shield = 99;

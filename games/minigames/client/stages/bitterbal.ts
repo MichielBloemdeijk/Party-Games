@@ -284,7 +284,7 @@ export class BitterbalStage extends Stage {
       case "gobble": case "snap": case "snatch":
         pubSound("thud", near, 1); F.shake(0.25 * near + 0.1); F.dust(f.x, f.y, 6, { ...low, speed: 5 }); this.squash(f.x, f.y);
         if (f.what === "gobble") { let size = SIZE, tone = 1; for (const t of this.k.state().things.values()) if (t.kind === "ball" && Math.hypot(t.x - f.x, t.y - f.y) < 2 && t.n < HELD) { tone = t.n === READY || t.n === HOT ? stepOf(this.k.content().bitterbal.main, t.v) : 1; size = SIZE * BIG[tone]; } this.guest.gobble(size, tone); }
-        else if (f.what === "snatch") { this.guest.snatch(f.id); this.shouts.say(f.id, "Caught!", "bad", 1.2); sound("whistle", near, 1.5); if (mine) navigator.vibrate?.(200); } else this.guest.miss();
+        else if (f.what === "snatch") { this.guest.snatch(f.id); this.shouts.say(f.id, "Caught!", "bad", 0.8); sound("whistle", near, 1.5); if (mine) navigator.vibrate?.(200); } else this.guest.miss();
         break;
       case "splat": sound("plop", near, 0.8); F.dust(f.x, f.y, 6, { ...low, speed: 4 }); this.bits.splash(f.x, 0.3, f.y, 9, "#dff4ff", { speed: 4, up: 4, size: 0.1 }); a?.hero.act("land"); break;
       default: return false;
