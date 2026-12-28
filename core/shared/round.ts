@@ -3,6 +3,32 @@ import type { PlayerResult } from "./result.ts";
 
 /** Somebody who has to be in a round, the way they look in the game that asked for it. */
 export interface RoundPlayer { id: string; name: string; color: number; skin: string }
+/**
+ * What a round is about, for everybody who plays it. Whoever asks for the round fills it in, and the game that is played only shows it:
+ * before the start, small during the round, and big at the end.
+ */
+export interface Stake {
+  /** Two to four big words, like "Battle for Grumble". */
+  title: string;
+  /** What follows the name of whoever wins it, like "takes Grumble". */
+  prize: string;
+  /** A short line below the title. */
+  about?: string;
+  /** The colour of what it is about. */
+  color?: string;
+  /** The ids of those who can win it. Left out: everybody. */
+  wants?: string[];
+  /** Who has it already, and keeps it when nobody who wants it comes before them: `keeps` follows their name, like "keeps Grumble". */
+  holder?: string; keeps?: string;
+  /** Only the first so many can take it. */
+  top?: number;
+}
+/** Who gets what a round was about, once the order is known: the first of those who can win it. Null when nobody does. */
+export function takerOf(s: Stake, order: { id: string; place: number }[]): { id: string; kept: boolean } | null {
+  const held = order.find((o) => o.id === s.holder), best = order.filter((o) => o.place > 0 && o.id !== s.holder && (!s.wants || s.wants.includes(o.id)) && o.place <= (s.top ?? Infinity)).sort((a, b) => a.place - b.place)[0];
+  if (best && (!held || best.place < held.place)) return { id: best.id, kept: false };
+  return s.holder ? { id: s.holder, kept: true } : null;
+}
 /** One round of another game. It runs in a room of its own, so whoever plays that game already does not notice. */
 export interface RoundOrder {
   id: string;
@@ -16,6 +42,8 @@ export interface RoundOrder {
   laws: string[];
   /** Who wrote those, and what they called them. Shown before the start. */
   written?: SignedLaw[];
+  /** What it is about. A round without one is just a round. */
+  stake?: Stake;
 }
 /** What the game that asked hears back: first where to go, and in the end always an order. `failed`: the game is not running. */
 export type RoundReport = { id: string; room: string } | { id: string; players: PlayerResult[] } | { id: string; failed: true };
