@@ -120,7 +120,7 @@ void main() {
     #ifdef WHITE_MAP
       // Clear parts of a picture count as black, which would give a dark edge.
       t.rgb = vec3(1.0);
-    #elif !defined(RAW_MAP)
+    #else
       t.rgb = sqrt(t.rgb);
     #endif
     c *= t;
@@ -149,17 +149,6 @@ export function simplePicture(t: THREE.Texture): void {
 }
 /** Tells a material that its picture went through `simplePicture`. WHITE is for pictures that are only white and clear. */
 export const WHITE: Record<string, string> | undefined = software ? { WHITE_MAP: "" } : undefined;
-export const RAW: Record<string, string> | undefined = software ? { RAW_MAP: "" } : undefined;
-
-/** The colours of the sky per corner instead of per pixel. */
-export function simpleSky(m: THREE.ShaderMaterial): void {
-  if (!software) return;
-  m.vertexShader = `uniform vec3 low; uniform vec3 high; varying vec3 c; void main() {
-    c = pow(mix(low, high, smoothstep(-0.02, 0.6, normalize(position).y)), vec3(0.4545));
-    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-  }`;
-  m.fragmentShader = "varying vec3 c; void main() { gl_FragColor = vec4(c, 1.0); }";
-}
 
 const SHADES = 24;
 /** Soft round shadows below players. */

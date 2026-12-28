@@ -118,6 +118,8 @@ export function nodeAt(f: Field, x: number, y: number, z: number): number {
   const c = Math.max(0, Math.min(f.cols - 1, Math.floor((x + f.hx) / CELL))), r = Math.max(0, Math.min(f.rows - 1, Math.floor((y + f.hy) / CELL)));
   return r * f.cols + c + (f.grid[r][c] === "=" && z > BRIDGE - 0.6 ? f.rows * f.cols : 0);
 }
+/** What the map says about the place of a node. */
+export const cellAt = (f: Field, node: number): string => { const cell = node % (f.rows * f.cols); return f.grid[Math.floor(cell / f.cols)][cell % f.cols]; };
 export function nodeSpot(f: Field, node: number): Spot {
   const cell = node % (f.rows * f.cols);
   return { x: ((cell % f.cols) + 0.5) * CELL - f.hx, y: (Math.floor(cell / f.cols) + 0.5) * CELL - f.hy };

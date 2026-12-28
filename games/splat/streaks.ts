@@ -1,5 +1,6 @@
 import { floorAt, tallness, turretSolid } from "./move.ts";
-import { Crate, Strike, Turret, type Player } from "./schema.ts";
+import { Crate, Strike, Turret, type PaintState, type Player } from "./schema.ts";
+import { cellAt, findPath, nodeAt, nodeSpot } from "./level.ts";
 import type { PaintSim } from "./sim.ts";
 import { castRay, pushOut } from "./solids.ts";
 import type { Entry, WeaponDef } from "./spec.ts";
@@ -12,8 +13,15 @@ type Settings = Entry<"streaks">;
 /** What you get at which streak, lowest first. */
 export const ladder = (S: Settings): { at: number; reward: Reward }[] =>
   (Object.keys(REWARD_NAMES) as Reward[]).map((reward) => ({ at: S[`${reward}At`], reward })).filter((r) => r.at > 0).sort((a, b) => a.at - b.at);
+/** Time is up, but nobody is ahead: they go on until somebody is, for a while. */
+export function overtime(s: PaintState, mode: Entry<"modes"> | undefined): boolean {
+  if (s.phase !== "playing" || mode?.winBy !== "kos" || !(mode.timeLimit > 0) || s.timer < mode.timeLimit || s.timer >= mode.timeLimit + mode.overtime) return false;
+  const points = new Map<string | number, number>(); for (const [id, p] of s.players) if (p.inGame) { const side = mode.teams > 1 ? p.team : id; points.set(side, (points.get(side) ?? 0) + p.kos); }
+  const all = [...points.values()], best = Math.max(...all); return all.filter((n) => n === best).length > 1;
+}
 /** These shoot for you, so what they hit scores points but does not make your streak longer. */
 export const HELPERS = new Set(["sentry", "strike", "rain"]);
+const SLOPE = /[<>^v]/;
 export const TURRET_EYE = 0.85;
 
 /** How much fits in the first weapon. A Paint Drop gives more to classes that have no grenade to add. */
@@ -28,15 +36,20 @@ export class Rewards {
   private balloons = new Map<string, number>();
   private wait = new Map<string, number>();
   private nextId = 1;
+  private nextPrize = 0;
   constructor(sim: PaintSim) { this.sim = sim; }
 
   private get S(): Settings { return this.sim.content.streaks.main; }
   get on(): boolean { return this.S.on && this.sim.mode.streaks; }
 
   /** Somebody was just splatted by an enemy. */
-  scored(by: string, killer: Player, ended: number, weapon: string): void {
+  scored(by: string, killer: Player, ended: number, weapon: string, victim = ""): void {
     if (!this.on) return;
     const S = this.S;
+    if (victim && victim === this.sim.state.leader && S.crownBonus > 0) {
+      killer.kos += Math.round(S.crownBonus);
+      this.sim.emit({ k: "crown", id: by, from: victim });
+    }
     if (S.shutdownAt > 0 && ended >= S.shutdownAt) {
       killer.kos += Math.round(S.shutdownBonus);
       this.sim.emit({ k: "shutdown", id: by, n: ended, bonus: Math.round(S.shutdownBonus) });
@@ -58,6 +71,34 @@ export class Rewards {
     else if (reward === "gold") p.gold = true;
     else this.rains.push({ owner: id, left: S.rainTime, next: 0 });
     this.sim.emit({ k: held >= 0 ? "earned" : "called", id, r: reward });
+  }
+
+  /** Somebody who is ahead of everybody wears the crown. */
+  private crown(): void {
+    const s = this.sim.state, from = this.S.crownFrom;
+    let top = "", most = 0, even = false;
+    if (this.on && from > 0 && this.sim.mode.winBy === "kos") for (const [id, p] of s.players) if (p.inGame && p.kos >= from && p.kos >= most) { even = p.kos === most; most = p.kos; top = id; }
+    // With the same score, whoever had it keeps it.
+    if (even && top) { const had = s.players.get(s.leader); top = had && had.kos === most ? s.leader : ""; }
+    if (s.leader !== top) s.leader = top;
+  }
+
+  /** Now and then a golden marker lands in the middle, for whoever gets there first. */
+  private prize(dt: number): void {
+    const S = this.S;
+    if (!S.prizeEvery || !this.on || this.sim.mode.winBy !== "kos" || (this.nextPrize -= dt) > 0) return;
+    this.nextPrize = S.prizeEvery;
+    if ([...this.sim.state.crates.values()].some((c) => !c.owner)) return;
+    const c = new Crate(), at = this.middle();
+    Object.assign(c, { ...at, fall: S.prizeFall, life: S.prizeLife, owner: "" });
+    this.sim.state.crates.set(`c${this.nextId++}`, c);
+    this.sim.emit({ k: "prize", ...at });
+  }
+  /** The place closest to the middle where everybody can walk to. */
+  private middle(): { x: number; y: number; z: number } {
+    const f = this.sim.field, from = f.open[0], spots = f.links.map((l, i) => ({ i, n: l.length, ...nodeSpot(f, i) })).filter((o) => o.n > 1 && !SLOPE.test(cellAt(f, o.i))).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+    const best = spots.slice(0, 40).find((o) => from && findPath(f, nodeAt(f, from.x, from.y, 0), o.i)) ?? { x: 0, y: 0 };
+    return { x: best.x, y: best.y, z: floorAt(this.sim.solids(), best.x, best.y, 99, 0.4, 0) };
   }
 
   /** Uses a reward that you kept. `n` is its place in HELD plus one. */
@@ -123,6 +164,7 @@ export class Rewards {
     s.turrets.clear(); s.crates.clear(); s.strikes.clear();
     this.sim.solidsChanged();
     if (!held) return;
+    this.nextPrize = this.S.prizeEvery * 0.7; s.leader = "";
     s.nukeBy = ""; s.nukeT = 0;
     for (const p of s.players.values()) { p.held = p.streak = p.uav = 0; p.boost = p.gold = false; }
   }
@@ -134,6 +176,7 @@ export class Rewards {
     for (const p of s.players.values()) if (p.uav > 0) p.uav = Math.max(0, p.uav - dt);
     if (s.nukeBy) this.stepNuke(dt);
     if (s.phase !== "playing") return;
+    this.crown(); this.prize(dt);
     const gone = (owner: string) => !s.players.get(owner)?.inGame;
     for (const [key, c] of [...s.crates]) this.stepCrate(key, c, dt);
     for (const [key, t] of [...s.turrets]) if (gone(t.owner) || (t.life -= dt) <= 0) this.breakTurret(key); else this.stepTurret(key, t, dt);
@@ -147,6 +190,7 @@ export class Rewards {
     if ((c.life -= dt) <= 0) { s.crates.delete(key); return; }
     for (const [id, p] of s.players) {
       if (!p.alive || Math.hypot(p.x - c.x, p.y - c.y) > 1.1 || Math.abs(p.z - c.z) > 1.3) continue;
+      if (!c.owner) p.gold = true;
       p.boost = true;
       p.extra = this.sim.content.weapons[p.b.weapon]?.kind === "lob" ? 1 : 0;
       this.sim.fill(p);

@@ -9,13 +9,13 @@ import type { Noise } from "./senses.ts";
 import { castRay, pushOut, rayHit } from "./solids.ts";
 import { styleOf, type Style } from "./tactics.ts";
 import { REACH, solidsNear, squareOf, wallBetween } from "./squares.ts";
-import { NUKE_SHOW, Rewards, magazineOf } from "./streaks.ts";
+import { NUKE_SHOW, Rewards, magazineOf, overtime } from "./streaks.ts";
 import type { ClassDef, Content, WeaponDef } from "./spec.ts";
 import { Slot } from "../../core/shared/schema.ts";
 
 export { BALL_R, GRENADE_R };
 /** Hits above this share of a player's height count as the helmet. */
-const HEAD = 0.66;
+const HEAD = 0.76;
 
 interface PlayerMeta extends MatchMeta { lastHit: number; brain: Brain | null }
 
@@ -112,28 +112,87 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   }
 
   spawn(id: string): void {
-    const p = this.state.players.get(id)!, m = this.meta.get(id)!, f = this.field, live = [...this.state.players.values()].filter((q) => q !== p && q.alive);
-    const foes = live.filter((q) => !this.sameTeam(p, q)), home = this.teams ? f.starts[p.team] ?? [] : [];
-    // Everyone for themselves starts anywhere, teams start at home.
-    const spots = home.length ? home : f.open.length ? f.open : [{ x: 0, y: 0 }];
-    const taken = (s: Spot) => live.some((q) => Math.hypot(q.x - s.x, q.y - s.y) < 1.2);
-    let best = spots[0], bestScore = -Infinity;
-    for (const s of spots) {
-      let score = this.rng() * 6;
-      for (const q of live) if (Math.hypot(q.x - s.x, q.y - s.y) < 1.2) score -= 50;
-      if (foes.length) score += Math.min(18, ...foes.map((q) => Math.hypot(q.x - s.x, q.y - s.y)));
-      if (foes.some((q) => this.clear(s.x, s.y, 1.4, q.x, q.y, q.z + 1.4))) score -= 8;
-      if (this.solids().some((o) => o.z0 < 1.6 && pushOut(o, s.x, s.y, 0.5))) score -= 100;
-      if (score > bestScore) { bestScore = score; best = s; }
-    }
-    // A big team does not fit at home, so the rest starts right next to it.
-    if (taken(best)) best = f.open.filter((s) => !taken(s)).sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0] ?? best;
-    Object.assign(p, { x: best.x, y: best.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, air: 0, pitch: 0, dashT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield });
-    p.aim = Math.abs(best.x) + Math.abs(best.y) < 1 ? 0 : Math.atan2(-best.y, -best.x);
+    const p = this.state.players.get(id)!, m = this.meta.get(id)!, spot = this.first(id) ?? this.place(p);
+    Object.assign(p, { x: spot.x, y: spot.y, z: 0, vx: 0, vy: 0, vz: 0, mx: 0, my: 0, duck: 0, zoom: 0, lean: 0, air: 0, slide: 0, pitch: 0, dashT: 0, alive: true, hp: 1, maxHp: 1, shield: this.rules.spawnShield, born: (p.born + 1) % 256 });
+    p.aim = p.face = this.outlook(spot);
     Rewards.lose(p);
     m.lastHit = -99;
     if (m.brain) Object.assign(m.brain, newBrain(), { gaze: p.aim });
     this.equip(p, m.nextClass);
+  }
+
+  /** Where everybody starts when a round begins. Empty as soon as they stand there. */
+  private plan: Map<string, Spot> | null = null;
+  private first(id: string): Spot | undefined {
+    if (!this.plan) return undefined;
+    // Teams start at home, everyone for themselves is spread out all at once.
+    if (!this.plan.size && !this.teams) this.plan = this.scatter([...this.state.players].filter(([, p]) => p.inGame && !p.alive).map(([k]) => k));
+    const spot = this.plan.get(id);
+    this.plan.delete(id);
+    if (!this.plan.size) this.plan = null;
+    return spot;
+  }
+  private roomy(): Spot[] {
+    const all = this.solids(), free = this.field.open.filter((s) => !all.some((o) => o.z0 < 1.6 && pushOut(o, s.x, s.y, 0.5)));
+    return free.length ? free : [{ x: 0, y: 0 }];
+  }
+  /** As far from each other as they can be, and where nobody sees anybody. */
+  private scatter(ids: string[]): Map<string, Spot> {
+    const spots = this.roomy(), n = Math.min(ids.length, spots.length), seen = new Map<number, boolean>(), N = spots.length;
+    const sees = (a: number, b: number) => { const k = a < b ? a * N + b : b * N + a; let v = seen.get(k); if (v === undefined) seen.set(k, (v = this.clear(spots[a].x, spots[a].y, 1.4, spots[b].x, spots[b].y, 1.4))); return v; };
+    // In plain sight counts as much closer than it is.
+    const gap = (a: number, b: number) => Math.hypot(spots[a].x - spots[b].x, spots[a].y - spots[b].y) * (sees(a, b) ? 0.3 : 1);
+    let best: number[] = [], most = -Infinity;
+    for (let round = 0; round < 12; round++) {
+      const picked = [Math.floor(this.rng() * N)], near = spots.map((_, i) => gap(i, picked[0]));
+      while (picked.length < n) {
+        let next = 0;
+        for (let i = 1; i < N; i++) if (near[i] > near[next]) next = i;
+        picked.push(next);
+        for (let i = 0; i < N; i++) near[i] = Math.min(near[i], gap(i, next));
+      }
+      let least = Infinity, pairs = 0;
+      for (let i = 0; i < n; i++) for (let j = 0; j < i; j++) { least = Math.min(least, gap(picked[i], picked[j])); if (sees(picked[i], picked[j])) pairs++; }
+      least -= pairs * 2;
+      if (least > most) { most = least; best = picked; }
+    }
+    for (let i = best.length - 1; i > 0; i--) { const j = Math.floor(this.rng() * (i + 1)); [best[i], best[j]] = [best[j], best[i]]; }
+    return new Map(best.map((spot, i) => [ids[i], spots[spot]]));
+  }
+  /** Where to come back in the middle of a fight. */
+  private place(p: Player): Spot {
+    const f = this.field, live = [...this.state.players.values()].filter((q) => q !== p && q.alive), foes = live.filter((q) => !this.sameTeam(p, q)), home = this.teams ? f.starts[p.team] ?? [] : [];
+    const spots = home.length ? home : this.roomy(), taken = (s: Spot) => live.some((q) => Math.hypot(q.x - s.x, q.y - s.y) < 1.2), all = this.solids();
+    let best = spots[0], bestScore = -Infinity;
+    for (const s of spots) {
+      // Far from everybody who can hurt you, never close, and only in plain sight when there is no other place.
+      const far = Math.min(26, ...foes.map((q) => Math.hypot(q.x - s.x, q.y - s.y)));
+      let score = this.rng() * 5 - (taken(s) ? 90 : 0) + (foes.length ? far - Math.max(0, 11 - far) * 3 : 0);
+      for (const q of foes) {
+        const facing = Math.cos(Math.atan2(s.y - q.y, s.x - q.x) - q.aim) > 0.3;
+        if (this.clear(s.x, s.y, 1.4, q.x, q.y, q.z + 1.4)) score -= facing ? 45 : 32;
+        // Neither where they are in a moment, nor right around the corner from them.
+        else if (this.clear(s.x, s.y, 1.4, q.x + q.mx, q.y + q.my, q.z + 1.4)) score -= 14;
+        else score -= [[3, 0], [-3, 0], [0, 3], [0, -3]].filter(([x, y]) => this.clear(s.x + x, s.y + y, 1.4, q.x, q.y, q.z + 1.4)).length * (facing ? 3.5 : 2);
+      }
+      if (home.length && all.some((o) => o.z0 < 1.6 && pushOut(o, s.x, s.y, 0.5))) score -= 100;
+      if (score > bestScore) { bestScore = score; best = s; }
+    }
+    // A big team does not fit at home, so the rest starts right next to it.
+    if (taken(best)) best = f.open.filter((s) => !taken(s)).sort((a, b) => Math.hypot(a.x - best.x, a.y - best.y) - Math.hypot(b.x - best.x, b.y - best.y))[0] ?? best;
+    return best;
+  }
+
+  /** The way to look at the start of a life: to the middle, but never with your nose against a wall. */
+  private outlook(s: Spot): number {
+    const home = Math.abs(s.x) + Math.abs(s.y) < 1 ? 0 : Math.atan2(-s.y, -s.x), solids = this.solids();
+    let best = home, most = -Infinity;
+    for (let i = -7; i <= 7; i++) {
+      // Three lines, because one can slip through between two walls.
+      const a = home + i * 0.4, open = Math.min(...[-0.12, 0, 0.12].map((o) => 14 * Math.min(1, castRay(solids, s.x, s.y, 1.3, Math.cos(a + o) * 14, Math.sin(a + o) * 14, 0)?.t ?? 1))), view = open - Math.abs(i) * 0.9 - (open < 7 ? 20 : 0);
+      if (view > most) { most = view; best = a; }
+    }
+    return best;
   }
 
   // ---------------------------------------------------------------- one player's input step
@@ -262,6 +321,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const full = damage * R.damageScale * (head ? R.headshot : 1), hit = this.mode.oneHit && full > 0 ? p.hp : full;
     p.hp = Math.max(0, p.hp - hit);
     m.lastHit = this.time;
+    if (by === id) p.own += Math.round(hit);
     const spot = at ?? { x: p.x, y: p.y, z: p.z + 1 };
     this.emit({ k: "hit", x: spot.x, y: spot.y, z: spot.z, a: Math.atan2(dy, dx), id, by, damage: hit, head });
     if (p.hp > 0) return;
@@ -270,9 +330,9 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     m.respawnIn = this.mode.respawnDelay || R.respawnDelay;
     const killer = this.state.players.get(by), enemy = killer && !this.sameTeam(killer, p) ? killer : null, streak = p.streak;
     Rewards.lose(p);
-    if (enemy) enemy.kos++;
+    if (enemy) { enemy.kos++; enemy.far = Math.max(enemy.far, Math.round(Math.hypot(enemy.x - p.x, enemy.y - p.y))); }
     this.emit({ k: "out", x: p.x, y: p.y, z: p.z + 0.8, id, by, w: weapon });
-    if (enemy) this.rewards.scored(by, enemy, streak, weapon);
+    if (enemy) this.rewards.scored(by, enemy, streak, weapon, id);
   }
 
   explode(x: number, y: number, z: number, weapon: string, w: WeaponDef, owner: string): void {
@@ -307,6 +367,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   readonly noises: Noise[] = [];
   private noise = 0;
   private listen(f: Fx): void {
+    // Who leaves the most paint behind.
+    if (f.k === "splat" || f.k === "boom") { const p = this.state.phase === "playing" ? this.state.players.get(f.by) : undefined; if (p) p.painted += f.k === "boom" ? 8 : 1; return; }
     if (f.k === "hit") { if (f.by !== f.id) this.noises.push({ n: this.noise++, t: this.time, k: "hit", by: f.by, to: f.id, x: f.x, y: f.y, z: f.z, a: f.a }); return; }
     if (f.k !== "shot" && f.k !== "throw" && f.k !== "dash") return;
     const p = this.state.players.get(f.id);
@@ -333,10 +395,10 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     }
     const phase = this.state.phase;
     this.stepPhase(dt);
-    // Leave time to watch the nuke.
-    if (phase === "playing" && this.state.phase === "results" && this.state.nukeBy) this.state.timer = Math.max(this.state.timer, NUKE_SHOW);
+    // As long as the nuke takes to watch, instead of the usual time for the end.
+    if (phase === "playing" && this.state.phase === "results" && this.state.nukeBy) this.state.timer = NUKE_SHOW;
   }
-  protected override forced(): string | undefined { return this.rewards.forced(); }
+  protected override forced(): string | undefined { return this.rewards.forced() ?? (overtime(this.state, this.mode) ? "" : undefined); }
 
   /** The synced position of a paintball stays at its start, so the current one is kept here. */
   private flight = new Map<string, { x: number; y: number; z: number; vz: number }>();
@@ -439,5 +501,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     s.barriers.clear();
     this.solidsChanged();
     this.rewards.clear(true);
+    this.plan = new Map();
+    for (const p of s.players.values()) p.painted = p.far = p.own = 0;
   }
 }
