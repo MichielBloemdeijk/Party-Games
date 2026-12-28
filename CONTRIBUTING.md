@@ -35,6 +35,7 @@ Keep the art styles consistent, and similar between the games where possible, so
 
 - **Start from what is shared:** the characters and guns in `core/client/models.ts`, the way to make models in `art/models`, the colours and menus in `core/client/style.css`, the light, nature, surfaces and effects of [the graphics kit](docs/graphics.md), and the sounds in `core/client/audio.ts`.
 - **Match what is there:** simple low-poly shapes, clear colours, and chunky, readable animations. No realistic textures next to cartoon characters.
+- **Pictures of the games look like the front of a box:** the game itself behind, and two or three heroes large in front. `npm run covers` makes them all again, for example after the graphics changed.
 - **The same thing looks and sounds the same everywhere:** player colours, buttons, a hit, a win.
 - **Compare before you share:** put a screenshot of your change next to the other games.
 
@@ -58,7 +59,7 @@ Make a folder in `games/`. Its name becomes the address of the page and the name
 
 Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for examples. A game needs:
 
-1. `game.json` with its name and description, and a picture called `cover.jpg`.
+1. `game.json` with its name and description, and a picture called `cover.jpg`. Add the game to `scripts/covers/recipes.ts` and run `npm run covers <folder>` to make one like the others.
 2. `spec.ts` (settings), `library.ts` (built-in content), `schema.ts` (what is synced) and `sim.ts` (rules).
 3. `game.ts`, which hands those to the server with `defineGame`.
 4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it, and `Help` in `core/client/help.ts` explains the game to whoever opens it for the first time. Everything must also work by touch, on an Android phone held sideways or upright: see `client/touch.ts` in Crumble for thumb controls, or Flare for tapping.
