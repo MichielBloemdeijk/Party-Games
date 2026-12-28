@@ -149,7 +149,7 @@ export class PaintView {
     if (software) ratio = Math.min(ratio, Math.sqrt(STEPS[this.soft.step] / (innerWidth * Math.max(1, innerHeight))));
     this.renderer.setPixelRatio(ratio);
     this.studio.resize(innerWidth, innerHeight, this.mobile);
-    this.camera.aspect = innerWidth / Math.max(1, innerHeight); lineWide.value.set(3.2 / innerWidth, 3.2 / Math.max(1, innerHeight));
+    this.camera.aspect = innerWidth / Math.max(1, innerHeight); lineWide.value.set(4 / innerWidth, 4 / Math.max(1, innerHeight));
     this.hands.view(this.camera.aspect, 6, 20);
   }
   /** Call every frame with the milliseconds since the last one. Lowers the quality when this device cannot keep up. */
@@ -647,10 +647,10 @@ function standOut(o: THREE.Object3D, color: string): void {
   });
 }
 
-/** The same shape a bit bigger, inside out: a thin line around somebody, two points wide however far away. It needs no graphics card. You see it from about seven metres. */
+/** The same shape a bit bigger, inside out: a thin dark line around somebody, as on the signs, two points wide however far away. It needs no graphics card. You see it from about seven metres. */
 const lineWide = { value: new THREE.Vector2(2 / 640, 2 / 360) };
 function outlines(o: THREE.Object3D, color: string): THREE.Mesh[] {
-  const c = new THREE.Color(color).lerp(new THREE.Color("#ffffff"), 0.3), m = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, fog: false, toneMapped: false }), list: THREE.Mesh[] = [], from: THREE.Mesh[] = [], seen = new Set<THREE.BufferGeometry>();
+  const c = new THREE.Color("#0c1024").lerp(new THREE.Color(color), 0.12), m = new THREE.MeshBasicMaterial({ color: c, side: THREE.BackSide, fog: false, toneMapped: false }), list: THREE.Mesh[] = [], from: THREE.Mesh[] = [], seen = new Set<THREE.BufferGeometry>();
   m.onBeforeCompile = (s) => { s.uniforms.wide = lineWide; s.vertexShader = s.vertexShader.replace("void main() {", "uniform vec2 wide;\nvoid main() {").replace("#include <project_vertex>", "#include <project_vertex>\n{ vec3 on = normal;\n#ifdef USE_SKINNING\n mat4 sm = bindMatrixInverse * (skinWeight.x * getBoneMatrix(skinIndex.x) + skinWeight.y * getBoneMatrix(skinIndex.y)) * bindMatrix; on = (sm * vec4(on, 0.)).xyz;\n#endif\n vec4 q = projectionMatrix * vec4(normalMatrix * on, 0.); gl_Position.xy += normalize(q.xy + 1e-5) * wide * gl_Position.w; gl_Position.z += .0004 * gl_Position.w; }"); };
   m.customProgramCacheKey = () => "outline";
   o.traverse((x) => { if (x instanceof THREE.Mesh && x.visible && x.material !== PARTS && x.geometry.getAttribute("normal") && !(x.material as THREE.Material).transparent && !/glass|crown/i.test(x.name)) from.push(x); });

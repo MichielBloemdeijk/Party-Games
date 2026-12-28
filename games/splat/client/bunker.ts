@@ -38,7 +38,7 @@ function skinShape(tall: number, len: number): { geometry: THREE.BufferGeometry;
   const n = g.getAttribute("normal"); for (let j = 0; j <= UP; j++) { const a = j * (AROUND + 1), b = a + AROUND, v = new THREE.Vector3(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize(); n.setXYZ(a, v.x, v.y, v.z); n.setXYZ(b, v.x, v.y, v.z); }
   return { geometry: g, around: all };
 }
-/** What is printed on it: bands, stitches along the seams, a drop with a number on both sides, and dirt at the foot. */
+/** What is printed on it (mirrored, because the skin runs from right to left when you stand in front of it): bands, stitches along the seams, a drop with a number on both sides, and dirt at the foot. */
 function print(g: CanvasRenderingContext2D, color: string, nr: number, len: number, around: number): void {
   const C = new THREE.Color(color), css = (l: number, s = 0) => `#${C.clone().offsetHSL(0, s, l).getHexString()}`, y = (h: number) => H * (1 - h), m = W / around;
   g.fillStyle = css(-0.02); g.fillRect(0, 0, W, H); g.fillStyle = "#f4f1ea"; g.fillRect(0, y(0.67), W, y(0.34) - y(0.67)); g.fillStyle = css(-0.13); g.fillRect(0, y(0.34), W, y(0) - y(0.34)); g.fillStyle = css(0.05); g.fillRect(0, 0, W, y(0.8));
@@ -47,7 +47,7 @@ function print(g: CanvasRenderingContext2D, color: string, nr: number, len: numb
   for (const u of mids) {
     // Diagonal stripes left and right of the logo, only on the white band.
     g.save(); g.beginPath(); g.rect((u - side * 0.5) * W, y(0.67) + 12, side * W, y(0.34) - y(0.67) - 24); g.clip(); g.fillStyle = css(0); for (const d of [-1, 1]) for (let q = 0; q < 4; q++) { const x = u * W + d * (0.34 + q * 0.11) * m; g.beginPath(); g.moveTo(x, 0); g.lineTo(x + 0.05 * m, 0); g.lineTo(x + 0.05 * m - 40, H); g.lineTo(x - 40, H); g.fill(); } g.restore();
-    const k = 0.4 / 24, sx = k * m, sy = (k * H) / 1.3; g.save(); g.translate(u * W, y(0.52)); g.scale(sx * 1.25, sy * 1.25); g.translate(-12, -12); const p = new Path2D(DROP); g.lineJoin = "round"; g.lineWidth = 3.4; g.strokeStyle = INK; g.stroke(p); g.fillStyle = css(0); g.fill(p); g.fillStyle = "#fff"; g.font = "900 9px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 2.2; g.strokeText(String(nr), 12, 15); g.fillText(String(nr), 12, 15); g.restore();
+    const k = 0.4 / 24, sx = k * m, sy = (k * H) / 1.3; g.save(); g.translate(u * W, y(0.52)); g.scale(sx * 1.25, sy * 1.25); g.scale(-1, 1); g.translate(-12, -12); const p = new Path2D(DROP); g.lineJoin = "round"; g.lineWidth = 3.4; g.strokeStyle = INK; g.stroke(p); g.fillStyle = css(0); g.fill(p); g.fillStyle = "#fff"; g.font = "900 9px system-ui, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.lineWidth = 2.2; g.strokeText(String(nr), 12, 15); g.fillText(String(nr), 12, 15); g.restore();
   }
   const dirt = g.createLinearGradient(0, y(0.16), 0, H); dirt.addColorStop(0, "#5a463200"); dirt.addColorStop(1, "#5a4632a0"); g.fillStyle = dirt; g.fillRect(0, y(0.16), W, H);
 }
