@@ -15,7 +15,7 @@ import { Helm } from "./helm.ts";
 import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
 import { Player, WarRoomState, type Front, type Fx, type Last, type Mine, type Offer, type Order, type Person, type Seen, type Stage } from "./schema.ts";
-import { WONDERS } from "./deck.ts";
+import { WONDERS, plusText } from "./deck.ts";
 import { paintOf } from "./worlds.ts";
 import { LAWS, TITLES, planetName, type Battle, type Content, type Law } from "./spec.ts";
 import { STEP, count, newStory, prizes, withCounts, type Story } from "./story.ts";
@@ -63,6 +63,11 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   private paused: Stage = "choose";
   /** Seconds left in this stage. */
   left = 0;
+  /** Everybody has ended their turn, and what was left of it before the last seconds began, in case somebody goes back. */
+  private ended = false;
+  private spare = 0;
+  /** Who has the menu open. */
+  private readonly held = new Set<string>();
   /** Everybody in the war, also who is not here now. */
   people: Record<string, Person> = {};
   /** For the graphs at the end. */
@@ -144,9 +149,22 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
   }
   private back(id: string): void {
     this.gone.delete(id);
+    // Everything stayed theirs. The bot only did what they would have done.
+    const p = this.people[id], s = this.war!.state;
+    if (p.stand) { p.bot = false; delete p.stand; s.bots = s.bots.filter((b) => b !== id); this.go.delete(id); this.mine(id); }
     const side = this.war!.sideOf(id);
     if (this.stage !== "wait" && side >= 0) this.war!.setAway(side, false);
     this.changed();
+  }
+  /** Nobody waits for somebody who went home: a bot plays with everything they have, until they are back. */
+  private stand(id: string): boolean {
+    const p = this.people[id], war = this.war;
+    if (!p || !Object.hasOwn(this.people, id) || !war || p.bot || this.isHere(id) || this.stage === "over") return false;
+    p.bot = p.stand = true; war.state.bots.push(id); this.gone.delete(id); this.go.delete(id);
+    war.setAway(war.sideOf(id), false);
+    this.thinking.set(war.sideOf(id), 1 + this.rng() * 3);
+    this.changed();
+    return true;
   }
   override setProfile(id: string, c: Profile): void {
     const mine = this.war && this.people[id], taken = this.war && Object.entries(this.people).some(([k, p]) => k !== id && p.color === c?.color);
@@ -156,7 +174,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     Object.assign(mine, { name: p.name, color: p.color, skin: p.skin });
     this.changed();
   }
-  override removePlayer(id: string): void { super.removePlayer(id); if (this.war) this.changed(); }
+  override removePlayer(id: string): void { this.held.delete(id); super.removePlayer(id); if (this.war) this.changed(); }
+  /** A bot that nobody comes back for. */
+  private free(id: string): boolean { return !!this.people[id].bot && !this.people[id].stand; }
   /** Into the war from the menu. Somebody new takes the place of a bot, if there is one. */
   override enter(id: string): void {
     super.enter(id);
@@ -164,9 +184,9 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     if (!p || !war || p.bot) return;
     p.alive = true;
     if (this.people[id]) return this.back(id);
-    const sides = war.state.sides, side = sides.map((_, i) => i).filter((i) => sides[i].people.some((b) => this.people[b].bot)).sort((a, b) => sides[a].stars - sides[b].stars)[0];
+    const sides = war.state.sides, side = sides.map((_, i) => i).filter((i) => sides[i].people.some((b) => this.free(b))).sort((a, b) => sides[a].stars - sides[b].stars)[0];
     if (side === undefined) return;
-    const bot = sides[side].people.find((b) => this.people[b].bot)!, s = war.state, swap = (list: string[]) => list.map((x) => (x === bot ? id : x));
+    const bot = sides[side].people.find((b) => this.free(b))!, s = war.state, swap = (list: string[]) => list.map((x) => (x === bot ? id : x));
     sides[side].people = swap(sides[side].people); s.bots = s.bots.filter((b) => b !== bot);
     if (bot in s.choices) { s.choices[id] = s.choices[bot]; delete s.choices[bot]; }
     if (s.writer === bot) s.writer = id;
@@ -268,7 +288,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
 
   private snapshot(): Saved {
     // Plain copies, because the war goes on while the file is written.
-    return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, go: [...this.go], pause: this.pause, told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
+    return JSON.parse(JSON.stringify({ v: 1, mode: this.state.mode, level: this.state.level, war: this.war!.state, front: this.front?.state ?? null, people: this.people, stage: this.stage, paused: this.paused, left: this.spare || this.left, waited: this.waited, serial: this.serial, last: this.last, offers: this.offers, played: this.seconds, story: this.story, go: [...this.go], pause: this.pause, told: this.ships.told, ship: this.ships.now } satisfies Saved)) as Saved;
   }
   /** A battle ends when everybody has gone. A war waits for days. */
   stays(): boolean { return !this.battle; }
@@ -302,8 +322,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.fought = this.story.crowns.length * STEP; this.opened = this.seconds;
     this.front = from.front ? new Finale(this.rng, from.front) : null;
     this.old = null;
-    for (const [id, p] of Object.entries(this.people)) if (p.bot) this.addPlayer(id, p.name, true);
-    for (const [id, p] of s.players) if (!p.bot && this.people[id]) { this.dress(p, this.people[id]); p.inGame = p.alive = true; }
+    for (const [id, p] of Object.entries(this.people)) if (p.bot && !p.stand) this.addPlayer(id, p.name, true);
+    for (const [id, p] of s.players) if (!p.bot && this.people[id]) { this.dress(p, this.people[id]); p.inGame = p.alive = true; if (this.people[id].stand) this.back(id); }
     this.pause = from.pause ?? 0;
     this.waking = true; this.short = 0;
     if (this.front) this.show();
@@ -312,7 +332,7 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     for (const id of from.go ?? []) this.go.add(id);
     // The room of that round is gone, so it is played again.
     if (from.stage === "bell" || from.stage === "play") { this.begin("bell"); return; }
-    this.stage = from.stage; this.left = Math.max(5, from.left);
+    this.stage = from.stage; this.left = Math.max(5, from.left); this.ended = false; this.spare = 0;
     // It is already in the list of results.
     if (from.stage === "over") { this.end(); this.publish(); return; }
     this.think();
@@ -333,19 +353,25 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
     this.presence(dt);
     this.slow -= dt;
     if (this.slow <= 0) { this.slow = 0.25; this.runBots(); }
-    this.left -= dt;
-    this.step(dt);
+    const alone = this.around.length === 1, held = alone && this.held.has(this.around[0]) && this.stage !== "play" && !(this.stage === "bell" && this.trip.asked);
+    if (!held) { if (!this.patient) this.left -= dt; this.step(dt); }
     this.ships.tick(dt);
     this.kept += dt;
     if (this.stage === "finale" && this.kept > 5) this.unkept = true;
-    this.state.clock = this.stage === "wait" || this.stage === "play" || this.stage === "over" || (this.stage === "choose" && this.left > this.rules.bell) ? -1 : this.stage === "finale" ? Math.max(0, Math.ceil(this.front!.state.left)) : Math.max(0, Math.ceil(this.left));
+    this.state.clock = this.stage === "wait" || this.stage === "play" || this.stage === "over" || this.patient ? -1 : this.stage === "finale" ? Math.max(0, Math.ceil(this.front!.state.left)) : Math.max(0, Math.ceil(this.left));
     this.sent -= dt;
     if (this.stale && this.sent <= 0) { this.stale = false; this.sent = 0.1; this.publish(); }
+  }
+  /** Nobody waits for somebody who plays with bots only, so what asks something of them has no clock. */
+  private get patient(): boolean {
+    const [me, more] = this.around, s = this.war!.state;
+    if (!me || more) return false;
+    return this.stage === "choose" ? !this.ended : this.stage === "twist" ? !!s.sides[s.chooser]?.people.includes(me) : this.stage === "result" || this.stage === "chapter";
   }
   private begin(stage: Stage, left = this.length(stage)): void {
     // A quorum break pauses the same turn, including those who already ended it.
     if (stage !== "wait" && this.stage !== "wait") this.go.clear();
-    this.stage = stage; this.left = left;
+    this.stage = stage; this.left = left; this.ended = false; this.spare = 0;
     if (stage === "choose") {
       for (const id of this.go) if (!(id in this.war!.state.choices)) this.go.delete(id);
       this.think(); this.opened = this.seconds;
@@ -366,7 +392,10 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
         // A phone that loses the connection for a moment does not lose its turn.
         const all = this.crowd.filter((id) => this.isHere(id) || (this.gone.get(id) ?? 0) < this.rules.absent).every((id) => id in s.choices && (!s.rules.economy || this.go.has(id))) && s.sides.every((x, i) => x.away || !this.idle(i) || x.people.every((id) => !this.people[id].bot || id in s.choices));
         // Nobody waits for the clock when everybody has ended their turn. Without anything to spend, choosing is all there is.
-        if (all && this.left > this.rules.bell) { this.left = this.rules.bell; this.emit({ k: "stage", stage: "choose" }); }
+        if (all && this.left > this.rules.ready) { this.spare = this.left; this.left = this.rules.ready; this.emit({ k: "stage", stage: "choose" }); }
+        // Somebody changed their mind, and gets the rest of their time back.
+        if (!all && this.spare) { this.left = this.spare; this.spare = 0; }
+        this.ended = all;
         if (this.left <= 0) this.ring();
         break;
       }
@@ -470,16 +499,23 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       const here = at(i), others = here.filter((q) => sideAt(q) !== mine), mates = here.filter((q) => q !== id && sideAt(q) === mine), guards = others.filter((q) => sideAt(q) === home), foes = [...guards, ...others.filter((q) => !guards.includes(q))];
       const even = home === mine ? [] : others.filter((q) => sideAt(q) !== home && (size(id) - size(q) || mine - sideAt(q)) < 0), names = foes.length > 2 ? `${foes.length} others` : foes.map(named).join(" and ");
       const ties = Object.fromEntries(others.map((q) => [q, home === mine || sideAt(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: first in the list gets it"]));
+      // Fleets and leaders move people up without the game knowing, so the result says it.
+      const plus = war.plus(mine, i), most = foes.map((id) => ({ id, plus: war.plus(sideAt(id), i) })).sort((a, b) => b.plus.n - a.plus.n), strong = most[0], weak = most.at(-1);
+      const ours = `${mates.length ? " The best of you counts" : ""}${plus.n > 0 ? `${mates.length ? "," : ""} ${plusText(plus)}` : weak && weak.plus.n < 0 && !mates.length ? ` ${named(weak.id)} had ${plusText(weak.plus)}` : ""}`;
+      const theirs = strong && strong.plus.n > Math.max(0, plus.n) ? `. ${named(strong.id)} had ${plusText(strong.plus)}` : plus.n < 0 ? `. You had ${plusText(plus)}` : "";
+      const counts = plus.n ? `. You count ${plusText(plus)}` : "";
       const rest = { ...(even.length ? { even } : {}), ...(others.length ? { ties } : {}), planet: look, foes, ahead: ahead(i), ...(mates.length ? { mates } : {}) };
       if (home === mine) {
-        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}`, holds: true, tops: Object.fromEntries(others.map((q) => [q, limit(q, i)])), won: `${Planet} stays yours!`, lost: `You lose ${planet}` }
+        // Who comes here also has to be good enough, whatever you did.
+        const least = foes.length ? Math.max(...foes.map((q) => war.needs(sideAt(q), i, count, true))) : count, wall = least < 1 ? ". Too well defended today" : least < count ? `. It took ${least === 1 ? "a win" : `a top ${least}`} to get it` : "";
+        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}${counts}`, holds: true, tops: Object.fromEntries(others.map((q) => [q, limit(q, i)])), won: `${Planet} stays yours${wall && !ours ? wall : `!${ours}`}`, lost: `${theirs ? "You lose it" : `You lose ${planet}`}${theirs}` }
           : { ...rest, title: `${Planet} is safe`, about: rich ? "Nobody attacks it. A better place gives you more" : `Nobody attacks it. ${first}`, won: `${Planet} stays yours` };
         continue;
       }
-      const top = limit(id, i), need = war.needs(mine, i, count, war.walled(i)), bar = need === 1 ? "first" : `in the top ${need}`, goal = { ...rest, ...(top < 1e3 ? { top } : {}), won: `${Planet} is yours!`, lost: foes.length ? `${Planet} is not yours` : `${Planet} holds` };
+      const top = limit(id, i), need = war.needs(mine, i, count, war.walled(i)), bar = need === 1 ? "first" : `in the top ${need}`, goal = { ...rest, ...(top < 1e3 ? { top } : {}), won: `${Planet} is yours!${ours}`, lost: foes.length ? `${theirs ? "Not yours" : `${Planet} is not yours`}${theirs}` : `${Planet} holds` };
       const wall = home < 0 ? { monster: "to beat the monster", natives: "to win over the natives", pirates: "to beat the pirates", "": "" }[p.guest || ""] : p.building === "fort" ? "to get past its fort" : war.walled(i) ? "to get past its fleet" : "to take it";
       goals[id] = need < 1 ? { ...goal, title: `${Planet} is out of reach`, about: s.mood === "peace" && home >= 0 ? `The council wants peace. ${first}` : `Too well defended today. ${first}` }
-        : foes.length ? { ...goal, title: `Take ${planet}!`, about: need === 1 ? "Finish first" : `Finish above ${names}${need < count ? ` and ${bar}` : ""}` }
+        : foes.length ? { ...goal, title: `Take ${planet}!`, about: need === 1 ? "Finish first" : `Finish above ${names}${need < count ? ` and ${bar}` : ""}${counts}` }
         : need < count ? { ...goal, title: `Take ${planet}!`, about: `Finish ${bar} ${wall}` }
         : { ...goal, title: `${Planet} is yours!`, about: `Nobody ${home >= 0 ? "defends" : "else wants"} it. ${first}` };
     }
@@ -678,6 +714,8 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       return false;
     }
     if (o.k === "sync") { this.mine(id); return true; }
+    if (o.k === "hold") { if (o.on === true) this.held.add(id); else this.held.delete(id); return true; }
+    if (o.k === "stand") return p.host && this.stand(o.id);
     if (o.k === "helm") return !!this.people[id] && this.helm.set(id, o.at);
     const side = war.sideOf(id), s = war.state, good = (x: unknown): [Kind, number] | null => (Array.isArray(x) && KINDS.includes(x[0]) && Number.isInteger(x[1]) && x[1] > 0 && x[1] <= 99 ? [x[0], x[1]] : null);
     if (side < 0 || !p.inGame || this.stage === "wait") return false;
