@@ -5,6 +5,8 @@ export interface PlayerResult {
   name: string; bot: boolean; team: number;
   /** 1 is the winner. Teammates share a place, and so do people who did equally well. */
   place: number;
+  /** In a game about points: they did not get a single one. */
+  none?: boolean;
   /** Whatever this game counts: knockouts, splats, percent of the galaxy. */
   score: number;
   /** Rounds won. */

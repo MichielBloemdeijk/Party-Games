@@ -2,8 +2,10 @@ import { expect, it } from "vitest";
 import type { Last } from "../schema.ts";
 import { WarSim } from "../sim.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
-import { takerOf, type RoundOrder } from "../../../core/shared/round.ts";
+import { duelOf, takerOf, type RoundOrder } from "../../../core/shared/round.ts";
 import { stepsOf } from "../client/recap.ts";
+import { BOT_NAMES } from "../../../core/shared/match.ts";
+import { PLANETS } from "../spec.ts";
 
 const war = { sides: [{ people: ["ann"] }, { people: ["bob"] }, { people: ["cat"] }, { people: ["dan"] }, { people: ["eva"] }], planets: Array.from({ length: 9 }, () => ({ owner: 0 })) } as never;
 const last = (o: Partial<Last>): Last => ({ game: "", dice: false, places: ["ann", "bob", "cat", "dan", "eva"].map((id, i) => ({ id, place: i + 1 })), host: 3, choices: {}, flights: [], falls: [], held: [], gains: null, ...o });
@@ -26,10 +28,10 @@ it("tells everybody what their round is about", () => {
   for (let i = 0; i < 20 * 400 && !orders.length; i++) sim.tick(0.05);
   const { stake, bots } = orders[0];
   expect(stake!.title).toMatch(/^Battle for /);
-  expect(Object.keys(stake!.own!).sort()).toEqual(bots.map((b) => b.id).sort());
+  expect(Object.keys(stake!.goals!).sort()).toEqual(bots.map((b) => b.id).sort());
 });
 it("never says that somebody takes a planet when the map says something else", () => {
-  let said = 0;
+  let said = 0, lost = 0;
   for (let seed = 1; seed < 7; seed++) {
     const rng = rngFrom(seed * 77); let order: RoundOrder | null = null;
     const sim: WarSim = new WarSim({ rng: rngFrom(seed), rounds: { one: { race: { name: "Race", laws: [] } }, two: { race: { name: "Race", laws: [] } } }, ask: (o) => { order = o; sim.onRound({ id: o.id, room: "r" }); } });
@@ -37,14 +39,21 @@ it("never says that somebody takes a planet when the map says something else", (
     for (let i = 0; i < 20 * 60 * 30 && sim.stage !== "finale"; i++) {
       sim.tick(0.05);
       if (!order || sim.stage !== "play") continue;
-      const o: RoundOrder = order, places = o.bots.map((b) => ({ id: b.id, luck: rng() })).sort((a, b) => a.luck - b.luck).map((p, at) => ({ id: p.id, place: at + 1 })), taker = o.stake!.prize ? takerOf(o.stake!, places) : null, i = sim.war!.state.host;
+      const o: RoundOrder = order, places = o.bots.map((b) => ({ id: b.id, luck: rng() })).sort((a, b) => a.luck - b.luck).map((p, at) => ({ id: p.id, place: at + 1 - (seed % 2 && at > 1 ? at % 3 : 0) })), taker = o.stake!.prize ? takerOf(o.stake!, places) : null, i = sim.war!.state.host, went = { ...sim.war!.state.choices };
       order = null;
       sim.onRound({ id: o.id, players: o.bots.map((b) => ({ ...b, bot: true, place: places.find((p) => p.id === b.id)!.place, team: -1, kos: 0, outs: 0, deaths: 0 })) } as never);
       sim.tick(0.05);
+      for (const [id, g] of Object.entries(o.stake!.goals!)) {
+        const { won } = duelOf(g, id, places), mine = sim.war!.state.planets[went[id]].owner === sim.war!.sideOf(id);
+        expect(won, `${id} on ${went[id]}: ${JSON.stringify(g)} ${JSON.stringify(places)}`).toBe(mine);
+        expect(won ? g.won : g.lost).toBeTruthy();
+        if (!won) lost++;
+      }
       if (!taker) continue;
       said++;
       expect(sim.war!.state.planets[i].owner, `${JSON.stringify(o.stake)} ${JSON.stringify(places)}`).toBe(sim.war!.sideOf(taker.id));
     }
   }
-  expect(said).toBeGreaterThan(20);
+  expect(said).toBeGreaterThan(20); expect(lost).toBeGreaterThan(20);
 });
+it("has no planet that is called like one of the bots", () => { expect(PLANETS.filter((p) => BOT_NAMES.includes(p))).toEqual([]); });

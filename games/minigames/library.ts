@@ -3,7 +3,7 @@ import { createStore } from "../../core/shared/store.ts";
 import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
 
 /** A minigame is one round, and always ends with a complete order. */
-const mini = { winBy: "kos", winsNeeded: 1, countdown: 4, resultsTime: 4 } as const;
+const mini = { winBy: "kos", winsNeeded: 1, countdown: 9, resultsTime: 4.5 } as const;
 
 /** Built-in content. Anything left out uses the default from spec.ts. */
 export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {

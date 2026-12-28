@@ -64,7 +64,8 @@ Everything happens at the same time and in secret, until the bell. The big butto
 4. The finishing order settles all planets. Undefended, the best attacker gets it. Defended, only somebody in the top half who also beats the defender.
    Before the round everybody sees what it is about for them, and after it who gets the planet. Then the map shows planet by planet what changed, with a flag. Tap to go faster. Only after that a window may open.
    The result shows your place, who owns your chosen planet now and the turn you just played. Scroll the standings to see the other changes.
-5. Last place on the busiest planet writes a law. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
+5. Everybody has a goal of their own in the round, such as "Take Mopsy!", and whoever wins the round gets half a star on top. When two people come just as far, the smaller side gets the planet, and a guard keeps it. Afterwards you see every planet that changed hands.
+6. Last place on the busiest planet writes a law: pick one of three cards. It stays there, two at most. Before the round you see both, with who wrote them. In a Silent Movie the writer is also the judge: tap "Who laughed?" and then the person.
 
 **The map** has rings of planets around a black hole, as many in every ring as there are sides. The further in, the better connected.
 
