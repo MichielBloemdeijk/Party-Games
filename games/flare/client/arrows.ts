@@ -20,9 +20,9 @@ export class Arrows {
       vec4 eye(vec3 m) { return projectionMatrix * viewMatrix * vec4(m, 1.); } vec2 pix(vec4 q) { return q.xy / q.w * scr.xy * .5; }
       float tip(float l) { return mix(.42 / l, 1. - .46 / l, look.x); }
       float px(vec4 q) { return q.w / (projectionMatrix[1][1] * scr.y * .5); }`;
-    const bodyV = `${WAY} void main() { float l = length(at.zw - at.xy), a = .4 / l, e = tip(l); vec4 q = eye(way(e)); float b = max(a, e - px(q) * 26. * scr.z / l), u = mix(a, b, position.y); vec4 m = eye(way(u)); vec2 n = pix(eye(way(u + .01))) - pix(eye(way(u - .01))); n = normalize(vec2(-n.y, n.x));
-        float w = (15. + big * 9.) * scr.z * (.72 + .28 * position.y); p = vec2(position.x * 2., (u - a) * l / max(.004, px(m)) / scr.z); c = tint; k = vec4(look.xy, (b - a) * l, look.w); m.xy += n * position.x * w / (scr.xy * .5) * m.w; gl_Position = m; }`;
-    const headV = `${WAY} void main() { float l = length(at.zw - at.xy), e = tip(l), g = smoothstep(0., .3, look.x) * (1. + .06 * sin(t * 5.)); vec4 m = eye(way(e)); vec2 f = normalize(pix(m) - pix(eye(way(e - .04)))), s = vec2(f.y, -f.x), o = position.xy * (1. + big * .3); c = tint; k = look; p = position.xy; m.xy += (s * o.x + f * o.y) * g * scr.z / (scr.xy * .5) * m.w; gl_Position = m; }`;
+    const bodyV = `${WAY} void main() { float l = length(at.zw - at.xy), a = .4 / l, e = tip(l); vec4 q = eye(way(e)); float b = max(a, e - px(q) * 30. * scr.z / l), u = mix(a, b, position.y); vec4 m = eye(way(u)); vec2 n = pix(eye(way(u + .01))) - pix(eye(way(u - .01))); n = normalize(vec2(-n.y, n.x));
+        float w = (19. + big * 10.) * scr.z * (.72 + .28 * position.y); p = vec2(position.x * 2., (u - a) * l / max(.004, px(m)) / scr.z); c = tint; k = vec4(look.xy, (b - a) * l, look.w); m.xy += n * position.x * w / (scr.xy * .5) * m.w; gl_Position = m; }`;
+    const headV = `${WAY} void main() { float l = length(at.zw - at.xy), e = tip(l), g = smoothstep(0., .3, look.x) * (1. + .06 * sin(t * 5.)); vec4 m = eye(way(e)); vec2 f = normalize(pix(m) - pix(eye(way(e - .04)))), s = vec2(f.y, -f.x), o = position.xy * (1. + big * .3) * 1.12; c = tint; k = look; p = position.xy; m.xy += (s * o.x + f * o.y) * g * scr.z / (scr.xy * .5) * m.w; gl_Position = m; }`;
     const uniforms = (big: number) => ({ ...shared(), scr: screen, big: { value: big } }), flat = { ...VEIL, depthTest: false, side: THREE.DoubleSide };
     const DASH = "float dash = k.w > .5 ? smoothstep(.62, .56, abs(fract(p.y / 30. - t * .9) - .5) * 2.) : 1.;";
     this.bodies = new Many(strip, new THREE.ShaderMaterial({
@@ -40,7 +40,7 @@ export class Arrows {
     }), 200, { at: 4, tint: 4, look: 4 }, 12);
     // The dark outline is the same shapes again, a bit bigger, below all of them.
     const dark = (of: THREE.Mesh, vertexShader: string, dash: string) => { const m = new THREE.Mesh(of.geometry, new THREE.ShaderMaterial({ ...flat, uniforms: uniforms(1), vertexShader, fragmentShader: `varying vec2 p; varying vec4 c, k; uniform float t; void main() { ${dash} float a = .92 * c.a * dash * smoothstep(1., .9, ${of === this.bodies.mesh ? "abs(p.x)" : "0."}); gl_FragColor = vec4(vec3(.012, .016, .045) * a, a); }` })); m.frustumCulled = false; m.renderOrder = 10; of.add(m); };
-    dark(this.bodies.mesh, bodyV, DASH.replace(".62, .56", ".86, .8")); dark(this.heads.mesh, headV.replace("o = position.xy * (1. + big * .3)", "o = (position.xy + vec2(0., 17.)) * 1.3 - vec2(0., 17.)"), "float dash = 1.;");
+    dark(this.bodies.mesh, bodyV, DASH.replace(".62, .56", ".86, .8")); dark(this.heads.mesh, headV.replace("o = position.xy * (1. + big * .3) * 1.12", "o = (position.xy + vec2(0., 17.)) * 1.42 - vec2(0., 17.)"), "float dash = 1.;");
     this.lanes = new Many(new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), new THREE.ShaderMaterial({
       ...ADD, uniforms: shared(), side: THREE.DoubleSide,
       vertexShader: "attribute vec4 at, tint; varying vec2 p; varying vec4 c; varying float l; void main() { vec2 d = at.zw - at.xy; l = length(d); vec2 f = d / l, s = vec2(-f.y, f.x), m = at.xy + d * position.y + s * position.x * .13; p = vec2(position.x * 2., position.y); c = tint; gl_Position = projectionMatrix * viewMatrix * vec4(m.x, .03, m.y, 1.); }",

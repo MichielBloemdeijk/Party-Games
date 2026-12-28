@@ -56,20 +56,20 @@ export class Fleets {
     // How strong it is: a number that is as big from far away as from close by. White: it can still go somewhere.
     this.pips = new Many(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       ...VEIL, depthTest: false, uniforms: { ...shared(), scr: screen, num: { value: digits() } },
-      vertexShader: "uniform vec3 scr; uniform float t; attribute vec4 at, tint; varying vec2 p; varying vec4 c; void main() { float on = fract(tint.a) * 10., n = floor(tint.a); vec2 h = vec2(n > 9.5 ? 30. : 21., 20.) * (on > 2.5 ? 1.06 + .06 * sin(t * 5.) : on < 1.5 ? .86 : 1.); p = position.xy * vec2(h.x / 20., 1.); c = tint; vec4 m = projectionMatrix * viewMatrix * vec4(at.xyz, 1.); vec2 o = position.xy * h; m.xy += (o + vec2(30., -25.)) * scr.z / (scr.xy * .5) * m.w; gl_Position = m; }",
+      vertexShader: "uniform vec3 scr; uniform float t; attribute vec4 at, tint; varying vec2 p; varying vec4 c; void main() { float on = fract(tint.a) * 10., n = floor(tint.a); vec2 h = vec2(n > 9.5 ? 34. : 24., 22.) * (on > 2.5 ? 1.06 + .06 * sin(t * 5.) : on < 1.5 ? .86 : 1.); p = position.xy * vec2(h.x / 20., 1.); c = tint; vec4 m = projectionMatrix * viewMatrix * vec4(at.xyz, 1.); vec2 o = position.xy * h; m.xy += (o + vec2(33., -26.)) * scr.z / (scr.xy * .5) * m.w; gl_Position = m; }",
       fragmentShader: `varying vec2 p; varying vec4 c; uniform sampler2D num;
         float dig(vec2 q, float d) { if (abs(q.x) > .5 || abs(q.y) > .5) return 0.; return texture2D(num, vec2((d + q.x + .5) / 10., q.y + .5)).r; }
         void main() { float n = floor(c.a), on = fract(c.a) * 10., wide = n > 9.5 ? 1.5 : 1.05; vec2 q = vec2(p.x - p.y * .16, p.y); vec2 d2 = abs(q) - vec2(wide - .32, .68) + .14; float d = length(max(d2, 0.)) + min(0., max(d2.x, d2.y)) - .14;
           float box = smoothstep(.17, .13, d), in_ = smoothstep(.03, -.01, d); vec3 ink = vec3(.012, .016, .05), face = on > 2.5 ? vec3(1.) : on < 1.5 ? c.rgb * .22 + .01 : c.rgb * .8, text = on > 2.5 ? ink : on < 1.5 ? mix(c.rgb, vec3(1.), .45) * .8 : vec3(1.);
           float edge = on > 2.5 ? smoothstep(-.09, -.05, d) : 0.; face = mix(face, c.rgb, edge); if (on < 1.5) face = mix(face, c.rgb * .7, smoothstep(-.06, -.03, d)); face *= .86 + .14 * smoothstep(-.6, -.3, p.y);
-          vec2 g = vec2(q.x, p.y) / vec2(1.16, 1.24); float k = n > 9.5 ? dig(g + vec2(.27, 0.), floor(n / 10.)) + dig(g - vec2(.27, 0.), mod(n, 10.)) : dig(g, n), out_ = on > 1.5 && on < 2.5 ? n > 9.5 ? 0. : dig(g + vec2(.0, .06), n) : 0.;
+          vec2 g = vec2(q.x, p.y) / vec2(1.4, 1.5); float k = n > 9.5 ? dig(g + vec2(.235, 0.), floor(n / 10.)) + dig(g - vec2(.235, 0.), mod(n, 10.)) : dig(g, n), out_ = on > 1.5 && on < 2.5 ? n > 9.5 ? 0. : dig(g + vec2(.0, .06), n) : 0.;
           vec3 col = mix(ink, face, in_); col = mix(col, ink, out_ * .8); col = mix(col, text, clamp(k, 0., 1.)); gl_FragColor = vec4(col * box, box); }`,
     }), 300, { at: 4, tint: 4 }, 13);
     // Where a fleet will be when everything goes well: only light.
     this.ghosts = [1, 2, 3, 4].map((s) => new Many(bakeModel(makeShip(s)), new THREE.ShaderMaterial({
       ...ADD, uniforms: shared(),
       vertexShader: `attribute vec4 at, turn, tint; varying vec3 v, n; varying vec4 c; varying float y; void main() { float s = sin(turn.x), k = cos(turn.x); mat3 r = mat3(k, 0., -s, 0., 1., 0., s, 0., k); vec3 w = r * (position * at.w) + at.xyz; n = r * normal; v = normalize(cameraPosition - w); c = tint; y = w.y; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }`,
-      fragmentShader: "varying vec3 v, n; varying vec4 c; varying float y; uniform float t; void main() { float rim = pow(1. - abs(dot(normalize(n), v)), 1.6); gl_FragColor = vec4((c.rgb * .75 + .25) * (.1 + .62 * rim + .1 * step(.5, fract(y * 26. - t * .8))) * c.a, 1.); }",
+      fragmentShader: "varying vec3 v, n; varying vec4 c; varying float y; uniform float t; void main() { float rim = pow(1. - abs(dot(normalize(n), v)), 1.6); gl_FragColor = vec4((c.rgb * .75 + .25) * (.16 + .6 * rim) * c.a, 1.); }",
     }), 60, { at: 4, turn: 4, tint: 4 }, 5));
     // A soft pool of light below, so that a fleet stands out from its star.
     this.spots = new Many(new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
@@ -79,7 +79,7 @@ export class Fleets {
     this.obj.add(...this.bits.flat().map((m) => m.mesh), this.spots.mesh, ...this.ships.map((m) => m.mesh), this.flames.mesh, this.pips.mesh, ...this.ghosts.map((m) => m.mesh));
   }
 
-  draw(list: Iterable<Fleet>, color: (o: number) => THREE.Color): void {
+  draw(list: Iterable<Fleet>, color: (o: number) => THREE.Color, plates = true): void {
     const T = clock.value, { flames, pips, spots } = this;
     for (const m of this.ships) m.clear(); for (const m of this.ghosts) m.clear(); for (const b of this.bits) for (const m of b) m.clear();
     flames.clear(); pips.clear(); spots.clear();
@@ -101,7 +101,7 @@ export class Fleets {
           flames.set("at", x + X * k + Z * s, y + Y + Math.sin(f.pitch) * Z, z - X * s + Z * k, er * g * (0.95 + 0.25 * f.burn)); flames.set("way", s, Math.sin(f.pitch), k, long * (1 + f.stretch * 2)); flames.set("tint", c.r * 0.7 + 0.2, c.g * 0.7 + 0.2, c.b * 0.7 + 0.25, f.seed); flames.next();
         }
       });
-      if (f.marks && pips.room) { pips.set("at", f.x, f.y, f.z, 1); pips.set("tint", c.r, c.g, c.b, Math.min(99, f.strength) + f.marks * 0.1 + 0.02); pips.next(); }
+      if (f.marks && plates && pips.room) { pips.set("at", f.x, f.y, f.z, 1); pips.set("tint", c.r, c.g, c.b, Math.min(99, f.strength) + f.marks * 0.1 + 0.02); pips.next(); }
     }
     for (const m of [...this.ships, ...this.ghosts, ...this.bits.flat(), flames, pips, spots]) m.done();
   }

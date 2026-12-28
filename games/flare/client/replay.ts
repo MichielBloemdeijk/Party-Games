@@ -176,18 +176,20 @@ export class Replay {
     this.fight = g; this.done = false; this.shots = 0; this.players = []; this.bits = []; this.spin = (g.at + f.round) % 2 ? 1 : -1;
     for (const m of this.movers) if (!m.gone && m.fight === g) m.gone = true;
     // The camera looks inwards, so that the black hole is far behind the battle and not in front of it.
-    const far = Math.hypot(x, z); this.way = (far > 1 ? Math.atan2(x, z) : 0) + this.spin * (far > 6 ? 0.3 : 0.12); this.way = Math.atan2(Math.sin(this.way), Math.cos(this.way));
-    const parties: (Party & { from: number })[] = g.sides.slice(0, 3).map((s) => ({ by: s.by, strength: s.strength, left: s.left, station: false, from: s.from }));
-    if (g.holder && parties.length < 3) parties.push({ by: g.holder, strength: g.guard || 1, left: g.winner === g.holder ? g.guard || 1 : 0, station: !g.guard, from: -1 });
+    const far = Math.hypot(x, z); this.way = (far > 1 ? Math.atan2(x, z) : 0) + this.spin * (far > 6 ? 0.72 : 0.3); this.way = Math.atan2(Math.sin(this.way), Math.cos(this.way));
+    const parties: (Party & { from: number })[] = g.sides.slice(0, 3).map((s) => ({ by: s.by, strength: s.strength, left: s.left, back: s.left > 0 && s.by !== g.winner, station: false, from: s.from }));
+    if (g.holder && parties.length < 3) parties.push({ by: g.holder, strength: g.guard || 1, left: g.winner === g.holder ? g.guard || 1 : 0, back: false, station: !g.guard, from: -1 });
     // Everybody comes in from the side where they were on the map. On an upright screen you are always in front.
     const right = (i: number) => (i < 0 ? 0 : (X(i) - x) * Math.cos(this.way) - (Z(i) - z) * Math.sin(this.way));
     if (parties.length > 1) { const swap = aspect < 0.8 ? parties[1].by === me : right(parties[0].from) > right(parties[1].from) + 0.01; if (swap) [parties[0], parties[1]] = [parties[1], parties[0]]; }
     this.from = parties.map((p) => p.from);
     const s = (this.set = stage(parties, aspect)), grow = star / starSize(this.land[g.at]);
-    this.ox = x + Math.sin(this.way) * 0.5; this.oy = star + (s.tall ? 2 : 1.35); this.oz = z + Math.cos(this.way) * 0.5;
+    this.ox = x + Math.sin(this.way) * 2.7; this.oy = star + (s.tall ? 0.9 : 0.42); this.oz = z + Math.cos(this.way) * 2.7;
     view.stars.set = { at: g.at, grow, x, z, clear: 5.2 };
     this.players = s.actors.map((a) => ({ a, seen: false, q: pose(s, a, -1), f: { x: 0, y: -9, z: 0, face: 0, bank: 0, pitch: 0, strength: 1, owner: parties[a.side].by, size: a.size, burn: 1, stretch: 0, lampX: x, lampZ: z, lampY: this.oy - 1.4, marks: 0, seed: a.n + a.side * 3.1, only: a.kind } }));
-    view.speed = 5.5; this.look(0, true); this.s.versus(g); this.s.tone("jump", 0.5); this.s.dirty();
+    view.speed = 5.5; this.look(0, true);
+    // From one battle to the next it is a cut, and only the first one is a flight down from the map.
+    if (view.stars.staged > 0.6) { view.shot({ ...view.goal, d: view.goal.d * 1.22, turn: view.goal.turn! - this.spin * 0.16 }, true); this.look(0, true); } this.s.versus(g); this.s.tone("jump", 0.5); this.s.dirty();
   }
   /** Points the camera at the battle. */
   private look(T: number, first = false): void {
@@ -262,7 +264,7 @@ export class Replay {
     let lost = 0;
     if (s) for (const p of this.players) if (p.a.lead && s.parties[p.a.side].left <= 0) {
       const c = this.s.color(p.f.owner), n = s.parties[p.a.side].strength, big = 0.5 + s.long[p.a.side] * 0.62, { x, y, z } = p.f; lost += n;
-      e.flash(0, x, y, z, WHITE, 3.4 * big, 0.5); e.flash(1, x, y, z, FIRE, 0.95 * big, 1.5); e.burst(x, y, z, FIRE, 60, 5 * big, 1.1); e.burst(x, y, z, c, 26, 3.4 * big, 0.9); e.burst(x, y, z, WHITE, 24, 7 * big, 0.7);
+      e.flash(0, x, y, z, WHITE, 1.9 * big, 0.34); e.flash(1, x, y, z, FIRE, 0.95 * big, 1.5); e.burst(x, y, z, FIRE, 60, 5 * big, 1.1); e.burst(x, y, z, c, 26, 3.4 * big, 0.9); e.burst(x, y, z, WHITE, 24, 7 * big, 0.7);
       for (let i = 0; i < 3; i++) e.flash(1, x + (Math.random() - 0.5) * big, y + (Math.random() - 0.5) * big * 0.5, z + (Math.random() - 0.5) * big, FIRE, 0.45 * big, 1 + 0.25 * i);
       if (p.a.kind) this.wreck(p.f, p.a.kind, 0.95);
     }
@@ -314,7 +316,7 @@ export class Replay {
   /** When the fire gets to every system: one ring after the other, and around each ring one by one. */
   private plan(b: { at: number; burnt: number[]; safe: number[] }): { plan: { i: number; t: number }[]; next: number; end: number } {
     const far = (i: number) => Math.hypot(X(i) - X(b.at), Z(i) - Z(b.at)), all = [...b.burnt, ...b.safe].map((i) => ({ i, d: far(i), a: Math.atan2(Z(i) - Z(b.at), X(i) - X(b.at)) })).sort((x, y) => x.d - y.d || x.a - y.a), plan: { i: number; t: number }[] = [];
-    let t = 0.14, d = 0; all.forEach((x) => { if (x.d > d + 0.9) { if (d) t += 0.3; d = x.d; } else t += all.length > 8 ? 0.055 : 0.085; plan.push({ i: x.i, t }); });
+    let t = 0.14, d = 0; all.forEach((x) => { if (x.d > d + 0.9) { if (d) t += 0.3; d = x.d; } else t += all.length > 8 ? 0.075 : 0.13; plan.push({ i: x.i, t }); });
     return { plan, next: 0, end: t + 0.3 };
   }
   /** How far the wall of fire is: it jumps from ring to ring, and creeps in between. */

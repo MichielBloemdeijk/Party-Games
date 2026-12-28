@@ -66,7 +66,7 @@ export class FlareView {
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
-    const grade = { ...GRADES.space(), ao: 0, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0.35, exposure: 1.08, saturation: 1.1, contrast: 1.07 };
+    const grade = { ...GRADES.space(), ao: 0, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0, exposure: 1.08, saturation: 1.1, contrast: 1.07 };
     this.film = new Film(this.renderer, this.scene, this.camera, grade, "clear");
     this.space = new Space(this.renderer, { colors: { a: "#164a66", b: "#8a2f4e", sun: "#ff9a4a" }, seed: 5, clouds: 0, rocks: 0, near: 60, far: 260 });
     this.scene.background = this.space.background; this.scene.backgroundIntensity = 1.25;
@@ -221,7 +221,7 @@ export class FlareView {
     }
     if (!staged) for (const f of this.promised) { f.ghost = 0.8 + 0.2 * Math.sin(T * 3); list.push(f); }
     for (const f of this.flying) list.push(f);
-    this.fleets.draw(list, p.paint.color);
+    this.fleets.draw(list, p.paint.color, staged < 0.2);
     this.arrows.draw(p.arrows, p.paint.color);
     // The sweep of a flare of the black hole, in the old modes.
     const age = (T - this.wave.at) / 1.9;
@@ -237,7 +237,7 @@ export class FlareView {
     this.up = mix(this.up, this.covered * 0.42, 1 - Math.exp(-dt * 6));
     if (this.up > 0.5) this.camera.setViewOffset(innerWidth, innerHeight, 0, this.up, innerWidth, innerHeight); else if (this.camera.view?.enabled) this.camera.clearViewOffset();
     this.space.update(dt, this.camera, this.film.height);
-    this.film.grade.bloom = content.view.main.bloom * 2.1; this.film.focus = D; this.film.depth = staged > 0.5 ? 4 : Math.max(5, D * 0.55);
+    this.film.grade.bloom = content.view.main.bloom * 2.1; this.film.focus = D;
     this.film.render(dt);
   }
 }

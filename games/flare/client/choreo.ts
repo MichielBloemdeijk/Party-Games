@@ -11,7 +11,7 @@ const LEAD: [kind: number, size: number][] = [[0, 3.6], [1, 1.15], [2, 0.92], [3
 const ESCORTS: [kind: number, size: number][][] = [[], [[1, 0.52], [1, 0.52]], [[1, 0.5], [1, 0.5], [1, 0.5]], [[1, 0.5], [1, 0.5], [1, 0.5], [1, 0.5]], [[2, 0.5], [2, 0.5], [1, 0.5], [1, 0.5], [1, 0.5]]];
 export const BEATS = { arrive: 0.4, pass: 0.42, turn: 1.25, guns: 1.45, kill: 2.25, freeze: 0.13, slow: 0.45 };
 
-export interface Party { by: number; strength: number; /** What is left of it. */ left: number; /** Planets and shields, without a fleet. */ station: boolean }
+export interface Party { by: number; strength: number; /** What is left of it. */ left: number; /** It is not beaten, but it has to turn back. */ back: boolean; /** Planets and shields, without a fleet. */ station: boolean }
 export interface Actor { side: number; lead: boolean; n: number; kind: number; size: number; home: V3; from: number }
 export interface Pose { x: number; y: number; z: number; /** The way it looks. */ dx: number; dy: number; dz: number; bank: number; burn: number; stretch: number; on: boolean }
 export interface Gun { t: number; side: number; to: number; /** The ship that shoots, and what: small shots, heavy ones, or a beam. */ actor: number; look: "tracer" | "bolt" | "beam"; last: boolean }
@@ -37,7 +37,7 @@ export function stage(parties: Party[], aspect: number): Stage {
       actors.push({ side, lead: false, n, kind: k, size: s, home: add(add(add(at[side], w, hand * (wide + HULL[k][0] * s + 0.12 + row * 0.12)), go, -L * 0.1 - row * 0.62), up, 0.04 + row * 0.16), from: 0.05 + 0.05 * n });
     });
   });
-  const draw = parties.every((p) => p.left <= 0) || (parties.length > 1 && parties.filter((p) => !p.station).every((p) => p.left < p.strength) && parties.filter((p) => p.left > 0).length !== 1), guns: Gun[] = [], B = BEATS;
+  const draw = parties.every((p) => p.left <= 0 || p.back), beaten = (x: Actor) => { const out = parties.findIndex((q, n) => n !== x.side && q.left <= 0); return out >= 0 ? out : parties.findIndex((q, n) => n !== x.side && q.back); }, guns: Gun[] = [], B = BEATS;
   actors.forEach((x, i) => {
     const to = x.side === 0 ? 1 : 0; if (!parties[to]) return;
     if (!x.lead) for (let k = 0; k < 6; k++) guns.push({ t: passAt(x) + B.turn * (0.16 + k * 0.05), side: x.side, to, actor: i, look: "tracer", last: false });
@@ -45,7 +45,7 @@ export function stage(parties: Party[], aspect: number): Stage {
       const p = parties[x.side], look = p.station ? "bolt" : p.strength >= 4 ? "beam" : p.strength >= 2 ? "bolt" : "tracer", all = look === "tracer" ? 9 : 3, first = B.guns - 0.55 + x.side * 0.14;
       for (let k = 0; k < all; k++) guns.push({ t: first + (k * (B.kill - 0.26 - first)) / all, side: x.side, to, actor: i, look, last: false });
       // The last one is for whoever wins, and in a draw for both.
-      if (p.left > 0 || draw) guns.push({ t: B.kill - (look === "beam" ? 0.12 : 0.2), side: x.side, to: draw ? to : parties.findIndex((q, n) => n !== x.side && q.left <= 0) < 0 ? to : parties.findIndex((q, n) => n !== x.side && q.left <= 0), actor: i, look: look === "tracer" ? "bolt" : look, last: true });
+      if (p.left > 0 && !p.back || draw) guns.push({ t: B.kill - (look === "beam" ? 0.12 : 0.2), side: x.side, to: draw || beaten(x) < 0 ? to : beaten(x), actor: i, look: look === "tracer" ? "bolt" : look, last: true });
     }
   });
   guns.sort((x, y) => x.t - y.t);
@@ -77,7 +77,7 @@ function place(s: Stage, x: Actor, t: number): V3 {
   if (x.lead) for (const g of s.guns) if (g.side === x.side && s.actors[g.actor] === x && g.look !== "tracer" && t > g.t) v = add(v, go, -0.14 * (g.last ? 1.5 : 1) * Math.exp(-(t - g.t) * 5) * (1 - Math.exp(-(t - g.t) * 40)));
   const after = t - B.kill;
   if (after > 0 && x.kind) {
-    if (s.draw && p.left > 0) { const k = after * after * 1.5 + after * 0.25; v = add(add(add(v, go, -k * 1.2), w, (x.side ? 1 : -1) * k * 0.7), up, k * 0.35); }
+    if (p.back) { const k = after * after * 1.5 + after * 0.25; v = add(add(add(v, go, -k * 1.2), w, (x.side ? 1 : -1) * k * 0.7), up, k * 0.35); }
     else if (p.left > 0) v = add(v, go, 0.3 * smooth(after / 1.1));
   }
   return v;
@@ -89,11 +89,11 @@ export function pose(s: Stage, x: Actor, t: number, o: Pose = EMPTY()): Pose {
   o.x = v[0]; o.y = v[1]; o.z = v[2]; o.stretch = 0;
   let d = go;
   if (busy) { const k = clamp(speed / 1.5) * smooth(u * 9) * smooth((1 - u) * 5); d = unit(add([go[0] * (1 - k), go[1] * (1 - k), go[2] * (1 - k)], unit(way), k)); }
-  if (after > 0 && s.draw && p.left > 0 && x.kind) d = unit(add([go[0] * (1 - smooth(after * 2.2)), go[1], go[2] * (1 - smooth(after * 2.2))], unit(way), smooth(after * 2.2)));
+  if (after > 0 && p.back && x.kind) d = unit(add([go[0] * (1 - smooth(after * 2.2)), go[1], go[2] * (1 - smooth(after * 2.2))], unit(way), smooth(after * 2.2)));
   o.dx = d[0]; o.dy = clamp(d[1], -0.75, 0.75); o.dz = d[2];
   // It leans into its turn.
   const next = sub(place(s, x, t + 0.1), b), turn = way[0] * next[2] - way[2] * next[0], flat = Math.hypot(way[0], way[2]) * Math.hypot(next[0], next[2]) || 1;
-  o.bank = busy ? clamp((turn / flat) * 3.2, -1.25, 1.25) : after > 0 && s.draw ? (x.side ? -0.7 : 0.7) * smooth(after * 2) : 0.06 * Math.sin(t * 1.3 + x.n + x.side);
+  o.bank = busy ? clamp((turn / flat) * 3.2, -1.25, 1.25) : after > 0 && p.back ? (x.side ? -0.7 : 0.7) * smooth(after * 2) : 0.06 * Math.sin(t * 1.3 + x.n + x.side);
   o.burn = 0.45 + clamp(speed * 0.14, 0, 1.5); if (t < x.from + B.arrive) { o.stretch = clamp((x.from + B.arrive - t) * 3, 0, 1.4); o.burn = 1.8; }
   o.on = t >= x.from && !(p.left <= 0 && after > (x.lead ? 0 : 0.12 + 0.11 * x.n));
   return o;
@@ -110,5 +110,5 @@ const fits = (s: Stage, x: Actor, aspect: number): boolean => AT.every((t) => { 
 /** What the camera does: a slow orbit with the breath of a hand, and a push towards the wreck. */
 export function lens(s: Stage, t: number, long: number, spin: number): { turn: number; far: number; x: number; y: number } {
   const u = clamp(t / long), push = smooth((t - BEATS.kill) / 0.7), lost = s.draw ? -1 : s.parties.findIndex((p) => p.left <= 0), to = lost >= 0 ? s.at[lost] : ([0, 0, 0] as V3);
-  return { turn: spin * (0.17 * u - 0.085) + 0.008 * Math.sin(t * 1.7), far: s.far * (1.04 - 0.05 * u - 0.2 * push * Number(lost >= 0)), x: to[0] * 0.42 * push + 0.02 * Math.sin(t * 2.3), y: to[1] * 0.42 * push + 0.016 * Math.sin(t * 3.1) };
+  return { turn: spin * (0.17 * u - 0.085) + 0.008 * Math.sin(t * 1.7), far: s.far * (1.04 - 0.05 * u - 0.13 * push * Number(lost >= 0)), x: to[0] * 0.13 * push + 0.02 * Math.sin(t * 2.3), y: to[1] * 0.3 * push + 0.016 * Math.sin(t * 3.1) };
 }

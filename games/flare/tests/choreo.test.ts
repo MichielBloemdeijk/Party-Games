@@ -2,9 +2,9 @@ import { expect, test } from "vitest";
 import { BEATS, TAN, box, corners, lens, pose, stage, type Box, type Party, type V3 } from "../client/choreo.ts";
 
 /** Every kind of battle: all strengths against each other, who wins, a draw, planets without a fleet, and three at once. */
-const party = (by: number, strength: number, left: number, station = false): Party => ({ by, strength, left, station }), all: [string, Party[]][] = [];
+const party = (by: number, strength: number, left: number, station = false, back = false): Party => ({ by, strength, left, station, back }), all: [string, Party[]][] = [];
 for (let a = 1; a <= 4; a++) {
-  for (let b = 1; b <= 4; b++) all.push([`${a} beats ${b}`, [party(1, a, a), party(2, b, 0)]], [`${a} and ${b} both turn back`, [party(1, a, a - 1), party(2, b, b - 1)]]);
+  for (let b = 1; b <= 4; b++) all.push([`${a} beats ${b}`, [party(1, a, a), party(2, b, 0)]], [`${a} and ${b} both turn back`, [party(1, a, a - 1, false, a > 1), party(2, b, b - 1, false, b > 1)]], [`${a} is sent back by ${b}`, [party(1, a, a, false, true), party(2, b, b)]]);
   all.push([`${a} against planets`, [party(1, a, a), party(2, 1, 0, true)]], [`planets beat ${a}`, [party(1, a, 0), party(2, 3, 3, true)]], [`three with ${a}`, [party(1, a, a), party(2, 2, 0), party(3, 1, 0)]]);
 }
 

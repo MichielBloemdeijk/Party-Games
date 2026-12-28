@@ -69,7 +69,7 @@ export const SHARED = "uniform float t; uniform sampler2D nz; vec4 n4(vec2 p) { 
 export const shared = () => ({ t: clock, nz: noiseMap });
 /** The screen in pixels of the page, and how big a sign of "1 pixel on a big screen" is here. */
 export const screen = { value: new THREE.Vector3(1920, 1080, 1) };
-export const setScreen = (w: number, h: number): void => { screen.value.set(w, h, clamp(Math.min(w / 1180, h / 1080), 0.62, 2.2)); };
+export const setScreen = (w: number, h: number): void => { screen.value.set(w, h, clamp(Math.min(w / 1180, h / 1080) ** 0.72, 0.66, 2)); };
 /** Turns a direction into how a ship has to look: around, and up. */
 export const aim = (x: number, y: number, z: number): [face: number, pitch: number] => [Math.atan2(x, z), Math.asin(clamp(y, -1, 1))];
 export const ADD = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending } as const;

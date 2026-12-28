@@ -194,8 +194,8 @@ export class Stars {
   }
 
   /** How much of a system is there while a film has its set, and how much light it still has. */
-  private size(i: number): number { const s = this.last, k = this.staged; return !k ? 1 : i === s.at ? mix(1, s.grow, k) : mix(1, clamp((Math.hypot(X(i) - s.x, Z(i) - s.z) - s.clear) / 1.2), k); }
-  private far(i: number): number { return !this.staged || i === this.last.at ? 1 : mix(1, 0.2 + 0.1 * clamp(1 - (distance(i, this.last.at) - 3) / 8), this.staged); }
+  private size(i: number): number { const s = this.last, k = this.staged; return !k ? 1 : i === s.at ? mix(1, s.grow, k) : mix(1, 0.6 * clamp((Math.hypot(X(i) - s.x, Z(i) - s.z) - s.clear) / 1.2), k); }
+  private far(i: number): number { return !this.staged || i === this.last.at ? 1 : mix(1, 0.1 + 0.12 * clamp(1 - (distance(i, this.last.at) - 3) / 8), this.staged); }
 
   render(dt: number): void {
     const T = clock.value, { c, e, balls, halos, worlds, orbits, domes, fires, ghosts } = this;
