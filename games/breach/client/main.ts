@@ -13,7 +13,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { BLOCKS, CELL, buildCave, built, fallen, freeWay, isSafe, passable, teamOf } from "../cave.ts";
 import { heldByWall } from "../events.ts";
 import { store } from "../library.ts";
-import { stepPlayer, type Mover, type MoveWorld } from "../move.ts";
+import { stepPlayer, swingBlock, type Mover, type MoveWorld } from "../move.ts";
 import { IDLE, Input, PREDICTED, SPIRIT, SYNC, bagOf, type BreachState, type CellsMessage, type Command, type Fx, type Player } from "../schema.ts";
 import { KINDS, isBuild, type Build, type Content, type Kind, type LevelDef } from "../spec.ts";
 import { BreachHud } from "./hud.ts";
@@ -258,6 +258,8 @@ function frame(now: number): void {
   playStory(p, now);
   view.setGhost(building && on ? { ...c, what: building, ok: (cellAt(c.x, c.y) === CELL.FLOOR || (building === "barricade" && cellAt(c.x, c.y) === CELL.HAZARD)) && Math.hypot(c.x - at.x, c.y - at.y) <= content!.world.main.buildReach } : null, TEAM_COLORS[p.team]);
   const shot = touch.aiming, angle = shot ? Math.atan2(shot.to.y, shot.to.x) : 0;
+  const pick = on && state.phase === "playing" && !world.frozen && !building && !hud.wheel.open && !shot && !down("shoot") && !enemies.some((e) => Math.hypot(e.x, e.y) < 2);
+  view.setMark(pick ? swingBlock(pos(p), p.team, R.swingReach, known.cells, known.w) : -1);
   view.setAim(at, shot && { angle, far: freeWay(at.x, at.y, angle, Math.hypot(shot.to.x, shot.to.y), STOPS[shot.what]), wide: shot.what === "bomb" ? R.bombRadius : 0 });
   const visited = spirits.update(state, p), following = visited ?? company(p, now), home = !p.alive && !following && downAt && now - downAt > 1000 ? view.coreAt(p.team) : null;
   view.glide = !p.alive;

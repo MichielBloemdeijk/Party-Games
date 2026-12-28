@@ -57,6 +57,7 @@ export class BreachHud {
   vein: { i: number; until: number } | null = null;
   /** What you did already, so that the hints for it stay away. */
   private did = { dig: false, bank: false, forge: false };
+  private refusal = { text: "", until: -1 };
 
   constructor(onMenu: () => void, pick: (k: Kind) => void) {
     this.kit = new GameHud({ menu: onMenu });
@@ -80,10 +81,13 @@ export class BreachHud {
     const { state, content, me, atForge } = n, self = state.players.get(me)!, pile = pileOf(content, state, self), skin = skinOf(content);
     this.pay = false; this.best = null;
     this.slices = KINDS.map((k): Slice => {
-      const next = offer(content, state, self, k), had = isGear(k) ? self[k] : 0, good = goodOf(content, k, isGear(k) ? had + 1 : 1) ?? (isGear(k) ? goodOf(content, k, had) : undefined), paid = !!next && !!pay(pile, next.cost, content.world.main.swap), off = k === "peek" && state.open;
+      const next = offer(content, state, self, k), had = isGear(k) ? self[k] : 0, good = goodOf(content, k, isGear(k) ? had + 1 : 1) ?? (isGear(k) ? goodOf(content, k, had) : undefined), paid = next && pay(pile, next.cost, content.world.main.swap);
+      const price = paid ?? next?.cost, reason = !next ? "Best gear" : k === "peek" && state.open ? "Wall is down" : k === "bomb" && self.bombs >= 9 ? "Bombs full" : "";
       const far = !isBuild(k) && !atForge;
       if (paid && isGear(k)) { this.pay = true; if (!this.best) this.best = { kind: k, name: good!.name, icon: goodIcon(k, had + 1, skin) }; }
-      return { icon: goodIcon(k, isGear(k) ? (next ? had + 1 : had) : 1, skin), name: good?.name ?? k, level: isGear(k) ? had : 0, have: k === "bomb" ? self.bombs : 0, price: next ? MATERIALS.flatMap((m, i) => (next.cost[i] ? [{ icon: this.icons.of[m], much: next.cost[i], paid: pile[i] >= next.cost[i] }] : [])) : [], can: paid && !far && !off, far };
+      return { icon: goodIcon(k, isGear(k) ? (next ? had + 1 : had) : 1, skin), name: good?.name ?? k, level: isGear(k) ? had : 0, have: k === "bomb" ? self.bombs : 0, reason,
+        price: price ? MATERIALS.flatMap((m, i) => (price[i] ? [{ material: m, icon: this.icons.of[m], much: price[i], short: Math.max(0, price[i] - pile[i]) }] : [])) : [],
+        can: !!paid && !far && !reason, far };
     });
     // Something new can be made: say so for a moment, with a picture, and not again for the same thing.
     const best = this.best as { name: string; icon: string } | null, key = best ? best.name : "";
@@ -104,16 +108,23 @@ export class BreachHud {
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: clothesOf(content as never, p) });
       s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = clothesOf(content as never, p); s.points = p.kos; s.place = state.phase === "results" ? (state.winner.startsWith(TEAM_NAMES[p.team]) ? 1 : 2) : undefined; s.out = live && !p.alive && !(state.cores[p.team] > 0) && !(p.lives > 0) && state.open; s.hearts = live && state.open && (state.safe < 1 || !(state.cores[p.team] > 0)) ? p.lives + Number(p.alive) : undefined;
       const at = pos(p);
-      if (!p.alive || state.phase === "lobby" || !sees(at.x, at.y)) { this.bar(id, null, 0, "", false); continue; }
+      if (!p.alive || state.phase === "lobby" || !sees(at.x, at.y)) { this.bar(id, false, 0, "", false); continue; }
       const up = view.toScreen(at.x, at.y, 1.8), spot = this.spots.get(id) ?? { x: 0, y: 0 }; this.spots.set(id, spot); spot.x = up.x; spot.y = up.y;
       const hurt = live && (p.hp < R.health - 0.5 || (id === me && state.open));
-      this.bar(id, hurt ? spot : null, Math.max(0, p.hp / R.health), s.color, id === me);
-      if (hurt) spot.y -= 13; if (spot.x > -20 && spot.x < innerWidth + 20 && spot.y > 0 && spot.y < innerHeight + 30 && (p.team === self.team || view.since > 1.9)) this.heads.set(id, spot);
+      if (hurt) spot.y -= 13;
+      const visible = spot.x > -20 && spot.x < innerWidth + 20 && spot.y > 0 && spot.y < innerHeight + 30 && (p.team === self.team || view.since > 1.9);
+      this.bar(id, visible && hurt, Math.max(0, p.hp / R.health), s.color, id === me);
+      if (visible) this.heads.set(id, spot);
     }
     this.people.length = i;
     // Friends who stand in each other: their names go on top of each other, and yours stays where it is.
     const tags = [...this.heads].sort((a, b) => b[1].y - a[1].y);
     tags.forEach(([id, a], n) => { if (id === me) return; for (let k = 0; k < tags.length; k++) { const b = tags[k][1]; if ((k < n || tags[k][0] === me) && a !== b && Math.abs(a.x - b.x) < 58 && Math.abs(a.y - b.y) < 19) a.y = b.y - 19; } });
+    // A health bar moves with its name. Otherwise one blow can hide another player's remaining health.
+    for (const [id, at] of tags) {
+      const bar = this.bars.get(id);
+      if (bar && !bar.root.hidden) bar.root.style.translate = `calc(${at.x.toFixed(1)}px - 50%) calc(${(at.y + 13).toFixed(1)}px - 50%)`;
+    }
     for (const id of this.bars.keys()) if (!state.players.has(id)) { this.bars.get(id)!.root.remove(); this.bars.delete(id); }
 
     // ---- the wheel, and what your clan has
@@ -136,12 +147,26 @@ export class BreachHud {
 
     // ---- one thing to do at a time
     const bag = bagOf(self) / R.bag, digging = live && wall > 0, since = (k: keyof typeof this.at) => this.t - this.at[k], core = this.find(known, built(self.team, "core")), forge = this.find(known, built(self.team, "forge")), click = touch ? "Tap" : "Click";
+    const alarm = state.open && !!core && state.cores[self.team] > 0 && since("alarm") < 3;
+    const home = digging && (bag >= 1 || (bag > 0.45 && !this.did.bank));
+    const makeNow = digging && this.pay && (!this.did.forge || this.t < this.offerUntil);
+    const vein = digging && this.vein && performance.now() < this.vein.until ? this.vein : null;
     let line = "", pic = false;
     if (live && !self.alive) line = (state.cores[self.team] > 0 || self.lives > 0) && self.inGame ? `Back in ${Math.max(1, Math.ceil(self.back))}` : "";
+    else if (alive && this.t < this.refusal.until) line = this.refusal.text;
     else if (alive && building) line = `${click} where it goes${touch ? "" : ". Right click to stop"}`;
     else if (alive && state.safe < 1 && since("cave") < 7) line = "The cave comes down. Run to the middle!";
-    else if (alive && digging) line = wall <= 10 ? "The wall is about to fall!" : bag >= 1 ? "Your bag is full. Bring it home!" : !this.did.dig ? (touch ? "Push the right stick to dig" : "Hold the mouse to dig") : !this.did.bank && bag > 0.45 ? "Bring it home to use it" : this.best && this.t < this.offerUntil ? (pic = true, atForge && !this.did.forge ? (touch ? "Tap the hammer to make it" : "Press E to make it") : `You can make: ${this.best.name}`) : this.vein && performance.now() < this.vein.until ? "Gems! First come, first served" : "";
-    else if (alive && state.cores[self.team] > 0 && since("alarm") < 3) line = "Your core is under attack!";
+    else if (alive && digging) {
+      if (wall <= 10) line = "The wall is about to fall!";
+      else if (home) line = bag >= 1 ? "Bag full! Bring it home" : "Bring your haul home";
+      else if (makeNow && this.best) {
+        pic = true;
+        line = atForge ? (touch ? "Tap the hammer to make gear" : "Press E to make gear") : "Go to your forge";
+      } else if (!this.did.dig) line = touch ? "At rock, push the right stick" : "Walk to rock and hold left click";
+      else if (vein) line = "Gems! First come, first served";
+      else if (!this.did.bank) line = bag ? "Take supplies to your forge" : "Dig for wood and stone";
+    }
+    else if (alive && alarm) line = "Your core is under attack!";
     else if (alive && since("open") < 6) line = teams > 2 ? "Break their cores!" : "Break their core!";
     else if (alive && !(state.cores[self.team] > 0) && since("core") < 6) line = "Your core is gone. Fight for your life!";
 
@@ -152,13 +177,15 @@ export class BreachHud {
     const foe = alive && state.open && state.safe >= 1 ? this.foe(known, state, self, here) : null, fresh = view.since - R.wallAfter - 0.4;
     // Right after the wall you see it large in the middle, and then it flies to the edge.
     const big = fresh > 0 && fresh < 2.6 ? 1 - Math.max(0, (fresh - 2) / 0.6) ** 2 * (3 - 2 * Math.max(0, (fresh - 2) / 0.6)) : 0;
-    to(0, core && (bag >= 1 || (bag > 0.45 && !this.did.bank) || (state.open && since("alarm") < 3)) ? core : null, state.open ? CORE_ICON : BAG_ICON, state.open ? "Help!" : "Home", TEAM_COLORS[self.team]);
-    to(1, foe && since("alarm") >= 3 && fresh > 0 ? foe.at : null, CORE_ICON, "", foe ? TEAM_COLORS[foe.team] : "#fff", big);
-    to(2, digging && this.pay && !atForge && bag < 1 && (!this.did.forge || this.t < this.offerUntil) ? forge : null, this.best?.icon ?? goodIcon("pick", 2, skinOf(content)), "", "#ffc94d");
-    to(3, this.vein && performance.now() < this.vein.until ? { x: this.vein.i % known.w + 0.5, y: Math.floor(this.vein.i / known.w) + 0.5 } : null, this.icons.of.gem, "Gems!", "#5cf2d6");
-    // The way over the floor glows for as long as you may not know where to go.
+    const back = home ? forge ?? core : alarm ? core : null, crafting = !home && makeNow && !atForge ? forge : null;
+    to(0, back, alarm ? CORE_ICON : BAG_ICON, alarm ? "Help!" : "Home", TEAM_COLORS[self.team]);
+    to(1, foe && !alarm && fresh > 0 ? foe.at : null, CORE_ICON, "", foe ? TEAM_COLORS[foe.team] : "#fff", big);
+    to(2, crafting, `<svg viewBox="0 0 24 24" fill="#12183e">${HAMMER}</svg>`, say("Forge"), "#ffc94d");
+    to(3, vein && !home && !crafting ? { x: vein.i % known.w + 0.5, y: Math.floor(vein.i / known.w) + 0.5 } : null, this.icons.of.gem, say("Gems!"), "#5cf2d6");
+    // Match the route to the arrow. A full bag never sounds a false alarm in a fight.
     if (self.alive !== this.wasAlive) { this.wasAlive = self.alive; if (self.alive) this.backAt = this.t; }
-    view.trail(free && foe && fresh > 0 && (fresh < 11 || this.t - this.backAt < 5) ? foe.at : null, here, foe ? TEAM_COLORS[foe.team] : "#ffffff");
+    const attack = foe && fresh > 0 && (fresh < 11 || this.t - this.backAt < 5) ? foe.at : null;
+    view.trail(free ? back ?? crafting ?? attack : null, here, back ? TEAM_COLORS[self.team] : crafting ? "#ffc94d" : foe ? TEAM_COLORS[foe.team] : "#ffffff");
 
     const before = state.phase === "countdown", make = say("Forge"), actions: Action[] = [
       { label: "Dash", key: "Space", ready: 1 - self.dashCd / R.dashCooldown, down: n.down("dash"), how: before ? "Dash" : undefined },
@@ -171,7 +198,7 @@ export class BreachHud {
       clock: !live ? null : wall > 0 ? wall : cave > 0 ? cave : null, line: say(line),
       winner: state.winner.replace(/ wins the .*/, "").replace(/team$/, "clan").replace("Draw", ""),
     }, dt);
-    this.kit.root.classList.toggle("pic", pic && !!line);
+    this.kit.root.classList.toggle("gear-offer", pic && !!line);
     this.kit.root.classList.toggle("ready", this.pay && atForge && !this.wheel.open && alive);
     if (touch) for (const [k, word, s] of [["dash", "Dash", "dash"], ["shoot", "Bow", BOW], ["bomb", "Bomb", "bomb"], ["make", make, HAMMER]] as const) { const b = document.querySelector<HTMLElement>(`#touch .act.${k}`); if (b) { this.kit.dress(b, word, s as never); if (k === "make") b.classList.toggle("ready", this.pay && atForge && alive); } }
     document.body.classList.toggle("placing", !!building); document.body.classList.toggle("show", view.show > 0.2);
@@ -248,16 +275,15 @@ export class BreachHud {
     }
     return best;
   }
-  private bar(id: string, at: Spot | null, hp: number, color: string, mine: boolean): void {
+  private bar(id: string, visible: boolean, hp: number, color: string, mine: boolean): void {
     let b = this.bars.get(id);
-    if (!at) { if (b && !b.root.hidden) b.root.hidden = true; return; }
+    if (!visible) { if (b && !b.root.hidden) b.root.hidden = true; return; }
     if (!b) { const now = el("u"), late = el("s"); b = { root: el("div", { className: "hp" }, late, now), now, late, hp: 1, was: 1, at: 0 }; $("plates").append(b.root); this.bars.set(id, b); }
     if (b.root.hidden) b.root.hidden = false;
     if (Math.abs(hp - b.hp) > 0.001) { if (hp < b.hp - 0.01) { b.at = this.t + 0.35; again(b.root, "hit"); } b.hp = hp; b.now.style.transform = `scaleX(${hp.toFixed(3)})`; b.root.classList.toggle("low", hp < 0.35); }
     if (b.was < hp) b.was = hp; else if (b.was > hp && this.t > b.at) { b.was = Math.max(hp, b.was - 0.03); b.late.style.transform = `scaleX(${b.was.toFixed(3)})`; }
     if (b.root.dataset.c !== color) { b.root.dataset.c = color; b.root.style.setProperty("--c", color); b.root.classList.toggle("mine", mine); }
-    // Not `transform`: a blow makes it bigger, and that would move it too.
-    b.root.style.translate = `calc(${at.x.toFixed(1)}px - 50%) calc(${at.y.toFixed(1)}px - 50%)`;
+
   }
 
   // ---------------------------------------------------------------- the small map
@@ -299,11 +325,12 @@ export class BreachHud {
         break;
       }
       case "no": if (f.id !== me) break; tone("clink", 0.35); this.wheel.no(f.what); this.short(f.what);
+        this.refusal = { text: ({ best: "Already at the top level", full: "No room for more bombs", open: "Wall is down", looking: "Already looking", pay: "Gather more materials", forge: "Go to your forge", far: "Move closer", room: "Pick an empty space", taken: "Somebody is there" })[f.why], until: this.t + 1.6 };
         // Too far away: the arrow shows where the forge is.
         if (f.why === "forge" && this.best) this.offerUntil = this.t + 4; break;
       case "full": if (f.id === me && this.t - this.at.full > 6 && (view.since < -3 || view.since > 3)) { this.at.full = this.t; this.kit.call("Bag full!", { small: "Bring it home", seconds: 1 }); } break;
       case "ko": this.kit.by(f.id, f.by); if (f.by === me && f.id !== me) this.kit.call("Got one!", { color: colorOf(self), seconds: 0.8 }); if (f.by !== f.id) this.kit.tell(f.by, f.by === me ? "you got" : "got", f.id); else this.kit.tell(f.id, "went boom!"); break;
-      case "bought": { const name = goodOf(content, KINDS[f.what], f.level)?.name ?? ""; if (f.id === me) { this.did.forge = true; this.at.bought = this.t; this.kit.call(name, { small: "Made it!", color: ["#cdd5e6", "#cdd5e6", "#ffb066", "#5cf2d6"][f.level] ?? "#ffc94d", seconds: 1 }); } else this.kit.tell(f.id, `made ${name}`); break; }
+      case "bought": { const name = goodOf(content, KINDS[f.what], f.level)?.name ?? ""; if (f.id === me) { this.wheel.made(name); this.refusal.until = -1; this.did.forge = true; this.at.bought = this.t; this.kit.call(name, { small: "Made it!", color: ["#cdd5e6", "#cdd5e6", "#ffb066", "#5cf2d6"][f.level] ?? "#ffc94d", seconds: 1 }); } else this.kit.tell(f.id, `made ${name}`); break; }
       case "alarm": if (f.team === self?.team) { if (this.t - this.at.alarm > 8) again(this.kit.root, "hurt"); this.at.alarm = this.t; } break;
       case "core": this.at.core = this.t; this.kit.call(f.team === self?.team ? say("Your core is gone!") : say("Core down!"), { small: f.team === self?.team ? `You come back ${R.lastLives} more times` : `${clan(f.team)} has few lives left`, color: TEAM_COLORS[f.team], seconds: 2 }); break;
       case "open": this.at.open = this.t; this.wheel.close(); this.kit.call(say("The wall falls!"), { color: "#ffd23f", seconds: 1.7 }); break;
@@ -317,7 +344,7 @@ export class BreachHud {
     }
   }
   /** What is missing for this shakes in the pile. */
-  private short(n: number): void { this.slices?.[n]?.price.forEach((p) => { if (!p.paid) for (const [m, c] of this.chips) if (this.icons.of[m] === p.icon) again(c.root, "lack"); }); }
+  private short(n: number): void { this.slices?.[n]?.price.forEach((p) => { if (p.short) again(this.chips.get(p.material)!.root, "lack"); }); }
   /** Somebody else's round: forget what was going on. */
-  reset(): void { for (const f of this.fliers) f.e.remove(); this.fliers = []; this.vein = null; this.cells.clear(); this.wheel.close(); for (const k of Object.keys(this.at) as (keyof typeof this.at)[]) this.at[k] = -99; }
+  reset(): void { for (const f of this.fliers) f.e.remove(); this.fliers = []; this.vein = null; this.refusal.until = -1; this.offered = ""; this.slicesAt = 0; this.cells.clear(); this.wheel.close(); for (const k of Object.keys(this.at) as (keyof typeof this.at)[]) this.at[k] = -99; }
 }

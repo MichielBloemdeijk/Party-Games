@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { Client, type Room } from "@colyseus/sdk";
 import { chromium } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 
@@ -61,15 +62,24 @@ there.each([["a phone held upright", 390, 780, true, [2, 3, 4]], ["a phone held 
 const SCREENS = [["a phone held upright", 390, 780, true], ["a phone held sideways", 780, 390, true], ["a computer", 1280, 720, false]] as const;
 there.each(SCREENS.flatMap((s) => [8, 12].map((n) => [...s, n] as const)))("the arrow to their core stays free on %s (%i x %i, touch %s) with %i players", async (_, width, height, phone, people) => {
   const context = await browser!.newContext({ viewport: { width, height }, hasTouch: phone, isMobile: phone }), page = await context.newPage();
+  const guests: Room[] = [];
   try {
     await page.goto(`${url}/breach?as=ann`); await page.locator("#menu .big").waitFor({ timeout: 60_000 }); await page.evaluate(COVERS);
     await page.evaluate((bots) => {
       const b = (window as any).breach; b.room.send("match", { lobby: true }); const set = (key: string, value: unknown) => b.room.send("content", { op: "set", group: "modes", id: "clans", key, value });
       set("teams", 2); set("prepare", 10); set("fight", 200); b.room.send("match", { mode: "clans", level: "mountain", botCount: bots });
     }, people - 1);
+    // A room allows eight bots. Give the other seats real connections so the twelve-person case exercises twelve rows.
+    for (let n = 9; n < people; n++) {
+      const room = await new Client(`ws://localhost:${PORT}/play/breach`).join("breach", { name: `Guest ${n}`, uid: `guest${n}` });
+      guests.push(room);
+      room.onMessage("*", () => {});
+      room.send("profile", { ready: true });
+    }
     await page.getByRole("button", { name: "Start match" }).click({ timeout: 90_000 });
     if (phone) await page.touchscreen.tap(width / 2, height / 2);
     await page.waitForFunction(() => (window as any).breach?.view.since > 6, null, { timeout: 120_000 }); await page.evaluate(COVERS);
+    expect(await page.evaluate(() => [...(window as any).breach.state.players.values()].filter((p) => p.inGame).length)).toBe(people);
     const seen = await page.evaluate(async (boxes) => {
       const b = (window as any).breach, me = b.state.players.get(b.me), foe = [...b.state.players].find(([, p]: any) => p.team !== me.team)[0], out = new Set<string>(); let arrows = 0;
       const live = setInterval(() => { me.alive = true; me.hp = 120; }, 4);
@@ -82,5 +92,47 @@ there.each(SCREENS.flatMap((s) => [8, 12].map((n) => [...s, n] as const)))("the 
     }, BOXES);
     expect(seen.over).toEqual([]); expect(seen.arrows).toBeGreaterThan(0);
     await page.evaluate(() => (window as any).breach.room.send("match", { lobby: true })); await page.waitForTimeout(300);
-  } finally { await context.close(); }
+  } finally {
+    await Promise.all(guests.map((room) => room.leave()));
+    await context.close();
+  }
 }, 240_000);
+
+there("hold a forge slice to preview, slide to the middle to cancel, release on the slice to buy", async () => {
+  const context = await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${url}/breach?as=ann`);
+    await page.locator("#menu .big").waitFor({ timeout: 60_000 });
+    await page.evaluate(() => {
+      const room = (window as any).breach.room;
+      room.send("match", { lobby: true });
+      room.send("match", { mode: "quick", botCount: 3 });
+      room.send("content", { op: "set", group: "goods", id: "bow1", key: "wood", value: 0 });
+      room.send("content", { op: "set", group: "world", id: "main", key: "forgeReach", value: 8 });
+    });
+    await page.getByRole("button", { name: "Start match" }).tap();
+    await page.waitForFunction(() => (window as any).breach.state.phase === "playing");
+    // A gear offer must never paint an opaque panel across the cave.
+    await page.locator("#gh.gear-offer").waitFor();
+    expect(await page.locator("#gh").evaluate((e) => getComputedStyle(e).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+    const make = page.locator("#touch .act.make");
+    await make.waitFor();
+    const hammer = (await make.boundingBox())!;
+    await page.touchscreen.tap(hammer.x + hammer.width / 2, hammer.y + hammer.height / 2);
+    const bow = page.locator(".slice .icon").nth(2);
+    await bow.waitFor();
+    const slice = (await bow.boundingBox())!, hub = (await page.locator(".hub").boundingBox())!;
+    const touch = await context.newCDPSession(page);
+    const hold = () => touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: slice.x + slice.width / 2, y: slice.y + slice.height / 2 }] });
+    await hold();
+    await page.locator(".hub b", { hasText: "Short bow" }).waitFor({ timeout: 5000 });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: hub.x + hub.width / 2, y: hub.y + hub.height / 2 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await page.waitForTimeout(300);
+    expect(await page.evaluate(() => { const b = (window as any).breach; return b.state.players.get(b.me).bow; })).toBe(0);
+    await page.touchscreen.tap(slice.x + slice.width / 2, slice.y + slice.height / 2);
+    await page.waitForFunction(() => { const b = (window as any).breach; return b.state.players.get(b.me).bow === 1; });
+    await page.evaluate(() => (window as any).breach.room.send("match", { lobby: true }));
+  } finally { await context.close(); }
+}, 120_000);

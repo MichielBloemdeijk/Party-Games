@@ -1,7 +1,20 @@
+import { CELL, isBuilt, teamOf } from "./cave.ts";
 import type { Command } from "./schema.ts";
 import type { Rules } from "./spec.ts";
 
 export const RADIUS = 0.33;
+/** First straight ahead, then either side, as wide as the dwarf. The pick and the local preview use the same reach. */
+export function swingBlock(p: { x: number; y: number; aim: number }, team: number, reach: number, cells: Uint8Array, w: number): number {
+  const ax = Math.cos(p.aim), ay = Math.sin(p.aim);
+  for (const side of [0, RADIUS * 0.9, -RADIUS * 0.9]) for (let d = 0.1; d <= reach; d += 0.1) {
+    const x = Math.floor(p.x + ax * d - ay * side), y = Math.floor(p.y + ay * d + ax * side), i = y * w + x, c = cells[i];
+    if (x < 0 || x >= w || i < 0 || i >= cells.length) return -1;
+    // Only bombs can break a bridge.
+    if (c !== CELL.FLOOR && c !== CELL.HAZARD && !isBuilt(c, "bridge") && teamOf(c) !== team) return i;
+  }
+  return -1;
+}
+
 /** The part of a player that movement touches. */
 export interface Mover {
   x: number; y: number; vx: number; vy: number; mx: number; my: number; aim: number;
