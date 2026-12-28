@@ -50,7 +50,7 @@ export class Items {
       for (const [id, p] of s.players) {
         if (!p.inGame || p.time || p.back > 0) continue;
         for (const [i, b] of t.boxes.entries()) if (this.away[i] <= 0 && Math.abs(b.x - p.x) < 2 && Math.abs(b.y - p.y) < 2 && Math.abs(b.z - p.z) < 2.2) {
-          this.away[i] = R.back; changed = true; sim.emit({ k: "box", id, i });
+          this.away[i] = R.back / (1 + 0.12 * Math.max(0, sim.ranks.list.length - 4)); changed = true; sim.emit({ k: "box", id, i });
           if (!p.item && !p.roll) { p.item = this.draw((p.place - 1) / Math.max(1, sim.ranks.list.length - 1)); p.roll = R.roll; }
         }
       }
@@ -62,6 +62,8 @@ export class Items {
     }
     for (const [k, left] of this.lives) if (left <= dt) this.remove(k); else this.lives.set(k, left - dt);
     for (const [k, toy] of this.toys) this.roll(k, toy, dt);
+    // A Toy Car does not look where it goes: a cone stops it, whoever put it there.
+    for (const k of [...this.toys.keys()]) { const o = s.things.get(k)!, c = [...s.things].find(([, q]) => q.kind === "cone" && Math.hypot(q.x - o.x, q.y - o.y) < 2.3 && Math.abs(q.z - o.z) < 2); if (c) { this.remove(k); this.remove(c[0]); sim.emit({ k: "stopped", id: o.target, x: o.x, y: o.y, z: o.z }); } }
     for (const [k, o] of s.things) {
       const age = this.toys.get(k)?.age ?? 9;
       for (const [id, p] of s.players) {
@@ -111,7 +113,7 @@ export class Items {
     const { sim } = this, s = sim.state, t = sim.track, o = s.things.get(k)!, R = this.rules, target = s.players.get(o.target), run = sim.ranks.runs.get(o.target);
     y.age += dt; y.life -= dt;
     if (y.life <= 0 || (target && target.time)) return this.remove(k);
-    const gap = run ? run.far - y.far : 60, v = R.toySpeed * (gap < 12 && target ? Math.max(0.75, Math.min(1, (speedOf(target) + 9) / R.toySpeed)) : 1);
+    const gap = run ? run.far - y.far : 60, v = gap < 14 && target ? Math.max(R.toyNear * 0.7, Math.min(R.toyNear, speedOf(target) + 9)) : R.toySpeed;
     y.far += v * dt; y.s += v * dt;
     if (y.s >= t.length) y.s -= t.length;
     // It takes the same shortcut as its target.
@@ -134,6 +136,8 @@ export class Items {
     }
     for (const [id, p] of s.players) {
       const r = this.sim.ranks.runs.get(id), d = lead && r ? lead.far - r.far : 1e9, on = s.safety > 0 && d >= -20 && d < R.safetyLong && !p.time, to = on ? R.safetyTop + (1 - R.safetyTop) * Math.max(0, d / R.safetyLong) ** 2 : 1;
+      // Waiting is a good time to fill the battery: that is what the leader gets for it.
+      if (on) p.power = Math.min(100, p.power + (1 - p.slow) * R.safetyCharge * dt);
       if (p.slow !== to) p.slow += Math.max(-dt * 1.6, Math.min(dt * 1.2, to - p.slow));
     }
   }

@@ -99,10 +99,12 @@ export const SPEC = {
     juiceKick: num(1.1, 0, 5, "And seconds of a push"),
     coneLife: num(40, 1, 200, "Seconds that a cone stays"),
     toySpeed: num(74, 10, 150, "How fast a Toy Car drives"),
+    toyNear: num(58, 10, 150, "How fast it is right behind you. A boost is faster than that"),
     toyLife: num(7, 1, 30),
     bagTime: num(9, 1, 60, "Seconds that the Airbag stays"),
     safetyTime: num(4, 0.5, 20, "Seconds that the Safety Car stays in front of the leader"),
     safetyTop: num(0.68, 0.1, 1, "How fast the leader may go then, times the normal speed"),
+    safetyCharge: num(26, 0, 200, "Battery per second for whoever waits, more for the leader"),
     safetyLong: num(45, 5, 300, "Whoever is this close behind the leader has to wait too"),
   },
   view: {
@@ -127,6 +129,7 @@ export const SPEC = {
     items: num(1, 0, 1, "How well they use items"),
     react: num(0.2, 0.05, 2, "Seconds to react to the lights and to others"),
     slips: num(0, 0, 10, "Mistakes per minute"),
+    spread: num(0.6, 0, 1.5, "How much they differ from each other. 0 = all the same"),
   },
   // The cars. Small differences, so that everybody can pick the one they like.
   classes: {

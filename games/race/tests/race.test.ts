@@ -214,6 +214,18 @@ describe("the boxes", () => {
       expect(r.of(bag ? "saved" : "hit")).toMatchObject([{ id: "ann", by: "bob", item: "toy" }]); expect(r.of(bag ? "hit" : "saved")).toHaveLength(0);
     }
   });
+  test("every item has an answer: a cone or a full battery stops a toy car, and behind the safety car you fill up", () => {
+    for (const answer of ["", "cone", "boost"]) {
+      const r = race(["ann", "bob"]); r.run(3.2); r.at("ann", 75, 3, 46); r.at("bob", 20, -3, 46); r.cmds.ann = r.cmds.bob = { help: true }; r.p("ann").power = 100;
+      r.run(0.1); give(r, "bob", "toy");
+      // Ann sees it coming.
+      const toy = () => [...r.s.things.values()].find((o) => o.kind === "toy"); r.run(4, () => !!toy() && Math.hypot(toy()!.x - r.p("ann").x, toy()!.y - r.p("ann").y) < 16);
+      if (answer === "cone") give(r, "ann", "cone"); r.cmds.ann = { help: true, boost: answer === "boost" }; r.run(6);
+      expect(r.of("hit").length, answer || "nothing").toBe(answer ? 0 : 1); expect(r.of("stopped").length).toBe(answer === "cone" ? 1 : 0); expect(toy()).toBeUndefined();
+    }
+    const r = race(["ann", "bob"]); r.run(3.2); r.at("ann", 300, 0, 48); r.at("bob", 30, 0, 48); r.p("ann").power = r.p("bob").power = 20; r.run(0.1); give(r, "bob", "safety"); r.run(4);
+    expect(r.p("ann").power).toBeGreaterThan(38); expect(r.p("bob").power).toBeLessThan(20);
+  });
   test("behind the safety car the leader is slower, and so is whoever is close, but not whoever is far", () => {
     const r = race(["ann", "bob", "cat"]); r.run(3.2); r.at("ann", 300, 0, 48); r.at("bob", 285, 3, 48); r.at("cat", 30, 0, 48); r.run(0.1);
     give(r, "cat", "safety"); r.run(1);
@@ -222,6 +234,20 @@ describe("the boxes", () => {
   });
   test("without items the boxes are gone", () => {
     const r = race(["ann"], { mode: "pure" }); expect(r.s.taken).not.toContain("0");
+  });
+});
+
+describe("the computer players", () => {
+  test("are not all the same, and stay the same driver in the next race", () => {
+    const r = race([], { mode: "grandprix", bots: 6 }), self = () => [...r.sim.meta.values()].map((m) => m.brain!.self), before = self(), seen = new Set<string>();
+    expect(Math.max(...before) - Math.min(...before)).toBeGreaterThan(0.5);
+    r.run(400, () => { seen.add(r.s.track); return r.s.race === 1; });
+    expect(r.s.race).toBe(1); expect(self()).toEqual(before);
+  });
+  test("do not drive in one row", () => {
+    const r = race([], { bots: 8 }); let row = 0, all = 0;
+    for (let i = 0; i < 60; i++) { r.run(1); const list = [...r.s.players.values()]; for (const a of list) { all++; if (list.some((b) => { const d = ahead(r.sim.track, a.s, b.s); return d > 3 && d < 11 && Math.abs(a.lat - b.lat) < 0.9; })) row++; } }
+    expect(row / all).toBeLessThan(0.3);
   });
 });
 

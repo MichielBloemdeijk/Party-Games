@@ -114,4 +114,5 @@ export type Fx =
   | { k: "points"; race: number } // the race is over, and everybody has points
   | { k: "box"; id: string; i: number } | { k: "item"; id: string; item: string } | { k: "use"; id: string; item: string }
   | { k: "hit"; id: string; by: string; item: string } | { k: "saved"; id: string; by: string; item: string }
+  | { k: "stopped"; id: string; x: number; y: number; z: number } // a Toy Car that was after this one hit a cone
   | { k: "safety"; id: string; by: string };
