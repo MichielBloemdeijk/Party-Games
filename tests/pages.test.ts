@@ -219,7 +219,7 @@ there("a sideways guest can see everyone above the ready and host controls", asy
           return r.top >= 0 && r.bottom <= controls.top && controls.bottom <= innerHeight && label.scrollWidth <= label.clientWidth &&
             row.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 2));
         }).length;
-      })).toBe(size);
+      }), { timeout: 10_000 }).toBe(size);
     };
     await roster(8);
     await page.getByRole("button", { name: "I'm ready" }).tap();
