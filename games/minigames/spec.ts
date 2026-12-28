@@ -66,7 +66,7 @@ export const SPEC = {
     reach: num(0.75, 0.2, 3, "How far from a ball you can grab"),
     grab: num(0.42, 0.05, 3, "Seconds your hand is on it before it is yours"),
     pick: num(0.12, 0.05, 3, "The same for one that rolls around. That is never two hands at once"),
-    miss: num(0.32, 0, 3, "Seconds that you stand still after grabbing at nothing"),
+    miss: num(0.75, 0, 3, "Seconds that you stand still after grabbing at nothing"),
     fly: num(1.2, 0.2, 5, "Seconds in the air from the fryer to the mat"),
     hot: num(2.2, 0, 10, "Seconds it is too hot to touch"),
     toGolden: num(3.2, 0.2, 60, "Seconds until a small one is golden"),
