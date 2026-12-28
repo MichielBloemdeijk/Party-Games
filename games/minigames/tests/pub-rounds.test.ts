@@ -49,12 +49,16 @@ describe("Cheers at the tap", () => {
   });
 
   it("only fills a glass once its owner stops trying to clink", () => {
-    const { run, people: [p], things } = round("cheers");
+    const { sim, run, people: [p], things } = round("cheers");
     const a = spout(things().find((t) => t.kind === "tap" && t.n)!);
     Object.assign(p, { x: a.x, y: a.y, meter: 0 });
     run(240, true);
     expect(p.meter).toBeLessThan(0.05);
-    run(140);
+    run(Math.ceil(p.dashCd * 60));
+    const settled = p.meter;
+    run(60);
+    expect(p.meter - settled).toBeCloseTo(sim.content.cheers.main.fill, 6);
+    run(60);
     expect(p.meter).toBeGreaterThan(0.3);
   });
 
