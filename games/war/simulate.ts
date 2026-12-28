@@ -4,7 +4,7 @@ import { Campaign } from "./campaign.ts";
 import { Finale, command } from "./finale.ts";
 import type { WarRules } from "./spec.ts";
 
-export interface Setup { sides: number; size: number; seed: number; rules?: Partial<WarRules>; styles?: string[]; skill?: number; sitter?: number; each?: (c: Campaign, rng: () => number) => void }
+export interface Setup { sides: number; size: number; seed: number; rules?: Partial<WarRules>; styles?: string[]; skill?: number; /** How much better or worse than the others each side is at the games. */ gift?: number[]; sitter?: number; each?: (c: Campaign, rng: () => number) => void }
 export interface Outcome { c: Campaign; f: Finale;
   /** Of the finale: how long the map part took, and the share of it that the average side had only their ship. */
   seconds: number; gone: number; strongest: number; ahead: number[]; empty: number; quiet: number; turns: number }
@@ -13,7 +13,7 @@ const normal = (rng: () => number) => Math.sqrt(-2 * Math.log(1 - rng())) * Math
 /** Plays a whole war with simulated people. In a game the best player usually does well, but luck counts as much as `skill` leaves room for. */
 export function playWar(o: Setup): Outcome {
   const rng = rngFrom(o.seed), people = Array.from({ length: o.sides }, (_, i) => Array.from({ length: o.size }, (_, k) => `p${i}.${k}`));
-  const c = Campaign.start(rng, people, o.rules), s = c.state, skill = new Map(people.flat().map((id) => [id, normal(rng) * (o.skill ?? 0.6)]));
+  const c = Campaign.start(rng, people, o.rules), s = c.state, skill = new Map(people.flat().map((id) => [id, normal(rng) * (o.skill ?? 0.6) + (o.gift?.[+id.slice(1).split(".")[0]] ?? 0)]));
   const play = (ids: string[]) => { const v = new Map(ids.map((id) => [id, skill.get(id)! + normal(rng)])); return Object.fromEntries([...ids].sort((a, b) => v.get(b)! - v.get(a)!).map((id, i) => [id, i + 1])); };
   const power = people.map((t) => t.reduce((a, id) => a + skill.get(id)!, 0)), ahead: number[] = [];
   let empty = 0, quiet = 0, turns = 0;

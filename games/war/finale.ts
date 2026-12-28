@@ -11,6 +11,6 @@ export const canSplit = (army: shared.Army): boolean => shared.UNIT_IDS.some((u)
 export class Finale extends shared.Finale {
   static from(rng: () => number, war: Campaign, seconds = shared.FINALE.seconds): Finale {
     const { planets, sides, rules } = war.state;
-    return new Finale(rng, shared.Finale.state(planets, sides.map((s) => ({ ...homeAt(s.seat, sides.length), fleets: s.fleets.length })), rules.acts, seconds)).begin();
+    return new Finale(rng, shared.Finale.state(planets, sides.map((s, i) => ({ ...homeAt(s.seat, sides.length), fleets: war.strength(i) })), rules.acts, seconds)).begin();
   }
 }

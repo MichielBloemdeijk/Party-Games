@@ -12,6 +12,7 @@ export interface SpaceColors { a: THREE.ColorRepresentation; b: THREE.ColorRepre
 export interface SpaceOptions { colors: SpaceColors; /** The same number gives the same sky. */ seed?: number;
   /** How far away the loose stars, clouds and rocks begin and end. */ near?: number; far?: number;
   clouds?: number; rocks?: number;
+  /** How big the loose stars are, for a scene that is much bigger or smaller. */ stars?: number;
   /** Which way the sun is. */ sun?: THREE.Vector3 }
 
 /** Draws something once into a texture. */
@@ -57,7 +58,7 @@ function makeSky(renderer: THREE.WebGLRenderer, o: Required<Pick<SpaceOptions, "
 }
 
 /** Four puffs of gas in one texture. Red is how much light reaches it from the right above, alpha how thick it is. */
-const makePuffs = (renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget => bake(renderer, software ? 256 : 1024, software ? 256 : 1024, `varying vec2 u; ${NOISE}
+export const makePuffs = (renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget => bake(renderer, software ? 256 : 1024, software ? 256 : 1024, `varying vec2 u; ${NOISE}
   float thick(vec2 p, float k) { float r = length(p), n = fbm(vec3(p * 2.1, k)), m = fbm(vec3(p * 4.6 + n * 1.7, k + 9.)); return smoothstep(.0, .75, (1. - r * 1.12) * .95 + (n - .5) * 1.25 + (m - .5) * .62 - .18) * smoothstep(1., .7, r); }
   void main() { vec2 c = floor(u * 2.), p = fract(u * 2.) * 2. - 1.; float k = c.x * 7. + c.y * 17. + 3., d = thick(p, k), l = 0.;
     for (int i = 1; i < 6; i++) l += thick(p + vec2(.055, .075) * float(i), k); gl_FragColor = vec4(exp(-l * .55), d, 0., d); }`, {});
@@ -90,13 +91,13 @@ export class Space {
     for (let i = 0; i < count; i++) {
       place(near * 1.4 + (far - near) * rnd()).toArray(at, i * 3);
       c.setHSL(rnd() < 0.6 ? 0.6 : 0.09, 0.5 * rnd(), 0.75).toArray(tint, i * 3);
-      size[i * 2] = 0.12 + 0.5 * rnd() ** 6; size[i * 2 + 1] = rnd() * 6.283;
+      size[i * 2] = (0.12 + 0.5 * rnd() ** 6) * (o.stars ?? 1); size[i * 2 + 1] = rnd() * 6.283;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(at, 3)); geo.setAttribute("tint", new THREE.BufferAttribute(tint, 3)); geo.setAttribute("size", new THREE.BufferAttribute(size, 2));
     const stars = new THREE.Points(geo, new THREE.ShaderMaterial({
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: this.time, k: this.pixel },
-      vertexShader: "attribute vec3 tint; attribute vec2 size; uniform float t, k; varying vec4 c; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); float s = size.x * k * 6. / -m.z; c = vec4(tint, min(1., s / 2.) * (.75 + .25 * sin(t * (1. + size.x) + size.y))); gl_PointSize = max(2., s); gl_Position = projectionMatrix * m; }",
+      vertexShader: "attribute vec3 tint; attribute vec2 size; uniform float t, k; varying vec4 c; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); float s = size.x * k * 6. / -m.z; c = vec4(tint, min(1., s / 2.) * (.75 + .25 * sin(t * 1.3 + size.y))); gl_PointSize = max(2., s); gl_Position = projectionMatrix * m; }",
       fragmentShader: "varying vec4 c; void main() { vec2 p = gl_PointCoord * 2. - 1.; float r = length(p), core = smoothstep(.22, 0., r), glow = exp(-r * 5.) * .5, ray = max(0., 1. - abs(p.x) * 16.) * max(0., 1. - abs(p.y)) + max(0., 1. - abs(p.y) * 16.) * max(0., 1. - abs(p.x)); gl_FragColor = vec4(c.rgb * (core + glow + ray * ray * .5) * smoothstep(1., .7, r) * 1.6, c.a); }",
     }));
     stars.frustumCulled = false; stars.renderOrder = -8;

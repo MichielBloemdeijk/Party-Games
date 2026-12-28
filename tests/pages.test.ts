@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
-import { chromium, devices, type Browser, type BrowserContext, type Page } from "playwright-core";
+import { chromium, devices, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { allGames, tables } from "../core/server/games.ts";
 
@@ -39,6 +39,16 @@ async function visit(device: BrowserContext, path: string): Promise<{ page: Page
   await page.goto(url + path);
   await page.locator("#menu .big").waitFor({ timeout: 60_000 });
   return { page, errors };
+}
+/** Closes the help and ends a war that a test before this one left behind, so that this page can start its own. */
+async function calm(page: Page): Promise<void> {
+  const quick = { timeout: 3000 }, tap = async (what: Locator) => { if (await what.isVisible()) await what.tap(quick).catch(() => {}); };
+  await expect.poll(async () => {
+    await tap(page.locator("#help .close"));
+    await tap(page.getByRole("button", { name: "End match for everyone" }));
+    await tap(page.getByRole("button", { name: "Sure? Press again" }));
+    return await page.getByRole("button", { name: "Start match" }).isVisible() && !await page.locator("#help").isVisible();
+  }, { timeout: 45_000 }).toBe(true);
 }
 const myName = (page: Page) => page.locator("#menu .who.me b").textContent();
 
@@ -192,6 +202,53 @@ there("a sideways guest can see everyone above the ready and host controls", asy
   }
 }, 60_000);
 
+there.each([[390, 780], [780, 390]])("a finger opens every window of the war on a phone of %i by %i", async (width, height) => {
+  const phone = await browser!.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+  // Somebody who starts on the map, not aboard the ship.
+  await phone.addInitScript((k) => localStorage.setItem(k, "map"), `thumb${width}:war-start`);
+  try {
+    const { page, errors } = await visit(phone, `/war?as=thumb${width}`);
+    const help = page.locator("#help .close"), leader = page.locator(".leader").nth(1);
+    await calm(page);
+    // The quick war has no leaders and nothing to build.
+    await page.getByRole("button", { name: /^One evening/ }).tap();
+    await page.getByRole("button", { name: "Start match" }).tap();
+    // Somebody new reads the short help first, however late it comes.
+    await expect.poll(async () => { if (await help.isVisible()) await help.tap(); return leader.isVisible(); }, { timeout: 40_000 }).toBe(true);
+    // The first tap only looks at a leader, the second button decides.
+    await leader.tap();
+    await page.getByRole("button", { name: /^Lead with/ }).tap();
+    // A tap ends the flight to your home. It comes a moment after the choice, so the screen has to stay free for a while.
+    let free = 0;
+    await expect.poll(async () => {
+      const flying = await page.locator("#opening").isVisible();
+      if (flying) await page.touchscreen.tap(width / 2, height / 3);
+      free = !flying && await page.locator("#dock .dock-key").count() === 5 ? free + 1 : 0;
+      return free;
+    }, { timeout: 45_000, interval: 500 }).toBeGreaterThan(6);
+    // Whatever that tap opened. The buttons hide behind a window, and are back when it closes.
+    if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+    for (const name of ["fleets", "ideas", "wonders", "trade", "empire"]) {
+      await page.locator(`.dock-key.${name}`).waitFor();
+      const box = await page.locator(`.dock-key.${name}`).boundingBox();
+      expect(box && box.width >= 38 && box.height >= 38 && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= height, name).toBe(true);
+      await page.locator(`.dock-key.${name}`).tap();
+      await page.locator(`#panel.window-${name}`).waitFor();
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: `test-results/war-${width}-${name}.png` });
+      await page.locator("#panel .x").tap();
+      await page.locator("#panel").waitFor({ state: "hidden" });
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    // The next test starts its own war, also when this one broke halfway.
+    await phone.close();
+    const again = await browser!.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
+    await calm((await visit(again, `/war?as=thumb${width}`)).page);
+    await again.close();
+  }
+}, 180_000);
+
 there.each(all)("%s opens, starts a match and draws it without errors", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, pageOf(id));
   await page.waitForTimeout(500);
@@ -293,3 +350,34 @@ there("a lost connection comes back by itself", async () => {
   expect(await myName(page)).toBe(name);
   await device.close();
 }, 120_000);
+
+there("the war goal uses the real place when a phone pins your portrait beside the leader", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  try {
+    await page.route("**/board-test", (route) => route.fulfill({ contentType: "text/html", body: `<iframe id="round"></iframe>
+      <script type="module">
+        import { Board } from "/core/client/game-board.ts";
+        import { GoalSign } from "/games/war/client/goal.ts";
+        import { Campaign } from "/games/war/campaign.ts";
+        Object.assign(window, { Board, GoalSign, Campaign });
+      </script>` }));
+    await page.goto(url + "/board-test");
+    const result = await page.evaluate(() => {
+      const { Board, GoalSign, Campaign } = window as any;
+      const frame = document.querySelector("iframe")!, d = frame.contentDocument!, board = new Board(), sign = new GoalSign();
+      d.body.innerHTML = '<div class="gh-stake"><b>Fight</b></div>';
+      d.body.append(board.root);
+      const people = [8, 4, 4, 1].map((points, i) => ({ id: String(i), name: "Twin", skin: {}, color: "#ffff00", points }));
+      const war = Campaign.start(() => 0.4, people.map((p) => [p.id]), { economy: false }).state;
+      const seen = { stage: "play", round: { id: "r" }, choices: { 0: 0, 1: 1, 2: 2, 3: 0 }, war, people: Object.fromEntries(people.map((p) => [p.id, p])) };
+      board.update({ phase: "playing", me: "3", people }, 0.1, 390, 780, 0.8);
+      sign.update(seen, "3", frame, 1000);
+      return {
+        mine: document.querySelector("#war-goal em")?.textContent,
+        rivals: [...d.querySelectorAll<HTMLElement>(".gh-row:has(.war-mark)")].map((e) => e.dataset.id),
+        places: [...d.querySelectorAll<HTMLElement>(".gh-row")].map((e) => e.dataset.place),
+      };
+    });
+    expect(result).toEqual({ mine: "4th", rivals: ["0"], places: ["1", "2", "2", "4"] });
+  } finally { await page.close(); }
+}, 30_000);

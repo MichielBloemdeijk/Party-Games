@@ -59,7 +59,7 @@ const cleanName = (n: unknown) => (typeof n === "string" ? n.replace(/[^\p{L}\p{
 const codeOf = (o?: JoinOptions): string => (typeof o?.uid === "string" ? o.uid.trim().slice(0, 40) : "");
 
 export interface MatchSettings { mode?: string; level?: string; botCount?: number; botMode?: string; botLevel?: string; openAdmin?: boolean; restart?: boolean; start?: boolean; lobby?: boolean }
-interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big screen. */ watch?: boolean }
+interface JoinOptions extends Profile { uid?: string; /** Only looks, for a big screen. */ watch?: boolean; /** The colour of the page that somebody visits from. */ tint?: number }
 /** What a player gets back when they return to the same match later than that. */
 interface Remembered { match: number; wins: number; kos: number; falls: number; team: number; inGame: boolean; seat?: number }
 
@@ -218,7 +218,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       let p = this.state.players.get(id);
       if (!p) {
         p = this.sim.addPlayer(id, cleanName(options.name));
-        this.sim.setProfile(id, { color: options.color, skin: options.skin, cls: options.cls });
+        // On a visit people keep the colour of the page they come from. It is not the one they chose, so it is not remembered.
+        this.sim.setProfile(id, { color: options.tint ?? options.color, skin: options.skin, cls: options.cls });
         const before = this.remembered.get(id);
         if (before?.match === this.sim.matchId) {
           Object.assign(p, { wins: before.wins, kos: before.kos, falls: before.falls, team: before.team });

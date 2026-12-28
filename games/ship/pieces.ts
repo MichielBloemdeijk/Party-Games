@@ -1,10 +1,11 @@
+import { DECO } from "./deco.ts";
 import { GARDEN, type HomeDeed } from "./garden.ts";
 import { H, isPart, type PartId } from "./parts.ts";
 import type { Piece } from "./schema.ts";
 import { SHAPES } from "./shapes.ts";
 
 /** What happens on the server when somebody uses a thing. Everything else is only for the eyes, see client/pieces.ts. */
-export type Deed = "sit" | "boost" | "foam" | "brake" | "toggle" | "dance" | "pet" | "blow" | "bottle" | "plunge" | "egg" | "show" | "call" | "photo" | "launch" | "wash" | "copy" | ToyDeed | HomeDeed;
+export type Deed = "sit" | "boost" | "foam" | "brake" | "toggle" | "dance" | "pet" | "blow" | "bottle" | "plunge" | "egg" | "show" | "call" | "photo" | "launch" | "wash" | "copy" | "helm" | "map" | "mirror" | "trophies" | ToyDeed | HomeDeed;
 /** See toys.ts. */
 export type ToyDeed = "cake" | "cuckoo" | "rope" | "pump" | "plug";
 export interface Use { x: number; y: number; z: number; label: string; does: Deed; /** Said one after the other. A toggle says the first when it goes on. */ says?: string[] }
@@ -18,6 +19,16 @@ export interface PieceDef {
   part?: PartId;
   /** Plain shapes have a menu of their own. */
   shape?: boolean;
+  /** Belongs to the bridge. Nobody can move it, and it counts for nothing. */
+  fixed?: boolean;
+  /** You can write on it. */
+  text?: boolean;
+  /** Something to make a room nice with, in a menu of its own. */
+  deco?: boolean;
+  /** Hangs on a wall with its top up. */
+  wall?: boolean;
+  /** Hangs from a ceiling. */
+  hangs?: boolean;
   /** Only for a home planet: you can put it there, or it came out of a war. See garden.ts. */
   home?: boolean; war?: boolean;
 }
@@ -36,14 +47,14 @@ export const PIECES: Record<string, PieceDef> = {
   toilet: { ...seat("toilet", "Toilet", 30), uses: [sit, { x: 0.1, y: -0.75, z: 1.1, label: "Flush", does: "show", says: ["The whole ship heard that."] }] },
   fishtank: { ...seat("fishtank", "Fish tank", 60), uses: [sit, { x: 1, y: 0.9, z: 0.9, label: "Stare back", does: "show", says: ["The fish wins. It always wins."] }] },
   rocket: { name: "Rocket", part: "rocket", mass: 50, solids: [[0, 0.25, 0.62, 1.5], [0, -0.55, 0.72, 1.5]] },
-  fan: { name: "Desk fan", part: "fan", mass: 20, solids: [[0, 0, 0.6, 1.9]], uses: [{ x: 0, y: 0.05, z: 1.1, label: "Switch it on or off", does: "toggle", says: ["Hold on to your hat.", "Finally some quiet."] }] },
+  fan: { name: "Desk fan", part: "fan", mass: 20, solids: [[-0.38, 0, 0.42, 1.9], [0, 0, 0.5, 1.9], [0.38, 0, 0.42, 1.9]], uses: [{ x: 0, y: 0.05, z: 1.1, label: "Switch it on or off", does: "toggle", says: ["Hold on to your hat.", "Finally some quiet."] }] },
   bottle: { name: "Shaken soda", part: "bottle", mass: 40, solids: [[0, 0.35, 0.72, 1.6], [0, -0.5, 0.5, 1.6]], uses: [{ x: 0, y: 0.3, z: 0.95, label: "Shake the bottle", does: "foam", says: ["It gets hard.", "Better stop now.", "Last warning.", "Foam up to your knees. The ship likes it."] }] },
   crate: { name: "Beer crate", part: "crate", mass: 20, solids: [[0, 0, 0.5, 0.68]], uses: [{ x: 0, y: 0, z: 0.7, label: "Take a bottle", does: "bottle", says: ["Grab it and throw it at somebody.", "One more?", "Maybe that is enough."] }] },
   trampoline: { name: "Trampoline", part: "trampoline", mass: 25, solids: [[0, 0, 1.02, 0.78]] },
   anchor: { name: "Anchor", part: "anchor", mass: 80, solids: [[0, 0, 0.4, 2]], uses: [{ x: 0, y: 0, z: 1, label: "Drop the anchor", does: "brake", says: ["The ship stands still. At once."] }] },
-  plunger: { name: "Plunger gun", part: "plunger", mass: 30, solids: [[0, 0, 0.55, 1.2]], uses: [{ x: 0, y: -0.3, z: 0.95, label: "Fire", does: "plunge" }] },
+  plunger: { name: "Plunger gun", part: "plunger", mass: 30, solids: [[0, -0.1, 0.5, 1.2], [0, 0.6, 0.4, 1.4]], uses: [{ x: 0, y: -0.3, z: 0.95, label: "Fire", does: "plunge" }] },
   balloon: { name: "Balloon", part: "balloon", mass: 1, solids: [[0, 0, 0.3, 0.5]], uses: [{ x: 0, y: 0, z: 1.3, label: "Listen to the balloon", does: "show", says: ["You weigh almost nothing in here. Jump!"] }] },
-  shed: { name: "Shed", part: "shed", mass: 60, solids: [[0, 0, 0.85, 2]], uses: [{ x: -0.1, y: 0.55, z: 1, label: "Knock", does: "show", says: ['From the shed: "Occupied!"', 'From the shed: "Still occupied!"', 'From the shed: "Do you have paper?"', 'From the shed: "Go away!"'] }] },
+  shed: { name: "Shed", part: "shed", mass: 60, solids: [[-0.42, -0.34, 0.5, 2], [0.42, -0.34, 0.5, 2], [-0.42, 0.34, 0.5, 2], [0.42, 0.34, 0.5, 2]], uses: [{ x: -0.1, y: 0.55, z: 1, label: "Knock", does: "show", says: ['From the shed: "Occupied!"', 'From the shed: "Still occupied!"', 'From the shed: "Do you have paper?"', 'From the shed: "Go away!"'] }] },
   disco: { name: "Disco ball", part: "disco", mass: 10, solids: [[0, 0, 0.4, 0, -0.95]], uses: [{ x: 0, y: 0, z: -1.1, label: "Dance", does: "dance", says: ["Everybody dances."] }] },
   sheep: { name: "Sheep", part: "sheep", mass: 35, solids: [[0, 0, 0.42, 1]], uses: [{ x: 0, y: 0, z: 0.8, label: "Pet the sheep", does: "pet", says: ["Baa.", "Baa?", "BAA.", "It kicks. You were warned.", "Baa. Its bell rings."] }] },
   piano: { name: "Piano", part: "piano", mass: 90, solids: [-0.45, 0, 0.45].map((x): Solid => [x, 0, 0.42, 1.5]), uses: [{ x: 0, y: 0.25, z: 0.9, label: "Play a chord", does: "show", says: ["That was not a chord."] }] },
@@ -51,7 +62,7 @@ export const PIECES: Record<string, PieceDef> = {
   blower: { name: "Leaf blower", part: "blower", mass: 15, solids: [[0, 0, 0.7, 1.4]], uses: [{ x: 0.05, y: 0.25, z: 1.1, label: "Blow", does: "blow", says: ["Everything that is loose flies away."] }] },
   phonebox: { name: "Phone box", part: "phonebox", mass: 60, solids: [[-0.25, -0.05, 0.42, 2.3], [0.25, -0.05, 0.42, 2.3]], uses: [{ x: 0, y: 0.3, z: 1.2, label: "Call somebody", does: "call" }] },
   booth: { name: "Photo booth", part: "booth", mass: 50, solids: [-0.45, 0, 0.45].map((x): Solid => [x, -0.05, 0.42, 2.1]), uses: [{ x: 0, y: 0.35, z: 1.2, label: "Take a photo", does: "photo", says: ["Everybody aboard has your photo now. As a sticker.", "That was not your best side.", "One more for the wall."] }] },
-  cannon: { name: "People cannon", part: "cannon", mass: 70, solids: [[0, -0.35, 0.5, 1.1], [0, 0.35, 0.5, 1.4]], uses: [{ x: 0, y: 0.2, z: 1.1, label: "Light it", does: "launch" }] },
+  cannon: { name: "People cannon", part: "cannon", mass: 70, solids: [[0, -0.35, 0.5, 1.1], [0, 0.35, 0.5, 1.4], [0, 0.85, 0.3, 2]], uses: [{ x: 0, y: 0.2, z: 1.1, label: "Light it", does: "launch" }] },
   gnome: { name: "Garden gnome", part: "gnome", mass: 5, solids: [], uses: [{ x: 0, y: 0, z: 0.5, label: "Look it in the eye", does: "show", says: ["It was standing somewhere else just now.", "It does not blink.", "Do not turn around."] }] },
   washer: { name: "Washing machine", part: "washer", mass: 50, solids: [[0, 0, 0.5, 0.95]], uses: [{ x: 0, y: 0.35, z: 0.6, label: "Climb in", does: "wash" }] },
   copier: { name: "Photocopier", part: "copier", mass: 40, solids: [[-0.2, 0, 0.36, 0.9], [0.2, 0, 0.36, 0.9]], uses: [{ x: 0, y: 0.2, z: 0.95, label: "Sit on the copier", does: "copy", says: ["A sticker comes out. It is not a good likeness.", "One was enough.", "It is out of paper. No, it is not."] }] },
@@ -59,6 +70,11 @@ export const PIECES: Record<string, PieceDef> = {
   fridge: { name: "Fridge", part: "fridge", mass: 60, solids: [[0, 0, 0.45, 1.9]], uses: [{ x: 0, y: 0.4, z: 1.25, label: "Take a slice of cake", does: "cake" }, { x: 0, y: 0.4, z: 0.35, label: "Look in the bottom drawer", does: "show", says: ["Something in there looks back.", "It has grown.", "Close it. Slowly."] }] },
   cuckoo: { name: "Cuckoo clock", part: "cuckoo", mass: 30, solids: [[-0.2, 0, 0.32, 2.3], [0.2, 0, 0.32, 2.3]], uses: [{ x: 0, y: 0.3, z: 1.3, label: "Wind it up", does: "cuckoo" }] },
   croc: { name: "Inflatable crocodile", part: "croc", mass: 3, solids: [[0, -0.65, 0.3, 0.36], [0, -0.2, 0.42, 0.36], [0, 0.25, 0.42, 0.36], [0, 0.8, 0.3, 0.36]], uses: [{ x: 0.45, y: 0.1, z: 0.3, label: "Pump it up", does: "pump" }, { x: 0, y: -1, z: 0.25, label: "Pull the plug", does: "plug" }] },
+  // The bridge. Its table, chair and mirror do their work on your own screen.
+  holo: { name: "Star map", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.58, 0.86]], uses: [{ x: 0, y: 0, z: 1.15, label: "Open the star map", does: "map" }] },
+  captain: { name: "Captain's chair", part: "bridge", fixed: true, mass: 0, solids: [[0, 0, 0.36, 1.4]], uses: [{ x: 0, y: 0, z: 0.8, label: "Sit in the captain's chair", does: "helm" }] },
+  mirror: { name: "Mirror", part: "bridge", fixed: true, mass: 0, solids: [[-0.24, 0, 0.18, 1.9], [0, 0, 0.18, 1.9], [0.24, 0, 0.18, 1.9]], uses: [{ x: 0, y: 0.1, z: 1.25, label: "Change how you look", does: "mirror" }] },
+  trophies: { name: "Trophies", part: "bridge", fixed: true, mass: 0, solids: [[0, -0.2, 0.36, 1.9]], uses: [{ x: 0, y: 0.1, z: 1.25, label: "Look at the trophies", does: "trophies" }] },
   // Small things that come with a room.
   button: { name: "Red button", part: "rocket", mass: 5, solids: [[0, 0, 0.22, 1]], uses: [{ x: 0, y: 0, z: 1, label: "Press it anyway", does: "boost", says: ["You are flying somewhere now. Nobody knows where."] }] },
   paint: { name: "Paint can", part: "plank", mass: 2, solids: [[0, 0, 0.15, 0.31]] },
@@ -85,10 +101,14 @@ export const PIECES: Record<string, PieceDef> = {
   table: { name: "Table", shape: true, mass: 12, solids: [[0, 0, 0.5, 0.75]] },
   stool: { name: "Stool", shape: true, mass: 4, solids: [[0, 0, 0.2, 0.5]] },
   plant: { name: "Plant", shape: true, mass: 5, solids: [[0, 0, 0.22, 0.9]] },
+  ...DECO,
   ...GARDEN,
 };
 /** Can it be on a ship? */
-export const fitsShip = (what: string): boolean => !PIECES[what]?.home && !PIECES[what]?.war;
+export const fitsShip = (what: string): boolean => !PIECES[what]?.home && !PIECES[what]?.war && !PIECES[what]?.fixed;
+export const isFixed = (what: string): boolean => !!PIECES[what]?.fixed;
+/** Can somebody sit in it? */
+export const sitsIn = (what: string): boolean => isSeat(what) || what === "captain";
 export const pieceOf = (what: string): PieceDef => PIECES[what] ?? PIECES.block;
 export const isPiece = (what: unknown): what is string => typeof what === "string" && Object.hasOwn(PIECES, what);
 /** Fly the ship when they are on the outside. */
@@ -98,7 +118,7 @@ export const roams = (what: string): boolean => what === "gnome";
 export const isSeat = (what: string): boolean => PIECES[what]?.uses?.[0] === sit;
 /** Colours for rooms and pieces, 0 = as it comes. They fit with the other games. */
 export const PAINT = ["", "#f4f1e8", "#ff6b6b", "#ff9f43", "#ffd166", "#80ed99", "#2ec4b6", "#4cc9f0", "#4361ee", "#9b5de5", "#f15bb5", "#a8733f", "#8f9bb3", "#2b3145"] as const;
-export const MATERIALS = ["As it comes", "Matt", "Shiny", "Metal", "Glass", "Glow", "Wood"] as const;
+export const MATERIALS = ["As it comes", "Matt", "Shiny", "Metal", "Glass", "Glow", "Wood", "Felt", "Cardboard", "Fabric", "Rubber", "Stone", "Shag"] as const;
 
 // ---------------------------------------------------------------- where it is
 

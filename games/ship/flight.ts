@@ -3,10 +3,12 @@ import type { Trim } from "./build.ts";
 import { PLACES, berth, type PlaceDef } from "./places.ts";
 import type { Entry } from "./spec.ts";
 
-export interface Motion { vx: number; vy: number; w: number; boost: number; /** The last ship it flew into, and how fast. */ into?: Ship; hard?: number }
+export interface Motion { vx: number; vy: number; w: number; boost: number; /** The last ship it flew into, and how fast. */ into?: Ship; hard?: number; /** Seconds that it wants to go and doesn't, and seconds that it flies through everything because of that. */ idle?: number; ghost?: number }
 export const STILL = (): Motion => ({ vx: 0, vy: 0, w: 0, boost: 0 });
 /** Two ships keep this far apart. */
 const ROOM = 17;
+/** Where the ships wait in rows. They rise above each other there, so nothing is in the way and nothing breaks. */
+export const inDock = (x: number, y: number): boolean => Math.abs(x) < 62 && y < 20 && y > -125;
 const turnTo = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The home planets, by the number that `Ship.at` and `Ship.goes` use for them. */
@@ -18,6 +20,19 @@ export function nearest(s: { x: number; y: number }, near: number, homes: Homes 
   const test = (p: PlaceDef, n: number) => { const l = Math.hypot(p.x - s.x, p.y - s.y) - p.r; if (l < d) { d = l; best = n; } };
   PLACES.forEach((p, i) => test(p, i + 1));
   homes.forEach(test);
+  return best;
+}
+/** Which way to point so that nothing is in between: past the edge of whatever is in front, on the side that is closest. */
+function around(s: Ship, to: PlaceDef, way: number, others: Ship[], homes: Homes): number {
+  const all = Math.hypot(to.x - s.x, to.y - s.y); let best = way, first = Math.min(60, all - berth(to));
+  const test = (x: number, y: number, r: number) => {
+    const dx = x - s.x, dy = y - s.y, d = Math.hypot(dx, dy); if (d - r > first || d < 0.01) return;
+    const off = turnTo(Math.atan2(dx, dy) - way), wide = d <= r ? Math.PI / 2 : Math.asin(r / d); if (Math.abs(off) >= wide) return;
+    first = d - r; best = way + off + (off > 0 ? -wide : wide) * 1.02;
+  };
+  for (const p of PLACES) if (p !== to) test(p.x, p.y, berth(p) + 1.5);
+  for (const p of homes.values()) if (p !== to) test(p.x, p.y, berth(p) + 1.5);
+  if (!inDock(s.x, s.y)) for (const o of others) if (!inDock(o.x, o.y)) test(o.x, o.y, ROOM + 1.5);
   return best;
 }
 /**
@@ -36,7 +51,7 @@ export function fly(s: Ship, m: Motion, go: boolean, lean: number, trim: Trim, F
   let led = false;
   if (to) {
     // By itself: points there, and brakes in time.
-    const dx = to.x - s.x, dy = to.y - s.y, far = Math.hypot(dx, dy) - berth(to), off = turnTo(Math.atan2(dx, dy) - s.a), parked = others.filter((o) => o.at === s.goes);
+    const dx = to.x - s.x, dy = to.y - s.y, far = Math.hypot(dx, dy) - berth(to), off = turnTo(around(s, to, Math.atan2(dx, dy), others, homes) - s.a), parked = others.filter((o) => o.at === s.goes);
     lean = Math.max(-1, Math.min(1, off * 2.5 - m.w * 0.8));
     push = Math.cos(off) > 0.8 && far > 5 + Math.hypot(m.vx, m.vy) * 0.45 ? 1 : 0;
     // Somebody stands there already: go around the place, a little further out, until there is room, and then in. With many ships they stand closer together.
@@ -65,11 +80,16 @@ export function fly(s: Ship, m: Motion, go: boolean, lean: number, trim: Trim, F
     x = ox + nx * r; y = oy + ny * r;
     if (v < 0) { m.vx -= 1.4 * v * nx; m.vy -= 1.4 * v * ny; if (v < -5) { news = "bump"; m.into = ship; m.hard = -v; } }
   };
+  // Whoever wants to go and stands still for a while just goes through.
+  const wants = push > 0 || (s.goes > 0 && !led);
+  m.idle = wants && Math.hypot(m.vx, m.vy) < 1.5 ? (m.idle ?? 0) + dt : 0; m.ghost = Math.max(0, (m.ghost ?? 0) - dt);
+  if (m.idle > 1.5) { m.idle = 0; m.ghost = 3; }
+  const solid = !m.ghost, docks = inDock(x, y);
   // On the last metres past other ships nothing else is in the way.
-  for (const p of PLACES) if (!led || p === to) off(p.x, p.y, berth(p));
-  for (const p of homes.values()) if (!led || p === to) off(p.x, p.y, berth(p));
+  if (solid) for (const p of PLACES) if (!led || p === to) off(p.x, p.y, berth(p));
+  if (solid) for (const p of homes.values()) if (!led || p === to) off(p.x, p.y, berth(p));
   // Whoever lands by itself flies around who stands there.
-  for (const o of others) if (!(s.goes && o.at === s.goes) && Math.hypot(m.vx, m.vy) > 0.5) off(o.x, o.y, ROOM, o);
+  if (solid && !docks) for (const o of others) if (!inDock(o.x, o.y) && !(s.goes && o.at === s.goes) && Math.hypot(m.vx, m.vy) > 0.5) off(o.x, o.y, ROOM, o);
   // Space has an end: a soft push back.
   const ex = x, ey = y - 75, e = Math.hypot(ex, ey);
   if (e > F.edge) { m.vx -= (ex / e) * (e - F.edge) * 4 * dt; m.vy -= (ey / e) * (e - F.edge) * 4 * dt; }

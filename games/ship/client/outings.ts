@@ -8,6 +8,7 @@ import { FIRST_PLACE, PLACES } from "../places.ts";
 import { land, type Mover } from "../move.ts";
 import type { ShipState } from "../schema.ts";
 import { ball, box, clear, cone, cyl, flame, free, fuse, glow, group, mat, mesh, ring, rock, sign } from "./kit.ts";
+import { leaves, skirt } from "./nature.ts";
 import { part, toy } from "./models.ts";
 import { thingView } from "./pieces.ts";
 import { note, tune } from "./sounds.ts";
@@ -259,7 +260,7 @@ const FILL: Fill[] = [
     const shine = mesh(new THREE.CircleGeometry(3.6, 32), clear("#ffb347", 0.2, { blending: THREE.AdditiveBlending }), [0, 0.12, 0], [-Math.PI / 2, 0, 0]);
     put(shine, v3(FIRE), 0, true);
     for (const d of LOGS) { const g = group(mesh(cyl(0.3, 0.3, 1.7, 14), wood("#7a5230"), [0, 0.24, 0], [0, 0, Math.PI / 2]), ...[-0.86, 0.86].map((x) => mesh(cyl(0.27, 0.27, 0.02, 14), "#d8b083", [x, 0.24, 0], [0, 0, Math.PI / 2]))); turnTo(g, put(g, v3(d)), v3(FIRE).multiplyScalar(8)); }
-    for (let i = 0; i < 12; i++) { const k = 0.8 + (i % 4) * 0.28; const pine = toy("tree"); pine?.scale.setScalar(k); put(pine ? group(pine) : group(mesh(cyl(0.09 * k, 0.13 * k, 0.7 * k, 8), wood("#6b4527"), [0, 0.3 * k, 0]), ...[0, 1, 2].map((j) => mesh(cone((0.75 - j * 0.17) * k, 0.95 * k, 9), ["#2f6b45", "#3a8055", "#4a9565"][j], [0, (0.95 + j * 0.55) * k, 0]))), v3(dirOf(0.72 - (i % 3) * 0.2, i * 0.524))); }
+    for (let i = 0; i < 12; i++) { const k = 0.8 + (i % 4) * 0.28; put(group(mesh(cyl(0.1 * k, 0.17 * k, 0.8 * k, 9), "#7a5236", [0, 0.3 * k, 0]), ...[[1, 1.2, 0.55], [0.8, 1.1, 1.15], [0.6, 1, 1.75], [0.38, 0.85, 2.3]].map(([r, h, y], j) => leaves(skirt(r * k * 0.95, h * k, new THREE.Color("#2f8f5b").multiplyScalar(0.75 + j * 0.12), 22 - j * 3, i + j), [0, y * k, 0], i + j))), v3(dirOf(0.72 - (i % 3) * 0.2, i * 0.524))); }
     const tent = toy("tent") ?? group(mesh(cone(1.5, 1.9, 4), "#ff9f43", [0, 0.9, 0], [0, 0.785, 0]), mesh(cone(0.45, 1, 3), "#3a2b1c", [0, 0.45, 0.62], [-0.3, 0, 0]));
     put(tent, v3(dirOf(0.62, 1.1)), 1);
     const sparks = Array.from({ length: 14 }, () => { const m = mesh(new THREE.OctahedronGeometry(0.05), glow("#ffb347", 1.6)); fire.add(m); return m; });

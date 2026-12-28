@@ -88,7 +88,7 @@ export class Glove {
       const q = state.players.get(prey.id)!;
       if (p.calm) return no("You are left alone, so you leave others alone too. The menu has the switch.");
       if (q.calm) return no(`${q.name} is busy, or wants to be left alone.`);
-      if (q.seat) return no(`${q.name} is flying.`);
+      if (q.seat) return no(`${q.name} is sitting down.`);
       if (q.held) return no("Somebody else has them already.");
       if (q.tumble || this.hand(prey.id).rest > 0) return no(`${q.name} has only just landed.`);
       if (state.show.step) return no("Not while the crates are open.");

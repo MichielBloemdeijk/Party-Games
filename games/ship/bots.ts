@@ -85,6 +85,6 @@ function busy(sim: ShipSim, id: string, p: Player, d: Deck): void {
   if (near && sim.rng() < 0.6) { sim.order(id, { k: "grab", id: near[0] }); return; }
   for (const [uid, piece] of sim.state.ships.get(p.ship)!.pieces) if (!piece.out) pieceOf(piece.what).uses?.forEach((u, n) => {
     const [x, y] = placed(piece, [u.x, u.y, u.z]);
-    if (u.does !== "sit" && u.does !== "boost" && Math.hypot(x - (p.x - d.ox), y - p.y) < 1.6) sim.order(id, { k: "use", id: Number(uid), n });
+    if (u.does !== "sit" && u.does !== "helm" && u.does !== "boost" && Math.hypot(x - (p.x - d.ox), y - p.y) < 1.6) sim.order(id, { k: "use", id: Number(uid), n });
   });
 }

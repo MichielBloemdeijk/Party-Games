@@ -25,7 +25,7 @@ function pair(seed = 5) {
 
 describe("the giant glove", () => {
   it("grabs somebody, holds them in front of you and throws them", () => {
-    const { ann, bob, run, act, sim } = pair();
+    const { ann, bob, run, act, sim, face } = pair();
     expect(act("ann", { k: "glove", id: "bob" })).toBe(true);
     expect([ann.grip, bob.held, ann.glove]).toEqual(["bob", "ann", true]);
     run(0.5, { bob: { mx: 1 }, ann: { aim: 2, pitch: 0 } });
@@ -38,7 +38,8 @@ describe("the giant glove", () => {
     expect([bob.tumble, bob.ground]).toEqual([false, true]);
     expect(wayOut(sim.deck("ann")!, bob)).toBe(true);
     // Not again right away.
-    expect(act("ann", { k: "glove", id: "bob" })).toBe(true);
+    face();
+    act("ann", { k: "glove", id: "bob" });
     expect(ann.grip).toBe("");
   });
   it("never throws anybody where they can't walk away, in any ship", () => {

@@ -27,7 +27,7 @@ export function toy(name: string, c: Dyes = [], simple?: () => THREE.Object3D): 
   return g;
 }
 /** What is on a square of a ship: the model, or else the simple shape. */
-export const part = (id: string, c = "#4cc9f0"): THREE.Group => { const simple = () => MODELS[id](c); return toy(id, c, simple) ?? simple(); };
+export const part = (id: string, c = "#4cc9f0"): THREE.Group => { const simple = () => (MODELS[id] ?? MODELS.plank)(c); return toy(id, c, simple) ?? simple(); };
 
 /** Cups and statues on a home planet, see core/client/prizes.ts. They only come when somebody has one. */
 export const prize = (name: Statue | (typeof CUPS)[number] | "base" | "cupbase", c: string): THREE.Group | null => whole(toys("prizes").get(name, c), plain);

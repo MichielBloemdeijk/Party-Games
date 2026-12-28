@@ -122,6 +122,19 @@ test("after every step it can go on somewhere else, with everybody and everythin
   expect(steps).toBeGreaterThan(60);
 });
 
+test("a phone that loses the connection for a moment does not lose its turn", () => {
+  const { sim, run } = start(["ann"], { mode: "evening", bots: 3 }), left = () => (sim as unknown as { left: number }).left;
+  sim.startMatch();
+  run(6, undefined, []);
+  expect([sim.stage, left() > sim.rules.bell]).toEqual(["choose", true]);
+  sim.removePlayer("ann");
+  run(3, undefined, []);
+  expect([sim.stage, left() > sim.rules.bell]).toEqual(["choose", true]);
+  sim.addPlayer("ann", "ann");
+  run(20, undefined, []);
+  expect([sim.stage, left() > sim.rules.bell, "ann" in sim.war!.state.choices]).toEqual(["choose", true, false]);
+});
+
 test("a round that nobody answers, or that cannot start, never stops the war", () => {
   for (const rounds of ["silent", "none"] as const) {
     const w = start(["ann", "bob", "cat"], { rounds });
