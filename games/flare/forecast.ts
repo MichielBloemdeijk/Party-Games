@@ -1,5 +1,5 @@
 import { AROUND, SIZE } from "./map.ts";
-import { BUILD, MAX_SHIP, beats, budget, defence, friends, linked, powerCache, reach, reasons, shielded, shipDef, total, type Why, type World } from "./rules.ts";
+import { BUILD, MAX_SHIP, beats, budget, defence, friends, linked, powerCache, reach, reasons, shielded, shipDef, systemYield, total, type Why, type World } from "./rules.ts";
 import type { Hop } from "./drafts.ts";
 
 /** What your plan will do, as far as you can know it while everybody else still plans in secret. */
@@ -34,12 +34,36 @@ export function threats(start: World): Map<number, number>[] {
   return out;
 }
 
+type Threats = readonly (Map<number, number> | undefined)[];
+/** Can a rival get here with at least this strength? */
+const rival = (w: World, against: Threats, me: number, i: number, strength: number) =>
+  against.some((m, o) => m && !friends(w, me, o) && (m.get(i) ?? 0) >= strength);
+
+export interface Option { at: number; kind: "join" | "earn" | "race" | "blaze" | "strike"; n?: number }
+/** The choice before you move. Project only the open lanes, never another player's secret orders. */
+export function options(w: World, from: number, against: Threats): Option[] {
+  const b = w.board, me = b.owner[from], power = powerCache(w), out: Option[] = [];
+  for (const at of reach(w, from, power).keys()) {
+    if (b.owner[at] === me) {
+      if (b.ship[at]) out.push({ at, kind: "join", n: b.ship[from] + b.ship[at] });
+      continue;
+    }
+    if (w.fire?.get(at) === 1) {
+      // Its neighbours only protect it once the destination belongs to us.
+      const owner = Array.from({ length: SIZE }, (_, i) => i === at ? me : b.owner[i]);
+      if (!shielded({ ...w, board: { ...b, owner } }, at, power(me))) { out.push({ at, kind: "blaze" }); continue; }
+    }
+    if (b.owner[at]) out.push({ at, kind: "strike", n: defence(w, at, power(b.owner[at])) });
+    else if (rival(w, against, me, at, b.ship[from] + Number(w.strong === me))) out.push({ at, kind: "race" });
+    else if (!b.wreck[at] && !w.lit) out.push({ at, kind: "earn", n: systemYield(w, at) });
+  }
+  return out;
+}
+
 /** `start` is the galaxy as everybody knows it, and `plan` the same one after your orders. */
-export function forecast(start: World, plan: World, me: number, moves: readonly Hop[], against: readonly (Map<number, number> | undefined)[]): Forecast {
+export function forecast(start: World, plan: World, me: number, moves: readonly Hop[], against: Threats): Forecast {
   const a = start.board, b = plan.board, power = powerCache(plan), before = powerCache(start), claims: Claimed[] = [], danger: number[] = [], burning: number[] = [], later: number[] = [], safe: number[] = [], strong = plan.strong === me ? 1 : 0;
   let now = 0, then = 0;
-  /** Can somebody who is not a friend get here with at least this strength? */
-  const rival = (i: number, most: number) => against.some((m, o) => m && o !== me && !friends(start, me, o) && (m.get(i) ?? 0) >= most);
   for (let i = 0; i < SIZE; i++) {
     if (a.owner[i] === me) now++;
     if (b.owner[i] !== me) continue;
@@ -51,7 +75,7 @@ export function forecast(start: World, plan: World, me: number, moves: readonly 
     // Whoever lives here can still bring a fleet of their own.
     const help = holder ? linked(a, i).some((j) => a.owner[j] === holder && a.ship[j] + 1 >= s) || !beats(s, defence(start, i, before(holder)) + 1) : false;
     const wall = holder ? reasons(start, i, before(holder)) : [], mine: Why = [["fleet", b.ship[i]], ...(strong ? [["card", 1]] : [])] as Why; if (holder && b.ship[i] >= MAX_SHIP && total(mine) <= total(wall)) mine.push(["max", total(wall) + 1 - total(mine)]);
-    claims.push({ at: i, from, mine, wall, strength: b.ship[i], attack: holder > 0, luck: burns ? "burn" : rival(i, s) || help ? "risk" : "go" });
+    claims.push({ at: i, from, mine, wall, strength: b.ship[i], attack: holder > 0, luck: burns ? "burn" : rival(start, against, me, i, s) || help ? "risk" : "go" });
   }
   return { claims, danger, burning, later, safe, now, then, income: budget(plan, me, power(me)).net };
 }

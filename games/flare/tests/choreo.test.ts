@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { HULL, KILL, boxes, clockOf, lens, onScreen, pose, stage, trail, type Box, type Kind, type Party, type V3 } from "../client/choreo.ts";
+import { HULL, KILL, boxes, cast, clockOf, lens, onScreen, pose, stage, trail, type Box, type Kind, type Party, type V3 } from "../client/choreo.ts";
 
 /** Every kind of battle: all strengths against each other, who wins, a draw, planets without a fleet, and three at once. */
 const party = (by: number, strength: number, left: number, station = false, back = false): Party => ({ by, strength, left, station, back }), all: [string, Party[]][] = [];
@@ -42,4 +42,19 @@ test("battles differ, and take as long as they should", { timeout: 60000 }, () =
   const kinds = new Set<Kind>(); each((_, s) => kinds.add(s.kind)); expect(kinds.size).toBe(7);
   for (const long of [1.6, 3, 5]) { const s = stage(all[0][1], 1.8, long, 1); expect(clockOf(s, long)).toBeCloseTo(s.end, 0); expect(clockOf(s, 0)).toBe(s.start); expect(s.start).toBeLessThan(KILL - 0.4); expect(s.cuts.length).toBe(long < 2 ? 1 : long < 4 ? 2 : 3); }
   const s = stage(all[0][1], 1.8, 5, 1); expect(trail(s, 0, 2, 0.5)[0]).toBeLessThan(pose(s, 0, 2).x);
+});
+
+test("neither fleet wins when they meet halfway and both stars stay put", () => {
+  const sides = [1, 2].map((by) => ({ by, from: by, strength: 2, left: 1, why: [] }));
+  const fight = { at: 2, between: 1, holder: 0, winner: 2, sides, guard: 0, wall: 0, why: [], shield: false, capital: false, score: 0 };
+  expect(stage(cast(fight, 1), 1.8).draw).toBe(true);
+  expect(stage(cast({ ...fight, winner: 1 }, 2), 1.8).draw).toBe(false);
+});
+
+test("a crowded battle keeps the winner, viewer and defender on stage", () => {
+  const sides = [1, 2, 3, 4].map((by) => ({ by, from: by, strength: by, left: by, why: [] }));
+  const fight = { at: 5, between: -1, holder: 5, winner: 4, sides, guard: 1, wall: 1, why: [], shield: false, capital: false, score: 0 };
+  const crew = cast(fight, 2);
+  expect(crew.map((p) => p.by)).toEqual([4, 2, 5]);
+  expect(stage(crew, 0.5).draw).toBe(false);
 });

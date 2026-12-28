@@ -6,18 +6,18 @@ Conquest of a galaxy in which everybody moves at once, for 1 to 12 people plus b
 
 A match is **Burning Suns**: twelve rounds, about ten minutes. Everybody plans in secret, and then it all happens at once, as a short film.
 
-1. **Send your fleets.** Click a fleet and then a marked star. You take every star you land on. A thick arrow shows the order: white for a free star, red inside for an attack, and dashed when two of your fleets join. Your fleet stays where it is until everybody moves, and a pale copy stands where it will be. The mark there tells what will happen, with the strength you get: a tick when it is yours, a question mark when somebody else can get there too. A skull on your own star means that an enemy can take it.
+1. **Send your fleets.** Click a fleet and then a marked star. You take every star you land on. Before you move, a bolt shows energy per round, a question mark warns that a rival can match you, and a flame warns that the destination will burn this round. A red shield shows the defence you can beat now. Twin blue rings show where fleets can join, with their new strength. A thick arrow shows the order: white for a free star, red inside for an attack, and dashed when two of your fleets join. Your fleet stays where it is until everybody moves, and a pale copy stands where it will be. The mark there tells what will happen, with the strength you get: a tick when it is yours, a question mark when somebody else can get there too. A skull on your own star means that an enemy can take it.
 2. **Buy something.** A fleet, a mine for more energy, or a shield that protects everything around it.
 3. **Watch the suns.** A swelling sun has a flame with a number, and a burning line around everything that it takes along. Every round there is more fire inside that line. Your stars that will burn have a small flame, and the ones that a shield saves have a blue shield. Then it bursts, and all that is left there is coals. Get out, or put a shield there.
 4. **Pick a card**, every second round. They are better when you are behind. A sun that somebody cools down never swells again: it stays white, with frost on it.
 
 **The final round is a gamble.** More suns start to flicker, with a question mark. Half of them burst, and nobody knows which.
 
-After round 12 the largest empire wins. Then the whole match plays once more in a few seconds, with a line for everybody and the moment that decided it. The first match shows you what to do, step by step, and its first round is longer.
+After round 12 the largest empire wins. Tied leaders compare energy. If that is equal too, they draw. Then the whole match plays once more in a few seconds, with a line for everybody and the moment that decided it. The first match shows you what to do, step by step, and its first round is longer.
 
-An attack always shows its sum: your fleet, a friend next to it, a card, and against that the fleet, the Capital, shields and what stands next to it. The larger sum wins. The board shows the first three and you. Tap it to see everybody.
+Your fleet attacks with its strength plus any card bonus. The strongest nearby fleet, Capital or shield protects the defender, with bonuses for nebulas and cards. Defence wins ties. Strength 4 breaks through even a stronger defence. The board shows the first three and you. Tap it to see everybody.
 
-Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The menu is in the corner. The keys are optional: 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, H how to play.
+Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The galaxy button shows the whole map. The fleet button jumps to your next fleet and counts how many still have a move. The menu is in the corner. The keys are optional: 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, H how to play.
 
 ## Burning suns, and why
 
@@ -42,7 +42,7 @@ Flare in a War is also Burning Suns, in ten rounds.
 
 - After every round the screen plays what happened: all orders, all flights, the battles that matter most, the cards that change a sun, and the bursts. That is 5 to 20 seconds, and everybody can skip it. The lengths are under Film in the console.
 - A battle has a stage of its own, above the star they fight for. `choreo.ts` says where every ship is at every moment, from the real sizes of the ships. A test checks that two sides never touch and that both stay in the picture, also on an upright phone.
-- There are seven kinds of battles, from a duel to a siege, so that two in a row never look the same. Above each side stands its sum, and the number that decides it lands last.
+- There are seven kinds of battles, from a duel to a siege, so that two in a row never look the same. The title names the star at stake, then says who took it, who held it or who turned back. Each side shows its role and strength. Large fights show up to three sides, including you if you fought and whoever won.
 - Small ships shoot tracers, middle ones bolts and big ones beams. When nobody wins, both turn back.
 - Fire looks like nothing else: every empire has a colour and a pattern of its own, and none is orange.
 - What burns is on the map for the rest of the match.
@@ -62,7 +62,7 @@ Flare in a War is also Burning Suns, in ten rounds.
 
 ## Everybody at once
 
-All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system, equally strong ones go back damaged, and protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
+All players plan in secret, and all plans are carried out at the same moment, so being fast never helps. The strongest fleet gets a contested system. Tied leaders go back with one less strength, down to a minimum of 1. Protection counts as it is after everybody has moved. These rules are in `resolve.ts`, and must never depend on the order of the claims. The mode One by One lets people move after each other instead.
 
 ## The campaign
 
@@ -77,7 +77,7 @@ The mode Campaign: One Evening is Flare with the other games in it: four chapter
 - Yellow stars and blue giants give energy for fleets, red dwarfs minerals for improvements, and nebulas science for ideas.
 - After a chapter there are stars for systems, for more than half of a sector (double for all of it), for wonders and for secret goals. Later chapters are worth more. Whoever is last picks a rule for the next one.
 - Chapter 2 opens science, ideas, deals and the market, and chapter 3 wonders.
-- At the end there are two winners: most stars, and the finale. That is a battle in real time over the same galaxy, in acts, while the black hole eats it.
+- At the end there are two winners: most stars, and the finale. That is a battle in real time over the same galaxy, in acts, while the black hole eats it. The finale compares crowns, then surviving units. If both are tied, the game draws lots among those still tied.
 - It needs two thirds of the people. Otherwise it waits, and after 20 minutes half is enough. The computer plays for whoever is missing. Everything is saved after every step, so the server can stop in between, also for a night. If the host stops a campaign by accident, Go on with it in the menu brings it back.
 - After a chapter there is time to visit your ship and open the crates that it got. A ship with the right parts gives a little back: at most `shipGift` (2) of energy, minerals or science.
 - Everybody also has a planet in the ship. Laws, sectors you won, finished wonders, wins and prizes from every campaign stand there. During a break a tap on a name or a Capital brings you to the planet of that person, when the ship is running.

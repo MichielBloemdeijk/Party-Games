@@ -25,14 +25,18 @@ export class Tale {
     this.pages.push(before, page(f.after, f.round, land, [...known.lanes]));
   }
   /** False when there is too little to tell, for whoever came in late. */
-  start(me: number, side: (owner: number) => number): boolean {
+  start(me: number, side: (owner: number) => number, draw: boolean): boolean {
     const n = this.pages.length; if (n < 5) return false;
     this.active = true; this.t = 0; this.at = 0; this.said = false; this.me = me;
     // Who won, and the last time that somebody else was still in front.
     const seats = Math.max(...this.pages.map((p) => p.size.length)) - 1, sizes = (p: Page) => { const out = new Map<number, number>(); for (let o = 1; o <= seats; o++) out.set(side(o), (out.get(side(o)) ?? 0) + (p.size[o] ?? 0)); return out; }, first = (p: Page) => [...sizes(p)].sort((a, b) => b[1] - a[1])[0][0], champion = first(this.pages[n - 1]);
     this.turn = this.pages.findLastIndex((p) => first(p) !== champion);
     const biggest = (g: number, p: Page) => Array.from({ length: seats }, (_, k) => k + 1).filter((o) => side(o) === g).sort((a, b) => (p.size[b] ?? 0) - (p.size[a] ?? 0))[0], who = (o: number) => (o === me ? "You" : this.s.name(o));
-    if (this.turn >= 0) {
+    const final = [...sizes(this.pages[n - 1]).values()];
+    if (final.filter((v) => v === Math.max(...final)).length > 1) {
+      this.turn = -1;
+      this.words = draw ? "Stars and energy tied!" : "Equal stars! Energy breaks the tie";
+    } else if (this.turn >= 0) {
       const p = this.pages[this.turn], rival = biggest(first(p), p), lost = p.burnt[rival] ?? 0, king = biggest(champion, this.pages[n - 1]);
       this.words = `Round ${p.round + 1}: ${lost > 1 ? `${p.bursts > 1 ? "suns take" : "a sun takes"} ${lost} stars from ${rival === me ? "you" : this.s.name(rival)}` : king === me ? "you take the lead" : `${who(king)} takes the lead`}`;
     } else { const king = biggest(champion, this.pages[n - 1]); this.words = king === me ? "You led from start to finish" : `${who(king)} led from start to finish`; }
