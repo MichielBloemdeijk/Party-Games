@@ -149,30 +149,6 @@ export function snowman(to: THREE.Object3D, x: number, z: number, s: number, tur
   put(g, G.ring, mat("#e8413c"), 0, 1.5, 0, [0.3, 0.7, 0.3]); put(g, G.tube, coal, 0, 2.02, 0, [0.36, 0.05, 0.36]); put(g, G.tube, coal, 0, 2.22, 0, [0.23, 0.4, 0.23]); put(g, G.tube, mat("#e8413c"), 0, 2.09, 0, [0.24, 0.08, 0.24]);
   to.add(g);
 }
-/** People in thick coats who came to watch. They hop, and at midnight they jump with their arms up. */
-export class Crowd {
-  readonly obj = new THREE.Group();
-  private parts: { m: THREE.InstancedMesh; at: [number, number, number]; arm?: number }[] = []; private o = new THREE.Object3D(); private spots: { x: number; z: number; turn: number; s: number; seed: number }[];
-  /** 0 is watching, 1 is a party. */
-  joy = 0;
-  constructor(spots: { x: number; z: number; turn: number }[], seed = 3) {
-    const rnd = dice(seed); this.spots = spots.map((p) => ({ ...p, s: 0.85 + rnd() * 0.3, seed: rnd() * 9 }));
-    const coat = ["#c8504a", "#3f78a8", "#d89a3c", "#5a8f5f", "#8a5aa8", "#c86a90", "#4a5a8a"], hat = ["#f0d9a8", "#e8413c", "#5fb8ff", "#ffd04a", "#f3eee6", "#7dc46a"], skin = ["#f3c9a5", "#d9a07a", "#a8714f", "#f7d7bd"], c = new THREE.Color();
-    const part = (geo: THREE.BufferGeometry, colors: string[], at: [number, number, number], arm?: number) => { const m = new THREE.InstancedMesh(geo, mat("#ffffff", { rough: 0.85 }), spots.length); for (let i = 0; i < spots.length; i++) m.setColorAt(i, c.set(colors[Math.floor(rnd() * colors.length)])); m.frustumCulled = false; m.castShadow = arm === undefined; m.userData.free = () => { geo.dispose(); m.dispose(); }; this.obj.add(m); this.parts.push({ m, at, arm }); };
-    part(new THREE.LatheGeometry([[0, 0], [0.36, 0], [0.38, 0.1], [0.3, 0.6], [0.2, 0.95], [0, 1.02]].map(([x, y]) => new THREE.Vector2(x, y)), 12), coat, [0, 0.12, 0]);
-    part(new THREE.SphereGeometry(0.25, 14, 10), skin, [0, 1.3, 0]); part(new THREE.LatheGeometry([[0, 0.5], [0.06, 0.5], [0.08, 0.42], [0.05, 0.36], [0.2, 0.26], [0.27, 0.08], [0.29, 0], [0, 0]].map(([x, y]) => new THREE.Vector2(x, y)), 12), hat, [0, 1.36, 0]);
-    part(new THREE.TorusGeometry(0.2, 0.075, 6, 14).rotateX(Math.PI / 2), hat, [0, 1.09, 0]);
-    for (const s of [-1, 1]) part(new THREE.CapsuleGeometry(0.085, 0.42, 3, 8).translate(0, -0.25, 0), coat, [s * 0.27, 0.95, 0], s);
-    this.update(0, 0);
-  }
-  update(time: number, _dt: number): void {
-    const o = this.o; this.spots.forEach((p, i) => {
-      const b = time * (2 + this.joy * 5) + p.seed * 3, hop = Math.abs(Math.sin(b)) * (0.03 + this.joy * 0.4), sway = Math.sin(time * 1.3 + p.seed) * 0.06, c = Math.cos(p.turn), s = Math.sin(p.turn);
-      for (const { m, at, arm } of this.parts) { o.position.set(p.x + (at[0] * c + at[2] * s) * p.s, (at[1] + hop) * p.s, p.z + (-at[0] * s + at[2] * c) * p.s); o.rotation.set(0, p.turn, arm === undefined ? sway : arm * (0.35 + this.joy * (2.2 + Math.sin(b * 2 + arm) * 0.3)), "YXZ"); o.scale.setScalar(p.s); o.updateMatrix(); m.setMatrixAt(i, o.matrix); }
-    });
-    for (const { m } of this.parts) m.instanceMatrix.needsUpdate = true;
-  }
-}
 let toned: THREE.Material | null = null, lit: THREE.MeshBasicMaterial | null = null;
 /** Gives a shape one colour in its points, so that many colours can share a material. Use it with `vertexColors`. */
 export function dye(o: THREE.Mesh, color: THREE.Color): void {

@@ -28,6 +28,43 @@ export function path(t: { x: number; y: number; a: number; v: number }, r: numbe
   return out;
 }
 
+/** How a rocket flies: its line, and how it ends. */
+export interface Flight { l: number[]; /** How many metres until it bangs. */ end: number; /** The place where it meets another one, and whether that was the giant. */ boom?: { x: number; y: number; giant: boolean } }
+type Rocket = { x: number; y: number; a: number; v: number; r: number };
+/** A piece of a line, when that begins, and how fast it goes that way. */
+interface Leg { t: number; till: number; x: number; y: number; dx: number; dy: number }
+/**
+ * How all rockets are going to fly together. They go at the same speed, so it is certain beforehand which ones meet:
+ * two small ones bang in the air, and a small one that touches the giant is gone. The lines on the ground come from here too.
+ */
+export function plan(list: readonly Rocket[], r: number): Flight[] {
+  const legs: Leg[][] = [], out: Flight[] = list.map((t) => {
+    const l = path(t, r), own: Leg[] = []; let far = 0;
+    for (let i = 0; i + 3 < l.length; i += 2) { const d = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]) || 1e-6; own.push({ t: far, till: far + d, x: l[i], y: l[i + 1], dx: (l[i + 2] - l[i]) / d, dy: (l[i + 3] - l[i + 1]) / d }); far += d; }
+    legs.push(own); return { l, end: far };
+  });
+  const meet: { t: number; i: number; j: number }[] = [];
+  for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
+    const near = (list[i].r + list[j].r) * 0.85; let first = Infinity;
+    for (const a of legs[i]) for (const b of legs[j]) {
+      const t0 = Math.max(a.t, b.t), t1 = Math.min(a.till, b.till); if (t1 <= t0 || t0 >= first) continue;
+      // Where they are from each other at t0, and how that changes.
+      const px = a.x + a.dx * (t0 - a.t) - b.x - b.dx * (t0 - b.t), py = a.y + a.dy * (t0 - a.t) - b.y - b.dy * (t0 - b.t), vx = a.dx - b.dx, vy = a.dy - b.dy, A = vx * vx + vy * vy, B = px * vx + py * vy, C = px * px + py * py - near * near, D = B * B - A * C;
+      if (C < 0 || A < 1e-9 || B >= 0 || D < 0) continue;
+      const t = t0 + (-B - Math.sqrt(D)) / A; if (t <= t1 && t < first) first = t;
+    }
+    if (first < Infinity) meet.push({ t: first, i, j });
+  }
+  for (const { t, i, j } of meet.sort((a, b) => a.t - b.t)) {
+    if (t >= out[i].end || t >= out[j].end) continue;
+    const big = Math.max(list[i].r, list[j].r) > SLIM * 1.3, at = (k: number) => { const g = legs[k].find((o) => t <= o.till)!; return [g.x + g.dx * (t - g.t), g.y + g.dy * (t - g.t)]; }, [ax, ay] = at(i), [bx, by] = at(j), boom = { x: (ax + bx) / 2, y: (ay + by) / 2, giant: big };
+    for (const k of [i, j]) if (!big || list[k].r <= SLIM * 1.3) { out[k].end = t; out[k].boom = boom; }
+  }
+  // The line stops where the rocket does.
+  for (const [k, f] of out.entries()) if (f.boom) { const l: number[] = []; for (const g of legs[k]) { l.push(g.x, g.y); if (f.end <= g.till) { l.push(g.x + g.dx * (f.end - g.t), g.y + g.dy * (f.end - g.t)); break; } } f.l = l; }
+  return out;
+}
+
 /** All rockets go off at the same moment. Until then, everybody can turn them. */
 export class Midnight extends Mini {
   private get M() { return this.sim.content.midnight.main; }
@@ -35,6 +72,11 @@ export class Midnight extends Mini {
   private wave = 0;
   /** Which way a turned rocket was hit, so that it spins on for a moment. */
   private spin = new Map<Thing, number>();
+  /** Everything that flies: along which line, how far it is, and on which piece of the line. */
+  private air = new Map<Thing, Flight & { far: number; leg: number; start: number }>();
+  private lines: { at: number; all: { t: Thing; f: Flight }[] } = { at: -1, all: [] }; private tick = 0;
+  /** How they would fly if they went now. */
+  private flights(): { t: Thing; f: Flight }[] { if (this.lines.at !== this.tick) { const all = this.rockets(), f = plan(all, this.s.r); this.lines = { at: this.tick, all: all.map((t, i) => ({ t, f: f[i] })) }; } return this.lines.all; }
 
   begin(): void { this.s.r = this.sim.fit(this.M.arena) * (1 + Math.max(0, this.sim.all().length - 8) * this.M.crowd); this.s.beat = COUNTING; }
   override ready(): void { this.sim.giveLives(4, 3, 3); this.plant(); }
@@ -44,7 +86,7 @@ export class Midnight extends Mini {
   private plant(): void {
     const S = this.sim, left = S.left(), r = this.s.r, put: { x: number; y: number }[] = [];
     for (const t of this.rockets()) S.remove(t);
-    this.spin.clear();
+    this.spin.clear(); this.air.clear(); this.tick++;
     const giant = this.wave % this.M.giantEvery === this.M.giantEvery - 1;
     if (giant) { put.push({ x: 0, y: 0 }); S.add("rocket", { x: 0, y: 0, r: SLIM * this.M.giant, owner: "", v: 0, a: this.rng() * 7 }); }
     // Everybody who is left has one, and there are never more than anybody can keep an eye on.
@@ -124,35 +166,42 @@ export class Midnight extends Mini {
 
   step(dt: number): void {
     const S = this.sim, M = this.M, s = this.s;
-    s.clock -= dt;
+    s.clock -= dt; this.tick++;
     this.balls(dt);
     for (const t of this.rockets()) {
       if (!S.up().some(([id, p]) => id === t.target && p.hold)) t.target = "";
-      if (!t.n) continue;
-      t.x += Math.cos(t.a) * M.speed * dt; t.y += Math.sin(t.a) * M.speed * dt;
-      for (const [id, p] of S.up()) {
-        if (id === t.owner || p.shield > 0 || Math.hypot(p.x - t.x, p.y - t.y) > (M.size * t.r) / SLIM + this.sim.radius) continue;
-        const w = s.players.get(t.owner); if (w) w.score++;
-        S.out(id, t.owner, "up", t.a);
-      }
-      const d = Math.hypot(t.x, t.y);
-      if (d > s.r && t.v > 0) {
-        t.v--;
-        const nx = -t.x / d, ny = -t.y / d, dx = Math.cos(t.a), dy = Math.sin(t.a), k = 2 * (dx * nx + dy * ny);
-        t.x = -nx * s.r; t.y = -ny * s.r; t.a = Math.atan2(dy - k * ny, dx - k * nx);
-        S.do("bounce", t.owner, t.x, t.y);
-      } else if (d > s.r + 0.8) { S.do("bang", t.owner, t.x, t.y, t.a, t.r > SLIM * 1.3 ? 1 : 0); S.remove(t); }
+      const f = this.air.get(t); if (f) this.fly(t, f, M.speed * dt);
     }
     if (s.beat === COUNTING && s.clock <= 0) {
       s.beat = FLYING; s.clock = M.pause;
-      for (const t of this.rockets()) { t.n = 1; t.target = ""; }
+      for (const { t, f } of this.flights()) { t.n = 1; t.target = ""; this.air.set(t, { ...f, far: 0, leg: 0, start: 0 }); }
       for (const [, p] of S.up()) p.hold = "";
       S.do("midnight", "", 0, 0);
     } else if (s.beat === FLYING && s.clock <= 0) this.plant();
   }
 
+  /** It goes along its line, and hits whoever is there. */
+  private fly(t: Thing, f: Flight & { far: number; leg: number; start: number }, by: number): void {
+    const S = this.sim, s = this.s, M = this.M, l = f.l; f.far += by;
+    for (;;) {
+      const i = f.leg * 2, d = Math.hypot(l[i + 2] - l[i], l[i + 3] - l[i + 1]);
+      if (f.far - f.start > d && i + 5 < l.length) { f.leg++; f.start += d; t.v = Math.max(0, t.v - 1); S.do("bounce", t.owner, l[i + 2], l[i + 3]); continue; }
+      t.a = Math.atan2(l[i + 3] - l[i + 1], l[i + 2] - l[i]); t.x = l[i] + Math.cos(t.a) * (f.far - f.start); t.y = l[i + 1] + Math.sin(t.a) * (f.far - f.start); break;
+    }
+    for (const [id, p] of S.up()) {
+      if (id === t.owner || p.shield > 0 || Math.hypot(p.x - t.x, p.y - t.y) > (M.size * t.r) / SLIM + S.radius) continue;
+      const w = s.players.get(t.owner); if (w) w.score++;
+      S.out(id, t.owner, "up", t.a);
+    }
+    if (f.boom && f.far >= f.end) {
+      // Two that meet: one bang for both, and whoever stands close is blown away from it.
+      const { x, y, giant } = f.boom; if (giant || ![...this.air.values()].some((o) => o !== f && o.boom === f.boom)) { S.do("crash", t.owner, x, y, t.a, giant ? 1 : 0); for (const [, p] of S.up()) { const dx = p.x - x, dy = p.y - y, d = Math.hypot(dx, dy) || 1; if (d < M.blast) S.shove(p, dx / d, dy / d, M.blastPush); } }
+      this.air.delete(t); S.remove(t);
+    } else if (!f.boom && f.far >= f.end + 0.8) { S.do("bang", t.owner, t.x, t.y, t.a, t.r > SLIM * 1.3 ? 1 : 0); this.air.delete(t); S.remove(t); }
+  }
+
   bot(id: string, p: Player, b: Brain, skill: number): void {
-    const S = this.sim, s = this.s, M = this.M, lines = this.rockets().filter((t) => t.owner !== id).map((t) => ({ l: path(t, s.r), wide: M.size * (t.r / SLIM - 1) }));
+    const S = this.sim, s = this.s, M = this.M, lines = (s.beat === FLYING ? [...this.air].map(([t, f]) => ({ t, f })) : this.flights()).filter(({ t }) => t.owner !== id).map(({ t, f }) => ({ l: f.l, wide: M.size * (t.r / SLIM - 1) }));
     // How far a spot is from the closest line of fire.
     const clear = (x: number, y: number) => {
       let best = 9;

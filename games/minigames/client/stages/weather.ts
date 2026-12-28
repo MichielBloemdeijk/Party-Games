@@ -70,6 +70,8 @@ export class Tracks {
 }
 const HOLD: { map: { value: THREE.Texture | null }; size: { value: number } } = { map: { value: null }, size: { value: 0.05 } };
 
+/** What a line says: nothing for you, this one hits you, your own, or the giant. */
+export const CALM = 0, HIT = 1, OWN = 2, GIANT = 3;
 /** Bands of light on the floor with arrows that run through them. */
 export class Lanes {
   readonly obj: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.ShaderMaterial>;
@@ -80,16 +82,20 @@ export class Lanes {
     this.obj = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...OVER, side: THREE.DoubleSide, uniforms: { time: clock }, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3,
       vertexShader: `attribute vec4 ends, tint, look; varying vec2 q; varying vec4 c, k; varying float len; void main() { vec2 d = ends.zw - ends.xy; len = length(d); d /= max(len, .001); q = vec2((position.x * .5 + .5) * len, position.y); vec2 at = ends.xy + d * q.x + vec2(-d.y, d.x) * q.y * look.x; c = tint; k = look; gl_Position = projectionMatrix * viewMatrix * vec4(at.x, .035, at.y, 1.); }`,
       fragmentShader: `uniform float time; varying vec2 q; varying vec4 c, k; varying float len; void main() { float y = abs(q.y), e = fwidth(q.y) * 1.2, away = q.x + k.y;
-        float run = fract((away + y * k.x * .9 - time * k.z) / 1.15), fx = fwidth(away / 1.15) * 1.5, arrow = smoothstep(.0, .06 + fx, run) * smoothstep(.42, .36 - fx, run) * smoothstep(.86, .8, y);
-        float rim = smoothstep(.86 - e, .9, y) * smoothstep(1., 1. - e, y), a = k.w > .5 ? smoothstep(1., .4, y) * step(.45, fract(away * 1.6)) * .9 : .17 * smoothstep(1., .9, y) + arrow * .5 + rim * .75;
-        a *= c.a; if (a < .01) discard; gl_FragColor = vec4(mix(c.rgb, vec3(1.), arrow * .25 + rim * .15) * (1.05 + rim * .5), a);${END}}` }));
+        float run = fract((away + y * k.x * .9 - time * k.z) / 1.15), fx = fwidth(away / 1.15) * 1.5, arrow = smoothstep(.0, .06 + fx, run) * smoothstep(.5, .44 - fx, run) * smoothstep(.8, .74, y);
+        float inside = smoothstep(1., 1. - e, y), rim = smoothstep(.84 - e, .88, y) * inside, a; vec3 l = c.rgb;
+        if (k.w < .5) a = .1 * inside + arrow * .16 + rim * .3;
+        else if (k.w < 1.5) { a = (.66 + arrow * .3 + rim * .34) * inside; l = mix(l * vec3(.82, .5, .5), vec3(1., .84, .74), arrow * .8) + rim * vec3(.35, .05, .02); }
+        else if (k.w < 2.5) a = smoothstep(1., .5, y) * step(.42, fract(away * 1.25));
+        else { float band = smoothstep(.76 - e, .78, y) * inside, tape = step(.5, fract((away + q.y * k.x * .8) / .9)); a = max(.68 * inside + arrow * .2, band * .97); l = mix(mix(l, vec3(1., .45, .3), arrow * .7), mix(vec3(.05, .04, .08), vec3(1., .76, .1), tape), band); }
+        a *= c.a; if (a < .01) discard; gl_FragColor = vec4(l, min(a, 1.));${END}}` }));
     this.obj.frustumCulled = false; this.obj.renderOrder = 2; this.obj.userData.free = free(this.obj);
   }
   clear(): void { this.n = 0; }
-  /** From a to b, `half` as wide. `far` is how long the way before it was, so that the arrows go on around a corner. `thin` is only a dotted line. */
-  add(ax: number, ay: number, bx: number, by: number, half: number, color: THREE.ColorRepresentation, alpha: number, far = 0, speed = 3, thin = false): void {
+  /** From a to b, `half` as wide. `far` is how long the way before it was, so that the arrows go on around a corner. `kind` is CALM, HIT, OWN or GIANT. */
+  add(ax: number, ay: number, bx: number, by: number, half: number, color: THREE.ColorRepresentation, alpha: number, far = 0, speed = 3, kind = CALM): void {
     if (this.n >= this.ends.count) return;
-    const i = this.n++; this.ends.setXYZW(i, ax, ay, bx, by); this.c.set(color); this.tint.setXYZW(i, this.c.r, this.c.g, this.c.b, alpha); this.look.setXYZW(i, half, far, speed, thin ? 1 : 0);
+    const i = this.n++; this.ends.setXYZW(i, ax, ay, bx, by); this.c.set(color); this.tint.setXYZW(i, this.c.r, this.c.g, this.c.b, alpha); this.look.setXYZW(i, half, far, speed, kind);
   }
   done(): void { this.obj.geometry.instanceCount = this.n; this.obj.visible = this.n > 0; for (const a of [this.ends, this.tint, this.look]) a.needsUpdate = true; }
 }
@@ -102,10 +108,10 @@ export class Fireworks {
     this.max = software ? Math.min(400, max) : max; const { g, data } = quads(this.max, { from: 4, go: 4, tint: 4 }); this.from = data.from; this.go = data.go; this.tint = data.tint; this.from.array.fill(-999);
     this.obj = new THREE.Mesh(g, new THREE.ShaderMaterial({ ...LIGHT, uniforms: { time: clock },
       vertexShader: `attribute vec4 from, go, tint; uniform float time; varying vec2 p; varying vec3 c;
-        vec3 at(float t) { float k = tint.w > 1.5 ? 1.1 : 2.1; return from.xyz + go.xyz * (1. - exp(-k * t)) / k - vec3(0., (tint.w > 1.5 ? 1.9 : .9) * t * t, 0.); }
+        vec3 at(float t) { bool big = tint.w > 2.5; float k = big ? 1.7 : tint.w > 1.5 ? 1.1 : 2.1; return from.xyz + go.xyz * (1. - exp(-k * t)) / k - vec3(0., (big ? .8 : tint.w > 1.5 ? 1.9 : .9) * t * t, 0.); }
         void main() { p = position.xy; float t = time - from.w, u = t / go.w; if (t < 0. || u > 1.) { gl_Position = vec4(2., 2., 2., 1.); return; }
-          vec4 a = viewMatrix * vec4(at(t), 1.), b = viewMatrix * vec4(at(max(0., t - (tint.w > 1.5 ? .3 : .13))), 1.); vec2 d = a.xy - b.xy; float l = length(d); d = l > .001 ? d / l : vec2(0., 1.);
-          float w = .085 * (1. - u * .4) * (-a.z / 26. * .5 + .6); vec4 m = mix(b, a, p.y * .5 + .5); m.xy += d * p.y * w + vec2(-d.y, d.x) * p.x * w;
+          vec4 a = viewMatrix * vec4(at(t), 1.), b = viewMatrix * vec4(at(max(0., t - (tint.w > 2.5 ? .16 + .4 * u : tint.w > 1.5 ? .3 : .13))), 1.); vec2 d = a.xy - b.xy; float l = length(d); d = l > .001 ? d / l : vec2(0., 1.);
+          float w = (tint.w > 2.5 ? .14 : .085) * (1. - u * .4) * (-a.z / 26. * .5 + .6); vec4 m = mix(b, a, p.y * .5 + .5); m.xy += d * p.y * w + vec2(-d.y, d.x) * p.x * w;
           float seed = fract(go.x * 7.13 + go.y * 3.7 + go.z * 5.1), blink = tint.w > .5 && tint.w < 1.5 ? mix(1., step(.5, fract(time * 9. + seed * 7.)), smoothstep(.35, .5, u)) : 1.;
           c = mix(vec3(3.2), tint.rgb, smoothstep(0., .12, u)) * (1. - smoothstep(.55, 1., u)) * blink; gl_Position = projectionMatrix * m; }`,
       fragmentShader: `varying vec2 p; varying vec3 c; void main() { float a = smoothstep(1., .1, abs(p.x)) * smoothstep(-1.05, .7, p.y) * smoothstep(1., .75, p.y); gl_FragColor = vec4(c * a, 1.);${END}}` }));
@@ -127,6 +133,14 @@ export class Fireworks {
       this.c.set(two ? second! : color).multiplyScalar(shape === "willow" ? 1.5 : 1.9);
       this.star(x, y, z, a * kick, b * kick + 0.6, c * kick, (shape === "willow" ? 2.6 : 1.5) * (0.8 + Math.random() * 0.35), shape === "willow" ? 2 : i % 2, wait);
     }
+    for (const a of [this.from, this.go, this.tint]) a.needsUpdate = true;
+  }
+  /** The best of the box: a heart, a wide ball with long tails, and gold that rains down after it. `size` is about how many metres it reaches. */
+  grand(x: number, y: number, z: number, size: number, color: THREE.ColorRepresentation, second: THREE.ColorRepresentation, many = 150, wait = 0): void {
+    if (software) many *= 0.2; const turn = Math.random() * 7, n = Math.round(many * 0.55), gold = Math.round(many * 0.45), dot = (i: number, of: number) => { const u = 1 - (2 * (i + 0.5)) / of, w = Math.sqrt(1 - u * u), f = i * 2.39996 + turn; return [Math.cos(f) * w, u, Math.sin(f) * w]; };
+    for (let i = 0; i < n; i++) { const [a, b, c] = dot(i, n), v = size * 1.85 * (0.94 + Math.random() * 0.1); this.c.set(i % 4 ? color : "#ffffff").multiplyScalar(1.7); this.star(x, y, z, a * v, b * v + 0.8, c * v, 1.9 + Math.random() * 0.5, 3, wait); }
+    for (let i = 0; i < n >> 1; i++) { const [a, b, c] = dot(i, n >> 1), v = size * 1.05; this.c.set(second).multiplyScalar(2.1); this.star(x, y, z, a * v, b * v + 0.5, c * v, 1.3 + Math.random() * 0.3, i % 2, wait + 0.05); }
+    for (let i = 0; i < gold; i++) { const [a, b, c] = dot(i, gold), v = size * (0.8 + Math.random() * 0.5); this.c.set("#ffb84a").multiplyScalar(1.1); this.star(x, y, z, a * v, b * v + 1.4, c * v, 2.4 + Math.random() * 0.8, 2, wait + 0.3); }
     for (const a of [this.from, this.go, this.tint]) a.needsUpdate = true;
   }
   /** Something bright that climbs, before it bursts. */
