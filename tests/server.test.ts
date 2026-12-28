@@ -227,3 +227,29 @@ test("Flare keeps plans secret, carries them out together, and a reload gives yo
   ann.send("order", { k: "end" }); back.send("order", { k: "end" }); await wait(1900);
   expect([s.round, s.ships[at]]).toEqual([2, 1]);
 }, 15_000);
+
+test("you hear it when you go up on the leaderboard, and a match that the host stops is remembered", async () => {
+  const room = await server.createRoom("crumble", {}) as any, history = new History(":memory:"), stopped: Report[] = [], send = outbox.send, told: Record<string, string[]> = { ann: [], bob: [] };
+  onTestFinished(() => { outbox.send = send; });
+  outbox.send = (r) => { if (r.k === "stopped") stopped.push(r); for (const n of history.report(r)) queueMicrotask(() => hear(n)); };
+  const people = await Promise.all(["ann", "bob"].map(async (uid) => { const c = await server.connectTo(room, { name: uid, uid }); for (const m of ["fx", "popup", "earned"]) c.onMessage(m, () => {}); c.onMessage("toast", (t: string) => told[uid].push(t)); return c; }));
+  await wait(100);
+  const { sim, state } = room, host = people[["ann", "bob"].findIndex((n) => state.players.get(playerId(n)).host)];
+  sim.setBots(0); sim.setMode("korace"); sim.content.modes.korace.countdown = 0;
+  // Another test made this gun far too strong, so nothing would count.
+  host.send("content", { op: "reset", group: "weapons", id: "blaster" }); await wait(60);
+  const win = async (who: string) => { sim.toLobby(); sim.startMatch(); await wait(60); state.players.get(playerId(who)).kos = 10; await wait(60); expect(state.phase).toBe("results"); };
+  for (let i = 0; i < 4; i++) await win("bob");
+  expect(told).toEqual({ ann: [], bob: [] });
+  // Stopping after somebody won is no problem, and neither is stopping right after the start.
+  sim.played = 99; host.send("match", { lobby: true }); await wait(60);
+  sim.startMatch(); host.send("match", { lobby: true }); await wait(60);
+  expect(stopped).toEqual([]);
+  await win("bob"); await wait(60);
+  expect(told).toEqual({ ann: ["You are 2nd on the leaderboard now"], bob: ["You are 1st on the leaderboard now"] });
+  sim.toLobby(); sim.startMatch(); await wait(60);
+  sim.played = 99; host.send("match", { bots: 1 }); await wait(60);
+  expect(stopped).toEqual([]);
+  host.send("match", { mode: "laststanding" }); await wait(60);
+  expect(stopped).toEqual([{ k: "stopped", game: "crumble", mode: "korace", player: playerId(host === people[0] ? "ann" : "bob") }]);
+});
