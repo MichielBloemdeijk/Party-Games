@@ -79,3 +79,12 @@ export function penguin(m: Model): void {
   m.of([0.24, 0.05, 0, 0]).ball("#e8322b", -0.02, 1.2, 0, 0.38, [1.05, 0.72, 1.05], 13).hoop("#e8322b", -0.05, 1.14, 0, 0.4, 0.07, [Math.PI / 2, 0, 0.12], 16).ball("#ffd23e", 0.36, 1.27, 0, 0.12, [0.4, 1, 1], 7);
 }
 export function flipper(m: Model): void { m.of(PLAIN).ball("#2a3145", 0, -0.24, 0, 0.27, [0.55, 1.1, 0.3], 8); }
+/** A goose. It is angry before you did anything. */
+export function goose(m: Model): void {
+  m.of(PLAIN).ball("#ffffff", 0, 0.5, 0, 0.36, [1.4, 0.9, 0.95], 12).ball("#f1ece0", -0.5, 0.62, 0, 0.17, [1.3, 0.8, 0.9], 7).pipe("#ffffff", [[0.3, 0.58, 0], [0.48, 0.82, 0], [0.42, 1.12, 0], [0.5, 1.34, 0]], 0.115, 7, 7).ball("#ffffff", 0.55, 1.4, 0, 0.17, [1.15, 0.95, 0.9], 10);
+  m.of(GLOSS).tube("#ff8a1f", 0.8, 1.38, 0, 0.075, 0.3, "x", 7, 0.045).ball("#ff8a1f", 0.7, 1.47, 0, 0.07, [1, 1, 1], 6); m.both(0.12, (z, s) => m.of(EYE).ball("#17141f", 0.62, 1.46, z, 0.045, [1, 1, 0.7], 6).of(PLAIN).box("#5a4a45", 0.62, 1.52, z * 1.05, 0.14, 0.035, 0.05, 0, [0, 0, -0.5]).ball("#ff8a1f", 0.08, 0.03, z * 1.2, 0.1, [1.5, 0.35, 1], 6).tube("#ff8a1f", 0.02, 0.14, z * 1.2, 0.035, 0.24, "y", 5));
+}
+/** Turns at the shoulder, and reaches to the right. */
+export function wing(m: Model): void { m.of(PLAIN).ball("#f6f2e8", -0.08, 0, 0.36, 0.4, [0.75, 0.14, 1], 9).ball("#d9d4cc", -0.24, -0.01, 0.42, 0.3, [0.7, 0.12, 1.1], 7); }
+/** What the hitchhiker brought. */
+export function board(m: Model): void { m.of(PLAIN).box("#b98a55", 0, 0.62, 0, 0.05, 1.25, 0.07, 0).box("#fff1d6", 0.05, 1.42, 0, 0.05, 0.66, 1.2, 0); m.of(GLOSS).box("#e8322b", 0.09, 1.42, -0.12, 0.02, 0.14, 0.62, 0).box("#e8322b", 0.09, 1.52, 0.24, 0.02, 0.14, 0.34, 0, [0.7, 0, 0]).box("#e8322b", 0.09, 1.32, 0.24, 0.02, 0.14, 0.34, 0, [-0.7, 0, 0]).box("#4a90e2", -0.35, 0.28, 0.75, 0.5, 0.56, 0.3, 0.05); }

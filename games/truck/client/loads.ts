@@ -5,7 +5,7 @@ import { CHROME, Fleet, GLOSS, GLOW, Model, PLAIN, RUBBER, STEEL, type Stuff } f
 
 interface Soft { x: number; v: number; to(goal: number, dt: number): number }
 /** What a trailer and its load remember from picture to picture: springs, something that turns, and what was left of it. */
-export interface Mem { lean: Soft; bounce: Soft; a: Soft; b: Soft; c: Soft; spin: number; up: number; left: number; seen: number; v: number; pull: number; seed: number; /** Where it was last drawn. */ at: THREE.Matrix4 }
+export interface Mem { lean: Soft; bounce: Soft; a: Soft; b: Soft; c: Soft; spin: number; up: number; left: number; seen: number; /** Steams. */ hot: boolean; v: number; pull: number; seed: number; /** Where it was last drawn. */ at: THREE.Matrix4 }
 /** What a load looks like at this moment. */
 export interface LoadPose {
   /** Where its trailer is. */ at: THREE.Matrix4;
@@ -57,7 +57,9 @@ function giraffe(max: number): Kit {
     if (p.far > 130) return;
     if (up < 0.45 && stir < 0.75) {
       if (p.far < 70) { const s = Math.max(0, breath) * 0.42 * (1 - stir); if (s > 0.03) bubble.put(on(H, 1.12 + s * 0.8, 0.22 + s * 0.4, 0.14, 0, 0, 0, s)); }
-      V.setFromMatrixPosition(H); const base = V.clone(); for (let i = 0; i < 3; i++) { const k = (p.t * 0.3 + i / 3 + m.seed) % 1, s = (0.4 + k * 0.75) * clamp((1 - k) * 5) * clamp(k * 6) * (1 + Math.min(1.5, p.far / 60)); M.makeTranslation(base.x + Math.sin(k * 7 + i) * 0.4, base.y + 1.2 + k * 3.2, base.z + Math.cos(k * 5 + i) * 0.4); zed.put(faceEye(M, s)); }
+      V.setFromMatrixPosition(H); const base = V.clone(), e = p.at.elements; for (let i = 0; i < 3; i++) {
+        // They drift off to the side, so that you can still see the road. Right in front of the lens there are none.
+        const k = (p.t * 0.3 + i / 3 + m.seed) % 1, off = 0.7 + k * 2.6 + Math.sin(k * 9 + i) * 0.25; V.set(base.x + e[8] * off, base.y + 0.9 + k * 2.4, base.z + e[10] * off); const near = V.distanceTo(Fleet.eye), s = (0.3 + k * 0.55) * clamp((1 - k) * 5) * clamp(k * 6) * (0.75 + Math.min(1.8, p.far / 45)) * clamp((near - 6) / 5); if (s > 0.02) zed.put(faceEye(M.makeTranslation(V.x, V.y, V.z), s)); }
     } else if (panic) for (let i = 0; i < 4; i++) { const k = (p.t * 2.2 + i / 4) % 1; sweat.put(on(H, -0.1 - k * 0.5, 1 + Math.sin(k * 3.1) * 0.6, (i % 2 ? 1 : -1) * (0.5 + k * 1.1), 0, 0, 0, 1.3 * (1 - k * 0.6))); }
   } };
 }
@@ -193,7 +195,7 @@ export class Loads {
   }
   put(kind: string, p: LoadPose): void {
     const kit = this.kits.get(kind), d = this.defs[kind]; if (!kit || !d) return;
-    const m = p.mem; m.at.copy(p.at);
+    const m = p.mem; m.at.copy(p.at); m.hot = d.looks === "soup";
     // Told in pieces, so that something big falls once and not as crumbs in every picture.
     if (p.left > m.left + 0.02) m.left = p.left; const piece = d.looks === "jelly" ? 0.2 : 0.09, n = Math.floor((m.left - p.left) / piece + 1e-3); if (n > 0) { m.left -= n * piece; this.onLoss(d.looks, d.loadColor, Math.min(4, n), p.at, m); }
     kit.put(p);
