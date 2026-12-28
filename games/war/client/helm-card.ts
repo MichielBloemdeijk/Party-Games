@@ -19,7 +19,7 @@ export function cardOf(o: Look): Card | null {
     const people = x.people.filter((id) => !seen.people[id].bot), acts: Act[] = [];
     if (front) return battle(o, count + k, k === side ? "Your ship" : `The ship of ${name(k)}`, k);
     if (seen.homes && side >= 0) { if (k === side) acts.push({ text: "Dock at your ship", icon: "ship", go: { visit: "" }, main: true }, { text: "Go to your planet", icon: "home", go: { visit: me } }); else for (const id of people) { const who = people.length > 1 ? ` of ${seen.people[id].name}` : ""; acts.push({ text: `Dock at the ship${who}`, icon: "ship", go: { visit: `ship:${id}` }, main: true }, { text: `Go to the planet${who}`, icon: "home", go: { visit: id } }); } }
-    return { title: k === side ? "Your home" : `Home of ${name(k)}`, owner: k === side ? "" : "always safe", side: k, facts: [["star", `${x.stars} stars`], ["planet", `${c.owned(k).length} planets`]], fleets: fleetsAt(seen, at), text: k === side ? "" : !people.length ? "A bot lives here. It never opens the door." : seen.homes ? "" : "The door is closed now.", acts };
+    return { title: k === side ? "Your home" : `Home of ${name(k)}`, owner: k === side ? "" : "always safe", side: k, facts: [["star", x.stars === 1 ? "1 star" : `${x.stars} stars`], ["planet", c.owned(k).length === 1 ? "1 planet" : `${c.owned(k).length} planets`]], fleets: fleetsAt(seen, at), text: k === side ? "" : !people.length ? "A bot lives here. It never opens the door." : seen.homes ? "" : "The door is closed now.", acts };
   }
   const p = war.planets[at]; if (!p) return null;
   if (front) return battle(o, at, planetName(at), front.nodes[at]?.owner ?? -1);

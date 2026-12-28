@@ -11,7 +11,7 @@ import { Gate, type Way } from "./gate.ts";
 import { icon } from "./icons.ts";
 import type { WarView } from "./view.ts";
 
-export interface Where { view: WarView; round: RoundFrame; me: string; seen(): Seen | null; clock(): number; side(): number; chosen(): boolean; /** Something else is in front, like a window that asks you something. */ busy(): boolean; map(): WarMap | null; tone(name: "select" | "reveal"): void }
+export interface Where { view: WarView; round: RoundFrame; me: string; tint(): number | undefined; seen(): Seen | null; clock(): number; side(): number; chosen(): boolean; /** Something else is in front, like a window that asks you something. */ busy(): boolean; map(): WarMap | null; tone(name: "select" | "reveal"): void }
 
 /** You are in one of three places: on the map, aboard your ship, or at the helm of your small rocket. This brings you from one to the next. */
 export class Flight {
@@ -31,7 +31,7 @@ export class Flight {
       if (e.data.k === "map") w.round.leave();
       if (e.data.k === "helm") { this.resume = false; this.fromShip = true; w.round.leave(); }
     });
-    w.round.keep = true;
+    w.round.keep = true; w.round.tint = () => w.tint();
     w.round.gate = { come: (now, game) => { if (game) this.play(now); else this.come = now; }, go: (now, game) => { if (game) this.over(now); else this.back(now); } };
     for (const id of ["game", "hud"]) $(id).addEventListener("pointerdown", () => { this.due = 0; this.stay.hidden = true; });
   }
