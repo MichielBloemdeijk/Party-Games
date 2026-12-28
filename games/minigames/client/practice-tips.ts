@@ -35,7 +35,7 @@ export const PRACTICE_TIPS: Record<MiniId, { goal: string; try: string }> = {
   },
   cheers: {
     goal: "Have the fullest glass at each toast!",
-    try: "Fill up at a barrel. Uncover before the toast.",
+    try: "Run into rivals at the tap to shove them out.",
   },
   tiles: {
     goal: "Reach each gate first for more points!",
