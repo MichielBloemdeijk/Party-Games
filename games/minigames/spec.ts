@@ -279,7 +279,7 @@ export const SPEC = {
     lunge: num(5, 0, 40, "How far you go yourself when you push"),
     reach: num(1.6, 0.3, 6),
     pause: num(1.5, 0.1, 20),
-    work: num(0.08, 0, 1, "How much hotter you get from pushing"),
+    work: num(0.08, 0, 1, "How much hotter you get from pushing. The shade does not cool you either, until you can push again"),
     iceFirst: num(7, 0, 100, "Seconds until the first ice cream comes down"),
     iceEvery: num(8.5, 1, 100, "Seconds until the next one"),
     iceFall: num(2.4, 0.1, 20, "Seconds it takes to come down, so that everybody can see where"),

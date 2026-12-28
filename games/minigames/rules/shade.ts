@@ -188,7 +188,8 @@ export class Shade extends Mini {
       const cool = this.dark(p.x, p.y, id);
       p.tag = cool ? 1 : 0;
       if (p.shield > 0) continue;
-      p.meter = Math.max(0, p.meter + (cool ? -dt / S.cool : (dt / S.heat) * hurry));
+      // Pushing is hard work: until you have your breath back, the shade does not help.
+      p.meter = Math.max(0, p.meter + (cool ? (p.dashCd > 0 ? 0 : -dt / S.cool) : (dt / S.heat) * hurry));
       if (p.meter < 1) continue;
       p.meter = 0.1;
       const by = this.pushed.get(id), who = by && now - by.at < 3 ? by.by : "", w = s.players.get(who);

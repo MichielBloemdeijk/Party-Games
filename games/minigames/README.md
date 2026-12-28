@@ -28,7 +28,7 @@ T console, Esc menu.
 | **Behind You** (`behind`) | A ghost follows you, and everybody can see it except you. Your heart beats when any ghost is close. Look back when it is right behind you, but not too early | Look back |
 | **Midnight** (`midnight`) | Everybody has a rocket in the snow and they all go off at the same time. Turn them towards the others, watch how they bounce, and get out of the lines | Turn |
 | **Walkies** (`walkies`) | Everybody walks a dog. Throw a sausage to the other side of a hole, and the dogs of the others pull their people in | Sausage |
-| **Shade** (`shade`) | The sun is much too hot. Hide in the shadow of a parasol, and when those have blown away in the shadow of somebody else. Now and then the sun jumps to the other side, and all shadows swing along. Pushing makes you hot, ice cream cools you | Push |
+| **Shade** (`shade`) | The sun is much too hot. Hide in the shadow of a parasol, and when those have blown away in the shadow of somebody else. Now and then the sun jumps to the other side, and all shadows swing along. Pushing makes you hot, and until you have your breath back the shade does not cool you. Ice cream does | Push |
 | **Swap Shot** (`swapshot`) | Your gun swaps you with whoever you hit. The floor breaks below your feet, and whoever falls has a moment to shoot somebody, who falls instead | Swap |
 | **Group Photo** (`photo`) | Get in the frame. Pose on the floor or climb on a friend. If you are in the air at the flash you get nothing | Jump, Push then Pose |
 | **One Too Many** (`lift`) | Get on before the bell. If the lift is too full, jump off to save it or bet that somebody else will | Push, Jump |
