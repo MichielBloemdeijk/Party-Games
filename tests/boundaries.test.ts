@@ -20,3 +20,21 @@ test("rules and settings run without graphics or networking", () => {
   const rules = (f: string) => f.startsWith("core/shared/") || /^games\/[^/]+\/[^/]+\.ts$/.test(f);
   expect(broken((i) => rules(i.file) && (/\/(client|server)\//.test(i.to)))).toEqual([]);
 });
+
+test("styles avoid mixing transform with individual transforms in one rule", () => {
+  // The minifier can drop individual transforms when it also sees transform in the same rule.
+  const mixed: string[] = [];
+  for (const dir of ["core", "games"]) {
+    for (const name of readdirSync(dir, { recursive: true }) as string[]) {
+      if (!name.endsWith(".css")) continue;
+      const file = join(dir, name);
+      const css = readFileSync(file, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+      for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (/(?:^|;)\s*transform\s*:/.test(body) && /(?:^|;)\s*(?:translate|rotate|scale)\s*:/.test(body)) {
+          mixed.push(file + " " + selector.trim());
+        }
+      }
+    }
+  }
+  expect(mixed).toEqual([]);
+});
