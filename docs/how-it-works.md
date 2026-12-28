@@ -162,7 +162,7 @@ Such a game can also go on for days: `unsaved()` and `restore()` keep the match 
 | `core/shared/news.ts` | News for the home planets in the ship: laws, places, wins and prizes. It is saved, and told until the ship has heard it |
 | `core/shared/ship.ts`, `core/client/visit.ts` | Talking to the ships between chapters, and the bar with the way back from a visit |
 | `core/client/long.css` | The style of those pages |
-| `core/client/long.ts` | The round in a frame on top of the map, and the big screen (`?watch`). With `keep`, a page that you visit goes to sleep instead of away |
+| `core/client/long.ts` | The round in a frame on top of the map, and the big screen (`?watch`), which can join even with twelve players and never takes a seat or controls the game. With `keep`, a page that you visit goes to sleep instead of away |
 | `core/shared/bridge.ts` | What the map of a war and the ship on top of it tell each other |
 
 ## One game says something to another

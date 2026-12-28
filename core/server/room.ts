@@ -135,22 +135,26 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
       this.onMessage("*", (c) => c.leave(CloseCode.WITH_ERROR, "Unknown message"));
       // Tells somebody which player they are.
       this.onMessage("hello", (c) => c.send("you", this.idOf(c)));
-      this.onMessage("profile", (c, p: Profile) => {
+      // A display has a connection, but never a player. Only the current seat can change the game.
+      const fromPlayer = <T>(name: string, handler: (c: Client, value: T) => void) => {
+        this.onMessage(name, (c, value: T) => { if (this.ids.has(c.sessionId)) handler(c, value); });
+      };
+      fromPlayer("profile", (c, p: Profile) => {
         if (!p || typeof p !== "object") return;
         this.sim.setProfile(this.idOf(c), { ...p, name: p.name === undefined ? undefined : cleanName(p.name) });
         this.report(this.idOf(c), p.color);
       });
-      this.onMessage("enter", (c) => { if (!this.state.players.get(this.idOf(c))?.inGame) this.sim.enter(this.idOf(c)); });
-      this.onMessage("claim", (c) => {
+      fromPlayer("enter", (c) => { if (!this.state.players.get(this.idOf(c))?.inGame) this.sim.enter(this.idOf(c)); });
+      fromPlayer("claim", (c) => {
         if (!this.owns(c) || this.idOf(c) === this.hostId) return;
         const old = this.clients.find((o) => this.idOf(o) === this.hostId);
         this.setHost(this.idOf(c));
         old?.send("toast", `${this.state.players.get(this.idOf(c))?.name} is the host again`);
       });
-      this.onMessage("order", (c, o) => { this.sim.order?.(this.idOf(c), o); });
+      fromPlayer("order", (c, o) => { this.sim.order?.(this.idOf(c), o); });
       // What people do while they wait: only for the eyes, so the rules never hear of it.
       const lately = new WeakMap<Client, { t: number; n: number }>();
-      this.onMessage("lobby", (c, m: { x?: unknown; z?: unknown; now?: unknown; act?: unknown; go?: unknown }) => {
+      fromPlayer("lobby", (c, m: { x?: unknown; z?: unknown; now?: unknown; act?: unknown; go?: unknown }) => {
         const now = Date.now(), l = lately.get(c) ?? { t: now, n: 0 };
         if (now - l.t > 1000) { l.t = now; l.n = 0; }
         lately.set(c, l);
@@ -158,8 +162,8 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         const far = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? Math.max(-9, Math.min(9, v)) : undefined), word = (v: unknown) => (typeof v === "string" && /^[a-z-]{1,24}$/.test(v) ? v : undefined);
         this.broadcast("lobby", [this.idOf(c), { x: far(m.x), z: far(m.z), now: m.now === true || undefined, act: word(m.act), go: this.idOf(c) === this.hostId ? word(m.go) : undefined }], { except: c });
       });
-      this.onMessage("leave", (c) => this.sim.leaveMatch(this.idOf(c)));
-      this.onMessage("content", (c, op: ContentOp) => {
+      fromPlayer("leave", (c) => this.sim.leaveMatch(this.idOf(c)));
+      fromPlayer("content", (c, op: ContentOp) => {
         if (!this.mayAdmin(c)) return;
         const error = def.store.applyOp(this.sim.content, op);
         if (error) return c.send("toast", error);
@@ -170,7 +174,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         if (op.group === "levels" && op.id === this.state.level && !cosmetic) this.sim.setLevel(op.id);
         this.save();
       });
-      this.onMessage("match", (c, m: MatchSettings) => {
+      fromPlayer("match", (c, m: MatchSettings) => {
         if (!this.mayAdmin(c) || !m || typeof m !== "object") return;
         const { matchId } = this.sim, { mode } = this.state, people = [...this.sim.state.players.values()].filter((p) => p.inGame && !p.bot).length;
         const busy = this.state.phase !== "lobby" && this.decided !== matchId && (this.sim.mode as { winBy: string }).winBy !== "none" && this.sim.played > JUST_BEGUN && people > 1 && isPlayerId(this.idOf(c));
@@ -188,7 +192,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
     announce() {
       ears.set(game, this.sim);
-      live.set(game, () => ({ people: this.clients.length, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "", host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() }));
+      live.set(game, () => ({ people: this.ids.size, phase: this.state.phase, mode: (this.sim.mode as { name?: string }).name ?? "", host: this.hostId, openAdmin: this.state.openAdmin, call: this.sim.call?.() }));
       modesOf.set(game, () => Object.fromEntries(Object.entries((this.sim.content as { modes: Record<string, { name?: string }> }).modes).map(([id, m]) => [id, m.name ?? id])));
       listeners.set(game, (n) => {
         if (n.k === "standing") return this.watcher.know(n.player, n.list);
@@ -212,7 +216,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
 
     onAuth(c: Client, options: JoinOptions | undefined, context: AuthContext) {
       const here = new Set([...this.ids.values(), ...this.away.keys()]);
-      if (here.size >= MAX_PLAYERS && !here.has(codeOf(options) ? playerId(codeOf(options)) : c.sessionId)) throw new ServerError(4003, "This game is full");
+      if (options?.watch !== true && here.size >= MAX_PLAYERS && !here.has(codeOf(options) ? playerId(codeOf(options)) : c.sessionId)) throw new ServerError(4003, "This game is full");
       return { local: isThisPc(Array.isArray(context.ip) ? context.ip[0] : context.ip) };
     }
 
@@ -320,7 +324,7 @@ export function createRoom<C, F>(game: string, def: GameDef<C, F>, saveFile: str
         else { this.away.set(id, left - dt); rest(id); }
       }
       // Bots do not keep a match going on their own, so the next person starts in the lobby.
-      this.empty = this.clients.length ? 0 : this.empty + dt;
+      this.empty = this.ids.size ? 0 : this.empty + dt;
       if (this.empty > 20 && !(this.sim.restore && (this.sim.stays?.() ?? true)) && this.state.phase !== "lobby") this.sim.toLobby();
       this.sim.tick(dt);
       const unsaved = this.sim.unsaved?.();

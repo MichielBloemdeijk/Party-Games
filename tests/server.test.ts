@@ -158,6 +158,35 @@ test("in a game with a secret, falls wait until the round is over or stopped, al
   expect(count("gravity")).toBe(1);
 }, 20_000);
 
+test("a big screen can watch a full party without taking a seat or becoming host", async () => {
+  const room = await server.createRoom("party", {});
+  const info = async () => (await server.http.get("/info")).data.party;
+  const join = async (options: object) => {
+    const client = await server.connectTo(room, options);
+    client.onMessage("*", () => {});
+    return client;
+  };
+  const host = await join({ uid: "first" });
+  for (let n = 1; n < 12; n++) await join({ uid: `guest${n}` });
+  const tv = await join({ watch: true });
+  await expect.poll(info).toMatchObject({ people: 12, host: playerId("first") });
+  await expect(join({ uid: "extra" })).rejects.toThrow("full");
+  // Even with shared settings a display is never a participant.
+  host.send("match", { openAdmin: true });
+  await expect.poll(info).toMatchObject({ openAdmin: true });
+  tv.send("claim"); tv.send("match", { start: true }); tv.send("enter");
+  await wait(120);
+  expect(await info()).toMatchObject({ people: 12, host: playerId("first"), phase: "lobby" });
+  expect((room.state as any).players.has(tv.sessionId)).toBe(false);
+  host.send("match", { start: true });
+  await expect.poll(() => (tv.state as any).phase).toBe("playing");
+  for (const c of [...room.clients]) if (c.sessionId !== tv.sessionId) c.leave();
+  await expect.poll(info).toMatchObject({ people: 0, host: "" });
+  (room as any).empty = 21;
+  await expect.poll(info).toMatchObject({ phase: "lobby" });
+  await tv.leave();
+}, 30_000);
+
 test("both games run side by side, each with its own lobby and host", async () => {
   const crumble = await server.createRoom("crumble", {}), splat = await server.createRoom("splat", {});
   const join = async (room: typeof crumble, uid: string) => {

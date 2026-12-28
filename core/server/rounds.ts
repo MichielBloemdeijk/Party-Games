@@ -85,7 +85,7 @@ export function createRoundRoom<C, F>(game: string, def: GameDef<C, F>, saveFile
     override mayAdmin(_c: Client) { return false; }
 
     override onAuth(c: Client, options: any, context: AuthContext) {
-      if (!this.order.people.some((p) => p.id === playerId(String(options?.uid ?? "")))) throw new ServerError(4003, "You are not in this round");
+      if (options?.watch === true || !this.order.people.some((p) => p.id === playerId(String(options?.uid ?? "")))) throw new ServerError(4003, "You are not in this round");
       return super.onAuth(c, options, context);
     }
     override onJoin(client: Client, options: any) {
