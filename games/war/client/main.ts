@@ -133,7 +133,8 @@ function tap(i: number): void {
     flying = -1; dirty = true;
     if (home || rules().reach(side()).includes(i)) { send({ k: "fly", fleet, to: home ? -1 : i }); tone("send", 0.5); buzz(20); return; }
   }
-  if (i >= seen.war.planets.length && canChoose()) return;
+  // Somebody's home is no place to go to in a turn, but it tells who lives there.
+  if (i >= seen.war.planets.length && canChoose()) { tone("card", 0.3); const home = i - seen.war.planets.length; if (seen.war.rules.economy) hud.empire(home); else focus(home); dirty = true; return; }
   // A tap only looks. The window of the planet has the button to go there.
   if (i >= 0) tone("select");
   select(i);
@@ -172,7 +173,7 @@ canvas.addEventListener("pointermove", (e) => {
 const up = (e: PointerEvent, ok: boolean) => {
   if (!fingers.delete(e.pointerId) || !ok || multi) return;
   // Homes can be tapped too when there is time for a visit.
-  const to = view.pick(e.clientX, e.clientY, breather() || flying >= 0 || (!!front && stage === "finale"));
+  const to = view.pick(e.clientX, e.clientY, breather() || canChoose() || (!!front && stage === "finale"));
   // In the finale you can also drag ships from one planet to the next.
   if (moved > 8) { if (from >= 0 && to >= 0 && to !== from) { selected = from; if (targets().has(to)) send({ k: "send", from, to, share }); else tone("no", 0.4); dirty = true; } return; }
   if (!second(to)) tap(to);

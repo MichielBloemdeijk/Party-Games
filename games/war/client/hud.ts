@@ -76,6 +76,8 @@ export class WarHud {
     p.box.replaceChildren(...kids); p.box.hidden = !kids.length;
     if (id === "panel" || id === "sides") p.box.scrollTop = at;
   }
+  /** Everything about one empire. */
+  empire(side: number): void { this.panel = "empire"; this.memory.who = side; }
   open(p: PanelId): void { this.panel = this.panel === p ? "" : p; if (p === "length") this.memory.wish = 0; if (p === "empire") this.memory.who = -1; }
 
   private readonly countdown = el("b");
@@ -372,7 +374,7 @@ export class WarHud {
     const bare = busy ? c.owned(side).find((i) => !war.planets[i].building && S.goods.minerals >= c.buildCost(i, "mine")) : undefined, idle = busy ? S.fleets.findIndex((at, k) => at < 0 && (n.mine.orders[k] ?? at) === at) : -1;
     type Step = { id: string; icon: Icon; text: string; sub: string; go: () => void; must?: boolean };
     const steps: Step[] = !choosing || n.watch ? [] : ([
-      ...queue.filter((q) => q.must && q.id !== "twist").map((q) => ({ id: q.id, icon: q.id === "vote" ? "vote" : q.id === "law" ? "law" : q.id === "event" ? "news" : "target", text: q.id === "event" ? "Something happened" : q.id === "vote" ? "Vote" : q.id === "leader" ? "Choose a leader" : q.id === "law" ? "Write your law" : "Secret goal", sub: q.text, go: () => { this.panel = q.id; } } as Step)),
+      ...queue.filter((q) => q.must && q.id !== "twist").map((q) => ({ id: q.id, icon: q.id === "vote" ? "vote" : q.id === "law" ? "law" : q.id === "event" ? "news" : "target", text: q.id === "event" ? "Something happened" : q.id === "vote" ? "Vote" : q.id === "leader" ? "Choose a leader" : q.id === "law" ? "Write your law" : "Secret goal", sub: q.id === "leader" ? "Good at one thing, bad at another" : q.text, go: () => { this.panel = q.id; } } as Step)),
       n.mine.planet < 0 && { id: "go", icon: "target", text: "Choose a planet", sub: "The arrows show where", go: () => { this.open("destinations"); tone("card", 0.4); }, must: true },
       busy && n.mine.planet >= 0 && !n.mine.plan && { id: "plan", icon: "swords", text: "Make a plan", sub: "Pick a secret bonus", go: () => { this.panel = "plan"; tone("card", 0.5); } },
       idle >= 0 && { id: `fleet${idle}`, icon: "fleet", text: n.fleet === idle ? "Tap a planet" : "Send your fleet", sub: n.fleet === idle ? "Follow the arrows" : `${S.crew[idle] ? fleetName(S.crew[idle].name) : `Fleet ${idle + 1}`} ${S.crew[idle] ? "wait" : "waits"} at home`, go: () => this.does.pickFleet(idle) },

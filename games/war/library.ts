@@ -9,7 +9,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   view: { main: {} },
   classes: { commander: { name: "Commander" } },
   skins: SKINS,
-  levels: { alone: { name: "Everybody alone" }, pairs: { name: "In pairs", pairs: true } },
+  levels: { alone: { name: "Solo" }, pairs: { name: "In pairs", pairs: true } },
   modes: {
     short: length("short", "Planets, laws and a finale. Nothing to build. About three quarters of an hour."),
     every: length("every", "All small games and three big ones, with resources, laws and a finale. An hour to an hour and a half."),
