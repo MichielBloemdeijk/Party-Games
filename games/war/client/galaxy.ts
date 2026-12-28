@@ -54,7 +54,7 @@ export const pixel = { value: 800 };
 /** Suns: a boiling ball with a crown of light, that stays round from every side. The first one lights the map. */
 export function makeSuns(sun: THREE.Vector3): THREE.Mesh {
   const list: [number, number, number, number, string][] = [[...sun.clone().normalize().multiplyScalar(620).toArray(), 74, "#ffd0a8"] as [number, number, number, number, string],
-    [-128, -34, -92, 9, "#8f8cff"], [138, -46, -60, 7, "#ff8a5c"], [96, -40, 118, 8, "#ffb98a"], [-118, -52, 96, 6, "#ff9ad0"], [20, -60, -170, 13, "#7fa4ff"]];
+    [-430, -90, -300, 7, "#a9b4ff"], [440, -120, -210, 5.5, "#ff9a6c"], [300, -120, 380, 6, "#ffc49a"], [-390, -150, 330, 5, "#ffa8d8"], [70, -170, -560, 8, "#9ab8ff"]];
   const card = new THREE.InstancedBufferGeometry(), plane = new THREE.PlaneGeometry(2, 2), c = new THREE.Color();
   card.index = plane.index; card.setAttribute("position", plane.getAttribute("position"));
   card.setAttribute("at", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap(([x, y, z, s]) => [x, y, z, s])), 4)); card.setAttribute("tint", new THREE.InstancedBufferAttribute(new Float32Array(list.flatMap((l) => c.set(l[4]).toArray())), 3));
@@ -62,9 +62,9 @@ export function makeSuns(sun: THREE.Vector3): THREE.Mesh {
     vertexShader: "attribute vec4 at; attribute vec3 tint; varying vec2 p; varying vec3 c; varying float s; void main() { p = position.xy * 5.; c = tint; s = at.x; vec4 m = modelViewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; gl_Position = projectionMatrix * m; }",
     fragmentShader: `varying vec2 p; varying vec3 c; varying float s; uniform float t; ${NOISE}
       void main() { float r = length(p), a = atan(p.y, p.x); vec3 col = vec3(0.);
-        if (r < 1.) { vec3 q = vec3(p, sqrt(1. - r * r)); float n = fbm(q * 3.4 + s + t * .05), m = fbm(q * 9. - t * .07); col = mix(c * c * .55, mix(c, vec3(1., .97, .9), .35), smoothstep(.3, .72, n)) * (.45 + 1.15 * m) * (.55 + .6 * q.z) * smoothstep(1., .97, r); }
+        if (r < 1.) { vec3 q = vec3(p, sqrt(1. - r * r)); float n = fbm(q * 3.4 + s + t * .05), m = fbm(q * 9. - t * .07); col = mix(c * c * .55, mix(c, vec3(1., .97, .9), .35), smoothstep(.3, .72, n)) * (.45 + 1.15 * m) * (.55 + .6 * q.z) * smoothstep(1., .88, r); }
         float ray = fbm(vec3(cos(a) * 2.5, sin(a) * 2.5, t * .06 + s)) * .8 + fbm(vec3(cos(a) * 8., sin(a) * 8., t * .1)) * .5, out_ = max(0., r - .96);
-        col += c * (exp(-out_ * 4.4) * (.35 + ray * .5) + exp(-out_ * 1.3) * .09) * step(.9, r) * smoothstep(5., 3., r); col += c * smoothstep(.06, 0., abs(r - 1.)) * .6;
+        col += c * (exp(-out_ * 4.4) * (.35 + ray * .5) + exp(-out_ * 1.3) * .09) * smoothstep(.86, 1., r) * smoothstep(5., 3., r); col += mix(c, vec3(1.), .4) * exp(-pow((r - .95) / .075, 2.)) * .85;
         gl_FragColor = vec4(col, 1.); }` }));
   m.frustumCulled = false; m.renderOrder = -3;
   return m;

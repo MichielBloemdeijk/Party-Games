@@ -16,7 +16,8 @@ import { formation } from "./fleets.ts";
 import { Belts, Borders, Hole, Lines, RING, Rings, Traffic, makeDepths, makeSuns, pixel, type Line } from "./galaxy.ts";
 import { MODELS, unitModel } from "./models.ts";
 import type { Podium } from "./podium.ts";
-import { makeTown } from "./town.ts";
+import { makeTown, type Town } from "./town.ts";
+import { PLOT } from "./landmark.ts";
 import { R, Studio, World, sky } from "./worlds.ts";
 
 /** World units per unit of the map. */
@@ -30,7 +31,7 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t, step = (a: num
 /** Not everything lies in one flat plane. */
 const lift = (i: number) => Math.sin(i * 2.4 + 0.6) * 2.1;
 interface Spark { p: THREE.Vector3; v: THREE.Vector3; life: number; max: number; size: number; c: THREE.Color; still?: boolean }
-interface Globe { world: World; obj: THREE.Group; top: THREE.Group; free: () => void; town: { obj: THREE.Group; free: () => void } | null; townKey: string; key: string; kind: string; x: number; y: number; z: number; gone: number; moon: World | null; moonSize: number; /** Signs and rings that are only for who looks closer. */ more: THREE.Group; detail: number; shade: number; owner: number; color: string }
+interface Globe { world: World; obj: THREE.Group; top: THREE.Group; free: () => void; town: Town | null; townKey: string; /** What stands on it, and how it looks from far. */ building: string; level: number; sign: THREE.Object3D | null; key: string; kind: string; x: number; y: number; z: number; gone: number; moon: World | null; moonSize: number; /** Signs and rings that are only for who looks closer. */ more: THREE.Group; detail: number; shade: number; owner: number; color: string }
 interface Home { isle: World | null; key: string; obj: THREE.Group; free: () => void; bodies: { body: ModernBody; x: number }[]; x: number; y: number; z: number }
 export interface Wall { x0: number; y0: number; x1: number; y1: number }
 const tall = () => innerHeight > innerWidth * 1.15;
@@ -311,7 +312,7 @@ export class WarView {
       if (!g) {
         const world = new World(kind, i + 1), obj = new THREE.Group(), top = new THREE.Group();
         obj.add(world.obj); this.studio.add(world);
-        g = this.globes[i] = { world, obj, top, free: () => {}, town: null, townKey: "", key: "", kind, x: p.x * S * WIDE, y: lift(i), z: p.y * S, gone: f?.gone ? 9 : -1, moon: null, moonSize: 0, more: new THREE.Group(), detail: 0, shade: 0, owner: -1, color: "" };
+        g = this.globes[i] = { world, obj, top, free: () => {}, town: null, townKey: "", building: "", level: 0, sign: null, key: "", kind, x: p.x * S * WIDE, y: lift(i), z: p.y * S, gone: f?.gone ? 9 : -1, moon: null, moonSize: 0, more: new THREE.Group(), detail: 0, shade: 0, owner: -1, color: "" };
         obj.position.set(g.x, g.y, g.z); world.obj.rotation.y = i * 1.3;
         const l = Math.hypot(g.x, g.z); world.warm(new THREE.Vector3(-g.x / l, 0, -g.z / l), 0.5 * Math.min(1, (24 / l) ** 2));
         if (i % 3 === 1) { g.moonSize = R * (0.16 + 0.05 * (i % 4)); g.moon = new World("rock", 91, g.moonSize); obj.add(g.moon.obj); }
@@ -325,7 +326,7 @@ export class WarView {
       g.world.dress({ owner: color, grey: still, dark: look.dark, gold: look.gold });
       const plain = makePlanet({ ...look, laws: 0, wonder: 0 }), rest = makePlanet({ ...look, owner: "", building: "" }), { obj } = plain, free = () => { plain.free(); rest.free(); };
       // The models were made for a planet of another size.
-      obj.scale.setScalar(1 / MODEL); rest.obj.scale.setScalar(1 / MODEL); g.more.clear(); g.more.add(rest.obj); g.top.clear(); g.top.add(obj, g.more); g.free = free;
+      obj.scale.setScalar(1 / MODEL); rest.obj.scale.setScalar(1 / MODEL); g.more.clear(); g.more.add(rest.obj); g.top.clear(); g.top.add(obj, g.more); g.free = free; g.building = building; g.level = look.level; g.sign = obj;
     });
     war.sides.forEach((s, i) => {
       const at = homeAt(s.seat, n), paint = s.people.map((id) => seen.ship?.paint[id] ?? []).find((c) => c.length), key = JSON.stringify([colors[i], s.people.map((id) => [faces[id], seen.people[id]?.skin]), s.away, paint, MODELS.ready]), old = this.homes[i];
@@ -526,11 +527,13 @@ export class WarView {
       g.top.scale.setScalar(mix(0.5, 1.3, step(4, 20, apart)) * mix(0.72, 1, g.detail)); g.more.scale.setScalar(Math.max(0.001, g.detail)); g.more.visible = g.detail > 0.02;
       if (apart < 14) {
         close.push({ w: g.world, d: apart, i });
-        const key = `${g.color}`;
-        if (g.townKey !== key && !g.town) { g.townKey = key; g.town = makeTown(g.world, g.kind as never, i + 1, g.color); g.world.obj.add(g.town.obj); }
-        else if (g.townKey !== key) { g.world.obj.remove(g.town!.obj); g.town!.free(); g.town = null; }
+        const key = `${g.color} ${g.building} ${g.level}`;
+        if (g.townKey !== key) { if (g.town) { g.world.obj.remove(g.town.obj); g.town.free(); } g.townKey = key; g.world.obj.updateWorldMatrix(true, false); g.town = makeTown(g.world, g.kind as never, i + 1, g.color, g.building, g.level, g.world.obj.worldToLocal(this.camera.getWorldDirection(this.tmp).multiplyScalar(-9).add(this.moonAt.setFromMatrixPosition(g.world.obj.matrixWorld))).setY(0).normalize().setY(0.62).normalize().clone()); g.world.obj.add(g.town.obj); }
       }
-      if (g.town) g.town.obj.visible = apart < 16;
+      // From far a building stands on top as a sign. Close by it stands on the land, and there it really works.
+      const down = g.town ? 1 - step(7.5, 11.5, apart) : 0;
+      if (g.sign) { g.sign.scale.setScalar(Math.max(0.001, 1 - down) / MODEL); g.sign.visible = down < 0.99; }
+      if (g.town) { g.town.obj.visible = apart < 16; const big = g.town.big; if (big) { big.obj.visible = down > 0.01; if (down > 0.01) { big.obj.scale.setScalar(PLOT * down); big.update(T); } } }
       if (g.owner >= 0 && apart < 22) busy.push({ i, owner: g.owner });
       if (g.moon) { if (this.moon.rough?.ready) g.moon.show(this.moon.rough, null); const a = T * 0.06 + i, r = R * 3.45, m = g.moon.obj; m.position.set(Math.cos(a) * r, Math.sin(a) * r * 0.25, Math.sin(a) * r); this.moonAt.copy(m.position).multiplyScalar(grow).add(g.obj.position); m.scale.setScalar(g.moonSize * Math.max(0.001, this.inWay(this.moonAt))); m.visible = m.scale.x > 0.01; g.moon.update(dt, 99); }
     });

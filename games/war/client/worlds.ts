@@ -67,7 +67,7 @@ void main() {
     vec3 a = normalize(cross(d, abs(d.y) > .9 ? vec3(1., 0., 0.) : vec3(0., 1., 0.))), b = cross(d, a); float e = 1.6 / size, k = max(h, sea);
     vec3 n = normalize(d - (a * (max(height(normalize(d + a * e)), sea) - k) + b * (max(height(normalize(d + b * e)), sea) - k)) / e * .3);
     // Cities: streets of small lights on flat land, most of them near the water.
-    float where = form == 3 ? smoothstep(.1, .3, gn(vec3(q.x * 2., d.y * 14., q.z * 2.) + 9.)) * smoothstep(.75, .4, abs(d.y)) : smoothstep(.02, .3, gn(q * 2.7 + 40.) + .16) * (1. - wet) * (sea > 0. ? smoothstep(.3, .04, up) : .8) * smoothstep(.9, .7, abs(d.y));
+    float where = form == 3 ? smoothstep(.1, .3, gn(vec3(q.x * 2., d.y * 14., q.z * 2.) + 9.)) * smoothstep(.75, .4, abs(d.y)) : smoothstep(.02, .3, gn(q * 2.7 + 40.) + (sea > 0. ? .16 : -.03)) * (1. - wet) * (sea > 0. ? smoothstep(.3, .04, up) : .8) * smoothstep(.9, .7, abs(d.y));
     vec3 g = d * 64., f = fract(g) - .5; ivec3 i = ivec3(floor(g)); float lamp = smoothstep(.46, .1, length(f)) * step(.42, rnd(i, 3)) * (.35 + .65 * rnd(i, 4)), road = smoothstep(.09, .0, abs(gn(q * 7.5 + 3.))) * .55;
     gl_FragColor = vec4(n * .5 + .5, clamp(where * (lamp * 1.1 + road * smoothstep(.25, .5, where) + .07), 0., 1.));
   }
@@ -157,9 +157,12 @@ export class Studio {
 }
 
 const NONE = (() => { const px = new Uint8Array([128, 128, 128, 255]), t = new THREE.CubeTexture(Array.from({ length: 6 }, () => new THREE.DataTexture(px, 1, 1)) as never); t.needsUpdate = true; return t; })();
-let round: THREE.BufferGeometry | null = null, finest: THREE.BufferGeometry | null = null, plain: THREE.BufferGeometry | null = null;
+let round: THREE.BufferGeometry | null = null, finest: THREE.BufferGeometry | null = null, plain: THREE.BufferGeometry | null = null, smooth: THREE.BufferGeometry | null = null;
 const TURN = "vec3 turn(vec3 q, float k) { float s = sin(k), e = cos(k); return vec3(q.x * e - q.z * s, q.y, q.x * s + q.z * e); }";
-const COVER = `${TURN} uniform mat4 modelMatrix; uniform samplerCube clouds; uniform float t, seed, cloudy; float cover(vec3 p) { vec2 k = textureCube(clouds, turn(p, t * .011 + seed * 1.7)).rg; float m = mix(k.x, k.y, .5 + .5 * sin(seed * 2.3)); return smoothstep(.86 - cloudy * .52, 1.02 - cloudy * .4, m); }`;
+const COVER = `${TURN} uniform mat4 modelMatrix; uniform samplerCube clouds; uniform float t, seed, cloudy; float mass(vec3 q) { vec2 k = textureCube(clouds, q).rg; return mix(k.x, k.y, .5 + .5 * sin(seed * 2.3)); } float edge(float m) { return smoothstep(.86 - cloudy * .52, 1.02 - cloudy * .4, m); }
+float cover(vec3 p) { return edge(mass(turn(p, t * .011 + seed * 1.7))); }`;
+/** Close by the clouds get small curls and sharper sides. */
+const CURLS = `${NOISE3} float curls(vec3 p, float near) { vec3 q = turn(p, t * .011 + seed * 1.7); float m = mass(q), c = fbm(q * 15. + vec3(0., t * .02, 0.), ${matchMedia("(pointer: coarse)").matches ? 2 : 3}); m += c * .3 * near * smoothstep(.1, .5, m); float mid = .94 - cloudy * .46, wide = (.08 + cloudy * .06) * mix(1., .55, near); return smoothstep(mid - wide, mid + wide, m); }`;
 
 export interface Dress { owner: string; grey: boolean; dark: boolean; gold: boolean }
 /** One planet. From far it is a ball with paint, and close by it has mountains, clouds that float above it, and lights at night. */
@@ -211,7 +214,7 @@ export class World {
           vec3 H = normalize(sun + V); float gloss = wet * (1. - step(.05, hot.r + hot.g)); c += vec3(1., .92, .78) * (pow(max(0., dot(flat_, H)), 90.) * 1.5 + pow(max(0., dot(flat_, H)), 14.) * .13) * gloss * day;
           c += hot * lava * (1.7 + .5 * sin(t * .7 + a.a * 60.)) * (col + .15) * 2.2;
           float night = smoothstep(.12, -.12, d0); c += mix(owner, vec3(1., .86, .6), .3) * city * night * 3.4 + owner * night * (1. - wet) * .012;
-          if (cloudy > 0.) { float f = cover(p) * (1. - near) * .8; c = mix(c, puff * (vec3(.84, .82, .79) * max(0., d0 * .85 + .15) * day + vec3(.03, .045, .09)), f); }
+          if (cloudy > 0.) { float nv = dot(flat_, V), out_ = sqrt(max(0., 1. - (1. - nv * nv) / 1.082)), f = cover(p) * (1. - near * smoothstep(.3, .56, out_)) * .8; c = mix(c, puff * (vec3(.84, .82, .79) * max(0., d0 * .85 + .15) * day + vec3(.03, .045, .09)), f); }
           float e = 1. - max(0., dot(flat_, V)); c = mix(c, air * (day * 1.25 + .03), pow(max(e, 0.), 3.) * .78 * min(1., haze));
           c = mix(c, vec3(dot(c, vec3(.33))) * .32, dim);
           gl_FragColor = vec4(c, 1.);
@@ -228,15 +231,15 @@ export class World {
     if (g.clouds && !software) {
       this.shell = new THREE.Mesh(plain, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...shared, puff: this.mat.uniforms.puff },
         vertexShader: "varying vec3 p, n, v; void main() { p = position; n = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
-        fragmentShader: `varying vec3 p, n, v; uniform vec3 sun, puff, air; uniform float near, dim; ${COVER}
-          void main() { vec3 P = normalize(p), S = normalize(transpose(mat3(modelMatrix)) * sun); float f = cover(P), thick = cover(normalize(P + S * .025)), d = dot(normalize(n), sun), day = smoothstep(-.1, .16, d);
+        fragmentShader: `varying vec3 p, n, v; uniform vec3 sun, puff, air; uniform float near, dim; ${COVER} ${CURLS}
+          void main() { vec3 P = normalize(p), S = normalize(transpose(mat3(modelMatrix)) * sun); float f = curls(P, near), thick = cover(normalize(P + S * .025)), d = dot(normalize(n), sun), day = smoothstep(-.1, .16, d);
             // The side away from the sun is darker, which makes them round.
             vec3 c = puff * (vec3(1.45, 1.4, 1.3) * day * (.45 + .55 * max(0., d)) * (1. - .42 * thick * smoothstep(1., .3, f)) + vec3(.03, .045, .09)); c *= mix(vec3(1.), vec3(1.3, .72, .5), smoothstep(.3, .0, abs(d - .05)) * .7);
-            float e = 1. - max(0., dot(normalize(n), v)); c = mix(c, air * day * 1.2, pow(max(e, 0.), 3.) * .7); gl_FragColor = vec4(mix(c, vec3(dot(c, vec3(.33))) * .4, dim), f * near * .95 * smoothstep(.0, .2, 1. - e));
+            float e = 1. - max(0., dot(normalize(n), v)); c = mix(c, air * day * 1.2, pow(max(e, 0.), 3.) * .7); gl_FragColor = vec4(mix(c, vec3(dot(c, vec3(.33))) * .4, dim), f * near * .95 * smoothstep(.3, .56, 1. - e));
             #include <tonemapping_fragment>
             #include <colorspace_fragment>
           }` }));
-      this.shell.scale.setScalar(1.045); this.shell.visible = false; this.shell.renderOrder = 1;
+      this.shell.scale.setScalar(1.04); this.shell.visible = false; this.shell.renderOrder = 1;
       this.obj.add(this.shell);
     }
     if (kind === "gas" || (kind === "ice" && seed % 2) || (kind === "rock" && seed % 3 === 0)) this.addRing(kind === "gas" ? 1.38 : 1.45, kind === "gas" ? 2.05 : 1.78, kind === "gas" ? "#f3d6ab" : kind === "ice" ? "#cfeaff" : "#a9a3b5", 0.3 + (seed % 4) * 0.09, (seed % 5) * 0.12 - 0.2);
@@ -275,7 +278,7 @@ export class World {
     this.sharp = want > this.sharp ? Math.min(1, this.sharp + dt * 2.2) : Math.max(0, this.sharp - dt * 3);
     if (this.fine) { u.a1.value = this.fine.a.texture; u.b1.value = this.fine.b.texture; }
     u.sharp.value = this.fine ? this.sharp : 0;
-    if (!software) { if (near > 0) finest ??= new THREE.IcosahedronGeometry(1, 42); this.body.geometry = near > 0 ? finest! : round!; }
+    if (!software) { if (near > 0) { finest ??= new THREE.IcosahedronGeometry(1, 64); smooth ??= new THREE.SphereGeometry(1, 144, 96); } this.body.geometry = near > 0 ? finest! : round!; this.halo.geometry = near > 0 ? smooth! : plain!; if (this.shell) this.shell.geometry = this.halo.geometry; }
   }
   /** How high the ground is at a place, times the radius, or null when nothing can stand there. */
   floor(d: THREE.Vector3): number | null {
