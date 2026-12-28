@@ -1,15 +1,22 @@
+import "./practice.css";
 import { el } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 import { save, saved } from "../../../core/client/session.ts";
 
 /** What the first turn looks like now. Places are systems. */
-export interface Lesson { planning: boolean; suns: boolean; round: number; /** A fleet of yours that can still move, or -1. */ fleet: number; selected: number; /** The best place for it to go. */ goal: number; moved: boolean; canBuy: boolean; bought: boolean; chosen: boolean; site: number; hand: boolean; sun: number; left: number }
+export interface Lesson { /** Before the match, in the small window. */ practice: boolean; got: boolean; planning: boolean; suns: boolean; round: number; /** A fleet of yours that can still move, or -1. */ fleet: number; selected: number; /** The best place for it to go. */ goal: number; moved: boolean; canBuy: boolean; bought: boolean; chosen: boolean; site: number; hand: boolean; sun: number; left: number }
 interface Point { x: number; y: number; /** How bad it is to cover this. */ w?: number }
+
+/** Somebody who learned in practice how a fleet flies. */
+const KNOWS = 0.5;
 
 /**
  * Shows somebody new what to do, one thing at a time. It is gone as soon as they did it, and never comes back.
  * The words stand outside your empire, and an arrow goes from there to what they are about.
  */
 export class Coach {
+  /** When the last words of practice go away. */
+  private done = 0;
   private text_ = el("b"); private hand = el("i"); private arrow = el("u"); private box = el("div", { id: "coach", hidden: true }, this.arrow, this.hand, this.text_);
   private stage = Number(saved("flare-coach")) || 0; private began = false; private text = ""; private until = 0;
   /** Where the words stand now, seen from what they are about. */
@@ -22,13 +29,23 @@ export class Coach {
   update(l: Lesson, project: (i: number) => Point, avoid: () => Point[], fly: (i: number) => void): void {
     let text = "", at: Point | null = null, hot = false, button = false;
     const tap = document.body.classList.contains("touch") ? "Tap" : "Click";
-    const push = (q: string) => { const r = document.querySelector(q)?.getBoundingClientRect(); button = true; return r && r.width ? { x: r.left + r.width / 2, y: r.top } : null; };
-    if (l.suns && !l.hand && this.stage < 1) {
+    const push = (q: string) => { const r = document.querySelector(q)?.getBoundingClientRect(); button = true; return r && r.width ? pointed({ clientX: r.left + r.width / 2, clientY: r.top }) : null; };
+    if (l.practice) {
+      if (l.got && l.planning) { this.done ||= performance.now() + 5500; const left = this.done - performance.now(); if (left > 0 && left < 3700) { text = "Yours! Most stars wins"; at = project(l.goal); } }
+      else if (!l.got && l.planning) {
+        this.done = 0;
+        if (l.moved) { text = "Now press Done"; at = push("#bar .end"); }
+        else if (l.selected >= 0) { text = "Now this star"; at = project(l.goal); }
+        else if (l.fleet >= 0) { text = `${tap} your fleet`; at = project(l.fleet); }
+      }
+      // Who did it here only has to hear the rest in the match.
+      if (l.got && this.stage < KNOWS) this.keep(KNOWS);
+    } else if (l.suns && !l.hand && this.stage < 1) {
       if (l.planning) {
         this.began = true;
         if (l.chosen && !l.bought && l.site >= 0) { text = "Put it here"; at = project(l.site); }
-        else if (!l.moved && l.selected >= 0 && l.goal >= 0) { text = "Now pick a star"; at = project(l.goal); }
-        else if (!l.moved && l.fleet >= 0) { text = `${tap} your fleet`; at = project(l.fleet); }
+        else if (!l.moved && l.selected >= 0 && l.goal >= 0 && this.stage < KNOWS) { text = "Now pick a star"; at = project(l.goal); }
+        else if (!l.moved && l.fleet >= 0 && this.stage < KNOWS) { text = `${tap} your fleet`; at = project(l.fleet); }
         else if (!l.bought && l.canBuy) { text = "Buy a new fleet"; at = push("#bar .item.ship1"); }
         else if (l.fleet >= 0 && l.selected < 0) { text = "This one can move too"; at = project(l.fleet); }
         else if (l.fleet < 0) { text = "Now all move at once!"; at = push("#bar .end"); }
@@ -44,7 +61,7 @@ export class Coach {
     const fresh = text !== this.text, now = performance.now();
     if (fresh) { this.text = text; this.text_.textContent = text; this.box.className = hot ? "hot" : ""; this.box.style.animation = "none"; void this.box.offsetWidth; this.box.style.animation = ""; }
     const w = this.text_.offsetWidth / 2, h = this.text_.offsetHeight / 2;
-    if (button) this.spot = { x: 0, y: Math.min(0, document.getElementById("bar")!.getBoundingClientRect().top - at.y) - h - 52 };
+    if (button) this.spot = { x: 0, y: Math.min(0, this.low - at.y) - h - 52 };
     else if (fresh || now > this.think) { this.think = now + 700; this.spot = this.best(at, w, h, hot ? [...avoid(), { x: at.x, y: at.y - 58, w: 5 }] : avoid(), fresh); }
     const x = Math.max(w + 8, Math.min(innerWidth - w - 8, at.x + this.spot.x)), y = at.y + this.spot.y;
     if (fresh) { this.x = x; this.y = y; } else { this.x += (x - this.x) * 0.2; this.y += (y - this.y) * 0.2; }
@@ -54,9 +71,11 @@ export class Coach {
     this.arrow.style.transform = `translate(${(this.x + (dx / far) * edge).toFixed(1)}px, ${(this.y + (dy / far) * edge).toFixed(1)}px) rotate(${Math.atan2(dy, dx).toFixed(3)}rad)`; this.arrow.style.width = `${long.toFixed(0)}px`;
     this.hand.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`; this.hand.hidden = button;
   }
+  /** Where the buttons begin. */
+  private get low(): number { const r = document.getElementById("bar")!.getBoundingClientRect(); return r.height ? pointed({ clientX: 0, clientY: r.top }).y : innerHeight; }
   /** The best place close to it: never over a fleet or a Capital, and if it can be not over your own stars either. */
   private best(at: Point, w: number, h: number, avoid: readonly Point[], fresh: boolean): Point {
-    const bar = document.getElementById("bar")!.getBoundingClientRect(), low = bar.height ? bar.top : innerHeight, score = (s: Point): number => {
+    const { low } = this, score = (s: Point): number => {
       const x = at.x + s.x, y = at.y + s.y, l = Math.hypot(s.x, s.y); let n = Math.max(0, l - h) * 0.02;
       if (x < w + 8 || x > innerWidth - w - 8 || y < h + 105 || y > low - h - 8 || x > innerWidth - 180 - w && y < 260) n += 60;
       for (const p of avoid) {

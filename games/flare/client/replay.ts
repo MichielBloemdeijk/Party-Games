@@ -21,6 +21,7 @@ export interface Stage {
   verdict(f: Fight, draw: boolean): void;
   /** What a burst costs you, one by one. Below 0 takes it away. */ toll(lost: number, text: string, others?: readonly [owner: number, lost: number][]): void;
   /** These systems burnt, and a sun is gone. */ burnt(at: number, tiles: readonly number[]): void;
+  /** Everything is in view already, so the camera only moves for a battle. */ still(): boolean;
   /** Where the camera goes when the film is over. */ home(): Shot;
 }
 type Act = { k: "reveal" | "fly" | "card" | "burst" | "end"; from: number; to: number } | { k: "fight"; from: number; to: number; fight: Fight; /** Its battle, and what still has to be worked out of it. */ set?: Set; work: Generator<void, Set>; order: number[] };
@@ -79,7 +80,7 @@ export class Replay {
     if (a.k === "reveal") {
       const near = f.flights.filter((x) => x.by === me), all = (near.length ? [...near, ...f.flights.filter((x) => near.some((n) => Math.hypot(X(n.to) - X(x.to), Z(n.to) - Z(x.to)) < 5))] : f.flights).flatMap((x) => [x.from, x.to]);
       const own = seen.owners.flatMap((o, i) => (o === me ? [i] : []));
-      view.shot({ ...view.frame([...all, ...own]), steep: 0.6 });
+      if (!this.s.still()) view.shot({ ...view.frame([...all, ...own]), steep: 0.6 });
       this.arrows = f.flights.filter((x) => x.from !== x.to).map((x) => ({ from: x.from, to: x.to, owner: x.by, on: x.by === me ? 1 : 0, attack: x.claim && seen.owners[x.to] > 0, jump: x.jump }));
       tone("reveal", 0.5);
     }
