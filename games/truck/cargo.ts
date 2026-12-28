@@ -1,0 +1,78 @@
+import { TRAILER } from "./country.ts";
+import { boxAt, rough } from "./drive.ts";
+import { Spill, type Player, type Trailer } from "./schema.ts";
+import type { TruckSim } from "./sim.ts";
+
+const WAKE = 3.6;
+/** What a load does on the way, and what that costs. */
+export class Cargo {
+  private readonly sim: TruckSim;
+  private spills = 0;
+  /** Per trailer: until when it does not fall over again, and where it last left soup. */
+  private readonly last = new Map<string, { fell: number; x: number; y: number; kick: number; v: number }>();
+  constructor(sim: TruckSim) { this.sim = sim; }
+
+  /** Part of the load is gone. Something is always left, so bringing it still pays. */
+  lose(t: Trailer, part: number): void { t.left = Math.max(0.25, t.left - part); }
+
+  step(dt: number): void {
+    const sim = this.sim, s = sim.state;
+    for (const k of this.last.keys()) if (!s.trailers.has(k)) this.last.delete(k);
+    for (const [id, p] of sim.people()) {
+      const t = sim.trailerOf(p);
+      if (!t) continue;
+      const K = sim.loadDef(t.kind), g = sim.country.ground(p.x, p.y), bad = rough(g, sim.country) && Math.abs(p.v) > 6, over = Math.abs(p.sway) - 1;
+      let l = this.last.get(p.trailer);
+      if (!l) this.last.set(p.trailer, (l = { fell: 0, x: p.x, y: p.y, kick: 0, v: p.v }));
+      if (over > 0 && K.spill) {
+        this.lose(t, K.spill * (0.5 + over * 2) * dt);
+        if (sim.now > l.fell) { l.fell = sim.now + 0.7; sim.fx("tumble", id, boxAt(p, -5), over); }
+      }
+      if (bad && K.rough) this.lose(t, K.rough * dt);
+      if (K.trick === "sleeps") {
+        // Rough roads, wild bends and hitting the brakes. Hoots and bumps come from outside.
+        const jerk = (p.v - l.v) / dt; l.v = p.v;
+        if (t.awake > 0) {
+          t.awake = Math.max(0, t.awake - dt);
+          if ((l.kick -= dt) <= 0) { l.kick = 0.35; p.swayV += (sim.rng() - 0.5) * 9; p.tw += (sim.rng() - 0.5) * 1.1; }
+          if (t.awake <= 0) t.mood = 0.35;
+        } else {
+          t.mood = Math.max(0, t.mood + ((over > -0.15 ? 0.8 : 0) + (bad ? 0.22 : 0) + (jerk < -11 ? 1.1 : 0) - 0.13) * dt);
+          if (t.mood >= 1) this.wake(id, p, t);
+        }
+      }
+      if (K.trick === "slick" && Math.abs(p.sway) > 0.8 && Math.abs(p.v) > 5 && Math.hypot(p.x - l.x, p.y - l.y) > 5) {
+        l.x = p.x; l.y = p.y;
+        const at = boxAt(p, -TRAILER.back), q = new Spill();
+        Object.assign(q, { x: at.x, y: at.y, r: 2.2 + sim.rng(), life: 14 });
+        s.spills.set(`s${++this.spills}`, q);
+      }
+    }
+    for (const [k, q] of s.spills) { q.life -= dt; if (q.life <= 0 || s.spills.size > 40) { s.spills.delete(k); continue; } for (const [id, p] of sim.people()) if (p.slip <= 0 && p.v > 6 && Math.hypot(p.x - q.x, p.y - q.y) < q.r + 0.6) { p.slip = 0.75; sim.fx("slip", id, p); } }
+  }
+
+  private wake(id: string, p: Player, t: Trailer): void { t.mood = 1; t.awake = WAKE; this.lose(t, 0.2); this.sim.fx("wake", id, boxAt(p, -4)); }
+
+  /** Somebody hoots. */
+  hear(by: string, from: Player): void {
+    const sim = this.sim, far = sim.rules.honkRange;
+    for (const [id, p] of sim.people()) {
+      const t = sim.trailerOf(p);
+      if (!t || t.awake > 0 || sim.loadDef(t.kind).trick !== "sleeps") continue;
+      const d = Math.hypot(p.x - from.x, p.y - from.y);
+      if (d > far) continue;
+      t.mood += 0.62 * (1 - 0.4 * d / Math.max(1, far));
+      if (t.mood >= 1) { if (by !== id) { const m = sim.meta.get(id)!; m.hitBy = by; m.hitAt = sim.now; } this.wake(id, p, t); }
+    }
+  }
+  /** The truck or the trailer hits something. */
+  jolt(id: string, p: Player, hard: number): void {
+    const sim = this.sim, t = sim.trailerOf(p);
+    if (!t) return;
+    const K = sim.loadDef(t.kind), k = Math.min(1.4, hard / 10);
+    this.lose(t, K.fragile * k);
+    p.swayV += (sim.rng() < 0.5 ? -1 : 1) * k * 5;
+    if (K.trick === "sleeps" && t.awake <= 0) { t.mood += 0.25 + k * 0.7; if (t.mood >= 1) this.wake(id, p, t); }
+    if (K.trick === "bangs" && hard > 3.5) { p.v += 9; p.yaw += (sim.rng() - 0.5) * 3; p.tank = Math.min(1, p.tank + 0.3); sim.fx("bang", id, boxAt(p, -5), k); }
+  }
+}

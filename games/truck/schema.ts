@@ -1,0 +1,96 @@
+import { schema, t, type SchemaType } from "@colyseus/schema";
+import { matchFields, playerFields } from "../../core/shared/schema.ts";
+
+// x and y are the ground, dir and tail are angles that go on past a full circle. See Rig in drive.ts.
+export const Player = schema({
+  ...playerFields(),
+  // Predicted by the client (see drive.ts)
+  x: t.float64().default(0), y: t.float64().default(0), dir: t.float64().default(0),
+  v: t.float64().default(0), u: t.float64().default(0), yaw: t.float64().default(0), steer: t.float64().default(0),
+  tail: t.float64().default(0), tw: t.float64().default(0), ox: t.float64().default(0), oy: t.float64().default(0),
+  sway: t.float64().default(0), swayV: t.float64().default(0),
+  tank: t.float64().default(1), burn: t.boolean().default(false),
+  stun: t.float64().default(0), slip: t.float64().default(0), draft: t.float64().default(0),
+  tow: t.string().default(""), // the kind of load, an id in content.loads
+  gear: t.string().default(""), // an id in content.gear
+  // Set by the server
+  trailer: t.string().default(""), // which trailer, an id in state.trailers
+  can: t.string().default(""), // what the hitch button does right now: hitch, steal, unhook, dump or drop
+  what: t.string().default(""), // with whom or with which trailer
+  tug: t.float32().default(0), // how far you are with stealing, 0 to 1
+  thief: t.string().default(""), // who is stealing from you right now
+  grade: t.uint8().default(0), // how good this parking is so far, 0 to 100. 0 when you are not in a bay
+  dock: t.int8().default(-1), // which bay
+  safe: t.float32().default(0), // seconds in which nobody can steal from you
+  back: t.float32().default(0), // seconds since you were put back on the road, below 0
+  honkCd: t.float32().default(0),
+  picked: t.uint8().default(0), // which of the three things in the shop, from 1
+  // This match, for the tables and the podium. The money is in `kos`
+  loads: t.uint8().default(0), perfects: t.uint8().default(0), stolen: t.uint8().default(0), lost: t.uint8().default(0), shaves: t.uint16().default(0), dents: t.uint16().default(0),
+  best: t.uint16().default(0), // the most for one load
+  earned: t.uint16().default(0), // this shift
+  place: t.uint8().default(0),
+}, "TruckPlayer");
+export type Player = SchemaType<typeof Player>;
+export const PREDICTED = ["x", "y", "dir", "v", "u", "yaw", "steer", "tail", "tw", "ox", "oy", "sway", "swayV", "tank", "burn", "stun", "slip", "draft", "tow", "gear", "alive"] as const;
+
+/** A trailer with its load. While somebody pulls it, x, y and a are where that is, a few times a second. The page draws it behind that truck. */
+export const Trailer = schema({
+  kind: t.string(), // an id in content.loads
+  x: t.float32().default(0), y: t.float32().default(0), a: t.float32().default(0),
+  to: t.uint8().default(0), // which yard it has to go to
+  pay: t.uint16().default(0), // when nothing goes wrong
+  left: t.float32().default(1), // how much of the load is still good, 0 to 1
+  mood: t.float32().default(0), // for a giraffe: 0 sleeps, 1 is wide awake
+  awake: t.float32().default(0), // seconds of panic left
+  by: t.string().default(""), // who pulls it
+  home: t.uint8().default(0), // the yard where it waits
+  stand: t.int8().default(-1), // where in that yard, or -1 when it is on the road
+}, "TruckTrailer");
+export type Trailer = SchemaType<typeof Trailer>;
+
+/** A small car of somebody who only wants to go home. */
+export const Car = schema({ x: t.float32().default(0), y: t.float32().default(0), dir: t.float32().default(0), dizzy: t.float32().default(0) }, "TruckCar");
+export type Car = SchemaType<typeof Car>;
+/** Soup on the road. */
+export const Spill = schema({ x: t.float32(), y: t.float32(), r: t.float32(), life: t.float32() }, "TruckSpill");
+export type Spill = SchemaType<typeof Spill>;
+
+/** shift: drive. rest: who has what, and choose something for the truck. */
+export type Stage = "shift" | "rest" | "end";
+export type Weather = "dusk" | "night" | "storm" | "rush";
+export const TruckState = schema({
+  ...matchFields({ mode: "evening", level: "pudding", bots: 5 }),
+  players: t.map(Player),
+  trailers: t.map(Trailer),
+  cars: t.array(Car),
+  spills: t.map(Spill),
+  stage: t.string().default("shift"),
+  shift: t.uint8().default(1),
+  weather: t.string().default("dusk"),
+  clock: t.float32().default(0), // seconds left in this stage
+  wind: t.float32().default(0),
+  gold: t.string().default(""), // the trailer that everybody wants
+  goldIn: t.float32().default(0), // seconds until it comes, 0 when it is there or does not come
+  shop: t.array("string"), // three ids in content.gear, in the rest
+  botLevel: t.string().default("medium"),
+}, "TruckState");
+export type TruckState = SchemaType<typeof TruckState>;
+
+export const Input = schema({
+  steer: t.float32().default(0), gas: t.float32().default(0),
+  boost: t.boolean().default(false), hook: t.boolean().default(false), honk: t.boolean().default(false),
+  pick: t.uint8().default(0),
+}, "TruckInput");
+/** steer: -1 is left. gas: below 0 brakes, and then goes backwards. hook: hitch, steal or leave it. pick: something in the shop, from 1. */
+export interface Command { steer: number; gas: number; boost: boolean; hook: boolean; honk: boolean; pick: number }
+export const IDLE: Command = { steer: 0, gas: 0, boost: false, hook: false, honk: false, pick: 0 };
+
+/** One-shot effects. `id` is who it is about, `by` who did it, `n` a number that matters. */
+export type Fx =
+  | { k: "hitch" | "drop" | "steal" | "unhook" | "honk" | "wake" | "bang" | "tumble" | "splash" | "lost" | "back" | "shave" | "bump" | "crash" | "boink" | "tug" | "gold" | "goldgone" | "stage" | "buy" | "slip" | "gone"; id: string; by: string; x: number; y: number; n: number }
+  /** A load is delivered. `grade` is 0 to 100, or -1 when it was only left there. */
+  | { k: "paid"; id: string; x: number; y: number; n: number; grade: number; load: string; depot: number };
+
+/** The most money, then the most perfect parkings, the most loads, and the fewest dents. */
+export const better = (a: Player, b: Player): number => b.kos - a.kos || b.perfects - a.perfects || b.loads - a.loads || a.dents - b.dents;

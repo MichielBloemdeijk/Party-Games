@@ -1,0 +1,240 @@
+import { Match, type MatchMeta } from "../../core/shared/match.ts";
+import type { MatchResult } from "../../core/shared/result.ts";
+import { Slot } from "../../core/shared/schema.ts";
+import { botThink, newBrain, type Brain } from "./bots.ts";
+import { Cargo } from "./cargo.ts";
+import { Contacts } from "./contacts.ts";
+import { countryOf, YARD, type Country, type Depot } from "./country.ts";
+import { dockAt, gradeOf, gripOf, stepRig, tame, type DriveWorld, type Parking } from "./drive.ts";
+import { Jobs } from "./jobs.ts";
+import { defaultContent } from "./library.ts";
+import { better, IDLE, Player, TruckState, type Command, type Fx, type Stage, type Trailer, type Weather } from "./schema.ts";
+import type { Content, LoadDef, Rules } from "./spec.ts";
+import { Traffic } from "./traffic.ts";
+
+export interface Meta extends MatchMeta {
+  cmd: Command;
+  was: { hook: boolean; honk: boolean };
+  /** What the hitch button was pressed for, and how long ago. */
+  task: { what: "steal" | "drop"; whom: string; t: number } | null;
+  /** Seconds of pushing without moving, of standing still in a bay, and until it is put back on the road. */
+  stuck: number; still: number; sink: number;
+  /** Until when a bump does not count again, by the clock of the match. */
+  bumped: number;
+  /** The last who touched you, for who gets the blame. */
+  hitBy: string; hitAt: number;
+  brain: Brain;
+}
+export interface Opts { content?: Content; rng?: () => number; emit?: (f: Fx) => void }
+const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
+
+/**
+ * The rules. What belongs to one thing has its own file: drive.ts moves a truck, jobs.ts has the loads that wait and the money,
+ * cargo.ts what a load does on the way, contacts.ts trucks that touch each other, and traffic.ts the small cars.
+ */
+export class TruckSim extends Match<Player, Content, Meta> {
+  readonly state = new TruckState();
+  content: Content;
+  readonly rng: () => number;
+  readonly emit: (f: Fx) => void;
+  country!: Country;
+  readonly jobs = new Jobs(this);
+  readonly cargo = new Cargo(this);
+  readonly contacts = new Contacts(this);
+  readonly traffic = new Traffic(this);
+  /** Seconds since the start of this match. */
+  now = 0;
+  private over = false;
+  private gust = 0;
+  private readonly drive: DriveWorld;
+
+  constructor(opts: Opts = {}) {
+    super();
+    this.content = opts.content ?? defaultContent();
+    this.rng = opts.rng ?? Math.random;
+    this.emit = opts.emit ?? (() => {});
+    const sim = this;
+    this.drive = {
+      get rules() { return sim.rules; }, get country() { return sim.country; }, get frozen() { return sim.frozen; }, get loads() { return sim.content.loads; }, get gear() { return sim.content.gear; },
+      get grip() { return gripOf(sim.state.weather); }, get wind() { return sim.state.wind; },
+    };
+    this.contentChanged();
+    this.startMatch();
+  }
+
+  get rules(): Rules { return this.content.world.main; }
+  get stage(): Stage { return this.state.stage as Stage; }
+  get frozen(): boolean { return this.state.phase !== "playing" || this.stage !== "shift"; }
+  loadDef(kind: string): LoadDef { return this.content.loads[kind] ?? Object.values(this.content.loads)[0]; }
+  fx(k: Exclude<Fx["k"], "paid">, id: string, at: { x: number; y: number }, n = 0, by = ""): void { this.emit({ k, id, by, x: at.x, y: at.y, n } as Fx); }
+  people(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame && p.alive); }
+  trailerOf(p: Player): Trailer | undefined { return p.trailer ? this.state.trailers.get(p.trailer) : undefined; }
+
+  // ---------------------------------------------------------------- what the core asks for
+
+  protected newPlayer(): Player { const p = new Player(); p.a = new Slot(); p.b = new Slot(); return p; }
+  protected newMeta(cls: string): Meta { return { respawnIn: 0, nextClass: cls, cmd: IDLE, was: { hook: false, honk: false }, task: null, stuck: 0, still: 0, sink: 0, bumped: 0, hitBy: "", hitAt: -99, brain: newBrain() }; }
+  active(p: Player): boolean { return p.alive; }
+  override contentChanged(): void {
+    if (!Object.hasOwn(this.content.bots, this.state.botLevel)) this.state.botLevel = Object.keys(this.content.bots)[0];
+    super.contentChanged();
+  }
+  setBotLevel(level: string): void { if (Object.hasOwn(this.content.bots, level)) this.state.botLevel = level; }
+  override removePlayer(id: string): void { this.jobs.letGo(id); super.removePlayer(id); }
+  override leaveMatch(id: string): void { this.jobs.letGo(id); super.leaveMatch(id); }
+
+  loadLevel(): void {
+    const s = this.state;
+    this.country = countryOf(this.content.levels[s.level] ?? Object.values(this.content.levels)[0]);
+    this.over = false; this.now = 0; this.gust = 0;
+    for (const p of s.players.values()) Object.assign(p, { kos: 0, falls: 0, loads: 0, perfects: 0, stolen: 0, lost: 0, shaves: 0, dents: 0, best: 0, earned: 0, place: 0, gear: "", picked: 0, tow: "", trailer: "" });
+    for (const m of this.meta.values()) { m.task = null; m.brain = newBrain(); }
+    s.spills.clear(); s.gold = ""; s.goldIn = 0; s.wind = 0; s.shop.clear();
+    s.shift = 1; s.stage = "shift"; s.clock = this.mode.shift; s.weather = this.weatherOf(1);
+    this.jobs.reset();
+    this.traffic.reset();
+  }
+  weatherOf(shift: number): Weather { const all = this.mode.order.split(/\s+/).filter((w) => ["dusk", "night", "storm", "rush"].includes(w)); return (all[(shift - 1) % Math.max(1, all.length)] ?? "dusk") as Weather; }
+
+  /** Everybody begins right in front of a load, a few together in the same yard. */
+  spawn(id: string): void {
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p || !m) return;
+    const all = [...this.state.players].filter(([, q]) => q.inGame).map(([k]) => k), n = Math.max(0, all.indexOf(id)), yards = Math.min(this.country.depots.length, Math.max(1, Math.ceil(all.length / 2.4)));
+    const d = this.country.depots[this.jobs.first[n % yards]], at = d.stands[Math.floor(n / yards) % d.stands.length], free = this.state.phase !== "playing";
+    const spot = free ? { x: at.x + Math.cos(at.a) * 2.4, y: at.y + Math.sin(at.a) * 2.4, a: at.a } : this.besideRoad(this.country.nodes[d.node].x, this.country.nodes[d.node].y, 0, d.n);
+    this.put(p, spot.x, spot.y, spot.a);
+    p.alive = true; p.tank = 1; p.tow = p.trailer = ""; p.stun = p.slip = 0; p.tug = 0; p.can = p.what = p.thief = "";
+    m.task = null; m.stuck = m.still = m.sink = 0;
+  }
+  /** Stands still here, looking that way, with the trailer straight behind it. */
+  put(p: Player, x: number, y: number, a: number): void {
+    // The nearest of all angles that are the same, so that nobody sees it spin.
+    const dir = p.dir + tame(a - p.dir), tail = p.tail + tame(a - p.tail);
+    Object.assign(p, { x, y, dir, aim: a, v: 0, u: 0, yaw: 0, steer: 0, tail, tw: 0, ox: 0, oy: 0, sway: 0, swayV: 0, burn: false, draft: 0 });
+  }
+  /** A free place on the right side of the nearest road, pointing where you go. */
+  besideRoad(x: number, y: number, dir: number, depot: number): { x: number; y: number; a: number } {
+    const g = this.country.nearest(x, y), r = this.country.roads[g.road];
+    const to = this.country.guide(this.country.at(r, g.s).x, this.country.at(r, g.s).y, dir, depot, 1, 0), t = this.country.at(r, g.s), way = to.dx * t.dx + to.dy * t.dy >= 0 ? 1 : -1;
+    for (let i = 0; i < 12; i++) {
+      const s = clamp(g.s + way * (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 12, 4, r.len - 4), q = this.country.at(r, s), px = q.x - q.dy * way * r.half * 0.45, py = q.y + q.dx * way * r.half * 0.45;
+      if (this.people().every(([, o]) => Math.hypot(o.x - px, o.y - py) > 9 || (o.x === x && o.y === y))) return { x: px, y: py, a: Math.atan2(q.dy * way, q.dx * way) };
+    }
+    return { x: t.x, y: t.y, a: Math.atan2(t.dy * way, t.dx * way) };
+  }
+
+  // ---------------------------------------------------------------- one step
+
+  apply(id: string, cmd: Command, dt: number): void {
+    const p = this.state.players.get(id), m = this.meta.get(id);
+    if (!p?.inGame || !m) return;
+    m.cmd = cmd;
+    this.drive.onHit = (hard, x, y, part) => this.contacts.crash(id, hard, { x, y }, part, "");
+    if (m.sink <= 0) stepRig(p, cmd, this.drive, dt);
+    p.aim = p.dir;
+    if (cmd.honk && !m.was.honk) this.honk(id, p);
+    if (cmd.hook && !m.was.hook && !this.frozen) this.jobs.press(id, p, m);
+    if (this.stage === "rest" && cmd.pick > 0 && cmd.pick <= this.state.shop.length && p.picked !== cmd.pick) { p.picked = cmd.pick; this.fx("buy", id, p, cmd.pick); }
+    m.was = { hook: cmd.hook, honk: cmd.honk };
+  }
+
+  tick(dt: number): void {
+    const s = this.state;
+    if (s.phase === "playing") this.now += dt;
+    for (const [id, p] of s.players) if (p.bot && p.inGame) this.apply(id, s.botMode === "still" ? IDLE : botThink(this, id, p, this.meta.get(id)!.brain, dt), dt);
+    this.stepPhase(dt);
+    if (s.phase !== "playing") return;
+    this.stages(dt);
+    if (this.frozen) return;
+    this.weather(dt);
+    this.traffic.step(dt);
+    this.contacts.step(dt);
+    for (const [id, p] of this.people()) this.each(id, p, this.meta.get(id)!, dt);
+    this.jobs.step(dt);
+    this.cargo.step(dt);
+  }
+
+  private each(id: string, p: Player, m: Meta, dt: number): void {
+    p.safe = Math.max(0, p.safe - dt); p.honkCd = Math.max(0, p.honkCd - dt); p.back = Math.max(0, p.back - dt);
+    if (m.sink > 0) { m.sink -= dt; p.v = p.u = 0; if (m.sink <= 0) this.putBack(id, p); return; }
+    const g = this.country.ground(p.x, p.y);
+    if (!g.hard && g.h < -0.9) { m.sink = 0.7; this.fx("splash", id, p); const t = this.trailerOf(p); if (t) this.cargo.lose(t, 0.12); return; }
+    // Pushing against something that does not give way.
+    m.stuck = Math.abs(m.cmd.gas) > 0.3 && Math.abs(p.v) < 0.9 && p.stun <= 0 ? m.stuck + dt : Math.max(0, m.stuck - dt * 3);
+    if (m.stuck > this.rules.stuck) { m.stuck = 0; this.fx("back", id, p); this.putBack(id, p); return; }
+    this.park(id, p, m, dt);
+    this.jobs.offer(id, p, m, dt);
+  }
+  putBack(id: string, p: Player): void {
+    const t = this.trailerOf(p), at = this.besideRoad(p.x, p.y, p.dir, t?.to ?? this.nearestYard(p.x, p.y).n);
+    this.put(p, at.x, at.y, at.a);
+    p.back = 1.6; p.safe = Math.max(p.safe, 2.5); p.falls++;
+    this.fx("back", id, p, 1);
+  }
+  nearestYard(x: number, y: number): Depot { return this.country.depots.reduce((a, b) => (Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a)); }
+  inYard(d: Depot, x: number, y: number, more = 0): boolean { const c = Math.cos(d.a), s = Math.sin(d.a), dx = x - d.x, dy = y - d.y; return Math.abs(dx * c + dy * s) < YARD.deep / 2 + more && Math.abs(dy * c - dx * s) < YARD.wide / 2 + more; }
+
+  /** The bay you are backing into, how good it looks, and whether you are there. */
+  private park(id: string, p: Player, m: Meta, dt: number): void {
+    const t = this.trailerOf(p), at = t && !p.ox && !p.oy ? dockAt(p, this.country) : null, near = !!at && at.depot === t!.to && at.deep < 12 && Math.abs(at.side) < 4.5 && Math.abs(at.turn) < 1.1;
+    p.dock = at && at.depot === t!.to ? at.n : -1;
+    p.grade = near ? Math.max(1, gradeOf(at!)) : 0;
+    if (!near) { m.still = 0; return; }
+    m.still = Math.abs(p.v) < 0.5 && at!.deep < 2.2 ? m.still + dt : 0;
+    if ((at!.deep < 0.75 && Math.abs(at!.side) < 3.3) || m.still > 0.35) this.jobs.deliver(id, p, at as Parking);
+  }
+
+  honk(id: string, p: Player): void {
+    if (p.honkCd > 0) return;
+    p.honkCd = 0.7;
+    this.fx("honk", id, p);
+    if (!this.frozen) { this.cargo.hear(id, p); this.traffic.hear(p); }
+  }
+
+  // ---------------------------------------------------------------- shifts
+
+  private weather(dt: number): void {
+    const s = this.state;
+    if (s.weather !== "storm") { s.wind = 0; return; }
+    this.gust += dt;
+    // Gusts that you can feel coming.
+    s.wind = Math.sin(this.gust * 0.7) * Math.max(0, Math.sin(this.gust * 0.23 + 1)) * 1.1;
+  }
+  private stages(dt: number): void {
+    const s = this.state, mode = this.mode;
+    s.clock -= dt;
+    if (s.clock > 0) return;
+    if (this.stage === "shift") {
+      if (s.shift >= mode.shifts) { this.jobs.lastPay(); this.finish(); return; }
+      s.stage = "rest"; s.clock = mode.rest;
+      const all = Object.keys(this.content.gear);
+      s.shop.clear();
+      if (mode.shop) for (let i = 0; i < 3 && all.length; i++) s.shop.push(all.splice(Math.floor(this.rng() * all.length), 1)[0]);
+      for (const [id, p] of s.players) { p.picked = 0; p.v = p.u = p.yaw = 0; this.meta.get(id)!.task = null; p.tug = 0; p.thief = ""; }
+    } else {
+      for (const p of s.players.values()) { if (p.picked) p.gear = s.shop[p.picked - 1] ?? p.gear; p.earned = 0; p.tank = 1; p.safe = 2; }
+      s.shift++; s.stage = "shift"; s.clock = mode.shift; s.weather = this.weatherOf(s.shift);
+      this.jobs.newShift(); this.traffic.fill();
+    }
+    this.fx("stage", s.stage, { x: 0, y: 0 }, s.shift);
+  }
+
+  // ---------------------------------------------------------------- the end
+
+  ranking(): [string, Player][] { return [...this.state.players].filter(([, p]) => p.inGame).sort((a, b) => better(a[1], b[1])); }
+  private finish(): void {
+    this.over = true; this.state.stage = "end"; this.state.clock = 0;
+    const all = this.ranking();
+    // People share a place only when nothing at all is different.
+    for (const [, p] of all) p.place = 1 + all.filter(([, q]) => better(q, p) < 0).length;
+  }
+  protected override forced(): string | undefined { return this.over ? this.ranking()[0]?.[0] ?? "" : ""; }
+  protected override result(): MatchResult {
+    const r = super.result(), all = this.ranking();
+    for (const p of r.players) { const me = this.state.players.get(p.id)!; p.place = 1 + all.filter(([, q]) => better(q, me) < 0).length; }
+    r.players.sort((a, b) => a.place - b.place);
+    return r;
+  }
+}
+

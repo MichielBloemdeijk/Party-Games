@@ -1,0 +1,89 @@
+import { SKINS } from "../../core/shared/common.ts";
+import { createStore } from "../../core/shared/store.ts";
+import { SINGLES, SPEC, type Content, type Entry, type Group } from "./spec.ts";
+
+/** Pudding Hills. README.md explains the words. */
+const PUDDING = `
+size 800 560 1.18
+hill 290 70 190 30
+hill 430 50 130 22
+hill 620 60 150 17
+hill 215 385 80 8
+hill 600 400 90 9
+hill 470 420 60 6
+hill 60 200 70 9
+water 26 : 500 135, 503 210, 498 300, 520 400, 515 512, 530 575
+water 70 : 0 545, 130 562, 260 572
+water 40 : 500 120, 500 150
+main 17 : harbour 130 462, . 205 482, m1 285 502, cross 395 508, . 478 508 6 bridge, . 556 506 6 bridge, . 625 494, mill 690 478
+road 11 : harbour, . 72 425, . 66 340, town 118 272, . 130 208, . 196 186, . 262 176, . 272 130, . 206 118, . 196 74, . 262 58, hut 340 70, . 425 74, . 515 88, quarry 606 104, . 695 122, . 742 195, zoo 716 290, . 748 365, . 738 435, mill
+road 11 : town, . 185 246, market 262 268, plaza 372 286, . 446 298 5 bridge, . 548 296 5 bridge, farm 630 300, zoo
+road 11 : cross, . 384 440, . 392 360, plaza, . 366 205, . 336 150, hut
+road 9 : farm, . 612 375, . 640 430, mill
+dirt 8 : quarry, . 566 172, . 503 208 ford, . 436 232, plaza
+dirt 8 : harbour, . 178 405, . 238 352, . 306 332, plaza
+place harbour The_Harbour harbour right
+place town Old_Pudding town left
+place hut Thin_Air_Inn hut left
+place market The_Market market right
+place quarry The_Big_Hole quarry left
+place zoo Knees_Zoo zoo left
+place mill The_Soup_Works mill right
+town 150 285 75 14
+town 360 285 90 22
+town 285 250 70 8
+town 640 325 60 7
+town 670 455 60 5
+town 95 430 60 6
+wood 190 90 120 90
+wood 440 160 80 50
+wood 230 420 80 45
+wood 560 230 70 40
+wood 460 420 60 35
+wood 680 390 60 30
+wood 60 180 70 35
+wood 700 60 80 40
+wood 600 420 70 35
+wood 330 400 60 30
+wood 320 440 90 25
+`;
+
+/** The built-in content. Each entry lists only what differs from the defaults in spec.ts. */
+export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
+  world: { main: {} },
+  view: { main: {} },
+  loads: {
+    giraffe: { name: "Sleeping giraffe", says: "Shhh. No bumps, no hooting", looks: "giraffe", worth: 1.25, often: 1.3, moves: "side", swing: 2.6, calm: 0.3, reach: 0.8, spill: 0, fragile: 0, trick: "sleeps", loadColor: "#e8b04a" },
+    jelly: { name: "Tower of jelly", says: "It wobbles. Then it falls", looks: "jelly", worth: 1.2, pace: 0.86, pull: 0.75, moves: "side", swing: 3.6, calm: 0.12, reach: 1, spill: 0.3, fragile: 0.12, rough: 0.05, loadColor: "#ff5d8f" },
+    piano: { name: "Piano without a brake", says: "It goes. It does not stop", looks: "piano", worth: 1.1, pace: 0.9, pull: 0.7, brakes: 0.3, heavy: 2.1, moves: "no", fragile: 0.16, trick: "chords", loadColor: "#26222e" },
+    soup: { name: "Tank of soup", says: "Slosh. It pushes back", looks: "soup", worth: 1.1, pace: 0.82, heavy: 1.7, moves: "long", swing: 2.7, calm: 0.13, reach: 1, push: 4.5, spill: 0.16, fragile: 0.08, trick: "slick", loadColor: "#f08a3c" },
+    wheel: { name: "Enormous wheel", says: "It wants to roll", looks: "wheel", worth: 1, pace: 1.02, pull: 0.55, brakes: 0.55, heavy: 2.6, follow: 0.5, moves: "side", swing: 2.2, calm: 0.25, reach: 0.9, push: 2.5, spill: 0.12, fragile: 0.06, loadColor: "#8a5a3a" },
+    rockets: { name: "Box of fireworks", says: "Every bump is a party", looks: "rockets", worth: 1, often: 0.8, pace: 0.86, pull: 0.72, moves: "no", fragile: 0.1, trick: "bangs", loadColor: "#d8423c" },
+    gold: { name: "The golden giraffe", says: "Everybody wants it", looks: "gold", worth: 1, often: 0, pace: 0.8, pull: 0.66, heavy: 1.5, moves: "no", fragile: 0.03, trick: "gold", loadColor: "#ffc93c" },
+  },
+  gear: {
+    ram: { name: "Cow catcher", says: "You push twice as hard", bump: 2.2 },
+    tank: { name: "Fizzy fuel", says: "Your boost lasts longer", boost: 1.6 },
+    tyres: { name: "Fresh rubber", says: "Faster through bends", grip: 1.22 },
+    magnet: { name: "Long arm", says: "Hitch and steal from further away", hook: 1.6 },
+    luck: { name: "Lucky duck", says: "Close shaves pay four times as much", tips: 4 },
+    engine: { name: "Bigger pipes", says: "A bit faster, a lot louder", speed: 1.06, power: 1.25 },
+  },
+  classes: { truck: { name: "Truck" } },
+  skins: SKINS,
+  bots: {
+    medium: { name: "Normal", skill: 0.6, speed: 0.95, mean: 0.4, think: 0.5 },
+    easy: { name: "Easy", skill: 0.25, speed: 0.82, mean: 0.2, think: 0.9 },
+    hard: { name: "Hard", skill: 1, speed: 1.03, mean: 0.55, think: 0.3 },
+  },
+  levels: {
+    pudding: { name: "Pudding Hills", map: PUDDING.trim() },
+  },
+  modes: {
+    evening: { name: "Three shifts", winBy: "kos", respawn: true, koTarget: 100, winsNeeded: 1, countdown: 9, resultsTime: 7 },
+    shift: { name: "One shift", winBy: "kos", respawn: true, koTarget: 100, winsNeeded: 1, countdown: 9, resultsTime: 7, shifts: 1, shift: 130, order: "rush", goldAt: 40, shop: false },
+  },
+};
+
+export const store = createStore<Content>(SPEC, LIBRARY, SINGLES);
+export const defaultContent = (): Content => store.defaultContent();
