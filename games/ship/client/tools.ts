@@ -16,15 +16,17 @@ import type { Content, Rules } from "../spec.ts";
 import { asShip } from "./home.ts";
 import type { Hands, Looker } from "./input.ts";
 import { Popit, icon, type Pop } from "./popit.ts";
-import { tick, unpeel } from "./sounds.ts";
+import { note, tick, unpeel } from "./sounds.ts";
 import { partName, type Pictures } from "./pictures.ts";
 import { pieceView, pose, type PieceView } from "./pieces.ts";
 import type { Hit } from "./ship.ts";
-import { axes, cutOut, stickerMesh } from "./stickers.ts";
+import { axes, cutOut, sheet, stickerMesh } from "./stickers.ts";
 import type { ShipView } from "./view.ts";
 import { spotOnMe } from "./worn.ts";
 
 export type Mode = "" | "pop" | "stick" | "inside" | "outside" | "plan" | "ships" | "mail";
+/** How long your next sticker waits after a slap, so that you see the one that lands. */
+const REST = 0.62;
 export interface Album { album: number[]; gold: string[]; small: string[] }
 export interface Desk { state: ShipState; me: string; order(o: Order): void; content(): Content; album(): Album; tell(text: string): void; may(part: string): boolean }
 
@@ -38,6 +40,7 @@ function steady(b: HTMLButtonElement, does: (again: boolean) => void): HTMLButto
   b.addEventListener("click", (e) => { if (!e.detail) does(false); });
   return b;
 }
+const TILT = new THREE.Quaternion();
 const swap = (v: THREE.Vector3): Vec => [v.x, v.z, v.y];
 const button = (text: string, onclick: () => void, title = "") => { const b = el("button", { onclick: () => { onclick(); b.blur(); }, title, ariaLabel: title || text }, text); return b; };
 
@@ -50,6 +53,11 @@ export class Tools implements Hands, Pop {
   private spin = 0;
   private at: { x: number; y: number } | null = null;
   private ghost: THREE.Mesh | null = null;
+  private ghostKey = "";
+  /** Your sticker on its way: up from the wall until the ship says that it is there. */
+  private slap: { t: number; seen: number; n: THREE.Vector3; done: boolean } | null = null;
+  /** Until when your sticker shakes its head, in seconds. */
+  private nope = 0;
   private fresh: { piece: Piece; hand: Hand; view: PieceView; shown: boolean; turned: boolean } | null = null;
   private chosen: { kind: "room" | "piece"; id: number } | null = null;
   private edit: { id: string; p: Piece; hand: Hand; send: number; sent: number } | null = null;
@@ -151,13 +159,13 @@ export class Tools implements Hands, Pop {
     if (this.fresh || this.chosen || this.art) this.let(); else this.set("");
     return true;
   }
-  private hide(): void { if (this.ghost) { this.ghost.removeFromParent(); this.ghost.geometry.dispose(); this.ghost = null; } if (this.fresh) { this.fresh.view.obj.visible = false; this.fresh.shown = false; } }
+  private hide(): void { if (this.ghost) { this.ghost.removeFromParent(); this.ghost.geometry.dispose(); this.ghost = null; this.ghostKey = ""; } if (this.fresh) { this.fresh.view.obj.visible = false; this.fresh.shown = false; } }
 
   // ---------------------------------------------------------------- pointing
 
   private ray(x: number, y: number, skip = 0): Hit | null {
     const out = this.mode === "outside", ship = this.ship!, home = !!this.home;
-    return this.view.work.hit(this.view.camera, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, out ? 90 : home ? 14 : 9, (kind, id) => kind === "room" || (id !== skip && (!this.builds || home || ship.pieces.get(String(id))?.out === out)), out && !home);
+    return this.view.work.hit(this.view.camera, (x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, out ? 90 : home ? 14 : 9, (kind, id) => kind === "room" || (id !== skip && (!this.builds || home || ship.pieces.get(String(id))?.out === out)), out && !home, this.mode === "stick" && this.art > 0);
   }
   /** Where something goes when you point there. With neat places on, a poster finds the wall, a lantern the ceiling and a plant the floor. */
   private spot(x: number, y: number, what: string, skip = 0): Hit | null {
@@ -244,8 +252,10 @@ export class Tools implements Hands, Pop {
       // Somebody who stands in front of it gets the sticker.
       const who = this.view.person(x, y, h?.far ?? 5);
       if (who) { const { id, far, ...at } = who; void far; this.desk.order({ k: "wear", id, art: this.art, ...at, turn: this.turned, size: Math.max(8, Math.min(60, Math.round(this.size * 0.45))) }); return; }
-      const s = h && this.sticker(h);
-      if (s) this.desk.order({ k: "stick", ...s });
+      const now = performance.now() / 1000;
+      if (!h || h.loose) { this.nope = now + 0.45; note(190, 0.09, "square", 150); setTimeout(() => note(150, 0.14, "square", 110), 110); this.desk.tell(h ? "That moves. It will not stick there." : "Too far away."); this.show(h, x, y); return; }
+      const s = this.sticker(h);
+      if (s && (!this.slap || this.slap.done)) { this.show(h, x, y); const l = this.view.work.local(h)!; this.slap = { t: now, seen: this.last(), n: l.n, done: false }; this.desk.order({ k: "stick", ...s }); }
       return;
     }
     if (!this.builds) return;
@@ -463,7 +473,32 @@ export class Tools implements Hands, Pop {
       setText(this.stats, `${ship.pieces.size}/${R.pieces} pieces · ${Math.round(weightOf(ship))}/${R.weight} kg · ${t.engines ? `${t.engines}/${R.engines} engines` : "no engine"}${Math.abs(t.lean) > 0.1 ? ` · pulls to the ${t.lean > 0 ? "left" : "right"}` : ""}`);
     }
   }
+  /** The number of the newest sticker here. */
+  private last(): number { let n = 0; for (const k of this.ship!.stickers.keys()) n = Math.max(n, Number(k)); return n; }
+  /** Shows your sticker on what you point at, or in the air in front of it when it can't stick there. */
+  private show(h: Hit | null, x: number, y: number): void {
+    const free = !h || h.loose, s = !free && this.sticker(h), key = free ? `air${this.art},${Math.round(this.size)}` : JSON.stringify(s);
+    if (key !== this.ghostKey || !this.ghost) {
+      this.hide(); this.ghostKey = key;
+      const on = s ? this.view.work.surface(h!) : null, g = free ? sheet(this.art, this.size / 200, 6) : s && on && cutOut([s], on.on);
+      if (!g) return;
+      this.ghost = stickerMesh(g); this.ghost.renderOrder = 2; (free ? this.view.scene : on!.to).add(this.ghost);
+    }
+    if (free) {
+      // You hold it, and it hangs a little loose.
+      const c = this.view.camera, d = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(c).sub(c.position).normalize(), t = performance.now() / 1000, shake = this.nope > t ? Math.sin(t * 60) * 0.35 * ((this.nope - t) / 0.45) : 0;
+      this.ghost.position.copy(c.position).addScaledVector(d, Math.min(2.2, Math.max(0.6, (h?.far ?? 2.4) - 0.25)));
+      this.ghost.quaternion.copy(c.quaternion).multiply(TILT.setFromEuler(new THREE.Euler(-0.25, 0.2 + Math.sin(t * 2) * 0.08, this.spin + Math.sin(t * 2.7) * 0.05 + shake)));
+    }
+  }
   private preview(): void {
+    const w = this.slap, t = performance.now() / 1000;
+    if (w && this.mode === "stick") {
+      if (!w.done && this.last() > w.seen) { w.done = true; w.t = t; this.hide(); }
+      if (w.done ? t - w.t > REST : t - w.t > 0.9) this.slap = null;
+      // It comes loose from the wall, ready to hit it.
+      else { if (!w.done && this.ghost) this.ghost.position.copy(w.n).multiplyScalar(0.14 * Math.sin(Math.min(1, (t - w.t) / 0.09) * 1.571)); return; }
+    } else this.slap = null;
     const at = this.at;
     if (!at || (this.view.renderer.domElement.matches(":hover") === false && !document.body.classList.contains("touch"))) { this.hide(); return; }
     if (this.fresh) {
@@ -472,10 +507,8 @@ export class Tools implements Hands, Pop {
       if (h) { this.lay(f.hand, h, f.piece.what); Object.assign(f.piece, poseOf(f.hand)); pose(f.view.obj, f.piece); }
       return;
     }
-    if (this.mode !== "stick" || !this.art || document.body.classList.contains("touch")) { this.hide(); return; }
-    this.hide();
-    const h = this.ray(at.x, at.y), s = h && this.sticker(h), on = h && this.view.work.surface(h), g = s && on && cutOut([s], on.on);
-    if (g) { this.ghost = stickerMesh(g); this.ghost.renderOrder = 2; on!.to.add(this.ghost); }
+    if (this.mode !== "stick" || !this.art || (document.body.classList.contains("touch") && this.nope < t)) { this.hide(); return; }
+    this.show(this.ray(at.x, at.y), at.x, at.y);
   }
   private outline(ship: Ship): void {
     const c = this.chosen, o = this.view.work.obj, b = this.frame.box;

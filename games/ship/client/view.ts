@@ -18,7 +18,7 @@ import { drawMirrors } from "./bridge.ts";
 import { LAMPS, dressAll, weave } from "./craft.ts";
 import { calls, war } from "./war.ts";
 import { GloveView, stars } from "./glove.ts";
-import { FIRE, cyl, free, fuse, group, mesh, random, ring } from "./kit.ts";
+import { FIRE, cyl, free, fuse, group, mesh, random, ring, seal, shadows } from "./kit.ts";
 import { packs } from "./models.ts";
 import { thingKey, thingView } from "./pieces.ts";
 import { HomesView } from "./home.ts";
@@ -87,6 +87,8 @@ export class ShipView {
   private level = "";
   private keys = 0;
   private bob = 0;
+  /** A short nod of the camera, for a slap. */
+  private punch = 0;
   private boost = 0;
   /** Where the ships are drawn: a little behind the server, so that they fly smoothly. */
   private soft = new Map<string, { x: number; y: number; a: number }>();
@@ -121,6 +123,15 @@ export class ShipView {
     this.hand.position.set(0.3, -0.26, -0.55);
     this.scene.add(this.camera, this.space, this.near.obj, this.homes.obj, this.hemi, this.rim, this.sun, this.sun.target, this.party);
     this.fx = new Effects(this.scene);
+    // A sticker hits the wall: a ring of dust, and a nudge.
+    this.near.thump = this.homes.near.thump = (at, right, up, n, half, far) => {
+      const N = Math.round(9 + half * 14), r = right.clone().normalize(), u = up.clone().normalize(), d = new THREE.Vector3(), p = new THREE.Vector3();
+      for (let i = 0; i < N; i++) {
+        const a = (i / N) * 6.283, speed = 1 + half * 1.2; p.copy(at).addScaledVector(right, Math.cos(a) * 0.8).addScaledVector(up, Math.sin(a) * 0.8).addScaledVector(n, 0.05); d.copy(r).multiplyScalar(Math.cos(a)).addScaledVector(u, Math.sin(a)).addScaledVector(n, 0.25);
+        this.fx.smoke(p.x, p.y, p.z, 1, "#fff3df", { a: Math.atan2(d.z, d.x), cone: 0.2, speed: speed * Math.hypot(d.x, d.z), up: d.y * speed, size: 0.07 + half * 0.13, life: 0.4, alpha: 0.34, glow: 0.45 });
+      }
+      if (far < 6) this.punch = Math.min(0.03, 0.007 + half * 0.03);
+    };
     this.homes.burst = (p) => this.fx.burst(p.x, p.y, p.z, 12, "#ffffff", { speed: 2, size: 0.08, life: 0.4 });
     addEventListener("resize", () => this.resize());
     this.resize();
@@ -192,12 +203,12 @@ export class ShipView {
     this.aim(self, ship, mine, place !== null, dt, content.view.main.fov);
     for (const s of this.near.lifted) if (![...state.players.values()].some((p) => p.ship === id && !p.on && String(p.seat) === s)) this.near.lifted.delete(s);
     for (const p of state.players.values()) if (p.alive && p.ship === id && p.seat && !p.on && isSeat(ship.pieces.get(String(p.seat))?.what ?? "")) this.near.lifted.add(String(p.seat));
-    put(this.near.obj, own.x, own.y, 0, own.a);
+    put(this.near.obj, own.x, own.y, 0, own.a); this.near.outside = !!this.orbit || !!place;
     this.near.update(ship, id, this.colorOfShip(state, id, ship), { t: this.time, engines: ship.burn, note: (hz, time, type, to) => note(hz, time, type, to), last: () => this.last(state) }, this.orbit || place ? null : this.eye, (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), dt, this.pluses && !place, this.pluses || !!this.orbit);
 
     if (!this.places.length || this.modern !== packs()) { for (const p of this.places) free(p.obj); this.modern = packs(); this.places = PLACES.map((_, i) => placeView(i)); this.scene.add(...this.places.map((p) => p.obj)); }
     this.places.forEach((p, i) => {
-      put(p.obj, PLACES[i].x, PLACES[i].y, -PLACES[i].r * 0.55 + 1, 0);
+      put(p.obj, PLACES[i].x, PLACES[i].y, -PLACES[i].r * 0.55 + 1, 0); shadows(p.obj, place === PLACES[i]); p.see(p.obj.position.distanceTo(this.camera.position));
       p.tick(dt, this.time, place === PLACES[i] ? new THREE.Vector3(mine.x, mine.z, mine.y) : null, state);
     });
     this.suds.update(state, this.time, (k) => (k === id && this.near.obj.visible ? this.near.obj : this.far.get(k)?.obj), this.scene);
@@ -255,7 +266,7 @@ export class ShipView {
     engines(ship.burn && !place && !this.orbit ? (this.boost = Math.max(0.6, this.boost - dt * 0.3)) : (this.boost = 0));
     this.fx.update(dt);
     drawMirrors(this.renderer, this.scene.environment);
-    this.thin(dt); VIEWER.copy(this.camera.position); this.renderer.render(this.scene, this.camera);
+    this.thin(dt); VIEWER.copy(this.camera.position); this.renderer.render(this.scene, this.camera); seal(this.renderer);
     this.cost += (performance.now() - start - this.cost) * 0.05;
   }
   /** Whose face is on the cake. Until somebody came last, it is the owner of the ship. */
@@ -327,6 +338,7 @@ export class ShipView {
     // The world swings a little while you fly through the air, but never so far that it makes you sick.
     this.tilt += ((self.tumble ? Math.sin(this.time * 6) * 0.22 : self.held ? Math.sin(this.time * 4) * 0.07 : 0) - this.tilt) * Math.min(1, dt * 7);
     if (Math.abs(this.tilt) > 0.002) cam.rotateZ(this.tilt);
+    if (this.punch > 0.0005) { cam.rotateX(-this.punch); this.punch *= Math.exp(-dt * 16); }
     // In a room that hangs in the air you hang there too.
     const lift = this.near.carried(x, m.y);
     if (lift) { cam.position.applyMatrix4(lift); cam.quaternion.premultiply(new THREE.Quaternion().setFromRotationMatrix(lift)); }

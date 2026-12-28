@@ -1,19 +1,19 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { SIDES, deckOf, postsOf, type Deck } from "../deck.ts";
+import { POST, SIDES, deckOf, postsOf, type Deck } from "../deck.ts";
 import { C, H, partOf } from "../parts.ts";
 import { PAINT, ROOF, blocksOf, isSeat, roams } from "../pieces.ts";
 import type { Fx, Piece, Room, Ship } from "../schema.ts";
 import { COLS, ROWS, cellOf } from "./art.ts";
 import { Sling, nearest, rails } from "./crane.ts";
 import { LAMPS, LightMap, type Foot, type Lamp } from "./craft.ts";
-import { BLIND, frame, openings, plusSign, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
+import { BLIND, frame, openings, plusSign, postAt, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
 import { Beams } from "./sky.ts";
 import { SWING, clutter } from "./clutter.ts";
-import { free, group, halos, solidMesh } from "./kit.ts";
+import { free, group, halos, roughly, solidMesh } from "./kit.ts";
 import { modern, packs } from "./models.ts";
 import { pieceView, pose, thingKey, thingView, type Around, type PieceView } from "./pieces.ts";
-import { Flap, SLAP, STUCK, cutOut, stickerInk, stickerMesh, type Look } from "./stickers.ts";
+import { Flap, SLAP, STUCK, cutOut, stickerInk, stickerMesh, type Look, type Thump } from "./stickers.ts";
 
 /** The two large stickers on the sides, on top of the skin of the ship, and whose the stolen rooms are. */
 function sides(ship: Ship, names: Names, inside: boolean): THREE.Object3D[] {
@@ -37,9 +37,9 @@ const poseKey = (p: Piece) => `${p.x},${p.y},${p.z},${p.qx},${p.qy},${p.qz},${p.
 const lookKey = (p: Piece, owner: string, gold: string) => `${p.what},${p.text},${p.out},${p.color},${p.look},${owner},${gold},${modern(p.what)}`;
 
 interface RoomEntry { key: string; view: Shell; box: THREE.Group; marks: THREE.Mesh | null; stuck: string }
-interface PieceEntry { key: string; at: string; view: PieceView; marks: THREE.Mesh | null; stuck: string; around: Around; p: Piece; lift: number }
+interface PieceEntry { skin?: THREE.BufferGeometry[]; key: string; at: string; view: PieceView; marks: THREE.Mesh | null; stuck: string; around: Around; p: Piece; lift: number }
 /** What a ray from the screen can hit. `n` points away from the surface. */
-export interface Hit { kind: "room" | "piece"; id: number; point: THREE.Vector3; n: THREE.Vector3; far: number }
+export interface Hit { kind: "room" | "piece"; id: number; point: THREE.Vector3; n: THREE.Vector3; far: number; /** It moves, so nothing sticks to it. */ loose?: boolean }
 
 /** The ship that you are on, with everything in it. Only what changed is built again, and never too much in one frame. */
 export class NearShip {
@@ -70,6 +70,53 @@ export class NearShip {
   private wholeKey = "";
   private quiet = 0;
 
+  /** Is somebody looking at it from outside? Then everything on it throws a shadow. Inside, the lamps do the work and only the walls stop the sun. */
+  outside = false;
+  thump: Thump | null = null;
+  /** The posts and beams next to a room, as a part of that room: stickers go around them too. */
+  private beside = new Map<string, THREE.BufferGeometry[]>();
+  /** Where the posts really stand. */
+  private standing: [number, number][] = [];
+  private besideKey = "";
+  private solids(id: string): THREE.BufferGeometry[] {
+    const e = this.rooms.get(id)!, own = [...e.view.still, ...e.view.glass].map((m) => m.geometry);
+    if (this.ground) return own;
+    if (this.besideKey !== this.frameKey) { for (const l of this.beside.values()) for (const g of l) g.dispose(); this.beside.clear(); this.besideKey = this.frameKey; }
+    let list = this.beside.get(id);
+    if (!list) {
+      list = [];
+      const { x, z } = e.box.position, R = C / 2 + 0.24;
+      for (const m of this.timber) {
+        const P = m.geometry.attributes.position.array, N = m.geometry.attributes.normal.array, pos: number[] = [], nor: number[] = [];
+        for (let t = 0; t < P.length; t += 9) {
+          const a = Math.min(P[t], P[t + 3], P[t + 6]) - x, b = Math.max(P[t], P[t + 3], P[t + 6]) - x, c = Math.min(P[t + 2], P[t + 5], P[t + 8]) - z, d = Math.max(P[t + 2], P[t + 5], P[t + 8]) - z;
+          if (a > R || b < -R || c > R || d < -R) continue;
+          for (let k = 0; k < 9; k += 3) { pos.push(P[t + k] - x, P[t + k + 1], P[t + k + 2] - z); nor.push(N[t + k], N[t + k + 1], N[t + k + 2]); }
+        }
+        if (!pos.length) continue;
+        const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); list.push(g);
+      }
+      for (const [x0, z0] of this.standing) if (Math.abs(x0 - x) < R && Math.abs(z0 - z) < R) { const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute([], 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute([], 3)); g.userData.post = { x: x0 - x, z: z0 - z, r: POST * 0.9 }; list.push(g); }
+      this.beside.set(id, list);
+    }
+    return [...own, ...list];
+  }
+  /** The shape of a piece for stickers. A piece that is one loose model counts as it stands. */
+  private faces(e: PieceEntry): THREE.BufferGeometry[] {
+    if (e.view.still.length) return e.view.still.map((m) => m.geometry);
+    if (e.skin) return e.skin;
+    e.skin = []; e.view.obj.updateWorldMatrix(true, true); const inv = e.view.obj.matrixWorld.clone().invert();
+    e.view.live.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m.material as THREE.Material).transparent || !m.geometry.attributes.normal) return; const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(), q = new THREE.BufferGeometry(); for (const k of ["position", "normal"]) { const a = g.attributes[k], f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); q.setAttribute(k, new THREE.BufferAttribute(f, 3)); } g.dispose(); e.skin!.push(q.applyMatrix4(inv.clone().multiply(m.matrixWorld))); });
+    return e.skin;
+  }
+  private get timber(): THREE.Mesh[] { return this.frame.children.filter((o) => (o as THREE.Mesh).isMesh && o.userData.timber) as THREE.Mesh[]; }
+  private shady = false;
+  private shades(on: boolean): void {
+    if (this.shady === on) return;
+    this.shady = on;
+    for (const e of this.rooms.values()) for (const m of e.view.skin) m.castShadow = on;
+    for (const m of this.frame.children) if (!(m as THREE.Mesh).material || !((m as THREE.Mesh).material as THREE.Material).transparent) m.castShadow = on;
+  }
   readonly beams = new Beams();
   private lamps = new LightMap();
   private clutter: THREE.Mesh | null = null;
@@ -161,6 +208,7 @@ export class NearShip {
     if (this.flaps.length) this.flaps = this.flaps.filter((q) => q.tick(dt));
     this.roll(ship, dt);
     this.carry(ship, color, dt, around.note);
+    if (!this.ground) this.shades(this.outside);
   }
   /** Seats rise into the dome and gnomes roam, so they stay loose. */
   private get calm(): PieceEntry[] { return [...this.pieces.values()].filter((e) => !isSeat(e.p.what) && !roams(e.p.what)); }
@@ -174,17 +222,17 @@ export class NearShip {
     const list = this.calm;
     if (list.length < 8) return;
     this.obj.updateMatrixWorld(true);
-    const back = this.obj.matrixWorld.clone().invert(), at = new THREE.Matrix4(), sets = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const back = this.obj.matrixWorld.clone().invert(), at = new THREE.Matrix4(), sets = new Map<THREE.Material, THREE.BufferGeometry[][]>();
     for (const e of list) for (const m of [...e.view.still, ...(e.marks ? [e.marks] : [])]) {
       const k = m.material as THREE.Material, g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
       // Glass has to be drawn from far to near, so it stays loose.
       if (k.transparent && m !== e.marks) { g.dispose(); continue; }
       g.applyMatrix4(at.multiplyMatrices(back, m.matrixWorld));
       if (e.p.flip) turnOver(g);
-      const old = sets.get(k); if (old) old.push(g); else sets.set(k, [g]);
+      let to = sets.get(k); if (!to) sets.set(k, (to = [[], []])); to[e.p.out ? 1 : 0].push(g);
       m.visible = false;
     }
-    for (const [mat, all] of sets) { const m = mat === stickerInk() ? stickerMesh(merge(all)) : solidMesh({ geo: merge(all), mat }); this.whole.push(m); this.obj.add(m); }
+    for (const [mat, two] of sets) two.forEach((all, out) => { if (!all.length) return; const m = mat === stickerInk() ? stickerMesh(merge(all)) : solidMesh({ geo: merge(all), mat }); if (!out && !this.ground) m.castShadow = false; this.whole.push(m); this.obj.add(m); });
   }
   private loosen(): void {
     this.quiet = 0;
@@ -215,7 +263,7 @@ export class NearShip {
     const key = `${color}|${ship.lift}|${[...at].join(" ")}`, up = ship.lift ? ship.rooms.get(String(ship.lift)) : undefined;
     if (key !== this.frameKey && !this.ground) {
       this.frameKey = key;
-      this.deck = deckOf(ship);
+      this.deck = deckOf(ship); this.standing = this.deck.posts.map(([x, y]) => postAt(list, x, y));
       for (const c of [...this.frame.children, ...this.plus.children]) free(c);
       if (this.posts) { free(this.posts); this.posts = null; }
       if (up) {
@@ -224,8 +272,9 @@ export class NearShip {
         this.frame.add(...frame(rest, postsOf(rest, (x, y) => rest.some((r) => r.x === x && r.y === y)).map(([x, y]) => [x * C, y * C]), color));
         this.obj.add((this.posts = group(...frame([up], corners, color), ...rails(up, SIDES.filter(([x, y]) => has(up.x + x, up.y + y)), color))));
       } else this.frame.add(...frame(list, this.deck.posts, color));
+      for (const m of this.frame.children) m.userData.timber = true;
       const trim = trimmings(up ? list.filter((r) => r !== up) : list, color);
-      this.jets = new Jets(trim.jets); this.frame.add(...trim.still, this.jets.obj);
+      this.jets = new Jets(trim.jets); this.frame.add(...trim.still, this.jets.obj); this.shady = !this.outside;
       for (const o of openings(list)) { const g = plusSign(o.dx, o.dy), w = group(g); w.position.set(o.from.x * C, 0, o.from.y * C); w.userData.room = o; this.plus.add(w); }
     }
     for (const [id, r] of ship.rooms) {
@@ -239,11 +288,11 @@ export class NearShip {
         this.obj.add(box);
         for (const m of [...view.still, ...view.glass]) m.userData.hit = { kind: "room", id: Number(id) };
         e = { key: near, view, box, marks: null, stuck: "" };
-        this.rooms.set(id, e);
+        this.rooms.set(id, e); this.shady = !this.outside;
         box.updateMatrixWorld(true);
         for (const l of view.does) this.arounds.set(l, this.around(box, around, spray));
       }
-      this.stick(ship, e, id, stuck.get(id) ?? "", e.view.still, e.box, late);
+      this.stick(ship, e, id, stuck.get(id) ?? "", () => this.solids(id), e.box, late);
     }
     for (const [id, p] of ship.pieces) {
       const k = lookKey(p, color, goldKey);
@@ -252,7 +301,7 @@ export class NearShip {
         if (late()) { this.busy = true; continue; }
         e?.view.dispose();
         const view = pieceView(p, color, gold);
-        this.obj.add(view.obj);
+        this.obj.add(view.obj); if (!p.out && !this.ground) view.obj.traverse((o) => { o.castShadow = false; });
         for (const m of [...view.still, ...view.live.children]) m.traverse((o) => { o.userData.hit = { kind: "piece", id: Number(id) }; });
         e = { key: k, at: "", view, marks: null, stuck: "", around: this.around(view.obj, { ...around, id }, spray), p, lift: e?.lift ?? 0 };
         this.pieces.set(id, e);
@@ -260,7 +309,7 @@ export class NearShip {
       e.p = p;
       const where = poseKey(p);
       if (e.at !== where && this.held?.id !== id) { e.at = where; pose(e.view.obj, p); e.view.obj.position.y += rise(e.lift); }
-      this.stick(ship, e, id, stuck.get(id) ?? "", e.view.still, e.view.obj, late);
+      this.stick(ship, e!, id, stuck.get(id) ?? "", () => this.faces(e!), e.view.obj, late);
     }
     const side = `${ship.hull.join()}|${key}|${owners(ship)}`;
     if (side !== this.sideKey && !this.ground) { this.sideKey = side; for (const m of this.sides) free(m); this.sides = sides(ship, this.names, true); if (this.sides.length) this.obj.add(...this.sides); }
@@ -270,8 +319,8 @@ export class NearShip {
   private born = new Map<string, number>();
   private flaps: Flap[] = [];
   /** Melts the stickers of one room or piece together. */
-  private stick(ship: Ship, e: { marks: THREE.Mesh | null; stuck: string }, id: string, key: string, on: THREE.Mesh[], to: THREE.Object3D, late: () => boolean): void {
-    if (e.stuck === key) return;
+  private stick(ship: Ship, e: { marks: THREE.Mesh | null; stuck: string }, id: string, key: string, faces: () => THREE.BufferGeometry[], to: THREE.Object3D, late: () => boolean): void {
+    if (e.stuck === key) { if (!key && !this.seen.has(id)) this.seen.set(id, new Map()); return; }
     if (late()) { this.busy = true; return; }
     e.stuck = key;
     if (e.marks) { e.marks.removeFromParent(); e.marks.geometry.dispose(); e.marks = null; }
@@ -279,11 +328,11 @@ export class NearShip {
     // What is new flies to its place, and what is gone peels off. Not when you only just came in.
     if (old && this.eye) {
       const fresh = mine.filter(([k]) => !old.has(k)), gone = [...old].filter(([k]) => !ship.stickers.has(k)), eye = to.worldToLocal(this.eye.clone()), far = (s: Look) => Math.hypot(s.x / 1000 - eye.x, s.z / 1000 - eye.y, s.y / 1000 - eye.z);
-      if (fresh.length < 6) for (const [k, s] of fresh) { this.born.set(k, now + SLAP - 0.02); this.flaps.push(new Flap(to, s, false, far(s))); }
+      if (fresh.length < 6) for (const [k, s] of fresh) { this.born.set(k, now + SLAP - 0.02); this.flaps.push(new Flap(to, s, false, far(s), cutOut([s], faces()), this.thump)); }
       if (gone.length < 12) for (const [, s] of gone) this.flaps.push(new Flap(to, s, true, far(s)));
     }
     this.seen.set(id, new Map(mine.map(([k, s]) => [k, { art: s.art, size: s.size, turn: s.turn, x: s.x, y: s.y, z: s.z, nx: s.nx, ny: s.ny, nz: s.nz }])));
-    const g = key && cutOut(mine.map(([, s]) => s), on.map((m) => m.geometry), (i) => this.born.get(mine[i][0]) ?? 0);
+    const g = key && cutOut(mine.map(([, s]) => s), faces(), (i) => this.born.get(mine[i][0]) ?? 0);
     if (g) to.add((e.marks = stickerMesh(g)));
   }
   private roll(ship: Ship, dt: number): void {
@@ -305,19 +354,28 @@ export class NearShip {
   press(id: string, keys: number): void { const e = this.pieces.get(id); e?.view.does.react?.(keys, 0, e.around); }
 
   /** What is under this place on the screen (-1 to 1)? */
-  hit(camera: THREE.Camera, x: number, y: number, far: number, only?: (kind: "room" | "piece", id: number) => boolean, glass = false): Hit | null {
+  hit(camera: THREE.Camera, x: number, y: number, far: number, only?: (kind: "room" | "piece", id: number) => boolean, glass = false, sticks = false): Hit | null {
     this.ray.setFromCamera(new THREE.Vector2(x, y), camera);
-    return this.first(far, only, glass);
+    return this.first(far, only, glass, sticks);
   }
   /** The same, but from any place and in any direction. */
   along(from: THREE.Vector3, to: THREE.Vector3, far: number, only?: (kind: "room" | "piece", id: number) => boolean): Hit | null { this.ray.set(from, to); return this.first(far, only); }
-  private first(far: number, only?: (kind: "room" | "piece", id: number) => boolean, glass = false): Hit | null {
+  private first(far: number, only?: (kind: "room" | "piece", id: number) => boolean, glass = false, sticks = false): Hit | null {
     this.ray.far = far;
     const on: THREE.Object3D[] = [];
-    for (const [id, e] of this.rooms) if (!only || only("room", Number(id))) on.push(...e.view.still, ...(glass ? e.view.glass : []));
+    for (const [id, e] of this.rooms) if (!only || only("room", Number(id))) on.push(...e.view.still, ...(glass || sticks ? e.view.glass : []), ...(sticks ? e.view.obj.children.filter((o) => !(o as THREE.Mesh).isMesh) : []));
+    if (!only || only("room", 0)) on.push(...this.timber);
     for (const [id, e] of this.pieces) if (!only || only("piece", Number(id))) on.push(...e.view.still, e.view.live);
     for (const h of this.ray.intersectObjects(on, true)) {
-      const w = h.object.userData.hit as { kind: "room" | "piece"; id: number } | undefined;
+      let w = h.object.userData.hit as { kind: "room" | "piece"; id: number; loose?: boolean } | undefined;
+      const m = h.object as THREE.Mesh;
+      if (!w && h.object.userData.timber && h.face) {
+        // A post belongs to the room that you see it from.
+        const q = this.obj.worldToLocal(h.point.clone().addScaledVector(h.face.normal.clone().transformDirection(h.object.matrixWorld), 0.2)); let best = 9;
+        for (const [id, e] of this.rooms) { const d = Math.max(Math.abs(q.x - e.box.position.x), Math.abs(q.z - e.box.position.z)); if (d < best) { best = d; w = { kind: "room", id: Number(id) }; } }
+        if (best > C / 2 + 0.3) continue;
+      } else if (!w && sticks && m.isMesh && m.visible && (m.material as THREE.Material).blending !== THREE.AdditiveBlending) { for (const [id, e] of this.rooms) { let o: THREE.Object3D | null = m; while (o && o !== e.view.obj) o = o.parent; if (o) { w = { kind: "room", id: Number(id), loose: true }; break; } } }
+      else if (w?.kind === "piece" && sticks) { const e = this.pieces.get(String(w.id)); if (e?.view.still.length && !e.view.still.includes(m)) w = { ...w, loose: true }; }
       if (!w || !h.face || (h.object as THREE.InstancedMesh).isInstancedMesh) continue;
       return { ...w, point: h.point, n: h.face.normal.clone().transformDirection(h.object.matrixWorld), far: h.distance };
     }
@@ -326,7 +384,7 @@ export class NearShip {
   /** The shapes of what was hit, for a sticker that is not stuck yet. */
   surface(h: Hit): { to: THREE.Object3D; on: THREE.BufferGeometry[] } | null {
     const r = this.rooms.get(String(h.id)), p = this.pieces.get(String(h.id));
-    return h.kind === "room" ? r ? { to: r.box, on: r.view.still.map((m) => m.geometry) } : null : p ? { to: p.view.obj, on: p.view.still.map((m) => m.geometry) } : null;
+    return h.kind === "room" ? r ? { to: r.box, on: this.solids(String(h.id)) } : null : p ? { to: p.view.obj, on: this.faces(p) } : null;
   }
   /** The plus that you look at. */
   plusAt(camera: THREE.Camera, x: number, y: number): { x: number; y: number } | null {
@@ -388,6 +446,8 @@ class Jets {
 }
 const rise = (k: number): number => k * k * (3 - 2 * k) * (ROOF - 0.75);
 
+/** How much detail ships far away have. */
+const FAR = 0.45;
 /** Somebody else's ship, seen from far away: only the outside, all in a few shapes. */
 export class FarShip {
   readonly obj = new THREE.Group();
@@ -416,6 +476,11 @@ export class FarShip {
     if (key === this.key) return false;
     this.key = key;
     this.dispose();
+    // Far away nobody counts the screws.
+    roughly(FAR, () => this.build(ship, color, names, out, gold));
+    return true;
+  }
+  private build(ship: Ship, color: string, names: Names, out: Piece[], gold: string[]): void {
     const up = ship.lift ? ship.rooms.get(String(ship.lift)) : undefined, air = new THREE.Group(), all = [...ship.rooms.values()], list = all.filter((r) => r !== up), g = new THREE.Group(), has = (x: number, y: number) => list.some((r) => r.x === x && r.y === y);
     for (const r of list) { const s = shell({ part: r.part, x: r.x, y: r.y, color: r.color, look: 0 }, has, color, false); s.obj.position.set(r.x * C, 0, r.y * C); g.add(s.obj); }
     if (up) { const s = shell({ part: up.part, x: up.x, y: up.y, color: up.color, look: 0 }, has, color, false); s.obj.position.set(up.x * C, 0, up.y * C); air.add(s.obj, ...frame([up], [], color)); }
@@ -433,7 +498,6 @@ export class FarShip {
     this.body = [...join(g), ...sides(ship, names, false)];
     this.obj.add(...this.body, this.jets.obj);
     if (up) { const list = join(air); this.body.push(...list); this.sling.cargo.add(...list); }
-    return true;
   }
   dispose(): void { for (const m of this.body) free(m); if (this.jets) free(this.jets.obj); this.jets = null; for (const f of this.fires) f.dispose(); this.body = []; this.fires = []; }
 }
