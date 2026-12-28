@@ -127,6 +127,7 @@ export const SPEC = {
     grip: num(7, 1, 60, "Seconds you can hold on in the wind"),
     weight: num(0.6, 0, 5, "How much faster that goes for every person who hangs on to you"),
     rest: num(4, 0.5, 30, "Seconds of rest before your grip is back"),
+    tire: num(0.2, 0, 2, "Grip you lose every second when you keep hanging on while the door is shut"),
     kick: num(9, 0, 40),
     kickRange: num(1.5, 0.5, 5),
     kickStun: num(0.55, 0, 4, "Seconds before they can grab something again"),

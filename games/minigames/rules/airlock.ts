@@ -177,7 +177,7 @@ export class Airlock extends Mini {
       if (p.tag === SOMEBODY && !s.players.get(p.hold)?.alive) p.tag = 0;
       const tail = this.tail(id).length, swing = this.swing.get(id) ?? 0;
       p.pace = 1 - Math.min(0.6, tail * 0.3);
-      if (p.tag) p.meter = Math.max(0, p.meter - dt * (windy ? (1 / A.grip) * (1 + tail * A.weight) : 0.05));
+      if (p.tag) p.meter = Math.max(0, p.meter - dt * (windy ? (1 / A.grip) * (1 + tail * A.weight) : s.beat === CLOSED ? A.tire : 0.05));
       else p.meter = Math.min(1, p.meter + dt / (windy ? A.rest * 2.5 : A.rest));
       if (p.tag && p.meter <= 0) { this.free(p); p.stun = 0.7; p.meter = 0.12; S.say(p.x, p.y, "No grip!", false, id); S.do("slip", id, p.x, p.y); }
       if (p.tag === SOMEBODY) {

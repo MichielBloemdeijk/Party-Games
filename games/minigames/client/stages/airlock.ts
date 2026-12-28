@@ -287,6 +287,7 @@ export class AirlockStage extends Stage {
     if (!p?.alive || s.phase !== "playing") return "";
     if (s.beat === WARNING) return "Find a bar!";
     if (s.beat === OPEN) return p.tag ? ([...s.things.values()].some((t) => t.kind === "junk" && t.y > p.y && Math.abs(t.x - p.x) < t.r + 0.8) ? "Swing!" : "") : "Hold on!";
+    if (p.tag && s.clock > 0.8 && p.meter < 0.85) return "Let go, rest!";
     return this.last ? "One bar left!" : "";
   }
 }

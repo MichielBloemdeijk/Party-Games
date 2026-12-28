@@ -73,6 +73,15 @@ describe("Airlock", () => {
   });
 });
 
+describe("Airlock, between two waves", () => {
+  it("hanging on makes you tired, and letting go gives your grip back", () => {
+    const { s, people: [a, b], run, kind } = round("airlock", 2), bar = kind("bar")[0];
+    s.beat = CLOSED; s.clock = 9; put(a, bar.x, bar.y + 0.7, { meter: 0.9 }); put(b, 0, 2, { meter: 0.5 });
+    run(2, [{ a: true }]);
+    expect(a.meter).toBeLessThan(0.6); expect(b.meter).toBeGreaterThan(0.9);
+  });
+});
+
 describe("Swap Shot", () => {
   it("after the warning everybody stands where somebody else stood", () => {
     const { s, people, run } = round("swapshot", 4), at: [number, number][] = [[-3, 0], [3, 0], [0, -3], [0, 3]];
