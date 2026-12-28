@@ -41,7 +41,8 @@ export class Captain {
   /** Do you sit in the chair of the captain? */
   get sits(): boolean { const p = this.desk.state.players.get(this.desk.me)!; return !!p.seat && !p.on && this.ship?.pieces.get(String(p.seat))?.what === "captain"; }
   /** Looks at something on the bridge. */
-  private face(what: string): void { setTimeout(() => { const s = this.ship, p = this.desk.state.players.get(this.desk.me)!, q = s && [...s.pieces.values()].find((o) => o.what === what); if (!q) return; const x = q.x / 1000 + s!.slot * 100 - p.x, y = q.y / 1000 - p.y; this.look.yaw = Math.atan2(y, x); this.look.pitch = what === "holo" ? -0.12 : -0.05; }, 260); }
+  /** Turns your eyes to a piece of the bridge. */
+  face(what: string): void { setTimeout(() => { const s = this.ship, p = this.desk.state.players.get(this.desk.me)!, q = s && [...s.pieces.values()].find((o) => o.what === what); if (!q) return; const x = q.x / 1000 + s!.slot * 100 - p.x, y = q.y / 1000 - p.y; this.look.yaw = Math.atan2(y, x); this.look.pitch = what === "holo" ? -0.02 : -0.05; }, 260); }
   map(): void { note(440, 0.12, "triangle", 880); if (war.map && war.framed) tell("map"); else this.say(war.map ? "The star map opens here during a war." : ["No war today. All quiet out there.", "Not a single fleet. Lovely.", "The galaxy says hello."][this.won++ % 3]); }
   helm(): void { chime(true); if (war.map && war.framed) tell("helm"); else this.desk.order({ k: "pilot" }); }
   /** Something on the bridge was used. */

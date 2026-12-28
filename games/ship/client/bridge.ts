@@ -298,7 +298,7 @@ export function mirror({ still, live, c }: Build): Live {
   live.add(halos(bulbs.map((b) => ({ at: [b.position.x, b.position.y, b.position.z + 0.02], size: 0.34, color: "#ffc987" })), 0.8));
   // You, in another small room behind the glass.
   const w = software ? 96 : 256, target = new THREE.WebGLRenderTarget(w, Math.round(w * 2.26), { samples: software ? 0 : 4 }), scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(34, 1 / 2.26, 0.1, 20);
-  scene.background = dressing();
+  scene.background = dressing(); scene.backgroundIntensity = 0.55;
   const key = new THREE.DirectionalLight("#ffdcae", 1.9), fill = new THREE.DirectionalLight("#7fa0ff", 0.7), edge = new THREE.DirectionalLight("#ffb46a", 2.2); key.position.set(2.5, 3.5, 3); fill.position.set(-4, 1, 2); edge.position.set(-2.5, 3, -4);
   scene.add(key, fill, edge, new THREE.HemisphereLight("#cfd8ff", "#7a4a2c", 0.45));
   const pane = new THREE.Mesh(new THREE.ShapeGeometry(lens, 16), new THREE.ShaderMaterial({ uniforms: { map: { value: target.texture }, t: time },

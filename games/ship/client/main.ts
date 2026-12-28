@@ -49,7 +49,7 @@ room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
 // Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.
 let wakes = true;
-onWar(() => { if (wakes && !straight) { wakes = false; setTimeout(() => { const p = state.players.get(me); if (p?.alive && !p.on) order({ k: "bridge" }); }, 900); } });
+onWar(() => { if (wakes && !straight) { wakes = false; setTimeout(() => { const p = state.players.get(me); if (p?.alive && !p.on) { order({ k: "bridge" }); captain.face("holo"); } }, 900); } });
 /** Somebody's planet to go to at once, for who comes from the map of a war. */
 const straight = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "";
 room.onMessage("fx", (list: Fx[]) => {
