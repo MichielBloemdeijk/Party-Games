@@ -59,5 +59,5 @@ export function stuff(edge = 0, wrap = 0.35): THREE.MeshStandardMaterial {
   return edge ? rim(m, edge) : m;
 }
 let one: THREE.MeshStandardMaterial | null = null;
-/** For everything that does not flash: one material for all. Never dispose of it. */
-export const plain = (): THREE.MeshStandardMaterial => (one ??= stuff(0.25));
+/** For everything that does not flash: one material for all. `shared` keeps `trash` from disposing of it, or its shaders are made again every time. */
+export const plain = (): THREE.MeshStandardMaterial => { if (!one) { one = stuff(0.25); one.userData.shared = true; } return one; };
