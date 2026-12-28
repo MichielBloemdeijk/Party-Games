@@ -1,14 +1,16 @@
-import { Lesson } from "../../core/shared/practice.ts";
+import { Lesson, LOOK } from "../../core/shared/practice.ts";
 import { rngFrom } from "../../core/shared/random.ts";
 import { BAR } from "./rules/airlock.ts";
 import { READY } from "./rules/bitterbal.ts";
 import { spout } from "./rules/cheers.ts";
 import { LANDED, openingHeight } from "./rules/chute.ts";
 import { cab } from "./rules/lift.ts";
+import { JUMP } from "./rules/photo.ts";
 import { TAPED } from "./rules/rocket.ts";
+import { shadowLength, shadowOf } from "./rules/shade.ts";
 import { CALM } from "./rules/sheep.ts";
 import { gateOf, middle } from "./rules/tiles.ts";
-import type { Fx, PartyState, Player } from "./schema.ts";
+import type { Command, Fx, PartyState, Player } from "./schema.ts";
 import { PartySim } from "./sim.ts";
 import type { Content, MiniId } from "./spec.ts";
 
@@ -17,60 +19,48 @@ import type { Content, MiniId } from "./spec.ts";
 /** You see how you fell, and then you try again. */
 const SHOW = 0.5;
 
-/** What to do, and how in at most nine words. */
-const WORDS: Record<MiniId, [goal: string, tip: string]> = {
-  rocket: ["Get rid of your rocket!", "Run into somebody to pass it on."],
-  bitterbal: ["Eat the ripe snacks!", "Green ring? Hold to eat."],
-  magnets: ["Fling them off the edge!", "Turn into their colour, and they fly away."],
-  sheep: ["Get a sheep to shoot them!", "Shout Boo! behind one with a green ring."],
-  airlock: ["Hang on when the door opens!", "Hold on to a bar until it shuts."],
-  chairs: ["Race your chair around!", "Hold to spray. That pushes you forwards."],
-  chute: ["Open late, land on the target!", "Open your chute when your ring turns red."],
-  blanket: ["Keep the blanket on you!", "Pull when the ring meets your star."],
-  cheers: ["Have a full glass at the toast!", "Fill up at a barrel. Uncover it for the toast."],
-  tiles: ["Friends see your trap. You don't!", "A face is missing on a tile? Don't step there."],
-  behind: ["Bring gold to the chest!", "Walk over a coin. Look back for the ghost."],
-  midnight: ["Point the rockets at them!", "Hold next to a rocket to turn it away."],
-  walkies: ["Get their dog to pull them in!", "Throw a sausage across the hole."],
-  shade: ["Stay out of the sun!", "Stand in the shadow of a parasol."],
-  swapshot: ["Shoot to trade places!", "Falling? Shoot, and they fall instead."],
-  photo: ["Do what the photographer asks!", "Be ready in the frame at the flash."],
-  lift: ["Ride up for points!", "Step in before the bell. Too heavy? It drops!"],
-  tooslow: ["Give somebody a high five!", "Hold your hand up and run to theirs."],
-};
-
-/** What a try remembers about you, next to the rules. */
-interface Try { sim: PartySim; me: string; p: Player; did: boolean; far: number; at: number }
+/** What a try remembers about you, next to the rules. `far` is how much you did, `last` when you pressed something, and `was` how you were one step ago. */
+interface Try { sim: PartySim; me: string; p: Player; far: number; at: number; last: number; was: { x: number; y: number; meter: number; tag: number; a: number } }
 type Did = (t: Try, fx: readonly Fx[]) => boolean;
 const doing = (fx: readonly Fx[], what: string, id?: string): boolean => fx.some((f) => f.k === "do" && f.what === what && (id === undefined || f.id === id));
+const turned = (a: number, b: number): number => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+/** The rocket that you hold, in Midnight. */
+const held = ({ sim, p }: Try) => (p.hold ? sim.state.things.get(p.hold) : undefined);
 
-/** When you did the one thing that a minigame is about. */
+/** When you did the one thing that a minigame is about. You must have pressed something just before it, so nobody else can do it for you. */
 const GOT: Record<MiniId, Did> = {
-  // Somebody else has your rocket, also when you flew into them with it.
-  rocket: ({ me }, fx) => fx.some((f) => (f.k === "do" && f.what === "pass" && f.id !== me) || (f.k === "out" && f.by === me)),
+  // It was on your back, and now it is not. Or you flew into somebody with it.
+  rocket: ({ me, p, was }, fx) => (was.tag === TAPED && p.tag === 0 && p.alive && doing(fx, "pass")) || fx.some((f) => f.k === "out" && f.by === me),
   bitterbal: ({ me }, fx) => doing(fx, "bite", me),
   magnets: ({ me }, fx) => doing(fx, "flip", me) && fx.some((f) => f.k === "do" && f.what === "sling" && f.id !== me),
   sheep: ({ me }, fx) => doing(fx, "shot", me),
   airlock: ({ p }, fx) => doing(fx, "close") && p.alive && p.tag === BAR,
-  chairs: (t) => t.far > 12,
+  chairs: (t) => t.far > 14,
   chute: ({ p }) => p.tag === LANDED && p.score > 0,
   blanket: ({ me }, fx) => fx.some((f) => f.k === "do" && f.what === "heave" && f.id === me && f.n > 1),
-  cheers: ({ p }, fx) => doing(fx, "toast") && p.tag > 0,
+  // You filled it yourself, and you did not have a hand on it at the bell.
+  cheers: (t, fx) => doing(fx, "toast") && t.far > 0.25 && !t.p.hold && t.p.tag > 0,
   tiles: (t) => t.p.alive && t.far >= 3,
   behind: ({ me }, fx) => doing(fx, "bank", me),
-  midnight: (t, fx) => { t.did ||= doing(fx, "nudge", t.me); return t.did && doing(fx, "midnight"); },
-  walkies: (t, fx) => { t.did ||= doing(fx, "throw", t.me); return t.did && fx.some((f) => f.k === "do" && (f.what === "leap" || f.what === "fell") && f.id !== t.me); },
+  // The one in your hands turned away from you, and now it points at somebody.
+  midnight: (t) => { const r = held(t); return !!r && t.far > 0.9 && t.sim.up().some(([id, q]) => id !== t.me && turned(Math.atan2(q.y - r.y, q.x - r.x), r.a) < 0.25); },
+  // First your sausage, and then their dog.
+  walkies: (t, fx) => t.far > 0 && fx.some((f) => f.k === "do" && (f.what === "leap" || f.what === "fell") && f.id !== t.me),
   shade: (t) => t.far > 0.8,
   swapshot: ({ me }, fx) => doing(fx, "shot", me) && doing(fx, "swap"),
   photo: ({ p }) => p.score > 0,
   lift: ({ p }) => p.score > 0,
-  tooslow: ({ me }, fx) => fx.some((f) => f.k === "greet" && (f.id === me || f.other === me) && f.points > 0),
+  tooslow: ({ me }, fx) => fx.some((f) => f.k === "greet" && f.kind === "five" && (f.id === me || f.other === me)),
 };
 /** What `far` counts, per step of the rules. */
-const FAR: { [K in MiniId]?: (t: Try, was: Player, dt: number) => number } = {
-  chairs: ({ p }, was) => Math.hypot(p.x - was.x, p.y - was.y),
-  tiles: ({ p }, was) => Math.max(0, p.meter - was.meter),
-  shade: ({ p }, _was, dt) => (p.tag === 1 ? dt : 0),
+const FAR: { [K in MiniId]?: (t: Try, dt: number, fx: readonly Fx[], cmd: Command) => number } = {
+  chairs: ({ p, was }, _dt, _fx, cmd) => (cmd.a ? Math.hypot(p.x - was.x, p.y - was.y) : 0),
+  cheers: ({ p, was }) => Math.max(0, p.meter - was.meter),
+  tiles: ({ p, was }) => (p.hold ? 0 : Math.max(0, p.meter - was.meter)),
+  // How far you turned the rocket in your hands.
+  midnight: (t) => { const r = held(t), a = t.was.a; t.was.a = r?.a ?? NaN; return r && !Number.isNaN(a) ? turned(r.a, a) : 0; },
+  walkies: ({ me }, _dt, fx) => (doing(fx, "throw", me) ? 1 : 0),
+  shade: ({ p }, dt) => (p.tag === 1 ? dt : 0),
 };
 
 /** Practice of the round that `live` is about to be. It never touches that. */
@@ -79,11 +69,10 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
   copy.modes[mode].countdown = 0;
   // Start in free fall, with time to steer before the red warning ring.
   if (id === "chute") { const C = copy.chute.main; C.wait = 0; C.high = Math.min(C.high, openingHeight(C, 0) + C.fall * (3.5 + C.openWarn)); }
-  if (id === "behind") copy.behind.main.quiet = 2;
-  let rng = rngFrom(42), t: Try | null = null, was = { x: 0, y: 0, meter: 0 } as Player, time = 0;
-  const [goal, tip] = WORDS[id], count = FAR[id];
+  if (id === "behind") copy.behind.main.quiet = 4;
+  let rng = rngFrom(42), t: Try | null = null, time = 0;
+  const count = FAR[id];
   return new Lesson<PartySim, Fx>(me, {
-    goal, tip,
     start(emit, used) {
       rng = rngFrom(42);
       const sim = used ?? new PartySim({ content: copy, rng: () => rng(), emit });
@@ -103,8 +92,7 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
       sim.tick(1 / 60);
       setUp(sim, me);
       const p = sim.state.players.get(me)!;
-      t = { sim, me, p, did: false, far: 0, at: 0 };
-      was = { x: p.x, y: p.y, meter: p.meter } as Player; time = sim.time;
+      t = { sim, me, p, far: 0, at: 0, last: -9, was: { x: p.x, y: p.y, meter: p.meter, tag: p.tag, a: NaN } }; time = sim.time;
       return sim;
     },
     over(sim) {
@@ -114,22 +102,29 @@ export function lessonOf(live: PartyState, content: Content, me: string, show: (
       if (p.alive && !(id === "chute" && p.tag >= LANDED)) t!.at = sim.time;
       return sim.time - t!.at > (p.alive ? 1.2 : SHOW);
     },
-    got(sim, fx) {
-      const { p } = t!;
-      if (count) t!.far += count(t!, was, sim.time - time);
-      was.x = p.x; was.y = p.y; was.meter = p.meter; time = sim.time;
-      return GOT[id](t!, fx);
+    got(sim, fx, cmd: Command) {
+      const t1 = t!, { p, was } = t1;
+      if (Math.hypot(cmd.mx, cmd.my) > 0.3 || cmd.a || cmd.b) t1.last = sim.time;
+      if (count) t1.far += count(t1, sim.time - time, fx, cmd);
+      const did = sim.time - t1.last < 4 && GOT[id](t1, fx);
+      was.x = p.x; was.y = p.y; was.meter = p.meter; was.tag = p.tag; time = sim.time;
+      return did;
     },
   }, show);
 }
 
-/** Put a target in reach and bring the first decision into the few seconds before 3, 2, 1. */
+/** Puts the first target a few steps away, in the middle of the picture, and keeps the others away from you. */
 function setUp(sim: PartySim, me: string): void {
-  const s = sim.state, c = sim.content, p = s.players.get(me)!, bot = sim.all()[1][1];
+  const s = sim.state, c = sim.content, r = s.r, p = s.players.get(me)!, bots = sim.all().filter(([id]) => id !== me).map(([, q]) => q), [bot] = bots;
   const things = (kind: string) => [...s.things.values()].filter((t) => t.kind === kind);
+  const put = (q: Player, x: number, y: number, to: { x: number; y: number }) => Object.assign(q, { x, y, aim: Math.atan2(to.y - y, to.x - x), mx: 0, my: 0, vx: 0, vy: 0 });
+  const mid = { x: 0, y: 0 };
+  // Everybody waits until you had a look.
+  sim.rest(LOOK);
   switch (sim.id) {
     case "rocket": {
-      const R = c.rocket.main, fuse = Math.min(R.fuseMax, 4.5);
+      const R = c.rocket.main, fuse = Math.min(R.fuseMax, LOOK + 4.5);
+      put(p, 0, r * 0.3, { x: 0, y: -r }); put(bot, 0, -r * 0.42, p); put(bots[1], -r * 0.7, -r * 0.1, p); put(bots[2], r * 0.7, -r * 0.1, p);
       sim.add("rocket", { x: p.x, y: p.y, owner: me, v: fuse, a: fuse, r: 0 });
       p.tag = TAPED;
       p.pace = R.carrierSpeed;
@@ -141,34 +136,41 @@ function setUp(sim: PartySim, me: string): void {
       sim.mini.step(B.fly);
       sim.mini.step(B.hot * 1.8);
       const snack = things("ball").find((t) => t.n === READY);
-      if (snack) Object.assign(p, { x: snack.x, y: snack.y + snack.r + sim.radius, aim: -Math.PI / 2 });
+      if (snack) { put(p, snack.x, snack.y + 3.2, snack); put(bots[2], r * 0.72, r * 0.5, mid); }
       break;
     }
+    case "magnets":
+      // One of the other colour, between you and the edge. The rest is out of reach.
+      put(p, r * 0.22, r * 0.3, { x: r, y: r * 0.3 }); put(bot, r * 0.7, r * 0.3, p);
+      put(bots[1], -r * 0.6, -r * 0.5, mid); put(bots[2], -r * 0.65, r * 0.35, mid);
+      break;
     case "sheep": {
       s.timer = c.sheep.main.calm + 0.1;
-      const sheep = things("sheep")[0];
-      Object.assign(sheep, { x: p.x * 0.8, y: p.y * 0.8, a: p.aim, n: CALM });
+      put(p, -r * 0.42, r * 0.25, { x: r, y: r * 0.25 }); put(bot, r * 0.66, r * 0.2, p);
+      Object.assign(things("sheep")[0], { x: -r * 0.05, y: r * 0.22, a: 0, n: CALM });
       break;
     }
     case "airlock": {
-      const bar = things("bar")[0];
-      Object.assign(p, { x: bar.x, y: bar.y + sim.radius + bar.r, aim: -Math.PI / 2 });
-      s.clock = 0.5;
+      const bar = things("bar").sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0];
+      put(p, bar.x, bar.y + 3, bar);
+      // Nobody else on yours.
+      bots.forEach((q, i) => put(q, bar.x + (i === 1 ? -4 : 4), bar.y + (i === 2 ? -2.6 : 0), mid));
+      s.clock = LOOK + 1.5;
       break;
     }
     case "chute":
       for (const [, q] of sim.up()) { q.vz = c.chute.main.fall; q.dashCd = 0; }
       break;
     case "blanket":
-      s.clock = Math.min(s.clock, 3);
+      s.clock = Math.max(s.clock, LOOK + 5);
       p.dashCd = 0;
       break;
     case "cheers": {
-      const tap = things("tap").find((t) => t.n)!;
-      const { x, y } = spout(tap);
-      Object.assign(p, { x, y, aim: tap.a });
-      Object.assign(bot, { x: x + Math.cos(tap.a) * 1.4, y: y + Math.sin(tap.a) * 1.4, meter: 0.8 });
-      s.clock = Math.min(s.clock, 4);
+      const tap = things("tap").find((t) => t.n)!, { x, y } = spout(tap), n = Math.cos(tap.a), m = Math.sin(tap.a), far = 3;
+      put(p, x + n * far - m * 0.6, y + m * far + n * 0.6, tap); p.meter = Math.min(p.meter, 0.1);
+      // They stay on the other side, at the other barrel.
+      bots.forEach((q, i) => put(q, -Math.sign(tap.x || 1) * r * (0.35 + i * 0.28), r * (0.45 - i * 0.3), mid));
+      s.clock = LOOK + 5;
       break;
     }
     case "tiles": {
@@ -176,43 +178,60 @@ function setUp(sim: PartySim, me: string): void {
       const gate = gateOf(s);
       if (gate) {
         for (const [, q] of sim.up()) { q.y = middle(4, 2).y; q.meter = 4; }
-        gate.v = 0.5;
+        gate.v = LOOK;
       }
       break;
     }
-    case "behind":
-      Object.assign(things("gold")[0], { x: p.x, y: p.y - 1.5 });
+    case "behind": {
+      put(p, r * 0.35, r * 0.42, { x: r * 0.35, y: -r });
+      Object.assign(things("gold")[0], { x: r * 0.35, y: -r * 0.05 });
       p.barrierCd = 0;
       break;
+    }
     case "midnight": {
+      // Your rocket points at you, and has somebody behind it.
       const t = things("rocket").find((t) => t.owner === me)!;
-      Object.assign(p, { x: t.x - Math.sin(t.a), y: t.y + Math.cos(t.a), aim: t.a - Math.PI / 2 });
-      s.clock = Math.min(s.clock, 3.5);
+      Object.assign(t, { x: 0, y: r * 0.05, a: Math.PI / 2 });
+      put(p, 0, r * 0.5, t); put(bot, 0, -r * 0.6, p); put(bots[1], -r * 0.7, 0, p); put(bots[2], r * 0.7, 0, p);
+      for (const o of things("rocket")) if (o !== t && Math.hypot(o.x, o.y) < 3.4) Object.assign(o, { x: -r * 0.55, y: r * 0.45 });
+      s.clock = LOOK + 4;
       break;
     }
+    case "walkies": {
+      // Your sausage lands on this side of the hole, and their dog is on the other side.
+      const h = things("hole")[0], W = c.walkies.main, near = h.x - h.r - 0.9 - W.far;
+      put(p, Math.max(-r * 0.8, near), h.y, h); put(bot, h.x + h.r + 3.4, h.y, h);
+      put(bots[1], r * 0.2, -r * 0.68, mid); put(bots[2], r * 0.2, r * 0.68, mid);
+      for (const d of things("dog")) { const q = s.players.get(d.owner); if (q) Object.assign(d, { x: q.x - 1.1, y: q.y + (q === p ? 0.4 : 0), a: Math.PI }); }
+      break;
+    }
+    case "shade": {
+      // Out in the sun, with a parasol a few steps away and nobody on it.
+      const t = things("parasol").sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))[0], at = shadowOf(t, s.clock, shadowLength(s, c.shade.main));
+      put(p, at.x - 3.6, at.y + 1.6, at); p.meter = 0;
+      put(bot, r * 0.7, r * 0.45, mid); put(bots[1], r * 0.75, -r * 0.35, mid); put(bots[2], -r * 0.8, -r * 0.3, mid);
+      break;
+    }
+    case "swapshot":
+      put(p, -r * 0.36, r * 0.12, { x: r, y: r * 0.12 }); put(bot, r * 0.42, r * 0.12, p);
+      break;
     case "photo":
-      s.clock = Math.min(s.clock, 4);
+      // The easiest wish: walk in and jump at the flash.
+      things("frame")[0].v = JUMP;
+      s.clock = LOOK + 3.5;
       break;
     case "lift": {
       const lift = things("lift")[0];
-      Object.assign(p, { x: lift.x, y: lift.y + cab(lift).hy + sim.radius });
-      Object.assign(bot, { x: p.x, y: p.y - c.lift.main.reach * 0.8 });
-      s.clock = Math.min(s.clock, 3);
+      // There is room for you, also when somebody else gets in.
+      lift.n = Math.max(lift.n, 3);
+      put(p, lift.x, lift.y + cab(lift).hy + 2.8, lift);
+      bots.forEach((q, i) => put(q, lift.x + (i === 1 ? -1 : 1) * r * (i ? 0.62 : 0.78), lift.y + r * (i === 2 ? 0.75 : 0.4), lift));
+      s.clock = LOOK + 3;
       break;
     }
     case "tooslow":
-      Object.assign(p, { x: -1.3, y: 0, aim: 0 });
-      Object.assign(bot, { x: 1.3, y: 0, aim: Math.PI });
-      break;
-    case "magnets":
-      // Two pairs, clear of the bumpers, with room to recoil on a flip.
-      sim.all().forEach(([, q], i) => {
-        Object.assign(q, { x: i % 2 ? -1 : 1, y: (i < 2 ? 1 : -1) * s.r * 0.4,
-          aim: i % 2 ? 0 : Math.PI, vx: 0, vy: 0 });
-      });
-      break;
-    case "shade":
-      Object.assign(bot, { x: p.x + Math.cos(p.aim) * 1.4, y: p.y + Math.sin(p.aim) * 1.4 });
+      put(p, -r * 0.5, r * 0.08, { x: r, y: r * 0.08 }); put(bot, r * 0.45, r * 0.08, p);
+      put(bots[1], -r * 0.4, -r * 0.65, mid); put(bots[2], r * 0.3, -r * 0.7, mid);
       break;
   }
 }

@@ -1,9 +1,11 @@
 import { expect, it } from "vitest";
+import { LOOK } from "../../../core/shared/practice.ts";
 import { rngFrom } from "../../../core/shared/random.ts";
+import { human, newBrain, newHands } from "../bots.ts";
 import { defaultContent } from "../library.ts";
 import { lessonOf } from "../practice.ts";
 import { FALLING, OPEN, openingHeight } from "../rules/chute.ts";
-import { IDLE, type Fx } from "../schema.ts";
+import { IDLE, type Command, type Fx } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
 const dt = 1 / 60, me = "local";
@@ -33,32 +35,56 @@ it.each(Object.keys(defaultContent().modes))("%s accepts input immediately and l
   expect(self().a).not.toBe(live.state.players.get(me)!.a);
   expect(play.sim.content.world.main).not.toBe(live.content.world.main);
   expect(play.sim.state.toJSON()).toEqual(idle.sim.state.toJSON());
-  play.step({ ...IDLE, a: mode !== "rocket", b: mode === "rocket" }, dt);
+  play.step({ mx: 0.6, my: -0.4, a: mode !== "rocket", b: mode === "rocket" }, dt);
   idle.step(IDLE, dt);
   expect(self().toJSON()).not.toEqual(idle.sim.state.players.get(me)!.toJSON());
 
-  for (let i = 1; i < 348; i++) {
-    play.step({ mx: Math.cos(i * dt), my: Math.sin(i * dt), a: i % 60 < 30, b: i % 72 < 24 }, dt);
-    if (!self().alive || play.sim.state.phase !== "playing") throw new Error(`Practice stopped at step ${i}`);
-  }
+  for (let i = 1; i < 1500; i++) play.step({ mx: Math.cos(i * dt), my: Math.sin(i * dt), a: i % 60 < 30, b: i % 72 < 24 }, dt);
+  expect(play.sim.state.phase).toBe("playing");
   for (const p of play.sim.state.players.values()) expect(Number.isFinite(p.x + p.y + p.z + p.score)).toBe(true);
   expect(JSON.stringify(live.state)).toBe(before);
   expect(live.content).toEqual(settings);
 });
 
-it("gives a fresh try after losing a life or reaching results", () => {
-  const live = countdown("rocket"), play = lessonOf(live.state, live.content, me, () => {});
-  const initial = play.sim.state.toJSON();
-  const p = play.sim.state.players.get(me)!;
-  p.score = 27;
-  p.alive = false;
-  p.lives = 0;
-  play.step(IDLE, dt);
-  expect(play.sim.state.toJSON()).toEqual(initial);
-  play.sim.state.phase = "results";
-  play.sim.state.timer = 3;
-  play.step(IDLE, dt);
-  expect(play.sim.state.toJSON()).toEqual(initial);
+/** Somebody who gets it: the computer player at its best. Two of them do not do the one thing by themselves. */
+function good(play: ReturnType<typeof lessonOf>) {
+  const brain = newBrain(), hands = newHands(), rng = rngFrom(3), sim = play.sim, mode = sim.state.mode;
+  return (time: number): Command => {
+    const p = sim.state.players.get(me)!;
+    if (mode === "magnets") return { ...IDLE, a: time > 2.6 && time < 2.7 };
+    if (mode === "blanket") return { mx: 1, my: 0, a: Math.round(time * 60) % 22 < 4, b: false };
+    if (mode === "chute") { const t = [...sim.state.things.values()].find((o) => o.kind === "target")!, x = t.x - p.x, y = t.y - p.y, d = Math.max(1, Math.hypot(x, y)); return { mx: x / d, my: y / d, a: p.z < openingHeight(sim.content.chute.main, 0) + 2, b: false }; }
+    return human(hands, brain, { skill: 1, reaction: 0.1, delay: 0.1, slip: 0, wobble: 0 }, dt, rng, () => { if (p.alive) sim.mini.bot(me, p, brain, 1); });
+  };
+}
+const MODES = Object.keys(defaultContent().modes);
+it.each(MODES)("%s: whoever does it gets it soon, and whoever does nothing never does", (mode) => {
+  const live = countdown(mode), idle = lessonOf(live.state, live.content, me, () => {}), play = lessonOf(live.state, live.content, me, () => {}), hands = good(play);
+  for (let i = 0; i < 40 * 60; i++) idle.step(IDLE, dt);
+  expect(idle.got).toBe(false);
+  let i = 0; while (!play.got && i < 12 * 60) play.step(hands(i++ * dt), dt);
+  expect(play.got).toBe(true);
+});
+it.each(MODES)("%s: first you can have a look", (mode) => {
+  const live = countdown(mode), play = lessonOf(live.state, live.content, me, () => {}), s = play.sim.state, p = s.players.get(me)!;
+  const others = [...s.players].filter(([id]) => id !== me).map(([, q]) => q), at = others.map((q) => [q.x, q.y]);
+  // In bed, on the glass, in the air and in the photo everybody belongs together. On an office chair they are at the start.
+  if (!["blanket", "tiles", "chute", "photo", "chairs"].includes(mode)) for (const q of others) expect(Math.hypot(q.x - p.x, q.y - p.y)).toBeGreaterThan(2.9);
+  for (let i = 0; i < (LOOK - 0.1) * 60; i++) play.step(IDLE, dt);
+  expect(p.alive).toBe(true); expect(play.tries).toBe(0);
+  if (!["blanket", "tiles", "chute", "photo", "chairs", "magnets"].includes(mode)) others.forEach((q, i) => expect(Math.hypot(q.x - at[i][0], q.y - at[i][1])).toBeLessThan(1));
+});
+
+it("begins again right after you fall, and keeps what you got", () => {
+  const live = countdown("rocket"), play = lessonOf(live.state, live.content, me, () => {}), { sim } = play, first = JSON.stringify(sim.state);
+  play.got = true;
+  Object.assign(sim.state.players.get(me)!, { alive: false, lives: 0 });
+  for (let i = 0; i < 36; i++) play.step(IDLE, dt);
+  expect(play.tries).toBe(1); expect(play.got).toBe(true);
+  // The same objects, so everything on the screen can stay.
+  expect(play.sim).toBe(sim); expect(sim.state.players.get(me)!.alive).toBe(true);
+  play.sim.state.phase = "results"; play.step(IDLE, dt);
+  expect(play.tries).toBe(2); expect(JSON.parse(JSON.stringify(sim.state)).phase).toBe(JSON.parse(first).phase);
 });
 
 it("reaches the red warning ring and lets the player open in time", () => {
@@ -70,13 +96,6 @@ it("reaches the red warning ring and lets the player open in time", () => {
   expect(p.z).toBeLessThanOrEqual(openingHeight(c, 0) + p.vz * c.openWarn);
   play.step({ ...IDLE, a: true }, dt);
   expect(p.tag).toBe(OPEN);
-});
-
-it("puts a high five within reach in Too Slow", () => {
-  const live = countdown("tooslow"), fx: Fx[] = [];
-  const play = lessonOf(live.state, live.content, me, (f) => fx.push(f));
-  for (let i = 0; i < 150; i++) play.step({ ...IDLE, a: true }, dt);
-  expect(fx.some((f) => f.k === "greet" && (f.id === me || f.other === me))).toBe(true);
 });
 
 it("keeps a custom round playable when the small-party floor would miss the spawn points", () => {
