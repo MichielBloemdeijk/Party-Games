@@ -8,7 +8,7 @@ import type { Burst } from "./suns.ts";
 
 /** The galaxy at one moment. One character per system, in base 36. */
 export interface Snap { owners: string; ships: string; builds: string; wrecks: string }
-export interface Flight { by: number; from: number; to: number; strength: number; /** Into a system of somebody else, or of nobody. */ claim: boolean; /** What is left of it. 0 = destroyed. */ left: number; won: boolean; /** Through a wormhole. */ jump?: boolean }
+export interface Flight { by: number; from: number; to: number; strength: number; /** Into a system of somebody else, or of nobody. */ claim: boolean; /** What is left of it. 0 = destroyed. */ left: number; won: boolean; /** Through a wormhole. */ jump?: boolean; /** New, and straight into another system. */ fresh?: boolean }
 export interface Side { by: number; from: number; strength: number; left: number }
 export interface Fight {
   at: number; sides: Side[];

@@ -370,7 +370,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     if (before) {
       const film: Film = { round: s.round, before: before.snap, after: snap(s), fights, bursts, cards, settled, falls, flights: flights.map((f) => {
         const claim = claims.find((c) => c.by === f.by && c.to === f.to), fate = claim && fates.get(claim), last = !!claim;
-        return { by: f.by, from: f.from, to: f.to, strength: f.n, claim: last, left: last ? fate?.left ?? 0 : f.n, won: !last || !!fate?.won, ...(f.jump ? { jump: true } : {}) };
+        return { by: f.by, from: f.from, to: f.to, strength: f.n, claim: last, left: last ? fate?.left ?? 0 : f.n, won: !last || !!fate?.won, ...(f.jump ? { jump: true } : {}), ...(f.fresh ? { fresh: true } : {}) };
       }) };
       this.film = parts(film, this.content).all;
       this.emit({ k: "film", ...film });
