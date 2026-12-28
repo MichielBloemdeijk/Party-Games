@@ -1,0 +1,53 @@
+import * as THREE from "three";
+import { height, spot, within, type Kind } from "../road.ts";
+import type { World } from "../spec.ts";
+
+const STEP = 2, BEFORE = 120;
+const smooth = (t: number) => { const k = Math.max(0, Math.min(1, t)); return k * k * (3 - 2 * k); };
+/** Smooth noise between -1 and 1. */
+export const noise = (x: number, y: number): number => Math.sin(x * 0.051 + Math.sin(y * 0.043) * 1.7) * 0.5 + Math.sin(y * 0.067 + x * 0.023 + 2.1) * 0.3 + Math.sin(x * 0.131 - y * 0.117) * 0.2;
+/** Always the same number between 0 and 1 for the same place. */
+export const luck = (n: number, k = 0): number => { const s = Math.sin(n * 127.1 + k * 311.7) * 43758.5453; return s - Math.floor(s); };
+
+/** The rules know a straight road. This bends it through the landscape: only what you see, never what happens. */
+export class Path {
+  private table: { x: number; z: number; a: number }[] = [];
+  route: string;
+  readonly seed: number;
+  private W: World;
+  private coast: boolean;
+
+  constructor(seed: number, route: string, W: World, coast: boolean) { this.seed = seed; this.route = route; this.W = W; this.coast = coast; }
+
+  private node(i: number) {
+    while (this.table.length <= i) {
+      const n = this.table.length, x = n * STEP - BEFORE, l = this.table[n - 1], a = Math.sin(x * 0.0067 + this.seed) * 0.42 + Math.sin(x * 0.0151 + this.seed * 1.7) * 0.2;
+      this.table.push(l ? { x: l.x + Math.cos(l.a) * STEP, z: l.z + Math.sin(l.a) * STEP, a } : { x: 0, z: 0, a });
+    }
+    return this.table[i];
+  }
+  /** The direction of the road, as an angle from the x-axis to the z-axis. */
+  turn(x: number): number { const t = Math.max(0, (x + BEFORE) / STEP), i = Math.floor(t), a = this.node(i).a; return a + (this.node(i + 1).a - a) * (t - i); }
+  /** From a place on the road to a place in the world. */
+  at(x: number, y: number, z = 0, out = new THREE.Vector3()): THREE.Vector3 {
+    const t = (x + BEFORE) / STEP, i = Math.max(0, Math.floor(t)), n = this.node(i), a = this.turn(x), d = (t - i) * STEP;
+    return out.set(n.x + Math.cos(n.a) * d - Math.sin(a) * y, this.h(x) + z, n.z + Math.sin(n.a) * d + Math.cos(a) * y);
+  }
+  h(x: number): number { return height(this.route, this.W, Math.max(0, x)); }
+  kind(x: number): Kind { return spot(this.route, this.W, x).kind; }
+
+  /** 0 on normal ground, 1 where the river is. */
+  river(x: number): number { const s = spot(this.route, this.W, x), L = this.W.part; return s.kind === "bridge" ? smooth((s.u - 0.28 * L + 1) / 5) * smooth((0.72 * L + 1 - s.u) / 5) : 0; }
+  /** 0 outside, 1 inside of a tunnel. */
+  dark(x: number, soft = 3): number { const s = spot(this.route, this.W, x), L = this.W.part; return s.kind === "tunnel" ? smooth((s.u - 0.2 * L + soft) / (soft * 2)) * smooth((0.86 * L + soft - s.u) / (soft * 2)) : 0; }
+  inTunnel(x: number): boolean { return within(spot(this.route, this.W, x), "tunnel", this.W); }
+
+  /** How high the land is, next to the road too. Relative to the road itself. */
+  land(x: number, y: number): number {
+    const a = Math.abs(y), out = a - this.W.half - this.W.verge, side = y > 0 ? 1 : -1, open = 1 - this.river(x);
+    let h = out > 0 ? smooth(out / 34) * (noise(x, y) * 9 + 4) + noise(x * 5, y * 5) * 0.25 * smooth(out / 4) : -0.02;
+    if (this.coast && side > 0 && out > -0.5) h = -smooth((out + 0.5) / 15) * (this.h(x) + 9) + smooth(out / 3) * noise(x * 4, y * 3) * 0.3;
+    if (a > this.W.half + 0.5) h += this.dark(x, 2.5) * smooth((a - this.W.half - 0.5) / 2.4) * (9 + noise(x * 2, y) * 2);
+    return h * (0.4 + 0.6 * open) - (1 - open) * 9;
+  }
+}

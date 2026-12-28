@@ -1,0 +1,95 @@
+/* On top of core/client/style.css */
+#game { cursor: default; }
+#info { background: none; padding: 0; display: flex; gap: 6px; }
+#info button { background: var(--bg); }
+#banner { pointer-events: none; }
+#banner small { color: #fff; font-size: 19px; text-shadow: 0 1px 5px #000, 0 0 2px #000; white-space: pre-wrap; }
+#banner small.danger { color: #ff9a7a; }
+body.mirror #banner { top: calc(var(--mirror) + 10px); }
+#news { position: absolute; left: 50%; top: calc(11% + 56px); translate: -50% 0; padding: 9px 20px 10px; border-radius: 12px; background: var(--bg); text-align: center; opacity: 0; max-width: calc(100vw - 28px); }
+body.mirror #news { top: calc(var(--mirror) + 48px); }
+#news b { display: block; font-size: 25px; font-weight: 850; letter-spacing: -.01em; color: var(--accent); }
+#news small { font-size: 15.5px; font-weight: 600; }
+#news.bad b { color: #ff8a7a; }
+#intro { position: absolute; left: 50%; top: calc(11% + 62px); translate: -50% 0; width: min(600px, calc(100vw - 28px)); padding: 14px 18px 16px; border-radius: 12px; background: var(--bg); text-align: center; }
+#intro[hidden], #order[hidden], #line[hidden], #self[hidden] { display: none; }
+#intro h1 { margin: 0 0 4px; font-size: 32px; font-weight: 850; letter-spacing: -.02em; color: var(--accent); }
+#intro p { margin: 0 0 12px; font-size: 18px; font-weight: 600; }
+.how { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 16px; font-weight: 700; }
+.how kbd, #keys kbd { font: inherit; font-weight: 700; margin-right: 7px; padding: 2px 8px; border-radius: 6px; background: #2b3552; color: var(--accent); }
+#keys { position: absolute; left: 50%; bottom: 14px; translate: -50% 0; display: flex; gap: 14px; padding: 8px 14px; border-radius: 9px; background: var(--bg); font-weight: 700; white-space: nowrap; }
+#keys:empty { display: none; }
+#feed { bottom: auto; top: 86px; right: 14px; font-size: 13.5px; }
+#feed div { display: flex; gap: 5px; align-items: center; justify-content: flex-end; }
+
+.ico { display: inline-block; width: 13px; height: 13px; }
+.ico svg { display: block; width: 100%; height: 100%; filter: drop-shadow(0 1px 1px #000a); }
+.ico.heart { fill: #ff6f91; } .ico.card { fill: #ffd23c; } .ico.snake { fill: #8fe06a; } .ico.water { fill: #8fd8ff; } .ico.food { fill: #f2b87a; }
+.ico.card.empty { fill: none; stroke: #ffffff77; stroke-width: 2.4; }
+
+/* Who is how far from the bus */
+#line { position: absolute; right: 12px; top: 12px; width: 268px; padding: 9px 12px 7px; border-radius: 9px; background: var(--bg); }
+.track { position: relative; height: 16px; }
+.track::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 3px; border-radius: 2px; background: linear-gradient(90deg, #ff5a4a, #4a536b 32%); }
+.track i { position: absolute; top: 3px; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; box-shadow: 0 0 0 1.5px #161b29; }
+.track i.me { top: 0; width: 17px; height: 17px; margin-left: -8px; border: 2.5px solid #fff; z-index: 1; }
+.track .bus { position: absolute; left: -3px; top: 1px; width: 20px; height: 13px; border-radius: 3px; background: linear-gradient(#ffe2a0 0 50%, #c2413a 0); box-shadow: 0 0 0 1.5px #161b29; z-index: 1; }
+.way { position: relative; margin-top: 7px; padding-top: 5px; font-size: 12px; font-weight: 600; color: var(--dim); text-align: center; }
+.way::before, .way i { content: ""; position: absolute; left: 0; top: 0; height: 3px; border-radius: 2px; width: 100%; background: #2f3850; }
+.way i { background: var(--accent); }
+
+/* Your own legs */
+#self { position: absolute; left: 14px; bottom: 14px; width: 250px; padding: 8px 10px; border-radius: 10px; background: var(--bg); }
+#self .legs { position: relative; height: 18px; border-radius: 6px; background: #2b3247; overflow: hidden; }
+#self .legs i { position: absolute; inset: 0 auto 0 0; background: #6fdc8c; border-radius: 6px; transition: width .2s; }
+#self .legs.mid i { background: #ffd166; } #self .legs.low i { background: #ff6b5a; animation: low .5s infinite alternate; }
+@keyframes low { to { opacity: .55; } }
+#self .legs b { position: relative; display: block; font-size: 12px; line-height: 18px; text-align: center; color: #fff; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+.pips { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin: 5px 0; }
+.pips i { height: 4px; border-radius: 2px; background: #3a435c; } .pips i.on { background: var(--accent); }
+.own { display: flex; gap: 4px; align-items: center; height: 18px; } .own .ico { width: 17px; height: 17px; } .own .gap { flex: 1; }
+
+.plate { display: flex; align-items: center; gap: 3px; }
+.plate .tags { display: flex; gap: 1px; }
+.plate .tags:empty { display: none; }
+/* You, also when somebody or something is in front of you */
+.pin { border: 7px solid transparent; border-top: 9px solid; border-bottom: 0; filter: drop-shadow(0 0 1.5px #fff) drop-shadow(0 1px 1px #000); }
+.plate.legs1 span { color: #ffe08a; } .plate.legs2 span { color: #ff9a8a; } .plate.away { opacity: .8; font-size: 11px; } .plate.away span { color: #d5dcf0; }
+.talk { position: absolute; left: 0; top: 0; padding: 4px 9px; border-radius: 9px; background: #fffaf0; color: #2b2230; font-size: 13px; font-weight: 700; white-space: nowrap; }
+#order { position: absolute; left: 50%; top: calc(11% + 62px); translate: -50% 0; display: grid; grid-template-rows: repeat(6, auto); grid-auto-flow: column; gap: 5px 26px; padding: 12px 18px; border-radius: 12px; background: var(--bg); font-size: 17px; font-weight: 700; }
+#order div { display: grid; grid-template-columns: 38px 12px 1fr auto; gap: 8px; align-items: center; white-space: nowrap; }
+#order i { width: 12px; height: 12px; border-radius: 3px; }
+#order b { color: var(--dim); text-align: right; } #order em { font-style: normal; font-weight: 600; font-size: 13px; color: var(--dim); }
+#order div:first-child b, #order .me span { color: var(--accent); }
+
+.act.one { width: 96px; height: 96px; right: calc(var(--right) + 4px); bottom: calc(var(--bottom) + 12px); font-size: 16px; text-align: center; }
+.act.two { width: 74px; height: 74px; right: calc(var(--right) + 106px); bottom: calc(var(--bottom) + 44px); font-size: 14px; }
+.act.three { width: 74px; height: 74px; right: calc(var(--right) + 30px); bottom: calc(var(--bottom) + 116px); font-size: 13px; text-align: center; line-height: 1.1; }
+body.touch #keys { display: none; }
+body.touch .plate { font-size: 11px; }
+body.touch #feed { left: auto; right: max(12px, env(safe-area-inset-right)); top: 72px; text-align: right; }
+body.touch #self { bottom: auto; left: 12px; top: 58px; width: 158px; padding: 6px 8px; }
+body.touch #info button { min-height: 38px; font-size: 14px; }
+body.touch #info button::after { content: none; }
+body.touch #info .key { display: none; }
+@media (max-width: 900px) { #feed { font-size: 12px; top: 84px; } #line { width: 200px; padding: 7px 10px 5px; } }
+@media (max-width: 560px) {
+  #intro h1 { font-size: 26px; } #intro p { font-size: 16px; }
+  #order { font-size: 15px; gap: 5px 14px; padding: 10px 12px; grid-template-rows: none; grid-auto-flow: row; }
+  #banner { top: 118px; font-size: 34px; } #banner small { font-size: 16px; padding: 0 12px; }
+  #intro, #order { top: 176px; }
+  #news b { font-size: 20px; } #news small { font-size: 14px; } #news { width: max-content; }
+  #line { left: auto; width: calc(100vw - 218px); max-width: 230px; padding: 7px 8px 5px; top: 8px; } .way { font-size: 11px; white-space: nowrap; } #info { top: 8px; left: 8px; } #info button { padding: 6px 9px; }
+  body.touch #self { left: 8px; top: calc(var(--mirror) + 8px); width: 128px; }
+  body.mirror #banner { top: calc(var(--mirror) + 74px); }
+  body.mirror #news { top: calc(var(--mirror) + 104px); }
+  body.touch #feed { top: calc(var(--mirror) + 8px); right: 8px; max-width: 58vw; font-size: 11.5px; }
+}
+@media (max-height: 520px) {
+  #banner { top: 5%; font-size: 32px; } #banner small { font-size: 16px; } #intro, #order { top: calc(5% + 44px); padding: 8px 14px 10px; } #intro h1 { font-size: 22px; } #intro p { font-size: 15px; margin-bottom: 8px; }
+  #order { grid-template-rows: repeat(4, auto); font-size: 15px; }
+  body.mirror #banner { top: calc(var(--mirror) + 4px); }
+  body.mirror #news { top: calc(var(--mirror) + 30px); padding: 6px 14px; } #news b { font-size: 19px; } #news small { font-size: 13.5px; }
+}
+/* Leaves the winner in view */
+@media (min-width: 901px) { #order { left: 24px; top: 74px; translate: none; grid-template-rows: none; grid-auto-flow: row; } }
