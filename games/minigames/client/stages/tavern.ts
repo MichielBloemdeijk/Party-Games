@@ -159,7 +159,8 @@ export function crowd(list: Person[], small = false): { mesh: THREE.Mesh; cheer:
     const right = new THREE.Vector3(1, 0, 0).transformDirection(base), front = new THREE.Vector3(0, 0, 1).transformDirection(base), hip = sit ? 0.52 : pose === "float" ? 0.1 : 0.62, bounce = dance ? 0.1 : 0;
     // way: how far it swings by itself, how far for a cheer, when, and how fast.
     const add = (geo: THREE.BufferGeometry, color: string, x: number, y: number, z: number, sx: number, sy = sx, sz = sx, rx = 0, rz = 0, pivot?: [number, number, number], way: [number, number, number, number] = [0, 0, 0, 0], axis = right) => {
-      const p = geo.index ? geo.toNonIndexed() : geo.clone(), count = p.getAttribute("position").count, c = new THREE.Color(color), col = new Float32Array(count * 3), pv = new Float32Array(count * 4), ax = new Float32Array(count * 3), wy = new Float32Array(count * 4), at = new THREE.Vector3(...(pivot ?? [0, 0, 0])).applyMatrix4(base);
+      // Keep the triangle indices so neighbouring faces share the same animation data.
+      const p = new THREE.BufferGeometry().copy(geo), count = p.getAttribute("position").count, c = new THREE.Color(color), col = new Float32Array(count * 3), pv = new Float32Array(count * 4), ax = new Float32Array(count * 3), wy = new Float32Array(count * 4), at = new THREE.Vector3(...(pivot ?? [0, 0, 0])).applyMatrix4(base);
       for (const k of Object.keys(p.attributes)) if (k !== "position" && k !== "normal") p.deleteAttribute(k);
       p.applyMatrix4(m.compose(new THREE.Vector3(x, y, z), q.setFromEuler(e.set(rx, 0, rz)), new THREE.Vector3(sx, sy, sz)).premultiply(base));
       for (let i = 0; i < count; i++) { col.set([c.r, c.g, c.b], i * 3); pv.set([at.x, at.y, at.z, y > 0.35 || sit ? bounce : 0], i * 4); ax.set([axis.x, axis.y, axis.z], i * 3); wy.set(way, i * 4); }
