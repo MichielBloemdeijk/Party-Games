@@ -280,7 +280,7 @@ export class Menu {
       el("div", { className: "kinds" }, ...Object.entries(content.classes).map(([id, c], i) => el("button", { className: "kind" + (id === self.cls ? " on" : ""), onclick: () => { menuSounds.wear(i); act.profile({ cls: id }); } }, el("b", {}, c.name), el("span", {}, describeClass(c, content)))))]));
 
     // ---- everybody
-    this.part("join", [state.joinUrl], () => (state.joinUrl ? [invite(state.joinUrl)] : []));
+    this.part("join", [state.joinUrl], () => (state.joinUrl ? [invite(state.joinUrl + GAMES[this.opts.game].path)] : []));
     this.part("last", [lobby, state.winner], () => (lobby && state.winner ? [badge(CROWN, "crown"), `${state.winner}`] : []));
     const order = [...players].sort((a, b) => Number(a.bot) - Number(b.bot));
     if (!pause && this.lounge) this.lounge.sync(order.map((p): Someone => ({ id: ids.get(p)!, name: p.name, host: p.host, color: colorOf(p), skin: skinOf(content, p), team: p.team, bot: p.bot, me: p === self, ready: lobby && p.ready && !p.host && !p.bot })), teamCount);

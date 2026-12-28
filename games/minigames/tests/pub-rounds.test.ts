@@ -48,6 +48,55 @@ describe("Cheers at the tap", () => {
     expect(people.map((p) => p.meter)).toEqual(people.map(() => C.start * (1 - C.drink)));
   });
 
+  function contest(runner: number, last = false) {
+    const g = round("cheers", 2), C = g.sim.content.cheers.main;
+    if (last) {
+      g.s.beat = C.toasts - 2; g.s.clock = 0.01;
+      g.run(Math.ceil(C.party * 60) + 5);
+    }
+    const tap = g.things().find((t) => t.kind === "tap" && t.n)!, at = spout(tap);
+    const x = Math.cos(tap.a), y = Math.sin(tap.a), p = g.people[runner], q = g.people[1 - runner];
+    Object.assign(q, { x: at.x, y: at.y, meter: 0.3 });
+    Object.assign(p, { x: at.x + x * 1.1, y: at.y + y * 1.1, meter: 0 });
+    g.run(1);
+    expect(tap.owner).toBe(`f${1 - runner}`);
+    return { ...g, C, tap, at, p, q, x, y };
+  }
+
+  it.each([0, 1])("lets empty-handed runner %i shove the first arrival sideways and take either kind of tap", (runner) => {
+    for (const last of [false, true]) {
+      const { sim, s, events, run, C, tap, at, p, q, x, y } = contest(runner, last);
+      for (let frame = 0; frame < 12; frame++) {
+        for (const id of s.players.keys()) sim.apply(id, id === `f${runner}` ? { ...IDLE, mx: -x, my: -y } : IDLE, 1 / 60);
+        sim.tick(1 / 60);
+      }
+      run(20);
+      expect(events.filter((e) => e.k === "do" && e.what === "shoulder")).toHaveLength(1);
+      expect(Math.hypot(q.x - at.x, q.y - at.y)).toBeGreaterThan(C.tapRange);
+      expect(tap.owner).toBe(`f${runner}`);
+      expect(p.meter).toBeGreaterThan(0);
+    }
+  });
+
+  it("slows a crowded pour until the other glass leaves", () => {
+    const { run, C, p, q, tap } = contest(0);
+    const before = q.meter;
+    run(240);
+    expect(tap.v).toBe(2);
+    expect(q.meter - before).toBeCloseTo(4 * C.fill * C.crowded);
+    p.x = p.y = 0;
+    const alone = q.meter;
+    run(60);
+    expect(q.meter - alone).toBeCloseTo(C.fill);
+  });
+
+  it("also clears the tap on a head-on clink instead of pinning the drinker against the barrel", () => {
+    const { run, C, p, q, at } = contest(0);
+    p.meter = C.least;
+    run(30, true);
+    expect(Math.hypot(q.x - at.x, q.y - at.y)).toBeGreaterThan(C.tapRange);
+  });
+
   it("only fills a glass once its owner stops trying to clink", () => {
     const { sim, run, people: [p], things } = round("cheers");
     const a = spout(things().find((t) => t.kind === "tap" && t.n)!);
