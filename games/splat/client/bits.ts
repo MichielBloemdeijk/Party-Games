@@ -36,7 +36,8 @@ export class Bits {
       if (t) this.uv.push(t.getX(k), t.getY(k)); else this.uv.push(0, 0);
     }
     if (solid === NONE) for (let i = 0; i < count; i++) this.paint.push(0, 0);
-    else for (let i = first; i < this.at.length; i += 9) this.work.map(solid, this.at, i, this.paint);
+    // Leaves lie every way, so for those the side of the hedge counts and not that of the leaf.
+    else for (let i = first; i < this.at.length; i += 9) this.work.map(solid, this.at, i, this.paint, g.userData.byNormal ? this.up : undefined);
     return this;
   }
   /** A pole between two points. */

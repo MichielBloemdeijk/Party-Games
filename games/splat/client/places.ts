@@ -10,6 +10,7 @@ import { TREE } from "../level.ts";
 import type { LevelDef } from "../spec.ts";
 import { wedge, bevel, puck } from "./bits.ts";
 import type { Builder, Stuff } from "./builder.ts";
+import { hedgeShapes, logShape, pines, trunkShape } from "./plants.ts";
 
 /** What moves in the background. */
 export interface Alive { update(dt: number, t: number, smoke: (x: number, y: number, z: number, n: number, color: string, size: number) => void): void }
@@ -49,7 +50,7 @@ function cones(b: Builder, spots: [number, number][]): void { for (const [x, z] 
 const BOXES = ["#2f7f86", "#b8503c", "#d9a441", "#35568c", "#8d9aa8", "#7a4a63", "#4f8a62"];
 const harbour: PlaceKind = {
   mood: "dusk", old: 26,
-  options: { look: { key: "#ffbe86", power: 4.4, from: [-0.62, 0.52, -0.46], sky: "#a9b4f2", ground: "#8c6f7c", fill: 1.55, haze: "#f3ab92", hazeFrom: 42, hazeTo: 175, top: "#46509e", mid: "#c77aa0", horizon: "#ffc487", clouds: 0.75, stars: 0.1 }, grade: { tilt: 0 } },
+  options: { look: { key: "#ffbe86", power: 4.4, from: [-0.62, 0.52, -0.46], sky: "#a4b6f6", ground: "#6f6a86", fill: 1.6, haze: "#b79ac4", hazeFrom: 50, hazeTo: 200, top: "#3d4c9c", mid: "#a684bd", horizon: "#f6b99a", clouds: 0.75, stars: 0.1 }, grade: { tilt: 0 } },
   build(b, phone) {
     const { f, l } = b, { hx, hy } = f, lights = new Lamps(24); b.root.add(lights.obj);
     b.floor("tar", -hx, -hy, hx, hy, l.floorColor, -1); b.ring("tar", [9, 7.5, 26, 24], b.tone(l.floorColor, -0.03));
@@ -79,7 +80,7 @@ const harbour: PlaceKind = {
           for (let i = 0; i < 3; i++) put("fabric", bevel(along ? 0.05 : p.w + 0.01, 0.17, along ? p.d + 0.01 : 0.05, 0.02), p.u + (along ? (i - 1) * p.w * 0.32 : 0), p.y + p.h - 0.082, p.v + (along ? 0 : (i - 1) * p.d * 0.32), "#ece2c8");
         } else {
           b.container(put, p.u, p.v, p.y, p.w, p.h, p.d, c);
-          if (k < 2) for (const side of [1, 3]) if (s.w > 1.9) b.sign(s, side, b.pick(["splatline", "drip", "blot", "drop"] as const), p.u * (side === 1 ? 1 : -1), p.y + p.h * 0.62, 0.62, "#f6f0e4");
+          if (k < 2) for (const side of [1, 3]) if (s.w > 1.9 && (side === 1 ? p.v > 0 || p.d >= s.d - 0.1 : p.v <= 0.1)) b.sign(s, side, b.pick(["splatline", "drip", "blot", "drop"] as const), p.u * (side === 1 ? 1 : -1), p.y + p.h * 0.62, 0.62, "#f6f0e4");
         }
       });
       if (b.rnd() < 0.5) b.sign(s, 1, b.pick(["tag2", "face", "star"] as const), (b.rnd() - 0.5) * s.w * 0.4, s.z0 + high * 0.4, Math.min(high * 0.7, 1.5));
@@ -296,17 +297,10 @@ const roofs: PlaceKind = {
 
 // ---------------------------------------------------------------- an old village, and a camp in the woods
 
-/** Bushes in the shape of a wall, for every hedge on the field. */
+/** Every hedge on the field: a round body, and leaves all over it that take paint too. */
 function hedges(b: Builder, colors: TreeColors, phone: boolean): void {
-  const at: { x: number; y: number; z: number; size: number; turn: number }[] = [];
-  for (const s of b.f.solids) if (s.look === "hedge") {
-    // A box inside, so that nobody sees through it.
-    b.on("grass", s, bevel(s.w - 0.3, s.z1 - 0.1, s.d - 0.3, 0.12), 0, (s.z1 - 0.1) / 2, 0, colors.dark ?? "#3f7a3a");
-    b.on("grass", s, bevel(s.w - 0.02, s.z1 - 0.02, s.d - 0.02, 0.2), 0, s.z1 / 2, 0, b.tone(colors.dark ?? "#3f7a3a", 0.03));
-    const nx = Math.round(s.w / 1.1), nz = Math.round(s.d / 1.1); if (software) continue;
-    for (let i = 0; i <= nx; i++) for (let j = 0; j <= nz; j++) if (i === 0 || j === 0 || i === nx || j === nz) at.push({ x: s.x + (i / nx - 0.5) * (s.w - 0.7), y: s.z1 - 0.62, z: s.y + (j / nz - 0.5) * (s.d - 0.7), size: 0.42, turn: i * 3 + j });
-  }
-  if (at.length) b.root.add(trees("bush", at, colors, phone ? 0.35 : 0.6));
+  const dark = colors.dark ?? "#3f7a3a", light = colors.light ?? "#a3c95c"; let i = 0;
+  for (const s of b.f.solids) if (s.look === "hedge") { const [body, leaves] = hedgeShapes(s, ++i, b.tone(dark, -0.02), light, phone ? 0.45 : 1); b.on("grass", s, body, 0, 0, 0, b.tone(dark, -0.05)); body.dispose(); if (leaves) { b.on("leaves", s, leaves, 0, 0, 0, "#ffffff"); leaves.dispose(); } }
 }
 const treesOn = (b: Builder, kind: "round" | "pine" | "tall", colors: TreeColors, size: number, phone: boolean, lift = 0) => { const at = b.f.solids.filter((s) => s.look === "trunk").map((s, i) => ({ x: s.x, y: lift, z: s.y, size: size * (0.92 + ((i * 7) % 5) * 0.05), turn: i * 1.7 })); if (at.length) b.root.add(trees(kind, at, colors, phone ? 0.5 : 1)); };
 
@@ -317,14 +311,14 @@ const village: PlaceKind = {
     const { f, l } = b, { hx, hy } = f, leaf: TreeColors = { dark: "#3f7440", light: "#a3c95c", bark: "#75563f" }, walls = [l.blockColor, "#e9b98e", "#d9d3c0", "#d98f74", "#b9c6b8"]; let k = 0;
     b.floor("cobble", -hx, -hy, hx, hy, "#d8c4a2", -1); b.floor("cobble", -hx - 2, -hy - 2, hx + 2, hy + 2, "#cbb692", -2, -0.01);
     // Grass where nobody walks: patches around the trees and hedges.
-    const soft = (x: number, z: number, r: number, i: number) => { const g = new THREE.CircleGeometry(r, 26), p = g.getAttribute("position"); for (let j = 1; j < p.count; j++) { const q = 1 + 0.13 * Math.sin(j * 1.7 + x) + 0.09 * Math.sin(j * 3.1 + z); p.setXY(j, THREE.MathUtils.clamp(p.getX(j) * q + x, -hx, hx) - x, THREE.MathUtils.clamp(p.getY(j) * q - z, -hy, hy) + z); } b.of("grass").put(g.rotateX(-HALF), new THREE.Matrix4().makeTranslation(x, 0.004 + i * 0.0011, z), l.floorColor, -1); g.dispose(); };
+    const soft = (x: number, z: number, r: number, i: number) => { const g = new THREE.CircleGeometry(r, 60), p = g.getAttribute("position"); for (let j = 1; j < p.count; j++) { const a = ((j - 1) / 60) * 6.2832, q = 1 + 0.11 * Math.sin(a * 4 + x) + 0.06 * Math.sin(a * 9 + z) + 0.03 * Math.sin(a * 21 + x); p.setXY(j, THREE.MathUtils.clamp(p.getX(j) * q + x, -hx, hx) - x, THREE.MathUtils.clamp(p.getY(j) * q - z, -hy, hy) + z); } b.of("grass").put(g.rotateX(-HALF), new THREE.Matrix4().makeTranslation(x, 0.004 + i * 0.0011, z), l.floorColor, -1); g.dispose(); };
     const green: [number, number, number][] = []; f.solids.forEach((s) => { if (s.look === "trunk") green.push([s.x, s.y, 3.4]); if (s.look === "hedge") green.push([s.x, s.y, Math.max(s.w, s.d) * 0.5 + 1]); }); green.forEach(([x, z, r], i) => soft(x, z, r, i % 9));
     if (!software) { const blades = scatter(phone ? 500 : 1700, -hx, -hy, hx, hy, (x, z, r) => (green.some(([a, c, q]) => Math.hypot(a - x, c - z) < q * 0.86) && !f.solids.some((s) => Math.abs(s.x - x) < s.w / 2 && Math.abs(s.y - z) < s.d / 2) ? 0.6 + r() * 0.6 : 0), 9); plant(b, grass(blades, { color: "#6a9440", tip: "#cfd97a", high: 0.3 })); plant(b, flowers(blades.filter((_, i) => i % 23 === 0))); }
     f.solids.forEach((s) => {
       const high = s.z1 - s.z0;
       if (s.look === "crate") return b.crate(s, "#d3a56c", "#a4723e");
       if (s.look === "hedge") return;
-      if (s.look === "trunk") { b.on("wood", s, puck(s.w / 2 - 0.05, TREE, 0.06, 14, s.w / 2), 0, TREE / 2, 0, "#8d6a50"); return; }
+      if (s.look === "trunk") { b.on("bark", s, trunkShape(s.w / 2 - 0.05, TREE, 1 + (Math.round(s.x + s.y * 3) & 3)), 0, 0, 0, "#9a7a62", s.x); return; }
       if (s.kind === "ramp") return b.slope(s, "wood", "#c99a66", "stone", "#cfc3b2", "#8a5c3a");
       if (s.z0 > 1 && s.z0 < 2.4 && high < 0.4 && s.w > 1) return b.deck(s, "wood", "#c99a66", "#8a5c3a", 0.36);
       if (s.kind === "can") { const r = s.w / 2; b.on("wood", s, puck(r - 0.03, high, 0.05, 26), 0, high / 2, 0, "#b9834f"); for (const y of [0.14, high * 0.33, high * 0.67, high - 0.14]) b.on("steel", s, puck(r, 0.1, 0.02, 26), 0, y, 0, "#5e6478"); return; }
@@ -356,34 +350,35 @@ const forest: PlaceKind = {
     const { f } = b, { hx, hy } = f, logs = ["#b98652", "#a8764a", "#c4925c"], pine: TreeColors = { dark: "#24594a", light: "#7fb45e", bark: "#7d5a44" }, green = b.l.floorColor;
     b.floor("grass", -hx, -hy, hx, hy, green, -1); b.floor("grass", -120, -120, 120, 120, b.tone(green, -0.02), -2, -0.02);
     // A path of trampled earth through the middle, in soft pieces.
-    for (let i = 0; i < 13; i++) { const x = (i / 12 - 0.5) * hx * 1.86, z = Math.sin(i * 0.9) * hy * 0.3, g = new THREE.CircleGeometry(2.1 + ((i * 7) % 4) * 0.25, 22), p = g.getAttribute("position"); for (let j = 1; j < p.count; j++) { const q = 1 + 0.12 * Math.sin(j * 1.9 + i); p.setXY(j, p.getX(j) * q * 1.25, p.getY(j) * q); } b.of("dirt").put(g.rotateX(-HALF), new THREE.Matrix4().makeTranslation(x, 0.003 + i * 0.0008, z), "#c49a6a", -1); g.dispose(); }
+    for (let i = 0; i < 13; i++) { const x = (i / 12 - 0.5) * hx * 1.86, z = Math.sin(i * 0.9) * hy * 0.3, g = new THREE.CircleGeometry(2.1 + ((i * 7) % 4) * 0.25, 60), p = g.getAttribute("position"); for (let j = 1; j < p.count; j++) { const a = ((j - 1) / 60) * 6.2832, q = 1 + 0.1 * Math.sin(a * 5 + i) + 0.05 * Math.sin(a * 11 + i * 2) + 0.03 * Math.sin(a * 23); p.setXY(j, p.getX(j) * q * 1.25, p.getY(j) * q); } b.of("dirt").put(g.rotateX(-HALF), new THREE.Matrix4().makeTranslation(x, 0.003 + i * 0.0008, z), "#c49a6a", -1); g.dispose(); }
     const path = (x: number, z: number) => Math.abs(z - Math.sin(((x / (hx * 1.86) + 0.5) * 12) * 0.9) * hy * 0.3) < 2, free = (x: number, z: number) => !f.solids.some((s) => Math.hypot(s.x - x, s.y - z) < Math.hypot(s.w, s.d) / 2 + 0.1 && Math.abs((x - s.x) * Math.cos(s.a) + (z - s.y) * Math.sin(s.a)) < s.w / 2 + 0.1 && Math.abs(-(x - s.x) * Math.sin(s.a) + (z - s.y) * Math.cos(s.a)) < s.d / 2 + 0.1);
     if (!software) { const spots = scatter(phone ? 1500 : 5200, -hx - 8, -hy - 8, hx + 8, hy + 8, (x, z, r) => (!path(x, z) && free(x, z) ? 0.55 + r() * 0.75 : 0), 5); plant(b, grass(spots, { color: "#4f8a3c", tip: "#c0dc74", high: 0.36 })); plant(b, flowers(spots.filter((_, i) => i % 29 === 0))); }
     f.solids.forEach((s) => {
       const high = s.z1 - s.z0;
       if (s.look === "crate") return b.crate(s, "#c99a62", "#8f5f36");
       if (s.look === "hedge") return;
-      if (s.look === "trunk") { b.on("wood", s, puck(s.w / 2 - 0.08, TREE + 1, 0.06, 14, s.w / 2 - 0.02), 0, (TREE + 1) / 2, 0, "#8a6650"); for (let i = 0; i < 5; i++) { const a = i * 1.257; b.on("wood", s, bevel(0.3, 0.5, 0.2, 0.08), Math.cos(a) * (s.w / 2 - 0.12), 0.18, Math.sin(a) * (s.w / 2 - 0.12), "#7d5a44", -a, 0, 0.5); } return; }
+      if (s.look === "trunk") { b.on("bark", s, trunkShape(s.w / 2 - 0.06, 6, 1 + (Math.round(s.x + s.y * 3) & 3)), 0, 0, 0, "#8f705c", s.x); return; }
       if (s.kind === "ramp") return b.slope(s, "wood", "#d0a06a", "wood", "#9a6d44", "#7d5534");
       if (s.z0 > 1 && s.z0 < 2.4 && high < 0.4 && s.w > 1) return b.deck(s, "wood", "#d0a06a", "#7d5534", 0.36);
-      if (s.kind === "can") { const r = s.w / 2; b.on("wood", s, puck(r - 0.02, high, 0.07, 22), 0, high / 2, 0, "#9a7050"); b.on("wood", s, puck(r - 0.12, 0.02, 0.005, 22), 0, high - 0.004, 0, "#e2bd88"); for (const y of [0.3, high - 0.3]) b.on("fabric", s, puck(r, 0.1, 0.03, 22), 0, y, 0, "#e8d6ac"); return; }
+      if (s.kind === "can") { const r = s.w / 2; b.on("log", s, logShape(r - 0.02, high, 22), 0, 0, 0, "#9a7050"); b.on("wood", s, puck(r - 0.12, 0.02, 0.005, 22), 0, high - 0.004, 0, "#e2bd88"); for (const y of [0.3, high - 0.3]) b.on("fabric", s, puck(r, 0.1, 0.03, 22), 0, y, 0, "#e8d6ac"); return; }
       // A fort of round poles that stand next to each other, with a floor of planks and ropes around it.
       const thin = s.w < 0.5 || s.d < 0.5;
       if (thin) { if (s.d > 1) { const n = Math.round(s.d / 0.4); for (let i = 0; i < n; i++) b.on("wood", s, bevel(s.w - 0.08, high, s.d / n - 0.02, 0.05), 0, s.z0 + high / 2, ((i + 0.5) / n - 0.5) * s.d, b.pick(logs)); b.on("wood", s, bevel(s.w, 0.13, s.d, 0.03), 0, s.z0 < 0.5 ? s.z1 - 0.065 : s.z0 + 0.065, 0, "#7d5534"); } else b.on("wood", s, bevel(s.w, high, s.d, 0.03), 0, s.z0 + high / 2, 0, "#7d5534"); return; }
       const r = 0.2, body = 0.1; b.on("wood", s, bevel(s.w - r * 2, high - 0.04, s.d - r * 2, 0.03), 0, high / 2 - 0.02, 0, "#7d5534");
-      const post = (u: number, v: number, i: number) => b.on("wood", s, puck(r - 0.004, high - 0.12, 0.05, 9), u, (high - 0.12) / 2, v, b.tone(logs[i % 3], ((i * 7) % 5) * 0.012));
+      const post = (u: number, v: number, i: number) => b.on("log", s, logShape(r - 0.004, high - 0.12, 10), u, 0, v, b.tone(logs[i % 3], ((i * 7) % 5) * 0.012));
       for (const e of [-1, 1]) { const n = Math.round(s.w / 0.4), m = Math.round(s.d / 0.4); for (let i = 0; i < n; i++) post(((i + 0.5) / n - 0.5) * s.w, e * (s.d / 2 - r), i + (e > 0 ? 3 : 0)); for (let i = 1; i + 1 < m; i++) post(e * (s.w / 2 - r), ((i + 0.5) / m - 0.5) * s.d, i + 1); for (const y of high > 2 ? [0.55, high - 0.6] : [0.7]) { b.on("fabric", s, bevel(s.w + 0.0, 0.1, 0.05, 0.02), 0, y, e * (s.d / 2 - 0.025), "#ecdcb4"); b.on("fabric", s, bevel(0.05, 0.1, s.d, 0.02), e * (s.w / 2 - 0.025), y, 0, "#ecdcb4"); } }
       const along = s.w >= s.d, W = along ? s.w : s.d, D = along ? s.d : s.w, n = Math.round(W / 0.4); for (let i = 0; i < n; i++) b.on("wood", s, bevel(W / n - 0.02, body + 0.02, D, 0.02), along ? ((i + 0.5) / n - 0.5) * W : 0, high - (body + 0.02) / 2, along ? 0 : ((i + 0.5) / n - 0.5) * W, b.tone("#d0a06a", ((i * 13) % 7) * 0.012 - 0.03), along ? 0 : HALF);
       if (high > 2 && b.rnd() < 0.7) b.sign(s, Math.floor(b.rnd() * 4), b.pick(["camp", "poster2", "face"] as const), 0, high * 0.55, 0.8);
     });
-    hedges(b, { dark: "#3a6a3a", light: "#94bd58", bark: "#75563f" }, phone); treesOn(b, "pine", pine, 1.5, phone, 1.2);
+    hedges(b, { dark: "#3a6a3a", light: "#94bd58", bark: "#75563f" }, phone); { const at = f.solids.filter((s) => s.look === "trunk").map((s, i) => ({ x: s.x, z: s.y, size: 1.12 + ((i * 7) % 5) * 0.05, turn: i * 1.7, y: 2.35 })); b.root.add(pines(at, "#1f5545", "#86b862", phone ? 0.5 : 1)); }
     // A fence of poles, and the forest close behind it.
     b.edge(2.4, (x, z, turn, long, side) => { const o = 0.25, px = x + (side === 0 ? o : side === 2 ? -o : 0), pz = z + (side === 1 ? o : side === 3 ? -o : 0), c = Math.cos(turn), s = Math.sin(turn); b.of("wood").pole([px - (c * long) / 2, 0, pz - (s * long) / 2], [px - (c * long) / 2, 1.25, pz - (s * long) / 2], 0.11, "#8f6640"); for (const [y, q] of [[0.45, 0.04], [0.95, -0.05]]) b.of("wood").pole([px - c * long * 0.54, y + q, pz - s * long * 0.54], [px + c * long * 0.54, y - q, pz + s * long * 0.54], 0.075, "#b98652"); });
     const lake = (x: number, z: number) => Math.hypot((x - hx * 0.2) / 22, (z - hy - 20) / 12), out = (x: number, z: number, m: number) => Math.abs(x) > hx + m || Math.abs(z) > hy + m, spots = scatter(software ? 90 : phone ? 170 : 330, -hx - 36, -hy - 36, hx + 36, hy + 36, (x, z, r) => (out(x, z, 3) && lake(x, z) > 1.12 && !(Math.abs(x + 9) < 8 && z < -hy && z > -hy - 11) ? 1 + r() * 0.8 : 0), 7).filter((s, i, all) => all.findIndex((o) => Math.hypot(o.x - s.x, o.z - s.z) < 3.2) === i);
     // Close to the fence you see every branch. What is behind that is simpler, and its shadow falls where nobody comes.
     for (const near of software ? [true] : [true, false]) {
       const mine = spots.filter((s) => out(s.x, s.z, 11) !== near), fine = phone ? 0.3 : near ? 0.6 : 0.22, put = (s: { x: number; z: number; s?: number }, k: number) => ({ x: s.x, z: s.z, size: (s.s ?? 1) * k, turn: s.x * 2 });
-      const wood = [trees("pine", mine.filter((_, i) => i % 5).map((s) => put(s, 1.35)), pine, fine), trees("round", mine.filter((_, i) => i % 5 === 0).map((s) => put(s, 1.1)), { dark: "#4a7f3c", light: "#c4cf5a" }, fine)];
+      const firs = mine.filter((_, i) => i % 5).map((s) => put(s, 1.05)); if (near && !software) for (const q of firs) b.of("bark").add(trunkShape(0.24, 3, 1), q.x, 0, q.z, "#8f705c", -2, q.turn, 0, 0, q.size, q.size, q.size);
+      const wood = [near && !software ? pines(firs.map((q) => ({ ...q, y: 0.7 })), "#1f5545", "#7fb05e", phone ? 0.3 : 0.6, !phone) : trees("pine", firs.map((q) => ({ ...q, size: q.size * 1.28 })), pine, fine), trees("round", mine.filter((_, i) => i % 5 === 0).map((s) => put(s, 1.1)), { dark: "#4a7f3c", light: "#c4cf5a" }, fine)];
       if (!near) for (const w of wood) w.traverse((x) => { x.castShadow = false; });
       b.root.add(...wood);
     }
