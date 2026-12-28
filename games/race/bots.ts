@@ -100,7 +100,7 @@ export function botThink(sim: RaceSim, id: string, p: Player, b: Brain, dt: numb
 
   // ---- the battery
   let open = Infinity; for (let d = 10; d < v * 1.1; d += 8) open = Math.min(open, speedAt(t, b.dares ? line.slide : line.fast, now + d));
-  const last = lap >= s.laps - 1, room = open > v + (p.power > 60 ? 0.5 : 3) && !cmd.brake && Math.abs(cmd.steer) < 0.75, keep = last ? 0 : 8 * K.boost;
+  const last = lap >= s.laps - 1, rich = p.power > 78, room = open > v + (rich ? -3 : p.power > 60 ? 0.5 : 3) && !cmd.brake && Math.abs(cmd.steer) < (rich ? 0.95 : 0.75), keep = last ? 0 : 8 * K.boost;
   if (b.react >= 0) { cmd.boost = sim.ranks.time >= b.react && sim.ranks.time < b.react + 0.35 && K.boost > 0.4; if (sim.ranks.time > b.react + 0.35) b.react = -1; }
   else {
     // Good ones boost when they are slow and the road is free. Others when they think of it.

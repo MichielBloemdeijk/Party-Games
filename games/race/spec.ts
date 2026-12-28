@@ -66,7 +66,7 @@ export const SPEC = {
     charge1: num(9, 0, 100, "Battery you get for blue sparks"),
     charge2: num(19, 0, 100), charge3: num(32, 0, 100),
     chargeBrake: num(1, 0, 10, "Battery for braking, per 100 of speed squared"),
-    chargeDraft: num(3, 0, 100, "Battery per second right behind somebody"),
+    chargeDraft: num(2.2, 0, 100, "Battery per second right behind somebody"),
     drain: num(0.7, 0, 10, "Battery that driving costs per second"),
     emptyTop: num(0.94, 0.3, 1, "Top speed with an empty battery"),
     startCharge: num(45, 0, 100, "Battery at the start"),

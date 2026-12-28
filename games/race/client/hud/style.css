@@ -1,6 +1,8 @@
 #game { cursor: default; }
 /* The kit's board says less than the tower of a race. */
 .gh-board, #gh[data-phase="countdown"] .gh-count { display: none !important; }
+/* Nothing in front of the points between two races. */
+.race-hud.tabled ~ .gh-calls, .race-hud.tabled ~ .gh-feed { visibility: hidden; }
 /* The tower is where the news usually is. */
 #gh .gh-feed { top: auto; bottom: calc(var(--safe-b) + 90 * var(--u)); }
 .race-hud { --ink: #0b1030; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .25s; font-family: var(--title); font-weight: 900; color: #fff; }
