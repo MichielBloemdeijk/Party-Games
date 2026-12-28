@@ -281,6 +281,8 @@ export class PartyPlanet {
     this.cullPlants();
     this.studio.render(dt);
   }
+  /** Lets go of its large pictures. The next draw makes them again. */
+  shrink(): void { if (this.size) { this.size = ""; this.studio.resize(2, 2); } }
   dispose(): void { this.studio.dispose(); this.space.dispose(); this.renderer.dispose(); this.renderer.forceContextLoss(); }
 }
 const TMP = new THREE.Vector3(), AXIS = new THREE.Vector3(0, 0, 1);

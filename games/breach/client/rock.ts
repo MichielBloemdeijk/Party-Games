@@ -141,12 +141,13 @@ export class Rock {
   }
   /** How high the rock is in the middle of this block. */
   top(i: number): number { return this.tall[i] ?? 0; }
-  /** Makes a few pieces again, those close to here first. Returns whether all are done. */
-  work(x: number, y: number, most: number): boolean {
+  /** Makes a few pieces again, those close to here first, and stops after so many milliseconds. Returns whether all are done. */
+  work(x: number, y: number, most: number, ms = Infinity): boolean {
+    const from = performance.now();
     let todo = this.chunks.filter((c) => c.stale);
     if (!todo.length) return true;
     if (todo.length > most) todo = todo.sort((a, b) => Math.hypot(a.x + 4 - x, a.y + 4 - y) - Math.hypot(b.x + 4 - x, b.y + 4 - y)).slice(0, most);
-    for (const c of todo) { c.stale = false; this.make(c.mesh, c.x, c.y); }
+    for (const c of todo) { c.stale = false; this.make(c.mesh, c.x, c.y); if (performance.now() - from > ms) break; }
     return false;
   }
 

@@ -3,15 +3,15 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
-import { chromium, devices, type Browser, type BrowserContext, type Locator, type Page } from "playwright-core";
+import { devices, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { allGames, tables } from "../core/server/games.ts";
+import { allGames, openGames, tables } from "../core/server/games.ts";
+import { openBrowser } from "../scripts/browser.ts";
 
 // Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
 const PORT = 6000 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
 const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"];
-let browser: Browser | null = null, server: ChildProcess;
-for (const channel of ["msedge", "chrome"]) browser ??= await chromium.launch({ channel, args }).catch(() => null);
+const browser = await openBrowser(args); let server: ChildProcess;
 if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
 if (!browser) console.warn("Skipping the page tests: there is no Edge or Chrome on this PC");
 const there = test.skipIf(!browser);
@@ -80,6 +80,36 @@ there("graphics start at Max and follow the browser into a game", async () => {
   } finally { await page.close(); }
 }, 60_000);
 
+there("Low graphics keeps the same room and controls through repeated network drops", async () => {
+  const page = await browser!.newPage();
+  try {
+    await page.addInitScript(() => localStorage.setItem("graphics", "low"));
+    await page.goto(url + "/splat?as=slow");
+    await page.waitForFunction(() => (window as any).splat?.state.players?.size);
+    const result = await page.evaluate(async () => {
+      const { room, state } = (window as any).splat;
+      const session = room.sessionId;
+      for (const name of ["Back", "Back again"]) {
+        const snapshot = new Promise<void>((resolve) => room.onReconnect.once(() => room.onStateChange.once(() => resolve())));
+        window.dispatchEvent(new Event("offline"));
+        await snapshot;
+        const changed = new Promise<void>((resolve) => {
+          const seen = () => {
+            if (![...state.players.values()].some((p) => p.name === name)) return;
+            room.onStateChange.remove(seen);
+            resolve();
+          };
+          room.onStateChange(seen);
+        });
+        room.send("profile", { name });
+        await changed;
+      }
+      return room.sessionId === session && state === room.state && !document.querySelector(".notice");
+    });
+    expect(result).toBe(true);
+  } finally { await page.close(); }
+}, 45_000);
+
 there("the main menu shows every game", async () => {
   const page = await browser!.newPage();
   await page.goto(url);
@@ -99,7 +129,7 @@ there("the main menu shows every game", async () => {
   await page.getByRole("button", { name: "Next game" }).click({ timeout: 30_000 });
   await page.getByRole("button", { name: "All games" }).click();
   // The war and the party have a button of their own.
-  const single = allGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
+  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
   await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
   expect((await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort()).toEqual(single.map(pageOf).sort());
   expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
@@ -465,6 +495,19 @@ there("you stay the same player after closing the tab, in a second tab, and on a
   await device.close(); await other.close();
 }, 180_000);
 
+there("the picture of the lobby is gone during a match, and comes back after it", async () => {
+  const device = await browser!.newContext({ viewport: { width: 640, height: 360 } }), { page, errors } = await visit(device, "/crumble");
+  const lobby = () => page.locator("canvas.lounge").evaluate((e) => ({ wide: (e as HTMLCanvasElement).width, seen: getComputedStyle(e).visibility }));
+  await expect.poll(async () => (await lobby()).wide, { timeout: 30_000 }).toBeGreaterThan(100);
+  const before = await lobby();
+  await page.getByRole("button", { name: "Start match" }).click();
+  await expect.poll(lobby, { timeout: 60_000 }).toEqual({ wide: 2, seen: "hidden" });
+  await page.evaluate(() => (window as any).crumble.room.send("match", { lobby: true }));
+  await expect.poll(lobby, { timeout: 30_000 }).toEqual(before);
+  expect(errors).toEqual([]);
+  await device.close();
+}, 180_000);
+
 there("a lost connection comes back by itself", async () => {
   const [game] = allGames, device = await browser!.newContext(), { page } = await visit(device, `/${game}`), name = await myName(page);
   await fetch(`${url}/restart/${game}`, { method: "POST", headers: { "x-party-games": "1" } });
@@ -534,5 +577,44 @@ there("a full phone scoreboard leaves the clock, tip and play area usable", asyn
       return items.every((item) => { const r = item.getBoundingClientRect(); return r.right <= board.left || r.top >= board.bottom; });
     });
     expect(clear).toBe(true);
+  } finally { await page.close(); }
+}, 30_000);
+
+there("match awards, badges and crown graphs on a phone keep personal prizes off the big screen", async () => {
+  const page = await browser!.newPage({ viewport: { width: 320, height: 568 }, hasTouch: true });
+  try {
+    await page.route("**/story-test", (route) => route.fulfill({ contentType: "text/html", body: `
+      <link rel="stylesheet" href="/core/client/style.css">
+      <div id="story" hidden></div>
+      <script type="module">
+        import { StoryView } from "/core/client/story.ts";
+        const view = new StoryView({ again: "Another battle", back: "Winners", tabs: ["prizes", "battle", "numbers"] }, () => {});
+        const people = { a: { name: "Rook" }, b: { name: "Juno" } };
+        const sides = Object.keys(people).map(id => ({ people: [id], stars: 0, color: id === "a" ? "blue" : "red" }));
+        const story = { games: [], crowns: [[0, 0], [4.4, 4.3]], acts: [0] };
+        const prizes = () => [{ id: "a", icon: "👑", title: "Close call", text: "Won the battle." }];
+        view.openHome = () => document.title = "My prizes";
+        window.show = watch => { view.show(); view.update({ people, sides, story, prizes, counted: [], winners: [0], me: watch ? "" : "a", side: watch ? -1 : 0, watch }); };
+        window.show(false);
+      </script>` }));
+    await page.goto(url + "/story-test");
+    const button = (name: string) => page.getByRole("button", { name, exact: true });
+    await button("My prizes").tap();
+    expect(await page.title()).toBe("My prizes");
+    await button("Achievements").tap();
+    await page.locator("#story .achievements li").first().waitFor();
+    await button("Last battle").tap();
+    const line = page.locator("#story .lines button").first();
+    await line.tap();
+    expect(await line.getAttribute("aria-pressed")).toBe("true");
+    await page.getByRole("slider").press("Home");
+    expect(await line.locator("b").textContent()).toBe("0");
+    await button("Numbers").tap();
+    expect(await page.locator("#story td.top").textContent()).toBe("4.4");
+    await page.keyboard.press("Escape");
+    expect(await page.locator("#story").isHidden()).toBe(true);
+    await page.evaluate(() => (window as any).show(true));
+    expect(await page.locator("#story article b").textContent()).toBe("Close call");
+    expect(await button("My prizes").count() + await button("Achievements").count()).toBe(0);
   } finally { await page.close(); }
 }, 30_000);

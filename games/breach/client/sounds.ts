@@ -129,4 +129,10 @@ export function setTones(id: SkinId): void {
   if (started) ready[id] ??= Object.fromEntries(Object.entries(TONES[id]).map(([k, t]) => [k, makeSounds((rate) => render(t, rate), 2)])) as Record<ToneName, AudioBuffer[]>;
 }
 export function initTones(): void { started = true; setTones(skin); }
-export function tone(name: ToneName, gain = 1): void { const s = ready[skin]?.[name]; if (s?.length && gain > 0.02) playSound(s, gain); }
+/** Small sounds that tell you something. They are soft already, so they have to stay clear of the music. */
+const SMALL: ReadonlySet<ToneName> = new Set(["loot", "clink", "twang", "tick", "swing"]);
+/** Long and deep sounds feel much louder than their peaks. You can't miss them anyway, because the screen shakes too. */
+const HEAVY: Partial<Record<ToneName, number>> = { quake: 0.18, open: 0.18, cave: 0.18, boom: 0.27, core: 0.27, rumble: 0.27, horn: 0.27 };
+/** Everything here is soft compared to other games, because so much happens at the same time. */
+export const levelOf = (name: ToneName, gain: number): number => gain * (HEAVY[name] ?? (SMALL.has(name) ? 0.7 : 0.45));
+export function tone(name: ToneName, gain = 1): void { const s = ready[skin]?.[name]; if (s?.length && gain > 0.02) playSound(s, levelOf(name, gain)); }

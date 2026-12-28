@@ -1,5 +1,6 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
+import { overview } from "../../../core/client/games.ts";
 import { el, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
@@ -24,7 +25,8 @@ import { ShipHud } from "./hud.ts";
 import { KEYS, OPENS } from "./keys.ts";
 import { Controls, Looker, Touch } from "./input.ts";
 import { LiftShow } from "./lift.ts";
-import { Panels, ShowView } from "./panels.ts";
+import { Panels } from "./panels.ts";
+import { ShowView } from "./rewards.ts";
 import { Pictures } from "./pictures.ts";
 import { initNotes, note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
@@ -34,13 +36,28 @@ import { calls, pretend, hear, seen, tell, war } from "./war.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
 banner.textContent = "Loading…";
+const prizeVisit = visiting && new URLSearchParams(location.search).get("at") === "prizes";
+// Every lobby member becomes a driver on start. Check before joining, even to browse.
+if (prizeVisit) {
+  const modes = Object.values(store.defaultContent().modes);
+  for (;;) {
+    const ship = (await overview())?.games.ship;
+    if (ship && (ship.phase !== "lobby" || modes.some(m => m.name === ship.mode && !m.derby))) break;
+    banner.replaceChildren(ship ? "Race lobby" : "Ship unavailable",
+      el("small", {}, ship ? "You can browse your prizes once the race starts." : "Check the connection to your ship."));
+    await new Promise<void>(resolve => {
+      banner.append(el("button", { className: "main", onclick: () => resolve() }, "Try again"));
+    });
+    banner.textContent = "Loading…";
+  }
+}
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
 const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
 const desk: Desk = { state, me, order, content: () => content!, album: () => album, tell: toast, may: (part) => mayUse(state, me, part, content!.world.main) };
 
-const look = new Looker(), view = new ShipView(canvas), pics = new Pictures(view.renderer), tools = new Tools(view, look, desk, pics), panels = new Panels(desk, tools, pics), show = new ShowView(desk, pics);
+const look = new Looker(), view = new ShipView(canvas), pics = new Pictures(view.renderer), tools = new Tools(view, look, desk, pics), panels = new Panels(desk, tools, pics), show = new ShowView(desk, pics, () => panels.openPrizes());
 const controls = new Controls(canvas, look, tools), touch = new Touch(look, tools, (on) => view.setMobile(on));
 look.sensitivity = Number(saved("sensitivity")) || 1;
 view.setMobile(touch.active);
@@ -50,8 +67,10 @@ room.onMessage("designs", (d: Panels["designs"]) => { panels.designs = d; });
 view.evening.picture = (part) => (isPart(part) ? pics.part(part) : null);
 room.onMessage("prizes", (list: Prize[]) => show.own(list));
 order({ k: "mine" });
+session.onResume(() => order({ k: "mine" }));
 /** Where to go at once, for who comes from the map of a war: the planet of somebody, or with "ship:" in front of it their ship. */
-const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = host || place;
+const place = visiting ? new URLSearchParams(location.search).get("at") ?? "" : "", host = place.startsWith("ship:") ? place.slice(5) : "", straight = prizeVisit ? me : host || place;
+let openRewards = prizeVisit, previewOnly = false;
 // Says to the war around this page that the bridge is manned, and the war answers with its map. Whoever comes from there wakes up on the bridge.
 let wakes = !straight;
 room.onMessage("fx", (list: Fx[]) => {
@@ -87,7 +106,7 @@ const skyMap = (l: LevelDef): SVGSVGElement => drawing(JSON.stringify(l), () => 
 const knows = !!saved("ship-help") && !saved("ship-learned"); save("ship-help", "seen");
 const help = new Help("ship"), teach = new Teach(desk, view, knows || visiting);
 // Wait for the bags and crates to close before teaching a visitor to walk.
-let visitHint = visiting ? performance.now() + 1500 : 0;
+let visitHint = visiting && !openRewards ? performance.now() + 1500 : 0;
 const walkHint = () => touch.active ? "Left thumb walks, drag to look around" : "Click to look around, W A S D walks, Esc gives the mouse back";
 const message = document.getElementById("toast")!;
 const rules = (on: boolean): HelpPart[] => [
@@ -109,6 +128,7 @@ const rules = (on: boolean): HelpPart[] => [
   ["Your planet", [
     `Everybody has a small planet too. Tap <b>My planet</b>${on ? "" : " (N)"} to go there, or land on it with your ship. Nobody can ever take it.`,
     "<b>Build</b> works there too: trees, a pond, a fire and everything else. <b>From above</b> shows the whole planet.",
+    on ? "Tap <b>Prizes</b> to see what you got from bags and crates." : "Press <b>J</b> to see your prizes. During a crate pick, use <b>1, 2 or 3</b> or click a part.",
     "It remembers the war: a sign for every law you wrote, a flag for every planet you took, and cups and prizes. You can move them, but not throw them away.",
     `Tap the postcard${on ? "" : " (M)"} to see what they won. Quote a card or leave a sticker in the mailbox. Everyone can read it.`,
     "Sit by the fire, sing, raise your own flag, and tickle the nose.",
@@ -125,7 +145,7 @@ calm.onchange = () => save("calm", calm.checked ? "1" : "");
 const crates = el("button", { onclick: () => { order({ k: "award" }); menu.open = false; crates.blur(); } }, "Open bags and crates now");
 const menu = new Menu(saved("name"), {
   ...session.actions, match: (m) => { session.actions.match(m); if ((m as { start?: boolean }).start) catchMouse(); }, enter: () => { session.actions.enter(); catchMouse(); }, console: () => admin.toggle()
-}, { game: "ship", store, points: "rooms", map: skyMap as (l: never) => SVGSVGElement, help: () => help.toggle(true), ...(visiting ? { back: { label: "Back to the map", act: roundOver } } : {}), extra: [el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone"), crates] });
+}, { game: "ship", store, points: "rooms", map: skyMap as (l: never) => SVGSVGElement, help: () => help.toggle(true), ...(visiting ? { back: { label: prizeVisit ? "Back to results" : "Back to the map", act: roundOver } } : {}), extra: [el("h2", {}, "Look speed"), speed, el("label", {}, calm, " Leave me and my ship alone"), crates] });
 const admin = new Admin({ store, ...session.console, content: () => content! });
 const consoleOpen = () => document.body.classList.contains("console");
 function catchMouse(): void { if (!touch.active && !derby.on && !tools.free) controls.lock(); }
@@ -157,11 +177,13 @@ controls.onUse = (b) => { if (b === 0 && aim) use(); else if (b === 2 || prey ||
 touch.onTap = (x, y) => { if (!teach.tap(x, y)) view.touchAt(x, y); };
 touch.onAct = (a) => { if (a === "use") use(); else glove(); };
 const key = (code: string): void => {
+  if (previewOnly) { if (code === "Escape") roundOver(); return; }
+  if (show.visible) { show.keyDown(code); return; }
   if (captain.open) { if (code === "Escape" || code === "KeyE") captain.close(); return; }
   if (code === "Escape") { if (!menu.visible && tools.back()) return; menu.open = !menu.open; return; }
   if (menu.visible) { if (code === "KeyT") admin.toggle(); return; }
   if (derby.on) { if (code === "KeyT") admin.toggle(); return; }
-  if (show.picks && /^Digit[123]$/.test(code)) { order({ k: "pick", n: Number(code[5]) - 1 }); return; }
+  if (code === "KeyJ") { if (tools.mode === "prizes") tools.set(""); else panels.openPrizes(); return; }
   const mode = (/^(Digit|Tab)/.test(code) ? OPENS[code] : undefined) as Tools["mode"] | undefined, p = state.players.get(me)!;
   if (code === "Digit1" || code === "Digit2") { if (tools.mode === (code === "Digit1" ? "stick" : "inside") || (code === "Digit2" && tools.mode === "outside")) tools.set(""); else if (code === "Digit1") tools.openPage("stick", "stickers"); else tools.openPage("inside", "deco"); return; }
   if (code === "KeyC" && (!tools.free || tools.mode === "pop")) { tools.set(tools.free ? "" : "pop"); return; }
@@ -181,7 +203,7 @@ const hud = new ShipHud(desk, view, tools, () => { menu.open = true; }, use, glo
 // Escape first lets go of the mouse without telling the page, so open the menu then. A picture later, because the browser may also let go and take it again at once.
 controls.onLock = (on) => {
   // With the mouse caught nobody can click, so whatever needs a pointer closes or gets it back.
-  if (on) { if (tools.free || captain.open || show.picks) { meant = true; controls.unlock(); } else if (state.phase !== "lobby") menu.open = false; return; }
+  if (on) { if (tools.free || captain.open || show.visible) { meant = true; controls.unlock(); } else if (state.phase !== "lobby") menu.open = false; return; }
   // The page around this one takes the mouse away when you leave for the map. That is no reason to open the menu.
   const own = meant || (visiting && !document.hasFocus()); meant = false;
   if (!own) requestAnimationFrame(() => { if (!controls.locked && !consoleOpen() && !document.hidden && state.phase !== "lobby" && !tools.free) menu.open = true; });
@@ -234,14 +256,25 @@ function frame(now: number): void {
   last = now;
   if (!session.update(admin, { content: (c) => { content = c; }, phase: (p) => { if (p === "lobby") { controls.unlock(); if (tools.free) tools.set(""); } } })) return;
   const self = state.players.get(me)!, ship = state.ships.get(self.ship) ?? state.ships.get(me), lobby = state.phase === "lobby" || !self.inGame, busy = menu.visible || lobby;
+  // Looking at the collection must not start a match or join a race in progress.
+  if (prizeVisit && (previewOnly || derby.on || content?.modes[state.mode]?.derby)) {
+    if (state.phase === "lobby") { roundOver(); return; }
+    previewOnly = true;
+    if (controls.locked) { meant = true; controls.unlock(); }
+    show.update(now, false);
+    panels.preview();
+    pics.work();
+    return;
+  }
   // A returning visitor may still be on a planet or aboard another ship.
   if (visiting && (!boards || lobby)) {
     // A ship that nobody opened yet is not here. Then you land on the planet next to it.
-    if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
+    if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(prizeVisit ? { prizes: true } : {}), ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
   }
   else menu.update(state as never, content as unknown as MenuContent, me);
   if (content) derby.settings(content);
   if (content && derby.frame(content, now, dt, busy)) {
+    show.update(now, false);
     if (tools.free) tools.set("");
     if (controls.locked) { meant = true; controls.unlock(); }
     // Nothing is predicted here, so the steps have to be counted by hand.
@@ -250,6 +283,7 @@ function frame(now: number): void {
     return;
   }
   if (!ship) return;
+  show.update(now, !busy && !consoleOpen());
   deck = deckNow(ship);
   arrive(self);
   if (wakes && war.map && self.alive && !lobby) { wakes = false; if (!self.on) { order({ k: "bridge" }); captain.face("holo"); } }
@@ -258,7 +292,7 @@ function frame(now: number): void {
     input, fields: FIELDS, smoothMs: 50, snap: 3,
     step: (ctx: { dt: number }, s: Mover, cmd: Command) => stepPlayer(s, cmd, { rules: content!.world.main, frozen: state.phase === "countdown" || state.phase === "lobby", deck, perks: self.perks, held: self.held !== "", home: homeAt(state, s.on) }, ctx.dt),
   });
-  const steps = predict.tick(now), source = touch.active ? touch : controls, still = busy || tools.round || tools.paper || captain.open || captain.leaves;
+  const steps = predict.tick(now), source = touch.active ? touch : controls, still = busy || show.visible || tools.round || tools.paper || captain.open || captain.leaves;
   for (let i = 0; i < steps; i++) {
     const { f, r } = still ? { f: 0, r: 0 } : source.axis(), c = Math.cos(look.yaw), s = Math.sin(look.yaw), d = input.data;
     // In the seat it is the ship that turns, and on a planet the ground turns with you.
@@ -292,11 +326,14 @@ function frame(now: number): void {
   if (beat % 30 === 0 && self.calm !== (calm.checked || tools.free)) order({ k: "calm", on: !self.calm });
   if (self.call && now > rings) { rings = now + 1600; for (const [hz, at] of [[880, 0], [1100, 70], [880, 140], [1100, 210]]) setTimeout(() => note(hz, 0.09, "square"), at); }
   if (beat % 9 === 0) { const h = homeAt(state, self.on); sticker = tools.free || busy || (self.on && !h) ? "" : whoStuck(state, h ? asShip(state.homes.get(h.id)!) : ship, view); }
-  touch.update(!busy && !captain.open, { walks: !tools.round && !tools.paper, jump: self.seat || tools.round || tools.paper ? "" : self.held ? "Kick" : "Jump", use: !!aim || (view.flies && hud.aims > 0), throw: tools.free ? "" : self.holds || self.grip ? "Throw" : prey ? "Grab" : "" });
-  if (!busy) tools.update(now); else document.getElementById("tray")!.hidden = true;
-  panels.update(!busy && !consoleOpen() && !show.visible);
-  if (busy) document.getElementById("panel")!.hidden = true;
-  show.update(now);
+  touch.update(!busy && !show.visible && !captain.open, { walks: !tools.round && !tools.paper, jump: self.seat || tools.round || tools.paper ? "" : self.held ? "Kick" : "Jump", use: !!aim || (view.flies && hud.aims > 0), throw: tools.free ? "" : self.holds || self.grip ? "Throw" : prey ? "Grab" : "" });
+  if (!busy && !show.visible) tools.update(now); else document.getElementById("tray")!.hidden = true;
+  if (openRewards && !busy && !show.visible && state.ships.has(me)) {
+    openRewards = false;
+    panels.openPrizes();
+  }
+  panels.update(!busy && !consoleOpen() && !show.visible && !captain.open && !captain.leaves);
+  if (busy || show.visible) document.getElementById("panel")!.hidden = true;
   if (visiting && show.visible) {
     // The rewards may arrive while the hint is already on screen.
     if (message.classList.contains("show") && message.textContent === walkHint()) {
@@ -309,11 +346,11 @@ function frame(now: number): void {
   }
   // Whatever happened, nobody sits in front of a menu without a mouse.
   if (!menu.visible || !controls.locked) stuck = 0; else if ((stuck += dt) > 1.2) { stuck = 0; meant = true; controls.unlock(); }
-  if (show.picks && controls.locked) { meant = true; controls.unlock(); }
+  if (show.visible && controls.locked) { meant = true; controls.unlock(); }
   view.update(state, content!, me, at, dt);
   captain.update(now, dt, !busy && !consoleOpen() && !show.visible && !tools.free);
   teach.update(dt, !busy && !consoleOpen() && !show.visible && !tools.free && !captain.open && !captain.leaves, touch.active, self, ship, at(me, self));
-  hud.update(now, aim, prey, sticker, !busy && !consoleOpen() && !captain.open && !captain.leaves, touch.active, controls.locked);
+  hud.update(now, aim, prey, sticker, !show.visible && !busy && !consoleOpen() && !captain.open && !captain.leaves, touch.active, controls.locked);
   pics.work();
 }
 requestAnimationFrame(frame);

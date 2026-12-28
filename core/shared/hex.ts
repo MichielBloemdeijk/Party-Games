@@ -23,6 +23,10 @@ for (const t of TILES) {
   }
 }
 
+/** The same as `index`, but as a table, because bots ask this all the time. */
+const WIDE = MAX_RINGS * 2 + 1, FLAT = new Int16Array(WIDE * WIDE).fill(-1);
+TILES.forEach((t, i) => { FLAT[(t.q + MAX_RINGS) * WIDE + t.r + MAX_RINGS] = i; });
+
 /** Index of the tile under a point, or -1 outside the arena. */
 export function tileAt(x: number, y: number): number {
   const r = y / (HEX_SIZE * 1.5);
@@ -33,5 +37,6 @@ export function tileAt(x: number, y: number): number {
   const dq = Math.abs(rq - q), dr = Math.abs(rr - r), ds = Math.abs(rs - s);
   if (dq > dr && dq > ds) rq = -rr - rs;
   else if (dr > ds) rr = -rq - rs;
-  return index.get(key(rq + 0, rr + 0)) ?? -1;
+  if (Math.abs(rr) > MAX_RINGS) return -1;
+  return FLAT[(rq + MAX_RINGS) * WIDE + rr + MAX_RINGS] ?? -1;
 }

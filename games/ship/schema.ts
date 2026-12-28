@@ -170,7 +170,7 @@ export type Placing = Pick<Piece, "what" | "out" | "x" | "y" | "z" | "qx" | "qy"
 /** Everything that is not walking. */
 export type Order =
   | { k: "stick"; to: number; art: number; x: number; y: number; z: number; nx: number; ny: number; nz: number; turn: number; size: number }
-  | { k: "board"; home?: string } // straight in, without the menu, and maybe to the planet of somebody
+  | { k: "board"; home?: string; prizes?: boolean } // straight in, without the menu, and maybe to the planet of somebody
   | { k: "planet"; id: string } // to the home of somebody
   | { k: "note"; text: string; art: number } | { k: "tear"; n: number } | { k: "readMail" } // the mailbox where you are
   | { k: "hull"; side: number; art: number }

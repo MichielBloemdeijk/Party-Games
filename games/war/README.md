@@ -2,6 +2,8 @@
 
 All games together. Everybody fights over the planets of one galaxy, and every turn one of the other games decides who gets what. It ends with one big battle, and there are two winners.
 
+**After the battle.** Open the results to trace the lead on a graph, compare match awards and check your all-time achievements. When Ship is running, choose **Prizes** and **My prizes** to visit your collection. **Back to results** takes you to the same page. A standalone Last Battle hands out match awards. War also sends keepsakes home.
+
 ## Playing
 
 Everything works by touch and with a mouse. Tap a planet to read about it, and tap the big button in its window to go there. Drag to move the map, and pinch or scroll to zoom, from the whole galaxy down to the houses on one planet. Zooming goes to where you point. Double tap a planet to fly right up to it, and again to go back. Twist with two fingers or drag with the right mouse button to turn the map. In the last battle, tap a planet of yours and then the one next to it to send ships, or drag from one to the other. H is help, T the console, Esc the menu. The first time, three drawings tell how it works, and a new war starts with a short flight that ends at your home.
@@ -40,6 +42,28 @@ The map plays a short tune when you pick destinations. Other players’ choices 
 **Last Battle** under Free play in the main menu (`/war?table=battle`) is how every war ends, without the war before it. Everybody starts with a ship, one planet and the same fleet. A quick battle takes about five minutes, The real thing has minigames between the acts, and Old empires starts with big fleets. There is one winner, and **Another battle** starts the next one right away.
 
 It has a room, settings and a big screen (`/war?table=battle&watch`) of its own, so a war of days waits while you play. A battle is not saved, and stops when everybody has gone. It uses the same rules as the end of a war, with `battle: true` in `sim.ts` and its modes in `library.ts`.
+
+### Last Battle controls
+
+Press **K** for the in-game guide. The battle keeps running while you read. Keycaps on buttons and flight times match the keyboard controls. You can also tap the controls or drag a fleet to its destination.
+
+| Keys | Action |
+| --- | --- |
+| Enter | Ready at the start of an act |
+| Space or Shift + Space | Next or previous fleet |
+| R or B | Select your home ship or cycle production sites |
+| S or A | Choose half or all. Small fleets that cannot split start on all. |
+| 1 through 9 and 0 | Launch to the matching number beside a flight time or EXIT. A launch clears the selection. |
+| Q, W, E | Build darts, tanks or bombers at your selected base |
+| F | Find a fleet in danger. Choose an EXIT to send it away. |
+| [ or ] | Inspect the previous or next place. Shift-click also inspects without launching. |
+| I, L, C | Show your territory, the leader’s territory or the full map |
+| Arrows, + and minus, Z and X | Pan, zoom and rotate |
+| V | Fly or return to the map. In flight, use the numbered actions or Enter for the main action. |
+| H or Esc | Rules or cancel. Esc opens the menu when nothing is selected. |
+| C, P, Shift + N on the podium | Map, prizes or another battle as host |
+
+The desktop bar shows how many crowns you earn in ten seconds. A full base stops building until ships leave. A bot with no planets and a full home fleet attacks the weakest reachable defence before time runs out.
 
 ## Where things are
 

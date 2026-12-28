@@ -3,6 +3,7 @@ import type { Buildable, Reason } from "../rules.ts";
 
 /** Symbols that only this game has, in the style of core/client/game-signs.ts: the inside of an SVG of 24 by 24. */
 export const DRAWN = {
+  storm: '<path fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" d="M21 7C15-2 2 3 2 12S13 25 19 18C24 12 17 4 11 7S7 17 12 16Q16 15 14 12"/>',
   bolt: '<path d="M14 1.500 4.500 13.200H11L9.300 22.500 19.500 10H12.800Z"/>',
   sun: '<circle cx="12" cy="12" r="5.200"/><path d="M12 0.800 13.800 5H10.200ZM12 23.200 10.200 19H13.800ZM0.800 12 5 10.200V13.800ZM23.200 12 19 13.800V10.200ZM4 4 8.300 5.800 5.800 8.300ZM20 20 15.700 18.200 18.200 15.700ZM20 4 18.200 8.300 15.700 5.800ZM4 20 5.800 15.700 8.300 18.200Z"/>',
   flame: '<path d="M12.500 1C13.500 5.500 19.500 8.500 19.500 14.800A7.500 7.500 0 0 1 4.500 14.800C4.500 11.300 6.500 9.300 7.500 6.500 8.800 7.300 9.600 8.600 9.800 10.200 11.800 8 13 4.800 12.500 1Z"/>',

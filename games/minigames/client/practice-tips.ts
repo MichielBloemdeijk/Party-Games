@@ -10,8 +10,8 @@ export const PRACTICE_TIPS: Record<MiniId, { goal: string; try: string }> = {
     try: "Green ring? Press and hold to eat.",
   },
   magnets: {
-    goal: "Fling rivals off the edge!",
-    try: "Match a rival’s colour to push them away.",
+    goal: "Knock rivals off. Stay on!",
+    try: "Gold arrow? Flip to blast them away.",
   },
   sheep: {
     goal: "Get the sheep to shoot your rivals!",
@@ -35,7 +35,7 @@ export const PRACTICE_TIPS: Record<MiniId, { goal: string; try: string }> = {
   },
   cheers: {
     goal: "Have the fullest glass at each toast!",
-    try: "Fill up at a barrel. Uncover before the toast.",
+    try: "Run into rivals at the tap to shove them out.",
   },
   tiles: {
     goal: "Reach each gate first for more points!",

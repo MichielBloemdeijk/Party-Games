@@ -1,3 +1,4 @@
+import { tagged } from "./commands.ts";
 import { el } from "../../../core/client/dom.ts";
 import type { SkinDef } from "../../../core/shared/common.ts";
 import type { Front, Seen } from "../schema.ts";
@@ -11,7 +12,7 @@ type Page = Award | "prizes";
 /** A miniature of the winner's line links straight to the full graph. */
 function score(tab: Award, score: number, history: number[][], side: number, open: (tab: Page) => void, watch: boolean) {
   const label = (tab === "stars" ? "star" : "crown") + (Math.round(score * 10) === 10 ? "" : "s");
-  const button = el("button", { className: tab, title: tab === "stars" ? "Stars during the war" : "Crowns in the last battle", disabled: watch, onclick: () => open(tab) },
+  const button = el("button", { className: tab, ariaLabel: tab === "stars" ? "Stars during the war" : "Crowns in the last battle", disabled: watch, onclick: () => open(tab) },
     el("b", {}, String(Math.round(score * 10) / 10)), label);
   if (history.length > 1) {
     const values = history.map((row) => row[side]), peak = Math.max(1, ...values);
@@ -83,9 +84,9 @@ export class Victory {
       : lead > 0 ? `${name(war.standing)} won the battle by ${lead} ${lead === 1 ? "crown" : "crowns"}.` : "";
     const map = () => { clearTimeout(this.timer); this.root.hidden = true; this.map(); };
     this.root.replaceChildren(el("header", {}, el("h1", {}, heading), ...(news ? [el("p", {}, news)] : [])), el("div", { className: "champions" }, ...awards),
-      ...(watch ? [] : [el("footer", {}, el("button", { onclick: map }, "Map"),
-        el("button", { className: "main", onclick: () => this.read("prizes") }, "Prizes and graphs"),
-        ...(battle && host ? [el("button", { onclick: this.again }, "Another battle")] : []))]));
+      ...(watch ? [] : [el("footer", {}, tagged(el("button", { onclick: map }, "Map"), "C"),
+        tagged(el("button", { className: "main", onclick: () => this.read("prizes") }, "Prizes and graphs"), "P"),
+        ...(battle && host ? [tagged(el("button", { onclick: this.again }, "Another battle"), "Shift+N")] : []))]));
     this.podium = new Podium(platforms);
   }
 }
