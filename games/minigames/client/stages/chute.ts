@@ -26,6 +26,7 @@ const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new TH
 export class ChuteStage extends Stage {
   override readonly fixed = true;
   override readonly mood: [Mood, StudioOptions] = ["day", { look: { key: "#ffe9bd", power: 3.9, from: [-0.6, 0.8, 0.42], sky: "#a9ccff", ground: "#8a9a62", fill: 1, top: "#2f7fdc", mid: "#6ab6f2", horizon: "#d2e9f2", low: "#bcdcea", haze: "#c3e0ee", hazeFrom: 95, hazeTo: 390, clouds: 0.9 }, grade: { tilt: 0 } }];
+  override readonly together = false;
   private land!: Country; private plane = new THREE.Group(); private props: THREE.Mesh[] = []; private lamps: THREE.MeshBasicMaterial[] = []; private master!: Hero; private masterLimbs!: Limbs;
   private deck!: Clouds; private target = new THREE.Group(); private faces: THREE.Mesh[] = []; private wheels!: THREE.Mesh;
   private body!: Herd; private wings!: Herd; private lines!: Herd; private scarf!: Scarves; private holes!: Herd; private tears!: Herd; private tiny = new THREE.Group(); private high = 150; private steered = 0; private photo = 0; private holds: [Actor, Actor][] = [];
@@ -366,7 +367,7 @@ export class ChuteStage extends Stage {
     if (p.tag === HOLDING) return ["Open", "Hold"];
     return p.tag >= OPEN ? ["", ""] : ["Open", "Grab"];
   }
-  override how(): [string, string] { return ["Open your parachute", "Keep it pressed to hold somebody"]; }
+  override how(): [string, string] { return ["Open your parachute", "Hold to grab somebody"]; }
   private holder(p: Player): Player | undefined { for (const q of this.k.state().players.values()) if (q.tag === HOLDING && this.k.state().players.get(q.hold) === p) return q; return undefined; }
   /** While somebody holds you, the button fills up until you are free. Every press helps. */
   override ready(p: Player, b: 0 | 1): number { const by = b ? undefined : this.holder(p); if (by) return Math.max(0, Math.min(0.99, 1 - by.meter / this.k.content().chute.main.holdTime)); return b ? 1 - p.dashCd / Math.max(0.1, this.k.content().chute.main.grabPause) : p.tag === WAITING ? 0.5 : 1; }

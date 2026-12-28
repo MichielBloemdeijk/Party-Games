@@ -15,31 +15,31 @@ export const PRACTICE_TIPS: Record<MiniId, { goal: string; try: string }> = {
   },
   sheep: {
     goal: "Get the sheep to shoot your rivals!",
-    try: "Shout from behind a sheep with a green ring.",
+    try: "Shout Boo! behind a sheep with a green ring.",
   },
   airlock: {
     goal: "Be the last one hanging on!",
-    try: "Grip a bar until the door shuts.",
+    try: "Hold to grip a bar until the door shuts.",
   },
   chairs: {
     goal: "Race your chair to the finish!",
-    try: "Hold to speed up. Follow your arrow.",
+    try: "Hold to spray: that drives you. Follow your arrow.",
   },
   chute: {
     goal: "Open late and land on target!",
-    try: "Pop your chute when your ring turns red.",
+    try: "Open your chute when your ring turns red.",
   },
   blanket: {
     goal: "Stay warm the longest!",
-    try: "Tug as the ring meets your star.",
+    try: "Pull as the ring meets your star.",
   },
   cheers: {
     goal: "Have the fullest glass at each toast!",
     try: "Run into rivals at the tap to shove them out.",
   },
   tiles: {
-    goal: "Reach each gate first for more points!",
-    try: "Skip tiles with a missing face. It’s yours!",
+    goal: "Friends see your trap. You don’t!",
+    try: "A face is missing on a tile? Then it breaks under you.",
   },
   behind: {
     goal: "Bring the most gold to the chest!",
@@ -71,6 +71,6 @@ export const PRACTICE_TIPS: Record<MiniId, { goal: string; try: string }> = {
   },
   tooslow: {
     goal: "Score with high fives or tricks!",
-    try: "Run to a raised hand with yours up.",
+    try: "Hold your hand up and run to another raised hand.",
   },
 };

@@ -49,7 +49,10 @@ export interface Side {
 /** Where the stars of a chapter came from, for the show at the end of it. `per` is how much one star was worth. */
 export interface Tally { chapter: number; per: number; sides: { before: number; gain: number; from: [Source, number][] }[] }
 /** How it went for one side at one planet. `need` is the place they had to reach, and `by` who has it now or who came for it. */
-export interface Aim { side: number; planet: number; place: number; need: number; how: "won" | "lost" | "held" | "fell" | "calm"; by: number }
+export interface Aim { side: number; planet: number; place: number; need: number; how: "won" | "lost" | "held" | "fell" | "calm"; by: number; /** Places that they counted better, or worse, and what gave them that. */ plus?: Plus; /** The same for whoever has it now or came for it. */ over?: Plus }
+/** What makes a side count better or worse at a planet than the place it had in the game. */
+export type Boost = "fleet" | "claim" | "tech" | "leader" | "size";
+export interface Plus { n: number; from: Boost[] }
 export type Phase = "twist" | "choose" | "play" | "finale" | "over";
 export interface WarState {
   rules: WarRules; phase: Phase; chapter: number; turn: number;
@@ -632,6 +635,7 @@ export class Campaign {
     // Somebody who did not play, for example because their phone died, comes after everybody.
     // What everybody needs is fixed at the bell. What happens on one planet does not change it on the next.
     const rule = new Map(Object.entries(s.choices).map(([id, i]) => { const o = this.sideOf(id); return [id, { bonus: this.bonus(o, i), limit: this.limit(o, i, count, this.walled(i)) }] as const; }));
+    const plus = new Map(Object.entries(s.choices).map(([id, i]) => { const o = this.sideOf(id); return [`${o}-${i}`, this.plus(o, i)] as const; }));
     // A win can change the leader. Fix the coalition target and every attack limit first, then pay each winning side once.
     if (roundPrize && count) raw.forEach((place, i) => { if (place === 1) s.sides[i].stars += roundPrize; });
     const placeOf = (id: string) => (places[id] ?? count + 1) - rule.get(id)!.bonus;
@@ -643,12 +647,13 @@ export class Campaign {
     const aims: Aim[] = [];
     /** What everybody at this planet hears about it. */
     const told = (i: number, from: number, by: number, raid: string[], guards: string[], limit: (o: number) => number) => {
+      const why = (o: number, foe: number) => { const a = plus.get(`${o}-${i}`), b = plus.get(`${foe}-${i}`); return { ...(a?.n && { plus: a }), ...(b?.n && { over: b }) }; };
       const best = (ids: string[]) => Math.min(...ids.map((id) => places[id] ?? count + 1)), wall = guards.length ? Math.min(...guards.map(placeOf)) : Infinity;
       for (const o of new Set(raid.map((id) => this.sideOf(id)))) {
         const place = best(raid.filter((id) => this.sideOf(id) === o)), off = place - Math.min(...raid.filter((id) => this.sideOf(id) === o).map(placeOf));
-        aims.push({ side: o, planet: i, place, need: Math.max(0, Math.min(count, Math.floor(limit(o) + off + 1e-6), Math.ceil(wall + off - 1e-6) - 1)), how: by === o ? "won" : "lost", by });
+        aims.push({ side: o, planet: i, place, need: Math.max(0, Math.min(count, Math.floor(limit(o) + off + 1e-6), Math.ceil(wall + off - 1e-6) - 1)), how: by === o ? "won" : "lost", by, ...why(o, by === o ? from : by) });
       }
-      if (from >= 0) aims.push({ side: from, planet: i, place: guards.length ? best(guards) : 0, need: 0, how: by === from ? "held" : "fell", by: by === from ? this.sideOf(raid[0]) : by });
+      if (from >= 0) aims.push({ side: from, planet: i, place: guards.length ? best(guards) : 0, need: 0, how: by === from ? "held" : "fell", by: by === from ? this.sideOf(raid[0]) : by, ...why(from, by === from ? this.sideOf(raid[0]) : by) });
     };
     for (const p of s.planets) { p.dark = false; p.shield = false; }
     for (const i of new Set([...Object.values(s.choices), ...s.sides.flatMap((x) => x.orders.filter((to) => to >= 0))])) {
@@ -777,6 +782,13 @@ export class Campaign {
   walled(i: number): boolean { const { planets, sides, choices } = this.state, o = planets[i].owner; return o >= 0 && (sides[o].orders.includes(i) || (sides[o].plan !== "dayoff" && Object.keys(choices).some((id) => choices[id] === i && this.sideOf(id) === o))); }
   /** Everything that makes a side better or worse at a planet: fleets, a claim, technologies, its leader and how big it is. */
   bonus(side: number, planet: number): number { const own = this.state.planets[planet].owner === side; return this.help(side, planet) + this.edge(side, own) - (own ? 0 : this.stretched(side)); }
+  /** The same with the reasons, for whoever wants to know why. */
+  plus(side: number, planet: number): Plus {
+    const own = this.state.planets[planet].owner === side, has = this.escorted(side, planet), led = this.led(side, own ? "soup" : "thunder"), knows = this.knows(side, own ? "guards" : "ambush"), n = this.bonus(side, planet);
+    const all: [Boost, number][] = [["fleet", has], ["claim", this.help(side, planet) - has], ["tech", Number(knows)], ["leader", own ? -Number(led) : Number(led)], ["size", own ? 0 : -this.stretched(side)]];
+    // Only what pushed it the way it went.
+    return { n: Math.round(n * 10) / 10, from: all.filter(([, k]) => k * n > 0).map(([k]) => k) };
+  }
   /** The place somebody has to reach in the game itself to win a planet, as long as nobody else there does better. 0 when that is impossible. */
   needs(side: number, planet: number, count: number, wall?: boolean): number { return Math.max(0, Math.min(count, Math.floor(this.limit(side, planet, count, wall) + this.bonus(side, planet) + 1e-6))); }
   /** The worst place that still wins this planet for a side, when `count` people play and nobody else of them wants it. Fleets and technologies count on top of the place. */

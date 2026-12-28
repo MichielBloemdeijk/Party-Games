@@ -183,6 +183,40 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
   } finally { await page.unrouteAll({ behavior: "ignoreErrors" }); await device.close(); }
 }, 90_000);
 
+there("the back button of a phone closes what lies over the main menu, and only leaves from the menu itself", async () => {
+  const device = await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), page = await device.newPage(), menu = page.locator("#title .home"), errors: string[] = [];
+  const back = async (closed: string) => { await page.goBack(); await page.locator(closed).waitFor({ state: "hidden" }); await menu.waitFor(); expect(page.url()).toBe(`${url}/`); };
+  try {
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(url);
+    await start(page);
+    await page.locator("#title .you").waitFor({ timeout: 30_000 });
+    await back("#title .you");
+    const all: [name: string | RegExp, what: string][] = [["One game", "#title .free"], ["My look", "#title .you"], ["Settings", "#title .box"], ["Leaderboards", "#boards"], [/^Achievements/, "#list"], [/^Friends join/, ".scrim.over"]];
+    for (const [name, what] of all) {
+      await page.getByRole("button", { name }).tap();
+      await page.locator(what).waitFor({ timeout: 30_000 });
+      await back(what);
+    }
+    // Whoever comes back from a game is where they were, and one more time back is the main menu.
+    await page.getByRole("button", { name: "One game" }).tap();
+    await page.locator("#title .free").waitFor({ timeout: 30_000 });
+    await page.goto(`${url}/minigames`);
+    await page.goBack();
+    await page.locator("#title .free").waitFor({ timeout: 30_000 });
+    await back("#title .free");
+    // Closing something with its own button leaves nothing behind to go back through.
+    await page.getByRole("button", { name: "Leaderboards" }).tap();
+    await page.locator("#boards .close").tap();
+    await page.getByRole("button", { name: "Settings" }).tap();
+    await page.locator("#title .box").getByRole("button", { name: "Close" }).tap();
+    await expect.poll(() => page.evaluate(() => (history.state as { deep?: number } | null)?.deep ?? 0)).toBe(0);
+    await page.goBack();
+    expect(page.url()).toBe("about:blank");
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
+}, 120_000);
+
 there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   try {
@@ -311,8 +345,6 @@ there("a sideways guest can see everyone above the ready and host controls", asy
 
 there.each([[390, 780], [780, 390]])("a finger opens every window of the war on a phone of %i by %i", async (width, height) => {
   const phone = await browser!.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
-  // Somebody who starts on the map, not aboard the ship.
-  await phone.addInitScript((k) => localStorage.setItem(k, "map"), `thumb${width}:war-start`);
   try {
     const { page, errors } = await visit(phone, `/war?as=thumb${width}`);
     const help = page.locator("#help .close"), leader = page.locator(".leader").nth(1);
@@ -325,14 +357,10 @@ there.each([[390, 780], [780, 390]])("a finger opens every window of the war on 
     await picker.getByRole("button", { name: "Next" }).tap();
     await picker.getByRole("button", { name: "Done" }).tap();
     await page.getByRole("button", { name: "Start match" }).tap();
-    // Somebody new reads the short help first, however late it comes.
-    await expect.poll(async () => { if (await help.isVisible()) await help.tap(); return leader.isVisible(); }, { timeout: 40_000 }).toBe(true);
-    // The first tap only looks at a leader, the second button decides.
-    await leader.tap();
-    await page.getByRole("button", { name: /^Lead with/ }).tap();
-    // A tap ends the flight to your home. It comes a moment after the choice, so the screen has to stay free for a while.
+    // Somebody new reads the short help first, however late it comes. Then a tap ends the flight to your home, and the screen has to stay free for a while.
     let free = 0;
     await expect.poll(async () => {
+      if (await help.isVisible()) await help.tap();
       const flying = await page.locator("#opening").isVisible();
       if (flying) await page.touchscreen.tap(width / 2, height / 3);
       free = !flying && await page.locator("#dock .dock-key").count() === 5 ? free + 1 : 0;
@@ -340,6 +368,11 @@ there.each([[390, 780], [780, 390]])("a finger opens every window of the war on 
     }, { timeout: 45_000, interval: 500 }).toBeGreaterThan(6);
     // Whatever that tap opened. The buttons hide behind a window, and are back when it closes.
     if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+    // Nobody has to choose a leader before they saw the map. The first tap only looks at one, the second button decides.
+    await page.getByRole("button", { name: "Choose your leader" }).tap();
+    await leader.tap();
+    await page.getByRole("button", { name: /^Lead with/ }).tap();
+    await page.locator("#panel").waitFor({ state: "hidden" });
     for (const name of ["fleets", "ideas", "wonders", "trade", "empire"]) {
       await page.locator(`.dock-key.${name}`).waitFor();
       const box = await page.locator(`.dock-key.${name}`).boundingBox();
@@ -515,6 +548,43 @@ there("the war goal uses the real place when a phone pins your portrait beside t
     expect(result).toEqual({ mine: "4th", rivals: ["0"], places: ["1", "2", "2", "4"] });
   } finally { await page.close(); }
 }, 30_000);
+
+there("the map of a war starts whole again after a battle, and shows a ring for every planet in the list", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1280, height: 720 } });
+  try {
+    await page.route("**/map-test", (route) => route.fulfill({ contentType: "text/html", body: `<canvas id="game"></canvas>
+      <script type="module">
+        import { loadModels } from "/core/client/models.ts";
+        import { WarView } from "/games/war/client/view.ts";
+        import { Campaign } from "/games/war/campaign.ts";
+        import { Finale } from "/games/war/finale.ts";
+        import { defaultContent } from "/games/war/library.ts";
+        await loadModels();
+        Object.assign(window, { WarView, Campaign, Finale, defaultContent });
+      </script>` }));
+    await page.goto(url + "/map-test");
+    await page.waitForFunction(() => "WarView" in window, undefined, { timeout: 30_000 });
+    const result = await page.evaluate(() => {
+      const { WarView, Campaign, Finale, defaultContent } = window as any, colors = ["#ff6b6b", "#4cc9f0", "#ffd166", "#80ed99", "#c77dff", "#ff9f1c"];
+      const view = new WarView(document.querySelector("canvas")), { skins } = defaultContent(), ids = colors.map((_, i) => `p${i}`), people = Object.fromEntries(ids.map((id, i) => [id, { name: id, color: i, skin: "", bot: true }]));
+      const war = (seed: number) => Campaign.start(() => seed, ids.map((id) => [id]), { chapters: 1, turns: 1, economy: false }), seen = (c: any, stage: string) => ({ stage, war: c.state, people, here: ids, chosen: [], go: [], choices: {}, flights: [], offers: [], round: null, last: null });
+      const front = (c: any) => ({ ...structuredClone(Finale.from(() => 0.5, c, 60).state), pause: 0 }), show = (c: any, f: any, stage: string, reach: number[] = []) => { view.update(seen(c, stage), f, colors, skins, Object.fromEntries(ids.map((id, i) => [id, colors[i]])), { side: 0, reach: new Set(reach), mine: -1, selected: -1, targets: new Set(), routes: [] }); view.render(0.05); };
+      const homes = () => [...view.places()].filter((p: any) => p.i < 0).map((p: any) => `${p.x.toFixed(2)} ${p.z.toFixed(2)}`), planets = () => [...view.places()].filter((p: any) => p.i >= 0).length;
+      const one = war(0.2), eaten = front(one); show(one, front(one), "finale"); const before = homes();
+      for (const i of [0, 1, 2]) eaten.nodes[i].gone = true;
+      show(one, eaten, "finale"); const left = planets();
+      const two = war(0.2); for (const x of two.state.sides) x.seat = (x.seat + 1) % 6; show(two, front(two), "finale");
+      const again = { planets: planets(), moved: homes().every((h, i) => h !== before[i]), taps: [0, 1, 2].map((i) => { const at = view.screen(i); return view.pick(at.x, at.y); }) };
+      // Rings: how many the graphics card draws, after a turn that began with fewer.
+      const gl = view.renderer.getContext(), draw = gl.drawElementsInstanced.bind(gl); let drawn = 0;
+      gl.drawElementsInstanced = (...a: any[]) => { if (drawing) drawn = a[4]; draw(...a); };
+      let drawing = false; view.rings.mesh.onBeforeRender = () => { drawing = true; }; view.rings.mesh.onAfterRender = () => { drawing = false; };
+      const three = war(0.2), rings = [[0], [0, 1, 2, 3, 4, 5, 6, 7], [0, 1]].map((reach) => { drawn = 0; show(three, null, "choose", reach); return drawn; });
+      return { all: one.state.planets.length, left, again, rings };
+    });
+    expect(result).toEqual({ all: result.all, left: result.all - 3, again: { planets: result.all, moved: true, taps: [0, 1, 2] }, rings: [1, 8, 2] });
+  } finally { await page.close(); }
+}, 60_000);
 
 there("a full phone scoreboard leaves the clock, tip and play area usable", async () => {
   const page = await browser!.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });

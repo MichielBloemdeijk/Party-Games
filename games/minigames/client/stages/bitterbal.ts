@@ -316,7 +316,7 @@ export class BitterbalStage extends Stage {
   override dispose(): void { this.shouts?.dispose(); super.dispose?.(); }
 
   buttons(p: Player): [string, string] { return [p.tag === HOLDING ? "Hold: eat" : "Grab", "Dash"]; }
-  override how(): [string, string] { return ["Grab, then hold to eat", "Dash: knock it away"]; }
+  override how(): [string, string] { return ["Grab a snack. Hold to eat it", "Dash, and knock a snack away"]; }
   override ready(p: Player, b: 0 | 1): number {
     if (p.tag === TAKEN) return 0;
     if (b) return p.tag === REACHING ? 0 : super.ready(p, b);

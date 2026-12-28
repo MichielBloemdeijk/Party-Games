@@ -30,8 +30,6 @@ export class AchievementList extends Pane {
     const parts = [...own, ["In all games", all[""] ?? []] as [string, Listed[]]].filter(([, list]) => list.length), got = (list: readonly Listed[]) => `${list.filter((a) => a.earned).length} of ${list.length}`;
     this.button.hidden = !parts.length;
     this.button.textContent = `Achievements (${got(parts.flatMap(([, list]) => list))})`;
-    const at = this.box.scrollTop;
-    this.fill(...parts.flatMap(([title, list]) => [el("h2", {}, title, el("small", {}, got(list))), el("ul", { className: "earnable" }, ...list.map(row))]));
-    this.box.scrollTop = at;
+    this.fill("Achievements", [], parts.flatMap(([title, list]) => [el("h2", {}, title, el("small", {}, got(list))), el("ul", { className: "earnable" }, ...list.map(row))]));
   }
 }
