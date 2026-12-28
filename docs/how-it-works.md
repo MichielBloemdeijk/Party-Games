@@ -20,6 +20,7 @@
 | `core/server/history.ts` | All players and finished matches, in `saves/history.db` |
 | `core/arena/` | Simulated matches and the balance report |
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
+| `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
 | `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the main menu (`title.ts`), and the lobby and pause menu (`menu.ts`) |
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
@@ -90,6 +91,7 @@ A game that is about the other games can ask for one round of them, without impo
 - Eight laws are played by the core on top of any game: `loud`, `cuffs`, `silent`, `swap`, `statues`, `cold`, `snitch` and `pass`. `LawBook` (`core/shared/lawbook.ts`, all numbers in `RULES`) sits around `apply()` and `tick()` of the game, and only when such a law counts. It pushes, swaps and freezes people, says who is judge or leader, and sends the page the message `law`. A game helps with an optional `law` (`LawHooks`): how hard to push, who may be moved right now, and what has to move along. Without it a law works as far as it can. The page shows them with one line per frame, `showLaws(camera, where)`.
 - Musical Statues sends the players who must freeze and the round time when the music returns in `LawNews.freeze`. If the room still has your player when you reconnect, you keep your place and see the current signal. When `law.free` turns true again, you get the usual grace period to stop. Bots can steer while exempt too.
 - `written` in the order says who wrote which law, with its title. The page shows that during the countdown, which is a little longer then.
+- `stake` in the order is optional and says what the round is about: "Battle for Grumble", and what the winner gets. The game shows it before the start, during the round and at the end. See [what is at stake](screen.md#what-is-at-stake).
 - The browser shows the round in a frame inside the page that asked (`/crumble?round=<room>&laws=dark`), so sound and full screen stay on. The page gets the message `party-round-over` when it can take over again. A game can also open the normal room of another one like that, with `?visit` (`visiting` in `core/client/session.ts`).
 
 Such a game can also go on for days: `unsaved()` and `restore()` keep the match itself in `saves/<game>/match.json`, and `call()` shows people in other games that they are needed. `stays()` says whether the match goes on when nobody is there. What such games share is in `core/`:
