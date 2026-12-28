@@ -74,7 +74,7 @@ export class Reveal {
     if (this.t > TIME[this.parts[this.at].k]) { this.next(); if (!this.running) { this.stop(view); return true; } }
     const part = this.parts[this.at];
     if (!this.built) {
-      this.built = true; dirty = true; const W = innerWidth, H = innerHeight; view.walls = [{ x0: W * 0.2, y0: 0, x1: W * 0.8, y1: H * 0.13 }, { x0: 0, y0: H * 0.86, x1: W, y1: H }];
+      this.built = true; dirty = true; const W = innerWidth, H = innerHeight; view.walls = [{ x0: W * 0.2, y0: 0, x1: W * 0.8, y1: H * (H < 520 ? 0.36 : 0.13) }, { x0: 0, y0: H * (H < 520 ? 0.8 : 0.86), x1: W, y1: H }];
       if (!this.row.childElementCount) this.faces(look);
       if (part.k === "you") { view.duel(-99, []); view.only([]); view.close(-1 - this.side, 26); this.own(look); }
       else {
@@ -132,7 +132,7 @@ export class Reveal {
   private own(look: Look): void {
     const i = this.side, was = this.before!, { war } = this.seen!, side = war.sides[i], planets = war.planets.filter((p) => p.owner === i).length; this.sums = [];
     const box = (what: Icon | "flag", from: number, to: number, word: string) => { const e = el("b", {}, half(from)); this.sums.push({ e, from, to }); return el("div", { className: `${what} ${to > from ? "up" : to < from ? "down" : ""}` }, what === "flag" ? sign("flag") : icon(what), e, el("small", {}, word), ...(to !== from ? [el("em", {}, `${to > from ? "+" : "-"}${half(Math.abs(to - from))}`)] : [])); };
-    this.words.append(this.dots(), el("h2", { className: "rv-you" }, "Your turn gave"), el("div", { className: "rv-own" }, box("star", was.stars[i] ?? side.stars, side.stars, "stars"), box("flag", was.planets[i] ?? planets, planets, "planets"), ...(war.rules.economy ? eachKind((k) => box(k, was.goods[i]?.[k] ?? 0, side.goods[k], k)) : [])));
+    this.words.append(this.dots(), el("h2", { className: "rv-you" }, "Your turn gave"), el("div", { className: "rv-own" }, box("star", was.stars[i] ?? side.stars, side.stars, "stars"), box("flag", was.planets[i] ?? planets, planets, planets === 1 ? "planet" : "planets"), ...(war.rules.economy ? eachKind((k) => box(k, was.goods[i]?.[k] ?? 0, side.goods[k], k)) : [])));
     this.words.style.setProperty("--c", look.color(i));
   }
   private count(k: number): void {

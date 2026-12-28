@@ -10,7 +10,15 @@ Everything works by touch and with a mouse. Tap a planet to go there or to read 
 
 **Aboard your ship.** You start aboard when a war begins and after each game, and the map is one tap away. Rather start on the map? Go back to it and tap **Always start on the map**. **Ship** on the map brings you back aboard. The bell always brings you to the map with ten seconds left. If you join after a game has started, you can visit your ship or your planet until the results come in. Tap **Back to the map** to return early.
 
-**At the helm.** Tap **Fly** and you fly over the map yourself, in a small rocket. Drag anywhere to steer, or hold the mouse where you want to go, or use W A S D, with Shift to boost. Tap a planet to go there by itself. Fly close to a planet and a card opens with who owns it and what you can do: go there, send a fleet, build or open a gate. At your own home you dock at your ship or go to your planet. Let go near a planet and the rocket circles there by itself. So you can play a whole turn without the map. In the last battle you take ships along from one planet and send them to the next. Everybody who flies sees the others. Honk (E), wave (Q), roll (tap Boost twice), wave at each other for a high five, fly next to a friend to stay in formation, or dock at their ship for a visit. Nobody can attack you there, and nothing that you find out there changes the war.
+**At the helm.** Tap **Fly** and you fly over the map yourself, in a small rocket. Drag anywhere to steer, or hold the mouse where you want to go, or use W A S D, with Shift to boost. Tap a planet to go there by itself. Fly close to a planet and a card opens with who owns it and what you can do: go there, send a fleet, build or open a gate. At your own home you dock at your ship or go to your planet, and at the home of a friend you do the same with theirs. Let go near a planet and the rocket circles there by itself. So you can play a whole turn without the map. In the last battle you take ships along from one planet and send them to the next. Everybody who flies sees the others. Honk (E), wave (Q), roll (tap Boost twice), wave at each other for a high five, or fly next to a friend to stay in formation. Nobody can attack you there, and nothing that you find out there changes the war.
+
+**Things to do out there**, all of them only for fun:
+- **A race.** Fly through one of the nine gates and the clock runs. Whoever goes through it shortly after you races you. Your best time stays on your device.
+- **A star to steal.** One star floats over the map. Fly into it and it is yours, until somebody touches you.
+- **A whale.** Fly to its back and it takes you along. Steer to leave.
+- **Stardust.** Collect it, and tap the counter to buy a tail or a horn that everybody sees and hears. Yours stay on your device.
+
+Every empire has its own colour and its own emblem: on its land, at its name, on its fleets and in every list.
 
 The map plays a short tune when you pick destinations. Other players’ choices answer it. The tune comes back faster in the last ten seconds and stops just before the reveal. Tap **Music on** in your menu to turn it off on this device. You still hear the bell and the game sounds.
 
@@ -43,14 +51,16 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `bots.ts`, `simulate.ts` | Simulated players, and whole wars between them |
 | `helm.ts` | Where everybody flies, packed for the network, and how the small rocket flies. No part of the rules |
 | `client/view.ts` | The map in 3D: the camera and everything that comes and goes |
-| `client/worlds.ts`, `client/noise.ts`, `client/town.ts` | Planets with mountains, clouds, city lights and houses, painted on the graphics card when you come close |
+| `client/worlds.ts`, `client/noise.ts`, `client/town.ts`, `client/landmark.ts` | Planets with mountains, clouds, city lights and houses, painted on the graphics card when you come close, and the big mine, fort, shipyard or monument that is at work there |
 | `client/galaxy.ts`, `client/art.ts` | The sky, the black hole, borders, lanes and rings |
+| `client/emblems.ts` | The emblem of every empire, for whoever finds two colours too much alike |
 | `client/hulls.ts`, `client/armada.ts` | The shapes of the ships, and how fleets fly, jump and fight |
 | `client/film.ts` | The last step of the picture: glow without flashes, and colours |
 | `client/reveal.ts`, `client/intro.ts` | The bell, and the first time: three drawings and the flight to your home |
 | `client/labels.ts`, `client/fly.css` | Names on the map that never overlap, and how flying looks |
 | `client/flight.ts`, `client/gate.ts`, `client/boarding.ts`, `client/shipmap.ts` | From the map to your ship to the helm, when you may, and the map that the ship shows |
 | `client/helm.ts`, `client/pilot.ts`, `client/crew.ts`, `client/helm-card.ts`, `client/finds.ts`, `client/shouts.ts` | At the helm: the camera and hands, how it flies, everybody else, the card, things to find, and honks and waves |
+| `client/race.ts`, `client/star.ts`, `client/garage.ts`, `client/beams.ts`, `client/helm-sounds.ts` | At the helm: the race through the gates, the star to steal, the shop with tails and horns, the light over planets you can go to, and the sounds |
 | `client/models.ts` | Which model is which planet, building and ship. [The models](../../art/models/README.md) come from `art/models/war.py` |
 | `client/music.ts`, `client/sounds.ts` | Music for the map and countdown, and the sounds of the war |
 | `client/hud.ts`, `client/style.css`, `client/icons.ts` | The bar, the lists, the notifications, the window of a planet and the big button |

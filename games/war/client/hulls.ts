@@ -13,7 +13,7 @@ const paint = (g: THREE.BufferGeometry, c: string, k = 1): THREE.BufferGeometry 
   n.deleteAttribute("uv"); n.computeVertexNormals();
   return n.setAttribute("color", new THREE.BufferAttribute(a, 3));
 };
-class Kit {
+export class Kit {
   dyed: THREE.BufferGeometry[] = []; rest: THREE.BufferGeometry[] = []; glow: THREE.BufferGeometry[] = [];
   /** A long body through slices: how far along, how wide, how high, and how far up. The corners are cut off. */
   loft(slices: [z: number, w: number, h: number, y?: number][], c: string, dyed = false, cut = 0.35): this {
