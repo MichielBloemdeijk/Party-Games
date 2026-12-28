@@ -28,6 +28,7 @@ export class Controls {
     canvas.addEventListener("pointerdown", (e) => {
       if (e.pointerType === "touch") return;
       (document.activeElement as HTMLElement | null)?.blur();
+      this.ndc = { x: (e.clientX / innerWidth) * 2 - 1, y: 1 - (e.clientY / innerHeight) * 2 };
       press(e.button === 2 ? "b" : e.button === 1 ? "barrier" : "a");
       e.preventDefault();
     });
@@ -44,7 +45,8 @@ export class Controls {
     const x = h("right") - h("left"), y = h("down") - h("up"), d = Math.hypot(x, y) || 1;
     return { x: x / d, y: y / d };
   }
-  down(a: string): boolean { return this.held.has(a) || this.tapped.has(a); }
+  // Holding Space after landing must not spend the next dash.
+  down(a: string): boolean { return this.tapped.has(a) || (a !== "dash" && this.held.has(a)); }
   /** Call after each step. */
   used(): void { this.tapped.clear(); }
 }

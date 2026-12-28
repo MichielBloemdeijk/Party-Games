@@ -1,6 +1,6 @@
 import { TEAM_NAMES } from "../../../core/shared/config.ts";
 import { TEAM_COLORS, colorOf, skinOf } from "../../../core/client/character.ts";
-import { el } from "../../../core/client/dom.ts";
+import { el, setText } from "../../../core/client/dom.ts";
 import { GameHud, type Action, type Card, type Someone } from "../../../core/client/game-hud.ts";
 import { signFor, type Sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
@@ -9,7 +9,7 @@ import { stakeOf } from "../../../core/client/session.ts";
 import type { Slot } from "../../../core/shared/schema.ts";
 import type { Fx, GameState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { isFinale } from "../stakes.ts";
+import { isFinale, racePlace } from "../stakes.ts";
 import { Arrows, Score } from "./faces.ts";
 import { Finale } from "./finale.ts";
 import { Intro } from "./intro.ts";
@@ -35,8 +35,11 @@ export class Hud {
   private kos = new Knockouts(); private score = new Score(); private arrows = new Arrows(); private music = new Finale(); private shown = 0; private saves = 0;
 
   private intro: Intro;
+  private rescue = el("div", { className: "rescue", hidden: true });
+  private strike = el("div", { className: "strike", hidden: true });
+  private impact = { x: 0, y: 0, time: 0 };
 
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root); this.kit.root.append(this.kos.root); this.intro = new Intro(this.kit.root); }
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root); this.kit.root.append(this.kos.root, this.rescue, this.strike); this.intro = new Intro(this.kit.root); }
 
   private cardOf(state: GameState, content: Content, view: View): Card {
     const m = content.modes[state.mode], l = content.levels[state.level], key = [state.mode, state.level, m?.name, l?.name, view.theme.id].join();
@@ -58,14 +61,25 @@ export class Hud {
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? (id === me ? this.own(p.kos, live) : p.kos) : p.wins; s.out = !p.alive && !mode.respawn && live; s.place = state.phase === "results" ? placeOf(state, p, teams, byKos) : undefined;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? (id === me ? this.own(p.kos, live) : p.kos) : p.wins; s.out = !p.alive && !mode.respawn && live; s.place = state.phase !== "results" ? undefined
+        : !teams && mode.winBy === "kos" && mode.finale > 0 ? racePlace(state, p) : placeOf(state, p, teams, byKos);
     }
     this.people.length = i;
 
+    const board = live && !this.score.root.hidden ? this.score.root.getBoundingClientRect() : null;
+    const clock = live ? this.kit.root.querySelector(".gh-clock:not([hidden])")?.getBoundingClientRect() : null;
+    const covered = (rect: DOMRect | null | undefined, at: { x: number; y: number }) =>
+      rect && at.x > rect.left - 20 && at.x < rect.right + 20 && at.y > rect.top && at.y < rect.bottom + 30;
     this.heads.clear(); let n = 0;
     for (const [id, p] of state.players) {
       if (!((p.alive && p.fall === 0) || (p.ghost && id === me)) || view.hidden.has(id)) continue;
-      const a = view.spot(id); if (!a) continue; const at = view.toScreen(a.x, view.plateOf(id), a.y); if (id !== me && live && (at.x < 4 || at.x > innerWidth - 4 || at.y < 4 || at.y > innerHeight + 30)) continue; const h = (this.spots[n++] ??= { x: 0, y: 0 }); h.x = at.x; h.y = at.y; this.heads.set(id, h);
+      const a = view.spot(id); if (!a) continue;
+      const at = view.toScreen(a.x, view.plateOf(id), a.y);
+      if (id !== me && live) {
+        if (at.x < 4 || at.x > innerWidth - 4 || at.y < 25 || at.y > innerHeight + 30) continue;
+        if (covered(board, at) || covered(clock, at)) continue;
+      }
+      const h = (this.spots[n++] ??= { x: 0, y: 0 }); h.x = at.x; h.y = at.y; this.heads.set(id, h);
     }
     this.apart(innerHeight < 480 ? 30 : Math.max(34, innerHeight * 0.042), dt);
 
@@ -90,6 +104,19 @@ export class Hud {
     this.versus(state, teams && live ? mode.teams : 0, byKos);
     if (touch) { const b = document.querySelectorAll<HTMLElement>("#touch .act"); if (actions[1].label) this.kit.dress(b[0], actions[1].label, actions[1].sign); this.kit.dress(b[1], "Wall", "cover"); this.kit.dress(b[2], actions[3].label, actions[3].sign); }
     this.colour(mode.health); this.fly(view, dt);
+    this.rescue.hidden = !view.canSave;
+    document.body.classList.toggle("rescuing", view.canSave);
+    if (view.canSave && self) {
+      setText(this.rescue, touch ? "Tap Dash!" : "Space to save!");
+      this.rescue.style.setProperty("--time", String(Math.max(0, 1 - self.fall / R.edgeSave)));
+    }
+    const hit = this.impact;
+    this.strike.hidden = !live || hit.time <= 0;
+    if (hit.time > 0) {
+      const at = view.toScreen(hit.x, 1, hit.y);
+      this.strike.style.transform = `translate(${at.x}px,${at.y}px) translate(-50%,-50%) rotate(45deg) scale(${1 + hit.time * 2})`;
+      this.strike.style.opacity = String(Math.min(1, hit.time * 15)); hit.time -= dt;
+    }
     // The edge of the screen glows when you are badly hurt, and when there is no floor left.
     const hurt = self?.alive && state.phase !== "lobby" ? (self.maxHp > 0 ? Math.max(0, 1 - self.hp / self.maxHp / 0.6) : Math.min(0.75, Math.max(0, (self.dmg - 90) / 110))) : 0, value = (hurt * (0.8 + 0.2 * Math.sin(performance.now() / 160))).toFixed(2);
     if (this.hurt.style.opacity !== value) this.hurt.style.opacity = value;
@@ -101,10 +128,11 @@ export class Hud {
     if (self.ghost) return [{ label: "Boo", key: "Click", sign: "boo", ready: 1 - self.dashCd / Math.max(0.01, W.ghostCooldown * cd), down: down("a") }, { label: "", key: "" }, { label: "", key: "" }, { label: touch ? "Boo" : "", key: "", sign: "boo" }];
     const ready = (s: Slot | undefined, id: string) => { const w = content.weapons[id]; return !w || !s ? 1 : s.reload > 0 ? 1 - s.reload / Math.max(0.01, w.reload * cd) : w.magazine > 0 ? 1 : 1 - s.cd / Math.max(0.01, cd / w.fireRate); };
     const first = content.weapons[self.a?.weapon ?? ""], second = content.weapons[self.b?.weapon ?? ""];
+    const huge = self.giant > 0;
     return [
-      { label: first ? "Shoot" : "", key: "Click", how: "Shoot", sign: first?.blastRadius ? "launch" : "shoot", ready: ready(self.a, self.a?.weapon), down: down("a") },
-      { label: second?.name ?? "", key: "Q", sign: signFor(second?.name ?? "") as Sign, ready: ready(self.b, self.b?.weapon), down: down("b") },
-      { label: C?.barrierMax ? "Wall" : "", key: "E", sign: "cover", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), down: down("barrier") },
+      { label: huge ? "Slam" : first ? "Shoot" : "", key: "Click", how: huge ? "Slam" : "Shoot", sign: huge ? "hit" : first?.blastRadius ? "launch" : "shoot", ready: huge ? 1 : ready(self.a, self.a?.weapon), down: down("a") },
+      { label: huge ? "" : second?.name ?? "", key: "Q", sign: signFor(second?.name ?? "") as Sign, ready: ready(self.b, self.b?.weapon), down: down("b") },
+      { label: !huge && C?.barrierMax ? "Wall" : "", key: "E", sign: "cover", ready: 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd), down: down("barrier") },
       { label: "Dash", key: "Space", how: "Dash into them", sign: "dash", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), down: down("dash") },
     ];
   }
@@ -157,7 +185,7 @@ export class Hud {
     this.pops = this.pops.filter((p) => {
       p.t += dt; if (p.t > 0.9) { p.e.remove(); return false; }
       const s = view.toScreen(p.x, p.up + p.t * 1.6, p.y), k = p.t < 0.12 ? 0.4 + p.t * 9 : Math.max(1, 1.48 - (p.t - 0.12) * 3);
-      p.e.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -50%) scale(${k.toFixed(2)})`; p.e.style.opacity = Math.min(1, (0.9 - p.t) * 4).toFixed(2); return true;
+      p.e.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y - 36).toFixed(1)}px) translate(-50%, -50%) scale(${k.toFixed(2)})`; p.e.style.opacity = Math.min(1, (0.9 - p.t) * 4).toFixed(2); return true;
     });
   }
 
@@ -169,6 +197,9 @@ export class Hud {
     if (f.k === "fall" || f.k === "down") {
       const by = f.by !== f.id ? f.by : ""; this.kit.by(f.id, by); if (over || state.phase !== "playing") return;
       if (f.id === me) this.kos.lost(by); else if (by === me) this.kos.got(f.id); else if (by && state.players.size < 9) this.kit.tell(by, "KO", f.id);
+    }
+    if (f.k === "hit" && f.by === me && f.id !== me && !view.hidden.has(f.id)) {
+      this.impact.x = f.x; this.impact.y = f.y; this.impact.time = 0.16;
     }
     if (f.k === "hit" && f.off && f.power > 5 && (f.by === me || f.id === me)) { const a = view.spot(f.id); if (a) this.pop(f.power > 9 ? "Smash!" : "Pow!", a.x, a.y, "#ffffff", Math.min(1.7, 0.8 + f.power / 12)); }
   }

@@ -33,6 +33,7 @@ export class Touch {
   private buttons = {} as Record<"b" | "barrier" | "dash", HTMLElement>;
   private range = 8;
   private near: Vec | null = null;
+  private rescue = false;
   private onChange: (on: boolean) => void;
 
   constructor(onChange: (on: boolean) => void) {
@@ -51,6 +52,8 @@ export class Touch {
         e.stopPropagation();
         e.preventDefault();
         this.enable(e);
+        // In the air every frame counts. A thumb can stay down until safely back.
+        if (k === "dash" && this.rescue) { this.fire(k, this.unit(this.vec(this.move) ?? this.facing)); return; }
         b.classList.add("down");
         this.drags[k] ??= this.start(e);
       });
@@ -133,6 +136,9 @@ export class Touch {
   /** Call once per frame, before the steps. Returns the aim point relative to the player. */
   update(state: GameState, content: Content, self: Player, at: Vec, enemies: Player[], visible: boolean): Vec {
     this.root.hidden = !this.active || !visible;
+    if (!visible) this.release();
+    this.rescue = self.alive && self.air > 0 && self.dashCd <= 0 && self.fall < content.world.main.edgeSave;
+    this.root.classList.toggle("learn", state.phase === "playing" && state.timer < 9 && !self.ghost && self.giant <= 0);
     const second = content.weapons[self.b?.weapon ?? ""], C = content.classes[self.cls], cd = content.world.main.cooldownScale;
     this.range = second?.range ?? 8;
 
@@ -159,9 +165,9 @@ export class Touch {
         knob.style.translate = `${p.x * REACH}px ${p.y * REACH}px`;
       }
       const gun = content.weapons[self.a?.weapon ?? ""];
-      this.text(this.bases.aim.knob, self.ghost || !gun?.magazine ? "" : self.a.reload > 0 ? "…" : String(self.a.ammo));
-      this.button("b", self.ghost ? "" : second?.name ?? "", second ? (second.magazine > 0 ? (self.b.reload > 0 ? 1 - self.b.reload / Math.max(0.01, second.reload * cd) : 1) : 1 - self.b.cd / Math.max(0.01, cd / second.fireRate)) : 0);
-      this.button("barrier", C?.barrierMax && !self.ghost ? "Wall" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
+      this.text(this.bases.aim.knob, self.giant > 0 ? "Slam" : self.ghost || !gun?.magazine ? "" : self.a.reload > 0 ? "…" : String(self.a.ammo));
+      this.button("b", self.ghost || self.giant > 0 ? "" : second?.name ?? "", second ? (second.magazine > 0 ? (self.b.reload > 0 ? 1 - self.b.reload / Math.max(0.01, second.reload * cd) : 1) : 1 - self.b.cd / Math.max(0.01, cd / second.fireRate)) : 0);
+      this.button("barrier", C?.barrierMax && !self.ghost && self.giant <= 0 ? "Wall" : "", 1 - self.barrierCd / Math.max(0.01, (C?.barrierCooldown ?? 1) * cd));
       this.button("dash", self.ghost ? "Boo!" : "Dash", 1 - self.dashCd / Math.max(0.01, (self.ghost ? content.world.main.ghostCooldown : C?.dashCooldown ?? 1) * cd));
     }
 
@@ -179,7 +185,7 @@ export class Touch {
     if (k !== "dash" && first && first !== k) return false;
     const s = this.shots.get(k as Action);
     if (s) {
-      if (performance.now() > s.until) this.shots.delete(k as Action);
+      if (performance.now() > s.until) { this.shots.delete(k as Action); return false; }
       return true;
     }
     const v = k === "a" ? this.vec(this.aim) : null;
