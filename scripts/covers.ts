@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { Client, type Room } from "@colyseus/sdk";
+import type { Room } from "@colyseus/sdk";
 import { chromium, type Browser, type Page } from "playwright-core";
 import { RECIPES, STILLS } from "./covers/recipes.ts";
 
@@ -22,14 +22,18 @@ const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 async function busiest(page: Page, shots: number, every: number): Promise<Buffer> { let best: Buffer | null = null; for (let i = 0; i < shots; i++) { const shot = await page.screenshot({ type: "jpeg", quality: 92, timeout: 60_000 }); if (!best || shot.length > best.length) best = shot; await page.waitForTimeout(every); } return best as Buffer; }
 const HIDE = "body > *:not(#game), body > *:not(#game) * { visibility: hidden !important; }";
 
-/** Somebody who only watches gives the orders, so that nobody else stands in the picture. */
-async function orders(page: Page, id: string): Promise<{ boss: Room<any>; content: { modes: Record<string, { name?: string }>; levels: Record<string, { name?: string }> } }> {
-  // The page is the host, and lets friends change things too.
-  const press = (q: string) => page.evaluate((at) => document.querySelector<HTMLElement>(at)?.click(), q);
-  await press("#menu .cog"); await wait(400); await press("#menu .switch:not(.on)"); await press("#menu .back"); await wait(400);
-  const boss = (await new Client(`${url.replace("http", "ws")}/play/${id}`).join(id, { watch: true })) as Room<any>; boss.onMessage("*", () => {}); boss.reconnection.enabled = false;
-  for (let i = 0; !(boss.state?.content?.length > 5) && i < 100; i++) await wait(100);
-  return { boss, content: JSON.parse(boss.state.content) };
+/** Send settings from the player on the page, who already hosts this private game. */
+async function orders(page: Page, id: string) {
+  type State = { content: string; level: string; phase: string };
+  const boss = await page.evaluateHandle((name) =>
+    (window as unknown as Record<string, { room: Room<State> }>)[name].room, id.split("-")[0]);
+  const { content, level } = await boss.evaluate(({ state }) => ({ content: state.content, level: state.level }));
+  type Choices = Record<string, { name?: string }>;
+  return {
+    content: JSON.parse(content) as { modes: Choices; levels: Choices }, level,
+    match: (settings: object) => boss.evaluate((room, m) => { room.send("match", m); }, settings),
+    playing: () => boss.evaluate((room) => room.state.phase === "playing"),
+  };
 }
 let studio: Page;
 /** A small picture of the part in which the most happens, or nothing when all of it is black. */
@@ -47,11 +51,11 @@ const still = (shot: Buffer) => studio.evaluate(async (src: string) => {
 async function stills(id: string): Promise<void> {
   if (id.includes("-") || STILLS[id] === false) return; const how = STILLS[id] || {}, context = await browser!.newContext({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 }), page = await context.newPage();
   await page.goto(`${url}/${id}`); await page.locator("#menu .big").waitFor({ timeout: 240_000 });
-  const { boss, content } = await orders(page, id), modes = Object.keys(content.modes), levels = Object.keys(content.levels), first = String(boss.state.level), done = new Map<string, Buffer>();
+  const { match, playing, content, level: first } = await orders(page, id), modes = Object.keys(content.modes), levels = Object.keys(content.levels), done = new Map<string, Buffer>();
   const jobs = Array.from({ length: Math.max(modes.length, levels.length > 1 ? levels.length : 0) }, (_, i) => ({ mode: modes[i % modes.length], level: levels[i % levels.length] ?? first }));
   for (const j of jobs) {
-    boss.send("match", { lobby: true }); await wait(700); boss.send("match", { mode: j.mode, level: j.level, botCount: how.bots ?? 6 }); await wait(500); boss.send("match", { start: true });
-    for (let i = 0; boss.state.phase !== "playing" && i < 150; i++) await wait(100); await wait((how.after?.[j.mode] ?? how.wait ?? 7) * 1000);
+    await match({ lobby: true }); await wait(700); await match({ mode: j.mode, level: j.level, botCount: how.bots ?? 6 }); await wait(500); await match({ start: true });
+    for (let i = 0; i < 150 && !(await playing()); i++) await wait(100); await wait((how.after?.[j.mode] ?? how.wait ?? 7) * 1000);
     await page.addStyleTag({ content: HIDE }); let small = "";
     for (let i = 0; i < 6 && !small; i++) { small = await still(await busiest(page, 4, 600)); if (!small) await wait(2500); }
     if (!small) { console.warn(`${id}: ${j.mode} on ${j.level} stays black`); continue; }
@@ -59,7 +63,7 @@ async function stills(id: string): Promise<void> {
   }
   // All at once at the end: a new file makes Vite load the page again.
   for (const [file, data] of done) { mkdirSync(join("games", id, file, ".."), { recursive: true }); writeFileSync(`games/${id}/${file}.jpg`, data); }
-  console.log(`games/${id}: ${done.size} stills`); await boss.leave().catch(() => {}); await context.close();
+  console.log(`games/${id}: ${done.size} stills`); await context.close();
 }
 
 try {
@@ -75,8 +79,8 @@ try {
     try {
       await page.goto(`${url}${r.page ?? `/${id}`}`); await page.locator("#menu .big").waitFor({ timeout: 240_000 }); await page.waitForTimeout(1500);
       if (r.mode || r.level || r.bots !== undefined) {
-        const { boss, content } = await orders(page, id), named = (all: Record<string, { name?: string }>, name?: string) => { const at = name && Object.keys(all).find((k) => all[k].name === name); if (name && !at) console.warn(`${id}: there is no "${name}" any more`); return at || undefined; };
-        boss.send("match", { mode: named(content.modes, r.mode), level: named(content.levels, r.level), botCount: r.bots }); await wait(700); await boss.leave();
+        const { match, content } = await orders(page, id), named = (all: Record<string, { name?: string }>, name?: string) => { const at = name && Object.keys(all).find((k) => all[k].name === name); if (name && !at) console.warn(`${id}: there is no "${name}" any more`); return at || undefined; };
+        await match({ mode: named(content.modes, r.mode), level: named(content.levels, r.level), botCount: r.bots }); await wait(700);
       }
       await page.locator("#menu .big").click(); await page.locator("#menu").waitFor({ state: "hidden", timeout: 30_000 });
       await page.addStyleTag({ content: HIDE }); await page.waitForTimeout((r.wait ?? 10) * 1000);

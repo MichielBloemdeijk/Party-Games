@@ -57,6 +57,7 @@ test("a round brings its own people and bots, leaves the normal room alone, and 
   const { room } = await start(order({ laws: ["huge"], level: "donut" })), s = room.state;
   expect([s.phase, s.mode, s.level, s.players.size]).toEqual(["countdown", "korace", "donut", 1]);
   await expect(join_(room, "eve")).rejects.toThrow();
+  await expect(server.connectTo(room, { uid: "ann", watch: true })).rejects.toThrow("not in this round");
   await join_(room, "ann");
   await wait(200);
   // It waits for Bob.
