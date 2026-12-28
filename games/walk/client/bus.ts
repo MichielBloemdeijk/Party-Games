@@ -35,7 +35,7 @@ export class Bus {
   readonly obj = new THREE.Group();
   readonly light = new THREE.SpotLight("#ffe0a4", 0, 60, 0.62, 0.75, 1.15);
   private body = new THREE.Group(); private wheels: THREE.Object3D[] = []; private lids: THREE.Group[] = []; private eyes: THREE.Mesh[] = []; private beams: THREE.Mesh[] = []; private wipers: THREE.Group[] = []; private leaves: THREE.Group[] = []; private mouth = new THREE.Group();
-  private driver = new THREE.Group(); private head = new THREE.Group(); private pupils: THREE.Mesh[] = []; private brows: THREE.Mesh[] = []; private wheel = new THREE.Group();
+  private arm = new THREE.Group(); private driver = new THREE.Group(); private head = new THREE.Group(); private pupils: THREE.Mesh[] = []; private brows: THREE.Mesh[] = []; private wheel = new THREE.Group();
   private folk: THREE.InstancedMesh; private faces: THREE.InstancedMesh;
   private who = ""; private colors: string[] = []; private o = new THREE.Object3D(); private shut = 0; private open = 0; private wipe = 0; private jaw = 0; private full = 0;
   /** How far it dives and leans, on springs, and how fast it went. */
@@ -90,7 +90,7 @@ export class Bus {
     for (const s of [-1, 1]) { const d = new THREE.Group(), x = s * -0.26; put(d, bevel(0.52, 0.94, 0.06, 0.03), red, x, -0.62, 0); put(d, bevel(0.52, 0.12, 0.06, 0.03), red, x, 1.1, 0); for (const k of [-1, 1]) put(d, bevel(0.07, 1.4, 0.06, 0.02), red, x + k * 0.225, 0.48, 0); put(d, B, cream, x, -0.62, 0.032, [0.34, 0.6, 0.012], false); rod(d, chrome, [x + s * 0.16, -0.1, 0.07], [x + s * 0.16, 0.5, 0.07], 0.018); still(d); d.position.set(-1.02 + s * 0.52, 1.56, 1.35); this.body.add(d); this.leaves.push(d); }
     this.makeDriver();
     for (const [x, z] of [[-1.95, 1.14], [-1.95, -1.14], [-7.2, 1.14], [-7.2, -1.14]]) { const w = new THREE.Group(), r = puck(0.52, 0.36, 0.1, 28).clone().rotateX(Math.PI / 2); w.position.set(x, 0.52, z); put(w, r, dark); put(w, T, cream, 0, 0, Math.sign(z) * 0.165, [0.31, 0.05, 0.31]).rotation.x = Math.PI / 2; put(w, T, red, 0, 0, Math.sign(z) * 0.18, [0.24, 0.07, 0.24]).rotation.x = Math.PI / 2; for (let i = 0; i < 5; i++) put(w, S, chrome, Math.cos(i * 1.257) * 0.15, Math.sin(i * 1.257) * 0.15, Math.sign(z) * 0.215, 0.035, false); put(w, S, chrome, 0, 0, Math.sign(z) * 0.2, [0.08, 0.08, 0.05], false); still(w); this.obj.add(w); this.wheels.push(w); }
-    if (software) { const pool = new THREE.Mesh(new THREE.PlaneGeometry(15, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: POOL, color: "#ffdf9a", transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); pool.position.set(7.6, 0.1, 0); this.obj.add(pool); } else { this.light.position.set(-4.5, 5, 0); this.light.target.position.set(13, 0, 0); this.obj.add(this.light, this.light.target); }
+    if (software) { const pool = new THREE.Mesh(new THREE.PlaneGeometry(15, 8).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: POOL, color: "#ffdf9a", transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending })); pool.position.set(7.6, 0.1, 0); this.obj.add(pool); } else { this.light.position.set(0.7, 3.5, 0); this.light.target.position.set(15, 0, 0); this.obj.add(this.light, this.light.target); }
     // Whoever is on the bus, against the window: a head and two hands in their own colour, and a face.
     const own = painted([[S, "#ffffff", place(0, 0, 0, 0.33, 0.33, 0.3)], [G.plush, "#c8c8c8", place(0, -0.52, -0.06, 0.5, 0.5, 0.34)], [S, "#8f8f8f", place(-0.36, -0.12, 0.2, 0.085, 0.1, 0.05)], [S, "#8f8f8f", place(0.36, -0.12, 0.2, 0.085, 0.1, 0.05)]]);
     const face = painted([[S, "#0b0e1a", place(0, -0.02, 0.13, 0.27, 0.2, 0.17)], [S, "#ffffff", place(-0.1, 0, 0.29, 0.042, 0.075, 0.02)], [S, "#ffffff", place(0.1, 0, 0.29, 0.042, 0.075, 0.02)], [S, "#ff9aa8", place(0, -0.13, 0.275, 0.05, 0.035, 0.03)]]);
@@ -103,12 +103,16 @@ export class Bus {
     const d = this.driver, h = this.head, blue = mat("#2c3f78"), skin = mat("#e6a681"), dark = mat("#2a1f28"), b = new THREE.Group();
     put(b, G.plush, blue, 0, 0.1, 0, [0.5, 0.78, 0.8], false); put(b, G.plush, mat("#f4f1ea"), 0.2, 0.3, 0, [0.16, 0.3, 0.24], false); put(b, B, mat("#cf3f36"), 0.29, 0.2, 0, [0.03, 0.3, 0.09], false); put(b, G.plush, dark, -0.3, 0.1, 0, [0.16, 1.1, 0.7], false); for (const z of [-1, 1]) put(b, S, blue, 0.02, 0.34, z * 0.36, [0.17, 0.15, 0.13], false);
     for (const z of [-1, 1]) { rod(b, blue, [0.02, 0.34, z * 0.4], [0.28, 0.08, z * 0.44], 0.095); rod(b, blue, [0.28, 0.08, z * 0.44], [0.53, 0.26, z * 0.27], 0.085); put(b, S, blue, 0.28, 0.08, z * 0.44, 0.095, false); put(b, S, mat("#f4f1ea"), 0.52, 0.255, z * 0.275, 0.09, false); put(b, S, skin, 0.58, 0.29, z * 0.25, 0.1, false); } still(b); d.add(b);
+    // One arm more, straight at the windscreen, with a finger that means you.
+    rod(this.arm, blue, [0.02, 0.4, 0.4], [0.5, 0.5, 0.5], 0.1); put(this.arm, S, mat("#f4f1ea"), 0.52, 0.505, 0.5, 0.115, false); put(this.arm, S, skin, 0.62, 0.52, 0.5, [0.13, 0.11, 0.12], false); rod(this.arm, skin, [0.62, 0.54, 0.5], [0.86, 0.6, 0.48], 0.042); put(this.arm, S, skin, 0.86, 0.6, 0.48, 0.043, false); still(this.arm); this.arm.visible = false; d.add(this.arm);
     const f = new THREE.Group(); put(f, S, skin, 0, 0, 0, [0.31, 0.34, 0.31], false); put(f, S, skin, 0.31, -0.04, 0, [0.12, 0.1, 0.11], false); for (const z of [-1, 1]) { put(f, S, skin, 0, -0.02, z * 0.31, [0.08, 0.11, 0.06], false); put(f, S, mat("#ffffff"), 0.24, 0.05, z * 0.115, [0.06, 0.085, 0.08], false); put(f, S, mat("#c98a72"), 0.245, -0.035, z * 0.115, [0.05, 0.02, 0.08], false); put(f, G.plush, dark, 0.3, -0.15, z * 0.1, [0.1, 0.1, 0.24], false).rotation.x = z * 0.35; put(f, G.plush, dark, -0.02, 0.02, z * 0.285, [0.2, 0.2, 0.06], false); }
     put(f, G.coin, blue, -0.02, 0.26, 0, [0.35, 0.15, 0.35], false); put(f, G.coin, blue, -0.03, 0.35, 0, [0.4, 0.08, 0.4], false); put(f, G.coin, dark, 0.25, 0.205, 0, [0.2, 0.04, 0.26], false); put(f, S, mat("#ffd36a", { glow: 0.4 }), 0.33, 0.285, 0, 0.045, false); still(f); h.add(f);
     for (const z of [-1, 1]) { this.pupils.push(put(h, S, dark, 0.292, 0.045, z * 0.115, [0.018, 0.042, 0.04], false)); this.brows.push(put(h, G.plush, dark, 0.27, 0.145, z * 0.115, [0.05, 0.045, 0.15], false)); }
     h.position.set(0.06, 0.7, 0); d.add(h); d.position.set(-1.12, SEAT_Y, -0.52); d.scale.setScalar(0.94); this.body.add(d);
     put(this.wheel, G.ring, dark, 0, 0, 0, [0.29, 0.4, 0.29], false); put(this.wheel, B, dark, 0, 0, 0, [0.52, 0.03, 0.05], false); put(this.wheel, B, dark, 0, 0, 0, [0.05, 0.03, 0.52], false); put(this.wheel, G.coin, mat("#cf3f36"), 0, 0.02, 0, [0.09, 0.05, 0.09], false); still(this.wheel); this.wheel.position.set(-0.54, SEAT_Y + 0.27, -0.52); this.wheel.rotation.z = -0.85; this.body.add(this.wheel);
   }
+  /** You. */
+  point(on: boolean): void { this.arm.visible = on; }
   /** The people inside, each at a window of their own. */
   passengers(colors: string[]): void {
     const key = colors.join(); if (key === this.who) return; this.who = key; this.colors = colors.slice(0, 12); this.folk.count = this.faces.count = this.colors.length;
@@ -134,7 +138,7 @@ export class Bus {
     // The one at the wheel
     const yaw = m.at ? Math.max(-0.95, Math.min(0.95, Math.atan2(m.at.z + 0.52, Math.max(1, m.at.x + 1.1)))) : Math.sin(now * 0.4) * 0.3, down = m.at ? Math.min(0.42, 2 / Math.max(2.4, m.at.x + 1.1)) : 0.05;
     this.head.rotation.y = ease(this.head.rotation.y, -yaw, 6, dt); this.head.rotation.z = ease(this.head.rotation.z, -down * 0.7 + (live ? Math.sin(now * 19) * 0.04 : Math.sin(now * 1.7) * 0.03), 8, dt); this.pupils.forEach((p, i) => { p.position.z = (i ? 1 : -1) * 0.115 + yaw * 0.03; p.position.y = 0.045 - down * 0.04; }); this.brows.forEach((b, i) => { b.rotation.x = (i ? 1 : -1) * (live ? -0.5 : 0.14 - close * 0.3); b.position.y = 0.15 - (live ? 0.03 : 0); });
-    this.driver.position.set(-1.12 + this.full * 0.06, SEAT_Y + Math.sin(now * 23) * 0.004 + bump, -0.52); this.driver.rotation.z = -this.full * 0.1 - this.dive * 2; this.wheel.rotation.x = Math.sin(now * 0.8) * 0.12;
+    this.driver.position.set(-1.12 + this.full * 0.06, SEAT_Y + Math.sin(now * 23) * 0.004 + bump, -0.52); this.arm.rotation.z = Math.sin(now * 17) * 0.06; this.driver.rotation.z = -this.full * 0.1 - this.dive * 2; this.wheel.rotation.x = Math.sin(now * 0.8) * 0.12;
     this.colors.forEach((_, i) => {
       // Nose against the glass. Now and then somebody knocks, and when it brakes they all lean.
       const z = i % 2 ? -1 : 1, x = FIRST + 0.02 - Math.floor(i / 2) * SEAT, beat = Math.max(0, Math.sin(now * 1.3 + i * 2.4)), knock = beat > 0.7 ? Math.abs(Math.sin(now * 16)) * 0.035 : 0;

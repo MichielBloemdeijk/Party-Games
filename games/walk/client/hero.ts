@@ -110,6 +110,8 @@ export class Hero {
   /** Not everybody walks in the same way: long or short steps, wide or narrow, which foot hurts, how much they swing. */
   private own = { step: 0.88 + Math.random() * 0.24, hurt: Math.random() < 0.5 ? 0 : 1, swing: 0.75 + Math.random() * 0.6, wide: 0.075 + Math.random() * 0.045, bounce: 0.7 + Math.random() * 0.7, slouch: Math.random() * 0.12, luck: Math.random() * 9, sway: 0.7 + Math.random() * 0.7 };
 
+  /** Your own shape in one colour where something stands in front of it: a bus, a tree, and friends too. */
+  seen(on: boolean): void { this.suit.through.visible = on; }
   constructor(color: string, def: SkinDef) {
     this.body = new ModernBody(color, def);
     this.rig = this.body.obj.children[0].children[0];
@@ -125,6 +127,8 @@ export class Hero {
       const m = o.material as THREE.MeshStandardMaterial, c = m.color.getHexString();
       return o instanceof THREE.SkinnedMesh ? CLOTH : c === "0b0e1a" ? GLASS : c === "262d42" ? DARK : m.emissive?.getHexString() === "dff6ff" ? EYE : m.map || m.side === THREE.DoubleSide || c === "ffffff" ? HAT : SHELL;
     });
+    // Drawn after everybody, so that it shows through friends as well.
+    this.suit.through.renderOrder = 3; (this.suit.through.material as THREE.MeshBasicMaterial).color.set(color).offsetHSL(0, 0.1, 0.12);
     this.rig.traverse((o) => { const n = o.name.replace(".", "") as BoneName; if ((NAMES as readonly string[]).includes(n)) this.bones[n] = o; });
     this.all = NAMES.map((n) => this.bones[n]);
     this.mixer = new THREE.AnimationMixer(this.rig);

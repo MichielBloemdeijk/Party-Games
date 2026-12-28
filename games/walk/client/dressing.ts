@@ -242,7 +242,7 @@ function village(D: Piece, spot: Spot, here: (x: number) => boolean): void {
   if (n) { P.at(mid, 0, -0.04, wall.position); wall.rotation.y = -P.turn(mid); const m = town.mesh(true); m.receiveShadow = false; wall.add(m); wall.userData.free = m.userData.free; g.add(wall); }
   // Little lamps on one long cable over the road, more of them the closer you get
   for (let x = Math.ceil(x0 / 10) * 10; x < x1; x += x > end - 70 ? 10 : 20) if (x > at + 20 && x < end - 3) {
-    const wide = edge + 2.2, hang = (y: number) => 5.9 - (1 - (y / wide) ** 2) * 1.35, line = Array.from({ length: 15 }, (_, k) => { const y = (k / 14 - 0.5) * 2 * wide; return P.at(x + Math.sin(k * 0.9 + x) * 0.05, y, hang(y)); });
+    const wide = edge + 2.2, hang = (y: number) => 8.2 - (1 - (y / wide) ** 2) * 1.2, line = Array.from({ length: 15 }, (_, k) => { const y = (k / 14 - 0.5) * 2 * wide; return P.at(x + Math.sin(k * 0.9 + x) * 0.05, y, hang(y)); });
     const cable = put(o_(D), new THREE.TubeGeometry(new THREE.CatmullRomCurve3(line), 26, 0.022, 4), mat("#241f30"), 0, 0, 0, 1, false); cable.userData.own = true;
     for (let k = 0; k < 13; k++) { const y = ((k + 0.5) / 13 - 0.5) * 2 * wide, o = spot(x + Math.sin(((y / wide + 1) * 7) * 0.9 + x) * 0.05, y, hang(y)); put(o, G.tube, mat("#241f30"), 0, -0.06, 0, [0.035, 0.09, 0.035], false); put(o, G.ball, BULBS[(k + Math.round(x / 10)) % 4], 0, -0.18, 0, [0.095, 0.12, 0.095], false); }
   }
