@@ -6,8 +6,8 @@ import { BLOCKS, CELL, buildCave, built, fallen, isBuilt, isSafe, passable, team
 import { defaultContent } from "./library.ts";
 import { RADIUS, stepPlayer, type MoveWorld } from "./move.ts";
 import { calm, crack, heldByWall, lode, schedule, type Happening } from "./events.ts";
-import { addTo, offer, pileOf } from "./forge.ts";
-import { Arrow, BAG, Bomb, BreachState, Player, SPIRIT, Sack, bagOf, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "./schema.ts";
+import { addTo, offer, pay, pileOf } from "./forge.ts";
+import { Arrow, BAG, Bomb, BreachState, Player, SPIRIT, Sack, bagOf, SYNC, pileAt, type CellsMessage, type Command, type Fx, type No } from "./schema.ts";
 import { BOT_SPIRIT_DELAY, SPIRIT_PAUSE, GEAR, KINDS, MATERIALS, goodOf, isBuild, isGear, type Build, type Content, type Kind } from "./spec.ts";
 
 interface Meta extends MatchMeta {
@@ -111,7 +111,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     this.left.clear();
     this.alarmed.fill(0);
     for (let t = 0; t <= 4; t++) { s.cores[t] = t && t <= this.teams ? this.rules.coreHealth : 0; for (let m = 0; m < MATERIALS.length; m++) s.piles[pileAt(t, m)] = 0; }
-    for (const p of s.players.values()) { p.pick = p.sword = 1; p.bow = p.armour = 0; p.bombs = this.rules.startBombs; p.back = p.lives = 0; p.wood = p.stone = p.iron = p.gem = 0; for (const b of BAG) p[b] = 0; }
+    for (const p of s.players.values()) { p.pick = p.sword = 1; p.bow = p.armour = 0; p.bombs = this.rules.startBombs; p.back = p.guard = p.lives = 0; p.wood = p.stone = p.iron = p.gem = 0; for (const b of BAG) p[b] = 0; }
     for (const m of this.meta.values()) { m.spiritAt = 0; m.has = 0; m.brain = newBrain(this.rng); }
     this.known = [];
     for (const t of this.clans()) this.known[t] = Uint8Array.from(this.cells, (_, i) => this.seen(t, i));
@@ -243,7 +243,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     if (!p || !m) return;
     // Next to the core, each in another spot.
     const { spot, mid } = this.cave, n = [...this.state.players.values()].filter((o) => o.team === p.team).indexOf(p), at = spot(p.team, 5.5 + n % 3, mid + [0, -1.2, 1.2, 2.2, 3.2][Math.floor(n / 3) % 5]), left = at.x > this.cave.w / 2;
-    Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, alive: true });
+    Object.assign(p, { ...at, vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, dashCd: 0, aim: left ? Math.PI : 0, hp: this.rules.health, back: 0, guard: this.state.phase === "playing" ? this.rules.guard : 0, alive: true });
     Object.assign(m, { swing: 0, bow: 0, throw: 0, sting: 0, calm: 99, pusher: "", pushed: 0 });
     if (this.state.safe < 1) this.inside(p);
   }
@@ -310,6 +310,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     stepPlayer(p, cmd, this.worldFor(p), dt);
     m.swing -= dt; m.bow -= dt; m.throw -= dt;
     if (!p.alive || !p.inGame || this.state.phase !== "playing" || this.held) return;
+    if (cmd.use || cmd.shoot || cmd.bomb) p.guard = 0;
     if (cmd.use && m.swing <= 0) { m.swing = R.swingTime; this.swing(id, p); }
     if (cmd.shoot && m.bow <= 0 && p.bow) {
       m.bow = R.bowTime;
@@ -384,7 +385,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
 
   hurt(id: string, damage: number, by: string, kx = 0, ky = 0): void {
     const p = this.state.players.get(id), m = this.meta.get(id);
-    if (!p?.alive || !m || this.state.phase !== "playing" || calm(this.state, this.mode.prepare, this.rules)) return;
+    if (!p?.alive || (p.guard > 0 && p.hp > 0) || !m || this.state.phase !== "playing" || calm(this.state, this.mode.prepare, this.rules)) return;
     const from = this.state.players.get(by);
     if (from && from !== p) damage *= this.rage(from.team);
     damage *= 1 - Math.min(0.95, this.power("armour", p.armour));
@@ -415,28 +416,33 @@ export class BreachSim extends Match<Player, Content, Meta> {
   // ---------------------------------------------------------------- the forge
 
   /** Why this can't be bought now, or "". */
-  whyNot(p: Player, kind: Kind, tx = 0, ty = 0): string {
-    const R = this.rules, good = offer(this.content, this.state, p, kind), pile = pileOf(this.content, this.state, p);
-    if (!good) return "This is the best there is";
-    if (kind === "bomb" && p.bombs >= 9) return "You can't carry more bombs";
-    if (kind === "peek" && this.state.open) return "The wall is gone";
-    if (kind === "peek" && this.peeking[p.team] > 0) return "You are already looking";
-    for (let m = 0; m < MATERIALS.length; m++) if (pile[m] < good.cost[m]) return `Not enough ${MATERIALS[m] === "gem" ? "gems" : MATERIALS[m]}`;
+  whyNot(p: Player, kind: Kind, tx = 0, ty = 0): No | "" {
+    const R = this.rules, good = offer(this.content, this.state, p, kind);
+    if (!good) return "best";
+    if (kind === "bomb" && p.bombs >= 9) return "full";
+    if (kind === "peek" && this.state.open) return "open";
+    if (kind === "peek" && this.peeking[p.team] > 0) return "looking";
+    if (!pay(pileOf(this.content, this.state, p), good.cost, R.swap)) return "pay";
     if (!isBuild(kind)) {
       const f = this.cave.forges[p.team];
-      return Math.hypot(f.x - p.x, f.y - p.y) > R.forgeReach ? "Go to your forge first" : "";
+      return Math.hypot(f.x - p.x, f.y - p.y) > R.forgeReach ? "forge" : "";
     }
     const x = Math.floor(tx), y = Math.floor(ty);
-    if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > R.buildReach) return "Too far away";
-    if (this.at(x, y) !== CELL.FLOOR && !(kind === "barricade" && this.at(x, y) === CELL.HAZARD)) return "There is no room there";
-    for (const o of this.state.players.values()) if (o.alive && !this.sameTeam(o, p) && Math.abs(o.x - x - 0.5) < 0.5 + RADIUS && Math.abs(o.y - y - 0.5) < 0.5 + RADIUS) return "Somebody is standing there";
+    if (Math.hypot(x + 0.5 - p.x, y + 0.5 - p.y) > R.buildReach) return "far";
+    if (this.at(x, y) !== CELL.FLOOR && !(kind === "barricade" && this.at(x, y) === CELL.HAZARD)) return "room";
+    for (const o of this.state.players.values()) if (o.alive && !this.sameTeam(o, p) && Math.abs(o.x - x - 0.5) < 0.5 + RADIUS && Math.abs(o.y - y - 0.5) < 0.5 + RADIUS) return "taken";
     return "";
   }
   buy(id: string, p: Player, kind: Kind, tx = 0, ty = 0): boolean {
     const no = this.whyNot(p, kind, tx, ty);
-    if (no) { if (!p.bot) this.tell(id, "toast", no); return false; }
+    if (no) {
+      const pile = pileOf(this.content, this.state, p), m = no === "pay" ? offer(this.content, this.state, p, kind)!.cost.findLastIndex((much, n) => pile[n] < much) : undefined;
+      this.toOne(id, { k: "no", id, what: KINDS.indexOf(kind), why: no, ...(m !== undefined && { m }) });
+      return false;
+    }
     const good = offer(this.content, this.state, p, kind)!, i = Math.floor(ty) * this.cave.w + Math.floor(tx);
-    MATERIALS.forEach((m, n) => addTo(this.content, this.state, p, m, -good.cost[n]));
+    const paid = pay(pileOf(this.content, this.state, p), good.cost, this.rules.swap)!;
+    MATERIALS.forEach((m, n) => addTo(this.content, this.state, p, m, -paid[n]));
     if (isGear(kind)) p[kind]++;
     else if (kind === "bomb") p.bombs++;
     else if (kind === "peek") { this.peeking[p.team] = good.power; this.lookAgain(); this.toTeam(p.team, { k: "peek", team: p.team }); }
@@ -511,6 +517,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
         continue;
       }
       m.calm += dt;
+      p.guard = Math.max(0, p.guard - dt);
       m.sting -= dt;
       m.pushed -= dt;
       if (m.calm > R.healAfter && p.hp < R.health) p.hp = Math.min(R.health, p.hp + R.healing * dt);

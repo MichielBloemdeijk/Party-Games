@@ -16,6 +16,7 @@ export const Player = schema({
   dashY: t.float64().default(0),
   hp: t.float32().default(100),
   back: t.float32().default(0), // seconds until they are back
+  guard: t.float32().default(0), // seconds that nobody can hurt them, because they only just came back
   lives: t.uint8().default(0), // how often they still come back in the last stand
   swings: t.uint8().default(0), // goes up with every swing
   // Levels, 0 = none
@@ -85,6 +86,8 @@ export const SPIRIT = 32;
 /** The message "cells": the whole map of a clan, or only what changed. */
 export type CellsMessage = { w: number; h: number; all: number[] } | { at: number[]; to: number[] };
 
+/** Why you can't have something right now. */
+export type No = "best" | "full" | "open" | "looking" | "pay" | "forge" | "far" | "room" | "taken";
 /** Before the wall falls, these only go to the clans that can see the place. */
 export type Fx =
   | { k: "chip"; i: number; left: number }
@@ -95,6 +98,8 @@ export type Fx =
   | { k: "full"; id: string }
   | { k: "built"; i: number }
   | { k: "bought"; id: string; what: number; level: number }
+  /** The forge says no: what for, why, and which material is missing. Only to whoever asked. */
+  | { k: "no"; id: string; what: number; why: No; m?: number }
   | { k: "hit"; id: string; x: number; y: number; by: string }
   | { k: "clink"; x: number; y: number }
   | { k: "twang"; x: number; y: number }

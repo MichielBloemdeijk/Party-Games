@@ -4,7 +4,7 @@ import { BLOCKS, CELL, buildCave, built, freeWay, passable, teamOf } from "../ca
 import { rulesOf } from "../client/rules.ts";
 import { defaultContent } from "../library.ts";
 import { IDLE, SPIRIT, SYNC, pileAt, type CellsMessage, type Command, type Fx } from "../schema.ts";
-import { offer } from "../forge.ts";
+import { offer, pay } from "../forge.ts";
 import { BreachSim } from "../sim.ts";
 import { GEAR, KINDS, MATERIALS, goodOf, type Kind } from "../spec.ts";
 
@@ -171,7 +171,7 @@ test("the forge sells what you can pay, one level at a time, and only from close
   const { sim, told, ann, rich, toForge, order } = match();
   toForge(); order("pick");
   expect(ann.pick).toBe(1);
-  expect(told).toContainEqual(["ann", "toast", "Not enough wood"]);
+  expect(told).toContainEqual(["ann", "fx", [{ k: "no", id: "ann", what: 0, why: "pay", m: 1 }]]);
   rich(); order("pick");
   expect(ann.pick).toBe(2);
   expect(sim.state.piles[pileAt(1, 1)]).toBe(500 - goodOf(sim.content, "pick", 2)!.stone);
@@ -207,7 +207,7 @@ test("swords, arrows, bombs, turrets and spikes hurt the others, and armour help
   bob.armour = 3; face(1); run(0.4); run(DT, { use: true });
   expect(bob.hp).toBeCloseTo(100 - goodOf(sim.content, "sword", 1)!.power * (1 - goodOf(sim.content, "armour", 3)!.power));
   bob.armour = 0; ann.bombs = 1; face(3); run(DT, { bomb: true, dist: 3 }); run(2);
-  expect([bob.hp < 60, ann.hp, ann.bombs]).toEqual([true, 100, 0]);
+  expect([bob.hp < 60, ann.hp, ann.bombs]).toEqual([true, sim.rules.health, 0]);
   rich(); face(3); order("turret", { aim: -Math.PI / 2, dist: 1 }); run(0.6);
   expect(bob.hp).toBeLessThan(100);
   sim.cells.forEach((c, i) => { if (c === built(1, "turret")) (sim as any).hitCell(i, 99, "bob"); });
@@ -225,7 +225,7 @@ test("you come back while the core stands, and the last clan wins", () => {
   (sim as any).hitCore(2, 999, 0, 0);
   expect(fx.some((f) => f.k === "core" && f.team === 2)).toBe(true);
   expect(sim.cells.includes(built(2, "core"))).toBe(false);
-  bob.lives = 0; sim.hurt("bob", 999, "ann");
+  bob.lives = 0; bob.guard = 0; sim.hurt("bob", 999, "ann");
   run(DT * 2);
   expect([sim.state.phase, sim.state.winner]).toEqual(["results", "Red team wins the round"]);
 });
@@ -239,7 +239,8 @@ test("the last stand puts out all cores, and every third that was left is one mo
   run(DT * 2);
   expect([bob.alive, sim.state.cores[1], sim.state.cores[2], sim.state.phase]).toEqual([true, 0, 0, "playing"]);
   expect([sim.state.players.get("ann")!.lives, bob.lives]).toEqual([3, 2]);
-  for (let n = 2; n > 0; n--) { sim.hurt("bob", 999, "ann"); run(sim.rules.standBack + 0.1); expect([bob.alive, bob.lives, sim.state.phase]).toEqual([true, n - 1, "playing"]); }
+  bob.guard = 0;
+  for (let n = 2; n > 0; n--) { sim.hurt("bob", 999, "ann"); run(sim.rules.standBack + 0.1); bob.guard = 0; expect([bob.alive, bob.lives, sim.state.phase]).toEqual([true, n - 1, "playing"]); }
   sim.hurt("bob", 999, "ann");
   run(DT * 2);
   expect(sim.state.winner).toBe("Red team wins the round");
@@ -286,8 +287,8 @@ test("a clan whose core breaks comes back at once, a few times more, and no more
   sim.hurt("bob", 999, "ann"); ann.hp = 40; expect(bob.alive).toBe(false);
   (sim as any).hitCore(2, 9999, bob.x, bob.y);
   expect([bob.alive, bob.hp, ann.hp, sim.furious(2), sim.furious(1), sim.state.cores[2]]).toEqual([true, sim.rules.health, 40, true, false, 0]);
-  for (let n = sim.rules.lastLives; n > 0; n--) { sim.hurt("bob", 9999, "ann"); run(sim.rules.respawn + 0.1); expect([bob.alive, bob.lives]).toEqual([true, n - 1]); }
-  sim.hurt("bob", 9999, "ann"); run(DT * 2);
+  for (let n = sim.rules.lastLives; n > 0; n--) { bob.guard = 0; sim.hurt("bob", 9999, "ann"); run(sim.rules.respawn + 0.1); expect([bob.alive, bob.lives]).toEqual([true, n - 1]); }
+  bob.guard = 0; sim.hurt("bob", 9999, "ann"); run(DT * 2);
   expect([ann.alive, bob.alive]).toEqual([true, false]);
 });
 
@@ -302,9 +303,9 @@ test("while the wall falls everybody stands still, nobody is hurt, and whoever i
   expect(sim.state.open).toBe(true);
   expect(ann.x).toBeLessThan(w / 2 - 2.5);
   expect(bob.x).toBe(w / 2 + 8.5);
-  sim.hurt("ann", 50, "bob"); expect(ann.hp).toBe(100);
+  sim.hurt("ann", 50, "bob"); expect(ann.hp).toBe(sim.rules.health);
   run(sim.rules.wallCalm, {}, { mx: -1 });
-  sim.hurt("ann", 50, "bob"); expect(ann.hp).toBe(50);
+  sim.hurt("ann", 50, "bob"); expect(ann.hp).toBe(sim.rules.health - 50);
   expect(bob.x).toBeLessThan(w / 2 + 8);
 });
 
@@ -417,7 +418,28 @@ test("a knocked out bot sends just one ghost while it waits", () => {
   sim.setBots(1);
   open();
   const id = [...sim.state.players].find(([, p]) => p.bot)![0];
-  sim.hurt(id, 500, "ann");
+  sim.state.players.get(id)!.guard = 0; sim.hurt(id, 500, "ann");
   run(6);
   expect(fx.filter((f) => f.k === "spirit" && f.id === id)).toHaveLength(1);
+});
+
+test("whoever comes back can't be hurt for a moment, until they strike themselves", () => {
+  const { sim, bob, run, open } = match();
+  open();
+  sim.hurt("bob", 999, "ann"); run(sim.rules.respawn + 0.05);
+  sim.hurt("bob", 50, "ann");
+  expect([bob.alive, bob.hp]).toEqual([true, sim.rules.health]);
+  run(DT, {}, { use: true }); sim.hurt("bob", 50, "ann");
+  expect(bob.hp).toBe(sim.rules.health - 50);
+  sim.hurt("bob", 999, "ann"); run(sim.rules.respawn + sim.rules.guard + 0.1); sim.hurt("bob", 50, "ann");
+  expect(bob.hp).toBe(sim.rules.health - 50);
+});
+
+test("the forge swaps what you have most of for what you miss, but never for gems", () => {
+  expect(pay([20, 0, 0, 0], [6, 3, 0, 0], 3)).toEqual([15, 0, 0, 0]);
+  expect(pay([20, 0, 0, 0], [6, 5, 0, 0], 3)).toBeNull();
+  expect(pay([20, 1, 9, 0], [6, 3, 0, 0], 3)).toEqual([12, 1, 0, 0]);
+  expect(pay([99, 99, 99, 1], [0, 0, 0, 2], 3)).toBeNull();
+  expect(pay([20, 0, 0, 0], [6, 3, 0, 0], 0)).toBeNull();
+  expect(pay([9, 9, 9, 9], [1, 2, 3, 4], 3)).toEqual([1, 2, 3, 4]);
 });

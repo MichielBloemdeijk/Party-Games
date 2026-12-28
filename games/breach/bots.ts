@@ -1,5 +1,5 @@
 import { BLOCKS, CELL, isBuilt, isSafe, passable, teamOf } from "./cave.ts";
-import { offer, pileOf } from "./forge.ts";
+import { offer, pay, pileOf } from "./forge.ts";
 import { IDLE, bagOf, type Command, type Player } from "./schema.ts";
 import type { BreachSim } from "./sim.ts";
 import { GEAR, KINDS, MATERIALS, type Kind } from "./spec.ts";
@@ -102,7 +102,7 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
   /** The closest block that `ok` likes, where being liked less counts as further away. */
   const best = (ok: (i: number) => number): number => { let at = -1, low = Infinity; for (let i = 0; i < known.length; i++) { const like = ok(i); if (like > 0 && cost[i] / like < low) { low = cost[i] / like; at = i; } } return at; };
   const next = (kind: Kind) => offer(sim.content, sim.state, p, kind);
-  const canPay = (kind: Kind) => { const g = next(kind); return !!g && g.cost.every((much, n) => pile[n] >= much); };
+  const canPay = (kind: Kind) => { const g = next(kind); return !!g && !!pay(pile, g.cost, sim.rules.swap); };
 
   // People come first: bots don't empty the pile while somebody of flesh and blood still has less.
   const people = [...sim.state.players.values()].filter((o) => !o.bot && o.inGame && o.team === p.team), hurry = open || sim.wallIn < 30;
@@ -152,8 +152,8 @@ function plan(sim: BreachSim, p: Player, b: Brain): void {
     if (!isSafe(p.x, p.y, w, h, sim.state.safe - 0.08)) return go(middle);
     if (raider) {
       // Alone or hurt you get nowhere, so heal at home, and wait for the others there.
-      const home = Math.hypot(own.x - p.x, own.y - p.y) < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
-      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < 22 || (home && (p.hp < 70 || together.some((o) => (!o.alive && o.back > 2.5) || (o.hp < 45 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
+      const full = sim.rules.health, home = Math.hypot(own.x - p.x, own.y - p.y) < 8, together = push ? crew : crew.slice(0, Math.max(1, Math.round(crew.length * sim.bot.raiders)));
+      if (sim.state.safe === 1 && sim.state.cores[p.team] > 0 && (p.hp < full * 0.22 || (home && (p.hp < full * 0.7 || together.some((o) => (!o.alive && o.back > 2.5) || (o.hp < full * 0.45 && Math.hypot(own.x - o.x, own.y - o.y) < 8)))))) return go(homeRow);
       const core = best((i) => (isBuilt(known[i], "core") && teamOf(known[i]) !== p.team ? 1 : 0));
       if (core >= 0 && sim.state.safe === 1) return go(core);
       let near = Infinity, at = -1;

@@ -78,6 +78,13 @@ export function buildCave(level: LevelDef, rng: () => number, teams = 2): Cave {
   carve(level, own, { lw, lh, last, mid, corners }, { rng, between, vein, out, much });
   // Kegs of powder that somebody forgot, never close to home.
   for (let i = 0; i < much(level.kegs); i++) { const [x, y] = out(0.36, 0.98), a = Math.floor(x), b = Math.floor(y); if (own[b * lw + a] === CELL.DIRT && (a > 11 || b > mid + 5 || b < mid - 5)) put(a, b, CELL.KEG); }
+  // Every land has enough of the ordinary things, and some of it right next to the hall, so nobody starts with a search.
+  const plain: [number, number, number][] = [[CELL.STONE, 26, 6], [CELL.WOOD, 18, 5], [CELL.IRON, 10, 4]];
+  for (const [n, [c]] of plain.slice(0, 2).entries()) vein(c, [between(9.5, 11.5), mid + (n ? 1 : -1) * between(1, 3)], 5);
+  for (const [c, least, size] of plain) for (let tries = 0; tries < 30 && own.reduce((n, o) => n + Number(o === c), 0) < least; tries++) {
+    const [x, y] = [between(c === CELL.IRON ? lw * 0.4 : 9, lw - 1), row()];
+    if (own[Math.round(y) * lw + Math.round(x)] === CELL.DIRT) vein(c, [x, y], size);
+  }
   // Home: an open hall with the core at the back and the forge in the corner.
   for (let y = mid - 3; y <= mid + 3; y++) for (let x = 2; x <= 8; x++) if (Math.abs(y - mid) < 3 || (x > 2 && x < 8)) put(x, y, CELL.FLOOR);
 
