@@ -19,5 +19,7 @@ export function mixed(id: string): SkinDef | null {
   if (read.size > 500) read.clear();
   read.set(id, def); return def;
 }
+/** Looks up what a list does not have. It sits behind the list, so that games can still copy the list itself. */
+const behind = new Proxy({}, { get: (t, k) => (typeof k === "string" ? mixed(k) : null) ?? Reflect.get(t, k) });
 /** The skins of a game, which also know every outfit that somebody made. Lists of all skins stay the same. */
-export const withMixes = <T extends Record<string, SkinDef>>(skins: T): T => new Proxy(skins, { get: (t, k) => (typeof k === "string" && !Object.hasOwn(t, k) ? mixed(k) ?? undefined : t[k as string]) });
+export const withMixes = <T extends Record<string, SkinDef>>(skins: T): T => Object.assign(Object.create(behind), skins);

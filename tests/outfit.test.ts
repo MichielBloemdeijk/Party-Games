@@ -18,4 +18,6 @@ test("a list with mixes keeps its own outfits", () => {
   expect(Object.keys(list)).toEqual(["rookie"]);
   expect(list[id].hat).toBe("party");
   expect(list.nobody).toBeUndefined();
+  // Some games change a copy of their settings.
+  expect(structuredClone({ skins: list })).toEqual({ skins: { rookie: blank } });
 });
