@@ -3,7 +3,7 @@ import { LOOKS } from "../../../../core/client/light.ts";
 import { water } from "../../../../core/client/nature.ts";
 import { skyline } from "../../../../core/client/sky.ts";
 import { clock } from "../../../../core/client/shade.ts";
-import type { Track } from "../../track.ts";
+import { spot, type Track } from "../../track.ts";
 import { Kit, rgb, type RGB, type V3 } from "./kit.ts";
 import { bow, landOf, lines, sweep } from "./land.ts";
 import { paper } from "./paper.ts";
@@ -22,23 +22,25 @@ export const MESAS: [number, number, number, number][] = [[180, 90, 34, 40], [-6
 
 export function shapeOf(t: Track): (x: number, z: number) => number {
   // The land follows the road that is near, stays below it, and rises to all sides where there is room.
-  const at: [number, number, number, number][] = []; t.paths.forEach((p, n) => { for (let i = 0; i < p.n; i += 3) { const s = i * p.step; if (n && s > MINE.from - 4 && s < MINE.to + 4) continue; at.push([p.x[i], p.y[i], p.z[i], p.half[i] + Math.max(p.left[i], p.right[i]) + (n ? 1 : 0)]); } });
+  const at: [number, number, number, number, number][] = []; t.paths.forEach((p, n) => { for (let i = 0; i < p.n; i += 2) { const s = i * p.step; if (n && s > MINE.from - 4 && s < MINE.to + 4) continue; const wide = p.half[i] + Math.max(p.left[i], p.right[i]) + (n ? 1 : 0); at.push([p.x[i], p.y[i], Math.min(p.z[i], p.z[(i + 1) % p.n], p.z[(i + p.n - 1) % p.n]) - Math.abs(p.tilt[i]) * wide, wide, n]); } });
   const cut = t.paths[1], under: [number, number, number][] = []; for (let i = 0; i < cut.n; i += 2) { const s = i * cut.step; if (s >= MINE.from - 2 && s <= MINE.to + 2) under.push([cut.x[i], cut.y[i], cut.z[i]]); }
+  // In front of its doors nothing lies on top.
+  const ends = [MINE.from, MINE.to].map((s) => { const w = spot(cut, s), way = s === MINE.from ? 1 : -1; return { x: w.x, z: w.y, c: Math.cos(w.a) * way, s: Math.sin(w.a) * way }; });
   return (x, z) => {
-    let sum = 0, w = 0, free = Infinity, top = Infinity;
-    for (const [a, b, h, wide] of at) { const d = Math.hypot(a - x, b - z), f = d - wide, k = 1 / (Math.max(3, d) ** 3); sum += h * k; w += k; if (f < free) free = f; if (f < 13) top = Math.min(top, h - 0.75 + Math.max(0, f - 9.5) * 0.9); }
+    let sum = 0, w = 0, free = Infinity, top = Infinity, lap = Infinity;
+    for (const [a, b, h, wide, n] of at) { const d = Math.hypot(a - x, b - z), f = d - wide, k = 1 / (Math.max(3, d) ** 3); sum += h * k; w += k; if (f < free) free = f; if (!n && f < 12.8) lap = Math.min(lap, h - 0.6 + Math.max(0, f - 9) * 2); if (f < 17) top = Math.min(top, h - 0.6 + Math.max(0, f - 12.8) * 0.9); }
     const room = ease(12, 60, free); let y = sum / w - 0.8 + room * (3 + 5 * Math.sin(x * 0.021 + 1) * Math.cos(z * 0.017) + 2.5 * Math.sin(x * 0.06 + z * 0.045)) + ease(70, 220, free) * 9;
     let over = -Infinity; for (const [a, b, h] of under) { const d = Math.hypot(a - x, b - z); if (d < 15) over = Math.max(over, h + 6.4 + 1.4 - Math.max(0, d - 8) * 0.35); }
-    if (over > y) y = over;
     if (top < y) y = top;
-    const river = Math.min(lineTo(x, z, RIVER.slice(2)), Math.max(0, Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r), lineTo(x, z, [[90, 200], [104, 250]])); return LOW - 2.6 + (Math.max(y, LOW + 2) - LOW + 2.6) * ease(6, 19, river + Math.sin(x * 0.11 + z * 0.09) * 1.8);
+    if (over > y && !ends.some((e) => { const a = (x - e.x) * e.c + (z - e.z) * e.s; return a < 0 && a > -24 && Math.abs((z - e.z) * e.c - (x - e.x) * e.s) < 24; })) y = Math.min(over, lap);
+    const river = Math.min(lineTo(x, z, RIVER.slice(2)), Math.max(0, Math.hypot(x - LAKE.x, z - LAKE.z) - LAKE.r), lineTo(x, z, [[90, 200], [104, 250]])); return LOW - 2.6 + (Math.max(y, Math.min(top, LOW + 0.5)) - LOW + 2.6) * ease(6, 19, river + Math.sin(x * 0.11 + z * 0.09) * 1.8);
   };
 }
 
 export function build(y: Yard, high: (x: number, z: number) => number): void {
   const { kit: k, rnd, main, t } = y, c = paper().cells, P = paper().sponsors, mine = t.paths[1];
   // In front of the mine there is no land: the doors stand there.
-  const door = (x: number, z: number) => { for (const s of [MINE.from, MINE.to]) { const w = y.at(s, 0, 0, mine), co = Math.cos(w.turn), si = Math.sin(w.turn), a = (x - w.x) * co + (z - w.z) * si, b = -(x - w.x) * si + (z - w.z) * co; if (Math.abs(a) < 7.5 && Math.abs(b) < 7) return true; } return false; };
+  const door = (x: number, z: number) => { for (const s of [MINE.from, MINE.to]) { const w = y.at(s, 0, 0, mine), co = Math.cos(w.turn), si = Math.sin(w.turn), a = (x - w.x) * co + (z - w.z) * si, b = -(x - w.x) * si + (z - w.z) * co; const inside = s === MINE.from ? a : -a; if (inside > -7.5 && inside < 13 && Math.abs(b) < 8.5) return true; } return false; };
   const sand = rgb("#c67a4a"), rock = rgb("#b4533a"), pale = rgb("#dc9a62"), color = (x: number, h: number, z: number, steep: number): RGB => { const a = Math.min(1, steep * 3.4), b = Math.max(0, Math.min(1, 0.5 + 0.5 * Math.sin(x * 0.03 + z * 0.021 + h * 0.1))); return [0, 1, 2].map((i) => (sand[i] + (pale[i] - sand[i]) * b * 0.6) * (1 - a) + rock[i] * a) as unknown as RGB; };
   y.extra.push(...landOf({ xs: lines(-470, 460, 9, 420), zs: lines(-160, 470, 9, 420), high, hole: door, color, style: 1, light: y.light }));
 
@@ -80,7 +82,7 @@ export const LOOK = { hazeFrom: 130, hazeTo: 900, haze: "#eaa58a", power: 4.2, f
 
 /** The old mine: beams, lamps, crystals that glow, and rails. */
 function shaft(y: Yard): void {
-  const { kit: k, rnd, t } = y, p = t.paths[1], c = paper().cells, half = (s: number) => y.wall(s, 1, p) + 0.7, wob = (n: number) => Math.sin(n * 12.9898) * 0.5;
+  const { kit: k, rnd, t } = y, p = t.paths[1], c = paper().cells, half = (s: number) => y.wall(s, 1, p) + 1.5, wob = (n: number) => Math.sin(n * 12.9898) * 0.5;
   y.way(1, c.mine, { color: "#ffb24a", at: 50, high: 5.2, glow: 1.3 });
   sweep(k, p, MINE.from - 0.2, MINE.to + 0.2, 4, (s) => bow(half(s), 6, 8, -0.8, 0.72).map(([a, b], i) => [a * (1 + 0.07 * wob(i + Math.round(s))), b + 0.35 * wob(i * 3 + Math.round(s) * 2)]), (i, j) => ({ color: ["#7a4632", "#8f5238", "#6a3c30", "#9c5c3c"][(i * 3 + j * 5) % 4] }));
   for (let s = MINE.from + 3, i = 0; s < MINE.to; s += 8, i++) { const q = y.at(s, 0, 0, p), r = half(s) - 0.35; k.put(q.x, q.y, q.z, q.turn); const w = { color: "#8a5a34" }; for (const e of [-1, 1]) k.box(0, -0.5, e * r, 0.5, 5.4, 0.5, w); k.box(0, 4.75, 0, 0.55, 0.5, r * 2 + 0.6, w, { under: true }); for (const e of [-1, 1]) k.beam([0, 3.7, e * r], [0, 4.8, e * (r - 1.3)], 0.32, w); k.ball(0, 4.3, 0, 0.2, { color: "#ffd08a", glow: 4 }, 1.3, 0); y.lamp(q.x, q.y + 4.2, q.z, "#ffb45a", { size: 1.4, power: 2.1, reach: 13, bright: 0.5, floor: q.y });
@@ -88,7 +90,7 @@ function shaft(y: Yard): void {
   for (const [s, way] of [[MINE.from, 1], [MINE.to, -1]] as const) {
     // The door: rock around it, a frame of beams, a name and lamps.
     const q = y.at(s, 0, 0, p), r = half(s); k.put(q.x, q.y, q.z, q.turn + (way > 0 ? 0 : Math.PI)); const w = { color: "#9a6438" }, rock = (a: V3, b: V3, d: V3, e: V3, n: number) => k.quad(a, b, d, e, { color: ROCKS[n % 6], foot: 0.8 });
-    const inn = bow(r, 6, 8, -1, 0.72), out = bow(r + 9, 14.5, 8, -4, 0.6); for (let j = 0; j < 8; j++) { const f = (v: [number, number], x: number): V3 => [x, v[1], v[0]]; rock(f(inn[j + 1], -0.6), f(inn[j], -0.6), f(out[j], 0.9 + (j % 2) * 0.8), f(out[j + 1], 0.9 + ((j + 1) % 2) * 0.8), j * 2 + 1); rock(f(out[j + 1], 0.9 + ((j + 1) % 2) * 0.8), f(out[j], 0.9 + (j % 2) * 0.8), f([out[j][0] * 0.94, out[j][1] - 0.6], 12), f([out[j + 1][0] * 0.94, out[j + 1][1] - 0.6], 12), j); }
+    const inn = bow(r, 6, 8, -1, 0.72), big = bow(r + 5.5, 12.5, 8, -4, 0.6), out = big.map((v, j): [number, number] => { let f = 1; for (; f > 0; f -= 0.1) { const a = inn[j][0] + (v[0] - inn[j][0]) * f, b = inn[j][1] + (v[1] - inn[j][1]) * f; if ([-1, 5, 12].every((x) => { const [wx, wy, wz] = k.world(x, b, a); return !y.blocks(wx, wz, Math.min(wy, y.main.z[0] + 4), p, 0.6); })) return [a, b]; } return inn[j]; }); for (let j = 0; j < 8; j++) { const f = (v: [number, number], x: number): V3 => [x, v[1], v[0]]; rock(f(inn[j + 1], -0.6), f(inn[j], -0.6), f(out[j], 0.9 + (j % 2) * 0.8), f(out[j + 1], 0.9 + ((j + 1) % 2) * 0.8), j * 2 + 1); rock(f(out[j + 1], 0.9 + ((j + 1) % 2) * 0.8), f(out[j], 0.9 + (j % 2) * 0.8), f([out[j][0] * 0.94, out[j][1] - 0.6], 12), f([out[j + 1][0] * 0.94, out[j + 1][1] - 0.6], 12), j); }
     for (const e of [-1, 1]) k.box(-1, -0.6, e * r, 0.8, 6.6, 0.8, w); k.box(-1, 5.8, 0, 0.9, 0.9, r * 2 + 2, w, { under: true }); k.box(-1.3, 6.9, 0, 0.2, 1.7, 6.8, { color: "#4a2a16" }); k.quad([-1.42, 7, -3.2], [-1.42, 7, 3.2], [-1.42, 8.5, 3.2], [-1.42, 8.5, -3.2], { color: "#ffffff", cell: c.mine, glow: 0.9 });
     for (const e of [-1, 1]) { k.ball(-1.6, 5.2, e * (r - 0.2), 0.26, { color: "#ffd08a", glow: 4 }, 1.2, 0); const [x, h, z] = k.world(-2, 5, e * (r - 0.4)); y.lamp(x, h, z, "#ffb45a", { size: 2, power: 2, reach: 15, bright: 0.6, floor: q.y }); }
   }

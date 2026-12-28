@@ -28,10 +28,10 @@ export class World {
 
   constructor(scene: THREE.Scene, from: { track: Track; id: TrackId; rules: Drive }) {
     const { track: t, id, rules } = from, place = (this.place = (places[id] ?? places.harbour)());
-    const pier = id === "funfair" ? funfair.pierOf({ main: t.paths[0], t }) : null, high = id === "canyon" ? canyon.shapeOf(t) : pier ? funfair.ground(pier) : harbour.ground, y = (this.yard = new Yard(t, id.length * 31 + 7, high));
+    const pier = id === "funfair" ? funfair.pierOf({ main: t.paths[0], t }) : null, high = id === "canyon" ? canyon.shapeOf(t) : pier ? funfair.ground(pier) : harbour.groundOf(t), y = (this.yard = new Yard(t, id.length * 31 + 7, high));
     // First everything that has lamps, because the road and the walls want to know how much light they get.
     this.lights = this.gate(place); if (id === "canyon") canyon.build(y, high); else if (pier) funfair.build(y, pier); else harbour.build(y);
-    const mine = id === "canyon" ? canyon.MINE : null, edges = edgesOf(t, place.road, y.kit, high, (path, s) => path === 1 && !!mine && s > mine.from + 1 && s < mine.to - 1); y.ends(edges.ends, place.tyres);
+    const mine = id === "canyon" ? canyon.MINE : null, edges = edgesOf(t, place.road, y.kit, high, (path, s) => path === 1 && !!mine && s > mine.from + 1 && s < mine.to - 1, (s) => id === "harbour" && s > harbour.TUNNEL[0] - 3 && s < harbour.TUNNEL[1] + 3); y.ends(edges.ends, place.tyres);
     this.obj.add(...surfaceOf(t, place.road, rules, y.light), ...y.kit.meshes(), ...y.extra, ...lanesOf(t), ...glowsOf(y.glows, place.wet)); if (edges.fence.length) this.obj.add(fenceOf(edges.fence, place.fence)); const crowd = y.people.mesh(y.light, place.air); if (crowd) this.obj.add(crowd);
     for (const m of y.moving) m(0, 0); this.obj.traverse((o) => { if (!o.matrixAutoUpdate) o.updateMatrix(); }); scene.add(this.obj);
   }

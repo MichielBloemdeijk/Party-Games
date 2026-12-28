@@ -42,15 +42,15 @@ export function crossed(t: Track, number: number, x: number, y: number, z: numbe
 
 const SHADE = (style: number) => `
   float s = vRoad.x, l = vRoad.y, half_ = vRoad.z, kind = vRoad.w; vec2 q = vec2(s, l); float es = fwidth(s) + .004, el = fwidth(l) + .004, fade = 1. - smoothstep(.03, .3, es);
-  vec4 n = nz(q * .031), m = nz(q * vec2(.21, .27)), g = nz(q * 1.9), t = nz(vec2(s * .0061, l * .31)); vec3 c = diffuseColor.rgb; roadR = 0.;
+  vec4 n = nz(q * .031), m = nz(q * vec2(.21, .27)), g = nz(mat2(.8, .6, -.6, .8) * q * .71), g2 = nz(mat2(.6, -.8, .8, .6) * q * 1.13), t = nz(vec2(s * .0061, l * .31)); vec3 c = diffuseColor.rgb; roadR = 0.;
   if (kind < .5 || kind > 2.5) {
     ${style === 2 ? `
     // Planks across the pier, each with its own tone, and paint that wears off.
     float b = s / .46, id = floor(b), f = fract(b), tone = rnd(vec2(id, 3.)); c *= mix(1., .82 + .34 * tone, fade * .8 + .2); c *= .86 + .3 * n.r;
     c = mix(c, c * .42, smoothstep(.09, .03, min(f, 1. - f)) * fade); c *= mix(1., .9 + .2 * nz(vec2(l * .5, s * 3.)).g, fade);
-    float bigger = abs(fract(s / 24. - abs(l) / 9.) - .5); c = mix(c, c * vec3(1.32, 1.12, 1.5) + vec3(.012, .004, .03), smoothstep(.17, .16, bigger) * step(kind, .5) * (.75 + .25 * m.g));` : `
+    if (kind < .5) { float a = abs(fract((s + abs(l) * .8) / 26.) - .5) * 26., id2 = mod(floor((s + abs(l) * .8) / 26.), 3.), w2 = es + el * .8; vec3 tint = id2 < .5 ? vec3(.86, .2, .46) : id2 < 1.5 ? vec3(.9, .55, .14) : vec3(.14, .5, .72); float keep = smoothstep(.22, .5, m.g + g.b * .3) * step(abs(l), half_ - .9); c = mix(c, tint * (.55 + .3 * n.r), (smoothstep(.85 + w2, .85 - w2, a) * .62 + smoothstep(.1 + w2, .1 - w2, abs(a - 1.35)) * .4) * keep); }` : `
     // Tarmac: large soft tones, stones in it, and strips where it was laid.
-    c *= .8 + .32 * n.r; c *= .92 + .16 * t.g; c *= mix(1., .8 + .4 * g.b, fade); c *= mix(1., .86 + .3 * nz(q * 5.3).r, fade);
+    c *= .8 + .32 * n.r; c *= .92 + .16 * t.g; c *= mix(1., .84 + .32 * g.b, fade); c *= mix(1., .86 + .28 * g2.r, fade);
     vec2 z = vec2(17., half_ * .66), pi_ = floor(vec2(s / z.x, (l + half_) / z.y)), pf = (fract(vec2(s / z.x, (l + half_) / z.y)) - .5) * z, big = vec2(2.2 + 5. * rnd(pi_ + 3.), .9 + 1.4 * rnd(pi_ + 7.)); float some = step(${style ? ".72" : ".66"}, rnd(pi_));
     vec2 pd = abs(pf - (vec2(rnd(pi_ + 9.), rnd(pi_ + 4.)) - .5) * 4. * vec2(1., .3)) - big; float d_ = max(pd.x, pd.y); c = mix(c, c * (rnd(pi_ + 1.) > .5 ? 1.2 : .78), some * smoothstep(el, -el, d_)); c = mix(c, c * .55, some * smoothstep(.07 + el, .03, abs(d_)) * .8);
     // Cracks that somebody filled with tar.
@@ -89,7 +89,7 @@ function roadMaterial(look: RoadLook): THREE.Material {
   m = lamplit(patch(solid({ vertexColors: true, roughness: 0.84 }), {
     key: `road${look.style}`, uniforms: { noise: noiseUniform, kerbA: v(look.kerb[0]), kerbB: v(look.kerb[1]), lineC: v(look.line), sand: v(look.ground.sand) }, attributes: "attribute vec4 road; attribute vec2 more;",
     head: "varying vec4 vRoad; varying vec2 vMore; uniform sampler2D noise; uniform vec3 kerbA, kerbB, lineC, sand; float roadR; vec4 nz(vec2 p) { return texture2D(noise, p); } float rnd(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }",
-    move: "vRoad = road; vMore = more;", color: SHADE(look.style), rough: "roughnessFactor = clamp(roughnessFactor + roadR, .07, 1.);",
+    move: "vRoad = road; vMore = more;", color: SHADE(look.style), rough: "roughnessFactor = clamp(roughnessFactor + roadR * .6, .5, 1.);",
   }));
   made.set(key, m); return m;
 }
@@ -97,13 +97,15 @@ function roadMaterial(look: RoadLook): THREE.Material {
 /** The surface in pieces of about 130 m. */
 export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THREE.Mesh[] {
   const line = lineOf(t, R), out: THREE.Mesh[] = [], mat = roadMaterial(look), PART = 66, main = rgb(look.road), white = rgb("#ffffff"), L = t.length;
+  // Where a shortcut leaves, the big road is the one you see.
+  const lap = t.paths[0], under = (x: number, z: number, y: number) => { let k = 0, least = Infinity; for (let i = 0; i < lap.n; i++) { const d = (lap.x[i] - x) ** 2 + (lap.y[i] - z) ** 2; if (d < least) { least = d; k = i; } } if (least > 700 || Math.abs(lap.z[k] - y) > 2) return Infinity; locate(lap, x, z, k * lap.step, other); return Math.abs(other.lat) < lap.half[k] + (other.lat > 0 ? lap.right[k] : lap.left[k]) - 0.05 ? heightAt(lap, other.s, other.lat) - 0.12 : Infinity; };
   t.paths.forEach((p, number) => {
     const sink = number ? 0.035 : 0, count = p.closed ? p.n : p.n - 1, wear = new Float64Array(p.n);
     if (!number) { for (let i = 0; i < p.n; i++) { const v = line.fast[i], w = line.fast[(i + 9) % p.n]; wear[i] = Math.min(1, 0.22 + Math.max(0, v - w) * 0.09 + Math.abs(line.bend[i]) * 16); } for (let k = 0; k < 6; k++) { const was = wear.slice(); for (let i = 0; i < p.n; i++) wear[i] = (was[(i + p.n - 1) % p.n] + was[i] * 2 + was[(i + 1) % p.n]) / 4; } }
     for (let from = 0; from < count; from += PART) {
       const at: number[] = [], up: number[] = [], col: number[] = [], lit: number[] = [], road: number[] = [], more: number[] = [], index: number[] = [];
       const put = (i: number, lat: number, lift: number, kind: number, c: RGB, a: number, b: number, far: number) => {
-        const [x, y, z] = by(p, i, lat, lift - sink), j = p.closed ? (i + 1) % p.n : Math.min(p.n - 1, i + 1), h = p.closed ? (i + p.n - 1) % p.n : Math.max(0, i - 1), rise = p.hole[i] || p.hole[j] || p.hole[h] ? 0 : (p.z[j] - p.z[h]) / (2 * p.step), tilt = p.tilt[i], co = Math.cos(p.a[i]), si = Math.sin(p.a[i]), nx = -rise * co + tilt * si, nz = -rise * si - tilt * co, l = Math.hypot(nx, 1, nz), k = at.length;
+        const [x, own, z] = by(p, i, lat, lift - sink), y = number ? Math.min(own, under(x, z, own)) : own, j = p.closed ? (i + 1) % p.n : Math.min(p.n - 1, i + 1), h = p.closed ? (i + p.n - 1) % p.n : Math.max(0, i - 1), rise = p.hole[i] || p.hole[j] || p.hole[h] ? 0 : (p.z[j] - p.z[h]) / (2 * p.step), tilt = p.tilt[i], co = Math.cos(p.a[i]), si = Math.sin(p.a[i]), nx = -rise * co + tilt * si, nz = -rise * si - tilt * co, l = Math.hypot(nx, 1, nz), k = at.length;
         at.push(x, y, z); up.push(nx / l, 1 / l, nz / l); lit.push(0, 0, 0); light.on(x, y, z, nx / l, 1 / l, nz / l, lit, k); const e = software ? [1 + lit[k] * 0.7, 1 + lit[k + 1] * 0.7, 1 + lit[k + 2] * 0.7] : [1, 1, 1]; col.push(c[0] * e[0], c[1] * e[1], c[2] * e[2]); road.push(far, lat, p.half[i], kind); more.push(a, b); return k / 3;
       };
       const strip = (i: number, j: number, a: number, b: number, a2: number, b2: number, kind: number, c: RGB, m: [number, number], m2: [number, number], la = 0, lb = 0) => { let s = i * p.step; if (!number && s > L / 2) s -= L; const s2 = s + p.step, q = [put(i, a, la, kind, c, ...m, s), put(i, b, lb, kind, c, ...m, s), put(j, a2, la, kind, c, ...m2, s2), put(j, b2, lb, kind, c, ...m2, s2)]; index.push(q[0], q[1], q[2], q[1], q[3], q[2]); };
@@ -132,7 +134,7 @@ export function surfaceOf(t: Track, look: RoadLook, R: Drive, light: Light): THR
 
 export interface Edge { /** Where walls stop because another road leaves there: for a sign. */ path: number; i: number; side: -1 | 1 }
 /** Walls, boards, fences, the sides of the road and what holds it up. `ground` is how high the land is there. */
-export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, z: number, y: number) => number, skip: (path: number, s: number, side: number) => boolean = () => false): { fence: number[]; ends: Edge[] } {
+export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, z: number, y: number) => number, skip: (path: number, s: number, side: number) => boolean = () => false, bare: (s: number) => boolean = () => false): { fence: number[]; ends: Edge[] } {
   const W = look.wall, D = look.deck, P = paper(), fence: number[] = [], ends: Edge[] = [], cap: Paint = { color: W.cap, foot: 1 }, side_: Paint = { color: D.color, foot: 0.6 }, back: Paint = { color: W.back }, base: Paint = { color: W.color, foot: 0.7 }, strip: Paint | null = W.strip ? { color: W.strip, glow: 2.2, foot: 1 } : null;
   t.paths.forEach((p, number) => {
     const count = p.closed ? p.n : p.n - 1, sink = number ? 0.035 : 0;
@@ -166,7 +168,7 @@ export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, 
         } else { q(a, b, 0, H * 0.42, base); q(a, b, H * 0.42, H - 0.1, { color: W.color, foot: 1 }); }
         if (strip) q(a, b, H - 0.1, H, turn ? { color: "#ff3d5e", glow: 2.6 } : strip); else q(a, b, H - 0.1, H, cap);
         kit.quad(...((side > 0 ? [o(b, H), o(a, H), o(a2, H), o(b2, H)] : [o(a, H), o(b, H), o(b2, H), o(a2, H)]) as [V3, V3, V3, V3]), cap); flip(a2, b2, 0, H, back);
-        if (W.fence && !number) { const m = by(p, i, e + T * 0.5), k = by(p, j, e2 + T * 0.5), s = i * p.step; fence.push(m[0], m[1] + H, m[2], s, 0, k[0], k[1] + H, k[2], s + p.step, 0, k[0], k[1] + H + 2.1, k[2], s + p.step, 2.1, m[0], m[1] + H + 2.1, m[2], s, 2.1); if ((i & 3) === 0) { kit.pole(m[0] - a[0], m[1] + H - 0.05, m[2] - a[2], 0.05, 2.2, { color: "#5a6390" }, 4); } }
+        if (W.fence && !number && !bare(i * p.step)) { const m = by(p, i, e + T * 0.5), k = by(p, j, e2 + T * 0.5), s = i * p.step; fence.push(m[0], m[1] + H, m[2], s, 0, k[0], k[1] + H, k[2], s + p.step, 0, k[0], k[1] + H + 2.1, k[2], s + p.step, 2.1, m[0], m[1] + H + 2.1, m[2], s, 2.1); if ((i & 3) === 0) { kit.pole(m[0] - a[0], m[1] + H - 0.05, m[2] - a[2], 0.05, 2.2, { color: "#5a6390" }, 4); } }
       }
       // Legs below the road.
       if (side > 0) for (let i = 0; i < count; i += Math.round(D.every / p.step)) {
@@ -174,7 +176,7 @@ export function edgesOf(t: Track, look: RoadLook, kit: Kit, ground: (x: number, 
         const [x, y, z] = by(p, i, 0), low = ground(x, z, y); if (y - low < 3) continue;
         const reach = p.half[i] * 0.72; let free = true; for (const r of t.paths) for (let k = 0; k < r.n && free; k += 2) if (r.z[k] < y - 3.5 && r.z[k] > low - 1 && (r.x[k] - x) ** 2 + (r.y[k] - z) ** 2 < (r.half[k] + 9) ** 2) free = false;
         if (!free) continue;
-        kit.put(x, 0, z, p.a[i]); const top = y - 1.1; kit.box(0, top - 0.9, 0, 1.1, 0.9, reach * 2 + 2, { color: D.leg });
+        kit.put(x, 0, z, p.a[i]); const top = y - 1.1 - Math.abs(p.tilt[i]) * (reach + 1); kit.box(0, top - 0.9, 0, 1.1, 0.9, reach * 2 + 2, { color: D.leg });
         for (const k of [-1, 1]) { kit.beam([0, low - 0.5, k * (reach + (top - low) * 0.06)], [0, top - 0.8, k * reach], 0.7, { color: D.leg }); }
         if (top - low > 7) for (let h = low + 1; h + 5 < top; h += 6) { kit.beam([0, h, -reach], [0, h + 5, reach], 0.26, { color: D.leg }); kit.beam([0, h, reach], [0, h + 5, -reach], 0.26, { color: D.leg }); }
       }

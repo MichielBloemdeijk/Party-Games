@@ -31,7 +31,7 @@ export class Light {
       const dx = l.x - x, dy = l.y - y, dz = l.z - z, d2 = dx * dx + dy * dy + dz * dz, R = l.reach * l.reach; if (d2 > R) continue;
       const d = Math.sqrt(d2) + 1e-4, k = 1 - d2 / R, w = k * k * (0.25 + 0.75 * Math.max(0, (dx * nx + dy * ny + dz * nz) / d)); r += l.c[0] * w; g += l.c[1] * w; b += l.c[2] * w;
     }
-    out[at] = r; out[at + 1] = g; out[at + 2] = b;
+    const most = Math.max(r, g, b), k = most > 0.8 ? (0.8 + (most - 0.8) / (1 + (most - 0.8) * 0.75)) / most : 1; out[at] = r * k; out[at + 1] = g * k; out[at + 2] = b * k;
   }
 }
 
@@ -79,7 +79,7 @@ export class Kit {
   }
   /** Four corners in the order left low, right low, right high, left high, as you look at it. */
   quad(a: V3, b: V3, c: V3, d: V3, q: Paint, parts = 1): void {
-    const x = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], y = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], nx = x[1] * y[2] - x[2] * y[1], ny = x[2] * y[0] - x[0] * y[2], nz = x[0] * y[1] - x[1] * y[0], l = Math.hypot(nx, ny, nz) || 1, col = rgb(q.color), foot = q.foot ?? 1, g = q.glow ?? 0, [u0, v0, u1, v1] = q.cell ?? paper().blank, idx = this.bag.index;
+    const x = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], y = [d[0] - a[0], d[1] - a[1], d[2] - a[2]], nx = x[1] * y[2] - x[2] * y[1], ny = x[2] * y[0] - x[0] * y[2], nz = x[0] * y[1] - x[1] * y[0], l = Math.hypot(nx, ny, nz) || 1, col = rgb(q.color), foot = q.foot ?? 1, g = (q.glow ?? 0) * (q.cell ? 0.6 : 1), [u0, v0, u1, v1] = q.cell ?? paper().blank, idx = this.bag.index;
     for (let i = 0, was = 0; i <= parts; i++) {
       const t = i / parts, m = (p: V3, r: V3, k: number) => p[k] + (r[k] - p[k]) * t, u = u0 + (u1 - u0) * t, i0 = this.p(m(a, b, 0), m(a, b, 1), m(a, b, 2), nx / l, ny / l, nz / l, col, foot, u, v0, g); this.p(m(d, c, 0), m(d, c, 1), m(d, c, 2), nx / l, ny / l, nz / l, col, 1, u, v1, g);
       if (i) idx.push(was, i0, i0 + 1, was, i0 + 1, was + 1); was = i0;

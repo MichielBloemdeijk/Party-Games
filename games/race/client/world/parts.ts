@@ -16,6 +16,7 @@ export interface Glow { x: number; y: number; z: number; color: string; size: nu
 export class Yard {
   readonly t: Track; readonly main: Path; readonly light = new Light(); readonly kit = new Kit(this.light); readonly people = new People(); readonly rnd: () => number;
   readonly glows: Glow[] = [];
+  /** Where stands are, so that nothing else is built there. */ readonly taken: { x: number; z: number; r: number }[] = [];
   /** Things that move: called every frame with the time in seconds. */
   readonly moving: ((time: number, dt: number) => void)[] = [];
   readonly extra: THREE.Object3D[] = [];
@@ -29,6 +30,9 @@ export class Yard {
   /** Metres from here to the nearest wall of any road. Below 0 is on it. */
   free(x: number, z: number): number { let least = Infinity; for (const p of this.t.paths) for (let i = 0; i < p.n; i += 2) { const d = Math.hypot(p.x[i] - x, p.y[i] - z) - p.half[i] - Math.max(p.left[i], p.right[i]); if (d < least) least = d; } return least; }
 
+  /** Does this stand in the way of somebody on another road than `p`, for example where a shortcut leaves? */
+  blocks(x: number, z: number, y: number, p: Path, room = 0.8): boolean { for (const q of this.t.paths) if (q !== p) for (let i = 0; i < q.n; i++) if (Math.abs(q.z[i] - y) < 5 && Math.hypot(q.x[i] - x, q.y[i] - z) < q.half[i] + Math.max(q.left[i], q.right[i]) + room) return true; return false; }
+
   /** A light that you see, and what it does to everything around it. */
   lamp(x: number, y: number, z: number, color: string, o: { size?: number; power?: number; reach?: number; bright?: number; floor?: number } = {}): void {
     this.light.add(x, y, z, color, o.power ?? 1.6, o.reach ?? 17); this.glows.push({ x, y, z, color, size: o.size ?? 1.5, power: o.bright ?? 0.8, floor: o.floor ?? this.ground(x, z) });
@@ -36,7 +40,7 @@ export class Yard {
   /** A street lamp at the wall that leans over the road. */
   post(s: number, side: number, color: string, o: { high?: number; pole?: string; p?: Path; reach?: number; power?: number } = {}): void {
     const p = o.p ?? this.main, i = nearest(p, s); if (p.hole[i]) return;
-    const high = o.high ?? 7.4, w = this.at(s, side * (this.wall(s, side, p) + 0.8), 0, p), k = this.kit, pole: Paint = { color: o.pole ?? "#2b3050" }, foot = Math.min(0, Math.max(-9, this.ground(w.x, w.z, w.y) - w.y));
+    const high = o.high ?? 7.4, w = this.at(s, side * (this.wall(s, side, p) + 0.8), 0, p); if (this.blocks(w.x, w.z, w.y, p)) return; const k = this.kit, pole: Paint = { color: o.pole ?? "#2b3050" }, foot = Math.min(0, Math.max(-9, this.ground(w.x, w.z, w.y) - w.y));
     k.put(w.x, w.y, w.z, w.turn); k.pole(0, foot, 0, 0.13, high - foot - 0.7, pole, 6, 0.08); k.beam([0, high - 0.75, 0], [0, high, -side * 1.3], 0.13, pole); k.beam([0, high, -side * 1.2], [0, high + 0.05, -side * 3.1], 0.12, pole);
     k.box(0, high - 0.1, -side * 3, 0.42, 0.14, 1.1, { color: "#20243c", foot: 1 }); k.quad([-0.17, high - 0.11, -side * 3 - 0.45], [0.17, high - 0.11, -side * 3 - 0.45], [0.17, high - 0.11, -side * 3 + 0.45], [-0.17, high - 0.11, -side * 3 + 0.45], { color, glow: 3.4 });
     const [x, y, z] = k.world(0, high - 0.35, -side * 3); this.lamp(x, y, z, color, { reach: o.reach ?? 19, power: o.power ?? 2, size: 1.35, bright: 0.62, floor: w.y });
@@ -46,7 +50,7 @@ export class Yard {
     const p = o.p ?? this.main, rows = o.rows ?? 6, w = this.at(s, side * (this.wall(s, side, p) + (o.off ?? 2.4)), 0, p), k = this.kit, base = Math.min(w.y - 0.3, this.ground(w.x, w.z, w.y)) - w.y, seats = o.seats ?? ["#ff4f86", "#ffc93d", "#45c8ff"], n = Math.max(1, Math.round(long / 12)), each = long / n, frame: Paint = { color: o.color ?? "#3a4170" };
     for (let q = 0; q < n; q++) {
       // Always built looking at -z, so that one side of the road is only turned round.
-      const u = (q - (n - 1) / 2) * each, turn = w.turn + (side > 0 ? 0 : Math.PI), way = side > 0 ? 1 : -1, x = w.x + Math.cos(w.turn) * u, z = w.z + Math.sin(w.turn) * u; k.put(x, w.y, z, turn);
+      const u = (q - (n - 1) / 2) * each, turn = w.turn + (side > 0 ? 0 : Math.PI), way = side > 0 ? 1 : -1, x = w.x + Math.cos(w.turn) * u, z = w.z + Math.sin(w.turn) * u; k.put(x, w.y, z, turn); this.taken.push({ x: x + Math.sin(w.turn) * -way * rows * 0.5, z: z + Math.cos(w.turn) * way * rows * 0.5, r: Math.max(each, rows) * 0.55 });
       const W = each - 0.12, low = 1.15; k.box(0, base, 0.1, W, low - base, 0.3, frame);
       for (let r = 0; r < rows; r++) {
         const y = low + r * 0.62, d = r * 0.95 + 0.25; k.quad([W / 2, y, d + 0.95], [-W / 2, y, d + 0.95], [-W / 2, y, d], [W / 2, y, d], { color: "#565e92" }); k.quad([W / 2, y, d + 0.95], [-W / 2, y, d + 0.95], [-W / 2, y + 0.62, d + 0.95], [W / 2, y + 0.62, d + 0.95], { color: seats[(q + (r >> 1)) % seats.length], foot: 0.8 });
@@ -70,7 +74,7 @@ export class Yard {
   }
   /** A board on two legs beside the road, that looks at who comes. */
   sign(s: number, side: number, cell: Cell, o: { w?: number; h?: number; up?: number; glow?: number; off?: number; p?: Path; turn?: number; pole?: string } = {}): void {
-    const p = o.p ?? this.main, w = this.at(s, side * (this.wall(s, side, p) + (o.off ?? 1.6)), 0, p), W = o.w ?? 4, H = o.h ?? W / 4, up = o.up ?? 2, k = this.kit, foot = Math.min(0, Math.max(-9, this.ground(w.x, w.z, w.y) - w.y)); k.put(w.x, w.y, w.z, w.turn + (o.turn ?? 0));
+    const p = o.p ?? this.main, w = this.at(s, side * (this.wall(s, side, p) + (o.off ?? 1.6)), 0, p), W = o.w ?? 4, H = o.h ?? W / 4, up = o.up ?? 2, k = this.kit, foot = Math.min(0, Math.max(-9, this.ground(w.x, w.z, w.y) - w.y)); if (this.blocks(w.x, w.z, w.y, p, W * 0.4 + 0.5)) return; k.put(w.x, w.y, w.z, w.turn + (o.turn ?? 0));
     for (const z of W > 2 ? [-W * 0.35, W * 0.35] : [0]) k.box(0.08, foot, z, 0.13, up + H - foot, 0.13, { color: o.pole ?? "#30365c" });
     k.box(0.02, up - 0.08, 0, 0.1, H + 0.16, W + 0.16, { color: "#1b2040", foot: 1 }); k.quad([-0.05, up, -W / 2], [-0.05, up, W / 2], [-0.05, up + H, W / 2], [-0.05, up + H, -W / 2], { color: "#ffffff", cell, glow: o.glow ?? 0.35 });
   }
@@ -79,9 +83,15 @@ export class Yard {
 
   /** The start of a shortcut: a sign above it and arrows beside it, so that you know it is there one corner before. */
   way(number: number, cell: Cell, o: { color?: string; high?: number; glow?: number; at?: number } = {}): void {
-    const p = this.t.paths[number], s = o.at ?? 46, w = this.at(s, 0, 0, p), k = this.kit, H = o.high ?? 5.2, half = p.half[nearest(p, s)] + 1.6, c: Paint = { color: o.color ?? "#ffe14a", glow: 2.4, foot: 1 }; k.put(w.x, w.y, w.z, w.turn);
+    const p = this.t.paths[number], k = this.kit, H = o.high ?? 5.2, m = this.main; let s = o.at ?? 46, half = 0;
+    // As early as it can stand with both feet off the main road.
+    const onMain = (lat: number) => { const q = this.at(s, lat, 0, p); let least = Infinity; for (let i = 0; i < m.n; i++) least = Math.min(least, Math.hypot(m.x[i] - q.x, m.y[i] - q.z) - m.half[i] - Math.max(m.left[i], m.right[i])); return least < 0.3; };
+    for (; s < p.length / 2; s += 1) { half = p.half[nearest(p, s)] + 1.6; if (!onMain(half) && !onMain(-half)) break; }
+    const w = this.at(s, 0, 0, p), c: Paint = { color: o.color ?? "#ffe14a", glow: 2.4, foot: 1 }; k.put(w.x, w.y, w.z, w.turn);
     for (const z of [-half, half]) { k.box(0, -0.5, z, 0.7, H + 2, 0.7, { color: "#22284a" }); k.box(-0.38, 0.4, z, 0.08, H + 0.4, 0.22, c); }
     k.box(0, H, 0, 0.6, 1.7, half * 2 + 0.7, { color: "#1b2040" }, { under: true }); k.quad([-0.33, H + 0.12, -half + 0.2], [-0.33, H + 0.12, half - 0.2], [-0.33, H + 1.58, half - 0.2], [-0.33, H + 1.58, -half + 0.2], { color: "#ffffff", cell, glow: o.glow ?? 1.2 }); const [x, y, z] = k.world(-1.5, H, 0); this.lamp(x, y, z, o.color ?? "#ffe14a", { reach: 20, power: 1.5, size: 2.4, bright: 0.35, floor: w.y });
+    // And a board well before it, on the side where it leaves.
+    const cut = this.t.cuts[number - 1], a = this.at(30, 0, 0, p), q = this.at(cut.from + 30, 0), side = -(a.x - q.x) * Math.sin(q.turn) + (a.z - q.z) * Math.cos(q.turn) > 0 ? 1 : -1; this.sign(cut.from - 48, side, cell, { w: 6.4, up: 1.7, off: 1.3, glow: 1.2 });
   }
   /** Tyres where a wall ends. */
   ends(list: readonly Edge[], colors: [string, string]): void { for (const e of list) { const p = this.t.paths[e.path], w = this.at(e.i * p.step, e.side * (this.wall(e.i * p.step, e.side, p) + 0.35), 0, p), k = this.kit; k.put(w.x, w.y, w.z); for (let i = 0; i < 4; i++) k.round(0, i * 0.34, 0, [[0.46, 0], [0.6, 0.09], [0.6, 0.25], [0.46, 0.34]], 9, { color: colors[i & 1], foot: 0.8 }); k.round(0, 1.36, 0, [[0.46, 0], [0, 0.02]], 9, { color: "#20243c" }); } }
