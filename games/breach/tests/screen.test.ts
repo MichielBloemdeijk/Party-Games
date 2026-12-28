@@ -3,15 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
-import { chromium } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { openBrowser } from "../../../scripts/browser.ts";
 
 // With everything on the screen at the same time, nothing lies over anything else. In the Edge or Chrome of this PC.
 const PORT = 6100 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "breach-screen-"));
 // Only a machine without a screen has to draw in software. That takes long.
 const args = process.env.CI ? ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"] : ["--mute-audio", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])];
-let browser = await chromium.launch({ channel: "msedge", args }).catch(() => null), server: ChildProcess;
-browser ??= await chromium.launch({ channel: "chrome", args }).catch(() => null);
+const browser = await openBrowser(args); let server: ChildProcess;
 const there = test.skipIf(!browser);
 
 beforeAll(async () => {

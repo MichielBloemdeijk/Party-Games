@@ -16,6 +16,10 @@ test("core never depends on a game", () => {
 test("games never depend on each other", () => {
   expect(broken((i) => !!gameOf(i.file) && !!gameOf(i.to) && gameOf(i.file) !== gameOf(i.to))).toEqual([]);
 });
+test("browsers are only opened with openBrowser, which leaves the real mouse alone", () => {
+  const code = ["core", "games", "tests", "scripts"].flatMap((d) => (readdirSync(d, { recursive: true }) as string[]).filter((f) => /\.(ts|mjs|js)$/.test(f)).map((f) => join(d, f).replaceAll("\\", "/")));
+  expect(code.filter((f) => /\b(chromium|firefox|webkit)\s*\.\s*launch/.test(readFileSync(f, "utf8")))).toEqual(["scripts/browser.ts"]);
+});
 test("rules and settings run without graphics or networking", () => {
   const rules = (f: string) => f.startsWith("core/shared/") || /^games\/[^/]+\/[^/]+\.ts$/.test(f);
   expect(broken((i) => rules(i.file) && (/\/(client|server)\//.test(i.to)))).toEqual([]);

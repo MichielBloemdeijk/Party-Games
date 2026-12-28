@@ -53,6 +53,27 @@ export function shareOf(played: Played[], fits: (f: Fighter, j: Job) => boolean)
   return { n, share, margin: 1.96 * Math.sqrt(Math.max(squares / n - share * share, (p * (1 - p)) / n) / n), stats };
 }
 
+export interface Change { /** How much more or less they won. */ by: number; /** The real change is within this distance 19 times out of 20. */ margin: number }
+/**
+ * What a change of settings did for the bots that fit. Both lists hold the same matches, one by one. The luck that is the same in
+ * both does not count, so this sees a change with far fewer matches than comparing two averages.
+ */
+export function changeOf(before: Played[], after: Played[], fits: (f: Fighter, j: Job) => boolean): Change {
+  if (before.length !== after.length || before.some((p, i) => p.job !== after[i].job)) throw Error("changeOf needs the same matches before and after");
+  const per: { n: number; d: number }[] = [];
+  let n = 0, sum = 0;
+  before.forEach(({ job, outcome }, i) => {
+    const [a, b] = [outcome, after[i].outcome].map((o) => { const winners = o.place.filter((p) => p === 1).length; return o.place.map((p) => (p === 1 ? 1 / winners : 0)); });
+    let count = 0, d = 0;
+    job.fighters.forEach((f, k) => { if (fits(f, job)) { count++; d += b[k] - a[k]; } });
+    if (count) { per.push({ n: count, d }); n += count; sum += d; }
+  });
+  if (!n) return { by: 0, margin: 1 };
+  const by = sum / n;
+  // One extra match won and one lost, as in shareOf, so that a few matches that went another way prove nothing.
+  return { by, margin: (1.96 * Math.sqrt(per.reduce((v, m) => v + (m.d - by * m.n) ** 2, 0) + 2)) / n };
+}
+
 /** `slack` 0.15 accepts everything between 15% below and 15% above a fair share. It only judges when the margin allows it. */
 export function judge(s: Share, fair: number, slack: number): Verdict {
   const low = fair * (1 - slack), high = fair * (1 + slack);

@@ -5,7 +5,7 @@ import type { RoundOrder } from "../../../core/shared/round.ts";
 import type { Seen } from "../schema.ts";
 import def from "../game.ts";
 import type { WarSim } from "../sim.ts";
-import { battlePrizes } from "../story.ts";
+import { battlePrizes, newStory } from "../story.ts";
 
 const table = def.tables.battle;
 /** A battle with people who do nothing, and bots who fight. */
@@ -84,4 +84,12 @@ test("everybody gets a prize after a battle", () => {
     expect(all.find((p) => p.icon === "👑")!.id).toBe(s.war.sides[s.war.standing].people[0]);
     expect(all.every((p) => !/NaN|undefined|-\d/.test(p.text))).toBe(true);
   }
+});
+
+test("a single act cannot earn an award for changing places after the first act", () => {
+  const s = newStory(["a", "b", "c"]);
+  s.acts = [0];
+  s.crowns = [[0, 0, 0], [4, 2, 1]];
+  const awards = battlePrizes(s, s.ids, { winner: 0 }, id => s.ids.indexOf(id), g => g);
+  expect(awards.map(p => p.text).join(" ")).not.toContain("after the first act");
 });
