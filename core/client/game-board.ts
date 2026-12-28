@@ -8,7 +8,7 @@ interface Row { root: HTMLElement; box: HTMLElement; rank: HTMLElement; tie: HTM
 
 /** Who is winning. On a large screen everybody in a list. On a phone whoever leads, whoever is right above you, you, and the rest behind a tap. */
 export class Board {
-  readonly root = el("div", { className: "gh-board" });
+  readonly root = el("div", { className: "gh-board gh-scores" });
   private readonly left = el("div", { className: "gh-left", hidden: true });
   private readonly rows = new Map<string, Row>();
   private order: string[] = [];
@@ -87,7 +87,9 @@ export class Board {
   /** Puts everybody where they belong. They slide there. */
   private place(f: Frame, sorted: Someone[], W: number, H: number, u: number): void {
     const small = W < 700 || H < 520, n = sorted.length, lives = sorted.some((p) => p.hearts !== undefined), at = (id: string) => this.rows.get(id)!.outAt;
-    this.root.classList.toggle("small", small); this.root.classList.toggle("open", small && this.open > 0);
+    const open = small && this.open > 0;
+    this.root.classList.toggle("small", small); this.root.classList.toggle("open", open);
+    if (!n) { this.left.hidden = true; return; }
     // As long as everybody has the same, nobody is first.
     const same = better(sorted[0], sorted[n - 1], at) === 0, places: number[] = [];
     sorted.forEach((p, i) => { places[i] = i && better(sorted[i - 1], p, at) === 0 ? places[i - 1] : i + 1; });
@@ -95,7 +97,9 @@ export class Board {
     let y = 0, hidden = 0;
     // On a phone only the two that matter: whoever leads, and whoever is right above you. When you lead, who is right behind you.
     const others = sorted.filter((p) => p.id !== f.me), spot = sorted.findIndex((p) => p.id === f.me), lead = others[0], close = spot > 1 ? sorted[spot - 1] : spot < 0 ? others[1] : others[1] && spot === 1 ? sorted[2] : others[1];
-    const list = small ? [lead, close, ...others.filter((p) => p !== lead && p !== close)].filter((p): p is Someone => !!p) : others;
+    // On a narrow phone leave room for Menu, or for the clock when held sideways.
+    const tight = W < (W < H ? 460 : 940) * u, slots = tight && !open ? 1 : 2;
+    const list = small && !open ? [lead, close, ...others.filter((p) => p !== lead && p !== close)].filter((p): p is Someone => !!p) : others;
     // What decides between people with just as many hearts, as soon as it does.
     const near = (a?: Someone, b?: Someone) => !!a && !!b && lives && !a.out && !b.out && a.hearts === b.hearts && Math.round(a.points ?? 0) !== Math.round(b.points ?? 0);
     sorted.forEach((p, i) => {
@@ -106,9 +110,11 @@ export class Board {
       if (!small) { h = mine ? high * 1.26 : high; top = y; y += h; }
       else if (mine) h = own;
       else {
-        const k = list.indexOf(p), first = Math.min(2, list.length); show = k < 2 || this.open > 0;
+        const k = list.indexOf(p), first = Math.min(slots, list.length); show = k < slots || open;
         // The leader on the left, like people read. The rest hangs below, in rows of three.
-        x = k < 2 ? -(mineWide + 6 * u + (first - 1 - k) * (wide + 5 * u)) : -((k - 2) % 3) * (wide + 5 * u); top = k < 2 ? 0 : (Math.floor((k - 2) / 3) + 1) * 52 * u + 4 * u; if (k > 1) hidden++;
+        x = k < first ? -(mineWide + 6 * u + (first - 1 - k) * (wide + 5 * u)) : -(2 - (k - first) % 3) * (wide + 5 * u);
+        top = k < first ? 0 : (Math.floor((k - first) / 3) + 1) * 52 * u + 4 * u;
+        if (k >= first) hidden++;
       }
       const tie = sorted.some((q) => q.hearts === p.hearts && near(p, q)) ? String(Math.round(p.points ?? 0)) : "";
       if (r.tie.dataset.n !== tie) { r.tie.dataset.n = tie; r.tie.replaceChildren(...(tie ? [sign(f.tie ?? "hit"), tie] : [])); }
@@ -128,11 +134,15 @@ export class Board {
       r.root.style.setProperty("--h", `${(h - (small ? 0 : 6 * u)).toFixed(1)}px`);
       if (!r.moving) r.root.style.zIndex = mine ? "40" : "30";
     });
-    this.left.hidden = !small || (!lives && !hidden);
+    if (small) {
+      this.root.style.setProperty("--columns", String(Math.min(slots, list.length)));
+      this.root.style.setProperty("--extra", String(open ? Math.ceil(hidden / 3) : 0));
+    }
+    this.left.hidden = !small || (!lives && (!hidden || open)) || (open && tight);
     if (!this.left.hidden) {
-      const text = lives ? `${sorted.filter((p) => !p.out).length} in` : this.open ? "" : `+${hidden}`;
+      const text = lives ? `${sorted.filter((p) => !p.out).length} in` : `+${hidden}`;
       if (this.left.textContent !== text) { this.left.innerHTML = lives ? HEART : ""; this.left.append(text); again(this.left, "beat"); }
-      this.left.style.transform = `translate(${(-(mineWide + 6 * u + Math.min(2, list.length) * (wide + 5 * u))).toFixed(1)}px, ${(9 * u).toFixed(1)}px)`;
+      this.left.style.transform = `translate(${(-(mineWide + 6 * u + Math.min(slots, list.length) * (wide + 5 * u))).toFixed(1)}px, ${(9 * u).toFixed(1)}px)`;
     }
   }
 }

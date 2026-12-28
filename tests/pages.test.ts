@@ -431,3 +431,35 @@ there("the war goal uses the real place when a phone pins your portrait beside t
     expect(result).toEqual({ mine: "4th", rivals: ["0"], places: ["1", "2", "2", "4"] });
   } finally { await page.close(); }
 }, 30_000);
+
+there("a full phone scoreboard leaves the clock, tip and play area usable", async () => {
+  const page = await browser!.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });
+  try {
+    await page.route("**/scores-test", (route) => route.fulfill({ contentType: "text/html", body: `
+      <link rel="stylesheet" href="/core/client/style.css">
+      <div id="plates"></div><div id="hud"></div>
+      <script type="module">
+        import { GameHud } from "/core/client/game-hud.ts";
+        const hud = new GameHud({ menu() {} });
+        const people = Array.from({ length: 12 }, (_, i) => ({ id: String(i), name: "Scout", skin: {}, color: "#ffc94d", hearts: 2 }));
+        const draw = () => hud.update({ phase: "playing", me: "11", people, heads: new Map(), actions: [], touch: true, clock: 61, line: "Stay out of the light!" }, .1);
+        draw();
+        addEventListener("pointerup", draw);
+      </script>` }));
+    await page.goto(url + "/scores-test");
+    await page.locator(".gh-row.me").waitFor();
+    const hidden = await page.locator(".gh-row.away").evaluateAll((rows) => rows.filter((row) => {
+      const r = row.getBoundingClientRect();
+      return !document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest(".gh-board");
+    }).length);
+    expect(hidden).toBe(9);
+    await page.locator(".gh-row.me").tap();
+    await page.locator(".gh-board.open").waitFor();
+    expect(await page.locator(".gh-row:not(.away)").count()).toBe(12);
+    const clear = await page.locator(".gh-clock, .gh-line").evaluateAll((items) => {
+      const board = document.querySelector(".gh-board")!.getBoundingClientRect();
+      return items.every((item) => { const r = item.getBoundingClientRect(); return r.right <= board.left || r.top >= board.bottom; });
+    });
+    expect(clear).toBe(true);
+  } finally { await page.close(); }
+}, 30_000);

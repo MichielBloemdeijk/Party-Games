@@ -28,8 +28,9 @@
 .gh-clock.beat b { animation: gh-beat .38s var(--slam); } .gh-clock.last { animation: gh-shiver .16s infinite alternate; }
 @keyframes gh-beat { from { transform: scale(1.7); } }
 @keyframes gh-shiver { from { rotate: -1.4deg; } to { rotate: 1.4deg; } }
-.gh-line { position: absolute; left: 50%; top: calc(var(--safe-t) + 66 * var(--u)); translate: -50% 0; max-width: min(86vw, calc(560 * var(--u))); width: max-content; padding: calc(5 * var(--u)) calc(20 * var(--u)) calc(6 * var(--u)); isolation: isolate; font: 800 max(15px, calc(19 * var(--u)))/1.15 var(--title); text-align: center; color: var(--ink); }
+.gh-line { position: absolute; left: 50%; top: calc(var(--safe-t) + 66 * var(--u)); translate: -50% 0; max-width: min(86vw, calc(560 * var(--u))); width: max-content; padding: calc(5 * var(--u)) calc(20 * var(--u)) calc(6 * var(--u)); isolation: isolate; font: 800 max(15px, calc(19 * var(--u)))/1.15 var(--title); font-variant-numeric: tabular-nums; text-align: center; color: var(--ink); }
 .gh-line::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--accent); border: calc(3 * var(--u)) solid var(--ink); border-radius: calc(7 * var(--u)); transform: skewX(-9deg); box-shadow: inset 0 calc(-4 * var(--u)) 0 #d98a1a, 0 calc(3 * var(--u)) 0 #0b103055; }
+.gh-clock.last + .gh-line { top: calc(var(--safe-t) + 86 * var(--u)); }
 .gh-line.new { animation: gh-pop .34s var(--slam); }
 /* Your own head is there: the line goes to the bottom, and you see through the clock. */
 #gh.aside .gh-clock { opacity: .5; } #gh.aside .gh-line { top: auto; bottom: calc(var(--safe-b) + 14 * var(--u)); }
@@ -63,7 +64,10 @@
 @keyframes gh-rise { from { transform: scale(1.35) translateX(calc(-22 * var(--u))); } }
 /* On a phone: whoever leads, whoever is right above you, and you. The rest comes when you tap. */
 .gh-board.small { top: calc(var(--safe-t) + 4 * var(--u)); right: max(calc(9 * var(--u)), env(safe-area-inset-right)); width: 62vw; height: calc(60 * var(--u)); pointer-events: auto; } .gh-board.small.open { height: calc(260 * var(--u)); }
-.gh-board.small .gh-row > div { width: calc(96 * var(--u)); } .gh-board.small .gh-row > div::before { inset: 0; } .gh-board.small .name { display: none; } .gh-board.small .gh-row { transition: transform .45s var(--slam), opacity .2s; } .gh-board .away { opacity: 0; }
+/* Keep the tap target on the scores. Empty space and folded rows belong to the game. */
+.gh-board.gh-scores.small { width: calc((112 + 101 * var(--columns)) * var(--u)); height: calc((52 + 52 * var(--extra)) * var(--u)); }
+.gh-scores.small.open::before { content: ""; position: absolute; inset: calc(-6 * var(--u)) calc(-12 * var(--u)) calc(-3 * var(--u)) calc(-8 * var(--u)); border-radius: calc(12 * var(--u)) 0 0 calc(12 * var(--u)); background: #0b1030c9; }
+.gh-board.small .gh-row > div { width: calc(96 * var(--u)); } .gh-board.small .gh-row > div::before { inset: 0; } .gh-board.small .name { display: none; } .gh-board.small .gh-row { transition: transform .45s var(--slam), opacity .2s; } .gh-board .away { opacity: 0; pointer-events: none; }
 .gh-board.small .pic { width: calc(var(--h) * .74); } .gh-board.small .pic img { width: calc(var(--h) * 1.02); height: calc(var(--h) * 1.02); } .gh-board.small .what { padding-left: calc(2 * var(--u)); align-items: center; } .gh-board.small .what > div { flex-wrap: wrap; justify-content: center; gap: 0; } .gh-board.small .gh-row .value { font-size: calc(23 * var(--u)); }
 .gh-board.small .gh-row .value.long { font-size: calc(17 * var(--u)); } .gh-board.small .gh-row.me .value.long { font-size: calc(20 * var(--u)); }
 .gh-board.small .hearts { flex-wrap: nowrap; gap: 0; } .gh-board.small .gh-row .hearts svg { width: calc(13.5 * var(--u)); height: calc(13.5 * var(--u)); } .gh-board.small .gh-row .rank { width: calc(18 * var(--u)); } .gh-board.small .tie { font-size: calc(12.5 * var(--u)); }
@@ -71,7 +75,10 @@
 .gh-board.small .gh-row.out > div { transform: none; }
 /* Whoever goes up comes loose from the board for a moment. */
 .gh-row.moving > div { animation: gh-lift .5s var(--slam); } @keyframes gh-lift { 40% { scale: 1.18; } }
-.gh-left { position: absolute; right: 0; top: 0; display: flex; align-items: center; gap: calc(3 * var(--u)); font: 900 calc(18 * var(--u))/calc(26 * var(--u)) var(--title); white-space: nowrap; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; padding-right: calc(6 * var(--u)); } .gh-left svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); fill: #ff4f64; stroke: var(--ink); stroke-width: 3.4; paint-order: stroke; overflow: visible; } .gh-left.beat { animation: gh-beat .38s var(--slam); }
+.gh-left { position: absolute; right: 0; top: 0; display: flex; align-items: center; gap: calc(3 * var(--u)); font: 900 calc(18 * var(--u))/calc(26 * var(--u)) var(--title); white-space: nowrap; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; padding-right: calc(6 * var(--u)); } .gh-left svg { width: calc(17 * var(--u)); height: calc(17 * var(--u)); fill: #ff4f64; stroke: var(--ink); stroke-width: 3.4; paint-order: stroke; overflow: visible; }
+/* The translation pins the count beside the board. Pulse it without animating that position. */
+.gh-left.beat { animation: gh-pulse-count .38s var(--slam); }
+@keyframes gh-pulse-count { from { scale: 1.24; } }
 
 /* ---- your buttons */
 .gh-acts { position: absolute; right: calc(var(--safe-r) + 8 * var(--u)); bottom: var(--safe-b); display: flex; flex-direction: row-reverse; align-items: flex-end; gap: calc(16 * var(--u)); }
@@ -85,7 +92,7 @@
 /* The round buttons of a phone wear the same clothes. */
 .act { border: 4px solid var(--ink); font-family: var(--title); text-transform: uppercase; font-weight: 900; color: var(--ink); background: conic-gradient(var(--accent) var(--ready, 100%), #4b5a97 0) border-box; box-shadow: inset 0 -7px 0 #0b103038, inset 0 4px 0 #fff7, 0 4px 0 #0b103066; }
 .act.two, .act.b { background: conic-gradient(#54d6ff var(--ready, 100%), #4b5a97 0) border-box; }
-.act:has(> .gh-sign) { align-content: center; gap: 3px; padding: 0 0 6px; } .act > .gh-sign { font-size: 40px; } .act.two > .gh-sign { font-size: 32px; } .act > .gh-sign { order: -1; } .act:has(> .gh-sign) > span { font-size: 12px; line-height: 1; max-width: 100%; }
+.act:has(> .gh-sign) { grid-template-columns: minmax(0, 1fr); align-content: center; gap: 3px; padding: 0 0 6px; } .act > .gh-sign { font-size: 40px; } .act.two > .gh-sign { font-size: 32px; } .act > .gh-sign { order: -1; } .act:has(> .gh-sign) > span { font-size: 12px; line-height: 1; max-width: 100%; }
 .stick { border: 4px solid #0b1030aa; background: #ffffff2e; box-shadow: inset 0 0 0 3px #ffffff66; } .stick i { background: #fff; border: 4px solid var(--ink); box-shadow: inset 0 -6px 0 #b9c4e4; width: 60px; height: 60px; }
 
 /* ---- news at the side */
@@ -214,6 +221,16 @@ body:has(.gh-own.side:not([hidden])) .gh-feed { top: auto; bottom: 34vh; }
 .gh-close { justify-self: end; margin: calc(6 * var(--u)) 0 0; padding: calc(4 * var(--u)) calc(16 * var(--u)) calc(6 * var(--u)); font: 900 calc(22 * var(--u))/1.1 var(--title); color: var(--ink); background: #fff; border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(7 * var(--u)); transform: skewX(-9deg); animation: gh-stamp .4s .9s var(--slam) backwards; }
 .gh-line-up .bar small, .gh-line-up .how small { position: relative; margin-left: .7em; font: 800 calc(var(--row) * .3)/1 var(--title); white-space: nowrap; color: #ffe08a; -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; } .gh-line-up .how { white-space: nowrap; display: flex; justify-content: flex-end; align-items: center; gap: .2em; } .gh-line-up .how small { margin: 0; display: flex; gap: .15em; } .gh-line-up .how .gh-sign svg { stroke: var(--ink); stroke-width: 4; paint-order: stroke; overflow: visible; }
 .gh-end.listed .gh-name { right: 53vw; } .gh-end.listed .gh-name b, .gh-end.listed .gh-name em { font-size: calc(84 * var(--u)); } .gh-end.listed .gh-name b.mid { font-size: calc(66 * var(--u)); } .gh-end.listed .gh-name b.long { font-size: calc(48 * var(--u)); } .gh-end.gh-end:not(.dueled) .gh-name.gh-name b.long ~ em { font-size: calc(56 * var(--u)); } .gh-end.dueled .gh-name { bottom: calc(122 * var(--u)); } .gh-end.dueled .gh-name b, .gh-end.dueled .gh-name em { font-size: calc(74 * var(--u)); } .gh-end.dueled .gh-name b.long { font-size: calc(48 * var(--u)); } .gh-end.dueled .gh-name > .gh-sign { font-size: calc(52 * var(--u)); }
+/* The name, verb and crown share a single line above the prize, even for a tie. */
+#gh .gh-name { container-type: inline-size; column-gap: calc(12 * var(--u)); --cap: 14vh; --size: min(var(--cap), 92cqw / (4.4 + var(--letters) * .63)); }
+#gh .gh-name > :is(b, em) { font-size: var(--size); white-space: nowrap; }
+#gh .gh-name > .gh-sign { font-size: calc(.68 * var(--size)); }
+#gh .gh-end.listed .gh-name { --cap: 11vh; bottom: 3%; }
+#gh .gh-end.dueled .gh-name { bottom: calc(122 * var(--u)); }
+#gh .gh-line-up .bar { min-width: 0; }
+#gh .gh-line-up .bar span { overflow: hidden; text-overflow: ellipsis; padding-block: .12em; font-size: max(11px, calc(var(--row) * .42)); }
+#gh .gh-line-up .bar small { font-size: max(9px, calc(var(--row) * .3)); }
+#gh .gh-line-up :is(.nr, .how) { font-size: max(12px, calc(var(--row) * .5)); }
 /* You against whoever wanted the same: the widest thing on the screen. */
 .gh-duel { --high: calc(104 * var(--u)); position: absolute; left: 0; right: 0; bottom: calc(12 * var(--u)); height: var(--high); display: flex; align-items: stretch; font-size: calc(38 * var(--u)); } .gh-duel > div { position: relative; isolation: isolate; display: flex; align-items: center; gap: .3em; padding: 0 1em 0 max(1em, env(safe-area-inset-left)); animation: gh-from-left .4s .3s var(--slam) backwards; } .gh-duel > div::before { content: ""; position: absolute; inset: 0 0 0 -20vw; z-index: -1; background: var(--c); border: calc(5 * var(--u)) solid var(--ink); transform: skewX(-12deg); box-shadow: inset 0 calc(-8 * var(--u)) 0 #0003, inset 0 calc(4 * var(--u)) 0 #fff5; } .gh-duel .foe { margin-left: calc(-8 * var(--u)); } .gh-duel .foe::before { inset: 0; background: var(--d); } .gh-duel .foe { padding: 0 .8em 0 1.5em; } .gh-duel.lost .you, .gh-duel.won .foe { filter: saturate(.55) brightness(.78); }
 .gh-duel .gh-head { font-size: 1.9em; } .gh-duel b { line-height: .95; -webkit-text-stroke: .15em var(--ink); paint-order: stroke fill; } .gh-duel .you b, .gh-duel .foe b { font-size: 1.3em; } .gh-duel .you small, .gh-duel .foe small { display: block; font: 900 .5em/1.1 var(--title); max-width: 7em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .gh-duel em { position: relative; z-index: 2; align-self: center; margin: 0 -.9em; padding: 0 .1em; font-size: 1.05em; text-transform: uppercase; white-space: nowrap; color: var(--accent); -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; transform: skewX(-9deg) rotate(-5deg); animation: gh-stamp .35s .55s var(--slam) backwards; }
@@ -223,6 +240,11 @@ body:has(.gh-own.side:not([hidden])) .gh-feed { top: auto; bottom: 34vh; }
 /* ---- a phone held upright */
 @media (max-aspect-ratio: 1/1) {
   .gh-line { top: calc(var(--safe-t) + 132 * var(--u)); } .gh-clock { top: calc(var(--safe-t) + 76 * var(--u)); } #gh.aside .gh-line { bottom: 27%; }
+  /* When the full board drops, put the clock beside it and the tip above the thumbs. */
+  #gh:has(.gh-scores.open) .gh-clock { left: calc((100vw - 322 * var(--u)) / 2); scale: .85; }
+  #gh:has(.gh-scores.open) .gh-line { top: auto; bottom: max(28%, 266px); }
+  #gh:has(.gh-scores.open) .gh-stake { visibility: hidden; }
+  .gh-clock.last + .gh-line { top: calc(var(--safe-t) + 163 * var(--u)); }
   .gh-stake { left: var(--safe-l); top: calc(var(--safe-t) + 82 * var(--u)); max-width: 34vw; font-size: calc(14 * var(--u)); } .gh-feed { top: calc(var(--safe-t) + 184 * var(--u)); }
   .gh-count b { font-size: calc(150 * var(--u)); } .gh-count b.go { font-size: calc(108 * var(--u)); } .gh-count i.go { width: calc(140 * var(--u)); }
   .gh-own.gh-own:not([hidden]) { top: calc(var(--safe-t) + 78 * var(--u)); } .gh-own.gh-own.side:not([hidden]) { left: 50%; translate: -50% 0; top: calc(var(--safe-t) + 78 * var(--u)); } body:has(.gh-own:not([hidden])) .gh-stake { top: calc(var(--safe-t) + 176 * var(--u)); }
@@ -245,24 +267,55 @@ body:has(.gh-own.side:not([hidden])) .gh-feed { top: auto; bottom: 34vh; }
   .gh-laws .edict { --seal: calc(50 * var(--u)); flex-direction: column; justify-content: center; gap: calc(4 * var(--u)); text-align: center; padding: calc(6 * var(--u)) calc(8 * var(--u)) calc(12 * var(--u)); } .gh-laws .edict > div { flex: none; width: 100%; } .gh-laws .edict small { display: none; } .gh-laws .gh-head { position: absolute; right: calc(5 * var(--u)); top: calc(5 * var(--u)); font-size: calc(26 * var(--u)); } .gh-laws .edict b { font-size: calc(23 * var(--u)); }
   .gh-ribbon small { white-space: normal; } .gh-ribbon { max-width: 96vw; } .gh-ribbon b { white-space: normal; }
   .gh-name.gh-name { bottom: 3.5%; } .gh-end:not(.listed) .gh-name.gh-name :is(b, em) { font-size: calc(66 * var(--u)); } .gh-end:not(.listed) .gh-name.gh-name b.mid { font-size: calc(56 * var(--u)); } .gh-end:not(.listed) .gh-name.gh-name b.long { font-size: calc(48 * var(--u)); } .gh-end:not(.listed) .gh-name > .gh-sign { font-size: calc(48 * var(--u)); }
-  /* The order stands in front of the legs of the winner, who stays as large as before. */
+  /* Leave the podium and the winner's name above the order. */
+  #gh .gh-end.listed .gh-name { --cap: 6vh; top: 38%; bottom: auto; }
+  #gh .gh-end.dueled .gh-name { --cap: 5vh; top: 32%; }
+  #gh .gh-end.listed:not(.dueled) .gh-order { gap: calc(4 * var(--u)); --row: min(calc(48 * var(--u)), (50vh - 50px) / var(--n) - 4 * var(--u)); }
   .gh-order { left: 5vw; right: 5vw; top: auto; bottom: calc(18 * var(--u)); translate: none; width: auto; --row: min(calc(48 * var(--u)), (50vh - 50px) / var(--n) - 6px); } .gh-end.dueled .gh-order { top: auto; --row: min(calc(46 * var(--u)), (45vh - 24 * var(--u)) / var(--n) - 6 * var(--u)); gap: calc(5 * var(--u)); }
   .gh-end.listed .gh-name.gh-name { left: 0; right: 0; bottom: auto; top: 37%; } .gh-end.listed .gh-name b, .gh-end.listed .gh-name em { font-size: calc(54 * var(--u)); } .gh-end.listed .gh-name b.mid { font-size: calc(48 * var(--u)); } .gh-end.listed .gh-name b.long { font-size: calc(36 * var(--u)); } .gh-end.listed .gh-name > .gh-sign { font-size: calc(40 * var(--u)); }
   .gh-end.listed .gh-spoils { font-size: calc(24 * var(--u)); margin: 0; animation: none; } .gh-end.listed .gh-prize { font-size: calc(19 * var(--u)); margin-top: 0; }
   .gh-end.dueled .gh-name.gh-name { bottom: auto; top: 33%; } .gh-end.dueled .gh-prize { display: none; } .gh-end.dueled .gh-name:has(.gh-spoils)::after { display: none; } .gh-end.dueled .gh-spoils { order: 4; }
   .gh-duel { bottom: auto; top: calc(50% - 62 * var(--u)); --high: calc(80 * var(--u)); font-size: calc(24 * var(--u)); } .gh-duel .you small, .gh-duel .foe small { font-size: .62em; } .gh-duel .gh-head { font-size: 1.55em; } .gh-duel > div { gap: .18em; padding: 0 .55em 0 .5em; } .gh-duel .you:not(:has(+ em)) { padding-right: 1.1em; } .gh-duel .foe { padding: 0 .3em 0 1.25em; } .gh-duel .so { padding: 0 .3em 0 .7em; } .gh-duel .so b { font-size: .92em; } .gh-duel .so small { font-size: .62em; } .gh-duel .gh-planet { font-size: .95em; margin-right: .15em; } .gh-duel em { font-size: .8em; margin: 0 -.95em 0 -.45em; }
 }
+@media (max-width: 360px) {
+  #gh:has(.gh-scores.open) .gh-clock { font-size: calc(27 * var(--u)); padding: 0 calc(10 * var(--u)); }
+  #gh:has(.gh-scores.open) .gh-clock .gh-sign { display: none; }
+}
 /* ---- a phone on its side */
 @media (max-height: 520px) and (min-aspect-ratio: 1/1) {
-  .gh-line { top: calc(var(--safe-t) + 50 * var(--u)); } .gh-clock { height: calc(42 * var(--u)); font-size: calc(31 * var(--u)); }
+  #gh:has(.gh-scores.open) .gh-clock { left: min(50%, calc(100vw - 416 * var(--u))); }
+  #gh:has(.gh-scores.open):not(.aside) .gh-line { left: calc((100vw - 326 * var(--u)) / 2); max-width: calc(100vw - 350 * var(--u)); }
+  .gh-line { top: calc(var(--safe-t) + 52 * var(--u)); } .gh-clock.last + .gh-line { top: calc(var(--safe-t) + 77 * var(--u)); } .gh-clock { height: calc(42 * var(--u)); font-size: calc(31 * var(--u)); }
   .gh-words { top: calc(10 * var(--u)); bottom: calc(238 * var(--u)); gap: calc(6 * var(--u)); left: max(74px, env(safe-area-inset-left)); width: 50%; } .gh-card h1 { --big: 56; } .gh-words.staked h1 { --big: 44; } .gh-card .goal { font-size: calc(26 * var(--u)); } .gh-card .about { font-size: 14.5px; } .gh-words.staked .about { display: none; } .gh-ribbon.mine b { font-size: calc(28 * var(--u)); } .gh-ribbon.mine { font-size: calc(30 * var(--u)); } .gh-ribbon.mine .sides { font-size: calc(27 * var(--u)); }
   .gh-laws .edict { --seal: calc(44 * var(--u)); padding: calc(5 * var(--u)) calc(10 * var(--u)) calc(9 * var(--u)); } .gh-laws { top: calc(10 * var(--u)); gap: calc(7 * var(--u)); } .gh-words.staked .gh-ribbon:not(.mine) { margin-left: 0; padding-left: 0; }
   .gh-own.gh-own:not([hidden]) { left: max(68px, env(safe-area-inset-left)); translate: none; }
   .gh-screen { left: max(74px, env(safe-area-inset-left)); bottom: calc(94 * var(--u)); width: calc(214 * var(--u)); height: calc(138 * var(--u)); } .gh-badge { width: calc(158 * var(--u)); height: calc(158 * var(--u)); } .gh-badge .gh-sign { font-size: calc(82 * var(--u)); }
+  .gh-card:not(.quick) .gh-how { max-width: 61vw; gap: calc(6 * var(--u)); }
+  .gh-card:not(.quick) .gh-how:has(> :nth-child(4)) > div { gap: calc(6 * var(--u)); padding-inline: calc(10 * var(--u)); font-size: calc(16 * var(--u)); }
+  .gh-card:not(.quick) .gh-how:has(> :nth-child(4)) :is(.gh-thumb, .gh-stick) { width: calc(42 * var(--u)); height: calc(42 * var(--u)); }
   .gh-how { left: calc(-58px); bottom: calc(-226 * var(--u)); } .gh-how > div { min-height: calc(66 * var(--u)); max-width: calc(270 * var(--u)); font-size: calc(17 * var(--u)); }
   .gh-count b { font-size: calc(150 * var(--u)); } .gh-count b.go { font-size: calc(108 * var(--u)); } .gh-count i.go { width: calc(140 * var(--u)); } .gh-name b, .gh-name em { font-size: calc(84 * var(--u)); } .gh-name b.mid { font-size: calc(66 * var(--u)); } .gh-spoils { font-size: calc(30 * var(--u)); }
   .gh-name { bottom: 3%; } .gh-end:not(.listed) .gh-name:has(.gh-spoils) :is(b, em):not(.long) { font-size: calc(80 * var(--u)); } .gh-end.listed .gh-name { right: 51vw; } .gh-end.listed .gh-name b, .gh-end.listed .gh-name em { font-size: calc(62 * var(--u)); } .gh-end.listed .gh-name b.mid { font-size: calc(48 * var(--u)); } .gh-end.listed .gh-name b.long { font-size: calc(32 * var(--u)); } .gh-end.listed .gh-name > .gh-sign { font-size: calc(48 * var(--u)); }
   .gh-order { --row: min(calc(46 * var(--u)), (100vh - 58px) / var(--n) - 5px); gap: 5px; } .gh-order:has(.gh-close) { top: calc(50% - 14px); } .gh-close { font-size: calc(19 * var(--u)); position: absolute; right: 0; top: calc(100% + 4px); margin: 0; }
+  #gh .gh-end.dueled .gh-name { bottom: calc(88 * var(--u)); }
   .gh-end.dueled .gh-order { top: 6px; gap: 3px; --row: min(calc(46 * var(--u)), (98vh - 92 * var(--u)) / var(--n) - 4px); } .gh-duel { --high: calc(78 * var(--u)); bottom: calc(6 * var(--u)); font-size: calc(30 * var(--u)); } .gh-end.dueled .gh-name { bottom: calc(88 * var(--u)); gap: 0 calc(10 * var(--u)); } .gh-end.dueled .gh-name b, .gh-end.dueled .gh-name em { font-size: calc(50 * var(--u)); } .gh-end.dueled .gh-name > .gh-sign { font-size: calc(38 * var(--u)); } .gh-end.dueled .gh-name:has(.gh-spoils)::after { display: none; } .gh-end.dueled .gh-spoils { order: 4; font-size: calc(23 * var(--u)); margin: 0; }
+}
+/* Twelve scores still have to stop above the high buttons of a sideways phone. */
+@media (max-height: 430px) and (min-aspect-ratio: 1/1) {
+  .gh-scores.small.open { transform-origin: top right; scale: .74; }
+}
+@media (max-height: 355px) and (min-aspect-ratio: 1/1) {
+  .gh-scores.small.open { scale: .6; }
+  .gh-card h1 { --big: 37; }
+  .gh-card .goal { font-size: calc(22 * var(--u)); }
+  .gh-words { gap: calc(4 * var(--u)); }
+}
+@media (max-height: 700px) and (max-aspect-ratio: 1/1) {
+  .gh-card h1 { --big: 44; }
+  .gh-card .goal { font-size: calc(25 * var(--u)); }
+  .gh-screen { width: 52vw; height: 33vw; }
+  .gh-badge { width: 36vw; height: 36vw; }
+  .gh-badge .gh-sign { font-size: 19vw; }
+  .gh-words { bottom: calc(42% + 33vw + 26 * var(--u)); }
 }
 @media (prefers-reduced-motion: reduce) { .gh-rays::before, .gh-badge .gh-sign, .gh-tag.mine::after, .gh-clock.last, .gh-ready { animation: none; } }
