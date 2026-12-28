@@ -243,7 +243,8 @@ export class BreachHud {
     if (Math.abs(hp - b.hp) > 0.001) { if (hp < b.hp - 0.01) { b.at = this.t + 0.35; again(b.root, "hit"); } b.hp = hp; b.now.style.transform = `scaleX(${hp.toFixed(3)})`; b.root.classList.toggle("low", hp < 0.35); }
     if (b.was < hp) b.was = hp; else if (b.was > hp && this.t > b.at) { b.was = Math.max(hp, b.was - 0.03); b.late.style.transform = `scaleX(${b.was.toFixed(3)})`; }
     if (b.root.dataset.c !== color) { b.root.dataset.c = color; b.root.style.setProperty("--c", color); b.root.classList.toggle("mine", mine); }
-    b.root.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px) translate(-50%, -50%)`;
+    // Not `transform`: a blow makes it bigger, and that would move it too.
+    b.root.style.translate = `calc(${at.x.toFixed(1)}px - 50%) calc(${at.y.toFixed(1)}px - 50%)`;
   }
 
   // ---------------------------------------------------------------- the small map
