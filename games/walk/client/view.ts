@@ -373,7 +373,7 @@ export class View {
       P.at(x, w?.y ?? 0, 0, look); eye.copy(look); eye.x += Math.cos(a) * 6.5; eye.z += Math.sin(a) * 6.5; eye.y += 1.5; look.y += tall ? 2.6 : innerWidth > 900 ? 1.6 : 2.2; quick = 3; fov = tall ? 60 : 44;
     } else if (self && !self.alive && self.form) {
       if (self.form === FAN) { const s = Math.sign(at.y) || 1; P.at(at.x + 5.5, at.y + s * 2.2, 3.8, eye); eye.y = Math.max(eye.y, P.h(at.x) + P.land(at.x + 5, at.y + s * 2) + 2); P.at(at.x - 8, 0, 0.7, look); }
-      else { const back = self.form === CROW ? 7.5 : 7, high = (self.form === CROW ? 6.6 : 3.8) + near01((state.bus - at.x + back + 1.5) / 3) * 4.5; P.at(at.x - back, at.y * 0.85, high, eye); P.at(at.x + 6, at.y * 0.7, 0.3, look); }
+      else { const back = self.form === CROW ? 7.5 : 7, high = (self.form === CROW ? 6.6 : 3.8) + near01((state.bus - at.x + back + 1.5) / 3) * (self.form === CROW ? 2.4 : 4.5); P.at(at.x - back, at.y * 0.85, high, eye); P.at(at.x + (self.form === CROW ? 15 : 6), at.y * 0.7, self.form === CROW ? 1.4 : 0.3, look); }
     } else {
       const dark = P.dark(at.x - 3, 5), close = near01(1 - (at.x - state.bus - 3.5) / 7) * (1 - dark), back = V.back + (tall ? 1.6 : 0) + close * (tall ? 1.6 : 0.4) - dark * 2 - race * 1.2, high = V.height + (tall ? 1.3 : 0) + close * (tall ? 1.5 : -1) - dark * 1 - race * 0.9;
       // The bus comes into the picture beside you, so that you look it in the face.
