@@ -1,8 +1,9 @@
-import { SIZE, LAND, LAND_NAMES, systemName } from "../map.ts";
+import { SIZE, LAND, LAND_NAMES, isOpen, systemName } from "../map.ts";
 import { BIT, BUILD, BUILDABLES, budget, costOf, defence, freePlanets, isShip, isStorm, linked, powered, powerCache, sites, shielded, systemYield, total, type Buildable, type Improvement, type Why, type World } from "../rules.ts";
-import type { FlareState, Fx } from "../schema.ts";
+import type { Breakthrough, FlareState, Fx } from "../schema.ts";
 import { CARDS, type CardId, type Content, type Kind } from "../spec.ts";
 import { places, type Fight } from "../film.ts";
+import { placeOf } from "../resolve.ts";
 import type { Forecast, Luck, Option } from "../forecast.ts";
 import { el } from "../../../core/client/dom.ts";
 import { colorOf, teams } from "../../../core/client/character.ts";
@@ -24,6 +25,13 @@ const CHOICES: Partial<Record<Label["kind"], Drawn>> = { earn: "bolt", join: "pa
 const NAMES: Record<Improvement, string> = { mine: "Mine", shield: "Shield", fort: "Fortress", gate: "Gate" };
 const signed = (n: number) => (n < 0 ? `−${-n}` : `+${n}`);
 const drawn = (k: Drawn, cls = "") => sign(DRAWN[k], cls);
+const percent = (n: number) => `${Math.round(n * 100)}%`;
+/** The marks of ties between Dreadnoughts, one list for every place. */
+export const clashes = <B extends { from: number; to: number }>(all: Iterable<B>): B[][] => {
+  const at = new Map<string, B[]>();
+  for (const b of all) { const k = placeOf(b, b.from >= 0); at.set(k, [...(at.get(k) ?? []), b]); }
+  return [...at.values()];
+};
 /** Text of a card, with the numbers of today in it. */
 export const cardText = (id: CardId, c: Content): string => CARDS[id].text.replace(/\{(\w+)\}/g, (_, k) => String(Math.round(c.nova.main[k as "chest"])));
 
@@ -38,7 +46,7 @@ export interface Campaigning {
   wonder: { cost: Record<Kind, number>; can: boolean; on: boolean } | null;
 }
 /** Something that floats above the map. */
-export interface Label { key: string; bill?: { label: string; cost: number }; clash?: { from: number; color: string }; kind: Option["kind"] | "breakthrough" | "bill" | "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean; /** Also when it is out of view, at the edge of the screen. */ edge?: boolean; /** The sum of an attack: yours, theirs, their colour, and whether all of it is shown. */ sum?: { mine: Why; wall: Why; color: string; open: boolean } }
+export interface Label { key: string; bill?: { label: string; cost: number }; clash?: { from: number; color: string; chance: number }; kind: Option["kind"] | "breakthrough" | "bill" | "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean; /** Also when it is out of view, at the edge of the screen. */ edge?: boolean; /** The sum of an attack: yours, theirs, their colour, and whether all of it is shown. */ sum?: { mine: Why; wall: Why; color: string; open: boolean } }
 /** 2 ships + 1 shield: symbols with numbers. */
 const sum = (w: Why, defends: boolean): HTMLElement => el("u", {}, ...w.flatMap(([k, n], i) => { const r = REASONS[k]; return [...(i ? [el("i", {}, n < 0 ? "\u2212" : "+")] : []), el("span", { className: k }, r === "crown" ? sign("crown") : drawn(k === "card" && defends ? "shield" : r), String(Math.abs(n)))]; }));
 
@@ -46,7 +54,7 @@ const fights = (together: boolean, campaign = false) => !together ? [
   "Players take turns. Your orders play out as soon as you press Done. A Dreadnought can take a star held by another Dreadnought.",
 ] : [
   "When fleets meet head-on or race to one star, the strongest wins. Tied leaders turn back and lose 1 strength, down to a minimum of 1.",
-  ...(campaign ? [] : ["After a Dreadnought tie, one player gets a breakthrough for the next round. The first is drawn at random, then players take turns there. Choose Show lane or Show star to find it. If the marker is yours, merge back to 4 and attack there to win a repeat tie."]),
+  ...(campaign ? [] : ["If the same Dreadnoughts tie there again in the next round, luck decides who breaks through, or nobody does. The marker shows your chance. Whoever loses has a better chance next time, and after two losses in a row you almost never lose the third. Merge back to 4 first."]),
 ];
 
 const FINGER = [
@@ -98,6 +106,7 @@ export const standardHelp = (together: boolean, campaign: boolean): HelpPart[] =
     "Fleets without a connection to your Capital lose 1 strength each round.",
     "Green swirls are storms. They block energy and spread to empty systems. Fly a fleet in to clear one, for a little energy. Wrecks turn into storms after a round.",
     "In the mode Black Hole Flares, the black hole flares in the marked direction. Fleets there lose 1 strength unless a shield or fortress covers them. Afterwards those systems earn extra for a round.",
+    "In Last Empire you also win as soon as you hold enough of the galaxy. The bar at the top shows how close the largest empire is.",
     "After the final round only the largest empire survives.",
   ]],
   ["Controls", FINGER],
@@ -156,7 +165,7 @@ export class FlareHud {
     const line = !playing || you.film ? "" : you.locked && waiting.length ? `Waiting for ${waiting.length > 2 ? `${waiting.length} others` : waiting.join(" and ")}` : !mode.together && !you.planning ? `${s.players.get(seats[s.turn])?.name ?? "Somebody"} is planning` : "";
     const f: Frame = {
       phase: hold && s.phase === "results" ? "playing" : s.phase, timer: s.timer, me, touch: document.body.classList.contains("touch"),
-      card: { name: "Flare", icon: ICON, goal: mode?.suns ? "Rule the most stars" : "Conquer the galaxy", about: !mode?.together ? "Take turns planning. Press Done to carry out your orders." : mode.suns ? "Everybody plans in secret, and then it all happens at once. Get out before a sun bursts!" : "Everybody plans in secret, and then it all happens at once.", colors: ["#7a1f3d", "#1c0f33", "#ffb03b"] },
+      card: { name: "Flare", icon: ICON, goal: mode?.suns ? "Rule the most stars" : mode?.dominion ? `Hold ${mode.dominion}% of the galaxy` : "Conquer the galaxy", about: !mode?.together ? "Take turns planning. Press Done to carry out your orders." : mode.suns ? "Everybody plans in secret, and then it all happens at once. Get out before a sun bursts!" : "Everybody plans in secret, and then it all happens at once.", colors: ["#7a1f3d", "#1c0f33", "#ffb03b"] },
       people, actions: s.phase === "countdown" ? [{ label: "Fly", key: "Click", how: "Pick a fleet, then a star", sign: "launch" }, { label: "Done", key: "Enter", how: mode?.together ? "Done? All plans happen at once" : "Finish your turn", sign: "star" }] : [],
       clock: playing && mode?.turnTime && you.planning ? s.clock : null, line, heads: you.film || !playing ? new Map() : capitals, hold, winner: teams.count && s.phase === "results" ? s.winner.replace(/ wins?(?: the (?:match|round))?!?$/, "") : undefined,
     };
@@ -164,8 +173,27 @@ export class FlareHud {
     if (!this.ranks.root.isConnected) $("gh").append(this.ranks.root);
     this.ranks.update(people, me, f.phase === "playing" && !!$("duel").hidden, dt);
     this.track(s, c, last, playing, you.film ? s.round - 1 : Math.min(last, s.round));
+    this.throne(s, mode?.dominion ?? 0, playing && !mode?.suns, counts, color, me);
   }
   private ranks = new Ranks();
+  private near = "";
+  /** How close the largest empire or team is to winning at once. */
+  private throne(s: FlareState, goal: number, on: boolean, counts: readonly number[], color: (o: number) => string, me: string): void {
+    const box = $("throne"); box.hidden = !on || !goal;
+    if (box.hidden) { this.near = ""; return; }
+    const seats = [...s.seats], team = (id: string) => (teams.count ? s.players.get(id)?.team ?? 0 : 0), sizes = new Map<string, number>();
+    let open = 0; for (const v of s.land) if (isOpen(v)) open++;
+    seats.forEach((id, n) => { const k = String(team(id) || id); if (s.players.get(id)?.alive) sizes.set(k, (sizes.get(k) ?? 0) + (counts[n + 1] ?? 0)); });
+    const [top, size] = [...sizes].sort((a, b) => b[1] - a[1])[0] ?? ["", 0], lead = seats.findIndex((id) => String(team(id) || id) === top), share = Math.floor((100 * size) / Math.max(1, open));
+    if (lead < 0) { box.hidden = true; return; }
+    const close = share >= goal - 10, ours = String(team(me) || me) === top, c = color(lead + 1);
+    const fill = el("b"); fill.style.width = `${Math.min(100, (100 * share) / goal)}%`; fill.style.background = c;
+    this.part("throne", [share, goal, c, close], () => [el("i", {}, fill), el("span", {}, `${share}%`), sign("crown"), el("span", {}, `${goal}%`)]);
+    box.classList.toggle("close", close);
+    // Once for every empire that comes close, so that the others can still do something about it.
+    if (close && this.near !== top) { this.near = top; this.game.call(ours ? "Almost there!" : "Stop them!", { small: `${ours ? "You hold" : `${s.players.get(top)?.name ?? "A team"} holds`} ${share}% of the galaxy, and ${goal}% wins`, color: c, seconds: 3 }); }
+    else if (share < goal - 15) this.near = "";
+  }
   /** All rounds as dots, with a flame where a sun will burst. */
   private track(s: FlareState, c: Content, last: number, on: boolean, round: number): void {
     const box = $("track"); box.hidden = !on || last < 2 || last > 30;
@@ -188,7 +216,7 @@ export class FlareHud {
       used.add(l.key);
       let b = this.labels.get(l.key);
       if (!b) { b = { box: el("div"), key: "" }; root.append(b.box); this.labels.set(l.key, b); }
-      const v = l.sum, key = `${l.kind}:${l.clash?.color ?? ""}:${l.bill?.label ?? ""}:${l.bill?.cost ?? ""}:${l.n ?? ""}${l.hot}${l.ghost}${v ? `${v.color}${v.open}${v.mine}|${v.wall}` : ""}`;
+      const v = l.sum, key = `${l.kind}:${l.clash ? l.clash.color + l.clash.chance : ""}:${l.bill?.label ?? ""}:${l.bill?.cost ?? ""}:${l.n ?? ""}${l.hot}${l.ghost}${v ? `${v.color}${v.open}${v.mine}|${v.wall}` : ""}`;
       if (b.key !== key) {
         b.key = key;
         const option = CHOICES[l.kind];
@@ -198,7 +226,7 @@ export class FlareHud {
         if (l.clash) {
           b.box.style.setProperty("--pilot", l.clash.color);
           b.box.classList.toggle("lane", l.clash.from >= 0);
-          b.box.replaceChildren(el("div", {}, "4v4"));
+          b.box.replaceChildren(el("div", {}, `4v4 ${percent(l.clash.chance)}`));
         } else if (l.bill) b.box.replaceChildren(el("div", {}, el("span", {}, l.bill.label), el("span", {}, l.bill.cost + " upkeep/rd")));
         else b.box.replaceChildren(el("div", {}, l.kind === "danger" ? sign("skull") : drawn(pic), ...(v ? [el("b", {}, String(total(v.mine))), el("em", {}, total(v.mine) > total(v.wall) ? ">" : total(v.mine) < total(v.wall) ? "<" : "="), el("b", { className: "foe" }, String(total(v.wall)))] : number ? [el("b", {}, number)] : []), ...(v?.open ? [el("div", { className: "sum" }, sum(v.mine, false), el("em", {}, "vs"), sum(v.wall, true))] : [])));
         if (v) b.box.style.setProperty("--foe", v.color);
@@ -227,16 +255,18 @@ export class FlareHud {
   // ---------------------------------------------------------------- your orders
 
   /** A tie can be off screen. Step through just the fights at our border. */
-  private clashButton(from: number, to: number, mine: boolean, name: string, color: string, count: number, onclick: () => void): HTMLElement {
-    const where = from < 0 ? systemName(to) : systemName(from) + " → " + systemName(to);
-    const action = mine ? (from < 0 ? "Send 4 to this star" : "Attack with 4") : "Avoid this tie";
-    const prompt = this.clashIndex < 0 ? (from < 0 ? "Show star" : "Show lane") : action;
+  private clashButton(b: Breakthrough, odds: string, color: string, count: number, onclick: () => void): HTMLElement {
+    const { from, to } = b, where = from < 0 ? systemName(to) : systemName(from) + " → " + systemName(to);
+    const prompt = this.clashIndex < 0 ? (from < 0 ? "Show star" : "Show lane") : from < 0 ? "Send 4 to this star" : "Attack with 4";
     const button = el("button", { className: "breakthrough", onclick }, drawn("sword"),
-      el("span", {}, el("strong", {}, el("span", {}, mine ? "You" : name), mine ? "win 4v4" : "wins 4v4"),
+      el("span", {}, el("strong", {}, `Win 4v4: ${percent(b.chance)}`),
         el("small", {}, prompt + (count > 1 ? ` · ${Math.max(0, this.clashIndex) + 1}/${count} ›` : ""))));
     button.style.setProperty("--pilot", color);
-    const text = `${mine ? "You win" : name + " wins"} a Dreadnought tie here this round. ${mine ? "Merge back to strength 4 and attack again." : "Try a different move."}`;
-    return explain(button, { name: "Breakthrough · " + where, text });
+    return explain(button, { name: "Dreadnought tie · " + where, text: `If you tie here again this round, luck decides: ${odds}. Every tie you lose in a row makes your next chance better. Merge back to strength 4 and attack again.` });
+  }
+  /** Ann 40%, Bob 40%, draw 20% */
+  private odds(s: FlareState, list: readonly Breakthrough[], me: number): string {
+    return [...list.map((b) => `${b.by === me ? "you" : s.players.get(s.seats[b.by - 1])?.name ?? "Rival"} ${percent(b.chance)}`), `draw ${percent(1 - list.reduce((n, b) => n + b.chance, 0))}`].join(", ");
   }
   private clashIndex = -1;
   private clashTurn = -1;
@@ -252,16 +282,15 @@ export class FlareHud {
       if (!mode?.suns && isStorm(w.board.wreck[i])) storms = true;
       if (w.board.owner[i] === me && w.board.build[i] & BUILD.MINE) mines++;
     }
-    const clashes = s.breakthroughs.filter((b) => b.by === me || s.owners[b.to] === me || b.from < 0 && linked(w.board, b.to).some((i) => s.owners[i] === me));
-    if (this.clashTurn !== s.serial || this.clashIndex >= clashes.length) { this.clashIndex = -1; this.clashTurn = s.serial; }
-    const clash = clashes[Math.max(0, this.clashIndex)];
-    const pilot = clash && s.players.get(s.seats[clash.by - 1])?.name, mine = clash?.by === me;
-    if (!$("helm").hidden) this.part("helm", [you.fresh, storms, r.stormReward, clash && [s.serial, me, pilot, color(clash.by), this.clashIndex, clashes.length]], () => [
+    const ties = clashes(s.breakthroughs).filter((list) => list.some((b) => b.by === me)), mine = (list: Breakthrough[]) => list.find((b) => b.by === me)!;
+    if (this.clashTurn !== s.serial || this.clashIndex >= ties.length) { this.clashIndex = -1; this.clashTurn = s.serial; }
+    const clash = ties[Math.max(0, this.clashIndex)], odds = clash && this.odds(s, clash, me);
+    if (!$("helm").hidden) this.part("helm", [you.fresh, storms, r.stormReward, clash && [s.serial, me, odds, this.clashIndex, ties.length]], () => [
       explain(el("button", { className: "gh-menu", onclick: this.act.overview }, drawn("galaxy")), { name: "Whole galaxy (C)" }),
       explain(el("button", { className: "gh-menu next", disabled: !you.fresh, onclick: this.act.next }, drawn("fleet"), el("b", {}, String(you.fresh))), { name: "Next fleet (Space)" }),
-      ...(clash ? [this.clashButton(clash.from, clash.to, mine, pilot ?? "Rival", color(clash.by), clashes.length, () => {
-        this.clashIndex = (this.clashIndex + 1) % clashes.length;
-        const { from, to } = clashes[this.clashIndex];
+      ...(clash ? [this.clashButton(mine(clash), odds, color(me), ties.length, () => {
+        this.clashIndex = (this.clashIndex + 1) % ties.length;
+        const { from, to } = mine(ties[this.clashIndex]);
         this.act.showClash(from, to);
       })] : []),
       ...(storms ? [explain(el("button", { className: "storm-key" }, drawn("storm"), "Storm · 0", drawn("bolt")), {
@@ -330,7 +359,7 @@ export class FlareHud {
     if (!f) { box.classList.add("off"); return; }
     const place = f.between >= 0 ? "Head-on clash" : (f.capital ? "Capital · " : "Battle for ") + systemName(f.at);
     const breakthrough = f.sides.some((x) => x.why.some(([k]) => k === "max"));
-    const rule = f.breakthrough ? "Breakthrough wins the tie" : breakthrough ? "Full strength breaks through" : f.holder && f.sides.length === 1 ? "Defence wins ties" : "Tied attackers turn back";
+    const rule = f.breakthrough ? "Luck decides the second tie" : breakthrough ? "Full strength breaks through" : f.holder && f.sides.length === 1 ? "Defence wins ties" : "Tied attackers turn back";
     title.className = "";
     title.replaceChildren(el("span", {}, f.capital ? sign("crown") : drawn("sun"), place), el("b", {}, rule));
     // The ships and their names share the same order, even when a crowd has to fit on stage.
@@ -409,10 +438,7 @@ export class FlareHud {
       ship ? ship.name + " · " + ship.stats : "",
       storm ? `Storm · 0 income. Send a fleet to clear it for +${w.content.world.main.stormReward} energy.` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", o && free ? `Room for ${free} more` : "", land === LAND.NEBULA ? "Easier to defend" : "",
       o && !power.has(i) ? "Cut off from its Capital" : "", o && s.flareIn && shielded(w, i, power) ? "Safe from flares" : "", ...more].filter(Boolean);
-    for (const b of s.breakthroughs) if (b.to === i || b.from === i) {
-      const by = s.players.get(s.seats[b.by - 1])?.name ?? "Rival";
-      lines.push(`${by} wins a Dreadnought tie ${b.from < 0 ? "here" : "on the marked lane"} this round.`);
-    }
+    for (const list of clashes(s.breakthroughs)) if (list.some((b) => b.to === i || b.from === i)) lines.push(`Next Dreadnought tie ${list[0].from < 0 ? "here" : "on the marked lane"}: ${this.odds(s, list, 0)}`);
     this.part("tip", [i, lines, facts], () => [...(suns ? [] : [el("b", {}, systemName(i)), el("small", {}, LAND_NAMES[land])]), el("div", { className: "facts" }, ...facts.map(([k, v]) => el("span", { className: k }, k === "crown" ? sign("crown") : drawn(k), v))), ...lines.map((l) => el("div", {}, l))]);
     if (p) box.style.setProperty("--c", colorOf(p as never)); else box.style.removeProperty("--c");
   }
@@ -420,7 +446,7 @@ export class FlareHud {
   event(f: Fx, s: FlareState): void {
     const name = (id: string) => s.players.get(id)?.name ?? "Somebody";
     if (f.k === "clash") return this.clash(systemName(f.at));
-    this.say(f.k === "fall" ? `${name(f.by)} captured the Capital of ${name(f.id)}${f.out ? ", which is now gone" : ""}` : f.k === "broke" ? `${name(f.id)} ran out of energy and lost all fleets` : f.k === "flare" ? "The black hole flares!" : f.k === "end" ? "The black hole swallows the galaxy" : "");
+    this.say(f.k === "fall" ? `${name(f.by)} captured the Capital of ${name(f.id)}${f.out ? ", which is now gone" : ""}` : f.k === "broke" ? `${name(f.id)} ran out of energy and lost all fleets` : f.k === "flare" ? "The black hole flares!" : f.k === "end" ? "The black hole swallows the galaxy" : f.k === "reign" ? `${name(s.seats[f.by - 1])} rules the galaxy!` : "");
   }
   /** Many fleets can meet in one round, and that is one line. */
   private clash(at: string): void {

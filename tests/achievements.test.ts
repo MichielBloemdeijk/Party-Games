@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, onTestFinished, test, vi } from "vitest";
-import { allGames } from "../core/server/games.ts";
+import { allGames, openGames } from "../core/server/games.ts";
 import { History } from "../core/server/history.ts";
 import { playerId } from "../core/server/player.ts";
 import { Watcher } from "../core/server/watcher.ts";
@@ -209,9 +209,9 @@ test("achievements across all games come from the results", () => {
   vi.useFakeTimers({ now: new Date("2026-12-27T20:00:00") });
   onTestFinished(() => { vi.useRealTimers(); });
   const { h, play } = evening();
-  // Every game once, each on another day, because ten matches in one evening are an achievement too. One that is gone does not help.
+  // Every game that people can find once, each on another day, because ten matches in one evening are an achievement too. One that is gone does not help.
   expect(play("gone", ["ann", "bob"])).toEqual([]);
-  expect(allGames.map((g) => { vi.advanceTimersByTime(864e5); return play(g, ["ann", "bob"]); }).flat()).toEqual(["ann: World tour", "bob: World tour"]);
+  expect(openGames.map((g) => { vi.advanceTimersByTime(864e5); return play(g, ["ann", "bob"]); }).flat()).toEqual(["ann: World tour", "bob: World tour"]);
   expect(play(allGames[0], ["ann", "bob"])).toEqual([]);
   // Below all of at least three bots.
   expect([play("crumble", [2, "cat"]), play("crumble", [2, "cat", 1]), play("crumble", [3, "cat"])]).toEqual([[], [], ["cat: Humbled by toasters"]]);

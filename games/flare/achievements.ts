@@ -46,7 +46,7 @@ export default defineAchievements<FlareSim, Fx | Note>({
     result: (me, all, _sim, memo) => me.place === 1 && !all.teams && memo.has(me.id),
   },
   kind: {
-    name: "Good neighbour", about: "Win without ever taking a Capital, without a team", spoiledBy: ["modes.finalRound", "modes.koTarget", "modes.timeLimit"],
+    name: "Good neighbour", about: "Win without ever taking a Capital, without a team", spoiledBy: ["modes.finalRound", "modes.dominion", "modes.koTarget", "modes.timeLimit"],
     on: { fall: (f, sim, memo) => { memo.set(`${seat(sim, f.by)}`, true); } },
     result: (me, all, sim, memo) => me.place === 1 && !all.teams && !memo.has(`${seat(sim, me.id)}`),
   },

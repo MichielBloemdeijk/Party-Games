@@ -26,9 +26,13 @@ const PICTURES: [string, string, string][] = [
     ${bean(48, 96, BLUE, "calm", 0, legs + arm("M12 8Q28 0 40 6"))}<g class="b">${bean(236, 92, RED, "scared", 38, arm("M-12 4L-38 -18") + arm("M12 4L40 -12") + arm("M-8 32L-24 52") + arm("M8 32L26 50"))}</g>${word(270, 44, 34, "#ffe14d", "KO!", 10)}`],
 ];
 
+/** The same three pictures, for the question mark. */
+export const howTo = (): string => `<div class="howto">${PICTURES.map(([text, color, svg], i) => `<figure style="--c:${color}"><svg viewBox="0 0 310 232" aria-hidden="true">${svg}</svg><figcaption>${i + 1}. ${text}</figcaption></figure>`).join("")}</div>`;
+
 export class Intro {
   readonly root = el("div", { className: "how", hidden: true }); private name = el("div", { className: "place", hidden: true });
   private stage = "";
+  get named(): boolean { return this.stage === "name"; }
   constructor(into: HTMLElement) {
     this.root.append(el("div", { className: "rays" }), ...PICTURES.map(([text, color, svg], i) => { const e = el("div", { className: "lesson" }); e.style.setProperty("--c", color); e.style.setProperty("--i", String(i)); e.innerHTML = `<i>${i + 1}</i><svg viewBox="0 0 310 232" preserveAspectRatio="xMidYMid slice">${svg}</svg><b>${text}</b>`; return e; }));
     into.append(this.root, this.name);

@@ -1,5 +1,6 @@
 import { Predict } from "@colyseus/sdk";
 import { Admin } from "../../../core/client/admin.ts";
+import { colorOf } from "../../../core/client/character.ts";
 import { overview } from "../../../core/client/games.ts";
 import { el, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
@@ -7,7 +8,8 @@ import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
 import { loadModels } from "../../../core/client/models.ts";
 import { Session, roundOver, save, saved, startSound, visiting } from "../../../core/client/session.ts";
-import { deckOf, type Deck } from "../deck.ts";
+import { joinNow } from "../../../core/client/games.ts";
+import { deckOf, outlook, type Deck } from "../deck.ts";
 import { pick, type Prey } from "../glove.ts";
 import { homeAt } from "../home.ts";
 import { store } from "../library.ts";
@@ -28,10 +30,11 @@ import { LiftShow } from "./lift.ts";
 import { Panels } from "./panels.ts";
 import { ShowView } from "./rewards.ts";
 import { Pictures } from "./pictures.ts";
-import { initNotes, note } from "./sounds.ts";
+import { note } from "./sounds.ts";
 import { Tools, mayUse, type Album, type Desk } from "./tools.ts";
 import { Teach } from "./teach.ts";
 import { ShipView, type At } from "./view.ts";
+import { Welcome } from "./welcome.ts";
 import { calls, pretend, hear, seen, tell, war } from "./war.ts";
 
 const canvas = document.getElementById("game") as HTMLCanvasElement, banner = document.getElementById("banner")!;
@@ -54,7 +57,7 @@ if (prizeVisit) {
 await loadModels();
 const session = await Session.join<ShipState, Content>("ship"), { room, state, me } = session;
 let content: Content | null = null, album: Album = { album: [], gold: [], small: [] }, aim: Aim | null = null, prey: Prey | null = null, sticker = "";
-const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
+const order = (o: Order) => { if ((o as { k: string }).k === "helm") captain.helm(); else if ((o as { k: string }).k === "map") captain.map(); else if ((o as { k: string }).k === "ships") tools.set("ships"); else if ((o as { k: string }).k === "slap") teach.slap(); else room.send("order", o); };
 const desk: Desk = { state, me, order, content: () => content!, album: () => album, tell: toast, may: (part) => mayUse(state, me, part, content!.world.main) };
 
 const look = new Looker(), view = new ShipView(canvas), pics = new Pictures(view.renderer), tools = new Tools(view, look, desk, pics), panels = new Panels(desk, tools, pics), show = new ShowView(desk, pics, () => panels.openPrizes());
@@ -208,7 +211,7 @@ controls.onLock = (on) => {
   const own = meant || (visiting && !document.hasFocus()); meant = false;
   if (!own) requestAnimationFrame(() => { if (!controls.locked && !consoleOpen() && !document.hidden && state.phase !== "lobby" && !tools.free) menu.open = true; });
 };
-startSound(initNotes);
+startSound();
 
 // ---------------------------------------------------------------- prediction
 
@@ -217,6 +220,9 @@ const predict = Predict.get(room as any, { mode: "lerp", delay: 50 } as any) as 
 predict.attachAll("players", { mode: "lerp", fields: ["x", "y", "z"], snap: 3 });
 const input = (room as any).input({ type: Input });
 let mine: any = null, last = performance.now(), was = "", beat = 0, rings = 0, boards = 0, steps60 = 0;
+/** From "My ship" in the main menu you walk straight into your own ship. There is no lobby in front of your own door, unless there is a race. */
+let door = joinNow && !visiting ? performance.now() + 5000 : 0, knocked = false;
+const welcome = new Welcome(view, canvas);
 /** The ship that you are on, for walking. Made again when something in it moved. */
 let deck: Deck | null = null, deckKey = "";
 function deckNow(ship: Ship | undefined): Deck | null {
@@ -238,7 +244,7 @@ function arrive(p: Player): void {
   else if (p.seat && ship.pieces.get(String(p.seat))?.what !== "captain") { look.yaw = Math.PI / 2; look.pitch = 0; }
   else if (p.seat) { const s = ship.pieces.get(String(p.seat)), [fx, fy] = s ? rotate(turnOf(s), [0, 1, 0]) : [0, 1]; look.yaw = Math.abs(fx) + Math.abs(fy) > 0.1 ? Math.atan2(fy, fx) : Math.PI / 2; look.pitch = -0.12; }
   else if (p.on) { look.yaw = 0; look.pitch = -0.2; }
-  else if (before.split(",")[2] === "0" || !before) { const r = [...ship.rooms.values()], cx = (r.reduce((n, q) => n + q.x, 0) / r.length) * C, cy = (r.reduce((n, q) => n + q.y, 0) / r.length) * C; look.yaw = Math.atan2(cy - p.y, cx - (p.x - ship.slot * 100)); look.pitch = 0; }
+  else if (before.split(",")[2] === "0" || !before) { const d = deckOf(ship); look.yaw = outlook(d, p.x - d.ox, p.y, [...state.players.values()].filter((q) => q !== p && q.alive && !q.on && q.ship === p.ship).map((q) => [q.x - d.ox, q.y] as const)); look.pitch = 0; }
 }
 
 /** While the war shows its own map over this page, nothing has to be drawn. It is all still here when you come back. */
@@ -267,6 +273,8 @@ function frame(now: number): void {
     return;
   }
   // A returning visitor may still be on a planet or aboard another ship.
+  if (door && (now > door || (knocked && !lobby && self.ship === me) || (content?.modes[state.mode]?.derby && [...state.players.values()].some((q) => q !== self && !q.bot)))) { door = 0; if (knocked && !lobby && self.ship === me && !self.on && !self.seat) welcome.start(self, colorOf(self)); }
+  if (door) { if (!knocked) { knocked = true; order({ k: "board" }); } return; }
   if (visiting && (!boards || lobby)) {
     // A ship that nobody opened yet is not here. Then you land on the planet next to it.
     if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(prizeVisit ? { prizes: true } : {}), ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
@@ -311,7 +319,8 @@ function frame(now: number): void {
   view.flies = flies && !lobby && !tools.round;
   view.doll.open = !lifts && !lobby && tools.mode === "plan" && !show.visible;
   const doll = view.doll.update(ship, view.colorOfShip(state, self.ship, ship), dt, innerHeight > innerWidth); if (!view.doll.open && tools.mode !== "plan") view.doll.close();
-  if (!lobby && !tools.round) view.orbit = lifts ?? doll ?? (flies ? view.chase.update(ship, view.where, look, dt, innerHeight > innerWidth) : null);
+  const enters = welcome.update(dt, ship, !busy && !show.visible && !lifts && !self.on && !self.seat && !tools.free);
+  if (!lobby && !tools.round) view.orbit = enters ?? lifts ?? doll ?? (flies ? view.chase.update(ship, view.where, look, dt, innerHeight > innerWidth) : null);
 
   crates.hidden = (!self.host && !state.openAdmin) || lobby || visiting;
   help.set(rules(touch.active));
@@ -344,6 +353,8 @@ function frame(now: number): void {
     visitHint = 0;
     if (!tools.free) toast(walkHint());
   }
+  // The first thing you read aboard is how to walk. Everything else waits for that.
+  document.body.classList.toggle("first-hint", visiting && (visitHint > 0 || (message.classList.contains("show") && message.textContent === walkHint())));
   // Whatever happened, nobody sits in front of a menu without a mouse.
   if (!menu.visible || !controls.locked) stuck = 0; else if ((stuck += dt) > 1.2) { stuck = 0; meant = true; controls.unlock(); }
   if (show.visible && controls.locked) { meant = true; controls.unlock(); }
@@ -357,4 +368,4 @@ requestAnimationFrame(frame);
 tell("hello");
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { ship: { teach, war, hear, pretend, captain, room, state, me, view, derby, controls, look, menu, touch, tools, panels, predict, order, reconciler: () => mine, content: () => content, album: () => album } });
+Object.assign(window, { ship: { welcome, teach, war, hear, pretend, captain, room, state, me, view, derby, controls, look, menu, touch, tools, panels, predict, order, reconciler: () => mine, content: () => content, album: () => album } });

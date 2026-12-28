@@ -17,5 +17,7 @@ export default defineGame({
     coffee: (c) => { c.world.main.speedScale *= 1.5; c.world.main.cooldownScale *= 0.7; },
     rubber: (c) => { c.world.main.knockScale *= 4; },
   },
+  // Aiming and shooting is the same in every mode. In free play there is nothing to practise for.
+  practice: { kind: (m: { winBy: string }) => (m.winBy === "none" ? "" : "splat"), seconds: (c) => c.world.main.practice },
   create: (opts) => new PaintSim(opts),
 });

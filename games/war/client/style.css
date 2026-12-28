@@ -57,6 +57,7 @@ body.in-menu #labels, body.in-menu #panel, body.in-menu #hud { display: none; }
 #top b.long { font-size: 18px; } #top b.count { font-size: 46px; line-height: .95; color: var(--accent); font-variant-numeric: tabular-nums; animation: beat 1s infinite; }
 #top span { font-weight: 600; color: #dbe4ff; }
 #top small { display: block; color: #a9b8e6; font-size: 12px; }
+#top .timer { font-style: normal; font-variant-numeric: tabular-nums; } #top .timer::before { content: "·"; margin: 0 6px; } #top.late .timer { padding: 1px 8px; border-radius: 9px; background: var(--accent); color: #1c1503; font-size: 15px; font-weight: 850; } #top.late .timer::before { content: none; }
 #top .length { display: inline-flex; align-items: center; gap: 5px; min-height: 26px; margin: 1px 0 -6px; padding: 2px 9px; background: none; border: 0; box-shadow: none; color: #a9b8e6; font-size: 12px; } #top .length:hover { color: #fff; }
 @keyframes beat { 0% { transform: scale(1.18); } 40% { transform: scale(1); } }
 
@@ -73,7 +74,7 @@ body.in-menu #labels, body.in-menu #panel, body.in-menu #hud { display: none; }
 #sides span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #sides .me span { font-weight: 800; }
 #sides .me { background: #ffffff0f; }
-#sides .away { opacity: .5; }
+#sides .away { opacity: .5; } .stand { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 6px 0; padding: 6px 12px; text-align: left; } #sides .stand { grid-template-columns: none; } .stand .ico { flex: none; width: 22px; height: 22px; } .stand b, .stand small { display: block; font-size: 14px; line-height: 1.2; } .stand small { font-size: 12px; color: #c3cdee; }
 #sides em { display: inline-flex; gap: 5px; align-items: center; font-style: normal; font-size: 12px; color: var(--dim); }
 #sides em .check { color: var(--good); }
 #sides u { display: flex; justify-content: flex-end; align-items: center; gap: 3px; text-decoration: none; color: var(--dim); font-size: 12.5px; }
@@ -198,6 +199,8 @@ body.touch #toast { bottom: 45vh; }
 /* The big screen */
 body.watch #menu { display: none; }
 body.watch #top b { font-size: 38px; } body.watch #top span { font-size: 19px; }
+/* In a battle the map gets the room. */
+@media (min-width: 1000px) and (min-height: 481px) { body.fight:not(.watch) #sides { width: 216px; } body.fight:not(.watch) #sides button { grid-template-columns: 26px 1fr auto 30px 34px; gap: 6px; min-height: 30px; padding-block: 0; } body.fight:not(.watch) #sides .face { width: 26px; height: 26px; } }
 body.watch #sides { font-size: 18px; width: 300px; top: 12px; max-height: none; } body.watch #sides button { pointer-events: none; }
 body.watch #card { font-size: 17px; bottom: 16px; width: 380px; }
 body.watch .mark { font-size: 17px; max-width: 190px; } body.watch .mark b { font-size: 19px; } body.watch .sign { width: 28px; height: 28px; }
@@ -235,9 +238,9 @@ body.watch .mark { font-size: 17px; max-width: 190px; } body.watch .mark b { fon
 /* The same silhouettes on the map, in the fleet list and at the shipyard. */
 .mark .army { font-variant-numeric: tabular-nums; font-size: 14px; color: #0b0e1a; text-shadow: none; display: inline-flex; align-items: center; justify-content: center; gap: 2px; padding: 1px 5px 1px 3px; border-radius: 6px; box-shadow: 0 0 0 1.5px #0b0e1a, 0 2px 4px #0008; }
 .army svg { width: 17px; height: 17px; }
-.mark.fleets { gap: 3px; max-width: 100px; }
-.rivals { position: absolute; top: -4px; display: flex; gap: 1px; }
-.rivals i { width: 7px; height: 7px; border-radius: 50%; box-shadow: 0 0 0 1px #0b0e1a; }
+.mark.fleets { gap: 3px; max-width: 124px; }
+.rivals { position: absolute; top: -11px; display: flex; gap: 2px; }
+.rivals .dot { display: grid; place-items: center; width: 12px; height: 12px; border-radius: 50%; color: #0b0e1a; font-size: 9px; box-shadow: 0 0 0 1px #0b0e1a; } .rivals .dot .crest-of { width: 8px; height: 8px; filter: none; }
 .ships { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; text-align: center; }
 .ships svg { width: 26px; height: 26px; display: block; margin: 0 auto 2px; }
 .ships b { display: block; font-size: 13px; font-weight: 750; }
@@ -294,60 +297,6 @@ body.watch .army svg { width: 21px; height: 21px; }
   .ships.pick svg { display: inline-block; vertical-align: middle; width: 16px; height: 16px; margin: 0 3px 0 0; }
   .ships.pick b { display: inline; font-size: 12px; }
   .ships.pick button { min-height: 44px; }
-}
-
-/* The winners get the whole screen. The map stays underneath for anyone who wants it. */
-#hud:has(> #victory:not([hidden])) > :not(#victory), body:has(#victory:not([hidden])) #labels { display: none; }
-#victory {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
-  padding: max(4vh, env(safe-area-inset-top)) 10px max(4vh, env(safe-area-inset-bottom)); gap: 3vh;
-  background: radial-gradient(ellipse at 50% 40%, transparent 25%, #100c3255 65%, #07081cda 100%);
-  text-align: center; pointer-events: auto;
-}
-#victory h1 {
-  margin: 0; font-size: min(7.5vh, 8.3vw); font-weight: 1000; line-height: 1.15; letter-spacing: -.035em;
-  color: #ffe295; text-shadow: 0 .065em #9c4a26, 0 .12em #281a44, 0 0 .8em #ff9a4670;
-}
-#victory header p { margin: 1.25vh 0 0; font-weight: 650; font-size: clamp(14px, 2.7vh, 23px); text-shadow: 0 2px 6px #140628; text-wrap: balance; overflow-wrap: anywhere; }
-#victory h1::before, #victory h1::after { content: "✦"; font-size: .56em; vertical-align: middle; margin: 0 .45em; }
-.champions { display: flex; flex: 1; min-height: 0; width: min(100%, 140vh); justify-content: center; gap: 4vw; }
-.champ { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; --medal: #ffda7e; }
-.champ + .champ { --medal: #89eeff; }
-.spot { flex: 1; width: 100%; min-height: 0; }
-.honour { display: grid; width: 100%; justify-items: center; gap: .45vh; text-shadow: 0 2px 6px #100920; }
-.honour strong { font-size: clamp(13px, 2.4vh, 22px); color: var(--medal); letter-spacing: .11em; text-transform: uppercase; }
-.honour > b { font-size: min(6.6vh, 6vw); font-weight: 900; line-height: 1.12; overflow-wrap: anywhere; max-width: 100%; }
-.honour > b.long { font-size: min(4.5vh, 3.8vw); }
-.totals, #victory footer { display: flex; align-items: center; justify-content: center; gap: 10px; }
-#victory button { min-height: 46px; padding: 6px 18px; border-radius: 12px; font-size: 16px; font-weight: 750; }
-#victory .totals button { display: flex; align-items: center; gap: 7px; background: #100e2da8; color: var(--medal); border-color: #ffffff33; }
-#victory .totals button:disabled { opacity: 1; }
-#victory .totals button:enabled:hover { border-color: var(--medal); }
-.totals b { font-size: 1.26em; }
-.totals svg { width: 58px; height: 23px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linejoin: round; }
-#victory footer { margin-top: 1.5vh; }
-#victory footer .main { padding-inline: 28px; box-shadow: 0 4px #a45427; }
-@media (max-height: 520px), (max-width: 600px) {
-  #victory { gap: 1.25vh; padding-block: 2.7vh; }
-  #victory button, #victory footer .main { min-height: 44px; padding: 4px 12px; font-size: 14px; }
-  #victory .totals button { gap: 5px; }
-  #victory footer, .totals { gap: 6px; }
-}
-@media (orientation: portrait) {
-  #victory { padding-block: 6vh; }
-  .champions { flex-direction: column; gap: 2vh; }
-  .champ:not(:only-child) { display: grid; grid-template-columns: 46% 54%; align-items: center; min-height: 0; }
-  .spot { height: 100%; }
-  .honour > b { font-size: 7.5vw; }
-  .honour > b.long { font-size: 4.8vw; }
-  .honour strong { font-size: 3.5vw; }
-  .totals svg { width: min(11vw, 46px); }
-  #victory header p { font-size: 4.1vw; }
-  #victory footer { flex-wrap: wrap; }
-}
-@media (max-width: 370px) {
-  .totals svg { display: none; }
-  #victory button, #victory footer .main { padding-inline: 8px; }
 }
 
 /* The black hole countdown takes the act clock's place. Nothing covers the lanes. */

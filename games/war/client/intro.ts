@@ -55,7 +55,7 @@ export class Opening {
   update(dt: number): void {
     if (this.t < 0) return;
     this.t += dt; const t = this.t; if (t > LONG + STAY) { this.stop(); return; }
-    this.place(Math.min(1, t / LONG)); this.say(t < 3 ? "The war for the galaxy" : t < HAND_UP ? "Your home" : "Tap a planet with a ring");
+    this.place(Math.min(1, t / LONG)); this.say(t < 3 ? "The war for the galaxy" : t < HAND_UP ? "Your home" : "Tap a planet with arrows");
     const up = t > HAND_UP; this.hand.hidden = !up;
     this.rings.forEach((e, k) => { const i = this.near[k]; e.hidden = i === undefined || t < 3.6; if (e.hidden) return; const s = this.view.project(this.view.spot(i, this.a)), r = this.view.sizeOf(i) * 1.5; e.style.width = e.style.height = `${(r * 2).toFixed(1)}px`; e.style.transform = `translate(${(s.x - r).toFixed(1)}px, ${(s.y - r).toFixed(1)}px)`; });
     if (up) { const i = this.near[Math.floor((t - HAND_UP) / 1.5) % this.near.length], s = this.view.project(this.view.spot(i, this.a)), r = this.view.sizeOf(i); this.hand.style.transform = `translate(${(s.x + r * 0.2).toFixed(1)}px, ${(s.y + r * 0.2).toFixed(1)}px)`; }

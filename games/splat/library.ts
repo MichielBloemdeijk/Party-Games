@@ -129,8 +129,8 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   },
 
   modes: {
-    practice: { name: "Practice", respawn: true, streaks: true, winBy: "none", countdown: 0 },
     splatrace: { name: "Splat Race", respawn: true, streaks: true, winBy: "kos", koTarget: 20, timeLimit: 300, resultsTime: 5, winsNeeded: 1 },
+    practice: { name: "Practice", respawn: true, streaks: true, winBy: "none", countdown: 0 },
     teamsplat: { name: "Team Splat Race", teams: 2, respawn: true, streaks: true, winBy: "kos", koTarget: 40, timeLimit: 420, resultsTime: 5, winsNeeded: 1 },
     elimination: { name: "Last One Standing", timeLimit: 150 },
     teamelimination: { name: "Team Elimination", teams: 2, timeLimit: 150 },

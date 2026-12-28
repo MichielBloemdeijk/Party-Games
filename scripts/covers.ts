@@ -16,6 +16,8 @@ mkdirSync(raw, { recursive: true });
 const args = ["--mute-audio", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])];
 const browser = await openBrowser(args, ["chrome", "msedge"]);
 if (!browser) throw new Error("This needs Chrome or Edge");
+// These pictures are of the matches themselves.
+writeFileSync(join(saves, "practice.json"), '{"when":"never"}');
 const server = spawn(process.execPath, ["--import", "tsx", "core/server/index.ts"], { env: { ...process.env, GAME_PORT: String(PORT), NO_OPEN: "1", SAVE_DIR: saves }, stdio: "ignore" });
 for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => { server.kill(); process.exit(1); });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { colourTarget, software, solid } from "../../../core/client/device.ts";
 import { makePuffs } from "../../../core/client/space.ts";
 import { NOISE, clock, makeHole, makeSpiral, softDot } from "./art.ts";
+import { stock } from "./armada.ts";
 import { stone } from "./hulls.ts";
 
 /** Everything of the galaxy that is not a planet or a ship: the spiral below the map, suns, belts of stones, borders, lanes and the black hole. */
@@ -161,6 +162,8 @@ export class Hole {
     this.core = new THREE.Mesh(new THREE.SphereGeometry(1, 40, 24), new THREE.MeshBasicMaterial({ transparent: true, depthWrite: true, toneMapped: false, blending: THREE.CustomBlending, blendSrc: THREE.ZeroFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.ZeroFactor })); this.core.renderOrder = 0.5;
     this.obj.add(this.card, this.core);
   }
+  /** It just ate something: for a moment it is bigger. */
+  swell(k: number): void { this.k += k * this.want; }
   update(dt: number, camera: THREE.Camera, soft = 1): void {
     if (this.mat) this.mat.uniforms.soft.value = soft;
     this.k += (this.want - this.k) * Math.min(1, dt * 1.5);
@@ -276,22 +279,24 @@ export class Traffic {
 }
 
 /** What a ring around a planet says. */
-export const RING = { owner: 0, reach: 1, chosen: 2, doomed: 3, region: 4, look: 5 } as const;
+export const RING = { owner: 0, reach: 1, chosen: 2, doomed: 3, region: 4, look: 5, brave: 6 } as const;
+/** A planet has four at most: its sector, its owner, that it is doomed, and what you can do there. The biggest map has 24 planets, and every home can have one. */
+export const MOST_RINGS = 24 * 4 + 12;
 /** Rings of light around planets, all in one go. */
 export class Rings {
   readonly mesh: THREE.Mesh;
-  private g: THREE.InstancedBufferGeometry;
+  private fill: ReturnType<typeof stock>;
   constructor() {
-    const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.g = new THREE.InstancedBufferGeometry(); this.g.index = flat.index; this.g.setAttribute("position", flat.getAttribute("position")); this.g.instanceCount = 0;
-    this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: clock, far: { value: 0 }, grow: { value: 1 }, soft: { value: 1 } },
+    const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), g = new THREE.InstancedBufferGeometry();
+    g.index = flat.index; g.setAttribute("position", flat.getAttribute("position")); this.fill = stock(g, MOST_RINGS, ["at", "tint"]);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: clock, far: { value: 0 }, grow: { value: 1 }, soft: { value: 1 } },
       vertexShader: "attribute vec4 at; attribute vec4 tint; uniform float grow; varying vec2 p; varying vec4 c; void main() { p = position.xz; c = tint; vec3 q = at.xyz + position * at.w * grow; gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.); }",
       fragmentShader: `varying vec2 p; varying vec4 c; uniform float t, far, soft; float band(float r, float at, float w) { float x = abs(r - at); return smoothstep(w, w * .3, x) + smoothstep(w * 5., 0., x) * .22; }
         void main() { float r = length(p), a = atan(p.y, p.x), w = .012 + .016 * far, v = 0.; int kind = int(c.a + .5);
           if (kind == 0) { v = band(r, .8, w) * .75 + band(r, .8, w * 1.6) * smoothstep(.9, 1., sin(a * 3. - t * .7)) * .9; v *= 1. - far; }
-          else if (kind == 1) { float s = .84, k = .5 + .5 * sin(t * 2.6), q = (fract((a + t * .16) / 6.2831853 * 6.) - .5) * 6.2831853 / 6. * r, x = r - s - .055 - .02 * k; v = band(r, s, w * 1.25) * (.75 + .4 * k) + smoothstep(.45, s, r) * step(r, s) * (.1 + .07 * k);
-            // Small arrows around it that point at the planet.
-            v += step(abs(q), x * .95) * smoothstep(.1, .09, x) * step(0., x) * (.7 + .4 * k) * far; }
+          else if (kind == 1) { float s = .66, k = .5 + .5 * sin(t * 2.6), q = (fract((a + t * .16) / 6.2831853 * 4. + .125) - .5) * 6.2831853 / 4. * r, x = r - s - .05 - .03 * k, e = .012 + .012 * far; v = band(r, s, w * 1.25) * (.75 + .4 * k) + smoothstep(.45, s, r) * step(r, s) * (.1 + .07 * k);
+            // Four arrows around it that point at the planet. Planets can have a ring of their own, but never these.
+            v += smoothstep(e, -e, abs(q) - x * .72) * smoothstep(.22 + e, .22 - e, x) * step(0., x) * (1.1 + .4 * k); }
           else if (kind == 5) { float s = .86, corner = abs(cos(2. * a));
             v = band(r, s, w * 1.25) * .78 + band(r, .94, w * 1.75) * smoothstep(.8, .9, corner); }
           else if (kind == 2) { float k = .5 + .5 * sin(t * 4.2), q = abs(fract((a - t * .35) / 1.5707963) - .5); v = band(r, .85, w * 1.7) * (1.05 + .45 * k) + smoothstep(w * 1.6, w * .6, abs(r - .94 - .02 * k)) * smoothstep(.2, .16, q) * 1.1 + smoothstep(.42, .85, r) * step(r, .85) * (.14 + .1 * k); }
@@ -299,14 +304,15 @@ export class Rings {
             // White and black, like the tape around a hole in the road, and it is pulled in. No empire has that.
             float q = smoothstep(.44, .5, abs(fract(a * 1.9098593 + r * 5. + t * .55) - .5) * 2.), in_ = smoothstep(.70, .72, r) * smoothstep(.93, .91, r); v = in_ * q * .62 + band(r, .955, w) * .5 + band(r, .675, w) * .5;
             float s = fract(r * 2.2 + t * .5); v += smoothstep(.3, .68, r) * step(r, .68) * smoothstep(.9, 1., s) * .5; }
+          else if (kind == 6) {
+            // Fire around a ship that has nothing to lose.
+            float s = .64, n = sin(a * 9. + t * 3.1) * .5 + sin(a * 17. - t * 4.7) * .3 + sin(a * 5. - t * 1.9) * .4, top = .13 + .09 * n; v = smoothstep(s - .06, s, r) * smoothstep(s + top, s, r) * 1.3 + band(r, s, w) * .7; }
           else { float q = abs(fract(a * 5.7295779) - .5); v = smoothstep(w, w * .4, abs(r - .96)) * smoothstep(.2, .14, q) * .5; }
           if (v < .003) discard; gl_FragColor = vec4(c.rgb * v * soft * smoothstep(1., .985, r), 1.); }` }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
   set(all: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[]): void {
-    const at = new Float32Array(all.length * 4), tint = new Float32Array(all.length * 4);
-    all.forEach((o, i) => { at.set([o.at.x, o.at.y, o.at.z, o.r], i * 4); tint.set([o.color.r, o.color.g, o.color.b, o.kind], i * 4); });
-    this.g.setAttribute("at", new THREE.InstancedBufferAttribute(at, 4)); this.g.setAttribute("tint", new THREE.InstancedBufferAttribute(tint, 4)); this.g.instanceCount = all.length; this.mesh.visible = all.length > 0;
+    this.fill([all.flatMap((o) => [o.at.x, o.at.y, o.at.z, o.r]), all.flatMap((o) => [o.color.r, o.color.g, o.color.b, o.kind])]); this.mesh.visible = all.length > 0;
   }
   /** `far` makes the lines thicker, and `grow` makes everything bigger. */
   look(far: number, grow: number, soft = 1): void { const u = (this.mesh.material as THREE.ShaderMaterial).uniforms; u.soft.value = soft; u.far.value = far; u.grow.value = grow; }

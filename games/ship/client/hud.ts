@@ -25,7 +25,7 @@ const LABEL = "Decorate";
 
 /** Drawn signs for what you can do in some places. */
 const DOOR = '<path fill-rule="evenodd" d="M3 1h13v22H3zM11.500 11.500a1.600 1.600 0 1 0 3.200 0a1.600 1.600 0 1 0-3.200 0z"/>', BALL = '<circle cx="12" cy="12" r="7.500"/><path d="M1.500 17.500C5 21 21 11 22.500 6.500c-3-1-5 .5-6 1l1.500 1.500C14 13 9 15.500 5.500 16l-.5-2c-2 1-3.500 2.500-3.500 3.500z" opacity=".6"/>';
-const DRAWN: Record<string, string> = { in: "launch", out: "jump", stand: "jump", land: "flag", home: "launch", answer: '<path d="M5 1l4 1 1.500 5L8 9c1 3 3.500 5.500 6.500 7l2.500-2.500 5 2 1 4c-1 3-3.500 3.500-6 3C9 21 3 14.500 1.500 7 1 4 2.500 1.500 5 1z"/>', claim: "flag", planet: BALL, helm: '<path fill-rule="evenodd" d="M10.500 0h3v3.700a8.400 8.400 0 0 1 3.600 1.500l2.700-2.700 2 2-2.700 2.700a8.400 8.400 0 0 1 1.500 3.300H24v3h-3.400a8.400 8.400 0 0 1-1.500 3.600l2.700 2.700-2 2-2.700-2.700a8.400 8.400 0 0 1-3.600 1.500V24h-3v-5.400a8.400 8.400 0 0 1-3.600-1.500l-2.700 2.700-2-2 2.700-2.700a8.400 8.400 0 0 1-1.500-3.600H0v-3h3.400a8.400 8.400 0 0 1 1.500-3.300L2.200 4.500l2-2 2.700 2.700a8.400 8.400 0 0 1 3.600-1.500zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/><circle cx="12" cy="12" r="2.500"/>', map: "aim", go: "pull", door: DOOR };
+const DRAWN: Record<string, string> = { in: "launch", out: "jump", stand: "jump", land: "flag", home: "launch", answer: '<path d="M5 1l4 1 1.500 5L8 9c1 3 3.500 5.500 6.500 7l2.500-2.500 5 2 1 4c-1 3-3.500 3.500-6 3C9 21 3 14.500 1.500 7 1 4 2.500 1.500 5 1z"/>', claim: "flag", ships: '<circle cx="8.500" cy="7.500" r="4.700"/><path d="M0 22.500c0-13 17-13 17 0z"/><circle cx="17.500" cy="6.500" r="3.700"/><path d="M18.800 22.500H24c0-9-5-11-9.200-10 2.800 2.200 4 5.500 4 10z"/>', planet: BALL, helm: '<path fill-rule="evenodd" d="M10.500 0h3v3.700a8.400 8.400 0 0 1 3.600 1.500l2.700-2.700 2 2-2.700 2.700a8.400 8.400 0 0 1 1.500 3.300H24v3h-3.400a8.400 8.400 0 0 1-1.500 3.600l2.700 2.700-2 2-2.700-2.700a8.400 8.400 0 0 1-3.600 1.500V24h-3v-5.400a8.400 8.400 0 0 1-3.600-1.500l-2.700 2.700-2-2 2.700-2.700a8.400 8.400 0 0 1-1.500-3.600H0v-3h3.400a8.400 8.400 0 0 1 1.500-3.300L2.200 4.500l2-2 2.700 2.700a8.400 8.400 0 0 1 3.600-1.500zM12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z"/><circle cx="12" cy="12" r="2.500"/>', map: "aim", go: "pull", door: DOOR };
 /** What stands in space around you, far away. */
 interface Far { key: string; at: { x: number; y: number; z: number }; name: string; color: string; /** A planet that you can fly to. */ to?: number; tap: () => void }
 
@@ -60,7 +60,7 @@ export class ShipHud {
   private desk: Desk; private view: ShipView; private tools: Tools;
 
   constructor(desk: Desk, view: ShipView, tools: Tools, menu: () => void, use: () => void, glove: () => void, act: (code: string) => void) {
-    this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => this.say(t));
+    this.desk = desk; this.view = view; this.tools = tools; view.moments.hear((t) => { if (!document.querySelector("body.first-hint, #turn:not([hidden])")) this.say(t); });
     $("info").append(el("button", { className: "gh-menu", ariaLabel: "Menu", onclick: menu }, sign("menu")), el("div", {}, this.name));
     for (const q of this.posts) { $("plates").append(q.e); q.e.addEventListener("pointerdown", (v) => { v.stopPropagation(); q.tap(); }); }
     this.tip.after(this.grab);
@@ -100,20 +100,20 @@ const color = colorOf(p), looks = `${color}${p.skin}${touch}`;
     if (p.held) this.said = { text: `${state.players.get(p.held)?.name ?? "Somebody"} has you! ${touch ? "Tap Kick" : "Press Space"} ${WRIGGLE} times to get out`, until: now + 100 };
     setText($("say"), now < this.said.until ? this.said.text : !free ? sticker : "");
     $("say").hidden = !$("say").textContent;
-    setText($("hint"), touch || locked || free || p.seat ? "" : "Click to look around");
+    setText($("hint"), touch || locked || free || p.seat || says ? "" : "Click to look around");
     this.way.hidden = !pilot || free;
     const at = !!war.map && !p.on && !pilot && isBridge(roomAt(this.view.near.deck, p.x - this.view.near.deck?.ox, p.y)?.[1]);
     // The table itself already offers the map, and the fewer buttons there are, the more you see of it.
     const table = at && !!aim && ship.pieces.get(String((aim.order as { id?: string }).id))?.what === "holo";
     // What you can always do here, whatever you look at.
-    const list: [string, string][] = p.on ? [["in", "Back aboard"], ...(p.seat ? [["stand", "Stand up"] as [string, string]] : []), ...(home?.id !== me ? [["planet", "My planet"] as [string, string]] : [])] : [...(at && !table ? [["map", "Star map"] as [string, string]] : []), ...(ship.at ? [["out", "Step out"] as [string, string]] : []), ...(sits ? [["helm", "Take the helm"] as [string, string], ["stand", "Stand up"] as [string, string]] : []), ...(pilot ? [["stand", "Stand up"] as [string, string], ...(!ship.at && nearest(ship, this.desk.content().flight.main.near, this.view.homes.berths(state)) ? [["land", "Land here"] as [string, string]] : [])] : []), ...(p.ship !== me ? [["home", "My ship"] as [string, string]] : []), ...(pilot || sits || (at && aim) || (aim?.order.k === "planet" && aim.order.id === me) ? [] : [["planet", "My planet"] as [string, string]])];
+    const list: [string, string][] = p.on ? [["in", "Back aboard"], ...(p.seat ? [["stand", "Stand up"] as [string, string]] : []), ...(home?.id !== me ? [["planet", "My planet"] as [string, string]] : [])] : [...(at && !table ? [["map", "Star map"] as [string, string]] : []), ...(ship.at ? [["out", "Step out"] as [string, string]] : []), ...(sits ? [["helm", "Take the helm"] as [string, string], ["stand", "Stand up"] as [string, string]] : []), ...(pilot ? [["stand", "Stand up"] as [string, string], ...(!ship.at && nearest(ship, this.desk.content().flight.main.near, this.view.homes.berths(state)) ? [["land", "Land here"] as [string, string]] : [])] : []), ...(pilot || sits || (at && aim) ? [] : [...(p.ship !== me ? [["home", "My ship"] as [string, string]] : aim?.order.k === "planet" && aim.order.id === me ? [] : [["planet", "My planet"] as [string, string]]), ["ships", "Visit"] as [string, string]])];
     const d = p.on || p.seat ? null : this.view.near.deck, room = d && this.view.near.owner === p.ship ? roomAt(d, p.x - d.ox, p.y)?.[1] : undefined;
     if (room && ship.rooms.size && [...ship.rooms.values()].some((r) => r.x === room.x && r.y === room.y && r.owner === me)) list.unshift(["claim", "Take your room back"]);
     if (p.call) list.unshift(["answer", `Pick up: ${state.players.get(p.call)?.name ?? "somebody"} calls`]);
     const key = free ? "" : `${list.join()}${touch}`;
     if (key !== this.where) {
       this.where = key;
-      this.acts.replaceChildren(...(free ? [] : list.map(([k, text]) => el("button", { onclick: (e) => { this.desk.order((k === "planet" ? { k, id: me } : { k }) as never); (e.currentTarget as HTMLElement).blur(); } }, sign(DRAWN[k] ?? "star"), el("span", {}, text), ...(touch ? [] : [el("kbd", {}, KEYS[k])])))));
+      this.acts.replaceChildren(...(free ? [] : list.map(([k, text]) => el("button", { onclick: (e) => { this.desk.order((k === "planet" ? { k, id: me } : { k }) as never); (e.currentTarget as HTMLElement).blur(); } }, sign(DRAWN[k] ?? "star"), el("span", {}, text), ...(touch ? [] : [el("kbd", {}, KEYS[k] ?? "4")])))));
     }
     const wreck = pilot ? [...state.wrecks.values()][0] : undefined, part = wreck && [...wreck.rooms.values()][0], loot = part && partOf(part.part).name.toLowerCase();
     const loose = !part ? "" : wreck!.hook === p.ship ? `You are pulling the ${loot} in!` : wreck!.hook ? `${this.nameOf(wreck!.hook)} pulls it in. Bump them to snap the rope!` : part.owner === me ? `Fly close to your ${loot} to catch it` : `Fly close to the ${loot} of ${this.nameOf(part.owner)} to hook it`;

@@ -1,8 +1,9 @@
 // npm run arena <game> [matches]: plays simulated matches between bots and reports what is too strong or too weak.
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { Job } from "../core/arena/arena.ts";
+import type { Job, Outcome } from "../core/arena/arena.ts";
 import { Pool, loadArena } from "../core/arena/pool.ts";
+import { longRun } from "../core/arena/progress.ts";
 import { compare, duelTable, report } from "../core/arena/report.ts";
 import { duels, mixed, type Played } from "../core/arena/stats.ts";
 import { ROOT, allGames } from "../core/server/games.ts";
@@ -17,6 +18,9 @@ const HELP = `npm run arena <game> [matches] [anything below, in any order]
   mode=.. level=.. players=..  play only this
   slack=15                   how many percent from a fair share is still fine
   seed=1                     another number gives other matches
+  threads=4                  use only so many processor cores. Normally it takes three quarters of them
+
+It says how far it is, and shows the results so far every two minutes. Stop it whenever you like: the same command goes on from there.
 
 Games: ${allGames.filter((id) => existsSync(join(ROOT, "games", id, "arena.ts"))).join(", ")}`;
 
@@ -24,7 +28,7 @@ const stop = (why: string): never => { console.error(why); process.exit(1); };
 const [game, ...words] = process.argv.slice(2).filter((w) => w !== "--"), opt: Record<string, string> = {}, changes: string[] = [];
 if (!game || /help$/.test(game)) { console.log(HELP); process.exit(0); }
 for (const w of words) {
-  const [, name, value] = /^(mode|level|players|slack|seed)=(.+)$/.exec(w) ?? [];
+  const [, name, value] = /^(mode|level|players|slack|seed|threads)=(.+)$/.exec(w) ?? [];
   if (/^\d+$/.test(w)) opt.matches = w;
   else if (w === "duels" || w === "built-in") opt[w] = "yes";
   else if (name) opt[name] = value;
@@ -55,9 +59,9 @@ for (const text of changes) {
 
 const traits = arena.traits(content), players = Math.floor(number("players", arena.players, 2, 12)), seed = Math.floor(number("seed", 1, 1, 1e6));
 const matches = number("matches", 4000, 1, 1e6), view = { traits, balanced: arena.balanced, levels, players, slack: number("slack", 15, 1, 90) / 100 };
-const pool = new Pool(game), jobs = mixed(traits, { matches, players, levels, mode, seed });
+const pool = new Pool(game, opt.threads ? Math.floor(number("threads", 1, 1, 64)) : undefined), jobs = mixed(traits, { matches, players, levels, mode, seed });
 const play = async (settings: unknown, list: Job[]): Promise<Played[]> => {
-  const start = performance.now(), played = (await pool.run(settings, list)).map((outcome, n) => ({ job: list[n], outcome }));
+  const start = performance.now(), outcomes = await longRun<Job, Outcome>(game, list, { settings, play: (l, each) => pool.run(settings, l, each), show: (l, all) => report(l.map((job, n) => ({ job, outcome: all[n] })), view) }), played = outcomes.map((outcome, n) => ({ job: list[n], outcome }));
   console.log(`${list.length} matches, ${(played.reduce((v, p) => v + p.outcome.seconds, 0) / 3600).toFixed(1)} hours of play, in ${((performance.now() - start) / 1000).toFixed(0)} seconds`);
   return played;
 };

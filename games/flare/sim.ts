@@ -5,11 +5,11 @@ import { battles, parts, snap, type Film } from "./film.ts";
 import { planAhead } from "./foresight.ts";
 import { defaultContent } from "./library.ts";
 import { AROUND, SIZE, buildGalaxy, isOpen, wedgeOf } from "./map.ts";
-import { relocate, resolve, type Claim, type Edge } from "./resolve.ts";
+import { placeOf, relocate, resolve, type Claim, type Edge } from "./resolve.ts";
 import { spread, stormAt } from "./storms.ts";
 import { BUILD, WRECK, budget, friends, isStorm, powerCache, reach, shielded, type Extra, type Order, type World } from "./rules.ts";
 import { burnReach, burst, burstOf, chooseCard, dealCards, fireOf, isLate, kindle, firstSun, DOUBT, reborn, settle, tuned } from "./suns.ts";
-import { MINDS } from "./minds.ts";
+import { BOLD, MINDS, type Mind } from "./minds.ts";
 import { Breakthrough, FlareState, Player, type Fx, type Note, type Plan } from "./schema.ts";
 import type { CardId, Content } from "./spec.ts";
 import { rngFrom } from "../../core/shared/random.ts";
@@ -57,8 +57,8 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   /** The cards to choose from, by seat. They stay until you play one or get new ones. */
   protected hands = new Map<number, CardId[]>();
   private fire: Map<number, number> | undefined;
-  /** Last owner to get priority at each contested lane or system. */
-  private lastBreak = new Map<string, number>();
+  /** How many ties of Dreadnoughts every owner lost in a row. */
+  private unlucky = new Map<number, number>();
 
   constructor(opts: { content?: Content; emit?: (f: Fx) => void; tell?: (id: string, type: string, data: unknown) => void; note?: (f: Note) => void; rng?: () => number } = {}) {
     super();
@@ -212,7 +212,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.fire = undefined;
     this.film = 0; this.verdict = undefined;
     this.hands.clear();
-    this.lastBreak.clear();
+    this.unlucky.clear();
     if (s.breakthroughs.length) s.breakthroughs.clear();
     s.seats.splice(0, s.seats.length);
     s.seats.push(...ids);
@@ -353,21 +353,20 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     this.aimFlare();
   }
 
-  /** Draw the first turn at each bottleneck, then take turns there. Sort first so order of play cannot affect the draw. */
+  /** Dreadnoughts that tied can win the next tie there. Whoever lost before has a better chance, so nobody keeps losing. */
   private markTies(w: World, ties: Claim[][]): void {
-    const s = this.state;
+    const s = this.state, r = this.tuned.world.main;
     if (s.breakthroughs.length) s.breakthroughs.clear();
     if (!this.mode.together || this.mode.chapters) return;
+    const weight = (c: Claim) => [1, r.tieOnce, r.tieTwice][Math.min(2, this.unlucky.get(c.by) ?? 0)];
     for (const tied of ties) tied.sort((a, b) => a.by - b.by);
     for (const tied of ties.sort((a, b) => a[0].to - b[0].to || a[0].from - b[0].from)) {
-      const { from, to } = tied[0], lane = to !== tied[1].to;
+      const lane = tied[0].to !== tied[1].to;
       // A Capital can fall, settlers can claim a target or a sun can burst in the very same round.
       const rivals = tied.filter((c) => this.empire(c.by)?.alive && isOpen(this.land[c.to]) && !friends(w, c.by, s.owners[c.to]) && (!lane || s.owners[c.from] === c.by));
       if (rivals.length < 2) continue;
-      const key = lane ? [from, to].sort().join("/") : String(to), last = this.lastBreak.get(key);
-      const next = last === undefined ? rivals[Math.floor(this.rng() * rivals.length)] : rivals.find((c) => c.by > last) ?? rivals[0];
-      this.lastBreak.set(key, next.by);
-      s.breakthroughs.push(Object.assign(new Breakthrough(), { from: lane ? next.from : -1, to: next.to, by: next.by }));
+      const all = rivals.reduce((n, c) => n + weight(c), 0);
+      for (const c of rivals) s.breakthroughs.push(Object.assign(new Breakthrough(), { from: lane ? c.from : -1, to: c.to, by: c.by, chance: (weight(c) / all) * (1 - r.tieDraw) }));
     }
   }
 
@@ -387,7 +386,11 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     w.hard = new Set(played("bulwark").map((c) => c.by));
     const flights = this.shows ? [...this.drafts].flatMap(([n, d]) => d.log.map((h) => ({ by: n + 1, ...h }))) : [], before = this.shows ? { snap: snap(s), world: this.worldOf({ ...now, owners: [...now.owners], ships: [...now.ships], builds: [...now.builds] }) } : null;
     if (before) before.world.hard = w.hard;
-    const { gains, fallen, fx, fates, ties } = resolve(w, claims, this.edge() ?? { strong: (o) => cards.some((c) => c.id === "overcharge" && c.by === o), rank: () => 0, attack: true });
+    // Every place gets its number first, so that the order of the claims does not matter.
+    const luck = new Map<string, number>();
+    for (const b of s.breakthroughs) { const at = placeOf(b, b.from >= 0); if (!luck.has(at)) luck.set(at, this.rng()); }
+    const { gains, fallen, fx, fates, ties, broken } = resolve(w, claims, this.edge() ?? { strong: (o) => cards.some((c) => c.id === "overcharge" && c.by === o), rank: () => 0, attack: true }, (at) => luck.get(at) ?? 0);
+    for (const { won, tied } of broken) for (const c of tied) this.unlucky.set(c.by, c === won ? 0 : (this.unlucky.get(c.by) ?? 0) + 1);
     for (const f of fx) this.emit(f);
     if (this.remark) for (const f of fx) if (f.k === "take" && this.throughGate(claims.find((c) => c.by === f.by && c.to === f.at))) this.remark({ k: "gate", at: f.at, by: f.by });
     const loot = [...fallen].map(([o, by]) => [by, Math.floor(this.empire(o)!.energy * this.tuned.world.main.coreLoot)] as const);
@@ -424,9 +427,16 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
     }
     this.tally();
     const last = Math.round(this.mode.finalRound);
-    if (last && s.round > last && this.contestants > 1) this.collapse();
+    if (this.reign()) { /* The match is over. */ }
+    else if (last && s.round > last && this.contestants > 1) this.collapse();
     else this.heat();
     this.next();
+  }
+
+  /** A bot that plans ahead plays bolder against a single enemy, in a long match. */
+  mood(me: number, mind: Mind): Mind {
+    const s = this.state, w = this.world, foes = [...s.seats.keys()].filter((n) => this.empire(n + 1)?.alive && !friends(w, me, n + 1));
+    return foes.length === 1 && !this.mode.suns && !this.mode.chapters ? { ...mind, ...BOLD } : mind;
   }
 
   /** Did this fleet need a hypergate to get there? */
@@ -476,6 +486,18 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
   /** Who won after the last round, or "draw". */
   private verdict: string | undefined;
   protected override forced(): string | undefined { return this.verdict; }
+  /** Ends the match when an empire or a team holds enough of the galaxy. Everybody keeps their systems, so second place counts. */
+  private reign(): boolean {
+    const s = this.state, w = this.world, goal = this.mode.dominion / 100, open = this.land.filter(isOpen).length;
+    if (!goal || this.mode.chapters || this.mode.suns || this.contestants < 2) return false;
+    const held = (o: number) => s.owners.filter((x) => x && friends(w, x, o)).length;
+    const best = [...s.seats.keys()].filter((n) => this.empire(n + 1)?.alive).sort((a, b) => held(b + 1) - held(a + 1))[0];
+    if (best === undefined || held(best + 1) < goal * open) return false;
+    this.verdict = s.seats[best];
+    this.emit({ k: "reign", by: best + 1 });
+    return true;
+  }
+
   private collapse(): void {
     const s = this.state, w = this.world, alive = [...s.seats].map((_, n) => n + 1).filter((o) => this.empire(o)?.alive);
     const size = (o: number) => alive.filter((a) => friends(w, a, o)).reduce((n, a) => n + s.owners.filter((x) => x === a).length + this.empire(a)!.energy / 1e6, 0);
@@ -544,7 +566,7 @@ export class FlareSim extends Match<Player, Content, MatchMeta> {
         busy = true;
         const start: Draft = { owners: this.began.slice(), ships: [...s.ships], builds: [...s.builds], wrecks: [...s.wrecks], done: Array(SIZE).fill(0), energy: 0, minerals: d.minerals, from: new Map() };
         if (d.card?.id === "volunteers") start.ships = d.ships.slice();
-        d.decided = planAhead({ world: (x) => this.worldOf(x), start, energyOf: (o) => this.empire(o)?.energy ?? 0, danger: s.flareIn === 1 ? s.flareDir : -1, rng: this.rng }, d, n + 1, MINDS[skill.mind], Math.round(skill.plans));
+        d.decided = planAhead({ world: (x) => this.worldOf(x), start, energyOf: (o) => this.empire(o)?.energy ?? 0, danger: s.flareIn === 1 ? s.flareDir : -1, rng: this.rng }, d, n + 1, this.mood(n + 1, MINDS[skill.mind]), Math.round(skill.plans));
       }
       const o = ++d.moves > 70 ? null : d.decided ? d.decided.shift() ?? null : botOrder(this.worldOf(d), n + 1, d.energy, skill, this.rng, s.flareIn === 1 ? s.flareDir : -1);
       if (!o || !this.order(id, o)) this.order(id, { k: "end" });

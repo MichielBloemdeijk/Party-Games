@@ -67,6 +67,8 @@ class Hologram {
   private stamp = -1;
   private turn = 0;
   private show = 0;
+  /** How far the light sank into the table, because you look at the mirror behind it. */
+  private fold = 0; private folds = false; private stares = 0; private air: THREE.Mesh;
   /** The planet that you look at or tapped, how big it is now, and until when a tap counts. */
   private pick = -1; private grown = 0; private kept = 0; private was = -1;
   private card = new Card();
@@ -107,7 +109,7 @@ class Hologram {
     const air = new THREE.Mesh(new THREE.SphereGeometry(0.84, 32, 20), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide,
       vertexShader: "varying vec3 n, e; varying float k; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); n = normalMatrix * normal; e = -m.xyz; k = smoothstep(.85, 1.25, length(modelViewMatrix[3].xyz)); gl_Position = projectionMatrix * m; }",
       fragmentShader: "varying vec3 n, e; varying float k; void main() { float f = abs(dot(normalize(n), normalize(e))); gl_FragColor = vec4(.008, .016, .05, smoothstep(.0, .85, f) * .68 * k); }" }));
-    air.position.y = 1.24; air.scale.y = 0.66; air.renderOrder = 2;
+    air.position.y = 1.24; air.scale.y = 0.66; air.renderOrder = 2; this.air = air;
     this.obj.add(air, this.lean, beam);
   }
   private lay(): void {
@@ -147,24 +149,27 @@ class Hologram {
   update(dt: number, a: Around): void {
     if (this.stamp !== war.stamp) this.lay();
     time.value = a.t; alarm.value += ((calls() ? 0.55 + 0.45 * Math.sin(a.t * 3.4) : 0) - alarm.value) * Math.min(1, dt * 6);
+    // Nobody can look in the mirror through a map of light, so it makes room.
+    const seen = this.ray.copy(GLASS).sub(GAZE.from), off = seen.angleTo(this.from.copy(GAZE.to).sub(GAZE.from)); this.stares = seen.length() < 3 && off < (this.folds ? 0.36 : 0.2) ? this.stares + dt : 0; this.folds = this.stares > 0.35;
+    this.fold += ((this.folds ? 1 : 0) - this.fold) * Math.min(1, dt * 7); const open = 1 - this.fold; this.lean.visible = this.air.visible = open > 0.03; this.air.scale.set(open, 0.66 * open, open); this.air.position.y = 0.95 + 0.29 * open;
     // The map leans towards whoever looks at it, with its top away from them.
     const me = a.me(), far = me ? Math.hypot(me.x, me.z) : 9, near = me && far < 6 && me.y < 3, y = near ? Math.atan2(me.x, me.z) : Math.sin(a.t * 0.2) * 0.4;
     this.turn += Math.atan2(Math.sin(y - this.turn), Math.cos(y - this.turn)) * Math.min(1, dt * 3);
     this.show += ((near ? 1 : 0) - this.show) * Math.min(1, dt * 3);
     this.lean.rotation.set(0.28 + this.show * 0.24, this.turn, 0);
-    this.lean.position.y = (war.map ? 1.34 : 1.2) + Math.sin(a.t * 0.8) * 0.012;
+    this.lean.position.y = 0.92 + ((war.map ? 1.16 : 1.1) - 0.92) * open + Math.sin(a.t * 0.8) * 0.012;
     // Keep the edge planets inside the window of an upright phone.
-    this.lean.scale.setScalar(war.map ? Math.max(0.68, Math.min(1, innerWidth / innerHeight * 1.4)) : 1);
+    this.lean.scale.setScalar(war.map ? Math.max(0.68, Math.min(0.84, innerWidth / innerHeight * 1.4)) * open : open);
     if (!war.map && war.home) {
       if (!this.model) { this.model = new Orrery(); this.obj.add(this.model.obj); }
-      this.model.obj.visible = true;
+      this.model.obj.visible = open > 0.03; this.model.obj.scale.setScalar(open); this.model.obj.position.y = 0.92 * this.fold;
       this.model.update(war.home, war.color, a.t);
       this.model.obj.rotation.y = this.turn;
     } else if (this.model) this.model.obj.visible = false;
     this.galaxy.rotation.y = a.t * 0.06;
     const k = (this.galaxy.material as THREE.ShaderMaterial).uniforms.k, want = war.map ? 0.035 : war.home ? 0.22 : 1; k.value += (want - k.value) * Math.min(1, dt * 2);
-    this.labels.visible = far < 3.4;
-    this.gaze(dt, a, !!near && far < 2.6);
+    /* Names and stars keep their size, so they go before the map gets small. */ this.labels.visible = far < 3.4 && open > 0.8; this.galaxy.visible = open > 0.5;
+    this.gaze(dt, a, !!near && far < 2.6 && open > 0.8);
     this.fleets.forEach((f, i) => {
       const q = a.t * 0.7 + i * 1.3 + (f.i / f.of) * 6.283, r = f.at.home ? 0.13 : 0.1, hop = f.mine && war.map!.busy ? Math.abs(Math.sin(a.t * 3 + i)) * 0.035 : 0;
       o3.position.set(f.at.x * REACH + Math.cos(q) * r, lift(this.list.indexOf(f.at)) * (f.at.home ? 0 : 1) + 0.045 + hop + Math.sin(q * 2) * 0.01, f.at.y * REACH + Math.sin(q) * r);
@@ -195,6 +200,8 @@ class Hologram {
   }
   private size(i: number, k: number): void { const p = this.list[i]; o3.position.set(p.x * REACH, p.home ? 0.03 : lift(i), p.y * REACH); o3.rotation.set(0, 0, 0); o3.scale.setScalar((p.home ? 0.066 : 0.046) * k); o3.updateMatrix(); this.balls.m.setMatrixAt(i, o3.matrix); this.balls.m.instanceMatrix.needsUpdate = true; }
 }
+/** The middle of the mirror on this bridge. */
+const GLASS = new THREE.Vector3(0, -99, 0);
 /** Where you look, in the world: from your eyes to a point in front of them. `tap` is 1 when `touch` is where a finger just was. */
 export const GAZE = { from: new THREE.Vector3(), to: new THREE.Vector3(0, 0, 1), touch: new THREE.Vector3(), tap: 0 };
 /** A small card above a planet: its name, whose it is and what grows there. */
@@ -242,39 +249,63 @@ export function holo({ still, live, c }: Build): Live {
   still.add(mesh(cyl(0.13, 0.17, 0.05, 24), brass, [0, 0.785, 0]), mesh(ball(0.11, 16), glow("#3f93bd", 0.7), [0, 0.79, 0], [0, 0, 0], [1, 0.3, 1]));
   // Cables that run away under the floor.
   for (const [a, r] of [[0.9, 0.95], [2.6, 0.9], [4.3, 1]]) still.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0.3, 0.05], [0.55, 0.035], [0.75, 0.03], [r, 0.02]].map(([d, h], i) => new THREE.Vector3(Math.cos(a + i * 0.12) * d, h, Math.sin(a + i * 0.12) * d))), 12, 0.022, 6), of("#262b3d", "rubber")));
-  const map = new Hologram(), wall = screen(still);
+  const map = new Hologram(), wall = screen(still, c);
   live.add(map.obj, wall.obj);
   return { tick: (dt, a) => { map.update(dt, a); wall.update(a.t); }, react: (_n, _v, a) => { a.note(660, 0.12, "triangle", 990); a.spray([0, 1.2, 0], 30, "#7fe0ff", { speed: 1.4, size: 0.05, life: 0.7, up: 1, gravity: -1 }); } };
 }
 
 // ---------------------------------------------------------------- the big screen above the window
 
-const W = 1280, HI = 560;
-function screen(still: THREE.Group): { obj: THREE.Object3D; update(t: number): void } {
-  const wide = 2.26, high = wide * HI / W, R = 3.2, at = [0, 2.72, 0.98] as V3, tilt = 0.24, arc = wide / R;
+const W = 1280, HI = 560, /** Left of this is the map, and right of it what is going on. The two small screens at the chair show one half each. */ CUT = 800;
+/** What is on the screen. It is painted once, and hangs above the table and at the chair. */
+const picture = { canvas: null as HTMLCanvasElement | null, map: null as THREE.CanvasTexture | null, stamp: "" };
+function shown(): THREE.CanvasTexture {
+  if (picture.map) return picture.map;
+  const c = (picture.canvas = document.createElement("canvas")), k = matchMedia("(pointer: coarse)").matches || software ? 0.75 : 1; c.width = W * k; c.height = HI * k;
+  const map = (picture.map = new THREE.CanvasTexture(c)); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; return map;
+}
+function repaint(t: number): void {
+  const map = shown(), key = `${war.stamp}|${war.owner}|${war.home?.unread}|${war.color}|${war.map ? 0 : war.folkKey}|${eve.stamp}|${eve.left > 0 ? Math.floor(t * 2.1) : 0}`; if (key === picture.stamp) return;
+  picture.stamp = key; const c = picture.canvas!, g = c.getContext("2d")!, k = c.width / W; g.setTransform(k, 0, 0, k, 0, 0); if (eve.left > 0) feast(g, Math.floor(t * 2.1)); else paint(g); map.needsUpdate = true;
+}
+/** Glass with light behind it. `from` and `to` say which part of the picture you see. */
+const lit = (from: number, to: number, back = false) => new THREE.ShaderMaterial({ side: back ? THREE.BackSide : THREE.FrontSide, uniforms: { map: { value: shown() }, t: time, alarm, cut: { value: new THREE.Vector2(from / W, to / W) }, flip: { value: back ? 1 : 0 } },
+  vertexShader: "uniform float flip; varying vec2 u; void main() { u = vec2(mix(uv.x, 1. - uv.x, flip), uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }",
+  fragmentShader: "uniform sampler2D map; uniform vec2 cut; uniform float t, alarm; varying vec2 u; void main() { vec2 q = abs(u - .5); vec3 c = texture2D(map, vec2(mix(cut.x, cut.y, u.x), u.y)).rgb * 1.2; float edge = smoothstep(.5, .47, q.x) * smoothstep(.5, .45, q.y); c *= .7 + .3 * edge; c += vec3(.004, .012, .024) * smoothstep(.06, .0, abs(fract(u.y + t * .11) - .5)); c += vec3(.5, .33, .08) * alarm * (1. - edge) * 1.1; float g = u.x + u.y * .35; c += smoothstep(.62, .8, g) * smoothstep(.96, .8, g) * .03; gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}" });
+function screen(still: THREE.Group, c: string): { obj: THREE.Object3D; update(t: number): void } {
+  // Low enough to see all of it from the door, right above the window, and nodding towards whoever stands at the table.
+  const wide = 2.2, high = wide * HI / W, R = 3.4, at = [0, 2.6, 1.06] as V3, tilt = 0.3, arc = wide / R;
   const bent = (w: number, h: number, r: number) => new THREE.CylinderGeometry(r, r, h, 24, 1, true, -w / r / 2, w / r);
-  const back = new THREE.Group(), frame = of("#2b2f45", "painted"), brass = of(BRASS, "metal"), steel = of(STEEL, "metal");
+  const back = new THREE.Group(), frame = of("#2b2f45", "painted"), brass = of(BRASS, "metal"), own = of(c, "painted");
   const curve = (h: number, w = wide + 0.05) => new THREE.CatmullRomCurve3(Array.from({ length: 13 }, (_, i) => { const a = (i / 12 - 0.5) * w / R; return new THREE.Vector3(Math.sin(a) * (R - 0.02), h, Math.cos(a) * R - R); }));
   for (const s of [-1, 1]) {
-    back.add(mesh(new THREE.TubeGeometry(curve(s * (high / 2 + 0.02)), 24, 0.045, 8), frame), mesh(new THREE.TubeGeometry(curve(s * (high / 2 - 0.02)), 24, 0.014, 6), brass));
-    const x = Math.sin(arc / 2) * R + 0.03, z = Math.cos(arc / 2) * R - R; back.add(mesh(box(0.09, high + 0.12, 0.09, 0.03), frame, [s * x, 0, z]), ...[-1, 1].map((k) => group(...screw(0, 0, 0, 1.1))).map((g, i) => { g.position.set(s * x, (i ? -1 : 1) * high * 0.42, z - 0.047); g.rotation.y = Math.PI; return g; }));
-    // Arms to the ceiling.
-    back.add(mesh(cyl(0.022, 0.022, 0.7, 8), steel, [s * 0.7, high / 2 + 0.3, 0.12], [0.25, 0, 0]), mesh(ball(0.045, 10), brass, [s * 0.7, high / 2 + 0.03, 0.05]));
-    // A felt ear with a loudspeaker on both sides.
-    back.add(mesh(cyl(0.075, 0.085, 0.05, 18), of("#e8574f", "painted"), [s * (x + 0.02), -high / 2 - 0.12, z + 0.02], [Math.PI / 2, 0, 0]), mesh(cyl(0.05, 0.05, 0.055, 14), of("#1d2132", "rubber"), [s * (x + 0.02), -high / 2 - 0.12, z + 0.015], [Math.PI / 2, 0, 0]));
+    back.add(mesh(new THREE.TubeGeometry(curve(s * (high / 2 + 0.03)), 24, 0.055, 10), own), mesh(new THREE.TubeGeometry(curve(s * (high / 2 - 0.018)), 24, 0.016, 6), brass));
+    const x = Math.sin(arc / 2) * R + 0.03, z = Math.cos(arc / 2) * R - R; back.add(mesh(cyl(0.055, 0.055, high + 0.06, 12), own, [s * x, 0, z]), ...[-1, 1].map((k) => mesh(ball(0.075, 14), brass, [s * x, k * (high / 2 + 0.03), z])));
+    // A loudspeaker on both sides, under it.
+    back.add(mesh(cyl(0.085, 0.095, 0.06, 18), of("#e8574f", "painted"), [s * 0.62, -high / 2 - 0.13, 0.02], [Math.PI / 2, 0, 0]), mesh(cyl(0.058, 0.058, 0.065, 14), of("#1d2132", "rubber"), [s * 0.62, -high / 2 - 0.13, 0.015], [Math.PI / 2, 0, 0]));
   }
-  back.add(mesh(bent(wide + 0.06, high + 0.06, R + 0.02), of("#20263c", "painted"), [0, 0, 0.02 - R]));
+  back.add(mesh(bent(wide + 0.06, high + 0.06, R + 0.02), frame, [0, 0, 0.02 - R]));
   back.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry.type === "CylinderGeometry" && (m.geometry as THREE.CylinderGeometry).parameters.openEnded) { const k = (m.material as THREE.Material).clone(); k.side = THREE.DoubleSide; k.userData = { ...(m.material as THREE.Material).userData }; m.material = k; } });
   back.position.set(...at); back.rotation.x = tilt; still.add(back);
-  const canvas = document.createElement("canvas"), k = matchMedia("(pointer: coarse)").matches || software ? 0.6 : 1; canvas.width = W * k; canvas.height = HI * k;
-  const map = new THREE.CanvasTexture(canvas); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-  const glass = new THREE.Mesh(bent(wide, high, R - 0.03), new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { map: { value: map }, t: time, alarm },
-    vertexShader: "varying vec2 u; varying vec3 e, n; void main() { u = uv; vec4 m = modelViewMatrix * vec4(position, 1.); e = -m.xyz; n = normalMatrix * normal; gl_Position = projectionMatrix * m; }",
-    fragmentShader: `uniform sampler2D map; uniform float t, alarm; varying vec2 u; varying vec3 e, n; void main() { vec2 q = u - .5; vec2 v = vec2(1. - u.x, u.y); vec3 c = texture2D(map, v).rgb * 1.12; float edge = smoothstep(.5, .44, abs(q.x)) * smoothstep(.5, .4, abs(q.y)); c *= .72 + .28 * edge; c *= .965 + .035 * sin(u.y * 700.); c += vec3(.004, .012, .024) * (1. + smoothstep(.06, .0, abs(fract(u.y + t * .11) - .5)) * .8); c += vec3(.5, .33, .08) * alarm * (1. - edge) * 1.1; float g = smoothstep(.0, .16, u.x - u.y * .35 - .52) * smoothstep(.3, .16, u.x - u.y * .35 - .52); c += g * .035; gl_FragColor = vec4(c, 1.);\n#include <colorspace_fragment>\n}` }));
-  glass.position.z = -R;
+  const glass = new THREE.Mesh(bent(wide, high, R - 0.03), lit(0, W, true)); glass.position.z = -R;
   const obj = group(glass); obj.position.set(...at); obj.rotation.x = tilt;
-  let stamp = "";
-  return { obj, update: (t) => { const key = `${war.stamp}|${war.owner}|${war.home?.unread}|${war.color}|${eve.stamp}|${eve.left > 0 ? Math.floor(t * 2.1) : war.map ? 0 : Math.floor(t / 7)}`; if (key === stamp) return; stamp = key; const g = canvas.getContext("2d")!; g.setTransform(k, 0, 0, k, 0, 0); if (eve.left > 0) feast(g, Math.floor(t * 2.1)); else paint(g, Math.floor(t / 7)); map.needsUpdate = true; } };
+  return { obj, update: repaint };
+}
+/** The same picture for the captain, in two halves on arms next to the window. */
+function pair(still: THREE.Group, c: string): THREE.Object3D {
+  const obj = new THREE.Group(), own = of(c, "painted"), brass = of(BRASS, "metal"), dark = of("#2b2f45", "painted");
+  for (const [s, w, from, to] of [[1, 0.45, 0, CUT], [-1, 0.29, CUT, W]]) {
+    const h = w * HI / (to - from), at = new THREE.Vector3(s * (s > 0 ? 0.65 : 0.6), 1.15, 0.66), eye = new THREE.Vector3(0, 1.12, 0);
+    const set = new THREE.Group(); set.add(mesh(board(w + 0.07, h + 0.07, 0.05, 0.02, 0.05), own, [0, 0, -0.04]), mesh(board(w + 0.026, h + 0.026, 0.03, 0.01, 0.03), dark, [0, 0, -0.016]), mesh(ball(0.035, 12), brass, [0, 0, -0.08]));
+    const pane = group(new THREE.Mesh(new THREE.PlaneGeometry(w, h), lit(from, to))); pane.children[0].position.z = 0.02;
+    for (const o of [set, pane]) { o.position.copy(at); o.lookAt(eye); }
+    still.add(set, mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[s * 0.8, 0.42, 0.98], [s * 0.86, 0.8, 0.98], [s * 0.78, 1.02, 0.88], [s * 0.68, 1.15, 0.73]].map(([x, y, z]) => new THREE.Vector3(x, y, z))), 16, 0.022, 8), brass), mesh(ball(0.05, 12), own, [s * 0.86, 0.82, 0.98]));
+    obj.add(pane);
+  }
+  // On an upright phone both are out of sight, so there the map hangs from the window, next to the wheel.
+  const w = 0.42, h = w * HI / CUT, hang = group(mesh(board(w + 0.06, h + 0.06, 0.05, 0.02, 0.05), own, [0, 0, -0.04]), mesh(board(w + 0.024, h + 0.024, 0.03, 0.01, 0.03), dark, [0, 0, -0.016]), mesh(cyl(0.018, 0.018, 0.5, 8), brass, [0, h / 2 + 0.24, -0.05]), mesh(ball(0.035, 12), brass, [0, h / 2 + 0.03, -0.05])), glass = new THREE.Mesh(new THREE.PlaneGeometry(w, h), lit(0, CUT));
+  glass.position.z = 0.02; fuse(hang); hang.add(glass); hang.position.set(0.212, 1.535, 0.98); hang.lookAt(0, 1.12, 0); obj.add(hang); obj.userData.hang = hang;
+  return obj;
 }
 const mix = (a: string, b: string, k: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
 function sky(g: CanvasRenderingContext2D, a = "#0c1838", b = "#050916"): void {
@@ -288,46 +319,51 @@ function globe(g: CanvasRenderingContext2D, x: number, y: number, r: number, col
   const q = random(seed + 2); g.fillStyle = mix(color, "#0a1024", 0.35); for (let i = 0; i < 5; i++) { g.beginPath(); g.ellipse(x + (q() - 0.5) * r * 2, y + (q() - 0.5) * r * 1.7, r * (0.25 + q() * 0.45), r * (0.1 + q() * 0.22), 0.3, 0, 7); g.fill(); }
   const s = g.createRadialGradient(x - r * 0.45, y - r * 0.5, r * 0.1, x, y, r * 1.15); s.addColorStop(0, "#ffffff66"); s.addColorStop(0.5, "#00000000"); s.addColorStop(1, "#030614d0"); g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2); g.restore();
 }
-function paint(g: CanvasRenderingContext2D, n: number): void {
-  const m = war.map; Object.assign(g, { textBaseline: "alphabetic", textAlign: "left", lineJoin: "round" }); g.setLineDash([]);
-  if (!m) {
-    // Nothing going on: a slow slide show of where the ship is.
-    const hue = ["#1b2f66", "#40265f", "#14474f", "#4a2a3d"][n % 4]; sky(g, hue);
-    g.save(); g.translate(W * 0.7, HI * 0.52); g.rotate(-0.4); g.scale(1, 0.5); const r = random(4 + n % 4);
-    for (let i = 0; i < 1500; i++) { const d = Math.pow(r(), 0.7), a = Math.floor(r() * 2) * Math.PI + d * 5 + (r() - 0.5) * 0.9; g.globalAlpha = 0.25 + r() * 0.6; g.fillStyle = ["#ffd9a0", "#9fd4ff", "#e0b0ff", "#ffffff"][Math.floor(r() * 4)]; g.beginPath(); g.arc(Math.cos(a) * d * 330, Math.sin(a) * d * 330, 1 + r() * 2.4, 0, 7); g.fill(); }
-    g.globalAlpha = 1; const f = g.createRadialGradient(0, 0, 0, 0, 0, 110); f.addColorStop(0, "#fff3d8"); f.addColorStop(0.3, "#ffd9a088"); f.addColorStop(1, "#ffd9a000"); g.fillStyle = f; g.fillRect(-120, -120, 240, 240); g.restore();
-    const line = war.home?.unread ? "New mail on the planet!" : war.home ? "Use the globe to visit." : "All quiet out there.";
-    const up = eve.of ? 78 : 0; g.fillStyle = war.color; g.fillRect(64, 150 - up, 12, 176); g.fillStyle = "#ffffff"; g.font = `800 92px ${FONT}`; g.fillText(war.home ? "HOME PLANET" : "ALL IS WELL", 104, 232 - up, 620); g.fillStyle = "#bcd0f5"; g.font = `600 44px ${FONT}`; g.fillText(line, 106, 304 - up, 620);
-    if (eve.of) {
-      const s = Math.min(96, 600 / (eve.of + 1.4)); g.fillStyle = "#081027c8"; g.beginPath(); g.roundRect(52, 296, s * 1.16 * (eve.of + 1) + 60, 224, 30); g.fill();
-      g.fillStyle = "#ffc94d"; g.font = `800 34px ${FONT}`; g.fillText("TOGETHER", 78, 344); stars(g, 78, 362, s); g.fillStyle = "#ffffff"; g.font = `700 32px ${FONT}`; g.fillText(wish(), 78, 500, s * 1.16 * (eve.of + 1) + 10);
-      g.fillStyle = "#c9d8f8"; g.textAlign = "right"; g.font = `700 30px ${FONT}`; g.fillText(war.owner ? `The ship of ${war.owner}` : "Your ship", W - 54, 510, 460); return;
-    }
-    g.fillStyle = "#8fa5d6"; g.font = `700 32px ${FONT}`; g.fillText(war.owner ? `The ship of ${war.owner}` : "Your ship", 66, 500, 700);
-    return;
-  }
-  sky(g);
-  const { list, at } = spots(m), cx = 400, cy = 292, kx = 330, ky = 218, X = (p: Spot) => cx + p.x * kx, Y = (p: Spot) => cy - -p.y * ky, me = m.sides[m.you];
-  g.lineWidth = 4;
-  for (const [a, b] of m.lanes) { const p = at(a), q = at(b); if (!p || !q) continue; const same = p.side >= 0 && p.side === q.side; g.strokeStyle = same ? `${colorOf(p.side)}cc` : "#6f88c066"; g.setLineDash(same ? [] : [5, 9]); g.beginPath(); g.moveTo(X(p), Y(p)); g.lineTo(X(q), Y(q)); g.stroke(); }
+/** A soft cloud of colour behind the planets. */
+const cloud = (g: CanvasRenderingContext2D, x: number, y: number, r: number, c: string, k: string): void => { const f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, c + k); f.addColorStop(1, `${c}00`); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); };
+const put = (g: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, color: string, most: number, edge = 7): void => { g.font = `800 ${size}px ${FONT}`; if (edge) { g.lineWidth = edge; g.strokeStyle = "#050916"; g.strokeText(text, x, y, most); } g.fillStyle = color; g.fillText(text, x, y, most); };
+function paint(g: CanvasRenderingContext2D): void {
+  const m = war.map; Object.assign(g, { textBaseline: "alphabetic", textAlign: "left", lineJoin: "round" }); g.setLineDash([]); sky(g, m ? "#101d48" : "#1c2a63");
+  const left = CUT + 34, wide = W - left - 40; if (!m) { quiet(g, left, wide); return; }
+  const { list, at } = spots(m), X = (p: Spot) => 410 + p.x * 336, Y = (p: Spot) => 268 + p.y * 208, me = m.sides[m.you];
+  // Whose part of space it is, so that you see from far away how it goes.
+  g.globalCompositeOperation = "lighter"; for (const p of list) if (p.side >= 0 && !p.dark) cloud(g, X(p), Y(p), p.home ? 150 : 120, colorOf(p.side), "70"); g.globalCompositeOperation = "source-over";
+  for (const [a, b] of m.lanes) { const p = at(a), q = at(b); if (!p || !q) continue; const same = p.side >= 0 && p.side === q.side; g.lineWidth = same ? 7 : 4; g.strokeStyle = same ? `${mix(colorOf(p.side), "#ffffff", 0.25)}dd` : "#9db2e677"; g.setLineDash(same ? [] : [4, 11]); g.beginPath(); g.moveTo(X(p), Y(p)); g.lineTo(X(q), Y(q)); g.stroke(); }
   g.setLineDash([]);
-  list.forEach((p, i) => { const r = p.home ? 27 : 17, c = p.dark ? "#59607a" : colorOf(p.side); if (p.home) { g.strokeStyle = c; g.lineWidth = 4; g.beginPath(); g.ellipse(X(p), Y(p), r * 1.75, r * 0.62, -0.35, 0, 7); g.stroke(); } globe(g, X(p), Y(p), r, c, i); });
-  g.textAlign = "center"; g.strokeStyle = "#050916"; g.lineWidth = 6;
-  list.forEach((p) => { g.font = `700 ${p.home ? 26 : 21}px ${FONT}`; g.fillStyle = p.side >= 0 ? mix(colorOf(p.side), "#ffffff", 0.5) : "#c7d5f5"; const y = Y(p) + (p.home ? 54 : 38); g.strokeText(p.name, X(p), y); g.fillText(p.name, X(p), y); });
+  list.forEach((p, i) => { const r = p.home ? 36 : 22, c = p.dark ? "#59607a" : colorOf(p.side); if (p.home) { g.strokeStyle = mix(c, "#ffffff", 0.3); g.lineWidth = 6; g.beginPath(); g.ellipse(X(p), Y(p), r * 1.65, r * 0.56, -0.35, 0, 7); g.stroke(); } globe(g, X(p), Y(p), r, c, i); });
   // Fleets are small arrows above where they are.
   const used = new Map<Spot, number>();
-  m.sides.forEach((s, i) => { for (const f of s.fleets) { const p = at(f); if (!p) continue; const n = used.get(p) ?? 0; used.set(p, n + 1); const x = X(p) - 14 + n * 24, y = Y(p) - (p.home ? 40 : 29); g.fillStyle = "#050916"; for (const k of [1.45, 1]) { if (k === 1) g.fillStyle = i === m.you ? mix(s.color, "#ffffff", 0.35) : s.color; g.beginPath(); g.moveTo(x, y - 14 * k); g.lineTo(x + 11 * k, y + 8 * k); g.lineTo(x, y + 3 * k); g.lineTo(x - 11 * k, y + 8 * k); g.fill(); } } });
+  m.sides.forEach((s, i) => { for (const f of s.fleets) { const p = at(f); if (!p) continue; const n = used.get(p) ?? 0; used.set(p, n + 1); const x = X(p) - 14 + n * 32, y = Y(p) - (p.home ? 50 : 36); g.fillStyle = "#050916"; for (const k of [1.9, 1.35]) { if (k < 1.5) g.fillStyle = i === m.you ? mix(s.color, "#ffffff", 0.5) : s.color; g.beginPath(); g.moveTo(x, y - 14 * k); g.lineTo(x + 11 * k, y + 8 * k); g.lineTo(x, y + 3 * k); g.lineTo(x - 11 * k, y + 8 * k); g.fill(); } } });
+  g.textAlign = "center"; for (const p of list) put(g, p.name, X(p), Y(p) + (p.home ? 72 : 49), p.home ? 36 : 27, p.side >= 0 ? mix(colorOf(p.side), "#ffffff", 0.6) : "#d6e0fa", 190, 8);
   // What is going on, on the right.
-  const left = 838; g.textAlign = "left"; g.fillStyle = "#081027d9"; g.beginPath(); g.roundRect(left - 34, 34, W - left, HI - 68, 26); g.fill();
-  g.fillStyle = "#8fa9e0"; g.font = `800 27px ${FONT}`; g.fillText(`CHAPTER ${m.chapter} OF ${m.chapters}`, left, 88); g.fillStyle = "#ffffff"; g.font = `800 56px ${FONT}`; g.fillText(m.title, left, 148, 370);
-  for (let i = 0; i < Math.min(12, m.turns); i++) { const x = left + 14 + i * Math.min(38, 370 / m.turns); g.beginPath(); g.arc(x, 180, i === m.turn - 1 ? 13 : 9, 0, 7); g.fillStyle = i < m.turn - 1 ? "#5f78b4" : i === m.turn - 1 ? "#ffc94d" : "#25325a"; g.fill(); }
-  const top = [...m.sides].map((s, i) => ({ ...s, i })).sort((a, b) => b.stars - a.stars).slice(0, 5), most = Math.max(1, ...top.map((s) => s.stars)), h = Math.min(46, 190 / top.length);
-  top.forEach((s, k) => { const y = 214 + k * h; g.fillStyle = "#1a2448"; g.beginPath(); g.roundRect(left, y, 370, h - 9, 9); g.fill(); g.fillStyle = s.color; g.beginPath(); g.roundRect(left, y, 90 + (280 * s.stars) / most, h - 9, 9); g.fill(); g.fillStyle = "#0a1022"; g.font = `800 ${h * 0.56}px ${FONT}`; g.fillText(s.i === m.you ? `${s.name} (you)` : s.name, left + 14, y + h * 0.58, 250); g.fillStyle = "#ffffff"; g.textAlign = "right"; g.strokeStyle = "#0a1022"; g.lineWidth = 5; g.strokeText(String(s.stars), left + 358, y + h * 0.58); g.fillText(String(s.stars), left + 358, y + h * 0.58); g.textAlign = "left"; });
-  const y = 214 + top.length * h + 12;
-  g.fillStyle = m.busy ? "#ffc94d" : "#22305c"; g.beginPath(); g.roundRect(left, y, 370, HI - 58 - y, 14); g.fill();
-  g.fillStyle = m.busy ? "#241603" : "#dfe8ff"; g.font = `800 ${m.busy ? 38 : 30}px ${FONT}`; const room = HI - 58 - y; if (m.busy) { g.fillText("YOUR TURN", left + 18, y + Math.min(44, room * 0.5), 336); g.font = `700 25px ${FONT}`; g.fillText(m.line, left + 18, y + Math.min(76, room * 0.86), 336); } else g.fillText(m.line, left + 18, y + room * 0.6, 336);
-  if (me) { g.fillStyle = me.color; g.fillRect(left - 34, 60, 8, HI - 120); }
-  if (eve.of) stars(g, 46, 44, 38);
+  g.textAlign = "left"; g.fillStyle = "#070d24e6"; g.fillRect(CUT, 0, W - CUT, HI); g.fillStyle = me?.color ?? "#ffc94d"; g.fillRect(CUT, 0, 10, HI);
+  put(g, `CHAPTER ${m.chapter} OF ${m.chapters}`, left, 58, 32, "#9fb8ee", wide, 0); put(g, m.title, left, 122, 66, "#ffffff", wide, 0);
+  const n = Math.min(12, m.turns), step = Math.min(46, wide / n); for (let i = 0; i < n; i++) { const now = i === m.turn - 1; g.beginPath(); g.arc(left + 15 + i * step, 160, now ? 16 : 11, 0, 7); g.fillStyle = i < m.turn - 1 ? "#7f97d8" : now ? "#ffc94d" : "#2b3a6b"; g.fill(); }
+  // The best four, and you.
+  const all = m.sides.map((s, i) => ({ ...s, i })).sort((a, b) => b.stars - a.stars), top = all.slice(0, 4); if (me && !top.some((s) => s.i === m.you)) top[3] = all.find((s) => s.i === m.you)!;
+  const most = Math.max(1, ...top.map((s) => s.stars)), h = 58;
+  top.forEach((s, k) => { const y = 192 + k * h; g.fillStyle = "#1c2850"; g.beginPath(); g.roundRect(left, y, wide, h - 10, 14); g.fill(); g.fillStyle = s.color; g.beginPath(); g.roundRect(left, y, 70 + ((wide - 70) * s.stars) / most, h - 10, 14); g.fill(); if (s.i === m.you) { g.strokeStyle = "#ffffff"; g.lineWidth = 5; g.stroke(); } put(g, s.i === m.you ? `${s.name} (you)` : s.name, left + 16, y + 36, 34, "#ffffff", wide - 90, 8); g.textAlign = "right"; put(g, String(s.stars), left + wide - 16, y + 37, 38, "#ffffff", 80, 8); g.textAlign = "left"; });
+  const y = 192 + 4 * h + 4, tall = HI - 26 - y; g.fillStyle = m.busy ? "#ffc94d" : "#22305c"; g.beginPath(); g.roundRect(left, y, wide, tall, 18); g.fill();
+  if (m.busy) { put(g, "YOUR TURN", left + 18, y + 50, 52, "#241603", wide - 36, 0); put(g, m.line.replace(/^your turn[.:!] */i, ""), left + 18, y + 86, 29, "#4a2c04", wide - 36, 0); } else put(g, m.line, left + 18, y + tall * 0.6, 32, "#e6eeff", wide - 36, 0);
+  if (eve.of) stars(g, 26, 22, 34);
+}
+/** Without a war: where everybody is, and what you do together. */
+function quiet(g: CanvasRenderingContext2D, left: number, wide: number): void {
+  cloud(g, 250, 200, 330, "#6a3fb0", "88"); cloud(g, 610, 380, 330, "#1f7f9a", "77"); cloud(g, 520, 120, 240, "#b0467f", "55");
+  // Everybody as a planet, with a rocket on its way round for who plays now. Up to five in a row, on a road of dots.
+  const all = [...war.folk].sort((a, b) => Number(b.you) - Number(a.you) || Number(b.here) - Number(a.here)).slice(0, 10), rows = all.length > 5 ? 2 : 1, first = rows > 1 ? Math.ceil(all.length / 2) : all.length;
+  const at = (i: number): [number, number, number] => { const row = i < first ? 0 : 1, n = row ? all.length - first : first, k = row ? i - first : i; return [CUT * (k + 0.5 + (rows > 1 && n === all.length - n ? (row ? 0.12 : -0.12) : 0)) / n, (rows > 1 ? 152 + row * 252 : 260) + (k % 2 ? 26 : -22), Math.min(rows > 1 ? 50 : 66, (CUT / n) * 0.27)]; };
+  g.strokeStyle = "#a9bdf066"; g.lineWidth = 5; g.setLineDash([4, 14]); for (let i = 1; i < all.length; i++) { if (i === first) continue; const [x, y] = at(i - 1), [q, w] = at(i); g.beginPath(); g.moveTo(x, y); g.bezierCurveTo((x + q) / 2, y, (x + q) / 2, w, q, w); g.stroke(); } g.setLineDash([]);
+  g.textAlign = "center"; for (const [i, p] of all.entries()) {
+    const [x, y, r] = at(i); g.globalAlpha = p.here || p.you ? 1 : 0.55; globe(g, x, y, p.here ? r : r * 0.72, p.color, i); g.globalAlpha = 1;
+    if (p.here) { g.strokeStyle = "#fff4d6"; g.lineWidth = 5; g.beginPath(); g.ellipse(x, y, r * 1.5, r * 0.5, -0.35, -0.5, Math.PI + 0.4); g.stroke(); g.save(); g.translate(x + r * 1.36, y - r * 0.72); g.rotate(0.5); g.fillStyle = "#050916"; for (const k of [1.9, 1.35]) { if (k < 1.5) g.fillStyle = "#fff4d6"; g.beginPath(); g.moveTo(0, -16 * k); g.lineTo(11 * k, 9 * k); g.lineTo(0, 4 * k); g.lineTo(-11 * k, 9 * k); g.fill(); } g.restore(); }
+    put(g, p.you ? "You" : p.name, x, y + r + 46, p.here ? 40 : 29, p.here ? "#ffffff" : "#c3d0f2", CUT / 5 + 10, 9);
+  }
+  g.textAlign = "left"; g.fillStyle = "#070d24e6"; g.fillRect(CUT, 0, W - CUT, HI); g.fillStyle = war.color; g.fillRect(CUT, 0, 10, HI);
+  const here = war.folk.filter((p) => p.here).length;
+  put(g, war.owner ? `THE SHIP OF ${war.owner.toUpperCase()}` : "YOUR SHIP", left, 62, 32, "#9fb8ee", wide, 0); put(g, war.home?.unread ? "You have mail!" : here > 1 ? `${here} here tonight` : "All is quiet", left, 128, 62, "#ffffff", wide, 0);
+  if (!eve.of) return;
+  const s = Math.min(84, wide / (eve.of * 1.16 + 0.35)); put(g, "TOGETHER", left, 238, 36, "#ffc94d", wide, 0); stars(g, left - 6, 262, s); const [a, b] = wish(); put(g, a, left, 262 + s + 66, 46, "#ffffff", wide, 0); put(g, b, left, 262 + s + 112, 34, "#c9d8f8", wide, 0);
 }
 /** While there is a party: rays that turn, a big word, and what to do. */
 function feast(g: CanvasRenderingContext2D, n: number): void {
@@ -360,9 +396,9 @@ export function captain({ still, live, c }: Build): Live {
   top.add(mesh(cyl(0.01, 0.01, 0.09, 6), brass, [-0.33, 0.78, 0.16]), mesh(ball(0.026, 10), of("#e2433f", "china"), [-0.33, 0.83, 0.16]));
   // It turns, so it can not melt into the ship.
   fuse(top); live.add(top);
-  const helm = wheel(still, wood, brass, own); live.add(helm.obj);
+  const helm = wheel(still, wood, brass, own); const two = pair(still, c); live.add(helm.obj, two);
   let v = 0, y = 0;
-  return { tick: (dt, a) => { v += (-y * 26 - v * 3.2) * dt; y += v * dt; top.rotation.y = y; helm.tick(dt, a.t); }, react: (_n, _v, a) => { v += 5.5; a.note(190, 0.2, "triangle", 260); a.note(90, 0.14, "square", 60); } };
+  return { tick: (dt, a) => { v += (-y * 26 - v * 3.2) * dt; y += v * dt; top.rotation.y = y; helm.tick(dt, a.t); const me = a.me(); (two.userData.hang as THREE.Object3D).visible = innerHeight > innerWidth && !!me && Math.hypot(me.x, me.z) < 0.5; }, react: (_n, _v, a) => { v += 5.5; a.note(190, 0.2, "triangle", 260); a.note(90, 0.14, "square", 60); } };
 }
 
 /** The wheel in front of the chair, with your hands on it once you sit. */
@@ -418,6 +454,7 @@ export function mirror({ still, live, c }: Build): Live {
   looks.add(view);
   return {
     tick: (dt, a) => {
+      pane.getWorldPosition(GLASS).y += 0.8;
       if (had !== war.you.key && war.you.skin) { had = war.you.key; if (body) { body.dispose(); body.obj.removeFromParent(); } body = new ModernBody(war.you.color, war.you.skin as SkinDef); scene.add(body.obj); cheer = first ? 0 : 1.2; first = false; if (cheer) a.spray([0, 1.2, 0.3], 26, war.you.color, { speed: 2, size: 0.07, life: 0.6, up: 1 }); }
       const me = a.me(), far = me ? Math.hypot(me.x, me.z) : 99, near = far < 3.4 && me!.z > -0.2; cheer -= dt;
       if (!body || (!near && !first && view.ready && (wait += dt) < 1.5)) return;

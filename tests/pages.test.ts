@@ -5,11 +5,11 @@ import { join } from "node:path";
 import { Client, type Room } from "@colyseus/sdk";
 import { devices, type BrowserContext, type Locator, type Page } from "playwright-core";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { allGames, tables } from "../core/server/games.ts";
+import { allGames, openGames, tables } from "../core/server/games.ts";
 import { openBrowser } from "../scripts/browser.ts";
 
 // Opens every game in a real browser: the Edge or Chrome of this PC. Pictures go to test-results/.
-const PORT = 6000 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
+const PORT = 6001 + (process.pid % 90), url = `http://localhost:${PORT}`, saves = mkdtempSync(join(tmpdir(), "party-games-pages-"));
 const args = ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio"];
 const browser = await openBrowser(args); let server: ChildProcess;
 if (!browser && process.env.CI) throw new Error("There is no Edge or Chrome to test the pages with");
@@ -45,6 +45,8 @@ async function calm(page: Page): Promise<void> {
   const quick = { timeout: 3000 }, tap = async (what: Locator) => { if (await what.isVisible()) await what.tap(quick).catch(() => {}); };
   await expect.poll(async () => {
     await tap(page.locator("#help .close"));
+    // Ending it is behind the cog of the host.
+    if (await page.getByRole("button", { name: "Join match" }).isVisible() && !await page.getByRole("button", { name: "End match for everyone" }).isVisible() && !await page.getByRole("button", { name: "Sure? Press again" }).isVisible()) await tap(page.getByRole("button", { name: "For the host" }));
     await tap(page.getByRole("button", { name: "End match for everyone" }));
     await tap(page.getByRole("button", { name: "Sure? Press again" }));
     return await page.getByRole("button", { name: "Start match" }).isVisible() && !await page.locator("#help").isVisible();
@@ -128,8 +130,8 @@ there("the main menu shows every game", async () => {
   // One machine at a time, and a small button for all of them at once.
   await page.getByRole("button", { name: "Next game" }).click({ timeout: 30_000 });
   await page.getByRole("button", { name: "All games" }).click();
-  // The war and the party have a button of their own.
-  const single = allGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => id !== "war" && id !== "party");
+  // The war, the party and your ship have a button of their own.
+  const single = openGames.flatMap((id) => [id, ...Object.keys(tables).filter((t) => tables[t] === id)]).filter((id) => !["war", "party", "ship"].includes(id));
   await page.locator(".cards a").nth(single.length - 1).waitFor({ timeout: 30_000 });
   expect((await page.locator(".cards a").evaluateAll((all) => all.map((a) => a.getAttribute("href")))).sort()).toEqual(single.map(pageOf).sort());
   expect(await page.locator(".cards img").evaluateAll((all) => all.every((i) => (i as HTMLImageElement).naturalWidth > 0))).toBe(true);
@@ -181,6 +183,56 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
   } finally { await page.unrouteAll({ behavior: "ignoreErrors" }); await device.close(); }
 }, 90_000);
 
+there("the back button of a phone closes what lies over the main menu, and only leaves from the menu itself", async () => {
+  const device = await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), page = await device.newPage(), menu = page.locator("#title .home"), errors: string[] = [];
+  const back = async (closed: string) => { await page.goBack(); await page.locator(closed).waitFor({ state: "hidden" }); await menu.waitFor(); expect(page.url()).toBe(`${url}/`); };
+  try {
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(url);
+    await start(page);
+    await page.locator("#title .you").waitFor({ timeout: 30_000 });
+    await back("#title .you");
+    const all: [name: string | RegExp, what: string][] = [["One game", "#title .free"], ["My look", "#title .you"], ["Settings", "#title .box"], ["Leaderboards", "#boards"], [/^Achievements/, "#list"], [/^Friends join/, ".scrim.over"]];
+    for (const [name, what] of all) {
+      await page.getByRole("button", { name }).tap();
+      await page.locator(what).waitFor({ timeout: 30_000 });
+      await back(what);
+    }
+    // Whoever comes back from a game is where they were, and one more time back is the main menu.
+    await page.getByRole("button", { name: "One game" }).tap();
+    await page.locator("#title .free").waitFor({ timeout: 30_000 });
+    await page.goto(`${url}/minigames`);
+    await page.goBack();
+    await page.locator("#title .free").waitFor({ timeout: 30_000 });
+    await back("#title .free");
+    // Closing something with its own button leaves nothing behind to go back through.
+    await page.getByRole("button", { name: "Leaderboards" }).tap();
+    await page.locator("#boards .close").tap();
+    await page.getByRole("button", { name: "Settings" }).tap();
+    await page.locator("#title .box").getByRole("button", { name: "Close" }).tap();
+    await expect.poll(() => page.evaluate(() => (history.state as { deep?: number } | null)?.deep ?? 0)).toBe(0);
+    await page.goBack();
+    expect(page.url()).toBe("about:blank");
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
+}, 120_000);
+
+there("My ship in the main menu walks everybody straight into their own ship", async () => {
+  const people = await Promise.all([[1280, 720, false], [390, 780, true]].map(([width, height, touch]) => browser!.newContext({ viewport: { width: width as number, height: height as number }, hasTouch: !!touch, isMobile: !!touch })));
+  try {
+    for (const [i, device] of people.entries()) {
+      const page = await device.newPage(), errors: string[] = []; page.on("pageerror", (e) => errors.push(e.message));
+      await page.goto(url); await start(page); await page.getByRole("button", { name: "Done" }).click({ timeout: 30_000 }); await dockReady(page);
+      expect(await page.locator(".home nav button").evaluateAll((all) => all.filter((e) => { const r = e.getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.bottom > innerHeight; }).length)).toBe(0);
+      await page.locator(".tile", { hasText: "My ship" }).click(); await page.screenshot({ path: `test-results/main-menu-ship-${i}.png` });
+      await page.waitForURL("**/ship#join", { waitUntil: "commit", timeout: 30_000 });
+      // The badge says "Your ship" only aboard your own, also when somebody else is already in theirs.
+      await page.getByText("Your ship", { exact: true }).first().waitFor({ timeout: 60_000 });
+      expect(await page.locator("#menu").isVisible()).toBe(false); expect(errors).toEqual([]);
+    }
+  } finally { await Promise.all(people.map((p) => p.close())); }
+}, 150_000);
+
 there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   try {
@@ -218,14 +270,15 @@ there("one tap in the main menu joins the live war, and the guest can still get 
 
 there("the host changes the bots, and finds every setting on top of everything else", async () => {
   const device = await browser!.newContext({ viewport: { width: 1280, height: 720 } }), { page, errors } = await visit(device, `/${allGames[0]}?as=boss`), bots = () => page.locator("#menu .host .bots .out").count();
-  await page.getByRole("button", { name: "For the host" }).click();
-  const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
-  await page.getByRole("button", { name: "More settings" }).click();
-  /** What is really there in the middle and in the corners of the console. */
-  await expect.poll(() => page.evaluate(() => { const box = document.querySelector("#admin")!, r = box.getBoundingClientRect(); return r.width > 100 && [[0.5, 0.5], [0.06, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([x, y]) => box.contains(document.elementFromPoint(r.left + r.width * x, Math.min(innerHeight - 4, r.top + r.height * y)))); })).toBe(true);
-  await page.screenshot({ path: "test-results/console.png" });
-  expect(errors).toEqual([]);
-  await device.close();
+  try {
+    await page.getByRole("button", { name: "For the host" }).click();
+    const before = await bots(); await page.locator("#menu .host .bots .more").click(); await expect.poll(bots).toBe(before + 1);
+    await page.getByRole("button", { name: "More settings" }).click();
+    /** What is really there in the middle and in the corners of the console. */
+    await expect.poll(() => page.evaluate(() => { const box = document.querySelector("#admin")!, r = box.getBoundingClientRect(); return r.width > 100 && [[0.5, 0.5], [0.06, 0.06], [0.94, 0.94], [0.06, 0.94]].every(([x, y]) => box.contains(document.elementFromPoint(r.left + r.width * x, Math.min(innerHeight - 4, r.top + r.height * y)))); }), { timeout: 10_000 }).toBe(true);
+    await page.screenshot({ path: "test-results/console.png" });
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
 }, 60_000);
 
 there("the flight to another page goes on where it was", async () => {
@@ -309,8 +362,6 @@ there("a sideways guest can see everyone above the ready and host controls", asy
 
 there.each([[390, 780], [780, 390]])("a finger opens every window of the war on a phone of %i by %i", async (width, height) => {
   const phone = await browser!.newContext({ viewport: { width, height }, isMobile: true, hasTouch: true });
-  // Somebody who starts on the map, not aboard the ship.
-  await phone.addInitScript((k) => localStorage.setItem(k, "map"), `thumb${width}:war-start`);
   try {
     const { page, errors } = await visit(phone, `/war?as=thumb${width}`);
     const help = page.locator("#help .close"), leader = page.locator(".leader").nth(1);
@@ -323,14 +374,10 @@ there.each([[390, 780], [780, 390]])("a finger opens every window of the war on 
     await picker.getByRole("button", { name: "Next" }).tap();
     await picker.getByRole("button", { name: "Done" }).tap();
     await page.getByRole("button", { name: "Start match" }).tap();
-    // Somebody new reads the short help first, however late it comes.
-    await expect.poll(async () => { if (await help.isVisible()) await help.tap(); return leader.isVisible(); }, { timeout: 40_000 }).toBe(true);
-    // The first tap only looks at a leader, the second button decides.
-    await leader.tap();
-    await page.getByRole("button", { name: /^Lead with/ }).tap();
-    // A tap ends the flight to your home. It comes a moment after the choice, so the screen has to stay free for a while.
+    // Somebody new reads the short help first, however late it comes. Then a tap ends the flight to your home, and the screen has to stay free for a while.
     let free = 0;
     await expect.poll(async () => {
+      if (await help.isVisible()) await help.tap();
       const flying = await page.locator("#opening").isVisible();
       if (flying) await page.touchscreen.tap(width / 2, height / 3);
       free = !flying && await page.locator("#dock .dock-key").count() === 5 ? free + 1 : 0;
@@ -338,6 +385,11 @@ there.each([[390, 780], [780, 390]])("a finger opens every window of the war on 
     }, { timeout: 45_000, interval: 500 }).toBeGreaterThan(6);
     // Whatever that tap opened. The buttons hide behind a window, and are back when it closes.
     if (await page.locator("#card .close").isVisible()) await page.locator("#card .close").tap({ timeout: 3000 }).catch(() => {});
+    // Nobody has to choose a leader before they saw the map. The first tap only looks at one, the second button decides.
+    await page.getByRole("button", { name: "Choose your leader" }).tap();
+    await leader.tap();
+    await page.getByRole("button", { name: /^Lead with/ }).tap();
+    await page.locator("#panel").waitFor({ state: "hidden" });
     for (const name of ["fleets", "ideas", "wonders", "trade", "empire"]) {
       await page.locator(`.dock-key.${name}`).waitFor();
       const box = await page.locator(`.dock-key.${name}`).boundingBox();
@@ -387,14 +439,17 @@ there.each(all)("%s opens, starts a match and draws it without errors", async (i
 there.each(all)("%s works on an Android phone", async (id) => {
   const device = await browser!.newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 }), { page, errors } = await visit(device, pageOf(id));
   // The bots of the test before this one may still be playing.
-  const stop = page.getByRole("button", { name: "End match for everyone" });
-  if (await stop.isVisible()) { await stop.tap(); await page.getByRole("button", { name: "Sure? Press again" }).tap(); }
+  const cog = page.getByRole("button", { name: "For the host" });
+  if (!await page.getByRole("button", { name: "Start match" }).isVisible() && await cog.isVisible()) { await cog.tap(); await page.getByRole("button", { name: "End match for everyone" }).tap(); await page.getByRole("button", { name: "Sure? Press again" }).tap(); }
   await page.getByRole("button", { name: "Start match" }).waitFor();
   /** What sticks out of the screen, and which round buttons are on top of each other. */
   const wrong = () => page.evaluate(() => {
     const shown = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() })).filter(({ r }) => r.width);
-    const round = shown(".act, .stick"), out = [...round, ...shown(".gh-card:not(.fold) .gh-ready, #menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < 0 || r.right > innerWidth).map((b) => `${b.name} sticks out`);
-    for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < 0 || b.r.bottom > innerHeight) out.push(`${b.name} is below the screen`);
+    // In practice the game is in a window, and everything of the game has to be inside that.
+    const root = document.documentElement, screen = { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight }, box = root.classList.contains("framed") ? document.body.getBoundingClientRect() : screen;
+    const round = shown(".act, .stick"), out = [...round, ...shown(".gh-card:not(.fold) .gh-ready, #menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < box.left - 1 || r.right > box.right + 1).map((b) => `${b.name} sticks out`);
+    for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < box.top - 1 || b.r.bottom > box.bottom + 1) out.push(`${b.name} is below the screen`);
+    for (const b of shown("#practice button")) if (b.r.left < 0 || b.r.top < 0 || b.r.right > screen.right || b.r.bottom > screen.bottom) out.push(`${b.name} is not on the screen`);
     round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
     return out;
   });
@@ -416,11 +471,20 @@ there.each(all)("%s works on an Android phone", async (id) => {
   await page.locator("#menu .big").tap();
   await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
   await page.waitForTimeout(1500);
-  for (const size of [upright, sideways]) {
-    await page.setViewportSize(size); await page.waitForTimeout(800);
-    expect(await wrong()).toEqual([]);
-    await page.screenshot({ path: `test-results/${id}-phone-${size === upright ? "upright" : "sideways"}.png` });
+  const both = async (name: string) => {
+    for (const size of [upright, sideways]) {
+      await page.setViewportSize(size); await page.waitForTimeout(800);
+      expect(await wrong()).toEqual([]);
+      await page.screenshot({ path: `test-results/${id}-${name}-${size === upright ? "upright" : "sideways"}.png` });
+    }
+  };
+  // Somebody new practises first, and says when that is enough.
+  const ready = page.getByRole("button", { name: /^I'm ready/i });
+  if (await ready.isVisible()) {
+    await both("practice"); await ready.tap();
+    await page.locator("#practice").waitFor({ state: "hidden", timeout: 20_000 });
   }
+  await both("phone");
   expect(await page.evaluate(() => document.body.classList.contains("touch"))).toBe(true);
   expect(errors).toEqual([]);
   await device.close();
@@ -513,6 +577,43 @@ there("the war goal uses the real place when a phone pins your portrait beside t
     expect(result).toEqual({ mine: "4th", rivals: ["0"], places: ["1", "2", "2", "4"] });
   } finally { await page.close(); }
 }, 30_000);
+
+there("the map of a war starts whole again after a battle, and shows a ring for every planet in the list", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1280, height: 720 } });
+  try {
+    await page.route("**/map-test", (route) => route.fulfill({ contentType: "text/html", body: `<canvas id="game"></canvas>
+      <script type="module">
+        import { loadModels } from "/core/client/models.ts";
+        import { WarView } from "/games/war/client/view.ts";
+        import { Campaign } from "/games/war/campaign.ts";
+        import { Finale } from "/games/war/finale.ts";
+        import { defaultContent } from "/games/war/library.ts";
+        await loadModels();
+        Object.assign(window, { WarView, Campaign, Finale, defaultContent });
+      </script>` }));
+    await page.goto(url + "/map-test");
+    await page.waitForFunction(() => "WarView" in window, undefined, { timeout: 30_000 });
+    const result = await page.evaluate(() => {
+      const { WarView, Campaign, Finale, defaultContent } = window as any, colors = ["#ff6b6b", "#4cc9f0", "#ffd166", "#80ed99", "#c77dff", "#ff9f1c"];
+      const view = new WarView(document.querySelector("canvas")), { skins } = defaultContent(), ids = colors.map((_, i) => `p${i}`), people = Object.fromEntries(ids.map((id, i) => [id, { name: id, color: i, skin: "", bot: true }]));
+      const war = (seed: number) => Campaign.start(() => seed, ids.map((id) => [id]), { chapters: 1, turns: 1, economy: false }), seen = (c: any, stage: string) => ({ stage, war: c.state, people, here: ids, chosen: [], go: [], choices: {}, flights: [], offers: [], round: null, last: null });
+      const front = (c: any) => ({ ...structuredClone(Finale.from(() => 0.5, c, 60).state), pause: 0 }), show = (c: any, f: any, stage: string, reach: number[] = []) => { view.update(seen(c, stage), f, colors, skins, Object.fromEntries(ids.map((id, i) => [id, colors[i]])), { side: 0, reach: new Set(reach), mine: -1, selected: -1, targets: new Set(), routes: [] }); view.render(0.05); };
+      const homes = () => [...view.places()].filter((p: any) => p.i < 0).map((p: any) => `${p.x.toFixed(2)} ${p.z.toFixed(2)}`), planets = () => [...view.places()].filter((p: any) => p.i >= 0).length;
+      const one = war(0.2), eaten = front(one); show(one, front(one), "finale"); const before = homes();
+      for (const i of [0, 1, 2]) eaten.nodes[i].gone = true;
+      show(one, eaten, "finale"); const left = planets();
+      const two = war(0.2); for (const x of two.state.sides) x.seat = (x.seat + 1) % 6; show(two, front(two), "finale");
+      const again = { planets: planets(), moved: homes().every((h, i) => h !== before[i]), taps: [0, 1, 2].map((i) => { const at = view.screen(i); return view.pick(at.x, at.y); }) };
+      // Rings: how many the graphics card draws, after a turn that began with fewer.
+      const gl = view.renderer.getContext(), draw = gl.drawElementsInstanced.bind(gl); let drawn = 0;
+      gl.drawElementsInstanced = (...a: any[]) => { if (drawing) drawn = a[4]; draw(...a); };
+      let drawing = false; view.rings.mesh.onBeforeRender = () => { drawing = true; }; view.rings.mesh.onAfterRender = () => { drawing = false; };
+      const three = war(0.2), rings = [[0], [0, 1, 2, 3, 4, 5, 6, 7], [0, 1]].map((reach) => { drawn = 0; show(three, null, "choose", reach); return drawn; });
+      return { all: one.state.planets.length, left, again, rings };
+    });
+    expect(result).toEqual({ all: result.all, left: result.all - 3, again: { planets: result.all, moved: true, taps: [0, 1, 2] }, rings: [1, 8, 2] });
+  } finally { await page.close(); }
+}, 60_000);
 
 there("a full phone scoreboard leaves the clock, tip and play area usable", async () => {
   const page = await browser!.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });

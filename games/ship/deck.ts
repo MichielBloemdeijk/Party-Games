@@ -89,14 +89,22 @@ export function spots(d: Deck, r = 0.36): [number, number][] {
   return out;
 }
 
-/** Where somebody comes in: close to this place, and with the longest clear view into the ship instead of a nose against the wheel. */
-export function foyer(d: Deck, x: number, y: number): [x: number, y: number, aim: number] | null {
-  const long = (px: number, py: number, a: number): number => { let l = 0; while (l < 7 && isFree(d, px + Math.cos(a) * (l + 0.3), py + Math.sin(a) * (l + 0.3), 0.2)) l += 0.3; return l; };
+type Spot = readonly [x: number, y: number];
+/** How nice it is to stand here and look this way: far, and to both sides. Somebody else in front of you is a wall too. */
+function sight(d: Deck, x: number, y: number, a: number, people: readonly Spot[]): number {
+  const long = (q: number): number => { let l = 0; while (l < 7) { const px = x + Math.cos(q) * (l + 0.3), py = y + Math.sin(q) * (l + 0.3); if (!isFree(d, px, py, 0.2) || people.some(([u, v]) => Math.hypot(u - px, v - py) < 0.5)) break; l += 0.3; } return l; };
+  return long(a) + 0.6 * (Math.min(3, long(a - 0.45)) + Math.min(3, long(a + 0.45)));
+}
+const WAYS = Array.from({ length: 16 }, (_, i) => (i * Math.PI) / 8);
+/** The best way to look from a place. */
+export function outlook(d: Deck, x: number, y: number, people: readonly Spot[] = []): number { let best = 0, most = -1; for (const a of WAYS) { const k = sight(d, x, y, a, people); if (k > most) { most = k; best = a; } } return best; }
+/** Where somebody comes in: close to this place, not against anybody, and with the longest clear view into the ship instead of a nose against the wheel. */
+export function foyer(d: Deck, x: number, y: number, people: readonly Spot[] = []): [x: number, y: number, aim: number] | null {
   const all: { at: [number, number, number]; k: number }[] = [], rooms = [...d.rooms.values()].map(([, r]) => r);
   for (const [px, py] of spots(d, 0.42)) {
     const off = Math.hypot(px - x, py - y);
-    if (off > 2.2) continue;
-    for (let i = 0; i < 16; i++) { const a = (i * Math.PI) / 8, k = long(px, py, a) + 0.6 * (Math.min(3, long(px, py, a - 0.45)) + Math.min(3, long(px, py, a + 0.45))) - off * 0.6; all.push({ at: [px, py, a], k }); }
+    if (off > 2.2 || people.some(([u, v]) => Math.hypot(u - px, v - py) < 1.2)) continue;
+    for (const a of WAYS) all.push({ at: [px, py, a], k: sight(d, px, py, a, people) - off * 0.6 });
   }
   // Never in a pocket behind the furniture.
   return all.sort((a, b) => b.k - a.k).find((q) => reach(rooms, d.blocks, [q.at[0], q.at[1]], 0.34, 3).size === rooms.length)?.at ?? null;

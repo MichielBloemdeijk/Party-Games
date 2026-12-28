@@ -3,7 +3,7 @@ import { think } from "../bots.ts";
 import { copyDraft } from "../drafts.ts";
 import { planAhead } from "../foresight.ts";
 import { defaultContent } from "../library.ts";
-import type { Mind } from "../minds.ts";
+import type { Mood } from "../minds.ts";
 import type { Order, World } from "../rules.ts";
 import type { Content } from "../spec.ts";
 import { FlareSim } from "../sim.ts";
@@ -11,7 +11,7 @@ import { antiyoy } from "./antiyoy.ts";
 import { first } from "./first.ts";
 
 /** Somebody who can play: one of the rivals, or a mind, perhaps with mistakes. */
-export interface Fighter { name: string; cls?: string; mind?: Mind; plans?: number; blunder?: number; laziness?: number }
+export interface Fighter { name: string; cls?: string; mind?: Mood; plans?: number; /** Plays bolder against a single enemy, like the bots in the game. */ bold?: boolean; blunder?: number; laziness?: number }
 export interface Job { fighters: Fighter[]; level: string; seed: number; mode?: string; /** Other settings than the built-in ones. This match may change them. */ content?: Content }
 export interface Result { winner: number; /** Per fighter, 0 when the match never ended. */ place: number[]; share: number[]; rounds: number; capped: boolean; broke: number[]; built: Record<string, number>[] }
 
@@ -39,7 +39,7 @@ export function play({ fighters, level, seed, mode = "conquest", content = defau
       if (!d || !s.players.get(id)?.alive) return;
       if (f.mind && f.plans! > 1) {
         const start = copyDraft(copy!);
-        for (const o of planAhead({ world: (x) => sim.worldOf(x), start, energyOf: (x) => s.players.get(seats[x - 1])!.energy, danger, rng: dice }, d, n + 1, f.mind, f.plans!)) if (sim.order(id, o) && o.k === "build") built[Number(id)][o.what] = (built[Number(id)][o.what] ?? 0) + 1;
+        for (const o of planAhead({ world: (x) => sim.worldOf(x), start, energyOf: (x) => s.players.get(seats[x - 1])!.energy, danger, rng: dice }, d, n + 1, f.bold ? sim.mood(n + 1, f.mind) : f.mind, f.plans!)) if (sim.order(id, o) && o.k === "build") built[Number(id)][o.what] = (built[Number(id)][o.what] ?? 0) + 1;
         return;
       }
       for (let k = 0; k < 70; k++) {
@@ -53,6 +53,6 @@ export function play({ fighters, level, seed, mode = "conquest", content = defau
     sim.tick(0.001);
     fighters.forEach((_, n) => { share[n] += s.players.get(String(n))!.kos / 100; });
   }
-  const left = fighters.map((_, n) => n).filter((n) => s.players.get(String(n))!.alive);
-  return { place: fighters.map((_, n) => places.get(String(n)) ?? 0), winner: left.length === 1 ? left[0] : -1, share: share.map((v) => v / rounds), rounds, capped, broke, built };
+  const place = fighters.map((_, n) => places.get(String(n)) ?? 0), first = place.filter((p) => p === 1).length;
+  return { place, winner: first === 1 ? place.indexOf(1) : -1, share: share.map((v) => v / rounds), rounds, capped, broke, built };
 }

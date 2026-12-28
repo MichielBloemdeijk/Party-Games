@@ -86,6 +86,8 @@ export class View {
   private thin(): void { thin(this.root, [1, 0.7, 0.45, 0.3, 0.15][this.quality]); }
   get quality(): number { return this.studio.film.step; }
 
+  /** Is the round that you see now only practice? */
+  practice = false;
   /** Builds the stage of another minigame, and once more when the models are here. */
   private setStage(state: PartyState, content: Content): void {
     const mode = content.modes[state.mode] ?? Object.values(content.modes)[0], key = [mode.game, state.mode, mode.floorColor, mode.edgeColor, mode.skyColor, MODELS.ready].join();
@@ -103,7 +105,7 @@ export class View {
     this.dust = `#${new THREE.Color(mode.floorColor).lerp(new THREE.Color("#f4ead8"), 0.35).getHexString()}`;
     this.stage = new STAGES[mode.game](this.root, {
       fx: this.fx, marks: this.marks, me: this.me, mobile: this.mobile || software,
-      state: () => this.state, content: () => this.content, mode: () => this.content.modes[this.state.mode],
+      practice: () => this.practice, state: () => this.state, content: () => this.content, mode: () => this.content.modes[this.state.mode],
       actor: (id) => this.actors.get(id), color: (id) => colorOf(this.state.players.get(id)), near: (x, y) => this.near(x, y),
     });
     this.setLight(this.stage.mood ?? LIGHT[mode.game] ?? ["plain"], mode.skyColor);
@@ -322,6 +324,30 @@ export class View {
     return best;
   }
 
+  /** How far the picture moved to the side, up and back, so that a ghost sees everybody. */
+  private wider = new THREE.Vector3();
+  /** Out of the game you still want to see how it ends. Whoever is alive stays in the picture, and so do you: it slides, and goes back when that is not enough. */
+  private gather(state: PartyState, pos: (id: string, p: Player) => Place, dt: number, on: boolean): void {
+    const c = this.camera, w = this.wider, v = this.eye; let x = 0, y = 0, back = 0;
+    if (!on && w.lengthSq() < 1e-4) { w.set(0, 0, 0); return; }
+    c.updateMatrixWorld();
+    if (on) {
+      const half = Math.tan((c.fov / 2) * (Math.PI / 180)), wide = half * c.aspect, up = c.aspect < 1, top = up ? 1 - 2 * this.safe.y : 0.84, low = up ? 2 * (this.safe.y + this.safe.h) - 1 : 0.92, all = this.crowd; let n = 0;
+      // A ghost needs room for its ring and the thumb controls.
+      for (const [id, p] of state.players) if (p.inGame && (p.alive || id === this.me)) { const o = pos(id, p), mine = id === this.me; for (const high of [0, 2]) { v.set(o.x, o.z + high * this.content.world.main.size, o.y).applyMatrix4(c.matrixWorldInverse); all[n++] = v.x; all[n++] = v.y; all[n++] = -v.z; all[n++] = mine ? 0.75 : 1; } }
+      const fits = (s: number): boolean => {
+        let l = -1e9, r = 1e9, b = -1e9, t = 1e9;
+        for (let i = 0; i < n; i += 4) { const d = Math.max(0.1, all[i + 2] + s), k = all[i + 3]; l = Math.max(l, all[i] - 0.94 * k * wide * d); r = Math.min(r, all[i] + 0.94 * k * wide * d); b = Math.max(b, all[i + 1] - top * half * d); t = Math.min(t, all[i + 1] + low * k * half * d); }
+        x = l > r ? (l + r) / 2 : Math.max(l, Math.min(r, 0)); y = b > t ? (b + t) / 2 : Math.max(b, Math.min(t, 0));
+        return l <= r && b <= t;
+      };
+      if (!fits(0)) { let near = 0, far = c.position.length(); for (let i = 0; i < 12; i++) { const s = (near + far) / 2; if (fits(s)) far = s; else near = s; } fits((back = far)); }
+    }
+    w.lerp(this.to.set(x, y, back), 1 - Math.exp(-4 * dt));
+    c.translateX(w.x); c.translateY(w.y); c.translateZ(w.z);
+  }
+  private crowd: number[] = [];
+
   private moveCamera(state: PartyState, content: Content, pos: (id: string, p: Player) => Place, dt: number, overview: boolean): void {
     const V = content.view.main, self = state.players.get(this.me), aspect = this.camera.aspect, up = aspect < 1;
     const at = self ? pos(this.me, self) : { x: 0, y: 0, z: 0, aim: 0 }, own = this.stage!.camera(at, self, overview), free = own && "from" in own ? own : null, fov = free ? 46 : 40;
@@ -339,20 +365,13 @@ export class View {
       h = Math.min(all.d, most); y = all.z * (h / all.d);
       if (!overview && self) {
         const over = 1 - h / all.d;
-        if (self.ghost && state.phase === "playing") {
-          // Ghosts can float past the edge. Leave room for their ring and the thumb controls.
-          const follow = (v: number, span: number) => v - Math.max(-span, Math.min(span, v));
-          x = follow(at.x, half * aspect * h * 0.6);
-          y += follow(at.y, half * h * 0.5);
-        } else {
-          // A little along with you, also when everything fits: that makes the picture live.
-          const stay = (v: number, view: number, free_: number) => { const room = Math.max(0, R + 0.6 - view); return Math.max(-room, Math.min(room, v)) + v * free_; };
-          x = stay(at.x, half * aspect * h, 0.05); y += over > 0.02 ? stay(at.y, (half * h) / Math.cos(a) * 0.86, 0.03) : at.y * 0.03;
-        }
+        // A little along with you, also when everything fits: that makes the picture live.
+        const stay = (v: number, view: number, free_: number) => { const room = Math.max(0, R + 0.6 - view); return Math.max(-room, Math.min(room, v)) + v * free_; };
+        x = stay(at.x, half * aspect * h, 0.05); y += over > 0.02 ? stay(at.y, (half * h) / Math.cos(a) * 0.86, 0.03) : at.y * 0.03;
       }
     }
     // Upright, the thumbs cover the bottom and the page the top. Whoever you are stays in the box between them.
-    if (up && !free && !overview && self && state.phase !== "results") {
+    if (up && !free && !overview && self && !self.ghost && state.phase !== "results") {
       const tall = half * h, sin = Math.sin(a), cos = Math.cos(a), zAt = (v: number) => (v * tall) / (cos + v * half * sin), low = zAt(-0.22), high = zAt(0.72), side = half * aspect * h * 0.68;
       y = Math.max(at.y + low, Math.min(at.y + high, y)); x = Math.max(at.x - side, Math.min(at.x + side, x));
     }
@@ -369,6 +388,7 @@ export class View {
       // Falling is fast, so only the sideways part is smooth.
       this.camera.position.set(ax + sx, ay + sy, az); this.camera.lookAt(bx + sx, by + sy, bz);
     }
+    this.gather(state, pos, dt, !overview && !!self?.ghost && self.inGame && state.phase === "playing" && this.stage!.together && !close);
     this.compose(state, at, dt);
     this.feel.aim(this.camera, f.y);
     this.studio.film.depth = free ? 12 : sharp * (1 - close * 0.5);
@@ -390,7 +410,7 @@ export class View {
       a.hero.obj.position.set(f.x, 0.1, f.y);
       a.hero.obj.scale.setScalar(1);
       this.feel.hit(mine ? 0.12 : 0.06 * near); this.feel.kick(Math.cos(f.a), Math.sin(f.a), mine ? 0.5 : 0.2 * near);
-      if (mine) { F.shake(0.5); navigator.vibrate?.(120); }
+      if (mine) { F.shake(0.5); navigator.vibrate?.(120); play("down"); }
     }
     if (this.stage.event(f)) return;
     switch (f.k) {

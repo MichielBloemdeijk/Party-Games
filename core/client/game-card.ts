@@ -1,13 +1,13 @@
 import { LAWS } from "../shared/laws.ts";
 import type { Goal, Stake } from "../shared/round.ts";
-import { COUNT } from "../shared/match.ts";
+import { COUNT, PRACTICE } from "../shared/match.ts";
 import { el } from "./dom.ts";
 import { again, clamp, head, prizePicture, type Action, type Frame, type Free, type Someone } from "./game-bits.ts";
 import { demoFor, film } from "./game-demos.ts";
 import { sign, signFor } from "./game-signs.ts";
 import { sounds } from "./game-sounds.ts";
 import { lawCard } from "./law-cards.ts";
-import { isReady, lawsNow, sayReady } from "./session.ts";
+import { askPractice, isReady, lawsNow, now, sayReady } from "./session.ts";
 
 /** At most this many words, or it can't be read while somebody looks for their character. */
 const WORDS = 9;
@@ -20,27 +20,32 @@ export class StartCard {
   folded = false;
   private readonly crew = el("div", { className: "crew" });
   private readonly button = el("div", { className: "gh-ready" });
+  /** Everybody knows this game, but anybody can still want to practise it. */
+  private readonly try = el("button", { type: "button", className: "gh-try", hidden: true, onclick: () => { this.try.disabled = true; askPractice(); } }, "Practise first");
   private readonly wait = el("div", { className: "gh-wait" }, "Waiting for the others", el("i"), el("i"), el("i"));
-  private key = ""; private total = 0; private said = false; private pressed = true; private who = "";
+  private key = ""; private total = 0; private said = false; private who = "";
   private stuck = 0; private last = -1;
 
   constructor() {
-    // Anywhere on the card, because nobody should have to look for a button.
-    addEventListener("pointerdown", (e) => { if (this.canSay && !(e.target as HTMLElement).closest?.("button, input, select, textarea, #menu, #admin, .panel")) this.say(); });
+    // Anywhere on the card, because nobody should have to look for a button. Taking it back is only on the button itself.
+    addEventListener("pointerdown", (e) => { if (this.canSay && !(e.target as HTMLElement).closest?.("button, input, select, textarea, #menu, #admin, .panel") && (!this.said || this.button.contains(e.target as Node))) this.say(); });
+    // Enter, and never a key that you play with.
+    addEventListener("keydown", (e) => {
+      if (e.code !== "Enter" || !this.canSay || document.body.classList.contains("in-menu") || (e.target as HTMLElement).matches?.("button, input, select, textarea")) return;
+      e.preventDefault(); e.stopImmediatePropagation(); if (!e.repeat) this.say();
+    }, true);
   }
-  clear(): void { this.key = ""; this.total = 0; this.said = false; this.pressed = true; this.folded = false; this.stuck = 0; this.last = -1; this.who = ""; }
-  private get canSay(): boolean { return !this.root.hidden && !this.folded && !this.said && this.last > COUNT + 0.2; }
-  private say(): void { this.said = true; sayReady(); sounds.ready(); this.root.classList.add("said"); }
+  clear(): void { this.key = ""; this.total = 0; this.said = false; this.folded = false; this.try.disabled = false; this.stuck = 0; this.last = -1; this.who = ""; }
+  private get canSay(): boolean { return !this.root.hidden && !this.folded && this.last > COUNT + 0.2; }
+  private say(): void { this.said = !(this.said || isReady(now()?.me ?? "")); sayReady(this.said); if (this.said) sounds.ready(); else sounds.unready(); this.root.classList.toggle("said", this.said); }
 
   /** The part of the picture that nothing covers, for the camera of the game. */
   free(W: number, H: number): Free { const n = lawsNow().length * (H < 520 ? 0.2 : 0.16); return W > H ? { x: 0.6, y: 0.1 + n, w: 0.4, h: 0.66 - n } : { x: 0, y: 0.585, w: 1, h: 0.215 }; }
 
   update(f: Frame, stake: Stake | null): void {
-    // An action on the practice stage must never double as a ready vote.
-    if (f.card.interactive) {
-      if (!this.folded) { this.drop(false); this.folded = true; }
-      return;
-    }
+    // Everybody just practised, so there is nothing left to say.
+    const practice = now()?.state.practice;
+    if (f.card.interactive || practice === PRACTICE.over || practice === PRACTICE.on) { this.folded = true; this.drop(false); return; }
     this.total = Math.max(this.total, f.timer);
     const laws = lawsNow(), key = [f.card.name, f.touch, innerWidth > innerHeight, Math.min(innerWidth, innerHeight) < 520, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
     if (key !== this.key) { const first = !this.key; this.key = key; this.build(f, stake, first); }
@@ -49,9 +54,7 @@ export class StartCard {
     this.root.classList.toggle("waiting", this.stuck > 45);
     const long = this.total > COUNT + 1.5;
     if (!this.folded) {
-      const down = f.actions.some((a) => a.down);
-      if (down && !this.pressed && this.canSay) this.say();
-      this.pressed = down;
+      const offer = practice === PRACTICE.offer && this.last > COUNT + 0.5; if (this.try.hidden === offer) this.try.hidden = !offer;
       this.ready(f.people, f.me, long);
     }
     // First the card leaves, and then the count begins.
@@ -89,7 +92,7 @@ export class StartCard {
     // As big as the longest word allows, and smaller for a name of many lines.
     let lines = 1, on = 0; const longest = Math.max(7, ...words.map((w) => w.length)); for (const w of words) { if (on && on + w.length + 1 > longest + 1) { lines++; on = 0; } on += w.length + 1; }
     style.setProperty("--fit", String(Math.min(12.5 / longest, 3.1 / lines, 1.5) * (s && lines > 1 ? 0.7 : 1)));
-    this.button.replaceChildren(touch ? el("i", { className: "tap" }) : el("kbd", { className: "gh-key" }, f.actions[0]?.key ?? "Space"), el("b", {}, touch ? "Tap when ready" : "Ready?"), el("em", {}, "Ready!"));
+    this.button.replaceChildren(touch ? el("i", { className: "tap" }) : el("kbd", { className: "gh-key" }, "Enter"), el("b", {}, touch ? "Tap when ready" : "Ready?"), el("em", {}, "Ready!"));
     const first1 = acts[0], demo = card.demo ?? demoFor(first1 && (first1.sign ?? signFor(first1.label || first1.how || "")));
     root.replaceChildren(
       el("div", { className: "gh-panel back" }), el("div", { className: "gh-panel gold" }),
@@ -101,7 +104,7 @@ export class StartCard {
         el("p", { className: "goal" }, card.goal), el("p", { className: "about" }, card.tip ?? short(card.about)),
         el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...acts.map((a) => el("div", {}, keys(a, f.actions.indexOf(a)), ...(touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, tiny && a.label && (a.how ?? "").length > 20 ? a.label : a.how ?? a.label))))),
       ...(laws.length ? [el("div", { className: "gh-laws" }, ...laws.map((l) => { const by = f.people.find((p) => p.id === l.by); return lawCard(l.law, { ...(by ? { extra: head(by) } : {}), over: [l.title && l.title !== LAWS[l.law][0] ? `“${l.title}”` : "The law"] }); }))] : []),
-      el("div", { className: "gh-crew" }, this.crew, this.button), this.wait,
+      el("div", { className: "gh-crew" }, this.crew, this.button, this.try), this.wait,
     );
     root.hidden = false; root.classList.remove("gone"); root.classList.toggle("said", this.said); root.classList.toggle("fold", this.folded); root.classList.toggle("lawful", laws.length > 0); root.classList.toggle("two", laws.length > 1); this.who = "";
     // Rotating the phone or switching to touch should not hide the controls for another second.

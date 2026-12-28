@@ -41,7 +41,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   modes: {
     suns: { name: "Burning Suns", about: "Twelve rounds. The largest empire wins. Suns swell and burst, and they like big empires best.", suns: true, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },
     sides: { name: "Burning Sides", about: "Burning Suns in two teams.", suns: true, teams: 2, finalRound: 12, turnTime: 40, countdown: 5, resultsTime: 12 },
-    conquest: { name: "Last Empire" },
+    conquest: { name: "Last Empire", about: "Be the last empire, or hold 60% of the galaxy.", dominion: 60 },
     expansion: { name: "Expansion", winBy: "kos" },
     alliance: { name: "Alliances", teams: 2 },
     blitz: { name: "Blitz", winBy: "kos", koTarget: 40, turnTime: 25, timeLimit: 900 },

@@ -7,9 +7,11 @@ export type { Idea } from "./deck.ts";
 /** What can be tuned in the console. The rules themselves are further down. */
 export const SPEC = {
   world: {
-    choose: num(60, 5, 600, "Seconds to choose a planet. Nobody sees this clock, only the bell at the end"),
+    choose: num(60, 5, 600, "Seconds to choose a planet. Somebody who plays with bots only has no clock at all"),
     think: num(60, 0, 600, "Seconds more when there are resources to spend"),
-    bell: num(10, 3, 30, "Seconds of bell. It also rings as soon as everybody has chosen"),
+    warn: num(20, 5, 60, "At this many seconds before the end of a turn the clock gets clearer"),
+    bell: num(10, 3, 30, "And here everybody who did not choose yet has to be on the map"),
+    ready: num(3, 1, 30, "Seconds to the bell when everybody has ended their turn"),
     reveal: num(7, 2, 30, "Seconds to see who goes where, before the game"),
     round: num(180, 10, 900, "Seconds of a game between two turns"),
     shortRound: num(120, 10, 900, "Seconds of a game in the finale"),
@@ -39,6 +41,8 @@ export const SPEC = {
 } as const satisfies Record<string, Record<string, Field>>;
 /** Seconds left for the two reminders and the final ticks, if a fleet still needs to leave. */
 export const HOLE_ALERT = { repeat: 10, urgent: 5, ticks: 3 };
+/** How the black hole eats. `first` is how long the first planet takes in seconds, and every next one comes `next` later. The camera leans in this much, and shakes this much of its distance. */
+export const HOLE_MEAL = { tremble: 0.45, first: 1.7, next: 0.32, lean: 0.24, shake: 0.0042 };
 
 /** What you can set for a battle without a war around it. */
 const BATTLE = {

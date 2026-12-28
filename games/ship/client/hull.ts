@@ -281,7 +281,7 @@ function bow(st: Style, ends: Ends, color: string, glass: THREE.Group, live: THR
   for (const t of [0.52, 1.18, Math.PI - 1.18, Math.PI - 0.52]) { const pts = Array.from({ length: 9 }, (_, i) => { const h = LOW + ((TOP - LOW) * i) / 8, c = Math.sqrt(1 - h * h); return new THREE.Vector3(Math.cos(t) * c * NX, MID + h * NY, -Math.sin(t) * c * NZ); }); b.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 12, 0.042, 8), own)); }
   // The lamp on the tip, and two on the cheeks.
   for (const [t, h] of [[Math.PI / 2, -0.62], [0.75, -0.7], [Math.PI - 0.75, -0.7]]) { const c = Math.sqrt(1 - h * h), p: [number, number, number] = [Math.cos(t) * c * NX, MID + h * NY, -Math.sin(t) * c * NZ]; b.add(mesh(ball(0.13, 14), of("#cfd5de", "metal"), p), mesh(ball(0.1, 12), glow("#fff0c4", 1.4), [p[0] * 1.045, p[1] - 0.02, p[2] * 1.045])); }
-  const pane = group(mesh(nose(LOW, TOP, 0, Math.PI, -0.02, 4), "#ffffff")); pane.position.set(...at); pane.rotation.y = turn; glass.add(pane);
+  const pane = group(mesh(nose(LOW, TOP, 0, Math.PI, -0.02, 4), "#ffffff")); pane.children[0].userData.big = true; pane.position.set(...at); pane.rotation.y = turn; glass.add(pane);
   let does: Live | undefined;
   if (inside) {
     // The frame that you look through, the sill, and the desk.
@@ -349,12 +349,20 @@ function fuselage(base: number, color: string, far: number): THREE.Group {
   const [k, y] = at(-1.62), lid = new THREE.Shape(); for (let j = 0; j < 40; j++) { const q = (j / 40) * Math.PI * 2, c = Math.cos(q), d = Math.sin(q), e = 2 / (2 + 1.2 * k); lid[j ? "lineTo" : "moveTo"](Math.sign(c) * Math.abs(c) ** e * W * k, Math.sign(d) * Math.abs(d) ** e * B * k); }
   g.add(mesh(new THREE.ShapeGeometry(lid), own, [0, y, -1.62], [0, Math.PI, 0]), mesh(ring(0.36, 0.04, 24), steel, [0, y + 0.1, -1.63]), mesh(cyl(0.34, 0.34, 0.04, 24), hot, [0, y + 0.1, -1.63], [Math.PI / 2, 0, 0]));
   g.add(mesh(ball(0.085, 12), glow("#fff0c4", 1.5), [0, at(far)[1], far + 0.02]));
-  // Warm slits that you see from far away.
-  for (const s of [-1, 1]) for (const z of [-0.62, 0, 0.62]) g.add(mesh(board(0.46, 0.2, 0.02, 0.01, 0.09), glow("#ffd08a", 1.15), [s * (W - 0.005), base + 0.68, z], [0, s * Math.PI / 2, 0]), mesh(ring(0.13, 0.03, 16), hot, [s * (W - 0.005), base + 0.68, z], [0, Math.PI / 2, 0], [1.95, 1, 1]));
   // Two round lamps under the nose, like the eyes of a train.
   for (const s of [-1, 1]) { const z = neck + 0.42, x = s * W * at(z)[0] * 0.93; g.add(mesh(cyl(0.15, 0.17, 0.2, 18), steel, [x, base + 0.5, z], [Math.PI / 2, 0, 0]), mesh(ball(0.125, 14), glow("#fff3cf", 1.4), [x, base + 0.5, z + 0.09], [0, 0, 0], [1, 1, 0.5])); }
   return g;
 }
+/** How the big glass looks from outside: clear in the middle, and bright along the edge, with the light of a lamp in it. From inside it is not there, so nobody looks through it. */
+const SHEEN = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+  vertexShader: "varying vec3 n, v; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); n = normalize(normalMatrix * normal); v = normalize(-p.xyz); gl_Position = projectionMatrix * p; }",
+  fragmentShader: `varying vec3 n, v; void main() {
+    vec3 q = normalize(n); float edge = pow(1.0 - clamp(dot(q, normalize(v)), 0.0, 1.0), 2.2), spot = smoothstep(0.955, 0.975, dot(q, normalize(vec3(-0.5, 0.62, 0.6))));
+    gl_FragColor = vec4(mix(vec3(0.36, 0.7, 0.86), vec3(0.93, 0.98, 1.0), clamp(edge + spot, 0.0, 1.0)), clamp(0.2 + edge * 0.6 + spot * 0.5, 0.0, 0.85));
+    #include <tonemapping_fragment>
+    #include <colorspace_fragment>
+  }` });
+SHEEN.userData.keep = true;
 function roof(part: string, st: Style, color: string, glass: THREE.Group, has: (dx: number, dy: number) => boolean, inside: boolean, live: THREE.Group, front: readonly [number, number] | null): Live | undefined {
   const g = live.userData.top as THREE.Group, def = partOf(part), tall = def.dome, D = ROOF - H, { wall: hull, brow: own } = paint(color), up = tone(st.up, 1.25, 0.6), wide = part === "bridge" ? 1.14 : 1.12;
   /** The whole square, round where the ship has a corner. */
@@ -394,10 +402,13 @@ function roof(part: string, st: Style, color: string, glass: THREE.Group, has: (
     return undefined;
   }
   if (tall) {
-    g.add(mesh(ring(1.16, 0.09, 36), own, [0, ROOF + 0.02, 0], [Math.PI / 2, 0, 0], [1, 1, 1.2]), mesh(ring(1.12, 0.05, 36), of(st.trim, st.trimFab), [0, H - 0.01, 0], [Math.PI / 2, 0, 0]), mesh(ring(1.12, 0.035, 36), of("#cfd5de", "metal"), [0, ROOF + tall, 0], [Math.PI / 2, 0, 0]));
-    for (let i = 0; i < 6; i++) { const q = (i * Math.PI) / 3, ribs = Array.from({ length: 8 }, (_, k) => { const t = (k / 7) * Math.PI / 2; return new THREE.Vector3(Math.cos(q) * Math.cos(t) * 1.13, ROOF + tall + Math.sin(t) * 1.13, Math.sin(q) * Math.cos(t) * 1.13); }); g.add(mesh(cyl(0.024, 0.024, tall, 6), of("#cfd5de", "metal"), [Math.cos(q) * 1.13, ROOF + tall / 2, Math.sin(q) * 1.13]), mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(ribs), 8, 0.024, 6), of("#cfd5de", "metal"))); }
-    g.add(mesh(ball(0.1, 12), own, [0, ROOF + tall + 1.15, 0]));
-    glass.add(mesh(new THREE.CylinderGeometry(1.12, 1.12, tall, 24, 1, true), "#ffffff", [0, ROOF + tall / 2, 0]), mesh(new THREE.SphereGeometry(1.12, 24, 8, 0, Math.PI * 2, 0, Math.PI / 2), "#ffffff", [0, ROOF + tall, 0]));
+    // A cockpit: a wall with a band around it, and few but thick ribs in the colour of the ship. Thin steel ones made a birdcage of it.
+    const wall = 0.3, turned = (l: readonly (readonly [number, number])[], m: THREE.Material) => g.add(mesh(new THREE.LatheGeometry(l.map(([r, y]) => new THREE.Vector2(r, y)), 36), m, [0, ROOF, 0]));
+    turned([[1.34, 0], [1.3, 0.05], [1.2, 0.1], [1.18, wall], [1.08, wall], [1.08, -0.02]], hull); turned([[1.195, 0.13], [1.215, 0.15], [1.215, 0.22], [1.195, 0.24]], of(accent(color), "hull"));
+    g.add(mesh(ring(1.13, 0.075, 36), own, [0, ROOF + wall, 0], [Math.PI / 2, 0, 0]), mesh(ring(1.12, 0.05, 36), of(st.trim, st.trimFab), [0, H - 0.01, 0], [Math.PI / 2, 0, 0]), mesh(ring(1.12, 0.055, 36), own, [0, ROOF + tall, 0], [Math.PI / 2, 0, 0]));
+    for (let i = 0; i < 4; i++) { const q = ((i + 0.5) * Math.PI) / 2, rib = [new THREE.Vector3(Math.cos(q) * 1.12, ROOF + wall, Math.sin(q) * 1.12), ...Array.from({ length: 7 }, (_, k) => { const t = (k / 6) * Math.PI / 2; return new THREE.Vector3(Math.cos(q) * Math.cos(t) * 1.12, ROOF + tall + Math.sin(t) * 1.12, Math.sin(q) * Math.cos(t) * 1.12); })]; g.add(mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rib, false, "centripetal"), 12, 0.05, 7), own)); }
+    g.add(mesh(cyl(0.2, 0.26, 0.08, 18), own, [0, ROOF + tall + 1.12, 0]), mesh(ball(0.1, 12), glow("#fff0c4", 1.4), [0, ROOF + tall + 1.2, 0]));
+    const pane = mesh(new THREE.LatheGeometry([[1.1, wall], ...Array.from({ length: 9 }, (_, i) => { const t = (i / 8) * Math.PI / 2; return [Math.max(0.001, Math.cos(t) * 1.1), tall + Math.sin(t) * 1.1]; })].map(([r, y]) => new THREE.Vector2(r, y)), 28), "#ffffff", [0, ROOF, 0]); pane.userData.big = true; glass.add(pane);
     // Bulbs around the hole, like around the mirror of a star.
     if (inside) for (let i = 0; i < 10; i++) { const q = (i / 10) * Math.PI * 2; g.add(mesh(cyl(0.035, 0.045, 0.04, 10), of(BRASS, "metal"), [Math.cos(q) * 1.27, H - 0.02, Math.sin(q) * 1.27]), mesh(ball(0.038, 10), glow(st.lamp, 1.5), [Math.cos(q) * 1.27, H - 0.06, Math.sin(q) * 1.27])); }
   } else {
@@ -465,8 +476,10 @@ export function shell(r: Pick<Room, "part" | "x" | "y" | "color" | "look"> & { t
   top.add(ground(st, color, inside, rnd));
   if (inside) { const a = DECOR[r.part]?.(top, live), b = THEME_DECOR[r.theme ?? 0]?.(top, live, (dx, dy) => has(r.x + dx, r.y + dy), rnd); if (a) does.push(a); if (b) does.push(b); }
   if (inside && r.part !== "bridge" && !partOf(r.part).dome) does.push(pendant(live, st, r.theme ?? 0, rnd));
+  let glassy: THREE.Mesh | undefined; const big = glass.children.flatMap((o) => (o.userData.big ? [o] : o.children.filter((q) => q.userData.big))) as THREE.Mesh[];
+  if (big.length) { glass.updateWorldMatrix(true, true); const one = new THREE.Mesh(mergeGeometries(big.map((o) => { const q = o.geometry.clone().applyMatrix4(o.matrixWorld); q.deleteAttribute("uv"); return q; })), SHEEN); one.renderOrder = 2; glassy = one; }
   const skin = melt(skins).map(solidMesh), still = [...[...melt(walls, { look: r.look || undefined }), ...melt(top)].map(solidMesh), ...skin], panes = melt(glass, { look: "pane" }).map(solidMesh);
-  obj.add(...still, ...panes, live);
+  obj.add(...still, ...panes, live); if (glassy) obj.add(glassy);
   // A few flat walls with the same holes throw the shadow of the whole room.
   if (inside) { for (const m of still) m.castShadow = false; obj.add(shade(r, has)); }
   return { obj, still, glass: panes, does, skin };
@@ -570,17 +583,21 @@ function rocket(g: THREE.Group, rooms: readonly { x: number; y: number; part?: s
   for (const [a, k] of [[[0.42, 1.75], [Math.PI - 0.42, 1.75], [-Math.PI / 2, 1.05]], [[0.36, 1.55], [Math.PI - 0.36, 1.55], [-0.8, 1.2], [Math.PI + 0.8, 1.2]], [[0.2, 1.7], [Math.PI - 0.2, 1.7], [-Math.PI / 2, 1.2]]][LIVERY.fins]) { const out = new THREE.Vector3(Math.cos(a), Math.sin(a), 0); fin(new THREE.Vector3(x, KY, back + 0.95).addScaledVector(out, KR - 0.12), out, k); }
   return new THREE.Vector4(x, KY, back - 1.35, 2.1);
 }
-/** The name of the ship, painted on both sides of the big rocket, and lit. */
+/** The name of the ship, lit: on both sides of the tower, and on the big rocket where no room or booster hangs in front of it. One shape, so one thing to draw. */
 export function nameOn(rooms: readonly { x: number; y: number; part?: string }[], name: string, color: string): THREE.Mesh[] {
   if (!name || !rooms.length) return [];
-  const { x, back, front } = spineOf(rooms), c = document.createElement("canvas"), g = c.getContext("2d")!, text = name.toUpperCase().slice(0, 14); c.height = 160; g.font = "900 128px 'Avenir Next', 'Trebuchet MS', system-ui, sans-serif"; c.width = Math.ceil(g.measureText(text).width) + 60;
-  Object.assign(g, { font: "900 128px 'Avenir Next', 'Trebuchet MS', system-ui, sans-serif", textAlign: "center", textBaseline: "middle", lineJoin: "round" }); g.lineWidth = 22; g.strokeStyle = "#fff6e2"; g.strokeText(text, c.width / 2, 86); g.fillStyle = tone(color, 0.62, 1.2); g.fillText(text, c.width / 2, 86);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), long = Math.min(front - back - 3.2, (c.width / c.height) * 0.78), q = (long / (c.width / c.height)) / KR;
-  return [-1, 1].map((s) => {
-    const o = new THREE.CylinderGeometry(KR + 0.02, KR + 0.02, long, 10, 1, true, -q / 2, q), uv = o.attributes.uv; for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, s > 0 ? 1 - v : v, s > 0 ? u : 1 - u); }
+  const { x, back, front } = spineOf(rooms), bridge = rooms.find((r) => r.part === "bridge"), bow = bridge && bowOf(bridge, (x, y) => rooms.some((r) => r.x === x && r.y === y)), c = document.createElement("canvas"), g = c.getContext("2d")!, text = name.toUpperCase().slice(0, 14); c.height = 160; g.font = "900 128px 'Avenir Next', 'Trebuchet MS', system-ui, sans-serif"; c.width = Math.ceil(g.measureText(text).width) + 60;
+  Object.assign(g, { font: "900 128px 'Avenir Next', 'Trebuchet MS', system-ui, sans-serif", textAlign: "center", textBaseline: "middle", lineJoin: "round" }); g.lineWidth = 22; g.strokeStyle = "#fff6e2"; g.strokeText(text, c.width / 2, 86); g.fillStyle = tone(color, 0.5, 1.2); g.fillText(text, c.width / 2, 86);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), k = c.width / c.height, all: THREE.BufferGeometry[] = [];
+  for (const s of [-1, 1]) {
+    if (bridge) { const w = Math.min(1.86, k * 0.56), o = new THREE.PlaneGeometry(w, w / k).rotateY(s * Math.PI / 2).translate(s * 1.615, ROOF + 0.6, -0.1).rotateY(bow ? Math.atan2(bow[0], bow[1]) : 0); all.push(o.translate(bridge.x * C, 0, bridge.y * C)); }
+    if (rooms.some((r) => Math.sign(r.x - x / C) === s)) continue;
+    const long = Math.min(front - back - 3.2, k * 0.78), q = long / k / KR, o = new THREE.CylinderGeometry(KR + 0.02, KR + 0.02, long, 10, 1, true, -q / 2, q), uv = o.attributes.uv; for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, s > 0 ? 1 - v : v, s > 0 ? u : 1 - u); }
     // The middle of the piece looks to +z: lay it along the ship, and turn it to its side, a little up.
-    o.rotateX(Math.PI / 2).rotateZ(s > 0 ? Math.PI / 2 : -Math.PI / 2); const w = new THREE.Mesh(o, m); w.position.set(x, KY, (back + front) / 2 + 0.1); w.rotation.z = -s * 0.1; w.renderOrder = 1; return w;
-  });
+    all.push(o.rotateX(Math.PI / 2).rotateZ(s > 0 ? Math.PI / 2 : -Math.PI / 2).rotateZ(-s * 0.1).translate(x, KY, (back + front) / 2 + 0.1));
+  }
+  if (!all.length) return [];
+  const w = new THREE.Mesh(mergeGeometries(all), m); w.renderOrder = 1; return [w];
 }
 export function trimmings(rooms: readonly { x: number; y: number; part?: string }[], color: string): { still: THREE.Mesh[]; jets: THREE.Vector4[] } {
   const g = new THREE.Group(), jets: THREE.Vector4[] = [], own = of(color, "hull"), hot = of(accent(color), "hull"), cream = of(CREAM, "hull"), steel = of("#b9c1cd", "metal"), dark = of("#3a4056", "metal"), has = (x: number, y: number) => rooms.some((r) => r.x === x && r.y === y);

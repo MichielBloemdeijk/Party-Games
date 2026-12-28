@@ -1,7 +1,7 @@
 /* Launch routes and the short flight times belong to the same selection. */
 .mark.arrival {
-  color: #281803; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; text-shadow: none;
-  background: var(--gold); border: 1px solid #fff9d1; box-shadow: 0 0 0 2px #402642, 0 2px 8px #000b;
+  color: #0b1030; font-weight: 900; line-height: 1.15; font-variant-numeric: tabular-nums; text-shadow: none;
+  background: #f6fbff; border: 1px solid #fff; box-shadow: 0 0 0 2px #0b1030, 0 2px 8px #000b;
   min-width: 27px; padding: 2px 4px; border-radius: 6px;
 }
 .mark.arrival.late { background: #fd9077; border-color: #ffd2be; }
@@ -93,3 +93,5 @@ body:not(.fight) .dispatch, body.helm .dispatch { display: none; }
 @media (max-width: 700px) and (max-height: 520px) {
   #bar .key-list { display: none; }
 }
+/* Whose ships these are, in their own shape: colours alone are not enough. */
+.army .who { display: grid; place-items: center; align-self: stretch; margin: -1px 0 -1px -3px; padding: 0 3px; color: var(--own); background: #0b0e1a; border-radius: 5px 0 0 5px; font-size: 11px; } .army .who .crest-of { width: 11px; height: 11px; filter: none; }

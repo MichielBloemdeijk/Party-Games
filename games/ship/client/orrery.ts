@@ -110,6 +110,6 @@ export class Orrery {
     }
     this.top.rotation.y = t * 0.26;
     this.orbit.rotation.y = t * 0.84;
-    this.obj.position.y = 1.34 + Math.sin(t * 1.5) * 0.018;
+    this.obj.position.y = 1.26 + Math.sin(t * 1.5) * 0.018;
   }
 }

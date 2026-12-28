@@ -1,3 +1,4 @@
+import type { Boost, Plus } from "./campaign.ts";
 import type { Kind } from "./map.ts";
 
 /** Everything you can pick, meet or build in a war: only names, texts and amounts. What they do is in campaign.ts. Every picture has the same name as what is here. */
@@ -148,3 +149,8 @@ export const sectorName = (region: number): string => SECTORS[region % SECTORS.l
 export const FLEET_NAMES = ["Soggy Biscuits", "Team Pyjama", "Flying Forks", "Angry Ducks", "Loose Screws", "Bad Parkers", "Night Snacks", "Left Shoes", "Big Spoons", "Tiny Terrors", "Mild Sauce", "Hot Potatoes", "Nap Squad", "Wet Towels", "Lost Luggage", "Second Lunch", "Loud Chewers", "Broken Umbrellas", "Free Samples", "Odd Socks", "Cold Pizza", "Late Again", "No Refunds", "Garden Gnomes"] as const;
 export const fleetName = (n: number): string => FLEET_NAMES[n % FLEET_NAMES.length];
 export const RANKS = ["Rookies", "Veterans", "Heroes", "Legends"] as const;
+
+/** What makes somebody count better or worse at a planet than their place in the game. */
+export const BOOSTS: Record<Boost, string> = { fleet: "fleet", claim: "claim", tech: "technology", leader: "leader", size: "big empire" };
+/** "+2 places: fleet and leader", so that a result never contradicts the game without saying why. */
+export const plusText = ({ n, from }: Plus): string => `${n > 0 ? "+" : "−"}${Math.abs(n)} ${Math.abs(n) === 1 ? "place" : "places"}${from.length ? `: ${from.map((b) => BOOSTS[b]).join(from.length > 2 ? ", " : " and ")}` : ""}`;
