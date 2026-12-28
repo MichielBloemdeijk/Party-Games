@@ -41,7 +41,9 @@ export class Hud {
   constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); $("hud").append(...this.worth, this.grip, this.yell, this.board); }
 
   private pop(at: { x: number; y: number }, text: string, color: string, big = false): void {
-    const e = el("b", { className: big ? "pop big" : "pop" }, text); e.style.left = `${at.x.toFixed(0)}px`; e.style.top = `${at.y.toFixed(0)}px`; e.style.color = color; $("pops").append(e); setTimeout(() => e.remove(), 900);
+    // Never over the words at the top.
+    const low = innerHeight > innerWidth && !$("shout").hidden ? $("shout").getBoundingClientRect().bottom + 18 : 0;
+    const e = el("b", { className: big ? "pop big" : "pop" }, text); e.style.left = `${at.x.toFixed(0)}px`; e.style.top = `${Math.max(low, at.y).toFixed(0)}px`; e.style.color = color; $("pops").append(e); setTimeout(() => e.remove(), 900);
   }
   private say(name: string, color: string, text: string, small: string, seconds: number): void {
     const e = $("shout"); e.hidden = false; e.style.setProperty("--who", color); e.replaceChildren(el("b", {}, name), el("span", {}, text), ...(small ? [el("small", {}, small)] : [])); e.classList.remove("new"); void e.offsetWidth; e.classList.add("new"); this.shoutFor = seconds;
@@ -109,7 +111,7 @@ export class Hud {
     if (own && show) { const s = view.spots.get(me); if (s) this.grip.style.transform = `translate(${s.x.toFixed(1)}px, ${(s.y + 10).toFixed(1)}px) translate(-50%, 0)`; (this.grip.firstElementChild as HTMLElement).style.width = `${Math.round(own.grip * 100)}%`; this.grip.classList.toggle("low", own.grip < 0.35); if (own.held && own.grip < 0.4 && (this.sweat -= dt) < 0) { this.sweat = 0.16; tone("sweat", 0.6); } }
     if ((this.shoutFor -= dt) < 0 || !live) $("shout").hidden = true;
     if ((this.yelling -= dt) < 0 || !live) this.yell.hidden = true;
-    else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2; this.yell.style.transform = `translate(${Math.max(half + 6, Math.min(innerWidth - half - 6, s.x)).toFixed(1)}px, ${s.y.toFixed(1)}px) translate(-50%, -100%)`; }
+    else { const s = view.onScreen(state.long / 2 + 0.6, state.wide * -0.32, 1.75), half = this.yell.offsetWidth / 2, under = view.upright ? $("shout").getBoundingClientRect().bottom + this.yell.offsetHeight + 4 : 0; this.yell.style.transform = `translate(${Math.max(half + 6, Math.min(innerWidth - half - 6, s.x)).toFixed(1)}px, ${Math.max(under, s.y).toFixed(1)}px) translate(-50%, -100%)`; }
     this.between(state, rides, live, rehearsing, me);
 
     // Only what you have not done yet
@@ -122,7 +124,7 @@ export class Hud {
       else if (state.what === LIT && within >= HANDLE) { if (this.learned.press < 2) { text = `Press STOP!${key("Space")}`; bad = true; } }
       else if (own.held && own.held <= HANDLE && own.grip < 0.35 && !alarm) { text = "Your hand slips!"; bad = true; }
       else if (this.learned.drive < 1) text = "Run to the wheel, and stay close";
-      else if (state.what === LIT && this.learned.press < 1) text = "Somebody will press STOP. Be first?";
+      else if (state.what === LIT && this.learned.press < 1) text = "STOP lights up. Be first!";
     }
     // Nobody reads the same line for long.
     if (text && !bad) { const n = (this.told.get(text) ?? 0) + dt; this.told.set(text, n); if (n > 7) text = ""; }
