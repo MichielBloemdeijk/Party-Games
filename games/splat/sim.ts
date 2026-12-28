@@ -105,6 +105,28 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     p.maxHp = max;
   }
 
+  /** Switching live keeps the fraction of paint left, rounded down, and all outstanding waits.
+   * In elimination the shared rules already defer changes until the next round. */
+  override setClass(id: string, cls: string): void {
+    const p = this.state.players.get(id);
+    if (!p?.alive || !p.inGame || this.state.phase !== "playing" || this.mode.winBy === "last") return super.setClass(id, cls);
+    if (p.cls === cls || !Object.hasOwn(this.content.classes, cls)) return;
+    const capacity = (slot: Slot) => {
+      const w = this.content.weapons[slot.weapon];
+      return slot === p.a && w ? magazineOf(p, w, this.content.weapons[p.b.weapon], this.content.streaks.main) : w?.magazine ?? 0;
+    };
+    const { dashCd, barrierCd } = p;
+    const waits = [p.a, p.b].map((slot) => ({ slot, ammo: slot.ammo, size: capacity(slot), cd: slot.cd, reload: slot.reload }));
+    super.setClass(id, cls);
+    p.dashCd = dashCd;
+    p.barrierCd = barrierCd;
+    for (const { slot, ammo, size, cd, reload } of waits) {
+      slot.cd = cd;
+      slot.reload = reload;
+      if (size) slot.ammo = Math.floor(ammo * capacity(slot) / size);
+    }
+  }
+
   /** Fills the first weapon, after its magazine became bigger. */
   fill(p: Player): void {
     const w = this.content.weapons[p.a.weapon];
@@ -216,9 +238,9 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   private stepSlot(id: string, p: Player, slot: Slot, weapon: string, pressed: boolean, cmd: Command, dt: number): void {
     if (slot.weapon !== weapon) this.load(slot, weapon);
     const w = this.content.weapons[weapon];
+    slot.cd = Math.max(0, slot.cd - dt);
     if (!w) return;
     const scale = this.rules.cooldownScale, S = this.content.streaks.main, first = slot === p.a, size = first ? magazineOf(p, w, this.content.weapons[p.b.weapon], S) : w.magazine;
-    slot.cd = Math.max(0, slot.cd - dt);
     if (w.magazine > 0) {
       if (slot.ammo > size) slot.ammo = size;
       if (slot.reload > 0) {
@@ -314,7 +336,11 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
   /** The one way to hurt anybody. (dx, dy) is the direction of the push. */
   hurt(id: string, dx: number, dy: number, knock: number, damage: number, by: string, weapon: string, at?: { x: number; y: number; z: number }, head = false): void {
     const p = this.state.players.get(id), m = this.meta.get(id);
-    if (!p || !m || !p.alive || this.state.phase !== "playing" || p.shield > 0 || !this.canHurt(by, p)) return;
+    if (!p || !m || !p.alive || this.state.phase !== "playing" || !this.canHurt(by, p)) return;
+    if (p.shield > 0) {
+      if (by !== id) this.emit({ k: "blocked", id, by });
+      return;
+    }
     const R = this.rules, d = Math.hypot(dx, dy) || 1, push = knock * R.knockScale * R.knockDecay;
     p.vx += (dx / d) * push;
     p.vy += (dy / d) * push;
@@ -479,6 +505,8 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
         const hits: [string, Player, string][] = [];
         if (a.dashT > 0) hits.push([ida, a, idb]);
         if (b.dashT > 0) hits.push([idb, b, ida]);
+        // A dash only counts as attacking on contact. Drop both shields before a head-on hit.
+        for (const [, p] of hits) p.shield = 0;
         for (const [from, p, to] of hits) {
           const C = this.classOf(p);
           p.dashT = p.mx = p.my = 0;
