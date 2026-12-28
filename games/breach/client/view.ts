@@ -14,7 +14,7 @@ import { GreatWall } from "./greatwall.ts";
 import { Hazard, bridge } from "./hazard.ts";
 import { LampMap, lampLit, lamplight } from "./lamplight.ts";
 import { LOOKS } from "./looks/index.ts";
-import { Character, block as cutStone, many, melt, mesh, sack, small, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
+import { Character, block as cutStone, many, melt, mesh, sack, small, some, trash, type Block, type Building, type Look, type Put, type Shine } from "./looks/shapes.ts";
 import { Rock, type Stone } from "./rock.ts";
 import { Rubble } from "./rubble.ts";
 import { SKINS, skinOf } from "./skins.ts";
@@ -106,8 +106,8 @@ export class BreachView {
     const { colors } = SKINS[this.skin!], look = this.look, rock = new THREE.Color(level.rockColor), no = new THREE.Color("#000000");
     this.stones = {};
     for (const kind of [...BLOCKS.slice(1), "keg", "unknown", "edge"]) {
-      const own = content.blocks[kind]?.blockColor, [ore, glow] = look.ore[kind] ?? [0, 0], c = kind === "unknown" ? new THREE.Color(colors.unknown) : kind === "edge" ? new THREE.Color(colors.bedrock) : kind === "stone" && !ore ? new THREE.Color(own) : rock.clone();
-      this.stones[kind] = { color: c, tint: own ? new THREE.Color(own) : no, ore, glow, high: kind === "edge" ? 1.32 : kind === "unknown" ? 1.1 : kind === "stone" ? HIGH + 0.06 : kind === "wood" ? 0.7 : kind === "keg" ? 0.16 : kind === "chest" ? 0.62 : HIGH };
+      const own = content.blocks[kind]?.blockColor, [ore, glow] = look.ore[kind] ?? [0, 0], c = kind === "unknown" ? new THREE.Color(colors.unknown) : kind === "edge" ? new THREE.Color(colors.bedrock) : kind === "stone" ? rock.clone().lerp(new THREE.Color(own), 0.25) : rock.clone();
+      this.stones[kind] = { color: c, tint: own ? new THREE.Color(own) : no, ore, glow, high: kind === "edge" ? 1.32 : kind === "unknown" ? 1.1 : kind === "stone" ? HIGH + 0.06 : kind === "wood" ? 0.52 : kind === "keg" ? 0.16 : kind === "chest" ? 0.62 : HIGH };
     }
   }
   /** Throws away everything that was made for another skin. */
@@ -168,7 +168,7 @@ export class BreachView {
     lampLit(m, 0.5);
     const more = {
       dirt: `// Trodden earth with gravel in it, and puddles where it is low.
-        vec4 g = texture2D(noise, p * .9 + n.gr * .05); float peb = smoothstep(.2, .12, g.a) * step(.44, n.g + m.b * .16); c = mix(c, c * (1.5 + g.r) + .012, peb * stones); h = peb * .05 * stones + m.b * .025 + n.r * .03; wet_ = smoothstep(.62, .7, n.g * .7 + m.r * .3 + .06) * wet; c *= 1. - .62 * wet_; rough_ = mix(.95, .08, wet_); h *= 1. - wet_;`,
+        vec2 pp = p * 3.4 + n.rg, pid = floor(pp), ph = fract(sin(vec2(dot(pid, vec2(12.9, 78.2)), dot(pid, vec2(39.3, 11.1)))) * 43758.5), pd = fract(pp) - .5 - (ph - .5) * .45; float pr = (.07 + .2 * fract(ph.x * 7.7)) * step(.58 - n.g * .3, fract(ph.y * 5.3)), dome = max(0., pr * pr - dot(pd, pd)), peb = smoothstep(0., .004, dome); c *= 1. - .35 * smoothstep(.09, .0, length(pd - vec2(-.03, .04)) - pr) * step(.01, pr); c = mix(c, c * (1.35 + ph.x) + .01, peb * stones); h = sqrt(dome) * .5 * stones + m.b * .025 + n.r * .03; wet_ = smoothstep(.62, .7, n.g * .7 + m.r * .3 + .06) * wet; c *= 1. - .62 * wet_; rough_ = mix(.95, .08, wet_); h *= 1. - wet_;`,
       ice: `// Clear ice: white cracks at two depths, and snow that was blown over it.
         float a = abs(m.g - .5), b = abs(texture2D(noise, p * .23 + 3.1).r - .5); c *= .8 + .4 * n.r; c += vec3(.16, .24, .28) * smoothstep(.022, .0, a) * smoothstep(.4, .6, n.g + .1) + vec3(.05, .1, .13) * smoothstep(.05, .0, b); float snow = smoothstep(.55, .72, n.r * .6 + m.b * .4 + near * .22); c = mix(c, vec3(.62, .74, .84), snow * .8); rough_ = mix(.1, .95, snow); h = snow * .05;`,
       moon: `// Fine dust with craters of all sizes.
@@ -216,9 +216,9 @@ export class BreachView {
     for (let i = 0; i < cells.length; i++) {
       const k = cells[i], x = i % w, y = Math.floor(i / w);
       if (k === CELL.HAZARD && (x + y) % 2 === 0) this.pools.push(i);
-      if (k < CELL.STONE || k === CELL.WALL || k === CELL.BEDROCK || k === CELL.HAZARD || k > 10) continue;
+      if ((k < CELL.STONE && (k !== CELL.DIRT || software || some(i * 3.31 + 7) > 0.05)) || k === CELL.WALL || k === CELL.BEDROCK || k === CELL.HAZARD || k > 10) continue;
       const kind = kindOf(k), own = content.blocks[kind]?.blockColor ?? "#ffffff", left = this.left.get(i) ?? 1, sides: [boolean, boolean, boolean, boolean] = [x + 1 < w && open(i + 1), y + 1 < h && open(i + w), x > 0 && open(i - 1), y > 0 && open(i - w)], near = sides.includes(true);
-      const front = y > 0 && sides[3], high = (front ? Math.min(0.62, this.stones[kind].high) : this.stones[kind].high) * (0.5 + 0.5 * left);
+      const front = y > 0 && sides[3], high = k === CELL.DIRT ? this.rock.top(i) - 0.02 : (front ? Math.min(0.62, this.stones[kind].high) : this.stones[kind].high) * (0.5 + 0.5 * left);
       this.look.block({ i, x: x + 0.5, y: y + 0.5, high, kind, rock: this.stones.dirt.color, color: own, open: sides, shade: (c, much = near ? 1 : 0.55) => other.set(c).multiplyScalar(much) } satisfies Block, put);
       const L = this.look.shine[kind];
       if (L) this.shining.push({ x: x + 0.5, y: y + (sides[1] ? 1 : 0.5), r: L.r * (near ? 1 : 0.65), color: new THREE.Color(L.color || own), power: L.power * (near ? 1 : 0.6), flicker: L.flicker ?? 0 });

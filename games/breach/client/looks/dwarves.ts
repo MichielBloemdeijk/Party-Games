@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { TAU, ball, bead, block, box, can, cone, dome, drop, gemShape, glow, hoop, keg, log, many, mesh, moves, slab, some, type Look, type Three } from "./shapes.ts";
+import { TAU, ball, bead, block, box, can, cone, dome, drop, gemShape, glow, hoop, bones, keg, shell, log, many, mesh, moves, slab, some, type Look, type Three } from "./shapes.ts";
 
 const WOOD = "#8f5f36", DARK = "#54371f", IRON = "#8b95a5", STEEL = "#c3ccd8", GOLD = "#ffc03d", SKIN = "#f0b083", LEATHER = "#5a3823", LAMP = "#ffe2a0", CUT = "#d9ab74";
 const metal = { metalness: 0.75, roughness: 0.36 }, shiny = { metalness: 0.9, roughness: 0.24 }, rough = { roughness: 0.95 };
@@ -8,9 +8,9 @@ const HAIR = ["#e8762c", "#f1c453", "#8a4a24", "#efe9dd", "#c4552a", "#3f2c26", 
 
 export const dwarves: Look = {
   cut: { sharp: 1, ledge: 0.075, layers: 1, rough: 1, worn: "#ffdcae" },
-  ore: { iron: [0.55, 0.06], gem: [0.4, 1.1], wood: [0, 0], chest: [0, 0], stone: [0, 0] },
+  ore: { iron: [0.42, 0.05], gem: [0.34, 1], wood: [0, 0], chest: [0, 0], stone: [0.62, 0] },
   shapes: {
-    keg: () => many(keg),
+    keg: () => many(keg), shell: () => many(shell), bones: () => many(bones),
     log: () => many((g) => { mesh(g, log, "#ffffff", [0, 0, 0], [0.5, 0.5, 1], rough); for (const s of [-1, 1]) { mesh(g, log, CUT, [0, 0, s * 0.5], [0.43, 0.43, 0.02], rough); mesh(g, log, "#a87643", [0, 0, s * 0.505], [0.26, 0.26, 0.02], rough); mesh(g, log, CUT, [0, 0, s * 0.51], [0.17, 0.17, 0.02], rough); } mesh(g, log, "#e6d5c4", [0.2, 0.36, 0.12], [0.11, 0.11, 0.24], rough, [1.2, 0, 0]); }),
     nugget: () => many((g) => { mesh(g, block, "#ffffff", [0, 0, 0], [1, 0.8, 0.9], { metalness: 0.55, roughness: 0.35 }, [0.3, 0.5, 0.2]); mesh(g, block, "#ffffff", [0.42, -0.1, 0.24], [0.6, 0.5, 0.6], { metalness: 0.55, roughness: 0.35 }, [0.9, 0.2, 0.6]); mesh(g, block, "#ffd9b8", [-0.34, 0.12, -0.2], [0.5, 0.5, 0.5], { metalness: 0.55, roughness: 0.3 }, [0.2, 0.9, 0.3]); }),
     crystal: () => many((g) => {
@@ -28,9 +28,9 @@ export const dwarves: Look = {
     if (kind === "wood") {
       // Old trunks lie in the rock, and their sawn ends look out.
       const turn = open[0] || open[2] ? Math.PI / 2 : 0;
-      put("log", shade(color, 1.05), x - 0.22 * Math.cos(turn), high * 0.42, y + 0.22 * Math.sin(turn), 0.42, 0.42, 1.12, 0, turn);
-      put("log", shade(color, 0.85), x + 0.22 * Math.cos(turn), high * 0.36, y - 0.22 * Math.sin(turn), 0.46, 0.46, 1.06, 0, turn);
-      put("log", shade(color, 1.15), x + (A - 0.5) * 0.1, high * 0.86, y, 0.4, 0.4, 1.02, 0, turn + (B - 0.5) * 0.2);
+      const bark = color; put("log", shade(bark, 0.36), x - 0.22 * Math.cos(turn), high * 0.6, y + 0.22 * Math.sin(turn), 0.42, 0.42, 1.12, 0, turn);
+      put("log", shade(bark, 0.27), x + 0.22 * Math.cos(turn), high * 0.55, y - 0.22 * Math.sin(turn), 0.46, 0.46, 1.06, 0, turn);
+      put("log", shade(bark, 0.44), x + (A - 0.5) * 0.1, high * 0.6 + 0.34, y, 0.4, 0.4, 1.02, 0, turn + (B - 0.5) * 0.2);
     } else if (kind === "iron") {
       const c = shade(color, 1.1);
       put("nugget", c, x + (A - 0.5) * 0.4, high * 0.97, y + (B - 0.5) * 0.4, 0.3, 0.3, 0.3, A * 3, B * 6);
@@ -40,7 +40,8 @@ export const dwarves: Look = {
       const c = shade(color, 1);
       put("crystal", c, x + (A - 0.5) * 0.24, high * 0.9, y + (B - 0.5) * 0.24, 0.62, 0.62 + A * 0.25, 0.62, 0, B * TAU);
       for (let n = 0; n < 4; n++) if (open[n]) { const [a, b] = side(n, 0.36), w = (A - 0.5) * 0.36; put("crystal", c, a + (n % 2 ? w : 0), high * (0.34 + B * 0.2), b + (n % 2 ? 0 : w), 0.42, 0.46, 0.42, n === 1 ? 1.15 : n === 3 ? -1.15 : 0, B * 3, n === 0 ? -1.15 : n === 2 ? 1.15 : 0); }
-    } else if (kind === "chest") put("chest", WHITE, x, high * 0.72, y, 1, 1, 1, 0, (A - 0.5) * 0.5);
+    } else if (kind === "dirt") put(A > 0.5 ? "shell" : "bones", shade("#cfc3ad", 0.75), x, high, y, 0.8 + B * 0.3, 0.8, 0.8 + B * 0.3, (B - 0.5) * 0.3, A * 20, 0);
+    else if (kind === "chest") put("chest", WHITE, x, high * 0.72, y, 1, 1, 1, 0, (A - 0.5) * 0.5);
     else if (kind === "keg") put("keg", WHITE, x, 0.02, y, 1.02, 1.02, 1.02, 0, some(i) * 6);
     void rock;
   },
@@ -59,22 +60,23 @@ export const dwarves: Look = {
     const plates = [mesh(body, ball, STEEL, [0, 0.42, 0], [0.272, 0.22, 0.315], metal), ...[-1, 1].flatMap((s) => [mesh(body, dome, STEEL, [-0.02, 0.5, s * 0.27], [0.15, 0.14, 0.14], metal, [s * 0.5, 0, 0]), mesh(body, bead, GOLD, [-0.02, 0.62, s * 0.33], [0.04, 0.04, 0.04], shiny)])];
     // The head hangs from the neck: mostly nose, beard and helmet.
     head.position.set(0, 0.6, 0); body.add(head);
-    mesh(head, ball, SKIN, [0.02, 0.1, 0], [0.2, 0.19, 0.21]); mesh(head, ball, "#e8925f", [0.225, 0.085, 0], [0.075, 0.065, 0.075], { roughness: 0.6 });
+    mesh(head, ball, SKIN, [0.02, 0.1, 0], [0.2, 0.19, 0.21]); mesh(head, ball, "#e8925f", [0.24, 0.095, 0], [0.095, 0.082, 0.092], { roughness: 0.6 });
     for (const s of [-1, 1]) {
-      mesh(head, bead, "#ffffff", [0.185, 0.135, s * 0.085], [0.035, 0.045, 0.042]); mesh(head, bead, "#1a1210", [0.212, 0.135, s * 0.08], [0.018, 0.028, 0.024], { roughness: 0.2 });
-      mesh(head, slab, hair, [0.2, 0.19, s * 0.09], [0.07, 0.05, 0.13], rough, [s * -0.25, 0, 0]); mesh(head, ball, SKIN, [0.0, 0.1, s * 0.215], [0.05, 0.06, 0.035]);
+      mesh(head, bead, "#ffffff", [0.18, 0.155, s * 0.088], [0.045, 0.058, 0.052]); mesh(head, bead, "#1a1210", [0.215, 0.155, s * 0.08], [0.022, 0.036, 0.03], { roughness: 0.2 });
+      mesh(head, slab, hair, [0.185, 0.225, s * 0.095], [0.08, 0.055, 0.14], rough, [s * -0.25, 0, 0]); mesh(head, ball, SKIN, [0.0, 0.1, s * 0.215], [0.05, 0.06, 0.035]);
       // Moustache and two braids with a ring in the player's own colour.
-      mesh(head, drop, hair, [0.235, 0.055, s * 0.03], [0.1, 0.24, 0.1], rough, [s * 0.95, 0, 0.25]); mesh(head, drop, hair2, [0.17, -0.02, s * 0.15], [0.13, 0.36, 0.13], rough, [s * 0.12, 0, 0.18]);
+      mesh(head, drop, hair, [0.255, 0.06, s * 0.035], [0.12, 0.27, 0.12], rough, [s * 0.95, 0, 0.35]); mesh(head, drop, hair2, [0.17, -0.02, s * 0.15], [0.13, 0.36, 0.13], rough, [s * 0.12, 0, 0.18]);
       mesh(head, hoop, GOLD, [0.215, -0.23, s * 0.18], [0.035, 0.07, 0.035], shiny); mesh(head, bead, hair, [0.225, -0.285, s * 0.185], [0.04, 0.05, 0.04], rough);
     }
-    mesh(head, drop, hair, [0.15, 0.06, 0], [0.33, 0.5, 0.42], rough, [0, 0, 0.26]); mesh(head, drop, hair2, [0.2, 0.0, 0], [0.18, 0.44, 0.2], rough, [0, 0, 0.32]); mesh(head, hoop, own, [0.285, -0.28, 0], [0.05, 0.12, 0.055], { roughness: 0.4, metalness: 0.4 });
+    mesh(head, drop, hair, [0.17, 0.05, 0], [0.36, 0.56, 0.46], rough, [0, 0, 0.5]); mesh(head, drop, hair2, [0.24, 0.0, 0], [0.2, 0.5, 0.22], rough, [0, 0, 0.55]); mesh(head, hoop, own, [0.4, -0.2, 0], [0.055, 0.13, 0.06], { roughness: 0.4, metalness: 0.4 });
     mesh(head, ball, hair2, [-0.1, 0.03, 0], [0.13, 0.16, 0.19], rough);
     // The helmet: steel, a band in the colour of the clan and a lamp that gives light.
-    const shell = mesh(head, dome, coat, [-0.01, 0.16, 0], [0.262, 0.26, 0.262], { metalness: 0.35, roughness: 0.42 }), brim = mesh(head, hoop, IRON, [-0.01, 0.17, 0], [0.262, 0.17, 0.262], metal), ridge = mesh(head, slab, IRON, [-0.02, 0.32, 0], [0.42, 0.22, 0.07], metal);
-    for (let n = 0; n < 6; n++) { const a = n / 6 * TAU + 0.5; mesh(head, bead, GOLD, [-0.01 + Math.cos(a) * 0.285, 0.18, Math.sin(a) * 0.285], [0.022, 0.022, 0.022], shiny); }
-    mesh(head, can, IRON, [0.265, 0.27, 0], [0.085, 0.09, 0.085], metal, [0, 0, -Math.PI / 2]); mesh(head, can, LAMP, [0.315, 0.27, 0], [0.066, 0.02, 0.066], glow("#ffd98a", 3), [0, 0, -Math.PI / 2]);
-    const horns = [-1, 1].flatMap((s) => [mesh(head, cone, "#f3e6c9", [0, 0.33, s * 0.31], [0.06, 0.2, 0.06], { roughness: 0.5 }, [s * 1.05, 0, 0]), mesh(head, cone, "#fff6df", [0, 0.44, s * 0.38], [0.04, 0.17, 0.04], { roughness: 0.5 }, [s * 0.25, 0, 0]), mesh(head, can, GOLD, [0, 0.29, s * 0.245], [0.07, 0.05, 0.07], shiny, [s * 1.05, 0, 0])]);
-    const crown = [0, 1, 2].map((n) => mesh(head, gemShape, "#4affd0", [0.14 - n * 0.14, 0.43 - Math.abs(n - 1) * 0.03, 0], [0.045, 0.06, 0.045], glow("#26e8b6", 1.2)));
+    const cap = new THREE.Group(); cap.position.set(-0.045, 0.02, 0); cap.rotation.z = 0.3; head.add(cap);
+    const shell = mesh(cap, dome, coat, [-0.01, 0.16, 0], [0.245, 0.27, 0.25], { metalness: 0.35, roughness: 0.42 }), brim = mesh(cap, hoop, IRON, [-0.01, 0.17, 0], [0.238, 0.15, 0.243], metal), ridge = mesh(cap, slab, IRON, [-0.02, 0.32, 0], [0.4, 0.23, 0.07], metal);
+    for (let n = 0; n < 6; n++) { const a = n / 6 * TAU + 0.5; mesh(cap, bead, GOLD, [-0.01 + Math.cos(a) * 0.262, 0.18, Math.sin(a) * 0.267], [0.022, 0.022, 0.022], shiny); }
+    mesh(cap, can, IRON, [0.235, 0.3, 0], [0.085, 0.09, 0.085], metal, [0, 0, -Math.PI / 2]); mesh(cap, can, LAMP, [0.285, 0.3, 0], [0.066, 0.02, 0.066], glow("#ffd98a", 3), [0, 0, -Math.PI / 2]);
+    const horns = [-1, 1].flatMap((s) => [mesh(cap, cone, "#f3e6c9", [0, 0.33, s * 0.31], [0.06, 0.2, 0.06], { roughness: 0.5 }, [s * 1.05, 0, 0]), mesh(cap, cone, "#fff6df", [0, 0.44, s * 0.38], [0.04, 0.17, 0.04], { roughness: 0.5 }, [s * 0.25, 0, 0]), mesh(cap, can, GOLD, [0, 0.29, s * 0.245], [0.07, 0.05, 0.07], shiny, [s * 1.05, 0, 0])]);
+    const crown = [0, 1, 2].map((n) => mesh(cap, gemShape, "#4affd0", [0.14 - n * 0.14, 0.43 - Math.abs(n - 1) * 0.03, 0], [0.045, 0.06, 0.045], glow("#26e8b6", 1.2)));
     // Arms with big gloves. The right one holds the tool.
     const limb = (to: THREE.Group) => { mesh(to, ball, coat, [0.05, 0, 0], [0.13, 0.1, 0.1], { roughness: 0.85 }); mesh(to, can, dark, [0.16, 0, 0], [0.075, 0.1, 0.075], { roughness: 0.85 }, [0, 0, Math.PI / 2]); mesh(to, can, "#7b5233", [0.21, 0, 0], [0.088, 0.05, 0.088], rough, [0, 0, Math.PI / 2]); mesh(to, slab, "#8d5f3a", [0.28, 0, 0], [0.15, 0.14, 0.15], rough); };
     arm.position.set(0.02, 0.48, 0.27); limb(arm); other.position.set(0.02, 0.47, -0.27); body.add(other); limb(other);

@@ -64,7 +64,7 @@ export class Rock {
       color: `vec3 up_ = abs(vUp); bool top_ = up_.y > .6; vec2 q = top_ ? vAt.xz : up_.x > up_.z ? vAt.zy + 7. : vAt.xy + 3.; vec4 n = texture2D(noise, q * .11), m = texture2D(noise, q * .37 + n.rg * .08);
         vec3 c = diffuseColor.rgb; float side = 1. - smoothstep(.5, .85, up_.y); vec2 bend = (m.rg - .5) * .5;
         // From above it is broken stone: big pieces with small ones between them. From the side it is laid down in layers, with a joint here and there.
-        float line = vAt.y * 4.4 + n.g * 1.5 + vAt.x * .06 + vAt.z * .05, layer = floor(line), f = fract(line), shade_ = fract(sin(layer * 91.7) * 437.5), along = q.x * (.9 + shade_) + shade_ * 9., joint = fract(along), gap_ = min(min(f, 1. - f) * 1.1, min(joint, 1. - joint) * 1.6);
+        float line = vAt.y * 4.4 + n.g * 1.5 + vAt.x * .06 + vAt.z * .05, layer = floor(line), f = fract(line), shade_ = fract(sin(layer * 91.7) * 437.5), along = q.x * (.35 + shade_ * .5) + shade_ * 9. + (n.r - .5) * 1.5, joint = fract(along), gap_ = min(min(f, 1. - f) * 1.1, min(joint, 1. - joint) * 3. + step(shade_, .35));
         vec4 big = pieces(q * vec2(1.05, 1.2) + bend), few = pieces(q * 2.5 + bend * 1.4 + 5.);
         float gap = smoothstep(.0, .13, big.x), fine = smoothstep(.0, .12, few.x), wall_ = smoothstep(.0, .12, gap_), one = fract(shade_ * 5. + floor(along) * .37);
         float rough_ = rockRough * mix(.55, 1., rockLayers), some_ = smoothstep(.38, .6, n.b);
@@ -81,7 +81,7 @@ export class Rock {
         rockLean = (top_ ? big.yz * .5 * gap + few.yz * .3 * some_ : vec2(0.)) * rough_ + lump.yz * .8 * rockOre;
         rockH = (m.r * .035 + (gap * .05 + fine * .02 * some_) * (1. - side) + wall_ * .05 * side - split * .05 + rockOre * .05) * rough_; diffuseColor.rgb = c;`,
       rough: "roughnessFactor = mix(roughnessFactor - .06 * rockRough, .3, rockOre);",
-      normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); normal = normalize(normal + (viewMatrix * vec4(rockLean.x, 0., rockLean.y, 0.)).xyz); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(rockH), dFdy(rockH)); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
+      normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); normal = normalize(normal + (viewMatrix * vec4(rockLean.x, 0., rockLean.y, 0.)).xyz); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = clamp(vec2(dFdx(rockH), dFdy(rockH)), -.7 * vec2(length(sx), length(sy)), .7 * vec2(length(sx), length(sy))); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
       light: "totalEmissiveRadiance += rockGlow;",
     });
   }
@@ -93,7 +93,8 @@ export class Rock {
     this.w = w; this.h = h; this.left = new Float32Array(w * h); this.tall = new Float32Array(w * h); this.deep = new Float32Array(w * h);
     for (const c of this.chunks) { c.mesh.geometry.dispose(); this.obj.remove(c.mesh); }
     this.chunks = [];
-    for (let y = 0; y < h; y += SIZE) for (let x = 0; x < w; x += SIZE) {
+    // One ring of pieces more than the map has, so that the mountain never ends.
+    for (let y = -SIZE; y < h + SIZE; y += SIZE) for (let x = -SIZE; x < w + SIZE; x += SIZE) {
       const mesh = new THREE.Mesh(new THREE.BufferGeometry(), this.material);
       mesh.castShadow = mesh.receiveShadow = true; mesh.visible = false; this.obj.add(mesh);
       this.chunks.push({ mesh, x, y, stale: true });
@@ -119,6 +120,8 @@ export class Rock {
     }
     for (const c of this.chunks) if (all) c.stale = true; else for (const i of changed) { const x = i % w - c.x, y = Math.floor(i / w) - c.y; if (x >= -3 && y >= -3 && x < SIZE + 3 && y < SIZE + 3) { c.stale = true; break; } }
   }
+  /** How high the rock is in the middle of this block. */
+  top(i: number): number { return this.tall[i] ?? 0; }
   /** Makes a few pieces again, those close to here first. Returns whether all are done. */
   work(x: number, y: number, most: number): boolean {
     let todo = this.chunks.filter((c) => c.stale);

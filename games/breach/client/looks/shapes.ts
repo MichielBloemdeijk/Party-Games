@@ -191,7 +191,7 @@ export class Character {
     if (R.other) R.other.rotation.z = o.happy ? 1.9 + Math.sin(this.age * 11 + 2) * 0.35 : chop && busy ? -0.5 + lift * 1.9 : -0.5 - walk * 0.75;
     R.body.position.y = up * R.hop - (busy && s > DOWN && s < BACK ? 0.045 : 0) + (o.happy ? Math.abs(Math.sin(this.age * 8)) * 0.2 : 0);
     R.body.rotation.set(walk * R.sway, busy * (chop ? -0.22 : -0.4 * this.side) * twist, -this.lean + busy * chop * (lift * 0.3 - 0.2));
-    if (R.head) R.head.rotation.set(-walk * R.sway * 0.6, this.lag * -0.7, busy * chop * (0.12 - lift * 0.2) + Math.sin(this.age * 1.3) * 0.03 * (1 - this.pace));
+    if (R.head) R.head.rotation.set(-walk * R.sway * 0.6, this.lag * -0.7, 0.1 + busy * chop * (0.02 - lift * 0.2) + Math.sin(this.age * 1.3) * 0.03 * (1 - this.pace));
     if (R.bag) { R.bag.scale.setScalar(0.72 + this.full * 0.62); R.bag.rotation.x = -walk * 0.1; }
     R.feet.forEach((f, i) => { const w = i ? walk : -walk; f.position.x = 0.03 + w * 0.17; f.position.y = 0.08 + Math.max(0, Math.cos(t + (i ? Math.PI : 0))) * this.pace * 0.11 + R.body.position.y * (o.happy ? 0.8 : 0); });
     R.pick.scale.setScalar(o.fighting ? TINY : 1); R.sword.scale.setScalar(o.fighting ? 1 : TINY); R.bow.scale.setScalar(p.bow > 0 ? 1 : TINY);
@@ -219,4 +219,13 @@ export function sack(g: THREE.Group, gem: string, ore: string): void {
   const cloth = { roughness: 0.95 };
   mesh(g, bead, "#b98a54", [0, 0.17, 0], [0.27, 0.2, 0.25], cloth); mesh(g, can, "#b98a54", [0.03, 0.34, 0], [0.13, 0.12, 0.13], cloth); mesh(g, can, "#6b4526", [0.03, 0.31, 0], [0.145, 0.04, 0.145], cloth); mesh(g, cone, "#c99a63", [0.04, 0.4, 0], [0.19, 0.14, 0.19], cloth, [Math.PI, 0, 0]);
   mesh(g, gemShape, gem, [0.3, 0.09, 0.12], [0.1, 0.13, 0.1], glow(gem, 1), [0.5, 0.3, 0.9]); mesh(g, block, ore, [-0.24, 0.07, 0.2], [0.15, 0.13, 0.14], { metalness: 0.5, roughness: 0.4 }, [0.3, 0.7, 0.2]); mesh(g, gemShape, gem, [0.05, 0.46, 0], [0.09, 0.12, 0.09], glow(gem, 1), [0.2, 0, 0.4]);
+}
+/** What lies in the rock since long before anybody dug here: a curled shell, and the bones of something big. */
+export function shell(g: THREE.Group): void {
+  for (let n = 0; n < 15; n++) { const a = n * 0.62, r = 0.05 + n * 0.0215, w = 0.035 + n * 0.0068; mesh(g, bead, "#ffffff", [Math.cos(a) * r, 0.03 + w * 0.3, Math.sin(a) * r], [w * 1.25, w, w * 0.8], { roughness: 0.8 }, [0, -a, 0]); }
+}
+export function bones(g: THREE.Group): void {
+  mesh(g, can, "#ffffff", [0, 0.05, 0], [0.045, 0.9, 0.045], { roughness: 0.8 }, [0, 0, Math.PI / 2]);
+  for (let n = 0; n < 5; n++) for (const s of [-1, 1]) { const w = 0.3 - Math.abs(n - 1.6) * 0.045; mesh(g, hoop, "#ffffff", [-0.3 + n * 0.14, 0.04, s * w * 0.52], [0.022 + w * 0.14, 0.09, w * 0.5], { roughness: 0.8 }, [0, s * 0.25, 0]); }
+  mesh(g, bead, "#ffffff", [0.52, 0.08, 0], [0.16, 0.11, 0.12], { roughness: 0.8 }); mesh(g, bead, "#ffffff", [0.64, 0.05, 0], [0.12, 0.06, 0.075], { roughness: 0.8 }); for (const s of [-1, 1]) mesh(g, bead, "#1d1816", [0.55, 0.14, s * 0.065], [0.04, 0.045, 0.035], { roughness: 1 });
 }
