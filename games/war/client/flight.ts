@@ -18,7 +18,7 @@ export class Flight {
   private bar = el("div", { id: "pilot", hidden: true });
   private going = el("p", { className: "going", hidden: true });
   private stay = el("button", { className: "stay", hidden: true, onclick: () => { save("war-start", "map"); this.stay.hidden = true; } }, "Always start on the map");
-  private stage = ""; private sent = ""; private barKey = ""; private resume = false; private auto = false; private offered = 0; private aboard = false; private due = 0;
+  private stage = ""; private sent = ""; private barKey = ""; private resume = false; private auto = false; private offered = 0; private aboard = false; private due = 0; private before = "";
   private pose = { p: new THREE.Vector3(), q: new THREE.Quaternion(), fov: 46 }; private turn = 0; private m = new THREE.Matrix4(); private a = new THREE.Vector3(); private b = new THREE.Vector3();
 
   constructor(private w: Where, page: Omit<Page, "view" | "me" | "seen" | "side" | "visit" | "left">) {
@@ -31,6 +31,7 @@ export class Flight {
       if (e.data.k === "helm") { w.round.leave(); this.resume = false; this.fly(); }
     });
     w.round.keep = true;
+    for (const id of ["game", "hud"]) $(id).addEventListener("pointerdown", () => { this.due = 0; });
   }
   /** To your ship, or to the planet of somebody. */
   board(at = ""): void {
@@ -66,11 +67,12 @@ export class Flight {
     if (stage !== this.stage) {
       const before = this.stage; this.stage = stage; this.stay.hidden = true;
       // First a moment to see the map: what changed, and who took what.
-      if (startsAboard(before, s, me, clock, saved("war-start") === "map") && !this.helm.on) this.due = performance.now() + (before ? 1800 : 900);
+      this.before = before; this.due = this.helm.on ? 0 : performance.now() + (before ? 1800 : 900);
       if (stage === "chapter") this.resume = false;
     }
-    if (this.due && performance.now() > this.due) { this.due = 0; if (may && !round.visiting && !this.helm.on && !this.w.busy() && this.w.view.k < 0.01) { this.board(); this.auto = true; } }
-    if (this.w.busy() || !may) this.due = 0;
+    // Not while a window asks something, and not when they already do something on the map.
+    if (this.due && this.w.busy()) this.due = Math.max(this.due, performance.now() + 500);
+    if (this.due && performance.now() > this.due && startsAboard(this.before, s, me, clock, saved("war-start") === "map")) { this.due = 0; if (!round.visiting && !this.helm.on) { this.board(); this.auto = true; } }
     if (round.visiting && !may) round.visiting = "";
     if (this.helm.on && !mayFly(s, me, clock, this.w.chosen())) { this.helm.stop(); this.w.tone("reveal"); }
     if (s.homes && may) round.prepare(SHIP);

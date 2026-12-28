@@ -28,8 +28,8 @@ export class Crew {
     for (let r = 0; r < MOST; r++) for (let i = 0; i + 1 < LONG; i++) { const b = (r * LONG + i) * 2; idx.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
     g.setIndex(idx);
     this.ribbon = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      vertexShader: "attribute vec3 way; attribute vec4 tint; varying vec4 c; varying float x; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); vec3 w = mat3(modelViewMatrix) * way; x = sign(tint.a); float a = abs(tint.a); vec3 s = cross(w, m.xyz); m.xyz += s / max(.0001, length(s)) * x * (.05 + .15 * a) * step(.0001, a); c = vec4(tint.rgb, a); gl_Position = projectionMatrix * m; }",
-      fragmentShader: "varying vec4 c; varying float x; void main() { float e = clamp(1. - abs(x), 0., 1.); gl_FragColor = vec4((c.rgb * (e * 1.1) + vec3(1.) * pow(e, 7.) * .5) * pow(max(c.a, 0.), 1.4), 1.); }" }));
+      vertexShader: "attribute vec3 way; attribute vec4 tint; varying vec4 c; varying float x; void main() { vec4 m = modelViewMatrix * vec4(position, 1.); vec3 w = mat3(modelViewMatrix) * way; x = sign(tint.a); float a = abs(tint.a); vec3 s = cross(w, m.xyz); m.xyz += s / max(.0001, length(s)) * x * (.035 + .085 * a) * step(.0001, a); c = vec4(tint.rgb, a); gl_Position = projectionMatrix * m; }",
+      fragmentShader: "varying vec4 c; varying float x; void main() { float e = clamp(1. - abs(x), 0., 1.); gl_FragColor = vec4((c.rgb * (e * .8) + vec3(1.) * pow(e, 7.) * .5) * pow(max(c.a, 0.), 1.4), 1.); }" }));
     this.ribbon.frustumCulled = false; this.ribbon.renderOrder = 3;
     this.obj.add(this.domes, this.flames.mesh, this.ribbon);
   }

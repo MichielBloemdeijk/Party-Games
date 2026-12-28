@@ -13,7 +13,7 @@ const GROUND: Record<Kind, Ground> = {
   green: { form: 0, sea: 0.5, colors: ["#0a3f7a", "#2aa5c9", "#f0dca0", "#6fc14f", "#2f8f55", "#8c7a5e", "#ffffff"], air: "#7cc4ff", haze: 1, clouds: 0.62, cloud: "#ffffff", caps: 1, hot: "#000000" },
   ocean: { form: 0, sea: 0.6, colors: ["#062a72", "#1597cf", "#ffeab0", "#4fcf9a", "#1f9d86", "#5c8f7c", "#f4fff8"], air: "#6fd8ff", haze: 1, clouds: 0.78, cloud: "#ffffff", caps: 0.6, hot: "#000000" },
   desert: { form: 1, sea: -1, colors: ["#7b3520", "#a34d28", "#c96f34", "#e39a4c", "#d87f45", "#f4bf74", "#ffe3ab"], air: "#ffb878", haze: 0.8, clouds: 0.22, cloud: "#ffdcae", caps: 0, hot: "#000000" },
-  ice: { form: 0, sea: 0.42, colors: ["#0f4f94", "#46b7e6", "#9fd6f5", "#cdeafb", "#86bfe8", "#6d97cf", "#f2fbff"], air: "#a9dcff", haze: 0.9, clouds: 0.5, cloud: "#ffffff", caps: 2, hot: "#000000" },
+  ice: { form: 0, sea: 0.42, colors: ["#0c3f80", "#2f95cf", "#7fbfe6", "#a9d0ea", "#6ea8d8", "#5a7fbb", "#dcecf7"], air: "#8ccfff", haze: 0.8, clouds: 0.34, cloud: "#ffffff", caps: 2, hot: "#000000" },
   lava: { form: 0, sea: 0.46, colors: ["#fff2a0", "#ff6d1c", "#5a1c14", "#372631", "#4b3038", "#6d5054", "#a08a86"], air: "#ff7a3c", haze: 0.8, clouds: 0.16, cloud: "#6b4a4a", caps: 0, hot: "#ff5a18" },
   gas: { form: 3, sea: -1, colors: ["#6b3b2c", "#a9643f", "#d9965a", "#f0c184", "#c97f5a", "#fbe3b4", "#fff6de"], air: "#ffcf9a", haze: 1.1, clouds: 0, cloud: "#ffffff", caps: 0, hot: "#000000" },
   toxic: { form: 0, sea: 0.48, colors: ["#1a6a3c", "#5bf08c", "#c5ffb0", "#7b3fb5", "#4b2a86", "#a86fd8", "#ffd1ff"], air: "#c48cff", haze: 1.1, clouds: 0.5, cloud: "#d9ffc9", caps: 0, hot: "#0f5c2c" },
@@ -219,7 +219,7 @@ export class World {
     this.body = new THREE.Mesh(round, this.mat);
     this.halo = new THREE.Mesh(plain, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.BackSide, blending: THREE.AdditiveBlending, uniforms: { sun: sky.sun, air, haze: { value: g.haze }, dim: shared.dim },
       vertexShader: "varying vec3 n, v; void main() { n = normalize(mat3(modelMatrix) * position); vec4 w = modelMatrix * vec4(position, 1.); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
-      fragmentShader: "varying vec3 n, v; uniform vec3 sun, air; uniform float haze, dim; void main() { float e = max(0., -dot(normalize(n), v)), d = dot(normalize(n), sun), k = smoothstep(-.35, .6, d); vec3 c = mix(vec3(1., .42, .2), air, smoothstep(-.1, .35, d)); gl_FragColor = vec4(c * (k * 1.1 + .03) * (1. - dim * .7), pow(smoothstep(0., .62, e), 3.) * .85 * min(1., haze + .1)); }" }));
+      fragmentShader: "varying vec3 n, v; uniform vec3 sun, air; uniform float haze, dim; void main() { float e = max(0., -dot(normalize(n), v)), d = dot(normalize(n), sun), k = smoothstep(-.35, .6, d); vec3 c = mix(vec3(1., .42, .2), air, smoothstep(-.1, .35, d)); gl_FragColor = vec4(c * (k * 1.1 + .03) * (1. - dim * .7), pow(smoothstep(0., .62, e), 3.) * .62 * min(1., haze + .1)); }" }));
     this.halo.scale.setScalar(kind === "rock" ? 1.06 : 1.17);
     this.obj.add(this.body, this.halo);
     if (g.clouds && !software) {

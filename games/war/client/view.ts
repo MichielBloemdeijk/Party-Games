@@ -95,7 +95,7 @@ export class WarView {
     if (!software) {
       this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4 }));
       this.composer.addPass(new RenderPass(this.scene, this.camera));
-      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.36, 0.5, 0.86));
+      this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(4, 4), 0.42, 0.5, 1));
       this.composer.addPass(new OutputPass());
     }
     const geo = new THREE.BufferGeometry();
@@ -267,6 +267,8 @@ export class WarView {
       this.homes[i] = h;
       this.scene.add(h.obj);
     });
+    // Two fought above a planet and one is gone: what is left of it floats around there for a while.
+    if (front && this.front && front !== this.front) for (const [i, v] of front.nodes.entries()) { const was = Object.keys(this.front.nodes[i]?.armies ?? {}), now = v.armies; if (!v.gone && was.length > 1) { const lost = was.find((k) => !now[+k]); if (lost) this.wreck(i < war.planets.length ? i : war.planets.length - 1 - i, colors[+lost]); } }
     this.front = front; this.allies = seen.war.pacts ?? [];
     this.drawLanes(seen, front, colors, marks.side ?? -1);
     this.drawRoutes(front ? [] : marks.routes);
@@ -391,7 +393,7 @@ export class WarView {
     sky.t.value = T; this.extra?.(dt, T); this.aimCamera(dt);
     const eye = this.camera.position, far = this.far, grow = this.grow;
     planetTime.value += dt; this.space.update(dt, this.camera, this.renderer.domElement.height); pixel.value = this.renderer.domElement.height / 2 / Math.tan(this.camera.fov * Math.PI / 360);
-    this.hole.update(dt, this.camera, 1 - 0.55 * this.k); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, 1 - 0.72 * this.k);
+    this.hole.update(dt, this.camera, 0.62 - 0.2 * this.k); this.belts.update(dt); this.borders.update(dt, this.front ? 0.55 : mix(0.16, 1, step(25, 90, this.k > 0.5 ? 60 : this.look.d))); this.rings.look(far, grow, 1 - 0.72 * this.k);
     const close: { w: World; d: number; i: number }[] = [], busy: { i: number; owner: number }[] = [];
     this.globes.forEach((g, i) => {
       if (g.gone >= 0) {

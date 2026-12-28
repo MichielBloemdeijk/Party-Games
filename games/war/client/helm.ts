@@ -7,7 +7,7 @@ import type { Campaign } from "../campaign.ts";
 import { DOES, FLIGHT, HELM, flyers, pack, type Pose } from "../helm.ts";
 import type { Front, Mine, Order, Seen } from "../schema.ts";
 import { cardOf, type Act } from "./helm-card.ts";
-import { Crew, SIZE, type Rider } from "./crew.ts";
+import { Crew, type Rider } from "./crew.ts";
 import { Finds } from "./finds.ts";
 import { Engine, helmTone } from "./helm-sounds.ts";
 import { amount, icon } from "./icons.ts";
@@ -55,7 +55,6 @@ export class Helm {
     this.pilot = new Pilot((what) => {
       helmTone(what, what === "lane" ? 0.35 : 0.6);
       if (what === "hole") { this.say("The black hole ate you, and spat you out."); this.shake = 1; }
-      if (what === "lane") this.still = 0;
     });
     const g = new THREE.BufferGeometry(), n = 130;
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
@@ -134,13 +133,14 @@ export class Helm {
     if (this.on) return;
     const { view, me } = this.page, side = this.page.side(), home = view.spot(-1 - Math.max(0, side)), out = Math.atan2(-home.x, -home.z);
     this.on = true; this.said = 0; this.at = null; this.cardKey = ""; this.carry = -1; this.dust = 0; this.still = 0;
-    this.pilot.place(home.x + Math.sin(out) * 5, home.y + 2.4, home.z + Math.cos(out) * 5, out + 0.25); this.pilot.speed = 13; this.pilot.v.set(Math.sin(out), 0, Math.cos(out)).multiplyScalar(13);
+    this.pilot.place(home.x + Math.sin(out) * 5, home.y + 2.4, home.z + Math.cos(out) * 5, out + 0.6); this.pilot.speed = 13; this.pilot.v.set(Math.sin(out), 0, Math.cos(out)).multiplyScalar(13);
+    const s = this.page.seen(); if (s) this.lay(s.war.chapter * 31 + s.war.turn);
     this.crew.rider(me, this.page.color(me), this.page.skin(me)).path = [];
     this.eyeAt(true); view.hand(this.eye, 1.15);
     document.body.classList.add("helm"); this.pad.hidden = this.root.hidden = false;
     helmTone("boost", 0.5);
     const touch = document.body.classList.contains("touch"), seen = Number(saved("war-flown") || 0); save("war-flown", String(seen + 1));
-    if (seen < 3) { this.hint.replaceChildren(...(touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, "or use W A S D, and Shift to boost")])); this.hint.hidden = false; setTimeout(() => { this.hint.hidden = true; }, 6500); }
+    if (seen < 3) { this.hint.replaceChildren(...(touch ? [el("b", {}, "Drag anywhere to fly"), el("span", {}, "Tap a planet to go there by itself")] : [el("b", {}, "Hold the mouse where you want to go"), el("span", {}, "or use W A S D, and Shift to boost")])); this.hint.hidden = false;  }
   }
   /** Back to the map. */
   stop(): void {
@@ -220,8 +220,9 @@ export class Helm {
       this.eyeAt(false, dt);
       this.engine.set(true, p.speed, p.boosting); this.streaks(dt);
       const got = this.finds.update(dt, T, p.p);
-      if (got) { this.dust += got; helmTone("dust", 0.3); this.count.replaceChildren(icon("star"), String(this.dust)); this.count.hidden = false; this.count.classList.remove("pop"); void this.count.offsetWidth; this.count.classList.add("pop"); view.burst(p.p, new THREE.Color("#ffd36b"), 5); }
-      for (const f of this.finds.all) if (f.at.distanceTo(p.p) < f.r && !this.close.has(f.id)) { this.close.add(f.id); helmTone(f.id === "whale" ? "whale" : "find", 0.6); this.say(f.text, 5000); if (!this.found.has(f.id)) { this.found.add(f.id); save("war-finds", JSON.stringify([...this.found])); view.burst(f.at, new THREE.Color("#ffd36b"), 30); } } else if (f.at.distanceTo(p.p) > f.r * 2.5) this.close.delete(f.id);
+      if (got) { this.dust += got; helmTone("dust", 0.3); this.count.replaceChildren(el("i"), String(this.dust)); this.count.hidden = false; this.count.classList.remove("pop"); void this.count.offsetWidth; this.count.classList.add("pop"); view.burst(p.p, new THREE.Color("#ffd36b"), 5); }
+      for (const f of this.finds.all) if (f.at.distanceTo(p.p) < f.r && !this.close.has(f.id)) { this.close.add(f.id); helmTone(f.id === "whale" ? "whale" : "find", 0.6); if (!this.told.has(f.id)) { this.told.add(f.id); this.say(f.text, 5000); } if (!this.found.has(f.id)) { this.found.add(f.id); save("war-finds", JSON.stringify([...this.found])); view.burst(f.at, new THREE.Color("#ffd36b"), 30); } } else if (f.at.distanceTo(p.p) > f.r * 2.5) this.close.delete(f.id);
+      if (!this.hint.hidden && view.k > 0.9 && (this.still += this.hands.go > 0 ? dt : dt * 0.2) > 1.6) this.hint.hidden = true;
       this.sent += dt;
       if (this.sent >= HELM.every) { this.sent %= HELM.every; this.page.send({ k: "helm", at: pack({ x: p.p.x, y: p.p.y, z: p.p.z, yaw: p.yaw, pitch: p.pitch, bank: p.bank + (p.roll < 1 ? p.roll * Math.PI * 2 * p.rollWay : 0), does: this.does | (p.boosting || p.lane ? DOES.boost : 0) }) }); this.does = 0; }
       if (this.said && performance.now() > this.said) { this.toast.hidden = true; this.said = 0; }
@@ -229,7 +230,7 @@ export class Helm {
     } else this.finds.update(dt, T, null);
     this.crew.update(dt, T);
   }
-  private close = new Set<string>();
+  private close = new Set<string>(); private told = new Set<string>();
   lay(seed: number): void { this.finds.lay(seed, this.world.places); }
   /** Friends: a soft bump, and a place next to them when you fly the same way. */
   private meet(dt: number): void {
@@ -273,7 +274,7 @@ export class Helm {
       if (look) {
         const colors = this.page.colors(), color = look.side >= 0 ? colors[look.side] : "#aab6d8";
         this.card.style.setProperty("--own", color);
-        const button = (a: Act) => el("button", { className: `${a.main ? "main" : ""}${a.on ? " on" : ""}`, disabled: !!a.off, onclick: () => this.act(a) }, icon(a.icon), el("span", {}, a.text), ...(a.cost ? [amount(a.cost[0], a.cost[1])] : []));
+        const button = (a: Act) => el("button", { className: `${a.main ? "main" : ""}${a.on ? " on" : ""}`, disabled: !!a.off, onclick: () => this.act(a) }, icon(a.icon), el("span", {}, a.text), ...(a.cost ? [amount(a.cost[0], a.cost[1])] : a.n ? [el("em", {}, String(a.n))] : []));
         this.card.replaceChildren(el("header", {}, el("b", {}, look.title), el("small", {}, look.owner)),
           el("div", { className: "facts" }, ...(look.game ? [el("span", {}, gameIcon(look.game), gameName(look.game))] : []), ...(look.kind ? [el("span", {}, icon(look.kind as never), look.kind)] : []), ...look.facts.map(([i, t]) => el("span", {}, icon(i), t)), ...look.fleets.map(([k, n]) => { const e = el("i", { className: "ships" }, icon("fleet"), String(n)); e.style.background = colors[k]; return e; })),
           ...(look.text ? [el("p", {}, look.text)] : []), ...(look.acts.length ? [el("div", { className: "acts" }, ...look.acts.slice(0, 6).map(button))] : []));
@@ -307,5 +308,12 @@ export class Helm {
     const seen = this.page.seen(); if (!seen) return [];
     return [...this.others].map(([id, o]) => { const s = this.page.view.project(this.a.copy(o.rider.p).setY(o.rider.p.y + 0.9)), name = seen.people[id]?.name ?? ""; return { id: `f${id}`, key: name, cls: "flyer", rank: 80, x: s.x, y: s.y - 12, r: 0, hidden: s.z > 1, fixed: true, build: () => { const b = el("b", { className: "own" }, name); b.style.setProperty("--own", this.page.color(id)); return [b]; } }; });
   }
-  get size(): number { return SIZE; }
+  /** From the helm you read the names of what is around you, and not of what is far away or behind something else. */
+  behind(i: number): boolean {
+    const o = this.world.places.find((q) => q.i === i), e = this.page.view.camera.position; if (!o) return true;
+    const d = this.a.set(o.x, o.y, o.z).sub(e).length(); if (d > 52) return true;
+    this.a.divideScalar(d);
+    for (const q of this.world.places) { if (q.i === i || q.i < 0) continue; this.b.set(q.x, q.y, q.z).sub(e); const along = this.b.dot(this.a); if (along > 0 && along < d - 2 && this.b.lengthSq() - along * along < q.r * q.r * 0.9) return true; }
+    return false;
+  }
 }

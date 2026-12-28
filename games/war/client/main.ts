@@ -69,7 +69,7 @@ room.onMessage("fx", (all: Fx[]) => {
   for (const f of all) {
     if (f.k === "law") { tone("law", 0.7); view.ripple(f.planet, "#ff4d5e"); }
     if (f.k === "built") { tone("build", f.side === side() ? 0.5 : 0.25); view.ripple(f.planet, colors()[f.side]); }
-    if (f.k === "fall") { view.ripple(f.planet, colors()[f.to]); tone("take", 0.6); }
+    if (f.k === "fall") { view.ripple(f.planet, colors()[f.to]); if (f.from >= 0) view.wreck(f.planet, colors()[f.from]); tone("take", 0.6); }
     if (f.k === "deal") tone("deal", 0.5);
     if (f.k === "send" && f.side === side()) tone("send", 0.4);
     if (f.k === "helm") flight.helm.hear(f.all);
@@ -186,7 +186,7 @@ const story = battle ? battleStory(() => session?.room.send("match", { restart: 
 const victory = new Victory((page) => story.show(page), () => view.show(), () => session?.room.send("match", { restart: true }));
 const partners = el("div", { className: "partners" }), revive = el("div"), screen_ = el("p", { className: "note" }, "For a big screen that everybody can see: ", el("a", { href: battle ? "/war?table=battle&watch" : "/war?watch", target: "_blank" }, "open the map without buttons"), ".");
 /** Aboard your ship, or at the helm of your small rocket. */
-const flight = new Flight({ view, round, me, seen: () => seen, clock: () => state.clock, side, chosen: () => mine.planet >= 0, busy: () => !!hud.panel || !!menu?.visible || watch, tone: (n) => tone(n), map: () => (seen ? mapForShip(seen, side(), mine.planet, colors(), gameName) : null) },
+const flight = new Flight({ view, round, me, seen: () => seen, clock: () => state.clock, side, chosen: () => mine.planet >= 0, busy: () => !!hud.panel || !!menu?.visible || watch || document.getElementById("help")?.hidden === false, tone: (n) => tone(n), map: () => (seen ? mapForShip(seen, side(), mine.planet, colors(), gameName) : null) },
   { send, front: () => front, mine: () => mine, rules, choosing: canChoose, color: (id) => face(id), skin: (id) => content!.skins[seen!.people[id]?.skin ?? ""] ?? Object.values(content!.skins)[0], colors, calm: () => !!round.frame || document.hidden });
 view.extra = (dt, t) => flight.helm.update(dt, t, !round.frame && !hud.panel && !menu?.visible && !story.open);
 const musicButton = el("button", { className: "line music", onclick: () => {
@@ -236,7 +236,7 @@ function drawLabels(dt: number): void {
   if (!seen) { names.clear(); return; }
   const w = seen.war, big = rules().big, all = colors(), s = side(), near = canChoose() ? new Set(rules().reach(s)) : null, count = (list: Record<string, number>, i: number) => Object.values(list).filter((x) => x === i).length, tags: Tag[] = [];
   const compact = !!front && view.laneWidth < (watch ? 116 : 90), away = view.far > 0.35;
-  const add = (i: number, t: Omit<Tag, "x" | "y" | "r">, r = ORBIT, up = 0) => { const p = view.screen(i, up); tags.push({ ...t, x: p.x, y: p.y, r: r * view.sizeOf(i), hidden: p.z > 1 || t.hidden }); };
+  const add = (i: number, t: Omit<Tag, "x" | "y" | "r">, r = ORBIT, up = 0) => { const p = view.screen(i, up); if (flight.helm.on && flight.helm.behind(i)) return; tags.push({ ...t, x: p.x, y: p.y, r: r * view.sizeOf(i), hidden: p.z > 1 || t.hidden }); };
   // How many fleets of each side are above a planet. From close by you can see them yourself.
   const fleets = (i: number): [number, number][] => (front || !w.rules.economy || !away ? [] : w.sides.map((x, k) => [k, x.fleets.filter((f) => (f < 0 ? -1 - k : f) === i).length] as [number, number]).filter(([, n]) => n));
   const ships = (list: [number, number][]) => list.map(([k, n]) => { const e = el("i", { className: "ships" }, icon("fleet"), String(n)); e.style.background = all[k]; return e; });

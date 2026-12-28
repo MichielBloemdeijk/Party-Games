@@ -52,8 +52,8 @@ export class Pilot {
     const far = Math.hypot(this.p.x, this.p.z);
     if (far > FLIGHT.edge) { const home = Math.atan2(-this.p.x, -this.p.z), off = near(this.yaw, home); this.yaw += off * dt * 1.8; this.v.addScaledVector(this.a.set(-this.p.x / far, 0, -this.p.z / far), (far - FLIGHT.edge) * dt * 4); }
     // The black hole pulls, and whoever comes too close comes out somewhere else.
-    if (far < 30 * w.hole && far > 0.1) { const pull = (1 - far / (30 * w.hole)) ** 2 * 26; this.v.x -= this.p.x / far * pull * dt; this.v.z -= this.p.z / far * pull * dt; }
-    if (far < 3.4 * w.hole) { const a = Math.random() * 6.283; this.tell("hole"); this.place(Math.cos(a) * 62, 6, Math.sin(a) * 62, Math.atan2(-Math.cos(a), -Math.sin(a)) + 0.5); this.speed = FLIGHT.boost; this.v.copy(this.ahead).set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(FLIGHT.boost); return; }
+    if (far < 16 * w.hole && far > 0.1) { const pull = (1 - far / (16 * w.hole)) ** 2 * 40; this.v.x -= this.p.x / far * pull * dt; this.v.z -= this.p.z / far * pull * dt; }
+    if (far < 2.4 * w.hole) { const a = Math.random() * 6.283; this.tell("hole"); this.place(Math.cos(a) * 62, 6, Math.sin(a) * 62, Math.atan2(-Math.cos(a), -Math.sin(a)) + 0.5); this.speed = FLIGHT.boost; this.v.copy(this.ahead).set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(FLIGHT.boost); return; }
     // How high: over the map, and over a planet when one is in the way.
     let high = 1.3;
     for (const o of w.places) { const d = Math.hypot(o.x - this.p.x, o.z - this.p.z), r = o.i < 0 ? o.r * 1.35 : o.r * 1.42; if (d < r * 1.75) { const c = clamp(d / (r * 1.75), 0, 1), arc = Math.sqrt(1 - c * c); high = Math.max(high, o.y + (o.i < 0 ? 5.4 : r * 1.12) * arc + 1.3 * (1 - arc)); } else if (d < r * 3) high += (o.y * 0.6) * (1 - (d - r * 1.75) / (r * 1.25)); }

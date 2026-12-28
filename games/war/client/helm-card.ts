@@ -6,7 +6,7 @@ import { planetName } from "../spec.ts";
 import type { Icon } from "./icons.ts";
 
 /** What you see and can do when you fly close to something. The orders are the same as on the map. */
-export interface Act { text: string; icon: Icon; order?: Order; /** Something for the page itself. */ go?: { visit: string } | { carry: number }; cost?: [number, Kind]; main?: boolean; off?: boolean; on?: boolean }
+export interface Act { text: string; icon: Icon; order?: Order; /** Something for the page itself. */ go?: { visit: string } | { carry: number }; cost?: [number, Kind]; /** How many there are. */ n?: number; main?: boolean; off?: boolean; on?: boolean }
 export interface Card { title: string; owner: string; side: number; game?: string; kind?: string; facts: [Icon, string][]; fleets: [side: number, n: number][]; text: string; acts: Act[] }
 export interface Look { seen: Seen; front: Front | null; mine: Mine; me: string; side: number; rules: Campaign; choosing: boolean; /** A planet, or a home below zero. */ at: number; /** Where you took ships from in the last battle, or -1. */ carry: number }
 
@@ -34,9 +34,9 @@ export function cardOf(o: Look): Card | null {
       : own ? "Defend it, or leave a fleet as a guard." : !can ? (p.owner >= 0 && war.sides[p.owner].safe ? "Its owner is away, so it is safe." : p.shield ? "Defended last turn, so it is safe now." : "Too far away for you.") : p.owner < 0 ? "Nobody lives here. The best who goes here gets it." : `Beat ${name(p.owner)} here to take it.`;
     if (can && !here && !p.dark) acts.push({ text: own ? "Defend it" : "Go here", icon: "target", order: { k: "choose", planet: at }, main: true });
     if (eco && (can || own) && !p.dark) {
-      if (idle) acts.push({ text: `Send a fleet, ${idle} free`, icon: "fleet", order: { k: "escort", planet: at } });
+      if (idle) acts.push({ text: "Send a fleet", n: idle, icon: "fleet", order: { k: "escort", planet: at } });
       const back = S.fleets.findIndex((from, i) => o.mine.orders[i] === at && from !== at);
-      if (going) acts.push({ text: `Call one back, ${going} on the way`, icon: "fleet", order: { k: "fly", fleet: back, to: S.fleets[back] }, on: true });
+      if (going) acts.push({ text: "Call one back", n: going, icon: "fleet", order: { k: "fly", fleet: back, to: S.fleets[back] }, on: true });
     }
     if (eco && own) {
       const list = p.building ? [p.building] : (Object.keys(WORK) as Exclude<Building, "">[]);

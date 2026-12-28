@@ -40,9 +40,9 @@ export class Finds {
     const h = cruiser(), rust = new THREE.MeshStandardMaterial({ vertexColors: true, color: "#8a6a58", roughness: 0.85 });
     this.old.add(new THREE.Mesh(h.dyed, rust), new THREE.Mesh(h.rest, rust)); this.old.scale.setScalar(4.2); this.old.rotation.set(0.5, 2.1, 0.7); this.old.position.set(-68, -1, 38);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), lamps); lamp.geometry.setAttribute("color", new THREE.Float32BufferAttribute(Array(lamp.geometry.getAttribute("position").count).fill([3, 0.5, 0.3]).flat(), 3)); lamp.position.set(0, 0.45, -0.4); lamp.name = "lamp"; this.old.add(lamp);
-    this.pot = new THREE.Mesh(new TeapotGeometry(0.8, software ? 4 : 10), new THREE.MeshStandardMaterial({ color: "#f6f1e6", roughness: 0.18, metalness: 0.1 })); this.pot.position.set(64, 3, -44);
+    this.pot = new THREE.Mesh(new TeapotGeometry(0.6, software ? 4 : 10), new THREE.MeshStandardMaterial({ color: "#f6f1e6", roughness: 0.18, metalness: 0.1 })); this.pot.position.set(22, 5, -57);
     this.obj.add(this.dust, this.big.obj, this.old, this.pot); this.obj.visible = false;
-    this.all.push({ id: "whale", text: "A space whale. It says hello.", at: this.big.obj.position, r: 13 }, { id: "wreck", text: "An old wreck. The cookies are still good.", at: this.old.position, r: 9 }, { id: "teapot", text: "A teapot between the stars. So it is true.", at: this.pot.position, r: 6 });
+    this.all.push({ id: "whale", text: "A space whale. It says hello.", at: this.big.obj.position, r: 15 }, { id: "wreck", text: "An old wreck. The cookies are still good.", at: this.old.position, r: 9 }, { id: "teapot", text: "A teapot between the stars. So it is true.", at: this.pot.position, r: 6 });
   }
   /** New stardust, in rows over the planets and along the edge. The same for everybody. */
   lay(seed: number, places: { x: number; y: number; z: number; r: number }[]): void {
@@ -58,7 +58,7 @@ export class Finds {
     if (!me) return 0;
     // Everybody has the same clock, so everybody sees the whale in the same place.
     const w = (Date.now() / 1000) * 0.021, r = 70, b = this.big.obj; this.big.t.value = T;
-    b.position.set(Math.cos(w) * r, 4 + 3 * Math.sin(w * 3), Math.sin(w) * r); b.rotation.set(0, Math.atan2(-Math.sin(w), Math.cos(w)), 0.08 * Math.sin(T * 0.4), "YXZ");
+    b.position.set(Math.cos(w) * r, 8.5 + 3 * Math.sin(w * 3), Math.sin(w) * r); b.rotation.set(0, Math.atan2(-Math.sin(w), Math.cos(w)), 0.08 * Math.sin(T * 0.4), "YXZ");
     this.pot.rotation.set(0.4, T * 0.4, 0.3); this.old.rotation.y += dt * 0.012; this.old.getObjectByName("lamp")!.visible = Math.sin(T * 4) > 0.4;
     let n = 0, got = 0;
     for (const g of this.gems) {
