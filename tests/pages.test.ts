@@ -471,6 +471,43 @@ there("the war goal uses the real place when a phone pins your portrait beside t
   } finally { await page.close(); }
 }, 30_000);
 
+there("the map of a war starts whole again after a battle, and shows a ring for every planet in the list", async () => {
+  const page = await browser!.newPage({ viewport: { width: 1280, height: 720 } });
+  try {
+    await page.route("**/map-test", (route) => route.fulfill({ contentType: "text/html", body: `<canvas id="game"></canvas>
+      <script type="module">
+        import { loadModels } from "/core/client/models.ts";
+        import { WarView } from "/games/war/client/view.ts";
+        import { Campaign } from "/games/war/campaign.ts";
+        import { Finale } from "/games/war/finale.ts";
+        import { defaultContent } from "/games/war/library.ts";
+        await loadModels();
+        Object.assign(window, { WarView, Campaign, Finale, defaultContent });
+      </script>` }));
+    await page.goto(url + "/map-test");
+    await page.waitForFunction(() => "WarView" in window, undefined, { timeout: 30_000 });
+    const result = await page.evaluate(() => {
+      const { WarView, Campaign, Finale, defaultContent } = window as any, colors = ["#ff6b6b", "#4cc9f0", "#ffd166", "#80ed99", "#c77dff", "#ff9f1c"];
+      const view = new WarView(document.querySelector("canvas")), { skins } = defaultContent(), ids = colors.map((_, i) => `p${i}`), people = Object.fromEntries(ids.map((id, i) => [id, { name: id, color: i, skin: "", bot: true }]));
+      const war = (seed: number) => Campaign.start(() => seed, ids.map((id) => [id]), { chapters: 1, turns: 1, economy: false }), seen = (c: any, stage: string) => ({ stage, war: c.state, people, here: ids, chosen: [], go: [], choices: {}, flights: [], offers: [], round: null, last: null });
+      const front = (c: any) => ({ ...structuredClone(Finale.from(() => 0.5, c, 60).state), pause: 0 }), show = (c: any, f: any, stage: string, reach: number[] = []) => { view.update(seen(c, stage), f, colors, skins, Object.fromEntries(ids.map((id, i) => [id, colors[i]])), { side: 0, reach: new Set(reach), mine: -1, selected: -1, targets: new Set(), routes: [] }); view.render(0.05); };
+      const homes = () => [...view.places()].filter((p: any) => p.i < 0).map((p: any) => `${p.x.toFixed(2)} ${p.z.toFixed(2)}`), planets = () => [...view.places()].filter((p: any) => p.i >= 0).length;
+      const one = war(0.2), eaten = front(one); show(one, front(one), "finale"); const before = homes();
+      for (const i of [0, 1, 2]) eaten.nodes[i].gone = true;
+      show(one, eaten, "finale"); const left = planets();
+      const two = war(0.2); for (const x of two.state.sides) x.seat = (x.seat + 1) % 6; show(two, front(two), "finale");
+      const again = { planets: planets(), moved: homes().every((h, i) => h !== before[i]), taps: [0, 1, 2].map((i) => { const at = view.screen(i); return view.pick(at.x, at.y); }) };
+      // Rings: how many the graphics card draws, after a turn that began with fewer.
+      const gl = view.renderer.getContext(), draw = gl.drawElementsInstanced.bind(gl); let drawn = 0;
+      gl.drawElementsInstanced = (...a: any[]) => { if (drawing) drawn = a[4]; draw(...a); };
+      let drawing = false; view.rings.mesh.onBeforeRender = () => { drawing = true; }; view.rings.mesh.onAfterRender = () => { drawing = false; };
+      const three = war(0.2), rings = [[0], [0, 1, 2, 3, 4, 5, 6, 7], [0, 1]].map((reach) => { drawn = 0; show(three, null, "choose", reach); return drawn; });
+      return { all: one.state.planets.length, left, again, rings };
+    });
+    expect(result).toEqual({ all: result.all, left: result.all - 3, again: { planets: result.all, moved: true, taps: [0, 1, 2] }, rings: [1, 8, 2] });
+  } finally { await page.close(); }
+}, 60_000);
+
 there("a full phone scoreboard leaves the clock, tip and play area usable", async () => {
   const page = await browser!.newPage({ viewport: { width: 390, height: 780 }, hasTouch: true });
   try {

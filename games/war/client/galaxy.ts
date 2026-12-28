@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { colourTarget, software, solid } from "../../../core/client/device.ts";
 import { makePuffs } from "../../../core/client/space.ts";
 import { NOISE, clock, makeHole, makeSpiral, softDot } from "./art.ts";
+import { stock } from "./armada.ts";
 import { stone } from "./hulls.ts";
 
 /** Everything of the galaxy that is not a planet or a ship: the spiral below the map, suns, belts of stones, borders, lanes and the black hole. */
@@ -277,14 +278,16 @@ export class Traffic {
 
 /** What a ring around a planet says. */
 export const RING = { owner: 0, reach: 1, chosen: 2, doomed: 3, region: 4, look: 5 } as const;
+/** A planet has four at most: its sector, its owner, that it is doomed, and what you can do there. The biggest map has 24 planets, and every home can have one. */
+export const MOST_RINGS = 24 * 4 + 12;
 /** Rings of light around planets, all in one go. */
 export class Rings {
   readonly mesh: THREE.Mesh;
-  private g: THREE.InstancedBufferGeometry;
+  private fill: ReturnType<typeof stock>;
   constructor() {
-    const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    this.g = new THREE.InstancedBufferGeometry(); this.g.index = flat.index; this.g.setAttribute("position", flat.getAttribute("position")); this.g.instanceCount = 0;
-    this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: clock, far: { value: 0 }, grow: { value: 1 }, soft: { value: 1 } },
+    const flat = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2), g = new THREE.InstancedBufferGeometry();
+    g.index = flat.index; g.setAttribute("position", flat.getAttribute("position")); this.fill = stock(g, MOST_RINGS, ["at", "tint"]);
+    this.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { t: clock, far: { value: 0 }, grow: { value: 1 }, soft: { value: 1 } },
       vertexShader: "attribute vec4 at; attribute vec4 tint; uniform float grow; varying vec2 p; varying vec4 c; void main() { p = position.xz; c = tint; vec3 q = at.xyz + position * at.w * grow; gl_Position = projectionMatrix * modelViewMatrix * vec4(q, 1.); }",
       fragmentShader: `varying vec2 p; varying vec4 c; uniform float t, far, soft; float band(float r, float at, float w) { float x = abs(r - at); return smoothstep(w, w * .3, x) + smoothstep(w * 5., 0., x) * .22; }
         void main() { float r = length(p), a = atan(p.y, p.x), w = .012 + .016 * far, v = 0.; int kind = int(c.a + .5);
@@ -304,9 +307,7 @@ export class Rings {
     this.mesh.frustumCulled = false; this.mesh.renderOrder = 1;
   }
   set(all: { at: THREE.Vector3; r: number; color: THREE.Color; kind: number }[]): void {
-    const at = new Float32Array(all.length * 4), tint = new Float32Array(all.length * 4);
-    all.forEach((o, i) => { at.set([o.at.x, o.at.y, o.at.z, o.r], i * 4); tint.set([o.color.r, o.color.g, o.color.b, o.kind], i * 4); });
-    this.g.setAttribute("at", new THREE.InstancedBufferAttribute(at, 4)); this.g.setAttribute("tint", new THREE.InstancedBufferAttribute(tint, 4)); this.g.instanceCount = all.length; this.mesh.visible = all.length > 0;
+    this.fill([all.flatMap((o) => [o.at.x, o.at.y, o.at.z, o.r]), all.flatMap((o) => [o.color.r, o.color.g, o.color.b, o.kind])]); this.mesh.visible = all.length > 0;
   }
   /** `far` makes the lines thicker, and `grow` makes everything bigger. */
   look(far: number, grow: number, soft = 1): void { const u = (this.mesh.material as THREE.ShaderMaterial).uniforms; u.soft.value = soft; u.far.value = far; u.grow.value = grow; }
