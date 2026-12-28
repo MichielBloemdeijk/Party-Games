@@ -13,6 +13,7 @@ import { GameHud, type Action, type Someone } from "../../../core/client/game-hu
 import { sign, type Sign } from "../../../core/client/game-signs.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { face } from "../../../core/client/portraits.ts";
+import { practising } from "../../../core/client/practice.ts";
 import { gooOn } from "./goo.ts";
 import { BLOCKS_AT, SLOW } from "./podium.ts";
 
@@ -220,11 +221,15 @@ export class PaintHud {
     if (n) again(this.lead, "up");
   }
 
+  /** The match that you play, or that you practise for. */
+  match: Content | null = null;
   private card(state: PaintState, content: Content) {
+    content = this.match ?? content;
     const mode = content.modes[state.mode], level = content.levels[state.level], team = (mode?.teams ?? 0) > 1;
     const goal = mode?.winBy === "kos" ? `First to ${mode.koTarget} splats!` : mode?.winBy === "last" ? (mode.oneHit ? "One hit and you're out!" : "Be the last one standing!") : "Paint everything!";
     const about = mode?.oneHit && mode.winBy === "kos" ? "One ball is enough. Aim well, and don't stand still." : mode?.streaks ? "Splat them in a row without being hit, and you get something big." : "Paint hurts. Hide behind something, and shoot from where they don't look.";
-    return { name: mode?.winBy === "none" ? "Splat" : mode?.name ?? "Splat", icon: GAMES.splat.rounds?.splatrace.icon ?? DROP, goal: team ? `${goal.slice(0, -1)}, as a team!` : goal, about: `${level?.name ?? ""}. ${about}`, colors: ["#f0438c", "#7a2bb8", "#38e0c0"] as [string, string, string] };
+    return { name: mode?.winBy === "none" ? "Splat" : mode?.name ?? "Splat", icon: GAMES.splat.rounds?.splatrace.icon ?? DROP, goal: team ? `${goal.slice(0, -1)}, as a team!` : goal, about: `${level?.name ?? ""}. ${about}`, colors: ["#f0438c", "#7a2bb8", "#38e0c0"] as [string, string, string],
+      tip: mode?.oneHit ? "Aim at somebody and shoot. One hit is enough." : "Aim at somebody and keep shooting." };
   }
 
   /** Who is in it, for the board and for the end. */
@@ -327,8 +332,8 @@ export class PaintHud {
 
     this.cross.classList.toggle("friend", friend);
     const C = self ? content.classes[self.cls] : undefined, cd = M.cooldownScale, w = self ? content.weapons[self.a.weapon] : undefined, second = self ? content.weapons[self.b.weapon] : undefined;
-    const live = !!self?.alive && playing, before = state.phase === "countdown";
-    // Not before the goal is gone: that has the same line.
+    const live = !!self?.alive && playing, before = state.phase === "countdown" || practising();
+    // Not before the goal is gone: that has the same line. Practice has every key on its card, and what you do there counts.
     const lesson = self && live && state.timer >= 6 ? this.lesson(self, pos(me, self), foe, (w?.zoom ?? 1) > 1, down, touch, dt) : "";
     const actions: Action[] = !self ? [] : [
       { label: "", key: "Click", how: before ? "Shoot" : "", sign: "shoot" },
@@ -344,7 +349,7 @@ export class PaintHud {
     if (!rushing) this.kit.update({
       phase: state.phase === "results" && this.ending < SLOW && !this.stage ? "playing" : state.phase, timer: state.timer, me, touch, badge: (id) => (id === state.leader && playing ? "Crown: worth 2" : ""), card: this.card(state, content), people: this.count12(state, content), actions, heads: this.heads,
       clock: playing && mode?.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, hold: state.phase === "results" && (!!this.stage || this.grand || this.ending < 2.2),
-      line: !playing || this.stage || !self?.inGame ? "" : extra ? "A tie! The next splat wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : lesson,
+      line: !playing || practising() || this.stage || !self?.inGame ? "" : extra ? "A tie! The next splat wins" : state.timer > 1.3 && state.timer < 6 ? this.card(state, content).goal : lesson,
       winner: teams.count && state.phase === "results" ? this.team(state) : undefined,
     }, dt);
 

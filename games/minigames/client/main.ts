@@ -3,15 +3,12 @@ import { Admin } from "../../../core/client/admin.ts";
 import { noGraphics } from "../../../core/client/device.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Menu } from "../../../core/client/menu.ts";
-import { Session, lawsNow, lightAt, sayReady, showLaws, saved, stakeOf, startSound } from "../../../core/client/session.ts";
-import { COUNT } from "../../../core/shared/match.ts";
+import { Practice } from "../../../core/client/practice.ts";
+import { Session, lightAt, showLaws, saved, startSound } from "../../../core/client/session.ts";
 import { TICK_RATE } from "../../../core/shared/config.ts";
-import { sounds } from "../../../core/client/game-sounds.ts";
-import { PracticePanel } from "./practice-panel.ts";
-import { PracticeSim } from "./practice-sim.ts";
-import { PRACTICE_TIPS } from "./practice-tips.ts";
 import { store } from "../library.ts";
 import type { Ground, Mover } from "../move.ts";
+import { lessonOf } from "../practice.ts";
 import { MINIS } from "../rules/index.ts";
 import { Input, PREDICTED, mirrored, type Command, type Fx, type PartyState, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
@@ -34,7 +31,7 @@ view.setMobile(controls.touching);
 let content: Content | null = null;
 const hud = new Hud(() => { menu.open = true; });
 
-room.onMessage("fx", (list: Fx[]) => { if (content && !practice) for (const f of list) { view.event(f); hud.event(f, state, me); } });
+room.onMessage("fx", (list: Fx[]) => { if (content && !lesson) for (const f of list) { view.event(f); hud.event(f, state, me); } });
 
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, {
   game: "minigames", store, points: "points",
@@ -62,29 +59,10 @@ let mine: any = null, ground: Ground, last = performance.now();
 const moves = () => MINIS[(content!.modes[state.mode] ?? Object.values(content!.modes)[0]).game].moves;
 const pos = (id: string, p: Player): Place => ({ x: predict.value(p, "x"), y: predict.value(p, "y"), z: predict.value(p, "z"), aim: id === me && mine ? (mine.state as Mover).aim ?? p.aim : p.aim });
 
-// The room owns the clock and the ready votes. Only this browser sees the practice match.
-let practice: PracticeSim | null = null;
-const panel = new PracticePanel(readyUp);
-function readyUp(): void {
-  if (!practice || menu.visible || state.phase !== "countdown" || state.timer <= COUNT || state.players.get(me)?.ready) return;
-  sayReady(); sounds.ready();
-}
-controls.ready = () => {
-  if (!practice || menu.visible) return false;
-  readyUp();
-  return true;
-};
-const localPos = (_id: string, p: Player): Place => p;
-function updatePractice(self: Player): void {
-  const active = self.inGame && state.phase === "countdown" && state.timer > COUNT;
-  if (active && !practice) {
-    practice = new PracticeSim(state, content!, me, (fx) => { if (practice && view.stage) view.event(fx); });
-  } else if (!active && practice) {
-    practice = null;
-    panel.hide();
-    controls.reset();
-  }
-}
+// The room owns the clock and who is ready. Only this browser sees the practice game.
+const practice = new Practice(() => lessonOf(state, content!, me, (f) => { if (view.stage) { view.event(f); hud.event(f, lesson!.sim.state, me); } }), () => controls.reset());
+let lesson: ReturnType<typeof lessonOf> | null = null;
+const localPos = (id: string, p: Player): Place => ({ ...practice.at(id, p), aim: p.aim });
 
 function frame(now: number): void {
   requestAnimationFrame(frame);
@@ -95,7 +73,7 @@ function frame(now: number): void {
   const self = state.players.get(me)!;
   if (!asked && state.phase === "lobby" && session.isHost()) { asked = true; if (content!.modes[wanted!] && state.mode !== wanted) session.actions.match({ mode: wanted! }); }
 
-  updatePractice(self);
+  lesson = practice.update();
   ground = { ...moves().ground(state, content!), world: content!.world.main, frozen: state.phase === "countdown" || state.phase === "lobby" };
   mine ??= predict.reconciler(self, {
     input, fields: PREDICTED, smoothMs: 60, snap: 4,
@@ -106,28 +84,20 @@ function frame(now: number): void {
     const axis = busy ? { x: 0, y: 0 } : controls.axis(), d = input.data;
     const a = !busy && controls.down("a"), b = !busy && controls.down("b");
     // Keep prediction in sync with the real countdown, with neutral inputs until the rehearsal ends.
-    if (practice) practice.step({ mx: axis.x, my: axis.y, a, b }, 1 / TICK_RATE);
-    d.mx = practice ? 0 : Math.fround(axis.x); d.my = practice ? 0 : Math.fround(axis.y);
-    d.a = !practice && a; d.b = !practice && b;
+    if (lesson) practice.step({ mx: axis.x, my: axis.y, a, b }, 1 / TICK_RATE);
+    d.mx = lesson ? 0 : Math.fround(axis.x); d.my = lesson ? 0 : Math.fround(axis.y);
+    d.a = !lesson && a; d.b = !lesson && b;
     input.send();
     controls.used();
   }
 
   menu.update(state as never, content! as never, me);
-  const shown = practice?.state ?? state, settings = practice?.content ?? content!, at = practice ? localPos : pos;
+  const shown = lesson?.sim.state ?? state, settings = lesson?.sim.content ?? content!, at = lesson ? localPos : pos;
   const player = shown.players.get(me)!;
-  view.practice = !!practice;
+  view.practice = !!lesson;
   view.update(shown, settings, me, at, dt, state.phase === "lobby" || !self.inGame);
   const s = view.stage!, ready: [number, number] = player.ghost ? [1 - player.barrierCd / Math.max(0.1, settings.world.main.ghostCooldown), 1] : [s.ready(player, 0), s.ready(player, 1)];
-  hud.update(shown, settings, me, view, controls.touching, (k) => !busy && controls.down(k), ready, dt, practice ? state.timer : undefined);
-  if (practice) {
-    const mode = settings.modes[shown.mode], stake = stakeOf();
-    const extra = [stake?.goals?.[me]?.title ?? stake?.title, ...lawsNow().map((law) => law.title)].filter(Boolean).join(" · ");
-    let count = 0, total = 0;
-    for (const p of state.players.values()) if (p.inGame && !p.bot) { total++; if (p.ready) count++; }
-    panel.update({ title: mode.name, ...PRACTICE_TIPS[mode.game], extra, how: hud.how, touch: controls.touching,
-      seconds: state.timer - COUNT, ready: self.ready, count, total });
-  }
+  hud.update(shown, settings, me, view, controls.touching, (k) => !busy && controls.down(k), ready, dt);
   const lit = at(me, player);
   lightAt(view.toScreen(lit.x, lit.z + 0.8, lit.y));
   showLaws(view.camera, (id) => { const p = shown.players.get(id); return p?.alive ? at(id, p) : null; }, 1.75 * settings.world.main.size);
@@ -136,4 +106,4 @@ function frame(now: number): void {
 requestAnimationFrame(frame);
 
 // For automated tests and debugging in the browser console.
-Object.assign(window, { minigames: { room, state, view, controls, menu, predict, hud, practice: () => practice?.state ?? null, content: () => content } });
+Object.assign(window, { minigames: { room, state, view, controls, menu, predict, hud, lesson: () => lesson, content: () => content } });

@@ -37,6 +37,12 @@ export const sounds = {
   away(): void { air(2600, 300, 0.3, 0.4, 0, "bandpass", 0.05); },
   /** You are ready. */
   ready(): void { drum(0.5); note("triangle", 523, 523, 0.12, 0.22); note("triangle", 784, 784, 0.24, 0.22, 0.09); },
+  /** You take that back. */
+  unready(): void { note("triangle", 523, 392, 0.2, 0.18); },
+  /** Practice: you did the one thing. */
+  got(): void { drum(0.7); for (const [i, f] of [659, 784, 988, 1319].entries()) { note("triangle", f, f, 0.3, 0.2, i * 0.075); note("sine", f * 2, f * 2, 0.22, 0.07, i * 0.075); } air(5200, 8200, 0.4, 0.1, 0.22, "highpass", 0.04); },
+  /** The small window grows into the match. */
+  grow(): void { air(240, 3400, 0.55, 0.5, 0, "bandpass", 0.2); note("sine", 90, 240, 0.5, 0.3, 0, 0.1); },
   /** The best have just as many lives, so one mistake is enough now. */
   sudden(): void { drum(1.2); drum(1.2, 0.22); for (const [at, f] of [[0, 220], [0.22, 220], [0.44, 175]] as const) { brass(f, at === 0.44 ? 0.8 : 0.18, 0.22, at); brass(f * 1.5, at === 0.44 ? 0.8 : 0.18, 0.12, at); } },
   /** Three steps up to the chord on GO. */

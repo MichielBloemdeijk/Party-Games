@@ -4,9 +4,7 @@ Short games of about a minute, for 3 to 12 people and bots. Everybody plays for 
 
 ## Playing
 
-Every game starts with a few seconds of **Practice**. Read the goal and try the controls against local bots. In Magnets one rival waits for your first move or flip. You can try again straight away if you fall. Your practice score and moves never reach the match.
-
-Tap **Skip** or press **Enter** to say you are ready. Keep practising while the others finish. Once everyone is ready, or the time runs out, the real players appear for **3, 2, 1**. Bots do not vote. Practice uses the existing countdown, so it adds no time to a Party or War. A custom countdown of 3.2 seconds or less goes straight to the count.
+The first time that somebody plays a minigame, everybody gets a short **Practice** in a small window, against three easy bots. **You got it!** appears when you did the one thing that the game is about. Press **I'm ready** or **Enter** when you know enough, and again to take it back. You can keep playing until the others are ready too, or until 40 seconds are over. Then the window grows and the match begins with **3, 2, 1**. Who knew the game already is ready from the start, and when everybody knows it there is only a card with **Practise first**. Nothing from practice counts. The host chooses in the menu whether this happens the first time, always or never.
 
 One stick and at most two buttons. The screen says what the buttons do right now.
 
@@ -21,7 +19,7 @@ T console, Esc menu.
 
 | Minigame | In one line | Buttons |
 |---|---|---|
-| **Rocket Night** (`rocket`) | Run from the searchlights: whoever they catch gets a lit rocket on their back. Touch somebody to pass it on, or launch yourself at them. Near the end everybody gets one | Dash, Launch your rocket |
+| **Rocket Night** (`rocket`) | Run from the searchlights: whoever they catch gets a lit rocket on their back. Run into somebody to pass it on, or launch yourself at them. Near the end everybody gets one | Dash, Launch your rocket |
 | **The Last Bitterbal** (`bitterbal`) | Small, golden, ripe: a ripe one is worth six. Two hands on one, and both burn. Hold to eat it, before somebody runs it out of your hands. The last one, in the middle, is worth twenty | Grab and eat, Dash |
 | **Magnets** (`magnets`) | Knock rivals off and be the last one standing. Opposite colours pull together. Get close and flip to match their colour and push them away. When your ring is full the gold arrow shows where the nearest rival you can launch will go. Red is + and blue is −. Lightning pads refill your ring and boost your next flip. Purple bumpers bounce you back. Follow the colour prompt before the middle magnet blasts and move in when the edge glows red. On the last floor, stay the opposite colour to the sweeping beam | Flip |
 | **Armed Sheep** (`sheep`) | The sheep have the shotguns. Scare one from behind, and it shoots whoever it is staring at. A shot scares the sheep next to it, and the one it hits, so one shout can set off half the field. Stay quiet for too long and they turn on you | Boo!, Dodge |
@@ -92,7 +90,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 | `spec.ts`, `view` | Where the camera is. `upright` and `wide` say how it looks down on a phone that is held upright, and how much of the arena fits in the part that the screen kit leaves free |
 | `client/finale.ts` | Stands still for a moment at the end of a round, and then slow motion. After that the winner is on the stand of the screen kit |
 | `client/sounds.ts` | Sounds that only the minigames need, each a short formula |
-| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The words on the card before the start are `GOALS` and `TIPS`, with the small film that goes with them |
+| `client/controls.ts`, `client/hud.ts` | The stick and buttons, and what this game says on [the screen that all games share](../../docs/screen.md). The words on the card and in the practice are `WORDS`, with the small film that goes with them |
 
 **Why one folder?** They share how you walk, the controls, the camera, the lives and the order, and games may not import each other. As modes of one game they also share one lobby and one server, so nobody has to go to another page between two games of a minute.
 

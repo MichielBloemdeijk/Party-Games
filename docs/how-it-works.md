@@ -27,6 +27,7 @@
 | `core/client/session.ts`, `player.ts` | Joining a game and everything that then works the same, and who you are |
 | `core/client/` | Menu, console, characters, sounds, the window that explains a game (`help.ts`), the drawing of the floor that breaks (`floor.ts`), the title and main menu (`title.ts`), what the back button of a phone closes there (`back.ts`), the lobby and pause menu (`menu.ts`), and the planet that both take place on (`party-planet.ts`) |
 | `core/client/game-hud.ts` | The screen on top of a game: board, clock, buttons, the card before the start and the ending. See [the screen](screen.md) |
+| `core/shared/practice.ts`, `core/client/practice.ts`, `core/server/knowing.ts` | [Practice before a match](#practice): the small game, the window around it, and who knows which game |
 | `core/client/studio.ts` and what it uses | Light, sky, film, nature, surfaces and effects for every game: [the graphics kit](graphics.md) |
 
 Lobby, hosting, bots, console, saving, rejoining and networking all come from the core, so a game is only its own rules and its own screen.
@@ -81,6 +82,16 @@ The title, the main menu, the dressing room and the lobby are places on one smal
 `steer.ts` lets the arrow keys and a controller move between buttons. `qr.ts` makes the code that friends scan.
 
 People can put an outfit together from the parts of all skins. It travels as a short text (`core/shared/outfit.ts`), and the server refuses what does not exist. You can only change your character in the main menu and the lobby. **Start over** and **End match for everyone** ask once whether you are sure.
+
+## Practice
+
+Before the first round of a match, everybody can try the game for a moment when it is new for somebody. That is always the same, from the menu, in a party, in a war and with Play again.
+
+- **The match decides** (`core/shared/match.ts`): it stays in `countdown`, and `practice` in the state says whether people practise, are done, or can still ask for it. Bots do not count. Neither do people who watch or came in later, so they never hold anybody up. With laws or a stake there is still time to read afterwards.
+- **The server remembers** (`core/server/knowing.ts`): per person and per kind of game whether they practised or finished it. It is in `history.db`, so it stays after a restart and on another device.
+- **The game runs in your own browser.** The server only hears who is ready. So nothing from practice can reach the match.
+
+The host chooses first time, always or never in the menu. That is in `practice.json` in the saves, for all games together. How long it may take is `practice` under World in the console.
 
 ## Players and results
 

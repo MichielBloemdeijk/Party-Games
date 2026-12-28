@@ -68,8 +68,39 @@ Look at `games/splat/` (real-time, 3D) or `games/flare/` (turn-based) for exampl
 4. `index.html` and `client/main.ts` for the page. `Session.join("<folder>")` connects it, and `Help` in `core/client/help.ts` explains the game to whoever opens it for the first time. Everything must also work by touch, on an Android phone held sideways or upright: see `client/touch.ts` in Crumble for thumb controls, or Flare for tapping.
 5. `port.ts` with the reference match. `npm run record <folder>` records it.
 6. `tests/`, and a `README.md` with the controls and what is special about it. Add the game to the table in the main README.
-7. If you like, `arena.ts`, so that `npm run arena <folder>` can [test the balance](docs/balance.md).
+7. A practice, see [Practice](#practice).
+8. If you like, `arena.ts`, so that `npm run arena <folder>` can [test the balance](docs/balance.md).
 
 The shared tests then check your game by themselves: twelve people fit in every level, a match ends with a result, and the page opens and starts without errors, also on a phone, where no buttons may cover each other or stick out of the screen.
+
+## Practice
+
+Before a match that is new for somebody, everybody can try the game in a small window. The core does everything around it: who needs it, the window, the clock, the ready button, and the step to the match. Your game only gives the small part that people play. `games/splat/practice.ts` is a complete example, and `games/minigames/practice.ts` has eighteen small ones.
+
+**What to add**
+
+1. In `spec.ts`: `practice: practiceField(60)` in `world`. That is how long it may take: 40 seconds for a minigame, 60 for a big game.
+2. In `game.ts`: `practice: { kind, seconds }`. `kind` gives a name to what people learn. Modes that play the same get the same name, so nobody has to do it twice. An empty name means no practice. The mode needs a `countdown` above 0, because practice is in front of it.
+3. `practice.ts`, without graphics: `lessonOf(live, content, me, show)` gives a `Lesson` (`core/shared/practice.ts`) with three functions.
+   - `start` makes a new simulation with a copy of the settings and its own `rngFrom`. Put yourself, three easy bots and the first target in place here.
+   - `over` says when to begin again, for example half a second after you fell.
+   - `got` says whether you did the one thing. Then "You got it!" appears.
+4. In the page, `client/main.ts`:
+   - `const practice = new Practice(() => lessonOf(...), () => { /* clean up */ })`.
+   - Every frame: `lesson = practice.update()`. As long as there is a lesson, draw `lesson.sim` instead of the match, with everybody at `practice.at(id, p)`.
+   - Every step: give the input to `practice.step(command, 1 / TICK_RATE)`, and send the match an input that does nothing.
+   - Ignore the effects of the match while there is a lesson.
+5. On the card for the screen (`Card` in `core/client/game-bits.ts`): `goal` and `tip`. The start of the match shows the same `goal`, so write them once. Give every button its `how` during practice too.
+
+**What makes it good**
+
+- **One thing.** Choose what the game is really about, and nothing else. The first target is in reach within three seconds, in the middle of the picture, and nothing stands in front of it.
+- **Look first.** For `LOOK` seconds nobody comes for you, and the others stand still.
+- **On purpose.** `got` is only true when you did it yourself. Somebody who does nothing for 40 seconds must never get it.
+- **Then keep playing.** After "You got it!" the game goes on, and it may become a little harder.
+- **In the same place.** Use the level of the match, so nothing has to be built again. If you leave something behind, such as paint, clean it up at the end.
+- **It fits.** The page is the window, so `innerWidth` and the camera are right by themselves. For a mouse or finger use `pointed(e)` from `core/client/frame.ts`, never `e.clientX` alone. Styles for only the window start with `html.framed`.
+
+**Test it** like `games/splat/tests/practice.test.ts`: whoever does it gets it soon, whoever does nothing never does, everybody waits first, and the match itself stays the same. Set **Practise before a game** to **Always** in the menu to see it every time.
 
 Making a version of a game in another engine? See [docs/porting.md](docs/porting.md).

@@ -19,6 +19,13 @@ export interface GameDef<C, F> {
   cosmetic: RegExp;
   /** More rooms of this game that are always open next to the normal one, with rules of their own. `tables` in game.json has their names, and `?table=` in the address opens one. */
   tables?: Record<string, GameDef<any, any>>;
+  /** Lets people try the game in a small window before they play it for the first time. See "Practice" in CONTRIBUTING.md. */
+  practice?: {
+    /** What kind of game a mode is: whoever knows the kind does not have to practise again. Empty for a mode without practice. */
+    kind(mode: any, id: string): string;
+    /** How long practice may take, in seconds. */
+    seconds(content: C): number;
+  };
   /** What another game can change about a round here, on the settings of only that round. game.json says which mode has which, also the ones that the page itself takes care of. */
   laws?: Record<string, (content: C) => void>;
   /**

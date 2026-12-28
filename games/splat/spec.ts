@@ -1,4 +1,4 @@
-import { MODE_FIELDS, SKIN_FIELDS, type SkinDef } from "../../core/shared/common.ts";
+import { MODE_FIELDS, SKIN_FIELDS, practiceField, type SkinDef } from "../../core/shared/common.ts";
 import { anyway, bool, color, fair, halfOrMore, longEnough, num, pick, ref, text, type EntryOf, type Field } from "../../core/shared/fields.ts";
 
 /** Keep a tied Party or War round inside the time the parent game waits for a result. */
@@ -33,6 +33,7 @@ export const SPEC = {
     leanDistance: num(0.55, 0, 1.2, "How far your head moves sideways when you lean. 0 = no leaning"),
     respawnDelay: num(2.5, 0, 15),
     spawnShield: num(4, 0, 10, "Seconds you cannot be hit after spawning. Ends when you shoot or dash into a rival"),
+    practice: practiceField(60),
   },
   view: {
     fov: num(80, 50, 110, "Field of view"),

@@ -3,6 +3,7 @@ import { HELD, REWARD_NAMES, magazineOf } from "../streaks.ts";
 import type { Content } from "../spec.ts";
 import type { Looker } from "./controls.ts";
 import { el } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 import { sign } from "../../../core/client/game-signs.ts";
 
 /** The biggest reward that somebody kept, as a number for `cmd.use`. */
@@ -50,7 +51,7 @@ export class Touch {
     }
     this.root.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      if (e.clientX < innerWidth * 0.42 && !this.move) this.move = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+      if (pointed(e).x < innerWidth * 0.42 && !this.move) this.move = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
       else this.looks.set(e.pointerId, { x: e.clientX, y: e.clientY });
     });
     addEventListener("pointermove", (e) => {
