@@ -101,11 +101,12 @@ const title = (words: string, ...rest: (Node | string)[]) => el("h1", {}, words,
 /** With its own picture a sign on top of it is not needed. */
 function picture(game: string): HTMLElement { const src = roundImage(game), own = src !== GAMES[game.split("/")[0]]?.image; return el("div", { className: `picture${own ? " own" : ""}` }, el("img", { src, alt: "" }), gameIcon(game)); }
 function option(game: string, i: number): HTMLElement {
-  const detail = details(game);
-  return el("button", { className: "option", disabled: !mine(), onclick: () => vote(i) },
+  const detail = details(game), card = el("button", { className: "option", disabled: !mine(), onclick: () => vote(i) },
     picture(game), el("b", {}, gameName(game)), el("span", { className: "about" }, gameAbout(game)),
     ...(detail ? [el("span", { className: "detail" }, detail)] : []),
     el("div", { className: "voters" }), el("strong", { className: "tickets" }));
+  card.style.setProperty("--letters", String(gameName(game).length));
+  return card;
 }
 
 /** Keep each tap target in place while other votes arrive. */
@@ -122,7 +123,8 @@ function ballot(cards: HTMLElement, fresh: boolean): void {
     setText(count, String(voters.length));
     if (faces.dataset.ids === voters.join(",")) continue;
     faces.dataset.ids = voters.join(",");
-    faces.replaceChildren(...voters.slice(0, 5).map(mug), ...(voters.length > 5 ? [el("b", {}, `+${voters.length - 5}`)] : []));
+    // Everybody who voted is there. The heads get smaller when there are many.
+    faces.style.setProperty("--n", String(voters.length)); faces.replaceChildren(...voters.map(mug));
   }
 }
 let spin: ((progress: number) => void) | null = null;
