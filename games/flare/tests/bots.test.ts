@@ -27,7 +27,7 @@ test("a plan made ahead only has orders that are allowed, and leaves the galaxy 
   const sim = new FlareSim({ rng: rngFrom(3) }), s = sim.state;
   sim.setBots(0);
   for (const id of ["ann", "bob", "cat"]) sim.addPlayer(id, id);
-  sim.startMatch(); sim.tick(0.01);
+  sim.setMode("conquest"); sim.startMatch(); sim.tick(0.01);
   for (let round = 0; round < 6; round++) {
     const start: Draft = copyDraft(sim.draftOf(s.seats[0])!), before = JSON.stringify(start.owners) + JSON.stringify([...s.ships]);
     [...s.seats].forEach((id, n) => {
@@ -43,7 +43,7 @@ test("a plan made ahead only has orders that are allowed, and leaves the galaxy 
 
 test("bots that plan ahead do so one at a time, and still finish their round", () => {
   const sim = new FlareSim({ rng: rngFrom(8) });
-  sim.setBots(8); sim.setBotLevel(Object.keys(bots).at(-1)!); sim.startMatch();
+  sim.setBots(8); sim.setBotLevel(Object.keys(bots).at(-1)!); sim.setMode("conquest"); sim.startMatch();
   let slowest = 0;
   for (let n = 0; n < 400 && sim.state.round < 4; n++) { const t = performance.now(); sim.tick(1 / 60); if (n > 60) slowest = Math.max(slowest, performance.now() - t); }
   expect(sim.state.round).toBe(4);

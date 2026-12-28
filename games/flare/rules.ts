@@ -1,12 +1,12 @@
 import { AROUND, LAND, PLANETS, SIZE, isOpen, wedgeOf } from "./map.ts";
-import type { Content, Kind } from "./spec.ts";
+import type { CardId, Content, Kind } from "./spec.ts";
 
 /** The rules that the server, the bots and the screen all need. Nothing in here changes the board. */
 
 /** What is in a system. These are bits, because a system can have several. */
 export const BUILD = { CORE: 1, MINE: 2, FORT: 4, SHIELD: 8, GATE: 16 } as const;
 /** What lies in an empty system. A wreck becomes a storm after a round. The two kinds of storms spread differently, see storms.ts. */
-export const WRECK = { NONE: 0, WRECK: 1, STORM: 2, RIM: 3 } as const;
+export const WRECK = { NONE: 0, WRECK: 1, STORM: 2, RIM: 3, /** What is left after a sun burst. It does not spread. */ EMBER: 4 } as const;
 export const isStorm = (v: number) => v >= WRECK.STORM;
 export const MAX_SHIP = 4;
 export type Cells = { [i: number]: number };
@@ -47,13 +47,17 @@ export interface World {
   lit: number;
   /** Only in a campaign. */
   extra?: Extra;
+  /** Systems that burn when a sun bursts, and in how many rounds. 1 = at the end of this one. */
+  fire?: ReadonlyMap<number, number>;
+  /** Owners whose fleets fight one stronger, and whose systems are one stronger. */
+  strong?: number; hard?: ReadonlySet<number>;
 }
 export type Improvement = "mine" | "shield" | "fort" | "gate";
 export type Buildable = "ship1" | "ship2" | "ship3" | "ship4" | Improvement;
 export const BUILDABLES: readonly Buildable[] = ["ship1", "ship2", "ship3", "ship4", "mine", "shield", "fort", "gate"];
 export const BIT: Record<Improvement, number> = { mine: BUILD.MINE, shield: BUILD.SHIELD, fort: BUILD.FORT, gate: BUILD.GATE };
 export const isShip = (b: Buildable) => b.startsWith("ship");
-export type Order = { k: "move"; from: number; to: number } | { k: "build"; what: Buildable; at: number } | { k: "undo" } | { k: "end" } | { k: "open" } | { k: "sync" };
+export type Order = { k: "move"; from: number; to: number } | { k: "build"; what: Buildable; at: number } | { k: "card"; id: CardId; at: number } | { k: "undo" } | { k: "end" } | { k: "open" } | { k: "sync" };
 
 export const shipDef = (c: Content, strength: number) => { const all = Object.values(c.ships); return all[Math.min(all.length, strength) - 1]; };
 const EQUAL: Omit<Perks, "upkeepDiscount" | "coreBonus"> = { rangeBonus: 0, industryDiscount: 0, shieldBonus: 0, raidEnergy: 0, flareEnergy: 0 };
@@ -106,6 +110,7 @@ export function defence(w: World, i: number, power: Set<number>): number {
   }
   for (const j of covered(w, i)) if (b.build[j] & (BUILD.SHIELD | BUILD.FORT) && power.has(j)) d = Math.max(d, (b.build[j] & BUILD.FORT ? rules.fortDefence : rules.shieldDefence) + faction(w, owner).shieldBonus);
   if (d && w.extra?.weak === owner) d--;
+  if (w.hard?.has(owner)) d++;
   return d + (d && b.land[i] === LAND.NEBULA ? rules.nebulaDefence : 0);
 }
 /** The protection of a system without counting fleets. */
@@ -136,7 +141,7 @@ export function powerCache(w: World): Power {
 export function reach(w: World, from: number, power: Power): Map<number, number> {
   const b = w.board, me = b.owner[from], s = b.ship[from], out = new Map<number, number>();
   if (!me || !s) return out;
-  const range = Math.max(1, shipDef(w.content, s).range + faction(w, me).rangeBonus), steps = new Map([[from, 0]]), queue = [from];
+  const range = Math.max(1, shipDef(w.content, s).range + faction(w, me).rangeBonus), hit = s + (w.strong === me ? 1 : 0), steps = new Map([[from, 0]]), queue = [from];
   for (const i of queue) {
     const n = steps.get(i)! + 1;
     if (n > range) continue;
@@ -150,7 +155,7 @@ export function reach(w: World, from: number, power: Power): Map<number, number>
         // Only what you held when the round began is safe to fly through. You can pass allies, but not stop there.
         if (friends(w, me, w.start[j])) queue.push(j);
         if (o === me && (!b.ship[j] || b.ship[j] + s <= MAX_SHIP)) out.set(j, i);
-      } else if (!closed(w, j) && beats(s, defence(w, j, power(o)))) { steps.set(j, n); out.set(j, i); }
+      } else if (!closed(w, j) && beats(hit, defence(w, j, power(o)))) { steps.set(j, n); out.set(j, i); }
     }
   }
   return out;
@@ -160,7 +165,11 @@ export function costOf(w: World, owner: number, what: Buildable): number {
   const r = w.content.world.main;
   if (what === "shield") return Math.round(r.shieldCost);
   if (what === "fort") return Math.round(r.fortCost);
-  if (isShip(what)) return Math.round(shipDef(w.content, Number(what[4])).cost);
+  if (isShip(what)) {
+    let all = 0;
+    if (r.fleetRise) for (let i = 0; i < SIZE; i++) if (w.board.owner[i] === owner) all += w.board.ship[i];
+    return Math.round(shipDef(w.content, Number(what[4])).cost + r.fleetRise * all);
+  }
   let n = 0;
   for (let i = 0; i < SIZE; i++) if (w.board.owner[i] === owner && w.board.build[i] & BIT[what as Improvement]) n++;
   if (what === "gate") return Math.round(r.gateCost + r.gateRise * n);
@@ -178,7 +187,7 @@ export function sites(w: World, owner: number, what: Buildable, power: Power): M
     if (!s) { if (w.start[i] === owner && !b.wreck[i] && fits(b, i, what as Improvement) && (what !== "mine" || canMine(b, i))) out.set(i, i); continue; }
     if (b.ship[i] + s <= MAX_SHIP) out.set(i, i);
     if (w.start[i] !== owner) continue;
-    for (const j of linked(b, i)) if (!out.has(j) && !friends(w, owner, b.owner[j]) && !closed(w, j) && beats(s, defence(w, j, power(b.owner[j])))) out.set(j, i);
+    for (const j of linked(b, i)) if (!out.has(j) && !friends(w, owner, b.owner[j]) && !closed(w, j) && beats(s + (w.strong === owner ? 1 : 0), defence(w, j, power(b.owner[j])))) out.set(j, i);
   }
   return out;
 }

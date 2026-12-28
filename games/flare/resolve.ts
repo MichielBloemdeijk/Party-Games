@@ -4,7 +4,10 @@ import type { Fx } from "./schema.ts";
 
 /** A fleet that wants to enter a system that is not yours. */
 export interface Claim { by: number; to: number; from: number; strength: number }
+/** What became of a fleet: what is left of it, and whether it got what it wanted. */
+export interface Fate { left: number; won: boolean }
 export interface Outcome {
+  fates: Map<Claim, Fate>;
   /** Energy won, by owner. */
   gains: Map<number, number>;
   /** Empires that lost their Capital, and who took it. See relocate(). */
@@ -13,7 +16,7 @@ export interface Outcome {
 }
 
 /** What a game decided, by owner: who fights one stronger, and in which order everybody came (0 = best), which breaks ties. */
-export interface Edge { strong(owner: number): boolean; rank(owner: number): number }
+export interface Edge { strong(owner: number): boolean; rank(owner: number): number; /** Strength only counts for whoever attacks. */ attack?: boolean }
 
 /**
  * Carries out everybody's claims at once. `w.board` already holds what everybody did inside their own space.
@@ -24,11 +27,11 @@ export interface Edge { strong(owner: number): boolean; rank(owner: number): num
  * - A fleet that has to go back is lost when its own system was taken meanwhile.
  */
 export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcome {
-  const b = w.board, gains = new Map<number, number>(), fallen = new Map<number, number>(), fx: Fx[] = [], back = new Set<Claim>(), hurt = new Set<Claim>();
+  const b = w.board, gains = new Map<number, number>(), fallen = new Map<number, number>(), fx: Fx[] = [], fates = new Map<Claim, Fate>(), back = new Set<Claim>(), hurt = new Set<Claim>();
   const gain = (o: number, n: number) => gains.set(o, (gains.get(o) ?? 0) + Math.round(n));
 
   /** How strong a fleet fights. What is left of it afterwards goes by its real strength. */
-  const force = (c: Claim) => (edge ? c.strength + (edge.strong(c.by) ? 1 : 0) - edge.rank(c.by) / 1000 : c.strength), plus = (o: number) => (edge && o && edge.strong(o) ? 1 : 0);
+  const force = (c: Claim) => (edge ? c.strength + (edge.strong(c.by) ? 1 : 0) - edge.rank(c.by) / 1000 : c.strength), plus = (o: number) => (edge && o && edge.strong(o) ? 1 : 0), wall = (o: number) => (edge?.attack ? 0 : plus(o));
 
   for (const a of claims) for (const c of claims) {
     if (a.to !== c.from || a.from !== c.to || a.by === c.by || force(a) > force(c)) continue;
@@ -55,11 +58,12 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
       const o = b.owner[c.to], d = defence(w, c.to, power(o));
       if (closed(w, c.to)) return false;
       // Against somebody who fights stronger, even the strongest fleet needs to be stronger too.
-      return plus(o) > plus(c.by) ? c.strength > d + 1 : beats(c.strength + plus(c.by) - plus(o), d);
+      return wall(o) > plus(c.by) ? c.strength > d + 1 : beats(c.strength + plus(c.by) - wall(o), d);
     });
     if (!won.length) break;
     open = open.filter((c) => !won.includes(c));
     for (const c of won) {
+      fates.set(c, { left: c.strength, won: true });
       const old = b.owner[c.to];
       if (old) { gain(c.by, faction(w, c.by).raidEnergy); fx.push({ k: "take", at: c.to, by: c.by, lost: b.ship[c.to] }); }
       if (old && b.build[c.to] & BUILD.CORE) fallen.set(old, c.by);
@@ -78,9 +82,10 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
     // The smallest fleets get away unharmed.
     const left = Math.max(1, c.strength - (hurt.has(c) ? 1 : 0)), home = b.owner[c.from] === c.by && b.ship[c.from] + left <= MAX_SHIP;
     if (home) b.ship[c.from] += left;
+    fates.set(c, { left: home ? left : 0, won: false });
     fx.push(home ? { k: "bounce", from: c.to, to: c.from, by: c.by } : { k: "wreck", at: c.from });
   }
-  return { gains, fallen, fx };
+  return { gains, fallen, fx, fates };
 }
 
 /**
@@ -100,7 +105,7 @@ export function relocate(w: World, owner: number, rng: () => number): number {
     for (const i of seen) { b.wreck[i] = b.ship[i] ? 1 : b.wreck[i]; b.owner[i] = b.ship[i] = b.build[i] = 0; }
     return -1;
   }
-  const free = best.filter((i) => !b.ship[i] && !b.build[i] && !b.wreck[i]), from = (free.length ? free : best).sort((x, y) => x - y), at = from[Math.floor(rng() * from.length)];
+  const free = best.filter((i) => !b.ship[i] && !b.build[i] && !b.wreck[i]), cool = free.filter((i) => !w.fire?.has(i)), from = (cool.length ? cool : free.length ? free : best).sort((x, y) => x - y), at = from[Math.floor(rng() * from.length)];
   b.wreck[at] = 0;
   b.build[at] |= BUILD.CORE;
   return at;
