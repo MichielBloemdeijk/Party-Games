@@ -11,6 +11,8 @@ One stick and at most two buttons. The screen says what the buttons do right now
 | Phone | Left thumb, anywhere on the left | Big button | Small button |
 | Computer | WASD or the arrows | Space, or click | Shift, or right click |
 
+You can hold both mouse buttons together. Release either one to stop just that action.
+
 T console, Esc menu.
 
 | Minigame | In one line | Buttons |

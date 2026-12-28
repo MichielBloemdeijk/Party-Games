@@ -1,7 +1,7 @@
 import type { Brain } from "../bots.ts";
 import { float, stick, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
-import { Mini, type Moves, type Seen } from "./mini.ts";
+import { Mini, shuffled, type Moves, type Seen } from "./mini.ts";
 
 // x and y are over the land, z is height.
 // state.clock = seconds in this jump, state.beat = the number of this jump, from 0. kindOf() tells which kind it is, state.r = how far you can steer away from the middle.
@@ -74,7 +74,7 @@ export class Chute extends Mini {
   override ready(): void { this.line(); }
   /** Everybody back in the plane. */
   private line(): void {
-    const S = this.sim, C = this.C, all = S.all(), order = all.map((_, i) => i).sort(() => this.rng() - 0.5), r = this.s.r, kind = kindOf(this.jump), last = this.last();
+    const S = this.sim, C = this.C, all = S.all(), order = shuffled(all.keys(), this.rng), r = this.s.r, kind = kindOf(this.jump), last = this.last();
     // Not always from the same height, so that counting does not help.
     const high = Math.round(C.high * (this.jump === this.low ? C.low : this.jump ? 0.86 + this.rng() * 0.26 : 1));
     this.opened.clear(); this.held.clear(); this.riders.clear(); this.hops.clear(); this.shouted.clear(); this.ended = 0; this.s.clock = 0;

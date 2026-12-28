@@ -1,7 +1,7 @@
 import { go, type Brain } from "../bots.ts";
 import { glide, sizeOf, stick, walk, type Ground, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
-import { Mini, type Moves } from "./mini.ts";
+import { Mini, shuffled, type Moves } from "./mini.ts";
 
 // The door is on the side of -y. state.beat = CLOSED, WARNING or OPEN, state.clock = seconds left of that.
 // Player: tag = what you hold on to (nothing, a BAR, SOMEBODY), hold = which one, meter = how much grip is left, 0..1, dashCd = seconds until the next kick.
@@ -248,7 +248,7 @@ export class Airlock extends Mini {
         if (this.ripe()) this.lastBar();
         else {
           // Fewer bars than people, and fewer and fewer.
-          const keep = Math.max(2, Math.min(this.bars.size - 1, S.left().length - Math.floor(this.wave * 0.5))), list = [...this.bars].sort(() => this.rng() - 0.5);
+          const keep = Math.max(2, Math.min(this.bars.size - 1, S.left().length - Math.floor(this.wave * 0.5))), list = shuffled(this.bars, this.rng);
           for (const [k, t] of list.slice(keep)) { const p = s.players.get(t.owner); if (p) this.free(p); this.bars.delete(k); S.do("snap", "", t.x, t.y); S.remove(t); }
         }
       }

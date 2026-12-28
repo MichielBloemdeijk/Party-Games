@@ -15,6 +15,16 @@ export function inReach(from: Pick<Player, "x" | "y">, q: Player, range: number)
   return q.inGame && q.alive && q.shield <= 0 && Math.hypot(q.x - from.x, q.y - from.y) < range;
 }
 
+/** Give every ordering the same chance without changing the order in the room. */
+export function shuffled<T>(items: Iterable<T>, rng: () => number): T[] {
+  const list = [...items];
+  for (let i = list.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [list[i], list[j]] = [list[j], list[i]];
+  }
+  return list;
+}
+
 /** The rules of one minigame. A new one is made for every round. */
 export abstract class Mini {
   readonly sim: PartySim;

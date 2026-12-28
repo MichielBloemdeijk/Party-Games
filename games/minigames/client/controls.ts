@@ -16,6 +16,7 @@ export class Controls {
   onKey: (code: string) => void = () => {};
   private held = new Set<string>();
   private tapped = new Set<string>();
+  private mouseButtons = 0;
   private root = document.getElementById("touch")!;
   private knob = el("i");
   private base = el("div", { className: "stick left" }, this.knob);
@@ -39,11 +40,11 @@ export class Controls {
       press(k);
     });
     addEventListener("keyup", (e) => { const k = KEYS[e.code]; if (k) this.held.delete(k); });
-    addEventListener("blur", () => { this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null; });
+    addEventListener("blur", () => { this.reset(); });
     const mouse = (e: PointerEvent) => {
       (document.activeElement as HTMLElement | null)?.blur();
       this.setTouch(false);
-      press(e.button === 2 ? "b" : "a");
+      this.readMouse(e.buttons);
       e.preventDefault();
     };
     canvas.addEventListener("pointerdown", (e) => { if (e.pointerType === "mouse") mouse(e); });
@@ -62,6 +63,7 @@ export class Controls {
     });
     addEventListener("pointerdown", (e) => { if (e.pointerType !== "mouse") this.setTouch(true); }, true);
     addEventListener("pointermove", (e) => {
+      if (e.pointerType === "mouse" && this.mouseButtons) this.readMouse(e.buttons);
       const s = this.stick;
       if (s?.id !== e.pointerId) return;
       s.x = (e.clientX - s.ox) / REACH; s.y = (e.clientY - s.oy) / REACH;
@@ -70,7 +72,7 @@ export class Controls {
       if (d > 1.25) { const k = (d - 1.25) * REACH; s.ox += (s.x / d) * k; s.oy += (s.y / d) * k; }
     });
     const end = (e: PointerEvent) => {
-      if (e.pointerType === "mouse") this.held.delete(e.button === 2 ? "b" : "a");
+      if (e.pointerType === "mouse") this.mouseButtons = 0;
       if (this.stick?.id === e.pointerId) this.stick = null;
       const k = this.fingers.get(e.pointerId);
       if (!k) return;
@@ -84,10 +86,23 @@ export class Controls {
     if (matchMedia("(pointer: coarse)").matches) this.setTouch(true);
   }
 
+  // With two buttons down, the second press and first release arrive as pointer moves.
+  private readMouse(buttons: number): void {
+    const pressed = buttons & ~this.mouseButtons;
+    if (pressed & 1) this.tapped.add("a");
+    if (pressed & 2) this.tapped.add("b");
+    this.mouseButtons = buttons;
+  }
+
+  private reset(): void {
+    this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null; this.mouseButtons = 0;
+    for (const b of Object.values(this.acts)) b.classList.remove("down");
+  }
+
   private setTouch(on: boolean): void {
     if (on === this.touching) return;
     this.touching = on;
-    this.held.clear(); this.fingers.clear(); this.stick = null;
+    this.reset();
     document.body.classList.toggle("touch", on);
     this.onChange(on);
   }
@@ -100,7 +115,7 @@ export class Controls {
     const h = (k: string) => (this.held.has(k) || this.tapped.has(k) ? 1 : 0), x = h("right") - h("left"), y = h("down") - h("up"), d = Math.hypot(x, y) || 1;
     return { x: x / d, y: y / d };
   }
-  down(k: "a" | "b"): boolean { return this.held.has(k) || this.tapped.has(k); }
+  down(k: "a" | "b"): boolean { return this.held.has(k) || this.tapped.has(k) || !!(this.mouseButtons & (k === "a" ? 1 : 2)); }
   /** Call after each step, so that a quick tap counts once. */
   used(): void { this.tapped.clear(); }
 

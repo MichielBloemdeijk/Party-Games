@@ -1,7 +1,7 @@
 import type { Brain } from "../bots.ts";
 import { float, stick, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
-import { Mini, type Moves } from "./mini.ts";
+import { Mini, shuffled, type Moves } from "./mini.ts";
 
 // Everybody lies next to each other: x is the place in the bed. state.beat = DARK, CREAK or LIGHT, state.clock = seconds left of that.
 // Player: tag = REST, LEFT or RIGHT (where you pull from) or YELP (sitting up straight, for as long as `stun` lasts),
@@ -55,8 +55,8 @@ export class Blanket extends Mini {
   begin(): void { this.s.r = Math.max(3, (this.sim.all().length * WIDE) / 2 + 0.8); this.s.beat = DARK; this.s.clock = this.B.dark; }
   override spot(n: number, of: number) { return { x: (n - (of - 1) / 2) * WIDE, y: 0, aim: 0 }; }
   override ready(): void {
-    const all = this.sim.all(), at = all.map((_, i) => i).sort(() => this.rng() - 0.5);
-    this.order = at.map((i) => all[i][0]);
+    const all = this.sim.all();
+    this.order = shuffled(all, this.rng).map(([id]) => id);
     for (const [id, p] of all) { p.meter = this.B.start; p.vz = 1; p.dashCd = this.B.feetPause * 0.6; this.covers.set(id, this.sim.add("cover", { owner: id, v: this.B.cover })); }
     this.guest = this.sim.add("guest"); this.places(1);
   }
