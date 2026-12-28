@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { solid } from "../../../core/client/device.ts";
 import { fuse } from "../../../core/client/fuse.ts";
-import { Planet, type World } from "../../../core/client/planet.ts";
+import type { World } from "../../../core/client/planet.ts";
 import type { Building } from "../map.ts";
 import type { Unit } from "../finale.ts";
 import { homeModel, planetModel } from "./models.ts";
@@ -35,17 +35,7 @@ export const SUN = new THREE.Vector3(-8, 16, 12);
 /** What a planet looks like says what it gives. Without resources any planet can be anything. */
 const LOOKS: Record<string, readonly World[]> = { energy: ["desert", "lava", "gas"], minerals: ["rock", "toxic", "ice"], science: ["green", "ocean"], "": ["green", "desert", "ocean", "toxic", "gas", "ice", "lava", "rock"] };
 export const worldOf = (kind: string, i: number): World => LOOKS[kind][(i * 5 + (i >> 2)) % LOOKS[kind].length];
-/** The planet itself, under everything that stands on it. */
-export function makeGlobe(o: Look): Planet {
-  const p = new Planet(o.world, R * 0.985, o.seed + 1, SUN);
-  p.mat.uniforms.shine.value = 0.12;
-  p.mat.uniforms.dim.value = o.grey ? 0.85 : o.dark ? 0.7 : 0;
-  if (o.gold) for (const [k, c] of [["a", "#7a4a08"], ["b", "#d99a1c"], ["c", "#ffcf45"], ["d", "#fff0b0"]]) (p.mat.uniforms[k].value as THREE.Color).set(c);
-  if (o.world === "gas") p.ring(1.18, 1.32, "#e8c9a0", 0.3);
-  return p;
-}
-
-/** A toy planet, with a hoop and a flag of its owner and everything that was built on it. */
+/** What stands on and around a planet: a flag of its owner and everything that was built on it. */
 export function makePlanet(o: Look): { obj: THREE.Group; free: () => void } {
   const real = planetModel(o);
   if (real) return real;
@@ -71,8 +61,12 @@ export function makePlanet(o: Look): { obj: THREE.Group; free: () => void } {
   const free = fuse(g, () => false);
   return { obj: g, free };
 }
-let bubbles: THREE.MeshBasicMaterial | undefined;
-export const makeShield = (): THREE.Mesh => new THREE.Mesh(ball(R * 1.55, 24), bubbles ??= new THREE.MeshBasicMaterial({ color: "#8fd8ff", transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false }));
+let bubbles: THREE.ShaderMaterial | undefined;
+export const makeShield = (): THREE.Mesh => new THREE.Mesh(ball(R * 1.55, 24), bubbles ??= new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { t: clock },
+  vertexShader: "varying vec3 n, v, p; void main() { p = position; n = normalize(mat3(modelMatrix) * normal); vec4 w = modelMatrix * vec4(position, 1.); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
+  // A thin bubble with a pattern of six-sided plates that light up in turn.
+  fragmentShader: `varying vec3 n, v, p; uniform float t; float hex(vec2 q) { q.x *= 1.1547; q.y += mod(floor(q.x), 2.) * .5; q = abs(fract(q) - .5); return abs(max(q.x * 1.5 + q.y, q.y * 2.) - 1.); }
+    void main() { vec3 P = normalize(p); float e = 1. - abs(dot(normalize(n), v)), line = smoothstep(.09, .0, hex(vec2(atan(P.z, P.x) * 3.2, P.y * 5.5))), run = smoothstep(.12, 0., abs(P.y - sin(t * .7) * 1.1)); gl_FragColor = vec4(vec3(.42, .78, 1.) * (pow(e, 3.) * .75 + line * (.05 + .5 * run) * (.35 + e) + .012), 1.); }` }));
 
 /** The ship of a side, which is its home on this map, with the paint of the real ship if there is any. Its people stand on top. */
 export function makeHome(color: string, [top = "#eef2fb", legs = "#2a3148"]: readonly string[] = []): { obj: THREE.Group; free: () => void } {
@@ -92,21 +86,6 @@ export function unitShape(u: Unit): THREE.BufferGeometry {
     : u === "tank" ? [t(new THREE.BoxGeometry(0.42, 0.2, 0.52), 0, 0, 0), t(new THREE.CylinderGeometry(0.13, 0.16, 0.16, 8), 0, 0.17, -0.03), t(new THREE.CylinderGeometry(0.045, 0.045, 0.42, 6), 0, 0.18, 0.26, Math.PI / 2)]
     : [t(new THREE.SphereGeometry(0.22, 10, 7), 0, 0, 0), t(new THREE.TorusGeometry(0.3, 0.06, 6, 14), 0, 0, 0, Math.PI / 2), t(new THREE.BoxGeometry(0.12, 0.12, 0.16), 0, 0.2, 0)];
   return mergeGeometries(parts)!;
-}
-/** The big ship of a fleet, with its nose to +z: what takes the colour of its owner, and what is the same for everybody. */
-export function cruiser(): { hull: THREE.BufferGeometry; rest: THREE.BufferGeometry } {
-  const paint = (g: THREE.BufferGeometry, c: string, x = 0, y = 0, z = 0) => {
-    const n = (g.index ? g.toNonIndexed() : g).translate(x, y, z), k = new THREE.Color(c), a = new Float32Array(n.attributes.position.count * 3);
-    for (let i = 0; i < a.length; i += 3) a.set([k.r, k.g, k.b], i);
-    n.deleteAttribute("uv"); n.computeVertexNormals(); return n.setAttribute("color", new THREE.BufferAttribute(a, 3));
-  };
-  const wedge = (w: number, h: number, l: number) => new THREE.CylinderGeometry(0.16, 1, 1, 4, 1).rotateY(Math.PI / 4).rotateX(Math.PI / 2).scale(w, h, l);
-  const wing = (side: number) => { const s = new THREE.Shape(); s.moveTo(0, 0.28); s.lineTo(0.66, -0.34); s.lineTo(0.66, -0.52); s.lineTo(0, -0.3); s.closePath(); return new THREE.ExtrudeGeometry(s, { depth: 0.05, bevelEnabled: false }).rotateX(Math.PI / 2).scale(side, 1, 1); };
-  const engine = (x: number) => [paint(new THREE.CylinderGeometry(0.1, 0.12, 0.34, 8).rotateX(Math.PI / 2), "#39415c", x, 0, -0.52), paint(new THREE.CylinderGeometry(0.075, 0.075, 0.03, 8).rotateX(Math.PI / 2), "#9ff0ff", x, 0, -0.7)];
-  return {
-    hull: mergeGeometries([paint(wedge(0.3, 0.17, 1.3), "#ffffff"), paint(wing(1), "#e8e8e8"), paint(wing(-1), "#e8e8e8"), paint(new THREE.BoxGeometry(0.05, 0.24, 0.3), "#ffffff", 0, 0.16, -0.42)])!,
-    rest: mergeGeometries([...engine(-0.2), ...engine(0.2), paint(wedge(0.13, 0.12, 0.42), "#eef3ff", 0, 0.13, -0.1), paint(new THREE.BoxGeometry(0.1, 0.05, 0.16), "#253055", 0, 0.2, 0.06), paint(new THREE.BoxGeometry(0.05, 0.07, 0.34), "#eef3ff", 0.66, -0.02, -0.4), paint(new THREE.BoxGeometry(0.05, 0.07, 0.34), "#eef3ff", -0.66, -0.02, -0.4)])!,
-  };
 }
 /** A board that hangs over the planet where everybody plays. */
 export function makeBeam(color: string): THREE.Mesh {
@@ -136,8 +115,6 @@ export function makeSpiral(renderer: THREE.WebGLRenderer, arms: string, core: st
         col += vec3(.95, .3, .5) * pow(arm * fine, 3.) * fade * 1.1;
         col += mix(k, vec3(1.), .3) * (exp(-r * 9.) * .75 + exp(-r * 3.6) * .14);
         col *= 1. - .55 * smoothstep(.5, .72, fbm(vec3(q * 8., 30.))) * arm;
-        vec2 g = p * 190., i = floor(g); float h = hash(vec3(i, 3.));
-        if (h > .93 - arm * .12) col += mix(vec3(.7, .8, 1.), k, hash(vec3(i, 5.))) * smoothstep(.42, 0., length(fract(g) - .5)) * fade * (.1 + .6 * hash(vec3(i, 9.)));
         gl_FragColor = vec4(col, 1.);
       }`,
   });

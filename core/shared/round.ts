@@ -49,6 +49,8 @@ export interface Goal {
   holds?: boolean;
   /** Whoever wants to take it has to be among the first so many. */
   top?: number;
+  /** By id of a foe: how far down they can still take it, when that is not the same for everybody. */
+  tops?: Record<string, number>;
   /** By id: how many places better somebody counts. */
   ahead?: Record<string, number>;
   /** For points, by id of a foe: how many somebody is behind them, below 0 when they are in front, and what every place is worth. The foe who ends highest counts. */
@@ -76,7 +78,7 @@ export function duelOf(g: Goal, me: string, order: Came[]): { won: boolean; tied
   }
   const mine = Math.min(at(me), ...(g.mates ?? []).map(at)), tied = (id: string) => !!g.even?.includes(id), foes = [...(g.foes ?? [])].sort((a, b) => at(a) - at(b) || Number(tied(a)) - Number(tied(b))), foe = foes[0] ?? "", top = g.top ?? Infinity;
   const level = !!foe && mine === at(foe);
-  if (g.holds) return { won: !foe || mine <= at(foe) || at(foe) > top, tied: false, level, foe };
+  if (g.holds) return { won: !foe || mine <= at(foe) || at(foe) > (g.tops?.[foe] ?? top), tied: false, level, foe };
   return { won: mine <= top && (!foe || mine < at(foe) || (level && tied(foe))), tied: false, level: level && mine <= top, foe };
 }
 /** Who gets what a round was about, once the order is known: the first of those who can win it. Null when nobody does, or when two of them came equally far. */

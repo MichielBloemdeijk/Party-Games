@@ -61,7 +61,7 @@ When another game asked for the round it can say what it is about, with `stake` 
 
 Whoever asks can fill in:
 
-- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, and the ending as a strip: "5th lost to 1st, you lose Noodle". `duelOf()` decides how it ended.
+- `goals`, by id: what this round is about for one person. `title` ("Take Mopsy!"), `about` ("Finish above Juno"), `foes`, two colours of a `planet`, and what it says when it worked (`won`) or not (`lost`). The card shows it big with both portraits, and the ending as a strip: "5th lost to 1st, you lose Noodle". `top` is the last place that still works, and `tops` says that per foe when it differs. `duelOf()` decides how it ended.
 - `spoils`: what the winner of the round always gets, like "+10 points". It is stamped below their name.
 - `title` and `prize` ("Battle for Grumble", "takes Grumble") for everybody without a goal of their own, with who can win it (`wants`) and who has it (`holder`, `keeps`). `takerOf()` decides who gets it.
 
