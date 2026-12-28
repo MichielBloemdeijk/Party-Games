@@ -165,7 +165,9 @@ export function coarse(g: THREE.BufferGeometry, cell: number): THREE.BufferGeome
 }
 /** From how far away, and how big a detail you still see there. */
 export type Levels = readonly (readonly [number, number])[];
-export const SPACE: Levels = [[17, 0.07], [30, 0.17], [60, 0.4], [110, 0.9]], FLEET: Levels = [[-1, 0.03], [11, 0.06], [22, 0.15], [50, 0.4]];
+export const SPACE: Levels = [[17, 0.07], [30, 0.17], [60, 0.4], [110, 0.9]], FLEET: Levels = [[-1, 0.02], [16, 0.045], [34, 0.1], [70, 0.3]];
+/** For what stands on a planet: trees keep their stems. */
+export const STEMS: Levels = [[30, 0.04], [70, 0.09]];
 /** The shape with everything on it, whatever is drawn now. */
 export const full = (m: THREE.Mesh): THREE.BufferGeometry => (m.userData.levels as { full: THREE.BufferGeometry } | undefined)?.full ?? m.geometry;
 interface Level { full: THREE.BufferGeometry; made: Map<number, THREE.BufferGeometry>; cell: number }

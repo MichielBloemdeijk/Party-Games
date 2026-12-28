@@ -8,7 +8,7 @@ import { rock } from "./kit.ts";
 
 const lite = matchMedia("(pointer: coarse)").matches, UP = new THREE.Vector3(0, 1, 0);
 /** What everything outside shares: the time for the wind, and where your feet are, so that the grass makes room for you. */
-export const WIND = { time: { value: 0 }, foot: { value: new THREE.Vector3(1e5, 0, 0) }, sun: { value: new THREE.Vector3(0.6, 0.7, 0.4) }, /** You stand on a planet, 0 or 1. */ inside: { value: 0 }, /** The planets that hang in its sky: where, and how large. */ balls: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } };
+export const WIND = { time: { value: 0 }, foot: { value: new THREE.Vector3(1e5, 0, 0) }, sun: { value: new THREE.Vector3(0.6, 0.7, 0.4) }, /** You stand on a planet, 0 or 1. */ inside: { value: 0 }, /** Planets have a dark side, 0 or 1. */ night: { value: 1 }, /** The planets that hang in its sky: where, and how large. */ balls: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } };
 const NOISE = `float nh(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float nn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f); return mix(mix(mix(nh(i), nh(i + vec3(1, 0, 0)), f.x), mix(nh(i + vec3(0, 1, 0)), nh(i + vec3(1, 1, 0)), f.x), f.y), mix(mix(nh(i + vec3(0, 0, 1)), nh(i + vec3(1, 0, 1)), f.x), mix(nh(i + vec3(0, 1, 1)), nh(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 float nf(vec3 p) { return nn(p) * .55 + nn(p * 2.1 + 3.) * .29 + nn(p * 4.3 + 7.) * .16; }`;
@@ -18,44 +18,82 @@ export const anywhere = (rnd: () => number): THREE.Vector3 => { const z = rnd() 
 export function meadow(color: string): THREE.Color {
   const h = { h: 0, s: 0, l: 0 }; new THREE.Color(color).getHSL(h);
   let d = h.h - 0.27; if (d > 0.5) d -= 1; if (d < -0.5) d += 1;
-  return new THREE.Color().setHSL(0.275 + Math.max(-0.03, Math.min(0.14, d * 0.3)), 0.55, 0.23);
+  return new THREE.Color().setHSL(0.275 + Math.max(-0.115, Math.min(0.2, d * 0.42)), 0.5, 0.25);
 }
 
+/** What the ground of a place is made of. Every place looks different from far away. */
+export type Ground = "grass" | "stone" | "canyon" | "ice" | "candy" | "plates" | "patch" | "boxes" | "marble" | "pool" | "cobbles";
 export interface Soil {
   /** Grass or stone, then what lies under it, and how far the bare place around the middle goes, in metres. */
-  top: THREE.Color; under: THREE.Color; bare?: number; look?: THREE.Vector3; stone?: boolean;
+  top: THREE.Color; under: THREE.Color; bare?: number; look?: THREE.Vector3; kind?: Ground;
 }
+/** A line where two pieces meet, on a ball: 1 in the middle of the line. `k` is how large the pieces are, in metres. */
+const CELLS = `vec3 cellOf; const mat3 LOOSE = mat3(.36, .48, -.8, -.8, .6, 0., .48, .64, .6);
+/** The same, but nobody measured it: the pieces lie crooked and are all a bit different. */
+vec3 crooked(vec3 p, float k) { vec3 q = LOOSE * p; return q + (vec3(nn(q / k * .55 + 3.), nn(q / k * .55 + 17.), nn(q / k * .55 + 31.)) - .5) * k * 1.15; }
+float cells(vec3 p, float k, float w) { vec3 q = p / k + .5; cellOf = floor(q); vec3 f = abs(fract(q) - .5), n = abs(normalize(p)), d = (.5 - f) * k / max(vec3(.12), sqrt(1. - n * n)); float m = min(d.x, min(d.y, d.z)), a = fwidth(m) + 1e-4; return 1. - smoothstep(w, w + max(a, w * .6), m); }
+float cellR(float s) { return fract(sin(dot(cellOf, vec3(12.9, 78.2, 37.7)) + s) * 4375.85); }`;
+/** Per kind: sets `col`, the relief `gH`, and may set `shiny` (0 to 1) and `lit` (light of its own). */
+const KINDS: Record<Ground, string> = {
+  grass: `float far = acos(clamp(dot(normalize(vG), look), -1., 1.)), soil = bare > 0. ? smoothstep(bare * 1.04, bare * .93, far + (mid - .5) * .16) : 0.;
+    soil = max(soil, smoothstep(.71, .76, nf(vG * .8 + 20.)));
+    vec3 grass = mix(top * .55, top, smoothstep(.3, .7, big)); grass = mix(grass, grass * vec3(1.3, 1.16, .72), smoothstep(.55, .75, mid) * .55); grass *= .82 + .36 * fine;
+    float peb = smoothstep(.74, .84, nn(vG * 9.)); vec3 earth = under * (.78 + .34 * mid + .16 * fine); earth = mix(earth, vec3(.3, .28, .27) * (.7 + .5 * fine), peb * .7);
+    float rim = soil * (1. - soil) * 4.; col = mix(grass, earth, soil) * (1. - .28 * rim); gH = mix(mid * .25 + fine * .07, mid * .14 + peb * .09, soil);`,
+  stone: `float crack = smoothstep(.06, .0, abs(nn(vG * .9 + mid * .5) - .5)), pit = smoothstep(.34, .2, nn(vG * 1.4 + 9.)), dust = smoothstep(.45, .7, big);
+    col = mix(under, top, smoothstep(.25, .7, mid)) * (.82 + .34 * fine); col = mix(col, top * 1.22, dust * .5); col *= 1. - .45 * crack - .3 * pit; gH = mid * .5 + fine * .07 - pit * .3 - crack * .16;`,
+  canyon: `float h = vG.y * .9 + (big - .5) * 5.5 + (mid - .5) * 1.1, band = fract(h * .55), step_ = floor(h * .55), tone = fract(sin(step_ * 12.98) * 437.5);
+    col = mix(vec3(.62, .22, .1), mix(vec3(.93, .58, .28), vec3(.98, .8, .55), tone), smoothstep(.1, .55, band) * (.45 + .55 * tone)); col *= .85 + .3 * fine; float cut = smoothstep(.09, .0, min(band, 1. - band)); col *= 1. - .45 * cut;
+    float river = smoothstep(.05, .015, abs(nf(vG * .22 + 11.) - .5)); col = mix(col, vec3(.2, .08, .08), river * .85); gH = band * .5 - cut * .3 - river * .8 + fine * .06;`,
+  ice: `float a = nn(vG * .55 + 3.), v = smoothstep(.045, .0, abs(nn(vG * .7 + mid * .35 + 5.) - .5)), w2 = smoothstep(.03, .0, abs(nn(vG * 1.9 + 8.) - .5)); vec3 deep = vec3(.16, .34, .66), pale = vec3(.86, .94, 1.);
+    float snow = smoothstep(.46, .6, big + (mid - .5) * .25); col = mix(mix(deep, vec3(.42, .68, .92), a), pale, snow * .92); col = mix(col, vec3(.8, .95, 1.), (v * .8 + w2 * .4) * (1. - snow)); col *= .92 + .14 * fine; gH = snow * .35 + v * .12 * (1. - snow) + fine * .03; shiny = (1. - snow) * .9; lit = vec3(.05, .13, .24) * (1. - snow) * a;`,
+  candy: `vec3 k = normalize(vG); float turn_ = atan(k.z, k.x) + k.y * 3.4 + (big - .5) * .5, s = sin(turn_ * 5.); float e = fwidth(turn_ * 5.) + .06; col = mix(vec3(.98, .9, .86), vec3(.93, .33, .52), smoothstep(-e, e, s)); col = mix(col, vec3(1., .72, .4), smoothstep(.985, 1., abs(k.y)));
+    float sugar = step(.8, nn(vG * 22.)); col *= .94 + .1 * fine; col += sugar * .1; gH = smoothstep(-.25, .25, s) * .22 + sugar * .03; shiny = .7;`,
+  plates: `float seam = cells(vG, 2.6, .035); float t2 = cellR(0.); col = mix(vec3(.93, .66, .13), vec3(.99, .82, .32), t2) * (.88 + .16 * fine); col = mix(col, vec3(.2, .22, .27), step(.82, t2) * .85);
+    float rv = 1. - smoothstep(.0, .06, abs(length(fract(vG * .8) - .5) - .33)); float line = cells(vG, 2.6, .18) - seam; col *= 1. - .7 * seam; col *= 1. - .12 * line; float worn = smoothstep(.62, .72, mid); col = mix(col, vec3(.5, .4, .33), worn * .4); gH = -seam * .5 + rv * .02 + t2 * .02; shiny = .55;`,
+  patch: `vec3 vC = crooked(vG, 3.1); float seam = cells(vC, 3.1, .03), id = floor(cellR(0.) * 6.); col = id < 1. ? vec3(.86, .36, .3) : id < 2. ? vec3(.95, .76, .4) : id < 3. ? vec3(.38, .55, .72) : id < 4. ? vec3(.93, .87, .76) : id < 5. ? vec3(.45, .64, .52) : vec3(.62, .47, .68);
+    vec3 st = fract(vG * 1.4 + cellR(2.)); float kind_ = cellR(5.); if (kind_ < .35) col = mix(col, col * .62 + .3, smoothstep(.27, .22, length(st - .5))); else if (kind_ < .6) col *= 1. - .22 * step(.5, st.x) - .16 * step(.5, st.y);
+    float edge = cells(vC, 3.1, .2) - cells(vC, 3.1, .13), dash = step(.45, fract((vG.x + vG.y * 1.3 + vG.z) * 2.2)); float weave = sin(vG.x * 38.) * sin(vG.y * 38.) * sin(vG.z * 38. + 1.); col *= .9 + .12 * fine + .05 * weave; col = mix(col, vec3(.98, .94, .84), edge * dash * .85); col *= 1. - .55 * seam; gH = -seam * .45 + edge * dash * .05 + weave * .02 + (1. - cells(vC, 3.1, .5)) * .14;`,
+  boxes: `vec3 vC = crooked(vG, 2.9); float seam = cells(vC, 2.9, .03), id = cellR(0.); col = mix(vec3(.72, .5, .3), vec3(.86, .66, .43), id) * (.9 + .16 * fine); vec3 lines = abs(fract(vC / 2.9 + .5) - .5); float tape = smoothstep(.075, .065, lines.x) * step(.35, id) + smoothstep(.075, .065, lines.z) * step(id, .35); col = mix(col, vec3(.95, .86, .6), clamp(tape, 0., 1.) * .8);
+    float rib = sin(vG.y * 46.) * .5; col *= 1. + rib * .035; col *= 1. - .62 * seam; gH = -seam * .5 + tape * .05 + rib * .008;`,
+  marble: `vec3 vC = crooked(vG, 3.4); float v = smoothstep(.07, .0, abs(nf(vG * .5 + mid * .7) - .5)), v2 = smoothstep(.03, .0, abs(nf(vG * 1.3 + 9.) - .5)); float seam = cells(vC, 3.4, .02), id = cellR(0.); col = mix(vec3(.95, .92, .86), vec3(.87, .8, .7), smoothstep(.3, .8, big)); col = mix(col, vec3(.2, .27, .32), step(.72, id) * .85); col = mix(col, vec3(.72, .55, .3), v * .75); col = mix(col, vec3(.5, .5, .52), v2 * .35); col = mix(col, vec3(.8, .6, .25), seam); gH = -seam * .1; shiny = .85;`,
+  pool: `float seam = cells(vG, .62, .02), id = cellR(0.); float wv = nn(vG * 1.3 + vec3(tm * .3, 0., tm * .2)), ca = pow(1. - abs(nn(vG * 2.1 + wv * 2. + vec3(0., tm * .25, 0.)) * 2. - 1.), 6.); col = mix(vec3(.05, .5, .68), vec3(.2, .74, .84), id); col = mix(col, vec3(.8, .95, .96), seam * .55); col += ca * vec3(.25, .4, .4) * .8; float foam = smoothstep(.6, .68, nf(vG * .6 + vec3(tm * .02, 3., 0.))); col = mix(col, vec3(.96, .99, 1.) * (.9 + .12 * nn(vG * 6.)), foam); gH = foam * (.3 + .2 * nn(vG * 5.)) - seam * .05; shiny = .9 * (1. - foam);`,
+  cobbles: `vec3 vC = crooked(vG, 1.05); float seam = cells(vC, 1.05, .05), id = cellR(0.); col = mix(vec3(.45, .4, .37), vec3(.75, .68, .6), id) * (.8 + .35 * fine); vec3 k = normalize(vG); float road = smoothstep(.17, .15, abs(k.x)), mark = smoothstep(.022, .015, abs(k.x)) * step(.4, fract(atan(k.y, k.z) * 5.)); col *= 1. - .6 * seam; col = mix(col, vec3(.17, .17, .2) * (.8 + .4 * fine), road); col = mix(col, vec3(.98, .85, .4), mark); gH = (1. - cells(vC, 1.05, .3)) * .12 * (1. - road) - seam * .2 * (1. - road);`,
+};
 /** The ball itself. Smooth, with patches, paths and small stones in the shader. */
 export function ground(place: PlaceDef, d: number, s: Soil): THREE.Mesh {
   const raw = rock(place.r, d); raw.deleteAttribute("uv"); raw.deleteAttribute("normal");
-  const geo = mergeVertices(raw, 1e-3), q = geo.attributes.position, v = new THREE.Vector3(); raw.dispose();
+  const geo = mergeVertices(raw, 1e-3), q = geo.attributes.position, v = new THREE.Vector3(), kind = s.kind ?? "grass"; raw.dispose();
   for (let k = 0; k < q.count; k++) { v.fromBufferAttribute(q, k).normalize(); v.multiplyScalar(heightOf(place, v.x, v.z, v.y)); q.setXYZ(k, v.x, v.y, v.z); }
   geo.computeVertexNormals();
   const m = solid({ color: software ? s.top : "#ffffff", roughness: 0.95, metalness: 0 }) as THREE.MeshStandardMaterial;
   if (!software) {
     m.onBeforeCompile = (p) => {
-      Object.assign(p.uniforms, { top: { value: s.top }, under: { value: s.under }, look: { value: s.look ?? UP }, bare: { value: (s.bare ?? 0) / place.r } });
-      p.vertexShader = `varying vec3 vG;\n${p.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nvG = position;");
-      p.fragmentShader = `varying vec3 vG; uniform vec3 top, under, look; uniform float bare; float gH = 0.;\n${NOISE}\n${p.fragmentShader}`.replace("#include <map_fragment>", `
-        float big = nf(vG * .55), mid = nf(vG * 1.9 + 4.), fine = nn(vG * 17.);
-        ${s.stone ? `
-        float crack = smoothstep(.06, .0, abs(nn(vG * .9 + mid * .5) - .5)), pit = smoothstep(.34, .2, nn(vG * 1.4 + 9.)), dust = smoothstep(.45, .7, big);
-        vec3 col = mix(under, top, smoothstep(.25, .7, mid)) * (.82 + .34 * fine); col = mix(col, top * 1.22, dust * .5); col *= 1. - .45 * crack - .3 * pit; gH = mid * .5 + fine * .07 - pit * .3 - crack * .16;
-        ` : `
-        float far = acos(clamp(dot(normalize(vG), look), -1., 1.)), soil = bare > 0. ? smoothstep(bare * 1.04, bare * .93, far + (mid - .5) * .16) : 0.;
-        soil = max(soil, smoothstep(.71, .76, nf(vG * .8 + 20.)));
-        vec3 grass = mix(top * .5, top * .95, smoothstep(.3, .7, big)); grass = mix(grass, grass * vec3(1.3, 1.16, .72), smoothstep(.55, .75, mid) * .55); grass *= .8 + .4 * fine;
-        float peb = smoothstep(.74, .84, nn(vG * 9.)); vec3 earth = under * (.78 + .34 * mid + .16 * fine); earth = mix(earth, vec3(.3, .28, .27) * (.7 + .5 * fine), peb * .7);
-        float rim = soil * (1. - soil) * 4.; vec3 col = mix(grass, earth, soil) * (1. - .28 * rim); gH = mix(mid * .25 + fine * .07, mid * .14 + peb * .09, soil);`}
+      Object.assign(p.uniforms, { top: { value: s.top }, under: { value: s.under }, look: { value: s.look ?? UP }, bare: { value: (s.bare ?? 0) / place.r }, sunW: WIND.sun, night: WIND.night, tm: WIND.time });
+      p.vertexShader = `varying vec3 vG, vO;\n${p.vertexShader}`.replace("#include <begin_vertex>", "#include <begin_vertex>\nvG = position; vO = mat3(modelMatrix) * normalize(position);");
+      p.fragmentShader = `varying vec3 vG, vO; uniform vec3 top, under, look, sunW; uniform float bare, night, tm; float gH = 0., shiny = 0.; vec3 lit = vec3(0.);\n${NOISE}\n${CELLS}\n${p.fragmentShader}`.replace("#include <map_fragment>", `
+        float big = nf(vG * .55), mid = nf(vG * 1.9 + 4.), fine = nn(vG * 17.); vec3 col = top;
+        ${KINDS[kind]}
         diffuseColor.rgb *= col;`)
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .22, shiny);")
         .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
-        { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1), k = ${s.stone ? "1." : ".3"} * smoothstep(26., 6., length(vViewPosition)); normal = normalize(abs(det) * normal - sign(det) * k * (dFdx(gH) * r1 + dFdy(gH) * r2)); }`)
-        .replace("#include <opaque_fragment>", `${s.stone ? "" : "float air = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); outgoingLight = mix(outgoingLight, vec3(.5, .74, .95), air * .55 * smoothstep(9., 22., length(vViewPosition)));"}\n#include <opaque_fragment>`);
+        { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1), k = ${kind === "grass" ? ".3" : "1."} * smoothstep(60., 8., length(vViewPosition)); normal = normalize(abs(det) * normal - sign(det) * k * (dFdx(gH) * r1 + dFdy(gH) * r2)); }`)
+        .replace("#include <opaque_fragment>", `
+        // From space one side has the sun and the other side has the night.
+        { float face = dot(normalize(vO), sunW), day = smoothstep(-.16, .3, face), seen = night * smoothstep(9., 20., length(vViewPosition)), low = smoothstep(.34, .0, abs(face - .04)); outgoingLight = mix(outgoingLight, outgoingLight * (.92 * day + .035) * mix(vec3(1.), vec3(1.25, .82, .6), low * .55) + diffuseColor.rgb * vec3(.012, .02, .05) + lit * (1. - day * .6), seen);
+        ${kind === "grass" || kind === "ice" || kind === "pool" ? "float air = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); outgoingLight = mix(outgoingLight, vec3(.5, .74, .95), air * .5 * mix(1., day, night) * smoothstep(9., 22., length(vViewPosition)));" : ""} }
+        #include <opaque_fragment>`);
     };
-    m.customProgramCacheKey = () => (s.stone ? "stone" : "soil");
+    m.customProgramCacheKey = () => `ground ${kind}`;
   }
   const o = new THREE.Mesh(geo, m); o.receiveShadow = true; o.castShadow = false;
   return o;
+}
+/** Things that go round a place, low over its ground: they make it look different from far away. */
+export function belt(r: number, make: (i: number, rnd: () => number) => THREE.BufferGeometry, n: number, m: THREE.Material, tilt: number, seed: number, wide = 1): THREE.Mesh {
+  let s = seed * 77.7 + 3; const rnd = () => { s = (s * 16807 + 11.7) % 2147483; return (s % 1000) / 1000; }, list: THREE.BufferGeometry[] = [], q = new THREE.Quaternion(), e = new THREE.Euler();
+  for (let i = 0; i < n; i++) { const a = ((i + rnd() * 0.7) / n) * 6.283, R = r + (rnd() - 0.5) * wide, g = make(i, rnd); g.applyQuaternion(q.setFromEuler(e.set(rnd() * 6, rnd() * 6, rnd() * 6))); g.translate(Math.cos(a) * R, (rnd() - 0.5) * 0.35 * wide, Math.sin(a) * R); for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal" && k !== "color") g.deleteAttribute(k); list.push(g.index ? g.toNonIndexed() : g); }
+  const o = new THREE.Mesh(mergeGeometries(list)!, m); for (const g of list) g.dispose(); o.rotation.set(tilt, 0, tilt * 0.5); o.castShadow = o.receiveShadow = false; o.raycast = () => {}; return o;
 }
 
 // ---------------------------------------------------------------- what grows on it
@@ -227,7 +265,7 @@ export function air(r: number, tint: THREE.Color, seed: number, clouds: boolean)
       // Other planets hang in this sky: solid, and a little blue because they are far.
       if (in_ > 0.) for (int i = 0; i < 8; i++) { vec4 q = balls[i]; if (q.w <= 0.) break; vec3 c = q.xyz - cameraPosition; float l = length(c), k = q.w / l, off = acos(clamp(dot(d, c / l), -1., 1.)) / asin(min(k, .99)); a = mix(a, clamp(.3 + l * .0016, .3, .7), smoothstep(1.03, .985, off)); }
       else if (inside > .5) discard;
-      float edge = pow(clamp(1. - (b - r) / (r * .62), 0., 1.), 3.2) * .85; vec3 rim = mix(vec3(.45, .75, 1.), tint * 1.3, .25) * (.55 + .6 * dot(normalize(o - d * dot(o, d)), sun));
+      vec3 side_ = normalize(o - d * dot(o, d)); float day = smoothstep(-.12, .55, dot(side_, sun)), edge = pow(clamp(1. - (b - r) / (r * .26), 0., 1.), 3.) * .62 * day; vec3 rim = mix(vec3(.45, .75, 1.), tint * 1.3, .25) * 1.05;
       gl_FragColor = vec4(mix(max(rim, 0.), sky, in_), clamp(mix(edge, a, in_), 0., 1.));
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -238,7 +276,8 @@ export function air(r: number, tint: THREE.Color, seed: number, clouds: boolean)
   const list: THREE.BufferGeometry[] = []; let s = seed * 53.7 + 9; const rnd = () => { s = (s * 16807 + 11.7) % 2147483; return (s % 1000) / 1000; };
   for (let i = 0; i < 9; i++) {
     const v = anywhere(rnd), q = new THREE.Quaternion().setFromUnitVectors(UP, v), size = 0.75 + rnd() * 0.8, high = r + 4.6 + rnd() * 2.6;
-    for (let k = 0; k < 7; k++) { const x = (k - 3) * 0.62, b = rock((1 - Math.abs(k - 3) * 0.2) * (0.8 + rnd() * 0.35), lite ? 1 : 2).scale(1.1, 0.78, 1); b.translate(x, Math.max(0, 0.45 - Math.abs(k - 3) * 0.16) * rnd() * 1.6, (rnd() - 0.5) * 0.9); b.scale(size, size, size).applyQuaternion(q).translate(v.x * high, v.y * high, v.z * high); b.deleteAttribute("uv"); list.push(b); }
+    // A heap: large in the middle, smaller around it, flat below.
+    for (let k = 0; k < 9; k++) { const a = k * 2.4 + rnd(), far = k ? 0.55 + (k / 9) * 1.15 : 0, b = rock((k ? 0.95 - (k / 9) * 0.5 : 1.15) * (0.85 + rnd() * 0.3), lite ? 1 : 2).scale(1.1, 0.72, 1.1); b.translate(Math.cos(a) * far * 1.25, (k ? 0.12 + rnd() * 0.25 : 0.4), Math.sin(a) * far * 0.85); b.scale(size, size, size).applyQuaternion(q).translate(v.x * high, v.y * high, v.z * high); b.deleteAttribute("uv"); list.push(b); }
   }
   const c = new THREE.Mesh(mergeGeometries(list)!, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { t: WIND.time, sun: WIND.sun }, vertexShader: `uniform float t; varying vec3 n, v, o; varying float k, out_; void main() { float a = t * .012, c = cos(a), s = sin(a); mat3 m = mat3(c, 0., -s, 0., 1., 0., s, 0., c); vec3 q = m * position; o = position; n = normalize(mat3(modelMatrix) * (m * normal)); vec4 w = modelMatrix * vec4(q, 1.); v = cameraPosition - w.xyz; k = dot(n, normalize(q)); vec3 cam = cameraPosition - modelMatrix[3].xyz; out_ = length(cam) > length(q) * 1.15 ? smoothstep(.55, .1, dot(normalize(cam), normalize(q))) : 1.; gl_Position = projectionMatrix * viewMatrix * w; }`,

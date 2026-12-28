@@ -18,11 +18,13 @@ import { GAZE, drawMirrors } from "./bridge.ts";
 import { Chase } from "./chase.ts";
 import { LAMPS, felted, weave } from "./craft.ts";
 import { Doll } from "./doll.ts";
+import { heightAt, highOf, levelOf, overOthers } from "./depth.ts";
 import { FloorShade, type Shade } from "./floor.ts";
 import { calls, war } from "./war.ts";
 import { MomentsView } from "./moments.ts";
+import { Swat } from "./swat.ts";
 import { GloveView, stars } from "./glove.ts";
-import { FIRE, cyl, dot, free, fuse, group, level, mesh, random, ring, seal, shadows, FLEET, SPACE } from "./kit.ts";
+import { FIRE, cyl, dot, free, fuse, group, level, mesh, random, ring, seal, shadows, FLEET, SPACE, STEMS } from "./kit.ts";
 import { packs } from "./models.ts";
 import { thingKey, thingView } from "./pieces.ts";
 import { HomesView } from "./home.ts";
@@ -37,10 +39,14 @@ import { dressUp, spotOn, type Spot } from "./worn.ts";
 
 export interface At { x: number; y: number; z: number; aim: number; pitch: number }
 export interface Orbit { yaw: number; pitch: number; far: number; x: number; y: number; z: number; /** For the camera behind a ship that flies. */ fov?: number; roll?: number }
+/** Where a ship is drawn. `h` is how high it flies, `up` how far it rises above ships that wait, and `pitch` how much its nose points up. */
+interface Soft { x: number; y: number; a: number; h: number; up: number; pitch: number }
 interface Loose { far: FarShip; rope: THREE.Group; line: THREE.Mesh; spin: number }
 interface Actor { body: ModernBody; obj: THREE.Group; key: string; x: number; y: number; z: number; held: THREE.Object3D | null; kind: string; color: string; stars: THREE.Group | null; dizzy: number }
 const PIANO = [262, 294, 330, 349, 392, 440, 494, 523];
 
+/** A narrow lens for looking at a whole ship, so that round things stay round at the edge of the screen. */
+const LENS = 36;
 const BALL = new THREE.Vector3();
 /** Draws the ships. It only reads the game and never changes it. Your own ship is always in the middle, and space turns around it. */
 export class ShipView {
@@ -104,7 +110,7 @@ export class ShipView {
   private punch = 0;
   private boost = 0;
   /** Where the ships are drawn: a little behind the server, so that they fly smoothly. */
-  private soft = new Map<string, { x: number; y: number; a: number }>();
+  private soft = new Map<string, Soft>();
   private flash = document.getElementById("wink")!;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -148,6 +154,7 @@ export class ShipView {
         const a = (i / N) * 6.283, speed = 1 + half * 1.2; p.copy(at).addScaledVector(right, Math.cos(a) * 0.8).addScaledVector(up, Math.sin(a) * 0.8).addScaledVector(n, 0.05); d.copy(r).multiplyScalar(Math.cos(a)).addScaledVector(u, Math.sin(a)).addScaledVector(n, 0.25);
         this.fx.smoke(p.x, p.y, p.z, 1, "#fff3df", { a: Math.atan2(d.z, d.x), cone: 0.2, speed: speed * Math.hypot(d.x, d.z), up: d.y * speed, size: 0.07 + half * 0.13, life: 0.4, alpha: 0.34, glow: 0.45 });
       }
+      this.swats.lands(at);
       if (far < 6) this.punch = Math.min(0.03, 0.007 + half * 0.03);
     };
     this.homes.burst = (p) => this.fx.burst(p.x, p.y, p.z, 12, "#ffffff", { speed: 2, size: 0.08, life: 0.4 });
@@ -181,7 +188,7 @@ export class ShipView {
     const e = this.camera.position, k = 0.0065 * Math.tan((this.camera.fov * Math.PI) / 360) * [1, 1.4, 2, 3][this.quality];
     // A sixth of them every frame.
     this.turn = (this.turn + 1) % 6; let made = false; const glance = (this.orbit || this.atHome ? 1 : 1.6) * (this.mobile ? 1.5 : 1);
-    for (let i = this.turn; i < this.small.length; i += 6) { const { m, r } = this.small[i], w = m.matrixWorld.elements, d = Math.hypot(w[12] - e.x, w[13] - e.y, w[14] - e.z), size = r * Math.hypot(w[0], w[1], w[2]); m.layers.mask = d > 12 && size < d * k * 2 ? 0 : 1; if (!made && m.layers.mask) made = level(m, (d - r * 0.6) * glance, m.userData.ship ? FLEET : SPACE); }
+    for (let i = this.turn; i < this.small.length; i += 6) { const { m, r } = this.small[i], w = m.matrixWorld.elements, d = Math.hypot(w[12] - e.x, w[13] - e.y, w[14] - e.z), size = r * Math.hypot(w[0], w[1], w[2]); m.layers.mask = d > 12 && size < d * k * 2 ? 0 : 1; if (!made && m.layers.mask) made = level(m, (d - r * 0.6) * glance, m.userData.stems ? STEMS : m.userData.ship ? FLEET : SPACE); }
     if (!made) this.near.detail(e, !this.orbit && !this.atHome, software ? 2 : this.mobile ? 1 : 0);
   }
   /** Call every frame with the milliseconds since the last one. Lowers the quality when this device cannot keep up. */
@@ -197,11 +204,14 @@ export class ShipView {
   // ---------------------------------------------------------------- every frame
 
   private suds = new Suds();
-  private flown(id: string, s: Ship, dt: number): { x: number; y: number; a: number } {
+  private flown(id: string, s: Ship, dt: number, state: ShipState): Soft {
     let q = this.soft.get(id);
-    if (!q || Math.hypot(q.x - s.x, q.y - s.y) > 12) this.soft.set(id, (q = { x: s.x, y: s.y, a: s.a }));
-    const k = 1 - Math.exp(-dt * 16), da = Math.atan2(Math.sin(s.a - q.a), Math.cos(s.a - q.a));
-    q.x += (s.x - q.x) * k; q.y += (s.y - q.y) * k; q.a += da * k;
+    if (!q || Math.hypot(q.x - s.x, q.y - s.y) > 12) this.soft.set(id, (q = { x: s.x, y: s.y, a: s.a, h: heightAt(s.x, s.y, state), up: 0, pitch: 0 }));
+    const k = 1 - Math.exp(-dt * 16), da = Math.atan2(Math.sin(s.a - q.a), Math.cos(s.a - q.a)), dx = (s.x - q.x) * k, dy = (s.y - q.y) * k, old = q.h + q.up;
+    q.x += dx; q.y += dy; q.a += da * k;
+    q.h = heightAt(q.x, q.y, state); q.up += (overOthers(s) - q.up) * (1 - Math.exp(-dt * 1.7));
+    // The nose points where it goes, up or down.
+    const far = Math.hypot(dx, dy), rise = far > 0.01 ? Math.atan2(q.h + q.up - old, far) : 0; q.pitch += (Math.max(-0.7, Math.min(0.7, rise)) * 0.85 - q.pitch) * (1 - Math.exp(-dt * 2.4));
     return q;
   }
   update(state: ShipState, content: Content, me: string, at: (id: string, p: Player) => At, dt: number): void {
@@ -215,26 +225,26 @@ export class ShipView {
     const on = this.orbit && !this.atHome ? 0 : self.on, place = placeAt(state, on) ?? null, mine = at(me, self), wink = this.shown !== `${id},${on}`;
     if (wink) this.wink(`${id},${on}`);
     // Where the middle of the picture is in space, and which way it points.
-    const own = this.flown(id, ship, dt), ax = place?.x ?? own.x, ay = place?.y ?? own.y, aa = place ? 0 : own.a, high = place ? place.r * 0.55 - 1 : 0, ca = Math.cos(aa), sa = Math.sin(aa);
+    const own = this.flown(id, ship, dt, state), ax = place?.x ?? own.x, ay = place?.y ?? own.y, aa = place ? 0 : own.a, level0 = place ? levelOf(on) : own.h + own.up, high = (place ? place.r * 0.55 - 1 : 0) - level0, ca = Math.cos(aa), sa = Math.sin(aa);
     const put = (o: THREE.Object3D, x: number, y: number, z: number, a: number) => { const dx = x - ax, dy = y - ay; o.position.set(dx * ca - dy * sa, z + high, dx * sa + dy * ca); o.rotation.y = a - aa; };
 
     this.brief(state, content, me, id);
     this.aim(self, ship, mine, place !== null, dt, content.view.main.fov);
     for (const s of this.near.lifted) if (![...state.players.values()].some((p) => p.ship === id && !p.on && String(p.seat) === s)) this.near.lifted.delete(s);
     for (const p of state.players.values()) if (p.alive && p.ship === id && p.seat && !p.on && isSeat(ship.pieces.get(String(p.seat))?.what ?? "")) this.near.lifted.add(String(p.seat));
-    put(this.near.obj, own.x, own.y, 0, own.a); if (!this.flies) this.chase.stop(); this.near.obj.rotation.z = this.near.obj.rotation.x = 0; if (this.flies) { this.near.obj.rotation.z = this.chase.lean; this.near.obj.rotation.x = -Math.min(0.09, this.chase.speed * 0.006); this.near.obj.position.y += Math.sin(this.time * 1.1) * 0.12; } this.near.outside = !!this.orbit || !!place;
+    put(this.near.obj, own.x, own.y, own.h + own.up, own.a); if (!this.flies) this.chase.stop(); this.near.obj.rotation.z = this.near.obj.rotation.x = 0; if (this.flies) { this.near.obj.rotation.z = this.chase.lean; this.near.obj.rotation.x = -Math.min(0.09, this.chase.speed * 0.006) - own.pitch; this.near.obj.position.y += Math.sin(this.time * 1.1) * 0.12; } this.near.outside = !!this.orbit || !!place;
     this.near.title = state.players.get(id)?.name || state.names.get(id) || "";
     this.near.update(ship, id, this.colorOfShip(state, id, ship), { t: this.time, engines: ship.burn, note: (hz, time, type, to) => note(hz, time, type, to), last: () => this.last(state) }, this.orbit || place ? null : this.eye, this.spray, dt, this.pluses && !place, this.pluses || !!this.orbit);
 
     if (!this.places.length || this.modern !== packs()) { for (const p of this.places) free(p.obj); this.modern = packs(); this.places = PLACES.map((_, i) => placeView(i)); this.scene.add(...this.places.map((p) => p.obj)); }
     this.places.forEach((p, i) => {
-      put(p.obj, PLACES[i].x, PLACES[i].y, -PLACES[i].r * 0.55 + 1, 0); shadows(p.obj, place === PLACES[i]); p.see(p.obj.position.distanceTo(this.camera.position));
+      put(p.obj, PLACES[i].x, PLACES[i].y, highOf(i) - PLACES[i].r * 0.55 + 1, 0); shadows(p.obj, place === PLACES[i]); p.see(p.obj.position.distanceTo(this.camera.position)); p.obj.visible = !this.blocks(p.obj.position, PLACES[i].r);
       p.tick(dt, this.time, place === PLACES[i] ? new THREE.Vector3(mine.x, mine.z, mine.y) : null, state);
     });
     this.suds.update(state, this.time, (k) => (k === id && this.near.obj.visible ? this.near.obj : this.far.get(k)?.obj), this.scene);
     if (place?.solids.some((s) => s.hot)) this.scorch(state, on, place.solids, me);
     this.near.names = state.names;
-    let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, x: ax, y: ay, eye: this.eye, put, spray: this.spray, last: () => this.last(state) });
+    let may = this.homes.update({ state, dt, t: this.time, may: !this.near.busy, builds: this.builds, on: this.atHome ? on : 0, goes: ship.goes, x: ax, y: ay, eye: this.eye, put, spray: this.spray, last: () => this.last(state) });
     this.skies(state);
     for (const [k, f] of this.far) if (!state.ships.has(k) || (k === id && !(place && !this.orbit))) { f.dispose(); f.obj.removeFromParent(); this.far.delete(k); }
     for (const [k, s] of state.ships) {
@@ -242,8 +252,8 @@ export class ShipView {
       if (k === id && !(place && !this.orbit)) continue;
       let f = this.far.get(k);
       if (!f) { this.far.set(k, (f = new FarShip())); this.scene.add(f.obj); }
-      const q = this.flown(k, s, dt);
-      put(f.obj, q.x, q.y, 0, q.a);
+      const q = this.flown(k, s, dt, state);
+      put(f.obj, q.x, q.y, q.h + q.up, q.a); f.obj.visible = !this.blocks(f.obj.position, 6); f.obj.rotation.order = "YXZ"; f.obj.rotation.x = -q.pitch;
       if (f.update(s, this.colorOfShip(state, k, s), this.time, dt, may, state.names, state.players.get(k)?.name || state.names.get(k))) may = false;
     }
     this.near.obj.visible = !this.far.has(id) || !this.far.get(id)!.obj.children.length;
@@ -256,8 +266,8 @@ export class ShipView {
         this.wrecks.set(k, (w = { far: new FarShip(), rope: group(line, hook), line, spin: 0 }));
         this.scene.add(w.far.obj, w.rope);
       }
-      const q = this.flown(k, s, dt), o = w.far.obj, from = s.hook === id ? this.near.obj : this.far.get(s.hook)?.obj;
-      put(o, q.x, q.y, 0, q.a);
+      const q = this.flown(k, s, dt, state), o = w.far.obj, from = s.hook === id ? this.near.obj : this.far.get(s.hook)?.obj;
+      put(o, q.x, q.y, q.h, q.a);
       // It turns over slowly, until somebody has it on a rope.
       w.spin += ((from ? 0 : 1) - w.spin) * Math.min(1, dt * 2);
       o.rotation.x = Math.sin(this.time * 0.9) * 0.45 * w.spin; o.rotation.z = Math.cos(this.time * 0.7) * 0.4 * w.spin; o.position.y += Math.sin(this.time * 1.3) * 0.4 * w.spin;
@@ -337,7 +347,7 @@ export class ShipView {
 
   /** Puts the camera where your eyes are. */
   private aim(self: Player, ship: Ship, m: At, away: boolean, dt: number, fov: number): void {
-    const cam = this.camera, up = new THREE.Vector3(0, 1, 0), tallK = innerWidth > innerHeight ? 1 : 1.25, wide = this.orbit?.fov ? this.orbit.fov * tallK : Math.min(innerWidth > innerHeight ? 120 : 95, fov * tallK) + 26 * Math.max(0, this.leap - 0.35);
+    const cam = this.camera, up = new THREE.Vector3(0, 1, 0), tallK = innerWidth > innerHeight ? 1 : 1.25, lens = this.orbit && !this.orbit.fov && !this.doll.open && !this.atHome, wide = lens ? LENS * tallK : this.orbit?.fov ? this.orbit.fov * tallK : Math.min(innerWidth > innerHeight ? 120 : 95, fov * tallK) + 26 * Math.max(0, this.leap - 0.35);
     if (cam.fov !== wide) cam.fov = wide;
     // What covers the top of the screen moves the middle of the picture down.
     this.shaded = this.orbit && !this.atHome ? this.shaded + (this.shade - this.shaded) * Math.min(1, dt * 9) : 0;
@@ -345,8 +355,8 @@ export class ShipView {
     cam.updateProjectionMatrix();
     cam.up.copy(up);
     if (this.orbit) {
-      const o = this.orbit, c = Math.cos(o.pitch);
-      cam.position.set(o.x + Math.cos(o.yaw) * c * o.far, o.z + Math.sin(o.pitch) * o.far, o.y + Math.sin(o.yaw) * c * o.far);
+      const o = this.orbit, c = Math.cos(o.pitch), far = lens ? (o.far * Math.tan((Math.min(innerWidth > innerHeight ? 120 : 95, fov * tallK) * Math.PI) / 360)) / Math.tan((wide * Math.PI) / 360) : o.far;
+      cam.position.set(o.x + Math.cos(o.yaw) * c * far, o.z + Math.sin(o.pitch) * far, o.y + Math.sin(o.yaw) * c * far);
       cam.lookAt(o.x, o.z, o.y);
       if (o.roll) cam.rotateZ(o.roll);
       return;
@@ -402,17 +412,27 @@ export class ShipView {
     this.rim.position.copy(this.beam).multiplyScalar(-1).setY(0.35);
     // Looking at a whole planet, the light comes from behind you.
     if (this.orbit && away) this.sun.position.copy(this.camera.position).setLength(32).add(new THREE.Vector3(6, 12, 4));
-    if (away) WIND.sun.value.copy(this.sun.position).sub(t).normalize();
+    if (away) WIND.sun.value.copy(this.sun.position).sub(t).normalize(); else WIND.sun.value.copy(this.beam);
+    // Seen from space every planet has a night side. Where you stand it is day.
+    WIND.night.value = away ? 0 : 1; const out = this.orbit && !away && !this.doll.open; this.hemi.intensity = (software ? 2.6 : 1.15) * (out && !software ? 0.42 : 1); this.scene.environmentIntensity = out ? 0.36 : 0.5;
     // One lamp for all disco balls: the closest one has it.
     const r = !away && !this.orbit && this.near.deck ? roomAt(this.near.deck, x, z)?.[1] : undefined, on = r?.part === "disco";
     const fire = this.atHome && away ? this.homes.fire() : null;
     this.party.intensity = on ? 9 : fire ? 13 + Math.sin(this.time * 11) * 2 + Math.sin(this.time * 27) * 1.5 : 0;
+    const jet = this.orbit && !away ? this.near.flame : null; if (jet && jet.power > 0.2) { this.party.position.set(jet.at.x, jet.at.y + 0.3, jet.at.z - 0.6).applyQuaternion(this.near.obj.quaternion); this.party.intensity = (jet.power - 0.16) * (60 + Math.sin(this.time * 31) * 12); this.party.distance = 15; this.party.color.set("#ff8a3a"); } else this.party.distance = 7;
     if (fire) { this.party.position.copy(fire); this.party.color.set("#ff9a45"); }
     if (on) { this.party.position.set(r!.x * C, 1.9, r!.y * C); this.party.color.set(["#ff5fa2", "#ffd166", "#4cc9f0", "#80ed99", "#c77dff"][Math.floor(this.time * 2.2) % 5]); }
   }
 
   /** Bits of paper, glowing sparks or smoke, out of anything in a ship or on a planet. */
   private spray = (p: THREE.Vector3, n: number, c: string, how: { speed?: number; fire?: boolean; smoke?: boolean }): void => { if (how.fire) this.fx.sparks(p.x, p.y, p.z, n, c, how); else if (how.smoke) this.fx.smoke(p.x, p.y, p.z, n, c, how); else this.fx.burst(p.x, p.y, p.z, n, c, how); };
+  /** Does this come between you and the ship that you fly? Then it is not drawn for a moment. */
+  private blocks(at: THREE.Vector3, r: number): boolean {
+    if (!this.flies || !this.orbit) return false;
+    const e = this.camera.position; if (e.distanceTo(at) < r + 4) return true;
+    const l = e.length() || 1, t = -((at.x - e.x) * e.x + (at.y - e.y) * e.y + (at.z - e.z) * e.z) / l; if (t < -r || t > l - 7) return false;
+    const k = Math.max(0, t) / l, x = at.x - e.x * (1 - k), y = at.y - e.y * (1 - k), z = at.z - e.z * (1 - k); return x * x + y * y + z * z < (r + 2.5) ** 2;
+  }
   /** Tells the air around you which planets hang in it. */
   private skies(state: ShipState): void {
     WIND.inside.value = this.atHome ? 1 : 0; if (!this.atHome) return;
@@ -492,47 +512,39 @@ export class ShipView {
       if (a.stars) { a.stars.visible = sees; a.stars.position.y = 1.95; a.stars.rotation.y = this.time * 5; }
       // Somebody right in front of your nose would fill the whole screen.
       a.obj.visible = !!this.orbit || Math.hypot(a.obj.position.x - this.eye.x, a.obj.position.z - this.eye.z) > (k === me ? 0.5 : 0.72) || on > 0;
-      if (k === me) this.lift2(a.obj, self);
+      // With a wall close behind you there is no room to stand back, and then your own head would be in the way.
+      if (k === me && !this.orbit && this.back > 0.01) a.obj.visible = this.shows;
       const t = p.holds ? ship.things.get(p.holds)?.kind ?? "" : "";
       if ((t && thingKey(t)) !== a.kind) { a.held?.removeFromParent(); a.held = t ? thingView(t) : null; a.kind = t && thingKey(t); if (a.held) a.obj.add(a.held); }
       a.held?.position.set(Math.cos(p.aim) * 0.42 - Math.sin(p.aim) * 0.2, 0.95, Math.sin(p.aim) * 0.42 + Math.cos(p.aim) * 0.2);
     }
-    if (!here.has(me)) this.lift2(null, self);
     for (const [k, a] of this.actors) if (!here.has(k)) { a.body.dispose(); a.obj.removeFromParent(); this.actors.delete(k); }
     const mine = !this.orbit && self.holds ? ship.things.get(self.holds)?.kind ?? "" : "";
     if ((mine && thingKey(mine)) !== this.handKind) { this.handKind = mine && thingKey(mine); this.hand.clear(); if (mine) { const o = thingView(mine); o.scale.setScalar(0.8); this.hand.add(o); } }
-    this.grips(state, me, here, dt);
+    this.grips(state, me, here, dt); this.swats.tick(this.camera, dt);
     this.hand.rotation.set(0.2, 0.5 + Math.sin(this.time * 1.4) * 0.05, 0);
   }
   /** You are making something: the camera steps back, so that you see yourself do it. 0 is your own eyes, 1 is over your shoulder. */
   private back = 0;
   private room2 = 1; private hand2 = 1;
   makes = false;
-  /** What you hold above your head: a sticker by its number, or a piece. */
-  loft: { key: string; make: () => THREE.Object3D } | null = null;
-  private lofted: { key: string; obj: THREE.Object3D } | null = null;
-  private lift2(to: THREE.Object3D | null, self: Player): void {
-    const w = to ? this.loft : null;
-    if ((w?.key ?? "") !== (this.lofted?.key ?? "")) {
-      if (this.lofted) { this.lofted.obj.removeFromParent(); free(this.lofted.obj); this.lofted = null; }
-      if (w) { const o = w.make(), box = new THREE.Box3().setFromObject(o), size = box.getSize(new THREE.Vector3()), k = 0.5 / Math.max(size.x, size.y, size.z, 0.01), mid = box.getCenter(new THREE.Vector3()), g = new THREE.Group(); o.scale.multiplyScalar(k); o.position.sub(mid.multiplyScalar(k)); o.position.y += (size.y * k) / 2; g.add(o); g.userData.born = this.time; this.lofted = { key: w.key, obj: g }; }
-    }
-    if (!this.lofted || !to) return;
-    const o = this.lofted.obj, t = this.time - o.userData.born, pop = Math.min(1, t * 5);
-    if (o.parent !== to) to.add(o);
-    o.position.set(0, 1.66 + Math.sin(this.time * 3.1) * 0.025, 0); o.rotation.set(0, Math.PI / 2 - self.aim + Math.sin(this.time * 1.3) * 0.16, Math.sin(this.time * 2.3) * 0.06); o.scale.setScalar(pop + Math.sin(pop * Math.PI) * 0.35);
-  }
+  private shows = false;
+  private readonly swats = new Swat();
+  /** Your glove slaps something on a wall. */
+  swat(color: string, at: THREE.Vector3, n: THREE.Vector3, half: number): void { this.swats.go(this.scene, color, at, n, half); }
   /** Steps back over your right shoulder, as far as the walls let it. */
   private shoulder(cam: THREE.PerspectiveCamera, x: number, y: number, aim: number, dt: number): void {
     const want = this.makes ? 1 : 0; this.back += (want - this.back) * Math.min(1, dt * 7);
-    if (this.back < 0.01) return;
-    const tall = innerHeight > innerWidth, fx = Math.cos(aim), fy = Math.sin(aim), away = tall ? 1.7 : 1.55, side = tall ? 0.3 : 0.74, up = tall ? 0.75 : 0.55, d = this.near.deck, free = (k: number, s: number, m: number): boolean => { const px = x - fx * away * k - fy * s * k, py = y - fy * away * k + fx * s * k; return !d || (!!roomAt(d, px + m, py + m) && !!roomAt(d, px - m, py + m) && !!roomAt(d, px + m, py - m) && !!roomAt(d, px - m, py - m)); }, deep = (s: number, m: number): number => { let k = 1; while (k > 0.05 && !free(k, s, m)) k -= 0.05; return k; };
+    LAMPS.near.value = this.back * 0.6;
+    if (this.back < 0.01) { this.shows = false; return; }
+    const tall = innerHeight > innerWidth, fx = Math.cos(aim), fy = Math.sin(aim), away = tall ? 1.9 : 1.95, side = tall ? 0.34 : 1.2, up = tall ? 0.8 : 0.5, d = this.near.deck, free = (k: number, s: number, m: number): boolean => { const px = x - fx * away * k - fy * s * k, py = y - fy * away * k + fx * s * k; return !d || (!!roomAt(d, px + m, py + m) && !!roomAt(d, px - m, py + m) && !!roomAt(d, px + m, py - m) && !!roomAt(d, px - m, py - m)); }, deep = (s: number, m: number): number => { let k = 1; while (k > 0.05 && !free(k, s, m)) k -= 0.05; return k; };
     // With a wall right next to you it looks over your other shoulder.
     const s0 = Math.sign(this.hand2) || 1, a0 = deep(s0 * side * 1.6, 0.4), b0 = deep(-s0 * side * 1.6, 0.4); this.hand2 += ((b0 > a0 + 0.25 ? -s0 : s0) - this.hand2) * Math.min(1, dt * 5);
     const over = side * this.hand2, k = deep(over, 0.2);
     this.room2 += (k - this.room2) * Math.min(1, dt * 9); const q = this.back * Math.min(this.room2, k + 0.08);
     cam.position.x += (-fx * away - fy * over) * q; cam.position.z += (-fy * away + fx * over) * q; cam.position.y = Math.min(H - 0.2, cam.position.y + up * q);
     cam.rotateX(-0.1 * q);
+    const far = Math.hypot(cam.position.x - x, cam.position.z - y), room = far > (this.shows ? 1.6 : 1.8) && Math.abs(over) > side * 0.7 * k; this.shows = room;
   }
   /** Everybody who has something in their glove, or just missed. */
   private grips(state: ShipState, me: string, here: Set<string>, dt: number): void {
@@ -559,7 +571,7 @@ export class ShipView {
   /** A finger points at something, for the map on the bridge. */
   touchAt(x: number, y: number): void { GAZE.touch.set((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(this.camera); GAZE.tap = 1; }
   /** Where the ship is drawn that you are on. */
-  get where(): { x: number; y: number; a: number } { return this.soft.get(this.near.owner) ?? { x: 0, y: 0, a: 0 }; }
+  get where(): Soft { return this.soft.get(this.near.owner) ?? { x: 0, y: 0, a: 0, h: 0, up: 0, pitch: 0 }; }
   /** Who is at this place on the screen, closer than `far`, and where exactly. */
   person(x: number, y: number, far: number): (Spot & { id: string }) | null {
     const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2), this.camera); r.far = Math.min(4, far);

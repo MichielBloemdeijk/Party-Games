@@ -11,7 +11,9 @@ import { random } from "./kit.ts";
 /** Where the sun is. Space keeps still and the ship turns, so its light moves through the rooms. */
 export const SUN = new THREE.Vector3(0.78, 0.52, 0.34).normalize();
 /** Planets that nobody can visit, only to look at: what, how big, how far, which way, how high, and with a ring. */
-const VIEW: [World, number, number, number, number, boolean][] = [["gas", 62, 330, 0.34, 0.1, true], ["ocean", 34, 380, -0.62, 0.2, false], ["rock", 7, 210, 0.02, 0.27, false], ["desert", 46, 420, 2.5, -0.05, false], ["ice", 26, 400, -2.2, 0.16, true], ["lava", 15, 380, 1.5, 0.3, false]];
+const VIEW: [World, number, number, number, number, boolean][] = [["ocean", 262, 420, 0.7, -0.74, false], ["gas", 40, 400, 0.3, 0.2, true], ["rock", 9, 330, -0.36, 0.3, false], ["desert", 26, 420, 2.6, 0.1, false], ["ice", 12, 400, -1.9, 0.2, true], ["lava", 6, 380, 1.6, 0.34, false]];
+/** Behind everything that is really there, however close that comes, and still in the right order among each other. */
+const behind = (o: THREE.Object3D): void => o.traverse((q) => { const m = (q as THREE.Mesh).material as THREE.ShaderMaterial | undefined; if (m?.isShaderMaterial) m.vertexShader = m.vertexShader.replace(/}\s*$/, "gl_Position.z = gl_Position.w * (.9999 + .00009 * min(1., gl_Position.w / 700.)); }"); });
 
 const UP = new THREE.Vector3(0, 1, 0);
 /** Everything around the ships. The race and the scrapyard borrow it. */
@@ -25,10 +27,15 @@ export class Sky {
     this.renderer = renderer;
     for (const [world, r, far, yaw, up, ring] of software ? VIEW.slice(0, 2) : VIEW) {
       const p = new Planet(world, r, Math.round(far + r), SUN);
+      if (r > 100) {
+        // This one is so close that it is a world under your feet: rounder, and with much smaller land and clouds.
+        const round = new THREE.SphereGeometry(1, software ? 64 : 160, software ? 40 : 110); for (const c of p.obj.children) (c as THREE.Mesh).geometry = round; p.obj.children[1].scale.setScalar(1.05);
+        p.mat.fragmentShader = p.mat.fragmentShader.replace("fbm(q * 2.1 +", "fbm(q * 5.2 +").replace("fbm(q * 5.3 +", "fbm(q * 15. +").replace("float e = .02;", "float e = .008;").replace("k * 2.6 +", "k * 8. +").replace("fbm(k * 4. +", "fbm(k * 13. +");
+      }
       if (ring) p.ring(1.45, 2.2, world === "gas" ? "#e9c9a0" : "#bfe0f2", 0.42);
       // Yaw 0 is straight ahead for a ship that has not turned yet.
       p.obj.position.set(Math.sin(yaw) * Math.cos(up), Math.sin(up), Math.cos(yaw) * Math.cos(up)).multiplyScalar(far);
-      this.planets.push(p); this.obj.add(p.obj);
+      behind(p.obj); this.planets.push(p); this.obj.add(p.obj);
     }
   }
   /** Gives space the colours of a level. */

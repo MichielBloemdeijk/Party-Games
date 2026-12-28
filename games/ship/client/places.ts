@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { BARN, BELL, BOX, BUTTON, FIRST_PLACE, HERD, LENS, PADS, PLACES, SOFA, WRECK, dirOf, heightOf } from "../places.ts";
 import { software } from "../../../core/client/device.ts";
-import { Meadow, air, ground as soilOf } from "./nature.ts";
+import { Meadow, air, belt, ground as soilOf, type Ground } from "./nature.ts";
 import { ball, box, clear, cyl, fuse, group, mat, mesh, random, rock, sign } from "./kit.ts";
 import { part, toy } from "./models.ts";
 import { outing, turnTo, v3 } from "./outings.ts";
@@ -91,14 +91,29 @@ const FILL: Fill[] = [
   },
 ];
 
+/** What every place is made of, and what flies around it, in the order of places.ts. */
+const MADE: Ground[] = ["grass", "canyon", "ice", "candy", "plates", "patch", "marble", "boxes", "cobbles", "pool", "grass"];
+const tinted = (g: THREE.BufferGeometry, c: string): THREE.BufferGeometry => { const k = new THREE.Color(c), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) k.toArray(a, i * 3); g.setAttribute("color", new THREE.BufferAttribute(a, 3)); return g; };
+const pick = (i: number, ...c: string[]) => c[i % c.length];
+const AROUND: Record<number, (r: number) => THREE.Mesh> = {
+  1: (r) => belt(r + 2.9, (i, q) => tinted(rock(0.16 + q() ** 2 * 0.62, 1).scale(1, 0.7, 0.85), pick(i, "#b0623a", "#d98c52", "#7a3d2a", "#c9c2b8")), 64, BITS(), 0.38, 5, 2.2),
+  2: (r) => belt(r + 2.8, (_, q) => tinted(new THREE.OctahedronGeometry(0.14 + q() ** 3 * 0.5).scale(0.6, 1.5, 0.6), q() < 0.6 ? "#cfeaff" : "#8fb8f0"), 90, BITS(0.15), -0.5, 8, 1.7),
+  3: (r) => belt(r + 2.9, (i) => tinted(new THREE.SphereGeometry(0.62, 14, 10), pick(i, "#ff5470", "#fff0dc", "#ffc23d", "#4cc9f0")), 13, BITS(0.2), 0.3, 13, 0.2),
+  5: (r) => belt(r + 2.9, (i) => (i % 3 ? tinted(new THREE.BoxGeometry(0.7, 0.5, 0.55), pick(i, "#c98f57", "#5f8fb8", "#d9564a")) : tinted(new THREE.TorusGeometry(0.34, 0.12, 6, 12), "#ffd166")), 17, BITS(), 0.55, 31, 1.4),
+  8: (r) => belt(r + 2.8, (i) => tinted(new THREE.CylinderGeometry(0.34, 0.34, 0.1, 14), pick(i, "#ffc62e", "#ffdc7a")), 16, BITS(0.25, 0.6), 0.2, 41, 0.3),
+  9: (r) => belt(r + 2.6, (_, q) => tinted(new THREE.SphereGeometry(0.16 + q() * 0.42, 12, 9), q() < 0.5 ? "#ffffff" : "#d8f4ff"), 34, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.05, transparent: true, opacity: 0.55, depthWrite: false }), 0.25, 43, 2),
+};
+const BITS = (rough = 0.8, metal = 0): THREE.Material => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: rough, metalness: metal });
 /** One of the small places. It is measured from its own middle, like the people who walk on it. */
 export function placeView(i: number): PlaceView {
   const p = PLACES[i], obj = new THREE.Group(), ground = new THREE.Group(), rnd = random(p.seed + 3), base = new THREE.Color(p.ground), hsl = { h: 0, s: 0, l: 0 }; base.getHSL(hsl);
   // Green ones have grass and air, and the others are of stone.
-  const green = hsl.h > 0.17 && hsl.h < 0.48 && hsl.s > 0.12, top = green ? new THREE.Color().setHSL(hsl.h * 0.6 + 0.108, 0.48, 0.34) : base.clone().multiplyScalar(0.92);
-  obj.add(ground, soilOf(p, software ? 10 : 20, { top, under: green ? new THREE.Color("#8d6b4a") : base.clone().multiplyScalar(0.5), stone: !green }));
+  const kind = MADE[i] ?? "stone", green = kind === "grass", top = green ? new THREE.Color().setHSL(hsl.h * 0.6 + 0.108, 0.48, 0.34) : base.clone().multiplyScalar(0.92);
+  obj.add(ground, soilOf(p, software ? 10 : 20, { top, under: green ? new THREE.Color("#8d6b4a") : base.clone().multiplyScalar(0.5), kind }));
   const grass = green ? new Meadow(p, top, ["#ffffff", "#ffd95a", "#ff9fc4"], rnd, null, 0.8) : null, busyAt: { at: THREE.Vector3; r: number }[] = [];
-  if (grass) obj.add(grass.obj, air(p.r, top, p.seed, true));
+  if (grass) obj.add(grass.obj, air(p.r, top, p.seed, true)); else if (kind === "ice" || kind === "pool") obj.add(air(p.r, new THREE.Color("#a8dcff"), p.seed, kind === "pool"));
+  const round = AROUND[i]?.(p.r); if (round) obj.add(round);
+  const always = new Set<THREE.Object3D>(obj.children.filter((o) => o !== ground && o !== grass?.obj));
   const put = (o: THREE.Object3D, d: V, turn = 0, live = false): THREE.Group => {
     const w = group(o);
     o.rotation.y += turn;
@@ -114,6 +129,6 @@ export function placeView(i: number): PlaceView {
   for (let k = 0; k < 60; k++) { const s = 0.12 + rnd() * 0.34, d = any(); if (!busy.some((q) => q.d.angleTo(d) * p.r < q.near)) put(mesh(rock(s, 2), mat(green ? (k % 2 ? "#a8aebb" : "#8b8f9f") : shade(k % 2 ? 1.15 : 0.7), { roughness: 0.9 }), [0, s * 0.2, 0], [k, k * 2, 0], [1, 0.7, 0.9]), d); }
   const does = (outing(i) ?? FILL[i])({ put, obj });
   fuse(ground); grass?.trim(busyAt);
-  const always = new Set<THREE.Object3D>([obj.children[1], ...(grass ? [obj.children[3]] : [])]); let near = true;
-  return { obj, ...does, see: (far) => { const on = far < p.r + 75; if (on !== near) { near = on; for (const o of obj.children) if (!always.has(o)) o.visible = on; } } };
+  let near = true;
+  return { obj, ...does, tick: (dt, t, you, state) => { if (round) round.rotation.y = t * 0.045; does.tick(dt, t, you, state); }, see: (far) => { const on = far < p.r + 75; if (on !== near) { near = on; for (const o of obj.children) if (!always.has(o)) o.visible = on; } } };
 }

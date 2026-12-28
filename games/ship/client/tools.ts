@@ -27,7 +27,7 @@ import { spotOnMe } from "./worn.ts";
 
 export type Mode = "" | "pop" | "stick" | "inside" | "outside" | "plan" | "ships" | "mail";
 /** How long your next sticker waits after a slap, so that you see the one that lands. */
-const REST = 0.62;
+const REST = 0.62, EYE = new THREE.PerspectiveCamera();
 export interface Album { album: number[]; gold: string[]; small: string[] }
 export interface Desk { state: ShipState; me: string; order(o: Order): void; content(): Content; album(): Album; tell(text: string): void; may(part: string): boolean }
 
@@ -46,12 +46,6 @@ const swap = (v: THREE.Vector3): Vec => [v.x, v.z, v.y];
 const button = (text: string, onclick: () => void, title = "") => { const b = el("button", { onclick: () => { onclick(); b.blur(); }, title, ariaLabel: title || text }, text); return b; };
 
 /** Everything that you hold in your hand to build: stickers, new pieces and pieces that you change. */
-/** A sticker as a card that you can hold up, the same on both sides. */
-function cutout(n: number): THREE.Object3D {
-  const g = new THREE.Group();
-  for (const back of [0, 1]) { const q = new THREE.PlaneGeometry(1, 1), uv = q.attributes.uv, x = cellOf(n) % COLS, y = Math.floor(cellOf(n) / COLS); for (let i = 0; i < 4; i++) uv.setXY(i, (x + uv.getX(i)) / COLS, 1 - (y + 1 - uv.getY(i)) / ROWS); const m = new THREE.Mesh(q, stickerInk()); m.rotation.y = back * Math.PI; m.position.z = back ? -0.004 : 0.004; g.add(m); }
-  return g;
-}
 export class Tools implements Hands, Pop {
   mode: Mode = "";
   /** The sticker you hold. */
@@ -263,8 +257,9 @@ export class Tools implements Hands, Pop {
       if (who) { const { id, far, ...at } = who; void far; this.desk.order({ k: "wear", id, art: this.art, ...at, turn: this.turned, size: Math.max(8, Math.min(60, Math.round(this.size * 0.45))) }); return; }
       const now = performance.now() / 1000;
       if (!h || h.loose) { this.nope = now + 0.45; note(190, 0.09, "square", 150); setTimeout(() => note(150, 0.14, "square", 110), 110); this.desk.tell(h ? "That moves. It will not stick there." : "Too far away."); this.show(h, x, y); return; }
+      this.clear(h);
       const s = this.sticker(h);
-      if (s && (!this.slap || this.slap.done)) { this.show(h, x, y); const l = this.view.work.local(h)!; this.slap = { t: now, seen: this.last(), n: l.n, done: false }; this.desk.order({ k: "stick", ...s }); }
+      if (s && (!this.slap || this.slap.done)) { this.show(h, x, y); const l = this.view.work.local(h)!; this.slap = { t: now, seen: this.last(), n: l.n, done: false }; this.view.swat(colorOf(this.self), h.point, h.n, this.size / 200); this.desk.order({ k: "stick", ...s }); }
       return;
     }
     if (!this.builds) return;
@@ -282,6 +277,17 @@ export class Tools implements Hands, Pop {
     this.flush();
     this.edit = null; this.view.work.held = null;
     this.chosen = h && (h.kind === "piece" || (this.mode === "inside" && !this.home)) ? { kind: h.kind, id: h.id } : null;
+  }
+  /** Moves a hit away from what would cover the sticker there, like the wooden corner under a beam. */
+  private clear(h: Hit): void {
+    if (this.home || h.kind !== "room") return;
+    const half = this.size / 200, away = 0.4, [r, u] = axes([h.n.x, h.n.y, h.n.z], 0), R = new THREE.Vector3(...r), U = new THREE.Vector3(...u), c = EYE; c.fov = 90; c.aspect = 1; c.near = 0.01; c.far = 1; c.updateProjectionMatrix();
+    for (let step = 0; step < 4; step++) {
+      c.position.copy(h.point).addScaledVector(h.n, away); c.up.copy(U); c.lookAt(h.point); c.updateMatrixWorld();
+      let over = 0, x = 0, y = 0; for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.283, px = Math.cos(a) * 0.75, py = Math.sin(a) * 0.75, q = this.view.work.hit(c, (px * half) / away, (py * half) / away, 1); if (q && q.point.clone().sub(h.point).dot(h.n) > 0.07) { over++; x -= px; y -= py; } }
+      const l = Math.hypot(x, y); if (over < 2 || l < 0.1) return;
+      const side = new THREE.Vector3().setFromMatrixColumn(c.matrixWorld, 0); h.point.addScaledVector(side, (x / l) * half * 0.35).addScaledVector(U, (y / l) * half * 0.35);
+    }
   }
   onPlus: (x: number, y: number) => void = () => {};
   private get turned(): number { return ((Math.round((this.spin / (Math.PI * 2)) * 256) % 256) + 256) % 256; }
@@ -451,8 +457,6 @@ export class Tools implements Hands, Pop {
   update(now: number): void {
     // From outside the ship stays in the part of the screen that is free.
     this.view.makes = !this.home && !this.self.seat && (this.mode === "stick" || this.mode === "inside");
-    const what = this.mode === "stick" && this.art ? `a${this.art}` : this.mode === "inside" && this.fresh ? `p${this.fresh.piece.what}` : "";
-    if (what !== (this.view.loft?.key ?? "")) this.view.loft = what ? { key: what, make: () => what[0] === "a" ? cutout(Number(what.slice(1))) : pieceView({ what: what.slice(1), out: false, color: 0, look: 0, on: true }, this.view.colorOfShip(this.desk.state, this.desk.me, this.ship!)).obj } : null;
     this.view.shade = this.round && this.thumbs ? this.tray.getBoundingClientRect().bottom : 0;
     const ship = this.ship;
     this.tray.hidden = !this.mode || this.paper || this.mode === "pop";
@@ -502,7 +506,7 @@ export class Tools implements Hands, Pop {
     if (free) {
       // You hold it, and it hangs a little loose.
       const c = this.view.camera, d = new THREE.Vector3((x / innerWidth) * 2 - 1, 1 - (y / innerHeight) * 2, 0.5).unproject(c).sub(c.position).normalize(), t = performance.now() / 1000, shake = this.nope > t ? Math.sin(t * 60) * 0.35 * ((this.nope - t) / 0.45) : 0;
-      this.ghost.position.copy(c.position).addScaledVector(d, Math.min(2.2, Math.max(0.6, (h?.far ?? 2.4) - 0.25)));
+      this.ghost.position.copy(c.position).addScaledVector(d, Math.min(0.95, Math.max(0.5, (h?.far ?? 2.4) - 0.25))); this.ghost.scale.setScalar(Math.min(1, 22 / this.size));
       this.ghost.quaternion.copy(c.quaternion).multiply(TILT.setFromEuler(new THREE.Euler(-0.25, 0.2 + Math.sin(t * 2) * 0.08, this.spin + Math.sin(t * 2.7) * 0.05 + shake)));
     }
   }
