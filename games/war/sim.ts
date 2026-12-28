@@ -15,7 +15,7 @@ import { Helm } from "./helm.ts";
 import { defaultContent } from "./library.ts";
 import { KINDS, type Kind } from "./map.ts";
 import { Player, WarRoomState, type Front, type Fx, type Last, type Mine, type Offer, type Order, type Person, type Seen, type Stage } from "./schema.ts";
-import { WONDERS } from "./deck.ts";
+import { WONDERS, plusText } from "./deck.ts";
 import { paintOf } from "./worlds.ts";
 import { LAWS, TITLES, planetName, type Battle, type Content, type Law } from "./spec.ts";
 import { STEP, count, newStory, prizes, withCounts, type Story } from "./story.ts";
@@ -483,16 +483,23 @@ export class WarSim extends Match<Player, Content, MatchMeta> {
       const here = at(i), others = here.filter((q) => sideAt(q) !== mine), mates = here.filter((q) => q !== id && sideAt(q) === mine), guards = others.filter((q) => sideAt(q) === home), foes = [...guards, ...others.filter((q) => !guards.includes(q))];
       const even = home === mine ? [] : others.filter((q) => sideAt(q) !== home && (size(id) - size(q) || mine - sideAt(q)) < 0), names = foes.length > 2 ? `${foes.length} others` : foes.map(named).join(" and ");
       const ties = Object.fromEntries(others.map((q) => [q, home === mine || sideAt(q) === home ? "Tie: whoever has it keeps it" : size(q) !== size(id) ? "Tie: the smaller side gets it" : "Tie: first in the list gets it"]));
+      // Fleets and leaders move people up without the game knowing, so the result says it.
+      const plus = war.plus(mine, i), most = foes.map((id) => ({ id, plus: war.plus(sideAt(id), i) })).sort((a, b) => b.plus.n - a.plus.n), strong = most[0], weak = most.at(-1);
+      const ours = `${mates.length ? " The best of you counts" : ""}${plus.n > 0 ? `${mates.length ? "," : ""} ${plusText(plus)}` : weak && weak.plus.n < 0 && !mates.length ? ` ${named(weak.id)} had ${plusText(weak.plus)}` : ""}`;
+      const theirs = strong && strong.plus.n > Math.max(0, plus.n) ? `. ${named(strong.id)} had ${plusText(strong.plus)}` : plus.n < 0 ? `. You had ${plusText(plus)}` : "";
+      const counts = plus.n ? `. You count ${plusText(plus)}` : "";
       const rest = { ...(even.length ? { even } : {}), ...(others.length ? { ties } : {}), planet: look, foes, ahead: ahead(i), ...(mates.length ? { mates } : {}) };
       if (home === mine) {
-        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}`, holds: true, tops: Object.fromEntries(others.map((q) => [q, limit(q, i)])), won: `${Planet} stays yours!`, lost: `You lose ${planet}` }
+        // Who comes here also has to be good enough, whatever you did.
+        const least = foes.length ? Math.max(...foes.map((q) => war.needs(sideAt(q), i, count, true))) : count, wall = least < 1 ? ". Too well defended today" : least < count ? `. It took ${least === 1 ? "a win" : `a top ${least}`} to get it` : "";
+        goals[id] = foes.length ? { ...rest, title: `Defend ${planet}!`, about: `Finish above ${names}${counts}`, holds: true, tops: Object.fromEntries(others.map((q) => [q, limit(q, i)])), won: `${Planet} stays yours${wall && !ours ? wall : `!${ours}`}`, lost: `${theirs ? "You lose it" : `You lose ${planet}`}${theirs}` }
           : { ...rest, title: `${Planet} is safe`, about: rich ? "Nobody attacks it. A better place gives you more" : `Nobody attacks it. ${first}`, won: `${Planet} stays yours` };
         continue;
       }
-      const top = limit(id, i), need = war.needs(mine, i, count, war.walled(i)), bar = need === 1 ? "first" : `in the top ${need}`, goal = { ...rest, ...(top < 1e3 ? { top } : {}), won: `${Planet} is yours!`, lost: foes.length ? `${Planet} is not yours` : `${Planet} holds` };
+      const top = limit(id, i), need = war.needs(mine, i, count, war.walled(i)), bar = need === 1 ? "first" : `in the top ${need}`, goal = { ...rest, ...(top < 1e3 ? { top } : {}), won: `${Planet} is yours!${ours}`, lost: foes.length ? `${theirs ? "Not yours" : `${Planet} is not yours`}${theirs}` : `${Planet} holds` };
       const wall = home < 0 ? { monster: "to beat the monster", natives: "to win over the natives", pirates: "to beat the pirates", "": "" }[p.guest || ""] : p.building === "fort" ? "to get past its fort" : war.walled(i) ? "to get past its fleet" : "to take it";
       goals[id] = need < 1 ? { ...goal, title: `${Planet} is out of reach`, about: s.mood === "peace" && home >= 0 ? `The council wants peace. ${first}` : `Too well defended today. ${first}` }
-        : foes.length ? { ...goal, title: `Take ${planet}!`, about: need === 1 ? "Finish first" : `Finish above ${names}${need < count ? ` and ${bar}` : ""}` }
+        : foes.length ? { ...goal, title: `Take ${planet}!`, about: need === 1 ? "Finish first" : `Finish above ${names}${need < count ? ` and ${bar}` : ""}${counts}` }
         : need < count ? { ...goal, title: `Take ${planet}!`, about: `Finish ${bar} ${wall}` }
         : { ...goal, title: `${Planet} is yours!`, about: `Nobody ${home >= 0 ? "defends" : "else wants"} it. ${first}` };
     }

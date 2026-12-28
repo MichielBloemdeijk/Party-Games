@@ -5,7 +5,7 @@ import { PATIENT } from "../../../core/shared/long.ts";
 import { WHY } from "../../../core/shared/ship.ts";
 import { withOrders } from "./destinations.ts";
 import type { Campaign, Side } from "../campaign.ts";
-import { EVENTS, GUESTS, HONOURS, LEADERS, PLANS, WONDERS, fleetName, sectorName, type Plan, type Title } from "../deck.ts";
+import { EVENTS, GUESTS, HONOURS, LEADERS, PLANS, WONDERS, fleetName, plusText, sectorName, type Plan, type Title } from "../deck.ts";
 import { UNIT_IDS, canSplit, sizeOf } from "../finale.ts";
 import { type Building } from "../map.ts";
 import { emblem } from "./emblems.ts";
@@ -319,10 +319,9 @@ export class WarHud {
       } else if (side >= 0 && (can || own) && !p.dark && !dark) {
         const help = c.bonus(side, i), plus = Math.round(help * 10) / 10;
         const worst = c.needs(side, i, count), all = worst >= count;
-        const why: string[] = [S.orders.includes(i) ? "your fleets" : "", !own && S.claim === i ? "your claim" : "", c.edge(side, own) ? "what you know" : "", !own && c.stretched(side) ? "your big empire" : ""].filter(Boolean);
-        const shift = plus ? [el("em", { className: plus > 0 ? "plus" : "minus" }, `${plus > 0 ? "+" : ""}${plus}`)] : [];
-        const hint = plus ? `${why.length ? `By ${list(why)}. ` : ""}Your place counts ${Math.abs(plus)} ${plus > 0 ? "better" : "worse"} here.` : "Fleets that go with you make your place count better.";
-        out.push(own && c.cradled(i) ? tip(el("p", { className: "how" }, icon("shield"), el("span", {}, "Nobody can take this in the first chapter. Stay, and you work for more.")), "Your first planet", "From the second chapter on others can attack it.") : own ? tip(el("p", { className: "how" }, icon("shield"), el("span", {}, "Attackers have to end above you.", ...(plus ? [" You count ", ...shift, plus > 0 ? " better." : "."] : []))), "Stay here to defend", `${hint}${eco ? " When nobody comes, you work and earn more." : ""}`) : taken && war.mood === "peace" ? el("p", { className: "how bad" }, icon("deal"), el("span", {}, "Peace this turn. Nobody can take it.")) : tip(el("div", { className: "how-to" }, el("small", {}, all ? "Just beat everybody who comes here" : worst < 1 ? "Too strong now. Bring a fleet, or a better plan" : "These places win, if nobody here beats you", ...(plus ? [" ", ...shift] : [])), medals(count, worst)), "Which places win", hint));
+        const plusWhy = plus ? [el("small", { className: "plus-why" }, `You count ${plusText(c.plus(side, i))}`)] : [];
+        const hint = plus ? `Your place counts ${Math.abs(plus)} ${plus > 0 ? "better" : "worse"} here.` : "Fleets that go with you make your place count better.";
+        out.push(own && c.cradled(i) ? tip(el("p", { className: "how" }, icon("shield"), el("span", {}, "Nobody can take this in the first chapter. Stay, and you work for more.")), "Your first planet", "From the second chapter on others can attack it.") : own ? tip(el("p", { className: "how" }, icon("shield"), el("span", {}, "Attackers have to end above you.", ...plusWhy)), "Stay here to defend", `${hint}${eco ? " When nobody comes, you work and earn more." : ""}`) : taken && war.mood === "peace" ? el("p", { className: "how bad" }, icon("deal"), el("span", {}, "Peace this turn. Nobody can take it.")) : tip(el("div", { className: "how-to" }, el("small", {}, all ? "Just beat everybody who comes here" : worst < 1 ? "Too strong now. Bring a fleet, or a better plan" : "These places win, if nobody here beats you"), medals(count, worst), ...plusWhy), "Which places win", hint));
       } else if ((choosing && !can) || p.dark) out.push(el("p", { className: "note" }, p.dark ? "Closed this turn, because everybody just fought here." : c.cradled(i) ? "Safe in the first chapter." : taken && war.sides[p.owner].safe ? `${verb(p.owner, "is", "are")} away, so nobody can attack this.` : p.shield ? "Defended last turn, so nobody can attack it now." : "Too far away. You can go to planets next to yours."));
       if (pact) out.push(el("p", { className: "bad" }, `You promised not to attack ${foe}. Breaking that costs ${R.star.traitor} stars.`));
       if (taken && side >= 0 && c.partners(side).includes(p.owner)) out.push(el("p", { className: "bad" }, `An attack ends your trade route with ${foe}.`));
