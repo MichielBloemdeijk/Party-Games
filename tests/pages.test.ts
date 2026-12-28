@@ -151,6 +151,40 @@ there.each([["with a mouse", 1280, 720, false], ["on a phone upright", 390, 780,
   } finally { await page.unrouteAll({ behavior: "ignoreErrors" }); await device.close(); }
 }, 90_000);
 
+there("the back button of a phone closes what lies over the main menu, and only leaves from the menu itself", async () => {
+  const device = await browser!.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true }), page = await device.newPage(), menu = page.locator("#title .home"), errors: string[] = [];
+  const back = async (closed: string) => { await page.goBack(); await page.locator(closed).waitFor({ state: "hidden" }); await menu.waitFor(); expect(page.url()).toBe(`${url}/`); };
+  try {
+    page.on("pageerror", (e) => errors.push(e.message));
+    await page.goto(url);
+    await start(page);
+    await page.locator("#title .you").waitFor({ timeout: 30_000 });
+    await back("#title .you");
+    const all: [name: string | RegExp, what: string][] = [["One game", "#title .free"], ["My look", "#title .you"], ["Settings", "#title .box"], ["Leaderboards", "#boards"], [/^Achievements/, "#list"], [/^Friends join/, ".scrim.over"]];
+    for (const [name, what] of all) {
+      await page.getByRole("button", { name }).tap();
+      await page.locator(what).waitFor({ timeout: 30_000 });
+      await back(what);
+    }
+    // Whoever comes back from a game is where they were, and one more time back is the main menu.
+    await page.getByRole("button", { name: "One game" }).tap();
+    await page.locator("#title .free").waitFor({ timeout: 30_000 });
+    await page.goto(`${url}/minigames`);
+    await page.goBack();
+    await page.locator("#title .free").waitFor({ timeout: 30_000 });
+    await back("#title .free");
+    // Closing something with its own button leaves nothing behind to go back through.
+    await page.getByRole("button", { name: "Leaderboards" }).tap();
+    await page.locator("#boards .close").tap();
+    await page.getByRole("button", { name: "Settings" }).tap();
+    await page.locator("#title .box").getByRole("button", { name: "Close" }).tap();
+    await expect.poll(() => page.evaluate(() => (history.state as { deep?: number } | null)?.deep ?? 0)).toBe(0);
+    await page.goBack();
+    expect(page.url()).toBe("about:blank");
+    expect(errors).toEqual([]);
+  } finally { await device.close(); }
+}, 120_000);
+
 there("one tap in the main menu joins the live war, and the guest can still get help and sit out", async () => {
   const host = await browser!.newContext(), guest = await browser!.newContext({ viewport: { width: 390, height: 780 }, isMobile: true, hasTouch: true });
   try {
