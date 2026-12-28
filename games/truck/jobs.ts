@@ -152,7 +152,7 @@ export class Jobs {
     if (!p || !t || t.by || p.trailer) return;
     if (t.stand >= 0) { this.wait[t.home][t.stand] = 2.5; t.stand = -1; }
     this.loose.delete(trailer);
-    this.take(p, id, trailer, t, sim.loadDef(t.kind).trick === "gold" ? sim.rules.guard / 2 : sim.rules.guard);
+    this.take(p, id, trailer, t, Math.max(sim.rules.calm - (sim.mode.shift - s.clock), sim.loadDef(t.kind).trick === "gold" ? sim.rules.guard / 2 : sim.rules.guard));
     sim.fx("hitch", id, p, t.pay);
   }
   private take(p: Player, id: string, trailer: string, t: Trailer, safe: number): void {

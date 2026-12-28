@@ -44,5 +44,8 @@ body.touch .tk-map { left: auto; bottom: auto; right: max(calc(14 * var(--u)), e
 body.touch .tk-cargo { min-width: 200px; left: calc(max(10px, env(safe-area-inset-left)) + 52px); top: max(8px, env(safe-area-inset-top)); bottom: auto; } body.touch .tk-gauge { top: 22%; scale: .85; transform-origin: 0 0; }
 @media (orientation: portrait) {
   body.touch .tk-map { top: calc(max(12px, env(safe-area-inset-top)) + 104px); right: 10px; width: 128px; } body.touch .tk-cargo { left: 14px; top: calc(max(12px, env(safe-area-inset-top)) + 104px); } body.touch .tk-gauge { top: 24%; left: 12px; }
+  body.touch .tk-cargo { min-width: 0; width: calc(100vw - 166px); max-width: 230px; box-sizing: border-box; } body.touch .tk-cargo b { font-size: 13px; white-space: nowrap; }
+  /* Below the load and the map. */
+  body.touch #gh:not(.aside) .gh-line, body.touch #gh:not(.aside) .gh-clock.last + .gh-line { top: calc(max(12px, env(safe-area-inset-top)) + 204px); }
   .tk-shop .things { grid-template-columns: 1fr; } .tk-shop button { min-height: 0; }
 }

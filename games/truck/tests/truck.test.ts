@@ -19,7 +19,7 @@ const onMain = (o: Partial<Rig> = {}) => { const r = C.roads.find((r) => r.kind 
 function game(people = 2, change?: (c: ReturnType<typeof defaultContent>) => void, seed = 1) {
   const c = defaultContent(), fx: Fx[] = [];
   for (const m of Object.values(c.modes)) m.countdown = 0;
-  c.world.main.cars = 0;
+  c.world.main.cars = 0; c.world.main.calm = 0;
   change?.(c);
   const sim = new TruckSim({ content: c, rng: rngFrom(seed), emit: (f) => fx.push(f) });
   sim.toLobby();
@@ -171,6 +171,15 @@ test("a load can be stolen, but not right after somebody hitched it", () => {
   h.run(0.05, (id) => ({ gas: 1, hook: id === "p1", boost: id === "p0" })); h.run(1.5, (id) => (id === "p0" ? { gas: 1, boost: true } : {}));
   expect(h.saw("tug").length).toBe(1);
   expect(b.trailer).toBe("");
+});
+
+test("nobody is robbed in the first moments of a shift", () => {
+  const g = game(2, (c) => { c.world.main.calm = 16; });
+  g.run(0.05); g.run(0.05, (id) => ({ hook: id === "p0" }));
+  g.run(8);
+  expect(g.p(0).safe).toBeGreaterThan(6);
+  g.run(8.5);
+  expect(g.p(0).safe).toBe(0);
 });
 
 test("a load is never worth nothing, whatever happens to it", () => {

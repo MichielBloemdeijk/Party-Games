@@ -25,7 +25,7 @@ T console, H how to play, Esc menu.
 | Box of fireworks | Every bump is a push, and a bang |
 | The golden giraffe | Announced from the second shift on. Worth more than anything, and everybody knows where it is |
 
-**Each other.** Drive next to the back of somebody's cab and press **Steal**. Stay there for a moment and the load is yours. They get a warning: boosting away or ramming you is how they keep it. Nobody can steal what was hitched less than five seconds ago, or in the yard where it has to go. With a load of your own you can still unhitch somebody. Driving right behind somebody pulls you along and fills your boost, and so does passing a small car with a hair between you.
+**Each other.** Drive next to the back of somebody's cab and press **Steal**. Stay there for a moment and the load is yours. They get a warning: boosting away or ramming you is how they keep it. Nobody can steal what was hitched less than five seconds ago, in the first moments of a shift, or in the yard where it has to go. With a load of your own you can still unhitch somebody. Driving right behind somebody pulls you along and fills your boost, and so does passing a small car with a hair between you.
 
 **Trouble.** Stuck, upside down or in the river: a moment later you are back on the road with your load.
 

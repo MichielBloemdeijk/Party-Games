@@ -37,6 +37,7 @@ export const SPEC = {
     stealRange: num(6.5, 2, 20, "How close to the hitch of somebody else you have to be"),
     stealTime: num(1.3, 0.1, 6),
     guard: num(5, 0, 30, "Seconds in which nobody can steal what you just hitched"),
+    calm: num(16, 0, 60, "Seconds at the start of a shift in which nobody can steal at all"),
     honkRange: num(26, 0, 100, "How far away a hoot wakes a giraffe"),
     // Money
     payBase: num(130, 0, 1000),
