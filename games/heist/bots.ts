@@ -184,6 +184,7 @@ function chase(sim: HeistSim, id: string, p: Player, b: Brain, skill: number, cm
   // What fell out of a car is for whoever is quick.
   const found = p.left ? [...s.loot.values()].filter((l) => l.state === 0 && !sim.ground.inside(l.x, l.y) && Math.hypot(l.x - p.x, l.y - p.y) < 9)[0] : undefined;
   if (found) { const d = sim.ground.head(sim.ground.way(found, true), p), far = Math.hypot(found.x - p.x, found.y - p.y) || 1; cmd.mx = far < 1.5 ? (found.x - p.x) / far : d.x; cmd.my = far < 1.5 ? (found.y - p.y) / far : d.y; return cmd; }
+  if (p.shortcut && skill > b.taste) { cmd.c = true; return cmd; }
   let near = 99, at: Spot | null = null;
   for (const q of s.players.values()) if ((q.bumper || q.seat) && q !== p) { const d = Math.hypot(q.x - p.x, q.y - p.y) - (q.bumper ? 2 : 0); if (d < near) { near = d; at = q; } }
   if (p.can === "cling") { press("a", 0.2); return cmd; }

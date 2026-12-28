@@ -21,10 +21,11 @@ export class Getaway {
   private cars: { hit: number; pulled: number; jerk: number; from: number; out: number; keep: number }[] = [];
   /** What fell out of a car. */
   private fallen = new Set<string>();
+  private shortcuts = new Set<string>();
   constructor(sim: HeistSim) { this.sim = sim; }
 
   reset(place: Place): void {
-    this.cones.clear(); this.fallen.clear();
+    this.cones.clear(); this.fallen.clear(); this.shortcuts.clear();
     this.cars = place.cars.map((c) => ({ hit: 0, pulled: -9, jerk: 0, from: c.s, out: wayOut(place, c.s), keep: 0 }));
     place.cars.forEach((c, i) => { const car = new Car(); car.s = c.s; car.seats = Math.max(1, this.sim.crew[i] - 1); this.sim.state.cars.push(car); });
   }
@@ -64,7 +65,7 @@ export class Getaway {
   /** From a seat: everybody who hangs around the car flies away. */
   kick(id: string, p: Player): void {
     const sim = this.sim, s = sim.state, c = s.cars[p.seat - 1];
-    if (p.dashCd > 0) return;
+    if (p.dashCd > 0 || c.escaped) return;
     p.dashCd = sim.rules.kickWait * (sim.stage === "chase" ? 0.5 : 1);
     if (sim.stage === "chase") {
       sim.fx("kick", id, p.x, p.y, p.seat);
@@ -114,7 +115,7 @@ export class Getaway {
   behind(p: Player, far = 1.9): number {
     const s = this.sim.state;
     let best = -1;
-    for (let i = 0; i < s.cars.length; i++) if (s.cars[i].gone && this.hanging(i + 1).length < this.sim.rules.bumpers) { const t = this.spot(i, BUMPER), d = Math.hypot(t.x - p.x, t.y - p.y); if (d < far) { far = d; best = i; } }
+    for (let i = 0; i < s.cars.length; i++) if (s.cars[i].gone && !s.cars[i].escaped && this.hanging(i + 1).length < this.sim.rules.bumpers) { const t = this.spot(i, BUMPER), d = Math.hypot(t.x - p.x, t.y - p.y); if (d < far) { far = d; best = i; } }
     return best;
   }
   cling(id: string, p: Player, far?: number): void {
@@ -137,13 +138,36 @@ export class Getaway {
     c.gap = Math.min(R.policeGap + 2, c.gap + R.tossGap);
     this.sim.fx("junk", id, p.x, p.y, p.seat, c.gap);
   }
+  /** If the road is empty, take a side street to intercept the richest car still in town. */
+  shortcut(id: string, p: Player): number {
+    const lead = this.sim.rules.shortcut, cars = this.sim.state.cars;
+    if (!p.left || p.stun > 0 || !lead || this.shortcuts.has(id)) return -1;
+    let best = -1;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i];
+      if (!c.gone) continue;
+      const at = this.spot(i);
+      if (Math.hypot(at.x - p.x, at.y - p.y) < 10) return -1;
+      if (c.s + lead < this.cars[i].out && (best < 0 || c.total > cars[best].total)) best = i;
+    }
+    return best;
+  }
+  cutAhead(id: string, p: Player): void {
+    const i = this.shortcut(id, p);
+    if (i < 0) return;
+    this.shortcuts.add(id);
+    const to = this.spot(i, -this.sim.rules.shortcut, -2.6), car = this.spot(i);
+    const at = this.sim.ground.near(to.x, to.y);
+    Object.assign(p, { x: at.x, y: at.y, aim: Math.atan2(car.y - at.y, car.x - at.x), vx: 0, vy: 0, mx: 0, my: 0, dashT: 0, shortcut: false });
+    this.sim.fx("shortcut", id, p.x, p.y, i + 1);
+  }
   throwCone(id: string, p: Player): void {
     if (p.busy > 0 || p.dashCd > this.sim.rules.dashCooldown - 0.2 || !p.left) return;
     const s = this.sim.state;
     // It helps a little with aiming at somebody who drives past.
     let a = p.aim, near = 6.5;
     const aims: Spot[] = [...s.players.values()].filter((q) => q.bumper).map((q) => ({ x: q.x, y: q.y }));
-    if (!aims.length) for (let i = 0; i < s.cars.length; i++) if (s.cars[i].gone) aims.push(this.spot(i, -1.5));
+    for (let i = 0; i < s.cars.length; i++) if (s.cars[i].gone && !s.cars[i].escaped) aims.push(this.spot(i, -1.5));
     for (const t of aims) { const d = Math.hypot(t.x - p.x, t.y - p.y), b = Math.atan2(t.y - p.y, t.x - p.x); if (d < near && Math.cos(b - p.aim) > 0.2) { near = d; a = b; } }
     const last = this.sim.meta.get(id)!;
     if (this.sim.now - last.heaved < this.sim.rules.coneWait) return;
@@ -193,7 +217,11 @@ export class Getaway {
       if (!c.gone) continue;
       my.hit = Math.max(0, my.hit - dt);
       // Everybody in the car pulls at the wheel. Whoever lets go stays on his half of the road.
-      const where = this.spot(i), out = (id: string) => { const m = sim.meta.get(id)!.cmd; return m.mx * Math.sin(where.a) - m.my * Math.cos(where.a); }, inCar = this.inside(i + 1), steer = inCar.reduce((a, [id]) => a + out(id), 0) / Math.max(1, inCar.length);
+      const where = this.spot(i), out = (id: string) => { const m = sim.meta.get(id)!.cmd; return m.mx * Math.sin(where.a) - m.my * Math.cos(where.a); }, inCar = this.inside(i + 1);
+      // A passenger who lets go of the wheel does not weaken the driver.
+      let steer = 0, hands = 0;
+      for (const [id] of inCar) { const force = out(id); if (Math.abs(force) > 0.12) { steer += force; hands++; } }
+      steer /= Math.max(1, hands);
       c.side = Math.max(-HALF, Math.min(HALF, c.side + (Math.abs(steer) > 0.12 ? steer * 4.2 : (c.side >= 0 ? 1 : -1) * 0.9) * dt));
       const from = c.s;
       c.s += (my.out - my.from + BEYOND) / (all - 0.8) * Math.min(1, 0.25 + t / 1.6) * dt;
@@ -205,7 +233,7 @@ export class Getaway {
         p.back = BUMPER + n * NEXT;
         const at = this.spot(i, p.back, p.lean);
         p.x = at.x; p.y = at.y; p.aim = at.a;
-        P.bins.forEach((b, k) => { if (!s.bins[k] && crosses(b.s, from - p.back, c.s - p.back, L) && Math.abs(p.lean - b.side * HALF) < 0.62 && p.bumper) { this.crash(k, 1); this.fall(id, p); } });
+        P.bins.forEach((b, k) => { if (c.s - p.back < my.out && !s.bins[k] && crosses(b.s, from - p.back, c.s - p.back, L) && Math.abs(p.lean - b.side * HALF) < 0.62 && p.bumper) { this.crash(k, 1); this.fall(id, p); } });
       });
       P.bins.forEach((b, k) => {
         if (s.bins[k] || c.s > my.out || !crosses(b.s, from + 1.8, c.s + 1.8, L) || Math.abs(c.side - b.side * HALF) > HIT) return;
@@ -214,7 +242,7 @@ export class Getaway {
       });
       // A car that nobody took is pushed aside.
       for (let j = 0; j < s.cars.length; j++) if (!s.cars[j].gone && Math.abs(s.cars[j].side) < 0.1 && crosses(this.cars[j].from, from + 3.6, c.s + 3.6, L) && c.s < my.out) { s.cars[j].side = 2.6; const q = onRoad(P, this.cars[j].from); sim.fx("ram", "car", q.x, q.y, 1, q.a); }
-      if (from < my.out + BLOCK && c.s >= my.out + BLOCK) { const q = this.spot(i); sim.fx("block", String(i + 1), q.x, q.y, 0, q.a); }
+      if (from < my.out + BLOCK && c.s >= my.out + BLOCK) { c.escaped = true; const q = this.spot(i); sim.fx("block", String(i + 1), q.x, q.y, 0, q.a); }
       // The police gets closer all the time.
       if (t > 1 && c.s < my.out + BLOCK) c.gap -= R.police * dt;
       if (c.gap < 0.6) { c.gap = R.policeGap * 0.6; const q = this.spot(i, 2.4); sim.fx("hit", String(i + 1), q.x, q.y, 4); this.spill(i); }
@@ -232,10 +260,10 @@ export class Getaway {
       const b = s.bits.get(k);
       if (!b) { this.cones.delete(k); continue; }
       c.t -= dt; b.x += c.vx * dt; b.y += c.vy * dt; b.a += dt * 14;
-      const by = s.players.get(c.by), hit = sim.people().find(([id, p]) => p.bumper && id !== c.by && Math.hypot(p.x - b.x, p.y - b.y) < 0.75);
+      const by = s.players.get(c.by), hit = sim.people().find(([id, p]) => p.bumper && !s.cars[p.bumper - 1].escaped && id !== c.by && Math.hypot(p.x - b.x, p.y - b.y) < 0.75);
       let done = c.t <= 0 || sim.ground.tall(b.x, b.y);
       if (hit) { done = true; this.fall(...hit); sim.fx("hit", hit[0], b.x, b.y, 2); this.reward(by, b, R.coneScore, c.by); }
-      else for (let i = 0; i < s.cars.length; i++) if (s.cars[i].gone) {
+      else for (let i = 0; i < s.cars.length; i++) if (s.cars[i].gone && !s.cars[i].escaped) {
         const q = this.spot(i), u = (b.x - q.x) * Math.cos(q.a) + (b.y - q.y) * Math.sin(q.a), v = (b.y - q.y) * Math.cos(q.a) - (b.x - q.x) * Math.sin(q.a);
         if (Math.abs(u) > 2 || Math.abs(v) > 1) continue;
         done = true; s.cars[i].side += (v > 0 ? 1 : -1) * 0.35; s.cars[i].gap -= 0.7;

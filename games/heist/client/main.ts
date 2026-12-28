@@ -60,7 +60,7 @@ const TONE: Partial<Record<Fx["k"], [ToneName, number]>> = {
   drop: ["drop", 0.6], throw: ["throw", 0.7], catch: ["grab", 0.8], load: ["cash", 0.8], heave: ["heave", 0.7], honk: ["honk", 0.7], bite: ["honk", 1], wake: ["huh", 1], splash: ["splash", 0.7],
   open: ["lock", 1], ram: ["ram", 0.9], shove: ["shove", 0.8], caught: ["cuffs", 1], free: ["free", 0.9], wriggle: ["wriggle", 0.5], camera: ["camera", 0.8], phone: ["phone", 1], dark: ["dark", 1], alarm: ["alarm", 1],
   sit: ["sit", 0.8], pull: ["pull", 1], kick: ["shove", 1], go: ["engine", 1], bin: ["bin", 0.9], cling: ["grab", 1], fall: ["fall", 0.9], cone: ["throw", 0.6], hit: ["bonk", 0.9], tally: ["tally", 0.9], smash: ["ram", 1], laser: ["zap", 0.9], full: ["gasp", 1], shut: ["slam", 1],
-  tug: ["heave", 0.8], belt: ["free", 0.9], junk: ["throw", 0.9], block: ["ram", 1], spill: ["drop", 0.9],
+  shortcut: ["throw", 1], tug: ["heave", 0.8], belt: ["free", 0.9], junk: ["throw", 0.9], block: ["ram", 1], spill: ["drop", 0.9],
 };
 /** These matter to everybody, wherever they are. */
 const FAR = new Set<Fx["k"]>(["alarm", "phone", "dark", "go", "tally", "full", "shut"]);
@@ -79,7 +79,16 @@ function hear(f: Fx): void {
   const t = TONE[f.k];
   if (t) tone(t[0], near * t[1]);
 }
-room.onMessage("fx", (list: Fx[]) => { if (content) for (const f of list) { view.event(f, me, state); hud.event(f, state, me); if (view.wrecked) { hud.shout(view.wrecked); view.wrecked = ""; } hear(f); } });
+let lastThrow = -Infinity;
+room.onMessage("fx", (list: Fx[]) => {
+  if (!content) return;
+  for (const f of list) {
+    if (f.id === me && (f.k === "junk" || f.k === "cone")) lastThrow = performance.now();
+    view.event(f, me, state); hud.event(f, state, me);
+    if (view.wrecked) { hud.shout(view.wrecked); view.wrecked = ""; }
+    hear(f);
+  }
+});
 
 // ---------------------------------------------------------------- prediction
 
@@ -131,10 +140,12 @@ function frame(now: number): void {
   showLaws(view.camera, (id) => { const p = state.players.get(id); return p?.inGame && p.alive && !p.seat ? pos(id, p) : null; }, 1.5);
   if (state.phase === "results" && won !== state.winner) play("win", 1, 1);
   won = state.phase === "results" ? state.winner : "";
-  const R = c.world.main, dash = self.seat ? R.kickWait : R.dashCooldown;
-  const ready: [number, number, number] = [1, 1 - self.dashCd / Math.max(0.1, dash), 1 - self.whistleCd / Math.max(0.1, R.whistleWait)];
+  const R = c.world.main, ride = state.stage === "chase" ? self.seat || self.bumper : 0;
+  const dash = self.seat ? R.kickWait * (ride ? 0.5 : 1) : R.dashCooldown;
+  const wait = self.can === "junk" ? R.tossWait : self.can === "cone" ? R.coneWait : 0;
+  const ready: [number, number, number] = [wait ? (now - lastThrow) / (1000 * wait) : 1, 1 - self.dashCd / Math.max(0.1, dash), self.shortcut ? 1 : 1 - self.whistleCd / Math.max(0.1, R.whistleWait)];
   hud.update(state, c, g, me, view, controls.touching, dt, wide, (k) => !busy && controls.down(k), ready);
-  controls.show(!busy && self.inGame && playing && state.stage !== "tally" && state.stage !== "plan" && state.stage !== "door", hud.labels, ready);
+  controls.show(!busy && self.inGame && playing && state.stage !== "tally" && state.stage !== "plan" && state.stage !== "door" && !state.cars[ride - 1]?.escaped, hud.labels, ready, ride ? view.carAt(ride - 1).a : null);
 }
 requestAnimationFrame(frame);
 

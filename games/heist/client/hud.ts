@@ -7,7 +7,7 @@ import { face } from "../../../core/client/portraits.ts";
 import type { Ground } from "../ground.ts";
 import { doorAt } from "../ground.ts";
 import { DOOR } from "../place.ts";
-import { FLY, type Fx, type HeistState, type Player } from "../schema.ts";
+import { better, FLY, type Fx, type HeistState, type Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { three } from "./pictures.ts";
 import type { Three } from "./controls.ts";
@@ -33,12 +33,16 @@ const DRAWN = {
 };
 type Drawn = keyof typeof DRAWN;
 const draw = (d: Drawn, how = "") => sign(DRAWN[d], how);
-const SIGN: Record<string, Sign | Drawn> = { "Pull out": "pull", Kick: "kick", Dash: "dash", Throw: "toss", Heave: "toss", "Get in": "seat", "Get out": "pull", "Pick lock": "lock", Call: "phone", "Lights out": "fuse", Grab: "hand", "Let go": "hand", Steal: "hand", Whistle: "whistle", Honk: "whistle", "Hold on": "hand", "Hold tight": "hand" };
+const SIGN: Record<string, Sign | Drawn> = { "Pull out": "pull", Kick: "kick", Dash: "dash", Throw: "toss", Heave: "toss", "Get in": "seat", "Get out": "pull", "Pick lock": "lock", Call: "phone", "Lights out": "fuse", Grab: "hand", "Let go": "hand", Steal: "hand", Give: "hand", Shortcut: "dash", Whistle: "whistle", Honk: "whistle", "Hold on": "hand", "Hold tight": "hand" };
 
 /** What the buttons do for this person right now. An empty text hides the button. */
 export function labelsOf(p: Player, state: HeistState, content: Content): Three<string> {
   if (state.phase !== "playing" || state.stage === "tally" || state.stage === "plan" || state.stage === "door") return ["", "", ""];
   if (p.cuffs > 0) return ["Wriggle", "", ""];
+  if (state.stage === "chase") {
+    if (state.cars[(p.seat || p.bumper) - 1]?.escaped) return ["", "", ""];
+    if (p.left) return [DOES[p.can] ?? "", "Dash", p.shortcut ? "Shortcut" : ""];
+  }
   const big = (content.loot[state.loot.get(p.hold)?.kind ?? ""]?.people ?? 1) > 1;
   // On the road there is only something to kick when somebody hangs on.
   const kick = state.stage !== "chase" || [...state.players.values()].some((q) => q.bumper === p.seat);
@@ -98,7 +102,10 @@ export class Hud {
     if (f.k === "caught" && who) { if (f.id === me) kit.call("Caught!", { small: "Wriggle out!", color: "#ff5a4f", seconds: 1.2 }); else kit.tell(f.id, "is caught"); }
     if (f.k === "phone" && who) kit.tell(f.id, f.n ? `sends guards to ${CREWS[f.n]}` : "calls the guards");
     if (f.k === "dark" && who) kit.tell(f.id, "turned the lights off");
-    if (f.k === "steal" && f.n === 1 && self && f.id === String(self.team)) kit.call("Thief!", { small: "at your car", color: "#ff5a4f" });
+    if (f.k === "steal" && self && f.id === String(self.team)) {
+      if (!f.n) kit.call("Thief at your car!", { color: "#ffad40", seconds: 1 });
+      else kit.call("Robbed!", { small: "Catch the thief!", color: "#ff5a4f", seconds: 1 });
+    }
     if (f.k === "pull" && who) { if (f.id === me) kit.call("Pulled out!", { color: "#ff5a4f", seconds: 1 }); else kit.tell(f.id, "lost a seat"); }
     if (f.k === "sit" && f.id === me) kit.call("You're in!", { small: "For now...", color: "#7dff8f", seconds: 1 });
     if (f.k === "belt" && f.id === me) kit.call("Tight belt!", { small: "Harder to pull you out", color: "#7dff8f", seconds: 1.2 });
@@ -107,9 +114,8 @@ export class Hud {
       const crew = f.a, ours = crew === self?.team, name = this.prize(state).replace(/^The /, "the "), color = TEAM_COLORS[crew] ?? "#ffd34d";
       kit.call(f.n ? `${CREWS[crew]} has it!` : ours ? "You found it!" : `${CREWS[crew]} takes it!`, { small: f.n ? `${name} is in the car` : ours ? `Drag ${name} to your car` : `Grab ${name}!`, color, seconds: 1.8 });
     }
-    if (f.k === "block" && self && (self.seat || self.bumper) === Number(f.id)) kit.call("You got away!", { color: "#7dff8f", seconds: 1.6 });
     if (f.k === "hit" && f.n === 4 && self && (self.seat || self.bumper) === Number(f.id)) kit.call("Rammed!", { small: "Throw things at them!", color: "#ff5a4f", seconds: 1 });
-    if (f.k === "fall" && who) { if (f.id === me) kit.call("You fell off!", { small: "Now you are a guard", color: "#ff5a4f" }); else kit.tell(f.id, "fell off the car"); }
+    if (f.k === "fall" && who) { if (f.id === me) kit.call("You fell off!", { small: "Throw cones at them!", color: "#ff5a4f" }); else kit.tell(f.id, "fell off the car"); }
   }
 
   /** The name of what everybody wants in this building. */
@@ -118,6 +124,14 @@ export class Hud {
     if (!self?.inGame) return "";
     const s = state.stage, car = state.cars[self.team - 1], big = (content.loot[state.loot.get(self.hold)?.kind ?? ""]?.people ?? 1) > 1;
     if (s === "plan") return "Look around...";
+    if (s === "quiet" && self.can === "steal") {
+      const i = state.cars.findIndex((c, i) => i + 1 !== self.team && c.haul > 0 && ground.gap(i, self.x, self.y) < 1.3);
+      if (i >= 0) {
+        const time = content.world.main.stealTime;
+        return `Steal ${money(state.cars[i].haul)} · ${time}s · Loud!`;
+      }
+    }
+    if (self.can === "give") return `Give for a ${money((state.loot.get(self.hold)?.value ?? 0) * content.world.main.tip)} tip`;
     if (s === "quiet") return self.cuffs > 0 ? "Press any button, fast!" : state.clock < 10 ? "The alarm goes soon!" : self.hold ? (this.since < 30 ? (big ? "Drag it to your car!" : "Bring it to your car!") : "") : this.since < 9 ? "Grab the loot!" : "";
     if (s === "alarm") {
       if (self.seat) { const c = state.cars[self.seat - 1]; return c?.who === this.me ? "Hold tight! Press fast!" : c?.who ? "Kick them away!" : "Somebody will pull you out..."; }
@@ -126,6 +140,8 @@ export class Hud {
       const free = car ? car.seats - [...state.players.values()].filter((p) => p.seat === self.team).length : 0;
       return free > 0 ? `Get in! ${free === 1 ? "1 seat" : `${free} seats`} left` : "Full! Pull somebody out!";
     }
+    if (s === "chase" && state.cars[(self.seat || self.bumper) - 1]?.escaped) return "You got away!";
+    if (s === "chase" && self.shortcut) return "Shortcut to the richest car!";
     if (s === "chase") return self.seat ? [...state.players.values()].some((q) => q.bumper === self.seat) ? "Kick them off the back!" : (car && (state.cars[self.seat - 1]?.gap ?? 9) < 4 ? "Throw things at the police!" : "Steer around the bins!") : self.bumper ? "Lean away from the bins!" : this.since < 9 ? (ground.inside(self.x, self.y) ? "Run outside! Stop them!" : "Throw cones at them!") : "";
     return "";
   }
@@ -139,6 +155,10 @@ export class Hud {
     }
     this.since += dt; if (self?.hold !== this.held) { this.held = self?.hold ?? ""; this.heldFor = 0; } this.heldFor += dt;
     const labels = this.labels = self?.inGame ? labelsOf(self, state, content) : ["", "", ""], before = state.phase === "countdown";
+    if (touch && live && !labels[0] && (state.stage === "quiet" || state.stage === "alarm")) {
+      labels[0] = state.stage === "alarm" ? "Get in" : "Grab";
+      ready[0] = 0;
+    }
     this.card ??= { name: "Two Seats", icon: GAMES.heist.rounds?.job?.icon ?? DRAWN.car, goal: "Rob it. Then get a seat!", about: "", colors: ["#3d4fd6", "#1d2470", "#ffc02e"] };
     this.card.about = `${level?.name ?? ""}. Fill the car of your crew. When the alarm rings, get in. There is one seat too few.`;
 
@@ -150,15 +170,17 @@ export class Hud {
     }
     this.people.length = n;
     // The richest thief wins, and as rich is as good.
-    if (state.phase === "results") for (const p of this.people) { const a = state.players.get(p.id)!; p.place = 1; for (const b of state.players.values()) if (b.inGame && (b.kos - a.kos || b.take - a.take || Number(b.end === "seat") - Number(a.end === "seat") || a.falls - b.falls) > 0) p.place++; }
+    if (state.phase === "results") for (const p of this.people) { const a = state.players.get(p.id)!; p.place = 1; for (const b of state.players.values()) if (b.inGame && better(b, a) < 0) p.place++; }
     const how: Three<string> = ["Grab, get in", "Dash, throw", "Whistle"], keys = ["Space", "Shift", "Q"], acts = ["a", "b", "c"] as const;
     const actions: Action[] = labels.map((label, i) => ({ label, key: keys[i], how: before && i < (touch ? 2 : 3) ? how[i] : undefined, ready: ready[i], down: down(acts[i]), sign: "star" as Sign }));
     for (const a of actions) { const s = SIGN[before ? (a.key === "Space" ? "Grab" : a.key === "Shift" ? "Dash" : "Whistle") : a.label] ?? "star"; a.sign = (s in DRAWN ? DRAWN[s as Drawn] : s) as Sign; }
     // Names only of those you see.
     this.heads.clear(); for (const [id, at] of view.spots) if (at.x > 8 && at.x < innerWidth - 8 && at.y > 8 && at.y < innerHeight - 4) this.heads.set(id, at);
+    const escaped = live && state.stage === "chase" && !!state.cars[(self?.seat || self?.bumper || 0) - 1]?.escaped;
+    this.kit.root.classList.toggle("escaped", escaped);
     this.kit.update({
       phase: state.phase, timer: state.timer, me, touch, card: this.card, people: this.people, actions, heads: this.heads,
-      clock: live && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "chase") ? state.clock : null, line: live ? this.line(state, self, content, ground) : "",
+      clock: live && !escaped && (state.stage === "quiet" || state.stage === "alarm" || state.stage === "chase") ? state.clock : null, line: live ? this.line(state, self, content, ground) : "",
       badge: (id) => { const p = state.players.get(id); return p && p.cuffs > 0 ? String(Math.ceil(p.cuffs)) : ""; },
     }, dt);
     if (touch) document.querySelectorAll<HTMLElement>("#touch .act").forEach((b, i) => { if (labels[i]) this.kit.dress(b, labels[i], actions[i].sign); });
@@ -248,7 +270,7 @@ export class Hud {
     this.tallyKey = key; this.counts = [];
     const count = (n: number) => { const e = el("b", {}, "$0k"); e.dataset.n = "0"; this.counts.push({ e, to: n }); return e; };
     this.tally.replaceChildren(...[...state.cars].map((c, i) => {
-      const crew = [...state.players].filter(([, p]) => p.inGame && p.team === i + 1).sort((a, b) => b[1].take - a[1].take), e = el("div", { className: `crew${c.gone ? "" : " stayed"}` }, el("div", { className: "head" }, draw("car"), c.gone ? count(c.total) : el("b", {}, "Left here")),
+      const crew = [...state.players].filter(([, p]) => p.inGame && p.team === i + 1).sort((a, b) => b[1].take - a[1].take), e = el("div", { className: `hs-crew${c.gone ? "" : " stayed"}` }, el("div", { className: "head" }, draw("car"), el("span", {}, "Loot"), c.gone ? count(c.total) : el("b", {}, "Left here")),
         ...crew.map(([id, p]) => { const r = el("div", { className: `hs-one${id === me ? " me" : ""}${p.end === "left" ? " out" : ""}` }, el("i", { className: "pic" }, face(colorOf(p), skinOf(content, p))), el("span", {}, id === me ? "You" : p.name, el("small", {}, p.end === "seat" ? "had a seat" : p.end === "bumper" ? "on the back" : "left behind")), el("div", {}, count(p.take), ...(sum ? [el("small", {}, `${money(p.kos)} now`)] : []))); r.style.setProperty("--p", colorOf(p)); return r; }));
       e.style.setProperty("--c", TEAM_COLORS[i + 1]); e.style.setProperty("--i", String(i)); return e;
     }));
