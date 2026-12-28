@@ -51,3 +51,39 @@ body.in-menu #swap, body.gh-titled #swap, body.gh-over #swap, body.round #swap[h
 .gh-clock .side.left { right: calc(100% + (4 + 74 * var(--n)) * var(--u)); } .gh-clock .side.right { left: calc(100% + (4 + 74 * var(--n)) * var(--u)); }
 .gh-clock .side::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--c); border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(8 * var(--u)); transform: skewX(-9deg); box-shadow: inset 0 calc(-5 * var(--u)) 0 #0003, inset 0 calc(3 * var(--u)) 0 #fff5; }
 .gh-clock .side b.jump { animation: jump .3s ease-out; }
+
+
+/* ---- who is winning: a row of faces */
+.crumble .gh-board { display: none; }
+.score { position: absolute; right: var(--safe-r); top: var(--safe-t); height: calc(62 * var(--u)); width: calc(var(--n) * 58 * var(--u)); }
+.score > div { --s: calc(50 * var(--u)); position: absolute; left: 0; top: 0; width: var(--s); height: var(--s); transform: translateX(calc(var(--i) * 58 * var(--u))); transition: transform .4s var(--slam); isolation: isolate; }
+.score i, .ko i, .arrows i { position: relative; display: block; width: 100%; height: 100%; background: linear-gradient(180deg, color-mix(in srgb, var(--c) 70%, #fff), var(--c)); border: calc(3.5 * var(--u)) solid var(--ink); border-radius: calc(12 * var(--u)); overflow: hidden; box-shadow: inset 0 calc(-4 * var(--u)) 0 #0003; }
+.score i img, .ko i img, .arrows i img { position: absolute; left: 50%; bottom: -4%; width: 118%; height: 118%; translate: -50% 0; }
+.score b { position: absolute; left: 50%; bottom: calc(-15 * var(--u)); translate: -50% 0; font-size: calc(27 * var(--u)); line-height: 1; -webkit-text-stroke: .2em var(--ink); paint-order: stroke fill; font-variant-numeric: tabular-nums; }
+.score em { position: absolute; left: calc(-6 * var(--u)); top: calc(-5 * var(--u)); font: 900 calc(17 * var(--u))/1 var(--title); color: var(--accent); -webkit-text-stroke: .22em var(--ink); paint-order: stroke fill; }
+.score .me i { border-color: #fff; outline: calc(3 * var(--u)) solid var(--ink); } .score .me b { font-size: calc(32 * var(--u)); color: #fff; } .score .first b { color: var(--accent); } .score .out { filter: grayscale(1) brightness(.6); }
+.score .up b { animation: jump .5s var(--slam); } .score .up i { animation: gh-ready .4s var(--slam); }
+.crumble .gh-stake { top: calc(var(--safe-t) + 54 * var(--u)); left: var(--safe-l); }
+
+/* ---- one knockout, one card */
+.kos { position: absolute; left: 0; right: 0; top: calc(var(--safe-t) + 66 * var(--u)); display: grid; justify-items: center; }
+.ko { position: relative; display: flex; align-items: center; gap: calc(12 * var(--u)); isolation: isolate; font-family: var(--title); font-weight: 900; text-transform: uppercase; transition: opacity .22s, transform .22s; animation: slam .34s var(--slam); } .ko.off { opacity: 0; transform: translateY(-40%) scale(.7); }
+@keyframes slam { 0% { transform: scale(3.2) rotate(-9deg); opacity: 0; } 45% { transform: scale(.9) rotate(1.5deg); opacity: 1; } 70% { transform: scale(1.06); } }
+.ko b, .ko em, .ko span { font-style: normal; line-height: 1; -webkit-text-stroke: .17em var(--ink); paint-order: stroke fill; transform: skewX(-9deg); white-space: nowrap; }
+.ko.got i { width: calc(96 * var(--u)); height: calc(96 * var(--u)); rotate: -7deg; filter: saturate(1.1); margin-right: calc(-4 * var(--u)); } .ko.got i::after { content: ""; position: absolute; inset: 0; background: linear-gradient(45deg, transparent 45%, #ff3b30 45% 55%, transparent 55%), linear-gradient(-45deg, transparent 45%, #ff3b30 45% 55%, transparent 55%); opacity: 0; animation: cross .2s .22s forwards; } @keyframes cross { from { opacity: 0; transform: scale(2); } to { opacity: .82; } }
+.ko.got b { font-size: calc(76 * var(--u)); color: #ffe14d; text-shadow: 0 .08em 0 var(--ink); } .ko.got.more b { color: #ff7a4a; font-size: calc(66 * var(--u)); } .ko.got em { font-size: calc(54 * var(--u)); color: #7dff9a; animation: slam .3s .16s var(--slam) backwards; }
+.ko.lost { padding: calc(6 * var(--u)) calc(22 * var(--u)); } .ko.lost::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #0b1030d0; border-radius: calc(12 * var(--u)); transform: skewX(-9deg); } .ko.lost span { font-size: calc(24 * var(--u)); } .ko.lost i { width: calc(58 * var(--u)); height: calc(58 * var(--u)); } .ko.lost b { font-size: calc(38 * var(--u)); color: #fff; }
+
+/* ---- who is just outside of the screen */
+.arrows > div { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; } .arrows i { position: absolute; left: calc(-17 * var(--u)); top: calc(-17 * var(--u)); width: calc(34 * var(--u)); height: calc(34 * var(--u)); border-radius: 50%; border-width: calc(3 * var(--u)); }
+.arrows u { position: absolute; left: 0; top: 0; width: 0; height: 0; rotate: var(--a); } .arrows u::before { content: ""; position: absolute; left: calc(13 * var(--u)); top: calc(-10 * var(--u)); border: solid transparent; border-width: calc(10 * var(--u)) 0 calc(10 * var(--u)) calc(14 * var(--u)); border-left-color: var(--c); filter: drop-shadow(0 0 1.5px var(--ink)) drop-shadow(0 0 1.5px var(--ink)); }
+
+/* ---- words in the middle stay out of the fight, and the last ten seconds can be read from across the room */
+.crumble .gh-calls { inset: 21% 0 auto; } .crumble .gh-call b { font-size: calc(48 * var(--u)); } .crumble .gh-call span { font-size: calc(19 * var(--u)); } .crumble:has(.ko) .gh-calls { translate: 0 calc(30 * var(--u)); }
+.crumble .gh-count { place-items: start center; padding: 11vh 0 0; } .crumble .gh-count b { font-size: calc(170 * var(--u)); } .crumble .gh-count b.go { font-size: calc(190 * var(--u)); } .crumble .gh-count i { width: calc(200 * var(--u)); } .crumble .gh-count b.finish { font-size: min(calc(190 * var(--u)), 22vw); } .crumble .gh-count .late { display: none; }
+.crumble .gh-clock.late { scale: 2.1; } .crumble .gh-clock.last { scale: 2.6; } .crumble:has(.gh-clock.late:not([hidden])) .kos { top: calc(var(--safe-t) + 136 * var(--u)); } .crumble:has(.gh-clock.late:not([hidden])) .gh-line { top: calc(var(--safe-t) + 140 * var(--u)); }
+@media (max-aspect-ratio: 9/10) {
+  .score { right: auto; left: 50%; translate: -50% 0; top: calc(var(--safe-t) + 62 * var(--u)); } .kos { top: calc(var(--safe-t) + 146 * var(--u)); } .crumble .gh-line { top: calc(var(--safe-t) + 146 * var(--u)); } .crumble .gh-feed { display: none; } .crumble .gh-calls { inset: 25% 0 auto; }
+  .crumble:has(.gh-clock.late:not([hidden])) .score { top: calc(var(--safe-t) + 136 * var(--u)); } .crumble:has(.gh-clock.late:not([hidden])) .kos { top: calc(var(--safe-t) + 216 * var(--u)); }
+}
+@media (max-height: 480px) { .crumble .gh-feed { display: none; } .kos { zoom: .8; } }

@@ -6,6 +6,17 @@ import { bevel } from "../../../core/client/surface.ts";
 const QUAD = new THREE.PlaneGeometry(2, 2), OUT = "#include <tonemapping_fragment>\n#include <colorspace_fragment>";
 const LIGHT = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 
+/**
+ * GLSL for effects that never cover a person: they stay where they are in the picture, and are judged as if they lie on the floor. So
+ * the floor is below them, and whoever stands on it is in front. Give it the point in view space, and how high it is in the world.
+ */
+export const ONFLOOR = `float onFloor(vec3 v, float high, float z) { vec3 up = vec3(viewMatrix[1][0], viewMatrix[1][1], viewMatrix[1][2]); float d = dot(v, up); if (high < -.4 || d > -.001) return z; float t = max(1., (.3 - cameraPosition.y) / d); vec4 f = projectionMatrix * vec4(v * t, 1.); return f.z / f.w; }`;
+/** The same for a material of core/client/effects.ts. Nothing happens when that looks different one day. */
+export function behindPeople(m: THREE.ShaderMaterial): void {
+  const at = m.vertexShader.lastIndexOf("gl_Position = projectionMatrix * m;"); if (at < 0) return;
+  m.vertexShader = m.vertexShader.replace("void main()", `${ONFLOOR}\nvoid main()`).replace(/if \(kind != 4 && kind != 3\) \{ m\.z = [^}]*\}/, "if (kind != 4 && kind != 3) gl_Position.z = onFloor(m.xyz, at.y, gl_Position.z / gl_Position.w) * gl_Position.w;"); m.needsUpdate = true;
+}
+
 interface Chunk { x: number; y: number; z: number; vx: number; vy: number; vz: number; ax: number; ay: number; wx: number; wy: number; life: number; sx: number; sy: number; sz: number; r: number; g: number; b: number }
 /** Planks, bricks and pieces of floor that fly, bounce, and drop off the edge. */
 export class Chunks {
@@ -41,7 +52,7 @@ class Quads {
     this.max = max; const make = () => new THREE.InstancedBufferAttribute(new Float32Array(max * 4), 4).setUsage(THREE.DynamicDrawUsage) as THREE.InstancedBufferAttribute; this.a = make(); this.b = make(); this.c = make();
     this.g.index = QUAD.index; this.g.setAttribute("position", QUAD.getAttribute("position")); this.g.setAttribute("at", this.a); this.g.setAttribute("more", this.b); this.g.setAttribute("tint", this.c);
     const share = "varying vec2 p; varying vec4 k, c;";
-    this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ ...LIGHT, uniforms: { time: clock, noise: noiseUniform }, vertexShader: `attribute vec4 at, more, tint; uniform float time; ${share} void main() { p = position.xy; k = more; c = tint; ${vertex} }`, fragmentShader: `uniform sampler2D noise; uniform float time; ${share} void main() { ${fragment}\n${OUT}\n}`, ...o }));
+    this.mesh = new THREE.Mesh(this.g, new THREE.ShaderMaterial({ ...LIGHT, uniforms: { time: clock, noise: noiseUniform }, vertexShader: `attribute vec4 at, more, tint; uniform float time; ${share} ${ONFLOOR} void main() { p = position.xy; k = more; c = tint; ${vertex} }`, fragmentShader: `uniform sampler2D noise; uniform float time; ${share} void main() { ${fragment}\n${OUT}\n}`, ...o }));
     this.mesh.frustumCulled = false; this.mesh.renderOrder = order; scene.add(this.mesh);
   }
   add(x: number, y: number, z: number, w: number, a: number, b: number, c: number, d: number, col: THREE.Color, alpha = 1): void { if (this.n >= this.max) return; const i = this.n++; this.a.setXYZW(i, x, y, z, w); this.b.setXYZW(i, a, b, c, d); this.c.setXYZW(i, col.r, col.g, col.b, alpha); }
@@ -62,17 +73,28 @@ export class Shots {
   end(): void { this.bolt.end(); this.pool.end(); }
 }
 
-/** A ring under everybody in their own colour, that fills up with red the further they will fly. Yours is wider and points where you aim. */
+/** A ring under everybody in their own colour, that fills up with red the further they will fly. Yours is wider and points where you aim. As a timer it is gold, and runs out. */
 export class Rings {
   private quads: Quads; private c = new THREE.Color();
   constructor(scene: THREE.Scene) {
     this.quads = new Quads(scene, 24, "gl_Position = projectionMatrix * viewMatrix * vec4(at.x + p.x * at.w, at.y, at.z - p.y * at.w, 1.);",
       `float r = length(p), mine = k.y, w = fwidth(r) * 1.2, in_ = mix(.5, .47, mine), out_ = mix(.6, .62, mine), a = atan(p.x, p.y) / 6.2831853 + .5, line = smoothstep(in_ - w, in_ + w, r) * smoothstep(out_ + w, out_ - w, r), dark = smoothstep(in_ - .05 - w, in_ - .05 + w, r) * smoothstep(out_ + .05 + w, out_ + .05 - w, r);
-       float hot = step(a, k.x) * step(.001, k.x); vec3 l = mix(c.rgb, mix(vec3(1.4, .75, .08), vec3(1.9, .1, .05), smoothstep(.3, .9, k.x)) * (1. + .4 * step(.99, k.x) * sin(time * 14.)), hot); float inner = smoothstep(in_, .0, r) * .22;
+       float hot = step(a, k.x) * step(.001, k.x), timer = step(.5, k.w); vec3 l = mix(c.rgb, mix(vec3(1.4, .75, .08), vec3(1.9, .1, .05), smoothstep(.3, .9, k.x)) * (1. + .4 * step(.99, k.x) * sin(time * 14.)), hot); l = mix(l, mix(vec3(.12, .06, .02), vec3(1.7, 1.25, .3), hot), timer); float inner = smoothstep(in_, .0, r) * .22;
        float b = -atan(p.y, p.x) - k.z; b = atan(sin(b), cos(b)); vec2 q = r * vec2(cos(b), sin(b)); float tip = mine * smoothstep(.02, -.02, abs(q.y) - (.92 - q.x) * .62) * step(.69, q.x);
        float al = max(max(line, dark * .55), tip); gl_FragColor = vec4((l * max(line, 0.) + c.rgb * inner + mix(c.rgb, vec3(1.), .6) * tip * 1.2) * c.a, (al * .95 + inner * .4) * c.a);`, 2, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
   }
-  add(x: number, y: number, z: number, size: number, color: string, hot: number, mine: boolean, aim: number, alpha = 1): void { this.quads.add(x, y + 0.045, z, size * (mine ? 1.5 : 1.4), hot, mine ? 1 : 0, aim, 0, this.c.set(color), alpha); }
+  add(x: number, y: number, z: number, size: number, color: string, hot: number, mine: boolean, aim: number, alpha = 1, timer = false): void { this.quads.add(x, y + 0.045, z, size * (mine ? 1.5 : 1.4), hot, mine ? 1 : 0, aim, timer ? 1 : 0, this.c.set(color), alpha); }
+  end(): void { this.quads.end(); }
+}
+
+/** A bubble around whoever can't be hurt yet. */
+export class Bubbles {
+  private quads: Quads; private c = new THREE.Color();
+  constructor(scene: THREE.Scene) {
+    this.quads = new Quads(scene, 16, "vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; gl_Position = projectionMatrix * m;",
+      "float r = length(p); if (r > 1.) discard; float edge = smoothstep(.62, .97, r) * smoothstep(1., .965, r), shine = smoothstep(.2, .0, abs(length(p - vec2(-.1, .12)) - .72)) * smoothstep(.2, .9, dot(normalize(p + .001), normalize(vec2(-.6, .8)))), run = smoothstep(.12, .0, abs(p.y + 1.3 - mod(time * 1.6 + k.y, 2.6))) * (1. - r); float a = (edge * .95 + shine * .5 + run * .25 + .05) * k.x; gl_FragColor = vec4(mix(c.rgb * 1.2, vec3(1.5), edge * .35 + shine * .6) * a, a * .5);", 5);
+  }
+  add(x: number, y: number, z: number, r: number, color: string, k: number): void { this.quads.add(x, y, z, r, k, x, 0, 0, this.c.set(color)); }
   end(): void { this.quads.end(); }
 }
 
@@ -96,7 +118,7 @@ interface Ball { x: number; y: number; z: number; r: number; t: number; time: nu
 export class Fire {
   private quads: Quads; private list: Ball[] = [];
   constructor(scene: THREE.Scene) {
-    this.quads = new Quads(scene, 40, "vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; m.z += at.w * .5; gl_Position = projectionMatrix * m;",
+    this.quads = new Quads(scene, 40, "vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; gl_Position = projectionMatrix * m; gl_Position.z = onFloor(m.xyz, at.y, gl_Position.z / gl_Position.w) * gl_Position.w;",
       `float r = length(p); if (r > 1.) discard; float u = k.x; vec2 s = vec2(k.y, k.y * 1.7); vec4 a = texture2D(noise, p * .34 + s + vec2(0., -u * .22)), b = texture2D(noise, p * .8 + s * 2. + vec2(u * .1, -u * .5)); float n = a.r * .62 + b.g * .38, lump = (n - .5) * 1.5;
        float body = smoothstep(.86, .7, r + lump * .55), hole = smoothstep(u * 1.55 - .62, u * 1.55 - .42, n), al = body * hole; if (al < .01) discard;
        float up = clamp(p.y * .5 + .5 + lump * .3, 0., 1.), heat = clamp(1.22 - u * 1.7 - r * .55 + lump * .9, 0., 1.); vec3 smoke = mix(vec3(.1, .075, .13), vec3(.42, .36, .44), up * .8 + b.r * .3), fire = mix(c.rgb * vec3(.95, .34, .2), mix(c.rgb * 1.7, vec3(2.6, 2.3, 1.6), smoothstep(.55, .95, heat)), smoothstep(.08, .55, heat));
@@ -113,10 +135,10 @@ interface Hit { x: number; y: number; z: number; r: number; t: number; time: num
 export class Impacts {
   private quads: Quads; private list: Hit[] = [];
   constructor(scene: THREE.Scene) {
-    this.quads = new Quads(scene, 32, "vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; m.z += at.w * .6; gl_Position = projectionMatrix * m;",
+    this.quads = new Quads(scene, 32, "vec4 m = viewMatrix * vec4(at.xyz, 1.); m.xy += p * at.w; gl_Position = projectionMatrix * m; gl_Position.z = onFloor(m.xyz, at.y, gl_Position.z / gl_Position.w) * gl_Position.w;",
       `float r = length(p), u = k.x; if (r > 1.) discard; float a = (atan(p.y, p.x) / 6.2832 + .5) * 11., i = floor(a), f = abs(fract(a) - .5) * 2.; float h = fract(sin(i * 12.9 + k.y * 78.2) * 4375.5);
        float tip = (.5 + .5 * h) * (1. - .25 * u), low = tip * .42, edge = mix(tip, low, pow(f, .62)), hole = u * u * tip * 1.05 * (.55 + .45 * h); float body = smoothstep(edge, edge - .035, r) * smoothstep(hole - .04, hole + .02, r); if (body < .01) discard;
-       float heart = smoothstep(edge * .82, edge * .62, r); vec3 l = mix(c.rgb * 1.15, vec3(1.9, 1.85, 1.7), heart); float o = body * (1. - u * u * u); gl_FragColor = vec4(l * o, o * .96);`, 7);
+       float heart = smoothstep(edge * .8, edge * .62, r); vec3 l = mix(c.rgb * .32, mix(c.rgb * 1.25, vec3(1.35, 1.25, 1.), smoothstep(edge * .5, edge * .28, r)), heart); float o = body * (1. - u * u * u); gl_FragColor = vec4(l * o, o * .96);`, 7);
   }
   add(x: number, y: number, z: number, r: number, color: string, time = 0.2): void { if (this.list.length > 30) this.list.shift(); this.list.push({ x, y, z, r, t: 0, time, seed: Math.random() * 9, c: new THREE.Color(color) }); }
   update(dt: number): void { for (let i = this.list.length - 1; i >= 0; i--) { const b = this.list[i], u = b.t / b.time; b.t += dt; if (u >= 1) { this.list.splice(i, 1); continue; } this.quads.add(b.x, b.y, b.z, b.r * (0.62 + 0.5 * (1 - (1 - u) ** 3)), u, b.seed, 0, 0, b.c); } this.quads.end(); }

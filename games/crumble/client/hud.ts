@@ -9,6 +9,9 @@ import type { Slot } from "../../../core/shared/schema.ts";
 import type { Fx, GameState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { isFinale } from "../stakes.ts";
+import { Arrows, Score } from "./faces.ts";
+import { Finale } from "./finale.ts";
+import { Knockouts } from "./ko.ts";
 import type { ThemeId } from "./themes.ts";
 import type { View } from "./view.ts";
 
@@ -27,7 +30,9 @@ export class Hud {
   private pops: { e: HTMLElement; x: number; y: number; t: number; up: number }[] = [];
   private hurt = document.getElementById("hurt")!; private plates = document.getElementById("plates")!;
 
-  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); }
+  private kos = new Knockouts(); private score = new Score(); private arrows = new Arrows(); private music = new Finale(); private shown = 0; private saves = 0;
+
+  constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root); this.kit.root.append(this.kos.root); }
 
   private cardOf(state: GameState, content: Content, view: View): Card {
     const m = content.modes[state.mode], l = content.levels[state.level], key = [state.mode, state.level, m?.name, l?.name, view.theme.id].join();
@@ -49,14 +54,14 @@ export class Hud {
     for (const [id, p] of state.players) {
       if (!p.inGame) continue;
       const s = (this.people[i++] ??= { id: "", name: "", color: "", skin: skinOf(content, p) });
-      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? p.kos : p.wins; s.out = !p.alive && !mode.respawn && live; s.place = state.phase === "results" ? placeOf(state, p, teams, byKos) : undefined;
+      s.id = id; s.name = p.name; s.color = colorOf(p); s.skin = skinOf(content, p); s.points = byKos ? (id === me ? this.own(p.kos, live) : p.kos) : p.wins; s.out = !p.alive && !mode.respawn && live; s.place = state.phase === "results" ? placeOf(state, p, teams, byKos) : undefined;
     }
     this.people.length = i;
 
     this.heads.clear(); let n = 0;
     for (const [id, p] of state.players) {
       if (!((p.alive && p.fall === 0) || p.ghost) || view.hidden.has(id)) continue;
-      const a = view.spot(id); if (!a) continue; const at = view.toScreen(a.x, view.plateOf(id), a.y), h = (this.spots[n++] ??= { x: 0, y: 0 }); h.x = at.x; h.y = at.y; this.heads.set(id, h);
+      const a = view.spot(id); if (!a) continue; const at = view.toScreen(a.x, view.plateOf(id), a.y); if (id !== me && live && (at.x < 4 || at.x > innerWidth - 4 || at.y < 4 || at.y > innerHeight + 30)) continue; const h = (this.spots[n++] ??= { x: 0, y: 0 }); h.x = at.x; h.y = at.y; this.heads.set(id, h);
     }
 
     const actions = this.actions(content, self, cd, down, touch), left = mode.timeLimit ? Math.max(0, mode.timeLimit - state.timer) : null, falling = !guns && mode.crumbleAfter > 0 && state.timer > mode.crumbleAfter - 3.5;
@@ -64,13 +69,15 @@ export class Hud {
     if (live && falling && this.said !== "edge") { this.said = "edge"; this.kit.call("The edge is falling!", { small: "Stay in the middle", color: "#ff5a3c", seconds: 1.8 }); }
     if (live && isFinale(mode, state.timer) && !this.last) { this.last = true; this.kit.call("Double points!", { small: "Every knockout counts twice", color: "#ffc23a", seconds: 2.2 }); sounds.up(); }
     if (view.leader !== this.leader) { this.leader = view.leader; if (live && view.leader && view.leader !== me && mode.crown && state.timer - this.told > 5) { this.told = state.timer; this.kit.tell(view.leader, "has the crown"); } }
-    if (!live) { this.told = -9; this.said = ""; this.last = false; }
+    if (!live) { this.told = -9; this.said = ""; this.last = false; if (!view.finishing) this.kos.clear(); }
     this.kit.update({
-      phase: state.phase, timer: state.timer, me, touch, card: this.cardOf(state, content, view), people: this.people, actions, heads: this.heads, clock: live ? left : null, hold: this.ended > 0 && this.ended < 1.7,
+      phase: view.finishing && state.phase === "results" ? "playing" : state.phase, timer: state.timer, me, touch, card: this.cardOf(state, content, view), people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
       line: !live ? "" : self?.ghost ? (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
       winner: state.phase === "results" && teams ? state.winner.split(" wins")[0] : undefined,
       badge: (id) => { const p = state.players.get(id); return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
     }, dt);
+    this.kos.update(state, content, dt); this.score.update(this.people, me, live && !teams && mode.winBy !== "none", dt); this.music.update(live && left !== null && mode.finale > 0 && left <= mode.finale ? left : null);
+    this.arrows.update(this.people, me, live, touch ? 4 : 6, (id) => { const p = state.players.get(id), a = view.spot(id); if (!p?.alive || p.fall > 0 || !a || view.hidden.has(id)) return null; const at = view.toScreen(a.x, 0.9, a.y), o = view.spot(me); return { x: at.x, y: at.y, far: o ? Math.hypot(a.x - o.x, a.y - o.y) : 0 }; }, dt);
     this.versus(state, teams && live ? mode.teams : 0, byKos);
     if (touch) { const b = document.querySelectorAll<HTMLElement>("#touch .act"); if (actions[1].label) this.kit.dress(b[0], actions[1].label, actions[1].sign); this.kit.dress(b[1], "Wall", "cover"); this.kit.dress(b[2], actions[3].label, actions[3].sign); }
     this.colour(mode.health); this.fly(view, dt);
@@ -92,6 +99,11 @@ export class Hud {
       { label: "Dash", key: "Space", how: "Dash into them", sign: "dash", ready: 1 - self.dashCd / Math.max(0.01, (C?.dashCooldown ?? 1) * cd), down: down("dash") },
     ];
   }
+
+  /** The own points wait for the card of the knockout, so that good news comes one at a time. */
+  private own(kos: number, live: boolean): number { if (kos < this.shown || !live || !this.kos.holds) this.shown = kos; return this.shown; }
+  /** A dash in the air brought somebody back. */
+  saved(a: { x: number; y: number }, mine: boolean): void { this.saves++; this.pop(mine ? "Phew!" : "Saved!", a.x, a.y, "#9af4ff", mine ? 1.7 : 1.1); }
 
   /** What every team has, on both sides of the clock. */
   private versus(state: GameState, teams: number, byKos: boolean): void {
@@ -132,14 +144,14 @@ export class Hud {
 
   event(f: Fx, state: GameState, me: string, view: View): void {
     const over = document.body.classList.contains("gh-over");
-    if (f.k === "star" && !over) this.kit.call("Giant star!", { small: "Get there first", color: "#ffd23a", seconds: 1.5 });
-    if (f.k === "giant" && !over) { const p = state.players.get(f.id); if (f.id === me) this.kit.call("You are huge!", { small: "Ram everybody off", color: "#ffd23a", seconds: 1.5 }); else if (p) this.kit.call("Run!", { small: `${p.name} is a giant`, color: "#ff5a3c", seconds: 1.3 }); }
-    if (f.k === "bonus" && f.id === me && !over) { const a = view.spot(me); if (a) this.pop(`+${f.n}`, a.x, a.y, "#7dffb0", 2); if (f.crown) this.kit.call("Crown down!", { small: `${f.n} points for you`, color: "#ffd23a", seconds: 1.2 }); }
+    if (f.k === "star" && !over) this.kit.call("Giant star!", { small: "Get there first", color: "#ffd23a", seconds: 1.2 });
+    if (f.k === "giant" && !over) { const p = state.players.get(f.id); if (f.id === me) this.kit.call("You are huge!", { small: "Smash and ram", color: "#ffd23a", seconds: 1.5 }); else if (p) this.kit.call("Run!", { small: `${p.name} is a giant`, color: "#ff5a3c", seconds: 1.3 }); }
+    if (f.k === "bonus" && f.id === me && !over) { this.kos.worth(f.of, f.n); if (f.crown) this.kit.call("Crown down!", { color: "#ffd23a", seconds: 1.2 }); }
     if (f.k === "fall" || f.k === "down") {
-      this.kit.by(f.id, f.by !== f.id ? f.by : "");
-      if (f.k === "fall" && f.by === me && f.id !== me && !document.body.classList.contains("gh-over")) { const a = view.spot(f.id); if (a) this.pop("KO!", a.x, a.y, "#ffe14d", 2.6); }
+      const by = f.by !== f.id ? f.by : ""; this.kit.by(f.id, by); if (over || state.phase !== "playing") return;
+      if (f.id === me) this.kos.lost(by); else if (by === me) this.kos.got(f.id); else if (by && state.players.size < 9) this.kit.tell(by, "KO", f.id);
     }
-    if (f.k === "hit" && f.power > 5 && (f.by === me || f.id === me)) { const a = view.spot(f.id); if (a) this.pop(f.power > 9 ? "Smash!" : "Pow!", a.x, a.y, "#ffffff", Math.min(1.7, 0.8 + f.power / 12)); }
+    if (f.k === "hit" && f.off && f.power > 5 && (f.by === me || f.id === me)) { const a = view.spot(f.id); if (a) this.pop(f.power > 9 ? "Smash!" : "Pow!", a.x, a.y, "#ffffff", Math.min(1.7, 0.8 + f.power / 12)); }
   }
 }
 

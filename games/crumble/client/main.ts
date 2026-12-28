@@ -46,7 +46,7 @@ const pick = (cls: string) => profile({ cls });
 const hud = new Hud(() => { menu.open = true; }), select = new Select(pick);
 // The same screen is one tap away during a match.
 const swap = el("button", { id: "swap", type: "button", title: "Change fighter", onclick: () => { select.open = true; } }, sign("swap"));
-hud.kit.root.append(swap);
+hud.kit.root.append(swap); view.onSave = (a, mine) => hud.saved(a, mine);
 const menu = new Menu(saved("name"), {
   ...session.actions, console: () => admin.toggle(),
 }, { game: "crumble", points: "knockouts", map: levelMap, mapNeeds: (c: Content) => c.obstacles, extra: [select.button] });
