@@ -30,18 +30,21 @@ export class Ending {
     if (this.act === 1 && this.t > ALONE) { this.act = 2; this.hero!.paper.calm(); this.list(f, done, stake, me); }
     const first = done.filter((p) => p.place === 1).slice(0, 4), rest = done.filter((p) => p.place !== 1);
     // From people who share a place it is you who stands there.
+    if (me?.place === 1 && !first.includes(me)) first[first.length - 1] = me;
     const own = (p?: Someone) => (p && me && p !== me && p.place === me.place ? me : p), second = own(rest[0]), third = rest[1]?.place === second?.place ? rest.find((p) => p !== second) : own(rest[1]);
     this.hero!.draw(first, [second, third].filter((p): p is Someone => !!p && p.place! <= 3), first[0].color, this.where(innerWidth, innerHeight), dt);
   }
-  /** Where the winner stands: alone first, and then as large as before, next to the order. On a phone held upright the order is in front of their legs. */
+  /** Pull back when the scores slide in. The steps add about a third of the winner's height below their feet. */
   private where(W: number, H: number): Shot {
-    const s = this.shot, listed = this.act > 1, high = H * (W < H ? 0.585 : H < 520 ? this.root.classList.contains("dueled") ? 0.445 : 0.52 : 0.565);
+    const s = this.shot, listed = this.act > 1, duel = this.root.classList.contains("dueled");
+    const high = H * (W < H ? !listed ? 0.53 : duel ? 0.21 : 0.245 : duel ? 0.4 : 0.51);
     s.left = 0; s.right = W < H || !listed ? W : W * 0.47; s.top = H * (W < H ? (listed ? 0.015 : 0.075) : 0.05); s.feet = s.top + high; s.hang = W < H && listed;
     return s;
   }
   private win(f: Frame, done: Someone[], s: Stake | null): void {
     const first = done.filter((p) => p.place === 1), own = first.some((p) => p.id === f.me), names = first.map((p) => (p.id === f.me ? "You" : p.name)).sort((a, b) => Number(b === "You") - Number(a === "You"));
-    const name = f.winner || (names.length > 2 ? `${names.slice(0, -1).join(", ")} & ${names.at(-1)}` : names.join(" & ")), many = !f.winner && (own || first.length > 1);
+    const label = names.length > 2 ? `${names.slice(0, -1).join(", ")} & ${names.at(-1)}` : names.join(" & ");
+    const name = f.winner || (names.length > 3 || label.length > 26 ? `${names.length} players` : label), many = !f.winner && (own || first.length > 1);
     let text = s?.spoils;
     if (s?.pays && text && !f.winner) {
       const order = done.map(({ id, place, none }) => ({ id, place: place!, none }));
@@ -53,6 +56,7 @@ export class Ending {
     const spoils = text ? el("p", { className: "gh-spoils" }, sign("star"), text) : null;
     this.hero ??= new Triumph();
     this.root.replaceChildren(this.hero.root, el("div", { className: "gh-name" }, sign("crown"), el("b", { className: name.length > 14 ? "long" : name.length > 8 ? "mid" : "" }, name), el("em", {}, many ? "win!" : "wins!"), ...(spoils ? [spoils] : [])));
+    this.root.style.setProperty("--letters", String(name.length));
     this.root.hidden = false; again(this.root, "in"); this.hero.begin(first[0].color); document.body.classList.add("gh-over");
     sounds.fanfare(); if (spoils) setTimeout(() => { if (this.act) sounds.stamp(); }, 800);
   }
@@ -66,7 +70,8 @@ export class Ending {
       // Whoever comes after somebody always has a shorter bar, also when only a detail decided it.
       const part = lives ? much(p) / most : scored ? (p.points ?? 0) / top : 1 - i / done.length, w = i && p.place === done[i - 1].place ? before : Math.max(0.03, i ? Math.min(part, before - 0.025) : part); before = w;
       const near = (q?: Someone) => !!q && lives && !p.out && !q.out && q.hearts === p.hearts && q.points !== p.points, same = done.filter((q) => q.place === p.place), detail = same.some((q) => { const k = done.indexOf(q); return near(done[k - 1]) || near(done[k + 1]); });
-      const value: (Node | string)[] = !lives ? [p.text ?? String(p.points ?? 0)] : this.board.isOut(p.id) ? [`${Math.round(stay(p))}s`] : [...(detail ? [el("small", {}, sign(f.tie ?? "hit"), String(Math.round(p.points ?? 0)))] : []), el("span", { className: "hearts", innerHTML: HEART.repeat(Math.min(3, p.hearts ?? 1)) })];
+      const hearts = p.hearts ?? 1;
+      const value: (Node | string)[] = !lives ? [p.text ?? String(p.points ?? 0)] : this.board.isOut(p.id) ? [`${Math.round(stay(p))}s`] : [...(detail ? [el("small", {}, sign(f.tie ?? "hit"), String(Math.round(p.points ?? 0)))] : []), ...(hearts > 3 ? [String(hearts)] : []), el("span", { className: "hearts", innerHTML: HEART.repeat(hearts > 3 ? 1 : hearts) })];
       const e = el("div", { className: `gh-line-up${p.id === f.me ? " me" : ""}${p.place === 1 ? " first" : ""}` }, el("b", { className: "nr" }, String(p.place)), head(p), el("div", { className: "bar" }, el("i"), el("span", {}, p.id === f.me ? "You" : p.name), ...(p.why ? [el("small", {}, p.why)] : [])), el("b", { className: "how" }, ...value));
       e.style.setProperty("--c", p.color); e.style.setProperty("--i", String(i)); e.style.setProperty("--w", String(clamp(w, 0.03, 1)));
       return e;

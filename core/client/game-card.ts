@@ -37,7 +37,7 @@ export class StartCard {
 
   update(f: Frame, stake: Stake | null): void {
     this.total = Math.max(this.total, f.timer);
-    const laws = lawsNow(), key = [f.card.name, f.touch, innerWidth > innerHeight, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
+    const laws = lawsNow(), key = [f.card.name, f.touch, innerWidth > innerHeight, Math.min(innerWidth, innerHeight) < 520, stake?.title, laws.map((l) => l.law + l.title), ...f.actions.map((a) => a.how ?? a.label)].join("|");
     if (key !== this.key) { const first = !this.key; this.key = key; this.build(f, stake, first); }
     // In a round of another game the start waits for everybody.
     this.stuck = f.timer === this.last ? this.stuck + 1 : 0; this.last = f.timer;
@@ -65,7 +65,11 @@ export class StartCard {
       if (this.crew.textContent !== text) { this.crew.replaceChildren(el("b", {}, text)); if (was) again(this.crew, "pop"); }
       return;
     }
-    if (this.crew.childElementCount !== people.length || !was) this.crew.style.setProperty("--n", String(people.length)), this.crew.replaceChildren(...[...people].sort((a, b) => Number(b.id === me) - Number(a.id === me)).map((p) => { const h = head(p); h.dataset.id = p.id; return h; }));
+    const order = [...people].sort((a, b) => Number(b.id === me) - Number(a.id === me));
+    if (!was || this.crew.childElementCount !== order.length || order.some((p, i) => (this.crew.children[i] as HTMLElement).dataset.id !== p.id)) {
+      this.crew.style.setProperty("--n", String(order.length));
+      this.crew.replaceChildren(...order.map((p) => { const h = head(p); h.dataset.id = p.id; return h; }));
+    }
     for (const h of this.crew.children as Iterable<HTMLElement>) { const on = h.dataset.id === me ? this.said || isReady(me) : isReady(h.dataset.id!); if (on !== h.classList.contains("on")) { h.classList.toggle("on", on); if (on && was) again(h, "pop"); } }
   }
 
@@ -95,7 +99,8 @@ export class StartCard {
       el("div", { className: "gh-crew" }, this.crew, this.button), this.wait,
     );
     root.hidden = false; root.classList.remove("gone"); root.classList.toggle("said", this.said); root.classList.toggle("fold", this.folded); root.classList.toggle("lawful", laws.length > 0); root.classList.toggle("two", laws.length > 1); this.who = "";
-    if (first) { again(root, "in"); sounds.card(); }
+    // Rotating the phone or switching to touch should not hide the controls for another second.
+    if (first) { again(root, "in"); sounds.card(); } else root.classList.remove("in");
   }
   /** What you play for. Your own goal comes first, and otherwise what it is about for everybody. */
   private ribbon(s: Stake, people: Someone[], me: Someone | undefined): HTMLElement {
