@@ -1,4 +1,5 @@
 import { el } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 
 interface Vec { x: number; y: number }
 interface Thumb extends Vec { id: number; ox: number; oy: number }
@@ -34,7 +35,7 @@ export class Touch {
       (document.activeElement as HTMLElement | null)?.blur();
       const pressed = this.button.contains(e.target as Node);
       // Right away, not when the thumb lets go.
-      if (pressed || e.clientX >= innerWidth / 2) { this.pulls.add(e.pointerId); this.until = performance.now() + HOLD; this.button.classList.add("down"); }
+      if (pressed || pointed(e).x >= innerWidth / 2) { this.pulls.add(e.pointerId); this.until = performance.now() + HOLD; this.button.classList.add("down"); }
       else this.walk ??= { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
     };
     this.root.addEventListener("pointerdown", start);
@@ -66,7 +67,8 @@ export class Touch {
     document.body.classList.toggle("touch", on);
     this.onChange(on);
   }
-  private release(): void { this.walk = null; this.pulls.clear(); this.until = 0; this.button.classList.remove("down"); }
+  /** Lets go of everything. */
+  release(): void { this.walk = null; this.pulls.clear(); this.until = 0; this.button.classList.remove("down"); }
 
   axis(): Vec {
     const w = this.walk, d = w ? Math.hypot(w.x, w.y) : 0;
@@ -81,9 +83,9 @@ export class Touch {
   update(visible: boolean, ready: number): void {
     this.root.hidden = !this.active || !visible;
     if (this.root.hidden) { if (this.pulls.size || this.walk || this.until) this.release(); return; }
-    const { base, walk } = this, at = this.axis();
+    const { base, walk } = this, at = this.axis(), from = walk && pointed({ clientX: walk.ox, clientY: walk.oy });
     base.classList.toggle("live", !!walk);
-    base.style.translate = walk ? `${walk.ox - base.offsetLeft - base.offsetWidth / 2}px ${walk.oy - base.offsetTop - base.offsetHeight / 2}px` : "";
+    base.style.translate = from ? `${from.x - base.offsetLeft - base.offsetWidth / 2}px ${from.y - base.offsetTop - base.offsetHeight / 2}px` : "";
     this.knob.style.translate = `${at.x * REACH}px ${at.y * REACH}px`;
     this.button.style.setProperty("--ready", `${Math.round(ready * 100)}%`);
     this.button.classList.toggle("wait", ready < 1);

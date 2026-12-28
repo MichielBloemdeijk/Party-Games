@@ -80,6 +80,25 @@ describe("bots only know what a person could know", () => {
   });
 });
 
+describe("good bots use grenades", () => {
+  /** Somebody walks behind a wall in sight of the bot, or was there all along. */
+  const play = (shown: boolean, skill = "hard", grenades?: number) => {
+    let threw = 0, hurt = 0;
+    for (const seed of [1, 2, 3, 4]) {
+      const g = setup(OPEN.map((r, i) => (i === 3 || i === 4 ? "............#......." : r)), skill), listen = g.sim.emit;
+      if (grenades !== undefined) g.sim.content.bots[skill].grenades = grenades;
+      (g.sim as { emit: typeof listen }).emit = (f) => { if (f.k === "throw" && f.id === "bot") threw++; if (f.k === "hit" && f.id === "foe") hurt += f.damage; listen(f); };
+      g.run(4, (t) => { g.put("bot", -5, -2, t ? g.p("bot").aim : 0); if (t < 0.8) g.brain.gaze = 0.5; g.p("bot").a.cd = 1; if (t < 1.7) g.p("bot").b.cd = 0.1; g.p("foe").hp = 100; g.put("foe", 7, shown ? Math.max(-0.5, 6 + seed * 0.3 - t * 6) : -0.5); });
+    }
+    return { threw, hurt };
+  };
+  test("at somebody who went behind a wall, and it gets there", () => {
+    const r = play(true); expect(r.threw).toBeGreaterThan(1); expect(r.hurt).toBeGreaterThan(20);
+    expect(play(true, "hard", 0).threw).toBe(0);
+  });
+  test("but not at somebody there who they never saw", () => { expect(play(false).threw).toBe(0); });
+});
+
 test("bots aim like people: better at somebody who stands still than at somebody who dodges", () => {
   const hits = (dodge: boolean, skill: string) => {
     const g = setup(OPEN, skill); let shots = 0, hit = 0;

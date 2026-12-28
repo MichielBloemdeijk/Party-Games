@@ -49,10 +49,10 @@ export const PRACTICE = {
 } as const;
 /** How long the window takes to grow into the match, before 3, 2, 1. */
 export const GROW = 1;
-/** Seconds of reading before the start when everybody knows the game. Every law and what is at stake add to it. */
-const KNOWN = 8;
-/** The least of that, for a game with a short countdown of its own: time to read the card and to ask for practice after all. */
-const BRIEF = 6;
+/** At most this many seconds for the card before a match. Usually everybody is ready sooner. Every law and what is at stake add to it. */
+export const CARD = 15;
+/** The least of that when the host wants no practice at all. */
+const BRIEF = 8;
 /** Seconds between practice and the start when there are laws or a stake to read, next to what those add themselves. */
 const READING = 2;
 /** News about somebody this shortly after practice began can still show that nobody needs it. */
@@ -65,9 +65,9 @@ export interface Rehearsal {
   kind(): string;
   /** At most this many seconds. */
   seconds(): number;
-  /** Did this person practise or finish this kind of game before? */
+  /** Did this person practise this kind of game before? */
   knows(id: string): boolean;
-  /** This person said that they are ready, after practising. */
+  /** This person practised, until they were ready or until the time was up. */
   learned(id: string): void;
   /** Is this person connected now? Somebody who is gone must not keep the others waiting. */
   here(id: string): boolean;
@@ -326,10 +326,11 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     const s = this.state, r = this.rehearsal, people = this.humans;
     s.practice = PRACTICE.none;
     const kept = this.said, votes = () => { for (const [id, p] of people) p.ready = kept.get(id) ?? p.ready; };
-    if (!r || !this.fresh || s.phase !== "countdown" || !people.length || r.when() === "never" || !r.kind()) return votes();
+    if (!r || !this.fresh || s.phase !== "countdown" || !people.length || !r.kind()) return votes();
+    if (r.when() === "never") { s.timer = Math.max(s.timer, BRIEF + this.reading); return votes(); }
     if (people.every(([id]) => this.knows(id))) {
       s.practice = PRACTICE.offer;
-      s.timer = Math.min(Math.max(s.timer, BRIEF + this.reading), KNOWN + this.reading);
+      s.timer = CARD + this.reading;
       return votes();
     }
     this.practise();
@@ -361,6 +362,7 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
   private endPractice(): void {
     const s = this.state;
     this.fresh = false;
+    for (const [id] of this.humans) if (this.trying.has(id) && this.rehearsal!.here(id)) this.rehearsal!.learned(id);
     if (!this.reading) { s.practice = PRACTICE.over; s.timer = COUNT + GROW; return; }
     // Practice does not show the laws in full, so now there is time to read them.
     s.practice = PRACTICE.none;
@@ -375,6 +377,9 @@ export abstract class Match<P extends MatchPlayer, C extends MatchContent, M ext
     if (this.state.practice === PRACTICE.on) {
       const first = people.filter(([id]) => this.trying.has(id));
       if (first.length) people = first;
+    }
+    // Somebody without a connection can't press anything.
+    if (this.state.practice) {
       const here = people.filter(([id]) => this.rehearsal!.here(id));
       if (here.length) people = here;
     }

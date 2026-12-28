@@ -10,5 +10,7 @@ export default defineGame({
   sanitize: { aim: [-7, 7] },
   idle: {},
   cosmetic: /^(name|\w+Color)$/,
+  // Everybody learns the same thing in all modes. A campaign explains itself, chapter by chapter.
+  practice: { kind: (mode, id) => (mode.chapters ? "" : "flare"), seconds: (c) => c.world.main.practice },
   create: (opts) => new CampaignSim(opts),
 });

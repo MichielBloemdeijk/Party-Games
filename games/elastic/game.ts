@@ -10,5 +10,7 @@ export default defineGame({
   sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7] },
   idle: IDLE,
   cosmetic: /^(name|floorColor|skyColor)$/,
+  // Three on a band is the same game as two.
+  practice: { kind: () => "elastic", seconds: (c) => c.world.main.practice },
   create: (opts) => new ElasticSim(opts),
 });

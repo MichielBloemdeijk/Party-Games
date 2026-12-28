@@ -1,4 +1,5 @@
 import { el } from "../../../core/client/dom.ts";
+import { pointed } from "../../../core/client/frame.ts";
 
 const KEYS: Record<string, string> = {
   KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right",
@@ -64,13 +65,13 @@ export class Controls {
     addEventListener("pointerdown", (e) => {
       if (e.pointerType === "mouse") return;
       this.setTouch(true);
-      const t = e.target as HTMLElement;
-      if (!this.stick && e.clientX < innerWidth * 0.6 && !t.closest?.("button, a, input, select, #menu, #help, #admin, .act")) this.stick = { id: e.pointerId, ox: e.clientX, oy: e.clientY, x: 0, y: 0 };
+      const t = e.target as HTMLElement, at = pointed(e);
+      if (!this.stick && at.x < innerWidth * 0.6 && !t.closest?.("button, a, input, select, #menu, #help, #admin, .act")) this.stick = { id: e.pointerId, ox: at.x, oy: at.y, x: 0, y: 0 };
     }, true);
     addEventListener("pointermove", (e) => {
       const s = this.stick;
       if (s?.id !== e.pointerId) return;
-      s.x = (e.clientX - s.ox) / REACH; s.y = (e.clientY - s.oy) / REACH;
+      const at = pointed(e); s.x = (at.x - s.ox) / REACH; s.y = (at.y - s.oy) / REACH;
       // The stick comes along when the thumb goes further, so turning around stays quick.
       const d = Math.hypot(s.x, s.y);
       if (d > 1.25) { const k = (d - 1.25) * REACH; s.ox += (s.x / d) * k; s.oy += (s.y / d) * k; }
@@ -90,7 +91,8 @@ export class Controls {
     if (matchMedia("(pointer: coarse)").matches) this.setTouch(true);
   }
 
-  private reset(): void {
+  /** Lets go of everything. */
+  reset(): void {
     this.held.clear(); this.tapped.clear(); this.fingers.clear(); this.stick = null;
     for (const k of ACTS) this.acts[k].classList.remove("down");
   }

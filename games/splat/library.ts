@@ -14,17 +14,17 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
   streaks: { main: {} },
   goals: { main: {} },
   bots: {
-    easy: { name: "Easy", aimError: 0.055, reaction: 0.8, tracking: 0.32, turnSpeed: 4, lead: 0.3, awareness: 0.3, memory: 4, careful: 0.2, dodge: 0.3, abilityRate: 0.25 },
-    medium: { name: "Medium", aimError: 0.027, reaction: 0.42, tracking: 0.23, turnSpeed: 7, lead: 0.75, awareness: 0.7, memory: 6, careful: 0.6, dodge: 0.7, abilityRate: 0.6 },
+    easy: { name: "Easy", aimError: 0.055, reaction: 0.8, tracking: 0.32, turnSpeed: 4, lead: 0.3, awareness: 0.3, memory: 4, careful: 0.2, dodge: 0.3, abilityRate: 0.25, grenades: 0.15 },
+    medium: { name: "Medium", aimError: 0.027, reaction: 0.42, tracking: 0.23, turnSpeed: 7, lead: 0.75, awareness: 0.7, memory: 6, careful: 0.6, dodge: 0.7, abilityRate: 0.6, grenades: 0.5 },
     hard: { name: "Hard" },
   },
 
   weapons: {
     marker: { name: "Marker", damage: 13, fireRate: 5.5, oneHitRate: 0.7, speed: 50 },
-    grenade: { name: "Grenade", kind: "lob", color: "#ff5d5d", damage: 46, knock: 1.5, fireRate: 0.2, magazine: 0, spread: 0, speed: 16, drop: 20, blastRadius: 3.6, wallDamage: 200 },
+    grenade: { name: "Grenade", kind: "lob", color: "#ff5d5d", damage: 56, knock: 1.5, fireRate: 0.2, magazine: 0, spread: 0, speed: 16, drop: 20, blastRadius: 4.1, fuse: 1.2, wallDamage: 200 },
     sprayer: { name: "Sprayer", color: "#ffb703", damage: 8.4, knock: 0.06, fireRate: 12, oneHitRate: 0.7, magazine: 60, reload: 2.3, spread: 0.034, speed: 40, range: 45, zoom: 1.3 },
     longshot: { name: "Longshot", color: "#7dffea", damage: 50, knock: 0.6, fireRate: 1.1, oneHitRate: 2.2, magazine: 5, reload: 2.6, spread: 0, speed: 125, range: 120, drop: 3, zoom: 3 },
-    scatter: { name: "Scatter", color: "#ff9f5a", damage: 4.2, knock: 0.2, fireRate: 1.2, magazine: 6, reload: 1.8, pellets: 9, spread: 0.065, speed: 40, range: 18, zoom: 1.2 },
+    scatter: { name: "Scatter", color: "#ff9f5a", damage: 4.6, knock: 0.2, fireRate: 1.2, magazine: 6, reload: 1.8, pellets: 9, spread: 0.065, speed: 40, range: 18, zoom: 1.2 },
     launcher: { name: "Balloon launcher", color: "#ff7ad9", damage: 44.5, knock: 1.4, fireRate: 1.35, magazine: 4, reload: 1.8, spread: 0, speed: 36, drop: 10, size: 2.2, blastRadius: 3.3, wallDamage: 20 },
     // For the modes in which everybody has the same.
     pistol: { name: "Squirt pistol", color: "#8ecdf5", damage: 21, fireRate: 4.2, magazine: 10, reload: 1.1, spread: 0.01, speed: 46, range: 45, zoom: 1.3 },

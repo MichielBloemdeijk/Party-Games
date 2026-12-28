@@ -41,7 +41,8 @@ describe("practice of Splat", () => {
     let t = 0;
     for (; t < 14 && !lesson.got; t += DT) lesson.step(shoot(lesson.sim), DT);
     expect(lesson.got).toBe(true);
-    for (let i = 0; i < 60 * 20; i++) lesson.step(IDLE, DT);
+    // Easy bots take their time to find somebody who stands still.
+    for (let i = 0; i < 60 * 40 && shots.size < 2; i++) lesson.step(IDLE, DT);
     expect(shots.size).toBeGreaterThan(1);
     expect(lesson.sim.state.phase).toBe("playing");
     // The match itself noticed nothing.

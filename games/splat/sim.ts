@@ -5,6 +5,7 @@ import { botThink, newBrain, type Brain } from "./bots.ts";
 import { Goals, classFor, comesBack, pointsOf, refills } from "./goals.ts";
 import { defaultContent } from "./library.ts";
 import { fieldOf, type Field, type Spot } from "./level.ts";
+import { falloff, fly, launch, wallAhead } from "./grenades.ts";
 import { BALL_R, GRENADE_R, bodyOf, bunkerSolid, eyeOf, floorAt, placedSolids, stepPlayer, tallness, type BunkerSolid, type MoveWorld } from "./move.ts";
 import { Ball, Bunker, Grenade, PaintState, Player, type Command, type Fx } from "./schema.ts";
 import type { Noise } from "./senses.ts";
@@ -325,12 +326,11 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
       const turn = this.rng() * Math.PI * 2, off = Math.sqrt(this.rng()) * spread;
       const yaw = p.aim + (Math.cos(turn) * off) / Math.max(0.2, Math.cos(p.pitch)), pitch = p.pitch + Math.sin(turn) * off;
       if (w.kind === "lob") {
-        const flat = Math.cos(pitch) * w.speed, v = { vx: Math.cos(yaw) * flat, vy: Math.sin(yaw) * flat, vz: Math.sin(pitch) * w.speed + w.speed * 0.2 };
         const b = new Grenade();
         Object.assign(b, { ...eye, fuse: w.fuse, weapon, owner: id });
         const key = `p${this.nextId++}`;
         this.state.bombs.set(key, b);
-        this.throws.set(key, v);
+        this.throws.set(key, launch(w, yaw, pitch));
       } else this.shoot(id, weapon, w, eye.x, eye.y, eye.z, yaw, pitch, 0);
     }
     this.emit(w.kind === "lob" ? { k: "throw", id } : { k: "shot", id, w: weapon });
@@ -423,7 +423,7 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
       if (!p.alive || (weapon === "rain" && id === owner)) continue;
       const tall = tallness(p), head = eyeOf(p), mid = p.z + tall * 0.55, d = Math.hypot(p.x - x, p.y - y, Math.max(p.z - z, z - p.z - tall, 0));
       if (d > w.blastRadius + this.rules.playerRadius || !(this.clear(x, y, z, p.x, p.y, mid) || this.clear(x, y, z, head.x, head.y, p.z + tall))) continue;
-      const k = 1 - 0.7 * Math.max(0, Math.min(1, (d - 0.6) / Math.max(0.1, w.blastRadius)));
+      const k = falloff(d, w);
       this.hurt(id, p.x - x || 1e-6, p.y - y, w.knock * k, w.damage * k, owner, weapon);
     }
     for (const [id, b] of [...this.state.barriers]) if (pushOut(bunkerSolid(b), x, y, w.blastRadius) && Math.abs(b.z + b.tall / 2 - z) < w.blastRadius + b.tall / 2) this.hitBunker(id, w.wallDamage);
@@ -579,21 +579,9 @@ export class PaintSim extends Match<Player, Content, PlayerMeta> {
     const w = this.content.weapons[b.weapon], v = this.throws.get(key);
     if (!w || !v) return false;
     b.fuse -= dt;
-    const dx = v.vx * dt, dy = v.vy * dt, dz = v.vz * dt, wall = castRay(this.near(b.x, b.y), b.x, b.y, b.z, dx, dy, dz, GRENADE_R), who = this.playerOnLine(b, dx, dy, dz, GRENADE_R, b.owner, wall?.t ?? 1.0001);
-    v.vz -= w.drop * dt;
+    const wall = wallAhead(this.near(b.x, b.y), b, v, dt), who = this.playerOnLine(b, v.vx * dt, v.vy * dt, v.vz * dt, GRENADE_R, b.owner, wall?.t ?? 1.0001);
     if (who || b.fuse <= 0) { this.explode(b.x, b.y, b.z, b.weapon, w, b.owner); return false; }
-    if (wall) {
-      const t = Math.max(0, wall.t - 0.02), hit = v.vx * wall.nx + v.vy * wall.ny + v.vz * wall.nz;
-      b.x += dx * t; b.y += dy * t; b.z += dz * t;
-      if (hit < 0) {
-        for (const [k, n] of [["vx", wall.nx], ["vy", wall.ny], ["vz", wall.nz]] as const) v[k] = (v[k] - hit * n) * 0.82 - hit * n * w.bounce;
-        if (hit < -3) this.emit({ k: "bounce", x: b.x, y: b.y, z: b.z });
-      }
-    } else { b.x += dx; b.y += dy; b.z += dz; }
-    const X = this.field.hx - GRENADE_R, Y = this.field.hy - GRENADE_R;
-    if (Math.abs(b.x) > X) { b.x = Math.sign(b.x) * X; v.vx *= -w.bounce; }
-    if (Math.abs(b.y) > Y) { b.y = Math.sign(b.y) * Y; v.vy *= -w.bounce; }
-    b.z = Math.max(GRENADE_R, b.z);
+    if (fly(b, v, w, wall, this.field, dt) > 3) this.emit({ k: "bounce", x: b.x, y: b.y, z: b.z });
     return true;
   }
 

@@ -26,6 +26,8 @@ WASD walk, Space dash, left mouse button dig and fight, right mouse button bow, 
 - **The last blow** is shown again to everybody from close by, in slow motion. Then you see the winners in their hall.
 - **Bots** play with the same controls and only know what their clan knows. In a clan of two or more they differ: a rusher only forges gear and goes for the enemy core, a builder stays home with turrets and barricades, and a mixed one does both. With people in the clan, they leave them a shared pile until there is plenty.
 
+**Practice.** Before the first match you stand at home with timber in front of you, the forge next to you and somebody of another clan behind the rock. A balloon says what comes next and with which button: dig, make a sword from the wood, and fight. After that they come for you, and their core is close by. It takes a minute at most, and nothing of it counts. It is the same for all modes and in `practice.ts`.
+
 ## On a phone
 
 Sideways shows more, but upright works too. The left stick walks, and the right one aims, and digs and fights when you push it further. Tap the button of the bow or the bomb for the closest enemy it can reach, or drag it to aim, with a line that shows where it goes. The button with the hammer opens the wheel with everything you can make, and after a building you tap on the map where it goes. See `client/touch.ts` and `client/wheel.ts`. Phones get simpler shapes and no shadows, and any device that can't keep up draws less by itself (`keepUp` in `client/view.ts`).

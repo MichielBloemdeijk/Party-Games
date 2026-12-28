@@ -133,7 +133,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
     for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) { const n = this.cells[i + dy * w + dx]; if (n === CELL.FLOOR || n === CELL.HAZARD || n >= 16) return c; }
     return CELL.DIRT;
   }
-  private set(i: number, c: number): void {
+  protected set(i: number, c: number): void {
     this.cells[i] = c;
     this.health[i] = this.fullHealth(c);
     const { w } = this.cave;
@@ -142,7 +142,7 @@ export class BreachSim extends Match<Player, Content, Meta> {
   private lookAgain(): void { for (let i = 0; i < this.cells.length; i++) this.dirty.add(i); }
 
   /** Tells everybody what changed in the part of the map they know. */
-  private sendCells(): void {
+  protected sendCells(): void {
     const { w, h } = this.cave;
     for (const t of this.clans()) {
       const at: number[] = [], to: number[] = [];

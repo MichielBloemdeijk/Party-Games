@@ -80,8 +80,8 @@ test("a borrowed Flare round leaves the saved campaign and its replies alone", a
   expect(askers.get("flare")).toBe(reply);
   await join_(room, "ann"); await join_(room, "bob");
   await until(() => room.started);
-  // Advance the clock through the countdown, the round and its result.
-  for (let i = 0; i < 1200 && heard.length < 2; i++) room.step(0.05);
+  // Advance the clock through the practice, the card, the round and its result.
+  for (let i = 0; i < 4000 && heard.length < 2; i++) room.step(0.05);
   await until(() => heard.length > 1);
   expect(heard[1]).toMatchObject({ id: "borrowed", players: expect.any(Array) });
   expect(readFileSync(file, "utf8")).toBe(original);

@@ -160,11 +160,11 @@ export class PaintHud {
 
   private pings = new Map<string, { root: HTMLElement; x: number; y: number; z: number }>();
   private looked = -99;
-  /** With a UAV you see where enemies were a moment ago, through walls. */
+  /** With a UAV the whole team sees where enemies were a moment ago, through walls. It goes on while you or whoever called it are out. */
   private drawPings(state: PaintState, content: Content, me: string, view: PaintView, pos: (id: string, p: Player) => Place): void {
     const self = state.players.get(me), mate = (p: Player) => p === self || (teams.count > 0 && p.team === self?.team), S = content.streaks.main, now = performance.now() / 1000;
     let on = false;
-    if (self?.alive && state.phase === "playing") for (const p of state.players.values()) if (p.uav > 0 && mate(p)) { on = true; break; }
+    if (self?.inGame && state.phase === "playing") for (const p of state.players.values()) if (p.uav > 0 && mate(p)) { on = true; break; }
     if (!on) this.looked = -99;
     else if (now - this.looked >= S.uavEvery) {
       this.looked = now;
@@ -184,7 +184,9 @@ export class PaintHud {
       if (s) v.root.style.transform = `translate(${s.x.toFixed(1)}px, ${s.y.toFixed(1)}px)`;
       v.root.style.opacity = String(Math.max(0.35, 1 - (now - this.looked) / Math.max(0.1, S.uavEvery)));
     }
-    if ($("uav").hidden === on) $("uav").hidden = !on;
+    // The label would cover who splatted you.
+    const label = on && !!self?.alive;
+    if ($("uav").hidden === label) $("uav").hidden = !label;
   }
 
   private stage: NukeStage = "";
@@ -502,7 +504,11 @@ export class PaintHud {
     if (f.k === "prize") this.say("Golden marker!", { small: "It lands in the middle. Get it!", color: "#ffc94d", seconds: 2.2 }, 2);
     if (f.k === "crown") { if (own) this.say("You wear the crown!", { small: "Watch out: you are worth 2", color: "#ffc94d", seconds: 1.8 }, 2); else kit.tell(id, "wears the crown: worth 2"); }
     // The small ones only matter to whoever called them.
-    if (f.k === "called" && f.r !== "nuke" && (own || !["uav", "drop"].includes(f.r))) {
+    // A UAV is for the whole team, so all of them hear about it.
+    if (f.k === "called" && f.r === "uav" && !own && teams.count > 0 && state.players.get(id)?.team === state.players.get(me)?.team) {
+      kit.call("UAV!", { small: `${state.players.get(id)?.name ?? "Your team"} called it: you see everybody`, color: "#ffc94d", seconds: 1.8 });
+      playTune("reward", 0.6);
+    } else if (f.k === "called" && f.r !== "nuke" && (own || !["uav", "drop"].includes(f.r))) {
       if (own && ["uav", "rain", "gold"].includes(f.r)) kit.call(`${REWARD_NAMES[f.r]}!`, { small: f.r === "uav" ? "You see everybody" : f.r === "gold" ? "You shoot much faster" : "Look at the sky", color: "#ffc94d", seconds: 1.8 });
       else kit.tell(id, `${REWARD_NAMES[f.r]}!`);
       playTune(own ? "reward" : f.r === "strike" || f.r === "rain" ? "warning" : "tick", own ? 1 : 0.6);

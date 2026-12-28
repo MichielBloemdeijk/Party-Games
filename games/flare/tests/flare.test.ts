@@ -18,7 +18,7 @@ function duel(mode = "conquest", cat = false) {
   const fx: Fx[] = [], sim = new FlareSim({ rng: rngFrom(4), emit: (f) => fx.push(f) }), ids = ["ann", "bob", ...(cat ? ["cat"] : [])];
   sim.setBots(0);
   for (const id of ids) sim.addPlayer(id, id);
-  sim.setMode(mode);
+  sim.setMode(mode); sim.content.modes[mode].countdown = 0;
   for (const id of ids) sim.setClass(id, "miners");
   sim.startMatch(); sim.tick(DT);
   const s = sim.state;
@@ -405,8 +405,8 @@ test("in Last Empire 60% of the galaxy wins at once, and everybody keeps their p
   expect([s.phase, s.winner, fx.some((f) => f.k === "reign" && f.by === 1), s.players.get("bob")!.alive, s.players.get("bob")!.kos > 0]).toEqual(["results", "ann wins the match!", true, true, true]);
 });
 
-test("only Last Empire ends early", () => {
-  expect(Object.entries(defaultContent().modes).filter(([, m]) => m.dominion).map(([id]) => id)).toEqual(["conquest"]);
+test("only the modes that are won by staying last end early", () => {
+  expect(Object.entries(defaultContent().modes).filter(([, m]) => m.dominion).map(([id]) => id)).toEqual(["conquest", "alliance", "flares", "classic"]);
 });
 
 test("late arrivals watch, and the lobby cleans up", () => {

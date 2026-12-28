@@ -12,7 +12,8 @@ The number above somebody is how hurt they are. Below 60% a hit makes them stumb
 
 **Save your dash.** A red ring over a gap warns you where a dash would land. Let go of the movement keys or stick to stop on landing. If you slip, press Space or tap Dash while the turquoise bar lasts. An air dash turns towards nearby floor if your chosen direction would miss. It still has to reach the island, and barriers and other fighters can stop you.
 
-- **The first match of an evening** starts with a moment to choose a fighter, and three pictures that show how it works. It goes on as soon as everybody is ready. After that only the name of the place shows, until somebody new joins: then it comes back once and waits only for them. The question mark in the lobby shows the same pictures.
+- **Practice:** when somebody never played this, everybody first gets a small window with three easy fighters. One of them stands close by with their back to the edge, and already took some hits. Shoot them off, and from then on the others play too, but softly. The **Fighter** button tries another fighter, and you keep that one in the match. In the shooter modes you shoot them down instead. It takes a minute at most, and nothing of it counts.
+- **The first match of an evening** without practice starts with a moment to choose a fighter, and three pictures that show how it works. It goes on as soon as everybody is ready. After that only the name of the place shows, until somebody new joins: then it comes back once and waits only for them. The question mark in the lobby shows the same pictures.
 - **KO Race:** most knockouts after two minutes. Whoever is alone in front wears the crown, and pushing the crown off counts double. Fewer falls break a tie. If that’s tied too, the round is a draw. Party and War share first place, and Free play starts another round.
 - **The end:** after a minute the edge starts to fall, ring by ring, until only a small island is left. A tile glows orange before it goes. In the last half minute every knockout counts twice and everybody flies further. The match always goes on until the clock is at zero.
 - **The giant star:** a gold arrow points to the beam where a star comes down. Whoever takes it is a giant for seven seconds. Bullets and dashes do nothing to them. They lift both fists and slam: the spot on the floor shows where, so get out of it.
@@ -24,6 +25,7 @@ Paths start in this folder, unless they start with `core/`, `games/`, `art/` or 
 
 | Path | What it does |
 |---|---|
+| `practice.ts` | Practice before a match: who stands where, and when you got it |
 | `level.ts`, `geometry.ts` | The floor of tiles, and what fits where |
 | `grid.ts` | Hexagons and squares, walls and lines of sight |
 | `stakes.ts` | The giant star, the crown, the last half minute and the edge that falls |

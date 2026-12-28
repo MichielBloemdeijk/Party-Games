@@ -9,7 +9,7 @@ const GRAB = 5, SPIN_UP = 0.35;
 export const NOSE = 0.55;
 
 export class Scrap implements Rules {
-  private bodies = new Map<string, Body>();
+  readonly bodies = new Map<string, Body>();
   private bits = new Map<string, Bit>();
   private hits = new Map<string, number>();
   private exits = new Map<string, number>();
@@ -17,7 +17,7 @@ export class Scrap implements Rules {
   private rocksHere: { x: number; y: number; r: number }[];
   constructor(derby: Derby) {
     this.derby = derby;
-    derby.state.course = Math.floor(derby.host.rng() * 200);
+    derby.state.course = derby.host.course ?? Math.floor(derby.host.rng() * 200);
     this.rocksHere = junkOf(derby.state.course);
   }
   private get rules(): ScrapRules { return this.derby.host.content.scrap.main; }

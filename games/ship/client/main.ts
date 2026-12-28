@@ -6,7 +6,10 @@ import { el, toast } from "../../../core/client/dom.ts";
 import { drawing } from "../../../core/client/drawing.ts";
 import { Help, type HelpPart } from "../../../core/client/help.ts";
 import { Menu, type MenuContent } from "../../../core/client/menu.ts";
+import { mouseLent } from "../../../core/client/mouse.ts";
 import { loadModels } from "../../../core/client/models.ts";
+import { TICK_RATE } from "../../../core/shared/config.ts";
+import { Practice } from "../../../core/client/practice.ts";
 import { Session, roundOver, save, saved, startSound, visiting } from "../../../core/client/session.ts";
 import { joinNow } from "../../../core/client/games.ts";
 import { deckOf, outlook, type Deck } from "../deck.ts";
@@ -17,7 +20,8 @@ import { stepPlayer, type Mover } from "../move.ts";
 import { C, isPart } from "../parts.ts";
 import { pieceOf, rotate, turnOf } from "../pieces.ts";
 import { PLACES } from "../places.ts";
-import { Input, type Command, type Fx, type Order, type Player, type Prize, type Ship, type ShipState } from "../schema.ts";
+import { lessonOf } from "../practice.ts";
+import { IDLE, Input, type Command, type Fx, type Order, type Player, type Prize, type Ship, type ShipState } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
 import { findAim, whoStuck, type Aim } from "./aim.ts";
 import { Captain } from "./captain.ts";
@@ -79,7 +83,8 @@ let wakes = !straight;
 room.onMessage("fx", (list: Fx[]) => {
   if (!content) return;
   for (const f of list) {
-    derby.event(f);
+    // While you practise you only see your own game.
+    if (!derby.lesson) derby.event(f);
     if (derby.on) continue;
     view.event(f, state, me);
     if (f.k === "put" && f.ship === me) tools.placed(f.id);
@@ -160,6 +165,9 @@ document.getElementById("menu")!.addEventListener("click", (e) => {
 
 const derby = new DerbyView({ view, state, me, order, help, menu: () => { menu.open = true; }, touch: () => touch.active, visiting, round: new URLSearchParams(location.search).has("round") });
 
+/** Before the first race and the first scrapyard. Walking around on the ship has lessons of its own, see teach.ts. */
+const practice = new Practice(() => derby.practise(lessonOf(state, content!, me, (f) => derby.event(f))), () => { derby.practise(null); });
+
 /** Lets go of the mouse for a panel or for building, without opening the menu. */
 let meant = false, stuck = 0;
 tools.onMode = () => {
@@ -208,7 +216,7 @@ controls.onLock = (on) => {
   // With the mouse caught nobody can click, so whatever needs a pointer closes or gets it back.
   if (on) { if (tools.free || captain.open || show.visible) { meant = true; controls.unlock(); } else if (state.phase !== "lobby") menu.open = false; return; }
   // The page around this one takes the mouse away when you leave for the map. That is no reason to open the menu.
-  const own = meant || (visiting && !document.hasFocus()); meant = false;
+  const own = meant || mouseLent() || (visiting && !document.hasFocus()); meant = false;
   if (!own) requestAnimationFrame(() => { if (!controls.locked && !consoleOpen() && !document.hidden && state.phase !== "lobby" && !tools.free) menu.open = true; });
 };
 startSound();
@@ -280,14 +288,19 @@ function frame(now: number): void {
     if (now > boards) { const aboard = !!host && state.ships.has(host); boards = now + 1000; order({ k: "board", ...(prizeVisit ? { prizes: true } : {}), ...(straight && !aboard ? { home: straight } : {}) }); if (aboard) order({ k: "visit", id: host }); }
   }
   else menu.update(state as never, content as unknown as MenuContent, me);
-  if (content) derby.settings(content);
+  if (content) { derby.settings(content); practice.update(); }
   if (content && derby.frame(content, now, dt, busy)) {
     show.update(now, false);
     if (tools.free) tools.set("");
     if (controls.locked) { meant = true; controls.unlock(); }
     // Nothing is predicted here, so the steps have to be counted by hand.
     predict.tick(now);
-    for (steps60 += dt * 60; steps60 >= 1; steps60--) { derby.input(input.data, busy || consoleOpen()); input.send(); }
+    for (steps60 += dt * 60; steps60 >= 1; steps60--) {
+      derby.input(input.data, busy || consoleOpen());
+      // In practice your ship flies only here, and the match hears nothing.
+      if (derby.lesson) { practice.step({ ...IDLE, mx: input.data.mx, my: input.data.my, jump: input.data.jump }, 1 / TICK_RATE); Object.assign(input.data, IDLE); }
+      input.send();
+    }
     return;
   }
   if (!ship) return;
