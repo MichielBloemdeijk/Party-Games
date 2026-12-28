@@ -24,6 +24,7 @@ export const SPEC = {
     throwSpeed: num(9, 1, 30), throwTime: num(0.55, 0.1, 3),
     lockTime: num(3.2, 0.1, 30, "Seconds for one person to open a lock. With more people it goes faster"),
     vaultTime: num(7, 0.1, 60, "The same for the vault"),
+    vaultSwing: num(1.8, 0, 6, "How long the door of the vault needs to swing open, in seconds"),
     ram: num(3, 1, 20, "How many dashes a lock takes. That is quick and loud"),
     stealTime: num(1.8, 0.1, 10, "Seconds to take something from the car of another crew"),
     beep: num(9, 0, 60, "Seconds that a car beeps after that. Nobody can take anything from it then"),

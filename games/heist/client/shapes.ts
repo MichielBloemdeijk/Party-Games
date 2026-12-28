@@ -4,7 +4,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { software, solid } from "../../../core/client/device.ts";
 import { noiseUniform, patch } from "../../../core/client/shade.ts";
 import { bevel } from "../../../core/client/surface.ts";
-import { clears, lit, sinks } from "./glow.ts";
+import { lit, sinks } from "./glow.ts";
 
 /** Simple shapes of size 1, shared by everything on screen. */
 export const G = {
@@ -67,7 +67,6 @@ export function clay(glass = false, hung = false, bright = false): THREE.Materia
   });
   if (hung) sinks(m);
   lit(m, { glow: "vStuff.z", lift: bright ? 0.38 : 0 });
-  if (!glass) clears(m);
   made.set(key, m);
   return m;
 }
@@ -89,6 +88,9 @@ export function put(to: THREE.Object3D, geo: THREE.BufferGeometry, m: THREE.Mate
   return mesh;
 }
 const color = new THREE.Color();
+let depth: THREE.MeshDepthMaterial | null = null;
+/** A wall that went down has no shadow any more. */
+export const sunkShadow = () => (depth ??= sinks(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })));
 /** Turns a group of many shapes into one shape, and one more for its glass. What is in there with another material stays as it is. */
 export function still(g: THREE.Group, o: { shadow?: boolean; hung?: boolean; bright?: boolean } = {}): THREE.Group {
   g.updateWorldMatrix(true, true);
@@ -97,12 +99,13 @@ export function still(g: THREE.Group, o: { shadow?: boolean; hung?: boolean; bri
   g.traverse((x) => {
     const s = x instanceof THREE.Mesh ? ((x.material as THREE.Material).userData?.stuff as Stuff | undefined) : undefined;
     if (!s || !(x instanceof THREE.Mesh)) return;
-    const from = x.geometry as THREE.BufferGeometry, to = new THREE.BufferGeometry(), n = from.attributes.position.count, tint = new Float32Array(n * 3), stuff = new Float32Array(n * 3), edge = new Float32Array(n);
+    const from = x.geometry as THREE.BufferGeometry, to = new THREE.BufferGeometry(), n = from.attributes.position.count, tint = new Float32Array(n * 3), stuff = new Float32Array(n * 3), edge = new Float32Array(n), cell = new Float32Array(n * 2).fill(-1);
     to.setAttribute("position", from.attributes.position.clone()); to.setAttribute("normal", from.attributes.normal.clone());
     if (from.attributes.edge) edge.set(from.attributes.edge.array);
     color.set(s.color);
     for (let i = 0; i < n; i++) { tint.set([color.r, color.g, color.b], i * 3); stuff.set([s.rough, s.metal, s.glow], i * 3); }
     to.setAttribute("color", new THREE.BufferAttribute(tint, 3)); to.setAttribute("stuff", new THREE.BufferAttribute(stuff, 3)); to.setAttribute("edge", new THREE.BufferAttribute(edge, 1));
+    if (o.hung) { for (let q: THREE.Object3D | null = x; q; q = q.parent) if (q.userData.cell) { const [a, b] = q.userData.cell as [number, number]; for (let i = 0; i < n; i++) cell.set([a, b], i * 2); break; } to.setAttribute("cell", new THREE.BufferAttribute(cell, 2)); }
     to.setIndex(from.index ? from.index.clone() : Array.from({ length: n }, (_, i) => i));
     const m = inverse.clone().multiply(x.matrixWorld);
     to.applyMatrix4(m);
@@ -120,6 +123,7 @@ export function still(g: THREE.Group, o: { shadow?: boolean; hung?: boolean; bri
     for (const p of list) p.dispose();
     geo.computeBoundingSphere();
     mesh.castShadow = !glass && o.shadow !== false; mesh.receiveShadow = true; mesh.layers.enable(1);
+    if (o.hung && !glass && !software) mesh.customDepthMaterial = sunkShadow();
     g.add(mesh); free.push(geo); out[glass] = geo;
   });
   /** Takes everything with this `tag` out again, without making the shape anew. */

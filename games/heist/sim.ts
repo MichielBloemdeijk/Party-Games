@@ -140,6 +140,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
     this.things.clear(); this.made = 0; this.now = 0;
     this.stock = place.cars.map(() => []);
     this.crew = place.cars.map((_, i) => Math.max(1, playing.filter(([, p]) => p.team === i + 1).length));
+    this.swings.clear();
     this.getaway.reset(place);
     this.guards.reset(place);
     this.refresh();
@@ -438,7 +439,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
       if (d < near && g.sees(p.x, p.y, b.x, b.y)) { near = d; best = k; }
     }
     // A lock in front of you goes before what lies next to it.
-    const door = g.place.doors.findIndex((d, n) => (s.locks[n] ?? 0) > 0 && Math.hypot(doorAt(d).x - p.x, doorAt(d).y - p.y) < 1.5), at = door >= 0 ? doorAt(g.place.doors[door]) : p;
+    const door = g.place.doors.findIndex((d, n) => (s.locks[n] ?? 0) > 0 && !this.swings.has(n) && Math.hypot(doorAt(d).x - p.x, doorAt(d).y - p.y) < 1.5), at = door >= 0 ? doorAt(g.place.doors[door]) : p;
     if (best && (door < 0 || Math.cos(Math.atan2(at.y - p.y, at.x - p.x) - p.aim) < 0.55)) return { ...none, what: "grab", loot: best };
     if (door >= 0) return { ...none, what: "open", n: door };
     if (car && car.n !== p.team - 1 && car.c.things > 0 && car.c.beep <= 0) return { ...none, what: "steal", n: car.n };
@@ -530,13 +531,16 @@ export class HeistSim extends Match<Player, Content, Meta> {
       this.fx("phone", id, p.x, p.y, this.guards.call(p));
     } else if (t.what === "fuse") { s.dark = R.darkTime; this.fx("dark", id, p.x, p.y); }
   }
+  /** Vaults that are opening: seconds until you can walk in. */
+  private swings = new Map<number, number>();
   private pick(door: number, by: number): void {
     const s = this.state;
-    if (!s.locks[door]) return;
+    if (!s.locks[door] || this.swings.has(door)) return;
     s.locks[door] = Math.max(0, s.locks[door] - by);
     if (s.locks[door] > 0) return;
-    this.refresh();
     const at = doorAt(this.ground.place.doors[door]);
+    // The door of the vault is heavy: everybody has to wait and look.
+    if (this.ground.place.doors[door].kind === DOOR.VAULT) { s.locks[door] = 1; this.swings.set(door, this.rules.vaultSwing); } else this.refresh();
     this.fx("open", String(door), at.x, at.y, this.ground.place.doors[door].kind);
   }
 
@@ -619,6 +623,7 @@ export class HeistSim extends Match<Player, Content, Meta> {
       s.dark = Math.max(0, s.dark - dt); s.phone = Math.max(0, s.phone - dt);
       if (this.stage === "quiet") s.heat = Math.max(0, s.heat - this.rules.calm * dt / this.rules.alarmAt);
       this.stepLoot(dt);
+      for (const [n, t] of this.swings) if (t > dt) this.swings.set(n, t - dt); else { this.swings.delete(n); s.locks[n] = 0; this.refresh(); }
       this.guards.step(dt);
       this.getaway.step(dt);
       this.stepPeople(dt);

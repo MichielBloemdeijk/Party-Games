@@ -6,7 +6,7 @@ import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { Town } from "../../../core/client/town.ts";
 import { LANE, OUTSIDE, lap, onRoad, type Place } from "../place.ts";
 import type { LevelDef } from "../spec.ts";
-import { clears, lit, type Light } from "./glow.ts";
+import { lit, type Light } from "./glow.ts";
 import type { Mirror } from "./mirror.ts";
 import { G, mat, put, some, soft, still, turned } from "./shapes.ts";
 
@@ -19,6 +19,8 @@ export class Street {
   readonly lights: Light[] = [];
   readonly lamps = new Lamps(90);
   private free: (() => void)[] = [];
+  /** Trees and bushes, which stand in the way of a low camera. */
+  readonly green: THREE.Object3D[] = [];
   /** Steam comes out of these. */
   readonly drains: { x: number; y: number }[] = [];
 
@@ -55,7 +57,7 @@ export class Street {
     // A park on the side of the camera.
     for (let i = 0; i < 15; i++) { const x = (i + 0.2 + some(i + 70) * 0.7) * (W + 14) / 15 - 7; green.push({ x, y: 0, z: H + 3.6 + some(i + 20) * 5, r: some(i) * 6, s: 0.5 + some(i + 33) }); }
     const tree = trees("round", green.map((g) => ({ x: g.x, y: g.y, z: g.z, turn: g.r, size: g.z > H ? 0.9 + g.s * 0.35 : 0.5 + g.s * 0.12 }))), bushes = box.length ? trees("bush", box.map((g) => ({ x: g.x, y: g.y, z: g.z, turn: g.r, size: 0.55 + g.s * 0.15 }))) : null;
-    for (const t of [tree, bushes]) if (t) { this.obj.add(t); this.free.push(() => (t.userData.free as (() => void) | undefined)?.()); t.traverse((o) => { if (o instanceof THREE.Mesh) clears(lit(o.material as THREE.Material)); }); }
+    for (const t of [tree, bushes]) if (t) { this.obj.add(t); this.green.push(t); this.free.push(() => (t.userData.free as (() => void) | undefined)?.()); t.traverse((o) => { if (o instanceof THREE.Mesh) lit(o.material as THREE.Material); }); }
     this.obj.add(this.lamps.obj); this.lamps.obj.traverse((o) => o.layers.enable(1));
   }
   private lantern(to: THREE.Object3D, x: number, y: number, a: number, small = 0): void {

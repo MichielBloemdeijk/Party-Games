@@ -17,57 +17,46 @@ export const place = {
   night: { value: new THREE.Color("#6677ab") }, turn: { value: 0 },
   /** Police: where, how strong, and which colour is on. */
   cops: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] },
-  /** Around whom the walls sink into the floor: x, z, on or off, and how far to the south. And how high walls are. */
-  me: { value: new THREE.Vector4(0, 0, 0, 4.4) }, high: { value: 1 },
-  /** Where you are as the camera sees it. What is above you gets holes, so that nobody gets lost below a tree. */
-  eye: { value: new THREE.Vector4(0, 0, 0, 0) },
+  /** How far everything on each square has gone down into the floor, in metres. See `Movers`. */
+  drops: { value: null as THREE.Texture | null }, dropScale: { value: new THREE.Vector2(1, 1) },
   time: clock,
 };
-export const WALL = 2.15, SUNK = 0.62;
+/** How high walls are, and what is left of one that went down. */
+export const WALL = 2.15, SUNK = 0.36;
 
-const CUT = `float cutaway(vec3 w) { float dx = abs(w.x - me.x), dz = w.z - me.y; return me.z * smoothstep(4.6, 3., dx) * smoothstep(-.35, .35, dz) * smoothstep(me.w, me.w - 1., dz); }`;
-/** Walls between you and the camera get low, with whatever hangs on them. `how`: walls get shorter, other things go down. */
-export function sinks<M extends THREE.Material>(m: M, wall = false): M {
+/** Walls between you and the camera go down into the floor, straight and in one piece, with everything that hangs on them. Needs the attribute `cell`. */
+export function sinks<M extends THREE.Material>(m: M): M {
   return patch(m, {
-    key: `sinks${wall}`, uniforms: { me: place.me, high: place.high }, head: `uniform vec4 me; uniform float high; ${CUT}`, attributes: wall ? "attribute float across;" : "",
-    move: `vec4 w_ = modelMatrix * vec4(transformed, 1.); float k_ = cutaway(w_.xyz)${wall ? " * across" : ""}; ${wall ? `transformed.y *= mix(high, ${(SUNK / WALL).toFixed(3)}, k_);` : `transformed.y -= (${WALL.toFixed(2)} * high - ${SUNK.toFixed(2)}) * k_ + ${WALL.toFixed(2)} * (1. - high);`}`,
-  });
-}
-
-/** Things above head height let you through when they are in front of you. */
-export function clears<M extends THREE.Material>(m: M): M {
-  return patch(m, {
-    key: "clears", uniforms: { seeEye: place.eye }, head: "varying float vHigh; varying vec3 vSee; uniform vec4 seeEye;",
-    vertex: `vec4 hi_ = vec4(transformed, 1.);
-#ifdef USE_INSTANCING
-hi_ = instanceMatrix * hi_;
-#endif
-hi_ = modelMatrix * hi_; vHigh = hi_.y; vSee = (viewMatrix * hi_).xyz;`,
-    color: `if (seeEye.w > 0. && vHigh > 1.15) { vec3 q = vSee; float d = length(q - seeEye.xyz * (dot(q, seeEye.xyz) / dot(seeEye.xyz, seeEye.xyz))), k = smoothstep(seeEye.w, seeEye.w * .45, d) * step(length(q), length(seeEye.xyz) - (seeEye.w > 2.5 ? 3.4 : .4)) * (seeEye.w > 2.5 ? 1.2 : .86); vec2 g = floor(mod(gl_FragCoord.xy, 4.)); float b = fract((g.x * 5. + g.y * 7. + g.x * g.y * 3.) / 16.); if (k > b + .03) discard; }`,
+    key: "sinks", uniforms: { drops: place.drops, dropScale: place.dropScale }, attributes: "attribute vec2 cell; uniform sampler2D drops; uniform vec2 dropScale;",
+    move: "if (cell.x >= 0.) transformed.y -= textureLod(drops, (cell + .5) * dropScale, 0.).r;",
   });
 }
 
 /** The light of the building on a material. Multiplies what the studio light made of it, so shadows and shine stay. */
-export function lit<M extends THREE.Material>(m: M, o: { glow?: string; lift?: number } = {}): M {
+export function lit<M extends THREE.Material>(m: M, o: { glow?: string; lift?: number; calm?: string } = {}): M {
   return patch(m, {
-    key: `lit${o.glow ?? ""}${o.lift ?? 0}`, uniforms: { lmLamps: place.lamps, lmBeacons: place.beacons, lmScale: place.scale, lmMains: place.mains, lmAlarm: place.alarm, lmNight: place.night, lmTurn: place.turn, lmCops: place.cops, lmSpot: place.spot },
+    key: `lit${o.glow ?? ""}${o.lift ?? 0}${o.calm ?? ""}`, uniforms: { lmLamps: place.lamps, lmBeacons: place.beacons, lmScale: place.scale, lmMains: place.mains, lmAlarm: place.alarm, lmNight: place.night, lmTurn: place.turn, lmCops: place.cops, lmSpot: place.spot },
     head: `varying vec3 lmAt, lmUp; const float EDGE_ = ${EDGE}.; uniform sampler2D lmLamps, lmBeacons; uniform vec2 lmScale; uniform float lmMains, lmAlarm, lmTurn; uniform vec3 lmNight; uniform vec4 lmCops[3], lmSpot;
+      // The police, and the lamp on a scene.
+      vec3 lmMore(vec3 at, vec3 up, float in_) { vec3 c = vec3(0.);
+        for (int i = 0; i < 3; i++) { vec4 p = lmCops[i]; if (p.z <= 0.) continue; vec2 q = at.xz - p.xy; float f = p.z / (1. + dot(q, q) * .04) * (1. - in_ * .72); f *= .55 + .45 * dot(normalize(vec3(-q.x, 3., -q.y)), up); c += (p.w > .5 ? vec3(.12, .32, 1.9) : vec3(1.8, .1, .16)) * f; }
+        if (lmSpot.z > 0.) { vec2 q = at.xz - lmSpot.xy; float r = length(q) / lmSpot.w; c += vec3(.95, .74, .54) * lmSpot.z * smoothstep(1.25, .35, r) * (.5 + .5 * dot(normalize(vec3(-q.x * .4 - 1.2, 2.6, -q.y * .4 + 1.6)), up)); }
+        return c; }
       vec3 lmLight(vec3 at, vec3 up) {
         vec2 uv = (at.xz + up.xz * .34 + EDGE_) * lmScale; vec4 L = texture2D(lmLamps, uv), B = texture2D(lmBeacons, uv);
         vec3 c = lmNight * (1. - L.a * .62) + L.rgb * mix(.05, 1., lmMains) * (1. - lmAlarm * .5 * L.a);
         // In every room a red lamp turns around.
         vec2 d = B.xy; float s = max(0., dot(d, vec2(cos(lmTurn), sin(lmTurn)))); s = pow(s, 5.) + pow(max(0., -dot(d, vec2(cos(lmTurn), sin(lmTurn)))), 5.);
         c += vec3(1.7, .13, .1) * lmAlarm * B.z * (s * 1.9 + .2);
-        for (int i = 0; i < 3; i++) { vec4 p = lmCops[i]; if (p.z <= 0.) continue; vec2 q = at.xz - p.xy; float f = p.z / (1. + dot(q, q) * .04) * (1. - L.a * .72); f *= .55 + .45 * dot(normalize(vec3(-q.x, 3., -q.y)), up); c += (p.w > .5 ? vec3(.12, .32, 1.9) : vec3(1.8, .1, .16)) * f; }
-        if (lmSpot.z > 0.) { vec2 q = at.xz - lmSpot.xy; float r = length(q) / lmSpot.w; c *= mix(1., .55, lmSpot.z * smoothstep(.8, 1.6, r)); c += vec3(.95, .74, .54) * lmSpot.z * smoothstep(1.25, .35, r) * (.5 + .5 * dot(normalize(vec3(-q.x * .4 - 1.2, 2.6, -q.y * .4 + 1.6)), up)); }
-        return c;
+        if (lmSpot.z > 0.) c *= mix(1., .55, min(1., lmSpot.z) * smoothstep(.8, 1.6, length(at.xz - lmSpot.xy) / lmSpot.w));
+        return c + lmMore(at, up, L.a);
       }`,
     vertex: `vec4 lm_ = vec4(transformed, 1.); vec3 lu_ = objectNormal;
 #ifdef USE_INSTANCING
 lm_ = instanceMatrix * lm_; lu_ = mat3(instanceMatrix) * lu_;
 #endif
 lmAt = (modelMatrix * lm_).xyz; lmUp = normalize(mat3(modelMatrix) * lu_);`,
-    end: `vec3 ll = lmLight(lmAt, normalize(lmUp)); ${o.lift ? `ll += ${o.lift.toFixed(2)};` : ""} outgoingLight = ${o.glow ? `(outgoingLight - totalEmissiveRadiance) * ll + totalEmissiveRadiance` : "outgoingLight * ll"};`,
+    end: `vec3 ll = ${o.calm ? `(${o.calm}) ? vec3(.5, .54, .74) + vec3(.34, .02, .02) * lmAlarm + lmMore(lmAt, normalize(lmUp), 0.) * .7 : ` : ""}lmLight(lmAt, normalize(lmUp)); ${o.lift ? `ll += ${o.lift.toFixed(2)};` : ""} outgoingLight = ${o.glow ? `(outgoingLight - totalEmissiveRadiance) * ll + totalEmissiveRadiance` : "outgoingLight * ll"};`,
   });
 }
 

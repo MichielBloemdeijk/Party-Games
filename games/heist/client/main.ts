@@ -66,7 +66,7 @@ const FAR = new Set<Fx["k"]>(["alarm", "phone", "dark", "go", "tally", "full", "
 function hear(f: Fx): void {
   if (f.k === "say") return;
   const self = state.players.get(me), far = self && !FAR.has(f.k) ? Math.hypot(f.x - self.x, f.y - self.y) : 0, near = Math.max(0, 1 - far / 17), kind = state.loot.get(f.id)?.kind ?? "", def = content?.loot[kind];
-  if (f.k === "open" && f.n === DOOR.VAULT) return tone("vault", Math.max(0.35, near));
+  if (f.k === "open" && f.n === DOOR.VAULT) { view.heard = (k) => tone(k === "bolt" ? "lock" : "vault", Math.max(0.35, near)); return; }
   if (f.k === "tick") return tone("tick", 0.7);
   if (near <= 0) return;
   if (f.k === "grab") return tone(def?.trick === "goose" ? "honk" : f.n > 1 ? "heavy" : "grab", near * 0.7);

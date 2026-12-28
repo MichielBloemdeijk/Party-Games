@@ -3,7 +3,7 @@ import { software, solid } from "../../../core/client/device.ts";
 import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { CELL, OUTSIDE, type Place, type Room } from "../place.ts";
 import type { LevelDef } from "../spec.ts";
-import { WALL, lit, sinks } from "./glow.ts";
+import { lit } from "./glow.ts";
 import type { Mirror } from "./mirror.ts";
 import { some } from "./shapes.ts";
 import type { Tones } from "./furniture.ts";
@@ -48,7 +48,7 @@ const ROOMS: Record<string, Theme[]> = {
     T("archive", "planks", "#93805f", "#7a694c", "paint", "#a89a78", "#7f7458", "#e8dcbc", "#fff0c4", "crate crate desk", "bookcase server barrel", "pipes", ["#8a6a42", "#5f7a5a", "#c8553d"]),
   ],
 };
-const SAFE = T("vault", "steel", "#77859c", "#5f6c84", "steel", "#8c9ab0", "#6f7d95", "#f0b83c", "#ffd36a", "gold gold", "boxes boxes", "none", ["#6f7c92", "#b08a3c", "#ffc83d"], "", 1.25);
+export const SAFE = T("vault", "steel", "#77859c", "#5f6c84", "steel", "#8c9ab0", "#6f7d95", "#f0b83c", "#ffd36a", "gold gold", "boxes boxes", "none", ["#6f7c92", "#b08a3c", "#ffc83d"], "", 1.25);
 
 /** Which kind of room each room is. Everybody works out the same, because it only depends on the building. */
 export function themesOf(p: Place, building: string, level: LevelDef): Theme[] {
@@ -62,7 +62,9 @@ export function themesOf(p: Place, building: string, level: LevelDef): Theme[] {
   });
 }
 
-const PATTERN = `float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+/** From the edge of a square with a wall to the wall itself. */
+export const GAP = 0.2;
+export const PATTERN = `float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
   float line(float d, float w, float e) { return smoothstep(w + e, w - e * .5, abs(d)); }`;
 /** All floors in one draw call: every kind of floor is a pattern in the shader, in metres. */
 export function floors(p: Place, themes: Theme[], mirror: Mirror): { mesh: THREE.Mesh; free: () => void } {
@@ -73,9 +75,10 @@ export function floors(p: Place, themes: Theme[], mirror: Mirror): { mesh: THREE
       c.set(t.a); a.push(c.r, c.g, c.b); c.set(t.b); b.push(c.r, c.g, c.b); c.set(t.rug ?? t.a); rug.push(c.r, c.g, c.b);
     }
   };
-  p.rooms.forEach((r, i) => quad(r.x, r.y, r.w, r.h, themes[i], r, !!themes[i].rug && r.w >= 5 && r.h >= 5));
+  // Walls are thinner than a square, so floors go on a bit.
+  p.rooms.forEach((r, i) => { const o = { ...r, x: r.x - GAP, y: r.y - GAP, w: r.w + GAP * 2, h: r.h + GAP * 2 }; quad(o.x, o.y, o.w, o.h, themes[i], o, !!themes[i].rug && r.w >= 5 && r.h >= 5); });
   // The floor goes on under the doors.
-  for (const d of p.doors) { const i = d.rooms[0], r = p.rooms[i]; quad(d.x, d.y, d.flat ? 2 : 1, d.flat ? 1 : 2, { ...themes[i], floor: FLOOR.marble, a: "#8d8794", b: "#6f6a78" }, { x: d.x - 9, y: d.y - 9, w: 20, h: 20, vault: r.vault }, false); }
+  for (const d of p.doors) { const i = d.rooms[0], r = p.rooms[i]; quad(d.x + (d.flat ? 0 : GAP), d.y + (d.flat ? GAP : 0), d.flat ? 2 : 1 - GAP * 2, d.flat ? 1 - GAP * 2 : 2, { ...themes[i], floor: FLOOR.marble, a: "#8d8794", b: "#6f6a78" }, { x: d.x - 9, y: d.y - 9, w: 20, h: 20, vault: r.vault }, false); }
   const g = new THREE.BufferGeometry(), F = (v: number[], n: number) => new THREE.Float32BufferAttribute(v, n);
   g.setAttribute("position", F(at, 3)); g.setAttribute("normal", F(at.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute("kind", F(kind, 2)); g.setAttribute("fa", F(a, 3)); g.setAttribute("fb", F(b, 3)); g.setAttribute("rug", F(rug, 3)); g.setAttribute("room", F(room, 4));
   if (software) g.setAttribute("color", F(a, 3));
@@ -135,70 +138,4 @@ export function windowsOf(p: Place): Set<number> {
   for (let x = a + 1; x < x1; x++) { if (ok(x, a, 0, 1, x)) out.add(a * p.w + x); if (ok(x, y1, 0, -1, x)) out.add(y1 * p.w + x); }
   for (let y = a + 1; y < y1; y++) { if (ok(a, y, 1, 0, y)) out.add(y * p.w + a); if (ok(x1, y, -1, 0, y)) out.add(y * p.w + x1); }
   return out;
-}
-
-/** All walls in one draw call. Between you and the camera they sink. */
-export function walls(p: Place, themes: Theme[], level: LevelDef, building: string, windows: Set<number>): { mesh: THREE.Mesh; free: () => void } {
-  const at: number[] = [], up: number[] = [], kind: number[] = [], a: number[] = [], b: number[] = [], trim: number[] = [], across: number[] = [], edge: number[] = [], index: number[] = [], c = new THREE.Color(), rgb = (v: string) => { c.set(v); return [c.r, c.g, c.b]; };
-  const cell = (x: number, y: number) => (x < 0 || y < 0 || x >= p.w || y >= p.h ? -1 : p.cells[y * p.w + x]), wall = (x: number, y: number) => cell(x, y) === CELL.WALL;
-  const lies = (x: number, y: number) => (wall(x, y) && (wall(x - 1, y) || wall(x + 1, y)) ? 1 : 0);
-  const roomAt = (x: number, y: number) => p.rooms.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
-  const outside: Theme = { ...SAFE, wall: building === "villa" ? PAPER.brick : PAPER.ashlar, wa: level.wallColor, wb: building === "villa" ? "#b8694a" : level.wallColor, trim: "#f3ead8" };
-  if (building === "villa") outside.wa = "#a4553f";
-  const face = (q: number[][], n: number[], k: number, t: Theme, flag: number, cut: number, edges = [0, 0, 0, 0]) => {
-    const i = at.length / 3;
-    q.forEach((v) => { at.push(...v); up.push(...n); kind.push(k, flag); a.push(...rgb(t.wa)); b.push(...rgb(t.wb)); trim.push(...rgb(t.trim)); across.push(cut); edge.push(...edges); });
-    index.push(i, i + 1, i + 2, i, i + 2, i + 3);
-  };
-  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
-    if (!wall(x, y)) continue;
-    const cut = lies(x, y), win = windows.has(y * p.w + x) ? 1 : 0, own = roomAt(x, y);
-    void own;
-    for (const [dx, dy] of [[0, 1], [0, -1], [1, 0], [-1, 0]] as const) {
-      const X = x + dx, Y = y + dy, same = wall(X, Y);
-      if (same && lies(X, Y) === cut) continue;
-      const r = roomAt(X, Y), d = p.doors.find((o) => (o.flat ? (X === o.x || X === o.x + 1) && Y === o.y : X === o.x && (Y === o.y || Y === o.y + 1))), t = r >= 0 ? themes[r] : outside, k = same || d ? 9 : t.wall, fx = x + (dx > 0 ? 1 : 0), fy = y + (dy > 0 ? 1 : 0);
-      const q = dx ? (dx > 0 ? [[fx, 0, y + 1], [fx, 0, y], [fx, WALL, y], [fx, WALL, y + 1]] : [[fx, 0, y], [fx, 0, y + 1], [fx, WALL, y + 1], [fx, WALL, y]]) : dy > 0 ? [[x, 0, fy], [x + 1, 0, fy], [x + 1, WALL, fy], [x, WALL, fy]] : [[x + 1, 0, fy], [x, 0, fy], [x, WALL, fy], [x + 1, WALL, fy]];
-      face(q, [dx, 0, dy], k, t, win && !same ? (r >= 0 ? 2 : 1) : 0, cut);
-    }
-    // Which sides of the top are an edge.
-    face([[x, WALL, y + 1], [x + 1, WALL, y + 1], [x + 1, WALL, y], [x, WALL, y]], [0, 1, 0], 10, outside, 0, cut, [wall(x - 1, y) ? 0 : 1, wall(x + 1, y) ? 0 : 1, wall(x, y - 1) ? 0 : 1, wall(x, y + 1) ? 0 : 1]);
-  }
-  const g = new THREE.BufferGeometry(), F = (v: number[], n: number) => new THREE.Float32BufferAttribute(v, n);
-  g.setAttribute("position", F(at, 3)); g.setAttribute("normal", F(up, 3)); g.setAttribute("kind", F(kind, 2)); g.setAttribute("fa", F(a, 3)); g.setAttribute("fb", F(b, 3)); g.setAttribute("trim", F(trim, 3)); g.setAttribute("across", F(across, 1)); g.setAttribute("rims", F(edge, 4)); g.setIndex(index);
-  if (software) g.setAttribute("color", F(a.map((v, i) => (kind[Math.floor(i / 3) * 2] === 10 ? 0.05 : v)), 3));
-  const m = solid({ color: "#ffffff", roughness: 0.8, vertexColors: software });
-  if (!software) patch(m, {
-    key: "walls", uniforms: { noise: noiseUniform }, attributes: "attribute vec2 kind; attribute vec3 fa, fb, trim; attribute vec4 rims;",
-    head: `varying vec3 vAt, vN, vA, vB, vTrim; varying vec4 vRims; varying vec2 vKind; varying float vY; uniform sampler2D noise; float fR, fH; vec3 fGlow; ${PATTERN}`,
-    vertex: "vAt = (modelMatrix * vec4(transformed, 1.)).xyz; vN = objectNormal; vA = fa; vB = fb; vTrim = trim; vRims = rims; vKind = kind; vY = position.y;",
-    color: `int k = int(vKind.x + .5); vec2 q = vec2(abs(vN.x) > .5 ? vAt.z : vAt.x, vY); float e = length(fwidth(q)) + .003, far = 1. - smoothstep(.02, .07, e), H = ${WALL.toFixed(2)}; vec4 n = texture2D(noise, q * .11), m = texture2D(noise, q * .7), s = texture2D(noise, q * 2.3); vec3 c = vA; fR = .8; fH = 0.; fGlow = vec3(0.);
-      if (k == 10) { // the cut through the wall
-        vec2 f = fract(vAt.xz); float d = 9.; if (vRims.x > .5) d = min(d, f.x); if (vRims.y > .5) d = min(d, 1. - f.x); if (vRims.z > .5) d = min(d, f.y); if (vRims.w > .5) d = min(d, 1. - f.y); vec2 br = vec2(vAt.x / .5 + .5 * mod(floor(vAt.z / .25), 2.), vAt.z / .25), bf = abs(fract(br) - .5); float bt = hash(floor(br)); c = mix(vec3(.12, .085, .13), vec3(.2, .125, .15), bt) * (.75 + .45 * m.r); c *= mix(.62, 1., smoothstep(.49, .49 - .05 - e * 2., max(bf.x + .03, bf.y))); c = mix(c, vTrim * .46, smoothstep(.12 + e, .12 - e, d)); c *= mix(.55, 1., smoothstep(.0, .025 + e, abs(d - .13))); fR = .6; }
-      else if (k == 9) { c = vec3(.16, .13, .19) * (.8 + .4 * n.r); float t = smoothstep(.12, .1, min(fract(q.x), 1. - fract(q.x))); c = mix(c, vTrim * .75, .85 * t + .0); }
-      else {
-        float low = .0;
-        if (k == 0) { float up = smoothstep(.86 - e, .86, vY); c = mix(vB, vA, up) * (.88 + .18 * n.r); if (vY < .82) { vec2 f = vec2(fract(q.x) - .5, vY - .46); vec2 b = abs(f) - vec2(.37, .24); float d = max(b.x, b.y); c *= 1. + .18 * line(d, .018, e) - .16 * line(d - .035, .012, e); fH = smoothstep(.02, -.02, d) * -.008; } }
-        else if (k == 1) { float w = fract(q.x * 2.5); c = mix(vA, vB, smoothstep(.5 - e * 2., .5 + e * 2., abs(w - .5) * 2.)); c = mix(c, vTrim, line(abs(w - .5) - .25, .012, e * 2.5) * .6); c *= .93 + .1 * n.r; }
-        else if (k == 2) { vec2 z = vec2(q.x / .62, vY / .78); z.y += .5 * mod(floor(z.x), 2.); vec2 f = fract(z) - .5; float r = length(f * vec2(1.5, 1.)), a = atan(f.x, f.y), o = r - .24 - .09 * cos(a * 5.) - .05 * cos(a * 2.); float d = smoothstep(.03 + e, .0, o) * smoothstep(-.12, -.08, o) + smoothstep(.09, .07, r) + smoothstep(.03, .01, abs(r - .43 + .05 * cos(a * 6.))) * .7; c = mix(vA, vB, clamp(d, 0., 1.) * .85) * (.9 + .14 * n.r); fR = .7 - .25 * d; }
-        else if (k == 3) { float w = fract(q.x / .5) - .5; float t = hash(vec2(floor(q.x / .5), 4.)); vec4 g = texture2D(noise, vec2(q.x * 1.6 + t, vY * .12 + t)); c = mix(vA, vB, t * .6 + .4 * g.r) * (.76 + .4 * g.r); vec2 b = vec2(abs(w) - .19, abs(vY - 1.12) - .74); float d = max(b.x, b.y); c *= 1. + .3 * line(d, .012, e) - .35 * line(d - .025, .012, e); c *= mix(.6, 1., smoothstep(0., .014 + e, .5 - abs(w))); fR = .4; fH = smoothstep(.015, -.015, d) * -.01; }
-        else if (k == 4 || k == 8) { float h = k == 8 ? .43 : .54, row = floor(vY / h), W = k == 8 ? 1. : .9; vec2 z = vec2(q.x + mod(row, 2.) * W * .5, vY), id = vec2(floor(z.x / W), row), f = vec2((fract(z.x / W) - .5) * W, (fract(vY / h) - .5) * h); float t = hash(id), gap = min(W * .5 - abs(f.x), h * .5 - abs(f.y)) + (m.r - .5) * .012; c = mix(vA, vB, .3 + .5 * t) * (.8 + .16 * t + .22 * m.g) * (.94 + .1 * s.b * far); c *= mix(.5, 1., smoothstep(0., .025 + e, gap)); c *= 1. + .12 * smoothstep(.06, .03, gap) * smoothstep(.0, .03, gap); fH = smoothstep(0., .035, gap) * .014 + s.g * .003 * far; if (k == 8) c = mix(c, c * vec3(.75, .8, .7), smoothstep(.55, .75, n.g) * .5); }
-        else if (k == 5) { float up = step(1.25, vY); vec2 z = vec2(q.x / .25, vY / .25), f = abs(fract(z) - .5); float t = hash(floor(z)), gap = .5 - max(f.x, f.y); c = up > .5 ? vB * (.9 + .16 * n.r) : vA * (.9 + .1 * t) * mix(.62, 1., smoothstep(.0, .06 + e * 4., gap)); if (up < .5) { fR = .15; fH = smoothstep(0., .08, gap) * .006; } }
-        else if (k == 6) { vec2 z = vec2(q.x / 1., vY / .72), f = (fract(z) - .5) * vec2(1., .72); float gap = min(.5 - abs(f.x), .36 - abs(f.y)); c = mix(vA, vB, hash(floor(z)) * .8) * (.85 + .25 * n.r); c *= mix(.4, 1., smoothstep(.0, .02 + e, gap)); vec2 o = abs(f) - vec2(.43, .29); c *= 1. + .5 * smoothstep(.03, .02, length(o)) * far; fR = .3; fH = smoothstep(0., .02, gap) * .01; }
-        else if (k == 7) { float h = .13, row = floor(vY / h), W = .34; vec2 z = vec2(q.x + mod(row, 2.) * W * .5, vY), f = vec2((fract(z.x / W) - .5) * W, (fract(vY / h) - .5) * h); float t = hash(vec2(floor(z.x / W), row)), gap = min(W * .5 - abs(f.x), h * .5 - abs(f.y)); c = mix(vA, vB, t) * (.72 + .36 * m.g); c = mix(vec3(.5, .45, .42) * .6, c, smoothstep(.0, .012 + e, gap)); fH = smoothstep(0., .015, gap) * .01; }
-        // Skirting, rail and a moulding at the top.
-        if (k < 7 && k != 4 && k != 6) { float rail = k == 5 ? 1.25 : .86; float sk = step(vY, .17), rl = k == 3 ? 0. : line(vY - rail, .03, e), tp = step(H - .13, vY); float t = max(sk, max(rl, tp)); c = mix(c, vTrim * (.85 + .1 * n.r), t); c *= 1. - .4 * line(vY - .18, .012, e) - .35 * line(vY - rail + .042, .012, e) * (k == 3 ? 0. : 1.) - .4 * line(vY - H + .15, .015, e); fR = mix(fR, .4, t); fH += .01 * t; }
-        if (k >= 7) { float base = step(vY, .42), top = step(H - .2, vY); c = mix(c, vTrim * .42 * (.75 + .4 * m.r), base); c = mix(c, vTrim * .8 * (.85 + .2 * n.r), top); c *= 1. - .45 * line(vY - .43, .018, e) - .5 * line(vY - H + .215, .02, e); }
-        if (vKind.y > .5) { // A window: with light in it from outside, and the night in it from inside.
-          vec2 f = vec2(fract(q.x) - .5, vY - 1.2), b = abs(f) - vec2(.4, .6); float d = max(b.x, b.y); vec3 frame = vTrim * .95; bool in_ = vKind.y > 1.5; if (d < .07) { float bars = max(line(f.x, .022, e), line(f.y - .15, .022, e)); vec3 glass = in_ ? mix(vec3(.03, .05, .12), vec3(.1, .15, .3), smoothstep(-.6, .6, f.y + f.x * .6)) : vec3(.1, .09, .1); c = mix(frame, glass, smoothstep(-.02 + e, -.02 - e, d) * (1. - bars)); fR = d < -.02 ? .08 : .4; if (!in_) { float cur = smoothstep(.24, .3, abs(f.x) + .06 * f.y); fGlow = mix(vec3(1.25, .78, .36), vec3(.55, .2, .16), cur * .75) * smoothstep(-.02 + e, -.02 - e, d) * (1. - bars) * (.75 + .3 * n.r) * (.7 + .5 * smoothstep(-.6, .5, f.y)); } } else c *= 1. - .4 * smoothstep(.16, .07, d); }
-        // Darker at the foot, and in corners.
-        c *= .72 + .28 * smoothstep(0., .5, vY);
-      }
-      diffuseColor.rgb = c;`,
-    rough: "roughnessFactor = fR;", light: "totalEmissiveRadiance += fGlow;",
-    normal: "if (vKind.x < 9.5) { vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = vec2(dFdx(fH), dFdy(fH)) * 1.5; normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b)); }",
-  });
-  sinks(m, true); lit(m, { glow: "1." });
-  const mesh = new THREE.Mesh(g, m); mesh.castShadow = mesh.receiveShadow = true; mesh.layers.enable(1);
-  return { mesh, free: () => { g.dispose(); m.dispose(); } };
 }

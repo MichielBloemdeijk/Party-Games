@@ -3,16 +3,17 @@ import { software } from "../../../core/client/device.ts";
 import { CELL, DOOR, OUTSIDE, type Door, type Place } from "../place.ts";
 import type { LevelDef } from "../spec.ts";
 import { LOW, TALL, banner, chandelier, clutter, curtain, picture, pipes, sconce, screens, shelf, wreck, type Tones } from "./furniture.ts";
-import { WALL, clears, shine, type Light } from "./glow.ts";
+import { SUNK, WALL, shine, sinks, type Light } from "./glow.ts";
 import type { Mirror } from "./mirror.ts";
-import { floors, themesOf, walls, windowsOf, type Theme } from "./rooms.ts";
+import { GAP, floors, themesOf, windowsOf, type Theme } from "./rooms.ts";
 import { G, drop, mat, put, shade, soft, some, still, turned } from "./shapes.ts";
 import { Street } from "./street.ts";
 import { cameraModel, fuseModel, phoneModel } from "./things.ts";
+import { Movers, walls, type Clear } from "./walls.ts";
 
 const H = Math.PI / 2, BRASS = () => mat("#e0ae4e", { metal: 0.75, rough: 0.28 });
 /** A door that can open: how far it is, and how far it wants to be. */
-interface Gate { obj: THREE.Group; left: THREE.Group; right: THREE.Group | null; wheel: THREE.Group | null; bolts: THREE.Group | null; kind: number; open: number; want: number; speed: number; turn: number }
+interface Gate { obj: THREE.Group; left: THREE.Group; right: THREE.Group | null; wheel: THREE.Group | null; bolts: THREE.Object3D[] | null; kind: number; open: number; want: number; speed: number; turn: number }
 
 /** The building, the street around it and what stands in the rooms. */
 export class Building {
@@ -26,7 +27,9 @@ export class Building {
   readonly lamps: { obj: THREE.Group; x: number; y: number; up: number }[] = [];
   /** Red lamps that turn when there is an alarm. */
   readonly beacons: { x: number; y: number }[] = [];
-  private low = new THREE.Group();
+  /** What goes down when it stands in the way. */
+  readonly movers: Movers;
+  private low = new THREE.Group(); private rooms_ = new THREE.Group();
   private broken = new Set<number>();
   private free: (() => void)[] = [];
   private place: Place;
@@ -34,9 +37,10 @@ export class Building {
 
   constructor(p: Place, level: LevelDef, id: string, mirror: Mirror, colors: string[]) {
     this.place = p;
-    const themes = (this.themes = themesOf(p, id, level)), windows = windowsOf(p), lights: Light[] = [];
+    const themes = (this.themes = themesOf(p, id, level)), windows = windowsOf(p), lights: Light[] = [], words = this.front(p, level), movers = (this.movers = new Movers(p));
+    for (let x = Math.floor(words.x - words.w / 2 - 0.6); x < words.x + words.w / 2 + 0.6; x++) windows.delete(words.y * p.w + x);
     this.street = new Street(p, level, mirror, colors);
-    const f = floors(p, themes, mirror), w = walls(p, themes, level, id, windows);
+    const f = floors(p, themes, mirror), w = walls(p, themes, level, id, windows, movers, { y: words.y, x0: words.x - words.w / 2 - 0.5, x1: words.x + words.w / 2 + 0.5 });
     this.obj.add(this.street.obj, f.mesh, w.mesh); this.free.push(f.free, w.free);
     lights.push(...this.street.lights); for (const c of p.cars) lights.push({ x: c.x, y: c.y, color: "#ffd9a8", reach: 6, power: 1.15, own: true });
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= p.w || y >= p.h ? 0 : p.cells[y * p.w + x]), roomAt = (x: number, y: number) => p.rooms.findIndex((r) => x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h);
@@ -49,7 +53,9 @@ export class Building {
       const t = themes[roomAt(x, y)] ?? themes[0], g = new THREE.Group(), list = c === CELL.TALL ? t.tall : t.low, kind = list[Math.floor(some(n * 1.7 + 3) * list.length)];
       // The back goes against the wall.
       const back = at(x, y - 1) === CELL.WALL ? 0 : at(x - 1, y) === CELL.WALL ? H : at(x + 1, y) === CELL.WALL ? -H : at(x, y + 1) === CELL.WALL ? 0 : some(n) < 0.5 ? 0 : (Math.floor(some(n + 5) * 4) - 1) * H;
-      g.position.set(x + 0.5, 0.01, y + 0.5); g.rotation.y = back; g.userData.tag = String(n);
+      const wallBehind = back === 0 ? at(x, y - 1) === CELL.WALL : back === H ? at(x - 1, y) === CELL.WALL : back === -H ? at(x + 1, y) === CELL.WALL : false, near = wallBehind ? GAP - 0.03 : 0;
+      g.position.set(x + 0.5 - Math.sin(back) * near, 0.01, y + 0.5 - Math.cos(back) * near); g.rotation.y = back; g.userData.tag = String(n);
+      if (c === CELL.TALL) { g.userData.cell = [x, y]; movers.add([n], y + 0.95, 1.7); }
       (c === CELL.TALL ? TALL : LOW)[kind]?.(g, n, t);
       this.tones.set(n, t);
       (c === CELL.TALL ? tall : this.low).add(g);
@@ -58,7 +64,7 @@ export class Building {
     // ------------------------------------------------ what hangs on the walls
     p.rooms.forEach((r, i) => {
       const t = themes[i], off = (x: number, y: number, far: number) => p.doors.every((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x, d.y + (d.flat ? 0.5 : 1) - y) > far) && p.cameras.every((c) => Math.hypot(c.x - x, c.y - y) > 1) && Math.hypot(p.fuse.x - x, p.fuse.y - y) > 1.7;
-      const hang = (x: number, y: number, a: number, n: number, high = 1.32) => { const g = new THREE.Group(); g.position.set(x, high, y); g.rotation.y = a; hung.add(g); return g; };
+      const hang = (x: number, y: number, a: number, _n: number, high = 1.32) => { const g = new THREE.Group(); g.position.set(x - Math.sin(a) * GAP, high, y - Math.cos(a) * GAP); g.rotation.y = a; g.userData.cell = [Math.floor(x - Math.sin(a) * 0.5), Math.floor(y - Math.cos(a) * 0.5)]; hung.add(g); return g; };
       const sides: { at: (u: number) => [number, number, number]; long: number; cell: (u: number) => [number, number] }[] = [
         { at: (u) => [r.x + u, r.y, 0], long: r.w, cell: (u) => [r.x + Math.floor(u), r.y - 1] }, { at: (u) => [r.x, r.y + r.h - u, H], long: r.h, cell: (u) => [r.x - 1, r.y + r.h - 1 - Math.floor(u)] }, { at: (u) => [r.x + r.w, r.y + u, -H], long: r.h, cell: (u) => [r.x + r.w, r.y + Math.floor(u)] },
       ];
@@ -81,9 +87,10 @@ export class Building {
         lights.push({ x, y, color: t.lamp, reach: Math.max(5.5, Math.min(9, Math.hypot(r.w, r.h) * 0.72)), power: 1.18 * t.power });
         if (r.w >= 6 && r.h >= 6 && !r.vault && !["security", "archive", "laundry", "kitchen", "garden"].includes(t.name) && !software) { const g = new THREE.Group(); chandelier(g, r.w * r.h > 60); still(g, { shadow: false }); g.position.set(x, 2.75, y); this.obj.add(g); this.lamps.push({ obj: g, x, y, up: 0 }); }
       }
-      const b = { x: r.x + r.w / 2 + (r.w > 6 ? 1.6 : 0), y: r.y + 0.5 };
-      this.beacons.push(b);
-      const red = new THREE.Group(); red.position.set(b.x, WALL - 0.1, r.y); put(red, G.box, mat("#2a2f3f", { metal: 0.5, rough: 0.4 }), 0, 0, 0.06, [0.24, 0.12, 0.14]); put(red, G.half, mat("#ff3b30", { glow: 0.7, rough: 0.2 }), 0, 0.06, 0.08, [0.09, 0.14, 0.09]); hung.add(red);
+      // A red lamp on the back wall, next to a door and never above it.
+      let bx = r.x + r.w / 2; { let least = 99; for (let x = r.x + 0.7; x <= r.x + r.w - 0.7; x += 0.35) { const free = p.doors.every((d) => !d.flat || Math.abs(d.y + 0.5 - r.y) > 1.2 || Math.abs(d.x + 1 - x) > 1.35), far = Math.abs(x - r.x - r.w / 2 - 0.8); if (free && at(Math.floor(x), r.y - 1) === CELL.WALL && far < least) { least = far; bx = x; } } }
+      this.beacons.push({ x: bx, y: r.y + 0.5 });
+      const red = hang(bx, r.y, 0, i, WALL - 0.22); put(red, G.box, mat("#2a2f3f", { metal: 0.5, rough: 0.4 }), 0, 0, 0.06, [0.24, 0.12, 0.14]); put(red, G.half, mat("#ff3b30", { glow: 0.7, rough: 0.2 }), 0, 0.06, 0.08, [0.09, 0.14, 0.09]);
     });
     // Small things in the corners and along the walls.
     for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) {
@@ -91,15 +98,16 @@ export class Building {
       if (i < 0) continue;
       const [a, u, v] = at(x, y - 1) === CELL.WALL ? [0, 0, -0.5] : at(x - 1, y) === CELL.WALL ? [H, -0.5, 0] : at(x + 1, y) === CELL.WALL ? [-H, 0.5, 0] : [9, 0, 0], corner = Number(at(x, y - 1) === CELL.WALL) + Number(at(x - 1, y) === CELL.WALL || at(x + 1, y) === CELL.WALL) > 1;
       if (a > 8 || some(n * 2.3 + 1) > (corner ? 0.95 : software ? 0.12 : 0.4) || p.doors.some((d) => Math.hypot(d.x + (d.flat ? 1 : 0.5) - x - 0.5, d.y + (d.flat ? 0.5 : 1) - y - 0.5) < 2.1) || Math.hypot(p.phone.x - x - 0.5, p.phone.y - y - 0.5) < 1.6 || Math.hypot(p.fuse.x - x - 0.5, p.fuse.y - y - 0.5) < 1.6) continue;
-      const g = new THREE.Group(); g.position.set(x + 0.5 + u + (corner && !a ? (at(x - 1, y) === CELL.WALL ? -0.25 : 0.25) : 0), 0.01, y + 0.5 + v); g.rotation.y = a; clutter(g, n, themes[i]); tall.add(g);
+      const g = new THREE.Group(); g.position.set(x + 0.5 + u * (1 + GAP * 2) + (corner && !a ? (at(x - 1, y) === CELL.WALL ? -0.25 : 0.25) : 0), 0.01, y + 0.5 + v * (1 + GAP * 2)); g.rotation.y = a; clutter(g, n, themes[i]); tall.add(g);
     }
     // ------------------------------------------------ doors
     const wood = mat("#6d4229", { rough: 0.42 }), trim = mat("#8b5a37", { rough: 0.45 });
     this.gates = p.doors.map((d, n) => {
       const flat = d.flat, cx = d.x + (flat ? 1 : 0.5), cy = d.y + (flat ? 0.5 : 1), street = d.rooms[1] < 0;
+      movers.add(flat ? [d.y * p.w + d.x, d.y * p.w + d.x + 1] : [d.y * p.w + d.x, (d.y + 1) * p.w + d.x], cy, WALL - SUNK, flat);
       if (street) this.entrance(hung, p, d, cx, cy, level, lights);
       if (d.kind === DOOR.OPEN) return null;
-      const g = new THREE.Group(); g.position.set(cx, 0, cy); g.rotation.y = flat ? 0 : H;
+      const g = new THREE.Group(); g.position.set(cx, 0, cy); g.rotation.y = flat ? 0 : H; g.userData.cell = [d.x, d.y];
       this.obj.add(g);
       if (d.kind === DOOR.VAULT) return this.vault(g, d);
       const leaf = (s: number) => {
@@ -114,12 +122,12 @@ export class Building {
       return { obj: g, left: leaf(-1), right: leaf(1), wheel: null, bolts: null, kind: d.kind, open: 0, want: 0, speed: 0, turn: 0 };
     });
     still(tall, { hung: true }); still(hung, { hung: true }); still(this.low);
-    this.obj.add(tall, hung, this.low);
-    this.sign(p, level);
+    this.rooms_.add(tall, this.low); this.obj.add(this.rooms_, hung);
+    this.sign(p, words);
 
     for (const c of p.cameras) { const g = cameraModel(); g.position.set(c.x, 0, c.y); this.cameras.push(g); this.obj.add(g); }
-    this.phone.position.set(p.phone.x - Math.cos(p.phone.a) * 0.3, 0, p.phone.y - Math.sin(p.phone.a) * 0.3); this.phone.rotation.y = -p.phone.a + H;
-    this.fuse.position.set(p.fuse.x - Math.cos(p.fuse.a) * 0.98, 0, p.fuse.y - Math.sin(p.fuse.a) * 0.98); this.fuse.rotation.y = -p.fuse.a;
+    this.phone.position.set(p.phone.x - Math.cos(p.phone.a) * (0.3 + GAP), 0, p.phone.y - Math.sin(p.phone.a) * (0.3 + GAP)); this.phone.rotation.y = -p.phone.a + H;
+    this.fuse.position.set(p.fuse.x - Math.cos(p.fuse.a) * (0.98 + GAP), 0, p.fuse.y - Math.sin(p.fuse.a) * (0.98 + GAP)); this.fuse.rotation.y = -p.fuse.a;
     this.obj.add(this.phone, this.fuse);
     // Light falls into the building through its windows, and out of it.
     for (const i of windows) { const x = i % p.w + 0.5, y = Math.floor(i / p.w) + 0.5, dx = x < OUTSIDE + 1 ? -1 : x > p.w - OUTSIDE - 1 ? 1 : 0, dy = dx ? 0 : y < OUTSIDE + 1 ? -1 : 1; lights.push({ x: x + dx * 1.1, y: y + dy * 1.1, color: "#ffb768", reach: 3.6, power: 0.75 }); }
@@ -129,7 +137,7 @@ export class Building {
   /** The way in from the street: a carpet, an awning and two lamps. */
   private entrance(to: THREE.Group, p: Place, d: Door, cx: number, cy: number, level: LevelDef, lights: Light[]): void {
     const g = new THREE.Group(), out = d.flat ? (d.y === OUTSIDE ? Math.PI : 0) : d.x === OUTSIDE ? -H : H, c = level.rugColor;
-    g.position.set(cx, 0, cy); g.rotation.y = out; to.add(g);
+    g.position.set(cx - Math.sin(out) * 0.18, 0, cy - Math.cos(out) * 0.18); g.rotation.y = out; g.userData.cell = [d.x, d.y]; to.add(g);
     for (let i = 0; i < 7; i++) put(g, soft(0.36, 0.05, 1.05, 0.02), mat(i % 2 ? "#f3ead6" : c, { rough: 0.9 }), -1.08 + i * 0.36, 1.82 + 0.0, 0.98, 1, [0.42, 0, 0]);
     for (let i = 0; i < 7; i++) put(g, G.box, mat(i % 2 ? "#f3ead6" : c, { rough: 0.9 }), -1.08 + i * 0.36, 1.52, 1.46, [0.35, 0.2, 0.03]);
     for (const s of [-1, 1]) {
@@ -143,35 +151,49 @@ export class Building {
     void p;
   }
 
-  /** The name of the building in lights, above the back wall. */
-  private sign(p: Place, level: LevelDef): void {
-    const text = level.name.toUpperCase(), c = document.createElement("canvas"), g = c.getContext("2d")!, font = `900 120px ${getComputedStyle(document.documentElement).getPropertyValue("--title") || "system-ui, sans-serif"}`;
-    g.font = font; c.width = Math.ceil(g.measureText(text).width) + 90; c.height = 170; g.font = font; g.textBaseline = "middle"; g.lineJoin = "round";
-    g.shadowColor = "#ff9a3c"; g.shadowBlur = 30; g.fillStyle = "#ffcf7a"; g.fillText(text, 45, 90); g.shadowBlur = 0; g.lineWidth = 5; g.strokeStyle = "#fff2cf"; g.strokeText(text, 45, 90);
-    const map = new THREE.CanvasTexture(c), high = 1.5, m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }), mesh = new THREE.Mesh(new THREE.PlaneGeometry(high * c.width / c.height, high), m);
-    map.colorSpace = THREE.SRGBColorSpace; m.color.setScalar(1.7); clears(m); mesh.position.set(p.w / 2, WALL + 0.95, OUTSIDE + 0.5); mesh.layers.enable(1);
-    const frame = new THREE.Group(), iron = mat("#1c2130", { metal: 0.5, rough: 0.5 }), W = high * c.width / c.height; put(frame, G.box, iron, 0, 0.12, 0, [W, 0.06, 0.06]); put(frame, G.box, iron, 0, 1.6, 0, [W, 0.05, 0.05]);
-    for (let i = 0; i <= Math.round(W / 1.1); i++) { put(frame, G.box, iron, -W / 2 + i * W / Math.round(W / 1.1), 0.8, -0.06, [0.05, 1.6, 0.05]); }
-    frame.position.set(p.w / 2, WALL, OUTSIDE + 0.42); this.obj.add(still(frame), mesh);
-    this.free.push(() => { map.dispose(); m.dispose(); mesh.geometry.dispose(); });
+  /** Where the name of the building goes: on the longest piece of the front, away from the doors. */
+  private front(p: Place, level: LevelDef): { x: number; y: number; w: number; h: number; text: string } {
+    const y = p.h - OUTSIDE - 1; let best = [OUTSIDE + 1, OUTSIDE + 6];
+    for (let x = OUTSIDE + 1, from = x; x <= p.w - OUTSIDE - 1; x++) if (x === p.w - OUTSIDE - 1 || p.cells[y * p.w + x] !== CELL.WALL) { if (x - from > best[1] - best[0]) best = [from, x]; from = x + 1; }
+    const text = level.name.toUpperCase(), room = best[1] - best[0] - 1.6, w = Math.min(room, text.length * 0.78 + 0.6);
+    return { x: (best[0] + best[1]) / 2, y, w, h: 1.1, text };
+  }
+  /** The name of the building in lights, flat on the front. There it never hides anybody. */
+  private sign(p: Place, at: { x: number; y: number; w: number; h: number; text: string }): void {
+    const c = document.createElement("canvas"), g = c.getContext("2d")!, face = getComputedStyle(document.documentElement).getPropertyValue("--title") || "system-ui, sans-serif"; c.height = 170; c.width = Math.round(170 * at.w / at.h);
+    let size = 128; const font = () => `900 ${size}px ${face}`; g.font = font(); while (g.measureText(at.text).width > c.width - 60) { size -= 4; g.font = font(); }
+    g.textBaseline = "middle"; g.textAlign = "center"; g.lineJoin = "round"; g.shadowColor = "#ff9a3c"; g.shadowBlur = 18; g.fillStyle = "#ffd98f"; g.fillText(at.text, c.width / 2, 92);
+    const map = new THREE.CanvasTexture(c), geo = new THREE.PlaneGeometry(at.w, at.h), m = new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false }), mesh = new THREE.Mesh(geo, m), cell = [Math.floor(at.x), at.y]; geo.setAttribute("cell", new THREE.Float32BufferAttribute([...cell, ...cell, ...cell, ...cell], 2));
+    map.colorSpace = THREE.SRGBColorSpace; m.color.setScalar(1.15); map.anisotropy = 8; sinks(m); const z = at.y + 1 - GAP; mesh.position.set(at.x, 1.22, z + 0.13); mesh.layers.enable(1);
+    const board = new THREE.Group(); board.userData.cell = cell; put(board, soft(at.w + 0.3, at.h * 0.96, 0.08, 0.03), mat("#1b1f30", { rough: 0.5, metal: 0.3 }), at.x, 1.22, z + 0.05); for (const v of [-1, 1]) put(board, G.box, BRASS(), at.x, 1.22 + v * at.h * 0.48, z + 0.08, [at.w + 0.34, 0.05, 0.1]);
+    for (let i = 0, n = Math.round(at.w / 0.42); i <= n; i++) for (const v of [-1, 1]) put(board, G.ball, mat("#ffe2a0", { glow: 2.6 }), at.x - at.w / 2 + i * at.w / n, 1.22 + v * at.h * 0.48, z + 0.14, 0.035);
+    this.obj.add(still(board, { hung: true, shadow: false }), mesh);
+    this.free.push(() => { map.dispose(); m.dispose(); geo.dispose(); }); void p;
   }
 
-  /** A round door of steel with wheels, bolts and a lot of weight. */
+  /** A round door of steel, far bigger than the hole behind it, with a wheel, bolts and a lot of weight. */
   private vault(g: THREE.Group, d: Door): Gate {
-    const steel = mat("#aab6c8", { metal: 0.85, rough: 0.26 }), dark = mat("#5c6880", { metal: 0.8, rough: 0.35 }), gold = mat("#f0b83c", { metal: 0.8, rough: 0.25 }), R = 0.96, hinge = new THREE.Group(), body = new THREE.Group(), wheel = new THREE.Group(), bolts = new THREE.Group(), frame = new THREE.Group();
-    for (const s of [-1, 1]) { put(frame, G.box, dark, s * 1.08, 1.08, 0, [0.24, 2.16, 1.16]); for (let i = 0; i < 5; i++) for (const z of [-1, 1]) put(frame, G.half, steel, s * 1.08, 0.25 + i * 0.42, z * 0.59, 0.06, [z * H, 0, 0]); }
-    put(frame, G.box, dark, 0, 2.2, 0, [2.4, 0.12, 1.16]); put(frame, G.box, mat("#ffcf3a", { rough: 0.5 }), 0, 0.02, 0, [2, 0.02, 1.1]); for (let i = 0; i < 6; i++) put(frame, G.box, mat("#1c1f2b", { rough: 0.6 }), -0.86 + i * 0.35, 0.024, 0, [0.15, 0.024, 1.1], [0, 0.4, 0]);
-    g.add(still(frame, { hung: true }));
-    // It swings to where you can see it: towards the camera, or out of the vault.
-    const way = d.flat || this.place.rooms[d.rooms[0]]?.vault ? 1 : -1;
-    hinge.position.set(-1, 1.0, way * 0.42); g.add(hinge); body.position.set(1, 0, way * -0.42); hinge.add(body); hinge.userData.way = way;
-    put(body, G.tube, steel, 0, 0, 0, [R, 0.42, R], [H, 0, 0]); put(body, G.tube, dark, 0, 0, 0, [R * 0.93, 0.5, R * 0.93], [H, 0, 0]); put(body, G.tube, steel, 0, 0, 0, [R * 0.8, 0.56, R * 0.8], [H, 0, 0]); put(body, G.tube, dark, 0, 0, 0, [R * 0.52, 0.6, R * 0.52], [H, 0, 0]);
-    for (let i = 0; i < 12; i++) for (const z of [-1, 1]) put(body, G.ball, gold, Math.cos(i * Math.PI / 6) * R * 0.68, Math.sin(i * Math.PI / 6) * R * 0.68, z * 0.28, 0.055);
-    put(body, G.box, dark, -R + 0.02, 0, 0, [0.3, 1.1, 0.36]);
-    for (const z of [-1, 1]) { put(wheel, G.ring, gold, 0, 0, z * 0.4, 0.36, [H, 0, 0]); for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4; put(wheel, G.tube, gold, Math.cos(a) * 0.2, Math.sin(a) * 0.2, z * 0.4, [0.035, 0.4, 0.035], [0, 0, a - H]); put(wheel, G.ball, gold, Math.cos(a) * 0.44, Math.sin(a) * 0.44, z * 0.4, 0.06); } put(wheel, G.tube, steel, 0, 0, z * 0.36, [0.1, 0.16, 0.1], [H, 0, 0]); }
-    for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4 + 0.39; put(bolts, G.tube, steel, Math.cos(a) * R, Math.sin(a) * R, 0, [0.075, 0.24, 0.075], [0, 0, a - H]); }
-    for (const x of [body, wheel, bolts]) still(x, { hung: true });
-    body.add(wheel, bolts);
+    const steel = mat("#b4c0d2", { metal: 0.85, rough: 0.24 }), dark = mat("#56627a", { metal: 0.8, rough: 0.35 }), gold = mat("#f0b83c", { metal: 0.8, rough: 0.22 }), R = 1.42, up = 1.5, hinge = new THREE.Group(), body = new THREE.Group(), wheel = new THREE.Group(), frame = new THREE.Group(), bolts: THREE.Object3D[] = [];
+    // The side that people come from.
+    const way = this.place.rooms[d.rooms[0]]?.vault === (d.flat ? d.y > this.place.rooms[d.rooms[0]].y : d.x > this.place.rooms[d.rooms[0]].x) ? 1 : -1, face = new THREE.Group(); face.rotation.y = way > 0 ? 0 : Math.PI; g.add(face);
+    face.userData.cell = g.userData.cell;
+    // A front of steel plates around a round hole, with rings that get smaller.
+    const hole = new THREE.Shape(); hole.moveTo(-1.95, 0); hole.lineTo(-1.95, 2.9); hole.lineTo(-1.6, 3.2); hole.lineTo(1.6, 3.2); hole.lineTo(1.95, 2.9); hole.lineTo(1.95, 0); hole.lineTo(-1.95, 0); { const r = new THREE.Path(); r.absarc(0, up, R + 0.04, 0, Math.PI * 2, true); hole.holes.push(r); }
+    const plate = new THREE.ExtrudeGeometry(hole, { depth: 0.34, bevelEnabled: true, bevelSize: 0.05, bevelThickness: 0.05, bevelSegments: 1, curveSegments: 28 }); put(frame, plate, dark, 0, 0, 0.28);
+    for (const [r, z] of [[R + 0.12, 0.66], [R - 0.12, 0.4], [R - 0.3, 0.2]]) { const t = new THREE.TorusGeometry(r, 0.08, 8, 44); put(frame, t, r > R ? gold : steel, 0, up, z); }
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; put(frame, G.half, steel, Math.cos(a) * (R + 0.32), Math.min(3.05, Math.max(0.12, up + Math.sin(a) * (R + 0.32))), 0.67, 0.07, [H, 0, 0]); }
+    put(frame, G.box, mat("#ffcf3a", { rough: 0.5 }), 0, 0.02, 1.0, [3, 0.02, 0.6]); for (let i = 0; i < 9; i++) put(frame, G.box, mat("#1c1f2b", { rough: 0.6 }), -1.32 + i * 0.33, 0.024, 1.0, [0.15, 0.024, 0.6], [0, 0.4, 0]);
+    for (const s of [-1, 1]) { put(frame, G.tube, gold, s * 2.15, 1.0, 0.5, [0.05, 0.3, 0.05]); put(frame, soft(0.2, 0.34, 0.2, 0.05), mat("#ffd592", { glow: 2.4 }), s * 2.15, 1.28, 0.5); }
+    face.add(still(frame, { hung: true }));
+    hinge.position.set(-R - 0.1, up, 0.72); face.add(hinge); body.position.set(R + 0.1, 0, -0.18); hinge.add(body);
+    for (const [r, z, m] of [[R, 0.12, steel], [R * 0.93, 0.2, dark], [R * 0.84, 0.25, steel], [R * 0.5, 0.29, dark], [R * 0.9, -0.12, dark], [R * 0.76, -0.3, steel]] as const) put(body, turned([[0, -0.1], [r - 0.03, -0.1], [r, -0.07], [r, 0.07], [r - 0.03, 0.1], [0, 0.1]], 44), m, 0, 0, z, 1, [H, 0, 0]);
+    for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; put(body, G.ball, gold, Math.cos(a) * R * 0.68, Math.sin(a) * R * 0.68, 0.35, 0.06); put(body, G.tube, steel, Math.cos(a) * R * 0.76, Math.sin(a) * R * 0.76, -0.12, [0.07, 0.42, 0.07], [H, 0, 0]); }
+    put(body, soft(0.34, 1.5, 0.3, 0.06), dark, -R - 0.02, 0, 0.08); for (const y of [-0.5, 0.5]) put(body, G.tube, gold, -R - 0.12, y, 0.1, [0.13, 0.34, 0.13]);
+    put(wheel, G.ring, gold, 0, 0, 0.52, 0.5, [H, 0, 0]); for (let i = 0; i < 5; i++) { const a = i * Math.PI * 0.4; put(wheel, G.tube, gold, Math.cos(a) * 0.27, Math.sin(a) * 0.27, 0.52, [0.045, 0.54, 0.045], [0, 0, a - H]); put(wheel, G.ball, gold, Math.cos(a) * 0.62, Math.sin(a) * 0.62, 0.52, 0.085); } put(wheel, G.tube, steel, 0, 0, 0.44, [0.14, 0.3, 0.14], [H, 0, 0]);
+    // Eight bolts, that let go one after the other.
+    for (let i = 0; i < 8; i++) { const a = H - i * Math.PI / 4, b = new THREE.Group(), m = new THREE.Group(); b.rotation.z = a; body.add(b); b.add(m); put(m, G.tube, steel, R - 0.02, 0, 0.32, [0.085, 0.5, 0.085], [0, 0, H]); put(m, soft(0.3, 0.26, 0.16, 0.04), gold, R * 0.78, 0, 0.34); still(m, { hung: true }); bolts.push(m); }
+    for (const x of [body, wheel]) still(x, { hung: true });
+    body.add(wheel);
     return { obj: g, left: hinge, right: null, wheel, bolts, kind: DOOR.VAULT, open: 0, want: 0, speed: 0, turn: 0 };
   }
 
@@ -186,17 +208,23 @@ export class Building {
     return { x, y, tones };
   }
 
-  step(dt: number, now: number, lock: (n: number) => number, shut: boolean, me: { x: number; y: number } | null): void {
+  /** For the door of the vault: how long ago it was unlocked, in seconds. */
+  private show: number[] = [];
+  /** Starts the opening of the vault at x, y. */
+  unlock(x: number, y: number): void { let best = -1, near = 9; this.place.doors.forEach((d, n) => { const far = Math.hypot(d.x + (d.flat ? 1 : 0.5) - x, d.y + (d.flat ? 0.5 : 1) - y); if (d.kind === DOOR.VAULT && far < near) { near = far; best = n; } }); if (best >= 0) this.show[best] = 0.001; }
+  step(dt: number, now: number, lock: (n: number) => number, shut: boolean, me: Clear | null, high: number): void {
+    this.movers.step(dt, me, high); this.rooms_.visible = !me?.all; for (const c of this.cameras) c.visible = !me?.all; this.phone.visible = this.fuse.visible = !me?.all; for (const g of this.gates) if (g) g.obj.visible = !me?.all;
     this.gates.forEach((g, n) => {
       if (!g) return;
       const l = lock(n);
       g.want = l > 0 ? 0 : 1;
       if (g.kind === DOOR.VAULT) {
-        // The wheel turns while somebody works at it. Then the bolts, and then the door itself.
-        g.turn += ((1 - l / 100) * 9 + g.want * 5 - g.turn) * Math.min(1, dt * 3);
-        g.wheel!.rotation.z = g.turn; g.bolts!.scale.setScalar(1 - 0.12 * Math.min(1, Math.max(0, g.turn - 9)));
-        if (!g.want) g.open = 0; else if (g.turn > 11) { g.speed += (3.1 - g.open) * 3.2 * dt - g.speed * 1.2 * dt; g.open += g.speed * dt; if (g.open > 2.85) { g.open = 2.85; g.speed *= -0.3; } }
-        g.left.rotation.y = -g.open * (g.left.userData.way as number); g.left.rotation.x = 0;
+        // The wheel turns while somebody works at it. Then every bolt lets go, it waits for a breath, and then the door swings.
+        if (this.show[n] > 0) { this.show[n] += dt; } const t = this.show[n] ?? 0, open = t > 0 || g.want ? 1 : 0;
+        g.turn += ((1 - l / 100) * 9 + open * 7 - g.turn) * Math.min(1, dt * (open ? 5 : 3)); g.wheel!.rotation.z = -g.turn;
+        g.bolts!.forEach((b, i) => { const k = open ? (t ? Math.max(0, Math.min(1, (t - 0.45 - i * 0.09) / 0.07)) : 1) : 0; b.position.x = -0.3 * k; });
+        const s = open ? (t ? Math.max(0, Math.min(1, (t - 1.35) / 1.25)) : 1) : 0; g.open = s * s * (3 - 2 * s) * 1.95 + (s > 0.9 ? Math.sin((s - 0.9) * 31) * 0.02 : 0);
+        g.left.rotation.y = -g.open;
       } else {
         g.speed += ((g.want * 1.85 - g.open) * 60 - g.speed * 7) * dt; g.open = Math.max(-0.05, g.open + g.speed * dt);
         const j = l > 0 && l < 100 ? Math.sin(now * 40) * 0.01 : 0;
@@ -205,9 +233,9 @@ export class Building {
     });
     for (const l of this.lamps) {
       // A lamp between you and the camera goes up, out of the way.
-      const near = shut || (!!me && Math.abs(me.x - l.x) < 2 && me.y - l.y < 1.4 && me.y - l.y > -3.6) ? 1 : 0; l.up += (near - l.up) * Math.min(1, dt * 5);
+      const near = shut || (!!me && me.all) || (!!me && Math.abs(me.x - l.x) < 2 && me.y - l.y < 1.4 && me.y - l.y > -3.6) ? 1 : 0; l.up += (near - l.up) * Math.min(1, dt * 5);
       l.obj.position.y = 2.75 + l.up * 5; l.obj.visible = l.up < 0.96; l.obj.rotation.set(Math.sin(now * 0.9 + l.x) * 0.03, 0, Math.cos(now * 0.7 + l.y) * 0.03);
     }
   }
-  dispose(): void { for (const f of this.free) f(); this.street.dispose(); drop(this.obj); }
+  dispose(): void { for (const f of this.free) f(); this.movers.free(); this.street.dispose(); drop(this.obj); }
 }
