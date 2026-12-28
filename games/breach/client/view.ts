@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { colorOf, COLORS, skinOf as clothesOf, TEAM_COLORS } from "../../../core/client/character.ts";
 import { software, solid } from "../../../core/client/device.ts";
 import { Effects } from "../../../core/client/effects.ts";
+import { Marks } from "../../../core/client/marks.ts";
 import { Feel } from "../../../core/client/feel.ts";
 import { clock, noiseUniform, patch } from "../../../core/client/shade.ts";
 import { Studio } from "../../../core/client/studio.ts";
@@ -60,7 +61,8 @@ export class BreachView {
   private fallen!: Fallen; private struck = new Map<string, { dx: number; dy: number; until: number }>();
   private flying = new Map<string, Flying>();
   private ghosts = new Map<string, THREE.Mesh>(); private ghost: THREE.Mesh | null = null; private ghostLook = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false }); private plate: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
-  private ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; private mark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>;
+  private marks = new Marks(this.scene);
+  private mark: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
   private way: THREE.Mesh; private spot: THREE.Mesh;
   private cavein: CaveIn;
   private left = new Map<number, number>();
@@ -111,13 +113,29 @@ export class BreachView {
     if (this.soft) this.scene.add(this.soft);
     const flat = (o: THREE.MeshBasicMaterialParameters) => new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...o });
     this.plate = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.72, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), flat({ opacity: 0.9, depthTest: false })); this.plate.renderOrder = 8; this.plate.visible = false;
-    this.ring = new THREE.Mesh(new THREE.RingGeometry(0.44, 0.51, 40).rotateX(-Math.PI / 2), flat({ opacity: 0.8 }));
-    this.mark = new THREE.Mesh(new THREE.RingGeometry(0.52, 0.62, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), flat({ opacity: 0.5, depthTest: false })); this.mark.renderOrder = 7; this.mark.visible = false;
+    // Four corners on the surface of the block. The lower edge empties with each hit.
+    this.mark = new THREE.Mesh(new THREE.PlaneGeometry(1.13, 1.13).rotateX(-Math.PI / 2), new THREE.ShaderMaterial({
+      transparent: true, depthTest: false, depthWrite: false, uniforms: { tint: { value: new THREE.Color() }, health: { value: 1 } },
+      vertexShader: `varying vec2 p;
+        void main() { p = uv * 2. - 1.; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+      fragmentShader: `varying vec2 p; uniform vec3 tint; uniform float health;
+        void main() {
+          vec2 q = abs(p);
+          float corner = max(abs(max(q.x, q.y) - .85) - .066, .49 - min(q.x, q.y));
+          float bar = health < 1. ? max(abs(p.y + .85) - .072, q.x - .43) : 1.;
+          float d = min(corner, bar), aa = max(fwidth(p.x), fwidth(p.y));
+          vec3 ink = vec3(.009, .012, .038);
+          vec3 fill = bar < corner && p.x > (health - .5) * .86 ? ink : tint;
+          gl_FragColor = vec4(mix(fill, ink, smoothstep(-aa, aa, d)), 1. - smoothstep(.055 - aa, .055 + aa, d));
+          #include <colorspace_fragment>
+        }`,
+    }));
+    this.mark.renderOrder = 7; this.mark.visible = false;
     const aim = flat({ color: "#ffffff", opacity: 0.55, depthTest: false });
     this.way = new THREE.Mesh(new THREE.PlaneGeometry(1, 0.12).rotateX(-Math.PI / 2).translate(0.5, 0, 0), aim);
     this.spot = new THREE.Mesh(new THREE.RingGeometry(0.93, 1, 40).rotateX(-Math.PI / 2), aim);
     this.way.visible = this.spot.visible = false; this.way.renderOrder = this.spot.renderOrder = 9;
-    this.scene.add(this.plate, this.ring, this.mark, this.way, this.spot, this.cavein.obj);
+    this.scene.add(this.plate, this.mark, this.way, this.spot, this.cavein.obj);
     for (const m of [this.mark, this.plate]) m.position.y = 0.05;
   }
   private cell(x: number, y: number): number { const k = this.known; return !k || x < 0 || y < 0 || x >= k.w || y >= k.h ? CELL.BEDROCK : k.cells[Math.floor(y) * k.w + Math.floor(x)]; }
@@ -125,7 +143,7 @@ export class BreachView {
   /** The map changed, or somebody edited the blocks. */
   setMap(known: Known, level: LevelDef, content: Content): void {
     this.dress(skinOf(content), content.blocks.iron.blockColor);
-    this.known = known; this.rocks = { level, content }; this.left.clear(); this.dirty = []; this.stale = this.fresh = true;
+    this.known = known; this.rocks = { level, content }; this.left.clear(); this.burning.clear(); this.dirty = []; this.stale = this.fresh = true;
     const { colors } = SKINS[this.skin!], look = this.look, rock = new THREE.Color(level.rockColor), no = new THREE.Color("#000000");
     this.stones = {};
     for (const kind of [...BLOCKS.slice(1), "keg", "unknown", "edge"]) {
@@ -347,7 +365,15 @@ export class BreachView {
     this.plate.material.color.set(at.ok ? "#7dff8a" : "#ff4a3a");
   }
   /** Marks the block that a swing would hit. */
-  setMark(at: { x: number; y: number } | null, color = "#ffffff"): void { this.mark.visible = !!at; if (at) { this.mark.position.set(at.x, 1.05, at.y); this.mark.material.color.set(color); this.mark.scale.setScalar(1.04 + Math.sin(this.now * 6) * 0.03); } }
+  setMark(i: number): void {
+    const { w, cells } = this.known!, c = cells[i];
+    this.mark.visible = !!BLOCKS[c] || c === CELL.KEG;
+    if (!this.mark.visible) return;
+    this.mark.position.set(i % w + 0.5, Math.max(0.55, this.rock.top(i)), Math.floor(i / w) + 0.5);
+    const tint = this.mark.material.uniforms.tint.value as THREE.Color;
+    tint.set(c === CELL.KEG ? "#ff4433" : c === CELL.DIRT ? "#ffe8ac" : this.rocks!.content.blocks[BLOCKS[c]].blockColor);
+    this.mark.material.uniforms.health.value = this.left.get(i) ?? 1;
+  }
   /** A line that shows where a shot goes, with a circle for how wide a bomb blows up. */
   setAim(from: { x: number; y: number }, shot: { angle: number; far: number; wide: number } | null): void {
     this.way.visible = !!shot; this.spot.visible = !!shot?.wide;
@@ -412,8 +438,11 @@ export class BreachView {
     this.rock.work(focus.x, focus.y, this.now < 0.5 ? 99 : small || software ? 1 : 3);
     const { w, h } = this.known, self = state.players.get(me), now = this.now, L = this.lamps, reach = this.at.zoom * Math.max(1, innerWidth / innerHeight) * 0.62;
     const near = (x: number, y: number, r = 4) => Math.abs(x - this.at.x) < reach + r && Math.abs(y - this.at.y) < reach + r;
-    this.ring.visible = !!self?.alive && self.inGame && !wide;
-    this.ring.position.set(focus.x, 0.04, focus.y); if (self) this.ring.material.color.set(TEAM_COLORS[self.team] ?? "#ffffff");
+    const { world, modes } = this.rocks.content, R = world.main;
+    if (self?.alive && self.inGame && !wide && state.phase === "playing" && this.show < 0.1) {
+      this.marks.ring(focus.x, focus.y, 0.54, "#fff5c9", { width: 0.08 });
+      this.marks.ring(focus.x, focus.y, 0.45, TEAM_COLORS[self.team]);
+    }
     L.begin(); if (this.blow) { L.add(this.blow.x, this.blow.y + 1.2, 7.5, WARM, 1.5); L.add(this.blow.x, this.blow.y, 3, WARM, 0.9); }
     if (!self?.alive) this.rock.you.value.z = Math.max(0, this.rock.you.value.z - dt * 6);
 
@@ -438,7 +467,7 @@ export class BreachView {
       const mine = id === me; if (mine) {
         // Something in front of you: another dwarf, or what is left of the wall.
         let hid = this.since > -1 && this.since < 7 && Math.abs(at.x - this.spotted.x) < 3; const front = this.cell(at.x, at.y + 0.75); if (front > 0 && front < 16 && front !== CELL.HAZARD) hid = true;
-        d.body.outline(TEAM_COLORS[p.team] ?? "#ffffff", hid ? 0.6 : 0); this.rock.you.value.set(at.x, at.y, Math.min(1, this.rock.you.value.z + dt * 6));
+        d.body.outline(foe ? "#ffefad" : TEAM_COLORS[p.team] ?? "#ffffff", hid || foe ? 0.6 : 0); this.rock.you.value.set(at.x, at.y, Math.min(1, this.rock.you.value.z + dt * 6));
       }
       if (p.swings !== d.swings) { if (foe && d.swings >= 0) this.slash(at.x, at.y, at.aim, p.swings % 2 ? 1 : -1, TEAM_COLORS[p.team] ?? "#ffffff"); d.swings = p.swings; }
       // Everybody carries their own light, and that is what you see coming.
@@ -457,10 +486,18 @@ export class BreachView {
       if (f.obj.visible) L.add(x, y, 1.8, this.tmp.set(TEAM_COLORS[a.team]), 0.9);
     }
     for (const [id, b] of state.bombs) {
-      const f = this.fly(id, (g) => this.look.bomb(g), dt), k = Math.min(1, f.age / b.fly), x = b.x + (b.tx - b.x) * k, y = b.y + (b.ty - b.y) * k, up = 0.14 + Math.sin(k * Math.PI) * 1.6;
+      // A throw can land in unbroken rock. Keep the fuse and warning above its surface.
+      const landing = Math.floor(b.ty) * w + Math.floor(b.tx), high = this.isFloor(landing) ? 0 : this.rock.top(landing);
+      const f = this.fly(id, (g) => this.look.bomb(g), real), k = Math.min(1, f.age / b.fly), x = b.x + (b.tx - b.x) * k, y = b.y + (b.ty - b.y) * k, up = 0.18 + high * k + Math.sin(k * Math.PI) * 1.6;
       f.obj.position.set(x, up, y); f.obj.rotation.set(k < 1 ? f.age * 9 : 0, 0, k < 1 ? f.age * 6 : 0);
       const burn = Math.max(0, f.age - b.fly), beat = Math.abs(Math.sin(burn * (8 + burn * 14))); f.obj.scale.setScalar(k < 1 ? 1.15 : 1.15 + 0.3 * beat);
       f.obj.visible = sees(x, y);
+      // Enemy bombs and your own can hurt you. Warn at the landing spot even during the throw.
+      if (f.obj.visible && sees(b.tx, b.ty) && near(b.tx, b.ty, R.bombRadius)) {
+        const danger = b.team !== self?.team || b.owner === me || modes[state.mode]?.friendlyFire;
+        if (danger) this.marks.spot(b.tx, b.ty, R.bombRadius, "#ff4935", f.age / b.fuse, { y: high, alpha: 0.83 });
+        else this.marks.ring(b.tx, b.ty, R.bombRadius, TEAM_COLORS[b.team], { y: high, width: 0.055, alpha: 0.55 });
+      }
       if (f.obj.visible) { L.add(x, y, 3.2, this.tmp.set("#ff9a3a"), 0.9 + beat * 1.1); if (Math.random() < dt * 45) this.fx.sparks(x, up + 0.35, y, 1, "#ffd27a", { speed: 1.2, up: 1.6, size: 0.05, life: 0.3 }); }
     }
     for (const [id, b] of state.sacks) {
@@ -469,8 +506,9 @@ export class BreachView {
       if (f.obj.visible) { L.add(b.x, b.y, 2.4, this.tmp.set("#5cf2d6"), 0.8 + 0.25 * Math.sin(now * 4)); if (Math.random() < dt * 2.5) this.fx.star(b.x + (Math.random() - 0.5) * 0.5, 0.3 + Math.random() * 0.4, b.y + (Math.random() - 0.5) * 0.4, 0.16, "#c8fff4", 0.35); }
     }
     for (const [i, u] of this.burning) {
-      if (now > u) { this.burning.delete(i); continue; }
+      if (now > u || this.known.cells[i] !== CELL.KEG) { this.burning.delete(i); continue; }
       const x = i % w + 0.5, y = Math.floor(i / w) + 0.5, beat = 0.5 + 0.5 * Math.sin((u - now) * -34); L.add(x, y, 4.4, this.tmp.set("#ff7a20"), 1.2 + beat * 2.2);
+      this.marks.ring(x, y, R.kegRadius, "#ff4935", { urgent: 1 });
       if (Math.random() < dt * 70) this.fx.sparks(x + 0.05, 0.95, y, 2, "#ffd27a", { speed: 2, up: 3, size: 0.06, life: 0.35 });
     }
     for (const [id, f] of this.flying) if (!state.arrows.has(id) && !state.bombs.has(id) && !state.sacks.has(id)) { trash(f.obj); this.flying.delete(id); }
@@ -532,6 +570,7 @@ export class BreachView {
     this.camera.position.set(this.at.x + jx + Math.sin(yaw) * level, back * flat, this.at.y + Math.cos(yaw) * level + jy + 0.2);
     this.camera.lookAt(this.at.x + jx, 0.2 + show * 0.7, this.at.y + jy + 0.2);
     this.feel.aim(this.camera, back); this.camera.updateMatrixWorld();
+    this.marks.draw();
     L.draw(this.renderer);
     this.studio.look(this.at.x, 0.5, this.at.y, Math.max(9, this.at.zoom * 0.95));
     this.studio.render(real);

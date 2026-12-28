@@ -4,7 +4,7 @@ import { Slot } from "../../core/shared/schema.ts";
 import { botThink, newBrain, type Brain } from "./bots.ts";
 import { BLOCKS, CELL, buildCave, built, fallen, isBuilt, isSafe, passable, teamOf, type Cave } from "./cave.ts";
 import { defaultContent } from "./library.ts";
-import { RADIUS, stepPlayer, type MoveWorld } from "./move.ts";
+import { RADIUS, stepPlayer, swingBlock, type MoveWorld } from "./move.ts";
 import { calm, crack, heldByWall, lode, schedule, type Happening } from "./events.ts";
 import { addTo, offer, pay, pileOf } from "./forge.ts";
 import { Arrow, BAG, Bomb, BreachState, Player, SPIRIT, Sack, bagOf, SYNC, pileAt, type CellsMessage, type Command, type Fx, type No, type Note } from "./schema.ts";
@@ -336,13 +336,8 @@ export class BreachSim extends Match<Player, Content, Meta> {
       hit = true;
     }
     if (hit) return;
-    // First straight ahead, and then next to that, as wide as the dwarf. So you never dig a tunnel that you don't fit in.
-    for (const side of [0, RADIUS * 0.9, -RADIUS * 0.9]) for (let d = 0.1; d <= R.swingReach; d += 0.1) {
-      const x = Math.floor(p.x + ax * d - ay * side), y = Math.floor(p.y + ay * d + ax * side), c = this.at(x, y);
-      // Only a bomb breaks a bridge, or you would lose the one you fight on.
-      if (c === CELL.FLOOR || c === CELL.HAZARD || isBuilt(c, "bridge") || teamOf(c) === p.team) continue;
-      if (this.hitCell(y * this.cave.w + x, this.power("pick", p.pick), id)) return;
-    }
+    const i = swingBlock(p, p.team, R.swingReach, this.cells, this.cave.w);
+    if (i >= 0) this.hitCell(i, this.power("pick", p.pick), id);
   }
   private shoot(x: number, y: number, a: number, team: number, owner: string, damage: number): void {
     const v = this.rules.arrowSpeed, id = `a${this.nextId++}`;
