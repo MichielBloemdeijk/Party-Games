@@ -61,7 +61,7 @@ export class Teach {
   }
   private get all(): boolean { return LESSONS.every((l) => this.done.has(l)); }
   /** The only thing to do right now, for who is here for the first time. */
-  private get first(): "walk" | "stick" | "" { return !this.done.has("walk") && this.since < 20 ? "walk" : !this.done.has("stick") && this.since < 60 ? "stick" : ""; }
+  private get first(): "walk" | "stick" | "" { return !this.done.has("walk") && this.since < 12 ? "walk" : !this.done.has("stick") && this.since < 40 ? "stick" : ""; }
   /** Whoever did it knows it. */
   learn(what: Lesson | "bridge"): void {
     if (this.done.has(what)) return;
