@@ -11,7 +11,7 @@ import { parseArgs } from "node:util";
 import express from "express";
 import type { Overview } from "../shared/game.ts";
 import { isOwnPage, isThisPc, publicUrl, tunnel } from "./address.ts";
-import { ROOT, pick } from "./games.ts";
+import { ROOT, pick, tables } from "./games.ts";
 import { History } from "./history.ts";
 import { LookStore, mayPick } from "./looks.ts";
 import { playerId } from "./player.ts";
@@ -61,7 +61,8 @@ process.env.JOIN_URL = publicUrl(port);
 const history = new History(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), serving ? "history.db" : "history-dev.db"));
 const looks = new LookStore(join(process.env.SAVE_DIR ?? join(ROOT, "saves"), "looks.json"), games);
 const hosts: Map<string, WorkerHost> = new Map(games.map((id) => [id, new WorkerHost(id, (r) => history.add(r), (m) => pass(m))]));
-const pass = passOn(hosts);
+// A table runs in the process of its game.
+const pass = passOn({ get: (id) => hosts.get(tables[id] ?? id) });
 
 /** /play/flare/matchmake/… belongs to Flare, which knows it as /matchmake/… */
 function route(url = ""): { host: WorkerHost; path: string } | null {

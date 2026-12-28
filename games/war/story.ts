@@ -1,4 +1,5 @@
-import { gameAwards, handOut, some, times, type Prize, type Story as AnyStory } from "../../core/shared/story.ts";
+import type { FinaleState } from "./finale.ts";
+import { STEP, gameAwards, handOut, some, times, type Prize, type Story as AnyStory } from "../../core/shared/story.ts";
 
 export { STEP, count, sumsOf, type Prize } from "../../core/shared/story.ts";
 
@@ -33,5 +34,22 @@ export function prizes(s: Story, who: string[], hoardOf: (id: string) => number,
     ["🪰", "Never sits still", (id) => c(id).sent, 15, (v) => `Sent ships ${times(v)} in the last battle.`],
     ["🕊️", "Pacifist", (id) => (c(id).taken ? 0 : 1), 1, () => "Never took a planet from anybody."],
     usual.average,
+  ], nameOf);
+}
+
+/** Prizes after a battle without a war. `sideOf` says for which side somebody fought. */
+export function battlePrizes(s: Story, who: string[], f: Pick<FinaleState, "winner">, sideOf: (id: string) => number, nameOf: (game: string) => string): Prize[] {
+  const usual = gameAwards(s), sent = (id: string) => s.counts[s.ids.indexOf(id)]?.sent ?? 0, end = s.crowns.at(-1) ?? [], turn = s.crowns[Math.floor((s.acts[1] ?? 0) / STEP)] ?? end;
+  // How many sides were ahead: 0 is the best place.
+  const rank = (at: number[], id: string) => at.filter((v) => v > (at[sideOf(id)] ?? 0)).length, last = end.length - 1;
+  return handOut(s, who, [
+    ["👑", "The last one laughing", (id) => (sideOf(id) === f.winner ? 1 : 0), 1, (_v, id) => `Won the battle with ${some(Math.round(end[sideOf(id)] ?? 0), "crown")}.`],
+    ["🚀", "From the back", (id) => rank(turn, id) - rank(end, id), 2, (v) => `Overtook ${some(v, "other")} after the first act.`],
+    ["🎈", "Peaked too early", (id) => rank(end, id) - rank(turn, id), 2, (v) => `Lost ${some(v, "place")} after the first act.`],
+    ["🥈", "Always almost", (id) => (rank(end, id) === 1 ? 1 : 0), 1, (_v, id) => `Only ${some(Math.max(1, Math.round((end[f.winner] ?? 0) - (end[sideOf(id)] ?? 0))), "crown")} short.`],
+    ["🪰", "Never sits still", sent, 15, (v) => `Sent ships ${times(v)}.`],
+    ["🛋️", "Trusted the process", (id) => (sent(id) < 4 ? 4 - sent(id) : 0), 1, (_v, id) => (sent(id) ? `Sent ships only ${times(sent(id))}.` : "Sent no ships at all, and just watched.")],
+    ["🕳️", "Black hole snack", (id) => (last > 1 && rank(end, id) === last ? 1 : 0), 1, () => "Finished last. The black hole says thanks."],
+    usual.winner, usual.loser, usual.average,
   ], nameOf);
 }

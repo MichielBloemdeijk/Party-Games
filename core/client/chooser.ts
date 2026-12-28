@@ -40,7 +40,7 @@ const share = el("div", { className: "share" });
 $("chooser").append(art,
   el("header", {}, el("strong", {}, "Party Games"), el("label", {}, "Your name", name)),
   el("section", {}, status, title, about, join),
-  el("footer", {}, el("button", { onclick: () => { gallery.showModal(); chime(true); } }, "All games"),
+  el("footer", {}, ...ids.filter((id) => GAMES[id].table).map((id) => el("button", { onclick: () => { location.href = GAMES[id].href; } }, GAMES[id].name)), el("button", { onclick: () => { gallery.showModal(); chime(true); } }, "All games"),
     el("button", { onclick: () => { location.href = "/looks"; } }, "Looks"), share), gallery);
 
 let address = "";

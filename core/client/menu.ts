@@ -98,7 +98,12 @@ export class Menu {
     const part = (id: string) => (this.parts[id] = { box: el("div", { className: `part ${id}` }), key: "" }).box;
     this.root.append(
       el("section", { className: "you" }, part("style"), this.preview.modern, this.preview.retro, input, codeBox(), part("colors"), part("skins"), part("classes"), ...(opts.extra ?? [])),
-      el("section", { className: "mid" }, part("games"), el("h1", {}, GAMES[opts.game].name), part("join"), ...accelerationHint(), part("last"), el("div", { className: "gap" }), part("players"), part("go")),
+      el("section", { className: "mid" },
+        el("div", { className: "lobby" },
+          el("div", { className: "title" }, el("h1", {}, GAMES[opts.game].name),
+            el("details", { className: "game-picker" }, el("summary", {}, "Games"), part("games"))),
+          part("join"), ...accelerationHint(), part("last"), part("players")),
+        part("go")),
       el("section", { className: "match" }, part("rules")),
     );
     const poll = async () => {
@@ -197,7 +202,8 @@ export class Menu {
         return out;
       }
       if (self.host) return [big("Start match", () => act.match({ start: true })), guests.length ? `${ready} of ${guests.length} ${guests.length === 1 ? "friend" : "friends"} ready` : "You can start alone against bots"];
-      return [big(self.ready ? "Ready" : "I'm ready", () => act.profile({ ready: !self.ready }), self.ready), `Waiting for ${people.find((p) => p.host)?.name ?? "the host"} to start`, ...claim];
+      return [el("div", { className: "ready-actions" }, big(self.ready ? "Ready" : "I'm ready", () => act.profile({ ready: !self.ready }), self.ready), ...claim),
+        `Waiting for ${people.find((p) => p.host)?.name ?? "the host"} to start`];
     });
 
     // ---- match settings: the host picks, everyone else sees the choice
