@@ -107,7 +107,7 @@ export class Blanket extends Mini {
   }
 
   /** The door: a creak, light, and dark again. Sometimes it opens once more right after closing, for whoever was too happy. Later she walks along the bed. */
-  private again = false;
+  private twice = false;
   private visits(dt: number): void {
     const S = this.sim, B = this.B, s = this.s, g = this.guest, late = Math.min(1, s.timer / B.time);
     s.clock -= dt; this.since += dt;
@@ -117,11 +117,11 @@ export class Blanket extends Mini {
     }
     if (s.clock > 0) return;
     s.beat = s.beat === DARK ? CREAK : s.beat === CREAK ? LIGHT : DARK;
-    if (s.beat === DARK) { this.again = !this.again && !g.n && this.visit > 1 && this.rng() < B.again; g.n = 0; g.x = 0; }
-    if (s.beat === LIGHT) { this.visit++; this.way = this.rng() < 0.5 ? -1 : 1; g.x = 0; g.n = s.timer > B.walkFrom && !this.again && this.order.length > 2 ? 1 : 0; }
+    if (s.beat === DARK) { this.twice = !this.twice && !g.n && this.visit > 1 && this.rng() < B.again; g.n = 0; g.x = 0; }
+    if (s.beat === LIGHT) { this.visit++; this.way = this.rng() < 0.5 ? -1 : 1; g.x = 0; g.n = s.timer > B.walkFrom && !this.twice && this.order.length > 2 ? 1 : 0; }
     if (s.beat === CREAK) for (const id of this.order) this.nerve.set(id, this.rng());
     const dark = B.dark + (B.darkEnd - B.dark) * late;
-    s.clock = s.beat === DARK ? (this.again ? 0.8 + this.rng() * 0.5 : dark * (0.65 + this.rng() * 0.7)) : s.beat === CREAK ? B.creak * (this.again ? 0.65 : 0.7 + this.rng() * 0.7) : g.n ? B.walk : B.light * (0.8 + this.rng() * 0.4);
+    s.clock = s.beat === DARK ? (this.twice ? 0.8 + this.rng() * 0.5 : dark * (0.65 + this.rng() * 0.7)) : s.beat === CREAK ? B.creak * (this.twice ? 0.65 : 0.7 + this.rng() * 0.7) : g.n ? B.walk : B.light * (0.8 + this.rng() * 0.4);
     this.since = 0; this.caught.clear();
     S.do(s.beat === CREAK ? "creak" : s.beat === LIGHT ? "light" : "dark", "", 0, 0, 0, g.n);
   }

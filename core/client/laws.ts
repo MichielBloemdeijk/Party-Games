@@ -1,7 +1,7 @@
 import type { Room } from "@colyseus/sdk";
 import { Vector3, type Camera } from "three";
 import { RULES, type LawEvent, type LawMessage, type LawNews } from "../shared/lawbook.ts";
-import { LAWS } from "../shared/laws.ts";
+import { LAWS, type SignedLaw } from "../shared/laws.ts";
 
 import { colorOf } from "./character.ts";
 import { el, setText } from "./dom.ts";
@@ -51,6 +51,9 @@ export class LawScreen {
   private where: Where = () => null;
   private judging: Judge | null = null;
   private pass: HTMLElement | null = null;
+
+  /** What was decreed, for the card before the start. */
+  get written(): readonly SignedLaw[] { return this.news.written; }
 
   constructor(room: Room, me: string, laws: string[]) {
     this.room = room; this.me = me; this.on = new Set(laws);

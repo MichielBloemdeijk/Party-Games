@@ -14,7 +14,7 @@ import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { BACK, FOOT, HEAD, HIGH, TALL, UP, WALL, bedroom, cat, nightView } from "./bedroom.ts";
 import { Framing, openPart, type Part } from "./frame.ts";
 import { Granny } from "./granny.ts";
-import { limbs } from "./limbs.ts";
+import { limbs } from "./hands.ts";
 import { moonbeams } from "./museum.ts";
 import { night } from "./nightsounds.ts";
 import { Quilt, type Sleeper } from "./quilt.ts";

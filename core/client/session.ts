@@ -1,5 +1,6 @@
 import { Client, type Room } from "@colyseus/sdk";
 import type { MatchMode, MatchPlayer, MatchState, Profile } from "../shared/match.ts";
+import type { SignedLaw } from "../shared/laws.ts";
 import { REPLACED } from "../shared/config.ts";
 import { ROUND_OVER, type Stake } from "../shared/round.ts";
 import type { ContentOp } from "../shared/store.ts";
@@ -44,6 +45,13 @@ export function stakeOf(): Stake | null {
   if (!round || parent === window) return null;
   try { return (parent as unknown as { partyStake?: Stake | null }).partyStake ?? null; } catch { return null; }
 }
+let current: { room: Room; state: AnyState; me: string } | null = null;
+/** Before the start: you have read it, and want to begin. The match starts as soon as everybody said so. */
+export const sayReady = (): void => { current?.room.send("profile", { ready: true } satisfies Profile); };
+/** Is somebody ready to begin? Computer players always are. */
+export const isReady = (id: string): boolean => { const p = current?.state.players.get(id); return !!p && (p.bot || p.ready); };
+/** The laws of this round with who wrote them, as soon as the server told. They are in LAWS of core/shared/laws.ts. */
+export const lawsNow = (): readonly SignedLaw[] => screen?.written ?? [];
 /** The page around this one takes over again. */
 export const roundOver = (): void => { parent.postMessage(ROUND_OVER, location.origin); };
 
@@ -134,6 +142,7 @@ export class Session<S extends object, C extends object> {
     this.room = room;
     this.state = room.state as unknown as S;
     this.me = me;
+    current = { room, state: this.any, me };
     if (laws.some((l) => l)) screen = new LawScreen(room, me, laws);
     room.onMessage("toast", (t: string) => toast(t));
   }
