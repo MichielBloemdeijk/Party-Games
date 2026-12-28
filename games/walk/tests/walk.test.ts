@@ -60,12 +60,12 @@ describe("walking", () => {
     expect(good).toBeGreaterThan(none + 3);
     expect(good).toBeGreaterThan(mad + 3);
   });
-  it("arm in arm the strong one pulls the tired one along, and gets a heart for it", () => {
-    const { ann, bob, run } = pair();
+  it("arm in arm the strong one pulls the tired one along, and gets a heart for it when the bus is close", () => {
+    const { sim, ann, bob, run } = pair();
     bob.x = ann.x; bob.y = ann.y + 1; bob.legs = 15; bob.hearts = ann.hearts = 0;
     run(DT * 2, { ann: { c: true } });
     expect([ann.arm, bob.arm]).toEqual(["bob", "ann"]);
-    run(12, { ann: { my: -0.3 }, bob: { my: -0.3 } });
+    for (let t = 0; t < 12; t += DT) { sim.calm = 9; sim.state.bus = Math.min(ann.x, bob.x) - 6; run(DT / 2, { ann: { my: -0.3 }, bob: { my: -0.3 } }); }
     expect(ann.arm).toBe("bob");
     expect(bob.legs).toBeGreaterThan(15);
     expect(ann.hearts).toBe(1);
@@ -81,14 +81,19 @@ describe("walking", () => {
     expect([...sim.state.things.values()].some((t) => t.kind === "water" && Math.abs(t.x - bob.x) < 3)).toBe(true);
     expect(offer(sim.state, "bob", bob, sim.W).c).toBe("");
   });
-  it("helping somebody up is a heart, and with a heart the driver looks away", () => {
+  it("helping somebody up right in front of the bus is a heart, and with a heart the driver looks away", () => {
     const { sim, ann, bob, run } = pair();
     bob.x = ann.x + 0.5; bob.y = ann.y + 1;
     sim.fall("bob", 1);
     run(0.6);
-    bob.x = ann.x + 1; bob.y = ann.y + 1;
+    bob.x = ann.x + 1; bob.y = ann.y + 1; ann.legs = 50;
     run(DT * 2, { ann: { a: true } });
     expect(bob.down).toBe(0);
+    // Far away from the bus it only gives you new legs.
+    expect(ann.hearts).toBe(0); expect(ann.legs).toBeGreaterThan(54);
+    sim.loose("ann"); sim.meta.get("ann")!.thanks.clear(); sim.fall("bob", 1); run(0.6);
+    bob.x = ann.x + 1; bob.y = ann.y + 1; sim.state.bus = ann.x - 6;
+    run(DT * 2, { ann: { a: true } });
     expect(ann.hearts).toBe(1);
     sim.state.bus = ann.x;
     run(DT * 2);
@@ -146,7 +151,7 @@ describe("people who come and go", () => {
 });
 
 const orders = (n: number) => Array.from({ length: n }, (_, i) => i + 1);
-describe.each([["dash", 100, 235], ["short", 150, 390]] as const)("%s", (mode, from, to) => {
+describe.each([["dash", 60, 235], ["short", 120, 390]] as const)("%s", (mode, from, to) => {
   it.each([2, 3, 5, 8, 12])("with %i people ends in time, with everybody in order", (n) => {
     for (let i = 0; i < 3; i++) {
       const r = playMatch(content, mode, Object.keys(content.levels)[i % 3], 10 * n + i, people(n), 1 / 30);
@@ -166,6 +171,26 @@ describe.each([["dash", 100, 235], ["short", 150, 390]] as const)("%s", (mode, f
     for (const l of info.rounds.dash.laws) game.laws![l]?.(c);
     expect(playMatch(c, mode, "coast", 4, people(8), 1 / 30).seconds).toBeLessThan(to);
   }, 40_000);
+});
+
+describe("the driver hunts", () => {
+  it("honks before he comes, and gets close behind the last one", () => {
+    const { sim, ann, bob, run } = pair(); let honk = -1, close = 99, at = 0;
+    for (let t = 0; t < 24 && close > 3.5; t += DT) { ann.legs = bob.legs = 100; run(DT, { ann: { my: -0.5 }, bob: { my: -0.5 } }); at = t; if (sim.state.hunt > 0 && honk < 0) { honk = t; expect(["ann", "bob"]).toContain(sim.state.prey); } close = Math.min(close, Math.min(ann.x, bob.x) - sim.state.bus); }
+    expect(honk).toBeGreaterThan(5); expect(close).toBeLessThan(3.5); expect(at - honk).toBeGreaterThan(content.bus.main.honk);
+  });
+  it("whoever has legs left gets away from him", () => {
+    const { sim, ann, bob, run } = pair(); let chased = false;
+    for (let t = 0; t < 20; t += DT) { const go = sim.state.hunt > 0 ? -1 : -0.35; chased ||= sim.state.hunt > 2; run(DT, { ann: { my: go, mx: ann.tilt }, bob: { my: go, mx: bob.tilt } }); }
+    expect(chased).toBe(true); expect([ann.cards, bob.cards]).toEqual([0, 0]);
+  });
+  it("in the last stretch your hearts still count, and he does not stop any more", () => {
+    const { sim, ann, bob, run } = pair(), W = content.world.main, start = sim.finish - sim.mode.stretch;
+    ann.x = start + 12; bob.x = start + 30; ann.cards = 1; ann.legs = bob.legs = 100; sim.state.bus = start + 2; run(DT * 3);
+    expect(sim.last).toBe(true); sim.state.bus = ann.x; run(DT);
+    expect([ann.alive, ann.cards]).toEqual([true, 2]);
+    run(0.6); expect(sim.state.busV).toBeGreaterThan(W.pace * 0.5);
+  });
 });
 
 describe("on the way", () => {

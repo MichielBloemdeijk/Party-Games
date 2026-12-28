@@ -23,14 +23,16 @@ export type Plays = keyof typeof HEARTS | string;
 
 /** Plays one match. `how` says for everybody what kind of person it is, or which trick it uses. */
 export function playMatch(content: Content, mode: string, level: string, seed: number, how: { plays: Plays; skill: string }[], DT = 1 / 60) {
-  const sim = new WalkSim({ content, rng: rngFrom(seed) }), s = sim.state, rng = rngFrom(seed + 1), outs: number[] = [], seen: Record<string, number> = {};
-  (sim as { emit: unknown }).emit = (f: { k: string; what?: string }) => { const k = f.what ?? f.k; seen[k] = (seen[k] ?? 0) + 1; if (f.k === "out") outs.push(Math.round(sim.clock)); };
+  const sim = new WalkSim({ content, rng: rngFrom(seed) }), s = sim.state, rng = rngFrom(seed + 1), outs: number[] = [], warned: number[] = [], seen: Record<string, number> = {};
+  (sim as { emit: unknown }).emit = (f: { k: string; what?: string }) => { const k = f.what ?? f.k; seen[k] = (seen[k] ?? 0) + 1; if (f.k === "out") outs.push(Math.round(sim.clock)); else if (f.k === "card" || f.k === "spared") warned.push(sim.clock); };
   sim.setBots(0); sim.toLobby(); sim.setMode(mode); sim.setLevel(level);
   const ids = how.map((_, i) => { sim.addPlayer(`f${i}`, `F${i}`); return `f${i}`; });
   const brains = how.map((h) => { const b = newBrain(rng); b.kind = (HEARTS as Record<string, number>)[h.plays] ?? 0.5; return b; });
   let result: MatchResult | undefined;
   sim.onResult = (r) => { result = r; };
   sim.startMatch();
+  /** How many people still walk when the last stretch begins. */
+  let left = -1;
   let seconds = 0;
   for (; !result && seconds < 2400; seconds += DT) {
     ids.forEach((id, i) => {
@@ -43,8 +45,9 @@ export function playMatch(content: Content, mode: string, level: string, seed: n
       b.a = b.hold && b.a; b.b = b.c = false;
     });
     sim.tick(DT);
+    if (left < 0 && sim.last) left = sim.up().length;
   }
-  return { sim, result, ids, seconds: result?.seconds ?? seconds, outs, seen, places: ids.map((id) => result?.players.find((p) => p.id === id)?.place ?? 0) };
+  return { sim, warned, left, result, ids, seconds: result?.seconds ?? seconds, outs, seen, places: ids.map((id) => result?.players.find((p) => p.id === id)?.place ?? 0) };
 }
 
 /** Simulated matches for `npm run arena walk <mode>`. */

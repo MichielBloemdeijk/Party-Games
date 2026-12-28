@@ -21,7 +21,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
     coast: { name: "Seagull Road", plants: "coast", moments: "hill,bridge,bridge,tunnel,storm,storm,fork,gap,piano,cows,rain,crossing,station,kebab,bike", skyColor: "#4a4a86", glowColor: "#ff8a78", sunColor: "#ffc6a0", grassColor: "#8b8a5c", roadColor: "#66606c", treeColor: "#54684f" },
   },
   modes: {
-    evening: { ...walk, name: "The Whole Way Home", about: "The bus drives behind you. Three warnings and you have to get on. A quarter of an hour, and at a bus stop somebody gets off again." },
+    evening: { ...walk, name: "The Whole Way Home", about: "The bus drives behind you. Three warnings and you have to get on. A quarter of an hour, and at a bus stop somebody gets off again.", left: 4 },
     short: { ...walk, name: "Around the Block", about: "Five minutes. Three warnings and you are on the bus. Whoever still walks at the end races to the snack bar.", parts: 7, stops: 4, back: false, stretch: 220, faster: 0.24 },
     dash: { ...walk, name: "One More Street", about: "Three minutes, two warnings. The round for a war.", parts: 4, stops: 0, back: false, warnings: 2, stretch: 180, faster: 0.2 },
   },

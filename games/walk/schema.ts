@@ -67,6 +67,8 @@ export const WalkState = schema({
   bus: t.float64().default(-20), // its front
   busV: t.float32().default(0),
   angry: t.float32().default(0), // seconds that the driver is furious
+  hunt: t.float32().default(0), // the driver has honked: seconds since then, 0 when nothing is going on
+  prey: t.string().default(""), // who is last while it does
   wind: t.float32().default(0), // the gust that blows now
   gust: t.float32().default(0), // the next one: seconds until it comes, negative from the right
   botLevel: t.string().default("normal"),

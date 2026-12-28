@@ -96,6 +96,10 @@ export function think(sim: WalkSim, id: string, p: Player, b: Brain, skill: numb
   const want = Math.max(6 + b.bold * 5 + (1 - skill) * 2, Math.min(13 + b.bold * 9, mean + (b.bold - 0.45) * 7 - s.bus)), end = finish(s.route, W, sim.mode) - p.x;
   b.my = -clamp((want - gap) * 0.16 + (s.busV / W.pace - W.stroll) * 1.35, 0, 1);
   if (p.legs < 25 && gap > 6) b.my *= 0.45;
+  // Never be the last one when the driver comes. Ahead of a few others you can save your legs.
+  const slower = others.filter(([, q]) => q.x < p.x - 0.4).length;
+  if (s.hunt > 0) b.my = slower === 0 || gap < 4 ? -1 : slower === 1 ? -0.75 : -clamp(0.3 + (7 - gap) * 0.1, 0.12, 0.7);
+  else if (slower === 0 && others.length && p.legs > 18) b.my = Math.min(b.my, -0.3 - 0.35 * skill);
   if (gap < 5) b.my = -1;
   if (sim.last) b.my = end < 60 || p.legs > 30 + end * 0.35 || gap < 5 ? -1 : -clamp((s.busV / W.pace) - W.stroll + 0.25, 0, 1);
   if (at.kind === "stop" && within(at, "stop", W) && p.legs < 92 && gap > 7 + (1 - skill) * 3) b.my = 1;

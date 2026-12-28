@@ -51,7 +51,7 @@ export function step(p: Mover, cmd: Command, G: Ground, dt: number): void {
   if (p.down > 0) { if (p.z <= 0.02) p.down = Math.max(0, p.down - dt); p.tilt = 0; p.groove = 0; }
 
   // ---- speed
-  const steep = slope(G.route, W, p.x), strength = 0.6 + 0.4 * Math.min(1, p.legs / 22), wet = within(s, "mud", W) && Math.abs(p.y - dry(G.seed, W, s.u)) > 1.05;
+  const steep = slope(G.route, W, p.x), strength = 0.62 + 0.38 * Math.min(1, p.legs / 60), wet = within(s, "mud", W) && Math.abs(p.y - dry(G.seed, W, s.u)) > 1.05;
   const lane = p.y > LANE - 0.2 && within(s, "gap", W), edge = Math.abs(p.y) > W.half && !lane && !(p.y > 0 && within(s, "station", W));
   const most = W.pace * W.top * strength * (1 - 0.32 * p.load) * (1 + 0.012 * p.groove), stroll = W.pace * W.stroll * Math.min(1, strength + 0.08);
   let want = up ? 0 : (stroll + ahead * Math.max(0, most - stroll)) * (1 - back);
