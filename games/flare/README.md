@@ -19,7 +19,7 @@ Your fleet attacks with its strength plus any card bonus. The strongest nearby f
 
 Everything works by mouse and by touch. Drag to move the map, scroll or pinch to zoom, click an empty place to cancel. The galaxy button shows the whole map. The fleet button jumps to your next fleet and counts how many still have a move. The menu is in the corner. The keys are optional: 1-8 build, Z undo, Space next fleet, Enter done, C whole galaxy, X cancel, H how to play.
 
-**Reading the shop.** Hover, focus or tap an item to see what it does, even when it costs too much. Selecting it highlights the systems where it can go. The energy panel shows your balance and the change per round. In modes with upkeep it also shows income, upkeep, mines built and open mine sites. Tap the green swirl for the storm rules.
+**Reading the shop.** Hover, focus or tap an item to see what it does, even when it costs too much. Selecting it highlights the systems where it can go. The energy panel shows your balance and the change per round. It shows income, upkeep, mines built and open mine sites in every mode. Tap the green swirl for the storm rules.
 
 ## Burning suns, and why
 
@@ -27,7 +27,8 @@ Everything works by mouse and by touch. Drag to move the map, scroll or pinch to
 - **The first sun swells in free space**, close to as many empires as possible. Everybody sees what a burst does, and nobody is punished for a good first turn.
 - **The last round still matters** (`doubts` and `doubtful`). Without the flickering suns the leader at the start of the last round won 63% with four empires, and with them less than 60%. They pick any empire, large or small: when they prefer the largest, leading with nine empires is worth very little: 28% instead of 46%.
 - **Nobody is ever out.** A Capital can't burn. Whoever loses it gets another one, with a fleet. Every star counts for your place.
-- There is no upkeep, there are no storms, and there are only three things to buy. The other modes have the full game.
+- Burning Suns and Burning Sides charge 1, 3, 7 and 12 energy per round for fleet strengths 1 through 4. These shorter matches use half the standard fleet upkeep, rounded up. Shields and mines each cost 1 per round. There are no storms.
+- Select a fleet or buy one and look for twin rings. The merge label shows both strengths, the new strength and the new cost. Two single fleets cost 2 per round together. Merging them makes one strength-2 fleet costing 3 per round. Undo restores the previous bill. Keep enough energy for next round or you lose all fleets.
 - All these numbers are under Nova in the console. `npx tsx games/flare/training/suns.ts` plays matches of computer players and says how often the leader at each moment also wins:
 
 | Empires | After 1/3 | After 1/2 | After 2/3 | After 5/6 | Start of the last round |
@@ -55,7 +56,7 @@ Flare in a War is also Burning Suns, in ten rounds.
 - Systems connected to your Capital earn energy. Each planet has room for one improvement, which then orbits the star: mining world, shield world, fortress world or hypergate.
 - Narrow Lanes keeps an alternate route around every system. A single blocked star cannot cut the galaxy in two.
 - In Last Empire you start with 14 energy. Blue giants earn 3 per round. Fleets of strength 1 to 4 cost 10, 20, 30 and 40, with upkeep of 2, 6, 14 and 24. If you cannot pay, you lose every fleet. Losing your Capital costs all your energy. You get a replacement Capital if you still have two connected systems.
-- A mine costs 12 energy plus 2 per existing mine and adds 4 income per round. There is room for one mine per system. Start at the Capital or an adjacent system and expand along lanes from existing mines. Four mines and your seven starting systems can support a Dreadnought with 1 energy to spare if you have no other upkeep.
+- A mine costs 12 energy plus 2 per existing mine and produces 5 energy per round with 1 upkeep, for a net gain of 4. There is room for one mine per system. Start at the Capital or an adjacent system and expand along lanes from existing mines. Four mines and your seven starting systems can support a Dreadnought with 1 energy to spare if you have no other upkeep.
 - Shields and fortresses protect your systems up to 2 lanes away, cost 10 and 20, and are destroyed when captured. That is cheaper and wider than towers in Antiyoy, because a system has about 3 lanes and not 6 neighbours. With the original numbers, bots that built them won less.
 - Green swirls are storms. They block income until a fleet clears them for 3 energy. Spread stops when storms cover 12% of the map by default. Wrecks can still become storms after a round. The settings are under World.
 - Factions are off. Turn them on in the console under World. The Guild pays 15% less for mines. The separate campaign idea still saves a quarter.

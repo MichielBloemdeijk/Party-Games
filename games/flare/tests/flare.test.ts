@@ -256,7 +256,9 @@ test("a mining world earns a fixed amount, and the next one costs more", () => {
   put(1, at(-4)); put(1, at(-3));
   const before = budget(sim.world, 1, powerCache(sim.world)(1)).income;
   put(1, at(-4), { build: BUILD.MINE });
-  expect(budget(sim.world, 1, powerCache(sim.world)(1)).income).toBe(before + 4);
+  const bill = budget(sim.world, 1, powerCache(sim.world)(1));
+  expect(bill.income).toBe(before + 5);
+  expect(bill.upkeep).toBe(1);
   expect([costOf(sim.world, 1, "mine"), costOf(sim.world, 2, "mine")]).toEqual([14, 12]);
   expect(defence(sim.world, at(-4), powerCache(sim.world)(1))).toBe(1);
 });

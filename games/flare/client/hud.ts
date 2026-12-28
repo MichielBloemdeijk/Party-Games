@@ -38,7 +38,7 @@ export interface Campaigning {
   wonder: { cost: Record<Kind, number>; can: boolean; on: boolean } | null;
 }
 /** Something that floats above the map. */
-export interface Label { key: string; kind: Option["kind"] | "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean; /** Also when it is out of view, at the edge of the screen. */ edge?: boolean; /** The sum of an attack: yours, theirs, their colour, and whether all of it is shown. */ sum?: { mine: Why; wall: Why; color: string; open: boolean } }
+export interface Label { key: string; bill?: { label: string; cost: number }; kind: Option["kind"] | "bill" | "sun" | "go" | "risk" | "burn" | "wall" | "danger" | "fire" | "safe" | "cold"; at: number; high?: number; /** A number next to the symbol. */ n?: number; hot?: boolean; /** Only in your plan. */ ghost?: boolean; /** Also when it is out of view, at the edge of the screen. */ edge?: boolean; /** The sum of an attack: yours, theirs, their colour, and whether all of it is shown. */ sum?: { mine: Why; wall: Why; color: string; open: boolean } }
 /** 2 ships + 1 shield: symbols with numbers. */
 const sum = (w: Why, defends: boolean): HTMLElement => el("u", {}, ...w.flatMap(([k, n], i) => { const r = REASONS[k]; return [...(i ? [el("i", {}, n < 0 ? "\u2212" : "+")] : []), el("span", { className: k }, r === "crown" ? sign("crown") : drawn(k === "card" && defends ? "shield" : r), String(Math.abs(n)))]; }));
 
@@ -49,14 +49,14 @@ const FINGER = [
 export const HELP_SUNS: HelpPart[] = [
   ["How to play", [
     `<span class="finger">Tap</span><span class="key">Click</span> one of your fleets, and then a star that lights up. Blue giants give extra energy. Nebulas are easier to defend but give no energy.`,
-    "A bolt shows energy per round. Two ships show the strength after joining. A question mark warns of a race, a flame of a burst this round. A red shield shows enemy defence.",
+    "A bolt shows energy per round. Twin rings mark a merge. The label shows the new strength and upkeep. A question mark warns of a race, a flame of a burst this round. A red shield shows enemy defence.",
     "Spend energy on new fleets, mines and shields. Then press Done.",
     "Everybody plans in secret. When all are done, it all happens at once, and you see it as a film.",
     "Whoever has the most stars wins. Energy breaks a tie.",
   ]],
   ["Fights", [
     "Defence wins ties. If the strongest attackers tie, they turn back and lose 1 strength, down to a minimum of 1.",
-    "Two of your fleets in the same place become one stronger fleet, up to 4.",
+    "Two fleets on one star merge, up to strength 4. Only the merged fleet pays upkeep. If you cannot pay, you lose your fleets.",
     "Your fleets also protect the stars next to them. A shield does that too.",
     "If you take somebody's Capital, you also take half of their energy. They get a new Capital somewhere else.",
   ]],
@@ -72,7 +72,7 @@ export const HELP_SUNS: HelpPart[] = [
 export const HELP: HelpPart[] = [
   ["How to play", [
     "Every light is a star system. Fleets, supplies and protection only travel along the lanes between them.",
-    "Systems connected to your Capital earn energy each round. Fleets, shields and gates cost upkeep.",
+    "Systems connected to your Capital earn energy each round. Fleets, mines, defences and gates cost upkeep.",
     `<span class="finger">Tap</span><span class="key">Click</span> a fleet, then a marked system. Fleets cross your own space and can enter one new system.`,
     "Fly two fleets together to join them, to at most strength 4.",
     "Each planet has room for one improvement. Build one mine per system, starting at your Capital or next to it. Expand along lanes from existing mines. Each mine raises the next price. Shields and fortresses protect their own system and the ones around it.",
@@ -180,17 +180,24 @@ export class FlareHud {
       used.add(l.key);
       let b = this.labels.get(l.key);
       if (!b) { b = { box: el("div"), key: "" }; root.append(b.box); this.labels.set(l.key, b); }
-      const v = l.sum, key = `${l.kind}${l.n ?? ""}${l.hot}${l.ghost}${v ? `${v.color}${v.open}${v.mine}|${v.wall}` : ""}`;
+      const v = l.sum, key = `${l.kind}:${l.bill?.label ?? ""}:${l.bill?.cost ?? ""}:${l.n ?? ""}${l.hot}${l.ghost}${v ? `${v.color}${v.open}${v.mine}|${v.wall}` : ""}`;
       if (b.key !== key) {
         b.key = key;
         const option = CHOICES[l.kind];
         b.box.className = `fl-mark ${l.kind}${option ? " choice" : ""}${l.hot ? " hot" : ""}${l.ghost ? " ghost" : ""}`;
         const pic: Drawn = option ?? (l.kind === "sun" || l.kind === "burn" || l.kind === "fire" ? "flame" : l.kind === "cold" ? "snow" : l.kind === "go" ? "check" : l.kind === "risk" ? "ask" : "shield");
         const number = l.n === undefined ? "" : l.kind === "earn" && l.n ? signed(l.n) : l.n === DOUBT ? "?" : String(l.n);
-        b.box.replaceChildren(el("div", {}, l.kind === "danger" ? sign("skull") : drawn(pic), ...(v ? [el("b", {}, String(total(v.mine))), el("em", {}, total(v.mine) > total(v.wall) ? ">" : total(v.mine) < total(v.wall) ? "<" : "="), el("b", { className: "foe" }, String(total(v.wall)))] : number ? [el("b", {}, number)] : []), ...(v?.open ? [el("div", { className: "sum" }, sum(v.mine, false), el("em", {}, "vs"), sum(v.wall, true))] : [])));
+        if (l.bill) b.box.replaceChildren(el("div", {}, el("span", {}, l.bill.label), el("span", {}, l.bill.cost + " upkeep/rd")));
+        else b.box.replaceChildren(el("div", {}, l.kind === "danger" ? sign("skull") : drawn(pic), ...(v ? [el("b", {}, String(total(v.mine))), el("em", {}, total(v.mine) > total(v.wall) ? ">" : total(v.mine) < total(v.wall) ? "<" : "="), el("b", { className: "foe" }, String(total(v.wall)))] : number ? [el("b", {}, number)] : []), ...(v?.open ? [el("div", { className: "sum" }, sum(v.mine, false), el("em", {}, "vs"), sum(v.wall, true))] : [])));
         if (v) b.box.style.setProperty("--foe", v.color);
       }
       const p = project(l.at, l.high ?? 0), u = unit();
+      if (l.bill) {
+        const low = innerHeight - (parseFloat(document.body.style.getPropertyValue("--bar")) || 0);
+        const above = p.y + 42 * u + 24 > low;
+        b.box.classList.toggle("above", above);
+        if (p.x > 0 && p.x < innerWidth) p.x = Math.max(57, Math.min(innerWidth - 57, p.x));
+      }
       if (l.edge) { const low = innerHeight - (parseFloat(document.body.style.getPropertyValue("--bar")) || 0) - 34, x = Math.max(44, Math.min(innerWidth - 44, p.x)), y = Math.max(innerWidth < innerHeight ? 176 : 118, Math.min(low, p.y)), away = Math.hypot(p.x - x, p.y - y) > 30; b.box.classList.toggle("edge", away); if (away) { b.box.style.setProperty("--turn", `${Math.atan2(p.y - y, p.x - x).toFixed(2)}rad`); p.x = x; p.y = y; } }
       else if (v) { p.x = Math.max(100 * u, Math.min(innerWidth - 150 * u, p.x)); p.y = Math.min(p.y, innerHeight - (parseFloat(document.body.style.getPropertyValue("--bar")) || 0) - 30 * u); }
       const out = p.x < -30 || p.x > innerWidth + 30 || p.y < -30 || p.y > innerHeight + 30;
@@ -238,8 +245,8 @@ export class FlareHud {
           ...(f ? [explain(el("div", { className: "stars" }, drawn("sun"), el("b", {}, String(f.now)), ...(gain ? [el("small", { className: gain > 0 ? "" : "bad" }, signed(gain))] : []), ...(loss || f.later.length ? [el("small", { className: loss ? "bad burn" : "later" }, drawn("flame"), loss ? signed(-loss) : String(f.later.length))] : [])), { name: "Systems held", text: "Green shows possible gains. Red flames burn this round, pink flames later." })] : []),
           ...(left < 0 ? [el("small", { className: "bad" }, "Fleet loss next round!")] : []));
       wallet.tabIndex = 0;
-      explain(wallet, energyHint(you.energy, money, mines, open, mode.suns));
-      if (!mode.suns) wallet.append(
+      explain(wallet, energyHint(you.energy, money, mines, open));
+      wallet.append(
         el("div", { className: "flow" }, el("span", {}, `Income +${money.income}`), el("span", {}, `Upkeep −${money.upkeep}`)),
         el("div", { className: "sites" }, `Mines ${mines} · ${open} open ${open === 1 ? "site" : "sites"}`));
       const items = all.map((b, i) => {
@@ -251,7 +258,7 @@ export class FlareHud {
         else if (b === "mine" && !open) hint.warning = "No open sites this round";
         const item = el("button", { className: `item ${b}` + (b === you.chosen ? " on" : ""), ariaDisabled: String(blocked),
           onclick: (e) => { (e.currentTarget as HTMLElement).blur(); if (!blocked) this.act.choose(b); } },
-          el("em", {}, drawn(BUILD_SIGNS[b]), ...(strength > 1 ? [el("i", { className: "n" }, String(strength))] : [])), el("b", {}, hint.name), el("span", {}, ...(camp ? [`${costs[i]}${strength ? "⚡" : "💎"}`] : [drawn("bolt"), String(costs[i])])), ...(mode.suns && !camp ? [el("i", { className: "gives" }, ...(strength ? [drawn("fleet"), "+1"] : b === "mine" ? [drawn("bolt"), signed(r.mineYield)] : [drawn("shield"), `+${r.shieldDefence}`, drawn("flame")]))] : []));
+          el("em", {}, drawn(BUILD_SIGNS[b]), ...(strength > 1 ? [el("i", { className: "n" }, String(strength))] : [])), el("b", {}, hint.name), el("span", {}, ...(camp ? [`${costs[i]}${strength ? "⚡" : "💎"}`] : [drawn("bolt"), String(costs[i])])), ...(mode.suns && !camp ? [el("i", { className: "gives" }, ...(strength ? [drawn("fleet"), "+1"] : b === "mine" ? [drawn("bolt"), signed(r.mineYield - r.mineUpkeep)] : [drawn("shield"), `+${r.shieldDefence}`, drawn("flame")]))] : []));
         return explain(item, { ...hint, name: hint.name + " · " + costs[i] + (minerals ? " minerals" : " energy") });
       });
       if (camp?.wonder) { const x = camp.wonder; items.push(explain(el("button", { className: "item" + (x.on ? " on" : ""), disabled: !active || !x.can, onclick: (e) => { (e.currentTarget as HTMLElement).blur(); this.act.wonder(); } }, el("em", {}, sign("crown")), el("b", {}, "Wonder"), el("span", { className: "small" }, `${x.cost.energy}⚡${x.cost.minerals}💎${x.cost.science}🧪`)), { name: "Wonder", text: "Each part earns stars for the system owner after each chapter." })); }
@@ -356,8 +363,8 @@ export class FlareHud {
       if (storm) facts.push(["chest", `+${w.content.world.main.stormReward}`]);
       if (frost.has(i)) facts.push(["snow", ""]);
     }
-    const ship = !suns && b.ship[i] ? shipHint(w, o, b.ship[i], false) : null;
-    const lines = suns ? [] : [p ? p.name : "Free", [b.build[i] & BUILD.CORE ? "Capital" : "", ...(Object.keys(BIT) as Improvement[]).map((k) => (b.build[i] & BIT[k] ? NAMES[k] : ""))].filter(Boolean).join(", "),
+    const ship = b.ship[i] ? shipHint(w, o, b.ship[i], suns) : null;
+    const lines = suns ? (ship ? [ship.name + " · " + ship.stats] : []) : [p ? p.name : "Free", [b.build[i] & BUILD.CORE ? "Capital" : "", ...(Object.keys(BIT) as Improvement[]).map((k) => (b.build[i] & BIT[k] ? NAMES[k] : ""))].filter(Boolean).join(", "),
       ship ? ship.name + " · " + ship.stats : "",
       storm ? `Storm · 0 income. Send a fleet to clear it for +${w.content.world.main.stormReward} energy.` : b.wreck[i] ? "Wreck: becomes a storm after this round" : "", o && free ? `Room for ${free} more` : "", land === LAND.NEBULA ? "Easier to defend" : "",
       o && !power.has(i) ? "Cut off from its Capital" : "", o && s.flareIn && shielded(w, i, power) ? "Safe from flares" : "", ...more].filter(Boolean);

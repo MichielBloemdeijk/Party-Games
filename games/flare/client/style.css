@@ -270,3 +270,13 @@ body:has(#fl-hint:not([hidden])) #tip { visibility: hidden; }
 @media (max-width: 360px) {
   #gh .fl-board.small { transform-origin: right top; scale: .86; }
 }
+
+/* The first line is fleet strength. The second is the entire recurring bill. */
+.fl-mark:is(.bill,.join) > div { top: calc(42 * var(--u)); height: auto; text-align: center; display: grid; gap: 1px; border-radius: 9px; padding: 4px 8px; background: #191539f5; color: white; font: 800 max(12px, 14 * var(--u))/1.08 var(--title); white-space: nowrap; border: 1px solid #9487d6; }
+.fl-mark:is(.bill,.join).above > div { top: calc(-42 * var(--u)); }
+.fl-mark.choice.join > div { background: #11254a; color: #97fbff; border: 2px solid #82eaff; }
+.fl-mark:is(.bill,.join) span + span { color: #ffda7a; }
+@media (max-height: 520px) {
+  #bar:has(.n3) .wallet .stars { font-size: 11px; }
+  #bar:has(.n3) .wallet .flow, #bar:has(.n3) .wallet .sites { font-size: 11px; }
+}
