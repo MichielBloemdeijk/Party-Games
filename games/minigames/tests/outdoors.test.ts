@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { TAPED } from "../rules/rocket.ts";
-import { behind, CALM as STILL, EAST, FLIES, HEAD, IN, JUMP, mad, shadowLength, shadowOf, STANDS, WARN, WEST } from "../rules/shade.ts";
+import { behind, CALM as STILL, EAST, FLIES, HEAD, IN, JUMP, mad, shadowLength, shadowOf, STANDS, WALKS, WARN, WEST } from "../rules/shade.ts";
 import { CALM, EATS, EMPTY, SCARED } from "../rules/sheep.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -58,7 +58,22 @@ describe("Shade", () => {
     const alive = () => { for (const p of people) { p.meter = 0; p.lives = 3; } };
     run(1, alive); expect(t.n).toBe(FLIES); expect(Math.hypot(t.x - was.x, t.y - was.y)).toBeGreaterThan(1);
     run(3, alive); expect(t.n).toBe(STANDS);
-    run(48, alive); expect(things("parasol")).toHaveLength(0);
+    run(48, alive); expect(things("parasol").filter((o) => o.n !== WALKS)).toHaveLength(0);
+  });
+  it("in the last seconds the beach gets smaller, and a crab carries the only shade", () => {
+    const { s, people, run, things, did, content } = round("shade", 6), S = content.shade.main, full = s.r; let far = 0, was = { x: 0, y: 0 };
+    const alive = () => { for (const p of people) { p.meter = 0; p.lives = 3; } };
+    run(S.time - S.tide - 0.5, alive); expect(s.r).toBe(full);
+    run(S.tide - 1, () => { alive(); const t = things("parasol").find((o) => o.n === WALKS); if (t) { far += was.x || was.y ? Math.hypot(t.x - was.x, t.y - was.y) : 0; was = { x: t.x, y: t.y }; } });
+    expect(did("tide")).toBe(1); expect(did("crab")).toBe(1); expect(s.r).toBeCloseTo(full * S.small, 3); expect(far).toBeGreaterThan(5);
+    for (const p of people) expect(Math.hypot(p.x, p.y)).toBeLessThan(s.r);
+  });
+  it("whoever just pushed and missed flies much further", () => {
+    const far = (cd: number) => { const { people: [a, b], run } = round("shade", 2, (c) => { c.shade.main.jumpFirst = 99; }); put(b, 1, 0); put(a, 0, 0); b.dashCd = cd; run(DT, undefined, [{ a: true }]); run(0.6); return b.x; };
+    expect(far(1.7) - 1).toBeGreaterThan((far(0) - 1) * 1.4);
+  });
+  it("two people who are left at the end never both make it", () => {
+    for (let n = 2; n < 5; n++) { const { s, people, run, content } = round("shade", n); let first = 0; run(content.shade.main.time + 9, () => { if (s.phase === "results") first ||= people.filter((p) => p.place === 1).length; if (s.timer < content.shade.main.time - 1) people.forEach((p, i) => { p.meter = 0.2 + i * 1e-4; p.lives = 2; }); }); expect(first).toBe(1); }
   });
   it("the wave cools whom it reaches, and throws them up the beach", () => {
     const { people: [a, b], run, things } = round("shade", 2, (c) => { c.shade.main.waveAt = 0; c.shade.main.waveWarn = 0.2; });

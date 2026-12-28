@@ -9,14 +9,15 @@ import { Revenge } from "./revenge.ts";
 // state.beat = what the sun does: CALM, WARN before it jumps, JUMP while it does.
 // Player: meter = how hot you are, 0..1, tag = 1 in the shade and 2 in the water, dashCd = seconds until the next push.
 // Thing "parasol": r = size, n = STANDS, SHAKES when the wind is about to take it, or FLIES. v = seconds until it is loose, or down again. x and y are where it lands.
+//   WALKS = a crab has it on its back. Then v is how long it still waits, and a where it walks.
 // Thing "cloud": x and y are its shadow. r = size, v = seconds left, n = 1.
 // Thing "ice": an ice cream. z = how high it still is, n = 1 on the sand, v = seconds until it lands, and then until it is melted.
 // Thing "wave": y = how far the water is, r = how far it will come, n = COMES, IN or OUT, v = seconds left of that.
 // Thing "lens": the burning glass of a ghost. r = size of the hot spot, v = seconds left.
 export const CALM = 0, WARN = 1, JUMP = 2;
-export const STANDS = 0, SHAKES = 1, FLIES = 2;
+export const STANDS = 0, SHAKES = 1, FLIES = 2, WALKS = 3;
 export const COMES = 0, IN = 1, OUT = 2;
-export const shadeMoves: Moves = { step: walk, ground: (s) => ({ r: s.r, edge: "wall", solids: [...s.things.values()].filter((t) => t.kind === "parasol" && t.n !== FLIES).map((t) => ({ x: t.x, y: t.y, r: 0.15 })) }) };
+export const shadeMoves: Moves = { step: walk, ground: (s) => ({ r: s.r, edge: "wall", solids: [...s.things.values()].filter((t) => t.kind === "parasol" && t.n !== FLIES && t.n !== WALKS).map((t) => ({ x: t.x, y: t.y, r: 0.15 })) }) };
 type Tune = Entry<"shade">;
 type Spot = { x: number; y: number };
 
@@ -38,6 +39,10 @@ export function mad(s: Pick<Seen, "timer" | "players">, S: Tune): boolean {
   let many = 0, up = 0; for (const p of s.players.values()) if (p.inGame) { many++; if (p.lives > 0) up++; }
   return many > 2 && up <= 2;
 }
+/** How far the tide is in, 0..1. The sea and the rope come closer in the last seconds. */
+export function tide(s: Pick<Seen, "timer">, S: Tune): number { return Math.max(0, Math.min(1, (s.timer - S.time + S.tide) / Math.max(0.1, S.tide - S.zenith))); }
+/** How much hotter the last seconds make it, more and more, so that nobody is still standing there when the time is up. */
+const oven = (s: Pick<Seen, "timer">, S: Tune) => Math.max(0, s.timer - S.time + S.zenith) * S.oven;
 /** The middle of the shadow of a parasol: as wide as the cloth, and further away when the sun is low. */
 export const shadowOf = (t: Spot, clock: number, long: number): Spot => ({ x: t.x + Math.cos(clock) * long * HIGH, y: t.y + Math.sin(clock) * long * HIGH });
 /** How wide a head is, compared to the body below it. */
@@ -58,16 +63,16 @@ export class Shade extends Revenge {
   private drift = 1;
   /** When the sun gets ready to jump, and what it is doing now. */
   private nextJump = 0; private wait = 0; private from = 0; private to = 0;
-  private nextGust = 0; private nextIce = 0; private first = 0;
+  private nextGust = 0; private nextIce = 0; private first = 0; private full = 0; private crabGo = { x: 0, y: 0 };
   private clouds: number[] = []; private waves: number[] = [];
   /** Who was pushed, by whom, and when it is time to see where they ended up. */
-  private pushed = new Map<string, { by: string; at: number }>();
+  private pushed = new Map<string, { by: string; at: number; hard: boolean }>();
   /** Until when the shade does not help somebody. */
   private scorched = new Map<string, number>();
 
   begin(): void {
     const S = this.S; this.first = Math.max(2, Math.ceil(this.sim.all().length * S.parasols));
-    this.s.r = this.sim.fit(S.arena);
+    this.s.r = this.full = this.sim.fit(S.arena);
     const left = this.rng() < 0.5;
     this.s.clock = left ? EAST + 0.25 : WEST - 0.25;
     this.s.beat = CALM;
@@ -111,7 +116,7 @@ export class Shade extends Revenge {
   private dark(x: number, y: number, id: string, ahead = 0): boolean {
     const S = this.S, clock = ahead ? this.aim(ahead) : this.s.clock, top = shadowLength(this.s, S), long = this.long, wide = S.wide * this.sim.W.size;
     for (const t of this.s.things.values()) {
-      if (t.kind === "parasol") { if (t.n === STANDS || (t.n === SHAKES ? t.v > ahead : ahead >= t.v)) { const at = shadowOf(t, clock, top); if (Math.hypot(x - at.x, y - at.y) < t.r) return true; } }
+      if (t.kind === "parasol") { if (t.n === STANDS || t.n === WALKS || (t.n === SHAKES ? t.v > ahead : ahead >= t.v)) { const at = shadowOf(t, clock, top); if (Math.hypot(x - at.x, y - at.y) < t.r) return true; } }
       else if (t.kind === "cloud" && t.v > ahead && under(t, x, y)) return true;
     }
     for (const [o, q] of this.sim.up()) if (o !== id && behind(x - q.x, y - q.y, clock, long, wide)) return true;
@@ -123,26 +128,29 @@ export class Shade extends Revenge {
     const S = this.S, sim = this.sim, c = Math.cos(p.aim), n = Math.sin(p.aim);
     p.dashCd = S.pause;
     p.vx += c * S.lunge * sim.W.push; p.vy += n * S.lunge * sim.W.push;
-    let hit = false;
+    let hit = false, counter = false;
     for (const [o, q] of sim.up()) {
       const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
       if (o === id || q.shield > 0 || d > S.reach || dx * c + dy * n < d * 0.35) continue;
-      sim.shove(q, dx || 0.01, dy, S.push); q.stun = 0.3; hit = true;
-      this.pushed.set(o, { by: id, at: this.s.timer }); this.mark(o, id);
+      // Whoever just pushed is off balance. Wait for that moment, and they fly.
+      const open = q.dashCd > S.pause - S.open; counter ||= open;
+      sim.shove(q, dx || 0.01, dy, S.push * (open ? S.counter : 1)); q.stun = open ? 0.55 : 0.3; hit = true;
+      this.pushed.set(o, { by: id, at: this.s.timer + (open ? 0.2 : 0), hard: open }); this.mark(o, id);
     }
     if (p.shield <= 0) p.meter = Math.min(0.99, p.meter + S.work);
     // Push nobody, and you fall flat on your face in the hot sand.
     if (!hit) { p.stun = S.stumble; p.vx += c * S.lunge * 0.6 * sim.W.push; p.vy += n * S.lunge * 0.6 * sim.W.push; }
-    sim.do(hit ? "push" : "miss", id, p.x, p.y, p.aim);
+    if (counter) { p.meter = Math.max(0, p.meter - S.work * 2); sim.say(p.x, p.y, "Counter!", true, id); }
+    sim.do(counter ? "counter" : hit ? "push" : "miss", id, p.x, p.y, p.aim);
   }
   /** Whoever was pushed out of the shade burns their feet, and that is a relief for whoever did it. */
   private land(): void {
     const S = this.S, now = this.s.timer;
-    for (const [id, { by, at }] of this.pushed) {
+    for (const [id, { by, at, hard }] of this.pushed) {
       if (now - at < 0.4) continue;
       this.pushed.delete(id); const q = this.s.players.get(id), p = this.s.players.get(by);
       if (!q?.alive || q.shield > 0 || q.tag || !p) continue;
-      q.meter = Math.min(1, q.meter + S.scorch); this.scorched.set(id, now + 1); if (p.alive) p.meter = Math.max(0, p.meter - S.scorch);
+      const burn = S.scorch * (hard ? 1.6 : 1); q.meter = Math.min(1.5, q.meter + burn); this.scorched.set(id, now + 1); if (p.alive) p.meter = Math.max(0, p.meter - burn);
       this.sim.do("scorch", id, q.x, q.y);
     }
   }
@@ -188,7 +196,7 @@ export class Shade extends Revenge {
   }
   /** The wind takes parasols. Most of them land somewhere else, but every time there are fewer. */
   private wind(dt: number): void {
-    const S = this.S, now = this.s.timer, all = this.parasols();
+    const S = this.S, now = this.s.timer, all = this.parasols().filter((t) => t.n !== WALKS);
     if (now > this.nextGust) {
       const some = all.filter((t) => t.n === STANDS); this.nextGust = now + S.gustEvery * (0.85 + this.rng() * 0.3);
       for (let i = 0; i < Math.max(1, Math.round(some.length / 3)) && some.length; i++) this.loose(some.splice(Math.floor(this.rng() * some.length), 1)[0], S.shake);
@@ -202,6 +210,32 @@ export class Shade extends Revenge {
     }
     // Later on the wind has no time for so many.
     if (many > most) { const t = all.find((o) => o.n === STANDS); if (t && !all.some((o) => o.n === SHAKES)) this.loose(t, S.shake); }
+  }
+  /** The last seconds: the sea and the rope come closer, and a crab walks off with the only shade that is left. */
+  private flood(dt: number): void {
+    const S = this.S, s = this.s, sim = this.sim, now = s.timer, was = s.r, k = tide(s, S);
+    s.r = this.full * (1 - (1 - S.small) * k);
+    if (s.r < was) {
+      if (was === this.full) sim.do("tide", "", 0, 0);
+      for (const t of this.parasols()) if (t.n === STANDS && Math.hypot(t.x, t.y) > s.r - 0.2) this.loose(t, 0.6);
+      for (const [, t] of [...this.kind("ice")]) if (Math.hypot(t.x, t.y) > s.r - 0.2) { if (t.n) sim.remove(t); else { const d = (s.r - 1) / Math.hypot(t.x, t.y); t.x *= d; t.y *= d; } }
+    }
+    let crab = this.parasols().find((t) => t.n === WALKS);
+    if (!crab && S.time - now < S.noon) {
+      const a = this.rng() < 0.5 ? 0 : Math.PI; crab = sim.add("parasol", { x: Math.cos(a) * (s.r - 0.6), y: -1, r: S.size * 0.92, n: WALKS, v: 0, a }); this.crabGo = { x: 0, y: -s.r * 0.25 };
+      sim.do("crab", "", crab.x, crab.y);
+    }
+    if (!crab) return;
+    const g = this.crabGo, dx = g.x - crab.x, dy = g.y - crab.y, d = Math.hypot(dx, dy), out = Math.hypot(crab.x, crab.y) > s.r - 0.5;
+    if ((crab.v -= dt) > 0 && !out) return;
+    crab.v = 0;
+    if (d > 0.1) { const v = Math.min(d, S.crab * dt); crab.x += (dx / d) * v; crab.y += (dy / d) * v; crab.a = Math.atan2(dy, dx); return; }
+    // It rests a moment, and then goes to where its shade is far from where it is now. Both stay inside of the rope.
+    crab.v = S.crabRest * (0.7 + this.rng() * 0.6); const long = shadowLength(s, S); let best = -9;
+    for (let i = 0; i < 12; i++) {
+      const a = this.rng() * 6.283, r = Math.sqrt(this.rng()) * (s.r - 0.8), x = Math.cos(a) * r, y = Math.sin(a) * r, at = shadowOf({ x, y }, s.clock, long), v = Math.min(4, Math.hypot(x - crab.x, y - crab.y)) - Math.max(0, Math.hypot(at.x, at.y) - s.r + 0.8) * 4 + this.rng();
+      if (v > best) { best = v; this.crabGo = { x, y }; }
+    }
   }
   private loose(t: Thing, seconds: number): void { if (t.n === STANDS) { t.n = SHAKES; t.v = seconds; } }
   private ice(dt: number): void {
@@ -259,8 +293,9 @@ export class Shade extends Revenge {
 
   step(dt: number): void {
     const S = this.S, sim = this.sim, s = this.s, now = s.timer;
-    this.sun(dt); this.wind(dt); this.ice(dt); this.sky(dt); this.lenses(dt);
-    const wild = mad(s, S), relief = wild ? S.noonCool : 1, hurry = 1 + Math.min(1, now / S.time) * S.hotter + (wild ? S.noonHeat : 0);
+    this.flood(dt); this.sun(dt); this.wind(dt); this.ice(dt); this.sky(dt); this.lenses(dt);
+    // At the very end the shade hardly helps any more, and then not at all.
+    const wild = mad(s, S), fire = oven(s, S), relief = wild ? S.noonCool - fire * 0.12 : 1, hurry = 1 + Math.min(1, now / S.time) * S.hotter + (wild ? S.noonHeat : 0) + fire;
     for (const [id, p] of sim.up()) {
       const cool = this.dark(p.x, p.y, id);
       p.tag = cool ? 1 : 0;
@@ -269,7 +304,9 @@ export class Shade extends Revenge {
       p.meter = Math.max(0, p.meter + (cool ? (p.dashCd > 0 || (this.scorched.get(id) ?? 0) > now ? 0 : (-dt / S.cool) * relief) : (dt / S.heat) * hurry));
     }
     this.sea(dt); this.land();
-    for (const [id, p] of sim.up()) if (p.meter >= 1 && p.shield <= 0) { p.meter = 0.1; this.scorched.delete(id); this.lose(id, this.culprit(id, 5), "poof"); }
+    // One at a time, whoever is hottest first. So the last two never burn in the same moment.
+    let worst = "", most = 1; for (const [id, p] of sim.up()) if (p.meter >= most && p.shield <= 0) { most = p.meter + 1e-9; worst = id; }
+    const p = this.s.players.get(worst); if (p) { p.meter = 0.1; this.scorched.delete(worst); this.lose(worst, this.culprit(worst, 5), "poof"); }
   }
   override rank(id: string, p: Player): number[] { return [p.lives > 0 ? Infinity : this.sim.outAt(id), p.lives, 1 - p.meter]; }
 
@@ -305,6 +342,8 @@ export class Shade extends Revenge {
     if (p.dashCd > 0) return;
     const near = foes.map(([, q]) => ({ q, d: Math.hypot(q.x - p.x, q.y - p.y) || 0.01 })).filter(({ q, d }) => d < S.reach * 0.9 && !(here && behind(p.x - q.x, p.y - q.y, s.clock, this.long, S.wide)))
       .filter(({ q, d }) => this.rng() > skill || !this.dark(q.x + ((q.x - p.x) / d) * 2.4, q.y + ((q.y - p.y) / d) * 2.4, "")).sort((x, y) => y.q.meter - x.q.meter)[0];
-    if (near && this.rng() < 0.12 + skill * 0.4 + near.q.meter * 0.2) { b.mx = (near.q.x - p.x) / near.d * 0.6; b.my = (near.q.y - p.y) / near.d * 0.6; b.a = true; }
+    // A clever one waits until somebody is off balance.
+    const open = near && near.q.dashCd > S.pause - S.open + 0.15;
+    if (near && this.rng() < 0.12 + skill * 0.3 + near.q.meter * 0.2 + (open ? skill * 0.4 : 0)) { b.mx = (near.q.x - p.x) / near.d * 0.6; b.my = (near.q.y - p.y) / near.d * 0.6; b.a = true; }
   }
 }
