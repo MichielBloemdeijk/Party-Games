@@ -10,8 +10,8 @@ import { handShape } from "./foam.ts";
 export interface Fan { x: number; y: number; z: number; /** Where they look, in radians. 0 is to +z. */ turn?: number; size?: number; color: string; /** What is in the air: nothing, or a big hand of foam in this colour. */ foam?: string }
 
 /** One piece of a body. `arm` = how much it waves, `dye` = whether it takes the colour of the fan or of the hand. */
-function piece(g: THREE.BufferGeometry, color: string, arm = 0, dye = 0): THREE.BufferGeometry {
-  const o = g.index ? g.toNonIndexed() : g, n = o.getAttribute("position").count, c = new THREE.Color(color), col = new Float32Array(n * 3), more = new Float32Array(n * 2);
+function piece(o: THREE.BufferGeometry, color: string, arm = 0, dye = 0): THREE.BufferGeometry {
+  const n = o.getAttribute("position").count, c = new THREE.Color(color), col = new Float32Array(n * 3), more = new Float32Array(n * 2);
   for (let i = 0; i < n; i++) { c.toArray(col, i * 3); more[i * 2] = arm; more[i * 2 + 1] = dye; }
   o.setAttribute("color", new THREE.BufferAttribute(col, 3)); o.setAttribute("part", new THREE.BufferAttribute(more, 2)); o.deleteAttribute("uv");
   return o;
@@ -26,7 +26,7 @@ function shape(foam: boolean): THREE.BufferGeometry {
   ];
   if (foam) {
     const at = (g: THREE.BufferGeometry) => list.push(piece(g.translate(-0.36, 0, 0), "#ffffff", 1, 2));
-    const h = handShape(0.095).clone(); h.deleteAttribute("foam"); h.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(h.getAttribute("position").count * 2), 2)); at(h.rotateY(-Math.PI / 2).scale(0.72, 0.76, 0.8).translate(0, 0.62, 0));
+    const h = handShape(0.095).clone(); h.deleteAttribute("foam"); at(h.rotateY(-Math.PI / 2).scale(0.72, 0.76, 0.8).translate(0, 0.62, 0));
   } else list.push(piece(new THREE.CapsuleGeometry(0.06, 0.36, 2, 6).rotateZ(0.5).translate(-0.33, 0.72, 0), "#ffffff", 0.6, 1));
   const g = mergeGeometries(list)!; list.forEach((p) => p.dispose());
   return g;
