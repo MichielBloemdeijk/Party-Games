@@ -35,7 +35,7 @@ export class Ending {
   }
   /** Where the winner stands: alone first, and then as large as before, next to the order. On a phone held upright the order is in front of their legs. */
   private where(W: number, H: number): Shot {
-    const s = this.shot, listed = this.act > 1, high = H * (W < H ? 0.585 : H < 520 ? 0.52 : 0.565);
+    const s = this.shot, listed = this.act > 1, high = H * (W < H ? 0.585 : H < 520 ? this.root.classList.contains("dueled") ? 0.445 : 0.52 : 0.565);
     s.left = 0; s.right = W < H || !listed ? W : W * 0.47; s.top = H * (W < H ? (listed ? 0.015 : 0.075) : 0.05); s.feet = s.top + high; s.hang = W < H && listed;
     return s;
   }
@@ -102,6 +102,6 @@ export class Ending {
       return `${some(next.hearts ?? 1, "heart")} from ${win}`;
     }
     const d = Math.round((next.points ?? 0) - (me.points ?? 0));
-    return d > 0 ? me.text && next.text ? `${next.text} for ${behind}, ${me.text} for you` : d <= Math.max(1, (next.points ?? 0) * 0.1) ? `So close! ${some(d, "point")} from ${win}` : `${next.points} for ${behind}, ${me.points ?? 0} for you` : next.why ? `As many as ${behind}, but ${next.why.toLowerCase()}` : "";
+    return d > 0 ? me.text && next.text ? me.text === next.text ? `${next.name} was just ahead` : `${next.text} for ${behind}, ${me.text} for you` : d <= Math.max(1, (next.points ?? 0) * 0.1) ? `So close! ${some(d, "point")} from ${win}` : `${next.points} for ${behind}, ${me.points ?? 0} for you` : next.why ? `As many as ${behind}, but ${next.why.toLowerCase()}` : "";
   }
 }
