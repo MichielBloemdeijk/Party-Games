@@ -16,7 +16,7 @@ export const X = (i: number) => TILES[i].x, Z = (i: number) => TILES[i].y;
 function makeNoise(): THREE.DataTexture {
   const n = software ? 128 : 256, data = new Uint8Array(n * n * 4);
   let s = 1234567;
-  const rnd = () => ((s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b9 | 0) >>> 0) / 4294967296;
+  const rnd = () => { s = (s + 0x6d2b79f5) | 0; let v = Math.imul(s ^ (s >>> 15), 1 | s); v = (v + Math.imul(v ^ (v >>> 7), 61 | v)) ^ v; return ((v ^ (v >>> 14)) >>> 0) / 4294967296; };
   const layer = (cells: number, seed: number) => {
     s = seed; const grid = Float32Array.from({ length: cells * cells }, rnd), out = new Float32Array(n * n);
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {

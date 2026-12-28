@@ -3,7 +3,7 @@ import { software } from "../../../core/client/device.ts";
 import { Film, GRADES } from "../../../core/client/film.ts";
 import { Space } from "../../../core/client/space.ts";
 import { TILES, tileAt } from "../../../core/shared/hex.ts";
-import { AROUND, LAND, SIZE, isOpen } from "../map.ts";
+import { AROUND, LAND, SIZE, distance, isOpen } from "../map.ts";
 import { BUILD, WRECK, isStorm, type Cells } from "../rules.ts";
 import type { Fx } from "../schema.ts";
 import type { Content, LevelDef } from "../spec.ts";
@@ -27,7 +27,7 @@ export interface Picture {
   /** How far every sun has swollen, 0..1. */ heat: ArrayLike<number>;
 }
 /** Where the camera looks, from how far, how steep (0 = from the side, 1 = from above), and from which side. */
-export interface Shot { x: number; z: number; d: number; steep?: number; turn?: number }
+export interface Shot { x: number; z: number; d: number; /** How high it looks. */ y?: number; steep?: number; turn?: number }
 interface Ship extends Fleet { goX: number; goY: number; goZ: number; goFace: number; born: number; hop: number }
 
 export class FlareView {
@@ -52,8 +52,8 @@ export class FlareView {
   private was: number[] = []; private skyKey = ""; private land: ArrayLike<number> = [];
   private picture: Picture | null = null;
   private shake = 0;
-  private look = { x: 0, z: 0, d: 40, steep: 0.6, turn: 0 };
-  goal: { x: number; z: number; d: number; steep?: number; turn?: number } = { x: 0, z: 0, d: 30 };
+  private look = { x: 0, y: 0.2, z: 0, d: 40, steep: 0.6, turn: 0 };
+  goal: { x: number; y?: number; z: number; d: number; steep?: number; turn?: number } = { x: 0, z: 0, d: 30 };
   /** How fast the camera follows. A film flies slower than a finger. */
   speed = 7;
   size = 7;
@@ -64,13 +64,14 @@ export class FlareView {
     const grade = { ...GRADES.space(), ao: 0, bloom: 0.62, glowFrom: 1.05, vignette: 0.42, tilt: 0.35, exposure: 1.08, saturation: 1.1, contrast: 1.07 };
     this.film = new Film(this.renderer, this.scene, this.camera, grade, "clear");
     this.space = new Space(this.renderer, { colors: { a: "#164a66", b: "#8a2f4e", sun: "#ff9a4a" }, seed: 5, clouds: 0, rocks: 0, near: 60, far: 260 });
-    this.scene.background = this.space.background; this.scene.backgroundIntensity = 0.55;
+    this.scene.background = this.space.background; this.scene.backgroundIntensity = 1.25;
     // Only what a campaign adds uses real lights.
     const key = new THREE.DirectionalLight("#dfe8ff", 2.4); key.position.set(-8, 16, 10);
     this.scene.add(new THREE.HemisphereLight("#a9bcff", "#2b2146", 1.3), key, this.space.obj, this.deep.mesh, this.fields.mesh, this.arrows.obj, this.stars.obj, this.storms.mesh, this.wrecks.mesh, this.fleets.obj, this.effects.obj);
     this.resize();
     addEventListener("resize", () => this.resize());
   }
+  get holeSize(): number { return this.hole?.size ?? 0; }
   get phone(): boolean { return Math.min(innerWidth, innerHeight) < 520; }
   private resize(): void {
     this.film.resize(innerWidth, innerHeight, this.phone);
@@ -105,7 +106,7 @@ export class FlareView {
   zoom(by: number): void { this.goal.d = clamp(this.goal.d * by, 7, this.size * 3.6); }
   focus(i: number, d = this.goal.d): void { this.goal = { x: X(i), z: Z(i), d }; }
   /** The camera of a film: goes there, and stays until somebody asks for something else. */
-  shot(s: Shot, at_once = false): void { this.goal = { ...s }; if (at_once) this.look = { x: s.x, z: s.z, d: s.d, steep: s.steep ?? this.steepFor(s.d), turn: s.turn ?? 0 }; }
+  shot(s: Shot, at_once = false): void { this.goal = { ...s }; if (at_once) this.look = { x: s.x, y: s.y ?? 0.2, z: s.z, d: s.d, steep: s.steep ?? this.steepFor(s.d), turn: s.turn ?? 0 }; }
   /** Everything that matters in one picture. */
   frame(tiles: readonly number[], room = 3.4): Shot {
     if (!tiles.length) return this.whole();
@@ -167,7 +168,8 @@ export class FlareView {
     const { seen: s, paint, land } = p, owners = s.owners as unknown as ArrayLike<number>;
     this.fields.update(land, owners, paint, p.me);
     this.stars.update(land, owners, s.builds, paint.color);
-    for (let i = 0; i < SIZE; i++) this.stars.heat[i] = p.heat[i] ?? 0;
+    this.stars.burnt = paint.embers ?? this.stars.burnt;
+    for (let i = 0; i < SIZE; i++) { this.stars.heat[i] = p.heat[i] ?? 0; this.stars.bright[i] = !paint.spot?.length || paint.spot.some((j) => distance(i, j) < 2) ? 1 : 0.34; }
     this.arrows.setLanes((add) => { for (let i = 0; i < SIZE; i++) for (let k = 0; k < 3; k++) if ((p.lanes[i] >> k) & 1) { const j = AROUND[i][k]; if (j >= 0) add(i, j, owners[i] && owners[i] === owners[j] && !paint.dead.has(i) ? paint.color(owners[i]) : null); } });
 
     const old = new Map(this.ships); this.ships.clear();
@@ -220,11 +222,11 @@ export class FlareView {
     if (this.hole) this.hole.face.quaternion.copy(this.camera.quaternion);
 
     const q = 1 - Math.exp(-dt * this.speed), l = this.look, g = this.goal;
-    l.x = mix(l.x, g.x, q); l.z = mix(l.z, g.z, q); l.d = mix(l.d, g.d, q); l.steep = mix(l.steep, g.steep ?? this.steepFor(g.d), q); l.turn = mix(l.turn, g.turn ?? 0, q);
+    l.x = mix(l.x, g.x, q); l.z = mix(l.z, g.z, q); l.d = mix(l.d, g.d, q); l.steep = mix(l.steep, g.steep ?? this.steepFor(g.d), q); l.turn = mix(l.turn, g.turn ?? 0, q); l.y = mix(l.y, g.y ?? 0.2, q);
     this.shake = Math.max(0, this.shake - dt * 1.5);
     const j = this.shake * this.shake * 0.35, D = l.d * 1.2, e = l.steep * Math.PI * 0.5, back = Math.cos(e) * D;
-    this.camera.position.set(l.x + Math.sin(l.turn) * back + Math.sin(T * 71) * j, Math.sin(e) * D + Math.sin(T * 83) * j, l.z + Math.cos(l.turn) * back + Math.sin(T * 97) * j);
-    this.camera.lookAt(l.x, 0.2, l.z);
+    this.camera.position.set(l.x + Math.sin(l.turn) * back + Math.sin(T * 71) * j, l.y - 0.2 + Math.sin(e) * D + Math.sin(T * 83) * j, l.z + Math.cos(l.turn) * back + Math.sin(T * 97) * j);
+    this.camera.lookAt(l.x, l.y, l.z);
     this.space.update(dt, this.camera, this.film.height);
     this.film.grade.bloom = content.view.main.bloom * 2.1; this.film.focus = D; this.film.depth = Math.max(5, D * 0.55);
     this.film.render(dt);

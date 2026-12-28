@@ -79,7 +79,7 @@ const reachOf = (left: number) => burnReach(content!, state.round + left - 1, Ma
 let fireKey = "", fireNow = new Map<number, number>();
 const fire = (): Map<number, number> => { const k = `${state.serial}${[...state.suns].join("")}`; if (k !== fireKey) { fireKey = k; fireNow = fireOf(state.suns as unknown as number[], reachOf); } return fireNow; };
 const replay: Replay = new Replay({
-  view, color, content: () => content!, me: () => seat(), reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
+  view, color, content: () => content!, me: () => seat(), name: (o) => state.players.get([...state.seats][o - 1])?.name ?? "Nobody", reach: (left) => reachOf(left - 1), tone, dirty: () => { dirty = true; },
   call: (text, small, c, seconds) => hud.game.call(text, { small, color: c, seconds }), versus: (f) => hud.versus(f, state, content!, hex), verdict: (f) => hud.verdict(f),
 });
 
@@ -347,6 +347,7 @@ function frame(now: number): void {
       if (aiming) for (const i of aims(aiming)) marks.set(i, MARK.CARD);
       focus = !!chosen || !!aiming || selected >= 0;
     }
+    if (free) for (const i of replay.spotlight) { marks.set(i, MARK.SPOT); focus = true; }
     // Which systems a shield or fortress protects, or would protect here. A finger cannot point, but sees it after placing one.
     const wall = chosen === "shield" || chosen === "fort";
     if (over >= 0 && (wall && marks.has(over) || (wall || !chosen && selected < 0) && v.builds[over] & (BUILD.SHIELD | BUILD.FORT))) for (const i of covered(w, over)) marks.set(i, MARK.COVER);
@@ -366,7 +367,7 @@ function frame(now: number): void {
     else if (p && !camp.on || p && camp.planning) for (const m of p!.moves) if (m.from !== m.to) arrows.push({ from: m.from, to: m.to, owner: o, on: 1, attack: state.owners[m.to] > 0 && state.owners[m.to] !== o, jump: m.jump });
     const from = new Map<number, number>(); if (p && !free) for (const m of p.moves) if (planned.has(m.to)) from.set(m.to, m.from);
     if (free || !late || waitFilm > 0.5) view.update({ land: camp.on ? state.land as unknown as number[] : places.land, lanes: camp.on ? state.lanes as unknown as number[] : places.lanes, seen: v, level: numbers().levels[state.level] ?? Object.values(numbers().levels)[0], me: act ? o : 0, from, arrows, heat: hot,
-      paint: { ...(camp.on && !camp.finale ? { sectors: camp.sectors(), host: camp.host } : {}), color, dead, planned, marks, hover: over, selected, focus, fire: fires, embers, warn: state.phase !== "lobby" && !camp.finale && state.flareIn && state.flareIn <= 2 ? state.flareDir : -1, lit: state.lit - 1 } });
+      paint: { ...(camp.on && !camp.finale ? { sectors: camp.sectors(), host: camp.host } : {}), color, dead, planned, marks, hover: over, selected, focus, spot: free ? replay.spotlight : [], fire: fires, embers, warn: state.phase !== "lobby" && !camp.finale && state.flareIn && state.flareIn <= 2 ? state.flareDir : -1, lit: state.lit - 1 } });
     counts.length = 0; for (let i = 0; i < SIZE; i++) counts[free ? v.owners[i] : state.owners[i]] = (counts[free ? v.owners[i] : state.owners[i]] ?? 0) + 1;
     camp.update(w, [...state.seats].map((_, n) => hex(n + 1)), act);
     const head = camp.head(), goods = camp.goods;

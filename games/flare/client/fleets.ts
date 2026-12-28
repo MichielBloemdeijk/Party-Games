@@ -28,7 +28,7 @@ export class Fleets {
     this.flames = new Many(new THREE.PlaneGeometry(1, 1).translate(0, -0.5, 0), new THREE.ShaderMaterial({
       ...ADD, uniforms: shared(),
       vertexShader: "attribute vec4 at, way, tint; varying vec2 p; varying vec4 c; void main() { p = vec2(position.x * 2., -position.y); c = tint; vec3 v = normalize(cameraPosition - at.xyz), s = normalize(cross(way.xyz, v)); vec3 w = at.xyz + s * position.x * at.w * (2.6 - p.y) - way.xyz * p.y * way.w; gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.); }",
-      fragmentShader: `varying vec2 p; varying vec4 c; ${SHARED} void main() { float w = abs(p.x), k = exp(-w * w * (5. + p.y * 9.)) * pow(1. - p.y, 1.6), core = exp(-w * w * 38.) * pow(1. - p.y, 3.); k *= .8 + .35 * n4(vec2(p.x * .3 + c.a, p.y * .5 - t * 1.6)).r; gl_FragColor = vec4(c.rgb * k * 1.6 + vec3(1., .96, .9) * core * 2.4, 1.) * smoothstep(1., .8, w); }`,
+      fragmentShader: `varying vec2 p; varying vec4 c; ${SHARED} void main() { float w = abs(p.x), h = clamp(1. - p.y, 0., 1.), k = exp(-w * w * (5. + p.y * 9.)) * pow(h, 1.6), core = exp(-w * w * 38.) * h * h * h; k *= .8 + .35 * n4(vec2(p.x * .3 + c.a, p.y * .5 - t * 1.6)).r; gl_FragColor = vec4(c.rgb * k * 1.6 + vec3(1., .96, .9) * core * 2.4, 1.) * smoothstep(1., .8, w); }`,
     }), 1200, { at: 4, way: 4, tint: 4 }, 6);
     this.pips = new Many(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
       ...VEIL, depthTest: false, uniforms: shared(),

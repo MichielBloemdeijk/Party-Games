@@ -34,6 +34,10 @@ export class Stars {
   heat = new Float32Array(SIZE); private shown = new Float32Array(SIZE);
   /** How big each star is, for a sun that collapses. */
   scale = new Float32Array(SIZE).fill(1);
+  /** How much light each star gives. Everything else goes darker when there is something to look at. */
+  bright = new Float32Array(SIZE).fill(1); private lit = new Float32Array(SIZE).fill(1);
+  /** Systems that burnt: the star is a coal, and its planets are gone. */
+  burnt: ReadonlySet<number> = new Set(); private ash = new Float32Array(SIZE);
   private c = new THREE.Color();
 
   constructor() {
@@ -43,11 +47,11 @@ export class Stars {
       vertexShader: "attribute vec4 at, tint; attribute vec4 edge; varying vec3 n, v, o; varying vec4 c, e; void main() { n = normal; o = normal * 1.3 + at.xyz * .7; c = tint; e = edge; float hot = edge.a; vec3 p = position * at.w; vec4 w = modelMatrix * vec4(at.xyz + p, 1.); v = normalize(cameraPosition - w.xyz); gl_Position = projectionMatrix * viewMatrix * w; }",
       fragmentShader: `varying vec3 n, v, o; varying vec4 c, e; ${SHARED}
         void main() {
-          float hot = e.a, face = max(0., dot(n, v)); vec2 q = vec2(o.x + o.z * .55, o.y + o.z * .37) * (.42 - .1 * min(1., hot));
+          float hot = e.a, face = max(0., dot(n, v)); vec2 q = (vec2(o.x - o.z * .3, o.y * .9 + o.z * .45)) * (.3 - .08 * min(1., hot));
           vec4 a = n4(q + vec2(t * .008, -t * .005) * (1. + 2. * hot)), b = n4(q * 2.3 + a.rg * .25 - vec2(t * .012, t * .004) * (1. + 2. * hot));
           float cells = b.b, spots = smoothstep(.36, .2, a.r) * (1. + hot);
           float rim = pow(max(0., 1. - face), 2.);
-          float grain = smoothstep(.12, .62, cells * .75 + a.g * .3);
+          float grain = .3 + .7 * smoothstep(.0, .72, cells * .6 + b.r * .35);
           vec3 col = mix(e.rgb * .42, c.rgb * 1.02, grain) + vec3(1., .9, .7) * pow(cells, 3.) * (1.3 + .6 * hot) - c.rgb * spots * .5;
           col = mix(col * (.72 + .4 * face), e.rgb * 1.5, rim * .75) * c.a;
           // A sun that swells gets cracks of white fire.
@@ -139,12 +143,13 @@ export class Stars {
       if (!s) continue;
       const hot = (this.shown[i] += (this.heat[i] - this.shown[i]) * (1 - Math.exp(-dt * 3))), x = X(i), z = Z(i), big = this.scale[i];
       if (big <= 0.01) continue;
-      const beat = hot > 0.02 ? 1 + Math.max(0, Math.sin(T * (2 + 4 * hot) + i)) ** 6 * 0.1 * hot : 1, r = mix(s[0] * 0.8, Math.max(0.62, s[0] * 1.15) + 0.14 * hot, Math.min(1, hot)) * big * beat * (0.94 + ((i * 13) % 7) * 0.02);
-      c.set(s[1]); if (hot > 0.02) c.lerp(HOT, Math.min(0.85, hot));
-      balls.set("at", x, 0.05, z, r); balls.set("tint", c.r, c.g, c.b, this.owners[i] || hot > 0.02 ? 1.12 : 0.8);
+      const ash = (this.ash[i] += (Number(this.burnt.has(i)) - this.ash[i]) * (1 - Math.exp(-dt * 5))), lit = (this.lit[i] += (this.bright[i] - this.lit[i]) * (1 - Math.exp(-dt * 5))) * (1 - 0.55 * ash);
+      const beat = hot > 0.02 ? 1 + Math.max(0, Math.sin(T * (2 + 4 * hot) + i)) ** 6 * 0.1 * hot : 1, r = mix(s[0] * (this.owners[i] ? 0.84 : 0.68), Math.max(0.62, s[0] * 1.15) + 0.14 * hot, Math.min(1, hot)) * big * beat * (0.94 + ((i * 13) % 7) * 0.02) * (1 - 0.3 * ash);
+      c.set(this.land[i] === LAND.SUN ? SUNS[(i * 7) % SUNS.length] : s[1]); if (hot > 0.02) c.lerp(HOT, Math.min(0.85, hot)); if (ash > 0.02) c.lerp(COAL, ash);
+      balls.set("at", x, 0.05, z, r); balls.set("tint", c.r, c.g, c.b, (this.owners[i] || hot > 0.02 ? 1.15 : 0.6) * lit);
       const wide = Math.max(1.05 * s[3], r * 2.6) * (1 + hot * 0.45);
-      halos.set("tint", c.r, c.g, c.b, ((this.owners[i] ? 0.8 : 0.46) + 0.8 * hot) * Math.min(1.3, big));
-      c.set(s[2]); if (hot > 0.02) c.lerp(BLOOD, Math.min(1, hot));
+      halos.set("tint", c.r, c.g, c.b, ((this.owners[i] ? 0.85 : 0.3) + 0.8 * hot) * Math.min(1.3, big) * lit * (1 - 0.6 * ash));
+      c.set(s[2]); if (hot > 0.02) c.lerp(BLOOD, Math.min(1, hot)); if (ash > 0.02) c.lerp(COAL, ash * 0.85);
       balls.set("edge", c.r, c.g, c.b, hot); balls.next();
       halos.set("at", x, 0.05, z, wide); halos.set("look", r / wide, (i * 0.317) % 1, hot, 0); halos.next();
     }
@@ -154,7 +159,7 @@ export class Stars {
       const far = p.radius * Math.min(1.25, big), x = X(p.i) + Math.cos(a) * far, z = Z(p.i) + Math.sin(a) * far;
       orbits.set("at", X(p.i), big, Z(p.i), far); orbits.next();
       if (p.built) { this.build(PARTS[p.built], p.i, x, 0.1, z, 1.55 * pop((T - p.born) / 0.55) * Math.min(1, big), T * 0.5 + p.i); continue; }
-      const w = WORLDS[p.look]; worlds.set("at", x, 0.06, z, p.size * Math.min(1, big)); c.set(w[0]); worlds.set("a", c.r, c.g, c.b, Z(p.i)); c.set(w[1]); worlds.set("b", c.r - w[2] * 2, c.g, c.b, X(p.i)); worlds.next();
+      const w = WORLDS[p.look]; worlds.set("at", x, 0.06, z, p.size * Math.min(1, big) * (this.owners[p.i] ? 1 : 0.72) * (1 - 0.55 * this.ash[p.i])); c.set(w[0]); c.multiplyScalar(this.lit[p.i] * (1 - 0.7 * this.ash[p.i])); worlds.set("a", c.r, c.g, c.b, Z(p.i)); c.set(w[1]).multiplyScalar(this.lit[p.i] * (1 - 0.7 * this.ash[p.i])); worlds.set("b", c.r - w[2] * 2, c.g, c.b, X(p.i)); worlds.next();
     }
     for (const k of this.cores) this.build("core", k.i, X(k.i), 0.06, Z(k.i), 1.55 * pop((T - k.born) / 0.7) * this.scale[k.i], T * 0.22);
     for (const d of this.shields) {
@@ -170,4 +175,6 @@ export class Stars {
     m.set("at", x, y, z, size); m.set("turn", turn, 0, kind === "core" ? 0.12 : 0, 0); m.set("tint", c.r, c.g, c.b, 1); m.set("lamp", X(i), 0.1, Z(i), kind === "core" ? 1 : 0); m.next();
   }
 }
-const HOT = new THREE.Color("#ff7a30"), BLOOD = new THREE.Color("#e0220e");
+/** No two yellow stars look the same. */
+const SUNS = ["#ffb648", "#ffd277", "#ff9d3c", "#ffe6ad", "#ffc05a"];
+const HOT = new THREE.Color("#ff7a30"), BLOOD = new THREE.Color("#e0220e"), COAL = new THREE.Color("#7a1408");

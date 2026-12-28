@@ -136,18 +136,18 @@ export class FlareHud {
       clock: playing && mode?.turnTime && you.planning ? s.clock : null, line, heads: you.film || !playing ? new Map() : capitals, hold, winner: teams.count && s.phase === "results" ? s.winner.replace(/ wins?!?$/, "") : undefined,
     };
     this.game.update(f, dt);
-    this.track(s, c, last, playing);
+    this.track(s, c, last, playing, you.film ? s.round - 1 : Math.min(last, s.round));
   }
   /** All rounds as dots, with a flame where a sun will burst. */
-  private track(s: FlareState, c: Content, last: number, on: boolean): void {
+  private track(s: FlareState, c: Content, last: number, on: boolean, round: number): void {
     const box = $("track"); box.hidden = !on || last < 2 || last > 30;
     if (box.hidden) return;
     const hot = new Set<number>(); for (const v of s.suns) if (v) hot.add(s.round + v - 1);
     const late = Math.floor((last * 2) / 3), suns = c.modes[s.mode].suns;
-    this.part("track", [s.round, last, [...hot]], () => Array.from({ length: last }, (_, k) => {
-      const r = k + 1, e = el("i", { className: [r < s.round ? "past" : r === s.round ? "now" : "", suns && r > late ? "late" : "", hot.has(r) ? "hot" : "", r === last ? "end" : ""].join(" ").trim() });
+    this.part("track", [round, last, [...hot]], () => Array.from({ length: last }, (_, k) => {
+      const r = k + 1, e = el("i", { className: [r < round ? "past" : r === round ? "now" : "", suns && r > late ? "late" : "", hot.has(r) ? "hot" : "", r === last ? "end" : ""].join(" ").trim() });
       if (r === last) e.append(sign("crown")); else if (hot.has(r)) e.append(drawn("flame"));
-      if (r === s.round) e.append(el("b", {}, String(r)));
+      if (r === round) e.append(el("b", {}, String(r)));
       return e;
     }));
   }

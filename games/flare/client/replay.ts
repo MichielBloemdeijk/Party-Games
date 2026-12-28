@@ -13,7 +13,7 @@ import type { FlareView, Seen, Shot } from "./view.ts";
 
 export interface Known { land: number[]; lanes: number[]; suns: number[] }
 export interface Stage {
-  view: FlareView; color(o: number): THREE.Color; content(): Content; me(): number; reach(left: number): number; tone(name: ToneName, gain: number): void; dirty(): void;
+  view: FlareView; color(o: number): THREE.Color; content(): Content; me(): number; name(o: number): string; reach(left: number): number; tone(name: ToneName, gain: number): void; dirty(): void;
   /** A word in the middle of the screen. */ call(text: string, small: string, color: string, seconds: number): void;
   /** Who fights whom, below the picture. Null takes it away. */ versus(f: Fight | null): void;
   verdict(f: Fight): void;
@@ -101,7 +101,7 @@ export class Replay {
     if (a.k === "fight") this.openFight(a.fight);
     if (a.k === "burst") {
       const own = f.bursts.map((b) => ({ b, v: b.burnt.filter((i) => seen.owners[i] === me).length * 10 + b.burnt.filter((i) => seen.owners[i]).length - Math.hypot(X(b.at) - this.home.x, Z(b.at) - this.home.z) * 0.05 })).sort((x, y) => y.v - x.v)[0].b;
-      view.speed = 2.4; view.shot({ x: X(own.at), z: Z(own.at) + 0.4, d: 8.5 + own.reach * 4, steep: 0.42, turn: 0.22 });
+      view.speed = 3.6; view.shot({ x: X(own.at), z: Z(own.at) + 0.3, y: 0.3, d: 5.5 + own.reach * 2.6, steep: 0.4, turn: 0.22 });
       this.waves = f.bursts.map((b) => ({ at: b.at, reach: b.reach, hit: new Set() }));
       tone("charge", 0.8);
     }
@@ -164,15 +164,17 @@ export class Replay {
       const from = s.from >= 0 ? s.from : g.at, at = Math.atan2(X(from) - x, Z(from) - z) + (from === g.at ? n * 2 : 0), ship = m?.f ?? { x: x + Math.sin(at) * 2, y: 0.7, z: z + Math.cos(at) * 2, face: at + Math.PI, bank: 0, pitch: 0, strength: s.strength, owner: s.by, size: 1, burn: 1, stretch: 0, lampX: x, lampZ: z, marks: 2, seed: n * 3.1 };
       this.fighters.push({ f: ship, at, by: s.by, left: s.left, flight: m?.flight ?? null, dead: false, side: 1 });
     });
-    const first = this.fighters[0].at;
+    // They face each other, whatever side they came from, so that you see both.
+    const first = this.fighters[0].at; if (this.fighters[1]) this.fighters[1].at = first + Math.PI; if (this.fighters[2]) this.fighters[2].at = first + Math.PI / 2 * this.spin;
     if (g.guard) {
       const old = view.shipAt(g.at); this.seen.ships[g.at] = 0;
-      this.fighters.push({ f: { x: old?.x ?? x, y: old?.y ?? 0.6, z: old?.z ?? z, face: old?.face ?? 0, bank: 0, pitch: 0, strength: g.guard, owner: g.holder, size: 1, burn: 0.6, stretch: 0, lampX: x, lampZ: z, marks: 2, seed: 9 }, at: first + Math.PI, by: g.holder, left: g.winner === g.holder ? g.guard : 0, flight: null, dead: false, side: 0 });
+      this.fighters.push({ f: { x: old?.x ?? x, y: old?.y ?? 0.6, z: old?.z ?? z, face: old?.face ?? 0, bank: 0, pitch: 0, strength: g.guard, owner: g.holder, size: 1, burn: 0.6, stretch: 0, lampX: x, lampZ: z, marks: 2, seed: 9 }, at: first + (this.fighters.length > 1 ? -Math.PI / 2 * this.spin : Math.PI), by: g.holder, left: g.winner === g.holder ? g.guard : 0, flight: null, dead: false, side: 0 });
     }
     view.speed = 3.6;
-    // From the side of the attack, so that both are in the picture.
-    const turn = Math.atan2(Math.sin(first + 1.25), Math.cos(first + 1.25)), t = Math.abs(turn) > Math.PI / 2 ? Math.atan2(Math.sin(turn + Math.PI), Math.cos(turn + Math.PI)) : turn;
-    view.shot({ x, z, d: 6.1 + Math.min(2, g.sides.length * 0.5), steep: 0.3, turn: t * 0.75 });
+    // From the side of the attack, so that both are in the picture, and never through the black hole.
+    const back = 5, side = (v: number) => Math.atan2(Math.sin(v), Math.cos(v)), clear = (v: number) => { let near = 99; for (let k = 0.3; k <= 1; k += 0.1) near = Math.min(near, Math.hypot(x + Math.sin(v) * back * k, z + Math.cos(v) * back * k)); return near - view.holeSize * 1.6; };
+    const ways = [0.5, 0.35, 0.65, 0.2, 0.8].flatMap((k) => [first + Math.PI * k, first - Math.PI * k]).map(side), good = ways.map((v, n) => ({ v, cost: Math.abs(v) * 0.5 + Math.floor(n / 2) * 0.25 + Math.max(0, 1 - clear(v)) * 5 })).sort((p, q) => p.cost - q.cost)[0].v;
+    view.shot({ x, z, y: 0.75, d: 4 + Math.min(1.4, (this.fighters.length - 2) * 0.6), steep: 0.27, turn: good });
     this.s.versus(g); this.s.tone("jump", 0.5);
     this.s.dirty();
   }
@@ -180,12 +182,12 @@ export class Replay {
     const { view, tone } = this.s, e = view.effects, g = a.fight, u = (this.t - a.from) / (a.to - a.from), [cx, cz] = this.spot(g), k = 1 - Math.exp(-dt * 5), T = this.t - a.from;
     this.fighters.forEach((w, n) => {
       if (w.dead) return;
-      const f = w.f, r = (g.guard || g.between >= 0 ? 1.12 : 1.3) - 0.18 * Math.sin(T * 2.4 + n * 2), ang = w.at + this.spin * (T * 0.5 + 0.1 * Math.sin(T * 1.7 + n)), won = this.done && w.left > 0;
-      let gx = cx + Math.sin(ang) * r, gz = cz + Math.cos(ang) * r, gy = 0.72 + 0.16 * Math.sin(T * 1.9 + n * 1.3), face = Math.atan2(cx - f.x, cz - f.z) - this.spin * 0.45;
+      const f = w.f, r = (this.fighters.length > 1 ? 0.98 : 1.1) - 0.16 * Math.sin(T * 2.4 + n * 2), ang = w.at + this.spin * (T * 0.22 - 0.3 + 0.12 * Math.sin(T * 1.7 + n)), won = this.done && w.left > 0;
+      let gx = cx + Math.sin(ang) * r, gz = cz + Math.cos(ang) * r, gy = 0.95 + 0.18 * Math.sin(T * 1.9 + n * 1.3), face = Math.atan2(cx - f.x, cz - f.z) - this.spin * 0.45;
       if (won && w.by === g.winner) { gx = X(g.at) + 0.1; gz = Z(g.at) + 0.6; gy = 0.62; face = Math.atan2(gx - f.x, gz - f.z); }
       else if (won && w.flight) { gx = X(w.flight.from) + 0.1; gz = Z(w.flight.from) + 0.6; face = Math.atan2(gx - f.x, gz - f.z); }
       const turn = Math.atan2(Math.sin(face - f.face), Math.cos(face - f.face)); f.face += turn * k; f.bank = mix(f.bank, clamp(this.spin * 0.4 - turn * 0.7, -0.9, 0.9), k);
-      f.x = mix(f.x, gx, k * 0.9); f.z = mix(f.z, gz, k * 0.9); f.y = mix(f.y, gy, k); f.burn = mix(f.burn, 0.9, k); f.stretch = mix(f.stretch, 0, k); f.pitch = 0; f.lampX = cx; f.lampZ = cz;
+      f.x = mix(f.x, gx, k * 0.9); f.z = mix(f.z, gz, k * 0.9); f.y = mix(f.y, gy, k); f.burn = mix(f.burn, 0.9, k); f.stretch = mix(f.stretch, 0, k); f.pitch = 0; f.size = mix(f.size, this.done && w.left ? 1 : 1.35, k); f.lampX = cx; f.lampZ = cz;
     });
     if (!this.done && this.t > this.nextShot && u < 0.6) {
       this.nextShot = this.t + 0.07 + Math.random() * 0.09;
@@ -224,8 +226,18 @@ export class Replay {
 
   // ---------------------------------------------------------------- the burst
 
+  /** Who pays for it, in a few words. */
+  private toll(f: Film): string {
+    const me = this.s.me(), { seen } = this, lost = new Map<number, number>(), many = (n: number) => `${n} ${n === 1 ? "system" : "systems"}`;
+    for (const b of f.bursts) for (const i of b.burnt) if (seen.owners[i]) lost.set(seen.owners[i], (lost.get(seen.owners[i]) ?? 0) + 1);
+    if (lost.get(me)) return `You lose ${many(lost.get(me)!)}`;
+    if (f.bursts.some((b) => b.safe.some((i) => seen.owners[i] === me))) return "Your shield holds";
+    const most = [...lost].sort((x, y) => y[1] - x[1])[0];
+    return most ? `${this.s.name(most[0])} loses ${many(most[1])}` : "";
+  }
+
   private nova(a: Act): void {
-    const { view, tone } = this.s, e = view.effects, u = (this.t - a.from), long = a.to - a.from, squeeze = long * 0.34, go = this.stageOf, { seen } = this;
+    const { view, tone } = this.s, e = view.effects, f0 = this.film!, u = (this.t - a.from), long = a.to - a.from, squeeze = long * 0.34, go = this.stageOf, { seen } = this;
     if (u < squeeze) {
       const k = u / squeeze;
       if (go === "calm") { this.stageOf = "shrink"; this.s.dirty(); }
@@ -245,7 +257,7 @@ export class Replay {
         this.land[w.at] = 0; seen.owners[w.at] = seen.ships[w.at] = seen.builds[w.at] = seen.wrecks[w.at] = 0; view.stars.scale[w.at] = 1; w.hit.add(w.at);
         e.flash(0, x, 0.4, z, WHITE, 7 + w.reach * 2.5, 0.75); e.flash(1, x, 0.4, z, FIRE, 2.6 + w.reach, 1.9); e.ring(x, z, WHITE, 5 + w.reach * 2.4, 1.1); e.ring(x, z, FIRE, 4 + w.reach * 2, 1.7, 0.4); e.burst(x, 0.5, z, FIRE, 190, 8, 1.9); e.burst(x, 0.5, z, WHITE, 70, 12, 1.3);
       }
-      view.goal.d *= 1.42; view.goal.steep = 0.5; view.jolt(1.5); tone("blast", 1); navigator.vibrate?.(180);
+      view.goal.d *= 1.75; view.goal.steep = 0.52; this.s.call("The sun bursts!", this.toll(f0), "#ff8a35", 2.2); view.jolt(1.5); tone("blast", 1); navigator.vibrate?.(180);
       this.s.dirty();
     }
     const b = u - squeeze, f = this.film!;
@@ -290,6 +302,8 @@ export class Replay {
     view.flying = [...this.movers.filter((m) => !m.gone).map((m) => m.f), ...this.fighters.filter((w) => !w.dead).map((w) => w.f)];
     if (a.k === "end" && u >= 1) this.finish();
   }
+  /** The place that has all the light, or -1. */
+  get spotlight(): number[] { const a = this.acts[this.act]; if (a?.k === "burst" && this.stageOf !== "blast") return this.waves.flatMap((w) => [w.at]); return a?.k === "fight" ? [a.fight.at, ...(a.fight.between >= 0 ? [a.fight.between] : [])] : []; }
   /** How far every sun has swollen, and what will burn. */
   fire(): Map<number, number> { return this.stageOf === "blast" ? fireOf(this.suns.map((v, i) => (this.film?.bursts.some((b) => b.at === i) ? 0 : v)), this.s.reach) : fireOf(this.suns, this.s.reach); }
 }
