@@ -11,6 +11,14 @@ const UP = new THREE.Vector3(0, 1, 0), clamp = (v: number, a: number, b: number)
 /** Slow at first, then nearly all of the way at once, and then slow again. */
 const jump = (t: number) => (t < 0.32 ? 0.07 * (t / 0.32) ** 2 : t < 0.66 ? 0.07 + 0.83 * smooth((t - 0.32) / 0.34) : 0.9 + 0.1 * (1 - (1 - (t - 0.66) / 0.34) ** 2));
 
+/** Each frame repacks active ships and particles from slot zero. Replace any range still waiting for a draw. */
+export function uploadActive(attribute: THREE.BufferAttribute | null, count: number): void {
+  if (!attribute || !count) return;
+  attribute.clearUpdateRanges();
+  attribute.addUpdateRange(0, count * attribute.itemSize);
+  attribute.needsUpdate = true;
+}
+
 /** A flame behind every engine, longer when it goes faster. */
 const FLAME = () => { const g = new THREE.CylinderGeometry(1, 0.15, 1, 10, 4, true).rotateX(Math.PI / 2).translate(0, 0, -0.5); return g; };
 export class Flames {
@@ -28,7 +36,10 @@ export class Flames {
     if (this.n >= this.most) return;
     this.mesh.setMatrixAt(this.n, this.m.copy(ship).multiply(this.k.makeScale(wide, wide, long).setPosition(x, y, z))); this.mesh.setColorAt(this.n++, c);
   }
-  end(): void { this.mesh.count = this.n; this.mesh.visible = this.n > 0; this.mesh.instanceMatrix.needsUpdate = true; if (this.mesh.instanceColor) this.mesh.instanceColor.needsUpdate = true; }
+  end(): void {
+    this.mesh.count = this.n; this.mesh.visible = this.n > 0;
+    uploadActive(this.mesh.instanceMatrix, this.n); uploadActive(this.mesh.instanceColor, this.n);
+  }
 }
 const FIRE = new THREE.Color("#4fb4ff");
 
