@@ -17,6 +17,7 @@ import { isSeat, pieceOf } from "../pieces.ts";
 import { GAZE, drawMirrors } from "./bridge.ts";
 import { Chase } from "./chase.ts";
 import { LAMPS, felted, weave } from "./craft.ts";
+import { Doll } from "./doll.ts";
 import { FloorShade, type Shade } from "./floor.ts";
 import { calls, war } from "./war.ts";
 import { GloveView, stars } from "./glove.ts";
@@ -64,6 +65,8 @@ export class ShipView {
   private shaded = 0;
   /** How far the middle of the picture moves to stay next to the tray, in pixels. */
   aside = { x: 0, y: 0 };
+  /** The ship from above without its roof, for choosing rooms. */
+  doll!: Doll;
   /** Shows the round yellow buttons on the walls. */
   pluses = false;
   /** Somebody builds on a planet, so its pieces stay loose. */
@@ -133,6 +136,8 @@ export class ShipView {
     this.hand.position.set(0.3, -0.26, -0.55);
     this.scene.add(this.camera, this.space, this.near.obj, this.homes.obj, this.hemi, this.rim, this.sun, this.sun.target, this.party);
     this.fx = new Effects(this.scene);
+    this.doll = new Doll(this.near); this.scene.add(this.doll.sky); for (const l of [this.hemi, this.rim, this.sun]) l.layers.enable(1);
+    this.doll.dust = (x, z) => { for (let i = 0; i < 16; i++) { const a = i * 0.3927; this.fx.smoke(x + Math.cos(a) * 1.5, 0.15, z + Math.sin(a) * 1.5, 2, "#fff0d6", { a, cone: 0.5, speed: 2.4, up: 0.5, size: 0.42, life: 0.7, alpha: 0.5, glow: 0.4 }); } };
     // A sticker hits the wall: a ring of dust, and a nudge.
     this.near.thump = this.homes.near.thump = (at, right, up, n, half, far) => {
       const N = Math.round(9 + half * 14), r = right.clone().normalize(), u = up.clone().normalize(), d = new THREE.Vector3(), p = new THREE.Vector3();
@@ -214,6 +219,7 @@ export class ShipView {
     for (const s of this.near.lifted) if (![...state.players.values()].some((p) => p.ship === id && !p.on && String(p.seat) === s)) this.near.lifted.delete(s);
     for (const p of state.players.values()) if (p.alive && p.ship === id && p.seat && !p.on && isSeat(ship.pieces.get(String(p.seat))?.what ?? "")) this.near.lifted.add(String(p.seat));
     put(this.near.obj, own.x, own.y, 0, own.a); if (!this.flies) this.chase.stop(); this.near.obj.rotation.z = this.near.obj.rotation.x = 0; if (this.flies) { this.near.obj.rotation.z = this.chase.lean; this.near.obj.rotation.x = -Math.min(0.09, this.chase.speed * 0.006); this.near.obj.position.y += Math.sin(this.time * 1.1) * 0.12; } this.near.outside = !!this.orbit || !!place;
+    this.near.title = state.players.get(id)?.name || state.names.get(id) || "";
     this.near.update(ship, id, this.colorOfShip(state, id, ship), { t: this.time, engines: ship.burn, note: (hz, time, type, to) => note(hz, time, type, to), last: () => this.last(state) }, this.orbit || place ? null : this.eye, (p, n, c, how) => this.fx.burst(p.x, p.y, p.z, n, c, how), dt, this.pluses && !place, this.pluses || !!this.orbit);
 
     if (!this.places.length || this.modern !== packs()) { for (const p of this.places) free(p.obj); this.modern = packs(); this.places = PLACES.map((_, i) => placeView(i)); this.scene.add(...this.places.map((p) => p.obj)); }
@@ -233,7 +239,7 @@ export class ShipView {
       if (!f) { this.far.set(k, (f = new FarShip())); this.scene.add(f.obj); }
       const q = this.flown(k, s, dt);
       put(f.obj, q.x, q.y, 0, q.a);
-      if (f.update(s, this.colorOfShip(state, k, s), this.time, dt, may, state.names)) may = false;
+      if (f.update(s, this.colorOfShip(state, k, s), this.time, dt, may, state.names, state.players.get(k)?.name || state.names.get(k))) may = false;
     }
     this.near.obj.visible = !this.far.has(id) || !this.far.get(id)!.obj.children.length;
     for (const [k, w] of this.wrecks) if (!state.wrecks.has(k)) { w.far.dispose(); w.far.obj.removeFromParent(); w.rope.removeFromParent(); this.wrecks.delete(k); this.soft.delete(k); }
@@ -279,7 +285,12 @@ export class ShipView {
     this.fx.update(dt);
     drawMirrors(this.renderer, this.scene.environment);
     if (!place && !this.orbit) this.shade2(self, ship, mine, me, dt);
-    this.thin(dt); VIEWER.copy(this.camera.position); this.renderer.render(this.scene, this.camera); seal(this.renderer);
+    this.thin(dt); VIEWER.copy(this.camera.position);
+    if (this.doll.open && this.orbit) {
+      const cam = this.camera, r = this.renderer; cam.updateMatrixWorld(); const others = [...this.places.map((p) => p.obj), this.homes.obj, ...[...this.far.values()].map((f) => f.obj)]; for (const o of others) o.visible = false; this.doll.cut(cam); r.render(this.scene, cam); for (const o of others) o.visible = true;
+      // What comes down from the sky is whole, and in front of everything.
+      cam.updateProjectionMatrix(); if (this.doll.sky.children.length) { const back = this.scene.background; this.scene.background = null; r.autoClear = false; r.shadowMap.autoUpdate = false; r.clearDepth(); cam.layers.set(1); r.render(this.scene, cam); this.scene.background = back; cam.layers.set(0); r.autoClear = true; r.shadowMap.autoUpdate = true; }
+    } else this.renderer.render(this.scene, this.camera); seal(this.renderer);
     this.cost += (performance.now() - start - this.cost) * 0.05;
   }
   /** Whose face is on the cake. Until somebody came last, it is the owner of the ship. */
@@ -321,7 +332,7 @@ export class ShipView {
     if (cam.fov !== wide) cam.fov = wide;
     // What covers the top of the screen moves the middle of the picture down.
     this.shaded = this.orbit && !this.atHome ? this.shaded + (this.shade - this.shaded) * Math.min(1, dt * 9) : 0;
-    if (this.orbit && this.atHome) cam.setViewOffset(innerWidth, innerHeight, -this.aside.x, -this.aside.y, innerWidth, innerHeight); else if (this.shaded > 1) cam.setViewOffset(innerWidth, innerHeight, 0, -this.shaded / 2, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
+    if (this.doll.open && this.orbit) cam.setViewOffset(innerWidth, innerHeight, -this.doll.aside.x, -this.doll.aside.y, innerWidth, innerHeight); else if (this.orbit && this.atHome) cam.setViewOffset(innerWidth, innerHeight, -this.aside.x, -this.aside.y, innerWidth, innerHeight); else if (this.shaded > 1) cam.setViewOffset(innerWidth, innerHeight, 0, -this.shaded / 2, innerWidth, innerHeight); else if (cam.view?.enabled) cam.clearViewOffset();
     cam.updateProjectionMatrix();
     cam.up.copy(up);
     if (this.orbit) {

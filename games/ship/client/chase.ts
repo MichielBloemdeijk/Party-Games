@@ -38,7 +38,7 @@ export class Chase {
     let x0 = 9, x1 = -9, y0 = 9, y1 = -9;
     for (const r of ship.rooms.values()) { x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x); y0 = Math.min(y0, r.y); y1 = Math.max(y1, r.y); }
     const size = Math.hypot(x1 - x0 + 1, y1 - y0 + 1) * C * 0.5, half = this.round, ease = half * half * (3 - 2 * half);
-    const far = (9.5 + size * (tall ? 2.7 : 1.8)) * this.near + this.push * 1.8 + this.speed * 0.05;
-    return { yaw: look.yaw + Math.PI + ease * Math.PI * 0.94 - this.late, pitch: Math.max(-0.9, Math.min(1.35, 0.3 - look.pitch * 0.9 - ease * 0.16)), far, x: ((x0 + x1) / 2) * C, y: ((y0 + y1) / 2) * C + 1.4, z: tall ? 2.6 : 3.4, fov: 46 + this.push * 7, roll: this.lean * 0.22 };
+    const far = (11.2 + size * (tall ? 2.7 : 1.8)) * this.near + this.push * 1.8 + this.speed * 0.05;
+    return { yaw: look.yaw + Math.PI + ease * Math.PI * 0.94 - this.late, pitch: Math.max(-0.9, Math.min(1.35, 0.3 - look.pitch * 0.9 - ease * 0.16)), far, x: ((x0 + x1) / 2) * C, y: ((y0 + y1) / 2) * C + 1.4, z: tall ? 1.7 : 2.1, fov: 46 + this.push * 7, roll: this.lean * 0.22 };
   }
 }

@@ -145,6 +145,7 @@ tools.onMode = () => {
   if (tools.free) { if (controls.locked) { meant = true; controls.unlock(); } }
   else if (!touch.active && !menu.visible) controls.lock();
 };
+panels.doll = view.doll; panels.camera = view.camera;
 tools.onPlus = (x, y) => panels.fill(x, y);
 const lift = new LiftShow(view, look, () => tools.set(""));
 panels.onLift = () => lift.watch();
@@ -263,7 +264,9 @@ function frame(now: number): void {
   const lifts = lift.update(state, me, self, ship, dt, tools.free, busy);
   const flies = !!self.seat && !self.on && !captain.sits && !lifts;
   view.flies = flies && !lobby && !tools.round;
-  if (!lobby && !tools.round) view.orbit = lifts ?? (flies ? view.chase.update(ship, view.where, look, dt, innerHeight > innerWidth) : null);
+  view.doll.open = !lifts && !lobby && tools.mode === "plan" && !show.visible;
+  const doll = view.doll.update(ship, view.colorOfShip(state, self.ship, ship), dt, innerHeight > innerWidth); if (!view.doll.open && tools.mode !== "plan") view.doll.close();
+  if (!lobby && !tools.round) view.orbit = lifts ?? doll ?? (flies ? view.chase.update(ship, view.where, look, dt, innerHeight > innerWidth) : null);
 
   crates.hidden = (!self.host && !state.openAdmin) || lobby || visiting;
   help.set(rules(touch.active));

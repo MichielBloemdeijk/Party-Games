@@ -1,18 +1,22 @@
-import { colorOf } from "../../../core/client/character.ts";
+import type * as THREE from "three";
+import { colorOf, skinOf } from "../../../core/client/character.ts";
+import { face } from "../../../core/client/portraits.ts";
 import { el } from "../../../core/client/dom.ts";
 import { ART, artName } from "../art.ts";
 import { whyNot, whyStay } from "../build.ts";
 import { nameOf } from "../crates.ts";
-import { GAP, GRID } from "../deck.ts";
+import { GAP, SIDES } from "../deck.ts";
 import { NOTE_LENGTH, HOME, homeAt } from "../home.ts";
 import { C, PARTS, PART_IDS, isPart, partOf, type PartId } from "../parts.ts";
 import type { Player, Prize } from "../schema.ts";
 import { aboard, finds } from "./finds.ts";
+import type { Doll } from "./doll.ts";
 import { colorOfHome } from "./home.ts";
 import { colorOfRoom } from "./hull.ts";
 import { modern } from "./models.ts";
 import { keepsakes } from "./postcards.ts";
 import { partName, type Pictures } from "./pictures.ts";
+import { icon } from "./popit.ts";
 import { tune } from "./sounds.ts";
 import { type Desk, type Tools } from "./tools.ts";
 
@@ -26,7 +30,6 @@ export class Panels {
   private root = document.getElementById("panel")!;
   private key = "";
   private part: PartId | "" = "";
-  private find: PartId | "" = "";
   private pending: PartId | "" = "";
   private found = -1;
   /** The square where the next part goes, chosen with a plus on a wall. */
@@ -42,7 +45,7 @@ export class Panels {
   }
   /** Opens the plan to fill one square. */
   fill(x: number, y: number): void { this.tools.set("plan"); this.spot = { x, y }; this.part = ""; this.room = ""; }
-  leave(): void { this.find = ""; this.letter = { text: "", art: 0 }; this.spot = null; this.part = ""; this.room = ""; this.card = ""; this.key = ""; }
+  leave(): void { this.page = "rooms"; this.letter = { text: "", art: 0 }; this.spot = null; this.part = ""; this.room = ""; this.card = ""; this.key = ""; }
 
   update(visible: boolean): void {
     const { state, me } = this.desk, mode = this.tools.mode, open = this.tools.paper, ship = state.ships.get(me);
@@ -52,43 +55,43 @@ export class Panels {
       this.pending = finds(state, me).find((id) => !state.shared.includes(id) && !aboard(ship, id)) ?? "";
     }
     if (mode === "plan" && this.pending && !this.spot && !this.key) {
-      this.find = this.pending;
+      if (partOf(this.pending).kind !== "seat") this.part = this.pending;
       this.pending = "";
     }
     this.root.classList.toggle("prize", !!this.pending);
     this.landing(visible && !this.tools.free);
     this.root.hidden = !open;
     if (!open || !ship) { this.key = ""; return; }
-    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", this.find, this.find && partOf(this.find).kind === "seat" && aboard(ship, this.find), ship.pieces.size, [...ship.rooms.values()].map((r) => this.riders(r.x, r.y).map((p) => p.color).join("")).join(), this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
-    if (key === this.key) return;
+    const crowd = [...state.players].map(([id, p]) => `${id}${p.name}${p.ship}${p.on}${p.color}`).join(), key = mode === "ships" ? `ships${crowd}|${[...state.ships.values()].map((s) => `${s.at}${[...s.rooms.values()].map((r) => r.loan)}`).join()}|${[...state.homes].map(([id, h]) => `${id}${h.name}${h.color}${h.unread}${h.rev}`).join()}` : mode === "mail" ? this.mailKey() : ["plan", this.page, this.part, this.spot?.x, this.spot?.y, this.room, ...[...ship.rooms].map(([id, r]) => `${id}${r.part}${r.x},${r.y},${r.color},${r.loan}`), state.found.size, state.shared.length, JSON.stringify(this.designs)].join();
+    if (mode === "plan") this.room3d();
+    if (key === this.key || this.drag) return;
     const old = this.key ? this.root.scrollTop : 0, close = el("button", { className: "close", ariaLabel: "Close", onclick: () => this.tools.set("") }, "✕");
     const offset = this.key ? this.root.querySelector(".strip")?.scrollLeft : 0;
     this.key = key;
     this.root.classList.toggle("post", mode === "mail");
-    this.root.classList.toggle("finds", !!this.find);
+    this.root.classList.toggle("doll", mode === "plan"); this.root.classList.toggle("visit", mode === "ships");
     this.root.replaceChildren(close, ...(mode === "ships" ? this.ships() : mode === "mail" ? this.mail() : this.plan()));
     this.root.scrollTop = old;
     const strip = this.root.querySelector(".strip");
     if (strip && offset) strip.scrollLeft = offset;
   }
+  /** All ships in a row, with the faces of who is aboard behind the portholes, and the planet of the same owner next to it. */
   private ships(): Node[] {
-    const { state, me } = this.desk, self = state.players.get(me)!;
-    const planets = [...state.homes].sort(([a, x], [b, y]) => Number(b === me) - Number(a === me) || Number(state.players.has(b)) - Number(state.players.has(a)) || x.name.localeCompare(y.name)).map(([id, h]) => {
-      const there = [...state.players.values()].filter((q) => q.alive && q.on === HOME + h.slot).map((q) => q.name), mail = id === me && h.unread ? "You have mail. " : "";
-      const b = el("button", { className: self.on === HOME + h.slot ? "on" : "", onclick: () => { this.desk.order({ k: "planet", id }); this.tools.set(""); } }, el("i", { className: "round" }), el("b", {}, id === me ? "Your own planet" : h.name || "Somebody"), el("small", {}, mail + (there.length ? `There now: ${there.join(", ")}` : state.players.has(id) ? "Nobody is there" : "Not here today, but you can visit")));
-      const cards = keepsakes(h);
-      if (cards.length) b.append(el("small", { className: "preview" }, cards[0].title + (cards.length > 1 ? ` +${cards.length - 1}` : "")));
-      (b.firstElementChild as HTMLElement).style.background = colorOfHome(h);
-      return b;
+    const { state, me } = this.desk, self = state.players.get(me)!, go = (o: { k: "visit" | "planet"; id: string }) => () => { this.desk.order(o); this.tools.set(""); tune([392, 587], 0.07); };
+    const name = (text: string) => el("b", { className: "name" }, text), there = (yes: (q: Player) => boolean) => [...state.players.values()].filter((q) => q.alive && yes(q));
+    const port = (q: Player) => { const w = el("span", { className: "port", title: q.name }, face(colorOf(q), skinOf(this.desk.content() as never, q))); w.style.setProperty("--c", colorOf(q)); return w; };
+    const globe = (id: string, big: boolean) => {
+      const h = state.homes.get(id)!, crowd = there((q) => q.on === HOME + h.slot), mail = id === me && h.unread, b = el("button", { className: `globe${self.on === HOME + h.slot ? " here" : ""}${mail ? " mail" : ""}`, ariaLabel: id === me ? "Your own planet" : `The planet of ${h.name || "somebody"}`, title: "Planet", onclick: go({ k: "planet", id }) }, el("i"), ...(big ? [name(h.name || "Somebody"), ...(keepsakes(h).length ? [el("small", {}, keepsakes(h)[0].title)] : [])] : []), ...(crowd.length ? [el("span", { className: "crowd" }, ...crowd.slice(0, 3).map(port))] : []));
+      b.style.setProperty("--c", colorOfHome(h)); return b;
+    };
+    const list = [...state.ships].filter(([id]) => state.players.has(id)).sort(([a], [b]) => Number(b === me) - Number(a === me)), away = [...state.homes].filter(([id]) => !state.players.has(id)).sort(([, a], [, b]) => a.name.localeCompare(b.name));
+    const cards = list.map(([id, s]) => {
+      const p = state.players.get(id)!, crowd = there((q) => q.ship === id && !q.on), here = self.ship === id && !self.on, lent = [...s.rooms.values()].find((r) => r.owner);
+      const b = el("button", { className: `berth${here ? " here" : ""}`, ariaLabel: `Go to the ship of ${p.name}`, onclick: go({ k: "visit", id }) }, this.pics.ship(id, s, colorOf(p)), name(id === me ? "Your ship" : p.name), el("span", { className: "ports" }, ...(crowd.length ? crowd.slice(0, 6).map(port) : [el("small", {}, "Nobody aboard")]), ...(here ? [el("em", {}, "You are here")] : lent ? [el("small", {}, `Has ${lent.owner === me ? "your" : "a stolen"} ${partName(lent.part).toLowerCase()}`)] : [])));
+      const w = el("div", { className: "dock" }, b); w.style.setProperty("--c", colorOf(p)); if (state.homes.has(id)) w.append(globe(id, false)); return w;
     });
-    return [el("h2", {}, "Whose planet?"), el("div", { className: "ships" }, ...planets), el("h2", {}, "Whose ship?"), el("div", { className: "ships" }, ...[...state.ships].filter(([id]) => state.players.has(id)).map(([id, s]) => {
-      const p = state.players.get(id)!, there = [...state.players.values()].filter((q) => q.alive && q.ship === id && !q.on).map((q) => q.name), b = el("button", { className: self.ship === id && !self.on ? "on" : "", onclick: () => { this.desk.order({ k: "visit", id }); this.tools.set(""); } }, el("i"), el("b", {}, id === me ? "Your own ship" : p.name), el("small", {}, `${there.length ? `Aboard: ${there.join(", ")}` : "Nobody is aboard"}${[...s.rooms.values()].filter((r) => r.owner).map((r) => `. Has ${r.owner === me ? "your" : "the"} ${partName(r.part).toLowerCase()}${r.owner === me ? "" : ` of ${state.names.get(r.owner) || "somebody"}`}`).join("")}`));
-      (b.firstElementChild as HTMLElement).style.background = colorOf(p);
-      return b;
-    }))];
+    return [el("h2", {}, "Where to?"), el("div", { className: "docks" }, ...cards), ...(away.length ? [el("h3", {}, "Planets of friends who are away"), el("div", { className: "globes" }, ...away.map(([id]) => globe(id, true)))] : [])];
   }
-  /** Who is in this square of your ship? */
-  private riders(x: number, y: number): Player[] { const { state, me } = this.desk, slot = state.ships.get(me)!.slot; return [...state.players.values()].filter((p) => p.alive && !p.on && p.ship === me && Math.round((p.x - slot * GAP) / C) === x && Math.round(p.y / C) === y); }
   /** Called when a room goes, for whoever shows it. */
   onLift: () => void = () => {};
   /** The glove takes a whole room, and the plan steps aside for that. */
@@ -189,72 +192,96 @@ export class Panels {
     if (!mine) kids.push(...inbox);
     return kids;
   }
-  private chooseFind(id: PartId | ""): void {
-    this.find = id;
-    this.room = this.part = "";
-    this.spot = null;
-    this.root.scrollTop = 0;
-    tune(id ? [523, 784] : [523, 392], 0.06);
-  }
+  // ---------------------------------------------------------------- the doll's house
 
-  private plan(): Node[] {
-    const { state, me } = this.desk, ship = state.ships.get(me)!, R = this.desk.content().world.main, rooms = [...ship.rooms], grid = el("div", { className: "grid" }), chosen = ship.rooms.get(this.room);
-    const mine = finds(state, me), prize = this.find, installed = prize && aboard(ship, prize);
-    const swap = prize && partOf(prize).kind === "seat", part = prize || this.part;
-    let blocked = "There are no free squares. Fold up a room first.";
-    for (let y = GRID; y >= -GRID; y--) for (let x = GRID; x >= -GRID; x--) {
-      const hit = rooms.find(([, r]) => r.x === x && r.y === y), near = rooms.some(([, r]) => Math.abs(r.x - x) + Math.abs(r.y - y) === 1);
-      const why = !hit && near && part && !installed ? whyNot(ship, part, x, y, R) : "";
-      if (!hit && near) blocked = why;
-      const may = !hit && !installed && !swap && (chosen ? !whyStay(ship, chosen, x, y) : near && !why);
-      const here = hit ? (prize ? hit[1].part === prize && !hit[1].owner : hit[0] === this.room) : this.spot?.x === x && this.spot.y === y;
-      const b = el("button", { className: `${hit ? "room" : may ? "free" : "none"}${here ? " on" : ""}`, disabled: hit ? !!prize : !may, ariaLabel: hit ? partName(hit[1].part) : chosen ? "Move it here" : "Free place", onclick: () => {
-        if (prize) this.desk.order({ k: "add", part: prize, x, y });
-        else if (hit) { this.room = this.room === hit[0] ? "" : hit[0]; this.spot = null; }
-        else if (chosen) this.move(chosen, x, y);
-        else if (this.part) { this.desk.order({ k: "add", part: this.part, x, y }); this.part = ""; } else { this.spot = here ? null : { x, y }; this.room = ""; }
-      } }, ...(hit ? [this.pics.part(hit[1].part as PartId, state.found.get(hit[1].part) === me)] : may ? ["+"] : []));
-      if (hit) {
-        b.style.background = colorOfRoom(hit[1]);
-        const who = this.riders(x, y);
-        if (who.length) b.append(el("span", { className: "who" }, ...who.slice(0, 6).map((p) => { const i = el("i"); i.style.background = colorOf(p); return i; })));
+  doll!: Doll;
+  camera!: THREE.PerspectiveCamera;
+  /** Which board is on the table: the rooms, or the drawings that you kept. */
+  private page: "rooms" | "drawings" = "rooms";
+  /** The tile under your finger, on its way to a square. */
+  private drag: { id: PartId; pic: HTMLElement; x: number; y: number; on: boolean } | null = null;
+  private get ship() { return this.desk.state.ships.get(this.desk.me)!; }
+  private rules() { return this.desk.content().world.main; }
+  /** Does what is chosen fit on this square? */
+  private fits(x: number, y: number): boolean {
+    const ship = this.ship, chosen = ship.rooms.get(this.room), id = this.drag?.id ?? this.part;
+    return chosen ? !whyStay(ship, chosen, x, y) : id ? partOf(id).kind !== "seat" && !whyNot(ship, id, x, y, this.rules()) : this.spot?.x === x && this.spot.y === y;
+  }
+  /** A finger on the ship itself. */
+  private touch(x: number, y: number): void {
+    const q = this.doll.cell(this.camera, x, y), ship = this.ship; if (!q) { this.room = this.part = ""; this.spot = null; return; }
+    const hit = [...ship.rooms].find(([, r]) => r.x === q.x && r.y === q.y);
+    if (hit) { this.room = this.room === hit[0] ? "" : hit[0]; this.part = ""; this.spot = null; tune(this.room ? [440, 587] : [440, 330], 0.05); return; }
+    const chosen = ship.rooms.get(this.room);
+    if (chosen) { const why = whyStay(ship, chosen, q.x, q.y); if (why) this.no(why); else this.move(chosen, q.x, q.y); return; }
+    if (this.part) { this.add(this.part, q); return; }
+    if (SIDES.some(([a, b]) => [...ship.rooms.values()].some((r) => r.x === q.x + a && r.y === q.y + b))) { this.spot = this.spot?.x === q.x && this.spot.y === q.y ? null : q; tune([587, 784], 0.05); }
+  }
+  private no(why: string): void { this.desk.tell(why); tune([190, 150], 0.09); }
+  private add(id: PartId, q: { x: number; y: number }): void {
+    const why = whyNot(this.ship, id, q.x, q.y, this.rules()); if (why) { this.no(why); return; }
+    this.desk.order({ k: "add", part: id, ...q }); this.part = ""; this.spot = null; this.room = "";
+  }
+  /** Somebody takes a room off the board. */
+  private take(id: PartId): void {
+    // A seat takes the place of the one you have, so it needs no square.
+    if (partOf(id).kind === "seat") { if (aboard(this.ship, id)) { this.no("That is your seat already."); return; } const s = [...this.ship.rooms.values()].find((r) => partOf(r.part).kind === "seat")!; this.desk.order({ k: "add", part: id, x: s.x, y: s.y }); tune([392, 523, 659], 0.06); return; }
+    this.room = "";
+    if (this.spot) { this.add(id, this.spot); return; }
+    this.part = this.part === id ? "" : id; tune(this.part ? [440, 659] : [440, 330], 0.05);
+  }
+  private follow(e: PointerEvent, id: PartId, tile: HTMLElement): void {
+    if (e.button) return;
+    const from = { x: e.clientX, y: e.clientY }, move = (q: PointerEvent) => {
+      if (q.pointerId !== e.pointerId) return;
+      if (!this.drag) {
+        const dx = q.clientX - from.x, dy = q.clientY - from.y;
+        const side = innerHeight <= 520 && innerWidth > innerHeight, off = side ? -dx : -dy, along = Math.abs(side ? dy : dx);
+        if (q.pointerType === "touch" ? off < 10 || along > off * 1.4 : Math.hypot(dx, dy) < 8) return;
+        const pic = el("div", { className: "carried" }, this.pics.part(id, this.desk.state.found.get(id) === this.desk.me)); document.body.append(pic);
+        this.drag = { id, pic, x: 0, y: 0, on: false }; this.part = id; this.room = ""; this.spot = null; tile.classList.add("gone"); tune([440, 659], 0.05);
       }
-      grid.append(b);
-    }
-    const tabs = el("div", { className: "row plan-tabs" },
-      el("button", { className: prize ? "on" : "", ariaPressed: String(!!prize), onclick: () => { if (!prize) this.chooseFind(mine[0]); } }, "Your finds"),
-      el("button", { className: prize ? "" : "on", ariaPressed: String(!prize), onclick: () => { if (prize) this.chooseFind(""); } }, "All parts"));
-    if (prize) {
-      const strip = el("div", { className: "strip" }, ...mine.map((id) => el("button", {
-        className: id === prize ? "on" : "", ariaPressed: String(id === prize), ariaLabel: partName(id), title: partName(id), onclick: () => this.chooseFind(id),
-      }, this.pics.part(id, true), ...(aboard(ship, id) ? [el("span", {}, "✓")] : []))));
-      const action = installed ? el("div", { className: "row" }, el("strong", {}, "✓ On your ship"), el("button", { onclick: () => this.tools.set("") }, "Done"))
-        : swap ? el("button", { className: "go", onclick: () => this.desk.order({ k: "add", part: prize, x: 0, y: 0 }) }, "Swap your seat")
-        : el("strong", {}, blocked ? `${blocked} See All parts.` : "Tap a + to add it to your ship");
-      return [tabs, el("div", { className: "fit" }, grid, el("div", { className: "pick-find" },
-        el("div", { className: "feature" }, el("div", { className: "shine" }, this.pics.part(prize, true)),
-          el("div", {}, el("h2", {}, partName(prize)), el("p", {}, partOf(prize).about))),
-        ...(mine.length > 1 ? [strip] : []), action))];
-    }
-    const shelf = el("div", { className: "shelf" }, ...PART_IDS.map((id) => {
-      const may = this.desk.may(id), finder = state.found.get(id), b = el("button", { className: this.part === id ? "on" : "", disabled: !may, title: may ? partOf(id).about : "Comes out of a crate", onclick: () => {
-        // A seat takes the place of the one you have, so it needs no square.
-        if (partOf(id).kind === "seat") { const s = rooms.find(([, r]) => partOf(r.part).kind === "seat")![1]; this.desk.order({ k: "add", part: id, x: s.x, y: s.y }); return; }
-        if (this.spot) { this.desk.order({ k: "add", part: id, ...this.spot }); this.spot = null; } else this.part = this.part === id ? "" : id;
-        this.room = "";
-      } }, this.pics.part(id, finder === me), el("b", {}, may ? PARTS[id].name : "?"), el("small", {}, may ? KIND[PARTS[id].kind] : finder ? `Found by ${state.names.get(finder) || state.players.get(finder)?.name || "somebody"}` : "In a crate"));
-      return b;
-    }));
-    const line = this.part ? `Now tap a free square for the ${PARTS[this.part].name.toLowerCase()}.` : this.spot ? "Now tap a part." : chosen ? `Tap a free square, and the giant glove puts the ${partName(chosen.part).toLowerCase()} there. With everybody in it.` : "Tap a part, then a free square. That is all.";
-    const act = (text: string, onclick: () => void) => el("button", { onclick }, text);
-    return [
-      mine.length ? tabs : el("h2", {}, "Floor plan"), el("p", {}, line),
-      el("div", { className: "two" },
-        el("div", {}, grid, el("p", { className: "front" }, "The front is at the top"),
-          el("div", { className: "row" }, ...(chosen ? [act(`${chosen.owner ? "Give back" : "Fold up"}: ${partName(chosen.part)}`, () => { this.desk.order({ k: "remove", x: chosen.x, y: chosen.y }); this.room = ""; })] : []), act("Undo", () => this.desk.order({ k: "back" })), act("SHAKE", () => this.desk.order({ k: "shake" }))),
-          el("div", { className: "designs" }, ...Array.from({ length: 4 }, (_, n) => { const d = this.designs[n]; return el("div", {}, el("b", {}, `Design ${n + 1}`), el("small", {}, d ? `${d.rooms} rooms, ${d.pieces} pieces` : "Empty"), act("Keep", () => this.desk.order({ k: "keep", n })), ...(d ? [act("Build", () => this.desk.order({ k: "load", n }))] : [])); }))),
-        shelf),
-    ];
+      const d = this.drag; d.x = q.clientX; d.y = q.clientY - (q.pointerType === "touch" ? 56 : 0); d.pic.style.transform = `translate(${d.x}px, ${d.y}px)`;
+      const over = this.doll.cell(this.camera, d.x, d.y); if (over?.x !== this.doll.over?.x || over?.y !== this.doll.over?.y) { if (over && this.fits(over.x, over.y)) tune([740], 0.03); this.doll.over = over; }
+    }, up = (q: PointerEvent) => {
+      if (q.pointerId !== e.pointerId) return;
+      removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up);
+      const d = this.drag, over = this.doll.over; this.drag = null; this.doll.over = null; if (!d) return;
+      d.pic.remove(); tile.classList.remove("gone"); addEventListener("click", (c) => { c.stopPropagation(); c.preventDefault(); }, { capture: true, once: true }); setTimeout(() => dispatchEvent(new Event("dropped")), 0);
+      if (q.type === "pointerup" && over && partOf(id).kind !== "seat") this.add(id, over); else if (q.type === "pointerup" && over) { this.part = ""; this.take(id); } else this.part = "";
+    };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("pointercancel", up);
+  }
+  /** Keeps the picture between the sign at the top and the board. */
+  private room3d(): void {
+    const d = this.doll, board = this.root.querySelector(".board")?.getBoundingClientRect(), top = this.root.querySelector(".head")?.getBoundingClientRect(), wide = innerWidth > innerHeight && innerHeight <= 520;
+    d.fits = (x, y) => this.fits(x, y); d.chosen = this.ship.rooms.get(this.room) ?? null;
+    if (board) Object.assign(d.cover, wide ? { left: 0, right: innerWidth - board.left, top: 8, bottom: 8 } : { left: 0, right: 0, top: top ? top.bottom : 60, bottom: innerHeight - board.top });
+  }
+  private plan(): Node[] {
+    const { state, me } = this.desk, ship = this.ship, chosen = ship.rooms.get(this.room), mine = finds(state, me), fixed = chosen?.part === "bridge" || (chosen && partOf(chosen.part).kind === "seat");
+    const stage = el("div", { className: "stage" });
+    stage.onpointerdown = (e) => { const at = { x: e.clientX, y: e.clientY }; stage.onpointerup = (q) => { if (Math.hypot(q.clientX - at.x, q.clientY - at.y) < 14) this.touch(q.clientX, q.clientY); }; };
+    stage.onpointermove = (e) => { if (!this.drag && e.pointerType === "mouse") this.doll.over = this.part || this.room ? this.doll.cell(this.camera, e.clientX, e.clientY) : null; };
+    const head = this.part ? [`Put the ${PARTS[this.part].name.toLowerCase()} on a square`] : chosen ? [partName(chosen.part), chosen.owner && chosen.owner !== me ? "Borrowed from a friend" : "Tap a square to move it"] : this.spot ? ["Pick a room for this square"] : ["Your ship", "Drag a room onto a square"];
+    const but = (cls: string, pic: string, text: string, onclick: () => void) => el("button", { className: cls, ariaLabel: text, onclick }, icon(pic), el("b", {}, text));
+    const tools = el("div", { className: "tools" }, ...(chosen && !fixed ? [but("fold", "trash", chosen.owner ? "Give back" : "Fold up", () => { this.desk.order({ k: "remove", x: chosen.x, y: chosen.y }); this.room = ""; tune([523, 392, 262], 0.06); })] : []), but("", "undo", "Undo", () => this.desk.order({ k: "back" })), but("", "shake", "Shake", () => this.desk.order({ k: "shake" })));
+    const seen = PART_IDS.filter((id) => this.desk.may(id)), order = [...seen.filter((id) => mine.includes(id) && !aboard(ship, id)), ...seen.filter((id) => !(mine.includes(id) && !aboard(ship, id)))], shut = PART_IDS.length - seen.length;
+    const tiles = order.map((id) => {
+      const gold = state.found.get(id) === me, b = el("button", { className: `tile${this.part === id ? " on" : ""}${gold ? " gold" : ""}${mine.includes(id) && !aboard(ship, id) ? " new" : ""}`, title: partOf(id).about, ariaLabel: partName(id), onclick: () => this.take(id) }, this.pics.part(id, gold), el("b", {}, PARTS[id].name), el("small", { className: PARTS[id].kind }, KIND[PARTS[id].kind]));
+      b.style.setProperty("--c", colorOfRoom({ part: id, color: 0 })); b.addEventListener("pointerdown", (e) => this.follow(e, id, b)); b.ondragstart = () => false; return b;
+    });
+    if (shut) tiles.push(el("button", { className: "tile shut", disabled: true }, el("i", {}, "?"), el("b", {}, `${shut} more`), el("small", {}, "In crates")));
+    const drawings = Array.from({ length: 4 }, (_, n) => {
+      const d = this.designs[n], c = el("canvas", { width: 150, height: 110 }), g = c.getContext("2d")!;
+      g.strokeStyle = "#ffffff30"; g.lineWidth = 1; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(i * 10, 0); g.lineTo(i * 10, 110); g.moveTo(0, i * 10); g.lineTo(150, i * 10); g.stroke(); }
+      for (const [x, y, part] of d?.squares ?? []) { g.fillStyle = colorOfRoom({ part, color: 0 }); g.strokeStyle = "#fff"; g.lineWidth = 2; g.beginPath(); g.roundRect(65 - x * 20, 45 - y * 20, 19, 19, 4); g.fill(); g.stroke(); }
+      return el("div", { className: `drawing${d ? "" : " bare"}` }, c, el("small", {}, d ? `${d.rooms} rooms, ${d.pieces} pieces` : "Nothing here yet"), el("div", {}, el("button", { onclick: () => { this.desk.order({ k: "keep", n }); tune([523, 659, 784], 0.06); } }, d ? "Save over" : "Save this ship"), ...(d ? [el("button", { className: "go", onclick: () => this.desk.order({ k: "load", n }) }, "Build")] : [])));
+    });
+    const tab = (p: "rooms" | "drawings", text: string) => el("button", { className: this.page === p ? "on" : "", ariaPressed: String(this.page === p), onclick: () => { this.page = p; tune([523], 0.04); } }, text);
+    const strip = el("div", { className: "strip" }, ...(this.page === "rooms" ? tiles : drawings));
+    strip.onwheel = (e) => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) strip.scrollLeft += e.deltaY; };
+    return [stage, el("div", { className: "head" }, el("h2", {}, head[0]), ...(head[1] ? [el("p", {}, head[1])] : [])), tools, el("div", { className: "board" }, el("div", { className: "tabs" }, tab("rooms", "Rooms"), tab("drawings", "Drawings")), strip)];
   }
 }
 

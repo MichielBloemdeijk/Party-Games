@@ -109,6 +109,8 @@ export class Tools implements Hands, Pop {
     const p = this.self, home = this.home;
     if (mode && ((p.on && !home) || (p.seat && !(home && mode === "mail"))) && mode !== "plan" && mode !== "ships" && mode !== "pop") { this.desk.tell(p.seat ? "Stand up first." : "Go back to your ship first."); return; }
     if ((mode === "inside" || mode === "outside") && !this.own) { this.desk.tell(`You can only build on your own ${home ? "planet" : "ship"}. Stickers work everywhere.`); return; }
+    // The doll's house is always your own ship.
+    if (mode === "plan" && (p.on || p.ship !== this.desk.me)) this.desk.order({ k: "home" });
     this.let();
     this.mode = mode;
     this.place = p.on;
@@ -120,7 +122,7 @@ export class Tools implements Hands, Pop {
     if (mode === "outside" && home) this.view.orbit = { yaw: Math.atan2(p.y, p.x), pitch: Math.max(-1.1, Math.min(1.3, Math.asin(p.z / (Math.hypot(p.x, p.y, p.z) || 1)) + 0.2)), far: innerWidth < innerHeight ? 34 : 25, x: 0, y: 0, z: 0 };
     else if (mode === "outside") {
       const list = [...this.ship!.rooms.values()], x = list.reduce((n, r) => n + r.x, 0) / list.length, y = list.reduce((n, r) => n + r.y, 0) / list.length, wide = Math.max(...list.map((r) => Math.hypot(r.x - x, r.y - y))) * C;
-      this.view.orbit = { yaw: 1.1, pitch: 0.5, far: 9 + wide * 1.5, x: x * C, y: y * C, z: 1.4 };
+      this.view.orbit = { yaw: 1.1, pitch: 0.5, far: 11.5 + wide * 1.5, x: x * C, y: y * C, z: 0.2 };
     } else this.view.orbit = null;
     this.key = "";
     // The menu stays open while it brings you somewhere, and its first page belongs to a mode of its own.
@@ -467,10 +469,13 @@ export class Tools implements Hands, Pop {
     this.preview();
     this.outline(ship);
     this.build(ship);
-    if (this.builds && this.home) setText(this.stats, `${[...ship.pieces.values()].filter((p) => !pieceOf(p.what).war).length}/${MOST} things`);
+    if (this.builds && this.home) { const n = [...ship.pieces.values()].filter((p) => !pieceOf(p.what).war).length; setText(this.stats, n > MOST * 0.8 ? `Room for ${MOST - n} more` : ""); }
     else if (this.builds) {
       const t = trimOf(ship, this.desk.content().flight.main), R = this.desk.content().world.main;
-      setText(this.stats, `${ship.pieces.size}/${R.pieces} pieces · ${Math.round(weightOf(ship))}/${R.weight} kg · ${t.engines ? `${t.engines}/${R.engines} engines` : "no engine"}${Math.abs(t.lean) > 0.1 ? ` · pulls to the ${t.lean > 0 ? "left" : "right"}` : ""}`);
+      // Only when it matters: a scale that tips, or the room that is left.
+      const w = weightOf(ship) / R.weight, left = R.pieces - ship.pieces.size, tips = Math.abs(t.lean) > 0.1;
+      setText(this.stats, !t.engines ? "No engine yet" : w > 0.85 ? (w >= 1 ? "Too heavy" : "Almost too heavy") : left <= R.pieces * 0.15 ? `Room for ${left} more` : tips ? `Pulls to the ${t.lean > 0 ? "left" : "right"}` : "");
+      this.stats.classList.toggle("scale", w > 0.85 || tips); this.stats.style.setProperty("--tip", `${Math.max(-14, Math.min(14, tips ? -t.lean * 40 : w >= 1 ? 14 : 8))}deg`);
     }
   }
   /** The number of the newest sticker here. */

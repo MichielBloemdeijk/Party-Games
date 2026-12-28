@@ -8,6 +8,8 @@ import { picture } from "./art.ts";
 import { plainly } from "./craft.ts";
 import { free, group } from "./kit.ts";
 import { RARE, SHAPES, modern, part, prize, toy } from "./models.ts";
+import type { Ship } from "../schema.ts";
+import { FarShip } from "./ship.ts";
 import type { Keepsake } from "./postcards.ts";
 import { GOLD, pieceView, thingView } from "./pieces.ts";
 
@@ -52,7 +54,12 @@ export class Pictures {
     return copy;
   }
   part(id: PartId, gold = false): HTMLCanvasElement { return this.copy(this.preparePart(id, gold)); }
-  preparePart(id: PartId, gold: boolean): HTMLCanvasElement { return this.prepare(`part ${id} ${gold}`, () => (PIECES[id] && id !== "plank" ? pieceView({ what: id, out: false, color: 0, look: gold ? 3 : 0, on: false }, gold ? GOLD : "#ff8a5b", gold ? [id] : []).obj : part(id, gold ? GOLD : "#ff8a5b"))); }
+  preparePart(id: PartId, gold: boolean): HTMLCanvasElement { if (id === "bridge") return this.prepare("part bridge", () => pieceView({ what: "holo", out: false, color: 0, look: 0, on: true }, "#ff8a5b").obj); return this.prepare(`part ${id} ${gold}`, () => (PIECES[id] && id !== "plank" ? pieceView({ what: id, out: false, color: 0, look: gold ? 3 : 0, on: false }, gold ? GOLD : "#ff8a5b", gold ? [id] : []).obj : part(id, gold ? GOLD : "#ff8a5b"))); }
+  /** A whole ship from outside. When it changes it gets a new picture. */
+  ship(id: string, s: Ship, color: string): HTMLCanvasElement {
+    const key = `ship ${id} ${color} ${[...s.rooms.values()].map((r) => `${r.part}${r.x}${r.y}${r.color}`).join()} ${s.pieces.size} ${s.hull.join()}`;
+    return this.get(key, () => { const f = new FarShip(); f.check = 0; f.update(s, color, 0, 0, true); return f.obj; });
+  }
   piece(what: string): HTMLCanvasElement { return this.get(`piece ${what}`, () => pieceView({ what, out: false, color: 0, look: 0, on: true }, "#ff8a5b").obj, !!PIECES[what]?.wall); }
   /** A ball of a material. */
   stuff(look: number): HTMLCanvasElement { return this.get(`stuff ${look}`, () => pieceView({ what: "ball", out: false, color: BALLS[look] ?? 3, look, on: false }, "#ff8a5b").obj); }

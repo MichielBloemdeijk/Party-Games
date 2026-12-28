@@ -331,9 +331,9 @@ function fuselage(base: number, color: string, far: number): THREE.Group {
     const v = o.attributes.normal; for (let i = 0; i <= n; i++) { const a = i * (N + 1), b = a + N, x = v.getX(a) + v.getX(b), y = v.getY(a) + v.getY(b), z = v.getZ(a) + v.getZ(b), l = Math.hypot(x, y, z) || 1; v.setXYZ(a, x / l, y / l, z / l); v.setXYZ(b, x / l, y / l, z / l); }
     g.add(mesh(o, m));
   };
-  const tip = far - (far - 0.9) * 0.36, neck = 1.18;
-  skin(-1.62, -1.05, 0, own, 6); skin(-1.05, neck, 0, cream, 6); skin(neck, tip, 0, own, 12); skin(tip, far - 0.0005, 0, hot, 14);
-  for (const [z, m, w, o] of [[-1.05, steel, 0.05, 0.03], [neck, steel, 0.05, 0.03], [neck - 0.24, hot, 0.09, 0.012], [tip, steel, 0.035, 0.026]] as const) skin(z - w, z + w, o, m, 2);
+  const neck = 1.18;
+  skin(-1.62, -1.05, 0, own, 6); skin(-1.05, neck, 0, cream, 6); skin(neck, far - 0.0005, 0, own, 22);
+  for (const [z, m, w, o] of [[-1.05, steel, 0.05, 0.03], [neck, steel, 0.05, 0.03], [neck - 0.24, hot, 0.09, 0.012] ] as const) skin(z - w, z + w, o, m, 2);
   // The back is a round lid with a hatch.
   const [k, y] = at(-1.62), lid = new THREE.Shape(); for (let j = 0; j < 40; j++) { const q = (j / 40) * Math.PI * 2, c = Math.cos(q), d = Math.sin(q), e = 2 / (2 + 1.2 * k); lid[j ? "lineTo" : "moveTo"](Math.sign(c) * Math.abs(c) ** e * W * k, Math.sign(d) * Math.abs(d) ** e * B * k); }
   g.add(mesh(new THREE.ShapeGeometry(lid), own, [0, y, -1.62], [0, Math.PI, 0]), mesh(ring(0.36, 0.04, 24), steel, [0, y + 0.1, -1.63]), mesh(cyl(0.34, 0.34, 0.04, 24), hot, [0, y + 0.1, -1.63], [Math.PI / 2, 0, 0]));
@@ -366,7 +366,7 @@ function roof(part: string, st: Style, color: string, glass: THREE.Group, has: (
       box2(s * (wide + 0.1), y - 0.02, 0, 0.18, h, wide * 2 + 0.38, side, 0.08); box2(0, y - 0.02, s * (wide + 0.1), wide * 2 + 0.38, h, 0.18, side, 0.08);
       if (inside) { g.add(mesh(board(wide * 2 - 0.1, h + 0.1, 0.03, 0.02, 0.06), line, [s * wide, y - 0.08, 0], [0, -s * Math.PI / 2, 0]), mesh(board(wide * 2 - 0.1, h + 0.1, 0.03, 0.02, 0.06), line, [0, y - 0.08, s * wide], [0, s > 0 ? Math.PI : 0, 0])); g.add(mesh(box(0.05, 0.05, wide * 1.7, 0.024), glow("#ffd9a0", 1.25), [s * (wide - 0.05), ROOF + h - 0.13, 0])); }
     }
-    const f = fuselage(ROOF, color, front ? 3.5 : 1.75);
+    const f = fuselage(ROOF, color, front ? 2.35 : 1.75);
     if (front) f.rotation.y = Math.atan2(front[0], front[1]);
     g.add(f);
     if (inside) {
@@ -516,8 +516,52 @@ export function frame(rooms: readonly { x: number; y: number }[], posts: readonl
   return fuse(g);
 }
 /** What makes a rocket of a few rooms: fins, tail pipes and feet. The fire comes out at `jets`. */
-export function trimmings(rooms: readonly { x: number; y: number; part?: string }[], color: string): { still: THREE.Mesh[]; jets: THREE.Vector3[] } {
-  const g = new THREE.Group(), jets: THREE.Vector3[] = [], own = of(color, "hull"), hot = of(accent(color), "hull"), cream = of(CREAM, "hull"), steel = of("#b9c1cd", "metal"), dark = of("#3a4056", "metal"), has = (x: number, y: number) => rooms.some((r) => r.x === x && r.y === y);
+const KR = 1.12, KY = -1.72;
+/** The bell of an engine, looking back. */
+const nozzle = (hot: THREE.Material, steel: THREE.Material, dark: THREE.Material): THREE.Group => group(mesh(new THREE.LatheGeometry([[0.24, 0.16], [0.3, 0.1], [0.32, 0], [0.38, -0.2], [0.5, -0.48], [0.54, -0.52], [0.5, -0.53], [0.4, -0.36], [0.28, -0.05], [0, 0.0]].map(([a, b]) => new THREE.Vector2(a, b)), Math.round(30 * Math.max(0.6, fine.k))), dark), mesh(ring(0.35, 0.05, 24), hot, [0, -0.08, 0], [Math.PI / 2, 0, 0]), mesh(ring(0.52, 0.035, 26), steel, [0, -0.51, 0], [Math.PI / 2, 0, 0]), mesh(new THREE.CircleGeometry(0.27, 20), glow("#ff8a3a", 0.8), [0, -0.12, 0], [Math.PI / 2, 0, 0]));
+/** Where the big rocket is that carries all rooms: its middle, its back and the end of its straight part. */
+export function spineOf(rooms: readonly { x: number; y: number; part?: string }[]): { x: number; back: number; front: number } {
+  const y0 = Math.min(...rooms.map((r) => r.y)), y1 = Math.max(...rooms.map((r) => r.y)), bridge = rooms.find((r) => r.part === "bridge"), count = (x: number) => rooms.filter((r) => r.x === x).length;
+  const x = bridge ? bridge.x : rooms.reduce((a, r) => (count(r.x) > count(a) ? r.x : a), 0);
+  return { x: x * C, back: (y0 - 0.5) * C - 0.5, front: (y1 + 0.5) * C + 0.2 };
+}
+/** One big toy rocket under all rooms: a red nose, a round belly, a big engine and three fins. The rooms ride on it, whatever the floor plan is. */
+function rocket(g: THREE.Group, rooms: readonly { x: number; y: number; part?: string }[], color: string, fin: (at: THREE.Vector3, out: THREE.Vector3, k: number) => void): THREE.Vector4 {
+  const { x, back, front } = spineOf(rooms), own = of(color, "hull"), hot = of(accent(color), "hull"), cream = of(CREAM, "hull"), steel = of("#b9c1cd", "metal"), dark = of("#3a4056", "metal"), brass = of(BRASS, "metal"), N = Math.round(44 * Math.max(0.6, fine.k));
+  const turned = (l: readonly (readonly [number, number])[], m: THREE.Material) => g.add(mesh(new THREE.LatheGeometry(l.map(([r, z]) => new THREE.Vector2(r, z)), N).rotateX(Math.PI / 2), m, [x, KY, 0]));
+  const band = (z: number, w: number, m: THREE.Material, o: number, r = KR) => turned([[r, z - w], [r + o, z - w * 0.7], [r + o, z + w * 0.7], [r, z + w]], m), NOSE = 2.9, tip = (t: number): [number, number] => [KR * Math.max(0, 1 - t ** 1.9) ** 0.74, front + t * NOSE];
+  turned([[0.6, back - 0.62], [0.78, back - 0.42], [1.0, back + 0.1], [KR, back + 0.7]], own); turned([[KR, back + 0.7], [KR, front]], cream);
+  turned(Array.from({ length: 8 }, (_, i) => tip((i / 7) * 0.42)), own); turned(Array.from({ length: 12 }, (_, i) => tip(0.42 + (i / 11) * 0.58)), hot);
+  band(back + 0.7, 0.06, steel, 0.035); band(front, 0.06, steel, 0.035); band(front - 0.55, 0.16, hot, 0.012); band(front - 0.9, 0.05, own, 0.014); band(back + 1.15, 0.16, hot, 0.012); { const [r, z] = tip(0.42); band(z, 0.045, brass, 0.03, r); }
+  g.add(mesh(cyl(0.05, 0.08, 0.5, 10), steel, [x, KY, front + NOSE + 0.12], [Math.PI / 2, 0, 0]), mesh(ball(0.13, 14), glow("#fff0c4", 1.6), [x, KY, front + NOSE + 0.42]));
+  // Small round windows along the belly, with light behind them.
+  const n = Math.max(2, Math.floor((front - back - 3.4) / 1.3)), gap = (front - back - 3.4) / n;
+  for (const s of [-1, 1]) for (let i = 0; i <= n; i++) { const q = -0.7, z = back + 1.75 + i * gap, w = group(mesh(ring(0.2, 0.05, 22), brass), mesh(cyl(0.18, 0.18, 0.03, 20), glow("#ffcf86", 1.25), [0, 0, 0], [Math.PI / 2, 0, 0])); w.position.set(x + s * Math.cos(q) * (KR + 0.01), KY + Math.sin(q) * (KR + 0.01), z); w.rotation.set(0, s * Math.PI / 2, 0); w.rotateX(-q); g.add(w); }
+  for (const z of [back + 0.9, front - 0.25]) for (let i = 0; i < 22; i++) { const t = (i / 22) * Math.PI * 2; g.add(mesh(ball(0.026, 6), steel, [x + Math.cos(t) * KR, KY + Math.sin(t) * KR, z])); }
+  // The saddle under every room, and an arm to the rooms at the side.
+  for (const r of rooms) for (const o of [-0.8, 0.8]) {
+    const z = r.y * C + o, d = r.x * C - x; if (z > front || z < back + 0.8) continue;
+    if (Math.abs(d) < 1) { g.add(mesh(box(1.7, 0.42, 0.26, 0.08), dark, [x, -0.86, z])); continue; }
+    const s = Math.sign(d), a = new THREE.Vector3(x + s * KR * 0.86, KY + 0.35, z), b = new THREE.Vector3(r.x * C - s * 0.2, -0.86, z), l = a.distanceTo(b), k = mesh(cyl(0.1, 0.13, l, 12), steel, [0, 0, 0]); k.position.copy(a).add(b).multiplyScalar(0.5); k.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(k, mesh(ball(0.17, 14), hot, [b.x, b.y - 0.02, b.z]), mesh(ball(0.19, 14), hot, [a.x, a.y, a.z]));
+  }
+  const bell = nozzle(hot, steel, dark); bell.rotation.x = Math.PI / 2; bell.scale.setScalar(1.75); bell.position.set(x, KY, back - 0.66); g.add(bell);
+  for (const [a, k] of [[0.42, 1.75], [Math.PI - 0.42, 1.75], [-Math.PI / 2, 1.05]]) { const out = new THREE.Vector3(Math.cos(a), Math.sin(a), 0); fin(new THREE.Vector3(x, KY, back + 0.95).addScaledVector(out, KR - 0.12), out, k); }
+  return new THREE.Vector4(x, KY, back - 1.35, 2.1);
+}
+/** The name of the ship, painted on both sides of the big rocket, and lit. */
+export function nameOn(rooms: readonly { x: number; y: number; part?: string }[], name: string, color: string): THREE.Mesh[] {
+  if (!name || !rooms.length) return [];
+  const { x, back, front } = spineOf(rooms), c = document.createElement("canvas"), g = c.getContext("2d")!, text = name.toUpperCase().slice(0, 14); c.height = 160; g.font = "900 128px 'Avenir Next', 'Trebuchet MS', system-ui, sans-serif"; c.width = Math.ceil(g.measureText(text).width) + 60;
+  Object.assign(g, { font: "900 128px 'Avenir Next', 'Trebuchet MS', system-ui, sans-serif", textAlign: "center", textBaseline: "middle", lineJoin: "round" }); g.lineWidth = 22; g.strokeStyle = "#fff6e2"; g.strokeText(text, c.width / 2, 86); g.fillStyle = tone(color, 0.62, 1.2); g.fillText(text, c.width / 2, 86);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }), long = Math.min(front - back - 3.2, (c.width / c.height) * 0.78), q = (long / (c.width / c.height)) / KR;
+  return [-1, 1].map((s) => {
+    const o = new THREE.CylinderGeometry(KR + 0.02, KR + 0.02, long, 10, 1, true, -q / 2, q), uv = o.attributes.uv; for (let i = 0; i < uv.count; i++) { const u = uv.getX(i), v = uv.getY(i); uv.setXY(i, s > 0 ? 1 - v : v, s > 0 ? u : 1 - u); }
+    // The middle of the piece looks to +z: lay it along the ship, and turn it to its side, a little up.
+    o.rotateX(Math.PI / 2).rotateZ(s > 0 ? Math.PI / 2 : -Math.PI / 2); const w = new THREE.Mesh(o, m); w.position.set(x, KY, (back + front) / 2 + 0.1); w.rotation.z = -s * 0.1; w.renderOrder = 1; return w;
+  });
+}
+export function trimmings(rooms: readonly { x: number; y: number; part?: string }[], color: string): { still: THREE.Mesh[]; jets: THREE.Vector4[] } {
+  const g = new THREE.Group(), jets: THREE.Vector4[] = [], own = of(color, "hull"), hot = of(accent(color), "hull"), cream = of(CREAM, "hull"), steel = of("#b9c1cd", "metal"), dark = of("#3a4056", "metal"), has = (x: number, y: number) => rooms.some((r) => r.x === x && r.y === y);
   if (!rooms.length) return { still: [], jets };
   const back = Math.min(...rooms.map((r) => r.y)), left = Math.min(...rooms.map((r) => r.x)), right = Math.max(...rooms.map((r) => r.x)), tail = rooms.filter((r) => r.y === back), mid = (left + right) / 2;
   for (const r of tail) {
@@ -526,7 +570,7 @@ export function trimmings(rooms: readonly { x: number; y: number; part?: string 
     for (const [dx, y, k] of [[0, 0.02, 1], [-0.92, 0.0, 0.55], [0.92, 0.0, 0.55]]) {
       const bell = group(mesh(new THREE.LatheGeometry([[0.24, 0.16], [0.3, 0.1], [0.32, 0], [0.38, -0.2], [0.5, -0.48], [0.54, -0.52], [0.5, -0.53], [0.4, -0.36], [0.28, -0.05], [0, 0.0]].map(([a, b]) => new THREE.Vector2(a, b)), 24), dark), mesh(ring(0.35, 0.05, 24), hot, [0, -0.08, 0], [Math.PI / 2, 0, 0]), mesh(ring(0.52, 0.035, 26), steel, [0, -0.51, 0], [Math.PI / 2, 0, 0]), mesh(new THREE.CircleGeometry(0.27, 20), glow("#ff8a3a", 0.8), [0, -0.12, 0], [Math.PI / 2, 0, 0]));
       bell.scale.setScalar(k); bell.rotation.x = Math.PI / 2; bell.position.set(x + dx, y, z - 0.02);
-      g.add(bell); jets.push(new THREE.Vector3(x + dx, y, z - 0.3 * k));
+      g.add(bell); jets.push(new THREE.Vector4(x + dx, y, z - 0.3 * k, k > 0.9 ? 0.7 : 0.45));
     }
   }
   /** A thick fin with a coloured edge and a lamp on its tip. In the shape, x is out and y is back. */
@@ -553,8 +597,7 @@ export function trimmings(rooms: readonly { x: number; y: number; part?: string 
     bell.rotation.x = Math.PI / 2; bell.position.z = -e - 0.42; bell.scale.setScalar(0.95); o.add(bell);
     // What it hangs on.
     for (const v of [e - 0.5, -e + 0.7]) o.add(mesh(box(0.5, 0.2, 0.3, 0.05), steel, [-q * 0.6, 0.12, v], [0, 0, -q * 0.1]));
-    o.position.set(x + q * 0.92, y, z); g.add(o); jets.push(new THREE.Vector3(x + q * 0.92, y, z - e - 0.8));
-    fin(new THREE.Vector3(x + q * 1.36, y + 0.04, z - e + 0.55), new THREE.Vector3(q, -0.12, 0).normalize(), 1.05);
+    o.position.set(x + q * 0.92, y, z); g.add(o); jets.push(new THREE.Vector4(x + q * 0.92, y, z - e - 0.8, 1));
   };
   for (const s of [-1, 1]) {
     // The outermost wall, or a longer one that lies one square in.
@@ -563,12 +606,7 @@ export function trimmings(rooms: readonly { x: number; y: number; part?: string 
     const long = Math.min(4.6, best.n * C - 0.3); booster(best.x * C + (s * C) / 2, best.y * C - C / 2 + 0.05 + long / 2, long, s);
   }
   { const r = tail.reduce((a, b) => (Math.abs(b.x - mid) < Math.abs(a.x - mid) ? b : a)); fin(new THREE.Vector3(r.x * C, ROOF - 0.05, (r.y - 0.5) * C + 0.85), new THREE.Vector3(0, 1, 0), 1.35); }
-  // Feet, for when it lands.
-  for (const r of rooms) for (const [a, b] of [[-1, -1], [1, 1], [1, -1], [-1, 1]]) if (!has(r.x + a, r.y) && !has(r.x, r.y + b)) {
-    const x = r.x * C + a * 0.95, z = r.y * C + b * 0.95;
-    g.add(mesh(cyl(0.09, 0.07, 0.5, 10), steel, [x, -1.02, z], [b * 0.18, 0, -a * 0.18]), mesh(cyl(0.17, 0.22, 0.09, 14), hot, [x + a * 0.06, -1.29, z + b * 0.06]));
-  }
-  return { still: fuse(g), jets };
+  jets.unshift(rocket(g, rooms, color, fin)); return { still: fuse(g), jets };
 }
 /** Places where the next room could go. */
 export function openings(rooms: readonly { x: number; y: number }[]): { x: number; y: number; from: { x: number; y: number }; dx: number; dy: number }[] {

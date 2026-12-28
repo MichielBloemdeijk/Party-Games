@@ -8,7 +8,7 @@ import { COLS, ROWS, cellOf } from "./art.ts";
 import { Sling, nearest, rails } from "./crane.ts";
 import type { Shade } from "./floor.ts";
 import { LAMPS, LightMap, type Lamp } from "./craft.ts";
-import { BLIND, frame, openings, plusSign, postAt, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
+import { BLIND, frame, nameOn, openings, plusSign, postAt, property, shell, styleOf, trimmings, type Shell } from "./hull.ts";
 import { Beams } from "./sky.ts";
 import { SWING, clutter } from "./clutter.ts";
 import { free, group, halos, roughly, solidMesh } from "./kit.ts";
@@ -17,9 +17,9 @@ import { pieceView, pose, thingKey, thingView, type Around, type PieceView } fro
 import { Flap, SLAP, STUCK, cutOut, stickerInk, stickerMesh, type Look, type Thump } from "./stickers.ts";
 
 /** The two large stickers on the sides, on top of the skin of the ship, and whose the stolen rooms are. */
-function sides(ship: Ship, names: Names, inside: boolean): THREE.Object3D[] {
+function sides(ship: Ship, names: Names, inside: boolean, name = "", color = "#4cc9f0"): THREE.Object3D[] {
   const rooms = [...ship.rooms.values()];
-  return [...rooms.filter((r) => r.owner).map((r) => Object.assign(property(r, rooms, names.get(r.owner) || "somebody", inside), { userData: { room: r } })), ...[1, -1].flatMap((side, i) => {
+  return [...nameOn(rooms, name, color), ...rooms.filter((r) => r.owner).map((r) => Object.assign(property(r, rooms, names.get(r.owner) || "somebody", inside), { userData: { room: r } })), ...[1, -1].flatMap((side, i) => {
     const art = ship.hull[i];
     if (!art || !rooms.length) return [];
     const r = rooms.reduce((a, b) => (b.x * side - Math.abs(b.y) * 0.1 > a.x * side - Math.abs(a.y) * 0.1 ? b : a)), g = new THREE.PlaneGeometry(2.4, 2.4), uv = g.attributes.uv, x = cellOf(art) % COLS, y = Math.floor(cellOf(art) / COLS);
@@ -58,6 +58,8 @@ export class NearShip {
   private sides: THREE.Object3D[] = [];
   /** Names of people, by their id. */
   names: Names = new Map();
+  /** Whose ship it is, for the name on its side. */
+  title = "";
   private sideKey = "";
   private check = 0;
   private ray = new THREE.Raycaster();
@@ -110,6 +112,11 @@ export class NearShip {
     e.view.live.traverse((o) => { const m = o as THREE.Mesh; if (!m.isMesh || (m as unknown as THREE.InstancedMesh).isInstancedMesh || (m.material as THREE.Material).transparent || !m.geometry.attributes.normal) return; const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone(), q = new THREE.BufferGeometry(); for (const k of ["position", "normal"]) { const a = g.attributes[k], f = new Float32Array(a.count * 3); for (let i = 0; i < a.count; i++) f.set([a.getX(i), a.getY(i), a.getZ(i)], i * 3); q.setAttribute(k, new THREE.BufferAttribute(f, 3)); } g.dispose(); e.skin!.push(q.applyMatrix4(inv.clone().multiply(m.matrixWorld))); });
     return e.skin;
   }
+  /** Where the posts are, for the doll's house. */
+  get stands(): readonly [number, number][] { return this.standing; }
+  boxOf(id: string): THREE.Group | null { return this.rooms.get(id)?.box ?? null; }
+  /** Hides what stands in one room, while that room is still in the sky. */
+  hush(r: { x: number; y: number } | null): void { for (const [id, e] of this.pieces) if (id !== this.held?.id) e.view.obj.visible = !r || Math.round(e.p.x / 1000 / C) !== r.x || Math.round(e.p.y / 1000 / C) !== r.y; }
   private get timber(): THREE.Mesh[] { return this.frame.children.filter((o) => (o as THREE.Mesh).isMesh && o.userData.timber) as THREE.Mesh[]; }
   private shady = false;
   private shades(on: boolean): void {
@@ -319,8 +326,8 @@ export class NearShip {
       if (e.at !== where && this.held?.id !== id) { e.at = where; pose(e.view.obj, p); e.view.obj.position.y += rise(e.lift); }
       this.stick(ship, e!, id, stuck.get(id) ?? "", () => this.faces(e!), e.view.obj, late);
     }
-    const side = `${ship.hull.join()}|${key}|${owners(ship)}`;
-    if (side !== this.sideKey && !this.ground) { this.sideKey = side; for (const m of this.sides) free(m); this.sides = sides(ship, this.names, true); if (this.sides.length) this.obj.add(...this.sides); }
+    const side = `${ship.hull.join()}|${key}|${owners(ship)}|${this.title}`;
+    if (side !== this.sideKey && !this.ground) { this.sideKey = side; for (const m of this.sides) free(m); this.sides = sides(ship, this.names, true, this.title, color); if (this.sides.length) this.obj.add(...this.sides); }
   }
   /** What was stuck on every room and piece the last time, when each sticker lands, and what is still in the air. */
   private seen = new Map<string, Map<string, Look>>();
@@ -436,8 +443,8 @@ const IDLE = 0.2;
 class Jets {
   readonly obj: THREE.Mesh;
   private k = { value: 0 }; private t = { value: 0 };
-  constructor(at: THREE.Vector3[]) {
-    const list = at.flatMap((p, i) => [[i % 3 ? 0.2 : 0.42, i % 3 ? 1.5 : 3.4, 0], [i % 3 ? 0.11 : 0.24, i % 3 ? 0.9 : 2.1, 1]].map(([r, l, hot]) => {
+  constructor(at: THREE.Vector4[]) {
+    const list = at.flatMap((p, i) => [[0.42 * p.w, 3.4 * p.w, 0], [0.24 * p.w, 2.1 * p.w, 1]].map(([r, l, hot]) => {
       const g = new THREE.LatheGeometry([[0.72, 0], [0.98, 0.1], [1, 0.22], [0.82, 0.5], [0.45, 0.8], [0, 1]].map(([a, b]) => new THREE.Vector2(a * r, b)), 14), n = g.attributes.position.count, fire = new Float32Array(n * 4);
       for (let q = 0; q < n; q++) fire.set([p.z, l, hot, i], q * 4);
       g.setAttribute("fire", new THREE.BufferAttribute(fire, 4));
@@ -470,7 +477,7 @@ export class FarShip {
   private jets: Jets | null = null;
   private around: Around = { t: 0, engines: false, me: () => null, spray: () => {}, note: () => {}, last: () => ({ name: "", color: "#ffffff", title: "" }) };
   /** Returns true when it had to build something, so the others wait for the next frame. */
-  update(ship: Ship, color: string, t: number, dt: number, may: boolean, names: Names = new Map()): boolean {
+  update(ship: Ship, color: string, t: number, dt: number, may: boolean, names: Names = new Map(), name = ""): boolean {
     this.around.t = t;
     this.around.engines = ship.burn;
     for (const f of this.fires) f.does.tick?.(dt, this.around);
@@ -480,15 +487,15 @@ export class FarShip {
     if (ship.lift !== this.lift) this.check = 0; else if (!may || (this.check -= dt) > 0) return false;
     this.lift = ship.lift;
     this.check = 0.7;
-    const out = [...ship.pieces.values()].filter((p) => p.out), gold = [...ship.gold], key = `${packs()}|${ship.lift}|${color}|${owners(ship)}|${ship.hull.join()}|${gold.join()}|${[...ship.rooms.values()].map((r: Room) => `${r.part}${r.x},${r.y}`).join(" ")}|${out.map((p) => `${p.what}${p.color},${p.look}${poseKey(p)}`).join(" ")}`;
+    const out = [...ship.pieces.values()].filter((p) => p.out), gold = [...ship.gold], key = `${packs()}|${name}|${ship.lift}|${color}|${owners(ship)}|${ship.hull.join()}|${gold.join()}|${[...ship.rooms.values()].map((r: Room) => `${r.part}${r.x},${r.y}`).join(" ")}|${out.map((p) => `${p.what}${p.color},${p.look}${poseKey(p)}`).join(" ")}`;
     if (key === this.key) return false;
     this.key = key;
     this.dispose();
     // Far away nobody counts the screws.
-    roughly(FAR, () => this.build(ship, color, names, out, gold));
+    roughly(FAR, () => this.build(ship, color, names, out, gold, name));
     return true;
   }
-  private build(ship: Ship, color: string, names: Names, out: Piece[], gold: string[]): void {
+  private build(ship: Ship, color: string, names: Names, out: Piece[], gold: string[], name: string): void {
     const up = ship.lift ? ship.rooms.get(String(ship.lift)) : undefined, air = new THREE.Group(), all = [...ship.rooms.values()], list = all.filter((r) => r !== up), g = new THREE.Group(), has = (x: number, y: number) => list.some((r) => r.x === x && r.y === y);
     for (const r of list) { const s = shell({ part: r.part, x: r.x, y: r.y, color: r.color, look: 0 }, has, color, false); s.obj.position.set(r.x * C, 0, r.y * C); g.add(s.obj); }
     if (up) { const s = shell({ part: up.part, x: up.x, y: up.y, color: up.color, look: 0 }, has, color, false); s.obj.position.set(up.x * C, 0, up.y * C); air.add(s.obj, ...frame([up], [], color)); }
@@ -503,7 +510,7 @@ export class FarShip {
       if (["rocket", "fan", "bottle"].includes(p.what)) { this.fires.push(v); this.obj.add(v.obj); } else (up && nearest(all, p) === up ? air : g).add(v.obj);
     }
     // Everything here already has its colours in its points, so it can simply be put together.
-    this.body = [...join(g), ...sides(ship, names, false)];
+    this.body = [...join(g), ...sides(ship, names, false, name, color)];
     this.obj.add(...this.body, this.jets.obj);
     if (up) { const list = join(air); this.body.push(...list); this.sling.cargo.add(...list); }
   }
