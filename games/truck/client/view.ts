@@ -7,13 +7,14 @@ import { countryOf, type Country } from "../country.ts";
 import { backNow, into, loop, type Step } from "../approach.ts";
 import type { Fx, Player, TruckState } from "../schema.ts";
 import type { Content } from "../spec.ts";
-import { play } from "../../../core/client/audio.ts";
 import { ChaseCamera } from "./camera.ts";
 import { Daylight } from "./daylight.ts";
 import type { Body } from "./flock.ts";
+import { Cabin } from "./motor.ts";
 import { Rain } from "./rain.ts";
 import { Many, glowing } from "./shapes.ts";
 import { Show } from "./show.ts";
+import { hearProp } from "./sounds.ts";
 import { Trucks, type Spot } from "./trucks.ts";
 import { World, yardColor } from "./world.ts";
 
@@ -32,7 +33,7 @@ export class View {
   private plan: { bay: number; way: Step[]; at: number; depot: number } | null = null;
   /** 0 is day and 1 is dark, for lamps and windows. */
   get night(): number { return this.day.night; }
-  readonly day: Daylight; private rain = new Rain(); private turn = -1; private bodies: Body[] = [];
+  readonly day: Daylight; private rain = new Rain(); readonly cabin = new Cabin(); private turn = -1; private bodies: Body[] = [];
   private made = ""; private frustum = new THREE.Frustum(); private t = 0; private w = 0; private h = 0;
   private arrows: Many; private bay: THREE.Mesh; private bayLook = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.4, depthWrite: false });
   /** Dust, sparks, headlamps, and what flies off a truck. */
@@ -70,7 +71,7 @@ export class View {
     this.camera.updateMatrixWorld();
     this.frustum.setFromProjectionMatrix(M.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     const seen = (x: number, y: number, r: number) => { B.center.set(x, C.height(x, y) + 2, y); B.radius = r; return this.frustum.intersectsSphere(B) && Math.hypot(x - this.camera.position.x, y - this.camera.position.z) < 420; };
-    this.trucks.touch = this.touch; this.trucks.update(state, content, C, pos, dt, seen);
+    this.trucks.touch = this.touch; this.trucks.update(state, content, C, pos, dt, seen); this.cabin.flash ??= () => this.rain.flash; this.cabin.update(state, content, C, this.trucks, this.camera, me, dt);
     this.road(C, s, p, state); this.show.update(state, content, C, pos, me, dt); this.fx.update(dt);
     const f = s ?? { x: this.camera.position.x, y: this.camera.position.z };
     this.beside(state, C, pos, me, f, dt);
@@ -94,7 +95,8 @@ export class View {
   }
   private bump(kind: string, x: number, y: number, h: number, mine: boolean): void {
     const near = Math.max(0, 1 - Math.hypot(x - this.camera.position.x, y - this.camera.position.z) / 90); if (near <= 0) return;
-    if (kind !== "tree" && kind !== "cow" && kind !== "sheep") { if (mine) this.feel.punch(0.12); play(kind === "metal" ? "wall" : kind === "wood" ? "break" : "chip", near * 0.7); } else if (kind === "tree") play("chip", near * 0.25);
+    if (mine && kind !== "tree" && kind !== "cow" && kind !== "sheep") this.feel.punch(0.12);
+    hearProp(kind, near * (mine ? 1 : 0.5));
     void h;
   }
 
