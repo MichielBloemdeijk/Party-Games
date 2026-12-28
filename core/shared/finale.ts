@@ -1,8 +1,8 @@
 /** Units beat each other in a circle: darts beat bombers, bombers beat tanks, tanks beat darts. */
 export const UNITS = {
-  dart: { speed: 0.3, life: 1, every: 3, beats: "bomber" },
-  tank: { speed: 0.15, life: 1.6, every: 4.5, beats: "dart" },
-  bomber: { speed: 0.2, life: 1.2, every: 3.8, beats: "tank" },
+  dart: { speed: 0.3, life: 1, every: 3.2, beats: "bomber" },
+  tank: { speed: 0.18, life: 1.6, every: 4, beats: "dart" },
+  bomber: { speed: 0.25, life: 1.2, every: 3.2, beats: "tank" },
 } as const;
 export type Unit = keyof typeof UNITS;
 export const UNIT_IDS = Object.keys(UNITS) as Unit[];
@@ -14,7 +14,7 @@ export const FINALE = {
   /** Acts of so many seconds, with a game between every two of them. */
   seconds: 150,
   /** Units per second that one unit takes out, and how much more against what it beats. */
-  hit: 0.1, beats: 1.8,
+  hit: 0.1, beats: 2.1,
   /** Defenders on a planet with a fort count for this much more. */
   fort: 1.5, yard: 1.5,
   /** How much faster a ship builds than a planet, normally and for a side that has no planet left. */

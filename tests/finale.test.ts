@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { Finale } from "../core/shared/finale.ts";
+import { armyOf, Finale, UNIT_IDS, UNITS } from "../core/shared/finale.ts";
 import { rngFrom } from "../core/shared/random.ts";
 
 function finish(crowns: number[], fleets: number[], rng: () => number) {
@@ -33,4 +33,17 @@ test("equal planet time accumulated in a different order leaves the decision to 
   const unexpected = () => { throw new Error("unexpected draw"); };
   expect(finish([48.00499999998776, 48.0049999999811], [1, 3], unexpected).winner).toBe(1);
   expect(finish([48.005, 48.004], [1, 3], unexpected).winner).toBe(0);
+});
+
+test.each(UNIT_IDS)("an equal fleet of %s ships defeats the type it counters", (unit) => {
+  const state = Finale.state([{ x: 0, y: 0, next: [], owner: -1, building: "", level: 0 }], [
+    { x: 1, y: 0, next: [0], fleets: 0 }, { x: -1, y: 0, next: [0], fleets: 0 },
+  ], 1);
+  const planet = state.nodes[0];
+  planet.armies = { 0: armyOf(), 1: armyOf() };
+  planet.armies[0][unit] = 10;
+  planet.armies[1][UNITS[unit].beats] = 10;
+  const battle = new Finale(rngFrom(1), state);
+  for (let i = 0; i < 600 && planet.owner < 0; i++) battle.tick(0.05);
+  expect(planet.owner).toBe(0);
 });
