@@ -5,7 +5,7 @@ import type { Fx } from "./schema.ts";
 /** A fleet that wants to enter a system that is not yours. */
 export interface Claim { by: number; to: number; from: number; strength: number }
 /** What became of a fleet: what is left of it, and whether it got what it wanted. */
-export interface Fate { left: number; won: boolean; /** What protected the system at the moment that decided it. */ wall?: Why }
+export interface Fate { left: number; won: boolean; breakthrough?: boolean; /** What protected the system at the moment that decided it. */ wall?: Why }
 export interface Outcome {
   fates: Map<Claim, Fate>;
   /** Energy won, by owner. */
@@ -13,6 +13,8 @@ export interface Outcome {
   /** Empires that lost their Capital, and who took it. See relocate(). */
   fallen: Map<number, number>;
   fx: Fx[];
+  /** Unresolved Dreadnought clashes, to mark for the next round. */
+  ties: Claim[][];
 }
 
 /** What a game decided, by owner: who fights one stronger, and in which order everybody came (0 = best), which breaks ties. */
@@ -23,6 +25,7 @@ export interface Edge { strong(owner: number): boolean; rank(owner: number): num
  * Nothing here depends on the order of the claims, so it never matters who was faster:
  * - Several fleets want the same system: the strongest gets it. Equally strong ones block and damage each other.
  * - Two fleets swap places head-on: only the stronger one gets through.
+ * - Last round's mark breaks ties between Dreadnoughts only at the marked lane or system.
  * - The protection counts as it is after everybody has moved. If it holds, the fleet goes back.
  * - A fleet that has to go back is lost when its own system was taken meanwhile.
  */
@@ -33,21 +36,34 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
   /** How strong a fleet fights. What is left of it afterwards goes by its real strength. */
   const force = (c: Claim) => (edge ? c.strength + (edge.strong(c.by) ? 1 : 0) - edge.rank(c.by) / 1000 : c.strength), plus = (o: number) => (edge && o && edge.strong(o) ? 1 : 0), wall = (o: number) => (edge?.attack ? 0 : plus(o));
 
+  const ties: Claim[][] = [], through = new Set<Claim>();
+  // Rank and Overcharge have already counted. A shared target and a head-on clash are separate decisions.
+  const breakTie = (tied: Claim[], lane: boolean) => {
+    if (!tied.every((c) => c.strength === MAX_SHIP)) return;
+    const winner = tied.find((c) => w.breakthroughs?.some((p) => p.by === c.by && p.to === c.to && p.from === (lane ? c.from : -1)));
+    if (winner) through.add(winner);
+    else ties.push(tied);
+    return winner;
+  };
   for (const a of claims) for (const c of claims) {
-    if (a.to !== c.from || a.from !== c.to || a.by === c.by || force(a) > force(c)) continue;
-    back.add(a);
-    if (force(a) === force(c)) hurt.add(a);
-    fx.push({ k: "clash", at: a.to });
+    if (a.to !== c.from || a.from !== c.to || a.by >= c.by) continue;
+    const winner = force(a) > force(c) ? a : force(c) > force(a) ? c : breakTie([a, c], true);
+    for (const fleet of [a, c]) if (fleet !== winner) {
+      back.add(fleet);
+      if (!winner) hurt.add(fleet);
+      fx.push({ k: "clash", at: fleet.to });
+    }
   }
   const wanted = new Map<number, Claim[]>();
   for (const c of claims) if (!back.has(c)) wanted.set(c.to, [...(wanted.get(c.to) ?? []), c]);
   let open: Claim[] = [];
   for (const [at, list] of wanted) {
     const top = Math.max(...list.map(force)), best = list.filter((c) => force(c) === top);
-    for (const c of list) if (best.length > 1 || c !== best[0]) back.add(c);
-    if (best.length > 1) for (const c of best) hurt.add(c);
+    const winner = best.length === 1 ? best[0] : breakTie(best, false);
+    for (const c of list) if (c !== winner) back.add(c);
+    if (!winner) for (const c of best) hurt.add(c);
     if (list.length > 1) fx.push({ k: "clash", at });
-    if (best.length === 1) open.push(best[0]);
+    if (winner) open.push(winner);
   }
 
   // Taking a system can weaken the ones around it, so look again until nothing changes. Shields keep their power until the round is over.
@@ -64,7 +80,7 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
     const walls = new Map(won.map((c) => [c, reasons(w, c.to, power(b.owner[c.to]))]));
     open = open.filter((c) => !won.includes(c));
     for (const c of won) {
-      fates.set(c, { left: c.strength, won: true, wall: walls.get(c) });
+      fates.set(c, { left: c.strength, won: true, wall: walls.get(c), breakthrough: through.has(c) });
       const old = b.owner[c.to];
       if (old) { gain(c.by, faction(w, c.by).raidEnergy); fx.push({ k: "take", at: c.to, by: c.by, lost: b.ship[c.to] }); }
       if (old && b.build[c.to] & BUILD.CORE) fallen.set(old, c.by);
@@ -87,7 +103,7 @@ export function resolve(w: World, claims: readonly Claim[], edge?: Edge): Outcom
     fates.set(c, { left: home ? left : 0, won: false, wall: held.get(c) });
     fx.push(home ? { k: "bounce", from: c.to, to: c.from, by: c.by } : { k: "wreck", at: c.from });
   }
-  return { gains, fallen, fx, fates };
+  return { gains, fallen, fx, fates, ties };
 }
 
 /**

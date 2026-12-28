@@ -171,6 +171,17 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
   const risk = (i: number, s: number) => { const t = danger4(i); return t > s ? m.risk * s * 10 : t === s ? m.risk * m.duel * 10 : 0; };
   const flare = (i: number, s: number) => (danger >= 0 && wedgeOf(i) === danger ? 8 / s : 0) + burns(i) * 12 * s;
 
+  const afford = (price: number, upkeep: number, turns: number) => energy >= price && energy - price + (money.net - upkeep) * turns >= 0;
+  // Keep the front line connected. A ship further back cannot win a head-on tie on the marked lane.
+  for (const mark of w.breakthroughs ?? []) {
+    if (mark.by !== me || friends(w, me, b.owner[mark.to]) || burns(mark.to) === 1) continue;
+    const ready = mark.from < 0 ? fleets : fleets.filter((i) => i === mark.from);
+    for (const from of ready) if (b.ship[from] === MAX_SHIP && reach(w, from, power).has(mark.to)) return { k: "move", from, to: mark.to };
+    const extra = shipDef(w.content, MAX_SHIP).upkeep - shipDef(w.content, MAX_SHIP - 1).upkeep;
+    if (!afford(costOf(w, me, "ship1"), extra, m.turns)) continue;
+    for (const at of ready) if (b.ship[at] === MAX_SHIP - 1 && mine.has(at) && linked(b, at).includes(mark.to)) return { k: "build", at, what: "ship1" };
+  }
+
   // ---- fleets
   let front: Int16Array | undefined;
   let best: Order | null = null, top = 0;
@@ -203,7 +214,6 @@ export function think(w: World, me: number, energy: number, m: Mind, rng: () => 
   if (best) return best;
 
   // ---- energy
-  const afford = (price: number, upkeep: number, turns: number) => energy >= price && energy - price + (money.net - upkeep) * turns >= 0;
   const now = new Map<number, number>(), current = (i: number) => { let d = now.get(i); if (d === undefined) now.set(i, (d = defence(w, i, mine))); return d; };
   for (let s = 1; s <= MAX_SHIP; s++) {
     const what = `ship${s}` as Buildable, price = costOf(w, me, what), upkeep = shipDef(w.content, s).upkeep;
