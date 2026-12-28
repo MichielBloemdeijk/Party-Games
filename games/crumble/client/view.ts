@@ -266,8 +266,8 @@ export class View {
       // Close to the outer walls, show the level rather than what is around it.
       const halfY = height * 0.42, halfX = halfY * aspect, stay = (v: number, size: number, half: number) => { const most = Math.max(0, size + 3 - half); return clamp(v, -most, most); }; x = stay(x, this.size.x, halfX); z = stay(z, this.size.y, halfY);
     }
-    // Before the start you fly in over the edge, and see where you are.
-    if (state.phase === "countdown") { const s = smooth((state.timer - 0.35) / 2.5); height += (this.size.r * 0.62 - height) * s; back += (this.size.r * 1.75 - back) * s; x *= 1 - s; z *= 1 - s; yaw = -0.75 * s; y = -1.5 * s; speed = 14; }
+    // Before the start you fly in over the edge, and see where you are. On an upright phone the middle of the level would leave you out of the picture.
+    if (state.phase === "countdown") { const s = smooth((state.timer - 0.35) / 2.5); height += (this.size.r * 0.62 - height) * s; back += (this.size.r * 1.75 - back) * s; const off = s * (aspect < 1 ? 0.2 : 1); x *= 1 - off; z *= 1 - off; yaw = -0.75 * s; y = -1.5 * s; speed = 14; }
     if (this.fresh || party !== this.wasParty) { this.fresh = false; this.wasParty = party; F.set(x, y, z); Object.assign(G, { height, back, yaw }); }
     const k = 1 - Math.exp(-speed * dt), slow = 1 - Math.exp(-Math.min(speed, 6) * dt); F.x += (x - F.x) * k; F.z += (z - F.z) * k; F.y += (y - F.y) * k; G.height += (height - G.height) * slow; G.back += (back - G.back) * slow; G.yaw += Math.atan2(Math.sin(yaw - G.yaw), Math.cos(yaw - G.yaw)) * slow;
     const shake = this.fx.trauma ** 2 * 0.7 * V.shake, t = performance.now() / 1000, sx = Math.sin(t * 61) * shake, sy = Math.cos(t * 53) * shake, C = this.camera;
