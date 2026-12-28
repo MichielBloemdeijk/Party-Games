@@ -71,14 +71,20 @@ there("a phone gets buttons for thumbs from the start", async () => {
   await page.waitForFunction(([id, home]) => (window as any).ship.state.players.get(id)?.ship === home, [who, home]);
   await page.waitForTimeout(1000);
   await page.evaluate((id) => { const s = (window as any).ship, a = s.state.players.get(s.me), b = s.state.players.get(id); s.look.yaw = Math.atan2(b.y - a.y, b.x - a.x); s.look.pitch = -0.3; }, who);
+  // The prompt follows the camera immediately. The server checks the direction from the last input frame.
+  await page.waitForFunction(() => {
+    const s = (window as any).ship, me = s.state.players.get(s.me);
+    return Math.abs(me.aim - s.look.yaw) < 0.01 && Math.abs(me.pitch - s.look.pitch) < 0.01;
+  });
   await page.waitForFunction(() => document.querySelector(".act.throw:not([hidden])")?.textContent === "Grab");
   expect(await faults(page), "with somebody in front of you").toEqual([]);
-  await grab.dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 7 });
+  await grab.tap();
   await page.waitForFunction(() => document.querySelector(".act.throw:not([hidden])")?.textContent === "Throw");
+  expect(await page.evaluate((id) => { const s = (window as any).ship; return s.state.players.get(id).held; }, who)).toBe(home);
   await page.waitForTimeout(500);
   await page.screenshot({ path: "test-results/ship-glove-390.png" });
   expect(await faults(page), "with somebody in your glove").toEqual([]);
-  await grab.dispatchEvent("pointerdown", { pointerType: "touch", pointerId: 7 });
+  await grab.tap();
   await page.waitForFunction((id) => !(window as any).ship.state.players.get(id).held, who);
   // From the seat you see the names of all ships and planets.
   await page.evaluate(() => {
