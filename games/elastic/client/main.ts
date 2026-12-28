@@ -40,7 +40,7 @@ room.onMessage("fx", (list: Fx[]) => {
   }
 });
 
-const hud = new Hud(() => { menu.open = true; }, help.button());
+const hud = new Hud(() => { menu.open = true; });
 const menu = new Menu(saved("name"), { ...session.actions, console: () => admin.toggle() }, { game: "elastic", store, points: "points", map: levelMap, teams: () => Math.max(...[...state.players.values()].map((p) => p.team)), help: () => help.toggle(true) });
 const admin = new Admin({ store, behaviour: false, ...session.console, content: () => content! });
 controls.onKey = (code) => {
@@ -66,7 +66,7 @@ const world: MoveWorld = {
 };
 /** One step of your own movement, just like the server does it. */
 const step = (s: Mover, cmd: Command, dt: number) => stepPlayer(s, cmd, world, matesOf<Player>(state.players as never, me, world.mode.groupSize).map(([, q]) => q), dt);
-let mine: any = null, last = performance.now(), phase = "";
+let mine: any = null, last = performance.now();
 /** You look where you walk. */
 let heading: Point = { x: 0, y: 1 };
 
@@ -98,9 +98,9 @@ function frame(now: number): void {
   const ready = Math.max(0, Math.min(1, 1 - self.dashCd / Math.max(0.01, world.mode.yankCooldown)));
   help.set(rulesText(content!, state, touch.active));
   menu.update(state, content!, me);
-  touch.update(!menu.visible, ready);
+  touch.update(!menu.visible && state.phase !== "results", ready);
   view.update(state, content!, me, pos, heading, dt, state.phase === "lobby" || !self.inGame);
-  hud.update(state, content!, me, view, pos, ready);
+  hud.update(state, content!, me, view, pos, ready, touch.active, touch.active ? touch.yank : controls.down("yank"), dt);
 }
 requestAnimationFrame(frame);
 

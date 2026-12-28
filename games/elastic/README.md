@@ -4,11 +4,13 @@ You and your partner are tied together by a rubber band. Pull it tight and sweep
 
 ## Playing
 
-WASD or arrow keys walk, Space or click yank, H how to play, T console, Esc menu.
+Walk with WASD or the arrow keys. Press Space or click to yank. Hold to yank again as soon as the band recharges. H opens the rules, T opens the console and Esc opens the menu.
 
-- **The band** does nothing while it is loose. Walk apart and it gets tight. Then it pulls you both back, and knocks away everybody it touches. The tighter and faster, the further they fly.
+Look for the arrow and white ring to find yourself. Your partners have a coloured ring and a label in your team colour. The scores show one row per team, with yours in white. Gold strips mark the edge, including the sides of holes.
+
+- **The band** does nothing while it is loose. Walk apart and it gets tight. A bright stripe shows which parts can sweep. Then it pulls you both back, and knocks away everybody it touches. The tighter and faster, the further they fly.
 - **Yank** pulls your partner towards you at full speed. They bowl over everybody in their way. It takes 2 seconds to recharge.
-- **Over the edge** you dangle from the band. Your partner has 3 seconds to yank you back, or you both fall. Others can push your partner meanwhile.
+- **Over the edge** you dangle from the band. Your partner has 3 seconds to yank you back, or you both fall. The red circle shrinks as time runs out. Others can push your partner meanwhile.
 - **One point** for every pair you knock off completely. They come back together after 3 seconds. The floor breaks away, but a last piece always stays. Most points after 75 seconds wins.
 - **Trios** is the other mode. Three people each have a band to one knot in the middle, and a yank pulls both your partners. Anybody who still stands can save the others, also two at once, so everything hits harder and a yank takes 3.5 seconds to recharge.
 - **How many groups** follows from how many people there are: up to six pairs or four trios. With few people, bots fill up to four pairs or three trios.
@@ -16,7 +18,7 @@ WASD or arrow keys walk, Space or click yank, H how to play, T console, Esc menu
 
 ## On a phone
 
-The left thumb walks, and a tap anywhere on the right is a yank. See `client/touch.ts`.
+The left thumb walks. Tap anywhere on the right to yank once, or hold to repeat. If a partner is over the edge while your yank recharges, you can hold to pull them back as soon as it is ready. See `client/touch.ts`.
 
 ## Where things are
 
@@ -27,7 +29,7 @@ Paths start in this folder. The parts that every game has are in [How it works](
 - `bands.ts` has what only the server decides: yanks, sweeps, who still holds whom, and points.
 - `crumble.ts` decides which part of the floor breaks when. Every level has a heart, the place with the most floor around it, and whole rings around it break, from the outside. Every level stays itself until the end: The Disc stays round, and Petals and Ruins stop while you can still see their gaps. A level with a hole in the middle, like Donut, keeps it: whole rings break from the outside, and the two around the hole always stay, for any number of players. That makes the end hard, on purpose. So any shape that you make in the console works. `floorLeft` in the settings of the mode says how many tiles never break with up to 8 players, and with more players it is more. It is rounded up to whole rings, and a level that needs more to stay itself keeps more.
 - `stats.ts` says what the leaderboards count. A band is held by everybody on it, so partners take turns getting the people they knock off.
-- `client/bands.ts` draws the bands. `client/stage.ts` has the light, the sky and the camera. The floor comes from the core.
+- `client/bands.ts` draws the bands. `client/stage.ts` has the light, the sky and the camera. The shared floor draws the tiles. The court markings, moving edge and crowd are in the stage. `client/hud.ts` adds team scores and rescue prompts to the shared controls, clock and podium.
 
 The band only changes how fast you go, never where you are, so nobody ever jumps. All numbers for the feel of it are in `spec.ts`, and you can change them in the console while you play.
 
