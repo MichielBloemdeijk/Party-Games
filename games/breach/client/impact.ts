@@ -25,17 +25,21 @@ export function impact(f: Fx, { view, state, content, known, me }: Scene): void 
   switch (f.k) {
     case "chip": case "gone": {
       const broke = f.k === "gone", c = broke ? f.was : known.cells[f.i], kind = BLOCKS[c] ?? "dirt", H = HARD[kind] ?? HARD.stone, by = striker(), mine = by.id === me, color = colorAt(c);
-      if (!broke) view.chip(f.i, f.left);
+      if (by.id) view.strike(by.id);
+      if (!broke) { view.chip(f.i, f.left); view.knock(f.i, c < 16 && kind !== "dirt" && kind !== "stone"); }
       if (!close) break;
       // Where the pick lands: on the side of the one who swings.
       const px = x + Math.cos(by.a) * 0.42, py = y + Math.sin(by.a) * 0.42, up = 0.62;
       if (H.sparks) fx.sparks(px, up, py, broke ? H.sparks + 4 : H.sparks, H.color, { a: by.a, cone: 2.4, speed: 5, up: 4, size: 0.045, life: 0.4 });
-      fx.star(px, up + 0.1, py, broke ? 0.5 : 0.28, H.color, 0.09);
-      view.light(px, py, broke ? 3.4 : 2.5, H.color, broke ? 2.6 : 1.7, 0.13);
-      rubble.throw(px, up, py, broke ? 9 : 2, c === CELL.WOOD ? "#a8703c" : c >= 16 ? color : content.levels[state.level]?.rockColor ?? color, { a: by.a, cone: broke ? 4.5 : 2, speed: broke ? 3.2 : 2.4, up: broke ? 5 : 3.6, size: broke ? 0.21 : 0.11, life: broke ? 3.6 : 1.8, spread: broke ? 0.42 : 0.12 });
-      fx.dust(x + Math.cos(by.a) * 0.3, y + Math.sin(by.a) * 0.3, broke ? 4 : 1, { color: C.dust, y: 0.25, alpha: broke ? 0.22 : 0.14, size: broke ? 0.5 : 0.3, life: broke ? 0.8 : 0.45 });
+      view.light(px, py, broke ? 3.4 : 2.5, H.color, broke ? 1.7 : 1.1, 0.13);
+      // Chips of this rock jump back at you, and the last strike leaves it in a few real lumps that roll.
+      const rock = c === CELL.WOOD ? "#a8703c" : c >= 16 ? color : content.levels[state.level]?.rockColor ?? color;
+      rubble.throw(px, up, py, mine || broke ? 7 : 4, rock, { a: by.a, cone: broke ? 5 : 2.3, speed: 3.1, up: 4.4, size: 0.105, life: 1.5, spread: 0.14 });
+      if (broke) rubble.throw(x, 0.55, y, 5, rock, { a: by.a, cone: 4.2, speed: 2.1, up: 3.4, size: 0.33, life: 3.4, spread: 0.32 });
+      if (c < 16 && kind !== "dirt" && kind !== "stone") rubble.throw(px, up, py, broke ? 5 : 2, color, { a: by.a, cone: 2.6, speed: 2.8, up: 5, size: 0.12, life: 1.6, spread: 0.12 });
+      fx.dust(x + Math.cos(by.a) * 0.3, y + Math.sin(by.a) * 0.3, broke ? 5 : 2, { color: C.dust, y: 0.3, alpha: broke ? 0.3 : 0.2, size: broke ? 0.55 : 0.34, life: broke ? 0.85 : 0.5 });
       if (kind !== "dirt" && c < 16) { fx.burst(px, up, py, broke ? 9 : 3, color, { a: by.a, cone: 3, speed: 3.4, up: 5, size: broke ? 0.15 : 0.09, life: 0.7, glow: kind === "gem" ? 1.9 : 1.1 }); if (broke && kind === "gem") { fx.ring(x, y, 1.5, color, 0.4, 0.4, 1.4); view.light(x, y, 5, color, 3.2, 0.5); tone("loot", 0.5 * near); } }
-      if (mine) { view.kick(-Math.cos(by.a), -Math.sin(by.a), (broke ? 0.11 : 0.055) * H.hard); view.feel.hit(broke ? 0.045 * H.hard : 0.022 * H.hard); if (broke) fx.shake(0.12 * H.hard); }
+      if (mine) { view.kick(-Math.cos(by.a), -Math.sin(by.a), (broke ? 0.14 : 0.075) * H.hard); view.feel.hit(broke ? 0.06 * H.hard : 0.04 * H.hard); if (broke) fx.shake(0.12 * H.hard); }
       tone(broke ? "gone" : H.sparks > 5 ? "strike" : "dig", (mine ? 0.62 : 0.34) * near);
       break;
     }

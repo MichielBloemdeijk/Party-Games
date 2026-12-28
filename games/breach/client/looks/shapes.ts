@@ -148,18 +148,18 @@ export class Character {
 
   constructor(make: () => Rig, private size = 1.5) {
     this.make = make;
-    this.material = patch(stuff(1.1, 0.4), { key: "struck", uniforms: this.struck, head: "uniform vec3 hurtColor; uniform float hurt;", end: "float rim_ = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 1.7); outgoingLight = mix(outgoingLight, outgoingLight * .6 + vec3(.5, .2, .12), min(.35, hurt * .5)) + hurtColor * rim_ * hurt * .9;" });
+    this.material = patch(stuff(1.1, 0.4), { key: "struck", uniforms: this.struck, head: "uniform vec3 hurtColor; uniform float hurt;", end: "float rim_ = pow(1. - saturate(dot(normal, normalize(vViewPosition))), 2.6); outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.15, .62, .5) + vec3(.1, .02, 0.), min(.7, hurt)) + hurtColor * rim_ * hurt * .8;" });
   }
   /** Shows them in this colour through whatever they are behind. Only for yourself, or you see everybody. */
-  outline(color: THREE.ColorRepresentation): void {
+  outline(color: THREE.ColorRepresentation, much: number): void {
     if (software || !this.skin) return;
     if (!this.behind) {
-      const m = new THREE.MeshBasicMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
-      patch(m, { key: "behind", last: "vec2 b_ = floor(gl_FragCoord.xy / 2.); if (mod(b_.x + b_.y, 2.) > .5) discard;" });
+      // Custom blending keeps it among the solid things, so that it can come between the mountain and the body.
+      const m = new THREE.MeshBasicMaterial({ depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false, blending: THREE.CustomBlending, opacity: 0.42 });
       // Drawn after the mountain and before the body itself, so that only the mountain can be in front of it.
       const b = this.behind = new THREE.SkinnedMesh(this.skin.geometry, m); b.frustumCulled = false; b.renderOrder = 1; this.skin.renderOrder = 2; b.bind(this.skin.skeleton, this.skin.bindMatrix); this.obj.add(b);
     }
-    (this.behind.material as THREE.MeshBasicMaterial).color.set(color);
+    const m = this.behind.material as THREE.MeshBasicMaterial; m.color.set(color); m.opacity += (much - m.opacity) * 0.15; this.behind.visible = m.opacity > 0.03;
   }
   /** Another look means that everything is melted together again. */
   private build(p: Worn): void {
@@ -177,6 +177,8 @@ export class Character {
     s.castShadow = s.receiveShadow = true; s.frustumCulled = false; this.obj.add(s);
     s.bind(new THREE.Skeleton(bones as THREE.Bone[], bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
   }
+  /** The tool comes down now. The news that it hit something can be earlier than the news that somebody swung. */
+  strike(): void { this.swinging = 0; this.side = -this.side; }
   /** Something hits them, from this side. They stagger away from it. */
   hit(color: THREE.ColorRepresentation = "#ffd9a0", dx = 0, dy = 0): void { this.flash = 0.2; this.squash = 0.8; this.struck.hurtColor.value.set(color); if (dx || dy) { this.shoved = 1; this.shoveX = dx; this.shoveY = dy; } }
   /** Is there already, without popping up. */
@@ -188,7 +190,7 @@ export class Character {
     if (key !== this.key) { const first = !this.key; this.key = key; this.build(p); if (!first) this.squash = -1.2; }
     const R = this.rig, moved = Number.isNaN(this.x) ? 0 : Math.hypot(x - this.x, y - this.y), step = dt > 0 ? Math.min(1, moved / Math.max(dt, 0.001) / 3.2) : 0;
     this.age += dt; this.walked += moved < 1 ? moved : 0; this.pace += (step - this.pace) * (1 - Math.exp(-dt * 16));
-    if (p.swings !== this.swings) { if (this.swings >= 0) { this.swinging = 0; this.side = -this.side; } this.swings = p.swings; }
+    if (p.swings !== this.swings) { if (this.swings >= 0 && this.swinging > 0.16) this.strike(); this.swings = p.swings; }
     this.swinging += dt; this.flash -= dt; this.squash *= Math.exp(-dt * 9);
     const spin = Number.isNaN(this.turned) ? 0 : Math.atan2(Math.sin(aim - this.turned), Math.cos(aim - this.turned)); this.turned = Number.isNaN(this.turned) ? aim : this.turned + spin * (1 - Math.exp(-dt * 26));
     this.lag += (Math.max(-0.7, Math.min(0.7, spin * 1.3)) - this.lag) * (1 - Math.exp(-dt * 12)); this.full += (o.bag - this.full) * (1 - Math.exp(-dt * 7));
@@ -200,7 +202,7 @@ export class Character {
     const t = this.walked * 5.6, walk = Math.sin(t) * this.pace, up = Math.abs(Math.cos(t)) * this.pace;
     this.lean += ((o.dashing ? 0.55 : this.pace * 0.1) - this.lean) * (1 - Math.exp(-dt * 18));
     // A swing is felt when it lands, so it starts at the end: down, stuck for a moment, and slowly up again.
-    const s = this.swinging, DOWN = 0.055, STUCK = 0.12, BACK = 0.3, REST = 0.62;
+    const s = this.swinging, DOWN = 0.032, STUCK = 0.12, BACK = 0.3, REST = 0.62;
     let lift: number, twist: number;
     if (s < DOWN) { const k = (s / DOWN) ** 2; lift = 1 - k; twist = 1 - k * 2; }
     else if (s < STUCK) { lift = 0.05 * Math.sin((s - DOWN) * 90); twist = -1; }
@@ -213,8 +215,8 @@ export class Character {
     R.sword.rotation.z = o.fighting && busy ? -1.25 : -0.35;
     if (o.happy) { R.arm.rotation.z = 1.9 + Math.sin(this.age * 11) * 0.35; R.arm.rotation.y = 0; }
     if (R.other) R.other.rotation.z = o.happy ? 1.9 + Math.sin(this.age * 11 + 2) * 0.35 : chop && busy ? -0.5 + lift * 1.9 : -0.5 - walk * 0.75;
-    R.body.position.y = up * R.hop - (busy && s > DOWN && s < BACK ? 0.045 : 0) + (o.happy ? Math.abs(Math.sin(this.age * 8)) * 0.2 : 0);
-    R.body.rotation.set(walk * R.sway, busy * (chop ? -0.22 : -0.4 * this.side) * twist, -this.lean + busy * chop * (lift * 0.3 - 0.2));
+    R.body.position.y = up * R.hop - (busy && s > DOWN && s < BACK ? 0.07 * (1 - lift) : 0) + (o.happy ? Math.abs(Math.sin(this.age * 8)) * 0.2 : 0);
+    R.body.rotation.set(walk * R.sway, busy * (chop ? -0.22 : -0.4 * this.side) * twist, -this.lean + busy * chop * (lift * 0.52 - 0.36)); R.body.position.x = busy * chop * (0.1 - lift * 0.17);
     if (R.head) R.head.rotation.set(-walk * R.sway * 0.6, this.lag * -0.7, 0.1 + busy * chop * (0.02 - lift * 0.2) + Math.sin(this.age * 1.3) * 0.03 * (1 - this.pace));
     if (R.bag) { R.bag.scale.setScalar(0.72 + this.full * 0.62); R.bag.rotation.x = -walk * 0.1; }
     R.feet.forEach((f, i) => { const w = i ? walk : -walk; f.position.x = 0.03 + w * 0.17; f.position.y = 0.08 + Math.max(0, Math.cos(t + (i ? Math.PI : 0))) * this.pace * 0.11 + R.body.position.y * (o.happy ? 0.8 : 0); });

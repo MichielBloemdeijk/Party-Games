@@ -81,7 +81,7 @@ export class BreachView {
     this.rubble = new Rubble(many((g) => { mesh(g, cutStone, "#ffffff", [0, 0, 0], [1, 1, 1], { roughness: 0.95 }); }), software ? stuff(0.2) : brokenStone(stuff(0.2), this.wall.hot, this.wall.heat));
     this.wall.puff = (x, y, across) => {
       const C = SKINS[this.skin!].colors, close = Math.hypot(x - this.spotted.x, y - this.spotted.y) < 13; this.fx.shake(0.1);
-      const lit = this.tmp.set(C.dust).lerp(WARM, 0.35).multiplyScalar(0.34).clone();
+      const lit = this.tmp.set(C.dust).lerp(WARM, 0.16).multiplyScalar(0.36).clone();
       for (const s of [-1, 1]) for (let n = 0; n < (close ? 3 : 1); n++) { const a = (s > 0 ? 0 : Math.PI) + (across ? Math.PI / 2 : 0); this.fx.smoke(x + (across ? (Math.random() - 0.5) * 2 : s * 0.8), 0.35 + n * 0.45, y + (across ? s * 0.8 : (Math.random() - 0.5) * 2), 1, lit, { a, cone: 1.1, speed: 7.5 - n * 1.6, up: 0.5 + n * 0.4, size: 1.15 + n * 0.25, life: 1.15, alpha: 0.5, glow: 1.01 }); }
       if (close) this.fx.sparks(x, 0.4, y, 3, "#ffb04a", { speed: 4, up: 5, size: 0.05, life: 0.7 });
     };
@@ -144,6 +144,8 @@ export class BreachView {
   }
   private drop(m: THREE.InstancedMesh): void { m.removeFromParent(); m.geometry.dispose(); m.dispose(); }
   changed(at: number[]): void { for (const i of at) { this.left.delete(i); this.dirty.push(i); } this.stale = true; }
+  strike(id: string): void { this.bodies.get(id)?.body.strike(); }
+  knock(i: number, ore: boolean): void { this.rock.knock(i, ore); }
   chip(i: number, left: number): void { this.left.set(i, left); this.dirty.push(i); this.stale = true; }
 
   // ---------------------------------------------------------------- what happens
@@ -337,6 +339,7 @@ export class BreachView {
     if (!this.known || !this.rocks) return;
     const real = dt; dt = this.feel.step(dt); this.now += dt;
     if (this.stale) this.rebuild();
+    this.rock.settle(dt);
     this.rock.work(focus.x, focus.y, this.now < 0.5 ? 99 : small || software ? 1 : 3);
     const { w, h } = this.known, self = state.players.get(me), now = this.now, L = this.lamps, reach = this.at.zoom * Math.max(1, innerWidth / innerHeight) * 0.62;
     const near = (x: number, y: number, r = 4) => Math.abs(x - this.at.x) < reach + r && Math.abs(y - this.at.y) < reach + r;
@@ -354,7 +357,11 @@ export class BreachView {
       let foe = false;
       for (const o of state.players.values()) if (o.alive && o.inGame && o.team !== p.team && Math.hypot(o.x - p.x, o.y - p.y) < 3.4 && sees(o.x, o.y)) foe = true;
       d.body.update(p, at.x, at.y, at.aim, { fighting: foe, bag: bag(p), dashing: p.dashT > 0, happy: won && p.alive }, dt);
-      const mine = id === me; if (mine) d.body.outline(TEAM_COLORS[p.team] ?? "#ffffff");
+      const mine = id === me; if (mine) {
+        // Something in front of you: another dwarf, or what is left of the wall.
+        let hid = this.since > -1 && this.since < 7 && Math.abs(at.x - this.spotted.x) < 3; for (const [i, o] of this.bodies) if (i !== id && o.body.obj.visible && Math.abs(o.body.obj.position.x - at.x) < 1.1 && o.body.obj.position.z > at.y && o.body.obj.position.z < at.y + 1.6) hid = true;
+        d.body.outline(TEAM_COLORS[p.team] ?? "#ffffff", hid ? 0.45 : 0);
+      }
       if (p.swings !== d.swings) { if (foe && d.swings >= 0) this.slash(at.x, at.y, at.aim, p.swings % 2 ? 1 : -1, TEAM_COLORS[p.team] ?? "#ffffff"); d.swings = p.swings; }
       // Everybody carries their own light, and that is what you see coming.
       L.add(at.x + Math.cos(at.aim) * 0.25, at.y + Math.sin(at.aim) * 0.25, mine ? 8.5 : 6.5, d.lamp, mine ? 2.1 : 1.5, 0.82, at.aim);

@@ -44,6 +44,8 @@ export class Rock {
   private tall = new Float32Array(0); private deep = new Float32Array(0);
   private cut: Cut = { sharp: 1, ledge: 0.06, layers: 1, rough: 1, worn: "#ffffff" };
   private look = { worn: { value: new THREE.Color() }, layers: { value: 1 }, rough: { value: 1 } };
+  /** The last blocks that were struck: where, how much they still shake, and how much their ore flashes. */
+  private knocks = { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0, 0)) }; private knocked = 0;
   // Used again for every piece.
   private field = new Float32Array(SIDE * SIDE * LEVELS); private spot = new Int32Array(SIDE * SIDE * LEVELS);
   private at: number[] = []; private up: number[] = []; private color: number[] = []; private tint: number[] = []; private more: number[] = []; private index: number[] = [];
@@ -52,14 +54,15 @@ export class Rock {
     const m = this.material = solid({ vertexColors: true, roughness: 0.92, flatShading: true }) as THREE.MeshStandardMaterial;
     lampLit(m, 0.18);
     patch(m, {
-      key: "rock", uniforms: { noise: noiseUniform, time: clock, rockWorn: this.look.worn, rockLayers: this.look.layers, rockRough: this.look.rough },
+      key: "rock", uniforms: { noise: noiseUniform, time: clock, rockWorn: this.look.worn, rockLayers: this.look.layers, rockRough: this.look.rough, knocks: this.knocks },
       attributes: "attribute vec3 tint; attribute vec4 more;",
-      head: `varying vec3 vTint; varying vec4 vMore; uniform sampler2D noise; uniform vec3 rockWorn; uniform float rockLayers, rockRough, time; float rockH, rockOre; vec2 rockLean; vec3 rockGlow;
+      head: `varying vec3 vTint; varying vec4 vMore; uniform sampler2D noise; uniform vec3 rockWorn; uniform vec4 knocks[6]; uniform float rockLayers, rockRough, time; float rockH, rockOre; vec2 rockLean; vec3 rockGlow;
         vec2 hash2(vec2 p) { vec3 a = fract(p.xyx * vec3(.1031, .1030, .0973)); a += dot(a, a.yzx + 33.33); return fract((a.xx + a.yz) * a.zy); }
         /** Broken stone: how far it is to the gap, which way this piece leans, and a number of its own. */
         vec4 pieces(vec2 p) { vec2 g = floor(p), f = p - g, to = vec2(0.), id = vec2(0.); float a = 9., b = 9.;
           for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), h = hash2(g + o), d = o + .15 + h * .7 - f; float l = dot(d, d); if (l < a) { b = a; a = l; to = d; id = h; } else if (l < b) b = l; }
           return vec4(sqrt(b) - sqrt(a), id.x - .5 - to.x * .55, id.y - .5 - to.y * .55, fract(id.x * 7.3 + id.y * 3.1)); }`,
+      move: software ? "" : `for (int i = 0; i < 6; i++) { float k = knocks[i].z; if (k > .01) { vec2 d = transformed.xz - knocks[i].xy; float in_k = 1. - smoothstep(.35, .95, max(abs(d.x), abs(d.y))); transformed.xz += vec2(sin(k * 41. + d.y * 9.), cos(k * 37. + d.x * 9.)) * k * k * .075 * in_k - d * .07 * k * in_k; transformed.y -= k * .05 * in_k; } }`,
       vertex: "vTint = tint; vMore = more;",
       color: `vec3 up_ = abs(vUp); bool top_ = up_.y > .6; vec2 q = top_ ? vAt.xz : up_.x > up_.z ? vAt.zy + 7. : vAt.xy + 3.; vec4 n = texture2D(noise, q * .11), m = texture2D(noise, q * .37 + n.rg * .08), k_ = texture2D(noise, q * 1.9);
         vec3 c = diffuseColor.rgb; float side = 1. - smoothstep(.5, .85, up_.y); vec2 bend = (m.rg - .5) * .5;
@@ -76,19 +79,25 @@ export class Rock {
         float band = sin(vAt.x * .21 + vAt.z * .34 + n.g * 5.); c = mix(c, c * vec3(1.5, 1.08, .86), smoothstep(.25, .75, band) * (1. - side) * rockLayers);
         float moss = smoothstep(.6, .72, n.b * .55 + m.g * .35 + k_.b * .1 - band * .06) * smoothstep(.2, .7, 1. - vMore.x) * (1. - side) * rockLayers; c = mix(c, vec3(.05, .115, .06) * (.5 + 1.1 * k_.r) * (.5 + dot(diffuseColor.rgb, vec3(1.6))), moss * .5); c = mix(c, c * vec3(1.12, .98, .86), smoothstep(.45, .7, n.a) * .6);
         // Where somebody is hitting it, it splits.
-        float split = smoothstep(.02 + vMore.z * .1, .0, abs(m.r - .5)) * step(.04, vMore.z) * min(1., .35 + vMore.z); c *= 1. - .85 * split;
+        // In three steps: a crack, more of them, and then it nearly falls apart.
+        float hurt = vMore.z, wide_ = .022 + .02 * step(.3, hurt) + .03 * step(.62, hurt), split = smoothstep(wide_, wide_ * .35, abs(m.r - .5)); split = max(split, step(.3, hurt) * smoothstep(.05, .015, abs(m.g - .5))); split = max(split, step(.62, hurt) * (1. - smoothstep(.02, .1, few.x))); split *= smoothstep(.03, .1, hurt);
+        c = mix(c, c * 1.35 + .012, smoothstep(.03, .1, hurt) * .5) * (1. - .92 * split);
+        float flash_ = 0.; for (int i = 0; i < 6; i++) flash_ = max(flash_, knocks[i].w * (1. - smoothstep(.5, .8, distance(vAt.xz, knocks[i].xy))));
         // Edges are lighter, because they break and catch the light.
         float worn = smoothstep(.2, .85, vMore.y) * smoothstep(.22, .5, m.g + .1); c = mix(c, c * 1.55 + rockWorn * .05, worn * (1. - .8 * vMore.x));
         // What is in it sticks out as lumps between the stone.
         vec4 lump = side > .5 ? pieces(q * 2.1 + bend + 9.) : few; float in_ = step(lump.w, vMore.x * 1.15) * smoothstep(.05, .5, vMore.x); rockOre = in_ * smoothstep(.02, .12, lump.x);
-        c = mix(c * (1. - .35 * in_), vTint * (.7 + .55 * lump.w + .25 * m.b), rockOre); rockGlow = vTint * rockOre * vMore.w * (.75 + .25 * sin(time * 1.7 + lump.w * 20.));
+        c = mix(c * (1. - .35 * in_), vTint * (.7 + .55 * lump.w + .25 * m.b), rockOre); rockGlow = vTint * rockOre * vMore.w * (.75 + .25 * sin(time * 1.7 + lump.w * 20.)) + vTint * flash_ * (rockOre * 2.2 + split * .8);
         rockLean = (top_ ? big.yz * .5 * gap + few.yz * .3 * some_ : vec2(0.)) * rough_ + lump.yz * .8 * rockOre;
-        rockH = (m.r * .035 + (gap * .05 + fine * .02 * some_) * (1. - side) + wall_ * .05 * side - split * .05 + rockOre * .05) * rough_; diffuseColor.rgb = c;`,
+        rockH = (m.r * .035 + (gap * .05 + fine * .02 * some_) * (1. - side) + wall_ * .05 * side - split * .09 + rockOre * .05) * rough_; diffuseColor.rgb = c;`,
       rough: "roughnessFactor = mix(roughnessFactor - .06 * rockRough, .3, rockOre);",
       normal: `normal = normalize(mix(normal, normalize((viewMatrix * vec4(vUp, 0.)).xyz), ${software ? "0." : ".32"})); normal = normalize(normal + (viewMatrix * vec4(rockLean.x, 0., rockLean.y, 0.)).xyz); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), a = cross(sy, normal), b = cross(normal, sx); float det = dot(sx, a); vec2 dh = clamp(vec2(dFdx(rockH), dFdy(rockH)), -.45 * vec2(length(sx), length(sy)), .45 * vec2(length(sx), length(sy))); normal = normalize(max(abs(det), 1e-9) * normal - sign(det) * (dh.x * a + dh.y * b));`,
       light: "totalEmissiveRadiance += rockGlow;",
     });
   }
+  /** Somebody strikes this block. */
+  knock(i: number, ore: boolean): void { const v = this.knocks.value[this.knocked++ % 6]; v.set(i % this.w + 0.5, Math.floor(i / this.w) + 0.5, 1, ore ? 1 : 0); }
+  settle(dt: number): void { for (const v of this.knocks.value) { v.z *= Math.exp(-dt * 13); if (v.z < 0.02) v.z = 0; v.w = Math.max(0, v.w - dt * 3.6); } }
   style(cut: Cut): void { this.cut = cut; this.look.worn.value.set(cut.worn); this.look.layers.value = cut.layers; this.look.rough.value = cut.rough; for (const c of this.chunks) c.stale = true; }
 
   /** Another mountain. */
