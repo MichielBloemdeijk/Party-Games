@@ -50,6 +50,12 @@ Flare in a War is also Burning Suns, in ten rounds.
 - Fire looks like nothing else: every empire has a colour and a pattern of its own, and none is orange.
 - What burns is on the map for the rest of the match.
 
+## Music
+
+`client/music.ts` has one theme that goes on through the whole match: two leaps up into the open, and a slow fall back. While you plan there are long chords, small notes like stars, and now and then the tune. During the film a drum and a low pulse take over from the tune. It is silent when a sun bursts, and comes back with a new part. In the last third of the match, where suns reach further, it gets faster and darker. When everything has been told it ends in major.
+
+In a campaign the calm music is for the map and the dark one for the finale. The **Music on** button in the lobby turns it off on this device, together with the tune of the lobby. `WAYS` has the patterns and `BAND` the instruments.
+
 ## The other modes, and why
 
 - Every hexagon is a star system. Fleets, supplies and protection only travel along the hyperspace lanes between systems.
