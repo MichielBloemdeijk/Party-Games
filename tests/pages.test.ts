@@ -395,8 +395,11 @@ there.each(all)("%s works on an Android phone", async (id) => {
   /** What sticks out of the screen, and which round buttons are on top of each other. */
   const wrong = () => page.evaluate(() => {
     const shown = (q: string) => [...document.querySelectorAll<HTMLElement>(q)].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() })).filter(({ r }) => r.width);
-    const round = shown(".act, .stick"), out = [...round, ...shown(".gh-card:not(.fold) .gh-ready, #menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < 0 || r.right > innerWidth).map((b) => `${b.name} sticks out`);
-    for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < 0 || b.r.bottom > innerHeight) out.push(`${b.name} is below the screen`);
+    // In practice the game is in a window, and everything of the game has to be inside that.
+    const root = document.documentElement, screen = { left: 0, top: 0, right: root.clientWidth, bottom: root.clientHeight }, box = root.classList.contains("framed") ? document.body.getBoundingClientRect() : screen;
+    const round = shown(".act, .stick"), out = [...round, ...shown(".gh-card:not(.fold) .gh-ready, #menu .big, #menu .records button, #menu .team button, #info button, #bar .acts button")].filter(({ r }) => r.left < box.left - 1 || r.right > box.right + 1).map((b) => `${b.name} sticks out`);
+    for (const b of [...round, ...shown("#menu .big")]) if (b.r.top < box.top - 1 || b.r.bottom > box.bottom + 1) out.push(`${b.name} is below the screen`);
+    for (const b of shown("#practice button")) if (b.r.left < 0 || b.r.top < 0 || b.r.right > screen.right || b.r.bottom > screen.bottom) out.push(`${b.name} is not on the screen`);
     round.forEach((a, i) => { for (const b of round.slice(i + 1)) if (Math.hypot(a.r.x + a.r.width / 2 - b.r.x - b.r.width / 2, a.r.y + a.r.height / 2 - b.r.y - b.r.height / 2) < (a.r.width + b.r.width) / 2 - 8) out.push(`${a.name} covers ${b.name}`); });
     return out;
   });
@@ -418,11 +421,20 @@ there.each(all)("%s works on an Android phone", async (id) => {
   await page.locator("#menu .big").tap();
   await page.locator("#menu").waitFor({ state: "hidden", timeout: 20_000 });
   await page.waitForTimeout(1500);
-  for (const size of [upright, sideways]) {
-    await page.setViewportSize(size); await page.waitForTimeout(800);
-    expect(await wrong()).toEqual([]);
-    await page.screenshot({ path: `test-results/${id}-phone-${size === upright ? "upright" : "sideways"}.png` });
+  const both = async (name: string) => {
+    for (const size of [upright, sideways]) {
+      await page.setViewportSize(size); await page.waitForTimeout(800);
+      expect(await wrong()).toEqual([]);
+      await page.screenshot({ path: `test-results/${id}-${name}-${size === upright ? "upright" : "sideways"}.png` });
+    }
+  };
+  // Somebody new practises first, and says when that is enough.
+  const ready = page.getByRole("button", { name: /^I'm ready/i });
+  if (await ready.isVisible()) {
+    await both("practice"); await ready.tap();
+    await page.locator("#practice").waitFor({ state: "hidden", timeout: 20_000 });
   }
+  await both("phone");
   expect(await page.evaluate(() => document.body.classList.contains("touch"))).toBe(true);
   expect(errors).toEqual([]);
   await device.close();
