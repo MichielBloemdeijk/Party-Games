@@ -372,7 +372,7 @@ export class View {
     this.studio.film.depth = free ? 12 : sharp * (1 - close * 0.5);
     this.studio.look(f.x, free ? free.to[1] : 0, f.z, free ? 18 : Math.min(20, Math.max(12, R + 5)));
     this.camera.updateMatrixWorld();
-    for (const [id, p] of state.players) { const a2 = this.actors.get(id), o = a2?.hero.obj.position; if (o && p.alive) { const s = this.toScreen(o.x, o.y + (a2!.own.head ? a2!.own.head[0] : a2!.hero.top - 0.1) * content.world.main.size, o.z + (a2!.own.head ? a2!.own.head[1] : 0)); this.spots.set(id, s); } else this.spots.delete(id); }
+    for (const [id, p] of state.players) { const a2 = this.actors.get(id), o = a2?.hero.obj.position; if (o && p.alive && a2!.own.head !== null) { const s = this.toScreen(o.x, o.y + (a2!.own.head ? a2!.own.head[0] : a2!.hero.top - 0.1) * content.world.main.size, o.z + (a2!.own.head ? a2!.own.head[1] : 0)); this.spots.set(id, s); } else this.spots.delete(id); }
   }
 
   /** Particles, shake and sound of an effect. */

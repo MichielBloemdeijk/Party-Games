@@ -38,7 +38,8 @@ describe("Rocket Night gets smaller", () => {
   it("breaks as soon as somebody is out for good, and always leaves room next to the chimneys", () => {
     const { s, people, run, did, content } = round("rocket", 6), full = s.r;
     run(0.6); expect(did("crack")).toBe(0);
-    people[5].lives = 1; const rocket = [...s.things.values()].find((t) => t.kind === "rocket")!;
+    people[5].lives = 1; const find = () => [...s.things.values()].find((t) => t.kind === "rocket"); for (let i = 0; i < 100 && !find(); i++) run(0.1);
+    const rocket = find()!;
     rocket.owner = "f5"; people[5].tag = TAPED; rocket.v = 0.01; run(3);
     expect(people[5].lives).toBe(0); expect(did("crack")).toBe(1);
     const least = full * content.rocket.main.least; for (const c of s.things.values()) if (c.kind === "chimney") expect(least - Math.hypot(c.x, c.y) - c.r).toBeGreaterThan(0.9);
@@ -48,7 +49,7 @@ describe("Rocket Night gets smaller", () => {
 describe("Armed Sheep ends in a storm", () => {
   it("the fence closes in, everything stays inside, and all sheep shoot together", () => {
     const { s, people, run, did, content } = round("sheep", 4), C = content.sheep.main, full = s.r, flock = [...s.things.values()].filter((t) => t.kind === "sheep");
-    s.timer = C.storm - 0.2; for (const p of people) p.lives = 9; run(0.1);
+    s.timer = C.time - C.storm - 0.2; for (const p of people) p.lives = 9; run(0.1);
     expect(s.r).toBe(full); expect(did("close")).toBe(0);
     run(1.4); for (const t of flock) { t.n = CALM; t.v = 0; }
     let most = 0; for (let t = 0; t < 0.6; t += DT) { run(DT); most = Math.max(most, flock.filter((f) => f.n === SCARED).length); }

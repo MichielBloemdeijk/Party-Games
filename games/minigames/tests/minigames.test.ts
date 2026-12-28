@@ -32,7 +32,8 @@ it("the best with just as many lives play on with one life each, and the others 
   expect([sim.state.phase, p("a").lives, p("b").lives, p("c").lives, p("d").lives]).toEqual(["playing", 1, 1, 0, 0]);
   expect(said).toContain("sudden");
   sim.out("b");
-  for (let i = 0; i < 9; i++) sim.tick(1 / 60);
+  // First the fireworks, and only then the result.
+  for (let i = 0; i < 60 * (c.midnight.main.show + 0.2); i++) sim.tick(1 / 60);
   expect(["a", "b", "c", "d"].map((id) => p(id).place)).toEqual([1, 2, 3, 4]);
 }, 20_000);
 
