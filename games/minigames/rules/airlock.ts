@@ -1,7 +1,7 @@
 import { go, type Brain } from "../bots.ts";
 import { glide, sizeOf, stick, walk, type Ground, type Step } from "../move.ts";
 import type { Command, Player, Thing } from "../schema.ts";
-import { Mini, type Moves } from "./mini.ts";
+import { Mini, type Moves, type Seen } from "./mini.ts";
 
 // The door is on the side of -y. state.beat = CLOSED, WARNING or OPEN, state.clock = seconds left of that.
 // Player: tag = what you hold on to (nothing, a BAR, SOMEBODY), hold = which one, meter = how much grip is left, 0..1, dashCd = seconds until the next kick.
@@ -46,6 +46,35 @@ export const airlockMoves: Moves = {
     return { r: s.r, hx: s.r, hy: s.r * DEEP, edge: "open", windY: -A.wind * wind(s) * c.world.main.push };
   },
 };
+
+/** Does this chain of people end at a bar? And would it go around in a circle? */
+export function chain(s: Seen, id: string, not = ""): "bar" | "loose" | "circle" {
+  for (let i = 0, at = id; i < 14; i++) { if (at === not) return "circle"; const p = s.players.get(at); if (!p?.alive) return "loose"; if (p.tag === BAR) return "bar"; if (!p.tag) return "loose"; at = p.hold; }
+  return "circle";
+}
+
+/** The next handhold, or the nearest safe one to run to. Used for both the thumb guide and the grab. */
+export function gripFor(s: Seen, id: string, reach: number, radius: number) {
+  const p = s.players.get(id)!;
+  let best: { id: string; tag: number; x: number; y: number; near: boolean; secure: boolean } | undefined;
+  let priority = Infinity, distance = Infinity;
+  const consider = (key: string, q: Thing | Player, tag: number, range: number, secure: boolean) => {
+    const d = Math.hypot(q.x - p.x, q.y - p.y), near = d < range;
+    if (!near && !secure) return;
+    // A solid handhold beats loose feet, even if the feet are closer.
+    const rank = near ? tag === BAR ? 0 : secure ? 1 : 2 : 3;
+    if (rank > priority || (rank === priority && d >= distance)) return;
+    priority = rank; distance = d;
+    best = { id: key, tag, x: q.x, y: q.y, near, secure };
+  };
+  for (const [k, t] of s.things) if (t.kind === "bar" && !t.owner && !t.n) consider(k, t, BAR, reach + radius, true);
+  for (const [o, q] of s.players) {
+    if (o === id || !q.inGame || !q.alive || q.shield > 0) continue;
+    const end = chain(s, o, id);
+    if (end !== "circle") consider(o, q, SOMEBODY, reach + radius * 2 + (end === "bar" ? 0.6 : 0), end === "bar");
+  }
+  return best;
+}
 
 /** The door opens, again and again, and there are fewer bars every time. Swing out of the way of what flies past. */
 export class Airlock extends Mini {
@@ -95,23 +124,11 @@ export class Airlock extends Mini {
   private free(p: Player): void { const t = this.bars.get(p.hold); if (t && p.tag === BAR) t.owner = ""; p.tag = 0; p.hold = ""; }
   /** Everybody who hangs on to this person. */
   private tail(id: string): Player[] { return this.sim.up().filter(([, q]) => q.tag === SOMEBODY && q.hold === id).map(([, q]) => q); }
-  /** Does this chain of people end at a bar? And would it go around in a circle? */
-  private chain(id: string, not: string): "bar" | "loose" | "circle" {
-    for (let i = 0, at = id; i < 14; i++) { if (at === not) return "circle"; const p = this.s.players.get(at); if (!p?.alive) return "loose"; if (p.tag === BAR) return "bar"; if (!p.tag) return "loose"; at = p.hold; }
-    return "circle";
-  }
   private grab(id: string, p: Player): void {
-    const reach = this.A.reach + this.sim.radius;
-    let least = reach, bar = "";
-    for (const [k, t] of this.bars) { const d = Math.hypot(t.x - p.x, t.y - p.y); if (!t.owner && d < least) { least = d; bar = k; } }
-    if (bar) { this.bars.get(bar)!.owner = id; p.tag = BAR; p.hold = bar; }
-    else {
-      let who = "";
-      least = reach + this.sim.radius;
-      for (const [o, q] of this.sim.up()) { const d = Math.hypot(q.x - p.x, q.y - p.y) - (this.chain(o, id) === "bar" ? 0.6 : 0); if (o !== id && d < least && q.shield <= 0 && this.chain(o, id) !== "circle") { least = d; who = o; } }
-      if (!who) return;
-      p.tag = SOMEBODY; p.hold = who;
-    }
+    const target = gripFor(this.s, id, this.A.reach, this.sim.radius);
+    if (!target?.near || (p.tag && !target.secure)) return;
+    if (target.tag === BAR) this.bars.get(target.id)!.owner = id;
+    p.tag = target.tag; p.hold = target.id;
     this.sim.do("grab", id, p.x, p.y, 0, p.tag);
   }
 
@@ -119,7 +136,8 @@ export class Airlock extends Mini {
     this.swing.set(id, (this.swing.get(id) ?? 0) + (stick(cmd).x - (this.swing.get(id) ?? 0)) * Math.min(1, dt * 7));
     // A computer player who looks away for a moment does not let go of a button either.
     if (p.tag && ((!cmd.a && !(p.bot && this.s.beat === OPEN)) || p.stun > 0)) this.free(p);
-    if (!p.tag && cmd.a && p.stun <= 0 && p.meter > 0) this.grab(id, p);
+    // Even while dangling from a loose chain, catch a passing bar or a crew member who is safe.
+    if (cmd.a && p.stun <= 0 && p.meter > 0 && (!p.tag || chain(this.s, id) === "loose")) this.grab(id, p);
     if (pressed.b && p.dashCd <= 0 && p.stun <= 0) { if (p.tag === SOMEBODY) this.climb(id, p); else this.kick(id, p); }
   }
   private kick(id: string, p: Player): void {
@@ -284,7 +302,7 @@ export class Airlock extends Mini {
       }
       // Whoever hangs on to somebody can dangle outside, and is back in when the door shuts.
       if (p.y < -s.r * DEEP - 0.5 && !windy && p.tag) p.y = -s.r * DEEP + 0.5;
-      if (p.y < -s.r * DEEP - 0.5 && !(p.tag && this.chain(id, "") === "bar")) {
+      if (p.y < -s.r * DEEP - 0.5 && !(p.tag && chain(this.s, id, "") === "bar")) {
         if (p.shield > 0) { p.y = -s.r * DEEP + 0.6; continue; }
         // Two at once would leave nobody to win.
         if (S.lastOnes()) break;
@@ -326,14 +344,14 @@ export class Airlock extends Mini {
     }
     const bars = [...this.bars.values()].map((t) => ({ t, v: Math.hypot(t.x - p.x, t.y - p.y) + (t.owner ? 2.5 : 0) + others.filter(([, q]) => Math.hypot(q.x - t.x, q.y - t.y) < 1.1).length * 1.2 - t.y * 0.15 })).sort((x, y) => x.v - y.v), to = bars[0]?.t;
     const d = to ? Math.hypot(to.x - p.x, to.y - p.y) : 99;
-    if (last && to?.owner && near[0]) { const q = others.map(([o, q]) => ({ o, q, d: Math.hypot(q.x - p.x, q.y - p.y) - (q.tag ? 1.5 : 0) })).filter((x) => this.chain(x.o, id) === "bar").sort((x, y) => x.d - y.d)[0]?.q ?? to; go(b, p, q.x, q.y); }
+    if (last && to?.owner && near[0]) { const q = others.map(([o, q]) => ({ o, q, d: Math.hypot(q.x - p.x, q.y - p.y) - (q.tag ? 1.5 : 0) })).filter((x) => chain(this.s, x.o, id) === "bar").sort((x, y) => x.d - y.d)[0]?.q ?? to; go(b, p, q.x, q.y); }
     else if (to && (s.beat !== OPEN || d < 2.5 || to.y > p.y)) { if (d > 0.75) go(b, p, to.x, to.y); }
-    else if (near[0] && s.beat !== CLOSED && this.chain(near[0].o, id) !== "circle" && near[0].d < 4) go(b, p, near[0].q.x, near[0].q.y);
+    else if (near[0] && s.beat !== CLOSED && chain(this.s, near[0].o, id) !== "circle" && near[0].d < 4) go(b, p, near[0].q.x, near[0].q.y);
     else go(b, p, p.x * 0.7, Y);
     if (s.beat === OPEN && !last && !(d < 1.6)) b.my = Math.max(b.my, 0.75);
     if (danger && clever) b.mx = danger.x > p.x ? -1 : 1;
     // Close your hands when there is something in them that holds.
-    const near2 = near.some((x) => x.d < A.reach + this.sim.radius * 2 && this.chain(x.o, id) === "bar");
+    const near2 = near.some((x) => x.d < A.reach + this.sim.radius * 2 && chain(this.s, x.o, id) === "bar");
     b.a = (s.beat === OPEN || soon) && (d < A.reach + this.sim.radius || near2 || this.rng() > skill * 1.3);
     // Make room at a bar before the door opens.
     if (kickable && clever && to && Math.hypot(near[0].q.x - to.x, near[0].q.y - to.y) < 1.2 && s.beat !== CLOSED && this.rng() < 0.45) { b.b = true; b.a = false; }

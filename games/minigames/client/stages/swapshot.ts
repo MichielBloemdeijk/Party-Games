@@ -8,14 +8,15 @@ import type { StudioOptions } from "../../../../core/client/studio.ts";
 import { puck, surface } from "../../../../core/client/surface.ts";
 import { grass, trees, type PlantSpot, type TreeSpot } from "../../../../core/client/nature.ts";
 import { TILES, tileAt } from "../../../../core/shared/hex.ts";
+import { sizeOf } from "../../move.ts";
 import { CRACKED, FALLING, LONGEST, SAFE, TRADE, helpFor, inFloor, numberOf, pauseOf, targetOf } from "../../rules/swapshot.ts";
 import type { Fx, Player, Thing } from "../../schema.ts";
 import type { HeroPose } from "../hero.ts";
-import { G, drawn, mat, put, sprite, still } from "../shapes.ts";
+import { G, drawn, mat, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
 import { Arcs, Bolts, Eye, Falls, Many, decal } from "./bits.ts";
-import { Signs, button } from "./signs.ts";
+import { Signs } from "./signs.ts";
 
 const PINK = "#ff4fb8", pink = new THREE.Color(PINK), white = new THREE.Color("#ffffff"), cyan = new THREE.Color("#7ff4ff");
 /** Colours of the pairs that are about to change places. */
@@ -41,7 +42,7 @@ export class SwapShotStage extends Stage {
   private ringN = 0; private flights = new Map<string, { ax: number; ay: number; bx: number; by: number; t: number; side: number; long: number; done: boolean; c: THREE.Color }>(); private aim = new THREE.Color(); private of = new THREE.Color();
   private go(id: string, ax: number, ay: number, bx: number, by: number, side: number, long = 0.26): void { this.flights.set(id, { ax, ay, bx, by, t: 0, side, long, done: false, c: new THREE.Color(this.k.color(id)).multiplyScalar(1.5) }); }
   private shots: { ax: number; ay: number; bx: number; by: number; t: number; hit: boolean; c: THREE.Color }[] = []; private lastShot: Fx | null = null;
-  private help!: THREE.Sprite; private beat = 0; private eye = new Eye(); private lastDt = 0.016; private count = 0;
+  private beat = 0; private eye = new Eye(); private lastDt = 0.016; private count = 0;
   private whale!: THREE.Mesh; private whaleAt = { value: 0 }; private islands: { o: THREE.Object3D; y: number; p: number }[] = []; private crystals: { o: THREE.Object3D; m: THREE.MeshStandardMaterial; x: number; y: number; z: number }[] = [];
   private m = new THREE.Matrix4(); private c = new THREE.Color(); private flash = 0;
 
@@ -54,8 +55,15 @@ export class SwapShotStage extends Stage {
     // Some stones have a sign in them: two arrows around each other, or a ring with dots.
     const GLYPH = `float sign_ = 0.; { float m = fract(vState.y * 7.31), r = length(vStone.xz), a = atan(vStone.z, vStone.x); if (m > .74 && vStone.y > -.02) { if (m > .87) { float s = fract(a / 3.1416 + .1); sign_ = smoothstep(.055, .035, abs(r - .36)) * step(s, .7); float h = fract(a / 3.1416 + .1) - .72; sign_ = max(sign_, step(abs(r - .36), .13 - h * .9) * step(0., h) * step(h, .14)); } else { sign_ = smoothstep(.045, .025, abs(r - .2)); vec2 d = vec2(cos(a * 3.), 0.); sign_ = max(sign_, smoothstep(.05, .03, abs(r - .43)) * step(.72, d.x)); } } }`;
     patch(stone, { key: "swap-tile", uniforms: { cracks: { value: cracks }, swapTime: clock }, attributes: "attribute vec4 state;", head: "uniform sampler2D cracks; uniform float swapTime; varying vec4 vState; varying vec3 vStone;", move: "vState = state; vStone = position;",
-      color: `${GLYPH} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .7, .42), sign_ * .75); float a = vState.y * 6.28; vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * vStone.xz * .43 + .5; vec4 k = texture2D(cracks, q); float on = smoothstep(0., .1, vState.x * 1.15 - k.r) * step(.01, vState.x), side = 1. - smoothstep(-.1, -.02, vStone.y); diffuseColor.rgb *= .9 + .2 * k.b; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.4, .13, .12), smoothstep(.45, .62, vState.x) * (1. - side * .4)); diffuseColor.rgb *= 1. - k.g * on * .8 * (1. - side);`,
-      light: `float a = vState.y * 6.28; vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * vStone.xz * .43 + .5; vec4 k = texture2D(cracks, q); float on = smoothstep(0., .1, vState.x * 1.15 - k.r) * step(-.04, vStone.y), hot = smoothstep(.5, .8, vState.x); totalEmissiveRadiance += vec3(1., .24, .02) * pow(k.g, 1.4) * on * hot * (1.2 + .25 * sin(swapTime * 9. + vState.y * 40.)); totalEmissiveRadiance += vec3(1., .12, .02) * hot * hot * .22; ${GLYPH} totalEmissiveRadiance += vec3(1., .62, .25) * sign_ * (.22 + .12 * sin(swapTime * 1.5 + vState.y * 90.)) * (1. - smoothstep(.45, .6, vState.x)); totalEmissiveRadiance += vec3(.75, .55, 1.) * vState.z;` });
+      color: `${GLYPH} diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.95, .7, .42), sign_ * .32); float a = vState.y * 6.28; vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * vStone.xz * .43 + .5; vec4 k = texture2D(cracks, q); float on = smoothstep(0., .1, vState.x * 1.15 - k.r) * step(.01, vState.x), side = 1. - smoothstep(-.1, -.02, vStone.y); diffuseColor.rgb *= .9 + .2 * k.b; diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(.4, .13, .12), smoothstep(.45, .62, vState.x) * (1. - side * .4)); diffuseColor.rgb *= 1. - k.g * on * .8 * (1. - side);`,
+      light: `float a = vState.y * 6.28; vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * vStone.xz * .43 + .5; vec4 k = texture2D(cracks, q); float on = smoothstep(0., .1, vState.x * 1.15 - k.r) * step(-.04, vStone.y), hot = smoothstep(.5, .8, vState.x); totalEmissiveRadiance += vec3(1., .24, .02) * pow(k.g, 1.4) * on * hot * (1.2 + .25 * sin(swapTime * 9. + vState.y * 40.)); totalEmissiveRadiance += vec3(1., .12, .02) * hot * hot * .22; ${GLYPH} totalEmissiveRadiance += vec3(1., .62, .25) * sign_ * (.08 + .04 * sin(swapTime * 1.5 + vState.y * 90.)) * (1. - smoothstep(.45, .6, vState.x)); totalEmissiveRadiance += vec3(.75, .55, 1.) * vState.z;
+        // The six sides of a cracked tile burn away clockwise. Only the upper rim lights up.
+        float rim = max(abs(vStone.x), dot(abs(vStone.xz), vec2(.5, .8660254)));
+        float left = clamp((1. - vState.x) / .45, 0., 1.);
+        float arc = atan(vStone.x, -vStone.z) / 6.2831853 + .5;
+        float edge = smoothstep(.83, .88, rim) * smoothstep(-.095, -.04, vStone.y) * (1. - vState.w);
+        vec3 fuse = mix(vec3(1., .055, .012), vec3(2., 1., .11), step(arc, left));
+        totalEmissiveRadiance += edge * fuse * (1. + .45 * (1. - left));` });
     this.floor = new Many(geo, stone, n); this.at.forEach((i, k) => { this.floor.mesh.setColorAt(k, this.c.set(STONES[(((TILES[i].ring * 2 + TILES[i].q) % 4) + 4) % 4])); this.state.setXYZW(k, 0, this.seed(i), 0, 0); this.place(k, i, 0); }); this.floor.show(); root.add(this.floor.mesh);
     const nb = light ? 48 : 132; this.wedges = new Many(own(wedge()), own(solid({ color: "#ffffff", roughness: 0.65, vertexColors: true })), nb); this.rocks = new Many(own(rock(3)), own(solid({ color: "#56608c", roughness: 0.85, flatShading: true })), nb / 6);
     this.bits = Array.from({ length: nb }, bit); this.stones = Array.from({ length: nb / 6 }, bit); for (let i = 0; i < nb; i++) this.wedges.mesh.setColorAt(i, white); root.add(this.wedges.mesh, this.rocks.mesh);
@@ -100,8 +108,7 @@ export class SwapShotStage extends Stage {
     const mn = light ? 60 : 160, mg = own(new THREE.BufferGeometry()), mp = new Float32Array(mn * 3); for (let i = 0; i < mn; i++) { mp[i * 3] = (rnd(i, 11) - 0.5) * r * 5; mp[i * 3 + 1] = rnd(i, 12); mp[i * 3 + 2] = (rnd(i, 13) - 0.62) * r * 4.4; } mg.setAttribute("position", new THREE.BufferAttribute(mp, 3));
     const motes = new THREE.Points(mg, own(new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time: clock, size: { value: innerHeight * Math.min(2, devicePixelRatio) } }, blending: THREE.AdditiveBlending, vertexShader: "uniform float time, size; varying float a; void main() { float h = fract(position.y + time * .03); vec3 p = vec3(position.x + sin(time * .4 + position.z) * .8, mix(-15., 5., h), position.z); a = smoothstep(0., .2, h) * smoothstep(1., .7, h) * (.6 + .4 * sin(time * 3. + position.x)); vec4 m = viewMatrix * vec4(p, 1.); gl_PointSize = size * .16 / -m.z; gl_Position = projectionMatrix * m; }", fragmentShader: "varying float a; void main() { float r = length(gl_PointCoord - .5) * 2.; float k = pow(max(0., 1. - r), 2.) * a; gl_FragColor = vec4(vec3(1., .88, .6) * k, k); }" }))); motes.frustumCulled = false; root.add(motes);
     const lamps = new Lamps(6); lamps.obj.userData.free = () => lamps.dispose(); for (const s of [-1, 1]) lamps.add({ x: s * (0.98 * r + 1.4), y: 2.2, z: -0.88 * r - 0.6, color: PINK, size: 3, pool: 2.4, floor: -0.55, power: 0.6, flicker: 0.2 }); root.add(lamps.obj);
-    const knob = own(button("swap")); this.help = sprite(1.4); this.help.material = own(new THREE.SpriteMaterial({ map: knob, transparent: true, depthTest: false, toneMapped: false })); this.help.renderOrder = 9; this.help.visible = false;
-    root.add(this.help, this.arcs.obj, this.bolts.obj, this.rings.mesh); this.k.fx.floor = -1e3;
+    root.add(this.arcs.obj, this.bolts.obj, this.rings.mesh); this.k.fx.floor = -1e3;
     motes.userData.free = () => free.splice(0).forEach((f) => f());
   }
   private seed(i: number): number { return Math.abs(Math.sin(i * 57.31) * 43758.5) % 1; }
@@ -160,12 +167,17 @@ export class SwapShotStage extends Stage {
     for (const t of s.things.values()) if (t.kind === "tile") broken.set(numberOf(t), t);
     if (!playing && s.phase !== "results") this.finale = false;
     // Who stands where, so that a tile shows how tired it is.
-    if (playing && !held) for (const p of s.players.values()) if (p.alive && p.inGame && p.tag !== FALLING) { const k = this.spotOf.get(tileAt(p.x, p.y)); if (k !== undefined && !broken.has(this.at[k])) this.wear[k] = Math.min(0.55, this.wear[k] + (dt / (W.stand * (1 - Math.min(1, s.timer / W.time) * 0.55))) * 0.55); }
+    if (playing && !held) for (const p of s.players.values()) if (p.alive && p.inGame && p.tag !== FALLING) { const k = this.spotOf.get(tileAt(p.x, p.y)); if (k !== undefined && !broken.has(this.at[k])) this.wear[k] = Math.min(0.55, this.wear[k] + (dt / (this.finale ? W.standLast : W.stand * (1 - Math.min(1, s.timer / W.time) * 0.55))) * 0.55); }
     this.flash = Math.max(0, this.flash - dt * 2.4); const trade = s.beat === TRADE ? 1 - Math.max(0, s.clock / W.tradeWarn) : 0; let moved = false;
     for (let k = 0; k < this.at.length; k++) {
       const i = this.at[k], t = broken.get(i);
       if (!t) { if (this.gone[k]) { this.gone[k] = 0; this.wear[k] = 0; this.rise[k] = playing ? 1 : 0; moved = true; } if (this.rise[k] > 0) { this.rise[k] = Math.max(0, this.rise[k] - dt * 2.2); this.place(k, i, -7 * this.rise[k] ** 2); this.wear[k] = 0; moved = true; } if (!playing && s.phase !== "results") this.wear[k] = 0; if (this.rise[k] === 0 && this.state.getW(k) !== 1) { this.place(k, i, 0); this.state.setW(k, 1); moved = true; } }
-      else if (t.a === CRACKED) { this.wear[k] = Math.min(1, Math.max(0.55, this.wear[k]) + (held ? 0 : (dt / (this.finale ? W.crackLast : W.crack)) * 0.45)); const j = 0.012 + this.wear[k] * 0.045; this.place(k, i, -0.05 - this.wear[k] * 0.09, (Math.random() - 0.5) * j, (Math.random() - 0.5) * j); this.state.setW(k, 0); moved = true; }
+      else if (t.a === CRACKED) {
+        this.wear[k] = 1 - 0.45 * t.z;
+        const j = 0.008 + 0.024 * (1 - t.z), phase = this.time * 24 + i;
+        this.place(k, i, -0.05 - this.wear[k] * 0.09, Math.sin(phase) * j, Math.sin(phase * 1.3) * j);
+        this.state.setW(k, 0); moved = true;
+      }
       else if (!this.gone[k]) { this.gone[k] = 1; this.shatter(i, k); this.floor.o.position.set(0, -900, 0); this.floor.o.scale.setScalar(0); this.floor.set(k); this.state.setW(k, 0); moved = true; }
       const wave = this.flash > 0 ? Math.max(0, 1 - Math.abs((1 - this.flash) * s.r * 1.5 - Math.hypot(TILES[i].x, TILES[i].y)) / 1.8) * this.flash * 0.9 : 0; this.state.setX(k, this.wear[k]); this.state.setZ(k, wave);
     }
@@ -174,16 +186,21 @@ export class SwapShotStage extends Stage {
 
     // Where your own shot goes.
     const self = s.players.get(this.k.me), a = this.k.actor(this.k.me), live = !!self?.alive && !!a && (s.phase === "playing" || s.phase === "countdown");
-    const hit = live ? targetOf(this.k.me, { x: a.x, y: a.y, aim: a.aim }, s.players, W.range, helpFor(self!, s.players, W.help), 0.5 * this.k.content().world.main.size) : undefined, q = hit && this.k.actor(hit[0]), ready = !!self && self.dashCd <= 0.05, falling = live && self!.tag === FALLING;
+    const hit = live ? targetOf(this.k.me, { x: a.x, y: a.y, aim: a.aim }, s.players, W.range, helpFor(self!, s.players, W.help), sizeOf(this.k.content().world.main)) : undefined, q = hit && this.k.actor(hit[0]), ready = !!self && self.dashCd <= 0 && !held, falling = live && self!.tag === FALLING;
     if (live && !((this.flights.get(this.k.me)?.t ?? 1) < 1)) {
-      this.aim.set(this.k.color(this.k.me)).multiplyScalar(1.35); const way = q ? Math.atan2(q.y - a.y, q.x - a.x) : a.aim, far = q ? Math.hypot(q.x - a.x, q.y - a.y) - 0.8 : 4.6, c = Math.cos(way), z = Math.sin(way), h = falling ? 0.7 : 0.14;
+      if (falling && !q) {
+        // Point to someone who can be hit, even if they are behind you. It still takes a turn to aim.
+        const candidate = targetOf(this.k.me, a, s.players, W.range, Math.PI, 0)?.[1];
+        if (candidate) this.k.marks.line(a.x, a.y, candidate.x, candidate.y, "#87efff", { width: 0.16, y: 0.4, alpha: 0.8 });
+      }
+      this.aim.set(falling ? "#ffef53" : this.k.color(this.k.me)).multiplyScalar(1.35); const way = q ? Math.atan2(q.y - a.y, q.x - a.x) : a.aim, far = q ? Math.hypot(q.x - a.x, q.y - a.y) - 0.8 : 4.6, c = Math.cos(way), z = Math.sin(way), h = falling ? 0.7 : 0.14;
       if (far > 1) this.arcs.add(a.x + c * 0.85, h, a.y + z * 0.85, a.x + c * far, h * 0.5 + 0.08, a.y + z * far, this.aim, { width: q ? 0.3 : 0.2, flow: 2.4, power: (ready ? 0.95 : 0.2) * (q ? 1 : 0.5) });
-      if (q) this.ring(q.x, 0.08, q.y, falling ? 1.25 + 0.12 * Math.sin(this.time * 22) : 1.05, this.aim, 1, 1, ready ? 1 : 0.35);
+      if (q) this.ring(q.x, 0.08, q.y, falling ? 1.25 + 0.1 * Math.sin(this.time * 12) : 1.05, this.aim, 1, 1, ready ? 1 : 0.35);
     }
-    this.help.visible = falling; if (falling) { this.help.position.set(a!.x, 3 + a!.z, a!.y); this.help.scale.setScalar(1.35 * (ready ? 1.05 + Math.sin(this.time * 13) * 0.16 : 0.72)); if ((this.beat -= dt) <= 0) { this.beat = 0.17; sound("tick", 0.8, 1 + (1 - self!.meter / LONGEST) * 0.9); } }
+    if (falling && (this.beat -= dt) <= 0) { this.beat = 0.17; sound("tick", 0.8, 1 + (1 - self!.meter / LONGEST) * 0.9); }
     for (const [id, f] of this.flights) { if (f.done && (f.t += dt / f.long) > 1.9) { this.flights.delete(id); continue; } const l = Math.hypot(f.bx - f.ax, f.by - f.ay), e = f.t < 1 ? f.t * f.t * (3 - 2 * f.t) : f.t; if (l > 0.5) this.arcs.add(f.ax, 0.9, f.ay, f.bx, 0.9, f.by, f.c, { rise: f.side > 0 ? 1.1 + l * 0.16 : 0.25, width: 0.62, head: e, power: Math.min(1, (1.9 - f.t) * 1.6) }); }
     this.dim(dt, falling, a, q || undefined, self);
-    for (const b of this.shots) { b.t += dt / 0.36; const k = 1 - b.t; this.arcs.add(b.ax, 0.95, b.ay, b.bx, 0.95, b.by, b.c, { width: 0.5 * k ** 1.5 + 0.06, power: k * 1.2, soft: false });  }
+    for (const b of this.shots) { b.t += dt / 0.36; const k = Math.max(0, 1 - b.t); this.arcs.add(b.ax, 0.95, b.ay, b.bx, 0.95, b.by, b.c, { width: 0.5 * k ** 1.5 + 0.06, power: k * 1.2, soft: false });  }
     this.shots = this.shots.filter((b) => b.t < 1);
     // The crystals fill up before everybody changes places.
     if (trade > 0 && playing) { const n = Math.ceil(s.clock); if (n !== this.count) { this.count = n; sound("tick", 1, 1.5 - n * 0.2); } } else this.count = 0;
@@ -209,7 +226,9 @@ export class SwapShotStage extends Stage {
     if (overview) { this.save = null; return this.eye.rest(); }
     // Everybody looks at a last-moment rescue. Otherwise the floor that is left just fits, and it comes closer as that gets smaller.
     const v = this.save, fall = !!self?.alive && self.tag === FALLING, o = { up: 0.74, top: 0.8, low: 0.95, wide: 0.9, mid: this.rest };
-    if (v) return this.eye.at(this.rest.R, v, this.lastDt, { ...o, tight: v.t < v.long ? 1 : 0, fast: v.t < v.long ? 14 : 6 });
+    // A close-up of somebody else's save used to lose our player on narrow phones.
+    if (innerWidth < innerHeight) return this.eye.at(this.rest.R * 1.14, at, this.lastDt, o);
+    if (v && (!self?.alive || v.a === this.k.me || v.b === this.k.me)) return this.eye.at(this.rest.R, v, this.lastDt, { ...o, tight: v.t < v.long ? 1 : 0, fast: v.t < v.long ? 14 : 6 });
     return this.eye.at(this.rest.R, at, this.lastDt, { ...o, tight: fall ? 0.3 : 0 });
   }
   /** Around all stones that still stand, and everybody who is in. */
@@ -250,7 +269,7 @@ export class SwapShotStage extends Stage {
     if (f.what === "trade") { const last = this.traded; if (last && last.t === this.time) { this.go(f.id, last.x, last.y, f.x, f.y, 1, 0.4); this.go(last.id, f.x, f.y, last.x, last.y, -1, 0.4); this.traded = null; } else this.traded = { id: f.id, x: f.x, y: f.y, t: this.time }; F.ring(f.x, f.y, 1.5, this.k.color(f.id), 0.35, 0.1, 1.5); if (mine) { F.shake(0.4); navigator.vibrate?.(90); } }
     if (f.what === "traded") { this.flash = 1; this.traded = null; sound("zip", 1, 0.7); sound("whoom", 0.9, 1.5); play("boom", 0.5, 1); F.shake(0.3); }
     if (f.what === "call") { const a = this.k.actor(f.id), p = this.k.state().players.get(f.id); if (a && p) this.go(f.id, f.x, f.y, p.x, p.y, 1, 0.55); }
-    if (f.what === "last") { this.flash = 1; this.finale = true; sound("zip", 1, 0.5); sound("whoom", 1, 0.7); play("boom", 0.8, 1); F.shake(0.6); }
+    if (f.what === "last") { this.flash = 1; this.finale = true; this.wear.fill(0); sound("zip", 1, 0.5); sound("whoom", 1, 0.7); play("boom", 0.8, 1); F.shake(0.6); }
     return true;
   }
   /** After "last": the world around the middle falls away. */
@@ -278,12 +297,13 @@ export class SwapShotStage extends Stage {
   override dispose(): void { this.signs.dispose(); }
   override haunt(): [string, string] { return ["Crack", "Crack the tile below you"]; }
   override buttons(): [string, string] { return ["Swap", ""]; }
-  override how(): [string, string] { return ["Swap places with whoever you aim at", ""]; }
+  override how(): [string, string] { return ["Swap places. Hold to aim while falling", ""]; }
   override ready(p: Player): number { return this.loaded(p); }
-  override plate(p: Player): string { return p.tag === FALLING ? "!!!" : ""; }
+  override plate(p: Player): string { return p.tag === FALLING ? (p === this.k.state().players.get(this.k.me) ? (Math.ceil(p.meter * 10) / 10).toFixed(1) + "s" : "!!!") : ""; }
   override status(p?: Player): string {
     const s = this.k.state(); if (!p?.alive || s.phase !== "playing") return "";
-    if (p.tag === FALLING) return "Shoot somebody!";
+    if (p.tag === FALLING) return "Hold Swap and aim!";
+    if (this.broken.get(tileAt(p.x, p.y))?.a === CRACKED) return "Move or swap!";
     if (s.beat === TRADE && p.hold) return `Trade in ${Math.ceil(s.clock)}. Stand somewhere bad!`;
     if (this.finale) return "";
     return s.timer < 4 ? "Keep moving, the stones break" : "";

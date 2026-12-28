@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { TAPED } from "../rules/rocket.ts";
-import { behind, CALM as STILL, EAST, FLIES, HEAD, IN, JUMP, mad, shadowLength, shadowOf, STANDS, WALKS, WARN, WEST } from "../rules/shade.ts";
+import { behind, CALM as STILL, EAST, FLIES, HEAD, IN, JUMP, mad, shadowLength, shadowOf, STANDS, WALKS, WARN, WEST, pushAt } from "../rules/shade.ts";
 import { CALM, EATS, EMPTY, SCARED } from "../rules/sheep.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
 import { PartySim } from "../sim.ts";
@@ -67,6 +67,27 @@ describe("Shade", () => {
     run(S.tide - 1, () => { alive(); const t = things("parasol").find((o) => o.n === WALKS); if (t) { far += was.x || was.y ? Math.hypot(t.x - was.x, t.y - was.y) : 0; was = { x: t.x, y: t.y }; } });
     expect(did("tide")).toBe(1); expect(did("crab")).toBe(1); expect(s.r).toBeCloseTo(full * S.small, 3); expect(far).toBeGreaterThan(5);
     for (const p of people) expect(Math.hypot(p.x, p.y)).toBeLessThan(s.r);
+  });
+  it("only offers a counter in reach, in front and while off balance", () => {
+    const { people: [a, b], content } = round("shade", 2), S = content.shade.main;
+    put(a, 0, 0); put(b, S.reach, 0); b.dashCd = S.pause;
+    expect(pushAt(a, b, S)).toBe("counter");
+    b.shield = 1; expect(pushAt(a, b, S)).toBe("miss");
+    put(b, -1, 0); expect(pushAt(a, b, S)).toBe("miss");
+    put(b, S.reach + 0.1, 0); expect(pushAt(a, b, S)).toBe("miss");
+    put(b, 1, 0); b.dashCd = S.pause - S.open;
+    expect(pushAt(a, b, S)).toBe("push");
+  });
+  it("either player can burn first when both are equally hot", () => {
+    const { sim, people: [a, b], run } = round("shade", 2), first = new Set<number>();
+    sim.state.things.clear();
+    for (let i = 0; i < 16; i++) {
+      put(a, -3, 0); put(b, 3, 0);
+      a.alive = b.alive = true; a.lives = b.lives = 2; a.meter = b.meter = 1;
+      run(DT); first.add(a.lives);
+      expect(a.lives + b.lives).toBe(3);
+    }
+    expect(first.size).toBe(2);
   });
   it("whoever just pushed and missed flies much further", () => {
     const far = (cd: number) => { const { people: [a, b], run } = round("shade", 2, (c) => { c.shade.main.jumpFirst = 99; }); put(b, 1, 0); put(a, 0, 0); b.dashCd = cd; run(DT, undefined, [{ a: true }]); run(0.6); return b.x; };

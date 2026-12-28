@@ -8,7 +8,7 @@ import { Mini, type Moves } from "./mini.ts";
 // state.beat = TRADE when everybody is about to change places, and state.clock = seconds until that happens, or until the next warning.
 // Player: tag = FALLING over a hole, meter = seconds left of that, dashCd = seconds until the next shot, hold = who you are about to change places with.
 // In the finale only the stones in the middle are left, and two hearts at most.
-// Thing "tile": a tile that is not whole anymore. n = its number in TILES, over 255 goes into v, a = CRACKED or GONE.
+// Thing "tile": a tile that is not whole anymore. n = its number in TILES, over 255 goes into v, a = CRACKED or GONE, r = seconds from crack to drop, z = fraction left.
 // Whoever swaps out of the air at the very last moment makes everybody stand still for a moment (pace 0), so that everybody sees it.
 // SAFE = just swapped by somebody else, and meter is how long nobody can do that again.
 export const FALLING = 1, SAFE = 2;
@@ -96,14 +96,17 @@ export class SwapShot extends Mini {
   private crack(i: number, left: number): void {
     if (!this.whole.delete(i)) return;
     const t = TILES[i];
-    this.broken.set(i, { t: this.sim.add("tile", { x: t.x, y: t.y, n: i % 256, v: Math.floor(i / 256), a: CRACKED, r: 1 }), left });
+    this.broken.set(i, { t: this.sim.add("tile", { x: t.x, y: t.y, n: i % 256, v: Math.floor(i / 256), a: CRACKED, r: left, z: 1 }), left });
     this.sim.do("crack", "", t.x, t.y);
   }
 
   target(id: string, p: Player): [string, Player] | undefined { return targetOf(id, p, this.sim.up(), this.W.range, helpFor(p, this.s.players, this.W.help), this.sim.radius); }
-  override act(id: string, p: Player, _cmd: Command, pressed: { a: boolean; b: boolean }): void {
-    if (!pressed.a || p.dashCd > 0 || this.hush > 0) return;
-    const S = this.sim, W = this.W, hit = this.target(id, p), up = p.tag === FALLING, close = up && p.meter < W.close;
+  override act(id: string, p: Player, cmd: Command, pressed: { a: boolean; b: boolean }): void {
+    // In the air you can keep the trigger down and steer onto a target, even during a rescue freeze.
+    const up = p.tag === FALLING;
+    if (!(up ? cmd.a : pressed.a) || p.dashCd > 0 || this.hush > 0 || this.won) return;
+    const S = this.sim, W = this.W, hit = this.target(id, p), close = up && p.meter < W.close;
+    if (up && !hit && !pressed.a) return;
     p.dashCd = up ? W.pauseAir : pauseOf(this.s.players, W.pause, W.pauseMore);
     if (!hit) { S.do("shot", id, p.x, p.y, p.aim, W.range); return; }
     const [o, q] = hit, a = Math.atan2(q.y - p.y, q.x - p.x);
@@ -197,7 +200,12 @@ export class SwapShot extends Mini {
       p.tag = FALLING; p.meter = W.fall; p.dashCd = Math.min(p.dashCd, 0.1);
       S.do("fall", id, p.x, p.y);
     }
-    for (const [i, b] of this.broken) if (b.t.a === CRACKED && (b.left -= dt) <= 0) { b.t.a = GONE; S.do("drop", "", b.t.x, b.t.y); void i; }
+    for (const b of this.broken.values()) if (b.t.a === CRACKED) {
+      b.left -= dt;
+      // The cracks race to the rim at the actual speed of this stone, including pauses.
+      b.t.z = Math.max(0, Math.ceil(24 * b.left / b.t.r) / 24);
+      if (b.left <= 0) { b.t.a = GONE; S.do("drop", "", b.t.x, b.t.y); }
+    }
     if (this.finale >= 0) {
       // Everything outside of the middle goes, ring by ring. After that the middle itself, one stone at a time.
       const edge = this.rings - (this.finale - 0.5) / W.wave;

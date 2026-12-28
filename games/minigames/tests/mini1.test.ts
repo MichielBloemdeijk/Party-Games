@@ -3,7 +3,7 @@ import { rngFrom } from "../../../core/shared/random.ts";
 import { defaultContent } from "../library.ts";
 import { BAR, CLOSED, DUCK, OPEN, RISING, SHUT, SOMEBODY } from "../rules/airlock.ts";
 import { MINUS, PLUS, ringAt } from "../rules/magnets.ts";
-import { TRADE } from "../rules/swapshot.ts";
+import { CRACKED, FALLING, GONE, TRADE } from "../rules/swapshot.ts";
 import { IDLE, type Command, type Fx, type Player, type Thing } from "../schema.ts";
 import { PartySim } from "../sim.ts";
 
@@ -86,6 +86,21 @@ describe("Magnets", () => {
 describe("Airlock", () => {
   const open = (n: number) => { const g = round("airlock", n); g.s.beat = CLOSED; g.s.clock = 9; return g; };
   const go = (s: { beat: number; clock: number }) => { s.beat = OPEN; s.clock = 2.5; };
+  it("reaches past loose feet for someone safely anchored", () => {
+    const { people: [a, b, c], run, kind } = open(3);
+    kind("bar").forEach((t, i) => { t.x = i ? 5 : 0; t.y = 0; });
+    put(a, 0, 0.7); put(b, 0, 2.9); put(c, 1, 2.9);
+    run(DT, [{ a: true }, { a: true }]);
+    expect(a.tag).toBe(BAR); expect([b.tag, b.hold]).toEqual([SOMEBODY, "f0"]);
+  });
+  it("catches a passing bar without releasing a loose chain first", () => {
+    const { people: [a, b], run, kind } = open(2);
+    for (const t of kind("bar")) { t.x = 5; t.y = 0; }
+    put(a, 0, 0); put(b, 0, 1);
+    run(DT, [{ a: true }]); expect(a.tag).toBe(SOMEBODY);
+    const bar = kind("bar")[0]; bar.x = 1;
+    run(DT, [{ a: true }]); expect(a.tag).toBe(BAR); expect(bar.owner).toBe("f0");
+  });
   it("whoever holds a bar stays, and whoever holds nothing is out of the door", () => {
     const { s, people: [a, b], run, kind } = open(2), bar = kind("bar")[0], was = b.lives;
     put(a, bar.x, bar.y + 0.7); put(b, 0, 2); run(0.2, [{ a: true }]);
@@ -130,6 +145,24 @@ describe("Airlock, between two waves", () => {
 });
 
 describe("Swap Shot", () => {
+  it("can hold Swap through a reload and turn to safety, without firing again on land", () => {
+    const { people: [a, b], run, events } = round("swapshot", 2);
+    put(a, 10, 0, { dashCd: 2 }); put(b, 0, 0); run(DT);
+    expect(a.tag).toBe(FALLING);
+    run(0.25, [{ a: true, mx: 1 }]); expect(a.tag).toBe(FALLING);
+    run(DT, [{ a: true, mx: -1 }]); expect([a.tag, b.tag]).toEqual([0, FALLING]);
+    run(0.8, [{ a: true }]);
+    expect(events.filter((e) => e.k === "do" && e.what === "shot")).toHaveLength(1);
+  });
+  it("shows how much time is left on a stone cracked by a swap", () => {
+    const { people: [a, b], run, kind, content } = round("swapshot", 2);
+    put(a, -2, 0, { aim: 0 }); put(b, 2, 0);
+    run(DT, [{ a: true }]);
+    const t = kind("tile")[0], time = content.swapshot.main.crackShot;
+    expect(t.a).toBe(CRACKED); expect(t.r).toBeCloseTo(time);
+    run(time / 2); expect(t.z).toBeCloseTo(0.5, 1);
+    run(time / 2); expect([t.a, t.z]).toEqual([GONE, 0]);
+  });
   it("after the warning everybody stands where somebody else stood", () => {
     const { s, people, run } = round("swapshot", 4), at: [number, number][] = [[-3, 0], [3, 0], [0, -3], [0, 3]];
     s.beat = 0; s.clock = DT / 2; run(DT * 2); expect(s.beat).toBe(TRADE);
