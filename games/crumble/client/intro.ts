@@ -30,7 +30,7 @@ const PICTURES: [string, string, string][] = [
 export const howTo = (): string => `<div class="howto">${PICTURES.map(([text, color, svg], i) => `<figure style="--c:${color}"><svg viewBox="0 0 310 232" aria-hidden="true">${svg}</svg><figcaption>${i + 1}. ${text}</figcaption></figure>`).join("")}</div>`;
 
 export class Intro {
-  readonly root = el("div", { className: "how", hidden: true }); private name = el("div", { className: "place", hidden: true });
+  readonly root = el("div", { className: "story", hidden: true }); private name = el("div", { className: "place", hidden: true });
   private stage = "";
   get named(): boolean { return this.stage === "name"; }
   constructor(into: HTMLElement) {

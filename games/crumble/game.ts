@@ -1,6 +1,6 @@
 import { defineGame } from "../../core/shared/game.ts";
 import { store } from "./library.ts";
-import { Input } from "./schema.ts";
+import { IDLE, Input } from "./schema.ts";
 import { Sim } from "./sim.ts";
 
 /** The top-down brawler. The name of this folder is the name of its room and its page. */
@@ -8,7 +8,7 @@ export default defineGame({
   store, bots: 3,
   input: Input,
   sanitize: { mx: [-1, 1], my: [-1, 1], aim: [-7, 7], dist: [0, 60] },
-  idle: { mx: 0, my: 0, aim: 0, dist: 1, a: false, b: false, barrier: false, dash: false, reload: false },
+  idle: IDLE,
   cosmetic: /^(name|theme|floorColor|wallColor)$/,
   laws: {
     rink: (c) => { for (const k of Object.values(c.classes)) k.moveAccel = 9; },
@@ -18,5 +18,7 @@ export default defineGame({
     // Modes with health hardly push at all, so there it takes more to notice.
     rubber: (c) => { for (const m of Object.values(c.modes)) m.knockScale *= m.knockScale < 0.5 ? 6 : 2; },
   },
+  // Falling off and running out of health are two different games. Teams and rounds make no difference.
+  practice: { kind: (m) => m.winBy === "none" ? "" : m.health > 0 ? "shootout" : "crumble", seconds: (c) => c.world.main.practice },
   create: (opts) => new Sim(opts),
 });

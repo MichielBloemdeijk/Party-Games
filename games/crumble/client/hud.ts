@@ -7,11 +7,12 @@ import { signFor, type Sign } from "../../../core/client/game-signs.ts";
 import { sounds } from "../../../core/client/game-sounds.ts";
 import { GAMES } from "../../../core/client/games.ts";
 import { stakeOf } from "../../../core/client/session.ts";
+import { PRACTICE } from "../../../core/shared/match.ts";
 import type { Slot } from "../../../core/shared/schema.ts";
 import type { Fx, GameState, Player } from "../schema.ts";
 import type { Content } from "../spec.ts";
 import { isFinale, racePlace } from "../stakes.ts";
-import { Arrows, Score } from "./faces.ts";
+import { Arrows, Score, boxOf } from "./faces.ts";
 import { Finale } from "./finale.ts";
 import { Intro } from "./intro.ts";
 import { Knockouts } from "./ko.ts";
@@ -42,20 +43,22 @@ export class Hud {
 
   constructor(onMenu: () => void) { this.kit = new GameHud({ menu: onMenu }); document.body.classList.add("crumble"); this.kit.root.prepend(this.arrows.root, this.score.root); this.kit.root.append(this.kos.root, this.rescue, this.strike); this.intro = new Intro(this.kit.root); }
 
-  private cardOf(state: GameState, content: Content, view: View): Card {
-    const m = content.modes[state.mode], l = content.levels[state.level], key = [state.mode, state.level, m?.name, l?.name, view.theme.id].join();
+  private cardOf(state: GameState, content: Content, view: View, whole: boolean): Card {
+    const m = content.modes[state.mode], l = content.levels[state.level], key = [whole, state.mode, state.level, m?.name, l?.name, view.theme.id].join();
     if (key !== this.cardKey) {
       this.cardKey = key; const guns = m.health > 0, rounds = GAMES.crumble.rounds ?? {}, last = m.winBy === "last";
       this.card = {
-        name: l?.name ?? m.name, icon: (guns ? rounds.shootout : rounds.korace)?.icon ?? '<circle cx="12" cy="12" r="9"/>', colors: COLORS[view.theme.id],
+        name: whole ? m.name : l?.name ?? m.name, icon: (guns ? rounds.shootout : rounds.korace)?.icon ?? '<circle cx="12" cy="12" r="9"/>', colors: COLORS[view.theme.id],
         goal: guns ? (last ? "Be the last one alive!" : "Shoot them down!") : last ? "Be the last one up here!" : "Knock them off the edge!",
+        tip: guns ? "Aim at somebody and keep shooting." : last ? "Keep hitting them until they fly off." : "Every hit makes them fly further.",
         about: guns ? "Walls hide you. Your health comes back when you stay out of trouble." : `The more hits somebody took, the further they fly.${m.starEvery > 0 ? " Grab the star to become a giant!" : ""}`,
       };
     }
     return this.card!;
   }
 
-  update(state: GameState, content: Content, me: string, view: View, touch: boolean, down: (k: string) => boolean, dt: number): void {
+  /** `practice` is where the match is with that. While people practise, `state` is of the game in the small window. */
+  update(state: GameState, content: Content, me: string, view: View, touch: boolean, down: (k: string) => boolean, dt: number, practice: number): void {
     const self = state.players.get(me), mode = content.modes[state.mode]; if (!mode) return;
     const live = state.phase === "playing", R = content.world.main, cd = R.cooldownScale, teams = mode.teams >= 2, byKos = mode.winBy === "kos" || mode.winBy === "none", guns = mode.health > 0;
     let i = 0; if (this.people.length > state.players.size) this.people.length = 0;
@@ -67,8 +70,8 @@ export class Hud {
     }
     this.people.length = i;
 
-    const board = live && !this.score.root.hidden ? this.score.root.getBoundingClientRect() : null;
-    const clock = live ? this.kit.root.querySelector(".gh-clock:not([hidden])")?.getBoundingClientRect() : null;
+    const board = live && !this.score.root.hidden ? boxOf(this.score.root) : null;
+    const top = live && this.kit.root.querySelector(".gh-clock:not([hidden])"), clock = top ? boxOf(top) : null;
     const covered = (rect: DOMRect | null | undefined, at: { x: number; y: number }) =>
       rect && at.x > rect.left - 20 && at.x < rect.right + 20 && at.y > rect.top && at.y < rect.bottom + 30;
     this.heads.clear(); let n = 0;
@@ -91,13 +94,15 @@ export class Hud {
     if (view.leader !== this.leader) { this.leader = view.leader; if (live && view.leader && view.leader !== me && mode.crown && state.timer - this.told > 5) { this.told = state.timer; this.kit.tell(view.leader, "has the crown"); } }
     if (!live) { this.told = -9; this.said = ""; this.last = false; if (!view.finishing) this.kos.clear(); }
     // A round of the big game has a card that says what it is about. Otherwise the first time shows pictures, and after that only the name.
-    const before = state.phase === "countdown" ? state.timer - mode.countdown : 0, round = !!stakeOf(), card = this.cardOf(state, content, view);
-    document.body.classList.toggle("own-card", !round);
-    this.intro.update(state.phase !== "countdown" || round || before > mode.introTime ? "" : before > 0.02 ? "how" : state.timer > 3.05 ? "name" : "", card.name, card.goal, card.colors);
+    const before = state.phase === "countdown" ? state.timer - mode.countdown : 0, round = !!stakeOf(), taught = practice !== PRACTICE.none, card = this.cardOf(state, content, view, round || taught);
+    // Where people practise the pictures would only say it again, and whoever knows the game gets the card that everybody knows. They come when practice is off.
+    const own = !round && !taught, picking = before > (taught ? mode.introTime : 0) + 0.02;
+    document.body.classList.toggle("own-card", own);
+    this.intro.update(state.phase !== "countdown" || !own || before > mode.introTime ? "" : before > 0.02 ? "how" : state.timer > 3.05 ? "name" : "", card.name, card.goal, card.colors);
     // The kit keeps your arrow beside its own card, which is not there. Over the name of the place it would point at nothing.
-    card.interactive = !round; if (this.intro.named) this.heads.delete(me);
+    card.interactive = own; if (this.intro.named) this.heads.delete(me);
     this.kit.update({
-      phase: view.finishing && state.phase === "results" ? "playing" : before > 0.02 ? "lobby" : state.phase, timer: state.timer, me, touch, card, people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
+      phase: view.finishing && state.phase === "results" ? "playing" : picking ? "lobby" : state.phase, timer: state.timer, me, touch, card, people: this.people, actions, heads: this.heads, clock: live ? left : view.finishing && left !== null ? 0 : null, hold: this.ended > 0 && this.ended < 2.4,
       line: !live ? "" : self?.ghost ? (touch ? "Tap Boo near somebody" : "Click near somebody to scare them") : self && !self.inGame ? "You are in the next round" : view.warned && !guns ? "Get off the edge!" : self && self.giant > 0 ? `Giant for ${Math.ceil(self.giant)}` : "",
       winner: state.phase === "results" && (teams || state.winner === "Draw") ? state.winner.split(" wins")[0] : undefined, ...series(state, mode, TEAM_NAMES),
       badge: (id) => { const p = state.players.get(id); return !p || p.ghost || !p.alive ? "" : p.maxHp > 0 ? String(Math.ceil(p.hp)) : `${Math.round(p.dmg)}%`; },
@@ -192,14 +197,15 @@ export class Hud {
     });
   }
 
-  event(f: Fx, state: GameState, me: string, view: View): void {
+  /** `quiet`: somebody has not got it yet in practice, and then "You got it!" is enough for their first knockout. */
+  event(f: Fx, state: GameState, me: string, view: View, quiet = false): void {
     const over = document.body.classList.contains("gh-over");
     if (f.k === "star" && !over) this.kit.call("Giant star!", { small: "Get there first", color: "#ffd23a", seconds: 1.2 });
     if (f.k === "giant" && !over) { const p = state.players.get(f.id); if (f.id === me) this.kit.call("You are huge!", { small: "Smash and ram", color: "#ffd23a", seconds: 1.5 }); else if (p) this.kit.call("Run!", { small: `${p.name} is a giant`, color: "#ff5a3c", seconds: 1.3 }); }
     if (f.k === "bonus" && f.id === me && !over) { this.kos.worth(f.of, f.n); if (f.crown) this.kit.call("Crown down!", { color: "#ffd23a", seconds: 1.2 }); }
     if (f.k === "fall" || f.k === "down") {
       const by = f.by !== f.id ? f.by : ""; this.kit.by(f.id, by); if (over || state.phase !== "playing") return;
-      if (f.id === me) this.kos.lost(by); else if (by === me) this.kos.got(f.id); else if (by && state.players.size < 9) this.kit.tell(by, "KO", f.id);
+      if (f.id === me) this.kos.lost(by); else if (by === me) { if (!quiet) this.kos.got(f.id); } else if (by && state.players.size < 9) this.kit.tell(by, "KO", f.id);
     }
     if (f.k === "hit" && f.by === me && f.id !== me && !view.hidden.has(f.id)) {
       this.impact.x = f.x; this.impact.y = f.y; this.impact.time = 0.16;
