@@ -272,11 +272,11 @@ export class GameHud {
         el("div", { className: "gh-how" }, el("div", {}, move, el("span", {}, "Move")), ...f.actions.map((a, i) => (a.how ?? a.label) ? el("div", {}, keys(a, i), ...(f.touch ? [] : [sign(a.sign ?? signFor(a.label || a.how || ""))]), el("span", {}, a.how ?? a.label)) : ""))),
       el("div", { className: "gh-wait" }, "Waiting for the others", el("i"), el("i"), el("i")),
     );
-    root.hidden = false; root.classList.toggle("fold", this.folded);
+    root.hidden = false; root.classList.remove("gone"); root.classList.toggle("fold", this.folded);
     if (first) { again(root, "in"); sounds.card(); }
   }
   private stakeRibbon(s: Stake, people: Someone[], me: string): HTMLElement {
-    const about = s.own?.[me] ?? s.about, who = people.filter((p) => p.id !== s.holder && s.wants?.includes(p.id)), has = people.find((p) => p.id === s.holder);
+    const about = s.own?.[me] ? `You: ${s.own[me]}` : s.about, who = people.filter((p) => p.id !== s.holder && s.wants?.includes(p.id)), has = people.find((p) => p.id === s.holder);
     const e = el("div", { className: "gh-ribbon" }, sign("flag"), el("div", {}, el("b", {}, s.title), ...(about ? [el("small", {}, about)] : [])),
       ...(who.length || has ? [el("div", { className: "sides" }, ...who.slice(0, 5).map((p) => this.head(p)), ...(has ? [el("em", {}, "vs"), this.head(has)] : []))] : []));
     e.style.setProperty("--c", s.color ?? has?.color ?? "#ffc94d");
@@ -393,7 +393,7 @@ export class GameHud {
     sorted.forEach((p, i) => {
       const r = this.rows.get(p.id)!, mine = p.id === f.me;
       if (i && (p.points ?? 0) !== (sorted[i - 1].points ?? 0)) shared = i + 1;
-      const place = lives || !(sorted[0].points ?? 0) ? 0 : shared, x = small ? -(i % cols) * 59 * u : 0, top = small ? Math.floor(i / cols) * 40 * u : y;
+      const place = lives || !(sorted[0].points ?? 0) || (!mine && !(p.points ?? 0)) ? 0 : shared, x = small ? -(i % cols) * 59 * u : 0, top = small ? Math.floor(i / cols) * 40 * u : y;
       y += mine ? high * 1.26 : high;
       if (r.x !== x || r.y !== top) {
         if (r.x === -1) { r.root.style.transition = "none"; requestAnimationFrame(() => { r.root.style.transition = ""; }); }
@@ -509,7 +509,8 @@ export class GameHud {
     this.count.replaceChildren();
     this.end.style.setProperty("--c", color);
     this.line3d = new LineUp();
-    const prize = s && who && taker ? el("p", { className: `gh-prize${taker.id === heroes[0].id ? "" : " other"}` }, sign("flag"), ...(taker.id === heroes[0].id ? [] : [this.head(who)]), el("span", {}, `${taker.id === heroes[0].id ? "" : `${who.name} `}${taker.kept ? s.keeps ?? s.prize : s.prize}!`)) : null;
+    const wins = (taker && s ? taker.kept ? s.keeps ?? s.prize : s.prize : "");
+    const prize = s && who && taker ? el("p", { className: `gh-prize${taker.id === heroes[0].id ? "" : " other"}` }, sign("flag"), ...(taker.id === heroes[0].id ? [] : [this.head(who)]), el("span", {}, `${who.id === f.me ? "You " : taker.id === heroes[0].id ? "" : `${who.name} `}${who.id === f.me ? wins.replace(/^(\w+)s\b/, "$1") : wins}!`)) : null;
     if (prize) prize.style.setProperty("--c", s!.color ?? "#ffc94d");
     this.end.replaceChildren(
       el("div", { className: "gh-rays" }),
@@ -547,6 +548,6 @@ export class GameHud {
     if (lives && !me.out) { const d = (next.hearts ?? 0) - (me.hearts ?? 0); return d > 0 ? `${d === 1 ? "1 life" : `${d} lives`} from ${win}` : `So close to ${win}!`; }
     if (lives) { const d = stay(next) - stay(me); return d < 0.1 ? `So close to ${win}!` : d < 12 ? `${d < 1.5 ? "1 second" : `${Math.round(d)} seconds`} from ${win}` : ""; }
     const d = Math.round((next.points ?? 0) - (me.points ?? 0));
-    return d <= 0 ? `So close to ${win}!` : `${d} ${d === 1 ? "point" : "points"} from ${win}`;
+    return d <= 0 ? me.points || me.text ? `So close to ${win}!` : "" : `${d} ${d === 1 ? "point" : "points"} from ${win}`;
   }
 }
