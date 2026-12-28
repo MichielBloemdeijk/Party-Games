@@ -325,7 +325,7 @@ export const SPEC = {
     trade: num(9.5, 2, 100, "Seconds until everybody changes places at once. Less and less"),
     tradeWarn: num(3, 0.5, 10, "Seconds that you see with whom"),
     range: num(13, 2, 40),
-    help: num(0.2, 0, 1.5, "How far off you can aim and still hit, in radians"),
+    help: num(0.32, 0, 1.5, "How far off you can aim and still hit, in radians"),
     pause: num(1.6, 0.1, 10, "Seconds between two shots"),
     pauseMore: num(0.09, 0, 1, "How much longer for every person over four"),
     safe: num(0.6, 0, 5, "Seconds that nobody can swap you again"),
