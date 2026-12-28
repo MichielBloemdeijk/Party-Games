@@ -41,6 +41,9 @@ export class PaintHud {
   /** Who got you last, and how many splats the one in front still needs. */
   private grudge = ""; private near = 99;
   private cross = $("cross"); private goggles = $("goggles");
+  private impact = el("em");
+  private damage = 0; private lastTarget = ""; private lastHit = -1;
+  private directions = new Map<string, { arrow: HTMLElement; angle: number; at: number }>();
   // You: your head, your health and the way to the next reward.
   private pic = el("i", { className: "pic" }); private hp = el("b"); private bar = el("div", { className: "bar" }, el("u"), el("i")); private lead = el("div", { className: "lead" });
   private me = el("div", { id: "me", hidden: true }, this.lead, this.pic, el("div", { className: "body" }, this.bar, this.hp));
@@ -94,6 +97,7 @@ export class PaintHud {
 
 
   constructor(onMenu: () => void) {
+    this.cross.append(this.impact, el("span", { className: "refill" }));
     this.kit = new GameHud({ menu: onMenu });
     // Everything in the middle of the screen waits for its turn, also what the kit itself wants to say there.
     const now = this.kit.call.bind(this.kit); this.show = now; this.kit.call = (text: string, o: NonNullable<Parameters<GameHud["call"]>[1]> = {}) => { if (text !== "You lead!" || !this.crowned) this.say(text, o); };
@@ -263,6 +267,12 @@ export class PaintHud {
     document.body.classList.toggle("replay", view.replaying);
     this.drawPings(state, content, me, view, pos);
     this.drawSides(state, content);
+    for (const [id, cue] of this.directions) {
+      if (!playing || !self?.alive || this.now - cue.at >= 0.9) {
+        cue.arrow.remove();
+        this.directions.delete(id);
+      } else cue.arrow.style.rotate = `${cue.angle - view.aim.yaw}rad`;
+    }
     // The message about the hit can arrive before you are marked as out, so only clear it when you really come back.
     if (self?.alive) { if (this.outAt) this.killer = ""; this.outAt = 0; } else this.outAt ||= performance.now();
     if ($("hint").hidden === needsClick) $("hint").hidden = !needsClick;
@@ -273,7 +283,7 @@ export class PaintHud {
     for (const [id, p] of state.players) {
       const at = pos(id, p), top = at.z + tallness(p), head = eyeOf({ ...at, duck: p.duck }), mate = teams.count > 0 && self?.team === p.team;
       const body = view.toScreen(at.x, at.y, at.z + 0.9), near = !!body && Math.hypot(body.x - innerWidth / 2, body.y - innerHeight / 2) < Math.max(70, 900 / Math.max(3, Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z))); if (near && mate && id !== me && this.seen.get(id) && p.alive) friend = true;
-      if (check || !this.seen.has(id)) this.seen.set(id, mate || view.sees(head.x, head.y, top - 0.2));
+      if (check || this.bars.has(id) || !this.seen.has(id)) this.seen.set(id, mate || view.sees(head.x, head.y, top - 0.2));
       const s = this.seen.get(id) && p.alive && p.inGame && (id !== me || (view.third && !!self?.alive)) && state.phase !== "lobby" && self?.inGame && !this.stage ? view.toScreen(head.x, head.y, top + 0.3) : null;
       // An enemy only gets a name when you point at them, or when they wear the crown: that keeps the picture clear.
       const close = Math.hypot(at.x - view.camera.position.x, at.y - view.camera.position.z) < 15;
@@ -311,7 +321,11 @@ export class PaintHud {
     if (this.cross.hidden === show) this.cross.hidden = this.me.hidden = this.jar.hidden = !show;
     if (!self) return;
     this.drawFell(state, content, self, view, pick);
-    if (!show) return;
+    if (!show) {
+      this.lastTarget = "";
+      this.cross.classList.remove("hit", "kill", "head", "blocked");
+      return;
+    }
     this.drawStreak(state, content, self);
     this.cross.classList.toggle("scope", view.scoped);
     this.cross.classList.toggle("sights", view.aiming > 0.6 && !view.scoped && !view.third);
@@ -321,12 +335,15 @@ export class PaintHud {
     const hp = self.hp / self.maxHp, safe = self.shield > 0 && playing, text = safe ? "Safe" : mode?.oneHit ? "" : String(Math.ceil(self.hp)), look = `${colorOf(self)}${self.skin}`;
     if (look !== this.keys.look) { this.keys.look = look; this.pic.replaceChildren(face(colorOf(self), skinOf(content, self))); this.me.style.setProperty("--c", colorOf(self)); this.jar.style.setProperty("--c", colorOf(self)); }
     if (text !== this.keys.hp) { if (Number(text) < Number(this.keys.hp)) again(this.me, "hurt"); this.keys.hp = text; setText(this.hp, text); }
+    if (safe) this.set(this.me, "--shield", `${Math.ceil(self.shield / Math.max(0.01, M.spawnShield) * 100)}%`);
     this.set(this.me, "--hp", `${Math.round(hp * 100)}%`);
     this.me.classList.toggle("low", hp < 0.35 && !mode?.oneHit); this.me.classList.toggle("safe", safe); this.me.classList.toggle("bare", !!mode?.oneHit && !safe);
     document.body.classList.toggle("hurting", hp < 0.35 && live);
     // Paint
     const s = self.a, size = w ? magazineOf(self, w, second, content.streaks.main) : 1, load = s.reload > 0 && w ? 1 - s.reload / Math.max(0.01, w.reload * cd * (self.boost ? content.streaks.main.dropReload : 1)) : w?.magazine ? s.ammo / size : 1, ammo = w?.magazine ? String(s.ammo) : "";
     if (ammo !== this.keys.ammo) { if (Number(ammo) < Number(this.keys.ammo)) again(this.jar, "pop"); this.keys.ammo = ammo; setText(this.count, ammo); }
+    this.cross.classList.toggle("loading", s.reload > 0);
+    if (s.reload > 0) this.set(this.cross, "--fill", `${Math.max(0, Math.round(load * 100))}%`);
     this.set(this.jar, "--fill", `${Math.round(load * 100)}%`);
     this.jar.classList.toggle("load", s.reload > 0); this.jar.classList.toggle("low", !!w?.magazine && s.reload <= 0 && s.ammo <= size * 0.25); this.jar.classList.toggle("gold", self.gold);
     setText(this.jar.lastElementChild!, s.reload > 0 ? "Reload" : w?.magazine && s.ammo <= size * 0.25 && !touch ? "Press R" : w?.name ?? "");
@@ -346,23 +363,45 @@ export class PaintHud {
 
   event(f: Fx, state: PaintState, me: string, yaw: number, respawns: boolean): void {
     const kit = this.kit;
+    if (f.k === "blocked" && f.by === me) {
+      if (this.now - this.lastHit > 0.18) {
+        setText(this.impact, "Shield");
+        this.cross.classList.remove("kill", "hit", "head");
+        again(this.cross, "blocked");
+      }
+    }
     if (f.k === "hit" && f.by === me && f.id !== me) {
-      this.cross.classList.toggle("head", f.head); again(this.cross, "hit");
+      // Count a burst once, even when several pellets arrive in the same frame.
+      const pellet = this.lastHit === this.now && this.lastTarget === f.id;
+      if (this.lastTarget !== f.id || this.now - this.lastHit > 0.32) this.damage = 0;
+      this.damage += f.damage;
+      this.lastHit = this.now;
+      this.lastTarget = f.id;
+      setText(this.impact, String(Math.round(this.damage)));
+      this.cross.classList.remove("kill", "blocked");
+      if (!pellet || f.head) this.cross.classList.toggle("head", f.head);
+      if (!pellet) again(this.cross, "hit");
       let b = this.bars.get(f.id);
       if (!b) { b = { root: el("div", { className: "hp" }), until: 0 }; b.root.style.display = "none"; b.root.style.setProperty("--c", colorOf(state.players.get(f.id))); $("plates").append(b.root); this.bars.set(f.id, b); }
-      b.until = this.now + 2.2; again(b.root, "hit");
+      b.until = this.now + 2.2; if (!pellet) again(b.root, "hit");
     }
     if (f.k === "hit" && f.id === me) {
-      // Paint on your goggles, and an arrow to where it came from.
-      const color = colorOf(state.players.get(f.by)), u = Math.min(innerWidth, innerHeight), size = u * (0.2 + Math.min(0.24, f.damage / 260) + Math.random() * 0.08), way = f.a + Math.PI - yaw, blot = gooOn(color, size);
-      // It lands on the side it came from, and leaves the middle free.
-      const x = 50 + Math.sin(way) * 40 + (Math.random() - 0.5) * 16, y = 46 - Math.cos(way) * 26 + (Math.random() - 0.5) * 34; blot.style.left = `${Math.abs(x - 50) < 24 ? 50 + Math.sign(x - 50 || 1) * (26 + Math.random() * 12) : x}%`; blot.style.top = `${y}%`;
-      const arrow = el("div", { className: "from" });
-      arrow.style.cssText = `rotate:${f.a + Math.PI - yaw}rad;color:${color}`;
-      this.goggles.append(blot, arrow);
-      while (this.goggles.children.length > 16) this.goggles.firstChild!.remove();
-      setTimeout(() => blot.remove(), 2400);
-      setTimeout(() => arrow.remove(), 900);
+      // One arrow per attacker. Turn it with the camera, but keep the paint stuck to the glass.
+      const color = colorOf(state.players.get(f.by)), angle = f.a + Math.PI, way = angle - yaw;
+      const cue = this.directions.get(f.by);
+      if (!cue || this.now - cue.at > 0.08) {
+        cue?.arrow.remove();
+        const arrow = el("div", { className: "from" });
+        arrow.style.color = color;
+        this.directions.set(f.by, { arrow, angle, at: this.now });
+        const size = Math.min(innerWidth, innerHeight) * (0.18 + Math.min(0.19, f.damage / 260) + Math.random() * 0.06);
+        const blot = gooOn(color, size), side = Math.sin(way) + (Math.random() - 0.5) * 0.36;
+        blot.style.left = `${50 + Math.sign(side || 1) * Math.max(31 + Math.random() * 10, side * side * 37)}%`;
+        blot.style.top = `${46 - Math.cos(way) * 26 + (Math.random() - 0.5) * 26}%`;
+        this.goggles.append(blot, arrow);
+        if (this.goggles.childElementCount > 10) this.goggles.querySelector(".goo")?.remove();
+        setTimeout(() => blot.remove(), 2400);
+      }
     }
     const id = "id" in f ? f.id : "", own = id === me, touch = document.body.classList.contains("touch");
     if (f.k === "streak") { if (f.left === 2) { kit.tell(id, "2 more for a NUKE!"); playTune("warning"); } else if (!own) kit.tell(id, `${f.n} in a row!`); }
@@ -385,6 +424,8 @@ export class PaintHud {
     if (!respawns) kit.by(f.id, f.by);
     if (f.by === me && !own) {
       this.combo = this.now - this.comboAt < QUICK ? this.combo + 1 : 1; this.comboAt = this.now;
+      this.lastTarget = "";
+      this.cross.classList.remove("hit", "blocked", "head");
       again(this.cross, "kill");
       const who = state.players.get(f.id);
       const back = this.grudge === f.id && this.combo === 1; if (back) this.grudge = "";

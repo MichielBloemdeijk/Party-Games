@@ -8,7 +8,7 @@ import type { StudioOptions } from "../../../core/client/studio.ts";
 import { Town, Traffic, streets, washing, type Cloth } from "../../../core/client/town.ts";
 import { TREE } from "../level.ts";
 import type { LevelDef } from "../spec.ts";
-import { wedge, bevel, puck } from "./bits.ts";
+import { Bits, NONE, wedge, bevel, puck } from "./bits.ts";
 import type { Builder, Stuff } from "./builder.ts";
 import { hedgeShapes, logShape, pines, trunkShape } from "./plants.ts";
 
@@ -34,6 +34,76 @@ function gulls(root: THREE.Object3D, n: number, x: number, y: number, z: number,
     o.instanceMatrix.needsUpdate = true;
   };
 }
+/** A striped observation blimp circles the harbour. One moving mesh, including the cabin and fins. */
+function blimp(b: Builder): (t: number) => void {
+  if (software) return () => {};
+  const skin = new Bits(b.work), red = "#e85e47", pale = "#fff2cc", navy = "#264971";
+  let start = 0;
+  for (const [end, color] of [[0.21, red], [0.25, pale], [0.29, "#ffc64c"], [0.69, pale], [0.74, navy], [0.8, "#ffc64c"], [1, red]] as const) {
+    const strip = new THREE.SphereGeometry(1, 16, Math.max(2, Math.ceil((end - start) * 18)), 0, Math.PI * 2, start * Math.PI, (end - start) * Math.PI);
+    skin.add(strip, 0, 0, 0, color, NONE, 0, 0, -HALF, 4.2, 10, 4.2);
+    strip.dispose();
+    start = end;
+  }
+  for (const sign of [-1, 1]) {
+    skin.add(bevel(3.6, 3.4, 0.35, 0.15), -8.7, sign * 2.45, 0, navy, NONE, 0, 0, -sign * 0.38);
+    skin.add(bevel(3.4, 0.35, 3.8, 0.15), -8.7, 0, sign * 2.6, red, NONE, sign * 0.38);
+    for (let i = 0; i < 3; i++) skin.add(puck(0.7, 0.55, 0.04, 12), i * 1.65 - 1.2, 0, sign * 3.98, [red, "#ffb628", "#3195ad"][i], NONE, 0, HALF);
+  }
+  skin.add(bevel(5, 1.6, 2.4, 0.4), 0.8, -4.4, 0, navy);
+  skin.add(bevel(4.6, 0.75, 2.6, 0.2), 1.25, -4.3, 0, "#8ad8ec");
+  const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const craft = skin.mesh(paint, false, false);
+  craft.userData.free = () => { craft.geometry.dispose(); paint.dispose(); };
+  b.root.add(craft);
+  return (t) => {
+    const a = t * 0.036 - 0.34;
+    craft.position.set(73 * Math.cos(a), 23 + Math.sin(t * 0.45), 73 * Math.sin(a));
+    craft.rotation.set(0, -a - HALF, 0.045 * Math.sin(t * 0.45), "YXZ");
+    craft.updateMatrix();
+  };
+}
+
+/** A fair behind the park. The cars hang upright as the wheel turns. */
+function ferrisWheel(b: Builder): (t: number) => void {
+  if (software) return () => {};
+  const x = 7, y = 16, z = b.f.hy + 31, rim = 12, wheel = new Bits(b.work), pale = "#fff1ce", blue = "#487bb5";
+  for (const side of [-1, 1]) for (const leg of [-1, 1]) {
+    b.of("paint").pole([x + leg * 6, 0, z + side * 4], [x, y, z + side * 2], 0.44, blue);
+  }
+  const cars = 12, step = Math.PI * 2 / cars;
+  for (let i = 0; i < cars; i++) {
+    const a = i * step;
+    for (const r of [rim, rim - 1.5]) wheel.pole([r * Math.cos(a), r * Math.sin(a), 0], [r * Math.cos(a + step), r * Math.sin(a + step), 0], 0.16, pale);
+    wheel.pole([0, 0, 0], [rim * Math.cos(a), rim * Math.sin(a), 0], 0.12, blue);
+  }
+  wheel.add(puck(2, 4.6, 0.12, 16), 0, 0, 0, "#ef6556", NONE, 0, HALF);
+  wheel.add(puck(1.3, 4.8, 0.12, 16), 0, 0, 0, "#ffca4e", NONE, 0, HALF);
+  const paint = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const frame = wheel.mesh(paint, false, false);
+  const car = new Bits(b.work)
+    .add(bevel(2.4, 1, 2.3, 0.28), 0, -0.5, 0)
+    .add(bevel(2.15, 0.95, 2.1, 0.18), 0, 0.44, 0, "#7293b8")
+    .add(bevel(2.45, 0.32, 2.35, 0.15), 0, 1, 0);
+  const cabins = new THREE.InstancedMesh(car.mesh(paint).geometry, paint, cars);
+  cabins.frustumCulled = false;
+  const colors = ["#ee635d", "#ffcb49", "#539fc6", "#76c6ae"];
+  for (let i = 0; i < cars; i++) cabins.setColorAt(i, new THREE.Color(colors[i % colors.length]));
+  frame.position.set(x, y, z);
+  frame.userData.free = () => { frame.geometry.dispose(); paint.dispose(); cabins.geometry.dispose(); cabins.dispose(); };
+  b.root.add(frame, cabins);
+  const m = new THREE.Matrix4();
+  return (t) => {
+    frame.rotation.z = t * 0.12;
+    frame.updateMatrix();
+    for (let i = 0; i < cars; i++) {
+      const a = frame.rotation.z + i * step;
+      cabins.setMatrixAt(i, m.makeTranslation(x + rim * Math.cos(a), y + rim * Math.sin(a) - 1, z));
+    }
+    cabins.instanceMatrix.needsUpdate = true;
+  };
+}
+
 /** A tall lamp with a pool of light below it. */
 function lamp(b: Builder, lights: Lamps, x: number, z: number, turn: number, high: number, color: string, pole = "#4a5068", power = 1): void {
   b.of("paint").pole([x, 0, z], [x, high, z], 0.08, pole); b.can("paint", x, 0.2, z, 0.2, 0.4, pole, 12);
@@ -84,6 +154,10 @@ const harbour: PlaceKind = {
         }
       });
       if (b.rnd() < 0.5) b.sign(s, 1, b.pick(["tag2", "face", "star"] as const), (b.rnd() - 0.5) * s.w * 0.4, s.z0 + high * 0.4, Math.min(high * 0.7, 1.5));
+      if (s.d >= 1.8 && high >= 2) {
+        b.sign(s, 2, n % 2 ? "seven" : "four", 0, s.z0 + high * 0.55, 0.95, "#fff0c8");
+        b.sign(s, 2, "stripes", 0, s.z0 + 0.26, 0.2, "#ffc449");
+      }
       b.sign(s, 0, "stripes", 0, 0.16, 0.24, "#ffffff"); b.sign(s, 2, "leak", 0, high - 0.5, 0.9, "#6b3a26");
     });
     // On the ground: lanes, numbers, arrows, drains.
@@ -127,7 +201,8 @@ const harbour: PlaceKind = {
     for (const [x, z] of [[-hx + 3, hy + 2.4], [-hx + 4.4, hy + 3.2], [7, hy + 2.2], [8.1, hy + 3], [12, hy + 2.5]]) { b.can("paint", x, 0.45, z, 0.32, 0.9, b.pick(["#3f7fa8", "#d97a35", "#5b9a62"]), 16); b.can("paint", x, 0.62, z, 0.335, 0.05, "#dfe0e8", 16); }
     b.root.add(water(-160, -120, 170, 160, -2.3, look("dusk", harbour.options.look!), () => 6, { shallow: "#5f7fa8", deep: "#3b4a82", foam: "#ffd9c2", waves: 0.8, parts: phone || software ? 40 : 80 }));
     b.root.add(skyline("city", look("dusk", harbour.options.look!), { near: 120, far: 185, high: 24, foot: -3, layers: 3, color: "#6b5a92" }));
-    return { update: ((fly) => (_dt: number, t: number) => fly(t))(gulls(b.root, 9, 4, 13, hy + 9, 17)) };
+    const airship = blimp(b), fly = gulls(b.root, 9, 4, 13, hy + 9, 17);
+    return { update(_dt, t) { airship(t); fly(t); } };
   },
 };
 
@@ -184,7 +259,8 @@ const skatepark: PlaceKind = {
     if (!software) b.root.add(washing(cloth));
     const town = new Town({ street: -1, lit: 0.05, walls: ["#e8c9a4", "#d99a86", "#c8d4d8", "#e8dcc4", "#b8c8b4"], roofs: ["#b8604e", "#8a6a70", "#c47a54"], seed: 5 }); for (let i = 0; i < 34; i++) { const a = (i / 34) * 6.283, r = 62 + b.rnd() * 14; town.house({ x: Math.cos(a) * (r + 8), z: Math.sin(a) * r, w: 7 + b.rnd() * 3, d: 7 + b.rnd() * 3, top: 7 + b.rnd() * 7 }); } b.root.add(town.mesh());
     b.root.add(skyline("hills", look("day", skatepark.options.look!), { near: 105, far: 190, high: 20, foot: -4, layers: 3, color: "#7fb068" }));
-    return { update: ((fly) => (_dt: number, t: number) => fly(t))(gulls(b.root, 6, 0, 17, -8, 22, "#5a6680")) };
+    const turn = ferrisWheel(b), fly = gulls(b.root, 6, 0, 17, -8, 22, "#5a6680");
+    return { update(_dt, t) { turn(t); fly(t); } };
   },
 };
 

@@ -67,7 +67,7 @@ export class PaintView {
   private bunkers = new Bunkers(this.scene);
   private geo = { ball: new THREE.SphereGeometry(1, 12, 9), box: new THREE.BoxGeometry(1, 1, 1), band: new THREE.TorusGeometry(1, 0.2, 8, 20), bubble: new THREE.SphereGeometry(1, 20, 14) };
   private paints = new Map<string, THREE.MeshBasicMaterial>();
-  private bubble = new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.22, depthWrite: false });
+  private bubble = new THREE.MeshBasicMaterial({ color: "#7ce6ff", transparent: true, opacity: 0.29, depthWrite: false });
   private hands = new Hands();
   private drops: Drops;
   /** How fast paint in the air goes: 1 is normal. */
@@ -396,7 +396,9 @@ export class PaintView {
         const to = c.addScaledVector(d, Math.max(2 / far, t) * far).sub(want);
         this.aim = { yaw: Math.atan2(to.z, to.x), pitch: Math.atan2(to.y, Math.hypot(to.x, to.z)) };
       }
-      fov = (Math.atan(Math.tan((V.fov * Math.PI) / 360) / this.zoom) * 360) / Math.PI;
+      // Keep peripheral threats in view upright. Ease back to the full zoom for precise shots.
+      const wide = 1 + Math.max(0, 0.95 - cam.aspect) * 0.66 * (1 - smooth(this.aiming));
+      fov = (Math.atan(Math.tan((V.fov * Math.PI) / 360) * wide / this.zoom) * 360) / Math.PI;
     }
     if (Math.abs(cam.fov - fov) > 0.05) cam.fov += (fov - cam.fov) * (1 - Math.exp(-40 * dt));
     cam.updateProjectionMatrix();
@@ -553,9 +555,12 @@ export class PaintView {
       }
       g.obj.position.set(b.x, b.z, b.y);
       g.obj.rotation.set(b.fuse * 9, b.fuse * 5, 0);
-      g.obj.scale.setScalar(b.fuse < 0.15 ? 0.27 : 0.19);
-      g.light.emissive.set(Math.sin(b.fuse * (b.fuse < 0.5 ? 60 : 25)) > 0 ? "#ffffff" : "#000000");
-      g.light.emissiveIntensity = 0.5;
+      // The grenade starts at eye height. Limit its apparent size as it leaves the hand.
+      const close = Math.min(1, g.obj.position.distanceTo(this.camera.position) / (2.1 * this.zoom));
+      const swell = smooth(Math.max(0, Math.min(1, 1 - b.fuse / 0.22)));
+      g.obj.scale.setScalar((0.19 + 0.08 * swell) * close);
+      g.light.emissive.set("#ffe59a");
+      g.light.emissiveIntensity = 0.18 + 0.18 * Math.cos(12 * b.fuse) + 0.4 * swell;
     }
   }
 
