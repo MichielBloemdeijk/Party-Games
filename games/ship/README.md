@@ -11,7 +11,8 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 | The giant glove: grab, and throw what you hold | F or right mouse |
 | The round menu: stickers, decorate, build, this room, rooms, visit | C |
 | Straight to stickers, decorations, floor plan, visit | 1, 2, 3, 4 |
-| On the bridge: open the star map, take the helm | G, H |
+| On the bridge: open the star map | G |
+| In the captain's chair: take the helm | E |
 | See your ship from outside, or your planet from above | V |
 | Stand up, land, step out or in, go home | Q, L, B, O |
 | Go to your planet | N |
@@ -24,21 +25,27 @@ Everybody has a ship of their own. Build it, put stickers on it, walk through it
 
 **Phones and tablets.** The left thumb walks or flies, and dragging on the right looks around. Everything above also has a button. While you build, a tap puts something down and a drag moves it. You can also pull a thing straight out of the list to where it goes, or hold your finger on a piece to pick it up. Two fingers turn and stretch what you hold, and with nothing in your hand they zoom. What you hold floats a bit above your finger, so you see where it goes.
 
+The first three cards on the screen show what there is to do: walk, stick something, and fly. Each one goes away once you did it.
+
+**Small things happen aboard** about once a minute, for everybody who is there. A parcel knocks at the door. A sheep gets loose, and has to be caught. Tea is ready, and pours once everybody is at the table. A camera counts down, takes a real picture of whoever stands in front of it, and hangs their photos on the wall. A yellow sign says where to go. Whoever joins in gets a sticker that is not in their book yet, and nobody loses anything by letting one go by. "Moments" under World in the console says how often, and 0 is never.
+
 **The bridge** is the heart of the ship, and every ship has one. Older ships get theirs by themselves, on the best free square. A round table shows the war in light: planets in the colour of who has them, lanes, fleets and where they go. The big screen above the window says which chapter it is and who has what. Use the table to open the star map. Sit in the captain's chair to take the helm. When it is your turn, the lamps turn gold, a chime sounds, and a button brings you to the bridge from any room. Without a war you see a quiet galaxy. Look in the mirror to change your character, also in the middle of a war. Cups, planets and laws from wars fill the cabinet by themselves. The bridge can move in the floor plan, but it can't go away, and it keeps one side free for its window.
 
-**The round menu.** Tap the bubble with your face, and everything you can make opens around it. A ring turns through its pages, and the beads on the edge are the sets. You can pull a thing straight out of the ring to where it goes.
+**The round menu.** Tap the bubble with your face, and everything you can make opens around it. A ring turns through its pages, and the beads on the edge are the sets. While you decorate you see yourself from behind, with the sticker or the thing above your head. You can pull a thing straight out of the ring to where it goes.
 
-**Rooms.** The floor plan is the quick start: tap a part, then a free square. From inside, a plus on the wall does the same. Tap a room and then a free square to move it: the giant glove lifts the whole room out of the ship and puts it down there. The plan steps aside for three seconds and you see it from outside; a tap skips that. Whoever is in it goes along, and looks out through the open side, past the fingers. Everybody else aboard is turned towards it, or gets an arrow, and other ships and places see it too. A small dot shows who is in a room. Every room stays connected, and there is always a way to walk to it.
+**Rooms.** Your ship opens like a doll's house, seen from above with the roofs off. Pull a room from the shelf onto a free square, or tap one and then the other. From inside, a plus on the wall does the same. Tap a room and then a free square to move it: the giant glove lifts the whole room out of the ship and puts it down there. The plan steps aside for three seconds and you see it from outside; a tap skips that. Whoever is in it goes along, and looks out through the open side, past the fingers. Everybody else aboard is turned towards it, or gets an arrow, and other ships and places see it too. A small dot shows who is in a room. Every room stays connected, and there is always a way to walk to it.
 
 **Pieces.** For everything after that you build by hand: 36 shapes, from blocks and arches to noses, waving hands and chicken legs, furniture, lamps, engines and eyes, inside and outside, on the floor, walls, ceiling, hull and on each other. They stick to what they touch, at any angle and between 30 and 250 percent, in 13 colours and six materials. What loses its hold falls off. Snapping is a switch. You can keep four designs.
 
-**Decorating.** Fairy lights, bunting, posters, rugs, plants, plush toys, lamps and a neon sign with your own short text. They look for the wall, the floor or the ceiling themselves, and land with a bounce. "This room" gives a whole room another look in one tap: retro diner, submarine, castle, disco or jungle. It also paints and covers single things.
+**Decorating.** Fairy lights, bunting, posters, rugs, plants, plush toys, lamps and a neon sign with your own short text. They look for the wall, the floor or the ceiling themselves, and land with a bounce. "This room" has six looks as pictures: as it comes, retro diner, submarine, castle, disco and jungle. One tap changes the walls, the floor, the ceiling, the posts and the beams. It also paints and covers single things.
+
+**Visiting.** "Visit" shows the ships of everybody as little models next to each other, with who is aboard. Tap one to go there.
 
 **Stickers** go on everything, also on ships of others. They come in sets: space, food, animals, faces, letters, warning signs, medals and more. They follow the surface, wrinkle where you slap them, and curl at the edges. Two fingers turn and stretch one before it goes down, and new ones go on top. The peel tool takes one off again. You can also put them on yourself and on others, but not on somebody with "Leave me and my ship alone" on. Look at a sticker or a thing to see who put it there. One button takes away all stickers from guests.
 
 **The giant glove** shoots out on a spring and takes a loose thing or a person. Use it again to throw them. Whoever is thrown bounces off the walls, stands up on a place they can walk away from, and is safe from gloves for eight seconds. Jumping three times gets you out of one, and nobody is held longer than four seconds. You can't be grabbed while you fly or build, or with "Leave me and my ship alone" in the menu, which also keeps your own glove off people.
 
-**Flying.** Sit down on a seat, and steer yourself or pick a place. The engines and the balance of the ship decide how it flies. There are eleven small places to land on and walk around, and each has something to find. A ship parks by itself, and "Back aboard" brings you home.
+**Flying.** Sit down on a seat, and steer yourself or pick a place. You see your ship from behind: a big toy rocket with your name on it, which carries all your rooms, and fire from every engine. The engines and the balance of the ship decide how it flies. There are eleven small places to land on and walk around, and each has something to find. A ship parks by itself, and "Back aboard" brings you home.
 
 **The newest places.** Lost property shows the rooms that were knocked off ships, and sends a stolen one home after three stamps on a form. The museum has a statue for everybody who wrote a law, and you can put a hat on it. The moving van never stops, and you can ride along on it. The toll gate wants to be paid, and has nothing but space next to it. The car wash covers your whole ship in foam, and leaves an advert. At the campfire you roast marshmallows, and the stories are about whoever sits there.
 
@@ -85,6 +92,7 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `build.ts` | Checks everything about building: rooms stay connected and reachable, pieces hold on to something, and the limits |
 | `pose.ts` | How a piece in your hand stands on a surface |
 | `deck.ts`, `move.ts` | Where you can walk in a ship, and how you move there and on a small planet. The client predicts with the same code |
+| `moments.ts` | The parcel, the sheep, the tea and the photo: when they come, how the sheep runs, and who gets what. `client/moments.ts` draws them, with the sign that points at them and the photo that slides in |
 | `glove.ts` | The giant glove: what it takes, and where people end up. `Crane` in it lifts a whole room. `client/glove.ts` draws the small one, `client/crane.ts` the one for rooms, and `client/lift.ts` decides who sees that one from where |
 | `thief.ts` | Stealing rooms: what comes loose, who gets it, and how it gets home. A stolen room is only lent: the original is kept in its own file, so it can't get lost or doubled |
 | `flight.ts` | How a ship flies and lands. By itself it goes around ships that stand there already, until there is room |
@@ -103,6 +111,9 @@ Paths start in this folder, unless they start with `core/`. The parts that every
 | `saves.ts` | Ships, stickers and finds, in their own folder where the server keeps its files |
 | `client/ship.ts`, `client/hull.ts`, `client/kit.ts`, `client/pieces.ts` | The models of a ship and its pieces |
 | `client/craft.ts` | What everything is made of: felt, card, painted wood, brushed metal and the rest, as one shader with the light of the lamps in it. Use `of(color, kind)` in `hull.ts` to get one |
+| `client/doll.ts` | The ship as a doll's house, for the floor plan |
+| `client/chase.ts` | The camera behind a ship that flies |
+| `client/floor.ts` | Soft shadows on the floors, baked once per ship, with those of people on top |
 | `client/clutter.ts` | What hangs from the ceiling and swings when you walk by, in one mesh |
 | `client/nature.ts`, `client/sky.ts` | Grass, water, leaves and air on a planet, and the light of the sun in space |
 | `client/models.ts` | The furniture and loose things as real models, made by `art/models/ship.py` and `rare.py` ([how](../../art/models/README.md)). `kit.ts`, `toys.ts` and `outings.ts` have the simple shapes that you see until they are here. Cups and statues on a home planet come from `art/models/prizes.py`, and are only downloaded when somebody has one |
@@ -128,7 +139,7 @@ They keep phones fast and saves small, and are under World in the console: 10 ro
 
 The bridge and what stands in it do not count for the limits. Decorations do.
 
-Only the ship you are in has everything in it. Others are drawn as one mesh from the outside. All stickers of a room are one mesh too. While nobody builds, `NearShip.settle` in `client/ship.ts` melts all pieces together as well.
+Only the ship you are in has everything in it. Others are drawn as one mesh from the outside. All stickers of a room are one mesh too. Whatever is further away gets a shape with fewer triangles, made from the real one (`coarse` and `level` in `client/kit.ts`), and phones get simpler shapes everywhere. A look into the ship stays under about 450,000 triangles on a computer and 220,000 on a phone. While nobody builds, `NearShip.settle` in `client/ship.ts` melts all pieces together as well.
 
 ## Without friends
 

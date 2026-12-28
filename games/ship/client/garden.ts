@@ -233,7 +233,7 @@ export const GARDEN_BUILD: Record<string, (b: Build) => Live | void> = {
     const iron = fab("#39415c", "metal", { roughness: 0.55 }), roof = fab(c, "painted"), T = 26;
     still.add(mesh(cyl(0.12, 0.2, 0.16, T), iron, [0, 0.06, 0]), mesh(ring(0.14, 0.03, T), iron, [0, 0.16, 0], [Math.PI / 2, 0, 0]), mesh(cyl(0.036, 0.055, 1.5, 14), iron, [0, 0.85, 0]), mesh(ball(0.075, 14), iron, [0, 1.02, 0]), mesh(cyl(0.15, 0.06, 0.12, T), iron, [0, 1.6, 0]), mesh(ball(0.215, 22), glow("#ffdf9a", 1.35), [0, 1.83, 0]));
     // Four thin bars hold the globe, and a round hat lies on it.
-    for (let i = 0; i < 4; i++) { const b = mesh(new THREE.TorusGeometry(0.226, 0.012, 5, 16, Math.PI), iron, [0, 1.83, 0], [0, i * 1.571, 0]); b.rotation.order = "YXZ"; b.rotation.z = -Math.PI / 2; still.add(b); }
+    for (let i = 0; i < 4; i++) { const b = mesh(new THREE.TorusGeometry(0.222, 0.0075, 5, 18, Math.PI), gold(), [0, 1.83, 0], [0, i * 1.571, 0]); b.rotation.order = "YXZ"; b.rotation.z = -Math.PI / 2; still.add(b); }
     still.add(mesh(new THREE.LatheGeometry([[0.0, 0.24], [0.06, 0.2], [0.1, 0.12], [0.24, 0.04], [0.3, 0], [0.29, -0.02], [0, -0.01]].map(([a, b]) => new THREE.Vector2(a, b)), T), roof, [0, 2.0, 0]), mesh(ball(0.045, 12), gold(), [0, 2.27, 0]));
     live.add(halos([{ at: [0, 1.83, 0], size: 1.5, color: "#ffc56e" }], 0.7), pool(1.9, "#ffb64f", 0.13));
   },
