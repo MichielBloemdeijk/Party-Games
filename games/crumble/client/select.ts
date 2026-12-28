@@ -47,7 +47,8 @@ export class Select {
   get open(): boolean { return !this.root.hidden; }
   set open(on: boolean) { if (on === this.open) return; this.root.hidden = !on; document.body.classList.toggle("selecting", on); if (on) { sounds.up(); this.last = performance.now(); } else { this.clear(); (document.activeElement as HTMLElement | null)?.blur(); } }
 
-  private clear(): void { for (const c of this.cards) { c.body.dispose(); c.stand.geometry.dispose(); (c.stand.material as THREE.Material).dispose(); } this.cards = []; this.key = ""; this.row.replaceChildren(); this.renderer?.dispose(); this.renderer?.forceContextLoss(); this.renderer = null; const c = el("canvas"); this.canvas.replaceWith(c); this.canvas = c; }
+  private empty(): void { for (const c of this.cards) { c.body.dispose(); c.stand.geometry.dispose(); (c.stand.material as THREE.Material).dispose(); } this.cards = []; this.key = ""; this.now = ""; this.row.replaceChildren(); }
+  private clear(): void { this.empty(); if (!this.renderer) return; this.renderer.dispose(); this.renderer.forceContextLoss(); this.renderer = null; const c = el("canvas"); this.canvas.replaceWith(c); this.canvas = c; }
 
   /** Call it every frame. */
   update(state: GameState, content: Content, me: string): void {
@@ -57,7 +58,7 @@ export class Select {
     if (!this.renderer) { this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: !software, alpha: true }); this.renderer.toneMapping = THREE.NeutralToneMapping; this.renderer.setPixelRatio(Math.min(2, devicePixelRatio) * (software ? 0.6 : 1)); this.renderer.setScissorTest(true); }
     const color = colorOf(self), skin = skinOf(content, self), key = color + JSON.stringify([skin, content.classes, content.weapons]);
     if (key !== this.key) {
-      const r = this.renderer; this.clear(); this.renderer = r; this.canvas.replaceWith(r.domElement); this.canvas = r.domElement; this.key = key; this.row.style.setProperty("--n", String(all.length));
+      this.empty(); this.key = key; this.row.style.setProperty("--n", String(all.length));
       all.forEach(([id, c], i) => {
         const [...v] = strengths(c, content), pic = el("div", { className: "pic" }), scene = new THREE.Scene(), body = fighter(color, skin), tint = CARDS[i % CARDS.length];
         const root = el("button", { type: "button", className: "card", onclick: () => { if (id !== this.now) { this.pick(id); sounds.up(); } } }, pic, el("div", { className: "words" }, el("b", {}, c.name), el("em", {}, trick(c, content)), ...STATS.map(([name, s], k) => { const bar = el("div", { className: "stat", title: name }, sign(s), el("span", {}, name), el("u")); bar.style.setProperty("--v", String(v[k])); return bar; })), el("kbd", {}, String(i + 1)));

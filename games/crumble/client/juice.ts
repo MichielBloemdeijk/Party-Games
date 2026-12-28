@@ -53,7 +53,7 @@ export class Shots {
   private bolt: Quads; private pool: Quads; private c = new THREE.Color();
   constructor(scene: THREE.Scene) {
     this.bolt = new Quads(scene, 220, "vec3 d = vec3(cos(k.x), 0., sin(k.x)); vec4 m = viewMatrix * vec4(at.xyz + d * p.x * k.y, 1.); vec2 e = normalize((viewMatrix * vec4(d, 0.)).xy); m.xy += vec2(-e.y, e.x) * p.y * at.w; gl_Position = projectionMatrix * m;",
-      "float e = abs(p.y), u = p.x * .5 + .5, nose = smoothstep(1., .86, u), tail = pow(u, 1.6), core = smoothstep(.34, .1, e / max(.05, nose)) * smoothstep(.15, .6, u) * nose, halo = pow(max(0., 1. - e), 2.) * tail * nose; gl_FragColor = vec4(mix(c.rgb * 1.7, vec3(1.) * (1.6 + max(c.r, c.g)), core) * (core + halo * .85), core * .9 + halo * .25);", 6);
+      "float e = abs(p.y), u = clamp(p.x * .5 + .5, 0., 1.), nose = smoothstep(1., .86, u), tail = pow(u, 1.6), core = smoothstep(.34, .1, e / max(.05, nose)) * smoothstep(.15, .6, u) * nose, halo = pow(max(0., 1. - e), 2.) * tail * nose; gl_FragColor = vec4(mix(c.rgb * 1.7, vec3(1.) * (1.6 + max(c.r, c.g)), core) * (core + halo * .85), core * .9 + halo * .25);", 6);
     this.pool = new Quads(scene, 220, "gl_Position = projectionMatrix * viewMatrix * vec4(at.x + p.x * at.w, at.y, at.z - p.y * at.w, 1.);", "float r = dot(p, p); if (r > 1.) discard; gl_FragColor = vec4(c.rgb * (1. - r) * (1. - r) * .42 * c.a, 0.);", 1, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   }
   add(x: number, y: number, z: number, a: number, length: number, width: number, color: string): void { this.c.set(color); this.bolt.add(x - Math.cos(a) * length * 0.55, y, z - Math.sin(a) * length * 0.55, width, a, length, 0, 0, this.c); this.pool.add(x, 0.05, z, 0.9 + width * 3, 0, 0, 0, 0, this.c); }
@@ -80,7 +80,7 @@ export class Beams {
   private quads: Quads; private list: Beam[] = [];
   constructor(scene: THREE.Scene) {
     this.quads = new Quads(scene, 12, "vec4 m = viewMatrix * vec4(at.x, at.y + (p.y * .5 + .5) * k.y, at.z, 1.); m.x += p.x * at.w; gl_Position = projectionMatrix * m;",
-      "float u = p.y * .5 + .5, e = abs(p.x), n = texture2D(noise, vec2(p.x * .22 + k.z, u * .5 - time * 1.1)).r, head = smoothstep(k.x, k.x - .16, u + (n - .5) * .14), live = 1. - k.w, w = mix(.3, 1., live) * (.72 + .4 * n); float core = smoothstep(w * .42, .0, e), halo = pow(max(0., 1. - e / w), 1.7); float a = head * live * smoothstep(0., .12, u) * smoothstep(1., .72, u); gl_FragColor = vec4((c.rgb * halo * 2.2 + vec3(2.4) * core) * a, (core * .7 + halo * .3) * a);", 8);
+      "float u = clamp(p.y * .5 + .5, 0., 1.), e = abs(p.x), n = texture2D(noise, vec2(p.x * .22 + k.z, u * .5 - time * 1.1)).r, head = smoothstep(k.x, k.x - .16, u + (n - .5) * .14), live = 1. - k.w, w = mix(.3, 1., live) * (.72 + .4 * n); float core = smoothstep(w * .42, .0, e), halo = pow(max(0., 1. - e / w), 1.7); float a = head * live * smoothstep(0., .12, u) * smoothstep(1., .72, u); gl_FragColor = vec4((c.rgb * halo * 2.2 + vec3(2.4) * core) * a, (core * .7 + halo * .3) * a);", 8);
   }
   add(x: number, z: number, color: string, w = 1.6, time = 0.85, y = -14): void { if (this.list.length > 10) this.list.shift(); this.list.push({ x, z, t: 0, time, w, c: new THREE.Color(color), y }); }
   update(dt: number): void { for (let i = this.list.length - 1; i >= 0; i--) { const b = this.list[i]; b.t += dt; const u = b.t / b.time; if (u >= 1) { this.list.splice(i, 1); continue; } this.quads.add(b.x, b.y, b.z, b.w, Math.min(1.3, u * 5), 30, (b.x * 0.37) % 1, Math.max(0, (u - 0.35) / 0.65), b.c); } this.quads.end(); }

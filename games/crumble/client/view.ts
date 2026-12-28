@@ -27,7 +27,7 @@ export type DashGhost = Ghost & { from: { x: number; y: number }; to: { x: numbe
 interface Actor { look: Body; key: string; color: string; aim: number; flash: number; kick: number; x: number; y: number; vx: number; vy: number; alive: boolean; ribbon: Ribbon; puff: number; step: number; tile: number; crown: boolean }
 
 /** Characters are drawn a little bigger than they are, so that you see who is who. */
-const BIG = 1.2;
+const BIG = 1.32;
 const clamp = (v: number, a = 0, b = 1) => Math.max(a, Math.min(b, v)), smooth = (v: number) => { v = clamp(v); return v * v * (3 - 2 * v); };
 
 /** Draws the match. It only reads the state of the game and never changes it. */
@@ -153,6 +153,7 @@ export class View {
     this.doom = clamp(1 - next / warn); this.arena.setDoom(ring, this.doom);
   }
 
+  private near2 = { x: 0, y: 0 };
   private shoot(state: GameState, content: Content, me: string, aimAt: { x: number; y: number }, dt: number, overview: boolean): void {
     const V = content.view.main, self = state.players.get(me), a = this.actors.get(me), aspect = innerWidth / Math.max(1, innerHeight), F = this.focus, G = this.far;
     // On upright phones, move back so that the view is still wide enough.
@@ -164,7 +165,10 @@ export class View {
       best ??= a?.look.obj.visible ? a : undefined; if (best) { x = best.x; z = best.y; } height *= 0.52; back *= 0.72; y = 0.6; yaw = Math.sin(this.time * 0.35) * 0.35; speed = 3;
     } else if (a && (self?.ghost || (self?.alive && self.fall === 0))) {
       const dx = aimAt.x - a.x, dy = aimAt.y - a.y, d = Math.hypot(dx, dy) || 1, r = Math.min(d, 14) * V.lookAhead; x = a.x + (dx / d) * r; z = a.y + (dy / d) * r;
-    } else if (a && self?.alive) { x = a.x; z = a.y; y = -Math.min(5, 9 * self.fall ** 2); speed = 6; }
+      // Lean towards the others and the middle, so that the picture is full of arena and not of sky.
+      let n = 1.2, ox = 0, oz = 0; for (const [id, o] of this.actors) if (o !== a && o.look.obj.visible) { const w = clamp(1.4 - Math.hypot(o.x - a.x, o.y - a.y) / 15); if (state.players.get(id)?.alive) { n += w; ox += w * o.x; oz += w * o.y; } }
+      const lean = this.near2; lean.x += (clamp((ox / n - a.x) * V.lean, -3.4, 3.4) - lean.x) * (1 - Math.exp(-2 * dt)); lean.y += (clamp((oz / n - a.y) * V.lean, -2, 2) - lean.y) * (1 - Math.exp(-2 * dt)); x += lean.x; z += lean.y;
+    } else if (a && self?.alive) { x = a.x; z = a.y; y = -Math.min(5, 9 * self.fall ** 2); x *= 0.86; z *= 0.86; speed = 6; }
     else if (self && !self.alive) { height *= self.maxHp > 0 ? 1.12 : 1.2; back *= 1.1; speed *= 0.3; if (self.maxHp <= 0 && !self.inGame) { x *= 0.6; z *= 0.6; } }
     if (!overview && this.grid.kind === "square" && state.phase !== "results") {
       // Close to the outer walls, show the level rather than what is around it.

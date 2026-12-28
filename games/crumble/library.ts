@@ -47,12 +47,12 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
 
   skins: SKINS,
   levels: {
-    disc: { name: "The Disc", theme: "meadow", floorColor: "#7fbf4a" },
-    donut: { name: "Donut", theme: "ice", floorColor: "#a8d8f4", centerHole: 3 },
+    disc: { name: "The Disc", theme: "meadow", floorColor: "#8ab362" },
+    donut: { name: "Donut", theme: "ice", floorColor: "#86bbe6", centerHole: 3 },
     petals: { name: "Petals", theme: "blossom", floorColor: "#d9a066", shape: "petals", rings: 9 },
-    ruins: { name: "Ruins", theme: "ruins", floorColor: "#e0b878", rings: 9, randomHoles: 0.12, randomCracks: 0.3, seed: 7 },
+    ruins: { name: "Ruins", theme: "ruins", floorColor: "#d6a868", rings: 9, randomHoles: 0.12, randomCracks: 0.3, seed: 7 },
     duel: {
-      name: "Two Islands", theme: "lava", floorColor: "#5a4d58",
+      name: "Two Islands", theme: "lava", floorColor: "#565569",
       map: [
         ". # # # . . . # # # .",
         "# # # # . . # # # # .",
@@ -87,7 +87,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     stones: {
-      name: "Stone Circle", theme: "meadow", floorColor: "#79b84a",
+      name: "Stone Circle", theme: "meadow", floorColor: "#84ad5f",
       map: [
         ". . . . . # # # # # # # # # . . . .",
         " . . . . # # # # # # # # # # . . . .",
@@ -133,7 +133,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     barrels: {
-      name: "Barrel Yard", theme: "lava", floorColor: "#5d4f58",
+      name: "Barrel Yard", theme: "lava", floorColor: "#59586e",
       map: [
         ". . . . . # # # # # # # # # . . . .",
         " . . . . # # # # # # # # # # . . . .",
@@ -155,7 +155,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     garden: {
-      name: "Garden", theme: "meadow", floorColor: "#86c84e",
+      name: "Garden", theme: "meadow", floorColor: "#90b868",
       map: [
         " . . . . . # # # # # # # # # # . . . . .",
         ". . . . . # # # # # # # # # # # . . . .",
@@ -236,7 +236,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     bunker: {
-      name: "Bunker", theme: "ice", floorColor: "#a3cfee", wallColor: "#8fb4dc", grid: "square",
+      name: "Bunker", theme: "ice", floorColor: "#84b6e0", wallColor: "#8fb4dc", grid: "square",
       map: [
         "#################################",
         "#......#...............#........#",
@@ -258,7 +258,7 @@ export const LIBRARY: { [G in Group]: Record<string, Partial<Entry<G>>> } = {
       ].join("\n"),
     },
     courtyard: {
-      name: "Courtyard", theme: "meadow", floorColor: "#86c84e", wallColor: "#b9ab93", grid: "square",
+      name: "Courtyard", theme: "meadow", floorColor: "#90b868", wallColor: "#b9ab93", grid: "square",
       map: [
         "_____#####################_____",
         "_____#...................#_____",

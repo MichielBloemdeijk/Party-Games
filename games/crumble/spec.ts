@@ -26,9 +26,10 @@ export const SPEC = {
     ghostRest: num(1.5, 0, 10, "Seconds in which the same player can't be pushed by a ghost again"),
   },
   view: {
-    height: num(15.5, 6, 50, "Camera height"),
-    tilt: num(11.5, 0, 40, "How far the camera sits behind you"),
+    height: num(14.6, 6, 50, "Camera height"),
+    tilt: num(11, 0, 40, "How far the camera sits behind you"),
     lookAhead: num(0.16, 0, 0.6, "How far the camera shifts toward the cursor"),
+    lean: num(0.32, 0, 1, "How far the camera leans toward the others and the middle"),
     follow: num(10, 1, 40, "Camera follow speed"),
     shake: num(1, 0, 4, "Screen shake"),
     particles: num(1, 0, 3),
@@ -124,7 +125,7 @@ export const SPEC = {
     randomObstacles: num(0, 0, 0.5, "Share of tiles with an obstacle. Only without a Map text"),
     obstacle: ref("crate", "obstacles", "Which obstacle that is"),
     theme: pick("auto", ["auto", "meadow", "blossom", "ice", "lava", "ruins", "city"], "Where it is: the light, the ground and everything around it"),
-    floorColor: color("#7fbf4a", "The main colour of the ground"),
+    floorColor: color("#8ab362", "The main colour of the ground"),
     wallColor: color("#8792c4", "Square only"),
   },
   modes: {
