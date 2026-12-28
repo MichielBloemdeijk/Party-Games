@@ -119,13 +119,17 @@ export function gulls(many: number): THREE.InstancedMesh {
   return m;
 }
 
+/** One crab that looks at the camera. */
+export function crab(): THREE.Mesh {
+  const p = new Pile(), C = "#f2503a"; p.add(ball, C, 0, 0.17, 0, [0, 0, 0], [0.25, 0.14, 0.19]).add(ball, "#ff8a62", 0, 0.13, 0.05, [0, 0, 0], [0.2, 0.1, 0.16]);
+  for (const s of [-1, 1]) { p.add(puck(0.015, 0.16, 0.004, 5), C, s * 0.08, 0.32, 0.1).add(ball, WHITE, s * 0.08, 0.41, 0.1, [0, 0, 0], 0.05).add(ball, "#1c1626", s * 0.08, 0.42, 0.14, [0, 0, 0], 0.026).add(ball, C, s * 0.34, 0.28, 0.16, [0, 0, s * 0.5], [0.13, 0.1, 0.09]).add(cone, C, s * 0.4, 0.4, 0.16, [0, 0, s * -0.3], [0.06, 0.16, 0.05]); for (let i = 0; i < 3; i++) p.add(plank, "#d53c2c", s * 0.3, 0.09, 0.1 - i * 0.12, [0, 0, s * -0.7], [0.22, 0.035, 0.035]); }
+  return p.mesh();
+}
 /** Crabs that walk sideways along the rope, and wave when somebody comes close. */
 export class Crabs {
-  readonly obj: THREE.InstancedMesh; private at: { a: number; way: number; wait: number }[]; private o = new THREE.Object3D(); private r: number;
+  readonly obj: THREE.InstancedMesh; private at: { a: number; way: number; wait: number }[]; private o = new THREE.Object3D(); r: number;
   constructor(R: number, many: number) {
-    const p = new Pile(), C = "#f2503a"; p.add(ball, C, 0, 0.17, 0, [0, 0, 0], [0.25, 0.14, 0.19]).add(ball, "#ff8a62", 0, 0.13, 0.05, [0, 0, 0], [0.2, 0.1, 0.16]);
-    for (const s of [-1, 1]) { p.add(puck(0.015, 0.16, 0.004, 5), C, s * 0.08, 0.32, 0.1).add(ball, WHITE, s * 0.08, 0.41, 0.1, [0, 0, 0], 0.05).add(ball, "#1c1626", s * 0.08, 0.42, 0.14, [0, 0, 0], 0.026).add(ball, C, s * 0.34, 0.28, 0.16, [0, 0, s * 0.5], [0.13, 0.1, 0.09]).add(cone, C, s * 0.4, 0.4, 0.16, [0, 0, s * -0.3], [0.06, 0.16, 0.05]); for (let i = 0; i < 3; i++) p.add(plank, "#d53c2c", s * 0.3, 0.09, 0.1 - i * 0.12, [0, 0, s * -0.7], [0.22, 0.035, 0.035]); }
-    const m = p.mesh(); this.obj = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, many); this.obj.castShadow = true; this.obj.frustumCulled = false; this.obj.userData.free = () => { m.geometry.dispose(); this.obj.dispose(); }; this.r = R + 1.15;
+    const m = crab(); this.obj = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, many); this.obj.castShadow = true; this.obj.frustumCulled = false; this.obj.userData.free = () => { m.geometry.dispose(); this.obj.dispose(); }; this.r = R + 1.15;
     this.at = Array.from({ length: many }, (_, i) => ({ a: 0.5 + i * 1.35, way: i % 2 ? 1 : -1, wait: i }));
   }
   update(dt: number, time: number, people: readonly THREE.Vector4[], many: number, happy = false): void {
@@ -153,6 +157,8 @@ export function seaside(R: number, light: boolean): THREE.Group {
   p.from(L + 0.4, 0, 5.9, 0.6).add(plank, "#2f7fd8", 0, 0.3, 0, [0, 0, 0], [0.9, 0.55, 0.6]).add(plank, WHITE, 0, 0.62, 0, [0, 0, 0], [0.94, 0.14, 0.64]).add(plank, RED, 0, 0.78, 0, [0, 0, 0], [0.5, 0.06, 0.08]);
   p.from(R + 0.7, 0, 6, -0.4).add(plank, "#ff5a6a", 0, 0.3, 0, [0, 0, 0], [1, 0.5, 0.3]); for (const s of [-1, 1]) p.add(puck(0.17, 0.06, 0.02, 16), "#2b2b3a", s * 0.28, 0.3, 0.16, [Math.PI / 2, 0, 0]).add(puck(0.09, 0.07, 0.02, 12), "#ffd35a", s * 0.28, 0.3, 0.17, [Math.PI / 2, 0, 0]); p.add(plank, WHITE, 0, 0.6, 0, [0, 0, 0], [0.7, 0.05, 0.05]);
   for (let i = 0; i < (light ? 12 : 26); i++) { const a = rnd() * 6.283, d = R + 1 + rnd() * 5, x = Math.cos(a) * d, z = Math.sin(a) * d; if (shore(x, z) > -0.8) continue; const c = ["#ffd7c4", "#fff3e6", "#f4a48c", "#e8d4ff"][i % 4]; p.from(x, ground(x, z), z, rnd() * 6, 0.7 + rnd() * 0.5); if (i % 3) p.add(cone, c, 0, 0.04, 0, [1.4, 0, 0], [0.12, 0.22, 0.06]); else for (let k = 0; k < 5; k++) p.add(cone, "#ff8a5c", Math.cos(k * 1.257) * 0.12, 0.05, Math.sin(k * 1.257) * 0.12, [0, -k * 1.257, -1.5], [0.07, 0.26, 0.05]); }
+  // Some shells where the game is, too flat to be in the way.
+  for (let i = 0; i < 9; i++) { const a = i * 2.4 + 0.5, d = R * (0.3 + 0.62 * rnd()); p.from(Math.cos(a) * d, 0, Math.sin(a) * d, rnd() * 6, 0.6 + rnd() * 0.3).add(cone, ["#ffd7c4", "#fff3e6", "#f4a48c"][i % 3], 0, 0.015, 0, [1.5, 0, 0], [0.12, 0.2, 0.035]); }
   // Two parasols that belong to nobody, with real shadows.
   for (const [x, z, a, b, t] of [[L - 3.7, -1.6, "#f4f0e8", "#f0566a", 0.12], [R + 3.2, 3.1, "#ffc23c", "#fff6ea", -0.16]] as const) { const y = ground(x, z); p.from(x, y, z).add(puck(0.05, 2.5, 0.01, 8), WHITE, 0, 1.2, 0, [0, 0, t]); const g = canopy(a, b); fabric.from(x, y, z).add(g, null, -Math.sin(t) * 2.35, 2.35, 0, [0, 0, t], [1.45, 1.45, 1.45]); g.dispose(); }
   // A wooden pier into the sea.
@@ -168,16 +174,21 @@ export function seaside(R: number, light: boolean): THREE.Group {
   return root;
 }
 
-/** Red and white posts with a rope between them, around the place where the game is. */
-export function rope(R: number): THREE.Group {
-  const g = new THREE.Group(), p = new Pile(), n = Math.round(R * 3.2), r = R + 0.42, at: THREE.Vector3[] = [];
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * 6.283, x = Math.cos(a) * r, z = Math.sin(a) * r;
-    p.from(x, 0, z, -a); for (let k = 0; k < 3; k++) p.add(puck(0.075, 0.2, 0.012, 10), k % 2 ? RED : WHITE, 0, 0.1 + k * 0.19, 0); p.add(ball, i % 2 ? WHITE : RED, 0, 0.68, 0, [0, 0, 0], 0.13);
-    for (let k = 0; k < 4; k++) { const b = a + (k / 4 / n) * 6.283, s = Math.sin((k / 4) * Math.PI); at.push(new THREE.Vector3(Math.cos(b) * r, 0.56 - s * 0.24, Math.sin(b) * r)); }
+/** Red and white posts with a rope between them, around the place where the game is. They walk along when that gets smaller. */
+export class Rope {
+  readonly obj = new THREE.Group(); private posts: THREE.InstancedMesh; private line: THREE.Mesh; private made: number; private r = 0; private o = new THREE.Object3D();
+  constructor(R: number) {
+    const p = new Pile(), n = Math.round(R * 1.6) * 2, r = (this.made = R + 0.42), at: THREE.Vector3[] = [], c = new THREE.Color();
+    for (let k = 0; k < 3; k++) p.add(puck(0.075, 0.2, 0.012, 10), k % 2 ? RED : WHITE, 0, 0.1 + k * 0.19, 0); p.add(ball, WHITE, 0, 0.68, 0, [0, 0, 0], 0.13);
+    const m = p.mesh(); this.posts = new THREE.InstancedMesh(m.geometry, m.material as THREE.Material, n); this.posts.castShadow = this.posts.receiveShadow = true; this.posts.frustumCulled = false; this.posts.userData.free = () => { m.geometry.dispose(); this.posts.dispose(); };
+    for (let i = 0; i < n; i++) { this.posts.setColorAt(i, c.set(i % 2 ? "#ffffff" : "#ff8a80")); for (let k = 0; k < 4; k++) { const b = ((i + k / 4) / n) * 6.283, s = Math.sin((k / 4) * Math.PI); at.push(new THREE.Vector3(Math.cos(b) * r, 0.56 - s * 0.24, Math.sin(b) * r)); } }
+    const line = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at, true, "catmullrom", 0.2), n * 6, 0.03, 5, true); p.from(0, 0, 0).add(line, "#f7e3b8"); line.dispose(); this.line = p.mesh(); this.obj.add(this.posts, this.line); this.set(R, 0);
   }
-  const line = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(at, true, "catmullrom", 0.2), n * 6, 0.03, 5, true); p.from(0, 0, 0).add(line, "#f7e3b8"); line.dispose();
-  g.add(p.mesh()); return g;
+  /** `walk` = the time while it moves, and 0 while it stands. */
+  set(R: number, walk: number): void {
+    const r = R + 0.42; if (r === this.r && !walk) return; this.r = r; this.line.scale.set(r / this.made, 1, r / this.made);
+    for (let i = 0; i < this.posts.count; i++) { const a = (i / this.posts.count) * 6.283; this.o.position.set(Math.cos(a) * r, walk ? Math.max(0, Math.sin(walk * 13 + i * 2)) * 0.13 : 0, Math.sin(a) * r); this.o.rotation.set(walk ? Math.sin(walk * 13 + i) * 0.12 : 0, -a, 0); this.o.updateMatrix(); this.posts.setMatrixAt(i, this.o.matrix); } this.posts.instanceMatrix.needsUpdate = true;
+  }
 }
 
 /** The sun of this game: it has a face, and it is not nice. The camera looks at it from above, so it leans back a little. */
@@ -212,7 +223,7 @@ export class Sun {
     this.time += dt; const m = this.mad, t = this.time;
     if (camera) this.obj.quaternion.copy(camera.quaternion);
     this.rays.children[0].rotation.z += dt * (0.35 + m * 2.4); this.rays.children[1].rotation.z -= dt * (0.25 + m * 1.8);
-    for (const [i, r] of this.rays.children.entries()) r.scale.setScalar(1 + Math.sin(t * (3 + m * 9) + i * 2) * 0.05 + m * 0.12);
+    for (const [i, r] of this.rays.children.entries()) r.scale.setScalar(Math.min(1.14, 1 + Math.sin(t * (3 + m * 9) + i * 2) * 0.05 + m * 0.09));
     this.brow.forEach((b, i) => { const s = i ? 1 : -1; b.rotation.set(0, s * 0.32, s * (-0.12 + 0.55 * m)); b.position.y = 0.55 - m * 0.06; });
     this.mouth.rotation.z = Math.PI; this.mouth.visible = this.puff < 0.3 && m < 0.6; this.grin.visible = !this.mouth.visible; this.grin.scale.set(0.16 + m * 0.22, this.puff > 0.3 ? 0.14 : 0.12 + m * 0.12, 0.1);
     this.body.material.uniforms.mad.value = this.halo.material.uniforms.mad.value = m; this.glassesAt.position.set(this.kind * 0.35, Math.sin(t * 2.1) * 0.03 + this.kind * 0.78, 0); this.glassesAt.rotation.z = -this.kind * 0.22; this.eyes.visible = this.kind > 0.3; this.mouth.scale.set(1 + this.kind * 0.35, 1 + this.kind * 0.6, 1); this.brow.forEach((b) => { b.visible = this.kind < 0.3; });
