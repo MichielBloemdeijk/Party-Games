@@ -221,5 +221,5 @@ export const CAMPAIGN_HELP: HelpPart[] = [
     "⚡ from yellow and blue stars pays for fleets and their upkeep. 💎 from red dwarfs pays for everything you build. 🧪 from nebulas pays for ideas, from the second chapter.",
     "A mining world on a star gives more of what that star gives. Only systems with a lane to your Capital count.",
   ]],
-  ["When you leave", ["The computer plays for you after ten seconds, and you get your empire back when you return. The campaign waits when fewer than two thirds of the people are here."]],
+  ["When you leave", ["The computer plays for you after ten seconds, and you get your empire back when you return. The campaign needs two thirds of the people. After 20 minutes half can resume and keep playing. The next pause needs two thirds again."]],
 ];

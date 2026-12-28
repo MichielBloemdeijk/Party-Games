@@ -246,6 +246,29 @@ describe("people", () => {
     expect(sim.stage).toBe("plan");
     expect(seatOf(sim, "ann")).toBe(seat);
   });
+  it("keep playing with half after a long wait, but need two thirds at the next pause", () => {
+    const { sim } = begin(["a", "b", "c", "d", "e", "f"], { bots: 0 });
+    for (const id of ["d", "e", "f"]) sim.removePlayer(id);
+    run(sim, 18);
+    expect(sim.stage).toBe("wait");
+    sim.unsaved();
+    run(sim, 10 * 60, 1);
+    expect(JSON.parse(sim.state.campaign!)).toMatchObject({ stage: "wait", need: 4, waited: 10 });
+    const saved = JSON.parse(JSON.stringify(sim.unsaved()!));
+    const next = new CampaignSim({ content: sim.content, rng: rngFrom(9), rounds: GAMES });
+    next.setBots(0); next.restore(saved);
+    const join = (id: string) => { next.addPlayer(id, id); next.enter(id); };
+    for (const id of ["a", "b", "c"]) join(id);
+    run(next, 9 * 60, 1);
+    expect(JSON.parse(next.state.campaign!)).toMatchObject({ stage: "wait", need: 4, waited: 19 });
+    run(next, 60 + 18, 1);
+    expect(JSON.parse(next.state.campaign!)).toMatchObject({ stage: "plan", are: 3, camp: { small: true } });
+    next.removePlayer("c"); run(next, 18);
+    join("c"); run(next, 21 * 60, 1);
+    expect(JSON.parse(next.state.campaign!)).toMatchObject({ stage: "wait", need: 4, are: 3, camp: { small: true } });
+    join("d"); run(next, 1);
+    expect(JSON.parse(next.state.campaign!)).toMatchObject({ stage: "plan", are: 4, camp: { small: false } });
+  });
   it("vote on the length together, and nobody decides alone", () => {
     const { sim, camp } = begin();
     expect(sim.order("ann", { k: "length", chapters: 6 })).toBe(true); expect(camp().chapters).toBe(4);
