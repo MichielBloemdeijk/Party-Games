@@ -34,7 +34,7 @@ const STAR = "star", TIP = "Drift to fill your battery. Boost to spend it.";
 export function rulesText(content: Content, state: RaceState, touch: boolean): HelpPart[] {
   const m = content.modes[state.mode], items = m?.items && content.items.main.on;
   const rules: HelpPart = ["How to play", [
-    `${state.races > 1 ? `${state.races} races, with points for every place. Most points wins.` : `${state.laps} laps. First over the line wins.`} The gas goes by itself.`,
+    `${state.races > 1 ? `${state.races} races, with points for every place. Most points wins.` : `${state.laps > 1 ? `${state.laps} laps` : "One lap"}. First over the line wins.`} The gas goes by itself.`,
     "Hold <b>Drift</b> while you steer into a corner. The longer and tighter you drift, the better the sparks: blue, orange, pink. Let go for a push and for battery.",
     "Your <b>battery</b> also fills when you brake late, and when you drive right behind somebody. <b>Boost</b> spends it.",
     "Close behind somebody on a straight with green lines? Your <b>wing</b> opens and you are faster.",
@@ -113,6 +113,8 @@ export class Hud {
     setText(this.note, line); this.note.classList.toggle("on", !!line);
     if (playing && s.stage === "table") this.photo.hurry();
     this.photo.update(dt); if (this.photo.on > 0 && !(racing || s.phase === "results" || tabled)) this.photo.clear();
+    // Nobody is at the wheel now, so nobody has to find their own car.
+    this.root.classList.toggle("alone", tabled || (playing && s.stage === "intro"));
     if (tabled) this.table.update(s, content, this.people, me, dt);
   }
 
@@ -159,7 +161,7 @@ export class Hud {
     [...this.lamps.children[0].children].forEach((l, i) => l.classList.toggle("lit", on > i));
     setText(this.lamps.children[1], green ? (self.react ? "" : "Boost!") : `${o.touch ? "Tap Boost" : "Press Shift"} when they go out`);
     const intro = playing && s.stage === "intro"; this.title.classList.toggle("on", intro && !o.practice);
-    if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, `${s.laps} laps`); }
+    if (intro) { const [a, b, c] = this.title.children; setText(a, `Race ${s.race + 1} of ${s.races}`); setText(b, content.levels[s.track]?.name ?? ""); setText(c, s.laps > 1 ? `${s.laps} laps` : "One lap"); }
   }
 
   event(f: Fx, s: RaceState, me: string): void {
