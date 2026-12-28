@@ -14,7 +14,7 @@ import { sound } from "../sounds.ts";
 import { Guest } from "./guest.ts";
 import { Dizzy, Drops, Shouts, feel, smallHit } from "./tavern.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { brass, crumbs, crust, pint, pubSound, spot, stand, steel, turned } from "./pub.ts";
+import { Closing, brass, crumbs, crust, pint, pubSound, spot, stand, steel, turned } from "./pub.ts";
 
 type Ball = { ball: THREE.Mesh; skin: ReturnType<typeof crust>; n: THREE.Sprite; ring: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; dark: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; tone: number; steam: number; was: number; jump: number; x: number; y: number; spin: number; glint: number };
 const BIG = [0.72, 0.98, 1.3];
@@ -38,7 +38,7 @@ export class BitterbalStage extends Stage {
   private dizzy = new Dizzy();
   private bits = new Drops();
   private last?: string; private lastOwner = "";
-  private peek = 0;
+  private peek = 0; private ending = new Closing();
   /** After a few bites you know how it works. */
   private bites = 0;
   private own: { dispose(): void }[] = [];
@@ -306,6 +306,6 @@ export class BitterbalStage extends Stage {
   override textAt(x: number, y: number): [number, number, number] { return [x, 2.5, y]; }
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const r = this.k.state().r;
-    return stand(overview || !self ? null : at, { wide: r + 1.6, deep: r + 3.4, pitch: 0.55, z: (overview ? -1.5 : -1.55) - (innerWidth < innerHeight ? this.peek * 7 : 0), near: 15 });
+    return this.ending.shot(this.k.state(), stand(overview || !self ? null : at, { wide: r + 1.6, deep: r + 3.4, pitch: 0.55, z: (overview ? -1.5 : -1.55) - (innerWidth < innerHeight ? this.peek * 7 : 0), near: 15 }), overview);
   }
 }

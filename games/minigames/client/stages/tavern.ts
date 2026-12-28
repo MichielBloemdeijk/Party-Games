@@ -72,10 +72,10 @@ export class Shouts {
     setText(s.name, who && id !== this.k.me ? p.name : ""); setText(s.text, text); s.t = 0; s.life = life; s.w = s.root.offsetWidth;
   }
   clear(): void { for (const s of this.list) s.root.remove(); this.list.length = 0; }
-  /** `quiet` hides the dots too, when the picture tells the story. */
-  update(dt: number, quiet = false): void {
+  /** `quiet` hides the dots too, when the picture tells the story. `inside`: nobody has to know where the others are, so no small heads at the edge of the screen. */
+  update(dt: number, quiet = false, inside = false): void {
     const v = page(), s0 = this.k.state(), on = s0.phase === "playing", c = document.body.classList;
-    c.toggle("pub-quiet", on); c.toggle("pub-silent", on && quiet);
+    c.toggle("pub-quiet", on); c.toggle("pub-silent", on && quiet); c.toggle("pub-inside", s0.phase === "results" || inside);
     this.crown(dt, on);
     if (!v) return;
     const u = unit(), row = 30 * u;
@@ -101,7 +101,7 @@ export class Shouts {
   }
   /** Who leads, once that is clear. */
   get first(): string { return this.crowned; }
-  dispose(): void { this.watch.disconnect(); this.clear(); this.box.remove(); document.body.classList.remove("pub-quiet", "pub-silent"); for (const r of document.querySelectorAll(".pub-first")) r.classList.remove("pub-first"); }
+  dispose(): void { this.watch.disconnect(); this.clear(); this.box.remove(); document.body.classList.remove("pub-quiet", "pub-silent", "pub-inside"); for (const r of document.querySelectorAll(".pub-first")) r.classList.remove("pub-first"); }
 }
 
 interface Drop { x: number; y: number; z: number; vx: number; vy: number; vz: number; s: number; t: number; flat: number }

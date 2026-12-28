@@ -210,6 +210,8 @@ export class Cheers extends Mini {
     s.clock = C.every; this.open(); S.do("run", "", 0, 0);
   }
   override over(): boolean { return this.done >= 0 && this.s.timer > this.done + 0.1; }
+  /** Only points count, so with a tie nobody has to play for hearts. */
+  override rank(_id: string, p: Player): number[] { return [p.score]; }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
     if (this.done >= 0 || toasting(this.s)) return;

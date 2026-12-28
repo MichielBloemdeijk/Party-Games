@@ -127,6 +127,16 @@ describe("The Last Bitterbal", () => {
     run(3, [{ a: true }]);
     expect(sim.state.phase).not.toBe("playing");
   });
+  it("a tie goes on for the last one while it is there, but not after the last toast", () => {
+    const { s, people: [a, b], run, sim } = round("bitterbal", 3, (c) => { c.bitterbal.main.time = 35; c.bitterbal.main.guest = 99; }), B = sim.content.bitterbal.main;
+    run(B.time - s.timer - 0.3); a.score = b.score = 30; run(0.5);
+    expect(s.phase).toBe("playing");
+    const last = [...s.things.values()].find((o) => o.target === "last")!;
+    put(a, last.x + 1, last.y); a.shield = 99; last.v = 1; run(3, [{ a: true }]);
+    expect(s.phase).not.toBe("playing"); expect(a.place).toBe(1); expect(b.place).toBe(2);
+    const g = round("cheers", 3), [c, d] = g.people; g.s.beat = g.sim.content.cheers.main.toasts - 1; c.score = d.score = 200; g.s.clock = 0.1; g.run(12);
+    expect(g.s.phase).not.toBe("playing"); expect(g.events.some((e) => e.k === "do" && e.what === "sudden")).toBe(false);
+  });
 });
 
 describe("Cheers", () => {

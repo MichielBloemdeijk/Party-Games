@@ -21,6 +21,6 @@
 .pub-shout b { font-size: calc(24 * var(--u, 1px)); } .pub-shout small { font-size: max(11px, calc(13 * var(--u, 1px))); color: color-mix(in srgb, var(--c) 72%, #fff); } .pub-shout small:empty { display: none; }
 .pub-shout.good b { color: #8dffa6; } .pub-shout.bad b { color: #ff9384; } .pub-shout.gold b { color: #ffd23e; font-size: calc(32 * var(--u, 1px)); } .pub-shout.mine b { font-size: calc(34 * var(--u, 1px)); }
 .pub-quiet .gh-tag:not(.mine) span { display: none; } .pub-quiet .gh-tag:not(.mine)::after { content: ""; display: block; width: calc(8 * var(--u, 1px)); height: calc(8 * var(--u, 1px)); margin: 0 auto calc(2 * var(--u, 1px)); rotate: 45deg; border-radius: calc(2 * var(--u, 1px)); background: var(--c); border: calc(2.5 * var(--u, 1px)) solid #0b1030; }
-.pub-silent .gh-tag { visibility: hidden; }
+.pub-silent .gh-tag, .pub-inside .gh-far { visibility: hidden; }
 .gh-row.pub-first .pic::after { content: ""; position: absolute; left: 50%; top: calc(-3 * var(--u, 1px)); translate: -50% 0; width: calc(20 * var(--u, 1px)); height: calc(13 * var(--u, 1px)); background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 26'%3E%3Cpath d='M4 22 2 6l9 6 9-10 9 10 9-6-2 16z' fill='%23ffc94d' stroke='%230b1030' stroke-width='3' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat; z-index: 2; }
 .pub-shout[hidden] { display: none; }

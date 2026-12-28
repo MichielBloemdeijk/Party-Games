@@ -4,6 +4,7 @@ import { solid, software } from "../../../../core/client/device.ts";
 import { WORLD, WORLD_AT, clock, patch } from "../../../../core/client/shade.ts";
 import { puck } from "../../../../core/client/surface.ts";
 import { G, mat } from "../shapes.ts";
+import type { PartyState } from "../../schema.ts";
 import type { Place, Shot } from "../stage.ts";
 import "./pub.css";
 
@@ -83,6 +84,21 @@ export function stand(at: Place | null, o: { wide: number; deep: number; pitch: 
   const need = Math.max((o.wide / (half * aspect)) + o.deep * cos * 0.45, (o.deep * sin) / half * 0.98 + o.deep * cos * 0.6), most = tall ? (o.near ?? 17) + 10 : need, d = Math.min(need, most), follow = 1 - d / need;
   const lim = (v: number, room: number) => Math.max(-room, Math.min(room, v)), x = at ? lim(at.x, Math.max(0, (o.wide - d * half * aspect) * 0.92)) * (follow > 0.02 ? 1 : 0) + at.x * 0.05 : 0, z = z0 + (at ? at.y * (0.05 + follow * 0.55) : 0), up = o.up ?? 0;
   return { from: [x, up + sin * d, z + cos * d], to: [x, up, z] };
+}
+
+/** The end of a round, for a stage with a camera of its own: it turns to whoever won and goes there, and stays until the podium comes. */
+export class Closing {
+  private k = 0; private x = 0; private y = 0; private z = 0; private time = 0;
+  shot(s: PartyState, from: Shot, off = false): Shot {
+    const now = performance.now(), dt = Math.min(0.05, (now - this.time) / 1000), won = off || s.phase !== "results" ? undefined : [...s.players.values()].find((p) => p.place === 1); this.time = now;
+    if (!won || !("from" in from)) { this.k = 0; return from; }
+    if (!this.k) { this.x = won.x; this.y = won.y; this.z = won.z; }
+    this.k += (1 - this.k) * (1 - Math.exp(-dt * 9));
+    // The view itself goes another 30 percent closer after this.
+    const a = from.from, b = from.to, dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2], far = Math.min(1, (13 / Math.min(1, (innerWidth / Math.max(1, innerHeight)) * 1.5)) / Math.hypot(dx, dy, dz)), to = [this.x, this.z + 1.1, this.y], k = this.k;
+    const end = [to[0] + dx * far * 0.6, to[1] + dy * far, to[2] + dz * far];
+    return { from: a.map((v, i) => v + (end[i] - v) * k) as [number, number, number], to: b.map((v, i) => v + (to[i] - v) * k) as [number, number, number] };
+  }
 }
 
 /** A round spot below something in the air. */

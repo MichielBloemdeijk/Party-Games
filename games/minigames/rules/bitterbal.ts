@@ -255,6 +255,8 @@ export class Bitterbal extends Mini {
   }
   /** Over as soon as the last one is eaten. */
   override over(): boolean { return super.over() || this.lastDone; }
+  /** Only points count, so with a tie nobody has to play for hearts. */
+  override rank(_id: string, p: Player): number[] { return [p.score]; }
 
   bot(id: string, p: Player, b: Brain, skill: number): void {
     const S = this.sim, B = this.B, clever = this.rng() < skill, others = S.up().filter(([o, q]) => o !== id && q.tag !== TAKEN), far = (q: { x: number; y: number }) => Math.hypot(q.x - p.x, q.y - p.y);

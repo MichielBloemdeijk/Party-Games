@@ -15,7 +15,7 @@ import type { HeroPose } from "../hero.ts";
 import { G, drawn, mat, put, still } from "../shapes.ts";
 import { sound } from "../sounds.ts";
 import { Stage, type Actor, type Place, type Shot } from "../stage.ts";
-import { brass, pubSound, shape, turned } from "./pub.ts";
+import { Closing, brass, pubSound, shape, turned } from "./pub.ts";
 import { Dizzy, Shouts, crowd, feel, smallHit, type Person } from "./tavern.ts";
 
 /** Height of a floor of the hotel, and how deep the cellar is. */
@@ -256,7 +256,7 @@ export class LiftStage extends Stage {
   }
   override update(dt: number): void {
     super.update(dt); this.blamed += dt; if (this.blamed > 2.9) this.finger.visible = false;
-    const now = this.since, LL = this.k.content().lift.main, end = LL.snap + LL.plunge; this.shouts.update(dt, now > 0.12 && now < LL.fall); this.dizzy.flush(); this.fall(now, end, dt);
+    const now = this.since, LL = this.k.content().lift.main, end = LL.snap + LL.plunge; this.shouts.update(dt, now > 0.12 && now < LL.fall, now > 0 || this.k.state().beat === UP); this.dizzy.flush(); this.fall(now, end, dt);
     const s = this.k.state(), t = this.lift(); if (!t || !this.car) return;
     const on = this.load(), extra = on - t.n, F = this.k.fx, ride = s.beat === UP || s.beat === DOWN; this.showBoard(on, t); this.drawDeck(t.n, on); this.drawDial(t.n);
     // It leans to the side where they stand, and hangs lower the more there are.
@@ -320,6 +320,7 @@ export class LiftStage extends Stage {
   override ready(p: Player, b: 0 | 1): number { return b ? 1 : 1 - p.dashCd / this.k.content().lift.main.pause; }
   override score(p: Player): string { return String(Math.round(p.score)); }
   override textAt(x: number, y: number): [number, number, number] { const t = this.lift(), s = this.k.state(); return [x, 2.3 + (t && (s.beat === UP || s.beat === DOWN) && Math.abs(x - t.x) < cab(t).hx && y - t.y < cab(t).hy ? t.z : 0), y]; }
+  private closing = new Closing();
   override camera(at: Place, self: Player | undefined, overview: boolean): Shot | null {
     const s = this.k.state(), t = this.lift(), r = s.r, { hx, hy } = hall(r), aspect = innerWidth / Math.max(1, innerHeight), half = Math.tan((23 * Math.PI) / 180), tall = aspect < 1;
     const need = Math.max((hx + 0.9) / (half * aspect) - hy * 0.35, 14), d = Math.min(need, tall ? 24 : 99), room = Math.max(0, (hx + 0.4 - d * half * aspect) * 0.92), seen = d * half * aspect * 0.78, x = overview || !self ? 0 : room ? Math.max(-room, Math.min(room, Math.max(at.x - seen, Math.min(at.x + seen, at.x * 0.5)))) : at.x * 0.05;
@@ -328,7 +329,7 @@ export class LiftStage extends Stage {
     // On the last ride everything happens in the lift.
     const last = t?.target && s.beat !== UP && !overview; v.d += ((last ? (s.beat === FIGHT ? 0.32 : 0.12) : 0) - v.d) * (1 - Math.exp(-dt * 3)); this.near = now >= 0 ? this.near + (1 - this.near) * (1 - Math.exp(-dt * 9)) : 0;
     const up = tall ? 1.5 * (1 - k) : 0, q = d * (1 - v.d), from = [v.x * (1 - v.d), v.y + up + (tall ? 0.66 : 0.6) * q * (1 - k * 0.45) + 0.8, 0.4 + q * 0.86 - k * q * 0.12 - v.d * hy], to = [v.x * (1 - v.d), v.y + up + 1.1 + k * 1.1, -hy * 0.24 - k * hy * 0.4 - v.d * hy * 0.5];
-    if (now < 0 || !t) return { from, to } as Shot;
+    if (now < 0 || !t) return this.closing.shot(s, { from, to } as Shot, overview);
     // Down with them, right in front of the bars. In the cellar it looks over the edge into the heap.
     const b = cab(t), far = Math.max(7, (b.hx + (tall ? 0.5 : 1.6)) / (half * aspect)) + b.hy * 0.6, z = deep(L, now), e = this.near, pit = smooth((now - L.snap - L.plunge) / 0.5), c = [t.x, z + 2.3 + pit * 1.3 + (tall ? far * 0.12 : 0), t.y + far], w = [t.x, z + 1.75 - pit * 0.35 + (tall ? 0.4 : 0), t.y];
     return { from: from.map((o, i) => o + (c[i] - o) * e), to: to.map((o, i) => o + (w[i] - o) * e) } as Shot;
